@@ -2769,7 +2769,8 @@ test('continuation-07 actual root snapshot flows through state, prepared verific
   }
 });
 
-if (process.env.ISSUE7_CONTACT_LOSS_PRIVATE_STORE_READONLY === '1') {
+if (process.env.ISSUE7_CONTACT_LOSS_PRIVATE_STORE_READONLY === '1'
+    && process.env.ISSUE7_CONTACT_LOSS_REQUIRE_BUILD_MATRIX !== '1') {
   test('production reader verifies the private recovery store read-only outside the required zero-skip suite', t => {
     const roots = runner.resolveRoots();
     if (!fs.existsSync(roots.primary) && !fs.existsSync(roots.secondary)) {
