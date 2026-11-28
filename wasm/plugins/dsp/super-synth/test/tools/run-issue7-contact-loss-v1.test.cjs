@@ -2769,8 +2769,12 @@ test('continuation-07 actual root snapshot flows through state, prepared verific
   }
 });
 
-if (process.env.ISSUE7_CONTACT_LOSS_PRIVATE_STORE_READONLY === '1'
-    && process.env.ISSUE7_CONTACT_LOSS_REQUIRE_BUILD_MATRIX !== '1') {
+function shouldRegisterPrivateStoreReadonlyTest(env = process.env) {
+  return env.ISSUE7_CONTACT_LOSS_PRIVATE_STORE_READONLY === '1'
+    && env.ISSUE7_CONTACT_LOSS_REQUIRE_BUILD_MATRIX !== '1';
+}
+
+if (shouldRegisterPrivateStoreReadonlyTest()) {
   test('production reader verifies the private recovery store read-only outside the required zero-skip suite', t => {
     const roots = runner.resolveRoots();
     if (!fs.existsSync(roots.primary) && !fs.existsSync(roots.secondary)) {
@@ -2850,8 +2854,15 @@ if (process.env.ISSUE7_CONTACT_LOSS_PRIVATE_STORE_READONLY === '1'
 
 test('preflight build matrix is exported as absolute paths for CTest child working directories', () => {
   const context = tempRoots(), env = runner.preflightTestEnvironment({root: context.root,
-    diagnosticBuildDirectory: 'build/diag', productionBuildDirectory: 'build/release', env: {KEPT: 'yes'}});
+    diagnosticBuildDirectory: 'build/diag', productionBuildDirectory: 'build/release', env: {
+      KEPT: 'yes', ISSUE7_CONTACT_LOSS_PRIVATE_STORE_READONLY: '1'}});
   assert.equal(env.ISSUE7_CONTACT_LOSS_REQUIRE_BUILD_MATRIX, '1');
+  assert.equal(env.ISSUE7_CONTACT_LOSS_PRIVATE_STORE_READONLY, '1');
+  assert.equal(shouldRegisterPrivateStoreReadonlyTest(env), false,
+    'the private-only test must not enter preflight focusedNode even when its opt-in is inherited');
+  assert.equal(shouldRegisterPrivateStoreReadonlyTest({...env,
+    ISSUE7_CONTACT_LOSS_REQUIRE_BUILD_MATRIX: '0'}), true,
+  'standalone private verification remains available outside the required build matrix');
   assert.equal(env.ISSUE7_CONTACT_LOSS_BUILD_DIR, path.join(context.root, 'build/diag'));
   assert.equal(env.SORAOTO_WASM_BUILD_DIR, path.join(context.root, 'build/diag'));
   assert.equal(env.ISSUE7_CONTACT_LOSS_PRODUCTION_BUILD_DIR, path.join(context.root, 'build/release'));
