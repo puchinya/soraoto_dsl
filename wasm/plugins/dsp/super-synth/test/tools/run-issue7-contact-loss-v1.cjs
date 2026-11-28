@@ -2865,6 +2865,9 @@ function verifyRecoveryPostCTestEvidence({mode, testResults, originalGate3, anal
   assertSameGate3Evidence(originalGate3, analysis, expectedHead, expectedOfflineEpoch);
   if (!sameJson(sourceBefore, sourceAfter)) throw new Error('BLOCKED_CONTACT_LOSS_PREFLIGHT_IDENTITY_DRIFT');
   if (!sameJson(frozenBefore, frozenAfter)) throw new Error('BLOCKED_CONTACT_LOSS_PREFLIGHT_FROZEN_DRIFT');
+  if (frozenSnapshotSha256(frozenAfter) !== analysis?.frozenSnapshotSha256) {
+    throw new Error('BLOCKED_CONTACT_LOSS_PREFLIGHT_FROZEN_DRIFT');
+  }
   const expectedMembers = [...(expectedRootMembers || [])].sort();
   if (!sameJson(Object.keys(expectedPrefixSnapshot?.primary || {}).sort(), expectedMembers)
       || !sameJson(Object.keys(expectedPrefixSnapshot?.secondary || {}).sort(), expectedMembers)
@@ -3073,7 +3076,7 @@ function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory,
   if (original && !sameJson(original.prepare.value.parentEpoch, parent.proof)) {
     throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_PARENT_DRIFT');
   }
-  const analysis = call('gate3Analysis', gate3Analysis, {root, home, commonDirectory});
+  let analysis = call('gate3Analysis', gate3Analysis, {root, home, commonDirectory});
   if (analysis.status !== 'GATE3_ANALYSIS_PASS' || analysis.cellCount !== 140) throw new Error('BLOCKED_CONTACT_LOSS_GATE3');
   const frozenEvidenceSnapshot = call('frozenSourceSnapshot', frozenSourceSnapshot, {root, home, commonDirectory});
   if (frozenSnapshotSha256(frozenEvidenceSnapshot) !== analysis.frozenSnapshotSha256) {
@@ -3228,6 +3231,14 @@ function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory,
   if (original) {
     const prefixSnapshot = previousRootSnapshot || original.memberSnapshot;
     const prefixMembers = Object.keys(prefixSnapshot.primary).sort();
+    analysis = call('gate3Analysis', gate3Analysis, {root, home, commonDirectory});
+    if (analysis.status !== 'GATE3_ANALYSIS_PASS' || analysis.cellCount !== 140) {
+      throw new Error('BLOCKED_CONTACT_LOSS_GATE3');
+    }
+    if (continuation07 || continuation06 || continuation05 || continuation04 || continuation03 || continuation02 || recovery) {
+      recoveryEpoch = assertSameGate3Evidence(original.gate3.value, analysis, current.head,
+        recoveryOfflineEpochForMode(recoveryMode));
+    }
     verifyRecoveryPostCTestEvidence({mode: recoveryMode, testResults: {
       focusedNodeResult, focusedNode, focusedCTestResult, focusedCTest,
       offlineFrozenResult, offlineFrozen, fullCTest},

@@ -1191,6 +1191,19 @@ test('run-bounded verifies parent and current HEAD before reusing an existing bl
   assert.equal(verified.terminalEvidence, 'VERIFIED');
   assert.equal(verified.charged, 1);
 
+  for (const [field, value] of [['epoch', 'forged-epoch'],
+    ['contractSha256', 'f'.repeat(64)], ['reason', 'FORGED_REASON']]) {
+    const forgedTerminal = makeBlocked();
+    for (const copy of [forgedTerminal.roots.primary, forgedTerminal.roots.secondary]) {
+      const terminalPath = path.join(copy, 'experiment', 'terminal.json');
+      const terminal = JSON.parse(fs.readFileSync(terminalPath, 'utf8'));
+      terminal[field] = value;
+      fs.writeFileSync(terminalPath, `${JSON.stringify(stable(terminal), null, 2)}\n`);
+    }
+    assert.throws(() => reuse(forgedTerminal), /BLOCKED_CONTACT_LOSS_TERMINAL_LEDGER_MISMATCH/,
+      `forged terminal ${field} must not be reused`);
+  }
+
   const alteredMetrics = makeBlocked();
   for (const copy of [alteredMetrics.roots.primary, alteredMetrics.roots.secondary]) {
     const base = path.join(copy, 'experiment', core.plan()[0].id);
@@ -1232,6 +1245,11 @@ test('unsafe alpha-boundary terminals at calls 7, 14, and 42 verify and replay w
     assert.equal(verified.charged, completedCount);
     assert.equal(verified.completed, completedCount);
     assert.equal(verified.verifiedAlphaCount, completedCount / 7 - 1);
+    const unsafeAlpha = `experiment/alpha-${String(completedCount / 7 - 1).padStart(2, '0')}.json`;
+    assert.equal(runner.readDual(context.roots, unsafeAlpha), null,
+      'the unsafe terminal alpha must remain without a report');
+    assert.equal(runner.readDual(context.roots, 'experiment/selection.json'), null,
+      'unsafe capture at 42/42 must not force a candidate selection');
     let renders = 0;
     const reused = runner.runBounded({...context, renderer: () => { renders++; },
       terminalVerifier: options => runner.verifyExperiment({...options, ...verification})});
@@ -1690,7 +1708,8 @@ test('post-CTest recovery gate accepts c06/c07 and rejects identity drift before
   const verify = (mode, epoch, overrides = {}) => runner.verifyRecoveryPostCTestEvidence({
     mode: {[mode]: true}, testResults: strictResults(), originalGate3,
     analysis: {...originalGate3, head, offlineEpoch: epoch, branch: 'codex/issue-7-supersynth-v9',
-      prUrl: runner.PR_URL, offlineReportSha256: 'f'.repeat(64), frozenSnapshotSha256: '1'.repeat(64)},
+      prUrl: runner.PR_URL, offlineReportSha256: 'f'.repeat(64),
+      frozenSnapshotSha256: runner.frozenSnapshotSha256(frozen)},
     expectedHead: head, currentHead: head, sourceBefore: source, sourceAfter: source,
     frozenBefore: frozen, frozenAfter: frozen, expectedPrefixSnapshot: prefix,
     currentPrefixSnapshot: structuredClone(prefix), expectedRootMembers: expectedMembers,
@@ -1729,7 +1748,8 @@ test('post-CTest recovery gate accepts c06/c07 and rejects identity drift before
 
 test('c06/c07 preflight entries carry mode-specific history through owned-lock persistence', () => {
   const makeFixture = ({mode = 'continuation07', mutatePinnedHistory = false,
-    continueThroughLock = false} = {}) => {
+    continueThroughLock = false, appendedEpochCount = null, extraEpoch = false,
+    missingEpoch = null, postCTestEpoch = null} = {}) => {
     const context = tempRoots(), head = initFixtureRepo(context.root);
     const recoveryMode = {[mode]: true};
     const allowedSourceDelta = runner.RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA.filter(relative =>
@@ -1747,9 +1767,12 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
       }))};
     const policy = runner.recoveryPolicyForMode(recoveryMode);
     const currentFrozen = structuredClone(originalFrozen);
-    for (const epoch of policy.appendedEpochs) {
+    const appendedEpochs = policy.appendedEpochs.slice(0, appendedEpochCount ?? policy.appendedEpochs.length);
+    for (const epoch of appendedEpochs) {
       currentFrozen.offlineEpochs[epoch] = record(epoch, runner.RECOVERY_FROZEN_PINNED_IDENTITIES[epoch]);
     }
+    if (extraEpoch) currentFrozen.offlineEpochs['analysis-27'] = record('analysis-27');
+    if (missingEpoch) delete currentFrozen.offlineEpochs[missingEpoch];
     if (mutatePinnedHistory) {
       for (const relative of ['report.json', 'manifest.json']) {
         currentFrozen.offlineEpochs['analysis-22'][relative].primary.sha256 = 'f'.repeat(64);
@@ -1847,7 +1870,7 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
       JSON.stringify(lifecycle, null, 2)].join('\n');
     const calls = {buildCommands: 0, node: 0, focusedCTest: 0, fullCTest: 0, offlineFrozen: 0,
       writes: 0, renders: 0, acousticCalls: 0, reachedPostCTest: false,
-      lockedPrefixChecks: 0, lockOwner: null};
+      lockedPrefixChecks: 0, lockOwner: null, gate3Analysis: 0};
     const diagnostic = {wasm: {sha256: runner.BASELINE_PRODUCTION_WASM_SHA256, size: 100}};
     const production = {wasm: {sha256: '4'.repeat(64), size: 101}};
     const adapters = {
@@ -1864,7 +1887,11 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
       continuation07Pins: mode === 'continuation07' ? {priorRootHashes: Object.fromEntries(prefixNames.map(name =>
         [name, prefixSnapshot.primary[name].sha256]))} : undefined,
       verifyParentExperiment01: () => ({proof: parentProof, state: {charged: 0, completed: 0, ambiguous: 0}}),
-      gate3Analysis: () => analysis,
+      gate3Analysis: () => {
+        calls.gate3Analysis++;
+        return postCTestEpoch && calls.gate3Analysis > 1
+          ? {...analysis, offlineEpoch: postCTestEpoch} : analysis;
+      },
       frozenSourceSnapshot: () => currentFrozen,
       sourceSnapshot: () => currentSource,
       verifyDiagnosticBuild: () => diagnostic,
@@ -1927,6 +1954,7 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
       assert.equal(result.status, 'TEST_PREFLIGHT_GATES_PASS', JSON.stringify({mode, checks: result.checks, calls: valid.calls}));
       assert.equal(valid.calls.reachedPostCTest, true);
       assert.deepEqual([valid.calls.node, valid.calls.focusedCTest, valid.calls.offlineFrozen, valid.calls.fullCTest], [1, 1, 1, 1]);
+      assert.equal(valid.calls.gate3Analysis, 2, 'Gate3 must be recomputed after the preflight checks');
       assert.equal(valid.calls.buildCommands, 2);
       assert.deepEqual([result.writes, result.renders, result.acousticCalls], [0, 0, 0]);
     }
@@ -1947,6 +1975,36 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
     assert.equal(invalid.calls.buildCommands, 0);
     assert.deepEqual([invalid.calls.node, invalid.calls.focusedCTest, invalid.calls.offlineFrozen, invalid.calls.fullCTest], [0, 0, 0, 0]);
     assert.equal(invalid.calls.reachedPostCTest, false);
+
+    const staleFallback = makeFixture({mode: 'continuation06', postCTestEpoch: 'physical-root-cause-offline-v1/analysis-19'});
+    const staleFallbackBefore = dualTreeInventory(staleFallback.context.roots);
+    assert.throws(() => runner.preflightExperiment({...staleFallback.context, continuation06: true,
+      testOnlyAdapters: staleFallback.adapters}), /BLOCKED_CONTACT_LOSS_RECOVERY_GATE3_EVIDENCE_DRIFT/);
+    assert.deepEqual([staleFallback.calls.node, staleFallback.calls.focusedCTest,
+      staleFallback.calls.offlineFrozen, staleFallback.calls.fullCTest], [1, 1, 1, 1]);
+    assert.equal(staleFallback.calls.gate3Analysis, 2);
+    assert.equal(staleFallback.calls.buildCommands, 2);
+    assert.equal(staleFallback.calls.reachedPostCTest, false);
+    assert.deepEqual([staleFallback.calls.writes, staleFallback.calls.renders,
+      staleFallback.calls.acousticCalls], [0, 0, 0]);
+    assert.deepEqual(dualTreeInventory(staleFallback.context.roots), staleFallbackBefore);
+
+    for (const invalidHistory of [
+      {appendedEpochCount: 8},
+      {extraEpoch: true},
+      {missingEpoch: 'analysis-22'}
+    ]) {
+      const broken = makeFixture({mode: 'continuation07', ...invalidHistory});
+      const before = dualTreeInventory(broken.context.roots);
+      assert.throws(() => runner.preflightExperiment({...broken.context, continuation07: true,
+        testOnlyAdapters: broken.adapters}), /BLOCKED_CONTACT_LOSS_RECOVERY_FROZEN_EPOCH_SEQUENCE/);
+      assert.equal(broken.calls.buildCommands, 0);
+      assert.deepEqual([broken.calls.node, broken.calls.focusedCTest,
+        broken.calls.offlineFrozen, broken.calls.fullCTest], [0, 0, 0, 0]);
+      assert.deepEqual([broken.calls.writes, broken.calls.renders,
+        broken.calls.acousticCalls], [0, 0, 0]);
+      assert.deepEqual(dualTreeInventory(broken.context.roots), before);
+    }
   } finally {
     if (priorAdapterFlag === undefined) delete process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS;
     else process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS = priorAdapterFlag;
