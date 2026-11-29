@@ -16,6 +16,18 @@ const RELEASE_BUILD = process.env.ISSUE7_RELEASE_BUILD;
 const HAVE_BUILDS = Boolean(CAPTURE_BUILD && DIAGNOSTIC_BUILD && RELEASE_BUILD);
 const WASM_REL = 'plugins/dsp/super-synth/plugin.wasm';
 
+test('the corrected-head dataset requires the exact +9 cap amendment and preserves the reserve', () => {
+  assert.equal(capture.requireAuthorizedBudgetCap(5273).amendedCumulativeCap, 5273);
+  assert.throws(() => capture.requireAuthorizedBudgetCap(5264), /exact cap 5273/);
+  assert.equal(capture.budgetAfterCell(1).cumulativeChargedAfterThisCell, 3303);
+  const finalCell = capture.budgetAfterCell(9);
+  assert.equal(finalCell.cumulativeChargedBefore, 3302);
+  assert.equal(finalCell.cumulativeChargedAfterThisCell, 3311);
+  assert.equal(finalCell.reservedCalls, 1962);
+  assert.equal(finalCell.acceptanceCalls, 0);
+  assert.throws(() => capture.budgetAfterCell(10), /ORDINAL_INVALID/);
+});
+
 function withBuild(buildDir, fn) {
   const previous = process.env.SORAOTO_WASM_BUILD_DIR;
   process.env.SORAOTO_WASM_BUILD_DIR = buildDir;

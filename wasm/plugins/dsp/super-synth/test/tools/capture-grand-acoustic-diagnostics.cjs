@@ -42,6 +42,11 @@ const CELLS = Object.freeze([
   ...[32, 80, 120].map(velocity => ({pitch: 60, velocity, seconds: 5})),
   ...[32, 80, 120].map(velocity => ({pitch: 84, velocity, seconds: 5})),
 ].map(cell => Object.freeze({...cell, id: `m${String(cell.pitch).padStart(3, '0')}_v${String(cell.velocity).padStart(3, '0')}`})));
+const BUDGET_AMENDMENT = Object.freeze({
+  cumulativeChargedBefore: 3302, cumulativeCapBefore: 5264,
+  diagnosticCaptures: 9, amendedCumulativeCap: 5273,
+  reservedCalls: 1962, acceptanceCalls: 0,
+});
 
 function sha256(bytes) { return crypto.createHash('sha256').update(bytes).digest('hex'); }
 function sha256File(file) {
@@ -284,6 +289,17 @@ function cellFor(pitch, velocity) {
   if (!cell) throw new Error(`CAPTURE_CELL_NOT_AUTHORIZED:${pitch}/${velocity}`);
   return cell;
 }
+function requireAuthorizedBudgetCap(cap) {
+  if (cap !== BUDGET_AMENDMENT.amendedCumulativeCap)
+    throw new Error(`BLOCKED_ACOUSTIC_BUDGET_AMENDMENT_REQUIRED:exact cap ${BUDGET_AMENDMENT.amendedCumulativeCap} is not present`);
+  return BUDGET_AMENDMENT;
+}
+function budgetAfterCell(ordinal) {
+  if (!Number.isInteger(ordinal) || ordinal < 1 || ordinal > BUDGET_AMENDMENT.diagnosticCaptures)
+    throw new Error('CAPTURE_BUDGET_CELL_ORDINAL_INVALID');
+  return {...BUDGET_AMENDMENT, thisCellOrdinal: ordinal,
+    cumulativeChargedAfterThisCell: BUDGET_AMENDMENT.cumulativeChargedBefore + ordinal};
+}
 async function prepareReferenceData({archivePath, outputRoot, cells = CELLS}) {
   const archive = archivePath || salamander.locateGoogleDriveArchive();
   if (!archive || !fs.existsSync(archive)) throw new Error('BLOCKED_REFERENCE_ARCHIVE_UNAVAILABLE');
@@ -436,9 +452,7 @@ async function captureCell({cell, outputRoot, captureWasmPath, captureWasmSha256
     schemaVersion: 1, cell: {id: cell.id, pitchMidi: cell.pitch, velocity: cell.velocity, velocityNormalized: cell.velocity / 127,
       noteOnHostSample: 0, heldForHostFrames: cell.seconds * 48000, noteOff: 'none during capture'},
     sourceHead, builds: {captureWasmSha256, diagnosticWasmSha256, releaseWasmSha256},
-    budget: {c08Terminal: true, historicalCharged: 3293, historicalCap: 5255,
-      approvedDiagnosticCaptures: 9, amendedCap: 5264, reservedCallsUnchanged: 1962,
-      thisCellOrdinal: completedCellCount, chargedAfterThisCell: 3293 + completedCellCount, acceptanceCalls: 0},
+    budget: {c08Terminal: true, ...budgetAfterCell(completedCellCount)},
     effectiveParameterSnapshot: parameterSnapshot,
     timing: {hostRate: 48000, internalRate: 96000, hostBlockFrames: 128, oversampleFactor: 2,
       actualInternalFrames: continuity.nextSample, outputFrames: cell.seconds * 48000, resetSeed: '0x7f4a7c15'},
@@ -485,6 +499,36 @@ function writeArchives(outputRoot) {
   }
   return archives;
 }
+async function writeDeliveryManifest({outputRoot, sourceHead, rows, captureReport, archives, referenceSet}) {
+  const archiveFiles = archives.map(file => ({name: path.basename(file.path), bytes: file.bytes, sha256: file.sha256}));
+  const readmePath = path.join(outputRoot, 'README.md');
+  const readme = {name: 'README.md', bytes: fs.statSync(readmePath).size, sha256: await sha256File(readmePath)};
+  const cellManifests = rows.map(row => ({cell: row.cell, bytes: row.bytes, ...row.manifest}));
+  const manifest = {
+    schemaVersion: 1, sourceHead, coverage: rows.map(row => row.cell),
+    protocol: {preset: 'concert_grand', hostRate: 48000, internalRate: 96000,
+      hostBlockFrames: 128, oversampleFactor: 2, oneFreshInstancePerCell: true,
+      noteOnHostSample: 0, heldNoteDurationsSeconds: {m036: 10, m060: 5, m084: 5},
+      velocities: [32, 80, 120], tapsCapturedTogether: true, retries: 0},
+    builds: cellManifests[0].builds,
+    effectiveParameterSnapshot: cellManifests[0].effectiveParameterSnapshot,
+    reference: {archiveName: referenceSet.archiveName, archiveSha256: referenceSet.archiveSha256,
+      sfzMember: referenceSet.sfzMember, sfzSha256: referenceSet.sfzSha256,
+      coverage: referenceSet.references,
+      evaluatorAlignedReference: 'NOT FOUND in the configured read-only reference package; no substitute fabricated'},
+    budget: captureReport.budget, cells: cellManifests, archives: archiveFiles, readme,
+    acousticAcceptance: 'NOT CLAIMED', stage3: 'NOT RUN', stage4: 'NOT RUN',
+  };
+  const manifestPath = path.join(outputRoot, 'manifest.json');
+  fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, {flag: 'wx', mode: 0o600});
+  const manifestFile = {name: 'manifest.json', bytes: fs.statSync(manifestPath).size, sha256: await sha256File(manifestPath)};
+  const sumFiles = [...archiveFiles, readme, manifestFile].sort((a, b) => a.name.localeCompare(b.name));
+  const sumsPath = path.join(outputRoot, 'SHA256SUMS.txt');
+  fs.writeFileSync(sumsPath, `${sumFiles.map(file => `${file.sha256}  ${file.name}`).join('\n')}\n`,
+    {flag: 'wx', mode: 0o600});
+  const sums = {name: 'SHA256SUMS.txt', bytes: fs.statSync(sumsPath).size, sha256: await sha256File(sumsPath)};
+  return {manifest, deliveryFiles: [...archiveFiles, readme, manifestFile, sums]};
+}
 function parseArgs(argv) {
   const args = {extractReferenceOnly: false, captureNineCells: false, approvedAcousticCallCap: null};
   for (let i = 0; i < argv.length; i++) {
@@ -513,9 +557,10 @@ async function main(argv = process.argv.slice(2)) {
     fs.writeFileSync(path.join(outputRoot, 'reference-manifest.json'), `${JSON.stringify(report, null, 2)}\n`, {flag: 'wx', mode: 0o600});
     return {mode: 'reference-only', sourceHead, outputRoot, coverage: report.coverage, archiveSha256: report.archiveSha256};
   }
-  if (args.approvedAcousticCallCap !== 5264) throw new Error('BLOCKED_ACOUSTIC_BUDGET_AMENDMENT_REQUIRED:exact cap 5264 is not present');
+  requireAuthorizedBudgetCap(args.approvedAcousticCallCap);
   if (!args.captureWasm || !args.diagnosticWasm || !args.releaseWasm) throw new Error('CAPTURE_BUILD_PATHS_REQUIRED');
   for (const file of [args.captureWasm, args.diagnosticWasm, args.releaseWasm]) if (!fs.existsSync(file)) throw new Error(`CAPTURE_BUILD_MISSING:${file}`);
+  if (fs.existsSync(outputRoot)) throw new Error('CAPTURE_DATASET_FOR_SOURCE_HEAD_ALREADY_EXISTS');
   fs.mkdirSync(outputRoot, {recursive: true, mode: 0o700});
   const [captureWasmSha256, diagnosticWasmSha256, releaseWasmSha256] = await Promise.all([
     sha256File(args.captureWasm), sha256File(args.diagnosticWasm), sha256File(args.releaseWasm)]);
@@ -531,12 +576,15 @@ async function main(argv = process.argv.slice(2)) {
   const captureReport = {sourceHead, cells: rows.map(row => ({cell: row.cell, bytes: row.bytes,
     guardHits: row.manifest.guardHits, invalidContactRows: row.manifest.invalidContactRows,
     traceNonFiniteValues: row.manifest.nonfiniteTraceValues})),
-    budget: {historicalCharged: 3293, historicalCap: 5255, diagnosticCaptures: 9,
-      chargedAfterDiagnostics: 3302, amendedCap: 5264, reservedCalls: 1962, acceptanceCalls: 0},
+    budget: {...BUDGET_AMENDMENT,
+      cumulativeChargedAfterDiagnostics: BUDGET_AMENDMENT.cumulativeChargedBefore + BUDGET_AMENDMENT.diagnosticCaptures},
     acousticAcceptance: 'NOT CLAIMED', stage3: 'NOT RUN', stage4: 'NOT RUN'};
   fs.writeFileSync(path.join(outputRoot, 'diagnostic-capture-report.json'), `${JSON.stringify(captureReport, null, 2)}\n`, {flag: 'wx', mode: 0o600});
   const archives = writeArchives(outputRoot);
-  return {mode: 'nine-cell-capture', sourceHead, outputRoot, cells: rows.map(row => ({cell: row.cell, bytes: row.bytes})), archives};
+  const delivery = await writeDeliveryManifest({outputRoot, sourceHead, rows, captureReport, archives, referenceSet});
+  return {mode: 'nine-cell-capture', sourceHead, outputRoot,
+    cells: rows.map(row => ({cell: row.cell, bytes: row.bytes})), archives,
+    deliveryFiles: delivery.deliveryFiles};
 }
 
 if (require.main === module) {
@@ -544,7 +592,8 @@ if (require.main === module) {
     .catch(error => { process.stderr.write(`${error.message}\n`); process.exitCode = 1; });
 }
 
-module.exports = {ARCHIVE_SHA256, MAX_ARCHIVE_BYTES, WAV_HEADER_BYTES, CONTACT_FIELDS, CONTACT_VALID,
+module.exports = {ARCHIVE_SHA256, MAX_ARCHIVE_BYTES, WAV_HEADER_BYTES, CONTACT_FIELDS, CONTACT_VALID, BUDGET_AMENDMENT,
   TAP_SPECS, CELLS, FloatWavWriter, readFloatWav, countNonFinite, BlockContinuity,
   traceBlockMeta, processCaptureBlock, drainBlock, readContactRow, contactCsvHeader, contactCsvRow, cellFor,
-  prepareReferenceData, effectivePresetSnapshot, captureHarnessConfig, safeDatasetRoot, parseArgs, main};
+  prepareReferenceData, effectivePresetSnapshot, captureHarnessConfig, safeDatasetRoot, parseArgs, writeDeliveryManifest,
+  requireAuthorizedBudgetCap, budgetAfterCell, main};

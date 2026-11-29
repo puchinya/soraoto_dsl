@@ -220,6 +220,7 @@ function verifyActualBridgeReflections(label,buildDir){
 }
 
 const diagnostic=runBuild('simd',BUILD_DIRS.simd,{diagnostic:true});
+const scalarDiagnostic=runBuild('scalarDiagnostic',BUILD_DIRS.scalarDiagnostic,{diagnostic:true});
 const reflectionProbes=[
   verifyActualBridgeReflections('simd',BUILD_DIRS.simd),
   verifyActualBridgeReflections('scalarDiagnostic',BUILD_DIRS.scalarDiagnostic)
@@ -242,8 +243,11 @@ for(let i=0;i<diagnostic.length;i++){
 
 console.log(JSON.stringify({pass:true,pitchCases:PITCH_CASES,
   activeStringCounts:PITCH_CASES.map(({pitch,stringCount})=>({pitch,stringCount})),
-  sampleRates:SAMPLE_RATES,combinedDiagnosticAndReleaseCases:diagnostic.length+release.length,
+  sampleRates:SAMPLE_RATES,
+  combinedDiagnosticAndReleaseCases:diagnostic.length+scalarDiagnostic.length+release.length,
   diagnosticMatrix:{buildDir:BUILD_DIRS.simd,cases:diagnostic.length,results:diagnostic},
+  scalarDiagnosticMatrix:{buildDir:BUILD_DIRS.scalarDiagnostic,
+    cases:scalarDiagnostic.length,results:scalarDiagnostic},
   actualReflectionProbes:{cases:reflectionProbes.length,results:reflectionProbes},
   releaseComparison:{buildDir:BUILD_DIRS.scalar,cases:release.length,results:release,
     paired:releaseComparison}}));
