@@ -78,13 +78,13 @@ function fft(real, imag) {
   }
 }
 
-function makeSpectrum(left, right, sampleRate, onset, startMs, endMs, expectedHz) {
+function makeSpectrum(left, right, sampleRate, onset, startMs, endMs, expectedHz, paddingFactor = 8) {
   const start = onset + Math.floor(sampleRate * startMs / 1000);
   const end = Math.min(left.length, right.length, onset + Math.floor(sampleRate * endMs / 1000));
   const length = end - start;
   const minimumWindowSeconds = Math.max(0.08, 5 / expectedHz);
   if (length < Math.floor(sampleRate * minimumWindowSeconds)) return null;
-  const fftSize = Math.max(32768, nextPowerOfTwo(length * 8));
+  const fftSize = Math.max(32768, nextPowerOfTwo(length * paddingFactor));
   const real = new Float64Array(fftSize), imag = new Float64Array(fftSize);
   let mean = 0;
   for (let i = 0; i < length; i++) mean += (left[start + i] + right[start + i]) * 0.5;
@@ -1146,6 +1146,45 @@ function analyzeBroadModalFamily(left, right, options = {}) {
   };
 }
 
+function analyzeIntegerModalSequence(left, right, options = {}) {
+  const sampleRate = options.sampleRate ?? 48000;
+  const expectedF0 = Number.isFinite(options.expectedF0)
+    ? options.expectedF0 : midiToHz(options.expectedMidiPitch);
+  if (!(left instanceof Float32Array || left instanceof Float64Array)
+    || !(right instanceof Float32Array || right instanceof Float64Array)
+    || left.length !== right.length || !(sampleRate > 0) || !(expectedF0 > 0)) {
+    return {result: 'MEASUREMENT_INVALID', reason: 'invalid-modal-sequence-input', modes: []};
+  }
+  const onset = Number.isInteger(options.onsetIndex)
+    ? Math.max(0, Math.min(left.length, options.onsetIndex))
+    : detectOnset(left, right, sampleRate);
+  const startMs = options.startMs ?? 60;
+  const endMs = options.endMs ?? 1500;
+  // The unpadded FFT keeps the multi-rate output regression bounded while
+  // parabolic peak interpolation provides sub-bin frequency estimates.
+  const analysis = makeSpectrum(left, right, sampleRate, onset,
+    startMs, endMs, expectedF0, 1);
+  if (!analysis) return {result: 'MEASUREMENT_INVALID', reason: 'insufficient-modal-sequence-window', modes: []};
+  const count = Math.max(1, Math.min(8, options.modeCount ?? 8));
+  const tolerance = options.tolerance ?? 0.01;
+  const radiusHz = expectedF0 * 0.4;
+  const modes = [];
+  for (let mode = 1; mode <= count; mode++) {
+    const expectedHz = mode * expectedF0;
+    const peak = peakFrequencyInRange(analysis,
+      Math.max(1, expectedHz - radiusHz), expectedHz + radiusHz);
+    const relativeError = peak.frequency > 0
+      ? Math.abs(peak.frequency / expectedHz - 1) : Infinity;
+    modes.push({mode, expectedHz, measuredHz: peak.frequency,
+      relativeError, peakPower: peak.power});
+  }
+  const valid = modes.length === count && modes.every(item =>
+    item.peakPower > 0 && Number.isFinite(item.relativeError) && item.relativeError <= tolerance);
+  return {result: valid ? 'INTEGER_MODAL_SEQUENCE' : 'MODAL_SEQUENCE_OUT_OF_TOLERANCE',
+    expected_pitch_evidence: valid, tolerance, modes,
+    analysis_window_ms: [startMs, endMs], bin_hz: analysis.binHz};
+}
+
 module.exports = {
   MIN_CONFIDENCE_RATIO,
   MAX_WINDOW_PITCH_SPREAD_CENTS,
@@ -1162,6 +1201,7 @@ module.exports = {
   classifyLowRegisterWindows,
   estimatePianoPitch,
   analyzeBroadModalFamily,
+  analyzeIntegerModalSequence,
   midiToHz,
   defaultAnalysisWindows,
   getPianoPitchAnalysisPlan

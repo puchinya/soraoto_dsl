@@ -3,12 +3,12 @@
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const {PluginHarness}=require('../../../../../test/helpers/plugin-harness.cjs');
-const {analyzeBroadModalFamily,midiToHz}=require('./piano-pitch-estimator.cjs');
+const {analyzeBroadModalFamily,analyzeIntegerModalSequence,midiToHz}=require('./piano-pitch-estimator.cjs');
 
 const ROOT=path.resolve(__dirname,'../../../../../../');
 const FILE='plugins/dsp/super-synth/plugin.wasm';
 const BLOCK=128;
-const PITCHES=[36,60,84];
+const PITCH_CASES=[{pitch:30,stringCount:1},{pitch:40,stringCount:2},{pitch:60,stringCount:3}];
 const SAMPLE_RATES=[44100,48000,96000,192000];
 const BUILD_DIRS={
   simd:process.env.SORAOTO_WASM_SIMD_BUILD_DIR,
@@ -40,29 +40,43 @@ function render(h,pitch,sampleRate){
     offset+=size;
   }
   assert.ok(peak>1e-8,`silent final output at pitch ${pitch}, ${sampleRate} Hz`);
+  const expectedF0=midiToHz(pitch);
   const family=analyzeBroadModalFamily(left,right,{sampleRate,
-    expectedF0:midiToHz(pitch),startMs:60,endMs:1200,maxOrder:8,onsetIndex:0});
+    expectedF0,startMs:60,endMs:1200,maxOrder:8,onsetIndex:0});
   assert.notEqual(family.result,'MEASUREMENT_INVALID',
     `broad modal analysis invalid at pitch ${pitch}, ${sampleRate} Hz`);
-  return {left,right,peak,family};
+  const sequence=analyzeIntegerModalSequence(left,right,{sampleRate,
+    expectedF0,startMs:60,endMs:1500,modeCount:8,tolerance:.01,onsetIndex:0});
+  assert.equal(sequence.result,'INTEGER_MODAL_SEQUENCE',
+    `MIDI ${pitch} at ${sampleRate} Hz: first-eight mode errors `+
+    JSON.stringify(sequence.modes.map(mode=>mode.relativeError)));
+  return {left,right,peak,family,sequence};
 }
 
 function runBuild(label,buildDir){
   if(!buildDir)throw new Error(`SORAOTO_WASM_${label.toUpperCase()}_BUILD_DIR is required`);
   const results=[];
   for(const sampleRate of SAMPLE_RATES){
-    for(const pitch of PITCHES){
+    for(const {pitch,stringCount} of PITCH_CASES){
       const previous=process.env.SORAOTO_WASM_BUILD_DIR;
       process.env.SORAOTO_WASM_BUILD_DIR=path.resolve(buildDir);
       const h=new PluginHarness(ROOT,FILE,{sampleRate,maxFrames:BLOCK});
       try{
         configure(h);
+        const guardBefore=typeof h.e.soraoto_supersynth_guard_hit_count==='function'
+          ?h.e.soraoto_supersynth_guard_hit_count()>>>0:null;
         const rendered=render(h,pitch,sampleRate);
+        if(guardBefore!==null)assert.equal(h.e.soraoto_supersynth_guard_hit_count()>>>0,guardBefore,
+          `${label} MIDI ${pitch} at ${sampleRate} Hz hit a numeric guard`);
+        if(typeof h.e.soraoto_supersynth_grand_contact_diagnostic==='function')
+          assert.equal(Math.round(h.e.soraoto_supersynth_grand_contact_diagnostic(0)),stringCount,
+            `${label} MIDI ${pitch} must exercise ${stringCount} active strings`);
         assert.ok(rendered.family.half_integer_to_strongest_integer_db<=-24,
           `${label} MIDI ${pitch} at ${sampleRate} Hz: half-integer family is `+
           `${rendered.family.half_integer_to_strongest_integer_db.toFixed(2)} dB `+
           'relative to the strongest integer-family component (required <= -24 dB)');
-        results.push({pitch,sampleRate,peak:rendered.peak,
+        results.push({pitch,stringCount,sampleRate,peak:rendered.peak,
+          maxFirstEightRelativeError:Math.max(...rendered.sequence.modes.map(mode=>mode.relativeError)),
           halfIntegerToStrongestIntegerDb:rendered.family.half_integer_to_strongest_integer_db});
       }finally{
         h.close();
@@ -87,5 +101,5 @@ for(let i=0;i<simd.length;i++){
 }
 
 console.log(JSON.stringify({pass:true,builds:{simd:BUILD_DIRS.simd,scalar:BUILD_DIRS.scalar},
-  pitches:PITCHES,sampleRates:SAMPLE_RATES,cases:simd.length+scalar.length,
+  pitchCases:PITCH_CASES,sampleRates:SAMPLE_RATES,cases:simd.length+scalar.length,
   simd,scalar}));

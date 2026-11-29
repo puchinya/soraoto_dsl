@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const {estimatePianoPitch, midiToHz, getPianoPitchAnalysisPlan,
   PITCH_ESTIMATOR_REVISION, LOW_REGISTER_FFT_SIZE, LOW_REGISTER_AGREEMENT_CENTS,
-  analyzeBroadModalFamily,
+  analyzeBroadModalFamily, analyzeIntegerModalSequence,
   recoverSpectralBaseF0, classifyLowRegisterWindows, estimateSingleWindow} = require('./piano-pitch-estimator.cjs');
 const {spectrum, peakNearExpected, spectralPeakProminence} = require('./salamander-metrics.cjs');
 
@@ -510,6 +510,34 @@ assert.equal(broadHalfFamily.expected_pitch_evidence,false,
 assert.ok(broadHalfFamily.half_integer_to_strongest_integer_db>0);
 assert.ok(broadHalfFamily.band_half_width_hz/halfFamilyExpected>0.0595,
   'the modal check spans wider than the legacy ±100-cent expected-pitch search');
+
+const sequenceF0=137,sequenceFrames=Math.floor(SAMPLE_RATE*1.6);
+const integerSequenceLeft=new Float32Array(sequenceFrames),integerSequenceRight=new Float32Array(sequenceFrames);
+for(let i=0;i<sequenceFrames;i++){
+  const time=i/SAMPLE_RATE;let sample=0;
+  for(let mode=1;mode<=8;mode++){
+    const amplitude=mode===1?.02:1/mode**1.15;
+    sample+=amplitude*Math.sin(2*Math.PI*mode*sequenceF0*time);
+  }
+  integerSequenceLeft[i]=integerSequenceRight[i]=sample*.5;
+}
+const integerSequence=analyzeIntegerModalSequence(integerSequenceLeft,integerSequenceRight,
+  {sampleRate:SAMPLE_RATE,expectedF0:sequenceF0,onsetIndex:0});
+assert.equal(integerSequence.result,'INTEGER_MODAL_SEQUENCE');
+assert.equal(integerSequence.modes.length,8);
+assert.ok(integerSequence.modes.every(mode=>mode.relativeError<=.01),
+  'the first eight modes must meet the 1% criterion without requiring a loud fundamental');
+
+const halfSequenceLeft=new Float32Array(sequenceFrames),halfSequenceRight=new Float32Array(sequenceFrames);
+for(let i=0;i<sequenceFrames;i++){
+  const time=i/SAMPLE_RATE;let sample=0;
+  for(let mode=0;mode<8;mode++)sample+=Math.sin(2*Math.PI*(mode+.5)*sequenceF0*time)/(mode+1);
+  halfSequenceLeft[i]=halfSequenceRight[i]=sample*.5;
+}
+const halfSequence=analyzeIntegerModalSequence(halfSequenceLeft,halfSequenceRight,
+  {sampleRate:SAMPLE_RATE,expectedF0:sequenceF0,onsetIndex:0});
+assert.equal(halfSequence.result,'MODAL_SEQUENCE_OUT_OF_TOLERANCE',
+  'fixed/free half-integer modes must not pass as an integer sequence');
 
 console.log('PASS piano pitch estimator conformance', JSON.stringify({
   fixtureCount: outcomes.length,
