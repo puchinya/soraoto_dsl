@@ -10,6 +10,7 @@ the shared soraotoDSL specification remains authoritative for the portable Plugi
 | SuperSynth engine models | [`dsp/super-synth/super-synth-engine-models-spec.md`](dsp/super-synth/super-synth-engine-models-spec.md) |
 | Issue #7 contact-loss experiment successor | [`dsp/super-synth/physical-contact-loss-v1-experiment-02-amendment.md`](dsp/super-synth/physical-contact-loss-v1-experiment-02-amendment.md) |
 | Issue #7 physical model revision v2 | [`dsp/super-synth/physical-model-revision-v2-amendment.md`](dsp/super-synth/physical-model-revision-v2-amendment.md) |
+| Issue #7 physical bridge termination revision v1 | [`dsp/super-synth/physical-bridge-termination-v1-amendment.md`](dsp/super-synth/physical-bridge-termination-v1-amendment.md) |
 
 Architecture belongs in [`../../design/README.md`](../../design/README.md); current progress and
 verification belong in [`../../status/README.md`](../../status/README.md). Neither may override a

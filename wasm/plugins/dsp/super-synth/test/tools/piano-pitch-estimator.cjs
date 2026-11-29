@@ -1073,6 +1073,79 @@ function estimatePianoPitch(left, right, options = {}) {
   return estimateLowRegisterPitch(left, right, options, sampleRate, targetHz, onset);
 }
 
+function analyzeBroadModalFamily(left, right, options = {}) {
+  const sampleRate = options.sampleRate ?? 48000;
+  const expectedF0 = Number.isFinite(options.expectedF0)
+    ? options.expectedF0 : midiToHz(options.expectedMidiPitch);
+  if (!(left instanceof Float32Array || left instanceof Float64Array)
+    || !(right instanceof Float32Array || right instanceof Float64Array)
+    || left.length !== right.length || !(sampleRate > 0) || !(expectedF0 > 0)) {
+    return {result: 'MEASUREMENT_INVALID', reason: 'invalid-modal-analysis-input',
+      expected_pitch_evidence: false};
+  }
+  const onset = Number.isInteger(options.onsetIndex)
+    ? Math.max(0, Math.min(left.length, options.onsetIndex))
+    : detectOnset(left, right, sampleRate);
+  const startMs = options.startMs ?? 30;
+  const endMs = options.endMs ?? 900;
+  const analysis = makeSpectrum(left, right, sampleRate, onset,
+    startMs, endMs, expectedF0);
+  if (!analysis) {
+    return {result: 'MEASUREMENT_INVALID', reason: 'insufficient-modal-analysis-window',
+      expected_pitch_evidence: false};
+  }
+
+  // These bands span ±12% of the nominal f0, wider than the legacy ±100-cent
+  // estimator, and measure both candidate modal lattices independently.
+  const halfWidth = Math.max(4 * analysis.binHz, expectedF0 * 0.12);
+  const maximumHz = Math.min(sampleRate * 0.45, analysis.binHz * (analysis.bins.length - 2));
+  const integrate = centerHz => {
+    const low = Math.max(1, Math.floor((centerHz - halfWidth) / analysis.binHz));
+    const high = Math.min(analysis.bins.length - 2,
+      Math.ceil((centerHz + halfWidth) / analysis.binHz));
+    if (centerHz - halfWidth <= 0 || centerHz + halfWidth >= maximumHz || low > high) return null;
+    let power = 0;
+    for (let bin = low; bin <= high; bin++) power += analysis.bins[bin];
+    return {centerHz, power, amplitude: Math.sqrt(power)};
+  };
+  const integerModes = [], halfIntegerModes = [];
+  const maxOrder = Math.max(1, Math.min(options.maxOrder ?? 8,
+    Math.floor(maximumHz / expectedF0)));
+  for (let mode = 1; mode <= maxOrder; mode++) {
+    const integer = integrate(mode * expectedF0);
+    const half = integrate((mode - 0.5) * expectedF0);
+    if (integer) integerModes.push({mode, ...integer});
+    if (half) halfIntegerModes.push({mode: mode - 0.5, ...half});
+  }
+  const strongestIntegerAmplitude = Math.max(0, ...integerModes.map(mode => mode.amplitude));
+  const halfIntegerIntegratedAmplitude = Math.sqrt(
+    halfIntegerModes.reduce((sum, mode) => sum + mode.power, 0));
+  if (!(strongestIntegerAmplitude > 0) && !(halfIntegerIntegratedAmplitude > 0)) {
+    return {result: 'MEASUREMENT_INVALID', reason: 'no-modal-family-energy',
+      expected_pitch_evidence: false, integerModes, halfIntegerModes};
+  }
+  const halfToIntegerDb = 20 * Math.log10(
+    Math.max(halfIntegerIntegratedAmplitude, 1e-30) /
+    Math.max(strongestIntegerAmplitude, 1e-30));
+  const halfIntegerFamilyDetected = halfIntegerModes.filter(mode =>
+    mode.amplitude > strongestIntegerAmplitude * 0.01).length >= 2;
+  const result = halfIntegerFamilyDetected && halfToIntegerDb > 0
+    ? 'HALF_INTEGER_FAMILY_DOMINANT' : 'INTEGER_FAMILY_DOMINANT';
+  return {
+    result,
+    expected_pitch_evidence: result === 'INTEGER_FAMILY_DOMINANT' && halfToIntegerDb <= -24,
+    half_integer_family_detected: halfIntegerFamilyDetected,
+    half_integer_to_strongest_integer_db: halfToIntegerDb,
+    half_integer_integrated_amplitude: halfIntegerIntegratedAmplitude,
+    strongest_integer_component_amplitude: strongestIntegerAmplitude,
+    integerModes,
+    halfIntegerModes,
+    analysis_window_ms: [startMs, endMs],
+    band_half_width_hz: halfWidth,
+    band_width_exceeds_legacy_search: true
+  };
+}
+
 module.exports = {
   MIN_CONFIDENCE_RATIO,
   MAX_WINDOW_PITCH_SPREAD_CENTS,
@@ -1088,6 +1161,7 @@ module.exports = {
   estimateSingleWindow,
   classifyLowRegisterWindows,
   estimatePianoPitch,
+  analyzeBroadModalFamily,
   midiToHz,
   defaultAnalysisWindows,
   getPianoPitchAnalysisPlan

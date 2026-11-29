@@ -14,6 +14,7 @@ const DIAG={transverse:14,bridge:15,contact:16,longitudinal:17};
 const BOARD={preLeft:10,preRight:11,postLeft:12,postRight:13};
 const CONTACT_DIAG={count:0,force:1,active:2,incident:3,zsum:4,portVelocity:5,
   bridgeVelocity:6,bridgeForce:7,boardVelocity:8,bridgeZ:9,bridgeZsum:10,
+  bridgeMobility:11,
   stringBase:16,stringStride:7};
 const CONTACT_VOICE={active:0,id:1,contact:2,compression:3,velocity:4,force:5,hardness:6};
 
@@ -142,17 +143,21 @@ function verifyProductionContactScatter(d,label){
 }
 function verifyProductionBridge(d,label){
   const count=Math.round(d[CONTACT_DIAG.count]),zb=d[CONTACT_DIAG.bridgeZ];
+  const mobility=d[CONTACT_DIAG.bridgeMobility];
   const vBoard=d[CONTACT_DIAG.boardVelocity],vBridge=d[CONTACT_DIAG.bridgeVelocity];
   const force=d[CONTACT_DIAG.bridgeForce];
-  check(count>=1&&count<=3&&zb>0,`${label}: actual bridge inputs are valid`);
-  let zsum=0,numerator=zb*vBoard,stringPower=0;
+  check(count>=1&&count<=3&&zb>0&&mobility>0,
+    `${label}: actual bridge inputs are valid`);
+  let zsum=0,weighted=0,stringPower=0;
   for(let i=0;i<count;i++){
     const base=CONTACT_DIAG.stringBase+i*CONTACT_DIAG.stringStride;
     const zi=d[base+1],atBridge=d[base+6];
     check(zi>0,`${label}: positive bridge impedance ${i}`);
-    zsum+=zi;numerator+=2*zi*atBridge;
+    zsum+=zi;weighted+=zi*atBridge;
   }
-  const expectedVelocity=numerator/(zsum+zb);
+  const expectedEffectiveImpedance=zsum/mobility;
+  const expectedVelocity=(2*weighted+expectedEffectiveImpedance*vBoard)/
+    (zsum+expectedEffectiveImpedance);
   const expectedForce=zb*(vBridge-vBoard);
   for(let i=0;i<count;i++){
     const base=CONTACT_DIAG.stringBase+i*CONTACT_DIAG.stringStride;
@@ -161,12 +166,14 @@ function verifyProductionBridge(d,label){
   }
   const portPower=force*vBridge,boardReturnPower=force*vBoard;
   near(d[CONTACT_DIAG.bridgeZsum],zsum,2.0e-5,2.0e-8,`${label}: bridge impedance sum`);
+  near(zb,expectedEffectiveImpedance,3.0e-5,2.0e-8,
+    `${label}: normalized mobility maps to effective impedance`);
   near(vBridge,expectedVelocity,3.0e-5,2.0e-8,`${label}: production bridge velocity`);
   near(force,expectedForce,3.0e-5,2.0e-8,`${label}: production bridge force`);
   near(stringPower,portPower,1.0e-3,1.0e-10,`${label}: actual pre-termination string power`);
   near(portPower,force*force/zb+boardReturnPower,1.0e-3,1.0e-10,
     `${label}: actual bridge/board-return power split`);
-  return {vBoard,force,boardReturnPower,stringPower};
+  return {vBoard,force,boardReturnPower,stringPower,mobility,effectiveImpedance:zb};
 }
 function runSourceAblation(mask){
   const h=makeHarness();

@@ -72,10 +72,11 @@ assert.match(cmake,/Stage3C diagnostics require SORAOTO_SUPERSYNTH_GUARD_DIAGNOS
 
 const plugin=fs.readFileSync(path.join(__dirname,'../../src/plugin.c'),'utf8');
 assert.match(plugin,/if\(mask&~3u\)return -1;[\s\S]*?g_stage3c_variant_mask=mask;[\s\S]*?dsp_reset\(\);/);
-assert.match(plugin,/contact_weighted=grand_hsum_f32x4\(wasm_f32x4_mul\(v_contact_impedance,pair\)\)/);
+assert.match(plugin,/contact_weighted=grand_hsum_f32x4\(wasm_f32x4_mul\(v_contact_impedance,incident\)\)/);
 assert.match(plugin,/v_bridge_impedance,v_at_bridge/);
-assert.match(plugin,/bridge_zsum\+zb_imp/);
-assert.match(plugin,/contact_impedance\[st\]\*\(in_a\[st\]\+in_b\[st\]\)\*\.5f/);
+assert.match(plugin,/grand_bridge_termination_solve/);
+assert.match(plugin,/GRAND_CONTACT_DIAG_BRIDGE_NORMALIZED_MOBILITY=11/);
+assert.match(plugin,/contact_weighted\+=contact_impedance\[st\]\*\(in_a\[st\]\+in_b\[st\]\)/);
 assert.match(plugin,/bridge_impedance\[st\]\*at_b\[st\]/);
 
 const capturePath=path.join(__dirname,'capture-supersynth-matrix.cjs');

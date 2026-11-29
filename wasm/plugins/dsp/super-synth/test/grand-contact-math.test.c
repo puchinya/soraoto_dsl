@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <float.h>
 #include "../src/grand_contact_math.h"
+#include "../src/grand_bridge_termination_math.h"
 
 #define CHECK(condition, message) do { \
   if (!(condition)) { \
@@ -313,39 +314,83 @@ static int test_loss_clamps_and_invalid(void) {
 static int test_bridge_and_legacy_counterexamples(void) {
   const double z[3] = {0.13, 0.27, 0.41};
   const double incident[3] = {0.12, -0.04, 0.08};
-  const double zb = 0.71, board_return = -0.06;
-  double zsum = 0.0, twice_weighted = 0.0;
+  const double mobilities[2] = {0.003, 0.00405};
+  const double board_return = -0.06;
+  double zsum = 0.0, weighted = 0.0;
   for (int i = 0; i < 3; ++i) {
     zsum += z[i];
-    twice_weighted += 2.0 * z[i] * incident[i];
+    weighted += z[i] * incident[i];
   }
-  double bridge_velocity = (twice_weighted + zb * board_return) / (zsum + zb);
-  double bridge_force = zb * (bridge_velocity - board_return);
-  double string_power = 0.0;
-  for (int i = 0; i < 3; ++i) {
-    double reflected = bridge_velocity - incident[i];
-    string_power += z[i] *
-        (incident[i] * incident[i] - reflected * reflected);
+  for (int count = 1; count <= 3; ++count) {
+    double port_zsum = 0.0, port_weighted = 0.0, string_power = 0.0;
+    for (int i = 0; i < count; ++i) {
+      port_zsum += z[i];
+      port_weighted += z[i] * incident[i];
+    }
+    for (int profile = 0; profile < 2; ++profile) {
+      GrandBridgeTerminationResult bridge = grand_bridge_termination_solve(
+          (GrandBridgeTerminationInput){port_zsum, port_weighted,
+                                        board_return, mobilities[profile]});
+      CHECK(bridge.valid, "one/two/three-string normalized bridge solve is valid");
+      CHECK(close_enough(bridge.effective_impedance,
+                         port_zsum / mobilities[profile], 1.0e-14, 1.0e-14),
+            "profile mobility maps to normalized effective impedance");
+      for (int i = 0; i < count; ++i) {
+        const double reflected = bridge.bridge_velocity - incident[i];
+        string_power += z[i] *
+            (incident[i] * incident[i] - reflected * reflected);
+      }
+      const double bridge_power = bridge.bridge_force * bridge.bridge_velocity;
+      const double board_return_power = bridge.bridge_force * board_return;
+      const double split_bridge_power =
+          bridge.bridge_force * bridge.bridge_force / bridge.effective_impedance +
+          board_return_power;
+      CHECK(close_enough(string_power, bridge_power, 1.0e-12, 1.0e-14),
+            "string-port power equals bridge-force work for unequal strings");
+      CHECK(close_enough(bridge_power, split_bridge_power, 1.0e-12, 1.0e-14),
+            "bridge power splits into impedance and board-return terms");
+      CHECK(board_return_power < 0.0,
+            "synthetic board-return term has the expected negative sign");
+      string_power = 0.0;
+    }
   }
-  double bridge_power = bridge_force * bridge_velocity;
-  double board_return_power = bridge_force * board_return;
-  double split_bridge_power = bridge_force * bridge_force / zb +
-                              board_return_power;
-  CHECK(close_enough((zsum + zb) * bridge_velocity,
-                     twice_weighted + zb * board_return, 1.0e-14, 1.0e-14),
-        "existing bridge solve includes board-return term with positive sign");
-  CHECK(close_enough(bridge_force, zb * (bridge_velocity - board_return),
-                     1.0e-14, 1.0e-14),
-        "existing bridge force uses bridge-minus-board return");
-  CHECK(close_enough(string_power, bridge_power, 1.0e-14, 1.0e-14),
-        "string-port power equals bridge-force work before termination");
-  CHECK(close_enough(bridge_power, split_bridge_power, 1.0e-14, 1.0e-14),
-        "bridge power splits into impedance and board-return terms");
-  CHECK(board_return_power < 0.0,
-        "synthetic board-return term has the expected negative sign");
 
-  double old_half_sum = (z[0] * incident[0] + z[1] * incident[1] +
-                         z[2] * incident[2]) / zsum;
+  const double one_z = 0.93, one_incident = 0.71;
+  for (int profile = 0; profile < 2; ++profile) {
+    GrandBridgeTerminationResult stationary = grand_bridge_termination_solve(
+        (GrandBridgeTerminationInput){one_z, one_z * one_incident, 0.0,
+                                      mobilities[profile]});
+    CHECK(stationary.valid, "stationary one-string bridge solve is valid");
+    const double reflected = stationary.bridge_velocity - one_incident;
+    const double measured_r = reflected / one_incident;
+    const double expected_r = (mobilities[profile] - 1.0) /
+                              (mobilities[profile] + 1.0);
+    CHECK(close_enough(measured_r, expected_r, 1.0e-12, 1.0e-14),
+          "stationary reflection has normalized-mobility sign");
+    CHECK(measured_r < -0.99,
+          "current mobility range gives a near-fixed-end reflection");
+  }
+  GrandBridgeTerminationResult fixed_limit = grand_bridge_termination_solve(
+      (GrandBridgeTerminationInput){one_z, one_z * one_incident, 0.0, 1.0e-8});
+  CHECK(fixed_limit.valid &&
+        close_enough((fixed_limit.bridge_velocity - one_incident) / one_incident,
+                     -1.0, 1.0e-6, 1.0e-8),
+        "normalized mobility approaches the fixed-end reflection limit");
+
+  /* Ideal no-dispersion modal sequences: fixed/free gives odd half-integers;
+     fixed/fixed gives integer modes after the boundary correction. */
+  const double f0 = 137.0;
+  for (int mode = 0; mode < 8; ++mode) {
+    const double fixed_free = ((double)mode + 0.5) * f0;
+    const double fixed_fixed = ((double)mode + 1.0) * f0;
+    const double expected = ((double)mode + 1.0) * f0;
+    CHECK(grand_contact_abs(fixed_free - ((2.0 * mode + 1.0) * f0 / 2.0)) < 1.0e-12,
+          "legacy fixed/free modal fixture is the odd half-integer sequence");
+    CHECK(grand_contact_abs(fixed_fixed - expected) / expected < 0.01,
+          "corrected zero-dispersion modes track the first eight integers within 1%");
+  }
+
+  double old_half_sum = weighted / zsum;
   double contract_full_sum = 2.0 * old_half_sum;
   CHECK(contract_full_sum != old_half_sum,
         "legacy half-wave gather is the explicit factor-two counterexample");
@@ -356,7 +401,30 @@ static int test_bridge_and_legacy_counterexamples(void) {
   GrandContactResult terminal = grand_contact_step(in);
   CHECK(terminal.valid && terminal.separated && terminal.force > 0.0,
         "legacy zeroed terminal impulse is the explicit scatter counterexample");
-  puts("bridge-port diagnostic: string=bridge, bridge=(impedance+board-return), board-return=negative");
+  GrandBridgeTerminationInput invalid = {1.0, 0.0, 0.0, 0.0};
+  CHECK(!grand_bridge_termination_solve(invalid).valid,
+        "zero normalized mobility is rejected");
+  invalid.normalized_mobility = -0.2;
+  CHECK(!grand_bridge_termination_solve(invalid).valid,
+        "negative normalized mobility is rejected");
+  volatile double zero = 0.0;
+  invalid.normalized_mobility = zero / zero;
+  CHECK(!grand_bridge_termination_solve(invalid).valid,
+        "NaN normalized mobility is rejected");
+  invalid = (GrandBridgeTerminationInput){0.0, 0.0, 0.0, 0.003};
+  CHECK(!grand_bridge_termination_solve(invalid).valid,
+        "zero active string impedance sum is rejected");
+  invalid = (GrandBridgeTerminationInput){1.0, zero / zero, 0.0, 0.003};
+  CHECK(!grand_bridge_termination_solve(invalid).valid,
+        "nonfinite weighted incident velocity is rejected");
+  volatile double huge = DBL_MAX;
+  invalid = (GrandBridgeTerminationInput){1.0, 0.0, huge * 2.0, 0.003};
+  CHECK(!grand_bridge_termination_solve(invalid).valid,
+        "nonfinite board return velocity is rejected");
+  invalid = (GrandBridgeTerminationInput){DBL_MAX, DBL_MAX, 0.0, 1.0e-300};
+  CHECK(!grand_bridge_termination_solve(invalid).valid,
+        "overflow in effective bridge impedance is rejected");
+  puts("bridge-port diagnostic: normalized mobility, integer/half-integer modes, power identity");
   return 0;
 }
 

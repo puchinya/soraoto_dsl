@@ -176,6 +176,7 @@ if(BUILD_TESTING)
       "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/grand-contact-math.test.c"
       -o "${grand_contact_math_test}"
     DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/src/grand_bridge_termination_math.h"
       "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/src/grand_contact_math.h"
       "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/grand-contact-math.test.c"
     VERBATIM)

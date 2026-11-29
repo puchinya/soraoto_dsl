@@ -3,6 +3,7 @@
 #endif
 #include "grand_loss_math.h"
 #include "grand_contact_math.h"
+#include "grand_bridge_termination_math.h"
 #if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
 #include "grand_acoustic_capture.h"
 #endif
@@ -344,6 +345,7 @@ enum {
   GRAND_CONTACT_DIAG_BOARD_VELOCITY=8,
   GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE=9,
   GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE_SUM=10,
+  GRAND_CONTACT_DIAG_BRIDGE_NORMALIZED_MOBILITY=11,
   GRAND_CONTACT_DIAG_STRING_BASE=16,
   GRAND_CONTACT_DIAG_STRING_STRIDE=7,
   GRAND_CONTACT_DIAG_FIELD_COUNT=37
@@ -1446,14 +1448,14 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
   float v_string=0.0f,transverse=0.0f;
 
   const GrandBridgeTerminationConfig* bt=&s->bridge_termination;
-  float zb_imp=lerpf(cfg->bridge.impedance_bass,cfg->bridge.impedance_treble,key);
+  float bridge_mobility=lerpf(cfg->bridge.impedance_bass,cfg->bridge.impedance_treble,key);
   float v_board=body_fb*g_params[P_PIANO_SYMPATHETIC];
   float bridge_zsum_check=0.0f;
   int ports_valid=count>0&&grand_contact_float_finite(rate)&&rate>0.0f&&
       grand_contact_float_finite(zsum)&&zsum>0.0f&&
       grand_contact_float_finite(contact_weighted)&&
       grand_contact_float_finite(string_sum)&&
-      grand_contact_float_finite(zb_imp)&&zb_imp>0.0f&&
+      grand_contact_float_finite(bridge_mobility)&&bridge_mobility>0.0f&&
       grand_contact_float_finite(v_board);
   for(int st=0;st<count;st++){
     ports_valid=ports_valid&&grand_contact_float_finite(contact_impedance[st])&&
@@ -1464,8 +1466,7 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
     bridge_zsum_check+=bridge_impedance[st];
   }
   ports_valid=ports_valid&&grand_contact_float_finite(bridge_zsum_check)&&
-      bridge_zsum_check>0.0f&&
-      grand_contact_float_finite(bridge_zsum_check+zb_imp);
+      bridge_zsum_check>0.0f;
   if(!ports_valid){
     grand_reset_invalid_contact(q);
 #if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
@@ -1614,16 +1615,24 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
 #if SORAOTO_GRAND_SIMD
   v128_t v_at_bridge=wasm_v128_load(at_b);
   float bridge_zsum=grand_hsum_f32x4(v_bridge_impedance);
-  float numerator=grand_hsum_f32x4(wasm_f32x4_mul(wasm_f32x4_splat(2.0f),wasm_f32x4_mul(v_bridge_impedance,v_at_bridge)))+zb_imp*v_board;
-  float v_bridge=numerator/(bridge_zsum+zb_imp);
+  float bridge_weighted_incident=grand_hsum_f32x4(wasm_f32x4_mul(v_bridge_impedance,v_at_bridge));
 #else
-  float numerator=zb_imp*v_board;
   float bridge_zsum=0.0f;
-  for(int st=0;st<count;st++){numerator+=2.0f*bridge_impedance[st]*at_b[st];bridge_zsum+=bridge_impedance[st];}
-  float v_bridge=numerator/(bridge_zsum+zb_imp);
+  float bridge_weighted_incident=0.0f;
+  for(int st=0;st<count;st++){
+    bridge_weighted_incident+=bridge_impedance[st]*at_b[st];
+    bridge_zsum+=bridge_impedance[st];
+  }
 #endif
-  float bridge_force=zb_imp*(v_bridge-v_board);
-  if(!grand_contact_float_finite(v_bridge)||!grand_contact_float_finite(bridge_force)){
+  GrandBridgeTerminationResult bridge_result=grand_bridge_termination_solve(
+      (GrandBridgeTerminationInput){bridge_zsum,bridge_weighted_incident,v_board,bridge_mobility});
+  float bridge_z_eff=(float)bridge_result.effective_impedance;
+  float v_bridge=(float)bridge_result.bridge_velocity;
+  float bridge_force=(float)bridge_result.bridge_force;
+  if(!bridge_result.valid||!grand_contact_float_finite(bridge_zsum)||
+     !(bridge_zsum>0.0f)||!grand_contact_float_finite(bridge_weighted_incident)||
+     !grand_contact_float_finite(bridge_z_eff)||!grand_contact_float_finite(v_bridge)||
+     !grand_contact_float_finite(bridge_force)){
     grand_reset_invalid_contact(q);
 #if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
     GRAND_ACOUSTIC_CAPTURE_PARTIAL_CONTACT();
@@ -1703,8 +1712,9 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
   g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_VELOCITY]=v_bridge;
   g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_FORCE]=bridge_force;
   g_grand_contact_diag[GRAND_CONTACT_DIAG_BOARD_VELOCITY]=v_board;
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE]=zb_imp;
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE]=bridge_z_eff;
   g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE_SUM]=bridge_zsum;
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_NORMALIZED_MOBILITY]=bridge_mobility;
   for(int st=0;st<count;st++){
     unsigned int base=GRAND_CONTACT_DIAG_STRING_BASE+
         (unsigned int)st*GRAND_CONTACT_DIAG_STRING_STRIDE;

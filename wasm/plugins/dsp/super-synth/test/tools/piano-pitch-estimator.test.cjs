@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const {estimatePianoPitch, midiToHz, getPianoPitchAnalysisPlan,
   PITCH_ESTIMATOR_REVISION, LOW_REGISTER_FFT_SIZE, LOW_REGISTER_AGREEMENT_CENTS,
+  analyzeBroadModalFamily,
   recoverSpectralBaseF0, classifyLowRegisterWindows, estimateSingleWindow} = require('./piano-pitch-estimator.cjs');
 const {spectrum, peakNearExpected, spectralPeakProminence} = require('./salamander-metrics.cjs');
 
@@ -488,6 +489,28 @@ for(const golden of HIGH_GOLDENS){
     `MIDI ${golden.pitch} analysis window ${i} changed`);
 }
 
+const halfFamilyExpected=midiToHz(60),halfFamilyFrames=FRAME_COUNT;
+const halfFamilyLeft=new Float32Array(halfFamilyFrames),halfFamilyRight=new Float32Array(halfFamilyFrames);
+for(let i=0;i<halfFamilyFrames;i++){
+  const time=i/SAMPLE_RATE;let sample=0;
+  for(let mode=0;mode<8;mode++){
+    const halfAmplitude=.42/(mode+1)**1.15;
+    sample+=halfAmplitude*Math.cos(2*Math.PI*(mode+.5)*halfFamilyExpected*time);
+    const integerAmplitude=.012/(mode+1)**1.1;
+    sample+=integerAmplitude*Math.cos(2*Math.PI*(mode+1)*halfFamilyExpected*time);
+  }
+  halfFamilyLeft[i]=halfFamilyRight[i]=sample*.5;
+}
+const broadHalfFamily=analyzeBroadModalFamily(halfFamilyLeft,halfFamilyRight,
+  {sampleRate:SAMPLE_RATE,expectedMidiPitch:60,onsetIndex:0});
+assert.equal(broadHalfFamily.result,'HALF_INTEGER_FAMILY_DOMINANT');
+assert.equal(broadHalfFamily.half_integer_family_detected,true);
+assert.equal(broadHalfFamily.expected_pitch_evidence,false,
+  'a signal dominated by half-integer modes is not evidence for the expected pitch');
+assert.ok(broadHalfFamily.half_integer_to_strongest_integer_db>0);
+assert.ok(broadHalfFamily.band_half_width_hz/halfFamilyExpected>0.0595,
+  'the modal check spans wider than the legacy ±100-cent expected-pitch search');
+
 console.log('PASS piano pitch estimator conformance', JSON.stringify({
   fixtureCount: outcomes.length,
   worstAbsolutePitchErrorCents: Math.max(...outcomes.filter(item=>Number.isFinite(item.actualError)).map(item => Math.abs(item.actualError))),
@@ -505,6 +528,9 @@ console.log('PASS piano pitch estimator conformance', JSON.stringify({
     misleadingWindow: misleadingWindow.result.result,
     physicalPitchTrajectory: pitchTrajectory.result
   },
+  broadModalFamily:{result:broadHalfFamily.result,
+    halfIntegerToStrongestIntegerDb:broadHalfFamily.half_integer_to_strongest_integer_db,
+    expectedPitchEvidence:broadHalfFamily.expected_pitch_evidence},
   lowRegisterFixtureCount:lowMatrix.length,
   lowRegisterInvalidFixtureCount:lowMatrix.filter(row=>!row.measurementValid).length,
   lowRegisterInvalidFixtures:lowMatrix.filter(row=>!row.measurementValid).map(row=>({pitch:row.pitch,offset:row.offset,B:row.B,

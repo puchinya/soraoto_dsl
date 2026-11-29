@@ -1,3 +1,6 @@
+<!-- agent-doc-type: design -->
+<!-- agent-doc-schema: 2 -->
+
 # SuperSynth V9 design
 
 **Issue:** [#7](https://github.com/puchinya/soraoto_dsl/issues/7)
@@ -624,17 +627,25 @@ from normal hammer-point propagation. Any retained numerical guard is an emergen
 must have zero hits in all required calibration renders.
 
 Keep the current one/two/three-string register and detuning. Gather every string's bridge-arrival
-wave before updating any string. Solve the same-sample shared junction:
+wave before updating any string. The existing private `bridge.impedance_bass/treble` profile values
+are normalized mobility ratios `mu_b`; they are not loads in the string port's impedance units.
+For the active bridge ports let `Z_sum = Σ Z_i` and derive `Z_b_eff = Z_sum / mu_b`. Solve the
+same-sample shared junction:
 
 ```text
-v_bridge = (2 * Σ(Z_i * a_i) + Z_b * v_board) / (Σ Z_i + Z_b)
+v_bridge = (2 * Σ(Z_i * a_i) + Z_b_eff * v_board) / (Z_sum + Z_b_eff)
 b_i       = v_bridge - a_i
-F_bridge  = Z_b * (v_bridge - v_board)
+F_bridge  = Z_b_eff * (v_bridge - v_board)
 ```
 
-`Z_b` is positive. Apply only approved passive bridge-loss filtering to each reflected wave. Gather,
-solve, filter, write all string values, then advance delay positions; no string may observe another
-string's partially updated same-sample state.
+For one string and a stationary board, `R = b/a = (mu_b - 1)/(mu_b + 1)`, approaching `-1` as
+`mu_b` approaches zero. The normalized parameter is an internal model ratio, not a mechanically
+measured admittance. The local power identity is
+`Σ Z_i(a_i²-b_i²) = F_bridge*v_bridge = F_bridge²/Z_b_eff + F_bridge*v_board`; it does not prove
+whole-board passivity. Apply only approved passive bridge-loss filtering to each reflected wave.
+Gather, solve, filter, write all string values, then advance delay positions; no string may observe
+another string's partially updated same-sample state. See the [Physical Bridge Termination Revision
+v1 design](physical-bridge-termination-v1-design.md) for implementation and verification boundaries.
 
 ### 8.3 Fitted soundboard and radiation
 
@@ -931,3 +942,34 @@ P3 re-evaluates the seven P1 baseline rows and seven v3 candidates from immutabl
 After a stress PASS, P3 runs the fixed 25 confirmation cells and four exact 2-second headroom clips. Seven confirmation coordinates overlap the stress training set and are labeled as such; the other eighteen are new coordinates. P4 changes only `presets.json` and the generated grand-profile header in one dedicated commit. It builds distinct instrumented `productionTest` and distributable `productionRelease` WASM artifacts, runs the six production regressions and full CTest, and then performs 12 fixed matched pairs (24 actual audio calls) before Stage3. Every L/R PCM sample in each pair must differ by at most `1e-6`; test guard hits must remain zero.
 
 Only a P4 release-equivalence PASS permits the fresh 486-cell Stage3 run on the instrumented test binary. Stage4's 1,423 lifecycle/repeat cells use that same Stage3-accepted test binary and remain locked unless Stage3 reports `STAGE3_READY_FOR_STAGE4`. The v4 maximum is 3,167 historical + at most 84 candidate + 25 confirmation + 4 headroom + 24 release-equivalence + 486 Stage3 + 1,423 Stage4 = 5,213 calls. No unused allocation is transferable. V4 evidence uses dual private stores under `physical-fit-v4/current-build-v4/physical-fit-recovery-v1`; no raw audio or machine-specific paths enter Git.
+## Context and goals
+
+The current engine-9 bridge boundary is revised under Issue #7's approved [Physical Bridge Termination Revision v1 design](physical-bridge-termination-v1-design.md). This design remains the product-wide architecture index; the new revision owns the detailed bridge normalization and synthetic modal verification.
+
+## Requirements traceability
+
+| Requirement | Owner |
+|---|---|
+| Engine-9 normalized bridge mobility and fixed-end reflection | [Physical Bridge Termination Revision v1 design](physical-bridge-termination-v1-design.md) |
+| Aggregate hammer/string contact behavior | [Physical Model Revision v2 design](physical-model-revision-v2-design.md) |
+| Product acceptance gates and evidence status | Issue #7 and PR #8 current status |
+
+## Architecture
+
+Section 8.2 records the current power-conjugate bridge equations. The detailed implementation uses the existing profile values as normalized mobility, derives the effective load from active string impedance, and retains the approved v2 contact solve and existing board model.
+
+## Data flow and ownership
+
+The profile owns normalized bridge mobility. Engine-9 active bridge ports own their incident waves and characteristic impedances; the existing board owns its velocity state. The shared junction derives effective impedance, bridge velocity, reflected waves, and force before the current passive bridge filtering and delay-line writes.
+
+## Failure handling
+
+Invalid mobility, string impedance, or derived scattering state follows the guarded engine-9 failure path. Do not substitute fallback impedance or conceal boundary errors by changing speaking length or output gain.
+
+## Alternatives considered
+
+The old direct-load interpretation produces a near-free-end reflection for the current small profile values. Flipping only the reflection sign breaks the power-conjugate boundary. Shortening the waveguide or raising output gain conceals rather than corrects the boundary. These alternatives are rejected by the approved revision contract.
+
+## Verification strategy
+
+Use the linked revision design's unequal-port power identity, fixed/free versus fixed/fixed synthetic modal fixtures, broad-spectrum octave regression, and scalar/SIMD runtime checks. These tests are synthetic and do not constitute real-piano acceptance.
