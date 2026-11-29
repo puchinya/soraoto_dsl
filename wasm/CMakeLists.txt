@@ -8,6 +8,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 include(CTest)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 find_program(SORAOTO_NODE_EXECUTABLE NAMES node)
+find_program(SORAOTO_NATIVE_C_COMPILER NAMES cc clang gcc)
 option(SORAOTO_SUPERSYNTH_STAGE3D_DIAGNOSTICS
   "Build the isolated test-only Stage3D SuperSynth source"
   OFF)
@@ -164,4 +165,22 @@ if(BUILD_TESTING)
   add_test(NAME wasm.super-synth-grand-profile-schema
     COMMAND "${Python3_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/cmake/test_super_synth_metadata.py")
+  if(NOT SORAOTO_NATIVE_C_COMPILER)
+    message(FATAL_ERROR "A host C compiler (cc, clang, or gcc) is required for the grand contact math test")
+  endif()
+  set(grand_contact_math_test
+    "${CMAKE_BINARY_DIR}/test/grand-contact-math")
+  add_custom_command(OUTPUT "${grand_contact_math_test}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/test"
+    COMMAND "${SORAOTO_NATIVE_C_COMPILER}" -std=c11 -Wall -Wextra -Werror -O2
+      "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/grand-contact-math.test.c"
+      -o "${grand_contact_math_test}"
+    DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/src/grand_contact_math.h"
+      "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/grand-contact-math.test.c"
+    VERBATIM)
+  add_custom_target(wasm_grand_contact_math_host_test ALL
+    DEPENDS "${grand_contact_math_test}")
+  add_test(NAME wasm.dsp.super-synth.grand-contact-math
+    COMMAND "${grand_contact_math_test}")
 endif()

@@ -2,6 +2,7 @@
 #include <wasm_simd128.h>
 #endif
 #include "grand_loss_math.h"
+#include "grand_contact_math.h"
 
 #if defined(__wasm_simd128__) && !defined(SORAOTO_FORCE_SCALAR_GRAND)
 #define SORAOTO_GRAND_SIMD 1
@@ -596,6 +597,7 @@ typedef struct {
   float grand_hammer_compression;
   float grand_hammer_force;
   float grand_hammer_force_prev;
+  float grand_hammer_felt_hardness;
   int grand_hammer_contact;
   float grand_long_ic1[GRAND_LONG_MODES];
   float grand_long_ic2[GRAND_LONG_MODES];
@@ -626,6 +628,20 @@ typedef struct { int down; int id; float pitch; float velocity; unsigned int ord
 static HeldNote g_held[MAX_VOICES];
 static unsigned int g_note_order=1;
 
+static void grand_reset_invalid_contact(Voice* q){
+  q->grand_hammer_velocity=q->grand_hammer_compression=0.0f;
+  q->grand_hammer_force=q->grand_hammer_force_prev=0.0f;
+  q->grand_hammer_felt_hardness=0.0f;
+  q->grand_hammer_contact=0;
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+  g_supersynth_guard_hits++;
+#endif
+}
+
+static inline int grand_contact_float_finite(float value){
+  return value==value&&value<=3.402823466e+38f&&value>=-3.402823466e+38f;
+}
+
 static float resonator_g(float normalized);
 #if SORAOTO_GRAND_SIMD
 static float grand_hsum_f32x4(v128_t v);
@@ -645,6 +661,7 @@ static void grand_reset_profile_runtime(void){
       g_active_voice_mask&=~(1u<<(unsigned int)i);g_held[i].down=0;
     }
     q->grand_hammer_velocity=q->grand_hammer_compression=q->grand_hammer_force=q->grand_hammer_force_prev=0.0f;
+    q->grand_hammer_felt_hardness=0.0f;
     q->grand_long_ac_lp=0.0f;q->grand_bridge_radiation_prev=0.0f;
     for(int mode=0;mode<GRAND_LONG_MODES;mode++)
       q->grand_long_ic1[mode]=q->grand_long_ic2[mode]=q->grand_long_g[mode]=q->grand_long_a1[mode]=q->grand_long_gain[mode]=0.0f;
@@ -1043,12 +1060,6 @@ static float grand_allpass(float x,float a,float* state){
   return y;
 }
 
-static float grand_contact_power(float normalized,float exponent){
-  float square=normalized*normalized,cube=square*normalized,fourth=square*square;
-  exponent=clampf(exponent,2.0f,4.0f);
-  return exponent<3.0f?lerpf(square,cube,exponent-2.0f):lerpf(cube,fourth,exponent-3.0f);
-}
-
 static inline float grand_effective_felt_hardness(float base_hardness,float velocity,float amount){
   const float h=clampf(base_hardness,0.0f,1.0f);
   const float v=clampf(velocity,0.0f,1.0f);
@@ -1229,17 +1240,47 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
   v128_t v_contact_impedance=wasm_f32x4_mul(wasm_v128_load(contact_impedance),wasm_v128_load(active_lanes));
   v128_t v_bridge_impedance=wasm_f32x4_mul(wasm_v128_load(bridge_impedance),wasm_v128_load(active_lanes));
   v128_t pair=wasm_f32x4_mul(wasm_f32x4_add(wasm_v128_load(in_a),wasm_v128_load(in_b)),wasm_f32x4_splat(.5f));
+  v128_t incident=wasm_f32x4_add(wasm_v128_load(in_a),wasm_v128_load(in_b));
   zsum=grand_hsum_f32x4(v_contact_impedance);
-  contact_weighted=grand_hsum_f32x4(wasm_f32x4_mul(v_contact_impedance,pair));
+  contact_weighted=grand_hsum_f32x4(wasm_f32x4_mul(v_contact_impedance,incident));
   string_sum=grand_hsum_f32x4(pair);
 #else
   for(int st=0;st<count;st++){
-    zsum+=contact_impedance[st];contact_weighted+=contact_impedance[st]*(in_a[st]+in_b[st])*.5f;
+    zsum+=contact_impedance[st];contact_weighted+=contact_impedance[st]*(in_a[st]+in_b[st]);
     string_sum+=(in_a[st]+in_b[st])*.5f;
   }
 #endif
-  float v_string=contact_weighted/(zsum>0.0f?zsum:1.0f);
-  float transverse=string_sum/(count>0?(float)count:1.0f);
+  float v_string=0.0f,transverse=0.0f;
+
+  const GrandBridgeTerminationConfig* bt=&s->bridge_termination;
+  float zb_imp=lerpf(cfg->bridge.impedance_bass,cfg->bridge.impedance_treble,key);
+  float v_board=body_fb*g_params[P_PIANO_SYMPATHETIC];
+  float bridge_zsum_check=0.0f;
+  int ports_valid=count>0&&grand_contact_float_finite(rate)&&rate>0.0f&&
+      grand_contact_float_finite(zsum)&&zsum>0.0f&&
+      grand_contact_float_finite(contact_weighted)&&
+      grand_contact_float_finite(string_sum)&&
+      grand_contact_float_finite(zb_imp)&&zb_imp>0.0f&&
+      grand_contact_float_finite(v_board);
+  for(int st=0;st<count;st++){
+    ports_valid=ports_valid&&grand_contact_float_finite(contact_impedance[st])&&
+        contact_impedance[st]>0.0f&&grand_contact_float_finite(bridge_impedance[st])&&
+        bridge_impedance[st]>0.0f&&grand_contact_float_finite(in_a[st])&&
+        grand_contact_float_finite(in_b[st])&&grand_contact_float_finite(at_a[st])&&
+        grand_contact_float_finite(at_b[st]);
+    bridge_zsum_check+=bridge_impedance[st];
+  }
+  ports_valid=ports_valid&&grand_contact_float_finite(bridge_zsum_check)&&
+      bridge_zsum_check>0.0f&&
+      grand_contact_float_finite(bridge_zsum_check+zb_imp);
+  if(!ports_valid){
+    grand_reset_invalid_contact(q);*bridge_out=0.0f;*transverse_out=0.0f;return 0.0f;
+  }
+  v_string=contact_weighted/zsum;
+  transverse=string_sum/(float)count;
+  if(!grand_contact_float_finite(v_string)||!grand_contact_float_finite(transverse)){
+    grand_reset_invalid_contact(q);*bridge_out=0.0f;*transverse_out=0.0f;return 0.0f;
+  }
 
   /* B. Passive agraffe returns are independent and dissipative. */
   const GrandAgraffeConfig* ag=&s->agraffe;
@@ -1275,8 +1316,8 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
   }
 #endif
 
-  /* C. Symplectic hammer/felt update.  Hardness raises stiffness and the
-     exponent continuously between the required p=2 and p=4 limits. */
+  /* C. One implicit, discrete-gradient solve couples the aggregate hammer
+     state to the full impedance-weighted string port. */
   float force=0.0f;
   if(q->grand_hammer_contact){
 #if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
@@ -1284,26 +1325,42 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
 #endif
     const GrandHammerConfig* h=&cfg->hammer;
     float base_hardness=clampf(g_params[P_PIANO_HAMMER_HARDNESS],0.0f,1.0f);
-    float unused_launch_velocity=0.0f,hardness_amount=0.0f;
-    grand_stage3e_velocity_response(h,q->pitch,q->velocity,&unused_launch_velocity,&hardness_amount);
-    float felt_hardness=grand_effective_felt_hardness(base_hardness,q->velocity,hardness_amount);
+    float felt_hardness=q->grand_hammer_felt_hardness;
 #if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
     g_stage2m_hammer_diag[STAGE2M_EFFECTIVE_HARDNESS]=felt_hardness;
 #endif
-    float dt=1.0f/rate;
-    float delta_dot=q->grand_hammer_velocity-v_string;
-    float predicted=q->grand_hammer_compression+dt*delta_dot;
-    if(predicted<0.0f)predicted=0.0f;
-    float normalized=clampf(predicted/h->compression_scale,0.0f,h->compression_max_normalized);
-    float felt_shape=lerpf(grand_contact_power(normalized,h->felt_exponent_soft),grand_contact_power(normalized,h->felt_exponent_hard),felt_hardness);
-    float stiffness=lerpf(h->stiffness_soft,h->stiffness_hard,felt_hardness);
-    float passive_loss=clampf(1.0f+lerpf(h->contact_loss_soft,h->contact_loss_hard,felt_hardness)*delta_dot,h->contact_loss_min,h->contact_loss_max);
-    force=h->force_scale*stiffness*felt_shape*passive_loss;
-    if(force<0.0f)force=0.0f;
+    GrandContactInput contact_input={
+      q->grand_hammer_compression,
+      q->grand_hammer_velocity,
+      v_string,
+      zsum,
+      lerpf(h->mass_soft,h->mass_hard,felt_hardness),
+      1.0/(double)rate,
+      h->compression_scale,
+      h->compression_max_normalized,
+      h->force_scale,
+      lerpf(h->stiffness_soft,h->stiffness_hard,felt_hardness),
+      felt_hardness,
+      h->felt_exponent_soft,
+      h->felt_exponent_hard,
+      lerpf(h->contact_loss_soft,h->contact_loss_hard,felt_hardness),
+      h->contact_loss_min,
+      h->contact_loss_max};
+    GrandContactResult contact_result=grand_contact_step(contact_input);
     q->physical_aux+=(h->noise_filter_base+h->noise_filter_hardness_scale*base_hardness)*(noise-q->physical_aux);
-    float contact_noise=1.0f+(noise-q->physical_aux)*g_params[P_PIANO_HAMMER_NOISE]*(h->noise_gain_base+h->noise_gain_hardness_scale*base_hardness);
-    if(contact_noise<0.0f)contact_noise=0.0f;
-    force*=contact_noise;
+    if(!contact_result.valid){
+      grand_reset_invalid_contact(q);
+    }else{
+      force=(float)contact_result.force;
+      q->grand_hammer_velocity=(float)contact_result.hammer_velocity;
+      q->grand_hammer_compression=(float)contact_result.compression;
+      q->grand_hammer_contact=contact_result.separated?0:1;
+      if(!grand_contact_float_finite(force)||
+         !grand_contact_float_finite(q->grand_hammer_velocity)||
+         !grand_contact_float_finite(q->grand_hammer_compression)){
+        force=0.0f;grand_reset_invalid_contact(q);
+      }
+    }
 #if defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)
     if(force>g_physical_identification_observations[PHYSICAL_IDENTIFICATION_PEAK_FORCE])
       g_physical_identification_observations[PHYSICAL_IDENTIFICATION_PEAK_FORCE]=force;
@@ -1311,12 +1368,6 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
 #if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
     if(force>g_stage2m_hammer_diag[STAGE2M_PEAK_FORCE])g_stage2m_hammer_diag[STAGE2M_PEAK_FORCE]=force;
 #endif
-    float mass=lerpf(h->mass_soft,h->mass_hard,felt_hardness);
-    q->grand_hammer_velocity-=dt*force/mass;
-    float next=q->grand_hammer_compression+dt*(q->grand_hammer_velocity-v_string);
-    if(next<=0.0f && q->grand_hammer_velocity<=v_string){
-      q->grand_hammer_compression=0.0f;q->grand_hammer_velocity=0.0f;q->grand_hammer_contact=0;force=0.0f;
-    }else q->grand_hammer_compression=next>0.0f?next:0.0f;
 #if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
     if(q->grand_hammer_compression>g_stage2m_hammer_diag[STAGE2M_MAX_COMPRESSION])
       g_stage2m_hammer_diag[STAGE2M_MAX_COMPRESSION]=q->grand_hammer_compression;
@@ -1327,7 +1378,7 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
 #endif
   }
   q->grand_hammer_force_prev=q->grand_hammer_force;q->grand_hammer_force=force;
-  float delta_v=force/(2.0f*(zsum>0.0f?zsum:1.0f));
+  float delta_v=force/(2.0f*zsum);
 #if SORAOTO_GRAND_SIMD
   v128_t hammer_mask=wasm_v128_load(active_lanes),hammer_delta=wasm_f32x4_splat(delta_v);
   wasm_v128_store(out_a,wasm_f32x4_add(wasm_v128_load(in_b),wasm_f32x4_mul(hammer_mask,hammer_delta)));
@@ -1335,11 +1386,13 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
 #else
   for(int st=0;st<count;st++){out_a[st]=in_b[st]+delta_v;out_b[st]=in_a[st]+delta_v;}
 #endif
+  for(int st=0;st<count;st++){
+    if(!grand_contact_float_finite(out_a[st])||!grand_contact_float_finite(out_b[st])){
+      grand_reset_invalid_contact(q);*bridge_out=0.0f;*transverse_out=0.0f;return 0.0f;
+    }
+  }
 
   /* D. One positive-impedance bridge solve couples every active string. */
-  const GrandBridgeTerminationConfig* bt=&s->bridge_termination;
-  float zb_imp=lerpf(cfg->bridge.impedance_bass,cfg->bridge.impedance_treble,key);
-  float v_board=body_fb*g_params[P_PIANO_SYMPATHETIC];
 #if SORAOTO_GRAND_SIMD
   v128_t v_at_bridge=wasm_v128_load(at_b);
   float bridge_zsum=grand_hsum_f32x4(v_bridge_impedance);
@@ -1352,6 +1405,9 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
   float v_bridge=numerator/(bridge_zsum+zb_imp);
 #endif
   float bridge_force=zb_imp*(v_bridge-v_board);
+  if(!grand_contact_float_finite(v_bridge)||!grand_contact_float_finite(bridge_force)){
+    grand_reset_invalid_contact(q);*bridge_out=0.0f;*transverse_out=0.0f;return 0.0f;
+  }
 
   /* E. Apply the frequency-dependent passive bridge termination after the
      shared junction; all dissipative gains remain in [0,1]. */
@@ -1464,7 +1520,8 @@ static void init_voice(Voice* q,int note_id,float pitch,float velocity){
   if(g_params[39]>0.0001f && old>0.0f)q->glide_pitch=old;else q->glide_pitch=pitch;
   if(g_params[52]>=0.5f || q->amp_env<0.0001f){q->amp_env=0.0f;q->filt_env=0.0f;q->amp_stage=0;q->filt_stage=0;}
   q->amp_release_start=q->filt_release_start=0.0f;q->lp1=q->lp2=0.0f;q->res1=q->res2=0.0f;q->physical_prev=q->physical_aux=0.0f;
-  q->grand_hammer_velocity=q->grand_hammer_compression=q->grand_hammer_force=q->grand_hammer_force_prev=0.0f;q->grand_hammer_contact=0;
+  q->grand_hammer_velocity=q->grand_hammer_compression=q->grand_hammer_force=q->grand_hammer_force_prev=0.0f;
+  q->grand_hammer_felt_hardness=0.0f;q->grand_hammer_contact=0;
   q->grand_long_ac_lp=0.0f;
   for(int m=0;m<GRAND_LONG_MODES;m++)q->grand_long_ic1[m]=q->grand_long_ic2[m]=q->grand_long_g[m]=q->grand_long_a1[m]=q->grand_long_gain[m]=0.0f;
   q->steal_tail_l=q->steal_tail_r=q->steal_fade=q->last_out_l=q->last_out_r=0.0f;q->age=0.0f;
@@ -1490,6 +1547,7 @@ static void init_voice(Voice* q,int note_id,float pitch,float velocity){
     float launch_velocity=0.0f,hardness_amount=0.0f;
     grand_stage3e_velocity_response(h,pitch,q->velocity,&launch_velocity,&hardness_amount);
     float hard=grand_effective_felt_hardness(g_params[P_PIANO_HAMMER_HARDNESS],q->velocity,hardness_amount);
+    q->grand_hammer_felt_hardness=hard;
     q->grand_hammer_velocity=grand_hammer_launch_velocity(h,launch_velocity,hard);
 #if defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)
     g_physical_identification_observations[PHYSICAL_IDENTIFICATION_LAUNCH_VELOCITY]=q->grand_hammer_velocity;
@@ -1531,6 +1589,7 @@ static void retarget_voice(Voice* q,int note_id,float pitch,float velocity,int r
     float launch_velocity=0.0f,hardness_amount=0.0f;
     grand_stage3e_velocity_response(h,pitch,q->velocity,&launch_velocity,&hardness_amount);
     float hard=grand_effective_felt_hardness(g_params[P_PIANO_HAMMER_HARDNESS],q->velocity,hardness_amount);
+    q->grand_hammer_felt_hardness=hard;
     q->grand_hammer_velocity=grand_hammer_launch_velocity(h,launch_velocity,hard);
 #if defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)
     g_physical_identification_observations[PHYSICAL_IDENTIFICATION_LAUNCH_VELOCITY]=q->grand_hammer_velocity;

@@ -10,3 +10,4 @@ shared soraotoDSL contract.
 | SuperSynth release and piano calibration | [`plugins/dsp/super-synth/super-synth-design.md`](plugins/dsp/super-synth/super-synth-design.md) |
 | SuperSynth engine model architecture | [`plugins/dsp/super-synth/super-synth-engine-models-design.md`](plugins/dsp/super-synth/super-synth-engine-models-design.md) |
 | Issue #7 contact-loss experiment successor | [`plugins/dsp/super-synth/physical-contact-loss-v1-experiment-02-design.md`](plugins/dsp/super-synth/physical-contact-loss-v1-experiment-02-design.md) |
+| Issue #7 physical model revision v2 | [`plugins/dsp/super-synth/physical-model-revision-v2-design.md`](plugins/dsp/super-synth/physical-model-revision-v2-design.md) |
