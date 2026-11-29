@@ -60,6 +60,12 @@ const PREPARE_RECOVERY_CONTINUATION_07_DESIGN_SHA256 = PREPARE_RECOVERY_CONTINUA
 const PREPARE_RECOVERY_CONTINUATION_07_OFFLINE_EPOCH = 'physical-root-cause-offline-v1/analysis-26';
 const PREPARE_RECOVERY_CONTINUATION_07_REL = 'prepare-recovery-continuation-07.json';
 const PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL = 'docs/design/plugins/dsp/super-synth/physical-contact-loss-v1-experiment-02-continuation-07-recovery-contract.md';
+const PREPARE_RECOVERY_CONTINUATION_08_APPROVAL_MARKER = 'ISSUE7_CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_08_APPROVED';
+const PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_SHA256 = 'f60759d34c751eae210293d36611c88d1f3e9888f84cc9805847b24db73e6707';
+const PREPARE_RECOVERY_CONTINUATION_08_DESIGN_SHA256 = PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_SHA256;
+const PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH = 'physical-root-cause-offline-v1/analysis-27';
+const PREPARE_RECOVERY_CONTINUATION_08_REL = 'prepare-recovery-continuation-08.json';
+const PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL = 'docs/design/plugins/dsp/super-synth/physical-contact-loss-v1-experiment-02-continuation-08-recovery-contract.md';
 const RECOVERY_ANALYSIS20_REPORT_SHA256 = 'af12be8d5cb0c03bbf8d5bba8085c7b848000d19f44c55c2e08b2bef72283120';
 const RECOVERY_ANALYSIS20_MANIFEST_SHA256 = '48b5443923727fc56b3c2ecde468e201036f4411e100e11fc600db17b7a4b6e7';
 const RECOVERY_ANALYSIS21_REPORT_SHA256 = '17f29d647d9b7422b50bc71e5c14551c331e6e3c284644b8199911378b2d213b';
@@ -70,6 +76,8 @@ const RECOVERY_ANALYSIS24_REPORT_SHA256 = '54b0673bb2a8d375b6109ba67768a355ad0d1
 const RECOVERY_ANALYSIS24_MANIFEST_SHA256 = '2a3456a69d09628d3afcc5e951b00222373289bc7198a3fe7156cf7b901b70b1';
 const RECOVERY_ANALYSIS25_REPORT_SHA256 = 'f3fed67b45accb4b97f98effc3a06ce384b3708de59daff246ba876008ac0e63';
 const RECOVERY_ANALYSIS25_MANIFEST_SHA256 = 'd9fa85b7782a8cf54cec48d39c52357db0cb8f2251ae38e243a1120e72406cdd';
+const RECOVERY_ANALYSIS26_REPORT_SHA256 = '5d3bf4f103ecdf900975e2aeb30e831bbbf9dd12f07a12b878bb3217bc6862eb';
+const RECOVERY_ANALYSIS26_MANIFEST_SHA256 = 'd1dc1fcc07d45ce2c12028bf9569ee9cc9ee76104e72feb0c184b7f4de4651fc';
 const RECOVERY_PRIOR_ATTEMPT_REPORT_SHA256 = '49f1ae88d8583322cfc889d4c1bb03c02f43db5b74afbdebe524256734695048';
 const RECOVERY_PRIOR_ATTEMPT_MANIFEST_SHA256 = '8ec1084e70f96ca0212d48ef328d075941efafc3dd8a0e8dcf2ac381acc22e1e';
 const RECOVERY_FROZEN_BASE_LATEST_ANALYSIS = 17;
@@ -130,6 +138,7 @@ const SOURCE_FILES = Object.freeze([
   'docs/design/plugins/dsp/super-synth/physical-contact-loss-v1-experiment-02-design.md',
   'docs/design/plugins/dsp/super-synth/physical-contact-loss-v1-experiment-02-contract.md',
   PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL,
+  PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL,
   CTEST_ORDER_CONTRACT_REL,
   PREPARE_RECOVERY_CONTRACT_REL,
   'wasm/CMakeLists.txt',
@@ -170,6 +179,9 @@ const RECOVERY_ALLOWED_SOURCE_DELTA = Object.freeze([
 ]);
 const RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA = Object.freeze([
   ...RECOVERY_ALLOWED_SOURCE_DELTA, PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL
+]);
+const RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA = Object.freeze([
+  ...RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA, PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL
 ]);
 const EXPERIMENT_REL = 'experiment';
 const DIAGNOSTIC_BUILD_REL = process.env.ISSUE7_CONTACT_LOSS_BUILD_DIR || 'build/wasm-contact-loss';
@@ -441,6 +453,20 @@ function verifyPrepareRecoveryContinuation07Approval(root = ROOT) {
   }
   return true;
 }
+function verifyPrepareRecoveryContinuation08Approval(root = ROOT) {
+  const issue = JSON.parse(github(['issue', 'view', '7', '--repo', REPOSITORY,
+    '--json', 'state,body,labels'], {cwd: root}));
+  if (issue.state !== 'OPEN' || !(issue.labels || []).some(row => row.name === 'phase:implementation')
+      || !String(issue.body || '').includes(PREPARE_RECOVERY_CONTINUATION_08_APPROVAL_MARKER)
+      || !String(issue.body || '').includes(PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_SHA256)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_APPROVAL');
+  }
+  const contract = fs.readFileSync(path.join(root, PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL));
+  if (sha256(contract) !== PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_SHA256) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_CONTRACT_SHA');
+  }
+  return true;
+}
 function preflightFileName(head) {
   if (!/^[a-f0-9]{40}$/.test(head || '')) throw new Error('BLOCKED_CONTACT_LOSS_PREFLIGHT_HEAD');
   return `preflight-${head}.json`;
@@ -481,7 +507,11 @@ function nodeTestSummary(output) {
   }
   return {tests, passed, failed, skipped};
 }
-function assertPreflightReceiptShape(report, expectedHead) {
+function assertPreflightReceiptShape(report, expectedHead, {testOnlyAdapters = null} = {}) {
+  if (testOnlyAdapters?.baselineLifecycleReportSha256
+      && process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS !== '1') {
+    throw new Error('BLOCKED_CONTACT_LOSS_PREFLIGHT_TEST_ADAPTERS_ON_LIVE_ROOT');
+  }
   if (report.schemaVersion !== 1 || report.kind !== 'CONTACT_LOSS_PREPARE_PREFLIGHT'
       || report.decision !== 'PREPARE_PREFLIGHT_READY' || report.epoch !== ACTIVE_EPOCH
       || report.head !== expectedHead || report.branch !== PR_BRANCH
@@ -532,7 +562,8 @@ function assertPreflightReceiptShape(report, expectedHead) {
       || checks.fullCTest.skippedCount !== 0
       || !sameJson(checks.fullCTest.failureNames, [...BASELINE_CTEST_FAILURES].sort())
       || checks.fullCTest.signatures?.audioQuality !== BASELINE_AUDIO_ERROR
-      || checks.fullCTest.signatures?.productionLifecycleReportSha256 !== BASELINE_PRODUCTION_REPORT_SHA256
+      || checks.fullCTest.signatures?.productionLifecycleReportSha256
+        !== (testOnlyAdapters?.baselineLifecycleReportSha256 || BASELINE_PRODUCTION_REPORT_SHA256)
       || checks.fullCTest.signatures?.productionWasmSha256 !== BASELINE_PRODUCTION_WASM_SHA256
       || checks.fullCTest.signatures?.stage4Input !== BASELINE_STAGE4_INPUT_ERROR
       || !/^[a-f0-9]{64}$/.test(checks.fullCTest.stdoutSha256 || '')
@@ -1299,6 +1330,191 @@ function assertPrepareRecoveryContinuation07ReceiptShape(report, {testOnlyAdapte
     expectedHashes: pins.priorRootHashes || null});
   return report;
 }
+function assertContinuation08OfflineHistory(history, {includeAnalysis27 = true} = {}) {
+  const expectedKeys = ['analysis20', 'analysis21', 'analysis22', 'analysis23', 'analysis24', 'analysis25', 'analysis26',
+    ...(includeAnalysis27 ? ['analysis27'] : [])];
+  if (!sameJson(Object.keys(history || {}).sort(), expectedKeys)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_OFFLINE_HISTORY');
+  }
+  for (const [epoch, reportSha256, manifestSha256] of [
+    ['analysis20', RECOVERY_ANALYSIS20_REPORT_SHA256, RECOVERY_ANALYSIS20_MANIFEST_SHA256],
+    ['analysis21', RECOVERY_ANALYSIS21_REPORT_SHA256, RECOVERY_ANALYSIS21_MANIFEST_SHA256],
+    ['analysis22', RECOVERY_ANALYSIS22_REPORT_SHA256, RECOVERY_ANALYSIS22_MANIFEST_SHA256],
+    ['analysis24', RECOVERY_ANALYSIS24_REPORT_SHA256, RECOVERY_ANALYSIS24_MANIFEST_SHA256],
+    ['analysis25', RECOVERY_ANALYSIS25_REPORT_SHA256, RECOVERY_ANALYSIS25_MANIFEST_SHA256],
+    ['analysis26', RECOVERY_ANALYSIS26_REPORT_SHA256, RECOVERY_ANALYSIS26_MANIFEST_SHA256]
+  ]) {
+    if (history[epoch]?.reportSha256 !== reportSha256 || history[epoch]?.manifestSha256 !== manifestSha256) {
+      throw new Error(`BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_${epoch.toUpperCase()}_IDENTITY`);
+    }
+  }
+  for (const epoch of ['analysis23', ...(includeAnalysis27 ? ['analysis27'] : [])]) {
+    if (!/^[a-f0-9]{64}$/.test(history[epoch]?.reportSha256 || '')
+        || !/^[a-f0-9]{64}$/.test(history[epoch]?.manifestSha256 || '')) {
+      throw new Error(`BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_${epoch.toUpperCase()}_IDENTITY`);
+    }
+  }
+  return true;
+}
+function assertContinuation08FrozenOfflineIdentity(snapshot, {reportSha256, manifestSha256} = {}) {
+  const epochs = snapshot?.offlineEpochs || {};
+  const analysis26 = epochs['analysis-26'], analysis27 = epochs['analysis-27'];
+  const pairIsDual = item => OFFLINE_FILES.every(relative => item?.[relative]?.primary
+    && item?.[relative]?.secondary && sameBytesSnapshot(item[relative].primary, item[relative].secondary));
+  if (!pairIsDual(analysis26) || !pairIsDual(analysis27)
+      || analysis26['report.json'].primary.sha256 !== RECOVERY_ANALYSIS26_REPORT_SHA256
+      || analysis26['manifest.json'].primary.sha256 !== RECOVERY_ANALYSIS26_MANIFEST_SHA256
+      || analysis27['report.json'].primary.sha256 !== reportSha256
+      || analysis27['manifest.json'].primary.sha256 !== manifestSha256) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_OFFLINE_SNAPSHOT');
+  }
+  return true;
+}
+function assertContinuation08OfflineReport(offline, expectedHead) {
+  const report = offline?.report;
+  const offlineCore = require('./issue7-physical-root-cause-offline-v1-core.cjs');
+  const snapshots = report?.sourceSnapshots;
+  if (report?.schemaVersion !== 1 || report.issue !== 7
+      || offline?.epoch !== PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH
+      || report?.outcome !== 'GATE0_2_VERIFIED_AND_PUBLISHED'
+      || report.gate0?.status !== 'PASS' || report.gate0?.acousticCalls !== 0
+      || report.gate0?.builds !== 0 || report.gate0?.renders !== 0 || report.gate0?.budgetsChanged !== false
+      || report.gate1?.status !== 'PASS' || report.gate1?.predicate !== 'RECOVERED_IDENTICAL'
+      || report.gate1?.historicExecutableIdentity !== 'VERIFIED_ORIGINAL'
+      || report.gate1?.fileStatus !== 'MATCH' || report.gate1?.p1RecordStatus !== 'MATCH'
+      || report.gate1?.wasmExists !== true || report.gate1?.wasmSize !== 437260
+      || report.gate1?.exports?.status !== 'MATCH'
+      || report.gate1?.exports?.requiredCount !== offlineCore.EXPORTS.length
+      || report.gate1?.exports?.matchedCount !== offlineCore.EXPORTS.length
+      || report.gate1?.wasmSha256 !== offlineCore.DIAGNOSTIC_WASM_SHA256
+      || report.gate1?.p1RuntimeRecordSha256 !== offlineCore.P1_RECORD_SHA256
+      || report.gate1?.p1RuntimeWasmSha256 !== report.gate1?.wasmSha256
+      || report.gate2?.status !== 'PASS' || report.gate2?.observationCount !== 20
+      || report.gate2?.cellCount !== 140
+      || report.gate2?.comparison?.result !== 'PCM_METRICS_RECOMPUTED_AND_MATCHED'
+      || report.gate2?.comparison?.observationCount !== 20
+      || report.gate2?.comparison?.cellCount !== 140
+      || report.gate2?.reference?.archiveSha256 !== offlineCore.ARCHIVE_SHA256
+      || report.gate2?.reference?.sampleCount !== 25
+      || report.historicExecutableIdentity !== 'VERIFIED_ORIGINAL'
+      || report.storedPcmEvaluation !== 'PCM_METRICS_RECOMPUTED_AND_MATCHED'
+      || report.publication !== 'IMMUTABLE_MANIFEST_REQUIRED'
+      || report.productAcousticAcceptance !== 'BLOCKED' || report.stage3 !== 'NOT EVALUATED'
+      || report.stage4 !== 'NOT EVALUATED'
+      || report.delivery?.currentHead !== expectedHead || report.delivery?.prBranch !== PR_BRANCH
+      || report.delivery?.repository !== REPOSITORY || report.delivery?.issue !== 7
+      || report.delivery?.prUrl !== PR_URL
+      || snapshots?.unchanged !== true || !/^[a-f0-9]{64}$/.test(snapshots?.beforeSha256 || '')
+      || snapshots.beforeSha256 !== snapshots.afterSha256
+      || !snapshots.stores || typeof snapshots.stores !== 'object'
+      || !/^[a-f0-9]{64}$/.test(offline.reportSha256 || '')
+      || !/^[a-f0-9]{64}$/.test(offline.manifestSha256 || '')) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_OFFLINE_REPORT');
+  }
+  return true;
+}
+function assertRecoveryContinuation08PreflightReceiptShape(report, expectedHead, {testOnlyAdapters = null} = {}) {
+  if (report?.kind !== 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_08_PREFLIGHT') {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PREFLIGHT_KIND');
+  }
+  assertPreflightReceiptShape({...report, kind: 'CONTACT_LOSS_PREPARE_PREFLIGHT'}, expectedHead, {testOnlyAdapters});
+  const continuation = report.continuation08;
+  const pins = testOnlyAdapters?.continuation08Pins || {};
+  if (continuation?.approvalMarker !== PREPARE_RECOVERY_CONTINUATION_08_APPROVAL_MARKER
+      || continuation.designSha256 !== PREPARE_RECOVERY_CONTINUATION_08_DESIGN_SHA256
+      || continuation.executionHead !== expectedHead
+      || continuation.preflightFile !== recoveryPreflightFileName(expectedHead)
+      || continuation.previousExecutionHead !== RECOVERY_CONTINUATION_04_EXECUTION_HEAD
+      || continuation.previousRecoveryPreflightSha256 !== RECOVERY_CONTINUATION_04_PREFLIGHT_SHA256
+      || continuation.previousRecoveryReceiptSha256 !== RECOVERY_CONTINUATION_04_RECEIPT_SHA256
+      || continuation.offlineEpoch !== PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH
+      || continuation.originalPrepareSha256 !== (pins.originalPrepareSha256 || RECOVERY_ORIGINAL_PREPARE_SHA256)
+      || continuation.originalPlanSha256 !== (pins.originalPlanSha256 || RECOVERY_ORIGINAL_PLAN_SHA256)
+      || continuation.originalGate3Sha256 !== (pins.originalGate3Sha256 || RECOVERY_ORIGINAL_GATE3_SHA256)
+      || continuation.originalPreflightSha256 !== (pins.originalPreflightSha256 || RECOVERY_ORIGINAL_PREFLIGHT_SHA256)
+      || continuation.gate3AnalysisSha256 !== report.gate3?.analysisSha256
+      || continuation.gate3AnalysisSha256 !== sha256(jsonBytes(continuation.gate3Analysis))
+      || continuation.gate3Analysis?.head !== expectedHead
+      || continuation.gate3Analysis?.offlineEpoch !== PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH
+      || continuation.gate3Analysis?.status !== 'GATE3_ANALYSIS_PASS'
+      || continuation.gate3Analysis?.cellCount !== 140 || continuation.gate3Analysis?.observationCount !== 20
+      || continuation.offlineReportSha256 !== continuation.gate3Analysis?.offlineReportSha256
+      || !/^[a-f0-9]{64}$/.test(continuation.offlineManifestSha256 || '')
+      || !continuation.previousOfflineHistory || !continuation.offlineHistory
+      || !sameJson(continuation.offlineHistory.analysis20, continuation.previousOfflineHistory.analysis20)
+      || !sameJson(continuation.offlineHistory.analysis21, continuation.previousOfflineHistory.analysis21)
+      || !sameJson(continuation.offlineHistory.analysis22, continuation.previousOfflineHistory.analysis22)
+      || !sameJson(continuation.offlineHistory.analysis23, continuation.previousOfflineHistory.analysis23)
+      || !sameJson(continuation.offlineHistory.analysis24, continuation.previousOfflineHistory.analysis24)
+      || !sameJson(continuation.offlineHistory.analysis25, continuation.previousOfflineHistory.analysis25)
+      || !sameJson(continuation.offlineHistory.analysis26, continuation.previousOfflineHistory.analysis26)
+      || continuation.offlineHistory.analysis27?.reportSha256 !== continuation.offlineReportSha256
+      || continuation.offlineHistory.analysis27?.manifestSha256 !== continuation.offlineManifestSha256
+      || !sameJson(Object.keys(continuation.sourceDelta || {}).sort(), [...RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA].sort())) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PREFLIGHT_IDENTITY');
+  }
+  assertContinuation08OfflineHistory(continuation.previousOfflineHistory, {includeAnalysis27: false});
+  assertContinuation08OfflineHistory(continuation.offlineHistory);
+  assertContinuation08FrozenOfflineIdentity(report.frozenEvidenceSnapshot, {
+    reportSha256: continuation.offlineReportSha256, manifestSha256: continuation.offlineManifestSha256});
+  assertRecoveryContinuation05PriorRootSnapshot(continuation.previousRootSnapshot, {
+    executionHead: continuation.previousExecutionHead,
+    preflightSha256: continuation.previousRecoveryPreflightSha256,
+    receiptSha256: continuation.previousRecoveryReceiptSha256,
+    expectedHashes: pins.priorRootHashes || null});
+  return report;
+}
+function assertPrepareRecoveryContinuation08ReceiptShape(report, {testOnlyAdapters = null} = {}) {
+  const pins = testOnlyAdapters?.continuation08Pins || {};
+  if (report?.schemaVersion !== 1 || report.kind !== 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_08'
+      || report.issue !== 7 || report.pr !== PR_NUMBER || report.epoch !== ACTIVE_EPOCH
+      || report.contractSha256 !== SUCCESSOR_CONTRACT_SHA256
+      || report.approvalMarker !== PREPARE_RECOVERY_CONTINUATION_08_APPROVAL_MARKER
+      || report.designSha256 !== PREPARE_RECOVERY_CONTINUATION_08_DESIGN_SHA256
+      || report.previousExecutionHead !== RECOVERY_CONTINUATION_04_EXECUTION_HEAD
+      || report.previousRecoveryPreflightSha256 !== RECOVERY_CONTINUATION_04_PREFLIGHT_SHA256
+      || report.previousRecoveryReceiptSha256 !== RECOVERY_CONTINUATION_04_RECEIPT_SHA256
+      || report.original?.head !== RECOVERY_ORIGINAL_HEAD
+      || report.original?.prepareSha256 !== (pins.originalPrepareSha256 || RECOVERY_ORIGINAL_PREPARE_SHA256)
+      || report.original?.planSha256 !== (pins.originalPlanSha256 || RECOVERY_ORIGINAL_PLAN_SHA256)
+      || report.original?.gate3Sha256 !== (pins.originalGate3Sha256 || RECOVERY_ORIGINAL_GATE3_SHA256)
+      || report.original?.preflightSha256 !== (pins.originalPreflightSha256 || RECOVERY_ORIGINAL_PREFLIGHT_SHA256)
+      || !/^[a-f0-9]{40}$/.test(report.executionHead || '')
+      || report.recovery?.head !== report.executionHead
+      || report.recovery?.preflightFile !== recoveryPreflightFileName(report.executionHead)
+      || !/^[a-f0-9]{64}$/.test(report.recovery?.preflightSha256 || '')
+      || report.recovery?.gate3Analysis?.head !== report.executionHead
+      || report.recovery?.gate3Analysis?.offlineEpoch !== PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH
+      || report.recovery?.gate3Analysis?.status !== 'GATE3_ANALYSIS_PASS'
+      || report.recovery?.gate3Analysis?.cellCount !== 140 || report.recovery?.gate3Analysis?.observationCount !== 20
+      || report.recovery?.gate3AnalysisSha256 !== sha256(jsonBytes(report.recovery?.gate3Analysis))
+      || !/^[a-f0-9]{64}$/.test(report.recovery?.offlineReportSha256 || '')
+      || !/^[a-f0-9]{64}$/.test(report.recovery?.offlineManifestSha256 || '')
+      || report.recovery?.offlineReportSha256 !== report.recovery?.gate3Analysis?.offlineReportSha256
+      || !report.recovery?.offlineHistory || !report.recovery?.previousOfflineHistory
+      || !sameJson(report.recovery.offlineHistory.analysis27, {reportSha256: report.recovery.offlineReportSha256,
+        manifestSha256: report.recovery.offlineManifestSha256})
+      || !sameJson(report.recovery.previousOfflineHistory, {...report.recovery.offlineHistory,
+        analysis27: undefined})
+      || report.recovery?.frozenSnapshotSha256 !== frozenSnapshotSha256(report.recovery?.frozenEvidenceSnapshot)
+      || !report.recovery?.source || !report.recovery?.sourceDelta
+      || !sameJson(Object.keys(report.recovery.sourceDelta).sort(), [...RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA].sort())
+      || !sameJson(report.calls, {started: 0, completed: 0, ambiguous: 0})
+      || !sameJson(report.budget, core.accounting())
+      || !report.parentProof || report.parentProof.epoch !== PARENT_EPOCH
+      || report.parentProof.head !== PARENT_HEAD || report.parentProof.charged !== 0
+      || report.parentProof.completed !== 0 || report.parentProof.ambiguous !== 0) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_RECEIPT_IDENTITY');
+  }
+  assertContinuation08OfflineHistory(report.recovery.previousOfflineHistory, {includeAnalysis27: false});
+  assertContinuation08OfflineHistory(report.recovery.offlineHistory);
+  assertRecoveryContinuation05PriorRootSnapshot(report.previousRootSnapshot, {
+    executionHead: report.previousExecutionHead,
+    preflightSha256: report.previousRecoveryPreflightSha256,
+    receiptSha256: report.previousRecoveryReceiptSha256,
+    expectedHashes: pins.priorRootHashes || null});
+  return report;
+}
 function assertPrepareRecoveryReceiptShape(report) {
   if (report?.schemaVersion !== 1 || report.kind !== 'CONTACT_LOSS_PREPARE_RECOVERY'
       || report.issue !== 7 || report.pr !== 8 || report.epoch !== ACTIVE_EPOCH
@@ -1352,7 +1568,8 @@ function assertPrepareRecoveryReceiptShape(report) {
 }
 function verifyStoredPrepareRecovery(roots, {prepared, originalPreflight, originalGate3,
   allowContinuation02 = false, allowContinuation03 = false, allowContinuation04 = false,
-  allowContinuation05 = false, allowContinuation06 = false, allowContinuation07 = false, ownerLock = null} = {}) {
+  allowContinuation05 = false, allowContinuation06 = false, allowContinuation07 = false,
+  allowContinuation08 = false, ownerLock = null} = {}) {
   const stored = readJsonDual(roots, 'prepare-recovery.json');
   if (!stored) return null;
   const report = assertPrepareRecoveryReceiptShape(stored.value);
@@ -1460,6 +1677,15 @@ function verifyStoredPrepareRecovery(roots, {prepared, originalPreflight, origin
     expectedMembers.push(PREPARE_RECOVERY_CONTINUATION_07_REL,
       continuation.value.recovery.preflightFile);
   }
+  if (allowContinuation08) {
+    if (!allowContinuation04 || allowContinuation05 || allowContinuation06 || allowContinuation07) {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_CHAIN');
+    }
+    const continuation = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_08_REL, {required: true});
+    assertPrepareRecoveryContinuation08ReceiptShape(continuation.value);
+    expectedMembers.push(PREPARE_RECOVERY_CONTINUATION_08_REL,
+      continuation.value.recovery.preflightFile);
+  }
   assertRecoveryRootMembers(roots, expectedMembers, {ownerLock,
     blocker: 'BLOCKED_CONTACT_LOSS_PREPARE_RECOVERY_ROOT_MEMBERS'});
   return {value: report, sha256: stored.sha256, preflight: recoveryPreflight,
@@ -1479,7 +1705,7 @@ function assertPinnedRecoveryPrepareBinding(prepared, originalPreflight) {
 }
 function verifyStoredPrepareRecoveryContinuation02(roots, {prepared, originalGate3, previousRecovery,
   allowContinuation03 = false, allowContinuation04 = false, allowContinuation05 = false,
-  allowContinuation06 = false, allowContinuation07 = false, ownerLock = null} = {}) {
+  allowContinuation06 = false, allowContinuation07 = false, allowContinuation08 = false, ownerLock = null} = {}) {
   const stored = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_02_REL);
   if (!stored) return null;
   const report = assertPrepareRecoveryContinuation02ReceiptShape(stored.value);
@@ -1565,6 +1791,14 @@ function verifyStoredPrepareRecoveryContinuation02(roots, {prepared, originalGat
     assertPrepareRecoveryContinuation07ReceiptShape(continuation07.value);
     expected.push(PREPARE_RECOVERY_CONTINUATION_07_REL, continuation07.value.recovery.preflightFile);
   }
+  if (allowContinuation08) {
+    if (!allowContinuation04 || allowContinuation05 || allowContinuation06 || allowContinuation07) {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_CHAIN');
+    }
+    const continuation08 = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_08_REL, {required: true});
+    assertPrepareRecoveryContinuation08ReceiptShape(continuation08.value);
+    expected.push(PREPARE_RECOVERY_CONTINUATION_08_REL, continuation08.value.recovery.preflightFile);
+  }
   assertRecoveryRootMembers(roots, expected, {ownerLock,
     blocker: 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_02_ROOT_MEMBERS'});
   return {value: report, sha256: stored.sha256, preflight,
@@ -1573,7 +1807,7 @@ function verifyStoredPrepareRecoveryContinuation02(roots, {prepared, originalGat
 }
 function verifyStoredPrepareRecoveryContinuation03(roots, {prepared, originalGate3,
   previousContinuation02, allowContinuation04 = false, allowContinuation05 = false,
-  allowContinuation06 = false, allowContinuation07 = false, ownerLock = null} = {}) {
+  allowContinuation06 = false, allowContinuation07 = false, allowContinuation08 = false, ownerLock = null} = {}) {
   const stored = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_03_REL);
   if (!stored) return null;
   const report = assertPrepareRecoveryContinuation03ReceiptShape(stored.value);
@@ -1663,6 +1897,14 @@ function verifyStoredPrepareRecoveryContinuation03(roots, {prepared, originalGat
     assertPrepareRecoveryContinuation07ReceiptShape(continuation07.value);
     expected.push(PREPARE_RECOVERY_CONTINUATION_07_REL, continuation07.value.recovery.preflightFile);
   }
+  if (allowContinuation08) {
+    if (!allowContinuation04 || allowContinuation05 || allowContinuation06 || allowContinuation07) {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_CHAIN');
+    }
+    const continuation08 = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_08_REL, {required: true});
+    assertPrepareRecoveryContinuation08ReceiptShape(continuation08.value);
+    expected.push(PREPARE_RECOVERY_CONTINUATION_08_REL, continuation08.value.recovery.preflightFile);
+  }
   assertRecoveryRootMembers(roots, expected, {ownerLock,
     blocker: 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_03_ROOT_MEMBERS'});
   return {value: report, sha256: stored.sha256, preflight,
@@ -1671,7 +1913,7 @@ function verifyStoredPrepareRecoveryContinuation03(roots, {prepared, originalGat
 }
 function verifyStoredPrepareRecoveryContinuation04(roots, {prepared, originalGate3,
   previousContinuation03, allowContinuation05 = false, allowContinuation06 = false,
-  allowContinuation07 = false, ownerLock = null} = {}) {
+  allowContinuation07 = false, allowContinuation08 = false, ownerLock = null} = {}) {
   const stored = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_04_REL);
   if (!stored) return null;
   const report = assertPrepareRecoveryContinuation04ReceiptShape(stored.value);
@@ -1761,6 +2003,14 @@ function verifyStoredPrepareRecoveryContinuation04(roots, {prepared, originalGat
     const continuation07 = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_07_REL, {required: true});
     assertPrepareRecoveryContinuation07ReceiptShape(continuation07.value);
     expected.push(PREPARE_RECOVERY_CONTINUATION_07_REL, continuation07.value.recovery.preflightFile);
+  }
+  if (allowContinuation08) {
+    if (allowContinuation05 || allowContinuation06 || allowContinuation07) {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_CHAIN');
+    }
+    const continuation08 = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_08_REL, {required: true});
+    assertPrepareRecoveryContinuation08ReceiptShape(continuation08.value);
+    expected.push(PREPARE_RECOVERY_CONTINUATION_08_REL, continuation08.value.recovery.preflightFile);
   }
   assertRecoveryRootMembers(roots, expected, {ownerLock,
     blocker: 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_04_ROOT_MEMBERS'});
@@ -2014,6 +2264,107 @@ function verifyStoredPrepareRecoveryContinuation07(roots, {prepared, originalGat
     executionHead: report.executionHead, executionSource: report.recovery.source,
     frozenEvidenceSnapshot: report.recovery.frozenEvidenceSnapshot};
 }
+function verifyStoredPrepareRecoveryContinuation08(roots, {prepared, originalGate3,
+  previousContinuation04, ownerLock = null, testOnlyAdapters = null} = {}) {
+  if (testOnlyAdapters && (process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS !== '1'
+      || path.resolve(roots.repo) === ROOT)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_CONTINUATION_08_TEST_ADAPTERS_ON_LIVE_ROOT');
+  }
+  const stored = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_08_REL);
+  if (!stored) return null;
+  if (!previousContinuation04) throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PREDECESSOR');
+  if (readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_05_REL)
+      || readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_06_REL)
+      || readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_07_REL)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_EXCLUSIVITY');
+  }
+  const report = assertPrepareRecoveryContinuation08ReceiptShape(stored.value, {testOnlyAdapters});
+  const preflight = readJsonDual(roots, report.recovery.preflightFile, {required: true});
+  assertRecoveryContinuation08PreflightReceiptShape(preflight.value, report.executionHead, {testOnlyAdapters});
+  const expectedPreviousOffline = {...previousContinuation04.value.recovery.offlineHistory,
+    analysis24: {reportSha256: RECOVERY_ANALYSIS24_REPORT_SHA256,
+      manifestSha256: RECOVERY_ANALYSIS24_MANIFEST_SHA256},
+    analysis25: {reportSha256: RECOVERY_ANALYSIS25_REPORT_SHA256,
+      manifestSha256: RECOVERY_ANALYSIS25_MANIFEST_SHA256},
+    analysis26: {reportSha256: RECOVERY_ANALYSIS26_REPORT_SHA256,
+      manifestSha256: RECOVERY_ANALYSIS26_MANIFEST_SHA256}};
+  if (!prepared || prepared.sha256 !== report.original.prepareSha256
+      || !originalGate3 || originalGate3.sha256 !== report.original.gate3Sha256
+      || previousContinuation04.sha256 !== report.previousRecoveryReceiptSha256
+      || previousContinuation04.sha256 !== RECOVERY_CONTINUATION_04_RECEIPT_SHA256
+      || previousContinuation04.preflight.sha256 !== report.previousRecoveryPreflightSha256
+      || previousContinuation04.preflight.sha256 !== RECOVERY_CONTINUATION_04_PREFLIGHT_SHA256
+      || previousContinuation04.executionHead !== report.previousExecutionHead
+      || report.recovery.preflightSha256 !== preflight.sha256
+      || preflight.value.head !== report.executionHead
+      || !sameJson(preflight.value.source, report.recovery.source)
+      || !sameJson(preflight.value.continuation08.sourceDelta, report.recovery.sourceDelta)
+      || !sameJson(preflight.value.continuation08.previousRootSnapshot, report.previousRootSnapshot)
+      || !sameJson(preflight.value.continuation08.previousOfflineHistory, report.recovery.previousOfflineHistory)
+      || !sameJson(preflight.value.continuation08.offlineHistory, report.recovery.offlineHistory)
+      || preflight.value.continuation08.offlineReportSha256 !== report.recovery.offlineReportSha256
+      || preflight.value.continuation08.offlineManifestSha256 !== report.recovery.offlineManifestSha256
+      || preflight.value.gate3.analysisSha256 !== report.recovery.gate3AnalysisSha256
+      || !sameJson(preflight.value.frozenEvidenceSnapshot, report.recovery.frozenEvidenceSnapshot)
+      || !sameJson(preflight.value.parentProof, report.parentProof)
+      || !sameJson(report.parentProof, previousContinuation04.value.parentProof)
+      || !sameJson(report.recovery.previousOfflineHistory, expectedPreviousOffline)
+      || !sameJson(report.recovery.builds, previousContinuation04.value.recovery.builds)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_LINKAGE');
+  }
+  const preflightBuilds = {diagnostic: {wasmSha256: preflight.value.builds.diagnostic.wasm.sha256,
+    wasmSize: preflight.value.builds.diagnostic.wasm.size},
+  production: {wasmSha256: preflight.value.builds.production.wasm.sha256,
+    wasmSize: preflight.value.builds.production.wasm.size}};
+  if (!sameJson(report.recovery.builds, preflightBuilds)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_BUILD_LINKAGE');
+  }
+  assertSameGate3Evidence(originalGate3.value, report.recovery.gate3Analysis,
+    report.executionHead, expectedRecoveryOfflineEpoch(report));
+  if (!sameJson(preflight.value.continuation08.gate3Analysis, report.recovery.gate3Analysis)
+      || report.recovery.gate3Analysis.frozenSnapshotSha256 !== report.recovery.frozenSnapshotSha256
+      || report.recovery.gate3Analysis.archiveSha256 !== prepared.value.gate3.archiveSha256
+      || report.recovery.gate3Analysis.offlineReportSha256 !== report.recovery.offlineReportSha256) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_GATE3');
+  }
+  const sourceDelta = verifyRecoverySourceDelta(prepared.value.source, report.recovery.source,
+    RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA);
+  if (!sameJson(sourceDelta, report.recovery.sourceDelta)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_SOURCE');
+  }
+  assertRecoveryFrozenAppendOnly(prepared.value.frozenEvidenceSnapshot,
+    report.recovery.frozenEvidenceSnapshot, report);
+  const epoch26 = report.recovery.frozenEvidenceSnapshot?.offlineEpochs?.['analysis-26'];
+  const epoch27 = report.recovery.frozenEvidenceSnapshot?.offlineEpochs?.['analysis-27'];
+  if (epoch26?.['report.json']?.primary.sha256 !== RECOVERY_ANALYSIS26_REPORT_SHA256
+      || epoch26?.['manifest.json']?.primary.sha256 !== RECOVERY_ANALYSIS26_MANIFEST_SHA256
+      || epoch27?.['report.json']?.primary.sha256 !== report.recovery.offlineReportSha256
+      || epoch27?.['manifest.json']?.primary.sha256 !== report.recovery.offlineManifestSha256) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_OFFLINE_SNAPSHOT');
+  }
+  const offline = typeof testOnlyAdapters?.latestOfflineReport === 'function'
+    ? testOnlyAdapters.latestOfflineReport(roots.repo, roots.home, roots.commonDirectory,
+      report.executionHead, PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH)
+    : latestOfflineReport(roots.repo, roots.home, roots.commonDirectory,
+      report.executionHead, PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH);
+  assertContinuation08OfflineReport(offline, report.executionHead);
+  if (offline.reportSha256 !== report.recovery.offlineReportSha256
+      || offline.manifestSha256 !== report.recovery.offlineManifestSha256
+      || offline.reportSha256 !== report.recovery.gate3Analysis.offlineReportSha256) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_OFFLINE');
+  }
+  const priorNames = Object.keys(report.previousRootSnapshot.primary).sort();
+  const actualPriorSnapshot = snapshotActiveRootMembers(roots, priorNames, {requireExact: false});
+  if (!sameJson(actualPriorSnapshot, report.previousRootSnapshot)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PRIOR_ROOT_MUTATED');
+  }
+  const expected = [...priorNames, report.recovery.preflightFile, PREPARE_RECOVERY_CONTINUATION_08_REL];
+  assertRecoveryRootMembers(roots, expected, {ownerLock,
+    blocker: 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_ROOT_MEMBERS'});
+  return {value: report, sha256: stored.sha256, preflight,
+    executionHead: report.executionHead, executionSource: report.recovery.source,
+    frozenEvidenceSnapshot: report.recovery.frozenEvidenceSnapshot};
+}
 function classifyFullCTestPreflight({status, errorCode = null, stdout = '', stderr = '',
   expectedLifecycleReportSha256 = BASELINE_PRODUCTION_REPORT_SHA256} = {}) {
   const output = `${stdout || ''}\n${stderr || ''}`;
@@ -2140,7 +2491,7 @@ function epochRootMembers(roots) {
     'prepare-recovery.json', PREPARE_RECOVERY_CONTINUATION_02_REL,
     PREPARE_RECOVERY_CONTINUATION_03_REL, PREPARE_RECOVERY_CONTINUATION_04_REL,
     PREPARE_RECOVERY_CONTINUATION_05_REL, PREPARE_RECOVERY_CONTINUATION_06_REL,
-    PREPARE_RECOVERY_CONTINUATION_07_REL, 'writer.lock'];
+    PREPARE_RECOVERY_CONTINUATION_07_REL, PREPARE_RECOVERY_CONTINUATION_08_REL, 'writer.lock'];
   if (present[0].some(name => !allowed.includes(name)
       && !/^preflight-[a-f0-9]{40}\.json$/.test(name)
       && !/^recovery-preflight-[a-f0-9]{40}\.json$/.test(name))) {
@@ -2361,15 +2712,62 @@ function writeRecoveryContinuation07Receipt(roots, {expectedPrefix, previousRoot
   } finally { releaseLock(roots, lock); }
   return writeResult;
 }
+function writeRecoveryContinuation08Receipt(roots, {expectedPrefix, previousRootSnapshot,
+  preflightFile, record, testOnlyAdapters = null} = {}) {
+  if (testOnlyAdapters && (process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS !== '1'
+      || path.resolve(roots.repo) === ROOT)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_CONTINUATION_08_TEST_ADAPTERS_ON_LIVE_ROOT');
+  }
+  assertPrepareRecoveryContinuation08ReceiptShape(record, {testOnlyAdapters});
+  const expected = [...expectedPrefix].sort();
+  if (!sameJson(Object.keys(previousRootSnapshot?.primary || {}).sort(), expected)
+      || !sameJson(Object.keys(previousRootSnapshot?.secondary || {}).sort(), expected)
+      || !sameJson(record.previousRootSnapshot, previousRootSnapshot)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PREFIX_SET');
+  }
+  const lock = acquireLock(roots);
+  let writeResult;
+  try {
+    testOnlyAdapters?.afterLock?.();
+    const beforeWrite = [...expectedPrefix, preflightFile].sort();
+    assertLockedRecoveryRootMembers(roots, beforeWrite, {ownerLock: lock,
+      blocker: 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PARTIAL_STATE'});
+    if (!sameJson(snapshotActiveRootMembers(roots, expectedPrefix, {requireExact: false}), previousRootSnapshot)) {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PREFIX_MUTATED');
+    }
+    const preflight = readJsonDual(roots, preflightFile, {required: true});
+    assertRecoveryContinuation08PreflightReceiptShape(preflight.value, record.executionHead, {testOnlyAdapters});
+    if (preflight.sha256 !== record.recovery.preflightSha256
+        || !sameJson(preflight.value.continuation08.previousRootSnapshot, previousRootSnapshot)) {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PREFLIGHT_READBACK');
+    }
+    testOnlyAdapters?.beforeReceiptWrite?.();
+    assertLockedRecoveryRootMembers(roots, beforeWrite, {ownerLock: lock,
+      blocker: 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PARTIAL_STATE'});
+    writeResult = writeDualImmutable(roots, PREPARE_RECOVERY_CONTINUATION_08_REL, jsonBytes(record));
+    const afterWrite = [...beforeWrite, PREPARE_RECOVERY_CONTINUATION_08_REL].sort();
+    assertLockedRecoveryRootMembers(roots, afterWrite, {ownerLock: lock,
+      blocker: 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PARTIAL_STATE'});
+    const readback = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_08_REL, {required: true});
+    if (readback.sha256 !== writeResult.sha256 || !sameJson(readback.value, record)) {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_READBACK');
+    }
+  } finally { releaseLock(roots, lock); }
+  return writeResult;
+}
 function sameBytesSnapshot(left, right) {
   return Boolean(left && right && left.sha256 === right.sha256 && left.size === right.size);
 }
 function verifyRecoverySourceDelta(originalSource, recoverySource, allowedSourceDelta = RECOVERY_ALLOWED_SOURCE_DELTA) {
   const originalPaths = Object.keys(originalSource || {}).sort(), currentPaths = Object.keys(recoverySource || {}).sort();
   const expectedOldPaths = SOURCE_FILES.filter(relative => relative !== PREPARE_RECOVERY_CONTRACT_REL
-    && relative !== PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL).sort();
+    && relative !== PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL
+    && relative !== PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL).sort();
+  const isC07 = sameJson([...allowedSourceDelta].sort(), [...RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA].sort());
+  const isC08 = sameJson([...allowedSourceDelta].sort(), [...RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA].sort());
   const currentPathSets = [[...SOURCE_FILES].filter(relative =>
-    relative !== PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL).sort(), [...SOURCE_FILES].sort()];
+    (isC07 || isC08 || relative !== PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL)
+      && (isC08 || relative !== PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL)).sort()];
   if (!sameJson(originalPaths, expectedOldPaths) || !currentPathSets.some(paths => sameJson(currentPaths, paths))) {
     throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_SOURCE_MANIFEST');
   }
@@ -2493,7 +2891,8 @@ const RECOVERY_OFFLINE_EPOCHS_BY_MODE = Object.freeze({
   continuation04: PREPARE_RECOVERY_CONTINUATION_04_OFFLINE_EPOCH,
   continuation05: PREPARE_RECOVERY_CONTINUATION_05_OFFLINE_EPOCH,
   continuation06: PREPARE_RECOVERY_CONTINUATION_06_OFFLINE_EPOCH,
-  continuation07: PREPARE_RECOVERY_CONTINUATION_07_OFFLINE_EPOCH
+  continuation07: PREPARE_RECOVERY_CONTINUATION_07_OFFLINE_EPOCH,
+  continuation08: PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH
 });
 function recoveryPolicyForMode(mode = {}) {
   const selected = Object.keys(RECOVERY_OFFLINE_EPOCHS_BY_MODE).filter(name => mode[name] === true);
@@ -2523,7 +2922,8 @@ function expectedRecoveryPolicy(recoveryReceipt) {
     CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_04: 'continuation04',
     CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_05: 'continuation05',
     CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_06: 'continuation06',
-    CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_07: 'continuation07'
+    CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_07: 'continuation07',
+    CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_08: 'continuation08'
   };
   const kind = String(recoveryReceipt?.kind || '').replace(/_PREFLIGHT$/, '');
   const mode = modeByKind[kind];
@@ -2534,9 +2934,11 @@ function expectedRecoveryOfflineEpoch(recoveryReceipt) {
   return expectedRecoveryPolicy(recoveryReceipt).offlineEpoch;
 }
 function expectedRecoveryPreflightHeads({firstRecovery, continuation02, continuation03,
-  continuation04, continuation05, continuation06, continuation07} = {}) {
+  continuation04, continuation05, continuation06, continuation07, continuation08} = {}) {
   if (!firstRecovery?.executionHead || (continuation05 && (continuation06 || continuation07))
       || (continuation06 && continuation07)
+      || (continuation08 && (continuation05 || continuation06 || continuation07))
+      || (continuation08 && (!continuation02 || !continuation03 || !continuation04))
       || (continuation07 && (!continuation02 || !continuation03 || !continuation04))) {
     throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_PREFLIGHT_CHAIN');
   }
@@ -2546,7 +2948,8 @@ function expectedRecoveryPreflightHeads({firstRecovery, continuation02, continua
     ...(continuation04 ? [continuation04.executionHead] : []),
     ...(continuation05 ? [continuation05.executionHead] : []),
     ...(continuation06 ? [continuation06.executionHead] : []),
-    ...(continuation07 ? [continuation07.executionHead] : [])]
+    ...(continuation07 ? [continuation07.executionHead] : []),
+    ...(continuation08 ? [continuation08.executionHead] : [])]
     .map(recoveryPreflightFileName).sort();
 }
 function assertFrozenSnapshotMatches(actual, prepare) {
@@ -2880,6 +3283,7 @@ function verifyRecoveryPostCTestEvidence({mode, testResults, originalGate3, anal
 function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory, buildDirectory,
   productionBuildDirectory, recovery = false, continuation02 = false, continuation03 = false,
   continuation04 = false, continuation05 = false, continuation06 = false, continuation07 = false,
+  continuation08 = false,
   testOnlyAdapters = null} = {}) {
   if (testOnlyAdapters && (process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS !== '1'
       || path.resolve(root) === ROOT)) {
@@ -2889,7 +3293,7 @@ function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory,
     typeof testOnlyAdapters?.[name] === 'function' ? testOnlyAdapters[name](...args) : fallback(...args);
   const roots = resolveRoots({root, home, commonDirectory}), identity = call('currentIdentity', currentIdentity, root);
   const recoveryMode = {recovery, continuation02, continuation03, continuation04,
-    continuation05, continuation06, continuation07};
+    continuation05, continuation06, continuation07, continuation08};
   if (Object.values(recoveryMode).filter(Boolean).length > 1) {
     throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_MODE_CONFLICT');
   }
@@ -2902,6 +3306,7 @@ function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory,
   if (continuation05) call('verifyPrepareRecoveryContinuation05Approval', verifyPrepareRecoveryContinuation05Approval, root);
   if (continuation06) call('verifyPrepareRecoveryContinuation06Approval', verifyPrepareRecoveryContinuation06Approval, root);
   if (continuation07) call('verifyPrepareRecoveryContinuation07Approval', verifyPrepareRecoveryContinuation07Approval, root);
+  if (continuation08) call('verifyPrepareRecoveryContinuation08Approval', verifyPrepareRecoveryContinuation08Approval, root);
   const activeMembers = call('epochRootMembers', epochRootMembers, roots);
   if (activeMembers.includes('writer.lock')) throw new Error('BLOCKED_CONTACT_LOSS_WRITER_LOCK_EXISTS');
   let original = null, previousRecovery = null, previousContinuation02 = null,
@@ -3063,6 +3468,32 @@ function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory,
       throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_07_PREFIX_SET');
     }
     previousRootSnapshot = call('snapshotActiveRootMembers', snapshotActiveRootMembers, roots, expectedMembers);
+  } else if (continuation08) {
+    original = call('readOriginalMalformedPreparation', readOriginalMalformedPreparation, roots, {allowRecoveryHistory: true});
+    const state = call('readExperimentState', readExperimentState, roots);
+    previousContinuation04 = state.recovery;
+    if (!previousContinuation04 || previousContinuation04.value.kind !== 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_04'
+        || state.status !== 'READY' || state.recovery.sha256 !== RECOVERY_CONTINUATION_04_RECEIPT_SHA256
+        || state.recovery.preflight.sha256 !== RECOVERY_CONTINUATION_04_PREFLIGHT_SHA256
+        || state.executionHead !== RECOVERY_CONTINUATION_04_EXECUTION_HEAD
+        || state.charged !== 0 || state.completed !== 0 || state.ambiguous !== 0
+        || call('readDual', readDual, roots, PREPARE_RECOVERY_CONTINUATION_05_REL)
+        || call('readDual', readDual, roots, PREPARE_RECOVERY_CONTINUATION_06_REL)
+        || call('readDual', readDual, roots, PREPARE_RECOVERY_CONTINUATION_07_REL)) {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_STATE');
+    }
+    const expectedMembers = ['gate3-analysis.json', 'plan.json', 'prepare.json',
+      preflightFileName(RECOVERY_ORIGINAL_HEAD), recoveryPreflightFileName(RECOVERY_FIRST_EXECUTION_HEAD),
+      'prepare-recovery.json', recoveryPreflightFileName(RECOVERY_CONTINUATION_02_EXECUTION_HEAD),
+      PREPARE_RECOVERY_CONTINUATION_02_REL,
+      recoveryPreflightFileName(RECOVERY_CONTINUATION_03_EXECUTION_HEAD),
+      PREPARE_RECOVERY_CONTINUATION_03_REL,
+      recoveryPreflightFileName(RECOVERY_CONTINUATION_04_EXECUTION_HEAD),
+      PREPARE_RECOVERY_CONTINUATION_04_REL].sort();
+    if (!sameJson(activeMembers, expectedMembers)) {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PREFIX_SET');
+    }
+    previousRootSnapshot = call('snapshotActiveRootMembers', snapshotActiveRootMembers, roots, expectedMembers);
   } else {
     if (activeMembers.some(name => !/^preflight-[a-f0-9]{40}\.json$/.test(name))) {
       throw new Error('BLOCKED_CONTACT_LOSS_PREFLIGHT_AFTER_PREPARE');
@@ -3082,24 +3513,33 @@ function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory,
   if (frozenSnapshotSha256(frozenEvidenceSnapshot) !== analysis.frozenSnapshotSha256) {
     throw new Error('BLOCKED_CONTACT_LOSS_FROZEN_EVIDENCE_CHANGED');
   }
-  let recoveryEpoch = null, sourceDelta = null;
+  let recoveryEpoch = null, sourceDelta = null, continuation08Offline = null;
   if (original) {
     const expectedOfflineEpoch = recoveryPolicyForMode(recoveryMode).offlineEpoch;
     recoveryEpoch = assertSameGate3Evidence(original.gate3.value, analysis, identity.head,
       expectedOfflineEpoch);
     assertRecoveryFrozenAppendOnly(original.prepare.value.frozenEvidenceSnapshot,
       frozenEvidenceSnapshot, recoveryMode);
+    if (continuation08) {
+      continuation08Offline = call('latestOfflineReport', latestOfflineReport, root, home, commonDirectory,
+        identity.head, PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH);
+      assertContinuation08OfflineReport(continuation08Offline, identity.head);
+      assertContinuation08FrozenOfflineIdentity(frozenEvidenceSnapshot, {
+        reportSha256: continuation08Offline.reportSha256,
+        manifestSha256: continuation08Offline.manifestSha256});
+    }
   }
   let source = call('sourceSnapshot', sourceSnapshot, root);
   if (original) sourceDelta = verifyRecoverySourceDelta(original.prepare.value.source, source,
-    continuation07 ? RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA : RECOVERY_ALLOWED_SOURCE_DELTA);
-  const preflightName = recovery || continuation02 || continuation03 || continuation04 || continuation05 || continuation06 || continuation07
+    continuation08 ? RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA
+      : continuation07 ? RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA : RECOVERY_ALLOWED_SOURCE_DELTA);
+  const preflightName = recovery || continuation02 || continuation03 || continuation04 || continuation05 || continuation06 || continuation07 || continuation08
     ? recoveryPreflightFileName(identity.head) : preflightFileName(identity.head);
   const currentDiagnostic = recovery ? null : call('verifyDiagnosticBuild', verifyDiagnosticBuild, root, identity.head, {buildDirectory});
   const currentProduction = recovery ? null : call('verifyProductionBuild', verifyProductionBuild, root, identity.head, {buildDirectory: productionBuildDirectory});
   const existing = call('readJsonDual', readJsonDual, roots, preflightName);
   if (existing) {
-  if (recovery || continuation02 || continuation03 || continuation04 || continuation05 || continuation06 || continuation07) throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_PARTIAL_STATE');
+  if (recovery || continuation02 || continuation03 || continuation04 || continuation05 || continuation06 || continuation07 || continuation08) throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_PARTIAL_STATE');
     assertPreflightReceiptShape(existing.value, identity.head);
     if (!sameJson(existing.value.source, source)
         || existing.value.gate3.analysisSha256 !== sha256(jsonBytes(analysis))
@@ -3112,7 +3552,7 @@ function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory,
     return {status: 'PREPARED_PREFLIGHT_REUSED', head: identity.head, preflightFile: preflightName,
       preflightSha256: existing.sha256, checks: existing.value.checks, writes: 0, renders: 0, acousticCalls: 0};
   }
-  if (!recovery && !continuation02 && !continuation03 && !continuation04 && !continuation05 && !continuation06 && !continuation07
+  if (!recovery && !continuation02 && !continuation03 && !continuation04 && !continuation05 && !continuation06 && !continuation07 && !continuation08
       && (readDual(roots, 'prepare.json') || readDual(roots, 'plan.json') || readDual(roots, 'gate3-analysis.json'))) {
     throw new Error('BLOCKED_CONTACT_LOSS_PREFLIGHT_AFTER_PREPARE');
   }
@@ -3197,16 +3637,18 @@ function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory,
   }
   if (original) {
     sourceDelta = verifyRecoverySourceDelta(original.prepare.value.source, source,
-      continuation07 ? RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA : RECOVERY_ALLOWED_SOURCE_DELTA);
+      continuation08 ? RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA
+        : continuation07 ? RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA : RECOVERY_ALLOWED_SOURCE_DELTA);
     assertRecoveryFrozenAppendOnly(original.prepare.value.frozenEvidenceSnapshot,
       frozenEvidenceSnapshot, recoveryMode);
     if (!sameJson(call('snapshotActiveRootMembers', snapshotActiveRootMembers, roots,
       Object.keys(original.memberSnapshot.primary), {requireExact: false}), original.memberSnapshot)) {
       throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_ORIGINAL_MUTATED');
     }
-    if ((continuation02 || continuation03 || continuation04 || continuation05 || continuation06 || continuation07) && !sameJson(call('snapshotActiveRootMembers', snapshotActiveRootMembers, roots,
+    if ((continuation02 || continuation03 || continuation04 || continuation05 || continuation06 || continuation07 || continuation08) && !sameJson(call('snapshotActiveRootMembers', snapshotActiveRootMembers, roots,
       Object.keys(previousRootSnapshot.primary)), previousRootSnapshot)) {
-      throw new Error(continuation07 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_07_PREFIX_MUTATED'
+      throw new Error(continuation08 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PREFIX_MUTATED'
+        : continuation07 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_07_PREFIX_MUTATED'
         : continuation06 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_06_PREFIX_MUTATED'
         : continuation05 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_05_PREFIX_MUTATED'
         : continuation04 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_04_PREFIX_MUTATED'
@@ -3235,7 +3677,7 @@ function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory,
     if (analysis.status !== 'GATE3_ANALYSIS_PASS' || analysis.cellCount !== 140) {
       throw new Error('BLOCKED_CONTACT_LOSS_GATE3');
     }
-    if (continuation07 || continuation06 || continuation05 || continuation04 || continuation03 || continuation02 || recovery) {
+    if (continuation08 || continuation07 || continuation06 || continuation05 || continuation04 || continuation03 || continuation02 || recovery) {
       recoveryEpoch = assertSameGate3Evidence(original.gate3.value, analysis, current.head,
         recoveryOfflineEpochForMode(recoveryMode));
     }
@@ -3265,7 +3707,44 @@ function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory,
     source, baselineInputs,
     builds: {diagnostic: {pass: true, ...diagnostic}, production: {pass: true, ...production}}, checks};
   let report;
-  if (continuation07) {
+  if (continuation08) {
+    const offline = call('latestOfflineReport', latestOfflineReport, root, home, commonDirectory,
+      identity.head, PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH);
+    assertContinuation08OfflineReport(offline, identity.head);
+    if (!continuation08Offline || offline.reportSha256 !== continuation08Offline.reportSha256
+        || offline.manifestSha256 !== continuation08Offline.manifestSha256) {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_OFFLINE_DRIFT');
+    }
+    assertContinuation08FrozenOfflineIdentity(frozenEvidenceSnapshot, {
+      reportSha256: offline.reportSha256, manifestSha256: offline.manifestSha256});
+    const previousOfflineHistory = {...previousContinuation04.value.recovery.offlineHistory,
+      analysis24: {reportSha256: RECOVERY_ANALYSIS24_REPORT_SHA256,
+        manifestSha256: RECOVERY_ANALYSIS24_MANIFEST_SHA256},
+      analysis25: {reportSha256: RECOVERY_ANALYSIS25_REPORT_SHA256,
+        manifestSha256: RECOVERY_ANALYSIS25_MANIFEST_SHA256},
+      analysis26: {reportSha256: RECOVERY_ANALYSIS26_REPORT_SHA256,
+        manifestSha256: RECOVERY_ANALYSIS26_MANIFEST_SHA256}};
+    const offlineHistory = {...previousOfflineHistory,
+      analysis27: {reportSha256: offline.reportSha256, manifestSha256: offline.manifestSha256}};
+    const continuation = {approvalMarker: PREPARE_RECOVERY_CONTINUATION_08_APPROVAL_MARKER,
+      designSha256: PREPARE_RECOVERY_CONTINUATION_08_DESIGN_SHA256,
+      previousExecutionHead: previousContinuation04.executionHead,
+      previousRecoveryPreflightSha256: previousContinuation04.preflight.sha256,
+      previousRecoveryReceiptSha256: previousContinuation04.sha256,
+      previousOfflineHistory,
+      originalPrepareSha256: original.prepare.sha256,
+      originalPlanSha256: original.plan.sha256,
+      originalGate3Sha256: original.gate3.sha256,
+      originalPreflightSha256: original.originalPreflight.sha256,
+      executionHead: identity.head, preflightFile: preflightName,
+      offlineEpoch: PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH,
+      offlineReportSha256: offline.reportSha256, offlineManifestSha256: offline.manifestSha256,
+      offlineHistory, gate3AnalysisSha256: sha256(jsonBytes(analysis)), gate3Analysis: analysis,
+      sourceDelta, previousRootSnapshot};
+    report = assertRecoveryContinuation08PreflightReceiptShape({...baseReport,
+      kind: 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_08_PREFLIGHT', continuation08: continuation}, identity.head,
+    {testOnlyAdapters});
+  } else if (continuation07) {
     const offline = call('latestOfflineReport', latestOfflineReport, root, home, commonDirectory,
       identity.head, PREPARE_RECOVERY_CONTINUATION_07_OFFLINE_EPOCH);
     const previousOfflineHistory = {...previousContinuation04.value.recovery.offlineHistory,
@@ -3433,13 +3912,15 @@ function preflightExperiment({root = ROOT, home = os.homedir(), commonDirectory,
   const lock = acquireLock(roots);
   try {
     if (original) {
-      const before = (continuation02 || continuation03 || continuation04 || continuation05 || continuation06 || continuation07)
+      const before = (continuation02 || continuation03 || continuation04 || continuation05 || continuation06 || continuation07 || continuation08)
         ? previousRootSnapshot : original.memberSnapshot;
-      if (continuation02 || continuation03 || continuation04 || continuation05 || continuation06 || continuation07) {
+      if (continuation02 || continuation03 || continuation04 || continuation05 || continuation06 || continuation07 || continuation08) {
         call('assertLockedRecoveryPrefix', assertLockedRecoveryPrefix, roots, before, {ownerLock: lock});
       } else if (!sameJson(snapshotActiveRootMembers(roots, Object.keys(before.primary),
         {requireExact: false}), before)) {
-        throw new Error(continuation06 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_06_PREFIX_MUTATED'
+        throw new Error(continuation08 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PREFIX_MUTATED'
+          : continuation07 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_07_PREFIX_MUTATED'
+          : continuation06 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_06_PREFIX_MUTATED'
           : continuation05 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_05_PREFIX_MUTATED'
           : continuation04 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_04_PREFIX_MUTATED'
           : continuation03 ? 'BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_03_PREFIX_MUTATED'
@@ -4222,6 +4703,96 @@ function recoverPreparedContinuation07({root = ROOT, home = os.homedir(), common
     ambiguous: recoveredState.ambiguous, writes: 2, renders: 0, acousticCalls: 0};
 }
 
+function recoverPreparedContinuation08({root = ROOT, home = os.homedir(), commonDirectory,
+  buildDirectory, productionBuildDirectory} = {}) {
+  const roots = resolveRoots({root, home, commonDirectory});
+  const identity = currentIdentity(root);
+  if (readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_08_REL)
+      || readJsonDual(roots, recoveryPreflightFileName(identity.head))) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_ALREADY_ATTEMPTED');
+  }
+  if (identity.branch !== PR_BRANCH) throw new Error('BLOCKED_CONTACT_LOSS_BRANCH');
+  verifiedPullRequest(root, identity.head);
+  verifyIssueApproval(root);
+  verifyPrepareRecoveryContinuation08Approval(root);
+  const original = readOriginalMalformedPreparation(roots, {allowRecoveryHistory: true});
+  const state = readExperimentState(roots), previousContinuation04 = state.recovery;
+  if (state.status !== 'READY' || !previousContinuation04
+      || previousContinuation04.value.kind !== 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_04'
+      || previousContinuation04.sha256 !== RECOVERY_CONTINUATION_04_RECEIPT_SHA256
+      || previousContinuation04.preflight.sha256 !== RECOVERY_CONTINUATION_04_PREFLIGHT_SHA256
+      || state.executionHead !== RECOVERY_CONTINUATION_04_EXECUTION_HEAD
+      || state.charged !== 0 || state.completed !== 0 || state.ambiguous !== 0
+      || readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_05_REL)
+      || readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_06_REL)
+      || readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_07_REL)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_STATE');
+  }
+  const expectedPrefix = ['gate3-analysis.json', 'plan.json', 'prepare.json',
+    preflightFileName(RECOVERY_ORIGINAL_HEAD), recoveryPreflightFileName(RECOVERY_FIRST_EXECUTION_HEAD),
+    'prepare-recovery.json', recoveryPreflightFileName(RECOVERY_CONTINUATION_02_EXECUTION_HEAD),
+    PREPARE_RECOVERY_CONTINUATION_02_REL,
+    recoveryPreflightFileName(RECOVERY_CONTINUATION_03_EXECUTION_HEAD),
+    PREPARE_RECOVERY_CONTINUATION_03_REL,
+    recoveryPreflightFileName(RECOVERY_CONTINUATION_04_EXECUTION_HEAD),
+    PREPARE_RECOVERY_CONTINUATION_04_REL].sort();
+  if (!sameJson(epochRootMembers(roots), expectedPrefix)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PREFIX_SET');
+  }
+  const previousRootSnapshot = snapshotActiveRootMembers(roots, expectedPrefix);
+  const preflightResult = preflightExperiment({root, home, commonDirectory, buildDirectory,
+    productionBuildDirectory, continuation08: true});
+  if (preflightResult.status !== 'PREPARE_PREFLIGHT_READY') return {
+    status: preflightResult.status, head: identity.head, checks: preflightResult.checks,
+    writes: preflightResult.writes || 0, renders: 0, acousticCalls: 0};
+  const preflight = readJsonDual(roots, recoveryPreflightFileName(identity.head), {required: true});
+  assertRecoveryContinuation08PreflightReceiptShape(preflight.value, identity.head);
+  if (preflight.sha256 !== preflightResult.preflightSha256
+      || !sameJson(preflight.value.continuation08.previousRootSnapshot, previousRootSnapshot)) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PREFLIGHT_READBACK');
+  }
+  const continuation = preflight.value.continuation08;
+  const record = {schemaVersion: 1, kind: 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_08',
+    issue: 7, pr: PR_NUMBER, epoch: ACTIVE_EPOCH, contractSha256: SUCCESSOR_CONTRACT_SHA256,
+    approvalMarker: PREPARE_RECOVERY_CONTINUATION_08_APPROVAL_MARKER,
+    designSha256: PREPARE_RECOVERY_CONTINUATION_08_DESIGN_SHA256,
+    previousExecutionHead: previousContinuation04.executionHead,
+    previousRecoveryPreflightSha256: previousContinuation04.preflight.sha256,
+    previousRecoveryReceiptSha256: previousContinuation04.sha256,
+    original: {head: RECOVERY_ORIGINAL_HEAD, prepareSha256: original.prepare.sha256,
+      planSha256: original.plan.sha256, gate3Sha256: original.gate3.sha256,
+      preflightSha256: original.originalPreflight.sha256},
+    executionHead: identity.head, previousRootSnapshot,
+    recovery: {head: identity.head, preflightFile: continuation.preflightFile,
+      preflightSha256: preflight.sha256, gate3AnalysisSha256: continuation.gate3AnalysisSha256,
+      gate3Analysis: continuation.gate3Analysis, offlineReportSha256: continuation.offlineReportSha256,
+      offlineManifestSha256: continuation.offlineManifestSha256,
+      previousOfflineHistory: continuation.previousOfflineHistory, offlineHistory: continuation.offlineHistory,
+      frozenSnapshotSha256: preflight.value.frozenSnapshotSha256,
+      frozenEvidenceSnapshot: preflight.value.frozenEvidenceSnapshot,
+      source: preflight.value.source, sourceDelta: continuation.sourceDelta,
+      builds: {diagnostic: {wasmSha256: preflight.value.builds.diagnostic.wasm.sha256,
+        wasmSize: preflight.value.builds.diagnostic.wasm.size},
+      production: {wasmSha256: preflight.value.builds.production.wasm.sha256,
+        wasmSize: preflight.value.builds.production.wasm.size}}},
+    parentProof: preflight.value.parentProof, calls: {started: 0, completed: 0, ambiguous: 0},
+    budget: core.accounting()};
+  assertPrepareRecoveryContinuation08ReceiptShape(record);
+  const writeResult = writeRecoveryContinuation08Receipt(roots, {expectedPrefix,
+    previousRootSnapshot, preflightFile: recoveryPreflightFileName(identity.head), record});
+  const recoveredState = readExperimentState(roots);
+  const current = verifyPreparedCurrent(roots, recoveredState, {root, home, commonDirectory, buildDirectory});
+  if (current.head !== identity.head || recoveredState.executionHead !== identity.head
+      || recoveredState.charged !== 0 || recoveredState.completed !== 0 || recoveredState.ambiguous !== 0) {
+    throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_POST_VERIFY');
+  }
+  return {status: 'RECOVERY_CONTINUATION_08_READY', head: identity.head,
+    previousRecoverySha256: previousContinuation04.sha256, receiptSha256: writeResult.sha256,
+    preflightSha256: preflight.sha256, checks: preflight.value.checks,
+    charged: recoveredState.charged, completed: recoveredState.completed,
+    ambiguous: recoveredState.ambiguous, writes: 2, renders: 0, acousticCalls: 0};
+}
+
 function prepareExperiment({root = ROOT, home = os.homedir(), commonDirectory, buildDirectory} = {}) {
   const roots = resolveRoots({root, home, commonDirectory}), identity = currentIdentity(root);
   if (![PR_BRANCH, LOCAL_WORKTREE_BRANCH].includes(identity.branch)) throw new Error('BLOCKED_CONTACT_LOSS_BRANCH');
@@ -4321,7 +4892,7 @@ function readExperimentState(roots, {ownerLock = null, testOnlyAdapters = null} 
   }
   let currentPreflight = null, recovery = null, verifiedFirstRecovery = null,
     verifiedContinuation02 = null, verifiedContinuation03 = null, verifiedContinuation04 = null,
-    verifiedContinuation07 = null;
+    verifiedContinuation07 = null, verifiedContinuation08 = null;
   let executionHead = prepared.value.head, executionSource = prepared.value.source;
   if (roots.epoch === ACTIVE_EPOCH) {
     for (const name of ['gate3-analysis.json', 'plan.json']) {
@@ -4345,9 +4916,13 @@ function readExperimentState(roots, {ownerLock = null, testOnlyAdapters = null} 
     const storedContinuation05 = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_05_REL);
     const storedContinuation06 = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_06_REL);
     const storedContinuation07 = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_07_REL);
+    const storedContinuation08 = readJsonDual(roots, PREPARE_RECOVERY_CONTINUATION_08_REL);
     if (storedContinuation05 && storedContinuation06) throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_06_CHAIN');
     if (storedContinuation07 && (storedContinuation05 || storedContinuation06)) {
       throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_07_EXCLUSIVITY');
+    }
+    if (storedContinuation08 && (storedContinuation05 || storedContinuation06 || storedContinuation07)) {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_EXCLUSIVITY');
     }
     if (storedRecovery) {
       // The recovery contract deliberately preserves the old malformed prepare
@@ -4359,13 +4934,15 @@ function readExperimentState(roots, {ownerLock = null, testOnlyAdapters = null} 
         // Historical c04 bytes are SHA-pinned and cannot be regenerated in a synthetic fixture.
         // The fixture supplies their verified chain result, while c07 reads and hashes all 12
         // prior files directly from both roots before running its normal receipt verifier.
-        if (!storedContinuation07 || !storedContinuation02 || !storedContinuation03 || !storedContinuation04
+        if ((!storedContinuation07 && !storedContinuation08) || (storedContinuation07 && storedContinuation08)
+            || !storedContinuation02 || !storedContinuation03 || !storedContinuation04
             || storedContinuation05 || storedContinuation06
             || !testRecoveryPrefix.firstRecovery || !testRecoveryPrefix.continuation02
             || !testRecoveryPrefix.continuation03 || !testRecoveryPrefix.continuation04) {
           throw new Error('BLOCKED_CONTACT_LOSS_TEST_RECOVERY_PREFIX_SHAPE');
         }
-        const priorNames = Object.keys(storedContinuation07.value.previousRootSnapshot?.primary || {}).sort();
+        const recoveryValue = (storedContinuation08 || storedContinuation07).value;
+        const priorNames = Object.keys(recoveryValue.previousRootSnapshot?.primary || {}).sort();
         const expectedPriorNames = ['gate3-analysis.json', 'plan.json', 'prepare.json',
           preflightFileName(RECOVERY_ORIGINAL_HEAD),
           recoveryPreflightFileName(RECOVERY_FIRST_EXECUTION_HEAD), 'prepare-recovery.json',
@@ -4379,7 +4956,7 @@ function readExperimentState(roots, {ownerLock = null, testOnlyAdapters = null} 
           throw new Error('BLOCKED_CONTACT_LOSS_TEST_RECOVERY_PREFIX_SET');
         }
         const actualPriorSnapshot = snapshotActiveRootMembers(roots, priorNames, {requireExact: false});
-        if (!sameJson(actualPriorSnapshot, storedContinuation07.value.previousRootSnapshot)) {
+        if (!sameJson(actualPriorSnapshot, recoveryValue.previousRootSnapshot)) {
           throw new Error('BLOCKED_CONTACT_LOSS_TEST_RECOVERY_PREFIX_SNAPSHOT');
         }
         verifiedFirstRecovery = testRecoveryPrefix.firstRecovery;
@@ -4394,25 +4971,29 @@ function readExperimentState(roots, {ownerLock = null, testOnlyAdapters = null} 
           allowContinuation04: Boolean(storedContinuation04),
           allowContinuation05: Boolean(storedContinuation05),
           allowContinuation06: Boolean(storedContinuation06),
-          allowContinuation07: Boolean(storedContinuation07), ownerLock});
+          allowContinuation07: Boolean(storedContinuation07),
+          allowContinuation08: Boolean(storedContinuation08), ownerLock});
         verifiedContinuation02 = storedContinuation02
           ? verifyStoredPrepareRecoveryContinuation02(roots, {prepared, originalGate3,
             previousRecovery: verifiedFirstRecovery, allowContinuation03: Boolean(storedContinuation03),
             allowContinuation04: Boolean(storedContinuation04),
             allowContinuation05: Boolean(storedContinuation05),
             allowContinuation06: Boolean(storedContinuation06),
-            allowContinuation07: Boolean(storedContinuation07), ownerLock}) : null;
+            allowContinuation07: Boolean(storedContinuation07),
+            allowContinuation08: Boolean(storedContinuation08), ownerLock}) : null;
         verifiedContinuation03 = storedContinuation03
           ? verifyStoredPrepareRecoveryContinuation03(roots, {prepared, originalGate3,
             previousContinuation02: verifiedContinuation02, allowContinuation04: Boolean(storedContinuation04),
             allowContinuation05: Boolean(storedContinuation05),
             allowContinuation06: Boolean(storedContinuation06),
-            allowContinuation07: Boolean(storedContinuation07), ownerLock}) : null;
+            allowContinuation07: Boolean(storedContinuation07),
+            allowContinuation08: Boolean(storedContinuation08), ownerLock}) : null;
         verifiedContinuation04 = storedContinuation04
           ? verifyStoredPrepareRecoveryContinuation04(roots, {prepared, originalGate3,
             previousContinuation03: verifiedContinuation03, allowContinuation05: Boolean(storedContinuation05),
             allowContinuation06: Boolean(storedContinuation06),
-            allowContinuation07: Boolean(storedContinuation07), ownerLock}) : null;
+            allowContinuation07: Boolean(storedContinuation07),
+            allowContinuation08: Boolean(storedContinuation08), ownerLock}) : null;
       }
       const continuation05 = storedContinuation05
         ? verifyStoredPrepareRecoveryContinuation05(roots, {prepared, originalGate3,
@@ -4423,10 +5004,13 @@ function readExperimentState(roots, {ownerLock = null, testOnlyAdapters = null} 
       verifiedContinuation07 = storedContinuation07
         ? verifyStoredPrepareRecoveryContinuation07(roots, {prepared, originalGate3,
           previousContinuation04: verifiedContinuation04, ownerLock, testOnlyAdapters}) : null;
-      recovery = verifiedContinuation07 || continuation06 || continuation05 || verifiedContinuation04
+      verifiedContinuation08 = storedContinuation08
+        ? verifyStoredPrepareRecoveryContinuation08(roots, {prepared, originalGate3,
+          previousContinuation04: verifiedContinuation04, ownerLock, testOnlyAdapters}) : null;
+      recovery = verifiedContinuation08 || verifiedContinuation07 || continuation06 || continuation05 || verifiedContinuation04
         || verifiedContinuation03 || verifiedContinuation02 || verifiedFirstRecovery;
     } else if (storedContinuation02 || storedContinuation03 || storedContinuation04 || storedContinuation05
-        || storedContinuation06 || storedContinuation07) {
+        || storedContinuation06 || storedContinuation07 || storedContinuation08) {
       throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_02_PARTIAL_STATE');
     } else if (prepared.value.schemaVersion !== 2 || prepared.value.epoch !== ACTIVE_EPOCH
         || prepared.value.contractSha256 !== SUCCESSOR_CONTRACT_SHA256
@@ -4463,7 +5047,8 @@ function readExperimentState(roots, {ownerLock = null, testOnlyAdapters = null} 
         continuation03: verifiedContinuation03, continuation04: verifiedContinuation04,
         continuation05: storedContinuation05 ? recovery : null,
         continuation06: storedContinuation06 ? recovery : null,
-        continuation07: storedContinuation07 ? recovery : null});
+        continuation07: storedContinuation07 ? recovery : null,
+        continuation08: storedContinuation08 ? recovery : null});
       if (!sameJson(recoveryFiles, expectedRecoveryFiles)
           || !recoveryFiles.includes(recovery.value.recovery.preflightFile)) {
         throw new Error('BLOCKED_CONTACT_LOSS_PREPARE_RECOVERY_PREFLIGHT_SET');
@@ -4707,7 +5292,10 @@ function verifyPreparedCurrent(roots, state, {root = ROOT, home = os.homedir(), 
   const issueApprovalVerifier = testOnlyAdapters?.verifyIssueApproval || verifyIssueApproval;
   const continuation07ApprovalVerifier = testOnlyAdapters?.verifyPrepareRecoveryContinuation07Approval
     || verifyPrepareRecoveryContinuation07Approval;
+  const continuation08ApprovalVerifier = testOnlyAdapters?.verifyPrepareRecoveryContinuation08Approval
+    || verifyPrepareRecoveryContinuation08Approval;
   const frozenSnapshotReader = testOnlyAdapters?.frozenSourceSnapshot || frozenSourceSnapshot;
+  const sourceSnapshotReader = testOnlyAdapters?.sourceSnapshot || sourceSnapshot;
   const diagnosticBuildVerifier = testOnlyAdapters?.verifyDiagnosticBuild || verifyDiagnosticBuild;
   const productionBuildVerifier = testOnlyAdapters?.verifyProductionBuild || verifyProductionBuild;
   const offlineReportReader = testOnlyAdapters?.latestOfflineReport || latestOfflineReport;
@@ -4730,7 +5318,10 @@ function verifyPreparedCurrent(roots, state, {root = ROOT, home = os.homedir(), 
   if (state.recovery?.value.kind === 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_07') {
     continuation07ApprovalVerifier(root);
   }
-  if (!sameJson(sourceSnapshot(root), executionSource)) throw new Error('BLOCKED_CONTACT_LOSS_SOURCE_DRIFT');
+  if (state.recovery?.value.kind === 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_08') {
+    continuation08ApprovalVerifier(root);
+  }
+  if (!sameJson(sourceSnapshotReader(root), executionSource)) throw new Error('BLOCKED_CONTACT_LOSS_SOURCE_DRIFT');
   const gate3 = readJsonDual(roots, 'gate3-analysis.json', {required: true});
   if (gate3.sha256 !== state.prepare.gate3.analysisSha256 || gate3.value.status !== 'GATE3_ANALYSIS_PASS'
       || gate3.value.head !== state.prepare.head || gate3.value.offlineReportSha256 !== state.prepare.gate3.offlineReportSha256) {
@@ -6345,7 +6936,8 @@ function status({root = ROOT, home = os.homedir(), commonDirectory, buildDirecto
           throw new Error('BLOCKED_CONTACT_LOSS_HEAD_DRIFT');
         }
         if (![PR_BRANCH, LOCAL_WORKTREE_BRANCH].includes(identity.branch)) throw new Error('BLOCKED_CONTACT_LOSS_BRANCH');
-        if (!sameJson(sourceSnapshot(root), state.executionSource || state.prepare.source)) throw new Error('BLOCKED_CONTACT_LOSS_SOURCE_DRIFT');
+        const sourceReader = testOnlyAdapters?.sourceSnapshot || sourceSnapshot;
+        if (!sameJson(sourceReader(root), state.executionSource || state.prepare.source)) throw new Error('BLOCKED_CONTACT_LOSS_SOURCE_DRIFT');
         preparedVerifier(roots, state, {root, home, commonDirectory, buildDirectory, testOnlyAdapters});
       }
     } catch (error) { executionBlocker = blockerForStatus(error); }
@@ -6427,9 +7019,9 @@ function status({root = ROOT, home = os.homedir(), commonDirectory, buildDirecto
 }
 
 function parseMode(argv) {
-  const modes = argv.filter(value => /^--(?:status|analyze|verify|preflight|prepare|recover-prepared|recover-prepared-continuation-02|recover-prepared-continuation-03|recover-prepared-continuation-04|recover-prepared-continuation-05|recover-prepared-continuation-06|recover-prepared-continuation-07|run-bounded|continue-approved)$/.test(value));
+  const modes = argv.filter(value => /^--(?:status|analyze|verify|preflight|prepare|recover-prepared|recover-prepared-continuation-02|recover-prepared-continuation-03|recover-prepared-continuation-04|recover-prepared-continuation-05|recover-prepared-continuation-06|recover-prepared-continuation-07|recover-prepared-continuation-08|run-bounded|continue-approved)$/.test(value));
   if (modes.length !== 1 || argv.some(value => !modes.includes(value))) {
-    throw new Error('Usage: run-issue7-contact-loss-v1.cjs --status|--analyze|--verify|--preflight|--prepare|--recover-prepared|--recover-prepared-continuation-02|--recover-prepared-continuation-03|--recover-prepared-continuation-04|--recover-prepared-continuation-05|--recover-prepared-continuation-06|--recover-prepared-continuation-07|--run-bounded|--continue-approved');
+    throw new Error('Usage: run-issue7-contact-loss-v1.cjs --status|--analyze|--verify|--preflight|--prepare|--recover-prepared|--recover-prepared-continuation-02|--recover-prepared-continuation-03|--recover-prepared-continuation-04|--recover-prepared-continuation-05|--recover-prepared-continuation-06|--recover-prepared-continuation-07|--recover-prepared-continuation-08|--run-bounded|--continue-approved');
   }
   return modes[0].slice(2);
 }
@@ -6447,13 +7039,14 @@ function main(argv = process.argv.slice(2)) {
   else if (mode === 'recover-prepared-continuation-05') result = recoverPreparedContinuation05();
   else if (mode === 'recover-prepared-continuation-06') result = recoverPreparedContinuation06();
   else if (mode === 'recover-prepared-continuation-07') result = recoverPreparedContinuation07();
+  else if (mode === 'recover-prepared-continuation-08') result = recoverPreparedContinuation08();
   else if (mode === 'run-bounded') result = runBounded();
   else if (mode === 'verify') result = verifyExperiment();
   else if (mode === 'continue-approved') result = continueApproved();
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   if (['preflight', 'recover-prepared', 'recover-prepared-continuation-02', 'recover-prepared-continuation-03',
     'recover-prepared-continuation-04', 'recover-prepared-continuation-05', 'recover-prepared-continuation-06',
-    'recover-prepared-continuation-07'].includes(mode)
+    'recover-prepared-continuation-07', 'recover-prepared-continuation-08'].includes(mode)
       && result.status?.startsWith('BLOCKED_')) process.exitCode = 1;
   return result;
 }
@@ -6481,12 +7074,16 @@ module.exports = {ROOT, REPOSITORY, PR_NUMBER, PR_BRANCH, PR_URL, CONTRACT_SHA25
   PREPARE_RECOVERY_CONTINUATION_07_APPROVAL_MARKER, PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_SHA256,
   PREPARE_RECOVERY_CONTINUATION_07_DESIGN_SHA256, PREPARE_RECOVERY_CONTINUATION_07_OFFLINE_EPOCH,
   PREPARE_RECOVERY_CONTINUATION_07_REL, PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL,
+  PREPARE_RECOVERY_CONTINUATION_08_APPROVAL_MARKER, PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_SHA256,
+  PREPARE_RECOVERY_CONTINUATION_08_DESIGN_SHA256, PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH,
+  PREPARE_RECOVERY_CONTINUATION_08_REL, PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL,
   PREPARE_RECOVERY_CONTRACT_REL,
   RECOVERY_ANALYSIS20_REPORT_SHA256, RECOVERY_ANALYSIS20_MANIFEST_SHA256,
   RECOVERY_ANALYSIS21_REPORT_SHA256, RECOVERY_ANALYSIS21_MANIFEST_SHA256,
   RECOVERY_ANALYSIS22_REPORT_SHA256, RECOVERY_ANALYSIS22_MANIFEST_SHA256,
   RECOVERY_ANALYSIS24_REPORT_SHA256, RECOVERY_ANALYSIS24_MANIFEST_SHA256,
   RECOVERY_ANALYSIS25_REPORT_SHA256, RECOVERY_ANALYSIS25_MANIFEST_SHA256,
+  RECOVERY_ANALYSIS26_REPORT_SHA256, RECOVERY_ANALYSIS26_MANIFEST_SHA256,
   RECOVERY_CONTINUATION_04_PREFLIGHT_SHA256, RECOVERY_CONTINUATION_04_RECEIPT_SHA256,
   RECOVERY_CONTINUATION_04_EXECUTION_HEAD,
   RECOVERY_ORIGINAL_HEAD, RECOVERY_ORIGINAL_PREPARE_SHA256, RECOVERY_ORIGINAL_PLAN_SHA256,
@@ -6514,17 +7111,22 @@ module.exports = {ROOT, REPOSITORY, PR_NUMBER, PR_BRANCH, PR_URL, CONTRACT_SHA25
   assertPrepareRecoveryContinuation06ReceiptShape,
   assertContinuation07OfflineHistory, assertRecoveryContinuation07PreflightReceiptShape,
   assertPrepareRecoveryContinuation07ReceiptShape,
+  assertContinuation08OfflineHistory, assertRecoveryContinuation08PreflightReceiptShape,
+  assertPrepareRecoveryContinuation08ReceiptShape,
   assertRecoveryContinuation02PriorRootSnapshot, assertRecoveryContinuation03PriorRootSnapshot,
   assertRecoveryContinuation04PriorRootSnapshot,
   verifyStoredPrepareRecoveryContinuation02, verifyStoredPrepareRecoveryContinuation03, assertRecoveryRootMembers,
   verifyStoredPrepareRecoveryContinuation04,
   verifyStoredPrepareRecoveryContinuation05,
   verifyStoredPrepareRecoveryContinuation06, verifyStoredPrepareRecoveryContinuation07,
+  verifyStoredPrepareRecoveryContinuation08,
   verifyPrepareRecoveryContinuation02Approval, verifyPrepareRecoveryContinuation03Approval,
   verifyPrepareRecoveryContinuation04Approval,
   verifyPrepareRecoveryContinuation05Approval,
   verifyPrepareRecoveryContinuation06Approval, verifyPrepareRecoveryContinuation07Approval,
-  RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA, verifyRecoverySourceDelta,
+  verifyPrepareRecoveryContinuation08Approval,
+  RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA, RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA,
+  verifyRecoverySourceDelta,
   snapshotActiveRootMembers, assertLockedRecoveryPrefix, assertRecoveryFrozenAppendOnly,
   expectedRecoveryOfflineEpoch, recoveryOfflineEpochForMode, recoveryPolicyForMode,
   RECOVERY_FROZEN_PINNED_IDENTITIES, verifyRecoveryPostCTestEvidence,
@@ -6538,7 +7140,7 @@ module.exports = {ROOT, REPOSITORY, PR_NUMBER, PR_BRANCH, PR_URL, CONTRACT_SHA25
   parentInventory, verifyParentInventoryUnchanged, preflightExperiment, recoverPreparedExperiment,
   recoverPreparedContinuation02, recoverPreparedContinuation03, recoverPreparedContinuation04,
   recoverPreparedContinuation05, recoverPreparedContinuation06, prepareExperiment,
-  recoverPreparedContinuation07,
+  recoverPreparedContinuation07, recoverPreparedContinuation08,
   combinedExperimentCharge, combinedExperimentCalls,
   frozenSourceSnapshot, frozenSnapshotSha256, assertFrozenSnapshotMatches, sourceSnapshot, readExperimentState, writeFloatWav,
   officialMetricPayload, normalizeAnalyzerMetrics, analyzerFixture, assertAnalyzerContract, captureMetadata, renderCall, referenceRows,
@@ -6548,4 +7150,5 @@ module.exports = {ROOT, REPOSITORY, PR_NUMBER, PR_BRANCH, PR_URL, CONTRACT_SHA25
   assertEvidenceCapacity, stage3Cells,
   stage3Report, renderLifecycleWithAudio, stage4Report, stage4LegacyDocument, runPostStage4FullCTest,
   verifyAcceptanceProgress, continuationDecision, continueApproved,
-  writeRecoveryContinuation07Receipt, assertLockedRecoveryRootMembers, status, parseMode, main, summarizePassingCtest};
+  writeRecoveryContinuation07Receipt, writeRecoveryContinuation08Receipt,
+  assertLockedRecoveryRootMembers, status, parseMode, main, summarizePassingCtest};

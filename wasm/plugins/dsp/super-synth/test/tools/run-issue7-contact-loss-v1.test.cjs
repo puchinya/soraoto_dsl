@@ -35,6 +35,29 @@ function initFixtureRepo(root, branch = runner.PR_BRANCH) {
   return execFileSync('rtk', ['git', 'rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
 }
 function bytesSha(value) { return crypto.createHash('sha256').update(value).digest('hex'); }
+function offlineReportFixture(head, epoch = runner.PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH) {
+  const offlineCore = require('./issue7-physical-root-cause-offline-v1-core.cjs');
+  const reportSha256 = bytesSha(`offline report:${head}:${epoch}`);
+  const manifestSha256 = bytesSha(`offline manifest:${head}:${epoch}`);
+  return {head, epoch, reportSha256, manifestSha256, report: {
+    schemaVersion: 1, issue: 7, epoch, outcome: 'GATE0_2_VERIFIED_AND_PUBLISHED',
+    gate0: {status: 'PASS', acousticCalls: 0, builds: 0, renders: 0, budgetsChanged: false},
+    gate1: {status: 'PASS', predicate: 'RECOVERED_IDENTICAL', historicExecutableIdentity: 'VERIFIED_ORIGINAL',
+      fileStatus: 'MATCH', p1RecordStatus: 'MATCH', wasmExists: true, wasmSize: 437260,
+      exports: {status: 'MATCH', requiredCount: offlineCore.EXPORTS.length, matchedCount: offlineCore.EXPORTS.length},
+      wasmSha256: offlineCore.DIAGNOSTIC_WASM_SHA256, p1RuntimeRecordSha256: offlineCore.P1_RECORD_SHA256,
+      p1RuntimeWasmSha256: offlineCore.DIAGNOSTIC_WASM_SHA256},
+    gate2: {status: 'PASS', observationCount: 20, cellCount: 140,
+      comparison: {result: 'PCM_METRICS_RECOMPUTED_AND_MATCHED', observationCount: 20, cellCount: 140},
+      reference: {archiveSha256: offlineCore.ARCHIVE_SHA256, sampleCount: 25}},
+    historicExecutableIdentity: 'VERIFIED_ORIGINAL', storedPcmEvaluation: 'PCM_METRICS_RECOMPUTED_AND_MATCHED',
+    publication: 'IMMUTABLE_MANIFEST_REQUIRED', stage3: 'NOT EVALUATED', stage4: 'NOT EVALUATED',
+    productAcousticAcceptance: 'BLOCKED',
+    sourceSnapshots: {unchanged: true, beforeSha256: 'a'.repeat(64), afterSha256: 'a'.repeat(64), stores: {}},
+    delivery: {repository: 'puchinya/soraoto_dsl', issue: 7, prUrl: runner.PR_URL,
+      prBranch: runner.PR_BRANCH, currentHead: head}
+  }};
+}
 function setupPreflight({roots, head, wasmSha256, source, parentEpoch, gate3Sha256, frozenEvidenceSnapshot}) {
   const hash = 'a'.repeat(64), preflightFile = runner.preflightFileName(head);
   const report = {schemaVersion: 1, kind: 'CONTACT_LOSS_PREPARE_PREFLIGHT', decision: 'PREPARE_PREFLIGHT_READY',
@@ -162,13 +185,18 @@ function verifyFixtureParent(context, options) {
   const actual = runner.verifyParentExperiment01(options, {expected: context.parent.expected});
   return {...actual, proof: context.parentProof};
 }
-function continuation07ReadStateFixture() {
+function continuation07ReadStateFixture({mode = 'continuation07', mutateAfterLock = null, onContext = null} = {}) {
+  const continuation08 = mode === 'continuation08';
   const context = tempRoots();
   initFixtureRepo(context.root);
-  const committed = commitFixtureSource(context.root), head = committed.head, executionSource = committed.source;
-  const allowedDelta = runner.RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA;
+  const committed = commitFixtureSource(context.root), head = committed.head;
+  const executionSource = continuation08 ? committed.source : Object.fromEntries(Object.entries(committed.source)
+    .filter(([relative]) => relative !== runner.PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL));
+  const allowedDelta = continuation08 ? runner.RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA
+    : runner.RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA;
   const excludedOriginal = new Set([runner.PREPARE_RECOVERY_CONTRACT_REL,
-    runner.PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL]);
+    runner.PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL,
+    runner.PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL]);
   const originalSource = Object.fromEntries(Object.entries(executionSource)
     .filter(([relative]) => !excludedOriginal.has(relative))
     .map(([relative, value]) => [relative, allowedDelta.includes(relative)
@@ -194,14 +222,18 @@ function continuation07ReadStateFixture() {
       const epoch = `analysis-${String(index + 1).padStart(2, '0')}`;
       return [epoch, epochRecord(epoch)];
     }))};
-  const offlineReportSha256 = bytesSha('offline analysis 26 report');
-  const offlineManifestSha256 = bytesSha('offline analysis 26 manifest');
+  const offlineReportSha256 = bytesSha(continuation08 ? 'offline analysis 27 report' : 'offline analysis 26 report');
+  const offlineManifestSha256 = bytesSha(continuation08 ? 'offline analysis 27 manifest' : 'offline analysis 26 manifest');
   const recoveredFrozen = structuredClone(originalFrozen);
   for (let index = 18; index <= 25; index++) {
     const epoch = `analysis-${String(index).padStart(2, '0')}`;
     recoveredFrozen.offlineEpochs[epoch] = epochRecord(epoch);
   }
-  recoveredFrozen.offlineEpochs['analysis-26'] = epochRecord('analysis-26', {
+  recoveredFrozen.offlineEpochs['analysis-26'] = epochRecord('analysis-26', continuation08
+    ? {reportSha256: runner.RECOVERY_ANALYSIS26_REPORT_SHA256,
+      manifestSha256: runner.RECOVERY_ANALYSIS26_MANIFEST_SHA256}
+    : {reportSha256: offlineReportSha256, manifestSha256: offlineManifestSha256});
+  if (continuation08) recoveredFrozen.offlineEpochs['analysis-27'] = epochRecord('analysis-27', {
     reportSha256: offlineReportSha256, manifestSha256: offlineManifestSha256});
   const originalGate3 = {status: 'GATE3_ANALYSIS_PASS', head: runner.RECOVERY_ORIGINAL_HEAD,
     branch: runner.PR_BRANCH, prUrl: runner.PR_URL,
@@ -261,7 +293,14 @@ function continuation07ReadStateFixture() {
   const originalPins = {originalPrepareSha256: bytesSha(originalPrepareBytes),
     originalPlanSha256: bytesSha(planBytes), originalGate3Sha256: gate3Sha256,
     originalPreflightSha256: originalPreflight.preflightSha256, priorRootHashes};
-  const testOnlyAdapters = {continuation07Pins: originalPins};
+  const testOnlyAdapters = continuation08 ? {continuation08Pins: originalPins} : {continuation07Pins: originalPins};
+  if (continuation08 && mutateAfterLock) {
+    testOnlyAdapters.afterLock = () => {
+      for (const copy of ['primary', 'secondary']) {
+        fs.mkdirSync(path.join(context.roots[copy], mutateAfterLock), {recursive: true});
+      }
+    };
+  }
   const previousOfflineHistory = {
     analysis20: {reportSha256: runner.RECOVERY_ANALYSIS20_REPORT_SHA256,
       manifestSha256: runner.RECOVERY_ANALYSIS20_MANIFEST_SHA256},
@@ -273,7 +312,9 @@ function continuation07ReadStateFixture() {
     analysis24: {reportSha256: runner.RECOVERY_ANALYSIS24_REPORT_SHA256,
       manifestSha256: runner.RECOVERY_ANALYSIS24_MANIFEST_SHA256},
     analysis25: {reportSha256: runner.RECOVERY_ANALYSIS25_REPORT_SHA256,
-      manifestSha256: runner.RECOVERY_ANALYSIS25_MANIFEST_SHA256}};
+      manifestSha256: runner.RECOVERY_ANALYSIS25_MANIFEST_SHA256},
+    ...(continuation08 ? {analysis26: {reportSha256: runner.RECOVERY_ANALYSIS26_REPORT_SHA256,
+      manifestSha256: runner.RECOVERY_ANALYSIS26_MANIFEST_SHA256}} : {})};
   const previousC04OfflineHistory = Object.fromEntries(Object.entries(previousOfflineHistory)
     .filter(([name]) => Number(name.slice('analysis'.length)) <= 23));
   const builds = {diagnostic: {wasmSha256, wasmSize: 123},
@@ -283,7 +324,8 @@ function continuation07ReadStateFixture() {
   sha256: runner.RECOVERY_CONTINUATION_04_RECEIPT_SHA256,
   preflight: {sha256: runner.RECOVERY_CONTINUATION_04_PREFLIGHT_SHA256},
   executionHead: runner.RECOVERY_CONTINUATION_04_EXECUTION_HEAD};
-  const gate3Analysis = {...originalGate3, head, offlineEpoch: runner.PREPARE_RECOVERY_CONTINUATION_07_OFFLINE_EPOCH,
+  const gate3Analysis = {...originalGate3, head, offlineEpoch: continuation08
+    ? runner.PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH : runner.PREPARE_RECOVERY_CONTINUATION_07_OFFLINE_EPOCH,
     offlineReportSha256, frozenSnapshotSha256: runner.frozenSnapshotSha256(recoveredFrozen)};
   const gate3AnalysisBytes = Buffer.from(`${JSON.stringify(stable(gate3Analysis), null, 2)}\n`);
   const gate3AnalysisSha256 = bytesSha(gate3AnalysisBytes);
@@ -294,8 +336,10 @@ function continuation07ReadStateFixture() {
   basePreflight.builds.diagnostic.wasm.size = builds.diagnostic.wasmSize;
   basePreflight.builds.production.wasm.size = builds.production.wasmSize;
   const recoveryPreflightFile = `recovery-preflight-${head}.json`;
-  const continuation07 = {approvalMarker: runner.PREPARE_RECOVERY_CONTINUATION_07_APPROVAL_MARKER,
-    designSha256: runner.PREPARE_RECOVERY_CONTINUATION_07_DESIGN_SHA256,
+  const continuation = {approvalMarker: continuation08 ? runner.PREPARE_RECOVERY_CONTINUATION_08_APPROVAL_MARKER
+      : runner.PREPARE_RECOVERY_CONTINUATION_07_APPROVAL_MARKER,
+    designSha256: continuation08 ? runner.PREPARE_RECOVERY_CONTINUATION_08_DESIGN_SHA256
+      : runner.PREPARE_RECOVERY_CONTINUATION_07_DESIGN_SHA256,
     previousExecutionHead: runner.RECOVERY_CONTINUATION_04_EXECUTION_HEAD,
     previousRecoveryPreflightSha256: runner.RECOVERY_CONTINUATION_04_PREFLIGHT_SHA256,
     previousRecoveryReceiptSha256: runner.RECOVERY_CONTINUATION_04_RECEIPT_SHA256,
@@ -304,22 +348,26 @@ function continuation07ReadStateFixture() {
     originalGate3Sha256: originalPins.originalGate3Sha256,
     originalPreflightSha256: originalPins.originalPreflightSha256,
     executionHead: head, preflightFile: recoveryPreflightFile,
-    offlineEpoch: runner.PREPARE_RECOVERY_CONTINUATION_07_OFFLINE_EPOCH,
+    offlineEpoch: continuation08 ? runner.PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH
+      : runner.PREPARE_RECOVERY_CONTINUATION_07_OFFLINE_EPOCH,
     offlineReportSha256, offlineManifestSha256, previousOfflineHistory,
-    offlineHistory: {...previousOfflineHistory,
-      analysis26: {reportSha256: offlineReportSha256, manifestSha256: offlineManifestSha256}},
+    offlineHistory: {...previousOfflineHistory, [continuation08 ? 'analysis27' : 'analysis26']:
+      {reportSha256: offlineReportSha256, manifestSha256: offlineManifestSha256}},
     gate3AnalysisSha256, gate3Analysis, sourceDelta, previousRootSnapshot};
   const recoveryPreflight = {...basePreflight,
-    kind: 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_07_PREFLIGHT',
-    gate3: {analysisSha256: gate3AnalysisSha256}, continuation07};
-  runner.assertRecoveryContinuation07PreflightReceiptShape(recoveryPreflight, head, {testOnlyAdapters});
+    kind: `CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_0${continuation08 ? '8' : '7'}_PREFLIGHT`,
+    gate3: {analysisSha256: gate3AnalysisSha256}, [continuation08 ? 'continuation08' : 'continuation07']: continuation};
+  if (continuation08) runner.assertRecoveryContinuation08PreflightReceiptShape(recoveryPreflight, head, {testOnlyAdapters});
+  else runner.assertRecoveryContinuation07PreflightReceiptShape(recoveryPreflight, head, {testOnlyAdapters});
   const recoveryPreflightBytes = Buffer.from(`${JSON.stringify(stable(recoveryPreflight), null, 2)}\n`);
   runner.writeDualImmutable(context.roots, recoveryPreflightFile, recoveryPreflightBytes);
-  const receipt = {schemaVersion: 1, kind: 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_07',
+  const receipt = {schemaVersion: 1, kind: `CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_0${continuation08 ? '8' : '7'}`,
     issue: 7, pr: runner.PR_NUMBER, epoch: runner.ACTIVE_EPOCH,
     contractSha256: runner.SUCCESSOR_CONTRACT_SHA256,
-    approvalMarker: runner.PREPARE_RECOVERY_CONTINUATION_07_APPROVAL_MARKER,
-    designSha256: runner.PREPARE_RECOVERY_CONTINUATION_07_DESIGN_SHA256,
+    approvalMarker: continuation08 ? runner.PREPARE_RECOVERY_CONTINUATION_08_APPROVAL_MARKER
+      : runner.PREPARE_RECOVERY_CONTINUATION_07_APPROVAL_MARKER,
+    designSha256: continuation08 ? runner.PREPARE_RECOVERY_CONTINUATION_08_DESIGN_SHA256
+      : runner.PREPARE_RECOVERY_CONTINUATION_07_DESIGN_SHA256,
     previousExecutionHead: runner.RECOVERY_CONTINUATION_04_EXECUTION_HEAD,
     previousRecoveryPreflightSha256: runner.RECOVERY_CONTINUATION_04_PREFLIGHT_SHA256,
     previousRecoveryReceiptSha256: runner.RECOVERY_CONTINUATION_04_RECEIPT_SHA256,
@@ -329,13 +377,21 @@ function continuation07ReadStateFixture() {
     executionHead: head, previousRootSnapshot,
     recovery: {head, preflightFile: recoveryPreflightFile,
       preflightSha256: bytesSha(recoveryPreflightBytes), gate3AnalysisSha256, gate3Analysis,
-      offlineReportSha256, offlineManifestSha256, previousOfflineHistory, offlineHistory: continuation07.offlineHistory,
+      offlineReportSha256, offlineManifestSha256, previousOfflineHistory, offlineHistory: continuation.offlineHistory,
       frozenSnapshotSha256: runner.frozenSnapshotSha256(recoveredFrozen),
       frozenEvidenceSnapshot: recoveredFrozen, source: executionSource, sourceDelta, builds},
     parentProof, calls: {started: 0, completed: 0, ambiguous: 0}, budget: core.accounting()};
-  runner.assertPrepareRecoveryContinuation07ReceiptShape(receipt, {testOnlyAdapters});
-  runner.writeRecoveryContinuation07Receipt(context.roots, {expectedPrefix: priorNames,
-    previousRootSnapshot, preflightFile: recoveryPreflightFile, record: receipt, testOnlyAdapters});
+  onContext?.({context, previousRootSnapshot, priorNames, recoveryPreflightFile,
+    receipt, recoveryPreflight, recoveredFrozen});
+  if (continuation08) {
+    runner.assertPrepareRecoveryContinuation08ReceiptShape(receipt, {testOnlyAdapters});
+    runner.writeRecoveryContinuation08Receipt(context.roots, {expectedPrefix: priorNames,
+      previousRootSnapshot, preflightFile: recoveryPreflightFile, record: receipt, testOnlyAdapters});
+  } else {
+    runner.assertPrepareRecoveryContinuation07ReceiptShape(receipt, {testOnlyAdapters});
+    runner.writeRecoveryContinuation07Receipt(context.roots, {expectedPrefix: priorNames,
+      previousRootSnapshot, preflightFile: recoveryPreflightFile, record: receipt, testOnlyAdapters});
+  }
   const chainReceipt = (kind, executionHead, value = {}) => ({value: {kind, ...value},
     executionHead, sha256: bytesSha(`test:${kind}`), preflight: {sha256: bytesSha(`preflight:${kind}`)}});
   testOnlyAdapters.verifiedRecoveryPrefix = {
@@ -343,14 +399,17 @@ function continuation07ReadStateFixture() {
     continuation02: chainReceipt('CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_02', runner.RECOVERY_CONTINUATION_02_EXECUTION_HEAD),
     continuation03: chainReceipt('CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_03', runner.RECOVERY_CONTINUATION_03_EXECUTION_HEAD),
     continuation04: previousContinuation04};
-  testOnlyAdapters.latestOfflineReport = (_root, _home, _commonDirectory, expectedHead, expectedEpoch) => ({
-    head: expectedHead, epoch: expectedEpoch, reportSha256: offlineReportSha256,
-    manifestSha256: offlineManifestSha256});
+  testOnlyAdapters.latestOfflineReport = (_root, _home, _commonDirectory, expectedHead, expectedEpoch) => {
+    const report = offlineReportFixture(expectedHead, expectedEpoch);
+    return {...report, reportSha256: offlineReportSha256, manifestSha256: offlineManifestSha256};
+  };
   testOnlyAdapters.parentVerifier = () => ({proof: parentProof,
     state: {charged: 0, completed: 0, ambiguous: 0}});
   testOnlyAdapters.verifiedPullRequest = () => true;
   testOnlyAdapters.verifyIssueApproval = () => true;
-  testOnlyAdapters.verifyPrepareRecoveryContinuation07Approval = () => true;
+  if (continuation08) testOnlyAdapters.verifyPrepareRecoveryContinuation08Approval = () => true;
+  else testOnlyAdapters.verifyPrepareRecoveryContinuation07Approval = () => true;
+  testOnlyAdapters.sourceSnapshot = () => executionSource;
   testOnlyAdapters.frozenSourceSnapshot = () => recoveredFrozen;
   testOnlyAdapters.verifyDiagnosticBuild = () => ({wasm: {sha256: wasmSha256, size: 123}, source: executionSource});
   testOnlyAdapters.verifyProductionBuild = () => ({wasm: {sha256: productionWasmSha256, size: 234}, source: executionSource});
@@ -1281,6 +1340,7 @@ test('read-only CLI modes are mutually exclusive and unknown flags are rejected'
   assert.equal(runner.parseMode(['--recover-prepared-continuation-05']), 'recover-prepared-continuation-05');
   assert.equal(runner.parseMode(['--recover-prepared-continuation-06']), 'recover-prepared-continuation-06');
   assert.equal(runner.parseMode(['--recover-prepared-continuation-07']), 'recover-prepared-continuation-07');
+  assert.equal(runner.parseMode(['--recover-prepared-continuation-08']), 'recover-prepared-continuation-08');
   assert.throws(() => runner.parseMode(['--status', '--verify']), /Usage:/);
   assert.throws(() => runner.parseMode(['--run-bounded', '--count', '1']), /Usage:/);
 });
@@ -1414,6 +1474,7 @@ test('prepare serialization binds the verifier-returned preflightSha256 field', 
 test('recovery source delta permits only the two implementation files and three approved documents', () => {
   const original = Object.fromEntries(runner.SOURCE_FILES
     .filter(relative => relative !== runner.PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL
+      && relative !== runner.PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL
       && !relative.endsWith('prepare-recovery-contract.md'))
     .map(relative => [relative, {sha256: '1'.repeat(64), size: 10, mtimeMs: 1}]));
   const recovery = {...original};
@@ -1439,9 +1500,12 @@ test('recovery source delta permits only the two implementation files and three 
 
   const c07Original = Object.fromEntries(runner.SOURCE_FILES
     .filter(relative => relative !== runner.PREPARE_RECOVERY_CONTRACT_REL
-      && relative !== runner.PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL)
+      && relative !== runner.PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL
+      && relative !== runner.PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL)
     .map(relative => [relative, {sha256: '5'.repeat(64), size: 14, mtimeMs: 5}]));
-  const c07Recovery = {...c07Original};
+  const c07Recovery = Object.fromEntries(runner.SOURCE_FILES
+    .filter(relative => relative !== runner.PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL)
+    .map(relative => [relative, c07Original[relative] || {sha256: '5'.repeat(64), size: 14, mtimeMs: 5}]));
   for (const relative of runner.RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA) {
     c07Recovery[relative] = {sha256: '6'.repeat(64), size: 15, mtimeMs: 6};
   }
@@ -1451,6 +1515,17 @@ test('recovery source delta permits only the two implementation files and three 
   assert.throws(() => runner.verifyRecoverySourceDelta(c07Original,
     {...c07Recovery, 'wasm/plugins/dsp/super-synth/src/plugin.c': {sha256: '7'.repeat(64), size: 16, mtimeMs: 7}},
     runner.RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA), /RECOVERY_SOURCE_DELTA/);
+
+  const c08Recovery = {...c07Recovery};
+  for (const relative of [runner.PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL]) {
+    c08Recovery[relative] = {sha256: '8'.repeat(64), size: 17, mtimeMs: 8};
+  }
+  assert.deepEqual(Object.keys(runner.verifyRecoverySourceDelta(c07Original, c08Recovery,
+    runner.RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA)).sort(),
+  [...runner.RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA].sort());
+  assert.throws(() => runner.verifyRecoverySourceDelta(c07Original,
+    {...c08Recovery, 'wasm/plugins/dsp/super-synth/src/plugin.c': {sha256: '9'.repeat(64), size: 18, mtimeMs: 9}},
+    runner.RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA), /RECOVERY_SOURCE_DELTA/);
 });
 
 test('recovery frozen snapshot preserves analysis-20 and appends only approved sequential epochs', () => {
@@ -1749,11 +1824,14 @@ test('post-CTest recovery gate accepts c06/c07 and rejects identity drift before
 test('c06/c07 preflight entries carry mode-specific history through owned-lock persistence', () => {
   const makeFixture = ({mode = 'continuation07', mutatePinnedHistory = false,
     continueThroughLock = false, appendedEpochCount = null, extraEpoch = false,
-    missingEpoch = null, postCTestEpoch = null} = {}) => {
+    missingEpoch = null, postCTestEpoch = null, fault = null,
+    attemptArtifact = null, extraRootMember = null} = {}) => {
     const context = tempRoots(), head = initFixtureRepo(context.root);
     const recoveryMode = {[mode]: true};
-    const allowedSourceDelta = runner.RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA.filter(relative =>
-      mode === 'continuation07' || relative !== runner.PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL);
+    const allowedSourceDelta = mode === 'continuation08' ? runner.RECOVERY_CONTINUATION_08_ALLOWED_SOURCE_DELTA
+      : mode === 'continuation07' ? runner.RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA
+        : runner.RECOVERY_CONTINUATION_07_ALLOWED_SOURCE_DELTA.filter(relative =>
+          relative !== runner.PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL);
     const copy = (sha256, mtimeMs = 1) => ({sha256, size: 32, mtimeMs});
     const record = (epoch, pinned = null) => {
       const values = pinned || {reportSha256: bytesSha(`report-${epoch}`), manifestSha256: bytesSha(`manifest-${epoch}`)};
@@ -1768,10 +1846,21 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
     const policy = runner.recoveryPolicyForMode(recoveryMode);
     const currentFrozen = structuredClone(originalFrozen);
     const appendedEpochs = policy.appendedEpochs.slice(0, appendedEpochCount ?? policy.appendedEpochs.length);
+    const latestReportSha256 = 'd'.repeat(64), latestManifestSha256 = 'e'.repeat(64);
     for (const epoch of appendedEpochs) {
-      currentFrozen.offlineEpochs[epoch] = record(epoch, runner.RECOVERY_FROZEN_PINNED_IDENTITIES[epoch]);
+      const pin = runner.RECOVERY_FROZEN_PINNED_IDENTITIES[epoch]
+        || (mode === 'continuation08' && epoch === 'analysis-26'
+          ? {reportSha256: runner.RECOVERY_ANALYSIS26_REPORT_SHA256,
+            manifestSha256: runner.RECOVERY_ANALYSIS26_MANIFEST_SHA256}
+          : null)
+        || (epoch === policy.expectedLatestEpoch
+          ? {reportSha256: latestReportSha256, manifestSha256: latestManifestSha256} : null);
+      currentFrozen.offlineEpochs[epoch] = record(epoch, pin);
     }
-    if (extraEpoch) currentFrozen.offlineEpochs['analysis-27'] = record('analysis-27');
+    if (extraEpoch) {
+      const extra = `analysis-${String(Number(policy.expectedLatestEpoch.slice(-2)) + 1).padStart(2, '0')}`;
+      currentFrozen.offlineEpochs[extra] = record(extra);
+    }
     if (missingEpoch) delete currentFrozen.offlineEpochs[missingEpoch];
     if (mutatePinnedHistory) {
       for (const relative of ['report.json', 'manifest.json']) {
@@ -1781,11 +1870,15 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
     }
     const sourcePathsBefore = runner.SOURCE_FILES.filter(relative =>
       relative !== runner.PREPARE_RECOVERY_CONTRACT_REL
-      && relative !== runner.PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL);
+      && relative !== runner.PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL
+      && relative !== runner.PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL);
     const originalSource = Object.fromEntries(sourcePathsBefore.map(relative =>
       [relative, {sha256: bytesSha(`before-${relative}`), size: 10, mtimeMs: 1}]));
-    const currentPaths = runner.SOURCE_FILES.filter(relative => mode === 'continuation07'
-      || relative !== runner.PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL);
+    const currentPaths = runner.SOURCE_FILES.filter(relative =>
+      (mode === 'continuation07' || mode === 'continuation08'
+        || relative !== runner.PREPARE_RECOVERY_CONTINUATION_07_CONTRACT_REL)
+      && (mode === 'continuation08'
+        || relative !== runner.PREPARE_RECOVERY_CONTINUATION_08_CONTRACT_REL));
     const currentSource = Object.fromEntries(currentPaths.map(relative => {
       const before = originalSource[relative];
       return [relative, allowedSourceDelta.includes(relative)
@@ -1812,7 +1905,7 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
       [`recovery-preflight-${runner.RECOVERY_CONTINUATION_04_EXECUTION_HEAD}.json`]: runner.RECOVERY_CONTINUATION_04_PREFLIGHT_SHA256,
       [runner.PREPARE_RECOVERY_CONTINUATION_04_REL]: runner.RECOVERY_CONTINUATION_04_RECEIPT_SHA256};
     let prefixSnapshot;
-    if (mode === 'continuation07') {
+    if (mode === 'continuation07' || mode === 'continuation08') {
       for (const name of prefixNames) {
         runner.writeDualImmutable(context.roots, name, Buffer.from(`fixture prefix: ${name}\n`));
       }
@@ -1848,11 +1941,7 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
           manifestSha256: runner.RECOVERY_ANALYSIS21_MANIFEST_SHA256},
         analysis22: {reportSha256: runner.RECOVERY_ANALYSIS22_REPORT_SHA256,
           manifestSha256: runner.RECOVERY_ANALYSIS22_MANIFEST_SHA256},
-        analysis23: {reportSha256: '1'.repeat(64), manifestSha256: '2'.repeat(64)},
-        analysis24: {reportSha256: runner.RECOVERY_ANALYSIS24_REPORT_SHA256,
-          manifestSha256: runner.RECOVERY_ANALYSIS24_MANIFEST_SHA256},
-        analysis25: {reportSha256: runner.RECOVERY_ANALYSIS25_REPORT_SHA256,
-          manifestSha256: runner.RECOVERY_ANALYSIS25_MANIFEST_SHA256}}}},
+        analysis23: {reportSha256: '1'.repeat(64), manifestSha256: '2'.repeat(64)}}}},
     sha256: runner.RECOVERY_CONTINUATION_04_RECEIPT_SHA256,
     preflight: {sha256: runner.RECOVERY_CONTINUATION_04_PREFLIGHT_SHA256},
     executionHead: runner.RECOVERY_CONTINUATION_04_EXECUTION_HEAD};
@@ -1860,6 +1949,7 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
       executionHead: runner.RECOVERY_CONTINUATION_04_EXECUTION_HEAD, charged: 0, completed: 0, ambiguous: 0};
     const lifecycle = {schemaVersion: 1, check: 'supersynth-v9-production-simd-lifecycle',
       productionWasmSha256: runner.BASELINE_PRODUCTION_WASM_SHA256, cells: 1408, adjacentComparisons: 1390};
+    const lifecycleSha256 = bytesSha(Buffer.from(`${JSON.stringify(lifecycle, null, 2)}\n`));
     const fullCTestOutput = ['94% tests passed, 3 tests failed out of 50', 'The following tests FAILED:',
       '1 - wasm.audio-quality-regression (Failed)',
       '2 - wasm.dsp.super-synth.supersynth-v9-full-range-calibration (Failed)',
@@ -1875,16 +1965,20 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
     const production = {wasm: {sha256: '4'.repeat(64), size: 101}};
     const adapters = {
       currentIdentity: () => ({head, branch: runner.PR_BRANCH}),
+      baselineLifecycleReportSha256: mode === 'continuation08' ? lifecycleSha256 : undefined,
       verifiedPullRequest: () => true,
       verifyIssueApproval: () => true,
       verifyPrepareRecoveryContinuation06Approval: () => true,
       verifyPrepareRecoveryContinuation07Approval: () => true,
-      epochRootMembers: () => [...prefixNames],
+      verifyPrepareRecoveryContinuation08Approval: () => true,
+      epochRootMembers: () => [...prefixNames, ...(extraRootMember ? [extraRootMember] : [])].sort(),
       readOriginalMalformedPreparation: () => original,
       readExperimentState: () => state,
-      readDual: () => null,
+      readDual: (_roots, relative) => relative === attemptArtifact ? {value: {}} : null,
       snapshotActiveRootMembers: () => structuredClone(prefixSnapshot),
       continuation07Pins: mode === 'continuation07' ? {priorRootHashes: Object.fromEntries(prefixNames.map(name =>
+        [name, prefixSnapshot.primary[name].sha256]))} : undefined,
+      continuation08Pins: mode === 'continuation08' ? {priorRootHashes: Object.fromEntries(prefixNames.map(name =>
         [name, prefixSnapshot.primary[name].sha256]))} : undefined,
       verifyParentExperiment01: () => ({proof: parentProof, state: {charged: 0, completed: 0, ambiguous: 0}}),
       gate3Analysis: () => {
@@ -1902,26 +1996,34 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
       runPreflightCommand: (_root, args) => {
         if (args[0] === 'node') {
           calls.node++;
-          return {status: 0, stdout: '# tests 1\n# pass 1\n# fail 0\n# skipped 0\n', stderr: ''};
+          return {status: 0, stdout: fault === 'node-skip'
+            ? '# tests 1\n# pass 1\n# fail 0\n# skipped 1\n'
+            : '# tests 1\n# pass 1\n# fail 0\n# skipped 0\n', stderr: ''};
         }
         if (args.includes('-R')) {
           calls.focusedCTest++;
-          return {status: 0, stdout: '100% tests passed, 0 tests failed out of 2\n', stderr: ''};
+          return {status: 0, stdout: fault === 'focused-ctest-skip'
+            ? '100% tests passed, 0 tests failed out of 2\n1/2 Test #2: focused ***Skipped\n'
+            : '100% tests passed, 0 tests failed out of 2\n', stderr: ''};
         }
         calls.fullCTest++;
-        return {status: 8, stdout: fullCTestOutput, stderr: ''};
+        return {status: 8, stdout: fault === 'full-ctest-signature'
+          ? fullCTestOutput.replace('field-wind-over-lumeria', 'changed-field-wind')
+          : fullCTestOutput, stderr: ''};
       },
-      classifyFullCTestPreflight: result => ({decision: 'BASELINE_FAILURES_DISCLOSED',
-        baselineHead: runner.BASELINE_HEAD, exitCode: 8, testCount: 50, failedCount: 3, skippedCount: 0,
-        failureNames: ['wasm.audio-quality-regression',
-          'wasm.dsp.super-synth.supersynth-v9-full-range-calibration',
-          'wasm.dsp.super-synth.supersynth-v9-production-lifecycle'],
-        signatures: {audioQuality: 'field-wind-over-lumeria: true peak -32.387194396613445',
-          productionLifecycleReportSha256: '9f0e33296134825b9dc0e86f097e4648763fcae5378452bf85e4491a56df8de0',
-          productionWasmSha256: runner.BASELINE_PRODUCTION_WASM_SHA256,
-          stage4Input: 'persisted Stage4 lifecycle matrix is required; the Stage4 runner owns all acoustic renders'},
-        stdoutSha256: bytesSha(Buffer.from(result.stdout || '')),
-        stderrSha256: bytesSha(Buffer.from(result.stderr || ''))}),
+      classifyFullCTestPreflight: result => mode === 'continuation08'
+        ? runner.classifyFullCTestPreflight({...result, expectedLifecycleReportSha256: lifecycleSha256})
+        : ({decision: 'BASELINE_FAILURES_DISCLOSED', baselineHead: runner.BASELINE_HEAD, exitCode: 8,
+          testCount: 50, failedCount: 3, skippedCount: 0,
+          failureNames: ['wasm.audio-quality-regression',
+            'wasm.dsp.super-synth.supersynth-v9-full-range-calibration',
+            'wasm.dsp.super-synth.supersynth-v9-production-lifecycle'],
+          signatures: {audioQuality: 'field-wind-over-lumeria: true peak -32.387194396613445',
+            productionLifecycleReportSha256: runner.BASELINE_PRODUCTION_REPORT_SHA256,
+            productionWasmSha256: runner.BASELINE_PRODUCTION_WASM_SHA256,
+            stage4Input: 'persisted Stage4 lifecycle matrix is required; the Stage4 runner owns all acoustic renders'},
+          stdoutSha256: bytesSha(Buffer.from(result.stdout || '')),
+          stderrSha256: bytesSha(Buffer.from(result.stderr || ''))}),
       runOfflineFrozenWithP3Sources: () => {
         calls.offlineFrozen++;
         return {result: {status: 0, stdout: '# tests 1\n# pass 1\n# fail 0\n# skipped 0\n', stderr: ''},
@@ -1932,8 +2034,11 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
             upstreamVerified: true, worktreeRemoved: true, branchRemoved: true}};
       },
       verifyParentInventoryUnchanged: parent => parent,
-      latestOfflineReport: () => ({reportSha256: analysis.offlineReportSha256,
-        manifestSha256: 'e'.repeat(64)}),
+      latestOfflineReport: (_root, _home, _commonDirectory, expectedHead, expectedEpoch) => {
+        const offline = offlineReportFixture(expectedHead, expectedEpoch);
+        return {...offline, reportSha256: analysis.offlineReportSha256,
+          manifestSha256: 'e'.repeat(64)};
+      },
       afterPostCTestGate: result => {
         calls.reachedPostCTest = true;
         if (continueThroughLock) return undefined;
@@ -1947,7 +2052,46 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
   const priorAdapterFlag = process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS;
   process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS = '1';
   try {
-    for (const mode of ['continuation06', 'continuation07']) {
+    const noApproval = makeFixture({mode: 'continuation08'});
+    noApproval.adapters.verifyPrepareRecoveryContinuation08Approval = () => {
+      throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_APPROVAL');
+    };
+    assert.throws(() => runner.preflightExperiment({...noApproval.context, continuation08: true,
+      testOnlyAdapters: noApproval.adapters}), /CONTINUATION_08_APPROVAL/);
+    assert.equal(noApproval.calls.buildCommands, 0);
+    assert.deepEqual([noApproval.calls.node, noApproval.calls.focusedCTest,
+      noApproval.calls.offlineFrozen, noApproval.calls.fullCTest], [0, 0, 0, 0]);
+    assert.deepEqual([noApproval.calls.writes, noApproval.calls.renders,
+      noApproval.calls.acousticCalls], [0, 0, 0]);
+
+    for (const attemptArtifact of [runner.PREPARE_RECOVERY_CONTINUATION_05_REL,
+      runner.PREPARE_RECOVERY_CONTINUATION_06_REL, runner.PREPARE_RECOVERY_CONTINUATION_07_REL]) {
+      const blockedAttempt = makeFixture({mode: 'continuation08', attemptArtifact});
+      assert.throws(() => runner.preflightExperiment({...blockedAttempt.context, continuation08: true,
+        testOnlyAdapters: blockedAttempt.adapters}), /RECOVERY_CONTINUATION_08_STATE/);
+      assert.equal(blockedAttempt.calls.buildCommands, 0);
+      assert.deepEqual([blockedAttempt.calls.writes, blockedAttempt.calls.renders,
+        blockedAttempt.calls.acousticCalls], [0, 0, 0]);
+    }
+    const extraPrefix = makeFixture({mode: 'continuation08', extraRootMember: 'extra-prefix.json'});
+    assert.throws(() => runner.preflightExperiment({...extraPrefix.context, continuation08: true,
+      testOnlyAdapters: extraPrefix.adapters}), /RECOVERY_CONTINUATION_08_PREFIX_SET/);
+    assert.equal(extraPrefix.calls.buildCommands, 0);
+    assert.deepEqual([extraPrefix.calls.writes, extraPrefix.calls.renders,
+      extraPrefix.calls.acousticCalls], [0, 0, 0]);
+
+    for (const fault of ['node-skip', 'focused-ctest-skip', 'full-ctest-signature']) {
+      const broken = makeFixture({mode: 'continuation08', fault});
+      const result = runner.preflightExperiment({...broken.context, continuation08: true,
+        testOnlyAdapters: broken.adapters});
+      assert.equal(result.status, 'BLOCKED_CONTACT_LOSS_PREFLIGHT_CHECKS', fault);
+      assert.equal(result.writes, 0);
+      assert.deepEqual([result.renders, result.acousticCalls], [0, 0]);
+      assert.deepEqual([broken.calls.writes, broken.calls.renders,
+        broken.calls.acousticCalls], [0, 0, 0]);
+    }
+
+    for (const mode of ['continuation06', 'continuation07', 'continuation08']) {
       const valid = makeFixture({mode});
       const result = runner.preflightExperiment({...valid.context, [mode]: true,
         testOnlyAdapters: valid.adapters});
@@ -1968,6 +2112,27 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
     const storedPreflight = runner.readJsonDual(throughLock.context.roots, lockedResult.preflightFile, {required: true});
     assert.equal(storedPreflight.sha256, lockedResult.preflightSha256);
     assert.equal(storedPreflight.value.kind, 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_07_PREFLIGHT');
+
+    const c08ThroughLock = makeFixture({mode: 'continuation08', continueThroughLock: true});
+    const c08LockedResult = runner.preflightExperiment({...c08ThroughLock.context, continuation08: true,
+      testOnlyAdapters: c08ThroughLock.adapters});
+    assert.equal(c08LockedResult.status, 'PREPARE_PREFLIGHT_READY');
+    assert.deepEqual([c08LockedResult.writes, c08LockedResult.renders, c08LockedResult.acousticCalls], [1, 0, 0]);
+    assert.equal(runner.readDual(c08ThroughLock.context.roots, 'writer.lock'), null);
+    const c08StoredPreflight = runner.readJsonDual(c08ThroughLock.context.roots,
+      c08LockedResult.preflightFile, {required: true});
+    assert.equal(c08StoredPreflight.sha256, c08LockedResult.preflightSha256);
+    assert.equal(c08StoredPreflight.value.kind, 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_08_PREFLIGHT');
+
+    const c08WrongPostCTestEpoch = makeFixture({mode: 'continuation08',
+      postCTestEpoch: 'physical-root-cause-offline-v1/analysis-26'});
+    const c08WrongPostCTestBefore = dualTreeInventory(c08WrongPostCTestEpoch.context.roots);
+    assert.throws(() => runner.preflightExperiment({...c08WrongPostCTestEpoch.context, continuation08: true,
+      testOnlyAdapters: c08WrongPostCTestEpoch.adapters}), /BLOCKED_CONTACT_LOSS_RECOVERY_GATE3_EVIDENCE_DRIFT/);
+    assert.equal(c08WrongPostCTestEpoch.calls.gate3Analysis, 2);
+    assert.deepEqual([c08WrongPostCTestEpoch.calls.writes, c08WrongPostCTestEpoch.calls.renders,
+      c08WrongPostCTestEpoch.calls.acousticCalls], [0, 0, 0]);
+    assert.deepEqual(dualTreeInventory(c08WrongPostCTestEpoch.context.roots), c08WrongPostCTestBefore);
 
     const invalid = makeFixture({mode: 'continuation07', mutatePinnedHistory: true});
     assert.throws(() => runner.preflightExperiment({...invalid.context, [invalid.mode]: true,
@@ -1998,6 +2163,25 @@ test('c06/c07 preflight entries carry mode-specific history through owned-lock p
       const before = dualTreeInventory(broken.context.roots);
       assert.throws(() => runner.preflightExperiment({...broken.context, continuation07: true,
         testOnlyAdapters: broken.adapters}), /BLOCKED_CONTACT_LOSS_RECOVERY_FROZEN_EPOCH_SEQUENCE/);
+      assert.equal(broken.calls.buildCommands, 0);
+      assert.deepEqual([broken.calls.node, broken.calls.focusedCTest,
+        broken.calls.offlineFrozen, broken.calls.fullCTest], [0, 0, 0, 0]);
+      assert.deepEqual([broken.calls.writes, broken.calls.renders,
+        broken.calls.acousticCalls], [0, 0, 0]);
+      assert.deepEqual(dualTreeInventory(broken.context.roots), before);
+    }
+
+    for (const invalidC08History of [
+      {appendedEpochCount: 9},
+      {extraEpoch: true},
+      {missingEpoch: 'analysis-26'}
+    ]) {
+      const broken = makeFixture({mode: 'continuation08', ...invalidC08History});
+      const before = dualTreeInventory(broken.context.roots);
+      assert.throws(() => runner.preflightExperiment({...broken.context, continuation08: true,
+        testOnlyAdapters: broken.adapters}),
+      /BLOCKED_CONTACT_LOSS_RECOVERY_FROZEN_EPOCH_SEQUENCE|BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_OFFLINE_SNAPSHOT/,
+      JSON.stringify(invalidC08History));
       assert.equal(broken.calls.buildCommands, 0);
       assert.deepEqual([broken.calls.node, broken.calls.focusedCTest,
         broken.calls.offlineFrozen, broken.calls.fullCTest], [0, 0, 0, 0]);
@@ -2800,6 +2984,60 @@ test('continuation-07 actual root snapshot flows through state, prepared verific
     assert.deepEqual([state.charged, state.completed, state.ambiguous], [0, 0, 0]);
     assert.equal(state.recovery.value.previousRootSnapshot.primary['prepare.json'].sha256,
       runner.readDual(fixture.context.roots, 'prepare.json').sha256);
+    const identity = runner.verifyPreparedCurrent(fixture.context.roots, state, {
+      ...fixture.context, testOnlyAdapters: fixture.testOnlyAdapters});
+    assert.equal(identity.head, fixture.head);
+    assert.equal(identity.branch, runner.PR_BRANCH);
+
+    const verified = runner.verifyExperiment({...fixture.context,
+      parentVerifier: fixture.testOnlyAdapters.parentVerifier,
+      snapshotReader: () => fixture.recoveredFrozen,
+      testOnlyAdapters: fixture.testOnlyAdapters});
+    assert.equal(verified.status, 'VERIFIED_IN_PROGRESS');
+    assert.deepEqual([verified.charged, verified.completed, verified.ambiguous], [0, 0, 0]);
+    assert.deepEqual([verified.writes, verified.renders, verified.acousticCalls], [0, 0, 0]);
+
+    const status = runner.status({...fixture.context,
+      parentVerifier: fixture.testOnlyAdapters.parentVerifier,
+      testOnlyAdapters: fixture.testOnlyAdapters});
+    assert.equal(status.status, 'READY');
+    assert.equal(status.executionHead, fixture.head);
+    assert.deepEqual([status.charged, status.completed, status.ambiguous], [0, 0, 0]);
+    assert.deepEqual([status.writes, status.renders, status.acousticCalls], [0, 0, 0]);
+  } finally {
+    if (previousAdapterFlag === undefined) delete process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS;
+    else process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS = previousAdapterFlag;
+  }
+});
+
+test('continuation-08 actual root snapshot flows through state, prepared verification, status, and verify', () => {
+  const previousAdapterFlag = process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS;
+  process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS = '1';
+  try {
+    const fixture = continuation07ReadStateFixture({mode: 'continuation08'});
+    const state = runner.readExperimentState(fixture.context.roots,
+      {testOnlyAdapters: fixture.testOnlyAdapters});
+    assert.equal(state.status, 'READY');
+    assert.equal(state.recovery.value.kind, 'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_08');
+    assert.equal(state.executionHead, fixture.head);
+    assert.deepEqual([state.charged, state.completed, state.ambiguous], [0, 0, 0]);
+    assert.equal(state.recovery.value.previousRootSnapshot.primary['prepare.json'].sha256,
+      runner.readDual(fixture.context.roots, 'prepare.json').sha256);
+    const preflight = runner.readJsonDual(fixture.context.roots,
+      state.recovery.value.recovery.preflightFile, {required: true});
+    const changedAnalysis26 = structuredClone(preflight.value);
+    changedAnalysis26.continuation08.previousOfflineHistory.analysis26.reportSha256 = 'f'.repeat(64);
+    assert.throws(() => runner.assertRecoveryContinuation08PreflightReceiptShape(
+      changedAnalysis26, fixture.head, {testOnlyAdapters: fixture.testOnlyAdapters}), /CONTINUATION_08_PREFLIGHT_IDENTITY/);
+    const changedFrozenAnalysis26 = structuredClone(preflight.value);
+    changedFrozenAnalysis26.frozenEvidenceSnapshot.offlineEpochs['analysis-26']['report.json'].primary.sha256 = 'f'.repeat(64);
+    changedFrozenAnalysis26.frozenSnapshotSha256 = runner.frozenSnapshotSha256(changedFrozenAnalysis26.frozenEvidenceSnapshot);
+    assert.throws(() => runner.assertRecoveryContinuation08PreflightReceiptShape(
+      changedFrozenAnalysis26, fixture.head, {testOnlyAdapters: fixture.testOnlyAdapters}), /CONTINUATION_08_OFFLINE_SNAPSHOT/);
+    const noApproval = {...fixture.testOnlyAdapters,
+      verifyPrepareRecoveryContinuation08Approval: () => { throw new Error('BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_APPROVAL'); }};
+    assert.throws(() => runner.verifyPreparedCurrent(fixture.context.roots, state, {
+      ...fixture.context, testOnlyAdapters: noApproval}), /CONTINUATION_08_APPROVAL/);
 
     const identity = runner.verifyPreparedCurrent(fixture.context.roots, state, {
       ...fixture.context, testOnlyAdapters: fixture.testOnlyAdapters});
@@ -2821,6 +3059,65 @@ test('continuation-07 actual root snapshot flows through state, prepared verific
     assert.equal(status.executionHead, fixture.head);
     assert.deepEqual([status.charged, status.completed, status.ambiguous], [0, 0, 0]);
     assert.deepEqual([status.writes, status.renders, status.acousticCalls], [0, 0, 0]);
+  } finally {
+    if (previousAdapterFlag === undefined) delete process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS;
+    else process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS = previousAdapterFlag;
+  }
+});
+
+test('continuation-08 writer rejects lock-time ledger directories, preserves evidence, and releases only its lock', () => {
+  const previousAdapterFlag = process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS;
+  process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS = '1';
+  try {
+    for (const directory of ['experiment', 'acceptance']) {
+      let captured;
+      assert.throws(() => continuation07ReadStateFixture({mode: 'continuation08',
+        mutateAfterLock: directory, onContext: value => { captured = value; }}),
+      /BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_PARTIAL_STATE/);
+      assert.ok(captured);
+      assert.deepEqual(runner.snapshotActiveRootMembers(captured.context.roots, captured.priorNames,
+        {requireExact: false}), captured.previousRootSnapshot);
+      assert.equal(runner.readJsonDual(captured.context.roots, captured.recoveryPreflightFile).value.kind,
+        'CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_08_PREFLIGHT');
+      assert.equal(runner.readDual(captured.context.roots, runner.PREPARE_RECOVERY_CONTINUATION_08_REL), null);
+      assert.equal(runner.readDual(captured.context.roots, 'writer.lock'), null);
+      for (const copy of ['primary', 'secondary']) {
+        assert.equal(fs.lstatSync(path.join(captured.context.roots[copy], directory)).isDirectory(), true);
+      }
+    }
+  } finally {
+    if (previousAdapterFlag === undefined) delete process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS;
+    else process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS = previousAdapterFlag;
+  }
+});
+
+test('continuation-08 reader rejects predecessor attempts, root extras, one-sided members, and altered bytes', () => {
+  const previousAdapterFlag = process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS;
+  process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS = '1';
+  try {
+    for (const relative of [runner.PREPARE_RECOVERY_CONTINUATION_05_REL,
+      runner.PREPARE_RECOVERY_CONTINUATION_06_REL, runner.PREPARE_RECOVERY_CONTINUATION_07_REL]) {
+      const fixture = continuation07ReadStateFixture({mode: 'continuation08'});
+      runner.writeDualImmutable(fixture.context.roots, relative, Buffer.from('{}\n'));
+      assert.throws(() => runner.readExperimentState(fixture.context.roots,
+        {testOnlyAdapters: fixture.testOnlyAdapters}), /BLOCKED_CONTACT_LOSS_RECOVERY_CONTINUATION_08_EXCLUSIVITY/);
+    }
+
+    const extra = continuation07ReadStateFixture({mode: 'continuation08'});
+    runner.writeDualImmutable(extra.context.roots, 'unexpected.json', Buffer.from('{}\n'));
+    assert.throws(() => runner.readExperimentState(extra.context.roots,
+      {testOnlyAdapters: extra.testOnlyAdapters}), /BLOCKED_CONTACT_LOSS_EPOCH_ROOT_MEMBERS/);
+
+    const oneSided = continuation07ReadStateFixture({mode: 'continuation08'});
+    fs.unlinkSync(path.join(oneSided.context.roots.primary, runner.PREPARE_RECOVERY_CONTINUATION_08_REL));
+    assert.throws(() => runner.readExperimentState(oneSided.context.roots,
+      {testOnlyAdapters: oneSided.testOnlyAdapters}), /BLOCKED_CONTACT_LOSS_EPOCH_ROOT_DIVERGED/);
+
+    const altered = continuation07ReadStateFixture({mode: 'continuation08'});
+    fs.writeFileSync(path.join(altered.context.roots.primary,
+      `recovery-preflight-${altered.head}.json`), Buffer.from('{"tampered":true}\n'));
+    assert.throws(() => runner.readExperimentState(altered.context.roots,
+      {testOnlyAdapters: altered.testOnlyAdapters}), /BLOCKED_CONTACT_LOSS_DUAL_COPY_DIVERGED/);
   } finally {
     if (previousAdapterFlag === undefined) delete process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS;
     else process.env.ISSUE7_CONTACT_LOSS_V1_TEST_ADAPTERS = previousAdapterFlag;

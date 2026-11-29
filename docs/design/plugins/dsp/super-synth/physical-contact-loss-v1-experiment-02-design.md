@@ -11,6 +11,8 @@
 - **Continuation-06 recovery amendment:** [approved state-reader recovery contract](physical-contact-loss-v1-experiment-02-continuation-06-recovery-contract.md), SHA-256 `cd735bc1d262811927c28c5b2921cb34ee73ffea0ba70bb8530cffaf52addec6`
 - **Continuation-07 recovery amendment:** [approved Gate3 recheck recovery contract](physical-contact-loss-v1-experiment-02-continuation-07-recovery-contract.md)
 - **Continuation-07 contract SHA-256:** `0ac392630ebc956c1f5085067394bc372f7338c7d34e1fa2069ccedbe5bbd9ef` (5,753 bytes)
+- **Continuation-08 recovery amendment:** [approved direct c04 recovery contract](physical-contact-loss-v1-experiment-02-continuation-08-recovery-contract.md)
+- **Continuation-08 contract SHA-256:** `f60759d34c751eae210293d36611c88d1f3e9888f84cc9805847b24db73e6707` (15,415 bytes)
 - **Approval markers:** `ISSUE7_CONTACT_LOSS_V1_EXPERIMENT_02_APPROVED`, `ISSUE7_CONTACT_LOSS_CTEST_ORDER_AMENDMENT_APPROVED`, `ISSUE7_CONTACT_LOSS_PREPARE_RECOVERY_APPROVED`
 
 ## Context and goals
@@ -133,3 +135,18 @@ Continuation-07 uses one pure mode-to-offline-epoch resolver for the pre-test ch
 - [ ] Analysis-26 and the c07 receipt bind to the exact pushed HEAD, c04 identity, source/parent/frozen/build evidence, and fixed accounting.
 - [ ] Same-HEAD status and verify pass before any call; otherwise c07 remains terminal with experiment 0/42.
 - [ ] The PR current report reflects exact current HEAD and observed evidence; Stage3/4 are not promoted without measured PASS.
+
+## Approved continuation-08 direct c04 recovery (2026-11-29)
+
+The user approved the exact continuation-08 contract SHA-256 `f60759d34c751eae210293d36611c88d1f3e9888f84cc9805847b24db73e6707`. Approval marker: `ISSUE7_CONTACT_LOSS_PREPARE_RECOVERY_CONTINUATION_08_APPROVED`. C08 is a distinct direct successor to the exact c04 12-member prefix; c07 remains terminal and is not retried. Preserve every existing record, per-copy mtime, prior source pin, frozen analysis-01 through analysis-26, and the 0/42 state until c08 receipt readback and same-HEAD status/verify pass.
+
+At the final clean pushed PR HEAD, bind exactly one analysis-27 Gate 0–2 report/manifest to the existing analysis-26 pins, then run one strict zero-acoustic c08 preflight. Only if every gate passes may the runner append `recovery-preflight-<HEAD>.json` and `prepare-recovery-continuation-08.json`, taking the exact root from 12 to 14 members. Any failure after the recorded one-shot start is terminal; preserve partial evidence and do not retry. Same-HEAD `--status` and `--verify` must pass before the shared 42-call experiment resumes. Keep the fixed 1,962 reserve, 3,251 historic calls, 5,255 lifetime ceiling, physical gates, and ordered 25 → 4 → promotion → 24 → 486 → 1,423 stages unchanged.
+
+### Continuation-08 reviewer checklist
+
+- [ ] Issue #7 records the exact C08 SHA and approval marker.
+- [ ] c08 authenticates the complete c04 chain and exact 12-member prefix; no c05/c06/c07 artifact or orphan is accepted.
+- [ ] The exact analysis-26 pins and ten-epoch analysis-18 through analysis-27 history are bound without changing earlier mode pins.
+- [ ] Real post-CTest Gate3, strict Node/CTest/frozen checks, and the approved full-CTest baseline classifier pass before the sole recovery attempt.
+- [ ] The recovery appends only the final-HEAD preflight and c08 receipt, reads both copies back, and authenticates the 14-member root.
+- [ ] Same-HEAD status/verify pass before any call; all budgets and measured acceptance gates remain unchanged.
