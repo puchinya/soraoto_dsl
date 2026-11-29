@@ -48,6 +48,9 @@ function(soraoto_add_wasm_plugin group plugin)
     option(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS
       "Expose SuperSynth guard, voice-count and kernel-benchmark hooks in local diagnostics"
       ${SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS_DEFAULT})
+    option(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE
+      "Build the isolated block-drained SuperSynth acoustic trace capture artifact"
+      OFF)
     option(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS
       "Build test-only Stage2M factor attribution controls for SuperSynth"
       OFF)
@@ -95,6 +98,12 @@ function(soraoto_add_wasm_plugin group plugin)
     endif()
     if(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
       target_compile_definitions(${target} PRIVATE SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS=1)
+    endif()
+    if(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
+      if(NOT BUILD_TESTING OR NOT SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+        message(FATAL_ERROR "Acoustic capture requires BUILD_TESTING=ON and SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS=ON")
+      endif()
+      target_compile_definitions(${target} PRIVATE SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE=1)
     endif()
     if(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
       if(NOT SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
@@ -169,6 +178,23 @@ function(soraoto_add_wasm_plugin group plugin)
     list(APPEND link_options "-Wl,--export=soraoto_supersynth_soundboard_diag_peak")
     list(APPEND link_options "-Wl,--export=soraoto_supersynth_soundboard_diag_frames")
     list(APPEND link_options "-Wl,--export=soraoto_supersynth_diagnostic_set_ablation_mask")
+    if(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
+      list(APPEND link_options
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_begin_block"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_tap_count"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_tap_value"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_contact_count"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_contact_value"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_internal_frames"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_host_frames"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_overflow_count"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_nonfinite_count"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_duplicate_voice_frames"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_oversample_factor"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_block_start_low"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_block_start_high"
+        "-Wl,--export=soraoto_supersynth_acoustic_capture_reset_seed")
+    endif()
     if(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
       list(APPEND link_options
         "-Wl,--export=soraoto_supersynth_stage2m_set_factor_mask"
