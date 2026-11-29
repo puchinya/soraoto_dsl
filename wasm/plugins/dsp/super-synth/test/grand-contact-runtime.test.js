@@ -15,7 +15,7 @@ const BOARD={preLeft:10,preRight:11,postLeft:12,postRight:13};
 const CONTACT_DIAG={count:0,force:1,active:2,incident:3,zsum:4,portVelocity:5,
   bridgeVelocity:6,bridgeForce:7,boardVelocity:8,bridgeZ:9,bridgeZsum:10,
   bridgeMobility:11,
-  stringBase:16,stringStride:7};
+  stringBase:16,stringStride:8,stringReflected:7};
 const CONTACT_VOICE={active:0,id:1,contact:2,compression:3,velocity:4,force:5,hardness:6};
 
 function check(value,message){if(!value)throw new Error(message);}
@@ -63,8 +63,8 @@ function measurePitchAndDecay(){
     const output=render(h,{pitch:60,velocity:.82,frames:Math.floor(1.6*sampleRate)});
     const estimate=estimatePianoPitch(output.left,output.right,
       {sampleRate,expectedMidiPitch:60});
-    check(estimate.result!=='MEASUREMENT_INVALID'&&Number.isFinite(estimate.pitch_error_cents),
-      `synthetic pitch measurement invalid ${JSON.stringify(estimate)}`);
+    check(estimate.result==='PASS'&&Number.isFinite(estimate.pitch_error_cents),
+      `deterministic synthetic pitch fixture must PASS ${JSON.stringify(estimate)}`);
     const early=rms(output.left,.08*sampleRate,.25*sampleRate);
     const middle=rms(output.left,.25*sampleRate,.60*sampleRate);
     const decayRatio=middle/Math.max(1.0e-12,early);
@@ -81,11 +81,14 @@ function rmsDifference(a,b,start=0,end=Math.min(a.length,b.length)){
 function contactDebugReady(h){
   return typeof h.e.soraoto_supersynth_grand_contact_diagnostic==='function'&&
     typeof h.e.soraoto_supersynth_grand_contact_voice_index_for_note==='function'&&
-    typeof h.e.soraoto_supersynth_grand_contact_voice_value==='function';
+    typeof h.e.soraoto_supersynth_grand_contact_voice_value==='function'&&
+    typeof h.e.soraoto_supersynth_grand_contact_trace_reset==='function'&&
+    typeof h.e.soraoto_supersynth_grand_contact_trace_count==='function'&&
+    typeof h.e.soraoto_supersynth_grand_contact_trace_value==='function';
 }
 function contactDiag(h){
   check(contactDebugReady(h),'production-junction diagnostic exports missing');
-  return Array.from({length:37},(_,i)=>h.e.soraoto_supersynth_grand_contact_diagnostic(i));
+  return Array.from({length:40},(_,i)=>h.e.soraoto_supersynth_grand_contact_diagnostic(i));
 }
 function contactVoice(h,noteId){
   const index=h.e.soraoto_supersynth_grand_contact_voice_index_for_note(noteId)|0;
@@ -161,7 +164,9 @@ function verifyProductionBridge(d,label){
   const expectedForce=zb*(vBridge-vBoard);
   for(let i=0;i<count;i++){
     const base=CONTACT_DIAG.stringBase+i*CONTACT_DIAG.stringStride;
-    const zi=d[base+1],atBridge=d[base+6],reflected=vBridge-atBridge;
+    const zi=d[base+1],atBridge=d[base+6],reflected=d[base+CONTACT_DIAG.stringReflected];
+    near(reflected,vBridge-atBridge,3.0e-5,2.0e-8,
+      `${label}: measured pre-termination reflection ${i}`);
     stringPower+=zi*(atBridge*atBridge-reflected*reflected);
   }
   const portPower=force*vBridge,boardReturnPower=force*vBoard;

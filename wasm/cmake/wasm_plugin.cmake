@@ -167,6 +167,17 @@ function(soraoto_add_wasm_plugin group plugin)
   endforeach()
   if(plugin STREQUAL "super-synth" AND SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
     list(APPEND link_options "-Wl,--export=soraoto_supersynth_guard_hit_count")
+    list(APPEND link_options
+      "-Wl,--export=soraoto_supersynth_guard_first_type"
+      "-Wl,--export=soraoto_supersynth_guard_first_sample"
+      "-Wl,--export=soraoto_supersynth_guard_first_peak_before_limit"
+      "-Wl,--export=soraoto_supersynth_guard_max_peak_before_limit"
+      "-Wl,--export=soraoto_supersynth_output_guard_first_type"
+      "-Wl,--export=soraoto_supersynth_output_guard_first_sample"
+      "-Wl,--export=soraoto_supersynth_output_guard_first_peak_before_limit"
+      "-Wl,--export=soraoto_supersynth_grand_contact_trace_reset"
+      "-Wl,--export=soraoto_supersynth_grand_contact_trace_count"
+      "-Wl,--export=soraoto_supersynth_grand_contact_trace_value")
     list(APPEND link_options "-Wl,--export=soraoto_supersynth_active_voice_count")
     list(APPEND link_options "-Wl,--export=soraoto_supersynth_grand_contact_voice_index_for_note")
     list(APPEND link_options "-Wl,--export=soraoto_supersynth_grand_contact_voice_value")

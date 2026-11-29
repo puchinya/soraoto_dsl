@@ -311,7 +311,7 @@ static int test_loss_clamps_and_invalid(void) {
   return 0;
 }
 
-static int test_bridge_and_legacy_counterexamples(void) {
+static int test_bridge_and_reflection_counterexamples(void) {
   const double z[3] = {0.13, 0.27, 0.41};
   const double incident[3] = {0.12, -0.04, 0.08};
   const double mobilities[2] = {0.003, 0.00405};
@@ -377,18 +377,9 @@ static int test_bridge_and_legacy_counterexamples(void) {
                      -1.0, 1.0e-6, 1.0e-8),
         "normalized mobility approaches the fixed-end reflection limit");
 
-  /* Ideal no-dispersion modal sequences: fixed/free gives odd half-integers;
-     fixed/fixed gives integer modes after the boundary correction. */
-  const double f0 = 137.0;
-  for (int mode = 0; mode < 8; ++mode) {
-    const double fixed_free = ((double)mode + 0.5) * f0;
-    const double fixed_fixed = ((double)mode + 1.0) * f0;
-    const double expected = ((double)mode + 1.0) * f0;
-    CHECK(grand_contact_abs(fixed_free - ((2.0 * mode + 1.0) * f0 / 2.0)) < 1.0e-12,
-          "legacy fixed/free modal fixture is the odd half-integer sequence");
-    CHECK(grand_contact_abs(fixed_fixed - expected) / expected < 0.01,
-          "corrected zero-dispersion modes track the first eight integers within 1%");
-  }
+  /* This native test establishes the junction reflection law only. Modal
+     classification uses analyzer-only sinusoid fixtures; the runtime suite
+     separately measures the actual production waveguide and final output. */
 
   double old_half_sum = weighted / zsum;
   double contract_full_sum = 2.0 * old_half_sum;
@@ -471,8 +462,8 @@ int main(void) {
   CHECK(test_rates_and_scatter() == 0, "rate/scatter cases");
   CHECK(test_separation_and_caps() == 0, "separation/cap cases");
   CHECK(test_loss_clamps_and_invalid() == 0, "loss/invalid cases");
-  CHECK(test_bridge_and_legacy_counterexamples() == 0,
-        "bridge/legacy counterexamples");
+  CHECK(test_bridge_and_reflection_counterexamples() == 0,
+        "bridge/reflection counterexamples");
   CHECK(test_nonreturning_energy() == 0, "multistep energy");
   puts("grand-contact-math: PASS");
   return 0;

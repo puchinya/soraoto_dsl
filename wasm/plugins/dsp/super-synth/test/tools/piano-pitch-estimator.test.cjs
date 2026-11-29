@@ -511,6 +511,8 @@ assert.ok(broadHalfFamily.half_integer_to_strongest_integer_db>0);
 assert.ok(broadHalfFamily.band_half_width_hz/halfFamilyExpected>0.0595,
   'the modal check spans wider than the legacy ±100-cent expected-pitch search');
 
+// Analyzer-only harmonic fixtures test classification; the runtime matrix
+// separately analyzes actual engine-9 waveguide and final-output traces.
 const sequenceF0=137,sequenceFrames=Math.floor(SAMPLE_RATE*1.6);
 const integerSequenceLeft=new Float32Array(sequenceFrames),integerSequenceRight=new Float32Array(sequenceFrames);
 for(let i=0;i<sequenceFrames;i++){
@@ -527,6 +529,8 @@ assert.equal(integerSequence.result,'INTEGER_MODAL_SEQUENCE');
 assert.equal(integerSequence.modes.length,8);
 assert.ok(integerSequence.modes.every(mode=>mode.relativeError<=.01),
   'the first eight modes must meet the 1% criterion without requiring a loud fundamental');
+assert.ok(integerSequence.modes[0].relativePeakDb>-60,
+  'the intentionally weak fundamental must remain credible without being loudest');
 
 const halfSequenceLeft=new Float32Array(sequenceFrames),halfSequenceRight=new Float32Array(sequenceFrames);
 for(let i=0;i<sequenceFrames;i++){
@@ -538,6 +542,25 @@ const halfSequence=analyzeIntegerModalSequence(halfSequenceLeft,halfSequenceRigh
   {sampleRate:SAMPLE_RATE,expectedF0:sequenceF0,onsetIndex:0});
 assert.equal(halfSequence.result,'MODAL_SEQUENCE_OUT_OF_TOLERANCE',
   'fixed/free half-integer modes must not pass as an integer sequence');
+
+const missingModeLeft=new Float32Array(sequenceFrames),missingModeRight=new Float32Array(sequenceFrames);
+for(let i=0;i<sequenceFrames;i++){
+  const time=i/SAMPLE_RATE;let sample=0;
+  for(let mode=1;mode<=8;mode++){
+    if(mode===5)continue;
+    const amplitude=mode===1?.02:1/mode**1.15;
+    sample+=amplitude*Math.sin(2*Math.PI*mode*sequenceF0*time);
+  }
+  missingModeLeft[i]=missingModeRight[i]=sample*.5;
+}
+const missingMode=analyzeIntegerModalSequence(missingModeLeft,missingModeRight,
+  {sampleRate:SAMPLE_RATE,expectedF0:sequenceF0,onsetIndex:0});
+const missingFifth=missingMode.modes.find(mode=>mode.mode===5);
+assert.equal(missingMode.result,'MODAL_SEQUENCE_OUT_OF_TOLERANCE',
+  'leakage in a missing mode band must not satisfy the integer sequence');
+assert.ok(missingFifth.relativePeakDb<missingMode.minimumRelativePeakDb||
+  missingFifth.prominenceDb<missingMode.minimumProminenceDb,
+  'the missing fifth mode must fail energy or local-prominence credibility');
 
 console.log('PASS piano pitch estimator conformance', JSON.stringify({
   fixtureCount: outcomes.length,

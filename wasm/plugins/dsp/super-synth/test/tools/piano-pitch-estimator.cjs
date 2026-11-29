@@ -1167,6 +1167,8 @@ function analyzeIntegerModalSequence(left, right, options = {}) {
   if (!analysis) return {result: 'MEASUREMENT_INVALID', reason: 'insufficient-modal-sequence-window', modes: []};
   const count = Math.max(1, Math.min(8, options.modeCount ?? 8));
   const tolerance = options.tolerance ?? 0.01;
+  const minimumProminenceDb = options.minimumProminenceDb ?? 8;
+  const minimumRelativePeakDb = options.minimumRelativePeakDb ?? -66;
   const radiusHz = expectedF0 * 0.4;
   const modes = [];
   for (let mode = 1; mode <= count; mode++) {
@@ -1175,13 +1177,24 @@ function analyzeIntegerModalSequence(left, right, options = {}) {
       Math.max(1, expectedHz - radiusHz), expectedHz + radiusHz);
     const relativeError = peak.frequency > 0
       ? Math.abs(peak.frequency / expectedHz - 1) : Infinity;
+    const sidebandPower = peak.power > 0
+      ? medianSidebandPower(analysis, peak.frequency) : Infinity;
+    const prominenceDb = peak.power > 0 && sidebandPower > 0
+      ? 10 * Math.log10(peak.power / sidebandPower) : -Infinity;
     modes.push({mode, expectedHz, measuredHz: peak.frequency,
-      relativeError, peakPower: peak.power});
+      relativeError, peakPower: peak.power, sidebandPower, prominenceDb});
+  }
+  const strongestModePower = Math.max(0,...modes.map(item=>item.peakPower));
+  for(const mode of modes){
+    mode.relativePeakDb=mode.peakPower>0&&strongestModePower>0
+      ?10*Math.log10(mode.peakPower/strongestModePower):-Infinity;
   }
   const valid = modes.length === count && modes.every(item =>
-    item.peakPower > 0 && Number.isFinite(item.relativeError) && item.relativeError <= tolerance);
+    item.peakPower > 0 && Number.isFinite(item.relativeError) && item.relativeError <= tolerance &&
+    item.prominenceDb >= minimumProminenceDb && item.relativePeakDb >= minimumRelativePeakDb);
   return {result: valid ? 'INTEGER_MODAL_SEQUENCE' : 'MODAL_SEQUENCE_OUT_OF_TOLERANCE',
-    expected_pitch_evidence: valid, tolerance, modes,
+    expected_pitch_evidence: valid, tolerance, minimumProminenceDb,
+    minimumRelativePeakDb, modes,
     analysis_window_ms: [startMs, endMs], bin_hz: analysis.binHz};
 }
 

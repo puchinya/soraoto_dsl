@@ -281,8 +281,52 @@ static int g_grand_sb_cache_dirty=1;
 static int g_grand_sb_cache_rate=0;
 static unsigned int g_active_voice_mask=0;
 #if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+enum {
+  SUPERSYNTH_GUARD_NONE=0,
+  SUPERSYNTH_GUARD_INVALID_CONTACT=1,
+  SUPERSYNTH_GUARD_OUTPUT_LEFT_LIMIT=2,
+  SUPERSYNTH_GUARD_OUTPUT_RIGHT_LIMIT=3
+};
 static unsigned int g_supersynth_guard_hits=0;
+static unsigned int g_supersynth_guard_sample_index=0;
+static unsigned int g_supersynth_guard_first_type=SUPERSYNTH_GUARD_NONE;
+static unsigned int g_supersynth_guard_first_sample=0;
+static float g_supersynth_guard_first_peak=0.0f;
+static unsigned int g_supersynth_output_guard_first_type=SUPERSYNTH_GUARD_NONE;
+static unsigned int g_supersynth_output_guard_first_sample=0;
+static float g_supersynth_output_guard_first_peak=0.0f;
+static float g_supersynth_guard_max_pre_limit_peak=0.0f;
+static inline float supersynth_diagnostic_abs(float value){return value<0.0f?-value:value;}
+static void supersynth_guard_record(unsigned int type,float pre_guard_peak){
+  if(g_supersynth_guard_first_type==SUPERSYNTH_GUARD_NONE){
+    g_supersynth_guard_first_type=type;
+    g_supersynth_guard_first_sample=g_supersynth_guard_sample_index;
+    g_supersynth_guard_first_peak=supersynth_diagnostic_abs(pre_guard_peak);
+  }
+  if((type==SUPERSYNTH_GUARD_OUTPUT_LEFT_LIMIT||
+      type==SUPERSYNTH_GUARD_OUTPUT_RIGHT_LIMIT)&&
+     g_supersynth_output_guard_first_type==SUPERSYNTH_GUARD_NONE){
+    g_supersynth_output_guard_first_type=type;
+    g_supersynth_output_guard_first_sample=g_supersynth_guard_sample_index;
+    g_supersynth_output_guard_first_peak=supersynth_diagnostic_abs(pre_guard_peak);
+  }
+  g_supersynth_guard_hits++;
+}
+static void supersynth_guard_record_pre_limit(float left,float right){
+  float peak=supersynth_diagnostic_abs(left);
+  float right_peak=supersynth_diagnostic_abs(right);
+  if(right_peak>peak)peak=right_peak;
+  if(peak>g_supersynth_guard_max_pre_limit_peak)
+    g_supersynth_guard_max_pre_limit_peak=peak;
+}
 unsigned int soraoto_supersynth_guard_hit_count(void){return g_supersynth_guard_hits;}
+unsigned int soraoto_supersynth_guard_first_type(void){return g_supersynth_guard_first_type;}
+unsigned int soraoto_supersynth_guard_first_sample(void){return g_supersynth_guard_first_sample;}
+float soraoto_supersynth_guard_first_peak_before_limit(void){return g_supersynth_guard_first_peak;}
+float soraoto_supersynth_guard_max_peak_before_limit(void){return g_supersynth_guard_max_pre_limit_peak;}
+unsigned int soraoto_supersynth_output_guard_first_type(void){return g_supersynth_output_guard_first_type;}
+unsigned int soraoto_supersynth_output_guard_first_sample(void){return g_supersynth_output_guard_first_sample;}
+float soraoto_supersynth_output_guard_first_peak_before_limit(void){return g_supersynth_output_guard_first_peak;}
 unsigned int soraoto_supersynth_active_voice_count(void){
   unsigned int count=0,mask=g_active_voice_mask;
   while(mask){count++;mask&=mask-1u;}
@@ -328,6 +372,7 @@ enum {
 static unsigned int g_grand_diag_ablation_mask=0u;
 #if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
 enum {
+  GRAND_CONTACT_DIAG_STRING_REFLECTED=7,
   GRAND_CONTACT_DIAG_STRING_COUNT=0,GRAND_CONTACT_DIAG_FORCE=1,
   GRAND_CONTACT_DIAG_ACTIVE=2,GRAND_CONTACT_DIAG_INCIDENT_VELOCITY=3,
   GRAND_CONTACT_DIAG_IMPEDANCE_SUM=4,GRAND_CONTACT_DIAG_PORT_VELOCITY=5,
@@ -335,12 +380,42 @@ enum {
   GRAND_CONTACT_DIAG_BOARD_VELOCITY=8,GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE=9,
   GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE_SUM=10,
   GRAND_CONTACT_DIAG_BRIDGE_NORMALIZED_MOBILITY=11,
-  GRAND_CONTACT_DIAG_STRING_BASE=16,GRAND_CONTACT_DIAG_STRING_STRIDE=7,
-  GRAND_CONTACT_DIAG_FIELD_COUNT=37
+  GRAND_CONTACT_DIAG_STRING_BASE=16,GRAND_CONTACT_DIAG_STRING_STRIDE=8,
+  GRAND_CONTACT_DIAG_FIELD_COUNT=40,
+  GRAND_CONTACT_TRACE_CAPACITY=256,
+  GRAND_CONTACT_TRACE_FIELD_COUNT=10,
+  GRAND_CONTACT_TRACE_STRING_COUNT=0,
+  GRAND_CONTACT_TRACE_INCIDENT_BASE=1,
+  GRAND_CONTACT_TRACE_REFLECTED_BASE=4,
+  GRAND_CONTACT_TRACE_BRIDGE_VELOCITY=7,
+  GRAND_CONTACT_TRACE_BRIDGE_FORCE=8,
+  GRAND_CONTACT_TRACE_BOARD_VELOCITY=9
 };
 static float g_grand_contact_diag[GRAND_CONTACT_DIAG_FIELD_COUNT]={0.0f};
+static float g_grand_contact_trace[GRAND_CONTACT_TRACE_CAPACITY][GRAND_CONTACT_TRACE_FIELD_COUNT];
+static unsigned int g_grand_contact_trace_count=0;
 static void grand_contact_diag_clear(void){
   for(unsigned int i=0;i<GRAND_CONTACT_DIAG_FIELD_COUNT;i++)g_grand_contact_diag[i]=0.0f;
+}
+void soraoto_supersynth_grand_contact_trace_reset(void){g_grand_contact_trace_count=0;}
+unsigned int soraoto_supersynth_grand_contact_trace_count(void){return g_grand_contact_trace_count;}
+float soraoto_supersynth_grand_contact_trace_value(unsigned int frame,unsigned int field){
+return frame<g_grand_contact_trace_count&&field<GRAND_CONTACT_TRACE_FIELD_COUNT?
+  g_grand_contact_trace[frame][field]:-1.0f;
+}
+static void grand_contact_trace_record(int count,const float at_b[3],
+    const float reflected[3],float bridge_velocity,float bridge_force,
+    float board_velocity){
+if(g_grand_contact_trace_count>=GRAND_CONTACT_TRACE_CAPACITY)return;
+float* row=g_grand_contact_trace[g_grand_contact_trace_count++];
+row[GRAND_CONTACT_TRACE_STRING_COUNT]=(float)count;
+for(int st=0;st<3;st++){
+  row[GRAND_CONTACT_TRACE_INCIDENT_BASE+st]=st<count?at_b[st]:0.0f;
+  row[GRAND_CONTACT_TRACE_REFLECTED_BASE+st]=st<count?reflected[st]:0.0f;
+}
+row[GRAND_CONTACT_TRACE_BRIDGE_VELOCITY]=bridge_velocity;
+row[GRAND_CONTACT_TRACE_BRIDGE_FORCE]=bridge_force;
+row[GRAND_CONTACT_TRACE_BOARD_VELOCITY]=board_velocity;
 }
 #endif
 void soraoto_supersynth_diagnostic_set_ablation_mask(unsigned int mask){
@@ -981,7 +1056,7 @@ static void grand_reset_invalid_contact(Voice* q){
   q->grand_hammer_felt_hardness=0.0f;
   q->grand_hammer_contact=0;
 #if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-  g_supersynth_guard_hits++;
+  supersynth_guard_record(SUPERSYNTH_GUARD_INVALID_CONTACT,0.0f);
 #endif
 }
 
@@ -1328,11 +1403,19 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
   float ab=clampf(bt->lowpass_base-bt->lowpass_damping_coefficient*damping-bt->lowpass_key_coefficient*key,bt->passive_min,bt->passive_max);
   float hf_b=bt->high_frequency_loss_base+bt->high_frequency_loss_damping_coefficient*damping+bt->high_frequency_loss_key_coefficient*key+wound*bt->high_frequency_loss_wound_coefficient;
   float loss_b=q->amp_stage==3?q->grand_bridge_released_gain:q->grand_bridge_held_gain;
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+  float reflected_wave[3]={0.0f,0.0f,0.0f};
+#endif
 #if SORAOTO_GRAND_SIMD
   v128_t v_at_b=wasm_v128_load(at_b);
   v128_t v_lp_b=wasm_f32x4_make(q->grand_bridge_lp[0],q->grand_bridge_lp[1],q->grand_bridge_lp[2],0.0f);
   v128_t v_disp_b=wasm_f32x4_make(q->grand_disp_b[0],q->grand_disp_b[1],q->grand_disp_b[2],0.0f);
   v128_t v_reflected=wasm_f32x4_sub(wasm_f32x4_splat(v_bridge),v_at_b);
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+  reflected_wave[0]=wasm_f32x4_extract_lane(v_reflected,0);
+  reflected_wave[1]=wasm_f32x4_extract_lane(v_reflected,1);
+  reflected_wave[2]=wasm_f32x4_extract_lane(v_reflected,2);
+#endif
   v128_t v_next_lp_b=wasm_f32x4_add(v_lp_b,wasm_f32x4_mul(wasm_f32x4_splat(ab),wasm_f32x4_sub(v_reflected,v_lp_b)));
   v_next_lp_b=wasm_v128_bitselect(v_next_lp_b,v_lp_b,v_active);
   v128_t v_filtered=wasm_f32x4_add(v_reflected,wasm_f32x4_mul(wasm_f32x4_sub(v_next_lp_b,v_reflected),wasm_f32x4_splat(hf_b)));
@@ -1352,6 +1435,9 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
 #else
   for(int st=0;st<count;st++){
     float reflected=v_bridge-at_b[st];
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+    reflected_wave[st]=reflected;
+#endif
     q->grand_bridge_lp[st]+=ab*(reflected-q->grand_bridge_lp[st]);
     float filtered=lerpf(reflected,q->grand_bridge_lp[st],hf_b)*loss_b;
     ret_b[st]=grand_allpass(filtered,disp*bt->dispersion_multiplier,&q->grand_disp_b[st]);
@@ -1390,7 +1476,9 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
     g_grand_contact_diag[base+4u]=out_a[st];
     g_grand_contact_diag[base+5u]=out_b[st];
     g_grand_contact_diag[base+6u]=at_b[st];
+    g_grand_contact_diag[base+GRAND_CONTACT_DIAG_STRING_REFLECTED]=reflected_wave[st];
   }
+  grand_contact_trace_record(count,at_b,reflected_wave,v_bridge,bridge_force,v_board);
 #endif
   *bridge_out=bridge_force;*transverse_out=transverse;
 #if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
@@ -2535,20 +2623,26 @@ void dsp_process(int frames,float* outL,float* outR){
     /* Final guard is transparent in the normal -1..+1 range.  The previous
        always-on softclip introduced low-level intermodulation on dense piano
        chords even with the saturation parameter at zero. */
+    #if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+    supersynth_guard_record_pre_limit(l,r);
+    #endif
     if(absf(l)>1.0f){
 #if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-      g_supersynth_guard_hits++;
+      supersynth_guard_record(SUPERSYNTH_GUARD_OUTPUT_LEFT_LIMIT,l);
 #endif
       float a=absf(l)-1.0f;l=(l<0.0f?-1.0f:1.0f)*(1.0f+a/(1.0f+3.0f*a));
     }
     if(absf(r)>1.0f){
 #if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-      g_supersynth_guard_hits++;
+      supersynth_guard_record(SUPERSYNTH_GUARD_OUTPUT_RIGHT_LIMIT,r);
 #endif
       float a=absf(r)-1.0f;r=(r<0.0f?-1.0f:1.0f)*(1.0f+a/(1.0f+3.0f*a));
     }
     outL[i]=clampf(l,-1.2f,1.2f);
     outR[i]=clampf(r,-1.2f,1.2f);
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+    g_supersynth_guard_sample_index++;
+#endif
   }
 }
 
