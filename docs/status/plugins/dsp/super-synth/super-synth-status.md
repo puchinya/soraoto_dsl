@@ -2,6 +2,28 @@
 
 > This document records current evidence. It is non-normative; the product specification and approved design define requirements and decisions.
 
+## Acoustic diagnostic dataset follow-up — 2026-11-29
+
+- **Authority and accounting:** Owner authorization and the exact amendment are recorded in [Issue #7 comment 7254664188](https://github.com/puchinya/soraoto_dsl/issues/7#issuecomment-7254664188), linked to [PR #8 follow-up contract comment 7253609970](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7253609970). The fixed protocol completed exactly nine diagnostic captures, one per approved cell. Historical accounting remains 3,293 / 5,255; with these nine calls the amended total is 3,302 / 5,264. The 1,962-call reserve is unchanged and acceptance calls remain zero. C08 remains terminal and unchanged.
+- **Capture identity and protocol:** Captures used committed source HEAD `9d5f744dca3b276d0666fcc08f0b4d0dcaea90b1`, the unmodified `concert_grand` preset, a fresh reset per cell, 48 kHz host blocks of 128 frames, x2 oversampling (96 kHz internal), one held Note On at sample zero, and no note-off. Cells were MIDI 36 at velocities 32/80/120 for 10 seconds, and MIDI 60/84 at those velocities for 5 seconds. The authenticated Salamander archive SHA-256 was `b7760e168494cf095344e217b0af013fc449ad033abbbdf1c65211cf11dc038b`.
+- **Trace results:** All nine manifests bind the capture, diagnostic, and release WASM hashes and contain 15 simultaneous raw float32 taps, the effective parameter snapshot, SFZ region/sample provenance, contact CSV, timing, and file hashes. Each contact CSV contains 9,600 internal samples through observed separation. All nine cells report zero guard hits, zero invalid contact rows, zero non-finite trace values, zero duplicate voice frames, and zero trace overflow. The terminal separation impulse is retained; no acoustic acceptance claim follows from these diagnostics.
+- **Reference coverage:** The correct per-cell Salamander SFZ region and native sample were selected and included with decoded 48 kHz PCM and hashes. Evaluator-aligned reference PCM was not present in the configured read-only sources; no substitute was fabricated and frozen C08 rows were not reused.
+- **Private archives:** The dataset remains under the ignored local build directory keyed by the capture source HEAD. It is not committed or externally uploaded. ZIPs are split by cell because the three-cell groups exceed the 100 MiB archive limit. All nine ZIP integrity checks and independent SHA-256 checks passed.
+
+| ZIP | Bytes | SHA-256 |
+|---|---:|---|
+| `C2-m036_v032.zip` | 77,204,016 | `3bb7bee310a54e2ae45fe9a0e9c987657b78fb7e1c1dad37ca6e404c7811f1e9` |
+| `C2-m036_v080.zip` | 78,794,981 | `ba2c727520a25884c8c59ee4ce6866728fe2829998b414d1d09ca4ec5dfa7471` |
+| `C2-m036_v120.zip` | 79,167,583 | `df47b31c6a3cf97d2aabd4e3560cd682735908a7c3d5ced507e31bb996e2d789` |
+| `C4-m060_v032.zip` | 38,986,731 | `c7a867b44cac460f907b4b500891ed7e1b038b4c0109363e116ed9f40ac9d68f` |
+| `C4-m060_v080.zip` | 40,177,481 | `c2e72b22410ee3445fd99209bb2704b2977f8eb8a7d24d9fcf04be5c6e4a2a2f` |
+| `C4-m060_v120.zip` | 40,146,343 | `ea2801d9ede4a732bb63125856a06e7a6a558be08a176c6c6b3f836b3d55ce29` |
+| `C6-m084_v032.zip` | 35,871,106 | `6932690112cb8db6ac3948cd621a04df24828491b6019a72e59f89439f8ec7a3` |
+| `C6-m084_v080.zip` | 36,354,394 | `2f51632b7f8c07161a3cf4f3064e7622c6bd9ad7314bb54344d087b7c2828a94` |
+| `C6-m084_v120.zip` | 36,403,179 | `76d1839f824e770c7ed2d8d19d7c218ed77629fc0cdd0fcc8e004369f94b9a20` |
+
+- **Verification and delivery:** The capture harness tests pass 7/7; focused `grand-contact|plugin-interface-v1` CTest passes 3/3 in both diagnostic and capture builds; diagnostic, capture, and release WASM builds pass. Full CTest, manual listening, Stage 3, and Stage 4 were not run. An initial setup attempt on prior HEAD `48b9437` stopped while loading the harness, before any note-on or processing block; it produced zero renders. The build-path bug was fixed and regression-tested before the nine captures on `9d5f744`. PR #8 remains OPEN and unmerged; Issue #7 remains blocked pending product acoustic acceptance.
+
 ## Physical model revision v2 implementation checkpoint — 2026-11-29
 
 - **Authorization and provenance:** Issue [#7](https://github.com/puchinya/soraoto_dsl/issues/7) approved and published the exact 15,804-byte contract with SHA-256 `4865a660c4e9f8880ba092de0381f89fb84b62855ec22131ebc83ed6c5ce8f79`. The original attachment is preserved at `.agent-state/issues/7/contracts/physical-model-revision-v2-contract.md`; the Issue contract verifier matched its recorded byte count and hash. Work remains on the existing PR #8 branch. C08 and its evidence are unchanged.
