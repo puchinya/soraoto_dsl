@@ -78,8 +78,12 @@ static inline double grand_contact_force_at(
     double stiffness_product, double coefficient2, double coefficient3,
     double coefficient4) {
   if (compression <= 0.0 || stiffness_product == 0.0) return 0.0;
-  double q = grand_contact_clamp(compression / compression_scale, 0.0,
-                                 compression_cap);
+  double cap_x = compression_scale * compression_cap;
+  if (!grand_contact_finite(cap_x) || !(cap_x > 0.0)) return 0.0;
+  double q = compression >= cap_x ? compression_cap :
+      compression / compression_scale;
+  if (!grand_contact_finite(q)) return 0.0;
+  q = grand_contact_clamp(q, 0.0, compression_cap);
   double q2 = q * q;
   double q3 = q2 * q;
   double q4 = q2 * q2;
@@ -126,34 +130,63 @@ static inline double grand_contact_poly_average(
 static inline double grand_contact_secant(
     double x, double y, double compression_scale, double compression_cap,
     double stiffness_product, double coefficient2, double coefficient3,
-    double coefficient4) {
+    double coefficient4, int *valid) {
+  *valid = 0;
+  if (!grand_contact_finite(x) || !grand_contact_finite(y) ||
+      !grand_contact_finite(compression_scale) ||
+      !grand_contact_finite(compression_cap) ||
+      !grand_contact_finite(stiffness_product) ||
+      !grand_contact_finite(coefficient2) ||
+      !grand_contact_finite(coefficient3) ||
+      !grand_contact_finite(coefficient4) || !(compression_scale > 0.0) ||
+      !(compression_cap > 0.0) || stiffness_product < 0.0) {
+    return 0.0;
+  }
+  double cap_x = compression_scale * compression_cap;
+  if (!grand_contact_finite(cap_x) || !(cap_x > 0.0)) return 0.0;
   if (x == y) {
-    return grand_contact_force_at(x, compression_scale, compression_cap,
-                                  stiffness_product, coefficient2,
-                                  coefficient3, coefficient4);
+    double force = grand_contact_force_at(
+        x, compression_scale, compression_cap, stiffness_product,
+        coefficient2, coefficient3, coefficient4);
+    if (!grand_contact_finite(force)) return 0.0;
+    *valid = 1;
+    return force;
   }
   double lo = x < y ? x : y;
   double hi = x < y ? y : x;
   double width = hi - lo;
   if (!(width > 0.0) || !grand_contact_finite(width)) return 0.0;
   double integral = 0.0;
-  double cap_x = compression_scale * compression_cap;
   double a = lo > 0.0 ? lo : 0.0;
   double b = hi < cap_x ? hi : cap_x;
   if (b > a) {
     double segment = b - a;
-    integral += segment * stiffness_product * grand_contact_poly_average(
+    double average = grand_contact_poly_average(
         a / compression_scale, b / compression_scale, coefficient2,
         coefficient3, coefficient4);
+    double contribution = segment * stiffness_product * average;
+    if (!grand_contact_finite(segment) || !grand_contact_finite(average) ||
+        !grand_contact_finite(contribution)) return 0.0;
+    integral += contribution;
+    if (!grand_contact_finite(integral)) return 0.0;
   }
   a = lo > cap_x ? lo : cap_x;
   b = hi;
   if (b > a) {
-    integral += (b - a) * grand_contact_force_at(
+    double segment = b - a;
+    double cap_force = grand_contact_force_at(
         cap_x, compression_scale, compression_cap, stiffness_product,
         coefficient2, coefficient3, coefficient4);
+    double contribution = segment * cap_force;
+    if (!grand_contact_finite(segment) || !grand_contact_finite(cap_force) ||
+        !grand_contact_finite(contribution)) return 0.0;
+    integral += contribution;
+    if (!grand_contact_finite(integral)) return 0.0;
   }
-  return integral / width;
+  double secant = integral / width;
+  if (!grand_contact_finite(secant)) return 0.0;
+  *valid = 1;
+  return secant;
 }
 
 static inline GrandContactResult grand_contact_step(GrandContactInput in) {
@@ -192,20 +225,25 @@ static inline GrandContactResult grand_contact_step(GrandContactInput in) {
   double force_coefficient = in.dt / (2.0 * in.mass) +
                              1.0 / (2.0 * in.impedance_sum);
   if (!grand_contact_finite(stiffness_product) ||
-      !grand_contact_finite(cap_x) || !grand_contact_finite(upper) ||
+      !grand_contact_finite(cap_x) || !(cap_x > 0.0) ||
+      !grand_contact_finite(upper) ||
       !grand_contact_finite(force_coefficient) || upper < 0.0) {
     return out;
   }
 
   double zero_relative = in.hammer_velocity - in.incident_velocity;
   double zero_trial = in.compression + in.dt * zero_relative;
+  int zero_gradient_valid = 0;
   double zero_gradient = grand_contact_secant(
       in.compression, zero_trial, in.compression_scale, in.compression_cap,
-      stiffness_product, coefficient2, coefficient3, coefficient4);
-  double zero_loss = grand_contact_clamp(
-      1.0 + in.loss_coefficient * zero_relative, in.loss_min, in.loss_max);
+      stiffness_product, coefficient2, coefficient3, coefficient4,
+      &zero_gradient_valid);
+  double zero_loss_unclamped = 1.0 + in.loss_coefficient * zero_relative;
+  if (!grand_contact_finite(zero_loss_unclamped)) return out;
+  double zero_loss = grand_contact_clamp(zero_loss_unclamped, in.loss_min,
+                                         in.loss_max);
   double zero_rhs = zero_gradient * zero_loss;
-  if (!grand_contact_finite(zero_trial) ||
+  if (!grand_contact_finite(zero_trial) || !zero_gradient_valid ||
       !grand_contact_finite(zero_gradient) ||
       !grand_contact_finite(zero_loss) || !grand_contact_finite(zero_rhs) ||
       zero_rhs < 0.0 || zero_rhs > upper + 1.0e-12 * (upper + 1.0)) {
@@ -219,12 +257,15 @@ static inline GrandContactResult grand_contact_step(GrandContactInput in) {
       double trial_force = low + (high - low) * 0.5;
       double relative = zero_relative - force_coefficient * trial_force;
       double trial_compression = in.compression + in.dt * relative;
+      int gradient_valid = 0;
       double gradient = grand_contact_secant(
           in.compression, trial_compression, in.compression_scale,
           in.compression_cap, stiffness_product, coefficient2, coefficient3,
-          coefficient4);
-      double loss = grand_contact_clamp(
-          1.0 + in.loss_coefficient * relative, in.loss_min, in.loss_max);
+          coefficient4, &gradient_valid);
+      double loss_unclamped = 1.0 + in.loss_coefficient * relative;
+      if (!grand_contact_finite(loss_unclamped) || !gradient_valid) return out;
+      double loss = grand_contact_clamp(loss_unclamped, in.loss_min,
+                                        in.loss_max);
       double rhs = gradient * loss;
       double residual = trial_force - rhs;
       if (!grand_contact_finite(relative) ||
@@ -242,12 +283,15 @@ static inline GrandContactResult grand_contact_step(GrandContactInput in) {
 
   double relative = zero_relative - force_coefficient * force;
   double trial_compression = in.compression + in.dt * relative;
+  int gradient_valid = 0;
   double gradient = grand_contact_secant(
       in.compression, trial_compression, in.compression_scale,
       in.compression_cap, stiffness_product, coefficient2, coefficient3,
-      coefficient4);
-  double loss = grand_contact_clamp(
-      1.0 + in.loss_coefficient * relative, in.loss_min, in.loss_max);
+      coefficient4, &gradient_valid);
+  double loss_unclamped = 1.0 + in.loss_coefficient * relative;
+  if (!grand_contact_finite(loss_unclamped) || !gradient_valid) return out;
+  double loss = grand_contact_clamp(loss_unclamped, in.loss_min,
+                                    in.loss_max);
   double rhs = gradient * loss;
   double force_residual = force - rhs;
   double hammer_velocity = in.hammer_velocity - in.dt * force / in.mass;
@@ -272,7 +316,8 @@ static inline GrandContactResult grand_contact_step(GrandContactInput in) {
                         grand_contact_abs(dissipation);
   if (!grand_contact_finite(relative) ||
       !grand_contact_finite(trial_compression) ||
-      !grand_contact_finite(gradient) || !grand_contact_finite(loss) ||
+      !gradient_valid || !grand_contact_finite(gradient) ||
+      !grand_contact_finite(loss) ||
       !grand_contact_finite(rhs) || !grand_contact_finite(force_residual) ||
       !grand_contact_finite(hammer_velocity) ||
       !grand_contact_finite(old_potential) ||

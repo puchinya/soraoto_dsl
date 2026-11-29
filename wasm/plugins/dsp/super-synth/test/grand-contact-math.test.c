@@ -254,13 +254,26 @@ static int test_separation_and_caps(void) {
       grand_contact_potential_at(cap_x, in.compression_scale,
       in.compression_cap, k, c2, c3, c4),
       "potential continues linearly beyond cap");
+  int equal_valid = 0, near_valid = 0, zero_valid = 0, overflow_valid = 1;
   double equal = grand_contact_secant(cap_x * 0.37, cap_x * 0.37,
-      in.compression_scale, in.compression_cap, k, c2, c3, c4);
+      in.compression_scale, in.compression_cap, k, c2, c3, c4,
+      &equal_valid);
   double near = grand_contact_secant(cap_x * 0.37,
       cap_x * 0.37 + DBL_EPSILON * cap_x,
-      in.compression_scale, in.compression_cap, k, c2, c3, c4);
-  CHECK(close_enough(equal, near, 1.0e-12, 1.0e-12),
+      in.compression_scale, in.compression_cap, k, c2, c3, c4,
+      &near_valid);
+  CHECK(equal_valid && near_valid &&
+        close_enough(equal, near, 1.0e-12, 1.0e-12),
         "equal and near-equal secants remain stable");
+  double zero_secant = grand_contact_secant(-2.0, -1.0,
+      in.compression_scale, in.compression_cap, k, c2, c3, c4,
+      &zero_valid);
+  CHECK(zero_valid && zero_secant == 0.0,
+        "a legitimate zero-force secant remains valid");
+  (void)grand_contact_secant(DBL_MAX, -DBL_MAX, in.compression_scale,
+      in.compression_cap, k, c2, c3, c4, &overflow_valid);
+  CHECK(!overflow_valid,
+        "finite endpoints with an overflowing interval are rejected");
   return 0;
 }
 
@@ -289,6 +302,11 @@ static int test_loss_clamps_and_invalid(void) {
   in = base_input();
   in.hammer_velocity = zero / zero;
   CHECK(!grand_contact_step(in).valid, "NaN rejected");
+  in = base_input();
+  in.hammer_velocity = DBL_MAX;
+  in.loss_coefficient = DBL_MAX;
+  CHECK(!grand_contact_step(in).valid,
+        "overflow in finite-input loss expression is rejected before clamp");
   return 0;
 }
 

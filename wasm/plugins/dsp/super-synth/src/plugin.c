@@ -329,6 +329,26 @@ enum {
   GRAND_DIAG_ABLATE_DRY_LONGITUDINAL=8u
 };
 static unsigned int g_grand_diag_ablation_mask=0u;
+enum {
+  GRAND_CONTACT_DIAG_STRING_COUNT=0,
+  GRAND_CONTACT_DIAG_FORCE=1,
+  GRAND_CONTACT_DIAG_ACTIVE=2,
+  GRAND_CONTACT_DIAG_INCIDENT_VELOCITY=3,
+  GRAND_CONTACT_DIAG_IMPEDANCE_SUM=4,
+  GRAND_CONTACT_DIAG_PORT_VELOCITY=5,
+  GRAND_CONTACT_DIAG_BRIDGE_VELOCITY=6,
+  GRAND_CONTACT_DIAG_BRIDGE_FORCE=7,
+  GRAND_CONTACT_DIAG_BOARD_VELOCITY=8,
+  GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE=9,
+  GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE_SUM=10,
+  GRAND_CONTACT_DIAG_STRING_BASE=16,
+  GRAND_CONTACT_DIAG_STRING_STRIDE=7,
+  GRAND_CONTACT_DIAG_FIELD_COUNT=37
+};
+static float g_grand_contact_diag[GRAND_CONTACT_DIAG_FIELD_COUNT]={0.0f};
+static void grand_contact_diag_clear(void){
+  for(unsigned int i=0;i<GRAND_CONTACT_DIAG_FIELD_COUNT;i++)g_grand_contact_diag[i]=0.0f;
+}
 #if defined(SORAOTO_SUPERSYNTH_TREBLE_HARDNESS_DIAGNOSTICS)
 static float g_treble_hardness_diagnostic_scale=1.0f;
 #endif
@@ -627,6 +647,34 @@ static Voice g_voices[MAX_VOICES];
 typedef struct { int down; int id; float pitch; float velocity; unsigned int order; } HeldNote;
 static HeldNote g_held[MAX_VOICES];
 static unsigned int g_note_order=1;
+
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+/* Test-only snapshots of the actual engine-9 junction path. These exports are
+   absent from production WASM and do not participate in DSP calculations. */
+int soraoto_supersynth_grand_contact_voice_index_for_note(int note_id){
+  for(int i=0;i<MAX_VOICES;i++)
+    if(g_voices[i].active&&g_voices[i].id==note_id)return i;
+  return -1;
+}
+float soraoto_supersynth_grand_contact_voice_value(unsigned int voice_index,
+                                                   unsigned int field){
+  if(voice_index>=MAX_VOICES)return -1.0f;
+  const Voice* q=&g_voices[voice_index];
+  switch(field){
+    case 0:return (float)q->active;
+    case 1:return (float)q->id;
+    case 2:return (float)q->grand_hammer_contact;
+    case 3:return q->grand_hammer_compression;
+    case 4:return q->grand_hammer_velocity;
+    case 5:return q->grand_hammer_force;
+    case 6:return q->grand_hammer_felt_hardness;
+    default:return -1.0f;
+  }
+}
+float soraoto_supersynth_grand_contact_diagnostic(unsigned int field){
+  return field<GRAND_CONTACT_DIAG_FIELD_COUNT?g_grand_contact_diag[field]:-1.0f;
+}
+#endif
 
 static void grand_reset_invalid_contact(Voice* q){
   q->grand_hammer_velocity=q->grand_hammer_compression=0.0f;
@@ -1179,6 +1227,9 @@ static void prepare_grand_strings(Voice* q,float pitch){
    bridge scattering.  All delay reads and same-sample bridge arrivals are
    gathered before any delay line is written, so unison strings share one solve. */
 static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_out,float* transverse_out){
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+  grand_contact_diag_clear();
+#endif
   const GrandEngineConfig* cfg=&g_grand_config;
   const GrandStringConfig* s=&cfg->string;
   int vi=voice_index(q),count=grand_string_count(q->glide_pitch);
@@ -1453,6 +1504,31 @@ static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_ou
     q->grand_a_pos[st]=ap;q->grand_b_pos[st]=bp;
   }
   *bridge_out=bridge_force;*transverse_out=transverse;
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_STRING_COUNT]=(float)count;
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_FORCE]=q->grand_hammer_force;
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_ACTIVE]=(float)q->grand_hammer_contact;
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_INCIDENT_VELOCITY]=v_string;
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_IMPEDANCE_SUM]=zsum;
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_PORT_VELOCITY]=
+      v_string+q->grand_hammer_force/(2.0f*zsum);
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_VELOCITY]=v_bridge;
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_FORCE]=bridge_force;
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_BOARD_VELOCITY]=v_board;
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE]=zb_imp;
+  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE_SUM]=bridge_zsum;
+  for(int st=0;st<count;st++){
+    unsigned int base=GRAND_CONTACT_DIAG_STRING_BASE+
+        (unsigned int)st*GRAND_CONTACT_DIAG_STRING_STRIDE;
+    g_grand_contact_diag[base]=contact_impedance[st];
+    g_grand_contact_diag[base+1u]=bridge_impedance[st];
+    g_grand_contact_diag[base+2u]=in_a[st];
+    g_grand_contact_diag[base+3u]=in_b[st];
+    g_grand_contact_diag[base+4u]=out_a[st];
+    g_grand_contact_diag[base+5u]=out_b[st];
+    g_grand_contact_diag[base+6u]=at_b[st];
+  }
+#endif
 #if defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)
   if(bridge_force>g_physical_identification_observations[PHYSICAL_IDENTIFICATION_MAX_BRIDGE_FORCE])
     g_physical_identification_observations[PHYSICAL_IDENTIFICATION_MAX_BRIDGE_FORCE]=bridge_force;
