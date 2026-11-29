@@ -448,6 +448,7 @@ async function captureCell({cell, outputRoot, captureWasmPath, captureWasmSha256
       sampleRate: tap.sampleRate, channels: tap.channels, channelOrder: tap.channelOrder, units: tap.units,
       nonfiniteSamples: countNonFinite(readFloatWav(fs.readFileSync(file)).channels)};
   }
+  const contactCsv = await contactCsvMetadata(cellRoot);
   const manifest = {
     schemaVersion: 1, cell: {id: cell.id, pitchMidi: cell.pitch, velocity: cell.velocity, velocityNormalized: cell.velocity / 127,
       noteOnHostSample: 0, heldForHostFrames: cell.seconds * 48000, noteOff: 'none during capture'},
@@ -461,7 +462,7 @@ async function captureCell({cell, outputRoot, captureWasmPath, captureWasmSha256
     guardHits: outputGuardHits, nonfiniteTraceValues: totalNonFinite,
     invalidContactRows: csv.invalidRows, blockCount, contactTrace: {rows: csv.rows, first100MsSamples: Math.min(9600, continuity.nextSample),
       separationObserved: csv.separationSeen, completeThroughSeparation: csv.separationSeen},
-    reference: reference || null, files,
+    reference: reference || null, files, contactCsv,
     observedErrors: {traceOverflow: 0, duplicateVoiceFrames: 0},
   };
   fs.writeFileSync(path.join(cellRoot, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, {flag: 'wx', mode: 0o600});
@@ -475,6 +476,10 @@ function directoryBytes(root) {
     else if (entry.isFile()) total += fs.statSync(file).size;
   }
   return total;
+}
+async function contactCsvMetadata(cellRoot) {
+  const file = path.join(cellRoot, 'contact.csv');
+  return {bytes: fs.statSync(file).size, sha256: await sha256File(file)};
 }
 function zipPaths(root, archive, items, allowOversized = false) {
   if (fs.existsSync(archive)) throw new Error(`CAPTURE_ARCHIVE_EXISTS:${path.basename(archive)}`);
@@ -595,5 +600,6 @@ if (require.main === module) {
 module.exports = {ARCHIVE_SHA256, MAX_ARCHIVE_BYTES, WAV_HEADER_BYTES, CONTACT_FIELDS, CONTACT_VALID, BUDGET_AMENDMENT,
   TAP_SPECS, CELLS, FloatWavWriter, readFloatWav, countNonFinite, BlockContinuity,
   traceBlockMeta, processCaptureBlock, drainBlock, readContactRow, contactCsvHeader, contactCsvRow, cellFor,
-  prepareReferenceData, effectivePresetSnapshot, captureHarnessConfig, safeDatasetRoot, parseArgs, writeDeliveryManifest,
+  prepareReferenceData, effectivePresetSnapshot, captureHarnessConfig, safeDatasetRoot, parseArgs, contactCsvMetadata,
+  writeDeliveryManifest,
   requireAuthorizedBudgetCap, budgetAfterCell, main};

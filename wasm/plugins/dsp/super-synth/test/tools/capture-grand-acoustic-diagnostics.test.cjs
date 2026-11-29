@@ -28,6 +28,33 @@ test('the corrected-head dataset requires the exact +9 cap amendment and preserv
   assert.throws(() => capture.budgetAfterCell(10), /ORDINAL_INVALID/);
 });
 
+test('contact CSV hashes are recorded in the standalone manifest and checksum file', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'issue7-capture-manifest-'));
+  try {
+    fs.writeFileSync(path.join(root, 'README.md'), 'diagnostic dataset\n');
+    const archiveDirectory = path.join(root, 'archives'); fs.mkdirSync(archiveDirectory);
+    const archivePath = path.join(archiveDirectory, 'C2-m036_v032.zip');
+    fs.writeFileSync(archivePath, Buffer.from('zip fixture'));
+    const cellDirectory = path.join(root, 'm036_v032'); fs.mkdirSync(cellDirectory);
+    fs.writeFileSync(path.join(cellDirectory, 'contact.csv'), 'sample,force\n0,0.5\n');
+    const contactCsv = await capture.contactCsvMetadata(cellDirectory);
+    const row = {cell: 'm036_v032', bytes: 12, manifest: {cell: {id: 'm036_v032'},
+      builds: {captureWasmSha256: 'a'.repeat(64)}, effectiveParameterSnapshot: {preset: 'concert_grand'}, contactCsv}};
+    const archive = {path: archivePath, bytes: fs.statSync(archivePath).size,
+      sha256: crypto.createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex')};
+    await capture.writeDeliveryManifest({outputRoot: root, sourceHead: 'b'.repeat(40), rows: [row],
+      captureReport: {budget: capture.BUDGET_AMENDMENT}, archives: [archive], referenceSet: {
+        archiveName: 'reference.zip', archiveSha256: 'c'.repeat(64), sfzMember: 'reference.sfz',
+        sfzSha256: 'd'.repeat(64), references: {m036_v032: {sampleSha256: 'e'.repeat(64)}}}});
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+    assert.deepEqual(manifest.cells[0].contactCsv, contactCsv);
+    const sums = fs.readFileSync(path.join(root, 'SHA256SUMS.txt'), 'utf8');
+    assert.match(sums, /C2-m036_v032\.zip/);
+    assert.match(sums, /manifest\.json/);
+    assert.match(sums, /README\.md/);
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+});
+
 function withBuild(buildDir, fn) {
   const previous = process.env.SORAOTO_WASM_BUILD_DIR;
   process.env.SORAOTO_WASM_BUILD_DIR = buildDir;
