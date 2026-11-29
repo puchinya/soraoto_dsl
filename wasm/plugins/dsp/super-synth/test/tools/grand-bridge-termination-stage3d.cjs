@@ -46,6 +46,8 @@ for(const {pitch,stringCount} of PITCH_CASES){
         &&Math.abs(diag[DIAG.bridgeForce])>1.0e-9){sample=diag;break;}
     }
     assert.ok(sample,`MIDI ${pitch} did not expose a nonzero Stage3D board-return sample`);
+    assert.equal(h.e.soraoto_supersynth_guard_hit_count()>>>0,guardBefore,
+      `MIDI ${pitch} Stage3D bridge sample hit a numeric guard`);
     const count=Math.round(sample[DIAG.count]);
     const mobility=sample[DIAG.mobility],effectiveZ=sample[DIAG.effectiveImpedance];
     const vBoard=sample[DIAG.boardVelocity],vBridge=sample[DIAG.bridgeVelocity];
