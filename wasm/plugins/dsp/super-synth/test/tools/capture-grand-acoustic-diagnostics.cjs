@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {execFileSync} = require('node:child_process');
-const {PluginHarness, paramDef, wasmPath} = require('../../../../../test/helpers/plugin-harness.cjs');
+const {PluginHarness, paramDef} = require('../../../../../test/helpers/plugin-harness.cjs');
 const salamander = require('./analyze-issue7-physical-identification.cjs');
 
 const REPO_ROOT = path.resolve(__dirname, '../../../../../../');
@@ -364,6 +364,10 @@ function writeReferenceNotice(root, references) {
 function readTapBlockToWriters(block, writers) {
   for (const tap of TAP_SPECS) writers.get(tap.id).write(block.taps.get(tap.id));
 }
+function captureHarnessConfig(captureWasmPath) {
+  const captureBuildDir = path.resolve(path.dirname(path.dirname(path.dirname(path.dirname(captureWasmPath)))));
+  return {captureBuildDir, wasmRelative: path.relative(captureBuildDir, captureWasmPath)};
+}
 async function captureCell({cell, outputRoot, captureWasmPath, captureWasmSha256, sourceHead, diagnosticWasmSha256, releaseWasmSha256, reference, completedCellCount}) {
   const cellRoot = path.join(outputRoot, cell.id);
   fs.mkdirSync(cellRoot, {recursive: false, mode: 0o700});
@@ -372,14 +376,13 @@ async function captureCell({cell, outputRoot, captureWasmPath, captureWasmSha256
   const writers = new Map(TAP_SPECS.map(tap => [tap.id, new FloatWavWriter(path.join(cellRoot, tap.file), tap.sampleRate, tap.channels)]));
   const csv = new ContactCsvWriter(path.join(cellRoot, 'contact.csv'));
   const previousBuildDir = process.env.SORAOTO_WASM_BUILD_DIR;
-  const captureBuildDir = path.resolve(path.dirname(path.dirname(path.dirname(path.dirname(captureWasmPath)))));
+  const {captureBuildDir, wasmRelative} = captureHarnessConfig(captureWasmPath);
   let harness;
   const continuity = new BlockContinuity({sourceHead, captureWasmSha256});
   let totalNonFinite = 0, blockCount = 0, outputGuardHits = 0, parameterSnapshot = null;
   let processed = 0, captureError = null;
   try {
     process.env.SORAOTO_WASM_BUILD_DIR = captureBuildDir;
-    const wasmRelative = path.relative(path.join(captureBuildDir, 'plugins'), captureWasmPath);
     harness = new PluginHarness(REPO_ROOT, wasmRelative, {sampleRate: 48000, maxFrames: 128});
     exportNames(harness.e);
     if (harness.e.soraoto_supersynth_acoustic_capture_reset_seed() !== 0x7f4a7c15) throw new Error('CAPTURE_RESET_SEED_MISMATCH');
@@ -544,4 +547,4 @@ if (require.main === module) {
 module.exports = {ARCHIVE_SHA256, MAX_ARCHIVE_BYTES, WAV_HEADER_BYTES, CONTACT_FIELDS, CONTACT_VALID,
   TAP_SPECS, CELLS, FloatWavWriter, readFloatWav, countNonFinite, BlockContinuity,
   traceBlockMeta, processCaptureBlock, drainBlock, readContactRow, contactCsvHeader, contactCsvRow, cellFor,
-  prepareReferenceData, effectivePresetSnapshot, safeDatasetRoot, parseArgs, main};
+  prepareReferenceData, effectivePresetSnapshot, captureHarnessConfig, safeDatasetRoot, parseArgs, main};

@@ -96,6 +96,12 @@ test('cell and provenance block checks reject wrong sample indices and hashes', 
     hostFrames: 128, internalFrames: 256, oversampleFactor: 2, overflowCount: 0, duplicateVoiceFrames: 0}), /CAPTURE_BLOCK_PROVENANCE_MISMATCH/);
 });
 
+test('capture build path resolves through the plugin harness build root', () => {
+  const config = capture.captureHarnessConfig('/tmp/issue7/builds/capture/plugins/dsp/super-synth/plugin.wasm');
+  assert.equal(config.captureBuildDir, '/tmp/issue7/builds/capture');
+  assert.equal(config.wasmRelative, 'plugins/dsp/super-synth/plugin.wasm');
+});
+
 test('capture, diagnostic, and release WASM builds are supplied for runtime verification', {skip: !HAVE_BUILDS}, () => {
   for (const build of [CAPTURE_BUILD, DIAGNOSTIC_BUILD, RELEASE_BUILD])
     assert.ok(fs.existsSync(path.join(build, WASM_REL)), `missing ${path.join(build, WASM_REL)}`);
