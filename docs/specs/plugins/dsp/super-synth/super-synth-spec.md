@@ -108,6 +108,36 @@ resolves the selected generated profile and rebuilds transient DSP caches/state 
 selected profile identity and `g_grand_config`, voice state, and soundboard state are runtime-derived
 data, not Plugin-owned persistence.
 
+#### Engine-9 parameter timing
+
+The public parameter values and shared event-delivery metadata remain unchanged. The effective
+timing below is specific to `concert_grand` (engine 9); it does not disable automation globally.
+Requested values remain readable and are serialized through the existing Plugin configuration.
+Effective per-note snapshots are transient runtime state.
+
+- Unison (parameter ID 72) and primary stiffness/inharmonicity (ID 73) are sampled when a grand
+  note is prepared, including retrigger, non-retrigger retarget, and voice steal. That note retains
+  the sampled values and its string-ring geometry, fractional delays, and dispersion coefficients
+  through note release. A later parameter event affects a subsequent note preparation; it does not
+  retime an active note.
+- Hammer hardness (ID 69) and hammer noise (ID 70) are sampled when that note's hammer is prepared.
+  The existing velocity response remains active. Later changes affect subsequent hammer
+  preparations and do not alter an existing note's hammer/noise filter state.
+- Soundboard size (ID 74) is a shared configuration. A requested change takes effect at plugin
+  initialization/reset, when an incompatible grand profile reset already clears grand state, or
+  immediately before preparing a new grand note when no grand voice is active, including voices in
+  release or held by pedals. While any grand voice is active, the requested value remains pending;
+  a same-profile preset/program application does not bypass this boundary. Committing a changed
+  value rebuilds the shared board cache and clears incompatible shared soundboard and sympathetic
+  state exactly once. Committing an unchanged value does not clear tails. Other engine voices are
+  unaffected.
+- String damping (ID 71), soundboard mix (ID 75), sympathetic level (ID 76), stereo width (ID 77),
+  sustain/sostenuto, expression, level, and pan retain their existing live behavior.
+- Engine 2 (`piano`) retains its existing automation and note-retarget behavior.
+
+No new public parameter, serialization field, Plugin export, or ABI state is introduced by this
+timing policy.
+
 The private preset-owned `engine_config.hammer.velocity_hardness_amount` controls how the validated
 base hammer-hardness parameter changes effective felt hardness with note velocity. Let `h` be the
 clamped public base hardness, `v` the clamped normalized note velocity, and `a` the profile-owned
@@ -266,6 +296,11 @@ and program profile application, profile-switch clearing/cache invalidation, non
 DSL preset-ID roundtrip, rejection of incomplete or unknown profiles, and an in-memory second-profile generation
 test. The Salamander calibration tool must emit a validated profile and update only the selected
 preset's `engine_config` when asked to write a profile.
+
+Engine-9 note-prepared parameter and shared soundboard commit timing additionally requires the
+focused `grand-parameter-lifecycle.test.js` regression described in the SuperSynth design. It must
+verify snapshot stability, deferred/once-only shared-state clearing, requested-value round trips,
+unchanged engine-2 behavior, and the controls that remain live.
 
 Run the full-range physical lifecycle and acoustic gates against the production standard SIMD128
 build. For every required cell, production output must remain finite and within pitch tolerance, stay

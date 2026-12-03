@@ -47,3 +47,8 @@ defined by the interface and current presets.
   Unrelated model behavior and presets are preserved.
 - Changes to another model's role, exposed value, or compatibility require product-spec and design
   review before implementation.
+
+For engine 9, the effective timing of unison, stiffness/inharmonicity, hammer, and shared soundboard
+size parameters is the note-prepared policy in §5 of the companion product specification. This
+model-specific timing does not change shared parameter delivery or automation behavior for engine 2
+or any other model.

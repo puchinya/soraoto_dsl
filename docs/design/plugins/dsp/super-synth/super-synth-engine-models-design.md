@@ -86,3 +86,16 @@ This Issue's DSP tuning target is engine 9, `concert_grand`. The other engine pa
 to make the product contract complete, but their renderer code, factory preset values, and product
 roles remain unchanged. If review identifies a concrete defect in another model, record it as a
 separate approved requirement before changing that model.
+
+## 7. Engine-9 parameter timing
+
+`concert_grand` uses note-prepared snapshots for unison/stiffness and hammer hardness/noise, and a
+deferred commit boundary for shared soundboard size, as specified in
+[`super-synth-spec.md` §5](../../../../specs/plugins/dsp/super-synth/super-synth-spec.md#engine-9-parameter-timing).
+This is a model-specific effective-time policy: parameter delivery, requested-value readback, and
+serialization stay unchanged. Engine 2 and the other model renderers keep their current behavior.
+
+The planned lifecycle regression maps each observable boundary to a deterministic harness sequence
+in `wasm/plugins/dsp/super-synth/test/grand-parameter-lifecycle.test.js`; implementation will use
+the existing per-voice string/hammer state and shared board/sympathetic state, without realtime
+allocation, live ring retiming, or a new Plugin export.

@@ -79,6 +79,38 @@ allocation-free processing path and existing reset, voice initialization/retarge
 pedal, and voice-stealing behavior. Do not introduce a second piano implementation in Web Player
 JavaScript.
 
+### Engine-9 prepared parameters and shared board boundary
+
+This lifecycle scope implements the approved engine-9 timing policy in the product specification.
+Requested parameter values and generic event delivery remain unchanged. Add four per-voice snapshots
+for unison, inharmonicity, hammer hardness, and hammer noise. Capture unison/inharmonicity once in
+`init_voice` and non-retrigger `retarget_voice` before string preparation; retrigger and voice steal
+follow the same preparation path. Capture hardness/noise at hammer preparation. `prepare_grand_strings`,
+`grand_strings_step`, hammer launch/contact, and transient radiation use the note's snapshots for the
+construction values. Keep damping, mix, sympathetic level, width, pedals, expression, level, and pan
+on their existing live paths. Do not change engine 2.
+
+Track the requested soundboard-size parameter separately from the effective size used to build the
+shared board cache. Commit a pending size at initialization/reset, after an incompatible profile
+reset, or immediately before preparing a new grand note when no grand voice is active, including
+release and pedal-held voices. A changed commit rebuilds the cache and clears incompatible shared
+board/sympathetic state once; an unchanged request preserves tails. A same-profile preset/program
+application with active grand voices leaves the request pending. Cache construction remains outside
+the sample loop and does not allocate.
+
+The planned focused `grand-parameter-lifecycle.test.js` suite will use test-only observations and matched
+deterministic event/RNG sequences. It checks old-note invariance and new-note adoption for parameters
+69/70/72/73 during contact, held, and release phases; retrigger, both retarget modes, voice steal,
+same-offset dispatch, reset, profile changes, and requested-value round trips; and board-size deferral,
+single commit/clear, same-value tail preservation, pedal/release boundaries, and preset/program
+ordering. It also checks engine-2 parity and continued live behavior for damping, pedals, mix, and
+sympathetic control. Keep the existing contact/bridge regressions. Run separate scalar/SIMD guarded
+builds, the focused piano tests, and full CTest; verify release builds expose no test-only hooks.
+
+This scope is lifecycle-only. The physical B topology, coefficient tables, preset promotion, pitch
+glide semantics, Plugin ABI/exports, new acoustic calls, and Stage3D/Stage4 execution remain outside
+it. Numerical B acceptance and resource/capacity evidence remain separately tracked Issue #7 gates.
+
 `presets.json` is the sole authored source for every sound-affecting grand-piano coefficient and
 table. Each factory preset whose `engine_model` is `concert_grand` has a complete independent
 `grand_piano_v1` revision-5 `engine_config`; it cannot inherit from another preset or rely on C
@@ -973,3 +1005,39 @@ The old direct-load interpretation produces a near-free-end reflection for the c
 ## Verification strategy
 
 Use the linked revision design's unequal-port power identity, fixed/free versus fixed/fixed synthetic modal fixtures, broad-spectrum octave regression, and scalar/SIMD runtime checks. These tests are synthetic and do not constitute real-piano acceptance.
+
+## Issue #7 R14 physical-B review gates
+
+This section records the current offline design gates for the owner-approved note-static geometry
+policy. It does not select a physical B topology or promote coefficients.
+
+- Generate a physical H1-eliminated starting geometry, bracket the prepared geometry scale at H1,
+  then optimize coefficients from 32 deterministic bounded starts in the declared optimizer box.
+  Do not rank geometry by interval slack. Evaluate coupled-string candidates with the exact ordered
+  root oracle and an independently assembled matrix using the same immutable prepared geometry.
+- AP4 remains the first comparison. Run AP6 only on failed representative AP4 configurations and
+  reoptimize its geometry. Report each AP6 row against the final corresponding AP4 row; a combined
+  AP4/AP6 hybrid is not selected by default. AP8 is outside the scope.
+- Keep H1 center error, upper-mode normalized curvature, per-lane detune error, and family spread
+  separate. `minimaxScore` means only maximum absolute lane deviation from intended lane detune; it
+  is not a combined acceptance gate. Report H1 specifically. Root sorting is diagnostic and does
+  not establish physical lane identity.
+- Retain all available host-Nyquist target families (through mode 8) as diagnostic metadata and label each relative to
+  the proposed `0.45 * hostRate` design band. Only in-band targets enter that proposed fit band;
+  out-of-band diagnostics remain visible and do not silently change product scope. The proposed
+  1-cent aim remains an engineering proposal, not an approved product gate.
+- Before any final coefficient/topology choice, fit the full 88-key range at both reference rates
+  and required static control nodes; validate bounded interpolation and fractional-pitch policy at
+  note preparation. No optimizer runs on the realtime thread.
+- Resource acceptance must calculate checked short/long ring capacities for every supported
+  prepared pitch/control, then the actual preallocated 32-voice arena plus tables and other fixed
+  state. It must fit the 32 MiB limit, define host behavior for allocation/capacity failure under
+  the existing void `dsp_init` ABI, and prove no live ring growth, clamp, or retiming. The R13
+  sampled active-ring payload estimate is not this proof.
+
+The R14 package independently re-evaluates two reviewer-provided A0/AP4 starts and fixes the
+missing-root-family, H1-reporting, and host-Nyquist versus proposed-band diagnostics. It also
+audits the saved R13 outputs and makes their limits explicit. The remaining multi-start fits,
+full-key/control evidence, resource-capacity proof, compiled float32/SIMD runtime checks, CPU
+measurements, full CTest, and listening evidence remain unverified. Keep Issue #7 in design/blocked
+until the exact B design and these acceptance inputs are resolved.
