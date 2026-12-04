@@ -1006,6 +1006,16 @@ float soraoto_supersynth_grand_lifecycle_diagnostic(unsigned int field){
     default:return -1.0f;
   }
 }
+
+/* Exercise the profile-id transition branch with the sole catalog profile.
+   The synthetic id exists only in guard builds and is replaced immediately. */
+int soraoto_supersynth_grand_lifecycle_test_profile_transition(unsigned int profile_index){
+  if(profile_index>=SORAOTO_GRAND_PROFILE_COUNT)return -1;
+  uint32_t profile_id=soraoto_grand_profile_preset_ids[profile_index];
+  g_grand_preset_id=profile_id^0x80000000u;
+  grand_select_profile((uint16_t)profile_index);
+  return g_grand_preset_id==profile_id?0:-1;
+}
 #endif
 
 static void release_voice(Voice* q){

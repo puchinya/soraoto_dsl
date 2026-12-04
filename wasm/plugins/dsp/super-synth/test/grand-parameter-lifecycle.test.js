@@ -32,6 +32,7 @@ function prepareGrand(h){
 }
 function exportsReady(h){
   for(const name of ['soraoto_supersynth_grand_lifecycle_diagnostic',
+    'soraoto_supersynth_grand_lifecycle_test_profile_transition',
     'soraoto_supersynth_grand_contact_voice_index_for_note',
     'soraoto_supersynth_grand_contact_voice_value'])
     check(typeof h.e[name]==='function',`guard export missing ${name}`);
@@ -84,6 +85,10 @@ function verifyNoteSnapshotsAndLiveEngine2(){
       const observed=snapshot(h,101);
       initialOrderCheck(observed,initial,'note-on snapshot');
     }
+    for(const [name,value] of Object.entries(initial))
+      near(requestedParameterNormalized(changed,name),
+        normalize(paramDef(changed.descriptor,name),value),
+        `${name} requested value remains visible in parameter readback`);
     const updated={piano_hammer_hardness:.9,piano_hammer_noise:.85,
       piano_string_unison:.8,piano_inharmonicity:.75};
     setMany(changed,updated);
@@ -212,6 +217,43 @@ function verifyBoardLifecycle(){
   }finally{h.close();}
 }
 
+function verifyProfileAndProgramTransitions(){
+  const h=makeHarness();
+  try{
+    prepareGrand(h);exportsReady(h);noteOn(h,701,60);
+    h.setPlain('piano_soundboard_size',.37);
+    const before={clear:life(h,2),commits:life(h,3)};
+    check((h.e.soraoto_supersynth_grand_lifecycle_test_profile_transition(0)|0)===0,
+      'guard-only synthetic profile identity transition succeeds');
+    near(life(h,4),0,'incompatible profile identity resets active grand voices');
+    near(life(h,1),.37,'profile transition commits the pending board size');
+    near(life(h,2),before.clear+1,'profile reset and board commit clear shared state once');
+    near(life(h,3),before.commits+1,'profile transition commits changed board size once');
+    check((h.e.soraoto_supersynth_grand_contact_voice_index_for_note(701)|0)===-1,
+      'profile transition removes the old grand voice');
+
+    const programList=h.descriptor.program_lists.find(list=>list.programs.some(program=>program.name==='acid_bass'));
+    check(programList,'factory program list exposes acid_bass');
+    const programByName=name=>{
+      const program=programList.programs.find(item=>item.name===name);
+      check(program,`factory program ${name} exists`);
+      return program;
+    };
+    const loadProgram=name=>h._controlMutation(21,{
+      program_list_id:Number(programList.id),program_id:Number(programByName(name).id)>>>0
+    });
+    loadProgram('acid_bass');
+    near(requestedParameterNormalized(h,'engine_model'),
+      normalize(paramDef(h.descriptor,'engine_model'),'wavetable'),
+      'program load switches the engine to the acid bass model');
+    loadProgram('concert_grand');
+    near(requestedParameterNormalized(h,'engine_model'),
+      normalize(paramDef(h.descriptor,'engine_model'),'concert_grand'),
+      'program load returns the engine to the concert grand model');
+  }finally{h.close();}
+}
+
 verifyNoteSnapshotsAndLiveEngine2();
 verifyBoardLifecycle();
-process.stdout.write('PASS grand parameter lifecycle snapshots, deferral, reset, and engine-2 live controls\n');
+verifyProfileAndProgramTransitions();
+process.stdout.write('PASS grand parameter lifecycle snapshots, deferral, profile/program transitions, and engine-2 live controls\n');
