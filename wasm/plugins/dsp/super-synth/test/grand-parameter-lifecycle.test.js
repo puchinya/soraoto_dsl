@@ -232,6 +232,10 @@ function verifyProfileAndProgramTransitions(){
     check((h.e.soraoto_supersynth_grand_contact_voice_index_for_note(701)|0)===-1,
       'profile transition removes the old grand voice');
 
+    noteOn(h,702,62);
+    const beforeProgramSnapshot={piano_hammer_hardness:.25,piano_hammer_noise:.12,
+      piano_string_unison:.2,piano_inharmonicity:.1};
+    initialOrderCheck(snapshot(h,702),beforeProgramSnapshot,'pre-program note snapshot');
     const programList=h.descriptor.program_lists.find(list=>list.programs.some(program=>program.name==='acid_bass'));
     check(programList,'factory program list exposes acid_bass');
     const programByName=name=>{
@@ -246,10 +250,14 @@ function verifyProfileAndProgramTransitions(){
     near(requestedParameterNormalized(h,'engine_model'),
       normalize(paramDef(h.descriptor,'engine_model'),'wavetable'),
       'program load switches the engine to the acid bass model');
+    initialOrderCheck(snapshot(h,702),beforeProgramSnapshot,
+      'program load leaves the active grand note snapshot unchanged');
     loadProgram('concert_grand');
     near(requestedParameterNormalized(h,'engine_model'),
       normalize(paramDef(h.descriptor,'engine_model'),'concert_grand'),
       'program load returns the engine to the concert grand model');
+    initialOrderCheck(snapshot(h,702),beforeProgramSnapshot,
+      'return program load leaves the active grand note snapshot unchanged');
   }finally{h.close();}
 }
 
