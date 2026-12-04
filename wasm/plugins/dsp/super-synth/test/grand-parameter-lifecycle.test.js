@@ -37,6 +37,12 @@ function exportsReady(h){
     check(typeof h.e[name]==='function',`guard export missing ${name}`);
 }
 function life(h,field){return h.e.soraoto_supersynth_grand_lifecycle_diagnostic(field);}
+function requestedParameterNormalized(h,name){
+  const def=paramDef(h.descriptor,name),snapshot=h.controlQuery(4);
+  const entry=(snapshot.values||[]).find(value=>Number(value.parameter_id)===Number(def.id));
+  check(entry,`parameter snapshot missing ${name}`);
+  return Number(entry.value?.normalized);
+}
 function voiceValue(h,noteId,field){
   const index=h.e.soraoto_supersynth_grand_contact_voice_index_for_note(noteId)|0;
   check(index>=0,`grand note ${noteId} not found`);
@@ -142,28 +148,45 @@ function verifyBoardLifecycle(){
     const initialClear=life(h,2),initialCommits=life(h,3),initialEffective=life(h,1);
     h.setPlain('piano_soundboard_size',.22);
     near(life(h,0),.22,'requested board size');
+    near(requestedParameterNormalized(h,'piano_soundboard_size'),
+      normalize(paramDef(h.descriptor,'piano_soundboard_size'),.22),
+      'requested board size remains visible in parameter readback');
     near(life(h,1),initialEffective,'active voice keeps effective board size');
     near(life(h,2),initialClear,'size request does not clear shared state');
     near(life(h,3),initialCommits,'size request does not commit while active');
 
     h.applyPreset('concert_grand');
     h.setPlain('amp_release',.01);
+    const original={piano_hammer_hardness:.25,piano_hammer_noise:.12,
+      piano_string_unison:.2,piano_inharmonicity:.1};
+    setMany(h,original);
     h.setPlain('piano_soundboard_size',.22);
     near(life(h,2),initialClear,'same-profile preset preserves active shared state');
     near(life(h,1),initialEffective,'same-profile preset defers board-size commit');
+    initialOrderCheck(snapshot(h,601),original,'same-profile preset leaves active note snapshots unchanged');
     noteOn(h,602,67);
+    initialOrderCheck(snapshot(h,602),original,'overlapping note adopts current snapshots');
     near(life(h,2),initialClear,'overlapping grand note defers board-size commit');
     near(life(h,3),initialCommits,'overlapping grand note does not commit size');
 
     h.setPlain('sustain_pedal',true);
     noteOff(h,601,60);noteOff(h,602,67);
     h.setPlain('piano_soundboard_size',.31);
+    const heldUpdate={piano_hammer_hardness:.7,piano_hammer_noise:.65,
+      piano_string_unison:.6,piano_inharmonicity:.5};
+    setMany(h,heldUpdate);
     noteOn(h,603,72);noteOff(h,603,72);
+    initialOrderCheck(snapshot(h,601),original,'pedal-held note retains prepared snapshots');
+    initialOrderCheck(snapshot(h,602),original,'second pedal-held note retains prepared snapshots');
+    initialOrderCheck(snapshot(h,603),heldUpdate,'new pedal-held note adopts updated snapshots');
     check(life(h,4)>=3,'pedal-held and newly released grand voices remain active');
     near(life(h,1),initialEffective,'pedal-held voice defers board-size commit');
     h.setPlain('sustain_pedal',false);
     check(life(h,4)>0,'release-stage voices remain active until their envelopes finish');
     near(life(h,1),initialEffective,'release-stage voice defers board-size commit');
+    initialOrderCheck(snapshot(h,601),original,'release-stage note retains prepared snapshots');
+    initialOrderCheck(snapshot(h,602),original,'second release-stage note retains snapshots');
+    initialOrderCheck(snapshot(h,603),heldUpdate,'third release-stage note retains snapshots');
     let elapsed=0;
     while(life(h,4)>0&&elapsed<48000){h.process(BLOCK,{});elapsed+=BLOCK;}
     check(life(h,4)===0,'released grand voices must become idle before commit');
