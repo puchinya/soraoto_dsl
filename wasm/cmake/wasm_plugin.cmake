@@ -40,6 +40,14 @@ function(soraoto_add_wasm_plugin group plugin)
       "Emit local SuperSynth Wasm loop/SLP vectorization remarks" OFF)
     option(SORAOTO_FORCE_SCALAR_GRAND
       "Build a local scalar reference for the SuperSynth concert-grand kernels" OFF)
+    if(SORAOTO_FORCE_SCALAR_GRAND)
+      set(SORAOTO_ENGINE2_REFERENCE_MODE scalar)
+    else()
+      set(SORAOTO_ENGINE2_REFERENCE_MODE simd)
+    endif()
+    file(GENERATE
+      OUTPUT "${CMAKE_BINARY_DIR}/super-synth-engine2-reference-mode.txt"
+      CONTENT "${SORAOTO_ENGINE2_REFERENCE_MODE}\n")
     if(BUILD_TESTING)
       set(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS_DEFAULT ON)
     else()
@@ -285,8 +293,13 @@ function(soraoto_add_wasm_plugin group plugin)
       get_filename_component(test_name "${test_file}" NAME_WE)
       add_test(NAME "wasm.${group}.${plugin}.${test_name}"
         COMMAND "${SORAOTO_NODE_EXECUTABLE}" "${test_file}")
+      set(test_environment "SORAOTO_WASM_BUILD_DIR=${CMAKE_BINARY_DIR}")
+      if(plugin STREQUAL "super-synth" AND test_name STREQUAL "grand-parameter-lifecycle")
+        list(APPEND test_environment
+          "ISSUE7_ENGINE2_REFERENCE_MODE=${SORAOTO_ENGINE2_REFERENCE_MODE}")
+      endif()
       set_tests_properties("wasm.${group}.${plugin}.${test_name}" PROPERTIES
-        ENVIRONMENT "SORAOTO_WASM_BUILD_DIR=${CMAKE_BINARY_DIR}")
+        ENVIRONMENT "${test_environment}")
     endforeach()
   endif()
 endfunction()

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
-// Replays the pinned R13 same-anchor AP4/AP6 exact-root comparison from its private archive.
-// This reads saved root/coefficient evidence only; it does not build, render, or call audio.
+// Reads the pinned R13 AP4/AP6 comparison outputs from its private archive.
+// This authenticates and reports archived claims; it does not reconstruct roots or matrices.
 const crypto=require('node:crypto');
 const fs=require('node:fs');
 const os=require('node:os');
@@ -45,14 +45,14 @@ function readPinnedEntry(root,relative){
   assert(sha256(bytes)===OUTPUT_SHA256[relative],`BLOCKED_R13_OUTPUT_SHA256:${relative}`);
   return bytes;
 }
-function float32Score(row){
+function archivedFloat32Score(row){
   const result=row.float32QuantizedVerification;
   assert(result&&result.independentVerification?.pass===true,
-    'BLOCKED_R13_FLOAT32_INDEPENDENT_VERIFICATION');
+    'BLOCKED_R13_ARCHIVED_FLOAT32_VERIFICATION_RECORD');
   assert(row.independentVerification?.pass===true,
-    'BLOCKED_R13_DOUBLE_INDEPENDENT_VERIFICATION');
+    'BLOCKED_R13_ARCHIVED_DOUBLE_VERIFICATION_RECORD');
   assert(Number.isFinite(result.exactScore?.minimaxScoreCents),
-    'BLOCKED_R13_FLOAT32_MINIMAX_SCORE');
+    'BLOCKED_R13_ARCHIVED_FLOAT32_MINIMAX_SCORE');
   return result.exactScore.minimaxScoreCents;
 }
 function coefficientManifestHash(row){
@@ -97,28 +97,28 @@ function main(){
       const ap4Row=table.get(key);
       const replayedRow=replayedTable.get(key);
       assert(ap4Row&&replayedRow,'BLOCKED_R13_MATCHING_AP4_INCUMBENT');
-      const ap4Score=float32Score(ap4Row),ap6Score=float32Score(ap6Row);
-      const replayedAp4Score=float32Score(replayedRow);
+      const ap4Score=archivedFloat32Score(ap4Row),ap6Score=archivedFloat32Score(ap6Row);
+      const replayedAp4Score=archivedFloat32Score(replayedRow);
       assert(ap6Row.Bfraction===1&&ap4Row.B===ap6Row.B,
         'BLOCKED_R13_B_MAP_TARGET_MISMATCH');
       return {pitchMidi:ap6Row.pitchMidi,internalRateHz:ap6Row.internalRateHz,
-        id72:ap6Row.id72,B:ap6Row.B,ap4Float32MinimaxCents:ap4Score,
-        replayedAp4Float32MinimaxCents:replayedAp4Score,
-        ap6Float32MinimaxCents:ap6Score,deltaFromArchivedAp4Cents:ap6Score-ap4Score,
-        deltaFromReplayedAp4Cents:ap6Score-replayedAp4Score,
-        ap4CoefficientManifestSha256:coefficientManifestHash(ap4Row),
-        replayedAp4CoefficientManifestSha256:coefficientManifestHash(replayedRow),
-        ap6CoefficientManifestSha256:coefficientManifestHash(ap6Row),
-        independentMatrixAndRootCheck:'PASS'};
+        id72:ap6Row.id72,B:ap6Row.B,archivedAp4Float32MinimaxCents:ap4Score,
+        archivedAp4DefaultReplayFloat32MinimaxCents:replayedAp4Score,
+        archivedAp6Float32MinimaxCents:ap6Score,deltaFromArchivedAp4Cents:ap6Score-ap4Score,
+        deltaFromArchivedAp4DefaultReplayCents:ap6Score-replayedAp4Score,
+        archivedAp4CoefficientManifestSha256:coefficientManifestHash(ap4Row),
+        archivedAp4DefaultReplayCoefficientManifestSha256:coefficientManifestHash(replayedRow),
+        archivedAp6CoefficientManifestSha256:coefficientManifestHash(ap6Row),
+        archivedVerificationClaim:'RECORDED_PASS_NOT_RECOMPUTED'};
     }).sort((a,b)=>a.pitchMidi-b.pitchMidi||a.internalRateHz-b.internalRateHz||a.id72-b.id72);
     const csvLines=comparisonBytes.toString('utf8').trim().split(/\r?\n/);
     assert(csvLines.length===rows.length+1,'BLOCKED_R13_COMPARISON_CSV_ROW_COUNT');
     const originalDeltas=rows.map(row=>row.deltaFromArchivedAp4Cents);
-    const replayedDeltas=rows.map(row=>row.deltaFromReplayedAp4Cents);
-    const ap4Scores=rows.map(row=>row.ap4Float32MinimaxCents);
-    const replayedAp4Scores=rows.map(row=>row.replayedAp4Float32MinimaxCents);
-    const ap6Scores=rows.map(row=>row.ap6Float32MinimaxCents);
-    const output={schemaVersion:1,purpose:'BOUNDED_SAME_ANCHOR_AP4_AP6_OFFLINE_COMPARISON',
+    const replayedDeltas=rows.map(row=>row.deltaFromArchivedAp4DefaultReplayCents);
+    const ap4Scores=rows.map(row=>row.archivedAp4Float32MinimaxCents);
+    const replayedAp4Scores=rows.map(row=>row.archivedAp4DefaultReplayFloat32MinimaxCents);
+    const ap6Scores=rows.map(row=>row.archivedAp6Float32MinimaxCents);
+    const output={schemaVersion:2,purpose:'R13_ARCHIVED_AP4_AP6_EVIDENCE_READBACK',
       inputManifest:{archiveSha256:archiveSha256,presetSnapshotSha256:sha256(presetBytes),
         ap4DefaultReplaySha256,
         ap4ResultsSha256:sha256(ap4Bytes),ap6ResultsSha256:sha256(ap6Bytes),
@@ -126,18 +126,18 @@ function main(){
       selection:{ap4DefaultBMapRows:30,ap6SelectedRows:rows.length,
         thresholdCents:basis.thresholdCents,selectionRule:basis.selectionRule,
         anchors:[21,36,60,84,108],internalRatesHz:[352800,384000],id72:[0,.5,1]},
-      comparison:{vsOriginalAp4:{improved:originalDeltas.filter(value=>value<0).length,
+      archiveReadback:{status:'PASS',rootAndMatrixRecomputation:'NOT_PERFORMED'},
+      comparison:{vsArchivedAp4Final:{improved:originalDeltas.filter(value=>value<0).length,
         worsened:originalDeltas.filter(value=>value>0).length,equal:originalDeltas.filter(value=>value===0).length,
         ap4WorstMatchedCents:Math.max(...ap4Scores)},
-        vsIndependentAp4InitialReplay:{improved:replayedDeltas.filter(value=>value<0).length,
+        vsArchivedAp4DefaultReplay:{improved:replayedDeltas.filter(value=>value<0).length,
           worsened:replayedDeltas.filter(value=>value>0).length,equal:replayedDeltas.filter(value=>value===0).length,
           ap4WorstMatchedCents:Math.max(...replayedAp4Scores)},
         ap6WorstSelectedCents:Math.max(...ap6Scores),
-        originalAp4RowsAtOrBelowOneCent:ap4Scores.filter(value=>value<=1).length,
-        replayedAp4RowsAtOrBelowOneCent:replayedAp4Scores.filter(value=>value<=1).length,
-        ap6RowsAtOrBelowOneCent:ap6Scores.filter(value=>value<=1).length,
-        ap6IndependentPassCount:rows.filter(row=>row.independentMatrixAndRootCheck==='PASS').length},
-      interpretation:'This compares the archived 20-row AP6 selection against matched archived AP4 final results and an independent initial AP4 default-B replay on identical anchors. The other 10 AP4 rows did not meet AP6 selection criteria. No topology or coefficient is promoted.',
+        archivedAp4RowsAtOrBelowOneCent:ap4Scores.filter(value=>value<=1).length,
+        archivedAp4DefaultReplayRowsAtOrBelowOneCent:replayedAp4Scores.filter(value=>value<=1).length,
+        archivedAp6RowsAtOrBelowOneCent:ap6Scores.filter(value=>value<=1).length},
+      interpretation:'This readback authenticates the archived 20-row AP6 selection, matched archived AP4 final results, and archived AP4 default replay. It does not independently reconstruct ordered roots or matrices from coefficients. The other 10 AP4 rows did not meet AP6 selection criteria. No topology or coefficient is promoted.',
       rows};
     process.stdout.write(JSON.stringify(output));
   }finally{fs.rmSync(tmp,{recursive:true,force:true});}

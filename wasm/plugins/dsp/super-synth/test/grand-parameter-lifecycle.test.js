@@ -85,10 +85,16 @@ function differentAudio(a,b,message,minimum=1e-8){
   check(difference>minimum,`${message}: max difference ${difference}`);
 }
 function readEngine2PreLifecycleReference(){
-  const buildDir=process.env.SORAOTO_WASM_BUILD_DIR||path.join(ROOT,'build','wasm');
-  const mode=process.env.ISSUE7_ENGINE2_REFERENCE_MODE||
-    (path.basename(buildDir).toLowerCase().includes('scalar')?'scalar':'simd');
-  check(mode==='scalar'||mode==='simd',`unsupported engine-2 reference mode ${mode}`);
+  const buildDir=process.env.SORAOTO_WASM_BUILD_DIR;
+  const mode=process.env.ISSUE7_ENGINE2_REFERENCE_MODE;
+  check(typeof buildDir==='string'&&path.isAbsolute(buildDir),
+    'SORAOTO_WASM_BUILD_DIR must be set to the configured CTest build directory');
+  check(mode==='scalar'||mode==='simd',
+    `ISSUE7_ENGINE2_REFERENCE_MODE must be set by CTest; got ${mode}`);
+  const configuredMode=fs.readFileSync(
+    path.join(buildDir,'super-synth-engine2-reference-mode.txt'),'utf8').trim();
+  check(configuredMode===mode,
+    `CTest engine-2 reference mode ${mode} does not match configured build mode ${configuredMode}`);
   const stem=path.join(__dirname,'reference',`engine2-pre-lifecycle-${mode}`);
   const manifest=JSON.parse(fs.readFileSync(`${stem}.json`,'utf8'));
   const compressed=fs.readFileSync(`${stem}.f32le.gz`);
