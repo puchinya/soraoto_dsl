@@ -9,6 +9,7 @@ const path = require('node:path');
 const test = require('node:test');
 const core = require('./issue7-contact-loss-v1-core.cjs');
 const runner = require('./run-issue7-contact-loss-v1.cjs');
+const {LIMITS: OFFICIAL_LIMITS} = require('./stage3-direct-reference-metrics.cjs');
 
 const ROOT = path.resolve(__dirname, '../../../../../../');
 const temporary = [];
@@ -35,6 +36,32 @@ function initFixtureRepo(root, branch = runner.PR_BRANCH) {
   return execFileSync('rtk', ['git', 'rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
 }
 function bytesSha(value) { return crypto.createHash('sha256').update(value).digest('hex'); }
+function officialMatrixWithDynamicSpanFailure() {
+  const errorDb = OFFICIAL_LIMITS.dynamicSpanErrorDb + 1;
+  const violationDb = errorDb - OFFICIAL_LIMITS.dynamicSpanErrorDb;
+  const velocity = [{pitch: 96, actualSpanDb: errorDb, referenceSpanDb: 0,
+    errorDb, violationDb, failures: ['dynamicSpan']}];
+  return {schemaVersion: 1,
+    coverage: {cells: core.STRESS_CELLS.length, pitches: 1},
+    cells: core.STRESS_CELLS.map(([pitch, velocityValue]) => ({pitch, velocity: velocityValue,
+      hardFailures: [], finite: true, peakDbfs: -12, guardHits: 0,
+      postAttackShapeErrorDb: 0, levelErrorDb: 0, centroidRatio: 1,
+      above2kDelta: 0, centroidComparable: false})),
+    velocity,
+    metrics: {finite: true, peakWorstDbfs: -12, guardHitTotal: 0,
+      cellFailureCount: 0, directPitchFailureCount: 1,
+      dynamicSpan: {failingPitchCount: 1, maxAbsoluteErrorDb: errorDb,
+        maxViolationDb: violationDb, perPitch: [{pitch: 96, actualSpanDb: errorDb,
+          referenceSpanDb: 0, errorDb, violationDb}]},
+      brightnessDirection: {failingPitchCount: 0}}};
+}
+test('candidate classifier rejects a dynamic-span failure with zero failing stress cells', () => {
+  const official = officialMatrixWithDynamicSpanFailure();
+  assert.equal(official.cells.filter(cell => cell.hardFailures.length > 0).length, 0);
+  const classified = core.classifyCandidate({alpha: 1, official, familyLoss: 1});
+  assert.equal(classified.pass, false);
+  assert.ok(classified.hardFailures.includes('dynamicSpan'));
+});
 function offlineReportFixture(head, epoch = runner.PREPARE_RECOVERY_CONTINUATION_08_OFFLINE_EPOCH) {
   const offlineCore = require('./issue7-physical-root-cause-offline-v1-core.cjs');
   const reportSha256 = bytesSha(`offline report:${head}:${epoch}`);

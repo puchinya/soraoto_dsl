@@ -70,21 +70,59 @@ function sameAudio(a,b,message){
       check(Object.is(a[channel][i],b[channel][i]),`${message}: channel ${channel} frame ${i}`);
   }
 }
+function maximumAudioDifference(a,b){
+  check(a[0].length===b[0].length&&a[1].length===b[1].length,'audio comparison frame count');
+  let difference=0;
+  for(let channel=0;channel<2;channel++)for(let i=0;i<a[channel].length;i++)
+    difference=Math.max(difference,Math.abs(a[channel][i]-b[channel][i]));
+  return difference;
+}
+function differentAudio(a,b,message,minimum=1e-8){
+  const difference=maximumAudioDifference(a,b);
+  check(difference>minimum,`${message}: max difference ${difference}`);
+}
+function collectActiveNoteAudio(h,noteId,pitch,additionalBlocks=159){
+  const chunks=[noteOn(h,noteId,pitch)];
+  for(let block=0;block<additionalBlocks;block++)chunks.push(h.process(BLOCK,{})[0]);
+  const channels=[new Float32Array(chunks.length*BLOCK),new Float32Array(chunks.length*BLOCK)];
+  for(let block=0;block<chunks.length;block++)for(let channel=0;channel<2;channel++)
+    channels[channel].set(chunks[block][channel],block*BLOCK);
+  return channels;
+}
+function collectTrailingAudio(h,blocks){
+  const chunks=[];
+  for(let block=0;block<blocks;block++)chunks.push(h.process(BLOCK,{})[0]);
+  const channels=[new Float32Array(chunks.length*BLOCK),new Float32Array(chunks.length*BLOCK)];
+  for(let block=0;block<chunks.length;block++)for(let channel=0;channel<2;channel++)
+    channels[channel].set(chunks[block][channel],block*BLOCK);
+  return channels;
+}
 
 function verifyNoteSnapshotsAndLiveEngine2(){
-  const baseline=makeHarness(),changed=makeHarness();
+  const baseline=makeHarness(),changed=makeHarness(),omitted=makeHarness();
   try{
-    prepareGrand(baseline);prepareGrand(changed);exportsReady(baseline);exportsReady(changed);
-    const initial={piano_hammer_hardness:.25,piano_hammer_noise:.12,
-      piano_string_unison:.2,piano_inharmonicity:.1};
+    prepareGrand(baseline);prepareGrand(changed);prepareGrand(omitted);
+    for(const h of [baseline,changed,omitted])exportsReady(h);
+    const oldValues={piano_hammer_hardness:.15,piano_hammer_noise:.25,
+      piano_string_unison:.35,piano_inharmonicity:.45};
+    const initial={piano_hammer_hardness:.85,piano_hammer_noise:.75,
+      piano_string_unison:.65,piano_inharmonicity:.55};
+    setMany(baseline,initial);
+    setMany(changed,oldValues);
+    setMany(omitted,oldValues);
     const event={kind:1,noteId:101,pitch:60,velocity:.82,offset:0};
-    sameAudio(baseline.process(BLOCK,{params:parameterEvents(baseline,initial),events:[event]})[0],
-      changed.process(BLOCK,{params:parameterEvents(changed,initial),events:[event]})[0],
+    const baselineAudio=baseline.process(BLOCK,{events:[event]})[0];
+    const changedAudio=changed.process(BLOCK,{params:parameterEvents(changed,initial),events:[event]})[0];
+    const omittedAudio=omitted.process(BLOCK,{events:[event]})[0];
+    sameAudio(baselineAudio,changedAudio,
       'same-offset parameter and note ordering');
+    differentAudio(baselineAudio,omittedAudio,
+      'negative control without the same-offset parameter event must not match the NEW baseline');
     for(const h of [baseline,changed]){
       const observed=snapshot(h,101);
       initialOrderCheck(observed,initial,'note-on snapshot');
     }
+    initialOrderCheck(snapshot(omitted,101),oldValues,'omitted-event negative-control snapshot');
     for(const [name,value] of Object.entries(initial))
       near(requestedParameterNormalized(changed,name),
         normalize(paramDef(changed.descriptor,name),value),
@@ -93,6 +131,10 @@ function verifyNoteSnapshotsAndLiveEngine2(){
       piano_string_unison:.8,piano_inharmonicity:.75};
     setMany(changed,updated);
     initialOrderCheck(snapshot(changed,101),initial,'active note must retain its snapshot');
+    for(const [name,value] of Object.entries(updated))
+      near(requestedParameterNormalized(changed,name),
+        normalize(paramDef(changed.descriptor,name),value),
+        `${name} updated requested value remains visible during the prepared voice`);
     sameAudio(baseline.process(BLOCK,{} )[0],changed.process(BLOCK,{})[0],
       'engine-9 output must ignore live changes to snapshotted controls');
     noteOn(changed,102,67);
@@ -122,22 +164,72 @@ function verifyNoteSnapshotsAndLiveEngine2(){
       setMany(steal,stolenInto);noteOn(steal,302,65);
       initialOrderCheck(snapshot(steal,302),stolenInto,'voice-steal replacement snapshot');
     }finally{steal.close();}
-  }finally{baseline.close();changed.close();}
+  }finally{baseline.close();changed.close();omitted.close();}
 
-  const reference=makeHarness(),live=makeHarness();
-  try{
-    for(const h of [reference,live]){
+  const engine2ControlValues=[
+    ['piano_hammer_hardness',.15,.85],['piano_hammer_noise',.15,.85],
+    ['piano_string_unison',.15,.85],['piano_inharmonicity',.15,.85],
+    ['piano_soundboard_size',.15,.85]
+  ];
+  const renderEngine2=(name,initialValue,updatedValue)=>{
+    const h=makeHarness();
+    try{
       h.applyPreset('soft_piano');
-      setMany(h,{engine_model:'piano',voice_drift:0,chorus_mix:0,oversample:'x1'});
-      noteOn(h,501,60);
-    }
-    setMany(live,{piano_hammer_hardness:.95,piano_hammer_noise:.95,
-      piano_string_unison:.95,piano_inharmonicity:.95});
-    const a=reference.process(BLOCK,{})[0],b=live.process(BLOCK,{})[0];
-    let difference=0;
-    for(let c=0;c<2;c++)for(let i=0;i<BLOCK;i++)difference=Math.max(difference,Math.abs(a[c][i]-b[c][i]));
-    check(difference>1e-8,`engine-2 controls must remain live (max difference ${difference})`);
-  }finally{reference.close();live.close();}
+      setMany(h,{engine_model:'piano',voice_drift:0,voice_lfo_spread:0,
+        voice_age_motion:0,voice_timbre_spread:0,voice_pan_spread:0,
+        chorus_mix:0,oversample:'x1'});
+      h.setPlain(name,initialValue);noteOn(h,501,60);
+      for(let i=0;i<4;i++)h.process(BLOCK,{});
+      h.setPlain(name,updatedValue);
+      return collectTrailingAudio(h,96);
+    }finally{h.close();}
+  };
+  for(const [name,oldValue,newValue] of engine2ControlValues){
+    const baseline=renderEngine2(name,oldValue,oldValue);
+    sameAudio(baseline,renderEngine2(name,oldValue,oldValue),
+      `engine-2 ${name} baseline stream is deterministic`);
+    differentAudio(baseline,renderEngine2(name,oldValue,newValue),
+      `engine-2 ${name} independently changes an already-active matched stream`);
+  }
+
+  const renderEngine9Live=(name,initialValue,updatedValue)=>{
+    const h=makeHarness();
+    try{
+      prepareGrand(h);h.setPlain(name,initialValue);
+      h.process(BLOCK,{events:[
+        {kind:1,noteId:801,pitch:48,velocity:.76,offset:0},
+        {kind:1,noteId:802,pitch:60,velocity:.82,offset:0},
+        {kind:1,noteId:803,pitch:64,velocity:.7,offset:0}]});
+      for(let i=0;i<48;i++)h.process(BLOCK,{});
+      h.setPlain(name,updatedValue);
+      return collectTrailingAudio(h,96);
+    }finally{h.close();}
+  };
+  for(const [name,oldValue,newValue] of [
+    ['piano_string_damping',.1,.9],['piano_soundboard_mix',0,.95],
+    ['piano_sympathetic',0,.95],['piano_stereo_width',.05,.95]]){
+    const baseline=renderEngine9Live(name,oldValue,oldValue);
+    sameAudio(baseline,renderEngine9Live(name,oldValue,oldValue),
+      `engine-9 ${name} matched active-note stream is deterministic`);
+    differentAudio(baseline,renderEngine9Live(name,oldValue,newValue),
+      `engine-9 ${name} changes an already-active matched stream`);
+  }
+
+  const renderPedalTail=(name,value)=>{
+    const h=makeHarness();
+    try{
+      prepareGrand(h);h.setPlain('amp_release',.015);noteOn(h,811,60);noteOn(h,812,64);
+      h.setPlain(name,value);
+      h.process(BLOCK,{events:[
+        {kind:2,noteId:811,pitch:60,velocity:0,offset:0},
+        {kind:2,noteId:812,pitch:64,velocity:0,offset:0}]});
+      return collectTrailingAudio(h,96);
+    }finally{h.close();}
+  };
+  for(const name of ['sustain_pedal','sostenuto_pedal']){
+    const released=renderPedalTail(name,false),held=renderPedalTail(name,true);
+    differentAudio(released,held,`engine-9 ${name} independently changes the matched note-off tail`);
+  }
 }
 
 function initialOrderCheck(actual,expected,label){
@@ -164,8 +256,23 @@ function verifyBoardLifecycle(){
     h.setPlain('amp_release',.01);
     const original={piano_hammer_hardness:.25,piano_hammer_noise:.12,
       piano_string_unison:.2,piano_inharmonicity:.1};
+    setMany(h,original);h.setPlain('amp_release',.01);
+    near(requestedParameterNormalized(h,'piano_soundboard_size'),
+      normalize(paramDef(h.descriptor,'piano_soundboard_size'),.72),
+      'same-profile preset publishes its requested board-size value');
+    h.setPlain('piano_soundboard_size',.22);
+    const sameProfileProgramList=h.descriptor.program_lists.find(list=>list.programs.some(program=>program.name==='concert_grand'));
+    const sameProfileProgram=sameProfileProgramList.programs.find(program=>program.name==='concert_grand');
+    h._controlMutation(21,{program_list_id:Number(sameProfileProgramList.id),
+      program_id:Number(sameProfileProgram.id)>>>0});
+    near(requestedParameterNormalized(h,'piano_soundboard_size'),
+      normalize(paramDef(h.descriptor,'piano_soundboard_size'),.72),
+      'same-profile program reload updates requested board-size readback');
     setMany(h,original);
     h.setPlain('piano_soundboard_size',.22);
+    near(requestedParameterNormalized(h,'piano_soundboard_size'),
+      normalize(paramDef(h.descriptor,'piano_soundboard_size'),.22),
+      'pending same-profile request is visible while grand voice remains active');
     near(life(h,2),initialClear,'same-profile preset preserves active shared state');
     near(life(h,1),initialEffective,'same-profile preset defers board-size commit');
     initialOrderCheck(snapshot(h,601),original,'same-profile preset leaves active note snapshots unchanged');
@@ -193,8 +300,8 @@ function verifyBoardLifecycle(){
     initialOrderCheck(snapshot(h,602),original,'second release-stage note retains snapshots');
     initialOrderCheck(snapshot(h,603),heldUpdate,'third release-stage note retains snapshots');
     let elapsed=0;
-    while(life(h,4)>0&&elapsed<48000){h.process(BLOCK,{});elapsed+=BLOCK;}
-    check(life(h,4)===0,'released grand voices must become idle before commit');
+    while(life(h,4)>0&&elapsed<480000){h.process(BLOCK,{});elapsed+=BLOCK;}
+    check(life(h,4)===0,`released grand voices must become idle before commit (active=${life(h,4)}, frames=${elapsed})`);
     const beforeIdleNote={clear:life(h,2),commits:life(h,3)};
     noteOn(h,604,76);
     near(life(h,1),.31,'first note after idle commits the requested board size');
@@ -215,6 +322,87 @@ function verifyBoardLifecycle(){
     noteOn(h,605,60);
     near(life(h,2),beforeSameSizeNote,'same-size note preparation preserves shared state');
   }finally{h.close();}
+
+  verifySostenutoOnlyBoardDeferral();
+  verifyRevertedBoardRequestDoesNotCommit();
+  verifyPendingBoardSurvivesStealAndLegato();
+}
+
+function drainUntilGrandIdle(h,label){
+  let elapsed=0;
+  while(life(h,4)>0&&elapsed<480000){h.process(BLOCK,{});elapsed+=BLOCK;}
+  check(life(h,4)===0,`${label}: voices reach idle (active=${life(h,4)}, frames=${elapsed})`);
+}
+function verifySostenutoOnlyBoardDeferral(){
+  const h=makeHarness();
+  try{
+    prepareGrand(h);noteOn(h,621,60);h.setPlain('sostenuto_pedal',true);
+    const before={effective:life(h,1),clear:life(h,2),commits:life(h,3)};
+    h.setPlain('piano_soundboard_size',.28);noteOff(h,621,60);
+    check(life(h,4)>0,'sostenuto-only note remains active after note-off');
+    near(life(h,1),before.effective,'sostenuto-only held voice defers requested board size');
+    near(life(h,2),before.clear,'sostenuto-only held voice preserves board state');
+    near(life(h,3),before.commits,'sostenuto-only held voice creates no commit');
+    h.setPlain('sostenuto_pedal',false);drainUntilGrandIdle(h,'sostenuto-only release');
+    noteOn(h,622,67);
+    near(life(h,1),.28,'first note after sostenuto-held voice idle commits board size');
+    near(life(h,2),before.clear+1,'sostenuto-held pending size clears once at boundary');
+    near(life(h,3),before.commits+1,'sostenuto-held pending size commits once at boundary');
+  }finally{h.close();}
+}
+function verifyRevertedBoardRequestDoesNotCommit(){
+  const h=makeHarness();
+  try{
+    prepareGrand(h);noteOn(h,631,60);
+    const before={effective:life(h,1),clear:life(h,2),commits:life(h,3)};
+    h.setPlain('piano_soundboard_size',.22);h.setPlain('piano_soundboard_size',.65);
+    near(requestedParameterNormalized(h,'piano_soundboard_size'),
+      normalize(paramDef(h.descriptor,'piano_soundboard_size'),.65),
+      'reverted board-size request is visible');
+    noteOff(h,631,60);drainUntilGrandIdle(h,'reverted board request');
+    const idle={clear:life(h,2),commits:life(h,3)};
+    near(life(h,1),before.effective,'reverted board request preserves effective size');
+    near(idle.clear,before.clear,'reverted board request does not clear shared state at idle');
+    near(idle.commits,before.commits,'reverted board request does not create a commit at idle');
+    noteOn(h,632,67);
+    near(life(h,1),before.effective,'same-size next note keeps the effective size');
+    near(life(h,2),idle.clear,'same-size next note preserves shared state');
+    near(life(h,3),idle.commits,'same-size next note does not create a commit');
+  }finally{h.close();}
+}
+function verifyPendingBoardSurvivesStealAndLegato(){
+  const steal=makeHarness();
+  try{
+    prepareGrand(steal);steal.setPlain('polyphony_limit',1);noteOn(steal,641,60);
+    const before={effective:life(steal,1),clear:life(steal,2),commits:life(steal,3)};
+    steal.setPlain('piano_soundboard_size',.33);noteOn(steal,642,65);
+    check(life(steal,4)>0,'voice-steal replacement remains active');
+    near(life(steal,1),before.effective,'voice steal preserves effective board size');
+    near(life(steal,2),before.clear,'voice steal preserves pending shared board state');
+    near(life(steal,3),before.commits,'voice steal does not commit pending board size');
+    noteOff(steal,642,65);drainUntilGrandIdle(steal,'voice-steal release');noteOn(steal,643,69);
+    near(life(steal,1),.33,'pending board size commits after voice-steal voice becomes idle');
+    near(life(steal,2),before.clear+1,'voice-steal pending size clears once at boundary');
+    near(life(steal,3),before.commits+1,'voice-steal pending size commits once at boundary');
+  }finally{steal.close();}
+  const legato=makeHarness();
+  try{
+    prepareGrand(legato);legato.setPlain('voice_mode','legato');noteOn(legato,651,60);
+    const before={effective:life(legato,1),clear:life(legato,2),commits:life(legato,3)};
+    legato.setPlain('piano_soundboard_size',.36);noteOn(legato,652,64);
+    near(life(legato,1),before.effective,'non-retrigger legato defers pending board size');
+    near(life(legato,2),before.clear,'non-retrigger legato preserves board tail');
+    near(life(legato,3),before.commits,'non-retrigger legato does not commit size');
+    legato.setPlain('legato_retrigger',true);noteOn(legato,653,67);
+    near(life(legato,1),before.effective,'retriggered legato defers pending board size');
+    near(life(legato,2),before.clear,'retriggered legato preserves board tail');
+    near(life(legato,3),before.commits,'retriggered legato does not commit size');
+    noteOff(legato,653,67);noteOff(legato,652,64);noteOff(legato,651,60);
+    drainUntilGrandIdle(legato,'legato release');noteOn(legato,654,71);
+    near(life(legato,1),.36,'pending legato board size commits at next valid boundary');
+    near(life(legato,2),before.clear+1,'legato pending size clears once at boundary');
+    near(life(legato,3),before.commits+1,'legato pending size commits once at boundary');
+  }finally{legato.close();}
 }
 
 function verifyProfileAndProgramTransitions(){
@@ -222,6 +410,9 @@ function verifyProfileAndProgramTransitions(){
   try{
     prepareGrand(h);exportsReady(h);noteOn(h,701,60);
     h.setPlain('piano_soundboard_size',.37);
+    near(requestedParameterNormalized(h,'piano_soundboard_size'),
+      normalize(paramDef(h.descriptor,'piano_soundboard_size'),.37),
+      'pending profile-transition board size remains readable');
     const before={clear:life(h,2),commits:life(h,3)};
     check((h.e.soraoto_supersynth_grand_lifecycle_test_profile_transition(0)|0)===0,
       'guard-only synthetic profile identity transition succeeds');
@@ -258,6 +449,19 @@ function verifyProfileAndProgramTransitions(){
       'program load returns the engine to the concert grand model');
     initialOrderCheck(snapshot(h,702),beforeProgramSnapshot,
       'return program load leaves the active grand note snapshot unchanged');
+    h.setPlain('amp_release',.01);
+    const beforeReturnedRequest={effective:life(h,1),clear:life(h,2),commits:life(h,3)};
+    h.setPlain('piano_soundboard_size',.41);
+    near(requestedParameterNormalized(h,'piano_soundboard_size'),
+      normalize(paramDef(h.descriptor,'piano_soundboard_size'),.41),
+      'returned grand program exposes its pending board-size request');
+    near(life(h,1),beforeReturnedRequest.effective,'program return leaves effective board size pending');
+    near(life(h,2),beforeReturnedRequest.clear,'program return preserves active shared board tail');
+    near(life(h,3),beforeReturnedRequest.commits,'program return does not commit with active voice');
+    noteOff(h,702,62);drainUntilGrandIdle(h,'program-return note release');noteOn(h,703,69);
+    near(life(h,1),.41,'returned grand program commits pending size at next valid boundary');
+    near(life(h,2),beforeReturnedRequest.clear+1,'program-return size clears once at boundary');
+    near(life(h,3),beforeReturnedRequest.commits+1,'program-return size commits once at boundary');
   }finally{h.close();}
 }
 
