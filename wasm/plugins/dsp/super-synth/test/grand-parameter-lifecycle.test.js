@@ -1,6 +1,9 @@
 'use strict';
 
 const path=require('node:path');
+const fs=require('node:fs');
+const crypto=require('node:crypto');
+const zlib=require('node:zlib');
 const {PluginHarness,paramDef,normalize}=require('../../../../test/helpers/plugin-harness.cjs');
 
 const ROOT=path.resolve(__dirname,'../../../../../');
@@ -81,6 +84,39 @@ function differentAudio(a,b,message,minimum=1e-8){
   const difference=maximumAudioDifference(a,b);
   check(difference>minimum,`${message}: max difference ${difference}`);
 }
+function readEngine2PreLifecycleReference(){
+  const buildDir=process.env.SORAOTO_WASM_BUILD_DIR||path.join(ROOT,'build','wasm');
+  const mode=process.env.ISSUE7_ENGINE2_REFERENCE_MODE||
+    (path.basename(buildDir).toLowerCase().includes('scalar')?'scalar':'simd');
+  check(mode==='scalar'||mode==='simd',`unsupported engine-2 reference mode ${mode}`);
+  const stem=path.join(__dirname,'reference',`engine2-pre-lifecycle-${mode}`);
+  const manifest=JSON.parse(fs.readFileSync(`${stem}.json`,'utf8'));
+  const compressed=fs.readFileSync(`${stem}.f32le.gz`);
+  const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
+  check(manifest.mode===mode,`pre-lifecycle reference mode ${manifest.mode} does not match ${mode}`);
+  check(hash(compressed)===manifest.compressedSha256,`pre-lifecycle ${mode} compressed reference SHA mismatch`);
+  const samples=zlib.gunzipSync(compressed);
+  check(hash(samples)===manifest.uncompressedSha256,`pre-lifecycle ${mode} decoded reference SHA mismatch`);
+  const streams=new Map(manifest.streams.map(stream=>[`${stream.parameter}:${stream.case}`,stream]));
+  return {manifest,samples,streams};
+}
+function compareWithPreLifecycleEngine2(audio,reference,key){
+  const stream=reference.streams.get(key);
+  check(stream,`pre-lifecycle engine-2 stream missing: ${key}`);
+  check(audio[0].length===stream.frameCount&&audio[1].length===stream.frameCount,
+    `pre-lifecycle engine-2 frame count mismatch: ${key}`);
+  let maximum=0,sumSquares=0;
+  for(let frame=0;frame<stream.frameCount;frame++)for(let channel=0;channel<2;channel++){
+    const sampleOffset=(stream.offsetFrames+frame)*8+channel*4;
+    const expected=reference.samples.readFloatLE(sampleOffset);
+    const delta=Math.abs(audio[channel][frame]-expected);
+    maximum=Math.max(maximum,delta);sumSquares+=delta*delta;
+  }
+  const rms=Math.sqrt(sumSquares/(stream.frameCount*2));
+  check(maximum<=reference.manifest.numericalComparison.sameModeMaxAbsoluteTolerance,
+    `engine-2 ${key} differs from pre-lifecycle ${reference.manifest.mode} reference: max=${maximum}, rms=${rms}`);
+  return {maximum,rms};
+}
 function collectActiveNoteAudio(h,noteId,pitch,additionalBlocks=159){
   const chunks=[noteOn(h,noteId,pitch)];
   for(let block=0;block<additionalBlocks;block++)chunks.push(h.process(BLOCK,{})[0]);
@@ -100,6 +136,8 @@ function collectTrailingAudio(h,blocks){
 
 function verifyNoteSnapshotsAndLiveEngine2(){
   const baseline=makeHarness(),changed=makeHarness(),omitted=makeHarness();
+  const engine2Reference=readEngine2PreLifecycleReference();
+  const engine2ReferenceResults=[];
   try{
     prepareGrand(baseline);prepareGrand(changed);prepareGrand(omitted);
     for(const h of [baseline,changed,omitted])exportsReady(h);
@@ -186,9 +224,14 @@ function verifyNoteSnapshotsAndLiveEngine2(){
   };
   for(const [name,oldValue,newValue] of engine2ControlValues){
     const baseline=renderEngine2(name,oldValue,oldValue);
+    engine2ReferenceResults.push({stream:`${name}:unchanged`,
+      ...compareWithPreLifecycleEngine2(baseline,engine2Reference,`${name}:unchanged`)});
     sameAudio(baseline,renderEngine2(name,oldValue,oldValue),
       `engine-2 ${name} baseline stream is deterministic`);
-    differentAudio(baseline,renderEngine2(name,oldValue,newValue),
+    const changed=renderEngine2(name,oldValue,newValue);
+    engine2ReferenceResults.push({stream:`${name}:changed`,
+      ...compareWithPreLifecycleEngine2(changed,engine2Reference,`${name}:changed`)});
+    differentAudio(baseline,changed,
       `engine-2 ${name} independently changes an already-active matched stream`);
   }
 
@@ -230,6 +273,10 @@ function verifyNoteSnapshotsAndLiveEngine2(){
     const released=renderPedalTail(name,false),held=renderPedalTail(name,true);
     differentAudio(released,held,`engine-9 ${name} independently changes the matched note-off tail`);
   }
+  process.stdout.write(`ENGINE2_PRE_LIFECYCLE_PARITY ${JSON.stringify({mode:engine2Reference.manifest.mode,
+    referenceWasmSha256:engine2Reference.manifest.wasmSha256,
+    tolerance:engine2Reference.manifest.numericalComparison.sameModeMaxAbsoluteTolerance,
+    results:engine2ReferenceResults})}\n`);
 }
 
 function initialOrderCheck(actual,expected,label){
@@ -252,7 +299,17 @@ function verifyBoardLifecycle(){
     near(life(h,2),initialClear,'size request does not clear shared state');
     near(life(h,3),initialCommits,'size request does not commit while active');
 
+    const beforeSameProfilePreset={effective:life(h,1),clear:life(h,2),commits:life(h,3)};
     h.applyPreset('concert_grand');
+    near(requestedParameterNormalized(h,'piano_soundboard_size'),
+      normalize(paramDef(h.descriptor,'piano_soundboard_size'),.72),
+      'same-profile preset immediately publishes its requested board size');
+    near(life(h,1),beforeSameProfilePreset.effective,
+      'same-profile preset immediately preserves effective board size');
+    near(life(h,2),beforeSameProfilePreset.clear,
+      'same-profile preset immediately preserves shared board state');
+    near(life(h,3),beforeSameProfilePreset.commits,
+      'same-profile preset immediately defers board-size commit');
     h.setPlain('amp_release',.01);
     const original={piano_hammer_hardness:.25,piano_hammer_noise:.12,
       piano_string_unison:.2,piano_inharmonicity:.1};
@@ -263,11 +320,18 @@ function verifyBoardLifecycle(){
     h.setPlain('piano_soundboard_size',.22);
     const sameProfileProgramList=h.descriptor.program_lists.find(list=>list.programs.some(program=>program.name==='concert_grand'));
     const sameProfileProgram=sameProfileProgramList.programs.find(program=>program.name==='concert_grand');
+    const beforeSameProfileProgram={effective:life(h,1),clear:life(h,2),commits:life(h,3)};
     h._controlMutation(21,{program_list_id:Number(sameProfileProgramList.id),
       program_id:Number(sameProfileProgram.id)>>>0});
     near(requestedParameterNormalized(h,'piano_soundboard_size'),
       normalize(paramDef(h.descriptor,'piano_soundboard_size'),.72),
-      'same-profile program reload updates requested board-size readback');
+      'same-profile program immediately updates requested board-size readback');
+    near(life(h,1),beforeSameProfileProgram.effective,
+      'same-profile program immediately preserves effective board size');
+    near(life(h,2),beforeSameProfileProgram.clear,
+      'same-profile program immediately preserves shared board state');
+    near(life(h,3),beforeSameProfileProgram.commits,
+      'same-profile program immediately defers board-size commit');
     setMany(h,original);
     h.setPlain('piano_soundboard_size',.22);
     near(requestedParameterNormalized(h,'piano_soundboard_size'),
@@ -332,18 +396,32 @@ function drainUntilGrandIdle(h,label){
   let elapsed=0;
   while(life(h,4)>0&&elapsed<480000){h.process(BLOCK,{});elapsed+=BLOCK;}
   check(life(h,4)===0,`${label}: voices reach idle (active=${life(h,4)}, frames=${elapsed})`);
+  return elapsed;
 }
 function verifySostenutoOnlyBoardDeferral(){
+  const unpedaled=makeHarness();
+  let matchedUnpedaledIdleFrames;
+  try{
+    prepareGrand(unpedaled);noteOn(unpedaled,620,60);noteOff(unpedaled,620,60);
+    matchedUnpedaledIdleFrames=drainUntilGrandIdle(unpedaled,'matched unpedaled release');
+  }finally{unpedaled.close();}
+
   const h=makeHarness();
   try{
     prepareGrand(h);noteOn(h,621,60);h.setPlain('sostenuto_pedal',true);
     const before={effective:life(h,1),clear:life(h,2),commits:life(h,3)};
     h.setPlain('piano_soundboard_size',.28);noteOff(h,621,60);
     check(life(h,4)>0,'sostenuto-only note remains active after note-off');
+    for(let elapsed=0;elapsed<matchedUnpedaledIdleFrames;elapsed+=BLOCK)h.process(BLOCK,{});
+    check(life(h,4)>0,
+      'sostenuto-only note remains active after the matched unpedaled release has reached idle');
     near(life(h,1),before.effective,'sostenuto-only held voice defers requested board size');
     near(life(h,2),before.clear,'sostenuto-only held voice preserves board state');
     near(life(h,3),before.commits,'sostenuto-only held voice creates no commit');
-    h.setPlain('sostenuto_pedal',false);drainUntilGrandIdle(h,'sostenuto-only release');
+    h.setPlain('sostenuto_pedal',false);
+    near(life(h,2),before.clear,'pedal release does not clear before the held voice becomes idle');
+    near(life(h,3),before.commits,'pedal release does not commit before the held voice becomes idle');
+    drainUntilGrandIdle(h,'sostenuto-only release');
     noteOn(h,622,67);
     near(life(h,1),.28,'first note after sostenuto-held voice idle commits board size');
     near(life(h,2),before.clear+1,'sostenuto-held pending size clears once at boundary');
@@ -437,16 +515,24 @@ function verifyProfileAndProgramTransitions(){
     const loadProgram=name=>h._controlMutation(21,{
       program_list_id:Number(programList.id),program_id:Number(programByName(name).id)>>>0
     });
+    const beforeAcidBassLoad={effective:life(h,1),clear:life(h,2),commits:life(h,3)};
     loadProgram('acid_bass');
     near(requestedParameterNormalized(h,'engine_model'),
       normalize(paramDef(h.descriptor,'engine_model'),'wavetable'),
       'program load switches the engine to the acid bass model');
+    near(life(h,1),beforeAcidBassLoad.effective,'acid-bass program load immediately preserves effective board size');
+    near(life(h,2),beforeAcidBassLoad.clear,'acid-bass program load immediately preserves board state');
+    near(life(h,3),beforeAcidBassLoad.commits,'acid-bass program load immediately preserves commit count');
     initialOrderCheck(snapshot(h,702),beforeProgramSnapshot,
       'program load leaves the active grand note snapshot unchanged');
+    const beforeGrandProgramLoad={effective:life(h,1),clear:life(h,2),commits:life(h,3)};
     loadProgram('concert_grand');
     near(requestedParameterNormalized(h,'engine_model'),
       normalize(paramDef(h.descriptor,'engine_model'),'concert_grand'),
       'program load returns the engine to the concert grand model');
+    near(life(h,1),beforeGrandProgramLoad.effective,'concert-grand program load immediately preserves effective board size');
+    near(life(h,2),beforeGrandProgramLoad.clear,'concert-grand program load immediately preserves board state');
+    near(life(h,3),beforeGrandProgramLoad.commits,'concert-grand program load immediately preserves commit count');
     initialOrderCheck(snapshot(h,702),beforeProgramSnapshot,
       'return program load leaves the active grand note snapshot unchanged');
     h.setPlain('amp_release',.01);

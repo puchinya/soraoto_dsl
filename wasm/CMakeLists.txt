@@ -131,6 +131,9 @@ if(BUILD_TESTING AND SORAOTO_NODE_EXECUTABLE)
   add_test(NAME wasm.dsp.super-synth.salamander-pitch-detector
     COMMAND "${SORAOTO_NODE_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/tools/salamander-metrics.test.cjs")
+  add_test(NAME wasm.dsp.super-synth.issue7-physical-model-diagnostics-core
+    COMMAND "${SORAOTO_NODE_EXECUTABLE}" --test
+      "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/tools/issue7-physical-model-diagnostics-core.test.cjs")
   set(SORAOTO_STAGE3E_EVIDENCE_TESTS
     durable-evidence.test.cjs
     capture-supersynth-stage3e-matrix.test.cjs

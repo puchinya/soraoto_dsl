@@ -11,6 +11,7 @@ const contactCore=require('./issue7-contact-loss-v1-core.cjs');
 const offline=require('./issue7-physical-root-cause-offline-v1-core.cjs');
 const loss=require('./physical-fit-v4-loss.cjs');
 const features=require('./analyze-issue7-physical-identification.cjs');
+const diagnostics=require('./issue7-physical-model-diagnostics-core.cjs');
 
 const root=runner.ROOT;
 const home=os.homedir();
@@ -26,39 +27,6 @@ function assert(condition,code){if(!condition)throw new Error(code);}
 function mean(values){
   assert(values.length>0&&values.every(Number.isFinite),'BLOCKED_HISTORY_ANALYSIS_EMPTY_OR_NONFINITE');
   return values.reduce((sum,value)=>sum+value,0)/values.length;
-}
-function windowEnergy(audio,origin=0){
-  const rate=audio.sampleRate;
-  assert(rate===48000,'BLOCKED_HISTORY_ANALYSIS_SAMPLE_RATE');
-  return windows.map(([startMs,endMs])=>{
-    const start=Math.max(0,origin+Math.floor(startMs*rate/1000));
-    const end=Math.min(audio.left.length,origin+Math.floor(endMs*rate/1000));
-    assert(end>start,'BLOCKED_HISTORY_ANALYSIS_ENERGY_WINDOW');
-    let sumSquares=0;
-    for(let i=start;i<end;i++)sumSquares+=audio.left[i]*audio.left[i]+audio.right[i]*audio.right[i];
-    const frameCount=end-start,meanSquare=sumSquares/(2*frameCount);
-    return {startMs,endMs,frameCount,sumSquares,meanSquare,
-      rmsDbfs:20*Math.log10(Math.max(Math.sqrt(meanSquare),1e-12))};
-  });
-}
-function linearFitDbPerSecond(power,times){
-  assert(power.length===times.length&&power.length>=3,'BLOCKED_HISTORY_ANALYSIS_DECAY_WINDOW');
-  const valuesDb=power.map(value=>10*Math.log10(Math.max(value,1e-30)));
-  const tMean=mean(times),vMean=mean(valuesDb);
-  let numerator=0,denominator=0;
-  for(let i=0;i<times.length;i++){
-    numerator+=(times[i]-tMean)*(valuesDb[i]-vMean);
-    denominator+=(times[i]-tMean)**2;
-  }
-  assert(denominator>0,'BLOCKED_HISTORY_ANALYSIS_DECAY_WINDOW');
-  const slope=numerator/denominator,intercept=vMean-slope*tMean;
-  const residuals=valuesDb.map((value,index)=>value-(intercept+slope*times[index]));
-  const residualRms=Math.sqrt(residuals.reduce((sum,value)=>sum+value*value,0)/power.length);
-  const standardError=Math.sqrt(residuals.reduce((sum,value)=>sum+value*value,0)/
-    Math.max(1,power.length-2)/denominator);
-  return {slopeDbPerSecond:slope,interceptDb:intercept,residualRmsDb:residualRms,
-    slopeStandardErrorDbPerSecond:standardError,
-    slope95Percent:[slope-1.96*standardError,slope+1.96*standardError],sampleCount:power.length};
 }
 function frameRms(audio){
   const count=Math.floor((audio.left.length-ONSET_FRAME)/ONSET_HOP)+1,values=[];
@@ -96,25 +64,34 @@ function onsetWindowRows(reference,model,referenceOnset,modelOnset,gainDb,refere
   const modelShift=Math.round(modelShiftMs*model.sampleRate/1000);
   const refOrigin=Math.max(0,referenceOnset.acousticIndex+referenceShift);
   const modelOrigin=Math.max(0,modelOnset.acousticIndex+modelShift);
-  const refRows=windowEnergy(reference,refOrigin),modelRows=windowEnergy(model,modelOrigin);
-  return refRows.map((ref,index)=>({startMs:ref.startMs,endMs:ref.endMs,
-    referenceRmsDbfs:ref.rmsDbfs,modelRmsDbfs:modelRows[index].rmsDbfs,
-    sharedGainAdjustedModelRmsDbfs:modelRows[index].rmsDbfs+gainDb,
-    modelMinusReferenceDb:modelRows[index].rmsDbfs+gainDb-ref.rmsDbfs}));
+  return diagnostics.pairedWindowEnergy(reference,model,windows,refOrigin,modelOrigin)
+    .map(row=>({startMs:row.startMs,endMs:row.endMs,
+      referenceRmsDbfs:row.reference.rmsDbfs,modelRmsDbfs:row.model.rmsDbfs,
+      sharedGainAdjustedModelRmsDbfs:row.model.rmsDbfs+gainDb,
+      modelMinusReferenceDb:row.model.rmsDbfs+gainDb-row.reference.rmsDbfs,
+      requestedFrameCount:row.requestedFrameCount,
+      referenceAvailableFrames:row.referenceAvailableFrames,
+      modelAvailableFrames:row.modelAvailableFrames,comparedFrameCount:row.comparedFrameCount,
+      coverage:row.coverage,complete:row.complete}));
 }
 function onsetAttribution(reference,model,gainDb){
   const referenceOnset=onsetSummary(reference,'UNKNOWN_REFERENCE_NOTE_ON');
   const modelOnset=onsetSummary(model,0);
-  const rawReference=windowEnergy(reference),rawModel=windowEnergy(model);
-  const raw=rawReference.map((ref,index)=>({startMs:ref.startMs,endMs:ref.endMs,
-    referenceRmsDbfs:ref.rmsDbfs,modelRmsDbfs:rawModel[index].rmsDbfs,
-    sharedGainAdjustedModelRmsDbfs:rawModel[index].rmsDbfs+gainDb,
-    modelMinusReferenceDb:rawModel[index].rmsDbfs+gainDb-ref.rmsDbfs}));
+  const raw=diagnostics.pairedWindowEnergy(reference,model,windows)
+    .map(row=>({startMs:row.startMs,endMs:row.endMs,
+      referenceRmsDbfs:row.reference.rmsDbfs,modelRmsDbfs:row.model.rmsDbfs,
+      sharedGainAdjustedModelRmsDbfs:row.model.rmsDbfs+gainDb,
+      modelMinusReferenceDb:row.model.rmsDbfs+gainDb-row.reference.rmsDbfs,
+      requestedFrameCount:row.requestedFrameCount,
+      referenceAvailableFrames:row.referenceAvailableFrames,
+      modelAvailableFrames:row.modelAvailableFrames,comparedFrameCount:row.comparedFrameCount,
+      coverage:row.coverage,complete:row.complete}));
   const relative=onsetWindowRows(reference,model,referenceOnset,modelOnset,gainDb,0);
   const jitter=[[-1,0],[1,0],[0,-1],[0,1],[-1,1],[1,-1]].map(([referenceShiftMs,modelShiftMs])=>({
     referenceShiftMs,modelShiftMs,
     windows:onsetWindowRows(reference,model,referenceOnset,modelOnset,gainDb,referenceShiftMs,modelShiftMs)}));
   return {alignmentMethod:'independent common 1ms stereo-RMS detector; each signal origin is its first 36dB-below-peak frame; no loss-minimizing shift',
+    durationPolicy:'each reference/model window is compared for the same number of available frames; original available counts, common compared count, coverage, and completeness are exposed',
     detector:{frameSamples:ONSET_FRAME,hopSamples:ONSET_HOP,marginsDb:ONSET_MARGINS_DB,
       noiseRule:'threshold=min(0.8*globalPeak, max(globalPeak*10^(-marginDb/20), 1.5*20th-percentile initial 20ms frame RMS))',
       crossingRule:'first 1ms stereo-RMS frame at or above threshold'},
@@ -145,7 +122,9 @@ function channelPowerFrames(audio){
     for(let bin=1;bin<stereo.length;bin++)stereo[bin]=channels.left[frame][bin]+channels.right[frame][bin];
     channels.stereoPower.push(stereo);
   }
-  return {channels,binHz,frameCount:count,frameTimesSeconds:Array.from({length:count},(_,i)=>(i*hop+(size-1)/2)/audio.sampleRate)};
+  const frames=Array.from({length:count},(_,i)=>({startSample:i*hop,endSample:i*hop+size,
+    centerSample:i*hop+(size-1)/2,centerTimeSeconds:(i*hop+(size-1)/2)/audio.sampleRate}));
+  return {channels,binHz,frameCount:count,frames};
 }
 function localPeaks(power,firstBin,lastBin,binHz){
   const peaks=[];
@@ -169,56 +148,95 @@ function analyzePartialFamilies(audio,f0,onset){
     const outerLast=Math.min(stft.channels.left[0].length-2,Math.ceil((target+halfWidth*1.8)/stft.binHz));
     const rows={};
     for(const channel of ['left','right','stereoPower']){
-    const powers=[],noisePowers=[],snrDb=[],primaryHz=[],splitCounts=[];
-      let previousHz=target;
+      const powers=[],noisePowers=[],snrDb=[],primaryHz=[],splitCounts=[];
+      let previousHz=null,gapCount=0,reacquisitionCount=0;
       for(let frame=0;frame<stft.frameCount;frame++){
         const p=stft.channels[channel][frame];
         let signal=0;for(let bin=firstBin;bin<=lastBin;bin++)signal+=p[bin];
         const noise=[];for(let bin=outerFirst;bin<=outerLast;bin++)if(bin<firstBin||bin>lastBin)noise.push(p[bin]);
         const noiseDensity=median(noise)||1e-30,noisePower=noiseDensity*(lastBin-firstBin+1);
         const local=localPeaks(p,firstBin,lastBin,stft.binHz);
-        const tracked=local.length?local.reduce((best,item)=>Math.abs(item.frequencyHz-previousHz)<Math.abs(best.frequencyHz-previousHz)?item:best,local[0]):{frequencyHz:null,power:0};
-        if(tracked.frequencyHz!==null)previousHz=tracked.frequencyHz;
-        const validPeaks=local.filter(item=>local[0]&&item.power>=local[0].power*10**(-9/10));
+        const tracking=diagnostics.trackQualifiedPeak(local,previousHz,noisePower,6);
+        const tracked=tracking.selected;
+        if(tracked){if(tracking.reacquired)reacquisitionCount++;previousHz=tracking.nextPreviousHz;}
+        else{gapCount++;previousHz=null;}
+        const strongestQualified=tracking.qualifiedPeaks[0];
+        const validPeaks=strongestQualified?tracking.qualifiedPeaks.filter(item=>
+          item.power>=strongestQualified.power*10**(-9/10)):[];
         powers.push(signal);noisePowers.push(noisePower);snrDb.push(10*Math.log10(Math.max(signal,1e-30)/Math.max(noisePower,1e-30)));
-        primaryHz.push(tracked.frequencyHz);splitCounts.push(validPeaks.length);
+        primaryHz.push(tracked?.frequencyHz??null);splitCounts.push(validPeaks.length);
       }
-      const relativeTimes=stft.frameTimesSeconds.map(time=>time-onset.acousticIndex/audio.sampleRate);
+      const frameRows=stft.frames.map((frame,index)=>({
+        ...frame,time:frame.centerTimeSeconds-onset.acousticIndex/audio.sampleRate,
+        supportStartMs:(frame.startSample-onset.acousticIndex)*1000/audio.sampleRate,
+        supportEndMs:(frame.endSample-onset.acousticIndex)*1000/audio.sampleRate,
+        power:powers[index],noisePower:noisePowers[index],snr:snrDb[index],
+        frequencyHz:primaryHz[index],splitCount:splitCounts[index]}));
       const windowsResult={};
       for(const [name,startMs,endMs] of [['early',30,150],['late',150,450]]){
-        const candidates=relativeTimes.map((time,index)=>({time,power:powers[index],noisePower:noisePowers[index],
-          snr:snrDb[index],frequencyHz:primaryHz[index],splitCount:splitCounts[index]}))
-          .filter(row=>row.time>=startMs/1000&&row.time<endMs/1000);
+        const candidates=diagnostics.fullyContainedPostOnsetFrames(stft.frames,
+          onset.acousticIndex,audio.sampleRate,startMs,endMs)
+          .map(frame=>frameRows[Math.round(frame.startSample/PARTIAL_HOP)]);
         const good=candidates.filter(row=>row.snr>=6&&Number.isFinite(row.power));
         const coverage=candidates.length?good.length/candidates.length:0;
-        const fit=coverage>=0.6&&good.length>=5?linearFitDbPerSecond(good.map(row=>row.power),good.map(row=>row.time)):null;
+        const fit=coverage>=0.6&&good.length>=5?
+          diagnostics.fitBandPowerDecayConditionalOls(good.map(row=>row.power),good.map(row=>row.time)):null;
         windowsResult[name]={coverage,frameCount:candidates.length,resolvedFrameCount:good.length,
           medianSnrDb:median(candidates.map(row=>row.snr)),fitStatus:fit?'RESOLVED':'UNRESOLVED_LOW_SNR_OR_COVERAGE',fit,
           medianBandPowerDbfs:median(candidates.map(row=>10*Math.log10(Math.max(row.power,1e-30)))),
           medianNoiseFloorDbfs:median(candidates.map(row=>10*Math.log10(Math.max(row.noisePower,1e-30)))),
           medianAssignedPeakHz:median(good.map(row=>row.frequencyHz).filter(Number.isFinite)),
-          medianSplitPeakCount:median(good.map(row=>row.splitCount))};
+          medianSplitPeakCount:median(good.map(row=>row.splitCount)),
+          actualSupportStartEndMs:candidates.length?[
+            Math.min(...candidates.map(row=>row.supportStartMs)),
+            Math.max(...candidates.map(row=>row.supportEndMs))]:null};
       }
-      const all=relativeTimes.map((time,index)=>({time,snr:snrDb[index],frequencyHz:primaryHz[index],splitCount:splitCounts[index]}))
-        .filter(row=>row.time>=0.03&&row.time<=0.45&&row.snr>=6);
+      const earlyMarginSensitivity=[30,40,50].map(startMarginMs=>{
+        const candidates=diagnostics.fullyContainedPostOnsetFrames(stft.frames,
+          onset.acousticIndex,audio.sampleRate,startMarginMs,200)
+          .map(frame=>frameRows[Math.round(frame.startSample/PARTIAL_HOP)]);
+        const good=candidates.filter(row=>row.snr>=6&&Number.isFinite(row.power));
+        const coverage=candidates.length?good.length/candidates.length:0;
+        const fit=coverage>=0.6&&good.length>=5?
+          diagnostics.fitBandPowerDecayConditionalOls(good.map(row=>row.power),good.map(row=>row.time)):null;
+        return {startMarginMs,endMarginMs:200,frameCount:candidates.length,
+          resolvedFrameCount:good.length,coverage,
+          actualSupportStartEndMs:candidates.length?[
+            Math.min(...candidates.map(row=>row.supportStartMs)),
+            Math.max(...candidates.map(row=>row.supportEndMs))]:null,
+          fitStatus:fit?'RESOLVED':'UNRESOLVED_LOW_SNR_OR_COVERAGE',fit};
+      });
+      const all=frameRows.filter(row=>row.supportStartMs>=30&&row.supportEndMs<=450&&row.snr>=6);
       const assigned=all.map(row=>row.frequencyHz).filter(Number.isFinite);
       const sortedHz=[...assigned].sort((a,b)=>a-b);
       rows[channel]={earlyLate:windowsResult,medianSnrDb:median(all.map(row=>row.snr)),
-        coverage:relativeTimes.filter(time=>time>=0.03&&time<=0.45).length?
-          all.length/relativeTimes.filter(time=>time>=0.03&&time<=0.45).length:0,
+        postOnsetMarginSensitivity:earlyMarginSensitivity,
+        postOnsetCoverage:stft.frames.filter(frame=>frame.startSample>=onset.acousticIndex+
+          Math.floor(30*audio.sampleRate/1000)&&frame.endSample<=onset.acousticIndex+
+          Math.floor(450*audio.sampleRate/1000)).length?
+          all.length/stft.frames.filter(frame=>frame.startSample>=onset.acousticIndex+
+            Math.floor(30*audio.sampleRate/1000)&&frame.endSample<=onset.acousticIndex+
+            Math.floor(450*audio.sampleRate/1000)).length:0,
         medianAssignedPeakHz:median(assigned),trackedPeakBandwidth95To5Hz:sortedHz.length?
           sortedHz[Math.floor(.95*(sortedHz.length-1))]-sortedHz[Math.floor(.05*(sortedHz.length-1))]:null,
         medianSplitPeakCount:median(all.map(row=>row.splitCount)),
+        trackingGaps:gapCount,reacquisitionCount,
         unresolvedMeansNoReliableBandFit:true};
     }
     families.push({family:`H${harmonic}`,targetHz:target,assignedBandHz:[firstBin*stft.binHz,lastBin*stft.binHz],
-      assignedBandWidthHz:(lastBin-firstBin)*stft.binHz,peakTracking:'strongest local peak initially; nearest peak to prior frame thereafter; split peaks are local maxima >=9dB below family maximum',channels:rows});
+      assignedBandWidthHz:(lastBin-firstBin)*stft.binHz,
+      peakTracking:'strongest peak above the estimated noise floor by >=6dB on first frame and after gaps; nearest qualified peak while tracking; sub-noise peaks are gaps; split peaks are qualified local maxima >=9dB below the strongest qualified family peak',channels:rows});
   }
   return {sampleRate:audio.sampleRate,fftSize:PARTIAL_FFT_SIZE,hopSamples:PARTIAL_HOP,
     frequencyResolutionHz:stft.binHz,measuredF0Hz:f0,acousticOnsetIndex:onset.acousticIndex,
+    frameSupport:{startSampleOffset:0,endSampleOffsetExclusive:PARTIAL_FFT_SIZE,
+      durationMs:PARTIAL_FFT_SIZE*1000/audio.sampleRate,centerOffsetSamples:(PARTIAL_FFT_SIZE-1)/2},
     powerConstruction:'independent Hann STFT per channel; stereoPower sums left and right power spectra, never waveforms',
-    familyAssignment:'bands are centered at integer multiples of measured F0; strongest local peak starts the track and later frames follow the nearest peak; signal families are not asserted to be isolated physical modes',
-    fitUncertainty:'ordinary least-squares conditional standard error and nominal 95% slope interval; residual RMS is reported; interval does not include peak-family or onset-detector uncertainty',
+    familyAssignment:'bands are centered at integer multiples of measured F0; qualified peak tracks reacquire strongest-first after gaps; signal families are not asserted to be isolated physical modes',
+    decayMetric:'fixed harmonic family-band integrated power slope; it is not the decay slope of an individually tracked mode',
+    fitUncertainty:'conditional ordinary least-squares standard error and nominal 95% slope interval; overlapping STFT frames are not independent samples; residual RMS is reported; interval does not include peak-family or onset-detector uncertainty',
+    earlyPostOnsetMarginSensitivity:{startMarginsMs:[30,40,50],endMs:200,
+      fitWindow:'fully contained STFT support in [margin, 200ms] after each detected onset'},
     decayWindowsMs:{early:[30,150],late:[150,450]},minimumResolvedCoverage:.6,
     snrThresholdDb:6,families,unresolvedAboveNyquist:{firstFamily:`H${maxHarmonic+1}`,targetHz:(maxHarmonic+1)*f0,reason:'ABOVE_NYQUIST'}};
 }
@@ -281,7 +299,8 @@ for(const result of state.candidateResults){
     cells.push({pitch:call.cell.pitch,velocity:call.cell.velocity,
       wavSha256:call.audio.sha256,metadataSha256:call.metadata.sha256,
       official:summarizeOfficial(official),researchLoss,
-      absoluteWindowEnergy:{model:windowEnergy(model),reference:windowEnergy(reference.audio)},
+      absoluteWindowEnergy:{model:diagnostics.windowEnergy(model,windows),
+        reference:diagnostics.windowEnergy(reference.audio,windows)},
       onsetAttribution:onset,
       measuredFundamentalHz:{model:modelFeatures.f0Hz,reference:referenceFeatures.f0Hz},
       partialDecayAndSplitPeakAnalysis:partialDecay});
@@ -319,9 +338,9 @@ const report={schemaVersion:1,issue:7,purpose:'READ_ONLY_HISTORICAL_ANALYSIS',
     analysisWrites:0,analysisRenders:0,acousticCalls:0},
   reference:{archiveSha256:offline.ARCHIVE_SHA256,
     sourceManifestSha256:offline.P3_SOURCE_MANIFEST_SHA256,cellCount:references.length,sampleRate:48000},
-  analysis:{windowEnergy:'sum(left^2 + right^2) over 0-10, 10-30, 30-80, 80-200, 200-500 ms',
+  analysis:{windowEnergy:'sum(left^2 + right^2) over 0-10, 10-30, 30-80, 80-200, 200-500 ms; paired comparisons use equal available durations and report counts, coverage, and completeness',
     onsetDetector:'1ms stereo RMS, first crossing at thresholds 30/36/42dB below peak with 1.5x initial noise floor and a 0.8x peak ceiling; independent model/reference acoustic origin; independent +/-1ms origin jitter',
-    harmonicSpectrum:'Hann 4096, hop 512, independently transformed L/R power; stereo power sums channel powers; tracked local peak families, split peaks >=9dB below family maximum, per-window absolute noise floor/SNR/coverage; early 30-150ms and late 150-450ms post-onset fits require >=6dB SNR and >=60% coverage and report residuals/95% slope intervals; alpha=1,0.5,1.4',
+    harmonicSpectrum:'Hann 4096, hop 512, independently transformed L/R power; stereo power sums channel powers; 85.333ms frame support; onset-relative fit frames must lie wholly inside post-onset windows; strongest qualified peak is used initially and after gaps, sub-noise peaks are not tracked; split peaks >=9dB below strongest qualified peak; decay slope is integrated family-band power, not individual-mode decay; early fit 30-150ms plus a 30/40/50ms margin sensitivity ending at 200ms and late fit 150-450ms; conditional OLS intervals account for neither overlapping-frame dependence nor peak-family/onset uncertainty; alpha=1,0.5,1.4',
     alphaOneFamilyLoss:baseline.familyLoss,bestResearchAlpha:bestResearch.alpha,
     bestResearchFamilyLoss:bestResearch.familyLoss,
     bestResearchDeltaFromAlphaOne:bestResearch.familyLoss-baseline.familyLoss,
