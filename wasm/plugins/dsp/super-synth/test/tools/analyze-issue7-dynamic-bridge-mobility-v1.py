@@ -524,16 +524,32 @@ def roots_summary(model, prepared, candidate: dict, tuning: list[float], branch,
             pole["eigenBranchIndex"] = branch_index
             pole["realRootHzSeed"] = root_hz
             pole["matrixRelativeDelta"] = matrix_delta
-            require(pole["converged"], f"H{family['n']} lane {branch_index}: complex pole failed")
-            require(pole["characteristicResidual"] <= CHARACTERISTIC_TOLERANCE,
-                    f"H{family['n']} lane {branch_index}: characteristic residual too large")
-            require(matrix_delta <= MATRIX_TOLERANCE,
-                    f"H{family['n']} lane {branch_index}: independent matrix mismatch")
+            pole["resolved"] = (pole["converged"] and
+                                 pole["characteristicResidual"] <= CHARACTERISTIC_TOLERANCE and
+                                 matrix_delta <= MATRIX_TOLERANCE)
+            if not pole["resolved"]:
+                reasons = []
+                if not pole["converged"]:
+                    reasons.append("complex Newton solve did not converge")
+                if pole["characteristicResidual"] > CHARACTERISTIC_TOLERANCE:
+                    reasons.append("characteristic residual exceeds tolerance")
+                if matrix_delta > MATRIX_TOLERANCE:
+                    reasons.append("independent complex matrix delta exceeds tolerance")
+                pole["resolutionFailure"] = "; ".join(reasons)
+                pole["frequencyHz"] = None
+                pole["decayPerSecond"] = None
+                pole["Q"] = None
+                pole["poleRadius"] = None
+                pole["stable"] = None
             ordered_poles.append(pole)
             poles.append(pole)
         ambiguous_pairs = []
         for left_index, left_pole in enumerate(ordered_poles):
             for right_pole in ordered_poles[left_index + 1:]:
+                if not left_pole["resolved"] or not right_pole["resolved"]:
+                    ambiguous_pairs.append([left_pole["eigenBranchIndex"],
+                                            right_pole["eigenBranchIndex"]])
+                    continue
                 separation = math.hypot(
                     left_pole["frequencyRealHz"] - right_pole["frequencyRealHz"],
                     left_pole["frequencyImagHz"] - right_pole["frequencyImagHz"])
@@ -564,8 +580,11 @@ def roots_summary(model, prepared, candidate: dict, tuning: list[float], branch,
                 f"baseline does not match R13 roots: {baseline_delta} Hz")
     else:
         baseline_delta = None
-    all_observed_stable = all(item["stable"] for item in poles)
-    all_poles_paired = all(not family["ambiguousComplexPolePairs"] for family in root_rows)
+    all_poles_paired = all(not family["ambiguousComplexPolePairs"] and
+                           all(pole["resolved"] for pole in family["complexPoles"])
+                           for family in root_rows)
+    all_observed_stable = (all_poles_paired and
+                           all(item["stable"] is True for item in poles))
     return {"rootGridPoints": roots["gridPoints"],
             "rootGridConverged": roots["gridConverged"],
             "gridRootDeltaHz": roots["gridRootDeltaHz"],
@@ -609,6 +628,8 @@ def config_deltas(baseline: dict, candidate: dict) -> list[dict]:
         new_poles = {int(item["eigenBranchIndex"]): item for item in new["complexPoles"]}
         paired = (not old["ambiguousComplexPolePairs"] and
                   not new["ambiguousComplexPolePairs"] and set(old_poles) == set(new_poles))
+        paired = paired and all(item["resolved"] for item in list(old_poles.values()) +
+                                list(new_poles.values()))
         pole_deltas = []
         if paired:
             for branch_index in sorted(old_poles):
