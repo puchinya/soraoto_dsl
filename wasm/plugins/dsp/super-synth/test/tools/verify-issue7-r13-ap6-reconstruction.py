@@ -31,6 +31,10 @@ ARTIFACTS = {
 }
 ROOT_TOLERANCE_HZ = 1e-5
 SCORE_TOLERANCE_CENTS = 1e-6
+AP4_DEFAULT_PITCHES = (21, 36, 60, 84, 108)
+AP4_DEFAULT_RATES = (352800, 384000)
+AP4_DEFAULT_ID72 = (0.0, 0.5, 1.0)
+AP6_SELECTED_ROW_COUNT = 20
 
 
 def sha256_file(path: Path) -> str:
@@ -55,6 +59,50 @@ def close(actual: float, expected: float, tolerance: float, label: str) -> None:
 
 def config_key(row: dict) -> tuple[int, int, float]:
     return int(row["pitchMidi"]), int(row["internalRateHz"]), float(row["id72"])
+
+
+def expected_ap4_default_keys() -> set[tuple[int, int, float]]:
+    return {
+        (pitch, rate, id72)
+        for pitch in AP4_DEFAULT_PITCHES
+        for rate in AP4_DEFAULT_RATES
+        for id72 in AP4_DEFAULT_ID72
+    }
+
+
+def rows_by_unique_key(rows: list[dict], label: str) -> dict[tuple[int, int, float], dict]:
+    indexed = {}
+    for row in rows:
+        key = config_key(row)
+        require(key not in indexed, f"{label}: duplicate configuration key {key}")
+        indexed[key] = row
+    return indexed
+
+
+def validate_ap4_default_rows(rows: list[dict]) -> dict[tuple[int, int, float], dict]:
+    expected = expected_ap4_default_keys()
+    indexed = rows_by_unique_key(rows, "AP4 default-B rows")
+    require(set(indexed) == expected,
+            f"AP4 default-B Cartesian keys mismatch; missing={sorted(expected-set(indexed))}, "
+            f"extra={sorted(set(indexed)-expected)}")
+    return indexed
+
+
+def validate_comparison_csv_rows(
+        rows: list[dict], expected_keys: set[tuple[int, int, float]]) -> dict:
+    require(len(rows) == AP6_SELECTED_ROW_COUNT,
+            f"comparison CSV must contain {AP6_SELECTED_ROW_COUNT} rows, got {len(rows)}")
+    indexed = {}
+    for row in rows:
+        key = (int(row["pitchMidi"]), int(row["internalRateHz"]), float(row["id72"]))
+        require(key not in indexed, f"comparison CSV contains duplicate key {key}")
+        indexed[key] = row
+    require(len(rows) == len(indexed) == AP6_SELECTED_ROW_COUNT,
+            "comparison CSV row/map cardinality mismatch")
+    require(set(indexed) == expected_keys,
+            f"comparison CSV keys mismatch; missing={sorted(expected_keys-set(indexed))}, "
+            f"extra={sorted(set(indexed)-expected_keys)}")
+    return indexed
 
 
 def verify_receipt(package: Path, dependency_dir: Path) -> dict:
@@ -224,6 +272,33 @@ def compare_independent_check(saved: dict, actual: dict, label: str) -> None:
           f"{label}: phase residual")
 
 
+def compare_reconstructed_result(saved: dict, actual: dict, label: str,
+                                 expected_harmonics: list[int],
+                                 expected_root_count: int) -> float:
+    roots_delta = compare_roots(saved["orderedRoots"], actual["orderedRoots"], label,
+                                expected_harmonics, expected_root_count)
+    compare_score(saved["exactScore"], actual["exactScore"], label)
+    compare_independent_check(saved["independentVerification"],
+                              actual["independentVerification"], label)
+    return roots_delta
+
+
+def assert_stale_archive_rejected(saved: dict, actual: dict, label: str,
+                                 expected_harmonics: list[int],
+                                 expected_root_count: int) -> str:
+    try:
+        compare_reconstructed_result(saved, actual, label,
+                                     expected_harmonics, expected_root_count)
+    except ValueError as exc:
+        reason = str(exc)
+        require("archived/recomputed root delta" in reason or
+                "minimax score" in reason or
+                "score harmonic" in reason,
+                f"{label}: rejection did not come from stale root/score comparison: {reason}")
+        return reason
+    raise ValueError(f"{label}: stale archived roots and scores were accepted")
+
+
 def reconstruct_row(model, row: dict, order: int, label: str) -> dict:
     require(int(row["order"]) == order, f"{label}: AP order mismatch")
     selected = row.get("selected")
@@ -270,11 +345,8 @@ def reconstruct_row(model, row: dict, order: int, label: str) -> dict:
 
     actual = model.quantized_verification_for_row(row)
     require(actual is not None, f"{label}: failed to reconstruct float32 row")
-    roots_delta = compare_roots(saved_quantized["orderedRoots"], actual["orderedRoots"],
-                                label, expected_harmonics, expected_root_count)
-    compare_score(saved_quantized["exactScore"], actual["exactScore"], label)
-    compare_independent_check(saved_quantized["independentVerification"],
-                              actual["independentVerification"], label)
+    roots_delta = compare_reconstructed_result(saved_quantized, actual, label,
+                                               expected_harmonics, expected_root_count)
     return {
         "row": row,
         "prepared": prepared,
@@ -341,19 +413,20 @@ def main() -> int:
     ap4_rows = json.loads((package / "results/ap4-final.json").read_text(encoding="utf-8"))
     ap6_rows = json.loads((package / "results/ap6-final.json").read_text(encoding="utf-8"))
     ap4_default = [row for row in ap4_rows if float(row["Bfraction"]) == 1.0]
-    require(len(ap4_default) == 30, f"expected 30 AP4 default-B rows, got {len(ap4_default)}")
-    require(len(ap6_rows) == 20, f"expected 20 AP6 selected rows, got {len(ap6_rows)}")
-    ap4_map = {config_key(row): row for row in ap4_default}
-    ap6_map = {config_key(row): row for row in ap6_rows}
-    require(len(ap4_map) == len(ap4_default), "duplicate AP4 default-B configuration key")
-    require(len(ap6_map) == len(ap6_rows), "duplicate AP6 configuration key")
+    require(len(ap4_default) == len(expected_ap4_default_keys()),
+            f"expected {len(expected_ap4_default_keys())} AP4 default-B rows, got {len(ap4_default)}")
+    require(len(ap6_rows) == AP6_SELECTED_ROW_COUNT,
+            f"expected {AP6_SELECTED_ROW_COUNT} AP6 selected rows, got {len(ap6_rows)}")
+    ap4_map = validate_ap4_default_rows(ap4_default)
+    ap6_map = rows_by_unique_key(ap6_rows, "AP6 rows")
+    require(len(ap6_map) == AP6_SELECTED_ROW_COUNT, "AP6 configuration set is incomplete")
     require(set(ap6_map).issubset(ap4_map), "AP6 row is missing a matched AP4 final incumbent")
 
     basis = json.loads((package / "results/summary/ap6-selection-basis.json")
                        .read_text(encoding="utf-8"))
     basis_keys = {(int(item[0]), int(item[1]), float(item[2]))
                   for item in basis["selectedForAP6Keys"]}
-    require(len(basis_keys) == 20 and basis_keys == set(ap6_map),
+    require(len(basis_keys) == AP6_SELECTED_ROW_COUNT and basis_keys == set(ap6_map),
             "AP6 rows do not match the recorded selection key set")
     require(float(basis["thresholdCents"]) == 1.0,
             "unexpected AP6 diagnostic selection threshold")
@@ -373,12 +446,7 @@ def main() -> int:
     with (package / "results/summary/bmap-ap4-ap6-comparison.csv").open(
             newline="", encoding="utf-8") as stream:
         csv_rows = list(csv.DictReader(stream))
-    csv_map = {
-        (int(item["pitchMidi"]), int(item["internalRateHz"]), float(item["id72"])): item
-        for item in csv_rows
-    }
-    require(len(csv_map) == 20 and set(csv_map) == set(ap6_map),
-            "comparison CSV keys are duplicate or incomplete")
+    csv_map = validate_comparison_csv_rows(csv_rows, set(ap6_map))
 
     comparisons = []
     max_delta_from_csv = 0.0
@@ -463,6 +531,12 @@ def main() -> int:
     require(altered_root_delta > ROOT_TOLERANCE_HZ or
             altered_score_delta > SCORE_TOLERANCE_CENTS,
             "altered-coefficient negative test was not detected")
+    altered_harmonics = ap6_verified[first_key]["harmonics"]
+    altered_expected_count = int(ap6_verified[first_key]["prepared"].params()["count"])
+    stale_rejection = assert_stale_archive_rejected(
+        ap6_map[first_key]["float32QuantizedVerification"], altered,
+        f"AP6 altered-coefficient negative test {first_key}",
+        altered_harmonics, altered_expected_count)
 
     deltas = [item["AP6MinusAP4Float32MinimaxCents"] for item in comparisons]
     ap4_scores = [item["AP4"]["float32MinimaxCents"] for item in comparisons]
@@ -524,6 +598,7 @@ def main() -> int:
             "maxRootDeltaHz": altered_root_delta,
             "minimaxScoreDeltaCents": altered_score_delta,
             "archivedFloat32ResultMismatchDetected": True,
+            "normalComparisonRejection": stale_rejection,
         },
     }
     output = json.dumps(verification, indent=2, allow_nan=False) + "\n"
