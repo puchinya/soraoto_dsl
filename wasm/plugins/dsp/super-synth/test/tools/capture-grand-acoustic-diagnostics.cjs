@@ -599,7 +599,7 @@ if (require.main === module) {
 
 module.exports = {ARCHIVE_SHA256, MAX_ARCHIVE_BYTES, WAV_HEADER_BYTES, CONTACT_FIELDS, CONTACT_VALID, BUDGET_AMENDMENT,
   TAP_SPECS, CELLS, FloatWavWriter, readFloatWav, countNonFinite, BlockContinuity,
-  traceBlockMeta, processCaptureBlock, drainBlock, readContactRow, contactCsvHeader, contactCsvRow, ContactCsvWriter, cellFor,
+  traceBlockMeta, processCaptureBlock, drainBlock, readContactRow, exportNames, contactCsvHeader, contactCsvRow, ContactCsvWriter, cellFor,
   prepareReferenceData, effectivePresetSnapshot, captureHarnessConfig, safeDatasetRoot, parseArgs, contactCsvMetadata,
   writeDeliveryManifest,
   requireAuthorizedBudgetCap, budgetAfterCell, main};

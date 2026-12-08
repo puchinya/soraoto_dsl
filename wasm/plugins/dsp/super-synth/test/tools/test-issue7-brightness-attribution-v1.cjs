@@ -138,6 +138,21 @@ test('capture validator rejects missing taps, nonfinite trace, overflow, contact
     internalFrames: 4, oversampleFactor: 2, overflowCount: 0, duplicateVoiceFrames: 0}), /DISCONTINUITY/);
 });
 
+test('capture export preflight requires the complete capture ABI without a render', () => {
+  assert.throws(() => capture.exportNames({}), /CAPTURE_EXPORTS_MISSING/);
+  const names = [
+    'soraoto_supersynth_acoustic_capture_begin_block', 'soraoto_supersynth_acoustic_capture_tap_count',
+    'soraoto_supersynth_acoustic_capture_tap_value', 'soraoto_supersynth_acoustic_capture_contact_count',
+    'soraoto_supersynth_acoustic_capture_contact_value', 'soraoto_supersynth_acoustic_capture_internal_frames',
+    'soraoto_supersynth_acoustic_capture_host_frames', 'soraoto_supersynth_acoustic_capture_overflow_count',
+    'soraoto_supersynth_acoustic_capture_nonfinite_count', 'soraoto_supersynth_acoustic_capture_duplicate_voice_frames',
+    'soraoto_supersynth_acoustic_capture_oversample_factor', 'soraoto_supersynth_acoustic_capture_block_start_low',
+    'soraoto_supersynth_acoustic_capture_block_start_high', 'soraoto_supersynth_acoustic_capture_reset_seed',
+  ];
+  const exports = Object.fromEntries(names.map(name => [name, () => 0]));
+  assert.equal(capture.exportNames(exports), undefined);
+});
+
 test('stationary modal peaks can change dominance without inferred frequency motion', () => {
   const stereo = tone({frequencies: [440, 660], amplitudes: time => time < 0.25 ? [1, 0.05] : [0.05, 1]});
   const first = analyzer.analyzeSpectrum(stereo, 48000, 0, 0.16, 220);
