@@ -220,6 +220,34 @@ test('pitch analysis preserves estimator windows and native-rate held-window tra
   assert.ok(result.independentSpectra.taps.transverse.fullWindow.nominalResolutionHz < 2);
 });
 
+test('estimator-only classification requires independent temporal stability', () => {
+  const center = [14, 54, 109].map(velocity => {
+    const windows = [0, 1, 2].map(index => {
+      const harmonics = {};
+      for (let harmonic = 1; harmonic <= 5; harmonic++) {
+        const base = 880 * harmonic;
+        const frequencyHz = harmonic === 1 ? [880, 889, 874][index] : base;
+        harmonics[harmonic] = {peaks: [{accepted: true, frequencyHz, uncertaintyHz: 1,
+          relativePowerDb: harmonic === 2 ? 0 : -harmonic}]};
+      }
+      return {windowSeconds: [index * 0.02, index * 0.02 + 0.16], nominalResolutionHz: 6.25,
+        harmonics, acceptedPartials: [{harmonic: 2, relativePowerDb: 0}]};
+    });
+    return {
+      case: {pitchMidi: 81, velocityNormalized: velocity / 127},
+      estimator: {measurementValid: true, result: 'FAIL', estimatedF0Hz: 874, pitchErrorCents: -12,
+        confidence: 1.1, actualWindows: []},
+      independentSpectra: {taps: {final: {fullWindow: {nominalResolutionHz: 1.8,
+        acceptedPartials: Array.from({length: 5}, (_, index) => ({harmonic: index + 1,
+          frequencyHz: 880 * (index + 1), uncertaintyHz: 1})),
+      }, slidingWindows: windows}}},
+    };
+  });
+  const result = analyzer.findPitchMechanism(81, center, []);
+  assert.equal(result.mechanism, 'INCONCLUSIVE');
+  assert.equal(result.evidence.temporalH1Stability.every(item => !item.stableWithinUncertainty), true);
+});
+
 test('normalized derivative RMS is invariant to signal amplitude scaling', () => {
   const signal = new Float32Array(48000);
   const scaled = new Float32Array(48000);

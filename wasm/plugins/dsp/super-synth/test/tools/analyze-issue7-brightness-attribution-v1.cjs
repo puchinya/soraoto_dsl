@@ -490,9 +490,6 @@ async function analyzeC4(cases, artifactRoot) {
       && Math.sign(transverseContrast) === Math.sign(finalContrast)) {
     mechanism = 'velocity-dependent high-frequency contrast is already present in model force and remains measurable in transverse motion and final output';
   }
-  const nextAction = mechanism === 'INCONCLUSIVE'
-    ? 'Review the retained within-tap C4 spectra and contact trace, then decide whether a separately approved diagnostic is warranted.'
-    : 'Use the archived tap-by-tap C4 contrast to choose the next non-rendering code review target.';
   return {
     metric: {name: 'left normalized derivative-RMS ratio, hard over soft', startSeconds: 0, endSeconds: 0.16,
       ratio: brightnessRatio, threshold: 1.25, status: ratioPass ? 'PASS_METRIC_ONLY' : 'FAIL_METRIC_ONLY'},
@@ -500,7 +497,6 @@ async function analyzeC4(cases, artifactRoot) {
     tapByTapHighFrequencyContrast: tapContrast,
     cases: velocityResults,
     evidenceSupportedMechanismOrInconclusive: mechanism,
-    nextAction,
     note: 'This is an attribution diagnostic. The brightness ratio alone is not causal evidence or product acceptance.'
   };
 }
@@ -521,7 +517,7 @@ function findPitchMechanism(targetPitch, group, neighbors) {
   const center = group.filter(item => item.case.pitchMidi === targetPitch);
   const centerFinal = center.map(item => item.independentSpectra.taps.final);
   let coherentMotion = false, stationaryDominanceShift = false, estimatorOnly = false;
-  const motionEvidence = [], dominanceEvidence = [];
+  const motionEvidence = [], dominanceEvidence = [], partialStabilityEvidence = [];
   for (let centerIndex = 0; centerIndex < centerFinal.length; centerIndex++) {
     const track = centerFinal[centerIndex];
     const windows = track.slidingWindows;
@@ -537,6 +533,10 @@ function findPitchMechanism(targetPitch, group, neighbors) {
       if (valid.length >= 3) arrays.push({harmonic, series, rangeCents: Math.max(...valid) - Math.min(...valid)});
     }
     const moving = arrays.filter(item => item.rangeCents > 5);
+    partialStabilityEvidence.push({velocityNormalized: center[centerIndex].case.velocityNormalized,
+      trackedHarmonics: arrays.map(item => ({harmonic: item.harmonic, rangeCents: item.rangeCents})),
+      stableHarmonicCount: arrays.filter(item => item.rangeCents <= 5).length,
+      stableToFiveCents: arrays.filter(item => item.rangeCents <= 5).length >= 3});
     if (moving.length >= 3) {
       const correlations = moving.slice(1).map(item => correlation(moving[0].series.filter(Number.isFinite), item.series.filter(Number.isFinite))).filter(Number.isFinite);
       if (correlations.length >= 2 && correlations.filter(value => value >= 0.8).length >= 2) {
@@ -563,7 +563,25 @@ function findPitchMechanism(targetPitch, group, neighbors) {
   const stableExpectedH1 = f0Peaks.length >= 2 && f0Peaks.every(item =>
     Math.abs(1200 * Math.log2(item.frequencyHz / midiToHz(targetPitch))) <= 15
       && item.uncertaintyHz <= Math.max(2, midiToHz(targetPitch) * (2 ** (15 / 1200) - 1)));
-  if (failingEstimator && stableExpectedH1) estimatorOnly = true;
+  const temporalH1Stability = centerFinal.map((track, index) => {
+    const samples = track.slidingWindows.map(window => {
+      const peak = window.harmonics?.[1]?.peaks?.find(item => item.accepted);
+      return peak ? {frequencyHz: peak.frequencyHz, uncertaintyHz: peak.uncertaintyHz} : null;
+    }).filter(Boolean);
+    const valuesCents = samples.map(item => 1200 * Math.log2(item.frequencyHz / midiToHz(targetPitch)));
+    const rangeCents = valuesCents.length ? Math.max(...valuesCents) - Math.min(...valuesCents) : null;
+    const uncertaintyCents = samples.length ? Math.max(...samples.map(item =>
+      1200 * Math.log2(1 + item.uncertaintyHz / Math.max(item.frequencyHz, 1e-12)))) : null;
+    const allowedRangeCents = uncertaintyCents == null ? null : 2 * uncertaintyCents;
+    return {velocityNormalized: center[index].case.velocityNormalized, samples: samples.length,
+      rangeCents, uncertaintyCents, allowedRangeCents,
+      stableWithinUncertainty: rangeCents != null && allowedRangeCents != null && rangeCents <= allowedRangeCents};
+  });
+  const independentPartialsStable = partialStabilityEvidence.length === center.length
+    && partialStabilityEvidence.every(item => item.stableToFiveCents);
+  const temporalH1Stable = temporalH1Stability.length === center.length
+    && temporalH1Stability.every(item => item.stableWithinUncertainty);
+  if (failingEstimator && stableExpectedH1 && temporalH1Stable && independentPartialsStable) estimatorOnly = true;
   const neighborRows = neighbors.map(item => ({
     pitchMidi: item.case.pitchMidi, velocityNormalized: item.case.velocityNormalized,
     estimatedF0Hz: item.estimator.estimatedF0Hz, pitchErrorCents: item.estimator.pitchErrorCents,
@@ -575,10 +593,11 @@ function findPitchMechanism(targetPitch, group, neighbors) {
   } else if (stationaryDominanceShift) {
     mechanism = 'stationary partial peaks changing dominance'; reason = 'dominant partial changes while the resolved partial frequency tracks remain within 5 cents';
   } else if (estimatorOnly) {
-    mechanism = 'pitch-estimator-only discrepancy'; reason = 'the unchanged estimator reports a non-pass while independent H1 peaks remain within 15 cents of the MIDI target and uncertainty is below that limit';
+    mechanism = 'pitch-estimator-only discrepancy'; reason = 'the unchanged estimator reports a non-pass while independent H1 and at least three other partial tracks remain temporally stable within their stated uncertainty';
   }
   return {
     pitchMidi: targetPitch, mechanism, evidence: {reason, motionEvidence, dominanceEvidence,
+      partialStabilityEvidence, temporalH1Stability,
       centerEstimator: center.map(item => ({velocityNormalized: item.case.velocityNormalized,
         estimatedF0Hz: item.estimator.estimatedF0Hz, pitchErrorCents: item.estimator.pitchErrorCents,
         result: item.estimator.result, confidence: item.estimator.confidence,
