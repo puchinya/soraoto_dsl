@@ -32,8 +32,6 @@ const PRODUCT_INPUTS = [
   'wasm/cmake/wasm_plugin.cmake',
   'wasm/cmake/wasm32-clang.cmake',
 ];
-const DRIVE_ROOT = '/Users/nabeshimamasataka/Library/CloudStorage/GoogleDrive-xpuchinya@gmail.com/マイドライブ/soraoto_dsl';
-
 function sha256(bytes) { return crypto.createHash('sha256').update(bytes).digest('hex'); }
 function sha256File(file) {
   return new Promise((resolve, reject) => {
@@ -47,6 +45,22 @@ function git(args) {
   return execFileSync('rtk', ['git', ...args], {cwd: REPO_ROOT, encoding: 'utf8'}).trim();
 }
 function isoNow() { return new Date().toISOString(); }
+
+function isWithinPath(root, target) {
+  const relative = path.relative(root, target);
+  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+function validatePrivateTmpPath(target) {
+  const absolute = path.resolve(target);
+  const privateTmp = fs.realpathSync('/private/tmp');
+  if (!isWithinPath(privateTmp, absolute)) throw new Error('OUTPUT_MUST_BE_UNDER_PRIVATE_TMP');
+  const parent = path.dirname(absolute);
+  if (!fs.existsSync(parent)) throw new Error('OUTPUT_PARENT_MUST_EXIST');
+  const realParent = fs.realpathSync(parent);
+  if (realParent !== parent || !isWithinPath(privateTmp, realParent)) throw new Error('OUTPUT_PATH_NON_CANONICAL');
+  return absolute;
+}
 
 function buildCaseMatrix() {
   const cases = [];
@@ -120,13 +134,10 @@ function parseArgs(argv) {
 }
 
 function assertFreshOutput(output) {
-  const absolute = path.resolve(output);
+  const absolute = validatePrivateTmpPath(output);
   const artifactRoot = `${absolute}.artifacts`;
-  if (!absolute.startsWith(`${path.resolve('/private/tmp')}${path.sep}`)) throw new Error('OUTPUT_MUST_BE_UNDER_PRIVATE_TMP');
-  if (absolute.includes(DRIVE_ROOT) || artifactRoot.includes(DRIVE_ROOT)) throw new Error('OUTPUT_MUST_NOT_BE_IN_DRIVE_SYNC');
   if (fs.existsSync(absolute) || fs.existsSync(`${absolute}.tmp`) || fs.existsSync(artifactRoot))
     throw new Error('OUTPUT_OR_ARTIFACT_ROOT_ALREADY_EXISTS');
-  fs.mkdirSync(path.dirname(absolute), {recursive: true, mode: 0o700});
   fs.mkdirSync(artifactRoot, {recursive: false, mode: 0o700});
   return {output: absolute, artifactRoot};
 }
@@ -688,6 +699,6 @@ if (require.main === module) {
 module.exports = {
   PRODUCT_PIN, SEED, SAMPLE_RATE, BLOCK_FRAMES, NOTE_SECONDS, TOTAL_FRAMES, NOTE_OFF_FRAME, NOTE_ID,
   TAP_SPECS: capture.TAP_SPECS, ZERO_PARAMETERS, buildCaseMatrix, validateCaseMatrix, parseArgs,
-  assertFreshOutput, cacheValues, configuredBuilds, prepareHarness, validateContactRows, validateCaptureBlock,
+  validatePrivateTmpPath, assertFreshOutput, cacheValues, configuredBuilds, prepareHarness, validateContactRows, validateCaptureBlock,
   wavPayload, float32BitwiseEqual, runFixedMatrix, artifactInventory, main,
 };

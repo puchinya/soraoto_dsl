@@ -5,12 +5,37 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const capture = require('./capture-grand-acoustic-diagnostics.cjs');
 const runner = require('./capture-issue7-brightness-attribution-v1.cjs');
 const analyzer = require('./analyze-issue7-brightness-attribution-v1.cjs');
 
 function manifest() {
   return {status: 'RUNNING', execution: {max: 60, started: 0, completed: 0, pairedComplete: 0, current: null}, cases: []};
+}
+
+function approvedPartialManifest() {
+  const pin = analyzer.APPROVED_CAPTURE, matrix = runner.buildCaseMatrix();
+  const entry = (index, parity) => ({id: matrix[index].id, input: matrix[index],
+    status: parity ? 'COMPLETE' : 'FAILED', parity: {status: parity ? 'PASS' : 'FAIL'},
+    executions: {production: {status: 'COMPLETE', result: {}}, capture: {status: 'COMPLETE', result: {}}}});
+  return {schemaVersion: 1, contract: pin.contract, status: 'BLOCKED',
+    source: {head: pin.sourceHead, productPin: pin.productPin, productInputDrift: [],
+      builds: {production: {wasmSha256: pin.productionWasmSha256}, capture: {wasmSha256: pin.captureWasmSha256},
+        toolchain: {sha256: pin.toolchainSha256}},
+      checks: {production: {guardTelemetry: 'NOT_AVAILABLE'},
+        capture: {captureExports: 'ALL_REQUIRED', guardTelemetry: 'AVAILABLE'}}},
+    runner: {head: pin.sourceHead, sha256: pin.runnerSha256,
+      path: 'wasm/plugins/dsp/super-synth/test/tools/capture-issue7-brightness-attribution-v1.cjs'},
+    matrix: {caseSet: 'review30', caseCount: 30, order: 'pitch-major,velocity-minor,C4-last;production-before-capture'},
+    settings: {hostSampleRate: 48000, internalRateExpected: 96000, maxBlockFrames: 128, totalHostFrames: 76800,
+      resetSeed: '0x7f4a7c15', exactPcmParity: 'raw-float32-stereo-payload-bitwise'},
+    preflight: {status: 'PASS'}, execution: {max: 60, started: 4, completed: 4, pairedComplete: 1},
+    cases: [entry(0, true), entry(1, false)]};
+}
+
+function sha256FileForTest(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
 function mockBlock(frames = 2) {
@@ -44,6 +69,49 @@ test('case matrix is exactly 30 unique cases with pinned velocity conversions an
   assert.equal(runner.validateCaseMatrix(cases), true);
   assert.throws(() => runner.validateCaseMatrix(cases.slice(1)), /CASE_MATRIX_COUNT_MISMATCH/);
   assert.throws(() => runner.validateCaseMatrix([cases[0], ...cases.slice(1, 29), cases[0]]), /CASE_MATRIX_DUPLICATE/);
+});
+
+test('partial analysis selects only explicitly requested complete parity-valid pairs and names missing cases', () => {
+  const partial = approvedPartialManifest();
+  assert.throws(() => analyzer.selectAnalyzablePairs(partial), /ANALYZER_PARTIAL_EVIDENCE_REQUIRES_FLAG/);
+  const selected = analyzer.selectAnalyzablePairs(partial, true);
+  assert.equal(selected.partial, true);
+  assert.deepEqual(selected.valid.map(item => item.id), ['m080_v014']);
+  assert.deepEqual(selected.excluded.map(item => item.id), ['m080_v054']);
+  assert.equal(selected.missingCaseIds.length, 28);
+  assert.ok(selected.missingCaseIds.includes('m060_v090'));
+  assert.equal(selected.nonAnalyzableCaseIds.length, 29);
+  const duplicate = approvedPartialManifest(); duplicate.cases[1].id = duplicate.cases[0].id;
+  assert.throws(() => analyzer.selectAnalyzablePairs(duplicate, true), /CAPTURE_CASE_ID_DUPLICATE/);
+  const misordered = approvedPartialManifest(); misordered.cases.reverse();
+  assert.throws(() => analyzer.selectAnalyzablePairs(misordered, true), /CAPTURE_CASE_ORDER_INVALID/);
+  const wrongPin = approvedPartialManifest(); wrongPin.source.builds.capture.wasmSha256 = '0'.repeat(64);
+  assert.throws(() => analyzer.selectAnalyzablePairs(wrongPin, true), /CAPTURE_BUILD_IDENTITY_MISMATCH/);
+  const wrongStatus = approvedPartialManifest(); wrongStatus.status = 'RUNNING';
+  assert.throws(() => analyzer.selectAnalyzablePairs(wrongStatus, true), /ANALYZER_PARTIAL_STATUS_NOT_ALLOWED/);
+  assert.equal(analyzer.parseArgs(['--input', 'in.json', '--output', 'out.json', '--allow-partial']).allowPartial, true);
+});
+
+test('analysis paths stay in canonical private tmp and verified WAVs enforce hash and shape', async () => {
+  const root = fs.mkdtempSync('/private/tmp/issue7-attribution-path-');
+  try {
+    assert.equal(runner.validatePrivateTmpPath(path.join(root, 'analysis.json')), path.join(root, 'analysis.json'));
+    assert.throws(() => runner.validatePrivateTmpPath(path.join(os.tmpdir(), 'analysis.json')), /OUTPUT_MUST_BE_UNDER_PRIVATE_TMP/);
+    const alias = path.join(root, 'alias'); fs.symlinkSync(root, alias);
+    assert.throws(() => runner.validatePrivateTmpPath(path.join(alias, 'analysis.json')), /OUTPUT_PATH_NON_CANONICAL/);
+    const wavPath = path.join(root, 'mono.wav'), writer = new capture.FloatWavWriter(wavPath, 48000, 1);
+    writer.write([Float32Array.from([0, 0.25, -0.5, 0.125])]); writer.close();
+    const record = {bytes: fs.statSync(wavPath).size, sha256: sha256FileForTest(wavPath), sampleRate: 48000, channels: 1, frames: 4};
+    const wav = await analyzer.readVerifiedWav(wavPath, record, {sampleRate: 48000, channels: 1, frames: 4}, 'synthetic');
+    assert.equal(wav.frames, 4);
+    await assert.rejects(analyzer.readVerifiedWav(wavPath, {...record, sha256: '0'.repeat(64)},
+      {sampleRate: 48000, channels: 1, frames: 4}, 'bad-hash'), /ANALYSIS_FILE_HASH_MISMATCH/);
+    await assert.rejects(analyzer.readVerifiedWav(wavPath, record,
+      {sampleRate: 48000, channels: 2, frames: 4}, 'bad-shape'), /ANALYSIS_WAV_SHAPE_MISMATCH/);
+    const wavAlias = path.join(root, 'wav-alias.wav'); fs.symlinkSync(wavPath, wavAlias);
+    await assert.rejects(analyzer.readVerifiedWav(wavAlias, record,
+      {sampleRate: 48000, channels: 1, frames: 4}, 'symlink'), /ANALYSIS_FILE_PATH_NON_CANONICAL/);
+  } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
 
 test('raw float32 parity detects one altered sample and signed zero', () => {
@@ -165,6 +233,40 @@ test('stationary modal peaks can change dominance without inferred frequency mot
   assert.ok(Math.abs(h3First.frequencyHz - h3Last.frequencyHz) < 1);
   assert.ok(h2First.relativePowerDb > h3First.relativePowerDb);
   assert.ok(h3Last.relativePowerDb > h2Last.relativePowerDb);
+  const windows = analyzer.slidingWindows(0.5).map(([start, end]) => ({windowSeconds: [start, end],
+    ...analyzer.summarizeTrack(analyzer.analyzeSpectrum(stereo, 48000, start, end, 220))}));
+  const dynamics = analyzer.assessSameHarmonicPeakDynamics(analyzer.trackHarmonicModes(windows));
+  assert.equal(dynamics.beatingOrUnisonClaim, 'NOT_INFERRED');
+  assert.equal(dynamics.candidatePairs.length, 0);
+});
+
+test('window alignment joins exact timestamps and reports a missing middle window', () => {
+  const left = [[0, 0.16], [0.02, 0.18], [0.04, 0.20]].map(windowSeconds => ({windowSeconds}));
+  const right = [[0, 0.16], [0.04, 0.20]].map(windowSeconds => ({windowSeconds}));
+  const aligned = analyzer.alignByWindowTime(left, right);
+  assert.deepEqual(aligned.matches.map(item => item.left.windowSeconds), [[0, 0.16], [0.04, 0.2]]);
+  assert.deepEqual(aligned.leftOnly, ['0.020000:0.180000']);
+  assert.deepEqual(aligned.rightOnly, []);
+});
+
+test('two resolved stationary modes can exchange same-harmonic amplitude rank without a beating claim', () => {
+  const sampleRate = 48000, duration = 0.8, length = Math.floor(sampleRate * duration), signal = new Float32Array(length);
+  for (let index = 0; index < length; index++) {
+    const time = index / sampleRate;
+    const leftAmplitude = Math.exp(-3 * time), rightAmplitude = 0.3 * Math.exp(-time);
+    signal[index] = leftAmplitude * Math.sin(2 * Math.PI * 420 * time)
+      + rightAmplitude * Math.sin(2 * Math.PI * 470 * time);
+  }
+  const windows = analyzer.slidingWindows(duration).map(([start, end]) => ({windowSeconds: [start, end],
+    ...analyzer.summarizeTrack(analyzer.analyzeSpectrum([signal], sampleRate, start, end, 440))}));
+  const tracks = analyzer.trackHarmonicModes(windows);
+  const modes = tracks[1].filter(mode => mode.frequencyModels.status === 'STATIONARY_FREQUENCY_SUPPORTED');
+  assert.ok(modes.length >= 2);
+  const dynamics = analyzer.assessSameHarmonicPeakDynamics(tracks);
+  assert.equal(dynamics.beatingOrUnisonClaim, 'NOT_INFERRED');
+  assert.ok(dynamics.candidatePairs.some(pair => pair.harmonic === 1
+    && pair.leftFrequencyModel === 'STATIONARY_FREQUENCY_SUPPORTED'
+    && pair.rightFrequencyModel === 'STATIONARY_FREQUENCY_SUPPORTED'));
 });
 
 test('coherent chirp tracks frequency motion across 160ms windows', () => {
@@ -176,15 +278,19 @@ test('coherent chirp tracks frequency motion across 160ms windows', () => {
     left[index] = value; right[index] = value;
   }
   const tracks = analyzer.slidingWindows(duration).map(([start, end]) =>
-    analyzer.analyzeSpectrum([left, right], sampleRate, start, end, 430).harmonics[0].acceptedPeaks[0].frequencyHz);
-  assert.ok(tracks.at(-1) - tracks[0] > 8);
+    ({windowSeconds: [start, end], ...analyzer.summarizeTrack(analyzer.analyzeSpectrum([left, right], sampleRate, start, end, 430))}));
+  const modes = analyzer.trackHarmonicModes(tracks)[1];
+  assert.ok(modes.some(mode => mode.frequencyModels.status === 'MOVING_FREQUENCY_SUPPORTED'));
 });
 
 test('close tones below native resolution are not reported as resolved partials', () => {
-  const stereo = tone({frequencies: [440, 441], amplitudes: () => [1, 1]});
+  const stereo = tone({frequencies: [440, 455], amplitudes: () => [1, 1]});
   const track = analyzer.analyzeSpectrum(stereo, 48000, 0, 0.16, 440);
   assert.ok(track.nominalResolutionHz >= 6);
-  assert.equal(track.harmonics[0].acceptedPeaks.length, 1);
+  assert.equal(track.harmonics[0].acceptedPeaks.length, 0);
+  assert.equal(track.harmonics[0].candidateState, 'AMBIGUOUS_UNRESOLVED');
+  assert.ok(track.harmonics[0].peaks.filter(peak => peak.criterionAccepted)
+    .every(peak => peak.accepted === false && peak.resolutionStatus === 'AMBIGUOUS_UNRESOLVED'));
 });
 
 test('matched native-rate spectra are normalized within each tap and retain harmonic ratios', () => {
@@ -198,6 +304,24 @@ test('matched native-rate spectra are normalized within each tap and retain harm
   assert.deepEqual(normalized.h2ToH8OverH1.map(item => item.status), sameNormalized.h2ToH8OverH1.map(item => item.status));
   assert.ok(normalized.h2ToH8OverH1[0].ratio > 0);
   assert.ok(normalized.highFrequencyPowerFraction2To8kHz >= 0 && normalized.highFrequencyPowerFraction2To8kHz <= 1);
+});
+
+test('force pulse spectrum uses a rectangular aligned support on a shared zero-padded grid and omits harmonic ratios', () => {
+  const pulse = new Float32Array(128); pulse.set([1, 2, 3, 2, 1, -1, 0.5], 4);
+  const analyzed = analyzer.analyzePulseAlignedForce(pulse, 96000, 1024);
+  assert.equal(analyzed.valid, true);
+  assert.equal(analyzed.startSample, 4);
+  assert.equal(analyzed.endSampleExclusive, 11);
+  assert.equal(analyzed.nonzeroSupportSamples, 7);
+  assert.equal(analyzed.fft.kind, 'rectangular pulse support with zero padding');
+  assert.equal(analyzed.fft.zeroPaddingSamples, 1017);
+  assert.equal(analyzed.contactForcePeakPositive, 3);
+  assert.equal(analyzed.shapeNormalizedSpectrum.highFrequencyPowerFraction2To8kHz >= 0, true);
+  const forceWindow = new Float32Array(48000); forceWindow.set(pulse, 0);
+  const spectrum = analyzer.analyzeSpectrum([forceWindow], 48000, 0, 0.03, 261.625565);
+  const normalized = analyzer.normalizedBandSpectrum(spectrum, 261.625565, {includeHarmonicRatios: false});
+  assert.equal(normalized.h2ToH8OverH1, null);
+  assert.equal(normalized.harmonicRatioState, 'NOT_APPLICABLE_NONPERIODIC_FORCE');
 });
 
 test('pitch analysis preserves estimator windows and native-rate held-window tracks', () => {
@@ -233,19 +357,25 @@ test('estimator-only classification requires independent temporal stability', ()
       return {windowSeconds: [index * 0.02, index * 0.02 + 0.16], nominalResolutionHz: 6.25,
         harmonics, acceptedPartials: [{harmonic: 2, relativePowerDb: 0}]};
     });
+    const tapTracks = analyzer.trackHarmonicModes(windows);
+    const tap = {sampleRate: 48000, fullWindowSeconds: [0.02, 0.52],
+      fullWindow: {nominalResolutionHz: 1.8, hannMainLobeApproxHz: 7.2,
+        acceptedPartials: Array.from({length: 5}, (_, index) => ({harmonic: index + 1,
+          frequencyHz: 880 * (index + 1), uncertaintyHz: 1}))},
+      estimatorWindowSpectra: [], slidingWindows: windows, modeTracks: tapTracks,
+      sameHarmonicPeakDynamics: analyzer.assessSameHarmonicPeakDynamics(tapTracks)};
     return {
       case: {pitchMidi: 81, velocityNormalized: velocity / 127},
       estimator: {measurementValid: true, result: 'FAIL', estimatedF0Hz: 874, pitchErrorCents: -12,
         confidence: 1.1, actualWindows: []},
-      independentSpectra: {taps: {final: {fullWindow: {nominalResolutionHz: 1.8,
-        acceptedPartials: Array.from({length: 5}, (_, index) => ({harmonic: index + 1,
-          frequencyHz: 880 * (index + 1), uncertaintyHz: 1})),
-      }, slidingWindows: windows}}},
+      independentSpectra: {taps: Object.fromEntries(['final', 'transverse', 'bridge_radiated', 'dry_mix', 'board_post_radiation']
+        .map(name => [name, tap]))},
     };
   });
   const result = analyzer.findPitchMechanism(81, center, []);
-  assert.equal(result.mechanism, 'INCONCLUSIVE');
-  assert.equal(result.evidence.temporalH1Stability.every(item => !item.stableWithinUncertainty), true);
+  assert.equal(result.classification, 'INCONCLUSIVE');
+  assert.equal(result.evidence.estimatorComparisons.every(item => !item.stableResolvedH1), true);
+  assert.equal(result.evidence.estimatorComparisons[0].exactEstimatorWindows.length, 0);
 });
 
 test('normalized derivative RMS is invariant to signal amplitude scaling', () => {
@@ -260,18 +390,23 @@ test('normalized derivative RMS is invariant to signal amplitude scaling', () =>
   assert.ok(Math.abs(base - higher) < 1e-6);
 });
 
-test('contact summary computes observed duration and signed/absolute force impulse', async () => {
+test('contact summary uses recorded cadence for flags, separation, and sampled force impulse', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'issue7-attribution-'));
   try {
     const file = path.join(root, 'contact.csv');
     fs.writeFileSync(file, 'internal_sample_index,time_seconds_at_96k,note_id,contact_active_before,contact_active_after,applied_force\n'
-      + '0,0,1,0,0,0\n1,.001,1,1,1,1\n2,.002,1,1,1,2\n3,.003,1,1,1,2\n4,.004,1,1,0,1\n5,.005,1,0,0,0\n');
-    const summary = await analyzer.readContactSummary(file, 1000);
+      + '0,0,1,0,0,0\n16,0.000166667,1,1,1,1\n32,0.000333333,1,1,1,2\n'
+      + '48,0.0005,1,1,1,2\n64,0.000666667,1,1,0,1\n80,0.000833333,1,0,0,0\n');
+    const summary = await analyzer.readContactSummary(file, 96000);
     assert.equal(summary.rows, 6);
-    assert.equal(summary.observedContactDurationSeconds, 0.004);
-    assert.equal(summary.observedNonzeroForceDurationSeconds, 0.004);
-    assert.equal(summary.force.signedImpulse, 0.006);
-    assert.equal(summary.force.absoluteImpulse, 0.006);
+    assert.equal(summary.sampleCadenceFramesMedian, 16);
+    assert.ok(Math.abs(summary.contactFlags.observedUnionDurationSeconds - 64 / 96000) < 1e-12);
+    assert.ok(Math.abs(summary.contactFlags.activeBeforeDurationSeconds - 64 / 96000) < 1e-12);
+    assert.ok(Math.abs(summary.contactFlags.activeAfterDurationSeconds - 48 / 96000) < 1e-12);
+    assert.ok(Math.abs(summary.contactFlags.beforeAfterOverlapSeconds - 48 / 96000) < 1e-12);
+    assert.ok(Math.abs(summary.observedNonzeroForceDurationSeconds - 64 / 96000) < 1e-12);
+    assert.equal(summary.force.signedImpulse, 0.001);
+    assert.equal(summary.force.absoluteImpulse, 0.001);
     assert.equal(summary.force.peakAbsolute, 2);
   } finally { fs.rmSync(root, {recursive: true, force: true}); }
 });
