@@ -28,6 +28,9 @@ ROOT_GRID_TOLERANCE_HZ = 1.0e-4
 CHARACTERISTIC_TOLERANCE = 1.0e-8
 MATRIX_TOLERANCE = 1.0e-9
 ENERGY_TOLERANCE = 1.0e-9
+SYMPATHETIC_GROUP_SKIP_ENERGY = 1.0e-8
+MATRIX_ASSEMBLY_STATUS = "ALGEBRAIC_CONSISTENCY_ONLY_SHARED_BOARD_MOBILITY"
+MOVING_BOARD_PARITY_STATUS = "NOT_EVALUATED_ACTIVE_SYMPATHETIC_GROUP_GATING_NOT_MODELED"
 
 
 def require(condition: bool, message: str) -> None:
@@ -226,7 +229,7 @@ def interpolate_table(midi: float, pitches: list[float], values: list[float]) ->
 
 
 class ExistingGrandFeedback:
-    """Linearized source-derived soundboard plus delayed sympathetic return."""
+    """Linearized board approximation; sympathetic source group gating is omitted."""
 
     def __init__(self, preset: dict, pitch: int, rate: int):
         cfg = preset["engine_config"]
@@ -273,6 +276,10 @@ class ExistingGrandFeedback:
             (br["radiation_diff_base_treble"] - br["radiation_diff_base_bass"]) +
             br["radiation_diff_velocity2"] * SAMPLE_VELOCITY ** 2 -
             br["radiation_diff_key_velocity3"] * self.key * SAMPLE_VELOCITY ** 3)
+
+    @property
+    def production_parity_status(self) -> str:
+        return MOVING_BOARD_PARITY_STATUS
 
     def mobility(self, frequency_hz: complex) -> complex:
         z = cmath.exp(1j * TAU * complex(frequency_hz) / self.rate)
@@ -325,6 +332,25 @@ def solve_3x3(matrix: list[list[complex]], rhs: list[complex]) -> list[complex]:
     return [a[i][-1] for i in range(n)]
 
 
+def source_sympathetic_group_should_step(active_lanes: int, state_energy: float) -> bool:
+    """Mirror plugin.c's group skip predicate for a focused source-gate fixture."""
+    return bool(active_lanes) or float(state_energy) >= SYMPATHETIC_GROUP_SKIP_ENERGY
+
+
+def classify_stability_terminal(poles: list[dict], epsilon: float = 1.0e-9) -> str:
+    """Reject on one verified unstable pole; incomplete evidence stays inconclusive."""
+    for pole in poles:
+        radius = pole.get("poleRadius")
+        if (pole.get("poleIdentityVerified") is True and
+                pole.get("numericallyResolvedWithinModel") is True and
+                pole.get("independentVerificationPassed") is True and
+                pole.get("recurrenceParityVerified") is True and
+                isinstance(radius, (int, float)) and math.isfinite(radius) and
+                radius > 1.0 + epsilon):
+            return "REJECTED"
+    return "INCONCLUSIVE"
+
+
 def product(left: list[list[complex]], right: list[list[complex]]) -> list[list[complex]]:
     n = len(left)
     return [[sum(left[i][k] * right[k][j] for k in range(n)) for j in range(n)]
@@ -346,7 +372,7 @@ def determinant(matrix: list[list[complex]]) -> complex:
 def dynamic_matrix(model, prepared, frequency_hz: complex, candidate: dict,
                    tuning: list[float], branch: tuple[float, float, float] | None,
                    board: ExistingGrandFeedback | None,
-                   independent: bool = False) -> list[list[complex]]:
+                   alternate_lane_assembly: bool = False) -> list[list[complex]]:
     params = prepared.params()
     freq = complex(frequency_hz)
     q = cmath.exp(-1j * TAU * freq / prepared.rate)
@@ -365,7 +391,7 @@ def dynamic_matrix(model, prepared, frequency_hz: complex, candidate: dict,
 
     ha, hb, qa, qb = [], [], [], []
     for lane_index, lane in enumerate(params["lanes"]):
-        if independent:
+        if alternate_lane_assembly:
             rings = prepared.geometry()["rings"][lane_index]
             def fd(meta):
                 length = int(meta["integerLength"])
@@ -426,12 +452,13 @@ def characteristic_residual(matrix: list[list[complex]]) -> float:
 
 def complex_pole(model, prepared, frequency_seed: float, candidate: dict,
                  tuning: list[float], branch, board,
-                 independent: bool = False,
+                 alternate_lane_assembly: bool = False,
                  imaginary_seed: float | None = None,
                  eigen_branch: int | None = None) -> dict:
     def matrix_at(freq: complex) -> list[list[complex]]:
         return dynamic_matrix(model, prepared, freq, candidate, tuning,
-                              branch, board, independent=independent)
+                              branch, board,
+                              alternate_lane_assembly=alternate_lane_assembly)
 
     def characteristic(freq: complex, reference: complex | None = None) -> complex:
         matrix = matrix_at(freq)
@@ -514,27 +541,33 @@ def roots_summary(model, prepared, candidate: dict, tuning: list[float], branch,
             root_hz = float(branch_info["rootHz"])
             pole = complex_pole(model, prepared, root_hz, candidate, tuning,
                                 branch, board, eigen_branch=branch_index)
-            independent_matrix_value = dynamic_matrix(
+            alternate_lane_matrix_value = dynamic_matrix(
                 model, prepared, complex(pole["frequencyRealHz"], pole["frequencyImagHz"]),
-                candidate, tuning, branch, board, independent=True)
+                candidate, tuning, branch, board, alternate_lane_assembly=True)
             oracle_matrix_value = dynamic_matrix(
                 model, prepared, complex(pole["frequencyRealHz"], pole["frequencyImagHz"]),
                 candidate, tuning, branch, board)
-            matrix_delta = normalized_matrix_delta(oracle_matrix_value, independent_matrix_value)
+            matrix_delta = normalized_matrix_delta(oracle_matrix_value, alternate_lane_matrix_value)
             pole["eigenBranchIndex"] = branch_index
             pole["realRootHzSeed"] = root_hz
-            pole["matrixRelativeDelta"] = matrix_delta
-            pole["resolved"] = (pole["converged"] and
-                                 pole["characteristicResidual"] <= CHARACTERISTIC_TOLERANCE and
-                                 matrix_delta <= MATRIX_TOLERANCE)
-            if not pole["resolved"]:
+            pole["matrixAssemblyConsistencyRelativeDelta"] = matrix_delta
+            pole["matrixAssemblyStatus"] = MATRIX_ASSEMBLY_STATUS
+            pole["numericallyResolvedWithinModel"] = (
+                pole["converged"] and
+                pole["characteristicResidual"] <= CHARACTERISTIC_TOLERANCE and
+                matrix_delta <= MATRIX_TOLERANCE)
+            pole["poleIdentityVerified"] = False
+            pole["independentVerificationPassed"] = False
+            pole["recurrenceParityVerified"] = False
+            pole["stabilityVerdictEligibility"] = "NOT_INDEPENDENTLY_VERIFIED"
+            if not pole["numericallyResolvedWithinModel"]:
                 reasons = []
                 if not pole["converged"]:
                     reasons.append("complex Newton solve did not converge")
                 if pole["characteristicResidual"] > CHARACTERISTIC_TOLERANCE:
                     reasons.append("characteristic residual exceeds tolerance")
                 if matrix_delta > MATRIX_TOLERANCE:
-                    reasons.append("independent complex matrix delta exceeds tolerance")
+                    reasons.append("alternate lane-matrix assembly consistency delta exceeds tolerance")
                 pole["resolutionFailure"] = "; ".join(reasons)
                 pole["frequencyHz"] = None
                 pole["decayPerSecond"] = None
@@ -546,7 +579,7 @@ def roots_summary(model, prepared, candidate: dict, tuning: list[float], branch,
         ambiguous_pairs = []
         for left_index, left_pole in enumerate(ordered_poles):
             for right_pole in ordered_poles[left_index + 1:]:
-                if not left_pole["resolved"] or not right_pole["resolved"]:
+                if not left_pole["numericallyResolvedWithinModel"] or not right_pole["numericallyResolvedWithinModel"]:
                     ambiguous_pairs.append([left_pole["eigenBranchIndex"],
                                             right_pole["eigenBranchIndex"]])
                     continue
@@ -580,10 +613,11 @@ def roots_summary(model, prepared, candidate: dict, tuning: list[float], branch,
                 f"baseline does not match R13 roots: {baseline_delta} Hz")
     else:
         baseline_delta = None
-    all_poles_paired = all(not family["ambiguousComplexPolePairs"] and
-                           all(pole["resolved"] for pole in family["complexPoles"])
-                           for family in root_rows)
-    all_observed_stable = (all_poles_paired and
+    all_modeled_poles_resolved = all(
+        not family["ambiguousComplexPolePairs"] and
+        all(pole["numericallyResolvedWithinModel"] for pole in family["complexPoles"])
+        for family in root_rows)
+    all_observed_stable = (all_modeled_poles_resolved and
                            all(item["stable"] is True for item in poles))
     return {"rootGridPoints": roots["gridPoints"],
             "rootGridConverged": roots["gridConverged"],
@@ -591,17 +625,19 @@ def roots_summary(model, prepared, candidate: dict, tuning: list[float], branch,
             "maxAdjacentPhaseStepRad": roots["maxAdjacentPhaseStepRad"],
             "phaseMonotonicityViolations": roots["phaseMonotonicityViolations"],
             "baselineR13MaxRootDeltaHz": baseline_delta,
+            "allModeledH1H8PoleSolvesResolved": all_modeled_poles_resolved,
             "allComputedH1H8PoleRadiiBelowOne": all_observed_stable,
-            "allExpectedH1H8ComplexPolesUniquelyPaired": all_poles_paired,
-            "ambiguousComplexPolePairs": [
+            "solverBranchCollisionOrUnresolvedPairs": [
                 {"harmonic": family["harmonic"], "branches": pair}
                 for family in root_rows for pair in family["ambiguousComplexPolePairs"]],
             "fullCoupledPoleCoverage": False,
-            "stabilityStatus": "INCONCLUSIVE",
+            "stabilityStatus": classify_stability_terminal(poles),
             "stabilityLimit": "H1-H8 lane roots are checked; complete Nyquist, soundboard, sympathetic, and delay-state pole enumeration is not established.",
             "families": root_rows,
             "maxCharacteristicResidual": max(item["characteristicResidual"] for item in poles),
-            "maxIndependentMatrixRelativeDelta": max(item["matrixRelativeDelta"] for item in poles),
+            "maxMatrixAssemblyConsistencyRelativeDelta": max(
+                item["matrixAssemblyConsistencyRelativeDelta"] for item in poles),
+            "matrixAssemblyStatus": MATRIX_ASSEMBLY_STATUS,
             "allObservedPoleRadiiBelowOne": all_observed_stable}
 
 
@@ -624,33 +660,13 @@ def config_deltas(baseline: dict, candidate: dict) -> list[dict]:
                 new["signedPitchResidualCents"][index] -
                 old["signedPitchResidualCents"][index]),
         } for index, (old_root, new_root) in enumerate(zip(old["rootHz"], new["rootHz"]))]
-        old_poles = {int(item["eigenBranchIndex"]): item for item in old["complexPoles"]}
-        new_poles = {int(item["eigenBranchIndex"]): item for item in new["complexPoles"]}
-        paired = (not old["ambiguousComplexPolePairs"] and
-                  not new["ambiguousComplexPolePairs"] and set(old_poles) == set(new_poles))
-        paired = paired and all(item["resolved"] for item in list(old_poles.values()) +
-                                list(new_poles.values()))
-        pole_deltas = []
-        if paired:
-            for branch_index in sorted(old_poles):
-                old_pole, new_pole = old_poles[branch_index], new_poles[branch_index]
-                old_q, new_q = old_pole["Q"], new_pole["Q"]
-                pole_deltas.append({
-                    "eigenBranchIndex": branch_index,
-                    "baselinePoleFrequencyHz": old_pole["frequencyHz"],
-                    "candidatePoleFrequencyHz": new_pole["frequencyHz"],
-                    "poleFrequencyDeltaHz": new_pole["frequencyHz"] - old_pole["frequencyHz"],
-                    "baselineDecayPerSecond": old_pole["decayPerSecond"],
-                    "candidateDecayPerSecond": new_pole["decayPerSecond"],
-                    "decayDeltaPerSecond": new_pole["decayPerSecond"] - old_pole["decayPerSecond"],
-                    "baselineQ": old_q, "candidateQ": new_q,
-                    "qDelta": None if old_q is None or new_q is None else new_q - old_q,
-                    "baselinePoleRadius": old_pole["poleRadius"],
-                    "candidatePoleRadius": new_pole["poleRadius"],
-                })
         deltas.append({"harmonic": old["harmonic"], "rootSetDeltas": root_deltas,
-                       "complexPolePairing": "PAIRED" if paired else "AMBIGUOUS_OR_UNPAIRED",
-                       "complexPoleDeltas": pole_deltas})
+                       "complexPolePairing": "NOT_ESTABLISHED_MODAL_IDENTITY",
+                       "complexPoleComparisonStatus": "NOT_EVALUATED",
+                       "complexPoleDeltas": [],
+                       "complexPoleReason": (
+                           "eigenBranchIndex is a zero-frequency solver seed, not a "
+                           "continuation-based identity across baseline and candidate models")})
     return deltas
 
 
@@ -710,6 +726,10 @@ def analyze(package: Path, archive: Path, dependency_dir: Path) -> dict:
         candidate_moving = roots_summary(model, prepared, candidate, tuning, branch, board)
         stationary_delta = config_deltas(baseline_stationary, candidate_stationary)
         moving_delta = config_deltas(baseline_moving, candidate_moving)
+        for moving_config in (baseline_moving, candidate_moving):
+            moving_config["evaluationStatus"] = "NOT_EVALUATED_FOR_PRODUCTION_PARITY"
+            moving_config["productionParityStatus"] = board.production_parity_status
+            moving_config["retainedNumbersUse"] = "EXPLORATORY_APPROXIMATION_ONLY"
         baseline_roots = [root for family in saved_roots["families"]
                           for root in family["rootHzs"]]
         k0_stationary_delta = max((normalized_matrix_delta(
@@ -736,21 +756,24 @@ def analyze(package: Path, archive: Path, dependency_dir: Path) -> dict:
                                              "peakMobilityRatioToY0": stiffness / (2.0 * zeta * omega * y0)},
             "branchEnergyCheck": energy_check,
             "zeroStiffnessIdentity": {"stationaryBoardMaxMatrixDelta": k0_stationary_delta,
-                                      "movingBoardMaxMatrixDelta": k0_moving_delta,
+                                      "movingBoardMatrixAssemblyConsistencyDelta": k0_moving_delta,
                                       "baselineR13RootSetRetained": True},
             "branchOpenLoopPoles": branch_poles,
             "movingBoardWorkAtOneKilohertz": {
                 "boardMobilityReal": board_mobility.real,
                 "boardMobilityImag": board_mobility.imag,
                 "meanWorkPerForceSquared": 0.5 * board_mobility.real,
-                "interpretation": "source-derived feedback-loop work term, reported separately; it does not establish full-model passivity",
+                "interpretation": "work term of the all-mode approximation; it does not establish production recurrence parity or full-model passivity",
             },
-            "boardModel": {"sourceDerived": True, "velocityLinearization": SAMPLE_VELOCITY,
+            "boardModel": {"sourceParameterized": True,
+                           "productionParityStatus": board.production_parity_status,
+                           "activeSympatheticGroupGatingModeled": False,
+                           "velocityLinearization": SAMPLE_VELOCITY,
                            "masterGain": board.master_gain,
                            "heldEnvelope": 1.0, "sympatheticHeldKeysUndamped": [key[0]],
                            "soundboardModes": len(board.board_modes),
                            "sympatheticModes": len(board.symp_modes),
-                           "schedule": "board feedback and sympathetic return each use the actual one-internal-sample carry; sympathetic return is inside the three-zone board-drive loop"},
+                           "schedule": "board feedback and sympathetic return use the modeled one-internal-sample carry; the sympathetic approximation continuously includes all 176 modes and omits plugin.c active-lane/state-energy group skipping"},
             "configurations": {
                 "baselineStationary": baseline_stationary,
                 "candidateStationary": candidate_stationary,
@@ -758,16 +781,31 @@ def analyze(package: Path, archive: Path, dependency_dir: Path) -> dict:
                 "candidateMovingBoard": candidate_moving,
             },
             "candidateDeltas": {"stationaryBoard": stationary_delta,
-                                "movingBoard": moving_delta},
+                                "movingBoard": {
+                                    "evaluationStatus": "NOT_EVALUATED_FOR_PRODUCTION_PARITY",
+                                    "retainedApproximationDeltas": moving_delta}},
         })
         if index % 5 == 0:
             print(f"Dynamic matrix rows assembled: {index}/30", file=sys.stderr, flush=True)
 
+    all_pole_observations = [
+        pole
+        for row in row_results
+        for config in row["configurations"].values()
+        for family in config["families"]
+        for pole in family["complexPoles"]
+    ]
+    terminal_classification = classify_stability_terminal(all_pole_observations)
+    stationary_configs = [
+        row["configurations"][name]
+        for row in row_results
+        for name in ("baselineStationary", "candidateStationary")
+    ]
     return {
         "schema": "issue7-dynamic-bridge-mobility-discriminator-v1",
-        "status": "INCONCLUSIVE",
+        "status": terminal_classification,
         "approvalMarker": "ISSUE7_DYNAMIC_BRIDGE_MOBILITY_DISCRIMINATOR_V1_APPROVED",
-        "scope": "zero-render small-signal held-note offline discriminator; 30 AP4 physical-B rows x baseline/candidate x stationary/source-derived moving board",
+        "scope": "zero-render small-signal held-note offline discriminator; stationary-board lane roots are evaluated; 60 moving-board configurations are retained as exploratory approximations and are NOT EVALUATED for production recurrence parity",
         "interpretation": "The relative-admittance branch is one synthetic feasibility discriminator. No calibrated piano relative admittance, production change, render, acoustic call, Stage3/4, or acceptance claim is made.",
         "environment": {"python": sys.version.split()[0], "platform": platform.platform()},
         "source": {
@@ -790,29 +828,30 @@ def analyze(package: Path, archive: Path, dependency_dir: Path) -> dict:
             "branchPowerTolerance": ENERGY_TOLERANCE,
             "rootGridToleranceHz": ROOT_GRID_TOLERANCE_HZ,
             "characteristicResidualTolerance": CHARACTERISTIC_TOLERANCE,
-            "independentMatrixRelativeDeltaTolerance": MATRIX_TOLERANCE,
+            "matrixAssemblyConsistencyRelativeDeltaTolerance": MATRIX_TOLERANCE,
+            "matrixAssemblyStatus": MATRIX_ASSEMBLY_STATUS,
+            "matrixCrossCheckLimit": "The alternate lane assembly shares board.mobility(), synthetic branch mobility and the bridge junction lambda; it is algebraic consistency only, not independent board validation.",
             "outputRadiation": "excluded from bridge mobility; soundboard feedback and sympathetic returns remain in the state loop",
             "nonlinearAndRelease": "hammer collision, release damping, clamps away from the zero-signal linearization, and amplitude-envelope transitions are excluded",
         },
         "coverage": {
             "expectedRows": 30, "recomputedRows": len(row_results),
             "configurationCount": 4 * len(row_results),
+            "movingBoardConfigurations": 2 * len(row_results),
+            "movingBoardProductionParityStatus": "NOT_EVALUATED",
             "harmonics": list(HARMONICS), "activeLanesChecked": True,
             "allRootCrossingsUnique": True, "allRootGridsConverged": True,
-            "allComputedH1H8PoleRadiiBelowOne": all(
-                config["allComputedH1H8PoleRadiiBelowOne"]
-                for row in row_results for config in row["configurations"].values()),
-            "allExpectedH1H8ComplexPolesUniquelyPaired": all(
-                config["allExpectedH1H8ComplexPolesUniquelyPaired"]
-                for row in row_results for config in row["configurations"].values()),
+            "stationaryModeledH1H8PoleRadiiBelowOne": all(
+                config["allComputedH1H8PoleRadiiBelowOne"] for config in stationary_configs),
+            "crossModelModalIdentity": "NOT_ESTABLISHED",
             "completeAllPoleCoverage": False,
-            "stabilityVerdict": "INCONCLUSIVE",
-            "coverageLimit": "This matrix enumerates H1-H8 per active string and checks those complex poles. It does not enumerate every delay-line, soundboard and sympathetic coupled pole through Nyquist; no full-system stability PASS is claimed.",
+            "stabilityVerdict": terminal_classification,
+            "coverageLimit": "Stationary results cover only modeled H1-H8 lane roots; moving-board results are not production-parity evaluations. This does not enumerate every delay-line, soundboard and sympathetic coupled pole through Nyquist.",
         },
         "rows": row_results,
         "terminal": {
-            "classification": "INCONCLUSIVE",
-            "reason": "One synthetic passive branch is numerically valid in the bounded H1-H8 diagnostic, but full Nyquist pole coverage and independent piano relative-admittance evidence are absent; this cannot support production adoption or a timbre claim.",
+            "classification": terminal_classification,
+            "reason": "A terminal REJECTED requires a uniquely identified unstable pole with independent verification and recurrence parity. Those properties are not established by this report; incomplete coverage remains INCONCLUSIVE.",
             "nextAction": "Obtain an independently measured, normalization-compatible relative bridge admittance with the existing board contribution excluded, under a separate owner decision.",
             "productionChanges": 0, "renders": 0, "acousticCalls": 0,
             "stage3OrStage4": "NOT RUN", "C08": "42/42 historical; zero eligible; no selection; prefix NOT_VERIFIED; unchanged",

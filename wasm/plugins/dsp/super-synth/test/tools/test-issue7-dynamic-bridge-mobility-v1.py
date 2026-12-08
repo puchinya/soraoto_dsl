@@ -204,6 +204,87 @@ class MidpointBranchTests(unittest.TestCase):
 
 
 class BoardRecurrenceTests(unittest.TestCase):
+    def test_one_held_key_activates_only_its_two_source_groups(self):
+        held_midi = 60
+        active_base = ((held_midi - 21) // 4) * 4
+        groups = [
+            (mode, base,
+             int(base <= held_midi - 21 < base + 4), 0.0)
+            for mode in range(2)
+            for base in range(0, 88, 4)
+        ]
+        stepped = [
+            (mode, base) for mode, base, active_lanes, state_energy in groups
+            if ANALYZER.source_sympathetic_group_should_step(active_lanes, state_energy)
+        ]
+        self.assertEqual(stepped, [(0, active_base), (1, active_base)])
+        self.assertEqual(len(groups), 44)
+
+    def test_inactive_zero_energy_group_skips_even_with_nonzero_drive(self):
+        groups = [(0, 0.0, (0.4, -0.2, 0.1))]
+        stepped = [
+            drive for active_lanes, state_energy, drive in groups
+            if ANALYZER.source_sympathetic_group_should_step(active_lanes, state_energy)
+        ]
+        self.assertEqual(stepped, [])
+
+    def test_inactive_group_with_carried_energy_is_still_stepped(self):
+        self.assertTrue(ANALYZER.source_sympathetic_group_should_step(
+            0, ANALYZER.SYMPATHETIC_GROUP_SKIP_ENERGY))
+
+    def test_moving_board_is_marked_not_evaluated_for_source_parity(self):
+        board = object.__new__(ANALYZER.ExistingGrandFeedback)
+        self.assertEqual(
+            board.production_parity_status,
+            "NOT_EVALUATED_ACTIVE_SYMPATHETIC_GROUP_GATING_NOT_MODELED",
+        )
+
+    def test_cross_model_pole_pairing_is_not_claimed_from_branch_seed_indices(self):
+        family = {
+            "harmonic": 1,
+            "rootHz": [100.0],
+            "signedPitchResidualCents": [0.0],
+            "complexPoles": [{"eigenBranchIndex": 0, "Q": 20.0}],
+            "ambiguousComplexPolePairs": [],
+        }
+        deltas = ANALYZER.config_deltas(
+            {"families": [family]},
+            {"families": [dict(family, complexPoles=[{"eigenBranchIndex": 0, "Q": 30.0}])]},
+        )
+        self.assertEqual(deltas[0]["complexPolePairing"], "NOT_ESTABLISHED_MODAL_IDENTITY")
+        self.assertEqual(deltas[0]["complexPoleComparisonStatus"], "NOT_EVALUATED")
+        self.assertEqual(deltas[0]["complexPoleDeltas"], [])
+
+    def test_verified_unstable_pole_rejects(self):
+        pole = {
+            "poleRadius": 1.001,
+            "poleIdentityVerified": True,
+            "numericallyResolvedWithinModel": True,
+            "independentVerificationPassed": True,
+            "recurrenceParityVerified": True,
+        }
+        self.assertEqual(ANALYZER.classify_stability_terminal([pole]), "REJECTED")
+
+    def test_ambiguous_unstable_pole_remains_inconclusive(self):
+        pole = {
+            "poleRadius": 1.001,
+            "poleIdentityVerified": False,
+            "numericallyResolvedWithinModel": True,
+            "independentVerificationPassed": True,
+            "recurrenceParityVerified": True,
+        }
+        self.assertEqual(ANALYZER.classify_stability_terminal([pole]), "INCONCLUSIVE")
+
+    def test_stable_poles_with_incomplete_coverage_remain_inconclusive(self):
+        pole = {
+            "poleRadius": 0.999,
+            "poleIdentityVerified": True,
+            "numericallyResolvedWithinModel": True,
+            "independentVerificationPassed": True,
+            "recurrenceParityVerified": True,
+        }
+        self.assertEqual(ANALYZER.classify_stability_terminal([pole]), "INCONCLUSIVE")
+
     def test_linear_resonator_state_transfer_is_finite_and_resonant(self):
         g, a1 = ANALYZER.resonator_coefficients(1000.0, 384000, 20.0)
         z = complex(__import__("cmath").exp(1j * ANALYZER.TAU * 1000.0 / 384000))
