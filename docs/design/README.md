@@ -12,4 +12,5 @@ shared soraotoDSL contract.
 | Issue #7 acoustic attribution v1 | [`plugins/dsp/super-synth/acoustic-attribution-v1-design.md`](plugins/dsp/super-synth/acoustic-attribution-v1-design.md) |
 | Issue #7 contact-loss experiment successor | [`plugins/dsp/super-synth/physical-contact-loss-v1-experiment-02-design.md`](plugins/dsp/super-synth/physical-contact-loss-v1-experiment-02-design.md) |
 | Issue #7 physical model revision v2 | [`plugins/dsp/super-synth/physical-model-revision-v2-design.md`](plugins/dsp/super-synth/physical-model-revision-v2-design.md) |
+| Issue #7 physical model revision v3 (Draft) | [`plugins/dsp/super-synth/physical-model-v3-design.md`](plugins/dsp/super-synth/physical-model-v3-design.md) |
 | Issue #7 physical bridge termination revision v1 | [`plugins/dsp/super-synth/physical-bridge-termination-v1-design.md`](plugins/dsp/super-synth/physical-bridge-termination-v1-design.md) |
