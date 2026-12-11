@@ -54,7 +54,37 @@ Substituting into the v2 relative velocity yields
 `r(F) = v - V00 - F*beta`,
 `beta = dt/(2m) + 1/(2Z) + sum_i(Z_i*q_i)/(2Z^2)`.
 
-Because `sum_i(Z_i*q_i)` lies in `[-Z,0]`, `beta >= dt/(2m) > 0`. The force residual remains strictly increasing: increasing `F` reduces trial compression and relative velocity, which cannot increase the convex felt-gradient/loss right-hand side. Thus the short-side direct term does not require a global nonlinear solve. It also does not remove the need to include each allpass storage state and fixed-loss dissipation in the complete energy ledger.
+Because `sum_i(Z_i*q_i)` lies in `[-Z,0]`, `beta >= dt/(2m) > 0`. The force residual remains strictly increasing: increasing `F` reduces trial compression and relative velocity, which cannot increase the convex felt-gradient/loss right-hand side. Thus the short-side direct term does not require a global nonlinear solve. The same v2 scatter signs also preserve the contact energy identity; the ring, allpass, fixed-loss, board, and reset terms are accounted for below.
+
+### String propagation and full energy ledger
+
+Use the actual v2 contact scatter signs for every active string:
+
+`out_a_i = b_i + F/(2Z)` and `out_b_i = a_i + F/(2Z)`.
+
+With `V_s = V0 + F/(2Z)`, this gives
+
+`sum_i Z_i*(out_a_i^2 + out_b_i^2 - a_i^2 - b_i^2) = F*V_s`.
+
+The retained v2 contact identity is `delta_E_h + dt*F*V_s + D_contact = 0`, where `D_contact = dt*(F-G)*r >= 0`. Store each directional ring sample with energy weight `dt*Z_i`; the contact scatter then increases waveguide energy by `dt*F*V_s` and cancels the hammer/contact exchange exactly. The direct-feedthrough closure solves the force using these same outgoing-wave increments, so it does not alter the identity.
+
+For each fixed one-pole loss section, use its zero-damping coefficients `a` and `h`, with `0 < a <= 1` and `0 <= h <= 1`. For input `x`, prior low-pass state `s`, and next state `s'`, define
+
+`y = (1-h)*x + h*s`, `s' = (1-a)*s + a*x`.
+
+For `h > 0`, its stored energy is `E_lp = dt*Z_i*(h/a)*s^2`, and the exact identity is
+
+`x^2-y^2 = (h/a)*(s'^2-s^2) + h*(2-a-h)*(x-s)^2`.
+
+The last term is nonnegative. When `h=0`, bypass the unused state. Apply the existing held/released time-normalized scalar attenuation `lambda` only after this fixed filter, with `0 <= lambda <= 1`; it contributes the additional nonnegative loss `dt*Z_i*(1-lambda^2)*y^2`. Each allpass lattice update preserves `x^2+s^2`, each exact integer ring shift is a permutation, and each fixed-end sign reflection preserves wave energy. Their only energy changes are the stated filter losses and boundary exchanges.
+
+At the bridge, the string energy removed by scattering is `dt*(F_j^2/R_j + F_j*V_j)`. The reciprocal board changes by `dt*(sum_j F_j*V_j - sum_m d_m*u_mid_m^2)`, so the exchanged bridge work cancels and leaves nonnegative bridge resistance and board damping losses. A sympathetic oscillator with force `F_s=C*(w^T*V-u_mid)` receives power `F_s*u_mid`, while its reaction applies `-w*F_s` to the board; together these contribute `-dt*C*(w^T*V-u_mid)^2`, plus the oscillator's own nonnegative modal damping. Clearing any wave, contact, board, or sympathetic state removes its explicitly computed stored energy `E_discard >= 0`.
+
+For a sample with no new strike initialization, the resulting complete ledger is
+
+`delta_E_total + D_contact + D_string_filters + D_bridge + D_board + D_sympathetic + E_discard = 0`.
+
+Here `E_total` includes hammer kinetic/felt potential, every directional ring and allpass state, each fixed loss-filter state, board modes, and sympathetic modes. A note-on initializes the hammer energy as an initial condition and is recorded separately. This derivation is a design identity; native coupled-energy, reset/steal, and float-rounding tests remain NOT RUN until final design approval.
 
 For the rev5 geometry at MIDI 108, lane 2, 44.1 kHz x1, the fundamental-matched short-segment allpass coefficient is `a=0.310540`; with an ideal fixed-end sign its round-trip direct coefficient is approximately `q=-0.310540` before loss. At 48 kHz x2, the minimum short segment is 1.170 samples, so the proposed smoke domain does not require this same-sample closure. Lower supported rates still do.
 
@@ -72,7 +102,7 @@ The processing order is:
 6. Scatter every bridge port from the solved shared `V`, then advance modal state once.
 7. Produce radiation from read-only midpoint modal velocities and separate gain/pan weights.
 
-The bridge identity is `sum(Z_i*(a_i^2-b_i^2))=F_j^2/R_j + F_j*V_j`. The board identity is `deltaE=dt*(F^T*V-sum(d*u_mid^2))`. Together with string/contact, filter, sympathetic, and explicit reset/steal storage, they form the required global energy account. Local identities alone cannot pass the global test.
+The bridge identity is `sum(Z_i*(a_i^2-b_i^2))=F_j^2/R_j + F_j*V_j`. The board identity is `deltaE=dt*(F^T*V-sum(d*u_mid^2))`. The common solve uses `K=sum_j k_j*w_j*w_j^T` with positive `k_j`, plus the nonnegative sympathetic damper terms, so the same `F^T*V` exchange appears at both ports. Combined with the preceding ring/filter/contact ledger and explicit reset/steal storage, this specifies the complete global energy account. The derivation still requires native coupled-energy and float-rounding tests before it can pass runtime verification.
 
 ### 4. Provisional profile projection
 
@@ -85,9 +115,11 @@ If `w=0`, set `alpha=0` and `c=0`. A zero result is reported as a disconnected m
 
 Keep rev5 authoring and generated fixtures unchanged. A proposed rev6 profile contains complete normalized mechanical coupling and separate radiation fields. The generator rejects missing, nonfinite, negative, or inconsistent fields; there is no C fallback. A complete migration report must enumerate zero residues and numerical ranges before the owner approves the design.
 
+The deterministic inventory of the current 24-mode rev5 profile reports six zero residues (modes 19–24), retained as disconnected modes, with `alpha` in `[0, 0.000616251126993]`, `c` components in `[0, 1.96633295925]` across size scales `[0.88, 1.12]`, and rank-one residue entries in `[0, 0.000525236712]`. The source SHA-256 is `df80ba0cfb8a4f0c879335236f33bcb09393e1fd7053728ebd46419001cff6ba`. The full 24-row reproducible inventory and script are in the private [Issue #7 physical-model v3 evidence folder](https://drive.google.com/drive/folders/1CKQSy67gbPUwtCyjH6sKc4HvJzdrqjy6). This calculation does not change rev5 or claim measured mobility.
+
 ### 5. Sympathetic states and lifecycle
 
-Each inactive key owns two normalized passive oscillators with frequencies from the approved B mapping. A relative-velocity damper `Fs=C*(w^T*V-u_mid)`, `C>=0`, reduces to `Fs=(C/(1+C*b))*(w^T*V-h)`. Its force and nonnegative dissipation enter the common solve. A key with any active voice, including release, resets and disables both oscillators; returning to inactivity starts from zero state. This avoids double counting but intentionally remains a reduced approximation rather than exact 88-key string geometry.
+Each inactive key owns two normalized passive oscillators with frequencies from the approved B mapping. For normalized sympathetic level `ell`, positive key mobility `mu_key`, and active string impedance sum `Zsum`, set `C=ell*mu_key*Zsum/2` per oscillator. `ell=0` makes each damper exactly zero, so its contributions to common-solve `p` and `K` are exactly zero and the oscillators are disconnected from the board. Their own states and nonnegative damping continue without driving the board. A relative-velocity damper `Fs=C*(w^T*V-u_mid)`, `C>=0`, reduces to `Fs=(C/(1+C*b))*(w^T*V-h)`. Its force and nonnegative dissipation enter the common solve. A key with any active voice, including release, resets and disables both oscillators; returning to inactivity starts from zero state. This avoids double counting but intentionally remains a reduced approximation rather than exact 88-key string geometry.
 
 Board, voice, size-change, profile-reset, retrigger, and steal transitions must account for discarded stored energy. Existing event/RNG ordering must be unchanged. The engine-2 and non-grand paths keep their existing processing order.
 

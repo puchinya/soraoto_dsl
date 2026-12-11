@@ -63,7 +63,25 @@ If `V00` is the weighted incident velocity with the force-dependent direct term 
 
 Since `-1/(2*Z) <= kappa <= 0`, the coefficient of `F` is at least `dt/(2*m) > 0`. The contact root therefore remains monotone under the v2 convex felt potential and nonnegative loss law. This algebraic closure is local to each hammer/string junction; the board-side waveguide segment must remain causal so the shared board solve is independent of the current nonlinear hammer solve.
 
-This derivation establishes a feasible scalar closure for the modeled direct term. It does not yet establish the complete stored-energy identity for all ring, allpass, fixed-loss, contact, and reset states; that identity remains a required design and native-test gate.
+The closure preserves the actual v2 force scatter: `out_a_i=b_i+F/(2Z)` and `out_b_i=a_i+F/(2Z)`. With `V_s=V0+F/(2Z)`,
+
+`sum_i Z_i*(out_a_i^2+out_b_i^2-a_i^2-b_i^2)=F*V_s`.
+
+The retained v2 contact identity is `delta_E_h + dt*F*V_s + D_contact=0`, where `D_contact=dt*(F-G)*r>=0`. Thus the hammer/contact exchange cancels the waveguide boundary-energy increase when ring samples are weighted by `dt*Z_i`. The direct-feedthrough closure uses the same force increments and does not change this identity.
+
+For each fixed loss-filter section, use coefficients `0<a<=1` and `0<=h<=1` captured from the profile at zero damping. For input `x`, prior state `s`, and next state `s'`, use `y=(1-h)*x+h*s` and `s'=(1-a)*s+a*x`. When `h>0`, store `E_lp=dt*Z_i*(h/a)*s^2`; then
+
+`x^2-y^2=(h/a)*(s'^2-s^2)+h*(2-a-h)*(x-s)^2`.
+
+The last term is nonnegative. When `h=0`, bypass the unused state. Apply the held/released time-normalized scalar attenuation `lambda` after the fixed filter, with `0<=lambda<=1`; its loss is `dt*Z_i*(1-lambda^2)*y^2`. The allpass lattice preserves `x^2+s^2`, exact integer ring shifts are permutations, and fixed-end signs preserve wave energy.
+
+At the bridge, string energy removed by scattering is `dt*(F_j^2/R_j+F_j*V_j)`. The reciprocal board identity adds `dt*(sum_j F_j*V_j-sum_m d_m*u_mid_m^2)`, canceling bridge work and leaving nonnegative resistance and modal damping losses. For a sympathetic oscillator, `F_s=C*(w^T*V-u_mid)` and its equal/opposite board force contribute `-dt*C*(w^T*V-u_mid)^2`, in addition to nonnegative modal damping. Reset, steal, profile, size, or mode-omission operations include each cleared state's old stored energy as `E_discard>=0`.
+
+Therefore, for a sample without a new strike initialization, the design ledger is
+
+`delta_E_total + D_contact + D_string_filters + D_bridge + D_board + D_sympathetic + E_discard = 0`.
+
+`E_total` includes hammer kinetic/felt potential, directional ring samples, allpass states, fixed loss-filter states, board modes, and sympathetic modes. A strike's initialized hammer energy is an initial condition recorded separately. This is a mathematical design identity; the required native coupled-energy, lifecycle, and float-rounding tests remain NOT RUN until final material design approval.
 
 ### Shared reciprocal board and bridge port
 
@@ -92,7 +110,7 @@ The board's old frequency and Q mapping may be preserved. The provisional recipr
 
 ### Sympathetic register and radiation observation
 
-Replace the arbitrary feedback loop with two passive reduced oscillators per non-active key, with targets from the same inharmonicity law and existing damping controls. Couple each through a relative-velocity damper `Fs=C*(w^T*V-u_mid)`, with `C>=0`; include it in the same common board solve and account for its dissipation. A key with any active grand voice, including release, has its reduced oscillators reset and disabled. Reset and discarded state energy must be explicit.
+Replace the arbitrary feedback loop with two passive reduced oscillators per non-active key, with targets from the same inharmonicity law and existing damping controls. For normalized sympathetic level `ell`, positive key mobility `mu_key`, and active string impedance sum `Zsum`, set `C=ell*mu_key*Zsum/2` per oscillator. At `ell=0`, the damper and its common-solve `p/K` contributions are exactly zero, so the oscillators cannot drive the board while their own passive damping continues. Couple each through a relative-velocity damper `Fs=C*(w^T*V-u_mid)`, with `C>=0`; include it in the same common board solve and account for its dissipation. A key with any active grand voice, including release, has its reduced oscillators reset and disabled; returning to inactivity starts from zero state. Reset and discarded state energy must be explicit.
 
 Radiation is a read-only output of board modal midpoint velocities and separate fixed legacy gain/pan weights, followed by the live output mix. The proposed mechanical drive and return exclude velocity-shaped amplitude, expression, envelope, gain, pan, soundboard mix, noise, and other output processing. Pedal and damping affect mechanical dissipation; hammer launch and felt hardness affect excitation.
 
