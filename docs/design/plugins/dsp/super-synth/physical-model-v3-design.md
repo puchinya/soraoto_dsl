@@ -192,6 +192,8 @@ Reproduction report, source, result JSON, and readback manifest are in the priva
 
 A bounded C8 B>0 probe then jointly searched the two-section dispersion coefficient and both fractional-delay fit parameters at 96, 176.4, and 192 kHz. Its best local-grid errors were 426.609¢, 70.780¢, and 80.104¢ respectively, so none met 15 cents. This is a finite local search for MIDI 108/lane 0 (`B=0.017716`), not proof that every passive design fails; the full-key/full-rate B>0 gate remains open. Its script, JSON, report, and manifest are in a separate private [C8 B>0 evidence folder](https://drive.google.com/drive/folders/1Zr1yhHQI8ryplxGlsusMXMg9L8vxCDO8).
 
+An expanded finite scan tested 2, 4, and 8 dispersion sections at 96 and 267 kHz. All six local-search results were above 15 cents (range 121.729–515.384¢). This still covers only C8/lane 0 and two discrete rates; it does not prove general infeasibility. The expanded script, JSON, report, and manifest are in a separate private [expanded C8 scan folder](https://drive.google.com/drive/folders/1YI11IMuww8y2CSCxz16CxESb0dOxjFYd).
+
 ## Failure handling
 
 Fail closed on invalid profiles, nonfinite values, nonpositive impedance, invalid geometry, missing target roots, excessive modal error, singular or ill-conditioned shared solve, or an energy-balance failure. Do not use output clipping or a hidden fallback model to pass a gate. A global board solve failure clears grand shared state under the existing guard and is not accepted as successful output.
