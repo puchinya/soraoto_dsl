@@ -3,151 +3,126 @@
 
 # Issue #7 — Physical Model Revision v3: Reciprocal Grand Piano Structure
 
-- Status: Draft — no runtime authority until the owner approves the complete material design
+- Status: Draft proposal; no runtime authority until one complete material design is approved
 - Owning Issue: [#7](https://github.com/puchinya/soraoto_dsl/issues/7)
 - Implementation PR: [#8](https://github.com/puchinya/soraoto_dsl/pull/8)
-- Proposed source contract: [Issue comment #7569353198](https://github.com/puchinya/soraoto_dsl/issues/7#issuecomment-7569353198), SHA-256 `1e6be90aa0042ff39483ccd5252cf9cf68e40e1839cfaf159caddd87762964f4`
+- Proposed source contract: [Issue comment #7593892922](https://github.com/puchinya/soraoto_dsl/issues/7#issuecomment-7593892922), SHA-256 `1e6be90aa0042ff39483ccd5252cf9cf68e40e1839cfaf159caddd87762964f4`
 - Related design: [Physical Model Revision v3 design](../../../../design/plugins/dsp/super-synth/physical-model-v3-design.md)
 
 ## Purpose
 
-Record the proposed engine-9 physical-model changes and the gates that must pass before implementation. The proposal follows the Issue owner's physical-model-first direction and does not authorize new acoustic renders or product acceptance.
+This draft proposes a physically structured engine-9 model, corrects the saved C8 B>0 diagnostic, and replaces the prior waveguide-only topology proposal with a fixed-order stiff-string modal proposal. The topology change is material and needs one owner approval of the complete package before runtime changes. Until then, the approved v2 contact and Physical Bridge Termination v1 behavior remain authoritative.
 
-This document is a draft. Until the owner approves the final design, the current product specification, the approved Physical Model Revision v2 amendment, and the approved Physical Bridge Termination Revision v1 amendment remain authoritative. The approved v2 hammer contact, fixed-end sign, positive impedances, and power-conjugate bridge scattering remain in force.
+This proposal makes no acoustic-quality, physical-measurement, or product-acceptance claim. It authorizes no render, reference call, C08/reserve use, Stage 3/4 operation, tuning, or merge.
 
 ## Scope
 
-The proposal applies only to `concert_grand` / engine 9. It preserves the engine ID, Plugin ABI, public parameter list and ranges, factory preset identities, lifecycle timing, real-time allocation limits, `GRAND_SEG_MAX`, and SIMD requirements. It does not revise engine 2, other engines, Stage3D snapshots, frozen C08 evidence, prior experiments, or historical evidence.
+The proposal applies only to `concert_grand` / engine 9. It keeps the engine ID, Plugin ABI, parameter IDs and ranges, preset identities, maximum 32 voices, note lifecycle, and allocation-free process callback. It leaves engine 2, other engines, Stage3D snapshots, rev5 authoring data, frozen evidence, and historical C08 untouched.
 
-The proposed revision replaces the nonreciprocal closed board loop with one shared passive three-zone mechanical board port. It retains the four traveling-wave segments per active string and the v2 aggregate unilateral hammer contact. Acoustic radiation observes the resulting states and does not feed the mechanical model.
+The string candidate uses a fixed-interface modal basis for all 88 keys. No waveguide segment, delay clamp, or per-note fallback is selected: the saved B>0 waveguide scans are not qualified and none establishes a bounded passive realization. The existing 49,152-float per-voice string arena is a hard upper bound for any future state representation; the proposed modal state is smaller.
 
 ## Normative requirements
 
-The requirements below are a proposal only. This document remains Draft and has no normative effect until the owner approves the complete material design.
+### Rate domain and observable cutoff
 
-### Engine-9 pitch conversion
+The source currently accepts any `dsp_init` integer above 8,000 Hz, substitutes 48 kHz at or below 8,000 Hz, and exposes non-automatable x1/x2/x4 oversampling. Engine 9 currently uses the requested factor without adaptive downgrade. That source behavior is not a reviewed product support policy.
 
-Use the endpoint-consistent `grand_midi_hz(float)` polynomial specified in Issue #7 addendum #7539585054 at every engine-9 lane-preparation and sympathetic-frequency call site, including diagnostic coherent-unison preparation. Compute the exponent in double precision and scale by exact powers of two before the final float conversion. Do not change shared `fast_exp2`, `midi_hz`, `cents_factor`, filter tracking, or any other engine.
+The proposed v3 domain is:
 
-### String geometry, inharmonicity, and dispersion
+- Integer host rate `Fs_host` from 9,742 through 192,000 Hz, inclusive.
+- Oversampling factor `O` is x1, x2, or x4 and `Fs_internal = Fs_host * O <= 192,000 Hz`.
+- `oversample` (parameter id 46) remains non-automatable; the requested x1/x2/x4 value is read at the next process-block boundary. `dsp_init` establishes the host rate and clears engine-9 state. Rebuilt or discarded state is included in the energy ledger.
+- No rate or factor is silently clamped, downgraded, or interpolated to another supported rate. An unsupported engine-9 configuration produces zero engine-9 output, clears its mechanical state while recording discarded energy, and enters the existing invalid-state guard path. The ABI has no setup-error return; adding a host-readable status is outside this proposal.
+- A mode is retained only when `f_n < min(0.43 * Fs_internal, Fs_host / 2)` and `n <= 19`. Modes above the cutoff are omitted, not folded to a lower mode. At the proposed maximum internal rate, B=0 at C8 has 19 modes below `0.43 Fs`; the 19-mode cap is therefore the worst-case B=0 count over this domain. Positive B can only reduce that count. The output decimator must still pass its anti-alias verification for contact transients.
 
-For each prepared lane, derive
+The lower boundary uses the maximum legal `piano_string_unison=1.0` offset at C8: the highest lane is `f1=4188.945687642309 Hz`, and `ceil(f1/0.43)=9,742 Hz`; host Nyquist alone would require 8,378 Hz. Thus every active lane's corrected fundamental is below both the internal modal cutoff and host Nyquist at x1. This domain is a proposal, not an approved narrowing of the current host behavior. Coefficients use closed-form pole conversion at each legal integer rate; no finite rate table or interpolation is used. A rate or factor change takes effect at a block boundary, rebuilds discrete coefficients, and discards energy only for states whose mode or profile is removed.
 
-`B = interpolated_profile_inharmonicity_b * note_snapshot / 0.06597007256584347`.
+### Engine-9 pitch and stiff-string modes
 
-The denominator is the pinned `concert_grand` baseline snapshot. `B=0` is the ideal flexible-string limit. This mapping is provisional and is not an SI measurement. The target modes are
+Use the endpoint-consistent `grand_midi_hz(float)` from Issue #7 addendum #7539585054 only at engine-9 lane preparation, sympathetic targets, and diagnostic coherent-unison preparation. Compute in double precision and scale by exact powers of two before converting to float. Do not change shared `fast_exp2`, `midi_hz`, `cents_factor`, filter tracking, or another engine.
 
-`f_n = n * f1 * sqrt((1 + B*n*n)/(1 + B))`,
+For lane `i`, preserve its unison offset and snapshot
 
-where `f1` is the corrected lane fundamental. Preserve lane count, unison offsets, and strike position. Remove the one-sample geometric phase heuristic and the arbitrary v5 dispersion fields from the new recurrence.
+`B_i = interpolated_profile_inharmonicity_b * note_snapshot / 0.06597007256584347`.
 
-The proposed lossless section uses the normalized lattice update
+This profile mapping is provisional and is not an SI measurement. With corrected lane fundamental `f1_i`, the target fixed-end modes are
 
-`y = a*x + sqrt(1-a*a)*s; s_new = sqrt(1-a*a)*x - a*s`,
+`f_n_i = n * f1_i * sqrt((1 + B_i*n*n)/(1 + B_i))`, for `n = 1..8`.
 
-with `|a| < 1`, which preserves `x*x + s*s`. Exact integer delay is a ring only. Fractional delay uses an allpass realization and must preserve actual segment length, without a silent minimum-length or capacity clamp. Fixed passive string-loss shape is taken from profile coefficients at zero damping; the current held/released time-normalized scalar loss remains live and contractive.
+The proposed reduced string has up to 19 fixed-interface modes per active lane, including every target mode below the declared cutoff in the supported domain. Hammer participation is evaluated at the physical strike position, `phi_n(x_h)=sin(n*pi*x_h/L)`. Bending rigidity and tension use the same B law; no fitted phase-delay coefficient or audio score selects the modes. The dimensionless B values in rev5 are microphone-derived profile estimates, not measured SI identification. `f1` is the corrected speaking fundamental; `f0=f1/sqrt(1+B)` is the unstiffened-string fundamental. The formula defines each retained target directly, so the fixed-boundary candidate has no numerical phase-root search or extra allpass roots; the complete coupled generalized eigenproblem is still checked separately.
 
-The proposed dispersion search uses eight equal first-order sections for MIDI <= 64 and two above, split evenly between string terminations; `B=0` bypasses dispersion. For `B>0`, it searches a fixed 65-point grid over `a ∈ [-0.98,0.98]`, solves the shared one-way length `L` with 32 bisections, refines adjacent second-partial residual sign changes with 24 bisections, and chooses the candidate with the least maximum absolute modal-frequency error. The fundamental gate is <= 0.1 cent; modes 2–8 below `0.43 * internal_sample_rate` must be within 15 cents. Missing roots are invalid. These are numerical design gates, not acoustic fit targets.
+### Modal mass, moving bridge, and contact
 
-Two tested one-pole fractional-delay coefficient policies do not meet the modal gate in the declared rate matrix: the current DC-maximally-flat coefficient and a per-segment coefficient phase-matched at `f1`, with the common length re-solved for the fundamental. This does not prove that every passive fractional-delay realization fails. The replacement realization remains unresolved and is not approved for implementation.
+For positive characteristic impedance `Z_i`, lane length `L_i`, and `B_i`, set `f0_i=f1_i/sqrt(1+B_i)`, `c_i=2*L_i*f0_i`, `mu_i=Z_i/c_i`, `T_i=mu_i*c_i*c_i`, and `EI_i=B_i*T_i*L_i*L_i/(pi*pi)`. With fixed-interface shapes `phi_n=sin(n*pi*x/L_i)`, form the complete symmetric matrices by `M_ab=integral(mu_i*phi_a*phi_b dx)` and `K_ab=integral(T_i*phi'_a*phi'_b + EI_i*phi''_a*phi''_b dx)`. For the fixed end, this gives `m_n=mu_i*L_i/2` and `k_n=m_n*(2*pi*f_n)^2`. These normalized quantities are provisional where source impedance lacks measured SI provenance.
 
-An exploratory zero-render scan of a factored second-order allpass passed the B=0 15-cent gate for all 222 active lanes at internal rates 88.2, 96, 176.4, 192, and 267 kHz, with worst errors of 7.6656, 5.4867, 0.3053, 0.2557, and 0.1077 cents respectively. It requires each geometric segment to be at least one sample; its fitted coefficients vary by lane and rate. A 384 kHz case exceeds the fixed ring capacity. A finite C8/lane 0 B>0 scan for two dispersion sections failed at 96, 176.4, and 192 kHz; an expanded scan of 2, 4, and 8 sections at 96 and 267 kHz also failed 15 cents. These limited searches do not prove general infeasibility. The result is a feasibility candidate only: it does not define the supported host-rate/oversampling domain, interpolation rule, B>0 realization, or unsupported-rate behavior, and it is not selected for implementation. Detailed inputs and outputs are retained in the private Drive evidence packages referenced by the design and status documents.
+Use fixed-interface shapes plus a bridge constraint/lifting shape:
 
-### Short-segment contact closure
+`u_i(x,t) = sum(n=1..8, q_i,n(t)*sin(n*pi*x/L_i)) + (x/L_i)*q_b,i(t)`.
 
-The proposal retains the waveguide when the hammer-to-agraffe segment has a fractional allpass direct term. Let `q_i` be the same-sample round-trip direct coefficient for lane `i`, including its fixed-end reflection and passive loss. For a fixed end and nonnegative passive loss, `-1 < q_i <= 0`. Let `Z = sum(Z_i)` and
+The agraffe endpoint is fixed. The bridge endpoint is the shared board displacement `q_b,i = w_i^T*x_board`, with frozen zone weights `w_i`. Include the lifting shape in the same integral assembly: for one string its lifting mass is `mu_i*L_i/3`, its fixed-interface/lifting mass cross term is `mu_i*L_i*(-1)^(n+1)/(n*pi)`, its lifting tension stiffness is `T_i/L_i`, and its fixed-interface/lifting stiffness cross term is zero. Assemble board coupling from these same matrices. The assembled mass and stiffness must be symmetric positive definite; damping must be positive semidefinite. Apply bridge force and velocity at the same power-conjugate boundary coordinate. A sine-only fixed-end basis with zero bridge displacement is not a valid bridge coupling.
 
-`kappa = sum(Z_i*q_i)/(2*Z*Z)`.
+Retain the v2 hammer mass, unilateral contact, convex felt potential, and discrete-gradient energy law. The hammer compression is the physical hammer position minus the modal string displacement at `x_h`. Apply contact force through the collocated modal participation vector and apply the equal-and-opposite force to the hammer. Do not reuse the waveguide-specific `1/(2Z)` contact term.
 
-If `V00` is the weighted incident velocity with the force-dependent direct term removed, then the v2 relative-velocity equation becomes
+Advance the assembled linear mechanical coordinates with `q1-q0=dt*v_mid` and `M*(v1-v0)/dt + D*v_mid + K*q_mid = G*F_contact + F_external`, using one shared trapezoidal step. Define each unilateral compression from the relative hammer/string displacement at `x_h`; use the v2 convex felt potential's discrete gradient so its potential-energy difference equals discrete force work. Apply each force through the same contact participation vector to the hammer and string. All simultaneous hammer contacts are solved together with the shared board. Eliminating independent string/modal blocks leaves a diagonal local contact compliance plus a rank-at-most-three board correction, so each semismooth Newton update uses at most 32 scalar residuals and one 3x3 solve. Bound the solver to eight iterations, require scaled residual `<=1e-10`, and fail closed if it does not converge. Voice-order updates are forbidden. The waveguide-only `1/(2Z)` closure is retired with the waveguide; it is not reused.
 
-`r(F) = v - V00 - F*(dt/(2*m) + 1/(2*Z) + kappa)`.
+### Discrete poles, loss, and energy
 
-Since `-1/(2*Z) <= kappa <= 0`, the coefficient of `F` is at least `dt/(2*m) > 0`. The contact root therefore remains monotone under the v2 convex felt potential and nonnegative loss law. This algebraic closure is local to each hammer/string junction; the board-side waveguide segment must remain causal so the shared board solve is independent of the current nonlinear hammer solve.
+For each isolated target mode, define continuous pole Q as `Q_n > 0.5` and the desired discrete stable pole
 
-The closure preserves the actual v2 force scatter: `out_a_i=b_i+F/(2Z)` and `out_b_i=a_i+F/(2Z)`. With `V_s=V0+F/(2Z)`,
+`f_d,n = f_n * sqrt(1 - 1/(4*Q_n*Q_n))`,
+`r_n = exp(-pi*f_n/(Q_n*Fs_internal))`,
+`z_n = r_n * exp(i*2*pi*f_d,n/Fs_internal)`.
 
-`sum_i Z_i*(out_a_i^2+out_b_i^2-a_i^2-b_i^2)=F*V_s`.
+Recover the continuous coefficients with the inverse bilinear map `s_n=2*Fs_internal*(z_n-1)/(z_n+1)`. For any chosen `m_n>0`, set `d_n=-2*m_n*Re(s_n)` and `k_n=m_n*abs(s_n)^2`. Then `d_n>=0`, `k_n>0`, and trapezoidal integration reproduces the desired discrete pole. In the undamped limit, this is the explicit prewarp `omega_c=2*Fs_internal*tan(pi*f_n/Fs_internal)`. The coupled string/board network uses the same bilinear step and reciprocal port scale; its coupled modes and admittance are verified separately because component target poles do not by themselves prove the coupled spectrum. `f_n` is the undamped target natural frequency; `f_d,n` is the continuous damped frequency and Q is the continuous pole quality factor.
 
-The retained v2 contact identity is `delta_E_h + dt*F*V_s + D_contact=0`, where `D_contact=dt*(F-G)*r>=0`. Thus the hammer/contact exchange cancels the waveguide boundary-energy increase when ring samples are weighted by `dt*Z_i`. The direct-feedthrough closure uses the same force increments and does not change this identity.
+Do not reuse the waveguide low-pass state in the modal recurrence. For legacy decay mapping, each old termination has `H_e(z)=g_e*((1-h_e)+h_e*a_e/(1-(1-a_e)*z^-1))*A_e(z)`, where `g_e` is its held/released scalar return gain and `A_e(z)=(z^-1-a_disp)/(1-a_disp*z^-1)` is the actual allpass; the agraffe's fixed-end sign does not affect magnitude. This transfer follows the implemented updated-state recurrence `lp1=(1-a_e)*lp0+a_e*x`, `y=(1-h_e)*x+h_e*lp1`. Evaluate `|H_agraffe(e^jΩ_n)*H_bridge(e^jΩ_n)|` at `Ω_n=2*pi*f_n/Fs_internal` to obtain amplitude `rho_n` per fundamental circulation. If `0<rho_n<1`, map the decay rate to `Q_n=-pi*f_n/(f1_i*ln(rho_n))`; `rho_n=1` maps to the undamped limit. A result outside `Q_n>0.5` is invalid pending a separately approved real-pole model. Omit the old dispersion allpass from the new recurrence because stiffness is represented by `B` and `f_n`; its phase does not move the specified eigenfrequency. This is an intentional topology change, not a claim of equivalence to the old waveguide.
 
-For each fixed loss-filter section, use coefficients `0<a<=1` and `0<=h<=1` captured from the profile at zero damping. For input `x`, prior state `s`, and next state `s'`, use `y=(1-h)*x+h*s` and `s'=(1-a)*s+a*x`. When `h>0`, store `E_lp=dt*Z_i*(h/a)*s^2`; then
+The energy ledger includes hammer kinetic/felt potential, modal string `0.5*(v^T M v + q^T K q)`, board modes, sympathetic modes, nonnegative string/board/contact losses, and explicitly discarded energy on reset, retrigger, steal, release return, size/profile change, or invalid-state clear. The midpoint/Tustin update and collocated forces must make all internal port work cancel. Native coupled-energy and float-rounding tests remain NOT RUN.
 
-`x^2-y^2=(h/a)*(s'^2-s^2)+h*(2-a-h)*(x-s)^2`.
+### Shared board and sympathetic modes
 
-The last term is nonnegative. When `h=0`, bypass the unused state. Apply the held/released time-normalized scalar attenuation `lambda` after the fixed filter, with `0<=lambda<=1`; its loss is `dt*Z_i*(1-lambda^2)*y^2`. The allpass lattice preserves `x^2+s^2`, exact integer ring shifts are permutations, and fixed-end signs preserve wave energy.
+Keep one reciprocal three-zone board owned by the plugin instance. Each board mode uses a rank-one residue and a symmetric positive-semidefinite port. Gather all string bridge forces and sympathetic terms, solve one common board system per internal sample, then scatter once. Board mode order, voice order, and SIMD lane order must not change the mathematical result.
 
-At the bridge, string energy removed by scattering is `dt*(F_j^2/R_j+F_j*V_j)`. The reciprocal board identity adds `dt*(sum_j F_j*V_j-sum_m d_m*u_mid_m^2)`, canceling bridge work and leaving nonnegative resistance and modal damping losses. For a sympathetic oscillator, `F_s=C*(w^T*V-u_mid)` and its equal/opposite board force contribute `-dt*C*(w^T*V-u_mid)^2`, in addition to nonnegative modal damping. Reset, steal, profile, size, or mode-omission operations include each cleared state's old stored energy as `E_discard>=0`.
+For continuous target frequency `f` and `Q > 0.5`, use the same target damped pole and inverse bilinear coefficient mapping above. This replaces the unwarped `omega=2*pi*f` midpoint coefficients. Board size changes rebuild coefficients at the existing block boundary and account for discarded old state energy.
 
-Therefore, for a sample without a new strike initialization, the design ledger is
+Keep two passive sympathetic oscillators per inactive key, with targets from the same B law and the same discrete-pole mapping. For oscillator velocity `u_mid`, board velocity `w^T*v_board`, and `C>=0`, set `F_s=C*(w^T*v_board-u_mid)`; apply `-w*F_s` to the board and `+F_s` to the oscillator. Their common-solve reduction is `F_s=(C/(1+C*b))*(w^T*v_board-h)` for the oscillator's passive discrete mobility `b` and free term `h`. This gives nonnegative loss `dt*C*(w^T*v_board-u_mid)^2`. Sympathetic level zero sets `C=0` exactly and contributes no board force or matrix term. Any held or releasing grand voice on a key disables and clears that key's sympathetic state; return to inactivity starts from zero with discarded energy recorded.
 
-`delta_E_total + D_contact + D_string_filters + D_bridge + D_board + D_sympathetic + E_discard = 0`.
-
-`E_total` includes hammer kinetic/felt potential, directional ring samples, allpass states, fixed loss-filter states, board modes, and sympathetic modes. A strike's initialized hammer energy is an initial condition recorded separately. This is a mathematical design identity; the required native coupled-energy, lifecycle, and float-rounding tests remain NOT RUN until final material design approval.
-
-### Shared reciprocal board and bridge port
-
-Use energy-normalized board modal velocity `u` and displacement `x`. For each retained mode `j`,
-
-`x' = u; u' = -omega^2*x - d*u + c_j^T*F; V = sum(c_j*u)`,
-
-where `omega=2*pi*f`, `d=omega/Q`, and `c_j` is the three-zone coupling vector. Modal energy is `E=(u*u + omega^2*x*x)/2`.
-
-At internal step `dt`, use implicit midpoint:
-
-`D = 1 + dt*d/2 + dt*dt*omega^2/4`,
-`h = (u - dt*omega^2*x/2)/D`, `b = dt/(2*D)`,
-`u_mid = h + b*c^T*F`, `x_new = x + dt*u_mid`, `u_new = 2*u_mid - u`.
-
-The resulting port is `V = H + Y*F`, with `H=sum(c*h)` and `Y=sum(b*c*c^T)`. `Y` is symmetric positive semidefinite and the modal energy identity is `deltaE = dt*(F^T*V - sum(d*u_mid^2))`.
-
-At each bridge junction `j`, use positive string impedances and fixed zone weights `w_j`. Define `S_j=sum(Z_i)`, `A_j=sum(Z_i*a_i)`, and `R_j=S_j/mu_j > 0`. Then
-
-`F_j = (2*A_j - S_j*V_j)/(1 + S_j/R_j) = p_j - k_j*V_j`,
-`v_j = V_j + F_j/R_j`, `b_i = v_j - a_i`, and `V_j = w_j^T*V`.
-
-The string-port power identity is `sum(Z_i*(a_i^2-b_i^2)) = F_j*v_j = F_j^2/R_j + F_j*V_j`. Gather all active voices, solve one common three-by-three system `(I+Y*K)*V = H+Y*p`, then scatter once. Do not use a delayed ad hoc return, clipping, voice-order feedback, or a per-voice board tick.
-
-The board's old frequency and Q mapping may be preserved. The provisional reciprocal residue is the rank-one projection of existing proxy fields: `alpha=max(0,dot(w,r)/dot(w,w))`, and `c=sqrt(alpha*omega)*w`; zero `w` yields zero residue. This projection is not measured mobility. Old fields remain archival; new versioned profile fields separate normalized mechanical coupling from radiation weights. Missing fields are invalid; there is no runtime fallback.
-
-### Sympathetic register and radiation observation
-
-Replace the arbitrary feedback loop with two passive reduced oscillators per non-active key, with targets from the same inharmonicity law and existing damping controls. For normalized sympathetic level `ell`, positive key mobility `mu_key`, and active string impedance sum `Zsum`, set `C=ell*mu_key*Zsum/2` per oscillator. At `ell=0`, the damper and its common-solve `p/K` contributions are exactly zero, so the oscillators cannot drive the board while their own passive damping continues. Couple each through a relative-velocity damper `Fs=C*(w^T*V-u_mid)`, with `C>=0`; include it in the same common board solve and account for its dissipation. A key with any active grand voice, including release, has its reduced oscillators reset and disabled; returning to inactivity starts from zero state. Reset and discarded state energy must be explicit.
-
-Radiation is a read-only output of board modal midpoint velocities and separate fixed legacy gain/pan weights, followed by the live output mix. The proposed mechanical drive and return exclude velocity-shaped amplitude, expression, envelope, gain, pan, soundboard mix, noise, and other output processing. Pedal and damping affect mechanical dissipation; hammer launch and felt hardness affect excitation.
-
-This changes engine-9 expression behavior: per-note expression/envelope/level scale its direct acoustic observation only, and a shared board tail cannot be scaled by one voice after coupling. Shared master, mix, and stereo controls remain output controls. This compatibility change requires approval with the complete design.
-
-### Profile and ownership
-
-The proposal keeps rev5 profiles immutable and adds explicit versioned mechanical and radiation fields in a new profile schema (proposed revision 6). `presets.json` remains the authoring source; `wasm/cmake/super_synth_metadata.py` validates and generates complete immutable runtime fields. Runtime note caches own the resolved string geometry and dispersion state; the plugin instance owns shared board/sympathetic state; output code owns radiation and mix. No new public parameter, Plugin export, persistent state, runtime allocation, file access, or network access is added.
-
-## Open feasibility gates before final approval
-
-The zero-render calculation in the linked design measured two first-order fractional allpass coefficient policies with `B=0`, current rev5 unison/strike geometry, fixed ends, and all active lanes. The common one-way length was re-solved for the fundamental for each policy:
-
-- At 48 kHz host x2 (`96 kHz` internal, the proposed smoke domain), all nominal segment delays are causal (`min=1.170` samples), but the worst mode errors are `42.02` cents with fundamental-matched coefficients and `42.01` cents with DC coefficients at MIDI 108/lane 0/mode 8. Both exceed 15 cents.
-- At 44.1 kHz host x1, the minimum hammer-side segment is `0.538` samples and the worst B=0 modal errors are `138.32` and `137.11` cents at MIDI 106/lane 2/mode 5.
-- At 48 kHz host x1, the corresponding worst errors are `129.52` and `129.04` cents at MIDI 107/lane 2/mode 5.
-- At 96 kHz host x4 and 192 kHz host x2/x4, the low-key delay is `5,871.33` / `5,871.33` / `11,742.65` samples, above the fixed `GRAND_SEG_MAX-2 = 4094` capacity. The contract forbids silent clamping and a capacity increase.
-- At the accepted runtime minimum `8001 Hz` x1, the 0.43-rate cutoff excludes MIDI 105–108; full-range MIDI 108 requires at least about `9735 Hz` internal rate. Thus the supported-rate/full-key domain is not yet defined.
-
-The short-segment implicit closure does not fix the independent B=0 modal error or over-capacity long strings. No alternative passive fractional-delay design or complete supported-rate boundary has been selected. The owner must approve one complete final design that closes these gaps before any nontrivial runtime edit.
+The old rev5 board-to-mechanical projection remains provisional: `alpha=max(0,dot(w,r)/dot(w,w))`, `c=sqrt(alpha*omega_c)*w`, and the exact same `c` is used at both reciprocal ports; zero `w` yields zero residue. The 24-row inventory has six disconnected modes (19–24), `alpha` range `0..0.000616251126993`, `c` range `0..1.96633295925`, and rank-one residue range `0..0.000525236712`. Those six modes remain mechanically disconnected and therefore produce no force-driven board response despite nonzero legacy radiation gains; this is an explicit calibration gap, not a license to invent residues. This is a projection of a microphone-derived proxy, not measured mobility. Keep rev5 immutable; rev6 fields must be complete and validated, with no runtime fallback.
 
 ## Observable behavior
 
-If approved and implemented, engine 9 will use a reciprocal shared board state. Output controls will not change the board's mechanical force history. Shared tails remain after voice expression changes. The public Plugin identity, ABI, parameter IDs, ranges, and preset IDs remain stable. No product-quality or acoustic-calibration claim follows from structural or synthetic verification.
+| Control | Proposed engine-9 effect | Required compatibility evidence |
+|---|---|---|
+| `master_gain` (id 1) | Output-only gain on the completed engine-9 mix; zero mutes dry and board radiation while mechanics continue. | Mechanical traces unchanged at zero and nonzero gain. |
+| `voice_gain` (id 2), per-note expression, amp envelope (ids 16–19), per-note amplitude modulation | Scale only that note's direct string/contact observation. Never scale shared board force or an already-coupled tail. | Compare old/new output and bit-identical mechanical traces under each control. |
+| `piano_soundboard_mix` (id 75) | Output-only board-radiation gain; zero mutes board radiation while board mechanics and tails continue. | Mechanical traces unchanged at zero and nonzero mix. |
+| `piano_soundboard_size` (id 74) | Physical board coefficients; commit at the next block boundary and account for energy discarded by rebuild. | Lifecycle and energy accounting. |
+| `piano_sympathetic` (id 76), `piano_string_damping` (id 71), pedals | Nonnegative mechanical coupling/loss or note lifecycle; sympathetic zero disconnects exactly. | Zero-level disconnect, held/release/return and pedal tests. |
+| `piano_string_unison` (id 72), `piano_inharmonicity` (id 73), hammer hardness (id 69), strike position | Physical string geometry, B hypothesis, or contact excitation. | Fixed-boundary spectrum, contact energy and lane participation. |
+| `pan` (id 39), `piano_stereo_width` (id 77), generic noise and output filters | Output-only; do not enter board force or modal mechanics. | Mechanical traces unchanged. |
+| `piano_hammer_noise` (id 70) | Direct impact-radiation component only; no random force is injected into the mechanical state. | Mechanical traces unchanged when varied. |
+
+`plugin.c` currently multiplies `(bridge_radiated + longitudinal)` by `expr_volume * amp_env * voice_gain` before board drive. The proposal removes those factors from mechanical drive. A shared board tail therefore cannot be scaled by one note after voices have coupled. A note release still changes its physical damping and pedal-controlled lifecycle, but its amp envelope does not fade the shared mechanical tail. This is an observable engine-9 compatibility change and needs the same complete owner approval as the modal topology.
 
 ## Error and boundary behavior
 
-Invalid profile fields, nonfinite or negative parameters, invalid segment geometry, nonpositive impedance, nonfinite solve values, singular or ill-conditioned shared solves, and failed energy identities must fail closed through existing guard behavior; they must not be clipped into a passing result. Unsupported sample rates must not be silently degraded or clamped. Their exact user-visible failure behavior remains part of the unresolved supported-domain decision.
+Invalid rates/factors, missing profile data, nonfinite or negative coefficients, non-positive mass/impedance, non-PSD damping, a failed 32-contact solve, singular board solve, excessive residual, or failed energy identity must fail closed. Do not clamp a frequency, change mode number, silently reduce oversampling, add a delay, or switch to another model. Unsupported engine-9 settings produce zero engine-9 output under the existing ABI and clear mechanical state with discarded energy recorded; a host-readable error channel would require a separately approved ABI change.
 
-Reset, retrigger, voice steal, profile/size changes, release, and board-mode omission must explicitly account for any discarded stored energy. Modes above `0.43 * internal_sample_rate` are omitted on cache rebuild, not clamped to a different frequency.
+Modes with `n>19`, `f_n>=0.43*Fs_internal`, or `f_n>=Fs_host/2` are omitted. They are not aliased into a lower mode. The existing decimator's response for nonlinear contact transients remains a required verification item.
 
 ## Security and privacy
 
-The runtime path adds no allocation, import, file, network, or persisted data access. Profile generation is offline. Frozen acoustic evidence and private source files remain immutable and outside the repository. The proposed work uses no new acoustic render or reference call.
+The runtime path adds no allocation, import, file, network, or persisted project state. Profile generation remains offline. Frozen C08, reference, and historical evidence remains immutable. The proposed work uses no new acoustic render or reference call.
 
 ## Verification strategy
 
-After final design approval, strict native tests must cover the actual engine-9 pitch helper, all 88 keys/active lanes and supported rate matrix, B=0 and snapshot endpoints, independent modal roots, short-segment nonlinear closure, allpass/loss energy storage, shared board reciprocity/passivity, sympathetic damping, lifecycle/reset/steal energy accounting, permutation invariance, and expression/output separation. Only after every declared smoke-domain mathematical and structural gate passes may the fixed maximum-24 synthetic WASM smoke executions run. No acoustic tuning, new reference renders, C08, reserve, Stage 3/4, or acceptance is authorized by this draft.
+1. Reproduce the correction overlay without changing its historical JSON. Verify actual f1 residuals and section-convention sensitivity for the six saved rows.
+2. Sweep all MIDI 21–108 active lanes over every legal integer host/internal rate combination; check corrected f1, B=0 and snapshot-endpoint modal poles, mode count, cutoff, and no alias or extra fixed-boundary roots. Preserve 15-cent gates.
+3. Test the actual engine-9 pitch helper over 89,001 pitches, 222 lane inputs, octave-neighbor floats, monotonicity, and `<=0.01` cent; prove engine 2 unchanged.
+4. Native tests: fixed-end modal spectrum, physical strike-position participation, moving bridge transfer, positive mass/stiffness, PSD damping, inverse-bilinear pole readback, board reciprocity, passivity, zero-input energy, simultaneous contact convergence, voice-order permutation, reset/steal/size energy, sympathetic zero-level and lifecycle, invalid-state rejection, SIMD/scalar agreement, and expression/output separation.
+5. Measure worst-case state bytes, note preparation, 32-voice/3-string/19-mode work, 8-step joint contact bound, board solve, imports, and output-decimator anti-alias behavior. The fixed upper bound is 1,824 oscillator updates per internal sample (350.208 million updates/s at 192 kHz) plus at most 32 contact residuals and one 3x3 solve for each of eight Newton iterations. No capacity or dynamic voice limit may be silently changed.
+6. Only after all declared math and structural gates pass may the existing maximum-24 synthetic WASM executions at 48 kHz x2 run. No audio acceptance, tuning, full CTest, C08/reserve, Stage 3/4, or merge is included.
+
+## Open owner decision
+
+Approve or revise one complete package: all-key 19-mode stiff-string topology; the exact proposed host/internal rate domain and mode cutoff; modal mass/stiffness and moving-boundary formulation; joint contact solver and eight-step bound; removal of the 49,152-float-per-voice waveguide arena and its replacement with a fixed 640-float-per-voice modal bank; discrete-pole/loss mapping; and the listed engine-9 control changes. At 32 voices the modal bank is 81,920 bytes; its bounded worst-case work is 1,824 oscillator updates per internal sample. The prior approved contract explicitly rejected a reduced string fallback, so this new all-key modal topology cannot authorize runtime work by itself. Issue #7 stays `phase:design` + `blocked` until this single approval is recorded.
