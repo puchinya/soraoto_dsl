@@ -173,6 +173,23 @@ At MIDI 21 / lane 0, the 4094-sample capacity is reached near 267758.3 Hz intern
 
 These results falsify the two tested single first-order delay coefficient policies. They do not prove that every passive fractional-delay design fails. However, the owner contract currently does not select a higher-order representation, a capacity/rate boundary, or behavior for full-key rates below the 0.43 Fs limit. Implementation is blocked until those choices meet the fixed gates and receive one consolidated approval.
 
+### Exploratory second-order fractional-delay candidate (B=0 only)
+
+A separate zero-render scan in `fractional_delay_order2_qualified_feasibility.py` tested a strictly stable second-order allpass factorization. For each active lane and each listed internal rate, it independently searched `k_short` and `k_long`, re-solved the shared one-way length to match the fundamental, and evaluated modes 2–8 below `0.43*Fs`. The coarse `k` grid is 0.00–0.90 in 0.05 steps, followed by a local two-parameter refinement. Both geometric segments must be at least one sample, and the larger segment must fit the existing 4094-sample capacity.
+
+| Internal Fs | Shortest segment | Largest segment | Lanes within 15¢ | Worst lane/mode | Worst error |
+|---:|---:|---:|---:|---|---:|
+| 88.2 kHz | 1.0752 | 1,348.6 | 222/222 | MIDI 107 / lane 1 / mode 8 | 7.6656¢ |
+| 96 kHz | 1.1703 | 1,467.8 | 222/222 | MIDI 107 / lane 1 / mode 8 | 5.4867¢ |
+| 176.4 kHz | 2.1504 | 2,697.1 | 222/222 | MIDI 108 / lane 0 / mode 8 | 0.3053¢ |
+| 192 kHz | 2.3405 | 2,935.7 | 222/222 | MIDI 104 / lane 2 / mode 8 | 0.2557¢ |
+| 267 kHz | 3.2548 | 4,082.4 | 222/222 | MIDI 105 / lane 2 / mode 8 | 0.1077¢ |
+| 384 kHz | 4.6809 | 5,871.3 | not evaluated | fixed-capacity overflow | ineligible |
+
+The scan reproduces the 96 kHz one-pole DC baseline error of 42.0087¢ at MIDI 108/lane 0/mode 8 when `k_short=k_long=0`. The geometric constraints alone imply a necessary internal-rate window of approximately 82,032.6–267,758.3 Hz for this one-sample-per-segment realization. Those endpoints are not an approved host-rate/oversampling policy, and the five passing points do not establish behavior between points. The fitted coefficients vary by lane and rate; no approved interpolation or coefficient-generation rule has been chosen. This scan is B=0 only: it does not pass the required B>0 modal gate. The candidate therefore remains exploratory and does not replace the unresolved fractional-delay design or authorize implementation.
+
+Reproduction report, source, result JSON, and readback manifest are in the private [second-order candidate evidence folder](https://drive.google.com/drive/folders/1XY7glj3ekzv9ZS2pYPTV1i9K8lXr-8Oe). The folder and all five files were read back through the local Drive sync and Drive metadata; size and SHA-256 matched, with `shared=false`.
+
 ## Failure handling
 
 Fail closed on invalid profiles, nonfinite values, nonpositive impedance, invalid geometry, missing target roots, excessive modal error, singular or ill-conditioned shared solve, or an energy-balance failure. Do not use output clipping or a hidden fallback model to pass a gate. A global board solve failure clears grand shared state under the existing guard and is not accepted as successful output.
