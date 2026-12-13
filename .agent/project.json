@@ -1,0 +1,42 @@
+{
+  "schema_version": 2,
+  "initialized": true,
+  "project_name": "soraoto_dsl",
+  "components": [
+    {
+      "id": "root",
+      "roots": [
+        "."
+      ],
+      "stacks": [
+        "c",
+        "javascript",
+        "webassembly",
+        "cmake"
+      ],
+      "application_types": [
+        "library"
+      ],
+      "targets": [],
+      "hooks": {
+        "verify_quick": [],
+        "verify_final": []
+      }
+    }
+  ],
+  "branch": {
+    "prefix": "codex",
+    "max_slug_length": 48,
+    "cleanup_on_switch": [],
+    "required_checks": []
+  },
+  "milestones": {
+    "mode": "auto",
+    "version_source": "auto"
+  },
+  "hooks": {
+    "branch_switch": [],
+    "verify_quick": [],
+    "verify_final": []
+  }
+}

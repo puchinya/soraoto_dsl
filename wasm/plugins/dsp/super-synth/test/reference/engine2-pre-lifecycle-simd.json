@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "purpose": "PINNED_PRE_LIFECYCLE_ENGINE2_REFERENCE",
+  "baselineSourceCommit": "bcf34bb325bfd41f06e48b4b6dc73520b14526c1",
+  "lifecycleIntroducedAt": "5e6a20d05de4bdbb7f8fa60db9d6d5f892de6a0f",
+  "mode": "simd",
+  "sampleRate": 48000,
+  "blockFrames": 128,
+  "preUpdateBlocks": 4,
+  "trailingBlocks": 96,
+  "note": {
+    "id": 9501,
+    "pitch": 60,
+    "velocity": 0.82
+  },
+  "preset": "soft_piano",
+  "engine": "piano",
+  "controls": [
+    {
+      "parameter": "piano_hammer_hardness",
+      "initialValue": 0.15,
+      "updatedValue": 0.85
+    },
+    {
+      "parameter": "piano_hammer_noise",
+      "initialValue": 0.15,
+      "updatedValue": 0.85
+    },
+    {
+      "parameter": "piano_string_unison",
+      "initialValue": 0.15,
+      "updatedValue": 0.85
+    },
+    {
+      "parameter": "piano_inharmonicity",
+      "initialValue": 0.15,
+      "updatedValue": 0.85
+    },
+    {
+      "parameter": "piano_soundboard_size",
+      "initialValue": 0.15,
+      "updatedValue": 0.85
+    }
+  ],
+  "streams": [
+    {
+      "parameter": "piano_hammer_hardness",
+      "case": "unchanged",
+      "initialValue": 0.15,
+      "updatedValue": 0.15,
+      "offsetFrames": 0,
+      "frameCount": 12288,
+      "channels": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "parameter": "piano_hammer_hardness",
+      "case": "changed",
+      "initialValue": 0.15,
+      "updatedValue": 0.85,
+      "offsetFrames": 12288,
+      "frameCount": 12288,
+      "channels": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "parameter": "piano_hammer_noise",
+      "case": "unchanged",
+      "initialValue": 0.15,
+      "updatedValue": 0.15,
+      "offsetFrames": 24576,
+      "frameCount": 12288,
+      "channels": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "parameter": "piano_hammer_noise",
+      "case": "changed",
+      "initialValue": 0.15,
+      "updatedValue": 0.85,
+      "offsetFrames": 36864,
+      "frameCount": 12288,
+      "channels": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "parameter": "piano_string_unison",
+      "case": "unchanged",
+      "initialValue": 0.15,
+      "updatedValue": 0.15,
+      "offsetFrames": 49152,
+      "frameCount": 12288,
+      "channels": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "parameter": "piano_string_unison",
+      "case": "changed",
+      "initialValue": 0.15,
+      "updatedValue": 0.85,
+      "offsetFrames": 61440,
+      "frameCount": 12288,
+      "channels": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "parameter": "piano_inharmonicity",
+      "case": "unchanged",
+      "initialValue": 0.15,
+      "updatedValue": 0.15,
+      "offsetFrames": 73728,
+      "frameCount": 12288,
+      "channels": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "parameter": "piano_inharmonicity",
+      "case": "changed",
+      "initialValue": 0.15,
+      "updatedValue": 0.85,
+      "offsetFrames": 86016,
+      "frameCount": 12288,
+      "channels": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "parameter": "piano_soundboard_size",
+      "case": "unchanged",
+      "initialValue": 0.15,
+      "updatedValue": 0.15,
+      "offsetFrames": 98304,
+      "frameCount": 12288,
+      "channels": [
+        "left",
+        "right"
+      ]
+    },
+    {
+      "parameter": "piano_soundboard_size",
+      "case": "changed",
+      "initialValue": 0.15,
+      "updatedValue": 0.85,
+      "offsetFrames": 110592,
+      "frameCount": 12288,
+      "channels": [
+        "left",
+        "right"
+      ]
+    }
+  ],
+  "wasmSha256": "53f77bf60ef8333b9b074922dc790205750ae68de4c5adb645667d74e339f3c5",
+  "uncompressedSha256": "a2d1c25253a0bbd7136c9136b7a56f95b1c69d9417044adda3745bbd4a63a62e",
+  "compressedSha256": "8331b8e65bd6a954d10a625f3f786c4f74c8211cd3bba659d089dee04d5ad112",
+  "uncompressedBytes": 983040,
+  "compressedBytes": 884696,
+  "numericalComparison": {
+    "sameModeMaxAbsoluteTolerance": 0.000001,
+    "rationale": "The reference and current stream are replayed with matching scalar or SIMD build mode, same sample rate, block size, parameters, preset, event order, and toolchain family; 1e-6 is a float32-output tolerance and must be reported with observed maxima."
+  }
+}
