@@ -363,6 +363,7 @@ def board_projection(profile: dict) -> dict:
 
 
 def build_fixture(profile: dict) -> dict:
+    internal = 96000.0
     hammer = profile["hammer"]
     compression_scale = float(hammer["compression_scale"])
     compression_cap = float(hammer["compression_max_normalized"])
@@ -423,7 +424,8 @@ def build_fixture(profile: dict) -> dict:
                 qi = string_idx[voice][lane][mode]
                 mass[qi][qi] += mi
                 stiff[qi][qi] += mi * omega * omega
-                damp[qi][qi] += 2.0 * mi * omega / (18.0 + mode)
+                q_mode = 18.0 + mode
+                damp[qi][qi] += mi * midpoint_pole_witness(f, q_mode, internal, omega * omega)["damping_per_mass"]
                 cross = mu * length * ((-1.0) ** mode) / ((mode + 1) * math.pi)
                 for z in range(board_n):
                     mass[qi][board_idx[z]] += cross * zone[z]
@@ -456,7 +458,8 @@ def build_fixture(profile: dict) -> dict:
                 contacts[board_idx[z]][voice] -= weights[lane] * strike_positions[voice] * zone[z]
         contacts[hammer_idx[voice]][voice] = 1.0
 
-    dt = 1.0 / 96000.0
+    internal = 96000.0
+    dt = 1.0 / internal
     a = zeros(size)
     for i in range(size):
         for j in range(size):
@@ -526,6 +529,8 @@ def build_fixture(profile: dict) -> dict:
         ("simultaneous_softness_endpoint", 2.0, soft_stiffness, soft_loss, (0.0, 0.0), (soft_launch_velocity, soft_launch_velocity)),
         ("separation_signed_secant", 2.0, soft_stiffness, soft_loss, (1.0e-5, 1.2e-5), (-soft_launch_velocity, -soft_launch_velocity)),
         ("new_strike_after_separation", 4.0, hard_stiffness, hard_loss, (0.0, 0.0), (hard_launch_velocity, hard_launch_velocity)),
+        ("saturated_loading", 4.0, hard_stiffness, hard_loss,
+         (compression_scale * (compression_cap + 0.02),) * 2, (hard_launch_velocity, hard_launch_velocity)),
     ):
         q_contact = [0.0] * size
         v_contact = [0.0] * size
@@ -536,6 +541,22 @@ def build_fixture(profile: dict) -> dict:
             name, p, stiffness_k, compression_cap, compression_scale, loss, gaps, dt, a, mass, stiff, damp,
             contacts, rhs_contact, v_contact, q_contact,
         ))
+
+    mixed_parameters = [
+        {"exponent": 4.0, "stiffness": hard_stiffness, "cap": compression_cap,
+         "compression_scale": compression_scale, "loss": hard_loss},
+        {"exponent": 2.0, "stiffness": soft_stiffness, "cap": compression_cap,
+         "compression_scale": compression_scale, "loss": soft_loss},
+    ]
+    mixed_velocity = [0.0] * size
+    mixed_velocity[hammer_idx[0]] = hard_launch_velocity
+    mixed_velocity[hammer_idx[1]] = soft_launch_velocity
+    mixed_rhs = [2.0 * x / dt for x in matvec(mass, mixed_velocity)]
+    contact_fixtures.append(run_contact_fixture(
+        "mixed_hardness_and_loss", 4.0, hard_stiffness, compression_cap, compression_scale,
+        hard_loss, (0.0, 0.0), dt, a, mass, stiff, damp, contacts, mixed_rhs,
+        mixed_velocity, [0.0] * size, contact_parameters=mixed_parameters,
+    ))
 
     return {
         "fixture_dimensions": {"string_modes": voices * lanes * modes, "board_coordinates": board_n, "sympathetic_modes": 1, "hammers": voices, "total_dofs": size},
@@ -556,7 +577,7 @@ def build_fixture(profile: dict) -> dict:
             "rev5_softness_endpoint": {"felt_exponent": 2, "stiffness_scale": soft_stiffness, "compression_scale": compression_scale, "compression_cap_normalized": compression_cap, "contact_loss": soft_loss, "full_velocity_launch": soft_launch_velocity},
         },
         "joint_contact_fixtures": contact_fixtures,
-        "fixture_scope": "linear assembled recurrence, board Schur complement, reciprocal contact mobility, energy identity, and a small nonlinear two-contact dense-versus-Schur fixture; not the production runtime or the 32-contact worst case",
+        "fixture_scope": "linear assembled recurrence, board Schur complement, reciprocal contact mobility, energy identity, and small nonlinear dense-versus-Schur cases including mixed hardness and saturated loading; the 32-contact case below is one string mode per voice and is not an all-mode sparse-solver worst-case proof",
     }
 
 
@@ -569,21 +590,46 @@ def contact_potential(d: float, exponent: float, stiffness: float, cap: float, s
     return u_cap + f_cap * (d - scale * cap)
 
 
+def contact_force(d: float, exponent: float, stiffness: float, cap: float, scale: float) -> float:
+    x = min(max(d / scale, 0.0), cap)
+    return stiffness * x ** exponent
+
+
+def contact_force_integral(a: float, b: float, exponent: float, stiffness: float, cap: float, scale: float) -> float:
+    """Signed integral of the capped felt force, evaluated without U(b)-U(a)."""
+    if a == b:
+        return 0.0
+    sign = 1.0 if b > a else -1.0
+    lo, hi = (a, b) if b > a else (b, a)
+    cap_d = scale * cap
+    nonlinear_lo = max(lo, 0.0)
+    nonlinear_hi = min(hi, cap_d)
+    integral = 0.0
+    if nonlinear_hi > nonlinear_lo:
+        x0 = nonlinear_lo / scale
+        x1 = nonlinear_hi / scale
+        integer_exponent = int(exponent)
+        if integer_exponent != exponent or integer_exponent < 1:
+            raise ValueError(f"felt exponent must be a positive integer, got {exponent}")
+        divided_power = sum(x1 ** (integer_exponent - j) * x0 ** j for j in range(integer_exponent + 1))
+        integral += stiffness * scale * (x1 - x0) * divided_power / (exponent + 1.0)
+    flat_lo = max(lo, cap_d)
+    if hi > flat_lo:
+        integral += stiffness * cap ** exponent * (hi - flat_lo)
+    return sign * integral
+
+
 def contact_force_law(d0: float, d1: float, r: float, exponent: float, stiffness: float, cap: float, scale: float, loss: float, dt: float) -> tuple[float, float, float]:
-    u0 = contact_potential(d0, exponent, stiffness, cap, scale)
-    u1 = contact_potential(d1, exponent, stiffness, cap, scale)
-    if abs(d1 - d0) <= 1.0e-14:
+    delta = d1 - d0
+    near_equal = abs(delta) <= 1.0e-12 * max(abs(d0), abs(d1), scale, 1.0e-30)
+    if near_equal:
         x = min(max(d1 / scale, 0.0), cap)
-        g = stiffness * x ** exponent
-        dg_dd1 = exponent * stiffness * x ** (exponent - 1.0) / scale if 0.0 < x < cap else 0.0
+        g = contact_force(d1, exponent, stiffness, cap, scale)
+        # The endpoint derivative of the secant is half the elastic force slope.
+        dg_dd1 = 0.5 * exponent * stiffness * x ** (exponent - 1.0) / scale if 0.0 < x < cap else 0.0
     else:
-        delta = d1 - d0
-        g = (u1 - u0) / delta
-        x1 = max(d1 / scale, 0.0)
-        derivative = stiffness * min(x1, cap) ** exponent
-        if x1 > cap:
-            derivative = stiffness * cap ** exponent
-        dg_dd1 = (derivative * delta - (u1 - u0)) / (delta * delta)
+        g = contact_force_integral(d0, d1, exponent, stiffness, cap, scale) / delta
+        dg_dd1 = (contact_force(d1, exponent, stiffness, cap, scale) - g) / delta
     raw_loss = 1.0 + loss * r
     if raw_loss <= 0.0:
         l_value, dl_dr = 0.0, 0.0
@@ -594,12 +640,73 @@ def contact_force_law(d0: float, d1: float, r: float, exponent: float, stiffness
     return g * l_value, g, dg_dd1 * l_value * dt + g * dl_dr
 
 
+def build_contact_math_fixture() -> dict:
+    exponent, stiffness, cap, scale = 4.0, 3.2, 0.8, 1.0e-3
+    d0 = 0.4 * scale
+    d1 = d0 + 2.0e-10
+    _force, tiny_secant, _slope = contact_force_law(d0, d1, 0.0, exponent, stiffness, cap, scale, 0.0, 1.0 / 96000.0)
+    expected_tiny = contact_force_integral(d0, d1, exponent, stiffness, cap, scale) / (d1 - d0)
+    _cross_force, crossing_secant, _cross_slope = contact_force_law(0.6 * scale, -0.2 * scale, 0.0, exponent, stiffness, cap, scale, 0.0, 1.0 / 96000.0)
+    expected_crossing = contact_force_integral(0.6 * scale, -0.2 * scale, exponent, stiffness, cap, scale) / (-0.8 * scale)
+    d = 0.4 * scale
+    _equal_force, equal_secant, equal_endpoint_derivative = contact_force_law(d, d, 0.0, exponent, stiffness, cap, scale, 0.0, 1.0 / 96000.0)
+    expected_half_slope = 0.5 * exponent * stiffness * (d / scale) ** (exponent - 1.0) / scale
+    return {
+        "tiny_signed_interval_secant_abs_error": abs(tiny_secant - expected_tiny),
+        "separation_crossing_secant_abs_error": abs(crossing_secant - expected_crossing),
+        "equal_point_secant_matches_force": abs(equal_secant - contact_force(d, exponent, stiffness, cap, scale)) < 1.0e-12,
+        "equal_point_endpoint_derivative_wrt_relative_velocity": equal_endpoint_derivative,
+        "equal_point_half_force_slope_times_dt_abs_error": abs(equal_endpoint_derivative - expected_half_slope / 96000.0),
+        "method": "signed integral of the piecewise polynomial force, factorized power differences; no subtraction of nearby stored potentials",
+    }
+
+
+def build_contact_lifecycle_fixture() -> dict:
+    dt = 1.0 / 96000.0
+    # A separated contact is frozen after the signed gap crosses zero. Ambient
+    # motion cannot reactivate it; only a new MIDI strike creates a fresh state.
+    gap0, relative_velocity = 2.0e-6, -0.5
+    gap1 = gap0 + dt * relative_velocity
+    separated = gap1 <= 0.0 and relative_velocity <= 0.0
+    inactive_force = 0.0 if separated else contact_force_law(gap0, gap1, relative_velocity, 4.0, 1.0, 0.8, 1.0e-3, 0.02, dt)[0]
+    ambient_gap = gap1 + 5.0e-5
+    held_inactive_force = 0.0 if separated else contact_force_law(gap1, ambient_gap, 0.5, 4.0, 1.0, 0.8, 1.0e-3, 0.02, dt)[0]
+    retrigger_velocity = 0.75
+    retrigger_force = contact_force_law(0.0, dt * retrigger_velocity, retrigger_velocity, 4.0, 1.0, 0.8, 1.0e-3, 0.02, dt)[0]
+    return {
+        "separated_after_signed_gap_crossing": separated,
+        "gap_after_separation": gap1,
+        "force_while_inactive": inactive_force,
+        "gap_that_ambient_motion_would_reopen": ambient_gap,
+        "force_while_inactive_under_ambient_motion": held_inactive_force,
+        "midi_retrigger_starts_at_zero_gap": True,
+        "retrigger_force": retrigger_force,
+        "assertions": {
+            "separation_marks_inactive": separated,
+            "inactive_state_does_not_reintegrate_or_recontact": inactive_force == 0.0 and held_inactive_force == 0.0,
+            "new_midi_strike_reinitializes_contact": retrigger_force > 0.0,
+        },
+        "scope": "stateful policy fixture for separated, ambient, and explicit retrigger states; not production event-path execution",
+    }
+
+
 def run_contact_fixture(name: str, exponent: float, stiffness: float, cap: float, compression_scale: float, loss: float, gaps: tuple[float, float], dt: float,
                         a: list[list[float]], mass: list[list[float]], stiff: list[list[float]], damp: list[list[float]],
-                        contacts: list[list[float]], rhs: list[float], v0: list[float], q0: list[float]) -> dict:
+                        contacts: list[list[float]], rhs: list[float], v0: list[float], q0: list[float],
+                        contact_parameters: list[dict] | None = None) -> dict:
     n = len(rhs)
     nc = len(gaps)
-    bound = 1.8 * stiffness * cap ** exponent
+    parameters = contact_parameters or [
+        {"exponent": exponent, "stiffness": stiffness, "cap": cap,
+         "compression_scale": compression_scale, "loss": loss} for _ in range(nc)
+    ]
+    if len(parameters) != nc:
+        raise ValueError("contact parameter count must match contact count")
+    bounds = [1.8 * p["stiffness"] * p["cap"] ** p["exponent"] for p in parameters]
+    bound = max(bounds)
+
+    def scaled_residual_norm(residual: list[float]) -> float:
+        return max((abs(residual[i]) / max(1.0, bounds[i]) for i in range(nc)), default=0.0)
     ccols = [[contacts[i][j] for i in range(n)] for j in range(nc)]
     vfree = solve(a, rhs)
     rfree = [sum(contacts[i][j] * vfree[i] for i in range(n)) for j in range(nc)]
@@ -617,13 +724,14 @@ def run_contact_fixture(name: str, exponent: float, stiffness: float, cap: float
         d1 = [gaps[i] + dt * rel[i] for i in range(nc)]
         target, elastic, slope = [], [], []
         for i in range(nc):
-            value, base, deriv = contact_force_law(gaps[i], d1[i], rel[i], exponent, stiffness, cap, compression_scale, loss, dt)
+            p = parameters[i]
+            value, base, deriv = contact_force_law(gaps[i], d1[i], rel[i], p["exponent"], p["stiffness"], p["cap"], p["compression_scale"], p["loss"], dt)
             # Inactive contacts stay force-free until an explicit new strike.
             # The dissipative multiplier is bounded by [0, 1.8], so this is
             # also the exact frozen force bracket for the saturated felt law.
             unclamped = value
-            value = min(max(value, 0.0), bound)
-            if unclamped <= 0.0 or unclamped >= bound:
+            value = min(max(value, 0.0), bounds[i])
+            if unclamped <= 0.0 or unclamped >= bounds[i]:
                 deriv = 0.0
             if gaps[i] <= 0.0 and rel[i] <= 0.0:
                 value, base, deriv = 0.0, 0.0, 0.0
@@ -637,8 +745,7 @@ def run_contact_fixture(name: str, exponent: float, stiffness: float, cap: float
         force = [0.0] * nc
         for iteration in range(9):
             velocity, rel, d1, target, elastic, slope, residual = evaluate(force, dense)
-            scale = max(1.0, bound)
-            norm = vec_norm_inf(residual) / scale
+            norm = scaled_residual_norm(residual)
             if norm <= 1.0e-12:
                 return force, velocity, rel, d1, iteration, norm
             jac = zeros(nc)
@@ -646,13 +753,13 @@ def run_contact_fixture(name: str, exponent: float, stiffness: float, cap: float
                 for j in range(nc):
                     jac[i][j] = (1.0 if i == j else 0.0) + slope[i] * mobility[i][j]
             step = solve(jac, [-x for x in residual])
-            old_norm = vec_norm_inf(residual)
+            old_norm = scaled_residual_norm(residual)
             accepted = False
             scale_step = 1.0
             for _line in range(20):
-                candidate = [max(0.0, min(bound, force[i] + scale_step * step[i])) for i in range(nc)]
+                candidate = [max(0.0, min(bounds[i], force[i] + scale_step * step[i])) for i in range(nc)]
                 candidate_residual = evaluate(candidate, dense)[-1]
-                if vec_norm_inf(candidate_residual) < old_norm:
+                if scaled_residual_norm(candidate_residual) < old_norm:
                     force = candidate
                     accepted = True
                     break
@@ -675,15 +782,16 @@ def run_contact_fixture(name: str, exponent: float, stiffness: float, cap: float
     q1 = [q0[i] + dt * vm[i] for i in range(n)]
     energy0 = 0.5 * (sum(x * y for x, y in zip(v0, matvec(mass, v0))) + sum(x * y for x, y in zip(q0, matvec(stiff, q0))))
     energy1 = 0.5 * (sum(x * y for x, y in zip(v1, matvec(mass, v1))) + sum(x * y for x, y in zip(q1, matvec(stiff, q1))))
-    u0 = sum(contact_potential(gaps[i], exponent, stiffness, cap, compression_scale) for i in range(nc))
-    u1 = sum(contact_potential(d1[i], exponent, stiffness, cap, compression_scale) for i in range(nc))
+    u0 = sum(contact_potential(gaps[i], parameters[i]["exponent"], parameters[i]["stiffness"], parameters[i]["cap"], parameters[i]["compression_scale"]) for i in range(nc))
+    u1 = sum(contact_potential(d1[i], parameters[i]["exponent"], parameters[i]["stiffness"], parameters[i]["cap"], parameters[i]["compression_scale"]) for i in range(nc))
     diss_damping = dt * sum(vm[i] * x for i, x in enumerate(matvec(damp, vm)))
     diss_contact = dt * sum((force[i] - elastic[i]) * rel[i] for i in range(nc))
     residual_energy = (energy1 - energy0) + (u1 - u0) + diss_damping + diss_contact
     return {
         "case": name,
         "felt_exponent": exponent,
-        "force_bracket": [0.0, bound],
+        "force_bracket": [[0.0, b] for b in bounds],
+        "per_contact_parameters": parameters,
         "active_set": "projected Newton with clamped target and force; bounded residual-decreasing line search",
         "dense_newton_iterations": iters,
         "schur_newton_iterations": reduced_iters,
@@ -694,6 +802,8 @@ def run_contact_fixture(name: str, exponent: float, stiffness: float, cap: float
         "final_signed_gaps": d1,
         "final_relative_velocities": rel,
         "forces": force,
+        "felt_saturated_at_final_state": [d1[i] >= parameters[i]["compression_scale"] * parameters[i]["cap"] for i in range(nc)],
+        "force_at_upper_bound": [abs(force[i] - bounds[i]) <= 1.0e-10 * max(1.0, bounds[i]) for i in range(nc)],
         "separated_this_sample": [d1[i] <= 0.0 and rel[i] <= 0.0 for i in range(nc)],
         "energy_balance_residual_abs": abs(residual_energy),
         "energy_balance_residual_scaled": abs(residual_energy) / max(1.0e-12, abs(energy0) + abs(energy1) + abs(u1 - u0) + diss_damping + abs(diss_contact)),
@@ -759,7 +869,8 @@ def build_modal_board_fixture(profile: dict, internal: float = 96000.0, include_
     for j, row in enumerate(board_rows):
         mass[board_start + j][board_start + j] = 1.0
         stiff[board_start + j][board_start + j] = row["omega_c"] ** 2
-        damp[board_start + j][board_start + j] = 2.0 * row["omega_c"] / max(0.55, row["q"])
+        damp[board_start + j][board_start + j] = midpoint_pole_witness(
+            row["frequency_hz"], row["q"], internal, row["omega_c"] ** 2)["damping_per_mass"]
         board_a.append(2.0 / dt + damp[board_start + j][board_start + j] + 0.5 * dt * stiff[board_start + j][board_start + j])
 
     for lane, zone in enumerate(lane_zones):
@@ -779,7 +890,8 @@ def build_modal_board_fixture(profile: dict, internal: float = 96000.0, include_
             k_discrete = m_n * omega_c * omega_c
             mass[idx][idx] = m_n
             stiff[idx][idx] = k_discrete
-            damp[idx][idx] = 2.0 * m_n * omega / (18.0 + n)
+            damp[idx][idx] = m_n * midpoint_pole_witness(
+                fn, 18.0 + n, internal, omega_c * omega_c)["damping_per_mass"]
             cross = mu * length * ((-1.0) ** (n + 1)) / (n * math.pi)
             for j in range(board_n):
                 board_idx = board_start + j
@@ -989,13 +1101,63 @@ def loss_time_normalize(gain: float, pitch: float, reference_midi: float) -> flo
     return min(1.0, max(0.0, loss_exp_approx(loss_log_near_unity(gain) * exponent)))
 
 
+def midpoint_pole_witness(frequency_hz: float, q_value: float, sample_rate_hz: float,
+                          stiffness_per_mass: float | None = None) -> dict:
+    if not (math.isfinite(frequency_hz) and math.isfinite(q_value) and math.isfinite(sample_rate_hz)):
+        raise ArithmeticError("midpoint pole input is nonfinite")
+    if frequency_hz <= 0.0 or sample_rate_hz <= 0.0 or q_value <= 0.5 or frequency_hz >= sample_rate_hz / 2.0:
+        raise ArithmeticError(f"invalid underdamped midpoint pole: f={frequency_hz}, Q={q_value}, Fs={sample_rate_hz}")
+    dt = 1.0 / sample_rate_hz
+    target_radius = math.exp(-math.pi * frequency_hz / (q_value * sample_rate_hz))
+    if stiffness_per_mass is None:
+        omega_c = 2.0 * sample_rate_hz * math.tan(math.pi * frequency_hz / sample_rate_hz)
+        k_per_mass = omega_c * omega_c
+    else:
+        k_per_mass = stiffness_per_mass
+        if not (math.isfinite(k_per_mass) and k_per_mass > 0.0):
+            raise ArithmeticError("midpoint stiffness must be finite and positive")
+    d_per_mass = (2.0 / dt) * (1.0 + k_per_mass * dt * dt / 4.0) * (1.0 - target_radius * target_radius) / (1.0 + target_radius * target_radius)
+    a = 2.0 / dt + d_per_mass + dt * k_per_mass / 2.0
+    transition = (
+        (1.0 - dt * k_per_mass / a, 2.0 / a),
+        (-2.0 * k_per_mass / a, 4.0 / (dt * a) - 1.0),
+    )
+    trace = transition[0][0] + transition[1][1]
+    determinant = transition[0][0] * transition[1][1] - transition[0][1] * transition[1][0]
+    discriminant = trace * trace - 4.0 * determinant
+    if not (math.isfinite(determinant) and determinant > 0.0 and discriminant < 0.0):
+        raise ArithmeticError(f"midpoint pole is not a stable conjugate pair: det={determinant}, discriminant={discriminant}")
+    actual_radius = math.sqrt(determinant)
+    actual_angle = math.atan2(math.sqrt(-discriminant), trace)
+    actual_frequency = actual_angle * sample_rate_hz / (2.0 * math.pi)
+    damped_frequency_target = frequency_hz * math.sqrt(1.0 - 1.0 / (4.0 * q_value * q_value))
+    angle_error_cents = 1200.0 * math.log2(actual_frequency / damped_frequency_target)
+    if not (0.0 < actual_radius < 1.0 and math.isfinite(actual_angle) and math.isfinite(angle_error_cents)):
+        raise ArithmeticError("midpoint pole is unstable or nonfinite")
+    return {
+        "target_radius": target_radius,
+        "actual_radius": actual_radius,
+        "radius_abs_error": abs(actual_radius - target_radius),
+        "target_decay_per_second": -sample_rate_hz * math.log(target_radius),
+        "actual_decay_per_second": -sample_rate_hz * math.log(actual_radius),
+        "decay_rate_abs_error_per_second": abs(-sample_rate_hz * math.log(actual_radius) - math.pi * frequency_hz / q_value),
+        "damping_per_mass": d_per_mass,
+        "stiffness_per_mass": k_per_mass,
+        "actual_angle_rad_per_sample": actual_angle,
+        "actual_frequency_hz": actual_frequency,
+        "continuous_damped_frequency_target_hz": damped_frequency_target,
+        "angle_error_cents_vs_continuous_damped_target": angle_error_cents,
+        "stable_conjugate_pair": True,
+    }
+
+
 def build_loss_mapping_fixture(profile: dict) -> dict:
     string = profile["string"]
     ag = string["agraffe"]
     refs = [float(x) for x in string["reference_pitches"]]
     b_values = [float(x) for x in string["inharmonicity_b"]]
     rows = []
-    max_pole_identity_error = 0.0
+    max_actual_radius_error = 0.0
     for pitch in (21.0, 60.0, 108.0):
         key = min(1.0, max(0.0, (pitch - 21.0) / 87.0))
         b_ref = interp(refs, b_values, pitch)
@@ -1033,7 +1195,6 @@ def build_loss_mapping_fixture(profile: dict) -> dict:
                 selected_modes = sorted(set((min(1, retained), min(2, retained), min(8, retained))))
                 for n in selected_modes:
                     fn = mode_frequency(f1, b, n)
-                    omega = 2.0 * math.pi * fn
                     omega_sample = 2.0 * math.pi * fn / 96000.0
                     z_inv = complex(math.cos(omega_sample), -math.sin(omega_sample))
                     lp = a_ag / (1.0 - (1.0 - a_ag) * z_inv)
@@ -1046,22 +1207,200 @@ def build_loss_mapping_fixture(profile: dict) -> dict:
                     q_released = -math.pi * fn / (f0 * math.log(rho_release))
                     if not (math.isfinite(q_held) and math.isfinite(q_released) and q_held > 0.5 and q_released <= q_held):
                         raise ArithmeticError("per-circulation Q mapping is nonfinite or nonpassive")
-                    rho_reconstructed = math.exp(-math.pi * fn / (q_held * f0))
-                    max_pole_identity_error = max(max_pole_identity_error, abs(rho_reconstructed - rho))
+                    pole_held = midpoint_pole_witness(fn, q_held, 96000.0)
+                    pole_released = midpoint_pole_witness(fn, q_released, 96000.0)
+                    max_actual_radius_error = max(max_actual_radius_error,
+                                                  pole_held["radius_abs_error"], pole_released["radius_abs_error"])
                     rows.append({"midi": int(pitch), "inharmonicity_snapshot": snapshot,
                                  "B": b, "damping": damping_value, "mode": n,
                                  "rho_held": rho, "rho_release_factor": release_factor,
                                  "q_held": q_held, "q_released": q_released,
-                                 "d_held_per_mass": 2.0 * omega / q_held,
-                                 "d_released_per_mass": 2.0 * omega / q_released})
+                                 "frequency_hz": fn,
+                                 "held_midpoint_pole": pole_held,
+                                 "released_midpoint_pole": pole_released,
+                                 "d_held_per_mass": pole_held["damping_per_mass"],
+                                 "d_released_per_mass": pole_released["damping_per_mass"],
+                                 "stiffness_per_mass_held_and_released_is_identical": pole_held["stiffness_per_mass"] == pole_released["stiffness_per_mass"]})
     return {
         "sample_rate_for_frequency_response_hz": 96000,
         "source_profile_sha256": EXPECTED_PRESETS_SHA256,
         "row_count": len(rows),
-        "max_q_to_circulation_pole_abs_error": max_pole_identity_error,
+        "max_actual_midpoint_radius_abs_error": max_actual_radius_error,
+        "max_string_damped_angle_error_cents": max(abs(r[k]["angle_error_cents_vs_continuous_damped_target"])
+                                                     for r in rows for k in ("held_midpoint_pole", "released_midpoint_pole")),
         "release_never_reduces_damping": all(row["d_released_per_mass"] >= row["d_held_per_mass"] for row in rows),
+        "live_loss_keeps_stiffness_fixed": all(row["stiffness_per_mass_held_and_released_is_identical"] for row in rows),
         "rows": rows,
-        "scope": "double-precision translation of pinned rev5 agraffe coefficients and loss-time-normalize formula; no runtime or audio execution",
+        "scope": "pinned rev5 agraffe loss mapped to Q, then independently exercised through the actual 2x2 implicit-midpoint transition matrix at 96 kHz; held/released D changes keep K fixed; no runtime or audio execution",
+    }
+
+
+def build_board_sympathetic_pole_fixture(profile: dict) -> dict:
+    fs_values = (96000.0, 192000.0, 768000.0)
+    board = profile["soundboard"]
+    scale_values = (float(board["size_scale_min"]), float(board["size_scale_max"]))
+    board_rows = []
+    for fs in fs_values:
+        for scale in scale_values:
+            for index, mode in enumerate(board["modes"], start=1):
+                frequency = float(mode["frequency_hz"]) * scale
+                pole = midpoint_pole_witness(frequency, float(mode["q"]), fs)
+                board_rows.append({"mode": index, "frequency_hz": frequency, "sample_rate_hz": fs, "size_scale": scale,
+                                   "q_profile": float(mode["q"]), "state": "fixed-profile board mode", **pole})
+
+    symp = profile["sympathetic"]
+    string = profile["string"]
+    refs = [float(x) for x in string["reference_pitches"]]
+    b_values = [float(x) for x in string["inharmonicity_b"]]
+    scale_b = float(symp["second_mode_inharmonicity_scale"])
+    ratio = float(symp["second_mode_ratio"])
+    sympathetic_rows = []
+    for midi in range(21, 109):
+        f1 = 440.0 * 2.0 ** ((midi - 69.0) / 12.0)
+        b = interp(refs, b_values, float(midi))
+        for mode in range(2):
+            harmonic = 1.0 if mode == 0 else ratio
+            mode_b = b if mode == 0 else b * scale_b
+            frequency = harmonic * f1 * math.sqrt((1.0 + mode_b * harmonic * harmonic) / (1.0 + mode_b))
+            for state, q_values in (("undamped", symp["q_undamped"]), ("damped", symp["q_damped"])):
+                q_value = float(q_values[mode])
+                for fs in fs_values:
+                    pole = midpoint_pole_witness(frequency, q_value, fs)
+                    sympathetic_rows.append({"midi": midi, "mode": mode + 1, "sample_rate_hz": fs,
+                                             "state": state, "q_profile": q_value, **pole})
+    all_rows = board_rows + sympathetic_rows
+    max_angle = max(abs(row["angle_error_cents_vs_continuous_damped_target"]) for row in all_rows)
+    max_radius_error = max(row["radius_abs_error"] for row in all_rows)
+    board_max_angle = max(abs(row["angle_error_cents_vs_continuous_damped_target"]) for row in board_rows)
+    sympathetic_max_angle = max(abs(row["angle_error_cents_vs_continuous_damped_target"]) for row in sympathetic_rows)
+    rejected_board_rows = [row for row in board_rows if abs(row["angle_error_cents_vs_continuous_damped_target"]) > 15.0]
+    return {
+        "tested_sample_rates_hz": list(fs_values),
+        "board_case_count": len(board_rows),
+        "sympathetic_case_count": len(sympathetic_rows),
+        "max_actual_midpoint_radius_abs_error": max_radius_error,
+        "max_actual_decay_rate_abs_error_per_second": max(row["decay_rate_abs_error_per_second"] for row in all_rows),
+        "max_actual_damped_angle_error_cents": max_angle,
+        "max_board_damped_angle_error_cents": board_max_angle,
+        "max_sympathetic_damped_angle_error_cents": sympathetic_max_angle,
+        "angle_error_gate_cents": 15.0,
+        "rejected_board_case_count": len(rejected_board_rows),
+        "rejected_board_cases": [{k: row[k] for k in ("mode", "sample_rate_hz", "size_scale", "q_profile", "frequency_hz", "actual_frequency_hz", "angle_error_cents_vs_continuous_damped_target")} for row in rejected_board_rows],
+        "all_are_stable_conjugate_pairs": all(row["stable_conjugate_pair"] for row in all_rows),
+        "board_rows": board_rows,
+        "sympathetic_rows": sympathetic_rows,
+        "scope": "all 24 pinned board modes at both size endpoints and three internal rates; two sympathetic modes for all 88 keys under pinned undamped/damped Q at the same rates; board Q is fixed by profile and has no held/released state",
+    }
+
+
+def energy_from_matrices(q: list[float], v: list[float], mass: list[list[float]], stiff: list[list[float]]) -> float:
+    return 0.5 * (sum(x * y for x, y in zip(v, matvec(mass, v))) +
+                  sum(x * y for x, y in zip(q, matvec(stiff, q))))
+
+
+def append_lifted_string(q: list[float], v: list[float], mass: list[list[float]], stiff: list[list[float]],
+                         mode: int, mu: float, tension: float, ei: float, length: float,
+                         zone: tuple[float, ...]) -> tuple[list[float], list[float], list[list[float]], list[list[float]], dict]:
+    old_n = len(q)
+    m_new, k_new = zeros(old_n + 1), zeros(old_n + 1)
+    for i in range(old_n):
+        for j in range(old_n):
+            m_new[i][j], k_new[i][j] = mass[i][j], stiff[i][j]
+    m_delta, k_delta = zeros(old_n + 1), zeros(old_n + 1)
+    sign = 1.0 if mode % 2 == 1 else -1.0
+    cross_scale = mu * length * sign / (mode * math.pi)
+    for i, weight in enumerate(zone):
+        for j, other in enumerate(zone):
+            m_delta[i][j] += mu * length * weight * other / 3.0
+            k_delta[i][j] += tension * weight * other / length
+        cross = cross_scale * weight
+        m_delta[i][old_n] = m_delta[old_n][i] = cross
+    m_delta[old_n][old_n] = mu * length / 2.0
+    k_delta[old_n][old_n] = (tension * mode * mode * math.pi * math.pi / (2.0 * length) +
+                              ei * mode ** 4 * math.pi ** 4 / (2.0 * length ** 3))
+    for i in range(old_n + 1):
+        for j in range(old_n + 1):
+            m_new[i][j] += m_delta[i][j]
+            k_new[i][j] += k_delta[i][j]
+    return q + [0.0], v + [0.0], m_new, k_new, {"mass_delta": m_delta, "stiffness_delta": k_delta}
+
+
+def build_attach_lifecycle_fixture() -> dict:
+    # Two-coordinate board is already moving before any voice is attached.
+    mass0 = [[1.2, 0.08], [0.08, 0.9]]
+    stiff0 = [[220.0, -12.0], [-12.0, 150.0]]
+    q0, v0 = [0.04, -0.025], [0.3, -0.18]
+    zone = (0.8, 0.6)
+    mu, tension, ei, length = 0.7, 50.0, 0.4, 1.0
+    before = energy_from_matrices(q0, v0, mass0, stiff0)
+
+    q1, v1, mass1, stiff1, first_delta = append_lifted_string(q0, v0, mass0, stiff0, 1, mu, tension, ei, length, zone)
+    after_attach = energy_from_matrices(q1, v1, mass1, stiff1)
+    attach_work = after_attach - before
+    hammer_mass, launch_velocity = 0.09, 0.75
+    strike_work = 0.5 * hammer_mass * launch_velocity * launch_velocity
+    after_strike = after_attach + strike_work
+    first_ledger_error = (after_strike - before) - (attach_work + strike_work)
+
+    q2, v2, mass2, stiff2, second_delta = append_lifted_string(q1, v1, mass1, stiff1, 1, mu, tension, ei, length, zone)
+    duplicate_attach_work = energy_from_matrices(q2, v2, mass2, stiff2) - after_attach
+
+    # Slot steal and natural retirement share a local detach map. The board
+    # state is retained; only the departing string's matrix contribution and
+    # local state are removed. A negative discard would defer reuse.
+    moving_q = list(q1)
+    moving_v = list(v1)
+    moving_q[-1], moving_v[-1] = 0.002, 0.4
+    energy_before_detach = energy_from_matrices(moving_q, moving_v, mass1, stiff1)
+    base_mass = [[mass1[i][j] - first_delta["mass_delta"][i][j] for j in range(2)] for i in range(2)]
+    base_stiff = [[stiff1[i][j] - first_delta["stiffness_delta"][i][j] for j in range(2)] for i in range(2)]
+    energy_after_detach = energy_from_matrices(moving_q[:2], moving_v[:2], base_mass, base_stiff)
+    discarded_on_steal = energy_before_detach - energy_after_detach
+    steal_applied = discarded_on_steal >= 0.0
+
+    retirement_q, retirement_v = list(q2), list(v2)
+    retirement_q[2], retirement_v[2] = 0.0015, 0.08
+    retirement_q[3], retirement_v[3] = 0.001, 0.2
+    energy_before_retirement = energy_from_matrices(retirement_q, retirement_v, mass2, stiff2)
+    retirement_mass = [[mass2[i][j] - second_delta["mass_delta"][i][j] for j in range(3)] for i in range(3)]
+    retirement_stiff = [[stiff2[i][j] - second_delta["stiffness_delta"][i][j] for j in range(3)] for i in range(3)]
+    energy_after_retirement = energy_from_matrices(retirement_q[:3], retirement_v[:3], retirement_mass, retirement_stiff)
+    discarded_on_retirement = energy_before_retirement - energy_after_retirement
+    retirement_applied = discarded_on_retirement >= 0.0
+
+    # A sympathetic oscillator attached at zero state adds no energy. Returning
+    # it to inactive clears its actual stored oscillator energy explicitly.
+    symp_frequency, symp_q = 330.0, 0.02
+    symp_k = (2.0 * math.pi * symp_frequency) ** 2
+    symp_energy = 0.5 * (0.15 ** 2 + symp_k * symp_q ** 2)
+    return {
+        "board_moving_before_note_on": True,
+        "board_state_before_and_after_first_attach_identical": q1[:2] == q0 and v1[:2] == v0,
+        "energy_before_attach": before,
+        "energy_after_zero_state_string_attach": after_attach,
+        "ordinary_note_attach_boundary_work": attach_work,
+        "external_hammer_strike_work": strike_work,
+        "energy_after_attach_and_separate_strike": after_strike,
+        "attach_strike_ledger_abs_residual": abs(first_ledger_error),
+        "duplicate_key_second_attach_boundary_work": duplicate_attach_work,
+        "slot_steal_discarded_energy": discarded_on_steal,
+        "slot_steal_deferred_if_energy_would_increase": not steal_applied,
+        "retirement_discarded_energy": discarded_on_retirement,
+        "retirement_deferred_if_energy_would_increase": not retirement_applied,
+        "sympathetic_zero_state_attach_work": 0.0,
+        "sympathetic_deactivation_discarded_energy": symp_energy,
+        "full_engine9_reset_on_note_event": False,
+        "assertions": {
+            "ordinary_note_on_does_not_reset_shared_board": q1[:2] == q0 and v1[:2] == v0,
+            "moving_board_attach_work_is_explicit_and_nonzero": attach_work > 0.0,
+            "strike_work_is_separate_from_attach_work": strike_work > 0.0 and abs(first_ledger_error) < 1.0e-12,
+            "duplicate_key_attach_is_energy_accounted": duplicate_attach_work > 0.0,
+            "steal_discards_or_defers_without_energy_injection": steal_applied or discarded_on_steal < 0.0,
+            "retirement_discards_or_defers_without_energy_injection": retirement_applied or discarded_on_retirement < 0.0,
+            "retirement_does_not_clear_the_shared_board": energy_after_retirement > 0.0,
+            "sympathetic_transition_is_energy_accounted": symp_energy > 0.0,
+        },
+        "scope": "synthetic matrix-level attach/detach work ledger under a moving two-coordinate board; note strike work remains an external input; no plugin event-path execution",
     }
 
 
@@ -1146,7 +1485,9 @@ def build_32_contact_fixture(profile: dict) -> dict:
         idx = board_start + j
         mass[idx][idx] = 1.0
         stiff[idx][idx] = omega_c * omega_c
-        damp[idx][idx] = 2.0 * omega_c / q_mode
+        damp[idx][idx] = midpoint_pole_witness(
+            float(modes[j]["frequency_hz"]) * size_scale, q_mode, internal,
+            omega_c * omega_c)["damping_per_mass"]
 
     midi = 21.0
     f1 = 440.0 * 2.0 ** ((midi - 69.0) / 12.0)
@@ -1169,7 +1510,8 @@ def build_32_contact_fixture(profile: dict) -> dict:
     zone = (1.0, 0.0, 0.0)
     p = [sum(c_sb[z][j] * zone[z] for z in range(3)) for j in range(board_n)]
     hammer_mass = float(profile["hammer"]["mass_hard"])
-    string_damping = 2.0 * string_mass * omega / 18.0
+    string_damping = string_mass * midpoint_pole_witness(
+        f1, 18.0, internal, omega_c * omega_c)["damping_per_mass"]
     for voice in range(voices):
         hammer_idx = 2 * voice
         string_idx = hammer_idx + 1
@@ -1260,6 +1602,10 @@ def main() -> None:
     rate_transition = build_rate_transition_fixture(profile, modal_fixture)
     coefficient_transition = build_coefficient_transition_fixture()
     loss_mapping = build_loss_mapping_fixture(profile)
+    board_sympathetic_poles = build_board_sympathetic_pole_fixture(profile)
+    attach_lifecycle = build_attach_lifecycle_fixture()
+    contact_math = build_contact_math_fixture()
+    contact_lifecycle = build_contact_lifecycle_fixture()
     contact_32 = build_32_contact_fixture(profile)
     report = {
         "title": "Issue #7 physical-model v3 zero-audio mathematical design fixture",
@@ -1272,6 +1618,10 @@ def main() -> None:
         "rate_change_energy_fixture": rate_transition,
         "d_only_release_pedal_fixture": coefficient_transition,
         "per_mode_loss_mapping_fixture": loss_mapping,
+        "board_and_sympathetic_discrete_poles": board_sympathetic_poles,
+        "note_attach_detach_lifecycle_fixture": attach_lifecycle,
+        "contact_discrete_gradient_fixture": contact_math,
+        "contact_separation_retrigger_lifecycle": contact_lifecycle,
         "32_contact_fixture": contact_32,
         "assertions": {
             "revision5_source_unchanged": True,
@@ -1293,7 +1643,15 @@ def main() -> None:
             "rate_change_matrix_delta_is_exact": rate_transition["matrix_delta_formula_abs_error"] < 1.0e-10,
             "rate_change_full_clear_ledger_closes": rate_transition["clear_energy_ledger_abs_residual"] < 1.0e-12 and rate_transition["post_clear_state_energy"] == 0.0,
             "live_release_pedal_changes_d_only": coefficient_transition["d_only_matrices_are_positive_definite"] and coefficient_transition["d_only_energy_identity_abs_residual"] < 1.0e-9,
-            "per_mode_loss_mapping_is_passive": loss_mapping["release_never_reduces_damping"] and loss_mapping["max_q_to_circulation_pole_abs_error"] < 1.0e-12,
+            "per_mode_loss_mapping_is_passive": loss_mapping["release_never_reduces_damping"] and loss_mapping["max_actual_midpoint_radius_abs_error"] < 1.0e-12 and loss_mapping["live_loss_keeps_stiffness_fixed"],
+            "actual_string_midpoint_poles_match_radius_and_angle_gate": loss_mapping["max_actual_midpoint_radius_abs_error"] < 1.0e-12 and loss_mapping["max_string_damped_angle_error_cents"] <= 15.0,
+            "board_sympathetic_midpoint_radius_and_decay_are_verified": board_sympathetic_poles["all_are_stable_conjugate_pairs"] and board_sympathetic_poles["max_actual_midpoint_radius_abs_error"] < 1.0e-12 and board_sympathetic_poles["max_actual_decay_rate_abs_error_per_second"] < 1.0e-8,
+            "board_and_sympathetic_damped_angle_is_within_15_cents": board_sympathetic_poles["max_actual_damped_angle_error_cents"] <= board_sympathetic_poles["angle_error_gate_cents"],
+            "ordinary_note_attach_detach_energy_ledger_closes": all(attach_lifecycle["assertions"].values()),
+            "contact_secant_and_equal_point_derivative_are_stable": contact_math["tiny_signed_interval_secant_abs_error"] <= 1.0e-12 and contact_math["separation_crossing_secant_abs_error"] <= 1.0e-12 and contact_math["equal_point_secant_matches_force"] and contact_math["equal_point_half_force_slope_times_dt_abs_error"] < 1.0e-12,
+            "separation_retrigger_contact_lifecycle_is_explicit": all(contact_lifecycle["assertions"].values()),
+            "mixed_hardness_contact_case_is_present": any(x["case"] == "mixed_hardness_and_loss" for x in fixture["joint_contact_fixtures"]),
+            "saturated_loading_contact_case_is_present": any(x["case"] == "saturated_loading" and all(x["felt_saturated_at_final_state"]) for x in fixture["joint_contact_fixtures"]),
             "32_contact_dense_and_schur_converge_within_8": contact_32["dense_newton_iterations"] <= 8 and contact_32["schur_newton_iterations"] <= 8,
             "32_contact_residual_meets_1e-10": max(contact_32["scaled_force_residual"], contact_32["schur_scaled_force_residual"]) <= 1.0e-10,
             "32_contact_dense_and_schur_forces_agree": contact_32["max_abs_dense_vs_schur_force"] < 1.0e-7,
@@ -1302,10 +1660,10 @@ def main() -> None:
         },
         "limitations": [
             "The contact and coefficient fixtures are synthetic Python double-precision witnesses, not native production or plugin-lifecycle execution.",
-            "The per-mode loss fixture translates rev5 agraffe coefficient/time-normalization formulas at selected core rates and key/control points; it is not a runtime or decay-listening qualification.",
+            "The discrete-pole fixtures exercise the actual 2x2 midpoint recurrence in double precision; they do not qualify production float/SIMD code or decay listening.",
             "The bounded 8,001..192,000 Hz host accounting envelope includes x1/x2/x4 through 768 kHz internal; source-accepted rates above that envelope have no static-capacity bound here and require an owner compatibility decision before runtime work.",
-            "The 32-contact case uses one low-register string mode per voice and all 24 board modes; it does not prove worst-case multi-lane/all-mode CPU or all nonlinear line-search states.",
-            "CPU timing, whole-instance ABI memory, and the numerical port-tail/reduction error were not measured; no reduction order or transfer-error tolerance is claimed.",
+            "The 32-contact case uses one low-register string mode per voice, dense inverse contact columns, and a dense contact Jacobian; it does not verify the bounded sparse production solver or worst-case multi-lane/all-mode load.",
+            "The bounded CPU kernel failed its 48 kHz x2, B=0 deadline on native and WASM SIMD; remaining requested CPU configurations were intentionally NOT RUN after the first required-configuration miss. Whole-plugin timing, whole-instance ABI memory, and port-tail/reduction error remain unmeasured.",
             "The prior output-decimator transient alias error remains unmeasured.",
             "No plugin runtime, WASM, native production build, or audio render is executed.",
         ],

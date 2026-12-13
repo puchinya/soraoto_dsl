@@ -1,0 +1,92 @@
+{
+  "title": "Issue #7 v3 bounded recurrence CPU feasibility benchmark",
+  "source_sha256": "027fd30a27cf31b335848696d0e64140b9a18c4f00cd2c7c65fe2e3d9639a021",
+  "runner_sha256": "90089aa6edff95e0e03114fb74f8f81dfad4ad942fc867048b659b4b3a97787f",
+  "pinned_rev5_presets_sha256": "df80ba0cfb8a4f0c879335236f33bcb09393e1fd7053728ebd46419001cff6ba",
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu_model": "Apple M1"
+  },
+  "compiler": "Homebrew clang version 22.1.8",
+  "compiler_flags": {
+    "native": "-O3 -march=native -ffp-contract=fast",
+    "wasm": "--target=wasm32-unknown-unknown -O3 -msimd128 -DISSUE7_WASM_SIMD -nostdlib"
+  },
+  "coefficient_scope": "MIDI 21, one lane, prewarped midpoint modal recurrence, representative string Q=18; profile board frequencies/Q and three-zone shapes; one shared reciprocal port gather/scatter path; no hammer contact, sympathetic modes, output chain, or production WASM plugin overhead",
+  "timing_method": "3 warm-up blocks and 9 measured fixed 128-host-frame blocks per backend/configuration; report median and nearest-rank p90; stop after first required configuration whose p90 exceeds its 128/host_rate deadline",
+  "configs": [
+    {
+      "backend": "native-arm-simd",
+      "host_rate_hz": 48000,
+      "oversampling": 2,
+      "internal_rate_hz": 96000,
+      "inharmonicity_b": 0,
+      "modes_per_voice": 1501,
+      "voices": 32,
+      "host_block_frames": 128,
+      "internal_mode_updates_per_block": 12296192,
+      "deadline_ms": 2.6666666666666665,
+      "median_block_ms": 6.088999987,
+      "p90_block_ms": 8.468000054,
+      "samples_ms": [
+        8.468000054,
+        7.491000056,
+        6.834999919,
+        6.416000009,
+        6.088999987,
+        5.638000011,
+        5.325999975,
+        5.277999997,
+        4.955000043
+      ],
+      "checksum": 0.004624684610060952
+    },
+    {
+      "backend": "wasm-simd128",
+      "host_rate_hz": 48000,
+      "oversampling": 2,
+      "internal_rate_hz": 96000,
+      "inharmonicity_b": 0,
+      "modes_per_voice": 1501,
+      "voices": 32,
+      "host_block_frames": 128,
+      "internal_mode_updates_per_block": 12296192,
+      "deadline_ms": 2.6666666666666665,
+      "median_block_ms": 7.368167000000085,
+      "p90_block_ms": 7.424582999999984,
+      "samples_ms": [
+        7.4223329999999805,
+        7.35004200000003,
+        7.319874999999911,
+        7.370957999999973,
+        7.3894579999999905,
+        7.368167000000085,
+        7.34966600000007,
+        7.3300839999999425,
+        7.424582999999984
+      ],
+      "checksum": 0.004624669233398321
+    }
+  ],
+  "first_deadline_miss": {
+    "backend": "native-arm-simd",
+    "host_rate_hz": 48000,
+    "oversampling": 2,
+    "inharmonicity_b": 0,
+    "p90_block_ms": 8.468000054,
+    "deadline_ms": 2.6666666666666665
+  },
+  "not_run_after_first_miss": [
+    {"host_rate_hz": 48000, "oversampling": 2, "inharmonicity_b": 0.02, "modes_per_voice": 103, "status": "NOT RUN: stop after first demonstrated deadline miss"},
+    {"host_rate_hz": 192000, "oversampling": 1, "inharmonicity_b": 0, "modes_per_voice": 3002, "status": "NOT RUN: stop after first demonstrated deadline miss"},
+    {"host_rate_hz": 192000, "oversampling": 1, "inharmonicity_b": 0.02, "modes_per_voice": 146, "status": "NOT RUN: stop after first demonstrated deadline miss"},
+    {"host_rate_hz": 192000, "oversampling": 4, "inharmonicity_b": 0, "modes_per_voice": 12008, "status": "NOT RUN: stop after first demonstrated deadline miss"},
+    {"host_rate_hz": 192000, "oversampling": 4, "inharmonicity_b": 0.02, "modes_per_voice": 292, "status": "NOT RUN: stop after first demonstrated deadline miss"}
+  ],
+  "limitations": [
+    "This is a SIMD lower-bound feasibility kernel for the full modal recurrence and three-port gather/scatter, not a production plugin or complete simultaneous implicit contact solve.",
+    "The held damping value Q=18 is representative; damping-map correctness is checked separately by the double-precision discrete-pole fixture.",
+    "A PASS here would not establish whole-plugin deadline acceptance. A miss establishes infeasibility for this full-order recurrence candidate because omitted plugin/contact work only adds cost."
+  ]
+}
