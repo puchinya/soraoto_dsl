@@ -829,6 +829,8 @@ def build_modal_board_fixture(profile: dict, internal: float = 96000.0, include_
     board_modes = sb["modes"]
     c_sb = zeros(3, len(board_modes))
     board_rows = []
+    board_pole_maps = []
+    board_zero_residue_modes = []
     for j, mode in enumerate(board_modes):
         u = [float(mode[key]) for key in ("zone_b", "zone_m", "zone_t")]
         r = [float(mode[key]) * feedback_scale[z] for z, key in enumerate(("feedback_b", "feedback_m", "feedback_t"))]
@@ -837,11 +839,19 @@ def build_modal_board_fixture(profile: dict, internal: float = 96000.0, include_
         f = float(mode["frequency_hz"]) * size_scale
         if not (0.0 < f < 0.43 * internal):
             raise ArithmeticError(f"board modal fixture frequency is outside the retained core band: {j + 1} / {f}")
-        omega = 2.0 * math.pi * f
         omega_c = 2.0 * internal * math.tan(math.pi * f / internal)
+        board_pole = midpoint_pole_witness(f, float(mode["q"]), internal, exact_fixed_q_pole=True)
+        residue_omega = math.sqrt(board_pole["stiffness_per_mass"])
+        board_pole_maps.append(board_pole)
+        if alpha == 0.0 or den == 0.0:
+            board_zero_residue_modes.append(j + 1)
         for z in range(3):
-            c_sb[z][j] = math.sqrt(alpha * omega_c) * u[z]
+            c_sb[z][j] = math.sqrt(alpha * residue_omega) * u[z]
         board_rows.append({"mode": j + 1, "frequency_hz": f, "omega_c": omega_c,
+                           "residue_omega": residue_omega,
+                           "stiffness_per_mass": board_pole["stiffness_per_mass"],
+                           "damping_per_mass": board_pole["damping_per_mass"],
+                           "pole_map": board_pole["pole_map"],
                            "q": float(mode["q"]), "alpha": alpha,
                            "zero_residue": alpha == 0.0 or den == 0.0})
 
@@ -864,13 +874,13 @@ def build_modal_board_fixture(profile: dict, internal: float = 96000.0, include_
     port_h = zeros(3)
     dt = 1.0 / internal
 
-    # Mass-normalized board modes; microphone-derived residues only set C_sb.
+    # Exact fixed-Q board modes; discrete pole stiffness also normalizes the
+    # reciprocal residue map so it does not retain the old omega_c scale.
     board_a = []
     for j, row in enumerate(board_rows):
         mass[board_start + j][board_start + j] = 1.0
-        stiff[board_start + j][board_start + j] = row["omega_c"] ** 2
-        damp[board_start + j][board_start + j] = midpoint_pole_witness(
-            row["frequency_hz"], row["q"], internal, row["omega_c"] ** 2)["damping_per_mass"]
+        stiff[board_start + j][board_start + j] = row["stiffness_per_mass"]
+        damp[board_start + j][board_start + j] = row["damping_per_mass"]
         board_a.append(2.0 / dt + damp[board_start + j][board_start + j] + 0.5 * dt * stiff[board_start + j][board_start + j])
 
     for lane, zone in enumerate(lane_zones):
@@ -993,7 +1003,7 @@ def build_modal_board_fixture(profile: dict, internal: float = 96000.0, include_
     port_transfer_quadratics = [sum(x * y for x, y in zip(test, matvec(port_transfer, test)))
                                 for test in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (1.0, -0.7, 0.3))]
     if port_transfer_symmetry > 1.0e-10 or min(port_transfer_quadratics) < -1.0e-12:
-        raise ArithmeticError("prewarped three-port board transfer is not reciprocal and positive semidefinite")
+        raise ArithmeticError("exact fixed-Q three-port board transfer is not reciprocal and positive semidefinite")
     result = {
         "host_hz": host_hz,
         "internal_hz": int(internal),
@@ -1003,7 +1013,13 @@ def build_modal_board_fixture(profile: dict, internal: float = 96000.0, include_
         "zone_ports": 3,
         "local_coordinates": local_n,
         "full_dofs": size,
-        "zero_residue_board_modes": [row["mode"] for row in board_rows if row["zero_residue"]],
+        "zero_residue_board_modes": board_zero_residue_modes,
+        "board_uses_exact_fixed_q_inverse_bilinear_map": all(
+            row["pole_map"].startswith("fixed-Q target pole via inverse bilinear transform") for row in board_pole_maps),
+        "board_residue_uses_exact_discrete_stiffness_frequency": all(
+            abs(board_rows[i]["residue_omega"] ** 2 - board_pole_maps[i]["stiffness_per_mass"])
+            <= 1.0e-12 * max(1.0, board_pole_maps[i]["stiffness_per_mass"])
+            for i in range(board_n)),
         "mass_spd": True,
         "stiffness_psd": True,
         "damping_psd": True,
@@ -1011,8 +1027,13 @@ def build_modal_board_fixture(profile: dict, internal: float = 96000.0, include_
         "max_abs_local_to_board_rank3_reconstruction": max_cross_residual,
         "max_abs_board_block_rank3_reconstruction": max_board_residual,
         "max_abs_dense_vs_woodbury_velocity_scaled": scaled_error,
-        "max_abs_prewarped_port_transfer_symmetry": port_transfer_symmetry,
-        "prewarped_port_transfer_quadratic_forms": port_transfer_quadratics,
+        "max_abs_discrete_fixed_q_port_transfer_symmetry": port_transfer_symmetry,
+        "discrete_fixed_q_port_transfer_quadratic_forms": port_transfer_quadratics,
+        "board_uses_exact_fixed_q_inverse_bilinear_map": all(
+            row["pole_map"].startswith("fixed-Q target pole via inverse bilinear transform") for row in board_rows),
+        "board_residue_uses_exact_discrete_stiffness_frequency": all(
+            abs(row["residue_omega"] ** 2 - row["stiffness_per_mass"]) <= 1.0e-12 * max(1.0, row["stiffness_per_mass"])
+            for row in board_rows),
         "energy_identity_residual_abs": abs(energy_residual),
         "projection_columns_use_identical_displacement_velocity_force_map": True,
         "fixture_scope": f"synthetic L=1 three-lane physical string/lifting matrix at {internal:g} Hz internal rate coupled to 24 mass-normalized board modal coordinates; dense solve compared with the exact three-zone Woodbury reaction solve",
@@ -1102,21 +1123,39 @@ def loss_time_normalize(gain: float, pitch: float, reference_midi: float) -> flo
 
 
 def midpoint_pole_witness(frequency_hz: float, q_value: float, sample_rate_hz: float,
-                          stiffness_per_mass: float | None = None) -> dict:
+                          stiffness_per_mass: float | None = None,
+                          exact_fixed_q_pole: bool = False) -> dict:
     if not (math.isfinite(frequency_hz) and math.isfinite(q_value) and math.isfinite(sample_rate_hz)):
         raise ArithmeticError("midpoint pole input is nonfinite")
     if frequency_hz <= 0.0 or sample_rate_hz <= 0.0 or q_value <= 0.5 or frequency_hz >= sample_rate_hz / 2.0:
         raise ArithmeticError(f"invalid underdamped midpoint pole: f={frequency_hz}, Q={q_value}, Fs={sample_rate_hz}")
     dt = 1.0 / sample_rate_hz
     target_radius = math.exp(-math.pi * frequency_hz / (q_value * sample_rate_hz))
-    if stiffness_per_mass is None:
+    damped_frequency_target = frequency_hz * math.sqrt(1.0 - 1.0 / (4.0 * q_value * q_value))
+    target_angle = 2.0 * math.pi * damped_frequency_target / sample_rate_hz
+    inverse_bilinear_s = None
+    if exact_fixed_q_pole:
+        if stiffness_per_mass is not None:
+            raise ArithmeticError("exact fixed-Q pole derives K from its target and cannot take fixed stiffness")
+        target_z = target_radius * complex(math.cos(target_angle), math.sin(target_angle))
+        inverse_bilinear_s = (2.0 / dt) * (target_z - 1.0) / (target_z + 1.0)
+        k_per_mass = abs(inverse_bilinear_s) ** 2
+        d_per_mass = -2.0 * inverse_bilinear_s.real
+        if not (math.isfinite(k_per_mass) and math.isfinite(d_per_mass) and
+                k_per_mass > 0.0 and d_per_mass >= 0.0):
+            raise ArithmeticError("inverse-bilinear fixed-Q board pole is nonpassive or nonfinite")
+        pole_map = "fixed-Q target pole via inverse bilinear transform; K/m=|s|^2, D/m=-2 Re(s)"
+    elif stiffness_per_mass is None:
         omega_c = 2.0 * sample_rate_hz * math.tan(math.pi * frequency_hz / sample_rate_hz)
         k_per_mass = omega_c * omega_c
+        d_per_mass = (2.0 / dt) * (1.0 + k_per_mass * dt * dt / 4.0) * (1.0 - target_radius * target_radius) / (1.0 + target_radius * target_radius)
+        pole_map = "undamped-frequency prewarp K with radius-matched fixed-K D"
     else:
         k_per_mass = stiffness_per_mass
         if not (math.isfinite(k_per_mass) and k_per_mass > 0.0):
             raise ArithmeticError("midpoint stiffness must be finite and positive")
-    d_per_mass = (2.0 / dt) * (1.0 + k_per_mass * dt * dt / 4.0) * (1.0 - target_radius * target_radius) / (1.0 + target_radius * target_radius)
+        d_per_mass = (2.0 / dt) * (1.0 + k_per_mass * dt * dt / 4.0) * (1.0 - target_radius * target_radius) / (1.0 + target_radius * target_radius)
+        pole_map = "radius-matched fixed-K damping"
     a = 2.0 / dt + d_per_mass + dt * k_per_mass / 2.0
     transition = (
         (1.0 - dt * k_per_mass / a, 2.0 / a),
@@ -1130,7 +1169,6 @@ def midpoint_pole_witness(frequency_hz: float, q_value: float, sample_rate_hz: f
     actual_radius = math.sqrt(determinant)
     actual_angle = math.atan2(math.sqrt(-discriminant), trace)
     actual_frequency = actual_angle * sample_rate_hz / (2.0 * math.pi)
-    damped_frequency_target = frequency_hz * math.sqrt(1.0 - 1.0 / (4.0 * q_value * q_value))
     angle_error_cents = 1200.0 * math.log2(actual_frequency / damped_frequency_target)
     if not (0.0 < actual_radius < 1.0 and math.isfinite(actual_angle) and math.isfinite(angle_error_cents)):
         raise ArithmeticError("midpoint pole is unstable or nonfinite")
@@ -1139,10 +1177,13 @@ def midpoint_pole_witness(frequency_hz: float, q_value: float, sample_rate_hz: f
         "actual_radius": actual_radius,
         "radius_abs_error": abs(actual_radius - target_radius),
         "target_decay_per_second": -sample_rate_hz * math.log(target_radius),
+        "target_angle_rad_per_sample": target_angle,
         "actual_decay_per_second": -sample_rate_hz * math.log(actual_radius),
         "decay_rate_abs_error_per_second": abs(-sample_rate_hz * math.log(actual_radius) - math.pi * frequency_hz / q_value),
         "damping_per_mass": d_per_mass,
         "stiffness_per_mass": k_per_mass,
+        "inverse_bilinear_s_per_second": None if inverse_bilinear_s is None else [inverse_bilinear_s.real, inverse_bilinear_s.imag],
+        "pole_map": pole_map,
         "actual_angle_rad_per_sample": actual_angle,
         "actual_frequency_hz": actual_frequency,
         "continuous_damped_frequency_target_hz": damped_frequency_target,
@@ -1244,9 +1285,16 @@ def build_board_sympathetic_pole_fixture(profile: dict) -> dict:
         for scale in scale_values:
             for index, mode in enumerate(board["modes"], start=1):
                 frequency = float(mode["frequency_hz"]) * scale
-                pole = midpoint_pole_witness(frequency, float(mode["q"]), fs)
+                pole = midpoint_pole_witness(frequency, float(mode["q"]), fs, exact_fixed_q_pole=True)
+                zone = [float(mode[k]) for k in ("zone_b", "zone_m", "zone_t")]
+                feedback_keys = ("feedback_b", "feedback_m", "feedback_t")
+                feedback = [float(mode[k]) * float(scale_value)
+                            for k, scale_value in zip(feedback_keys, board["feedback_scale"])]
+                zone_norm_sq = sum(x * x for x in zone)
+                residue_alpha = max(0.0, sum(x * y for x, y in zip(zone, feedback)) / zone_norm_sq) if zone_norm_sq > 0.0 else 0.0
                 board_rows.append({"mode": index, "frequency_hz": frequency, "sample_rate_hz": fs, "size_scale": scale,
-                                   "q_profile": float(mode["q"]), "state": "fixed-profile board mode", **pole})
+                                   "q_profile": float(mode["q"]), "state": "fixed-profile board mode",
+                                   "residue_alpha": residue_alpha, "zero_residue": residue_alpha == 0.0, **pole})
 
     symp = profile["sympathetic"]
     string = profile["string"]
@@ -1286,6 +1334,20 @@ def build_board_sympathetic_pole_fixture(profile: dict) -> dict:
         "angle_error_gate_cents": 15.0,
         "rejected_board_case_count": len(rejected_board_rows),
         "rejected_board_cases": [{k: row[k] for k in ("mode", "sample_rate_hz", "size_scale", "q_profile", "frequency_hz", "actual_frequency_hz", "angle_error_cents_vs_continuous_damped_target")} for row in rejected_board_rows],
+        "zero_residue_board_modes": [index for index, mode in enumerate(board["modes"], start=1)
+                                     if all(float(mode[k]) == 0.0 for k in ("feedback_b", "feedback_m", "feedback_t"))],
+        "zero_residue_board_modes_by_rate_and_size": [
+            {"sample_rate_hz": fs, "size_scale": scale,
+             "modes": [row["mode"] for row in board_rows
+                       if row["sample_rate_hz"] == fs and row["size_scale"] == scale and row["zero_residue"]]}
+            for fs in fs_values for scale in scale_values
+        ],
+        "mode24_is_zero_residue_at_every_board_endpoint": all(
+            row["zero_residue"] for row in board_rows if row["mode"] == 24),
+        "all_board_poles_use_exact_fixed_q_inverse_bilinear_map": all(
+            row["pole_map"].startswith("fixed-Q target pole via inverse bilinear transform") for row in board_rows),
+        "all_exact_board_poles_are_passive": all(
+            row["stiffness_per_mass"] > 0.0 and row["damping_per_mass"] >= 0.0 for row in board_rows),
         "all_are_stable_conjugate_pairs": all(row["stable_conjugate_pair"] for row in all_rows),
         "board_rows": board_rows,
         "sympathetic_rows": sympathetic_rows,
@@ -1380,6 +1442,7 @@ def build_attach_lifecycle_fixture() -> dict:
         "energy_after_zero_state_string_attach": after_attach,
         "ordinary_note_attach_boundary_work": attach_work,
         "external_hammer_strike_work": strike_work,
+        "attach_passivity_conclusion": "REJECTED: positive moving-board attach energy is not explained by the explicit ledger and must not be treated as passive",
         "energy_after_attach_and_separate_strike": after_strike,
         "attach_strike_ledger_abs_residual": abs(first_ledger_error),
         "duplicate_key_second_attach_boundary_work": duplicate_attach_work,
@@ -1392,15 +1455,15 @@ def build_attach_lifecycle_fixture() -> dict:
         "full_engine9_reset_on_note_event": False,
         "assertions": {
             "ordinary_note_on_does_not_reset_shared_board": q1[:2] == q0 and v1[:2] == v0,
-            "moving_board_attach_work_is_explicit_and_nonzero": attach_work > 0.0,
-            "strike_work_is_separate_from_attach_work": strike_work > 0.0 and abs(first_ledger_error) < 1.0e-12,
-            "duplicate_key_attach_is_energy_accounted": duplicate_attach_work > 0.0,
+            "ordinary_note_attach_injects_positive_energy": attach_work > 0.0,
+            "external_strike_input_is_separate_and_arithmetic_ledger_closes": strike_work > 0.0 and abs(first_ledger_error) < 1.0e-12,
+            "duplicate_key_attach_also_injects_positive_energy": duplicate_attach_work > 0.0,
             "steal_discards_or_defers_without_energy_injection": steal_applied or discarded_on_steal < 0.0,
             "retirement_discards_or_defers_without_energy_injection": retirement_applied or discarded_on_retirement < 0.0,
             "retirement_does_not_clear_the_shared_board": energy_after_retirement > 0.0,
             "sympathetic_transition_is_energy_accounted": symp_energy > 0.0,
         },
-        "scope": "synthetic matrix-level attach/detach work ledger under a moving two-coordinate board; note strike work remains an external input; no plugin event-path execution",
+        "scope": "synthetic matrix-level event-work accounting under a moving two-coordinate board; positive note-attach energy rejects passivity despite the arithmetic ledger closing; note strike remains a separate external input; no plugin event-path execution",
     }
 
 
@@ -1467,27 +1530,31 @@ def build_32_contact_fixture(profile: dict) -> dict:
     board_n = len(modes)
     c_sb = zeros(3, board_n)
     board_rows = []
+    board_pole_maps = []
+    board_zero_residue_modes = []
     for j, mode in enumerate(modes):
         zone_shape = [float(mode[key]) for key in ("zone_b", "zone_m", "zone_t")]
         returned = [float(mode[key]) * feedback_scale[z] for z, key in enumerate(("feedback_b", "feedback_m", "feedback_t"))]
         shape_norm = sum(x * x for x in zone_shape)
         alpha = max(0.0, sum(x * y for x, y in zip(zone_shape, returned)) / shape_norm) if shape_norm > 0.0 else 0.0
         f = float(mode["frequency_hz"]) * size_scale
-        omega_c = 2.0 * internal * math.tan(math.pi * f / internal)
+        board_pole = midpoint_pole_witness(f, float(mode["q"]), internal, exact_fixed_q_pole=True)
+        residue_omega = math.sqrt(board_pole["stiffness_per_mass"])
+        board_pole_maps.append(board_pole)
+        if alpha == 0.0 or shape_norm == 0.0:
+            board_zero_residue_modes.append(j + 1)
         for z in range(3):
-            c_sb[z][j] = math.sqrt(alpha * omega_c) * zone_shape[z]
-        board_rows.append((omega_c, float(mode["q"])))
+            c_sb[z][j] = math.sqrt(alpha * residue_omega) * zone_shape[z]
+        board_rows.append((board_pole["stiffness_per_mass"], board_pole["damping_per_mass"], residue_omega))
 
     size = voices * 2 + board_n  # One hammer and one string mode per voice, plus all board modes.
     board_start = voices * 2
     mass, stiff, damp = zeros(size), zeros(size), zeros(size)
-    for j, (omega_c, q_mode) in enumerate(board_rows):
+    for j, (board_k_per_mass, board_d_per_mass, residue_omega) in enumerate(board_rows):
         idx = board_start + j
         mass[idx][idx] = 1.0
-        stiff[idx][idx] = omega_c * omega_c
-        damp[idx][idx] = midpoint_pole_witness(
-            float(modes[j]["frequency_hz"]) * size_scale, q_mode, internal,
-            omega_c * omega_c)["damping_per_mass"]
+        stiff[idx][idx] = board_k_per_mass
+        damp[idx][idx] = board_d_per_mass
 
     midi = 21.0
     f1 = 440.0 * 2.0 ** ((midi - 69.0) / 12.0)
@@ -1573,6 +1640,13 @@ def build_32_contact_fixture(profile: dict) -> dict:
     )
     contact["simultaneous_contacts"] = voices
     contact["board_modal_coordinates"] = board_n
+    contact["board_exact_fixed_q_pole_case_count"] = len(board_pole_maps)
+    contact["board_uses_exact_fixed_q_inverse_bilinear_map"] = all(
+        row["pole_map"].startswith("fixed-Q target pole via inverse bilinear transform") for row in board_pole_maps)
+    contact["board_all_poles_are_stable"] = all(row["stable_conjugate_pair"] for row in board_pole_maps)
+    contact["board_residue_uses_exact_discrete_stiffness_frequency"] = all(
+        abs(row[2] ** 2 - row[0]) <= 1.0e-12 * max(1.0, row[0]) for row in board_rows)
+    contact["board_zero_residue_modes"] = board_zero_residue_modes
     contact["internal_hz"] = int(internal)
     contact["hardness_velocity_snapshot"] = hardness_velocity
     contact["midi"] = 21
@@ -1638,8 +1712,9 @@ def main() -> None:
             "joint_contact_loss_is_nonnegative": all(x["contact_dissipation_nonnegative"] for x in fixture["joint_contact_fixtures"]),
             "24_mode_dense_and_woodbury_solve_agree": modal_fixture["max_abs_dense_vs_woodbury_velocity_scaled"] < 1.0e-10,
             "24_mode_port_structure_reconstructs": max(modal_fixture["max_abs_local_to_board_rank3_reconstruction"], modal_fixture["max_abs_board_block_rank3_reconstruction"]) < 1.0e-8,
-            "24_mode_port_transfer_is_reciprocal_psd": modal_fixture["max_abs_prewarped_port_transfer_symmetry"] < 1.0e-10 and min(modal_fixture["prewarped_port_transfer_quadratic_forms"]) >= -1.0e-12,
+            "24_mode_port_transfer_is_reciprocal_psd": modal_fixture["max_abs_discrete_fixed_q_port_transfer_symmetry"] < 1.0e-10 and min(modal_fixture["discrete_fixed_q_port_transfer_quadratic_forms"]) >= -1.0e-12,
             "24_mode_energy_identity_closes": modal_fixture["energy_identity_residual_abs"] < 1.0e-9,
+            "24_mode_coupled_fixture_uses_exact_board_poles_and_residue_normalization": modal_fixture["board_uses_exact_fixed_q_inverse_bilinear_map"] and modal_fixture["board_residue_uses_exact_discrete_stiffness_frequency"] and modal_fixture["zero_residue_board_modes"] == [19, 20, 21, 22, 23, 24],
             "rate_change_matrix_delta_is_exact": rate_transition["matrix_delta_formula_abs_error"] < 1.0e-10,
             "rate_change_full_clear_ledger_closes": rate_transition["clear_energy_ledger_abs_residual"] < 1.0e-12 and rate_transition["post_clear_state_energy"] == 0.0,
             "live_release_pedal_changes_d_only": coefficient_transition["d_only_matrices_are_positive_definite"] and coefficient_transition["d_only_energy_identity_abs_residual"] < 1.0e-9,
@@ -1647,7 +1722,11 @@ def main() -> None:
             "actual_string_midpoint_poles_match_radius_and_angle_gate": loss_mapping["max_actual_midpoint_radius_abs_error"] < 1.0e-12 and loss_mapping["max_string_damped_angle_error_cents"] <= 15.0,
             "board_sympathetic_midpoint_radius_and_decay_are_verified": board_sympathetic_poles["all_are_stable_conjugate_pairs"] and board_sympathetic_poles["max_actual_midpoint_radius_abs_error"] < 1.0e-12 and board_sympathetic_poles["max_actual_decay_rate_abs_error_per_second"] < 1.0e-8,
             "board_and_sympathetic_damped_angle_is_within_15_cents": board_sympathetic_poles["max_actual_damped_angle_error_cents"] <= board_sympathetic_poles["angle_error_gate_cents"],
-            "ordinary_note_attach_detach_energy_ledger_closes": all(attach_lifecycle["assertions"].values()),
+            "all_24_board_modes_including_zero_residue_mode24_use_passive_exact_fixed_q_inverse_bilinear_poles": board_sympathetic_poles["board_case_count"] == 24 * 2 * 3 and board_sympathetic_poles["all_board_poles_use_exact_fixed_q_inverse_bilinear_map"] and board_sympathetic_poles["all_exact_board_poles_are_passive"] and board_sympathetic_poles["mode24_is_zero_residue_at_every_board_endpoint"],
+            "coupled_board_energy_identity_and_reciprocal_psd_ports_close": modal_fixture["energy_identity_residual_abs"] < 1.0e-9 and modal_fixture["max_abs_discrete_fixed_q_port_transfer_symmetry"] < 1.0e-10 and min(modal_fixture["discrete_fixed_q_port_transfer_quadratic_forms"]) >= -1.0e-12,
+            "32_contact_fixture_uses_exact_board_poles_and_keeps_zero_residue_mode24": contact_32["board_exact_fixed_q_pole_case_count"] == 24 and contact_32["board_uses_exact_fixed_q_inverse_bilinear_map"] and contact_32["board_all_poles_are_stable"] and contact_32["board_residue_uses_exact_discrete_stiffness_frequency"] and 24 in contact_32["board_zero_residue_modes"],
+            "synthetic_attach_passivity_is_rejected_on_positive_injection": attach_lifecycle["ordinary_note_attach_boundary_work"] > 0.0 and attach_lifecycle["duplicate_key_second_attach_boundary_work"] > 0.0,
+            "synthetic_note_event_work_is_explicitly_reported": all(attach_lifecycle["assertions"].values()),
             "contact_secant_and_equal_point_derivative_are_stable": contact_math["tiny_signed_interval_secant_abs_error"] <= 1.0e-12 and contact_math["separation_crossing_secant_abs_error"] <= 1.0e-12 and contact_math["equal_point_secant_matches_force"] and contact_math["equal_point_half_force_slope_times_dt_abs_error"] < 1.0e-12,
             "separation_retrigger_contact_lifecycle_is_explicit": all(contact_lifecycle["assertions"].values()),
             "mixed_hardness_contact_case_is_present": any(x["case"] == "mixed_hardness_and_loss" for x in fixture["joint_contact_fixtures"]),

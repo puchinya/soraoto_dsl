@@ -3,10 +3,12 @@
 
 # Issue #7 — Physical Model v3 Mathematical Review Response
 
+> Current response to PR #8 review #7674035329 is recorded in [the hybrid design comparison](physical-model-v3-hybrid-comparison-7674035329.md). The sections below preserve the #7662037003/#7666774143 candidate and measurements as historical evidence; the exact fixed-Q board map and attach-passivity disposition are superseded by the newer response.
+
 - Status: zero-audio successor design candidate; not owner-approved for runtime
 - Owning Issue: [#7](https://github.com/puchinya/soraoto_dsl/issues/7)
 - PR: [#8](https://github.com/puchinya/soraoto_dsl/pull/8)
-- Reviews addressed: [#7662037003](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7662037003) and follow-up [#7666774143](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7666774143); unchanged-head rechecks [#7662069252](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7662069252) and [#7667763675](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7667763675)
+- Reviews addressed historically: [#7662037003](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7662037003) and follow-up [#7666774143](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7666774143); current follow-up: [#7674035329](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7674035329); unchanged-head rechecks [#7662069252](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7662069252) and [#7667763675](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7667763675)
 - Earlier draft retained for history: [Physical Model v3 design](physical-model-v3-design.md)
 - Prior owner contract (unchanged): [Issue comment #7593892922](https://github.com/puchinya/soraoto_dsl/issues/7#issuecomment-7593892922), SHA-256 `1e6be90aa0042ff39483ccd5252cf9cf68e40e1839cfaf159caddd87762964f4`
 - Zero-audio fixture: [`issue7-v3-math-design-fixture.py`](../../../../../wasm/plugins/dsp/super-synth/test/tools/issue7-v3-math-design-fixture.py)
