@@ -256,7 +256,8 @@ Choices made during implementation:
 
 - The fitted output is scaled by 0.38 (0.3 before the output weights were refitted, which made the board output quieter). C4 at MIDI velocity 100 peaks at -15.2 dBFS; a ten-note chord at velocity 127 peaks at -2.6 dBFS.
 - Longitudinal sound is omitted, because the preset gain for it is fixed at zero.
-- Hardness scales felt stiffness by `16^(value-0.3719)`, and the noise level is an engineering choice.
+- Hardness scales felt stiffness by `16^(value-0.3719)`.
+- Hammer noise is contact force times noise with two low-pass poles at 1.2 kHz. The first version removed the low part of the noise instead, so every strike carried a 1–3 ms click whose content above about 9 kHz was 35–50 dB stronger than in the recordings. At factory settings that burst fell by 23–39 dB, to within 4 dB of the instrument without noise. The noise level stays an engineering choice.
 
 ### Release fitted to recordings
 
@@ -316,6 +317,8 @@ All 1,408 cells (88 keys, 16 velocities) ran in four parallel shards with `verif
 The tool still reports FAIL, from its pitch checks only: 128 readings out of tolerance and 19 invalid, at MIDI 24, 30, 31 and from 91 up (counts include cells run twice at shard edges). Its harmonic-comb estimator picks a wrong fit there. At MIDI 30 it reports +40 cents although its own first eight partials each imply 46.27-46.34 Hz, close to the note's 46.25 Hz. Its limits and code were not changed. `grand-keybank-runtime` now measures the fundamental of all 88 keys directly in the built plugin: the worst error is 1.4 cents.
 
 In the web player a Chopin waltz played for 22 s at 48 kHz without an audio underrun. Underruns (about 18 events, 0.1 s) occur within a second after Play is pressed, during plugin creation, before the song's start time is chosen. Creating the plugin takes 34 ms, against 27 ms for revision 5.
+
+The player now asks the browser for a playback-sized audio buffer (21 ms instead of 5 ms base latency), because notes are scheduled ahead and load peaks matter more than latency. In Node, two piano tracks of Chopin's Prelude No. 20 use a median 61% of the 48 kHz deadline and reach 100% at the 99.9th percentile. No underrun occurred during 22 s of that song with either buffer, with five of eight cores loaded, so the change is a precaution rather than a measured fix.
 
 ### Not run
 

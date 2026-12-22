@@ -305,7 +305,8 @@ async function loadSelectedServerSong(){
 function ensureAudio() {
   if (!state.audio || state.audio.state === "closed") {
     state.audio = new (window.AudioContext || window.webkitAudioContext)({
-      latencyHint: "interactive"
+      // Notes are scheduled ahead, so prefer a buffer that absorbs load peaks.
+      latencyHint: "playback"
     });
     state.audioResources = {
       noiseBuffer: null,

@@ -1976,7 +1976,8 @@ static void grand_snapshot_note_parameters(Voice* q){
 
 #if GRAND_KEYBANK
 /* Host side of the key bank: note ownership, controls and output scaling. */
-#define GRAND_KB_NOISE_GAIN 4.0e-3f /* per newton at hammer noise 1 */
+#define GRAND_KB_NOISE_GAIN 8.0e-3f /* per newton at hammer noise 1 */
+#define GRAND_KB_NOISE_HZ 1200.0f
 #define GRAND_KB_LEVEL 0.38f        /* keeps the previous product loudness and chord headroom */
 /* The fitted output is calibrated at the factory preset's master gain, width and stereo width. */
 #define GRAND_KB_MID_GAIN (GRAND_KB_LEVEL/0.65f)
@@ -2682,8 +2683,10 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
       float key=clampf((q->glide_pitch-21.0f)/87.0f,0.0f,1.0f);
 #if GRAND_KEYBANK
       /* Strings, bridge and board are shared; a voice adds only the felt noise of its own hammer. */
-      float strike_noise=rnd()-q->physical_aux;q->physical_aux+=0.35f*strike_noise;
-      m=kb.force[kb_midi_key(q->base_pitch)]*strike_noise*q->grand_hammer_noise_snapshot*GRAND_KB_NOISE_GAIN;
+      /* Felt is soft: two poles near 1.2 kHz keep the noise from sounding as a click. */
+      float felt=6.2831853f*GRAND_KB_NOISE_HZ/(rate+6.2831853f*GRAND_KB_NOISE_HZ);
+      q->physical_aux+=felt*(rnd()-q->physical_aux);q->physical_prev+=felt*(q->physical_aux-q->physical_prev);
+      m=kb.force[kb_midi_key(q->base_pitch)]*q->physical_prev*q->grand_hammer_noise_snapshot*GRAND_KB_NOISE_GAIN;
 #else
       float wb,wm,wt;grand_zone_weights(key,&wb,&wm,&wt);
       float white=rnd(),bridge=0.0f,transverse=0.0f;

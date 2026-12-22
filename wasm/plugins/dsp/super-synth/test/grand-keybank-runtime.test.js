@@ -107,6 +107,11 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
   let same=true;for(let i=0;i<first[0].length;i++)if(first[0][i]!==second[0][i])same=false;
   check('reset is repeatable',same);p.run(.1,[off(1,60)]);p.run(14);check('silent instrument goes to sleep',p.d(2)===0,`awake=${p.d(2)}`);check('sleeping output is zero',peak(p.run(.05))===0);p.close();
 }
+{ // a strike is soft felt, not a click: above about 9 kHz the preset adds little to the noiseless instrument
+  const burst=o=>{let y=Float64Array.from(o);for(let k=0;k<4;k++)y=y.map((v,i)=>i?(v-y[i-1])/2:0);let m=0;for(let i=0;i+48<=y.length;i+=48)m=Math.max(m,rms(y,i,i+48));return m;};let worst=-99,at=0;
+  for(const key of [45,60,75,87])for(const v of [.3,.6,.9]){const a=new Piano(48000,{piano_hammer_noise:0}),b=new Piano(),d=20*Math.log10(burst(b.run(.05,[on(1,key,v)])[0])/burst(a.run(.05,[on(1,key,v)])[0]));a.close();b.close();if(d>worst){worst=d;at=key;}}
+  check('strike noise does not click',worst<6,`high-frequency burst at most ${worst.toFixed(1)} dB above the noiseless strike (MIDI ${at})`);
+}
 { // strike noise stays a small part of the attack
   const a=new Piano(48000,{piano_hammer_noise:0}),b=new Piano(48000,{piano_hammer_noise:1}),x=a.run(.05,[on(1,60)])[0],y=b.run(.05,[on(1,60)])[0];let s=0;for(let i=0;i<x.length;i++)s+=(x[i]-y[i])**2;const ratio=20*Math.log10(Math.sqrt(s/x.length)/rms(x));
   check('hammer noise is output-only and modest',ratio<-10&&ratio>-60,`${ratio.toFixed(1)} dB`);a.close();b.close();
