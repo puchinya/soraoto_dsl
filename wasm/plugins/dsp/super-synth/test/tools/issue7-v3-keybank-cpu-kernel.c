@@ -35,7 +35,7 @@ void bench_add_string(int modes, float th0, int first, int sub) {
             if (u < sub) { float y11 = a11*x11 + a12*x21, y12 = a11*x12 + a12*x22, y21 = a21*x11 + a22*x21, y22 = a21*x12 + a22*x22; x11 = y11; x12 = y12; x21 = y21; x22 = y22; } }
         t11[g][l] = x11; t12[g][l] = x12; t21[g][l] = x21; t22[g][l] = x22; yq[g][l] = -C[g][l]; yv[g][l] = B[g][l]; rq[g][l] = .5f * (1 + x11); rv[g][l] = .5f * x12;
         q[g][l] = 1e-3f / (n + 1); v[g][l] = 1e-4f; e[g][l] = c1[g][l] * v[g][l] - c2[g][l] * q[g][l]; }
-    float x = i / 221.f; w[i][0] = x < .5f ? 1 - 2 * x : 0; w[i][2] = x > .5f ? 2 * x - 1 : 0; w[i][1] = 1 - w[i][0] - w[i][2];
+    float x = (nkey - 1) / 87.f; w[i][0] = x < .5f ? 1 - 2 * x : 0; w[i][2] = x > .5f ? 2 * x - 1 : 0; w[i][1] = 1 - w[i][0] - w[i][2];
     res[i] = 1e-5f; kl[i] = 1e-6f; R0[i] = 0; slope[i] = 1e-3f; hot[i] = 0;
 }
 /* first: lowest key index carrying a contact; contacts spread to the top key */

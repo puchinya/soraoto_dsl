@@ -56,7 +56,7 @@ static void coupled(double fs) {
         ok = piano_step(&p);
         if (t % 50 == 0) { double E = energy(&p); Emax = fmax(Emax, E); wr = fmax(wr, fabs(E + p.loss_total - p.work_total - base)); if (t) up = fmax(up, E - p.work_total - last); last = E - p.work_total; }
     }
-    CHECK("coupled energy", ok && wr < 1e-9 * Emax, "fs=%.0f 222 strings+24 board: residual/peak=%.2e outer=%d", fs, wr / Emax, p.max_outer);
+    CHECK("coupled energy", ok && wr < 1e-9 * Emax, "fs=%.0f all strings+24 board: residual/peak=%.2e outer=%d", fs, wr / Emax, p.max_outer);
     CHECK("passive", up <= 1e-12 * Emax, "largest rise of stored energy minus hammer work=%.2e J", up);
     CHECK("attach energy", at == 0 && dup <= 1e-12 * Emax, "activation dE=%.2e duplicate-strike dE-work=%.2e", at, dup);
     CHECK("detach passive", det <= 0, "largest dE on moving board=%.3e J", det);
@@ -128,9 +128,13 @@ static void lifecycle(double fs) {
         double ce = fabs(1200 / log(2) * key_lanes(s->key + 21) * s->T / (2 * s->L * s->f1) * Y / PI); if (ce > worst) { worst = ce; wk = s->key + 21; } }
     printf("INFO coupled fundamental shift: largest %.2f cents at MIDI %d before tuning compensation\n", worst, wk); free(p.s);
 }
-int main(void) {
-    static const double r[] = {44100, 48000};
-    for (int i = 0; i < 2; ++i) { poles(r[i]); ports(r[i]); coupled(r[i]); contact(r[i]); }
-    lifecycle(48000); decay(48000);
+/* usage: fixture [poles|ports|coupled|contact|lifecycle|decay] [core rate]; no arguments runs everything */
+int main(int argc, char **argv) {
+    static const char *names[] = {"poles", "ports", "coupled", "contact", "lifecycle", "decay"};
+    static void (*const run[])(double) = {poles, ports, coupled, contact, lifecycle, decay};
+    static const double r[] = {44100, 48000}; int ran = 0;
+    for (int i = 0; i < 2; ++i) for (int k = 0; k < 6; ++k)
+        if ((argc < 2 || !strcmp(argv[1], names[k])) && (argc < 3 || atof(argv[2]) == r[i]) && (k < 4 || r[i] == 48000)) { run[k](r[i]); ++ran; }
+    if (!ran) { fprintf(stderr, "unknown section or rate\n"); return 64; }
     printf("%s failures=%d\n", failures ? "FAIL" : "PASS", failures); return failures != 0;
 }

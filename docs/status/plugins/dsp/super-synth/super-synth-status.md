@@ -4,9 +4,10 @@
 
 ## Issue #7 / PR #8 — key-owned modal piano design — 2026-12-22
 
-- **State:** The current proposal is [the key-owned modal bank design](../../../../design/plugins/dsp/super-synth/physical-model-v3-final-design.md). The owner approved it on 2026-12-22. Issue #7 is `phase:ready`; implementation has not started.
+- **State:** The current proposal is [the key-owned modal bank design](../../../../design/plugins/dsp/super-synth/physical-model-v3-final-design.md). The owner approved it on 2026-12-22; a same-day revision of the resonance limit is also approved. Issue #7 is `phase:ready`; implementation has not started.
 - **Mathematics — PASS:** The double-precision fixture passes at both core rates, covering poles, ports, energy, attach/detach, 32 contacts, contact convergence, dampers and sympathetic response.
-- **CPU — partial:** With 32 full keys, nominal B fits apart from one noisy p90 outlier. B=0 with held contacts reaches 103% of the WASM deadline at 48 kHz.
+- **CPU — partial:** With a limit of 11,000 free modes, all strings resonate under the pedal at nominal B. Every WASM row fits in at least two of three runs at 48 kHz; the margin under heavy playing is small.
+- **Acoustic comparison — not acceptable yet:** Reference-model renders differ from Salamander by 6.5 dB mean octave error, and C2 decays too slowly. The provisional board and hammer data must be fitted.
 - **NOT RUN:** production float code, plugin integration, whole-plugin CPU and memory, renders and acoustic acceptance.
 
 ## Issue #7 / PR #8 — review #7674035329 response — 2026-12-14

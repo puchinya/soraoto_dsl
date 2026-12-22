@@ -13,6 +13,10 @@
 #define NBOARD 24
 #define NMAX 760
 #define REST_MODES 2
+#define MAXS 444                /* vertical and horizontal motion of 222 strings */
+#define HPOL_FC 5000.0          /* highest horizontal partial, Hz */
+#define HPOL_HAMMER 0.15        /* horizontal share of the hammer motion */
+#define HPOL_BRIDGE 0.35        /* horizontal/vertical bridge velocity ratio */
 
 static double clampd(double x, double a, double b) { return x < a ? a : x > b ? b : x; }
 static double midi_hz(double p) { return 440.0 * exp2((p - 69.0) / 12.0); }
@@ -55,7 +59,7 @@ static void pole_map(double f, double sigma, double fs, double *k, double *d) {
     *k = sr * sr + si * si; *d = -2 * sr;
 }
 typedef struct {
-    int key, lane, n, active, sub, damper; /* active: all n modes released; sub: local substeps */
+    int key, lane, pol, n, active, sub, damper; /* active: all n modes released; sub: local substeps */
     double f1, B, mu, L, T, m, xh, w[3], share, damp;
     double Mres, KL;          /* omitted-mode inertia, static lift stiffness T/L */
     /* q: modal displacement relative to the bridge lift; v: absolute modal velocity p/m. */
@@ -97,22 +101,23 @@ static void string_coeffs(Piano *p, String *s, double damp, int damper, int sub)
         s->k[i] = s->m * km; s->d[i] = s->m * dm; s->a[i] = 2 * s->m / dt + s->d[i] + dt * s->k[i] / 2;
         if (ko > 0 && s->sub != sub) s->q[i] *= sqrt(ko / s->k[i]);
         int n = i + 1;                                   /* both ports are residue matched */
-        s->phi[i] = sin(n * PI * s->xh) / cos(x);
-        s->r[i] = ((n & 1) ? 2 : -2) / (n * PI) * x / sin(x);
+        s->phi[i] = (s->pol ? HPOL_HAMMER : 1) * sin(n * PI * s->xh) / cos(x);
+        s->r[i] = ((n & 1) ? 2 : -2) / (n * PI) * x / sin(x) * (s->pol ? HPOL_BRIDGE : 1);
         if (i < live) s->slope += s->r[i] * s->r[i] * s->k[i] * dt / 2 * (1 - s->k[i] * dt / 2 / s->a[i]);
     }
     s->sub = sub;
 }
+static int g_pols = 1; /* 2 adds horizontal motion: diagnostic only, not in the design */
 /* bmode: 0 => B=0, 1 => nominal law, 2 => legal maximum snapshot (1/0.06597). */
 static void piano_init(Piano *p, double fs, int bmode, int lo, int hi, int lanes_max) {
     static const double off[3] = {0, 1, -0.84}, soff[3] = {0, 1, -0.82};
     memset(p, 0, sizeof *p);
     p->tol = 1e-13; p->fs = fs; p->dt = 1 / fs; p->fc = fmin(20000.0, 0.45 * fs);
-    p->s = calloc(222, sizeof(String));
-    for (int m = lo; m <= hi; ++m) for (int l = 0; l < key_lanes(m) && l < lanes_max; ++l) {
+    p->s = calloc(MAXS, sizeof(String));
+    for (int m = lo; m <= hi; ++m) for (int l = 0; l < key_lanes(m) && l < lanes_max; ++l) for (int pol = 0; pol < g_pols; ++pol) {
         String *s = &p->s[p->ns++]; double key = (m - 21) / 87.0, uni = clampd((m - 29) / 43.0, 0, 1);
-        s->key = m - 21; s->lane = l; s->L = key_length(m); s->T = key_tension(m);
-        s->f1 = midi_hz(m + off[l] * (0.045 + 1.02 * uni) * (0.68 + 0.46 * key) / 100);
+        s->key = m - 21; s->lane = l; s->pol = pol; s->L = key_length(m); s->T = key_tension(m);
+        s->f1 = midi_hz(m + off[l] * (0.045 + 1.02 * uni) * (0.68 + 0.46 * key) / 100 + pol * 0.003);
         s->B = bmode == 0 ? 0 : key_b(m) * (bmode == 2 ? 1 / 0.06597007256584347 : 1);
         s->xh = clampd(0.15905 - 0.05 * key + (0.0022 + 0.0065 * uni) * soff[l], 0.07, 0.175);
         double c = 2 * s->L * s->f1 / sqrt(1 + s->B);
@@ -122,7 +127,7 @@ static void piano_init(Piano *p, double fs, int bmode, int lo, int hi, int lanes
         key_zone(m, s->w);
         for (int n = 1; ; ++n) {
             double f = n * s->f1 * sqrt((1 + s->B * n * n) / (1 + s->B));
-            if (!(f < p->fc)) break;
+            if (!(f < (pol ? fmin(HPOL_FC, p->fc) : p->fc))) break;
             if (s->n >= NMAX) { fprintf(stderr, "NMAX\n"); exit(2); }
             s->f[s->n++] = f;
         }
@@ -130,6 +135,7 @@ static void piano_init(Piano *p, double fs, int bmode, int lo, int hi, int lanes
         for (int n = 1; n <= s->n; ++n) s->Mres -= s->m * 4 / (n * n * PI * PI);
         /* keep the omitted-mode reactance at the band edge after bilinear warping */
         s->Mres = fmax(0, s->Mres) * (PI * p->fc / fs) / tan(PI * p->fc / fs);
+        if (pol) { s->Mres = 0; s->KL *= HPOL_BRIDGE * HPOL_BRIDGE; }
         string_coeffs(p, s, 0, 0, 1);
     }
     board_init(p, 0.88 + 0.24 * 0.72);
@@ -140,7 +146,7 @@ static void zone_state(const Piano *p, double vz[3], double xz[3]) {
 }
 static double dot3(const double *a, const double *b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
 static double felt_U(const Hammer *h, double d) { return d > 0 ? h->K * pow(d, h->p + 1) / (h->p + 1) : 0; }
-static double energy(const Piano *p) {
+__attribute__((unused)) static double energy(const Piano *p) {
     double E = 0, vz[3], xz[3]; zone_state(p, vz, xz);
     for (int j = 0; j < NBOARD; ++j) E += 0.5 * (p->b[j].v * p->b[j].v + p->b[j].k * p->b[j].q * p->b[j].q);
     for (int i = 0; i < p->ns; ++i) { const String *s = &p->s[i]; double yv = dot3(s->w, vz), yx = dot3(s->w, xz);
@@ -211,7 +217,7 @@ static int key_step(Piano *p, String **ls, int nl, Hammer *h, double y, double *
 }
 static int piano_step(Piano *p) {
     double dt = p->dt, vz[3], xz[3], S[3][3] = {{0}}, Rc[3] = {0}, V[3], T3[3][3] = {{0}}, Vf[3] = {0};
-    Hammer hs[32]; String *ls[KEYS][3]; int nl[KEYS] = {0}, hk[KEYS];
+    Hammer hs[32]; String *ls[KEYS][6]; int nl[KEYS] = {0}, hk[KEYS];
     zone_state(p, vz, xz); memcpy(hs, p->h, sizeof hs); for (int k = 0; k < KEYS; ++k) hk[k] = -1;
     for (int i = 0; i < 32; ++i) if (p->h[i].on) hk[p->h[i].key] = i;
     for (int i = 0; i < p->ns; ++i) { String *s = &p->s[i]; int want = hk[s->key] >= 0 ? contact_substeps(s->key + 21) : 1;

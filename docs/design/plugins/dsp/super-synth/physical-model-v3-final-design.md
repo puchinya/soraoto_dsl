@@ -3,12 +3,12 @@
 
 # Issue #7 — Physical Model v3 final design: key-owned modal piano
 
-- Status: Approved by the owner on 2026-12-22; runtime implementation not started
+- Status: Approved by the owner on 2026-12-22, then revised the same day at the owner's request (sections 3, 6, 8 and 10); revision confirmed by the owner; runtime implementation not started
 - Owning Issue: [#7](https://github.com/puchinya/soraoto_dsl/issues/7), `phase:ready`
 - PR: [#8](https://github.com/puchinya/soraoto_dsl/pull/8)
 - Answers: [design review #7674035329](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7674035329)
 - Existing contract: [#7593892922](https://github.com/puchinya/soraoto_dsl/issues/7#issuecomment-7593892922), SHA-256 `1e6be90aa0042ff39483ccd5252cf9cf68e40e1839cfaf159caddd87762964f4`, unchanged
-- Evidence: [verification output](physical-model-v3-keybank-verification.txt), [CPU report](physical-model-v3-keybank-cpu-report.json)
+- Evidence: [verification output](physical-model-v3-keybank-verification.txt), [CPU report](physical-model-v3-keybank-cpu-report.json), [comparison with recordings](physical-model-v3-keybank-listening-metrics.txt)
 
 ## 1. Decision
 
@@ -47,7 +47,7 @@ The bridge enters only through its velocity, so the coupling is skew-symmetric a
 - **Unison strings:** 1, 2 or 3 strings per key (from MIDI 36 and 48), each with its own detune. Two-stage decay follows from their shared bridge.
 - **Hammer:** the approved v2 felt law, `F = secant(U)*clamp(1 + c*r, 0, 1.8)`, split equally over the key's strings.
 - **Damper:** an additional nonnegative `d_n`. Keys from MIDI 89 up have none. Changing damping changes no stored energy.
-- **Sympathetic resonance:** the same strings. An unstruck key keeps its lowest two modes per string free and holds the rest at zero.
+- **Sympathetic resonance:** the same strings. Every undamped string has all its modes free, whether or not it was struck. A damped, unstruck key keeps its lowest two modes per string free and holds the rest at zero.
 
 Longitudinal sound, hammer noise and radiation gains remain output-only observations.
 
@@ -101,9 +101,9 @@ Events take effect at the next core sample, at most 23 microseconds late.
 | :--- | :--- |
 | Note-on | Free the key's remaining modes from exact zero (no energy change), then launch a hammer. Its kinetic energy is the only external work |
 | Same key again | New hammer on the still-moving string. An old hammer still in contact is removed with its remaining energy |
-| Note-off, pedals | Select damped or undamped coefficients per key. No reset |
+| Note-off, pedals | Select damped or undamped coefficients per key. No reset. Lifting a damper frees all modes from exact zero; a damped key returns to two modes after its upper modes have decayed by 60 dB |
 | More than 32 notes | Reuse the MIDI voice and hammer slot by the existing rule. Strings are never stolen |
-| CPU limit | At most 32 keys have all modes free. The lowest-energy unheld key returns to two modes; this can only remove energy |
+| CPU limit | At most 11,000 modes are free. If more are needed, lower one cutoff frequency, first for unstruck strings (not below 2 kHz), then for all strings. This never triggers at nominal B; it can only remove energy |
 | Fractional or glided pitch | The nearest key takes the pitch at note-on, with energy-preserving retuning. A sounding string is not bent |
 | Pitch outside MIDI 21–108 | Use the end key's string at the requested pitch |
 | Board size or core-rate change | Rebuild, then scale all string and board states down if stored energy rose. Notes keep ringing |
@@ -140,8 +140,8 @@ The board moves coupled fundamentals by up to 9.57 cents in this data set, by fi
 Commands, from the repository root:
 
 ```text
-clang -std=c11 -O2 -Wall -Wextra -Werror -ffp-contract=off wasm/plugins/dsp/super-synth/test/tools/issue7-v3-keybank-fixture.c -lm -o <binary>
-<binary>
+clang -std=c11 -O3 -Wall -Wextra -Werror -ffp-contract=off wasm/plugins/dsp/super-synth/test/tools/issue7-v3-keybank-fixture.c -lm -o <binary>
+<binary>                 # or one part, for parallel runs: <binary> contact 48000
 node wasm/plugins/dsp/super-synth/test/tools/benchmark-issue7-v3-keybank.cjs
 ```
 
@@ -165,34 +165,54 @@ Two limits were set in this work and should be reviewed as part of the design. T
 
 ### CPU
 
-p90 share of the real-time deadline on an Apple M1, 200 blocks of 128 core samples. Contacts are held in every sample, although real ones last 1–5 ms. The machine had a background load of about 4 during the run.
+p90 share of the real-time deadline on an Apple M1, 200 blocks of 128 core samples. Contacts are held in every sample, although real ones last 1–5 ms. The machine had a background load of 3 to 5. The 48 kHz rows show three separate runs.
 
-| Workload | Contacts | Modes | 44.1 kHz native | 44.1 kHz WASM | 48 kHz native | 48 kHz WASM |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
-| nominal B, lowest 32 keys full | 0 | 7,053 | 30% | 38% | 31% | 37% |
-| nominal B, lowest 32 keys full | 10, MIDI 21-108 spread | 7,053 | 47% | 102% | 51% | 66% |
-| nominal B, lowest 32 keys full | 32, MIDI 21-108 spread | 7,053 | 50% | 60% | 47% | 59% |
-| nominal B, lowest 32 keys full | 32, MIDI 77-108 | 7,053 | 70% | 76% | 52% | 72% |
-| nominal B, all 88 keys full | 0 | 10,938 | 40% | 44% | 44% | 51% |
-| nominal B, all 88 keys full | 10, MIDI 21-108 spread | 10,938 | 59% | 78% | 68% | 79% |
-| nominal B, all 88 keys full | 32, MIDI 21-108 spread | 10,938 | 63% | 68% | 100% | 84% |
-| nominal B, all 88 keys full | 32, MIDI 77-108 | 10,938 | 70% | 85% | 81% | 99% |
-| B=0, lowest 32 keys full | 0 | 15,318 | 45% | 53% | 53% | 65% |
-| B=0, lowest 32 keys full | 10, MIDI 21-108 spread | 15,318 | 64% | 86% | 81% | 103% |
-| B=0, lowest 32 keys full | 32, MIDI 21-108 spread | 15,318 | 70% | 84% | 83% | 103% |
-| B=0, lowest 32 keys full | 32, MIDI 77-108 | 15,318 | 72% | 88% | 75% | 103% |
-| B=0, all 88 keys full | 0 | 20,805 | 69% | 76% | 72% | 82% |
-| B=0, all 88 keys full | 10, MIDI 21-108 spread | 20,805 | 86% | 109% | 99% | 126% |
-| B=0, all 88 keys full | 32, MIDI 21-108 spread | 20,805 | 92% | 113% | 106% | 124% |
-| B=0, all 88 keys full | 32, MIDI 77-108 | 20,805 | 106% | 123% | 107% | 130% |
+| Workload | Contacts | Modes at 48 kHz | 44.1 kHz WASM | 48 kHz native | 48 kHz WASM |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| nominal B, dampers down | 0 | 7,053 | 38% | 35% / 25% / 33% | 43% / 28% / 31% |
+| nominal B, dampers down | 10, MIDI 21-108 spread | 7,053 | 78% | 53% / 40% / 39% | 69% / 50% / 53% |
+| nominal B, dampers down | 32, MIDI 21-108 spread | 7,053 | 60% | 50% / 37% / 40% | 63% / 47% / 45% |
+| nominal B, dampers down | 32, MIDI 77-108 | 7,053 | 71% | 62% / 45% / 43% | 84% / 60% / 57% |
+| nominal B, pedal down | 0 | 10,938 | 79% | 46% / 33% / 35% | 57% / 40% / 41% |
+| nominal B, pedal down | 10, MIDI 21-108 spread | 10,938 | 81% | 74% / 55% / 56% | 89% / 101% / 69% |
+| nominal B, pedal down | 32, MIDI 21-108 spread | 10,938 | 88% | 79% / 52% / 55% | 102% / 63% / 64% |
+| nominal B, pedal down | 32, MIDI 77-108 | 10,938 | 94% | 102% / 61% / 62% | 108% / 76% / 74% |
+| B=0, dampers down | 0 | 10,967 | 71% | 67% / 34% / 29% | 61% / 41% / 46% |
+| B=0, dampers down | 10, MIDI 21-108 spread | 10,967 | 62% | 70% / 53% / 53% | 95% / 66% / 65% |
+| B=0, dampers down | 32, MIDI 21-108 spread | 10,967 | 68% | 136% / 50% / 50% | 105% / 60% / 62% |
+| B=0, dampers down | 32, MIDI 77-108 | 10,967 | 70% | 71% / 59% / 52% | 87% / 93% / 67% |
+| B=0, pedal down | 0 | 10,943 | 41% | 38% / 39% / 36% | 45% / 54% / 41% |
+| B=0, pedal down | 10, MIDI 21-108 spread | 10,943 | 64% | 54% / 64% / 107% | 72% / 81% / 79% |
+| B=0, pedal down | 32, MIDI 21-108 spread | 10,943 | 62% | 57% / 71% / 59% | 88% / 84% / 75% |
+| B=0, pedal down | 32, MIDI 77-108 | 10,943 | 83% | 63% / 76% / 53% | 76% / 97% / 78% |
 
-The operating limit in section 6 is 32 full keys. At nominal B every such row fits except one outlier: 10 contacts in WASM at 44.1 kHz, with a 67% median and a 102% p90. At B=0, sustained sound fits, but WASM rows with held contacts at 48 kHz reach 103%, so that worst case is a **FAIL** by a small margin. All 88 keys full at B=0 with contacts also exceeds the deadline and is outside the operating limit. The kernel uses representative coefficients and excludes output filters, interpolation, longitudinal modes and host overhead.
+At 44.1 kHz every row fits. At 48 kHz every row fits in at least two of three WASM runs. The rows above 100% did not repeat, which points to background load, but the margin under heavy playing is small. **Whole-plugin CPU therefore remains an open risk**, especially on slower devices. The kernel uses representative coefficients and excludes output filters, interpolation, longitudinal modes and host overhead.
+
+With 11,000 modes, B=0 needs a cutoff of about 14 kHz for struck strings, and 2 kHz for unstruck strings with the pedal down. Nominal B keeps every mode of all 88 keys.
 
 The benchmark reserves 3.15 MB for strings, against 6.29 MB for the present delay rings. A second coefficient set for dampers adds under 0.5 MB.
 
+### Comparison with recordings
+
+The model was rendered offline at C2, C4, C6 and C7, three strengths each, and compared with Salamander recordings. The strike speeds were assumed, and the recordings include room and microphones, so this is a coarse check.
+
+| Note | Decay over the first 0.5 s, T60: model / recording | Octave balance |
+| :--- | :--- | :--- |
+| C2 | 7.1–7.9 s / 2.8–3.2 s | Fundamental 9–12 dB too strong, next octave 15–18 dB too weak |
+| C4 | 2.1–2.3 s / 2.9–3.0 s | Within 9 dB |
+| C6 | 1.7 s / 1.1–1.4 s | Second and third octaves 10–13 dB too weak at medium and loud |
+| C7 | 1.4 s / 1.0–2.0 s | 16–19 dB too bright above 2.8 kHz at medium and loud |
+
+The mean octave error is 6.5 dB. Six trials of global felt stiffness, high-frequency board loss and radiation settings gave 6.1 dB at best, so global adjustment is not enough. The errors change sign between neighbouring octaves, which points to the placeholder board and to felt data per key. **The provisional data is not acoustically acceptable.** The equations do not need to change for this; the revision 6 board and hammer data must be fitted.
+
+Two design choices were decided by these renders:
+
+- **Full pedal resonance is kept.** In a six-second pedalled phrase, limiting unstruck strings to two modes changed the output by -13 to -5 dB relative to the full model, most strongly in the tail.
+- **Horizontal string motion is not added.** A second polarization below 5 kHz cost about 40% more modes. It left early decay almost unchanged and made the late decay of C6 worse (6.2 s, against 11.5 s without it and 12–13 s recorded). The slow C2 decay comes from the board data. The reference model keeps it as a diagnostic option.
+
 ### Not run
 
-Float production recurrence, plugin or WASM integration, whole-plugin CPU and memory, coupled-pitch compensation, interpolation inside the plugin, audio renders, and acoustic comparison with Salamander.
+Float production recurrence, plugin or WASM integration, whole-plugin CPU and memory, coupled-pitch compensation, interpolation inside the plugin, product audio renders, and acoustic acceptance.
 
 ## 9. Approved specification delta
 
@@ -215,11 +235,14 @@ Expected files: new `grand_keybank_math.h` and `grand_contact_port_math.h`, engi
 - [ ] Output controls leave the mechanical state bit-identical.
 - [ ] `piano_sympathetic = 0` gives exactly zero motion in unstruck strings.
 - [ ] All twelve rate/oversampling pairs give the same mechanical trace for the same core rate.
-- [ ] Whole-plugin WASM p90 stays below the deadline with 32 full keys and ten contacts at nominal B. The B=0 result is reported.
+- [ ] Whole-plugin WASM p90 stays below the deadline with all 88 keys undamped and ten contacts at nominal B, on an otherwise idle machine. The B=0 result is reported.
 - [ ] No allocation occurs in the process callback; coefficient rebuilds are bounded per block.
 - [ ] Other engines produce unchanged output; rev5 and frozen evidence hashes are unchanged.
-- [ ] Acoustic calibration starts only after these checks pass.
+- [ ] Revision 6 board and hammer data are fitted offline with the reference model before the runtime preset is frozen: mean octave error at most 3 dB and early T60 within 30% on held-out notes.
+- [ ] Product audio renders start only after the runtime checks pass.
 
 ## 11. Owner approval
 
-The owner approved this design on 2026-12-22. The approval covers the whole design: key-owned strings, the 20 kHz modal limit, the 44.1/48 kHz-class core rate, SI revision 6 data, and shared-tail expression behavior. It also accepts the small B=0 contact overrun as an optimization target rather than a design blocker. It does not claim acoustic acceptance or authorize merge. Audio renders wait until the checks in section 10 pass.
+The owner approved this design on 2026-12-22. The approval covers the whole design: key-owned strings, the 20 kHz modal limit, the 44.1/48 kHz-class core rate, SI revision 6 data, and shared-tail expression behavior. It does not claim acoustic acceptance or authorize merge.
+
+The owner then asked for the resonance limit to be revised and for early listening renders from the reference model. The revision replaces the 32-key limit with an 11,000-mode limit, and moves data fitting ahead of the runtime preset. The owner confirmed it on 2026-12-22.
