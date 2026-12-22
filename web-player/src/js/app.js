@@ -868,7 +868,14 @@ function prepareWasmInstrumentTrack(node,fader,track,ir,timeOfBeat,startAt){
     try{fader.gain.cancelScheduledValues(startAt);fader.gain.setValueAtTime(1,startAt);}catch{fader.gain.value=1;}
   }
   // An instrument with its own pedal holds and resonates by itself; notes then keep their written length.
-  if(node.parameterIds?.sustain_pedal!=null)for(const c of sustainPedalChanges(track))node.setNamedParameter?.("sustain_pedal",c.down?1:0,startAt+timeOfBeat(c.time));
+  // The pedal goes down just after the strike, as in playing, so that notes ending on that beat are damped first.
+  if(node.parameterIds?.sustain_pedal!=null){
+    const changes=sustainPedalChanges(track).map(c=>({down:c.down,at:startAt+timeOfBeat(c.time)}));
+    changes.forEach((c,i)=>{
+      const lag=c.down?Math.min(.05,(changes[i+1].at-c.at)/2):0;
+      node.setNamedParameter?.("sustain_pedal",c.down?1:0,c.at+lag);
+    });
+  }
   for(const mod of track.modulations||[]){
     const prefix=`${track.name}.instrument.`;
     if(!String(mod.target).startsWith(prefix))continue;
@@ -1346,6 +1353,8 @@ async function renderCurrent(format="wav"){
       }
     }
     scheduleAudioClips(off,graph,ir,startAt,timeOfBeat);
+    // Rendering runs faster than real time: events still in transit would sound late.
+    await graph.flushPlugins?.();
     const rendered=await off.startRendering();
     const bytes=opus?await SoraotoOpus.encode(rendered,{normalize:cfg.normalize,title:currentProjectTitle()}):SoraotoWav.encode(rendered,cfg.bitDepth,cfg.normalize);
     const safe=currentProjectTitle().replace(/[\\/:*?"<>|]+/g,"-").replace(/\s+/g,"-");

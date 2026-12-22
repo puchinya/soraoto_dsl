@@ -283,6 +283,11 @@ async function build(ctx,ir){const graph=ir.audioGraph||{nodes:[],edges:[],sidec
       for(const e of entries.values()){apply(e.instrumentNode);apply(e.drumNode);apply(e.finalLimiter);for(const x of e.effectNodes||[])apply(x.node);for(const x of e.sidechainNodes||[])apply(x.node);}
       if(pending.length)await Promise.all(pending);
     },
+    async flushPlugins(){
+      const seen=new Set();
+      for(const e of entries.values())for(const n of [e.instrumentNode,e.drumNode,e.finalLimiter,...(e.effectNodes||[]).map(x=>x.node),...(e.sidechainNodes||[]).map(x=>x.node)])if(n?.flush)seen.add(n);
+      await Promise.all([...seen].map(n=>n.flush()));
+    },
     setTransportOrigin(time){
       const seen=new Set();
       const apply=n=>{if(!n||seen.has(n))return;seen.add(n);n.setTransportOrigin?.(time);};

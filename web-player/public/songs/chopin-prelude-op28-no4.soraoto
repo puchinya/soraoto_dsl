@@ -1,5 +1,7 @@
 // Full work: Frédéric Chopin, Prelude in E minor, Op. 28 No. 4.
 // Complete 25-measure transcription; no abbreviated repeats.
+// Pedal (CC 64): only Chopin's own marks, from the autograph and the first editions (1839).
+// He marks two: measure 17, and measure 18 from beat 2.
 project {
   version: 1
   title: "Chopin — Prelude in E minor, Op. 28 No. 4"
@@ -20,6 +22,7 @@ project {
   track RightHand {
     instrument: piano
     gain: 0db
+    cc { 64 "65:127 66.5:0 70:127 70.6667:0" }
     notes {
       voice V1 {
         !0.56: @8d: b3 @16: b4 @2d: b4 @4: c5 @2d: b4 @4: c5 @2d: b4 @4: c5 @2d: b4 @4: bb4
@@ -43,6 +46,7 @@ project {
   track LeftHand {
     instrument: piano
     gain: -3db
+    cc { 64 "65:127 66.5:0 70:127 70.6667:0" }
     notes {
       voice V1 {
         !0.50: @4_ @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [f#3 a3 e4]

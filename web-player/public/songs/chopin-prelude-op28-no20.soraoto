@@ -1,4 +1,6 @@
 // Full work: Frédéric Chopin. Complete score; no abbreviated repeats.
+// Pedal (CC 64): only Chopin's own marks, from the autograph and the French first edition (1839).
+// He marks one, on the last beat of measure 12, with no release. The German first edition omits it.
 project {
   version: 1
   title: "Chopin — Prelude in C minor, Op. 28 No. 20"
@@ -16,6 +18,7 @@ project {
   track RightHand {
     instrument: piano
     gain: 0db
+    cc { 64 "47:127" }
     notes {
       voice V1 {
         !0.74: @4: [g3 c4 eb4 g4] @4: [ab3 c4 eb4 ab4] @8d: [eb4 g4] @16: [d4 f4] @4: [eb3 g3 c4 eb4]
@@ -44,6 +47,7 @@ project {
   track LeftHand {
     instrument: piano
     gain: -3db
+    cc { 64 "47:127" }
     notes {
       voice V1 {
         !0.68: @4: [c2 c3] @4: [f1 f2] @4: [g1 g2] @4: [c2 g2 c3] @4: [g#1 g#2]

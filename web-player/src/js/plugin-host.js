@@ -137,7 +137,7 @@ async function makeNode(ctx,url,{kind=null,initialPlain=[],parameterProps=null}=
   const onMessage=e=>{
     const d=e.data||{};
     if(d.type==="ready"&&!settled){settled=true;clearTimeout(timer);resolve(node);}
-    else if(d.type==="reset_done"){
+    else if(d.type==="reset_done"||d.type==="flush_done"){
       const p=resetPending.get(Number(d.requestId)||0);
       if(p){resetPending.delete(Number(d.requestId)||0);clearTimeout(p.timer);p.resolve(d);}
     }else if(d.type==="error"){
@@ -166,6 +166,16 @@ async function makeNode(ctx,url,{kind=null,initialPlain=[],parameterProps=null}=
       resetPending.set(requestId,{resolve:resolveReset,reject:rejectReset,timer});
       try{node.port.postMessage({type:"reset",requestId});}
       catch(e){clearTimeout(timer);resetPending.delete(requestId);rejectReset(e);}
+    });
+  };
+  // Resolves once the worklet holds every event sent so far. An offline render must not start earlier.
+  node.flush=()=>{
+    if(disposed)return Promise.resolve();
+    const requestId=++resetSerial;
+    return new Promise((resolveFlush,rejectFlush)=>{
+      const timer=setTimeout(()=>{if(resetPending.delete(requestId))rejectFlush(new Error(`Plugin flush timeout: ${url}`));},10000);
+      resetPending.set(requestId,{resolve:resolveFlush,reject:rejectFlush,timer});
+      node.port.postMessage({type:"flush",requestId});
     });
   };
   node.setTransportOrigin=(time)=>{if(!disposed)node.port.postMessage({type:"transport_origin",frame:Math.max(0,Math.round(Number(time||0)*ctx.sampleRate))});};

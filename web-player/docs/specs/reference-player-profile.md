@@ -54,7 +54,8 @@ Track `sustain` automation and CC 64 are treated as a switch: a value of 0.5 (CC
 down, each point holds until the next, and the pedal is up before the first point. CC 64 overrides
 automation. An instrument with a `sustain_pedal` parameter receives the pedal itself, so it also
 resonates; for other instruments the player lengthens the notes. A pedal left down is released one
-beat after the last note. Half-pedalling is not implemented.
+beat after the last note. The pedal reaches the instrument up to 50 ms after its written time, so
+that notes ending on that beat are damped first. Half-pedalling is not implemented.
 
 ### WAV
 

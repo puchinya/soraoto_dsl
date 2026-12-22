@@ -54,3 +54,8 @@ representation for them:
 - browser implementation internals.
 
 The native Resolved Project IR remains the representation that retains those structures.
+
+## Repeatable audio export
+
+An audio export starts only after every plugin has confirmed that it holds all scheduled events.
+The same song exported twice in the same browser gives identical samples.

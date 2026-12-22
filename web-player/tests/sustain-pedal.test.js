@@ -11,13 +11,14 @@ function play(controls,withPedal,events=[{type:"note",time:0,duration:1,velocity
   return{pedal,offs};
 }
 const auto=(...p)=>p.map(([time,value])=>({type:"automation",target:"sustain",time,value})),cc=(...p)=>p.map(([time,value])=>({type:"cc",cc:64,time,value}));
-const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-const down=t=>["sustain_pedal",1,t],up=t=>["sustain_pedal",0,t];
+const flat=x=>JSON.stringify(x,(k,v)=>typeof v==="number"?+v.toFixed(6):v),same=(a,b)=>flat(a)===flat(b);
+const down=t=>["sustain_pedal",1,t+.05],up=t=>["sustain_pedal",0,t];
 let r=play(auto([.5,1],[4,0],[4.5,1],[6,0]),true);
 check(same(r.pedal,[down(10.25),up(12),down(12.25),up(13)]),`automation pedal ${JSON.stringify(r.pedal)}`);
 check(same(r.offs,[10.5]),"with a real pedal the key is released as written");
 check(same(play(cc([.5,127],[1,100],[4,20]),true).pedal,[down(10.25),up(12)]),"CC 64 switches at 64 and repeats nothing");
 check(same(play(auto([0,1]),true).pedal,[down(10),up(11)]),"a pedal left down is released after the last note");
+check(same(play(cc([1,127],[1.1,0]),true).pedal,[["sustain_pedal",1,10.525],up(10.55)]),"a short pedal still goes down before it comes up");
 check(play([],true).pedal.length===0,"no pedal data must leave the instrument's own setting alone");
 r=play(auto([.5,1],[4,0]),false);check(r.pedal.length===0&&same(r.offs,[12]),"an instrument without a pedal still gets longer notes");
 check(same(play(auto([3,1],[4,0]),false).offs,[10.5]),"the pedal is up before its first point");
