@@ -292,7 +292,7 @@ static void kb_strike(double pitch, double mps, double stiffness_scale) {
   k->pitch = pitch; k->unison = kb.unison; k->inharmonicity = kb.inharmonicity; k->struck = 1; k->undamped = 1; kb_budget(); kb_build(key, 0); kb.awake = 1;
   for (int i = 0; i < KB_SLOTS; ++i) live += kb_c[i].on != 0;
   int m = key + 21, sub = live >= KB_SUBKEYS || m < 48 ? 1 : m < 72 ? 2 : 4; const double *x = kb6_hammer_key;
-  kb_contact_begin(&kb_c[slot], key, sub, kb_table(x, kb6_hammer_mass_kg, 5, m, 1), kb_table(x, kb6_hammer_stiffness, 5, m, 1) * stiffness_scale, kb_table(x, kb6_hammer_exponent, 5, m, 0), kb6_hammer_loss, mps); }
+  kb_contact_begin(&kb_c[slot], key, sub, kb_table(x, kb6_hammer_mass_kg, 5, m, 1), kb_table(x, kb6_hammer_stiffness, 5, m, 1) * stiffness_scale, kb_table(x, kb6_hammer_exponent, 5, m, 0), kb_table(x, kb6_hammer_loss, 5, m, 0), mps); }
 /* Damper and ownership state of one key; coefficients follow in the bounded sweep. */
 static void kb_set_key(int key, int undamped, int struck) { KbKey *k = &kb_k[key]; if (key + 21 > (int)kb6_string_damper_last_key) undamped = 1; if (k->undamped == undamped && k->struck == struck) return; k->undamped = undamped; k->struck = struck; k->dirty = 1; kb.sweep = 2; }
 /* True when the modes a released key would lose are inaudible: all of them on a key without damper,

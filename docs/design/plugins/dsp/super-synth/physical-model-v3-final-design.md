@@ -126,9 +126,10 @@ Rev5 and all frozen evidence stay unchanged. A new revision 6 stores SI values, 
 | Inharmonicity (fitted) | `exp(0.091294*key - 13.6730) + exp(-0.099260*key - 6.4709)` |
 | String loss rate, 1/s (fitted) | `0.3715 + 1.2463e-8*(2*pi*f)^2`, times `1 + 4*damping` |
 | Board and output (fitted) | 24 modes from 45 Hz to 11.9 kHz, Q 3.7–11.1, each with three bridge-zone strengths and two output weights; see the fitted data file |
-| Hammer mass, g | 21: 11; 36: 9; 60: 7.5; 96: 5; 108: 4.5 |
-| Felt stiffness (fitted) | 21: 1.28e8; 36: 3.41e8; 60: 5.15e9; 96: 2.04e11; 108: 1.31e12 |
-| Felt exponent (fitted) | 21: 2.25; 36: 2.29; 60: 2.61; 96: 2.89; 108: 3.00 |
+| Hammer mass, g | 21: 11; 36: 9; 60: 7.5; 96: 3.17; 108: 2.0 (the last two are fitted effective values, below typical real hammers) |
+| Felt stiffness (fitted) | 21: 1.28e8; 36: 3.41e8; 60: 5.15e9; 96: 1.77e8; 108: 3.64e9 |
+| Felt exponent (fitted) | 21: 2.25; 36: 2.29; 60: 2.61; 96: 2.10; 108: 2.27 |
+| Felt loss `c`, s/m | 21–60: 0.15; 96: 0.334; 108: 0.204 (treble fitted) |
 | Damper (fitted) | Mean T60 0.05 s at MIDI 21, 0.20 s at 60, 0.28 s at 88; felt width 30, 24 and 18 mm; centred at 0.17 of the string length; none from MIDI 89 |
 
 B follows a two-asymptote law in the form published by Rigaud, David and Daudet (JASA 133, 2013). Its coefficients come from partial frequencies measured in the recordings for MIDI 21–87, with a mean error of 5% on training notes and 8% on held-out notes. Above MIDI 87 the law is extrapolated. It replaces the remembered coefficients of the first draft, which were about 2.5 times too high at MIDI 21.
@@ -223,7 +224,7 @@ The runtime core is `wasm/plugins/dsp/super-synth/src/grand_keybank.h`; one head
 | :--- | :--- |
 | Output against the double model, nine keys, 0.25 s, 4 m/s | PASS: error at most 0.24% of the signal RMS |
 | Energy with random strikes, 32 simultaneous 6 m/s strikes, dampers, live parameter and size changes | PASS: largest rise 5.7e-11 J of 6.48 J injected (limit 1.3e-4 J) |
-| Coupled fundamental, MIDI 21–100, resting strings damped | PASS: 0.029 cent. MIDI 101–108 not measured |
+| Coupled fundamental, MIDI 21–108, resting strings damped | PASS: 0.044 cent |
 | Built plugin: controls, pedals, rates, voice reuse, reset, sleep | PASS |
 | Other engines | PASS: 50 other presets are bit-identical to the previous build |
 | Rev5 build option | PASS: byte-identical WASM to the previous source |
@@ -276,9 +277,36 @@ A released key now keeps all its modes until they are inaudible, 0.3–2.7 s, in
 
 **Changed gate:** the absolute release-tail limits in `concert-grand-regression` were written for the revision 5 board and required the late tail to be about 13 dB louder than the recording. They remain for the revision 5 build. The new engine must stay within 8 dB of the recorded C4 values in the first three windows, and `grand-keybank-runtime` limits the mean error over all 23 keys. These limits were set after seeing the result.
 
+### Plugin output against recordings, and the treble hammer
+
+`compare-grand-recordings.cjs` compares the built plugin with the recorded notes at 30 keys (MIDI 21–108) and three velocities. No overall gain is compared.
+
+| MIDI velocity | Octave-band error | Spectral centroid error |
+| ---: | ---: | ---: |
+| 40 | 2.5 dB | 0.19 octave |
+| 77 | 2.3 dB | 0.14 octave |
+| 109 | 2.4 dB | 0.13 octave |
+
+The first run showed a fault: for several keys between MIDI 92 and 102 a harder strike was quieter, by up to 6 dB from velocity 45 to 77 at MIDI 98. The hammer pulse cancelled the fundamental there. The recordings show no such dip. One felt loss for all keys could not remove it, so the loss is now stored per key, and the two highest hammer entries were refitted to the recorded level and first three octave bands of 17 keys at six velocities. On four other velocities the combined error fell from 5.70 to 4.12. The level now rises with velocity on every key tested. With masses held at 3 g or more a small dip remained, so the lighter effective masses were kept.
+
+Known differences that remain:
+
+- MIDI 78 is about 8 dB quieter than its neighbours and its upper octaves are 12–14 dB too strong relative to its fundamental.
+- Above about MIDI 98 notes decay faster than recorded, and the top keys are about 8 dB too quiet over the first half second.
+- From MIDI 84 up, level rises 14–26 dB from velocity 40 to 109; the recordings rise 11–18 dB.
+- The recorded piano has stretched tuning (about -24 cents in the lowest octave, +42 cents at MIDI 108). The plugin keeps equal-tempered fundamentals, as specified.
+
+### Production lifecycle
+
+All 1,408 cells (88 keys, 16 velocities) ran in four parallel shards with `verify-supersynth-v9-production-lifecycle.cjs`. There were no nonfinite samples, silent attacks, peaks at 0 dBFS, guard hits, stuck voices or missing note-offs.
+
+The tool still reports FAIL, from its pitch checks only: 138 readings out of tolerance and 25 invalid, at MIDI 24, 30, 31 and from 91 up (counts include cells run twice at shard edges). Its harmonic-comb estimator picks a wrong fit there. At MIDI 30 it reports +40 cents although its own first eight partials each imply 46.27-46.34 Hz, close to the note's 46.25 Hz. Its limits and code were not changed. `grand-keybank-runtime` now measures the fundamental of all 88 keys directly in the built plugin: the worst error is 1.4 cents.
+
+In the web player a Chopin waltz played for 22 s at 48 kHz without an audio underrun. Underruns (about 18 events, 0.1 s) occur within a second after Play is pressed, during plugin creation, before the song's start time is chosen. Creating the plugin takes 34 ms, against 27 ms for revision 5.
+
 ### Not run
 
-Product acoustic comparison with the recordings through the plugin, and acoustic acceptance.
+Acoustic acceptance.
 
 ## 9. Approved specification delta
 
@@ -296,16 +324,16 @@ Engine ID, Plugin ABI, the 157 parameters, preset identities, 32-voice polyphony
 Expected files: new `grand_keybank_math.h` and `grand_contact_port_math.h`, engine-9 paths in `plugin.c`, preset schema and generator for revision 6, focused native tests, and the documents above. `plugin_stage3d.c`, C08 evidence and other engines are excluded.
 
 - [x] Float recurrence matches the double model: poles within 0.1 cent, energy excess at most 2e-5 of injected energy.
-- [ ] Coupled fundamentals are within 0.1 cent of the note at nominal B on every key.
+- [x] Coupled fundamentals are within 0.1 cent of the note at nominal B on every key. Result: 0.044 cent over MIDI 21–108 at 44.1 and 48 kHz.
 - [x] Note-on, restrike, note-off, both pedals, voice reuse, key limit, size change and rate change add no energy beyond hammer work.
 - [x] Output controls leave the mechanical state bit-identical.
 - [x] `piano_sympathetic = 0` gives exactly zero motion in unstruck strings.
 - [x] All twelve rate/oversampling pairs give the same mechanical trace for the same core rate.
 - [x] Whole-plugin WASM p90 stays below the deadline at 48 kHz with all 88 keys undamped and ten strikes per block at nominal B. Measured under background load, which is stricter than the idle machine asked for. The B=0 result is reported.
-- [ ] No allocation occurs in the process callback; coefficient rebuilds are bounded per block.
+- [x] No allocation occurs in the process callback; coefficient rebuilds are bounded per block. The allocator refuses requests while processing and memory size stayed constant; at most 64 key rebuilds and 8 retunings run per 128 core samples.
 - [x] Other engines produce unchanged output; rev5 and frozen evidence hashes are unchanged.
 - [x] Revision 6 board and hammer data are fitted offline with the reference model before the runtime preset is frozen: held-out octave error at most 0.5 dB above neighbour interpolation, with at least as many early T60 values within 30%. Result: 3.62 dB against 3.48 dB; 24 against 20 of 40.
-- [ ] Product audio renders start only after the runtime checks pass.
+- [x] Product audio renders start only after the runtime checks pass.
 
 ## 11. Owner approval
 

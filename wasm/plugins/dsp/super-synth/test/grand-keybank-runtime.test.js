@@ -50,6 +50,17 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
       const blocks=Math.round(.064*core/32);for(let b=0;b<blocks;b++)p.h.process(32*mult,{events:b?[]:[on(1,48),on(2,72)]});if(p.d(0)!==core)bad+=` core=${p.d(0)}`;hashes.add(p.d(6));p.close();}
     check(`one mechanical trace at core ${core}`,hashes.size===1&&!bad,`traces=${hashes.size}${bad}`);}
 }
+{ // treble hammers: a harder strike must not cancel the fundamental
+  const bad=[];let least=99;for(let key=78;key<=108;key+=2){let last=-999;for(const v of [31,45,61,77,93,109,124]){const p=new Piano(),o=p.run(.25,[on(1,key,v/127)]);p.close();const x=20*Math.log10(Math.hypot(rms(o[0]),rms(o[1])));if(x<=last)bad.push(`${key}@${v}`);least=Math.min(least,x-last);last=x;}}
+  check('treble level rises with velocity',!bad.length,`smallest step ${least.toFixed(1)} dB ${bad.join(' ')}`);
+}
+{ // fundamental of every key, measured directly: strongest frequency within 40 cents of the note, 0.1-1.1 s
+  let worst=0,at=0;for(let key=21;key<=108;key++){const p=new Piano(),o=p.run(1.1,[on(1,key,.6)]);p.close();const f=440*2**((key-69)/12),n=48000;
+    const power=c=>{const w=2*Math.PI*f*2**(c/1200)/48000,k=2*Math.cos(w);let e=0;for(const x of o){let a=0,b=0;for(let i=0;i<n;i++){const y=x[4800+i]*(.5-.5*Math.cos(2*Math.PI*i/n))+k*a-b;b=a;a=y;}e+=a*a+b*b-k*a*b;}return e;};
+    let step=8,c=0;for(let i=-40,top=-1;i<=40;i+=8){const e=power(i);if(e>top){top=e;c=i;}}while(step>.1){step/=2;const l=power(c-step),m=power(c),r=power(c+step);if(l>m&&l>r)c-=step;else if(r>m)c+=step;}
+    if(Math.abs(c)>Math.abs(worst)){worst=c;at=key;}}
+  check('fundamental of all 88 keys in tune',Math.abs(worst)<3,`worst ${worst.toFixed(1)} cents at MIDI ${at}`);
+}
 { // sound left after release, against Salamander Grand Piano V3 (release resonance samples as mapped by its SFZ)
   // dB relative to the held tone just before release: 0.10-0.35, 0.35-0.60, 0.60-1.00 and 1.00-1.60 s after it
   const recorded={21:[-31,-42,-51,-59],24:[-24,-40,-51,-59],27:[-35,-47,-54,-59],30:[-32,-45,-51,-61],33:[-29,-38,-49,-58],36:[-26,-39,-45,-52],39:[-31,-43,-51,-56],42:[-27,-42,-52,-58],45:[-29,-46,-52,-58],48:[-31,-42,-48,-55],51:[-28,-40,-47,-56],54:[-28,-38,-46,-53],57:[-32,-43,-51,-56],60:[-29,-42,-47,-54],63:[-31,-40,-44,-50],66:[-28,-37,-45,-51],69:[-23,-34,-35,-48],72:[-24,-31,-38,-42],75:[-27,-37,-44,-49],78:[-15,-22,-27,-34],81:[-28,-33,-38,-43],84:[-25,-32,-36,-40],87:[-25,-32,-37,-40]};

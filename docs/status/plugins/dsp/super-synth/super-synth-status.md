@@ -4,12 +4,14 @@
 
 ## Issue #7 / PR #8 — key-owned modal piano runtime — 2026-12-22
 
-- **State:** Engine 9 now runs the approved key-owned modal piano with revision 6 data. The specification is updated. Issue #7 stays in `phase:implementation` because the checks listed as NOT RUN are open.
-- **PASS:** float core against the double model, energy, coupled tuning (MIDI 21–100), built-plugin behavior, revision 6 schema, web-player tests 40/40. 50 other presets are bit-identical and the rev5 build option is byte-identical to the previous plugin.
-- **CTest — 56 of 58 pass, production lifecycle not run on the final build:** `run-stage3-production-recovery` and `supersynth-v9-full-range-calibration` fail, as they did before this change. The production lifecycle test timed out before this change.
+- **State:** Engine 9 now runs the approved key-owned modal piano with revision 6 data. The specification is updated. Issue #7 stays in `phase:implementation` because acoustic acceptance and the two failing tests are open.
+- **PASS:** float core against the double model, energy, coupled tuning (MIDI 21–108), built-plugin behavior, revision 6 schema, web-player tests 40/40. 50 other presets are bit-identical and the rev5 build option is byte-identical to the previous plugin.
+- **CTest — 57 of 58 pass, 2026-12-23:** `supersynth-v9-full-range-calibration` fails because it needs a persisted Stage4 matrix. `run-stage3-production-recovery` passes from a build directory inside the repository; earlier failures came from a build directory outside it.
+- **Production lifecycle — safety checks PASS, tool verdict FAIL:** 1,408 cells without nonfinite samples, clipping, guard hits or stuck voices. The pitch checks fail at three bass keys and in the top octave and a half because the estimator picks wrong fits. A direct measurement of all 88 fundamentals in the plugin is within 1.4 cents.
+- **Plugin against recordings — measured:** octave-band error 2.3–2.5 dB over 30 keys. A treble fault, harder strikes sounding quieter at MIDI 92–102, was found and fixed with refitted hammer data. Remaining differences are listed in the design document.
 - **Release — fitted 2026-12-23:** the damper is now a felt of finite width fitted to recorded releases. C4 follows the recording within 3 dB up to 1.0 s after release. The release gate for the new engine now compares with the recordings; the revision 5 limits are kept for its build. `concert-grand-regression` passes.
-- **CPU — 48 kHz gate passes, 2026-12-23:** after a SIMD reorganization, p90 with 88 undamped keys and ten strikes per block is 64–70% (66–75% at x4) under background load. At a 192 kHz host the same workload exceeds the deadline (115–128%). Single 48 kHz blocks still exceeded it on the loaded machine.
-- **NOT RUN:** comparison of plugin output with recordings, and acoustic acceptance.
+- **CPU — 48 kHz gate passes, 2026-12-23:** after a SIMD reorganization, p90 with 88 undamped keys and ten strikes per block is 61–70% (64–75% at x4) under background load. At a 192 kHz host the same workload exceeds the deadline (115–128%). Single 48 kHz blocks exceeded it in earlier runs; the last run stayed at or below 83%.
+- **NOT RUN:** acoustic acceptance by listening.
 
 ## Issue #7 / PR #8 — key-owned modal piano design — 2026-12-22
 

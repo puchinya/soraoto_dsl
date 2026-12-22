@@ -40,7 +40,7 @@ static double key_tension(double m) {
 /* Replaceable physical data. Defaults are the provisional values; a fitted file replaces them. */
 #define HKNOTS 5
 typedef struct { double b[4], loss[2], hK[HKNOTS], hP[HKNOTS], bf[NBOARD], bq[NBOARD], bc[NBOARD][3], out[NBOARD][2]; int ready; } Profile;
-static const double hammer_key[HKNOTS] = {21, 36, 60, 96, 108}, hammer_mass[HKNOTS] = {11e-3, 9e-3, 7.5e-3, 5e-3, 4.5e-3};
+static const double hammer_key[HKNOTS] = {21, 36, 60, 96, 108}, hammer_mass[HKNOTS] = {11e-3, 9e-3, 7.5e-3, 3.17e-3, 2e-3}, hammer_loss[HKNOTS] = {.15, .15, .15, .334, .204};
 static Profile g_prof = {.b = {9.256e-2, -13.64, -8.465e-2, -5.82}, .loss = {0.35, 4.5e-9},
     .hK = {2e8, 4e8, 4.5e9, 3e11, 1e12}, .hP = {2.2, 2.3, 2.5, 2.9, 3.0}};
 /* Two-asymptote inharmonicity law. */
@@ -295,7 +295,7 @@ static int strike(Piano *p, int midi, double vel) {
     for (int i = 0; i < 32; ++i) if (p->h[i].on && p->h[i].key == midi - 21) { p->work_total -= 0.5 * p->h[i].m * p->h[i].v * p->h[i].v + felt_U(&p->h[i], p->h[i].d0); p->h[i].on = 0; }
     for (int i = 0; i < 32; ++i) if (!p->h[i].on) { Hammer *h = &p->h[i]; memset(h, 0, sizeof *h);
         h->on = 1; h->key = midi - 21; h->m = table(hammer_key, hammer_mass, HKNOTS, midi, 1); h->K = table(hammer_key, g_prof.hK, HKNOTS, midi, 1); h->p = table(hammer_key, g_prof.hP, HKNOTS, midi, 0);
-        h->loss = 0.15; h->v = vel; p->work_total += 0.5 * h->m * vel * vel; return i; }
+        h->loss = table(hammer_key, hammer_loss, HKNOTS, midi, 0); h->v = vel; p->work_total += 0.5 * h->m * vel * vel; return i; }
     return -1;
 }
 #endif

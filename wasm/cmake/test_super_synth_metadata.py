@@ -205,7 +205,7 @@ class GrandRevision6Tests(unittest.TestCase):
             super_synth_revision6.validate(self.data)
 
     def test_bad_values_are_rejected(self):
-        cases = [("revision", 5), ("hammer.mass_kg", [0, 1, 1, 1, 1]), ("hammer.loss", float("nan")), ("hammer.loss", True),
+        cases = [("revision", 5), ("hammer.mass_kg", [0, 1, 1, 1, 1]), ("hammer.loss", [.1, .1, .1, .1, float("nan")]), ("hammer.loss", [.1, .1, .1, .1, True]),
                  ("string.length_m", [1]), ("string.length_key", [21, 21, 52, 60, 73, 91, 108]), ("board.q", [1] * 23)]
         for path, value in cases:
             broken = copy.deepcopy(self.data)
