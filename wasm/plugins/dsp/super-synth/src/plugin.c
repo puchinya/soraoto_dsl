@@ -2028,9 +2028,9 @@ double soraoto_supersynth_grand_diagnostic(int field,int key){
     case 3:{int n=0;for(int i=0;i<KB_SLOTS;i++)n+=kb_c[i].on!=0;return n;}
     case 4:{int n=0;for(int i=0;i<KB_STRINGS;i++)n+=4*kb_s[i].live;return n;}
     case 5:{double e=0.0;for(int l=kb_k[key].first;l<kb_k[key].first+kb_k[key].lanes;l++)for(int g=kb_s[l].g0;g<kb_s[l].g0+kb_s[l].cap;g++)
-      for(int n=0;n<4;n++)e+=(double)kb_q[g][n]*kb_q[g][n]+(double)kb_v[g][n]*kb_v[g][n];return e;}
-    case 6:{unsigned int h=2166136261u;const void* p[4]={kb_q,kb_v,kb.bq,kb.bv};const int n[4]={sizeof kb_q/4,sizeof kb_v/4,KB_BOARD,KB_BOARD};
-      for(int a=0;a<4;a++)for(int i=0;i<n[a];i++)h=(h^((const unsigned int*)p[a])[i])*16777619u;return (double)h;}
+      for(int n=0;n<4;n++)e+=(double)kb_g[g].q[n]*kb_g[g].q[n]+(double)kb_g[g].v[n]*kb_g[g].v[n];return e;}
+    case 6:{unsigned int h=2166136261u;const void* p[3]={kb_g,kb.bq,kb.bv};const int n[3]={sizeof kb_g/4,KB_BOARD,KB_BOARD};
+      for(int a=0;a<3;a++)for(int i=0;i<n[a];i++)h=(h^((const unsigned int*)p[a])[i])*16777619u;return (double)h;}
     case 7:return (double)(kb_k[key].undamped|kb_k[key].struck<<1);
     case 8:return (double)kb.sweep+(kb.tune_next<2*KB_KEYS?4.0:0.0);
     case 9:return kb.cut_free;

@@ -26,23 +26,27 @@ typedef int kbi __attribute__((vector_size(16)));
 #define KB_PI 3.14159265358979323846
 #define KB_B_REFERENCE 0.06597007256584347
 
-typedef struct { int g0, cap, n, live; float mdt, R0, slope; double detune, Mres, f1; } KbString;
+typedef struct { int g0, cap, n, live; float mdt, slope; double detune, Mres, f1; } KbString;
 typedef struct { int first, lanes, undamped, struck, dirty, slot, built_live; double pitch, tune, decay, B, unison, inharmonicity; /* a sounding key keeps its note-on values */ float w[3], lift_k, lift_m, slope; } KbKey;
 typedef struct {
   int key, sub, on, groups; unsigned order;
   float hv, hd, hm, K, p, loss, h, F[KB_SUBMAX], Sy[KB_SUBMAX], W[KB_SUBMAX], Ry, Rf[KB_SUBMAX], S0[KB_SUBMAX], R0;
-  kb4 cq[KB_KEY_GROUPS], cv[KB_KEY_GROUPS], t11[KB_KEY_GROUPS], t12[KB_KEY_GROUPS], t21[KB_KEY_GROUPS], t22[KB_KEY_GROUPS],
-      yq[KB_KEY_GROUPS], yv[KB_KEY_GROUPS], rq[KB_KEY_GROUPS], rv[KB_KEY_GROUPS],
-      ga[KB_SUBMAX][KB_KEY_GROUPS], gb[KB_SUBMAX][KB_KEY_GROUPS], fq[KB_SUBMAX][KB_KEY_GROUPS], fv[KB_SUBMAX][KB_KEY_GROUPS];
+  float nhv, nhd; int non; /* hammer state after the last solve */
+  struct { kb4 t11, t12, t21, t22, yq, yv, rq, rv; struct { kb4 ga, gb, fq, fv; } u[KB_SUBMAX]; kb4 cq, cv; } m[KB_KEY_GROUPS];
 } KbContact;
-static kb4 kb_q[KB_GROUPS], kb_v[KB_GROUPS], kb_e[KB_GROUPS], kb_B[KB_GROUPS], kb_C[KB_GROUPS], kb_c1[KB_GROUPS], kb_c2[KB_GROUPS];
+/* Four modes: state q, v, e and coefficients side by side, so a string is one stream in memory. */
+typedef struct { kb4 q, v, e, B, C, c1, c2; } KbGroup;
+static KbGroup kb_g[KB_GROUPS];
+/* Per-key values in vector form: bridge weights, lift stiffness and mass, string force. A key in contact has R = 0. */
+static struct { kb4 w[3][KB_KEYS/4], lift_k[KB_KEYS/4], lift_m[KB_KEYS/4]; float R[KB_KEYS] __attribute__((aligned(16))), y[KB_KEYS] __attribute__((aligned(16))); } kb_p;
 static KbString kb_s[KB_STRINGS];
 static KbKey kb_k[KB_KEYS];
 static KbContact kb_c[KB_SLOTS];
 static struct {
-  double fs, fc, cut_struck, cut_free; int factor_log2, ready, awake, matrix_dirty, sweep, flush, compensate, tune_next; unsigned order, faults, clock;
+  double fs, fc, cut_struck, cut_free; int factor_log2, ready, awake, matrix_dirty, sweep, flush, flush_key, compensate, tune_next; unsigned order, faults, clock;
   double damping, sympathetic, inharmonicity, unison, size;
-  float bq[KB_BOARD], bv[KB_BOARD], c1[KB_BOARD], c2[KB_BOARD], ia[KB_BOARD], c[KB_BOARD][3], out[KB_BOARD][2];
+  float bq[KB_BOARD] __attribute__((aligned(16))), bv[KB_BOARD] __attribute__((aligned(16))), c1[KB_BOARD] __attribute__((aligned(16))), c2[KB_BOARD] __attribute__((aligned(16))), ia[KB_BOARD] __attribute__((aligned(16))), c[KB_BOARD][3], out[KB_BOARD][2];
+  kb4 cz[3][KB_BOARD/4], co[2][KB_BOARD/4]; /* c and out by column */
   float vz[3], xz[3], T[3][3], P[3][3], S[3][3], Kz[3][3], gain, outL, outR, force[KB_KEYS]; int outer_max;
 } kb;
 
@@ -67,6 +71,7 @@ static double kb_table(const double *x, const double *y, int n, double v, int lo
   for (int i = 1; i < n; ++i) if (v <= x[i]) { double t = (v - x[i-1]) / (x[i] - x[i-1]);
     return logy ? kb_exp(kb_log(y[i-1]) + t * (kb_log(y[i]) - kb_log(y[i-1]))) : y[i-1] + t * (y[i] - y[i-1]); }
   return y[n-1]; }
+#define KB_V(a) ((kb4 *)(void *)(a)) /* aligned float array as vectors */
 static inline float kb_sum(kb4 x) { return x[0] + x[1] + x[2] + x[3]; }
 static inline float kb_dot(const float *a, const float *b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
 static inline kb4 kb_sel(kbi m, kb4 a, kb4 b) { return (kb4)(((kbi)a & m) | ((kbi)b & ~m)); }
@@ -110,26 +115,27 @@ static KbLaw kb_law(const KbKey *k, const KbString *s) { int m = 21 + (int)(k - 
   return a; }
 /* Rebuild one key's coefficients. Every mode keeps its energy; removed modes are cleared. */
 static void kb_build(int key, int fresh) {
-  KbKey *k = &kb_k[key]; k->dirty = 0; if (!k->struck) { k->unison = kb.unison; k->inharmonicity = kb.inharmonicity; } k->slope = 0; kb.matrix_dirty = 1;
+  KbKey *k = &kb_k[key]; k->dirty = 0; if (!k->struck) { k->unison = kb.unison; k->inharmonicity = kb.inharmonicity; } k->slope = 0; kb.matrix_dirty = 1; float R = 0;
   for (int i = k->first; i < k->first + k->lanes; ++i) { KbString *s = &kb_s[i]; KbLaw a = kb_law(k, s); double f1 = kb_f1(k, s), B = a.b; s->f1 = f1; k->B = B;
     int n = kb_count(f1, B, kb.fc), top = kb_count(f1, B, k->struck ? kb.cut_struck : kb.cut_free); if (top > n) top = n;
     int full = k->undamped || k->struck, g1 = full ? (top + 3) / 4 : KB_REST_GROUPS; if (!k->struck && kb.sympathetic <= 0) g1 = 0;
     if (n > 4 * s->cap) n = 4 * s->cap;
     if (g1 > (n + 3) / 4) g1 = (n + 3) / 4;
     kb4 sl = {0};
-    for (int g = 0; g < s->cap; ++g) { int j = s->g0 + g; if (g >= g1) { if (g < s->live || fresh) { kb_q[j] = kb_v[j] = kb_e[j] = kb_B[j] = kb_C[j] = kb_c1[j] = kb_c2[j] = kb_all(0); } continue; }
+    for (int g = 0; g < s->cap; ++g) { int j = s->g0 + g; if (g >= g1) { if (g < s->live || fresh) { kb_g[j].q = kb_g[j].v = kb_g[j].e = kb_g[j].B = kb_g[j].C = kb_g[j].c1 = kb_g[j].c2 = kb_all(0); } continue; }
       KbPart p = kb_part(g, a.x1, a.ib, a.b, a.l0, a.l1); kbi on = p.n <= (float)n; kb4 x = kb_sel(on, p.x, kb_all(.1f)), sn = kb_sin4(x), cs = kb_cos4(x), t = sn / cs, ka = 4 * t * t;
       kb4 al = 2 + KB_LOSS(p, a) / (cs * cs) + ka * .5f, r = p.alt * 0.63661977f / p.n * x / sn, z = r * ka;
       if (!fresh && g < s->live) { /* old s and kappa from the stored coefficients */
-        kb4 oc = kb_C[j], ok = 4 * kb_c2[j] / kb_c1[j]; kbi was = oc != 0; /* C = 2 r^2 kappa */
+        kb4 oc = kb_g[j].C, ok = 4 * kb_g[j].c2 / kb_g[j].c1; kbi was = oc != 0; /* C = 2 r^2 kappa */
         kb4 or2 = oc / (2 * ok), sgn = p.alt, orr = sgn * __builtin_elementwise_sqrt(kb_sel(was, or2, kb_all(1))), oz = orr * ok;
-        kbi keep = on & was; kb4 m = z / oz; kb_v[j] = kb_sel(keep, kb_v[j] * m, kb_all(0)); kb_q[j] = kb_sel(keep, kb_q[j] * m * __builtin_elementwise_sqrt(ok / ka), kb_all(0)); }
-      else kb_q[j] = kb_v[j] = kb_all(0);
-      kb_c1[j] = kb_sel(on, 2 / al, kb_all(0)); kb_c2[j] = kb_sel(on, ka * .5f / al, kb_all(0)); kb_B[j] = kb_sel(on, z * r * ka * .5f / al, kb_all(0)); kb_C[j] = kb_sel(on, 2 * z * r, kb_all(0));
-      kb_e[j] = kb_c1[j] * kb_v[j] - kb_c2[j] * kb_q[j]; sl += kb_C[j] * .5f - kb_B[j]; }
+        kbi keep = on & was; kb4 m = z / oz; kb_g[j].v = kb_sel(keep, kb_g[j].v * m, kb_all(0)); kb_g[j].q = kb_sel(keep, kb_g[j].q * m * __builtin_elementwise_sqrt(ok / ka), kb_all(0)); }
+      else kb_g[j].q = kb_g[j].v = kb_all(0);
+      kb_g[j].c1 = kb_sel(on, 2 / al, kb_all(0)); kb_g[j].c2 = kb_sel(on, ka * .5f / al, kb_all(0)); kb_g[j].B = kb_sel(on, z * r * ka * .5f / al, kb_all(0)); kb_g[j].C = kb_sel(on, 2 * z * r, kb_all(0));
+      kb_g[j].e = kb_g[j].c1 * kb_g[j].v - kb_g[j].c2 * kb_g[j].q; sl += kb_g[j].C * .5f - kb_g[j].B; }
     s->n = n; s->live = g1; s->slope = s->mdt * .5f * kb_sum(sl); k->slope += s->slope;
-    kb4 t = {0}; for (int g = 0; g < g1; ++g) t += kb_q[s->g0+g] + kb_e[s->g0+g];
-    s->R0 = s->mdt * .5f * kb_sum(t); } }
+    kb4 t = {0}; for (int g = 0; g < g1; ++g) t += kb_g[s->g0+g].q + kb_g[s->g0+g].e;
+    R += s->mdt * .5f * kb_sum(t); }
+  kb_p.R[key] = R; }
 /* Keep the number of free modes within the limit by lowering one cutoff. */
 static int kb_modes_at(double cs, double cf) { int t = 0; for (int i = 0; i < KB_KEYS; ++i) { KbKey *k = &kb_k[i]; if (!k->undamped && !k->struck) { t += 4 * k->lanes; continue; }
     if (!k->struck && kb.sympathetic <= 0) continue;
@@ -178,13 +184,14 @@ static void kb_board(double size) {
     kb.c1[j] = (float)(2 / al); kb.c2[j] = (float)(k / al); kb.ia[j] = (float)(dt / al);
     for (int z = 0; z < 3; ++z) kb.c[j][z] = (float)kb6_board_zone_strength[j][z];
     kb.out[j][0] = (float)kb6_board_output[j][0]; kb.out[j][1] = (float)kb6_board_output[j][1];
+    for (int z = 0; z < 3; ++z) kb.cz[z][j/4][j%4] = kb.c[j][z]; for (int z = 0; z < 2; ++z) kb.co[z][j/4][j%4] = kb.out[j][z];
     for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) kb.T[a][b] += kb.ia[j] * kb.c[j][a] * kb.c[j][b]; }
   kb_zones(); double after = kb_lift_energy();
   if (after > before) { float g = (float)__builtin_sqrt((modal + before) / (modal + after)); for (int j = 0; j < KB_BOARD; ++j) { kb.bq[j] *= g; kb.bv[j] *= g; } kb_zones(); }
   kb.matrix_dirty = 1; if (kb.compensate) kb.tune_next = 0; }
 static void kb_silence(void) {
-  for (int g = 0; g < KB_GROUPS; ++g) kb_q[g] = kb_v[g] = kb_e[g] = kb_all(0);
-  for (int i = 0; i < KB_STRINGS; ++i) kb_s[i].R0 = 0;
+  for (int g = 0; g < KB_GROUPS; ++g) kb_g[g].q = kb_g[g].v = kb_g[g].e = kb_all(0);
+  for (int i = 0; i < KB_KEYS; ++i) kb_p.R[i] = 0;
   for (int j = 0; j < KB_BOARD; ++j) kb.bq[j] = kb.bv[j] = 0;
   for (int z = 0; z < 3; ++z) kb.vz[z] = kb.xz[z] = 0;
   kb.outL = kb.outR = 0; kb.awake = 0; }
@@ -195,7 +202,7 @@ static void kb_clear(void) {
 static void kb_up_design(void);
 static void kb_init(double host_rate, int compensate) {
   static const double off[3] = {0, 1, -0.84}; int g = 0, ns = 0; double r = host_rate; kb.factor_log2 = 0; kb.compensate = compensate; kb.tune_next = 2 * KB_KEYS; /* two passes: keys see each other's compensation */ while (r >= 88200 && kb.factor_log2 < KB_STAGES - 2) { r *= .5; ++kb.factor_log2; }
-  kb.fs = r; kb.fc = .45 * r < 20000 ? .45 * r : 20000; kb.cut_struck = kb.cut_free = kb.fc; kb.damping = 0; kb.sympathetic = 1; kb.inharmonicity = KB_B_REFERENCE; kb.unison = 1; kb.faults = 0; kb.gain = 1; kb.order = 0; kb.sweep = 0; kb.clock = 0; kb.flush = 0; kb.outer_max = 0;
+  kb.fs = r; kb.fc = .45 * r < 20000 ? .45 * r : 20000; kb.cut_struck = kb.cut_free = kb.fc; kb.damping = 0; kb.sympathetic = 1; kb.inharmonicity = KB_B_REFERENCE; kb.unison = 1; kb.faults = 0; kb.gain = 1; kb.order = 0; kb.sweep = 0; kb.clock = 0; kb.flush = kb.flush_key = 0; kb.outer_max = 0;
   for (int i = 0; i < KB_KEYS; ++i) kb_k[i].tune = kb_k[i].decay = 0;
   for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) kb.Kz[a][b] = 0;
   for (int i = 0; i < KB_KEYS; ++i) { KbKey *k = &kb_k[i]; int m = i + 21; double x = i / 87.0; k->first = ns; k->lanes = m < 36 ? 1 : m < 48 ? 2 : 3; k->pitch = m; k->unison = kb.unison; k->inharmonicity = kb.inharmonicity; k->lift_k = k->lift_m = 0;
@@ -206,7 +213,8 @@ static void kb_init(double host_rate, int compensate) {
       double M = mu * L / 3 - ms * 4 / (KB_PI * KB_PI) * u, e = KB_PI * kb.fc / kb.fs; if (M < 0) M = 0;
       s->Mres = M * e * kb_cos(e) / kb_sin(e); s->mdt = (float)(ms * kb.fs); s->g0 = g; s->cap = (int)(kb_count(f1 * .97, 0, kb.fc) + 3) / 4; if (g + s->cap > KB_GROUPS) s->cap = KB_GROUPS - g; g += s->cap; s->live = 0;
       k->lift_k += (float)(Tn / L / kb.fs); k->lift_m += (float)(s->Mres * kb.fs); }
-    for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) { kb.Kz[a][b] += k->lift_k / (float)kb.fs * k->w[a] * k->w[b]; } }
+    for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) { kb.Kz[a][b] += k->lift_k / (float)kb.fs * k->w[a] * k->w[b]; }
+    for (int a = 0; a < 3; ++a) kb_p.w[a][i/4][i%4] = k->w[a]; kb_p.lift_k[i/4][i%4] = k->lift_k; kb_p.lift_m[i/4][i%4] = k->lift_m; }
   for (int j = 0; j < KB_BOARD; ++j) kb.c1[j] = 0;
   kb_clear(); kb_board(.72); for (int i = 0; i < KB_KEYS; ++i) kb_build(i, 1);
   while (kb.tune_next < 2 * KB_KEYS) kb_tune(kb.tune_next++ % KB_KEYS);
@@ -214,11 +222,17 @@ static void kb_init(double host_rate, int compensate) {
   kb_budget(); kb_matrix(); kb_up_design(); kb.sweep = 1; kb.ready = 1; }
 static int kb_midi_key(double pitch) { int k = (int)__builtin_floor(pitch + .5) - 21; return k < 0 ? 0 : k > 87 ? 87 : k; }
 /* Leave contact: return the key to scaled core-rate units, keeping every modal energy. */
-static void kb_contact_end(KbContact *c) { KbKey *k = &kb_k[c->key]; int j = 0;
+static void kb_contact_end(KbContact *c) { KbKey *k = &kb_k[c->key]; int j = 0; float R = 0;
   for (int i = k->first; i < k->first + k->lanes; ++i) { KbString *s = &kb_s[i]; kb4 t = {0};
-    for (int g = s->g0; g < s->g0 + s->live; ++g, ++j) { kbi on = kb_c1[g] != 0; kb_q[g] = kb_sel(on, kb_q[g] / c->cq[j], kb_all(0)); kb_v[g] = kb_sel(on, kb_v[g] / c->cv[j], kb_all(0)); kb_e[g] = kb_c1[g] * kb_v[g] - kb_c2[g] * kb_q[g]; t += kb_q[g] + kb_e[g]; }
-    s->R0 = s->mdt * .5f * kb_sum(t); }
-  k->slot = -1; c->on = 0; kb.force[c->key] = 0; kb.matrix_dirty = 1; }
+    for (int g = s->g0; g < s->g0 + s->live; ++g, ++j) { kbi on = kb_g[g].c1 != 0; kb_g[g].q = kb_sel(on, kb_g[g].q / c->m[j].cq, kb_all(0)); kb_g[g].v = kb_sel(on, kb_g[g].v / c->m[j].cv, kb_all(0)); kb_g[g].e = kb_g[g].c1 * kb_g[g].v - kb_g[g].c2 * kb_g[g].q; t += kb_g[g].q + kb_g[g].e; }
+    R += s->mdt * .5f * kb_sum(t); }
+  kb_p.R[c->key] = R; k->slot = -1; c->on = 0; kb.force[c->key] = 0; kb.matrix_dirty = 1; }
+/* Advance the key by one core step (step = 1) and project its state onto the string velocity and force of the next one. */
+static inline __attribute__((always_inline)) void kb_contact_modes(KbContact *c, float y, const int sub, const int step) { const KbKey *k = &kb_k[c->key]; kb4 s[KB_SUBMAX] = {{0}}, R = {0}; __typeof__(&c->m[0]) m = c->m;
+  for (int i = k->first; i < k->first + k->lanes; ++i) for (KbGroup *p = kb_g + kb_s[i].g0, *e = p + kb_s[i].live; p < e; ++p, ++m) { kb4 q = p->q, v = p->v;
+    if (step) { kb4 a = m->t11 * q + m->t12 * v + m->yq * y, b = m->t21 * q + m->t22 * v + m->yv * y; for (int u = 0; u < sub; ++u) { a += m->u[u].fq * c->F[u]; b += m->u[u].fv * c->F[u]; } p->q = q = a; p->v = v = b; }
+    R += m->rq * q + m->rv * v; for (int u = 0; u < sub; ++u) s[u] += m->u[u].ga * q + m->u[u].gb * v; }
+  c->R0 = kb_sum(R); for (int u = 0; u < sub; ++u) c->S0[u] = kb_sum(s[u]); }
 /* Enter contact: tabulate the key's response over one core step of `sub` substeps. */
 static void kb_contact_begin(KbContact *c, int key, int sub, double mass, double K, double p, double loss, double velocity) {
   KbKey *k = &kb_k[key]; int j = 0; float is = 1.f / sub, h = (float)(1 / (kb.fs * sub)); c->key = key; c->sub = sub; c->on = 1; c->order = ++kb.order; c->hv = (float)velocity; c->hd = 0; c->hm = (float)mass; c->K = (float)K; c->p = (float)p; c->loss = (float)loss; c->h = h;
@@ -230,48 +244,48 @@ static void kb_contact_begin(KbContact *c, int key, int sub, double mass, double
       kb4 th = {(float)ph[0], (float)ph[1], (float)ph[2], (float)ph[3]}; th = kb_sel(th > .5f, 1 - th, kb_sel(th < -.5f, -1 - th, th));
       kb4 sn = kb_sin4(x), cs = kb_cos4(x), t = sn / cs, ka = 4 * t * t, al = 2 + KB_LOSS(P, a) * is / (cs * cs) + ka * .5f, r = P.alt * 0.63661977f / P.n * x / sn, phi = kb_sel(on, kb_sin4(th * 3.14159265f) / cs, kb_all(0)) * sh;
       kb4 snc = kb_sin4(xc), csc = kb_cos4(xc), tc = snc / csc, rc = P.alt * 0.63661977f / P.n * xc / snc, sc = rc * 4 * tc * tc;
-      c->cq[j] = tc / t / (2 * sc); c->cv[j] = 1 / sc; kb_q[d] *= c->cq[j]; kb_v[d] *= c->cv[j];
+      c->m[j].cq = tc / t / (2 * sc); c->m[j].cv = 1 / sc; kb_g[d].q *= c->m[j].cq; kb_g[d].v *= c->m[j].cv;
       kb4 qv = -ka / al, vv = 2 / al, by = ka * r * .5f / al, bf = phi * h / (m * al), R = kb_sel(on, m * ka * r / h, kb_all(0)) * is;
       kb4 x11 = kb_all(1), x12 = kb_all(0), x21 = kb_all(0), x22 = kb_all(1), rq = kb_all(0), rv = rq, Yq = rq, Yv = rq, Zq = rq, Zv = rq, rf = rq;
       for (int u = 0; u < sub; ++u) {
-        kb4 ma = qv * x11 + vv * x21, mb = qv * x12 + vv * x22; c->ga[u][j] = phi * ma; c->gb[u][j] = phi * mb; rq += R * (x11 + .5f * ma); rv += R * (x12 + .5f * mb);
+        kb4 ma = qv * x11 + vv * x21, mb = qv * x12 + vv * x22; c->m[j].u[u].ga = phi * ma; c->m[j].u[u].gb = phi * mb; rq += R * (x11 + .5f * ma); rv += R * (x12 + .5f * mb);
         x11 += ma; x12 += mb; x21 = 2 * ma - x21; x22 = 2 * mb - x22;
         kb4 my = qv * Yq + vv * Yv + by; Sy[u] += phi * my; Ry += R * (Yq + .5f * (my - r)); Yq += my - r; Yv = 2 * my - Yv;
-        kb4 mf = qv * Zq + vv * Zv + (u ? kb_all(0) : bf); W[u] += phi * mf; rf += R * (Zq + .5f * mf); Zq += mf; Zv = 2 * mf - Zv; c->fq[sub-1-u][j] = Zq; c->fv[sub-1-u][j] = Zv; Rf[sub-1-u] += rf; }
-      c->t11[j] = x11; c->t12[j] = x12; c->t21[j] = x21; c->t22[j] = x22; c->yq[j] = Yq; c->yv[j] = Yv; c->rq[j] = rq; c->rv[j] = rv; } }
+        kb4 mf = qv * Zq + vv * Zv + (u ? kb_all(0) : bf); W[u] += phi * mf; rf += R * (Zq + .5f * mf); Zq += mf; Zv = 2 * mf - Zv; c->m[j].u[sub-1-u].fq = Zq; c->m[j].u[sub-1-u].fv = Zv; Rf[sub-1-u] += rf; }
+      c->m[j].t11 = x11; c->m[j].t12 = x12; c->m[j].t21 = x21; c->m[j].t22 = x22; c->m[j].yq = Yq; c->m[j].yv = Yv; c->m[j].rq = rq; c->m[j].rv = rv; } }
   for (int u = 0; u < sub; ++u) { c->Sy[u] = kb_sum(Sy[u]); c->W[u] = kb_sum(W[u]); c->Rf[u] = kb_sum(Rf[u]); c->F[u] = 0; }
-  c->Ry = kb_sum(Ry); c->groups = j; k->slot = (int)(c - kb_c); kb.matrix_dirty = 1; }
+  c->Ry = kb_sum(Ry); c->groups = j; k->slot = (int)(c - kb_c); kb_p.R[key] = 0; kb.matrix_dirty = 1;
+  kb_contact_modes(c, 0, sub, 0); }
 /* Felt force: mean of K x^p over the step times the bounded loss factor. */
-static inline float kb_felt(const KbContact *c, float d0, float f0, float r, float *slope, float *f1_out) {
+static inline float kb_felt(const KbContact *c, float d0, float r, float *slope) {
   float d1 = d0 + c->h * r, lf = 1 + c->loss * r, dl = c->loss, a = d1 > 0 ? d1 : 0; if (lf < 0) { lf = 0; dl = 0; } if (lf > 1.8f) { lf = 1.8f; dl = 0; }
-  float mid = .5f * (d0 + a); kb4 x = {a > 1e-12f ? a : 1e-12f, mid > 1e-12f ? mid : 1e-12f, 1, 1}, f = kb_pow(x, c->p); float f1 = a > 1e-12f ? c->K * f[0] : 0, fm = c->K * f[1], dd = d1 - d0, big = a > d0 ? a : d0, G, dG;
+  float mid = .5f * (d0 + a); kb4 x = {a > 1e-12f ? a : 1e-12f, mid > 1e-12f ? mid : 1e-12f, d0 > 1e-12f ? d0 : 1e-12f, 1}, f = kb_pow(x, c->p); float f1 = a > 1e-12f ? c->K * f[0] : 0, fm = c->K * f[1], f0 = d0 > 0 ? c->K * f[2] : 0, dd = d1 - d0, big = a > d0 ? a : d0, G, dG;
   if ((dd < 0 ? -dd : dd) < .1f * big && d1 > 0) { G = (f0 + 4 * fm + f1) * (1 / 6.f); dG = .5f * c->p * f1 / a; }
   else if (big <= 0) { G = 0; dG = 0; } else { float ip = 1 / (c->p + 1); G = (f1 * a - f0 * d0) * ip / dd; dG = (f1 - G) / dd; }
-  *slope = c->h * dG * lf + G * dl; *f1_out = f1; return G * lf; }
-/* Solve every substep for bridge velocity y; commit stores the hammer state. */
-static float kb_contact_solve(KbContact *c, float y, int newton, int commit) {
-  float hv = c->hv, d0 = c->hd, R = c->R0 + c->Ry * y; int on = 1;
+  *slope = c->h * dG * lf + G * dl; return G * lf; }
+/* Solve every substep for bridge velocity y, starting from the previous force. The hammer state is kept for the commit. */
+static float kb_contact_solve(KbContact *c, float y, int newton) {
+  float hv = c->hv, d0 = c->hd, R = c->R0 + c->Ry * y; int on = 1; const float D = c->W[0] + c->h / (2 * c->hm);
   for (int u = 0; u < c->sub; ++u) { float F = 0, S = c->S0[u] + c->Sy[u] * y; for (int j = 0; j < u; ++j) S += c->F[j] * c->W[u-j];
-    if (on) { float D = c->W[0] + c->h / (2 * c->hm), r0 = hv - S, dF, f1, f0 = d0 > 0 ? c->K * kb_pow(kb_all(d0), c->p)[0] : 0, lo = 0, hi = kb_felt(c, d0, f0, r0, &dF, &f1), r; F = c->F[u] < hi ? c->F[u] : hi;
-      for (int it = 0; it < newton; ++it) { float Fc = kb_felt(c, d0, f0, r0 - D * F, &dF, &f1), g = F - Fc; if ((g < 0 ? -g : g) <= 3e-6f * (Fc > 1e-3f ? Fc : 1e-3f)) break; /* a few float steps */ if (g > 0) hi = F; else lo = F; float n = F - g / (1 + D * dF); F = n > lo && n < hi ? n : .5f * (lo + hi); }
+    if (on) { float r0 = hv - S, dF, lo = 0, hi = 1e30f, r; F = c->F[u];
+      for (int it = 0; it < newton; ++it) { float Fc = kb_felt(c, d0, r0 - D * F, &dF), g = F - Fc; if ((g < 0 ? -g : g) <= 3e-6f * (Fc > 1e-3f ? Fc : 1e-3f)) break; /* a few float steps */ if (g > 0) hi = F; else lo = F; float n = F - g / (1 + D * dF); F = n >= lo && n <= hi ? n : .5f * (lo + hi); }
       r = r0 - D * F; hv -= c->h * F / c->hm; d0 += c->h * r; if (d0 <= 0 && r <= 0) { on = 0; d0 = 0; } }
     c->F[u] = F; R += c->Rf[u] * F; }
-  if (commit) { c->hv = hv; c->hd = d0; if (!on) c->on = 2; }
+  c->nhv = hv; c->nhd = d0; c->non = on;
   return R; }
-static void kb_contact_ports(KbContact *c) { KbKey *k = &kb_k[c->key]; kb4 s[KB_SUBMAX] = {{0}}, R = {0}; int j = 0, sub = c->sub;
-  for (int i = k->first; i < k->first + k->lanes; ++i) for (int g = kb_s[i].g0, e = g + kb_s[i].live; g < e; ++g, ++j) { kb4 q = kb_q[g], v = kb_v[g]; R += c->rq[j] * q + c->rv[j] * v; for (int u = 0; u < sub; ++u) s[u] += c->ga[u][j] * q + c->gb[u][j] * v; }
-  c->R0 = kb_sum(R); for (int u = 0; u < sub; ++u) c->S0[u] = kb_sum(s[u]); }
-static void kb_contact_commit(KbContact *c, float y) { KbKey *k = &kb_k[c->key]; int j = 0, sub = c->sub; float mean = 0;
-  for (int i = k->first; i < k->first + k->lanes; ++i) for (int g = kb_s[i].g0, e = g + kb_s[i].live; g < e; ++g, ++j) { kb4 q = kb_q[g], v = kb_v[g], a = c->t11[j] * q + c->t12[j] * v + c->yq[j] * y, b = c->t21[j] * q + c->t22[j] * v + c->yv[j] * y;
-    for (int u = 0; u < sub; ++u) { a += c->fq[u][j] * c->F[u]; b += c->fv[u][j] * c->F[u]; } kb_q[g] = a; kb_v[g] = b; }
-  for (int u = 0; u < sub; ++u) mean += c->F[u] / sub;
-  kb.force[c->key] = mean; }
-static inline float kb_advance(KbString *s, float y) { kb4 S0 = {0}, S1 = {0}; int g = s->g0, end = g + s->live;
-  for (; g + 1 < end; g += 2) { kb4 m0 = kb_e[g] + kb_B[g] * y, m1 = kb_e[g+1] + kb_B[g+1] * y; m0 += m0; m1 += m1;
-    kb4 a0 = kb_q[g] + m0 - kb_C[g] * y, a1 = kb_q[g+1] + m1 - kb_C[g+1] * y, b0 = m0 - kb_v[g], b1 = m1 - kb_v[g+1], e0 = kb_c1[g] * b0 - kb_c2[g] * a0, e1 = kb_c1[g+1] * b1 - kb_c2[g+1] * a1;
-    kb_q[g] = a0; kb_q[g+1] = a1; kb_v[g] = b0; kb_v[g+1] = b1; kb_e[g] = e0; kb_e[g+1] = e1; S0 += a0 + e0; S1 += a1 + e1; }
-  if (g < end) { kb4 m0 = kb_e[g] + kb_B[g] * y; m0 += m0; kb4 a0 = kb_q[g] + m0 - kb_C[g] * y, b0 = m0 - kb_v[g], e0 = kb_c1[g] * b0 - kb_c2[g] * a0; kb_q[g] = a0; kb_v[g] = b0; kb_e[g] = e0; S0 += a0 + e0; }
-  return s->mdt * .5f * kb_sum(S0 + S1); }
+static void kb_contact_commit(KbContact *c, float y) { float mean = 0;
+  if (c->sub == 1) kb_contact_modes(c, y, 1, 1); else if (c->sub == 2) kb_contact_modes(c, y, 2, 1); else kb_contact_modes(c, y, 4, 1);
+  for (int u = 0; u < c->sub; ++u) mean += c->F[u] / c->sub;
+  c->hv = c->nhv; c->hd = c->nhd; if (!c->non) c->on = 2; kb.force[c->key] = mean; }
+/* One step of a free key's strings at bridge velocity y; returns their force. */
+static inline float kb_advance(const KbKey *k, float y) { kb4 R = {0};
+  for (int l = k->first; l < k->first + k->lanes; ++l) { const KbString *s = &kb_s[l]; kb4 A = {0}, E = {0}; KbGroup *p = kb_g + s->g0, *end = p + s->live;
+#define KB_STEP(o, A, E) { kb4 m = p[o].e + p[o].B * y; m += m; kb4 a = p[o].q + m - p[o].C * y, b = m - p[o].v, e = p[o].c1 * b - p[o].c2 * a; p[o].q = a; p[o].v = b; p[o].e = e; A += a; E += e; }
+    if (end - p >= 2) { kb4 A1 = {0}, E1 = {0}; for (; end - p >= 2; p += 2) { KB_STEP(0, A, E) KB_STEP(1, A1, E1) } A += A1; E += E1; }
+    if (p < end) KB_STEP(0, A, E)
+#undef KB_STEP
+    R += (A + E) * s->mdt; }
+  return .5f * kb_sum(R); }
 static void kb_strike(double pitch, double mps, double stiffness_scale) {
   int key = kb_midi_key(pitch), live = 0; KbKey *k = &kb_k[key]; if (k->slot >= 0) kb_contact_end(&kb_c[k->slot]);
   int slot = -1; for (int i = 0; i < KB_SLOTS; ++i) { if (!kb_c[i].on) { slot = i; break; } } if (slot < 0) { slot = 0; for (int i = 1; i < KB_SLOTS; ++i) if (kb_c[i].order < kb_c[slot].order) slot = i; kb_contact_end(&kb_c[slot]); }
@@ -284,7 +298,7 @@ static void kb_set_key(int key, int undamped, int struck) { KbKey *k = &kb_k[key
 /* True when the modes a released key would lose are inaudible: all of them on a key without damper,
  * otherwise those above the resting group. */
 static int kb_settled(int key) { const KbKey *k = &kb_k[key]; kb4 e = {0}; int first = k->undamped ? 0 : KB_REST_GROUPS;
-  for (int l = k->first; l < k->first + k->lanes; ++l) for (int g = kb_s[l].g0 + first; g < kb_s[l].g0 + kb_s[l].live; ++g) e += (kb_v[g] * kb_v[g] + kb_q[g] * kb_q[g] * kb_c2[g]) * (kb_s[l].mdt * kb_s[l].mdt);
+  for (int l = k->first; l < k->first + k->lanes; ++l) for (int g = kb_s[l].g0 + first; g < kb_s[l].g0 + kb_s[l].live; ++g) e += (kb_g[g].v * kb_g[g].v + kb_g[g].q * kb_g[g].q * kb_g[g].c2) * (kb_s[l].mdt * kb_s[l].mdt);
   return kb_sum(e) < 1e-10f; }
 static void kb_set_global(double damping, double sympathetic, double inharmonicity, double unison, double size) {
   if (size != kb.size) kb_board(size);
@@ -293,12 +307,12 @@ static void kb_set_global(double damping, double sympathetic, double inharmonici
   kb.damping = damping; kb.sympathetic = sympathetic; kb.inharmonicity = inharmonicity; kb.unison = unison; for (int i = 0; i < KB_KEYS; ++i) kb_k[i].dirty = 1; kb.sweep = 2; }
 /* Remove states far below audibility before they become subnormal, one string per sample;
  * stop computing once the whole instrument is silent. */
-static void kb_flush(int contacts) { KbString *s = &kb_s[kb.flush]; int key = 0; while (key < KB_KEYS - 1 && kb_k[key + 1].first <= kb.flush) ++key;
-  if (kb_k[key].slot < 0) for (int g = s->g0; g < s->g0 + s->live; ++g) { kb4 a = kb_e[g], q = kb_q[g]; kbi z = (a < 1e-18f) & (a > -1e-18f) & (q < 1e-15f) & (q > -1e-15f); kb_q[g] = kb_sel(z, kb_all(0), q); kb_v[g] = kb_sel(z, kb_all(0), kb_v[g]); kb_e[g] = kb_sel(z, kb_all(0), a); }
+static void kb_flush(int contacts) { KbString *s = &kb_s[kb.flush]; if (kb.flush_key < KB_KEYS - 1 && kb_k[kb.flush_key + 1].first <= kb.flush) ++kb.flush_key; int key = kb.flush_key;
+  if (kb_k[key].slot < 0) for (int g = s->g0; g < s->g0 + s->live; ++g) { kb4 a = kb_g[g].e, q = kb_g[g].q; kbi z = (a < 1e-18f) & (a > -1e-18f) & (q < 1e-15f) & (q > -1e-15f); kb_g[g].q = kb_sel(z, kb_all(0), q); kb_g[g].v = kb_sel(z, kb_all(0), kb_g[g].v); kb_g[g].e = kb_sel(z, kb_all(0), a); }
   if (++kb.flush < KB_STRINGS) return;
-  kb.flush = 0; if (contacts) return;
+  kb.flush = kb.flush_key = 0; if (contacts) return;
   for (int j = 0; j < KB_BOARD; ++j) if (kb.bv[j] > 1e-10f || kb.bv[j] < -1e-10f) return;
-  for (int i = 0; i < KB_STRINGS; ++i) if (kb_s[i].R0 > 1e-7f || kb_s[i].R0 < -1e-7f) return;
+  for (int i = 0; i < KB_KEYS; ++i) if (kb_p.R[i] > 1e-7f || kb_p.R[i] < -1e-7f) return;
   kb_silence(); }
 /* Interpolation from the core rate to 2^stages times it by cascaded half-band filters. */
 static float kb_hb[4][52]; static const int kb_hb_taps[4] = {103, 63, 23, 15};
@@ -325,25 +339,28 @@ static int kb_tick(void) {
   if (kb.sweep && (kb.clock & 1)) { int i = 0; while (i < KB_KEYS && !(kb_k[i].dirty && kb_k[i].slot < 0)) ++i; if (i < KB_KEYS) kb_build(i, 0); else { int left = 0; for (i = 0; i < KB_KEYS; ++i) left |= kb_k[i].dirty; if (!left) { kb_budget(); left = 0; for (i = 0; i < KB_KEYS; ++i) left |= kb_k[i].dirty; if (!left) kb.sweep = 0; } } }
   if (!kb.awake) { kb.outL = kb.outR = 0; return 1; }
   if (kb.matrix_dirty) kb_matrix();
-  float fr[3] = {0}, Vf[3] = {0}, V[3], bm[KB_BOARD], f[3]; KbContact *hot[KB_SLOTS]; int nh = 0;
-  for (int i = 0; i < KB_SLOTS; ++i) if (kb_c[i].on) { hot[nh++] = &kb_c[i]; kb_contact_ports(&kb_c[i]); }
-  for (int i = 0; i < KB_KEYS; ++i) { KbKey *k = &kb_k[i]; float R = 0; if (k->slot < 0) for (int l = k->first; l < k->first + k->lanes; ++l) R += kb_s[l].R0;
-    R -= k->lift_k * kb_dot(k->w, kb.xz) - 2 * k->lift_m * kb_dot(k->w, kb.vz); for (int a = 0; a < 3; ++a) fr[a] += k->w[a] * R; }
-  for (int j = 0; j < KB_BOARD; ++j) { bm[j] = kb.c1[j] * kb.bv[j] - kb.c2[j] * kb.bq[j]; for (int z = 0; z < 3; ++z) Vf[z] += kb.c[j][z] * bm[j]; }
+  float fr[3], Vf[3], V[3], f[3]; kb4 bm[KB_BOARD/4], X[3] = {{0}}, Y[3] = {{0}}, *bq = KB_V(kb.bq), *bv = KB_V(kb.bv); KbContact *hot[KB_SLOTS]; int nh = 0;
+  for (int i = 0; i < KB_SLOTS; ++i) if (kb_c[i].on) hot[nh++] = &kb_c[i];
+  for (int i = 0; i < KB_KEYS / 4; ++i) { const kb4 w0 = kb_p.w[0][i], w1 = kb_p.w[1][i], w2 = kb_p.w[2][i];
+    kb4 R = KB_V(kb_p.R)[i] - kb_p.lift_k[i] * (w0 * kb.xz[0] + w1 * kb.xz[1] + w2 * kb.xz[2]) + 2 * kb_p.lift_m[i] * (w0 * kb.vz[0] + w1 * kb.vz[1] + w2 * kb.vz[2]); X[0] += w0 * R; X[1] += w1 * R; X[2] += w2 * R; }
+  for (int j = 0; j < KB_BOARD / 4; ++j) { bm[j] = KB_V(kb.c1)[j] * bv[j] - KB_V(kb.c2)[j] * bq[j]; for (int z = 0; z < 3; ++z) Y[z] += kb.cz[z][j] * bm[j]; }
+  for (int a = 0; a < 3; ++a) { fr[a] = kb_sum(X[a]); Vf[a] = kb_sum(Y[a]); }
   /* resting strings respond linearly: f(V) = fr - S V, contacts add their own force */
   float base[3], b[3]; for (int a = 0; a < 3; ++a) { f[a] = fr[a]; V[a] = kb.vz[a]; }
   int it = 0, last = nh ? 6 : 1;
   for (;; ++it) { for (int a = 0; a < 3; ++a) base[a] = fr[a] - kb_dot(kb.S[a], V);
-    for (int n = 0; n < nh; ++n) { KbKey *k = &kb_k[hot[n]->key]; float R = kb_contact_solve(hot[n], kb_dot(k->w, V), it ? 6 : 20, 0); for (int a = 0; a < 3; ++a) base[a] += k->w[a] * R; }
+    for (int n = 0; n < nh; ++n) { KbKey *k = &kb_k[hot[n]->key]; float R = kb_contact_solve(hot[n], kb_dot(k->w, V), it ? 6 : 20); for (int a = 0; a < 3; ++a) base[a] += k->w[a] * R; }
     float err = 0; for (int a = 0; a < 3; ++a) { b[a] = Vf[a] + kb_dot(kb.T[a], base) - V[a]; float q = b[a] < 0 ? -b[a] : b[a]; if (q > err) err = q; }
     if (it >= last || (it && err < 1e-7f)) break;
     for (int a = 0; a < 3; ++a) V[a] += kb_dot(kb.P[a], b); }
   if (it > kb.outer_max) kb.outer_max = it;
   for (int a = 0; a < 3; ++a) f[a] = base[a];
-  for (int n = 0; n < nh; ++n) { float y = kb_dot(kb_k[hot[n]->key].w, V); kb_contact_solve(hot[n], y, 6, 1); kb_contact_commit(hot[n], y); }
-  for (int i = 0; i < KB_KEYS; ++i) { KbKey *k = &kb_k[i]; if (k->slot >= 0) continue; float y = kb_dot(k->w, V); for (int l = k->first; l < k->first + k->lanes; ++l) kb_s[l].R0 = kb_advance(&kb_s[l], y); }
-  float L = 0, Rr = 0, vz[3] = {0}, xz[3] = {0};
-  for (int j = 0; j < KB_BOARD; ++j) { float m = bm[j] + kb.ia[j] * kb_dot(kb.c[j], f); kb.bq[j] += m; kb.bv[j] = 2 * m - kb.bv[j]; L += kb.out[j][0] * kb.bv[j]; Rr += kb.out[j][1] * kb.bv[j]; for (int z = 0; z < 3; ++z) { vz[z] += kb.c[j][z] * kb.bv[j]; xz[z] += kb.c[j][z] * kb.bq[j]; } }
+  for (int n = 0; n < nh; ++n) kb_contact_commit(hot[n], kb_dot(kb_k[hot[n]->key].w, V)); /* already solved for this V */
+  for (int i = 0; i < KB_KEYS / 4; ++i) KB_V(kb_p.y)[i] = kb_p.w[0][i] * V[0] + kb_p.w[1][i] * V[1] + kb_p.w[2][i] * V[2];
+  for (int i = 0; i < KB_KEYS; ++i) if (kb_k[i].slot < 0) kb_p.R[i] = kb_advance(&kb_k[i], kb_p.y[i]);
+  float L, Rr, vz[3], xz[3]; kb4 oL = {0}, oR = {0}, sv[3] = {{0}}, sx[3] = {{0}};
+  for (int j = 0; j < KB_BOARD / 4; ++j) { kb4 m = bm[j] + KB_V(kb.ia)[j] * (kb.cz[0][j] * f[0] + kb.cz[1][j] * f[1] + kb.cz[2][j] * f[2]), q = bq[j] + m, v = 2 * m - bv[j]; bq[j] = q; bv[j] = v; oL += kb.co[0][j] * v; oR += kb.co[1][j] * v; for (int z = 0; z < 3; ++z) { sv[z] += kb.cz[z][j] * v; sx[z] += kb.cz[z][j] * q; } }
+  L = kb_sum(oL); Rr = kb_sum(oR); for (int z = 0; z < 3; ++z) { vz[z] = kb_sum(sv[z]); xz[z] = kb_sum(sx[z]); }
   for (int z = 0; z < 3; ++z) { kb.vz[z] = vz[z]; kb.xz[z] = xz[z]; }
   for (int n = 0; n < nh; ++n) if (hot[n]->on == 2) kb_contact_end(hot[n]);
   kb.outL = L; kb.outR = Rr;

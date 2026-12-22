@@ -5,8 +5,8 @@ static int failures;
 #define CHECK(name, ok, ...) do { int o_ = (ok); printf("%s %-24s ", o_ ? "PASS" : "FAIL", name); printf(__VA_ARGS__); puts(""); if (!o_) ++failures; } while (0)
 static double kb_energy(void) { double E = 0, fs = kb.fs;
   for (int i = 0; i < KB_KEYS; ++i) { KbKey *k = &kb_k[i]; KbContact *c = k->slot >= 0 ? &kb_c[k->slot] : 0; int j = 0;
-    for (int l = k->first; l < k->first + k->lanes; ++l) for (int g = kb_s[l].g0; g < kb_s[l].g0 + kb_s[l].live; ++g, ++j) for (int n = 0; n < 4; ++n) { if (kb_c1[g][n] == 0) continue;
-      double q = kb_q[g][n], v = kb_v[g][n], ka = 4.0 * kb_c2[g][n] / kb_c1[g][n], s = sqrt(kb_C[g][n] / 2 * ka); if (c) { q /= c->cq[j][n]; v /= c->cv[j][n]; }
+    for (int l = k->first; l < k->first + k->lanes; ++l) for (int g = kb_s[l].g0; g < kb_s[l].g0 + kb_s[l].live; ++g, ++j) for (int n = 0; n < 4; ++n) { if (kb_g[g].c1[n] == 0) continue;
+      double q = kb_g[g].q[n], v = kb_g[g].v[n], ka = 4.0 * kb_g[g].c2[n] / kb_g[g].c1[n], s = sqrt(kb_g[g].C[n] / 2 * ka); if (c) { q /= c->m[j].cq[n]; v /= c->m[j].cv[n]; }
       E += .5 * kb_s[l].mdt / fs * (v * v / s / s + ka * q * q / s / s / 4); }
     double yv = kb_dot(k->w, kb.vz); E += .5 * k->lift_m / fs * yv * yv;
     if (c) { E += .5 * c->hm * c->hv * c->hv + (c->hd > 0 ? c->K * pow(c->hd, c->p + 1) / (c->p + 1) : 0); } }

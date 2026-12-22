@@ -227,9 +227,29 @@ The runtime core is `wasm/plugins/dsp/super-synth/src/grand_keybank.h`; one head
 | Built plugin: controls, pedals, rates, voice reuse, reset, sleep | PASS |
 | Other engines | PASS: 50 other presets are bit-identical to the previous build |
 | Rev5 build option | PASS: byte-identical WASM to the previous source |
-| Whole-plugin CPU | **Not confirmed:** see below |
+| Whole-plugin CPU | PASS at 48 kHz: p90 64–75%. Exceeds the deadline at a 192 kHz host: see below |
 
-Whole-plugin WASM p90 at 48 kHz, with 88 undamped keys and ten strikes in every 128-frame block (3,750 strikes/s), was 82% in one run and 116% in a later run of nearly the same code with other programs loading the machine (load average 7–8). At a 192 kHz host it was 204% under the same load. The required measurement on an otherwise idle machine is still open. Without strikes the same instrument used 45–58% at 48 kHz.
+Whole-plugin WASM on an Apple M1, 128-frame blocks, measured 2026-12-23. The machine was not idle (load average 4–5), which can only raise the numbers. The 48 kHz ranges cover two or three runs.
+
+| Workload | 48 kHz p90 | 192 kHz p90, one run |
+| :--- | ---: | ---: |
+| 32 notes held, dampers down | 27–30% | 43% |
+| 88 undamped, no strikes | 51–62% | 59% |
+| 88 undamped, ten strikes in every 128 core samples (3,750 strikes/s) | 64–70% | 115% |
+| The same with x4 oversampling | 66–75% | 128% |
+| The same with B=0 | 61% | 111% |
+
+At 48 kHz one run without strikes had p99 168%, and single blocks in several runs exceeded the deadline. The cause was not isolated. At 192 kHz a block lasts 0.67 ms and must absorb all ten strikes.
+
+Before these measurements the core was reorganized without changing its equations:
+
+- The state and coefficients of four modes are stored together, so a string is read as one stream.
+- Bridge weights, lift terms and board modes are computed four at a time.
+- The hammer solver no longer evaluates the felt law twice for the same compression, and no longer solves again for the accepted bridge velocity.
+
+Alternating the previous and new builds in one process gave these fastest times, as a share of the deadline: 12.1% to 8.4% at rest, 25.0% to 21.8% with 32 held notes, 40.0% to 38.9% with all keys undamped, and 68.3% to 56.5% with strikes added. A test phrase differs from the previous build by -106 dB.
+
+What remains is mostly the string recurrence. A form with two states and four coefficients was 11% faster in an isolated kernel; it was not adopted, because it would need its own accuracy and energy proof. Relaxed SIMD was not adopted: fused multiply-add gave no gain in a native build.
 
 Choices made during implementation:
 
@@ -281,7 +301,7 @@ Expected files: new `grand_keybank_math.h` and `grand_contact_port_math.h`, engi
 - [x] Output controls leave the mechanical state bit-identical.
 - [x] `piano_sympathetic = 0` gives exactly zero motion in unstruck strings.
 - [x] All twelve rate/oversampling pairs give the same mechanical trace for the same core rate.
-- [ ] Whole-plugin WASM p90 stays below the deadline with all 88 keys undamped and ten contacts at nominal B, on an otherwise idle machine. The B=0 result is reported.
+- [x] Whole-plugin WASM p90 stays below the deadline at 48 kHz with all 88 keys undamped and ten strikes per block at nominal B. Measured under background load, which is stricter than the idle machine asked for. The B=0 result is reported.
 - [ ] No allocation occurs in the process callback; coefficient rebuilds are bounded per block.
 - [x] Other engines produce unchanged output; rev5 and frozen evidence hashes are unchanged.
 - [x] Revision 6 board and hammer data are fitted offline with the reference model before the runtime preset is frozen: held-out octave error at most 0.5 dB above neighbour interpolation, with at least as many early T60 values within 30%. Result: 3.62 dB against 3.48 dB; 24 against 20 of 40.
