@@ -50,7 +50,7 @@ const ui={
   compile:el("compileBtn"), play:el("playBtn"), stop:el("stopBtn"),
   load:el("loadSampleBtn"), refresh:el("refreshSongsBtn"),
   exportMidi:el("exportMidiBtn"), exportGarageBand:el("exportGarageBandBtn"),
-  render:el("renderWavBtn"), tempo:el("tempoInput"), sample:sampleSelect
+  render:el("renderWavBtn"), renderOpus:el("renderOpusBtn"), tempo:el("tempoInput"), sample:sampleSelect
 };
 const mobileViewButtons=[...document.querySelectorAll("[data-mobile-view]")];
 function setMobileView(view){
@@ -107,6 +107,7 @@ function syncUi(){
   ui.exportMidi.disabled=busy||playing;
   ui.exportGarageBand.disabled=busy||playing;
   ui.render.disabled=busy||playing;
+  ui.renderOpus.disabled=busy||playing;
   ui.tempo.disabled=busy||playing;
   ui.sample.disabled=busy||playing;
   editor.disabled=busy||playing;
@@ -1286,9 +1287,10 @@ function renderSettings(ir){
   const normalize=Boolean(r?.props?.normalize?.value||false);
   return {name:r?.name||'Main',sampleRate:sr,bitDepth:bd===16?16:24,normalize};
 }
-async function renderCurrentWav(){
+async function renderCurrent(format="wav"){
   if(state.uiMode!=="idle")return;
-  setUiMode("rendering","Compiling for WAV render…");
+  const opus=format==="opus",label=opus?"Opus":"WAV";
+  setUiMode("rendering",`Compiling for ${label} render…`);
   await nextPaint();
 
   let ir;
@@ -1303,10 +1305,11 @@ async function renderCurrentWav(){
     setUiMode("idle");return;
   }
 
-  const cfg=renderSettings(ir),timeOfBeat=b=>SoraotoAudioGraph.beatToSeconds(ir,b);
+  const cfg=renderSettings(ir);if(opus)cfg.sampleRate=48000;
+  const detail=opus?"Opus":`${cfg.bitDepth}-bit WAV`,timeOfBeat=b=>SoraotoAudioGraph.beatToSeconds(ir,b);
   const duration=Math.min(600,Math.max(.5,timeOfBeat(ir.length)+estimateTailSeconds(ir)));
-  busyText.textContent=`Rendering ${cfg.sampleRate} Hz / ${cfg.bitDepth}-bit WAV…`;
-  status.className="status";status.textContent=`Rendering ${cfg.sampleRate} Hz / ${cfg.bitDepth}-bit WAV…`;
+  busyText.textContent=`Rendering ${cfg.sampleRate} Hz / ${detail}…`;
+  status.className="status";status.textContent=`Rendering ${cfg.sampleRate} Hz / ${detail}…`;
   const previousScheduled=state.scheduled;state.scheduled=[];
 
   try{
@@ -1331,10 +1334,10 @@ async function renderCurrentWav(){
     }
     scheduleAudioClips(off,graph,ir,startAt,timeOfBeat);
     const rendered=await off.startRendering();
-    const bytes=SoraotoWav.encode(rendered,cfg.bitDepth,cfg.normalize);
+    const bytes=opus?await SoraotoOpus.encode(rendered,{normalize:cfg.normalize,title:currentProjectTitle()}):SoraotoWav.encode(rendered,cfg.bitDepth,cfg.normalize);
     const safe=currentProjectTitle().replace(/[\\/:*?"<>|]+/g,"-").replace(/\s+/g,"-");
-    const filename=`${safe}-${cfg.name}.wav`;
-    SoraotoWav.download(bytes,filename);
+    const filename=`${safe}-${cfg.name}.${opus?"opus":"wav"}`;
+    SoraotoWav.download(bytes,filename,opus?"audio/ogg":"audio/wav");
     status.className="status ok";
     status.textContent=`Rendered ${filename} · ${(bytes.byteLength/1024/1024).toFixed(1)} MB`;
     try{await graph.dispose();}catch{}
@@ -1355,7 +1358,8 @@ window.addEventListener("pagehide",()=>{stopPlayback(false).catch(()=>{}).finall
 ui.refresh.onclick=fetchSongCatalog;
 ui.exportMidi.onclick=()=>exportCurrentMidi(false);
 ui.exportGarageBand.onclick=()=>exportCurrentMidi(true);
-ui.render.onclick=()=>renderCurrentWav();
+ui.render.onclick=()=>renderCurrent("wav");
+ui.renderOpus.onclick=()=>renderCurrent("opus");
 
 if(debugUi.toggle)debugUi.toggle.onclick=()=>{debugUi.panel.hidden=!debugUi.panel.hidden;debugEvent("debug.panel",{open:!debugUi.panel.hidden});};
 if(debugUi.clear)debugUi.clear.onclick=()=>{state.debugLines=[];if(debugUi.log)debugUi.log.textContent="";if(debugUi.summary)debugUi.summary.textContent="cleared";};
