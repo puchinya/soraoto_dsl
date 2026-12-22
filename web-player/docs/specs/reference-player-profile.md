@@ -48,6 +48,14 @@ default ±48-semitone MPE bend range.
 Current lyric export emits browser-specific lyric/melisma/phrase metadata that is not yet an exact
 implementation of every §52.8.1 rule.
 
+### Sustain pedal
+
+Track `sustain` automation and CC 64 are treated as a switch: a value of 0.5 (CC: 64) or more is
+down, each point holds until the next, and the pedal is up before the first point. CC 64 overrides
+automation. An instrument with a `sustain_pedal` parameter receives the pedal itself, so it also
+resonates; for other instruments the player lengthens the notes. A pedal left down is released one
+beat after the last note. Half-pedalling is not implemented.
+
 ### WAV
 
 Current `src/js/wav-export.js` emits stereo-or-mono RIFF PCM at 16 or 24 bit. It does not implement

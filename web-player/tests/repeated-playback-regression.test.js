@@ -134,7 +134,7 @@ const appSource=fs.readFileSync(path.join(ROOT,'src/js/app.js'),'utf8');
 function extractFunction(name){
   const marker=`function ${name}`;const i=appSource.indexOf(marker);if(i<0)throw new Error(`missing ${name}`);const open=appSource.indexOf('{',i);let d=1,q=null,esc=false,j=open+1;for(;j<appSource.length;j++){const c=appSource[j];if(q){if(esc)esc=false;else if(c==='\\')esc=true;else if(c===q)q=null;}else if(c==='"'||c==="'")q=c;else if(c==='{')d++;else if(c==='}'&&!--d){j++;break;}}return appSource.slice(i,j);
 }
-const names=['interpolateControl','automationAt','ccAt','pitchBendAt','sustainValueAt','sustainedEndBeat','lfoValue','musicalPeriodBeats','prepareWasmInstrumentTrack','scheduleWasmNoteEvent','prepareWasmDrumTrack','scheduleWasmDrumEvent','activeTrack','buildRealtimeQueues','pumpRealtimeScheduler'];
+const names=['interpolateControl','automationAt','ccAt','pitchBendAt','sustainValueAt','sustainPedalChanges','sustainedEndBeat','lfoValue','musicalPeriodBeats','prepareWasmInstrumentTrack','scheduleWasmNoteEvent','prepareWasmDrumTrack','scheduleWasmDrumEvent','activeTrack','buildRealtimeQueues','pumpRealtimeScheduler'];
 for(const name of names){global[name]=vm.runInThisContext(`(${extractFunction(name)})`,{filename:`app.js:${name}`});}
 // Fallback paths must not occur for this song; fail if they do.
 global.scheduleNote=()=>{throw new Error('unexpected native note fallback')};

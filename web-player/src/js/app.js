@@ -611,10 +611,20 @@ function pitchBendAt(track, time) {
   return interpolateControl(points,time,0);
 }
 
+/* The sustain pedal is a switch: each point holds until the next one, and it starts up. CC 64 overrides automation. */
 function sustainValueAt(track,time) {
-  let value=automationAt(track,"sustain",time,0)>=.5?127:0;
-  value=ccAt(track,64,time,value);
-  return value;
+  let value=0,at=-Infinity;
+  for (const c of track.controls||[]) if (c.type==="automation" && String(c.target).toLowerCase()==="sustain" && c.time<=time && c.time>=at) { at=c.time; value=Number(c.value)>=.5?127:0; }
+  return ccAt(track,64,time,value);
+}
+
+/* Beats where the pedal changes state. A pedal left down is released one beat after the last note. */
+function sustainPedalChanges(track) {
+  const times=[...new Set((track.controls||[]).filter(c=>(c.type==="cc" && Number(c.cc)===64) || (c.type==="automation" && String(c.target).toLowerCase()==="sustain")).map(c=>Number(c.time)||0))].sort((a,b)=>a-b);
+  const out=[]; let down=false;
+  for (const time of times) { const next=sustainValueAt(track,time)>=64; if (next!==down) out.push({time,down:next}); down=next; }
+  if (down) out.push({time:Math.max(times.at(-1),...(track.events||[]).map(e=>e.time+(e.duration||0)))+1,down:false});
+  return out;
 }
 
 function sustainedEndBeat(track,startBeat,endBeat) {
@@ -857,6 +867,8 @@ function prepareWasmInstrumentTrack(node,fader,track,ir,timeOfBeat,startAt){
   if(fader){
     try{fader.gain.cancelScheduledValues(startAt);fader.gain.setValueAtTime(1,startAt);}catch{fader.gain.value=1;}
   }
+  // An instrument with its own pedal holds and resonates by itself; notes then keep their written length.
+  if(node.parameterIds?.sustain_pedal!=null)for(const c of sustainPedalChanges(track))node.setNamedParameter?.("sustain_pedal",c.down?1:0,startAt+timeOfBeat(c.time));
   for(const mod of track.modulations||[]){
     const prefix=`${track.name}.instrument.`;
     if(!String(mod.target).startsWith(prefix))continue;
@@ -878,7 +890,8 @@ function scheduleWasmNoteEvent(node,track,ev,timeOfBeat,startAt){
   if(ev.type!=="note")return;
   const bend=pitchBendAt(track,ev.time);
   const t0=startAt+timeOfBeat(ev.time);
-  const endBeat=sustainedEndBeat(track,ev.time,ev.time+ev.duration);
+  const writtenEnd=ev.time+ev.duration;
+  const endBeat=node.parameterIds?.sustain_pedal!=null?writtenEnd:sustainedEndBeat(track,ev.time,writtenEnd);
   const t1=startAt+timeOfBeat(endBeat);
   const scale=1/Math.sqrt(Math.max(1,ev.pitches.length));
   for(const pitch of ev.pitches||[]){

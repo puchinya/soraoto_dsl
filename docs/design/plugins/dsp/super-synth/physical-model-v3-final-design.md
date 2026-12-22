@@ -264,7 +264,7 @@ With the pedal down every string used to be computed up to about 13–16 kHz, wh
 | A new note every 0.1 s over all 88 keys, pedal down | 38% | 27% |
 | Ten strikes in every block, pedal down | 54% | 49% |
 
-Seven cases (single notes from A0 to C8, a soft note, a chord, a run) were compared with all partials below 20 kHz computed. In octave bands above -80 dB of the loudest window the level changes by at most 1.1 dB, mostly below 0.5 dB. The differences are in the resonance above 4 kHz. The waveform differs by -38 to -42 dB. This was measured, not judged by listening.
+Seven cases (single notes from A0 to C8, a soft note, a chord, a run) were compared with all partials below 20 kHz computed. In octave bands above -80 dB of the loudest window the level changes by at most 1.1 dB, mostly below 0.5 dB. The differences are in the resonance above 4 kHz. The waveform differs by -38 to -42 dB. The owner listened to one pedalled piece, Chopin's Prelude No. 7, rendered both with these limits and complete, on 2026-12-23 and found no problem with the resonance. This covers that piece only; it is not the general acoustic acceptance.
 
 When the host configures `process_mode: offline`, as the web player does for Render WAV, all 12,468 modes are computed. A WAV export of Prelude No. 20 completed in the browser this way.
 
