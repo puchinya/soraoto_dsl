@@ -24,7 +24,7 @@ function plain(def,v){const t=String(def?.type||'').toLowerCase();if(t==='enum'&
 function normalize(def,v){const x=plain(def,v);if(x==null)return null;const t=String(def?.type||'').toLowerCase(),lo=Number(def.min),hi=Number(def.max);if(t==='bool')return x>=.5?1:0;if(t==='enum'){const N=(def.enum_values||[]).length;if(N<=1)return 0;return Math.max(0,Math.min(N-1,Math.round(x)))/(N-1);}if(t==='int'&&Number.isFinite(lo)&&Number.isFinite(hi)){const N=Math.round(hi-lo+1);if(N<=1)return 0;return (Math.max(lo,Math.min(hi,Math.round(x)))-lo)/(N-1);}if(!Number.isFinite(lo)||!Number.isFinite(hi)||hi<=lo)return Math.max(0,Math.min(1,x));if(def?.scale?.kind==='log'&&lo>0&&hi>0&&x>0)return Math.max(0,Math.min(1,Math.log(x/lo)/Math.log(hi/lo)));return Math.max(0,Math.min(1,(x-lo)/(hi-lo)));}
 function requiredExports(e){return ['memory','soraoto_alloc','soraoto_free','soraoto_plugin_abi_version','soraoto_plugin_init','soraoto_plugin_terminate','soraoto_plugin_control','soraoto_plugin_activate','soraoto_plugin_deactivate','soraoto_plugin_start_processing','soraoto_plugin_stop_processing','soraoto_plugin_reset','soraoto_plugin_process','soraoto_plugin_latency_samples','soraoto_plugin_tail_samples'].every(k=>k in e);}
 class PluginHarness{
-  constructor(R,file,{sampleRate=48000,maxFrames=128}={}){
+  constructor(R,file,{sampleRate=48000,maxFrames=128,processMode=null}={}){
     this.R=R;this.file=file;this.sampleRate=sampleRate;this.maxFrames=maxFrames;
     this.bytes=fs.readFileSync(wasmPath(R,file));
     this.module=new WebAssembly.Module(this.bytes);
@@ -38,7 +38,7 @@ class PluginHarness{
     const need=this.e.soraoto_plugin_control(1,nil,1,0,0)|0;if(need!==embedded.length)throw new Error(`${file}: descriptor size ${need}/${embedded.length}`);
     const dp=this.e.soraoto_alloc(need,8)>>>0;const got=this.e.soraoto_plugin_control(1,nil,1,dp,need)|0;if(got!==need)throw new Error(`${file}: descriptor control ${got}`);
     const returned=new Uint8Array(this.e.memory.buffer,dp,need);for(let i=0;i<need;i++)if(returned[i]!==embedded[i])throw new Error(`${file}: descriptor mismatch at ${i}`);
-    const cfg=loadCBOR(R).encode({sample_rate:loadCBOR(R).float64(sampleRate),max_frames:maxFrames});
+    const cfg=loadCBOR(R).encode({sample_rate:loadCBOR(R).float64(sampleRate),max_frames:maxFrames,...(processMode?{process_mode:processMode}:{})});
     const cp=this.e.soraoto_alloc(cfg.length,8)>>>0;new Uint8Array(this.e.memory.buffer,cp,cfg.length).set(cfg);
     st=this.e.soraoto_plugin_control(2,cp,cfg.length,0,0)|0;if(st!==0)throw new Error(`${file}: configure ${st}`);
     this._allocate();

@@ -102,7 +102,14 @@ static int cbor_skip(CborCur* c){
   return 0;
 }
 static int keyeq(const unsigned char* p,uint32_t n,const char* s){uint32_t i=0;for(;s[i];i++)if(i>=n||p[i]!=(unsigned char)s[i])return 0;return i==n;}
+/* A plugin that renders differently offline defines SORAOTO_ON_PROCESS_MODE(offline); it runs just before dsp_init. */
+#ifdef SORAOTO_ON_PROCESS_MODE
+static int soraoto_config_offline=0;
+#endif
 static int parse_config(const unsigned char* p,uint32_t n,double* sample_rate,uint32_t* max_frames){
+#ifdef SORAOTO_ON_PROCESS_MODE
+  soraoto_config_offline=0;
+#endif
   CborCur c={p,p+n};unsigned m,ai;uint64_t count;if(!cbor_head(&c,&m,&count,&ai)||m!=5)return 0;
   int got_sr=0,got_mf=0;
   for(uint64_t i=0;i<count;i++){
@@ -113,6 +120,11 @@ static int parse_config(const unsigned char* p,uint32_t n,double* sample_rate,ui
       uint64_t bits=0;for(int j=0;j<8;j++)bits=(bits<<8)|*c.p++; union{uint64_t u;double d;}x;x.u=bits;*sample_rate=x.d;got_sr=1;
     }else if(keyeq(kp,(uint32_t)kn,"max_frames")){
       unsigned vm,vai;uint64_t v;if(!cbor_head(&c,&vm,&v,&vai)||vm!=0||v>0xffffffffu)return 0;*max_frames=(uint32_t)v;got_mf=1;
+#ifdef SORAOTO_ON_PROCESS_MODE
+    }else if(keyeq(kp,(uint32_t)kn,"process_mode")){
+      unsigned vm,vai;uint64_t v;if(!cbor_head(&c,&vm,&v,&vai)||vm!=3||v>(uint64_t)(c.end-c.p))return 0;
+      soraoto_config_offline=keyeq(c.p,(uint32_t)v,"offline");c.p+=(uint32_t)v;
+#endif
     }else if(!cbor_skip(&c))return 0;
   }
   return got_sr&&got_mf&&c.p==c.end&&*sample_rate>0&&*max_frames>0;
@@ -231,6 +243,9 @@ int32_t soraoto_plugin_control(int32_t opcode,int32_t request_ptr,int32_t reques
     double rate=0;uint32_t frames=0;const unsigned char* req=(const unsigned char*)(uintptr_t)(uint32_t)request_ptr;
     if(!parse_config(req,(uint32_t)request_len,&rate,&frames)||frames>8192)return SORAOTO_E_INVALID_ARGUMENT;
     bytes_copy(soraoto_config_bytes,req,(uint32_t)request_len);soraoto_config_len=(uint32_t)request_len;
+#ifdef SORAOTO_ON_PROCESS_MODE
+    SORAOTO_ON_PROCESS_MODE(soraoto_config_offline);
+#endif
     dsp_init((int)(rate+0.5),(int)frames);init_param_defaults();soraoto_state=ST_CONFIGURED;return SORAOTO_OK;
   }
   if(opcode==SORAOTO_CONTROL_GET_ACTIVE_CONFIG){

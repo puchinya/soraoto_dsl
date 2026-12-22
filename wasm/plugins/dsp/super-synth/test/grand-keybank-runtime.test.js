@@ -8,7 +8,7 @@ function check(name,ok,detail=''){console.log(`${ok?'PASS':'FAIL'} ${name}${deta
 const on=(noteId,pitch,velocity=.7,offset=0)=>({kind:1,noteId,pitch,velocity,offset});
 const off=(noteId,pitch,offset=0)=>({kind:2,noteId,pitch,velocity:0,offset});
 class Piano{
-  constructor(sampleRate=48000,over={}){this.h=new PluginHarness(R,FILE,{sampleRate,maxFrames:BLOCK});this.sr=sampleRate;this.h.applyPreset('concert_grand');for(const[k,v]of Object.entries(over))this.h.setPlain(k,v);}
+  constructor(sampleRate=48000,over={},processMode=null){this.h=new PluginHarness(R,FILE,{sampleRate,maxFrames:BLOCK,processMode});this.sr=sampleRate;this.h.applyPreset('concert_grand');for(const[k,v]of Object.entries(over))this.h.setPlain(k,v);}
   d(field,key=0){return this.h.e.soraoto_supersynth_grand_diagnostic(field,key);}
   key(m){return this.d(5,m-21);}
   set(k,v){this.h.setPlain(k,v);}
@@ -24,6 +24,14 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
   const levels=[];let bad=0;
   for(let m=21;m<=108;m+=3){const p=new Piano(),o=p.run(.4,[on(1,m,1)]),k=peak(o);if(!(k>1e-3&&k<1)||p.d(1))bad++;levels.push(`${m}:${(20*Math.log10(k)).toFixed(0)}`);p.close();}
   check('all keys speak below full scale',!bad,levels.join(' '));
+}
+{ // resonance limit while playing, every partial while rendering offline
+  const play=(mode,m)=>{const p=new Piano(48000,{sustain_pedal:1},mode);p.run(.1);const free=p.d(4),o=p.run(1,[on(1,m,.8)]),end=p.d(4),ok=!p.d(1);p.close();return{free,o,end,ok};};
+  const rows=[];let good=true;
+  for(const m of [36,60,96]){const live=play('realtime',m),full=play('offline',m),plain=play(null,m);let d=0;for(let c=0;c<2;c++)for(let i=0;i<live.o[c].length;i++)d+=(live.o[c][i]-full.o[c][i])**2;
+    const db=10*Math.log10(d/(full.o[0].length*(rms(full.o[0])**2+rms(full.o[1])**2)));rows.push(`${m}: ${live.end}/${full.end} modes, ${db.toFixed(0)} dB`);
+    good=good&&live.ok&&full.ok&&live.free<=4000&&live.end<=4300&&full.free>12000&&full.end>=full.free&&db<-20&&plain.o[0].every((x,i)=>x===live.o[0][i]);}
+  check('pedal resonance is limited in playback and complete offline',good,rows.join(', '));
 }
 { // velocity
   let last=0,ok=true;for(const v of [.1,.3,.5,.7,.9,1]){const p=new Piano(),k=rms(p.run(.3,[on(1,60,v)])[0]);ok=ok&&k>last;last=k;p.close();}

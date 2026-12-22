@@ -103,7 +103,7 @@ Events take effect at the next core sample, at most 23 microseconds late.
 | Same key again | New hammer on the still-moving string. An old hammer still in contact is removed with its remaining energy |
 | Note-off, pedals | Select damped or undamped coefficients per key. No reset. Lifting a damper frees all modes from exact zero; a damped key returns to four modes per string after its upper modes have decayed by 60 dB |
 | More than 32 notes | Reuse the MIDI voice and hammer slot by the existing rule. Strings are never stolen |
-| CPU limit | At most 11,000 modes are free. If more are needed, lower one cutoff frequency, first for unstruck strings (not below 2 kHz), then for all strings. With the fitted B it triggers only when nearly all keys are undamped, at about 13 kHz for unstruck strings; it can only remove energy |
+| CPU limit | At most 11,000 modes are free, and at most 4,000 of them in strings that only resonate. If more are needed, lower one cutoff frequency, first for unstruck strings (not below 2 kHz), then for all strings. With the fitted B and the pedal down, unstruck strings end at about 4 kHz. A struck string joins the resonating ones once its partials above that cutoff have died away. This can only remove energy. Offline rendering has no mode limit |
 | Fractional or glided pitch | The nearest key takes the pitch at note-on, with energy-preserving retuning. A sounding string is not bent |
 | Pitch outside MIDI 21–108 | Use the end key's string at the requested pitch |
 | Board size or core-rate change | Rebuild, then scale all string and board states down if stored energy rose. Notes keep ringing |
@@ -250,7 +250,23 @@ Before these measurements the core was reorganized without changing its equation
 
 Alternating the previous and new builds in one process gave these fastest times, as a share of the deadline: 12.1% to 8.4% at rest, 25.0% to 21.8% with 32 held notes, 40.0% to 38.9% with all keys undamped, and 68.3% to 56.5% with strikes added. A test phrase differs from the previous build by -106 dB.
 
-What remains is mostly the string recurrence. A form with two states and four coefficients was 11% faster in an isolated kernel; it was not adopted, because it would need its own accuracy and energy proof. Relaxed SIMD was not adopted: fused multiply-add gave no gain in a native build.
+What remains is mostly the string recurrence. It now stores two states and three coefficients per mode, the same equations with less memory traffic. The comparison with the double model and the energy test pass at unchanged limits. Relaxed SIMD was not adopted: fused multiply-add gave no gain in a native build.
+
+#### Pedal resonance limit
+
+With the pedal down every string used to be computed up to about 13–16 kHz, whether one note or ten were played. The limits above and the shorter recurrence reduce this. Medians at 48 kHz:
+
+| Workload | Before | After |
+| :--- | ---: | ---: |
+| One note, pedal down | 35% | 14% |
+| Five notes, pedal down | 36% | 17% |
+| Ten notes, pedal down | 37% | 19% |
+| A new note every 0.1 s over all 88 keys, pedal down | 38% | 27% |
+| Ten strikes in every block, pedal down | 54% | 49% |
+
+Seven cases (single notes from A0 to C8, a soft note, a chord, a run) were compared with all partials below 20 kHz computed. In octave bands above -80 dB of the loudest window the level changes by at most 1.1 dB, mostly below 0.5 dB. The differences are in the resonance above 4 kHz. The waveform differs by -38 to -42 dB. This was measured, not judged by listening.
+
+When the host configures `process_mode: offline`, as the web player does for Render WAV, all 12,468 modes are computed. A WAV export of Prelude No. 20 completed in the browser this way.
 
 Choices made during implementation:
 
