@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import super_synth_revision6
 import json
 import math
 import struct
@@ -250,6 +251,8 @@ def main() -> None:
         write_if_changed(generated_dir / f"{plugin}_descriptor.h", header.encode("utf-8"))
         if grand_profile_header is not None:
             write_if_changed(WASM_ROOT / "shared" / "generated" / "super-synth_grand_profiles.h", grand_profile_header.encode("utf-8"))
+            revision6_header = super_synth_revision6.header(WASM_ROOT / "plugins" / "dsp" / "super-synth" / "grand-revision6.json")
+            write_if_changed(WASM_ROOT / "shared" / "generated" / "super-synth_grand_revision6.h", revision6_header.encode("utf-8"))
         print(f"{group}/{plugin}: {len(descriptor.get('parameters', []))} parameters, {len(encoded)} descriptor bytes")
 
 

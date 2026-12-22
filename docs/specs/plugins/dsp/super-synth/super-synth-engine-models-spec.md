@@ -29,7 +29,7 @@ The public `EngineModel` enum order and values are:
 | 6 | `reed` | Pressure-driven reed airflow coupled to a conical bore and body resonance. |
 | 7 | `brass` | Pressure-driven lip excitation coupled to mouthpiece and bore resonances, with a body component. |
 | 8 | `vocal` | Glottal excitation shaped by moving vowel formants with nasal and chest components. |
-| 9 | `concert_grand` | Full acoustic-grand physical model with felt hammer/string contact, traveling-wave strings, bridge/soundboard radiation, and keyboard stereo behavior. See §5 of the companion product spec. |
+| 9 | `concert_grand` | Full acoustic-grand physical model with felt hammer contact, 88 key-owned modal strings, one shared bridge and soundboard, and keyboard stereo behavior. See §5 of the companion product spec. |
 
 Numeric values match `EngineModel` enum order in `interface.soraoto`; they are public compatibility
 data, not an invitation to reorder the render branches. Model-specific existing controls remain

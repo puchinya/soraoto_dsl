@@ -1,0 +1,89 @@
+'use strict';
+/* Engine 9 (key-owned modal piano) through the built plugin: controls, lifecycle, rates and output. */
+const path=require('path');
+const {PluginHarness}=require('../../../../test/helpers/plugin-harness.cjs');
+const R=path.resolve(__dirname,'../../../../../'),FILE='plugins/dsp/super-synth/plugin.wasm';
+const BLOCK=128;let failures=0;
+function check(name,ok,detail=''){console.log(`${ok?'PASS':'FAIL'} ${name}${detail?` ${detail}`:''}`);if(!ok)failures++;}
+const on=(noteId,pitch,velocity=.7,offset=0)=>({kind:1,noteId,pitch,velocity,offset});
+const off=(noteId,pitch,offset=0)=>({kind:2,noteId,pitch,velocity:0,offset});
+class Piano{
+  constructor(sampleRate=48000,over={}){this.h=new PluginHarness(R,FILE,{sampleRate,maxFrames:BLOCK});this.sr=sampleRate;this.h.applyPreset('concert_grand');for(const[k,v]of Object.entries(over))this.h.setPlain(k,v);}
+  d(field,key=0){return this.h.e.soraoto_supersynth_grand_diagnostic(field,key);}
+  key(m){return this.d(5,m-21);}
+  set(k,v){this.h.setPlain(k,v);}
+  run(seconds,events=[]){const n=Math.max(1,Math.round(seconds*this.sr/BLOCK)),out=[new Float32Array(n*BLOCK),new Float32Array(n*BLOCK)];
+    for(let b=0;b<n;b++){const o=this.h.process(BLOCK,{events:b?[]:events})[0];out[0].set(o[0],b*BLOCK);out[1].set(o[1],b*BLOCK);}return out;}
+  reset(){const e=this.h.e;e.soraoto_plugin_stop_processing();e.soraoto_plugin_reset();e.soraoto_plugin_start_processing();}
+  close(){this.h.close();}
+}
+const peak=x=>x.reduce((m,c)=>c.reduce((a,v)=>Math.max(a,Number.isFinite(v)?Math.abs(v):Infinity),m),0);
+const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return Math.sqrt(s/(b-a));};
+
+{ // every key speaks, stays finite and below full scale
+  const levels=[];let bad=0;
+  for(let m=21;m<=108;m+=3){const p=new Piano(),o=p.run(.4,[on(1,m,1)]),k=peak(o);if(!(k>1e-3&&k<1)||p.d(1))bad++;levels.push(`${m}:${(20*Math.log10(k)).toFixed(0)}`);p.close();}
+  check('all keys speak below full scale',!bad,levels.join(' '));
+}
+{ // velocity
+  let last=0,ok=true;for(const v of [.1,.3,.5,.7,.9,1]){const p=new Piano(),k=rms(p.run(.3,[on(1,60,v)])[0]);ok=ok&&k>last;last=k;p.close();}
+  check('louder with velocity',ok);
+}
+{ // output controls never touch the mechanics
+  const hash=over=>{const p=new Piano(48000,over);p.run(.1,[on(1,48),on(2,60),on(3,79)]);const x=p.d(6);p.close();return x;},base=hash({});
+  const cases={amp_decay:.5,amp_sustain:.2,amp_release:.1,filter_cutoff:400,voice_gain:.1,master_gain:.1,output_width:.5,piano_stereo_width:.1,piano_soundboard_mix:.2,piano_hammer_noise:1,saturation:.5};
+  const bad=Object.entries(cases).filter(([k,v])=>hash({[k]:v})!==base).map(x=>x[0]);
+  check('output controls leave mechanics bit-identical',!bad.length,bad.join(','));
+}
+{ // note expression
+  const run=kind=>{const p=new Piano();p.run(.02,[on(1,60)]);p.run(.1,kind?[{kind:3,noteId:1,expressionId:kind,value:.2,offset:0}]:[]);const x=p.d(6);p.close();return x;},base=run(0);
+  check('note expression leaves mechanics bit-identical',[1,2,3,4,5].every(k=>run(k)===base));
+}
+{ // sympathetic resonance
+  const p=new Piano(48000,{piano_sympathetic:0,sustain_pedal:1});p.run(.5,[on(1,48,1)]);let moving=0;for(let m=21;m<=108;m++)if(m!==48&&p.key(m)!==0)moving++;
+  check('sympathetic 0 keeps every unstruck string at rest',moving===0&&p.key(48)>0,`moving=${moving}`);p.close();
+  const q=new Piano();q.run(.5,[on(1,48,1)]);check('nominal sympathetic moves unstruck strings',q.key(60)>0);q.close();
+}
+{ // same mechanical trace for one core rate
+  for(const core of [44100,48000]){const hashes=new Set();let bad='';
+    for(const mult of [1,2,4])for(const os of ['off','x2','x4'].slice(0,3)){let p;try{p=new Piano(core*mult,{oversample:os});}catch(e){bad+=`${core*mult}/${os}: ${e.message}`;continue;}
+      const blocks=Math.round(.064*core/32);for(let b=0;b<blocks;b++)p.h.process(32*mult,{events:b?[]:[on(1,48),on(2,72)]});if(p.d(0)!==core)bad+=` core=${p.d(0)}`;hashes.add(p.d(6));p.close();}
+    check(`one mechanical trace at core ${core}`,hashes.size===1&&!bad,`traces=${hashes.size}${bad}`);}
+}
+{ // release, pedal and sostenuto
+  const p=new Piano();p.run(.5,[on(1,60)]);const held=p.key(60);p.run(.7,[off(1,60)]);const damped=p.key(60);
+  check('release damps the string',damped<held*1e-3,`${held.toExponential(2)} -> ${damped.toExponential(2)}`);p.close();
+  const q=new Piano(48000,{sustain_pedal:1});q.run(.5,[on(1,60)]);const a=q.key(60);q.run(.7,[off(1,60)]);const b=q.key(60);q.set('sustain_pedal',0);q.run(.7);const c=q.key(60);
+  check('sustain pedal holds, then damps',b>a*.05&&c<a*1e-3,`${a.toExponential(2)} ${b.toExponential(2)} ${c.toExponential(2)}`);q.close();
+  const s=new Piano();s.run(.2,[on(1,60)]);s.set('sostenuto_pedal',1);s.run(.1,[on(2,64)]);s.run(.7,[off(1,60),off(2,64)]);
+  check('sostenuto holds only latched keys',(s.d(7,39)&1)===1&&(s.d(7,43)&1)===0);s.close();
+}
+{ // restrike and more notes than voices
+  const p=new Piano(48000,{sustain_pedal:1});let k=0;for(let i=0;i<200;i++){const o=p.run(.0027,[on(i+1,21+(i*7)%88,1)]);k=Math.max(k,peak(o));}const o=p.run(1);k=Math.max(k,peak(o));
+  let sounding=0;for(let m=21;m<=108;m++)if(p.key(m)>0)sounding++;
+  check('200 full-force strikes over all keys stay finite and inside the output guard',p.d(1)===0&&Number.isFinite(k)&&k<1.21,`peak=${k.toFixed(3)} sounding=${sounding} modes=${p.d(4)}`);
+  check('strings are not stolen with voices',sounding===88);check('free modes stay within the limit',p.d(4)<=11000+4*222,`modes=${p.d(4)}`);p.close();
+}
+{ // no click when a damped key drops its upper modes
+  const p=new Piano();p.run(.3,[on(1,84,1)]);const o=p.run(1.2,[off(1,84)])[0];let worst=0;for(let i=Math.round(.45*48000);i<o.length;i++)worst=Math.max(worst,Math.abs(o[i]-o[i-1]));
+  check('mode reduction after release is inaudible',worst<1e-4&&(p.d(7,63)&2)===0,`step=${worst.toExponential(2)}`);p.close();
+}
+{ // live parameter changes
+  const p=new Piano();p.run(.2,[on(1,40,1),on(2,64,1),on(3,88,1)]);let k=0;for(let i=0;i<120;i++){p.set('piano_soundboard_size',(i*37%100)/100);p.set('piano_inharmonicity',(i*17%50)/100);p.set('piano_string_damping',(i*29%100)/100);p.set('piano_string_unison',(i*13%100)/100);k=Math.max(k,peak(p.run(.0027)));}
+  check('live parameter changes stay finite',p.d(1)===0&&k<1,`peak=${k.toFixed(3)}`);
+  p.run(.2);check('background rebuilds finish',p.d(8)===0,`pending=${p.d(8)}`);p.close();
+}
+{ // a sounding key keeps its note-on unison and inharmonicity
+  const run=change=>{const p=new Piano(48000,{piano_sympathetic:0});p.run(.1,[on(1,60)]);if(change){p.set('piano_inharmonicity',.4);p.set('piano_string_unison',.1);}const o=p.run(.5)[0];p.close();return o;},a=run(0),b=run(1);let d=0;for(let i=0;i<a.length;i++)d+=(a[i]-b[i])**2;
+  const ratio=20*Math.log10(Math.sqrt(d/a.length)/rms(a));check('a sounding key is not retuned',ratio<-20,`difference ${ratio.toFixed(0)} dB`);
+}
+{ // silence returns to zero work, reset is clean and repeatable
+  const p=new Piano();p.run(.1,[on(1,60)]);p.run(.05,[off(1,60)]);const first=(p.reset(),p.run(.1,[on(1,60)]));p.reset();const second=p.run(.1,[on(1,60)]);
+  let same=true;for(let i=0;i<first[0].length;i++)if(first[0][i]!==second[0][i])same=false;
+  check('reset is repeatable',same);p.run(.1,[off(1,60)]);p.run(14);check('silent instrument goes to sleep',p.d(2)===0,`awake=${p.d(2)}`);check('sleeping output is zero',peak(p.run(.05))===0);p.close();
+}
+{ // strike noise stays a small part of the attack
+  const a=new Piano(48000,{piano_hammer_noise:0}),b=new Piano(48000,{piano_hammer_noise:1}),x=a.run(.05,[on(1,60)])[0],y=b.run(.05,[on(1,60)])[0];let s=0;for(let i=0;i<x.length;i++)s+=(x[i]-y[i])**2;const ratio=20*Math.log10(Math.sqrt(s/x.length)/rms(x));
+  check('hammer noise is output-only and modest',ratio<-10&&ratio>-60,`${ratio.toFixed(1)} dB`);a.close();b.close();
+}
+console.log(`${failures?'FAIL':'PASS'} grand-keybank-runtime failures=${failures}`);process.exit(failures?1:0);

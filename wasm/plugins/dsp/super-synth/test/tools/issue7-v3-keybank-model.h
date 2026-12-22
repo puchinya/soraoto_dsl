@@ -12,7 +12,7 @@
 #define KEYS 88
 #define NBOARD 24
 #define NMAX 760
-#define REST_MODES 2
+#define REST_MODES 4            /* one SIMD group */
 #define MAXS 444                /* vertical and horizontal motion of 222 strings */
 #define HPOL_FC 5000.0          /* highest horizontal partial, Hz */
 #define HPOL_HAMMER 0.15        /* horizontal share of the hammer motion */

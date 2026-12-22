@@ -2,9 +2,18 @@
 
 > This document records current evidence. It is non-normative; the product specification and approved design define requirements and decisions.
 
+## Issue #7 / PR #8 — key-owned modal piano runtime — 2026-12-22
+
+- **State:** Engine 9 now runs the approved key-owned modal piano with revision 6 data. The specification is updated. Issue #7 stays in `phase:implementation` because two gates are open.
+- **PASS:** float core against the double model, energy, coupled tuning (MIDI 21–100), built-plugin behavior, revision 6 schema, web-player tests 40/40. 50 other presets are bit-identical and the rev5 build option is byte-identical to the previous plugin.
+- **CTest — 55 of 58 pass, production lifecycle not run on the final build:** `run-stage3-production-recovery`, `concert-grand-regression` and `supersynth-v9-full-range-calibration` fail, as they did before this change. The production lifecycle test timed out before this change.
+- **Open — release tail:** `concert-grand-regression` now fails only on the release-tail threshold, which was written for rev5. The owner must decide between longer dampers and a new threshold.
+- **Open — CPU:** 48 kHz p90 with 88 undamped keys and ten strikes per block was 82% and later 116% on a loaded machine. It must be measured on an idle one.
+- **NOT RUN:** comparison of plugin output with recordings, and acoustic acceptance.
+
 ## Issue #7 / PR #8 — key-owned modal piano design — 2026-12-22
 
-- **State:** The current proposal is [the key-owned modal bank design](../../../../design/plugins/dsp/super-synth/physical-model-v3-final-design.md). The owner approved it on 2026-12-22; a same-day revision of the resonance limit is also approved. Issue #7 is `phase:ready`; implementation has not started.
+- **State:** The current proposal is [the key-owned modal bank design](../../../../design/plugins/dsp/super-synth/physical-model-v3-final-design.md). The owner approved it on 2026-12-22; a same-day revision of the resonance limit is also approved. Implementation is described above.
 - **Mathematics — PASS:** The double-precision fixture passes at both core rates, covering poles, ports, energy, attach/detach, 32 contacts, contact convergence, dampers and sympathetic response.
 - **CPU — partial:** With the fitted data and a limit of 11,000 free modes, nominal B stays within the WASM deadline in all seven 48 kHz runs. Two B=0 rows exceeded it, in two runs and one run. Whole-plugin CPU is not measured.
 - **Data fit — PASS against the revised limit:** Fitted board, hammer and loss data reduce the held-out octave error to 3.62 dB which misses the original 3 dB limit. Interpolating neighbouring recordings gives 3.48 dB; the owner accepted a limit of 0.5 dB above that.

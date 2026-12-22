@@ -56,6 +56,9 @@ function(soraoto_add_wasm_plugin group plugin)
     option(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS
       "Expose SuperSynth guard, voice-count and kernel-benchmark hooks in local diagnostics"
       ${SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS_DEFAULT})
+    option(SORAOTO_SUPERSYNTH_GRAND_REVISION5
+      "Build the archived revision 5 grand piano so its frozen evidence and diagnostics can be reproduced"
+      OFF)
     option(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE
       "Build the isolated block-drained SuperSynth acoustic trace capture artifact"
       OFF)
@@ -106,6 +109,15 @@ function(soraoto_add_wasm_plugin group plugin)
     endif()
     if(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
       target_compile_definitions(${target} PRIVATE SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS=1)
+    endif()
+    # These diagnostics observe the revision 5 engine, so they imply it.
+    if(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE OR SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS
+        OR SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS OR SORAOTO_SUPERSYNTH_CONTACT_LOSS_DIAGNOSTICS
+        OR SORAOTO_SUPERSYNTH_TREBLE_HARDNESS_DIAGNOSTICS OR SORAOTO_SUPERSYNTH_GRAND_REVISION5)
+      set(grand_revision5 ON)
+      target_compile_definitions(${target} PRIVATE SORAOTO_SUPERSYNTH_GRAND_REVISION5=1)
+    else()
+      set(grand_revision5 OFF)
     endif()
     if(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
       if(NOT BUILD_TESTING OR NOT SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
@@ -182,23 +194,29 @@ function(soraoto_add_wasm_plugin group plugin)
       "-Wl,--export=soraoto_supersynth_guard_max_peak_before_limit"
       "-Wl,--export=soraoto_supersynth_output_guard_first_type"
       "-Wl,--export=soraoto_supersynth_output_guard_first_sample"
-      "-Wl,--export=soraoto_supersynth_output_guard_first_peak_before_limit"
-      "-Wl,--export=soraoto_supersynth_grand_contact_trace_reset"
-      "-Wl,--export=soraoto_supersynth_grand_contact_trace_count"
-      "-Wl,--export=soraoto_supersynth_grand_contact_trace_value")
+      "-Wl,--export=soraoto_supersynth_output_guard_first_peak_before_limit")
     list(APPEND link_options "-Wl,--export=soraoto_supersynth_active_voice_count")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_grand_contact_voice_index_for_note")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_grand_contact_voice_value")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_grand_contact_diagnostic")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_grand_lifecycle_diagnostic")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_grand_lifecycle_test_profile_transition")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_benchmark_soundboard")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_benchmark_sympathetic")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_soundboard_diag_reset")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_soundboard_diag_sum_squares")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_soundboard_diag_peak")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_soundboard_diag_frames")
-    list(APPEND link_options "-Wl,--export=soraoto_supersynth_diagnostic_set_ablation_mask")
+    if(grand_revision5)
+      list(APPEND link_options
+        "-Wl,--export=soraoto_supersynth_grand_contact_trace_reset"
+        "-Wl,--export=soraoto_supersynth_grand_contact_trace_count"
+        "-Wl,--export=soraoto_supersynth_grand_contact_trace_value"
+        "-Wl,--export=soraoto_supersynth_grand_contact_voice_index_for_note"
+        "-Wl,--export=soraoto_supersynth_grand_contact_voice_value"
+        "-Wl,--export=soraoto_supersynth_grand_contact_diagnostic"
+        "-Wl,--export=soraoto_supersynth_grand_lifecycle_diagnostic"
+        "-Wl,--export=soraoto_supersynth_grand_lifecycle_test_profile_transition"
+        "-Wl,--export=soraoto_supersynth_benchmark_soundboard"
+        "-Wl,--export=soraoto_supersynth_benchmark_sympathetic"
+        "-Wl,--export=soraoto_supersynth_soundboard_diag_reset"
+        "-Wl,--export=soraoto_supersynth_soundboard_diag_sum_squares"
+        "-Wl,--export=soraoto_supersynth_soundboard_diag_peak"
+        "-Wl,--export=soraoto_supersynth_soundboard_diag_frames"
+        "-Wl,--export=soraoto_supersynth_diagnostic_set_ablation_mask")
+    else()
+      list(APPEND link_options
+        "-Wl,--export=soraoto_supersynth_grand_diagnostic")
+    endif()
     if(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
       list(APPEND link_options
         "-Wl,--export=soraoto_supersynth_acoustic_capture_begin_block"
@@ -291,6 +309,14 @@ function(soraoto_add_wasm_plugin group plugin)
       "${plugin_dir}/test/*.test.js")
     foreach(test_file IN LISTS plugin_tests)
       get_filename_component(test_name "${test_file}" NAME_WE)
+      # Revision 5 internals and the revision 6 key bank are tested in their own configurations.
+      if(plugin STREQUAL "super-synth")
+        if(NOT grand_revision5 AND test_name MATCHES "^(grand-contact-runtime|grand-parameter-lifecycle)$")
+          continue()
+        elseif(grand_revision5 AND test_name STREQUAL "grand-keybank-runtime")
+          continue()
+        endif()
+      endif()
       add_test(NAME "wasm.${group}.${plugin}.${test_name}"
         COMMAND "${SORAOTO_NODE_EXECUTABLE}" "${test_file}")
       set(test_environment "SORAOTO_WASM_BUILD_DIR=${CMAKE_BINARY_DIR}")

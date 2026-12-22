@@ -1,0 +1,69 @@
+"""Validate the SuperSynth grand revision 6 physical data and emit its C header."""
+import json
+import math
+from pathlib import Path
+
+SCHEMA = {
+    'string': {'length_key': 7, 'length_m': 7, 'tension_key': 6, 'tension_n': 6, 'inharmonicity_law': 4,
+               'loss_law': 2, 'damper_t60_s': 2, 'damper_last_key': None},
+    'hammer': {'key': 5, 'mass_kg': 5, 'stiffness': 5, 'exponent': 5, 'loss': None, 'midi_velocity': 6,
+               'launch_velocity_mps': 6},
+    'board': {'frequency_hz': 24, 'q': 24, 'zone_strength': (24, 3), 'output': (24, 2)},
+}
+SIGNED = {('string', 'inharmonicity_law'), ('board', 'zone_strength'), ('board', 'output')}
+ASCENDING = {'length_key', 'tension_key', 'key', 'midi_velocity', 'launch_velocity_mps'}
+
+
+def _number(value, where, signed):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f'{where} must be a finite number')
+    if not signed and value <= 0:
+        raise ValueError(f'{where} must be positive')
+    return float(value)
+
+
+def validate(data):
+    if not isinstance(data, dict) or set(data) != {'kind', 'revision', 'provenance', *SCHEMA}:
+        raise ValueError('revision 6 data has missing or unknown top-level fields')
+    if data['kind'] != 'grand_physical_v3' or type(data['revision']) is not int or data['revision'] != 6:
+        raise ValueError('revision 6 data must declare kind grand_physical_v3 and revision 6')
+    out = {}
+    for section, fields in SCHEMA.items():
+        if not isinstance(data[section], dict) or set(data[section]) != set(fields):
+            raise ValueError(f'{section} has missing or unknown fields')
+        for name, shape in fields.items():
+            value, where, signed = data[section][name], f'{section}.{name}', (section, name) in SIGNED
+            if shape is None:
+                out[section, name] = _number(value, where, signed)
+                continue
+            rows, columns = shape if isinstance(shape, tuple) else (shape, None)
+            if not isinstance(value, list) or len(value) != rows:
+                raise ValueError(f'{where} must have {rows} entries')
+            if columns is None:
+                flat = [_number(v, where, signed) for v in value]
+                if name in ASCENDING and any(b <= a for a, b in zip(flat, flat[1:])):
+                    raise ValueError(f'{where} must be strictly ascending')
+            else:
+                flat = []
+                for row in value:
+                    if not isinstance(row, list) or len(row) != columns:
+                        raise ValueError(f'{where} rows must have {columns} entries')
+                    flat.append([_number(v, where, signed) for v in row])
+            out[section, name] = flat
+    return out
+
+
+def header(path):
+    data = validate(json.loads(Path(path).read_text(encoding='utf-8')))
+    lines = ['/* Generated from grand-revision6.json. Do not edit. */', '#ifndef SORAOTO_GRAND_REVISION6_H',
+             '#define SORAOTO_GRAND_REVISION6_H']
+    for (section, name), value in data.items():
+        symbol = f'kb6_{section}_{name}'
+        if isinstance(value, float):
+            lines.append(f'static const double {symbol} = {value!r};')
+        elif isinstance(value[0], list):
+            rows = ', '.join('{' + ', '.join(map(repr, row)) + '}' for row in value)
+            lines.append(f'static const double {symbol}[{len(value)}][{len(value[0])}] = {{{rows}}};')
+        else:
+            lines.append(f'static const double {symbol}[{len(value)}] = {{{", ".join(map(repr, value))}}};')
+    return '\n'.join([*lines, '#endif', ''])

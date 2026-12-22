@@ -40,7 +40,9 @@ conflict in implementation. The model catalog and model-level requirements are s
 - `descriptor.json` and the metadata generators own tracked/generated Plugin descriptor metadata.
 - `wasm/cmake/super_synth_metadata.py` strictly validates preset profiles and generates immutable
   profile data and ID mappings in `wasm/shared/generated/super-synth_grand_profiles.h`.
-- `src/plugin.c` owns native real-time DSP and reads the active generated `GrandEngineConfig`;
+- `grand-revision6.json` owns the engine-9 physical data; `super_synth_revision6.py` validates it and
+  generates `wasm/shared/generated/super-synth_grand_revision6.h`.
+- `src/plugin.c` and `src/grand_keybank.h` own native real-time DSP;
   authored sound-tuning defaults do not remain in C or a separate fit header.
 - Runtime `soraoto.plugin.v1` must agree with its source descriptor, and runtime `soraoto.interface`
   must embed the canonical interface source byte-for-byte.
@@ -79,7 +81,17 @@ the canonical preset/catalog sources.
 
 ## 5. V9 concert-grand behavior
 
-The `concert_grand` model is a native physical piano model. Its behavior includes:
+The normative mechanics, rates, note behavior, parameter timing and physical data of `concert_grand`
+are in the [v3 amendment](physical-model-v3-amendment.md). It is a key-owned modal piano: all 88 keys
+share one bridge and soundboard, and MIDI voices own only hammers.
+
+It must also keep dampers, sustain and sostenuto, keyboard stereo radiation, controlled low bass
+without sustained buzz, finite safe output over the supported range, and no fixed-fifth or bell-like
+regression.
+
+The rest of this section, up to the paragraph on reload, applies only to the archived revision 5
+build (`SORAOTO_SUPERSYNTH_GRAND_REVISION5=ON`), except that Engine 2 keeps its stated behavior in
+every build. Its behavior includes:
 
 - dynamic hammer mass with nonlinear felt contact and velocity response;
 - traveling-wave strings with register-dependent string count, unison, inharmonicity, and damping;
@@ -297,7 +309,9 @@ DSL preset-ID roundtrip, rejection of incomplete or unknown profiles, and an in-
 test. The Salamander calibration tool must emit a validated profile and update only the selected
 preset's `engine_config` when asked to write a profile.
 
-Engine-9 note-prepared parameter and shared soundboard commit timing additionally requires the
+The key-owned engine 9 is verified as stated in the [v3 amendment](physical-model-v3-amendment.md).
+
+For the archived revision 5 build, engine-9 note-prepared parameter and shared soundboard commit timing requires the
 focused `grand-parameter-lifecycle.test.js` regression described in the SuperSynth design. It must
 verify snapshot stability, deferred/once-only shared-state clearing, requested-value round trips,
 unchanged engine-2 behavior, and the controls that remain live.

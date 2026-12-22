@@ -4,6 +4,7 @@ import json
 import math
 import pathlib
 import unittest
+import sys
 
 
 WASM_ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -18,6 +19,9 @@ PLUGIN_MODULE_SPEC = importlib.util.spec_from_file_location(
 plugin_metadata = importlib.util.module_from_spec(PLUGIN_MODULE_SPEC)
 PLUGIN_MODULE_SPEC.loader.exec_module(plugin_metadata)
 PRESETS = json.loads((WASM_ROOT / "plugins/dsp/super-synth/presets.json").read_text(encoding="utf-8"))
+
+sys.path.insert(0, str(WASM_ROOT / "cmake"))
+import super_synth_revision6  # noqa: E402
 
 
 class GrandProfileSchemaTests(unittest.TestCase):
@@ -176,6 +180,40 @@ class GrandProfileSchemaTests(unittest.TestCase):
         self.assertNotIn("state", descriptor)
         self.assertNotIn("supports_unit_data", descriptor["units"][0])
         self.assertNotIn("supports_program_data", descriptor["program_lists"][0])
+
+
+class GrandRevision6Tests(unittest.TestCase):
+    PATH = WASM_ROOT / "plugins/dsp/super-synth/grand-revision6.json"
+
+    def setUp(self):
+        self.data = json.loads(self.PATH.read_text(encoding="utf-8"))
+
+    def test_product_data_generates_the_tracked_header(self):
+        header = super_synth_revision6.header(self.PATH)
+        self.assertEqual(header, super_synth_revision6.header(self.PATH))
+        self.assertEqual(header, (WASM_ROOT / "shared/generated/super-synth_grand_revision6.h").read_text(encoding="utf-8"))
+
+    def test_every_field_is_required_and_unknown_fields_are_rejected(self):
+        for section, fields in super_synth_revision6.SCHEMA.items():
+            for field in fields:
+                broken = copy.deepcopy(self.data)
+                del broken[section][field]
+                with self.subTest(field=f"{section}.{field}"), self.assertRaises(ValueError):
+                    super_synth_revision6.validate(broken)
+        self.data["string"]["extra"] = 1
+        with self.assertRaises(ValueError):
+            super_synth_revision6.validate(self.data)
+
+    def test_bad_values_are_rejected(self):
+        cases = [("revision", 5), ("hammer.mass_kg", [0, 1, 1, 1, 1]), ("hammer.loss", float("nan")), ("hammer.loss", True),
+                 ("string.length_m", [1]), ("string.length_key", [21, 21, 52, 60, 73, 91, 108]), ("board.q", [1] * 23)]
+        for path, value in cases:
+            broken = copy.deepcopy(self.data)
+            *parents, name = path.split(".")
+            target = broken[parents[0]] if parents else broken
+            target[name] = value
+            with self.subTest(path=path, value=value), self.assertRaises(ValueError):
+                super_synth_revision6.validate(broken)
 
 
 class MetadataGeneratorCompatibilityTests(unittest.TestCase):

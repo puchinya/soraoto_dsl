@@ -8,7 +8,12 @@ function check(x,m){if(!x)throw new Error(m)}
 function rms(a,s,e){let q=0,n=0;for(let i=Math.max(0,Math.floor(s));i<Math.min(a.length,Math.floor(e));i++){q+=a[i]*a[i];n++;}return Math.sqrt(q/Math.max(1,n));}
 function deriv(a,s,e){let q=0,p=0,n=0;for(let i=Math.max(1,Math.floor(s));i<Math.min(a.length,Math.floor(e));i++){const d=a[i]-a[i-1];q+=d*d;p+=a[i]*a[i];n++;}return Math.sqrt(q/Math.max(1,n))/Math.max(1e-12,Math.sqrt(p/Math.max(1,n)));}
 function signalDiff(a,b,s=.03,e=1.2){let q=0,n=0;for(let i=Math.floor(s*SR);i<Math.min(a.length,b.length,Math.floor(e*SR));i++){const d=a[i]-b[i];q+=d*d;n++;}return Math.sqrt(q/Math.max(1,n));}
-function soundboardDiagnostics(e){
+function soundboardDiagnostics(e,L,RR){
+ if(typeof e.soraoto_supersynth_grand_diagnostic==='function'){
+  // Key-bank engine: the board keeps moving at zero mix while the shared output is bypassed.
+  const moving=e.soraoto_supersynth_grand_diagnostic(2,0)*e.soraoto_supersynth_grand_diagnostic(5,60-21);
+  return {frames:L.length,raw:{left:moving,right:moving},applied:{left:rms(L,.2*SR,L.length),right:rms(RR,.2*SR,RR.length)}};
+ }
  const required=['soraoto_supersynth_soundboard_diag_reset','soraoto_supersynth_soundboard_diag_sum_squares','soraoto_supersynth_soundboard_diag_frames'];
  for(const name of required)check(typeof e[name]==='function',`soundboard diagnostic export missing ${name}`);
  const frames=e.soraoto_supersynth_soundboard_diag_frames()>>>0;
@@ -18,10 +23,10 @@ function soundboardDiagnostics(e){
 }
 function render({pitch=60,velocity=.72,seconds=3.4,noteOff=1.0,over={},captureSoundboardDiagnostics=false}={}){
  const h=new PluginHarness(R,FILE,{sampleRate:SR,maxFrames:128});h.applyPreset('concert_grand');h.setPlain('voice_drift',0);h.setPlain('lfo1_pitch',0);for(const[k,v]of Object.entries(over))h.setPlain(k,v);
- if(captureSoundboardDiagnostics){for(const name of ['soraoto_supersynth_soundboard_diag_reset','soraoto_supersynth_soundboard_diag_sum_squares','soraoto_supersynth_soundboard_diag_frames'])check(typeof h.e[name]==='function',`soundboard diagnostic export missing ${name}`);h.e.soraoto_supersynth_soundboard_diag_reset();}
+ if(captureSoundboardDiagnostics&&typeof h.e.soraoto_supersynth_grand_diagnostic!=='function'){for(const name of ['soraoto_supersynth_soundboard_diag_reset','soraoto_supersynth_soundboard_diag_sum_squares','soraoto_supersynth_soundboard_diag_frames'])check(typeof h.e[name]==='function',`soundboard diagnostic export missing ${name}`);h.e.soraoto_supersynth_soundboard_diag_reset();}
  const guardBefore=typeof h.e.soraoto_supersynth_guard_hit_count==='function'?h.e.soraoto_supersynth_guard_hit_count():null;
  const N=Math.floor(seconds*SR),L=new Float64Array(N),RR=new Float64Array(N);let pos=0,peak=0,offSent=false;
- while(pos<N){const n=Math.min(128,N-pos),events=[];if(pos===0)events.push({kind:1,noteId:1,pitch,velocity,offset:0});if(!offSent&&noteOff!=null&&pos<=noteOff*SR&&pos+n>noteOff*SR){events.push({kind:2,noteId:1,pitch,velocity:0,offset:Math.floor(noteOff*SR-pos)});offSent=true;}const o=h.process(n,{events})[0];L.set(o[0],pos);RR.set(o[1],pos);for(let i=0;i<n;i++){check(Number.isFinite(o[0][i])&&Number.isFinite(o[1][i]),'non-finite concert grand sample');peak=Math.max(peak,Math.abs(o[0][i]),Math.abs(o[1][i]));}pos+=n;}const outputGuardHits=guardBefore===null?null:h.e.soraoto_supersynth_guard_hit_count()-guardBefore;const activeVoiceCountAtEnd=typeof h.e.soraoto_supersynth_active_voice_count==='function'?h.e.soraoto_supersynth_active_voice_count():null;const boardDiagnostics=captureSoundboardDiagnostics?soundboardDiagnostics(h.e):null;h.close();return {L,R:RR,peak,outputGuardHits,activeVoiceCountAtEnd,finite:true,boardDiagnostics};
+ while(pos<N){const n=Math.min(128,N-pos),events=[];if(pos===0)events.push({kind:1,noteId:1,pitch,velocity,offset:0});if(!offSent&&noteOff!=null&&pos<=noteOff*SR&&pos+n>noteOff*SR){events.push({kind:2,noteId:1,pitch,velocity:0,offset:Math.floor(noteOff*SR-pos)});offSent=true;}const o=h.process(n,{events})[0];L.set(o[0],pos);RR.set(o[1],pos);for(let i=0;i<n;i++){check(Number.isFinite(o[0][i])&&Number.isFinite(o[1][i]),'non-finite concert grand sample');peak=Math.max(peak,Math.abs(o[0][i]),Math.abs(o[1][i]));}pos+=n;}const outputGuardHits=guardBefore===null?null:h.e.soraoto_supersynth_guard_hit_count()-guardBefore;const activeVoiceCountAtEnd=typeof h.e.soraoto_supersynth_active_voice_count==='function'?h.e.soraoto_supersynth_active_voice_count():null;const boardDiagnostics=captureSoundboardDiagnostics?soundboardDiagnostics(h.e,L,RR):null;h.close();return {L,R:RR,peak,outputGuardHits,activeVoiceCountAtEnd,finite:true,boardDiagnostics};
 }
 if(process.env.SUPERSYNTH_HELD_RELEASE_ONLY==='1'){
 const held=render({pitch:60,velocity:.82,seconds:1.6,noteOff:null}),releaseOnly=render({pitch:60,velocity:.72,seconds:3.4,noteOff:1.0});

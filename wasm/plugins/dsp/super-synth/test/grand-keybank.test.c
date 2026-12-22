@@ -1,0 +1,44 @@
+/* Float key-bank core against the double-precision Issue #7 reference model. */
+#include "tools/issue7-v3-keybank-model.h"
+#include "../src/grand_keybank.h"
+static int failures;
+#define CHECK(name, ok, ...) do { int o_ = (ok); printf("%s %-24s ", o_ ? "PASS" : "FAIL", name); printf(__VA_ARGS__); puts(""); if (!o_) ++failures; } while (0)
+static double kb_energy(void) { double E = 0, fs = kb.fs;
+  for (int i = 0; i < KB_KEYS; ++i) { KbKey *k = &kb_k[i]; KbContact *c = k->slot >= 0 ? &kb_c[k->slot] : 0; int j = 0;
+    for (int l = k->first; l < k->first + k->lanes; ++l) for (int g = kb_s[l].g0; g < kb_s[l].g0 + kb_s[l].live; ++g, ++j) for (int n = 0; n < 4; ++n) { if (kb_c1[g][n] == 0) continue;
+      double q = kb_q[g][n], v = kb_v[g][n], ka = 4.0 * kb_c2[g][n] / kb_c1[g][n], s = sqrt(kb_C[g][n] / 2 * ka); if (c) { q /= c->cq[j][n]; v /= c->cv[j][n]; }
+      E += .5 * kb_s[l].mdt / fs * (v * v / s / s + ka * q * q / s / s / 4); }
+    double yv = kb_dot(k->w, kb.vz); E += .5 * k->lift_m / fs * yv * yv;
+    if (c) { E += .5 * c->hm * c->hv * c->hv + (c->hd > 0 ? c->K * pow(c->hd, c->p + 1) / (c->p + 1) : 0); } }
+  for (int j = 0; j < KB_BOARD; ++j) E += .5 * (kb.bv[j] * kb.bv[j] + 2.0 * kb.c2[j] / kb.c1[j] * kb.bq[j] * kb.bq[j]);
+  return E + kb_lift_energy(); }
+static void compare(double fs) { static const int n[] = {21, 30, 47, 60, 71, 72, 88, 96, 108}; double worst = 0, soft = 0; int at = 0;
+  for (int i = 0; i < 9; ++i) { kb_init(fs, 0); Piano *p = calloc(1, sizeof *p); piano_init(p, fs, 1, 21, 108, 3); p->tol = 1e-9;
+    for (int s = 0; s < p->ns; ++s) string_coeffs(p, &p->s[s], 0, p->s[s].key != n[i] - 21, 1);
+    strike(p, n[i], 4); kb_strike(n[i], 4, 1); double e = 0, r = 0, e2 = 0, r2 = 0; int N = (int)(fs * .25);
+    for (int t = 0; t < N; ++t) { if (!piano_step(p) || !kb_tick()) { ++failures; break; } double a = 0; for (int j = 0; j < NBOARD; ++j) a += g_prof.out[j][0] * p->b[j].v; double d = a - kb.outL; e += d * d; r += a * a; if (t > N / 2) { e2 += d * d; r2 += a * a; } }
+    double x = sqrt(e / r), y = sqrt(e2 / r2); if (x > worst) { worst = x; at = n[i]; } if (y > soft) soft = y; free(p->s); free(p); }
+  CHECK("reference match", worst < .003, "fs=%.0f error/signal=%.2e (MIDI %d), second half=%.2e", fs, worst, at, soft); }
+static void energy_run(double fs) { kb_init(fs, 1); double in = 0, rise = 0; unsigned rng = 1; int steps = (int)(fs * 1.2);
+  for (int t = 0; t < steps; ++t) { double e0 = kb_energy(), work = 0;
+    if (t % 1500 == 0 && t < 40000) { rng = rng * 1664525 + 1013904223; int m = 21 + (rng >> 20) % 88; KbKey *k = &kb_k[m-21]; double old = 0; if (k->slot >= 0) { KbContact *c = &kb_c[k->slot]; old = .5 * c->hm * c->hv * c->hv + (c->hd > 0 ? c->K * pow(c->hd, c->p + 1) / (c->p + 1) : 0); }
+      kb_strike(m, 5, 1); KbContact *c = &kb_c[k->slot]; work = .5 * c->hm * c->hv * c->hv; in += work; work -= old; }
+    if (t == 41000) for (int m = 50; m < 82; ++m) { KbKey *k = &kb_k[m-21]; if (k->slot >= 0) continue; double b = kb_energy(); kb_strike(m, 6, 1); double w = .5 * kb_c[k->slot].hm * 36; in += w; work += w; if (kb_energy() - b - w > rise) rise = kb_energy() - b - w; }
+    if (t == 9000 || t == 30000) for (int i = 0; i < KB_KEYS; ++i) kb_set_key(i, 1, kb_k[i].struck);
+    if (t == 20000 || t == 45000) for (int i = 0; i < KB_KEYS; ++i) kb_set_key(i, 0, 0);
+    if (t == 25000) kb_set_global(.4, .5, KB_B_REFERENCE * 3, .3, .72); if (t == 28000) kb_set_global(0, 1, 0, 1, .2); if (t == 33000) kb_set_global(0, 1, KB_B_REFERENCE, 1, .9);
+    double mid = kb_energy(); if (mid - e0 - work > rise) rise = mid - e0 - work;
+    if (!kb_tick()) { ++failures; break; } double e1 = kb_energy(); if (e1 - mid > rise) rise = e1 - mid; }
+  CHECK("energy", rise <= 2e-5 * in && !kb.faults, "fs=%.0f largest rise=%.2e J of %.3f J injected (limit %.1e), outer=%d, left=%.2e", fs, rise, in, 2e-5 * in, kb.outer_max, kb_energy()); }
+static void tuning(double fs) { double worst = 0; int at = 0; for (int m = 21; m <= 100; m += 1) { kb_init(fs, 1); kb_strike(m, 1, 1);
+    /* phase of the fundamental's output over time, unison in phase */ kb.unison = kb_k[m-21].unison = 0; kb_build(m - 21, 0); /* bass: wait for the board's own transient */ int bass = m < 60, N = (int)(fs * (bass ? 1.6 : 1.0)), W = (int)(fs * (bass ? .5 : .3)), t0 = (int)(fs * (bass ? .5 : .2)), t1 = N - W; double f = midi_hz(m), c0 = 0, s0 = 0, c1 = 0, s1 = 0;
+    if (kb_k[m-21].slot >= 0) { while (kb_k[m-21].slot >= 0) kb_tick(); kb_build(m - 21, 0); }
+    for (int t = 0; t < N; ++t) { kb_tick(); double a = 2 * PI * f / fs * t; double y = kb.outL; if (t >= t0 && t < t0 + W) { double h = .5 - .5 * cos(2 * PI * (t - t0) / W); c0 += h * y * cos(a); s0 -= h * y * sin(a); } if (t >= t1) { double h = .5 - .5 * cos(2 * PI * (t - t1) / W); c1 += h * y * cos(a); s1 -= h * y * sin(a); } }
+    double d = atan2(s1, c1) - atan2(s0, c0); d -= 2 * PI * floor(d / (2 * PI) + .5); double cents = 1200 / log(2) * d / (2 * PI * f * (t1 - t0) / fs); if (getenv("KB_VERBOSE")) printf("%d:%.2f ", m, cents); if (fabs(cents) > worst) { worst = fabs(cents); at = m; } }
+  CHECK("coupled tuning", worst < .1, "fs=%.0f worst=%.3f cents at MIDI %d", fs, worst, at); }
+int main(int argc, char **argv) {
+  static const char *names[] = {"compare", "energy", "tuning"}; static void (*const run[])(double) = {compare, energy_run, tuning}; int ran = 0;
+  if (!profile_load("../docs/design/plugins/dsp/super-synth/physical-model-v3-rev6-fit.txt") && !(getenv("KEYBANK_PROFILE") && profile_load(getenv("KEYBANK_PROFILE")))) { fprintf(stderr, "missing fitted profile\n"); return 2; }
+  for (int i = 0; i < 3; ++i) for (int r = 44100; r <= 48000; r += 3900) if ((argc < 2 || !strcmp(argv[1], names[i])) && (argc < 3 || atoi(argv[2]) == r)) { run[i](r); ++ran; }
+  if (!ran) return 64;
+  printf("%s failures=%d\n", failures ? "FAIL" : "PASS", failures); return failures != 0; }
