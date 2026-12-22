@@ -21,7 +21,7 @@ project {
 
   track RightHand {
     instrument: piano
-    gain: -7db
+    gain: 0db
     notes {
       voice V1 {
         !0.58: @4: e4 @8: a4 @8: b4 @4: c5 @4: c5
@@ -125,7 +125,7 @@ project {
 
   track LeftHand {
     instrument: piano
-    gain: -10db
+    gain: -3db
     notes {
       voice V1 {
         !0.48: @4_ @4: a1 @4: [a3 c4 e4] @4: [a3 c4 e4] @4: d2 @4:
@@ -182,6 +182,6 @@ project {
 
   master {
     effects { Compressor { threshold: -12db ratio: 1.45 attack: 18ms release: 170ms } Limiter { ceiling: -1db } }
-    gain: -2db
+    gain: 3db
   }
 }

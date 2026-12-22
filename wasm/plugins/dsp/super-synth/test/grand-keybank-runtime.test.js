@@ -54,6 +54,11 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
   const bad=[];let least=99;for(let key=78;key<=108;key+=2){let last=-999;for(const v of [31,45,61,77,93,109,124]){const p=new Piano(),o=p.run(.25,[on(1,key,v/127)]);p.close();const x=20*Math.log10(Math.hypot(rms(o[0]),rms(o[1])));if(x<=last)bad.push(`${key}@${v}`);least=Math.min(least,x-last);last=x;}}
   check('treble level rises with velocity',!bad.length,`smallest step ${least.toFixed(1)} dB ${bad.join(' ')}`);
 }
+{ // no key may drop out between its neighbours, in stereo or in mono
+  const st=[],mo=[];for(let key=55;key<=96;key++){const p=new Piano(),o=p.run(.5,[on(1,key,.6)]);p.close();const m=o[0].map((x,i)=>x+o[1][i]);st.push(10*Math.log10(rms(o[0])**2+rms(o[1])**2));mo.push(20*Math.log10(rms(m)*Math.SQRT1_2));}
+  const dip=a=>{let w=[0,0];for(let i=3;i<a.length-3;i++){const d=(a[i-3]+a[i-2]+a[i+2]+a[i+3])/4-a[i];if(d>w[0])w=[d,55+i];}return w;},s=dip(st),m=dip(mo);
+  check('keys are even in level',s[0]<2.5&&m[0]<5,`deepest dip ${s[0].toFixed(1)} dB at MIDI ${s[1]}, mono ${m[0].toFixed(1)} dB at MIDI ${m[1]}`);
+}
 { // fundamental of every key, measured directly: strongest frequency within 40 cents of the note, 0.1-1.1 s
   let worst=0,at=0;for(let key=21;key<=108;key++){const p=new Piano(),o=p.run(1.1,[on(1,key,.6)]);p.close();const f=440*2**((key-69)/12),n=48000;
     const power=c=>{const w=2*Math.PI*f*2**(c/1200)/48000,k=2*Math.cos(w);let e=0;for(const x of o){let a=0,b=0;for(let i=0;i<n;i++){const y=x[4800+i]*(.5-.5*Math.cos(2*Math.PI*i/n))+k*a-b;b=a;a=y;}e+=a*a+b*b-k*a*b;}return e;};

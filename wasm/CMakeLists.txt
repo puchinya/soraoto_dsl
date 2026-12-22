@@ -200,6 +200,7 @@ if(BUILD_TESTING)
       -lm -o "${grand_keybank_test}"
     DEPENDS
       wasm_plugin_metadata
+      "${CMAKE_CURRENT_SOURCE_DIR}/shared/generated/super-synth_grand_revision6.h"
       "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/src/grand_keybank.h"
       "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/tools/issue7-v3-keybank-model.h"
       "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/grand-keybank.test.c"

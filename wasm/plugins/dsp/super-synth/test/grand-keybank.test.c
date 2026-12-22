@@ -12,12 +12,15 @@ static double kb_energy(void) { double E = 0, fs = kb.fs;
     if (c) { E += .5 * c->hm * c->hv * c->hv + (c->hd > 0 ? c->K * pow(c->hd, c->p + 1) / (c->p + 1) : 0); } }
   for (int j = 0; j < KB_BOARD; ++j) E += .5 * (kb.bv[j] * kb.bv[j] + 2.0 * kb.c2[j] / kb.c1[j] * kb.bq[j] * kb.bq[j]);
   return E + kb_lift_energy(); }
+/* Both output channels together, and the board motion itself: one channel alone also measures how far its weights cancel. */
 static void compare(double fs) { static const int n[] = {21, 30, 47, 60, 71, 72, 88, 96, 108}; double worst = 0, soft = 0; int at = 0;
   for (int i = 0; i < 9; ++i) { kb_init(fs, 0); Piano *p = calloc(1, sizeof *p); piano_init(p, fs, 1, 21, 108, 3); p->tol = 1e-9;
     for (int s = 0; s < p->ns; ++s) string_coeffs(p, &p->s[s], 0, p->s[s].key != n[i] - 21, 1);
-    strike(p, n[i], 4); kb_strike(n[i], 4, 1); double e = 0, r = 0, e2 = 0, r2 = 0; int N = (int)(fs * .25);
-    for (int t = 0; t < N; ++t) { if (!piano_step(p) || !kb_tick()) { ++failures; break; } double a = 0; for (int j = 0; j < NBOARD; ++j) a += g_prof.out[j][0] * p->b[j].v; double d = a - kb.outL; e += d * d; r += a * a; if (t > N / 2) { e2 += d * d; r2 += a * a; } }
-    double x = sqrt(e / r), y = sqrt(e2 / r2); if (x > worst) { worst = x; at = n[i]; } if (y > soft) soft = y; free(p->s); free(p); }
+    strike(p, n[i], 4); kb_strike(n[i], 4, 1); double e = 0, r = 0, e2 = 0, r2 = 0, em = 0, rm = 0; int N = (int)(fs * .25);
+    for (int t = 0; t < N; ++t) { if (!piano_step(p) || !kb_tick()) { ++failures; break; } double a = 0, b = 0;
+      for (int j = 0; j < NBOARD; ++j) { double v = p->b[j].v, d = v - kb.bv[j]; a += g_prof.out[j][0] * v; b += g_prof.out[j][1] * v; em += d * d; rm += v * v; }
+      double d = (a - kb.outL) * (a - kb.outL) + (b - kb.outR) * (b - kb.outR), s = a * a + b * b; e += d; r += s; if (t > N / 2) { e2 += d; r2 += s; } }
+    double x = fmax(sqrt(e / r), sqrt(em / rm)), y = sqrt(e2 / r2); if (x > worst) { worst = x; at = n[i]; } if (y > soft) soft = y; free(p->s); free(p); }
   CHECK("reference match", worst < .003, "fs=%.0f error/signal=%.2e (MIDI %d), second half=%.2e", fs, worst, at, soft); }
 static void energy_run(double fs) { kb_init(fs, 1); double in = 0, rise = 0; unsigned rng = 1; int steps = (int)(fs * 1.2);
   for (int t = 0; t < steps; ++t) { double e0 = kb_energy(), work = 0;

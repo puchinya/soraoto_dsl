@@ -59,7 +59,7 @@ Almost all engine-9 sound comes from the shared board. Per-note expression, enve
 - `wasm/plugins/dsp/super-synth/grand-revision6.json` owns the physical data in SI units. `wasm/cmake/super_synth_revision6.py` rejects missing, unknown, nonfinite, wrongly sized or misordered fields and generates `wasm/shared/generated/super-synth_grand_revision6.h`.
 - Values fitted to Salamander Grand Piano V3 describe the recorded sound, including microphones and room. They are not measurements of the instrument.
 - Launch speed is interpolated logarithmically over MIDI velocity. The points for velocities 1 and 127 are engineering extrapolations.
-- The fitted output is scaled by 0.3 to keep the earlier product loudness and leave headroom for chords.
+- The fitted output is scaled by 0.38 to keep the earlier product loudness and leave headroom for chords.
 - The `engine_config` revision 5 blocks in `presets.json` are archived data. Engine 9 does not use them for its mechanics.
 
 ## Revision 5 build

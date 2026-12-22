@@ -254,7 +254,7 @@ What remains is mostly the string recurrence. A form with two states and four co
 
 Choices made during implementation:
 
-- The fitted output is scaled by 0.3. At gain 1 single notes reached full scale; the scaled C4 peaks at -14.5 dBFS at velocity 0.9, near the earlier product.
+- The fitted output is scaled by 0.38 (0.3 before the output weights were refitted, which made the board output quieter). C4 at MIDI velocity 100 peaks at -15.2 dBFS; a ten-note chord at velocity 127 peaks at -2.6 dBFS.
 - Longitudinal sound is omitted, because the preset gain for it is fixed at zero.
 - Hardness scales felt stiffness by `16^(value-0.3719)`, and the noise level is an engineering choice.
 
@@ -264,14 +264,14 @@ The first runtime damped every partial at one rate. Released notes then died too
 
 Level relative to the held tone, C4 at MIDI velocity 91:
 
-| Time after release | Recording | Uniform damper | Finite-width felt |
+| Time after release | Recording | Uniform damper | Finite-width felt, refitted output |
 | :--- | ---: | ---: | ---: |
 | 0.10–0.35 s | -29 dB | -36 dB | -27 dB |
-| 0.35–0.60 s | -42 dB | -63 dB | -40 dB |
-| 0.60–1.00 s | -47 dB | -63 dB | -49 dB |
-| 1.00–1.60 s | -54 dB | -67 dB | -66 dB |
+| 0.35–0.60 s | -42 dB | -63 dB | -36 dB |
+| 0.60–1.00 s | -47 dB | -63 dB | -45 dB |
+| 1.00–1.60 s | -54 dB | -67 dB | -62 dB |
 
-Over 23 keys (MIDI 21–87) the mean error of the built plugin is 7.3 dB, and 4.3 dB in the first window. During the scan, notes kept out of the fit scored no worse than the others. Above about MIDI 66 the recorded sound after 0.35 s stays up to 30 dB louder than the model. It is very quiet there and may be room sound or noise, which the string model does not contain, so it was not fitted.
+Over 23 keys (MIDI 21–87) the mean error of the built plugin is 7.2 dB, and 4.4 dB in the first window. During the scan, notes kept out of the fit scored no worse than the others. Above about MIDI 66 the recorded sound after 0.35 s stays up to 30 dB louder than the model. It is very quiet there and may be room sound or noise, which the string model does not contain, so it was not fitted.
 
 A released key now keeps all its modes until they are inaudible, 0.3–2.7 s, instead of a fixed 0.6 s.
 
@@ -283,16 +283,29 @@ A released key now keeps all its modes until they are inaudible, 0.3–2.7 s, in
 
 | MIDI velocity | Octave-band error | Spectral centroid error |
 | ---: | ---: | ---: |
-| 40 | 2.5 dB | 0.19 octave |
-| 77 | 2.3 dB | 0.14 octave |
-| 109 | 2.4 dB | 0.13 octave |
+| 40 | 1.6 dB | 0.17 octave |
+| 77 | 1.7 dB | 0.13 octave |
+| 109 | 2.0 dB | 0.15 octave |
 
 The first run showed a fault: for several keys between MIDI 92 and 102 a harder strike was quieter, by up to 6 dB from velocity 45 to 77 at MIDI 98. The hammer pulse cancelled the fundamental there. The recordings show no such dip. One felt loss for all keys could not remove it, so the loss is now stored per key, and the two highest hammer entries were refitted to the recorded level and first three octave bands of 17 keys at six velocities. On four other velocities the combined error fell from 5.70 to 4.12. The level now rises with velocity on every key tested. With masses held at 3 g or more a small dip remained, so the lighter effective masses were kept.
 
+#### Even level between keys: output weights refitted
+
+MIDI 78 sounded about 8 dB quieter than its neighbours. Its fundamental (740 Hz) lies on a board mode that takes much energy from the string but had small output weights, and the next mode cancelled it in the left channel. The 48 output weights (24 modes, two channels) were refitted. They only map board motion to the output, so strings, tuning, contact and passivity are unchanged.
+
+The targets were the recorded octave-band levels of 30 keys at three velocities, as sum, mid and side signals; the fundamental level interpolated between recorded keys for the 58 keys without a recording; the recorded release levels at 23 keys; and a floor on the C4 brightness change with velocity. With ten recorded keys left out of the fit, their error fell from 3.54 to 3.32 dB, so part of the improvement in the table above is specific to the fitted keys. The shipped weights use all keys.
+
+MIDI 78 is now within 1 dB of its neighbours. `grand-keybank-runtime` limits how far any key from MIDI 58 to 93 may fall below its neighbours: 2.5 dB in stereo and 5 dB in mono. The previous build fails it with 5.1 dB and 6.3 dB; the new one measures 2.3 dB and 2.7 dB.
+
+The float-against-double comparison now uses both output channels together and the motion of all 24 board modes, with the same 3e-3 limit. It used the left channel alone, where the new weights cancel more at MIDI 108, so the ratio rose from 2.77e-3 to 4.10e-3 although the board-motion error is unchanged at every key (at most 2.03e-3). Its executable was also not rebuilt when the generated data changed; that dependency is fixed.
+
+#### Loudness
+
+Integrated loudness (ITU-R BS.1770 weighting and gating) was computed from the first 80 s of the four solo piano songs of the web player. At 0 dB track gain the plugin gives -23.7 to -28.5 LUFS with sample peaks of -5.5 to -11.3 dBFS. The songs themselves attenuated it by 9 and 12 dB, to -33 to -39 LUFS. Their track and master gains were raised by 12 dB in total with the balance between hands unchanged. They now measure -21.6 to -26.4 LUFS, with peaks at or below -3.5 dBFS before the player's master processing. These measurements use the starting tempo throughout and leave out the player's compressor and limiter.
+
 Known differences that remain:
 
-- MIDI 78 is about 8 dB quieter than its neighbours and its upper octaves are 12–14 dB too strong relative to its fundamental.
-- Above about MIDI 98 notes decay faster than recorded, and the top keys are about 8 dB too quiet over the first half second.
+- Above about MIDI 98 notes decay faster than recorded, and the top keys are about 5 dB too quiet over the first half second.
 - From MIDI 84 up, level rises 14–26 dB from velocity 40 to 109; the recordings rise 11–18 dB.
 - The recorded piano has stretched tuning (about -24 cents in the lowest octave, +42 cents at MIDI 108). The plugin keeps equal-tempered fundamentals, as specified.
 
@@ -300,7 +313,7 @@ Known differences that remain:
 
 All 1,408 cells (88 keys, 16 velocities) ran in four parallel shards with `verify-supersynth-v9-production-lifecycle.cjs`. There were no nonfinite samples, silent attacks, peaks at 0 dBFS, guard hits, stuck voices or missing note-offs.
 
-The tool still reports FAIL, from its pitch checks only: 138 readings out of tolerance and 25 invalid, at MIDI 24, 30, 31 and from 91 up (counts include cells run twice at shard edges). Its harmonic-comb estimator picks a wrong fit there. At MIDI 30 it reports +40 cents although its own first eight partials each imply 46.27-46.34 Hz, close to the note's 46.25 Hz. Its limits and code were not changed. `grand-keybank-runtime` now measures the fundamental of all 88 keys directly in the built plugin: the worst error is 1.4 cents.
+The tool still reports FAIL, from its pitch checks only: 128 readings out of tolerance and 19 invalid, at MIDI 24, 30, 31 and from 91 up (counts include cells run twice at shard edges). Its harmonic-comb estimator picks a wrong fit there. At MIDI 30 it reports +40 cents although its own first eight partials each imply 46.27-46.34 Hz, close to the note's 46.25 Hz. Its limits and code were not changed. `grand-keybank-runtime` now measures the fundamental of all 88 keys directly in the built plugin: the worst error is 1.4 cents.
 
 In the web player a Chopin waltz played for 22 s at 48 kHz without an audio underrun. Underruns (about 18 events, 0.1 s) occur within a second after Play is pressed, during plugin creation, before the song's start time is chosen. Creating the plugin takes 34 ms, against 27 ms for revision 5.
 
