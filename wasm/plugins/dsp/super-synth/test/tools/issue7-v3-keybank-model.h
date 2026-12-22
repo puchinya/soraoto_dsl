@@ -1,0 +1,266 @@
+/* Issue #7 v3 final design candidate: key-owned modal string bank.
+ * Diagnostic reference model (double precision). Not production code.
+ * All physical values are provisional SI engineering values, not measurements
+ * of the calibration instrument. */
+#ifndef ISSUE7_V3_KEYBANK_MODEL_H
+#define ISSUE7_V3_KEYBANK_MODEL_H
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define PI 3.14159265358979323846
+#define KEYS 88
+#define NBOARD 24
+#define NMAX 760
+#define REST_MODES 2
+
+static double clampd(double x, double a, double b) { return x < a ? a : x > b ? b : x; }
+static double midi_hz(double p) { return 440.0 * exp2((p - 69.0) / 12.0); }
+static double table(const double *x, const double *y, int n, double v, int logy) {
+    if (v <= x[0]) return y[0];
+    for (int i = 1; i < n; ++i) if (v <= x[i]) {
+        double t = (v - x[i-1]) / (x[i] - x[i-1]);
+        return logy ? exp(log(y[i-1]) + t * (log(y[i]) - log(y[i-1]))) : y[i-1] + t * (y[i] - y[i-1]);
+    }
+    return y[n-1];
+}
+/* Speaking length (m) and tension (N). */
+static double key_length(double m) {
+    static const double x[] = {21, 40, 52, 60, 73, 91, 108}, y[] = {1.95, 1.35, 0.95, 0.62, 0.326, 0.124, 0.052};
+    return table(x, y, 7, m, 1);
+}
+static double key_tension(double m) {
+    static const double x[] = {21, 40, 52, 60, 73, 108}, y[] = {1500, 900, 780, 720, 684, 650};
+    return table(x, y, 6, m, 1);
+}
+/* Two-asymptote inharmonicity law. */
+static double key_b(double m) { return exp(9.256e-2 * m - 13.64) + exp(-8.465e-2 * m - 5.82); }
+static int key_lanes(int m) { return m < 36 ? 1 : m < 48 ? 2 : 3; }
+static void key_zone(int m, double w[3]) {
+    double k = (m - 21) / 87.0;
+    w[0] = 1 - clampd(k / 0.5, 0, 1); w[2] = clampd((k - 0.5) / 0.5, 0, 1); w[1] = 1 - w[0] - w[2];
+}
+static double sigma_string(double f, double damp) {
+    double w = 2 * PI * f;
+    return (0.35 + 4.5e-9 * w * w) * (1 + 4 * damp);
+}
+static double sigma_damper(int m) { return m >= 89 ? 0.0 : 6.908 / (0.5 - 0.35 * (m - 21) / 68.0); }
+
+/* Exact damped pole -> passive midpoint K/m, D/m. */
+static void pole_map(double f, double sigma, double fs, double *k, double *d) {
+    double w = 2 * PI * f, wd = sqrt(fmax(w * w - sigma * sigma, 0)), r = exp(-sigma / fs);
+    double re = r * cos(wd / fs), im = r * sin(wd / fs);
+    double den = (re + 1) * (re + 1) + im * im;
+    double sr = 2 * fs * (re * re + im * im - 1) / den, si = 2 * fs * (2 * im) / den;
+    *k = sr * sr + si * si; *d = -2 * sr;
+}
+typedef struct {
+    int key, lane, n, active, sub, damper; /* active: all n modes released; sub: local substeps */
+    double f1, B, mu, L, T, m, xh, w[3], share, damp;
+    double Mres, KL;          /* omitted-mode inertia, static lift stiffness T/L */
+    /* q: modal displacement relative to the bridge lift; v: absolute modal velocity p/m. */
+    double q[NMAX], v[NMAX], e[NMAX], f[NMAX], a[NMAX], k[NMAX], d[NMAX], r[NMAX], phi[NMAX];
+    double q0[NMAX], v0[NMAX], slope;
+} String;
+typedef struct { double f, k, d, a, c[3], q, v, vm; } BMode;
+typedef struct { int on, key; double x, v, m, K, p, loss, d0, F; } Hammer;
+typedef struct {
+    double fs, dt, fc; int ns; String *s; BMode b[NBOARD]; Hammer h[32];
+    double loss_total, work_total, tol; int max_iter, max_outer; double max_res;
+} Piano;
+
+static const double YC = 5.0e-4; /* provisional mean bridge mobility, s/kg */
+static void board_init(Piano *p, double size) {
+    double f[NBOARD];
+    for (int j = 0; j < NBOARD; ++j)
+        f[j] = j < 16 ? 55 + 50 * j + 15 * sin(2.399963 * j) : 1000 * pow(16.0, (j - 16) / 7.0);
+    for (int j = 0; j < NBOARD; ++j) {
+        double df = j == 0 ? f[1] - f[0] : j == NBOARD - 1 ? (f[j] - f[j-1]) : 0.5 * (f[j+1] - f[j-1]);
+        double q = j < 16 ? 20.0 : 2.0, sh[3], nn = 0;
+        for (int z = 0; z < 3; ++z) { sh[z] = cos((z + 0.5) * PI * (j % 3) / 3.0 + 0.35 * j) + 0.25; nn += sh[z] * sh[z] / 3; }
+        BMode *b = &p->b[j];
+        b->f = f[j] * size;
+        pole_map(b->f, PI * b->f / q, p->fs, &b->k, &b->d);
+        for (int z = 0; z < 3; ++z) b->c[z] = sh[z] / sqrt(nn) * sqrt(4 * YC * df);
+        b->a = 2 / p->dt + b->d + p->dt * b->k / 2;
+    }
+}
+static int string_modes(const String *s) { return s->active ? s->n : (s->n < REST_MODES ? s->n : REST_MODES); }
+/* Coefficients at rate sub*fs. Switching sub maps q so every modal energy is unchanged. */
+static void string_coeffs(Piano *p, String *s, double damp, int damper, int sub) {
+    double fs = p->fs * sub, dt = 1 / fs; int live = string_modes(s);
+    s->slope = 0; s->damp = damp; s->damper = damper;
+    for (int i = 0; i < s->n; ++i) {
+        double km, dm, x = PI * s->f[i] / fs, ko = s->k[i];
+        pole_map(s->f[i], sigma_string(s->f[i], damp), fs, &km, &dm);
+        if (damper) dm += 2 * sigma_damper(s->key + 21) / (cos(x) * cos(x)); /* K fixed, D >= 0 */
+        s->k[i] = s->m * km; s->d[i] = s->m * dm; s->a[i] = 2 * s->m / dt + s->d[i] + dt * s->k[i] / 2;
+        if (ko > 0 && s->sub != sub) s->q[i] *= sqrt(ko / s->k[i]);
+        int n = i + 1;                                   /* both ports are residue matched */
+        s->phi[i] = sin(n * PI * s->xh) / cos(x);
+        s->r[i] = ((n & 1) ? 2 : -2) / (n * PI) * x / sin(x);
+        if (i < live) s->slope += s->r[i] * s->r[i] * s->k[i] * dt / 2 * (1 - s->k[i] * dt / 2 / s->a[i]);
+    }
+    s->sub = sub;
+}
+/* bmode: 0 => B=0, 1 => nominal law, 2 => legal maximum snapshot (1/0.06597). */
+static void piano_init(Piano *p, double fs, int bmode, int lo, int hi, int lanes_max) {
+    static const double off[3] = {0, 1, -0.84}, soff[3] = {0, 1, -0.82};
+    memset(p, 0, sizeof *p);
+    p->tol = 1e-13; p->fs = fs; p->dt = 1 / fs; p->fc = fmin(20000.0, 0.45 * fs);
+    p->s = calloc(222, sizeof(String));
+    for (int m = lo; m <= hi; ++m) for (int l = 0; l < key_lanes(m) && l < lanes_max; ++l) {
+        String *s = &p->s[p->ns++]; double key = (m - 21) / 87.0, uni = clampd((m - 29) / 43.0, 0, 1);
+        s->key = m - 21; s->lane = l; s->L = key_length(m); s->T = key_tension(m);
+        s->f1 = midi_hz(m + off[l] * (0.045 + 1.02 * uni) * (0.68 + 0.46 * key) / 100);
+        s->B = bmode == 0 ? 0 : key_b(m) * (bmode == 2 ? 1 / 0.06597007256584347 : 1);
+        s->xh = clampd(0.15905 - 0.05 * key + (0.0022 + 0.0065 * uni) * soff[l], 0.07, 0.175);
+        double c = 2 * s->L * s->f1 / sqrt(1 + s->B);
+        s->mu = s->T / (c * c); s->m = s->mu * s->L / 2; s->KL = s->T / s->L;
+        int nl = key_lanes(m) < lanes_max ? key_lanes(m) : lanes_max;
+        s->share = 1.0 / nl;
+        key_zone(m, s->w);
+        for (int n = 1; ; ++n) {
+            double f = n * s->f1 * sqrt((1 + s->B * n * n) / (1 + s->B));
+            if (!(f < p->fc)) break;
+            if (s->n >= NMAX) { fprintf(stderr, "NMAX\n"); exit(2); }
+            s->f[s->n++] = f;
+        }
+        s->Mres = s->mu * s->L / 3;
+        for (int n = 1; n <= s->n; ++n) s->Mres -= s->m * 4 / (n * n * PI * PI);
+        /* keep the omitted-mode reactance at the band edge after bilinear warping */
+        s->Mres = fmax(0, s->Mres) * (PI * p->fc / fs) / tan(PI * p->fc / fs);
+        string_coeffs(p, s, 0, 0, 1);
+    }
+    board_init(p, 0.88 + 0.24 * 0.72);
+}
+static void zone_state(const Piano *p, double vz[3], double xz[3]) {
+    for (int z = 0; z < 3; ++z) { vz[z] = xz[z] = 0;
+        for (int j = 0; j < NBOARD; ++j) { vz[z] += p->b[j].c[z] * p->b[j].v; xz[z] += p->b[j].c[z] * p->b[j].q; } }
+}
+static double dot3(const double *a, const double *b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+static double felt_U(const Hammer *h, double d) { return d > 0 ? h->K * pow(d, h->p + 1) / (h->p + 1) : 0; }
+static double energy(const Piano *p) {
+    double E = 0, vz[3], xz[3]; zone_state(p, vz, xz);
+    for (int j = 0; j < NBOARD; ++j) E += 0.5 * (p->b[j].v * p->b[j].v + p->b[j].k * p->b[j].q * p->b[j].q);
+    for (int i = 0; i < p->ns; ++i) { const String *s = &p->s[i]; double yv = dot3(s->w, vz), yx = dot3(s->w, xz);
+        E += 0.5 * s->Mres * yv * yv + 0.5 * s->KL * yx * yx;
+        for (int n = 0; n < string_modes(s); ++n)
+            E += 0.5 * s->m * s->v[n] * s->v[n] + 0.5 * s->k[n] * s->q[n] * s->q[n];
+    }
+    for (int i = 0; i < 32; ++i) if (p->h[i].on) E += 0.5 * p->h[i].m * p->h[i].v * p->h[i].v + felt_U(&p->h[i], p->h[i].d0);
+    return E;
+}
+static int solve3(double A[3][3], double *b) {
+    for (int i = 0; i < 3; ++i) { int pv = i;
+        for (int r = i + 1; r < 3; ++r) if (fabs(A[r][i]) > fabs(A[pv][i])) pv = r;
+        if (!(fabs(A[pv][i]) > 1e-300)) return 0;
+        for (int c = 0; c < 3; ++c) { double t = A[i][c]; A[i][c] = A[pv][c]; A[pv][c] = t; }
+        double t = b[i]; b[i] = b[pv]; b[pv] = t;
+        for (int r = i + 1; r < 3; ++r) { double g = A[r][i] / A[i][i]; b[r] -= g * b[i];
+            for (int c = i; c < 3; ++c) A[r][c] -= g * A[i][c]; } }
+    for (int i = 2; i >= 0; --i) { for (int c = i + 1; c < 3; ++c) b[i] -= A[i][c] * b[c]; b[i] /= A[i][i]; }
+    return 1;
+}
+/* v2 law: secant of U times bounded passive loss factor. Returns F and dF/dr. */
+static double contact_force(const Hammer *h, double r, double dt, double *dF) {
+    double d1 = h->d0 + dt * r, G, dG;
+    double f1 = d1 > 0 ? h->K * pow(d1, h->p) : 0, f0 = h->d0 > 0 ? h->K * pow(h->d0, h->p) : 0;
+    double g1 = d1 > 0 ? h->K * h->p * pow(d1, h->p - 1) : 0, big = fmax(fabs(d1), fabs(h->d0));
+    if (fabs(d1 - h->d0) > 1e-5 * big) { G = (felt_U(h, d1) - felt_U(h, h->d0)) / (d1 - h->d0); dG = (f1 - G) / (d1 - h->d0); }
+    else { G = 0.5 * (f0 + f1); dG = 0.5 * g1; }
+    double lf = clampd(1 + h->loss * r, 0, 1.8), dl = (lf > 0 && lf < 1.8) ? h->loss : 0;
+    *dF = dt * dG * lf + G * dl;
+    return G * lf;
+}
+static int contact_substeps(int midi) { return midi < 48 ? 1 : midi < 72 ? 2 : 4; }
+/* Advance one key from its saved state with a constant bridge velocity V over the
+ * core step. Returns mean bridge force; h may be NULL. commit accumulates loss. */
+static int key_step(Piano *p, String **ls, int nl, Hammer *h, double y, double *Rm, int commit) {
+    int sub = ls[0]->sub; double dt = p->dt / sub; *Rm = 0;
+    for (int u = 0; u < sub; ++u) {
+        double Se = 0, W = 0, F = 0;
+        for (int l = 0; l < nl; ++l) { String *s = ls[l];
+            for (int n = 0; n < string_modes(s); ++n) {
+                s->e[n] = (2 * s->m * s->v[n] / dt - s->k[n] * s->q[n] + s->k[n] * dt / 2 * s->r[n] * y) / s->a[n];
+                Se += s->share * s->phi[n] * s->e[n]; W += s->share * s->share * s->phi[n] * s->phi[n] / s->a[n]; } }
+        if (h && h->on) {
+            /* scalar monotone solve: g(F) = F - f(r0 - D F) is strictly increasing */
+            double D = W + dt / (2 * h->m), r0 = h->v - Se, lo = 0, hi, dF, res = 0; int it;
+            hi = contact_force(h, r0, dt, &dF); F = clampd(h->F, lo, hi);
+            for (it = 1; it <= 60; ++it) { double c = contact_force(h, r0 - D * F, dt, &dF), g = F - c; res = fabs(g) / fmax(1, c);
+                if (res < 1e-11) break;
+                if (g > 0) hi = F; else lo = F;
+                double nF = F - g / (1 + D * dF); F = nF > lo && nF < hi ? nF : 0.5 * (lo + hi); }
+            if (it > p->max_iter) p->max_iter = it;
+            if (res > p->max_res) p->max_res = res;
+            if (res > 1e-10) return 0;
+            double r = r0 - D * F, d1 = h->d0 + dt * r, Fc = contact_force(h, r, dt, &dF);
+            if (commit) p->loss_total += dt * Fc * r - (felt_U(h, d1) - felt_U(h, h->d0));
+            h->v -= dt * F / h->m; h->d0 = d1; h->F = F;
+            if (d1 <= 0 && r <= 0) { h->on = 0; h->d0 = 0; if (commit) p->work_total -= 0.5 * h->m * h->v * h->v; }
+        }
+        for (int l = 0; l < nl; ++l) { String *s = ls[l];
+            for (int n = 0; n < string_modes(s); ++n) {
+                double vm = s->e[n] + s->phi[n] * s->share * F / s->a[n], qd = vm - s->r[n] * y;
+                *Rm += s->r[n] * s->k[n] * (s->q[n] + dt / 2 * qd) / sub;
+                if (commit) p->loss_total += dt * s->d[n] * vm * vm;
+                s->q[n] += dt * qd; s->v[n] = 2 * vm - s->v[n]; } }
+    }
+    return 1;
+}
+static int piano_step(Piano *p) {
+    double dt = p->dt, vz[3], xz[3], S[3][3] = {{0}}, Rc[3] = {0}, V[3], T3[3][3] = {{0}}, Vf[3] = {0};
+    Hammer hs[32]; String *ls[KEYS][3]; int nl[KEYS] = {0}, hk[KEYS];
+    zone_state(p, vz, xz); memcpy(hs, p->h, sizeof hs); for (int k = 0; k < KEYS; ++k) hk[k] = -1;
+    for (int i = 0; i < 32; ++i) if (p->h[i].on) hk[p->h[i].key] = i;
+    for (int i = 0; i < p->ns; ++i) { String *s = &p->s[i]; int want = hk[s->key] >= 0 ? contact_substeps(s->key + 21) : 1;
+        if (want != s->sub) string_coeffs(p, s, s->damp, s->damper, want);
+        ls[s->key][nl[s->key]++] = s; int nm = string_modes(s);
+        memcpy(s->q0, s->q, nm * sizeof(double)); memcpy(s->v0, s->v, nm * sizeof(double));
+        double g = s->slope + 2 * s->Mres / dt + s->KL * dt / 2, c = s->KL * dot3(s->w, xz) - 2 * s->Mres / dt * dot3(s->w, vz);
+        for (int a = 0; a < 3; ++a) { Rc[a] -= s->w[a] * c; for (int b = 0; b < 3; ++b) S[a][b] += g * s->w[a] * s->w[b]; } }
+    for (int j = 0; j < NBOARD; ++j) { BMode *b = &p->b[j]; b->vm = (2 * b->v / dt - b->k * b->q) / b->a;
+        for (int a = 0; a < 3; ++a) { Vf[a] += b->c[a] * b->vm; for (int c = 0; c < 3; ++c) T3[a][c] += b->c[a] * b->c[c] / b->a; } }
+    for (int a = 0; a < 3; ++a) V[a] = vz[a];
+    double f[3], err = 0; int it;
+    for (it = 1; it <= 20; ++it) { /* quasi-Newton on the three zone velocities */
+        double loss = p->loss_total, work = p->work_total; memcpy(p->h, hs, sizeof hs);
+        for (int a = 0; a < 3; ++a) f[a] = Rc[a];
+        for (int k = 0; k < KEYS; ++k) if (nl[k]) { double R, y = dot3(ls[k][0]->w, V);
+            for (int l = 0; l < nl[k]; ++l) { String *s = ls[k][l]; int nm = string_modes(s); memcpy(s->q, s->q0, nm * sizeof(double)); memcpy(s->v, s->v0, nm * sizeof(double));
+                double g = 2 * s->Mres / dt + s->KL * dt / 2; for (int a = 0; a < 3; ++a) f[a] -= g * y * s->w[a]; }
+            if (!key_step(p, ls[k], nl[k], hk[k] >= 0 ? &p->h[hk[k]] : NULL, y, &R, 1)) return 0;
+            for (int a = 0; a < 3; ++a) f[a] += ls[k][0]->w[a] * R; }
+        double A[3][3], b[3]; err = 0;
+        for (int a = 0; a < 3; ++a) { b[a] = Vf[a] + dot3(T3[a], f) - V[a]; err = fmax(err, fabs(b[a]));
+            for (int c = 0; c < 3; ++c) { A[a][c] = a == c; for (int k = 0; k < 3; ++k) A[a][c] += T3[a][k] * S[k][c]; } }
+        if (err < p->tol) break;
+        if (!solve3(A, b)) return 0;
+        for (int a = 0; a < 3; ++a) V[a] += b[a];
+        p->loss_total = loss; p->work_total = work;
+    }
+    if (it > p->max_outer) p->max_outer = it;
+    if (err > 10 * p->tol) return 0;
+    for (int j = 0; j < NBOARD; ++j) { BMode *b = &p->b[j]; b->vm += dot3(b->c, f) / b->a;
+        p->loss_total += dt * b->d * b->vm * b->vm; b->q += dt * b->vm; b->v = 2 * b->vm - b->v; }
+    return 1;
+}
+/* Activation releases modes that are exactly zero; deactivation drops nonnegative modal energy. */
+static void set_active(Piano *p, int key, int on) {
+    for (int i = 0; i < p->ns; ++i) if (p->s[i].key == key && p->s[i].active != on) { String *s = &p->s[i];
+        if (!on) for (int n = REST_MODES; n < s->n; ++n) s->q[n] = s->v[n] = 0;
+        s->active = on; string_coeffs(p, s, s->damp, s->damper, s->sub); }
+}
+static int strike(Piano *p, int midi, double vel) {
+    static const double x[] = {21, 36, 60, 96, 108}, M[] = {11e-3, 9e-3, 7.5e-3, 5e-3, 4.5e-3},
+        K[] = {2e8, 4e8, 4.5e9, 3e11, 1e12}, P[] = {2.2, 2.3, 2.5, 2.9, 3.0};
+    set_active(p, midi - 21, 1);
+    /* one hammer per key: a restrike returns the old hammer's remaining energy first */
+    for (int i = 0; i < 32; ++i) if (p->h[i].on && p->h[i].key == midi - 21) { p->work_total -= 0.5 * p->h[i].m * p->h[i].v * p->h[i].v + felt_U(&p->h[i], p->h[i].d0); p->h[i].on = 0; }
+    for (int i = 0; i < 32; ++i) if (!p->h[i].on) { Hammer *h = &p->h[i]; memset(h, 0, sizeof *h);
+        h->on = 1; h->key = midi - 21; h->m = table(x, M, 5, midi, 1); h->K = table(x, K, 5, midi, 1); h->p = table(x, P, 5, midi, 0);
+        h->loss = 0.15; h->v = vel; p->work_total += 0.5 * h->m * vel * vel; return i; }
+    return -1;
+}
+#endif

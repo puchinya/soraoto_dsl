@@ -2,6 +2,13 @@
 
 > This document records current evidence. It is non-normative; the product specification and approved design define requirements and decisions.
 
+## Issue #7 / PR #8 — key-owned modal piano design — 2026-12-22
+
+- **State:** The current proposal is [the key-owned modal bank design](../../../../design/plugins/dsp/super-synth/physical-model-v3-final-design.md). The owner approved it on 2026-12-22. Issue #7 is `phase:ready`; implementation has not started.
+- **Mathematics — PASS:** The double-precision fixture passes at both core rates, covering poles, ports, energy, attach/detach, 32 contacts, contact convergence, dampers and sympathetic response.
+- **CPU — partial:** With 32 full keys, nominal B fits apart from one noisy p90 outlier. B=0 with held contacts reaches 103% of the WASM deadline at 48 kHz.
+- **NOT RUN:** production float code, plugin integration, whole-plugin CPU and memory, renders and acoustic acceptance.
+
 ## Issue #7 / PR #8 — review #7674035329 response — 2026-12-14
 
 - **Authority and state:** The current recommendation is in [the hybrid design comparison](../../../../design/plugins/dsp/super-synth/physical-model-v3-hybrid-comparison-7674035329.md). Issue #7 remains OPEN / `phase:design` + `blocked`; PR #8 remains OPEN at reviewed HEAD `b41f17a836b1254aba57ec0126ff2fa78f324482`. No runtime/design approval or scope change is recorded. The full-order all-key candidate is rejected by its measured CPU miss; that bounded result does not prove every optimized modal realization infeasible.
@@ -10,7 +17,7 @@
 - **Attach passivity:** The synthetic moving-board fixture shows `+0.0092578` attach energy for both ordinary and duplicate attach, separate from `+0.0253125` external hammer work. Ledger closure is arithmetic only; attach is explicitly rejected as passive. Proposed key-owned mechanical tails and 32-slot hammer behavior remain unapproved and require whole-instance storage/event-bound analysis.
 - **Fallback scope:** If hybrid gates fail, one owner decision is proposed for passivity-preserving in-band reduction with a 20 Hz–20 kHz comparison band, fundamental error `<=0.1` cent, retained modal-root error `<=15` cents, and normalized three-port transfer error `<=1%`, preserving 32 voices and the current twelve rates. The audible band and 1% tolerance are proposals, not requirements or approvals.
 - **CPU provenance:** The committed report and timings remain unchanged. [Supplemental provenance](../../../../design/plugins/dsp/super-synth/physical-model-v3-cpu-provenance-7674035329.md) identifies runner/kernel hashes and exact compile arguments from the pinned runner; the runner itself does not emit its hash or flag summary. No CPU benchmark was rerun.
-- **Google Drive evidence:** The local sync folder `/Users/nabeshimamasataka/Library/CloudStorage/GoogleDrive-xpuchinya@gmail.com/マイドライブ/soraoto_dsl/review-7674035329-hybrid-design` contains 14 files. Each file and `readback-manifest.json` passed size/SHA-256 readback.
+- **Google Drive evidence:** The local sync folder `soraoto_dsl/review-7674035329-hybrid-design` contains 14 files. Each file and `readback-manifest.json` passed size/SHA-256 readback.
 - **Evidence and limits:** [Compact mathematical/feasibility supplement](../../../../design/plugins/dsp/super-synth/physical-model-v3-math-supplement-7674035329.json), [hybrid analysis source](../../../../../wasm/plugins/dsp/super-synth/test/tools/issue7-v3-hybrid-feasibility.py), and [updated math fixture](../../../../../wasm/plugins/dsp/super-synth/test/tools/issue7-v3-math-design-fixture.py). Historical failed full-order timing and math records remain preserved. No production code, normative spec, rate policy, preset, native/WASM plugin, audio, or C08/Stage 3/4 changed or ran. Owner architecture/scope decision remains the blocker.
 
 ## Issue #7 / PR #8 — review #7666774143 response — 2026-12-13
@@ -22,7 +29,7 @@
 - **Attach/contact math:** A moving-board note-on now records lifting mass/stiffness attach work separately from external strike work. Duplicate key, safe steal/retirement detach, and sympathetic deactivation have ledger entries; ordinary note events do not clear the shared engine. Contact secants use signed factorized polynomial integration; mixed hardness/loss, saturated compression, separation and explicit retrigger fixtures pass. The 32-contact case remains one string mode/voice with dense contact columns/Jacobian, not a sparse solver/worst-case proof.
 - **Verification:** CPU report generation command completes and records a required-configuration FAIL. `rtk python3 wasm/plugins/dsp/super-synth/test/tools/issue7-v3-math-design-fixture.py` exits 1 solely for the board-mode angle gate; all other emitted assertions pass. Production runtime, sparse contact solver, WASM plugin, CTest, decimator alias, port-tail transfer, audio, C08/reserve/reference, Stage 3/4, and merge are NOT RUN.
 - **Evidence:** [CPU report](../../../../design/plugins/dsp/super-synth/physical-model-v3-cpu-report-7666774143.json), [math summary](../../../../design/plugins/dsp/super-synth/physical-model-v3-math-summary-7666774143.json), [CPU kernel](../../../../../wasm/plugins/dsp/super-synth/test/tools/issue7-v3-cpu-kernel.c), [CPU runner](../../../../../wasm/plugins/dsp/super-synth/test/tools/benchmark-issue7-v3-cpu.cjs), and updated [math fixture](../../../../../wasm/plugins/dsp/super-synth/test/tools/issue7-v3-math-design-fixture.py). Full math JSON is preserved in the local evidence bundle and Google Drive sync copy.
-- **Google Drive readback:** Local sync folder `/Users/nabeshimamasataka/Library/CloudStorage/GoogleDrive-xpuchinya@gmail.com/マイドライブ/soraoto_dsl/review-7666774143-cpu-damping-attach-response`; all 10 copied files have size/SHA-256 readback PASS. The folder contains `readback-manifest.json` for exact hashes and byte counts.
+- **Google Drive readback:** Local sync folder `soraoto_dsl/review-7666774143-cpu-damping-attach-response`; all 10 copied files have size/SHA-256 readback PASS. The folder contains `readback-manifest.json` for exact hashes and byte counts.
 - **Boundary:** No normative spec, production runtime, preset, profile, generated data, ABI, audio, or other-engine files changed. Issue #7 remains design-blocked; no merge.
 
 ## Prior Issue #7 / PR #8 — review #7662037003 response — superseded by the follow-up above

@@ -13,5 +13,6 @@ shared soraotoDSL contract.
 | Issue #7 contact-loss experiment successor | [`plugins/dsp/super-synth/physical-contact-loss-v1-experiment-02-design.md`](plugins/dsp/super-synth/physical-contact-loss-v1-experiment-02-design.md) |
 | Issue #7 physical model revision v2 | [`plugins/dsp/super-synth/physical-model-revision-v2-design.md`](plugins/dsp/super-synth/physical-model-revision-v2-design.md) |
 | Issue #7 physical model revision v3 (Draft) | [`plugins/dsp/super-synth/physical-model-v3-design.md`](plugins/dsp/super-synth/physical-model-v3-design.md) |
+| Issue #7 physical model v3 key-owned modal bank (approved 2026-12-22) | [`plugins/dsp/super-synth/physical-model-v3-final-design.md`](plugins/dsp/super-synth/physical-model-v3-final-design.md) |
 | Issue #7 physical model v3 mathematical review response (Draft) | [`plugins/dsp/super-synth/physical-model-v3-review-7662037003.md`](plugins/dsp/super-synth/physical-model-v3-review-7662037003.md) |
 | Issue #7 physical bridge termination revision v1 | [`plugins/dsp/super-synth/physical-bridge-termination-v1-design.md`](plugins/dsp/super-synth/physical-bridge-termination-v1-design.md) |

@@ -1,13 +1,15 @@
 <!-- agent-doc-type: design -->
 <!-- agent-doc-schema: 2 -->
 
+> Superseded for owner review by [the key-owned modal bank design](physical-model-v3-final-design.md). This file is kept as historical evidence.
+
 # Issue #7 — PR #8 review #7674035329 design comparison
 
 - Status: design-only candidate; owner decision required before runtime work
 - Review: [#7674035329](https://github.com/puchinya/soraoto_dsl/pull/8#issuecomment-7674035329)
 - Reviewed HEAD: `b41f17a836b1254aba57ec0126ff2fa78f324482`
 - Owning Issue: [#7](https://github.com/puchinya/soraoto_dsl/issues/7), currently `phase:design` + `blocked`
-- Approved Implementation Contract: [#7593892922](https://github.com/puchinya/soraoto_dsl/issues/7#issuecomment-7593892922), SHA-256 `1e6be90aa0042ff39483ccd5252cf9cf68e40e1839cfaf159caddd87762964f`
+- Approved Implementation Contract: [#7593892922](https://github.com/puchinya/soraoto_dsl/issues/7#issuecomment-7593892922), SHA-256 `1e6be90aa0042ff39483ccd5252cf9cf68e40e1839cfaf159caddd87762964f4`
 - Evidence: [compact diagnostic summary](physical-model-v3-math-supplement-7674035329.json), [hybrid feasibility analysis](../../../../../wasm/plugins/dsp/super-synth/test/tools/issue7-v3-hybrid-feasibility.py), [math fixture](../../../../../wasm/plugins/dsp/super-synth/test/tools/issue7-v3-math-design-fixture.py)
 
 ## Decision status
@@ -108,7 +110,7 @@ The revised double-precision fixture reads actual poles from the midpoint transi
 
 The full-order CPU timing report remains immutable. Its `runner_sha256` and `compiler_flags` fields were supplemental values: the runner does not emit them. [Supplemental provenance](physical-model-v3-cpu-provenance-7674035329.md) records the runner/kernel hashes, exact compile command reconstructed from the pinned runner, and source for each value without claiming those fields came from the runner. The report's historical timings are not replaced.
 
-The full diagnostic JSON, hybrid feasibility JSON, source copies, and readback manifest are in the local evidence bundle and the authorized local Google Drive sync copy at `/Users/nabeshimamasataka/Library/CloudStorage/GoogleDrive-xpuchinya@gmail.com/マイドライブ/soraoto_dsl/review-7674035329-hybrid-design`. All 14 copied files passed size/SHA-256 readback. The compact committed JSON preserves only review-relevant computed values. No CPU benchmark, native/WASM plugin build, runtime event test, render, audio comparison, broad phase search, or public behavior test was run for this response.
+The full diagnostic JSON, hybrid feasibility JSON, source copies, and readback manifest are in the local evidence bundle and the authorized local Google Drive sync copy at `soraoto_dsl/review-7674035329-hybrid-design`. All 14 copied files passed size/SHA-256 readback. The compact committed JSON preserves only review-relevant computed values. No CPU benchmark, native/WASM plugin build, runtime event test, render, audio comparison, broad phase search, or public behavior test was run for this response.
 
 ## Required owner decision
 

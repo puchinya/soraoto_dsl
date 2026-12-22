@@ -3,6 +3,8 @@
 
 > This 2026-12-12 proposal is superseded for review by [the zero-audio mathematical successor package](physical-model-v3-review-7662037003.md). Its 19-mode cap, recurrence/contact details, rate cutoff, and residue ranges are withdrawn from the current candidate. This file is retained as historical draft only; neither it nor the successor authorizes runtime work before one consolidated owner approval.
 
+> Superseded for owner review by [the key-owned modal bank design](physical-model-v3-final-design.md). This file is kept as historical evidence.
+
 # Issue #7 — Physical Model Revision v3 Design
 
 - Status: Draft decision package; owner approval is still required before runtime changes

@@ -3,6 +3,8 @@
 
 # Issue #7 — Physical Model v3 Mathematical Review Response
 
+> Superseded for owner review by [the key-owned modal bank design](physical-model-v3-final-design.md). This file is kept as historical evidence.
+>
 > Current response to PR #8 review #7674035329 is recorded in [the hybrid design comparison](physical-model-v3-hybrid-comparison-7674035329.md). The sections below preserve the #7662037003/#7666774143 candidate and measurements as historical evidence; the exact fixed-Q board map and attach-passivity disposition are superseded by the newer response.
 
 - Status: zero-audio successor design candidate; not owner-approved for runtime
@@ -25,7 +27,7 @@ This successor candidate addresses review #7662037003 and records the bounded fo
 - **Ordinary note attachment — energy-accounted.** A moving two-coordinate board is retained across note-on. The fixture appends zero local string state, records nonzero lifting mass/stiffness attach work, and records hammer launch work separately. Duplicate-key attach, safe steal/retirement detach, and sympathetic activation/deactivation also have separate ledger entries. A note event never resets the full engine; a detach that would inject energy must be deferred.
 - **Contact math — corrected, with scope stated.** The discrete-gradient secant now integrates the signed capped polynomial directly, avoiding subtraction of neighboring potential values; at equal endpoints the derivative with respect to end displacement is half the elastic-force slope. Mixed hardness/loss, saturated loading, separation, and explicit retrigger policy fixtures are included. The 32-contact fixture remains one string mode per voice with dense contact columns/Jacobian; it is not a sparse-solver or all-mode worst-case proof.
 - **Evidence:** [bounded CPU report](physical-model-v3-cpu-report-7666774143.json), [math assertion summary](physical-model-v3-math-summary-7666774143.json), and expanded [math fixture](../../../../../wasm/plugins/dsp/super-synth/test/tools/issue7-v3-math-design-fixture.py). Full JSON fixture output is preserved in the local evidence bundle and Google Drive sync copy. These are diagnostics, not production runtime qualification.
-- **Drive readback:** Local sync folder `/Users/nabeshimamasataka/Library/CloudStorage/GoogleDrive-xpuchinya@gmail.com/マイドライブ/soraoto_dsl/review-7666774143-cpu-damping-attach-response`; exact file hashes and sizes are in its `readback-manifest.json`.
+- **Drive readback:** Local sync folder `soraoto_dsl/review-7666774143-cpu-damping-attach-response`; exact file hashes and sizes are in its `readback-manifest.json`.
 
 The former 19-mode cap is withdrawn. It was based on C8, which is near the minimum mode count. Public parameter 73 has a legal zero value, so B=0 is in scope. A mode reduction cannot be described as complete when it omits any target mode below the selected model cutoff.
 

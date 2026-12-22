@@ -1,6 +1,8 @@
 <!-- agent-doc-type: specification -->
 <!-- agent-doc-schema: 2 -->
 
+> The current successor proposal is [the key-owned modal bank design](../../../../design/plugins/dsp/super-synth/physical-model-v3-final-design.md), section 9. The owner approved that delta on 2026-12-22. It replaces the conflicting text below, which will be rewritten as the first implementation step.
+
 # Issue #7 — Physical Model Revision v3: Reciprocal Grand Piano Structure
 
 - Status: Draft proposal; no runtime authority until one complete material design is approved

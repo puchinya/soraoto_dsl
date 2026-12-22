@@ -1,0 +1,66 @@
+INFO modes fs=44100 all88 B0/nominal/max=20613/10899/6043 max per string=721
+PASS string poles                 fs=44100 max cents double=1.16e-08 float=8.59e-05 decay rel=4.37e-11
+PASS port transfer                fs=44100 sup error strike=0.0076 (MIDI 24) bridge=0.0058 (MIDI 24) to 0.95 fc; bridge to fc=0.0509
+PASS coupled energy               fs=44100 222 strings+24 board: residual/peak=2.59e-13 outer=5
+PASS passive                      largest rise of stored energy minus hammer work=0.00e+00 J
+PASS attach energy                activation dE=0.00e+00 duplicate-strike dE-work=0.00e+00
+PASS detach passive               largest dE on moving board=-6.088e-03 J
+PASS size commit                  before=1.5480e-01 raw=1.5488e-01 after=1.5480e-01 scale=0.9997
+PASS 32 contacts                  fs=44100 contact iter=4 outer=6 scaled residual=1.0e-11 energy=1.8e-13
+PASS runtime tolerance            fs=44100 outer=4 energy=5.0e-10
+INFO contact MIDI 21 v=0.8 peak=  10.4N dur=2.72ms ref=  10.5N 2.73ms worst octave=0.04dB
+INFO contact MIDI 21 v=5.0 peak=  92.7N dur=2.06ms ref=  92.8N 2.08ms worst octave=0.28dB
+INFO contact MIDI 36 v=0.8 peak=   5.5N dur=4.74ms ref=   5.5N 4.74ms worst octave=0.08dB
+INFO contact MIDI 36 v=5.0 peak=  40.6N dur=3.85ms ref=  40.6N 3.86ms worst octave=0.41dB
+INFO contact MIDI 48 v=0.8 peak=   4.6N dur=4.60ms ref=   4.6N 4.62ms worst octave=0.05dB
+INFO contact MIDI 48 v=5.0 peak=  33.1N dur=4.10ms ref=  33.1N 4.10ms worst octave=0.26dB
+INFO contact MIDI 60 v=0.8 peak=   5.2N dur=4.10ms ref=   5.2N 4.10ms worst octave=0.09dB
+INFO contact MIDI 60 v=5.0 peak=  36.7N dur=3.11ms ref=  36.7N 3.11ms worst octave=0.21dB
+INFO contact MIDI 72 v=0.8 peak=   6.5N dur=2.65ms ref=   6.5N 2.67ms worst octave=0.08dB
+INFO contact MIDI 72 v=5.0 peak=  44.9N dur=2.27ms ref=  44.9N 2.28ms worst octave=0.07dB
+INFO contact MIDI 84 v=0.8 peak=   9.0N dur=1.88ms ref=   9.0N 1.89ms worst octave=0.06dB
+INFO contact MIDI 84 v=5.0 peak=  62.8N dur=1.45ms ref=  62.8N 1.47ms worst octave=0.24dB
+INFO contact MIDI 96 v=0.8 peak=  11.5N dur=1.41ms ref=  11.5N 1.42ms worst octave=0.75dB
+INFO contact MIDI 96 v=5.0 peak=  90.5N dur=1.00ms ref=  90.8N 1.01ms worst octave=0.16dB
+INFO contact MIDI108 v=0.8 peak=  14.3N dur=1.09ms ref=  14.3N 1.10ms worst octave=0.14dB
+INFO contact MIDI108 v=5.0 peak= 123.2N dur=0.66ms ref= 124.0N 0.67ms worst octave=0.24dB
+PASS contact convergence          fs=44100 worst octave-band error (above -50 dB)=0.75 dB at MIDI 96; above -60 dB=2.81 dB; peak force=0.7%
+INFO modes fs=48000 all88 B0/nominal/max=20805/10939/6065 max per string=727
+PASS string poles                 fs=48000 max cents double=1.43e-08 float=8.15e-05 decay rel=6.19e-11
+PASS port transfer                fs=48000 sup error strike=0.0067 (MIDI 24) bridge=0.0059 (MIDI 21) to 0.95 fc; bridge to fc=0.0459
+PASS coupled energy               fs=48000 222 strings+24 board: residual/peak=1.84e-13 outer=5
+PASS passive                      largest rise of stored energy minus hammer work=0.00e+00 J
+PASS attach energy                activation dE=0.00e+00 duplicate-strike dE-work=2.78e-17
+PASS detach passive               largest dE on moving board=-4.953e-03 J
+PASS size commit                  before=1.5765e-01 raw=1.5770e-01 after=1.5765e-01 scale=0.9998
+PASS 32 contacts                  fs=48000 contact iter=4 outer=6 scaled residual=9.9e-12 energy=1.6e-13
+PASS runtime tolerance            fs=48000 outer=4 energy=5.8e-10
+INFO contact MIDI 21 v=0.8 peak=  10.4N dur=2.73ms ref=  10.5N 2.73ms worst octave=0.03dB
+INFO contact MIDI 21 v=5.0 peak=  92.7N dur=2.06ms ref=  92.8N 2.08ms worst octave=0.23dB
+INFO contact MIDI 36 v=0.8 peak=   5.5N dur=4.73ms ref=   5.5N 4.74ms worst octave=0.07dB
+INFO contact MIDI 36 v=5.0 peak=  40.6N dur=3.85ms ref=  40.6N 3.86ms worst octave=0.35dB
+INFO contact MIDI 48 v=0.8 peak=   4.6N dur=4.60ms ref=   4.6N 4.62ms worst octave=0.04dB
+INFO contact MIDI 48 v=5.0 peak=  33.1N dur=4.10ms ref=  33.1N 4.10ms worst octave=0.22dB
+INFO contact MIDI 60 v=0.8 peak=   5.2N dur=4.10ms ref=   5.2N 4.10ms worst octave=0.08dB
+INFO contact MIDI 60 v=5.0 peak=  36.7N dur=3.10ms ref=  36.7N 3.11ms worst octave=0.18dB
+INFO contact MIDI 72 v=0.8 peak=   6.5N dur=2.67ms ref=   6.5N 2.67ms worst octave=0.07dB
+INFO contact MIDI 72 v=5.0 peak=  44.8N dur=2.27ms ref=  44.9N 2.28ms worst octave=0.06dB
+INFO contact MIDI 84 v=0.8 peak=   9.0N dur=1.90ms ref=   9.0N 1.89ms worst octave=0.05dB
+INFO contact MIDI 84 v=5.0 peak=  62.6N dur=1.46ms ref=  62.8N 1.46ms worst octave=0.20dB
+INFO contact MIDI 96 v=0.8 peak=  11.5N dur=1.42ms ref=  11.5N 1.42ms worst octave=0.63dB
+INFO contact MIDI 96 v=5.0 peak=  90.6N dur=1.00ms ref=  90.8N 1.01ms worst octave=0.14dB
+INFO contact MIDI108 v=0.8 peak=  14.3N dur=1.08ms ref=  14.3N 1.10ms worst octave=0.12dB
+INFO contact MIDI108 v=5.0 peak= 123.5N dur=0.67ms ref= 124.0N 0.67ms worst octave=0.20dB
+PASS contact convergence          fs=48000 worst octave-band error (above -50 dB)=0.63 dB at MIDI 96; above -60 dB=0.63 dB; peak force=0.4%
+PASS damper                       note-off dE=0.0e+00, MIDI 60 T60=0.47s
+PASS sympathetic                  held C3 after staccato C4: 1.13e-03 J, damped C#3: 2.36e-07 J
+INFO coupled fundamental shift: largest 9.57 cents at MIDI 33 before tuning compensation
+INFO decay MIDI 21 T60 early=9.97s late=11.73s
+INFO decay MIDI 33 T60 early=10.94s late=12.67s
+INFO decay MIDI 45 T60 early=8.94s late=10.31s
+INFO decay MIDI 57 T60 early=4.73s late=6.70s
+INFO decay MIDI 69 T60 early=4.92s late=8.23s
+INFO decay MIDI 81 T60 early=3.05s late=5.60s
+INFO decay MIDI 93 T60 early=3.39s late=4.13s
+INFO decay MIDI105 T60 early=1.91s late=1.08s
+PASS failures=0
