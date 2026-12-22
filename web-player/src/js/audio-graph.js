@@ -300,6 +300,14 @@ async function build(ctx,ir){const graph=ir.audioGraph||{nodes:[],edges:[],sidec
       for(const [id,e] of entries)if(e.meter)out[id]=meterValue(e.meter);
       return out;
     },
+    async fadeOut(seconds=.02){
+      const gate=entries.get("Master")?.masterStartGain?.gain;
+      if(disposed||!gate||ctx.state!=="running")return;
+      // Start after the block now being rendered, or the ramp would begin with a step.
+      const from=ctx.currentTime+(Number(ctx.baseLatency)||0)+.005,until=from+seconds,deadline=performance.now()+800;
+      gate.cancelScheduledValues(from);gate.setValueAtTime(gate.value,from);gate.linearRampToValueAtTime(0,until);
+      while(!disposed&&ctx.state==="running"&&ctx.currentTime<until&&performance.now()<deadline)await new Promise(r=>setTimeout(r,10));
+    },
     async dispose(){
       if(disposed)return;disposed=true;
       const pending=[],seen=new Set();

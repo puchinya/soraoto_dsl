@@ -305,8 +305,9 @@ async function loadSelectedServerSong(){
 function ensureAudio() {
   if (!state.audio || state.audio.state === "closed") {
     state.audio = new (window.AudioContext || window.webkitAudioContext)({
-      // Notes are scheduled ahead, so prefer a buffer that absorbs load peaks.
-      latencyHint: "playback"
+      // Notes are scheduled ahead, so latency does not matter here. Dense songs
+      // use most of the audio thread; a deep buffer absorbs their load peaks.
+      latencyHint: 0.17
     });
     state.audioResources = {
       noiseBuffer: null,
@@ -920,6 +921,8 @@ async function stopPlayback(updateStatus=true){
   if(state.uiMode!=="stopping")setUiMode("stopping","Stopping audio…");
   cancelAnimationFrame(state.raf);state.raf=0;
   clearScheduler();
+  // Cutting a sounding graph off is an audible click.
+  try{await state.graph?.fadeOut?.();}catch{}
   for(const n of [...state.scheduled]){try{n.stop();}catch{}}
   state.scheduled.length=0;
   disposeScheduledResults();
@@ -1086,7 +1089,8 @@ async function play(){
   // the transport origin only after every Plugin has confirmed reset.
   const timeOfBeat=b=>SoraotoAudioGraph.beatToSeconds(ir,b);
   const mobileWebKit=/iP(?:hone|ad|od)/.test(navigator.userAgent)&&/WebKit/.test(navigator.userAgent);
-  const leadIn=mobileWebKit ? 0.32 : 0.18;
+  // The audio thread renders up to one buffer ahead of currentTime.
+  const leadIn=(mobileWebKit ? 0.32 : 0.18)+(Number(ac.baseLatency)||0);
   const startAt=ac.currentTime+leadIn;
   debugEvent("audio.context",{state:ac.state,currentTime:+ac.currentTime.toFixed(6),sampleRate:ac.sampleRate,startAt:+startAt.toFixed(6),plugins:window.SoraotoPluginHost?.stats?.()||null});
   status.textContent="Audio graph ready · scheduling…";
@@ -1107,7 +1111,8 @@ async function play(){
     setUiMode("idle");return;
   }
 
-  state.playStart=performance.now()/1000+(startAt-ac.currentTime);
+  // The playhead follows what is heard, not what is rendered.
+  state.playStart=performance.now()/1000+(startAt-ac.currentTime)+(Number(ac.outputLatency)||Number(ac.baseLatency)||0);
   state.songDuration=timeOfBeat(ir.length);
   state.playDuration=state.songDuration+estimateTailSeconds(ir);
   state.meterHold.clear();

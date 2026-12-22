@@ -498,6 +498,9 @@ static float g_grand_board_broad[3]={0.0f,0.0f,0.0f};
 static float g_grand_board_excitation_pan=0.0f;
 typedef struct { float z[HB_TAPS]; int pos; } HalfbandState;
 static HalfbandState g_hb1_l,g_hb1_r,g_hb2_l,g_hb2_r;
+#if GRAND_KEYBANK
+static void hb_clear(void);
+#endif
 static const float g_hb[HB_TAPS]={
  -0.00210427764f,0.00000193441f,0.00464657820f,-0.00000073722f,-0.00942193859f,0.00000287440f,0.01720493230f,-0.00000203912f,
  -0.02977845220f,0.00000516903f,0.05152179480f,-0.00000413558f,-0.09841637850f,0.00000478497f,0.31567875700f,0.49999566700f,
@@ -1118,6 +1121,9 @@ void dsp_init(int sample_rate,int max_block_size){
   for(int i=0;i<CHORUS_SIZE;i++){g_chorus_l[i]=0.0f;g_chorus_r[i]=0.0f;}
   g_chorus_pos=0;g_lfo1_phase=g_lfo2_phase=g_chorus_phase=0.0f;g_noise=0x7f4a7c15u;g_noise_lp=0.0f;
   for(int i=0;i<HB_TAPS;i++){g_hb1_l.z[i]=g_hb1_r.z[i]=g_hb2_l.z[i]=g_hb2_r.z[i]=0.0f;}g_hb1_l.pos=g_hb1_r.pos=g_hb2_l.pos=g_hb2_r.pos=0;
+#if GRAND_KEYBANK
+  hb_clear();
+#endif
   grand_clear_shared_board_state();
   g_grand_sb_cache_dirty=1;g_grand_sb_cache_rate=0;
   g_grand_symp_cache_dirty=1;g_grand_symp_cache_rate=0;
@@ -1137,6 +1143,9 @@ void dsp_reset(void){
   for(int i=0;i<CHORUS_SIZE;i++){g_chorus_l[i]=0.0f;g_chorus_r[i]=0.0f;}
   g_chorus_pos=0;g_lfo1_phase=g_lfo2_phase=g_chorus_phase=0.0f;g_noise=0x7f4a7c15u;g_noise_lp=0.0f;
   for(int i=0;i<HB_TAPS;i++){g_hb1_l.z[i]=g_hb1_r.z[i]=g_hb2_l.z[i]=g_hb2_r.z[i]=0.0f;}g_hb1_l.pos=g_hb1_r.pos=g_hb2_l.pos=g_hb2_r.pos=0;
+#if GRAND_KEYBANK
+  hb_clear();
+#endif
   grand_clear_shared_board_state();
   g_grand_sb_cache_dirty=1;g_grand_sb_cache_rate=0;
   g_grand_symp_cache_dirty=1;g_grand_symp_cache_rate=0;
@@ -2504,12 +2513,19 @@ static float mod_source_value(Voice* q,int src,float lfo1,float lfo2){
 static ModState modulation_matrix(Voice* q,float lfo1,float lfo2){
   ModState m={0};const int srcp[4]={P_MOD1_SOURCE,P_MOD2_SOURCE,P_MOD3_SOURCE,P_MOD4_SOURCE};
   const int dstp[4]={P_MOD1_DEST,P_MOD2_DEST,P_MOD3_DEST,P_MOD4_DEST};const int amtp[4]={P_MOD1_AMOUNT,P_MOD2_AMOUNT,P_MOD3_AMOUNT,P_MOD4_AMOUNT};
-  for(int i=0;i<4;i++){int src=clampi((int)(g_params[srcp[i]]+0.5f),0,9),dst=clampi((int)(g_params[dstp[i]]+0.5f),0,8);float v=mod_source_value(q,src,lfo1,lfo2)*g_params[amtp[i]];
+  for(int i=0;i<4;i++){
+#if GRAND_KEYBANK
+    if(g_params[amtp[i]]==0.0f)continue;
+#endif
+    int src=clampi((int)(g_params[srcp[i]]+0.5f),0,9),dst=clampi((int)(g_params[dstp[i]]+0.5f),0,8);float v=mod_source_value(q,src,lfo1,lfo2)*g_params[amtp[i]];
     if(dst==0)m.pitch+=v*2.0f;else if(dst==1)m.filter+=v*4.0f;else if(dst==2)m.pos_a+=v*.45f;else if(dst==3)m.pos_b+=v*.45f;else if(dst==4)m.formant+=v;else if(dst==5)m.body+=v;else if(dst==6)m.vibrato+=v;else if(dst==7)m.amplitude+=v;else m.pan+=v;
   }
   return m;
 }
 
+#if GRAND_KEYBANK
+#include "voice_fast.h"
+#endif
 static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l,float* r){
   q->amp_env=advance_env(q->amp_env,&q->amp_stage,g_params[15],g_params[16],g_params[17],g_params[18],q->amp_release_start,rate);
   q->filt_env=advance_env(q->filt_env,&q->filt_stage,g_params[24],g_params[25],g_params[26],g_params[27],q->filt_release_start,rate);
@@ -2563,6 +2579,10 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
   float physical_mix=g_params[P_PHYSICAL_MIX];
   int render_generic=(engine==0 || physical_mix<0.9995f);
   float physical_phase=q->phase_a[0];
+#if GRAND_KEYBANK
+  unison_update(uni,detune);
+  unison_render(q,uni,base_hz,rate,pos_a,pos_b,age_wave,mod.pan,render_generic,&voice_l,&voice_r);
+#else
   for(int u=0;u<uni;u++){
     float upos=uni==1?0.0f:((float)u/(float)(uni-1))*2.0f-1.0f;
     float fa=base_hz*cents_factor(upos*detune);
@@ -2588,6 +2608,7 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
     q->phase_a[u]=wrap01(q->phase_a[u]+fa/rate);
     q->phase_b[u]=wrap01(q->phase_b[u]+fb/rate);
   }
+#endif
   if(render_generic){voice_l/=(float)uni;voice_r/=(float)uni;}
 
   /* v8 dedicated physical engines. */
@@ -2825,8 +2846,12 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
     float filtered=legacy_filter_voice(q,mid,cutoff,g_params[20],g_params[21],mode,rate);
     xL=filtered+side*0.72f;xR=filtered-side*0.72f;
   }else if(stereo_filter){
+#if GRAND_KEYBANK
+    xL=voice_l;xR=voice_r;tpt_filter_pair(&xL,&xR,cutoff,g_params[20],g_params[21],mode,rate,q);
+#else
     xL=tpt_filter_step(voice_l,cutoff,g_params[20],g_params[21],mode,rate,&q->svf_ic1_l,&q->svf_ic2_l);
     xR=tpt_filter_step(voice_r,cutoff,g_params[20],g_params[21],mode,rate,&q->svf_ic1_r,&q->svf_ic2_r);
+#endif
   }else{
     float mid=(voice_l+voice_r)*0.5f,side=(voice_l-voice_r)*0.5f;
     float filtered=tpt_filter_step(mid,cutoff,g_params[20],g_params[21],mode,rate,&q->svf_ic1_l,&q->svf_ic2_l);
@@ -3193,12 +3218,13 @@ static void chorus(float inL,float inR,float* outL,float* outR){
 }
 
 
+#if !GRAND_KEYBANK
 static float hb_tick(HalfbandState* s,float x){
   int p=s->pos;s->z[p]=x;float y=0.0f;
   for(int k=0;k<HB_TAPS;k++){int i=p-k;while(i<0)i+=HB_TAPS;y+=g_hb[k]*s->z[i];}
   s->pos=p+1;if(s->pos>=HB_TAPS)s->pos=0;return y;
 }
-
+#endif
 
 static int effective_oversample(void){
   int requested=1<<clampi((int)(g_params[45]+0.5f),0,2);
@@ -3282,6 +3308,16 @@ void dsp_process(int frames,float* outL,float* outR){
                                           pre_decimation);
 #endif
       if(decim==0 || os==1){sumL+=l;sumR+=r;}
+#if GRAND_KEYBANK
+      else{
+        hb_push(&g_hb_stage[0],l,r);
+        if(sub&1){
+          float dl,dr;hb_read(&g_hb_stage[0],&dl,&dr);
+          if(os==2){outOsL=dl;outOsR=dr;}
+          else{hb_push(&g_hb_stage[1],dl,dr);if(sub==3)hb_read(&g_hb_stage[1],&outOsL,&outOsR);}
+        }
+      }
+#else
       else if(os==2){
         float fL=hb_tick(&g_hb1_l,l),fR=hb_tick(&g_hb1_r,r);
         if(sub==1){outOsL=fL;outOsR=fR;}
@@ -3292,6 +3328,7 @@ void dsp_process(int frames,float* outL,float* outR){
           if(sub==3){outOsL=s2L;outOsR=s2R;}
         }
       }
+#endif
 #if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
       grand_acoustic_capture_finish_internal_frame();
 #endif
