@@ -50,6 +50,15 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
       const blocks=Math.round(.064*core/32);for(let b=0;b<blocks;b++)p.h.process(32*mult,{events:b?[]:[on(1,48),on(2,72)]});if(p.d(0)!==core)bad+=` core=${p.d(0)}`;hashes.add(p.d(6));p.close();}
     check(`one mechanical trace at core ${core}`,hashes.size===1&&!bad,`traces=${hashes.size}${bad}`);}
 }
+{ // sound left after release, against Salamander Grand Piano V3 (release resonance samples as mapped by its SFZ)
+  // dB relative to the held tone just before release: 0.10-0.35, 0.35-0.60, 0.60-1.00 and 1.00-1.60 s after it
+  const recorded={21:[-31,-42,-51,-59],24:[-24,-40,-51,-59],27:[-35,-47,-54,-59],30:[-32,-45,-51,-61],33:[-29,-38,-49,-58],36:[-26,-39,-45,-52],39:[-31,-43,-51,-56],42:[-27,-42,-52,-58],45:[-29,-46,-52,-58],48:[-31,-42,-48,-55],51:[-28,-40,-47,-56],54:[-28,-38,-46,-53],57:[-32,-43,-51,-56],60:[-29,-42,-47,-54],63:[-31,-40,-44,-50],66:[-28,-37,-45,-51],69:[-23,-34,-35,-48],72:[-24,-31,-38,-42],75:[-27,-37,-44,-49],78:[-15,-22,-27,-34],81:[-28,-33,-38,-43],84:[-25,-32,-36,-40],87:[-25,-32,-37,-40]};
+  const W=[[-.15,0],[.1,.35],[.35,.6],[.6,1],[1,1.6]],rows=[];let sum=0,early=0,n=0;
+  for(const [key,want] of Object.entries(recorded)){const p=new Piano(),e=W.map(()=>[0,0]);const add=(o,t0)=>{for(let i=0;i<o[0].length;i++){const t=t0+i/48000;W.forEach((w,j)=>{if(t>=w[0]&&t<w[1]){e[j][0]+=o[0][i]**2+o[1][i]**2;e[j][1]+=2;}});}};
+    add(p.run(1,[on(1,+key,91/127)]),-1);add(p.run(1.6,[off(1,+key)]),0);p.close();const d=e.map(x=>10*Math.log10(x[0]/x[1]+1e-30)),got=d.slice(1).map(x=>x-d[0]);
+    want.forEach((x,i)=>sum+=Math.abs(got[i]-x));early+=Math.abs(got[0]-want[0]);n++;rows.push(`${key}:${got.map(x=>x.toFixed(0)).join('/')}`);}
+  check('release resonance follows the recordings',sum/(4*n)<9&&early/n<6,`mean error ${(sum/(4*n)).toFixed(1)} dB, first window ${(early/n).toFixed(1)} dB; ${rows.join(' ')}`);
+}
 { // release, pedal and sostenuto
   const p=new Piano();p.run(.5,[on(1,60)]);const held=p.key(60);p.run(.7,[off(1,60)]);const damped=p.key(60);
   check('release damps the string',damped<held*1e-3,`${held.toExponential(2)} -> ${damped.toExponential(2)}`);p.close();

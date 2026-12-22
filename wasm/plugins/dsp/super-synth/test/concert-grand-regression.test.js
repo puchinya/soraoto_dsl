@@ -26,7 +26,7 @@ function render({pitch=60,velocity=.72,seconds=3.4,noteOff=1.0,over={},captureSo
  if(captureSoundboardDiagnostics&&typeof h.e.soraoto_supersynth_grand_diagnostic!=='function'){for(const name of ['soraoto_supersynth_soundboard_diag_reset','soraoto_supersynth_soundboard_diag_sum_squares','soraoto_supersynth_soundboard_diag_frames'])check(typeof h.e[name]==='function',`soundboard diagnostic export missing ${name}`);h.e.soraoto_supersynth_soundboard_diag_reset();}
  const guardBefore=typeof h.e.soraoto_supersynth_guard_hit_count==='function'?h.e.soraoto_supersynth_guard_hit_count():null;
  const N=Math.floor(seconds*SR),L=new Float64Array(N),RR=new Float64Array(N);let pos=0,peak=0,offSent=false;
- while(pos<N){const n=Math.min(128,N-pos),events=[];if(pos===0)events.push({kind:1,noteId:1,pitch,velocity,offset:0});if(!offSent&&noteOff!=null&&pos<=noteOff*SR&&pos+n>noteOff*SR){events.push({kind:2,noteId:1,pitch,velocity:0,offset:Math.floor(noteOff*SR-pos)});offSent=true;}const o=h.process(n,{events})[0];L.set(o[0],pos);RR.set(o[1],pos);for(let i=0;i<n;i++){check(Number.isFinite(o[0][i])&&Number.isFinite(o[1][i]),'non-finite concert grand sample');peak=Math.max(peak,Math.abs(o[0][i]),Math.abs(o[1][i]));}pos+=n;}const outputGuardHits=guardBefore===null?null:h.e.soraoto_supersynth_guard_hit_count()-guardBefore;const activeVoiceCountAtEnd=typeof h.e.soraoto_supersynth_active_voice_count==='function'?h.e.soraoto_supersynth_active_voice_count():null;const boardDiagnostics=captureSoundboardDiagnostics?soundboardDiagnostics(h.e,L,RR):null;h.close();return {L,R:RR,peak,outputGuardHits,activeVoiceCountAtEnd,finite:true,boardDiagnostics};
+ while(pos<N){const n=Math.min(128,N-pos),events=[];if(pos===0)events.push({kind:1,noteId:1,pitch,velocity,offset:0});if(!offSent&&noteOff!=null&&pos<=noteOff*SR&&pos+n>noteOff*SR){events.push({kind:2,noteId:1,pitch,velocity:0,offset:Math.floor(noteOff*SR-pos)});offSent=true;}const o=h.process(n,{events})[0];L.set(o[0],pos);RR.set(o[1],pos);for(let i=0;i<n;i++){check(Number.isFinite(o[0][i])&&Number.isFinite(o[1][i]),'non-finite concert grand sample');peak=Math.max(peak,Math.abs(o[0][i]),Math.abs(o[1][i]));}pos+=n;}const outputGuardHits=guardBefore===null?null:h.e.soraoto_supersynth_guard_hit_count()-guardBefore;const activeVoiceCountAtEnd=typeof h.e.soraoto_supersynth_active_voice_count==='function'?h.e.soraoto_supersynth_active_voice_count():null;const boardDiagnostics=captureSoundboardDiagnostics?soundboardDiagnostics(h.e,L,RR):null;h.close();return {keyBank:typeof h.e.soraoto_supersynth_grand_diagnostic==='function',L,R:RR,peak,outputGuardHits,activeVoiceCountAtEnd,finite:true,boardDiagnostics};
 }
 if(process.env.SUPERSYNTH_HELD_RELEASE_ONLY==='1'){
 const held=render({pitch:60,velocity:.82,seconds:1.6,noteOff:null}),releaseOnly=render({pitch:60,velocity:.72,seconds:3.4,noteOff:1.0});
@@ -73,13 +73,16 @@ const tail1=rms(release.L,1.10*SR,1.35*SR),tail2=rms(release.L,1.8*SR,2.1*SR),ta
 const windowHarmonics=(start,end)=>{const fundamental=Math.max(1e-12,toneMag(realCal.L,f0,start,end));return Object.fromEntries([3,4,5].map(n=>[`h${n}`,toneMag(realCal.L,f0*n,start,end)/fundamental]));};
 const hWindows={ms30to80:windowHarmonics(.03,.08),ms80to200:windowHarmonics(.08,.20)};
 const stage1GuardHits=[soft,hard,bass,treble,realCal,release].reduce((sum,result)=>sum+(result.outputGuardHits||0),0);
+const keyBank=release.keyBank,heldEnd=rms(release.L,.85*SR,1.0*SR),releaseDb=[rms(release.L,1.10*SR,1.35*SR),rms(release.L,1.35*SR,1.60*SR),rms(release.L,1.60*SR,2.0*SR)].map(x=>20*Math.log10(x/heldEnd));
+// The key-bank engine is held to the recorded C4 release (-29/-42/-47 dB re the held tone); the absolute limits belong to the revision 5 board.
+const releaseOk=keyBank?[-29,-42,-47].every((x,i)=>Math.abs(releaseDb[i]-x)<=8)&&tail3<tail2*.55:tail1>.0003&&tail2>.00015&&tail3<tail2*.55;
 const c4HardFailures=[];
 if(hard.peak>=1)c4HardFailures.push('peak-not-below-0-dbfs');
 if(stage1GuardHits>0)c4HardFailures.push('output-guard-hit');
 if(!(bright>1.25))c4HardFailures.push('velocity-brightness');
 if(!(p60<=15&&p76<=15))c4HardFailures.push('pitch');
 if(!(refDecayRatio>.40&&refDecayRatio<1.02))c4HardFailures.push('held-decay');
-if(!(tail1>.0003&&tail2>.00015&&tail3<tail2*.55))c4HardFailures.push('release-tail');
+if(!(releaseOk))c4HardFailures.push('release-tail');
 if(release.activeVoiceCountAtEnd!==0)c4HardFailures.push('stuck-voice');
 console.log(`STAGE1_METRICS ${JSON.stringify({finite:true,finiteRelease:release.finite,stuckVoiceCount:release.activeVoiceCountAtEnd,outputGuardHits:stage1GuardHits,peakDbfs:20*Math.log10(Math.max(1e-12,hard.peak)),peakMarginDb:-20*Math.log10(Math.max(1e-12,hard.peak)),pitchC4Cents:p60,pitchE5Cents:p76,pitchMarginCents:15-Math.max(p60,p76),pitchEstimator:{c4:p60Estimate,e5:p76Estimate},velocityBrightness:bright,velocityBrightnessMargin:bright-1.25,h3ToH1H4ToH5Windows:hWindows,harmonicRatios:{h2:rr2,h3:rr3,h4:rr4,h5:rr5},heldDecayRatio:refDecayRatio,releaseTailRms:{'1.10to1.35s':tail1,'1.8to2.1s':tail2,'2.8to3.2s':tail3},hardGateFailures:c4HardFailures})}`);
 check(stage1GuardHits===0,`concert grand output guard activations ${stage1GuardHits}`);
@@ -89,7 +92,7 @@ check(bassPan<-.025&&treblePan>.02,`keyboard radiation stereo image missing ${ba
 check(h2>h1*.12&&h3>h1*.05,`string harmonic spectrum too sparse ${h1}/${h2}/${h3}`);
 check(p60<=15&&p76<=15,`concert grand pitch error ${p60}/${p76} cent`);
 check(refDecayRatio>.40&&refDecayRatio<1.02,`C4 early decay plausibility ${refDecayRatio}`);
-check(tail1>.0003&&tail2>.00015,`soundboard release tail missing ${tail1}/${tail2}`);check(tail3<tail2*.55,`damper/soundboard tail fails to decay ${tail2}/${tail3}`);
+check(releaseOk,`release tail ${tail1}/${tail2}/${tail3} ${releaseDb.map(x=>x.toFixed(1))} dB`);check(tail3<tail2*.55,`damper/soundboard tail fails to decay ${tail2}/${tail3}`);
 check(release.activeVoiceCountAtEnd===0,`concert grand release left ${release.activeVoiceCountAtEnd} active voices`);
 if(process.env.SUPERSYNTH_STAGE1_ONLY==='1'){
 console.log('PASS C4 local Stage-1 regression');

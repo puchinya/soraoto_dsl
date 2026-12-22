@@ -1981,7 +1981,7 @@ static void grand_snapshot_note_parameters(Voice* q){
 /* The fitted output is calibrated at the factory preset's master gain, width and stereo width. */
 #define GRAND_KB_MID_GAIN (GRAND_KB_LEVEL/0.65f)
 #define GRAND_KB_SIDE_GAIN (GRAND_KB_LEVEL/(0.65f*1.7f*0.95f))
-#define GRAND_KB_DAMP_SECONDS 0.6   /* longer than every damper T60: upper modes are 60 dB down */
+#define GRAND_KB_DAMP_SECONDS 0.3f  /* earliest check whether a released key has gone quiet */
 static float g_kb_idle[KB_KEYS];
 static void grand_kb_reset(void){
   kb_init(g_sr>0?g_sr:48000,1);kb_up_reset(0);
@@ -2005,7 +2005,7 @@ static void grand_kb_keys(float seconds){
     int struck=kb_k[i].struck;
     if(struck&&!owned[i]&&kb_k[i].slot<0&&(!up[i]||i+21>(int)kb6_string_damper_last_key)){
       g_kb_idle[i]+=seconds;
-      if(g_kb_idle[i]>(up[i]||i+21>(int)kb6_string_damper_last_key?3.0f:(float)GRAND_KB_DAMP_SECONDS))struck=0;
+      if(g_kb_idle[i]>GRAND_KB_DAMP_SECONDS&&kb_settled(i))struck=0;
     }else g_kb_idle[i]=0.0f;
     kb_set_key(i,up[i],struck);
   }

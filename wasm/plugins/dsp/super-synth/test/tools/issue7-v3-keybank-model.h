@@ -54,7 +54,11 @@ static double sigma_string(double f, double damp) {
     double w = 2 * PI * f;
     return (g_prof.loss[0] + g_prof.loss[1] * w * w) * (1 + 4 * damp);
 }
-static double sigma_damper(int m) { return m >= 89 ? 0.0 : 6.908 / (0.5 - 0.35 * (m - 21) / 68.0); }
+static double g_damper[7] = {0.05, 0.20, 0.28, 0.03, 0.024, 0.018, 0.17}; /* mean T60 and felt width at MIDI 21, 60, 88; position */
+static double damper_table(const double *y, int m) { double t = m < 60 ? (m - 21) / 39.0 : (m - 60) / 28.0; const double *a = m < 60 ? y : y + 1; if (t < 0) t = 0; return exp(log(a[0]) + t * log(a[1] / a[0])); }
+/* Felt of finite width: a partial with a node under it is hardly damped. */
+static double sigma_damper(int m, int n, double L) { if (m >= 89) return 0; double w = damper_table(g_damper + 3, m) / L;
+    return 6.907755 / damper_table(g_damper, m) * (1 - cos(2 * PI * n * g_damper[6]) * sin(PI * n * w) / (PI * n * w)); }
 
 /* Exact damped pole -> passive midpoint K/m, D/m. */
 static void pole_map(double f, double sigma, double fs, double *k, double *d) {
@@ -124,7 +128,7 @@ static void string_coeffs(Piano *p, String *s, double damp, int damper, int sub)
     for (int i = 0; i < s->n; ++i) {
         double km, dm, x = PI * s->f[i] / fs, ko = s->k[i];
         pole_map(s->f[i], sigma_string(s->f[i], damp), fs, &km, &dm);
-        if (damper) dm += 2 * sigma_damper(s->key + 21) / (cos(x) * cos(x)); /* K fixed, D >= 0 */
+        if (damper) dm += 2 * sigma_damper(s->key + 21, i + 1, s->L) / (cos(x) * cos(x)); /* K fixed, D >= 0 */
         s->k[i] = s->m * km; s->d[i] = s->m * dm; s->a[i] = 2 * s->m / dt + s->d[i] + dt * s->k[i] / 2;
         if (ko > 0 && s->sub != sub) s->q[i] *= sqrt(ko / s->k[i]);
         int n = i + 1;                                   /* both ports are residue matched */

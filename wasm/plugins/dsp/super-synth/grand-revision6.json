@@ -1,7 +1,7 @@
 {
  "kind": "grand_physical_v3",
  "revision": 6,
- "provenance": "Loss, inharmonicity, hammer stiffness/exponent, board and output are fitted to Salamander Grand Piano V3 (Alexander Holm, CC BY 3.0) with held-out notes; other values are engineering estimates.",
+ "provenance": "Loss, inharmonicity, hammer stiffness/exponent, board, output and dampers are fitted to Salamander Grand Piano V3 (Alexander Holm, CC BY 3.0) with held-out notes; other values are engineering estimates.",
  "string": {
   "length_key": [
    21,
@@ -47,10 +47,22 @@
    0.3715279,
    1.24634e-08
   ],
-  "damper_t60_s": [
-   0.5,
-   0.15
+  "damper_key": [
+   21,
+   60,
+   88
   ],
+  "damper_t60_s": [
+   0.05,
+   0.2,
+   0.28
+  ],
+  "damper_felt_m": [
+   0.03,
+   0.024,
+   0.018
+  ],
+  "damper_position": 0.17,
   "damper_last_key": 88
  },
  "hammer": {

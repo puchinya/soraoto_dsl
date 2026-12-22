@@ -4,11 +4,11 @@
 
 ## Issue #7 / PR #8 — key-owned modal piano runtime — 2026-12-22
 
-- **State:** Engine 9 now runs the approved key-owned modal piano with revision 6 data. The specification is updated. Issue #7 stays in `phase:implementation` because two gates are open.
+- **State:** Engine 9 now runs the approved key-owned modal piano with revision 6 data. The specification is updated. Issue #7 stays in `phase:implementation` because the CPU gate is open.
 - **PASS:** float core against the double model, energy, coupled tuning (MIDI 21–100), built-plugin behavior, revision 6 schema, web-player tests 40/40. 50 other presets are bit-identical and the rev5 build option is byte-identical to the previous plugin.
-- **CTest — 55 of 58 pass, production lifecycle not run on the final build:** `run-stage3-production-recovery`, `concert-grand-regression` and `supersynth-v9-full-range-calibration` fail, as they did before this change. The production lifecycle test timed out before this change.
-- **Open — release tail:** `concert-grand-regression` now fails only on the release-tail threshold, which was written for rev5. The owner must decide between longer dampers and a new threshold.
-- **Open — CPU:** 48 kHz p90 with 88 undamped keys and ten strikes per block was 82% and later 116% on a loaded machine. It must be measured on an idle one.
+- **CTest — 56 of 58 pass, production lifecycle not run on the final build:** `run-stage3-production-recovery` and `supersynth-v9-full-range-calibration` fail, as they did before this change. The production lifecycle test timed out before this change.
+- **Release — fitted 2026-12-23:** the damper is now a felt of finite width fitted to recorded releases. C4 follows the recording within 3 dB up to 1.0 s after release. The release gate for the new engine now compares with the recordings; the revision 5 limits are kept for its build. `concert-grand-regression` passes.
+- **Open — CPU:** 48 kHz p90 with 88 undamped keys and ten strikes per block was 82% and later 116% on a loaded machine. A repeat after the damper change ran at load average 18–20 and is not usable. It must be measured on an idle machine.
 - **NOT RUN:** comparison of plugin output with recordings, and acoustic acceptance.
 
 ## Issue #7 / PR #8 — key-owned modal piano design — 2026-12-22

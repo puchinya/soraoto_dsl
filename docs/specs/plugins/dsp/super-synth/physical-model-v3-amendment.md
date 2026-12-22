@@ -41,7 +41,7 @@ Engine 9 only. The engine ID, Plugin ABI, 157 parameters and their ranges, prese
 | :--- | :--- |
 | Note-on | Launches a hammer at the current string state. Sounding strings are not reset |
 | Same key again | New hammer on the moving string; an old hammer still in contact is removed |
-| Note-off, sustain, sostenuto | Raise or lower the key's damper. No state is reset. A released key keeps its modes for at least 0.6 s of damping |
+| Note-off, sustain, sostenuto | Raise or lower the key's damper. No state is reset. The damper is a felt of finite width: partials with a node under it ring on. A released key keeps its modes until they are inaudible |
 | More than 32 notes | A voice and hammer are reused. Strings are never stolen |
 | Fractional pitch | The nearest key takes the pitch at note-on. A sounding string is not bent by later pitch events |
 | `piano_string_unison`, `piano_inharmonicity` | Sampled per key at note-on. Unstruck strings follow in the background. Inharmonicity multiplies the B law by `value/0.06597007256584347`; zero is an ideal string |
@@ -77,6 +77,6 @@ The runtime adds no allocation, import, file, network or persisted state. Data g
 ## Verification strategy
 
 1. `grand-keybank.test.c` compares the float core with the double-precision reference and checks energy and coupled tuning at both core rates.
-2. `grand-keybank-runtime.test.js` checks the built plugin: controls, pedals, rates, voice reuse, live changes, reset and sleep.
+2. `grand-keybank-runtime.test.js` checks the built plugin: release levels against recorded values, controls, pedals, rates, voice reuse, live changes, reset and sleep.
 3. `test_super_synth_metadata.py` checks the revision 6 schema and generated header.
 4. `benchmark-grand-keybank-plugin.cjs` measures whole-plugin CPU. The p90 must stay below the deadline with 88 undamped keys and ten contacts at nominal inharmonicity.
