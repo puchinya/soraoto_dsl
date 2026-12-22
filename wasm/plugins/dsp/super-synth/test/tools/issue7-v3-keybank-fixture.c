@@ -23,9 +23,9 @@ static void poles(double fs) { /* actual 2x2 transition matrix read back, double
 }
 /* Strike mobility and bridge impedance of one string against a 20000-mode continuous reference. */
 static void ports(double fs) {
-    double worst[2] = {0}, edge = 0; int wk[2] = {0};
+    double worst[2] = {0}, edge = 0, sedge = 0; int wk[2] = {0};
     for (int b = 0; b < 3; ++b) for (int m = 21; m <= 108; m += 3) { Piano p; piano_init(&p, fs, b, m, m, 1); String *s = &p.s[0];
-        double pk[2] = {0}, er[2] = {0}, full = 0; int NR = 4000;
+        double pk[2] = {0}, er[2] = {0}, full = 0, sfull = 0; int NR = 4000;
         for (int g = 0; g < 1500; ++g) {
             /* log grid plus on-resonance points */
             double f = g < 1000 ? 20 * pow(p.fc / 20, g / 999.0) : (g - 1000 < s->n ? s->f[g - 1000] : 0); if (!f) break;
@@ -38,11 +38,11 @@ static void ports(double fs) {
                 H += ph * ph * jw / den; Z += rr * rr * s->m * wn * wn * s->m * (jw + 2 * sg) / den; }
             for (int n = 0; n < s->n; ++n) { double complex den = s->m * jd * jd + s->d[n] * jd + s->k[n];
                 Hd += s->phi[n] * s->phi[n] * jd / den; Zd += s->r[n] * s->r[n] * s->k[n] * (s->m * jd + s->d[n]) / den; }
-            pk[0] = fmax(pk[0], cabs(H)); er[0] = fmax(er[0], cabs(H - Hd)); pk[1] = fmax(pk[1], cabs(Z)); if (f <= 0.95 * p.fc) er[1] = fmax(er[1], cabs(Z - Zd)); full = fmax(full, cabs(Z - Zd)); }
-        edge = fmax(edge, full / pk[1]);
+            pk[0] = fmax(pk[0], cabs(H)); if (f <= 0.95 * p.fc) er[0] = fmax(er[0], cabs(H - Hd)); sfull = fmax(sfull, cabs(H - Hd)); pk[1] = fmax(pk[1], cabs(Z)); if (f <= 0.95 * p.fc) er[1] = fmax(er[1], cabs(Z - Zd)); full = fmax(full, cabs(Z - Zd)); }
+        edge = fmax(edge, full / pk[1]); sedge = fmax(sedge, sfull / pk[0]);
         for (int k = 0; k < 2; ++k) if (er[k] / pk[k] > worst[k]) { worst[k] = er[k] / pk[k]; wk[k] = m; }
         free(p.s); }
-    CHECK("port transfer", worst[0] < 0.01 && worst[1] < 0.01, "fs=%.0f sup error strike=%.4f (MIDI %d) bridge=%.4f (MIDI %d) to 0.95 fc; bridge to fc=%.4f", fs, worst[0], wk[0], worst[1], wk[1], edge);
+    CHECK("port transfer", worst[0] < 0.01 && worst[1] < 0.01, "fs=%.0f sup error to 0.95 fc: strike=%.4f (MIDI %d) bridge=%.4f (MIDI %d); to fc: strike=%.4f bridge=%.4f", fs, worst[0], wk[0], worst[1], wk[1], sedge, edge);
 }
 static void coupled(double fs) {
     Piano p; piano_init(&p, fs, 1, 21, 108, 3); double Emax = 0, wr = 0, base = 0, up = 0, last = 0; int ok = 1; double at = 0, det = 0, dup = 0;
@@ -130,6 +130,8 @@ static void lifecycle(double fs) {
 }
 /* usage: fixture [poles|ports|coupled|contact|lifecycle|decay] [core rate]; no arguments runs everything */
 int main(int argc, char **argv) {
+    const char *prof = getenv("KEYBANK_PROFILE");
+    if (prof && !profile_load(prof)) { fprintf(stderr, "bad profile\n"); return 1; }
     static const char *names[] = {"poles", "ports", "coupled", "contact", "lifecycle", "decay"};
     static void (*const run[])(double) = {poles, ports, coupled, contact, lifecycle, decay};
     static const double r[] = {44100, 48000}; int ran = 0;

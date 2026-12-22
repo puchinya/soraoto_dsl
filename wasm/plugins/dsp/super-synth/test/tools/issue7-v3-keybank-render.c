@@ -5,6 +5,8 @@
 static void damp_key(Piano *p, int midi, int on) { for (int i = 0; i < p->ns; ++i) if (p->s[i].key == midi - 21) string_coeffs(p, &p->s[i], 0, on, p->s[i].sub); }
 typedef struct { double t; int midi; double v; } Ev; /* v<0: note off */
 int main(int argc, char **argv) {
+    const char *prof = getenv("KEYBANK_PROFILE"), *gain = getenv("KEYBANK_GAIN"); /* fitted data; fixed gain instead of peak normalization */
+    if (prof && !profile_load(prof)) { fprintf(stderr, "bad profile\n"); return 1; }
     if (argc < 6) { fprintf(stderr, "usage: render out.wav seconds pedal(0|1|2: unstruck keys keep two modes) polarizations(1|2) t:midi:velocity...\n"); return 64; }
     double sec = atof(argv[2]), fs = 48000; int pedal = atoi(argv[3]), ne = argc - 5, lo = 108, hi = 21; Ev ev[64]; g_pols = atoi(argv[4]);
     if (ne > 64) return 64;
@@ -18,11 +20,11 @@ int main(int argc, char **argv) {
         if (!piano_step(p)) { fprintf(stderr, "solve failed at %d\n", t); return 1; }
         double L = 0, R = 0;
         for (int j = 0; j < NBOARD; ++j) { /* radiation: velocity high-passed near 400 Hz */
-            double v = p->b[j].v; lp[j] += 0.0511 * (v - lp[j]); double r = v - lp[j];
-            L += r * p->b[j].c[0] * 1.2 + r * p->b[j].c[1] + r * p->b[j].c[2] * 0.6; R += r * p->b[j].c[0] * 0.6 - r * p->b[j].c[1] * 0.9 + r * p->b[j].c[2] * 1.2; }
+            double v = p->b[j].v; lp[j] += 0.0511 * (v - lp[j]); double r = prof ? v : v - lp[j]; /* a fitted profile includes radiation */
+            L += r * g_prof.out[j][0]; R += r * g_prof.out[j][1]; }
         o[2*t] = (float)L; o[2*t+1] = (float)R; }
     double pk = 1e-30; for (int i = 0; i < 2 * N; ++i) pk = fmax(pk, fabs(o[i]));
-    int16_t *w = malloc(4 * (size_t)N); for (int i = 0; i < 2 * N; ++i) w[i] = (int16_t)lrint(o[i] / pk * 23000);
+    int16_t *w = malloc(4 * (size_t)N); for (int i = 0; i < 2 * N; ++i) w[i] = (int16_t)lrint(clampd(gain ? o[i] * atof(gain) * 32767 : o[i] / pk * 23000, -32767, 32767));
     FILE *f = fopen(argv[1], "wb"); if (!f) return 1; uint32_t d = 4u * (uint32_t)N, h[11] = {0x46464952, 36 + d, 0x45564157, 0x20746d66, 16, 0x00020001, 48000, 192000, 0x00100004, 0x61746164, d};
     fwrite(h, 4, 11, f); fwrite(w, 1, d, f); fclose(f); printf("%s peak=%.3e strings=%d\n", argv[1], pk, p->ns); return 0;
 }

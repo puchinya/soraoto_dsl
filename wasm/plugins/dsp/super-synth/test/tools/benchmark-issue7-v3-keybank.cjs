@@ -9,7 +9,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'issue7-keybank-'));
 const nflags = ['-std=gnu11', '-O3', '-ffp-contract=fast'];
 const wflags = ['--target=wasm32-unknown-unknown', '-std=gnu11', '-O3', '-msimd128', '-nostdlib', '-Wl,--no-entry', '-Wl,--export=bench_reset', '-Wl,--export=bench_add_string', '-Wl,--export=bench_start', '-Wl,--export=bench_run', '-Wl,--export=bench_sum', '-Wl,--export=bench_state_bytes'];
 const f1 = (m) => 440 * 2 ** ((m - 69) / 12), lanes = (m) => (m < 36 ? 1 : m < 48 ? 2 : 3);
-const B = (m) => Math.exp(9.256e-2 * m - 13.64) + Math.exp(-8.465e-2 * m - 5.82);
+const B = (m) => Math.exp(0.0912944 * m - 13.673026) + Math.exp(-0.0992597 * m - 6.4708604);
 const count = (m, b, fc) => { let n = 0; while ((n + 1) * f1(m) * Math.sqrt((1 + b * (n + 1) ** 2) / (1 + b)) < fc) n++; return n; };
 // Free modes per core sample are capped; the lowest 32 keys are struck. One frequency cutoff is lowered until the total fits: first for
 // unstruck undamped keys, then for all keys.

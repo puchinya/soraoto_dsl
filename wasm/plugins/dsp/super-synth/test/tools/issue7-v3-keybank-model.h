@@ -37,8 +37,14 @@ static double key_tension(double m) {
     static const double x[] = {21, 40, 52, 60, 73, 108}, y[] = {1500, 900, 780, 720, 684, 650};
     return table(x, y, 6, m, 1);
 }
+/* Replaceable physical data. Defaults are the provisional values; a fitted file replaces them. */
+#define HKNOTS 5
+typedef struct { double b[4], loss[2], hK[HKNOTS], hP[HKNOTS], bf[NBOARD], bq[NBOARD], bc[NBOARD][3], out[NBOARD][2]; int ready; } Profile;
+static const double hammer_key[HKNOTS] = {21, 36, 60, 96, 108}, hammer_mass[HKNOTS] = {11e-3, 9e-3, 7.5e-3, 5e-3, 4.5e-3};
+static Profile g_prof = {.b = {9.256e-2, -13.64, -8.465e-2, -5.82}, .loss = {0.35, 4.5e-9},
+    .hK = {2e8, 4e8, 4.5e9, 3e11, 1e12}, .hP = {2.2, 2.3, 2.5, 2.9, 3.0}};
 /* Two-asymptote inharmonicity law. */
-static double key_b(double m) { return exp(9.256e-2 * m - 13.64) + exp(-8.465e-2 * m - 5.82); }
+static double key_b(double m) { return exp(g_prof.b[0] * m + g_prof.b[1]) + exp(g_prof.b[2] * m + g_prof.b[3]); }
 static int key_lanes(int m) { return m < 36 ? 1 : m < 48 ? 2 : 3; }
 static void key_zone(int m, double w[3]) {
     double k = (m - 21) / 87.0;
@@ -46,7 +52,7 @@ static void key_zone(int m, double w[3]) {
 }
 static double sigma_string(double f, double damp) {
     double w = 2 * PI * f;
-    return (0.35 + 4.5e-9 * w * w) * (1 + 4 * damp);
+    return (g_prof.loss[0] + g_prof.loss[1] * w * w) * (1 + 4 * damp);
 }
 static double sigma_damper(int m) { return m >= 89 ? 0.0 : 6.908 / (0.5 - 0.35 * (m - 21) / 68.0); }
 
@@ -74,20 +80,41 @@ typedef struct {
 } Piano;
 
 static const double YC = 5.0e-4; /* provisional mean bridge mobility, s/kg */
-static void board_init(Piano *p, double size) {
+static void profile_defaults(void) {
     double f[NBOARD];
+    if (g_prof.ready) return;
+    g_prof.ready = 1;
     for (int j = 0; j < NBOARD; ++j)
         f[j] = j < 16 ? 55 + 50 * j + 15 * sin(2.399963 * j) : 1000 * pow(16.0, (j - 16) / 7.0);
     for (int j = 0; j < NBOARD; ++j) {
         double df = j == 0 ? f[1] - f[0] : j == NBOARD - 1 ? (f[j] - f[j-1]) : 0.5 * (f[j+1] - f[j-1]);
         double q = j < 16 ? 20.0 : 2.0, sh[3], nn = 0;
         for (int z = 0; z < 3; ++z) { sh[z] = cos((z + 0.5) * PI * (j % 3) / 3.0 + 0.35 * j) + 0.25; nn += sh[z] * sh[z] / 3; }
-        BMode *b = &p->b[j];
-        b->f = f[j] * size;
-        pole_map(b->f, PI * b->f / q, p->fs, &b->k, &b->d);
-        for (int z = 0; z < 3; ++z) b->c[z] = sh[z] / sqrt(nn) * sqrt(4 * YC * df);
-        b->a = 2 / p->dt + b->d + p->dt * b->k / 2;
+        g_prof.bf[j] = f[j]; g_prof.bq[j] = q;
+        for (int z = 0; z < 3; ++z) g_prof.bc[j][z] = sh[z] / sqrt(nn) * sqrt(4 * YC * df);
+        g_prof.out[j][0] = 1.2 * g_prof.bc[j][0] + g_prof.bc[j][1] + 0.6 * g_prof.bc[j][2];
+        g_prof.out[j][1] = 0.6 * g_prof.bc[j][0] - 0.9 * g_prof.bc[j][1] + 1.2 * g_prof.bc[j][2];
     }
+}
+/* Text profile: named rows of numbers, as written by profile_save. */
+__attribute__((unused)) static int profile_load(const char *path) {
+    FILE *f = fopen(path, "r"); char k[32]; int j, ok = 1, rows = 0; if (!f) return 0;
+    while (ok && fscanf(f, "%31s", k) == 1) { double *d = 0; int n = 0; ++rows;
+        if (!strcmp(k, "b")) { d = g_prof.b; n = 4; } else if (!strcmp(k, "loss")) { d = g_prof.loss; n = 2; }
+        else if (!strcmp(k, "hammer_K")) { d = g_prof.hK; n = HKNOTS; } else if (!strcmp(k, "hammer_p")) { d = g_prof.hP; n = HKNOTS; }
+        else if (!strcmp(k, "mode")) { ok = fscanf(f, "%d", &j) == 1 && j >= 0 && j < NBOARD;
+            if (ok) ok = fscanf(f, "%lf %lf %lf %lf %lf %lf %lf", &g_prof.bf[j], &g_prof.bq[j], &g_prof.bc[j][0], &g_prof.bc[j][1], &g_prof.bc[j][2], &g_prof.out[j][0], &g_prof.out[j][1]) == 7; }
+        else ok = 0;
+        for (int i = 0; ok && i < n; ++i) ok = fscanf(f, "%lf", d + i) == 1; }
+    fclose(f); g_prof.ready = ok; return ok && rows == 4 + NBOARD;
+}
+static void board_init(Piano *p, double size) {
+    profile_defaults();
+    for (int j = 0; j < NBOARD; ++j) { BMode *b = &p->b[j];
+        b->f = g_prof.bf[j] * size;
+        pole_map(b->f, PI * b->f / g_prof.bq[j], p->fs, &b->k, &b->d);
+        for (int z = 0; z < 3; ++z) b->c[z] = g_prof.bc[j][z];
+        b->a = 2 / p->dt + b->d + p->dt * b->k / 2; }
 }
 static int string_modes(const String *s) { return s->active ? s->n : (s->n < REST_MODES ? s->n : REST_MODES); }
 /* Coefficients at rate sub*fs. Switching sub maps q so every modal energy is unchanged. */
@@ -259,13 +286,11 @@ static void set_active(Piano *p, int key, int on) {
         s->active = on; string_coeffs(p, s, s->damp, s->damper, s->sub); }
 }
 static int strike(Piano *p, int midi, double vel) {
-    static const double x[] = {21, 36, 60, 96, 108}, M[] = {11e-3, 9e-3, 7.5e-3, 5e-3, 4.5e-3},
-        K[] = {2e8, 4e8, 4.5e9, 3e11, 1e12}, P[] = {2.2, 2.3, 2.5, 2.9, 3.0};
     set_active(p, midi - 21, 1);
     /* one hammer per key: a restrike returns the old hammer's remaining energy first */
     for (int i = 0; i < 32; ++i) if (p->h[i].on && p->h[i].key == midi - 21) { p->work_total -= 0.5 * p->h[i].m * p->h[i].v * p->h[i].v + felt_U(&p->h[i], p->h[i].d0); p->h[i].on = 0; }
     for (int i = 0; i < 32; ++i) if (!p->h[i].on) { Hammer *h = &p->h[i]; memset(h, 0, sizeof *h);
-        h->on = 1; h->key = midi - 21; h->m = table(x, M, 5, midi, 1); h->K = table(x, K, 5, midi, 1); h->p = table(x, P, 5, midi, 0);
+        h->on = 1; h->key = midi - 21; h->m = table(hammer_key, hammer_mass, HKNOTS, midi, 1); h->K = table(hammer_key, g_prof.hK, HKNOTS, midi, 1); h->p = table(hammer_key, g_prof.hP, HKNOTS, midi, 0);
         h->loss = 0.15; h->v = vel; p->work_total += 0.5 * h->m * vel * vel; return i; }
     return -1;
 }
