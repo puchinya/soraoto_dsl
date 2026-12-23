@@ -38,14 +38,14 @@ static double key_tension(double m) {
     return table(x, y, 6, m, 1);
 }
 /* Replaceable physical data. Defaults are the provisional values; a fitted file replaces them. */
-#define HKNOTS 6
+#define HKNOTS 10
 typedef struct { double b[4], loss[2], hK[HKNOTS], hP[HKNOTS], bf[NBOARD], bq[NBOARD], bc[NBOARD][3], out[NBOARD][2], vp[30][42], vl[30][42], bend[30]; /* vp, vl: dB; bend: cents */
 #ifdef KEYBANK_FIT_PROFILE /* extra unknowns of issue7-v3-keybank-fit-sustain.c */
 #define SKNOTS 5
     double hm[HKNOTS], hl[HKNOTS], sx[SKNOTS], ls[2], hv[4];
 #endif
     int ready; } Profile;
-static const double hammer_key[HKNOTS] = {21, 36, 60, 78, 96, 108}, hammer_mass[HKNOTS] = {0.0084203, 0.0090433, 0.0071738, 0.0040736, 0.0043833, 0.0018386}, hammer_loss[HKNOTS] = {0.3182, 0.7114, 0.6224, 0.5964, 0.1969, 0.6163};
+static const double hammer_key[HKNOTS] = {21, 30, 39, 48, 57, 66, 75, 84, 96, 108}, hammer_mass[HKNOTS] = {0.00944471, 0.00675954, 0.00673525, 0.00640229, 0.00588058, 0.00588058, 0.00353586, 0.00311135, 0.00311135, 0.00221147}, hammer_loss[HKNOTS] = {0.639, 1.0345, 0.9052, 0.9918, 0.7842, 0.9471, 0.5597, 0.4088, 0.2542, 0.2836};
 static const double strike_key[5] = {21, 60, 72, 90, 108}, strike_position[5] = {0.11948, 0.11983, 0.1077, 0.075468, 0.078909}; /* hammer contact as a share of the string length */
 static Profile g_prof = {.b = {9.256e-2, -13.64, -8.465e-2, -5.82}, .loss = {0.35, 4.5e-9},
     .hK = {2e8, 4e8, 4.5e9, 3.67e10, 3e11, 1e12}, .hP = {2.2, 2.3, 2.5, 2.7, 2.9, 3.0}};

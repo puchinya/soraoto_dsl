@@ -83,6 +83,18 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
     want.forEach((x,i)=>sum+=Math.abs(got[i]-x));early+=Math.abs(got[0]-want[0]);n++;rows.push(`${key}:${got.map(x=>x.toFixed(0)).join('/')}`);}
   check('release resonance follows the recordings',sum/(4*n)<9&&early/n<6,`mean error ${(sum/(4*n)).toFixed(1)} dB, first window ${(early/n).toFixed(1)} dB; ${rows.join(' ')}`);
 }
+{ // lifting the pedal: strings that only resonated must fade under their dampers, not lose their upper modes at once
+  const keys=[57,64,69,81,85],p=new Piano(48000,{sustain_pedal:1},'offline');p.run(.1);p.run(1,keys.map((k,i)=>on(i+1,k,.35)));const before=p.run(.05);
+  p.set('sustain_pedal',0);const after=p.run(.05,keys.map((k,i)=>off(i+1,k)));p.close();const x=[...before[0],...after[0]],edge=before[0].length;
+  const jump=(a,b)=>{let m=0;for(let i=Math.max(a,4);i<b;i++)m=Math.max(m,Math.abs(x[i]-4*x[i-1]+6*x[i-2]-4*x[i-3]+x[i-4]));return m;},r=jump(edge-8,x.length)/jump(0,edge-8);
+  check('lifting the pedal does not click',r<3,`sharpest step ${r.toFixed(2)} times the sound before`);
+}
+{ // the knock of case and key bed below the note, 100 to at most 700 Hz at 0.02-0.10 s, against the whole note (Salamander Grand Piano V3, velocity 93)
+  const recorded={57:-37,63:-40.1,69:-38,75:-38,81:-32.3,87:-29.8,93:-34.3,99:-29.9,105:-23.9},rows=[];let sum=0,n=0;for(const [key,want] of Object.entries(recorded)){const p=new Piano(),o=p.run(.5,[on(1,+key,93/127)]);p.close();let e=0,t=0;
+    for(const x of o){for(const v of x)t+=v*v;for(let f=100;f<=Math.min(700,.8*440*2**((key-69)/12));f+=12.5){const w=2*Math.PI*f/48000,k=2*Math.cos(w);let a=0,b=0;for(let i=0;i<3840;i++){const y=x[960+i]*(.5-.5*Math.cos(2*Math.PI*i/3840))+k*a-b;b=a;a=y;}e+=a*a+b*b-k*a*b;}}
+    const got=10*Math.log10(e/t/3840);sum+=Math.abs(got-want);n++;rows.push(`${key}:${got.toFixed(1)}/${want}`);}
+  check('the knock of a blow follows the recordings',sum/n<4,`mean error ${(sum/n).toFixed(1)} dB; ${rows.join(' ')}`);
+}
 { // release, pedal and sostenuto
   const p=new Piano();p.run(.5,[on(1,60)]);const held=p.key(60);p.run(.7,[off(1,60)]);const damped=p.key(60);
   check('release damps the string',damped<held*1e-3,`${held.toExponential(2)} -> ${damped.toExponential(2)}`);p.close();

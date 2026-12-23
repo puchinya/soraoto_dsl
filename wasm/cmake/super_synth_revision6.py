@@ -7,15 +7,16 @@ SCHEMA = {
     'string': {'length_key': 7, 'length_m': 7, 'tension_key': 6, 'tension_n': 6, 'inharmonicity_law': 4,
                'loss_law': 2, 'loss_key': 2, 'loss_scale': 2, 'damper_key': 3, 'damper_t60_s': 3, 'damper_felt_m': 3,
                'damper_position': None, 'damper_last_key': None},
-    'hammer': {'key': 6, 'mass_kg': 6, 'stiffness': 6, 'exponent': 6, 'loss': 6, 'strike_key': 5,
+    'hammer': {'key': 10, 'mass_kg': 10, 'stiffness': 10, 'exponent': 10, 'loss': 10, 'strike_key': 5,
                'strike_position': 5, 'midi_velocity': 6, 'launch_velocity_mps': 6},
     'board': {'frequency_hz': 24, 'q': 24, 'zone_strength': (24, 3), 'output': (24, 2)},
     'partial': {'port_db': (30, 42), 'loss_db': (30, 42), 'bend_cents': 30, 'strike_db': 30},
-    'longitudinal': {'key': 5, 'frequency_hz': 5, 'gain_db': (12, 4), 'q': None, 'pan': 2},
+    'longitudinal': {'frequency_hz': (21, 4), 'gain_db': (21, 4), 'q': None, 'pan': 2},
+    'case': {'frequency_hz': 96, 't60_s': 96, 'output': (96, 2)},
 }
 SIGNED = {('string', 'inharmonicity_law'), ('board', 'zone_strength'), ('board', 'output'),
           ('partial', 'port_db'), ('partial', 'loss_db'),
-          ('partial', 'bend_cents'), ('partial', 'strike_db'), ('longitudinal', 'gain_db')}
+          ('partial', 'bend_cents'), ('partial', 'strike_db'), ('longitudinal', 'gain_db'), ('case', 'output')}
 ASCENDING = {'damper_key', 'length_key', 'loss_key', 'tension_key', 'key', 'strike_key',
              'midi_velocity', 'launch_velocity_mps'}
 

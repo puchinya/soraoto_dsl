@@ -12,14 +12,18 @@ static double kb_energy(void) { double E = 0, fs = kb.fs;
     if (c) { E += .5 * c->hm * c->hv * c->hv + (c->hd > 0 ? c->K * pow(c->hd, c->p + 1) / (c->p + 1) : 0); } }
   for (int j = 0; j < KB_BOARD; ++j) E += .5 * (kb.bv[j] * kb.bv[j] + 2.0 * kb.c2[j] / kb.c1[j] * kb.bq[j] * kb.bq[j]);
   return E + kb_lift_energy(); }
-/* Longitudinal motion only adds to the output, so the reference model has none; it has its own check. */
-static void no_long(void) { for (int i = 0; i < KB_LONG; ++i) kb_l.h[i] = kb_all(0); }
+/* Longitudinal motion and the knock of the case only add to the output, so the reference model has neither. */
+static void no_case(void) { for (int j = 0; j < KB_CASE / 4; ++j) kb_w.l[j] = kb_w.r[j] = kb_all(0); }
+static void no_long(void) { for (int i = 0; i < KB_LONG; ++i) kb_l.h[i] = kb_all(0); no_case(); }
 /* The same filters in double precision, driven by the float bridge force. */
 static void longitudinal(double fs) { double worst = 0; int at = 0;
-  for (int m = 21; m <= 56; m += 5) { kb_init(fs, 1); kb_strike(m, 5.6, 1); int i = m - 21; double s1[4] = {0}, s2[4] = {0}, dc = 0, e = 0, r = 0; for (int t = 0; t < (int)(fs * .5); ++t) { if (!kb_tick()) { ++failures; break; }
-      double R = kb_p.R[i], u = R * R, o = 0; dc += kb_l.low[i] * (u - dc); for (int j = 0; j < 4; ++j) { double g = kb_l.g[i][j], v3 = u - dc - s2[j], v1 = kb_l.a[i][j] * (s1[j] + g * v3), v2 = s2[j] + g * v1; s1[j] = 2 * v1 - s1[j]; s2[j] = 2 * v2 - s2[j]; o += kb_l.h[i][j] * v1; }
+  for (int m = 21; m <= 81; m += 5) { kb_init(fs, 1); no_case(); kb_strike(m, 5.6, 1); int i = m - 21; double s1[4] = {0}, s2[4] = {0}, dc = 0, e = 0, r = 0; for (int t = 0; t < (int)(fs * .5); ++t) { if (!kb_tick()) { ++failures; break; }
+      double R = kb_bridge(i), u = R * R, o = 0; dc += kb_l.low[i] * (u - dc); for (int j = 0; j < 4; ++j) { double g = kb_l.g[i][j], v3 = u - dc - s2[j], v1 = kb_l.a[i][j] * (s1[j] + g * v3), v2 = s2[j] + g * v1; s1[j] = 2 * v1 - s1[j]; s2[j] = 2 * v2 - s2[j]; o += kb_l.h[i][j] * v1; }
       double a = 0; for (int j = 0; j < KB_BOARD; ++j) a += (double)kb.out[j][0] * kb.bv[j]; double x = kb.outL - a - o * kb6_longitudinal_pan[0]; e += x * x; r += o * o; }
     double x = sqrt(e / r); if (!(x <= worst)) { worst = x; at = m; } }
+  /* the force that drives it must not jump when the hammer leaves the string */
+  double jump = 0; int jk = 0; for (int m = 21; m <= 81; m += 3) { kb_init(fs, 1); kb_strike(m, 2.2, 1); double r[4] = {0}, big = 0; int left = 0; while (left < 3 && kb_tick()) { if (kb_k[m-21].slot < 0) ++left; for (int j = 0; j < 3; ++j) r[j] = r[j+1]; r[3] = kb_bridge(m - 21); if (fabs(r[3]) > big) big = fabs(r[3]); if (left == 1 || left == 2) { double q = fabs(r[3] - 2 * r[2] + r[1]) / big; if (q > jump) { jump = q; jk = m; } } } }
+  CHECK("bridge force at release", jump < .1, "fs=%.0f largest kink %.3f of the peak force (MIDI %d)", fs, jump, jk);
   CHECK("longitudinal", worst < .01, "fs=%.0f error/signal=%.2e (MIDI %d)", fs, worst, at); }
 /* Both output channels together, and the board motion itself: one channel alone also measures how far its weights cancel. */
 static void compare(double fs) { static const int n[] = {21, 30, 47, 60, 71, 72, 88, 96, 108}; double worst = 0, soft = 0; int at = 0;

@@ -45,13 +45,14 @@ The bridge enters only through its velocity, so the coupling is skew-symmetric a
 
 - **Board:** 24 mass-normalized modes with a 3x24 shape matrix `C`. The same `C` maps force in and velocity out. The modes are spaced logarithmically from 45 Hz to 12 kHz. Left and right output are weighted sums of the modal velocities.
 - **Unison strings:** 1, 2 or 3 strings per key (from MIDI 36 and 48), mistuned by 0, +0.35 and -0.294 cents times `piano_string_unison` over the whole keyboard. Two-stage decay follows from their shared bridge. The hammer force on a triple is shared 1 : 0.4 : 1.6, an effective value that also stands for the second vibration plane, which is not modelled.
-- **Longitudinal motion:** the transverse motion stretches the string and drives it lengthwise. The square of a key's bridge force, without its slow part, passes four resonances at 2, 3, 4 and 5 times the longitudinal fundamental and is added to the output (MIDI 21–56). It takes no energy from the string and does not act back.
+- **Longitudinal motion:** the transverse motion stretches the string and drives it lengthwise. The square of a key's bridge force, without its slow part, passes four resonances and is added to the output (MIDI 21–81): at 2, 3, 4 and 5 times the longitudinal fundamental up to MIDI 45, and at 0.72, 1, 2 and 3 times from MIDI 48. It takes no energy from the string and does not act back.
+- **Knock:** the deceleration of the hammer, which stands for the reaction of action and key bed, rings 96 fast-fading modes of case and plate between 60 Hz and 4.7 kHz (T60 0.04–1.1 s). They are only added to the output and take no energy.
 - **Unmodelled board modes:** a real board has far more than 24 modes, so neighbouring partials reach it with uneven strength, sign and loss. Each partial therefore has its own factor on `r_n` and on its loss, measured from recordings at every third key (partials 1–32 one by one, higher ones in ten third-octave bands of the partial number) and interpolated in dB between keys. The sign of `r_n`, and the variation inside the bands, are fixed pseudo-random values. Any real `r_n` and any nonnegative loss keep the system passive.
 - **Hammer:** the approved v2 felt law, `F = secant(U)*clamp(1 + c*r, 0, 1.8)`, split equally over the key's strings.
 - **Damper:** an additional nonnegative `d_n`, proportional to the partial's motion averaged over the felt: `1 - cos(2*pi*n*x)*sin(pi*n*w)/(pi*n*w)`, with felt centre `x` and width `w` as fractions of the string. Partials with a node under the felt keep ringing. Keys from MIDI 89 up have none. Changing damping changes no stored energy.
 - **Sympathetic resonance:** the same strings. Every undamped string has all its modes free, whether or not it was struck. A damped, unstruck key keeps its lowest four modes per string (one SIMD group) free and holds the rest at zero.
 
-Longitudinal sound, hammer noise and radiation gains remain output-only observations.
+Longitudinal sound, the knock, hammer noise and radiation gains remain output-only observations.
 
 ## 4. Discrete scheme
 
@@ -129,14 +130,15 @@ Rev5 and all frozen evidence stay unchanged. A new revision 6 stores SI values, 
 | String loss rate, 1/s (fitted) | `0.3058 + 3.906e-9*s*(2*pi*f)^2`, times `1 + 4*damping`; `s` is 1 up to MIDI 96, rises to 1.657 at 102 and stays there |
 | Partial strength and loss (fitted) | `partial.port_db` and `partial.loss_db` in `grand-revision6.json`: 30 keys x 42 columns in quarter dB. The loss factor multiplies the whole string loss. In the bands above partial 32, a pseudo-random value `u` in [-1, 1) adds `1 + 0.8*u` to the loss and `1 + c*u` to the strength, `c` = 0.95 up to MIDI 36 falling to 0.3 from 54 |
 | Pitch curve of wound strings (fitted) | Partial `n` is raised by `a*n^3/(n^3 + 14^3)` cents, `a` = 21 at MIDI 21, 20 at 27, 16 at 36, within ±9 from 39; it scales with the inharmonicity parameter up to nominal |
-| Longitudinal fundamental, Hz (fitted) | 21: 447; 27: 535; 33: 722; 36: 870; 57: 3300 (log interpolation), Q 15 |
-| Hammer speed per key (fitted) | -2.3 to +1.4 dB, the regulation of the action |
+| Longitudinal resonances (fitted) | `longitudinal` in `grand-revision6.json`: four frequencies and gains at every third key from MIDI 21 to 81, log interpolation, Q 15 |
+| Knock (fitted) | `case` in the same file: 96 frequencies, decay times and left/right weights. Its strength follows hammer speed to the power 1.25; hammers below 3.6 g count as 3.6 g |
+| Hammer speed per key (fitted) | -5.0 to +2.9 dB, the regulation of the action |
 | Board and output (fitted) | 24 modes from 40 Hz to 11.6 kHz, Q 2.5–21, each with three bridge-zone strengths and two output weights; see the fitted data file |
-| Hammer mass, g (fitted) | 21: 8.42; 36: 9.04; 60: 7.17; 78: 4.07; 96: 4.38; 108: 1.84 (the last three are effective values, below typical real hammers) |
+| Hammer mass, g (fitted) | 21: 9.44; 30: 6.76; 39: 6.74; 48: 6.40; 57 and 66: 5.88; 75: 3.54; 84 and 96: 3.11; 108: 2.21 (effective values) |
 | Strike position, share of the string (fitted) | 21: 0.119; 60: 0.120; 72: 0.108; 90: 0.075; 108: 0.079 |
-| Felt stiffness (fitted) | 21: 4.08e6; 36: 3.48e10; 60: 1.82e10; 78: 6.21e5; 96: 5.69e6; 108: 2.52e6 |
-| Felt exponent (fitted) | 21: 1.82; 36: 3.15; 60: 2.99; 78: 1.48; 96: 1.67; 108: 1.45 |
-| Felt loss `c`, s/m (fitted) | 21: 0.318; 36: 0.711; 60: 0.622; 78: 0.596; 96: 0.197; 108: 0.616 |
+| Felt stiffness (fitted) | 21: 7.50e5; 30: 1.46e8; 39: 2.41e10; 48: 4.48e12; 57: 8.59e13; 66: 2.86e12; 75: 2.16e9; 84: 2.36e8; 96: 1.14e8; 108: 1.04e7 |
+| Felt exponent (fitted) | 21: 1.59; 30: 2.40; 39: 3.21; 48: 4.00; 57: 4.50; 66: 3.73; 75: 2.62; 84: 2.20; 96: 1.93; 108: 1.68 |
+| Felt loss `c`, s/m (fitted) | 21: 0.64; 30: 1.03; 39: 0.91; 48: 0.99; 57: 0.78; 66: 0.95; 75: 0.56; 84: 0.41; 96: 0.25; 108: 0.28 |
 | Damper (fitted) | Mean T60 0.04 s at MIDI 21, 0.14 s at 60, 0.085 s at 88; felt width 15, 12 and 9 mm; centred at 0.127 of the string length; none from MIDI 89 |
 
 B follows a two-asymptote law in the form published by Rigaud, David and Daudet (JASA 133, 2013). Its coefficients come from partial frequencies measured in the recordings for MIDI 21–87, with a mean error of 5% on training notes and 8% on held-out notes. Above MIDI 87 the law is extrapolated. It replaces the remembered coefficients of the first draft, which were about 2.5 times too high at MIDI 21.
@@ -427,7 +429,39 @@ The mean K-weighted level error over 30 keys is 0.83 dB (0–0.5 s), 3.02 dB (0.
 - The attack of MIDI 99–108 is about 1 dB further from the recordings than before.
 - From 0.5 to 1.5 s, MIDI 36, 60–66 and 75 are 3.6–6.3 dB too loud, 84 and 93 are 6–7 dB too soft. From 2 to 4 s, 87 is 7 dB too loud, 84 is 10 dB too soft, and the keys from 96 up fade far too early.
 
-Tests: the float-against-double comparison and the tuning check switch longitudinal motion off, because the reference model has none; it has its own check in double precision. No limit was changed.
+Tests: the float-against-double comparison and the tuning check switch longitudinal motion (and now the knock) off, because the reference model has neither; longitudinal motion has its own check in double precision. No limit was changed.
+
+#### Pedal click, touch, knock and upper longitudinal motion
+
+The owner heard noise in Prelude No. 7, an unlike tone from low to middle notes, and an unnatural change from soft to loud. Four causes were found.
+
+- **Click when the pedal is lifted.** Strings that had only resonated lost every mode above the lowest group in one sample. The step was up to 65 dB above its surroundings at high frequencies, at nine places in the prelude. These strings now keep their modes until their dampers have silenced them.
+- **Force missing during contact.** Longitudinal motion read a bridge force of zero while the hammer touched the string, so the force jumped at release. It now reads the force held by the contact.
+- **Touch.** The tone hardly changed with strength. Felt mass, stiffness, exponent and loss were refitted at ten keys with seven velocities per recorded key.
+- **Missing knock.** The recordings contain a broad knock of case and key bed below and between the partials, at a similar level for all keys from MIDI 57 to 105. The plugin was about 17 dB below it in third-octave bands. The 96 case modes reduce that error to about 1 dB for the first 0.27 s at velocity 93, averaged over nine keys. Single keys still differ by up to 7 dB.
+
+Longitudinal motion was tabulated only up to MIDI 56. The recordings show it up to about MIDI 81 (near 3 kHz at MIDI 57, 5 kHz at 66, 7 kHz at 72), so the table now ends there. The force that strings and board return to a playing string was also checked: the recorded pitch shortly after the strike and later differs between soft and hard strikes by at most 0.5 cent for most keys and 1.4 cent at most, so no term for it was added.
+
+Errors against the recordings, before and after. Level is the error of loudness against velocity, touch the error of the spectrum's change with velocity, tone its velocity-independent part:
+
+| MIDI | Level, dB | Touch, dB | Tone, dB |
+| :--- | :--- | :--- | :--- |
+| 21–33 | 0.43 → 0.42 | 0.54 → 0.59 | 0.53 → 0.66 |
+| 36–45 | 0.50 → 0.42 | 0.53 → 0.54 | 0.93 → 0.58 |
+| 48–57 | 0.72 → 0.65 | 0.65 → 0.60 | 0.55 → 0.68 |
+| 60–69 | 0.52 → 0.56 | 0.76 → 0.67 | 1.70 → 1.68 |
+| 72–81 | 0.82 → 0.60 | 1.36 → 0.72 | 2.27 → 2.63 |
+| 84–96 | 1.20 → 1.23 | 1.99 → 1.59 | 5.36 → 3.16 |
+| 99–108 | 1.20 → 1.60 | 1.46 → 1.78 | 5.10 → 4.45 |
+
+Single partials, same windows as above: 21–33 2.2 / 1.0 / 1.3 / 1.0, 36–45 1.9 / 1.3 / 3.2 / 1.7, 48–57 2.5 / 1.7 / 3.4 / 1.9, 60–69 2.5 / 2.4 / 3.2 / 3.4, 72–81 3.1 / 3.0 / 3.5 / 2.8, 84–96 5.4 / 5.8 / 4.1 / 4.5, 99–108 6.6 / 3.7 / 5.7 / 3.9 dB. MIDI 48–81 improved in the attack; from 84 up several windows are worse, because there the knock covers the partials and the tables were traded against level.
+
+Mean K-weighted level error: 0.95 dB (0–0.5 s, before 0.83), 2.06 dB (0.5–1.5 s, before 3.02), 5.50 dB (2–4 s, before 6.33). The mean error of the sound after release falls from 8.4 to 7.7 dB. The swing of the tone at MIDI 36–45 is unchanged at 0.22 (recordings 0.24). Remaining differences:
+
+- From 0.5 to 1.5 s, MIDI 36, 60 and 63 are 3–5 dB too loud and 99–105 are 4–6 dB too soft.
+- From 2 to 4 s, MIDI 57–63 and 75 are 5–7 dB too soft, 87 is 6 dB too loud, and the keys from 96 up fade too early. The recordings contain room sound there.
+
+New checks, both of which fail on the previous build: lifting the pedal does not click, and the knock follows the recordings. A native check covers the force at release, and the longitudinal check now runs up to MIDI 81. No limit was changed.
 
 #### Room sound
 
