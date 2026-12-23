@@ -124,12 +124,12 @@ Rev5 and all frozen evidence stay unchanged. A new revision 6 stores SI values, 
 | Speaking length, m | 21: 1.95; 40: 1.35; 52: 0.95; 60: 0.62; 73: 0.326; 91: 0.124; 108: 0.052 (log interpolation) |
 | Tension, N | 21: 1500; 40: 900; 52: 780; 60: 720; 73: 684; 108: 650 (log interpolation) |
 | Inharmonicity (fitted) | `exp(0.091294*key - 13.6730) + exp(-0.099260*key - 6.4709)` |
-| String loss rate, 1/s (fitted) | `0.3715 + 1.2463e-8*(2*pi*f)^2`, times `1 + 4*damping` |
+| String loss rate, 1/s (fitted) | `0.3715 + 1.2463e-8*s*(2*pi*f)^2`, times `1 + 4*damping`; `s` is 1 up to MIDI 96, falls to 0.5 at 102 and stays there |
 | Board and output (fitted) | 24 modes from 45 Hz to 11.9 kHz, Q 3.7–11.1, each with three bridge-zone strengths and two output weights; see the fitted data file |
-| Hammer mass, g | 21: 11; 36: 9; 60: 7.5; 96: 3.17; 108: 2.0 (the last two are fitted effective values, below typical real hammers) |
-| Felt stiffness (fitted) | 21: 1.28e8; 36: 3.41e8; 60: 5.15e9; 96: 1.77e8; 108: 3.64e9 |
-| Felt exponent (fitted) | 21: 2.25; 36: 2.29; 60: 2.61; 96: 2.10; 108: 2.27 |
-| Felt loss `c`, s/m | 21–60: 0.15; 96: 0.334; 108: 0.204 (treble fitted) |
+| Hammer mass, g | 21: 11; 36: 9; 60: 7.5; 78: 4.68; 96: 3.21; 108: 1.95 (the last three are fitted effective values, below typical real hammers) |
+| Felt stiffness (fitted) | 21: 1.28e8; 36: 3.41e8; 60: 5.15e9; 78: 1.52e5; 96: 4.33e6; 108: 9.04e5 |
+| Felt exponent (fitted) | 21: 2.25; 36: 2.29; 60: 2.61; 78: 1.21; 96: 1.65; 108: 1.32 |
+| Felt loss `c`, s/m | 21–60: 0.15; 78: 0.475; 96: 0.285; 108: 0.512 (treble fitted) |
 | Damper (fitted) | Mean T60 0.05 s at MIDI 21, 0.20 s at 60, 0.28 s at 88; felt width 30, 24 and 18 mm; centred at 0.17 of the string length; none from MIDI 89 |
 
 B follows a two-asymptote law in the form published by Rigaud, David and Daudet (JASA 133, 2013). Its coefficients come from partial frequencies measured in the recordings for MIDI 21–87, with a mean error of 5% on training notes and 8% on held-out notes. Above MIDI 87 the law is extrapolated. It replaces the remembered coefficients of the first draft, which were about 2.5 times too high at MIDI 21.
@@ -300,11 +300,29 @@ A released key now keeps all its modes until they are inaudible, 0.3–2.7 s, in
 
 | MIDI velocity | Octave-band error | Spectral centroid error |
 | ---: | ---: | ---: |
-| 40 | 1.6 dB | 0.17 octave |
-| 77 | 1.7 dB | 0.13 octave |
-| 109 | 2.0 dB | 0.15 octave |
+| 40 | 2.0 dB | 0.18 octave |
+| 77 | 1.5 dB | 0.13 octave |
+| 109 | 1.8 dB | 0.14 octave |
 
 The first run showed a fault: for several keys between MIDI 92 and 102 a harder strike was quieter, by up to 6 dB from velocity 45 to 77 at MIDI 98. The hammer pulse cancelled the fundamental there. The recordings show no such dip. One felt loss for all keys could not remove it, so the loss is now stored per key, and the two highest hammer entries were refitted to the recorded level and first three octave bands of 17 keys at six velocities. On four other velocities the combined error fell from 5.70 to 4.12. The level now rises with velocity on every key tested. With masses held at 3 g or more a small dip remained, so the lighter effective masses were kept.
+
+#### Treble loudness range and decay: hammer and string loss refitted
+
+The treble grew too much with velocity, the top keys were too quiet at medium velocity, and they died too fast. The felt exponent was above 2 throughout the treble, where the recordings call for a much more linear felt. A hammer entry was added at MIDI 78, and mass, stiffness, exponent and loss were refitted at 78, 96 and 108. The targets were level and first three octave bands of the recordings at MIDI 63–108 (every third key) and ten velocities, with one fixed gain taken from MIDI 60. Entries up to MIDI 60 did not change.
+
+The fit was repeated on every second key only. The shipped values are from such a half-key fit: its error on the keys left out was 4.07 against 4.51 for the previous data, and its exponents are lower at the top than those of the fit to all keys. Both candidates were then built and measured in the plugin against all recordings, and this one was closer, so the choice between them used all keys.
+
+Errors of the built plugin over 11 keys (MIDI 78–108, every third) and seven velocities, relative to the mean of MIDI 78–84:
+
+| | Before | After |
+| :--- | ---: | ---: |
+| Level, first 0.5 s | 3.1 dB | 2.4 dB |
+| Velocity range 40 to 109, all 11 keys | 6.3 dB | 4.0 dB |
+| Velocity range 40 to 109, MIDI 96–108 | 6.1 dB | 2.9 dB |
+
+The frequency-squared string loss is now halved from MIDI 102 up. The fundamental at 0.8–1.2 s, relative to 0.05–0.15 s, is -45, -64 and -77 dB at MIDI 102, 105 and 108 with the refitted hammer and unscaled loss. With the halved loss it is -29, -43 and -47 dB. The recordings give -29, -34 and -50 dB. In the first 0.5 s MIDI 105 and 108 now fall more slowly than recorded.
+
+The octave-band error at velocity 40 rose from 1.6 to 2.0 dB, while at 77 and 109 it fell. `grand-keybank-runtime` now limits the mean velocity range from MIDI 90 to 108 and the decay at MIDI 105 and 108; the previous build fails both. CPU time in two dense repeated-chord tests is unchanged within 0.2 points of the median.
 
 #### Even level between keys: output weights refitted
 
@@ -322,15 +340,16 @@ Integrated loudness (ITU-R BS.1770 weighting and gating) was computed from the f
 
 Known differences that remain:
 
-- Above about MIDI 98 notes decay faster than recorded, and the top keys are about 5 dB too quiet over the first half second.
-- From MIDI 84 up, level rises 14–26 dB from velocity 40 to 109; the recordings rise 11–18 dB.
+- From MIDI 78 up, level rises 13–21 dB from velocity 40 to 109; the recordings rise 9–18 dB. The largest remaining excess is at MIDI 87–90. Below that the plugin rises about 3 dB more than the recordings on most keys, which points to the shared velocity curve rather than the treble felt.
+- At velocity 77, MIDI 99 and 108 are still about 3 dB too quiet. MIDI 99 is also the lowest point of the key-to-key level curve at every velocity from 20 to 127; a board mode near its fundamental is the likely cause but was not isolated.
+- MIDI 105 and 108 fall too slowly in the first 0.5 s and MIDI 105 falls too fast after it.
 - The recorded piano has stretched tuning (about -24 cents in the lowest octave, +42 cents at MIDI 108). The plugin keeps equal-tempered fundamentals, as specified.
 
 ### Production lifecycle
 
 All 1,408 cells (88 keys, 16 velocities) ran in four parallel shards with `verify-supersynth-v9-production-lifecycle.cjs`. There were no nonfinite samples, silent attacks, peaks at 0 dBFS, guard hits, stuck voices or missing note-offs.
 
-The tool still reports FAIL, from its pitch checks only: 128 readings out of tolerance and 19 invalid, at MIDI 24, 30, 31 and from 91 up (counts include cells run twice at shard edges). Its harmonic-comb estimator picks a wrong fit there. At MIDI 30 it reports +40 cents although its own first eight partials each imply 46.27-46.34 Hz, close to the note's 46.25 Hz. Its limits and code were not changed. `grand-keybank-runtime` now measures the fundamental of all 88 keys directly in the built plugin: the worst error is 1.4 cents.
+The tool still reports FAIL, from its pitch checks only: 108 readings out of tolerance and 27 invalid, at MIDI 24, 30, 31 and from 91 up (counts include cells run twice at shard edges). Its harmonic-comb estimator picks a wrong fit there. At MIDI 30 it reports +40 cents although its own first eight partials each imply 46.27-46.34 Hz, close to the note's 46.25 Hz. Its limits and code were not changed. `grand-keybank-runtime` now measures the fundamental of all 88 keys directly in the built plugin: the worst error is 1.4 cents.
 
 In the web player a Chopin waltz played for 22 s at 48 kHz without an audio underrun. Underruns (about 18 events, 0.1 s) occur within a second after Play is pressed, during plugin creation, before the song's start time is chosen. Creating the plugin takes 34 ms, against 27 ms for revision 5.
 

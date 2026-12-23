@@ -38,11 +38,11 @@ static double key_tension(double m) {
     return table(x, y, 6, m, 1);
 }
 /* Replaceable physical data. Defaults are the provisional values; a fitted file replaces them. */
-#define HKNOTS 5
+#define HKNOTS 6
 typedef struct { double b[4], loss[2], hK[HKNOTS], hP[HKNOTS], bf[NBOARD], bq[NBOARD], bc[NBOARD][3], out[NBOARD][2]; int ready; } Profile;
-static const double hammer_key[HKNOTS] = {21, 36, 60, 96, 108}, hammer_mass[HKNOTS] = {11e-3, 9e-3, 7.5e-3, 3.17e-3, 2e-3}, hammer_loss[HKNOTS] = {.15, .15, .15, .334, .204};
+static const double hammer_key[HKNOTS] = {21, 36, 60, 78, 96, 108}, hammer_mass[HKNOTS] = {11e-3, 9e-3, 7.5e-3, 4.68e-3, 3.21e-3, 1.95e-3}, hammer_loss[HKNOTS] = {.15, .15, .15, .475, .285, .512};
 static Profile g_prof = {.b = {9.256e-2, -13.64, -8.465e-2, -5.82}, .loss = {0.35, 4.5e-9},
-    .hK = {2e8, 4e8, 4.5e9, 3e11, 1e12}, .hP = {2.2, 2.3, 2.5, 2.9, 3.0}};
+    .hK = {2e8, 4e8, 4.5e9, 3.67e10, 3e11, 1e12}, .hP = {2.2, 2.3, 2.5, 2.7, 2.9, 3.0}};
 /* Two-asymptote inharmonicity law. */
 static double key_b(double m) { return exp(g_prof.b[0] * m + g_prof.b[1]) + exp(g_prof.b[2] * m + g_prof.b[3]); }
 static int key_lanes(int m) { return m < 36 ? 1 : m < 48 ? 2 : 3; }
@@ -50,9 +50,11 @@ static void key_zone(int m, double w[3]) {
     double k = (m - 21) / 87.0;
     w[0] = 1 - clampd(k / 0.5, 0, 1); w[2] = clampd((k - 0.5) / 0.5, 0, 1); w[1] = 1 - w[0] - w[2];
 }
-static double sigma_string(double f, double damp) {
+/* The shortest strings have their own fitted share of the frequency-squared loss. */
+static double sigma_string(int midi, double f, double damp) {
+    static const double key[] = {96, 102}, share[] = {1, .5};
     double w = 2 * PI * f;
-    return (g_prof.loss[0] + g_prof.loss[1] * w * w) * (1 + 4 * damp);
+    return (g_prof.loss[0] + g_prof.loss[1] * table(key, share, 2, midi, 1) * w * w) * (1 + 4 * damp);
 }
 static double g_damper[7] = {0.05, 0.20, 0.28, 0.03, 0.024, 0.018, 0.17}; /* mean T60 and felt width at MIDI 21, 60, 88; position */
 static double damper_table(const double *y, int m) { double t = m < 60 ? (m - 21) / 39.0 : (m - 60) / 28.0; const double *a = m < 60 ? y : y + 1; if (t < 0) t = 0; return exp(log(a[0]) + t * log(a[1] / a[0])); }
@@ -127,7 +129,7 @@ static void string_coeffs(Piano *p, String *s, double damp, int damper, int sub)
     s->slope = 0; s->damp = damp; s->damper = damper;
     for (int i = 0; i < s->n; ++i) {
         double km, dm, x = PI * s->f[i] / fs, ko = s->k[i];
-        pole_map(s->f[i], sigma_string(s->f[i], damp), fs, &km, &dm);
+        pole_map(s->f[i], sigma_string(s->key + 21, s->f[i], damp), fs, &km, &dm);
         if (damper) dm += 2 * sigma_damper(s->key + 21, i + 1, s->L) / (cos(x) * cos(x)); /* K fixed, D >= 0 */
         s->k[i] = s->m * km; s->d[i] = s->m * dm; s->a[i] = 2 * s->m / dt + s->d[i] + dt * s->k[i] / 2;
         if (ko > 0 && s->sub != sub) s->q[i] *= sqrt(ko / s->k[i]);

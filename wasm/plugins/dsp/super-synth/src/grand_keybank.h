@@ -101,6 +101,8 @@ static inline kb4 kb_felt_share(kb4 n, float x, float w) {
 static double kb_damper_rate(int m) { /* mean loss, 1/s */
   return m > (int)kb6_string_damper_last_key ? 0 : 6.907755 / kb_table(kb6_string_damper_key, kb6_string_damper_t60_s, 3, m, 1); }
 static double kb_damper_width(int m) { return kb_table(kb6_string_damper_key, kb6_string_damper_felt_m, 3, m, 1) / kb_table(kb6_string_length_key, kb6_string_length_m, 7, m, 1); }
+/* Frequency-squared part of the string loss; the shortest strings have their own fitted share of it. */
+static double kb_loss_square(int m) { return kb6_string_loss_law[1] * kb_table(kb6_string_loss_key, kb6_string_loss_scale, 2, m, 1); }
 static double kb_key_b(const KbKey *k) { const double *b = kb6_string_inharmonicity_law; int m = 21 + (int)(k - kb_k); return (kb_exp(b[0] * m + b[1]) + kb_exp(b[2] * m + b[3])) * k->inharmonicity / KB_B_REFERENCE; }
 static double kb_f1(const KbKey *k, const KbString *s) { double m = k->pitch, uni = kb_clamp((m - 29) / 43, 0, 1), key = kb_clamp((m - 21) / 87, 0, 1);
   return 440 * kb_exp(0.0577622650466621 * (m + k->tune + k->unison * s->detune * (0.045 + 1.02 * uni) * (0.68 + 0.46 * key) / 100 - 69)); }
@@ -115,7 +117,7 @@ static inline KbPart kb_part(int g, float x1, float ib, float b, float l0, float
 typedef struct { float x1, ib, b, l0, l1, dmp, width; } KbLaw;
 static KbLaw kb_law(const KbKey *k, const KbString *s) { int m = 21 + (int)(k - kb_k); double B = kb_key_b(k), mul = 1 + 4 * kb.damping, w = 2 * kb.fs; KbLaw a;
   a.x1 = (float)(KB_PI * kb_f1(k, s) / kb.fs); a.b = (float)B; a.ib = (float)(1 / (1 + B));
-  a.l0 = (float)(2 * kb6_string_loss_law[0] * mul / kb.fs); a.l1 = (float)(2 * kb6_string_loss_law[1] * w * w * mul / kb.fs);
+  a.l0 = (float)(2 * kb6_string_loss_law[0] * mul / kb.fs); a.l1 = (float)(2 * kb_loss_square(m) * w * w * mul / kb.fs);
   double d = k->undamped ? 0 : kb_damper_rate(m); a.dmp = (float)(2 * d / kb.fs); a.width = (float)kb_damper_width(m);
   if (!k->struck) a.l0 += (float)(2 / kb.fs * 20 * (1 - kb.sympathetic) * (1 - kb.sympathetic));
   return a; }
@@ -169,8 +171,8 @@ static void kb_tune(int i) {
     if (w * .5 / KB_PI >= kb.fc) { k->tune = 0; return; }
     for (int n = 0; n < KB_KEYS; ++n) for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) { double M = kb_k[n].lift_m / kb.fs, K = kb_k[n].lift_k * kb.fs / (w * w + dec * dec), ww = (double)kb_k[n].w[a] * kb_k[n].w[b]; Z[a][b] += w * (M - K) * ww; Zr[a][b] -= dec * (M + K) * ww; }
     /* free modes of the other, damped strings, and this key's own higher partials */
-    for (int n = 0; n < KB_KEYS; ++n) { KbKey *o = &kb_k[n]; double re = 0, im = 0, B = kb_key_b(o); int m = 21 + n; double sg = n == i ? 0 : kb_damper_rate(m), wd = kb_damper_width(m);
-      for (int l = o->first; l < o->first + o->lanes; ++l) { double f1 = kb_f1(o, &kb_s[l]), ms = kb_s[l].mdt / kb.fs; int full = n == i || m > (int)kb6_string_damper_last_key ? 4 * kb_s[l].cap : 4; for (int q = n == i ? 2 : 1; q <= full; ++q) { double wq = 2 * KB_PI * f1 * q * __builtin_sqrt((1 + B * q * q) / (1 + B)); if (wq > 2 * KB_PI * kb.fc) break; double u = kb6_string_loss_law[0] + kb6_string_loss_law[1] * wq * wq + (sg > 0 ? sg * (1 - kb_cos(2 * KB_PI * q * kb6_string_damper_position) * kb_sin(KB_PI * q * wd) / (KB_PI * q * wd)) : 0), r = 2 / (q * KB_PI), nr = 2 * u - k->decay, ni = w, dr = wq * wq - w * w + k->decay * (k->decay - 2 * u), di = 2 * (u - k->decay) * w, /* evaluated at the decaying pole */ d = dr * dr + di * di, c = r * r * wq * wq * ms / d; re += c * (nr * dr + ni * di); im += c * (ni * dr - nr * di); } }
+    for (int n = 0; n < KB_KEYS; ++n) { KbKey *o = &kb_k[n]; double re = 0, im = 0, B = kb_key_b(o); int m = 21 + n; double sg = n == i ? 0 : kb_damper_rate(m), wd = kb_damper_width(m), l1 = kb_loss_square(m);
+      for (int l = o->first; l < o->first + o->lanes; ++l) { double f1 = kb_f1(o, &kb_s[l]), ms = kb_s[l].mdt / kb.fs; int full = n == i || m > (int)kb6_string_damper_last_key ? 4 * kb_s[l].cap : 4; for (int q = n == i ? 2 : 1; q <= full; ++q) { double wq = 2 * KB_PI * f1 * q * __builtin_sqrt((1 + B * q * q) / (1 + B)); if (wq > 2 * KB_PI * kb.fc) break; double u = kb6_string_loss_law[0] + l1 * wq * wq + (sg > 0 ? sg * (1 - kb_cos(2 * KB_PI * q * kb6_string_damper_position) * kb_sin(KB_PI * q * wd) / (KB_PI * q * wd)) : 0), r = 2 / (q * KB_PI), nr = 2 * u - k->decay, ni = w, dr = wq * wq - w * w + k->decay * (k->decay - 2 * u), di = 2 * (u - k->decay) * w, /* evaluated at the decaying pole */ d = dr * dr + di * di, c = r * r * wq * wq * ms / d; re += c * (nr * dr + ni * di); im += c * (ni * dr - nr * di); } }
       for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) { Zr[a][b] += re * o->w[a] * o->w[b]; Z[a][b] += im * o->w[a] * o->w[b]; } }
     /* (Yb^-1 + jZ) V = F is solved as (I + Yb jZ) V = Yb F, split into real and imaginary parts. */
     double Yr[3][3] = {{0}}, Yi[3][3] = {{0}};
@@ -178,7 +180,7 @@ static void kb_tune(int i) {
     for (int a = 0; a < 3; ++a) { for (int b = 0; b < 3; ++b) { double yr = 0, yi = 0; for (int c = 0; c < 3; ++c) { yr += Yr[a][c] * Zr[c][b] - Yi[a][c] * Z[c][b]; yi += Yr[a][c] * Z[c][b] + Yi[a][c] * Zr[c][b]; } A[a][b] = A[a+3][b+3] = (a == b) + yr; A[a][b+3] = -yi; A[a+3][b] = yi; A[a][6] += Yr[a][b] * k->w[b]; A[a+3][6] += Yi[a][b] * k->w[b]; } }
     for (int a = 0; a < 6; ++a) { int p = a; for (int r = a + 1; r < 6; ++r) if (kb_abs(A[r][a]) > kb_abs(A[p][a])) p = r; for (int c = 0; c < 7; ++c) { double t = A[a][c]; A[a][c] = A[p][c]; A[p][c] = t; } for (int r = 0; r < 6; ++r) if (r != a) { double g = A[r][a] / A[a][a]; for (int c = a; c < 7; ++c) A[r][c] -= g * A[a][c]; } }
     double yr = 0, yi = 0; for (int a = 0; a < 3; ++a) { yr += k->w[a] * A[a][6] / A[a][a]; yi += k->w[a] * A[a+3][6] / A[a+3][a+3]; }
-    double u = kb6_string_loss_law[0] + kb6_string_loss_law[1] * w * w, K = k->lift_k * kb.fs, was = k->tune;
+    double u = kb6_string_loss_law[0] + kb_loss_square(21 + i) * w * w, K = k->lift_k * kb.fs, was = k->tune;
     k->tune = 8.656170245333781 * kb_log(1 + (2 * K * (w * yi + (dec - 2 * u) * yr) + dec * (2 * u - dec)) / (w * w));
     k->decay = u + K * (yr + (2 * u - dec) / w * yi); if (kb_abs(k->tune - was) > 1e-5) { k->dirty = 1; if (!kb.sweep) kb.sweep = 1; } } }
 static double kb_lift_energy(void) { double e = 0; for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) e += .5 * kb.Kz[a][b] * kb.xz[a] * kb.xz[b]; return e; }
@@ -301,7 +303,7 @@ static void kb_strike(double pitch, double mps, double stiffness_scale) {
   k->pitch = pitch; k->unison = kb.unison; k->inharmonicity = kb.inharmonicity; k->struck = 1; k->undamped = 1; k->cut = KB_FULL; kb_budget(); kb_build(key, 0); kb.awake = 1;
   for (int i = 0; i < KB_SLOTS; ++i) live += kb_c[i].on != 0;
   int m = key + 21, sub = live >= KB_SUBKEYS || m < 48 ? 1 : m < 72 ? 2 : 4; const double *x = kb6_hammer_key;
-  kb_contact_begin(&kb_c[slot], key, sub, kb_table(x, kb6_hammer_mass_kg, 5, m, 1), kb_table(x, kb6_hammer_stiffness, 5, m, 1) * stiffness_scale, kb_table(x, kb6_hammer_exponent, 5, m, 0), kb_table(x, kb6_hammer_loss, 5, m, 0), mps); }
+  kb_contact_begin(&kb_c[slot], key, sub, kb_table(x, kb6_hammer_mass_kg, 6, m, 1), kb_table(x, kb6_hammer_stiffness, 6, m, 1) * stiffness_scale, kb_table(x, kb6_hammer_exponent, 6, m, 0), kb_table(x, kb6_hammer_loss, 6, m, 0), mps); }
 /* Damper and ownership state of one key; coefficients follow in the bounded sweep. */
 static void kb_set_key(int key, int undamped, int struck) { KbKey *k = &kb_k[key]; if (key + 21 > (int)kb6_string_damper_last_key) undamped = 1; if (k->undamped == undamped && k->struck == struck) return; k->undamped = undamped; k->struck = struck; k->dirty = 1; kb.sweep = 2; }
 /* True when a key's modes from group `first` up, and above the cutoff `cut`, are inaudible. */

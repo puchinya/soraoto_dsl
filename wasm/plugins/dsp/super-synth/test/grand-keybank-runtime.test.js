@@ -120,6 +120,13 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
   for(const key of [45,60,75,87])for(const v of [.3,.6,.9]){const a=new Piano(48000,{piano_hammer_noise:0}),b=new Piano(),d=20*Math.log10(burst(b.run(.05,[on(1,key,v)])[0])/burst(a.run(.05,[on(1,key,v)])[0]));a.close();b.close();if(d>worst){worst=d;at=key;}}
   check('strike noise does not click',worst<6,`high-frequency burst at most ${worst.toFixed(1)} dB above the noiseless strike (MIDI ${at})`);
 }
+{ // the treble keeps the loudness range and the decay of the recorded grand (recordings: 14.4 dB on average, -30 dB)
+  const level=(key,v)=>{const p=new Piano(),o=p.run(.5,[on(1,key,v/127)]);p.close();return 10*Math.log10(rms(o[0])**2+rms(o[1])**2);},rise=[];
+  for(let key=90;key<=108;key+=3)rise.push(level(key,109)-level(key,40));const mean=rise.reduce((a,b)=>a+b)/rise.length;
+  check('treble dynamics stay near the recordings',mean>12&&mean<19&&Math.max(...rise)<21,`velocity 40 to 109 adds ${rise.map(x=>x.toFixed(1)).join(' ')} dB, mean ${mean.toFixed(1)}`);
+  const fall=[105,108].map(key=>{const p=new Piano(),o=p.run(.85,[on(1,key,77/127)]),e=(a,b)=>rms(o[0],a*48000,b*48000)**2+rms(o[1],a*48000,b*48000)**2;p.close();return 10*Math.log10(e(.5,.8)/e(.05,.15));}),f=(fall[0]+fall[1])/2;
+  check('the top keys ring as long as the recordings',f>-40&&f<-20,`0.5-0.8 s against 0.05-0.15 s: ${fall.map(x=>x.toFixed(1)).join(' ')} dB`);
+}
 { // strike noise stays a small part of the attack
   const a=new Piano(48000,{piano_hammer_noise:0}),b=new Piano(48000,{piano_hammer_noise:1}),x=a.run(.05,[on(1,60)])[0],y=b.run(.05,[on(1,60)])[0];let s=0;for(let i=0;i<x.length;i++)s+=(x[i]-y[i])**2;const ratio=20*Math.log10(Math.sqrt(s/x.length)/rms(x));
   check('hammer noise is output-only and modest',ratio<-10&&ratio>-60,`${ratio.toFixed(1)} dB`);a.close();b.close();
