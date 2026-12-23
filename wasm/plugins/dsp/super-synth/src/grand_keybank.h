@@ -111,8 +111,8 @@ static double kb_damper_width(int m) { return kb_table(kb6_string_damper_key, kb
 static double kb_loss_square(int m) { return kb6_string_loss_law[1] * kb_table(kb6_string_loss_key, kb6_string_loss_scale, 2, m, 1); }
 static double kb_key_b(const KbKey *k) { const double *b = kb6_string_inharmonicity_law; int m = 21 + (int)(k - kb_k); return (kb_exp(b[0] * m + b[1]) + kb_exp(b[2] * m + b[3])) * k->inharmonicity / KB_B_REFERENCE; }
 static int kb_midi_key(double pitch) { int k = (int)__builtin_floor(pitch + .5) - 21; return k < 0 ? 0 : k > 87 ? 87 : k; }
-/* A piano's bass is tuned a little flat, so that its stiff strings agree with the notes above. */
-static double kb_stretch(int m) { return kb_table(kb6_string_stretch_key, kb6_string_stretch_cents, 9, m, 0) / 100; }
+/* A piano's bass is tuned a little flat and its treble a little sharp, so that its stiff strings agree with each other. */
+static double kb_stretch(int m) { return kb_table(kb6_string_stretch_key, kb6_string_stretch_cents, 18, m, 0) / 100; }
 static double kb_f1(const KbKey *k, const KbString *s) { double m = k->pitch;
   return 440 * kb_exp(0.0577622650466621 * (m + kb_stretch(kb_midi_key(m) + 21) + k->tune + k->unison * s->detune / 100 - 69)); }
 /* number of partials below a cutoff: f1^2 n^2 (1 + B n^2) = fc^2 (1 + B) */

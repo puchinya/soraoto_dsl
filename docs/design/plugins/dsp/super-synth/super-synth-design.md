@@ -448,8 +448,9 @@ Stage 3 remains locked here.
 
 ### 5.2 Absolute pitch measurement
 
-For `concert_grand`, absolute pitch is measured against the equal-tempered frequency of the
-rendered MIDI note. The hard limit is inclusive ±15 cents. Stage 2's 24-cell sentinel matrix and
+For `concert_grand` in this version 2 gate, absolute pitch is measured against the equal-tempered
+frequency of the rendered MIDI note. Engine 9 has its own reference: see "Treble tuning and the pitch
+reference of the lifecycle test" in [`physical-model-v3-final-design.md`](physical-model-v3-final-design.md). The hard limit is inclusive ±15 cents. Stage 2's 24-cell sentinel matrix and
 Stage 4's full-range lifecycle evaluator use the same test-only, expected-f0-centered,
 inharmonicity-aware multi-partial estimator as their sole pitch authority. For each analysis window,
 the estimator searches expected MIDI f0 ±100 cents and the existing approved inharmonicity range,

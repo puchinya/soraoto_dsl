@@ -20,7 +20,7 @@
 
 static double clampd(double x, double a, double b) { return x < a ? a : x > b ? b : x; }
 static double midi_hz(double p) { return 440.0 * exp2((p - 69.0) / 12.0); }
-static const double stretch_key[9] = {21, 24, 27, 30, 33, 36, 39, 42, 48}, stretch_cents[9] = {-24, -21, -16, -12, -9, -8, -6, -4, 0};
+static const double stretch_key[18] = {21, 24, 27, 30, 33, 36, 39, 42, 48, 60, 72, 78, 84, 90, 96, 102, 105, 108}, stretch_cents[18] = {-24, -21, -16, -12, -9, -8, -6, -4, 0, 0, 3, 5, 8, 13, 21, 28, 37, 46};
 static double stretch(int m);
 static double table(const double *x, const double *y, int n, double v, int logy) {
     if (v <= x[0]) return y[0];
@@ -81,7 +81,7 @@ static double g_damper[7] = {0.667, 2.333, 1.417, 0.015, 0.012, 0.009, 0.127}; /
 static double damper_table(const double *y, int m) { double t = m < 60 ? (m - 21) / 39.0 : (m - 60) / 28.0; const double *a = m < 60 ? y : y + 1; if (t < 0) t = 0; return exp(log(a[0]) + t * log(a[1] / a[0])); }
 /* Felt of finite width: a partial with a node under it is hardly damped. */
 #define DAMPER_LEAST 18.0 /* 1/s, no partial escapes the felt entirely */
-static double stretch(int m) { return table(stretch_key, stretch_cents, 9, m, 0) / 100; }
+static double stretch(int m) { return table(stretch_key, stretch_cents, 18, m, 0) / 100; }
 static double sigma_damper(int m, int n, double L) { if (m >= 89) return 0; double w = damper_table(g_damper + 3, m) / L;
     return DAMPER_LEAST + 6.907755 / damper_table(g_damper, m) * (1 - cos(2 * PI * n * g_damper[6]) * sin(PI * n * w) / (PI * n * w)); }
 

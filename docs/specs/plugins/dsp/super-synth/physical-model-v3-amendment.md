@@ -24,7 +24,7 @@ Engine 9 only. The engine ID, Plugin ABI, 157 parameters and their ranges, prese
 - Each string is a stiff string with modes `f_n = n*f1*sqrt((1+B*n^2)/(1+B))`, corrected by a measured curve of at most 25 cents for wound strings, fixed at the agraffe and moving with the board at the bridge. Every mode below the cutoff is available.
 - The board has 24 modes and couples to all strings through one reciprocal three-zone bridge. Fixed per-partial factors on this coupling and on the string loss, measured from recordings, stand for the board modes that are not modelled. String, board and hammer forces are solved together in each step.
 - The discrete system is passive. Longitudinal string motion and the knock of case and key bed only add to the output. Apart from hammer launch energy, no event or parameter change may raise stored energy by more than 2e-5 of the energy injected so far.
-- The piano's tuning is equal temperament with a flattened bass: -24 cents at MIDI 21, -21 at 24, -16 at 27, -12 at 30, -9 at 33, -8 at 36, -6 at 39, -4 at 42 and 0 from MIDI 48 up, linear between these keys. Each key's coupled fundamental is within 0.1 cent of that pitch at the nominal inharmonicity.
+- The piano's tuning is equal temperament with a flattened bass and a raised treble: -24 cents at MIDI 21, -21 at 24, -16 at 27, -12 at 30, -9 at 33, -8 at 36, -6 at 39, -4 at 42 0 from 48 to 60, +3 at 72, +5 at 78, +8 at 84, +13 at 90, +21 at 96, +28 at 102, +37 at 105 and +46 at 108, linear between these keys. Each key's coupled fundamental is within 0.1 cent of that pitch at the nominal inharmonicity.
 - Radiation, hammer noise and output gains never feed back into the mechanics.
 
 ### Rates and capacity

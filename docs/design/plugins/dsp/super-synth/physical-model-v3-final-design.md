@@ -140,7 +140,7 @@ Rev5 and all frozen evidence stay unchanged. A new revision 6 stores SI values, 
 | Felt exponent (fitted) | 21: 1.59; 30: 2.40; 39: 3.21; 48: 4.00; 57: 4.50; 66: 3.73; 75: 2.62; 84: 2.20; 96: 1.93; 108: 1.68 |
 | Felt loss `c`, s/m (fitted) | 21: 0.64; 30: 1.03; 39: 0.91; 48: 0.99; 57: 0.78; 66: 0.95; 75: 0.56; 84: 0.41; 96: 0.25; 108: 0.28 |
 | Damper (fitted) | Equal part 18, 2.5 and 1 1/s in the three steps. Felt part: mean T60 0.667 s at MIDI 21, 2.333 s at 60, 1.417 s at 88 in the first step, 5% and 3.3% of that loss later; felt width 15, 12 and 9 mm; centred at 0.127 of the string length; none from MIDI 89 |
-| Tuning of the bass (measured) | -24, -21, -16, -12, -9, -8, -6, -4 and 0 cents at MIDI 21, 24, 27, 30, 33, 36, 39, 42 and 48 |
+| Tuning (measured, smoothed) | -24, -21, -16, -12, -9, -8, -6, -4 and 0 cents at MIDI 21, 24, 27, 30, 33, 36, 39, 42 and 48; 0, 3, 5, 8, 13, 21, 28, 37 and 46 at 60, 72, 78, 84, 90, 96, 102, 105 and 108 |
 
 B follows a two-asymptote law in the form published by Rigaud, David and Daudet (JASA 133, 2013). Its coefficients come from partial frequencies measured in the recordings for MIDI 21–87, with a mean error of 5% on training notes and 8% on held-out notes. Above MIDI 87 the law is extrapolated. It replaces the remembered coefficients of the first draft, which were about 2.5 times too high at MIDI 21.
 
@@ -483,6 +483,39 @@ The remaining strong tone is now the fundamental or a low partial of the note it
 
 A new check, which fails on the previous build, limits the share of any partial above the fourth after a release. The release check was tightened from 9 to 6 dB mean and from 6 to 4.5 dB in the first window. The tuning check now uses the tuning above, with its limit of 3 cents unchanged.
 
+#### Treble tuning and the pitch reference of the lifecycle test
+
+On 2026-12-24 the owner asked for the recorded tuning in the treble too, and for a lifecycle pitch check that uses it.
+
+The recorded fundamentals rise evenly from MIDI 60: 3 cents at 72, 8 at 84, 13 at 90, 22 at 96, 25 at 102 and 39 at 105. C8 alone is about 95 cents sharp in the samples; it was taken as a badly tuned string, and the curve is continued to 46 cents instead.
+
+The lifecycle test failed in the treble for four reasons, none of them the pitch of the plugin:
+
+- **It compared two different quantities.** Its estimator fits the base `f0` of `f_n = n*f0*sqrt(1+B*n^2)`. The plugin tunes the sounding fundamental `f_1`, which is higher by `600*log2(1+B)` cents: 3 cents at MIDI 88, 9 at 100, 19 at 108. The expected value is now the specified tuning less this term.
+- **It knew only equal temperament.** The expected value now contains the specified tuning, for single keys and for the step between neighbours.
+- **It searched ±100 cents, as far as the neighbouring keys.** From MIDI 89 up the strings have no dampers and the neighbours sound along. The estimator hardly weighs the strength of a peak, so it sometimes took a neighbour for the note. The test now searches ±50 cents. Other users of the estimator keep ±100.
+- **It left inharmonicity free from 0 to 0.02.** When a top note had nearly faded in the later window, unrelated peaks fitted a wrong pair of pitch and inharmonicity. The test now searches within 30% of the specified inharmonicity, up to the estimator's limit of 0.02.
+
+The limits of 15 cents per key and 10 cents per step are unchanged. The previous build, 21–39 cents off the new reference at MIDI 96–106, fails the check there as it should. The present build passes all 1,408 cells; the largest error is 4.0 cents for a key and 3.8 cents for a step.
+
+#### Review of the other tests
+
+On 2026-12-24 the owner asked whether the other tests measure the right thing. The tests of the present piano and the shared ones that play a piano preset were read. The tests of Stage 3 and Stage 4 tools were judged by their purpose only.
+
+- **Missing: tone.** No engine 9 check compared the partials with recordings, although the owner's complaints were mostly about tone. Three checks at 11 keys (MIDI 21–78) and two velocities were added: partial levels (limit 1.8 dB, now 1.4), their change with touch (limit 1.3 dB, now 1.1), and waver of the partials, which may not exceed the recordings. Tone and waver fail on the version the owner rejected for its undulation (3.2 dB and 1.67 against 1.21 dB); touch does not distinguish that version.
+- **Reference taken from the data under test.** The tuning check read the tuning from the plugin's own data. The curve is now copied from the specification into `grand-tuning.cjs`.
+- **Equal temperament.** `concert-grand-regression` expected equal temperament for C4 and E5. It passed, and now uses the specified tuning.
+- **`supersynth-v9-full-range-calibration` cannot pass in CTest.** It needs a matrix file from the Stage 4 runner, and it is a revision 5 gate. It was not changed; whether to retire it is the owner's decision.
+- **`grand-contact-runtime` and `grand-parameter-lifecycle`** test revision 5 internals and run only in the revision 5 build, as intended.
+- **`piano-click`, `piano-realism` and `piano-voice-steal`** test the preset `soft_piano`, not engine 9. `grand-keybank-runtime` covers clicks and voice stealing for engine 9.
+- **Stage 3 and Stage 4 tests** check the tools and records of the earlier calibration, not the present sound.
+
+The waver measurement also shows a difference in the other direction: the partials of the recordings waver by 1.21 dB on average (1.5–1.9 dB at MIDI 45, 1.3–1.5 at 60, up to 3.8 at 78), those of the plugin by 0.35 dB. The low and middle notes are now smoother than a real piano.
+
+#### Late level
+
+The K-weighted level error 2–4 s after a strike (5.5 dB on average) is not spread evenly. An unweighted comparison at velocity 93 gives 0.7 dB for MIDI 21–54, 4.0 dB for 57–90 and 23 dB for 93–108. In the top octave the recordings settle at a nearly constant level (MIDI 102: -23, -27 and -29 dB from 0.5 to 4.9 s), which strings would not do; it is taken for room sound and recording noise, which the plugin does not contain. At MIDI 57–63 the plugin's slow second stage of decay is too fast, which is an error of the model.
+
 #### Room sound
 
 The plugin gives the instrument alone, close to its recorded release and without a hall. Concert recordings include hall sound. The four Chopin songs use no reverb. For comparison the listening set contains two of them with the player's `Reverb` effect (`preset: hall`, decay 2.4 s, mix 0.22) at matched loudness; the songs in the repository are unchanged.
@@ -502,7 +535,7 @@ Known differences that remain:
 - Mean level per key in the first 0.5 s is within 2.2 dB of the recordings; MIDI 87 and 108 are the furthest off.
 - After 2–4 s at velocity 93, MIDI 57 is about 5 dB too quiet and MIDI 84–96 are 4–12 dB too loud.
 - From MIDI 102 up the plugin is 16–43 dB below the recordings after 2–4 s, where the recordings contain mainly room sound and noise.
-- The recorded piano has stretched tuning. The plugin follows it in the bass since 2026-12-24. The treble stays equal-tempered; the recordings are about 14 cents sharp at MIDI 90 and 24–37 cents from 96 up.
+- The recorded piano has stretched tuning. The plugin follows a smoothed form of it since 2026-12-24.
 
 ### Production lifecycle
 

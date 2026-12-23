@@ -2,6 +2,7 @@ const path=require('path');
 const fs=require('fs');
 const {PluginHarness,ext}=require('../../../../test/helpers/plugin-harness.cjs');
 const {estimatePianoPitch}=require('./tools/piano-pitch-estimator.cjs');
+const {basePitch}=require('./tools/grand-tuning.cjs');
 const {toneMag}=require('./tools/salamander-metrics.cjs');
 const R=path.resolve(__dirname,'../../../../../'),FILE='plugins/dsp/super-synth/plugin.wasm',SR=48000;
 function check(x,m){if(!x)throw new Error(m)}
@@ -60,7 +61,7 @@ const bass=render({pitch:40,seconds:2.0,noteOff:null}),treble=render({pitch:76,s
 const bright=deriv(hard.L,0,.16*SR)/Math.max(1e-12,deriv(soft.L,0,.16*SR));
 const bassPan=balance(bass,.05*SR,.8*SR),treblePan=balance(treble,.05*SR,.8*SR);
 const f0=261.625565,h1=toneMag(hard.L,f0),h2=toneMag(hard.L,f0*2),h3=toneMag(hard.L,f0*3);
-const p60Estimate=estimatePianoPitch(hard.L,hard.R,{sampleRate:SR,expectedMidiPitch:60}),p76Estimate=estimatePianoPitch(treble.L,treble.R,{sampleRate:SR,expectedMidiPitch:76});
+const p60Estimate=estimatePianoPitch(hard.L,hard.R,{sampleRate:SR,expectedMidiPitch:basePitch(60)}),p76Estimate=estimatePianoPitch(treble.L,treble.R,{sampleRate:SR,expectedMidiPitch:basePitch(76)});
 const p60=p60Estimate.result==='MEASUREMENT_INVALID'?Infinity:Math.abs(p60Estimate.pitch_error_cents),p76=p76Estimate.result==='MEASUREMENT_INVALID'?Infinity:Math.abs(p76Estimate.pitch_error_cents);
 // Same-metric audit of the pinned SFZ-selected C4 source gives H2/H1=14.456522
 // at this probe velocity. H2-H5 therefore remain diagnostics here; the direct

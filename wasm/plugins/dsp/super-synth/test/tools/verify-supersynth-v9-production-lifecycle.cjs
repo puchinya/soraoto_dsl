@@ -6,6 +6,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { PluginHarness } = require('../../../../../test/helpers/plugin-harness.cjs');
 const { estimatePianoPitch } = require('./piano-pitch-estimator.cjs');
+const { basePitch, inharmonicity } = require('./grand-tuning.cjs'); // the estimator fits f0 of the stiff-string law, not the fundamental
 
 const REPO = path.resolve(__dirname, '../../../../../../');
 const WASM = 'plugins/dsp/super-synth/plugin.wasm';
@@ -17,6 +18,11 @@ const TOTAL_FRAMES = Math.floor(SAMPLE_RATE * 3.2);
 const NOTE_OFF_FRAME = Math.floor(SAMPLE_RATE * 0.60);
 const PITCH_TOLERANCE_CENTS = 15;
 const ADJACENT_STEP_TOLERANCE_CENTS = 10;
+// Half way to the next key: undamped treble strings of the neighbours sound along and would be taken for the note.
+const PITCH_SEARCH_CENTS = 50;
+// Share of the specified inharmonicity searched on either side, within the estimator's own limit of 0.02.
+const INHARMONICITY_SEARCH = 0.3;
+const inharmonicityRange = pitch => [1-INHARMONICITY_SEARCH,1+INHARMONICITY_SEARCH].map(x=>Math.min(0.02,x*inharmonicity(pitch)));
 
 function parseArgs(argv) {
   const args = {};
@@ -101,7 +107,7 @@ function render(harness,pitch,velocity,parameters={},pitchWindow=[20,350]) {
     }
     position=end;
   }
-  const pitchEstimate=estimatePianoPitch(left,right,{sampleRate:SAMPLE_RATE,expectedMidiPitch:pitch,onsetIndex:0,startMs:pitchWindow[0],endMs:pitchWindow[1]});
+  const pitchEstimate=estimatePianoPitch(left,right,{sampleRate:SAMPLE_RATE,expectedMidiPitch:basePitch(pitch),searchCents:PITCH_SEARCH_CENTS,inharmonicityRange:inharmonicityRange(pitch),onsetIndex:0,startMs:pitchWindow[0],endMs:pitchWindow[1]});
   let tailEnergy=0,tailCount=0;
   for(let i=TOTAL_FRAMES-Math.floor(SAMPLE_RATE*.1);i<TOTAL_FRAMES;i++){
     tailEnergy+=left[i]*left[i]+right[i]*right[i];tailCount+=2;
@@ -184,7 +190,7 @@ function main() {
         const a=frequencies[pitch],b=frequencies[pitch+1];
         if(!Number.isFinite(a)||!Number.isFinite(b))continue;
         summary.adjacentComparisons++;
-        const cents=1200*Math.log2(b/a),error=Math.abs(cents-100);
+        const cents=1200*Math.log2(b/a),error=Math.abs(cents-100*(basePitch(pitch+1)-basePitch(pitch)));
         recordMaximum(summary.maxima,'adjacentPitchStepErrorCents',error);
         if(!(b>a)){summary.counts.nonMonotonicPitch++;addFailure('adjacent-pitch-not-monotonic',pitch+1,velocity,{lowerHz:a,upperHz:b});}
         if(error>ADJACENT_STEP_TOLERANCE_CENTS){summary.counts.adjacentPitchStepOutOfTolerance++;addFailure('adjacent-pitch-step-out-of-tolerance',pitch+1,velocity,{cents,stepErrorCents:error,toleranceCents:ADJACENT_STEP_TOLERANCE_CENTS});}

@@ -2,6 +2,8 @@
 /* Engine 9 (key-owned modal piano) through the built plugin: controls, lifecycle, rates and output. */
 const path=require('path');
 const {PluginHarness}=require('../../../../test/helpers/plugin-harness.cjs');
+const {fundamentalPitch,inharmonicity}=require('./tools/grand-tuning.cjs');
+const {tone}=require('./tools/grand-tone.cjs');
 const R=path.resolve(__dirname,'../../../../../'),FILE='plugins/dsp/super-synth/plugin.wasm';
 const BLOCK=128;let failures=0;
 function check(name,ok,detail=''){console.log(`${ok?'PASS':'FAIL'} ${name}${detail?` ${detail}`:''}`);if(!ok)failures++;}
@@ -67,10 +69,8 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
   const dip=a=>{let w=[0,0];for(let i=3;i<a.length-3;i++){const d=(a[i-3]+a[i-2]+a[i+2]+a[i+3])/4-a[i];if(d>w[0])w=[d,55+i];}return w;},s=dip(st),m=dip(mo);
   check('keys are even in level',s[0]<2.5&&m[0]<5,`deepest dip ${s[0].toFixed(1)} dB at MIDI ${s[1]}, mono ${m[0].toFixed(1)} dB at MIDI ${m[1]}`);
 }
-{ // fundamental of every key against the piano's tuning (bass a little flat), measured directly: strongest frequency within 40 cents of it, 0.1-1.1 s
-  const {stretch_key:sk,stretch_cents:sc}=JSON.parse(require('fs').readFileSync(require('path').join(__dirname,'../grand-revision6.json'),'utf8')).string;
-  const stretch=k=>{if(k>=sk.at(-1))return sc.at(-1);let i=0;while(sk[i+1]<=k)i++;return sc[i]+(sc[i+1]-sc[i])*(k-sk[i])/(sk[i+1]-sk[i]);};
-  let worst=0,at=0;for(let key=21;key<=108;key++){const p=new Piano(),o=p.run(1.1,[on(1,key,.6)]);p.close();const f=440*2**((key-69+stretch(key)/100)/12),n=48000;
+{ // fundamental of every key against the piano's tuning, measured directly: strongest frequency within 40 cents of it, 0.1-1.1 s
+  let worst=0,at=0;for(let key=21;key<=108;key++){const p=new Piano(),o=p.run(1.1,[on(1,key,.6)]);p.close();const f=440*2**((fundamentalPitch(key)-69)/12),n=48000;
     const power=c=>{const w=2*Math.PI*f*2**(c/1200)/48000,k=2*Math.cos(w);let e=0;for(const x of o){let a=0,b=0;for(let i=0;i<n;i++){const y=x[4800+i]*(.5-.5*Math.cos(2*Math.PI*i/n))+k*a-b;b=a;a=y;}e+=a*a+b*b-k*a*b;}return e;};
     let step=8,c=0;for(let i=-40,top=-1;i<=40;i+=8){const e=power(i);if(e>top){top=e;c=i;}}while(step>.1){step/=2;const l=power(c-step),m=power(c),r=power(c+step);if(l>m&&l>r)c-=step;else if(r>m)c+=step;}
     if(Math.abs(c)>Math.abs(worst)){worst=c;at=key;}}
@@ -84,6 +84,27 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
     add(p.run(1,[on(1,+key,91/127)]),-1);add(p.run(1.6,[off(1,+key)]),0);p.close();const d=e.map(x=>10*Math.log10(x[0]/x[1]+1e-30)),got=d.slice(1).map(x=>x-d[0]);
     want.forEach((x,i)=>sum+=Math.abs(got[i]-x));early+=Math.abs(got[0]-want[0]);n++;rows.push(`${key}:${got.map(x=>x.toFixed(0)).join('/')}`);}
   check('release resonance follows the recordings',sum/(4*n)<6&&early/n<4.5,`mean error ${(sum/(4*n)).toFixed(1)} dB, first window ${(early/n).toFixed(1)} dB; ${rows.join(' ')}`);
+}
+{ // tone against Salamander Grand Piano V3: partials 1-10 at MIDI velocity 40 and 109, dB relative to their sum; waver as in grand-tone.cjs
+  const recorded={21:{soft:[-45,-30,-3,-8,-7,-11,-16,-33,-24,-15],hard:[-43,-29,-3,-8,-7,-12,-15,-33,-23,-15],waver:0.11},
+    27:{soft:[-48,-8,-5,-8,-6,-15,-14,-32,-25,-21],hard:[-45,-8,-5,-8,-6,-14,-12,-30,-22,-18],waver:0.08},
+    33:{soft:[-39,-4,-4,-14,-10,-20,-18,-40,-27,-25],hard:[-40,-3,-5,-15,-11,-19,-16,-38,-25,-23],waver:0.41},
+    39:{soft:[-5,-4,-11,-11,-13,-17,-18,-38,-24,-26],hard:[-5,-3,-11,-12,-13,-17,-18,-37,-21,-23],waver:0.83},
+    45:{soft:[-2,-6,-11,-16,-15,-14,-19,-37,-22,-26],hard:[-3,-7,-9,-15,-16,-13,-16,-32,-17,-20],waver:1.71},
+    48:{soft:[-6,-2,-11,-15,-16,-20,-21,-36,-30,-28],hard:[-7,-2,-10,-15,-15,-20,-19,-32,-24,-23],waver:1.33},
+    54:{soft:[-3,-5,-10,-16,-16,-17,-13,-40,-35,-34],hard:[-4,-6,-11,-15,-14,-17,-10,-33,-26,-25],waver:0.24},
+    60:{soft:[-3,-3,-23,-21,-26,-22,-29,-41,-46,-47],hard:[-4,-2,-23,-19,-22,-21,-20,-28,-32,-27],waver:1.4},
+    66:{soft:[-1,-8,-23,-25,-39,-46,-49,-53,-76,-78],hard:[-1,-7,-21,-22,-31,-34,-38,-37,-56,-55],waver:0.97},
+    72:{soft:[0,-16,-25,-34,-37,-39,-43,-55,-62,-85],hard:[0,-14,-19,-30,-29,-29,-32,-49,-46,-70],waver:2.85},
+    78:{soft:[0,-23,-38,-51,-71,-58,-76,-75,-77,-90],hard:[0,-22,-35,-46,-53,-49,-66,-64,-56,-80],waver:3.33}};
+  const mean=x=>x.reduce((a,b)=>a+b,0)/x.length,level=[],touch=[],waver=[],want=[],rows=[];
+  for(const [name,r] of Object.entries(recorded)){const key=+name,[soft,hard]=[40,109].map(v=>{const p=new Piano(48000,{},'offline'),o=p.run(2,[on(1,key,v/127)]);p.close();return tone(o,440*2**((fundamentalPitch(key)-69)/12),inharmonicity(key));});
+    const e=[];for(let k=0;k<10;k++){if(r.soft[k]>-35)e.push(Math.abs(soft.levels[k]-r.soft[k]));if(r.hard[k]>-35)e.push(Math.abs(hard.levels[k]-r.hard[k]));
+      if(r.soft[k]>-35&&r.hard[k]>-35)touch.push(Math.abs(hard.levels[k]-soft.levels[k]-r.hard[k]+r.soft[k]));}
+    level.push(...e);waver.push((soft.waver+hard.waver)/2);want.push(r.waver);rows.push(`${key}:${mean(e).toFixed(1)}`);}
+  check('the tone follows the recordings',mean(level)<1.8,`mean error of partials ${mean(level).toFixed(2)} dB; ${rows.join(' ')}`);
+  check('the tone changes with touch like the recordings',mean(touch)<1.3,`mean error ${mean(touch).toFixed(2)} dB`);
+  check('the tone does not undulate more than the recordings',mean(waver)<=mean(want),`${mean(waver).toFixed(2)} dB, recordings ${mean(want).toFixed(2)} dB`);
 }
 { // no upper partial may escape the felt and whistle on after a release
   const rows=[];let most=0;for(const key of [24,33,40,48,57,60]){const p=new Piano();p.run(1,[on(1,key,.7)]);const o=p.run(1.2,[off(1,key)]);p.close();const a=16800,n=38400,f0=440*2**((key-69)/12);

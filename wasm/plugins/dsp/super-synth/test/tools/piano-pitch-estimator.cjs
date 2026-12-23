@@ -450,6 +450,8 @@ function gridSearchFixedInharmonicity(partials, expectedHz, centsValues, fixedB,
 function estimateSingleWindow(left, right, sampleRate, targetHz, onset, startMs, endMs, options = {}) {
   const hasFixedB = Object.prototype.hasOwnProperty.call(options, 'fixedInharmonicity');
   const fixedB = options.fixedInharmonicity;
+  const reach = options.searchCents ?? 100;
+  const [minB, maxB] = options.inharmonicityRange ?? [0, 0.02];
   const spectrum = makeSpectrum(left, right, sampleRate, onset, startMs, endMs, targetHz);
   const invalid = (reason, details = {}) => ({
     estimated_f0: null, pitch_error_cents: null, fitted_B: null,
@@ -491,14 +493,14 @@ function estimateSingleWindow(left, right, sampleRate, targetHz, onset, startMs,
       if (next.score >= best.score) best = next;
     }
   } else {
-    best = gridSearch(partials, targetHz, values(-100, 100, 4), values(0, 0.02, 0.0002), records);
+    best = gridSearch(partials, targetHz, values(-reach, reach, 4), values(minB, maxB, 0.0002), records);
     for (const stage of [
       {centsRadius: 4, centsStep: 0.25, bRadius: 0.0004, bStep: 0.00002},
       {centsRadius: 0.25, centsStep: 0.05, bRadius: 0.00004, bStep: 0.000002}
     ]) {
       const next = gridSearch(partials, targetHz,
-        values(Math.max(-100, best.cents - stage.centsRadius), Math.min(100, best.cents + stage.centsRadius), stage.centsStep),
-        values(Math.max(0, best.inharmonicity - stage.bRadius), Math.min(0.02, best.inharmonicity + stage.bRadius), stage.bStep), records);
+        values(Math.max(-reach, best.cents - stage.centsRadius), Math.min(reach, best.cents + stage.centsRadius), stage.centsStep),
+        values(Math.max(minB, best.inharmonicity - stage.bRadius), Math.min(maxB, best.inharmonicity + stage.bRadius), stage.bStep), records);
       if (next.score >= best.score) best = next;
     }
   }
@@ -507,7 +509,7 @@ function estimateSingleWindow(left, right, sampleRate, targetHz, onset, startMs,
     if (Math.abs(candidate.cents - best.cents) >= 20) competingScore = Math.max(competingScore, candidate.score);
   }
   const confidenceRatio = Math.min(1e6, best.score / Math.max(competingScore, 1e-12));
-  const searchBoundaryHit = Math.abs(best.cents) >= 99.95;
+  const searchBoundaryHit = Math.abs(best.cents) >= (hasFixedB ? 100 : reach) - 0.05;
   const matched = candidateScore(partials, targetHz, best.cents, best.inharmonicity).matches;
   const robust = hasFixedB
     ? robustFitFixedInharmonicity(matched, targetHz, fixedB)
@@ -635,7 +637,9 @@ function estimatePianoPitchLegacy(left, right, {
   startMs = DEFAULT_WINDOW_MS[0],
   endMs = DEFAULT_WINDOW_MS[1],
   analysisWindows = null,
-  autocorrelationEndMs = 350
+  autocorrelationEndMs = 350,
+  searchCents = 100, // notes of 100 Hz and above, like the next one
+  inharmonicityRange = [0, 0.02]
 } = {}) {
   if (!(left instanceof Float32Array || left instanceof Float64Array)
     || !(right instanceof Float32Array || right instanceof Float64Array)
@@ -651,7 +655,7 @@ function estimatePianoPitchLegacy(left, right, {
   }
   const windowResults = windows.map(([windowStart, windowEnd]) => ({
     start_ms: windowStart, end_ms: windowEnd,
-    ...estimateSingleWindow(left, right, sampleRate, targetHz, onset, windowStart, windowEnd)
+    ...estimateSingleWindow(left, right, sampleRate, targetHz, onset, windowStart, windowEnd, {searchCents, inharmonicityRange})
   }));
   const auto = estimateExpectedPitch(left, right, targetHz, sampleRate, {
     onset, startMs, endMs: Math.max(autocorrelationEndMs, ...windows.map(window => window[1]))
