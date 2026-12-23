@@ -17,6 +17,7 @@ typedef int kbi __attribute__((vector_size(16)));
 #define KB_GROUPS 5800          /* groups of four modes: every partial below 20 kHz at B = 0 */
 #define KB_KEY_GROUPS 200       /* most groups owned by one key */
 #define KB_REST_GROUPS 1        /* a damped, unstruck string keeps four modes */
+#define KB_TUNE_STEPS (2 * KB_KEYS) /* two passes: keys see each other's compensation */
 #define KB_SLOTS 32
 #define KB_SUBMAX 4
 #define KB_SUBKEYS 10
@@ -212,7 +213,7 @@ static void kb_clear(void) {
   kb_silence(); kb.matrix_dirty = 1; }
 static void kb_up_design(void);
 static void kb_init(double host_rate, int compensate) {
-  static const double off[3] = {0, 1, -0.84}; int g = 0, ns = 0; double r = host_rate; kb.factor_log2 = 0; kb.compensate = compensate; kb.tune_next = 2 * KB_KEYS; /* two passes: keys see each other's compensation */ while (r >= 88200 && kb.factor_log2 < KB_STAGES - 2) { r *= .5; ++kb.factor_log2; }
+  static const double off[3] = {0, 1, -0.84}; int g = 0, ns = 0; double r = host_rate; kb.factor_log2 = 0; kb.compensate = compensate; kb.tune_next = KB_TUNE_STEPS; while (r >= 88200 && kb.factor_log2 < KB_STAGES - 2) { r *= .5; ++kb.factor_log2; }
   kb.fs = r; kb.fc = .45 * r < 20000 ? .45 * r : 20000; kb.cut_struck = kb.cut_free = kb.fc; kb.damping = 0; kb.sympathetic = 1; kb.inharmonicity = KB_B_REFERENCE; kb.unison = 1; kb.faults = 0; kb.gain = 1; kb.order = 0; kb.sweep = 0; kb.clock = 0; kb.flush = kb.flush_key = 0; kb.outer_max = 0;
   for (int i = 0; i < KB_KEYS; ++i) kb_k[i].tune = kb_k[i].decay = 0;
   for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) kb.Kz[a][b] = 0;
@@ -228,7 +229,7 @@ static void kb_init(double host_rate, int compensate) {
     for (int a = 0; a < 3; ++a) kb_p.w[a][i/4][i%4] = k->w[a]; kb_p.lift_k[i/4][i%4] = k->lift_k; kb_p.lift_m[i/4][i%4] = k->lift_m; }
   for (int j = 0; j < KB_BOARD; ++j) kb.c1[j] = 0;
   kb_clear(); kb_board(.72); for (int i = 0; i < KB_KEYS; ++i) kb_build(i, 1);
-  while (kb.tune_next < 2 * KB_KEYS) kb_tune(kb.tune_next++ % KB_KEYS);
+  while (kb.tune_next < KB_TUNE_STEPS) kb_tune(kb.tune_next++ % KB_KEYS);
   for (int i = 0; i < KB_KEYS; ++i) if (kb_k[i].dirty) kb_build(i, 1);
   kb_budget(); kb_matrix(); kb_up_design(); kb.sweep = 1; kb.ready = 1; }
 static int kb_midi_key(double pitch) { int k = (int)__builtin_floor(pitch + .5) - 21; return k < 0 ? 0 : k > 87 ? 87 : k; }
@@ -249,7 +250,7 @@ static void kb_contact_begin(KbContact *c, int key, int sub, double mass, double
   KbKey *k = &kb_k[key]; int j = 0; float is = 1.f / sub, h = (float)(1 / (kb.fs * sub)); c->key = key; c->sub = sub; c->on = 1; c->order = ++kb.order; c->hv = (float)velocity; c->hd = 0; c->hm = (float)mass; c->K = (float)K; c->p = (float)p; c->loss = (float)loss; c->h = h;
   kb4 Sy[KB_SUBMAX] = {{0}}, W[KB_SUBMAX] = {{0}}, Rf[KB_SUBMAX] = {{0}}, Ry = {0};
   for (int i = k->first; i < k->first + k->lanes; ++i) { KbString *s = &kb_s[i]; KbLaw a = kb_law(k, s); int lane = i - k->first; static const double so[3] = {0, 1, -.82};
-    double key01 = key / 87.0, uni = kb_clamp((key - 8) / 43.0, 0, 1), xh = kb_clamp(.15905 - .05 * key01 + (.0022 + .0065 * uni) * so[lane], .07, .175); float sh = 1.f / k->lanes, m = s->mdt / (float)kb.fs;
+    double uni = kb_clamp((key - 8) / 43.0, 0, 1), xh = kb_table(kb6_hammer_strike_key, kb6_hammer_strike_position, 5, key + 21, 0) * (1 + (.0157 + .0464 * uni) * so[lane]); float sh = 1.f / k->lanes, m = s->mdt / (float)kb.fs;
     for (int g = 0; g < s->live; ++g, ++j) { int d = s->g0 + g; KbPart P = kb_part(g, a.x1, a.ib, a.b, a.l0, a.l1); kbi on = P.n <= (float)s->n; kb4 xc = kb_sel(on, P.x, kb_all(.1f)), x = xc * is;
       double ph[4]; for (int l = 0; l < 4; ++l) { double t = (4 * g + l + 1) * xh; t -= 2 * __builtin_floor(.5 * t + .5); ph[l] = t; }
       kb4 th = {(float)ph[0], (float)ph[1], (float)ph[2], (float)ph[3]}; th = kb_sel(th > .5f, 1 - th, kb_sel(th < -.5f, -1 - th, th));
@@ -349,7 +350,7 @@ static void kb_up_push(float l, float r) {
 static int kb_tick(void) {
   /* Background work is spread out: one key's tuning per 16 samples, one key's coefficients per 2 samples. */
   ++kb.clock;
-  if (kb.tune_next < 2 * KB_KEYS && !(kb.clock & 15)) kb_tune(kb.tune_next++ % KB_KEYS);
+  if (kb.tune_next < KB_TUNE_STEPS && !(kb.clock & 15)) kb_tune(kb.tune_next++ % KB_KEYS);
   if (kb.sweep == 2) { kb_budget(); kb.sweep = 1; }
   if (kb.sweep && (kb.clock & 1)) { int i = 0; while (i < KB_KEYS && !(kb_k[i].dirty && kb_k[i].slot < 0)) ++i; if (i < KB_KEYS) kb_build(i, 0); else { int left = 0; for (i = 0; i < KB_KEYS; ++i) left |= kb_k[i].dirty; if (!left) { kb_budget(); left = 0; for (i = 0; i < KB_KEYS; ++i) left |= kb_k[i].dirty; if (!left) kb.sweep = 0; } } }
   if (!kb.awake) { kb.outL = kb.outR = 0; return 1; }

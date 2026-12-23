@@ -7,12 +7,13 @@ SCHEMA = {
     'string': {'length_key': 7, 'length_m': 7, 'tension_key': 6, 'tension_n': 6, 'inharmonicity_law': 4,
                'loss_law': 2, 'loss_key': 2, 'loss_scale': 2, 'damper_key': 3, 'damper_t60_s': 3, 'damper_felt_m': 3,
                'damper_position': None, 'damper_last_key': None},
-    'hammer': {'key': 6, 'mass_kg': 6, 'stiffness': 6, 'exponent': 6, 'loss': 6, 'midi_velocity': 6,
-               'launch_velocity_mps': 6},
+    'hammer': {'key': 6, 'mass_kg': 6, 'stiffness': 6, 'exponent': 6, 'loss': 6, 'strike_key': 5,
+               'strike_position': 5, 'midi_velocity': 6, 'launch_velocity_mps': 6},
     'board': {'frequency_hz': 24, 'q': 24, 'zone_strength': (24, 3), 'output': (24, 2)},
 }
 SIGNED = {('string', 'inharmonicity_law'), ('board', 'zone_strength'), ('board', 'output')}
-ASCENDING = {'damper_key', 'length_key', 'loss_key', 'tension_key', 'key', 'midi_velocity', 'launch_velocity_mps'}
+ASCENDING = {'damper_key', 'length_key', 'loss_key', 'tension_key', 'key', 'strike_key',
+             'midi_velocity', 'launch_velocity_mps'}
 
 
 def _number(value, where, signed):

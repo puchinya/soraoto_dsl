@@ -97,9 +97,10 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
   check('200 full-force strikes over all keys stay finite and inside the output guard',p.d(1)===0&&Number.isFinite(k)&&k<1.21,`peak=${k.toFixed(3)} sounding=${sounding} modes=${p.d(4)}`);
   check('strings are not stolen with voices',sounding===88);check('free modes stay within the limit',p.d(4)<=11000+4*222,`modes=${p.d(4)}`);p.close();
 }
-{ // no click when a damped key drops its upper modes
-  const p=new Piano();p.run(.3,[on(1,84,1)]);const o=p.run(1.2,[off(1,84)])[0];let worst=0;for(let i=Math.round(.45*48000);i<o.length;i++)worst=Math.max(worst,Math.abs(o[i]-o[i-1]));
-  check('mode reduction after release is inaudible',worst<1e-4&&(p.d(7,63)&2)===0,`step=${worst.toExponential(2)}`);p.close();
+{ // no click when a damped key drops its upper modes: the fourth difference hides the tone, a jump would stand out of its frame
+  const p=new Piano();p.run(.3,[on(1,84,1)]);let y=Float64Array.from(p.run(1.1,[off(1,84)])[0]);for(let k=0;k<4;k++)y=y.map((v,i)=>i?v-y[i-1]:0);
+  const frame=[];for(let i=Math.round(.1*48000);i+480<=y.length;i+=480){let m=0;for(let j=i;j<i+480;j++)m=Math.max(m,Math.abs(y[j]));frame.push(m);}let worst=0;for(let i=2;i<frame.length;i++)worst=Math.max(worst,frame[i]/Math.max(frame[i-1],frame[i-2]));
+  check('mode reduction after release is inaudible',worst<2&&(p.d(7,63)&2)===0,`largest jump ${worst.toFixed(2)} times the frames before`);p.close();
 }
 { // live parameter changes
   const p=new Piano();p.run(.2,[on(1,40,1),on(2,64,1),on(3,88,1)]);let k=0;for(let i=0;i<120;i++){p.set('piano_soundboard_size',(i*37%100)/100);p.set('piano_inharmonicity',(i*17%50)/100);p.set('piano_string_damping',(i*29%100)/100);p.set('piano_string_unison',(i*13%100)/100);k=Math.max(k,peak(p.run(.0027)));}
@@ -126,6 +127,17 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
   check('treble dynamics stay near the recordings',mean>12&&mean<19&&Math.max(...rise)<21,`velocity 40 to 109 adds ${rise.map(x=>x.toFixed(1)).join(' ')} dB, mean ${mean.toFixed(1)}`);
   const fall=[105,108].map(key=>{const p=new Piano(),o=p.run(.85,[on(1,key,77/127)]),e=(a,b)=>rms(o[0],a*48000,b*48000)**2+rms(o[1],a*48000,b*48000)**2;p.close();return 10*Math.log10(e(.5,.8)/e(.05,.15));}),f=(fall[0]+fall[1])/2;
   check('the top keys ring as long as the recordings',f>-40&&f<-20,`0.5-0.8 s against 0.05-0.15 s: ${fall.map(x=>x.toFixed(1)).join(' ')} dB`);
+}
+{ // level, sustain and hammer position against Salamander Grand Piano V3, velocity 77
+  // RMS level in dB over 0-0.5 s and, up to C5, over 2-4 s after the onset
+  const recorded={21:[-19,-29.1],24:[-19.1,-30.5],27:[-17.5,-27.2],30:[-18.3,-27.8],33:[-19,-33.9],36:[-19.1,-39.8],39:[-18.3,-34.7],42:[-17.1,-36.1],45:[-20.4,-33.1],48:[-19.6,-40.3],51:[-19.1,-43.3],54:[-21.2,-45.7],57:[-22.1,-40.2],60:[-18,-41.2],63:[-21.8,-43.2],66:[-21,-45],69:[-20.8,-52.5],72:[-21.1,-50.6],75:[-22.5],78:[-20.9],81:[-25.4],84:[-24.9],87:[-23.1],90:[-28],93:[-27.8],96:[-30],99:[-32.3],102:[-32.9],105:[-35.5],108:[-35.4]};
+  const got={},comb=[];for(const key of Object.keys(recorded).map(Number)){const p=new Piano(48000,{},'offline'),o=p.run(key<=72?4.02:.52,[on(1,key,77/127)]);p.close();const lev=(a,b)=>10*Math.log10(rms(o[0],a*48000,b*48000)**2+rms(o[1],a*48000,b*48000)**2)-3.01;got[key]=key<=72?[lev(0,.5),lev(2,4)]:[lev(0,.5)];
+    if(key<=48){const f1=440*2**((key-69)/12),B=Math.exp(.091294426*key-13.673026)+Math.exp(-.099259702*key-6.4708604),amp=n=>{const w=2*Math.PI*n*f1*Math.sqrt((1+B*n*n)/(1+B))/48000;let e=0;for(const x of o){let a=0,b=0;for(let i=0;i<24000;i++){const y=x[1200+i]*(.5-.5*Math.cos(2*Math.PI*i/24000));a+=y*Math.cos(w*i);b+=y*Math.sin(w*i);}e+=a*a+b*b;}return 10*Math.log10(e);};comb.push((amp(5)+amp(6)+amp(10)+amp(11))/4-(amp(8)+amp(9))/2);}}
+  const keys=Object.keys(recorded).map(Number),gain=keys.reduce((s,k)=>s+got[k][0]-recorded[k][0],0)/keys.length,d=keys.map(k=>got[k][0]-recorded[k][0]-gain),mean=d.reduce((s,x)=>s+Math.abs(x),0)/d.length,worst=Math.max(...d.map(Math.abs));
+  check('key-to-key loudness follows the recordings',mean<1.6&&worst<4.5,`mean error ${mean.toFixed(1)} dB, largest ${worst.toFixed(1)} dB; ${keys.map((k,i)=>`${k}:${d[i].toFixed(1)}`).join(' ')}`);
+  const s=keys.filter(k=>k<=72).map(k=>got[k][1]-got[k][0]-recorded[k][1]+recorded[k][0]),bias=s.reduce((a,b)=>a+b)/s.length,spread=s.reduce((a,b)=>a+Math.abs(b),0)/s.length;
+  check('notes sustain like the recordings',Math.abs(bias)<2&&spread<3.5,`level at 2-4 s: mean ${bias.toFixed(1)} dB, mean error ${spread.toFixed(1)} dB; ${s.map(x=>x.toFixed(1)).join(' ')}`);
+  const least=Math.min(...comb);check('bass hammers strike at about 1/8 of the string',least>3,`partials 8 and 9 below 5, 6, 10 and 11 by ${comb.map(x=>x.toFixed(0)).join(' ')} dB`);
 }
 { // strike noise stays a small part of the attack
   const a=new Piano(48000,{piano_hammer_noise:0}),b=new Piano(48000,{piano_hammer_noise:1}),x=a.run(.05,[on(1,60)])[0],y=b.run(.05,[on(1,60)])[0];let s=0;for(let i=0;i<x.length;i++)s+=(x[i]-y[i])**2;const ratio=20*Math.log10(Math.sqrt(s/x.length)/rms(x));

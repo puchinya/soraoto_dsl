@@ -1985,7 +1985,7 @@ static void grand_snapshot_note_parameters(Voice* q){
 
 #if GRAND_KEYBANK
 /* Host side of the key bank: note ownership, controls and output scaling. */
-#define GRAND_KB_NOISE_GAIN 8.0e-3f /* per newton at hammer noise 1 */
+#define GRAND_KB_NOISE_GAIN 5.0e-3f /* per newton at hammer noise 1 */
 #define GRAND_KB_NOISE_HZ 1200.0f
 #define GRAND_KB_LEVEL 0.38f        /* keeps the previous product loudness and chord headroom */
 /* The fitted output is calibrated at the factory preset's master gain, width and stereo width. */

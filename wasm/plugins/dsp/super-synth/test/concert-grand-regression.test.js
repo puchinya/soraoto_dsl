@@ -73,7 +73,8 @@ const tail1=rms(release.L,1.10*SR,1.35*SR),tail2=rms(release.L,1.8*SR,2.1*SR),ta
 const windowHarmonics=(start,end)=>{const fundamental=Math.max(1e-12,toneMag(realCal.L,f0,start,end));return Object.fromEntries([3,4,5].map(n=>[`h${n}`,toneMag(realCal.L,f0*n,start,end)/fundamental]));};
 const hWindows={ms30to80:windowHarmonics(.03,.08),ms80to200:windowHarmonics(.08,.20)};
 const stage1GuardHits=[soft,hard,bass,treble,realCal,release].reduce((sum,result)=>sum+(result.outputGuardHits||0),0);
-const keyBank=release.keyBank,heldEnd=rms(release.L,.85*SR,1.0*SR),releaseDb=[rms(release.L,1.10*SR,1.35*SR),rms(release.L,1.35*SR,1.60*SR),rms(release.L,1.60*SR,2.0*SR)].map(x=>20*Math.log10(x/heldEnd));
+// Both channels together, as the recordings were measured.
+const both=(a,b)=>Math.hypot(rms(release.L,a*SR,b*SR),rms(release.R,a*SR,b*SR)),keyBank=release.keyBank,heldEnd=both(.85,1.0),releaseDb=[both(1.10,1.35),both(1.35,1.60),both(1.60,2.0)].map(x=>20*Math.log10(x/heldEnd));
 // The key-bank engine is held to the recorded C4 release (-29/-42/-47 dB re the held tone); the absolute limits belong to the revision 5 board.
 const releaseOk=keyBank?[-29,-42,-47].every((x,i)=>Math.abs(releaseDb[i]-x)<=8)&&tail3<tail2*.55:tail1>.0003&&tail2>.00015&&tail3<tail2*.55;
 const c4HardFailures=[];

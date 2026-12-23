@@ -39,8 +39,14 @@ static double key_tension(double m) {
 }
 /* Replaceable physical data. Defaults are the provisional values; a fitted file replaces them. */
 #define HKNOTS 6
-typedef struct { double b[4], loss[2], hK[HKNOTS], hP[HKNOTS], bf[NBOARD], bq[NBOARD], bc[NBOARD][3], out[NBOARD][2]; int ready; } Profile;
-static const double hammer_key[HKNOTS] = {21, 36, 60, 78, 96, 108}, hammer_mass[HKNOTS] = {11e-3, 9e-3, 7.5e-3, 4.68e-3, 3.21e-3, 1.95e-3}, hammer_loss[HKNOTS] = {.15, .15, .15, .475, .285, .512};
+typedef struct { double b[4], loss[2], hK[HKNOTS], hP[HKNOTS], bf[NBOARD], bq[NBOARD], bc[NBOARD][3], out[NBOARD][2];
+#ifdef KEYBANK_FIT_PROFILE /* extra unknowns of issue7-v3-keybank-fit-sustain.c */
+#define SKNOTS 5
+    double hm[HKNOTS], hl[HKNOTS], sx[SKNOTS], ls[2], hv[4];
+#endif
+    int ready; } Profile;
+static const double hammer_key[HKNOTS] = {21, 36, 60, 78, 96, 108}, hammer_mass[HKNOTS] = {0.0097852, 0.0094203, 0.0076203, 0.0044546, 0.0039923, 0.0018475}, hammer_loss[HKNOTS] = {0.1848, 0.5676, 0.3281, 0.6595, 0.2234, 0.6305};
+static const double strike_key[5] = {21, 60, 72, 90, 108}, strike_position[5] = {0.11946, 0.11971, 0.10128, 0.094728, 0.069651}; /* hammer contact as a share of the string length */
 static Profile g_prof = {.b = {9.256e-2, -13.64, -8.465e-2, -5.82}, .loss = {0.35, 4.5e-9},
     .hK = {2e8, 4e8, 4.5e9, 3.67e10, 3e11, 1e12}, .hP = {2.2, 2.3, 2.5, 2.7, 2.9, 3.0}};
 /* Two-asymptote inharmonicity law. */
@@ -52,11 +58,11 @@ static void key_zone(int m, double w[3]) {
 }
 /* The shortest strings have their own fitted share of the frequency-squared loss. */
 static double sigma_string(int midi, double f, double damp) {
-    static const double key[] = {96, 102}, share[] = {1, .5};
+    static const double key[] = {96, 102}, share[] = {1, 2.3};
     double w = 2 * PI * f;
     return (g_prof.loss[0] + g_prof.loss[1] * table(key, share, 2, midi, 1) * w * w) * (1 + 4 * damp);
 }
-static double g_damper[7] = {0.05, 0.20, 0.28, 0.03, 0.024, 0.018, 0.17}; /* mean T60 and felt width at MIDI 21, 60, 88; position */
+static double g_damper[7] = {0.04, 0.14, 0.085, 0.015, 0.012, 0.009, 0.127}; /* mean T60 and felt width at MIDI 21, 60, 88; position */
 static double damper_table(const double *y, int m) { double t = m < 60 ? (m - 21) / 39.0 : (m - 60) / 28.0; const double *a = m < 60 ? y : y + 1; if (t < 0) t = 0; return exp(log(a[0]) + t * log(a[1] / a[0])); }
 /* Felt of finite width: a partial with a node under it is hardly damped. */
 static double sigma_damper(int m, int n, double L) { if (m >= 89) return 0; double w = damper_table(g_damper + 3, m) / L;
@@ -152,7 +158,7 @@ static void piano_init(Piano *p, double fs, int bmode, int lo, int hi, int lanes
         s->key = m - 21; s->lane = l; s->pol = pol; s->L = key_length(m); s->T = key_tension(m);
         s->f1 = midi_hz(m + off[l] * (0.045 + 1.02 * uni) * (0.68 + 0.46 * key) / 100 + pol * 0.003);
         s->B = bmode == 0 ? 0 : key_b(m) * (bmode == 2 ? 1 / 0.06597007256584347 : 1);
-        s->xh = clampd(0.15905 - 0.05 * key + (0.0022 + 0.0065 * uni) * soff[l], 0.07, 0.175);
+        s->xh = table(strike_key, strike_position, 5, m, 0) * (1 + (0.0157 + 0.0464 * uni) * soff[l]);
         double c = 2 * s->L * s->f1 / sqrt(1 + s->B);
         s->mu = s->T / (c * c); s->m = s->mu * s->L / 2; s->KL = s->T / s->L;
         int nl = key_lanes(m) < lanes_max ? key_lanes(m) : lanes_max;

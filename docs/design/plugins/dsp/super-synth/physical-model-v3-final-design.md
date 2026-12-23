@@ -124,13 +124,14 @@ Rev5 and all frozen evidence stay unchanged. A new revision 6 stores SI values, 
 | Speaking length, m | 21: 1.95; 40: 1.35; 52: 0.95; 60: 0.62; 73: 0.326; 91: 0.124; 108: 0.052 (log interpolation) |
 | Tension, N | 21: 1500; 40: 900; 52: 780; 60: 720; 73: 684; 108: 650 (log interpolation) |
 | Inharmonicity (fitted) | `exp(0.091294*key - 13.6730) + exp(-0.099260*key - 6.4709)` |
-| String loss rate, 1/s (fitted) | `0.3715 + 1.2463e-8*s*(2*pi*f)^2`, times `1 + 4*damping`; `s` is 1 up to MIDI 96, falls to 0.5 at 102 and stays there |
-| Board and output (fitted) | 24 modes from 45 Hz to 11.9 kHz, Q 3.7–11.1, each with three bridge-zone strengths and two output weights; see the fitted data file |
-| Hammer mass, g | 21: 11; 36: 9; 60: 7.5; 78: 4.68; 96: 3.21; 108: 1.95 (the last three are fitted effective values, below typical real hammers) |
-| Felt stiffness (fitted) | 21: 1.28e8; 36: 3.41e8; 60: 5.15e9; 78: 1.52e5; 96: 4.33e6; 108: 9.04e5 |
-| Felt exponent (fitted) | 21: 2.25; 36: 2.29; 60: 2.61; 78: 1.21; 96: 1.65; 108: 1.32 |
-| Felt loss `c`, s/m | 21–60: 0.15; 78: 0.475; 96: 0.285; 108: 0.512 (treble fitted) |
-| Damper (fitted) | Mean T60 0.05 s at MIDI 21, 0.20 s at 60, 0.28 s at 88; felt width 30, 24 and 18 mm; centred at 0.17 of the string length; none from MIDI 89 |
+| String loss rate, 1/s (fitted) | `0.4156 + 2.290e-9*s*(2*pi*f)^2`, times `1 + 4*damping`; `s` is 1 up to MIDI 96, rises to 2.3 at 102 and stays there |
+| Board and output (fitted) | 24 modes from 40 Hz to 11.2 kHz, Q 2.5–22.2, each with three bridge-zone strengths and two output weights; see the fitted data file |
+| Hammer mass, g (fitted) | 21: 9.79; 36: 9.42; 60: 7.62; 78: 4.45; 96: 3.99; 108: 1.85 (the last three are effective values, below typical real hammers) |
+| Strike position, share of the string (fitted) | 21: 0.119; 60: 0.120; 72: 0.101; 90: 0.095; 108: 0.070 |
+| Felt stiffness (fitted) | 21: 2.85e6; 36: 7.37e9; 60: 6.46e11; 78: 3.92e5; 96: 6.25e6; 108: 5.38e6 |
+| Felt exponent (fitted) | 21: 1.77; 36: 2.87; 60: 3.44; 78: 1.40; 96: 1.69; 108: 1.53 |
+| Felt loss `c`, s/m (fitted) | 21: 0.185; 36: 0.568; 60: 0.328; 78: 0.659; 96: 0.223; 108: 0.630 |
+| Damper (fitted) | Mean T60 0.04 s at MIDI 21, 0.14 s at 60, 0.085 s at 88; felt width 15, 12 and 9 mm; centred at 0.127 of the string length; none from MIDI 89 |
 
 B follows a two-asymptote law in the form published by Rigaud, David and Daudet (JASA 133, 2013). Its coefficients come from partial frequencies measured in the recordings for MIDI 21–87, with a mean error of 5% on training notes and 8% on held-out notes. Above MIDI 87 the law is extrapolated. It replaces the remembered coefficients of the first draft, which were about 2.5 times too high at MIDI 21.
 
@@ -146,19 +147,19 @@ clang -std=c11 -O3 -Wall -Wextra -Werror -ffp-contract=off wasm/plugins/dsp/supe
 node wasm/plugins/dsp/super-synth/test/tools/benchmark-issue7-v3-keybank.cjs
 ```
 
-The fixture runs the complete double-precision model at both core rates. Both the provisional and the fitted data pass every check. Worst result over both data sets and rates:
+The fixture runs the complete double-precision model at both core rates. The shipped (fitted) data pass every check; run them with `KEYBANK_PROFILE=docs/design/plugins/dsp/super-synth/physical-model-v3-rev6-fit.txt`. The superseded provisional data passed until the strike position was refitted on 2026-12-23. With the new strike position they fail the strike-port check at MIDI 108 (1.7% against 1%). Worst results of the fixture:
 
 | Check | Result |
 | :--- | :--- |
 | Pole frequency and decay, all strings, B=0/nominal/maximum | PASS: 1.4e-8 cent; 8.6e-5 cent with float coefficients |
-| String port transfer against a 4,000-mode reference, limit 1% | PASS: strike 0.71%, bridge 0.98%, both to `0.95*fc` |
+| String port transfer against a 4,000-mode reference, limit 1% | PASS: strike 0.88%, bridge 0.98%, both to `0.95*fc` |
 | Energy balance, 222 strings, board, 13 strikes | PASS: 2.6e-13 of peak energy, no energy rise beyond hammer work |
 | Note attach | PASS: exactly 0 J |
 | Returning a moving key to four modes | PASS: energy only decreases |
-| 32 simultaneous 6 m/s strikes | PASS: at most 4 contact iterations |
+| 32 simultaneous 6 m/s strikes | PASS: at most 5 contact iterations |
 | Same strikes at a 1e-7 m/s bridge tolerance | PASS: 4 bridge iterations, 5.8e-10 energy error against a 2e-5 limit |
-| Contact against a 16x-rate reference, bands within 50 dB of total, limit 1 dB | PASS: 0.75 dB; peak force within 0.7% |
-| Damper and sympathetic response | PASS: MIDI 60 T60 0.35 s with fitted data; held C3 receives over 1,000 times the energy of damped C#3 |
+| Contact against a 16x-rate reference, bands within 50 dB of total, limit 1 dB | PASS: 0.86 dB; peak force within 2.4% |
+| Damper and sympathetic response | PASS: MIDI 60 T60 0.40 s with fitted data; held C3 receives over 1,000 times the energy of damped C#3 |
 
 With fitted data, coupled T60 falls from about 10 s at MIDI 21 to under 1 s at MIDI 105.
 
@@ -290,6 +291,8 @@ Level relative to the held tone, C4 at MIDI velocity 91:
 
 Over 23 keys (MIDI 21–87) the mean error of the built plugin is 7.2 dB, and 4.4 dB in the first window. During the scan, notes kept out of the fit scored no worse than the others. Above about MIDI 66 the recorded sound after 0.35 s stays up to 30 dB louder than the model. It is very quiet there and may be room sound or noise, which the string model does not contain, so it was not fitted.
 
+The refit of 2026-12-23 (below) uses a narrower felt nearer the strike point. The mean error over the 23 keys is now 5.3 dB, and 3.6 dB in the first window. The table shows the first fit.
+
 A released key now keeps all its modes until they are inaudible, 0.3–2.7 s, instead of a fixed 0.6 s.
 
 **Changed gate:** the absolute release-tail limits in `concert-grand-regression` were written for the revision 5 board and required the late tail to be about 13 dB louder than the recording. They remain for the revision 5 build. The new engine must stay within 8 dB of the recorded C4 values in the first three windows, and `grand-keybank-runtime` limits the mean error over all 23 keys. These limits were set after seeing the result.
@@ -300,9 +303,9 @@ A released key now keeps all its modes until they are inaudible, 0.3–2.7 s, in
 
 | MIDI velocity | Octave-band error | Spectral centroid error |
 | ---: | ---: | ---: |
-| 40 | 2.0 dB | 0.18 octave |
-| 77 | 1.5 dB | 0.13 octave |
-| 109 | 1.8 dB | 0.14 octave |
+| 40 | 1.7 dB | 0.18 octave |
+| 77 | 1.7 dB | 0.17 octave |
+| 109 | 2.1 dB | 0.19 octave |
 
 The first run showed a fault: for several keys between MIDI 92 and 102 a harder strike was quieter, by up to 6 dB from velocity 45 to 77 at MIDI 98. The hammer pulse cancelled the fundamental there. The recordings show no such dip. One felt loss for all keys could not remove it, so the loss is now stored per key, and the two highest hammer entries were refitted to the recorded level and first three octave bands of 17 keys at six velocities. On four other velocities the combined error fell from 5.70 to 4.12. The level now rises with velocity on every key tested. With masses held at 3 g or more a small dip remained, so the lighter effective masses were kept.
 
@@ -334,6 +337,41 @@ MIDI 78 is now within 1 dB of its neighbours. `grand-keybank-runtime` limits how
 
 The float-against-double comparison now uses both output channels together and the motion of all 24 board modes, with the same 3e-3 limit. It used the left channel alone, where the new weights cancel more at MIDI 108, so the ratio rose from 2.77e-3 to 4.10e-3 although the board-motion error is unchanged at every key (at most 2.03e-3). Its executable was also not rebuilt when the generated data changed; that dependency is fixed.
 
+#### Strike position, sustain and level over the whole keyboard
+
+The owner reported a strange resonance in the lowest notes and levels that differ much from the recordings. Two faults in the data caused both.
+
+- **Strike position.** The hammer struck the bass strings at 15.9% of their length, an assumed value. That weakens partials 6 and 12. In the recordings partials 8 and 16 are weak. An estimate from the levels of 32 partials gives 12.0% at MIDI 21, 33 and 45. The same estimate returned 15.9% for the previous build, which confirms the method. The strike position is now part of the physical data.
+- **Sustain.** Earlier fits looked at the first 0.5 s only. After 2 s the upper partials of C4 were about 60 dB too weak, and MIDI 45–66 as a whole about 5 dB. The frequency-squared string loss was too high; its new value is 2.29e-9 instead of 1.25e-8.
+
+Strike position, hammer, string loss, board and output were refitted together (`issue7-v3-keybank-fit-sustain.c`) to the recorded band levels over 0–0.5, 0.5–1.5 and 2–3.5 s and to partial levels, at 30 keys and four velocities. Keys between recorded ones are tied to their neighbours. The string loss above MIDI 96 was then lowered by hand from the fitted factor 4.13 to 2.3: the fitted value made MIDI 102–108 fade 4–11 dB too fast in 0.5–1.5 s and raised the truncation error of the strike port at MIDI 108 to 1.6%, above the 1% limit of the model fixture. In a fit to every second recorded key with the same method, the late-level error on the keys left out fell from 4.5 to 2.2 dB in one half and from 3.6 to 1.9 dB in the other. The shipped data use all keys.
+
+Mean absolute difference between the built plugin and the recordings, K-weighted, 30 keys and seven velocities, with one gain for all:
+
+| Time | Before | After |
+| :--- | ---: | ---: |
+| 0–0.5 s | 2.15 dB | 1.12 dB |
+| 0.5–1.5 s | 3.65 dB | 2.45 dB |
+| 2–4 s | 10.32 dB | 6.16 dB |
+
+In the last row the top octaves of the recordings contain little but room sound and noise, which the model does not have.
+
+The damper was refitted as well, because its place relative to the strike point decides which partials survive. The strike noise was lowered by 4 dB; at forte it was about 10 dB louder than in the recordings.
+
+Changed tests:
+
+- `grand-keybank-runtime` has three new checks against recorded values: key-to-key level, level after 2–4 s, and the partials that identify the strike position. The previous build fails all three. Limits were set after seeing the result.
+- Its check for clicks when a released key drops modes measured the decaying tone itself. It now compares the fourth difference with that of the frames before.
+- The C4 release check in `concert-grand-regression` uses both channels, as the recorded values do. It used the left one. Its limits are unchanged.
+- The float-against-double comparison gave the top 20 keys, which have no dampers, only four modes per string in the double model but all modes in the plugin. This was hidden while the board coupling was weaker. With equal modes the largest error is 5e-4 or less, so the limit was tightened from 3e-3 to 1e-3.
+- `grand-keybank-tuning` measured the phase drift up to 1 s after the strike. Near MIDI 96 the fundamental fades by about 200 dB/s and was below float rounding by then, so the reading varied between 0.02 and 0.29 cent with identical compensation. Keys that fade faster than 10 nepers/s are now measured within 0.5 s. The 0.1 cent limit is unchanged.
+
+Steady CPU load is within 1 point of the previous build.
+
+#### Room sound
+
+The plugin gives the instrument alone, close to its recorded release and without a hall. Concert recordings include hall sound. The four Chopin songs use no reverb. For comparison the listening set contains two of them with the player's `Reverb` effect (`preset: hall`, decay 2.4 s, mix 0.22) at matched loudness; the songs in the repository are unchanged.
+
 #### Loudness
 
 Integrated loudness (ITU-R BS.1770 weighting and gating) was computed from the first 80 s of the four solo piano songs of the web player. At 0 dB track gain the plugin gives -23.7 to -28.5 LUFS with sample peaks of -5.5 to -11.3 dBFS. The songs themselves attenuated it by 9 and 12 dB, to -33 to -39 LUFS. Their track and master gains were raised by 12 dB in total with the balance between hands unchanged. They now measure -21.6 to -26.4 LUFS, with peaks at or below -3.5 dBFS before the player's master processing. These measurements use the starting tempo throughout and leave out the player's compressor and limiter.
@@ -346,16 +384,16 @@ The left hand was 3 dB lower through its track gain. That balance is now in the 
 
 Known differences that remain:
 
-- From MIDI 78 up, level rises 13–21 dB from velocity 40 to 109; the recordings rise 9–18 dB. The largest remaining excess is at MIDI 87–90. Below that the plugin rises about 3 dB more than the recordings on most keys, which points to the shared velocity curve rather than the treble felt.
-- At velocity 77, MIDI 99 and 108 are still about 3 dB too quiet. MIDI 99 is also the lowest point of the key-to-key level curve at every velocity from 20 to 127; a board mode near its fundamental is the likely cause but was not isolated.
-- MIDI 105 and 108 fall too slowly in the first 0.5 s and MIDI 105 falls too fast after it.
+- Mean level per key in the first 0.5 s: MIDI 60 is 1.9 dB and MIDI 108 1.5 dB too quiet, MIDI 21 is 1.8 dB and MIDI 81 1.6 dB too loud. The other keys are within 1.5 dB.
+- After 2–4 s single keys still differ: MIDI 69 and 72 are about 5 dB too loud, MIDI 57 and 90 about 4.5 dB too quiet.
+- From MIDI 99 up the plugin is 11–44 dB below the recordings after 2–4 s, where the recordings contain mainly room sound and noise.
 - The recorded piano has stretched tuning (about -24 cents in the lowest octave, +42 cents at MIDI 108). The plugin keeps equal-tempered fundamentals, as specified.
 
 ### Production lifecycle
 
 All 1,408 cells (88 keys, 16 velocities) ran in four parallel shards with `verify-supersynth-v9-production-lifecycle.cjs`. There were no nonfinite samples, silent attacks, peaks at 0 dBFS, guard hits, stuck voices or missing note-offs.
 
-The tool still reports FAIL, from its pitch checks only: 108 readings out of tolerance and 27 invalid, at MIDI 24, 30, 31 and from 91 up (counts include cells run twice at shard edges). Its harmonic-comb estimator picks a wrong fit there. At MIDI 30 it reports +40 cents although its own first eight partials each imply 46.27-46.34 Hz, close to the note's 46.25 Hz. Its limits and code were not changed. `grand-keybank-runtime` now measures the fundamental of all 88 keys directly in the built plugin: the worst error is 1.4 cents.
+The tool still reports FAIL, from its pitch checks only: after the refit of strike position and sustain 132 readings out of tolerance and 19 invalid, at MIDI 23, 24, 28, 29 and from 100 up (108 and 27 before it). Its harmonic-comb estimator picks a wrong fit there. At MIDI 30 it reported, before that refit, +40 cents although its own first eight partials each imply 46.27-46.34 Hz, close to the note's 46.25 Hz. Its limits and code were not changed. `grand-keybank-runtime` now measures the fundamental of all 88 keys directly in the built plugin: the worst error is 1.8 cents.
 
 In the web player a Chopin waltz played for 22 s at 48 kHz without an audio underrun. Underruns (about 18 events, 0.1 s) occur within a second after Play is pressed, during plugin creation, before the song's start time is chosen. Creating the plugin takes 34 ms, against 27 ms for revision 5.
 

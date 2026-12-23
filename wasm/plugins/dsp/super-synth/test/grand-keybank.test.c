@@ -16,12 +16,13 @@ static double kb_energy(void) { double E = 0, fs = kb.fs;
 static void compare(double fs) { static const int n[] = {21, 30, 47, 60, 71, 72, 88, 96, 108}; double worst = 0, soft = 0; int at = 0;
   for (int i = 0; i < 9; ++i) { kb_init(fs, 0); Piano *p = calloc(1, sizeof *p); piano_init(p, fs, 1, 21, 108, 3); p->tol = 1e-9;
     for (int s = 0; s < p->ns; ++s) string_coeffs(p, &p->s[s], 0, p->s[s].key != n[i] - 21, 1);
+    for (int k = 89; k <= 108; ++k) set_active(p, k - 21, 1); /* strings without dampers have every mode free */
     strike(p, n[i], 4); kb_strike(n[i], 4, 1); double e = 0, r = 0, e2 = 0, r2 = 0, em = 0, rm = 0; int N = (int)(fs * .25);
     for (int t = 0; t < N; ++t) { if (!piano_step(p) || !kb_tick()) { ++failures; break; } double a = 0, b = 0;
       for (int j = 0; j < NBOARD; ++j) { double v = p->b[j].v, d = v - kb.bv[j]; a += g_prof.out[j][0] * v; b += g_prof.out[j][1] * v; em += d * d; rm += v * v; }
       double d = (a - kb.outL) * (a - kb.outL) + (b - kb.outR) * (b - kb.outR), s = a * a + b * b; e += d; r += s; if (t > N / 2) { e2 += d; r2 += s; } }
     double x = fmax(sqrt(e / r), sqrt(em / rm)), y = sqrt(e2 / r2); if (x > worst) { worst = x; at = n[i]; } if (y > soft) soft = y; free(p->s); free(p); }
-  CHECK("reference match", worst < .003, "fs=%.0f error/signal=%.2e (MIDI %d), second half=%.2e", fs, worst, at, soft); }
+  CHECK("reference match", worst < .001, "fs=%.0f error/signal=%.2e (MIDI %d), second half=%.2e", fs, worst, at, soft); }
 static void energy_run(double fs) { kb_init(fs, 1); double in = 0, rise = 0; unsigned rng = 1; int steps = (int)(fs * 1.2);
   for (int t = 0; t < steps; ++t) { double e0 = kb_energy(), work = 0;
     if (t % 1500 == 0 && t < 40000) { rng = rng * 1664525 + 1013904223; int m = 21 + (rng >> 20) % 88; KbKey *k = &kb_k[m-21]; double old = 0; if (k->slot >= 0) { KbContact *c = &kb_c[k->slot]; old = .5 * c->hm * c->hv * c->hv + (c->hd > 0 ? c->K * pow(c->hd, c->p + 1) / (c->p + 1) : 0); }
@@ -34,7 +35,7 @@ static void energy_run(double fs) { kb_init(fs, 1); double in = 0, rise = 0; uns
     if (!kb_tick()) { ++failures; break; } double e1 = kb_energy(); if (e1 - mid > rise) rise = e1 - mid; }
   CHECK("energy", rise <= 2e-5 * in && !kb.faults, "fs=%.0f largest rise=%.2e J of %.3f J injected (limit %.1e), outer=%d, left=%.2e", fs, rise, in, 2e-5 * in, kb.outer_max, kb_energy()); }
 static void tuning(double fs) { double worst = 0; int at = 0; for (int m = 21; m <= 108; m += 1) { kb_init(fs, 1); kb_strike(m, 1, 1);
-    /* phase of the fundamental's output over time, unison in phase */ kb.unison = kb_k[m-21].unison = 0; kb_build(m - 21, 0); /* bass: wait for the board's own transient */ int bass = m < 60, N = (int)(fs * (bass ? 1.6 : 1.0)), W = (int)(fs * (bass ? .5 : .3)), t0 = (int)(fs * (bass ? .5 : .2)), t1 = N - W; double f = midi_hz(m), c0 = 0, s0 = 0, c1 = 0, s1 = 0;
+    /* phase of the fundamental's output over time, unison in phase */ kb.unison = kb_k[m-21].unison = 0; kb_build(m - 21, 0); /* bass: wait for the board's own transient */ /* fast-fading keys: measure before float rounding */ int fast = kb_k[m-21].decay > 10; int bass = m < 60, N = (int)(fs * (bass ? 1.6 : fast ? .5 : 1.0)), W = (int)(fs * (bass ? .5 : fast ? .15 : .3)), t0 = (int)(fs * (bass ? .5 : fast ? .1 : .2)), t1 = N - W; double f = midi_hz(m), c0 = 0, s0 = 0, c1 = 0, s1 = 0;
     if (kb_k[m-21].slot >= 0) { while (kb_k[m-21].slot >= 0) kb_tick(); kb_build(m - 21, 0); }
     for (int t = 0; t < N; ++t) { kb_tick(); double a = 2 * PI * f / fs * t; double y = kb.outL; if (t >= t0 && t < t0 + W) { double h = .5 - .5 * cos(2 * PI * (t - t0) / W); c0 += h * y * cos(a); s0 -= h * y * sin(a); } if (t >= t1) { double h = .5 - .5 * cos(2 * PI * (t - t1) / W); c1 += h * y * cos(a); s1 -= h * y * sin(a); } }
     double d = atan2(s1, c1) - atan2(s0, c0); d -= 2 * PI * floor(d / (2 * PI) + .5); double cents = 1200 / log(2) * d / (2 * PI * f * (t1 - t0) / fs); if (getenv("KB_VERBOSE")) printf("%d:%.2f ", m, cents); if (fabs(cents) > worst) { worst = fabs(cents); at = m; } }
