@@ -10,8 +10,12 @@ SCHEMA = {
     'hammer': {'key': 6, 'mass_kg': 6, 'stiffness': 6, 'exponent': 6, 'loss': 6, 'strike_key': 5,
                'strike_position': 5, 'midi_velocity': 6, 'launch_velocity_mps': 6},
     'board': {'frequency_hz': 24, 'q': 24, 'zone_strength': (24, 3), 'output': (24, 2)},
+    'partial': {'port_db': (30, 42), 'loss_db': (30, 42), 'bend_cents': 30, 'strike_db': 30},
+    'longitudinal': {'key': 5, 'frequency_hz': 5, 'gain_db': (12, 4), 'q': None, 'pan': 2},
 }
-SIGNED = {('string', 'inharmonicity_law'), ('board', 'zone_strength'), ('board', 'output')}
+SIGNED = {('string', 'inharmonicity_law'), ('board', 'zone_strength'), ('board', 'output'),
+          ('partial', 'port_db'), ('partial', 'loss_db'),
+          ('partial', 'bend_cents'), ('partial', 'strike_db'), ('longitudinal', 'gain_db')}
 ASCENDING = {'damper_key', 'length_key', 'loss_key', 'tension_key', 'key', 'strike_key',
              'midi_velocity', 'launch_velocity_mps'}
 
@@ -61,6 +65,13 @@ def header(path):
              '#define SORAOTO_GRAND_REVISION6_H']
     for (section, name), value in data.items():
         symbol = f'kb6_{section}_{name}'
+        if section == 'partial' and name in ('port_db', 'loss_db'):  # quarter dB
+            steps = [[round(4 * v) for v in row] for row in value]
+            if any(abs(v) > 127 for row in steps for v in row):
+                raise ValueError(f'{section}.{name} must be within 31.75 dB')
+            rows = ', '.join('{' + ', '.join(map(str, row)) + '}' for row in steps)
+            lines.append(f'static const signed char kb6_partial_{name[:4]}_qdb[{len(value)}][{len(value[0])}] = {{{rows}}};')
+            continue
         if isinstance(value, float):
             lines.append(f'static const double {symbol} = {value!r};')
         elif isinstance(value[0], list):

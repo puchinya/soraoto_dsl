@@ -39,7 +39,7 @@ static double key_tension(double m) {
 }
 /* Replaceable physical data. Defaults are the provisional values; a fitted file replaces them. */
 #define HKNOTS 6
-typedef struct { double b[4], loss[2], hK[HKNOTS], hP[HKNOTS], bf[NBOARD], bq[NBOARD], bc[NBOARD][3], out[NBOARD][2];
+typedef struct { double b[4], loss[2], hK[HKNOTS], hP[HKNOTS], bf[NBOARD], bq[NBOARD], bc[NBOARD][3], out[NBOARD][2], vp[30][42], vl[30][42], bend[30]; /* vp, vl: dB; bend: cents */
 #ifdef KEYBANK_FIT_PROFILE /* extra unknowns of issue7-v3-keybank-fit-sustain.c */
 #define SKNOTS 5
     double hm[HKNOTS], hl[HKNOTS], sx[SKNOTS], ls[2], hv[4];
@@ -51,16 +51,20 @@ static Profile g_prof = {.b = {9.256e-2, -13.64, -8.465e-2, -5.82}, .loss = {0.3
     .hK = {2e8, 4e8, 4.5e9, 3.67e10, 3e11, 1e12}, .hP = {2.2, 2.3, 2.5, 2.7, 2.9, 3.0}};
 /* Two-asymptote inharmonicity law. */
 static double key_b(double m) { return exp(g_prof.b[0] * m + g_prof.b[1]) + exp(g_prof.b[2] * m + g_prof.b[3]); }
+/* Deviation of a wound string from the stiffness law, as a frequency factor. */
+static double bend(int m, int n, double B) { int i = m - 21, a = i / 3, b = a < 29 ? a + 1 : a; double t = (i % 3) / 3.0, c = (double)n * n * n; return B > 0 ? 1 + 5.7762265e-4 * (g_prof.bend[a] * (1 - t) + g_prof.bend[b] * t) * c / (c + 2744) : 1; }
 static int key_lanes(int m) { return m < 36 ? 1 : m < 48 ? 2 : 3; }
 /* Unison strings: small constant mistuning, and unevenly struck so that a triple keeps an aftersound without deep beats. */
 static const double unison_cents[3] = {0, 0.35, -0.294};
 static double key_share(int lanes, int l) { static const double s[3] = {1, 0.4, 1.6}; return lanes < 3 ? 1.0 / lanes : s[l] / 3; }
-/* Board modes that the 24 modelled ones leave out: fixed pseudo-random loss, coupling strength and coupling sign
- * per key and partial. scatter() is uniform in [-1, 1), growing over the first nine partials; the fundamental has none. */
+/* Board modes that the 24 modelled ones leave out: coupling strength and loss of each partial, measured at every third
+ * key (partials 1-32, then third-octave bands), and pseudo-random values inside the bands and for the coupling sign. */
 #define SCATTER_LOSS 0.8
-static double scatter(int m, int n) { return fmin((n - 1) / 8.0, 1) * (((unsigned)n * ((unsigned)n * 24571u + (unsigned)(m + 1) * 40503u) & 65535u) / 32768.0 - 1); }
-static double scatter_port(int m, int n) { return 1 + (0.3 + 0.65 * clampd((54 - m) / 18.0, 0, 1)) * scatter(m, n); }
-static double port_sign(int m, int n) { return ((n & 1) ? 1 : -1) * (n > 1 && ((unsigned)n * ((unsigned)n * 30011u + (unsigned)(m + 1) * 52361u) & 32768u) ? -1 : 1); }
+static int voice_column(int n) { static const int top[9] = {41, 51, 64, 81, 102, 128, 162, 204, 256}; int c = 0; if (n <= 32) return n - 1; while (c < 9 && n >= top[c]) ++c; return 32 + c; }
+static double voice(double y[30][42], double scale, int m, int n) { int i = m - 21, a = i / 3, b = a < 29 ? a + 1 : a, c = voice_column(n); double t = (i % 3) / 3.0; return pow(10, (y[a][c] * (1 - t) + y[b][c] * t) / scale); }
+static double scatter(int m, int n) { return n <= 32 ? 0 : ((unsigned)n * ((unsigned)n * 24571u + (unsigned)(m + 1) * 40503u) & 65535u) / 32768.0 - 1; }
+static double scatter_port(int m, int n) { return voice(g_prof.vp, 20, m, n) * (1 + (0.3 + 0.65 * clampd((54 - m) / 18.0, 0, 1)) * scatter(m, n)); }
+static double port_sign(int m, int n) { return ((n & 1) ? 1 : -1) * (n > 1 && ((unsigned)n * ((unsigned)n * 9001u + (unsigned)(m + 1) * 21001u) & 32768u) ? -1 : 1); }
 static void key_zone(int m, double w[3]) {
     double k = (m - 21) / 87.0;
     w[0] = 1 - clampd(k / 0.5, 0, 1); w[2] = clampd((k - 0.5) / 0.5, 0, 1); w[1] = 1 - w[0] - w[2];
@@ -69,7 +73,7 @@ static void key_zone(int m, double w[3]) {
 static double sigma_string(int midi, int n, double f, double damp) {
     static const double key[] = {96, 102}, share[] = {1, 1.6};
     double w = 2 * PI * f;
-    return (g_prof.loss[0] * (1 + SCATTER_LOSS * scatter(midi, n)) + g_prof.loss[1] * table(key, share, 2, midi, 1) * w * w) * (1 + 4 * damp);
+    return voice(g_prof.vl, 10, midi, n) * (1 + SCATTER_LOSS * scatter(midi, n)) * (g_prof.loss[0] + g_prof.loss[1] * table(key, share, 2, midi, 1) * w * w) * (1 + 4 * damp);
 }
 static double g_damper[7] = {0.04, 0.14, 0.085, 0.015, 0.012, 0.009, 0.127}; /* mean T60 and felt width at MIDI 21, 60, 88; position */
 static double damper_table(const double *y, int m) { double t = m < 60 ? (m - 21) / 39.0 : (m - 60) / 28.0; const double *a = m < 60 ? y : y + 1; if (t < 0) t = 0; return exp(log(a[0]) + t * log(a[1] / a[0])); }
@@ -125,6 +129,8 @@ __attribute__((unused)) static int profile_load(const char *path) {
         else if (!strcmp(k, "hammer_K")) { d = g_prof.hK; n = HKNOTS; } else if (!strcmp(k, "hammer_p")) { d = g_prof.hP; n = HKNOTS; }
         else if (!strcmp(k, "mode")) { ok = fscanf(f, "%d", &j) == 1 && j >= 0 && j < NBOARD;
             if (ok) ok = fscanf(f, "%lf %lf %lf %lf %lf %lf %lf", &g_prof.bf[j], &g_prof.bq[j], &g_prof.bc[j][0], &g_prof.bc[j][1], &g_prof.bc[j][2], &g_prof.out[j][0], &g_prof.out[j][1]) == 7; }
+        else if (!strcmp(k, "bend")) { d = g_prof.bend; n = 30; --rows; }
+        else if (!strcmp(k, "port") || !strcmp(k, "ploss")) { ok = fscanf(f, "%d", &j) == 1 && j >= 0 && j < 30; if (ok) d = k[1] == 'o' ? g_prof.vp[j] : g_prof.vl[j]; n = 42; --rows; }
         else ok = 0;
         for (int i = 0; ok && i < n; ++i) ok = fscanf(f, "%lf", d + i) == 1; }
     fclose(f); g_prof.ready = ok; return ok && rows == 4 + NBOARD;
@@ -174,7 +180,7 @@ static void piano_init(Piano *p, double fs, int bmode, int lo, int hi, int lanes
         s->share = key_share(nl, l);
         key_zone(m, s->w);
         for (int n = 1; ; ++n) {
-            double f = n * s->f1 * sqrt((1 + s->B * n * n) / (1 + s->B));
+            double f = n * s->f1 * sqrt((1 + s->B * n * n) / (1 + s->B)) * bend(s->key + 21, n, s->B);
             if (!(f < (pol ? fmin(HPOL_FC, p->fc) : p->fc))) break;
             if (s->n >= NMAX) { fprintf(stderr, "NMAX\n"); exit(2); }
             s->f[s->n++] = f;

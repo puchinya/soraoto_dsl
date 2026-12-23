@@ -1987,7 +1987,7 @@ static void grand_snapshot_note_parameters(Voice* q){
 /* Host side of the key bank: note ownership, controls and output scaling. */
 #define GRAND_KB_NOISE_GAIN 5.0e-3f /* per newton at hammer noise 1 */
 #define GRAND_KB_NOISE_HZ 1200.0f
-#define GRAND_KB_LEVEL 0.38f        /* keeps the previous product loudness and chord headroom */
+#define GRAND_KB_LEVEL 0.48f        /* keeps the previous product loudness and chord headroom */
 /* The fitted output is calibrated at the factory preset's master gain, width and stereo width. */
 #define GRAND_KB_MID_GAIN (GRAND_KB_LEVEL/0.65f)
 #define GRAND_KB_SIDE_GAIN (GRAND_KB_LEVEL/(0.65f*1.7f*0.95f))
@@ -2024,6 +2024,8 @@ static void grand_kb_note(Voice* q,float pitch){
   double hard=clampf(g_params[P_PIANO_HAMMER_HARDNESS],0.0f,1.0f)-0.3719079878026494;
   double x=q->velocity*127.0f,v=x<=0.0?0.0:kb_table(kb6_hammer_midi_velocity,kb6_hammer_launch_velocity_mps,6,x,1);
   q->grand_hammer_noise_snapshot=clampf(g_params[P_PIANO_HAMMER_NOISE],0.0f,1.0f);
+  {int a=kb_midi_key(pitch),i=a/3,j=i<29?i+1:i;double t=(a%3)/3.0; /* hammer speed regulated key by key */
+    v*=kb_exp(0.1151292546497*(kb6_partial_strike_db[i]*(1-t)+kb6_partial_strike_db[j]*t));}
   grand_kb_controls();kb_strike(pitch,v,kb_exp(2.772588722239781*hard));
   g_kb_idle[kb_midi_key(pitch)]=0.0f;
 }

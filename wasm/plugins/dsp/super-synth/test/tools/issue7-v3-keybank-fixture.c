@@ -30,7 +30,7 @@ static void ports(double fs) {
             /* log grid plus on-resonance points */
             double f = g < 1000 ? 20 * pow(p.fc / 20, g / 999.0) : (g - 1000 < s->n ? s->f[g - 1000] : 0); if (!f) break;
             double complex jw = I * 2 * PI * f, jd = I * 2 * fs * tan(PI * f / fs), H = 0, Hd = 0, Z = s->KL / jw, Zd = jd * s->Mres + s->KL / jd;
-            for (int n = 1; n <= NR; ++n) { double fn = n * s->f1 * sqrt((1 + s->B * n * n) / (1 + s->B)), wn = 2 * PI * fn;
+            for (int n = 1; n <= NR; ++n) { double fn = n * s->f1 * sqrt((1 + s->B * n * n) / (1 + s->B)) * bend(s->key + 21, n, s->B), wn = 2 * PI * fn;
                 /* The loss law is defined only inside the band; hold it constant above. */
                 double sg = fmin(sigma_string(s->key + 21, n, fmin(fn, 20000), 0), wn);
                 double complex den = s->m * (jw * jw + 2 * sg * jw + wn * wn);

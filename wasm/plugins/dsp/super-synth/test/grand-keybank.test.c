@@ -12,9 +12,18 @@ static double kb_energy(void) { double E = 0, fs = kb.fs;
     if (c) { E += .5 * c->hm * c->hv * c->hv + (c->hd > 0 ? c->K * pow(c->hd, c->p + 1) / (c->p + 1) : 0); } }
   for (int j = 0; j < KB_BOARD; ++j) E += .5 * (kb.bv[j] * kb.bv[j] + 2.0 * kb.c2[j] / kb.c1[j] * kb.bq[j] * kb.bq[j]);
   return E + kb_lift_energy(); }
+/* Longitudinal motion only adds to the output, so the reference model has none; it has its own check. */
+static void no_long(void) { for (int i = 0; i < KB_LONG; ++i) kb_l.h[i] = kb_all(0); }
+/* The same filters in double precision, driven by the float bridge force. */
+static void longitudinal(double fs) { double worst = 0; int at = 0;
+  for (int m = 21; m <= 56; m += 5) { kb_init(fs, 1); kb_strike(m, 5.6, 1); int i = m - 21; double s1[4] = {0}, s2[4] = {0}, dc = 0, e = 0, r = 0; for (int t = 0; t < (int)(fs * .5); ++t) { if (!kb_tick()) { ++failures; break; }
+      double R = kb_p.R[i], u = R * R, o = 0; dc += kb_l.low[i] * (u - dc); for (int j = 0; j < 4; ++j) { double g = kb_l.g[i][j], v3 = u - dc - s2[j], v1 = kb_l.a[i][j] * (s1[j] + g * v3), v2 = s2[j] + g * v1; s1[j] = 2 * v1 - s1[j]; s2[j] = 2 * v2 - s2[j]; o += kb_l.h[i][j] * v1; }
+      double a = 0; for (int j = 0; j < KB_BOARD; ++j) a += (double)kb.out[j][0] * kb.bv[j]; double x = kb.outL - a - o * kb6_longitudinal_pan[0]; e += x * x; r += o * o; }
+    double x = sqrt(e / r); if (!(x <= worst)) { worst = x; at = m; } }
+  CHECK("longitudinal", worst < .01, "fs=%.0f error/signal=%.2e (MIDI %d)", fs, worst, at); }
 /* Both output channels together, and the board motion itself: one channel alone also measures how far its weights cancel. */
 static void compare(double fs) { static const int n[] = {21, 30, 47, 60, 71, 72, 88, 96, 108}; double worst = 0, soft = 0; int at = 0;
-  for (int i = 0; i < 9; ++i) { kb_init(fs, 0); Piano *p = calloc(1, sizeof *p); piano_init(p, fs, 1, 21, 108, 3); p->tol = 1e-9;
+  for (int i = 0; i < 9; ++i) { kb_init(fs, 0); no_long(); Piano *p = calloc(1, sizeof *p); piano_init(p, fs, 1, 21, 108, 3); p->tol = 1e-9;
     for (int s = 0; s < p->ns; ++s) string_coeffs(p, &p->s[s], 0, p->s[s].key != n[i] - 21, 1);
     for (int k = 89; k <= 108; ++k) set_active(p, k - 21, 1); /* strings without dampers have every mode free */
     strike(p, n[i], 4); kb_strike(n[i], 4, 1); double e = 0, r = 0, e2 = 0, r2 = 0, em = 0, rm = 0; int N = (int)(fs * .25);
@@ -34,7 +43,7 @@ static void energy_run(double fs) { kb_init(fs, 1); double in = 0, rise = 0; uns
     double mid = kb_energy(); if (mid - e0 - work > rise) rise = mid - e0 - work;
     if (!kb_tick()) { ++failures; break; } double e1 = kb_energy(); if (e1 - mid > rise) rise = e1 - mid; }
   CHECK("energy", rise <= 2e-5 * in && !kb.faults, "fs=%.0f largest rise=%.2e J of %.3f J injected (limit %.1e), outer=%d, left=%.2e", fs, rise, in, 2e-5 * in, kb.outer_max, kb_energy()); }
-static void tuning(double fs) { double worst = 0; int at = 0; for (int m = 21; m <= 108; m += 1) { kb_init(fs, 1); kb_strike(m, 1, 1);
+static void tuning(double fs) { double worst = 0; int at = 0; for (int m = 21; m <= 108; m += 1) { kb_init(fs, 1); no_long(); kb_strike(m, 1, 1);
     /* phase of the fundamental's output over time, unison in phase */ kb.unison = kb_k[m-21].unison = 0; kb_build(m - 21, 0); /* bass: wait for the board's own transient */ /* fast-fading keys: measure before float rounding */ int fast = kb_k[m-21].decay > 10; int bass = m < 60, N = (int)(fs * (bass ? 1.6 : fast ? .5 : 1.0)), W = (int)(fs * (bass ? .5 : fast ? .15 : .3)), t0 = (int)(fs * (bass ? .5 : fast ? .1 : .2)), t1 = N - W; double f = midi_hz(m), c0 = 0, s0 = 0, c1 = 0, s1 = 0;
     if (kb_k[m-21].slot >= 0) { while (kb_k[m-21].slot >= 0) kb_tick(); kb_build(m - 21, 0); }
     for (int t = 0; t < N; ++t) { kb_tick(); double a = 2 * PI * f / fs * t; double y = kb.outL; if (t >= t0 && t < t0 + W) { double h = .5 - .5 * cos(2 * PI * (t - t0) / W); c0 += h * y * cos(a); s0 -= h * y * sin(a); } if (t >= t1) { double h = .5 - .5 * cos(2 * PI * (t - t1) / W); c1 += h * y * cos(a); s1 -= h * y * sin(a); } }
@@ -43,6 +52,6 @@ static void tuning(double fs) { double worst = 0; int at = 0; for (int m = 21; m
 int main(int argc, char **argv) {
   static const char *names[] = {"compare", "energy", "tuning"}; static void (*const run[])(double) = {compare, energy_run, tuning}; int ran = 0;
   if (!profile_load("../docs/design/plugins/dsp/super-synth/physical-model-v3-rev6-fit.txt") && !(getenv("KEYBANK_PROFILE") && profile_load(getenv("KEYBANK_PROFILE")))) { fprintf(stderr, "missing fitted profile\n"); return 2; }
-  for (int i = 0; i < 3; ++i) for (int r = 44100; r <= 48000; r += 3900) if ((argc < 2 || !strcmp(argv[1], names[i])) && (argc < 3 || atoi(argv[2]) == r)) { run[i](r); ++ran; }
+  for (int i = 0; i < 3; ++i) for (int r = 44100; r <= 48000; r += 3900) if ((argc < 2 || !strcmp(argv[1], names[i])) && (argc < 3 || atoi(argv[2]) == r)) { run[i](r); if (!i) longitudinal(r); ++ran; }
   if (!ran) return 64;
   printf("%s failures=%d\n", failures ? "FAIL" : "PASS", failures); return failures != 0; }

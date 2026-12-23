@@ -45,7 +45,8 @@ The bridge enters only through its velocity, so the coupling is skew-symmetric a
 
 - **Board:** 24 mass-normalized modes with a 3x24 shape matrix `C`. The same `C` maps force in and velocity out. The modes are spaced logarithmically from 45 Hz to 12 kHz. Left and right output are weighted sums of the modal velocities.
 - **Unison strings:** 1, 2 or 3 strings per key (from MIDI 36 and 48), mistuned by 0, +0.35 and -0.294 cents times `piano_string_unison` over the whole keyboard. Two-stage decay follows from their shared bridge. The hammer force on a triple is shared 1 : 0.4 : 1.6, an effective value that also stands for the second vibration plane, which is not modelled.
-- **Unmodelled board modes:** a real board has far more than 24 modes, so neighbouring partials reach it with uneven strength, sign and loss. Each partial therefore has fixed pseudo-random factors on `r_n` (strength and sign) and on the frequency-independent loss. Any real `r_n` and any nonnegative loss keep the system passive.
+- **Longitudinal motion:** the transverse motion stretches the string and drives it lengthwise. The square of a key's bridge force, without its slow part, passes four resonances at 2, 3, 4 and 5 times the longitudinal fundamental and is added to the output (MIDI 21–56). It takes no energy from the string and does not act back.
+- **Unmodelled board modes:** a real board has far more than 24 modes, so neighbouring partials reach it with uneven strength, sign and loss. Each partial therefore has its own factor on `r_n` and on its loss, measured from recordings at every third key (partials 1–32 one by one, higher ones in ten third-octave bands of the partial number) and interpolated in dB between keys. The sign of `r_n`, and the variation inside the bands, are fixed pseudo-random values. Any real `r_n` and any nonnegative loss keep the system passive.
 - **Hammer:** the approved v2 felt law, `F = secant(U)*clamp(1 + c*r, 0, 1.8)`, split equally over the key's strings.
 - **Damper:** an additional nonnegative `d_n`, proportional to the partial's motion averaged over the felt: `1 - cos(2*pi*n*x)*sin(pi*n*w)/(pi*n*w)`, with felt centre `x` and width `w` as fractions of the string. Partials with a node under the felt keep ringing. Keys from MIDI 89 up have none. Changing damping changes no stored energy.
 - **Sympathetic resonance:** the same strings. Every undamped string has all its modes free, whether or not it was struck. A damped, unstruck key keeps its lowest four modes per string (one SIMD group) free and holds the rest at zero.
@@ -125,8 +126,11 @@ Rev5 and all frozen evidence stay unchanged. A new revision 6 stores SI values, 
 | Speaking length, m | 21: 1.95; 40: 1.35; 52: 0.95; 60: 0.62; 73: 0.326; 91: 0.124; 108: 0.052 (log interpolation) |
 | Tension, N | 21: 1500; 40: 900; 52: 780; 60: 720; 73: 684; 108: 650 (log interpolation) |
 | Inharmonicity (fitted) | `exp(0.091294*key - 13.6730) + exp(-0.099260*key - 6.4709)` |
-| String loss rate, 1/s (fitted) | `0.3058*(1 + 0.8*u) + 3.906e-9*s*(2*pi*f)^2`, times `1 + 4*damping`; `s` is 1 up to MIDI 96, rises to 1.657 at 102 and stays there |
-| Partial scatter | `u` is uniform in [-1, 1) per key and partial, times `min(1, (n-1)/8)`. `r_n` is multiplied by `1 + c*u`, `c` = 0.95 up to MIDI 36 falling to 0.3 from 54, and by a pseudo-random sign from partial 2 |
+| String loss rate, 1/s (fitted) | `0.3058 + 3.906e-9*s*(2*pi*f)^2`, times `1 + 4*damping`; `s` is 1 up to MIDI 96, rises to 1.657 at 102 and stays there |
+| Partial strength and loss (fitted) | `partial.port_db` and `partial.loss_db` in `grand-revision6.json`: 30 keys x 42 columns in quarter dB. The loss factor multiplies the whole string loss. In the bands above partial 32, a pseudo-random value `u` in [-1, 1) adds `1 + 0.8*u` to the loss and `1 + c*u` to the strength, `c` = 0.95 up to MIDI 36 falling to 0.3 from 54 |
+| Pitch curve of wound strings (fitted) | Partial `n` is raised by `a*n^3/(n^3 + 14^3)` cents, `a` = 21 at MIDI 21, 20 at 27, 16 at 36, within ±9 from 39; it scales with the inharmonicity parameter up to nominal |
+| Longitudinal fundamental, Hz (fitted) | 21: 447; 27: 535; 33: 722; 36: 870; 57: 3300 (log interpolation), Q 15 |
+| Hammer speed per key (fitted) | -2.3 to +1.4 dB, the regulation of the action |
 | Board and output (fitted) | 24 modes from 40 Hz to 11.6 kHz, Q 2.5–21, each with three bridge-zone strengths and two output weights; see the fitted data file |
 | Hammer mass, g (fitted) | 21: 8.42; 36: 9.04; 60: 7.17; 78: 4.07; 96: 4.38; 108: 1.84 (the last three are effective values, below typical real hammers) |
 | Strike position, share of the string (fitted) | 21: 0.119; 60: 0.120; 72: 0.108; 90: 0.075; 108: 0.079 |
@@ -389,10 +393,41 @@ The runtime check of the strike position now uses the mean over the keys (10.8 d
 
 Differences found in this comparison that remain:
 
-- The recorded bass has a longitudinal and noise component between the partials, about 20–35 dB below the note. The plugin has practically nothing there.
-- The recorded inharmonicity of the lowest wound strings falls with partial number. The single B of the model is up to a third too low for the first ten partials at MIDI 21.
+- (Resolved in the next step) The recorded bass has a longitudinal and noise component between the partials, about 20–35 dB below the note. The plugin had practically nothing there.
+- (Resolved in the next step) The recorded inharmonicity of the lowest wound strings falls with partial number. A single B was up to a third too low for the first ten partials at MIDI 21.
 - MIDI 30 and 33 beat slowly in the recordings (0.5–0.8 dB), which suggests two strings; the model has one below MIDI 36.
 - MIDI 84–96 still waver about 1.4 dB more than the recordings.
+
+#### Tone of single partials, longitudinal motion
+
+The owner still heard an undulation and a tone unlike the recordings. Averages had hidden three differences, visible once every partial was compared in four time windows:
+
+- The bass attack was up to 20 dB too strong at 4–10 kHz. This came from the strings, not from the strike noise.
+- Single partials were 4–5 dB off on average, because 24 board modes cannot give each partial its own strength and decay, and the scatter of the previous step was random.
+- Between the partials the recorded bass is full of sound from about 800 Hz up; the plugin was more than 30 dB below it. The recorded components lie near multiples of one frequency per key (MIDI 33: 1435, 2175, 2938, 3608 Hz, about 2–5 times 722 Hz) and grow with the square of the level, as longitudinal motion does.
+
+Measured strength and loss per partial now replace the random values below partial 33, and longitudinal motion and the pitch curve of the wound strings were added. The tables were fitted by rendering the built plugin and keeping only changes that reduced the error of that partial. The sequence of coupling signs was chosen from six as the one whose tone swing came closest to the recordings (0.238; recordings 0.243).
+
+Mean absolute error of single partials within 40 dB of the strongest, velocities 54, 93 and 124, in the windows 0–0.08 / 0.08–0.4 / 0.4–1.2 / 1.5–3 s:
+
+| MIDI | Before, dB | After, dB |
+| :--- | :--- | :--- |
+| 21–33 | 5.5 / 4.9 / 4.6 / 4.5 | 2.1 / 1.1 / 1.5 / 1.0 |
+| 36–45 | 4.4 / 4.3 / 5.6 / 6.7 | 1.7 / 1.7 / 3.7 / 1.7 |
+| 48–57 | 3.9 / 4.0 / 5.5 / 5.8 | 2.6 / 2.0 / 3.7 / 1.7 |
+| 60–69 | 3.7 / 3.4 / 4.6 / 7.2 | 2.7 / 2.2 / 3.5 / 2.2 |
+| 72–81 | 5.4 / 3.9 / 6.0 / 4.2 | 4.9 / 3.4 / 3.8 / 3.2 |
+| 84–96 | 5.8 / 5.9 / 5.3 / 9.5 | 5.4 / 4.7 / 4.1 / 4.1 |
+| 99–108 | 4.5 / 3.7 / 3.7 / 6.6 | 5.6 / 4.9 / 3.9 / 3.4 |
+
+These are errors on the fitted keys. Keys between them have no recording to compare with.
+
+The mean K-weighted level error over 30 keys is 0.83 dB (0–0.5 s), 3.02 dB (0.5–1.5 s) and 6.33 dB (2–4 s); before it was 1.18, 2.37 and 5.51 dB. Remaining differences:
+
+- The attack of MIDI 99–108 is about 1 dB further from the recordings than before.
+- From 0.5 to 1.5 s, MIDI 36, 60–66 and 75 are 3.6–6.3 dB too loud, 84 and 93 are 6–7 dB too soft. From 2 to 4 s, 87 is 7 dB too loud, 84 is 10 dB too soft, and the keys from 96 up fade far too early.
+
+Tests: the float-against-double comparison and the tuning check switch longitudinal motion off, because the reference model has none; it has its own check in double precision. No limit was changed.
 
 #### Room sound
 
