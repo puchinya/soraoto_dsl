@@ -410,8 +410,9 @@ The left hand was 3 dB lower through its track gain. That balance is now in the 
 
 Known differences that remain:
 
-- After 2–4 s at velocity 93 single keys still differ: MIDI 57 is about 6 dB too quiet, MIDI 84 about 12 dB too loud, and MIDI 87–90 4–7 dB too loud.
-- From MIDI 99 up the plugin is far below the recordings after 2–4 s, where the recordings contain mainly room sound and noise.
+- Mean level per key in the first 0.5 s is within 2.2 dB of the recordings; MIDI 87 and 108 are the furthest off.
+- After 2–4 s at velocity 93, MIDI 57 is about 5 dB too quiet and MIDI 84–96 are 4–12 dB too loud.
+- From MIDI 102 up the plugin is 16–43 dB below the recordings after 2–4 s, where the recordings contain mainly room sound and noise.
 - The recorded piano has stretched tuning (about -24 cents in the lowest octave, +42 cents at MIDI 108). The plugin keeps equal-tempered fundamentals, as specified.
 
 ### Production lifecycle
