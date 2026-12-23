@@ -6,7 +6,7 @@ from pathlib import Path
 SCHEMA = {
     'string': {'length_key': 7, 'length_m': 7, 'tension_key': 6, 'tension_n': 6, 'inharmonicity_law': 4,
                'loss_law': 2, 'loss_key': 2, 'loss_scale': 2, 'damper_key': 3, 'damper_t60_s': 3, 'damper_felt_m': 3,
-               'damper_position': None, 'damper_last_key': None},
+               'damper_position': None, 'damper_least': 3, 'damper_share': 3, 'damper_ease_s': 2, 'stretch_key': 9, 'stretch_cents': 9, 'damper_last_key': None},
     'hammer': {'key': 10, 'mass_kg': 10, 'stiffness': 10, 'exponent': 10, 'loss': 10, 'strike_key': 5,
                'strike_position': 5, 'midi_velocity': 6, 'launch_velocity_mps': 6},
     'board': {'frequency_hz': 24, 'q': 24, 'zone_strength': (24, 3), 'output': (24, 2)},
@@ -14,10 +14,10 @@ SCHEMA = {
     'longitudinal': {'frequency_hz': (21, 4), 'gain_db': (21, 4), 'q': None, 'pan': 2},
     'case': {'frequency_hz': 96, 't60_s': 96, 'output': (96, 2)},
 }
-SIGNED = {('string', 'inharmonicity_law'), ('board', 'zone_strength'), ('board', 'output'),
+SIGNED = {('string', 'stretch_cents'), ('string', 'inharmonicity_law'), ('board', 'zone_strength'), ('board', 'output'),
           ('partial', 'port_db'), ('partial', 'loss_db'),
           ('partial', 'bend_cents'), ('partial', 'strike_db'), ('longitudinal', 'gain_db'), ('case', 'output')}
-ASCENDING = {'damper_key', 'length_key', 'loss_key', 'tension_key', 'key', 'strike_key',
+ASCENDING = {'stretch_key', 'damper_ease_s', 'damper_key', 'length_key', 'loss_key', 'tension_key', 'key', 'strike_key',
              'midi_velocity', 'launch_velocity_mps'}
 
 

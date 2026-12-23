@@ -20,6 +20,8 @@
 
 static double clampd(double x, double a, double b) { return x < a ? a : x > b ? b : x; }
 static double midi_hz(double p) { return 440.0 * exp2((p - 69.0) / 12.0); }
+static const double stretch_key[9] = {21, 24, 27, 30, 33, 36, 39, 42, 48}, stretch_cents[9] = {-24, -21, -16, -12, -9, -8, -6, -4, 0};
+static double stretch(int m);
 static double table(const double *x, const double *y, int n, double v, int logy) {
     if (v <= x[0]) return y[0];
     for (int i = 1; i < n; ++i) if (v <= x[i]) {
@@ -75,11 +77,13 @@ static double sigma_string(int midi, int n, double f, double damp) {
     double w = 2 * PI * f;
     return voice(g_prof.vl, 10, midi, n) * (1 + SCATTER_LOSS * scatter(midi, n)) * (g_prof.loss[0] + g_prof.loss[1] * table(key, share, 2, midi, 1) * w * w) * (1 + 4 * damp);
 }
-static double g_damper[7] = {0.04, 0.14, 0.085, 0.015, 0.012, 0.009, 0.127}; /* mean T60 and felt width at MIDI 21, 60, 88; position */
+static double g_damper[7] = {0.667, 2.333, 1.417, 0.015, 0.012, 0.009, 0.127}; /* mean T60 and felt width at MIDI 21, 60, 88; position */
 static double damper_table(const double *y, int m) { double t = m < 60 ? (m - 21) / 39.0 : (m - 60) / 28.0; const double *a = m < 60 ? y : y + 1; if (t < 0) t = 0; return exp(log(a[0]) + t * log(a[1] / a[0])); }
 /* Felt of finite width: a partial with a node under it is hardly damped. */
+#define DAMPER_LEAST 18.0 /* 1/s, no partial escapes the felt entirely */
+static double stretch(int m) { return table(stretch_key, stretch_cents, 9, m, 0) / 100; }
 static double sigma_damper(int m, int n, double L) { if (m >= 89) return 0; double w = damper_table(g_damper + 3, m) / L;
-    return 6.907755 / damper_table(g_damper, m) * (1 - cos(2 * PI * n * g_damper[6]) * sin(PI * n * w) / (PI * n * w)); }
+    return DAMPER_LEAST + 6.907755 / damper_table(g_damper, m) * (1 - cos(2 * PI * n * g_damper[6]) * sin(PI * n * w) / (PI * n * w)); }
 
 /* Exact damped pole -> passive midpoint K/m, D/m. */
 static void pole_map(double f, double sigma, double fs, double *k, double *d) {
@@ -171,7 +175,7 @@ static void piano_init(Piano *p, double fs, int bmode, int lo, int hi, int lanes
     for (int m = lo; m <= hi; ++m) for (int l = 0; l < key_lanes(m) && l < lanes_max; ++l) for (int pol = 0; pol < g_pols; ++pol) {
         String *s = &p->s[p->ns++]; double uni = clampd((m - 29) / 43.0, 0, 1);
         s->key = m - 21; s->lane = l; s->pol = pol; s->L = key_length(m); s->T = key_tension(m);
-        s->f1 = midi_hz(m + unison_cents[l] / 100 + pol * 0.003);
+        s->f1 = midi_hz(m + stretch(m) + unison_cents[l] / 100 + pol * 0.003);
         s->B = bmode == 0 ? 0 : key_b(m) * (bmode == 2 ? 1 / 0.06597007256584347 : 1);
         s->xh = table(strike_key, strike_position, 5, m, 0) * (1 + (0.0157 + 0.0464 * uni) * soff[l]);
         double c = 2 * s->L * s->f1 / sqrt(1 + s->B);

@@ -67,8 +67,10 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
   const dip=a=>{let w=[0,0];for(let i=3;i<a.length-3;i++){const d=(a[i-3]+a[i-2]+a[i+2]+a[i+3])/4-a[i];if(d>w[0])w=[d,55+i];}return w;},s=dip(st),m=dip(mo);
   check('keys are even in level',s[0]<2.5&&m[0]<5,`deepest dip ${s[0].toFixed(1)} dB at MIDI ${s[1]}, mono ${m[0].toFixed(1)} dB at MIDI ${m[1]}`);
 }
-{ // fundamental of every key, measured directly: strongest frequency within 40 cents of the note, 0.1-1.1 s
-  let worst=0,at=0;for(let key=21;key<=108;key++){const p=new Piano(),o=p.run(1.1,[on(1,key,.6)]);p.close();const f=440*2**((key-69)/12),n=48000;
+{ // fundamental of every key against the piano's tuning (bass a little flat), measured directly: strongest frequency within 40 cents of it, 0.1-1.1 s
+  const {stretch_key:sk,stretch_cents:sc}=JSON.parse(require('fs').readFileSync(require('path').join(__dirname,'../grand-revision6.json'),'utf8')).string;
+  const stretch=k=>{if(k>=sk.at(-1))return sc.at(-1);let i=0;while(sk[i+1]<=k)i++;return sc[i]+(sc[i+1]-sc[i])*(k-sk[i])/(sk[i+1]-sk[i]);};
+  let worst=0,at=0;for(let key=21;key<=108;key++){const p=new Piano(),o=p.run(1.1,[on(1,key,.6)]);p.close();const f=440*2**((key-69+stretch(key)/100)/12),n=48000;
     const power=c=>{const w=2*Math.PI*f*2**(c/1200)/48000,k=2*Math.cos(w);let e=0;for(const x of o){let a=0,b=0;for(let i=0;i<n;i++){const y=x[4800+i]*(.5-.5*Math.cos(2*Math.PI*i/n))+k*a-b;b=a;a=y;}e+=a*a+b*b-k*a*b;}return e;};
     let step=8,c=0;for(let i=-40,top=-1;i<=40;i+=8){const e=power(i);if(e>top){top=e;c=i;}}while(step>.1){step/=2;const l=power(c-step),m=power(c),r=power(c+step);if(l>m&&l>r)c-=step;else if(r>m)c+=step;}
     if(Math.abs(c)>Math.abs(worst)){worst=c;at=key;}}
@@ -81,7 +83,13 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
   for(const [key,want] of Object.entries(recorded)){const p=new Piano(),e=W.map(()=>[0,0]);const add=(o,t0)=>{for(let i=0;i<o[0].length;i++){const t=t0+i/48000;W.forEach((w,j)=>{if(t>=w[0]&&t<w[1]){e[j][0]+=o[0][i]**2+o[1][i]**2;e[j][1]+=2;}});}};
     add(p.run(1,[on(1,+key,91/127)]),-1);add(p.run(1.6,[off(1,+key)]),0);p.close();const d=e.map(x=>10*Math.log10(x[0]/x[1]+1e-30)),got=d.slice(1).map(x=>x-d[0]);
     want.forEach((x,i)=>sum+=Math.abs(got[i]-x));early+=Math.abs(got[0]-want[0]);n++;rows.push(`${key}:${got.map(x=>x.toFixed(0)).join('/')}`);}
-  check('release resonance follows the recordings',sum/(4*n)<9&&early/n<6,`mean error ${(sum/(4*n)).toFixed(1)} dB, first window ${(early/n).toFixed(1)} dB; ${rows.join(' ')}`);
+  check('release resonance follows the recordings',sum/(4*n)<6&&early/n<4.5,`mean error ${(sum/(4*n)).toFixed(1)} dB, first window ${(early/n).toFixed(1)} dB; ${rows.join(' ')}`);
+}
+{ // no upper partial may escape the felt and whistle on after a release
+  const rows=[];let most=0;for(const key of [24,33,40,48,57,60]){const p=new Piano();p.run(1,[on(1,key,.7)]);const o=p.run(1.2,[off(1,key)]);p.close();const a=16800,n=38400,f0=440*2**((key-69)/12);
+    const x=o.map(c=>Float64Array.from({length:n},(_,i)=>c[a+i]*(.5-.5*Math.cos(2*Math.PI*i/n)))),power=f=>{const k=2*Math.cos(2*Math.PI*f/48000);let e=0;for(const c of x){let u=0,v=0;for(let i=0;i<n;i++){const y=c[i]+k*u-v;v=u;u=y;}e+=u*u+v*v-k*u*v;}return e;};
+    const tone=k=>{let m=0;for(let f=k*f0-3;f<=k*f0*1.012+3;f+=1.25)m=Math.max(m,power(f));return m;},t=[];for(let k=1;k<=20;k++)t.push(tone(k));const share=Math.max(...t.slice(4))/t.reduce((u,v)=>u+v,0);most=Math.max(most,share);rows.push(`${key}:${(100*share).toFixed(0)}%`);}
+  check('no upper partial whistles on after a release',most<.6,`largest share of one partial above the fourth: ${rows.join(' ')}`);
 }
 { // lifting the pedal: strings that only resonated must fade under their dampers, not lose their upper modes at once
   const keys=[57,64,69,81,85],p=new Piano(48000,{sustain_pedal:1},'offline');p.run(.1);p.run(1,keys.map((k,i)=>on(i+1,k,.35)));const before=p.run(.05);

@@ -49,7 +49,7 @@ The bridge enters only through its velocity, so the coupling is skew-symmetric a
 - **Knock:** the deceleration of the hammer, which stands for the reaction of action and key bed, rings 96 fast-fading modes of case and plate between 60 Hz and 4.7 kHz (T60 0.04–1.1 s). They are only added to the output and take no energy.
 - **Unmodelled board modes:** a real board has far more than 24 modes, so neighbouring partials reach it with uneven strength, sign and loss. Each partial therefore has its own factor on `r_n` and on its loss, measured from recordings at every third key (partials 1–32 one by one, higher ones in ten third-octave bands of the partial number) and interpolated in dB between keys. The sign of `r_n`, and the variation inside the bands, are fixed pseudo-random values. Any real `r_n` and any nonnegative loss keep the system passive.
 - **Hammer:** the approved v2 felt law, `F = secant(U)*clamp(1 + c*r, 0, 1.8)`, split equally over the key's strings.
-- **Damper:** an additional nonnegative `d_n`, proportional to the partial's motion averaged over the felt: `1 - cos(2*pi*n*x)*sin(pi*n*w)/(pi*n*w)`, with felt centre `x` and width `w` as fractions of the string. Partials with a node under the felt keep ringing. Keys from MIDI 89 up have none. Changing damping changes no stored energy.
+- **Damper:** an additional nonnegative `d_n`, proportional to the partial's motion averaged over the felt: `1 - cos(2*pi*n*x)*sin(pi*n*w)/(pi*n*w)`, with felt centre `x` and width `w` as fractions of the string. A part that is the same for every partial is added, so that no partial escapes the felt. Both parts fall in two steps, 0.15 s and 0.6 s after the damper drops, and return to full strength after 4 s. This approximates a felt that takes much from a large motion and little from a small one. Keys from MIDI 89 up have no damper. Changing damping changes no stored energy.
 - **Sympathetic resonance:** the same strings. Every undamped string has all its modes free, whether or not it was struck. A damped, unstruck key keeps its lowest four modes per string (one SIMD group) free and holds the rest at zero.
 
 Longitudinal sound, the knock, hammer noise and radiation gains remain output-only observations.
@@ -139,7 +139,8 @@ Rev5 and all frozen evidence stay unchanged. A new revision 6 stores SI values, 
 | Felt stiffness (fitted) | 21: 7.50e5; 30: 1.46e8; 39: 2.41e10; 48: 4.48e12; 57: 8.59e13; 66: 2.86e12; 75: 2.16e9; 84: 2.36e8; 96: 1.14e8; 108: 1.04e7 |
 | Felt exponent (fitted) | 21: 1.59; 30: 2.40; 39: 3.21; 48: 4.00; 57: 4.50; 66: 3.73; 75: 2.62; 84: 2.20; 96: 1.93; 108: 1.68 |
 | Felt loss `c`, s/m (fitted) | 21: 0.64; 30: 1.03; 39: 0.91; 48: 0.99; 57: 0.78; 66: 0.95; 75: 0.56; 84: 0.41; 96: 0.25; 108: 0.28 |
-| Damper (fitted) | Mean T60 0.04 s at MIDI 21, 0.14 s at 60, 0.085 s at 88; felt width 15, 12 and 9 mm; centred at 0.127 of the string length; none from MIDI 89 |
+| Damper (fitted) | Equal part 18, 2.5 and 1 1/s in the three steps. Felt part: mean T60 0.667 s at MIDI 21, 2.333 s at 60, 1.417 s at 88 in the first step, 5% and 3.3% of that loss later; felt width 15, 12 and 9 mm; centred at 0.127 of the string length; none from MIDI 89 |
+| Tuning of the bass (measured) | -24, -21, -16, -12, -9, -8, -6, -4 and 0 cents at MIDI 21, 24, 27, 30, 33, 36, 39, 42 and 48 |
 
 B follows a two-asymptote law in the form published by Rigaud, David and Daudet (JASA 133, 2013). Its coefficients come from partial frequencies measured in the recordings for MIDI 21–87, with a mean error of 5% on training notes and 8% on held-out notes. Above MIDI 87 the law is extrapolated. It replaces the remembered coefficients of the first draft, which were about 2.5 times too high at MIDI 21.
 
@@ -463,6 +464,25 @@ Mean K-weighted level error: 0.95 dB (0–0.5 s, before 0.83), 2.06 dB (0.5–1.
 
 New checks, both of which fail on the previous build: lifting the pedal does not click, and the knock follows the recordings. A native check covers the force at release, and the longitudinal check now runs up to MIDI 81. No limit was changed.
 
+#### Bass tuning and the sound after release
+
+The owner then heard the bass off from the recordings and a strange resonance after notes.
+
+- **Bass tuning.** Every partial of the lowest keys was sharp by nearly the same amount: 29 cents at MIDI 21, 25 at 24, 17 at 27, 11 at 30, 8–12 at 33–36. The recorded piano is tuned flat there, as pianos are, so that its stiff strings agree with the notes above. The model had equal temperament. It now follows a smoothed curve of the measured pitch. At MIDI 21–42 the partials up to the tenth lie within about 5 cents of the recordings.
+- **One whistling partial.** The felt was centred at 0.127 of the string, almost exactly a node of the eighth partial, which it therefore hardly damped. From 0.35 s after release, 88% of the remaining energy was one tone on average, and nearly all of it at MIDI 24–60. In the recorded release samples the strongest tone holds 40%.
+
+Uneven grip per partial, and stronger or weaker felt, were tried. None met both the first fast fall and the slow remainder of the recordings, because the fall slows down with time: about 40 dB/s, then 28, then 16. The stepped felt does. Horizontal string motion would give a similar curve at about 40% more modes and was not used.
+
+| Sound after release, 23 keys (MIDI 21–87) | Before | Now | Recordings |
+| :--- | ---: | ---: | ---: |
+| Mean level error, four windows | 7.7 dB | 4.0 dB | |
+| Mean level error, 0.10–0.35 s | 5.1 dB | 2.9 dB | |
+| Share of the strongest tone, 0.35–1.7 s | 88% | 72% | 40% |
+
+The remaining strong tone is now the fundamental or a low partial of the note itself. The recordings also contain room sound and the action's return. Loudness errors of held notes are unchanged (0.95, 2.09 and 5.47 dB), and so is CPU load.
+
+A new check, which fails on the previous build, limits the share of any partial above the fourth after a release. The release check was tightened from 9 to 6 dB mean and from 6 to 4.5 dB in the first window. The tuning check now uses the tuning above, with its limit of 3 cents unchanged.
+
 #### Room sound
 
 The plugin gives the instrument alone, close to its recorded release and without a hall. Concert recordings include hall sound. The four Chopin songs use no reverb. For comparison the listening set contains two of them with the player's `Reverb` effect (`preset: hall`, decay 2.4 s, mix 0.22) at matched loudness; the songs in the repository are unchanged.
@@ -482,7 +502,7 @@ Known differences that remain:
 - Mean level per key in the first 0.5 s is within 2.2 dB of the recordings; MIDI 87 and 108 are the furthest off.
 - After 2–4 s at velocity 93, MIDI 57 is about 5 dB too quiet and MIDI 84–96 are 4–12 dB too loud.
 - From MIDI 102 up the plugin is 16–43 dB below the recordings after 2–4 s, where the recordings contain mainly room sound and noise.
-- The recorded piano has stretched tuning (about -24 cents in the lowest octave, +42 cents at MIDI 108). The plugin keeps equal-tempered fundamentals, as specified.
+- The recorded piano has stretched tuning. The plugin follows it in the bass since 2026-12-24. The treble stays equal-tempered; the recordings are about 14 cents sharp at MIDI 90 and 24–37 cents from 96 up.
 
 ### Production lifecycle
 
