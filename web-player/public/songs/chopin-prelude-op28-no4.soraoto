@@ -19,13 +19,14 @@ project {
   meter: 2/2
   key: E.minor
 
-  track RightHand {
+  // Both hands play one piano, so their strings resonate together. The hands are balanced by touch.
+  track Piano {
     instrument: piano
-    gain: 0db
+    gain: -1.5db
     cc { 64 "65:127 66.5:0 70:127 70.6667:0" }
     notes {
-      voice V1 {
-        !0.56: @8d: b3 @16: b4 @2d: b4 @4: c5 @2d: b4 @4: c5 @2d: b4 @4: c5 @2d: b4 @4: bb4
+      voice RightHand {
+        !0.64: @8d: b3 @16: b4 @2d: b4 @4: c5 @2d: b4 @4: c5 @2d: b4 @4: c5 @2d: b4 @4: bb4
         @2d: a4 @4: b4 @2d: a4 @4: b4 @2d: a4 @8d: b4 @16: a4 @2d: a4 @4_ @4: g#4
         @8: a4 @8: b4 @8: d5 @8: c5 @8: e4 @8: a4 @2d: f#4 @4: a4 @2d: f#4 @4: a4
         @8: g4 @8: f#4 @8: c4 @8: b3 @8: d#4 @8: f#4 @8t: d5 @8t: c5 @8t: b4 @2d: b4
@@ -34,22 +35,14 @@ project {
         @8: c5 @8t: e5 @8t: e4 @8t: a4 @4d: f#4 @8: a4 @2d: f#4 @4: a4 @2d_ @8d: f#4
         @16: e4 @2d: e4 @4: f#4 @2d: e4 @4: f#4 @2: e4 @2_ @2: [e3 f#3 b3 e4] @2: [d#3 f#3 b3] @1: [e3 g3 b3 e4]
       }
-      voice V2 {
-        !0.52: @1_ @1_ @1_ @1_ @1_ @1_ @1_ @1_ @1_ @1_
+      voice RightHandInner {
+        !0.62: @1_ @1_ @1_ @1_ @1_ @1_ @1_ @1_ @1_ @1_
         @2d_ @8d_ @16t_ @192_ @64: b4 @1_ @1_ @1_ @1_ @1_
         @1_ @1_ @2d_ @8d_ @16t_ @192_ @64: b4 @1_ @1_ @1_
         @1_ @1_ @1_ @4_
       }
-    }
-  }
-
-  track LeftHand {
-    instrument: piano
-    gain: -3db
-    cc { 64 "65:127 66.5:0 70:127 70.6667:0" }
-    notes {
-      voice V1 {
-        !0.50: @4_ @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [f#3 a3 e4]
+      voice LeftHand {
+        !0.38: @4_ @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [f#3 a3 e4]
         @8: [f#3 a3 e4] @8: [f#3 a3 e4] @8: [f#3 a3 e4] @8: [f#3 a3 eb4] @8: [f#3 a3 eb4] @8: [f#3 a3 eb4] @8: [f#3 a3 eb4] @8: [f3 a3 eb4] @8: [f3 a3 eb4] @8: [f3 a3 eb4]
         @8: [f3 a3 eb4] @8: [f3 a3 d4] @8: [f3 a3 d4] @8: [f3 g#3 d4] @8: [f3 g#3 d4] @8: [e3 g#3 d4] @8: [e3 g#3 d4] @8: [e3 g#3 d4] @8: [e3 g#3 d4] @8: [e3 g3 d4]
         @8: [e3 g3 d4] @8: [e3 g3 c#4] @8: [e3 g3 c#4] @8: [e3 g3 c4] @8: [e3 g3 c4] @8: [e3 g3 c4] @8: [e3 g3 c4] @8: [e3 f#3 c4] @8: [e3 f#3 c4] @8: [e3 f#3 c4]

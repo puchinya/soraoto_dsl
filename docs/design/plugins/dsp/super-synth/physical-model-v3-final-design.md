@@ -338,6 +338,12 @@ The float-against-double comparison now uses both output channels together and t
 
 Integrated loudness (ITU-R BS.1770 weighting and gating) was computed from the first 80 s of the four solo piano songs of the web player. At 0 dB track gain the plugin gives -23.7 to -28.5 LUFS with sample peaks of -5.5 to -11.3 dBFS. The songs themselves attenuated it by 9 and 12 dB, to -33 to -39 LUFS. Their track and master gains were raised by 12 dB in total with the balance between hands unchanged. They now measure -21.6 to -26.4 LUFS, with peaks at or below -3.5 dBFS before the player's master processing. These measurements use the starting tempo throughout and leave out the player's compressor and limiter.
 
+#### Both hands on one instrument
+
+Each track owns one instrument, so strings resonate together only within a track. The four Chopin songs had one track per hand and therefore two pianos. They now have one piano track with the voices `RightHand`, `RightHandInner` and `LeftHand`. Notes, durations and pedal marks are identical, and the hands never hold the same key at the same time.
+
+The left hand was 3 dB lower through its track gain. That balance is now in the touch: right-hand velocities rise and left-hand velocities fall by about 1.5 dB each, measured in the built plugin for the notes each hand plays, and the track gain is -1.5 dB. The change in touch also changes the tone slightly.
+
 Known differences that remain:
 
 - From MIDI 78 up, level rises 13–21 dB from velocity 40 to 109; the recordings rise 9–18 dB. The largest remaining excess is at MIDI 87–90. Below that the plugin rises about 3 dB more than the recordings on most keys, which points to the shared velocity curve rather than the treble felt.
