@@ -13,7 +13,7 @@ static void poles(double fs) { /* actual 2x2 transition matrix read back, double
                 double c1 = 2 * s->m / (p.dt * s->a[n]), c2 = s->k[n] / s->a[n], dt = p.dt;
                 if (fl) { c1 = (float)c1; c2 = (float)c2; dt = (float)dt; }
                 double A = 1 - dt * c2, Bm = dt * c1, C = -2 * c2, D = 2 * c1 - 1;
-                double tr = A + D, det = A * D - Bm * C, sg = sigma_string(s->key + 21, s->f[n], 0), wt = sqrt(pow(2 * PI * s->f[n], 2) - sg * sg);
+                double tr = A + D, det = A * D - Bm * C, sg = sigma_string(s->key + 21, n + 1, s->f[n], 0), wt = sqrt(pow(2 * PI * s->f[n], 2) - sg * sg);
                 double disc = det - tr * tr / 4; if (disc <= 0 || det > 1) { ++failures; continue; }
                 double w = atan2(sqrt(disc), tr / 2) * fs, ce = fabs(1200 * log2(w / wt)), se = fabs(-0.5 * log(det) * fs / sg - 1);
                 if (fl) { if (ce > mcf) mcf = ce; } else { if (ce > mc) mc = ce; if (se > mr) mr = se; } } }
@@ -32,9 +32,9 @@ static void ports(double fs) {
             double complex jw = I * 2 * PI * f, jd = I * 2 * fs * tan(PI * f / fs), H = 0, Hd = 0, Z = s->KL / jw, Zd = jd * s->Mres + s->KL / jd;
             for (int n = 1; n <= NR; ++n) { double fn = n * s->f1 * sqrt((1 + s->B * n * n) / (1 + s->B)), wn = 2 * PI * fn;
                 /* The loss law is defined only inside the band; hold it constant above. */
-                double sg = fmin(sigma_string(s->key + 21, fmin(fn, 20000), 0), wn);
+                double sg = fmin(sigma_string(s->key + 21, n, fmin(fn, 20000), 0), wn);
                 double complex den = s->m * (jw * jw + 2 * sg * jw + wn * wn);
-                double ph = sin(n * PI * s->xh), rr = 2 / (n * PI);
+                double ph = sin(n * PI * s->xh), rr = 2 / (n * PI) * scatter_port(s->key + 21, n);
                 H += ph * ph * jw / den; Z += rr * rr * s->m * wn * wn * s->m * (jw + 2 * sg) / den; }
             for (int n = 0; n < s->n; ++n) { double complex den = s->m * jd * jd + s->d[n] * jd + s->k[n];
                 Hd += s->phi[n] * s->phi[n] * jd / den; Zd += s->r[n] * s->r[n] * s->k[n] * (s->m * jd + s->d[n]) / den; }

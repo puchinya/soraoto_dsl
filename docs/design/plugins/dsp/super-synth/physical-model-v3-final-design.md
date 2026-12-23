@@ -44,7 +44,8 @@ F_board = sum(r_n*k_n*q_n) - (T/L)*y - M_res*y''
 The bridge enters only through its velocity, so the coupling is skew-symmetric and exchanges energy without creating it. Stored energy is a sum of separate nonnegative terms, with no string/board cross term. `M_res` is the inertia of the omitted modes.
 
 - **Board:** 24 mass-normalized modes with a 3x24 shape matrix `C`. The same `C` maps force in and velocity out. The modes are spaced logarithmically from 45 Hz to 12 kHz. Left and right output are weighted sums of the modal velocities.
-- **Unison strings:** 1, 2 or 3 strings per key (from MIDI 36 and 48), each with its own detune. Two-stage decay follows from their shared bridge.
+- **Unison strings:** 1, 2 or 3 strings per key (from MIDI 36 and 48), mistuned by 0, +0.35 and -0.294 cents times `piano_string_unison` over the whole keyboard. Two-stage decay follows from their shared bridge. The hammer force on a triple is shared 1 : 0.4 : 1.6, an effective value that also stands for the second vibration plane, which is not modelled.
+- **Unmodelled board modes:** a real board has far more than 24 modes, so neighbouring partials reach it with uneven strength, sign and loss. Each partial therefore has fixed pseudo-random factors on `r_n` (strength and sign) and on the frequency-independent loss. Any real `r_n` and any nonnegative loss keep the system passive.
 - **Hammer:** the approved v2 felt law, `F = secant(U)*clamp(1 + c*r, 0, 1.8)`, split equally over the key's strings.
 - **Damper:** an additional nonnegative `d_n`, proportional to the partial's motion averaged over the felt: `1 - cos(2*pi*n*x)*sin(pi*n*w)/(pi*n*w)`, with felt centre `x` and width `w` as fractions of the string. Partials with a node under the felt keep ringing. Keys from MIDI 89 up have none. Changing damping changes no stored energy.
 - **Sympathetic resonance:** the same strings. Every undamped string has all its modes free, whether or not it was struck. A damped, unstruck key keeps its lowest four modes per string (one SIMD group) free and holds the rest at zero.
@@ -124,13 +125,14 @@ Rev5 and all frozen evidence stay unchanged. A new revision 6 stores SI values, 
 | Speaking length, m | 21: 1.95; 40: 1.35; 52: 0.95; 60: 0.62; 73: 0.326; 91: 0.124; 108: 0.052 (log interpolation) |
 | Tension, N | 21: 1500; 40: 900; 52: 780; 60: 720; 73: 684; 108: 650 (log interpolation) |
 | Inharmonicity (fitted) | `exp(0.091294*key - 13.6730) + exp(-0.099260*key - 6.4709)` |
-| String loss rate, 1/s (fitted) | `0.4156 + 2.290e-9*s*(2*pi*f)^2`, times `1 + 4*damping`; `s` is 1 up to MIDI 96, rises to 2.3 at 102 and stays there |
-| Board and output (fitted) | 24 modes from 40 Hz to 11.2 kHz, Q 2.5–22.2, each with three bridge-zone strengths and two output weights; see the fitted data file |
-| Hammer mass, g (fitted) | 21: 9.79; 36: 9.42; 60: 7.62; 78: 4.45; 96: 3.99; 108: 1.85 (the last three are effective values, below typical real hammers) |
-| Strike position, share of the string (fitted) | 21: 0.119; 60: 0.120; 72: 0.101; 90: 0.095; 108: 0.070 |
-| Felt stiffness (fitted) | 21: 2.85e6; 36: 7.37e9; 60: 6.46e11; 78: 3.92e5; 96: 6.25e6; 108: 5.38e6 |
-| Felt exponent (fitted) | 21: 1.77; 36: 2.87; 60: 3.44; 78: 1.40; 96: 1.69; 108: 1.53 |
-| Felt loss `c`, s/m (fitted) | 21: 0.185; 36: 0.568; 60: 0.328; 78: 0.659; 96: 0.223; 108: 0.630 |
+| String loss rate, 1/s (fitted) | `0.3058*(1 + 0.8*u) + 3.906e-9*s*(2*pi*f)^2`, times `1 + 4*damping`; `s` is 1 up to MIDI 96, rises to 1.657 at 102 and stays there |
+| Partial scatter | `u` is uniform in [-1, 1) per key and partial, times `min(1, (n-1)/8)`. `r_n` is multiplied by `1 + c*u`, `c` = 0.95 up to MIDI 36 falling to 0.3 from 54, and by a pseudo-random sign from partial 2 |
+| Board and output (fitted) | 24 modes from 40 Hz to 11.6 kHz, Q 2.5–21, each with three bridge-zone strengths and two output weights; see the fitted data file |
+| Hammer mass, g (fitted) | 21: 8.42; 36: 9.04; 60: 7.17; 78: 4.07; 96: 4.38; 108: 1.84 (the last three are effective values, below typical real hammers) |
+| Strike position, share of the string (fitted) | 21: 0.119; 60: 0.120; 72: 0.108; 90: 0.075; 108: 0.079 |
+| Felt stiffness (fitted) | 21: 4.08e6; 36: 3.48e10; 60: 1.82e10; 78: 6.21e5; 96: 5.69e6; 108: 2.52e6 |
+| Felt exponent (fitted) | 21: 1.82; 36: 3.15; 60: 2.99; 78: 1.48; 96: 1.67; 108: 1.45 |
+| Felt loss `c`, s/m (fitted) | 21: 0.318; 36: 0.711; 60: 0.622; 78: 0.596; 96: 0.197; 108: 0.616 |
 | Damper (fitted) | Mean T60 0.04 s at MIDI 21, 0.14 s at 60, 0.085 s at 88; felt width 15, 12 and 9 mm; centred at 0.127 of the string length; none from MIDI 89 |
 
 B follows a two-asymptote law in the form published by Rigaud, David and Daudet (JASA 133, 2013). Its coefficients come from partial frequencies measured in the recordings for MIDI 21–87, with a mean error of 5% on training notes and 8% on held-out notes. Above MIDI 87 the law is extrapolated. It replaces the remembered coefficients of the first draft, which were about 2.5 times too high at MIDI 21.
@@ -152,14 +154,14 @@ The fixture runs the complete double-precision model at both core rates. The shi
 | Check | Result |
 | :--- | :--- |
 | Pole frequency and decay, all strings, B=0/nominal/maximum | PASS: 1.4e-8 cent; 8.6e-5 cent with float coefficients |
-| String port transfer against a 4,000-mode reference, limit 1% | PASS: strike 0.88%, bridge 0.98%, both to `0.95*fc` |
-| Energy balance, 222 strings, board, 13 strikes | PASS: 2.6e-13 of peak energy, no energy rise beyond hammer work |
+| String port transfer against a 4,000-mode reference, limit 1% | PASS: strike 0.83%, bridge 0.56%, both to `0.95*fc` |
+| Energy balance, 222 strings, board, 13 strikes | PASS: 1.5e-12 of peak energy, no energy rise beyond hammer work |
 | Note attach | PASS: exactly 0 J |
 | Returning a moving key to four modes | PASS: energy only decreases |
 | 32 simultaneous 6 m/s strikes | PASS: at most 5 contact iterations |
-| Same strikes at a 1e-7 m/s bridge tolerance | PASS: 4 bridge iterations, 5.8e-10 energy error against a 2e-5 limit |
-| Contact against a 16x-rate reference, bands within 50 dB of total, limit 1 dB | PASS: 0.86 dB; peak force within 2.4% |
-| Damper and sympathetic response | PASS: MIDI 60 T60 0.40 s with fitted data; held C3 receives over 1,000 times the energy of damped C#3 |
+| Same strikes at a 1e-7 m/s bridge tolerance | PASS: 3 bridge iterations, 2.5e-10 energy error against a 2e-5 limit |
+| Contact against a 16x-rate reference, bands within 50 dB of total, limit 1 dB | PASS: 0.54 dB; peak force within 1.9% |
+| Damper and sympathetic response | PASS: MIDI 60 T60 0.43 s with fitted data; held C3 receives over 1,000 times the energy of damped C#3 |
 
 With fitted data, coupled T60 falls from about 10 s at MIDI 21 to under 1 s at MIDI 105.
 
@@ -368,6 +370,30 @@ Changed tests:
 
 Steady CPU load is within 1 point of the previous build.
 
+#### Undulation: unison tuning, partial scatter and stereo balance
+
+After the refit above the owner still heard a strange undulation in the low notes. The earlier comparison covered loudness and part of the partial levels only. Comparing pitch, level, decay and fluctuation partial by partial showed two separate causes.
+
+- **Unison beats from MIDI 48 up.** The strings were mistuned by up to 1.15 cents, growing with pitch. The level of third-octave bands wavered about twice as much as in the recordings. One small mistuning for all keys fits the recordings. Alone it shortened the treble aftersound by up to 13 dB; the uneven hammer share restores it with one shallow dip instead of repeated deep beats.
+- **A sweeping tone from MIDI 21 to 47.** These notes hardly change in level, but neighbouring partials started aligned and with smoothly varying strength, so their sum swept regularly through the overtones. Single properties of the recordings were put into a resynthesis of the plugin's partials. The swing (standard deviation of the once-per-period modulation depth in five bands) fell from 0.33 to 0.28 with the recorded phases and to 0.28 with the recorded levels, and did not fall with the recorded decay rates. The recordings give 0.24. The partial scatter of section 3 supplies both. Two other sign sequences gave similar results in the experiments (0.27–0.28).
+
+| Measured in the built plugin, velocity 93 | Recordings | Before | After |
+| :--- | ---: | ---: | ---: |
+| Tone swing, MIDI 21–35 / 36–47 (recordings: every third key to 33 / 45) | 0.24 / 0.24 | 0.35 / 0.33 | 0.26 / 0.26 |
+| Mean error of level undulation 0.4–16 Hz, MIDI 48–57 / 60–69 / 72–81 / 84–96 | – | 1.3 / 1.8 / 1.4 / 2.3 dB | 0.4 / 0.3 / 0.6 / 1.4 dB |
+| Level error 0–0.5 / 0.5–1.5 / 2–4 s, all velocities | – | 1.12 / 2.45 / 6.16 dB | 1.18 / 2.37 / 5.51 dB |
+
+All fitted data were refitted with the new physics. The fit now also follows the recorded left/right balance, smoothed over the keys. Before, MIDI 84–102 sat almost entirely in the right channel, (R-L)/(R+L) = 0.6–0.85; now no key exceeds 0.5, and the image moves from left in the bass to right in the treble as in the recordings.
+
+The runtime check of the strike position now uses the mean over the keys (10.8 dB, recordings 10.9 dB) instead of the smallest value, because partials of a single key now scatter by design. No other limit was changed.
+
+Differences found in this comparison that remain:
+
+- The recorded bass has a longitudinal and noise component between the partials, about 20–35 dB below the note. The plugin has practically nothing there.
+- The recorded inharmonicity of the lowest wound strings falls with partial number. The single B of the model is up to a third too low for the first ten partials at MIDI 21.
+- MIDI 30 and 33 beat slowly in the recordings (0.5–0.8 dB), which suggests two strings; the model has one below MIDI 36.
+- MIDI 84–96 still waver about 1.4 dB more than the recordings.
+
 #### Room sound
 
 The plugin gives the instrument alone, close to its recorded release and without a hall. Concert recordings include hall sound. The four Chopin songs use no reverb. For comparison the listening set contains two of them with the player's `Reverb` effect (`preset: hall`, decay 2.4 s, mix 0.22) at matched loudness; the songs in the repository are unchanged.
@@ -384,16 +410,15 @@ The left hand was 3 dB lower through its track gain. That balance is now in the 
 
 Known differences that remain:
 
-- Mean level per key in the first 0.5 s: MIDI 60 is 1.9 dB and MIDI 108 1.5 dB too quiet, MIDI 21 is 1.8 dB and MIDI 81 1.6 dB too loud. The other keys are within 1.5 dB.
-- After 2–4 s single keys still differ: MIDI 69 and 72 are about 5 dB too loud, MIDI 57 and 90 about 4.5 dB too quiet.
-- From MIDI 99 up the plugin is 11–44 dB below the recordings after 2–4 s, where the recordings contain mainly room sound and noise.
+- After 2–4 s at velocity 93 single keys still differ: MIDI 57 is about 6 dB too quiet, MIDI 84 about 12 dB too loud, and MIDI 87–90 4–7 dB too loud.
+- From MIDI 99 up the plugin is far below the recordings after 2–4 s, where the recordings contain mainly room sound and noise.
 - The recorded piano has stretched tuning (about -24 cents in the lowest octave, +42 cents at MIDI 108). The plugin keeps equal-tempered fundamentals, as specified.
 
 ### Production lifecycle
 
 All 1,408 cells (88 keys, 16 velocities) ran in four parallel shards with `verify-supersynth-v9-production-lifecycle.cjs`. There were no nonfinite samples, silent attacks, peaks at 0 dBFS, guard hits, stuck voices or missing note-offs.
 
-The tool still reports FAIL, from its pitch checks only: after the refit of strike position and sustain 132 readings out of tolerance and 19 invalid, at MIDI 23, 24, 28, 29 and from 100 up (108 and 27 before it). Its harmonic-comb estimator picks a wrong fit there. At MIDI 30 it reported, before that refit, +40 cents although its own first eight partials each imply 46.27-46.34 Hz, close to the note's 46.25 Hz. Its limits and code were not changed. `grand-keybank-runtime` now measures the fundamental of all 88 keys directly in the built plugin: the worst error is 1.8 cents.
+The tool still reports FAIL, from its pitch checks only: with the partial scatter 109 readings out of tolerance and 11 invalid, at MIDI 25, 26, 29 and from 99 up (132 and 19 before it). Its harmonic-comb estimator picks a wrong fit there. At MIDI 30 it reported, before that refit, +40 cents although its own first eight partials each imply 46.27-46.34 Hz, close to the note's 46.25 Hz. Its limits and code were not changed. `grand-keybank-runtime` now measures the fundamental of all 88 keys directly in the built plugin: the worst error is 0.8 cents.
 
 In the web player a Chopin waltz played for 22 s at 48 kHz without an audio underrun. Underruns (about 18 events, 0.1 s) occur within a second after Play is pressed, during plugin creation, before the song's start time is chosen. Creating the plugin takes 34 ms, against 27 ms for revision 5.
 

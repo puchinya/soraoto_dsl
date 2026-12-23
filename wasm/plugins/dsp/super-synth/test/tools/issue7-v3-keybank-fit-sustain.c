@@ -1,7 +1,7 @@
 /* Fit of revision 6 strike position, hammer, string loss, board and output to band levels over 0-0.5, 0.5-1.5 and
  * 2-3.5 s and to partial levels, for all recorded keys at four velocities (issue7-v3-keybank-sustain-targets.cjs).
  * Damped Gauss-Newton with priors around the start profile; keys between recorded ones are held even by smoothness terms.
- * build: clang "-DCS=.25" "-DCAP=.8" "-DCAP2=1.6" -O3 -march=native -ffast-math -fno-finite-math-only -fblocks (macOS)
+ * build: clang "-DCS=.25" "-DCAP=.8" "-DCAP2=1.6" "-DLTOP=1.6" "-DWPAN=1.5" -O3 -march=native -ffast-math -fno-finite-math-only -fblocks (macOS)
  * usage: fit-sustain <profile> <targets> <out> <prior scale> <0 report | 1 fit> <0 all, 1 even, 2 odd recorded keys>
  *        <1: strike positions before this fit> <seconds> [<start profile> with its .x file | -] [level scale] */
 #define KEYBANK_FIT_PROFILE
@@ -25,7 +25,7 @@ static double bqm(double f,double b0,double b1,double b2,double a1,double a2){do
 static double K2(double f){return bqm(f,1.53512485958697,-2.69169618940638,1.19839281085285,-1.69065929318241,.73248077421585)*bqm(f,1,-2,1,-1.99004745483398,.99007225036621);}
 static double CJ(int j){return j<11?.8:j<=17?CAP:j<=20?CAP2:2.5;}
 /* x: loss0 loss1 lossTop | hK hP hm hl sx vel(3) | board */
-static void unpack(const double*x,Profile*P){*P=g_prof;P->loss[0]=exp(x[0]);P->loss[1]=exp(x[1]);P->ls[1]=exp(x[2]);const double*y=x+3;for(int k=0;k<HKNOTS;k++){P->hP[k]=clampd(y[6+k],1.05,4.5);P->hK[k]=exp(y[k]-P->hP[k]*log(2e-4));P->hm[k]=exp(y[12+k]);P->hl[k]=clampd(exp(y[18+k]),.02,1.5);}for(int k=0;k<SKNOTS;k++)P->sx[k]=clampd(y[24+k],.045,.17);for(int k=0;k<3;k++)P->hv[k]=exp(y[24+SKNOTS+k]);
+static void unpack(const double*x,Profile*P){*P=g_prof;P->loss[0]=exp(x[0]);P->loss[1]=exp(x[1]);P->ls[1]=fmin(exp(x[2]),LTOP);const double*y=x+3;for(int k=0;k<HKNOTS;k++){P->hP[k]=clampd(y[6+k],1.05,4.5);P->hK[k]=exp(y[k]-P->hP[k]*log(2e-4));P->hm[k]=exp(y[12+k]);P->hl[k]=clampd(exp(y[18+k]),.02,1.5);}for(int k=0;k<SKNOTS;k++)P->sx[k]=clampd(y[24+k],.045,.17);for(int k=0;k<3;k++)P->hv[k]=exp(y[24+SKNOTS+k]);
  for(int j=0;j<NBOARD;j++){const double*z=x+3+NHP+7*j;P->bf[j]=exp(z[0]);P->bq[j]=clampd(exp(z[1]),2.5,30);for(int q=0;q<3;q++)P->bc[j][q]=CJ(j)*tanh(z[2+q]/CJ(j));P->out[j][0]=z[5];P->out[j][1]=z[6];}}
 static void pack(const Profile*P,double*x){x[0]=log(P->loss[0]);x[1]=log(P->loss[1]);x[2]=log(P->ls[1]);double*y=x+3;for(int k=0;k<HKNOTS;k++){y[k]=log(P->hK[k])+P->hP[k]*log(2e-4);y[6+k]=P->hP[k];y[12+k]=log(P->hm[k]);y[18+k]=log(P->hl[k]);}for(int k=0;k<SKNOTS;k++)y[24+k]=P->sx[k];for(int k=0;k<3;k++)y[24+SKNOTS+k]=log(P->hv[k]);
  for(int j=0;j<NBOARD;j++){double*z=x+3+NHP+7*j;z[0]=log(P->bf[j]);z[1]=log(P->bq[j]);for(int q=0;q<3;q++)z[2+q]=CJ(j)*atanh(clampd(P->bc[j][q]/CJ(j),-.93,.93));z[5]=P->out[j][0];z[6]=P->out[j][1];}}
@@ -39,7 +39,7 @@ static void contact(const Profile*P,int i,int v,double*out){static __thread Pian
 static void contacts(const double*x,double Fo[NN][NV][PMAX],int all){Profile P;unpack(x,&P);const Profile*pp=&P;dispatch_apply(NN,dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^(size_t i){if(all||train((int)i)){if(nt[i].rec)for(int v=0;v<NV;v++)contact(pp,(int)i,v,Fo[i][v]);else contact(pp,(int)i,2,Fo[i][2]);}});}
 static double db(double v){return 10*log10(v+1e-20);}
 typedef struct{double mono,b[3][6],L[3],l[PMAX],r[PMAX],p2[PMAX];}Pred;
-static void predict(const Profile*P,int i,const double Fi[NV][PMAX],Pred*o){static const double off[3]={0,1,-.84};int m=nt[i].midi,N=key_lanes(m);double w[3],key=(m-21)/87.,uni=clampd((m-29)/43.,0,1),TL=key_tension(m)/key_length(m);key_zone(m,w);static const double key_l[2]={96,102};
+static void predict(const Profile*P,int i,const double Fi[NV][PMAX],Pred*o){int m=nt[i].midi,N=key_lanes(m);double w[3],TL=key_tension(m)/key_length(m);key_zone(m,w);static const double key_l[2]={96,102};
  double MO[NV]={0},ST[NV]={0},B[NV][3][6]={{{0}}},KL[NV][3]={{0}},lsx=table(key_l,(const double[2]){1,P->ls[1]},2,m,1);
  for(int n=0;n<nt[i].np;n++){double f=nt[i].f[n],om=2*PI*f;cplx H[NBOARD],Y[3][3]={{0}},A[3][3],V[3],fe[3];
   for(int j=0;j<NBOARD;j++){double wj=2*PI*P->bf[j]*1.0528;H[j]=I*om/(wj*wj-om*om+I*om*wj/P->bq[j]);for(int a=0;a<3;a++)for(int b=0;b<3;b++)Y[a][b]+=P->bc[j][a]*P->bc[j][b]*H[j];}
@@ -47,22 +47,24 @@ static void predict(const Profile*P,int i,const double Fi[NV][PMAX],Pred*o){stat
   for(int a=0;a<3;a++)for(int r=0;r<3;r++)if(r!=a){cplx g=A[r][a]/A[a][a];for(int c=a;c<3;c++)A[r][c]-=g*A[a][c];V[r]-=g*V[a];}
   for(int a=0;a<3;a++)V[a]/=A[a][a];for(int a=0;a<3;a++){fe[a]=w[a];for(int b=0;b<3;b++)fe[a]-=(Z[a][b][0]/(I*om)+I*om*Z[a][b][1])*V[b];}
   cplx y=w[0]*V[0]+w[1]*V[1]+w[2]*V[2],gl=0,gr=0;for(int j=0;j<NBOARD;j++){cplx q=H[j]*(P->bc[j][0]*fe[0]+P->bc[j][1]*fe[1]+P->bc[j][2]*fe[2]);gl+=P->out[j][0]*q;gr+=P->out[j][1]*q;}
-  double GL=creal(gl*conj(gl)),GR=creal(gr*conj(gr)),GM=creal((gl+gr)*conj(gl+gr))/2,sg=P->loss[0]+P->loss[1]*lsx*om*om;cplx k=y*TL,M[3][3],M4[3][3],a[3];
-  cplx D[3][3],Tm[3][3];double h=.025/16;for(int r=0;r<N;r++)for(int c=0;c<N;c++){double dl=om*off[r]*(.045+1.02*uni)*(.68+.46*key)/100*.05776;D[r][c]=h*(r==c?I*dl-sg-k:-k);M[r][c]=r==c;Tm[r][c]=r==c;}
+  double GL=creal(gl*conj(gl)),GR=creal(gr*conj(gr)),GM=creal((gl+gr)*conj(gl+gr))/2,sc=scatter(m,n+1),pt=scatter_port(m,n+1),sg=P->loss[0]*(1+SCATTER_LOSS*sc)+P->loss[1]*lsx*om*om;cplx k=y*TL*pt*pt,M[3][3],M4[3][3],a[3];
+  cplx D[3][3],Tm[3][3];double h=.025/16;for(int r=0;r<N;r++)for(int c=0;c<N;c++){double dl=om*unison_cents[r]/100*.05776;D[r][c]=h*(r==c?I*dl-sg-k:-k);M[r][c]=r==c;Tm[r][c]=r==c;}
   for(int q=1;q<=6;q++){cplx U[3][3];for(int r=0;r<N;r++)for(int c=0;c<N;c++){U[r][c]=0;for(int u=0;u<N;u++)U[r][c]+=Tm[r][u]*D[u][c]/q;}for(int r=0;r<N;r++)for(int c=0;c<N;c++){Tm[r][c]=U[r][c];M[r][c]+=U[r][c];}}
   for(int q=0;q<6;q++){cplx U[3][3];for(int r=0;r<N;r++)for(int c=0;c<N;c++){U[r][c]=0;for(int u=0;u<N;u++)U[r][c]+=M[r][u]*M[u][c];}memcpy(M,U,sizeof U);if(q==3)memcpy(M4,U,sizeof U);} /* M4: 25 ms, M: 100 ms */
-  for(int r=0;r<N;r++)a[r]=1./N;double e[3]={0};
+  for(int r=0;r<N;r++)a[r]=key_share(N,r);double e[3]={0};
   for(int t=0;t<=20;t++){cplx s=0;for(int r=0;r<N;r++)s+=a[r];e[0]+=(t==0||t==20?.5:1)*creal(s*conj(s))/20;if(t==20)break;cplx b[3];for(int r=0;r<N;r++){b[r]=0;for(int c=0;c<N;c++)b[r]+=M4[r][c]*a[c];}memcpy(a,b,sizeof a);}
   for(int t=5;t<=35;t++){cplx s=0;for(int r=0;r<N;r++)s+=a[r];double z=creal(s*conj(s));if(t<=15)e[1]+=(t==5||t==15?.5:1)*z/10;if(t>=20)e[2]+=(t==20||t==35?.5:1)*z/15;cplx b[3];for(int r=0;r<N;r++){b[r]=0;for(int c=0;c<N;c++)b[r]+=M[r][c]*a[c];}memcpy(a,b,sizeof a);}
   for(int v=0;v<NV;v++)if(nt[i].rec||v==2){double F2=Fi[v][n]*Fi[v][n]*G,g=F2*(GL+GR);o[v].l[n]=db(F2*GL*e[0]);o[v].r[n]=db(F2*GR*e[0]);o[v].p2[n]=db(g*e[2]);MO[v]+=F2*GM*e[0];ST[v]+=g*e[0];if(nt[i].oc[n]<6)for(int q=0;q<3;q++)B[v][q][nt[i].oc[n]]+=g*e[q];for(int q=0;q<3;q++)KL[v][q]+=g*e[q]*nt[i].kw[n];}}
  for(int v=0;v<NV;v++)o[v].mono=db(MO[v])-db(ST[v]);
  for(int v=0;v<NV;v++)for(int q=0;q<3;q++){for(int k=0;k<6;k++)o[v].b[q][k]=db(B[v][q][k]);o[v].L[q]=db(KL[v][q]);}}
 #define FLOOR -84
+static double pan_[NN]; /* recorded left minus right level, smoothed over the keys */
 static const double wL[3]={1.2,1.8,2.6},wB[3]={4.5,5.5,7};
 #define RMAX 24000
 static int residuals(const double*x,double Fx[NN][NV][PMAX],double*r){Profile P;unpack(x,&P);int k=0;for(int i=0;i<NN;i++)if(train(i)){Pred o[NV];predict(&P,i,Fx[i],o);
   for(int v=0;v<NV;v++)if(nt[i].rec||v==2){for(int q=0;q<3;q++)r[k++]=nt[i].v[v].Lt[q]>-900?(o[v].L[q]-nt[i].v[v].Lt[q])/wL[q]*.8:nt[i].rec?fmax(0,o[v].L[q]-nt[i].v[v].L[q])/wL[q]*.8:0;
    if(v==2)r[k++]=fmax(0,-2.5-o[v].mono)/.7;
+   if(v==2){double a=0,b=0;for(int n=0;n<nt[i].np;n++){a+=pow(10,o[2].l[n]/10);b+=pow(10,o[2].r[n]/10);}r[k++]=(db(a/b)-pan_[i])/WPAN;} /* left/right balance */
    if(nt[i].rec){for(int q=0;q<3;q++)for(int b=0;b<6;b++){double t=nt[i].v[v].b[q][b],mx=nt[i].v[v].L[q];r[k++]=t>FLOOR&&t>mx-38?(fmax(o[v].b[q][b],FLOOR-25)-t)/wB[q]:0;}
     if(v==2)for(int n=0;n<nt[i].np&&n<nt[i].v[2].n;n++){r[k++]=nt[i].v[2].pl[n]>-80?(fmax(o[2].l[n],-105)-nt[i].v[2].pl[n])/14:0;r[k++]=nt[i].v[2].pr[n]>-80?(fmax(o[2].r[n],-105)-nt[i].v[2].pr[n])/14:0;r[k++]=nt[i].v[2].p2[n]>-84?(fmax(o[2].p2[n],-115)-nt[i].v[2].p2[n])/14:0;}}}}
  for(int q=0;q<NP;q++)r[k++]=(x[q]-x0[q])/(sd[q]*scale_);return k;}
@@ -84,6 +86,8 @@ int main(int c,char**v){setvbuf(stdout,0,_IOLBF,0);if(!profile_load(v[1]))return
   if(N->rec)for(int q=0;q<NV;q++){char f[300];snprintf(f,300,"%s/%d-%d.txt",v[2],N->midi,vels[q]);FILE*h=fopen(f,"r");double z;if(!h||fscanf(h,"%*d %*d %lf",&z)!=1)return 3;for(int w=0;w<3;w++)for(int b=0;b<6;b++)if(fscanf(h,"%lf",&N->v[q].b[w][b])!=1)return 3;for(int w=0;w<3;w++){double s=0;for(int b=0;b<6;b++){if(fscanf(h,"%lf",&N->v[q].k[w][b])!=1)return 3;s+=pow(10,N->v[q].k[w][b]/10);}N->v[q].L[w]=db(s);}int n;if(fscanf(h,"%d",&n)!=1)return 3;N->v[q].n=n;for(int p=0;p<n;p++)if(fscanf(h,"%lf %lf %lf",&N->v[q].pl[p],&N->v[q].pr[p],&N->v[q].p2[p])!=3)return 3;fclose(h);}}
  /* loudness targets: mean of the recording and its smooth course over the keys; unrecorded keys use the smooth course */
  for(int q=0;q<NV;q++)for(int w=0;w<3;w++)for(int i=0;i<NN;i++)if(nt[i].rec||q==2){double A[3][3]={{0}},b[3]={0};for(int k=0;k<NN;k+=3){if(tr_&&!train(k))continue;double t=(k-i)/6.,g=exp(-.5*t*t);if(nt[k].v[q].L[w]<FLOOR+4)continue;double z[2]={1,t};for(int a=0;a<2;a++){for(int d=0;d<2;d++)A[a][d]+=g*z[a]*z[d];b[a]+=g*z[a]*nt[k].v[q].L[w];}}double D=A[0][0]*A[1][1]-A[0][1]*A[1][0],s=(b[0]*A[1][1]-b[1]*A[0][1])/D;if(!(A[0][0]>.7)||fabs(D)<1e-3){nt[i].v[q].Lt[w]=-999;continue;}nt[i].v[q].Lt[w]=nt[i].rec&&!(w&&nt[i].v[q].L[w]<FLOOR+4)?.5*s+.5*nt[i].v[q].L[w]:s;if((w&&s<FLOOR+4)||(w==2&&i+21>=94)||(w==1&&i+21>=103))nt[i].v[q].Lt[w]=-999;}
+ {double d[NN];for(int i=0;i<NN;i+=3){double a=0,b=0;for(int n=0;n<nt[i].v[2].n;n++){a+=pow(10,nt[i].v[2].pl[n]/10);b+=pow(10,nt[i].v[2].pr[n]/10);}d[i]=db(a/b);}
+  for(int i=0;i<NN;i++){double s=0,g=0;for(int k=0;k<NN;k+=3){double t=(k-i)/4.,w=exp(-.5*t*t);s+=w*d[k];g+=w;}pan_[i]=s/g;}}
  for(int i=0;i<NN;i++)if(nt[i].rec)for(int q=0;q<NV;q++)for(int w=1;w<3;w++)if(nt[i].midi>=(w==2?94:103))for(int b=0;b<6;b++)nt[i].v[q].b[w][b]=-200;
  for(int i=73;i<NN;i++)if(nt[i].rec)for(int q=0;q<NV;q++)for(int p=0;p<nt[i].v[q].n;p++)nt[i].v[q].p2[p]=-200;
  pack(&g_prof,x0);double x[NP];G=1;contacts(x0,Fb,1);{Profile P;unpack(x0,&P);double d=0;int n=0;for(int i=0;i<NN;i+=3){Pred o[NV];predict(&P,i,Fb[i],o);for(int q=0;q<NV;q++){d+=nt[i].v[q].L[0]-o[q].L[0];n++;}}G=c>10?atof(v[10]):pow(10,d/n/10);printf("gain %.6g\n",G);}
