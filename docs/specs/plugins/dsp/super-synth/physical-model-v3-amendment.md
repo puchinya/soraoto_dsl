@@ -20,7 +20,7 @@ Engine 9 only. The engine ID, Plugin ABI, 157 parameters and their ranges, prese
 
 ### Mechanics
 
-- One plugin instance owns 88 keys with 222 strings: one string per key below MIDI 36, two below 48, three from 48. MIDI voices own hammers only.
+- One plugin instance owns 88 keys with 222 strings: one string per key below MIDI 36, two below 48, three from 48. MIDI voices own hammers only. While a key is played, its strings also move sideways; that motion reaches the same bridge.
 - Each string is a stiff string with modes `f_n = n*f1*sqrt((1+B*n^2)/(1+B))`, corrected by a measured curve of at most 25 cents for wound strings, fixed at the agraffe and moving with the board at the bridge. Every mode below the cutoff is available.
 - The board has 24 modes and couples to all strings through one reciprocal three-zone bridge. Fixed per-partial factors on this coupling and on the string loss, measured from recordings, stand for the board modes that are not modelled. String, board and hammer forces are solved together in each step.
 - The discrete system is passive. Longitudinal string motion and the knock of case and key bed only add to the output. Apart from hammer launch energy, no event or parameter change may raise stored energy by more than 2e-5 of the energy injected so far.

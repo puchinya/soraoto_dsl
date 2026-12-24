@@ -1,5 +1,6 @@
 /* Key-owned modal grand piano (physical model v3, revision 6 data).
  * Freestanding, single instance, no allocation. 88 keys own 222 strings; MIDI voices own only hammers.
+ * One more string record per key stands for the sideways motion of its strings while the key is played.
  * Equations and sign conventions: docs/design/plugins/dsp/super-synth/physical-model-v3-final-design.md
  *
  * Units inside the recurrence: velocities in m/s, displacements in (m/s)*samples.
@@ -12,9 +13,10 @@
 typedef float kb4 __attribute__((vector_size(16)));
 typedef int kbi __attribute__((vector_size(16)));
 #define KB_KEYS 88
-#define KB_STRINGS 222
+#define KB_STRINGS 310          /* 222 strings and the sideways motion of each key */
 #define KB_BOARD 24
-#define KB_GROUPS 5800          /* groups of four modes: every partial below 20 kHz at B = 0 */
+#define KB_GROUPS 6152          /* groups of four modes: every partial below 20 kHz at B = 0 */
+#define KB_SIDE_GROUPS 4        /* sideways motion: partials 1-16 */
 #define KB_KEY_GROUPS 200       /* most groups owned by one key */
 #define KB_REST_GROUPS 1        /* a damped, unstruck string keeps four modes */
 #define KB_TUNE_STEPS (2 * KB_KEYS) /* two passes: keys see each other's compensation */
@@ -31,7 +33,7 @@ typedef int kbi __attribute__((vector_size(16)));
 #define KB_B_REFERENCE 0.06597007256584347
 
 typedef struct { int g0, cap, n, live; float mdt, slope; double detune, Mres, f1; } KbString;
-typedef struct { int first, lanes, undamped, struck, ease /* how far its damper has settled, 0-2 */, fading /* resonated without a hammer; its damper is now silencing it */, dirty, slot, built_live; unsigned since /* clock when the damper last moved */; double cut /* partials above it have died away since the strike */, pitch, tune, decay, B, unison, inharmonicity; /* a sounding key keeps its note-on values */ float w[3], lift_k, lift_m, slope; } KbKey;
+typedef struct { int first, lanes /* strings; the sideways motion follows them */, end /* records in motion */, undamped, struck, ease /* how far its damper has settled, 0-2 */, fading /* resonated without a hammer; its damper is now silencing it */, dirty, slot, built_live; unsigned since /* clock when the damper last moved */; double cut /* partials above it have died away since the strike */, pitch, tune, decay, B, unison, inharmonicity; /* a sounding key keeps its note-on values */ float w[3], lift_k, lift_m, slope; } KbKey;
 typedef struct {
   int key, sub, on, groups; unsigned order;
   float hv, hd, hm, K, p, loss, h, F[KB_SUBMAX], Sy[KB_SUBMAX], W[KB_SUBMAX], Ry, Rf[KB_SUBMAX], S0[KB_SUBMAX], R0, knock;
@@ -131,7 +133,14 @@ static int kb_count(double f1, double B, double fc) { double c = fc / f1; c *= c
 #define KB_VOICE 42 /* columns: 32 partials, 10 bands */
 static float kb_voice_port[KB_KEYS][KB_VOICE], kb_voice_loss[KB_KEYS][KB_VOICE];
 static inline int kb_column(int n) { static const short top[9] = {41, 51, 64, 81, 102, 128, 162, 204, 256}; if (n <= KB_VOICED) return n - 1; int c = 0; while (c < 9 && n >= top[c]) ++c; return KB_VOICED + c; }
-static void kb_voice_init(void) { for (int i = 0; i < KB_KEYS; ++i) { int a = i / 3, b = a < 29 ? a + 1 : a; double t = (i % 3) / 3.; for (int c = 0; c < KB_VOICE; ++c) {
+/* A string also moves sideways. That motion reaches the bridge weakly, so it fades slowly and forms the aftersound once the
+ * vertical motion has gone. One record per key stands for all its strings; its bridge coupling is relative to the vertical one. */
+static float kb_side_port[KB_KEYS][4 * KB_SIDE_GROUPS], kb_side_share[KB_KEYS], kb_side_loss[KB_KEYS]; static double kb_side_cents[KB_KEYS];
+static void kb_side_init(void) { for (int i = 0; i < KB_KEYS; ++i) { int a = i / 3, b = a < 29 ? a + 1 : a; double t = (i % 3) / 3.;
+  for (int c = 0; c < 4 * KB_SIDE_GROUPS; ++c) { double x = kb6_side_port[a][c], y = kb6_side_port[b][c], g = kb_exp(kb_log(kb_abs(x)) * (1 - t) + kb_log(kb_abs(y)) * t); kb_side_port[i][c] = (float)((t < .5 ? x : y) < 0 ? -g : g); }
+  kb_side_share[i] = (float)(kb6_side_share[a] * (1 - t) + kb6_side_share[b] * t); kb_side_cents[i] = kb6_side_cents[a] * (1 - t) + kb6_side_cents[b] * t;
+  kb_side_loss[i] = (float)kb_exp(.23025850929940458 * (kb6_side_loss_db[a] * (1 - t) + kb6_side_loss_db[b] * t)); } }
+static void kb_voice_init(void) { kb_side_init(); for (int i = 0; i < KB_KEYS; ++i) { int a = i / 3, b = a < 29 ? a + 1 : a; double t = (i % 3) / 3.; for (int c = 0; c < KB_VOICE; ++c) {
   kb_voice_port[i][c] = (float)kb_exp(.028782313662425574 * (kb6_partial_port_qdb[a][c] * (1 - t) + kb6_partial_port_qdb[b][c] * t)); /* quarter dB */
   kb_voice_loss[i][c] = (float)kb_exp(.05756462732485115 * (kb6_partial_loss_qdb[a][c] * (1 - t) + kb6_partial_loss_qdb[b][c] * t)); } } }
 static inline float kb_scatter_port(int m) { return (float)(.3 + .65 * kb_clamp((54 - m) / 18., 0, 1)); } /* of the bridge coupling: densest partials, most scatter */
@@ -144,14 +153,16 @@ static inline void kb_voice(int n, int m, kb4 *port, kb4 *loss) { const float *p
   kb4 s = kb_scatter(n, m); for (int j = 0; j < 4; ++j) { int c = kb_column(n + 1 + j); (*port)[j] = p[c]; (*loss)[j] = l[c]; }
   *port *= 1 + kb_scatter_port(m) * s; *loss *= 1 + KB_SCATTER_LOSS * s; }
 /* Per-group partial data. x = pi f/fs at the core rate. */
-typedef struct { float x1, ib, b, l0, l1, dmp, width, least, bend; int key; } KbLaw;
+typedef struct { float x1, ib, b, l0, l1, dmp, width, least, bend; int key, side; } KbLaw;
 typedef struct { kb4 n, x, sign, port, loss; } KbPart; /* port: relative bridge coupling with its sign */
 static inline KbPart kb_part(int g, const KbLaw *a) { KbPart p; float n = (float)(4 * g);
   p.n = (kb4){n + 1, n + 2, n + 3, n + 4}; p.x = p.n * a->x1 * __builtin_elementwise_sqrt((1 + a->b * p.n * p.n) * a->ib) * kb_bend(p.n, a->bend);
-  p.sign = kb_sign(4 * g, a->key); kb_voice(4 * g, a->key, &p.port, &p.loss); p.port *= p.sign; p.loss *= a->l0 + a->l1 * p.x * p.x; return p; }
+  p.sign = kb_sign(4 * g, a->key); kb_voice(4 * g, a->key, &p.port, &p.loss);
+  if (a->side) { kb4 z; __builtin_memcpy(&z, kb_side_port[a->key - 21] + 4 * g, 16); p.sign = kb_sel(z < 0, -p.sign, p.sign); p.port *= kb_sel(z < 0, -z, z); p.loss *= kb_side_loss[a->key - 21]; }
+  p.port *= p.sign; p.loss *= a->l0 + a->l1 * p.x * p.x; return p; }
 /* loss per step of partial n, without the board */
 #define KB_LOSS(part, law) ((part).loss + ((law).dmp > 0 ? (law).dmp * kb_felt_share((part).n, (float)kb6_string_damper_position, (law).width) + (law).least : kb_all(0)))
-static KbLaw kb_law(const KbKey *k, const KbString *s) { int m = 21 + (int)(k - kb_k); double B = kb_key_b(k), mul = 1 + 4 * kb.damping, w = 2 * kb.fs; KbLaw a; a.key = m; a.bend = (float)kb_bend_of(k);
+static KbLaw kb_law(const KbKey *k, const KbString *s) { int m = 21 + (int)(k - kb_k); double B = kb_key_b(k), mul = 1 + 4 * kb.damping, w = 2 * kb.fs; KbLaw a; a.key = m; a.side = s - kb_s == k->first + k->lanes; a.bend = (float)kb_bend_of(k);
   a.x1 = (float)(KB_PI * kb_f1(k, s) / kb.fs); a.b = (float)B; a.ib = (float)(1 / (1 + B));
   a.l0 = (float)(2 * kb6_string_loss_law[0] * mul / kb.fs); a.l1 = (float)(2 * kb_loss_square(m) * w * w * mul / kb.fs);
   double d = k->undamped ? 0 : kb6_string_damper_share[k->ease] * kb_damper_rate(m); a.dmp = (float)(2 * d / kb.fs); a.width = (float)kb_damper_width(m); a.least = (float)(2 * kb6_string_damper_least[k->ease] / kb.fs); /* no partial escapes the felt entirely */
@@ -161,9 +172,9 @@ static double kb_cut(const KbKey *k, double cs, double cf) { return !k->struck ?
 /* Rebuild one key's coefficients. Every mode keeps its energy; removed modes are cleared. */
 static void kb_build(int key, int fresh) {
   KbKey *k = &kb_k[key]; k->dirty = 0; if (!k->struck) { k->unison = kb.unison; k->inharmonicity = kb.inharmonicity; } k->slope = 0; kb.matrix_dirty = 1; float R = 0;
-  for (int i = k->first; i < k->first + k->lanes; ++i) { KbString *s = &kb_s[i]; KbLaw a = kb_law(k, s); double f1 = kb_f1(k, s), B = a.b; s->f1 = f1; k->B = B;
+  for (int i = k->first; i <= k->first + k->lanes; ++i) { KbString *s = &kb_s[i]; KbLaw a = kb_law(k, s); double f1 = kb_f1(k, s), B = a.b; s->f1 = f1; k->B = B;
     double up = 1 + (a.bend > 0 ? a.bend : 0); int n = kb_count(f1 * up, B, kb.fc), top = kb_count(f1 * up, B, kb_cut(k, kb.cut_struck, kb.cut_free)); if (top > n) top = n;
-    int full = k->undamped || k->struck || k->fading, g1 = full ? (top + 3) / 4 : KB_REST_GROUPS; if (!k->struck && kb.sympathetic <= 0) g1 = 0;
+    int full = k->undamped || k->struck || k->fading, g1 = full ? (top + 3) / 4 : KB_REST_GROUPS; if (!k->struck && (a.side || kb.sympathetic <= 0)) g1 = 0; /* sideways motion only of played keys */
     if (n > 4 * s->cap) n = 4 * s->cap;
     if (g1 > (n + 3) / 4) g1 = (n + 3) / 4;
     kb4 sl = {0};
@@ -180,12 +191,13 @@ static void kb_build(int key, int fresh) {
     s->n = n; s->live = g1; s->slope = s->mdt * .5f * kb_sum(sl); k->slope += s->slope;
     kb4 t = {0}; for (int g = 0; g < g1; ++g) t += kb_g[s->g0+g].q + kb_g[s->g0+g].e;
     R += s->mdt * .5f * kb_sum(t); }
-  kb_p.R[key] = R; }
+  k->end = k->first + k->lanes + (kb_s[k->first + k->lanes].live > 0); kb_p.R[key] = R; }
 /* Keep the number of free modes, and the part of it in strings that only resonate, within the limits by lowering one cutoff. */
 static int kb_modes_at(double cs, double cf, int *resting) { int t = 0, u = 0; for (int i = 0; i < KB_KEYS; ++i) { KbKey *k = &kb_k[i]; if (!k->undamped && !k->struck && !k->fading) { t += 4 * k->lanes; continue; }
     if (!k->struck && kb.sympathetic <= 0) continue;
     int n = 0; for (int j = k->first; j < k->first + k->lanes; ++j) n += (kb_count(kb_s[j].f1, k->B, kb_cut(k, cs, cf)) + 3) & ~3;
-    t += n; if (!k->struck || k->cut < KB_FULL) u += n; } *resting = u; return t; }
+    t += n; if (!k->struck || k->cut < KB_FULL) u += n;
+    if (k->struck) { const KbString *s = &kb_s[k->first + k->lanes]; n = (kb_count(s->f1, k->B, kb_cut(k, cs, cf)) + 3) & ~3; t += n < 4 * s->cap ? n : 4 * s->cap; } } *resting = u; return t; }
 static int kb_fits(double cs, double cf) { int u; return kb_full_quality || (kb_modes_at(cs, cf, &u) <= KB_MODE_LIMIT && u <= KB_FREE_LIMIT); }
 static void kb_budget(void) { double cs = kb.fc, cf = kb.fc; int u, now = kb_modes_at(kb.cut_struck, kb.cut_free, &u);
   /* keep the present cutoffs while they fit and are not much lower than necessary */
@@ -270,11 +282,11 @@ static void kb_init(double host_rate, int compensate) { kb_voice_init();
   for (int i = 0; i < KB_KEYS; ++i) { KbKey *k = &kb_k[i]; int m = i + 21; double x = i / 87.0; k->first = ns; k->lanes = m < 36 ? 1 : m < 48 ? 2 : 3; k->pitch = m; k->unison = kb.unison; k->inharmonicity = kb.inharmonicity; k->lift_k = k->lift_m = 0;
     k->w[0] = (float)(1 - kb_clamp(2 * x, 0, 1)); k->w[2] = (float)kb_clamp(2 * x - 1, 0, 1); k->w[1] = 1 - k->w[0] - k->w[2];
     double L = kb_table(kb6_string_length_key, kb6_string_length_m, 7, m, 1), Tn = kb_table(kb6_string_tension_key, kb6_string_tension_n, 6, m, 1), B = kb_key_b(k);
-    for (int l = 0; l < k->lanes; ++l) { KbString *s = &kb_s[ns++]; s->detune = k->lanes < 2 ? 0 : kb6_string_unison_cents[kb_unison_row(m)][l]; double f1 = kb_f1(k, s), c = 2 * L * f1, mu = Tn * (1 + B) / (c * c), ms = mu * L / 2, u = 0; int n = kb_count(f1, B, kb.fc);
+    for (int l = 0; l <= k->lanes; ++l) { KbString *s = &kb_s[ns++]; int side = l == k->lanes; s->detune = side ? kb_side_cents[i] : k->lanes < 2 ? 0 : kb6_string_unison_cents[kb_unison_row(m)][l]; double f1 = kb_f1(k, s), c = 2 * L * f1, mu = Tn * (1 + B) / (c * c), ms = mu * L / 2, u = 0; int n = kb_count(f1, B, kb.fc);
       for (int j = n; j > 0; --j) u += 1.0 / ((double)j * j);
       double M = mu * L / 3 - ms * 4 / (KB_PI * KB_PI) * u, e = KB_PI * kb.fc / kb.fs; if (M < 0) M = 0;
-      s->Mres = M * e * kb_cos(e) / kb_sin(e); s->mdt = (float)(ms * kb.fs); s->g0 = g; s->cap = (int)(kb_count(f1 * .97, 0, kb.fc) + 3) / 4; if (g + s->cap > KB_GROUPS) s->cap = KB_GROUPS - g; g += s->cap; s->live = 0;
-      k->lift_k += (float)(Tn / L / kb.fs); k->lift_m += (float)(s->Mres * kb.fs); }
+      s->Mres = M * e * kb_cos(e) / kb_sin(e); s->mdt = (float)(ms * kb.fs); s->g0 = g; s->cap = (int)(kb_count(f1 * .97, 0, kb.fc) + 3) / 4; if (side && s->cap > KB_SIDE_GROUPS) s->cap = KB_SIDE_GROUPS; if (g + s->cap > KB_GROUPS) s->cap = KB_GROUPS - g; g += s->cap; s->live = 0;
+      if (!side) { k->lift_k += (float)(Tn / L / kb.fs); k->lift_m += (float)(s->Mres * kb.fs); } }
     for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) { kb.Kz[a][b] += k->lift_k / (float)kb.fs * k->w[a] * k->w[b]; }
     for (int a = 0; a < 3; ++a) kb_p.w[a][i/4][i%4] = k->w[a]; kb_p.lift_k[i/4][i%4] = k->lift_k; kb_p.lift_m[i/4][i%4] = k->lift_m; }
   for (int j = 0; j < KB_BOARD; ++j) kb.c1[j] = 0;
@@ -284,13 +296,13 @@ static void kb_init(double host_rate, int compensate) { kb_voice_init();
   kb_budget(); kb_matrix(); kb_up_design(); kb.sweep = 1; kb.ready = 1; }
 /* Leave contact: return the key to scaled core-rate units, keeping every modal energy. */
 static void kb_contact_end(KbContact *c) { KbKey *k = &kb_k[c->key]; int j = 0; float R = 0;
-  for (int i = k->first; i < k->first + k->lanes; ++i) { KbString *s = &kb_s[i]; kb4 t = {0};
+  for (int i = k->first; i <= k->first + k->lanes; ++i) { KbString *s = &kb_s[i]; kb4 t = {0};
     for (int g = s->g0; g < s->g0 + s->live; ++g, ++j) { kbi on = kb_g[g].c1 != 0; kb_g[g].q = kb_sel(on, kb_g[g].q / c->m[j].cq, kb_all(0)); kb_g[g].e = kb_g[g].c1 * kb_sel(on, kb_g[g].e / c->m[j].cv, kb_all(0)) - kb_g[g].c2 * kb_g[g].q; t += kb_g[g].q + kb_g[g].e; }
     R += s->mdt * .5f * kb_sum(t); }
   kb_p.R[c->key] = R; k->slot = -1; c->on = 0; kb.force[c->key] = 0; kb.matrix_dirty = 1; }
 /* Advance the key by one core step (step = 1) and project its state onto the string velocity and force of the next one. */
 static inline __attribute__((always_inline)) void kb_contact_modes(KbContact *c, float y, const int sub, const int step) { const KbKey *k = &kb_k[c->key]; kb4 s[KB_SUBMAX] = {{0}}, R = {0}; __typeof__(&c->m[0]) m = c->m;
-  for (int i = k->first; i < k->first + k->lanes; ++i) for (KbGroup *p = kb_g + kb_s[i].g0, *e = p + kb_s[i].live; p < e; ++p, ++m) { kb4 q = p->q, v = p->e;
+  for (int i = k->first; i <= k->first + k->lanes; ++i) for (KbGroup *p = kb_g + kb_s[i].g0, *e = p + kb_s[i].live; p < e; ++p, ++m) { kb4 q = p->q, v = p->e;
     if (step) { kb4 a = m->t11 * q + m->t12 * v + m->yq * y, b = m->t21 * q + m->t22 * v + m->yv * y; for (int u = 0; u < sub; ++u) { a += m->u[u].fq * c->F[u]; b += m->u[u].fv * c->F[u]; } p->q = q = a; p->e = v = b; }
     R += m->rq * q + m->rv * v; for (int u = 0; u < sub; ++u) s[u] += m->u[u].ga * q + m->u[u].gb * v; }
   c->R0 = kb_sum(R); for (int u = 0; u < sub; ++u) c->S0[u] = kb_sum(s[u]); }
@@ -298,8 +310,8 @@ static inline __attribute__((always_inline)) void kb_contact_modes(KbContact *c,
 static void kb_contact_begin(KbContact *c, int key, int sub, double mass, double K, double p, double loss, double velocity) {
   KbKey *k = &kb_k[key]; int j = 0; float is = 1.f / sub, h = (float)(1 / (kb.fs * sub)); c->key = key; c->sub = sub; c->on = 1; c->order = ++kb.order; c->hv = (float)velocity; c->hd = 0; c->hm = (float)mass; c->K = (float)K; c->p = (float)p; c->loss = (float)loss; c->h = h;
   kb4 Sy[KB_SUBMAX] = {{0}}, W[KB_SUBMAX] = {{0}}, Rf[KB_SUBMAX] = {{0}}, Ry = {0};
-  for (int i = k->first; i < k->first + k->lanes; ++i) { KbString *s = &kb_s[i]; KbLaw a = kb_law(k, s); int lane = i - k->first; static const double so[3] = {0, 1, -.82};
-    double uni = kb_clamp((key - 8) / 43.0, 0, 1), xh = kb_table(kb6_hammer_strike_key, kb6_hammer_strike_position, 5, key + 21, 0) * (1 + (.0157 + .0464 * uni) * so[lane]); /* strings of one key are struck unevenly, which keeps the aftersound */ float sh = k->lanes < 2 ? 1 : (float)kb6_string_unison_strike[kb_unison_row(key + 21)][lane] / k->lanes, m = s->mdt / (float)kb.fs;
+  for (int i = k->first; i <= k->first + k->lanes; ++i) { KbString *s = &kb_s[i]; KbLaw a = kb_law(k, s); int lane = i - k->first; static const double so[3] = {0, 1, -.82};
+    double uni = kb_clamp((key - 8) / 43.0, 0, 1), xh = kb_table(kb6_hammer_strike_key, kb6_hammer_strike_position, 5, key + 21, 0) * (1 + (.0157 + .0464 * uni) * (a.side ? 0 : so[lane])); /* strings of one key are struck unevenly, which keeps the aftersound */ float sh = a.side ? kb_side_share[key] : k->lanes < 2 ? 1 : (float)kb6_string_unison_strike[kb_unison_row(key + 21)][lane] / k->lanes, m = s->mdt / (float)kb.fs;
     for (int g = 0; g < s->live; ++g, ++j) { int d = s->g0 + g; KbPart P = kb_part(g, &a); kbi on = P.n <= (float)s->n; kb4 xc = kb_sel(on, P.x, kb_all(.1f)), x = xc * is;
       double ph[4]; for (int l = 0; l < 4; ++l) { double t = (4 * g + l + 1) * xh; t -= 2 * __builtin_floor(.5 * t + .5); ph[l] = t; }
       kb4 th = {(float)ph[0], (float)ph[1], (float)ph[2], (float)ph[3]}; th = kb_sel(th > .5f, 1 - th, kb_sel(th < -.5f, -1 - th, th));
@@ -340,7 +352,7 @@ static void kb_contact_commit(KbContact *c, float y) { float mean = 0;
   c->hv = c->nhv; c->hd = c->nhd; if (!c->non) c->on = 2; kb.force[c->key] = mean; }
 /* One step of a free key's strings at bridge velocity y; returns their force. */
 static inline float kb_advance(const KbKey *k, float y) { kb4 R = {0};
-  for (int l = k->first; l < k->first + k->lanes; ++l) { const KbString *s = &kb_s[l]; kb4 A = {0}, A1 = {0}; KbGroup *p = kb_g + s->g0, *end = p + s->live;
+  for (int l = k->first; l < k->end; ++l) { const KbString *s = &kb_s[l]; kb4 A = {0}, A1 = {0}; KbGroup *p = kb_g + s->g0, *end = p + s->live;
 #define KB_STEP(o, A) { kb4 t = p[o].h * y, q = p[o].q, m = p[o].e + p[o].c2 * t; m += m; kb4 a = q + (m - (t + t)), e = p[o].c1 * m - p[o].e - p[o].c2 * (q + a); p[o].q = a; p[o].e = e; A += a + e; }
     for (; end - p >= 2; p += 2) { KB_STEP(0, A) KB_STEP(1, A1) }
     if (p < end) KB_STEP(0, A)
@@ -359,10 +371,11 @@ static void kb_strike(double pitch, double mps, double stiffness_scale) {
 /* Damper and ownership state of one key; coefficients follow in the bounded sweep. A string that only resonated keeps
  * its modes until its damper has silenced them; dropping them at once would be heard as a click. */
 static void kb_set_key(int key, int undamped, int struck) { KbKey *k = &kb_k[key]; if (key + 21 > (int)kb6_string_damper_last_key) undamped = 1; if (k->undamped == undamped && k->struck == struck) return; if (k->undamped != undamped) { k->ease = 0; k->since = kb.clock; } k->fading = !undamped && !struck && k->undamped; k->undamped = undamped; k->struck = struck; k->dirty = 1; kb.sweep = 2; }
-/* True when a key's modes from group `first` up, and above the cutoff `cut`, are inaudible. */
+/* True when a key's modes from group `first` up, and above the cutoff `cut`, are inaudible. Sideways motion counts
+ * from its first group but may be 25 dB stronger: it ends at the level at which the vertical modes end. */
 static int kb_silent(int key, int first, double cut) { const KbKey *k = &kb_k[key]; kb4 e = {0};
-  for (int l = k->first; l < k->first + k->lanes; ++l) { const KbString *s = &kb_s[l]; int g0 = cut > 0 ? (kb_count(s->f1, k->B, cut) + 3) / 4 : 0; if (g0 < first) g0 = first;
-    for (int g = s->g0 + g0; g < s->g0 + s->live; ++g) { kbi on = kb_g[g].c1 != 0; kb4 v = kb_vel(&kb_g[g]); e += (kb_sel(on, v * v, kb_all(0)) + kb_g[g].q * kb_g[g].q * kb_g[g].c2) * (s->mdt * s->mdt); } }
+  for (int l = k->first; l < k->end; ++l) { const KbString *s = &kb_s[l]; int g0 = cut > 0 ? (kb_count(s->f1, k->B, cut) + 3) / 4 : 0; int side = l == k->first + k->lanes; if (g0 < first && !side) g0 = first; float w = side && !(cut > 0) ? .003f * s->mdt * s->mdt : s->mdt * s->mdt;
+    for (int g = s->g0 + g0; g < s->g0 + s->live; ++g) { kbi on = kb_g[g].c1 != 0; kb4 v = kb_vel(&kb_g[g]); e += (kb_sel(on, v * v, kb_all(0)) + kb_g[g].q * kb_g[g].q * kb_g[g].c2) * w; } }
   return kb_sum(e) < 1e-10f; }
 /* The modes a released key would lose: all of them without a damper, otherwise those above the resting group. */
 static int kb_settled(int key) { return kb_silent(key, kb_k[key].undamped ? 0 : KB_REST_GROUPS, 0); }

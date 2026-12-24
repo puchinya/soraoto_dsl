@@ -13,10 +13,8 @@
 #define NBOARD 24
 #define NMAX 760
 #define REST_MODES 4            /* one SIMD group */
-#define MAXS 444                /* vertical and horizontal motion of 222 strings */
-#define HPOL_FC 5000.0          /* highest horizontal partial, Hz */
-#define HPOL_HAMMER 0.15        /* horizontal share of the hammer motion */
-#define HPOL_BRIDGE 0.35        /* horizontal/vertical bridge velocity ratio */
+#define MAXS 310                /* 222 strings, and one record per key for their sideways motion */
+#define SIDE 16                 /* sideways partials */
 
 static double clampd(double x, double a, double b) { return x < a ? a : x > b ? b : x; }
 static double midi_hz(double p) { return 440.0 * exp2((p - 69.0) / 12.0); }
@@ -41,7 +39,7 @@ static double key_tension(double m) {
 }
 /* Replaceable physical data. Defaults are the provisional values; a fitted file replaces them. */
 #define HKNOTS 10
-typedef struct { double b[4], loss[2], hK[HKNOTS], hP[HKNOTS], bf[NBOARD], bq[NBOARD], bc[NBOARD][3], out[NBOARD][2], vp[30][42], vl[30][42], bend[30]; /* vp, vl: dB; bend: cents */
+typedef struct { double b[4], loss[2], hK[HKNOTS], hP[HKNOTS], bf[NBOARD], bq[NBOARD], bc[NBOARD][3], out[NBOARD][2], vp[30][42], vl[30][42], bend[30], side[30][SIDE + 3]; /* vp, vl: dB; bend: cents; side: signed port of each partial, hammer share, loss dB, cents */
 #ifdef KEYBANK_FIT_PROFILE /* extra unknowns of issue7-v3-keybank-fit-sustain.c */
 #define SKNOTS 5
     double hm[HKNOTS], hl[HKNOTS], sx[SKNOTS], ls[2], hv[4];
@@ -58,8 +56,8 @@ static double bend(int m, int n, double B) { int i = m - 21, a = i / 3, b = a < 
 static int key_lanes(int m) { return m < 36 ? 1 : m < 48 ? 2 : 3; }
 /* Unison strings: small constant mistuning, and unevenly struck so that a triple keeps an aftersound without deep beats. */
 /* mistuning and strike of the strings of one key, fitted at MIDI 36, 39, ... 93 */
-static const double unison_cents[20][3] = {{-0.504, 0.12, 0}, {0.013, -0.011, 0}, {-0.102, 0.185, 0}, {-0.348, 0.153, 0}, {0.011, 0.203, -0.665}, {0.001, 0.673, -0.339}, {0.17, -0.343, -0.029}, {-0.223, 0.051, 0.115}, {-0.167, -0.509, 0.257}, {0.252, -0.066, -0.034}, {0.005, -0.156, 0.535}, {0.335, -0.049, -0.053}, {0.035, -0.499, 0.109}, {-0.266, 0.147, -0.072}, {-0.02, -0.275, 0.435}, {0.417, 0.002, -0.145}, {0.15, 0.021, -0.333}, {-0.295, 0.098, 0.034}, {0.561, 0.767, -0.544}, {0.131, -0.236, -0.252}},
-    unison_strike[20][3] = {{0.39, 1.61, 0}, {0.92, 1.08, 0}, {1.29, 0.71, 0}, {0.61, 1.39, 0}, {0.71, 1.75, 0.54}, {1.74, 0.42, 0.84}, {1.45, 0.64, 0.91}, {0.8, 1.16, 1.04}, {0.57, 0.69, 1.74}, {0.54, 1.64, 0.82}, {1.02, 1.54, 0.44}, {0.4, 1.41, 1.2}, {1.12, 0.4, 1.48}, {0.77, 1.67, 0.57}, {1.7, 0.75, 0.55}, {0.53, 0.93, 1.54}, {1.12, 1.29, 0.59}, {0.63, 1.66, 0.7}, {0.64, 0.7, 1.65}, {1.95, 0.49, 0.56}};
+static const double unison_cents[20][3] = {{-0.446, 0.116, 0}, {0.007, -0.008, 0}, {-0.096, 0.175, 0}, {-0.445, 0.131, 0}, {0.035, 0.211, -0.739}, {0.027, 0.717, -0.337}, {0.196, -0.42, -0.043}, {-0.205, 0.012, 0.109}, {-0.208, -0.429, 0.239}, {0.333, -0.114, 0.006}, {0.027, -0.334, 0.817}, {0.32, -0.066, -0.043}, {0.076, -0.501, 0.117}, {-0.253, 0.155, -0.058}, {-0.008, -0.287, 0.447}, {0.417, 0.002, -0.145}, {0.15, 0.021, -0.333}, {-0.298, 0.107, -0.001}, {0.491, 0.428, -0.4}, {0.131, -0.236, -0.252}},
+    unison_strike[20][3] = {{0.41, 1.59, 0}, {1.08, 0.92, 0}, {1.29, 0.71, 0}, {0.45, 1.55, 0}, {0.75, 1.72, 0.53}, {1.72, 0.36, 0.91}, {1.51, 0.62, 0.87}, {0.74, 0.97, 1.28}, {0.58, 0.69, 1.74}, {0.51, 1.53, 0.97}, {1.41, 1.16, 0.43}, {0.44, 1.24, 1.32}, {1.12, 0.5, 1.39}, {0.87, 1.61, 0.53}, {1.69, 0.78, 0.53}, {0.53, 0.93, 1.54}, {1.12, 1.29, 0.59}, {0.54, 1.51, 0.95}, {0.56, 0.85, 1.59}, {1.95, 0.49, 0.56}};
 static int unison_row(int m) { int r = (m - 35) / 3; if (m >= 45 && m < 48) r = 3; return r < 0 ? 0 : r > 19 ? 19 : r; }
 static double key_share(int m, int lanes, int l) { return lanes < 2 ? 1.0 : unison_strike[unison_row(m)][l] / lanes; }
 /* Board modes that the 24 modelled ones leave out: coupling strength and loss of each partial, measured at every third
@@ -67,6 +65,8 @@ static double key_share(int m, int lanes, int l) { return lanes < 2 ? 1.0 : unis
 #define SCATTER_LOSS 0.8
 static int voice_column(int n) { static const int top[9] = {41, 51, 64, 81, 102, 128, 162, 204, 256}; int c = 0; if (n <= 32) return n - 1; while (c < 9 && n >= top[c]) ++c; return 32 + c; }
 static double voice(double y[30][42], double scale, int m, int n) { int i = m - 21, a = i / 3, b = a < 29 ? a + 1 : a, c = voice_column(n); double t = (i % 3) / 3.0; return pow(10, (y[a][c] * (1 - t) + y[b][c] * t) / scale); }
+/* Sideways motion between the measured keys: ports by logarithm with the sign of the nearer key, the rest linear. */
+static double side(int m, int c) { int i = m - 21, a = i / 3, b = a < 29 ? a + 1 : a; double t = (i % 3) / 3.0, x = g_prof.side[a][c], y = g_prof.side[b][c]; if (c >= SIDE) return x * (1 - t) + y * t; return copysign(x && y ? pow(fabs(x), 1 - t) * pow(fabs(y), t) : 0, t < .5 ? x : y); }
 static double scatter(int m, int n) { return n <= 32 ? 0 : ((unsigned)n * ((unsigned)n * 24571u + (unsigned)(m + 1) * 40503u) & 65535u) / 32768.0 - 1; }
 static double scatter_port(int m, int n) { return voice(g_prof.vp, 20, m, n) * (1 + (0.3 + 0.65 * clampd((54 - m) / 18.0, 0, 1)) * scatter(m, n)); }
 static double port_sign(int m, int n) { return ((n & 1) ? 1 : -1) * (n > 1 && ((unsigned)n * ((unsigned)n * 9001u + (unsigned)(m + 1) * 21001u) & 32768u) ? -1 : 1); }
@@ -136,6 +136,7 @@ __attribute__((unused)) static int profile_load(const char *path) {
         else if (!strcmp(k, "hammer_K")) { d = g_prof.hK; n = HKNOTS; } else if (!strcmp(k, "hammer_p")) { d = g_prof.hP; n = HKNOTS; }
         else if (!strcmp(k, "mode")) { ok = fscanf(f, "%d", &j) == 1 && j >= 0 && j < NBOARD;
             if (ok) ok = fscanf(f, "%lf %lf %lf %lf %lf %lf %lf", &g_prof.bf[j], &g_prof.bq[j], &g_prof.bc[j][0], &g_prof.bc[j][1], &g_prof.bc[j][2], &g_prof.out[j][0], &g_prof.out[j][1]) == 7; }
+        else if (!strcmp(k, "side")) { ok = fscanf(f, "%d", &j) == 1 && j >= 0 && j < 30; if (ok) d = g_prof.side[j]; n = SIDE + 3; --rows; }
         else if (!strcmp(k, "bend")) { d = g_prof.bend; n = 30; --rows; }
         else if (!strcmp(k, "port") || !strcmp(k, "ploss")) { ok = fscanf(f, "%d", &j) == 1 && j >= 0 && j < 30; if (ok) d = k[1] == 'o' ? g_prof.vp[j] : g_prof.vl[j]; n = 42; --rows; }
         else ok = 0;
@@ -150,45 +151,44 @@ static void board_init(Piano *p, double size) {
         for (int z = 0; z < 3; ++z) b->c[z] = g_prof.bc[j][z];
         b->a = 2 / p->dt + b->d + p->dt * b->k / 2; }
 }
-static int string_modes(const String *s) { return s->active ? s->n : (s->n < REST_MODES ? s->n : REST_MODES); }
+static int string_modes(const String *s) { if (s->pol) return s->active ? s->n : 0; return s->active ? s->n : (s->n < REST_MODES ? s->n : REST_MODES); }
 /* Coefficients at rate sub*fs. Switching sub maps q so every modal energy is unchanged. */
 static void string_coeffs(Piano *p, String *s, double damp, int damper, int sub) {
     double fs = p->fs * sub, dt = 1 / fs; int live = string_modes(s);
     s->slope = 0; s->damp = damp; s->damper = damper;
     for (int i = 0; i < s->n; ++i) {
         double km, dm, x = PI * s->f[i] / fs, ko = s->k[i];
-        pole_map(s->f[i], sigma_string(s->key + 21, i + 1, s->f[i], damp), fs, &km, &dm);
+        pole_map(s->f[i], sigma_string(s->key + 21, i + 1, s->f[i], damp) * (s->pol ? pow(10, side(s->key + 21, SIDE + 1) / 10) : 1), fs, &km, &dm);
         if (damper) dm += 2 * sigma_damper(s->key + 21, i + 1, s->L) / (cos(x) * cos(x)); /* K fixed, D >= 0 */
         s->k[i] = s->m * km; s->d[i] = s->m * dm; s->a[i] = 2 * s->m / dt + s->d[i] + dt * s->k[i] / 2;
         if (ko > 0 && s->sub != sub) s->q[i] *= sqrt(ko / s->k[i]);
         int n = i + 1;                                   /* both ports are residue matched */
-        s->phi[i] = (s->pol ? HPOL_HAMMER : 1) * sin(n * PI * s->xh) / cos(x);
-        s->r[i] = 2 * port_sign(s->key + 21, n) / (n * PI) * x / sin(x) * scatter_port(s->key + 21, n) * (s->pol ? HPOL_BRIDGE : 1);
+        s->phi[i] = sin(n * PI * s->xh) / cos(x);
+        s->r[i] = 2 * port_sign(s->key + 21, n) / (n * PI) * x / sin(x) * scatter_port(s->key + 21, n) * (s->pol ? side(s->key + 21, i) : 1);
         if (i < live) s->slope += s->r[i] * s->r[i] * s->k[i] * dt / 2 * (1 - s->k[i] * dt / 2 / s->a[i]);
     }
     s->sub = sub;
 }
-static int g_pols = 1; /* 2 adds horizontal motion: diagnostic only, not in the design */
+static int g_pols = 2; /* 1 leaves out the sideways motion */
 /* bmode: 0 => B=0, 1 => nominal law, 2 => legal maximum snapshot (1/0.06597). */
 static void piano_init(Piano *p, double fs, int bmode, int lo, int hi, int lanes_max) {
     static const double soff[3] = {0, 1, -0.82};
     memset(p, 0, sizeof *p);
     p->tol = 1e-13; p->fs = fs; p->dt = 1 / fs; p->fc = fmin(20000.0, 0.45 * fs);
     p->s = calloc(MAXS, sizeof(String));
-    for (int m = lo; m <= hi; ++m) for (int l = 0; l < key_lanes(m) && l < lanes_max; ++l) for (int pol = 0; pol < g_pols; ++pol) {
+    for (int m = lo; m <= hi; ++m) for (int nk = key_lanes(m) < lanes_max ? key_lanes(m) : lanes_max, l = 0; l < nk + g_pols - 1; ++l) { int pol = l == nk;
         String *s = &p->s[p->ns++]; double uni = clampd((m - 29) / 43.0, 0, 1);
         s->key = m - 21; s->lane = l; s->pol = pol; s->L = key_length(m); s->T = key_tension(m);
-        s->f1 = midi_hz(m + stretch(m) + (key_lanes(m) < 2 || lanes_max < 2 ? 0 : unison_cents[unison_row(m)][l]) / 100 + pol * 0.003);
+        s->f1 = midi_hz(m + stretch(m) + (pol ? side(m, SIDE + 2) : key_lanes(m) < 2 || lanes_max < 2 ? 0 : unison_cents[unison_row(m)][l]) / 100);
         s->B = bmode == 0 ? 0 : key_b(m) * (bmode == 2 ? 1 / 0.06597007256584347 : 1);
-        s->xh = table(strike_key, strike_position, 5, m, 0) * (1 + (0.0157 + 0.0464 * uni) * soff[l]);
+        s->xh = table(strike_key, strike_position, 5, m, 0) * (1 + (0.0157 + 0.0464 * uni) * (pol ? 0 : soff[l]));
         double c = 2 * s->L * s->f1 / sqrt(1 + s->B);
         s->mu = s->T / (c * c); s->m = s->mu * s->L / 2; s->KL = s->T / s->L;
-        int nl = key_lanes(m) < lanes_max ? key_lanes(m) : lanes_max;
-        s->share = key_share(m, nl, l);
+        s->share = pol ? side(m, SIDE) : key_share(m, nk, l);
         key_zone(m, s->w);
         for (int n = 1; ; ++n) {
             double f = n * s->f1 * sqrt((1 + s->B * n * n) / (1 + s->B)) * bend(s->key + 21, n, s->B);
-            if (!(f < (pol ? fmin(HPOL_FC, p->fc) : p->fc))) break;
+            if (!(f < p->fc) || (pol && n > SIDE)) break;
             if (s->n >= NMAX) { fprintf(stderr, "NMAX\n"); exit(2); }
             s->f[s->n++] = f;
         }
@@ -196,7 +196,7 @@ static void piano_init(Piano *p, double fs, int bmode, int lo, int hi, int lanes
         for (int n = 1; n <= s->n; ++n) s->Mres -= s->m * 4 / (n * n * PI * PI);
         /* keep the omitted-mode reactance at the band edge after bilinear warping */
         s->Mres = fmax(0, s->Mres) * (PI * p->fc / fs) / tan(PI * p->fc / fs);
-        if (pol) { s->Mres = 0; s->KL *= HPOL_BRIDGE * HPOL_BRIDGE; }
+        if (pol) s->Mres = s->KL = 0;
         string_coeffs(p, s, 0, 0, 1);
     }
     board_init(p, 0.88 + 0.24 * 0.72);
@@ -313,14 +313,16 @@ static int piano_step(Piano *p) {
         p->loss_total += dt * b->d * b->vm * b->vm; b->q += dt * b->vm; b->v = 2 * b->vm - b->v; }
     return 1;
 }
+/* Sideways motion starts with a blow. */
+static void set_side(Piano *p, int key) { for (int i = 0; i < p->ns; ++i) if (p->s[i].pol && p->s[i].key == key && !p->s[i].active) { p->s[i].active = 1; string_coeffs(p, &p->s[i], p->s[i].damp, p->s[i].damper, p->s[i].sub); } }
 /* Activation releases modes that are exactly zero; deactivation drops nonnegative modal energy. */
 static void set_active(Piano *p, int key, int on) {
-    for (int i = 0; i < p->ns; ++i) if (p->s[i].key == key && p->s[i].active != on) { String *s = &p->s[i];
+    for (int i = 0; i < p->ns; ++i) if (!p->s[i].pol && p->s[i].key == key && p->s[i].active != on) { String *s = &p->s[i];
         if (!on) for (int n = REST_MODES; n < s->n; ++n) s->q[n] = s->v[n] = 0;
         s->active = on; string_coeffs(p, s, s->damp, s->damper, s->sub); }
 }
 static int strike(Piano *p, int midi, double vel) {
-    set_active(p, midi - 21, 1);
+    set_active(p, midi - 21, 1); set_side(p, midi - 21);
     /* one hammer per key: a restrike returns the old hammer's remaining energy first */
     for (int i = 0; i < 32; ++i) if (p->h[i].on && p->h[i].key == midi - 21) { p->work_total -= 0.5 * p->h[i].m * p->h[i].v * p->h[i].v + felt_U(&p->h[i], p->h[i].d0); p->h[i].on = 0; }
     for (int i = 0; i < 32; ++i) if (!p->h[i].on) { Hammer *h = &p->h[i]; memset(h, 0, sizeof *h);

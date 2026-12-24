@@ -11,12 +11,13 @@ SCHEMA = {
                'strike_position': 5, 'midi_velocity': 6, 'launch_velocity_mps': 6},
     'board': {'frequency_hz': 24, 'q': 24, 'zone_strength': (24, 3), 'output': (24, 2)},
     'partial': {'port_db': (30, 42), 'loss_db': (30, 42), 'bend_cents': 30, 'strike_db': 30},
+    'side': {'port': (30, 16), 'share': 30, 'loss_db': 30, 'cents': 30},
     'longitudinal': {'frequency_hz': (21, 4), 'gain_db': (21, 4), 'q': None, 'pan': 2},
     'case': {'frequency_hz': 96, 't60_s': 96, 'output': (96, 2)},
 }
 SIGNED = {('string', 'unison_cents'), ('string', 'unison_strike'), ('string', 'stretch_cents'), ('string', 'inharmonicity_law'), ('board', 'zone_strength'), ('board', 'output'),
           ('partial', 'port_db'), ('partial', 'loss_db'),
-          ('partial', 'bend_cents'), ('partial', 'strike_db'), ('longitudinal', 'gain_db'), ('case', 'output')}
+          ('side', 'port'), ('side', 'loss_db'), ('side', 'cents'), ('partial', 'bend_cents'), ('partial', 'strike_db'), ('longitudinal', 'gain_db'), ('case', 'output')}
 ASCENDING = {'stretch_key', 'damper_ease_s', 'damper_key', 'length_key', 'loss_key', 'tension_key', 'key', 'strike_key',
              'midi_velocity', 'launch_velocity_mps'}
 
@@ -57,6 +58,8 @@ def validate(data):
                         raise ValueError(f'{where} rows must have {columns} entries')
                     flat.append([_number(v, where, signed) for v in row])
             out[section, name] = flat
+    if any(abs(v) < 0.01 for row in out['side', 'port'] for v in row):
+        raise ValueError('side.port must be at least 0.01 in size')
     return out
 
 

@@ -44,7 +44,8 @@ F_board = sum(r_n*k_n*q_n) - (T/L)*y - M_res*y''
 The bridge enters only through its velocity, so the coupling is skew-symmetric and exchanges energy without creating it. Stored energy is a sum of separate nonnegative terms, with no string/board cross term. `M_res` is the inertia of the omitted modes.
 
 - **Board:** 24 mass-normalized modes with a 3x24 shape matrix `C`. The same `C` maps force in and velocity out. The modes are spaced logarithmically from 45 Hz to 12 kHz. Left and right output are weighted sums of the modal velocities.
-- **Unison strings:** 1, 2 or 3 strings per key (from MIDI 36 and 48), mistuned by 0, +0.35 and -0.294 cents times `piano_string_unison` over the whole keyboard. Two-stage decay follows from their shared bridge. The hammer force on a triple is shared 1 : 0.4 : 1.6, an effective value that also stands for the second vibration plane, which is not modelled.
+- **Unison strings:** 1, 2 or 3 strings per key (from MIDI 36 and 48), mistuned by 0, +0.35 and -0.294 cents times `piano_string_unison` over the whole keyboard. Two-stage decay follows from their shared bridge. The hammer force on a triple is shared 1 : 0.4 : 1.6, an effective value. Both were refitted later, see section 8.
+- **Sideways motion:** a string also moves parallel to the board. The bridge gives way less in that direction, so this motion loses its energy slowly and forms the aftersound when the vertical motion has gone. One record of up to 16 modes per key stands for the sideways motion of all its strings. It uses the same equations with its own signed bridge strength per partial, relative to the vertical one, and its own hammer share, loss and mistuning. It moves only while its key is played, takes no part in sympathetic resonance, and its static pull on the bridge is left out.
 - **Longitudinal motion:** the transverse motion stretches the string and drives it lengthwise. The square of a key's bridge force, without its slow part, passes four resonances and is added to the output (MIDI 21–81): at 2, 3, 4 and 5 times the longitudinal fundamental up to MIDI 45, and at 0.72, 1, 2 and 3 times from MIDI 48. It takes no energy from the string and does not act back.
 - **Knock:** the deceleration of the hammer, which stands for the reaction of action and key bed, rings 96 fast-fading modes of case and plate between 60 Hz and 4.7 kHz (T60 0.04–1.1 s). They are only added to the output and take no energy.
 - **Unmodelled board modes:** a real board has far more than 24 modes, so neighbouring partials reach it with uneven strength, sign and loss. Each partial therefore has its own factor on `r_n` and on its loss, measured from recordings at every third key (partials 1–32 one by one, higher ones in ten third-octave bands of the partial number) and interpolated in dB between keys. The sign of `r_n`, and the variation inside the bands, are fixed pseudo-random values. Any real `r_n` and any nonnegative loss keep the system passive.
@@ -129,6 +130,7 @@ Rev5 and all frozen evidence stay unchanged. A new revision 6 stores SI values, 
 | Inharmonicity (fitted) | `exp(0.091294*key - 13.6730) + exp(-0.099260*key - 6.4709)` |
 | String loss rate, 1/s (fitted) | `0.3058 + 3.906e-9*s*(2*pi*f)^2`, times `1 + 4*damping`; `s` is 1 up to MIDI 96, rises to 1.657 at 102 and stays there |
 | Partial strength and loss (fitted) | `partial.port_db` and `partial.loss_db` in `grand-revision6.json`: 30 keys x 42 columns in quarter dB. The loss factor multiplies the whole string loss. In the bands above partial 32, a pseudo-random value `u` in [-1, 1) adds `1 + 0.8*u` to the loss and `1 + c*u` to the strength, `c` = 0.95 up to MIDI 36 falling to 0.3 from 54 |
+| Sideways motion (fitted) | `side` in the same file, at every third key: signed bridge strength of partials 1-16 (0.01 to 3.0 times the vertical one), hammer share 0.01-0.5, loss -3 to +8 dB and mistuning within 0.8 cents. Strengths are interpolated by logarithm with the sign of the nearer key, the rest linearly |
 | Pitch curve of wound strings (fitted) | Partial `n` is raised by `a*n^3/(n^3 + 14^3)` cents, `a` = 21 at MIDI 21, 20 at 27, 16 at 36, within ±9 from 39; it scales with the inharmonicity parameter up to nominal |
 | Longitudinal resonances (fitted) | `longitudinal` in `grand-revision6.json`: four frequencies and gains at every third key from MIDI 21 to 81, log interpolation, Q 15 |
 | Knock (fitted) | `case` in the same file: 96 frequencies, decay times and left/right weights. Its strength follows hammer speed to the power 1.25; hammers below 3.6 g count as 3.6 g |
@@ -224,7 +226,7 @@ On 2026-12-22 the owner replaced the limit: held-out octave error at most 0.5 dB
 Two design choices were decided by the first renders, which used provisional data:
 
 - **Full pedal resonance is kept.** In a six-second pedalled phrase, limiting unstruck strings to two modes changed the output by -13 to -5 dB relative to the full model, most strongly in the tail.
-- **Horizontal string motion is not added.** A second polarization below 5 kHz cost about 40% more modes. It left early decay almost unchanged and made the late decay of C6 worse (6.2 s, against 11.5 s without it and 12–13 s recorded). The slow C2 decay comes from the board data. The reference model keeps it as a diagnostic option.
+- **Horizontal string motion is not added.** A second polarization below 5 kHz cost about 40% more modes. It left early decay almost unchanged and made the late decay of C6 worse (6.2 s, against 11.5 s without it and 12–13 s recorded). The slow C2 decay comes from the board data. **Reversed on 2026-12-24**, see "Sideways string motion": with a strength per partial fitted to the recordings, one record per key and motion only in played keys, both objections fall away.
 
 ### Production implementation
 
@@ -471,7 +473,7 @@ The owner then heard the bass off from the recordings and a strange resonance af
 - **Bass tuning.** Every partial of the lowest keys was sharp by nearly the same amount: 29 cents at MIDI 21, 25 at 24, 17 at 27, 11 at 30, 8–12 at 33–36. The recorded piano is tuned flat there, as pianos are, so that its stiff strings agree with the notes above. The model had equal temperament. It now follows a smoothed curve of the measured pitch. At MIDI 21–42 the partials up to the tenth lie within about 5 cents of the recordings.
 - **One whistling partial.** The felt was centred at 0.127 of the string, almost exactly a node of the eighth partial, which it therefore hardly damped. From 0.35 s after release, 88% of the remaining energy was one tone on average, and nearly all of it at MIDI 24–60. In the recorded release samples the strongest tone holds 40%.
 
-Uneven grip per partial, and stronger or weaker felt, were tried. None met both the first fast fall and the slow remainder of the recordings, because the fall slows down with time: about 40 dB/s, then 28, then 16. The stepped felt does. Horizontal string motion would give a similar curve at about 40% more modes and was not used.
+Uneven grip per partial, and stronger or weaker felt, were tried. None met both the first fast fall and the slow remainder of the recordings, because the fall slows down with time: about 40 dB/s, then 28, then 16. The stepped felt does. Sideways string motion was added later for the held note, not for the release.
 
 | Sound after release, 23 keys (MIDI 21–87) | Before | Now | Recordings |
 | :--- | ---: | ---: | ---: |
@@ -555,7 +557,29 @@ Measured in the built plugin over all 30 keys, partials within 35 dB of the stro
 | Change of partials with touch | 1.17 dB | 1.10 dB |
 | Waver of partials (recordings 1.21 dB) | 0.22 dB | 0.24 dB |
 
-Not solved: at MIDI 63 the first two recorded partials fall by about 20 dB in 0.5 s and then fade slowly. The fit does not find this two-stage decay, also when started from strong coupling and a slower hammer; the plugin is about 7 dB too loud 0.5-1.5 s after the strike. MIDI 90 is about 4 dB too loud there. From MIDI 93 up errors are largest (total level about 3 dB in the first 0.6 s). MIDI 108 keeps its former values: the recorded C8 is about 50 cents off the tuning used here, so its partials could not be measured. The loss of the first two partials of MIDI 105 was set afterwards against the recorded fade, and MIDI 63 was raised by 0.5 dB to match its neighbours.
+Not solved by this fit (see the next section for MIDI 63): at MIDI 63 the first two recorded partials fall by about 20 dB in 0.5 s and then fade slowly. The fit does not find this two-stage decay, also when started from strong coupling and a slower hammer; the plugin is about 7 dB too loud 0.5-1.5 s after the strike. MIDI 90 is about 4 dB too loud there. From MIDI 93 up errors are largest (total level about 3 dB in the first 0.6 s). MIDI 108 keeps its former values: the recorded C8 is about 50 cents off the tuning used here, so its partials could not be measured. The loss of the first two partials of MIDI 105 was set afterwards against the recorded fade, and MIDI 63 was raised by 0.5 dB to match its neighbours.
+
+#### Sideways string motion
+
+On 2026-12-24 the owner asked for the sideways motion on all keys, after a trial on seven. It was added to the production core and to the reference model, and coupling, loss, unison, hammer speed and the new values were fitted together at 29 of the 30 recorded keys with the cost of the joint fit above. MIDI 108 has practically none, for the reason given there. With the new values near zero the output equals the former one within -73 dB.
+
+Measured in the built plugin over all 30 keys:
+
+| Mean absolute error against the recordings | Before | After |
+| :--- | ---: | ---: |
+| Partial levels, fitted velocities | 2.02 dB | 1.83 dB |
+| Partial levels, held-out velocities | 2.18 dB | 2.01 dB |
+| Total level, held-out velocities, 0-0.25 / 0.25-0.6 / 0.6-1.2 s | 1.21 / 1.62 / 1.86 dB | 1.21 / 1.26 / 1.28 dB |
+| Total level, held-out velocities, 1.2-2 / 2-3 / 3-4.4 s | 1.56 / 0.94 / 1.66 dB | 1.45 / 0.91 / 1.29 dB |
+
+The two-stage decay of MIDI 63 is now reproduced. At held-out velocities 24 keys come closer to the recordings and 21 and 108 stay the same; 30, 60, 90 and 105 are slightly worse (cost up by 0.1 to 0.5). These gains do not prove that the sideways motion alone causes the recorded decay: one record stands for up to three strings, its strengths are effective values, and all other values were refitted too.
+
+- Keys from MIDI 96 up use the unison row of MIDI 93, which therefore keeps its former values.
+- The loss of the fundamental of MIDI 48 has a lower limit, and its strength was reduced, to keep the coupled tuning within 0.1 cent.
+- MIDI 60 was lowered by about 1 dB and MIDI 63 raised, so that no key drops out between its neighbours.
+- The tuning compensation covers the vertical motion. The sideways motion is pulled less, so the pitch moves by up to 1 cent while the vertical motion fades. The coupled tuning test keeps its limit of 0.1 cent without sideways motion, and a second check limits the pitch with it to 1 cent.
+- After a release the sideways motion stops at the level at which the upper vertical modes stop. The step is at most -109 dBFS over 11 keys at two velocities.
+- A dense pedalled passage takes the same CPU time as before (median 23% of the 48 kHz deadline, both versions).
 
 #### Room sound
 
