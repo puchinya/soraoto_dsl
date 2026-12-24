@@ -57,8 +57,11 @@ static double key_b(double m) { return exp(g_prof.b[0] * m + g_prof.b[1]) + exp(
 static double bend(int m, int n, double B) { int i = m - 21, a = i / 3, b = a < 29 ? a + 1 : a; double t = (i % 3) / 3.0, c = (double)n * n * n; return B > 0 ? 1 + 5.7762265e-4 * (g_prof.bend[a] * (1 - t) + g_prof.bend[b] * t) * c / (c + 2744) : 1; }
 static int key_lanes(int m) { return m < 36 ? 1 : m < 48 ? 2 : 3; }
 /* Unison strings: small constant mistuning, and unevenly struck so that a triple keeps an aftersound without deep beats. */
-static const double unison_cents[3] = {0, 0.35, -0.294};
-static double key_share(int lanes, int l) { static const double s[3] = {1, 0.4, 1.6}; return lanes < 3 ? 1.0 / lanes : s[l] / 3; }
+/* mistuning and strike of the strings of one key, fitted at MIDI 36, 39, ... 93 */
+static const double unison_cents[20][3] = {{-0.596, 0.149, 0}, {0, 0, 0}, {-0.152, 0.171, 0}, {-0.208, 0.115, 0}, {0.035, 0.109, -0.22}, {0.021, 0.799, -0.311}, {0.173, -0.228, 0.051}, {-0.304, 0.012, 0.198}, {0.029, -0.555, 0.231}, {0.184, -0.088, -0.078}, {-0.003, -0.155, 0.576}, {0.524, -0.111, -0.126}, {0.384, -0.608, 0.026}, {-0.366, 0.22, -0.143}, {-0.105, -0.123, 0.433}, {0.58, -0.118, -0.215}, {0.176, -0.011, -0.338}, {-0.364, 0.194, 0.005}, {0.803, 0.779, -0.804}, {0.131, -0.236, -0.252}},
+    unison_strike[20][3] = {{0.4, 1.6, 0}, {1, 1, 0}, {1.06, 0.94, 0}, {0.71, 1.29, 0}, {0.73, 1.44, 0.83}, {1.45, 0.41, 1.14}, {1.27, 1.1, 0.63}, {0.83, 0.96, 1.21}, {0.64, 0.72, 1.64}, {0.953, 1.645, 0.401}, {1.1, 1.49, 0.41}, {0.55, 1.43, 1.02}, {0.877, 0.618, 1.505}, {0.66, 1.59, 0.75}, {1.66, 0.73, 0.61}, {0.712, 0.823, 1.465}, {1.21, 1.2, 0.59}, {0.773, 1.425, 0.803}, {0.63, 0.88, 1.49}, {1.953, 0.488, 0.558}};
+static int unison_row(int m) { int r = (m - 35) / 3; if (m >= 45 && m < 48) r = 3; return r < 0 ? 0 : r > 19 ? 19 : r; }
+static double key_share(int m, int lanes, int l) { return lanes < 2 ? 1.0 : unison_strike[unison_row(m)][l] / lanes; }
 /* Board modes that the 24 modelled ones leave out: coupling strength and loss of each partial, measured at every third
  * key (partials 1-32, then third-octave bands), and pseudo-random values inside the bands and for the coupling sign. */
 #define SCATTER_LOSS 0.8
@@ -175,13 +178,13 @@ static void piano_init(Piano *p, double fs, int bmode, int lo, int hi, int lanes
     for (int m = lo; m <= hi; ++m) for (int l = 0; l < key_lanes(m) && l < lanes_max; ++l) for (int pol = 0; pol < g_pols; ++pol) {
         String *s = &p->s[p->ns++]; double uni = clampd((m - 29) / 43.0, 0, 1);
         s->key = m - 21; s->lane = l; s->pol = pol; s->L = key_length(m); s->T = key_tension(m);
-        s->f1 = midi_hz(m + stretch(m) + unison_cents[l] / 100 + pol * 0.003);
+        s->f1 = midi_hz(m + stretch(m) + (key_lanes(m) < 2 || lanes_max < 2 ? 0 : unison_cents[unison_row(m)][l]) / 100 + pol * 0.003);
         s->B = bmode == 0 ? 0 : key_b(m) * (bmode == 2 ? 1 / 0.06597007256584347 : 1);
         s->xh = table(strike_key, strike_position, 5, m, 0) * (1 + (0.0157 + 0.0464 * uni) * soff[l]);
         double c = 2 * s->L * s->f1 / sqrt(1 + s->B);
         s->mu = s->T / (c * c); s->m = s->mu * s->L / 2; s->KL = s->T / s->L;
         int nl = key_lanes(m) < lanes_max ? key_lanes(m) : lanes_max;
-        s->share = key_share(nl, l);
+        s->share = key_share(m, nl, l);
         key_zone(m, s->w);
         for (int n = 1; ; ++n) {
             double f = n * s->f1 * sqrt((1 + s->B * n * n) / (1 + s->B)) * bend(s->key + 21, n, s->B);

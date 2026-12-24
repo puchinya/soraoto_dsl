@@ -304,7 +304,7 @@ The refit of 2026-12-23 (below) uses a narrower felt nearer the strike point. Th
 
 A released key now keeps all its modes until they are inaudible, 0.3–2.7 s, instead of a fixed 0.6 s.
 
-**Changed gate:** the absolute release-tail limits in `concert-grand-regression` were written for the revision 5 board and required the late tail to be about 13 dB louder than the recording. They remain for the revision 5 build. The new engine must stay within 8 dB of the recorded C4 values in the first three windows, and `grand-keybank-runtime` limits the mean error over all 23 keys. These limits were set after seeing the result.
+**Changed gate:** the absolute release-tail limits in `concert-grand-regression` were written for the revision 5 board and required the late tail to be about 13 dB louder than the recording. The engine must stay within 8 dB of the recorded C4 values in the first three windows, and `grand-keybank-runtime` limits the mean error over all 23 keys. These limits were set after seeing the result.
 
 ### Plugin output against recordings, and the treble hammer
 
@@ -505,8 +505,8 @@ On 2026-12-24 the owner asked whether the other tests measure the right thing. T
 - **Missing: tone.** No engine 9 check compared the partials with recordings, although the owner's complaints were mostly about tone. Three checks at 11 keys (MIDI 21–78) and two velocities were added: partial levels (limit 1.8 dB, now 1.4), their change with touch (limit 1.3 dB, now 1.1), and waver of the partials, which may not exceed the recordings. Tone and waver fail on the version the owner rejected for its undulation (3.2 dB and 1.67 against 1.21 dB); touch does not distinguish that version.
 - **Reference taken from the data under test.** The tuning check read the tuning from the plugin's own data. The curve is now copied from the specification into `grand-tuning.cjs`.
 - **Equal temperament.** `concert-grand-regression` expected equal temperament for C4 and E5. It passed, and now uses the specified tuning.
-- **`supersynth-v9-full-range-calibration` cannot pass in CTest.** It needs a matrix file from the Stage 4 runner, and it is a revision 5 gate. It was not changed; whether to retire it is the owner's decision.
-- **`grand-contact-runtime` and `grand-parameter-lifecycle`** test revision 5 internals and run only in the revision 5 build, as intended.
+- **`supersynth-v9-full-range-calibration` cannot pass in CTest.** It needs a matrix file from the Stage 4 runner, and it is a revision 5 gate. It has since been removed with the rest of revision 5.
+- **`grand-contact-runtime` and `grand-parameter-lifecycle`** tested revision 5 internals and have since been removed with it.
 - **`piano-click`, `piano-realism` and `piano-voice-steal`** test the preset `soft_piano`, not engine 9. `grand-keybank-runtime` covers clicks and voice stealing for engine 9.
 - **Stage 3 and Stage 4 tests** check the tools and records of the earlier calibration, not the present sound.
 
@@ -515,6 +515,29 @@ The waver measurement also shows a difference in the other direction: the partia
 #### Late level
 
 The K-weighted level error 2–4 s after a strike (5.5 dB on average) is not spread evenly. An unweighted comparison at velocity 93 gives 0.7 dB for MIDI 21–54, 4.0 dB for 57–90 and 23 dB for 93–108. In the top octave the recordings settle at a nearly constant level (MIDI 102: -23, -27 and -29 dB from 0.5 to 4.9 s), which strings would not do; it is taken for room sound and recording noise, which the plugin does not contain. At MIDI 57–63 the plugin's slow second stage of decay is too fast, which is an error of the model.
+
+#### Removal of revision 5, width, unison strings and aftersound
+
+On 2026-12-24 the owner asked to delete the old version. The waveguide engine, its profile data in `presets.json`, build options, diagnostics, tools, tests and stored evidence were removed. All 51 presets were bit-identical before and after the removal. The engine of this document is the only one.
+
+The owner then asked whether the piano sounds weaker than the recordings. Measured at 13 keys and velocity 93, before the changes:
+
+- **Level.** The plugin was 10–12 dB quieter, nearly the same for every key, velocity and time window. This is a gain difference: the recordings use almost full scale for one note, the plugin leaves room for chords. It was not changed.
+- **Width.** Below 1 kHz the side signal was 3–7 dB weaker than in the recordings against the middle signal; above it was equal. The recordings were made with two microphones, so this is taken to come from microphone position and room; that was not separated by measurement. Refitting the board's output weights would have cost 3.4 dB of partial level error. Instead a stage after the board delays the middle signal between about 200 Hz and 1.2 kHz by two all-pass paths of 0.2 and 0.5 ms, adds it to one side and subtracts it from the other. It is outside the mechanics.
+
+Mistuning and hammer share of each key's strings were one fixed pattern for all keys. They are now fitted per key (every third key from MIDI 36 to 93) with the native core, against decay, fluctuation and level of the first eight partials. Fluctuation was aimed at 65% of the recordings, 35% below MIDI 48, because the owner objected to undulation. At MIDI 57, 60 and 75 loss and coupling of the first four partials were fitted too, for a faster start and slower end of the decay. Partial strengths from MIDI 48 to 90 and the hammer speed per key were then corrected in the built plugin.
+
+| Against the recordings | Before | After |
+| :--- | ---: | ---: |
+| Side against middle, 60–150 / 150–400 / 400–1000 Hz (recordings -4.4 / -1.6 / -0.9 dB) | -7.3 / -8.6 / -6.3 dB | -2.8 / -3.2 / -2.2 dB |
+| Loudness from key to key, mean error in `grand-keybank-runtime` | not recorded | 0.5 dB |
+| Level error 0–0.5 / 0.5–1.5 / 2–4 s, K-weighted, all keys and velocities | 0.96 / 2.07 / 5.86 dB | 0.91 / 2.33 / 5.77 dB |
+| Level error 2–4 s, MIDI 57–90, velocity 93 | 4.1 dB | 2.4 dB |
+| Partial levels, 11 keys, two velocities | 1.36 dB | 1.45 dB |
+| Change of partials with touch | 0.98 dB | 1.16 dB |
+| Waver of partials (recordings 1.21 dB) | 0.35 dB | 0.22 dB |
+
+Not solved: the waver of single partials did not come closer to the recordings, and the level 0.5–1.5 s after the strike became slightly worse. MIDI 63 still starts to fade too slowly and ends too fast (+5 dB, then -6 dB). Above MIDI 93 the recordings settle at the level of room and noise, so the late level says nothing about the strings there. CPU use did not change (median 20% of the deadline, dense pedalled passage).
 
 #### Room sound
 

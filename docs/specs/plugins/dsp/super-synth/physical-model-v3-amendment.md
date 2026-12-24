@@ -10,11 +10,11 @@
 
 ## Purpose
 
-Define the mechanics, rates, note behavior and physical data of `concert_grand` (engine 9). This replaces the earlier reduced-mode proposal and the revision 5 waveguide mechanics. It claims no acoustic acceptance.
+Define the mechanics, rates, note behavior and physical data of `concert_grand` (engine 9). It is the only implementation of this engine; the earlier waveguide piano (revision 5) has been removed. It claims no acoustic acceptance.
 
 ## Scope
 
-Engine 9 only. The engine ID, Plugin ABI, 157 parameters and their ranges, preset identities, 32-voice polyphony and every other engine are unchanged. Archived revision 5 data and evidence are unchanged.
+Engine 9 only. The engine ID, Plugin ABI, 157 parameters and their ranges, preset identities, 32-voice polyphony and every other engine are unchanged.
 
 ## Normative requirements
 
@@ -25,6 +25,8 @@ Engine 9 only. The engine ID, Plugin ABI, 157 parameters and their ranges, prese
 - The board has 24 modes and couples to all strings through one reciprocal three-zone bridge. Fixed per-partial factors on this coupling and on the string loss, measured from recordings, stand for the board modes that are not modelled. String, board and hammer forces are solved together in each step.
 - The discrete system is passive. Longitudinal string motion and the knock of case and key bed only add to the output. Apart from hammer launch energy, no event or parameter change may raise stored energy by more than 2e-5 of the energy injected so far.
 - The piano's tuning is equal temperament with a flattened bass and a raised treble: -24 cents at MIDI 21, -21 at 24, -16 at 27, -12 at 30, -9 at 33, -8 at 36, -6 at 39, -4 at 42 0 from 48 to 60, +3 at 72, +5 at 78, +8 at 84, +13 at 90, +21 at 96, +28 at 102, +37 at 105 and +46 at 108, linear between these keys. Each key's coupled fundamental is within 0.1 cent of that pitch at the nominal inharmonicity.
+- The strings of one key are mistuned by at most 1.7 cents against each other and struck with unequal shares of the hammer force. Both are fitted to recordings every third key from MIDI 36 to 93; other keys use the nearest fitted key with the same number of strings. The strike-weighted mean mistuning is zero.
+- After the board, a stage for the two microphones adds the middle signal between about 200 Hz and 1.2 kHz, delayed by all-pass paths of 0.2 and 0.5 ms, to one side and subtracts it from the other. It widens the image without changing the timbre of the mono sum by more than 1.5 dB.
 - Radiation, hammer noise and output gains never feed back into the mechanics.
 
 ### Rates and capacity
@@ -60,11 +62,6 @@ Almost all engine-9 sound comes from the shared board. Per-note expression, enve
 - Values fitted to Salamander Grand Piano V3 describe the recorded sound, including microphones and room. They are not measurements of the instrument.
 - Launch speed is interpolated logarithmically over MIDI velocity. The points for velocities 1 and 127 are engineering extrapolations.
 - The fitted output is scaled by 0.38 to keep the earlier product loudness and leave headroom for chords.
-- The `engine_config` revision 5 blocks in `presets.json` are archived data. Engine 9 does not use them for its mechanics.
-
-## Revision 5 build
-
-`SORAOTO_SUPERSYNTH_GRAND_REVISION5=ON` builds the archived waveguide engine for reproducing old evidence. Diagnostics that observe that engine imply the option. Product builds must leave it off.
 
 ## Error and boundary behavior
 

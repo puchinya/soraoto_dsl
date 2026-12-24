@@ -1,6 +1,4 @@
 /* Every preset except the concert grand must keep rendering exactly the same samples.
-   The digests also hold for the plain per-sample code in the revision 5 build
-   (SORAOTO_SUPERSYNTH_GRAND_REVISION5); run this file against that build after changing voice_fast.h.
    Change them only when a sound change is intended. */
 "use strict";
 const path=require("path"),crypto=require("crypto");

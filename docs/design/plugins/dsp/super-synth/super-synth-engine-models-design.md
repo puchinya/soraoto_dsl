@@ -91,7 +91,7 @@ separate approved requirement before changing that model.
 
 `concert_grand` uses note-prepared snapshots for unison/stiffness and hammer hardness/noise, and a
 deferred commit boundary for shared soundboard size, as specified in
-[`super-synth-spec.md` §5](../../../../specs/plugins/dsp/super-synth/super-synth-spec.md#engine-9-parameter-timing).
+[v3 amendment](../../../../specs/plugins/dsp/super-synth/physical-model-v3-amendment.md#observable-behavior).
 This is a model-specific effective-time policy: parameter delivery, requested-value readback, and
 serialization stay unchanged. Engine 2 and the other model renderers keep their current behavior.
 

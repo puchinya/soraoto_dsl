@@ -113,6 +113,8 @@ static double kb_key_b(const KbKey *k) { const double *b = kb6_string_inharmonic
 static int kb_midi_key(double pitch) { int k = (int)__builtin_floor(pitch + .5) - 21; return k < 0 ? 0 : k > 87 ? 87 : k; }
 /* A piano's bass is tuned a little flat and its treble a little sharp, so that its stiff strings agree with each other. */
 static double kb_stretch(int m) { return kb_table(kb6_string_stretch_key, kb6_string_stretch_cents, 18, m, 0) / 100; }
+/* Row of the unison tables: the nearest measured key with the same number of strings (36, 39, ... 93; higher keys use the last). */
+static int kb_unison_row(int m) { int r = m < 48 ? (m < 45 ? (m - 35) / 3 : 3) : (m - 35) / 3; return r < 0 ? 0 : r > 19 ? 19 : r; }
 static double kb_f1(const KbKey *k, const KbString *s) { double m = k->pitch;
   return 440 * kb_exp(0.0577622650466621 * (m + kb_stretch(kb_midi_key(m) + 21) + k->tune + k->unison * s->detune / 100 - 69)); }
 /* number of partials below a cutoff: f1^2 n^2 (1 + B n^2) = fc^2 (1 + B) */
@@ -261,14 +263,14 @@ static void kb_clear(void) {
   kb_silence(); kb.matrix_dirty = 1; }
 static void kb_up_design(void);
 static void kb_init(double host_rate, int compensate) { kb_voice_init();
-  static const double off[3] = {0, .35, -.294}; /* cents */ int g = 0, ns = 0; double r = host_rate; kb.factor_log2 = 0; kb.compensate = compensate; kb.tune_next = KB_TUNE_STEPS; while (r >= 88200 && kb.factor_log2 < KB_STAGES - 2) { r *= .5; ++kb.factor_log2; }
+  int g = 0, ns = 0; double r = host_rate; kb.factor_log2 = 0; kb.compensate = compensate; kb.tune_next = KB_TUNE_STEPS; while (r >= 88200 && kb.factor_log2 < KB_STAGES - 2) { r *= .5; ++kb.factor_log2; }
   kb.fs = r; kb.fc = .45 * r < 20000 ? .45 * r : 20000; kb.cut_struck = kb.cut_free = kb.fc; kb.damping = 0; kb.sympathetic = 1; kb.inharmonicity = KB_B_REFERENCE; kb.unison = 1; kb.faults = 0; kb.gain = 1; kb.order = 0; kb.sweep = 0; kb.clock = 0; kb.flush = kb.flush_key = 0; kb.outer_max = 0;
   for (int i = 0; i < KB_KEYS; ++i) kb_k[i].tune = kb_k[i].decay = 0;
   for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) kb.Kz[a][b] = 0;
   for (int i = 0; i < KB_KEYS; ++i) { KbKey *k = &kb_k[i]; int m = i + 21; double x = i / 87.0; k->first = ns; k->lanes = m < 36 ? 1 : m < 48 ? 2 : 3; k->pitch = m; k->unison = kb.unison; k->inharmonicity = kb.inharmonicity; k->lift_k = k->lift_m = 0;
     k->w[0] = (float)(1 - kb_clamp(2 * x, 0, 1)); k->w[2] = (float)kb_clamp(2 * x - 1, 0, 1); k->w[1] = 1 - k->w[0] - k->w[2];
     double L = kb_table(kb6_string_length_key, kb6_string_length_m, 7, m, 1), Tn = kb_table(kb6_string_tension_key, kb6_string_tension_n, 6, m, 1), B = kb_key_b(k);
-    for (int l = 0; l < k->lanes; ++l) { KbString *s = &kb_s[ns++]; s->detune = off[l]; double f1 = kb_f1(k, s), c = 2 * L * f1, mu = Tn * (1 + B) / (c * c), ms = mu * L / 2, u = 0; int n = kb_count(f1, B, kb.fc);
+    for (int l = 0; l < k->lanes; ++l) { KbString *s = &kb_s[ns++]; s->detune = k->lanes < 2 ? 0 : kb6_string_unison_cents[kb_unison_row(m)][l]; double f1 = kb_f1(k, s), c = 2 * L * f1, mu = Tn * (1 + B) / (c * c), ms = mu * L / 2, u = 0; int n = kb_count(f1, B, kb.fc);
       for (int j = n; j > 0; --j) u += 1.0 / ((double)j * j);
       double M = mu * L / 3 - ms * 4 / (KB_PI * KB_PI) * u, e = KB_PI * kb.fc / kb.fs; if (M < 0) M = 0;
       s->Mres = M * e * kb_cos(e) / kb_sin(e); s->mdt = (float)(ms * kb.fs); s->g0 = g; s->cap = (int)(kb_count(f1 * .97, 0, kb.fc) + 3) / 4; if (g + s->cap > KB_GROUPS) s->cap = KB_GROUPS - g; g += s->cap; s->live = 0;
@@ -297,7 +299,7 @@ static void kb_contact_begin(KbContact *c, int key, int sub, double mass, double
   KbKey *k = &kb_k[key]; int j = 0; float is = 1.f / sub, h = (float)(1 / (kb.fs * sub)); c->key = key; c->sub = sub; c->on = 1; c->order = ++kb.order; c->hv = (float)velocity; c->hd = 0; c->hm = (float)mass; c->K = (float)K; c->p = (float)p; c->loss = (float)loss; c->h = h;
   kb4 Sy[KB_SUBMAX] = {{0}}, W[KB_SUBMAX] = {{0}}, Rf[KB_SUBMAX] = {{0}}, Ry = {0};
   for (int i = k->first; i < k->first + k->lanes; ++i) { KbString *s = &kb_s[i]; KbLaw a = kb_law(k, s); int lane = i - k->first; static const double so[3] = {0, 1, -.82};
-    double uni = kb_clamp((key - 8) / 43.0, 0, 1), xh = kb_table(kb6_hammer_strike_key, kb6_hammer_strike_position, 5, key + 21, 0) * (1 + (.0157 + .0464 * uni) * so[lane]); static const float share[3] = {1, .4f, 1.6f}; /* a triple is struck unevenly, which keeps its aftersound */ float sh = (k->lanes < 3 ? 1 : share[lane]) / k->lanes, m = s->mdt / (float)kb.fs;
+    double uni = kb_clamp((key - 8) / 43.0, 0, 1), xh = kb_table(kb6_hammer_strike_key, kb6_hammer_strike_position, 5, key + 21, 0) * (1 + (.0157 + .0464 * uni) * so[lane]); /* strings of one key are struck unevenly, which keeps the aftersound */ float sh = k->lanes < 2 ? 1 : (float)kb6_string_unison_strike[kb_unison_row(key + 21)][lane] / k->lanes, m = s->mdt / (float)kb.fs;
     for (int g = 0; g < s->live; ++g, ++j) { int d = s->g0 + g; KbPart P = kb_part(g, &a); kbi on = P.n <= (float)s->n; kb4 xc = kb_sel(on, P.x, kb_all(.1f)), x = xc * is;
       double ph[4]; for (int l = 0; l < 4; ++l) { double t = (4 * g + l + 1) * xh; t -= 2 * __builtin_floor(.5 * t + .5); ph[l] = t; }
       kb4 th = {(float)ph[0], (float)ph[1], (float)ph[2], (float)ph[3]}; th = kb_sel(th > .5f, 1 - th, kb_sel(th < -.5f, -1 - th, th));

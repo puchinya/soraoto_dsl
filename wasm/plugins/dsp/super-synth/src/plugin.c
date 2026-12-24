@@ -1,28 +1,8 @@
 #ifdef __wasm_simd128__
 #include <wasm_simd128.h>
 #endif
-#include "grand_loss_math.h"
-#include "grand_contact_math.h"
-#include "grand_bridge_termination_math.h"
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-#include "grand_acoustic_capture.h"
-#endif
-/* Engine 9 is the key-owned modal piano (physical model v3, revision 6 data). The revision 5
-   waveguide engine stays buildable only so its archived evidence and diagnostics can be reproduced. */
-#if defined(SORAOTO_SUPERSYNTH_GRAND_REVISION5)||defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)||defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS) \
-  ||defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)||defined(SORAOTO_SUPERSYNTH_CONTACT_LOSS_DIAGNOSTICS) \
-  ||defined(SORAOTO_SUPERSYNTH_TREBLE_HARDNESS_DIAGNOSTICS)
-#define GRAND_KEYBANK 0
-#else
-#define GRAND_KEYBANK 1
+/* Engine 9 is the key-owned modal piano (physical model v3, revision 6 data). */
 #include "grand_keybank.h"
-#endif
-
-#if defined(__wasm_simd128__) && !defined(SORAOTO_FORCE_SCALAR_GRAND)
-#define SORAOTO_GRAND_SIMD 1
-#else
-#define SORAOTO_GRAND_SIMD 0
-#endif
 
 /*
  * SuperSynth v9 reference DSP for soraotoDSL.
@@ -47,110 +27,8 @@
 #define WT_SIZE 1024
 #define CHORUS_SIZE 4096
 #define MAX_WG_DELAY 8192
-#define GRAND_SEG_MAX 4096
-#define GRAND_SB_MODES 24
-#define GRAND_SIMD_LANES 4
-#define GRAND_SB_GROUPS (GRAND_SB_MODES / GRAND_SIMD_LANES)
-#define GRAND_SYMP_KEYS 88
-#define GRAND_SYMP_MODES_PER_KEY 2
-#define GRAND_SYMP_GROUPS ((GRAND_SYMP_KEYS / GRAND_SIMD_LANES) * GRAND_SYMP_MODES_PER_KEY)
-#define GRAND_LONG_MODES 2
-#define GRAND_REFERENCE_PITCH_COUNT 30
-#define GRAND_LONG_REFERENCE_PITCH_COUNT 9
 #define HB_TAPS 31
 #define PARAM_COUNT 157
-
-typedef struct {
-  float force_scale,initial_velocity_base,initial_velocity_velocity_scale;
-  float initial_velocity_hardness_base,initial_velocity_hardness_scale;
-  float velocity_hardness_amount;
-  float velocity_launch_scale_low,velocity_launch_scale_mid,velocity_hardness_scale_bass;
-  float velocity_hardness_scale_treble;
-  float compression_scale,compression_max_normalized;
-  float stiffness_soft,stiffness_hard,felt_exponent_soft,felt_exponent_hard;
-  float contact_loss_soft,contact_loss_hard,contact_loss_min,contact_loss_max;
-  float mass_soft,mass_hard,noise_filter_base,noise_filter_hardness_scale;
-  float noise_gain_base,noise_gain_hardness_scale,radiation_transient_gain;
-} GrandHammerConfig;
-typedef struct {
-  float lowpass_base,lowpass_damping_coefficient,lowpass_key_coefficient;
-  float high_frequency_loss_base,high_frequency_loss_damping_coefficient;
-  float high_frequency_loss_key_coefficient,high_frequency_loss_wound_coefficient;
-  float reflection_loss_base,key_loss_base,key_loss_coefficient;
-  float damping_base,damping_coefficient,reference_loss_multiplier;
-  float passive_min,passive_max,dispersion_multiplier;
-} GrandAgraffeConfig;
-typedef struct {
-  float lowpass_base,lowpass_damping_coefficient,lowpass_key_coefficient;
-  float high_frequency_loss_base,high_frequency_loss_damping_coefficient;
-  float high_frequency_loss_key_coefficient,high_frequency_loss_wound_coefficient;
-  float reflection_loss_base,key_loss_base,key_loss_coefficient;
-  float damping_base,damping_coefficient,release_loss_multiplier,reference_loss_multiplier;
-  float passive_min,passive_max,dispersion_multiplier;
-} GrandBridgeTerminationConfig;
-typedef struct {
-  float strike_position_bass,strike_position_treble;
-  float unison_activation_start_midi,unison_activation_width_midi;
-  float one_to_two_string_midi,two_to_three_string_midi;
-  float unison_detune_base_cents,unison_detune_amount,unison_detune_key_base,unison_detune_key_scale;
-  float unison_offsets[3],strike_offsets[3],strike_offset_base,strike_offset_unison_scale;
-  float strike_position_min,strike_position_max,characteristic_impedance[3],geometric_phase_delay_samples;
-  float wound_reference_midi,wound_transition_width_midi;
-  float reference_pitches[GRAND_REFERENCE_PITCH_COUNT],inharmonicity_b[GRAND_REFERENCE_PITCH_COUNT];
-  float reference_loss_base,reference_loss_register_start,reference_loss_register_width;
-  float decay_reference_midi;
-  float release_loss_base,release_loss_damping_scale,release_loss_key_scale;
-  float dispersion_base,dispersion_inharmonicity_base,dispersion_inharmonicity_key_scale;
-  GrandAgraffeConfig agraffe;
-  GrandBridgeTerminationConfig bridge_termination;
-} GrandStringConfig;
-typedef struct {
-  float impedance_bass,impedance_treble;
-  float radiation_diff_base_bass,radiation_diff_base_treble;
-  float radiation_diff_velocity2,radiation_diff_key_velocity3;
-} GrandBridgeConfig;
-typedef struct {
-  float bass_to_tenor_start,bass_to_tenor_end,tenor_to_treble_start,tenor_to_treble_end;
-  float low_bass_gate_start,low_bass_gate_end;
-} GrandZoneConfig;
-typedef struct {
-  float size_scale_min,size_scale_max;
-  float mode_frequency_hz[GRAND_SB_MODES],mode_q[GRAND_SB_MODES];
-  float mode_gain[GRAND_SB_MODES],mode_pan[GRAND_SB_MODES];
-  float mode_zone_b[GRAND_SB_MODES],mode_zone_m[GRAND_SB_MODES],mode_zone_t[GRAND_SB_MODES];
-  float mode_feedback_b[GRAND_SB_MODES],mode_feedback_m[GRAND_SB_MODES],mode_feedback_t[GRAND_SB_MODES];
-  float zone_pan[3],residual_alpha[3],residual_gain[3],feedback_scale[3];
-  float radiation_scale,excitation_pan_mode_weight,excitation_pan_zone_weight;
-  float excitation_pan_slew_per_second,excitation_pan_slew_min,excitation_pan_slew_max,spatial_pan_limit;
-} GrandSoundboardConfig;
-typedef struct {
-  float excitation_gain,return_gain,q_undamped[2],q_damped[2],gain_undamped[2],gain_damped[2];
-  float second_mode_ratio,second_mode_inharmonicity_scale,idle_energy_threshold;
-} GrandSympatheticConfig;
-typedef struct {
-  float full_strength_until_midi,fade_out_until_midi,energy_dc_alpha;
-  float reference_pitches[GRAND_LONG_REFERENCE_PITCH_COUNT];
-  float frequency_hz[GRAND_LONG_REFERENCE_PITCH_COUNT][GRAND_LONG_MODES];
-  float q[GRAND_LONG_REFERENCE_PITCH_COUNT][GRAND_LONG_MODES];
-  float gain[GRAND_LONG_REFERENCE_PITCH_COUNT][GRAND_LONG_MODES];
-} GrandLongitudinalConfig;
-typedef struct {
-  float dry_transverse_gain,dry_bridge_gain,dry_longitudinal_gain,contact_transient_gain,voice_side_scale;
-} GrandRadiationConfig;
-typedef struct { float output_gain_base,output_gain_velocity_scale; } GrandVelocityConfig;
-typedef struct {
-  GrandHammerConfig hammer;
-  GrandStringConfig string;
-  GrandBridgeConfig bridge;
-  GrandZoneConfig zones;
-  GrandSoundboardConfig soundboard;
-  GrandSympatheticConfig sympathetic;
-  GrandLongitudinalConfig longitudinal;
-  GrandRadiationConfig radiation;
-  GrandVelocityConfig velocity;
-} GrandEngineConfig;
-
-#include "generated/super-synth_grand_profiles.h"
 
 /* v8 parameter indices. Descriptor IDs are index + 1. */
 #define P_ENGINE 53
@@ -258,16 +136,10 @@ typedef struct {
 #define P_ADAPTIVE_QUALITY 155
 #define P_CPU_BUDGET 156
 
-
 static int g_sr = 48000;
 static unsigned int g_noise = 0x7f4a7c15u;
 static float g_wt[WT_FRAMES][WT_MIPS][WT_SIZE];
 static float g_params[PARAM_COUNT];
-static GrandEngineConfig g_grand_config;
-static uint32_t g_grand_preset_id=SORAOTO_GRAND_DEFAULT_PRESET_ID;
-#if defined(SORAOTO_SUPERSYNTH_CONTACT_LOSS_DIAGNOSTICS)
-static float g_contact_loss_diagnostic_alpha=1.0f;
-#endif
 static float g_cutoff_smooth = 7200.0f;
 static float g_master_smooth = 0.12f;
 static float g_lfo1_phase = 0.0f;
@@ -278,29 +150,6 @@ static float g_chorus_r[CHORUS_SIZE];
 static int g_chorus_pos = 0;
 static float g_noise_lp = 0.0f;
 static float g_waveguide[MAX_VOICES][MAX_WG_DELAY];
-/* Grand-piano v9 string topology.  Each unison string has four one-way
-   traveling-wave segments around the physical hammer junction:
-     hammer -> agraffe, agraffe -> hammer, hammer -> bridge, bridge -> hammer.
-   This makes strike position an actual propagation distance instead of a
-   spectral post-filter, and exposes the bridge-arrival wave to the soundboard. */
-static float g_grand_h2a[3][MAX_VOICES][GRAND_SEG_MAX];
-static float g_grand_a2h[3][MAX_VOICES][GRAND_SEG_MAX];
-static float g_grand_h2b[3][MAX_VOICES][GRAND_SEG_MAX];
-static float g_grand_b2h[3][MAX_VOICES][GRAND_SEG_MAX];
-
-/* Distributed bridge/soundboard: bass, tenor and treble bridge zones feed a
-   dense low-Q modal radiation field.  Feedback is returned per bridge zone,
-   so active strings interact through the same physical body. */
-static float g_grand_sb_ic1[GRAND_SB_MODES],g_grand_sb_ic2[GRAND_SB_MODES];
-static float g_grand_sb_g[GRAND_SB_MODES] __attribute__((aligned(16)));
-static float g_grand_sb_a1[GRAND_SB_MODES] __attribute__((aligned(16)));
-static int g_grand_sb_cache_dirty=1;
-static int g_grand_sb_cache_rate=0;
-static float g_grand_effective_board_size=0.65f;
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-static unsigned int g_grand_lifecycle_shared_clear_count=0;
-static unsigned int g_grand_lifecycle_board_commit_count=0;
-#endif
 static unsigned int g_active_voice_mask=0;
 #if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
 enum {
@@ -355,152 +204,7 @@ unsigned int soraoto_supersynth_active_voice_count(void){
   return count;
 }
 #endif
-static int g_grand_symp_mask_dirty=1;
-static int g_grand_symp_cache_dirty=1;
-static int g_grand_symp_clear_pending=1;
-static int g_grand_symp_was_enabled=0;
-static int g_grand_symp_cache_rate=0;
-typedef struct __attribute__((aligned(16))) {
-  float g[4],a1[4],g_damped[4],a1_damped[4];
-  float gain[4],gain_damped[4],ic1[4],ic2[4],undamped[4];
-  float g_active[4],a1_active[4],gain_active[4];
-  float zone_b[4],zone_m[4],zone_t[4];
-  unsigned int active_lanes;
-  float state_energy;
-} GrandSympGroup;
-static GrandSympGroup g_grand_symp_groups[GRAND_SYMP_GROUPS];
-static float g_grand_symp_return_prev[3]={0.0f,0.0f,0.0f};
-static float g_grand_symp_return_next[3]={0.0f,0.0f,0.0f};
-static float g_grand_board_drive[3]={0.0f,0.0f,0.0f};
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-enum {
-  SB_DIAG_BRIDGE_B=0,SB_DIAG_BRIDGE_M=1,SB_DIAG_BRIDGE_T=2,
-  SB_DIAG_BOARD_B=3,SB_DIAG_BOARD_M=4,SB_DIAG_BOARD_T=5,
-  SB_DIAG_MODAL_L=6,SB_DIAG_MODAL_R=7,SB_DIAG_RESIDUAL_L=8,SB_DIAG_RESIDUAL_R=9,
-  SB_DIAG_PRE_RADIATION_L=10,SB_DIAG_PRE_RADIATION_R=11,
-  SB_DIAG_POST_RADIATION_L=12,SB_DIAG_POST_RADIATION_R=13,
-  SB_DIAG_DRY_TRANSVERSE=14,SB_DIAG_DRY_BRIDGE=15,SB_DIAG_DRY_CONTACT=16,
-  SB_DIAG_DRY_LONGITUDINAL=17,SB_DIAG_DRY_MIX=18,
-  SB_DIAG_LONGITUDINAL_BRIDGE_DRIVE=19,SB_DIAG_COUNT=20
-};
-/* Test-build-only one-path dry-radiation ablations. These bits do not exist in
-   production builds and are intentionally limited to the final dry mix. */
-enum {
-  GRAND_DIAG_ABLATE_DRY_TRANSVERSE=1u,
-  GRAND_DIAG_ABLATE_DRY_BRIDGE=2u,
-  GRAND_DIAG_ABLATE_DRY_CONTACT=4u,
-  GRAND_DIAG_ABLATE_DRY_LONGITUDINAL=8u
-};
-static unsigned int g_grand_diag_ablation_mask=0u;
-enum {
-  GRAND_CONTACT_DIAG_STRING_REFLECTED=7,
-  GRAND_CONTACT_DIAG_STRING_COUNT=0,
-  GRAND_CONTACT_DIAG_FORCE=1,
-  GRAND_CONTACT_DIAG_ACTIVE=2,
-  GRAND_CONTACT_DIAG_INCIDENT_VELOCITY=3,
-  GRAND_CONTACT_DIAG_IMPEDANCE_SUM=4,
-  GRAND_CONTACT_DIAG_PORT_VELOCITY=5,
-  GRAND_CONTACT_DIAG_BRIDGE_VELOCITY=6,
-  GRAND_CONTACT_DIAG_BRIDGE_FORCE=7,
-  GRAND_CONTACT_DIAG_BOARD_VELOCITY=8,
-  GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE=9,
-  GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE_SUM=10,
-  GRAND_CONTACT_DIAG_BRIDGE_NORMALIZED_MOBILITY=11,
-  GRAND_CONTACT_DIAG_STRING_BASE=16,
-  GRAND_CONTACT_DIAG_STRING_STRIDE=8,
-  GRAND_CONTACT_DIAG_FIELD_COUNT=40,
-  GRAND_CONTACT_TRACE_CAPACITY=256,
-  GRAND_CONTACT_TRACE_FIELD_COUNT=10,
-  GRAND_CONTACT_TRACE_STRING_COUNT=0,
-  GRAND_CONTACT_TRACE_INCIDENT_BASE=1,
-  GRAND_CONTACT_TRACE_REFLECTED_BASE=4,
-  GRAND_CONTACT_TRACE_BRIDGE_VELOCITY=7,
-  GRAND_CONTACT_TRACE_BRIDGE_FORCE=8,
-  GRAND_CONTACT_TRACE_BOARD_VELOCITY=9
-};
-static float g_grand_contact_diag[GRAND_CONTACT_DIAG_FIELD_COUNT]={0.0f};
-static float g_grand_contact_trace[GRAND_CONTACT_TRACE_CAPACITY][GRAND_CONTACT_TRACE_FIELD_COUNT];
-static unsigned int g_grand_contact_trace_count=0;
-static void grand_contact_diag_clear(void){
-  for(unsigned int i=0;i<GRAND_CONTACT_DIAG_FIELD_COUNT;i++)g_grand_contact_diag[i]=0.0f;
-}
-void soraoto_supersynth_grand_contact_trace_reset(void){g_grand_contact_trace_count=0;}
-unsigned int soraoto_supersynth_grand_contact_trace_count(void){return g_grand_contact_trace_count;}
-float soraoto_supersynth_grand_contact_trace_value(unsigned int frame,unsigned int field){
-return frame<g_grand_contact_trace_count&&field<GRAND_CONTACT_TRACE_FIELD_COUNT?
-  g_grand_contact_trace[frame][field]:-1.0f;
-}
-static void grand_contact_trace_record(int count,const float at_b[3],
-    const float reflected[3],float bridge_velocity,float bridge_force,
-    float board_velocity){
-if(g_grand_contact_trace_count>=GRAND_CONTACT_TRACE_CAPACITY)return;
-float* row=g_grand_contact_trace[g_grand_contact_trace_count++];
-row[GRAND_CONTACT_TRACE_STRING_COUNT]=(float)count;
-for(int st=0;st<3;st++){
-  row[GRAND_CONTACT_TRACE_INCIDENT_BASE+st]=st<count?at_b[st]:0.0f;
-  row[GRAND_CONTACT_TRACE_REFLECTED_BASE+st]=st<count?reflected[st]:0.0f;
-}
-row[GRAND_CONTACT_TRACE_BRIDGE_VELOCITY]=bridge_velocity;
-row[GRAND_CONTACT_TRACE_BRIDGE_FORCE]=bridge_force;
-row[GRAND_CONTACT_TRACE_BOARD_VELOCITY]=board_velocity;
-}
-#if defined(SORAOTO_SUPERSYNTH_TREBLE_HARDNESS_DIAGNOSTICS)
-static float g_treble_hardness_diagnostic_scale=1.0f;
-#endif
-void soraoto_supersynth_diagnostic_set_ablation_mask(unsigned int mask){
-  g_grand_diag_ablation_mask=mask&15u;
-}
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-enum {
-  STAGE2M_EFFECTIVE_HARDNESS=0,STAGE2M_INITIAL_HAMMER_VELOCITY=1,
-  STAGE2M_CONTACT_DURATION_SAMPLES=2,STAGE2M_PEAK_FORCE=3,
-  STAGE2M_MAX_COMPRESSION=4,STAGE2M_POST_CONTACT_TRANSVERSE_ENERGY=5,
-  STAGE2M_HAMMER_DIAG_COUNT=6
-};
-static unsigned int g_stage2m_factor_mask=7u;
-static float g_stage2m_hammer_diag[STAGE2M_HAMMER_DIAG_COUNT]={0};
-#endif
-#if defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)
-enum {
-  PHYSICAL_IDENTIFICATION_LAUNCH_VELOCITY=0,
-  PHYSICAL_IDENTIFICATION_EFFECTIVE_HARDNESS=1,
-  PHYSICAL_IDENTIFICATION_PEAK_FORCE=2,
-  PHYSICAL_IDENTIFICATION_MAX_COMPRESSION=3,
-  PHYSICAL_IDENTIFICATION_MAX_BRIDGE_FORCE=4,
-  PHYSICAL_IDENTIFICATION_MAX_TRANSVERSE=5,
-  PHYSICAL_IDENTIFICATION_OBSERVATION_COUNT=6
-};
-static float g_physical_identification_observations[PHYSICAL_IDENTIFICATION_OBSERVATION_COUNT]={0};
-#endif
-#if defined(SORAOTO_SUPERSYNTH_STAGE3E_DIAGNOSTICS)
-static float g_stage3e_velocity_launch_scale_low=1.0f;
-static float g_stage3e_velocity_launch_scale_mid=1.0f;
-static float g_stage3e_velocity_hardness_scale_bass=1.0f;
-#endif
-#if defined(SORAOTO_SUPERSYNTH_STAGE3B_DIAGNOSTICS)
-static unsigned int g_stage3b_variant_mask=0u;
-#endif
-#if defined(SORAOTO_SUPERSYNTH_STAGE3C_DIAGNOSTICS)
-static unsigned int g_stage3c_variant_mask=0u;
-#endif
-static float g_sb_diag_sum_sq[SB_DIAG_COUNT]={0};
-static float g_sb_diag_peak[SB_DIAG_COUNT]={0};
-static unsigned int g_sb_diag_frames=0;
-static void grand_soundboard_diag_record(unsigned int index,float value){
-  if(index>=SB_DIAG_COUNT)return;
-  g_sb_diag_sum_sq[index]+=value*value;
-  float magnitude=value<0.0f?-value:value;
-  if(magnitude>g_sb_diag_peak[index])g_sb_diag_peak[index]=magnitude;
-}
-#endif
-static float g_grand_board_feedback[3]={0.0f,0.0f,0.0f};
-static float g_grand_board_broad[3]={0.0f,0.0f,0.0f};
-static float g_grand_board_excitation_pan=0.0f;
-typedef struct { float z[HB_TAPS]; int pos; } HalfbandState;
-static HalfbandState g_hb1_l,g_hb1_r,g_hb2_l,g_hb2_r;
-#if GRAND_KEYBANK
 static void hb_clear(void);
-#endif
 static const float g_hb[HB_TAPS]={
  -0.00210427764f,0.00000193441f,0.00464657820f,-0.00000073722f,-0.00942193859f,0.00000287440f,0.01720493230f,-0.00000203912f,
  -0.02977845220f,0.00000516903f,0.05152179480f,-0.00000413558f,-0.09841637850f,0.00000478497f,0.31567875700f,0.49999566700f,
@@ -597,34 +301,6 @@ static int mip_for_freq(float freq){
   return WT_MIPS-1;
 }
 
-static float wt_lookup(float phase,float pos,float freq,float warp,float pulse_width){
-  phase=wrap01(phase);
-  /* PWM-style phase remap is strongest around the square/pulse frames. */
-  float frame_pos=clampf(pos,0.0f,1.0f)*(float)(WT_FRAMES-1);
-  float pulse_weight=1.0f-clampf(absf(frame_pos-3.5f)/1.5f,0.0f,1.0f);
-  if(pulse_weight>0.0001f){
-    float pw=clampf(pulse_width,0.05f,0.95f);
-    float remapped=phase<pw ? (phase/pw)*0.5f : 0.5f+((phase-pw)/(1.0f-pw))*0.5f;
-    phase=lerpf(phase,remapped,pulse_weight);
-  }
-  if(warp>0.0001f){
-    phase=wrap01(phase + fast_sine(phase)*warp*0.115f);
-  }
-  pos=clampf(pos,0.0f,1.0f)*(float)(WT_FRAMES-1);
-  int f0=(int)pos;
-  int f1=f0<WT_FRAMES-1?f0+1:f0;
-  float ft=pos-(float)f0;
-  int mip=mip_for_freq(freq);
-  float idx=phase*(float)WT_SIZE;
-  int i0=(int)idx;
-  if(i0>=WT_SIZE)i0=0;
-  int i1=i0+1; if(i1>=WT_SIZE)i1=0;
-  float it=idx-(float)i0;
-  float a0=lerpf(g_wt[f0][mip][i0],g_wt[f0][mip][i1],it);
-  float a1=lerpf(g_wt[f1][mip][i0],g_wt[f1][mip][i1],it);
-  return lerpf(a0,a1,ft);
-}
-
 typedef struct {
   int active;
   int engine_model;
@@ -682,28 +358,6 @@ typedef struct {
   float form2_ic2;
   int wg_pos;
   int wg_len;
-  int grand_a_pos[3];
-  int grand_a_len[3];
-  float grand_a_frac[3];
-  int grand_b_pos[3];
-  int grand_b_len[3];
-  float grand_b_frac[3];
-  float grand_agraffe_lp[3];
-  float grand_bridge_lp[3];
-  float grand_disp_a[3];
-  float grand_disp_b[3];
-  /* Unity-magnitude fractional-delay states for the four traveling directions.
-     Linear interpolation was stable but acted as an unintended HF loss on
-     every round trip. */
-  float grand_fd_a2h_x[3],grand_fd_a2h_y[3];
-  float grand_fd_h2a_x[3],grand_fd_h2a_y[3];
-  float grand_fd_b2h_x[3],grand_fd_b2h_y[3];
-  float grand_fd_h2b_x[3],grand_fd_h2b_y[3];
-  float grand_bridge_radiation_prev;
-  float grand_string_prepared_pitch;
-  float grand_agraffe_held_gain;
-  float grand_bridge_held_gain;
-  float grand_bridge_released_gain;
   float lfo1_phase;
   float lfo2_phase;
   float drift_phase;
@@ -711,22 +365,7 @@ typedef struct {
   float res2;
   float physical_prev;
   float physical_aux;
-  float grand_hammer_velocity;
-  float grand_hammer_compression;
-  float grand_hammer_force;
-  float grand_hammer_force_prev;
-  float grand_hammer_felt_hardness;
-  float grand_hammer_hardness_snapshot;
   float grand_hammer_noise_snapshot;
-  float grand_unison_snapshot;
-  float grand_inharmonicity_snapshot;
-  int grand_hammer_contact;
-  float grand_long_ic1[GRAND_LONG_MODES];
-  float grand_long_ic2[GRAND_LONG_MODES];
-  float grand_long_g[GRAND_LONG_MODES];
-  float grand_long_a1[GRAND_LONG_MODES];
-  float grand_long_gain[GRAND_LONG_MODES];
-  float grand_long_ac_lp;
   /* De-click state for voice stealing.  When all 32 voices are busy, keep
      the stolen voice's final contribution and crossfade it into the new
      voice instead of hard-resetting the waveform at the note boundary. */
@@ -750,294 +389,8 @@ typedef struct { int down; int id; float pitch; float velocity; unsigned int ord
 static HeldNote g_held[MAX_VOICES];
 static unsigned int g_note_order=1;
 
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-/* Test-only snapshots of the actual engine-9 junction path. These exports are
-   absent from production WASM and do not participate in DSP calculations. */
-int soraoto_supersynth_grand_contact_voice_index_for_note(int note_id){
-  for(int i=0;i<MAX_VOICES;i++)
-    if(g_voices[i].active&&g_voices[i].id==note_id)return i;
-  return -1;
-}
-float soraoto_supersynth_grand_contact_voice_value(unsigned int voice_index,
-                                                   unsigned int field){
-  if(voice_index>=MAX_VOICES)return -1.0f;
-  const Voice* q=&g_voices[voice_index];
-  switch(field){
-    case 0:return (float)q->active;
-    case 1:return (float)q->id;
-    case 2:return (float)q->grand_hammer_contact;
-    case 3:return q->grand_hammer_compression;
-    case 4:return q->grand_hammer_velocity;
-    case 5:return q->grand_hammer_force;
-    case 6:return q->grand_hammer_felt_hardness;
-    case 7:return q->grand_hammer_hardness_snapshot;
-    case 8:return q->grand_hammer_noise_snapshot;
-    case 9:return q->grand_unison_snapshot;
-    case 10:return q->grand_inharmonicity_snapshot;
-    case 11:return (float)q->grand_a_len[0];
-    default:return -1.0f;
-  }
-}
-float soraoto_supersynth_grand_contact_diagnostic(unsigned int field){
-  return field<GRAND_CONTACT_DIAG_FIELD_COUNT?g_grand_contact_diag[field]:-1.0f;
-}
-#endif
-
-static void grand_reset_invalid_contact(Voice* q){
-  q->grand_hammer_velocity=q->grand_hammer_compression=0.0f;
-  q->grand_hammer_force=q->grand_hammer_force_prev=0.0f;
-  q->grand_hammer_felt_hardness=0.0f;
-  q->grand_hammer_contact=0;
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-  supersynth_guard_record(SUPERSYNTH_GUARD_INVALID_CONTACT,0.0f);
-#endif
-}
-
-static inline int grand_contact_float_finite(float value){
-  return value==value&&value<=3.402823466e+38f&&value>=-3.402823466e+38f;
-}
-
 static float resonator_g(float normalized);
-#if SORAOTO_GRAND_SIMD
-static float grand_hsum_f32x4(v128_t v);
-#endif
-static void grand_update_board_cache(float rate);
-static void grand_update_symp_cache(float rate);
-static void grand_refresh_string_loss_cache(Voice* q);
-static void grand_clear_sympathetic_state(void);
-static void grand_clear_shared_board_state(void);
-static int grand_any_voice_active(void);
-static float grand_internal_rate(void);
-static void grand_commit_board_size(float rate,int shared_state_already_clear);
-static void grand_prepare_longitudinal(Voice* q,float pitch);
-static void grand_sympathetic_step(const float drive[3],float rate);
-
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-static void grand_acoustic_capture_finish_contact(GrandAcousticContactFrame* frame,
-                                                  const Voice* q){
-  frame->active_after=(uint32_t)(q->grand_hammer_contact!=0);
-  frame->force=q->grand_hammer_force;
-  frame->compression_after=q->grand_hammer_compression;
-  frame->hammer_velocity_after=q->grand_hammer_velocity;
-  frame->frozen_hardness=q->grand_hammer_felt_hardness;
-  frame->guard_hits=g_supersynth_guard_hits;
-  grand_acoustic_capture_record_contact(frame);
-}
-
-static void grand_acoustic_capture_contact_lanes(
-    GrandAcousticContactFrame* frame,int count,const float* contact_impedance,
-    const float* bridge_impedance,const float* in_a,const float* in_b,
-    const float* out_a,const float* out_b,const float* at_b,
-    const float* reflected,const float* ret_b){
-  for(int st=0;st<count&&st<(int)GRAND_ACOUSTIC_CAPTURE_MAX_CONTACT_LANES;st++){
-    frame->active_lanes|=1u<<(uint32_t)st;
-    frame->lane[st][0]=contact_impedance[st];
-    frame->lane[st][1]=bridge_impedance[st];
-    frame->lane[st][2]=in_a[st];
-    frame->lane[st][3]=in_b[st];
-    frame->lane[st][4]=out_a[st];
-    frame->lane[st][5]=out_b[st];
-    frame->lane[st][6]=at_b[st];
-    frame->lane[st][7]=reflected[st];
-    frame->lane[st][8]=ret_b[st];
-  }
-  frame->string_count=(uint32_t)count;
-}
-
-uint32_t soraoto_supersynth_acoustic_capture_tap_count(uint32_t tap){
-  return tap<GRAND_ACOUSTIC_TAP_COUNT?g_grand_acoustic_capture_trace.tap_count[tap]:0u;
-}
-void soraoto_supersynth_acoustic_capture_begin_block(uint32_t host_frames){
-  grand_acoustic_capture_begin_block(0u);
-  if(host_frames>GRAND_ACOUSTIC_CAPTURE_HOST_CAPACITY||
-     host_frames*2u>GRAND_ACOUSTIC_CAPTURE_INTERNAL_CAPACITY)
-    g_grand_acoustic_capture_trace.overflow_count++;
-}
-float soraoto_supersynth_acoustic_capture_tap_value(uint32_t tap,uint32_t frame,
-                                                    uint32_t channel){
-  if(tap>=GRAND_ACOUSTIC_TAP_COUNT||
-     channel>=grand_acoustic_tap_channels(tap)||
-     frame>=g_grand_acoustic_capture_trace.tap_count[tap])return 0.0f;
-  return g_grand_acoustic_capture_trace.taps[tap][frame][channel];
-}
-uint32_t soraoto_supersynth_acoustic_capture_contact_count(void){
-  return g_grand_acoustic_capture_trace.contact_count;
-}
-float soraoto_supersynth_acoustic_capture_contact_value(uint32_t frame,
-                                                        uint32_t field){
-  if(frame>=g_grand_acoustic_capture_trace.contact_count||
-     field>=GRAND_ACOUSTIC_CONTACT_FIELD_COUNT)return 0.0f;
-  const GrandAcousticContactFrame* row=&g_grand_acoustic_capture_trace.contacts[frame];
-  switch(field){
-    case GRAND_ACOUSTIC_CONTACT_FIELD_SAMPLE_INDEX:return (float)row->sample_index;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_NOTE_ID:return (float)row->note_id;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_ACTIVE_BEFORE:return (float)row->active_before;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_ACTIVE_AFTER:return (float)row->active_after;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_ACTIVE_LANES:return (float)row->active_lanes;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_STRING_COUNT:return (float)row->string_count;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_VALID_MASK:return (float)row->valid_mask;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_GUARD_HITS:return (float)row->guard_hits;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_FORCE:return row->force;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_COMPRESSION_BEFORE:return row->compression_before;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_COMPRESSION_AFTER:return row->compression_after;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_HAMMER_VELOCITY_BEFORE:return row->hammer_velocity_before;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_HAMMER_VELOCITY_AFTER:return row->hammer_velocity_after;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_INCIDENT_VELOCITY:return row->incident_velocity;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_RELATIVE_VELOCITY:return row->relative_velocity;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_IMPEDANCE_SUM:return row->impedance_sum;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_ELASTIC_FORCE:return row->elastic_force;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_ENERGY_RESIDUAL:return row->energy_residual;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_FROZEN_HARDNESS:return row->frozen_hardness;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_BRIDGE_VELOCITY:return row->bridge_velocity;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_BRIDGE_FORCE:return row->bridge_force;
-    case GRAND_ACOUSTIC_CONTACT_FIELD_BOARD_RETURN_VELOCITY:return row->board_return_velocity;
-    default:{
-      uint32_t lane_field=field-GRAND_ACOUSTIC_CONTACT_FIELD_LANE_BASE;
-      return row->lane[lane_field/GRAND_ACOUSTIC_CONTACT_FIELD_LANE_STRIDE]
-                      [lane_field%GRAND_ACOUSTIC_CONTACT_FIELD_LANE_STRIDE];
-    }
-  }
-}
-uint32_t soraoto_supersynth_acoustic_capture_internal_frames(void){
-  return g_grand_acoustic_capture_trace.internal_frames;
-}
-uint32_t soraoto_supersynth_acoustic_capture_host_frames(void){
-  return g_grand_acoustic_capture_trace.host_frames;
-}
-uint32_t soraoto_supersynth_acoustic_capture_overflow_count(void){
-  return g_grand_acoustic_capture_trace.overflow_count;
-}
-uint32_t soraoto_supersynth_acoustic_capture_nonfinite_count(void){
-  return g_grand_acoustic_capture_trace.nonfinite_count;
-}
-uint32_t soraoto_supersynth_acoustic_capture_duplicate_voice_frames(void){
-  return g_grand_acoustic_capture_trace.duplicate_voice_frames;
-}
-uint32_t soraoto_supersynth_acoustic_capture_oversample_factor(void){
-  return g_grand_acoustic_capture_trace.oversample_factor;
-}
-uint32_t soraoto_supersynth_acoustic_capture_block_start_low(void){
-  return (uint32_t)g_grand_acoustic_capture_trace.block_start_sample;
-}
-uint32_t soraoto_supersynth_acoustic_capture_block_start_high(void){
-  return (uint32_t)(g_grand_acoustic_capture_trace.block_start_sample>>32);
-}
-uint32_t soraoto_supersynth_acoustic_capture_reset_seed(void){return 0x7f4a7c15u;}
-#endif
-
-static void grand_reset_profile_runtime(void){
-  for(int i=0;i<MAX_VOICES;i++){
-    Voice* q=&g_voices[i];
-    if(q->engine_model==9){
-      q->active=0;q->key_down=0;q->amp_env=0.0f;q->amp_stage=0;
-      g_active_voice_mask&=~(1u<<(unsigned int)i);g_held[i].down=0;
-    }
-    q->grand_hammer_velocity=q->grand_hammer_compression=q->grand_hammer_force=q->grand_hammer_force_prev=0.0f;
-    q->grand_hammer_felt_hardness=0.0f;
-    q->grand_long_ac_lp=0.0f;q->grand_bridge_radiation_prev=0.0f;
-    for(int mode=0;mode<GRAND_LONG_MODES;mode++)
-      q->grand_long_ic1[mode]=q->grand_long_ic2[mode]=q->grand_long_g[mode]=q->grand_long_a1[mode]=q->grand_long_gain[mode]=0.0f;
-  }
-  grand_clear_shared_board_state();
-}
-
-#if GRAND_KEYBANK
 static void grand_kb_reset(void);
-#endif
-static void grand_select_profile(uint16_t profile_index){
-  if(profile_index>=SORAOTO_GRAND_PROFILE_COUNT)return;
-  uint32_t next_id=soraoto_grand_profile_preset_ids[profile_index];
-  int incompatible_profile=next_id!=g_grand_preset_id;
-  if(incompatible_profile){
-    grand_reset_profile_runtime();
-#if defined(SORAOTO_SUPERSYNTH_CONTACT_LOSS_DIAGNOSTICS)
-    g_contact_loss_diagnostic_alpha=1.0f;
-#endif
-  }
-  g_grand_config=soraoto_grand_profiles[profile_index];g_grand_preset_id=next_id;
-#if defined(SORAOTO_SUPERSYNTH_STAGE3E_DIAGNOSTICS)
-  g_stage3e_velocity_launch_scale_low=g_grand_config.hammer.velocity_launch_scale_low;
-  g_stage3e_velocity_launch_scale_mid=g_grand_config.hammer.velocity_launch_scale_mid;
-  g_stage3e_velocity_hardness_scale_bass=g_grand_config.hammer.velocity_hardness_scale_bass;
-#endif
-#if GRAND_KEYBANK
-  if(incompatible_profile)grand_kb_reset();
-#else
-  if(incompatible_profile){
-    float rate=grand_internal_rate();
-    g_grand_sb_cache_dirty=1;g_grand_symp_cache_dirty=1;
-    g_grand_sb_cache_rate=0;g_grand_symp_cache_rate=0;
-    grand_commit_board_size(rate,1);
-    grand_update_symp_cache(rate);
-  }
-#endif
-}
-
-static void supersynth_apply_factory_preset(uint32_t preset_id){
-  grand_select_profile(soraoto_grand_profile_index_for_preset(preset_id));
-}
-
-#define PLUGIN_FACTORY_PRESET_APPLY_HOOK(preset_index,preset_id) do { (void)(preset_index); supersynth_apply_factory_preset(preset_id); } while(0)
-
-static void grand_clear_sympathetic_state(void){
-  for(int group=0;group<GRAND_SYMP_GROUPS;group++)
-    for(int lane=0;lane<GRAND_SIMD_LANES;lane++)g_grand_symp_groups[group].ic1[lane]=g_grand_symp_groups[group].ic2[lane]=0.0f;
-  for(int z=0;z<3;z++)g_grand_symp_return_prev[z]=g_grand_symp_return_next[z]=0.0f;
-}
-
-static void grand_clear_shared_board_state(void){
-  for(int i=0;i<GRAND_SB_MODES;i++)g_grand_sb_ic1[i]=g_grand_sb_ic2[i]=0.0f;
-  for(int z=0;z<3;z++){
-    g_grand_board_drive[z]=0.0f;
-    g_grand_board_feedback[z]=0.0f;
-    g_grand_board_broad[z]=0.0f;
-  }
-  g_grand_board_excitation_pan=0.0f;
-  grand_clear_sympathetic_state();
-  g_grand_symp_mask_dirty=1;g_grand_symp_clear_pending=0;g_grand_symp_was_enabled=0;
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-  g_grand_lifecycle_shared_clear_count++;
-#endif
-}
-
-static int grand_any_voice_active(void){
-  for(int i=0;i<MAX_VOICES;i++)
-    if(g_voices[i].active&&g_voices[i].engine_model==9)return 1;
-  return 0;
-}
-
-static float grand_internal_rate(void){
-  int os=1<<clampi((int)(g_params[45]+0.5f),0,2);
-  return (float)(g_sr>0?g_sr:48000)* (float)os;
-}
-
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-float soraoto_supersynth_grand_lifecycle_diagnostic(unsigned int field){
-  switch(field){
-    case 0:return g_params[P_PIANO_SOUNDBOARD_SIZE];
-    case 1:return g_grand_effective_board_size;
-    case 2:return (float)g_grand_lifecycle_shared_clear_count;
-    case 3:return (float)g_grand_lifecycle_board_commit_count;
-    case 4:{
-      unsigned int count=0;
-      for(int i=0;i<MAX_VOICES;i++)if(g_voices[i].active&&g_voices[i].engine_model==9)count++;
-      return (float)count;
-    }
-    default:return -1.0f;
-  }
-}
-
-/* Exercise the profile-id transition branch with the sole catalog profile.
-   The synthetic id exists only in guard builds and is replaced immediately. */
-int soraoto_supersynth_grand_lifecycle_test_profile_transition(unsigned int profile_index){
-  if(profile_index>=SORAOTO_GRAND_PROFILE_COUNT)return -1;
-  uint32_t profile_id=soraoto_grand_profile_preset_ids[profile_index];
-  g_grand_preset_id=profile_id^0x80000000u;
-  grand_select_profile((uint16_t)profile_index);
-  return g_grand_preset_id==profile_id?0:-1;
-}
-#endif
-
 static void release_voice(Voice* q){
   if(!q->active||q->amp_stage==3)return;
   q->amp_stage=3;q->filt_stage=3;q->amp_release_start=q->amp_env;q->filt_release_start=q->filt_env;
@@ -1049,9 +402,8 @@ static void held_add(int id,float pitch,float velocity){
   int slot=-1;for(int i=0;i<MAX_VOICES;i++){if(g_held[i].down&&g_held[i].id==id){slot=i;break;}if(slot<0&&!g_held[i].down)slot=i;}
   if(slot<0){unsigned int best=0xffffffffu;slot=0;for(int i=0;i<MAX_VOICES;i++)if(g_held[i].order<best){best=g_held[i].order;slot=i;}}
   g_held[slot].down=1;g_held[slot].id=id;g_held[slot].pitch=pitch;g_held[slot].velocity=velocity;g_held[slot].order=g_note_order++;
-  g_grand_symp_mask_dirty=1;
 }
-static void held_remove(int id){g_grand_symp_mask_dirty=1;for(int i=0;i<MAX_VOICES;i++)if(g_held[i].down&&g_held[i].id==id){g_held[i].down=0;return;}}
+static void held_remove(int id){for(int i=0;i<MAX_VOICES;i++)if(g_held[i].down&&g_held[i].id==id){g_held[i].down=0;return;}}
 static HeldNote* held_select(void){
   HeldNote* best=0;int pri=clampi((int)(g_params[P_NOTE_PRIORITY]+0.5f),0,2);
   for(int i=0;i<MAX_VOICES;i++)if(g_held[i].down){HeldNote* h=&g_held[i];if(!best)best=h;else if(pri==0&&h->order>best->order)best=h;else if(pri==1&&h->pitch<best->pitch)best=h;else if(pri==2&&h->pitch>best->pitch)best=h;}
@@ -1096,218 +448,23 @@ static void defaults(void){
 
 void dsp_init(int sample_rate,int max_block_size){
   (void)max_block_size;
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  grand_acoustic_capture_reset();
-#endif
   g_sr=sample_rate>8000?sample_rate:48000;
   defaults();
-  g_grand_effective_board_size=g_params[P_PIANO_SOUNDBOARD_SIZE];
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-  g_grand_lifecycle_shared_clear_count=0;
-  g_grand_lifecycle_board_commit_count=0;
-#endif
-#if defined(SORAOTO_SUPERSYNTH_CONTACT_LOSS_DIAGNOSTICS)
-  g_contact_loss_diagnostic_alpha=1.0f;
-#endif
-  int default_profile=soraoto_grand_profile_index_for_preset_id(SORAOTO_GRAND_DEFAULT_PRESET_ID);
-  if(default_profile>=0){g_grand_config=soraoto_grand_profiles[default_profile];g_grand_preset_id=SORAOTO_GRAND_DEFAULT_PRESET_ID;}
-#if defined(SORAOTO_SUPERSYNTH_STAGE3E_DIAGNOSTICS)
-  g_stage3e_velocity_launch_scale_low=g_grand_config.hammer.velocity_launch_scale_low;
-  g_stage3e_velocity_launch_scale_mid=g_grand_config.hammer.velocity_launch_scale_mid;
-  g_stage3e_velocity_hardness_scale_bass=g_grand_config.hammer.velocity_hardness_scale_bass;
-#endif
   build_wavetables();
   for(int i=0;i<MAX_VOICES;i++){g_voices[i].active=0;g_held[i].down=0;}g_note_order=1;g_active_voice_mask=0;
   for(int i=0;i<CHORUS_SIZE;i++){g_chorus_l[i]=0.0f;g_chorus_r[i]=0.0f;}
   g_chorus_pos=0;g_lfo1_phase=g_lfo2_phase=g_chorus_phase=0.0f;g_noise=0x7f4a7c15u;g_noise_lp=0.0f;
-  for(int i=0;i<HB_TAPS;i++){g_hb1_l.z[i]=g_hb1_r.z[i]=g_hb2_l.z[i]=g_hb2_r.z[i]=0.0f;}g_hb1_l.pos=g_hb1_r.pos=g_hb2_l.pos=g_hb2_r.pos=0;
-#if GRAND_KEYBANK
   hb_clear();
-#endif
-  grand_clear_shared_board_state();
-  g_grand_sb_cache_dirty=1;g_grand_sb_cache_rate=0;
-  g_grand_symp_cache_dirty=1;g_grand_symp_cache_rate=0;
-#if GRAND_KEYBANK
   grand_kb_reset();
-#else
-  grand_commit_board_size(grand_internal_rate(),1);
-  grand_update_symp_cache(grand_internal_rate());
-#endif
 }
 
 void dsp_reset(void){
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  grand_acoustic_capture_reset();
-#endif
   for(int i=0;i<MAX_VOICES;i++){g_voices[i].active=0;g_held[i].down=0;}g_note_order=1;g_active_voice_mask=0;
   for(int i=0;i<CHORUS_SIZE;i++){g_chorus_l[i]=0.0f;g_chorus_r[i]=0.0f;}
   g_chorus_pos=0;g_lfo1_phase=g_lfo2_phase=g_chorus_phase=0.0f;g_noise=0x7f4a7c15u;g_noise_lp=0.0f;
-  for(int i=0;i<HB_TAPS;i++){g_hb1_l.z[i]=g_hb1_r.z[i]=g_hb2_l.z[i]=g_hb2_r.z[i]=0.0f;}g_hb1_l.pos=g_hb1_r.pos=g_hb2_l.pos=g_hb2_r.pos=0;
-#if GRAND_KEYBANK
   hb_clear();
-#endif
-  grand_clear_shared_board_state();
-  g_grand_sb_cache_dirty=1;g_grand_sb_cache_rate=0;
-  g_grand_symp_cache_dirty=1;g_grand_symp_cache_rate=0;
-#if GRAND_KEYBANK
   grand_kb_reset();
-#else
-  grand_commit_board_size(grand_internal_rate(),1);
-  grand_update_symp_cache(grand_internal_rate());
-#endif
 }
-
-#if defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)
-static int physical_identification_is_finite(float value){
-  return value==value&&value<=3.402823466e+38f&&value>=-3.402823466e+38f;
-}
-static float physical_identification_authored_value(unsigned int index){
-  int profile=soraoto_grand_profile_index_for_preset_id(g_grand_preset_id);
-  if(profile<0||profile>=SORAOTO_GRAND_PROFILE_COUNT)return -1.0f;
-  const GrandHammerConfig* hammer=&soraoto_grand_profiles[profile].hammer;
-  switch(index){
-    case 0:return hammer->initial_velocity_velocity_scale;
-    case 1:return hammer->velocity_hardness_amount;
-    case 2:return hammer->stiffness_soft;
-    default:return -1.0f;
-  }
-}
-static float physical_identification_current_value(unsigned int index){
-  const GrandHammerConfig* hammer=&g_grand_config.hammer;
-  switch(index){
-    case 0:return hammer->initial_velocity_velocity_scale;
-    case 1:return hammer->velocity_hardness_amount;
-    case 2:return hammer->stiffness_soft;
-    default:return -1.0f;
-  }
-}
-int soraoto_supersynth_physical_identification_set(unsigned int index,float value){
-  if(index>2u||!physical_identification_is_finite(value))return -1;
-  if(clampi((int)(g_params[P_ENGINE]+0.5f),0,9)!=9||g_active_voice_mask!=0u)return -2;
-  const float authored=physical_identification_authored_value(index);
-  if(!(authored>0.0f)||value<authored*0.9f||value>authored*1.1f)return -3;
-  switch(index){
-    case 0:g_grand_config.hammer.initial_velocity_velocity_scale=value;break;
-    case 1:g_grand_config.hammer.velocity_hardness_amount=value;break;
-    case 2:g_grand_config.hammer.stiffness_soft=value;break;
-    default:return -1;
-  }
-  dsp_reset();
-  for(int i=0;i<PHYSICAL_IDENTIFICATION_OBSERVATION_COUNT;i++)g_physical_identification_observations[i]=0.0f;
-  return 0;
-}
-float soraoto_supersynth_physical_identification_get(unsigned int index){
-  return index<3u?physical_identification_current_value(index):-1.0f;
-}
-void soraoto_supersynth_physical_identification_observation_reset(void){
-  dsp_reset();
-  for(int i=0;i<PHYSICAL_IDENTIFICATION_OBSERVATION_COUNT;i++)g_physical_identification_observations[i]=0.0f;
-}
-float soraoto_supersynth_physical_identification_observation(unsigned int index){
-  return index<PHYSICAL_IDENTIFICATION_OBSERVATION_COUNT?g_physical_identification_observations[index]:-1.0f;
-}
-#endif
-
-#if defined(SORAOTO_SUPERSYNTH_CONTACT_LOSS_DIAGNOSTICS)
-static int contact_loss_diagnostic_is_finite(float value){
-  return value==value&&value<=3.402823466e+38f&&value>=-3.402823466e+38f;
-}
-static int contact_loss_diagnostic_profile(void){
-  int profile=soraoto_grand_profile_index_for_preset_id(g_grand_preset_id);
-  return profile>=0&&profile<SORAOTO_GRAND_PROFILE_COUNT?profile:-1;
-}
-static int contact_loss_diagnostic_engine_ready(void){
-  return clampi((int)(g_params[P_ENGINE]+0.5f),0,9)==9&&g_active_voice_mask==0u;
-}
-int soraoto_supersynth_contact_loss_set(float value){
-  static const float canonical_alpha[]={1.00f,0.50f,0.65f,0.80f,1.20f,1.40f};
-  if(!contact_loss_diagnostic_is_finite(value))return -1;
-  int selected=-1;
-  for(int i=0;i<(int)(sizeof(canonical_alpha)/sizeof(canonical_alpha[0]));i++)
-    if(value-canonical_alpha[i]<=1.0e-6f&&canonical_alpha[i]-value<=1.0e-6f){selected=i;break;}
-  if(selected<0)return -1;
-  if(!contact_loss_diagnostic_engine_ready())return -2;
-  int profile=contact_loss_diagnostic_profile();
-  if(profile<0)return -3;
-  const GrandHammerConfig* base=&soraoto_grand_profiles[profile].hammer;
-  float soft=base->contact_loss_soft*canonical_alpha[selected];
-  float hard=base->contact_loss_hard*canonical_alpha[selected];
-  if(!contact_loss_diagnostic_is_finite(base->contact_loss_soft)
-      ||!contact_loss_diagnostic_is_finite(base->contact_loss_hard)
-      ||!contact_loss_diagnostic_is_finite(soft)||!contact_loss_diagnostic_is_finite(hard))return -3;
-  g_grand_config.hammer.contact_loss_soft=soft;
-  g_grand_config.hammer.contact_loss_hard=hard;
-  g_contact_loss_diagnostic_alpha=canonical_alpha[selected];
-  dsp_reset();
-  return 0;
-}
-float soraoto_supersynth_contact_loss_get(void){
-  if(!contact_loss_diagnostic_engine_ready()||contact_loss_diagnostic_profile()<0)return -1.0f;
-  return g_contact_loss_diagnostic_alpha;
-}
-#endif
-
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-int soraoto_supersynth_stage2m_set_factor_mask(unsigned int mask){
-  if(mask&~7u)return -1;
-  if(mask!=g_stage2m_factor_mask){
-    g_stage2m_factor_mask=mask;
-    dsp_reset();
-  }
-  for(int i=0;i<STAGE2M_HAMMER_DIAG_COUNT;i++)g_stage2m_hammer_diag[i]=0.0f;
-  return 0;
-}
-unsigned int soraoto_supersynth_stage2m_get_factor_mask(void){return g_stage2m_factor_mask;}
-void soraoto_supersynth_stage2m_hammer_diag_reset(void){
-  for(int i=0;i<STAGE2M_HAMMER_DIAG_COUNT;i++)g_stage2m_hammer_diag[i]=0.0f;
-}
-float soraoto_supersynth_stage2m_hammer_diag_value(unsigned int index){
-  return index<STAGE2M_HAMMER_DIAG_COUNT?g_stage2m_hammer_diag[index]:-1.0f;
-}
-#if defined(SORAOTO_SUPERSYNTH_STAGE3B_DIAGNOSTICS)
-int soraoto_supersynth_stage3b_set_variant_mask(unsigned int mask){
-  if(mask&~3u)return -1;
-  if(mask!=g_stage3b_variant_mask){
-    g_stage3b_variant_mask=mask;
-    dsp_reset();
-  }
-  return 0;
-}
-unsigned int soraoto_supersynth_stage3b_get_variant_mask(void){return g_stage3b_variant_mask;}
-#endif
-#if defined(SORAOTO_SUPERSYNTH_STAGE3E_DIAGNOSTICS)
-int soraoto_supersynth_stage3e_set_velocity_response(float low,float mid,float bass_hardness){
-  if(low!=low||mid!=mid||bass_hardness!=bass_hardness||low<0.35f||low>1.0f||mid<0.35f||mid>1.0f||bass_hardness<0.0f||bass_hardness>2.0f)return -1;
-  if(low!=g_stage3e_velocity_launch_scale_low||mid!=g_stage3e_velocity_launch_scale_mid||bass_hardness!=g_stage3e_velocity_hardness_scale_bass){
-    g_stage3e_velocity_launch_scale_low=low;g_stage3e_velocity_launch_scale_mid=mid;g_stage3e_velocity_hardness_scale_bass=bass_hardness;dsp_reset();
-  }
-  return 0;
-}
-float soraoto_supersynth_stage3e_get_low(void){return g_stage3e_velocity_launch_scale_low;}
-float soraoto_supersynth_stage3e_get_mid(void){return g_stage3e_velocity_launch_scale_mid;}
-float soraoto_supersynth_stage3e_get_bass_hardness(void){return g_stage3e_velocity_hardness_scale_bass;}
-#endif
-#if defined(SORAOTO_SUPERSYNTH_STAGE3C_DIAGNOSTICS)
-int soraoto_supersynth_stage3c_set_variant_mask(unsigned int mask){
-  if(mask&~3u)return -1;
-  if(mask!=g_stage3c_variant_mask){
-    g_stage3c_variant_mask=mask;
-    dsp_reset();
-  }
-  return 0;
-}
-unsigned int soraoto_supersynth_stage3c_get_variant_mask(void){return g_stage3c_variant_mask;}
-#endif
-#endif
-
-#if defined(SORAOTO_SUPERSYNTH_TREBLE_HARDNESS_DIAGNOSTICS)
-int soraoto_supersynth_treble_hardness_set_scale(float scale){
-  if(scale!=scale||scale<0.5f||scale>2.0f)return -1;
-  if(scale!=g_treble_hardness_diagnostic_scale){g_treble_hardness_diagnostic_scale=scale;dsp_reset();}
-  return 0;
-}
-float soraoto_supersynth_treble_hardness_get_scale(void){return g_treble_hardness_diagnostic_scale;}
-#endif
 
 void dsp_set_parameter(int id,float value,int sample_offset){
   (void)sample_offset;
@@ -1347,16 +504,8 @@ void dsp_set_parameter(int id,float value,int sample_offset){
     default:break;
   }
   g_params[id]=value;
-  if(id==P_PIANO_STRING_DAMPING&&old_value!=value)g_grand_symp_cache_dirty=1;
-#if !GRAND_KEYBANK
-  if(id==P_PIANO_STRING_DAMPING&&old_value!=value){
-    for(int i=0;i<MAX_VOICES;i++)if(g_voices[i].active&&g_voices[i].engine_model==9)grand_refresh_string_loss_cache(&g_voices[i]);
-  }
-#endif
-  if(id==P_PIANO_SYMPATHETIC){if(value<=0.0f&&old_value>0.0f)g_grand_symp_clear_pending=1;g_grand_symp_mask_dirty=1;}
-  if(id==P_SOSTENUTO_PEDAL && old_value<0.5f && value>=0.5f){for(int i=0;i<MAX_VOICES;i++)if(g_voices[i].active&&g_voices[i].key_down)g_voices[i].sostenuto_latched=1;g_grand_symp_mask_dirty=1;}
-  if(id==P_SOSTENUTO_PEDAL && old_value>=0.5f && value<0.5f){for(int i=0;i<MAX_VOICES;i++)g_voices[i].sostenuto_latched=0;if(g_params[P_SUSTAIN_PEDAL]<0.5f)release_unheld_voices();g_grand_symp_mask_dirty=1;}
-  if(id==P_SUSTAIN_PEDAL && old_value!=value)g_grand_symp_mask_dirty=1;
+  if(id==P_SOSTENUTO_PEDAL && old_value<0.5f && value>=0.5f){for(int i=0;i<MAX_VOICES;i++)if(g_voices[i].active&&g_voices[i].key_down)g_voices[i].sostenuto_latched=1;}
+  if(id==P_SOSTENUTO_PEDAL && old_value>=0.5f && value<0.5f){for(int i=0;i<MAX_VOICES;i++)g_voices[i].sostenuto_latched=0;if(g_params[P_SUSTAIN_PEDAL]<0.5f)release_unheld_voices();}
   if(id==P_SUSTAIN_PEDAL && old_value>=0.5f && value<0.5f)release_unheld_voices();
 }
 
@@ -1378,612 +527,6 @@ static void prepare_waveguide(Voice* q,float pitch,float velocity){
   }
 }
 
-static int grand_string_count(float pitch){
-  const GrandStringConfig* s=&g_grand_config.string;
-  return pitch<s->one_to_two_string_midi?1:(pitch<s->two_to_three_string_midi?2:3);
-}
-
-static void grand_setup_segment(float delay,int* len,float* frac){
-  delay=clampf(delay,1.05f,(float)(GRAND_SEG_MAX-2));
-  int base=(int)delay;
-  int n=base+((float)base<delay?1:0);
-  n=clampi(n,2,GRAND_SEG_MAX-2);
-  *len=n;*frac=clampf((float)n-delay,0.0f,.9999f);
-}
-
-static float grand_delay_read(float* z,int pos,int len,float frac){
-  if(len<2)return 0.0f;
-  if(pos>=len)pos=0;
-  int next=pos+1;if(next>=len)next=0;
-  return lerpf(z[pos],z[next],frac);
-}
-
-/* First-order Thiran-style fractional delay.  The integer tap is len-1 samples
-   old and the all-pass contributes the remaining 1-frac sample.  Magnitude is
-   unity, so fractional tuning no longer erases upper string partials. */
-static float grand_delay_read_ap(float* z,int pos,int len,float frac,float* xp,float* yp){
-  if(len<2)return 0.0f;
-  if(pos>=len)pos=0;
-  int next=pos+1;if(next>=len)next=0;
-  float x=z[next];
-  float d=clampf(1.0f-frac,.002f,.998f);
-  float a=(1.0f-d)/(1.0f+d);
-  float y=a*x+*xp-a*(*yp);
-  *xp=x;*yp=y;
-  return y;
-}
-
-static float grand_allpass(float x,float a,float* state){
-  a=clampf(a,-.72f,.72f);
-  float y=*state-a*x;
-  *state=x+a*y;
-  return y;
-}
-
-static inline float grand_effective_felt_hardness(float base_hardness,float velocity,float amount){
-  const float h=clampf(base_hardness,0.0f,1.0f);
-  const float v=clampf(velocity,0.0f,1.0f);
-  const float pivot=61.0f/127.0f;
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-  if((g_stage2m_factor_mask&4u)!=0u)return clampf(h+amount*(v-pivot),0.0f,1.0f);
-#endif
-  if(amount==0.0f)return h;
-  if(v<=pivot){
-    const float t=(pivot-v)/pivot;
-    return h*(1.0f-amount*t);
-  }
-  const float t=(v-pivot)/(1.0f-pivot);
-  return h+(1.0f-h)*amount*t;
-}
-
-static void grand_zone_weights(float key,float* bass,float* tenor,float* treble){
-  key=clampf(key,0.0f,1.0f);
-  const GrandZoneConfig* z=&g_grand_config.zones;
-  float b=1.0f-clampf((key-z->bass_to_tenor_start)/(z->bass_to_tenor_end-z->bass_to_tenor_start),0.0f,1.0f);
-  float t=clampf((key-z->tenor_to_treble_start)/(z->tenor_to_treble_end-z->tenor_to_treble_start),0.0f,1.0f);
-  float m=1.0f-b-t;
-  /* Only the lowest wound strings need less tenor-bridge leakage.  Above the
-     bass transition, preserve the already-calibrated v9 zone geometry exactly. */
-  if(key<z->low_bass_gate_end){
-    float gate=clampf((key-z->low_bass_gate_start)/(z->low_bass_gate_end-z->low_bass_gate_start),0.0f,1.0f);
-    m*=gate;b=1.0f-m;t=0.0f;
-  }
-  *bass=b;*tenor=m;*treble=t;
-}
-
-static inline void grand_stage3e_velocity_response(const GrandHammerConfig* h,float pitch,float velocity,float* launch_velocity,float* hardness_amount);
-
-static void grand_refresh_string_loss_cache(Voice* q){
-  const GrandStringConfig* s=&g_grand_config.string;
-  const GrandAgraffeConfig* ag=&s->agraffe;
-  const GrandBridgeTerminationConfig* bt=&s->bridge_termination;
-  float pitch=q->grand_string_prepared_pitch;
-  float key=clampf((pitch-21.0f)/87.0f,0.0f,1.0f);
-  float damping=g_params[P_PIANO_STRING_DAMPING];
-  float register_gate=clampf((s->reference_loss_register_start-key)/s->reference_loss_register_width,0.0f,1.0f);
-  float ref_loss=s->reference_loss_base*register_gate;
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-  if((g_stage2m_factor_mask&2u)==0u)ref_loss=0.0014f*register_gate*(1.82f-0.82f*q->velocity);
-#endif
-  float agraffe=clampf(ag->reflection_loss_base-(ag->key_loss_base+ag->key_loss_coefficient*key)*(ag->damping_base+ag->damping_coefficient*damping)-ref_loss*ag->reference_loss_multiplier,ag->passive_min,ag->passive_max);
-  float bridge=clampf(bt->reflection_loss_base-(bt->key_loss_base+bt->key_loss_coefficient*key)*(bt->damping_base+bt->damping_coefficient*damping)-ref_loss*bt->reference_loss_multiplier,bt->passive_min,bt->passive_max);
-  float release=s->release_loss_base+s->release_loss_damping_scale*damping+s->release_loss_key_scale*key;
-  float bridge_released=clampf(bt->reflection_loss_base-(bt->key_loss_base+bt->key_loss_coefficient*key)*(bt->damping_base+bt->damping_coefficient*damping)-release*bt->release_loss_multiplier-ref_loss*bt->reference_loss_multiplier,bt->passive_min,bt->passive_max);
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-  if((g_stage2m_factor_mask&1u)!=0u){
-#endif
-    q->grand_agraffe_held_gain=grand_loss_time_normalize(agraffe,pitch,s->decay_reference_midi);
-    q->grand_bridge_held_gain=grand_loss_time_normalize(bridge,pitch,s->decay_reference_midi);
-    q->grand_bridge_released_gain=grand_loss_time_normalize(bridge_released,pitch,s->decay_reference_midi);
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-  }else{
-    q->grand_agraffe_held_gain=agraffe;
-    q->grand_bridge_held_gain=bridge;
-    q->grand_bridge_released_gain=bridge_released;
-  }
-#endif
-}
-
-static void prepare_grand_strings(Voice* q,float pitch){
-  const GrandStringConfig* s=&g_grand_config.string;
-  q->grand_string_prepared_pitch=pitch;
-  int vi=voice_index(q);
-  int osm=clampi((int)(g_params[45]+0.5f),0,2);
-  float rate=(float)g_sr*(float)(1<<osm);
-  float key=clampf((pitch-21.0f)/87.0f,0.0f,1.0f);
-  /* Real grands strike close to one end of the speaking length.  Moving the
-     hammer slightly closer to the termination in the treble keeps the expected
-     register-dependent spectral notch without exposing another public control. */
-  float strike=lerpf(s->strike_position_bass,s->strike_position_treble,key);
-  float uni=q->grand_unison_snapshot*clampf((pitch-s->unison_activation_start_midi)/s->unison_activation_width_midi,0.0f,1.0f);
-  float cents=(s->unison_detune_base_cents+s->unison_detune_amount*uni)*(s->unison_detune_key_base+s->unison_detune_key_scale*key);
-  int count=grand_string_count(pitch);
-#if defined(SORAOTO_SUPERSYNTH_STAGE3B_DIAGNOSTICS)
-  int coherent_unison=(g_stage3b_variant_mask&2u)!=0u;
-  float coherent_hz=midi_hz(pitch+s->unison_offsets[0]*cents/100.0f);
-  float coherent_strike_delta=(s->strike_offset_base+s->strike_offset_unison_scale*uni)*s->strike_offsets[0];
-  float coherent_strike=clampf(strike+coherent_strike_delta,s->strike_position_min,s->strike_position_max);
-#endif
-  for(int st=0;st<3;st++){
-    float hz=midi_hz(pitch+(st<count?s->unison_offsets[st]*cents/100.0f:0.0f));
-    /* A real unison is not three geometrically identical strings.  Tiny strike-
-       position/support differences fill the unrealistically perfect 7th/8th-
-       partial notch of a point-hammer model and produce the measured richer
-       upper-partial envelope without adding an oscillator. */
-    float strike_delta=(s->strike_offset_base+s->strike_offset_unison_scale*uni)*s->strike_offsets[st];
-    float strike_st=clampf(strike+strike_delta,s->strike_position_min,s->strike_position_max);
-#if defined(SORAOTO_SUPERSYNTH_STAGE3B_DIAGNOSTICS)
-    if(coherent_unison&&st<count){hz=coherent_hz;strike_st=coherent_strike;}
-#endif
-    /* Boundary filters/all-pass sections contribute about one internal sample
-       of phase delay, so shorten the geometric delay by that termination delay. */
-    float one_way=rate/(2.0f*(hz>8.0f?hz:8.0f))-s->geometric_phase_delay_samples;
-    grand_setup_segment(one_way*strike_st,&q->grand_a_len[st],&q->grand_a_frac[st]);
-    grand_setup_segment(one_way*(1.0f-strike_st),&q->grand_b_len[st],&q->grand_b_frac[st]);
-    q->grand_a_pos[st]=q->grand_b_pos[st]=0;
-    q->grand_agraffe_lp[st]=q->grand_bridge_lp[st]=0.0f;
-    q->grand_disp_a[st]=q->grand_disp_b[st]=0.0f;
-    q->grand_fd_a2h_x[st]=q->grand_fd_a2h_y[st]=0.0f;
-    q->grand_fd_h2a_x[st]=q->grand_fd_h2a_y[st]=0.0f;
-    q->grand_fd_b2h_x[st]=q->grand_fd_b2h_y[st]=0.0f;
-    q->grand_fd_h2b_x[st]=q->grand_fd_h2b_y[st]=0.0f;
-    int al=q->grand_a_len[st],bl=q->grand_b_len[st];
-    for(int i=0;i<al;i++){g_grand_h2a[st][vi][i]=0.0f;g_grand_a2h[st][vi][i]=0.0f;}
-    for(int i=0;i<bl;i++){g_grand_h2b[st][vi][i]=0.0f;g_grand_b2h[st][vi][i]=0.0f;}
-  }
-  q->grand_bridge_radiation_prev=0.0f;
-  grand_refresh_string_loss_cache(q);
-}
-
-/* Four-segment transverse string plus explicit dynamic hammer and shared
-   bridge scattering.  All delay reads and same-sample bridge arrivals are
-   gathered before any delay line is written, so unison strings share one solve. */
-static float grand_strings_step(Voice* q,float rate,float noise,float* bridge_out,float* transverse_out){
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-  grand_contact_diag_clear();
-#endif
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  GrandAcousticContactFrame acoustic_contact={0};
-  acoustic_contact.sample_index=g_grand_acoustic_next_sample;
-  acoustic_contact.note_id=q->id;
-  acoustic_contact.active_before=(uint32_t)(q->grand_hammer_contact!=0);
-  acoustic_contact.compression_before=q->grand_hammer_compression;
-  acoustic_contact.hammer_velocity_before=q->grand_hammer_velocity;
-  acoustic_contact.frozen_hardness=q->grand_hammer_felt_hardness;
-#endif
-  const GrandEngineConfig* cfg=&g_grand_config;
-  const GrandStringConfig* s=&cfg->string;
-  int vi=voice_index(q),count=grand_string_count(q->glide_pitch);
-  float key=clampf((q->glide_pitch-21.0f)/87.0f,0.0f,1.0f);
-  float damping=g_params[P_PIANO_STRING_DAMPING],inh=q->grand_inharmonicity_snapshot;
-  float wound=clampf((s->wound_reference_midi-q->glide_pitch)/s->wound_transition_width_midi,0.0f,1.0f);
-  float zb,zm,zt;grand_zone_weights(key,&zb,&zm,&zt);
-  float body_fb=g_grand_board_feedback[0]*zb+g_grand_board_feedback[1]*zm+g_grand_board_feedback[2]*zt;
-  float in_a[4] __attribute__((aligned(16)))={0.0f,0.0f,0.0f,0.0f};
-  float in_b[4] __attribute__((aligned(16)))={0.0f,0.0f,0.0f,0.0f};
-  float at_a[4] __attribute__((aligned(16)))={0.0f,0.0f,0.0f,0.0f};
-  float at_b[4] __attribute__((aligned(16)))={0.0f,0.0f,0.0f,0.0f};
-  float ret_a[4] __attribute__((aligned(16)))={0.0f,0.0f,0.0f,0.0f};
-  float ret_b[4] __attribute__((aligned(16)))={0.0f,0.0f,0.0f,0.0f};
-  float out_a[4] __attribute__((aligned(16)))={0.0f,0.0f,0.0f,0.0f};
-  float out_b[4] __attribute__((aligned(16)))={0.0f,0.0f,0.0f,0.0f};
-  float raw_impedance[4] __attribute__((aligned(16)))={s->characteristic_impedance[0],s->characteristic_impedance[1],s->characteristic_impedance[2],0.0f};
-  float contact_impedance[4] __attribute__((aligned(16)))={s->characteristic_impedance[0],s->characteristic_impedance[1],s->characteristic_impedance[2],0.0f};
-  float bridge_impedance[4] __attribute__((aligned(16)))={s->characteristic_impedance[0],s->characteristic_impedance[1],s->characteristic_impedance[2],0.0f};
-  float active_lanes[4] __attribute__((aligned(16)))={0.0f,0.0f,0.0f,0.0f};
-  float zsum=0.0f,contact_weighted=0.0f,string_sum=0.0f;
-  float disp=s->dispersion_base+inh*(s->dispersion_inharmonicity_base+s->dispersion_inharmonicity_key_scale*key);
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-#define GRAND_ACOUSTIC_CAPTURE_PARTIAL_CONTACT() do { \
-    float no_bridge_reflection[3]={0.0f,0.0f,0.0f}; \
-    acoustic_contact.incident_velocity=v_string; \
-    acoustic_contact.impedance_sum=zsum; \
-    grand_acoustic_capture_contact_lanes(&acoustic_contact,count, \
-        contact_impedance,bridge_impedance,in_a,in_b,out_a,out_b,at_b, \
-        no_bridge_reflection,ret_b); \
-    grand_acoustic_capture_finish_contact(&acoustic_contact,q); \
-  } while(0)
-#endif
-  /* A. Gather every delay-line value before changing any string state. */
-  for(int st=0;st<count;st++){
-    active_lanes[st]=1.0f;
-    int ap=q->grand_a_pos[st],al=q->grand_a_len[st],bp=q->grand_b_pos[st],bl=q->grand_b_len[st];
-    in_a[st]=grand_delay_read_ap(g_grand_a2h[st][vi],ap,al,q->grand_a_frac[st],&q->grand_fd_a2h_x[st],&q->grand_fd_a2h_y[st]);
-    in_b[st]=grand_delay_read_ap(g_grand_b2h[st][vi],bp,bl,q->grand_b_frac[st],&q->grand_fd_b2h_x[st],&q->grand_fd_b2h_y[st]);
-    at_a[st]=grand_delay_read_ap(g_grand_h2a[st][vi],ap,al,q->grand_a_frac[st],&q->grand_fd_h2a_x[st],&q->grand_fd_h2a_y[st]);
-    at_b[st]=grand_delay_read_ap(g_grand_h2b[st][vi],bp,bl,q->grand_b_frac[st],&q->grand_fd_h2b_x[st],&q->grand_fd_h2b_y[st]);
-  }
-#if defined(SORAOTO_SUPERSYNTH_STAGE3B_DIAGNOSTICS)
-  if((g_stage3b_variant_mask&1u)!=0u){
-    float raw_sum=0.0f;
-    for(int st=0;st<count;st++)raw_sum+=raw_impedance[st];
-    float scale=raw_sum>0.0f?1.0f/raw_sum:0.0f;
-    for(int st=0;st<4;st++){
-      contact_impedance[st]=st<count?raw_impedance[st]*scale:0.0f;
-      bridge_impedance[st]=contact_impedance[st];
-    }
-  }
-#elif defined(SORAOTO_SUPERSYNTH_STAGE3C_DIAGNOSTICS)
-  if((g_stage3c_variant_mask&3u)!=0u){
-    float raw_sum=0.0f;
-    for(int st=0;st<count;st++)raw_sum+=raw_impedance[st];
-    float scale=raw_sum>0.0f?1.0f/raw_sum:0.0f;
-    for(int st=0;st<4;st++){
-      contact_impedance[st]=st<count&&((g_stage3c_variant_mask&1u)!=0u)?raw_impedance[st]*scale:raw_impedance[st];
-      bridge_impedance[st]=st<count&&((g_stage3c_variant_mask&2u)!=0u)?raw_impedance[st]*scale:raw_impedance[st];
-      if(st>=count){contact_impedance[st]=0.0f;bridge_impedance[st]=0.0f;}
-    }
-  }else{
-    for(int st=count;st<4;st++){contact_impedance[st]=0.0f;bridge_impedance[st]=0.0f;}
-  }
-#else
-  for(int st=count;st<4;st++){contact_impedance[st]=0.0f;bridge_impedance[st]=0.0f;}
-#endif
-#if SORAOTO_GRAND_SIMD
-  v128_t v_contact_impedance=wasm_f32x4_mul(wasm_v128_load(contact_impedance),wasm_v128_load(active_lanes));
-  v128_t v_bridge_impedance=wasm_f32x4_mul(wasm_v128_load(bridge_impedance),wasm_v128_load(active_lanes));
-  v128_t pair=wasm_f32x4_mul(wasm_f32x4_add(wasm_v128_load(in_a),wasm_v128_load(in_b)),wasm_f32x4_splat(.5f));
-  v128_t incident=wasm_f32x4_add(wasm_v128_load(in_a),wasm_v128_load(in_b));
-  zsum=grand_hsum_f32x4(v_contact_impedance);
-  contact_weighted=grand_hsum_f32x4(wasm_f32x4_mul(v_contact_impedance,incident));
-  string_sum=grand_hsum_f32x4(pair);
-#else
-  for(int st=0;st<count;st++){
-    zsum+=contact_impedance[st];contact_weighted+=contact_impedance[st]*(in_a[st]+in_b[st]);
-    string_sum+=(in_a[st]+in_b[st])*.5f;
-  }
-#endif
-  float v_string=0.0f,transverse=0.0f;
-
-  const GrandBridgeTerminationConfig* bt=&s->bridge_termination;
-  float bridge_mobility=lerpf(cfg->bridge.impedance_bass,cfg->bridge.impedance_treble,key);
-  float v_board=body_fb*g_params[P_PIANO_SYMPATHETIC];
-  float bridge_zsum_check=0.0f;
-  int ports_valid=count>0&&grand_contact_float_finite(rate)&&rate>0.0f&&
-      grand_contact_float_finite(zsum)&&zsum>0.0f&&
-      grand_contact_float_finite(contact_weighted)&&
-      grand_contact_float_finite(string_sum)&&
-      grand_contact_float_finite(bridge_mobility)&&bridge_mobility>0.0f&&
-      grand_contact_float_finite(v_board);
-  for(int st=0;st<count;st++){
-    ports_valid=ports_valid&&grand_contact_float_finite(contact_impedance[st])&&
-        contact_impedance[st]>0.0f&&grand_contact_float_finite(bridge_impedance[st])&&
-        bridge_impedance[st]>0.0f&&grand_contact_float_finite(in_a[st])&&
-        grand_contact_float_finite(in_b[st])&&grand_contact_float_finite(at_a[st])&&
-        grand_contact_float_finite(at_b[st]);
-    bridge_zsum_check+=bridge_impedance[st];
-  }
-  ports_valid=ports_valid&&grand_contact_float_finite(bridge_zsum_check)&&
-      bridge_zsum_check>0.0f;
-  if(!ports_valid){
-    grand_reset_invalid_contact(q);
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-    GRAND_ACOUSTIC_CAPTURE_PARTIAL_CONTACT();
-#endif
-    *bridge_out=0.0f;*transverse_out=0.0f;return 0.0f;
-  }
-  v_string=contact_weighted/zsum;
-  transverse=string_sum/(float)count;
-  if(!grand_contact_float_finite(v_string)||!grand_contact_float_finite(transverse)){
-    grand_reset_invalid_contact(q);
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-    GRAND_ACOUSTIC_CAPTURE_PARTIAL_CONTACT();
-#endif
-    *bridge_out=0.0f;*transverse_out=0.0f;return 0.0f;
-  }
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  acoustic_contact.incident_velocity=v_string;
-  acoustic_contact.impedance_sum=zsum;
-  acoustic_contact.string_count=(uint32_t)count;
-  for(int st=0;st<count;st++)acoustic_contact.active_lanes|=1u<<(uint32_t)st;
-#endif
-
-  /* B. Passive agraffe returns are independent and dissipative. */
-  const GrandAgraffeConfig* ag=&s->agraffe;
-  float aa=clampf(ag->lowpass_base-ag->lowpass_damping_coefficient*damping-ag->lowpass_key_coefficient*key,ag->passive_min,ag->passive_max);
-  float hf_a=ag->high_frequency_loss_base+ag->high_frequency_loss_damping_coefficient*damping+ag->high_frequency_loss_key_coefficient*key+wound*ag->high_frequency_loss_wound_coefficient;
-  float loss_a=q->grand_agraffe_held_gain;
-#if SORAOTO_GRAND_SIMD
-  v128_t v_active=wasm_f32x4_eq(wasm_v128_load(active_lanes),wasm_f32x4_splat(1.0f));
-  v128_t v_at_a=wasm_v128_load(at_a);
-  v128_t v_lp_a=wasm_f32x4_make(q->grand_agraffe_lp[0],q->grand_agraffe_lp[1],q->grand_agraffe_lp[2],0.0f);
-  v128_t v_disp_a=wasm_f32x4_make(q->grand_disp_a[0],q->grand_disp_a[1],q->grand_disp_a[2],0.0f);
-  v128_t v_next_lp_a=wasm_f32x4_add(v_lp_a,wasm_f32x4_mul(wasm_f32x4_splat(aa),wasm_f32x4_sub(v_at_a,v_lp_a)));
-  v_next_lp_a=wasm_v128_bitselect(v_next_lp_a,v_lp_a,v_active);
-  v128_t v_fa=wasm_f32x4_add(v_at_a,wasm_f32x4_mul(wasm_f32x4_sub(v_next_lp_a,v_at_a),wasm_f32x4_splat(hf_a)));
-  v128_t v_input_a=wasm_f32x4_mul(v_fa,wasm_f32x4_splat(-loss_a));
-  float ap_a=clampf(disp*ag->dispersion_multiplier,-.72f,.72f);
-  v128_t v_y_a=wasm_f32x4_sub(v_disp_a,wasm_f32x4_mul(wasm_f32x4_splat(ap_a),v_input_a));
-  v128_t v_next_disp_a=wasm_f32x4_add(v_input_a,wasm_f32x4_mul(wasm_f32x4_splat(ap_a),v_y_a));
-  v_next_disp_a=wasm_v128_bitselect(v_next_disp_a,v_disp_a,v_active);
-  v_y_a=wasm_v128_bitselect(v_y_a,wasm_f32x4_splat(0.0f),v_active);
-  wasm_v128_store(ret_a,v_y_a);
-  q->grand_agraffe_lp[0]=wasm_f32x4_extract_lane(v_next_lp_a,0);
-  q->grand_agraffe_lp[1]=wasm_f32x4_extract_lane(v_next_lp_a,1);
-  q->grand_agraffe_lp[2]=wasm_f32x4_extract_lane(v_next_lp_a,2);
-  q->grand_disp_a[0]=wasm_f32x4_extract_lane(v_next_disp_a,0);
-  q->grand_disp_a[1]=wasm_f32x4_extract_lane(v_next_disp_a,1);
-  q->grand_disp_a[2]=wasm_f32x4_extract_lane(v_next_disp_a,2);
-#else
-  for(int st=0;st<count;st++){
-    q->grand_agraffe_lp[st]+=aa*(at_a[st]-q->grand_agraffe_lp[st]);
-    float fa=lerpf(at_a[st],q->grand_agraffe_lp[st],hf_a);
-    ret_a[st]=grand_allpass(-fa*loss_a,disp*ag->dispersion_multiplier,&q->grand_disp_a[st]);
-  }
-#endif
-
-  /* C. One implicit, discrete-gradient solve couples the aggregate hammer
-     state to the full impedance-weighted string port. */
-  float force=0.0f;
-  if(q->grand_hammer_contact){
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-    g_stage2m_hammer_diag[STAGE2M_CONTACT_DURATION_SAMPLES]+=1.0f;
-#endif
-    const GrandHammerConfig* h=&cfg->hammer;
-    float base_hardness=q->grand_hammer_hardness_snapshot;
-    float felt_hardness=q->grand_hammer_felt_hardness;
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-    g_stage2m_hammer_diag[STAGE2M_EFFECTIVE_HARDNESS]=felt_hardness;
-#endif
-    GrandContactInput contact_input={
-      q->grand_hammer_compression,
-      q->grand_hammer_velocity,
-      v_string,
-      zsum,
-      lerpf(h->mass_soft,h->mass_hard,felt_hardness),
-      1.0/(double)rate,
-      h->compression_scale,
-      h->compression_max_normalized,
-      h->force_scale,
-      lerpf(h->stiffness_soft,h->stiffness_hard,felt_hardness),
-      felt_hardness,
-      h->felt_exponent_soft,
-      h->felt_exponent_hard,
-      lerpf(h->contact_loss_soft,h->contact_loss_hard,felt_hardness),
-      h->contact_loss_min,
-      h->contact_loss_max};
-    GrandContactResult contact_result=grand_contact_step(contact_input);
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-    acoustic_contact.valid_mask|=GRAND_ACOUSTIC_CONTACT_SOLVE_PRESENT;
-    acoustic_contact.relative_velocity=(float)contact_result.relative_velocity;
-    acoustic_contact.elastic_force=(float)contact_result.elastic_force;
-    acoustic_contact.energy_residual=(float)contact_result.energy_residual;
-    if(contact_result.valid)acoustic_contact.valid_mask|=GRAND_ACOUSTIC_CONTACT_RESULT_VALID;
-#endif
-    q->physical_aux+=(h->noise_filter_base+h->noise_filter_hardness_scale*base_hardness)*(noise-q->physical_aux);
-    if(!contact_result.valid){
-      grand_reset_invalid_contact(q);
-    }else{
-      force=(float)contact_result.force;
-      q->grand_hammer_velocity=(float)contact_result.hammer_velocity;
-      q->grand_hammer_compression=(float)contact_result.compression;
-      q->grand_hammer_contact=contact_result.separated?0:1;
-      if(!grand_contact_float_finite(force)||
-         !grand_contact_float_finite(q->grand_hammer_velocity)||
-         !grand_contact_float_finite(q->grand_hammer_compression)){
-        force=0.0f;grand_reset_invalid_contact(q);
-      }
-    }
-#if defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)
-    if(force>g_physical_identification_observations[PHYSICAL_IDENTIFICATION_PEAK_FORCE])
-      g_physical_identification_observations[PHYSICAL_IDENTIFICATION_PEAK_FORCE]=force;
-#endif
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-    if(force>g_stage2m_hammer_diag[STAGE2M_PEAK_FORCE])g_stage2m_hammer_diag[STAGE2M_PEAK_FORCE]=force;
-#endif
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-    if(q->grand_hammer_compression>g_stage2m_hammer_diag[STAGE2M_MAX_COMPRESSION])
-      g_stage2m_hammer_diag[STAGE2M_MAX_COMPRESSION]=q->grand_hammer_compression;
-#endif
-#if defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)
-    if(q->grand_hammer_compression>g_physical_identification_observations[PHYSICAL_IDENTIFICATION_MAX_COMPRESSION])
-      g_physical_identification_observations[PHYSICAL_IDENTIFICATION_MAX_COMPRESSION]=q->grand_hammer_compression;
-#endif
-  }
-  q->grand_hammer_force_prev=q->grand_hammer_force;q->grand_hammer_force=force;
-  float delta_v=force/(2.0f*zsum);
-#if SORAOTO_GRAND_SIMD
-  v128_t hammer_mask=wasm_v128_load(active_lanes),hammer_delta=wasm_f32x4_splat(delta_v);
-  wasm_v128_store(out_a,wasm_f32x4_add(wasm_v128_load(in_b),wasm_f32x4_mul(hammer_mask,hammer_delta)));
-  wasm_v128_store(out_b,wasm_f32x4_add(wasm_v128_load(in_a),wasm_f32x4_mul(hammer_mask,hammer_delta)));
-#else
-  for(int st=0;st<count;st++){out_a[st]=in_b[st]+delta_v;out_b[st]=in_a[st]+delta_v;}
-#endif
-  for(int st=0;st<count;st++){
-    if(!grand_contact_float_finite(out_a[st])||!grand_contact_float_finite(out_b[st])){
-      grand_reset_invalid_contact(q);
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-      GRAND_ACOUSTIC_CAPTURE_PARTIAL_CONTACT();
-#endif
-      *bridge_out=0.0f;*transverse_out=0.0f;return 0.0f;
-    }
-  }
-
-  /* D. One positive-impedance bridge solve couples every active string. */
-#if SORAOTO_GRAND_SIMD
-  v128_t v_at_bridge=wasm_v128_load(at_b);
-  float bridge_zsum=grand_hsum_f32x4(v_bridge_impedance);
-  float bridge_weighted_incident=grand_hsum_f32x4(wasm_f32x4_mul(v_bridge_impedance,v_at_bridge));
-#else
-  float bridge_zsum=0.0f;
-  float bridge_weighted_incident=0.0f;
-  for(int st=0;st<count;st++){
-    bridge_weighted_incident+=bridge_impedance[st]*at_b[st];
-    bridge_zsum+=bridge_impedance[st];
-  }
-#endif
-  GrandBridgeTerminationResult bridge_result=grand_bridge_termination_solve(
-      (GrandBridgeTerminationInput){bridge_zsum,bridge_weighted_incident,v_board,bridge_mobility});
-  float bridge_z_eff=(float)bridge_result.effective_impedance;
-  float v_bridge=(float)bridge_result.bridge_velocity;
-  float bridge_force=(float)bridge_result.bridge_force;
-  if(!bridge_result.valid||!grand_contact_float_finite(bridge_zsum)||
-     !(bridge_zsum>0.0f)||!grand_contact_float_finite(bridge_weighted_incident)||
-     !grand_contact_float_finite(bridge_z_eff)||!grand_contact_float_finite(v_bridge)||
-     !grand_contact_float_finite(bridge_force)){
-    grand_reset_invalid_contact(q);
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-    GRAND_ACOUSTIC_CAPTURE_PARTIAL_CONTACT();
-#endif
-    *bridge_out=0.0f;*transverse_out=0.0f;return 0.0f;
-  }
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  acoustic_contact.valid_mask|=GRAND_ACOUSTIC_CONTACT_BRIDGE_VALID;
-  acoustic_contact.bridge_velocity=v_bridge;
-  acoustic_contact.bridge_force=bridge_force;
-  acoustic_contact.board_return_velocity=v_board;
-#endif
-
-  /* E. Apply the frequency-dependent passive bridge termination after the
-     shared junction; all dissipative gains remain in [0,1]. */
-  float ab=clampf(bt->lowpass_base-bt->lowpass_damping_coefficient*damping-bt->lowpass_key_coefficient*key,bt->passive_min,bt->passive_max);
-  float hf_b=bt->high_frequency_loss_base+bt->high_frequency_loss_damping_coefficient*damping+bt->high_frequency_loss_key_coefficient*key+wound*bt->high_frequency_loss_wound_coefficient;
-  float loss_b=q->amp_stage==3?q->grand_bridge_released_gain:q->grand_bridge_held_gain;
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS) || defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  float reflected_wave[3]={0.0f,0.0f,0.0f};
-#endif
-#if SORAOTO_GRAND_SIMD
-  v128_t v_at_b=wasm_v128_load(at_b);
-  v128_t v_lp_b=wasm_f32x4_make(q->grand_bridge_lp[0],q->grand_bridge_lp[1],q->grand_bridge_lp[2],0.0f);
-  v128_t v_disp_b=wasm_f32x4_make(q->grand_disp_b[0],q->grand_disp_b[1],q->grand_disp_b[2],0.0f);
-  v128_t v_reflected=wasm_f32x4_sub(wasm_f32x4_splat(v_bridge),v_at_b);
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS) || defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  reflected_wave[0]=wasm_f32x4_extract_lane(v_reflected,0);
-  reflected_wave[1]=wasm_f32x4_extract_lane(v_reflected,1);
-  reflected_wave[2]=wasm_f32x4_extract_lane(v_reflected,2);
-#endif
-  v128_t v_next_lp_b=wasm_f32x4_add(v_lp_b,wasm_f32x4_mul(wasm_f32x4_splat(ab),wasm_f32x4_sub(v_reflected,v_lp_b)));
-  v_next_lp_b=wasm_v128_bitselect(v_next_lp_b,v_lp_b,v_active);
-  v128_t v_filtered=wasm_f32x4_add(v_reflected,wasm_f32x4_mul(wasm_f32x4_sub(v_next_lp_b,v_reflected),wasm_f32x4_splat(hf_b)));
-  v_filtered=wasm_f32x4_mul(v_filtered,wasm_f32x4_splat(loss_b));
-  float ap_b=clampf(disp*bt->dispersion_multiplier,-.72f,.72f);
-  v128_t v_y_b=wasm_f32x4_sub(v_disp_b,wasm_f32x4_mul(wasm_f32x4_splat(ap_b),v_filtered));
-  v128_t v_next_disp_b=wasm_f32x4_add(v_filtered,wasm_f32x4_mul(wasm_f32x4_splat(ap_b),v_y_b));
-  v_next_disp_b=wasm_v128_bitselect(v_next_disp_b,v_disp_b,v_active);
-  v_y_b=wasm_v128_bitselect(v_y_b,wasm_f32x4_splat(0.0f),v_active);
-  wasm_v128_store(ret_b,v_y_b);
-  q->grand_bridge_lp[0]=wasm_f32x4_extract_lane(v_next_lp_b,0);
-  q->grand_bridge_lp[1]=wasm_f32x4_extract_lane(v_next_lp_b,1);
-  q->grand_bridge_lp[2]=wasm_f32x4_extract_lane(v_next_lp_b,2);
-  q->grand_disp_b[0]=wasm_f32x4_extract_lane(v_next_disp_b,0);
-  q->grand_disp_b[1]=wasm_f32x4_extract_lane(v_next_disp_b,1);
-  q->grand_disp_b[2]=wasm_f32x4_extract_lane(v_next_disp_b,2);
-#else
-  for(int st=0;st<count;st++){
-    float reflected=v_bridge-at_b[st];
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS) || defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-    reflected_wave[st]=reflected;
-#endif
-    q->grand_bridge_lp[st]+=ab*(reflected-q->grand_bridge_lp[st]);
-    float filtered=lerpf(reflected,q->grand_bridge_lp[st],hf_b)*loss_b;
-    ret_b[st]=grand_allpass(filtered,disp*bt->dispersion_multiplier,&q->grand_disp_b[st]);
-  }
-#endif
-
-  /* F-G. Write only after both junctions have resolved all active strings. */
-  for(int st=0;st<count;st++){
-    int ap=q->grand_a_pos[st],al=q->grand_a_len[st],bp=q->grand_b_pos[st],bl=q->grand_b_len[st];
-    g_grand_h2a[st][vi][ap]=out_a[st];g_grand_a2h[st][vi][ap]=ret_a[st];
-    g_grand_h2b[st][vi][bp]=out_b[st];g_grand_b2h[st][vi][bp]=ret_b[st];
-    ap++;if(ap>=al)ap=0;bp++;if(bp>=bl)bp=0;
-    q->grand_a_pos[st]=ap;q->grand_b_pos[st]=bp;
-  }
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  {
-    grand_acoustic_capture_contact_lanes(&acoustic_contact,count,
-        contact_impedance,bridge_impedance,in_a,in_b,out_a,out_b,at_b,
-        reflected_wave,ret_b);
-    grand_acoustic_capture_finish_contact(&acoustic_contact,q);
-  }
-#undef GRAND_ACOUSTIC_CAPTURE_PARTIAL_CONTACT
-#endif
-  *bridge_out=bridge_force;*transverse_out=transverse;
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_STRING_COUNT]=(float)count;
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_FORCE]=q->grand_hammer_force;
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_ACTIVE]=(float)q->grand_hammer_contact;
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_INCIDENT_VELOCITY]=v_string;
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_IMPEDANCE_SUM]=zsum;
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_PORT_VELOCITY]=
-      v_string+q->grand_hammer_force/(2.0f*zsum);
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_VELOCITY]=v_bridge;
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_FORCE]=bridge_force;
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_BOARD_VELOCITY]=v_board;
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE]=bridge_z_eff;
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_IMPEDANCE_SUM]=bridge_zsum;
-  g_grand_contact_diag[GRAND_CONTACT_DIAG_BRIDGE_NORMALIZED_MOBILITY]=bridge_mobility;
-  for(int st=0;st<count;st++){
-    unsigned int base=GRAND_CONTACT_DIAG_STRING_BASE+
-        (unsigned int)st*GRAND_CONTACT_DIAG_STRING_STRIDE;
-    g_grand_contact_diag[base]=contact_impedance[st];
-    g_grand_contact_diag[base+1u]=bridge_impedance[st];
-    g_grand_contact_diag[base+2u]=in_a[st];
-    g_grand_contact_diag[base+3u]=in_b[st];
-    g_grand_contact_diag[base+4u]=out_a[st];
-    g_grand_contact_diag[base+5u]=out_b[st];
-    g_grand_contact_diag[base+6u]=at_b[st];
-    g_grand_contact_diag[base+GRAND_CONTACT_DIAG_STRING_REFLECTED]=reflected_wave[st];
-  }
-  grand_contact_trace_record(count,at_b,reflected_wave,v_bridge,bridge_force,v_board);
-#endif
-#if defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)
-  if(bridge_force>g_physical_identification_observations[PHYSICAL_IDENTIFICATION_MAX_BRIDGE_FORCE])
-    g_physical_identification_observations[PHYSICAL_IDENTIFICATION_MAX_BRIDGE_FORCE]=bridge_force;
-  if(transverse>g_physical_identification_observations[PHYSICAL_IDENTIFICATION_MAX_TRANSVERSE])
-    g_physical_identification_observations[PHYSICAL_IDENTIFICATION_MAX_TRANSVERSE]=transverse;
-#endif
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-  if(!q->grand_hammer_contact)
-    g_stage2m_hammer_diag[STAGE2M_POST_CONTACT_TRANSVERSE_ENERGY]+=transverse*transverse;
-#endif
-  return transverse;
-}
-
-static inline float grand_hammer_launch_velocity(const GrandHammerConfig* h,float velocity,float hardness){
-  return (h->initial_velocity_base+h->initial_velocity_velocity_scale*velocity)
-    *(h->initial_velocity_hardness_base+h->initial_velocity_hardness_scale*hardness);
-}
-
-static inline float grand_velocity_smoothstep(float t){t=clampf(t,0.0f,1.0f);return t*t*(3.0f-2.0f*t);}
-static inline float grand_register_gate(float pitch,float start,float plateau_start,float plateau_end,float end){
-  if(pitch<=start||pitch>=end)return 0.0f;
-  if(pitch<plateau_start)return grand_velocity_smoothstep((pitch-start)/(plateau_start-start));
-  if(pitch<=plateau_end)return 1.0f;
-  return grand_velocity_smoothstep((end-pitch)/(end-plateau_end));
-}
-static inline void grand_stage3e_velocity_response(const GrandHammerConfig* h,float pitch,float velocity,float* launch_velocity,float* hardness_amount){
-  float low=h->velocity_launch_scale_low,mid=h->velocity_launch_scale_mid,bass=h->velocity_hardness_scale_bass;
-  float treble=h->velocity_hardness_scale_treble;
-#if defined(SORAOTO_SUPERSYNTH_STAGE3E_DIAGNOSTICS)
-  low=g_stage3e_velocity_launch_scale_low;mid=g_stage3e_velocity_launch_scale_mid;bass=g_stage3e_velocity_hardness_scale_bass;
-#endif
-#if defined(SORAOTO_SUPERSYNTH_TREBLE_HARDNESS_DIAGNOSTICS)
-  treble=g_treble_hardness_diagnostic_scale;
-#endif
-  if(low==1.0f&&mid==1.0f&&bass==1.0f&&treble==1.0f){*launch_velocity=clampf(velocity,0.0f,1.0f);*hardness_amount=h->velocity_hardness_amount;return;}
-  const float v=clampf(velocity,0.0f,1.0f),pivot=61.0f/127.0f;
-  const float g_low=grand_register_gate(pitch,33.0f,36.0f,39.0f,42.0f);
-  const float g_mid=grand_register_gate(pitch,48.0f,51.0f,54.0f,57.0f);
-  const float g_bass=grand_register_gate(pitch,36.0f,39.0f,42.0f,45.0f);
-  const float launch_scale=1.0f-g_low*(1.0f-low)-g_mid*(1.0f-mid);
-  *launch_velocity=clampf(pivot+launch_scale*(v-pivot),0.0f,1.0f);
-  const float legacy_amount=clampf(h->velocity_hardness_amount*(1.0f+g_bass*(bass-1.0f)),0.0f,1.0f);
-  if(treble==1.0f){*hardness_amount=legacy_amount;return;}
-  const GrandZoneConfig* zones=&g_grand_config.zones;
-  const float key=clampf((pitch-21.0f)/87.0f,0.0f,1.0f);
-  const float t=clampf((key-zones->tenor_to_treble_start)/(zones->tenor_to_treble_end-zones->tenor_to_treble_start),0.0f,1.0f);
-  const float g_t=grand_velocity_smoothstep(t);
-  *hardness_amount=clampf(legacy_amount*(1.0f+g_t*(treble-1.0f)),0.0f,1.0f);
-}
-
-static void grand_snapshot_note_parameters(Voice* q){
-  q->grand_hammer_hardness_snapshot=clampf(g_params[P_PIANO_HAMMER_HARDNESS],0.0f,1.0f);
-  q->grand_hammer_noise_snapshot=clampf(g_params[P_PIANO_HAMMER_NOISE],0.0f,1.0f);
-  q->grand_unison_snapshot=clampf(g_params[P_PIANO_STRING_UNISON],0.0f,1.0f);
-  q->grand_inharmonicity_snapshot=clampf(g_params[P_PIANO_INHARMONICITY],0.0f,1.0f);
-}
-
-#if GRAND_KEYBANK
 /* Host side of the key bank: note ownership, controls and output scaling. */
 #define GRAND_KB_NOISE_GAIN 5.0e-3f /* per newton at hammer noise 1 */
 #define GRAND_KB_NOISE_HZ 1200.0f
@@ -1991,10 +534,45 @@ static void grand_snapshot_note_parameters(Voice* q){
 /* The fitted output is calibrated at the factory preset's master gain, width and stereo width. */
 #define GRAND_KB_MID_GAIN (GRAND_KB_LEVEL/0.65f)
 #define GRAND_KB_SIDE_GAIN (GRAND_KB_LEVEL/(0.65f*1.7f*0.95f))
+#define GRAND_KB_VOICE_GAIN_BASE 0.7f  /* hammer noise of a voice against velocity */
+#define GRAND_KB_VOICE_GAIN_VELOCITY 0.3f
+#define GRAND_KB_VOICE_SIDE 0.52f /* pan of the hammer noise over the keyboard */
 #define GRAND_KB_DAMP_SECONDS 0.3f  /* earliest check whether a released key has gone quiet */
+/* Two microphones. The board output is nearly the same on both sides below 1 kHz, but the sound reaches
+   two microphones over different paths. Two short all-pass paths add that part to one side and subtract it from the
+   other: the energy of every partial over both sides, and the mono sum, stay as they are apart from GRAND_KB_ROOM_MID. */
+#define GRAND_KB_ROOM_SIDE 0.6f
+#define GRAND_KB_ROOM_MID 0.16f       /* taken from the middle so that the level stays the same */
+#define GRAND_KB_ROOM_LOW_HZ 200.0
+#define GRAND_KB_ROOM_HIGH_HZ 1200.0
+#define GRAND_KB_ROOM_FEEDBACK 0.5f
+#define GRAND_KB_ROOM_SIZE 32         /* longest path 0.54 ms, below 60 kHz */
+static struct { float low,band,al,ah,z[2][GRAND_KB_ROOM_SIZE]; int n[2],pos; } g_kb_room;
+static void grand_kb_room_clear(void){
+  g_kb_room.low=g_kb_room.band=0.0f;for(int s=0;s<2;s++)for(int i=0;i<GRAND_KB_ROOM_SIZE;i++)g_kb_room.z[s][i]=0.0f;
+}
+static void grand_kb_room_reset(void){
+  static const double seconds[2]={10.0/48000.0,26.0/48000.0};
+  grand_kb_room_clear();g_kb_room.pos=0;
+  g_kb_room.al=(float)(1.0-kb_exp(-2.0*KB_PI*GRAND_KB_ROOM_LOW_HZ/kb.fs));g_kb_room.ah=(float)(1.0-kb_exp(-2.0*KB_PI*GRAND_KB_ROOM_HIGH_HZ/kb.fs));
+  for(int s=0;s<2;s++){g_kb_room.n[s]=clampi((int)(seconds[s]*kb.fs+0.5),1,GRAND_KB_ROOM_SIZE-1);}
+}
+static inline void grand_kb_room(float* l,float* r){
+  float mid=0.5f*(*l+*r),side=0.5f*(*l-*r);
+  g_kb_room.low+=g_kb_room.al*(mid-g_kb_room.low)+1.0e-20f;
+  g_kb_room.band+=g_kb_room.ah*(mid-g_kb_room.low-g_kb_room.band);
+  float y=g_kb_room.band;
+  for(int s=0;s<2;s++){
+    float d=g_kb_room.z[s][(g_kb_room.pos-g_kb_room.n[s])&(GRAND_KB_ROOM_SIZE-1)],t=y+GRAND_KB_ROOM_FEEDBACK*d+1.0e-20f;
+    y=d-GRAND_KB_ROOM_FEEDBACK*t;g_kb_room.z[s][g_kb_room.pos]=t;
+  }
+  g_kb_room.pos=(g_kb_room.pos+1)&(GRAND_KB_ROOM_SIZE-1);
+  mid-=GRAND_KB_ROOM_MID*g_kb_room.band;side+=GRAND_KB_ROOM_SIDE*y;
+  *l=mid+side;*r=mid-side;
+}
 static float g_kb_idle[KB_KEYS];
 static void grand_kb_reset(void){
-  kb_init(g_sr>0?g_sr:48000,1);kb_up_reset(0);
+  kb_init(g_sr>0?g_sr:48000,1);kb_up_reset(0);grand_kb_room_reset();
   for(int i=0;i<KB_KEYS;i++)g_kb_idle[i]=0.0f;
 }
 static void grand_kb_controls(void){
@@ -2052,17 +630,13 @@ double soraoto_supersynth_grand_diagnostic(int field,int key){
 #endif
 /* Next stereo sample at the internal rate. */
 static inline void grand_kb_sample(float* l,float* r){
-  if(kb_up.read>=kb_up.count){kb_tick();kb_up_push(kb.outL,kb.outR);}
+  if(kb_up.read>=kb_up.count){float a,b;kb_tick();a=kb.outL;b=kb.outR;if(kb.awake)grand_kb_room(&a,&b);else if(g_kb_room.low!=0.0f)grand_kb_room_clear();kb_up_push(a,b);}
   *l=kb_up.out[0][kb_up.read];*r=kb_up.out[1][kb_up.read++];
 }
-#endif
 
 static void init_voice(Voice* q,int note_id,float pitch,float velocity){
   float old=q->glide_pitch;
   int engine=clampi((int)(g_params[P_ENGINE]+0.5f),0,9);
-#if !GRAND_KEYBANK
-  if(engine==9&&!grand_any_voice_active())grand_commit_board_size(grand_internal_rate(),0);
-#endif
   q->active=1;q->id=note_id;q->base_pitch=pitch;q->pitch=pitch;
   g_active_voice_mask|=1u<<(unsigned int)voice_index(q);
   q->velocity=clampf(velocity,0.0f,1.0f);
@@ -2077,10 +651,6 @@ static void init_voice(Voice* q,int note_id,float pitch,float velocity){
   if(g_params[39]>0.0001f && old>0.0f)q->glide_pitch=old;else q->glide_pitch=pitch;
   if(g_params[52]>=0.5f || q->amp_env<0.0001f){q->amp_env=0.0f;q->filt_env=0.0f;q->amp_stage=0;q->filt_stage=0;}
   q->amp_release_start=q->filt_release_start=0.0f;q->lp1=q->lp2=0.0f;q->res1=q->res2=0.0f;q->physical_prev=q->physical_aux=0.0f;
-  q->grand_hammer_velocity=q->grand_hammer_compression=q->grand_hammer_force=q->grand_hammer_force_prev=0.0f;
-  q->grand_hammer_felt_hardness=0.0f;q->grand_hammer_contact=0;
-  q->grand_long_ac_lp=0.0f;
-  for(int m=0;m<GRAND_LONG_MODES;m++)q->grand_long_ic1[m]=q->grand_long_ic2[m]=q->grand_long_g[m]=q->grand_long_a1[m]=q->grand_long_gain[m]=0.0f;
   q->steal_tail_l=q->steal_tail_r=q->steal_fade=q->last_out_l=q->last_out_r=0.0f;q->age=0.0f;
   q->svf_ic1_l=q->svf_ic2_l=q->svf_ic1_r=q->svf_ic2_r=0.0f;
   q->modal1_ic1=q->modal1_ic2=q->modal2_ic1=q->modal2_ic2=0.0f;
@@ -2099,30 +669,7 @@ static void init_voice(Voice* q,int note_id,float pitch,float velocity){
   }
   q->phase_sub=wrap01(rnd()*0.5f*randamt);
   prepare_waveguide(q,pitch,q->velocity);
-#if GRAND_KEYBANK
   if(engine==9)grand_kb_note(q,pitch);
-#else
-  if(engine==9){
-    grand_snapshot_note_parameters(q);
-    const GrandHammerConfig* h=&g_grand_config.hammer;
-    float launch_velocity=0.0f,hardness_amount=0.0f;
-    grand_stage3e_velocity_response(h,pitch,q->velocity,&launch_velocity,&hardness_amount);
-    float hard=grand_effective_felt_hardness(q->grand_hammer_hardness_snapshot,q->velocity,hardness_amount);
-    q->grand_hammer_felt_hardness=hard;
-    q->grand_hammer_velocity=grand_hammer_launch_velocity(h,launch_velocity,hard);
-#if defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)
-    g_physical_identification_observations[PHYSICAL_IDENTIFICATION_LAUNCH_VELOCITY]=q->grand_hammer_velocity;
-    g_physical_identification_observations[PHYSICAL_IDENTIFICATION_EFFECTIVE_HARDNESS]=hard;
-#endif
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-    g_stage2m_hammer_diag[STAGE2M_EFFECTIVE_HARDNESS]=hard;
-    g_stage2m_hammer_diag[STAGE2M_INITIAL_HAMMER_VELOCITY]=q->grand_hammer_velocity;
-#endif
-    q->grand_hammer_contact=1;
-    prepare_grand_strings(q,pitch);
-    grand_prepare_longitudinal(q,pitch);
-  }
-#endif
 }
 
 static int effective_voice_limit(void){
@@ -2142,37 +689,11 @@ static void retarget_voice(Voice* q,int note_id,float pitch,float velocity,int r
   q->id=note_id;q->base_pitch=pitch;q->pitch=pitch;q->velocity=clampf(velocity,0.0f,1.0f);q->key_down=1;q->sostenuto_latched=0;q->note_order=g_note_order++;
   q->pressure_target=0.0f;q->timbre_target=0.5f;q->expr_volume_target=1.0f;q->expr_pan_target=0.0f;
   /* Continuous reed/brass/flute/bowed models can change pitch without resetting
-     their resonant state. Pluck/grand delay-line models require a retune and are
+     their resonant state. The pluck delay line requires a retune and are
      deliberately re-prepared if a user chooses legato for those families. */
   int engine=clampi((int)(g_params[P_ENGINE]+0.5f),0,9);
-#if !GRAND_KEYBANK
-  if(engine==9&&!grand_any_voice_active())grand_commit_board_size(grand_internal_rate(),0);
-#endif
   if(engine==1)prepare_waveguide(q,pitch,q->velocity);
-#if GRAND_KEYBANK
   else if(engine==9)grand_kb_note(q,pitch);
-#else
-  else if(engine==9){
-    grand_snapshot_note_parameters(q);
-    const GrandHammerConfig* h=&g_grand_config.hammer;
-    float launch_velocity=0.0f,hardness_amount=0.0f;
-    grand_stage3e_velocity_response(h,pitch,q->velocity,&launch_velocity,&hardness_amount);
-    float hard=grand_effective_felt_hardness(q->grand_hammer_hardness_snapshot,q->velocity,hardness_amount);
-    q->grand_hammer_felt_hardness=hard;
-    q->grand_hammer_velocity=grand_hammer_launch_velocity(h,launch_velocity,hard);
-#if defined(SORAOTO_SUPERSYNTH_PHYSICAL_IDENTIFICATION_DIAGNOSTICS)
-    g_physical_identification_observations[PHYSICAL_IDENTIFICATION_LAUNCH_VELOCITY]=q->grand_hammer_velocity;
-    g_physical_identification_observations[PHYSICAL_IDENTIFICATION_EFFECTIVE_HARDNESS]=hard;
-#endif
-#if defined(SORAOTO_SUPERSYNTH_STAGE2M_DIAGNOSTICS)
-    g_stage2m_hammer_diag[STAGE2M_EFFECTIVE_HARDNESS]=hard;
-    g_stage2m_hammer_diag[STAGE2M_INITIAL_HAMMER_VELOCITY]=q->grand_hammer_velocity;
-#endif
-    q->grand_hammer_compression=q->grand_hammer_force=q->grand_hammer_force_prev=0.0f;
-    q->grand_hammer_contact=1;q->grand_long_ac_lp=0.0f;
-    prepare_grand_strings(q,pitch);grand_prepare_longitudinal(q,pitch);
-  }
-#endif
 }
 
 void dsp_note_on(int note_id,float pitch,float velocity,int sample_offset){
@@ -2516,22 +1037,18 @@ static ModState modulation_matrix(Voice* q,float lfo1,float lfo2){
   ModState m={0};const int srcp[4]={P_MOD1_SOURCE,P_MOD2_SOURCE,P_MOD3_SOURCE,P_MOD4_SOURCE};
   const int dstp[4]={P_MOD1_DEST,P_MOD2_DEST,P_MOD3_DEST,P_MOD4_DEST};const int amtp[4]={P_MOD1_AMOUNT,P_MOD2_AMOUNT,P_MOD3_AMOUNT,P_MOD4_AMOUNT};
   for(int i=0;i<4;i++){
-#if GRAND_KEYBANK
     if(g_params[amtp[i]]==0.0f)continue;
-#endif
     int src=clampi((int)(g_params[srcp[i]]+0.5f),0,9),dst=clampi((int)(g_params[dstp[i]]+0.5f),0,8);float v=mod_source_value(q,src,lfo1,lfo2)*g_params[amtp[i]];
     if(dst==0)m.pitch+=v*2.0f;else if(dst==1)m.filter+=v*4.0f;else if(dst==2)m.pos_a+=v*.45f;else if(dst==3)m.pos_b+=v*.45f;else if(dst==4)m.formant+=v;else if(dst==5)m.body+=v;else if(dst==6)m.vibrato+=v;else if(dst==7)m.amplitude+=v;else m.pan+=v;
   }
   return m;
 }
 
-#if GRAND_KEYBANK
 #include "voice_fast.h"
-#endif
 static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l,float* r){
   q->amp_env=advance_env(q->amp_env,&q->amp_stage,g_params[15],g_params[16],g_params[17],g_params[18],q->amp_release_start,rate);
   q->filt_env=advance_env(q->filt_env,&q->filt_stage,g_params[24],g_params[25],g_params[26],g_params[27],q->filt_release_start,rate);
-  if(q->amp_stage==3 && q->amp_env<=0.00002f){q->active=0;g_active_voice_mask&=~(1u<<(unsigned int)voice_index(q));g_grand_symp_mask_dirty=1;return;}
+  if(q->amp_stage==3 && q->amp_env<=0.00002f){q->active=0;g_active_voice_mask&=~(1u<<(unsigned int)voice_index(q));return;}
 
   /* Note-expression points arrive as sample-accurate events.  Treating volume,
      pan, pressure or timbre as hard steps creates an audible discontinuity in
@@ -2543,13 +1060,11 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
   q->pressure+=(q->pressure_target-q->pressure)*expr_k;
   q->timbre+=(q->timbre_target-q->timbre)*expr_k;
 
-#if GRAND_KEYBANK
   /* Without contact noise this voice adds nothing to the board. */
   if(q->engine_model==9&&kb.force[kb_midi_key(q->base_pitch)]==0.0f
      &&g_params[P_PHYSICAL_MIX]>=1.0f&&q->steal_fade<=0.0f&&absf(q->last_out_l)<1.0e-7f&&absf(q->last_out_r)<1.0e-7f){
     q->last_out_l=q->last_out_r=0.0f;q->glide_pitch=q->pitch;q->age+=1.0f/rate;return;
   }
-#endif
   float porta=g_params[39];
   if(porta>0.0001f){float k=1.0f/(porta*rate);if(k>1.0f)k=1.0f;q->glide_pitch += (q->pitch-q->glide_pitch)*k;}else q->glide_pitch=q->pitch;
 
@@ -2581,36 +1096,8 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
   float physical_mix=g_params[P_PHYSICAL_MIX];
   int render_generic=(engine==0 || physical_mix<0.9995f);
   float physical_phase=q->phase_a[0];
-#if GRAND_KEYBANK
   unison_update(uni,detune);
   unison_render(q,uni,base_hz,rate,pos_a,pos_b,age_wave,mod.pan,render_generic,&voice_l,&voice_r);
-#else
-  for(int u=0;u<uni;u++){
-    float upos=uni==1?0.0f:((float)u/(float)(uni-1))*2.0f-1.0f;
-    float fa=base_hz*cents_factor(upos*detune);
-    float fb=base_hz*fast_exp2(g_params[8]/12.0f)*cents_factor(g_params[9]-upos*detune*0.37f);
-    if(render_generic){
-      float pd=g_params[P_PHASE_DISTORTION],sync=clampf(g_params[P_HARD_SYNC],0.0f,1.0f);
-      float aphase=phase_distort(q->phase_a[u],pd);
-      float sync_phase=phase_distort(wrap01(q->phase_a[u]*g_params[P_SYNC_RATIO]),-pd*.65f);
-      float bphase=phase_lerp(phase_distort(q->phase_b[u],-pd*.55f),sync_phase,sync);
-      int fms=clampi((int)(g_params[P_FM_SOURCE]+0.5f),0,2);float a,b;
-      if(fms==1){a=wt_lookup(aphase,pos_a,fa,g_params[46],g_params[48]);b=wt_lookup(bphase+a*g_params[13]*.18f,pos_b,fb,g_params[47],g_params[48]);}
-      else if(fms==2){float n=fast_sine(q->drift_phase*7.13f+q->voice_timbre_bias*.37f);a=wt_lookup(aphase+n*g_params[13]*.12f,pos_a,fa,g_params[46],g_params[48]);b=wt_lookup(bphase,pos_b,fb,g_params[47],g_params[48]);}
-      else{b=wt_lookup(bphase,pos_b,fb,g_params[47],g_params[48]);a=wt_lookup(aphase+b*g_params[13]*0.18f,pos_a,fa,g_params[46],g_params[48]);}
-      float mix=a*g_params[4] + b*g_params[5];
-      float ring=a*b;
-      mix=lerpf(mix,ring,g_params[14]);
-      float pan=clampf(g_params[38]+q->expr_pan+upos*g_params[12]+q->voice_pan_bias*g_params[P_VOICE_PAN_SPREAD]*0.38f+age_wave*g_params[P_VOICE_PAN_SPREAD]*0.08f+mod.pan*.72f,-1.0f,1.0f);
-      float gl=0.70710678f*(1.0f-pan*0.62f);
-      float gr=0.70710678f*(1.0f+pan*0.62f);
-      voice_l += mix*gl;
-      voice_r += mix*gr;
-    }
-    q->phase_a[u]=wrap01(q->phase_a[u]+fa/rate);
-    q->phase_b[u]=wrap01(q->phase_b[u]+fb/rate);
-  }
-#endif
   if(render_generic){voice_l/=(float)uni;voice_r/=(float)uni;}
 
   /* v8 dedicated physical engines. */
@@ -2699,101 +1186,13 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
       m=(strings+(b1*.30f+b2*.15f)*sbm)*3.45f;
       side=(key-.5f)*g_params[P_PIANO_STEREO_WIDTH];
     }else if(engine==9){
-      /* Grand V9: a stateful hammer/felt collision excites transverse waves;
-         measured bridge force and low-register longitudinal motion feed the
-         fitted three-zone radiation transfer. */
-      const GrandEngineConfig* cfg=&g_grand_config;
       float key=clampf((q->glide_pitch-21.0f)/87.0f,0.0f,1.0f);
-#if GRAND_KEYBANK
       /* Strings, bridge and board are shared; a voice adds only the felt noise of its own hammer. */
       /* Felt is soft: two poles near 1.2 kHz keep the noise from sounding as a click. */
       float felt=6.2831853f*GRAND_KB_NOISE_HZ/(rate+6.2831853f*GRAND_KB_NOISE_HZ);
       q->physical_aux+=felt*(rnd()-q->physical_aux);q->physical_prev+=felt*(q->physical_aux-q->physical_prev);
       m=kb.force[kb_midi_key(q->base_pitch)]*q->physical_prev*q->grand_hammer_noise_snapshot*GRAND_KB_NOISE_GAIN;
-#else
-      float wb,wm,wt;grand_zone_weights(key,&wb,&wm,&wt);
-      float white=rnd(),bridge=0.0f,transverse=0.0f;
-      (void)grand_strings_step(q,rate,white,&bridge,&transverse);
-      float fade_span=cfg->longitudinal.fade_out_until_midi-cfg->longitudinal.full_strength_until_midi;
-      float low_region=clampf((cfg->longitudinal.fade_out_until_midi-q->glide_pitch)/fade_span,0.0f,1.0f);
-      low_region=low_region*low_region*(3.0f-2.0f*low_region);
-      float energy=transverse*transverse;
-      q->grand_long_ac_lp+=cfg->longitudinal.energy_dc_alpha*(energy-q->grand_long_ac_lp);
-      float ac_energy=energy-q->grand_long_ac_lp,longitudinal=0.0f;
-      if(low_region>0.0f){
-        for(int mode=0;mode<GRAND_LONG_MODES;mode++){
-          float g=q->grand_long_g[mode],a1=q->grand_long_a1[mode];
-          float v3=ac_energy-q->grand_long_ic2[mode];
-          float v1=(q->grand_long_ic1[mode]+g*v3)*a1;
-          float v2=q->grand_long_ic2[mode]+g*v1;
-          q->grand_long_ic1[mode]=2.0f*v1-q->grand_long_ic1[mode];
-          q->grand_long_ic2[mode]=2.0f*v2-q->grand_long_ic2[mode];
-          longitudinal+=v1*q->grand_long_gain[mode];
-        }
-        longitudinal*=low_region;
-      }
-      float voice_amp=q->expr_volume*q->amp_env*g_params[1];
-      float bridge_delta=bridge-q->grand_bridge_radiation_prev;
-      q->grand_bridge_radiation_prev=bridge;
-      float vel2=q->velocity*q->velocity,vel3=vel2*q->velocity;
-      float bridge_diff_gain=lerpf(cfg->bridge.radiation_diff_base_bass,cfg->bridge.radiation_diff_base_treble,key)
-        +cfg->bridge.radiation_diff_velocity2*vel2-cfg->bridge.radiation_diff_key_velocity3*key*vel3;
-      float bridge_radiated=bridge+bridge_delta*bridge_diff_gain;
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-      grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_TRANSVERSE,&transverse);
-      grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_BRIDGE_FORCE,&bridge);
-      grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_BRIDGE_RADIATED,&bridge_radiated);
-      grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_LONGITUDINAL,&longitudinal);
-      grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_HAMMER_FORCE,
-                                          &q->grand_hammer_force);
-#endif
-      float bridge_drive=(bridge_radiated+longitudinal)*voice_amp;
-      g_grand_board_drive[0]+=bridge_drive*wb;
-      g_grand_board_drive[1]+=bridge_drive*wm;
-      g_grand_board_drive[2]+=bridge_drive*wt;
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-      grand_soundboard_diag_record(SB_DIAG_BRIDGE_B,bridge_drive*wb);
-      grand_soundboard_diag_record(SB_DIAG_BRIDGE_M,bridge_drive*wm);
-      grand_soundboard_diag_record(SB_DIAG_BRIDGE_T,bridge_drive*wt);
-      grand_soundboard_diag_record(SB_DIAG_LONGITUDINAL_BRIDGE_DRIVE,longitudinal*voice_amp);
-#endif
-      float contact_transient=q->grand_hammer_force*(white-q->physical_aux)*q->grand_hammer_noise_snapshot
-        *cfg->hammer.radiation_transient_gain*cfg->radiation.contact_transient_gain;
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-      float dry_transverse=transverse*cfg->radiation.dry_transverse_gain;
-      float dry_bridge=bridge*cfg->radiation.dry_bridge_gain;
-      float dry_contact=contact_transient;
-      float dry_longitudinal=longitudinal*cfg->radiation.dry_longitudinal_gain;
-      if(g_grand_diag_ablation_mask==0u){
-        /* Keep the normal diagnostic-build arithmetic identical when no
-           ablation is selected. */
-        m=(transverse*cfg->radiation.dry_transverse_gain+bridge*cfg->radiation.dry_bridge_gain
-          +contact_transient+longitudinal*cfg->radiation.dry_longitudinal_gain);
-      }else{
-        if(g_grand_diag_ablation_mask&GRAND_DIAG_ABLATE_DRY_TRANSVERSE)dry_transverse=0.0f;
-        if(g_grand_diag_ablation_mask&GRAND_DIAG_ABLATE_DRY_BRIDGE)dry_bridge=0.0f;
-        if(g_grand_diag_ablation_mask&GRAND_DIAG_ABLATE_DRY_CONTACT)dry_contact=0.0f;
-        if(g_grand_diag_ablation_mask&GRAND_DIAG_ABLATE_DRY_LONGITUDINAL)dry_longitudinal=0.0f;
-        m=((dry_transverse+dry_bridge)+dry_contact)+dry_longitudinal;
-      }
-#else
-      m=(transverse*cfg->radiation.dry_transverse_gain+bridge*cfg->radiation.dry_bridge_gain
-        +contact_transient+longitudinal*cfg->radiation.dry_longitudinal_gain);
-#endif
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-      grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_CONTACT_TRANSIENT,
-                                          &contact_transient);
-      grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_DRY_MIX,&m);
-#endif
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-      grand_soundboard_diag_record(SB_DIAG_DRY_TRANSVERSE,dry_transverse);
-      grand_soundboard_diag_record(SB_DIAG_DRY_BRIDGE,dry_bridge);
-      grand_soundboard_diag_record(SB_DIAG_DRY_CONTACT,dry_contact);
-      grand_soundboard_diag_record(SB_DIAG_DRY_LONGITUDINAL,dry_longitudinal);
-      grand_soundboard_diag_record(SB_DIAG_DRY_MIX,m);
-#endif
-#endif
-      side=(key-.5f)*g_params[P_PIANO_STEREO_WIDTH]*cfg->radiation.voice_side_scale;
+      side=(key-.5f)*g_params[P_PIANO_STEREO_WIDTH]*GRAND_KB_VOICE_SIDE;
     }else if(engine==3){
       float vel=q->velocity,hard=g_params[P_TINE_HAMMER_HARDNESS],alen=lerpf(.0075f,.0016f,hard),a=q->age<alen?(1.0f-q->age/alen):0.0f;
       float exc=(rnd()*(.20f+.65f*hard)+fast_sine(ph)*.22f)*a*(.12f+.48f*vel),st=.0002f+.0032f*g_params[P_TINE_STIFFNESS],q0=90.0f+(1.0f-g_params[P_TINE_DECAY])*620.0f;
@@ -2832,14 +1231,6 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
   float cutoff=g_cutoff_smooth*fast_exp2(env_oct+vel_oct+pressure_oct+key_oct+lfo_oct+mod.filter);
   int mode=clampi((int)(g_params[22]+0.5f),0,2);
 
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  if(engine==9){
-    const float voice_pre_filter[2]={voice_l,voice_r};
-    grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_VOICE_PRE_FILTER,
-                                        voice_pre_filter);
-  }
-#endif
-
   float xL,xR;
   int filter_quality=clampi((int)(g_params[P_FILTER_QUALITY]+0.5f),0,1);
   int stereo_filter=g_params[P_STEREO_FILTER]>=0.5f;
@@ -2848,12 +1239,7 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
     float filtered=legacy_filter_voice(q,mid,cutoff,g_params[20],g_params[21],mode,rate);
     xL=filtered+side*0.72f;xR=filtered-side*0.72f;
   }else if(stereo_filter){
-#if GRAND_KEYBANK
     xL=voice_l;xR=voice_r;tpt_filter_pair(&xL,&xR,cutoff,g_params[20],g_params[21],mode,rate,q);
-#else
-    xL=tpt_filter_step(voice_l,cutoff,g_params[20],g_params[21],mode,rate,&q->svf_ic1_l,&q->svf_ic2_l);
-    xR=tpt_filter_step(voice_r,cutoff,g_params[20],g_params[21],mode,rate,&q->svf_ic1_r,&q->svf_ic2_r);
-#endif
   }else{
     float mid=(voice_l+voice_r)*0.5f,side=(voice_l-voice_r)*0.5f;
     float filtered=tpt_filter_step(mid,cutoff,g_params[20],g_params[21],mode,rate,&q->svf_ic1_l,&q->svf_ic2_l);
@@ -2861,7 +1247,7 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
   }
   /* Piano velocity is already encoded in hammer energy.  Keep a modest
      keyboard-loudness curve here instead of multiplying velocity twice. */
-  float velocity_gain=engine==9?(g_grand_config.velocity.output_gain_base+g_grand_config.velocity.output_gain_velocity_scale*q->velocity):(engine==2?(0.35f+0.65f*q->velocity):q->velocity);
+  float velocity_gain=engine==9?(GRAND_KB_VOICE_GAIN_BASE+GRAND_KB_VOICE_GAIN_VELOCITY*q->velocity):(engine==2?(0.35f+0.65f*q->velocity):q->velocity);
   float amp=velocity_gain*q->expr_volume*q->amp_env*g_params[1]*clampf(1.0f+mod.amplitude*.72f,0.0f,1.72f);
   float out_l=xL*amp,out_r=xR*amp;
   if(q->steal_fade>0.0f){
@@ -2871,327 +1257,11 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
     q->steal_fade-=1.0f/(rate*0.004f);
     if(q->steal_fade<=0.0f){q->steal_fade=0.0f;q->steal_tail_l=q->steal_tail_r=0.0f;}
   }
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  if(engine==9){
-    const float voice_post_filter[2]={out_l,out_r};
-    grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_VOICE_POST_FILTER,
-                                        voice_post_filter);
-  }
-#endif
   q->last_out_l=out_l;q->last_out_r=out_r;
   *l += out_l;
   *r += out_r;
   q->age += 1.0f/rate;
 }
-
-static float grand_table_interpolate(float pitch,const float* pitches,const float* values,int count){
-  if(pitch<=pitches[0])return values[0];
-  for(int i=0;i<count-1;i++)if(pitch<=pitches[i+1]){
-    float t=(pitch-pitches[i])/(pitches[i+1]-pitches[i]);
-    return lerpf(values[i],values[i+1],t);
-  }
-  return values[count-1];
-}
-
-#if SORAOTO_GRAND_SIMD
-static float grand_hsum_f32x4(v128_t v){
-  return wasm_f32x4_extract_lane(v,0)+wasm_f32x4_extract_lane(v,1)+
-         wasm_f32x4_extract_lane(v,2)+wasm_f32x4_extract_lane(v,3);
-}
-
-static v128_t grand_resonator4_tick(v128_t x,v128_t g,v128_t a1,float* ic1,float* ic2){
-  v128_t s1=wasm_v128_load(ic1),s2=wasm_v128_load(ic2);
-  v128_t v3=wasm_f32x4_sub(x,s2),v1=wasm_f32x4_mul(wasm_f32x4_add(s1,wasm_f32x4_mul(g,v3)),a1);
-  v128_t v2=wasm_f32x4_add(s2,wasm_f32x4_mul(g,v1));
-  wasm_v128_store(ic1,wasm_f32x4_sub(wasm_f32x4_mul(wasm_f32x4_splat(2.0f),v1),s1));
-  wasm_v128_store(ic2,wasm_f32x4_sub(wasm_f32x4_mul(wasm_f32x4_splat(2.0f),v2),s2));
-  return v1;
-}
-#endif
-
-static void grand_update_board_cache(float rate){
-  const GrandSoundboardConfig* sb=&g_grand_config.soundboard;
-  float size_scale=lerpf(sb->size_scale_min,sb->size_scale_max,clampf(g_grand_effective_board_size,0.0f,1.0f));
-  for(int i=0;i<GRAND_SB_MODES;i++){
-    float hz=clampf(sb->mode_frequency_hz[i]*size_scale,20.0f,rate*.43f);
-    float g=resonator_g(hz/rate),k=1.0f/clampf(sb->mode_q[i],.55f,2400.0f);
-    g_grand_sb_g[i]=g;g_grand_sb_a1[i]=1.0f/(1.0f+g*(g+k));
-  }
-  g_grand_sb_cache_rate=(int)rate;g_grand_sb_cache_dirty=0;
-}
-
-static void grand_commit_board_size(float rate,int shared_state_already_clear){
-  float requested=clampf(g_params[P_PIANO_SOUNDBOARD_SIZE],0.0f,1.0f);
-  if(requested!=g_grand_effective_board_size){
-    if(!shared_state_already_clear)grand_clear_shared_board_state();
-    g_grand_effective_board_size=requested;
-    g_grand_sb_cache_dirty=1;
-    g_grand_sb_cache_rate=0;
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-    g_grand_lifecycle_board_commit_count++;
-#endif
-  }
-  if(g_grand_sb_cache_dirty||g_grand_sb_cache_rate!=(int)rate)
-    grand_update_board_cache(rate);
-}
-
-static void grand_update_symp_cache(float rate){
-  const GrandEngineConfig* cfg=&g_grand_config;
-  const GrandSympatheticConfig* sy=&cfg->sympathetic;
-  for(int mode=0;mode<GRAND_SYMP_MODES_PER_KEY;mode++)for(int key=0;key<GRAND_SYMP_KEYS;key++){
-    int group=mode*(GRAND_SYMP_KEYS/GRAND_SIMD_LANES)+key/GRAND_SIMD_LANES;
-    int lane=key%GRAND_SIMD_LANES,midi=key+21;
-    float f0=440.0f*fast_exp2(((float)midi-69.0f)/12.0f);
-    float b=grand_table_interpolate((float)midi,cfg->string.reference_pitches,cfg->string.inharmonicity_b,GRAND_REFERENCE_PITCH_COUNT);
-    float ratio=mode==0?1.0f:sy->second_mode_ratio*(1.0f+sy->second_mode_inharmonicity_scale*b);
-    float hz=clampf(f0*ratio,20.0f,rate*.43f);
-    float gu=resonator_g(hz/rate),ku=1.0f/clampf(sy->q_undamped[mode],.55f,2400.0f);
-    float gd=resonator_g(hz/rate),kd=1.0f/clampf(sy->q_damped[mode],.55f,2400.0f);
-    GrandSympGroup* g=&g_grand_symp_groups[group];
-    g->g[lane]=gu;g->a1[lane]=1.0f/(1.0f+gu*(gu+ku));
-    g->g_damped[lane]=gd;g->a1_damped[lane]=1.0f/(1.0f+gd*(gd+kd));
-    g->gain[lane]=sy->gain_undamped[mode];
-    g->gain_damped[lane]=sy->gain_damped[mode];
-    float zone=(float)midi;
-    grand_zone_weights(clampf((zone-21.0f)/87.0f,0.0f,1.0f),&g->zone_b[lane],&g->zone_m[lane],&g->zone_t[lane]);
-  }
-  g_grand_symp_cache_rate=(int)rate;g_grand_symp_cache_dirty=0;g_grand_symp_mask_dirty=1;
-}
-
-static void grand_prepare_longitudinal(Voice* q,float pitch){
-  const GrandLongitudinalConfig* cfg=&g_grand_config.longitudinal;
-  int lo=0;
-  while(lo<GRAND_LONG_REFERENCE_PITCH_COUNT-1 && pitch>cfg->reference_pitches[lo+1])lo++;
-  int hi=lo<GRAND_LONG_REFERENCE_PITCH_COUNT-1?lo+1:lo;
-  float t=hi==lo?0.0f:clampf((pitch-cfg->reference_pitches[lo])/(cfg->reference_pitches[hi]-cfg->reference_pitches[lo]),0.0f,1.0f);
-  for(int mode=0;mode<GRAND_LONG_MODES;mode++){
-    float hz=lerpf(cfg->frequency_hz[lo][mode],cfg->frequency_hz[hi][mode],t);
-    float qv=lerpf(cfg->q[lo][mode],cfg->q[hi][mode],t);
-    q->grand_long_g[mode]=resonator_g(clampf(hz,20.0f,(float)g_sr*.43f)/(float)g_sr);
-    float k=1.0f/clampf(qv,.55f,2400.0f);
-    q->grand_long_a1[mode]=1.0f/(1.0f+q->grand_long_g[mode]*(q->grand_long_g[mode]+k));
-    q->grand_long_gain[mode]=lerpf(cfg->gain[lo][mode],cfg->gain[hi][mode],t);
-  }
-}
-
-static int grand_key_is_undamped(int midi){
-  if(g_params[P_SUSTAIN_PEDAL]>=.5f)return 1;
-  for(int i=0;i<MAX_VOICES;i++){
-    if(g_held[i].down && (int)(g_held[i].pitch+.5f)==midi)return 1;
-    Voice* q=&g_voices[i];
-    if(q->active && (q->key_down||q->sostenuto_latched) && (int)(q->base_pitch+.5f)==midi)return 1;
-  }
-  return 0;
-}
-
-static void grand_update_symp_mask(void){
-  for(int group=0;group<GRAND_SYMP_GROUPS;group++){
-    int mode=group/(GRAND_SYMP_KEYS/GRAND_SIMD_LANES),base=(group%(GRAND_SYMP_KEYS/GRAND_SIMD_LANES))*GRAND_SIMD_LANES;
-    (void)mode;GrandSympGroup* s=&g_grand_symp_groups[group];
-    unsigned int old_active=s->active_lanes,new_active=0;
-    for(int lane=0;lane<GRAND_SIMD_LANES;lane++){
-      int undamped=grand_key_is_undamped(21+base+lane);
-      float mask=undamped?1.0f:0.0f;
-      s->undamped[lane]=mask;
-      s->g_active[lane]=s->g_damped[lane]+mask*(s->g[lane]-s->g_damped[lane]);
-      s->a1_active[lane]=s->a1_damped[lane]+mask*(s->a1[lane]-s->a1_damped[lane]);
-      s->gain_active[lane]=s->gain_damped[lane]+mask*(s->gain[lane]-s->gain_damped[lane]);
-      new_active+=(unsigned int)undamped;
-    }
-    if(old_active && !new_active){
-      s->state_energy=0.0f;
-      for(int lane=0;lane<GRAND_SIMD_LANES;lane++)s->state_energy+=s->ic1[lane]*s->ic1[lane]+s->ic2[lane]*s->ic2[lane];
-    }
-    s->active_lanes=new_active;
-  }
-  g_grand_symp_mask_dirty=0;
-}
-
-static void grand_sympathetic_step(const float drive[3],float rate){
-  const GrandSympatheticConfig* cfg=&g_grand_config.sympathetic;
-  for(int z=0;z<3;z++)g_grand_symp_return_next[z]=0.0f;
-  if(g_params[P_PIANO_SYMPATHETIC]<=0.0f){
-    if(g_grand_symp_clear_pending){grand_clear_sympathetic_state();g_grand_symp_clear_pending=0;}
-    g_grand_symp_was_enabled=0;return;
-  }
-  if(!g_grand_symp_was_enabled){g_grand_symp_was_enabled=1;g_grand_symp_mask_dirty=1;}
-  if(g_grand_symp_cache_dirty || g_grand_symp_cache_rate!=(int)rate)grand_update_symp_cache(rate);
-  if(g_grand_symp_mask_dirty)grand_update_symp_mask();
-  float sy=g_params[P_PIANO_SYMPATHETIC];
-  for(int group=0;group<GRAND_SYMP_GROUPS;group++){
-    GrandSympGroup* s=&g_grand_symp_groups[group];
-    if(!s->active_lanes && s->state_energy<1e-8f)continue;
-    int startLane=(group%(GRAND_SYMP_KEYS/GRAND_SIMD_LANES))*GRAND_SIMD_LANES;
-    int mode=group/(GRAND_SYMP_KEYS/GRAND_SIMD_LANES);
-    (void)startLane;(void)mode;
-    float returnB=0.0f,returnM=0.0f,returnT=0.0f;
-#if SORAOTO_GRAND_SIMD
-    v128_t g=wasm_v128_load(s->g_active),a1=wasm_v128_load(s->a1_active),gain=wasm_v128_load(s->gain_active);
-    v128_t x=wasm_f32x4_add(wasm_f32x4_add(wasm_f32x4_mul(wasm_v128_load(s->zone_b),wasm_f32x4_splat(drive[0])),wasm_f32x4_mul(wasm_v128_load(s->zone_m),wasm_f32x4_splat(drive[1]))),wasm_f32x4_mul(wasm_v128_load(s->zone_t),wasm_f32x4_splat(drive[2])));
-    x=wasm_f32x4_mul(x,wasm_f32x4_splat(cfg->excitation_gain));
-    v128_t v1=grand_resonator4_tick(x,g,a1,s->ic1,s->ic2);
-    v128_t ret=wasm_f32x4_mul(v1,gain);
-    returnB=grand_hsum_f32x4(wasm_f32x4_mul(ret,wasm_v128_load(s->zone_b)))*sy;
-    returnM=grand_hsum_f32x4(wasm_f32x4_mul(ret,wasm_v128_load(s->zone_m)))*sy;
-    returnT=grand_hsum_f32x4(wasm_f32x4_mul(ret,wasm_v128_load(s->zone_t)))*sy;
-    if(s->active_lanes)s->state_energy=1.0f;
-    else{
-      v128_t next1=wasm_v128_load(s->ic1),next2=wasm_v128_load(s->ic2);
-      s->state_energy=grand_hsum_f32x4(wasm_f32x4_add(wasm_f32x4_mul(next1,next1),wasm_f32x4_mul(next2,next2)));
-    }
-#else
-    s->state_energy=0.0f;
-    for(int lane=0;lane<GRAND_SIMD_LANES;lane++){
-      float m=s->undamped[lane],g=s->g_damped[lane]+m*(s->g[lane]-s->g_damped[lane]);
-      float a1=s->a1_damped[lane]+m*(s->a1[lane]-s->a1_damped[lane]);
-      float gain=s->gain_damped[lane]+m*(s->gain[lane]-s->gain_damped[lane]);
-      float x=(drive[0]*s->zone_b[lane]+drive[1]*s->zone_m[lane]+drive[2]*s->zone_t[lane])*cfg->excitation_gain;
-      float v3=x-s->ic2[lane],v1=(s->ic1[lane]+g*v3)*a1,v2=s->ic2[lane]+g*v1;
-      s->ic1[lane]=2.0f*v1-s->ic1[lane];s->ic2[lane]=2.0f*v2-s->ic2[lane];
-      float ret=v1*gain;returnB+=ret*s->zone_b[lane]*sy;returnM+=ret*s->zone_m[lane]*sy;returnT+=ret*s->zone_t[lane]*sy;
-      s->state_energy+=s->ic1[lane]*s->ic1[lane]+s->ic2[lane]*s->ic2[lane];
-    }
-#endif
-    g_grand_symp_return_next[0]+=returnB*cfg->return_gain;
-    g_grand_symp_return_next[1]+=returnM*cfg->return_gain;
-    g_grand_symp_return_next[2]+=returnT*cfg->return_gain;
-  }
-}
-
-static void grand_soundboard_step(float rate,float* l,float* r){
-  const GrandSoundboardConfig* sb=&g_grand_config.soundboard;
-  float mix=g_params[P_PIANO_SOUNDBOARD_MIX];
-  float in[3]={g_grand_board_drive[0],g_grand_board_drive[1],g_grand_board_drive[2]};
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-  g_sb_diag_frames++;
-  grand_soundboard_diag_record(SB_DIAG_BOARD_B,in[0]);
-  grand_soundboard_diag_record(SB_DIAG_BOARD_M,in[1]);
-  grand_soundboard_diag_record(SB_DIAG_BOARD_T,in[2]);
-#endif
-  for(int z=0;z<3;z++)g_grand_board_drive[z]=0.0f;
-  float drive_energy=absf(in[0])+absf(in[1])+absf(in[2]);
-  if(drive_energy>1e-12f){
-    float target_pan=(absf(in[0])*sb->zone_pan[0]+absf(in[1])*sb->zone_pan[1]+absf(in[2])*sb->zone_pan[2])/drive_energy;
-    float pan_k=clampf(sb->excitation_pan_slew_per_second/rate,sb->excitation_pan_slew_min,sb->excitation_pan_slew_max);
-    g_grand_board_excitation_pan+=pan_k*(target_pan-g_grand_board_excitation_pan);
-  }
-  if(g_grand_sb_cache_dirty||g_grand_sb_cache_rate!=(int)rate)grand_update_board_cache(rate);
-  float sl=0.0f,sr=0.0f,zone_fb[3]={0.0f,0.0f,0.0f};
-#if SORAOTO_GRAND_SIMD
-  v128_t sum_l=wasm_f32x4_splat(0.0f),sum_r=wasm_f32x4_splat(0.0f);
-  v128_t feedback_b=wasm_f32x4_splat(0.0f),feedback_m=wasm_f32x4_splat(0.0f),feedback_t=wasm_f32x4_splat(0.0f);
-  v128_t one=wasm_f32x4_splat(1.0f),half=wasm_f32x4_splat(0.5f);
-  for(int group=0;group<GRAND_SB_GROUPS;group++){
-    int i=group*GRAND_SIMD_LANES;
-    v128_t drive=wasm_f32x4_add(wasm_f32x4_add(wasm_f32x4_mul(wasm_v128_load(&sb->mode_zone_b[i]),wasm_f32x4_splat(in[0])),wasm_f32x4_mul(wasm_v128_load(&sb->mode_zone_m[i]),wasm_f32x4_splat(in[1]))),wasm_f32x4_mul(wasm_v128_load(&sb->mode_zone_t[i]),wasm_f32x4_splat(in[2])));
-    v128_t g=wasm_v128_load(&g_grand_sb_g[i]),a1=wasm_v128_load(&g_grand_sb_a1[i]);
-    v128_t v1=grand_resonator4_tick(drive,g,a1,&g_grand_sb_ic1[i],&g_grand_sb_ic2[i]);
-    v128_t weighted=wasm_f32x4_mul(v1,wasm_v128_load(&sb->mode_gain[i]));
-    v128_t pan=wasm_f32x4_mul(wasm_v128_load(&sb->mode_pan[i]),wasm_f32x4_splat(g_params[P_PIANO_STEREO_WIDTH]));
-    sum_l=wasm_f32x4_add(sum_l,wasm_f32x4_mul(weighted,wasm_f32x4_mul(half,wasm_f32x4_sub(one,pan))));
-    sum_r=wasm_f32x4_add(sum_r,wasm_f32x4_mul(weighted,wasm_f32x4_mul(half,wasm_f32x4_add(one,pan))));
-    feedback_b=wasm_f32x4_add(feedback_b,wasm_f32x4_mul(v1,wasm_v128_load(&sb->mode_feedback_b[i])));
-    feedback_m=wasm_f32x4_add(feedback_m,wasm_f32x4_mul(v1,wasm_v128_load(&sb->mode_feedback_m[i])));
-    feedback_t=wasm_f32x4_add(feedback_t,wasm_f32x4_mul(v1,wasm_v128_load(&sb->mode_feedback_t[i])));
-  }
-  sl=grand_hsum_f32x4(sum_l);sr=grand_hsum_f32x4(sum_r);
-  zone_fb[0]=grand_hsum_f32x4(feedback_b);zone_fb[1]=grand_hsum_f32x4(feedback_m);zone_fb[2]=grand_hsum_f32x4(feedback_t);
-#else
-  for(int i=0;i<GRAND_SB_MODES;i++){
-    float drive=in[0]*sb->mode_zone_b[i]+in[1]*sb->mode_zone_m[i]+in[2]*sb->mode_zone_t[i];
-    float ic1=g_grand_sb_ic1[i],ic2=g_grand_sb_ic2[i],g=g_grand_sb_g[i],a1=g_grand_sb_a1[i];
-    float v3=drive-ic2,v1=(ic1+g*v3)*a1,v2=ic2+g*v1;
-    g_grand_sb_ic1[i]=2.0f*v1-ic1;g_grand_sb_ic2[i]=2.0f*v2-ic2;
-    float weighted=v1*sb->mode_gain[i],pan=sb->mode_pan[i]*g_params[P_PIANO_STEREO_WIDTH];
-    sl+=weighted*.5f*(1.0f-pan);sr+=weighted*.5f*(1.0f+pan);
-    zone_fb[0]+=v1*sb->mode_feedback_b[i];zone_fb[1]+=v1*sb->mode_feedback_m[i];zone_fb[2]+=v1*sb->mode_feedback_t[i];
-  }
-#endif
-  float mode_center=(sl+sr)*.5f;
-  float mode_pan=clampf((sr-sl)/(absf(sl)+absf(sr)+1e-12f),-sb->spatial_pan_limit,sb->spatial_pan_limit);
-  float spatial_pan=clampf(sb->excitation_pan_mode_weight*mode_pan+sb->excitation_pan_zone_weight*g_grand_board_excitation_pan,-sb->spatial_pan_limit,sb->spatial_pan_limit);
-  sl=mode_center*(1.0f-spatial_pan);sr=mode_center*(1.0f+spatial_pan);
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-  grand_soundboard_diag_record(SB_DIAG_MODAL_L,sl);
-  grand_soundboard_diag_record(SB_DIAG_MODAL_R,sr);
-#endif
-  float residual_l=0.0f,residual_r=0.0f;
-  for(int z=0;z<3;z++){
-    g_grand_board_broad[z]+=sb->residual_alpha[z]*(in[z]-g_grand_board_broad[z]);
-    float residual=g_grand_board_broad[z]*sb->residual_gain[z];
-    float pan=sb->zone_pan[z]*g_params[P_PIANO_STEREO_WIDTH];
-    residual_l+=residual*.5f*(1.0f-pan);residual_r+=residual*.5f*(1.0f+pan);
-    g_grand_board_feedback[z]=clampf(zone_fb[z]*sb->feedback_scale[z],-1.0f,1.0f);
-  }
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-  float pre_radiation_l=sl+residual_l,pre_radiation_r=sr+residual_r;
-  float post_radiation_l=pre_radiation_l*mix*sb->radiation_scale;
-  float post_radiation_r=pre_radiation_r*mix*sb->radiation_scale;
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  const float board_pre_radiation[2]={pre_radiation_l,pre_radiation_r};
-  const float board_post_radiation[2]={post_radiation_l,post_radiation_r};
-  grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_BOARD_PRE_RADIATION,
-                                      board_pre_radiation);
-  grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_BOARD_POST_RADIATION,
-                                      board_post_radiation);
-#endif
-  grand_soundboard_diag_record(SB_DIAG_RESIDUAL_L,residual_l);
-  grand_soundboard_diag_record(SB_DIAG_RESIDUAL_R,residual_r);
-  grand_soundboard_diag_record(SB_DIAG_PRE_RADIATION_L,pre_radiation_l);
-  grand_soundboard_diag_record(SB_DIAG_PRE_RADIATION_R,pre_radiation_r);
-  grand_soundboard_diag_record(SB_DIAG_POST_RADIATION_L,post_radiation_l);
-  grand_soundboard_diag_record(SB_DIAG_POST_RADIATION_R,post_radiation_r);
-#endif
-  if(mix>0.0f){
-    *l+=(sl+residual_l)*mix*sb->radiation_scale;
-    *r+=(sr+residual_r)*mix*sb->radiation_scale;
-  }
-}
-
-#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
-void soraoto_supersynth_soundboard_diag_reset(void){
-  for(unsigned int i=0;i<SB_DIAG_COUNT;i++)g_sb_diag_sum_sq[i]=g_sb_diag_peak[i]=0.0f;
-  g_sb_diag_frames=0;
-}
-float soraoto_supersynth_soundboard_diag_sum_squares(unsigned int index){
-  return index<SB_DIAG_COUNT?g_sb_diag_sum_sq[index]:0.0f;
-}
-float soraoto_supersynth_soundboard_diag_peak(unsigned int index){
-  return index<SB_DIAG_COUNT?g_sb_diag_peak[index]:0.0f;
-}
-unsigned int soraoto_supersynth_soundboard_diag_frames(void){return g_sb_diag_frames;}
-
-float soraoto_supersynth_benchmark_soundboard(unsigned int iterations){
-  float checksum=0.0f,l=0.0f,r=0.0f,rate=(float)(g_sr>0?g_sr:48000);
-  if(g_grand_sb_cache_dirty||g_grand_sb_cache_rate!=(int)rate)grand_update_board_cache(rate);
-  for(unsigned int i=0;i<iterations;i++){
-    float phase=(float)(i&255u)*(1.0f/255.0f);
-    g_grand_board_drive[0]=0.12f+0.08f*phase;
-    g_grand_board_drive[1]=0.09f-0.04f*phase;
-    g_grand_board_drive[2]=0.03f+0.05f*phase;
-    l=0.0f;r=0.0f;
-    grand_soundboard_step(rate,&l,&r);
-    checksum+=l*0.6180339f+r*0.3819661f;
-  }
-  return checksum;
-}
-
-float soraoto_supersynth_benchmark_sympathetic(unsigned int iterations){
-  float checksum=0.0f,rate=(float)(g_sr>0?g_sr:48000);
-  float drive[3]={0.12f,0.08f,0.04f};
-  g_params[P_PIANO_SYMPATHETIC]=1.0f;g_params[P_SUSTAIN_PEDAL]=1.0f;
-  g_grand_symp_mask_dirty=1;
-  if(g_grand_symp_cache_dirty||g_grand_symp_cache_rate!=(int)rate)grand_update_symp_cache(rate);
-  if(g_grand_symp_mask_dirty)grand_update_symp_mask();
-  for(unsigned int i=0;i<iterations;i++){
-    float phase=(float)(i&255u)*(1.0f/255.0f);
-    drive[0]=0.12f+0.08f*phase;drive[1]=0.09f-0.04f*phase;drive[2]=0.03f+0.05f*phase;
-    grand_sympathetic_step(drive,rate);
-    checksum+=g_grand_symp_return_next[0]*0.5f+g_grand_symp_return_next[1]*0.3f+g_grand_symp_return_next[2]*0.2f;
-  }
-  return checksum;
-}
-#endif
 
 static float chorus_read(float* buf,float delay){
   float rp=(float)g_chorus_pos-delay;
@@ -3219,15 +1289,6 @@ static void chorus(float inL,float inR,float* outL,float* outR){
   *outR=lerpf(inR,wetR,mix);
 }
 
-
-#if !GRAND_KEYBANK
-static float hb_tick(HalfbandState* s,float x){
-  int p=s->pos;s->z[p]=x;float y=0.0f;
-  for(int k=0;k<HB_TAPS;k++){int i=p-k;while(i<0)i+=HB_TAPS;y+=g_hb[k]*s->z[i];}
-  s->pos=p+1;if(s->pos>=HB_TAPS)s->pos=0;return y;
-}
-#endif
-
 static int effective_oversample(void){
   int requested=1<<clampi((int)(g_params[45]+0.5f),0,2);
   if(g_params[P_ADAPTIVE_QUALITY]<0.5f)return requested;
@@ -3245,72 +1306,43 @@ static int effective_oversample(void){
 
 void dsp_process(int frames,float* outL,float* outR){
   int os=effective_oversample();
-#if GRAND_KEYBANK
   int kb_on=clampi((int)(g_params[P_ENGINE]+0.5f),0,9)==9;
   if(kb_on){
     int stages=kb.factor_log2+(os==4?2:os==2?1:0);
     if(kb_up.stages!=stages)kb_up_reset(stages);
     grand_kb_controls();grand_kb_keys((float)frames/(float)g_sr);
   }else if(kb.awake||kb_up.quiet<=128){kb_clear();kb.sweep=2;kb_up_reset(kb_up.stages);}
-#endif
   int decim=clampi((int)(g_params[P_DECIMATION_QUALITY]+0.5f),0,1);
   float internal_rate=(float)g_sr*(float)os;
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-  grand_acoustic_capture_set_oversample((uint32_t)os);
-#endif
   for(int i=0;i<frames;i++){
     g_cutoff_smooth += (g_params[19]-g_cutoff_smooth)*0.012f;
     g_master_smooth += (g_params[0]-g_master_smooth)*0.008f;
     float sumL=0.0f,sumR=0.0f,outOsL=0.0f,outOsR=0.0f;
     for(int sub=0;sub<os;sub++){
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-      grand_acoustic_capture_begin_internal_frame();
-#endif
       float lfo1=fast_sine(g_lfo1_phase);
       float lfo2=fast_sine(g_lfo2_phase);
       g_lfo1_phase=wrap01(g_lfo1_phase+g_params[32]/internal_rate);
       g_lfo2_phase=wrap01(g_lfo2_phase+g_params[35]/internal_rate);
       float l=0.0f,r=0.0f;
-      for(int z=0;z<3;z++)g_grand_board_drive[z]=0.0f;
       unsigned int active_mask=g_active_voice_mask;
       while(active_mask){
         int v=__builtin_ctz(active_mask);
         active_mask&=active_mask-1u;
         if(g_voices[v].active)render_voice_step(&g_voices[v],lfo1,lfo2,internal_rate,&l,&r);
       }
-#if GRAND_KEYBANK
       if(kb_on){
         float board_l,board_r;grand_kb_sample(&board_l,&board_r);
         float mix=g_params[P_PIANO_SOUNDBOARD_MIX],mid=0.5f*(board_l+board_r)*mix*GRAND_KB_MID_GAIN;
         float wide=0.5f*(board_l-board_r)*mix*GRAND_KB_SIDE_GAIN*g_params[P_PIANO_STEREO_WIDTH];
         l+=mid+wide;r+=mid-wide;
       }
-#else
-      if(clampi((int)(g_params[P_ENGINE]+0.5f),0,9)==9){
-        for(int z=0;z<3;z++)g_grand_board_drive[z]+=g_grand_symp_return_prev[z];
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-        const float board_drive_bmt[3]={g_grand_board_drive[0],g_grand_board_drive[1],g_grand_board_drive[2]};
-        grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_BOARD_DRIVE_BMT,
-                                            board_drive_bmt);
-#endif
-        grand_sympathetic_step(g_grand_board_drive,internal_rate);
-        grand_soundboard_step(internal_rate,&l,&r);
-        for(int z=0;z<3;z++)g_grand_symp_return_prev[z]=g_grand_symp_return_next[z];
-      }
-#endif
       float sat_amt=clampf(g_params[44],0.0f,1.0f);
       if(sat_amt>0.0001f){
         float drive=1.0f+sat_amt*5.0f;
         float wetL=softclip(l*drive)/drive,wetR=softclip(r*drive)/drive;
         l=lerpf(l,wetL,sat_amt);r=lerpf(r,wetR,sat_amt);
       }
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-      const float pre_decimation[2]={l,r};
-      grand_acoustic_capture_set_internal(GRAND_ACOUSTIC_TAP_PRE_DECIMATION,
-                                          pre_decimation);
-#endif
       if(decim==0 || os==1){sumL+=l;sumR+=r;}
-#if GRAND_KEYBANK
       else{
         hb_push(&g_hb_stage[0],l,r);
         if(sub&1){
@@ -3319,21 +1351,6 @@ void dsp_process(int frames,float* outL,float* outR){
           else{hb_push(&g_hb_stage[1],dl,dr);if(sub==3)hb_read(&g_hb_stage[1],&outOsL,&outOsR);}
         }
       }
-#else
-      else if(os==2){
-        float fL=hb_tick(&g_hb1_l,l),fR=hb_tick(&g_hb1_r,r);
-        if(sub==1){outOsL=fL;outOsR=fR;}
-      }else{
-        float s1L=hb_tick(&g_hb1_l,l),s1R=hb_tick(&g_hb1_r,r);
-        if((sub&1)==1){
-          float s2L=hb_tick(&g_hb2_l,s1L),s2R=hb_tick(&g_hb2_r,s1R);
-          if(sub==3){outOsL=s2L;outOsR=s2R;}
-        }
-      }
-#endif
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-      grand_acoustic_capture_finish_internal_frame();
-#endif
     }
     float l,r;
     if(decim==1 && os>1){l=outOsL;r=outOsR;}else{l=sumL*(1.0f/(float)os);r=sumR*(1.0f/(float)os);}
@@ -3344,10 +1361,6 @@ void dsp_process(int frames,float* outL,float* outR){
     float side=(l-r)*0.5f*width;
     l=mid+side;r=mid-side;
     l*=g_master_smooth;r*=g_master_smooth;
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-    const float pre_guard[2]={l,r};
-    grand_acoustic_capture_set_host(GRAND_ACOUSTIC_TAP_PRE_GUARD,pre_guard);
-#endif
     /* Final guard is transparent in the normal -1..+1 range.  The previous
        always-on softclip introduced low-level intermodulation on dense piano
        chords even with the saturation parameter at zero. */
@@ -3368,11 +1381,6 @@ void dsp_process(int frames,float* outL,float* outR){
     }
     outL[i]=clampf(l,-1.2f,1.2f);
     outR[i]=clampf(r,-1.2f,1.2f);
-#if defined(SORAOTO_SUPERSYNTH_ACOUSTIC_CAPTURE)
-    const float final_output[2]={outL[i],outR[i]};
-    grand_acoustic_capture_set_host(GRAND_ACOUSTIC_TAP_FINAL,final_output);
-    grand_acoustic_capture_finish_host_frame();
-#endif
 #if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
     g_supersynth_guard_sample_index++;
 #endif
@@ -3380,7 +1388,5 @@ void dsp_process(int frames,float* outL,float* outR){
 }
 
 /* Offline rendering has no deadline, so the piano computes every partial below 20 kHz. */
-#if GRAND_KEYBANK
 #define SORAOTO_ON_PROCESS_MODE(offline) (kb_full_quality=(offline))
-#endif
 #include "plugin_abi_runtime.h"

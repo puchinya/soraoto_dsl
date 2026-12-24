@@ -10,48 +10,20 @@ function rms(a,s,e){let q=0,n=0;for(let i=Math.max(0,Math.floor(s));i<Math.min(a
 function deriv(a,s,e){let q=0,p=0,n=0;for(let i=Math.max(1,Math.floor(s));i<Math.min(a.length,Math.floor(e));i++){const d=a[i]-a[i-1];q+=d*d;p+=a[i]*a[i];n++;}return Math.sqrt(q/Math.max(1,n))/Math.max(1e-12,Math.sqrt(p/Math.max(1,n)));}
 function signalDiff(a,b,s=.03,e=1.2){let q=0,n=0;for(let i=Math.floor(s*SR);i<Math.min(a.length,b.length,Math.floor(e*SR));i++){const d=a[i]-b[i];q+=d*d;n++;}return Math.sqrt(q/Math.max(1,n));}
 function soundboardDiagnostics(e,L,RR){
- if(typeof e.soraoto_supersynth_grand_diagnostic==='function'){
-  // Key-bank engine: the board keeps moving at zero mix while the shared output is bypassed.
-  const moving=e.soraoto_supersynth_grand_diagnostic(2,0)*e.soraoto_supersynth_grand_diagnostic(5,60-21);
-  return {frames:L.length,raw:{left:moving,right:moving},applied:{left:rms(L,.2*SR,L.length),right:rms(RR,.2*SR,RR.length)}};
- }
- const required=['soraoto_supersynth_soundboard_diag_reset','soraoto_supersynth_soundboard_diag_sum_squares','soraoto_supersynth_soundboard_diag_frames'];
- for(const name of required)check(typeof e[name]==='function',`soundboard diagnostic export missing ${name}`);
- const frames=e.soraoto_supersynth_soundboard_diag_frames()>>>0;
- check(frames>0,'soundboard diagnostic captured no frames');
- const rmsAt=index=>Math.sqrt((e.soraoto_supersynth_soundboard_diag_sum_squares(index)||0)/frames);
- return {frames,raw:{left:rmsAt(10),right:rmsAt(11)},applied:{left:rmsAt(12),right:rmsAt(13)}};
+ check(typeof e.soraoto_supersynth_grand_diagnostic==='function','key-bank diagnostic export missing');
+ // The board keeps moving at zero mix while the shared output is bypassed.
+ const moving=e.soraoto_supersynth_grand_diagnostic(2,0)*e.soraoto_supersynth_grand_diagnostic(5,60-21);
+ return {frames:L.length,raw:{left:moving,right:moving},applied:{left:rms(L,.2*SR,L.length),right:rms(RR,.2*SR,RR.length)}};
 }
 function render({pitch=60,velocity=.72,seconds=3.4,noteOff=1.0,over={},captureSoundboardDiagnostics=false}={}){
  const h=new PluginHarness(R,FILE,{sampleRate:SR,maxFrames:128});h.applyPreset('concert_grand');h.setPlain('voice_drift',0);h.setPlain('lfo1_pitch',0);for(const[k,v]of Object.entries(over))h.setPlain(k,v);
- if(captureSoundboardDiagnostics&&typeof h.e.soraoto_supersynth_grand_diagnostic!=='function'){for(const name of ['soraoto_supersynth_soundboard_diag_reset','soraoto_supersynth_soundboard_diag_sum_squares','soraoto_supersynth_soundboard_diag_frames'])check(typeof h.e[name]==='function',`soundboard diagnostic export missing ${name}`);h.e.soraoto_supersynth_soundboard_diag_reset();}
  const guardBefore=typeof h.e.soraoto_supersynth_guard_hit_count==='function'?h.e.soraoto_supersynth_guard_hit_count():null;
  const N=Math.floor(seconds*SR),L=new Float64Array(N),RR=new Float64Array(N);let pos=0,peak=0,offSent=false;
- while(pos<N){const n=Math.min(128,N-pos),events=[];if(pos===0)events.push({kind:1,noteId:1,pitch,velocity,offset:0});if(!offSent&&noteOff!=null&&pos<=noteOff*SR&&pos+n>noteOff*SR){events.push({kind:2,noteId:1,pitch,velocity:0,offset:Math.floor(noteOff*SR-pos)});offSent=true;}const o=h.process(n,{events})[0];L.set(o[0],pos);RR.set(o[1],pos);for(let i=0;i<n;i++){check(Number.isFinite(o[0][i])&&Number.isFinite(o[1][i]),'non-finite concert grand sample');peak=Math.max(peak,Math.abs(o[0][i]),Math.abs(o[1][i]));}pos+=n;}const outputGuardHits=guardBefore===null?null:h.e.soraoto_supersynth_guard_hit_count()-guardBefore;const activeVoiceCountAtEnd=typeof h.e.soraoto_supersynth_active_voice_count==='function'?h.e.soraoto_supersynth_active_voice_count():null;const boardDiagnostics=captureSoundboardDiagnostics?soundboardDiagnostics(h.e,L,RR):null;h.close();return {keyBank:typeof h.e.soraoto_supersynth_grand_diagnostic==='function',L,R:RR,peak,outputGuardHits,activeVoiceCountAtEnd,finite:true,boardDiagnostics};
-}
-if(process.env.SUPERSYNTH_HELD_RELEASE_ONLY==='1'){
-const held=render({pitch:60,velocity:.82,seconds:1.6,noteOff:null}),releaseOnly=render({pitch:60,velocity:.72,seconds:3.4,noteOff:1.0});
-const heldDecayRatio=rms(held.L,.25*SR,.60*SR)/Math.max(1e-12,rms(held.L,.08*SR,.25*SR));
-const tail1=rms(releaseOnly.L,1.10*SR,1.35*SR),tail2=rms(releaseOnly.L,1.8*SR,2.1*SR),tail3=rms(releaseOnly.L,2.8*SR,3.2*SR);
-const outputGuardHits=(held.outputGuardHits||0)+(releaseOnly.outputGuardHits||0);
-const measured={finite:held.finite&&releaseOnly.finite,finiteRelease:releaseOnly.finite,
- stuckVoiceCount:releaseOnly.activeVoiceCountAtEnd,outputGuardHits,heldDecayRatio,
- releaseTail1:tail1,releaseTail2:tail2,releaseTail3:tail3,releaseTail3To2Ratio:tail3/Math.max(1e-12,tail2),
- peakDbfs:20*Math.log10(Math.max(1e-12,Math.max(held.peak,releaseOnly.peak)))};
-console.log(`HELD_RELEASE_METRICS ${JSON.stringify(measured)}`);
-check(measured.finite&&measured.finiteRelease,'non-finite held/release samples');
-check(measured.outputGuardHits===0,'held/release output guard activation');
-check(measured.stuckVoiceCount===0,`held/release left ${measured.stuckVoiceCount} active voices`);
-check(heldDecayRatio>.40&&heldDecayRatio<1.02,`C4 held decay plausibility ${heldDecayRatio}`);
-check(tail1>.0003&&tail2>.00015&&tail3<tail2*.55,`C4 release tail gate ${tail1}/${tail2}/${tail3}`);
-process.exit(0);
+ while(pos<N){const n=Math.min(128,N-pos),events=[];if(pos===0)events.push({kind:1,noteId:1,pitch,velocity,offset:0});if(!offSent&&noteOff!=null&&pos<=noteOff*SR&&pos+n>noteOff*SR){events.push({kind:2,noteId:1,pitch,velocity:0,offset:Math.floor(noteOff*SR-pos)});offSent=true;}const o=h.process(n,{events})[0];L.set(o[0],pos);RR.set(o[1],pos);for(let i=0;i<n;i++){check(Number.isFinite(o[0][i])&&Number.isFinite(o[1][i]),'non-finite concert grand sample');peak=Math.max(peak,Math.abs(o[0][i]),Math.abs(o[1][i]));}pos+=n;}const outputGuardHits=guardBefore===null?null:h.e.soraoto_supersynth_guard_hit_count()-guardBefore;const activeVoiceCountAtEnd=typeof h.e.soraoto_supersynth_active_voice_count==='function'?h.e.soraoto_supersynth_active_voice_count():null;const boardDiagnostics=captureSoundboardDiagnostics?soundboardDiagnostics(h.e,L,RR):null;h.close();return {L,R:RR,peak,outputGuardHits,activeVoiceCountAtEnd,finite:true,boardDiagnostics};
 }
 function balance(x,s,e){const l=rms(x.L,s,e),r=rms(x.R,s,e);return (r-l)/Math.max(1e-12,r+l)}
 const probe=new PluginHarness(R,FILE);const d=probe.descriptor,preset=ext(d).presets.concert_grand;const engine=d.parameters.find(x=>x.path==='engine_model');probe.close();
 check(preset&&preset.engine_model==='concert_grand','concert_grand factory preset missing');
-const profile=JSON.parse(fs.readFileSync(path.join(R,'wasm/plugins/dsp/super-synth/presets.json'),'utf8')).concert_grand.engine_config;
-check(profile.revision===5,'concert_grand profile must use revision 5');
-check(Number.isFinite(profile.hammer.velocity_hardness_scale_treble)&&profile.hammer.velocity_hardness_scale_treble>=.5&&profile.hammer.velocity_hardness_scale_treble<=2,'treble hammer-hardness scale is outside revision-5 bounds');
 check(engine&&engine.enum_values.includes('concert_grand'),'engine_model enum missing concert_grand');
 for(const k of ['osc_a_level','osc_b_level','sub_level','noise_level'])check(Number(preset[k]||0)===0,`concert grand synth leakage: ${k}`);
 check(Number(preset.piano_soundboard_mix)>=.5,'concert grand must use shared soundboard strongly');
@@ -75,9 +47,9 @@ const windowHarmonics=(start,end)=>{const fundamental=Math.max(1e-12,toneMag(rea
 const hWindows={ms30to80:windowHarmonics(.03,.08),ms80to200:windowHarmonics(.08,.20)};
 const stage1GuardHits=[soft,hard,bass,treble,realCal,release].reduce((sum,result)=>sum+(result.outputGuardHits||0),0);
 // Both channels together, as the recordings were measured.
-const both=(a,b)=>Math.hypot(rms(release.L,a*SR,b*SR),rms(release.R,a*SR,b*SR)),keyBank=release.keyBank,heldEnd=both(.85,1.0),releaseDb=[both(1.10,1.35),both(1.35,1.60),both(1.60,2.0)].map(x=>20*Math.log10(x/heldEnd));
-// The key-bank engine is held to the recorded C4 release (-29/-42/-47 dB re the held tone); the absolute limits belong to the revision 5 board.
-const releaseOk=keyBank?[-29,-42,-47].every((x,i)=>Math.abs(releaseDb[i]-x)<=8)&&tail3<tail2*.55:tail1>.0003&&tail2>.00015&&tail3<tail2*.55;
+const both=(a,b)=>Math.hypot(rms(release.L,a*SR,b*SR),rms(release.R,a*SR,b*SR)),heldEnd=both(.85,1.0),releaseDb=[both(1.10,1.35),both(1.35,1.60),both(1.60,2.0)].map(x=>20*Math.log10(x/heldEnd));
+// The C4 release follows the recordings: -29/-42/-47 dB re the held tone.
+const releaseOk=[-29,-42,-47].every((x,i)=>Math.abs(releaseDb[i]-x)<=8)&&tail3<tail2*.55;
 const c4HardFailures=[];
 if(hard.peak>=1)c4HardFailures.push('peak-not-below-0-dbfs');
 if(stage1GuardHits>0)c4HardFailures.push('output-guard-hit');
@@ -101,9 +73,9 @@ console.log('PASS C4 local Stage-1 regression');
 }else{
 const boardDry=render({pitch:60,velocity:.72,seconds:1.6,noteOff:null,over:{piano_soundboard_mix:.05}}),boardWet=render({pitch:60,velocity:.72,seconds:1.6,noteOff:null,over:{piano_soundboard_mix:.9}});let dq=0,n=0;for(let i=Math.floor(.08*SR);i<Math.floor(1.2*SR);i++){const x=boardDry.L[i]-boardWet.L[i];dq+=x*x;n++;}const boardDiff=Math.sqrt(dq/Math.max(1,n));check(boardDiff>.0004,`shared soundboard control ineffective ${boardDiff}`);
 const feltSoft=render({pitch:60,velocity:.72,seconds:1.0,noteOff:null,over:{piano_hammer_hardness:.05}}),feltHard=render({pitch:60,velocity:.72,seconds:1.0,noteOff:null,over:{piano_hammer_hardness:.9}});let fq=0,fn=0;for(let i=0;i<Math.floor(.16*SR);i++){const x=feltSoft.L[i]-feltHard.L[i];fq+=x*x;fn++;}const feltContactDiff=Math.sqrt(fq/Math.max(1,fn));check(feltContactDiff>.002,`nonlinear felt contact ineffective ${feltContactDiff}`);
-// v9 physical topology controls must affect the propagating string/body, not metadata only.
+// Physical controls must affect the propagating string/body, not metadata only.
 const dispLo=render({pitch:76,velocity:.78,seconds:1.5,noteOff:null,over:{piano_inharmonicity:0}}),dispHi=render({pitch:76,velocity:.78,seconds:1.5,noteOff:null,over:{piano_inharmonicity:.9}});
-const dispersionDiff=signalDiff(dispLo.L,dispHi.L);check(dispersionDiff>.0002,`traveling-wave dispersion ineffective ${dispersionDiff}`);
+const dispersionDiff=signalDiff(dispLo.L,dispHi.L);check(dispersionDiff>.0002,`string dispersion ineffective ${dispersionDiff}`);
 const uniLo=render({pitch:76,velocity:.78,seconds:1.5,noteOff:null,over:{piano_string_unison:0}}),uniHi=render({pitch:76,velocity:.78,seconds:1.5,noteOff:null,over:{piano_string_unison:.95}});
 const unisonDiff=signalDiff(uniLo.L,uniHi.L);check(unisonDiff>.00005,`register unison strings ineffective ${unisonDiff}`);
 const boardSmall=render({pitch:60,velocity:.78,seconds:1.5,noteOff:null,over:{piano_soundboard_size:.05}}),boardLarge=render({pitch:60,velocity:.78,seconds:1.5,noteOff:null,over:{piano_soundboard_size:.95}});

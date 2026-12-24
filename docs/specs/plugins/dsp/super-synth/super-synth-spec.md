@@ -35,11 +35,8 @@ conflict in implementation. The model catalog and model-level requirements are s
 ## 3. Canonical product sources
 
 - `interface.soraoto` owns parameter declarations and `EngineModel` enum values.
-- `presets.json` owns factory preset authoring values and identities, including every sound-affecting
-  value in a complete `engine_config` for each `concert_grand` preset.
+- `presets.json` owns factory preset authoring values and identities.
 - `descriptor.json` and the metadata generators own tracked/generated Plugin descriptor metadata.
-- `wasm/cmake/super_synth_metadata.py` strictly validates preset profiles and generates immutable
-  profile data and ID mappings in `wasm/shared/generated/super-synth_grand_profiles.h`.
 - `grand-revision6.json` owns the engine-9 physical data; `super_synth_revision6.py` validates it and
   generates `wasm/shared/generated/super-synth_grand_revision6.h`.
 - `src/plugin.c` and `src/grand_keybank.h` own native real-time DSP;
@@ -89,112 +86,11 @@ It must also keep dampers, sustain and sostenuto, keyboard stereo radiation, con
 without sustained buzz, finite safe output over the supported range, and no fixed-fifth or bell-like
 regression.
 
-The rest of this section, up to the paragraph on reload, applies only to the archived revision 5
-build (`SORAOTO_SUPERSYNTH_GRAND_REVISION5=ON`), except that Engine 2 keeps its stated behavior in
-every build. Its behavior includes:
+Engine 2 (`piano`) keeps its existing automation and note-retarget behavior.
 
-- dynamic hammer mass with nonlinear felt contact and velocity response;
-- traveling-wave strings with register-dependent string count, unison, inharmonicity, and damping;
-- explicit energy exchange between unison strings through a shared bridge junction;
-- a stable, passive, reference-derived modal soundboard/radiation model;
-- a shared passive sympathetic-string register with existing damper, sustain, and sostenuto behavior;
-- two nonlinearly excited longitudinal modes per active low-register voice, smoothly faded out by MIDI 57;
-- bridge/soundboard coupling and keyboard stereo radiation;
-- damper, note release, sustain, and sostenuto response;
-- controlled low-bass radiation without audible sustained buzz;
-- finite, safe output across the supported pitch and velocity range;
-- no synthetic fixed-fifth or bell-like regression.
-
-The normal hammer/string path uses energy-consistent force and impedance scattering. Waveguide
-clipping is not a normal stabilizer. The soundboard model is a stable effective bridge-to-radiation
-proxy identified from derived Salamander metrics; the microphone recordings are not mechanical
-bridge-force/bridge-velocity measurements and must not be described as the piano's measured
-mechanical admittance.
-
-Each `concert_grand` factory preset is a complete standalone `grand_piano_v1` revision-5 instrument
-definition in `engine_config`. No piano-profile inheritance, partial configuration, missing-field C
-fallback, runtime JSON parsing, or realtime allocation is used. Construction and calibration values
-remain internal; existing public piano controls are high-level modifiers over the selected profile.
-The Host applies DSL configuration, including factory preset and public parameters; SuperSynth
-resolves the selected generated profile and rebuilds transient DSP caches/state as required. The
-selected profile identity and `g_grand_config`, voice state, and soundboard state are runtime-derived
-data, not Plugin-owned persistence.
-
-#### Engine-9 parameter timing
-
-The public parameter values and shared event-delivery metadata remain unchanged. The effective
-timing below is specific to `concert_grand` (engine 9); it does not disable automation globally.
-Requested values remain readable and are serialized through the existing Plugin configuration.
-Effective per-note snapshots are transient runtime state.
-
-- Unison (parameter ID 72) and primary stiffness/inharmonicity (ID 73) are sampled when a grand
-  note is prepared, including retrigger, non-retrigger retarget, and voice steal. That note retains
-  the sampled values and its string-ring geometry, fractional delays, and dispersion coefficients
-  through note release. A later parameter event affects a subsequent note preparation; it does not
-  retime an active note.
-- Hammer hardness (ID 69) and hammer noise (ID 70) are sampled when that note's hammer is prepared.
-  The existing velocity response remains active. Later changes affect subsequent hammer
-  preparations and do not alter an existing note's hammer/noise filter state.
-- Soundboard size (ID 74) is a shared configuration. A requested change takes effect at plugin
-  initialization/reset, when an incompatible grand profile reset already clears grand state, or
-  immediately before preparing a new grand note when no grand voice is active, including voices in
-  release or held by pedals. While any grand voice is active, the requested value remains pending;
-  a same-profile preset/program application does not bypass this boundary. Committing a changed
-  value rebuilds the shared board cache and clears incompatible shared soundboard and sympathetic
-  state exactly once. Committing an unchanged value does not clear tails. Other engine voices are
-  unaffected.
-- String damping (ID 71), soundboard mix (ID 75), sympathetic level (ID 76), stereo width (ID 77),
-  sustain/sostenuto, expression, level, and pan retain their existing live behavior.
-- Engine 2 (`piano`) retains its existing automation and note-retarget behavior.
-
-No new public parameter, serialization field, Plugin export, or ABI state is introduced by this
-timing policy.
-
-The private preset-owned `engine_config.hammer.velocity_hardness_amount` controls how the validated
-base hammer-hardness parameter changes effective felt hardness with note velocity. Let `h` be the
-clamped public base hardness, `v` the clamped normalized note velocity, and `a` the profile-owned
-amount in `[0,1]`; set `pivot = 61/127`. Revision 3 uses the historical piecewise mapping:
-`h * (1 - a * ((pivot - v) / pivot))` when `v <= pivot`, and
-`h + (1 - h) * a * ((v - pivot) / (1 - pivot))` when `v > pivot`; when `a == 0`, return `h`.
-The mapping is continuous at the pivot and bounded in `[0,1]`. Its output controls felt exponent,
-stiffness, passive contact loss, hammer mass, and the initial hammer velocity hardness factor. The
-fixed launch intercept/slope remain `0.42 / 1.05`, and hammer-noise scaling continues to use base
-hardness. The field is private preset configuration, not a public parameter or DSL field.
-
-Revision 4 adds three private `concert_grand` hammer profile values:
-`velocity_launch_scale_low` and `velocity_launch_scale_mid` in `[0.35,1]`, and
-`velocity_hardness_scale_bass` in `[0,2]`. With normalized velocity `v`, pivot `61/127`, and
-fixed smoothstep register gates `g_low`, `g_mid`, and `g_h` over MIDI ranges 33–42, 48–57, and
-36–45 respectively, compute `v_launch = clamp(pivot + launch_scale*(v-pivot),0,1)`, where
-`launch_scale = 1-g_low*(1-L)-g_mid*(1-M)`. Compute
-`amount_eff = clamp(velocity_hardness_amount*(1+g_h*(H-1)),0,1)`. The existing hammer launch law
-uses `v_launch`; felt hardness uses the original `v` and `amount_eff` both at note-on/retarget and
-during active contact. The final output gain continues to use original note velocity. At `L=M=H=1`
-the revision-3 path is taken exactly. These are private profile values, not public parameters, DSL
-fields, or Plugin ABI state.
-
-Revision 5 adds the required private `hammer.velocity_hardness_scale_treble` value `T` in `[0.5,2]`,
-defaulting to `1`. From the clamped normalized key `key=clamp((pitch-21)/87,0,1)`, compute
-`t=clamp((key-tenor_to_treble_start)/(tenor_to_treble_end-tenor_to_treble_start),0,1)` and the
-independent smoothstep `g_t=t*t*(3-2*t)`. Preserve the existing linear `grand_zone_weights` used for
-bridge and soundboard mixing. First compute the revision-4 effective hardness amount
-`legacy_amount=clamp(velocity_hardness_amount*(1+g_bass*(bass_scale-1)),0,1)`, then
-`effective_amount = legacy_amount` when `T==1`, otherwise
-`clamp(legacy_amount*(1+g_t*(T-1)),0,1)`. At `T==1`, retain the revision-4 arithmetic and early-return
-path exactly. Apply this amount through the existing felt mapping at note-on, retarget, and active
-hammer contact. `T` is private preset data, not a public parameter, DSL field, or Plugin ABI change.
-
-Revision 3 retains the velocity-independent passive string termination loss introduced in revision 2. Velocity
-affects hammer excitation/hardness and the existing final velocity gain, while passive boundary decay
-depends on pitch and the semantic string-damping control. Applying the same per-circulation scalar loss
-at every pitch must not cause faster decay per second solely because higher notes have shorter string
-periods. This decay-time normalization does not alter low-pass/HF filters, dispersion, bridge impedance,
-soundboard, or radiation behavior.
-
-On reload, the Host reapplies the persisted DSL PluginConfigurationV1; SuperSynth resolves the
-factory profile and rebuilds transient caches and DSP state from that configuration. Plugin-owned
-persistent snapshot/load state is absent. A test-only second complete grand profile demonstrates
-that a new piano can be authored and generated without changing C source.
+On reload, the Host reapplies the persisted DSL PluginConfigurationV1; SuperSynth rebuilds
+transient caches and DSP state from that configuration. Plugin-owned
+persistent snapshot/load state is absent.
 
 Changes for this V9 task target the `concert_grand` implementation and its behavior. Other engine
 families remain documented and covered by their existing compatibility/regression evidence; do not
@@ -269,23 +165,6 @@ Commit only numeric derived metrics and source provenance needed for reproducibl
 commit private Drive IDs/URLs, credentials, account identifiers, or absolute local paths. No other
 real-piano source is calibration truth for this V9 work.
 
-### Issue #7 physical-fit v4 recovery gates
-
-The approved Issue #7 physical-fit v4 recovery is an implementation-only calibration procedure. It
-does not change SuperSynth's public behavior, Plugin ABI, or any official quality threshold. It may
-evaluate only the existing `initial_velocity_velocity_scale`, `velocity_hardness_amount`, and
-`stiffness_soft` preset values inside the already approved ±10% box. Historical v3 measurements,
-WAVs, and the v3 terminal failure remain immutable; v4 reuses their audio read-only and charges only
-new captures against the approved 5,213-call cumulative ceiling.
-
-Candidate eligibility is determined by the unchanged direct-reference hard gates over the seven
-fixed MIDI stress cells. Non-finite output, output-guard activity, clipping, ambiguous capture, or
-evidence-identity drift stops the recovery. A lower research loss cannot override a failed official
-gate. Selection, the fixed 25-cell confirmation matrix, and four fixed headroom clips must pass
-before the two-file production preset promotion. Twelve instrumented-test versus distributable
-release audio pairs must meet the existing per-sample `1e-6` equivalence bound before the original
-486-cell Stage3 and 1,423-cell Stage4 acceptance runs. Stage4 is gated on fresh Stage3 PASS.
-
 ## 7. Conformance
 
 Identity, enum/model compatibility, preset/configuration selection, and runtime behavior require
@@ -296,30 +175,17 @@ deterministic regression evidence. Existing model and cross-cutting evidence inc
   `supersynth-v7-lifecycle.test.js` for general synth behavior and lifecycle;
 - `instrument-presets.test.js` for catalog-to-engine assignments;
 - `concert-grand-regression.test.js`, `salamander-reference-fixture.test.js`,
-  `supersynth-v9-full-range-calibration.test.js`,
   `piano-realism-regression.test.js`, `piano-click-regression.test.js`, and
   `piano-voice-steal-regression.test.js` for piano-specific behavior;
 - `playback-safety-regression.test.js` and `oversampling-quality.test.js` for cross-cutting safety
   and signal-quality behavior.
 
-Grand profile conformance additionally requires positive and negative schema fixtures, exact array
-length/range/finite-value validation, byte-identical repeated metadata/profile generation, factory
-and program profile application, profile-switch clearing/cache invalidation, non-grand defaulting,
-DSL preset-ID roundtrip, rejection of incomplete or unknown profiles, and an in-memory second-profile generation
-test. The Salamander calibration tool must emit a validated profile and update only the selected
-preset's `engine_config` when asked to write a profile.
-
 The key-owned engine 9 is verified as stated in the [v3 amendment](physical-model-v3-amendment.md).
-
-For the archived revision 5 build, engine-9 note-prepared parameter and shared soundboard commit timing requires the
-focused `grand-parameter-lifecycle.test.js` regression described in the SuperSynth design. It must
-verify snapshot stability, deferred/once-only shared-state clearing, requested-value round trips,
-unchanged engine-2 behavior, and the controls that remain live.
 
 Run the full-range physical lifecycle and acoustic gates against the production standard SIMD128
 build. For every required cell, production output must remain finite and within pitch tolerance, stay
 below 0 dBFS without activating the emergency output guard, release finitely after note-off, and leave
-no stuck voice. Scalar/SIMD differential measurements and relative SIMD/CPU speed targets are
+no stuck voice. Relative SIMD/CPU speed targets are
 informational implementation diagnostics; they do not replace or block these production behavior
 requirements.
 
@@ -331,8 +197,7 @@ measured evidence and design review.
 ## 8. Versioning and change control
 
 A product version bump does not by itself require a Plugin ID change. This approved Issue does not
-bump Plugin ABI or DSL/preset version numbers; internal grand profile revision 3 is not a product
-version or ABI change. Other public Plugin identity, ABI, parameter, enum, or preset-identity changes require
+bump Plugin ABI or DSL/preset version numbers. Other public Plugin identity, ABI, parameter, enum, or preset-identity changes require
 requirements/design review. A change to an engine's product role must update this product spec and
 its model-specific spec before implementation. A conflict with the shared normative Plugin contract
 blocks the conflicting work until design/specification resolution.

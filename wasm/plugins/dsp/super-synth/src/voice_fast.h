@@ -1,5 +1,5 @@
-/* Generic voice path with repeated work removed. Every result is bit-identical to the plain
-   per-sample code kept for the revision 5 build: the order of floating-point operations is the same. */
+/* Generic voice path with repeated work removed. Keep the order of floating-point operations:
+   generic-voice-identity.test.js fixes every sample. */
 #ifndef SORAOTO_SUPERSYNTH_VOICE_FAST_H
 #define SORAOTO_SUPERSYNTH_VOICE_FAST_H
 

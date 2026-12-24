@@ -226,7 +226,6 @@ def descriptor_for_plugin(group: str, plugin: str):
         extension[key] = generated_extension[key]
     descriptor["_factory_values"] = derived["_factory_values"]
     descriptor["_program_infos"] = derived["_program_infos"]
-    descriptor["_grand_profile_header"] = helpers.grand_profile_header(presets)
     return descriptor, interface_text, helpers
 
 
@@ -242,15 +241,13 @@ def main() -> None:
     generated_dir = Path(sys.argv[1]).resolve() / "generated"
     for plugin, group in PLUGIN_GROUPS.items():
         descriptor, _, _ = descriptor_for_plugin(group, plugin)
-        grand_profile_header = descriptor.pop("_grand_profile_header", None)
         factory_values = descriptor.pop("_factory_values", None)
         program_infos = descriptor.pop("_program_infos", None)
         encoded = cbor(descriptor)
         header = descriptor_header(descriptor, encoded, factory_values, program_infos)
         write_if_changed(generated_dir / f"{plugin}_descriptor.cbor", encoded)
         write_if_changed(generated_dir / f"{plugin}_descriptor.h", header.encode("utf-8"))
-        if grand_profile_header is not None:
-            write_if_changed(WASM_ROOT / "shared" / "generated" / "super-synth_grand_profiles.h", grand_profile_header.encode("utf-8"))
+        if plugin == "super-synth":
             revision6_header = super_synth_revision6.header(WASM_ROOT / "plugins" / "dsp" / "super-synth" / "grand-revision6.json")
             write_if_changed(WASM_ROOT / "shared" / "generated" / "super-synth_grand_revision6.h", revision6_header.encode("utf-8"))
         print(f"{group}/{plugin}: {len(descriptor.get('parameters', []))} parameters, {len(encoded)} descriptor bytes")

@@ -38,7 +38,6 @@ ProgramSelectionV1 {
 
 The Host configures the Plugin only from these DSL fields and the Plugin descriptor defaults.
 The selected factory preset ID is configuration input; it is not copied into plugin-owned data.
-The selected preset owns its complete physical `engine_config` where applicable.
 
 `parameter_values` is the DSL-authored typed CBOR list of values, keyed by stable parameter ID and
 optionally by `unit_id` for unit-scoped parameters. It is not a snapshot of live Plugin state.
