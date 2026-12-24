@@ -132,7 +132,7 @@ Rev5 and all frozen evidence stay unchanged. A new revision 6 stores SI values, 
 | Pitch curve of wound strings (fitted) | Partial `n` is raised by `a*n^3/(n^3 + 14^3)` cents, `a` = 21 at MIDI 21, 20 at 27, 16 at 36, within ±9 from 39; it scales with the inharmonicity parameter up to nominal |
 | Longitudinal resonances (fitted) | `longitudinal` in `grand-revision6.json`: four frequencies and gains at every third key from MIDI 21 to 81, log interpolation, Q 15 |
 | Knock (fitted) | `case` in the same file: 96 frequencies, decay times and left/right weights. Its strength follows hammer speed to the power 1.25; hammers below 3.6 g count as 3.6 g |
-| Hammer speed per key (fitted) | -5.0 to +2.9 dB, the regulation of the action |
+| Hammer speed per key (fitted) | -4.5 to +3.7 dB, the regulation of the action |
 | Board and output (fitted) | 24 modes from 40 Hz to 11.6 kHz, Q 2.5–21, each with three bridge-zone strengths and two output weights; see the fitted data file |
 | Hammer mass, g (fitted) | 21: 9.44; 30: 6.76; 39: 6.74; 48: 6.40; 57 and 66: 5.88; 75: 3.54; 84 and 96: 3.11; 108: 2.21 (effective values) |
 | Strike position, share of the string (fitted) | 21: 0.119; 60: 0.120; 72: 0.108; 90: 0.075; 108: 0.079 |
@@ -539,6 +539,24 @@ Mistuning and hammer share of each key's strings were one fixed pattern for all 
 
 Not solved: the waver of single partials did not come closer to the recordings, and the level 0.5–1.5 s after the strike became slightly worse. MIDI 63 still starts to fade too slowly and ends too fast (+5 dB, then -6 dB). Above MIDI 93 the recordings settle at the level of room and noise, so the late level says nothing about the strings there. CPU use did not change (median 20% of the deadline, dense pedalled passage).
 
+#### Joint fit of all keys
+
+On 2026-12-24 the owner asked for the best match over the whole sound instead of single corrections. Coupling and loss of every partial column, mistuning and hammer share of the strings, and hammer speed were fitted together, key by key, at all 30 recorded keys. One cost adds up, over the first 4.4 s: the level of partials 1-32 in six time windows, third-octave bands (the first 50 ms separately), total level, level over 0-0.5 s, relative strength of the first ten partials, and fluctuation above 65% of the recordings (35% below MIDI 48). Recorded values within 6-8 dB of the noise do not count. Only velocities 40, 77 and 109 were fitted; 31, 54, 93 and 124 were held out. A small cost holds the values near the former ones. The loss factor may not fall below -7 dB from MIDI 60, -4.5 dB from 72 and -3 dB from 84, because high partials otherwise ring on after release.
+
+Measured in the built plugin over all 30 keys, partials within 35 dB of the strongest one and above the noise:
+
+| Mean absolute error against the recordings | Before | After |
+| :--- | ---: | ---: |
+| Partial levels, fitted velocities | 3.28 dB | 2.02 dB |
+| Partial levels, held-out velocities | 3.32 dB | 2.18 dB |
+| Total level, held-out velocities, 0-0.25 / 0.25-0.6 / 0.6-1.2 s | 1.46 / 1.70 / 2.04 dB | 1.21 / 1.62 / 1.86 dB |
+| Total level, held-out velocities, 1.2-2 / 2-3 / 3-4.4 s | 1.92 / 1.53 / 2.90 dB | 1.56 / 0.94 / 1.66 dB |
+| First ten partials, 11 keys, two velocities (`grand-tone.cjs`) | 1.46 dB | 1.25 dB |
+| Change of partials with touch | 1.17 dB | 1.10 dB |
+| Waver of partials (recordings 1.21 dB) | 0.22 dB | 0.24 dB |
+
+Not solved: at MIDI 63 the first two recorded partials fall by about 20 dB in 0.5 s and then fade slowly. The fit does not find this two-stage decay, also when started from strong coupling and a slower hammer; the plugin is about 7 dB too loud 0.5-1.5 s after the strike. MIDI 90 is about 4 dB too loud there. From MIDI 93 up errors are largest (total level about 3 dB in the first 0.6 s). MIDI 108 keeps its former values: the recorded C8 is about 50 cents off the tuning used here, so its partials could not be measured. The loss of the first two partials of MIDI 105 was set afterwards against the recorded fade, and MIDI 63 was raised by 0.5 dB to match its neighbours.
+
 #### Room sound
 
 The plugin gives the instrument alone, close to its recorded release and without a hall. Concert recordings include hall sound. The four Chopin songs use no reverb. For comparison the listening set contains two of them with the player's `Reverb` effect (`preset: hall`, decay 2.4 s, mix 0.22) at matched loudness; the songs in the repository are unchanged.
@@ -553,10 +571,8 @@ Each track owns one instrument, so strings resonate together only within a track
 
 The left hand was 3 dB lower through its track gain. That balance is now in the touch: right-hand velocities rise and left-hand velocities fall by about 1.5 dB each, measured in the built plugin for the notes each hand plays, and the track gain is -1.5 dB. The change in touch also changes the tone slightly.
 
-Known differences that remain:
+Known differences that remain (see also the joint fit above):
 
-- Mean level per key in the first 0.5 s is within 2.2 dB of the recordings; MIDI 87 and 108 are the furthest off.
-- After 2–4 s at velocity 93, MIDI 57 is about 5 dB too quiet and MIDI 84–96 are 4–12 dB too loud.
 - From MIDI 102 up the plugin is 16–43 dB below the recordings after 2–4 s, where the recordings contain mainly room sound and noise.
 - The recorded piano has stretched tuning. The plugin follows a smoothed form of it since 2026-12-24.
 
