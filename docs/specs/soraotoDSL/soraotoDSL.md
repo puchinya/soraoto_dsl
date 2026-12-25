@@ -23,12 +23,12 @@ Semantic ownershipは§60.0に従う。
 
 | ファイル | 範囲 | 節 |
 |---|---|---|
-| `spec/01-language.md` | Core DSL / Harmony / Fragment / Pattern / Macro / 文法 | §4–19, §55, §62 |
+| `spec/01-language.md` | 音符 / コード / `let` / Macro / 文法 | §4–19, §55, §62 |
 | `spec/02-component.md` | コンパイル時のJS/WASM Component | §20–21 |
 | `spec/03-plugin-model.md` | Pluginのパッケージ / descriptor / 制御 / パラメータ / ライフサイクル / Plugin Interface Source (`soraoto.interface`) | §22–28 |
 | `spec/04-realtime-abi.md` | リアルタイムABI / 歌のイベント / Deterministic CBOR | §29, §61 |
 | `spec/05-plugin-services.md` | 設定 / サービス / Adapter / 適合 / 整合の登録簿 | §30–31, §49–50, §59–60 |
-| `spec/06-project-audio.md` | Project / 経路 / オートメーション / 描画 / DSP | §32–34, §41–48, §51–54, §64–65 |
+| `spec/06-project-audio.md` | 区間 / 演奏順 / ミックス / オートメーション / 描画 / DSP | §32–34, §41–48, §51–54, §64–65 |
 | `spec/07-performance.md` | 楽器の演奏 / 歌詞 / ドラム / Performance IR | §35–40, §63 |
 | `spec/08-interchange.md` | クリップボード / VST-XMLブリッジ | §66 |
 | `spec/09-conformance.md` | 検査器 / 相互運用 / 完全性の一覧 | §67–68 |
@@ -56,19 +56,20 @@ Semantic ownershipは§60.0に従う。
 
 # 1. 設計原則
 
-- メロディは相対音程を短く記述できる。
-- コード進行はコード譜に近い記法で入力できる。
-- `chords` を曲全体の Harmony Timeline として第一級に扱う。
-- ベース、ピアノ、ギター、ストリングスなどを Harmony から派生生成できる。
-- `pattern`、`fn`、`macro` は純粋かつ決定論的に展開する。
+- 音色とミックスは`track`に、音符とオートメーションは`section`に、演奏順は`arrangement`に書く。
+- 同じ意味の書き方は1つにする。
+- 小節は`|`で区切り、過不足を小節ごとに見つける。
+- コード進行はコード譜に近い記法で書き、ベースや伴奏をそこから作れる。
+- 再利用する内容には、`let`で名前を付ける。
+- `let`と`macro`は純粋かつ決定論的に展開する。
 - 楽器固有の「弾き方」は Instrument Performance Compiler が担当する。
 - 高水準 DAW 構造は JavaScript / WebAssembly Component で拡張できる。
 - Realtime instrument / effect / generator / event processor は WASM Plugin として実装できる。
 - Component は compile-time、WASM Plugin は runtime とし、同一 Audio Thread 上で混同しない。
 - DSL source、JS Component、WASM Component を Audio Thread で評価しない。
-- GUI・AI・CLI は同じ AST / Project Model を編集する。
-- 生成物は provenance を保持し、GUI から Detach / Expand できる。
-- random / humanize / probability は seed を要求し、再現可能にする。
+- GUI・AI・CLIは、同じソースを編集する(§53)。
+- 生成物は provenance を保持し、元の場所をたどれる。
+- 乱数は`seed`から決定的に求め、再現可能にする。
 - WASM Plugin の目標は **GUI を除く VST クラスの plugin-host 機能を表現できること**であり、VST3 binary ABI 互換を意味しない。
 
 ---
@@ -84,9 +85,9 @@ AST
  ↓
 Name / Type Resolution
  ↓
-Harmony Resolution
+Section / Fragment / Repeat Expansion
  ↓
-Pattern Expansion
+Transposition / Chord Resolution
  ↓
 Macro Expansion
  ↓
@@ -117,53 +118,33 @@ Realtime Engine が扱うのは Resolved Project IR 以降のみである。
 
 標準ソース拡張子は `.soraoto`。
 
-```text
-song.soraoto
-patterns/
-components/
-plugins/
-audio/
-```
+再利用する`let`と`macro`は、別のファイルに分けられる(§62.19)。外部の音源とエフェクトは、`import plugin`で読み込む(§51.6)。
 
-soraotoDSLのモジュール:
-
-```text
+```soraoto
 import "patterns/bass.soraoto"
+import plugin MySynth from "./plugins/my-synth.wasm"
 ```
 
-コンパイル時のComponent:
+## 3.1 内蔵の音源とエフェクト
+
+次は、importせずに使える。
 
 ```text
-import component Sidechain from "./components/sidechain.js"
-import component VocalChain from "./components/vocal-chain.wasm"
+音源:
+    SuperSynth
+    DrumMachine
+
+エフェクト:
+    Gain
+    EQ
+    Compressor
+    Limiter
+    Delay
+    ChannelStrip
+    Reverb
+    StereoDelay
 ```
 
-リアルタイムのWASM Plugin:
-
-```text
-import plugin SuperSynth from "./plugins/super-synth.wasm"
-import plugin SoraotoDelay from "./plugins/delay.wasm"
-```
-
-`.wasm` は Component と Plugin の両方に利用できるため、import kind を必ず明示する。
-
-## 3.1 標準のPrelude
-
-基本 utility processor:
-
-```text
-EQ
-Compressor
-Limiter
-Gain
-ChannelMixer
-```
-
-高水準 DAW 構造は Standard Component:
-
-```text
-import component Sidechain from "std:components/sidechain"
-import component StereoDelay from "std:components/stereo-delay"
-```
+動作は§45、§65と、各製品の仕様が定める。
 
 ---

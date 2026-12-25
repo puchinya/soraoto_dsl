@@ -11,6 +11,7 @@ soraotoDSLの規範仕様と、リポジトリの作業手順を置く。
 | 実装の進捗と検証の状況 | [`status/README.md`](status/README.md) |
 | Web Playerの実行とビルド | [`../web-player/README.md`](../web-player/README.md) |
 | 再生エンジンのビルドと試験 | [`../engine/README.md`](../engine/README.md) |
+| 言語の文法と例の検査 | [`../tools/soraoto-grammar/README.md`](../tools/soraoto-grammar/README.md) |
 | Plugin ABIの適合検査 | [`../tools/soraoto-abi/README.md`](../tools/soraoto-abi/README.md) |
 | Web Player固有の動作 | [`../web-player/docs/specs/README.md`](../web-player/docs/specs/README.md) |
 | Web Playerの内部設計 | [`../web-player/docs/design/README.md`](../web-player/docs/design/README.md) |

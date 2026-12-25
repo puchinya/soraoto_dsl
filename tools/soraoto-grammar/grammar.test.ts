@@ -22,14 +22,15 @@ const { ebnf, terminals } = songSource(), song = compile(ebnf, terminals, sample
 
 // Examples of the specification: ```soraoto [invalid] [rule]
 let examples = 0;
-const spec = new URL("docs/specs/soraotoDSL/spec/", root), files = readdirSync(spec).map((f) => new URL(f, spec));
+const spec = new URL("docs/specs/soraotoDSL/spec/", root);
+const files = [...readdirSync(spec).map((f) => new URL(f, spec)), ...["README.md", "docs/specs/soraotoDSL/soraotoDSL.md", "examples/soraotoDSL-example.md"].map((f) => new URL(f, root))];
 for (const file of files) for (const m of readFileSync(file, "utf8").matchAll(/^```soraoto( invalid)?(?: (\w+))?\n([\s\S]*?)^```$/gm)) {
   // An invalid block holds one mistake per line.
   for (const text of m[1] ? m[3].split("\n").filter((l) => l.trim()) : [m[3]]) { examples++; one(text, m[2] ?? "file", !m[1], file.pathname.split("/").pop()!); }
 }
-for (const file of files) for (const m of readFileSync(file, "utf8").matchAll(/^```soraoto-interface\n([\s\S]*?)^```$/gm)) { examples++; one(m[1], "file", true, "interface", plugin); }
-for (const s of ["plugin interface D { } track Lead { }", "let x = 1 plugin interface D { }", "enum Kit { } plugin interface D { }", "plugin interface D { parameter kit { id: 1 } }"]) one(s, "file", false, "interface", plugin);
-check(examples > 0, `${examples} examples of the specification`, "none found");
+for (const file of files) for (const m of readFileSync(file, "utf8").matchAll(/^```soraoto-interface( invalid)?\n([\s\S]*?)^```$/gm))
+  for (const text of m[1] ? m[2].split("\n").filter((l) => l.trim()) : [m[2]]) { examples++; one(text, "file", !m[1], "interface", plugin); }
+check(examples > 0, `${examples} examples of the documents`, "none found");
 
 // Spellings that the examples do not show.
 const cases: [rule: string, valid: string[], invalid: string[]][] = [

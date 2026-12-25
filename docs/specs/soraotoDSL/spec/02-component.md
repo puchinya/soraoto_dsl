@@ -105,6 +105,7 @@ ComponentContextV1 {
 
 SectionContextV1 {
     name: String
+    occurrence: UInt32
     start: MusicalTime
     end: MusicalTime
 }
@@ -118,6 +119,8 @@ TempoSegmentV1  -> §33.1
 MeterPointV1    -> §33.2
 KeyPointV1      -> §33.3
 ```
+
+`occurrence`は、同じ名前の区間の何回目の演奏かを、0から表す(§32.2)。
 
 Component専用の、重複した時間軸の表現はない。
 

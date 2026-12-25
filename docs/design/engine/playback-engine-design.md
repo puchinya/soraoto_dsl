@@ -677,7 +677,7 @@ trapがエンジンのメモリに影響しない。WorkerのimportにJS関数�
 | 3 | ミックス | 無加工だけ。収録曲は書き直す(**2026-12-25に所有者が決定**) | — |
 | 4 | Web Audioの代替音源 | 廃止する | Rustへ移植する |
 | 5 | nightly | 日付を固定して使う | 代わりはない。エンジン本体の共有メモリに必要 |
-| 6 | 共有音源の書き方 | 最上位の`instrument 名前 { }`と、トラックの`instrument -> 名前` | `routing`に`RightHand.events -> Grand.events`と書く(仕様§46.4の既存構文) |
+| 6 | 共有音源の書き方 | 最上位の`instrument 名前 { }`と、`track`の`sound: 名前`(仕様§34.4) | イベントの経路として書く |
 | 7 | 同じ鍵の扱い | ピアノ系は`merge`、他は`independent` | 常に`independent` |
 | 8 | 内蔵の範囲 | 標準エフェクト9個だけ。音源は外部WASMのまま | drum-machineやSuperSynthも内蔵する |
 | 9 | メモリモードの既定 | 同梱は`shared`、外部は`isolated` | すべて`shared` |

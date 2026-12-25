@@ -19,7 +19,7 @@ track Solo {
   sound: SuperSynth.clean_guitar
   performance: guitar { frets: 22 }
 }
-track Keys { sound: SuperSynth.drawbar_organ  performance: organ }
+track Keys { sound: SuperSynth.organ_drawbar  performance: organ }
 
 section Verse 1 {
   Solo { @8 e4{ technique: hammer } g a:2{ technique: bend } _:4 | }
@@ -663,7 +663,7 @@ vibrato: Norm
 歌詞は、音符と分けて、区間に書く。
 
 ```soraoto
-track Vocal { sound: SuperSynth.vocal_ooh  performance: vocal { language: "ja-JP" } }
+track Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
 
 section Verse 2 {
   Vocal { @8 c4 d e g a:2 g:2 | g4 e d c:2 _:3 | }

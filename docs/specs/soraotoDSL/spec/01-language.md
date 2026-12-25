@@ -1236,7 +1236,7 @@ section Verse 4 {
   Double = Lead |> Transpose(12st)
 }
 track Arp {
-  sound: SuperSynth.pluck
+  sound: SuperSynth.soft_pluck
   apply: Swing(amount: 0.6) |> Accent(every: 4)
 }
 ```
