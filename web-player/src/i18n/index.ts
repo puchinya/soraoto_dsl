@@ -1,6 +1,7 @@
 import { createI18n } from "vue-i18n";
 import { en } from "./en.ts";
 import { ja } from "./ja.ts";
+import { names } from "./names.ts";
 
 export const LANGUAGES = { ja: "日本語", en: "English" };
 export type Language = keyof typeof LANGUAGES;
@@ -12,7 +13,7 @@ export function firstLanguage(kept: string | null, browser: string): Language {
   return browser.toLowerCase().startsWith("ja") ? "ja" : "en";
 }
 
-export const i18n = createI18n({ legacy: false, locale: firstLanguage(localStorage.getItem(KEY), navigator.language), fallbackLocale: "en", messages: { ja, en } });
+export const i18n = createI18n({ legacy: false, locale: firstLanguage(localStorage.getItem(KEY), navigator.language), fallbackLocale: "en", messages: { ja: { ...ja, ...names } as typeof ja, en } });
 document.documentElement.lang = i18n.global.locale.value;
 
 export function setLanguage(language: Language) {

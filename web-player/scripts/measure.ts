@@ -3,7 +3,7 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { blocks, db, filter, loudness } from "../../engine/host/loudness.ts";
-import { viewOf } from "../src/core/song.ts";
+import { spanOf } from "../src/core/timing.ts";
 import { RATE, engine, read, render } from "./songs.ts";
 
 const BANDS: [name: string, low: number, high: number][] = [["<120", 0, 120], ["-400", 120, 400], ["-2k", 400, 2000], ["-6k", 2000, 6000], [">6k", 6000, 20000]];
@@ -16,8 +16,8 @@ function pass(high: boolean, hz: number) {
 const options = process.argv.slice(2).filter((a) => a.startsWith("--")), files = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const folder = options.find((o) => o.startsWith("--wav="))?.slice(6);
 for (const file of files) {
-  const made = await read(file), { plan, sources, tracks, diagnostics } = made, view = viewOf(made);
-  console.log(`\n${view.title}`);
+  const made = await read(file), { plan, sources, tracks, diagnostics } = made;
+  console.log(`\n${made.song.title}`);
   for (const d of diagnostics) console.log(`  ${d.severity} ${d.line}:${d.column}: ${d.message}`);
   const song = await engine.load(plan, sources);
   const x = await render(song), power = blocks(x), peak = Math.max(...x.map((c) => c.reduce((m, v) => Math.max(m, Math.abs(v)), 0)));
@@ -25,7 +25,7 @@ for (const file of files) {
   const total = bands.reduce((a, b) => a + b, 0), side = db(x[0].reduce((s, v, i) => s + (v - x[1][i]) ** 2, 0) / x[0].reduce((s, v, i) => s + (v + x[1][i]) ** 2, 0));
   console.log(`  ${(song.length / RATE).toFixed(0)} s, ${show(loudness(power)).trim()} LUFS, peak ${show(db(peak * peak)).trim()} dBFS, side/mid ${side.toFixed(1)} dB`);
   console.log(`  bands    ${BANDS.map(([name], i) => `${name}${show(db(bands[i] / total))}`).join("  ")}`);
-  const spans = view.sections.map((s): [name: string, from: number, to: number] => [s.name, song.sampleAt(s.start) / RATE * 10, song.sampleAt(s.end) / RATE * 10]);
+  const spans = made.song.sections.map((s): [name: string, from: number, to: number] => { const { from, to } = spanOf(made.song, s); return [s.name, song.sampleAt(from) / RATE * 10, song.sampleAt(to) / RATE * 10]; });
   const each = (p: number[]) => spans.map(([, a, b]) => show(loudness(p.slice(Math.round(a), Math.round(b) - 3)))).join("");
   console.log(`  ${"section".padEnd(14)}${spans.map(([n]) => n.slice(0, 5).padStart(6)).join("")}\n  ${"song".padEnd(14)}${each(power)}`);
   // Only the middle 6 s of every section, as a render for every track takes long. Instruments without notes sleep.

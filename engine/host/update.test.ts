@@ -16,6 +16,7 @@ let registered;
 const browser = globalThis as any;
 browser.AudioWorkletProcessor = class { port = { postMessage() {} }; };
 browser.registerProcessor = (_, c) => { registered = c; };
+browser.currentFrame = 0;
 await import("./sink.ts" as string);
 browser.AudioWorkletNode = class {
   port: any; song: any;

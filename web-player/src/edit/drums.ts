@@ -45,6 +45,11 @@ export class Drums {
   }
   #read(bar: CellBar) { return bar.items.map((i) => (i.kind === "cells" ? i.text : "")).join("").padEnd(this.steps, ".").slice(0, this.steps); }
 
+  /** Where a step stands in the text. A bar of silence has no steps. */
+  where(lane: string, bar: number, step: number): A.Span | undefined {
+    const words = this.#slots.get(lane)?.[bar]?.bar?.items.filter((i) => i.kind === "cells") ?? [];
+    for (const w of words) { if (step < w.text.length) return { from: w.from + step, to: w.from + step + 1 }; step -= w.text.length; }
+  }
   /** Sets one step of a lane: `x`, `X`, `g`, `o`, `c`, `r`, `f`, or `.` for silence. */
   set(lane: string, bar: number, step: number, cell: string): Change[] { return this.write(lane, bar, new Map([[step, cell]])); }
   write(lane: string, bar: number, steps: ReadonlyMap<number, string>): Change[] {
@@ -61,7 +66,7 @@ export class Drums {
   addLane(name: string): Change[] {
     if (!/^[\p{XID_Start}_]\p{XID_Continue}*$/u.test(name)) refuse("name", name);
     if (this.#slots.has(name)) refuse("taken", name);
-    const bars = Math.max(1, ...this.lanes.map((l) => l.bars.filter(Boolean).length)), rests = bars > 1 ? `( _ | )*${bars}` : "_ |", last = this.#pattern.items.findLast((i) => i.kind === "lane");
+    const bars = Math.max(1, ...this.lanes.map((l) => l.bars.filter(Boolean).length)), rests = Array(bars).fill("_ |").join(" "), last = this.#pattern.items.findLast((i) => i.kind === "lane");
     if (!last) return append(this.#source, this.#pattern, `${name}: ${rests}`);
     const line = this.#source.lastIndexOf("\n", last.from), pad = /^[ \t]*/.exec(this.#source.slice(line + 1))![0];
     return insert(last.to, `\n${pad}${name}: ${rests}`);
@@ -71,6 +76,8 @@ export class Drums {
     const line = this.#source.lastIndexOf("\n", lane.from);
     return this.#source.slice(line + 1, lane.from).trim() || line < 0 ? replace(lane, "") : [{ from: line, to: lane.to, text: "" }];
   }
+  /** Where a lane ends. */
+  end(name: string) { return this.#pattern.items.find((i) => i.kind === "lane" && i.name.text === name)?.to; }
   /** The text of a lane. */
   text(name: string) { const lane = this.#pattern.items.find((i) => i.kind === "lane" && i.name.text === name); return lane && textOf(this.#source, lane); }
 }

@@ -1,0 +1,16 @@
+// Lets the user hear what is under the pointer.
+import { catalog, library, session } from "../core/page.ts";
+import { type Trial, deviceTrial, drumTrial, pitchTrial } from "../core/audition.ts";
+
+const play = (make: () => Trial | null) => {
+  if (!library.shelf.device.listen || session.state.mode !== "idle") return;
+  let trial: Trial | null = null;
+  // Without a sound there is nothing to hear.
+  try { trial = make(); } catch { return; }
+  if (trial) void session.audition(trial);
+};
+export const hear = {
+  pitch: (track: string, pitch: number) => play(() => pitchTrial(session.state.source, session.state.file, track, Math.round(pitch))),
+  drum: (track: string, lane: string) => play(() => { const { source, file, made } = session.state, names = [...new Set(made?.song.tracks.find((t) => t.name === track)?.events.flatMap((e) => e.drum ?? []) ?? []), lane]; return drumTrial(source, file, track, [...new Set(names)].sort(), lane); }),
+  async device(text: string, plugin: string) { const c = await catalog(), entry = c[plugin]; if (entry) void session.audition(deviceTrial(text, entry.kind as "instrument" | "effect", plugin === "DrumMachine")); },
+};

@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { type Performance, type PlayedSection, type Track, compile } from "../../engine/compiler/index.ts";
 import { buildPlan, valueOf } from "../../engine/compiler/plan.ts";
 import { catalog } from "../scripts/songs.ts";
-import type { PublishedSong } from "../src/core/session.ts";
+import type { Sample } from "../src/core/studio.ts";
 
 const folder = new URL("../public/songs/", import.meta.url);
-const { songs }: { songs: PublishedSong[] } = JSON.parse(readFileSync(new URL("index.json", folder), "utf8")), count: Record<string, number> = {};
+const { songs }: { songs: Sample[] } = JSON.parse(readFileSync(new URL("index.json", folder), "utf8")), count: Record<string, number> = {};
 for (const s of songs) count[s.category] = (count[s.category] ?? 0) + 1;
 assert.deepStrictEqual(count, { "J-POP": 4, Anime: 4, "Game Battle": 2, "Game Field": 2, Techno: 4, Jazz: 2, Chopin: 4 });
 

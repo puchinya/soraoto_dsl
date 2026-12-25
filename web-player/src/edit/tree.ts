@@ -52,6 +52,8 @@ export function letOf(file: Song, sections: readonly A.Section[], name: string):
   for (const s of sections) { const l = s.items.find((i): i is A.Let => i.kind === "let" && i.name.text === name); if (l) return l; }
   return file.items.find((i): i is A.Let => i.kind === "let" && i.name.text === name);
 }
+/** What a node says, or nothing without one. */
+export const textIn = (source: string, node: A.Span | undefined) => (node ? source.slice(node.from, node.to) : "");
 export type SongSetting = Extract<A.Top, { kind: "song_setting" }>;
 export const songSetting = (file: Song, name: string) => file.items.find((i): i is SongSetting => i.kind === "song_setting" && i.name.text === name);
 /** Quarter notes in a bar of a section. */

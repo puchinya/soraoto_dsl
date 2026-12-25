@@ -78,7 +78,7 @@ test("notes in fragments, loops and derived sections", () => {
 
 test("drums and chords", () => {
   assert.match(edit((s, f) => new Drums(s, f, { section: "A", track: "Drums", bars: 4 }).set("Hat", 0, 1, "g")), /Hat: xgx\. x\.x\./);
-  assert.match(edit((s, f) => new Drums(s, f, { section: "A", track: "Drums", bars: 4 }).addLane("Snare")), /%\*3 \|\n {4}Snare: \( _ \| \)\*4\n/);
+  assert.match(edit((s, f) => new Drums(s, f, { section: "A", track: "Drums", bars: 4 }).addLane("Snare")), /%\*3 \|\n {4}Snare: _ \| _ \| _ \| _ \|\n/);
   assert.equal(changed(edit((s, f) => new Drums(s, f, { section: "A", track: "Drums", bars: 4 }).removeLane("Hat"))).length, 0);
   assert.match(edit((s, f) => new Chords(s, f, "A", 4).set(0, "Em7 A7")), /chords \{ Em7 A7 \| F G \|/);
   assert.deepEqual(new Chords(SONG, parse(SONG).file, "A", 4).bars.map((b) => [b?.items, b?.shared]), [[["C"], 1], [["F", "G"], 2], [["F", "G"], 2], [["C"], 1]]);

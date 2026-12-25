@@ -22,6 +22,7 @@ export default defineConfig({
     { name: "page-webkit", testMatch: "page.spec.ts", use: devices["Desktop Safari"] },
     { name: "page-chrome", testMatch: "page.spec.ts", use: chrome },
     { name: "page-firefox", testMatch: "page.spec.ts", use: firefox },
+    { name: "edit", testMatch: "edit.spec.ts", use: chromium },
     { name: "play-chrome", testMatch: "play.spec.ts", use: chrome },
     { name: "play-firefox", testMatch: "play.spec.ts", use: firefox },
   ],

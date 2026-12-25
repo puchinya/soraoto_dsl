@@ -1,12 +1,13 @@
 // The CodeMirror setup of the source.
-import { defaultKeymap, history, historyKeymap, insertNewlineAndIndent } from "@codemirror/commands";
+import { defaultKeymap, insertNewlineAndIndent } from "@codemirror/commands";
 import { HighlightStyle, StreamLanguage, bracketMatching, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { type Diagnostic as Mark, lintGutter, lintKeymap } from "@codemirror/lint";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { EditorState, type Extension, Prec } from "@codemirror/state";
-import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
+import { Decoration, EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
 import { type Tag, tags } from "@lezer/highlight";
 import type { Diagnostic } from "../../../engine/compiler/index.ts";
+import { chosenIn } from "../core/document.ts";
 import { type Depth, type Kind, pieceAt } from "../core/highlight.ts";
 
 const TAGS: Record<Kind, Tag> = {
@@ -37,22 +38,27 @@ const JAPANESE = {
 };
 export const phrases = (language: string) => EditorState.phrases.of(language === "ja" ? JAPANESE : {});
 
-/** `run` plays the song or applies the edit. It is called from within the key press. */
-export function extensions({ run, changed }: { run(): void; changed(text: string): void }): Extension[] {
+const mark = Decoration.mark({ class: "cm-chosen" });
+/** What is chosen on the screen, in the text. */
+const chosenMarks = EditorView.decorations.compute(["doc", chosenIn], (state) => Decoration.set(state.field(chosenIn).filter((s) => s.to > s.from && s.to <= state.doc.length).map((s) => mark.range(s.from, s.to)), true));
+
+export interface Commands { play(): void; undo(): void; redo(): void }
+/** What the editor adds to a document. The document has the history itself. */
+export function extensions({ play, undo, redo }: Commands): Extension[] {
+  const key = (keys: string, run: () => void, preventDefault = true) => ({ key: keys, preventDefault, run: () => { run(); return true; } });
   return [
-    Prec.highest(keymap.of([{ key: "Mod-Enter", run: () => { run(); return true; } }])),
+    Prec.highest(keymap.of([key("Mod-Enter", play), key("Mod-z", undo), key("Mod-Shift-z", redo), key("Mod-y", redo)])),
     keymap.of([
       { key: "Tab", run: (view) => { if (view.state.readOnly) return false; view.dispatch(view.state.replaceSelection("  "), { userEvent: "input", scrollIntoView: true }); return true; } },
       { key: "Enter", run: insertNewlineAndIndent },
-      ...searchKeymap, ...historyKeymap, ...lintKeymap, ...defaultKeymap,
+      ...searchKeymap, ...lintKeymap, ...defaultKeymap,
     ]),
-    lineNumbers(), history(), drawSelection(), highlightActiveLine(), bracketMatching(), highlightSelectionMatches(), search({ top: true }), lintGutter(),
+    lineNumbers(), drawSelection(), highlightActiveLine(), bracketMatching(), highlightSelectionMatches(), search({ top: true }), lintGutter(), chosenMarks,
     indentUnit.of("  "), EditorState.tabSize.of(2), language, syntaxHighlighting(colors),
     EditorView.contentAttributes.of({ spellcheck: "false", autocapitalize: "off", autocorrect: "off" }),
-    EditorView.updateListener.of((update) => { if (update.docChanged) changed(update.state.doc.toString()); }),
     EditorView.darkTheme.of(true),
   ];
 }
 
-/** The mistakes of the song itself, as marks in a text of this length. */
-export const marksOf = (diagnostics: Diagnostic[], length: number): Mark[] => diagnostics.map(({ from, to, severity, message }) => ({ from: Math.min(from, length), to: Math.min(Math.max(from, to), length), severity, message })).sort((a, b) => a.from - b.from);
+/** Mistakes as marks in a text of this length. */
+export const marksOf = (diagnostics: Diagnostic[], length: number, say: (message: string) => string): Mark[] => diagnostics.map(({ from, to, severity, message }) => ({ from: Math.min(from, length), to: Math.min(Math.max(from, to), length), severity, message: say(message) })).sort((a, b) => a.from - b.from);

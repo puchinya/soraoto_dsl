@@ -1,0 +1,65 @@
+import { defineStore } from "pinia";
+import { computed, ref, shallowRef, watch } from "vue";
+import type { Operation } from "../core/session.ts";
+import type { Message } from "../core/session.ts";
+import { library, session } from "../core/page.ts";
+import { titleOf } from "../core/library.ts";
+import { spanOf } from "../core/timing.ts";
+import { barLength, chain, channelsOf, nameOf, partIn, sectionsOf, writtenPart } from "../edit/tree.ts";
+import type { Icon } from "../components/icons.ts";
+import { useLibrary } from "./library.ts";
+import { useSession } from "./session.ts";
+
+export const TABS = ["notes", "clip", "sound", "route", "automation", "track", "section", "chords"] as const;
+export type Tab = (typeof TABS)[number];
+export const VIEWS = ["sections", "mixer", "definitions", "song"] as const;
+export type View = (typeof VIEWS)[number];
+export interface Entry { label: string; keys?: string; icon?: Icon; off?: boolean; red?: boolean; run(): void }
+export interface Menu { x: number; y: number; items: (Entry | null)[] }
+export interface Field { name: string; label: string; value: string; kind?: "text" | "number" | "lines"; min?: number; max?: number; options?: { value: string; label: string }[]; groups?: { label: string; options: { value: string; label: string }[] }[] }
+/** A question with a few answers. `check` gives the reason why they are not good. */
+export interface Ask { title: string; text?: string; fields: Field[]; ok: string; red?: boolean; check?(values: Record<string, string>): string | null | Promise<string | null>; done(values: Record<string, string> | null): void }
+
+const HUES = ["#ff8a6b", "#f2b84b", "#7cc6ff", "#8bd17c", "#e58ad0", "#b9a2ff", "#5fd0c0", "#f0776f", "#c9c26a", "#9ab4d8"], PLAIN = "#d8d8d2";
+
+/** What the screen shows of the open song, and what is chosen on it. */
+export const useDesk = defineStore("desk", () => {
+  const files = useLibrary(), store = useSession();
+  const section = ref(""), step = ref<number | null>(null), channel = ref(""), tab = ref<Tab>("notes"), view = ref<View>("sections"), front = ref<"song" | "module">("song"), narrow = ref<"work" | "source" | "plugins">("work");
+  const plugins = ref(false), welcome = ref(false), settings = ref<string | null>(null), history = ref(false), problems = ref(false), effect = ref<number | null>(null), definition = ref(""), clips = shallowRef<ReadonlySet<string>>(new Set()), menu = shallowRef<Menu | null>(null), question = shallowRef<Ask | null>(null);
+  const file = computed(() => store.state.file), source = computed(() => store.state.source), song = computed(() => store.song);
+  const sections = computed(() => sectionsOf(file.value).map((s) => s.name.text)), tracks = computed(() => song.value?.tracks.map((t) => t.name) ?? []), channels = computed(() => channelsOf(file.value).map((c) => ({ name: nameOf(c), kind: c.kind })));
+  const hues = computed(() => new Map(tracks.value.map((t, i) => [t, HUES[i % HUES.length]]))), color = (name: string) => hues.value.get(name) ?? "#b9bdc4";
+  const plays = computed(() => { const out = new Map<string, number[]>(); song.value?.sections.forEach((s, i) => out.set(s.name, [...(out.get(s.name) ?? []), i])); return out; });
+  /** The time that a section plays which is open: the chosen one of the arrangement, or the first. */
+  const played = (name = section.value) => { const all = plays.value.get(name) ?? [], i = step.value !== null && all.includes(step.value) ? step.value : all[0]; return i === undefined ? null : { index: i, ...song.value!.sections[i], ...spanOf(song.value!, song.value!.sections[i]) }; };
+  const barsOf = (name: string): number => { const i = plays.value.get(name)?.[0]; return i !== undefined ? song.value!.sections[i].bars : chain(file.value, name).find((s) => s.bars)?.bars ?? 4; };
+  const kind = computed(() => channels.value.find((c) => c.name === channel.value)?.kind);
+  /** Quarter notes of a bar, or 4 when the meter changes inside the section. */
+  const barSize = (name = section.value) => { try { return barLength(file.value, name).value; } catch { return 4; } };
+  /** Whether clips of a track have lanes. A track without a clip does not say. */
+  const laned = computed(() => { const out = new Map<string, boolean>(); for (const t of tracks.value) for (const s of sectionsOf(file.value)) { const v = partIn(s, t)?.value; if (v?.kind === "pattern") { out.set(t, v.lanes); break; } } return out; });
+  const title = computed(() => files.open.song ? titleOf({ ...files.open.song, text: source.value || files.open.song.text }) : "");
+
+  // What is gone cannot stay chosen.
+  watch([sections, channels], () => {
+    if (!sections.value.includes(section.value)) section.value = song.value?.sections[0]?.name ?? sections.value[0] ?? "";
+    if (!channels.value.some((c) => c.name === channel.value)) channel.value = tracks.value[0] ?? channels.value[0]?.name ?? "";
+    if (step.value !== null && song.value?.sections[step.value]?.name !== section.value) step.value = null;
+  }, { immediate: true, flush: "sync" });
+  watch(() => store.document, () => { section.value = song.value?.sections[0]?.name ?? sections.value[0] ?? ""; channel.value = tracks.value.find((t) => section.value && writtenPart(file.value, section.value, t)) ?? tracks.value[0] ?? ""; tab.value = "notes"; step.value = null; clips.value = new Set(); front.value = "song"; });
+
+  /** Changes the song. Resolves to true when it did. */
+  const edit = async (operation: Operation, said?: Message, choose?: NonNullable<Parameters<typeof session.edit>[1]>["choose"]) => await session.edit(operation, { said, ...(choose && { choose }) }) === null;
+  const ask = (what: Omit<Ask, "done">) => new Promise<Record<string, string> | null>((resolve) => { question.value = { ...what, done(values) { question.value = null; resolve(values); } }; });
+  const openMenu = (at: MouseEvent | HTMLElement, items: (Entry | null)[]) => { const box = at instanceof HTMLElement ? at.getBoundingClientRect() : null; menu.value = { x: box ? box.left : (at as MouseEvent).clientX, y: box ? box.bottom + 4 : (at as MouseEvent).clientY, items }; };
+  function show(what: { section?: string; channel?: string; tab?: Tab }) {
+    if (what.section !== undefined && what.section !== section.value) { section.value = what.section; step.value = null; }
+    if (what.channel !== undefined) channel.value = what.channel;
+    if (what.tab) tab.value = what.tab;
+    narrow.value = "work";
+  }
+  const setting = (change: Parameters<typeof library.set>[0]) => library.set(change).catch((e) => session.say("error", "status.notKept", { message: String(e) }));
+  const device = (change: Parameters<typeof library.setDevice>[0]) => library.setDevice(change).catch(() => {});
+  return { section, step, channel, tab, view, front, narrow, plugins, welcome, settings, history, problems, effect, definition, clips, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, title, color: (name: string) => color(name), PLAIN, edit, ask, openMenu, show, setting, device };
+});

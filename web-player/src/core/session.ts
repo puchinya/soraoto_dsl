@@ -1,44 +1,67 @@
-// The state of the page and everything it does with a song. It knows nothing of the screen: a listener gets the state.
-import { ExportError, buildMidi, midiFilename } from "../../../engine/compiler/midi.ts";
+// The open song: compiling, editing and playing it. It knows nothing of the screen: a listener gets the state.
+import type { File, Span } from "../../../engine/compiler/ast.ts";
 import type { Diagnostic } from "../../../engine/compiler/index.ts";
+import { ExportError, buildMidi, midiFilename } from "../../../engine/compiler/midi.ts";
+import { parse } from "../../../engine/compiler/parser.ts";
+import { applied, fresh } from "../edit/check.ts";
+import { type Change, Refused } from "../edit/text.ts";
 import type { MessageKey } from "../i18n/ja.ts";
 import { AudioOutput } from "./audio.ts";
-import { FIRST_SONG } from "./first-song.ts";
+import type { Trial } from "./audition.ts";
+import { Metronome, click, countIn } from "./clicks.ts";
+import type { Levels } from "./loudness.ts";
+import type { Document } from "./document.ts";
 import { Log } from "./log.ts";
 import type { Audible, Playing, Sound } from "./player.ts";
-import { type Compiler, type Made, type View, errorsOf, placeOf, viewOf } from "./song.ts";
+import { type Compiler, type Made, SONG, errorsOf, placeOf } from "./song.ts";
 
-/** Exactly one of these holds. All but `idle` and `playing` keep the page busy. */
-export type Mode = "idle" | "loading" | "compiling" | "starting" | "playing" | "stopping" | "rendering" | "exporting";
+/** Exactly one of these holds. */
+export type Mode = "idle" | "starting" | "playing" | "stopping" | "rendering" | "exporting";
 /** A text of the screen, without its language. */
 export interface Message { key: MessageKey; values?: Record<string, string | number> }
 export interface Status extends Message { tone: "" | "ok" | "error" }
-export interface PublishedSong { id: string; title: string; category: string; tempo?: number; file: string }
+/** Beats from the first sound. With a section it follows the section when that changes. */
+export interface Loop { from: number; to: number; section?: number }
 
 export interface State {
   mode: Mode;
-  /** What the page is doing while it is busy. */
+  /** What the page is doing while it renders or exports. */
   doing: Message;
   /** The song has ended, and its reverb still sounds. */
   tail: boolean;
   status: Status;
-  /** The text of the editor. */
+  /** The text that the screen shows, with its syntax tree and what the compiler made of it. The editor may be ahead for a moment. */
   source: string;
-  view: View | null;
+  file: File;
+  made: Made | null;
   diagnostics: Diagnostic[];
   /** A failure that has no place in the song. */
   failure: string | null;
   /** Why this page cannot play, or null. */
   cannotPlay: string | null;
-  /** The published songs, or null before they are there. */
-  songs: PublishedSong[] | null;
   muted: ReadonlySet<string>;
   solo: ReadonlySet<string>;
+  loop: Loop | null;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+/** Makes changes of the text from what the song is now. It throws `Refused` when it cannot. */
+export type Operation = (source: string, file: File, made: Made) => readonly Change[];
+export interface EditOptions {
+  /** What the screen says when it is done. */
+  said?: Message;
+  /** What is chosen afterwards. */
+  choose?: (source: string, file: File) => readonly Span[];
+  /** A shared module instead of the song. */
+  module?: { document: Document; name: string };
 }
 
 /** What the session needs from the browser and the engine. */
 export interface Services {
   compile: Compiler;
+  /** The text of a shared module. */
+  module(name: string): string | undefined;
   player: {
     unsupported(): string | null;
     load(made: Made, context: AudioContext, audible: Audible): Promise<Playing>;
@@ -47,10 +70,7 @@ export interface Services {
   encodeWav(sound: Sound, bitDepth: 16 | 24, normalize: boolean): Uint8Array<ArrayBuffer>;
   encodeOpus(sound: Sound, options: { normalize: boolean; title: string }): Promise<Uint8Array<ArrayBuffer>>;
   createContext(): AudioContext;
-  /** Reads a file of the published songs. */
-  read(file: string): Promise<string>;
   save(bytes: Uint8Array<ArrayBuffer>, name: string, type: string): void;
-  storage: Pick<Storage, "getItem" | "setItem">;
   /** Resolves when the screen has shown the state. */
   painted(): Promise<void>;
   /** Calls back once with the time of the next picture. */
@@ -58,12 +78,11 @@ export interface Services {
   cancelFrame(id: number): void;
 }
 
-/** The only thing that the browser keeps of a song. */
-export const SOURCE_KEY = "soraotoDSL.source";
-/** Milliseconds: a pause in typing before the edit sounds, and between two pictures of the place and of the meters. */
-const TYPING = 400, PLACE = 66, METERS = 100;
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Milliseconds: a pause in typing before the text counts, between two sounds of a turning knob, and between two pictures of the place and of the meters. */
+const TYPING = 300, TURNING = 150, PLACE = 33, METERS = 66;
+export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const toggled = (set: ReadonlySet<string>, name: string) => { const next = new Set(set); if (!next.delete(name)) next.add(name); return next; };
+const empty = parse("").file;
 
 export class Session {
   readonly log = new Log();
@@ -71,126 +90,209 @@ export class Session {
   #audio: AudioOutput;
   #state: State;
   #listeners = new Set<(state: State) => void>();
-  #places = new Set<(beat: number | null) => void>();
+  #places = new Set<(beat: number) => void>();
   #meters = new Set<(peaks: Record<string, number> | null) => void>();
-  #made: Made | null = null;
-  #song: (Playing & { source: string; context: AudioContext }) | null = null;
+  #levels = new Set<(levels: Levels) => void>();
+  #metronome = new Metronome();
+  /** What helps to play along. No export has it. */
+  aids: { click: boolean; countIn: boolean; volume: number } = { click: false, countIn: false, volume: 0.6 };
+  /** A small song to hear one thing. */
+  #trial: { song: Playing; source: string; timer?: ReturnType<typeof setTimeout> } | null = null;
+  #trying = 0;
+  #document: Document | null = null;
+  #unlisten = () => {};
+  /** Without a song, this module is compiled alone. */
+  #alone = "";
+  #song: (Playing & { made: Made; context: AudioContext }) | null = null;
+  /** What a turning knob would make. It sounds but is not written yet. */
+  #preview: Made | null = null;
+  #turning: { timer: ReturnType<typeof setTimeout>; next?: Operation } | undefined;
+  #ready: { source: string; made: Made } | null = null;
+  #stale = false;
   #loads = 0;
   #plays = 0;
   #frame = 0;
+  #place = 0;
+  /** What the engine repeats. */
+  #looped: Loop | null = null;
+  #begun = 0;
   #typing: ReturnType<typeof setTimeout> | undefined;
-  #applying = false;
+  #following: Promise<void> | null = null;
+  #last: Promise<unknown> = Promise.resolve();
 
   constructor(services: Services) {
     this.#services = services;
     this.#audio = new AudioOutput(() => services.createContext());
-    this.#state = {
-      mode: "idle", doing: { key: "doing.compiling" }, tail: false, status: { key: "status.ready", tone: "" },
-      source: services.storage.getItem(SOURCE_KEY) || FIRST_SONG, view: null, diagnostics: [], failure: null, cannotPlay: null, songs: null, muted: new Set(), solo: new Set(),
-    };
+    this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
     this.log.context = () => { const time = this.#audio.context?.currentTime; return { audioTime: time === undefined ? null : +time.toFixed(6), load: this.#loads, play: this.#plays }; };
   }
 
   get state(): Readonly<State> { return this.#state; }
+  get document() { return this.#document; }
   listen(listener: (state: State) => void) { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
-  /** The heard beat while playing, and null at the end. It comes so often that it is not part of the state. */
-  listenPlace(listener: (beat: number | null) => void) { this.#places.add(listener); return () => { this.#places.delete(listener); }; }
+  /** Beats from the first sound. While playing it comes so often that it is not part of the state. */
+  get place() { return this.#place; }
+  listenPlace(listener: (beat: number) => void) { this.#places.add(listener); return () => { this.#places.delete(listener); }; }
   /** The highest sample of each channel since the last call, and null at the end. */
   listenMeters(listener: (peaks: Record<string, number> | null) => void) { this.#meters.add(listener); return () => { this.#meters.delete(listener); }; }
+
+  /** How loud the song is, ten times in a second. */
+  listenLevels(listener: (levels: Levels) => void) { this.#levels.add(listener); return () => { this.#levels.delete(listener); }; }
 
   #set(change: Partial<State>) {
     this.#state = { ...this.#state, ...change };
     this.#listeners.forEach((f) => f(this.#state));
   }
-  #say(tone: Status["tone"], key: MessageKey, values?: Message["values"]) { this.#set({ status: { tone, key, values } }); }
+  say(tone: Status["tone"], key: MessageKey, values?: Message["values"]) { this.#set({ status: { tone, key, values } }); }
+  #refuse(e: unknown): Message {
+    const why: Message = e instanceof Refused ? { key: `refused.${e.reason}`, values: { detail: e.detail } } : { key: "refused.failed", values: { detail: messageOf(e) } };
+    if (!(e instanceof Refused)) console.error(e);
+    this.say("error", why.key, why.values);
+    return why;
+  }
   /** Changes the mode before any wait, so that two actions never overlap, and lets the screen show it. */
-  async #enter(mode: Mode, doing: MessageKey, values?: Message["values"]) {
-    this.#set({ mode, doing: { key: doing, values } });
+  async #enter(mode: Mode, doing?: MessageKey, values?: Message["values"]) {
+    this.#set({ mode, ...(doing && { doing: { key: doing, values } }) });
     await this.#services.painted();
   }
-  get #title() { return this.#state.view?.title || "soraotoDSL"; }
+  get #title() { return this.#state.made?.song.title || "soraotoDSL"; }
+  get #length() { return this.#state.made?.plan.length ?? 0; }
   #audible = (track: string) => (this.#state.solo.size ? this.#state.solo.has(track) : !this.#state.muted.has(track));
 
-  /** Compiles the kept song and gets the list of songs. */
-  async start() {
-    await Promise.all([this.compile().then(() => {
-      const cannotPlay = this.#services.player.unsupported();
-      this.#set({ cannotPlay });
-      if (cannotPlay) console.error("soraotoDSL cannot play here", cannotPlay);
-    }), this.refreshSongs()]);
+  check() {
+    const cannotPlay = this.#services.player.unsupported();
+    this.#set({ cannotPlay });
+    if (cannotPlay) console.error("soraotoDSL cannot play here", cannotPlay);
   }
 
-  async refreshSongs() {
-    this.#say("", "status.loadingSongs");
-    try {
-      const songs: PublishedSong[] = JSON.parse(await this.#services.read("index.json")).songs ?? [];
-      this.#set({ songs });
-      this.#say("ok", "status.loadedSongs", { count: songs.length, categories: new Set(songs.map((s) => s.category)).size });
-    } catch (e) {
-      this.#set({ songs: [] });
-      this.#say("error", "status.songsFailed", { message: messageOf(e) });
+  // The text
+
+  /** Takes another file. `alone` is a shared module to look at without a song. */
+  async open(document: Document | null, alone = "") {
+    await this.stop();
+    clearTimeout(this.#typing);
+    this.#unlisten();
+    this.#loads++;
+    this.#document = document;
+    this.#alone = alone;
+    this.#ready = this.#preview = null;
+    this.#stale = true;
+    this.#unlisten = document?.listen((trs) => { if (trs.some((t) => t.docChanged)) this.#edited(trs.some((t) => t.isUserEvent("input") || t.isUserEvent("delete"))); }) ?? (() => {});
+    this.#set({ muted: new Set(), solo: new Set(), loop: null, canUndo: document?.canUndo ?? false, canRedo: document?.canRedo ?? false });
+    this.#move(this.#begun = 0);
+    await Promise.all([this.#release().catch(() => {}), this.settle()]);
+  }
+  /** A shared module has another text. */
+  moduleChanged(typing = false) { this.#stale = true; this.#edited(typing); }
+  #edited(typing: boolean) {
+    const document = this.#document;
+    if (document) this.#set({ canUndo: document.canUndo, canRedo: document.canRedo });
+    clearTimeout(this.#typing);
+    if (this.#ready && this.#ready.source === this.#text && !this.#stale) { const { source, made } = this.#ready; this.#show(source, made); return; }
+    if (typing) this.#typing = setTimeout(() => void this.settle(), TYPING); else void this.settle();
+  }
+  get #text() { return this.#document?.text ?? (this.#alone && `import ${JSON.stringify(this.#alone)}\n`); }
+  #taking: Promise<void> | null = null;
+  async #compile(source: string, module?: { name: string; text: string }) {
+    // While the engine takes over an edit, compiling would keep it from going on in time.
+    if (this.#taking) await this.#taking;
+    const made = await this.#services.compile(source, (name) => (module?.name === name ? module.text : this.#services.module(name)));
+    // A module alone has no sections, and that is no mistake.
+    return this.#document ? made : { ...made, diagnostics: made.diagnostics.filter((d) => d.file !== SONG) };
+  }
+  /** One after the other, as compiling may wait for a plugin. */
+  #queue<T>(f: () => Promise<T>): Promise<T> { const next = this.#last.then(f, f); this.#last = next.catch(() => {}); return next; }
+  /** Waits until the state shows the text of the editor. */
+  settle() { return this.#queue(() => this.#settle()); }
+  async #settle() {
+    clearTimeout(this.#typing);
+    while (this.#stale || this.#text !== this.#state.source || !this.#state.made) {
+      const source = this.#text;
+      this.#stale = false;
+      try {
+        const made = await this.#compile(source);
+        if (source === this.#text) this.#show(source, made);
+      } catch (e) {
+        console.error(e);
+        this.#set({ failure: messageOf(e) });
+        this.say("error", "status.compileFailed", { message: messageOf(e) });
+        return;
+      }
     }
   }
-
-  async loadPublished(id: string) {
-    const song = this.#state.songs?.find((s) => s.id === id);
-    if (this.#state.mode !== "idle" || !song) return;
-    this.#loads++;
-    this.log.add("load.request", { song: song.id, title: song.title });
-    this.#say("", "status.loading", { title: song.title });
-    const shown = this.#enter("loading", "doing.loading");
-    try {
-      await this.#release();
-      await shown;
-      const source = await this.#services.read(song.file);
-      if (/^\s*<(?:!doctype\s+)?html\b/i.test(source)) throw new Error(`${song.file} is a page, not a song`);
-      this.#set({ source });
-      await this.#enter("compiling", "doing.compiling");
-      if (!errorsOf(await this.#compileNow()).length) this.#say("ok", "status.loaded", { title: song.title });
-    } catch (e) { this.#say("error", "status.loadFailed", { message: messageOf(e) }); }
-    finally { this.#set({ mode: "idle" }); }
+  #show(source: string, made: Made) {
+    const errors = errorsOf(made).length, { loop, muted, solo } = this.#state, tracks = new Set(made.song.tracks.map((t) => t.name)), known = (set: ReadonlySet<string>) => ([...set].every((n) => tracks.has(n)) ? set : new Set([...set].filter((n) => tracks.has(n))));
+    this.#preview = null;
+    this.#set({ source, file: parse(source).file, made, diagnostics: made.diagnostics, failure: null, muted: known(muted), solo: known(solo) });
+    const next = loop && this.#fit(loop);
+    if (next?.from !== loop?.from || next?.to !== loop?.to) this.#set({ loop: next });
+    if (this.#place > this.#length) this.#move(0);
+    if (this.#state.mode === "playing") void this.#follow();
+    if (errors) this.say("error", "status.mistakes", { errors, warnings: made.diagnostics.length - errors });
+    else if (this.#state.status.key === "status.mistakes") this.say("ok", "status.ready");
+  }
+  /** Something goes on that must end before another song can come. */
+  get busy() { return this.#state.mode !== "idle" && this.#state.mode !== "playing"; }
+  /** The loop in the song as it is now. */
+  #fit(loop: Loop): Loop | null {
+    const { made } = this.#state, s = loop.section === undefined ? undefined : made?.song.sections[loop.section];
+    if (!made || (loop.section !== undefined && !s)) return null;
+    const next = s ? { ...loop, from: s.start.minus(made.song.start).value, to: s.end.minus(made.song.start).value } : { ...loop, to: Math.min(loop.to, made.plan.length) };
+    return next.to > next.from ? next : null;
   }
 
-  /** The user has changed the text. */
-  edit(source: string) {
-    if (source === this.#state.source) return;
-    this.#set({ source });
-    if (this.#state.mode === "idle") this.#say("", "status.edited");
-    else if (this.#state.mode === "playing") { clearTimeout(this.#typing); this.#typing = setTimeout(() => this.#apply(), TYPING); }
+  /** Changes the song as one step. The text stays as it was when that would bring a mistake that was not there. */
+  edit(operation: Operation, options: EditOptions = {}): Promise<Message | null> {
+    return this.#queue(async () => {
+      const { module, said } = options, started = performance.now();
+      try {
+        for (;;) {
+          await this.#settle();
+          const document = module?.document ?? this.#document, { made: was, source: song } = this.#state;
+          if (!document || !was) return null;
+          const source = document.text, changes = operation(source, module ? parse(source).file : this.#state.file, was);
+          if (!changes.length) { this.#still(); return null; }
+          const text = applied(source, changes), made = await (module ? this.#compile(song, { name: module.name, text }) : this.#compile(text));
+          // Something was typed while a plugin came.
+          if (document.text !== source) continue;
+          const wrong = fresh(was.diagnostics, made.diagnostics);
+          if (wrong) throw new Refused("mistake", wrong.message);
+          this.#ready = { source: module ? song : text, made };
+          document.change(changes, options.choose?.(text, parse(text).file) ?? []);
+          if (module) { this.#stale = false; this.#show(song, made); }
+          if (said) this.say("ok", said.key, said.values);
+          this.log.add("edit", { ms: Math.round(performance.now() - started) });
+          return null;
+        }
+      } catch (e) { this.#still(); return this.#refuse(e); }
+    });
+  }
+  /** Lets the playing song sound as if an edit were made, some times in a second. `edit` or `calm` ends it. */
+  preview(operation: Operation) {
+    if (this.#state.mode !== "playing") return;
+    if (this.#turning) { this.#turning.next = operation; return; }
+    this.#turning = { timer: setTimeout(() => { const next = this.#turning?.next; this.#turning = undefined; if (next) this.preview(next); }, TURNING) };
+    void this.#queue(async () => {
+      const { made, source, file } = this.#state;
+      if (!made || this.#text !== source) return;
+      try {
+        const next = await this.#compile(applied(source, operation(source, file, made)));
+        if (this.#turning && !fresh(made.diagnostics, next.diagnostics)) { this.#preview = next; void this.#follow(); }
+      } catch { /* The edit itself says why it cannot be done. */ }
+    });
+  }
+  /** Goes back to what the text says. */
+  calm() { this.#still(); }
+  #still() {
+    clearTimeout(this.#turning?.timer);
+    this.#turning = undefined;
+    if (this.#preview) { this.#preview = null; if (this.#state.mode === "playing") void this.#follow(); }
   }
 
-  /** The Compile button: also lets a playing song go on with the edit at once. */
-  async compile() {
-    if (this.#state.mode === "playing") return this.#apply();
-    if (this.#state.mode !== "idle") return;
-    this.#say("", "status.compiling");
-    await this.#enter("compiling", "doing.compiling");
-    try { await this.#compileNow(); }
-    catch (e) { this.#say("error", "status.compileFailed", { message: messageOf(e) }); }
-    finally { this.#set({ mode: "idle" }); }
-  }
+  undo() { if (this.#document?.undo()) this.say("", "status.undone"); }
+  redo() { if (this.#document?.redo()) this.say("", "status.redone"); }
 
-  /** The keyboard shortcut of the editor. */
-  playOrApply() { return this.#state.mode === "idle" ? this.play() : this.#apply(); }
-
-  #keep(source: string) {
-    // A full or forbidden storage loses the copy, not the song on the screen.
-    try { this.#services.storage.setItem(SOURCE_KEY, source); } catch (e) { this.log.add("keep.failed", { message: messageOf(e) }); }
-  }
-  async #compileNow() {
-    const { source } = this.#state;
-    this.#keep(source);
-    const made = await this.#services.compile(source);
-    this.#show(made);
-    return made;
-  }
-  #show(made: Made) {
-    const view = viewOf(made), errors = errorsOf(made).length, warnings = made.diagnostics.length - errors;
-    this.#made = made;
-    this.#set({ view, diagnostics: made.diagnostics, failure: null });
-    if (errors) this.#say("error", "status.mistakes", { errors, warnings });
-    else this.#say("ok", warnings ? "status.compiledWarnings" : "status.compiled", { events: view.tracks.reduce((n, t) => n + t.events.length, 0), tracks: view.tracks.length, sections: view.sections.length, warnings });
-  }
+  // Playing
 
   /** Ends the threads of the loaded song. The AudioContext stays open for the next one. */
   async #release() {
@@ -198,38 +300,53 @@ export class Session {
     this.#song = null;
     if (song) this.log.add("song.release", { problems: await song.dispose() });
   }
+  #move(beat: number) { this.#place = beat; this.#places.forEach((f) => f(beat)); }
 
   /** Must be called from within a click or key press, without a wait before. */
-  async play() {
-    if (this.#state.mode !== "idle" || this.#state.cannotPlay !== null) return;
+  async play(from = this.#place) {
+    const { mode, cannotPlay, made: shown } = this.#state;
+    if (mode === "playing") return this.seek(from);
+    if (mode !== "idle" || cannotPlay !== null || !shown) return;
     const { context, resumed } = this.#audio.unlock();
+    this.#trying++;
     this.#plays++;
     this.log.add("play.request", { engine: typeof __ENGINE_ID__ === "undefined" ? null : __ENGINE_ID__ });
-    const failed = (key: MessageKey, e: unknown) => { this.#audio.rest(); this.#say("error", key, { message: messageOf(e) }); this.#set({ mode: "idle" }); };
-
-    this.#say("", "status.compiling");
-    await this.#enter("compiling", "doing.compilingToPlay");
-    let made: Made;
-    try { made = await this.#compileNow(); }
-    catch (e) { return failed("status.compileFailed", e); }
-    if (errorsOf(made).length) { this.#audio.rest(); this.#set({ mode: "idle" }); return; }
-
-    this.#say("", "status.preparing");
-    await this.#enter("starting", "doing.preparing");
+    const failed = (key: MessageKey, e: unknown) => { this.#audio.rest(); this.say("error", key, { message: messageOf(e) }); this.#set({ mode: "idle" }); };
+    this.#set({ mode: "starting" });
+    this.say("", "status.preparing");
+    await this.#services.painted();
+    await this.settle();
+    const { made } = this.#state;
+    if (!made || errorsOf(made).length || !made.plan.length) {
+      this.#audio.rest();
+      this.#set({ mode: "idle" });
+      const errors = made ? errorsOf(made).length : 0;
+      if (errors) this.say("error", "status.mistakes", { errors, warnings: made!.diagnostics.length - errors }); else if (made) this.say("", "status.nothing");
+      return;
+    }
     try {
       await resumed;
       if (context.state !== "running") await context.resume();
     } catch (e) { return failed("status.blocked", e); }
-
     try {
-      const { source } = this.#state;
-      // An unchanged song keeps its engine.
-      if (this.#song && (this.#song.source !== source || this.#song.context !== context)) await this.#release();
-      this.#song ??= Object.assign(await this.#services.player.load(made, context, this.#audible), { source, context });
+      await this.#endTrial();
+      if (this.#song && this.#song.context !== context) await this.#release();
+      // A song that is loaded already takes over the edits since then.
+      if (this.#song && this.#song.made !== made) await this.#song.update(made).then(() => { this.#song!.made = made; }, () => this.#release());
+      this.#song ??= Object.assign(await this.#services.player.load(made, context, this.#audible), { made, context });
       // WebKit may have suspended the context while the song was loading.
       if (context.state !== "running") await context.resume();
       if ((context.state as string) !== "running") throw new Error(`AudioContext is ${context.state}`);
-      await this.#song.play(0);
+      const { loop } = this.#state;
+      let beat = from >= this.#length ? 0 : from;
+      if (loop && (beat < loop.from || beat >= loop.to)) beat = loop.from;
+      this.#move(this.#begun = beat);
+      this.#song.mix();
+      const song = made.song, before = this.aids.countIn && beat === from ? countIn(song, beat) : null, start = before ? context.currentTime + 0.15 : 0;
+      this.#metronome.reset();
+      await this.#song.play(beat, (this.#looped = loop), before ? start + before.seconds : 0);
+      before?.clicks.forEach((c) => click(context, start + c.at, c.strong, this.aids.volume));
+      if (this.#levels.size) void this.#song.measure((l) => this.#levels.forEach((f) => f(l))).catch((e) => this.log.add("loudness.failed", { message: messageOf(e) }));
     } catch (e) {
       console.error(e);
       await this.#release().catch(() => {});
@@ -237,37 +354,43 @@ export class Session {
     }
     this.log.add("play.start", { sampleRate: context.sampleRate, baseLatency: context.baseLatency, outputLatency: context.outputLatency });
     this.#set({ mode: "playing", tail: false });
-    this.#say("ok", "status.playing", { title: this.#title });
+    this.say("ok", "status.playing", { title: this.#title });
     this.#watch(this.#song);
+    void this.#follow();
   }
 
   /** Follows the playing song, once per picture. */
-  #watch(song: Playing) {
+  #watch(song: Playing & { made: Made; context: AudioContext }) {
     let { underruns, faults } = song.status(), place = -Infinity, meters = -Infinity;
     const tick = (now: number) => {
       if (this.#state.mode !== "playing") return;
       const s = song.status();
-      if (now - place >= PLACE) { place = now; this.#places.forEach((f) => f(s.beat)); }
+      if (now - place >= PLACE) { place = now; this.#move(s.beat); }
       if (now - meters >= METERS) {
         meters = now;
         const peaks = song.meters();
         for (const [id, peak] of Object.entries(peaks)) if (peak > 1) this.log.add("meter.CLIP", { id, peak });
         this.#meters.forEach((f) => f(peaks));
       }
+      if (this.aids.click) this.#metronome.tick(song.context, song.made.song, song.beat(), this.#looped, this.aids.volume, song.timeOf); else this.#metronome.reset();
       if (s.underruns > underruns) { underruns = s.underruns; this.log.add("audio.underrun", { total: underruns }); }
-      if (s.faults > faults) { faults = s.faults; this.log.add("plugin.fault", { plugin: s.faulty, total: faults }); this.#say("error", "status.pluginFailed", { plugin: s.faulty ?? "" }); }
+      if (s.faults > faults) { faults = s.faults; this.log.add("plugin.fault", { plugin: s.faulty, total: faults }); this.say("error", "status.pluginFailed", { plugin: s.faulty ?? "" }); }
       if (s.broken) { void this.#release().catch(() => {}).then(() => this.#end("error", "status.engineStopped", { plugin: s.faulty ?? "?" })); return; }
       if (s.tail !== this.#state.tail) this.#set({ tail: s.tail });
-      if (s.finished) { void this.#end("ok", "status.finished"); return; }
+      if (s.finished) { void this.#end("ok", "status.finished").then(() => this.#move(this.#begun = 0)); return; }
       this.#frame = this.#services.frame(tick);
     };
     tick(performance.now());
   }
 
-  stop() { return this.#state.mode === "playing" ? this.#end("ok", "status.stopped") : Promise.resolve(); }
+  /** Stops where the song is. The next `play` goes on there. */
+  pause() { return this.#state.mode === "playing" ? this.#end("", "status.paused") : Promise.resolve(); }
+  /** Stops and goes back to where it began. */
+  async stop() { await this.pause(); this.#move(this.#begun); }
+  toggle() { return this.#state.mode === "playing" ? this.pause() : this.play(); }
   async #end(tone: Status["tone"], key: MessageKey, values?: Message["values"]) {
-    clearTimeout(this.#typing);
-    this.#set({ mode: "stopping", doing: { key: "doing.stopping" } });
+    this.#set({ mode: "stopping" });
+    this.#still();
     this.#services.cancelFrame(this.#frame);
     try { await this.#song?.stop(); }
     catch (e) {
@@ -276,88 +399,116 @@ export class Session {
       await this.#release().catch(() => {});
     }
     this.#audio.rest();
-    this.#places.forEach((f) => f(null));
     this.#meters.forEach((f) => f(null));
     this.#set({ mode: "idle", tail: false });
-    this.#say(tone, key, values);
+    this.say(tone, key, values);
   }
 
-  /** Moves the playing song to a beat. */
+  /** Moves the place, also while playing. */
   async seek(beat: number) {
-    if (this.#state.mode !== "playing" || !this.#state.view || !this.#song || beat < 0 || beat >= this.#state.view.length) return;
-    this.log.add("seek", { beat: +beat.toFixed(3) });
-    try { await this.#song.play(beat); }
-    catch (e) { await this.#end("error", "status.seekFailed", { message: messageOf(e) }); }
+    const { mode, loop } = this.#state;
+    if (beat < 0 || beat >= this.#length || !["idle", "playing"].includes(mode)) return;
+    this.#begun = beat;
+    if (mode === "playing" && this.#song) {
+      this.log.add("seek", { beat: +beat.toFixed(3) });
+      this.#metronome.reset();
+      try { await this.#song.play(beat, (this.#looped = loop && beat < loop.to ? loop : null)); }
+      catch (e) { await this.#end("error", "status.seekFailed", { message: messageOf(e) }); }
+    }
+    this.#move(beat);
   }
+  /** Repeats a part of the song, or goes on to its end. */
+  async setLoop(loop: Loop | null) {
+    const next = loop && this.#fit(loop);
+    this.#set({ loop: next });
+    if (this.#state.mode !== "playing") { if (next && (this.#place < next.from || this.#place >= next.to)) this.#move(this.#begun = next.from); return; }
+    const at = this.#song!.status().beat;
+    await this.seek(next && (at < next.from || at >= next.to) ? next.from : at);
+  }
+
+  /** Lets one thing be heard while nothing plays. Must be called from within a click or key press. */
+  async audition({ source, beat, seconds }: Trial) {
+    if (this.#state.mode !== "idle" || this.#state.cannotPlay !== null) return;
+    const { context, resumed } = this.#audio.unlock(), turn = ++this.#trying, late = () => turn !== this.#trying || this.#state.mode !== "idle";
+    try {
+      await resumed;
+      if (this.#trial?.source !== source) {
+        const made = await this.#services.compile(source, this.#services.module);
+        if (late() || errorsOf(made).length) return;
+        await this.#endTrial();
+        const song = await this.#services.player.load(made, context, () => true);
+        if (late()) { await song.dispose(); return; }
+        this.#trial = { song, source };
+      }
+      const trial = this.#trial!;
+      clearTimeout(trial.timer);
+      await trial.song.play(beat);
+      if (late()) { await trial.song.stop(); return; }
+      trial.timer = setTimeout(() => { void trial.song.stop().catch(() => {}); if (this.#state.mode === "idle") this.#audio.rest(); }, seconds * 1000);
+    } catch (e) { this.log.add("audition.failed", { message: messageOf(e) }); await this.#endTrial(); }
+  }
+  async #endTrial() { const t = this.#trial; this.#trial = null; if (t) { clearTimeout(t.timer); await t.song.dispose().catch(() => []); } }
 
   toggleMute(track: string) { this.#set({ muted: toggled(this.#state.muted, track) }); this.#song?.mix(); }
   toggleSolo(track: string) { this.#set({ solo: toggled(this.#state.solo, track) }); this.#song?.mix(); }
 
-  /** Lets the playing song go on with what the editor holds. What has an error is silent, and the rest plays on. */
-  async #apply() {
-    clearTimeout(this.#typing);
-    this.#typing = undefined;
-    // The edit that is being applied looks at the editor again when it is done.
-    if (this.#state.mode !== "playing" || this.#applying || !this.#song) return;
-    const song = this.#song, { source } = this.#state;
-    this.#keep(source);
-    this.#applying = true;
-    try {
-      if (source === song.source) {
-        this.#show(this.#made!);
-        if (!errorsOf(this.#made!).length) this.#say("ok", "status.playing", { title: this.#title });
-        return;
-      }
-      const started = performance.now(), made = await this.#services.compile(source), errors = errorsOf(made).length;
+  /** Lets the playing song go on with the edits. What has an error is silent, and the rest plays on. */
+  #follow() { return (this.#following ??= this.#catchUp().finally(() => { this.#following = null; })); }
+  async #catchUp() {
+    for (let refused: Made | undefined; ;) {
+      const song = this.#song, made = this.#preview ?? this.#state.made;
+      if (this.#state.mode !== "playing" || !song || !made || song.made === made || refused === made) return;
+      const errors = errorsOf(made).length, started = performance.now();
       // A mistake that leaves nothing to play would end the song.
-      if (errors && !made.plan.length) {
-        this.#set({ diagnostics: made.diagnostics, failure: null });
-        this.#say("error", "status.keepsLast", { errors });
-        return;
+      if (errors && !made.plan.length) { this.say("error", "status.keepsLast", { errors }); return; }
+      try {
+        const taking = song.update(made);
+        this.#taking = taking.then(() => {}, () => {}).then(() => { this.#taking = null; });
+        await taking;
+        song.made = made;
+        this.log.add("edit.sound", { ms: Math.round(performance.now() - started), errors });
+        const now = this.#state.loop, was = this.#looped;
+        if (now && was && (now.from !== was.from || now.to !== was.to) && (this.#state.mode as Mode) === "playing") { const { beat } = song.status(); await song.play(beat >= now.from && beat < now.to ? beat : now.from, (this.#looped = now)); }
+      } catch (e) {
+        refused = made;
+        this.log.add("edit.failed", { message: messageOf(e) });
+        this.#set({ failure: messageOf(e) });
+        if ((this.#state.mode as Mode) === "playing") this.say("error", "status.notApplied");
       }
-      await song.update(made);
-      song.source = source;
-      this.log.add("edit.apply", { ms: Math.round(performance.now() - started), errors });
-      if (this.#song !== song) return;
-      this.#show(made);
-      if (this.#state.mode === "playing") this.#say(errors ? "error" : "ok", errors ? "status.restPlays" : "status.applied", { errors, title: this.#title });
-    } catch (e) {
-      this.log.add("edit.failed", { message: messageOf(e) });
-      this.#set({ failure: messageOf(e) });
-      if (this.#state.mode === "playing") this.#say("error", "status.notApplied");
-    } finally {
-      this.#applying = false;
-      if (this.#state.mode === "playing" && this.#state.source !== source && !this.#typing) void this.#apply();
     }
   }
+
+  // Files
 
   async exportMidi(garageBand = false) {
     if (this.#state.mode !== "idle") return;
     await this.#enter("exporting", garageBand ? "doing.garageBand" : "doing.midi");
     try {
-      const made = await this.#compileNow();
-      if (errorsOf(made).length) return;
+      await this.settle();
+      const { made } = this.#state;
+      if (!made || errorsOf(made).length) return;
       const name = midiFilename(this.#title, garageBand);
       this.#services.save(buildMidi(made.song, { garageBand }), name, "audio/midi");
-      this.#say("ok", "status.exported", { name });
+      this.say("ok", "status.exported", { name });
     } catch (e) {
       if (e instanceof ExportError) {
         const { source } = this.#state, messages = e.message.split("\n");
         this.#set({ diagnostics: e.at.map(({ file, from, to }, i) => ({ code: "export", severity: "error", message: messages[i], file, from, to, ...placeOf(source, from) })) });
       }
-      this.#say("error", "status.exportFailed", { message: messageOf(e) });
+      this.say("error", "status.exportFailed", { message: messageOf(e) });
     } finally { this.#set({ mode: "idle" }); }
   }
 
   async render(format: "wav" | "opus") {
     if (this.#state.mode !== "idle" || this.#state.cannotPlay !== null) return;
     const opus = format === "opus";
-    await this.#enter("rendering", "doing.compilingToRender");
+    await this.#enter("rendering", "doing.preparing");
     try {
-      const made = await this.#compileNow();
-      if (errorsOf(made).length) return;
+      await this.settle();
+      const { made } = this.#state;
+      if (!made || errorsOf(made).length) return;
       const settings = renderSettings(made), sampleRate = opus ? 48000 : settings.sampleRate, detail = opus ? "Opus" : `${settings.bitDepth}-bit WAV`;
-      this.#say("", "status.rendering", { rate: sampleRate, detail });
+      this.say("", "status.rendering", { rate: sampleRate, detail });
       this.#set({ doing: { key: "doing.rendering", values: { detail, percent: 0 } } });
       // The loaded song would share the processor with the rendering.
       await this.#release();
@@ -369,10 +520,10 @@ export class Session {
       const bytes = opus ? await this.#services.encodeOpus(sound, { normalize, title }) : this.#services.encodeWav(sound, settings.bitDepth, normalize);
       const name = `${title.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "-")}-${settings.name}.${format}`;
       this.#services.save(bytes, name, opus ? "audio/ogg" : "audio/wav");
-      this.#say("ok", "status.rendered", { name, size: (bytes.byteLength / 1024 / 1024).toFixed(1) });
+      this.say("ok", "status.rendered", { name, size: (bytes.byteLength / 1024 / 1024).toFixed(1) });
     } catch (e) {
       console.error(e);
-      this.#say("error", "status.renderFailed", { message: messageOf(e) });
+      this.say("error", "status.renderFailed", { message: messageOf(e) });
     } finally { this.#set({ mode: "idle" }); }
   }
 
@@ -380,6 +531,7 @@ export class Session {
   close() {
     this.#services.cancelFrame(this.#frame);
     void this.#release().catch(() => {});
+    void this.#endTrial();
     this.#audio.close();
   }
 }

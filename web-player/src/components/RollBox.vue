@@ -1,0 +1,110 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { session } from "../core/page.ts";
+import { sectionAt } from "../core/timing.ts";
+import { useDesk } from "../stores/desk.ts";
+import { useLibrary } from "../stores/library.ts";
+import { useSession } from "../stores/session.ts";
+
+/** What is in view: `x` and `y` are the place of the contents at the corner between the names and the ruler. */
+export interface Seen { x: number; y: number; width: number; height: number }
+/** The bars of a section over rows. Only what is in view is drawn, on one canvas. */
+const { bars, size, zoom, height, left, paint, label } = defineProps<{ bars: number; /** Quarter notes in a bar. */ size: number; /** Pixels of a quarter note. */ zoom: number; /** Of all rows. */ height: number; /** Width of the names. */ left: number; paint(c: CanvasRenderingContext2D, seen: Seen): void; label: string }>();
+const emit = defineEmits<{ down: [e: PointerEvent]; turn: [zoom: number] }>();
+const TOP = 34, desk = useDesk(), files = useLibrary(), store = useSession(), box = ref<HTMLElement>(), canvas = ref<HTMLCanvasElement>(), head = ref<HTMLElement>();
+const width = computed(() => bars * size * zoom), range = ref<{ from: number; to: number } | null>(null);
+let waiting = 0;
+function draw() { if (!waiting) waiting = requestAnimationFrame(() => { waiting = 0; now(); }); }
+function now() {
+  const b = box.value, k = canvas.value;
+  if (!b || !k || !b.clientWidth) return;
+  const w = b.clientWidth, h = b.clientHeight, dpr = devicePixelRatio || 1;
+  if (k.width !== Math.round(w * dpr) || k.height !== Math.round(h * dpr)) { k.width = Math.round(w * dpr); k.height = Math.round(h * dpr); k.style.width = `${w}px`; k.style.height = `${h}px`; }
+  const c = k.getContext("2d")!, seen = { x: b.scrollLeft, y: b.scrollTop, width: w - left, height: h - TOP };
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.font = "11px system-ui, sans-serif";
+  c.textBaseline = "middle";
+  c.fillStyle = "#17191b";
+  c.fillRect(0, 0, w, h);
+  c.save(); c.beginPath(); c.rect(left, TOP, w - left, h - TOP); c.clip(); c.translate(left - seen.x, TOP - seen.y);
+  paint(c, seen);
+  c.restore();
+  ruler(c, seen, w);
+}
+function ruler(c: CanvasRenderingContext2D, seen: Seen, w: number) {
+  c.save(); c.beginPath(); c.rect(left, 0, w - left, TOP); c.clip(); c.translate(left - seen.x, 0);
+  c.fillStyle = "#26292d"; c.fillRect(seen.x, 0, w, TOP);
+  const { loop } = store.state, p = desk.played(), r = range.value ?? (loop && p ? { from: loop.from - p.from, to: loop.to - p.from } : null);
+  if (r) { c.fillStyle = "#ff6b4a55"; c.fillRect(r.from * zoom, 0, (r.to - r.from) * zoom, 17); c.fillStyle = "#ff6b4a"; c.fillRect(r.from * zoom, 15, (r.to - r.from) * zoom, 2); }
+  for (let i = Math.max(0, Math.floor(seen.x / (size * zoom))); i < bars && i * size * zoom < seen.x + w; i++) { const x = i * size * zoom; c.fillStyle = "#4a4e54"; c.fillRect(x, 0, 1, TOP); c.fillStyle = "#c9ccd0"; c.fillText(String(i + 1), x + 5, 9); }
+  const song = desk.song;
+  if (song && p) { c.font = "600 11px system-ui, sans-serif"; for (const h of song.chords) { const at = h.at.value - p.start.value; if (at < -1e-6 || at >= bars * size) continue; c.fillStyle = "#f2d28b"; c.save(); c.beginPath(); c.rect(at * zoom, 17, h.duration.value * zoom - 2, 17); c.clip(); c.fillText(h.symbol, at * zoom + 5, 26); c.restore(); } }
+  c.restore();
+  c.fillStyle = "#26292d"; c.fillRect(0, 0, left, TOP);
+  c.fillStyle = "#0c0d0e"; c.fillRect(0, TOP - 1, w, 1); c.fillRect(left - 1, 0, 1, box.value!.clientHeight);
+}
+/** Where the pointer is in the contents. `area` is where it began. */
+function spot(e: { clientX: number; clientY: number }) { const b = box.value!, r = b.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return { x: x - left + b.scrollLeft, y: y - TOP + b.scrollTop, area: y < TOP ? "ruler" as const : x < left ? "names" as const : "rows" as const }; }
+/** Calls back while the pointer moves, and once at the end. */
+function drag(e: PointerEvent, move: (m: PointerEvent) => void, end: (m: PointerEvent, done: boolean) => void) {
+  const b = box.value!;
+  let last = e, turning = 0;
+  try { b.setPointerCapture(e.pointerId); } catch { /* A made up event has no pointer. */ }
+  // The rows go on when the pointer is at the edge.
+  const turn = () => { const r = b.getBoundingClientRect(), dx = last.clientX > r.right - 14 ? 10 : last.clientX < r.left + left && b.scrollLeft > 0 ? -10 : 0, dy = last.clientY > r.bottom - 10 ? 6 : last.clientY < r.top + TOP && b.scrollTop > 0 ? -6 : 0; if (moved && (dx || dy)) { b.scrollBy(dx, dy); move(last); } turning = requestAnimationFrame(turn); };
+  let moved = false;
+  const go = (m: PointerEvent) => { last = m; moved = true; move(m); }, stop = (m: PointerEvent) => { cancelAnimationFrame(turning); b.removeEventListener("pointermove", go); b.removeEventListener("pointerup", stop); b.removeEventListener("pointercancel", stop); end(m, m.type === "pointerup"); };
+  b.addEventListener("pointermove", go); b.addEventListener("pointerup", stop); b.addEventListener("pointercancel", stop);
+  turning = requestAnimationFrame(turn);
+}
+function down(e: PointerEvent) {
+  const b = box.value!, r = b.getBoundingClientRect();
+  if (e.clientX > r.left + b.clientWidth || e.clientY > r.top + b.clientHeight) return;
+  b.focus({ preventScroll: true });
+  const s = spot(e);
+  if (s.area !== "ruler" || e.button) { emit("down", e); return; }
+  const p = desk.played();
+  if (!p || s.x < 0) return;
+  const beat = size / Math.max(1, Math.round(size)), snap = (x: number) => Math.max(0, Math.min(bars * size, x)), from = snap(Math.floor(s.x / zoom / beat) * beat);
+  drag(e, (m) => { const to = spot(m).x / zoom; if (!range.value && Math.abs(to * zoom - s.x) < 5) return; const a = Math.min(from, Math.floor(to / beat) * beat), z = Math.max(from + beat, Math.ceil(to / beat) * beat); range.value = { from: snap(a), to: snap(z) }; draw(); }, (_, done) => {
+    const next = range.value;
+    range.value = null;
+    if (done && next) void session.setLoop({ from: p.from + next.from, to: p.from + next.to }); else if (done) void session.seek(p.from + from);
+    draw();
+  });
+}
+/** Brings a place into view. */
+function reveal(x: number, y: number, middle = false) {
+  const b = box.value;
+  if (!b) return;
+  const w = b.clientWidth - left, h = b.clientHeight - TOP;
+  if (middle || x < b.scrollLeft || x > b.scrollLeft + w - 20) b.scrollLeft = Math.max(0, x - w / 4);
+  if (middle || y < b.scrollTop + 8 || y > b.scrollTop + h - 16) b.scrollTop = Math.max(0, y - h / 2);
+}
+function wheel(e: WheelEvent) { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); emit("turn", Math.max(14, Math.min(400, zoom * Math.exp(-e.deltaY / 240)))); }
+let stops: (() => void)[] = [];
+onMounted(() => {
+  const seen = new ResizeObserver(draw);
+  seen.observe(box.value!);
+  const place = (beat: number) => {
+    const song = session.state.made?.song, i = song ? sectionAt(song, beat) : -1, b = box.value;
+    if (!head.value || !b) return;
+    const here = i >= 0 && song!.sections[i].name === desk.section, x = here ? (beat + song!.start.value - song!.sections[i].start.value) * zoom : 0, on = here && x >= b.scrollLeft - 1;
+    if (here && session.state.mode === "playing" && files.settings.follow && (x < b.scrollLeft || x > b.scrollLeft + b.clientWidth - left - 24)) b.scrollLeft = Math.max(0, x - 16);
+    head.value.style.visibility = on || (here && x >= b.scrollLeft - 1) ? "visible" : "hidden";
+    head.value.style.transform = `translateX(${left + x}px)`;
+  };
+  stops = [() => seen.disconnect(), session.listenPlace(place)];
+  place(session.place);
+  draw();
+});
+onUnmounted(() => { cancelAnimationFrame(waiting); stops.forEach((f) => f()); });
+watch(() => [bars, size, zoom, height, desk.song, desk.section, desk.step, store.state.loop], draw, { flush: "post" });
+defineExpose({ draw, spot, drag, reveal, focus: () => box.value?.focus({ preventScroll: true }), top: () => box.value?.scrollTop ?? 0 });
+</script>
+
+<template>
+  <div ref="box" class="roll" tabindex="0" role="application" :aria-label="label" @scroll.passive="draw" @wheel="wheel" @pointerdown="down">
+    <div class="roll-all" :style="{ width: `${left + width}px`, height: `${TOP + height}px` }"><canvas ref="canvas" /><i ref="head" class="roll-head" /></div>
+  </div>
+</template>

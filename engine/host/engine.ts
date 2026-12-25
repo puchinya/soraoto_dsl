@@ -467,9 +467,21 @@ class Song {
     this.#context = context;
     return this.#node = new AudioWorkletNode(context, "soraoto-sink", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module: this.#engine.modules.engine, memory: this.#memory, stack: this.#audioStack, engine: this.#h } });
   }
-  /** Plays from sample `at`, also while already playing. `loop` is `[start, end]`. `frames` limits a song without a loop. */
-  async play({ at = 0, loop = null, frames = this.length - at }: { at?: number; loop?: Loop; frames?: number } = {}) {
-    return this.#queue(async () => { await this.#halt(); this.#start(at, loop, loop ? 0xffffffff : Math.ceil(frames / FRAMES)); });
+  /**
+   * Plays from sample `at`, also while already playing. `loop` is `[start, end]`. `frames` limits a song without a loop.
+   * With `from`, a time of the AudioContext, the song waits for it. The song is ready long before, so it begins exactly then.
+   */
+  async play({ at = 0, loop = null, frames = this.length - at, from = 0 }: { at?: number; loop?: Loop; frames?: number; from?: number } = {}) {
+    return this.#queue(async () => { await this.#halt(); await this.#hold(from); this.#start(at, loop, loop ? 0xffffffff : Math.ceil(frames / FRAMES)); });
+  }
+  /** Lets the output wait until a time. The answer tells that it does. */
+  async #hold(from: number) {
+    const node = this.#node, context = this.#context;
+    if (!node || !context || (!from && !this.#held)) return;
+    this.#held = from;
+    const answered = new Promise((resolve) => { node.port.onmessage = resolve; });
+    node.port.postMessage(from * context.sampleRate);
+    await Promise.race([answered, pause(500)]);
   }
   /** Fades out in 10 ms. */
   stop() { return this.#queue(() => this.#halt()); }
@@ -490,10 +502,14 @@ class Song {
     const { broken, faulty } = this.status();
     if (broken) throw new Error(`${faulty ?? "an edit"} stopped the engine`);
   }
+  /** When the output begins to play, in seconds of its clock. */
+  #held = 0;
   #heard() { return this.#node && this.#context?.state === "running"; }
   async #halt() {
     const x = this.#x, h = this.#h;
-    if (this.#heard()) {
+    // Before the time that a song waits for, there is nothing to fade out.
+    if (this.#heard() && this.#context!.currentTime < this.#held) await this.#hold(Infinity);
+    else if (this.#heard()) {
       x.engine_fade_out(h);
       await until(() => x.engine_faded(h) || !this.#heard(), 1000, "the audio output does not respond");
     }

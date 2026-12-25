@@ -176,7 +176,8 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
   browser.AudioWorkletProcessor = class { port = { postMessage() {} }; };
   browser.registerProcessor = (_, c) => { registered = c; };
   await import("./sink.ts" as string);
-  const context = { sampleRate: 48000, state: "running", audioWorklet: { addModule: async () => {} } };
+  Object.defineProperty(browser, "currentFrame", { get: () => frames, configurable: true });
+  const context = { sampleRate: 48000, state: "running", get currentTime() { return frames / 48000; }, audioWorklet: { addModule: async () => {} } };
   // A computer of a CI service may be too slow for real time, so underruns are neither checked nor kept there.
   const CI = !!process.env.CI, heard = [];
   let timer, s;
@@ -225,6 +226,21 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
   s.steady();
   const { position, finished } = s.status();
   check("seeking into a loop", position >= 96000 && position < 144000 && !finished && Math.abs(s.beatAt(s.sampleAt(3)) - 3) < 1e-3, `at ${position}`);
+  await s.stop();
+  const silent = heard.length, begin = frames + 48000;
+  await s.play({ from: begin / 48000 });
+  await wait(() => frames > begin - 24000);
+  check("a song waits for its time", s.status().position === 0 && flat(heard.slice(silent)).every((v) => v === 0));
+  await wait(() => s.status().position > 0);
+  check("and begins then", frames >= begin && frames < begin + 9600, `${frames - begin} frames later`);
+  await s.play({ from: (frames + 480000) / 48000 });
+  const calm = heard.length;
+  await s.stop();
+  await wait(() => heard.length > calm + 20);
+  check("a song that waits stops at once, without a sound", flat(heard.slice(calm)).every((v) => v === 0));
+  await s.play();
+  await wait(() => s.status().position > 0);
+  check("the next one does not wait", true);
   check("no trap after playing", (await s.dispose()).length === 0);
   clearInterval(timer);
 }

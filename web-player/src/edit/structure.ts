@@ -158,7 +158,8 @@ export function setClip(source: string, file: Song, section: string, track: stri
 }
 /** A clip of silence. */
 export function emptyClip(bars: number, drums: boolean): string {
-  const rests = bars > 1 ? `( _ | )*${bars}` : "_ |";
+  // Every bar stands for itself, as a note in one bar must not play in the others.
+  const rests = Array.from({ length: bars }, (_, i) => `_ |${i === bars - 1 ? "" : !drums && i % 4 === 3 ? "\n  " : " "}`).join("");
   return drums ? ` {\n  @16\n  Kick: ${rests}\n  Snare: ${rests}\n  Hat: ${rests}\n}` : ` {\n  @16\n  ${rests}\n}`;
 }
 

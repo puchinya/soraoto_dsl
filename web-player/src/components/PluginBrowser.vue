@@ -1,0 +1,64 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { library } from "../core/page.ts";
+import { addEntry, effectsOf, setSound } from "../edit/mix.ts";
+import { channelOf } from "../edit/tree.ts";
+import { useDesk } from "../stores/desk.ts";
+import { useLibrary } from "../stores/library.ts";
+import IconButton from "./IconButton.vue";
+import { said, useActions } from "./actions.ts";
+import { hear } from "./listen.ts";
+import { STARTERS, soundLabel } from "./sounds.ts";
+
+interface Item { key: string; label: string; plugin: string; text: string; own?: string; under?: boolean }
+const { t, te } = useI18n(), desk = useDesk(), files = useLibrary(), actions = useActions(), kind = ref<"" | "instrument" | "effect">(""), find = ref(""), chosen = ref(""), open = ref(new Set<string>()), ghost = ref<{ x: number; y: number; label: string } | null>(null);
+const GROUPS: Record<string, string> = { EQ: "tone", ChannelStrip: "tone", Gain: "level", Compressor: "level", Limiter: "level", Sidechain: "level", Reverb: "space", Delay: "space", StereoDelay: "space" }, FIRST: Record<string, string> = { StereoDelay: "StereoDelay { time: 1/8d }", Delay: "Delay { time: 1/8 }" };
+const hit = (...words: string[]) => words.join(" ").toLowerCase().includes(find.value.trim().toLowerCase()), kindOf = (plugin: string) => files.catalog[plugin]?.kind;
+const mine = computed<Item[]>(() => files.shelf.sounds.filter((s) => (!kind.value || kindOf(s.plugin) === kind.value) && hit(s.name, s.plugin)).map((s) => ({ key: `@${s.id}`, label: s.name, plugin: s.plugin, text: s.text, own: s.id })));
+/** The sounds in the groups of a new track, and what is in none of them. */
+const sounds = computed(() => {
+  if (kind.value === "effect") return [];
+  const seen = new Set(STARTERS.flatMap((g) => g.names)), item = (n: string): Item => ({ key: n, label: soundLabel(n), plugin: n.split(".")[0], text: n }), rest = Object.entries(files.catalog).filter(([, e]) => e.kind === "instrument").flatMap(([p, e]) => [...(Object.keys(e.presets).length ? [] : [p]), ...Object.keys(e.presets).map((x) => `${p}.${x}`)]).filter((n) => !seen.has(n));
+  return [...STARTERS.map((g) => ({ key: g.key, items: g.names.filter((n) => files.catalog[n.split(".")[0]]?.presets[n.split(".")[1]] !== undefined).map(item) })), { key: "others", items: rest.map(item) }].map((g) => ({ ...g, items: g.items.filter((i) => hit(i.label, i.key, t(`sounds.${g.key}`))) })).filter((g) => g.items.length);
+});
+const effects = computed(() => { if (kind.value === "instrument") return []; const all = Object.entries(files.catalog).filter(([, e]) => e.kind === "effect"); return ["tone", "level", "space", "others"].map((g) => ({ key: g, items: all.filter(([n]) => (GROUPS[n] ?? "others") === g).flatMap(([n, e]): Item[] => [{ key: n, label: n, plugin: n, text: FIRST[n] ?? n }, ...Object.keys(e.presets).map((p) => ({ key: `${n}.${p}`, label: p.replaceAll("_", " "), plugin: n, text: `${n}.${p}`, under: true }))]).filter((i) => hit(i.key, i.label, about(i.plugin))) })).filter((g) => g.items.length); });
+const about = (plugin: string) => (te(`about.${plugin}`) ? t(`about.${plugin}`) : ""), all = computed(() => [...mine.value, ...sounds.value.flatMap((g) => g.items), ...effects.value.flatMap((g) => g.items)]), one = computed(() => all.value.find((i) => i.key === chosen.value)), isSound = (i: Item) => kindOf(i.plugin) === "instrument", canSound = computed(() => ["track", "instrument"].includes(desk.kind ?? ""));
+const toggle = (key: string) => { const next = new Set(open.value); if (!next.delete(key)) next.add(key); open.value = next; };
+async function use(i: Item, channel = desk.channel) {
+  if (isSound(i)) { if (await desk.edit((s, f) => setSound(s, channelOf(f, channel), i.text), said("soundSet", { name: channel, sound: i.label }))) desk.show({ channel, tab: "sound" }); return; }
+  let at = 0;
+  if (await desk.edit((s, f) => { const c = channelOf(f, channel); at = effectsOf(c).length; return addEntry(s, c, "effects", i.text); }, said("effectAdded", { name: channel, effect: i.label }))) { desk.show({ channel, tab: "sound" }); desk.effect = at; }
+}
+const fresh = (i: Item) => (isSound(i) ? actions.newTrack(i.own ? `@${i.own}` : i.text) : actions.newBus(i.text));
+async function rename(i: Item) { const row = files.shelf.sounds.find((s) => s.id === i.own)!, name = await actions.askName(t("menu.rename"), row.name); if (name) await library.keepSound({ ...row, name }); }
+async function drop(i: Item) { if (await desk.ask({ title: t("ask.erase", { name: i.label }), text: t("plugins.dropText"), ok: t("fragment.remove"), red: true, fields: [] })) await library.dropSound(i.own!); }
+/** Carries a plugin with the mouse to a channel. */
+function grab(i: Item, e: PointerEvent) {
+  if (e.button || e.pointerType !== "mouse") return;
+  const { clientX: x, clientY: y } = e;
+  let over: Element | null = null;
+  const move = (m: PointerEvent) => { if (!ghost.value && Math.hypot(m.clientX - x, m.clientY - y) < 6) return; ghost.value = { x: m.clientX, y: m.clientY, label: i.label }; const at = document.elementFromPoint(m.clientX, m.clientY)?.closest("[data-channel],[data-clip],#addTrack,.dock") ?? null; if (at === over) return; over?.classList.remove("over"); at?.classList.add("over"); over = at; };
+  const end = (m: PointerEvent) => { removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); over?.classList.remove("over"); if (!ghost.value) return; ghost.value = null; if (m.type !== "pointerup" || !over) return; const { channel, clip } = (over as HTMLElement).dataset; if (over.id === "addTrack") void fresh(i); else void use(i, channel ?? clip?.split("/")[1] ?? desk.channel); };
+  addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end);
+}
+</script>
+
+<template>
+  <aside class="browser" :aria-label="t('plugins.title')">
+    <div class="head"><b>{{ t("plugins.title") }}</b><span class="sp" /><IconButton small icon="close" :label="t('menu.close')" @click="desk.plugins = false" /></div>
+    <input v-model="find" type="search" :placeholder="t('plugins.find')" :aria-label="t('plugins.find')" />
+    <div class="seg words" role="group"><button v-for="k in (['', 'instrument', 'effect'] as const)" :key="k" type="button" :aria-pressed="kind === k" @click="kind = k">{{ t(`plugins.${k || "all"}`) }}</button></div>
+    <div class="bl">
+      <template v-if="mine.length"><h4>{{ t("plugins.mine") }}</h4><button v-for="i in mine" :key="i.key" type="button" class="pi" :aria-pressed="chosen === i.key" @click="chosen = i.key" @dblclick="use(i)" @pointerdown="grab(i, $event)">{{ i.label }}</button></template>
+      <template v-if="sounds.length"><h4>{{ t("plugins.instrument") }}</h4><template v-for="g in sounds" :key="g.key"><button type="button" class="fo" :aria-expanded="!!find || open.has(g.key)" @click="toggle(g.key)">{{ find || open.has(g.key) ? "▾" : "▸" }} {{ t(`sounds.${g.key}`) }}<span class="dim">{{ g.items.length }}</span></button><template v-if="find || open.has(g.key)"><button v-for="i in g.items" :key="i.key" type="button" class="pi sub" :data-plugin="i.key" :aria-pressed="chosen === i.key" @click="chosen = i.key" @dblclick="use(i)" @pointerdown="grab(i, $event)">{{ i.label }}</button></template></template></template>
+      <template v-if="effects.length"><h4>{{ t("plugins.effect") }}</h4><template v-for="g in effects" :key="g.key"><h5>{{ t(`effectGroups.${g.key}`) }}</h5><button v-for="i in g.items" :key="i.key" type="button" class="pi" :class="{ sub: i.under }" :data-plugin="i.key" :aria-pressed="chosen === i.key" @click="chosen = i.key" @dblclick="use(i)" @pointerdown="grab(i, $event)">{{ i.label }}</button></template></template>
+      <p v-if="!all.length" class="empty">{{ t("explorer.nothing") }}</p><p class="dim">{{ t("plugins.outside") }}</p>
+    </div>
+    <div class="bd"><template v-if="one"><b>{{ one.own ? one.label : one.key.replace(".", " › ").replaceAll("_", " ") }}</b><span class="dim">{{ about(one.plugin) }} {{ t("plugins.settings", { n: files.catalog[one.plugin]?.parameters.length ?? 0 }) }}</span>
+        <button type="button" class="listen" @click="hear.device(one.text, one.plugin)">{{ t("plugins.listen") }}</button><button v-if="!isSound(one) || canSound" type="button" class="go" @click="use(one)">{{ t(isSound(one) ? "plugins.toSound" : "plugins.toEffect", { name: desk.channel === "master" ? t("kinds.master") : desk.channel }) }}</button><button type="button" @click="fresh(one)">{{ t(isSound(one) ? "plugins.newTrack" : "plugins.newBus") }}</button>
+        <template v-if="one.own"><button type="button" @click="rename(one)">{{ t("menu.rename") }}</button><button type="button" class="red" @click="drop(one)">{{ t("fragment.remove") }}</button></template></template>
+      <span v-else class="dim">{{ t("plugins.choose") }}</span></div>
+    <div v-if="ghost" class="ghost" :style="{ transform: `translate(${ghost.x + 12}px, ${ghost.y + 12}px)` }">{{ ghost.label }}</div>
+  </aside>
+</template>
