@@ -1,6 +1,7 @@
 //! What all voices derive from the parameters, computed once while they stand still.
 use crate::index as p;
 use soraoto_dsp::{math, simd::F32x4};
+use soraoto_physical::{Bowed, Brass, Flute, Model, Pluck, Reed, Tine, Vocal};
 
 /// The comparison with the C version keeps its approximation, which is up to 7 cents flat.
 #[inline(always)]
@@ -85,8 +86,36 @@ pub struct Route {
     pub amount: f32,
 }
 
+/// What makes the sound of a voice.
+#[derive(Copy, Clone)]
+pub enum Source {
+    Wavetable,
+    String(Pluck),
+    Model(Model),
+}
+
+impl Source {
+    pub fn new(v: &Values, rate: f32) -> Self {
+        /// The settings of a model follow each other in the descriptor, in the order in which the model takes them.
+        fn from<const N: usize>(v: &Values, first: usize) -> [f32; N] {
+            core::array::from_fn(|i| v[first + i])
+        }
+        Self::Model(match v[p::ENGINE_MODEL] as u8 {
+            0 => return Self::Wavetable,
+            1 => return Self::String(Pluck::new(from(v, p::PLUCK_PICK_POSITION), rate)),
+            2 => Model::Tine(Tine::new(from(v, p::TINE_HAMMER_HARDNESS), rate)),
+            3 => Model::Bowed(Bowed::new(from(v, p::BOW_PRESSURE), rate)),
+            4 => Model::Flute(Flute::new(from(v, p::FLUTE_BREATH_PRESSURE), rate)),
+            5 => Model::Reed(Reed::new(from(v, p::REED_BREATH_PRESSURE), rate)),
+            6 => Model::Brass(Brass::new(from(v, p::BRASS_BREATH_PRESSURE), rate)),
+            _ => Model::Vocal(Vocal::new(from(v, p::VOCAL_GLOTTAL_TENSION), rate)),
+        })
+    }
+}
+
 #[derive(Copy, Clone)]
 pub struct Patch {
+    pub source: Source,
     pub rate: f32,
     pub period: f32,
     pub amp: Envelope,
@@ -121,6 +150,7 @@ impl Patch {
             }
         }
         Self {
+            source: Source::new(v, rate),
             rate,
             period: 1.0 / rate,
             amp: Envelope::new([p::AMP_ATTACK, p::AMP_DECAY, p::AMP_SUSTAIN, p::AMP_RELEASE].map(|i| v[i]), rate),

@@ -42,6 +42,7 @@ engine/                         web-playerに依存しない
     soraoto-plugin-sdk/         Pluginトレイト、ライフサイクル、区間分割、exportマクロ
     soraoto-plugin-build/       ビルド時の補助。descriptor.jsonからCBORとRustの表を作る
     soraoto-dsp/                SIMDの数学関数、フィルタ、遅延線、コンプレッサー
+    soraoto-physical/           楽器の物理モデル。音源が内部で使うライブラリ(§5.4)
     soraoto-engine-core/        グラフ、スケジューラ、ミキサー(ネイティブでも試験可能)
     soraoto-engine-wasm/        export、atomics、メモリ管理
     effects/                    標準エフェクト。1個1crate(rlib)(§5.2)
@@ -383,12 +384,26 @@ ChannelMixer、FeedbackDelay、形式の変換(仕様§65.2、§65.8〜65.10)は
 | 5-2 | 物理モデル7種(撥弦、エレピ、擦弦、フルート、リード、ブラス、声) |
 | 5-3 | コンサートグランド |
 
+物理モデルは、プラグインに依存しないライブラリcrate`soraoto-physical`に分ける。WASMは`super-synth`の1つのままとする
+(2026-12-25に所有者が決定)。
+
+```text
+soraoto-dsp ← soraoto-physical ← soraoto-super-synth(cdylib) → super-synth.wasm
+```
+
+- 1つのモデルは、設定から決まる値(`Pluck`、`Bowed`など)と、1音ごとの状態(`State`)からなる。
+- crateが受け持つのは、音程、強さ、息や弓の圧力を受け取って1サンプルを返すところまで。エンベロープ、フィルタ、
+  定位、発音の管理は音源が受け持つ。
+- メモリを確保しない。撥弦の遅延線は音源が渡す。
+
 descriptorには移植した部分のパラメータとプリセットだけを載せ、部分ごとに増やす。
 
 次のものは移植しない。
 
 - 旧式の簡易ピアノ(`engine_model`の`piano`)と、それを使う唯一のプリセット`soft_piano`(2026-12-25に所有者が決定)。
 - 旧設定の`filter_quality: legacy`と`decimation_quality: box`。選択肢が1つになるので、2つのパラメータもなくす。
+
+- `physical_mix`。物理モデルに波形方式の音を混ぜる割合だが、1(混ぜない)以外で使うプリセットがない。
 
 5-1でC版から変えた点:
 
@@ -400,10 +415,19 @@ descriptorには移植した部分のパラメータとプリセットだけを�
 - コーラスの残響が−180 dBを下回ったら0にし、音がすべて終わると休む。
 - C版で`factory_presets`から漏れていた4つ(`soft_lead`、`soft_pluck`、`string_pad`、`sub_bass`)を加えた。
 
+5-2でC版から変えた点:
+
+- **撥弦の音程が正確になる。** C版は弦の長さを整数サンプルに丸めていた。`bright_pluck`を48 kHzで鳴らすと、計算上
+  A5より上で最大23セントずれる。
+- **撥弦にピッチベンド、ビブラート、ポルタメントが効く。** C版の弦の長さは、音の始まりで決まったまま変わらなかった。
+- `factory_presets`から漏れていた`strings_wide`を加えた。
+
+`sax_warm`の音量はほかの音色よりかなり小さい(ピーク約−58 dB)。C版と同じ値で、試聴のときに直すかを決める。
+
 ユニゾン8本までを、4本ずつSIMDで計算する。波形表は隣り合う2つの波形を交互に並べ、1本につき1回の読み込みで
 補間に要る4つの値を取る。乱数と、ノイズの音色を決めるフィルタは全発音で共有する。
 
-比較には、C版の音程の近似だけを再現した`super-synth-reference.wasm`(feature `reference`)を使い、製品には含めない。
+比較には、C版の音程の近似と整数の弦の長さを再現した`super-synth-reference.wasm`(feature `reference`)を使い、製品には含めない。
 差は、変調が波形表の切り替えに当たる条件を除いて−120 dB以下である。その条件では切り替えが1サンプル前後することが
 あり、C版の入力を最後の1ビットだけ変えたときの差を基準にする。
 
@@ -611,6 +635,9 @@ sidechain 0.9(1.0)、gain 0.01(0.14)。C版のないものは、compressor 2.0�
 
 段階5-1で移したSuperSynthの波形方式は、既定音色で1音47(101)、4音135(241)、8音268(430)、16音480(816)。
 最も重い`supersaw_lead`は8音で719(1165)。無音のときは休む(C版は約49)。カッコ内のC版は同じ条件で同じ日に測った値。
+
+段階5-2で移した物理モデルは、8音で`bright_pluck` 186(366)、`ep_bell` 179(366)、`strings_wide` 190(422)、
+`flute_air` 171(345)、`sax_warm` 171(357)、`brass_pop` 215(402)、`vocal_ah` 195(411)。
 
 `isolated`の中継コピーは0.10µs。負荷のほぼすべてはDSP本体にあるため、**ゼロコピーの利得は速度より
 構造(どのWorkerでも処理できること)にある**。速度は次の順で狙う。

@@ -79,11 +79,16 @@ const drumCases = [
   ["beat", { ramps: { tone: [0, 1], punch: [1, 0], room: [0, 1], humanize: [0, 1], output_gain: [0.1, 0.9] } }],
 ];
 
-const legato = ["acid_bass", "mono_lead", "synth_bass", "vintage_lead"];
-const synthPresets = Object.keys(JSON.parse(readFileSync(new URL("../../wasm/plugins/dsp/super-synth/rust/descriptor.json", import.meta.url)))["x-net.daradara.soraotodsl-browser"].presets);
+const legato = ["acid_bass", "mono_lead", "sax_warm", "synth_bass", "vintage_lead"];
+const synthDescriptor = JSON.parse(readFileSync(new URL("../../wasm/plugins/dsp/super-synth/rust/descriptor.json", import.meta.url)));
+const synthPresets = Object.keys(synthDescriptor["x-net.daradara.soraotodsl-browser"].presets);
+/** The physical models by the value of `engine_model`, with the prefix of their parameters. */
+const models = [["pluck", 1], ["tine", 2], ["bow", 3], ["flute", 4], ["reed", 5], ["brass", 6], ["vocal", 7]];
+/** All parameters of a model at one end of their range, alternating if `step` is 1. A wind instrument needs some pressure and a reed that is not closed. */
+const extremes = (prefix, engine_model, first, step) => Object.fromEntries([["engine_model", engine_model], ...synthDescriptor.parameters.filter((d) => d.path.startsWith(`${prefix}_`)).map((d, i) => [d.path, (first + i * step) % 2 ? d.max : /pressure$|aperture$/.test(d.path) ? 0.35 : d.min])]);
 const synthCases = [
-  // C cannot represent the 5.1 Hz of soft_lead.
-  ...synthPresets.map((preset) => [legato.includes(preset) ? "legato" : "chords", { preset, params: preset === "soft_lead" ? { lfo1_rate: 5 } : {} }]),
+  // C cannot represent the 5.1 Hz of these two.
+  ...synthPresets.map((preset) => [legato.includes(preset) ? "legato" : "chords", { preset, params: ["flute_air", "soft_lead"].includes(preset) ? { lfo1_rate: 5 } : {} }]),
   ["crowd", {}],
   ["crowd", { params: { polyphony_limit: 5, dynamic_voice_limit: 0, oversample: 0, portamento: 0.05, unison_voices: 1 } }],
   ["crowd", { params: { unison_voices: 8, oversample: 2, adaptive_quality: 1, cpu_budget: 0.8, saturation: 0.8 } }],
@@ -93,6 +98,11 @@ const synthCases = [
   ["chords", { params: { fm_source: 2, fm_amount: 0.8, hard_sync: 0.7, sync_ratio: 3.3, osc_b_level: 1, osc_b_warp: 0.5, osc_a_position: 0.25, pulse_width: 0.2 } }],
   ["chords", { params: { mod1_source: 1, mod1_destination: 0, mod1_amount: 0.3, mod2_source: 8, mod2_destination: 1, mod2_amount: -0.4, mod3_source: 2, mod3_destination: 7, mod3_amount: 0.6, mod4_source: 9, mod4_destination: 8, mod4_amount: 1 } }],
   ["chords", { params: { mod1_source: 3, mod1_destination: 2, mod1_amount: 0.5, mod2_source: 6, mod2_destination: 3, mod2_amount: 0.5, mod3_source: 7, mod3_destination: 6, mod3_amount: 0.6, noise_level: 0.6, noise_color: 0.7, master_gain: 1, voice_gain: 1 } }],
+  ...models.flatMap(([prefix, value]) => [
+    ...[[1, 0], [0, 1], [1, 1]].map(([first, step]) => ["chords", { params: { ...extremes(prefix, value, first, step), filter_cutoff: 16000 } }]),
+    ["legato", { params: { engine_model: value, voice_mode: 2, portamento: 0.05, amp_release: 0.1, oversample: 0, mod1_source: 1, mod1_destination: 4, mod1_amount: 0.8, mod2_source: 8, mod2_destination: 5, mod2_amount: -0.9 } }],
+  ]),
+  ["crowd", { params: { engine_model: 3, cpu_budget: 0.5, dynamic_voice_limit: 1, adaptive_quality: 1 } }],
   ["chords", { ramps: { filter_cutoff: [400, 9000], osc_a_position: [0, 1], unison_detune: [0, 40], pan: [-1, 1], amp_attack: [0.001, 0.2], chorus_depth: [0, 1], master_gain: [0.05, 0.3] } }],
 ];
 
@@ -162,7 +172,8 @@ function reference(rate, plugin, { preset, params = {}, ramps = {}, notes = [], 
   if (preset) h.applyPreset(preset);
   const set = (path, value) => { const d = paramDef(h.descriptor, path); h.process(0, { params: [{ id: d.id, normalized: path === "osc_b_semitones" ? normalize(d, value) : ulp(normalizedForC(d, value)), offset: 0 }] }); };
   for (const d of h.descriptor.parameters) if (jitter || d.scale?.kind === "log") set(d.path, values[d.path] ?? d.default);
-  for (const [path, value] of Object.entries(params)) set(path, value);
+  // C still has its old piano as value 2.
+  for (const [path, value] of Object.entries(params)) set(path, path === "engine_model" && value > 1 ? value + 1 : value);
   const silence = new Float32Array(FRAMES), frames = input[0].length, latency = h.e.soraoto_plugin_latency_samples();
   const out = [new Float32Array(frames + FRAMES * 8), new Float32Array(frames + FRAMES * 8)];
   const all = notes.flatMap(([start, length, pitch, velocity, , , expressions], i) => [
@@ -206,7 +217,7 @@ function report(name, options, rate, made, c, own) {
   const { rms, peak } = made ? difference(made.out, c) : own;
   const ok = !made || (rms <= Math.max(LIMIT.rms, own.rms + 6) && peak <= Math.max(LIMIT.peak, own.peak + 6) && !made.faults);
   if (!ok) failed++;
-  const what = options.preset ?? (options.ramps ? "moving" : options.params ? "set" : "default");
+  const what = options.preset ?? (options.ramps ? "moving" : options.params?.engine_model ? `set, model ${options.params.engine_model}` : options.params ? "set" : "default");
   console.log(`${sensitivity ? "    " : ok ? "PASS" : "FAIL"} ${name} ${what}, ${rate} Hz (${rms.toFixed(1)} dB, peak ${peak.toFixed(1)} dB${made && own.rms > -240 ? `; C itself ${own.rms.toFixed(1)} dB, peak ${own.peak.toFixed(1)} dB` : ""})`);
 }
 

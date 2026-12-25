@@ -1,4 +1,5 @@
-//! SuperSynth: a polyphonic instrument with two morphing wavetable oscillators, a sub-oscillator and noise.
+//! SuperSynth: a polyphonic instrument. Its voices are two morphing wavetable oscillators with a sub-oscillator and noise,
+//! or one of the physical models of `soraoto-physical`.
 #![cfg_attr(not(test), no_std)]
 mod output;
 mod patch;
@@ -7,9 +8,10 @@ mod voice;
 
 use index as p;
 use output::{guard, Chorus, ChorusSettings, Decimator};
-use patch::{Patch, Values as Plain};
+use patch::{Patch, Source, Values as Plain};
 use soraoto_dsp::{math::sine_turns_x4, rng::Noise, simd::F32x4};
-use soraoto_plugin_sdk::{export_plugin, include_metadata, Audio, Change, Config, Event, Heap, Metadata, Plugin, Values};
+use soraoto_physical::Pluck;
+use soraoto_plugin_sdk::{export_plugin, include_metadata, Audio, Buffer, Change, Config, Event, Heap, Metadata, Plugin, Values};
 use tables::Tables;
 use voice::{soften, Shared, Voice};
 
@@ -34,6 +36,9 @@ struct Synth {
     rate: f32,
     tables: Tables,
     voices: [Voice; VOICES],
+    /// One delay line for the string of each voice.
+    strings: Buffer<f32>,
+    string_len: usize,
     /// One bit per sounding voice.
     active: u32,
     /// In the order they were pressed.
@@ -52,6 +57,11 @@ struct SuperSynth {
     values: Values<{ p::COUNT }>,
     patch: Option<Patch>,
     synth: Synth,
+}
+
+/// Long enough for the highest oversampling.
+fn string_len(config: &Config) -> usize {
+    Pluck::len(config.sample_rate * 4.0)
 }
 
 fn on(value: f32) -> bool {
@@ -74,7 +84,8 @@ impl Synth {
         if !on(v[p::DYNAMIC_VOICE_LIMIT]) {
             return limit;
         }
-        let cost = (1.0 + 0.12 * (v[p::UNISON_VOICES] - 1.0)) * [1.0, 1.35, 1.85][v[p::OVERSAMPLE] as usize];
+        let source = if v[p::ENGINE_MODEL] == 0.0 { 1.0 + 0.12 * (v[p::UNISON_VOICES] - 1.0) } else { 1.45 };
+        let cost = source * [1.0, 1.35, 1.85][v[p::OVERSAMPLE] as usize];
         limit.min(((VOICES as f32 * v[p::CPU_BUDGET] / cost + 0.5) as usize).clamp(4, VOICES))
     }
 
@@ -82,7 +93,7 @@ impl Synth {
     #[inline(always)]
     fn oversampling(&self, v: &Plain) -> usize {
         let wanted = v[p::OVERSAMPLE] as usize;
-        if !on(v[p::ADAPTIVE_QUALITY]) || wanted == 0 {
+        if !on(v[p::ADAPTIVE_QUALITY]) || wanted == 0 || v[p::ENGINE_MODEL] != 0.0 {
             return wanted;
         }
         let (budget, active) = (v[p::CPU_BUDGET], self.active.count_ones());
@@ -100,6 +111,13 @@ impl Synth {
         let sounding = self.active & 1 << slot != 0;
         self.active |= 1 << slot;
         self.voices[slot].start(key.id, key.pitch, key.velocity, sounding, v, &mut self.noise);
+        self.pluck(slot, v);
+    }
+
+    fn pluck(&mut self, slot: usize, v: &Plain) {
+        if let Source::String(string) = Source::new(v, self.rate * (1 << self.oversampling(v)) as f32) {
+            self.voices[slot].pluck(&string, &mut self.strings[slot * self.string_len..][..self.string_len], &mut self.noise);
+        }
     }
 
     /// In a mono mode: moves the sounding voice to another key.
@@ -108,6 +126,7 @@ impl Synth {
             self.start(slot, key, v);
         } else {
             self.voices[slot].retarget(key.id, key.pitch, key.velocity);
+            self.pluck(slot, v);
         }
     }
 
@@ -197,7 +216,7 @@ impl Synth {
         let mut shared = Shared { values: v, patch, tables: &self.tables, cutoff, lfo: [a, b], noise: &mut self.noise, smooth_noise: &mut self.smooth_noise };
         let mut sum = F32x4::splat(0.0);
         for i in bits(self.active) {
-            match self.voices[i].next(&mut shared) {
+            match self.voices[i].next(&mut shared, &mut self.strings[i * self.string_len..][..self.string_len]) {
                 Some(x) => sum = sum + x,
                 None => self.active &= !(1 << i),
             }
@@ -256,7 +275,7 @@ impl Plugin for SuperSynth {
     const METADATA: &'static Metadata = &METADATA;
 
     fn heap_bytes(config: &Config) -> usize {
-        Tables::heap_bytes() + Chorus::heap_bytes(config)
+        Tables::heap_bytes() + Heap::bytes::<f32>(VOICES * string_len(config)) + Chorus::heap_bytes(config)
     }
 
     fn new(config: &Config, heap: &mut Heap) -> Self {
@@ -264,6 +283,8 @@ impl Plugin for SuperSynth {
             rate: config.sample_rate,
             tables: Tables::new(config, heap),
             voices: [Voice::idle(); VOICES],
+            strings: heap.take(VOICES * string_len(config)),
+            string_len: string_len(config),
             active: 0,
             held: [Held { id: 0, pitch: 0.0, velocity: 0.0 }; VOICES],
             held_count: 0,
@@ -389,7 +410,8 @@ mod tests {
             on(&mut rig, 57.0);
             assert!(!rig.plugin.can_sleep());
             let [l, r] = run(&mut rig, 48000);
-            assert!((0.003..1.0).contains(&peak(&l)) && (0.003..1.0).contains(&peak(&r)), "preset {id}: {}", peak(&l));
+            // sax_warm is by far the quietest, as it was in C.
+            assert!((0.001..1.0).contains(&peak(&l)) && (0.001..1.0).contains(&peak(&r)), "preset {id}: {}", peak(&l));
             off(&mut rig, 57.0);
             let seconds = (0..20).find(|_| {
                 run(&mut rig, 48000);
@@ -413,6 +435,24 @@ mod tests {
             let cents = 1200.0 * (hz / (440.0 * 2f64.powf((key - 69) as f64 / 12.0))).log2();
             assert!(cents.abs() < if cfg!(feature = "reference") { 10.0 } else { 0.05 }, "key {key}: {cents} cents");
         }
+    }
+
+    #[test]
+    fn a_plucked_string_follows_a_glide() {
+        let mut rig = synth(&PURE);
+        for (id, x) in [(p::ENGINE_MODEL, 1.0), (p::VOICE_MODE, 2.0), (p::PORTAMENTO, 0.05), (p::AMP_SUSTAIN, 1.0)] {
+            set(&mut rig, id, x);
+        }
+        on(&mut rig, 57.0);
+        run(&mut rig, 4800);
+        on(&mut rig, 45.0);
+        run(&mut rig, 24000);
+        let [l, _] = run(&mut rig, 24000);
+        let level = |hz: f64| {
+            let part = |f: fn(f64) -> f64| l.iter().enumerate().map(|(i, x)| *x as f64 * f(std::f64::consts::TAU * hz / RATE as f64 * i as f64)).sum::<f64>();
+            part(f64::sin).hypot(part(f64::cos))
+        };
+        assert!(level(110.0) > 10.0 * level(104.0).max(level(116.5)) && level(110.0) > 1.0, "{} {}", level(110.0), level(116.5));
     }
 
     #[test]
