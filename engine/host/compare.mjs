@@ -28,6 +28,7 @@ const phrases = {
     ...Array.from({ length: 12 }, (_, k) => note(0.7 + k * 0.06, 0.05 + (k % 3) * 0.08, 40 + ((k * 7) % 48), 0.3 + (k % 4) * 0.2)),
   ],
   legato: [0, 1.4].flatMap((at) => [45, 57, 52, 40].map((p, k) => note(at + k * 0.11, k === 3 ? 0.2 : 0.17, p, 0.6 + k * 0.1, k === 1 ? [[0.03, 1, 2]] : []))),
+  pedal: [21, 33, 45, 57, 64, 72, 81, 93, 100, 108].map((p, k) => note(k * 0.09, 0.12, p, 0.2 + ((k * 3) % 8) * 0.1)),
   crowd: Array.from({ length: 60 }, (_, k) => note(k * 0.031, 0.4, 36 + ((k * 11) % 50), 0.4 + (k % 5) * 0.1)),
 };
 /**
@@ -36,6 +37,8 @@ const phrases = {
  * The same goes for the synthesizer, which may change to a wavetable with fewer partials one sample earlier or later.
  */
 const LIMIT = { rms: -120, peak: -100 };
+/** The piano finds the force of a hammer in steps and stops when it is close enough. C's own sensitivity, about -57 dB, would hide mistakes. */
+const PIANO = { rms: -80, peak: -90 };
 
 const cases = [
   ...["bass", "drums", "guitar", "keys", "lead", "mix_bus", "pad"].map((preset) => ["channel-strip", { preset }]),
@@ -102,6 +105,12 @@ const synthCases = [
     ...[[1, 0], [0, 1], [1, 1]].map(([first, step]) => ["chords", { params: { ...extremes(prefix, value, first, step), filter_cutoff: 16000 } }]),
     ["legato", { params: { engine_model: value, voice_mode: 2, portamento: 0.05, amp_release: 0.1, oversample: 0, mod1_source: 1, mod1_destination: 4, mod1_amount: 0.8, mod2_source: 8, mod2_destination: 5, mod2_amount: -0.9 } }],
   ]),
+  ["pedal", { preset: "concert_grand", params: { sustain_pedal: 1 } }],
+  ["pedal", { preset: "concert_grand", mode: "realtime", params: { sustain_pedal: 1 } }],
+  ["crowd", { preset: "concert_grand", params: { oversample: 0, piano_hammer_noise: 1 } }],
+  ["legato", { preset: "concert_grand", params: { voice_mode: 2, amp_release: 0.1 } }],
+  ["chords", { params: { ...extremes("piano", 8, 1, 0), filter_cutoff: 16000, amp_release: 1 } }],
+  ["chords", { params: { ...extremes("piano", 8, 0, 1), filter_cutoff: 16000, amp_release: 1 } }],
   ["crowd", { params: { engine_model: 3, cpu_budget: 0.5, dynamic_voice_limit: 1, adaptive_quality: 1 } }],
   ["chords", { ramps: { filter_cutoff: [400, 9000], osc_a_position: [0, 1], unison_detune: [0, 40], pan: [-1, 1], amp_attack: [0.001, 0.2], chorus_depth: [0, 1], master_gain: [0.05, 0.3] } }],
 ];
@@ -138,9 +147,9 @@ function song(effect, options) {
 }
 
 const render = (rate, effect, options) => renderSong(rate, song(effect, options));
-async function renderSong(rate, { plan, plugins }) {
+async function renderSong(rate, { plan, plugins }, mode) {
   const e = await createEngine({ engine, relay, sampleRate: rate, workers: 1 });
-  const s = await e.load(plan, plugins), frames = Math.ceil(s.length / FRAMES) * FRAMES;
+  const s = await e.load(plan, plugins, { mode }), frames = Math.ceil(s.length / FRAMES) * FRAMES;
   const out = [new Float32Array(frames), new Float32Array(frames)];
   let at = 0;
   await s.render({ frames, onBlock(l, r) { out[0].set(l, at); out[1].set(r, at); at += FRAMES; } });
@@ -163,8 +172,8 @@ function normalizedForC(definition, value) {
 
 /** The same input, notes and parameter points through the C plugin. A `jitter` other than 0 moves everything by one
  *  unit in the last place, in directions that depend on it. Only the interval of oscillator B stays: just below 0 it is 0.5% flat in C. */
-function reference(rate, plugin, { preset, params = {}, ramps = {}, notes = [], seconds = SECONDS }, input, key, jitter = 0) {
-  const h = new PluginHarness(root, `plugins/${plugin}/plugin.wasm`, { sampleRate: rate });
+function reference(rate, plugin, { preset, params = {}, ramps = {}, notes = [], seconds = SECONDS, mode = "offline" }, input, key, jitter = 0) {
+  const h = new PluginHarness(root, `plugins/${plugin}/plugin.wasm`, { sampleRate: rate, processMode: mode });
   let seed = jitter;
   const flip = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed >>> 31 ? 1 : -1; };
   const ulp = (x) => (jitter ? Math.min(1, x * (1 + flip() * 2 ** -23)) : x);
@@ -213,9 +222,9 @@ function difference(a, b) {
   return { rms: Math.max(-240, db(Math.sqrt(error / power))), peak: db(peak) };
 }
 
-function report(name, options, rate, made, c, own) {
+function report(name, options, rate, made, c, own, limit = LIMIT) {
   const { rms, peak } = made ? difference(made.out, c) : own;
-  const ok = !made || (rms <= Math.max(LIMIT.rms, own.rms + 6) && peak <= Math.max(LIMIT.peak, own.peak + 6) && !made.faults);
+  const ok = !made || (rms <= Math.max(limit.rms, own.rms + 6) && peak <= Math.max(limit.peak, own.peak + 6) && !made.faults);
   if (!ok) failed++;
   const what = options.preset ?? (options.ramps ? "moving" : options.params?.engine_model ? `set, model ${options.params.engine_model}` : options.params ? "set" : "default");
   console.log(`${sensitivity ? "    " : ok ? "PASS" : "FAIL"} ${name} ${what}, ${rate} Hz (${rms.toFixed(1)} dB, peak ${peak.toFixed(1)} dB${made && own.rms > -240 ? `; C itself ${own.rms.toFixed(1)} dB, peak ${own.peak.toFixed(1)} dB` : ""})`);
@@ -251,9 +260,10 @@ for (const rate of RATES) {
   const instrument = async (plugin, module, name, options) => {
     const silence = [0, 1].map(() => new Float32Array(Math.ceil(((options.seconds ?? SECONDS) * rate) / FRAMES) * FRAMES));
     const c = reference(rate, `dsp/${plugin}`, options, silence);
-    const made = sensitivity ? null : await renderSong(rate, solo(module, options)), off = made && difference(made.out, c);
-    const lenient = sensitivity || options.ramps || (plugin === "super-synth" && (off.rms > LIMIT.rms || off.peak > LIMIT.peak));
-    report(`${plugin} ${name}`, options, rate, made, c, lenient ? ownSensitivity(c, rate, `dsp/${plugin}`, options, silence, null) : { rms: -Infinity, peak: -Infinity });
+    const made = sensitivity ? null : await renderSong(rate, solo(module, options), options.mode), off = made && difference(made.out, c);
+    const grand = options.preset === "concert_grand" || options.params?.engine_model === 8;
+    const lenient = sensitivity || options.ramps || (plugin === "super-synth" && !grand && (off.rms > LIMIT.rms || off.peak > LIMIT.peak));
+    report(`${plugin} ${name}`, options, rate, made, c, lenient ? ownSensitivity(c, rate, `dsp/${plugin}`, options, silence, null) : { rms: -Infinity, peak: -Infinity }, grand ? PIANO : LIMIT);
   };
   for (const [name, options] of wanted("drum-machine") ? drumCases : []) await instrument("drum-machine", drum, name, { ...options, notes: drums[name] });
   for (const [name, options] of wanted("super-synth") ? synthCases : []) await instrument("super-synth", synth, name, { ...options, notes: phrases[name], seconds: 2.2 });

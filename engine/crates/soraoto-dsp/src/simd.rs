@@ -92,6 +92,17 @@ mod imp {
         pub fn ceil_log2(self) -> Self {
             Self(f32x4_convert_i32x4(i32x4_sub(i32x4_shr(i32x4_add(self.0, i32x4_splat(0x7f_ffff)), 23), i32x4_splat(127))))
         }
+        /// Square root of lanes that are not negative.
+        #[inline(always)]
+        pub fn sqrt(self) -> Self {
+            Self(f32x4_sqrt(self.0))
+        }
+        /// Mantissa within 1/sqrt(2)..sqrt(2) and exponent of positive normal lanes.
+        #[inline(always)]
+        pub fn split(self) -> (Self, Self) {
+            let e = i32x4_shr(i32x4_sub(self.0, i32x4_splat(0x3f35_04f3)), 23);
+            (Self(i32x4_sub(self.0, i32x4_shl(e, 23))), Self(f32x4_convert_i32x4(e)))
+        }
         /// The lanes as indices. Negative ones become 0.
         #[inline(always)]
         pub fn to_indices(self) -> [usize; 4] {
@@ -174,6 +185,13 @@ mod imp {
         }
         pub fn ceil_log2(self) -> Self {
             Self(self.0.map(|v| (((v.to_bits() + 0x7f_ffff) >> 23) as i32 - 127) as f32))
+        }
+        pub fn sqrt(self) -> Self {
+            Self(self.0.map(|v| crate::math64::sqrt(v as f64) as f32))
+        }
+        pub fn split(self) -> (Self, Self) {
+            let e = self.0.map(|v| (v.to_bits() as i32 - 0x3f35_04f3) >> 23);
+            (Self(core::array::from_fn(|i| f32::from_bits((self.0[i].to_bits() as i32 - (e[i] << 23)) as u32))), Self(e.map(|e| e as f32)))
         }
         pub fn to_indices(self) -> [usize; 4] {
             self.0.map(|v| v as usize)

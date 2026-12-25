@@ -91,6 +91,8 @@ pub struct Route {
 pub enum Source {
     Wavetable,
     String(Pluck),
+    /// The strings belong to the instrument. A voice only adds the noise of its hammer.
+    Piano,
     Model(Model),
 }
 
@@ -108,6 +110,7 @@ impl Source {
             4 => Model::Flute(Flute::new(from(v, p::FLUTE_BREATH_PRESSURE), rate)),
             5 => Model::Reed(Reed::new(from(v, p::REED_BREATH_PRESSURE), rate)),
             6 => Model::Brass(Brass::new(from(v, p::BRASS_BREATH_PRESSURE), rate)),
+            8 => return Self::Piano,
             _ => Model::Vocal(Vocal::new(from(v, p::VOCAL_GLOTTAL_TENSION), rate)),
         })
     }

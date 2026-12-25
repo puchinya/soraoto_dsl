@@ -230,6 +230,14 @@ name = "soraoto-gate-plugin"
 version = "0.1.0"
 
 [[package]]
+name = "soraoto-grand-piano"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "soraoto-dsp",
+]
+
+[[package]]
 name = "soraoto-physical"
 version = "0.1.0"
 dependencies = [
@@ -264,6 +272,7 @@ name = "soraoto-super-synth"
 version = "0.1.0"
 dependencies = [
  "soraoto-dsp",
+ "soraoto-grand-piano",
  "soraoto-physical",
  "soraoto-plugin-build",
  "soraoto-plugin-sdk",

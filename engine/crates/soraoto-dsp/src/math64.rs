@@ -35,6 +35,49 @@ pub fn exp2(x: f64) -> f64 {
     sum * f64::from_bits(((n + 1023) as u64) << 52)
 }
 
+/// sin and cos for any x of moderate size.
+pub fn sin_cos_any(x: f64) -> (f64, f64) {
+    let n = floor(x / PI + 0.5);
+    let (s, c) = small(x - n * PI);
+    if n as i64 & 1 == 0 {
+        (s, c)
+    } else {
+        (-s, -c)
+    }
+}
+
+pub fn floor(x: f64) -> f64 {
+    let t = x as i64 as f64;
+    t - if t > x { 1.0 } else { 0.0 }
+}
+
+/// Natural logarithm of a positive normal number.
+pub fn ln(x: f64) -> f64 {
+    let bits = x.to_bits();
+    // The mantissa within 1/sqrt(2)..sqrt(2).
+    let e = (bits as i64 - 0x3fe6_a09e_667f_3bcd) >> 52;
+    let m = f64::from_bits((bits as i64 - (e << 52)) as u64);
+    let t = (m - 1.0) / (m + 1.0);
+    let sum = (0..11).rev().fold(0.0, |s, k| s * t * t + 1.0 / (2 * k + 1) as f64);
+    2.0 * t * sum + e as f64 * LN_2
+}
+
+pub fn exp(x: f64) -> f64 {
+    exp2(x * core::f64::consts::LOG2_E)
+}
+
+/// Square root. 0 for numbers that are not positive.
+pub fn sqrt(x: f64) -> f64 {
+    if !(x > 0.0) {
+        return 0.0;
+    }
+    let mut y = f64::from_bits((x.to_bits() >> 1) + (1023 << 51));
+    for _ in 0..5 {
+        y = 0.5 * (y + x / y);
+    }
+    y
+}
+
 pub fn pow10(x: f64) -> f64 {
     exp2(x * LOG2_10)
 }
@@ -74,6 +117,10 @@ mod tests {
             let (s, c) = sin_cos(x);
             assert!((s - x.sin()).abs() < 1e-15 && (c - x.cos()).abs() < 1e-15, "{x}");
             let y = i as f64 * 0.05 - 25.0;
+            let (s, c) = sin_cos_any(y);
+            assert!((s - y.sin()).abs() < 1e-13 && (c - y.cos()).abs() < 1e-13 && floor(y) == y.floor(), "{y}");
+            let z = y.exp();
+            assert!((ln(z) - y).abs() < 1e-14 * y.abs().max(1.0) && (exp(y) / z - 1.0).abs() < 1e-14 && (sqrt(z) / z.sqrt() - 1.0).abs() < 1e-15, "{y}");
             assert!((exp2(y) / y.exp2() - 1.0).abs() < 1e-15 && (pow10(y) / 10f64.powf(y) - 1.0).abs() < 1e-13, "{y}");
         }
         for t in [1e-5, 1e-3, 2e-3, 0.1, 10.0] {

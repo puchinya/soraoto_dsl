@@ -1,5 +1,5 @@
 //! SuperSynth: a polyphonic instrument. Its voices are two morphing wavetable oscillators with a sub-oscillator and noise,
-//! or one of the physical models of `soraoto-physical`.
+//! one of the physical models of `soraoto-physical`, or the hammers of the concert grand of `soraoto-grand-piano`.
 #![cfg_attr(not(test), no_std)]
 mod output;
 mod patch;
@@ -10,6 +10,7 @@ use index as p;
 use output::{guard, Chorus, ChorusSettings, Decimator};
 use patch::{Patch, Source, Values as Plain};
 use soraoto_dsp::{math::sine_turns_x4, rng::Noise, simd::F32x4};
+use soraoto_grand_piano::{key_of, GrandPiano, Settings, KEYS};
 use soraoto_physical::Pluck;
 use soraoto_plugin_sdk::{export_plugin, include_metadata, Audio, Buffer, Change, Config, Event, Heap, Metadata, Plugin, Values};
 use tables::Tables;
@@ -39,6 +40,10 @@ struct Synth {
     /// One delay line for the string of each voice.
     strings: Buffer<f32>,
     string_len: usize,
+    /// The concert grand, a single one. Building it takes many milliseconds, so that waits until it is selected.
+    piano: Buffer<GrandPiano>,
+    piano_built: bool,
+    offline: bool,
     /// One bit per sounding voice.
     active: u32,
     /// In the order they were pressed.
@@ -58,6 +63,9 @@ struct SuperSynth {
     patch: Option<Patch>,
     synth: Synth,
 }
+
+/// The value of `engine_model` for the concert grand.
+const PIANO: f32 = 8.0;
 
 /// Long enough for the highest oversampling.
 fn string_len(config: &Config) -> usize {
@@ -84,7 +92,7 @@ impl Synth {
         if !on(v[p::DYNAMIC_VOICE_LIMIT]) {
             return limit;
         }
-        let source = if v[p::ENGINE_MODEL] == 0.0 { 1.0 + 0.12 * (v[p::UNISON_VOICES] - 1.0) } else { 1.45 };
+        let source = if v[p::ENGINE_MODEL] == 0.0 { 1.0 + 0.12 * (v[p::UNISON_VOICES] - 1.0) } else if v[p::ENGINE_MODEL] == PIANO { 2.0 } else { 1.45 };
         let cost = source * [1.0, 1.35, 1.85][v[p::OVERSAMPLE] as usize];
         limit.min(((VOICES as f32 * v[p::CPU_BUDGET] / cost + 0.5) as usize).clamp(4, VOICES))
     }
@@ -111,10 +119,16 @@ impl Synth {
         let sounding = self.active & 1 << slot != 0;
         self.active |= 1 << slot;
         self.voices[slot].start(key.id, key.pitch, key.velocity, sounding, v, &mut self.noise);
-        self.pluck(slot, v);
+        self.excite(slot, v);
     }
 
-    fn pluck(&mut self, slot: usize, v: &Plain) {
+    /// Plucks or strikes the string of a voice.
+    fn excite(&mut self, slot: usize, v: &Plain) {
+        if v[p::ENGINE_MODEL] == PIANO {
+            let (key, velocity) = self.voices[slot].hammer(v);
+            self.set_piano(v);
+            self.piano[0].strike(key, velocity, v[p::PIANO_HAMMER_HARDNESS]);
+        }
         if let Source::String(string) = Source::new(v, self.rate * (1 << self.oversampling(v)) as f32) {
             self.voices[slot].pluck(&string, &mut self.strings[slot * self.string_len..][..self.string_len], &mut self.noise);
         }
@@ -126,8 +140,40 @@ impl Synth {
             self.start(slot, key, v);
         } else {
             self.voices[slot].retarget(key.id, key.pitch, key.velocity);
-            self.pluck(slot, v);
+            self.excite(slot, v);
         }
+    }
+
+    fn build_piano(&mut self) {
+        self.piano[0].init(self.rate as f64, self.offline);
+        self.piano_built = true;
+    }
+
+    fn set_piano(&mut self, v: &Plain) {
+        self.piano[0].set(Settings {
+            damping: v[p::PIANO_STRING_DAMPING] as f64,
+            sympathetic: v[p::PIANO_SYMPATHETIC] as f64,
+            inharmonicity: v[p::PIANO_INHARMONICITY] as f64,
+            unison: v[p::PIANO_STRING_UNISON] as f64,
+            size: v[p::PIANO_SOUNDBOARD_SIZE] as f64,
+        });
+    }
+
+    /// What applies to the piano for the next `frames`: settings, pedals and the keys that are down.
+    fn prepare_piano(&mut self, frames: usize, v: &Plain) {
+        if v[p::ENGINE_MODEL] != PIANO {
+            if self.piano_built {
+                self.piano[0].silence();
+            }
+            return;
+        }
+        self.set_piano(v);
+        self.piano[0].set_oversampling(v[p::OVERSAMPLE] as usize);
+        let bit = |pitch: f32| 1u128 << key_of(pitch);
+        let owned = bits(self.active).filter_map(|i| self.voices[i].held_key()).fold(0, |keys, pitch| keys | bit(pitch));
+        let down = self.held[..self.held_count].iter().fold(owned, |keys, h| keys | bit(h.pitch));
+        let undamped = if on(v[p::SUSTAIN_PEDAL]) { (1 << KEYS) - 1 } else { down };
+        self.piano[0].hold(undamped, owned, frames as f32 / self.rate);
     }
 
     fn note_on(&mut self, key: Held, v: &Plain) {
@@ -203,6 +249,22 @@ impl Synth {
         (self.active, self.held_count, self.noise, self.smooth_noise, self.lfo, self.smooth) = (0, 0, Noise(SEED), 0.0, [0.0; 2], START);
         self.decimators = [Decimator::new(), Decimator::new()];
         self.chorus.reset();
+        if self.piano_built {
+            self.build_piano();
+        }
+    }
+
+    /// The strings and the board of the piano.
+    #[inline(always)]
+    fn board(&mut self, v: &Plain) -> F32x4 {
+        /// The model was fitted with the output level, output width and stereo width of the preset.
+        const LEVEL: f32 = 0.48 / 0.65;
+        const WIDTH: f32 = LEVEL / (1.7 * 0.95);
+        let [l, r] = self.piano[0].next();
+        let mix = v[p::PIANO_SOUNDBOARD_MIX];
+        let mid = 0.5 * (l + r) * mix * LEVEL;
+        let side = 0.5 * (l - r) * mix * WIDTH * v[p::PIANO_STEREO_WIDTH];
+        F32x4::new([mid + side, mid - side, 0.0, 0.0])
     }
 
     /// All voices at one instant of the oversampled time.
@@ -213,13 +275,16 @@ impl Synth {
             *phase += hz / patch.rate;
             *phase -= if *phase >= 1.0 { 1.0 } else { 0.0 };
         }
-        let mut shared = Shared { values: v, patch, tables: &self.tables, cutoff, lfo: [a, b], noise: &mut self.noise, smooth_noise: &mut self.smooth_noise };
+        let mut shared = Shared { values: v, patch, tables: &self.tables, cutoff, lfo: [a, b], piano: &self.piano[0], noise: &mut self.noise, smooth_noise: &mut self.smooth_noise };
         let mut sum = F32x4::splat(0.0);
         for i in bits(self.active) {
             match self.voices[i].next(&mut shared, &mut self.strings[i * self.string_len..][..self.string_len]) {
                 Some(x) => sum = sum + x,
                 None => self.active &= !(1 << i),
             }
+        }
+        if let Source::Piano = patch.source {
+            sum = sum + self.board(v);
         }
         let saturation = v[p::SATURATION];
         if saturation > 0.0001 {
@@ -267,7 +332,7 @@ impl Synth {
 
     fn silent(&self, v: &Plain) -> bool {
         let near = |i: usize, index: usize| self.smooth.is_none_or(|s| (s[i] - v[index]).abs() <= 0.0001 * v[index]);
-        self.active == 0 && self.chorus.silent() && self.decimators.iter().take(v[p::OVERSAMPLE] as usize).all(Decimator::silent) && near(0, p::FILTER_CUTOFF) && near(1, p::MASTER_GAIN)
+        self.active == 0 && (v[p::ENGINE_MODEL] != PIANO || self.piano[0].silent()) && self.chorus.silent() && self.decimators.iter().take(v[p::OVERSAMPLE] as usize).all(Decimator::silent) && near(0, p::FILTER_CUTOFF) && near(1, p::MASTER_GAIN)
     }
 }
 
@@ -275,7 +340,7 @@ impl Plugin for SuperSynth {
     const METADATA: &'static Metadata = &METADATA;
 
     fn heap_bytes(config: &Config) -> usize {
-        Tables::heap_bytes() + Heap::bytes::<f32>(VOICES * string_len(config)) + Chorus::heap_bytes(config)
+        Tables::heap_bytes() + Heap::bytes::<f32>(VOICES * string_len(config)) + Heap::bytes::<GrandPiano>(1) + Chorus::heap_bytes(config)
     }
 
     fn new(config: &Config, heap: &mut Heap) -> Self {
@@ -285,6 +350,9 @@ impl Plugin for SuperSynth {
             voices: [Voice::idle(); VOICES],
             strings: heap.take(VOICES * string_len(config)),
             string_len: string_len(config),
+            piano: heap.take(1),
+            piano_built: false,
+            offline: config.offline,
             active: 0,
             held: [Held { id: 0, pitch: 0.0, velocity: 0.0 }; VOICES],
             held_count: 0,
@@ -304,6 +372,7 @@ impl Plugin for SuperSynth {
         self.patch = None;
         let (is, v) = (on(change.value), self.values.get());
         match index {
+            p::ENGINE_MODEL if change.value == PIANO && !self.synth.piano_built => self.synth.build_piano(),
             p::SUSTAIN_PEDAL if was != is => self.synth.sustain(is),
             p::SOSTENUTO_PEDAL if was != is => self.synth.sostenuto(is, on(v[p::SUSTAIN_PEDAL])),
             _ => {}
@@ -332,6 +401,7 @@ impl Plugin for SuperSynth {
         let (synth, patch) = (&mut self.synth, &mut self.patch);
         self.values.each(frames, |range, v| {
             let ramp = range.len() < frames;
+            synth.prepare_piano(range.len(), v);
             for i in range {
                 [left[i], right[i]] = synth.next(v, patch);
             }

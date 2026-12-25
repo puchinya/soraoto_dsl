@@ -30,6 +30,18 @@ pub fn sinx4(x: F32x4) -> F32x4 {
     r * poly(r * r, [1.0, -0.166_666_67, 0.008_333_331, -0.000_198_409])
 }
 
+/// x^p for positive normal x and results of at least 2^-120, relative error about 2e-6 for |p log2 x| below 30.
+#[inline(always)]
+pub fn powx4(x: F32x4, p: f32) -> F32x4 {
+    let one = F32x4::splat(1.0);
+    let (m, e) = x.split();
+    let t = (m - one) / (m + one);
+    let log = t * poly(t * t, [2.885_39, 0.961_796_7, 0.577_078, 0.412_198_6, 0.320_598_9]);
+    let y = (F32x4::splat(p) * (log + e)).clamp(F32x4::splat(-120.0), F32x4::splat(126.0));
+    let n = y.nearest();
+    poly(y - n, [1.0, 0.693_147_2, 0.240_226_5, 0.055_504_11, 0.009_618_129, 0.001_333_355_8, 1.540_353e-4]) * n.exp2_integral()
+}
+
 #[inline]
 pub fn exp2(x: f32) -> f32 {
     exp2x4(F32x4::splat(x)).to_array()[0]
@@ -136,5 +148,16 @@ mod tests {
         assert_eq!(ln(0.0), -87.0);
         assert_eq!([-3.0, 0.0, 2.0].map(exp2_cubic), [0.125, 1.0, 4.0]);
         assert!((-400..400).all(|i| (exp2_cubic(i as f32 * 0.03) / (i as f32 * 0.03).exp2() - 1.0).abs() < 0.006));
+    }
+
+    #[test]
+    fn powers_match_std() {
+        for i in 1..400 {
+            let x = i as f32 * 1e-5;
+            for p in [1.6, 2.5, 3.2, 4.5] {
+                let [y, ..] = powx4(F32x4::splat(x), p).to_array();
+                assert!((y / x.powf(p) - 1.0).abs() < 6e-6, "{x}^{p}: {y}");
+            }
+        }
     }
 }
