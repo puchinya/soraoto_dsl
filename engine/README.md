@@ -38,7 +38,7 @@ PYTHON=build/abi-venv/bin/python node engine/test.mjs
 import { createEngine } from "./host/engine.mjs";
 
 const engine = await createEngine({ engine: engineWasm, relay: relayWasm, sampleRate: 48000, workers: 4 });
-const song = await engine.load(plan, [{ module: toneWasm, memory: "shared", preset: "Default", params: { level: 0.5 } }]);
+const song = await engine.load(plan, [{ module: toneWasm, memory: "shared", preset: "sine", params: { level: 0.5 } }]);
 await song.render({ onBlock(left, right) { /* 128サンプルずつ。必要なら写す */ } });
 await song.dispose();
 ```
