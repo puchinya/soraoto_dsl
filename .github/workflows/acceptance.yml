@@ -1,0 +1,69 @@
+# Checks that take long: typical songs with several workers, and playing in browsers. Started by hand,
+# or by a change of the checks themselves.
+name: acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/acceptance.yml, web-player/scripts/browser-check.mjs, web-player/scripts/verify-songs.mjs]
+permissions:
+  contents: read
+concurrency:
+  group: acceptance-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node engine/build.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modules
+          path: build/engine/*.wasm
+          retention-days: 3
+  songs:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # Together they use every instrument plugin and every effect of the published songs.
+        song: [jazz-blue-lantern, techno-neon-relay, anime-starforge-opening, chopin-waltz-a-minor-b150]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with: { name: modules, path: build/engine }
+      - run: node web-player/scripts/verify-songs.mjs ${{ matrix.song }}
+  browsers:
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { browser: chrome, os: ubuntu-latest }
+          - { browser: firefox, os: ubuntu-latest }
+          - { browser: safari, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      # The runner has no audio output. Browsers play into this one, which is not heard.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=silent
+          pactl set-default-sink silent
+      - if: runner.os == 'macOS'
+        run: sudo safaridriver --enable
+      # Builds the engine as well.
+      - run: npm run build
+        working-directory: web-player
+      - run: node web-player/scripts/browser-check.mjs ${{ matrix.browser }}

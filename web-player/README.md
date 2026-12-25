@@ -71,4 +71,9 @@ node scripts/measure.mjs --tracks public/songs/jpop-blue-hour-signal.soraoto
 
 再生エンジンと同梱の音源の試験は、[`../engine/README.md`](../engine/README.md)にある。
 
+時間のかかる確認は2つあり、GitHub Actionsの`acceptance`で実行する。
+
+- `node scripts/verify-songs.mjs [曲のID…]`: 曲の全体を1、2、4 Workerと分離メモリで描画し、全サンプルの一致を確かめる。1曲に数分かかる。GitHub Actionsでは代表の4曲だけを調べる。
+- `node scripts/browser-check.mjs chrome|firefox|safari`: WebDriverで実際のブラウザを動かし、再生と、再生中の編集ができることを確かめる。音切れは調べない。先に`npm run build`が必要である。出力先があれば音が鳴る。iOSは、手元のシミュレーターのSafariで同じ操作をして確かめる。
+
 `dist/`とリポジトリの`build/`は、生成した出力である。

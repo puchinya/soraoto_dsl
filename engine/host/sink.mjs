@@ -6,7 +6,8 @@ class Sink extends AudioWorkletProcessor {
     this.x.__stack_pointer.value = stack;
     this.engine = engine;
     this.memory = memory;
-    this.port.onmessage = () => { this.ended = true; };
+    // The answer tells that this thread does not touch the memory again.
+    this.port.onmessage = () => { this.ended = true; this.port.postMessage(null); };
   }
   process(_, [[left, right]]) {
     if (this.ended) return false;

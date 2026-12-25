@@ -14,8 +14,14 @@ export const flags = {
   host: (maxMemory) => [...common, ...link(`--max-memory=${maxMemory}`, "--export-table", "--growable-table", "--export=__stack_pointer", "-zstack-size=65536")],
 };
 
+// The first cargo command on a computer installs the toolchain. Several at once would collide, so one runs first.
+const ready = new Promise((resolve, reject) => spawn("cargo", ["--version"], { cwd: engine, stdio: ["ignore", "ignore", "inherit"] }).on("error", reject)
+  .on("exit", (code) => code ? reject(new Error(`cargo is not ready (${code})`)) : resolve()));
+ready.catch(() => {});
+
 /** Builds crates and copies `<crate>.wasm` to build/<out>/, without the `soraoto-` prefix. */
 export async function cargo({ name, out, flags, crates, std = "core" }) {
+  await ready;
   const dir = path.resolve(engine, "..", "build", out), target = path.join(dir, `target-${name}`);
   await mkdir(dir, { recursive: true });
   const args = ["build", "--release", "--target", "wasm32-unknown-unknown", `-Zbuild-std=${std}`, ...crates.flatMap((c) => ["-p", c])];
