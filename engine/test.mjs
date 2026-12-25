@@ -29,8 +29,8 @@ const native = run("native crate tests", "cargo", ["test", ...crates], engine);
 const built = await run("module build", process.execPath, [path.join(engine, "build.mjs")]);
 await native;
 const results = [built, native, ...compiler];
-// The first test plays in real time, so nothing else runs beside it.
-if (built) results.push(await run("songs through the WebAssembly engine", process.execPath, [path.join(engine, "host", "test.mjs")]), run("sounds of all presets", process.execPath, [path.join(engine, "host", "sounds.test.mjs")]),
+// The first two tests play in real time, so nothing else runs beside them.
+if (built) results.push(await run("songs through the WebAssembly engine", process.execPath, [path.join(engine, "host", "test.mjs")]), await run("edits while playing", process.execPath, [path.join(engine, "host", "update.test.mjs")]), run("sounds of all presets", process.execPath, [path.join(engine, "host", "sounds.test.mjs")]),
   run("piano against recordings", process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "recordings", "recordings.test.mjs")]), ...["reference", "salamander-metrics"].map((n) => run(`recordings, ${n}`, process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "salamander", `${n}.test.cjs`)])),
   run("ABI check of the plugins", python, [path.join(abi, "soraoto_abi_check.py"), ...modules]), run("ABI checker tests", python, [path.join(abi, "test_soraoto_abi_check.py"), path.join(root, "build", "engine")]));
 process.exitCode = (await Promise.all(results)).every(Boolean) ? 0 : 1;

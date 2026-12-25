@@ -42,7 +42,7 @@ pub fn round(x: f64) -> i64 {
 }
 
 /// Tempo from `beat` until the next segment. `end_beat` is infinite for a constant tempo.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Tempo {
     pub beat: f64,
     pub end_beat: f64,
@@ -137,6 +137,11 @@ impl TimeMap {
         }
         let ordered = meter.windows(2).all(|m| m[0].beat < m[1].beat) && meter.iter().all(|m| m.numerator > 0 && m.denominator > 0);
         ordered.then(|| Self { sample_rate, tempo: out, meter: meter.to_vec() })
+    }
+
+    /// Whether every beat falls on the same sample.
+    pub fn same_tempo(&self, other: &Self) -> bool {
+        self.tempo == other.tempo
     }
 
     pub fn sample(&self, beat: f64) -> i64 {

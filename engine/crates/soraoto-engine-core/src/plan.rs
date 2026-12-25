@@ -102,6 +102,10 @@ pub struct Param {
     /// Combined by maximum. Pedals have one curve per track.
     pub curves: Vec<Curve>,
     pub lfo: Option<Lfo>,
+    /// Value the plugin holds so far, when an edit changes a parameter that no curve moved.
+    pub from: Option<f64>,
+    /// Has no values in between, such as a switch.
+    pub step: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -232,7 +236,7 @@ fn edge(r: &mut Reader) -> Option<Edge> {
 }
 
 fn param(r: &mut Reader) -> Option<Param> {
-    let mut p = Param { id: 0, min: 0.0, max: 1.0, scale: Scale::Linear, curves: Vec::new(), lfo: None };
+    let mut p = Param { id: 0, min: 0.0, max: 1.0, scale: Scale::Linear, curves: Vec::new(), lfo: None, from: None, step: false };
     fields(r, |key, r| {
         match key {
             b"id" => p.id = r.u32()?,
@@ -240,6 +244,8 @@ fn param(r: &mut Reader) -> Option<Param> {
             b"max" => p.max = r.number()?,
             b"log" => p.scale = if r.bool()? { Scale::Log } else { p.scale },
             b"power" => p.scale = Scale::Power(r.number().filter(|e| *e > 0.0)?),
+            b"step" => p.step = r.bool()?,
+            b"from" => p.from = Some(r.number()?),
             b"curves" => p.curves = list(r, curve)?,
             b"lfo" => {
                 (r.array()? == 4).then_some(())?;

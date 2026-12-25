@@ -1,12 +1,12 @@
 //! Runs a prepared song: dataflow scheduling over worker threads, mixing, transport and the output ring.
 use crate::{
-    curve::{Curve, Lane},
-    graph::{from_db, Error, Fader, Gain, Graph, Input, Kind},
+    curve::{Curve, Lane, GLIDE},
+    graph::{from_db, Error, Fader, Gain, Graph, Input, Kind, Role},
     notes::{Player, Score},
     plan::Plan,
     time::TimeMap,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, string::String, vec::Vec};
 use core::{
     cell::UnsafeCell,
     sync::atomic::{AtomicBool, AtomicU32, Ordering::*},
@@ -25,6 +25,10 @@ pub const RING: u32 = 96;
 const PREFILL: u32 = 32;
 /// Blocks whose peaks are kept: the look-ahead and as many that were heard.
 const METERS: u32 = 2 * RING;
+/// Blocks in which an edit fades out what it removes, and fades in what it adds.
+const FADE: u32 = (GLIDE / FRAMES as i64) as u32;
+/// Blocks that lie ready while an edit replaces the nodes, about 170 ms.
+const RESERVE: u32 = 64;
 /// Shortest loop, in samples.
 pub const MIN_LOOP: i64 = 1024;
 const LIMIT: f32 = 64.0;
@@ -138,12 +142,77 @@ struct State {
     asleep: bool,
     /// Gain of the mute, which moves in 5 ms.
     open: f32,
+    /// Inputs that an edit connects or disconnects.
+    ramps: Vec<Option<Ramp>>,
+    before: Option<Before>,
+}
+
+/// Fades one input. Stays until the next edit, as workers free no memory.
+struct Ramp {
+    /// Sample since the start of the session at which the fade begins.
+    from: i64,
+    opens: bool,
+    out: Box<Frame>,
+}
+
+impl Ramp {
+    fn new(from: i64, opens: bool) -> Option<Self> {
+        Some(Self { from, opens, out: Box::new(Frame::ZERO) })
+    }
+    /// `at` is the sample at which the block starts.
+    fn run<'a>(&'a mut self, at: i64, input: &'a Frame) -> &'a Frame {
+        let past = at - self.from;
+        if past >= GLIDE && self.opens || past <= -(FRAMES as i64) && !self.opens {
+            return input;
+        }
+        if input.silent {
+            return input;
+        }
+        for (o, x) in self.out.channels.iter_mut().zip(&input.channels) {
+            for i in 0..FRAMES {
+                let u = ((past + i as i64) as f32 / GLIDE as f32).clamp(0.0, 1.0);
+                o[i] = x[i] * if self.opens { u } else { 1.0 - u };
+            }
+        }
+        self.out.silent = false;
+        &self.out
+    }
+}
+
+/// The mix before an edit, from which the gains move to the new ones.
+struct Before {
+    /// Block at which the edit begins.
+    block: u32,
+    /// Project samples that the edit moved this place.
+    shift: i64,
+    /// By input. `None` where nothing changed.
+    gains: Vec<Option<Gain>>,
+    fader: Option<Fader>,
+}
+
+/// The part of `Before` that acts on one block.
+#[derive(Copy, Clone)]
+struct Past<'a> {
+    before: &'a Before,
+    at: i64,
+}
+
+impl Past<'_> {
+    /// Moves from the old values to those in `new`.
+    fn blend(&self, s: &Session, stream: i64, new: &mut [f64; FRAMES], old: impl Fn(i64) -> f64) {
+        s.each(stream, |i, p| {
+            let u = ((self.at + i as i64) as f64 / GLIDE as f64).min(1.0);
+            let held = old(p - self.before.shift);
+            new[i] = held + (new[i] - held) * u;
+        });
+    }
 }
 // SAFETY: the pointers in `calls` are only used during the block that wrote them.
 unsafe impl Send for State {}
 
 #[repr(align(64))]
 struct Node {
+    role: Role,
     done: AtomicU32,
     busy: AtomicBool,
     dead: AtomicBool,
@@ -229,24 +298,53 @@ pub struct Status {
     pub broken: bool,
 }
 
-pub struct Engine {
+/// One version of the song. Replaced by `swap`, while no worker runs, on the thread that controls the engine.
+/// The sink does not use it.
+struct Net {
     time: TimeMap,
     nodes: Vec<Node>,
     master: usize,
     latency: i64,
     length: i64,
-    sample_rate: f64,
     isolated: Vec<bool>,
+    /// IDs of the channels and tracks.
+    channels: Vec<String>,
+    names: Vec<String>,
     /// Channel owned by each track, and the state the mixer asked for.
     tracks: Vec<Option<usize>>,
     muted: Vec<AtomicBool>,
     closed: Vec<AtomicBool>,
+    meters: Box<[AtomicU32]>,
+}
 
+/// An edited song that is ready to take the place of the playing one.
+pub struct Next {
+    net: Net,
+    /// For each node the node it continues, and for each of its inputs the input.
+    from: Vec<Option<usize>>,
+    inputs: Vec<Vec<Option<usize>>>,
+    /// Nodes that go on, with inputs that do not.
+    closing: Vec<(usize, usize)>,
+}
+
+impl Next {
+    /// Samples.
+    pub fn length(&self) -> i64 {
+        self.net.length
+    }
+}
+
+pub struct Engine {
+    net: Guarded<Net>,
+    sample_rate: f64,
     session: Guarded<Session>,
     sink: Guarded<Sink>,
     /// Slot `(q - discard) % RING` is written with the master's block `q` and read by the sink before `read` passes it.
     ring: Box<[Guarded<Frame>]>,
-    meters: Box<[AtomicU32]>,
+    /// Blocks the master has finished.
+    made: AtomicU32,
+    /// No node computes this block or a later one.
+    barrier: AtomicU32,
 
     epoch: AtomicU32,
     mode: AtomicU32,
@@ -287,8 +385,8 @@ impl Song {
             let score = Score::new(&plan, i, &time);
             let mut lanes: Vec<_> = p.params.iter().map(|p| (Lane::new(p, &time), f64::NAN)).collect();
             lanes.sort_by_key(|(l, _)| l.id);
-            let points = lanes.iter().map(|(l, _)| l.capacity(FRAMES as i64)).sum();
-            Instrument { player: Player::new(&score), events: Vec::with_capacity(score.capacity()), points: Vec::with_capacity(points), score, lanes, output_bus: p.output_bus }
+            let points: usize = lanes.iter().map(|(l, _)| l.capacity(FRAMES as i64)).sum();
+            Instrument { player: Player::new(&score), events: Vec::with_capacity(score.capacity()), points: Vec::with_capacity(points.max(256)), score, lanes, output_bus: p.output_bus }
         });
         Ok(Self { instruments: instruments.collect(), plan, time, sample_rate })
     }
@@ -296,17 +394,16 @@ impl Song {
     pub fn plugins(&self) -> usize {
         self.instruments.len()
     }
-    /// Most events and parameter points in one call of a plugin.
+    /// Most events and parameter points in one call of a plugin, with room for edits.
     pub fn capacity(&self, plugin: usize) -> (usize, usize) {
         let i = &self.instruments[plugin];
         (i.events.capacity(), i.points.capacity())
     }
 }
 
-impl Engine {
-    /// `plugins` describes the instances the platform created, in plan order. `workers` is the most threads that may run.
-    pub fn new(song: Song, plugins: &[PluginInfo], workers: usize) -> Result<Self, Error> {
-        let Song { plan, time, sample_rate, instruments } = song;
+impl Net {
+    fn new(song: Song, plugins: &[PluginInfo]) -> Result<Self, Error> {
+        let Song { plan, time, instruments, .. } = song;
         let latencies: Vec<u32> = plugins.iter().map(|p| p.latency).collect();
         let graph = Graph::new(&plan, &latencies, &time)?;
         let mut instruments: Vec<_> = instruments.into_iter().map(Some).collect();
@@ -323,8 +420,11 @@ impl Engine {
                 wraps: 0,
                 asleep: false,
                 open: 1.0,
+                ramps: n.inputs.iter().map(|_| None).collect(),
+                before: None,
             };
             Node {
+                role: n.role,
                 done: AtomicU32::new(0),
                 busy: AtomicBool::new(false),
                 dead: AtomicBool::new(false),
@@ -343,15 +443,33 @@ impl Engine {
             latency: graph.latency as i64,
             length: time.sample(plan.length),
             time,
-            sample_rate,
             isolated: plugins.iter().map(|p| p.isolated).collect(),
             tracks: plan.tracks.iter().map(|t| t.channel).collect(),
             muted: plan.tracks.iter().map(|_| AtomicBool::new(false)).collect(),
             closed: plan.channels.iter().map(|_| AtomicBool::new(false)).collect(),
+            meters: all(METERS as usize * plan.channels.len() * 2, || AtomicU32::new(0)),
+            channels: plan.channels.into_iter().map(|c| c.id).collect(),
+            names: plan.tracks.into_iter().map(|t| t.id).collect(),
+        })
+    }
+
+    fn meter_slot(&self, block: u32, channel: usize) -> Option<&[AtomicU32]> {
+        let at = ((block % METERS) as usize * self.closed.len() + channel) * 2;
+        self.meters.get(at..at + 2)
+    }
+}
+
+impl Engine {
+    /// `plugins` describes the instances the platform created, in plan order. `workers` is the most threads that may run.
+    pub fn new(song: Song, plugins: &[PluginInfo], workers: usize) -> Result<Self, Error> {
+        Ok(Self {
+            sample_rate: song.sample_rate,
+            net: Guarded::new(Net::new(song, plugins)?),
             session: Guarded::new(Session { origin: 0, cycle: None, discard: 0, total: 0, epoch: 0, continuous: 0, fade_in: false }),
             sink: Guarded::new(Sink { serial: 0, gain: 0.0 }),
             ring: all(RING as usize, || Guarded::new(Frame::ZERO)),
-            meters: all(METERS as usize * plan.channels.len() * 2, || AtomicU32::new(0)),
+            made: AtomicU32::new(0),
+            barrier: AtomicU32::new(u32::MAX),
             epoch: AtomicU32::new(0),
             mode: AtomicU32::new(PARK),
             workers: AtomicU32::new(0),
@@ -370,17 +488,22 @@ impl Engine {
         })
     }
 
+    fn net(&self) -> &Net {
+        // SAFETY: workers and the control thread call this, and `swap` runs on the latter without the former.
+        unsafe { &*self.net.0.get() }
+    }
+
     pub fn length(&self) -> i64 {
-        self.length
+        self.net().length
     }
     pub fn latency(&self) -> i64 {
-        self.latency
+        self.net().latency
     }
     pub fn sample(&self, beat: f64) -> i64 {
-        self.time.sample(beat)
+        self.net().time.sample(beat)
     }
     pub fn beat(&self, sample: i64) -> f64 {
-        self.time.musical(sample).beat
+        self.net().time.musical(sample).beat
     }
 
     // Transport. To move: `fade_out`, wait for `faded`, `park`, wait for `parked`, `start`.
@@ -392,16 +515,17 @@ impl Engine {
             return Err(Error::Loop);
         }
         assert!(self.parked() && self.faded.load(Acquire));
+        let net = self.net();
         // Renders two seconds ahead of `at` for the state of reverbs, delays and filters, then the latency.
         // Rounded so that `at` is the first sample of a block.
         let block = FRAMES as i64;
-        let ahead = at.clamp(0, (2.0 * self.sample_rate) as i64) + self.latency;
+        let ahead = at.clamp(0, (2.0 * self.sample_rate) as i64) + net.latency;
         let discard = (ahead + block - 1).div_euclid(block);
         // SAFETY: nobody else is running, as asserted above.
         let session = unsafe { &mut *self.session.0.get() };
-        let rendered = self.nodes[self.master].done.load(Acquire) as i64 * block;
+        let rendered = self.made.load(Acquire) as i64 * block;
         *session = Session {
-            origin: at + self.latency - discard * block,
+            origin: at + net.latency - discard * block,
             cycle: cycle.filter(|c| at < c.1),
             discard: discard as u32,
             total: (discard as u32).saturating_add(blocks),
@@ -409,13 +533,15 @@ impl Engine {
             continuous: session.continuous + rendered,
             fade_in: at != 0,
         };
-        for n in &self.nodes {
+        for n in &net.nodes {
             // SAFETY: as above.
             let s = unsafe { &mut *n.state.0.get() };
             s.delays.iter_mut().flatten().for_each(Delay::reset);
-            (s.started, s.wraps, s.asleep) = (false, 0, false);
+            (s.started, s.wraps, s.asleep, s.before) = (false, 0, false, None);
+            s.ramps.iter_mut().for_each(|r| *r = None);
+            s.plugin.iter_mut().flat_map(|p| &p.lanes).for_each(|(l, _)| l.settle());
             if let Kind::Mix(Some(f)) = &n.kind {
-                s.open = if self.closed[f.channel].load(Relaxed) { 0.0 } else { 1.0 };
+                s.open = if net.closed[f.channel].load(Relaxed) { 0.0 } else { 1.0 };
             }
             if let Kind::Plugin { plugin, .. } = n.kind {
                 if rendered > 0 && !n.dead.load(Relaxed) {
@@ -424,7 +550,9 @@ impl Engine {
             }
             n.done.store(0, Relaxed);
         }
-        self.meters.iter().for_each(|m| m.store(0, Relaxed));
+        net.meters.iter().for_each(|m| m.store(0, Relaxed));
+        self.made.store(0, Relaxed);
+        self.barrier.store(u32::MAX, Relaxed);
         self.read.store(0, Relaxed);
         self.serial.fetch_add(1, Release);
         self.fading.store(false, Relaxed);
@@ -468,10 +596,11 @@ impl Engine {
 
     /// Applies the mute and solo buttons of all tracks from the next block that is not computed yet.
     pub fn set_audible(&self, audible: impl Fn(usize) -> bool) {
-        for (i, owned) in self.tracks.iter().enumerate() {
-            self.muted[i].store(!audible(i), Relaxed);
+        let net = self.net();
+        for (i, owned) in net.tracks.iter().enumerate() {
+            net.muted[i].store(!audible(i), Relaxed);
             if let Some(c) = owned {
-                self.closed[*c].store(!audible(i), Relaxed);
+                net.closed[*c].store(!audible(i), Relaxed);
             }
         }
     }
@@ -480,7 +609,7 @@ impl Engine {
         // SAFETY: only `start` writes, and it runs on the thread that calls this.
         let s = unsafe { *self.session.0.get() };
         let read = self.read.load(Acquire);
-        let stream = (s.discard + read) as i64 * FRAMES as i64 - self.latency;
+        let stream = (s.discard + read) as i64 * FRAMES as i64 - self.net().latency;
         Status {
             position: s.at(stream).project,
             finished: s.discard.saturating_add(read) >= s.total,
@@ -497,15 +626,164 @@ impl Engine {
         let s = unsafe { *self.session.0.get() };
         let heard = s.discard + self.read.load(Acquire);
         let mut peak = [0.0f32; 2];
-        for m in (heard.saturating_sub(blocks.min(RING))..heard).filter_map(|b| self.meter_slot(b, channel)) {
+        for m in (heard.saturating_sub(blocks.min(RING))..heard).filter_map(|b| self.net().meter_slot(b, channel)) {
             peak.iter_mut().zip(m).for_each(|(p, m)| *p = p.max(f32::from_bits(m.load(Relaxed))));
         }
         peak
     }
 
-    fn meter_slot(&self, block: u32, channel: usize) -> Option<&[AtomicU32]> {
-        let at = ((block % METERS) as usize * self.closed.len() + channel) * 2;
-        self.meters.get(at..at + 2)
+    // Editing. While playing: `prepare`, `park`, wait for `parked`, `cut`, wait for `reached`, `stop`, wait until
+    // every `work` has returned, `swap`, and run `work` again. While stopped: `prepare`, `stop`, wait, `swap`.
+
+    /// Whether instance `old` works and can also play plugin `plugin` of `song` with the capacities it was made with.
+    pub fn fits(&self, old: usize, song: &Song, plugin: usize) -> bool {
+        let points: usize = song.instruments[plugin].lanes.iter().map(|(l, _)| l.capacity(FRAMES as i64)).sum();
+        self.net().nodes.iter().find(|n| n.role == Role::Plugin(old) && !n.dead.load(Acquire)).is_some_and(|n| {
+            // SAFETY: a worker writes only the player, the lanes' last values and the contents of the buffers.
+            let i = unsafe { &*n.state.0.get() }.plugin.as_ref();
+            i.is_some_and(|i| song.instruments[plugin].score.fits(&i.score, i.events.capacity()) && points <= i.points.capacity())
+        })
+    }
+
+    /// `reuse` names for each plugin the instance of the playing song that goes on. The song plays meanwhile.
+    pub fn prepare(&self, song: Song, plugins: &[PluginInfo], reuse: &[Option<usize>]) -> Result<Next, Error> {
+        let (old, net) = (self.net(), Net::new(song, plugins)?);
+        let channel = |c: usize| old.channels.iter().position(|id| *id == net.channels[c]);
+        let role = |r: Role| match r {
+            Role::Plugin(p) => reuse[p].map(Role::Plugin),
+            Role::Fader(c) => channel(c).map(Role::Fader),
+            Role::Sum(c) => channel(c).map(Role::Sum),
+            Role::Key(p, bus) => reuse[p].map(|p| Role::Key(p, bus)),
+        };
+        let from: Vec<_> = net.nodes.iter().map(|n| role(n.role).and_then(|r| old.nodes.iter().position(|o| o.role == r))).collect();
+        let mut closing = Vec::new();
+        let source = |n: usize| from[n];
+        let inputs = net.nodes.iter().zip(&from).map(|(n, from)| {
+            let Some(o) = from else { return n.inputs.iter().map(|_| None).collect() };
+            let was = &old.nodes[*o].inputs;
+            let mut found: Vec<Option<usize>> = Vec::with_capacity(n.inputs.len());
+            for i in &n.inputs {
+                let same = |k: &usize| Some(was[*k].node) == source(i.node) && was[*k].delay == i.delay && !found.contains(&Some(*k));
+                let at = (0..was.len()).find(same);
+                found.push(at);
+            }
+            closing.extend((0..was.len()).filter(|k| !found.contains(&Some(*k))).map(|k| (*o, k)));
+            found
+        });
+        let inputs = inputs.collect();
+        Ok(Next { inputs, from, closing, net })
+    }
+
+    /// Lets all nodes run up to one block, and fades out until then what `next` removes. Every worker must be parked.
+    /// Returns false when the song ends before. Then stop it instead.
+    pub fn cut<P: Platform>(&self, platform: &mut P, next: &Next) -> bool {
+        assert!(self.parked());
+        // SAFETY: nobody else is running, as asserted above.
+        let s = unsafe { *self.session.0.get() };
+        let nodes = &self.net().nodes;
+        let first = s.discard + self.read.load(Acquire);
+        let done = nodes.iter().map(|n| n.done.load(Acquire)).max().unwrap_or(0);
+        let barrier = (done + FADE).max(first + RESERVE);
+        if barrier >= s.total || self.faded() {
+            return false;
+        }
+        for (n, input) in &next.closing {
+            // SAFETY: as above.
+            let state = unsafe { &mut *nodes[*n].state.0.get() };
+            state.ramps[*input] = Ramp::new((barrier - FADE) as i64 * FRAMES as i64, false);
+        }
+        self.barrier.store(barrier, Release);
+        self.set_mode(platform, RUN);
+        true
+    }
+    pub fn reached(&self) -> bool {
+        let barrier = self.barrier.load(Acquire);
+        self.net().nodes.iter().all(|n| n.done.load(Acquire) >= barrier)
+    }
+
+    /// Puts `next` in place. No thread may be in `work`. Either every node has `reached` the cut, or the song is
+    /// stopped. `end` is the sample of the new song at which the output ends.
+    pub fn swap(&self, next: Next, end: i64) {
+        assert!(self.workers.load(SeqCst) == 0);
+        let Next { mut net, from, inputs, .. } = next;
+        let block = FRAMES as i64;
+        let barrier = self.barrier.swap(u32::MAX, AcqRel);
+        let playing = barrier != u32::MAX && self.net().nodes.iter().all(|n| n.done.load(Acquire) >= barrier);
+        // SAFETY: no worker runs, and this is the thread that controls the engine.
+        let (old, s) = unsafe { (&mut *self.net.0.get(), &mut *self.session.0.get()) };
+        let q = if playing { barrier } else { self.made.load(Acquire) };
+        let same = net.time.same_tempo(&old.time);
+        let here = s.at(q as i64 * block);
+        let now = if same { here.project } else { net.time.sample(old.time.musical(here.project).beat) };
+        let shift = now - here.project;
+        if playing && !same {
+            // The beat stays, so the samples move. Loops are counted anew from here.
+            let at = |p: i64| net.time.sample(old.time.musical(p).beat);
+            s.cycle = s.cycle.map(|(a, b)| (at(a), at(b).max(at(a) + MIN_LOOP)));
+            s.origin = now - q as i64 * block;
+            s.epoch = s.epoch.wrapping_add(here.wraps);
+        }
+        for (i, n) in net.nodes.iter_mut().enumerate() {
+            n.done.store(q, Relaxed);
+            let Some(o) = from[i] else { continue };
+            let latency = n.latency;
+            let was = &mut old.nodes[o];
+            let (new, state) = (n.state.0.get_mut(), was.state.0.get_mut());
+            if let (Some(p), Some(o)) = (&mut new.plugin, &mut state.plugin) {
+                // The instance was made for buffers of this size.
+                (p.events, p.points) = (core::mem::take(&mut o.events), core::mem::take(&mut o.points));
+            }
+            if !playing {
+                continue;
+            }
+            (new.started, new.asleep, new.open) = (state.started, state.asleep, state.open);
+            new.wraps = if same { state.wraps } else { 0 };
+            n.dead.store(was.dead.load(Relaxed), Relaxed);
+            let mut gains: Vec<Option<Gain>> = Vec::with_capacity(n.inputs.len());
+            for (k, input) in n.inputs.iter().enumerate() {
+                let kept = inputs[i][k];
+                gains.push(kept.map(|k| core::mem::replace(&mut was.inputs[k].gain, Gain::Constant(1.0))).filter(|g| *g != input.gain));
+                match kept {
+                    Some(o) => new.delays[k] = state.delays[o].take(),
+                    None => new.ramps[k] = Ramp::new(q as i64 * block + net.latency, true),
+                }
+            }
+            if let (Some(p), Some(o)) = (&mut new.plugin, state.plugin.take()) {
+                let place = s.at(q as i64 * block - latency).project;
+                p.player.take(&mut p.score, &o.player, &o.score, place - shift, place);
+                for (lane, last) in &mut p.lanes {
+                    let held = o.lanes.iter().find(|(l, _)| l.id == lane.id).map_or(f64::NAN, |l| l.1);
+                    *last = lane.glide(&net.time, place, held);
+                }
+            }
+            let fader = match (&mut n.kind, &mut was.kind) {
+                (Kind::Mix(Some(f)), Kind::Mix(o)) => o.take().filter(|o| (&o.gain, &o.balance, &o.width) != (&f.gain, &f.balance, &f.width)),
+                _ => None,
+            };
+            if fader.is_some() || gains.iter().any(|g| g.is_some()) {
+                new.before = Some(Before { block: q, shift, gains, fader });
+            }
+        }
+        for (i, id) in net.names.iter().enumerate() {
+            if let Some(o) = old.names.iter().position(|n| n == id) {
+                net.muted[i].store(old.muted[o].load(Relaxed), Relaxed);
+            }
+        }
+        for (i, id) in net.channels.iter().enumerate() {
+            let Some(o) = old.channels.iter().position(|n| n == id) else { continue };
+            net.closed[i].store(old.closed[o].load(Relaxed), Relaxed);
+            for b in 0..METERS {
+                let (Some(to), Some(from)) = (net.meter_slot(b, i), old.meter_slot(b, o)) else { continue };
+                to.iter().zip(from).for_each(|(t, f)| t.store(f.load(Relaxed), Relaxed));
+            }
+        }
+        if playing && s.cycle.is_none() {
+            let frames = end - s.origin + net.latency;
+            s.total = ((frames + block - 1).div_euclid(block)).clamp(q as i64, u32::MAX as i64) as u32;
+        }
+        self.faulty.store(0, Relaxed);
+        self.mode.store(if playing { RUN } else { PARK }, SeqCst);
+        *old = net;
     }
 
     // Output.
@@ -526,7 +804,7 @@ impl Engine {
         let read = self.read.load(Relaxed);
         // The first blocks take the longest, so the sound starts when some more lie ready.
         let ahead = if read == 0 { PREFILL.min(self.lead.load(Relaxed)).min(s.total.saturating_sub(s.discard)).max(1) } else { 1 };
-        let ready = self.nodes[self.master].done.load(Acquire) >= s.discard + read + ahead;
+        let ready = self.made.load(Acquire) >= s.discard + read + ahead;
         if ready {
             // SAFETY: the master wrote this slot before it published `done`, and writes it again only after `read` moves.
             let frame = unsafe { &*self.ring[(read % RING) as usize].0.get() };
@@ -592,15 +870,15 @@ impl Engine {
     /// After `work` was left by a trap. Returns whether the thread may call `work` again.
     pub fn recover<P: Platform>(&self, platform: &mut P, worker: usize) -> bool {
         let node = self.current[worker].swap(0, AcqRel);
-        let plugin = (node as usize).checked_sub(1).and_then(|n| match self.nodes[n].kind {
+        let plugin = (node as usize).checked_sub(1).and_then(|n| match self.net().nodes[n].kind {
             Kind::Plugin { plugin, .. } => Some((n, plugin)),
             _ => None,
         });
         let again = match plugin {
-            Some((n, p)) if self.isolated[p] => {
+            Some((n, p)) if self.net().isolated[p] => {
                 self.fault(p);
-                self.nodes[n].dead.store(true, Release);
-                self.nodes[n].busy.store(false, Release);
+                self.net().nodes[n].dead.store(true, Release);
+                self.net().nodes[n].busy.store(false, Release);
                 self.bump(platform);
                 true
             }
@@ -625,9 +903,10 @@ impl Engine {
 
     fn ready(&self, s: &Session, n: &Node, q: u32) -> bool {
         let ahead = s.discard.saturating_add(self.read.load(Acquire)).saturating_add(self.lead.load(Relaxed));
-        q < s.total.min(ahead)
-            && n.inputs.iter().all(|i| self.nodes[i.node].done.load(Acquire) > q)
-            && n.consumers.iter().all(|c| self.nodes[*c].done.load(Acquire) + DEPTH > q)
+        let nodes = &self.net().nodes;
+        q < s.total.min(ahead).min(self.barrier.load(Acquire))
+            && n.inputs.iter().all(|i| nodes[i.node].done.load(Acquire) > q)
+            && n.consumers.iter().all(|c| nodes[*c].done.load(Acquire) + DEPTH > q)
     }
 
     /// The node with the earliest block, or the most work after it. Marks it busy.
@@ -636,7 +915,7 @@ impl Engine {
         let s = unsafe { &*self.session.0.get() };
         loop {
             let mut best: Option<(u32, u32, usize)> = None;
-            for (i, n) in self.nodes.iter().enumerate() {
+            for (i, n) in self.net().nodes.iter().enumerate() {
                 let q = n.done.load(Acquire);
                 let key = (q, u32::MAX - n.rank, i);
                 if best.is_none_or(|b| key < b) && !n.busy.load(Relaxed) && self.ready(s, n, q) {
@@ -644,7 +923,7 @@ impl Engine {
                 }
             }
             let (.., i) = best?;
-            let n = &self.nodes[i];
+            let n = &self.net().nodes[i];
             if n.busy.compare_exchange(false, true, AcqRel, Relaxed).is_ok() {
                 if self.ready(s, n, n.done.load(Acquire)) {
                     return Some(i);
@@ -657,7 +936,7 @@ impl Engine {
     fn run<P: Platform>(&self, platform: &mut P, worker: usize, index: usize) {
         // SAFETY: as in `pick`.
         let s = unsafe { &*self.session.0.get() };
-        let n = &self.nodes[index];
+        let n = &self.net().nodes[index];
         self.current[worker].store(index as u32 + 1, Release);
         for _ in 0..BATCH {
             let q = n.done.load(Relaxed);
@@ -667,12 +946,16 @@ impl Engine {
             // SAFETY: this worker holds `busy`. No consumer reads the slot: all have finished block `q - DEPTH`.
             let (state, out) = unsafe { (&mut *n.state.0.get(), &mut *n.out[(q % DEPTH) as usize].0.get()) };
             self.block(platform, s, n, state, q, out);
-            if index == self.master && q >= s.discard {
+            let last = index == self.net().master;
+            if last && q >= s.discard {
                 // SAFETY: `ready` keeps `q` within RING blocks of what the sink has read.
                 let slot = unsafe { &mut *self.ring[((q - s.discard) % RING) as usize].0.get() };
                 slot.channels = out.channels;
             }
             n.done.store(q + 1, Release);
+            if last {
+                self.made.store(q + 1, Release);
+            }
             self.bump(platform);
         }
         self.current[worker].store(0, Release);
@@ -687,8 +970,9 @@ impl Engine {
         for (i, input) in n.inputs.iter().enumerate() {
             // SAFETY: `ready` checked that the input has finished block `q`; it does not write the slot
             // again until this node has finished `q`.
-            let frame = unsafe { &*self.nodes[input.node].out[(q % DEPTH) as usize].0.get() };
+            let frame = unsafe { &*self.net().nodes[input.node].out[(q % DEPTH) as usize].0.get() };
             let frame = state.delays[i].as_mut().map_or(frame, |d| d.run(frame));
+            let frame = state.ramps[i].as_mut().map_or(frame, |r| r.run(q as i64 * FRAMES as i64, frame));
             state.calls.push((0, frame));
         }
         match &n.kind {
@@ -709,8 +993,9 @@ impl Engine {
             }
             Kind::Mix(fader) => {
                 let fader = fader.as_ref();
-                let closed = fader.is_some_and(|f| self.closed[f.channel].load(Relaxed));
-                let sum = mix(s, &n.inputs, &state.calls, stream);
+                let closed = fader.is_some_and(|f| self.net().closed[f.channel].load(Relaxed));
+                let past = state.before.as_ref().filter(|b| q - b.block < FADE).map(|before| Past { before, at: (q - before.block) as i64 * FRAMES as i64 });
+                let sum = mix(s, &n.inputs, &state.calls, stream, past);
                 let mut sum = match sum {
                     Mixed::Silent => {
                         state.open = if closed { 0.0 } else { 1.0 };
@@ -718,7 +1003,7 @@ impl Engine {
                         return self.measure(fader, q, out);
                     }
                     Mixed::Same(frame) => {
-                        if fader.is_none_or(|f| f.neutral()) && !closed && state.open == 1.0 {
+                        if fader.is_none_or(|f| f.neutral()) && past.is_none() && !closed && state.open == 1.0 {
                             *out = Frame { channels: frame.channels, silent: false };
                             return self.measure(fader, q, out);
                         }
@@ -727,7 +1012,7 @@ impl Engine {
                     Mixed::Sum(sum) => sum,
                 };
                 if let Some(f) = fader {
-                    f.apply(s, stream, &mut sum);
+                    f.apply(s, stream, &mut sum, past);
                 }
                 let target = if closed { 0.0 } else { 1.0 };
                 if state.open != target || closed {
@@ -750,7 +1035,7 @@ impl Engine {
     }
 
     fn measure(&self, fader: Option<&Fader>, q: u32, out: &Frame) {
-        let Some(slots) = fader.and_then(|f| self.meter_slot(q, f.channel)) else { return };
+        let Some(slots) = fader.and_then(|f| self.net().meter_slot(q, f.channel)) else { return };
         for (slot, samples) in slots.iter().zip(&out.channels) {
             let peak = if out.silent { 0.0 } else { peak(samples) };
             slot.store(peak.to_bits(), Relaxed);
@@ -761,7 +1046,9 @@ impl Engine {
         let State { plugin, calls, started, wraps, asleep, .. } = state;
         let Some(i) = plugin else { return Ok(()) };
         let quiet = calls.iter().all(|(_, f)| unsafe { &**f }.silent);
-        let muted = |t: usize| self.muted[t].load(Relaxed);
+        let net = self.net();
+        // Notes that an edit has ended belong to no track.
+        let muted = |t: usize| net.muted.get(t).is_some_and(|m| m.load(Relaxed));
         let bus = out as *mut Frame;
         let mut rendered = false;
         let mut at = 0;
@@ -787,7 +1074,7 @@ impl Engine {
                     to = i.player.events(&i.score, span.project, end, &muted, &mut i.events);
                 }
                 for (lane, last) in &mut i.lanes {
-                    lane.points(&self.time, span.project, to, last, &mut i.points);
+                    lane.points(&net.time, span.project, to, last, &mut i.points);
                 }
                 // The lanes are in ID order, so equal offsets stay in that order.
                 if i.lanes.len() > 1 {
@@ -828,8 +1115,9 @@ impl Engine {
         const TEMPO: u32 = 1 << 3;
         const SIGNATURE: u32 = 1 << 4;
         const CYCLE: u32 = 1 << 5;
-        let m = self.time.musical(span.project);
-        let cycle = s.cycle.map(|(a, b)| (self.time.musical(a).beat, self.time.musical(b).beat));
+        let time = &self.net().time;
+        let m = time.musical(span.project);
+        let cycle = s.cycle.map(|(a, b)| (time.musical(a).beat, time.musical(b).beat));
         Context {
             size: 192,
             valid_flags: CONTINUOUS | MUSICAL | BAR | TEMPO | SIGNATURE | if cycle.is_some() { CYCLE } else { 0 },
@@ -890,20 +1178,20 @@ fn gains(s: &Session, stream: i64, curve: &Curve, f: impl Fn(f64) -> f64) -> [f6
 }
 
 /// Adds in f64, in the order of the inputs.
-fn mix<'a>(s: &Session, inputs: &[Input], frames: &[(u32, *const Frame)], stream: i64) -> Mixed<'a> {
+fn mix<'a>(s: &Session, inputs: &[Input], frames: &[(u32, *const Frame)], stream: i64, past: Option<Past>) -> Mixed<'a> {
     // SAFETY: the frames stay valid and unchanged while the caller computes this block.
-    let mut sounding = inputs.iter().zip(frames).map(|(i, f)| (i, unsafe { &*f.1 })).filter(|(_, f)| !f.silent);
+    let mut sounding = inputs.iter().zip(frames).enumerate().map(|(k, (i, f))| (i, unsafe { &*f.1 }, k)).filter(|(_, f, _)| !f.silent);
     let Some(first) = sounding.next() else { return Mixed::Silent };
     let mut rest = sounding.peekable();
-    if rest.peek().is_none() && matches!(first.0.gain, Gain::Constant(g) if g == 1.0) {
+    if rest.peek().is_none() && past.is_none() && matches!(first.0.gain, Gain::Constant(g) if g == 1.0) {
         return Mixed::Same(first.1);
     }
     let mut sum = [[0.0; FRAMES]; 2];
-    for (input, frame) in core::iter::once(first).chain(rest) {
-        let g = match &input.gain {
-            Gain::Constant(g) => [*g; FRAMES],
-            Gain::Curve(c) => gains(s, stream, c, from_db),
-        };
+    for (input, frame, k) in core::iter::once(first).chain(rest) {
+        let mut g = input.gain.over(s, stream);
+        if let Some((past, old)) = past.and_then(|p| Some((p, p.before.gains[k].as_ref()?))) {
+            past.blend(s, stream, &mut g, |p| old.at(p));
+        }
         for (o, x) in sum.iter_mut().zip(&frame.channels) {
             for i in 0..FRAMES {
                 o[i] += x[i] as f64 * g[i];
@@ -913,33 +1201,57 @@ fn mix<'a>(s: &Session, inputs: &[Input], frames: &[(u32, *const Frame)], stream
     Mixed::Sum(sum)
 }
 
+impl Gain {
+    fn over(&self, s: &Session, stream: i64) -> [f64; FRAMES] {
+        match self {
+            Self::Constant(g) => [*g; FRAMES],
+            Self::Curve(c) => gains(s, stream, c, from_db),
+        }
+    }
+    fn at(&self, p: i64) -> f64 {
+        match self {
+            Self::Constant(g) => *g,
+            Self::Curve(c) => from_db(c.eval(p)),
+        }
+    }
+}
+
 impl Fader {
     fn neutral(&self) -> bool {
         matches!(self.gain, Gain::Constant(g) if g == 1.0) && self.width.constant() == Some(1.0) && self.balance.constant() == Some(0.0)
     }
 
     /// Gain, width, then balance (spec §46.1, §4).
-    fn apply(&self, s: &Session, stream: i64, sum: &mut Sum) {
+    fn apply(&self, s: &Session, stream: i64, sum: &mut Sum, past: Option<Past>) {
         let [l, r] = sum;
-        if self.width.constant() != Some(1.0) {
-            let w = gains(s, stream, &self.width, |w| w.clamp(0.0, 2.0));
+        let past = past.and_then(|p| Some((p, p.before.fader.as_ref()?)));
+        if self.width.constant() != Some(1.0) || past.is_some() {
+            let mut w = gains(s, stream, &self.width, |w| w.clamp(0.0, 2.0));
+            if let Some((past, old)) = past {
+                past.blend(s, stream, &mut w, |p| old.width.eval(p).clamp(0.0, 2.0));
+            }
             for i in 0..FRAMES {
                 let (m, d) = ((l[i] + r[i]) * 0.5, (l[i] - r[i]) * 0.5 * w[i]);
                 (l[i], r[i]) = (m + d, m - d);
             }
         }
-        if self.balance.constant() != Some(0.0) {
-            let b = gains(s, stream, &self.balance, |b| b.clamp(-1.0, 1.0));
+        if self.balance.constant() != Some(0.0) || past.is_some() {
+            let mut b = gains(s, stream, &self.balance, |b| b.clamp(-1.0, 1.0));
+            if let Some((past, old)) = past {
+                past.blend(s, stream, &mut b, |p| old.balance.eval(p).clamp(-1.0, 1.0));
+            }
             for i in 0..FRAMES {
                 l[i] *= 1.0 - b[i].max(0.0);
                 r[i] *= 1.0 + b[i].min(0.0);
             }
         }
-        let g = match &self.gain {
-            Gain::Constant(g) if *g == 1.0 => return,
-            Gain::Constant(g) => [*g; FRAMES],
-            Gain::Curve(c) => gains(s, stream, c, from_db),
-        };
+        if past.is_none() && matches!(self.gain, Gain::Constant(g) if g == 1.0) {
+            return;
+        }
+        let mut g = self.gain.over(s, stream);
+        if let Some((past, old)) = past {
+            past.blend(s, stream, &mut g, |p| old.gain.at(p));
+        }
         for i in 0..FRAMES {
             l[i] *= g[i];
             r[i] *= g[i];

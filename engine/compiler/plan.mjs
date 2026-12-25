@@ -113,9 +113,10 @@ export async function buildPlan(song, { load, choose }) {
     channels: [], master: -1, edges: [], plugins: [], tracks: [],
   };
   const sources = [], loaded = [], channels = [], tracks = [], errors = [], warnings = [];
-  const add = async (module, more, { preset, params = {} } = {}) => {
+  /** `id` stays the same when other parts of the song are edited. */
+  const add = async (id, module, more, { preset, params = {} } = {}) => {
     const { descriptor, ...source } = await load(module);
-    sources.push({ ...source, preset, params });
+    sources.push({ id, ...source, preset, params });
     loaded.push(descriptor);
     plan.plugins.push(more);
     return sources.length - 1;
@@ -166,11 +167,11 @@ export async function buildPlan(song, { load, choose }) {
   /** Effects of a node, in order. Structure that the compiler reports as effects is left out. */
   const effectsOf = (node) => (node.effects ?? []).flatMap((e) => (e.name === "effects" ? e.children : [e])).filter((e) => !["stereo", "automation", "modulation"].includes(short(e.name)));
   const keyed = [];
-  const effect = async (where, fx) => {
-    const own = fx.kind === "plugin" && fx.module, name = short(fx.name), id = EFFECTS[name];
-    if (!own && !id) { errors.push(`${where}: there is no effect ${fx.name}`); return null; }
+  const effect = async (where, fx, nth) => {
+    const own = fx.kind === "plugin" && fx.module, name = short(fx.name), builtin = EFFECTS[name];
+    if (!own && !builtin) { errors.push(`${where}: there is no effect ${fx.name}`); return null; }
     const { preset, ...props } = fx.props;
-    const index = await add(own || `builtin:soraoto/${id}`, {}, { preset: preset && String(preset.value) });
+    const index = await add(`${where}/${name}#${nth}`, own || `builtin:soraoto/${builtin}`, {}, { preset: preset && String(preset.value) });
     if (!own) lower(name, fx, props, (source) => keyed.push([where, source, index]), (message) => errors.push(`${where}: ${message}`));
     for (const [path, prop] of Object.entries(props)) set(where, index, path, prop);
     return index;
@@ -181,7 +182,7 @@ export async function buildPlan(song, { load, choose }) {
   const instrument = async (node, more, drums = false) => {
     const d = node.instrument;
     const { module, preset, params } = d?.module && !drums ? { module: d.module, preset: d.params.preset?.value, params: d.params } : choose(node.owner, drums);
-    const index = await add(module, more, { preset });
+    const index = await add(`${node.id}/${drums ? "drums" : "instrument"}`, module, more, { preset });
     for (const [path, prop] of Object.entries(params ?? {})) if (path !== "preset") set(node.id, index, path, prop);
     return index;
   };
@@ -214,13 +215,13 @@ export async function buildPlan(song, { load, choose }) {
     // Expression belongs to the performance, so it comes before the effects.
     const expression = take("expression");
     if (expression) {
-      const gain = await add("builtin:soraoto/gain", {});
+      const gain = await add(`${node.id}/expression`, "builtin:soraoto/gain", {});
       automate(gain, "gain", { curves: [curve(expression, (p) => clamp(decibels(p.value), -96, 0), { before: 0 })] });
       c.inserts.push(gain);
     }
     const effects = [];
     for (const fx of effectsOf(node)) {
-      const index = await effect(where, fx);
+      const index = await effect(where, fx, effects.filter(([name]) => name === short(fx.name)).length);
       if (index !== null) { c.inserts.push(index); effects.push([short(fx.name), index]); }
     }
 

@@ -199,7 +199,7 @@ fn steps(keys: &[(f64, f64)]) -> Curve {
     Curve(keys.iter().map(|&(beat, value)| Key { beat, value, shape: Shape::Step }).collect())
 }
 fn pedal(curves: Vec<Curve>) -> Param {
-    Param { id: 5, min: 0.0, max: 1.0, scale: Scale::Linear, curves, lfo: None }
+    Param { id: 5, min: 0.0, max: 1.0, scale: Scale::Linear, curves, lfo: None, from: None, step: false }
 }
 
 impl Song {
@@ -567,4 +567,185 @@ fn invalid_plans_are_rejected() {
     ] {
         assert!(matches!(check(bad), Some(Error::Plan(_))));
     }
+}
+
+// Edits while playing.
+
+/// A constant, so that every jump of a gain is heard.
+struct Level(f32);
+impl Processor for Level {
+    fn frame(&mut self, _: [[f32; 2]; 2]) -> [f32; 2] {
+        [self.0; 2]
+    }
+    fn reset(&mut self) {}
+}
+/// Multiplies by its parameter, which starts at 1.
+struct Factor(f64);
+impl Processor for Factor {
+    fn param(&mut self, value: f64) {
+        self.0 = value;
+    }
+    fn frame(&mut self, [x, _]: [[f32; 2]; 2]) -> [f32; 2] {
+        x.map(|x| x * self.0 as f32)
+    }
+    fn reset(&mut self) {}
+}
+
+fn wait(done: impl Fn() -> bool) {
+    let started = std::time::Instant::now();
+    while !done() {
+        assert!(started.elapsed() < Duration::from_secs(10), "stalled");
+        std::thread::yield_now();
+    }
+}
+
+/// Plays `old` for `at` blocks, then changes to `new` while the sound goes on.
+fn edit(old: &Song, new: &Song, reuse: &[Option<usize>], workers: usize, cycle: Option<(i64, i64)>, at: u32, blocks: u32) -> (Pcm, Host) {
+    let (engine, mut host) = old.engine(workers);
+    let work = |host: &mut Host, f: &mut dyn FnMut(&mut Host)| {
+        std::thread::scope(|scope| {
+            for w in 0..workers {
+                let (engine, mut host) = (&engine, host.clone());
+                scope.spawn(move || engine.work(&mut host, w));
+            }
+            let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(host)));
+            engine.stop(host);
+            out.unwrap_or_else(|e| std::panic::resume_unwind(e));
+        })
+    };
+    let (mut out, mut next) = (vec![], None);
+    let fresh = (new.make)();
+    let infos: Vec<_> = fresh.iter().map(|p| PluginInfo { latency: p.latency(), isolated: true }).collect();
+    work(&mut host, &mut |host| {
+        engine.start(host, 0, cycle, blocks).unwrap();
+        out = pull(&engine, host, at);
+        let song = Prepared::new(new.plan.clone(), RATE).unwrap();
+        assert!(reuse.iter().enumerate().all(|(i, o)| o.is_none_or(|o| engine.fits(o, &song, i))));
+        let n = engine.prepare(song, &infos, reuse).unwrap();
+        engine.park(host);
+        wait(|| engine.parked());
+        assert!(engine.cut(host, &n));
+        // The cut may lie behind the look-ahead, so the sound has to go on.
+        while !engine.reached() {
+            out.extend(pull(&engine, host, 1));
+        }
+        next = Some(n);
+    });
+    let mut boxes: Vec<_> = Arc::into_inner(host.plugins).unwrap().into_iter().map(Some).collect();
+    let plugins = fresh.into_iter().zip(reuse).map(|(p, o)| o.map_or(Mutex::new(p), |o| boxes[o].take().unwrap()));
+    host = Host { plugins: Arc::new(plugins.collect()), signal: Default::default(), log: host.log };
+    engine.swap(next.unwrap(), 2 * blocks as i64 * FRAMES as i64);
+    work(&mut host, &mut |host| out.extend(pull(&engine, host, blocks - (out.len() / FRAMES) as u32)));
+    assert_eq!(engine.status().faults, 0);
+    (out, host)
+}
+fn all_kept(song: &Song) -> Vec<Option<usize>> {
+    (0..song.plan.plugins.len()).map(Some).collect()
+}
+/// Largest step between neighbouring samples.
+fn step(p: &[[f32; 2]]) -> f32 {
+    p.windows(2).map(|w| (w[1][0] - w[0][0]).abs().max((w[1][1] - w[0][1]).abs())).fold(0.0, f32::max)
+}
+
+#[test]
+fn an_edit_without_a_change_is_not_heard() {
+    let song = large();
+    for (workers, cycle) in [(1, None), (4, None), (4, Some((30_000, 77_777)))] {
+        for at in [1, 333] {
+            let (out, _) = edit(&song, &song, &all_kept(&song), workers, cycle, at, 1200);
+            assert!(bits(&out) == bits(&song.render(1, 0, cycle, 1200)), "{workers} workers, block {at}");
+        }
+    }
+}
+
+#[test]
+fn edited_notes_are_played_and_the_rest_goes_on() {
+    let (old, mut new) = (large(), large());
+    // Everything after beat 3 is two semitones higher on one track. The edit is made at beat 1.
+    new.plan.tracks[2].notes.iter_mut().filter(|n| n.beat > 3.0).for_each(|n| n.pitch += 2.0);
+    let (out, _) = edit(&old, &new, &all_kept(&old), 3, None, 190, 1400);
+    let expected = new.render(1, 0, None, 1400);
+    assert!(bits(&out) == bits(&expected) && bits(&out) != bits(&old.render(1, 0, None, 1400)));
+}
+
+/// Two constants with an insert each, into the master.
+fn levels(make: impl Fn() -> Vec<Box<dyn Processor>> + 'static) -> Song {
+    let channels = vec![channel("a", Some(0), &[2]), channel("b", Some(1), &[3]), channel("master", None, &[])];
+    Song::new(channels, vec![edge("a", 0, 2), edge("b", 1, 2)], vec![], make)
+}
+fn plain() -> Vec<Box<dyn Processor>> {
+    vec![Box::new(Level(0.2)), Box::new(Level(0.1)), Box::new(Factor(1.0)), Box::new(Factor(1.0))]
+}
+
+#[test]
+fn edits_of_the_mix_do_not_click() {
+    let old = levels(plain);
+    let kept = all_kept(&old);
+    let end = |p: &Pcm| p.last().unwrap()[0];
+    // Steps of a straight line over 1024 samples.
+    let within = |name: &str, p: &Pcm, expected: f32, held: f32| {
+        assert!((end(p) - expected).abs() < 1e-5, "{name}: ends at {}", end(p));
+        assert!((p[0][0] - 0.3).abs() < 1e-6 && step(p) < 0.32 / 1024.0 * held, "{name}: step {}", step(p));
+    };
+    let smooth = |name: &str, p: &Pcm, expected: f32| within(name, p, expected, 1.0);
+    let run = |new: &Song, reuse: &[Option<usize>]| edit(&old, new, reuse, 2, None, 40, 400).0;
+
+    let mut new = levels(plain);
+    new.plan.channels[0].gain = Curve::constant(-200.0);
+    new.plan.edges[1].gain = Curve::constant(20.0 * 0.5f64.log10());
+    smooth("fader and send", &run(&new, &kept), 0.05);
+
+    let mut new = levels(plain);
+    new.plan.plugins[2].params = vec![Param { from: Some(1.0), ..pedal(vec![Curve::constant(0.25)]) }];
+    // This plugin does not interpolate between the points, which are 32 samples apart.
+    within("parameter", &run(&new, &kept), 0.15, 32.0);
+
+    let mut new = levels(plain);
+    new.plan.edges.remove(1);
+    smooth("removed route", &run(&new, &kept), 0.2);
+
+    let new = levels(|| vec![Box::new(Level(0.2)), Box::new(Level(0.1)), Box::new(Factor(0.5)), Box::new(Factor(1.0))]);
+    smooth("replaced effect", &run(&new, &[Some(0), Some(1), None, Some(3)]), 0.2);
+
+    // The new effect has latency, so the other path gets a delay.
+    let new = levels(|| vec![Box::new(Level(0.2)), Box::new(Level(0.1)), Echo::new(300, 10, 0.0), Box::new(Factor(1.0))]);
+    smooth("latency", &run(&new, &[Some(0), Some(1), None, Some(3)]), 0.3);
+
+    let mut new = Song::new(vec![channel("b", Some(0), &[1]), channel("c", Some(2), &[]), channel("master", None, &[])], vec![edge("b", 0, 2), edge("c", 1, 2)], vec![], || {
+        vec![Box::new(Level(0.1)), Box::new(Factor(1.0)), Box::new(Level(0.25))]
+    });
+    smooth("a track for another", &run(&new, &[Some(1), Some(3), None]), 0.35);
+    new.plan.channels[0].inserts.clear();
+    new.plan.channels[1].inserts.push(1);
+    // Its input and its output fade at once.
+    within("a moved effect", &run(&new, &[Some(1), Some(3), None]), 0.35, 2.0);
+}
+
+#[test]
+fn held_notes_survive_an_edit() {
+    let song = |notes: Vec<Note>, bpm: f64| {
+        let mut s = piano(vec![track("a", 0, notes)], vec![]);
+        s.plan.plugins[0].merge = false;
+        s.plan.tempo[0].bpm = bpm;
+        s.plan.tempo[0].end_bpm = bpm;
+        s
+    };
+    // The edit is made at 100 blocks, about beat 0.5, and takes effect some blocks later.
+    let old = song(vec![note(0.0, 4.0, 60.0, 1.0), note(0.0, 4.0, 64.0, 1.0), note(6.0, 1.0, 67.0, 1.0)], 120.0);
+    let play = |new: &Song| {
+        let (out, host) = edit(&old, new, &all_kept(new), 2, None, 100, 2800);
+        assert!(step(&out) < 0.1);
+        let log = host.log.lock().unwrap().iter().filter(|e| e.0 < 3).map(|e| (e.0, e.1)).collect::<Vec<_>>();
+        log
+    };
+    // One note gets shorter, one is removed, one that would have begun before is added, one moves.
+    let log = play(&song(vec![note(0.0, 2.0, 60.0, 1.0), note(0.1, 5.0, 72.0, 1.0), note(3.0, 1.0, 67.0, 1.0)], 120.0));
+    let removed = log[2].1;
+    assert!(removed > 12_800 && removed < 30_000 && removed % 128 == 0, "{log:?}");
+    assert_eq!(log, [(1, 0), (1, 0), (2, removed), (2, 48_000), (1, 72_000), (2, 96_000)]);
+    // Half the tempo: the beat stays and the rest takes twice as long.
+    let log = play(&song(old.plan.tracks[0].notes.clone(), 60.0));
+    let cut = 192_000 - log[2].1;
+    assert!(cut > 12_800 && cut < 30_000 && cut % 128 == 0, "{log:?}");
+    assert_eq!(log, [(1, 0), (1, 0), (2, 192_000 - cut), (2, 192_000 - cut), (1, 288_000 - cut), (2, 336_000 - cut)]);
 }

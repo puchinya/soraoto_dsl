@@ -70,6 +70,7 @@ const state={
   ir:null,audio:null,song:null,beat:null,muted:new Set(),solo:new Set(),
   raf:0,underruns:0,faults:0,uiMode:"idle",dirty:true,compileValid:false,runtimeReady:false,cannotPlay:null,
   meterHold:new Map(),lastUiPaint:0,lastMeterPaint:0,
+  editTimer:0,applying:false,
   audioKeepAlive:null,debugLines:[],loadSerial:0,playSerial:0
 };
 let serverSongs=[];
@@ -97,7 +98,7 @@ function syncUi(){
   appRoot.setAttribute("aria-busy",busy?"true":"false");
   busyOverlay.setAttribute("aria-hidden",busy?"false":"true");
 
-  ui.compile.disabled=busy||playing;
+  ui.compile.disabled=busy;
   ui.play.disabled=busy||playing||!state.runtimeReady;
   ui.stop.disabled=!playing;
   ui.load.disabled=busy||playing;
@@ -108,7 +109,7 @@ function syncUi(){
   ui.renderOpus.disabled=busy||playing||!state.runtimeReady;
   ui.tempo.disabled=busy||playing;
   ui.sample.disabled=busy||playing;
-  editor.disabled=busy||playing;
+  editor.disabled=busy;
   tracksEl.querySelectorAll("button").forEach(b=>b.disabled=busy);
 
   transportState.textContent=
@@ -348,7 +349,7 @@ async function play(){
     if(s.underruns>state.underruns){state.underruns=s.underruns;debugEvent("audio.underrun",{total:s.underruns});}
     if(s.faults>state.faults){state.faults=s.faults;debugEvent("plugin.fault",{plugin:s.faulty,total:s.faults});status.className="status error";status.textContent=`${s.faulty} failed`;}
     if(s.broken){
-      releaseSong().finally(()=>stopPlayback(false)).then(()=>{status.className="status error";status.textContent=`${s.faulty} stopped the engine`;});
+      releaseSong().finally(()=>stopPlayback(false)).then(()=>{status.className="status error";status.textContent=`${s.faulty||"An edit"} stopped the engine`;});
       return;
     }
     if(s.tail)transportState.textContent="Tail";
@@ -378,6 +379,10 @@ function showWarnings(list){
 function compileNow(){
   localStorage.setItem("soraotoDSL.source",editor.value);
   const ir=SoraotoCompiler.compile(editor.value);
+  showSong(ir);
+  return ir;
+}
+function showSong(ir){
   state.ir=ir;state.dirty=false;
   state.compileValid=!(ir.diagnostics||[]).some(d=>d.kind==="error");
   el("tempoInput").value=String(Math.round(ir.tempo||120));
@@ -392,7 +397,41 @@ function compileNow(){
     ?`${ec} error(s), ${wc} warning(s)`
     :`Compiled v${SoraotoCompiler.version}: ${ir.events?.length||0} events · ${ir.tracks?.length||0} tracks · ${ir.harmonies?.length||0} harmony · ${ir.structure?.length||0} sections · ${graphNodes} graph nodes${wc?` · ${wc} warnings`:""}`;
   syncUi();
-  return ir;
+}
+
+/** Lets the playing song go on with what the editor holds. With an error, the last version plays on. */
+async function applyEdit(){
+  clearTimeout(state.editTimer);state.editTimer=0;
+  // The edit that is being applied looks at the editor again when it is done.
+  if(state.uiMode!=="playing"||state.applying)return;
+  const song=state.song,source=editor.value;
+  const refuse=(message)=>{status.className="status error";status.textContent=`${message} · the last version keeps playing`;};
+  localStorage.setItem("soraotoDSL.source",source);
+  state.applying=true;
+  try{
+    if(source===song.source){
+      renderDiagnostics(state.ir.diagnostics||[]);showWarnings(song.warnings);
+      status.className="status ok";status.textContent=`Playing · ${state.ir.title||"soraotoDSL"}`;
+      return;
+    }
+    const ir=SoraotoCompiler.compile(source),failed=(ir.diagnostics||[]).filter(d=>d.kind==="error").length;
+    if(failed){renderDiagnostics(ir.diagnostics);refuse(`${failed} error(s)`);return;}
+    const started=performance.now();
+    await song.update(ir);
+    song.source=source;
+    debugEvent("edit.apply",{ms:Math.round(performance.now()-started)});
+    if(state.song!==song)return;
+    showSong(ir);
+    showWarnings(song.warnings);
+    if(state.uiMode==="playing")status.textContent=`Playing · ${ir.title||"soraotoDSL"} · edit applied`;
+  }catch(e){
+    debugEvent("edit.failed",{message:e.message});
+    errors.textContent=`ERROR: ${e.message}`;
+    if(state.uiMode==="playing")refuse("Edit not applied");
+  }finally{
+    state.applying=false;
+    if(state.uiMode==="playing"&&editor.value!==source&&!state.editTimer)applyEdit();
+  }
 }
 
 async function compileUi(){
@@ -545,7 +584,7 @@ async function renderCurrent(format="wav"){
   }
 }
 
-ui.compile.onclick=()=>compileUi();
+ui.compile.onclick=()=>state.uiMode==="playing"?applyEdit():compileUi();
 ui.play.onclick=()=>play();
 ui.stop.onclick=()=>{if(state.uiMode==="playing")stopPlayback().catch(e=>{status.className="status error";status.textContent=`Stop failed: ${e.message||e}`;setUiMode("idle");});};
 ui.load.onclick=loadSelectedServerSong;
@@ -568,12 +607,14 @@ setMobileView("mixer");
 
 window.addEventListener("resize",drawTimeline);
 
+/** Applies the edit after a short pause in typing. */
+function scheduleEdit(){clearTimeout(state.editTimer);state.editTimer=setTimeout(applyEdit,400);}
 editor.addEventListener("input",()=>{
   state.dirty=true;state.compileValid=false;
   if(state.uiMode==="idle"){
     status.className="status";
     status.textContent="Edited · Compile or Play to apply changes";
-  }
+  }else if(state.uiMode==="playing")scheduleEdit();
 });
 editor.addEventListener("keydown",e=>{
   if(e.key==="Tab"&&!editor.disabled){
@@ -581,10 +622,11 @@ editor.addEventListener("keydown",e=>{
     const a=editor.selectionStart,b=editor.selectionEnd;
     editor.setRangeText("  ",a,b,"end");
     state.dirty=true;
+    if(state.uiMode==="playing")scheduleEdit();
   }
   if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){
     e.preventDefault();
-    if(state.uiMode==="idle")play();
+    if(state.uiMode==="idle")play();else applyEdit();
   }
 });
 

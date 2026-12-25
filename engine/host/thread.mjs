@@ -18,57 +18,65 @@ export function dylink(module) {
 }
 
 /**
- * setup: { modules, memory, stack, plugins: [{ module, memory: Memory | null, base, stack } | null] }
- * null stands for an effect that is linked into the engine.
+ * setup: { modules, memory, stack, stackSize, units }
+ * A unit is a plugin module on the memory of the engine, or one isolated plugin with its own memory:
+ * { key, module, memory: Memory | null, base, stack, at }. `at` is its first entry in the engine's table.
  * `stack` is the address of the first stack; each thread has its own `stackSize` bytes.
  */
 export function instantiate(setup, thread) {
   const top = (first) => first + (thread + 1) * setup.stackSize;
   const engine = new WebAssembly.Instance(setup.modules.engine, { env: { memory: setup.memory } }).exports;
   engine.__stack_pointer.value = top(setup.stack);
-  const table = engine.__indirect_function_table;
-  const add = (f) => { const i = table.grow(1); table.set(i, f); return i; };
-  const loaded = new Map();
-  const plugins = setup.plugins.map((p) => {
-    if (!p) return null;
-    const own = p.memory !== null;
-    let instance = own ? undefined : loaded.get(p.module);
-    if (!instance) {
-      const functions = own ? new WebAssembly.Table({ element: "anyfunc", initial: 1 }) : table;
-      const { table: entries } = dylink(p.module);
-      const sp = own ? global(top(p.stack), true) : engine.__stack_pointer;
-      const env = { memory: own ? p.memory : setup.memory, __indirect_function_table: functions, __memory_base: global(p.base), __table_base: global(functions.grow(entries)), __stack_pointer: sp };
-      const exports = new WebAssembly.Instance(p.module, { env }).exports;
-      exports.__wasm_apply_data_relocs?.();
-      exports.__wasm_call_ctors?.();
-      const relay = own && new WebAssembly.Instance(setup.modules.relay, { env: { memory: p.memory }, engine: { engine_store8: engine.engine_store8 } }).exports;
-      const f = (name) => add(exports[`soraoto_plugin_${name}`]);
-      instance = {
-        exports, sp,
-        functions: [f("process"), f("stop_processing"), f("reset"), f("start_processing"), own ? add(relay.relay_store8) : 0, own ? add(relay.relay_pull) : 0],
-      };
-      if (!own) loaded.set(p.module, instance);
+  const table = engine.__indirect_function_table, units = new Map();
+  const set = (i, f) => { if (i >= table.length) table.grow(i + 1 - table.length); table.set(i, f); };
+  const add = ({ key, module, memory, base, stack, at }) => {
+    const own = memory !== null, { table: entries } = dylink(module);
+    const functions = own ? new WebAssembly.Table({ element: "anyfunc", initial: 1 + entries }) : table, first = own ? at : at + entries;
+    if (first + FUNCTIONS > table.length) table.grow(first + FUNCTIONS - table.length);
+    const sp = own ? global(top(stack), true) : engine.__stack_pointer;
+    const env = { memory: own ? memory : setup.memory, __indirect_function_table: functions, __memory_base: global(base), __table_base: global(own ? 1 : at), __stack_pointer: sp };
+    const exports = new WebAssembly.Instance(module, { env }).exports;
+    exports.__wasm_apply_data_relocs?.();
+    exports.__wasm_call_ctors?.();
+    ["process", "stop_processing", "reset", "start_processing"].forEach((name, i) => set(first + i, exports[`soraoto_plugin_${name}`]));
+    if (own) {
+      const relay = new WebAssembly.Instance(setup.modules.relay, { env: { memory }, engine: { engine_store8: engine.engine_store8 } }).exports;
+      set(first + 4, relay.relay_store8);
+      set(first + 5, relay.relay_pull);
     }
-    return instance;
-  });
+    units.set(key, { exports, at: first, stack: own ? { sp, top: top(stack) } : null, functions: [0, 1, 2, 3, 4, 5].map((i) => (i < 4 || own ? first + i : 0)) });
+  };
+  /** Lets go of an isolated plugin and its memory. */
+  const remove = (key) => {
+    for (let i = 0; i < FUNCTIONS; i++) table.set(units.get(key).at + i, null);
+    units.delete(key);
+  };
   const reset = () => {
     engine.__stack_pointer.value = top(setup.stack);
-    setup.plugins.forEach((p, i) => { if (p?.memory) plugins[i].sp.value = top(p.stack); });
+    for (const { stack } of units.values()) if (stack) stack.sp.value = stack.top;
   };
-  return { engine, plugins, reset };
+  setup.units.forEach(add);
+  return { engine, units, add, remove, reset };
 }
+/** Entries of a unit in the engine's table, besides those of a shared module itself. */
+export const FUNCTIONS = 6;
 
-/** Body of a worker thread. Returns when the engine stops. JavaScript runs again only after a trap. */
-export function work({ setup, engine: pointer, worker }, started) {
-  const { engine, reset } = instantiate(setup, worker);
-  started();
-  const traps = [];
-  for (;;) {
-    try { engine.engine_work(pointer, worker); return traps; }
-    catch (e) {
-      traps.push(String(e?.message ?? e));
-      reset();
-      if (!engine.engine_recover(pointer, worker)) return traps;
-    }
-  }
+/** Body of a worker thread. Each message `{ add, remove }` changes the plugins and lets it work again. */
+export function enter({ setup, engine: pointer, worker }) {
+  const thread = instantiate(setup, worker), { engine } = thread;
+  return {
+    change({ add, remove }) { remove.forEach(thread.remove); add.forEach(thread.add); },
+    /** Returns when the engine stops. JavaScript runs again only after a trap. */
+    work() {
+      const traps = [];
+      for (;;) {
+        try { engine.engine_work(pointer, worker); return traps; }
+        catch (e) {
+          traps.push(String(e?.message ?? e));
+          thread.reset();
+          if (!engine.engine_recover(pointer, worker)) return traps;
+        }
+      }
+    },
+  };
 }
