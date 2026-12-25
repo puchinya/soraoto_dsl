@@ -416,7 +416,7 @@ project {
     instrument { SuperSynth {
       preset: pluck_bass
     } }
-    gain: 8.9db
+    gain: 4.9db
     Intro {
       notes {
         @4: !mf:
