@@ -2,10 +2,6 @@
 use crate::{lerp, resonator::damping, sine, soften, Play, State, Tuning};
 use soraoto_dsp::{math, rng::Noise, simd::F32x4};
 
-fn exp2(x: f32) -> f32 {
-    if cfg!(feature = "reference") { math::exp2_cubic(x) } else { math::exp2(x) }
-}
-
 #[derive(Copy, Clone)]
 pub struct Tine {
     rate: f32,
@@ -107,7 +103,7 @@ impl Vocal {
         let vowel = (self.vowel + (play.timbre - 0.5) * 0.3 + play.formant * 0.28).clamp(0.0, 1.0);
         // From an open vowel to a closed one.
         let (from, to) = (F32x4::new([730.0, 1090.0, 2440.0, 3400.0]), F32x4::new([270.0, 2290.0, 3010.0, 3700.0]));
-        let hz = (from + (to - from) * F32x4::splat(vowel)) * F32x4::splat(exp2(self.shift + play.formant * 0.45));
+        let hz = (from + (to - from) * F32x4::splat(vowel)) * F32x4::splat(math::exp2(self.shift + play.formant * 0.45));
         let [a, b, c, d] = s.tone.next(source, &Tuning::new(hz, self.damping, self.rate));
         let [nasal, chest, ..] = s.body.next(source, &Tuning::new(F32x4::new([lerp(240.0, 315.0, vowel), self.chest_hz, 0.0, 0.0]), self.widths, self.rate));
         let l = self.levels;

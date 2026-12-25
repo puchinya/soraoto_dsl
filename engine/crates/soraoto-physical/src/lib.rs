@@ -8,7 +8,7 @@ mod resonator;
 mod sustained;
 mod vocal;
 
-pub use pluck::{Pluck, Position, Tuned};
+pub use pluck::{Pluck, Position};
 pub use resonator::{Bank, Tuning};
 pub use sustained::{Bowed, Brass, Flute, Reed};
 pub use vocal::{Tine, Vocal};
@@ -144,7 +144,6 @@ mod tests {
 
     /// Soft and low notes sound as well, soon, and alike at every rate.
     #[test]
-    #[cfg(not(feature = "reference"))]
     fn a_reed_speaks_at_every_pitch_and_velocity() {
         for rate in [44100.0, 96000.0] {
             for aperture in [0.35, 0.48, 1.0] {
@@ -174,7 +173,7 @@ mod tests {
             for bent in [1.0, 1.1, 0.8] {
                 let mut line = vec![0.0; Pluck::len(RATE)];
                 let (mut s, mut noise) = (State::silent(), Noise(3));
-                let mut at = string.pluck(&mut line, hz, 0.8, Tuned::Exactly, &mut noise);
+                let mut at = string.pluck(&mut line, hz, 0.8, &mut noise);
                 let x: Vec<_> = (0..96000).map(|_| string.next(&mut s, &mut line, &mut at, &Play { hz: hz * bent, ..PLAY })).collect();
                 let x = &x[24000..];
                 // The strongest of the frequencies around the wanted one, in steps of a cent.
@@ -192,7 +191,7 @@ mod tests {
                 let run = |before: f32| {
                     let mut line = vec![before; Pluck::len(RATE)];
                     let (mut s, mut noise) = (State::silent(), Noise(3));
-                    let mut at = string.pluck(&mut line, hz, 0.8, Tuned::Exactly, &mut noise);
+                    let mut at = string.pluck(&mut line, hz, 0.8, &mut noise);
                     (0..20000).map(|_| string.next(&mut s, &mut line, &mut at, &Play { hz: hz * bent, ..PLAY })).collect::<Vec<_>>()
                 };
                 assert!(run(0.0) == run(9.0), "{hz} {bent}");

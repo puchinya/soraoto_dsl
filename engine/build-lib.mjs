@@ -14,13 +14,13 @@ export const flags = {
   host: (maxMemory) => [...common, ...link(`--max-memory=${maxMemory}`, "--export-table", "--growable-table", "--export=__stack_pointer", "-zstack-size=65536")],
 };
 
-/** Builds crates and copies `<crate>.wasm` to build/<out>/, without the `soraoto-` prefix. `features` get a name of their own. */
-export async function cargo({ name, out, flags, crates, std = "core", features }) {
+/** Builds crates and copies `<crate>.wasm` to build/<out>/, without the `soraoto-` prefix. */
+export async function cargo({ name, out, flags, crates, std = "core" }) {
   const dir = path.resolve(engine, "..", "build", out), target = path.join(dir, `target-${name}`);
   await mkdir(dir, { recursive: true });
-  const args = ["build", "--release", "--target", "wasm32-unknown-unknown", `-Zbuild-std=${std}`, ...crates.flatMap((c) => ["-p", c]), ...(features ? ["--features", features] : [])];
+  const args = ["build", "--release", "--target", "wasm32-unknown-unknown", `-Zbuild-std=${std}`, ...crates.flatMap((c) => ["-p", c])];
   const env = { ...process.env, CARGO_TARGET_DIR: target, CARGO_ENCODED_RUSTFLAGS: flags.join("\x1f") };
   const code = await new Promise((resolve, reject) => spawn("cargo", args, { cwd: engine, stdio: "inherit", env }).on("error", reject).on("exit", resolve));
   if (code) throw new Error(`${name} build failed (${code})`);
-  for (const c of crates) await copyFile(path.join(target, "wasm32-unknown-unknown", "release", `${c.replaceAll("-", "_")}.wasm`), path.join(dir, `${c.replace(/^soraoto-(example-|gate-)?/, "")}${features ? `-${features}` : ""}.wasm`));
+  for (const c of crates) await copyFile(path.join(target, "wasm32-unknown-unknown", "release", `${c.replaceAll("-", "_")}.wasm`), path.join(dir, `${c.replace(/^soraoto-(example-|gate-)?/, "")}.wasm`));
 }

@@ -24,8 +24,6 @@
 | `src/js/wav-export.js`、`src/js/opus-export.js` | 描画した音の符号化と保存 |
 | `scripts/files.mjs` | 配るWASMの一覧と、応答のヘッダー。開発用サーバーとビルドが共有する |
 
-`src/js/`の`audio-graph.js`、`instrument-library.js`、`plugin-*.js`と`src/worklets/`は、旧エンジンのファイルである。ページは読み込まない。C版プラグインの試験が読むため、C版と一緒に消す。
-
 ## 再生の状態
 
 画面が示す状態は、停止、準備中、再生中、描画/書き出し中のどれか1つである。再生の操作によって、2つの曲が同時に動いてはならない。

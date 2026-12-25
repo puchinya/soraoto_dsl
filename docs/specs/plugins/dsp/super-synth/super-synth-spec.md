@@ -15,30 +15,27 @@ SuperSynth固有の動作を定める。Pluginの識別、ライフサイクル�
 
 - Plugin IDは`net.puchinya.soraotodsl.super-synth`、表示名は`SuperSynth`とする。IDと表示名に版番号を含めない。
 - `compatible_plugin_ids`は空とする。
-- パラメータは157個で、ID、パス、型、範囲、列挙値は`interface.soraoto`が定める。
+- パラメータのID、パス、型、範囲、列挙値は`descriptor.json`が定める。
 - factory presetのID、名前、順序は`presets.json`が定める。プリセットの選択とパラメータの値は、共通のDSLの`PluginConfigurationV1`で保存する。SuperSynth独自の保存形式は持たない。
-- `soraoto.preset_version`など、製品の版から導くメタデータは、版を変えたら作り直す。
 
 ## 3. 正となるソース
 
-- `interface.soraoto`: パラメータの宣言と`EngineModel`の列挙値
+- `descriptor.json`: パラメータの宣言、`engine_model`の列挙値、Pluginのメタデータ
 - `presets.json`: factory presetの値と識別
-- `descriptor.json`とメタデータ生成器: Plugin descriptorのメタデータ
-- `grand-piano.json`: グランドピアノの物理データ。`super_synth_grand_piano.py`が検査し、`wasm/shared/generated/super-synth_grand_piano.h`を生成する
-- `src/plugin.c`と`src/grand_keybank.h`: リアルタイムのDSP。音色の既定値をCや別の調整用ヘッダーに置かない
-- 実行時の`soraoto.plugin.v1`は元のdescriptorと一致し、`soraoto.interface`は正となるインターフェースのソースをバイト単位でそのまま含む
+- `engine/crates/soraoto-grand-piano/grand-piano.json`: グランドピアノの物理データ
+- `src/`、`engine/crates/soraoto-physical`、`engine/crates/soraoto-grand-piano`: リアルタイムのDSP。音色の既定値をソースに置かない
+- 実行時の`soraoto.plugin.v1`は、`descriptor.json`と`presets.json`からビルド時に作る
 
 この仕様に、すべてのパラメータの宣言やプリセットの値を写さない。正確な値や識別が必要なときは、上のソースを見る。
 
 ## 4. 音源モデル
 
-[`interface.soraoto`](../../../../../wasm/plugins/dsp/super-synth/interface.soraoto)の`EngineModel`が定める10種類に対応する。
+[`descriptor.json`](../../../../../wasm/plugins/dsp/super-synth/descriptor.json)の`engine_model`が定める9種類に対応する。
 
 | 値 | 役割 |
 |---|---|
 | `wavetable` | 汎用のモーフィング波形表シンセ。共通のオシレーター、ユニゾン、サブ/ノイズ、フィルタ、モジュレーションを持つ |
 | `pluck` | 撥弦。ウェーブガイドの弦、共鳴する胴、共鳴弦の成分 |
-| `piano` | 軽量なモーダル打弦ピアノ。`soft_piano`が使う |
 | `tine` | 打たれるタインの電気鍵盤。ピックアップ、ベル、胴の共鳴 |
 | `bowed` | 圧力と摩擦で駆動する擦弦。弦、胴、共鳴弦の共鳴 |
 | `flute` | 息の噴流で駆動する気柱。管の部分音と胴の共鳴 |
@@ -49,15 +46,13 @@ SuperSynth固有の動作を定める。Pluginの識別、ライフサイクル�
 
 名前は音源の種類を表し、実際の楽器と同じ波形を約束しない。要件と設計のレビューなしに、値を追加、削除、転用しない。既定は`wavetable`とする。モデルごとの動作と実装の担当は、モデル別の仕様と設計に書く。
 
-通常のピアノの指定では、Web Playerは`concert_grand`を選ぶ。`soft_piano`を明示したときは、軽量な`piano`を使う。プリセットの識別と選択は、正となるプリセットと一覧が定める。
+通常のピアノの指定では、Web Playerは`concert_grand`を選ぶ。プリセットの識別と選択は、正となるプリセットと一覧が定める。
 
 ## 5. グランドピアノの動作
 
 `concert_grand`の力学、レート、発音、パラメータの効く時期、物理データは[グランドピアノ仕様](grand-piano-spec.md)が定める。鍵ごとに弦を持つモーダルピアノで、88鍵すべてが1つの駒と響板を共有し、MIDIの発音はハンマーだけを持つ。
 
 次も保つ。ダンパー、サステインとソステヌート、鍵盤に沿った左右の広がり、うなり続けない引き締まった低音、対応範囲での有限で安全な出力。固定の5度や鐘のような響きへの退行を起こさない。
-
-`piano`モデルは、独自のオートメーションと音程変更の動作を持つ。
 
 再読み込みでは、Hostが保存されたDSLの`PluginConfigurationV1`を適用し直し、SuperSynthはそこから一時的なキャッシュとDSPの状態を作り直す。Pluginが持つ永続的な状態はない。
 
@@ -100,11 +95,12 @@ SFZの構造は、演奏できるMIDI音21〜108(A0〜C8)、A0から短3度ご�
 
 識別、列挙値、プリセットと設定の選択、実行時の動作には、再現できる退行試験を必要とする。主な証拠は次のとおり。
 
-- `plugin-interface.test.js`: ソースと実行時のインターフェース、識別
-- `synth-quality.test.js`、`supersynth-core-quality.test.js`、`supersynth-quality.test.js`、`supersynth-lifecycle.test.js`: シンセ全般の動作とライフサイクル
-- `instrument-presets.test.js`: 一覧と音源モデルの対応
-- `concert-grand-regression.test.js`、`salamander-reference-fixture.test.js`、`piano-realism-regression.test.js`、`piano-click-regression.test.js`、`piano-voice-steal-regression.test.js`: ピアノの動作
-- `playback-safety-regression.test.js`、`oversampling-quality.test.js`: 安全性と信号の品質
+- `cargo test`: 音程、離鍵、ペダル、発音の再利用、reset、休止(各crateの試験)
+- `engine/host/sounds.test.mjs`: 全プリセットの音の維持と音量
+- `engine/host/test.mjs`: エンジンの中での動作、メモリの種類とWorker数によらない一致
+- `engine/crates/soraoto-grand-piano/recordings/recordings.test.mjs`: ピアノと録音の比較
+- `web-player/tests/instruments.test.js`: 楽器の指定と一覧の対応
+- `tools/soraoto-abi/soraoto_abi_check.py`: ABIの適合
 
 グランドピアノの検証は[グランドピアノ仕様](grand-piano-spec.md)に従う。
 

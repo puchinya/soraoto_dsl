@@ -52,7 +52,7 @@
 
 ## 物理データ
 
-- `wasm/plugins/dsp/super-synth/grand-piano.json`が、SI単位の物理データを持つ。`wasm/cmake/super_synth_grand_piano.py`は、項目の不足、未知の項目、有限でない値、大きさや順序の誤りを拒否し、`wasm/shared/generated/super-synth_grand_piano.h`を生成する。
+- `engine/crates/soraoto-grand-piano/grand-piano.json`が、SI単位の物理データを持つ。ビルド時にRustの表へ変える。項目の不足、有限でない値、行の長さの食い違いはビルドエラーになる。
 - Salamander Grand Piano V3に合わせた値は、マイクと部屋を含む録音の音を表す。楽器そのものの測定値ではない。
 - 打ち出しの速さは、MIDIベロシティに対して対数で補間する。ベロシティ1と127の点は、技術的な外挿である。
 - 合わせた出力に0.38を掛け、製品の音量と和音の余裕を保つ。
@@ -67,7 +67,5 @@
 
 ## 検証
 
-1. `grand-keybank.test.c`は、単精度のコアを倍精度の基準と比べ、両方のコアのレートで、エネルギーと結合後の調律を確かめる。
-2. `grand-keybank-runtime.test.js`は、ビルドしたPluginで、録音に対する離鍵後の音量、操作、ペダル、レート、発音の再利用、発音中の変更、reset、休止を確かめる。
-3. `test_super_synth_metadata.py`は、物理データの構成と生成したヘッダーを確かめる。
-4. `benchmark-grand-keybank-plugin.cjs`は、Plugin全体のCPUを測る。標準の非調和性で、ダンパーを上げた88鍵と10個の接触があるとき、p90が処理期限を下回ること。
+1. `soraoto-grand-piano`の単体試験は、全鍵の発音、調律、ダンパーと共鳴、休止、計算量の上限を確かめる。
+2. `recordings/recordings.test.mjs`は、ビルドしたPluginで、音量、減衰、部分音、タッチ、離鍵後の音、打音を録音から求めた数値と比べ、クリックがないことを確かめる。

@@ -2,8 +2,7 @@
 use serde_json::Value;
 use std::{env, fmt::Write, fs, path::Path};
 
-/// The C version still reads the same file. It moves into this crate when that one goes.
-const DATA: &str = "../../../wasm/plugins/dsp/super-synth/grand-piano.json";
+const DATA: &str = "grand-piano.json";
 
 fn literal(v: &Value) -> (String, String) {
     match v {

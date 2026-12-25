@@ -135,9 +135,7 @@ fn bore(hz: f32) -> F32x4 {
     F32x4::splat(hz) * F32x4::new([1.0, 2.002, 3.006, 4.012])
 }
 
-/// Sound like the C version, for comparison.
-const REFERENCE: bool = cfg!(feature = "reference");
-/// A bore that rings shorter than in C fills faster, and more of the flow drives it: together, notes start in time.
+/// A bore that rings shorter fills faster, and more of the flow drives it: together, notes start in time.
 const REED_WIDTH: f32 = 0.25;
 const REED_GAIN: f32 = 4.0;
 /// Brings the reed to the level of the other wind instruments.
@@ -161,7 +159,7 @@ pub struct Reed {
 impl Reed {
     /// Breath pressure, stiffness, aperture, damping, noise, conicity of the bore, loss at the bell, body mix.
     pub fn new([pressure, stiffness, aperture, loss, noise, conicity, bell, body_mix]: [f32; 8], rate: f32) -> Self {
-        let q = (95.0 + (1.0 - bell) * 340.0) * (0.88 + 0.18 * conicity) * if REFERENCE { 1.0 } else { REED_WIDTH };
+        let q = (95.0 + (1.0 - bell) * 340.0) * (0.88 + 0.18 * conicity) * REED_WIDTH;
         Self {
             rate,
             pressure,
@@ -183,25 +181,20 @@ impl Reed {
         if pressure <= 0.000_001 {
             return rest(s, 0.992);
         }
-        let breath = if REFERENCE {
-            pressure * (0.22 + 0.58 * play.velocity)
-        } else {
-            // A reed sounds from the pressure that closes it halfway up to the one that shuts it.
-            let shut = self.aperture / (0.36 + 1.1 * self.stiffness);
-            shut * (0.62 + 0.3 * pressure * (0.3 + 0.7 * play.velocity))
-        };
+        // A reed sounds from the pressure that closes it halfway up to the one that shuts it.
+        let shut = self.aperture / (0.36 + 1.1 * self.stiffness);
+        let breath = shut * (0.62 + 0.3 * pressure * (0.3 + 0.7 * play.velocity));
         let difference = breath - s.back * self.back;
         let opening = (self.aperture - difference * (0.36 + 1.1 * self.stiffness)).clamp(0.0, 1.0);
         let flow = soften(difference * (1.8 + 2.0 * self.stiffness)) * opening / (1.0 + self.loss * difference.abs() * 3.0);
         let flow = flow + noise.next() * self.noise * pressure * opening * 0.014;
         // Far below the note, or the bore would be driven out of phase and low notes would not start.
-        let share = if REFERENCE { 0.012 + 0.03 * (1.0 - self.loss) } else { play.hz * (0.4 + 1.0 * (1.0 - self.loss)) / self.rate };
+        let share = play.hz * (0.4 + 1.0 * (1.0 - self.loss)) / self.rate;
         s.slow += share * (flow - s.slow);
-        let drive = (flow - s.slow) * (0.075 + 0.08 * pressure) * if REFERENCE { 1.0 } else { REED_GAIN };
+        let drive = (flow - s.slow) * (0.075 + 0.08 * pressure) * REED_GAIN;
         let out = mix(s.tone.next(drive, &Tuning::new(bore(play.hz), self.damping, self.rate)), self.levels);
         s.back = out.clamp(-0.36, 0.36);
-        let level = if REFERENCE { 1.0 } else { REED_LEVEL };
-        (out + s.body.next(out, &self.body)[0] * self.body_mix * 0.14) * level
+        (out + s.body.next(out, &self.body)[0] * self.body_mix * 0.14) * REED_LEVEL
     }
 }
 

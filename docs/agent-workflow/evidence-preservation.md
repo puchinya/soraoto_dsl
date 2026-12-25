@@ -64,7 +64,7 @@ Use a temporary sibling file, flush and close it, then rename atomically. Preser
 
 ## Required evidence and manifests
 
-Preserve enough material to audit and resume the execution, including the execution manifest, ledger, cell/result JSON, aggregates, final results, raw metric captures, baseline/equivalence data, build identity, CMake configuration, compiler/toolchain identity, runner/helper/source/config/profile/preset/reference hashes, production and diagnostic WASM binaries used as evidence, stdout/stderr logs, recovery/tombstone data, accounting, and human-readable reports. Preserve raw audio privately when the evaluator requires it.
+Preserve enough material to audit and resume the execution, including the execution manifest, ledger, cell/result JSON, aggregates, final results, raw metric captures, baseline/equivalence data, build identity, build configuration, compiler/toolchain identity, runner/helper/source/config/profile/preset/reference hashes, production and diagnostic WASM binaries used as evidence, stdout/stderr logs, recovery/tombstone data, accounting, and human-readable reports. Preserve raw audio privately when the evaluator requires it.
 
 Each execution root contains `evidence-manifest.json` and `evidence-manifest.sha256`. The manifest enumerates every preserved file by relative path, byte size, SHA-256, artifact role, and first-observed timestamp; it also binds creator revision, execution ID/generation, runner/helper/WASM identities, start/finalization timestamps, and decision. A finalized manifest is immutable.
 

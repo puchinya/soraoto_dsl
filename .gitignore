@@ -1,15 +1,8 @@
-# CMake build output
+# Build output
 /build/
-/cmake-build-*/
 /web-player/dist/
 # Local agent checkpoints and investigation artifacts
 /.agent-state/
-
-# CMake generated files (for accidental in-source builds)
-CMakeFiles/
-CMakeCache.txt
-cmake_install.cmake
-CTestTestfile.cmake
 
 # Python cache
 __pycache__/
