@@ -468,13 +468,13 @@ nightlyが要るのはビルドする人だけで、生成したWASMの実行環
 
 | 段階 | 内容 | 合格条件 |
 |---|---|---|
-| 0 | nightlyで共有メモリ・位置独立のRustモジュールを作り、実ブラウザで動かす | Chrome、Firefox、Safari、iPhoneのWorkerとAudioWorkletで動作 |
+| 0 | nightlyで共有メモリ・位置独立のRustモジュールを作り、実ブラウザで動かす | Chromium、Firefox、WebKitのWorkerとAudioWorkletで動作 |
 | 1 | ABI 1.0の仕様、ABI/SDK/DSPのcrate、ABI適合検査のPythonスクリプト | 見本プラグインが適合検査に合格し、違反例がすべて検出される |
 | 2 | engine-core。グラフ、ミックス、PDC、共有音源、シークとループ、`Platform`の分離、オフライン | Worker数1/2/4でPCM一致。共有音源、シーク、ループの試験(§11)が合格 |
 | 3 | エフェクト6個のRust化と内蔵 | 移植元のC版との差が基準内 |
 | 4 | drum-machineのRust化 | 移植元のC版との差が基準内 |
 | 5 | SuperSynthのRust化 | 移植元のC版との差が基準内、かつ所有者の試聴 |
-| 6 | web-playerを新エンジンへ切り替え。JSエンジン、C版プラグイン、Web Audio音源を削除。コンパイラとMIDI書き出しの対応、先読み量の可変化、収録曲のミックスの書き直し | 実ブラウザで連続再生、停止、シーク、ループ、フェーダー操作、再読み込み。収録曲の所有者試聴 |
+| 6 | web-playerを新エンジンへ切り替え。JSエンジン、C版プラグイン、Web Audio音源を削除。コンパイラとMIDI書き出しの対応、先読み量の可変化、収録曲のミックスの書き直し | 実ブラウザ(Safari本体とiPhone実機を含む)で連続再生、停止、シーク、ループ、フェーダー操作、再読み込み。収録曲の所有者試聴 |
 | 7 | 再生中の編集反映(§4.8) | 編集していないトラックの音が途切れず、差し替え時に雑音が出ない |
 
 段階5まではweb-playerに手を入れず、新エンジンはネイティブとオフラインで試験する。切り替えは段階6で一度に
@@ -588,7 +588,7 @@ nightly-2026-12-20でRust製のモジュールを作り、`engine/gate/`の検�
 | Chromium 156(アプリ内ブラウザ) | PASS | PASS | 0 / 3,000ブロック |
 | Firefox 159(Playwright) | PASS | PASS | 0 / 3,000ブロック |
 | WebKit 27.2(Playwright) | PASS | PASS | 0 / 3,000ブロック |
-| Safari本体、iPhone | NOT RUN | NOT RUN | — |
+| Safari本体、iPhone | 段階6で確認(所有者決定) | 段階6で確認 | — |
 
 確認した内容: Worker数1/2/4、`shared`/`isolated`/混在、先読み量の変更でPCMが一致。`isolated`の範囲外書き込みと
 trapがエンジンのメモリに影響しない。WorkerのimportにJS関数がない。4環境のPCMハッシュはすべて同じだった。

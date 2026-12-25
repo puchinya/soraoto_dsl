@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Engine stage 0 gate</title>
 <style>body{font:16px system-ui;margin:1rem;max-width:60rem}li{margin:.3rem 0}.PASS{color:#137333}.FAIL{color:#b3261e}button{font:inherit;padding:.6rem 1rem}</style>
-<h1>Engine stage 0 gate</h1><p id="env"></p><button id="play" disabled>Play through AudioWorklet (8 s, quiet noise)</button><p id="state">Running checks…</p><ol id="list"></ol>
+<h1>Engine stage 0 gate</h1><p id="env"></p><button id="play" disabled>Run through AudioWorklet (8 s, silent)</button><p id="state">Running checks…</p><ol id="list"></ol>
 <script type="module">
 import { offline, prepare, runChecks } from "./gate-core.mjs";
 const $ = (id) => document.getElementById(id), all = (window.gateResults = []);
@@ -13,7 +13,7 @@ try {
   const modules = Object.fromEntries(await Promise.all(["host", "plugin", "relay"].map(async (n) => [n, await WebAssembly.compile(await (await fetch(`/wasm/${n}.wasm`)).arrayBuffer())])));
   const { results } = await runChecks(modules, spawn);
   results.forEach(show);
-  $("state").textContent = "Checks done. Press Play."; $("play").disabled = false;
+  $("state").textContent = "Checks done. Press Run."; $("play").disabled = false;
   $("play").onclick = async () => {
     $("play").disabled = true; $("state").textContent = "Playing…";
     try {

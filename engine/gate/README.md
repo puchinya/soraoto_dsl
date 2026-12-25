@@ -16,5 +16,5 @@ node engine/gate/node.mjs
 node engine/gate/serve.mjs
 ```
 
-Open `http://localhost:5190/`, wait for the checks, then press Play (eight seconds of quiet noise).
+Open `http://localhost:5190/`, wait for the checks, then press Run (eight seconds, silent).
 All modules go to `build/engine-gate/`.
