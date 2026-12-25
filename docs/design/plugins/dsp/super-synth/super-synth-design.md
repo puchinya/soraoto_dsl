@@ -1,160 +1,68 @@
 <!-- agent-doc-type: design -->
 <!-- agent-doc-schema: 2 -->
 
-# SuperSynth V9 design
+# SuperSynth 設計
 
-**Issue:** [#7](https://github.com/puchinya/soraoto_dsl/issues/7)
-**Product contract:** [`../../../../specs/plugins/dsp/super-synth/super-synth-spec.md`](../../../../specs/plugins/dsp/super-synth/super-synth-spec.md)
-**Piano design:** [`physical-model-v3-final-design.md`](physical-model-v3-final-design.md). The waveguide piano (revision 5) and its calibration procedure, formerly described here, were removed on 2026-12-24; they remain in the Git history.
+- 製品仕様: [`super-synth-spec.md`](../../../../specs/plugins/dsp/super-synth/super-synth-spec.md)
+- グランドピアノの設計: [`grand-piano-design.md`](grand-piano-design.md)
+- 全音源モデルの設計: [`super-synth-engine-models-design.md`](super-synth-engine-models-design.md)
 
-## 1. Scope and decisions
+## 1. 範囲と決定
 
-This design covers the evidence-driven calibration of the native concert-grand model. It retains
-Plugin ABI 1.0 and the existing Plugin ID. Persisted Plugin configuration is owned by the project DSL
-through the shared `PluginConfigurationV1` contract. SuperSynth has no Plugin-owned persistent
-snapshot/load state.
-The complete current engine family inventory and non-piano renderer ownership are split into
-[`super-synth-engine-models-design.md`](super-synth-engine-models-design.md).
+SuperSynthのデータの担当、実行時の境界、録音に基づくグランドピアノの調整を扱う。DSPは`wasm/plugins/dsp/super-synth/src/`にあり、Web Playerは音源を選ぶだけでDSPを持たない。通常のピアノは`concert_grand`、`soft_piano`は`piano`を使う。
 
-The model remains in `wasm/plugins/dsp/super-synth/src/plugin.c`; the Web Player continues to select
-`concert_grand` and does not implement DSP. `soft_piano` remains mapped to `piano`.
-On reload, the Host applies DSL configuration, including preset and public parameters; SuperSynth
-rebuilds transient caches and DSP state as required. Voice, string and soundboard state are derived
-transient state.
-The reload flow is: read DSL `PluginConfigurationV1` -> instantiate or reuse the Plugin -> apply the
-factory preset and public parameters -> rebuild transient caches and DSP
-state as required. Plugin-owned persistent snapshot/load is none.
+保存する設定は、プロジェクトのDSLが共通の`PluginConfigurationV1`で持つ。再読み込みでは、DSLの設定を読み、Pluginを作るか再利用し、factory presetと公開パラメータを適用し、一時的なキャッシュとDSPの状態を作り直す。発音、弦、響板の状態は一時的なもので、Pluginが持つ永続的な状態はない。
 
-## 2. Metadata ownership and generation path
+再生エンジンの刷新に伴うRustへの移植は、[再生エンジンの設計](../../../engine/playback-engine-design.md)の段階5で行う。移植後の版は、crateの`version`だけで管理する。
 
-Keep each field at its existing source of truth:
+## 2. データの担当と生成
 
-| Data | Owner / responsibility |
+| データ | 担当 |
 |---|---|
-| Plugin parameter schema and engine-model enum | `interface.soraoto` |
-| Factory preset authoring | `presets.json` |
-| Physical data of the grand piano | `grand-revision6.json` |
-| Plugin identity and capabilities | `descriptor.json` |
-| Strict validation of the physical data | `wasm/cmake/super_synth_revision6.py` |
-| Generic metadata generation | `wasm/cmake/generate_plugin_metadata.py` |
-| Generated physical data | `wasm/shared/generated/super-synth_grand_revision6.h` |
-| Real-time DSP | `wasm/plugins/dsp/super-synth/src/plugin.c`, `grand_keybank.h` (piano), `voice_fast.h` (generic voices) |
-| Runtime descriptor/interface truth | Embedded `soraoto.plugin.v1` and byte-identical source `soraoto.interface` |
+| パラメータの構成と音源モデルの列挙値 | `interface.soraoto` |
+| factory preset | `presets.json` |
+| グランドピアノの物理データ | `grand-piano.json` |
+| Pluginの識別と機能 | `descriptor.json` |
+| 物理データの検査 | `wasm/cmake/super_synth_grand_piano.py` |
+| 共通のメタデータの生成 | `wasm/cmake/generate_plugin_metadata.py` |
+| 生成した物理データ | `wasm/shared/generated/super-synth_grand_piano.h` |
+| リアルタイムのDSP | `plugin.c`、`grand_keybank.h`(ピアノ)、`voice_fast.h`(汎用の発音) |
+| 実行時のdescriptorとインターフェース | 埋め込んだ`soraoto.plugin.v1`と、ソースとバイト単位で同じ`soraoto.interface` |
 
-Update derived metadata through the established generators. Keep generated artifacts under
-`build/wasm/`; do not hand-edit generated output or commit generated binaries. Retain the plugin ID
-`net.puchinya.soraotodsl.super-synth-v8`, set the descriptor name to `SuperSynth v9` and version to
-`9.0.0`, and keep `compatible_plugin_ids` empty. Update the existing source and generated metadata
-regression expectations together so source, embedded descriptor, and interface cannot drift.
+導いたメタデータは生成器で更新する。生成物は`build/`に置き、手で編集せず、バイナリをコミットしない。ソース、埋め込んだdescriptor、インターフェースがずれないよう、退行試験の期待値も一緒に更新する。
 
-Keep public parameter IDs/paths/types/ranges, enum values, preset identities/order, Plugin ABI 1.0,
-and DSL/preset version numbers unchanged. Follow the existing shared DSL/ABI contract for persistence
-and preset application. Regenerate metadata derived from the
-plugin version, including `soraoto.preset_version`.
+## 3. 実行時の境界
 
-## 3. Runtime and real-time boundaries
+`engine_model`の値で処理を呼び分ける。順序は`interface.soraoto`の`EngineModel`に従う。モデルごとの担当は[音源モデルの設計](super-synth-engine-models-design.md)に書く。
 
-`engine_model` values dispatch to the existing runtime paths; numeric order follows
-`EngineModel` in `interface.soraoto`:
+処理中にメモリを確保しない。reset、発音の初期化と音程変更、離鍵、ペダル、発音の再利用の動作を保つ。Web PlayerのJavaScriptに、別のピアノの実装を作らない。
 
-| Value | Model | Runtime path |
-|---:|---|---|
-| 0 | `wavetable` | Generic wavetable renderer |
-| 1 | `pluck` | Prepared waveguide string renderer |
-| 2 | `piano` | Modal struck-piano renderer |
-| 3 | `tine` | Tine/pickup resonator renderer |
-| 4 | `bowed` | `bowed_string_v7` |
-| 5 | `flute` | `flute_v7` |
-| 6 | `reed` | `reed_v7` |
-| 7 | `brass` | `brass_v7` |
-| 8 | `vocal` | `vocal_v7` |
-| 9 | `concert_grand` | Key-owned modal strings on one shared soundboard (`grand_keybank.h`) |
+## 4. 調整の入力と測定
 
-The companion engine-model design records each source family and its current state ownership. This
-V9 work documents all ten families, while DSP tuning remains limited to engine 9.
+基準はSalamander Grand Piano V3だけとする。識別、ライセンス、ベロシティの境界、測る項目、件数は[製品仕様の§6](../../../../specs/plugins/dsp/super-synth/super-synth-spec.md#6-実際のピアノに合わせる要件)に定める。
 
-Keep the acoustic-piano implementation in the existing native `concert_grand` engine path. Reuse
-the current key-owned string state and shared soundboard state. Preserve the established
-allocation-free processing path and existing reset, voice initialization/retarget, note release,
-pedal, and voice-stealing behavior. Do not introduce a second piano implementation in Web Player
-JavaScript.
+分析ツールは`--reference-dir <package-root>`を受け取る。そのフォルダには`SalamanderGrandPiano-V3+20200602.sfz`と相対パスの`samples/`が必要である。既存のNodeの仕組みだけを使い、通信せずに動く。命名からファイルを推測せず、SFZの内容を解析する。
 
-## 4. Calibration inputs and measurements
+出力するのは、導いた数値と出典だけとする。出典、ライセンス、分析の版、元の形式、録音音高、ベロシティの範囲、時間窓、確認済みの配布物のSHA-256を含める。非公開のDriveのID、URL、認証情報、端末のパス、音声は含めない。
 
-Use only the official Salamander Grand Piano V3 SFZ+FLAC package as the real-piano reference. The
-source is a 48 kHz / 24-bit Yamaha C5 recording by Alexander Holm, published by FreePats under CC BY
-3.0. The exact source identity, license, and velocity boundaries are normative in the
-[product specification](../../../../specs/plugins/dsp/super-synth/super-synth-spec.md#6-real-piano-calibration-requirements).
-The analysis utility accepts `--reference-dir <package-root>`, where the supplied directory contains
-`SalamanderGrandPiano-V3+20200602.sfz` and its relative `samples/` directory. It uses the
-repository's existing Node infrastructure, adds no dependency, and runs offline without Google
-Drive API access. The user can extract the package from the Google Drive for Desktop mirror and pass
-the inner package directory at runtime; no personal path is stored in code or configuration. The
-analyzer parses the actual SFZ/Data source rather than guessing sample paths from a naming convention.
+ABステレオの録音は基準のマイクの像を表し、物理モデルは演奏用の像を出す。左右の幅と定位は広めの目標と退行の信号として使い、サンプル単位の一致や部屋の再現は求めない。
 
-Coverage:
+## 5. 不足や食い違いの扱い
 
-| Purpose | Coverage |
+公式の配布物を取得できない、内容が欠けている、SFZの構造が基準と合わない場合は、調整を`BLOCKED`とし、不足している証拠を担当のIssueに記録して、基準に依存する調整を止める。ほかのピアノの録音や以前のSuperSynthの音で穴を埋めない。
+
+測定した目標が、Plugin ABIや既存の規範と食い違うときは、止まって要件か設計の段階へ戻る。
+
+## 6. 検証との対応
+
+| 危険または合格条件 | 証拠 |
 |---|---|
-| Direct source matrix | 30 minor-third pitch centers × 16 exact SFZ velocity layers = **480 cells** |
-| Full-range SuperSynth sweep | MIDI 21–108 (A0–C8), all 16 representative layer velocities = **1,408 renders** |
-| Adjacent-key continuity | Every pair from 21↔22 through 107↔108, all 16 layers = **1,392 comparisons** |
-| Direct/interpolated comparison | Compare source-derived metrics at all 30 centers; interpolate metrics only for the 58 non-center keys |
+| 識別とメタデータのずれ | 識別の退行試験。ソース、生成したメタデータ、埋め込んだdescriptorを比べる |
+| 物理データ | 誤った値による構成の試験。生成したヘッダーを管理中のものと比べる |
+| 録音との一致 | `grand-keybank-runtime`: 音量、離鍵、調律、部分音、タッチ、揺れを、導いた数値と比べる |
+| 全音域のピアノ | MIDI 21〜108の1,408件の描画と、1,392件の隣接比較。個別の不合格を見える形で残す |
+| Pluginの退行 | グランドピアノ、安全性、発音の再利用、クリック、ペダルの試験と、CTestの全項目 |
+| Web Playerとの接続 | インターフェースと公開物の試験、Web Playerの試験と本番ビルド |
+| 差分の範囲 | 自己レビュー、`git diff --check`。生の音声、バイナリ、書庫、生成物を含めない |
 
-For each layer, choose the representative MIDI velocity as `round((lovel + hivel) / 2)` from the
-parsed SFZ range. The resulting values are `14, 31, 36, 40, 45, 49, 54, 61, 69, 77, 85, 93, 101,
-109, 117, 124`, converted to normalized plugin velocity by dividing by 127. Do not collapse the
-layers to p/m/f or substitute an even 16-way split.
-
-At each direct pitch center, compare each layer with metrics from the corresponding source samples.
-At non-center keys, interpolate the numeric metrics between neighboring centers at the same layer;
-at the lowest and highest keyboard edges use one-sided reference behavior. Never interpolate
-waveforms or describe a pitch-shifted sample as an original recording.
-
-The analysis utility emits only derived numeric metrics and provenance suitable for a committed
-fixture. It parses the actual SFZ/Data source and runs offline without Google Drive access. Do not
-place Drive identifiers, URLs, credentials, private local paths, or raw audio in the repository.
-
-Record harmonic ratios h2/h1 through h5/h1, spectral centroid, energy above 2 kHz, attack and early
-brightness, inharmonic spectral spread, RMS/energy and peak progression, hammer/felt transient
-response, attack and decay behavior, stereo width/localization, and release/damper response. Remove
-DC, align note onset, and compare equivalent analysis windows. Normalize only shape-specific spectral
-windows; preserve unnormalized velocity-dependent level, energy, and peak measurements.
-
-The AB capture describes the reference microphone image, while the physical model renders a
-playable output image. Use stereo width/localization as broad derived targets and regression signals;
-do not force sample-level or microphone-room identity. Apply broad physically meaningful tolerances
-and expose every key/layer result so an aggregate score cannot hide a local regression. Derived
-metrics include source attribution, license, analysis version, source format, pitch centers, velocity
-ranges, analysis windows, and the verified source-archive SHA-256. Do not put Drive IDs/URLs,
-credentials, account identifiers, private paths, or audio bytes in the repository.
-
-## 5. Failure and blocker handling
-
-If the official Salamander package cannot be retrieved, its contents are incomplete, or its SFZ
-structure does not match the pinned reference, mark calibration `BLOCKED`, record the exact missing
-evidence in Issue #7 and the status mirror, and stop reference-dependent tuning. The private Drive
-copy and source archive hash must be verified before calibration. Preserve existing unrelated Drive
-content; remove old directories only when their task-created provenance is confirmed. Do not use
-another piano source or prior SuperSynth render to fill a gap.
-
-If measured targets conflict with Plugin ABI, compatibility, or existing normative behavior, stop and
-return to requirements/design. Do not resolve such conflicts by changing public interfaces or
-silently substituting a different identity.
-
-## 6. Verification map
-
-| Risk / acceptance area | Evidence |
-|---|---|
-| Identity and metadata drift | Identity regression; compare authoring files, generated metadata, and embedded descriptors |
-| Physical data | Schema tests with bad values; the generated header is compared with the tracked one |
-| Fit to the recordings | `grand-keybank-runtime`: levels, release, tuning, partials, touch and waver against derived metrics |
-| Full-range piano behavior | 1,408 renders over MIDI 21–108 and 1,392 adjacent-key/layer continuity comparisons; per-cell failures remain visible |
-| Plugin regressions | Existing concert-grand, safety, voice-steal, click, calibration, realism, and pedal coverage; full CTest suite |
-| Web Player compatibility | Existing plugin-interface and publication-audit tests; Web Player test suite and production build |
-| Scope and artifact hygiene | Self-review against the contract; `git diff --check`; confirm no raw audio, generated binaries, archives, duplicate runtime headers, or generated build output is tracked |
-
-Run the repository's documented WASM/CTest and Web Player test/build entry points from
-[`../../../../../web-player/README.md`](../../../../../web-player/README.md) and `wasm/CMakeLists.txt`;
-record exact commands and PASS/FAIL/NOT RUN/BLOCKED results in the Issue and status mirror. These
-checks do not substitute for direct audio comparison or browser-interaction evidence.
+実行方法は[`web-player/README.md`](../../../../../web-player/README.md)と`wasm/CMakeLists.txt`を見る。これらの検査は、音の直接の比較やブラウザ操作の証拠の代わりにはならない。

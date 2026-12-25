@@ -5,7 +5,7 @@
 #include "grand_keybank.h"
 
 /*
- * SuperSynth v9 reference DSP for soraotoDSL.
+ * SuperSynth reference DSP for soraotoDSL.
  * Freestanding WebAssembly build, no libc/libm, no allocation in process().
  *
  * Design goals:
@@ -902,7 +902,7 @@ static float waveguide_step(Voice* q,float excitation,float damping,float body){
 }
 
 /* Dedicated v7 physical models. */
-static float bowed_string_v7(Voice* q,float base_hz,float rate){
+static float bowed_string_voice(Voice* q,float base_hz,float rate){
   float pressure=g_params[P_BOW_PRESSURE]*(0.72f+0.28f*q->pressure);
   if(pressure<=0.000001f){q->physical_prev*=0.995f;return q->physical_prev;}
   float bowv=(0.035f+0.34f*g_params[P_BOW_VELOCITY])*(0.70f+0.30f*q->velocity);
@@ -927,7 +927,7 @@ static float bowed_string_v7(Voice* q,float base_hz,float rate){
   return string*(.90f-.16f*bm)+(b1*.22f+b2*.12f)*bm+syr*sy*.14f;
 }
 
-static float flute_v7(Voice* q,float base_hz,float rate){
+static float flute_voice(Voice* q,float base_hz,float rate){
   float pressure=g_params[P_FLUTE_BREATH_PRESSURE]*(0.72f+0.28f*q->pressure);
   if(pressure<=0.000001f){q->physical_prev*=0.992f;return q->physical_prev;}
   float emb=g_params[P_FLUTE_EMBOUCHURE],ratio=g_params[P_FLUTE_JET_RATIO];
@@ -954,7 +954,7 @@ static float flute_v7(Voice* q,float base_hz,float rate){
   return bore+body*bm*.14f;
 }
 
-static float reed_v7(Voice* q,float base_hz,float rate){
+static float reed_voice(Voice* q,float base_hz,float rate){
   float pressure=g_params[P_REED_BREATH_PRESSURE]*(0.72f+0.28f*q->pressure);
   if(pressure<=0.000001f){q->physical_prev*=0.992f;return q->physical_prev;}
   float stiff=g_params[P_REED_STIFFNESS],ap=g_params[P_REED_APERTURE],rd=g_params[P_REED_DAMPING];
@@ -976,7 +976,7 @@ static float reed_v7(Voice* q,float base_hz,float rate){
   return bore+body*bm*.14f;
 }
 
-static float brass_v7(Voice* q,float base_hz,float rate){
+static float brass_voice(Voice* q,float base_hz,float rate){
   float pressure=g_params[P_BRASS_BREATH_PRESSURE]*(0.72f+0.28f*q->pressure);
   if(pressure<=0.000001f){q->physical_prev*=0.992f;return q->physical_prev;}
   float tension=g_params[P_BRASS_LIP_TENSION],mass=g_params[P_BRASS_LIP_MASS],ld=g_params[P_BRASS_LIP_DAMPING];
@@ -1009,7 +1009,7 @@ static float brass_v7(Voice* q,float base_hz,float rate){
   return bore+cup*.06f+body*bm*.12f;
 }
 
-static float vocal_v7(Voice* q,float ph,float rate,float formant_mod){
+static float vocal_voice(Voice* q,float ph,float rate,float formant_mod){
   float tension=g_params[P_VOCAL_GLOTTAL_TENSION],oq=lerpf(.28f,.72f,g_params[P_VOCAL_OPEN_QUOTIENT]);
   float glot;
   if(ph<oq){float t=ph/oq;glot=fast_sine(t*.5f)*(1.0f-.25f*t);}
@@ -1200,11 +1200,11 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
       float pos=g_params[P_TINE_PICKUP_POSITION],pickup=f0*(.72f+.28f*pos)-f2*(.10f+.42f*absf(pos-.5f))+f3*(.04f+.18f*(1.0f-pos));pickup=softclip(pickup*(1.0f+g_params[P_TINE_PICKUP_DRIVE]*7.0f));
       float bell=g_params[P_TINE_BELL_MIX],body=g_params[P_TINE_BODY],bellm=resonator_step(pickup,base_hz*4.03f,18.0f+bell*70.0f,rate,&q->modal4_ic1,&q->modal4_ic2),bodym=resonator_step(pickup,lerpf(170.0f,420.0f,body),4.0f+body*7.0f,rate,&q->modal5_ic1,&q->modal5_ic2);
       m=pickup*.72f+bellm*bell*.26f+bodym*body*.18f;
-    }else if(engine==4){m=bowed_string_v7(q,base_hz,rate);side=fast_sine(q->lfo2_phase+.17f)*(.012f+.032f*spread);
-    }else if(engine==5){m=flute_v7(q,base_hz,rate);
-    }else if(engine==6){m=reed_v7(q,base_hz,rate);
-    }else if(engine==7){m=brass_v7(q,base_hz,rate);
-    }else{m=vocal_v7(q,ph,rate,mod.formant);}
+    }else if(engine==4){m=bowed_string_voice(q,base_hz,rate);side=fast_sine(q->lfo2_phase+.17f)*(.012f+.032f*spread);
+    }else if(engine==5){m=flute_voice(q,base_hz,rate);
+    }else if(engine==6){m=reed_voice(q,base_hz,rate);
+    }else if(engine==7){m=brass_voice(q,base_hz,rate);
+    }else{m=vocal_voice(q,ph,rate,mod.formant);}
     if(absf(mod.body)>0.0001f){float bf=lerpf(145.0f,760.0f,clampf(.5f+.5f*mod.body,0.0f,1.0f));float br=resonator_step(m,bf,4.0f+absf(mod.body)*9.0f,rate,&q->mod_body_ic1,&q->mod_body_ic2);m+=br*mod.body*.30f;}
     float pan=clampf(g_params[38]+q->expr_pan+side+q->voice_pan_bias*g_params[P_VOICE_PAN_SPREAD]*.28f+age_wave*g_params[P_VOICE_PAN_SPREAD]*.06f+mod.pan*.72f,-1.0f,1.0f);
     float gl=.70710678f*(1.0f-pan*.62f),gr=.70710678f*(1.0f+pan*.62f);

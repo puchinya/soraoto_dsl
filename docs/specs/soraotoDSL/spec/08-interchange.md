@@ -1,18 +1,18 @@
-# Clipboard / Drag-and-Drop Interchange
+# クリップボード / ドラッグ&ドロップの交換形式
 
 **soraotoDSL:** Draft v0.5  
-**Status:** Normative  
-**Root:** `../soraotoDSL.md`
+**状態:** 規範  
+**最上位:** `../soraotoDSL.md`
 
 章番号は全仕様で共有し、`§N.M`参照はファイル境界を越えて有効。
 
 ---
 
-# 66. Clipboard / Drag-and-Drop Interchange
+# 66. クリップボード / ドラッグ&ドロップの交換形式
 
-Plugin GUI is out of scope, but musical/media clipboard interchange is a non-GUI data contract。
+PluginのGUIは対象外だが、音楽と媒体のクリップボードの交換は、GUIではないデータの約束である。
 
-Native soraoto format:
+soraotoのネイティブの形式:
 
 ```text
 MIME:
@@ -46,17 +46,17 @@ ClipboardOriginV1 {
 }
 ```
 
-`color_rgba` packing:
+`color_rgba`の詰め方:
 
 ```text
 0xRRGGBBAA
 ```
 
-At least one item is required。
+少なくとも1つの項目が必要である。
 
 ## 66.2 ClipboardItemV1
 
-Closed tagged union:
+閉じたタグ付きの共用体:
 
 ```text
 ClipboardItemV1 =
@@ -68,7 +68,7 @@ ClipboardItemV1 =
   | ClipClipboardItemV1
 ```
 
-Audio:
+音声:
 
 ```text
 AudioClipboardItemV1 {
@@ -87,13 +87,13 @@ AudioClipboardItemV1 {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 0 <= source_start < source_end
 ```
 
-Notes:
+音符:
 
 ```text
 NotesClipboardItemV1 {
@@ -102,7 +102,7 @@ NotesClipboardItemV1 {
 }
 ```
 
-Chords:
+コード:
 
 ```text
 ChordsClipboardItemV1 {
@@ -111,7 +111,7 @@ ChordsClipboardItemV1 {
 }
 ```
 
-Scale:
+音階:
 
 ```text
 ScaleClipboardItemV1 {
@@ -120,7 +120,7 @@ ScaleClipboardItemV1 {
 }
 ```
 
-Signature:
+拍子:
 
 ```text
 SignatureClipboardItemV1 {
@@ -131,7 +131,7 @@ SignatureClipboardItemV1 {
 }
 ```
 
-Clip:
+クリップ:
 
 ```text
 ClipClipboardItemV1 {
@@ -140,19 +140,17 @@ ClipClipboardItemV1 {
 }
 ```
 
-## 66.3 Clipboard asset rule
+## 66.3 クリップボードのassetの規則
 
-Native soraoto clipboard does not embed arbitrary audio bytes。
+soraotoのネイティブのクリップボードは、任意の音声のバイト列を埋め込まない。
 
-It contains `AssetRef`。
-Sender should additionally expose referenced file bytes through OS drag/drop file transfer or Host-managed content-addressed asset transfer。
+`AssetRef`を含む。送り側は、さらに、OSのドラッグ&ドロップのファイル転送か、Hostが管理する内容ハッシュによるassetの転送で、参照するファイルのバイト列を公開すべきである。
 
-Import succeeds only when receiver resolves bytes matching `AssetRef.sha256`。
-Filename-only relink is forbidden。
+取り込みが成功するのは、受け側が`AssetRef.sha256`と一致するバイト列を解決できたときだけとする。ファイル名だけによる結び直しは禁止する。
 
-## 66.4 Clipboard VST-XML bridge scope
+## 66.4 クリップボードのVST-XMLブリッジの範囲
 
-The Host External VST3 Adapter recognizes Clipboard VST-XML structure compatible with published `VST-XML-1.4.dtd`:
+Hostの外部のVST3 Adapterは、公開された`VST-XML-1.4.dtd`に合う、クリップボードのVST-XMLの構造を認識する。
 
 ```text
 sourceApp
@@ -164,18 +162,18 @@ scale
 signature
 ```
 
-Recognized project-time domains:
+認識するプロジェクトの時刻の領域:
 
 ```text
 quarterNotes
 seconds
 ```
 
-Native soraoto WASM Plugin ABI does not require an XML parser。
+soraotoのネイティブのWASM PluginのABIは、XMLの構文解析器を必要としない。
 
-## 66.5 Raw round-trip preservation
+## 66.5 往復のための元データの保存
 
-On VST-XML import the Host stores exact imported UTF-8 XML bytes:
+VST-XMLの取り込みで、Hostは、取り込んだUTF-8のXMLのバイト列をそのまま保存する。
 
 ```text
 extensions[
@@ -184,7 +182,7 @@ extensions[
     Value.Bytes(exact_input_bytes)
 ```
 
-after the XML passes:
+XMLが次を通った後に保存する。
 
 ```text
 well-formed XML
@@ -193,21 +191,21 @@ recognized vst-xml root
 resource limits
 ```
 
-If exported back to VST-XML without semantic modification:
+意味を変えずにVST-XMLへ書き戻すとき:
 
 ```text
 emit exact original XML bytes
 ```
 
-If semantic items are modified:
+意味の項目を変えたとき:
 
 ```text
 regenerate VST-XML from the mapping below
 ```
 
-Unknown raw-only fields may then be dropped; Host emits a non-fatal conversion diagnostic listing dropped element/attribute names。
+元データにしかない未知のフィールドは、そのとき捨ててよい。Hostは、捨てた要素と属性の名前を挙げる、致命的でない変換の診断を出す。
 
-## 66.6 XML security profile
+## 66.6 XMLの安全性の範囲
 
 ```text
 external entity resolution:
@@ -235,11 +233,11 @@ text encoding:
     UTF-8
 ```
 
-No filesystem/network lookup is performed while parsing clipboard XML。
+クリップボードのXMLの解析中に、ファイルシステムやネットワークを参照しない。
 
 ## 66.7 sourceApp
 
-Import:
+取り込み:
 
 ```text
 <sourceApp>NAME</sourceApp>
@@ -247,65 +245,64 @@ Import:
 origin.source_app = NFC(NAME)
 ```
 
-Export uses `origin.source_app`, or `HostInfoV1.name` when absent。
+書き出しでは`origin.source_app`を使い、なければ`HostInfoV1.name`を使う。
 
 ## 66.8 projectTime
 
-Quarter-note domain:
+四分音符の領域:
 
 ```text
 <projectTime domain="quarterNotes">Q</projectTime>
 ```
 
-maps to exact rational quarter-note beats。
+正確な有理数の、四分音符の拍へ対応させる。
 
-Decimal text is parsed as base-10 rational before reduction。
+10進の文字列は、約分の前に、10を底とする有理数として解析する。
 
-Example:
+例:
 
 ```text
 "16.5" -> 33/2 beats
 ```
 
-Seconds domain:
+秒の領域:
 
 ```text
 <projectTime domain="seconds">S</projectTime>
 ```
 
-maps using inverse Project Tempo Map:
+Project Tempo Mapの逆変換で対応させる。
 
 ```text
 seconds from project origin
     -> MusicalTime
 ```
 
-Inverse error bound:
+逆変換の誤差の上限:
 
 ```text
 <= 0.25 project sample
 ```
 
-If Project tempo context is unavailable, seconds position remains only in raw sidecar and semantic musical position is null/unavailable。
+Projectのテンポの文脈が使えないときは、秒の位置は元データの控えだけに残り、意味による音楽の位置はnull(使えない)とする。
 
-Export prefers `quarterNotes` when MusicalTime is known。
+MusicalTimeが分かっているとき、書き出しでは`quarterNotes`を優先する。
 
 ## 66.9 color
 
-Input:
+入力:
 
 ```text
 #RRGGBBAA
 ```
 
-maps to UInt32 `0xRRGGBBAA`。
-Hex input is case-insensitive; output uses lowercase hex digits after `#`。
+UInt32の`0xRRGGBBAA`へ対応させる。16進数の入力は大文字と小文字を区別しない。出力では、`#`の後に小文字の16進数を使う。
 
-Invalid color produces a conversion diagnostic and is preserved only in raw sidecar。
+不正な色は変換の診断を出し、元データの控えだけに保つ。
 
 ## 66.10 region
 
-Recognized region data:
+認識する範囲のデータ:
 
 ```text
 id
@@ -326,18 +323,18 @@ segment*
 signature?
 ```
 
-### Plain region
+### 単純な範囲
 
-When:
+次のとき:
 
 ```text
 type absent
 segment list empty
 ```
 
-Host resolves `filename` to an audio asset。
+Hostは、`filename`を音声のassetへ解決する。
 
-After source metadata is known:
+元のメタデータが分かった後:
 
 ```text
 source_start =
@@ -347,24 +344,24 @@ source_end =
     end / asset.sample_rate
 ```
 
-with:
+次を使う。
 
 ```text
 start >= 0
 end > start
 ```
 
-Result:
+結果:
 
 ```text
 AudioClipboardItemV1
 ```
 
-`id`, `channelID`, `tempo`, `rootkey`, local signature, loops and original numeric text remain available in raw sidecar。
+`id`、`channelID`、`tempo`、`rootkey`、局所の拍子、ループ、元の数値の文字列は、元データの控えに残る。
 
-### Joined segments
+### つないだ区分
 
-For:
+対象:
 
 ```text
 type="join"
@@ -372,9 +369,9 @@ or
 non-empty segment list
 ```
 
-segments are interpreted in XML order。
+区分は、XMLの順に解釈する。
 
-Each segment:
+各区分:
 
 ```text
 filename
@@ -383,16 +380,15 @@ length
 fileOffset?
 ```
 
-must resolve to an asset/source span。
+assetと元の範囲へ解決しなければならない。
 
-When representable directly, Host builds a `ClipClipboardItemV1`。
-If an exact single AudioClip representation would lose segment/join semantics, Host stores deterministic extension:
+直接表せるとき、Hostは`ClipClipboardItemV1`を作る。1つの正確なAudioClipで表すと、区分やつなぎの意味が失われるときは、Hostは、決定的な次の拡張を保存する。
 
 ```text
 "x-soraoto-compound-audio-v1"
 ```
 
-value schema:
+値のschema:
 
 ```text
 CompoundAudioV1 {
@@ -414,36 +410,33 @@ CompoundAudioSegmentV1 =
     }
 ```
 
-Segments are sorted by `destination_offset_frames`。
-Overlap is allowed only when the VST source payload explicitly represents overlap; otherwise overlap is conversion error。
+区分は`destination_offset_frames`で並べる。重なりは、VSTの元のデータが重なりを明示的に表すときだけ許し、それ以外は変換のエラーとする。
 
-The raw XML sidecar is preserved。
-No segment is silently omitted。
+元のXMLの控えを保つ。区分を黙って省くことはない。
 
-### Silence
+### 無音
 
 ```text
 type="silence"
 ```
 
-maps to explicit silence clip duration, not a missing asset。
+assetの欠落ではなく、明示した無音のクリップの長さへ対応させる。
 
 ## 66.11 loop
 
-Normal VST loop maps to AudioClip `LoopSpec` when directly representable。
+通常のVSTのループは、直接表せるとき、AudioClipの`LoopSpec`へ対応させる。
 
 ```text
 <loop type="release">
 ```
 
-has no direct AudioClip LoopSpec v1 semantic。
-It is preserved as:
+これに直接あたる、AudioClipのLoopSpec v1の意味はない。次として保つ。
 
 ```text
 "x-vst3-release-loop"
 ```
 
-with:
+次を使う。
 
 ```text
 VstReleaseLoopV1 {
@@ -452,17 +445,17 @@ VstReleaseLoopV1 {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 start_frame < end_frame
 ```
 
-The raw XML is also preserved and the loop is regenerated when this extension remains present。
+元のXMLも保ち、この拡張が残っていれば、ループを作り直す。
 
 ## 66.12 chord
 
-Recognized:
+認識するもの:
 
 ```text
 id
@@ -476,7 +469,7 @@ bassNote?
 color?
 ```
 
-Mapping:
+対応:
 
 ```text
 root =
@@ -487,10 +480,9 @@ bass =
     or root when absent
 ```
 
-`pitches` is parsed as the semicolon-separated VST pitch list。
-Canonical `pitch_class_mask` derives from parsed pitches modulo 12。
+`pitches`は、セミコロンで区切ったVSTの音高の一覧として解析する。正規の`pitch_class_mask`は、解析した音高を12で割った余りから導く。
 
-VST chord `mask` uses the VST Chord mask convention:
+VSTのコードの`mask`には、VSTのChordのマスクの規約を使う。
 
 ```text
 bit 0  = minor 2nd above keyNote
@@ -507,9 +499,9 @@ bit 10 = major 7th
 bit 11 = octave/reserved by soraoto conversion
 ```
 
-The chord key/root itself is inherent and is not represented by a VST chord-mask bit。
+コードのkey、つまり根音そのものは固有のものとし、VSTのコードのマスクのビットでは表さない。
 
-When deriving soraoto pitch classes from VST mask:
+VSTのマスクからsoraotoのピッチクラスを導くとき:
 
 ```text
 soraoto_mask =
@@ -521,12 +513,11 @@ soraoto_mask =
                 (root_pitch_class + i + 1) mod 12
 ```
 
-VST bits outside `0x0fff` are rejected。
+`0x0fff`の外のVSTのビットは拒否する。
 
-If both `pitches` and `mask` are present, their derived pitch-class sets must agree。
-Mismatch is conversion error and raw XML is preserved for diagnostic/re-export。
+`pitches`と`mask`の両方があるとき、導いたピッチクラスの集合は一致しなければならない。不一致は変換のエラーとし、診断と書き戻しのために元のXMLを保つ。
 
-Structural `Chord` construction:
+構造を持つ`Chord`の組み立て:
 
 ```text
 1. derive root, bass and absolute pitch-class set
@@ -545,29 +536,29 @@ Structural `Chord` construction:
 5. set Chord.symbol = name when present
 ```
 
-No structural degree is guessed merely from a pitch-class interval。
+ピッチクラスの音程だけから、構造上の度数を推測しない。
 
 `projectTime` -> `ChordEvent.at`。
 
-Imported chord duration:
+取り込んだコードの長さ:
 
 ```text
 until next imported chord onset
 ```
 
-Final chord:
+最後のコード:
 
 ```text
 duration = 0
 ```
 
-unless destination selection/region end provides an explicit end。
+ただし、先の選択範囲または範囲の終わりが、明示した終わりを与えるときを除く。
 
-Original `id/mask/color/pitches` remain in raw sidecar。
+元の`id/mask/color/pitches`は、元データの控えに残る。
 
 ## 66.13 scale
 
-Recognized:
+認識するもの:
 
 ```text
 id
@@ -580,14 +571,14 @@ projectTime?
 color?
 ```
 
-Mapping:
+対応:
 
 ```text
 ScaleEvent.root =
     keyNote mod 12
 ```
 
-VST scale `mask` is a 12-bit pitch-class-offset mask relative to `keyNote`:
+VSTの音階の`mask`は、`keyNote`からのピッチクラスの差の、12ビットのマスクである。
 
 ```text
 bit 0  = unison/root
@@ -597,7 +588,7 @@ bit 2  = major 2nd
 bit 11 = major 7th
 ```
 
-Conversion:
+変換:
 
 ```text
 for every set bit i in 0..11:
@@ -605,16 +596,16 @@ for every set bit i in 0..11:
         (root_pitch_class + i) mod 12
 ```
 
-Mask must satisfy:
+マスクは、次を満たさなければならない。
 
 ```text
 0 <= mask <= 0x0fff
 bit 0 set
 ```
 
-otherwise conversion error。
+満たさなければ変換のエラーとする。
 
-`displayName` is preferred for human display; original fields remain in raw sidecar。
+人への表示には`displayName`を優先する。元のフィールドは、元データの控えに残る。
 
 ## 66.14 signature
 
@@ -624,7 +615,7 @@ denominator
 projectTime?
 ```
 
-maps to the §66.2 `SignatureClipboardItemV1`:
+§66.2の`SignatureClipboardItemV1`へ対応させる。
 
 ```text
 kind  = "signature"
@@ -637,13 +628,13 @@ meter =
     numerator / denominator
 ```
 
-Meter validation follows §4 / §33。
+拍子の検査は§4 / §33に従う。
 
-## 66.15 Regenerated VST-XML
+## 66.15 作り直すVST-XML
 
-When semantic data changed, exporter writes Clipboard VST-XML version `1.4`。
+意味のデータが変わったとき、書き出し処理は、クリップボードのVST-XMLの版`1.4`を書く。
 
-Ordering:
+並び:
 
 ```text
 sourceApp first
@@ -654,7 +645,7 @@ then semantic items by:
     stable item/Event ID
 ```
 
-kind priority:
+種類の優先順位:
 
 ```text
 signature
@@ -663,14 +654,13 @@ chord
 audio/clip
 ```
 
-Within each element, child order follows VST-XML-1.4 structure。
+各要素の中の子の順序は、VST-XML-1.4の構造に従う。
 
-XML 1.0 escaping is used。
-No external/network reference is emitted。
+XML 1.0のエスケープを使う。外部やネットワークへの参照は出力しない。
 
-## 66.16 Bridge conformance fixtures
+## 66.16 ブリッジの適合の試験データ
 
-Mandatory fixtures:
+必須の試験データ:
 
 ```text
 plain audio region
@@ -689,7 +679,7 @@ malformed XML
 entity-expansion attack
 ```
 
-Known semantic fields must survive:
+既知の意味のフィールドは、次を通して残らなければならない。
 
 ```text
 VST-XML
@@ -698,10 +688,6 @@ VST-XML
  -> semantic comparison
 ```
 
-Unmodified payload round-trip is byte-identical via raw preservation。
-
----
-
----
+変更していない内容の往復は、元データの保存によって、バイト単位で一致する。
 
 ---

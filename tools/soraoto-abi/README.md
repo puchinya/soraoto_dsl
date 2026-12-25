@@ -1,28 +1,23 @@
-# Plugin ABI checker
+# Plugin ABI 検査スクリプト
 
-`soraoto_abi_check.py` checks a WASM module against
-[Plugin ABI 1.0](../../docs/specs/soraotoDSL/spec/03-plugin-model.md#23-plugin-module-abi).
-It is one file with no dependency on this repository: copy it into a plugin repository and record
-the commit it came from. The output names the ABI version and the checker revision.
+`soraoto_abi_check.py`は、WASMモジュールが[Plugin ABI 1.0](../../docs/specs/soraotoDSL/spec/03-plugin-model.md)に適合するかを検査する。このリポジトリに依存しない1つのファイルなので、プラグインのリポジトリへコピーし、元のコミットを記録して使う。出力には、ABIの版と検査スクリプトの改訂番号が出る。
 
 ```bash
 python3 soraoto_abi_check.py plugin.wasm
 ```
 
-| Option | Effect |
+| オプション | 効果 |
 |---|---|
-| `--static-only` | Standard library only; does not run the plugin |
-| `--json FILE` | Writes the results for CI |
-| `--timeout SECONDS` | Limit for each group of dynamic checks |
+| `--static-only` | 標準ライブラリだけで検査し、プラグインを実行しない |
+| `--json FILE` | CI用に結果を書き出す |
+| `--timeout SECONDS` | 動的な検査の組ごとの制限時間 |
 
-The dynamic checks need Python 3.10 or later and `pip install wasmtime`.
+動的な検査には、Python 3.10以降と`pip install wasmtime`が必要である。
 
-| Exit code | Meaning |
+| 終了コード | 意味 |
 |---|---|
-| 0 | Conforming |
-| 1 | Not conforming |
-| 2 | Incomplete: wrong usage, or wasmtime is missing and `--static-only` was not given |
+| 0 | 適合 |
+| 1 | 不適合 |
+| 2 | 未完了。使い方の誤り、または`--static-only`なしでwasmtimeがない |
 
-Not covered: several threads running one module, `f64` samples, modulation buffers, asset access,
-and descriptor fields beyond those the Host needs to load and configure a plugin.
-`test_soraoto_abi_check.py` proves that each rule detects its violation.
+対象外: 1つのモジュールを複数のスレッドで動かす場合、`f64`のサンプル、モジュレーションのバッファ、assetの読み取り、Hostがプラグインの読み込みと設定に使わないdescriptorの項目。`test_soraoto_abi_check.py`は、各規則が違反を検出することを確かめる。

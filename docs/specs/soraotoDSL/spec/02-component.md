@@ -1,14 +1,14 @@
-# Compile-time Component
+# コンパイル時のComponent
 
 **soraotoDSL:** Draft v0.5  
-**Status:** Normative  
-**Root:** `../soraotoDSL.md`
+**状態:** 規範  
+**最上位:** `../soraotoDSL.md`
 
 章番号は全仕様で共有し、`§N.M`参照はファイル境界を越えて有効。
 
 ---
 
-# 20. External Component
+# 20. 外部のComponent
 
 Component は **compile-time graph / timeline generator**。
 
@@ -26,7 +26,7 @@ Project IR
 
 Component は realtime audio processor ではない。
 
-## 20.1 Canonical Component data model
+## 20.1 Componentの正規のデータモデル
 
 Component の唯一の出力は `GraphPatchV1`。
 
@@ -68,7 +68,7 @@ validation に失敗した場合は一切適用しない。
 
 ## 20.2 ComponentInvocationV1
 
-Component input:
+Componentの入力:
 
 ```text
 ComponentInvocationV1 {
@@ -108,7 +108,7 @@ SectionContextV1 {
 }
 ```
 
-The context reuses the **canonical Project timeline schemas**:
+文脈には、**Projectの正規の時間軸のschema**をそのまま使う。
 
 ```text
 MusicalTime     -> §62.16
@@ -117,9 +117,9 @@ MeterPointV1    -> §33.2
 KeyPointV1      -> §33.3
 ```
 
-There is no Component-private duplicate timeline representation。
+Component専用の、重複した時間軸の表現はない。
 
-validation:
+検査:
 
 ```text
 project_start <= project_end
@@ -145,7 +145,7 @@ Map value `Ref.kind` と実 object kind が一致必須。
 
 Component から project 全体を自由探索する API は持たない。
 
-## 20.3 Component Value encoding
+## 20.3 Componentの値の符号化
 
 Component ABI payload の `Value` は recursive tagged value。
 
@@ -196,7 +196,7 @@ percent
 
 Compiler の typed value を ABI 境界で失わない。
 
-## 20.4 GraphOp concrete schema
+## 20.4 GraphOpの具体的なschema
 
 `GraphOp` は `"op"` field で判別する closed tagged union。
 
@@ -217,7 +217,7 @@ GraphOp =
   | DeclareAssetDependency
 ```
 
-wire tag:
+wireのタグ:
 
 ```text
 DefineTrack              -> "define_track"
@@ -237,7 +237,6 @@ DeclareAssetDependency   -> "declare_asset_dependency"
 
 unknown `"op"` は Component validation error。
 同じ operation record に別variant専用fieldを混在させてはならない。
-
 
 すべての GraphOp は:
 
@@ -413,7 +412,7 @@ unknown `"op"` は Component validation error。
 }
 ```
 
-## 20.5 Common Component ABI records
+## 20.5 Component ABIの共通の記録
 
 ```text
 Ref {
@@ -427,13 +426,13 @@ Ref {
 }
 ```
 
-Local ID grammar:
+局所IDの文法:
 
 ```text
 "$" [A-Za-z_] { [A-Za-z0-9_.-] }
 ```
 
-rules:
+規則:
 
 ```text
 scope=local:
@@ -446,8 +445,7 @@ scope=project:
 Component may not manufacture an arbitrary project Ref by guessing an internal id
 ```
 
-`component` is not a graph-object Ref kind。
-An `InstantiateComponent.local_id` identifies the nested invocation namespace only; actual graph objects are accessed through `bind_exports`。
+`component`は、グラフのオブジェクトのRefの種類ではない。`InstantiateComponent.local_id`は、入れ子の呼び出しの名前空間だけを識別する。実際のグラフのオブジェクトには、`bind_exports`を通じて触れる。
 
 ```text
 AssetRef {
@@ -480,7 +478,7 @@ Dependency {
 SHA-256 domain determined by dependency kind
 ```
 
-kind semantics:
+種類の意味:
 
 ```text
 component:
@@ -500,9 +498,9 @@ source:
     digest = SHA-256(exact normalized source bytes after BOM removal)
 ```
 
-`dependencies` must contain every external compile input whose change can alter this GraphPatch and that is not already part of the Component's own package digest or `ComponentInvocationV1` bytes。
+`dependencies`は、変わるとこのGraphPatchが変わり得る外部のコンパイル入力のうち、Component自身のパッケージのdigestや`ComponentInvocationV1`のバイト列に含まれないものを、すべて含まなければならない。
 
-List is canonicalized:
+一覧は次のように正規化する。
 
 ```text
 sort by (kind UTF-8 bytes, id UTF-8 bytes, digest bytes)
@@ -510,8 +508,7 @@ exact duplicate removed
 conflicting digest for same (kind,id) -> validation error
 ```
 
-Every `DeclareAssetDependency` operation must have a matching `kind=asset` dependency。
-Every instantiated Plugin whose descriptor/package affects generated structure must have a matching `kind=plugin` dependency。
+`DeclareAssetDependency`の操作には、すべて、対応する`kind=asset`の依存が必要である。descriptorやパッケージが生成する構造に影響するPluginを実体化するときは、すべて、対応する`kind=plugin`の依存が必要である。
 
 ```text
 Diagnostic {
@@ -609,9 +606,9 @@ unknown `type` は Component validation error。
 `stream_type` / `performance_type` は container-level declared typeであり、
 各 `TypedIRValueV1.type` はその型または仕様上許可されたsubtypeでなければならない。
 
-## 20.6 Component exports / nested binding
+## 20.6 Componentのexport / 入れ子の結び付け
 
-`GraphPatchV1.exports` exposes graph objects to a parent Component or caller。
+`GraphPatchV1.exports`は、グラフのオブジェクトを、親のComponentか呼び出し側へ公開する。
 
 ```text
 export name:
@@ -623,14 +620,14 @@ export value:
     Ref resolving successfully after this GraphPatch transaction
 ```
 
-An export may reference:
+exportが参照できるもの:
 
 ```text
 local object created by this patch
 project object intentionally re-exported from named_refs
 ```
 
-Nested Component:
+入れ子のComponent:
 
 ```text
 InstantiateComponent.local_id:
@@ -640,7 +637,7 @@ bind_exports:
     nested export name -> parent local ID
 ```
 
-Example:
+例:
 
 ```text
 nested GraphPatch.exports:
@@ -655,15 +652,15 @@ parent InstantiateComponent:
     }
 ```
 
-After nested validation, parent obtains:
+入れ子の検査の後、親は次を得る。
 
 ```text
 ref(local,bus,"$fxBus")
 ```
 
-pointing to the nested exported Bus object。
+これは、入れ子でexportしたBusのオブジェクトを指す。
 
-Algorithm:
+アルゴリズム:
 
 ```text
 1. derive nested invocation_id from parent invocation_id + InstantiateComponent.local_id
@@ -677,13 +674,11 @@ Algorithm:
 6. continue parent phase validation
 ```
 
-Unbound nested exports remain private。
-A requested missing export is Component validation error。
-Nested Component diagnostics/dependencies are merged into the parent result in nested invocation order。
+結び付けていない入れ子のexportは、非公開のままとする。求めたexportがなければ、Componentの検査のエラーとする。入れ子のComponentの診断と依存は、入れ子の呼び出しの順に、親の結果へまとめる。
 
-`InstantiateComponent.local_id` itself is not connectable as Track/Bus/Plugin。
+`InstantiateComponent.local_id`そのものは、Track、Bus、Pluginとして接続できない。
 
-## 20.7 GraphPatch operation ordering
+## 20.7 GraphPatchの操作の順序
 
 GraphPatch `operations` は authored order を保持する。
 
@@ -705,13 +700,9 @@ Host は以下の dependency phase で transaction validation する。
 存在しない local/project Ref は validation error。
 ---
 
----
-
----
-
 # 21. Component ABI
 
-## 21.1 Payload format
+## 21.1 ペイロードの形式
 
 WASM Component の input/output payload は **§61 Soraoto Deterministic CBOR Profile 1** を唯一の wire encoding とする。
 
@@ -731,7 +722,7 @@ Schema field `abi` の major が一致しない場合は load error。
 
 WASM Component は WebAssembly Component Model を使用する。
 
-WIT package:
+WITのパッケージ:
 
 ```wit
 package soraoto:component@1.0.0;
@@ -752,7 +743,7 @@ world component {
 }
 ```
 
-Component `component-error.code`:
+Componentの`component-error.code`:
 
 ```text
 1   INVALID_INPUT
@@ -792,22 +783,20 @@ host mutable project state
 
 Component Model の Canonical ABI が language binding を担当し、soraotoDSL 独自 linear-memory ABI は定義しない。
 
-
 Component binary は `soraoto:component@1.0.0/component` world に適合しなければならず、追加 required import を持つ Component は load error。
 
-Component Model baseline:
+Component Modelの基準:
 
 ```text
 the default ungated WebAssembly Component Model feature set
 adopted by the WASI 0.2.0 Developer Preview
 ```
 
-This pins **Component Model features**, not WASI APIs。
-soraoto Component ABI 1.0 imports no `wasi:*` interface。
+これは**Component Modelの機能**を固定するもので、WASIのAPIを固定するものではない。soraoto Component ABI 1.0は、`wasi:*`のインターフェースをimportしない。
 
-A Host/runtime may implement WASI 0.3/0.3.1 or later as a superset, but a `soraoto:component@1.0.0` Component must validate without requiring any post-0.2 adopted/gated feature。
+Hostや実行環境は、上位の集合としてWASI 0.3/0.3.1以降を実装してよい。ただし、`soraoto:component@1.0.0`のComponentは、0.2より後に採用された機能や、条件付きの機能を必要とせずに検査を通らなければならない。
 
-ABI 1.0 does not use:
+ABI 1.0は次を使わない。
 
 ```text
 async
@@ -821,13 +810,13 @@ component threads
 
 を使用しない。
 
-Therefore runtime support for WASI 0.3/0.3.1 additions does not change soraoto Component semantics or cache identity。
+したがって、実行環境がWASI 0.3/0.3.1の追加に対応しても、soraoto Componentの意味やキャッシュの識別は変わらない。
 
 ## 21.3 JavaScript Component ABI
 
 JavaScript Component は ESM。
 
-required exports:
+必要なexport:
 
 ```javascript
 export const soraotoComponentAbi = 1;
@@ -851,7 +840,7 @@ Promise を返してはならない。
 
 output は `GraphPatchV1` と同型の plain object。
 
-## 21.4 JavaScript sandbox
+## 21.4 JavaScriptのサンドボックス
 
 禁止:
 
@@ -880,7 +869,7 @@ ArrayBuffer / TypedArray
 relative imports inside the hashed component package
 ```
 
-`Math` deterministic subset:
+`Math`の決定的な部分集合:
 
 ```text
 Math.abs
@@ -944,7 +933,7 @@ lerp(a,b,t):
 
 評価順とFloat64 roundingはECMAScript binary64 semantics。
 
-JavaScript `key` mapping:
+JavaScriptの`key`の対応:
 
 ```text
 boolean          -> Hashable Bool
@@ -962,7 +951,7 @@ Array            -> Hashable list
 
 other object / Float64 / null は random key として TypeError。
 
-JS Component package closure:
+JS Componentのパッケージの閉包:
 
 ```text
 entry:
@@ -975,7 +964,7 @@ package root:
     entry file の parent directory
 ```
 
-relative import path rules:
+相対importのパスの規則:
 
 ```text
 UTF-8 path
@@ -989,7 +978,7 @@ network URL禁止
 dynamic import禁止
 ```
 
-package digest:
+パッケージのdigest:
 
 ```text
 for every reachable module:
@@ -1009,7 +998,7 @@ digest =
 
 未到達 file は digest に含めない。
 
-## 21.5 GraphPatch local IDs
+## 21.5 GraphPatchの局所ID
 
 Component output 内で作成する node は local ID を使用する。
 
@@ -1043,7 +1032,7 @@ display form は32 lowercase hex chars。
 
 同じ local ID の重複定義は compile error。
 
-## 21.6 Nested Component
+## 21.6 入れ子のComponent
 
 ```text
 InstantiateComponent {
@@ -1055,7 +1044,7 @@ InstantiateComponent {
 
 Host が nested invocation を実行する。
 
-maximum nesting depth:
+入れ子の深さの上限:
 
 ```text
 64
@@ -1063,7 +1052,7 @@ maximum nesting depth:
 
 Component dependency cycle は compile error。
 
-## 21.7 Component resource limits
+## 21.7 Componentの資源の上限
 
 Conforming Compiler/Host が最低限受け入れる上限:
 
@@ -1105,9 +1094,9 @@ resource limit到達は `E_COMPONENT_RESOURCE_LIMIT`。
 
 partial GraphPatch は一切適用しない。
 
-## 21.8 Component cache
+## 21.8 Componentのキャッシュ
 
-cache key:
+キャッシュのキー:
 
 ```text
 SHA-256(
@@ -1120,9 +1109,5 @@ SHA-256(
 同一 key は同一 GraphPatch を返さなければならない。
 
 一致しない場合 Component は nondeterministic とみなし compile error。
-
----
-
----
 
 ---

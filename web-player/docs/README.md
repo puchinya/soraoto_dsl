@@ -1,13 +1,10 @@
-# Web Player documentation
+# Web Playerの文書
 
-Web Player documentation is separated by responsibility.
+担当ごとに分ける。
 
-- [`specs/`](specs/README.md): browser-reference external behavior, supported profile, publication
-  contract, and explicit conformance limitations.
-- [`design/`](design/README.md): internal architecture, ownership, lifecycle, fallback strategy,
-  and verification design.
+- [`specs/`](specs/README.md): ブラウザ版の外部動作、対応範囲、公開の約束、適合の制限
+- [`design/`](design/README.md): 内部の構造、担当、ライフサイクル、代替の方針、検証の設計
 
-Portable soraotoDSL and Plugin ABI rules are **not** defined here. They are owned by
-[`../../docs/specs/soraotoDSL/`](../../docs/specs/soraotoDSL/README.md).
+移植可能なsoraotoDSLとPlugin ABIの規則は、ここでは定めない。[`../../docs/specs/soraotoDSL/`](../../docs/specs/soraotoDSL/README.md)が定める。
 
-Do not add new Markdown files directly under `web-player/docs/` except this index.
+`web-player/docs/`の直下には、この索引のほかにMarkdownを加えない。

@@ -25,7 +25,7 @@ set(SORAOTO_METADATA_OUTPUTS)
 set(SORAOTO_METADATA_INPUTS
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/generate_plugin_metadata.py"
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/super_synth_metadata.py"
-  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/super_synth_revision6.py")
+  "${CMAKE_CURRENT_SOURCE_DIR}/cmake/super_synth_grand_piano.py")
 foreach(plugin_path IN LISTS SORAOTO_PLUGIN_PATHS)
   get_filename_component(plugin "${plugin_path}" NAME)
   list(APPEND SORAOTO_METADATA_OUTPUTS
@@ -35,10 +35,10 @@ foreach(plugin_path IN LISTS SORAOTO_PLUGIN_PATHS)
     "${CMAKE_CURRENT_SOURCE_DIR}/${plugin_path}/descriptor.json")
 endforeach()
 list(APPEND SORAOTO_METADATA_OUTPUTS
-  "${CMAKE_CURRENT_SOURCE_DIR}/shared/generated/super-synth_grand_revision6.h")
+  "${CMAKE_CURRENT_SOURCE_DIR}/shared/generated/super-synth_grand_piano.h")
 list(APPEND SORAOTO_METADATA_INPUTS
   "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/presets.json"
-  "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/grand-revision6.json"
+  "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/grand-piano.json"
   "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/interface.soraoto")
 
 add_custom_command(OUTPUT ${SORAOTO_METADATA_OUTPUTS}
@@ -70,11 +70,11 @@ if(BUILD_TESTING AND SORAOTO_NODE_EXECUTABLE)
     set_tests_properties("wasm.${test_name}" PROPERTIES
       ENVIRONMENT "SORAOTO_WASM_BUILD_DIR=${CMAKE_BINARY_DIR}")
   endforeach()
-  add_test(NAME wasm.dsp.super-synth.supersynth-v9-production-lifecycle
+  add_test(NAME wasm.dsp.super-synth.supersynth-production-lifecycle
     COMMAND "${SORAOTO_NODE_EXECUTABLE}"
-      "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/tools/verify-supersynth-v9-production-lifecycle.cjs"
+      "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/tools/verify-supersynth-production-lifecycle.cjs"
       --production-dir "${CMAKE_BINARY_DIR}"
-      --output "${CMAKE_BINARY_DIR}/test-results/supersynth-v9-production-lifecycle.json")
+      --output "${CMAKE_BINARY_DIR}/test-results/supersynth-production-lifecycle.json")
   add_test(NAME wasm.dsp.super-synth.salamander-pitch-detector
     COMMAND "${SORAOTO_NODE_EXECUTABLE}"
       "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/tools/salamander-metrics.test.cjs")
@@ -102,9 +102,9 @@ if(BUILD_TESTING)
       -lm -o "${grand_keybank_test}"
     DEPENDS
       wasm_plugin_metadata
-      "${CMAKE_CURRENT_SOURCE_DIR}/shared/generated/super-synth_grand_revision6.h"
+      "${CMAKE_CURRENT_SOURCE_DIR}/shared/generated/super-synth_grand_piano.h"
       "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/src/grand_keybank.h"
-      "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/tools/issue7-v3-keybank-model.h"
+      "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/tools/keybank-model.h"
       "${CMAKE_CURRENT_SOURCE_DIR}/plugins/dsp/super-synth/test/grand-keybank.test.c"
     VERBATIM)
   add_custom_target(wasm_grand_keybank_host_test ALL DEPENDS "${grand_keybank_test}")

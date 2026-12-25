@@ -1,19 +1,18 @@
-# Instrument Performance / Lyrics
+# 楽器の演奏 / 歌詞
 
 **soraotoDSL:** Draft v0.5  
-**Status:** Normative  
-**Root:** `../soraotoDSL.md`
+**状態:** 規範  
+**最上位:** `../soraotoDSL.md`
 
 章番号は全仕様で共有し、`§N.M`参照はファイル境界を越えて有効。
 
 ---
 
-# 35. Instrument Performance Layer
+# 35. 楽器の演奏の層
 
-Performance IR is Plugin-independent; canonical schemas are §63。
+Performance IRはPluginに依存しない。正規のschemaは§63とする。
 
-The source language does **not** define a separate parser grammar per instrument。
-All pitched instruments share Core Note syntax and use:
+ソース言語は、楽器ごとに別の構文解析の文法を**定義しない**。音高のある楽器は、すべてCore Noteの構文を共有し、次を使う。
 
 ```text
 performance <family> {
@@ -29,9 +28,9 @@ notes {
 }
 ```
 
-`performance <family> {}` is a specialized `named_block_statement` in Track scope。
+`performance <family> {}`は、Trackのscopeでの、専用の`named_block_statement`である。
 
-Supported standard families:
+対応する標準の系統:
 
 ```text
 note
@@ -47,12 +46,11 @@ piano
 vocal
 ```
 
-`note` is default when no family is declared。
+系統を宣言しないときは、`note`を既定とする。
 
-Exactly one standard Performance family may be active per Track source stream。
-A Track can still contain multiple independent `voice` blocks under that family。
+Trackの元のStreamごとに、有効な標準のPerformanceの系統はちょうど1つとする。その系統の下で、Trackは、独立した複数の`voice`ブロックを持ってよい。
 
-## 35.1 Family configuration
+## 35.1 系統の設定
 
 ```text
 PerformanceConfigV1 {
@@ -61,21 +59,19 @@ PerformanceConfigV1 {
 }
 ```
 
-`options` is type-checked by the selected family schema。
-Unknown option is compile error。
+`options`は、選んだ系統のschemaで型を検査する。未知の選択肢はコンパイルエラーとする。
 
-A versioned external Instrument Performance Compiler may introduce a custom family:
+版を持つ外部のInstrument Performance Compilerは、独自の系統を加えてよい。
 
 ```text
 vendor:<reverse-dns-id>:<name>
 ```
 
-but it must publish a typed source-option/attribute schema before compilation。
-No arbitrary untyped passthrough is allowed。
+ただし、コンパイルの前に、型付きのソースの選択肢と属性のschemaを公開しなければならない。型のない任意のデータの素通しは許さない。
 
-## 35.2 Note lowering
+## 35.2 音符の変換
 
-For each Core sounding note:
+鳴るCoreの音符ごとに次を行う。
 
 ```text
 1. resolve authored Pitch
@@ -87,13 +83,13 @@ For each Core sounding note:
 7. preserve provenance
 ```
 
-A family Compiler may expand one authored event to multiple physical events only when the family contract explicitly defines the expansion。
+系統のCompilerが、書かれた1つのイベントを複数の物理的なイベントへ展開してよいのは、系統の約束がその展開を明示的に定義しているときだけである。
 
-The generated EventId for each emitted event uses §19 deterministic derivation with stable emission ordinal。
+出力する各イベントのEventIdには、安定した出力の番号を使う、§19の決定的な導出を使う。
 
-## 35.3 Timeline `control`
+## 35.3 時間軸の`control`
 
-Syntax:
+構文:
 
 ```text
 control piano.sustain: 1.0
@@ -101,11 +97,11 @@ control organ.expression: 0.75
 control accordion.bellows_pressure: 0.6
 ```
 
-`control` occurs at the current note cursor and **does not advance time**。
+`control`は現在の音符のカーソルの位置で起こり、**時間を進めない**。
 
-It emits §63 `ControlPerformance` and updates the deterministic current control state for subsequent notes in the same `voice`/performance scope。
+§63の`ControlPerformance`を出し、同じ`voice`/performanceのscopeの後の音符のために、決定的な現在の制御の状態を更新する。
 
-Scope/state rules:
+scopeと状態の規則:
 
 ```text
 each voice:
@@ -118,49 +114,49 @@ same-time controls:
     source order
 ```
 
-A family contract states whether a control is:
+系統の約束は、制御が次のどれかを示す。
 
 ```text
 voice-local
 track-global
 ```
 
-Conflicting same-time assignments to one track-global control from separate voices are compile error。
+別々の声部が、同じ時刻に、1つのトラック全体の制御へ矛盾する値を代入することは、コンパイルエラーとする。
 
-## 35.4 `control` grammar
+## 35.4 `control`の文法
 
-Inside `note_body`:
+`note_body`の中では:
 
 ```ebnf
 performance_control =
     "control" qualified_name ":" expr ;
 ```
 
-It is a note item and consumes zero duration。
+これは音符の項目であり、長さを消費しない。
 
-## 35.5 Common control/value rules
+## 35.5 制御と値の共通の規則
 
-Control target is a stable semantic path, not a Plugin Parameter ID。
+制御の対象は、PluginのパラメータIDではなく、意味による安定したパスである。
 
-Standard paths use:
+標準のパスは、次を使う。
 
 ```text
 <family>.<name>
 ```
 
-Vendor path:
+ベンダー独自のパス:
 
 ```text
 vendor.<reverse-dns-id>.<name>
 ```
 
-Control value must be finite and match the family-declared type。
+制御の値は有限で、系統が宣言した型と一致しなければならない。
 
-## 35.6 Default Note family
+## 35.6 既定のNoteの系統
 
-`performance note {}` / omitted Performance family lowers Core notes to §63 `NotePerformance`。
+`performance note {}`、またはPerformanceの系統を省いたときは、Coreの音符を§63の`NotePerformance`へ変換する。
 
-Common mappings:
+共通の対応:
 
 ```text
 pitch       -> NotePerformance.pitch
@@ -170,17 +166,13 @@ pan         -> pan
 pitch_curve -> pitch_curve
 ```
 
-Header values come from Core note time/voice/articulation/velocity/expression/provenance。
+ヘッダーの値は、Coreの音符の時刻、声部、アーティキュレーション、ベロシティ、表情、出所から取る。
 
 ---
 
----
+# 36. ギター
 
----
-
-# 36. Guitar
-
-Configuration:
+設定:
 
 ```text
 performance guitar {
@@ -200,14 +192,14 @@ GuitarPerformanceConfigV1 {
 }
 ```
 
-String numbering:
+弦の番号:
 
 ```text
 1 = highest-pitched string
 N = lowest-pitched string
 ```
 
-Therefore standard six-string tuning above maps:
+したがって、上の標準の6弦の調弦は、次に対応する。
 
 ```text
 string 1 -> e4
@@ -219,9 +211,9 @@ string 6 -> e2
 ```
 
 `frets >= 1`。
-`tuning` non-empty and strictly descending in string-number order after the above mapping。
+`tuning`は空でなく、上の対応の後、弦の番号の順に厳密に下がらなければならない。
 
-Explicit physical note:
+物理的に明示した音符:
 
 ```text
 e4 {
@@ -231,7 +223,7 @@ e4 {
 }
 ```
 
-Family attributes:
+系統の属性:
 
 ```text
 string: UInt8?
@@ -252,7 +244,7 @@ technique:
 bend_curve: NoteCurve<Semitone>?
 ```
 
-Physical consistency when both string/fret are explicit:
+弦とフレットの両方を明示したときの、物理的な整合:
 
 ```text
 expected_pitch =
@@ -261,11 +253,11 @@ expected_pitch =
 abs(expected_pitch - authored_pitch) <= 0.01 semitone
 ```
 
-otherwise compile error。
+満たさなければコンパイルエラーとする。
 
-When string/fret omitted, Compiler selects a feasible `(string,fret)` pair。
+弦とフレットを省いたとき、Compilerは可能な`(string,fret)`の組を選ぶ。
 
-Selection cost, ascending priority:
+選択の費用(優先する順):
 
 ```text
 1. minimum absolute fret movement from previous note in same voice
@@ -273,7 +265,7 @@ Selection cost, ascending priority:
 3. lowest string number
 ```
 
-For a chord/same-onset group, evaluate all feasible non-duplicate-string assignments and choose lexicographically by:
+和音または同時に始まるグループでは、弦が重複しない可能な割り当てをすべて評価し、次の辞書式の順序で選ぶ。
 
 ```text
 1. minimum fret-span (max fret - min fret)
@@ -283,9 +275,9 @@ For a chord/same-onset group, evaluate all feasible non-duplicate-string assignm
 5. lexicographic fret vector
 ```
 
-No feasible fingering -> compile error。
+可能な運指がなければ、コンパイルエラーとする。
 
-### Guitar Harmony macros
+### ギターの和声のmacro
 
 ```text
 Harmony
@@ -293,15 +285,11 @@ Harmony
 |> GuitarStrum(...)
 ```
 
-normative Standard Macro contracts are §19.7。
+規範の標準Macroの約束は§19.8とする。
 
 ---
 
----
-
----
-
-# 37. Bass Guitar
+# 37. ベースギター
 
 ```text
 performance bass {
@@ -328,9 +316,9 @@ BassPerformanceConfigV1 {
 }
 ```
 
-String numbering and physical pitch consistency are identical to Guitar。
+弦の番号と、物理的な音高の整合は、ギターと同じとする。
 
-Family attributes:
+系統の属性:
 
 ```text
 string: UInt8?
@@ -348,17 +336,13 @@ technique:
 pitch_curve: NoteCurve<Semitone>?
 ```
 
-Missing string/fret uses the same deterministic single-note selection rule as Guitar。
+弦とフレットがないときは、ギターと同じ、決定的な単音の選択の規則を使う。
 
-Standard Harmony Bass macros are §19.7。
-
----
+標準の和声によるベースのmacroは§19.8とする。
 
 ---
 
----
-
-# 38. Bowed Strings
+# 38. 擦弦楽器
 
 ```text
 performance bowed_string {
@@ -375,13 +359,13 @@ BowedStringPerformanceConfigV1 {
 }
 ```
 
-String numbering:
+弦の番号:
 
 ```text
 1 = highest string
 ```
 
-Family attributes:
+系統の属性:
 
 ```text
 string: UInt8?
@@ -400,25 +384,25 @@ vibrato: Norm?
 pitch_curve: NoteCurve<Semitone>?
 ```
 
-finger when present:
+fingerがあるとき:
 
 ```text
 0..4
 ```
 
-position:
+ポジション:
 
 ```text
 1..max_position
 ```
 
-If explicit `string/position/finger` cannot produce the authored Pitch under the selected instrument model:
+明示した`string/position/finger`が、選んだ楽器のモデルで、書かれた音高を出せないとき:
 
 ```text
 compile error
 ```
 
-When physical fingering is omitted, deterministic selection priority:
+物理的な運指を省いたときの、決定的な選択の優先順位:
 
 ```text
 1. preserve previous string when feasible
@@ -428,9 +412,9 @@ When physical fingering is omitted, deterministic selection priority:
 5. lowest finger
 ```
 
-Bow direction `none` means no explicit authored direction; Adapter/Plugin may choose its default articulation behavior。
+弓の向き`none`は、向きを明示していないことを意味する。AdapterまたはPluginは、既定の奏法の動作を選んでよい。
 
-Controls:
+制御:
 
 ```text
 control bowed_string.bow_pressure: Norm
@@ -438,17 +422,13 @@ control bowed_string.bow_speed: Norm
 control bowed_string.vibrato: Norm
 ```
 
-are voice-local and become defaults for subsequent notes unless overridden by note attributes。
+これらは声部に限り、音符の属性で上書きしない限り、後の音符の既定値になる。
 
 ---
 
----
+# 39. ハープ / アコーディオン / オルガン / ペダルスティール / 管楽器 / ピアノ / 歌
 
----
-
-# 39. Harp / Accordion / Organ / Pedal Steel / Wind / Piano / Vocal
-
-## 39.1 Harp
+## 39.1 ハープ
 
 ```text
 performance harp {
@@ -456,7 +436,7 @@ performance harp {
 }
 ```
 
-Family attributes:
+系統の属性:
 
 ```text
 string_index: UInt16?
@@ -471,7 +451,7 @@ technique:
     gliss
 ```
 
-Track-global controls:
+トラック全体の制御:
 
 ```text
 control harp.pedal.C: flat | natural | sharp
@@ -479,11 +459,11 @@ control harp.pedal.C: flat | natural | sharp
 control harp.pedal.B: flat | natural | sharp
 ```
 
-A note impossible under the current explicit pedal state is compile error unless the note provides an explicit temporary pedal list。
+現在の明示したペダルの状態では弾けない音符は、音符が一時的なペダルの一覧を明示しない限り、コンパイルエラーとする。
 
-## 39.2 Accordion
+## 39.2 アコーディオン
 
-Family attributes:
+系統の属性:
 
 ```text
 manual:
@@ -499,23 +479,23 @@ bellows_direction:
 bellows_pressure: Norm?
 ```
 
-Track-global controls:
+トラック全体の制御:
 
 ```text
 control accordion.bellows_direction: push|pull|unspecified
 control accordion.bellows_pressure: Norm
 ```
 
-## 39.3 Organ
+## 39.3 オルガン
 
-Family attributes:
+系統の属性:
 
 ```text
 manual: String
 stops: List<String>
 ```
 
-Track-global controls:
+トラック全体の制御:
 
 ```text
 control organ.expression: Norm
@@ -523,11 +503,11 @@ control organ.stop.<semantic-stop-id>: Bool
 control organ.manual: String
 ```
 
-Active stops are snapshotted into subsequent `OrganPerformance.stops` in canonical UTF-8 byte sort order。
+有効なストップは、UTF-8のバイト順による正規の並びで、後の`OrganPerformance.stops`へ写し取る。
 
-## 39.4 Pedal Steel
+## 39.4 ペダルスティール
 
-Configuration publishes:
+設定が公開するもの:
 
 ```text
 tuning
@@ -535,7 +515,7 @@ named pedals
 named knee levers
 ```
 
-Family attributes:
+系統の属性:
 
 ```text
 string: UInt8
@@ -547,20 +527,20 @@ active_knee_levers: List<String>
 pitch_curve: NoteCurve<Semitone>?
 ```
 
-Controls:
+制御:
 
 ```text
 control pedal_steel.pedal.<id>: Bool
 control pedal_steel.knee.<id>: Bool
 ```
 
-are track-global。
+これらはトラック全体の制御とする。
 
-Unknown pedal/lever ID is compile error。
+未知のペダルまたはレバーのIDは、コンパイルエラーとする。
 
-## 39.5 Wind / Brass
+## 39.5 木管 / 金管
 
-Family attributes:
+系統の属性:
 
 ```text
 breath: Norm?
@@ -579,7 +559,7 @@ flutter: Norm?
 pitch_curve: NoteCurve<Semitone>?
 ```
 
-Voice-local controls:
+声部に限る制御:
 
 ```text
 control wind.breath: Norm
@@ -587,9 +567,9 @@ control wind.growl: Norm
 control wind.flutter: Norm
 ```
 
-## 39.6 Piano
+## 39.6 ピアノ
 
-Family attributes:
+系統の属性:
 
 ```text
 finger: UInt8?          // 1..5
@@ -600,7 +580,7 @@ una_corda: Norm?
 half_pedal: Norm?
 ```
 
-Track-global controls:
+トラック全体の制御:
 
 ```text
 control piano.sustain: Norm
@@ -609,12 +589,11 @@ control piano.una_corda: Norm
 control piano.half_pedal: Norm
 ```
 
-Each subsequent `PianoPerformance` snapshots current pedal values so Performance IR remains self-contained。
-For runtime targets that support continuous pedal events, `ControlPerformance` events are also preserved and lowered。
+後の各`PianoPerformance`は、現在のペダルの値を写し取り、Performance IRがそれだけで完結するようにする。連続するペダルのイベントに対応する実行時の対象のために、`ControlPerformance`イベントも残して変換する。
 
-## 39.7 Vocal
+## 39.7 歌
 
-Configuration:
+設定:
 
 ```text
 performance vocal {
@@ -636,7 +615,7 @@ VocalPerformanceConfigV1 {
 }
 ```
 
-Rules:
+規則:
 
 ```text
 language:
@@ -655,10 +634,9 @@ phoneme_generation=none:
     no automatic phoneme derivation
 ```
 
-Phoneme generation is a declared compiler/target capability and must be deterministic for the same input/compiler version。
-Generated phonemes become explicit canonical §63.13 phoneme data before persistence/render reproducibility checks。
+音素の生成は、コンパイラまたは対象が宣言する能力であり、同じ入力と同じコンパイラの版に対して決定的でなければならない。生成した音素は、保存や描画の再現性の検査の前に、§63.13の正規の明示した音素のデータにする。
 
-Low-level per-note form remains available:
+音符ごとの低水準の形も使える。
 
 ```text
 c4 {
@@ -674,7 +652,7 @@ c4 {
 }
 ```
 
-Family attributes:
+系統の属性:
 
 ```text
 lyric: String?
@@ -689,36 +667,35 @@ breath: Norm?
 vibrato: Norm?
 ```
 
-`lyric` is display text for this lyric unit。
-`reading` is pronunciation text and does not need to equal display spelling。
+`lyric`は、この歌詞の単位の表示用の文字列である。`reading`は発音の文字列で、表示の綴りと等しい必要はない。
 
-If `reading` is absent:
+`reading`がないとき:
 
 ```text
 pronunciation source =
     lyric
 ```
 
-If `phonemes` is non-empty, it is the explicit pronunciation override and `reading` is metadata/display guidance。
+`phonemes`が空でなければ、それが発音の明示した上書きとなり、`reading`はメタデータと表示の手掛かりとする。
 
-Phoneme validation is §63.13。
+音素の検査は§63.13とする。
 
-Controls:
+制御:
 
 ```text
 control vocal.breath: Norm
 control vocal.vibrato: Norm
 ```
 
-are voice-local defaults。
+これらは声部に限る既定値とする。
 
-A target-specific phoneme alphabet may be selected by Performance Compiler configuration; otherwise IPA Unicode is the canonical explicit-phoneme default。
+対象に固有の音素の体系は、Performance Compilerの設定で選んでよい。選ばないときは、IPAのUnicodeを、明示した音素の正規の既定とする。
 
-## 39.8 Lyrics DSL
+## 39.8 歌詞のDSL
 
-For song authoring, lyrics should normally be separated from note notation。
+歌の記述では、通常、歌詞を音符の記譜から分けるべきである。
 
-Example:
+例:
 
 ```text
 track Vocal {
@@ -738,7 +715,7 @@ track Vocal {
 }
 ```
 
-English:
+英語:
 
 ```text
 lyrics {
@@ -748,13 +725,13 @@ lyrics {
 }
 ```
 
-The lyrics block aligns lyric tokens to the Track's vocal note slots at compile time。
+歌詞のブロックは、コンパイル時に、歌詞のトークンをTrackの歌の音符の枠へ合わせる。
 
-### 39.8.1 Lyric slot
+### 39.8.1 歌詞の枠
 
-A **lyric slot** is produced by a sounding source event in Vocal source notation。
+**歌詞の枠**は、Vocalのソースの記譜の、鳴る元のイベントが作る。
 
-Consumes one slot:
+1つの枠を使うもの:
 
 ```text
 note_event
@@ -762,7 +739,7 @@ retrigger
 chord_event
 ```
 
-Does not create a new slot:
+新しい枠を作らないもの:
 
 ```text
 rest
@@ -772,11 +749,11 @@ duration/velocity default
 bar commit
 ```
 
-A vocal chord event creates **one** lyric slot; every simultaneous VocalPerformance note generated from that one source chord shares the same lyric assignment。
+歌の和音のイベントは、**1つ**の歌詞の枠を作る。その元の和音から生成した、同時のVocalPerformanceの音符は、すべて同じ歌詞の割り当てを共有する。
 
-Each `voice {}` owns an independent lyric-slot sequence。
+各`voice {}`は、独立した歌詞の枠の列を持つ。
 
-Slot order:
+枠の順序:
 
 ```text
 1. source timeline position
@@ -784,7 +761,7 @@ Slot order:
 3. source EventId
 ```
 
-### 39.8.2 Target voice
+### 39.8.2 対象の声部
 
 ```text
 lyrics {
@@ -793,7 +770,7 @@ lyrics {
 }
 ```
 
-or:
+または:
 
 ```text
 lyrics {
@@ -802,23 +779,23 @@ lyrics {
 }
 ```
 
-If the target Track has exactly one vocal voice:
+対象のTrackの歌の声部がちょうど1つのとき:
 
 ```text
 voice may be omitted
 ```
 
-If more than one vocal voice exists:
+歌の声部が複数あるとき:
 
 ```text
 voice is required
 ```
 
-unless the lyrics block is nested under an unambiguous section/voice-specific construct。
+ただし、歌詞のブロックが、曖昧さのない区間や声部に固有の構文の中にあるときを除く。
 
-Unknown voice -> compile error。
+未知の声部はコンパイルエラーとする。
 
-### 39.8.3 Section-scoped lyrics
+### 39.8.3 区間に限った歌詞
 
 ```text
 lyrics Chorus.A {
@@ -827,13 +804,13 @@ lyrics Chorus.A {
 }
 ```
 
-aligns only to lyric slots in:
+次の中の歌詞の枠だけに合わせる。
 
 ```text
 [Chorus.A.start, Chorus.A.end)
 ```
 
-Equivalent nested form:
+同等の入れ子の形:
 
 ```text
 lyrics {
@@ -845,7 +822,7 @@ lyrics {
 }
 ```
 
-A nested section inherits:
+入れ子の区間は、次を引き継ぐ。
 
 ```text
 language
@@ -854,16 +831,15 @@ alignment
 phoneme_alphabet
 ```
 
-and may override them。
+これらは上書きしてよい。
 
-### 39.8.4 Lyrics string mini-language
+### 39.8.4 歌詞の文字列の小さな言語
 
-Ordinary String escape processing (§62.4) happens first。
-The resulting Unicode string is then tokenized by the Lyrics mini-language。
+先に、通常のStringのエスケープの処理(§62.4)を行う。得られたUnicode文字列を、歌詞の小さな言語でトークンに分ける。
 
-ASCII whitespace separates tokens and is **not** itself display text。
+ASCIIの空白はトークンの区切りであり、それ自体は表示の文字列では**ない**。
 
-Special standalone tokens:
+単独で使う特別なトークン:
 
 ```text
 _   melisma continuation
@@ -872,7 +848,7 @@ _   melisma continuation
 |   phrase boundary
 ```
 
-Normal lyric token:
+通常の歌詞のトークン:
 
 ```text
 surface
@@ -880,31 +856,31 @@ surface{reading}
 {reading}
 ```
 
-Examples:
+例:
 
 ```text
 "君{き} {み} の / 声{こえ}"
 "Hel lo / world"
 ```
 
-`{reading}` has empty display `surface` and is useful when one displayed word spans multiple sung units。
+`{reading}`は、表示の`surface`が空で、表示の1語が複数の歌の単位にまたがるときに役立つ。
 
-Braces inside surface/reading use doubled braces:
+surface/readingの中の波括弧は、2つ重ねて書く。
 
 ```text
 {{  -> literal {
 }}  -> literal }
 ```
 
-A single unmatched brace is compile error。
+対応のない1つの波括弧は、コンパイルエラーとする。
 
-Reserved standalone token characters can be sung/displayed by including them inside a normal token together with another character, or by Unicode escape in a token whose parsed result is not exactly the reserved standalone form。
+予約した単独のトークンの文字を歌ったり表示したりするには、別の文字と一緒に通常のトークンの中に入れるか、解析の結果が予約した単独の形と正確には一致しないトークンの中で、Unicodeのエスケープを使う。
 
-### 39.8.5 Display word reconstruction
+### 39.8.5 表示の語の復元
 
-Whitespace in the Lyrics source is only a token separator。
+歌詞のソースの空白は、トークンの区切りだけを意味する。
 
-Display text is reconstructed:
+表示の文字列は、次のように復元する。
 
 ```text
 normal adjacent lyric units:
@@ -918,27 +894,27 @@ normal adjacent lyric units:
     inserts no display character by itself
 ```
 
-Therefore Japanese can remain compact while still using spaces for note alignment:
+したがって、日本語では、音符に合わせるために空白を使いながら、表示を詰めたままにできる。
 
 ```text
 "き み の こ え"
     -> display "きみのこえ"
 ```
 
-English word segmentation:
+英語の単語の区切り:
 
 ```text
 "Hel lo / world"
     -> display "Hello world"
 ```
 
-Punctuation belongs to the surface token:
+句読点は、surfaceのトークンに含める。
 
 ```text
 "Hel lo, / world!"
 ```
 
-### 39.8.6 Reading
+### 39.8.6 読み
 
 `surface{reading}`:
 
@@ -957,56 +933,54 @@ surface = ""
 reading = reading
 ```
 
-When no `{reading}` exists:
+`{reading}`がないとき:
 
 ```text
 reading = surface
 ```
 
-All surface/reading text is UTF-8 NFC。
+surface/readingの文字列は、すべてUTF-8 NFCとする。
 
-The Lyrics DSL does **not** silently perform dictionary-dependent word segmentation or kanji reading generation。
-If pronunciation differs from display spelling, author/Component/AI tool supplies `{reading}` or explicit note-level phonemes。
+歌詞のDSLは、辞書に依存する単語の分割や、漢字の読みの生成を黙って**行わない**。発音が表示の綴りと異なるときは、作者、Component、AIのツールが、`{reading}`か、音符の水準の明示した音素を与える。
 
-This keeps compilation deterministic and language-independent。
+これにより、コンパイルが決定的で、言語に依存しないものになる。
 
-### 39.8.7 Language
+### 39.8.7 言語
 
 ```text
 language: "ja-JP"
 language: "en-US"
 ```
 
-is a valid BCP 47 / RFC 5646 language tag。
+これは、有効なBCP 47 / RFC 5646の言語タグとする。
 
-Canonicalization:
+正規化:
 
 ```text
 language subtags use BCP 47 canonical case conventions
 semantic comparison is ASCII case-insensitive
 ```
 
-A Lyrics block without `language` inherits `VocalPerformanceConfigV1.language`。
-If no language can be resolved:
+`language`のない歌詞のブロックは、`VocalPerformanceConfigV1.language`を引き継ぐ。言語を解決できないとき:
 
 ```text
 language = "und"
 ```
 
-(`und` = undetermined)。
+(`und` = 未確定)。
 
-### 39.8.8 Word boundary `/`
+### 39.8.8 単語の境界 `/`
 
-`/` consumes no note slot。
+`/`は、音符の枠を使わない。
 
-It marks:
+次を示す。
 
 ```text
 previous lyric unit:
     word_boundary_after = true
 ```
 
-Rules:
+規則:
 
 ```text
 / before any lyric unit:
@@ -1019,11 +993,11 @@ two consecutive /:
     allowed
 ```
 
-### 39.8.9 Phrase boundary `|`
+### 39.8.9 フレーズの境界 `|`
 
-`|` consumes no note slot。
+`|`は、音符の枠を使わない。
 
-It marks:
+次を示す。
 
 ```text
 previous lyric unit:
@@ -1033,15 +1007,15 @@ next non-melisma lyric unit:
     phrase_start = true
 ```
 
-Leading/trailing `|` is allowed and represents an explicit phrase boundary at the selection edge。
+先頭と末尾の`|`は許し、選んだ範囲の端の、明示したフレーズの境界を表す。
 
-Consecutive `|` collapse to one boundary in canonical IR。
+連続する`|`は、正規のIRでは1つの境界にまとめる。
 
-### 39.8.10 Melisma `_`
+### 39.8.10 メリスマ `_`
 
-`_` consumes exactly one lyric slot and continues the previous lyric unit。
+`_`は、歌詞の枠をちょうど1つ使い、前の歌詞の単位を続ける。
 
-Example:
+例:
 
 ```text
 notes:
@@ -1051,7 +1025,7 @@ lyrics:
     "love _ _"
 ```
 
-means:
+意味:
 
 ```text
 c4 -> lyric unit "love", melisma_index 0
@@ -1059,7 +1033,7 @@ d4 -> same lyric unit, melisma_index 1
 e4 -> same lyric unit, melisma_index 2
 ```
 
-Rules:
+規則:
 
 ```text
 _ requires a previous lyric unit
@@ -1068,13 +1042,13 @@ _ does not create display text
 _ does not create a new reading
 ```
 
-All notes in the melisma share one stable `lyric_unit_id`。
+メリスマの音符は、すべて1つの安定した`lyric_unit_id`を共有する。
 
-### 39.8.11 Skip `.`
+### 39.8.11 飛ばす `.`
 
-`.` consumes exactly one lyric slot but assigns no lyric。
+`.`は、歌詞の枠をちょうど1つ使うが、歌詞を割り当てない。
 
-Use for:
+使う場面:
 
 ```text
 instrumental vocalise
@@ -1083,23 +1057,23 @@ explicit breath-like pitched event
 untexted backing note
 ```
 
-The resulting VocalPerformance has:
+得られるVocalPerformanceは、次を持つ。
 
 ```text
 lyric = null
 ```
 
-unless a note-level lyric override exists。
+ただし、音符の水準の歌詞の上書きがあるときを除く。
 
-### 39.8.12 Alignment mode
+### 39.8.12 合わせ方のモード
 
-Default:
+既定値:
 
 ```text
 alignment: exact
 ```
 
-Modes:
+モード:
 
 ```text
 exact:
@@ -1111,13 +1085,13 @@ prefix:
     remaining slots receive no lyric
 ```
 
-Too many consumed slots is always compile error。
+使う枠が多すぎるときは、常にコンパイルエラーとする。
 
-`exact` is the default specifically to catch accidental lyric/note drift。
+`exact`を既定とするのは、歌詞と音符の意図しないずれを見つけるためである。
 
-### 39.8.13 Note-level override
+### 39.8.13 音符の水準の上書き
 
-If a note carries:
+音符が次を持ち、
 
 ```text
 lyric:
@@ -1125,15 +1099,15 @@ reading:
 phonemes:
 ```
 
-and the same slot is targeted by a Lyrics block:
+同じ枠を歌詞のブロックも対象とするとき:
 
 ```text
 explicit note-level field wins for that field
 ```
 
-Other Lyrics metadata remains。
+歌詞のほかのメタデータは残る。
 
-Example:
+例:
 
 ```text
 lyrics:
@@ -1147,13 +1121,13 @@ result:
     note phonemes
 ```
 
-Two different Lyrics blocks assigning the same field to the same slot are compile error unless one is a strictly more-specific nested section override。
+2つの歌詞のブロックが、同じ枠の同じフィールドへ代入することは、一方が、入れ子の区間によるより限定された上書きでない限り、コンパイルエラーとする。
 
-### 39.8.14 Phoneme generation
+### 39.8.14 音素の生成
 
-Canonical Lyrics alignment does not require phoneme generation。
+歌詞を正規の形で合わせるために、音素の生成は必要ない。
 
-After lyric alignment:
+歌詞を合わせた後:
 
 ```text
 explicit phonemes present:
@@ -1164,7 +1138,7 @@ else:
     preserve lyric + reading + language
 ```
 
-A target Vocal Performance Compiler / Adapter may declare:
+対象のVocal Performance CompilerまたはAdapterは、次を宣言してよい。
 
 ```text
 phoneme_generation:
@@ -1173,7 +1147,7 @@ phoneme_generation:
     reading
 ```
 
-If target requires explicit phonemes and:
+対象が明示した音素を必要とし、次のとき:
 
 ```text
 phonemes empty
@@ -1181,43 +1155,43 @@ and
 no compatible phoneme generator exists
 ```
 
-binding is compile error。
+結び付けはコンパイルエラーとする。
 
-No implementation-dependent G2P is silently inserted into canonical Project/Performance IR。
+実装に依存するG2Pを、正規のProject/Performance IRへ黙って入れることはない。
 
-### 39.8.15 Phoneme alphabet
+### 39.8.15 音素の体系
 
 ```text
 phoneme_alphabet: "ipa"
 ```
 
-or target-specific stable identifier:
+または、対象に固有の安定した識別子:
 
 ```text
 vendor:<reverse-dns-id>:<alphabet>
 ```
 
-If explicit `phonemes` are present and no alphabet is stated:
+明示した`phonemes`があり、体系を示していないとき:
 
 ```text
 alphabet = "ipa"
 ```
 
-Text/reading-only lyrics do not require a phoneme alphabet。
+文字列と読みだけの歌詞に、音素の体系は必要ない。
 
-### 39.8.16 Canonical lyric assignment
+### 39.8.16 歌詞の正規の割り当て
 
-After alignment each sung slot gets:
+合わせた後、歌う各枠は次を受け取る。
 
 ```text
 VocalLyricV1
 ```
 
-defined in §63.13。
+これは§63.13が定める。
 
-For melisma, every participating VocalPerformance receives the same `lyric_unit_id` plus its own `melisma_index/melisma_count`。
+メリスマでは、加わる各VocalPerformanceが、同じ`lyric_unit_id`と、それぞれの`melisma_index/melisma_count`を受け取る。
 
-This makes:
+これにより、次を
 
 ```text
 subtitle rendering
@@ -1227,11 +1201,11 @@ vocal synthesis
 editor lyric-follow
 ```
 
-derive from the same canonical assignment。
+同じ正規の割り当てから導ける。
 
-## 39.9 Contextual enum values
+## 39.9 文脈による列挙値
 
-For family fields whose expected type is a closed enum:
+期待する型が閉じた列挙値である系統のフィールドでは:
 
 ```text
 technique: palm_mute
@@ -1239,19 +1213,15 @@ manual: right
 bow_direction: down
 ```
 
-bare case identifiers are contextual enum-case literals and do not require a `let` binding。
+裸の識別子は、文脈による列挙値のリテラルであり、`let`の束縛を必要としない。
 
-Outside an expected enum context, an unbound identifier remains a name-resolution error。
-
----
+列挙値を期待する文脈の外では、束縛のない識別子は、引き続き名前解決のエラーとする。
 
 ---
 
----
+# 40. ドラムのDSL
 
-# 40. Drum DSL
-
-Basic:
+基本:
 
 ```text
 drums {
@@ -1263,53 +1233,52 @@ drums {
 }
 ```
 
-The parser grammar is §62.17.1。
+構文解析の文法は§62.17.1とする。
 
-## 40.1 Cell grid
+## 40.1 セルの格子
 
-`@N:` in a drum scope defines the duration of one pattern character。
+ドラムのscopeの`@N:`は、パターンの1文字の長さを定める。
 
 ```text
 @16:
     one cell = 1/16 note = 1/4 quarter-note beat
 ```
 
-The default is:
+既定は次とする。
 
 ```text
 @16:
 ```
 
-unless an enclosing drum scope already provides a duration。
+ただし、囲んでいるドラムのscopeが、すでに長さを与えているときを除く。
 
-`@bar` is not permitted as a drum cell duration。
+`@bar`は、ドラムのセルの長さには使えない。
 
-Each lane string starts at the same local scope origin。
-Lanes overlay; they do not advance one another。
+各レーンの文字列は、同じ局所のscopeの原点から始まる。レーンは重なり、互いに時間を進めない。
 
-Lane duration:
+レーンの長さ:
 
 ```text
 number_of_cells * cell_duration
 ```
 
-Drum block duration:
+ドラムのブロックの長さ:
 
 ```text
 max duration of all direct lanes / nested section span
 ```
 
-A shorter lane has implicit trailing rests。
+短いレーンの残りは、暗黙の休符とする。
 
-## 40.2 Pattern string
+## 40.2 パターンの文字列
 
-After UTF-8 decoding, only these pattern characters are semantic:
+UTF-8を復号した後、意味を持つパターンの文字は次だけとする。
 
 ```text
 . x X g o c r f
 ```
 
-Formatting characters:
+整形用の文字:
 
 ```text
 ASCII space
@@ -1317,32 +1286,30 @@ ASCII tab
 |
 ```
 
-Space/tab are ignored。
+空白とタブは無視する。
 
-`|` is a visual bar separator and consumes no time。
-It is valid only at an exact bar boundary under the active Meter Map。
-A misplaced `|` is compile error。
+`|`は、見た目の小節の区切りで、時間を使わない。有効なMeter Mapの、正確な小節の境界でだけ有効である。位置の違う`|`は、コンパイルエラーとする。
 
-Any other character is compile error。
+その他の文字は、コンパイルエラーとする。
 
-## 40.2.1 Lane repeat
+## 40.2.1 レーンの繰り返し
 
 ```text
 Kick "x...x...x...x..." * 4
 ```
 
-Repeat count:
+繰り返しの回数:
 
 ```text
 compile-time Int
 >= 0
 ```
 
-The decoded semantic cell sequence is concatenated `N` times **before** hit expansion/humanize。
+復号した意味のセルの列は、打点の展開と揺らぎの**前**に、`N`回連結する。
 
-`N=0` produces an empty lane。
+`N=0`は、空のレーンになる。
 
-A compile-time String variable may be used:
+コンパイル時のString変数を使ってよい。
 
 ```text
 let Kick4 = "x...x...x...x..."
@@ -1353,11 +1320,11 @@ drums {
 }
 ```
 
-The String value is validated as a drum pattern when used as `drum_lane_source`。
+Stringの値は、`drum_lane_source`として使うとき、ドラムのパターンとして検査する。
 
-## 40.2.2 Whole-pattern repeat
+## 40.2.2 パターン全体の繰り返し
 
-Multi-lane repetition uses `DrumFragment`:
+複数のレーンの繰り返しには、`DrumFragment`を使う。
 
 ```text
 pattern BasicBeat() {
@@ -1374,16 +1341,15 @@ track Drums {
 }
 ```
 
-Within one DrumFragment all lanes remain overlaid at the same fragment-local origin。
-Fragment repeat places each full multi-lane fragment sequentially (§17)。
+1つのDrumFragmentの中では、すべてのレーンが、断片の同じ局所の原点で重なったままとする。断片の繰り返しは、複数のレーンを持つ断片全体を順に並べる(§17)。
 
-A fragment can be stored:
+断片は保存できる。
 
 ```text
 let VerseBeat = BasicBeat() * 4
 ```
 
-and expanded later:
+後で展開できる。
 
 ```text
 track Drums {
@@ -1393,9 +1359,9 @@ track Drums {
 }
 ```
 
-## 40.2.3 DrumFragment local duration
+## 40.2.3 DrumFragmentの局所の長さ
 
-For one `drums {}` fragment:
+1つの`drums {}`の断片について:
 
 ```text
 duration =
@@ -1405,18 +1371,18 @@ duration =
     )
 ```
 
-Direct lane definitions begin at fragment-local time `0` unless they are inside an explicitly sequential nested fragment expansion。
+レーンの直接の定義は、明示した順次の入れ子の断片の展開の中にない限り、断片の局所の時刻`0`から始まる。
 
-A shorter direct lane has trailing rest through fragment duration。
+短い直接のレーンの、断片の終わりまでの残りは休符とする。
 
-Nested DrumFragment expansion used as a drum item is sequential:
+ドラムの項目として使う、入れ子のDrumFragmentの展開は、順次とする。
 
 ```text
 first nested fragment starts at local cursor 0
 next nested fragment starts at previous nested fragment end
 ```
 
-Direct lanes and nested-fragment sequences may coexist only when their intended overlap is unambiguous:
+直接のレーンと、入れ子の断片の列は、意図する重なりが曖昧でないときだけ、一緒に使ってよい。
 
 ```text
 direct lanes:
@@ -1429,13 +1395,13 @@ overall duration:
     max(direct-lane duration, nested-sequence duration)
 ```
 
-This lets a fixed ostinato lane overlay a sequence of fills deterministically。
+これにより、固定のオスティナートのレーンを、フィルの列へ決定的に重ねられる。
 
-## 40.3 Hit semantics
+## 40.3 打点の意味
 
-Canonical generated type is §63 `DrumPerformance`。
+生成する正規の型は、§63の`DrumPerformance`とする。
 
-Base symbols:
+基本の記号:
 
 ```text
 .   rest
@@ -1472,28 +1438,27 @@ f   flam
     grace velocity = 0.50
 ```
 
-For a flam at scope start, grace time is clamped to scope start。
-If grace and main become the same sample after quantization, only the main hit is emitted。
+scopeの先頭のフラムでは、前打音の時刻をscopeの先頭に収める。量子化の後、前打音と主な打点が同じサンプルになるときは、主な打点だけを出す。
 
-`o` / `c` set:
+`o` / `c`は、次を設定する。
 
 ```text
 articulation = "open" / "closed"
 ```
 
-For lane `Hat`:
+レーン`Hat`では:
 
 ```text
 x / X / g default articulation = "closed"
 ```
 
-Other lanes may use open/closed if their receiving drum instrument supports it。
+ほかのレーンも、受け取るドラムの楽器が対応すれば、open/closedを使ってよい。
 
-## 40.4 Drum voice identity
+## 40.4 ドラムの音の識別
 
-Lane identifier becomes canonical semantic voice。
+レーンの識別子が、意味による音の正規の名前になる。
 
-Standard names:
+標準の名前:
 
 ```text
 Kick
@@ -1511,19 +1476,19 @@ Tambourine
 Shaker
 ```
 
-Unknown identifier is allowed as a custom semantic voice and is preserved as UTF-8 NFC text。
+未知の識別子は、意味による独自の音として許し、UTF-8 NFCの文字列として保つ。
 
-Voice comparison is case-sensitive after NFC normalization。
+音の比較は、NFCの正規化の後、大文字と小文字を区別して行う。
 
-## 40.5 Scope / section placement
+## 40.5 scopeと区間への配置
 
-Top-level drum content:
+最上位のドラムの内容:
 
 ```text
 track origin = 1bar
 ```
 
-Section:
+区間:
 
 ```text
 drums {
@@ -1534,24 +1499,23 @@ drums {
 }
 ```
 
-starts at:
+開始の位置:
 
 ```text
 Verse.A.start
 ```
 
-Nested section lane duration must fit the section span。
-Overflow policy is:
+入れ子の区間のレーンの長さは、区間の範囲に収まらなければならない。はみ出しの方針は次とする。
 
 ```text
 error
 ```
 
-because drum lane strings are explicit authored grids。
+ドラムのレーンの文字列は、明示的に書かれた格子だからである。
 
-Top-level lanes with `structure` present must end at or before `arrangement_end`。
+`structure`があるとき、最上位のレーンは`arrangement_end`までに終わらなければならない。
 
-## 40.6 Humanize
+## 40.6 揺らぎ
 
 ```text
 humanize {
@@ -1571,7 +1535,7 @@ DrumHumanizeV1 {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 timing >= 0
@@ -1581,7 +1545,7 @@ timing < cell_duration / 2
 seed required when timing > 0 or velocity > 0
 ```
 
-For each generated hit with EventId `id`:
+EventId `id`を持つ、生成した打点ごとに次とする。
 
 ```text
 dt =
@@ -1615,15 +1579,15 @@ velocity' =
     )
 ```
 
-`rand_range` is the exact §19.6 algorithm。
+`rand_range`は、§19.6のアルゴリズムのとおりとする。
 
-Humanize is applied after roll/flam expansion so each emitted hit has an independent stable EventId。
+揺らぎは、ロールとフラムの展開の後に適用する。そのため、出力する各打点が、独立した安定したEventIdを持つ。
 
-## 40.7 MIDI lowering default
+## 40.7 MIDIへの変換の既定
 
-Native WASM Plugin should consume semantic `DrumPerformance` where possible。
+ネイティブのWASM Pluginは、可能な限り、意味による`DrumPerformance`を受け取るべきである。
 
-For MIDI 1 / Standard MIDI File export, the default General MIDI percussion mapping is:
+MIDI 1 / Standard MIDI Fileへの書き出しで、General MIDIの打楽器への既定の対応は次とする。
 
 ```text
 Kick        36
@@ -1642,30 +1606,26 @@ Tambourine  54
 Shaker      82
 ```
 
-MIDI channel:
+MIDIのチャンネル:
 
 ```text
 10 in human 1-based notation
 9 in MIDI zero-based channel number
 ```
 
-Custom voice without an External Plugin/MIDI Adapter mapping is export error。
+外部のPlugin/MIDI Adapterの対応付けがない独自の音は、書き出しのエラーとする。
 
-Adapter-provided mapping overrides the General MIDI default。
-
----
+Adapterが与える対応付けは、General MIDIの既定に優先する。
 
 ---
 
----
-
-# 63. Canonical Performance IR
+# 63. 正規のPerformance IR
 
 Instrument Performance Compiler の出力 schema をここで固定する。
 
-## 63.1 Common header
+## 63.1 共通のヘッダー
 
-All physical/musical performance events use:
+物理的、音楽的な演奏のイベントは、すべて次を使う。
 
 ```text
 PerformanceEventHeader {
@@ -1685,7 +1645,7 @@ PerformanceEventHeader {
 }
 ```
 
-rules:
+規則:
 
 ```text
 duration >= 0
@@ -1704,12 +1664,11 @@ expression:
     0..1
 ```
 
-`articulation` is Plugin-independent.
-Runtime lowering maps it to a target Plugin `ArticulationDescriptor.semantic_id` and then numeric `articulation_id`.
+`articulation`はPluginに依存しない。実行時の変換で、対象のPluginの`ArticulationDescriptor.semantic_id`へ、次に数値の`articulation_id`へ対応させる。
 
-## 63.2 Note-local curves
+## 63.2 音符ごとの曲線
 
-Continuous per-note curves use normalized note-relative time rather than project MusicalTime.
+音符ごとの連続する曲線には、プロジェクトのMusicalTimeではなく、音符に対する正規化した時間を使う。
 
 ```text
 NoteCurve<T> {
@@ -1729,7 +1688,7 @@ NoteCurvePoint<T> {
 }
 ```
 
-rules:
+規則:
 
 ```text
 points sorted by at
@@ -1744,7 +1703,7 @@ at = 1:
     note end
 ```
 
-An empty `NoteCurve` is invalid where a curve is present.
+曲線があるとき、空の`NoteCurve`は不正とする。
 
 ## 63.3 NotePerformance
 
@@ -1762,7 +1721,7 @@ NotePerformance {
 }
 ```
 
-`pitch_curve.value` is signed semitone offset from `pitch`.
+`pitch_curve.value`は、`pitch`からの符号付きの半音のずれとする。
 
 ## 63.4 GuitarPerformance
 
@@ -1791,7 +1750,7 @@ GuitarPerformance {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 string >= 1
@@ -1804,7 +1763,7 @@ other technique:
     bend_curve may still express continuous pitch motion
 ```
 
-String tuning / fret-to-pitch consistency belongs to the active Guitar Performance Compiler model; inconsistent authored explicit values are compile error.
+弦の調弦と、フレットから音高への整合は、有効なGuitar Performance Compilerのモデルが担当する。書かれた明示の値が矛盾するときは、コンパイルエラーとする。
 
 ## 63.5 BassPerformance
 
@@ -1857,8 +1816,7 @@ BowedStringPerformance {
 }
 ```
 
-`position` / `finger` are instrument-model-specific ordinal values.
-`none` bow direction means no explicit authored direction.
+`position` / `finger`は、楽器のモデルに固有の順序の値である。弓の向き`none`は、向きを明示していないことを意味する。
 
 ## 63.7 HarpPerformance
 
@@ -1898,13 +1856,13 @@ no duplicate pitch_class
 0..7 entries
 ```
 
-A full concert-pedal state normally has entries for:
+コンサートペダルの完全な状態は、通常、次の項目を持つ。
 
 ```text
 C D E F G A B
 ```
 
-Partial lists mean unspecified pedals inherit the current instrument pedal state.
+一部だけの一覧では、指定のないペダルが、楽器の現在のペダルの状態を引き継ぐ。
 
 ## 63.8 AccordionPerformance
 
@@ -1941,8 +1899,7 @@ OrganPerformance {
 }
 ```
 
-`manual` / `stops` are UTF-8 NFC semantic names.
-`stops` are sorted in authored order and contain no exact duplicate names.
+`manual` / `stops`は、UTF-8 NFCの、意味による名前である。`stops`は書かれた順に並べ、完全に同じ名前の重複を含まない。
 
 ## 63.10 PedalSteelPerformance
 
@@ -1962,8 +1919,7 @@ PedalSteelPerformance {
 }
 ```
 
-Pedal/lever names are semantic UTF-8 NFC IDs defined by the active instrument model.
-Bitmask numbering is intentionally not used because physical copedents differ.
+ペダルとレバーの名前は、有効な楽器のモデルが定める、UTF-8 NFCの意味によるIDである。実際のコペダントは異なるため、ビットマスクの番号は意図的に使わない。
 
 ## 63.11 WindPerformance
 
@@ -2008,15 +1964,15 @@ PianoPerformance {
 }
 ```
 
-If `finger` is present:
+`finger`があるとき:
 
 ```text
 1..5
 ```
 
-Pedal values are `0..1`.
+ペダルの値は`0..1`とする。
 
-## 63.13 VocalPerformance / Lyric IR
+## 63.13 VocalPerformance / 歌詞のIR
 
 ```text
 VocalPhonemeV1 {
@@ -2059,9 +2015,9 @@ VocalPerformance {
 }
 ```
 
-### Lyric identity
+### 歌詞の識別
 
-`lyric_unit_id` is generated from:
+`lyric_unit_id`は、次から生成する。
 
 ```text
 lyrics source span
@@ -2070,13 +2026,13 @@ target section/range identity
 normal lyric-unit ordinal
 ```
 
-using §19 EventId rules。
+§19のEventIdの規則を使う。
 
-All notes of one melisma share exactly the same `lyric_unit_id`。
+1つのメリスマの音符は、すべて正確に同じ`lyric_unit_id`を共有する。
 
-A chord source lyric slot also shares one `lyric_unit_id` across all simultaneous pitches generated from that source chord。
+和音の元の歌詞の枠も、その元の和音から生成した同時の音すべてで、1つの`lyric_unit_id`を共有する。
 
-### Lyric text
+### 歌詞の文字列
 
 ```text
 surface:
@@ -2091,15 +2047,15 @@ language:
     canonical BCP 47 tag or "und"
 ```
 
-When a source normal token has no explicit reading:
+元の通常のトークンに、明示した読みがないとき:
 
 ```text
 reading = surface
 ```
 
-A lyric unit with both empty surface and empty reading is invalid。
+surfaceとreadingの両方が空の歌詞の単位は不正とする。
 
-### Boundary flags
+### 境界のフラグ
 
 ```text
 word_boundary_after:
@@ -2112,23 +2068,23 @@ phrase_end:
     `|` follows the unit or selection explicitly ends phrase
 ```
 
-These flags are metadata; they do not alter note duration/timing。
+これらのフラグはメタデータであり、音符の長さや時刻を変えない。
 
-### Melisma
+### メリスマ
 
 ```text
 melisma_count >= 1
 0 <= melisma_index < melisma_count
 ```
 
-Non-melismatic unit:
+メリスマでない単位:
 
 ```text
 melisma_index = 0
 melisma_count = 1
 ```
 
-For a three-note melisma:
+3音のメリスマ:
 
 ```text
 0/3
@@ -2136,11 +2092,11 @@ For a three-note melisma:
 2/3
 ```
 
-Only the `melisma_index=0` event should normally draw the display surface in a lyric renderer; later notes use the shared `lyric_unit_id` for continuation/highlighting。
+歌詞の描画では、通常、`melisma_index=0`のイベントだけが表示のsurfaceを描くべきである。後の音符は、共有の`lyric_unit_id`を、続きの表示や強調に使う。
 
-### Phonemes
+### 音素
 
-phoneme rules:
+音素の規則:
 
 ```text
 phoneme:
@@ -2157,15 +2113,15 @@ sorted by:
 no overlap
 ```
 
-`start/end` are note-relative normalized time。
+`start/end`は、音符に対する正規化した時間とする。
 
-Empty phoneme list:
+空の音素の一覧:
 
 ```text
 no explicit phoneme override
 ```
 
-not an error by itself。
+それだけではエラーとしない。
 
 `phoneme_alphabet`:
 
@@ -2180,43 +2136,43 @@ vendor:<reverse-dns-id>:<alphabet>:
     target-specific alphabet
 ```
 
-When phonemes are non-empty and source did not specify an alphabet:
+音素が空でなく、ソースが体系を指定していないとき:
 
 ```text
 phoneme_alphabet = "ipa"
 ```
 
-The target Vocal Performance Compiler / Adapter validates that it accepts the chosen alphabet。
+対象のVocal Performance CompilerまたはAdapterが、選んだ体系を受け付けるかを検査する。
 
-### Low-level note attributes
+### 低水準の音符の属性
 
-Source:
+ソース:
 
 ```text
 lyric: "hello"
 reading: "hello"
 ```
 
-creates a one-note `VocalLyricV1`:
+1音の`VocalLyricV1`を作る。
 
 ```text
 melisma_index = 0
 melisma_count = 1
 ```
 
-with deterministic unit ID from the note source identity。
+単位のIDは、音符のソースの識別から決定的に導く。
 
-Dedicated `lyrics {}` alignment (§39.8) is preferred for multi-note songs because it keeps text independent from melody edits。
+複数の音符の歌では、旋律の編集から文字列を独立させるため、専用の`lyrics {}`による合わせ方(§39.8)を推奨する。
 
-### Realtime vocal lowering
+### リアルタイムの歌への変換
 
-When the destination EventBus selects:
+先のEventBusが次を選ぶとき:
 
 ```text
 soraoto-vocal-v1
 ```
 
-each `VocalPerformance` lowers:
+各`VocalPerformance`は、次へ変換する。
 
 ```text
 note start:
@@ -2232,17 +2188,15 @@ note end:
     NOTE_OFF
 ```
 
-`VOCAL_LYRIC` fields are copied losslessly from `VocalLyricV1`。
-`lyric_unit_id` is mapped to realtime `lyric_group_id` by the collision-free Host session table in §29.6。
+`VOCAL_LYRIC`のフィールドは、`VocalLyricV1`から損失なく写す。`lyric_unit_id`は、§29.6の、Hostのセッションの衝突のない表によって、リアルタイムの`lyric_group_id`へ対応させる。
 
-Each explicit `VocalPhonemeV1` becomes one `VOCAL_PHONEME` event using the note's `event_id`。
+明示した各`VocalPhonemeV1`は、音符の`event_id`を使う、1つの`VOCAL_PHONEME`イベントになる。
 
-If `phonemes = []`, no `VOCAL_PHONEME` event is generated。
+`phonemes = []`なら、`VOCAL_PHONEME`イベントを生成しない。
 
-A target that does not support `soraoto-vocal-v1` requires an explicit Vocal External Adapter。
-There is no implicit fallback that drops reading/language/word/phrase/melisma/phoneme timing semantics。
+`soraoto-vocal-v1`に対応しない対象には、明示したVocal External Adapterが必要である。読み、言語、単語、フレーズ、メリスマ、音素の時刻の意味を捨てる、暗黙の代替はない。
 
-Low-level one-note lyric defaults:
+低水準の1音の歌詞の既定値:
 
 ```text
 surface =
@@ -2264,7 +2218,7 @@ melisma_index = 0
 melisma_count = 1
 ```
 
-If both `lyric` and `reading` are absent:
+`lyric`と`reading`の両方がないとき:
 
 ```text
 VocalPerformance.lyric = null
@@ -2295,13 +2249,13 @@ DrumPerformance {
 }
 ```
 
-`voice` is the semantic drum voice from §40.4.
+`voice`は、§40.4の、意味によるドラムの音である。
 
-`pitch` is optional:
-- semantic drum kits may resolve only by `voice`;
-- pitched percussion may set an explicit Pitch.
+`pitch`は任意とする。
+- 意味によるドラムキットは、`voice`だけで解決してよい。
+- 音高のある打楽器は、明示したPitchを設定してよい。
 
-The Drum DSL `r` (roll) and `f` (flam) are expanded by §40 into multiple `DrumPerformance` events; they are not separate runtime hit kinds.
+Drum DSLの`r`(ロール)と`f`(フラム)は、§40によって複数の`DrumPerformance`イベントへ展開する。実行時の別の打点の種類ではない。
 
 ## 63.15 ControlPerformance
 
@@ -2319,14 +2273,13 @@ ControlPerformance {
 }
 ```
 
-`ControlPerformance` is instantaneous and therefore has no duration/velocity/expression header。
+`ControlPerformance`は瞬間のイベントなので、長さ、ベロシティ、表情のヘッダーを持たない。
 
-`voice_id = null` means track-global control。
-A numeric voice_id means voice-local control。
+`voice_id = null`は、トラック全体の制御を意味する。数値のvoice_idは、声部に限る制御を意味する。
 
-`target` is a semantic instrument/performance control path, not a Plugin Parameter ID.
+`target`は、PluginのパラメータIDではなく、意味による楽器と演奏の制御のパスである。
 
-Example:
+例:
 
 ```text
 bow.position
@@ -2334,15 +2287,15 @@ organ.expression
 vocal.formant
 ```
 
-Target-specific Performance Compiler / Adapter validates the value type.
+対象に固有のPerformance CompilerまたはAdapterが、値の型を検査する。
 
-## 63.16 Performance event type identity
+## 63.16 演奏のイベントの型の識別
 
-`PerformanceEvent` is not encoded as an untagged in-record union.
+`PerformanceEvent`は、record内の、タグのない共用体としては符号化しない。
 
-When crossing Component / Clipboard / Project interchange boundaries it uses `TypedIRValueV1.type`.
+Component、Clipboard、Projectの交換の境界を越えるときは、`TypedIRValueV1.type`を使う。
 
-Canonical type names:
+正規の型の名前:
 
 ```text
 soraoto.performance.NotePerformance@1
@@ -2360,9 +2313,9 @@ soraoto.performance.DrumPerformance@1
 soraoto.performance.ControlPerformance@1
 ```
 
-Unknown `soraoto.performance.*` major version is interchange validation error.
+未知の`soraoto.performance.*`のmajorの版は、交換の検査のエラーとする。
 
-## 63.17 Provenance
+## 63.17 出所
 
 生成イベント/Performance IR は編集・Detach・再生成判定のため provenance を保持する。
 
@@ -2394,7 +2347,7 @@ GenerationStepV1 {
 }
 ```
 
-canonical order:
+正規の順序:
 
 ```text
 sources:
@@ -2409,7 +2362,7 @@ generated_by:
     outermost -> innermost generation step
 ```
 
-validation:
+検査:
 
 ```text
 module_uri:
@@ -2440,9 +2393,9 @@ event is an authored independent copy
 automatic upstream regeneration must not overwrite it
 ```
 
-Detach operation sets `detached=true` and preserves `sources/generated_by` as historical provenance.
+切り離しの操作は`detached=true`を設定し、`sources/generated_by`を履歴の出所として保つ。
 
-## 63.18 Generic Curve IR
+## 63.18 汎用の曲線のIR
 
 ```text
 Curve<T> {
@@ -2462,7 +2415,7 @@ CurvePoint<T> {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 points sorted by `at`
@@ -2470,9 +2423,9 @@ duplicate `at` canonicalized with later authored point winning
 empty Curve invalid where a value is required
 ```
 
-For note-local curve where domain is note-relative, `at` is represented as `Norm` instead and the containing schema states that explicitly.
+領域が音符に対する相対である、音符ごとの曲線では、`at`を代わりに`Norm`で表し、それを含むschemaがその旨を明示する。
 
-## 63.19 Canonical Event IR
+## 63.19 正規のEvent IR
 
 `Notes = Stream<NoteEvent>`:
 
@@ -2492,8 +2445,7 @@ NoteEvent {
 }
 ```
 
-`NoteEvent.articulation` uses the same semantic ID rules as `PerformanceEventHeader.articulation`。
-It is mapped to Plugin numeric articulation only at runtime binding。
+`NoteEvent.articulation`は、`PerformanceEventHeader.articulation`と同じ、意味によるIDの規則を使う。Pluginの数値のアーティキュレーションへの対応は、実行時の結び付けでだけ行う。
 
 `Chords = Stream<ChordEvent>`:
 
@@ -2509,7 +2461,7 @@ ChordEvent {
 }
 ```
 
-Chord pitch-class and structural-degree semantics are §13。
+Chordのピッチクラスと、構造上の度数の意味は§13とする。
 
 `ScaleEvent`:
 
@@ -2546,7 +2498,7 @@ AutomationEvent<T> {
 }
 ```
 
-`PitchClass` canonical numeric value:
+`PitchClass`の正規の数値:
 
 ```text
 C=0 C#=1 D=2 D#=3 E=4 F=5
@@ -2554,10 +2506,5 @@ F#=6 G=7 G#=8 A=9 A#=10 B=11
 ```
 
 Enharmonic spellingは source AST/provenance に保持する。
-
-
----
-
----
 
 ---

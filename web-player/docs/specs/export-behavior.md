@@ -1,61 +1,50 @@
-# Web Player export behavior
+# Web Playerの書き出し
 
-Portable render/export semantics are defined in soraotoDSL §52. This document describes browser UI
-surfaces and browser-specific limits.
+移植可能な描画と書き出しの意味は、soraotoDSLの§52が定める。この文書は、ブラウザの画面と固有の制限を定める。
 
-## Standard MIDI
+## 標準MIDI
 
-The browser exports Standard MIDI File Type 1:
+Standard MIDI File Type 1を書き出す。
 
-- tempo/meter track plus one track per non-empty musical track;
-- track names;
-- note on/off and velocity;
-- General MIDI program changes for the browser's standard instrument mapping;
-- General MIDI percussion on channel 10;
-- supported control automation as MIDI CC;
-- pitch-bend data where representable;
-- guitar string/fret provenance as text metadata;
-- lyric/phrase metadata where representable by the current exporter.
+- テンポと拍子のトラック1本と、空でない音楽トラックごとに1本
+- トラック名
+- ノートオン、ノートオフ、ベロシティ
+- ブラウザの標準の楽器の対応による、General MIDIのprogram change
+- チャンネル10のGeneral MIDIの打楽器
+- MIDI CCとして表せる制御のオートメーション
+- 表せる範囲のピッチベンド
+- テキストのメタデータとしての、ギターの弦とフレットの情報
+- 現在の書き出し処理で表せる範囲の、歌詞とフレーズのメタデータ
 
-Known implementation deviations from §52 are listed in
-[`reference-player-profile.md`](reference-player-profile.md). They must not be promoted to portable
-normative rules.
+§52からの既知のずれは、[`reference-player-profile.md`](reference-player-profile.md)に記録する。これを移植可能な規範へ格上げしてはならない。
 
-## GarageBand MIDI
+## GarageBand用MIDI
 
-`GarageBand MIDI` uses the same SMF Type 1 data with a Web Player import guard of at most 32 musical
-tracks.
+`GarageBand MIDI`は、同じSMF Type 1のデータを使い、Web Playerの制限として音楽トラックを32本までとする。
 
-It does not generate a native `.band` package.
+ネイティブの`.band`パッケージは作らない。
 
-## Offline WAV
+## オフラインのWAV
 
-`Render WAV` compiles the current Project to the browser audio graph, renders through
-`OfflineAudioContext`, and encodes a WAV file in-browser.
+`Render WAV`は、現在のProjectをブラウザの音声グラフへコンパイルし、`OfflineAudioContext`で描画し、ブラウザ内でWAVファイルへ符号化する。
 
-The current browser encoder supports 16-bit and 24-bit PCM and up to two channels. Unsupported
-portable §52 output modes are conformance gaps, not alternate soraotoDSL semantics.
+対応するのは、16ビットと24ビットのPCM、最大2チャンネルである。移植可能な§52のほかの出力形式に対応しないことは適合の不足であり、soraotoDSLの別の意味ではない。
 
-## Offline Opus
+## オフラインのOpus
 
-`Render Opus` renders the same graph at 48 kHz and writes an Ogg Opus file (`.opus`, about 160 kbit/s).
-The browser's own `AudioEncoder` encodes it; without Opus support the player reports an error and
-writes nothing. The stated length equals the rendered length: encoder delay and padding are marked
-for trimming.
+`Render Opus`は、同じグラフを48 kHzで描画し、Ogg Opusファイル(`.opus`、約160 kbit/s)を書く。符号化にはブラウザの`AudioEncoder`を使う。Opusに対応していなければ、エラーを示して何も書かない。ファイルの長さは描画した長さと等しく、符号化の遅れと詰め物は取り除く対象として印を付ける。
 
-## Out of MIDI scope
+## MIDIの対象外
 
-The browser does not serialize the following into Standard MIDI because MIDI has no portable
-representation for them:
+次は、MIDIに移植可能な表し方がないため、標準MIDIへ書き出さない。
 
-- audio waveform clips;
-- audio-graph topology;
-- WASM Plugin instance state;
-- browser implementation internals.
+- 音声波形のクリップ
+- 音声グラフの接続
+- WASM Pluginの実体の状態
+- ブラウザの実装の内部
 
-The native Resolved Project IR remains the representation that retains those structures.
+これらの構造を保つ表現は、Resolved Project IRである。
 
-## Repeatable audio export
+## 書き出しの再現性
 
-An audio export starts only after every plugin has confirmed that it holds all scheduled events.
-The same song exported twice in the same browser gives identical samples.
+音声の書き出しは、すべてのPluginが予定されたイベントを受け取ったと確認してから始める。同じ曲を同じブラウザで2回書き出すと、同じサンプルになる。

@@ -1,41 +1,30 @@
-# Instrument runtime design
+# 楽器の実行時設計
 
-## Primary paths
+## 主な経路
 
-Standard pitched tracks use the bundled SuperSynth Plugin unless the source explicitly names a
-different WASM Plugin.
+標準の音高楽器のトラックは、ソースが別のWASM Pluginを明示しない限り、同梱のSuperSynthを使う。ドラムのトラックは、同梱のDrum Machine Pluginを使う。`instrument-library.js`のWebAudioによる合成は、障害時の代替としてだけ残す。
 
-Drum tracks use the bundled Drum Machine Plugin as the primary runtime.
+## 解決の境界
 
-`instrument-library.js` retains WebAudio synthesis only as resilience fallback.
+解決処理は、コンパイル済みのトラックのメタデータを受け取る。DSLの解析や、移植可能な楽器の意味は変えない。
 
-## Resolver boundary
+WASM Pluginのdescriptorを明示したときは、標準の楽器の自動解決を行わない。
 
-The resolver consumes already-compiled track metadata. It does not change DSL parsing or portable
-instrument semantics.
+トラックの楽器や名前のメタデータから、同梱のプリセットを選んでよい。この対応は外から見えるため、変えるときは`../specs/instrument-resolution.md`も更新する。
 
-An explicitly authored WASM Plugin descriptor bypasses standard-family auto-resolution.
+## 代替の発音の寿命
 
-The resolver may use track instrument/name metadata to select a bundled preset. Changes to this
-externally visible mapping require an update to
-`../specs/instrument-resolution.md`.
+WebAudioの代替の発音は、破棄できる発音の根で包む。予定した音源ノードがすべて終わると根を切り離し、StopやProjectの後片付けでは強制的に破棄する。
 
-## Fallback lifetime
+常駐するWASMの楽器はAudioWorkletノードなので、音符ごとのAudioNodeの寿命ではなく、Pluginホストの破棄の経路に従う。
 
-Every WebAudio fallback voice is wrapped in a disposable voice root. The root disconnects when all
-scheduled source nodes end and is force-disposed on Stop/project teardown.
+## 楽器のデータ
 
-Persistent WASM instruments are AudioWorklet nodes and therefore follow the Plugin-host disposal
-path instead of per-note AudioNode lifetime.
-
-## Versioned instrument data
-
-Plugin implementation details belong beside the Plugin:
+Pluginの実装の詳細は、Pluginの隣に置く。
 
 - `wasm/plugins/dsp/super-synth/interface.soraoto`
 - `wasm/plugins/dsp/super-synth/descriptor.json`
 - `wasm/plugins/dsp/super-synth/presets.json`
-- Plugin source/tests
+- Pluginのソースと試験
 
-Design documentation must not duplicate rapidly changing generation numbers, parameter counts, or
-preset counts.
+変わりやすい版番号、パラメータ数、プリセット数を、設計文書に写さない。

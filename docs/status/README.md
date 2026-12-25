@@ -1,8 +1,7 @@
-# Status documents
+# 状況の文書
 
-Status documents mirror current Issue phase, observed implementation progress, verification, and
-blockers. They are nonnormative: they cannot change a product specification or an approved design.
+Issueの段階、観察した実装の進捗、検証、妨げを写したもの。規範ではなく、製品仕様や承認済みの設計を変えない。
 
-| Area | Status |
+| 対象 | 状況 |
 |---|---|
-| SuperSynth DSP plugin | [`plugins/dsp/super-synth/super-synth-status.md`](plugins/dsp/super-synth/super-synth-status.md) |
+| SuperSynth | [`plugins/dsp/super-synth/super-synth-status.md`](plugins/dsp/super-synth/super-synth-status.md) |

@@ -1,18 +1,18 @@
-# Conformance / Completeness
+# 適合 / 完全性
 
 **soraotoDSL:** Draft v0.5  
-**Status:** Normative  
-**Root:** `../soraotoDSL.md`
+**状態:** 規範  
+**最上位:** `../soraotoDSL.md`
 
 章番号は全仕様で共有し、`§N.M`参照はファイル境界を越えて有効。
 
 ---
 
-# 67. Conformance / Validation
+# 67. 適合 / 検査
 
 仕様準拠を自己申告だけにしない。
 
-## 67.1 Compiler conformance suite
+## 67.1 コンパイラの適合の検査一式
 
 必須 test categories:
 
@@ -53,9 +53,9 @@ expected diagnostics
 
 を保持する。
 
-## 67.2 Component ABI conformance
+## 67.2 Component ABIの適合
 
-Host test:
+Hostの試験:
 
 ```text
 WIT world exact match
@@ -67,7 +67,7 @@ nested component cycle detection
 cache determinism
 ```
 
-Component test:
+Componentの試験:
 
 ```text
 same input -> byte-identical deterministic GraphPatch CBOR
@@ -75,7 +75,7 @@ unknown optional field handling
 error code behavior
 ```
 
-## 67.3 Plugin binary validator
+## 67.3 Pluginのバイナリの検査器
 
 load 前に:
 
@@ -111,7 +111,7 @@ bus layout valid
 required Host capabilities satisfiable
 ```
 
-## 67.4 Realtime ABI validator
+## 67.4 リアルタイムABIの検査器
 
 必須:
 
@@ -128,9 +128,9 @@ no write outside inst, output ranges and stack
 no forbidden Host import from realtime calls
 ```
 
-## 67.4.1 Control-plane tests
+## 67.4.1 制御の試験
 
-Every fixed control opcode must have:
+固定の制御opcodeには、すべて、次が必要である。
 
 ```text
 valid-state success case
@@ -141,7 +141,7 @@ malformed CBOR case
 unknown-field forward-compatibility case where applicable
 ```
 
-Mandatory feature-specific cases:
+機能ごとの必須の項目:
 
 ```text
 GET/SET parameter snapshot/value
@@ -152,9 +152,9 @@ NoteExpression format/parse
 factory preset/program load refresh sequence
 ```
 
-Validator derives the opcode list from the ABI 1.0 registry (§23.4) and fails if any fixed opcode lacks a test vector。
+検査器は、opcodeの一覧をABI 1.0の登録簿(§23.4)から導き、試験データのない固定のopcodeがあれば不合格とする。
 
-## 67.5 Lifecycle tests
+## 67.5 ライフサイクルの試験
 
 ```text
 layout/create/configure/activate/start/process/stop/deactivate/destroy
@@ -188,7 +188,7 @@ no Project save/load path or authoritative serialized-IR runtime input exists
 SuperSynth fresh-instance physical profile is deterministic for the same DSL and preset catalog
 ```
 
-## 67.6 Audio/event tests
+## 67.6 音声とイベントの試験
 
 ```text
 mono/stereo/surround/ambisonic
@@ -222,7 +222,7 @@ RemoteRepresentation multi-layer cells/page links
 Data Exchange
 ```
 
-## 67.7 Realtime safety tests
+## 67.7 リアルタイムの安全性の試験
 
 validator Host は debug mode で:
 
@@ -237,9 +237,9 @@ invalid count
 
 を injection し fault fallback を確認する。
 
-## 67.8 Clipboard / VST-XML tests
+## 67.8 Clipboard / VST-XMLの試験
 
-Mandatory:
+必須:
 
 ```text
 SoraotoClipboardV1 deterministic CBOR
@@ -254,7 +254,7 @@ modified semantic regeneration
 XML entity/network rejection
 ```
 
-## 67.9 Interoperability rule
+## 67.9 相互運用の規則
 
 2つの独立 Host implementation と2つの独立 Plugin implementation の cross matrix:
 
@@ -267,7 +267,7 @@ Host B x Plugin B
 
 で同じ normative test corpus を通過した時、ABI interoperable とみなす。
 
-## 67.10 Specification closure rule
+## 67.10 仕様の閉包の規則
 
 仕様本文で以下の語を normative requirement の代わりに使用してはならない。
 
@@ -292,16 +292,11 @@ vendor extension with namespace rule
 
 ---
 
----
+# 68. 規範の完全性の一覧
 
----
+この章は、**Draft v0.5の閉包を示す唯一の規範の一覧**である。各項目が示すのは対象に含むことだけで、§60.0の担当の節が定める意味を再定義しない。
 
-# 68. Normative Completeness Matrix
-
-This chapter is the **single normative inventory of Draft v0.5 closure**。
-Its entries assert coverage only; they do not redefine the semantics owned by §60.0 authority sections。
-
-Draft v0.5 normative closure includes:
+Draft v0.5の規範の閉包に含むもの:
 
 ```text
 Language / composition:
@@ -469,9 +464,9 @@ Interoperability:
     conformance corpus/tests
 ```
 
-No normative item above is intentionally deferred in Draft v0.5。
+上の規範の項目に、Draft v0.5で意図的に先送りしたものはない。
 
-GUI/editor/view-specific functionality is intentionally out of scope:
+GUI、エディター、表示に固有の機能は、意図的に対象外とする。
 
 ```text
 custom editor embedding
@@ -486,7 +481,7 @@ open-help / open-about
 GUI run-loop integration
 ```
 
-Platform-native container mechanics are also not soraoto Plugin ABI:
+プラットフォーム固有の入れ物の仕組みも、soraoto Plugin ABIではない。
 
 ```text
 native VST3 binary loading
@@ -495,9 +490,9 @@ native signing/notarization
 iOS Inter-App Audio application embedding
 ```
 
-They belong to Host / External Plugin Adapter backends。
+それらは、HostかExternal Plugin Adapterの担当である。
 
-Generic Host UI can be built from:
+汎用のHostの画面は、次から作れる。
 
 ```text
 ParameterDescriptor
@@ -508,9 +503,9 @@ RemoteRepresentationV1
 PhysicalUIMapV1
 ```
 
-Audio/Event/Automation/Controller functionality does not require a custom Plugin GUI。
+音声、イベント、オートメーション、コントローラーの機能に、独自のPluginのGUIは必要ない。
 
-Completeness rule:
+完全性の規則:
 
 ```text
 if a normative cross-reference, schema type, ABI field,

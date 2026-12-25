@@ -1,20 +1,24 @@
-# Stage 0 gate
+# 段階0の検証
 
-Checks that the [engine design](../../docs/design/engine/playback-engine-design.md) works with real
-Rust modules before the engine is built on it. It is a test fixture, not engine code.
+[エンジンの設計](../../docs/design/engine/playback-engine-design.md)が実際のRustのモジュールで成り立つことを、本体を作る前に確かめる。試験用であり、エンジンのコードではない。
 
-- `plugin/`: `no_std`, SIMD, position-independent plugin with all mutable state in the instance block
-- `host/`: dataflow scheduler, look-ahead ring and AudioWorklet sink for one six-node chain
-- `relay/`: wasm-to-wasm copy for `isolated` plugins
-- `web/`, `node.mjs`: the same checks in browsers and Node
+- `plugin/`: `no_std`、SIMD、位置独立のプラグイン。変わる状態はすべて実体の領域に置く
+- `host/`: 6ノードの連鎖1本を動かす、データフロー型のスケジューラー、先行計算のリング、AudioWorkletの出力口
+- `relay/`: `isolated`のプラグイン用の、WASMからWASMへのコピー
+- `web/`、`node.mjs`: ブラウザとNodeでの同じ検査
 
-From the repository root (rustup installs the pinned nightly on first use):
+リポジトリの最上位で実行する(初回に、rustupが固定したnightlyを導入する)。
 
 ```bash
 node engine/gate/build.mjs
+```
+
+```bash
 node engine/gate/node.mjs
+```
+
+```bash
 node engine/gate/serve.mjs
 ```
 
-Open `http://localhost:5190/`, wait for the checks, then press Run (eight seconds, silent).
-All modules go to `build/engine-gate/`.
+`http://localhost:5190/`を開き、検査が終わるのを待ってからRunを押す(8秒、無音)。モジュールはすべて`build/engine-gate/`に置く。

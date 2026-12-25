@@ -1,8 +1,8 @@
-# Runtime architecture
+# 実行時の構造
 
-## Pipeline boundary
+## 処理の境界
 
-The browser keeps compile-time work outside the audio thread:
+ブラウザは、コンパイル時の処理を音声スレッドの外で行う。
 
 ```text
 .soraoto source
@@ -13,42 +13,33 @@ The browser keeps compile-time work outside the audio thread:
   -> AudioWorklet + Web Audio runtime
 ```
 
-Pattern/Macro/Component/source evaluation does not execute in AudioWorklet processing.
+Pattern、Macro、Component、ソースの評価を、AudioWorkletの処理では実行しない。
 
-## Ownership
+## 担当
 
-`src/js/app.js` owns transport/session orchestration and the current `AudioContext`.
+| ファイル | 担当 |
+|---|---|
+| `src/js/app.js` | トランスポートとセッションの進行、現在の`AudioContext` |
+| `src/js/audio-graph.js` | グラフの構築と、グラフ単位の破棄 |
+| `src/js/plugin-host.js` | Pluginを動かすAudioWorkletノード |
+| `src/js/instrument-library.js` | WebAudioの代替の発音と、標準の楽器の解決 |
 
-`src/js/audio-graph.js` owns graph construction and the graph-level disposal contract.
+下の層が、アプリケーションの持つ`AudioContext`を閉じてはならない。
 
-`src/js/plugin-host.js` owns Plugin-backed AudioWorklet nodes.
+## リアルタイムのスケジュール
 
-`src/js/instrument-library.js` owns WebAudio fallback voices and standard-instrument resolution
-helpers.
+リアルタイム再生では、少しずつ先読みしてスケジュールする。長い曲の先の発音グラフを、一度にすべて作ってはならない。
 
-No lower layer closes the application-owned `AudioContext`.
+待ち行列は定期的に処理し、近い将来の分だけをスケジュールする。画面の描画とメーターの更新は、音声のスケジュールより意図的に遅くする。
 
-## Realtime scheduling
+正確な時間の定数は`app.js`の実装の値である。設計として守るのは、量を限って少しずつスケジュールすることである。
 
-Realtime playback uses incremental look-ahead scheduling. It must not eagerly create all future Web
-Audio voice graphs for a long song.
+## トランスポートのライフサイクル
 
-The scheduler queue is pumped periodically and schedules only the near future. UI painting and meter
-updates are intentionally slower than audio scheduling.
+画面が示すトランスポートの状態は、停止、準備中、再生中、描画/書き出し中のどれか1つである。再生の操作によって、グラフの構築が重なったり、2つのセッションが同時に動いたりしてはならない。
 
-Exact timing constants are implementation parameters in `app.js`; the architectural invariant is
-bounded incremental scheduling.
+StopとDSLのソースの読み直しは、新しいグラフを有効にする前に、待っているスケジュールを無効にする。
 
-## Transport lifecycle
+## オフライン描画
 
-The UI exposes a single transport state at a time: stopped, busy/preparing, playing, or rendering/
-exporting. Playback controls must not permit overlapping graph construction or two active transport
-sessions.
-
-Stop and DSL source reload/recompile invalidate pending scheduler work before a replacement graph becomes active.
-
-## Offline render
-
-Offline render builds the same resolved graph semantics into `OfflineAudioContext`, schedules the
-resolved events, renders, then disposes the graph. Browser WAV serialization is a separate final
-step and is governed by the Web Player export specification.
+オフライン描画は、同じ意味のグラフを`OfflineAudioContext`に構築し、解決済みのイベントをスケジュールして描画し、グラフを破棄する。WAVへの書き出しは別の最後の手順で、書き出しの仕様に従う。

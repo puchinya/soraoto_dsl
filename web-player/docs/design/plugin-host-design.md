@@ -1,48 +1,38 @@
-# Plugin host design
+# Pluginホストの設計
 
-## Metadata path
+## メタデータの経路
 
-`src/js/plugin-host.js` validates the mandatory `soraoto.plugin.v1` section and decodes
-`PluginDescriptorV1` before creating a processing node.
+`src/js/plugin-host.js`は、処理ノードを作る前に、必須の`soraoto.plugin.v1`を検査し、`PluginDescriptorV1`を復号する。
 
-If `soraoto.interface` is present, `src/js/plugin-interface.js` validates the browser-supported
-authoring subset and checks overlapping descriptor fields. Runtime truth remains
-`soraoto.plugin.v1`.
+`soraoto.interface`があれば、`src/js/plugin-interface.js`が、ブラウザが対応する記述の範囲を検査し、descriptorと重なる項目を照合する。実行時の正は`soraoto.plugin.v1`である。
 
-The browser does not use an external manifest as a second source of runtime truth.
+外部のmanifestを、実行時のもう1つの正として使わない。
 
-## Worklet boundary
+## Workletの境界
 
-Realtime Plugin execution is isolated in `src/worklets/soraoto-plugin-processor.js`.
+リアルタイムのPluginの実行は、`src/worklets/soraoto-plugin-processor.js`に閉じ込める。
 
-The main thread is responsible for:
+メインスレッドの担当は次のとおり。
 
-- fetching/caching the WASM module;
-- static validation;
-- selecting active buses and configuration;
-- creating the AudioWorkletNode;
-- converting authored parameter values to normalized Plugin values;
-- sending note, note-expression, parameter, reset, transport-origin and disposal messages.
+- WASMモジュールのfetchとキャッシュ
+- 静的な検査
+- 使うbusと設定の選択
+- AudioWorkletNodeの作成
+- 書かれたパラメータの値から、Pluginの正規化した値への変換
+- 音符、音符ごとの表情、パラメータ、reset、トランスポートの原点、破棄のメッセージの送信
 
-The Worklet owns the realtime Plugin instance and Plugin ABI process calls.
+Workletは、リアルタイムのPluginの実体と、Plugin ABIの処理の呼び出しを担当する。
 
-## Preset initialization
+## プリセットの初期化
 
-The main-thread host computes initial authored values, requests the selected factory preset, then
-re-sends explicit parameter values after preset loading. This preserves the required
-preset-first/explicit-values-second ordering.
+メインスレッドのホストは、書かれた初期値を計算し、選んだfactory presetを読み込ませ、その後で明示した値を送り直す。これにより、プリセットが先、明示した値が後、という必要な順序を守る。
 
-## Disposal
+## 破棄
 
-`node.dispose()` is asynchronous. It requests Worklet disposal and resolves after an explicit
-`disposed` acknowledgement, with a bounded fallback timeout so a broken Worklet cannot permanently
-block teardown.
+`node.dispose()`は非同期である。Workletに破棄を求め、明示の`disposed`の応答で完了する。壊れたWorkletが後片付けを止め続けないよう、時間切れを設ける。
 
-DSL source reload/recompile (`src/js/app.js::releaseProjectAudioContext()`) waits for graph disposal before
-closing the owning `AudioContext`. Stop (`src/js/app.js::stopPlayback()`) also waits for graph
-disposal, but keeps that `AudioContext` open for subsequent playback.
+DSLのソースの読み直し(`src/js/app.js::releaseProjectAudioContext()`)は、グラフの破棄を待ってから`AudioContext`を閉じる。Stop(`src/js/app.js::stopPlayback()`)もグラフの破棄を待つが、次の再生のために`AudioContext`は開いたままにする。
 
-## Cache scope
+## キャッシュの範囲
 
-Plugin module cache keys include the publication/build identity and Plugin URL. A failed fetch or
-validation must evict the failed cache entry rather than poison future loads.
+Pluginモジュールのキャッシュのキーには、公開物やビルドの識別とPluginのURLを含める。fetchや検査に失敗した項目は、後の読み込みを妨げないように取り除く。

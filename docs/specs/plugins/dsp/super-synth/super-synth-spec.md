@@ -1,122 +1,77 @@
-# SuperSynth Product Specification
+# SuperSynth 製品仕様
 
-- Product: SuperSynth
-- Product version: 9.0.0
+- 製品: SuperSynth
 - Plugin ABI: 1.0
-- Status: Normative product specification
-- Review state: Preset-owned grand-piano physical configuration approved by the user on 2026-09-27 for Issue [#7](https://github.com/puchinya/soraoto_dsl/issues/7); implementation in progress
-- Owning implementation: `wasm/plugins/dsp/super-synth/`
+- 位置づけ: 規範となる製品仕様
+- 実装: `wasm/plugins/dsp/super-synth/`
 
-## 1. Scope and authority
+## 1. 範囲と権限
 
-This document is normative for SuperSynth-specific product behavior. The shared soraotoDSL Plugin
-contract remains authoritative for generic Plugin identity, compatibility, lifecycle, and ABI
-behavior: [`../../../soraotoDSL/spec/03-plugin-model.md`](../../../soraotoDSL/spec/03-plugin-model.md)
-and [`../../../soraotoDSL/spec/04-realtime-abi.md`](../../../soraotoDSL/spec/04-realtime-abi.md).
+SuperSynth固有の動作を定める。Pluginの識別、ライフサイクル、ABIの一般的な動作は、共通のsoraotoDSLのPlugin仕様([`03-plugin-model.md`](../../../soraotoDSL/spec/03-plugin-model.md)、[`04-realtime-abi.md`](../../../soraotoDSL/spec/04-realtime-abi.md))が定める。
 
-When a product rule conflicts with the shared Plugin contract, the shared contract wins. Stop the
-affected change and return to requirements/design; do not resolve a public compatibility or ABI
-conflict in implementation. The model catalog and model-level requirements are split into
-[`super-synth-engine-models-spec.md`](super-synth-engine-models-spec.md).
+共通のPlugin仕様と食い違うときは、共通の仕様が優先する。該当する変更を止めて要件か設計の段階へ戻り、公開のABIに関わる食い違いを実装で解決しない。音源モデルの一覧とモデルごとの要件は[`super-synth-engine-models-spec.md`](super-synth-engine-models-spec.md)に分ける。
 
-## 2. Identity and compatibility
+## 2. 識別
 
-- SuperSynth V9 keeps Plugin ID `net.puchinya.soraotodsl.super-synth-v8` and Plugin ABI `1.0`.
-- Display name is `SuperSynth v9`; product version is SemVer `9.0.0`.
-- `compatible_plugin_ids` remains empty. This is an in-place release, not a replacement plugin or
-  a migration release.
-- The current 157 parameter IDs, paths, types, ranges, and enum values remain unchanged.
-- Factory preset IDs, names, and order remain unchanged. Preset selection and parameter values are
-  persisted through the shared DSL PluginConfigurationV1 contract; SuperSynth defines no separate
-  persistent snapshot format.
-- Metadata derived from product version, including `soraoto.preset_version`, is regenerated for
-  `9.0.0`.
+- Plugin IDは`net.puchinya.soraotodsl.super-synth`、表示名は`SuperSynth`とする。IDと表示名に版番号を含めない。
+- `compatible_plugin_ids`は空とする。
+- パラメータは157個で、ID、パス、型、範囲、列挙値は`interface.soraoto`が定める。
+- factory presetのID、名前、順序は`presets.json`が定める。プリセットの選択とパラメータの値は、共通のDSLの`PluginConfigurationV1`で保存する。SuperSynth独自の保存形式は持たない。
+- `soraoto.preset_version`など、製品の版から導くメタデータは、版を変えたら作り直す。
 
-## 3. Canonical product sources
+## 3. 正となるソース
 
-- `interface.soraoto` owns parameter declarations and `EngineModel` enum values.
-- `presets.json` owns factory preset authoring values and identities.
-- `descriptor.json` and the metadata generators own tracked/generated Plugin descriptor metadata.
-- `grand-revision6.json` owns the engine-9 physical data; `super_synth_revision6.py` validates it and
-  generates `wasm/shared/generated/super-synth_grand_revision6.h`.
-- `src/plugin.c` and `src/grand_keybank.h` own native real-time DSP;
-  authored sound-tuning defaults do not remain in C or a separate fit header.
-- Runtime `soraoto.plugin.v1` must agree with its source descriptor, and runtime `soraoto.interface`
-  must embed the canonical interface source byte-for-byte.
+- `interface.soraoto`: パラメータの宣言と`EngineModel`の列挙値
+- `presets.json`: factory presetの値と識別
+- `descriptor.json`とメタデータ生成器: Plugin descriptorのメタデータ
+- `grand-piano.json`: グランドピアノの物理データ。`super_synth_grand_piano.py`が検査し、`wasm/shared/generated/super-synth_grand_piano.h`を生成する
+- `src/plugin.c`と`src/grand_keybank.h`: リアルタイムのDSP。音色の既定値をCや別の調整用ヘッダーに置かない
+- 実行時の`soraoto.plugin.v1`は元のdescriptorと一致し、`soraoto.interface`は正となるインターフェースのソースをバイト単位でそのまま含む
 
-The product specification does not duplicate all parameter declarations or factory preset values.
-Use these canonical sources when exact values or identities matter.
+この仕様に、すべてのパラメータの宣言やプリセットの値を写さない。正確な値や識別が必要なときは、上のソースを見る。
 
-## 4. Supported engine families
+## 4. 音源モデル
 
-SuperSynth supports the ten stable `EngineModel` values in
-[`interface.soraoto`](../../../../../wasm/plugins/dsp/super-synth/interface.soraoto). Their product
-roles are:
+[`interface.soraoto`](../../../../../wasm/plugins/dsp/super-synth/interface.soraoto)の`EngineModel`が定める10種類に対応する。
 
-| Value | Product role |
+| 値 | 役割 |
 |---|---|
-| `wavetable` | General-purpose morphing wavetable synthesizer with the shared oscillator, unison, sub/noise, filter, and modulation facilities. |
-| `pluck` | Plucked-string voice with a waveguide string and resonant body/sympathetic contribution. |
-| `piano` | Lighter modal struck-piano voice retained for `soft_piano` and compatibility. |
-| `tine` | Struck tine/electric-key voice with resonant pickup, bell, and body components. |
-| `bowed` | Bowed-string voice driven by pressure/friction with string, body, and sympathetic resonances. |
-| `flute` | Breath/jet-driven air-column voice with bore partials and body resonance. |
-| `reed` | Pressure-driven reed voice coupled to bore and body resonances. |
-| `brass` | Pressure-driven lip voice coupled to mouthpiece, bore, and body resonances. |
-| `vocal` | Glottal/formant voice with vowel morph, nasal, and chest color. |
-| `concert_grand` | Full acoustic-grand physical model specified in §5 and calibrated under §6. |
+| `wavetable` | 汎用のモーフィング波形表シンセ。共通のオシレーター、ユニゾン、サブ/ノイズ、フィルタ、モジュレーションを持つ |
+| `pluck` | 撥弦。ウェーブガイドの弦、共鳴する胴、共鳴弦の成分 |
+| `piano` | 軽量なモーダル打弦ピアノ。`soft_piano`が使う |
+| `tine` | 打たれるタインの電気鍵盤。ピックアップ、ベル、胴の共鳴 |
+| `bowed` | 圧力と摩擦で駆動する擦弦。弦、胴、共鳴弦の共鳴 |
+| `flute` | 息の噴流で駆動する気柱。管の部分音と胴の共鳴 |
+| `reed` | 圧力で駆動するリード。管と胴の共鳴に結合 |
+| `brass` | 圧力で駆動する唇。マウスピース、管、胴の共鳴に結合 |
+| `vocal` | 声門とフォルマントの声。母音の変化、鼻腔、胸の響き |
+| `concert_grand` | グランドピアノの完全な物理モデル(§5、§6) |
 
-These names identify the supported source families; they do not promise sample-identical acoustic
-reproduction. The enum values and their meanings are product compatibility. Do not add, remove, or
-repurpose a value without requirements/design review. The existing default remains `wavetable`.
-Detailed current behavior and architecture ownership are documented in the model-specific spec and
-design.
+名前は音源の種類を表し、実際の楽器と同じ波形を約束しない。要件と設計のレビューなしに、値を追加、削除、転用しない。既定は`wavetable`とする。モデルごとの動作と実装の担当は、モデル別の仕様と設計に書く。
 
-For ordinary piano routing, Web Player selects `concert_grand`; the explicit `soft_piano` factory
-preset continues to use the lighter `piano` model. Preset identity and routing remain governed by
-the canonical preset/catalog sources.
+通常のピアノの指定では、Web Playerは`concert_grand`を選ぶ。`soft_piano`を明示したときは、軽量な`piano`を使う。プリセットの識別と選択は、正となるプリセットと一覧が定める。
 
-## 5. V9 concert-grand behavior
+## 5. グランドピアノの動作
 
-The normative mechanics, rates, note behavior, parameter timing and physical data of `concert_grand`
-are in the [v3 amendment](physical-model-v3-amendment.md). It is a key-owned modal piano: all 88 keys
-share one bridge and soundboard, and MIDI voices own only hammers.
+`concert_grand`の力学、レート、発音、パラメータの効く時期、物理データは[グランドピアノ仕様](grand-piano-spec.md)が定める。鍵ごとに弦を持つモーダルピアノで、88鍵すべてが1つの駒と響板を共有し、MIDIの発音はハンマーだけを持つ。
 
-It must also keep dampers, sustain and sostenuto, keyboard stereo radiation, controlled low bass
-without sustained buzz, finite safe output over the supported range, and no fixed-fifth or bell-like
-regression.
+次も保つ。ダンパー、サステインとソステヌート、鍵盤に沿った左右の広がり、うなり続けない引き締まった低音、対応範囲での有限で安全な出力。固定の5度や鐘のような響きへの退行を起こさない。
 
-Engine 2 (`piano`) keeps its existing automation and note-retarget behavior.
+`piano`モデルは、独自のオートメーションと音程変更の動作を持つ。
 
-On reload, the Host reapplies the persisted DSL PluginConfigurationV1; SuperSynth rebuilds
-transient caches and DSP state from that configuration. Plugin-owned
-persistent snapshot/load state is absent.
+再読み込みでは、Hostが保存されたDSLの`PluginConfigurationV1`を適用し直し、SuperSynthはそこから一時的なキャッシュとDSPの状態を作り直す。Pluginが持つ永続的な状態はない。
 
-Changes for this V9 task target the `concert_grand` implementation and its behavior. Other engine
-families remain documented and covered by their existing compatibility/regression evidence; do not
-retune unrelated engine models or factory presets as part of piano calibration.
+ピアノの調整で、関係のない音源モデルやfactory presetの音を変えない。
 
-`soundboard_mix=0` remains a diagnostic bypass of the soundboard contribution. It is not a master
-gain or spectral-balance workaround.
+`soundboard_mix=0`は、響板の成分を外す診断用の設定である。全体の音量や音色の釣り合いを取る手段ではない。
 
-## 6. Real-piano calibration requirements
+## 6. 実際のピアノに合わせる要件
 
-Use **Salamander Grand Piano V3 only** as the real-piano calibration source. It is Alexander Holm's
-Yamaha C5 recording, published by FreePats under Creative Commons Attribution 3.0 Unported (CC BY
-3.0). The best-quality package is
-`SalamanderGrandPiano-SFZ+FLAC-V3+20200602.tar.gz` (SFZ+FLAC, 48 kHz, 24-bit). The source was
-recorded in AB stereo with two AKG C414 microphones about 12 cm above the strings. Attribute the
-source as “Salamander Grand Piano V3, Alexander Holm, FreePats” and link the [source page](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html)
-and [CC BY 3.0 license](https://creativecommons.org/licenses/by/3.0/); do not imply endorsement.
-Identify modifications when distributing modified reference artifacts. CC BY 3.0 permits analysis
-and calibration use subject to its attribution and notice terms.
+実際のピアノの基準には、**Salamander Grand Piano V3だけ**を使う。Alexander HolmによるYamaha C5の録音で、FreePatsがCreative Commons Attribution 3.0 Unported(CC BY 3.0)で公開している。最高品質の配布物は`SalamanderGrandPiano-SFZ+FLAC-V3+20200602.tar.gz`(SFZ+FLAC、48 kHz、24ビット)で、弦の約12 cm上に置いた2本のAKG C414によるABステレオ録音である。出典は“Salamander Grand Piano V3, Alexander Holm, FreePats”と表記し、[配布元](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html)と[CC BY 3.0の条文](https://creativecommons.org/licenses/by/3.0/)へのリンクを付ける。推奨を受けているように書かない。変更した参照用の成果物を配布するときは、変更したことを示す。CC BY 3.0は、表示と告知の条件を守れば、分析と調整への利用を認めている。
 
-The source's SFZ structure defines playable MIDI notes 21–108 (A0–C8), 30 main pitch centers
-sampled every minor third from A0 (`21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60,
-63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108`), and 16 velocity layers.
-Preserve these exact MIDI velocity ranges; do not replace them with an invented linear split:
+SFZの構造は、演奏できるMIDI音21〜108(A0〜C8)、A0から短3度ごとの30個の録音音高(`21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108`)、16段のベロシティ層を定める。MIDIベロシティの範囲は次のとおり正確に守り、等分で置き換えない。
 
-| Layer | MIDI velocity | Layer | MIDI velocity |
+| 層 | MIDIベロシティ | 層 | MIDIベロシティ |
 |---:|:---:|---:|:---:|
 | 1 | 1–26 | 9 | 65–72 |
 | 2 | 27–34 | 10 | 73–80 |
@@ -127,77 +82,36 @@ Preserve these exact MIDI velocity ranges; do not replace them with an invented 
 | 7 | 51–56 | 15 | 113–120 |
 | 8 | 57–64 | 16 | 121–127 |
 
-Create one direct-reference entry for each recorded pitch center and layer (30 × 16 = **480 cells**).
-For full-range validation, render every key at one representative velocity per layer, calculated
-from `round((lovel + hivel) / 2)`: `14, 31, 36, 40, 45, 49, 54, 61, 69, 77, 85, 93, 101, 109,
-117, 124`. Evaluate all MIDI 21–108 keys at all 16 layers (88 × 16 = **1,408 render cells**).
-Evaluate every adjacent semitone pair at every layer (87 × 16 = **1,392 comparisons**). Keep each
-key/layer result visible; an aggregate score cannot hide a local failure.
+録音された音高と層ごとに、直接の参照を1件作る(30 × 16 = **480件**)。全音域の検証では、層ごとに`round((lovel + hivel) / 2)`で求めた代表ベロシティ`14, 31, 36, 40, 45, 49, 54, 61, 69, 77, 85, 93, 101, 109, 117, 124`を使う。MIDI 21〜108の全鍵を16層すべてで評価し(88 × 16 = **1,408件**)、隣り合う半音の組も全層で比べる(87 × 16 = **1,392件**)。鍵と層ごとの結果を見える形で残し、集計値で個別の不合格を隠さない。
 
-At direct pitch centers, compare all layers against numeric metrics derived from the corresponding
-Salamander source samples. At the 58 non-center keys, interpolate metrics between neighboring
-pitch centers at the same layer; use one-sided reference behavior at keyboard edges. Never interpolate
-or pitch-shift waveforms and represent the result as an original recording.
+録音された音高では、全層を、対応するSalamanderの録音から求めた数値と比べる。ほかの58鍵では、同じ層の隣り合う録音音高の間で数値を補間し、鍵盤の両端では片側の値を使う。波形を補間したり音高を変えたりしたものを、元の録音として扱わない。
 
-Measure harmonic ratios h2/h1 through h5/h1, spectral centroid, energy above 2 kHz, attack and early
-brightness, inharmonic spectral spread, output RMS/energy and peak progression, transient/hammer
-response, attack and decay behavior, stereo width/localization from the AB recording, and release /
-damper response. Remove DC and align note onset; compare equivalent windows. Normalize only
-shape-specific spectral windows. Do not normalize away level progression across velocity layers;
-velocity response must change contact/brightness as well as level. At each direct Salamander pitch,
-if the reference materially brightens from low to high velocity, the SuperSynth response must not
-materially darken there. Check every direct pitch individually, including MIDI 21, 24, and 27; the
-aggregate 75% brightness criterion cannot hide a direct-pitch inversion. Compare dynamic span at
-each direct pitch, with an absolute synth-versus-reference span error no greater than 8 dB unless a
-tighter evidence-backed design threshold is recorded. Calibrate in the approved order:
-hammer/felt response, velocity hardness, hammer noise/attack, string harmonics, dispersion and
-inharmonicity, damping/decay, unison, bridge, soundboard, low-register mode suppression,
-release/damper, sustain/sostenuto, stereo radiation, preset defaults, and output gain last.
+測るのは、倍音の比h2/h1〜h5/h1、スペクトル重心、2 kHz以上のエネルギー、アタックと初期の明るさ、非調和成分の広がり、出力のRMS/エネルギーとピークの推移、過渡とハンマーの応答、アタックと減衰、AB録音によるステレオの幅と定位、離鍵とダンパーの応答とする。直流を除き、発音の開始を揃え、同等の時間窓で比べる。正規化は、形だけを見るスペクトルの窓に限る。ベロシティ層による音量の推移を正規化で消さない。ベロシティは音量だけでなく、接触と明るさも変えること。
 
-Use broad physically meaningful tolerances and evaluate each key/layer and continuity comparison
-individually. Tuning may not improve an aggregate average while causing a new severe cell failure.
-For this physical-model delta, each of the 1,408 full-range single-note cells includes note-on,
-sustain, note-off, and release phases with hard checks for finite output, pitch, finite decay, and
-stuck tails. Every such cell must peak below 0 dBFS in normal operation, and the emergency final
-output guard must not activate in the matrix. The test threshold must not be set to the guard ceiling.
-Raw audio remains in the private reference store and is excluded from Git and the distributed plugin.
-Commit only numeric derived metrics and source provenance needed for reproducible regression. Do not
-commit private Drive IDs/URLs, credentials, account identifiers, or absolute local paths. No other
-real-piano source is calibration truth for this V9 work.
+録音された各音高で、参照が弱い打鍵から強い打鍵へはっきり明るくなるなら、SuperSynthがはっきり暗くなってはならない。MIDI 21、24、27を含むすべての録音音高を個別に確かめる。全体で75%という明るさの基準で、個別の逆転を隠せない。強弱の幅も録音音高ごとに比べ、証拠に基づくより厳しい設計値がない限り、差の絶対値は8 dB以内とする。
 
-## 7. Conformance
+調整は次の順に行う。ハンマーとフェルト、ベロシティによる硬さ、ハンマーの雑音とアタック、弦の倍音、分散と非調和性、減衰、ユニゾン、駒、響板、低音域のモード抑制、離鍵とダンパー、サステインとソステヌート、左右への放射、プリセットの既定値、最後に出力音量。
 
-Identity, enum/model compatibility, preset/configuration selection, and runtime behavior require
-deterministic regression evidence. Existing model and cross-cutting evidence includes:
+物理的に意味のある広めの許容差を使い、鍵と層、連続性を1件ずつ評価する。平均を良くしても、新しい重大な不合格を作ってはならない。1,408件の各単音は、打鍵、保持、離鍵、余韻を含み、出力が有限であること、音高、有限の減衰、残り続ける音を確かめる。通常の使用で全件のピークが0 dBFS未満となり、最終段の緊急保護が働かないこと。試験の閾値を保護の上限値に合わせない。
 
-- `plugin-interface-v1.test.js` for source and runtime interface/identity contract;
-- `synth-quality.test.js`, `supersynth-core-quality.test.js`, `supersynth-v7-quality.test.js`, and
-  `supersynth-v7-lifecycle.test.js` for general synth behavior and lifecycle;
-- `instrument-presets.test.js` for catalog-to-engine assignments;
-- `concert-grand-regression.test.js`, `salamander-reference-fixture.test.js`,
-  `piano-realism-regression.test.js`, `piano-click-regression.test.js`, and
-  `piano-voice-steal-regression.test.js` for piano-specific behavior;
-- `playback-safety-regression.test.js` and `oversampling-quality.test.js` for cross-cutting safety
-  and signal-quality behavior.
+生の音声は非公開の参照置き場に置き、Gitと配布するPluginには含めない。再現できる退行試験に必要な、導いた数値と出典だけをコミットする。非公開のDriveのIDやURL、認証情報、アカウント、端末の絶対パスをコミットしない。ほかのピアノの録音を、調整の正解として使わない。
 
-The key-owned engine 9 is verified as stated in the [v3 amendment](physical-model-v3-amendment.md).
+## 7. 適合
 
-Run the full-range physical lifecycle and acoustic gates against the production standard SIMD128
-build. For every required cell, production output must remain finite and within pitch tolerance, stay
-below 0 dBFS without activating the emergency output guard, release finitely after note-off, and leave
-no stuck voice. Relative SIMD/CPU speed targets are
-informational implementation diagnostics; they do not replace or block these production behavior
-requirements.
+識別、列挙値、プリセットと設定の選択、実行時の動作には、再現できる退行試験を必要とする。主な証拠は次のとおり。
 
-Passing a build or launching the Web Player is not evidence of direct audio behavior. Report
-deterministic test results separately from optional/manual listening evidence. Real-reference derived
-targets must be reproducible. Existing V9 concert-grand thresholds must not be widened without
-measured evidence and design review.
+- `plugin-interface.test.js`: ソースと実行時のインターフェース、識別
+- `synth-quality.test.js`、`supersynth-core-quality.test.js`、`supersynth-quality.test.js`、`supersynth-lifecycle.test.js`: シンセ全般の動作とライフサイクル
+- `instrument-presets.test.js`: 一覧と音源モデルの対応
+- `concert-grand-regression.test.js`、`salamander-reference-fixture.test.js`、`piano-realism-regression.test.js`、`piano-click-regression.test.js`、`piano-voice-steal-regression.test.js`: ピアノの動作
+- `playback-safety-regression.test.js`、`oversampling-quality.test.js`: 安全性と信号の品質
 
-## 8. Versioning and change control
+グランドピアノの検証は[グランドピアノ仕様](grand-piano-spec.md)に従う。
 
-A product version bump does not by itself require a Plugin ID change. This approved Issue does not
-bump Plugin ABI or DSL/preset version numbers. Other public Plugin identity, ABI, parameter, enum, or preset-identity changes require
-requirements/design review. A change to an engine's product role must update this product spec and
-its model-specific spec before implementation. A conflict with the shared normative Plugin contract
-blocks the conflicting work until design/specification resolution.
+全音域のライフサイクルと音響の検査は、製品と同じSIMD128のビルドで行う。すべての件で、出力が有限で音高が許容差内にあり、緊急保護を働かせずに0 dBFS未満を保ち、離鍵後に有限時間で終わり、残り続ける発音がないこと。SIMDやCPUの相対速度の目標は参考の診断値で、これらの動作要件の代わりにも妨げにもならない。
+
+ビルドの成功やWeb Playerの起動は、音の動作の証拠ではない。再現できる試験の結果と、手動の試聴は分けて報告する。録音から導いた目標は再現できること。測定の証拠と設計のレビューなしに、グランドピアノの閾値を緩めない。
+
+## 8. 変更の管理
+
+製品の版は、crateの`version`だけで管理する。Pluginの識別、ABI、パラメータ、列挙値、プリセットの識別を変えるときは、要件と設計のレビューを行う。音源モデルの役割を変えるときは、実装の前に、この仕様とモデル別の仕様を更新する。共通のPlugin仕様と食い違う作業は、設計か仕様で解決するまで止める。

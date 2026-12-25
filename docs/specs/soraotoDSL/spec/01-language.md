@@ -1,8 +1,8 @@
-# Language / Core DSL
+# 言語 / Core DSL
 
 **soraotoDSL:** Draft v0.5  
-**Status:** Normative  
-**Root:** `../soraotoDSL.md`
+**状態:** 規範  
+**最上位:** `../soraotoDSL.md`
 
 章番号は全仕様で共有し、`§N.M`参照はファイル境界を越えて有効。
 
@@ -75,11 +75,11 @@ PerformanceFragment<T>
 PatternFn<Args, Result>
 ```
 
-reference identity has two phases.
+参照の識別には2つの段階がある。
 
-### Source reference
+### ソース上の参照
 
-Source DSL name resolution uses compiler-only:
+DSLのソースの名前解決では、コンパイラ専用の次の型を使う。
 
 ```text
 SourceObjectRef {
@@ -98,7 +98,7 @@ SourceObjectRef {
 }
 ```
 
-This type is **not serialized into Resolved Project IR**。
+この型は**Resolved Project IRへ直列化しない**。
 
 `module_uri`:
 
@@ -114,7 +114,7 @@ Unicode NFC
 case-sensitive
 ```
 
-Example:
+例:
 
 ```text
 song/main.soraoto::Lead
@@ -122,9 +122,9 @@ song/main.soraoto::Harmony
 song/main.soraoto::Lead.instrument
 ```
 
-### Resolved wire reference
+### 解決済みの参照(wire)
 
-All Project IR / Clipboard / Component-facing persistent references use:
+Project IR、Clipboard、Componentに渡す永続的な参照は、すべて次を使う。
 
 ```text
 ObjectRefV1 {
@@ -142,15 +142,15 @@ ObjectRefV1 {
 }
 ```
 
-`ObjectRefV1.id` is always:
+`ObjectRefV1.id`は常に次の形とする。
 
 ```text
 exactly 32 lowercase hexadecimal characters
 ```
 
-representing a stable 128-bit object ID。
+これは、安定した128ビットのobject IDを表す。
 
-typed aliases:
+型付きの別名:
 
 ```text
 TrackRef      = ObjectRefV1(kind=track)
@@ -166,7 +166,7 @@ AudioSourceRef = TrackRef | BusRef | PluginRef
 EffectRef      = PluginRef
 ```
 
-Source-authored object ID:
+ソースに書かれたオブジェクトのID:
 
 ```text
 resolved-id =
@@ -182,17 +182,16 @@ resolved-id =
     )
 ```
 
-Component-created object ID uses §20.5 Component global-ID derivation directly。
-Compiler-generated object ID uses the domain-separated graph/object generation rule of its defining IR section。
+Componentが作るオブジェクトのIDには、§20.5のComponentの全体IDの導出をそのまま使う。コンパイラが作るオブジェクトのIDには、それを定義するIRの節にある、領域を分けたグラフ/オブジェクトの生成規則を使う。
 
-Therefore serialized Resolved Project IR never depends on filesystem absolute paths or mutable display names。
+したがって、直列化したResolved Project IRは、ファイルシステムの絶対パスや変更できる表示名に依存しない。
 
 `AudioSourceRef` は audio output を持つ object のみ参照可能。
 `PluginRef` が generator/instrument/effect 等どの kind かは resolved Project IR で type-checkする。
 
-### ParameterRef identity
+### ParameterRefの識別
 
-Parameter object IDs are derived independently from runtime UInt32 parameter IDs:
+パラメータのobject IDは、実行時のUInt32のパラメータIDとは独立に導く。
 
 ```text
 Host Track/Bus parameter:
@@ -226,11 +225,11 @@ External Plugin parameter:
     )[0..16]
 ```
 
-stored as lowercase 32-hex `ObjectRefV1.id`。
+小文字の32桁の16進数の`ObjectRefV1.id`として保存する。
 
-Runtime `parameter_id: UInt32` is an ABI-local lookup key and is never the persistent Project identity by itself。
+実行時の`parameter_id: UInt32`は、ABIの中だけで使う検索のキーであり、それだけで永続的なProjectの識別になることはない。
 
-canonical scalar semantics:
+スカラー値の正規の意味:
 
 ```text
 Int       = signed 64-bit integer
@@ -254,7 +253,7 @@ Pitch     = Float semitone position, C-1 = 0
 PitchClass= UInt8 0..11, C=0
 ```
 
-stereo controls:
+ステレオの制御:
 
 ```text
 Pan:
@@ -275,7 +274,7 @@ Width:
     2 = maximum standard widening
 ```
 
-Mid/Side width reference:
+Mid/Sideの幅の基準:
 
 ```text
 M = (L + R) / sqrt(2)
@@ -287,7 +286,7 @@ L' = (M + S') / sqrt(2)
 R' = (M - S') / sqrt(2)
 ```
 
-Mono Pan is equal-power:
+モノラルのPanは等パワーとする。
 
 ```text
 theta = (Pan + 1) * pi / 4
@@ -296,9 +295,9 @@ L = mono * cos(theta)
 R = mono * sin(theta)
 ```
 
-therefore center Pan is approximately `-3.0103 dB` per output channel。
+したがって、中央のPanは各出力チャンネルで約`-3.0103 dB`になる。
 
-Stereo Balance:
+ステレオのBalance:
 
 ```text
 if Balance < 0:
@@ -310,14 +309,14 @@ else:
     R' = R
 ```
 
-A stereo source that also uses Width is processed:
+Widthも使うステレオの音源は、次の順に処理する。
 
 ```text
 Width
 then Balance
 ```
 
-A mono source uses Pan; applying Balance to a mono source is type/configuration error unless it has first been converted to stereo。
+モノラルの音源にはPanを使う。先にステレオへ変換していないモノラルの音源にBalanceを適用することは、型または設定のエラーとする。
 
 `Duration` は note/event context では `MusicalDuration` のalias。
 `Beat` は resolved IR では `MusicalTime` を使用する。
@@ -335,7 +334,6 @@ velocity: 0.8
 ```text
 velocity: -6db   // type error
 ```
-
 
 `Interval` / `Semitone`:
 
@@ -363,7 +361,7 @@ Meter {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 numerator >= 1
@@ -371,7 +369,7 @@ denominator = power of two
 1 <= denominator <= 64
 ```
 
-`BitDepth` source literal:
+`BitDepth`のソースリテラル:
 
 ```text
 16bit
@@ -381,16 +379,11 @@ denominator = power of two
 
 PCM integer render では 16/24bit、float render では 32bit を使用する。
 
-
----
-
----
-
 ---
 
 # 5. Core Note DSL
 
-## 5.1 Absolute pitch
+## 5.1 絶対音高
 
 ```text
 c4
@@ -400,7 +393,7 @@ bb3
 c#5
 ```
 
-## 5.2 Relative pitch
+## 5.2 相対音高
 
 `+N/-N` は直前 pitch cursor からの半音差。
 
@@ -421,7 +414,7 @@ C4 D4 E4 F4
 
 Key / Scale には依存しない。
 
-## 5.3 Retrigger `.`
+## 5.3 打ち直し `.`
 
 `.` は現在の Note Group を再発音する。
 
@@ -438,20 +431,20 @@ Chord にも適用できる。
 
 休符は Note Group / pitch cursor を消去しない。
 
-## 5.4 Rest `_`
+## 5.4 休符 `_`
 
 ```text
 @8:
 c4 . _ +2,
 ```
 
-One-shot:
+1回だけの指定:
 
 ```text
 @4_
 ```
 
-## 5.5 Sustain `~`
+## 5.5 持続 `~`
 
 直前 sounding event を再発音せず延長する。
 
@@ -464,13 +457,9 @@ c4 ~ ~ ~,
 
 ---
 
----
+# 6. 長さ
 
----
-
-# 6. Duration
-
-Default:
+既定値:
 
 ```text
 @1:
@@ -481,7 +470,7 @@ Default:
 @32:
 ```
 
-One-shot:
+1回だけの指定:
 
 ```text
 @4c4
@@ -530,13 +519,13 @@ tuplet 3:2 inside tuplet 5:4
 
 bar accounting は scaled effective duration を使用する。
 
-Bar-relative:
+小節に対する相対:
 
 ```text
 @bar:
 ```
 
-exact semantics:
+正確な意味:
 
 ```text
 @N:
@@ -561,10 +550,6 @@ exact semantics:
 event が bar midpoint から `@bar` を使用して current bar boundary を越え、`,` commit 時に overrun する場合は通常の bar overrun error。
 
 Meter change は bar boundary にのみ配置できる。
-
----
-
----
 
 ---
 
@@ -598,11 +583,7 @@ pickup {
 
 ---
 
----
-
----
-
-# 8. Velocity / Expression
+# 8. ベロシティ / 表情
 
 Velocity は Note On 強度。Audio Gain とは別。
 
@@ -612,13 +593,13 @@ Velocity は Note On 強度。Audio Gain とは別。
 @16!0.9c4
 ```
 
-Canonical order:
+正規の順序:
 
 ```text
 @duration !velocity event
 ```
 
-Dynamics alias:
+強弱の別名:
 
 ```text
 dynamics {
@@ -633,11 +614,7 @@ Expression は継続的演奏表現として別に扱う。
 
 ---
 
----
-
----
-
-# 9. Chord in Note DSL
+# 9. Note DSLの和音
 
 ```text
 [c4 +4 +7]
@@ -653,11 +630,7 @@ Note DSL Chord は発音イベント、Harmony Timeline の `Chord` は非発音
 
 ---
 
----
-
----
-
-# 10. Voice / Polyphony
+# 10. 声部 / 多声
 
 ```text
 notes {
@@ -677,13 +650,9 @@ notes {
 
 ---
 
----
+# 11. 音符の属性 / アーティキュレーション
 
----
-
-# 11. Note Attributes / Articulation
-
-Core Note event may carry an attribute block。
+Coreの音符イベントは、属性ブロックを持ってよい。
 
 ```text
 c4 {
@@ -694,7 +663,7 @@ c4 {
 }
 ```
 
-Common attributes:
+共通の属性:
 
 ```text
 gate: Float = 1.0
@@ -718,13 +687,11 @@ performance duration =
     authored note duration * gate
 ```
 
-The note cursor still advances by the **authored** duration, not gated sounding duration。
-Therefore `gate > 1` may overlap the following note。
+音符のカーソルは、ゲートを掛けた発音の長さではなく、**書かれた**長さだけ進む。したがって、`gate > 1`は次の音符と重なってよい。
 
-If gated duration crosses an enclosing clip/section/follow hard boundary, the containing overflow policy applies。
+ゲートを掛けた長さが、囲んでいるclip/section/followの固定の境界を越えるときは、その入れ物のはみ出しの方針を適用する。
 
-`articulation` is a semantic ID。
-In an expected semantic-enum/string context, standard bare identifiers such as:
+`articulation`は意味を表すIDである。意味の列挙値または文字列を期待する文脈では、次のような標準の裸の識別子を使える。
 
 ```text
 staccato
@@ -733,10 +700,9 @@ tenuto
 accent
 ```
 
-are contextual shorthand for the corresponding NFC string。
-A quoted string is always permitted。
+これは、対応するNFC文字列の、文脈による省略形である。引用符付きの文字列は常に使える。
 
-Articulation scope:
+アーティキュレーションのscope:
 
 ```text
 articulation staccato {
@@ -744,35 +710,31 @@ articulation staccato {
 }
 ```
 
-desugars to applying:
+次の属性を適用することと同じである。
 
 ```text
 articulation: "staccato"
 ```
 
-to every sounding event in the block that does not explicitly override it。
+対象は、ブロック内で発音するイベントのうち、明示的に上書きしていないものすべてである。
 
-Nested articulation scope:
+入れ子のアーティキュレーションのscope:
 
 ```text
 inner scope wins
 ```
 
-Instrument-specific attributes are defined by the selected Performance family (§35–39) and lower to §63。
+楽器固有の属性は、選んだPerformanceの系統(§35–39)が定義し、§63へ変換する。
 
-Unknown attribute for the active Performance family:
+有効なPerformanceの系統にとって未知の属性:
 
 ```text
 compile error
 ```
 
-No unknown note attribute is silently copied into Plugin-specific metadata。
+未知の音符の属性を、黙ってPlugin固有のメタデータへ写してはならない。
 
-Articulation mapping target is Instrument Performance Compiler / WASM Plugin semantic articulation / External Plugin Adapter, never a hard-coded MIDI keyswitch in Core DSL。
-
----
-
----
+アーティキュレーションの対応先は、Instrument Performance Compiler、WASM Pluginの意味によるアーティキュレーション、External Plugin Adapterのいずれかとする。Core DSLに固定のMIDIキースイッチを書かない。
 
 ---
 
@@ -789,7 +751,7 @@ chords Harmony {
 }
 ```
 
-Section:
+区間:
 
 ```text
 chords Harmony {
@@ -824,7 +786,7 @@ C G,
 Am F,
 ```
 
-Chord symbols:
+コード記号:
 
 ```text
 C
@@ -867,17 +829,13 @@ chords Harmony {
 }
 ```
 
-Resolution is §62.21。
-
----
-
----
+解決の規則は§62.21とする。
 
 ---
 
 # 13. Chord / Chord Context
 
-Canonical harmony value preserves both sounding pitch classes and structural chord degrees。
+正規の和声の値は、鳴るピッチクラスと、構造上のコードの度数の両方を保つ。
 
 ```text
 ChordToneV1 {
@@ -909,7 +867,7 @@ null:
     used for imported/external pitch-set-only harmony
 ```
 
-For known degree:
+度数が分かっているとき:
 
 ```text
 alteration is required
@@ -934,26 +892,26 @@ semitones =
     + alteration
 ```
 
-Source chord modifiers currently produce alteration:
+現在、ソースのコード修飾が作る変化:
 
 ```text
 -1, 0, +1
 ```
 
-Programmatic Chord values permit:
+プログラムで作るChordの値では、次を許す。
 
 ```text
 -2..+2
 ```
 
-For `degree=null`:
+`degree=null`のとき:
 
 ```text
 alteration = null
 0 <= semitones <= 11
 ```
 
-Canonical root tone:
+正規の根音の構成音:
 
 ```text
 degree = 1
@@ -961,9 +919,9 @@ alteration = 0
 semitones = 0
 ```
 
-is required exactly once。
+これがちょうど1つ必要である。
 
-Canonical tone ordering:
+構成音の正規の順序:
 
 ```text
 1. known degree ascending
@@ -972,9 +930,9 @@ Canonical tone ordering:
 4. unknown: semitones ascending
 ```
 
-Exact duplicate `(degree, alteration, semitones)` is removed。
+`(degree, alteration, semitones)`が完全に同じ重複は取り除く。
 
-`pitch_class_mask` is derived, not independently authored:
+`pitch_class_mask`は導く値であり、独立には書かない。
 
 ```text
 mask = 0
@@ -986,18 +944,18 @@ for tone in tones:
     set bit pc
 ```
 
-bit `0..11 = C..B`。
+ビット`0..11 = C..B`。
 
-`root` must therefore always be present in the mask。
+したがって、`root`は常にこのマスクに含まれなければならない。
 
-Slash chord:
+分数コード:
 
 ```text
 bass may differ from root
 bass need not be present in pitch_class_mask
 ```
 
-`symbol` preserves authored/display chord spelling when available but is not semantic identity。
+`symbol`は、あれば、書かれた、または表示用のコードの綴りを保つ。意味の識別には使わない。
 
 ## 13.1 ChordContext
 
@@ -1015,7 +973,7 @@ ChordContext {
 }
 ```
 
-Helpers:
+補助関数:
 
 ```text
 root(ctx)        -> PitchClass
@@ -1030,9 +988,9 @@ tone(ctx, n)     -> PitchClass
 degree(ctx, n)   -> PitchClass
 ```
 
-`root/bass` are direct fields。
+`root/bass`は直接のフィールドである。
 
-Structural helper:
+構造を調べる補助関数:
 
 ```text
 third   -> degree 3
@@ -1041,19 +999,19 @@ seventh -> degree 7
 ninth   -> degree 9
 ```
 
-If no tone with that structural degree exists:
+その構造上の度数の構成音がないとき:
 
 ```text
 compile error
 ```
 
-If multiple altered tones of the same requested degree exist, for example both `b9` and `#9`:
+`b9`と`#9`の両方があるなど、求めた度数の変化した構成音が複数あるとき:
 
 ```text
 ambiguous chord-tone error
 ```
 
-Use `tone(ctx,n)` or explicit filtering in a Macro instead。
+代わりに、`tone(ctx,n)`か、Macroでの明示的な絞り込みを使う。
 
 `tone(ctx,n)`:
 
@@ -1064,9 +1022,9 @@ returns:
     (root + selected.semitones) mod 12
 ```
 
-Out of range -> compile error。
+範囲外はコンパイルエラーとする。
 
-`degree(ctx,n)` is **scale degree**, not chord-tone degree:
+`degree(ctx,n)`は**音階の度数**であり、コードの構成音の度数ではない。
 
 ```text
 requires active KeyContextV1V1
@@ -1081,21 +1039,17 @@ result =
     (tonic + ordered_scale[n-1]) mod 12
 ```
 
-Missing KeyContextV1 or out-of-range degree -> compile error。
+KeyContextV1がないか、度数が範囲外ならコンパイルエラーとする。
 
-Unlike `ScaleEvent.pitch_class_mask`, `KeyContextV1.scale_mask` stores **interval offsets relative to tonic** (§33.3)。
-
----
-
----
+`ScaleEvent.pitch_class_mask`とは異なり、`KeyContextV1.scale_mask`は**主音からの音程の差**を保存する(§33.3)。
 
 ---
 
 # 14. `follow`
 
-`follow` repeats one note-pattern body inside every span of a Harmony Timeline。
+`follow`は、1つの音符のパターンの本体を、Harmony Timelineの区間ごとに繰り返す。
 
-Canonical example:
+正規の例:
 
 ```text
 track Bass {
@@ -1106,7 +1060,7 @@ track Bass {
 }
 ```
 
-## 14.1 Invocation
+## 14.1 呼び出し
 
 ```text
 follow <HarmonyRef>(
@@ -1116,11 +1070,11 @@ follow <HarmonyRef>(
 }
 ```
 
-`octave` is required when the body uses any implicit chord-derived pitch binding。
+本体が、コードから暗黙に導く音高の束縛を1つでも使うなら、`octave`が必要である。
 
-A body containing only explicit absolute `Pitch` values may omit `octave`。
+明示した絶対の`Pitch`の値だけを含む本体では、`octave`を省いてよい。
 
-For every `ChordEvent`:
+`ChordEvent`ごとに次を行う。
 
 ```text
 ctx.current  = current chord
@@ -1131,7 +1085,7 @@ local timeline origin = chord event start
 local span            = chord event duration
 ```
 
-Each chord iteration starts with a fresh note-state snapshot:
+コードの各反復は、新しい音符の状態から始める。
 
 ```text
 duration cursor:
@@ -1147,11 +1101,11 @@ note group:
     unset
 ```
 
-State changes inside one chord iteration do not leak into the next chord iteration。
+1つの反復の中の状態の変化は、次の反復へ漏れない。
 
-## 14.2 Implicit bindings
+## 14.2 暗黙の束縛
 
-Within a `follow` body:
+`follow`の本体では、次があらかじめ定義されている。
 
 ```text
 ctx
@@ -1169,13 +1123,13 @@ ninth
 tone(n)
 ```
 
-are predefined。
+これらは定義済みの名前である。
 
-`current/previous/next` are Chord values。
+`current/previous/next`はChordの値である。
 
-Chord-derived note bindings are **Pitch**, not PitchClass。
+コードから導く音符の束縛は**Pitch**であり、PitchClassではない。
 
-Root lift:
+根音の持ち上げ:
 
 ```text
 root_pitch =
@@ -1183,13 +1137,13 @@ root_pitch =
     + current.root
 ```
 
-because soraoto Pitch uses:
+soraotoのPitchは次を使うためである。
 
 ```text
 C-1 = 0
 ```
 
-Structural tone lift:
+構成音の持ち上げ:
 
 ```text
 third/fifth/seventh/ninth/tone(n) =
@@ -1197,7 +1151,7 @@ third/fifth/seventh/ninth/tone(n) =
     + selected ChordToneV1.semitones
 ```
 
-Slash bass lift:
+分数コードのベース音の持ち上げ:
 
 ```text
 bass =
@@ -1205,9 +1159,9 @@ bass =
     such that bass <= root_pitch
 ```
 
-If `bass == root pitch class`, bass equals `root_pitch`。
+`bass == root pitch class`なら、bassは`root_pitch`と等しい。
 
-Examples for `octave:2`:
+`octave:2`の例:
 
 ```text
 C:
@@ -1219,11 +1173,11 @@ G/B:
     bass  = B1
 ```
 
-`root(ctx)` etc. from §13 remain available when a PitchClass rather than lifted Pitch is needed。
+持ち上げたPitchではなくPitchClassが必要なときは、§13の`root(ctx)`などを使える。
 
-## 14.3 Span rules
+## 14.3 区間の規則
 
-The body expands independently inside each chord span。
+本体は、コードの区間ごとに独立して展開する。
 
 ```text
 body duration < chord duration:
@@ -1236,25 +1190,21 @@ body duration > chord duration:
     compile error
 ```
 
-A note/retrigger/sustain crossing the chord boundary is an overrun and is not silently truncated。
+コードの境界を越える音符、打ち直し、持続は、はみ出しとして扱い、黙って切り詰めない。
 
-`,` in a `follow` body commits against the **current chord span**, not the outer Project meter bar。
+`follow`の本体の`,`は、外側のProjectの小節ではなく、**現在のコードの区間**に対して確定する。
 
-Therefore a chord whose duration is not one meter bar may still use `,`; the commit target is that chord's exact duration。
+したがって、長さが1小節でないコードでも`,`を使える。確定の対象は、そのコードの正確な長さである。
 
-## 14.4 Empty / zero-duration chord
+## 14.4 空または長さ0のコード
 
-Harmony `ChordEvent.duration` must be greater than zero when consumed by `follow`。
+`follow`が使うとき、Harmonyの`ChordEvent.duration`は0より大きくなければならない。
 
-Clipboard-only instantaneous harmony markers with duration `0` cannot be used as `follow` input until they are assigned an explicit duration by arrangement context。
-
----
+長さ`0`の、クリップボード専用の瞬間的な和声の印は、編曲の文脈で明示の長さを与えるまで、`follow`の入力に使えない。
 
 ---
 
----
-
-# 15. Harmony-derived generation
+# 15. 和声からの生成
 
 ```text
 track Bass {
@@ -1282,15 +1232,11 @@ Compiler は dependency graph を保持し、Harmony 変更時は依存生成物
 
 ---
 
----
-
----
-
 # 16. Pattern / Event Fragment
 
-`pattern` is a pure compile-time reusable musical fragment function。
+`pattern`は、コンパイル時に再利用できる、音楽の断片を返す純粋な関数である。
 
-Canonical fragment type:
+正規の断片の型:
 
 ```text
 EventFragment<T> {
@@ -1303,16 +1249,15 @@ DrumFragment          = EventFragment<DrumPerformance>
 PerformanceFragment<T> = EventFragment<T>
 ```
 
-All event times inside a fragment are relative to fragment start:
+断片の中のイベントの時刻は、すべて断片の開始からの相対とする。
 
 ```text
 0 <= event.at < fragment.duration
 ```
 
-An event may end exactly at `fragment.duration`。
-An event extending beyond it is invalid unless the fragment-producing construct explicitly declares an allow-tail policy。
+イベントは、ちょうど`fragment.duration`で終わってよい。それを越えるイベントは、断片を作る構文が余韻を許す方針を明示しない限り、不正とする。
 
-Basic pattern:
+基本のpattern:
 
 ```text
 pattern Motif(root: Pitch) {
@@ -1323,15 +1268,15 @@ pattern Motif(root: Pitch) {
 }
 ```
 
-Invocation:
+呼び出し:
 
 ```text
 Motif(c4)
 ```
 
-returns an `EventFragment<NoteEvent>`。
+`EventFragment<NoteEvent>`を返す。
 
-A pattern body must produce exactly one primary finite musical fragment:
+patternの本体は、主となる有限の音楽の断片をちょうど1つ作らなければならない。
 
 ```text
 notes { ... }              -> NotesFragment
@@ -1339,19 +1284,19 @@ drums { ... }              -> DrumFragment
 Performance<T> pipeline    -> PerformanceFragment<T>
 ```
 
-Graph/Track/Bus construction is not permitted in `pattern`; use Component for that。
+グラフ、Track、Busを`pattern`で組み立てることはできない。その目的にはComponentを使う。
 
-## 16.1 Pattern callable value / alias
+## 16.1 Patternの呼び出せる値 / 別名
 
-A named `pattern` is an immutable compile-time callable value。
+名前付きの`pattern`は、コンパイル時の、変更できない呼び出し可能な値である。
 
-Conceptual inferred type:
+概念上の推論型:
 
 ```text
 PatternFn<Args, ResultFragment>
 ```
 
-Example:
+例:
 
 ```text
 pattern Beat() -> DrumFragment {
@@ -1369,10 +1314,9 @@ track Drums {
 }
 ```
 
-Pattern aliasing does not clone or mutate the definition。
-Invocation through an alias is semantically identical to invocation through the original symbol, except the expansion-site identity still contributes to generated EventIds。
+Patternの別名は、定義を複製も変更もしない。別名を通した呼び出しは、元のシンボルでの呼び出しと意味が同じである。ただし、展開した場所の識別は、生成するEventIdに反映される。
 
-An explicit return type is optional:
+戻り値の型は明示してもよい。
 
 ```text
 pattern Motif(root: Pitch) -> NotesFragment {
@@ -1380,21 +1324,19 @@ pattern Motif(root: Pitch) -> NotesFragment {
 }
 ```
 
-When omitted, Compiler infers exactly one fragment result type from the body。
+省くと、コンパイラが本体から断片の結果の型をちょうど1つ推論する。
 
-Two Pattern values may be selected by an `if`/`match` expression only when their full callable signatures are identical。
+2つのPatternの値を`if`/`match`式で選べるのは、呼び出しの型全体が同一のときだけである。
 
-A Pattern value cannot cross the runtime Plugin ABI or be stored in Project IR。
-It exists only during compilation。
+Patternの値は、実行時のPlugin ABIを越えられず、Project IRにも保存できない。コンパイル中だけに存在する。
 
-## 16.2 Pattern cursor isolation
+## 16.2 Patternのカーソルの分離
 
-A pattern never reads or mutates the caller pitch/note-group cursor。
+patternは、呼び出し側の音高や音符のグループのカーソルを読みも変更もしない。
 
-A pattern may require explicit musical compile context such as Meter Map when its body contains `,`/bar-relative constructs。
-That dependency is part of the invocation's compile context, not hidden mutable state。
+本体が`,`や小節に対する相対の構文を含むとき、patternはMeter Mapなどの音楽のコンパイル文脈を明示的に必要としてよい。この依存は、隠れた変更可能な状態ではなく、呼び出しのコンパイル文脈の一部である。
 
-Each invocation starts with fresh internal note state:
+呼び出しは毎回、新しい内部の音符の状態から始まる。
 
 ```text
 pitch cursor:
@@ -1410,7 +1352,7 @@ velocity cursor:
     inherited from values explicitly captured in pattern definition/arguments only
 ```
 
-Therefore a note fragment whose first sounding event is relative without an earlier absolute/local Pitch is invalid:
+したがって、それより前に絶対または局所のPitchがなく、最初に鳴るイベントが相対である断片は不正である。
 
 ```text
 pattern Bad() {
@@ -1420,7 +1362,7 @@ pattern Bad() {
 }
 ```
 
-Caller-side:
+呼び出し側:
 
 ```text
 notes {
@@ -1430,13 +1372,13 @@ notes {
 }
 ```
 
-The `+2` after `Motif` is relative to the caller's prior `c4`, not to the final pitch emitted by `Motif`。
+`Motif`の後の`+2`は、`Motif`が最後に出した音高ではなく、呼び出し側の直前の`c4`に対する相対である。
 
-## 16.3 First-class fragment values
+## 16.3 第一級の断片の値
 
-Fragments are immutable compile-time values。
+断片は、コンパイル時の変更できない値である。
 
-Module-level:
+モジュールの水準:
 
 ```text
 let ROOT = c4
@@ -1447,7 +1389,7 @@ let IntroRiff = notes {
 }
 ```
 
-Local:
+局所:
 
 ```text
 notes {
@@ -1461,9 +1403,9 @@ notes {
 }
 ```
 
-Pattern result may also be stored。
+Patternの結果も保存できる。
 
-Context-free example:
+文脈に依存しない例:
 
 ```text
 pattern Cell(root: Pitch) {
@@ -1476,7 +1418,7 @@ pattern Cell(root: Pitch) {
 let Hook = Cell(c4)
 ```
 
-A module-level fragment value is legal only when static analysis proves that expansion does not require:
+モジュールの水準の断片の値は、展開に次を必要としないことを静的解析で証明できるときだけ有効である。
 
 ```text
 active Meter Map
@@ -1485,7 +1427,7 @@ Track/voice identity
 caller timeline bounds
 ```
 
-A context-dependent Pattern invocation is stored with local `let` at its use-site context:
+文脈に依存するPatternの呼び出しは、使う場所の文脈で、局所の`let`に保存する。
 
 ```text
 notes {
@@ -1495,9 +1437,9 @@ notes {
 }
 ```
 
-A module-level context-dependent fragment initializer is compile error rather than a deferred implicit environment capture。
+モジュールの水準で、文脈に依存する断片を初期値にすることは、環境を後から暗黙に取り込むのではなく、コンパイルエラーとする。
 
-Type rules:
+型の規則:
 
 ```text
 Pitch / PitchClass variable:
@@ -1516,11 +1458,11 @@ PerformanceFragment<T>:
     matching Performance<T> destination
 ```
 
-Incompatible fragment splice is compile error。
+互換性のない断片の差し込みはコンパイルエラーとする。
 
-## 16.4 Fragment literal expressions
+## 16.4 断片リテラルの式
 
-`notes { ... }` and `drums { ... }` are expressions when an expression is syntactically expected:
+構文上、式を期待する位置では、`notes { ... }`と`drums { ... }`は式である。
 
 ```text
 let Fill = drums {
@@ -1529,13 +1471,13 @@ let Fill = drums {
 }
 ```
 
-The same tokens in structural Track context remain normal `notes` / `drums` statements。
+構造としてのTrackの文脈では、同じトークンは通常の`notes` / `drums`文のままである。
 
-The parser chooses by syntactic position; there is no ambiguity。
+構文解析器は位置で区別するため、曖昧さはない。
 
-## 16.5 Fragment expansion
+## 16.5 断片の展開
 
-Expanding a fragment at current local timeline cursor `t`:
+現在の局所の時間軸のカーソル`t`で断片を展開すると、次のようになる。
 
 ```text
 for each event e:
@@ -1546,10 +1488,9 @@ advance local timeline cursor by:
     fragment.duration
 ```
 
-Expansion does not mutate caller pitch cursor, note-group cursor, or fragment value。
+展開しても、呼び出し側の音高のカーソル、音符のグループのカーソル、断片の値は変わらない。
 
-The fragment is copied semantically, not shared as mutable events。
-Every expansion derives fresh deterministic EventIds from:
+断片は意味の上で複製され、変更可能なイベントとして共有されない。展開のたびに、次から新しい決定的なEventIdを導く。
 
 ```text
 original fragment EventId
@@ -1557,23 +1498,19 @@ expansion site source_id
 expansion ordinal
 ```
 
-using the §19 EventId derivation rules。
+§19のEventIdの導出規則を使う。
 
 ---
 
----
+# 17. 繰り返し
 
----
-
-# 17. Repeat
-
-Generic compile-time repeat:
+コンパイル時の汎用の繰り返し:
 
 ```text
 fragment * N
 ```
 
-where:
+条件:
 
 ```text
 fragment: EventFragment<T>
@@ -1581,26 +1518,26 @@ N: Int
 N >= 0
 ```
 
-Result:
+結果:
 
 ```text
 EventFragment<T>
 ```
 
-with:
+長さ:
 
 ```text
 duration =
     fragment.duration * N
 ```
 
-and iteration `i` shifted by:
+反復`i`は次だけずらす。
 
 ```text
 i * fragment.duration
 ```
 
-Examples:
+例:
 
 ```text
 // at a structural use site with an active meter context:
@@ -1611,19 +1548,19 @@ let Hook = Cell(c4)
 Hook * 2
 ```
 
-`N = 0` yields an empty zero-duration fragment。
+`N = 0`では、長さ0の空の断片になる。
 
-Each iteration is a fresh expansion and receives deterministic iteration-specific EventIds。
+各反復は新しい展開であり、反復ごとに決定的なEventIdを受け取る。
 
-For source note-group shorthand:
+ソースの音符のグループの省略形:
 
 ```text
 (c4 . +2 -2) * 4
 ```
 
-the grouped note sequence is treated as an anonymous `NotesFragment`。
+グループにした音符の列を、無名の`NotesFragment`として扱う。
 
-To keep the shorthand locally self-contained, grouped shorthand may not contain:
+省略形がその場で完結するよう、グループの省略形は次を含んではならない。
 
 ```text
 bar commit `,`
@@ -1632,14 +1569,13 @@ voice block
 lyrics block
 ```
 
-Use an explicit `notes { ... }` fragment/pattern for those cases。
-Each iteration starts from the repeat-entry **internal fragment** cursor snapshot; iterations do not inherit pitch cursor mutations from the previous iteration。
+その場合は、明示の`notes { ... }`断片かpatternを使う。各反復は、繰り返しに入った時点の**内部の断片の**カーソルから始まり、前の反復の音高のカーソルの変化を引き継がない。
 
-Caller pitch cursor remains unchanged by the repeated fragment。
+繰り返した断片は、呼び出し側の音高のカーソルを変えない。
 
-## 17.1 Drum lane repeat
+## 17.1 ドラムのレーンの繰り返し
 
-Inside `drums {}` a lane pattern can be repeated directly:
+`drums {}`の中では、レーンのパターンを直接繰り返せる。
 
 ```text
 Kick  "x...x...x...x..." * 4
@@ -1647,9 +1583,9 @@ Snare "....X.......X..." * 4
 Hat   "x.x.x.x.x.x.x.x." * 4
 ```
 
-This is equivalent to repeating the decoded lane cell sequence `N` times before hit expansion。
+これは、打点を展開する前に、復号したレーンのセル列を`N`回繰り返すことと同じである。
 
-A compile-time String variable is allowed:
+コンパイル時のString変数を使える。
 
 ```text
 let FourOnFloor = "x...x...x...x..."
@@ -1660,11 +1596,11 @@ drums {
 }
 ```
 
-The multiplication here is a drum-lane grammar operation, not general `String * Int` arithmetic。
+ここでの乗算はドラムのレーンの文法の操作であり、一般の`String * Int`の算術ではない。
 
-## 17.2 Whole drum pattern repeat
+## 17.2 ドラムパターン全体の繰り返し
 
-A complete multi-lane drum pattern should normally be factored as a `pattern`/`DrumFragment`:
+複数のレーンからなるドラムパターンの全体は、通常、`pattern`/`DrumFragment`として分ける。
 
 ```text
 pattern Beat() {
@@ -1681,15 +1617,11 @@ track Drums {
 }
 ```
 
-This preserves lane overlay within each iteration while placing each repeated fragment sequentially。
+これにより、各反復の中ではレーンの重なりを保ち、繰り返した断片を順に並べる。
 
 ---
 
----
-
----
-
-# 18. Function
+# 18. 関数
 
 `fn` は Value -> Value の純粋関数。
 
@@ -1706,10 +1638,6 @@ fn fade(t: Norm) -> Db {
 ```
 
 Track / Bus / Graph を生成しない。
-
----
-
----
 
 ---
 
@@ -1734,7 +1662,7 @@ macro BassRoot(input: Chords, ...) -> Notes
 macro GuitarVoicing(input: Chords, ...) -> Performance<GuitarPerformance>
 ```
 
-Pipeline:
+パイプライン:
 
 ```text
 source
@@ -1761,7 +1689,7 @@ PadVoicing
 
 Macro は compile-time のみで実行し、Audio Thread では実行しない。
 
-## 19.1 Event Stream model
+## 19.1 Event Streamのモデル
 
 すべての stream item は論理的に以下を持つ。
 
@@ -1785,7 +1713,7 @@ input-event-id
 emission-ordinal
 ```
 
-`EventId128` derivation:
+`EventId128`の導出:
 
 ```text
 payload =
@@ -1808,7 +1736,7 @@ SHA-256 は FIPS 180-4。
 同一 stream 内 collision を検出した場合 compile error。
 collision 時に別saltで黙って再生成してはならない。
 
-wire representation:
+wireの表現:
 
 ```text
 EventId = EventId128
@@ -1825,7 +1753,7 @@ Macro の前後で不要に EventId を変えてはならない。
 - 2 個目以降は `input-event-id + emission-ordinal` から派生 ID を生成する。
 - Stream 全体を新規生成する Macro は invocation ID と output ordinal から生成する。
 
-## 19.2 Macro body syntax
+## 19.2 Macroの本体の構文
 
 Macro body は immutable `let` と `return` のみを持つ純粋式ブロックである。
 
@@ -1854,7 +1782,7 @@ macro AccentEvery(
 
 可変変数、I/O、thread、async、wall clock は使用できない。
 
-### Macro grammar
+### Macroの文法
 
 Macro の parser-level grammar は **§62.7–§62.8 の formal EBNF** を唯一の定義とする。
 
@@ -1874,7 +1802,7 @@ pipeline target:
 
 early return はない。
 
-### Immutable update
+### 変更しない更新
 
 ```text
 value with {
@@ -1899,7 +1827,7 @@ case は上から評価。
 
 exhaustive でない `match` は compile error。
 
-## 19.3 Stream operators
+## 19.3 Streamの演算
 
 以下を language built-in として固定する。
 
@@ -2079,7 +2007,7 @@ stream
 
 異なる time 間の順序を変更してはならない。
 
-## 19.4 Canonical stream order
+## 19.4 Streamの正規の順序
 
 各 Macro operator の出力は次の順で canonicalize する。
 
@@ -2096,7 +2024,7 @@ stream
 
 これにより同一 source / seed / input に対する結果を完全に再現可能にする。
 
-## 19.5 Stream finiteness
+## 19.5 Streamの有限性
 
 Macro input は compile 時に有限範囲へ解決されていなければならない。
 
@@ -2124,7 +2052,7 @@ Compiler の既定 expansion 上限:
 
 明示 project option で上限を増やせるが、無限 expansion は常に error。
 
-## 19.6 Deterministic random
+## 19.6 決定的な乱数
 
 stateful global RNG は使用しない。
 
@@ -2148,7 +2076,7 @@ enum value
 tuple/list of Hashable
 ```
 
-canonical Hashable wire:
+Hashableの正規のwire:
 
 ```text
 Bool:
@@ -2183,7 +2111,7 @@ list:
 これを §61 profile の Deterministic CBOR で encode する。
 異なる Hashable type が同じ byte sequence になってはならない。
 
-`rand` algorithm:
+`rand`のアルゴリズム:
 
 ```text
 payload =
@@ -2206,7 +2134,7 @@ u53 = u64be >> 11
 rand = Float64(u53) / 9007199254740992.0
 ```
 
-range:
+範囲:
 
 ```text
 0.0 <= rand < 1.0
@@ -2233,7 +2161,7 @@ JS Component `soraoto.rand` / `soraoto.randRange` もこの algorithm を使用�
 同一 `(seed,key)` は同一 Norm を返す。
 他イベントの追加・削除で既存 EventId-based key の random 値は変化しない。
 
-## 19.7 Time validity
+## 19.7 時刻の妥当性
 
 Macro output は自身の許可された span を超えてよいが、最終 Timeline Resolution 時に次を適用する。
 
@@ -2245,7 +2173,7 @@ event end > explicitly bounded clip end
     clip policy に従う
 ```
 
-Clip policy:
+Clipの方針:
 
 ```text
 clip
@@ -2261,18 +2189,17 @@ automation       -> clip
 effect tail      -> allow_tail
 ```
 
-## 19.8 Standard Macro Library v1
+## 19.8 標準Macroライブラリ v1
 
-The names listed in §19 as Standard Macro are normative built-ins of:
+§19でStandard Macroとして挙げた名前は、次の規範の組み込みである。
 
 ```text
 soraoto:stdlib@1
 ```
 
-An implementation may optimize them but output Event values, EventIds/order, and diagnostics must be equivalent to this section。
+実装は最適化してよいが、出力するEventの値、EventIdと順序、診断は、この節と同等でなければならない。
 
-All generated EventIds use §19 deterministic derivation。
-All ranges use half-open MusicalTime intervals unless stated otherwise。
+生成するEventIdは、すべて§19の決定的な導出を使う。範囲は、特に断らない限り、半開のMusicalTimeの区間とする。
 
 ### 19.8.1 Humanize
 
@@ -2285,7 +2212,7 @@ Humanize(
 ) -> Notes
 ```
 
-constraints:
+制約:
 
 ```text
 timing >= 0
@@ -2295,7 +2222,7 @@ if timing > 0 or velocity > 0:
     seed required
 ```
 
-For each event `e`:
+イベント`e`ごとに次とする。
 
 ```text
 dt =
@@ -2320,12 +2247,11 @@ velocity' =
     clamp(e.velocity + dv, 0, 1)
 ```
 
-`deterministic_random_musical_time_offset` is exactly §62.16。
+`deterministic_random_musical_time_offset`は§62.16のとおりとする。
 
-Duration/pitch/other attributes unchanged。
+長さ、音高、その他の属性は変えない。
 
-Final canonical stream ordering is reapplied。
-Timeline-bound violations follow §19.7。
+最後に、Streamの正規の順序を適用し直す。時間軸の境界の違反は§19.7に従う。
 
 ### 19.8.2 Quantize
 
@@ -2337,19 +2263,19 @@ Quantize(
 ) -> Notes
 ```
 
-constraints:
+制約:
 
 ```text
 grid > 0
 ```
 
-Grid origin:
+格子の原点:
 
 ```text
 project bar-1 origin = MusicalTime 0
 ```
 
-For event time `t` in quarter-note beats:
+四分音符の拍で表したイベントの時刻`t`について:
 
 ```text
 q =
@@ -2376,8 +2302,7 @@ time' =
     t + (target - t) * w
 ```
 
-Exact tie goes to the earlier grid point。
-Duration is unchanged。
+ちょうど中間なら、早い方の格子点とする。長さは変えない。
 
 ### 19.8.3 Swing
 
@@ -2389,26 +2314,26 @@ Swing(
 ) -> Notes
 ```
 
-constraints:
+制約:
 
 ```text
 grid > 0
 ```
 
-Subdivision index relative project origin:
+プロジェクトの原点に対する分割の番号:
 
 ```text
 i =
     floor(time / grid)
 ```
 
-Even index:
+偶数番目:
 
 ```text
 unchanged
 ```
 
-Odd index:
+奇数番目:
 
 ```text
 w =
@@ -2421,7 +2346,7 @@ time' =
     time + delay
 ```
 
-Therefore:
+したがって:
 
 ```text
 amount=0:
@@ -2431,7 +2356,7 @@ amount=1:
     exact 2:1 triplet swing
 ```
 
-Only event onset moves; duration unchanged。
+動くのはイベントの開始だけで、長さは変えない。
 
 ### 19.8.4 Transpose
 
@@ -2447,10 +2372,9 @@ pitch' =
     pitch + by
 ```
 
-Any pitch-curve offset is unchanged。
+音高の曲線のずれは変えない。
 
-For a Performance stream with a `pitch` field, the generic overloaded standard function applies the same transformation only when physical metadata can remain valid。
-For Guitar/Bass/PedalSteel explicit string/fret metadata, generic Transpose is compile error; use the family voicing/compiler again。
+`pitch`フィールドを持つPerformanceのStreamでは、物理的なメタデータが有効なままでいられるときだけ、多重定義された標準関数が同じ変換を適用する。Guitar/Bass/PedalSteelに弦とフレットの明示のメタデータがあるとき、汎用のTransposeはコンパイルエラーとする。その系統のボイシングとコンパイラを使い直す。
 
 ### 19.8.5 Accent
 
@@ -2463,14 +2387,14 @@ Accent(
 ) -> Notes
 ```
 
-constraints:
+制約:
 
 ```text
 every >= 1
 amount >= 0
 ```
 
-Events are enumerated in canonical stream order。
+イベントは、Streamの正規の順序で数える。
 
 ```text
 if (index - offset) mod every == 0:
@@ -2480,7 +2404,7 @@ else:
     unchanged
 ```
 
-`offset` is interpreted modulo `every`。
+`offset`は`every`を法として解釈する。
 
 ### 19.8.6 Arpeggio
 
@@ -2502,14 +2426,14 @@ Arpeggio(
 ) -> Notes
 ```
 
-constraints:
+制約:
 
 ```text
 rate > 0
 octaves >= 1
 ```
 
-For each Chord span:
+Chordの区間ごとに次とする。
 
 ```text
 base tones =
@@ -2517,17 +2441,17 @@ base tones =
     ordered by Chord canonical tone order
 ```
 
-Lift each tone to the lowest Pitch:
+各構成音を、次の最も低いPitchへ持ち上げる。
 
 ```text
 >= C(octave)
 ```
 
-with the corresponding pitch class。
+ピッチクラスは、その構成音のものとする。
 
-Replicate upward across `octaves` and remove exact duplicate Pitches。
+`octaves`の範囲で上へ複製し、完全に同じPitchの重複を取り除く。
 
-Ordering:
+並べ方:
 
 ```text
 up:
@@ -2544,9 +2468,9 @@ as_chord:
     Chord canonical tone order after octave lift
 ```
 
-Emit one note every `rate`, cycling the ordered sequence until chord span end。
+`rate`ごとに1音を出し、並べた列を、コードの区間の終わりまで繰り返す。
 
-Each event:
+各イベント:
 
 ```text
 duration =
@@ -2556,7 +2480,7 @@ velocity =
     0.8
 ```
 
-No event may cross chord end。
+どのイベントも、コードの終わりを越えてはならない。
 
 ### 19.8.7 BassRoot
 
@@ -2572,7 +2496,7 @@ BassRoot(
 ) -> Notes
 ```
 
-For each ChordEvent:
+ChordEventごとに次とする。
 
 ```text
 mode=root:
@@ -2582,7 +2506,7 @@ mode=chord_bass:
     pc = chord.bass
 ```
 
-Pitch:
+音高:
 
 ```text
 root_pitch =
@@ -2597,7 +2521,7 @@ mode=chord_bass:
         <= root_pitch
 ```
 
-Emit:
+出力:
 
 ```text
 one NoteEvent
@@ -2618,13 +2542,13 @@ WalkingBass(
 ) -> Notes
 ```
 
-constraints:
+制約:
 
 ```text
 rate > 0
 ```
 
-For each Chord span, step index `k` from 0:
+Chordの区間ごとに、0からの番号`k`について:
 
 ```text
 k mod 4 = 0:
@@ -2642,7 +2566,7 @@ k mod 4 = 3:
     chromatic approach to next chord root/bass
 ```
 
-Approach:
+次のコードへの接近:
 
 ```text
 target =
@@ -2657,7 +2581,7 @@ tie:
     lower Pitch
 ```
 
-For final Chord with no next:
+次のない最後のChordでは:
 
 ```text
 k mod 4 = 3:
@@ -2665,15 +2589,15 @@ k mod 4 = 3:
     else root
 ```
 
-All chord-tone lifts choose the nearest Pitch to the previous emitted Pitch within:
+コードの構成音の持ち上げは、すべて、直前に出したPitchに最も近いPitchを次の範囲から選ぶ。
 
 ```text
 C(octave-1) .. B(octave+1)
 ```
 
-First event uses §19.8.7 root lift。
+最初のイベントは、§19.8.7の根音の持ち上げを使う。
 
-No event crosses chord span。
+どのイベントも、コードの区間を越えない。
 
 ### 19.8.9 PianoVoicing
 
@@ -2691,18 +2615,18 @@ PianoVoicing(
 ) -> Notes
 ```
 
-`range` endpoints are inclusive for this API。
+このAPIでは、`range`の両端を含む。
 
-constraints:
+制約:
 
 ```text
 voices >= 1
 range.start <= range.end
 ```
 
-For every Chord, form candidate Pitches in range whose pitch class is present in `chord.pitch_class_mask`。
+Chordごとに、範囲内で、ピッチクラスが`chord.pitch_class_mask`に含まれるPitchを候補とする。
 
-A voicing candidate:
+ボイシングの候補:
 
 ```text
 exactly `voices` pitches
@@ -2710,7 +2634,7 @@ strictly ascending
 duplicate pitch prohibited
 ```
 
-Required structural tone priority:
+必要な構成音の優先順位:
 
 ```text
 root
@@ -2720,14 +2644,13 @@ degree 5 when present
 remaining canonical tones
 ```
 
-If `voices` is less than required-tone count, keep the first `voices` by priority。
-If `voices` is greater, duplicate chord pitch classes at different octaves as necessary。
+`voices`が必要な構成音の数より少なければ、優先順位の高い順に`voices`個を残す。多ければ、必要に応じて、コードのピッチクラスを別のオクターブで重ねる。
 
-Every retained required pitch class must occur at least once。
+残した必要なピッチクラスは、それぞれ1回以上現れなければならない。
 
-Candidate cost:
+候補の費用:
 
-For first chord:
+最初のコード:
 
 ```text
 1. total span
@@ -2735,7 +2658,7 @@ For first chord:
 3. pitch vector lexicographic ascending
 ```
 
-For later chord:
+後のコード:
 
 ```text
 match voice index low->high
@@ -2747,9 +2670,9 @@ match voice index low->high
 5. pitch vector lexicographic
 ```
 
-If voice count changed by future extension, minimum-length indices are compared first; Draft v0.5 fixed `voices` prevents this case。
+将来の拡張で声部の数が変わるときは、短い方の長さまでの番号を先に比べる。Draft v0.5では`voices`が固定なので、この場合は起こらない。
 
-Emit simultaneous NoteEvents:
+同時のNoteEventを出力する。
 
 ```text
 onset = chord.at
@@ -2757,7 +2680,7 @@ duration = chord.duration
 velocity = 0.75
 ```
 
-No valid candidate -> compile error。
+有効な候補がなければ、コンパイルエラーとする。
 
 ### 19.8.10 PadVoicing
 
@@ -2774,9 +2697,9 @@ PadVoicing(
 ) -> Notes
 ```
 
-Uses exactly the `PianoVoicing` candidate generation/cost rules。
+`PianoVoicing`の候補の生成と費用の規則をそのまま使う。
 
-Only default emitted velocity differs:
+異なるのは、既定で出力するベロシティだけである。
 
 ```text
 velocity = 0.65
@@ -2805,9 +2728,9 @@ GuitarVoicing(
 ) -> Performance<GuitarPerformance>
 ```
 
-String 1 is highest-pitched string, matching §36。
+§36と同じく、1弦を最も高い弦とする。
 
-For every chord, enumerate per-string states:
+コードごとに、弦ごとの状態を列挙する。
 
 ```text
 mute
@@ -2815,9 +2738,9 @@ or
 fret 0..frets
 ```
 
-A sounding string is valid when produced pitch class is in the Chord mask。
+鳴る弦は、出る音のピッチクラスがChordのマスクに含まれるときに有効である。
 
-Candidate requirements:
+候補の条件:
 
 ```text
 at least 3 sounding strings
@@ -2835,7 +2758,7 @@ fretted-note span:
 open strings are excluded from fret-span calculation
 ```
 
-`style=open` cost, first chord:
+`style=open`の費用、最初のコード:
 
 ```text
 1. maximum fret
@@ -2845,22 +2768,22 @@ open strings are excluded from fret-span calculation
 5. string/fret state vector lexicographic
 ```
 
-Later chord adds first priority:
+後のコードでは、最優先の項を加える。
 
 ```text
 sum absolute fret movement
 for strings sounding in both old and new voicing
 ```
 
-and second priority:
+次に優先する項:
 
 ```text
 number of string mute/sound state changes
 ```
 
-then the first-chord cost list。
+その後に、最初のコードの費用の並びを続ける。
 
-Emit one `GuitarPerformance` per sounding string:
+鳴る弦ごとに、1つの`GuitarPerformance`を出力する。
 
 ```text
 start = chord.at
@@ -2870,7 +2793,7 @@ technique = normal
 velocity = 0.75
 ```
 
-No valid fingering -> compile error。
+有効な運指がなければ、コンパイルエラーとする。
 
 ### 19.8.12 GuitarStrum
 
@@ -2888,9 +2811,9 @@ GuitarStrum(
 ) -> Performance<GuitarPerformance>
 ```
 
-Input events are grouped by identical `(start,duration)` into chord voicings。
+入力のイベントは、同じ`(start,duration)`ごとに、コードのボイシングとしてまとめる。
 
-Rhythm source:
+リズムの指定:
 
 ```text
 style=pop8 and rhythm=null:
@@ -2900,7 +2823,7 @@ rhythm!=null:
     use rhythm exactly
 ```
 
-Rhythm characters:
+リズムの文字:
 
 ```text
 D:
@@ -2913,19 +2836,18 @@ U:
     no stroke
 ```
 
-Whitespace is forbidden inside the rhythm string。
-At least one stroke required。
+リズムの文字列の中に空白は書けない。1つ以上のストロークが必要である。
 
-The pattern is stretched uniformly over each input group duration:
+パターンは、入力のグループの長さに合わせて均等に伸ばす。
 
 ```text
 cell_duration =
     group.duration / rhythm.length
 ```
 
-Each stroke retriggers the group notes at its cell onset。
+各ストロークは、そのセルの開始で、グループの音を鳴らし直す。
 
-String ordering:
+弦の順序:
 
 ```text
 D:
@@ -2937,7 +2859,7 @@ U:
     ascending numeric string number
 ```
 
-Per-note offset within a stroke:
+1つのストロークの中の、音ごとのずれ:
 
 ```text
 N = sounding string count
@@ -2956,9 +2878,9 @@ N > 1:
         effective_spread * i/(N-1)
 ```
 
-Thus all strummed notes remain inside the first half of the stroke cell without any tempo-dependent second conversion。
+したがって、かき鳴らした音はすべて、ストロークのセルの前半に収まる。テンポに依存する再度の変換は行わない。
 
-A retriggered note duration:
+鳴らし直した音の長さ:
 
 ```text
 min(
@@ -2967,22 +2889,18 @@ min(
 )
 ```
 
-All arithmetic is exact MusicalDuration rational arithmetic until Timeline Resolution。
+Timeline Resolutionまでの算術は、すべて正確なMusicalDurationの有理数の算術とする。
 
-Generated `GuitarPerformance` preserves string/fret/technique and scales velocity:
+生成した`GuitarPerformance`は、弦、フレット、奏法を保ち、ベロシティを拡大縮小する。
 
 ```text
 D: 1.00
 U: 0.92
 ```
 
-clamped `0..1`。
+結果を`0..1`に収める。
 
-Input chord group events themselves are replaced by generated strokes, not retained。
-
----
-
----
+入力のコードのグループのイベントは、生成したストロークで置き換え、残さない。
 
 ---
 
@@ -3010,15 +2928,11 @@ c4 . +2 +2,
 
 ---
 
----
-
----
-
-# 62. Language Lexical Grammar / Scope / Type Rules
+# 62. 言語の字句文法 / Scope / 型の規則
 
 この章は parser / compiler 間で source 解釈が分岐しないための normative language layer。
 
-## 62.1 Source encoding
+## 62.1 ソースの符号化
 
 ```text
 UTF-8 without BOM preferred
@@ -3028,7 +2942,7 @@ line ending:
     CRLF
 ```
 
-EBNF meta-notation used in §62:
+§62で使うEBNFのメタ記法:
 
 ```text
 "token"     literal terminal
@@ -3042,21 +2956,20 @@ UPPER_CASE  lexer/meta terminal defined by prose
 lower_case  grammar nonterminal
 ```
 
-Postfix `?`, `*`, `+` are not EBNF meta-operators in this specification。
-A source-language `?` is always written as quoted `"?"`。
+この仕様では、後置の`?`、`*`、`+`をEBNFのメタ演算子として使わない。ソース言語の`?`は、常に引用符付きの`"?"`と書く。
 
 Compiler は source text を Unicode NFC に正規化せず、identifier/string comparison 時のみ NFC canonicalization する。
 
 tab は whitespace。
 
-## 62.2 Comments
+## 62.2 コメント
 
 ```ebnf
 line_comment  = "//" { LINE_CHAR } ;
 block_comment = "/*" { block_comment | BLOCK_CHAR } "*/" ;
 ```
 
-lexical meta terminals:
+字句のメタ終端:
 
 ```text
 LINE_CHAR:
@@ -3072,7 +2985,7 @@ block comment は nest 可能。
 
 unterminated comment は lexical error。
 
-## 62.3 Identifiers
+## 62.3 識別子
 
 ```ebnf
 ident_start = "_" | Unicode-XID-Start ;
@@ -3084,11 +2997,11 @@ NFC normalized identity で比較する。
 
 Keyword は identifier として使用不可。
 
-case-sensitive。
+大文字と小文字を区別する。
 
-## 62.4 Literals
+## 62.4 リテラル
 
-lexical primitives:
+字句の基本要素:
 
 ```ebnf
 digit       = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
@@ -3097,7 +3010,7 @@ sign        = "+" | "-" ;
 exponent    = ("e" | "E") [sign] digit { digit | "_" } ;
 ```
 
-numeric/string:
+数値と文字列:
 
 ```ebnf
 int_lit     = digit { digit | "_" } ;
@@ -3133,7 +3046,7 @@ surrogate U+D800..U+DFFF prohibited
 leading/trailing underscore in numeric literalは禁止。
 consecutive underscoreは禁止。
 
-string character:
+文字列の文字:
 
 ```text
 all Unicode scalar values except unescaped:
@@ -3142,7 +3055,7 @@ all Unicode scalar values except unescaped:
     U+0000..U+001F
 ```
 
-escape:
+エスケープ:
 
 ```text
 \\
@@ -3153,7 +3066,7 @@ escape:
 \u{HEX}
 ```
 
-Unit literal:
+単位付きリテラル:
 
 ```ebnf
 unit_lit =
@@ -3176,7 +3089,7 @@ unit_suffix =
 `bar` は project meter map に依存する position/duration unit。
 `bit` は BitDepth。
 
-Percent:
+百分率:
 
 ```text
 50%
@@ -3184,7 +3097,7 @@ Percent:
 
 Norm は unitless Float constrained `0..1` by target type。
 
-musical fraction literal:
+音楽の分数リテラル:
 
 ```ebnf
 musical_fraction =
@@ -3200,7 +3113,7 @@ target type が `BeatDuration` の場合:
 1/8t = 1/3 beat
 ```
 
-formula:
+計算式:
 
 ```text
 base = 4 * numerator / denominator beats
@@ -3209,7 +3122,7 @@ d -> base * 3/2
 t -> base * 2/3
 ```
 
-meter literal:
+拍子のリテラル:
 
 ```ebnf
 meter_lit = int_lit "/" int_lit ;
@@ -3220,7 +3133,7 @@ target type `Meter` でのみ meter と解釈する。
 同じ token sequence が `BeatDuration` / `Meter` / division expression の複数候補になる場合は **expected target type** で解決する。
 expected type が無く複数解釈可能なら compile error。
 
-## 62.5 Pitch token
+## 62.5 音高のトークン
 
 ```ebnf
 pitch =
@@ -3237,7 +3150,7 @@ octave =
     ["-"] digit { digit } ;
 ```
 
-canonical internal value:
+正規の内部の値:
 
 ```text
 C-1 = 0 semitones
@@ -3247,7 +3160,7 @@ A4  = 69
 
 enharmonic spelling は AST に保持するが pitch equality は sounding pitch で行う。
 
-## 62.6 Duration token
+## 62.6 長さのトークン
 
 ```ebnf
 duration =
@@ -3262,7 +3175,7 @@ duration_modifier =
   | "t" ;
 ```
 
-validation:
+検査:
 
 ```text
 numeric duration_base > 0
@@ -3287,7 +3200,7 @@ x 3/2
 x 2/3
 ```
 
-## 62.7 Declaration / structural grammar
+## 62.7 宣言 / 構造の文法
 
 ```ebnf
 module =
@@ -3359,7 +3272,7 @@ qualified_name =
     ident { "." ident } ;
 ```
 
-Function / Macro value blocks:
+Function / Macroの値のブロック:
 
 ```ebnf
 fn_block =
@@ -3388,7 +3301,7 @@ let_stmt =
 `macro` は final `return` 必須。
 early return はない。
 
-Structural blocks:
+構造のブロック:
 
 ```ebnf
 block =
@@ -3523,7 +3436,7 @@ automation_section_block =
     "}" ;
 ```
 
-Specialized block semantics determine which statement kinds are legal:
+どの種類の文が有効かは、専用のブロックの意味が決める。
 
 ```text
 project:
@@ -3559,7 +3472,7 @@ render:
     declared render fields
 ```
 
-Parser dispatch rule:
+構文解析器の振り分けの規則:
 
 ```text
 when the first identifier is:
@@ -3568,7 +3481,7 @@ when the first identifier is:
 the corresponding specialized_statement production is attempted before generic named_block_statement。
 ```
 
-Scalar fields such as:
+次のようなスカラーのフィールド:
 
 ```text
 tempo: 120bpm
@@ -3576,13 +3489,13 @@ meter: 4/4
 key: C.major
 ```
 
-remain ordinary `field_statement`。
+これらは通常の`field_statement`のままとする。
 
-A syntactically valid statement in a block where its semantic kind is not allowed is a compile error。
+構文として正しくても、その意味の種類を許さないブロックにある文は、コンパイルエラーとする。
 
-## 62.8 Expression / pipeline grammar
+## 62.8 式 / パイプラインの文法
 
-precedence high -> low:
+優先順位(高い順):
 
 ```text
 postfix/member/call/index
@@ -3598,7 +3511,7 @@ equality
 |>
 ```
 
-binary operators are left associative except range, which is non-associative。
+二項演算子は左結合とする。ただし、範囲の演算子は結合しない。
 
 ```ebnf
 expr =
@@ -3734,7 +3647,7 @@ expr_or_block =
     | expr_block ;
 ```
 
-Stream-pipeline targets:
+Streamのパイプラインの対象:
 
 ```ebnf
 pipeline_target =
@@ -3772,60 +3685,59 @@ named_arg =
     ident ":" expr ;
 ```
 
-Stream operator type/semantic contracts are §19.3。
+Streamの演算子の型と意味は§19.3が定める。
 
-range:
+範囲:
 
 ```text
 a..b
 ```
 
-is half-open `Range<T>` `[a,b)` unless a consuming API explicitly states inclusive semantics。
-Pitch voicing range APIs explicitly use inclusive endpoints。
+使うAPIが両端を含むと明示しない限り、半開の`Range<T>` `[a,b)`とする。音高のボイシングの範囲のAPIは、両端を含むと明示している。
 
-comparison/equality require compatible operand types。
+比較と等価には、互換性のある型の被演算子が必要である。
 
-logical operators:
+論理演算子:
 
 ```text
 Bool only
 left-to-right short circuit
 ```
 
-Arithmetic:
+算術:
 
 ```text
 Int op Int -> Int where exact
 Float involvement -> Float
 ```
 
-division:
+除算:
 
 ```text
 Int / Int -> Float
 ```
 
-division by zero is compile error for compile-time evaluation。
+コンパイル時の評価での0による除算は、コンパイルエラーとする。
 
-Floating-point compile-time evaluation:
+コンパイル時の浮動小数点の評価:
 
 ```text
 IEEE-754 binary64
 round-to-nearest ties-to-even
 ```
 
-## 62.8.1 Source identity
+## 62.8.1 ソースの識別
 
 Compiler internal `source-id` / source node identity は同一 source tree で implementation 間一致しなければならない。
 
-module identity:
+モジュールの識別:
 
 ```text
 module_uri =
     project-root-relative normalized UTF-8 path
 ```
 
-normalization:
+正規化:
 
 ```text
 separator = "/"
@@ -3835,7 +3747,7 @@ Unicode NFC
 case preserved
 ```
 
-source node ID:
+ソースのノードID:
 
 ```text
 payload =
@@ -3873,7 +3785,7 @@ macro flat_map emission branch
 nested generated section
 ```
 
-### Macro invocation ID
+### Macroの呼び出しID
 
 ```text
 payload =
@@ -3888,9 +3800,9 @@ macro_invocation_id =
     SHA-256(payload)[0..16]
 ```
 
-### Component invocation ID
+### Componentの呼び出しID
 
-source-authored Component:
+ソースに書かれたComponent:
 
 ```text
 payload =
@@ -3907,7 +3819,7 @@ invocation_id =
     )
 ```
 
-nested `InstantiateComponent`:
+入れ子の`InstantiateComponent`:
 
 ```text
 payload =
@@ -3927,7 +3839,7 @@ invocation_id =
 
 ## 62.9 Scope
 
-scope nesting:
+scopeの入れ子:
 
 ```text
 module
@@ -3937,21 +3849,21 @@ module
         closure
 ```
 
-same scope duplicate symbol:
+同じscopeでのシンボルの重複:
 
 ```text
 compile error
 ```
 
-`let` is the single immutable binding form in soraotoDSL。
+`let`は、soraotoDSLで唯一の、変更できない束縛の形である。
 
 ```text
 let NAME = expr
 ```
 
-It is valid at module scope and in compile-time-capable blocks。
+モジュールのscopeと、コンパイル時の処理ができるブロックで有効である。
 
-Semantics:
+意味:
 
 ```text
 immutable:
@@ -3967,10 +3879,9 @@ runtime mutation:
     not represented by `let`
 ```
 
-There is no separate `const` keyword in Draft v0.5。
+Draft v0.5に、別の`const`キーワードはない。
 
-
-`let` is valid in:
+`let`は次の場所で有効である。
 
 ```text
 fn/macro expression blocks
@@ -3978,7 +3889,7 @@ notes blocks
 drums blocks
 ```
 
-A `let` in `notes` / `drums` is compile-time only and may bind:
+`notes` / `drums`の中の`let`はコンパイル時だけのもので、次を束縛できる。
 
 ```text
 scalar/value
@@ -3987,7 +3898,7 @@ EventFragment<T>
 Pattern invocation result
 ```
 
-Its lifetime ends at the enclosing musical block。
+有効な期間は、それを囲む音楽のブロックの終わりまでである。
 
 以下は shadow 禁止:
 
@@ -4005,7 +3916,7 @@ Qualified reference は lexical scope より優先。
 
 ## 62.10 Namespace
 
-separate type/value namespaces:
+型と値の名前空間を分ける。
 
 ```text
 Type namespace:
@@ -4027,9 +3938,9 @@ Value namespace:
 
 same namespace 同一 scope の duplicate は error。
 
-## 62.11 Name resolution order
+## 62.11 名前解決の順序
 
-unqualified value:
+修飾のない値:
 
 ```text
 1. innermost local
@@ -4044,17 +3955,16 @@ ambiguous import は error。
 
 wildcard import はない。
 
-A `pattern` symbol referenced without `()` resolves to its compile-time `PatternFn` value。
-With `()` it is invoked。
+`()`を付けずに参照した`pattern`のシンボルは、コンパイル時の`PatternFn`の値へ解決する。`()`を付けると呼び出す。
 
 ```text
 let P = Beat   // alias
 P()              // invocation
 ```
 
-## 62.11.1 Fragment expression typing
+## 62.11.1 断片の式の型付け
 
-Compile-time fragment types:
+コンパイル時の断片の型:
 
 ```text
 EventFragment<T>
@@ -4063,7 +3973,7 @@ DrumFragment
 PerformanceFragment<T>
 ```
 
-Operator:
+演算子:
 
 ```text
 EventFragment<T> * Int
@@ -4076,21 +3986,19 @@ let/let alias of pattern symbol:
     same PatternFn type/signature
 ```
 
-Repeat requires `Int >= 0` at compile time。
+繰り返しには、コンパイル時の`Int >= 0`が必要である。
 
-At structural Track/Section/Pattern level, a bare `EventFragment<T>` expression means splice/expand at the current destination timeline cursor。
+Track、Section、Patternの構造の水準では、裸の`EventFragment<T>`の式は、現在の出力先の時間軸のカーソルへの差し込みと展開を意味する。
 
-Inside `notes {}` / `drums {}` the explicit keyword:
+`notes {}` / `drums {}`の中では、次の明示のキーワードが必要である。
 
 ```text
 use <fragment-expression> [* N]
 ```
 
-is required。
-This avoids ambiguity with ordinary Pitch/value expressions。
+これにより、通常のPitchや値の式との曖昧さを避ける。
 
-A bare ordinary scalar expression is **not** a legal `fragment_statement`。
-Therefore:
+裸の通常のスカラーの式は、有効な`fragment_statement`では**ない**。したがって:
 
 ```text
 track X {
@@ -4098,13 +4006,13 @@ track X {
 }
 ```
 
-is a type error rather than a no-op。
+これは、何もしない文ではなく、型エラーとする。
 
-Pitch variables in `notes` are handled separately by note-event expected typing。
+`notes`の中のPitch変数は、音符イベントの期待する型付けで別に扱う。
 
-## 62.12 Type conversion
+## 62.12 型変換
 
-implicit conversion:
+暗黙の変換:
 
 ```text
 Int -> Float
@@ -4132,7 +4040,7 @@ normalize(value, descriptor)
 denormalize(value, descriptor)
 ```
 
-## 62.13 Unit algebra
+## 62.13 単位の計算
 
 許可:
 
@@ -4155,14 +4063,14 @@ Db * Db
 
 ratio / percent / Norm は dimensionlessだが暗黙相互変換しない。
 
-## 62.14 Evaluation order
+## 62.14 評価の順序
 
 function arguments、list item、record field expression は source left-to-right で評価。
 
-language is pure except compile-time deterministic component expansion。
+言語は純粋である。例外は、コンパイル時の決定的なComponentの展開だけである。
 pure language内では評価順序で結果が変わってはならないが、diagnostic/provenance ordering のため固定する。
 
-## 62.15 Error categories
+## 62.15 エラーの分類
 
 ```text
 LEX
@@ -4178,7 +4086,7 @@ RENDER
 LIMIT
 ```
 
-diagnostic code:
+診断コード:
 
 ```text
 SORAOTO-<CATEGORY>-<4 digit number>
@@ -4186,8 +4094,7 @@ SORAOTO-<CATEGORY>-<4 digit number>
 
 Compiler は同一 source に対して diagnostic ordering も deterministic にする。
 
-
-## 62.16 Musical time representation
+## 62.16 音楽の時間の表現
 
 Compiler / Project IR の musical time は floating point ではなく reduced rational。
 
@@ -4215,17 +4122,16 @@ eighth note  = 1/2
 whole note   = 4/1
 ```
 
-
-constraints:
+制約:
 
 ```text
 denominator > 0
 gcd(abs(numerator), denominator) = 1
 ```
 
-Compile-time rational arithmetic uses unbounded signed integer intermediates。
+コンパイル時の有理数の算術は、上限のない符号付き整数を中間値に使う。
 
-After every externally visible MusicalTime/MusicalDuration result:
+外から見えるMusicalTime/MusicalDurationの結果ごとに、次を行う。
 
 ```text
 1. reduce by gcd
@@ -4237,11 +4143,11 @@ After every externally visible MusicalTime/MusicalDuration result:
        compile error E_TIME_RANGE
 ```
 
-No implementation may overflow/wrap intermediate fixed-width integers。
+どの実装も、固定幅の整数の中間値をあふれさせたり、折り返させたりしてはならない。
 
-### Float/Norm -> musical-time weight
+### Float/Normから音楽の時間の重みへの変換
 
-When a normative operation explicitly multiplies a musical-time quantity by `Norm`, the conversion is:
+規範の操作が、音楽の時間の量に`Norm`を明示的に掛けるときの変換は、次とする。
 
 ```text
 Q = 16,777,216  // 2^24
@@ -4255,14 +4161,13 @@ time_weight(norm) =
     q / Q
 ```
 
-The rational is then reduced。
+その後、有理数を約分する。
 
-This is the only implicit Float/Norm-to-musical-time conversion in Draft v0.5。
-Arbitrary Float cannot be added to MusicalTime。
+Draft v0.5で、Float/Normから音楽の時間への暗黙の変換はこれだけである。任意のFloatをMusicalTimeに加えることはできない。
 
-### Deterministic random musical-time offset
+### 音楽の時間の決定的な乱数のずれ
 
-For maximum non-negative `BeatDuration timing`:
+負でない最大の`BeatDuration timing`について:
 
 ```text
 Q = 2^24
@@ -4286,33 +4191,33 @@ offset =
     tick / Q beats
 ```
 
-`offset` is a signed reduced rational and satisfies:
+`offset`は符号付きの約分した有理数で、次を満たす。
 
 ```text
 abs(offset) <= timing
 ```
 
-If `max_tick = 0`, offset is exactly zero。
+`max_tick = 0`なら、ずれは正確に0とする。
 
-quarter note:
+四分音符:
 
 ```text
 1/1
 ```
 
-whole note:
+全音符:
 
 ```text
 4/1
 ```
 
-`@N` duration:
+`@N`の長さ:
 
 ```text
 4/N quarter notes
 ```
 
-sample conversion at a constant-tempo segment:
+テンポが一定の区間でのサンプルへの変換:
 
 ```text
 exact_samples =
@@ -4332,7 +4237,7 @@ Tempo ramp では tempo curve の integral を使用し、boundary error:
 
 を満たす。
 
-## 62.17 Note sequence grammar
+## 62.17 音符列の文法
 
 `notes { ... }` 内は expression grammar ではなく musical-event grammar。
 
@@ -4426,10 +4331,9 @@ attribute_block =
     "}" ;
 ```
 
-`postfix` used as a note pitch expression must type-check as `Pitch` or `PitchClass`。
-`PitchClass` lifting rules are defined in §14。
+音符の音高の式として使う`postfix`は、`Pitch`か`PitchClass`として型検査を通らなければならない。`PitchClass`の持ち上げの規則は§14が定める。
 
-### 62.17.1 Drum pattern grammar
+### 62.17.1 ドラムパターンの文法
 
 ```ebnf
 drum_block =
@@ -4465,14 +4369,13 @@ drum_humanize =
     "humanize" object_block ;
 ```
 
-`drum_lane_source` identifier must type-check as compile-time `String`。
+`drum_lane_source`の識別子は、コンパイル時の`String`として型検査を通らなければならない。
 
-`drum_fragment_expand` must type-check as `DrumFragment`。
-A `String` expression is not a DrumFragment and is legal only after a lane identifier。
+`drum_fragment_expand`は、`DrumFragment`として型検査を通らなければならない。`String`の式はDrumFragmentではなく、レーンの識別子の後でだけ有効である。
 
-Drum string/repeat semantics are §40。
+ドラムの文字列と繰り返しの意味は§40とする。
 
-### 62.17.2 Lyrics grammar
+### 62.17.2 歌詞の文法
 
 ```ebnf
 lyrics_block =
@@ -4498,10 +4401,9 @@ lyrics_section =
     qualified_name lyrics_block ;
 ```
 
-`lyrics` string content is parsed by the mini-language defined in §39.8 after ordinary String escape decoding。
+`lyrics`の文字列の内容は、通常のStringのエスケープを復号した後、§39.8が定める小さな言語で解析する。
 
-
-relative pitch:
+相対音高:
 
 ```text
 +N  +N semitone
@@ -4510,7 +4412,7 @@ relative pitch:
 -   -1 semitone
 ```
 
-duration + velocity canonical prefix order:
+長さとベロシティの前置の、正規の順序:
 
 ```text
 @duration !velocity event
@@ -4520,9 +4422,9 @@ Parser は互換入力として逆順を受理してはならない。
 
 `pickup {}` は `notes` container を包む timeline construct で、note event tokenではない。
 
-## 62.18 Chord / Key grammar
+## 62.18 Chord / Keyの文法
 
-Chord timeline parser:
+コードの時間軸の構文解析:
 
 ```ebnf
 chord_timeline_block =
@@ -4543,7 +4445,7 @@ chord_section =
     qualified_name chord_timeline_block ;
 ```
 
-Chord / Key tokens:
+Chord / Keyのトークン:
 
 ```ebnf
 chord_symbol =
@@ -4589,7 +4491,7 @@ chord_modifier =
   | ("b"|"#") ("5"|"9"|"11"|"13") ;
 ```
 
-special canonical alias:
+特別な正規の別名:
 
 ```text
 m7b5
@@ -4603,7 +4505,7 @@ minor + 7 + b5
 
 `Cmaj7` は quality `maj` + extension `7` ではなく longest-token rule により extension `maj7` と parse。
 
-Roman:
+ローマ数字:
 
 ```ebnf
 roman =
@@ -4620,7 +4522,7 @@ roman_target =
     [ chord_accidental ] roman_degree ;
 ```
 
-Nashville:
+ナッシュビル:
 
 ```ebnf
 nashville =
@@ -4648,30 +4550,29 @@ scale_name =
 Roman/Nashville は active Key Context が必須。
 Key 未定義では compile error。
 
-## 62.19 Entry module
+## 62.19 入口のモジュール
 
-entry module:
+入口のモジュール:
 
 ```text
 exactly one project declaration
 ```
 
-imported `.soraoto` module:
+importした`.soraoto`モジュール:
 
 ```text
 project declaration prohibited
 ```
 
-circular module import:
+モジュールの循環import:
 
 ```text
 compile error
 ```
 
+## 62.20 標準の曲線関数
 
-## 62.20 Standard curve functions
-
-normalized `t`:
+正規化した`t`:
 
 ```text
 0 <= t <= 1
@@ -4702,7 +4603,7 @@ ease_in_out(t):
 x >= 0 ? x : -x
 ```
 
-preserves numeric/unit type。
+数値と単位の型を保つ。
 
 `min(a,b)` / `max(a,b)`:
 
@@ -4722,7 +4623,7 @@ min(
 )
 ```
 
-All three operands must have the same compatible type/unit。
+3つの被演算子は、すべて同じか互換性のある型と単位でなければならない。
 
 `lerp(a,b,t)`:
 
@@ -4730,7 +4631,7 @@ All three operands must have the same compatible type/unit。
 a + (b-a) * t
 ```
 
-constraints:
+制約:
 
 ```text
 a / b:
@@ -4740,17 +4641,17 @@ t:
     Norm
 ```
 
-Return type is the type of `a/b`。
+戻り値の型は`a/b`の型とする。
 
 Automation `curve` は上記関数を interval-local t に適用する。
 
 custom curve は `fn(Norm)->Norm` で、pure / deterministic / finite でなければならない。
 
-## 62.21 Chord resolution semantics
+## 62.21 コードの解決の意味
 
-Every parsed chord resolves to the canonical §13 `Chord` structural-tone model。
+解析したコードは、すべて、§13の正規の`Chord`の構造上の構成音のモデルへ解決する。
 
-### 62.21.1 Absolute root
+### 62.21.1 絶対の根音
 
 ```text
 C  = 0
@@ -4760,11 +4661,11 @@ Db = 1
 B  = 11
 ```
 
-Enharmonic spelling is retained only in source AST / `Chord.symbol` provenance。
+異名同音の綴りは、ソースのASTと、`Chord.symbol`の出所の情報にだけ残す。
 
-### 62.21.2 Base triad quality
+### 62.21.2 基本の三和音の種類
 
-Initial tones:
+最初の構成音:
 
 ```text
 default / maj:
@@ -4798,9 +4699,9 @@ sus4:
     degree 5 alt 0 -> 7 st
 ```
 
-No implicit third is added to `sus2/sus4`。
+`sus2/sus4`に、暗黙の3度を加えない。
 
-### 62.21.3 Extension expansion
+### 62.21.3 テンションの展開
 
 ```text
 6:
@@ -4839,7 +4740,7 @@ maj13:
     add degree 13 alt 0
 ```
 
-Thus:
+したがって:
 
 ```text
 C9:
@@ -4863,18 +4764,18 @@ add11  -> degree 11 alt 0
 add13  -> degree 13 alt 0
 ```
 
-`addN` does not imply any lower extension。
+`addN`は、それより低いテンションを含意しない。
 
-Example:
+例:
 
 ```text
 Cadd9:
     1 3 5 9
 ```
 
-### 62.21.5 Alteration modifiers
+### 62.21.5 変化の修飾
 
-Supported:
+対応するもの:
 
 ```text
 b5  #5
@@ -4883,7 +4784,7 @@ b11 #11
 b13 #13
 ```
 
-Algorithm for modifier on structural degree `D`:
+構造上の度数`D`への修飾のアルゴリズム:
 
 ```text
 1. remove an unaltered tone (D, alteration=0) if present
@@ -4894,7 +4795,7 @@ Algorithm for modifier on structural degree `D`:
 4. exact duplicate structural tone is canonicalized away
 ```
 
-Therefore:
+したがって:
 
 ```text
 C7#9:
@@ -4906,13 +4807,13 @@ C7b9#9:
 
 ### 62.21.6 `m7b5`
 
-Special canonical alias:
+特別な正規の別名:
 
 ```text
 m7b5
 ```
 
-is exactly:
+これは、正確に次と等しい。
 
 ```text
 quality = min
@@ -4920,34 +4821,34 @@ extension = 7
 modifier = b5
 ```
 
-producing:
+結果:
 
 ```text
 1 b3 b5 b7
 ```
 
-### 62.21.7 Slash bass
+### 62.21.7 分数コードのベース音
 
-Absolute chord:
+絶対のコード:
 
 ```text
 G/B
 ```
 
-resolves:
+次のように解決する。
 
 ```text
 root = G
 bass = B
 ```
 
-Slash bass does not add/remove structural tones。
+分数コードのベース音は、構造上の構成音を加えも除きもしない。
 
-If bass pitch class is not a chord tone, it remains a valid non-chord bass。
+ベースのピッチクラスが構成音でなくても、構成音以外の有効なベース音のままとする。
 
-### 62.21.8 Canonical structural tones
+### 62.21.8 正規の構造上の構成音
 
-After quality/extension/modifier processing:
+種類、テンション、修飾を処理した後:
 
 ```text
 sort tones according to §13 canonical ordering
@@ -4955,37 +4856,37 @@ remove exact structural duplicates
 derive pitch_class_mask from tones
 ```
 
-Do **not** collapse two different structural degrees merely because they share a pitch class。
+ピッチクラスが同じだからという理由だけで、異なる2つの構造上の度数を1つに**まとめてはならない**。
 
-Example:
+例:
 
 ```text
 Cadd2add9
 ```
 
-can retain both:
+次の両方を残せる。
 
 ```text
 degree 2 -> D
 degree 9 -> D
 ```
 
-while the pitch-class mask contains D only once。
+ピッチクラスのマスクには、Dが1回だけ入る。
 
-### 62.21.9 Roman numeral resolution
+### 62.21.9 ローマ数字の解決
 
-Roman/Nashville require an active `KeyContextV1` whose scale contains exactly 7 ordered pitch classes。
+ローマ数字とナッシュビルには、音階が順序付きのピッチクラスをちょうど7個含む、有効な`KeyContextV1`が必要である。
 
-Ordered scale intervals:
+音階の音程の並び:
 
 ```text
 take all set bits from KeyContextV1.scale_mask
 in ascending semitone order from tonic
 ```
 
-There must be exactly 7。
+ちょうど7個でなければならない。
 
-Roman root:
+ローマ数字の根音:
 
 ```text
 I/i     -> scale degree 1
@@ -4994,71 +4895,71 @@ II/ii   -> degree 2
 VII/vii -> degree 7
 ```
 
-Root accidental before numeral:
+数字の前に付く根音の変化記号:
 
 ```text
 b -> -1 semitone
 # -> +1 semitone
 ```
 
-Default Roman quality when no explicit quality exists:
+種類を明示しないときの、ローマ数字の既定の種類:
 
 ```text
 uppercase numeral -> major triad
 lowercase numeral -> minor triad
 ```
 
-An explicit `quality` token overrides numeral case。
+明示した`quality`のトークンは、数字の大文字と小文字による指定に優先する。
 
-Extension/modifier processing then follows §§62.21.3–62.21.5。
+その後のテンションと修飾の処理は§§62.21.3–62.21.5に従う。
 
-### 62.21.10 Secondary Roman function
+### 62.21.10 副次的なローマ数字の機能
 
-Example:
+例:
 
 ```text
 V/vi
 ```
 
-`roman_target` first resolves in the active KeyContext。
+`roman_target`を、まず有効なKeyContextで解決する。
 
-A temporary **major** 7-note scale is constructed on that target tonic。
+その対象を主音とする、一時的な**長調**の7音音階を作る。
 
-The left Roman numeral then resolves against that temporary major scale。
+次に、左のローマ数字を、その一時的な長音階に対して解決する。
 
-Example in C major:
+ハ長調の例:
 
 ```text
 vi = A
 V/vi = E major
 ```
 
-Accidental on the target is applied before construction of the temporary major scale。
+対象に付いた変化記号は、一時的な長音階を作る前に適用する。
 
-Nested secondary syntax such as:
+次のような入れ子の構文:
 
 ```text
 V/V/ii
 ```
 
-is not part of Draft v0.5 grammar and is a parse error。
+これはDraft v0.5の文法に含まれず、構文解析のエラーとする。
 
-### 62.21.11 Nashville resolution
+### 62.21.11 ナッシュビルの解決
 
 ```text
 1 .. 7
 ```
 
-maps to active KeyContextV1 ordered scale degree。
+有効なKeyContextV1の、順序付きの音階の度数へ対応させる。
 
-Root accidental:
+根音の変化記号:
 
 ```text
 b -> -1 semitone
 # -> +1 semitone
 ```
 
-If no explicit chord quality is written, Nashville triad quality is derived diatonically from scale degrees:
+コードの種類を明示しないとき、ナッシュビルの三和音の種類は、音階の度数から全音階的に導く。
 
 ```text
 root = degree N
@@ -5069,9 +4970,9 @@ indices wrap modulo 7
 octave is raised as required to preserve ascending interval order
 ```
 
-The resulting third/fifth semitone intervals determine canonical structural alterations relative to degrees 3/5。
+得られた3度と5度の半音数が、3度と5度に対する正規の構造上の変化を決める。
 
-Example in C major:
+ハ長調の例:
 
 ```text
 1  -> C major
@@ -5081,13 +4982,13 @@ Example in C major:
 7  -> B diminished
 ```
 
-Explicit quality overrides this inferred diatonic triad。
+明示した種類は、この推論した全音階的な三和音に優先する。
 
-### 62.21.12 Structural helper availability
+### 62.21.12 構造の補助関数が使える条件
 
-A Chord imported from an external pitch-set-only format may contain `ChordToneV1.degree=null`。
+ピッチの集合だけの外部形式から取り込んだChordは、`ChordToneV1.degree=null`を含んでよい。
 
-For such a chord:
+そのようなコードでは:
 
 ```text
 tone(ctx,n):
@@ -5100,9 +5001,5 @@ pitch_class_mask:
     always available
 ```
 
-No degree is guessed from pitch class alone。
----
-
----
-
+ピッチクラスだけから度数を推測しない。
 ---

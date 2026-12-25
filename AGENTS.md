@@ -30,6 +30,14 @@ Start documentation lookup at [`docs/README.md`](docs/README.md), then the relev
 - Source code is the implementation, tests are executable evidence, and `web-player/README.md` plus `wasm/CMakeLists.txt` document the available build and test entry points.
 - Keep requirements, architecture decisions, implementation, and current status in documents with those responsibilities. Do not use implementation status or examples to override normative rules.
 
+## Documents and versions
+
+- Keep only the latest specification and design. Edit them in place; do not add `-v2`, amendment, or review files, and delete what is replaced. Git history holds the past.
+- Put no version number in the filename of a specification, design, plugin source, test, or data file. Names of external material (`salamander-grand-piano-v3`) are exempt.
+- A plugin's version is its crate `version` only.
+- The product is unreleased: write no compatibility code, aliases, or migration steps.
+- Write Markdown documents in Japanese. Files for AI agents (`AGENTS.md`, `CLAUDE.md`, `docs/agent-workflow/`) stay in English.
+
 ## Working rules
 
 - Stay within the approved Issue scope. Do not combine unrelated cleanup or silently decide a material change to DSL semantics, plugin ABI, compatibility, architecture, or supported behavior.

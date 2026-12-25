@@ -1,43 +1,37 @@
-# soraotoDSL normative specification
+# soraotoDSLの規範仕様
 
-This directory is the single normative specification set for the soraotoDSL language, Project/DAW
-model, compile-time Components, realtime/offline WASM Plugins, interchange, and conformance.
+soraotoDSLの言語、Project/DAWモデル、コンパイル時のComponent、リアルタイムとオフラインのWASM Plugin、交換形式、適合条件を定める、唯一の規範仕様である。
 
-Start at [`soraotoDSL.md`](soraotoDSL.md), then open only the owning module.
+[`soraotoDSL.md`](soraotoDSL.md)から始め、担当する文書だけを開く。
 
-| Area | Normative source |
+| 対象 | 規範 |
 |---|---|
-| Core language, Harmony, Pattern, Macro, grammar and types | [`spec/01-language.md`](spec/01-language.md) |
-| Compile-time JS/WASM Components and Component ABI | [`spec/02-component.md`](spec/02-component.md) |
-| WASM Plugin package, descriptor, authoring interface, control plane, parameters and lifecycle | [`spec/03-plugin-model.md`](spec/03-plugin-model.md) |
-| Realtime Plugin ABI and deterministic CBOR wire schema | [`spec/04-realtime-abi.md`](spec/04-realtime-abi.md) |
-| Plugin state/services, adapters, compatibility and semantic ownership | [`spec/05-plugin-services.md`](spec/05-plugin-services.md) |
-| Project/DAW model, graph, routing, automation, assets and export | [`spec/06-project-audio.md`](spec/06-project-audio.md) |
-| Instrument performance, Lyrics, Drum DSL and Performance IR | [`spec/07-performance.md`](spec/07-performance.md) |
-| Clipboard and drag/drop interchange | [`spec/08-interchange.md`](spec/08-interchange.md) |
-| Validation, conformance and completeness | [`spec/09-conformance.md`](spec/09-conformance.md) |
+| 言語の中核、Harmony、Pattern、Macro、文法、型 | [`spec/01-language.md`](spec/01-language.md) |
+| コンパイル時のJS/WASM ComponentとComponent ABI | [`spec/02-component.md`](spec/02-component.md) |
+| WASM Pluginのパッケージ、descriptor、記述用インターフェース、制御、パラメータ、ライフサイクル | [`spec/03-plugin-model.md`](spec/03-plugin-model.md) |
+| リアルタイムPlugin ABIとDeterministic CBORの形式 | [`spec/04-realtime-abi.md`](spec/04-realtime-abi.md) |
+| Pluginのサービス、アダプター、意味の担当 | [`spec/05-plugin-services.md`](spec/05-plugin-services.md) |
+| Project/DAWモデル、グラフ、ルーティング、オートメーション、asset、書き出し | [`spec/06-project-audio.md`](spec/06-project-audio.md) |
+| 楽器の奏法、歌詞、Drum DSL、Performance IR | [`spec/07-performance.md`](spec/07-performance.md) |
+| クリップボードとドラッグ&ドロップの交換形式 | [`spec/08-interchange.md`](spec/08-interchange.md) |
+| 検査、適合、完全性 | [`spec/09-conformance.md`](spec/09-conformance.md) |
 
-## Plugin specification
+## Pluginの仕様
 
-The Plugin specification is not a Web Player specification.
+Pluginの仕様は、Web Playerの仕様ではない。移植可能なPluginの仕様は次が担当する。
 
-The portable Plugin contract is owned by:
+1. `spec/03-plugin-model.md`: パッケージと発見、`soraoto.plugin.v1`、任意の`soraoto.interface`、descriptor、制御、パラメータ、ライフサイクルの意味
+2. `spec/04-realtime-abi.md`: リアルタイム処理の固定メモリ構造とDeterministic CBOR
+3. `spec/05-plugin-services.md`: プリセットとprogramのサービス、Hostのサービス、外部アダプター、横断的な整合
+4. `spec/09-conformance.md`: バイナリ、制御、リアルタイム処理の検査要件
 
-1. `spec/03-plugin-model.md` — package/discovery, `soraoto.plugin.v1`, optional
-   `soraoto.interface`, descriptor/control/parameter/lifecycle semantics.
-2. `spec/04-realtime-abi.md` — fixed realtime memory/wire structures and deterministic CBOR.
-3. `spec/05-plugin-services.md` — state, preset/program services, compatibility, host services,
-   external adapters and cross-cutting consistency.
-4. `spec/09-conformance.md` — binary/control/realtime validation requirements.
+ブラウザ、ネイティブのHost、DAWアダプター、プラグイン、例、試験データは、一部だけを実装してよいが、別のPlugin ABIを定義してはならない。
 
-A browser, native host, DAW adapter, plugin implementation, example, or test fixture may implement a
-subset, but it must not create an alternate Plugin ABI definition.
+## 編集の規則
 
-## Editing rules
-
-- Edit only the module that owns the semantic rule.
-- Cross-module references use the shared `§N.M` section numbering.
-- A product-specific limitation belongs in that product's specification, not here.
-- Implementation details belong in design/source code.
-- Tests are executable evidence, not an alternate specification.
-- No combined snapshot is maintained. The split files are authoritative.
+- 意味の規則を担当する文書だけを編集する。
+- 文書をまたぐ参照には、共通の節番号`§N.M`を使う。
+- 製品固有の制限はその製品の仕様に書き、ここには書かない。
+- 実装の詳細は設計文書かソースコードに書く。
+- 試験は実行できる証拠であり、別の仕様ではない。
+- 結合版は作らず、分割した文書を正とする。最新版だけを置く。

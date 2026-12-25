@@ -1,7 +1,7 @@
 /* Key-owned modal grand piano (physical model v3, revision 6 data).
  * Freestanding, single instance, no allocation. 88 keys own 222 strings; MIDI voices own only hammers.
  * One more string record per key stands for the sideways motion of its strings while the key is played.
- * Equations and sign conventions: docs/design/plugins/dsp/super-synth/physical-model-v3-final-design.md
+ * Equations and sign conventions: docs/design/plugins/dsp/super-synth/grand-piano-design.md
  *
  * Units inside the recurrence: velocities in m/s, displacements in (m/s)*samples.
  * With kappa = 4 tan^2(pi f/fs), delta = loss per step, alpha = 2 + delta + kappa/2 and s = r*kappa,
@@ -9,7 +9,7 @@
  * force is an unweighted sum. A key in hammer contact is converted to plain substep units. */
 #ifndef SORAOTO_GRAND_KEYBANK_H
 #define SORAOTO_GRAND_KEYBANK_H
-#include "generated/super-synth_grand_revision6.h"
+#include "generated/super-synth_grand_piano.h"
 typedef float kb4 __attribute__((vector_size(16)));
 typedef int kbi __attribute__((vector_size(16)));
 #define KB_KEYS 88

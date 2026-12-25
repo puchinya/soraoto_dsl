@@ -1,40 +1,31 @@
-# Web Player instrument resolution
+# Web Playerの楽器の解決
 
-This is a Web Player product rule, not a portable soraotoDSL rule.
+Web Playerの製品の規則であり、移植可能なsoraotoDSLの規則ではない。
 
-## Resolution order
+## 解決の順序
 
-For a pitched track:
+音高楽器のトラックでは次の順とする。
 
-1. an explicitly authored WASM Plugin instrument wins;
-2. otherwise the Web Player resolves the track's authored instrument/name metadata to a bundled
-   SuperSynth preset;
-3. if the WASM instrument cannot be created, the legacy WebAudio pitched-instrument renderer is a
-   resilience fallback.
+1. 明示したWASM Pluginの楽器を優先する。
+2. なければ、トラックの楽器や名前のメタデータを、同梱のSuperSynthのプリセットへ解決する。
+3. WASMの楽器を作れないときは、WebAudioの音高楽器を障害時の代替とする。
 
-For drum events:
+ドラムのイベントでは次の順とする。
 
-1. the bundled Drum Machine Plugin is the primary path;
-2. named drum lanes are lowered to the reference GM-style note mapping;
-3. the legacy WebAudio drum renderer is fallback-only.
+1. 同梱のDrum Machine Pluginを使う。
+2. 名前付きのドラムのレーンを、GM形式の参照用の音の対応へ変換する。
+3. WebAudioのドラムは、代替としてだけ使う。
 
-A fallback must not change the portable Project IR or be persisted as if the user had authored a
-different Plugin.
+代替を使っても、移植可能なProject IRを変えてはならず、利用者が別のPluginを書いたかのように保存してもならない。
 
-## Preset resolution
+## プリセットの解決
 
-The authoritative preset definitions live with the Plugin implementation:
-`wasm/plugins/dsp/super-synth/presets.json`, its `interface.soraoto`, and the generated
-`PluginDescriptorV1`.
+プリセットの定義の正は、Pluginの実装の隣にある`wasm/plugins/dsp/super-synth/presets.json`、`interface.soraoto`、生成した`PluginDescriptorV1`である。
 
-Durable documentation must not duplicate the current SuperSynth generation number, parameter
-count, or preset count. Those values are expected to evolve.
+変わりやすい版番号、パラメータ数、プリセット数を文書に写さない。
 
-Typical standard-family mapping includes piano, electric piano, bass, guitar, strings, brass,
-organ, wind, sax, vocal, harp, lead, pad, and pluck families. The exact resolver table is implemented
-in `web-player/src/js/instrument-library.js` and must be updated together with this product
-specification when externally observable mapping rules change.
+標準の楽器の対応には、ピアノ、エレクトリックピアノ、ベース、ギター、ストリングス、金管、オルガン、木管、サックス、声、ハープ、リード、パッド、プラックがある。正確な対応表は`web-player/src/js/instrument-library.js`にあり、外から見える対応を変えるときは、この仕様も一緒に更新する。
 
-## Explicit parameter precedence
+## 明示したパラメータの優先
 
-Factory preset values are applied first. Explicit DSL parameter values are then applied and win.
+factory presetの値を先に適用し、その後で、DSLに明示したパラメータの値を適用する。明示した値が優先する。

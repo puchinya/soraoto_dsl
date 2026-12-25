@@ -1,19 +1,18 @@
-# Plugin Configuration / Preset / Services
+# Pluginの設定 / プリセット / サービス
 
 **soraotoDSL:** Draft v0.5  
-**Status:** Normative  
-**Root:** `../soraotoDSL.md`
+**状態:** 規範  
+**最上位:** `../soraotoDSL.md`
 
 章番号は全仕様で共有し、`§N.M`参照はファイル境界を越えて有効。
 
 ---
 
-# 30. Plugin Configuration / Preset / Program
+# 30. Pluginの設定 / プリセット / Program
 
-## 30.1 DSL-owned Plugin configuration
+## 30.1 DSLが持つPluginの設定
 
-Compiled DSL configuration and declarative `.soraotopreset` data use `PluginConfigurationV1`.
-The `Project` and `Resolved Project IR` are generated in memory and are not save/load formats.
+コンパイル済みのDSLの設定と、宣言による`.soraotopreset`のデータは、`PluginConfigurationV1`を使う。`Project`と`Resolved Project IR`はメモリ上に生成するもので、保存と読み込みの形式ではない。
 
 ```text
 PluginConfigurationV1 {
@@ -36,17 +35,11 @@ ProgramSelectionV1 {
 }
 ```
 
-The Host configures the Plugin only from these DSL fields and the Plugin descriptor defaults.
-The selected factory preset ID is configuration input; it is not copied into plugin-owned data.
+Hostは、これらのDSLのフィールドとPluginのdescriptorの既定値だけからPluginを設定する。選んだfactory presetのIDは設定の入力であり、Pluginが持つデータへは写さない。
 
-`parameter_values` is the DSL-authored typed CBOR list of values, keyed by stable parameter ID and
-optionally by `unit_id` for unit-scoped parameters. It is not a snapshot of live Plugin state.
-Missing values come from the selected factory/program configuration and then the descriptor default.
-Adding a parameter appends a stable-ID entry; it does not change any existing version number.
+`parameter_values`は、DSLに書かれた型付きのCBORの値の一覧で、安定したパラメータIDをキーとし、unitのパラメータでは`unit_id`も使う。動作中のPluginの状態の控えではない。ない値は、選んだfactory/programの設定、次にdescriptorの既定値から取る。パラメータを加えるときは、安定したIDの項目を末尾に加え、既存の版番号は変えない。
 
-No persistent Plugin state blob, state schema, state lookup key, or state snapshot/load operation is
-part of the Plugin ABI. Runtime audio memory remains ephemeral and is initialized from the DSL
-configuration. Old opaque plugin-state data is unsupported and is not migrated.
+永続的なPluginの状態のblob、状態のschema、状態を探すキー、状態の書き出しと読み込みの操作は、Plugin ABIに含まれない。実行時の音声のメモリは一時的なもので、DSLの設定から初期化する。
 
 ## 30.4 PresetMetaV1
 
@@ -74,10 +67,9 @@ PresetMetaV1 {
 }
 ```
 
-`source_file_name` is a portable display/base-name hint only。
-A Host-local source path is import-session metadata and is not serialized into Plugin configuration.
+`source_file_name`は、移植可能な表示名と基本名の手掛かりだけである。Hostの手元のパスは取り込みのセッションのメタデータであり、Pluginの設定へ直列化しない。
 
-All text is UTF-8 NFC。
+文字列はすべてUTF-8 NFCとする。
 
 `tags`:
 
@@ -86,7 +78,7 @@ canonical sort by UTF-8 byte order
 exact duplicates removed
 ```
 
-VST3 preset bridge:
+VST3のプリセットのブリッジ:
 
 ```text
 Name              -> name
@@ -98,13 +90,11 @@ StateType         -> preset_type
 FileName          -> source_file_name
 ```
 
-A host-local absolute file path is **not** persistent soraoto preset identity and is not written into
-portable `SoraotoPresetV1`。
-If a native preset bridge exposes such a path, it remains Host-local import metadata only.
+Hostの手元の絶対ファイルパスは、soraotoのプリセットの永続的な識別では**なく**、移植可能な`SoraotoPresetV1`へ書かない。ネイティブのプリセットのブリッジがそのようなパスを公開しても、Hostの手元の取り込みのメタデータにとどめる。
 
-## 30.5 Applying Plugin configuration
+## 30.5 Pluginの設定の適用
 
-For each DSL `PluginConfigurationV1`, the Host applies:
+Hostは、DSLの`PluginConfigurationV1`ごとに、次を適用する。
 
 ```text
 1. instantiate the Plugin identified by the graph node
@@ -120,12 +110,9 @@ For each DSL `PluginConfigurationV1`, the Host applies:
 10. activate/start processing
 ```
 
-Omitted optional selections use the Plugin descriptor's declared defaults. Explicit parameter
-values in the DSL are applied after the selected preset/program. Runtime construction never reads or
-restores Plugin state. A user edit that must survive recompilation updates the DSL/source model; a
-runtime-only edit is discarded when that source is compiled again.
+省いた任意の選択には、Pluginのdescriptorが宣言した既定値を使う。DSLに明示したパラメータの値は、選んだpreset/programの後に適用する。実行環境を作るときに、Pluginの状態を読んだり復元したりしない。再コンパイル後も残す利用者の編集は、DSLのソースのモデルを更新する。実行時だけの編集は、ソースを再びコンパイルすると捨てる。
 
-## 30.6 DSL compilation and runtime construction
+## 30.6 DSLのコンパイルと実行環境の構築
 
 ```text
 1. read the DSL source and its explicitly imported modules
@@ -136,20 +123,17 @@ runtime-only edit is discarded when that source is compiled again.
 6. attach automation/modulation and start processing
 ```
 
-There is no Project save/load operation, Plugin state restore step, or supported serialized-IR
-runtime input. Automation overrides DSL-authored parameter values only during playback. WebPlayer
-source convenience storage may retain the DSL text; it does not retain derived Project, IR, graph, or
-Plugin runtime data.
+Projectの保存と読み込み、Pluginの状態の復元、直列化したIRによる実行時の入力はない。オートメーションは、再生の間だけ、DSLに書かれたパラメータの値を上書きする。WebPlayerのソースの簡易保存は、DSLの文字列を残してよいが、導いたProject、IR、グラフ、Pluginの実行時のデータは残さない。
 
-## 30.7 User preset format
+## 30.7 利用者のプリセットの形式
 
-extension:
+拡張子:
 
 ```text
 .soraotopreset
 ```
 
-format:
+形式:
 
 ```text
 Deterministic CBOR(SoraotoPresetV1)
@@ -168,9 +152,7 @@ SoraotoPresetV1 {
 }
 ```
 
-Preset load applies `configuration` using §30.5. No opaque state bytes or plugin-state schema
-identity are present. Old `.soraotopreset` objects that contain opaque state are not supported and
-are not migrated; the public format number remains unchanged.
+プリセットの読み込みは、§30.5により`configuration`を適用する。不透明な状態のバイト列や、Pluginの状態のschemaの識別は含まない。
 
 ## 30.8 Factory preset
 
@@ -183,16 +165,15 @@ FactoryPresetDescriptor {
 }
 ```
 
-Load:
+読み込み:
 
 ```text
 LOAD_FACTORY_PRESET
 ```
 
-Factory preset load configures the running Plugin. The Host records the selected preset ID in the
-project DSL configuration; the Plugin does not persist a second copy.
+factory presetの読み込みは、動作中のPluginを設定する。Hostは、選んだプリセットのIDをプロジェクトのDSLの設定へ記録し、Pluginは2つ目の写しを保存しない。
 
-## 30.9 Program lists
+## 30.9 Programの一覧
 
 ```text
 ProgramInfoV1 {
@@ -220,7 +201,7 @@ ProgramListDescriptor {
 }
 ```
 
-Program metadata rules:
+Programのメタデータの規則:
 
 ```text
 ProgramInfoV1.id:
@@ -238,7 +219,7 @@ attributes:
     keys unique
 ```
 
-Standard VST preset/program attribute bridge:
+VSTのプリセットとprogramの、標準の属性のブリッジ:
 
 ```text
 Instrument        -> instrument
@@ -246,10 +227,9 @@ MusicalStyle      -> style
 MusicalCharacter  -> character
 ```
 
-Any additional VST ProgramInfo/PresetAttributes key that is not represented by a first-class field is stored in `attributes` using its exact stable bridge key。
-The Host must not discard unknown program attributes during native-plugin round-trip。
+専用のフィールドで表せない、VSTの追加のProgramInfo/PresetAttributesのキーは、正確で安定したブリッジのキーを使って`attributes`へ保存する。ネイティブのプラグインとの往復で、Hostは未知のprogramの属性を捨ててはならない。
 
-Program load:
+Programの読み込み:
 
 ```text
 LOAD_PROGRAM
@@ -257,12 +237,11 @@ LOAD_PROGRAM
 
 sample-accurate program change をサポートする Plugin は `PROGRAM_CHANGE` event を処理する。
 
-The active program and unit selections, and their parameter values, are represented in
-`PluginConfigurationV1`. ABI 1.0 does not transport opaque per-program or per-unit data.
+有効なprogramとunitの選択、それらのパラメータの値は、`PluginConfigurationV1`で表す。ABI 1.0は、programやunitごとの不透明なデータを運ばない。
 
 サポートしない Plugin は program selection parameter を `step` parameter として持ち、Host は block boundary で変更する。
 
-## 30.10 Pitch names
+## 30.10 音高の名前
 
 Drum/sampler 用 pitch name は:
 
@@ -272,7 +251,7 @@ GET_PITCH_NAME
 
 で取得する。
 
-request:
+要求:
 
 ```text
 program_list_id
@@ -280,7 +259,7 @@ program_id
 pitch_semitones_integer
 ```
 
-response:
+応答:
 
 ```text
 UTF-8 name
@@ -288,13 +267,9 @@ UTF-8 name
 
 ---
 
----
+# 31. 遅延 / 余韻 / バイパス / リアルタイムの安全性 / 障害
 
----
-
-# 31. Latency / tail / bypass / realtime safety / fault
-
-## 31.1 Latency
+## 31.1 遅延
 
 ```text
 soraoto_plugin_latency_samples(inst: i32) -> i32
@@ -314,7 +289,7 @@ LATENCY_CHANGED
 
 Host は safe point で再取得し、PDC graph を更新する。
 
-## 31.2 Tail
+## 31.2 余韻
 
 ```text
 soraoto_plugin_tail_samples(inst: i32) -> i64
@@ -346,7 +321,7 @@ infinite tail は render target の明示 tail limit を使用する。
 
 project/render block で override 可能。
 
-## 31.3 Bypass
+## 31.3 バイパス
 
 Effect/Hybrid Plugin は `bypass: true` Parameter を最大1個公開できる。
 
@@ -369,27 +344,27 @@ dry signal
 + 64-sample equal-power crossfade
 ```
 
-Instrument/Generator bypass:
+Instrument/Generatorのバイパス:
 
 ```text
 audio output = silence
 events are consumed
 ```
 
-EventEffect bypass:
+EventEffectのバイパス:
 
 ```text
 input events pass through unchanged
 ```
 
-Analyzer bypass:
+Analyzerのバイパス:
 
 ```text
 audio/event through path は unchanged
 analysis output のみ停止
 ```
 
-## 31.4 Silence / sleep
+## 31.4 無音 / 休止
 
 Plugin output bus は `silence_mask` を正確に更新する。
 
@@ -403,7 +378,7 @@ process_status_flags.WANTS_SLEEP
 
 Host は instance を suspend できる。
 
-Wake conditions:
+再開の条件:
 
 ```text
 non-silent audio input
@@ -414,7 +389,7 @@ transport discontinuity
 explicit Host wake
 ```
 
-## 31.5 Realtime forbidden operations
+## 31.5 リアルタイムで禁止する操作
 
 `soraoto_plugin_process` および `start_processing` realtime path:
 
@@ -436,13 +411,13 @@ dynamic module loading
 
 Plugin は process に必要な領域を、すべて `soraoto_plugin_layout` で宣言する(§23.1.3)。
 
-## 31.6 Memory rule
+## 31.6 メモリの規則
 
 `env.memory` は Host だけが管理する。Plugin は `memory.grow` を含んではならず、含む module は load error。
 Plugin は `memory.size` を領域の確保や検出に使ってはならない。Host は Processing 中にも
 他の node のために memory を伸ばすことがある。
 
-## 31.7 Asset URI
+## 31.7 AssetのURI
 
 Plugin が `asset_open` へ渡せる URI:
 
@@ -455,7 +430,7 @@ plugin://<plugin-id>/<path>
 
 Host は Project Asset Registry と Plugin package resource だけを解決する。
 
-## 31.8 Fault states
+## 31.8 障害の状態
 
 以下で instance は `Faulted`:
 
@@ -466,7 +441,7 @@ process returned fatal status
 three consecutive process deadline violations
 ```
 
-non-finite audio sample:
+有限でない音声サンプル:
 
 ```text
 NaN / +Inf / -Inf
@@ -476,27 +451,27 @@ NaN / +Inf / -Inf
 
 non-finite のみでは Faulted にしない。
 
-## 31.9 Fault fallback
+## 31.9 障害時の代替
 
-Audio effect/hybrid:
+音声のeffect/hybrid:
 
 ```text
 latency-compensated dry bypass
 ```
 
-Instrument/generator:
+音源/生成器:
 
 ```text
 silence
 ```
 
-Event effect:
+イベントのeffect:
 
 ```text
 input event pass-through
 ```
 
-Analyzer:
+解析器:
 
 ```text
 through audio/event unchanged
@@ -505,7 +480,7 @@ analysis output dropped
 
 Host は engine 全体を Plugin fault で停止しない。
 
-## 31.10 Recovery
+## 31.10 復旧
 
 Host は Faulted instance に対し:
 
@@ -518,21 +493,19 @@ Host は Faulted instance に対し:
 6. atomically swap at a block boundary and destroy the old instance
 ```
 
-No data is copied from or restored from the old runtime instance. If no valid compiled DSL
-configuration is available, recovery fails and the existing fault fallback remains active.
+元の実体からデータを写したり復元したりしない。有効なコンパイル済みのDSLの設定がなければ、復旧は失敗とし、障害時の代替を続ける。
 
 を 1 回自動試行する。
 
 再度失敗した場合は instance を Disabled にし fallback を維持する。
 
-## 31.11 Deadline
+## 31.11 処理期限
 
 Host は各 `soraoto_plugin_process` の execution deadline を audio graph scheduler deadline 内で監視する。
 
 3 block 連続で deadline を超えた Plugin は Faulted。
 
 単発 xrun は diagnostic と fallback block を発生させるが即 Disabled にはしない。
-
 
 Conforming Host runtime は runaway Wasm を停止できる execution interruption mechanism を持つ。
 
@@ -546,9 +519,9 @@ cancellable isolated worker
 
 のいずれでもよいが、Audio Engine thread を無期限に占有させてはならない。
 
-## 31.12 Non-Realtime Host Services
+## 31.12 リアルタイムでないHostのサービス
 
-### Host Query
+### Hostへの問い合わせ
 
 Plugin は:
 
@@ -560,7 +533,7 @@ host_query(feature)
 
 結果は `PluginConfigV1.host_capabilities` と一致必須。
 
-### System Time
+### システムの時刻
 
 ```text
 system_time_ns()
@@ -568,7 +541,7 @@ system_time_ns()
 
 は ProcessContext `system_time_ns` と同一 monotonic clock domain。
 
-### Progress
+### 進捗
 
 長時間の:
 
@@ -582,7 +555,7 @@ offline render preparation
 
 Audio Thread から呼んではならない。
 
-return contract:
+戻り値の約束:
 
 ```text
 progress_begin:
@@ -606,7 +579,7 @@ progress_end:
 
 Host が `progress` capability を持たない場合 Plugin はこれらを呼ばない。
 
-### Change notification
+### 変更の通知
 
 HostRequest:
 
@@ -647,7 +620,7 @@ cycleを行う。
 
 metadata-only refresh は deactivate/configure を省略できるが、control query 自体に必要な stop/start は省略しない。
 
-## 31.13 Graph cycle
+## 31.13 グラフの循環
 
 Audio/Event graph は原則 DAG。
 
@@ -662,80 +635,79 @@ minimum delay >= 1 sample
 
 暗黙 zero-delay feedback cycle は compile error。
 
-
-## 31.14 VST-class non-GUI feature coverage
+## 31.14 VST級の、GUI以外の機能の対応範囲
 
 soraoto WASM Plugin ABI 1.0 の機能対応:
 
-| Native plugin feature area | soraoto ABI 1.0 |
+| ネイティブのプラグインの機能 | soraoto ABI 1.0 |
 |---|---|
-| Audio instrument / effect / generator | Plugin kinds + audio/event buses |
-| Multiple / dynamic I/O | descriptor + safe-point rescan |
-| Simple / advanced / offline I/O mode | PluginDescriptor.io_modes + PluginConfig.io_mode |
-| Sidechain / aux | AudioBus role |
-| Surround / ambisonics | ChannelLayout |
-| Control-voltage bus | `sample_semantics: control_voltage` |
-| f32 / f64 processing | sample format negotiation |
-| Realtime-only / offline-only capability | PluginDescriptor.process_modes |
-| Variable block size / zero-frame flush | ProcessBlock |
-| Sample-accurate automation | ParameterPoint |
-| Bypass | Plugin parameter or StandardBypass |
-| Silence flags / sleep | silence_mask + WANTS_SLEEP |
-| Live-event flag / note length hint | SoraotoRealtimeEventV1.flags.LIVE + NOTE_ON.length_samples_hint |
-| Note expression / MPE class semantics | NOTE_EXPRESSION + note_id |
-| Note-expression bipolar/one-shot/absolute + associated parameter | NoteExpressionFlagsV1 / associated_parameter_id |
-| Note-expression format/parse | control opcodes 34/35 |
-| Key switches / articulations | ArticulationDescriptor / KeySwitchDescriptor |
-| MIDI 1 / MIDI 2 | event dialects + MIDI1 / MIDI2_UMP |
-| Legacy MIDI CC output | CONTROLLER mapping or raw MIDI1 output event |
-| Generic semantic controller events | ControllerDescriptorV1 + CONTROLLER |
-| MIDI controller mapping | ControllerMappingDescriptor |
-| MIDI learn | control opcodes 30..33 |
-| Units / multi-timbral structure | UnitDescriptor |
-| Program lists / pitch names | ProgramList + GET_PITCH_NAME |
-| Program/preset classification attributes | ProgramInfoV1 + PresetMetaV1 |
-| Unit selection / change notification | GET/SELECT_UNIT + HostRequest |
-| Module info / multi-plug-in distribution | `.soraotobundle` + PluginBundleV1 |
-| Plug-in class cardinality | PluginDescriptor.max_instances + bundle discovery metadata |
-| Presets / configuration | DSL `PluginConfigurationV1` + `.soraotopreset` |
-| Plug-in replacement mapping | compatible_plugin_ids + parameter_aliases |
-| Parameter text parse/format | control opcodes |
-| Parameter function metadata | `function` |
-| Parameter hidden/list/wrap-around flags | ParameterDescriptor flags |
-| Parameter ID remap | ParameterAliasDescriptor |
-| Channel context | PluginConfig.channel_context |
-| Automation state | config + ProcessContext bits |
-| Prefetch processing | `process_mode: prefetch` |
-| Bus activation request | HostRequest 20/21 |
-| Audio presentation latency | config + ProcessContext |
-| Plugin latency / tail | required exports + PDC |
-| Transport control | HostRequest 10..14 in realtime + non-RT `host_request` import |
-| Current monotonic host time | ProcessContext |
-| Process context requirements | PluginDescriptor.process_context_requirements |
-| Chord / scale / SMPTE / MIDI clock context | SoraotoProcessContextV1 |
-| Non-RT system time query | system_time_ns Host import |
-| RT→non-RT data exchange | DataExchangeQueue + ProcessBlock packets |
-| Remote parameter presentation | RemoteRepresentationV1 |
-| Note-expression physical UI mapping | PhysicalUIMapV1 |
-| Unit-bus assignment changes | UnitBusAssignmentV1 + HostRequest |
-| Host feature query | host_query + host_capabilities |
-| Host application identity | PluginConfig.host_info / HostInfoV1 |
-| Orchestral articulation profile | OrchestralArticulationProfileV1 |
-| Note expression text/int | NOTE_EXPRESSION_TEXT / INT |
-| Arbitrary MIDI1 SysEx | SYSEX event |
-| Chord / scale events | CHORD / SCALE events |
-| Preset meta-information | PresetMetaV1 |
-| Processor→host analysis/data | output events / blobs / read-only params |
-| Linked parameter edits | bidirectional gesture events + gesture_id |
-| Host-origin parameter editing session | input gesture events + ParameterPoint gesture_id |
-| Progress reporting | progress_begin/update/end Host imports |
-| Musical clipboard interchange | SoraotoClipboardV1 + VST-XML bridge |
-| Parameter/bus/routing restart notifications | HostRequest 30..34 + descriptor refresh |
-| Offline processing | `process_mode: offline` |
-| Remote/distributable processing declaration | PluginDescriptor.distributable |
-| Fault isolation | Wasm sandbox + fallback/recovery |
+| 音声の音源 / エフェクト / 生成器 | Pluginの種類 + 音声/イベントのbus |
+| 複数の入出力 / 動的な入出力 | descriptor + 安全な時点の再走査 |
+| 単純 / 高度 / オフラインの入出力モード | PluginDescriptor.io_modes + PluginConfig.io_mode |
+| サイドチェーン / aux | AudioBusのrole |
+| サラウンド / アンビソニックス | ChannelLayout |
+| 制御電圧のbus | `sample_semantics: control_voltage` |
+| f32 / f64の処理 | サンプルの形式の交渉 |
+| リアルタイム専用 / オフライン専用の能力 | PluginDescriptor.process_modes |
+| 可変のブロック長 / 0フレームの処理 | ProcessBlock |
+| サンプル精度のオートメーション | ParameterPoint |
+| バイパス | PluginのパラメータまたはStandardBypass |
+| 無音のフラグ / 休止 | silence_mask + WANTS_SLEEP |
+| ライブのイベントのフラグ / 音符の長さの参考値 | SoraotoRealtimeEventV1.flags.LIVE + NOTE_ON.length_samples_hint |
+| 音符ごとの表情 / MPE級の意味 | NOTE_EXPRESSION + note_id |
+| 音符ごとの表情のbipolar/one-shot/absoluteと関連するパラメータ | NoteExpressionFlagsV1 / associated_parameter_id |
+| 音符ごとの表情の書式化/解析 | 制御のopcode 34/35 |
+| キースイッチ / アーティキュレーション | ArticulationDescriptor / KeySwitchDescriptor |
+| MIDI 1 / MIDI 2 | イベントの方言 + MIDI1 / MIDI2_UMP |
+| MIDI CCの出力 | CONTROLLERの対応付け、または生のMIDI1の出力イベント |
+| 汎用の意味によるコントローラーのイベント | ControllerDescriptorV1 + CONTROLLER |
+| MIDIコントローラーの対応付け | ControllerMappingDescriptor |
+| MIDI learn | 制御のopcode 30..33 |
+| Unit / マルチティンバーの構造 | UnitDescriptor |
+| Programの一覧 / 音高の名前 | ProgramList + GET_PITCH_NAME |
+| Programとプリセットの分類の属性 | ProgramInfoV1 + PresetMetaV1 |
+| Unitの選択 / 変更の通知 | GET/SELECT_UNIT + HostRequest |
+| モジュールの情報 / 複数のプラグインの配布 | `.soraotobundle` + PluginBundleV1 |
+| プラグインのクラスの実体数 | PluginDescriptor.max_instances + bundleの発見用のメタデータ |
+| プリセット / 設定 | DSLの`PluginConfigurationV1` + `.soraotopreset` |
+| プラグインの置き換えの対応 | compatible_plugin_ids + parameter_aliases |
+| パラメータの文字列の解析/書式化 | 制御のopcode |
+| パラメータの機能のメタデータ | `function` |
+| パラメータの隠し/一覧/循環のフラグ | ParameterDescriptorのフラグ |
+| パラメータIDの対応付け | ParameterAliasDescriptor |
+| チャンネルの文脈 | PluginConfig.channel_context |
+| オートメーションの状態 | 設定 + ProcessContextのビット |
+| 先読みの処理 | `process_mode: prefetch` |
+| Busを有効にする要求 | HostRequest 20/21 |
+| 音声の提示の遅延 | 設定 + ProcessContext |
+| プラグインの遅延 / 余韻 | 必須のexport + PDC |
+| トランスポートの制御 | リアルタイムのHostRequest 10..14 + リアルタイムでない`host_request`のimport |
+| 単調に進む現在のHostの時刻 | ProcessContext |
+| 処理の文脈の要件 | PluginDescriptor.process_context_requirements |
+| コード / 音階 / SMPTE / MIDIクロックの文脈 | SoraotoProcessContextV1 |
+| リアルタイムでないシステム時刻の問い合わせ | Hostのimport system_time_ns |
+| リアルタイムから非リアルタイムへのデータ交換 | DataExchangeQueue + ProcessBlockのパケット |
+| 遠隔操作用のパラメータの表示 | RemoteRepresentationV1 |
+| 音符ごとの表情の物理的なUIへの対応付け | PhysicalUIMapV1 |
+| UnitとBusの割り当ての変更 | UnitBusAssignmentV1 + HostRequest |
+| Hostの機能の問い合わせ | host_query + host_capabilities |
+| Hostのアプリケーションの識別 | PluginConfig.host_info / HostInfoV1 |
+| オーケストラの奏法のプロファイル | OrchestralArticulationProfileV1 |
+| 音符ごとの表情の文字列/整数 | NOTE_EXPRESSION_TEXT / INT |
+| 任意のMIDI1 SysEx | SYSEXイベント |
+| コード / 音階のイベント | CHORD / SCALEイベント |
+| プリセットのメタ情報 | PresetMetaV1 |
+| 処理部からHostへの解析/データ | 出力イベント / blob / 読み取り専用のパラメータ |
+| 連動するパラメータの編集 | 双方向の操作のイベント + gesture_id |
+| Hostから始まるパラメータの編集のまとまり | 入力の操作のイベント + ParameterPointのgesture_id |
+| 進捗の報告 | Hostのimport progress_begin/update/end |
+| 音楽のクリップボードの交換 | SoraotoClipboardV1 + VST-XMLのブリッジ |
+| パラメータ/bus/経路の再起動の通知 | HostRequest 30..34 + descriptorの更新 |
+| オフラインの処理 | `process_mode: offline` |
+| 遠隔/分散できる処理の宣言 | PluginDescriptor.distributable |
+| 障害の分離 | Wasmのサンドボックス + 代替/復旧 |
 
-GUI-specific feature areas:
+GUIに固有の機能:
 
 ```text
 editor embedding
@@ -749,19 +721,18 @@ custom plugin GUI
 
 Host は descriptor から generic parameter/preset/program UI を構築できる。
 
-## 31.15 VST 3.8.1 non-GUI parity boundary
+## 31.15 VST 3.8.1のGUI以外の機能との同等性の範囲
 
-Compatibility target:
+目標とする対象:
 
 ```text
 VST 3.8.1
 published 2026-08-11
 ```
 
-soraoto Plugin ABI 1.0 targets **functional parity for non-GUI plug-in behavior**。
-It does **not** claim binary, COM/interface, package-layout, or source-API compatibility with VST3。
+soraoto Plugin ABI 1.0は、**プラグインのGUI以外の動作の、機能としての同等性**を目標とする。バイナリ、COM/インターフェース、パッケージの配置、ソースのAPIについて、VST3との互換性は**主張しない**。
 
-### Architectural equivalents
+### 構造の対応
 
 ```text
 VST IComponent / IAudioProcessor
@@ -826,12 +797,11 @@ VST ProcessData / ProcessContext
 SoraotoProcessBlockV1 / SoraotoProcessContextV1
 ```
 
-### Single-component difference
+### 部品が1つであることの違い
 
-VST3 may separate audio processor and edit controller and can mark the processor `kDistributable`。
-soraoto uses one logical Plugin instance with separate control/process planes。
+VST3は、音声の処理部と編集用コントローラーを分けてよく、処理部に`kDistributable`を付けられる。soraotoは、制御と処理の面を分けた、1つの論理的なPluginの実体を使う。
 
-Therefore these VST architectural mechanics are **not missing functionality**:
+したがって、VSTの次の構造上の仕組みがないことは、**機能の不足ではない**。
 
 ```text
 processor/controller class-id lookup
@@ -839,7 +809,7 @@ processor/controller private connection object
 controller component state separate from processor component state
 ```
 
-The equivalent externally observable behavior is represented by:
+外から観察できる同等の動作は、次で表す。
 
 ```text
 one Plugin identity
@@ -851,9 +821,9 @@ Data Exchange
 distributable declaration
 ```
 
-### Intentional GUI exclusions
+### 意図的に除くGUI
 
-Out of scope:
+対象外:
 
 ```text
 custom editor/view creation and embedding
@@ -868,12 +838,11 @@ open-help / open-about
 GUI run-loop integration
 ```
 
-These exclusions must not remove audio/event processing, typed DSL configuration, automation, or
-controller-mapping functionality。
+これらを除くことで、音声とイベントの処理、型付きのDSLの設定、オートメーション、コントローラーの対応付けの機能を失ってはならない。
 
-### Platform/container exclusions
+### プラットフォームと入れ物で除くもの
 
-The following are Host/platform integration rather than soraoto Plugin semantic ABI:
+次は、soraoto Pluginの意味のABIではなく、Hostとプラットフォームの統合である。
 
 ```text
 native VST3 binary loading
@@ -882,11 +851,11 @@ native code signing/notarization
 iOS Inter-App Audio application embedding
 ```
 
-They may be implemented by an External Plugin Adapter/Host backend and do not change soraoto Project IR。
+これらは、External Plugin AdapterやHostの裏側で実装してよく、soraotoのProject IRを変えない。
 
-### Parity closure rule
+### 同等性の閉包の規則
 
-For the declared VST3 3.8.1 target:
+宣言した対象VST3 3.8.1について:
 
 ```text
 non-GUI externally observable plug-in behavior
@@ -896,16 +865,13 @@ non-GUI externally observable plug-in behavior
         or an explicit External Plugin Adapter boundary
 ```
 
-If a future audit finds a non-GUI VST3 3.8.1 feature that satisfies none of those categories, that is a **soraotoDSL specification defect**, not an implementation choice。
+今後の確認で、VST3 3.8.1のGUI以外の機能がどの分類にも当てはまらないと分かったら、それは実装の選択ではなく、**soraotoDSLの仕様の不具合**である。
 
-Future VST versions do not implicitly extend ABI 1.0。
-They require a specification update and conformance-matrix revision。
-
----
+将来のVSTの版が、ABI 1.0を暗黙に拡張することはない。仕様の更新と、適合の一覧の改訂が必要である。
 
 ---
 
-# 49. MIDI / MPE / Generic Event
+# 49. MIDI / MPE / 汎用のイベント
 
 soraotoDSL内部のcanonical modelはMIDIではない。
 
@@ -919,7 +885,7 @@ SoraotoRealtimeEventV1
 
 MIDI 1 / MIDI 2 / MPEはExternal Adapter boundaryでのみ使用する。
 
-## 49.1 Canonical note values
+## 49.1 正規の音符の値
 
 ```text
 Pitch:
@@ -936,9 +902,9 @@ note identity:
 
 MIDIへlowerするときだけ整数note/channel/controller表現へ変換する。
 
-## 49.2 MIDI 1 channel-message encoding
+## 49.2 MIDI 1のチャンネルメッセージの符号化
 
-7-bit scalar:
+7ビットのスカラー:
 
 ```text
 u7(x: Norm) =
@@ -949,7 +915,7 @@ u7(x: Norm) =
     )
 ```
 
-14-bit scalar:
+14ビットのスカラー:
 
 ```text
 u14(x: Norm) =
@@ -960,7 +926,7 @@ u14(x: Norm) =
     )
 ```
 
-Note velocity:
+音符のベロシティ:
 
 ```text
 velocity > 0:
@@ -970,39 +936,39 @@ velocity == 0:
     NoteOn velocity = 1
 ```
 
-A zero-velocity semantic note is still a note event; it is not rewritten to MIDI NoteOff。
+ベロシティ0の音符も、意味の上では音符のイベントであり、MIDIのNoteOffへ書き換えない。
 
-Release velocity:
+離鍵のベロシティ:
 
 ```text
 u7(release_velocity)
 ```
 
-when source semantics provide it, otherwise:
+元の意味が値を持つときに使う。なければ:
 
 ```text
 64
 ```
 
-MIDI note number for an exactly integral Pitch:
+ちょうど整数のPitchのMIDIノート番号:
 
 ```text
 round(Pitch)
 ```
 
-must be in:
+次の範囲になければならない。
 
 ```text
 0..127
 ```
 
-Otherwise MPE/MIDI2 or an explicit Adapter is required。
+そうでなければ、MPE/MIDI2か、明示のAdapterが必要である。
 
-## 49.3 Raw MIDI 1 event
+## 49.3 生のMIDI 1イベント
 
-`SoraotoRealtimeEventV1.MIDI1` supports exactly one complete non-SysEx MIDI 1 message of 1–3 bytes。
+`SoraotoRealtimeEventV1.MIDI1`は、SysEx以外の、完全な1〜3バイトのMIDI 1メッセージをちょうど1つ扱う。
 
-Allowed status:
+許可するステータス:
 
 ```text
 0x80..0xEF   channel voice
@@ -1018,8 +984,7 @@ Allowed status:
 0xFF         system reset
 ```
 
-Running status is not used in `MIDI1` events。
-Each event contains its own status byte。
+`MIDI1`イベントでは、ランニングステータスを使わない。各イベントが、自身のステータスのバイトを持つ。
 
 SysEx:
 
@@ -1027,15 +992,15 @@ SysEx:
 0xF0 ... 0xF7
 ```
 
-uses the `SYSEX` event kind and stores the complete byte payload including leading `F0` and trailing `F7`。
+イベントの種類`SYSEX`を使い、先頭の`F0`と末尾の`F7`を含む完全なバイト列を保存する。
 
-Malformed MIDI message is Adapter/export error。
+不正なMIDIメッセージは、Adapterまたは書き出しのエラーとする。
 
 ## 49.4 MIDI 2.0 UMP
 
-`MIDI2_UMP` contains 1–4 complete 32-bit UMP words belonging to exactly one UMP message。
+`MIDI2_UMP`は、ちょうど1つのUMPメッセージに属する、完全な32ビットのUMPの語を1〜4個含む。
 
-Rules:
+規則:
 
 ```text
 word_count must match UMP message type
@@ -1043,15 +1008,15 @@ words stored in host-independent numeric UInt32 form
 unused words = 0
 ```
 
-MIDI 2.0 Note On/Off, Per-Note Controller, Registered/Assignable Controller, and Orchestral Articulation attributes may be lowered from canonical soraoto semantic events when a mapping is available。
+対応付けがあれば、soraotoの正規の意味のイベントから、MIDI 2.0のNote On/Off、Per-Note Controller、Registered/Assignable Controller、Orchestral Articulationの属性へ変換してよい。
 
-No MIDI2 byte-stream serialization is part of the WASM Plugin ABI。
+MIDI2のバイト列の直列化は、WASM PluginのABIに含まれない。
 
-## 49.5 MPE lowering
+## 49.5 MPEへの変換
 
-MPE is used only for MIDI 1 targets that need polyphonic expression。
+MPEは、音符ごとの表情が必要なMIDI 1の対象にだけ使う。
 
-Default zone:
+既定のゾーン:
 
 ```text
 master channel:
@@ -1061,43 +1026,43 @@ member channels:
     2..16
 ```
 
-If the same MIDI destination is carrying General MIDI drums:
+同じMIDIの宛先がGeneral MIDIのドラムを運ぶとき:
 
 ```text
 channel 10 excluded from member channels
 ```
 
-Channel numbers above are human 1-based notation。
+上のチャンネル番号は、人が使う1から始まる表記である。
 
-One active semantic note owns one member channel from NoteOn through NoteOff。
+有効な1つの音符は、NoteOnからNoteOffまで、1つのメンバーチャンネルを占有する。
 
-Allocation:
+割り当て:
 
 ```text
 lowest available member channel
 ```
 
-released channel becomes available after its NoteOff and all same-sample expression messages have been emitted。
+離したチャンネルは、そのNoteOffと、同じサンプルの表情のメッセージをすべて出した後に、再び使える。
 
-No channel available:
+使えるチャンネルがないとき:
 
 ```text
 Adapter error
 ```
 
-Notes are never silently stolen。
+音符を黙って奪うことはない。
 
-## 49.6 MPE pitch bend
+## 49.6 MPEのピッチベンド
 
-Default pitch-bend range:
+既定のピッチベンドの範囲:
 
 ```text
 ±48 semitones
 ```
 
-At adapter initialization emit RPN pitch-bend sensitivity for every member channel。
+Adapterの初期化で、メンバーチャンネルごとに、RPNのピッチベンドの感度を出す。
 
-For semantic pitch:
+意味による音高について:
 
 ```text
 base_note =
@@ -1107,21 +1072,21 @@ delta =
     pitch - base_note
 ```
 
-If:
+次のとき:
 
 ```text
 abs(delta) > configured_bend_range
 ```
 
-Adapter attempts another integer `base_note` minimizing `abs(delta)`。
+Adapterは、`abs(delta)`が最小になる別の整数の`base_note`を試す。
 
-If still out of range:
+それでも範囲外のとき:
 
 ```text
 Adapter error
 ```
 
-14-bit bend:
+14ビットのベンド:
 
 ```text
 normalized =
@@ -1141,18 +1106,17 @@ bend14 =
     )
 ```
 
-Center:
+中央:
 
 ```text
 8192
 ```
 
-Per-note pitch curve is sampled at each Project audio sample where the source curve value changes after canonical curve evaluation。
-The MIDI Adapter may coalesce only consecutive bend values that quantize to the same 14-bit value。
+音符ごとの音高の曲線は、正規の曲線の評価の後で値が変わる、Projectの音声サンプルごとに読む。MIDI Adapterがまとめてよいのは、同じ14ビットの値へ量子化される、連続したベンドの値だけである。
 
-## 49.7 MPE expression mapping
+## 49.7 MPEの表情の対応付け
 
-Standard:
+標準:
 
 ```text
 pressure:
@@ -1165,19 +1129,19 @@ pitch:
     Pitch Bend
 ```
 
-Values use §49.2 quantization。
+値には§49.2の量子化を使う。
 
-Unknown/custom note expression:
+未知または独自の、音符ごとの表情:
 
 ```text
 explicit External Adapter mapping required
 ```
 
-otherwise Adapter error。
+なければ、Adapterのエラーとする。
 
-## 49.8 MIDI 2 semantic lowering
+## 49.8 MIDI 2への意味による変換
 
-When the destination supports MIDI 2.0:
+宛先がMIDI 2.0に対応するとき:
 
 ```text
 NoteOn / NoteOff:
@@ -1193,23 +1157,23 @@ orchestral articulation:
     OrchestralArticulationProfileV1 mapping
 ```
 
-MIDI 2 lowering is preferred over MPE when:
+次のとき、MPEよりMIDI 2への変換を優先する。
 
 ```text
 destination declares midi2-ump support
 ```
 
-unless the Adapter profile explicitly forces MIDI1/MPE。
+ただし、AdapterのプロファイルがMIDI1/MPEを明示的に強制するときを除く。
 
-## 49.9 Program and controller lowering
+## 49.9 Programとコントローラーの変換
 
-Canonical ProgramChange:
+正規のProgramChange:
 
 ```text
 ProgramListDescriptor / program_id
 ```
 
-to MIDI 1 requires an Adapter mapping:
+MIDI 1への変換には、Adapterの対応付けが必要である。
 
 ```text
 bank_msb
@@ -1217,52 +1181,48 @@ bank_lsb
 program 0..127
 ```
 
-Canonical semantic controller:
+正規の意味によるコントローラー:
 
 ```text
 ControllerDescriptorV1.path
 ```
 
-is mapped through:
+次を通して対応付ける。
 
 ```text
 ControllerMappingDescriptor
 ```
 
-or Adapter profile rules。
+または、Adapterのプロファイルの規則を使う。
 
-No numeric controller ID is assumed portable across unrelated Plugins。
+関係のないPluginの間で、数値のコントローラーのIDが移植可能だと仮定しない。
 
-## 49.10 Timing
+## 49.10 時刻
 
-Every MIDI event preserves the source sample offset as long as the destination API supports sample timestamps。
+宛先のAPIがサンプルの時刻に対応する限り、すべてのMIDIイベントは元のサンプルの位置を保つ。
 
-Destination without sample-offset scheduling:
+サンプルの位置でスケジュールできない宛先:
 
 ```text
 Host queues event for the nearest device scheduling quantum
 ```
 
-quantization rule:
+量子化の規則:
 
 ```text
 nearest quantum
 ties -> earlier quantum
 ```
 
-The Host must expose resulting output scheduling latency through the External Adapter node latency so graph/PDC timing remains correct。
+Hostは、グラフとPDCの時刻が正しくなるよう、出力のスケジュールで生じる遅延を、External Adapterのノードの遅延として公開しなければならない。
 
 ---
 
----
+# 50. 実行時のPluginの結び付け / 外部のPlugin Adapter
 
----
+## 50.1 WASM Pluginの結び付け
 
-# 50. Runtime Plugin Binding / External Plugin Adapter
-
-## 50.1 WASM Plugin binding
-
-WASM Plugin is the native soraotoDSL runtime extension。
+WASM Pluginは、soraotoDSLのネイティブの実行時の拡張である。
 
 ```text
 Performance/Event IR
@@ -1274,7 +1234,7 @@ SoraotoRealtimeEventV1
 WASM Plugin Host
 ```
 
-Binding uses Plugin descriptor metadata:
+結び付けには、Pluginのdescriptorのメタデータを使う。
 
 ```text
 event buses
@@ -1285,11 +1245,11 @@ units
 parameters
 ```
 
-No MIDI conversion occurs when the Plugin consumes `soraoto-note-v1` directly。
+Pluginが`soraoto-note-v1`を直接受け取るとき、MIDIへの変換は起こらない。
 
-## 50.2 External Adapter purpose
+## 50.2 外部のAdapterの目的
 
-Third-party native Plugins, hardware MIDI devices, sound libraries, and protocol-specific instruments use an External Plugin Adapter。
+第三者のネイティブのPlugin、ハードウェアのMIDI機器、音源ライブラリ、特定のプロトコルの楽器には、External Plugin Adapterを使う。
 
 ```text
 Performance IR
@@ -1299,9 +1259,9 @@ ExternalPluginAdapterV1
 MIDI1 / MPE / MIDI2 / native-plugin parameter+event API
 ```
 
-DSL / Performance IR never stores vendor-specific keyswitch note numbers or CC numbers directly unless the user explicitly writes an Adapter profile。
+利用者がAdapterのプロファイルを明示的に書かない限り、DSL / Performance IRは、ベンダー固有のキースイッチのノート番号やCC番号を直接保存しない。
 
-## 50.3 Adapter schema
+## 50.3 Adapterのschema
 
 ```text
 ExternalPluginAdapterV1 {
@@ -1325,7 +1285,7 @@ ExternalPluginAdapterV1 {
 }
 ```
 
-`accepts` contains canonical type identities such as:
+`accepts`は、次のような正規の型の識別を含む。
 
 ```text
 soraoto.performance.GuitarPerformance@1
@@ -1333,11 +1293,11 @@ soraoto.performance.BowedStringPerformance@1
 soraoto.performance.NotePerformance@1
 ```
 
-Adapter ID uses reverse-DNS stable identity。
+AdapterのIDには、逆引きDNS形式の安定した識別を使う。
 
-## 50.4 Target
+## 50.4 対象
 
-`ExternalTargetV1` is a `"kind"` closed tagged union。
+`ExternalTargetV1`は、`"kind"`による閉じたタグ付きの共用体とする。
 
 ```text
 ExternalTargetV1 =
@@ -1382,12 +1342,11 @@ NativePluginTargetV1 {
 }
 ```
 
-The listed native formats are backend target identities, not binary ABIs defined by soraotoDSL。
+挙げたネイティブの形式は、裏側の対象の識別であり、soraotoDSLが定めるバイナリのABIではない。
 
-A Host may support a subset of native formats。
-A Project requiring an unavailable target format fails load/compile explicitly。
+Hostは、ネイティブの形式の一部だけに対応してよい。使えない形式を必要とするProjectは、読み込みまたはコンパイルを明示的に失敗させる。
 
-## 50.5 Articulation mapping
+## 50.5 アーティキュレーションの対応付け
 
 ```text
 ArticulationMappingV1 {
@@ -1397,7 +1356,7 @@ ArticulationMappingV1 {
 }
 ```
 
-`AdapterActionV1` is a `"kind"` closed tagged union:
+`AdapterActionV1`は、`"kind"`による閉じたタグ付きの共用体とする。
 
 ```text
 AdapterActionV1 =
@@ -1431,7 +1390,7 @@ AdapterActionV1 =
     }
 ```
 
-validation:
+検査:
 
 ```text
 keyswitch note 0..127
@@ -1440,7 +1399,7 @@ semantic_id unique within Adapter
 referenced mapping ids exist
 ```
 
-## 50.6 Keyswitch timing
+## 50.6 キースイッチの時刻
 
 `before_note`:
 
@@ -1449,21 +1408,21 @@ default lead =
     min(10ms, one process block)
 ```
 
-Host schedules keyswitch before NoteOn by that lead。
+Hostは、その先行時間だけNoteOnより前に、キースイッチをスケジュールする。
 
-If NoteOn is too near project/pickup start:
+NoteOnが、プロジェクトまたは弱起の開始に近すぎるとき:
 
 ```text
 keyswitch clamped to earliest available sample
 ```
 
-If target requires a larger lead, Adapter can declare:
+対象により大きい先行時間が必要なら、Adapterは次を宣言できる。
 
 ```text
 keyswitch_lead: Time
 ```
 
-in target-specific extension data; this contributes to Adapter latency and PDC。
+これは対象に固有の拡張データに置き、Adapterの遅延とPDCに加える。
 
 `same_sample`:
 
@@ -1477,7 +1436,7 @@ keyswitch event ordered before target NoteOn
 keyswitch emitted at source NoteOff
 ```
 
-## 50.7 Controller mapping
+## 50.7 コントローラーの対応付け
 
 ```text
 ExternalControllerMappingV1 {
@@ -1503,7 +1462,7 @@ ExternalControllerMappingV1 {
 }
 ```
 
-normalized value:
+正規化した値:
 
 ```text
 linear:
@@ -1513,9 +1472,9 @@ inverted:
     y = 1-x
 ```
 
-typed Plugin parameter mapping uses §50.9 instead。
+型付きのPluginのパラメータの対応付けには、代わりに§50.9を使う。
 
-## 50.8 Program mapping
+## 50.8 Programの対応付け
 
 ```text
 ExternalProgramMappingV1 {
@@ -1529,16 +1488,16 @@ ExternalProgramMappingV1 {
 }
 ```
 
-MIDI target:
+MIDIの対象:
 
 ```text
 program required 0..127
 bank values optional 0..127
 ```
 
-Native target may use `native_program_id` instead。
+ネイティブの対象では、代わりに`native_program_id`を使ってよい。
 
-## 50.9 Parameter mapping
+## 50.9 パラメータの対応付け
 
 ```text
 ExternalParameterMappingV1 {
@@ -1570,7 +1529,7 @@ target =
     lerp(target_min, target_max, clamp(u,0,1))
 ```
 
-log requires:
+logには次が必要である。
 
 ```text
 source_min > 0
@@ -1579,9 +1538,9 @@ target_min > 0
 target_max > 0
 ```
 
-and interpolates in natural-log domain。
+自然対数の領域で補間する。
 
-## 50.10 Note mapping
+## 50.10 音符の対応付け
 
 `note_mode`:
 
@@ -1600,8 +1559,7 @@ midi2:
     §49 MIDI2 rules
 ```
 
-Adapter cannot silently round fractional pitch in `midi1` mode。
-It must either:
+Adapterは、`midi1`モードで、半端な音高を黙って丸めてはならない。次のどちらかを行わなければならない。
 
 ```text
 map via explicit pitch mechanism
@@ -1609,9 +1567,9 @@ or
 fail
 ```
 
-## 50.11 Performance-specific mapping
+## 50.11 演奏に固有の対応付け
 
-Example Guitar:
+ギターの例:
 
 ```text
 GuitarPerformance.technique
@@ -1619,7 +1577,7 @@ GuitarPerformance.technique
     -> Adapter actions
 ```
 
-String/fret metadata may map to:
+弦とフレットのメタデータは、次へ対応付けてよい。
 
 ```text
 vendor keyswitch
@@ -1627,9 +1585,9 @@ vendor CC
 native event attribute
 ```
 
-only through explicit Adapter rules。
+ただし、明示したAdapterの規則を通すときに限る。
 
-Example Bowed Strings:
+擦弦楽器の例:
 
 ```text
 bow_pressure
@@ -1637,7 +1595,7 @@ bow_speed
 vibrato
 ```
 
-may map to semantic controller paths such as:
+次のような、意味によるコントローラーのパスへ対応付けてよい。
 
 ```text
 strings.bow_pressure
@@ -1645,13 +1603,13 @@ strings.bow_speed
 strings.vibrato
 ```
 
-then through §50.7/§50.9 mappings。
+その後、§50.7/§50.9の対応付けを通す。
 
-## 50.12 Adapter determinism
+## 50.12 Adapterの決定性
 
-Adapter execution is pure。
+Adapterの実行は純粋とする。
 
-Inputs:
+入力:
 
 ```text
 Adapter profile
@@ -1659,13 +1617,13 @@ Performance/Event IR
 Project timing/context
 ```
 
-Output:
+出力:
 
 ```text
 deterministic event/parameter stream
 ```
 
-Forbidden:
+禁止:
 
 ```text
 wall clock
@@ -1674,11 +1632,11 @@ network
 mutable external state during compile
 ```
 
-If an Adapter needs humanization, it must use the same keyed deterministic random model as §19.6 with an explicit seed。
+Adapterが人間らしい揺らぎを必要とするなら、§19.6と同じ、キー付きの決定的な乱数のモデルと、明示したシードを使わなければならない。
 
-## 50.13 Adapter failure
+## 50.13 Adapterの失敗
 
-Compile/binding error when:
+次のとき、コンパイルまたは結び付けのエラーとする。
 
 ```text
 unsupported Performance type
@@ -1691,27 +1649,26 @@ native Plugin unavailable
 required target parameter/program missing
 ```
 
-No semantic information may be silently dropped unless the Adapter field explicitly declares:
+意味の情報を黙って捨ててはならない。例外は、Adapterのフィールドが次を明示的に宣言したときだけである。
 
 ```text
 loss_policy:
     drop
 ```
 
-for that exact optional semantic channel。
+対象は、宣言したその任意の意味の経路だけとする。
 
-Default:
+既定:
 
 ```text
 loss_policy = error
 ```
 
-## 50.14 Native VST3 backend boundary
+## 50.14 ネイティブのVST3の境界
 
-A VST3 backend may bind `ExternalTargetV1(kind=native_plugin, format=vst3)` to an installed native VST3 Plugin。
+VST3の裏側は、`ExternalTargetV1(kind=native_plugin, format=vst3)`を、導入済みのネイティブのVST3 Pluginへ結び付けてよい。
 
-soraotoDSL does not re-declare the VST3 binary ABI。
-The backend is responsible for translating:
+soraotoDSLは、VST3のバイナリのABIを宣言し直さない。裏側は、次を変換する責任を持つ。
 
 ```text
 soraoto Audio/Event graph
@@ -1723,9 +1680,9 @@ Latency / Tail
 Sidechain / Bus negotiation
 ```
 
-to the native VST3 API。
+変換先は、ネイティブのVST3 APIとする。
 
-The soraoto Project remains portable because vendor-specific data is confined to:
+ベンダー固有のデータを次に閉じ込めるため、soraotoのProjectは移植可能なままである。
 
 ```text
 ExternalPluginAdapterV1
@@ -1733,19 +1690,15 @@ native Plugin state blob
 target Plugin identity
 ```
 
-GUI/editor embedding remains outside soraotoDSL Plugin semantics。
+GUIとエディターの埋め込みは、soraotoDSLのPluginの意味の対象外のままとする。
 
 ---
 
----
-
----
-
-# 59. ABI / Language Conformance
+# 59. ABI / 言語の適合
 
 Draft v0.5 は第三者互換実装に必要な normative wire/semantic contract を固定する。
 
-version axes:
+版の軸:
 
 ```text
 soraotoDSL Language:
@@ -1758,7 +1711,7 @@ WASM Plugin ABI:
     1.0
 ```
 
-## 59.1 Capability negotiation / variation points
+## 59.1 機能の交渉 / 変えてよい点
 
 次は **仕様済み capability negotiation** であり、実装間の合法なvariation pointである。
 
@@ -1775,7 +1728,7 @@ custom note expressions
 
 Plugin descriptor が capability を明示し、Host は利用可否を deterministic に決定する。
 
-## 59.2 Forward compatibility
+## 59.2 前方互換
 
 Component:
 
@@ -1794,7 +1747,7 @@ unknown optional CBOR descriptor fields ignored
 unknown required capability -> load error
 ```
 
-Realtime extensible structs:
+リアルタイムの拡張できる構造体:
 
 ```text
 SoraotoProcessBlockV1
@@ -1804,7 +1757,7 @@ SoraotoRealtimeEventV1
 
 は `size` を持ち、receiver は自身が知る prefix だけを読む。
 
-ABI 1.0 fixed-size structs:
+ABI 1.0の固定長の構造体:
 
 ```text
 SoraotoAudioBusBufferV1
@@ -1822,7 +1775,7 @@ reserved field の新規意味は ABI minor capability negotiation 後のみ使�
 
 追加データが必要な場合は ProcessBlock の tail に新 pointer/count field を追加する。
 
-Unknown realtime event `kind`:
+未知のリアルタイムのイベントの`kind`:
 
 ```text
 Host/Plugin は `size` bytes skip
@@ -1830,25 +1783,13 @@ Host/Plugin は `size` bytes skip
 
 ただし required event dialect で unknown mandatory event を受け取った場合は configuration error。
 
-## 59.3 Source compatibility
+## 59.3 ソースの構文
 
-Legacy:
+リアルタイムの拡張を取り込む構文は、`import plugin X from "..."`だけとする。別名は受け付けない。
 
-```text
-import dsp X from "..."
-```
+---
 
-is transformed by parser compatibility mode to:
-
-```text
-import plugin X from "..."
-```
-
-へ変換する。
-
-新規 source の canonical syntax は常に `import plugin`。
-
-## 59.4 No implicit ABI invention
+## 59.4 ABIを暗黙に作らない
 
 ABI 1.0 の具体 interface / memory layout / encoding は本仕様を唯一の source of truth とする。
 
@@ -1875,37 +1816,34 @@ custom event kind >= vendor range
 
 ---
 
----
+# 60. 整合の規則
 
-# 60. Consistency Rules
+この節は、**横断的な整合の規則**を定める。機能ごとの章が担当する詳しい意味を重複して書かない。
 
-This section defines **cross-cutting consistency rules**。
-It does not duplicate the detailed semantics owned by feature chapters。
+## 60.0 意味の担当の登録簿
 
-## 60.0 Semantic authority registry
+意味についての疑問では、次の章が唯一の規範の担当である。
 
-For a semantic question, the following chapter is the single normative authority:
-
-| Concept | Single semantic authority |
+| 概念 | 意味の唯一の担当 |
 |---|---|
-| Function role/type semantics | §18 |
-| Pattern / EventFragment / repeat | §16–17 |
-| Macro stream semantics | §19 |
-| Component source/API/model | §20 |
-| Component execution ABI | §21 |
-| WASM Plugin package/runtime model | §22–31 |
-| Instrument Performance source lowering | §35–40 |
-| MIDI/MPE/external native lowering | §49–50 |
-| Project/render determinism | §60.3 |
-| Formal source grammar/type mechanics | §62 |
-| Canonical Performance/Event IR | §63 |
-| Audio Clip | §64 |
-| Standard processors | §65 |
-| Interchange | §66 |
-| Conformance requirements | §67 |
-| Completeness inventory | §68 |
+| 関数の役割と型の意味 | §18 |
+| Pattern / EventFragment / 繰り返し | §16–17 |
+| MacroのStreamの意味 | §19 |
+| Componentのソース/API/モデル | §20 |
+| Componentの実行のABI | §21 |
+| WASM Pluginのパッケージ/実行時のモデル | §22–31 |
+| 楽器の演奏のソースからの変換 | §35–40 |
+| MIDI/MPE/外部のネイティブへの変換 | §49–50 |
+| Projectと描画の決定性 | §60.3 |
+| ソースの形式文法/型の仕組み | §62 |
+| 正規のPerformance/Event IR | §63 |
+| 音声クリップ | §64 |
+| 標準の処理器 | §65 |
+| 交換形式 | §66 |
+| 適合の要件 | §67 |
+| 完全性の一覧 | §68 |
 
-Rules:
+規則:
 
 ```text
 1. A normative semantic/schema definition must have one owning section.
@@ -1929,7 +1867,7 @@ Rules:
        validator must reject known stale aliases/signatures.
 ```
 
-Canonical terminology:
+正規の用語:
 
 ```text
 WASM Plugin:
@@ -1945,12 +1883,11 @@ Instrument Performance:
     canonical instrument intent model defined by §35–40 / §63
 ```
 
-`WASM DSP` is only an explanatory legacy term and is not a separate extension type。
+リアルタイムの拡張の名前は`WASM Plugin`だけとする。
 
-`Plugin Adapter` must not mean WASM Plugin Host。
-`Adapter` means external/vendor/protocol lowering only。
+`Plugin Adapter`を、WASM PluginのHostの意味で使ってはならない。`Adapter`は、外部、ベンダー、プロトコルへの変換だけを意味する。
 
-## 60.1 Compile-time / runtime boundary
+## 60.1 コンパイル時と実行時の境界
 
 ```text
 Source / fn / pattern / macro / Component
@@ -1963,7 +1900,7 @@ WASM Plugin
     Audio Thread 許可
 ```
 
-## 60.2 Type boundary
+## 60.2 型の境界
 
 ```text
 DSL / Project IR:
@@ -1981,7 +1918,7 @@ Plugin realtime plane:
     planar audio buffers
 ```
 
-## 60.3 Determinism boundary
+## 60.3 決定性の境界
 
 ```text
 Language / Macro / Component:
@@ -2016,7 +1953,6 @@ fixed random seed
 
 Plugin が `deterministic_dsp` capability を満たさない場合 render start 前に error。
 
-
 `deterministic_dsp: true` の意味:
 
 同一:
@@ -2037,19 +1973,17 @@ Wasm runtime numeric semantics
 
 異なる CPU architecture / Wasm runtime backend 間の bit identity は要求しない。
 
-## 60.4 Normative completeness
+## 60.4 規範の完全性
 
-The sole normative completeness inventory is **§68**。
+規範の完全性の一覧は**§68**だけとする。
 
-This section intentionally does not repeat the list。
-Adding/removing a feature from Draft v0.5 closure updates §68 only。
+この節では、意図的に一覧を繰り返さない。Draft v0.5の閉包に機能を加えたり除いたりするときは、§68だけを更新する。
 
-Capability/resource/Host deployment limits describe valid implementation choices inside an already-defined contract。
-They do not by themselves mean that a semantic is unspecified。
+能力、資源、Hostの配備の制限は、定義済みの約束の中での有効な実装の選択を表す。それだけで、意味が未定義だということにはならない。
 
-## 60.5 Anti-drift requirement
+## 60.5 ずれを防ぐ要件
 
-The specification validator must check at least:
+仕様の検査器は、少なくとも次を確かめなければならない。
 
 ```text
 deprecated semantic aliases/signatures do not reappear
@@ -2063,15 +1997,10 @@ fixed ABI structs preserve declared sizes
 formal EBNF nonterminals are closed
 ```
 
-Known forbidden stale Pattern role text is any wording that models Pattern output as an untyped generic “Musical Events” result。
+Patternの役割の、禁止する古い書き方とは、Patternの出力を、型のない汎用の“Musical Events”の結果として扱う表現を指す。
 
-Canonical Pattern semantics are owned by §16–17 and use typed `EventFragment<T>`。
+Patternの正規の意味は§16–17が担当し、型付きの`EventFragment<T>`を使う。
 
-A quick-reference/example discrepancy is a documentation defect。
-A normative duplicate discrepancy is a specification defect。
-
----
-
----
+早見表や例の食い違いは、文書の不具合とする。規範の重複の食い違いは、仕様の不具合とする。
 
 ---

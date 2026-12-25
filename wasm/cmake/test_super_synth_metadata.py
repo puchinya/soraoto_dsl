@@ -21,7 +21,7 @@ PLUGIN_MODULE_SPEC.loader.exec_module(plugin_metadata)
 PRESETS = json.loads((WASM_ROOT / "plugins/dsp/super-synth/presets.json").read_text(encoding="utf-8"))
 
 sys.path.insert(0, str(WASM_ROOT / "cmake"))
-import super_synth_revision6  # noqa: E402
+import super_synth_grand_piano  # noqa: E402
 
 
 class DescriptorTests(unittest.TestCase):
@@ -33,30 +33,30 @@ class DescriptorTests(unittest.TestCase):
         self.assertNotIn("supports_program_data", descriptor["program_lists"][0])
 
 
-class GrandRevision6Tests(unittest.TestCase):
-    PATH = WASM_ROOT / "plugins/dsp/super-synth/grand-revision6.json"
+class GrandPianoDataTests(unittest.TestCase):
+    PATH = WASM_ROOT / "plugins/dsp/super-synth/grand-piano.json"
 
     def setUp(self):
         self.data = json.loads(self.PATH.read_text(encoding="utf-8"))
 
     def test_product_data_generates_the_tracked_header(self):
-        header = super_synth_revision6.header(self.PATH)
-        self.assertEqual(header, super_synth_revision6.header(self.PATH))
-        self.assertEqual(header, (WASM_ROOT / "shared/generated/super-synth_grand_revision6.h").read_text(encoding="utf-8"))
+        header = super_synth_grand_piano.header(self.PATH)
+        self.assertEqual(header, super_synth_grand_piano.header(self.PATH))
+        self.assertEqual(header, (WASM_ROOT / "shared/generated/super-synth_grand_piano.h").read_text(encoding="utf-8"))
 
     def test_every_field_is_required_and_unknown_fields_are_rejected(self):
-        for section, fields in super_synth_revision6.SCHEMA.items():
+        for section, fields in super_synth_grand_piano.SCHEMA.items():
             for field in fields:
                 broken = copy.deepcopy(self.data)
                 del broken[section][field]
                 with self.subTest(field=f"{section}.{field}"), self.assertRaises(ValueError):
-                    super_synth_revision6.validate(broken)
+                    super_synth_grand_piano.validate(broken)
         self.data["string"]["extra"] = 1
         with self.assertRaises(ValueError):
-            super_synth_revision6.validate(self.data)
+            super_synth_grand_piano.validate(self.data)
 
     def test_bad_values_are_rejected(self):
-        cases = [("revision", 5), ("hammer.mass_kg", [0, 1, 1, 1, 1, 1]), ("hammer.loss", [.1, .1, .1, .1, .1, float("nan")]), ("hammer.loss", [.1, .1, .1, .1, .1, True]),
+        cases = [("kind", "other"), ("hammer.mass_kg", [0, 1, 1, 1, 1, 1]), ("hammer.loss", [.1, .1, .1, .1, .1, float("nan")]), ("hammer.loss", [.1, .1, .1, .1, .1, True]),
                  ("string.length_m", [1]), ("string.length_key", [21, 21, 52, 60, 73, 91, 108]), ("board.q", [1] * 23)]
         for path, value in cases:
             broken = copy.deepcopy(self.data)
@@ -64,7 +64,7 @@ class GrandRevision6Tests(unittest.TestCase):
             target = broken[parents[0]] if parents else broken
             target[name] = value
             with self.subTest(path=path, value=value), self.assertRaises(ValueError):
-                super_synth_revision6.validate(broken)
+                super_synth_grand_piano.validate(broken)
 
 
 class MetadataGeneratorCompatibilityTests(unittest.TestCase):

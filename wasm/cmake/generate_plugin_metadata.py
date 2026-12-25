@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
-import super_synth_revision6
+import super_synth_grand_piano
 import json
 import math
 import struct
@@ -248,8 +248,8 @@ def main() -> None:
         write_if_changed(generated_dir / f"{plugin}_descriptor.cbor", encoded)
         write_if_changed(generated_dir / f"{plugin}_descriptor.h", header.encode("utf-8"))
         if plugin == "super-synth":
-            revision6_header = super_synth_revision6.header(WASM_ROOT / "plugins" / "dsp" / "super-synth" / "grand-revision6.json")
-            write_if_changed(WASM_ROOT / "shared" / "generated" / "super-synth_grand_revision6.h", revision6_header.encode("utf-8"))
+            grand_piano_header = super_synth_grand_piano.header(WASM_ROOT / "plugins" / "dsp" / "super-synth" / "grand-piano.json")
+            write_if_changed(WASM_ROOT / "shared" / "generated" / "super-synth_grand_piano.h", grand_piano_header.encode("utf-8"))
         print(f"{group}/{plugin}: {len(descriptor.get('parameters', []))} parameters, {len(encoded)} descriptor bytes")
 
 

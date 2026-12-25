@@ -1,54 +1,37 @@
-# SuperSynth Engine Models Specification
+# SuperSynth 音源モデル仕様
 
-- Product: SuperSynth
-- Product version: 9.0.0
-- Authority: Normative companion to [`super-synth-spec.md`](super-synth-spec.md)
-- Review state: Proposed for Issue [#7](https://github.com/puchinya/soraoto_dsl/issues/7); approval pending
+- 製品: SuperSynth
+- 位置づけ: [`super-synth-spec.md`](super-synth-spec.md)に付随する規範
 
-## 1. Purpose and source of truth
+## 1. 目的と正となるソース
 
-This document defines the product-level role of each supported SuperSynth source model. It does not
-change the shared Plugin ABI, define new parameters, or duplicate all 157 parameter declarations.
-`interface.soraoto` owns the enum and parameter schema; `src/plugin.c` is the implementation. The
-companion design at
-[`../../../../design/plugins/dsp/super-synth/super-synth-engine-models-design.md`](../../../../design/plugins/dsp/super-synth/super-synth-engine-models-design.md)
-describes current renderer ownership and dispatch.
+SuperSynthの各音源モデルの製品としての役割を定める。共通のPlugin ABIを変えず、新しいパラメータを定めず、157個のパラメータの宣言を写さない。列挙値とパラメータの構成は`interface.soraoto`が定め、実装は`src/plugin.c`にある。レンダラーの担当と呼び分けは[設計](../../../../design/plugins/dsp/super-synth/super-synth-engine-models-design.md)に書く。
 
-## 2. Stable model catalog
+## 2. モデルの一覧
 
-The public `EngineModel` enum order and values are:
+公開する`EngineModel`の順序と値は次のとおり。
 
-| Runtime value | Model | Product behavior |
+| 実行時の値 | モデル | 動作 |
 |---:|---|---|
-| 0 | `wavetable` | General-purpose procedural wavetable synthesis. The shared source provides band-limited frame-morphing wavetables, dual oscillators, unison, sub, and colored noise. |
-| 1 | `pluck` | Plucked-string synthesis using a delay-line waveguide, body resonances, and a sympathetic component. |
-| 2 | `piano` | Lighter modal struck-piano synthesis with felt contact, detuned string modes, stretched partials, and broad soundboard modes. Used by `soft_piano`. |
-| 3 | `tine` | Struck tine/electric-key synthesis with resonant partials, pickup response/drive, and bell/body resonances. |
-| 4 | `bowed` | Bow-friction-driven string synthesis with position-weighted partials, body modes, and sympathetic response. |
-| 5 | `flute` | Breath/jet-noise excitation selected by air-column/bore partials, with a body resonance. |
-| 6 | `reed` | Pressure-driven reed airflow coupled to a conical bore and body resonance. |
-| 7 | `brass` | Pressure-driven lip excitation coupled to mouthpiece and bore resonances, with a body component. |
-| 8 | `vocal` | Glottal excitation shaped by moving vowel formants with nasal and chest components. |
-| 9 | `concert_grand` | Full acoustic-grand physical model with felt hammer contact, 88 key-owned modal strings, one shared bridge and soundboard, and keyboard stereo behavior. See §5 of the companion product spec. |
+| 0 | `wavetable` | 汎用の計算式による波形表。帯域制限したフレーム間モーフィング、2系統のオシレーター、ユニゾン、サブ、色付きノイズ |
+| 1 | `pluck` | 遅延線のウェーブガイドによる撥弦。胴の共鳴と共鳴弦の成分 |
+| 2 | `piano` | 軽量なモーダル打弦ピアノ。フェルトの接触、わずかにずれた弦のモード、伸びた部分音、幅の広い響板のモード。`soft_piano`が使う |
+| 3 | `tine` | 打たれるタインの電気鍵盤。共鳴する部分音、ピックアップの応答と歪み、ベルと胴の共鳴 |
+| 4 | `bowed` | 弓の摩擦で駆動する弦。弓の位置で重み付けした部分音、胴のモード、共鳴弦の応答 |
+| 5 | `flute` | 息の噴流の雑音を気柱と管の部分音で選び、胴の共鳴を加える |
+| 6 | `reed` | 圧力で駆動するリードの気流を、円錐管と胴の共鳴に結合 |
+| 7 | `brass` | 圧力で駆動する唇の振動を、マウスピースと管の共鳴に結合し、胴の成分を加える |
+| 8 | `vocal` | 声門の音源を、動く母音のフォルマントで形作り、鼻腔と胸の成分を加える |
+| 9 | `concert_grand` | グランドピアノの完全な物理モデル。フェルトハンマーの接触、鍵が持つモーダル弦88鍵分、共有の駒と響板1組、鍵盤に沿った左右の広がり。製品仕様の§5を参照 |
 
-Numeric values match `EngineModel` enum order in `interface.soraoto`; they are public compatibility
-data, not an invitation to reorder the render branches. Model-specific existing controls remain
-defined by the interface and current presets.
+値は`interface.soraoto`の`EngineModel`の順序と一致し、公開のデータである。モデル固有の操作は、インターフェースとプリセットが定める。
 
-## 3. Product-level invariants
+## 3. 製品として守ること
 
-- Each enum value remains selectable through the existing `engine_model` parameter; the V9 task
-  changes no model enum value or parameter identity.
-- The ordinary Web Player piano route selects `concert_grand`. An explicitly selected `soft_piano`
-  preset retains `piano`.
-- Model descriptions state the source family and major audible/resonant components. They do not
-  promise a sampled instrument, exact acoustic instrument emulation, or sample-identical output.
-- Piano calibration modifies only the V9 `concert_grand` behavior covered by the product spec.
-  Unrelated model behavior and presets are preserved.
-- Changes to another model's role, exposed value, or compatibility require product-spec and design
-  review before implementation.
+- どの列挙値も`engine_model`パラメータで選べる。
+- Web Playerの通常のピアノの指定は`concert_grand`を選ぶ。`soft_piano`を明示したプリセットは`piano`を使う。
+- 説明は、音源の種類と主な音響成分を示す。録音した楽器、実際の楽器の正確な再現、同じ波形の出力は約束しない。
+- ピアノの調整で変えるのは、製品仕様が定める`concert_grand`の動作だけとする。ほかのモデルとプリセットは変えない。
+- ほかのモデルの役割や公開する値を変えるときは、実装の前に、製品仕様と設計のレビューを行う。
 
-For engine 9, the effective timing of unison, stiffness/inharmonicity, hammer, and shared soundboard
-size parameters is the note-prepared policy in §5 of the companion product specification. This
-model-specific timing does not change shared parameter delivery or automation behavior for engine 2
-or any other model.
+`concert_grand`では、ユニゾン、硬さと非調和性、ハンマー、共有の響板の大きさは、[グランドピアノ仕様](grand-piano-spec.md)が定める時期に効く。このモデル固有の時期は、`piano`などほかのモデルへのパラメータの届き方やオートメーションの動作を変えない。

@@ -1,18 +1,11 @@
-# Plugin product specifications
+# プラグインの製品仕様
 
-This directory contains normative product contracts for individual repository plugins.
-These documents define product behavior and compatibility requirements for their plugin, while
-the shared soraotoDSL specification remains authoritative for the portable Plugin model and ABI.
+リポジトリ内の個々のプラグインの動作を定める規範仕様を置く。移植可能なPluginのモデルとABIは、共通のsoraotoDSL仕様が定める。最新版だけを置き、版はcrateの`version`で管理する。
 
-| Plugin | Product contract |
+| 対象 | 仕様 |
 |---|---|
-| SuperSynth product contract | [`dsp/super-synth/super-synth-spec.md`](dsp/super-synth/super-synth-spec.md) |
-| SuperSynth engine models | [`dsp/super-synth/super-synth-engine-models-spec.md`](dsp/super-synth/super-synth-engine-models-spec.md) |
-| Issue #7 contact-loss experiment successor | [`dsp/super-synth/physical-contact-loss-v1-experiment-02-amendment.md`](dsp/super-synth/physical-contact-loss-v1-experiment-02-amendment.md) |
-| Issue #7 physical model revision v2 | [`dsp/super-synth/physical-model-revision-v2-amendment.md`](dsp/super-synth/physical-model-revision-v2-amendment.md) |
-| Issue #7 physical model revision v3 | [`dsp/super-synth/physical-model-v3-amendment.md`](dsp/super-synth/physical-model-v3-amendment.md) |
-| Issue #7 physical bridge termination revision v1 | [`dsp/super-synth/physical-bridge-termination-v1-amendment.md`](dsp/super-synth/physical-bridge-termination-v1-amendment.md) |
+| SuperSynth | [`dsp/super-synth/super-synth-spec.md`](dsp/super-synth/super-synth-spec.md) |
+| SuperSynthの音源モデル | [`dsp/super-synth/super-synth-engine-models-spec.md`](dsp/super-synth/super-synth-engine-models-spec.md) |
+| SuperSynthのグランドピアノ | [`dsp/super-synth/grand-piano-spec.md`](dsp/super-synth/grand-piano-spec.md) |
 
-Architecture belongs in [`../../design/README.md`](../../design/README.md); current progress and
-verification belong in [`../../status/README.md`](../../status/README.md). Neither may override a
-product specification or the shared DSL contract.
+設計は[`../../design/README.md`](../../design/README.md)、進捗と検証は[`../../status/README.md`](../../status/README.md)に置く。どちらも、製品仕様と共通のDSL仕様に優先しない。

@@ -1,57 +1,58 @@
-# Lifecycle and quality design
+# ライフサイクルと品質の設計
 
-## DSL source reload ordering
+## DSLソースの読み直しの順序
 
-Replacing the current compiled runtime from DSL source follows this order:
+DSLのソースから実行環境を入れ替えるときは、次の順に行う。
 
-1. stop transport scheduling/timers;
-2. dispose scheduled WebAudio fallback voices;
-3. request and await active graph / AudioWorklet Plugin disposal;
-4. release per-context instrument caches;
-5. close the old `AudioContext`;
-6. fetch/compile/build the replacement project.
+1. トランスポートのスケジュールとタイマーを止める。
+2. 予定したWebAudioの代替の発音を破棄する。
+3. 動作中のグラフとAudioWorkletのPluginの破棄を求め、終わるのを待つ。
+4. コンテキストごとの楽器のキャッシュを解放する。
+5. 古い`AudioContext`を閉じる。
+6. 新しいプロジェクトをfetch、コンパイル、構築する。
 
-The new graph must not become active while disposal of the prior graph is still pending.
+前のグラフの破棄が終わる前に、新しいグラフを有効にしてはならない。
 
-## Stop ordering
+## Stopの順序
 
-Stop invalidates the current play serial/session, clears scheduler queues, disposes fallback voices,
-and waits for graph disposal. Natural playback completion uses the same cleanup ownership model.
+Stopは、現在の再生番号とセッションを無効にし、スケジューラーの待ち行列を消し、代替の発音を破棄し、グラフの破棄を待つ。曲の自然な終わりも、同じ担当の分け方で片付ける。
 
-## Failure cleanup
+## 失敗時の後片付け
 
-Initialization and reset failures must release temporary Plugin allocations and pending promises.
-Plugin init failure must not leave a live Worklet node counted as active.
+初期化やresetが失敗したら、Pluginの一時的なメモリと、待っているpromiseを解放する。Pluginの初期化に失敗したWorkletノードを、動作中として数えない。
 
-## Verification layers
+## 検証の層
 
-### Web Player unit/regression suite
+### Web Playerの単体試験と退行試験
 
-From `web-player/`:
+`web-player/`で実行する。
 
 ```bash
 npm test
 ```
 
-The test runner executes every `tests/*.test.js` and `tests/*.test.cjs` file and requires a built
-SuperSynth WASM module.
+`tests/*.test.js`と`tests/*.test.cjs`をすべて実行する。ビルド済みのSuperSynthのWASMが必要である。
 
-### WASM Plugin suite
+### WASM Pluginの試験
 
-From repository root:
+リポジトリの最上位で実行する。
 
 ```bash
 cmake -S wasm -B build/wasm -DCMAKE_TOOLCHAIN_FILE="$PWD/wasm/cmake/wasm32-clang.cmake"
+```
+
+```bash
 cmake --build build/wasm
+```
+
+```bash
 ctest --test-dir build/wasm --output-on-failure
 ```
 
-### Browser-only evidence
+### ブラウザでしか得られない証拠
 
-Browser load/play/stop stress and mobile interaction checks require a real browser environment.
-Node/CMake success must not be reported as proof of browser interaction or audible quality.
+読み込み、再生、停止の負荷試験と、モバイルの操作の確認には、実際のブラウザが必要である。NodeやCMakeの成功を、ブラウザでの操作や音質の証拠として報告しない。
 
-### Audio quality
+### 音質
 
-Audio-quality regressions are executable evidence tied to the bundled Plugin implementation.
-Numeric thresholds belong in tests, not duplicated in design prose.
+音質の退行試験は、同梱のPluginの実装に結び付いた、実行できる証拠である。数値の閾値は試験に置き、設計の文章に写さない。
