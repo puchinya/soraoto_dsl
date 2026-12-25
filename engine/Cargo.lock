@@ -75,6 +75,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soraoto-drum-machine"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
 name = "soraoto-dsp"
 version = "0.1.0"
 

@@ -1,0 +1,19 @@
+[package]
+name = "soraoto-drum-machine"
+workspace = "../../../../../engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+soraoto-dsp = { path = "../../../../../engine/crates/soraoto-dsp" }
+soraoto-plugin-sdk = { path = "../../../../../engine/crates/soraoto-plugin-sdk" }
+
+[dev-dependencies]
+soraoto-plugin-sdk = { path = "../../../../../engine/crates/soraoto-plugin-sdk", features = ["testing"] }
+
+[build-dependencies]
+soraoto-plugin-build = { path = "../../../../../engine/crates/soraoto-plugin-build" }

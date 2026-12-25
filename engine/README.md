@@ -13,6 +13,7 @@
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |
 | `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
 | `host/` | ブラウザとNode用のJS。モジュールの読み込み、プラグインの作成、Workerの起動 |
+| `../wasm/plugins/dsp/drum-machine/rust/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
 | `examples/tone`、`examples/echo` | 最小の音源とエフェクト |
 | `examples/faults` | 指定したABIの規則を1つ破る、検査スクリプトの試験用プラグイン |
 | `gate/` | [段階0の検証](gate/README.md) |

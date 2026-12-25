@@ -48,7 +48,8 @@ engine/                         web-playerに依存しない
       soraoto-fx-gain/  -channel-strip/  -sidechain/  -reverb/  -stereo-delay/  -master-limiter/
     soraoto-relay/              `isolated`モード用のメモリ間コピー(§6.4)
   host/                         ブラウザ用の薄いJS: engine-client / engine-worker / engine-sink
-wasm/plugins/dsp/               同梱音源(super-synth、drum-machine)。単独のWASMのまま、CからRustへ移す
+wasm/plugins/dsp/               同梱音源(super-synth、drum-machine)。単独のWASMのまま、CからRustへ移す。
+                                C版を消す段階6までは、Rust版を各フォルダの`rust/`に置く
 tools/soraoto-abi/              ABI適合検査。単体で写して使えるPythonスクリプト(§6.5)
 web-player/                     UI、コンパイラ、書き出し。engine/host の公開APIだけを使う
 ```
@@ -359,6 +360,19 @@ ChannelMixer、FeedbackDelay、形式の変換(仕様§65.2、§65.8〜65.10)は
 エフェクトを単独の`plugin.wasm`としても配るなら、crateにexportマクロを1行付けた薄いcrateを足せばよい。
 今は利用先がないため作らない。
 
+### 5.3 drum-machineの移植(段階4)
+
+9種類の音を、正弦波3本まで(金属音は1本につき部分音4つ)、帯域ノイズ、減衰の組み合わせとして1つの
+描画関数で計算する。部分音4つはSIMDの1回で計算する。パラメータとプリセットはC版と同じ。C版から変えた点:
+
+- **リム(37番)に音程がある。** C版は`920/g_sr`が整数の割り算で0になり、2つの正弦波が止まっていた。
+  Rust版は920 Hzと1780 Hzで鳴る。C版との比較からは外し、単体試験で確かめる。
+- resetで乱数を最初に戻す。先頭からの再生は毎回同じ音になる。
+- 音がすべて終わると休む。
+
+位相の刻みはC版と同じ順序で計算する。最後の1ビットの差でも、長いシンバルでは積もって位相がずれるためである。
+乱数は全発音で1つの列を共有するので、1サンプルごとに発音を順に計算する。
+
 ## 6. Plugin ABI 1.0(共有メモリ型)
 
 ### 6.1 位置づけ
@@ -557,6 +571,9 @@ SuperSynthは既定音色で、曲全体の測定ではない。
 段階3でRustへ移した標準エフェクトは、同じ単位で次のとおり(新エンジンの中で発音中に測定、カッコ内は同じ日に測ったC版):
 channel-strip 2.3(18.0)、reverb 2.9(17.1)、master-limiter 3.0(7.5)、stereo-delay 1.0(2.4)、
 sidechain 0.9(1.0)、gain 0.01(0.14)。C版のないものは、compressor 2.0、eq 4.7(8帯域すべて使用)、delay 1.4。
+
+段階4で移したdrum-machineは、1秒に16打のビートで12(35)、シンバル48音の同時発音で103(389)。
+無音のときは休む(C版は約12〜16)。カッコ内のC版は、試験用の呼び出しにかかる時間を含む。
 
 `isolated`の中継コピーは0.10µs。負荷のほぼすべてはDSP本体にあるため、**ゼロコピーの利得は速度より
 構造(どのWorkerでも処理できること)にある**。速度は次の順で狙う。
