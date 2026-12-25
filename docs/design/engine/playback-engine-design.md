@@ -40,6 +40,7 @@ engine/                         web-playerに依存しない
   crates/
     soraoto-plugin-abi/         ABI構造体、CBOR、arena(guitar_physのcrateを移設して拡張)
     soraoto-plugin-sdk/         Pluginトレイト、ライフサイクル、区間分割、exportマクロ
+    soraoto-plugin-build/       ビルド時の補助。descriptor.jsonからCBORとRustの表を作る
     soraoto-dsp/                SIMDの数学関数、フィルタ、遅延線、コンプレッサー
     soraoto-engine-core/        グラフ、スケジューラ、ミキサー(ネイティブでも試験可能)
     soraoto-engine-wasm/        export、atomics、メモリ管理
@@ -417,8 +418,8 @@ python3 soraoto_abi_check.py plugin.wasm --json report.json CI用
 - スクリプトは対象のABIの版と自身の改訂番号を持ち、出力に含める。使う側はコミットを固定して写す。
 - 複数Workerでの同時実行はPythonでは検査しない。エンジン側の試験(§11)で確かめる。
 
-このリポジトリのCTestも同じスクリプトを呼び、検査を二重に持たない。`wasm/test/plugin-abi.test.js`は
-削除する。スクリプト自体の試験として、各規則に違反する小さなWASMを用意し、検出できることを確かめる。
+`engine/test.mjs`が同じスクリプトを呼び、検査を二重に持たない。`wasm/test/plugin-abi.test.js`は、
+旧形式のCプラグインがなくなる段階6で削除する。スクリプト自体の試験として、各規則に違反する小さなWASMを用意し、検出できることを確かめる。
 
 ### 6.6 JSが動く場所
 
@@ -575,7 +576,7 @@ Cross-Origin-Embedder-Policy: require-corp
 | 共有メモリのエンジンから、私有メモリの実プラグインをJSなしで処理 | gain、エフェクト4個、super-synth、guitar_physで成立 |
 | 共有メモリ・位置独立のプラグイン実体を、1/2/4 Workerが交代で処理 | 5,000ブロック後の出力がビット単位で一致 |
 | 同じバイナリを`shared`と`isolated`の両方で実行 | 1,000ブロックの出力がビット単位で一致。`isolated`ではエンジン側の領域に変化なし |
-| 共有フラグを外した写しを通常のメモリで実行(§6.5) | Nodeで成立。Pythonの`wasmtime`では未確認(手元に未導入) |
+| 共有フラグを外した写しを通常のメモリで実行(§6.5) | Nodeで成立。Pythonの`wasmtime` 51でも成立(段階1) |
 | stable 1.100での共有メモリ+位置独立ビルド | 失敗(§7.1) |
 
 ### 段階0の結果(2026-12-25)
@@ -595,6 +596,20 @@ trapがエンジンのメモリに影響しない。WorkerのimportにJS関数�
 
 負荷の軽い6ノードの直列グラフでの結果であり、実際の曲の負荷で枯渇しないことは示していない。
 中継には、nightlyの機能`simd_ffi`(v128を関数の引数で渡す)も必要だった。
+
+### 段階1の結果(2026-12-25)
+
+`node engine/test.mjs`が全項目合格。見本プラグイン2個(音源、エフェクト)が適合検査に合格し、
+検査側の試験では、用意した違反をすべて検出した。動的な違反は18種類、残りは静的な違反。
+
+実装で分かり、仕様§23.1.1に加えたこと:
+
+- 静的データには関数表の番号が書き込まれるため、同じメモリを使う全Workerで`__table_base`を同じにする。
+- リンカーの初期化コードは、静的データの末尾の目印で1回だけ動く。領域を先に0で埋め、最初の実体化を
+  1つ済ませてから、ほかのWorkerで実体化する。
+
+まだ含まないもの: `soraoto-dsp`のフィルタとコンプレッサー(移植する段階3で加える)、`f64`、in-place処理、
+変調バッファ、asset。仕様は共有メモリ型になったが、今のCプラグインとweb-playerは段階6まで旧形式で動く。
 
 ## 14. 決定事項
 

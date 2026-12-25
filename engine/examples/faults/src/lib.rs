@@ -50,6 +50,7 @@ impl Plugin for Faults {
                         3 => input.add(i).write_volatile(0.0),
                         4 => outputs[c].as_mut_ptr().add(frames + 64).write_volatile(1.0),
                         5 => core::arch::wasm32::unreachable(),
+                        8 => loop {},
                         _ => {}
                     }
                 }

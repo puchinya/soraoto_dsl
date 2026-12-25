@@ -9,6 +9,8 @@ This directory contains the normative soraotoDSL specification and the repositor
 | Plugin product behavior and architecture | [`specs/plugins/README.md`](specs/plugins/README.md) and [`design/README.md`](design/README.md) |
 | Current implementation progress and verification status | [`status/README.md`](status/README.md) |
 | Web Player run/build instructions | [`../web-player/README.md`](../web-player/README.md) |
+| Playback engine build and test instructions | [`../engine/README.md`](../engine/README.md) |
+| Plugin ABI conformance checker | [`../tools/soraoto-abi/README.md`](../tools/soraoto-abi/README.md) |
 | Web Player product-specific behavior | [`../web-player/docs/specs/README.md`](../web-player/docs/specs/README.md) |
 | Web Player internal architecture | [`../web-player/docs/design/README.md`](../web-player/docs/design/README.md) |
 
