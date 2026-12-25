@@ -1,4 +1,6 @@
+// Drowned ruins in A minor: glass plucks with long echoes, a distant choir, bells and a slow pulse far below.
 import component StereoDelay from "std:components/stereo-delay"
+import component Sidechain from "std:components/sidechain"
 import plugin SuperSynth from "../wasm/plugins/dsp/super-synth/plugin.wasm"
 
 project {
@@ -11,406 +13,813 @@ project {
   structure {
     Intro { bars: 4 }
     A { bars: 8 }
-    B { bars: 4 }
+    B { bars: 8 }
     Hook { bars: 8 }
     Break { bars: 4 }
-    Final { bars: 8 }
+    Final { bars: 12 }
+    Outro { bars: 4 }
   }
 
   chords Harmony {
     Intro {
-      Am7,
-      Fmaj7,
-      Cmaj7,
-      G,
+      Am ,
+      Am ,
+      Fmaj7 ,
+      Fmaj7 ,
     }
     A {
-      Am7,
-      Fmaj7,
-      Cmaj7,
-      G,
-      Am7,
-      Fmaj7,
-      Cmaj7,
-      G,
+      Am ,
+      Am ,
+      Fmaj7 ,
+      Fmaj7 ,
+      Dm7 ,
+      Dm7 ,
+      Esus4 ,
+      E ,
     }
     B {
-      Dm7,
-      Em7,
-      Fmaj7,
-      G,
+      Am ,
+      A#maj7 ,
+      Am ,
+      A#maj7 ,
+      Fmaj7 ,
+      G ,
+      Dm7 ,
+      E ,
     }
     Hook {
-      Fmaj7,
-      G,
-      Am7,
-      Em7,
-      Fmaj7,
-      G,
-      Am7,
-      Em7,
+      Fmaj7 ,
+      G ,
+      Em7 ,
+      Am ,
+      Dm7 ,
+      Am ,
+      A#maj7 ,
+      E ,
     }
     Break {
-      Dm7,
-      Fmaj7,
-      Am7,
-      G,
+      Am ,
+      A#maj7 ,
+      Am ,
+      A#maj7 ,
     }
     Final {
-      Fmaj7,
-      G,
-      Am7,
-      Em7,
-      Fmaj7,
-      G,
-      Am7,
-      Em7,
+      Fmaj7 ,
+      G ,
+      Em7 ,
+      Am ,
+      Dm7 ,
+      Am ,
+      A#maj7 ,
+      E ,
+      Fmaj7 ,
+      G ,
+      Am ,
+      Am ,
+    }
+    Outro {
+      Fmaj7 ,
+      A#maj7 ,
+      Am ,
+      Am ,
     }
   }
 
   track Lead {
-    instrument {
-      SuperSynth {
-        preset: digital_bell
-      }
-    }
-    gain: -10db
+    instrument { SuperSynth {
+      preset: glass_pluck
+      amp_release: 1.2
+    } }
+    gain: 6.8db
     Intro {
       notes {
-        @16:
-        !mp:
-        c4 ~ ~ ~ _ _ g4 ~ ~ _ _ _ _ _ _ _ ,
-        _ _ d4 ~ ~ _ _ c4 ~ _ _ c4 ~ ~ _ _ ,
-        g4 ~ ~ _ _ f4 ~ _ _ b4 ~ ~ ~ _ _ _ ,
-        _ f4 ~ ~ _ _ e4 ~ ~ _ _ d4 ~ _ _ _ ,
+        @8: !mp:
+        _ _ _ _ _ _ e5 ~ ,
+        a5 ~ ~ ~ _ _ e5 ~ ,
+        g5 ~ ~ ~ _ _ c5 ~ ,
+        e5 ~ ~ ~ _ _ _ _ ,
       }
     }
     A {
       notes {
-        @16:
-        !mp:
-        c5 ~ ~ ~ _ _ b4 ~ ~ _ _ e5 ~ ~ ~ _ ,
-        _ _ b4 ~ ~ _ _ g4 ~ _ _ d5 ~ ~ _ f5 ,
-        g5 ~ ~ _ _ d5 ~ _ _ a4 ~ ~ ~ _ c5 ~ ,
-        _ d5 ~ ~ _ _ a4 ~ ~ _ _ d5 ~ _ g4 ~ ,
-        e4 ~ ~ ~ _ _ d4 ~ ~ _ _ a4 ~ ~ ~ _ ,
-        _ _ d5 ~ ~ _ _ c5 ~ _ _ f5 ~ ~ _ c5 ,
-        b4 ~ ~ _ _ f5 ~ _ _ e5 ~ ~ ~ _ g5 ~ ,
-        _ f4 ~ ~ _ _ e4 ~ ~ _ _ b3 ~ _ d4 ~ ,
+        @8: !mf:
+        _ e5 ~ c5 ~ b4 c5 ~ ,
+        a4 ~ ~ ~ _ _ e4 a4 ,
+        c5 ~ ~ b4 ~ ~ g4 ~ ,
+        e4 ~ ~ ~ _ _ _ _ ,
+        _ f5 ~ d5 ~ c5 d5 ~ ,
+        a4 ~ ~ ~ _ _ f4 a4 ,
+        b4 ~ ~ ~ ~ ~ a4 ~ ,
+        g#4 ~ ~ ~ ~ ~ _ _ ,
       }
     }
     B {
       notes {
-        @16:
-        !mf:
-        f5 ~ ~ ~ _ _ b4 ~ ~ _ _ a4 ~ ~ ~ _ ,
-        _ _ b4 ~ ~ _ _ a#4 ~ _ _ d#5 ~ ~ _ g5 ,
-        a5 ~ ~ _ _ d5 ~ _ _ a4 ~ ~ ~ _ e5 ~ ,
-        _ d5 ~ ~ _ _ a4 ~ ~ _ _ c#5 ~ _ b4 ~ ,
+        @8: !mf:
+        _ e5 ~ a5 ~ g5 e5 ~ ,
+        d5 ~ ~ f5 ~ ~ a5 ~ ,
+        _ e5 ~ c6 ~ b5 a5 ~ ,
+        d5 ~ ~ f5 ~ ~ a#4 ~ ,
+        c5 ~ e5 ~ a5 ~ ~ ~ ,
+        b5 ~ ~ g5 ~ ~ d5 ~ ,
+        f5 ~ ~ e5 d5 ~ a4 ~ ,
+        g#4 ~ ~ b4 ~ ~ e5 ~ ,
       }
     }
     Hook {
       notes {
-        @16:
-        !f:
-        c6 ~ ~ ~ _ _ d5 ~ ~ _ _ f5 ~ ~ ~ _ ,
-        _ _ d6 ~ ~ _ _ f#5 ~ _ _ c#6 ~ ~ _ b5 ,
-        g6 ~ ~ _ _ f6 ~ _ _ e6 ~ ~ ~ _ e6 ~ ,
-        _ f6 ~ ~ _ _ e6 ~ ~ _ _ d#6 ~ _ b5 ~ ,
-        a5 ~ ~ ~ _ _ b4 ~ ~ _ _ c5 ~ ~ ~ _ ,
-        _ _ b5 ~ ~ _ _ c#6 ~ _ _ f#5 ~ ~ _ d5 ,
-        e6 ~ ~ _ _ d6 ~ _ _ a5 ~ ~ ~ _ a5 ~ ,
-        _ d6 ~ ~ _ _ a5 ~ ~ _ _ f#5 ~ _ e5 ~ ,
+        @8: !f:
+        c6 ~ ~ a5 ~ ~ e5 ~ ,
+        d5 ~ ~ ~ b5 ~ g5 ~ ,
+        b5 ~ ~ g5 ~ ~ e5 ~ ,
+        c5 ~ ~ ~ e5 ~ a5 ~ ,
+        a5 ~ ~ f5 ~ ~ d5 ~ ,
+        c5 ~ ~ ~ e5 ~ a4 ~ ,
+        a5 ~ ~ f5 ~ ~ d5 ~ ,
+        b4 ~ ~ ~ e5 ~ g#5 ~ ,
       }
     }
     Break {
       notes {
-        @16:
-        !mp:
-        d4 ~ ~ ~ _ _ a4 ~ ~ _ _ _ _ _ _ _ ,
-        _ _ d5 ~ ~ _ _ c5 ~ _ _ c5 ~ ~ _ _ ,
-        a4 ~ ~ _ _ f4 ~ _ _ c5 ~ ~ ~ _ _ _ ,
-        _ f4 ~ ~ _ _ e4 ~ ~ _ _ d4 ~ _ _ _ ,
+        @8: !mp:
+        _ _ a4 ~ e5 ~ ~ ~ ,
+        _ _ a#4 ~ f5 ~ ~ ~ ,
+        _ _ a4 ~ e5 ~ c5 ~ ,
+        d5 ~ ~ ~ ~ ~ _ _ ,
       }
     }
     Final {
       notes {
-        @16:
-        !ff:
-        c6 ~ ~ ~ _ _ b5 ~ ~ _ _ d#6 ~ ~ ~ a5 ,
-        _ _ b5 ~ ~ _ _ f#6 ~ _ _ a#5 ~ ~ _ d5 ,
-        e6 ~ ~ _ _ d6 ~ _ _ a5 ~ ~ ~ _ d6 a5 ,
-        _ d6 ~ ~ _ _ a5 ~ ~ _ _ f#5 ~ _ c5 b4 ,
-        e6 ~ ~ ~ _ _ d6 ~ ~ _ _ g#5 ~ ~ ~ c6 ,
-        _ _ d6 ~ ~ _ _ f#5 ~ _ _ c#6 ~ ~ _ b5 ,
-        g6 ~ ~ _ _ f6 ~ _ _ e6 ~ ~ ~ _ b5 e6 ,
-        _ f6 ~ ~ _ _ e6 ~ ~ _ _ d#6 ~ _ g6 g6 ,
+        @16: !f:
+        c6 ~ ~ ~ b5 c6 a5 ~ ~ ~ ~ ~ e5 ~ ~ ~ ,
+        d5 ~ ~ ~ g5 ~ ~ ~ b5 ~ ~ ~ g5 ~ ~ ~ ,
+        b5 ~ ~ ~ a5 b5 g5 ~ ~ ~ ~ ~ e5 ~ ~ ~ ,
+        c5 ~ ~ ~ e5 ~ ~ ~ a5 ~ ~ ~ c6 ~ ~ ~ ,
+        a5 ~ ~ ~ g5 a5 f5 ~ ~ ~ ~ ~ d5 ~ ~ ~ ,
+        c5 ~ ~ ~ e5 ~ ~ ~ a5 ~ ~ ~ e5 ~ ~ ~ ,
+        a5 ~ ~ ~ g5 a5 f5 ~ ~ ~ ~ ~ d5 ~ ~ ~ ,
+        b4 ~ ~ ~ e5 ~ ~ ~ g#5 ~ ~ ~ b5 ~ ~ ~ ,
+        c6 ~ ~ ~ ~ ~ a5 ~ ~ ~ ~ ~ e5 ~ ~ ~ ,
+        d5 ~ ~ ~ ~ ~ b5 ~ ~ ~ ~ ~ g5 ~ ~ ~ ,
+        a5 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        ~ ~ ~ ~ ~ ~ ~ ~ _ _ _ _ _ _ _ _ ,
       }
     }
-  
+    Outro {
+      notes {
+        @8: !mp:
+        c6 ~ ~ a5 ~ ~ e5 ~ ,
+        d5 ~ ~ a#4 ~ ~ f5 ~ ,
+        e5 ~ ~ ~ ~ ~ ~ ~ ,
+        ~ ~ ~ ~ _ _ _ _ ,
+      }
+    }
     effects {
       ChannelStrip {
-        preset: lead
+        hpf_freq: 200hz
+        high_gain: 2db
       }
     }
-}
-
-  track Counter {
-    instrument {
-      SuperSynth {
-        preset: glass_pluck
-      }
-    }
-    gain: -17db
-    pan: 0.22
-    Intro {
+  }
+  track Voice {
+    instrument { SuperSynth {
+      preset: flute_air
+    } }
+    gain: -0.1db
+    pan: 0.15
+    Hook {
       notes {
-        @16:
-        !mp:
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ,
-        _ _ _ _ _ c6 ~ _ _ _ _ _ _ e6 ~ _ ,
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ,
-        _ _ _ _ _ b5 ~ _ _ _ _ _ _ d6 ~ _ ,
+        @8: !mp:
+        e5 ~ ~ ~ ~ ~ ~ ~ ,
+        g5 ~ ~ ~ ~ ~ ~ ~ ,
+        b5 ~ ~ ~ ~ ~ ~ ~ ,
+        a5 ~ ~ ~ ~ ~ ~ ~ ,
+        f5 ~ ~ ~ ~ ~ ~ ~ ,
+        e5 ~ ~ ~ ~ ~ ~ ~ ,
+        d5 ~ ~ ~ ~ ~ ~ ~ ,
+        b4 ~ ~ ~ ~ ~ ~ ~ ,
       }
     }
+    Final {
+      notes {
+        @8: !mf:
+        c6 ~ c6 a5 ~ ~ e5 ~ ,
+        d5 ~ g5 ~ b5 ~ g5 ~ ,
+        b5 ~ b5 g5 ~ ~ e5 ~ ,
+        c5 ~ e5 ~ a5 ~ c6 ~ ,
+        a5 ~ a5 f5 ~ ~ d5 ~ ,
+        c5 ~ e5 ~ a5 ~ e5 ~ ,
+        a5 ~ a5 f5 ~ ~ d5 ~ ,
+        b4 ~ e5 ~ g#5 ~ b5 ~ ,
+        c6 ~ ~ a5 ~ ~ e5 ~ ,
+        d5 ~ ~ b5 ~ ~ g5 ~ ,
+        a5 ~ ~ ~ ~ ~ ~ ~ ,
+        ~ ~ ~ ~ _ _ _ _ ,
+      }
+    }
+    B {
+      notes {
+        @8: !mp:
+        c5 ~ ~ ~ ~ ~ ~ ~ ,
+        d5 ~ ~ ~ ~ ~ ~ ~ ,
+        e5 ~ ~ ~ ~ ~ ~ ~ ,
+        d5 ~ ~ ~ ~ ~ ~ ~ ,
+        c5 ~ ~ ~ ~ ~ ~ ~ ,
+        b4 ~ ~ ~ ~ ~ ~ ~ ,
+        a4 ~ ~ ~ ~ ~ ~ ~ ,
+        g#4 ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
+    effects {
+      ChannelStrip {
+        hpf_freq: 250hz
+      }
+    }
+  }
+  track Choir {
+    instrument { SuperSynth {
+      preset: choir_pad
+    } }
+    gain: -4.1db
     A {
       notes {
-        @16:
-        !mp:
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ,
-        _ _ _ _ _ c6 ~ _ _ _ _ _ _ e6 ~ _ ,
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ,
-        _ _ _ _ _ d6 ~ _ _ _ _ _ _ g6 ~ _ ,
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ,
-        _ _ _ _ _ c6 ~ _ _ _ _ _ _ e6 ~ _ ,
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ,
-        _ _ _ _ _ g6 ~ _ _ _ _ _ _ b5 ~ _ ,
+        @16: !p:
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [f3 a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [f3 a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [f3 a3 c4 d4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [f3 a3 c4 d4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 b3 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [g#3 b3 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
       }
     }
     B {
       notes {
-        @16:
-        !mf:
-        _ _ _ f6 ~ _ _ _ _ _ a6 ~ _ _ c6 ~ ,
-        _ _ _ b5 ~ _ _ _ _ _ d6 ~ _ _ e6 ~ ,
-        _ _ _ e6 ~ _ _ _ _ _ f6 ~ _ _ a6 ~ ,
-        _ _ _ b5 ~ _ _ _ _ _ d6 ~ _ _ g6 ~ ,
+        @16: !mp:
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 a#3 d4 f4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 a#3 d4 f4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4 f4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [g3 b3 d4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [f3 a3 c4 d4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [g#3 b3 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
       }
     }
     Hook {
       notes {
-        @16:
-        !f:
-        _ _ _ a6 ~ _ _ _ _ _ c7 ~ _ _ e6 ~ ,
-        _ _ _ g6 ~ _ _ _ _ _ b6 ~ _ _ d6 ~ ,
-        _ _ _ g6 ~ _ _ _ _ _ a6 ~ _ _ c7 ~ ,
-        _ _ _ e6 ~ _ _ _ _ _ g6 ~ _ _ b6 ~ ,
-        _ _ _ a6 ~ _ _ _ _ _ c7 ~ _ _ e6 ~ ,
-        _ _ _ b6 ~ _ _ _ _ _ d6 ~ _ _ g6 ~ ,
-        _ _ _ g6 ~ _ _ _ _ _ a6 ~ _ _ c7 ~ ,
-        _ _ _ e6 ~ _ _ _ _ _ g6 ~ _ _ b6 ~ ,
+        @16: !mf:
+        [f3 a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [g3 b3 d4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [g3 b3 d4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 d4 f4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 a#3 d4 f4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [g#3 b3 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
       }
     }
     Break {
       notes {
-        @16:
-        !mp:
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ,
-        _ _ _ _ _ c6 ~ _ _ _ _ _ _ e6 ~ _ ,
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ ,
-        _ _ _ _ _ b5 ~ _ _ _ _ _ _ d6 ~ _ ,
+        @16: !mp:
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 a#3 d4 f4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 a#3 d4 f4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
       }
     }
     Final {
       notes {
-        @16:
-        !ff:
-        _ _ _ a6 ~ _ _ _ _ _ c7 ~ _ _ e6 ~ ,
-        _ _ _ g6 ~ _ _ _ _ _ b6 ~ _ _ d6 ~ ,
-        _ _ _ g6 ~ _ _ _ _ _ a6 ~ _ _ c7 ~ ,
-        _ _ _ e6 ~ _ _ _ _ _ g6 ~ _ _ b6 ~ ,
-        _ _ _ a6 ~ _ _ _ _ _ c7 ~ _ _ e6 ~ ,
-        _ _ _ b6 ~ _ _ _ _ _ d6 ~ _ _ g6 ~ ,
-        _ _ _ g6 ~ _ _ _ _ _ a6 ~ _ _ c7 ~ ,
-        _ _ _ e6 ~ _ _ _ _ _ g6 ~ _ _ b6 ~ ,
+        @16: !f:
+        [f3 a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [g3 b3 d4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [g3 b3 d4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 d4 f4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 a#3 d4 f4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [g#3 b3 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [f3 a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [g3 b3 d4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
       }
     }
-  
+    Outro {
+      notes {
+        @16: !p:
+        [f3 a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 a#3 d4 f4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a3 c4 e4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
     effects {
       ChannelStrip {
-        preset: lead
+        hpf_freq: 160hz
+        width: 1.6
       }
     }
-}
-
+  }
   track Pad {
-    instrument {
-      SuperSynth {
-        preset: choir_pad
-        filter_cutoff: 3.0khz
+    instrument { SuperSynth {
+      preset: dark_pad
+    } }
+    gain: 5.3db
+    pan: -0.1
+    Intro {
+      notes {
+        @16: !mp:
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
       }
     }
-    gain: -17db
-    Harmony |> PadVoicing(range: c4..c6, voice_leading: smooth, voices: 4)
-    stereo {
-      width: 1.5
-      balance: 0
+    A {
+      notes {
+        @16: !mp:
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [b2 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [b2 e3 g#3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+      }
     }
-  
+    B {
+      notes {
+        @16: !mp:
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [d3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [d3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [b2 d3 g3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [b2 e3 g#3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
+    Hook {
+      notes {
+        @16: !mp:
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [b2 d3 g3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [b2 d3 g3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [d3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [b2 e3 g#3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
+    Break {
+      notes {
+        @16: !mp:
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [d3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [d3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
+    Final {
+      notes {
+        @16: !mp:
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [b2 d3 g3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [b2 d3 g3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [d3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [b2 e3 g#3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [b2 d3 g3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
+    Outro {
+      notes {
+        @16: !mp:
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [d3 f3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [c3 e3 a3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
     effects {
       ChannelStrip {
-        preset: pad
+        hpf_freq: 70hz
+        width: 1.5
       }
     }
-}
-
-  track Atmosphere {
-    instrument {
-      SuperSynth {
-        preset: dark_pad
-        filter_cutoff: 2.8khz
+  }
+  track Bells {
+    instrument { SuperSynth {
+      preset: digital_bell
+    } }
+    gain: 0.4db
+    pan: 0.4
+    Intro {
+      notes {
+        @4: !mp:
+        _ e6 _ _ ,
+        _ _ _ b5 ,
+        _ c6 _ _ ,
+        _ _ e6 _ ,
       }
     }
-    gain: -20db
-    Harmony |> PadVoicing(range: c4..c6, voice_leading: smooth, voices: 4)
-    stereo {
-      width: 1.7
-      balance: 0
+    B {
+      notes {
+        @4: !p:
+        a6 e5 c7 a5 ,
+        d6 a6 f6 a#6 ,
+        a6 e5 c7 a5 ,
+        d6 a6 f6 a#6 ,
+        e6 a6 f6 c7 ,
+        g6 d5 b6 g5 ,
+        d6 a6 f6 c7 ,
+        g#6 e5 b6 g#5 ,
+      }
     }
-  
+    Hook {
+      notes {
+        @8: !mp:
+        a5 e6 c6 f6 e6 a6 f6 c6 ,
+        b5 g6 d6 b4 g6 d5 b4 d6 ,
+        g5 d6 b5 e6 d6 g6 e6 b5 ,
+        c6 a6 e6 c5 a6 e5 c5 e6 ,
+        a5 d6 c6 f6 d6 a6 f6 c6 ,
+        c6 a6 e6 c5 a6 e5 c5 e6 ,
+        a5 d6 a#5 f6 d6 a6 f6 a#5 ,
+        b5 g#6 e6 b4 g#6 e5 b4 e6 ,
+      }
+    }
+    Final {
+      notes {
+        @8: !mp:
+        e6 a6 f6 c7 a6 e7 c7 f6 ,
+        d6 b6 g6 d5 b6 g5 d5 g6 ,
+        b5 e6 d6 g6 e6 b6 g6 d6 ,
+        e6 c7 a6 e5 c7 a5 e5 a6 ,
+        c6 f6 d6 a6 f6 c7 a6 d6 ,
+        e6 c7 a6 e5 c7 a5 e5 a6 ,
+        a#5 f6 d6 a6 f6 a#6 a6 d6 ,
+        e6 b6 g#6 e5 b6 g#5 e5 g#6 ,
+        c6 f6 e6 a6 f6 c7 a6 e6 ,
+        d6 b6 g6 d5 b6 g5 d5 g6 ,
+        e6 c7 a6 e5 c7 a5 e5 a6 ,
+        e6 c7 a6 e5 c7 a5 e5 a6 ,
+      }
+    }
+    Break {
+      notes {
+        @4: !p:
+        a6 e5 c7 a5 ,
+        d6 a6 f6 a#6 ,
+        a6 e5 c7 a5 ,
+        d6 a6 f6 a#6 ,
+      }
+    }
+    Outro {
+      notes {
+        @4: !p:
+        f6 c7 a6 e7 ,
+        d6 a6 f6 a#6 ,
+        a6 e5 c7 a5 ,
+        a6 e5 c7 a5 ,
+      }
+    }
     effects {
       ChannelStrip {
-        preset: pad
+        hpf_freq: 500hz
       }
     }
-}
+  }
+  track Piano {
+    instrument: piano
+    gain: 4.5db
+    pan: -0.3
+    A {
+      notes {
+        @16: !mp:
+        [a1 e3 a3 c4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [a1 e3 a3 c4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [f2 e3 a3 c4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [f2 e3 a3 c4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [d2 f3 a3 c4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [d2 f3 a3 c4] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [e2 e3 a3 b3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+        [e2 e3 g#3 b3] ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
+    Hook {
+      notes {
+        @8: !mp:
+        f3 c4 f4 e4 a4 f4 e4 c4 ,
+        b3 g4 d5 b4 g5 d5 b4 g4 ,
+        b3 e4 b4 g4 d5 b4 g4 e4 ,
+        a3 e4 c5 a4 e5 c5 a4 e4 ,
+        a3 d4 a4 f4 c5 a4 f4 d4 ,
+        a3 e4 c5 a4 e5 c5 a4 e4 ,
+        a3 d4 a4 f4 a#4 a4 f4 d4 ,
+        g#3 e4 b4 g#4 e5 b4 g#4 e4 ,
+      }
+    }
+    Final {
+      notes {
+        @8: !mf:
+        f3 c4 f4 e4 a4 f4 e4 c4 ,
+        b3 g4 d5 b4 g5 d5 b4 g4 ,
+        b3 e4 b4 g4 d5 b4 g4 e4 ,
+        a3 e4 c5 a4 e5 c5 a4 e4 ,
+        a3 d4 a4 f4 c5 a4 f4 d4 ,
+        a3 e4 c5 a4 e5 c5 a4 e4 ,
+        a3 d4 a4 f4 a#4 a4 f4 d4 ,
+        g#3 e4 b4 g#4 e5 b4 g#4 e4 ,
+        a3 e4 a4 f4 c5 a4 f4 e4 ,
+        b3 g4 d5 b4 g5 d5 b4 g4 ,
+        a3 e4 c5 a4 e5 c5 a4 e4 ,
+        a3 e4 c5 a4 e5 c5 a4 e4 ,
+      }
+    }
+    effects {
+      ChannelStrip {
+        hpf_freq: 60hz
+        lpf_freq: 7khz
+      }
+    }
+  }
+  track Bass {
+    instrument { SuperSynth {
+      preset: sub_bass
+    } }
+    gain: 3.9db
+    A {
+      notes {
+        @8: !mf:
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+        f1 ~ ~ ~ ~ ~ ~ ~ ,
+        f1 ~ ~ ~ ~ ~ ~ ~ ,
+        d2 ~ ~ ~ ~ ~ ~ ~ ,
+        d2 ~ ~ ~ ~ ~ ~ ~ ,
+        e1 ~ ~ ~ ~ ~ ~ ~ ,
+        e1 ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
+    B {
+      notes {
+        @8: !mf:
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+        a#1 ~ ~ ~ ~ ~ ~ ~ ,
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+        a#1 ~ ~ ~ ~ ~ ~ ~ ,
+        f1 ~ ~ ~ ~ ~ ~ ~ ,
+        g1 ~ ~ ~ ~ ~ ~ ~ ,
+        d2 ~ ~ ~ ~ ~ ~ ~ ,
+        e1 ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
+    Hook {
+      notes {
+        @8: !mf:
+        f1 ~ ~ ~ ~ ~ ~ ~ ,
+        g1 ~ ~ ~ ~ ~ ~ ~ ,
+        e1 ~ ~ ~ ~ ~ ~ ~ ,
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+        d2 ~ ~ ~ ~ ~ ~ ~ ,
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+        a#1 ~ ~ ~ ~ ~ ~ ~ ,
+        e1 ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
+    Break {
+      notes {
+        @8: !mf:
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+        a#1 ~ ~ ~ ~ ~ ~ ~ ,
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+        a#1 ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
+    Final {
+      notes {
+        @8: !mf:
+        f1 ~ ~ ~ ~ ~ ~ ~ ,
+        g1 ~ ~ ~ ~ ~ ~ ~ ,
+        e1 ~ ~ ~ ~ ~ ~ ~ ,
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+        d2 ~ ~ ~ ~ ~ ~ ~ ,
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+        a#1 ~ ~ ~ ~ ~ ~ ~ ,
+        e1 ~ ~ ~ ~ ~ ~ ~ ,
+        f1 ~ ~ ~ ~ ~ ~ ~ ,
+        g1 ~ ~ ~ ~ ~ ~ ~ ,
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+        a1 ~ ~ ~ ~ ~ ~ ~ ,
+      }
+    }
+    effects {
+      ChannelStrip {
+        hpf_freq: 28hz
+      }
+    }
+  }
+  track Kick {
+    instrument: drums_studio
+    gain: 12db
+    drums {
+      Hook {
+        @16:
+        Kick "x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x....."
+      }
+      Final {
+        @16:
+        Kick "x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x....................."
+      }
+      humanize {
+        timing: 1ms
+        velocity: 0.03
+        seed: 7
+      }
+    }
+    effects {
+      ChannelStrip {
+        hpf_freq: 30hz
+        low_freq: 65hz
+        low_gain: 2db
+        mid_freq: 380hz
+        mid_gain: -3db
+      }
+    }
+  }
+  track Drums {
+    instrument: drums_studio
+    gain: 5.2db
+    drums {
+      B {
+        @16:
+        LowTom "x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x....."
+        Rim "............g...............g...............g...............g...............g...............g...............g...............g..."
+      }
+      Hook {
+        @16:
+        Rim "....g.......x..g....g.......x..g....g.......x..g....g.......x..g....g.......x..g....g.......x..g....g.......x..g....g.......x..g"
+        FloorTom "x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x.....x.........x....."
+        Shaker "x...g...x...g...x...g...x...g...x...g...x...g...x...g...x...g...x...g...x...g...x...g...x...g...x...g...x...g...x...g...x...g..."
+        Crash "X..............................................................................................................................."
+      }
+      Break {
+        @16:
+        Rim "........g...............g...............g...............g......."
+      }
+      Final {
+        @16:
+        Ride "x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x.......x......................."
+        Rim "....g.......x..g....g.......x..g....g.......x..g....g.......x..g....g.......x..g....g.......x..g....g.......x..g....g.......x..g....g.......x..g....g.......x..g....g.......x..g................"
+        FloorTom "x..x......x.x...x..x......x.x...x..x......x.x...x..x......x.x...x..x......x.x...x..x......x.x...x..x......x.x...x..x......x.x...x..x......x.x...x..x......x.x...x..x......x.x..................."
+        Shaker "x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g.x.g................."
+        Crash "X...............................................................X...............................................................X...............................................x..............."
+      }
+      humanize {
+        timing: 6ms
+        velocity: 0.1
+        seed: 17
+      }
+    }
+    effects {
+      ChannelStrip {
+        hpf_freq: 90hz
+        comp_threshold: -16db
+        comp_ratio: 3
+        comp_attack: 15ms
+      }
+    }
+  }
 
-  bus Delay {
+  bus Echo {
     StereoDelay {
       time: 1/8d
-      feedback: 0.24
+      feedback: 0.45
       mix: 1.0
       mode: ping_pong
+      feedback_filter {
+        high_pass: 350hz
+        low_pass: 5khz
+      }
     }
-    gain: -4db
+    gain: 0db
   }
-  bus Space {
+  bus Room {
     Reverb {
       preset: hall
       mix: 1.0
+      decay: 4.8s
+      predelay: 45ms
     }
-    gain: -5db
+    gain: 0db
   }
-
 
   routing {
     Lead -> Master
-    Counter -> Master
+    Voice -> Master
+    Choir -> Master
     Pad -> Master
-    Atmosphere -> Master
-    Lead -> Delay { gain: -16db mode: post_fader }
-    Counter -> Delay { gain: -19db mode: post_fader }
-    Delay -> Master
-  
-    Lead -> Space { gain: -19db mode: post_fader }
-    Counter -> Space { gain: -17db mode: post_fader }
-    Pad -> Space { gain: -17db mode: post_fader }
-    Atmosphere -> Space { gain: -17db mode: post_fader }
-    Space -> Master
+    Bells -> Master
+    Piano -> Master
+    Bass -> Master
+    Kick -> Master
+    Drums -> Master
+    Echo -> Master
+    Room -> Master
+    Lead -> Room { gain: -6db mode: post_fader }
+    Lead -> Echo { gain: -9db mode: post_fader }
+    Voice -> Room { gain: -5db mode: post_fader }
+    Voice -> Echo { gain: -15db mode: post_fader }
+    Choir -> Room { gain: -5db mode: post_fader }
+    Pad -> Room { gain: -8db mode: post_fader }
+    Bells -> Room { gain: -5db mode: post_fader }
+    Bells -> Echo { gain: -10db mode: post_fader }
+    Piano -> Room { gain: -7db mode: post_fader }
+    Drums -> Room { gain: -6db mode: post_fader }
   }
-  // PRO_ARRANGEMENT_AUTOMATION_BEGIN
-  automation Lead.gain {
-    Intro: -11.7db
-    A: -10.9db
-    B: -10.2db
-    Hook: -9.4db
-    Break: -12.1db
-    Final: -9.0db
-  }
-
-  automation Counter.gain {
-    Intro: -20.1db
-    A: -19.3db
-    B: -17.4db
-    Hook: -16.6db
-    Break: -20.5db
-    Final: -16.2db
-  }
-
-  automation Pad.gain {
-    Intro: -18.6db
-    A: -17.8db
-    B: -17.1db
-    Hook: -16.3db
-    Break: -18.2db
-    Final: -15.9db
-  }
-
-  automation Atmosphere.gain {
-    Intro: -21.8db
-    A: -21.0db
-    B: -20.3db
-    Hook: -19.5db
-    Break: -21.4db
-    Final: -19.1db
-  }
-  // PRO_ARRANGEMENT_AUTOMATION_END
-
-
-
-
-  // PRIORITY_A_AUTOMATION_BEGIN
 
   automation Lead.instrument.filter_cutoff {
-    Intro: 4200hz
-    A: 5600hz
-    B: 7000hz
-    Hook: 9000hz
-    Break: 3800hz
-    Final: 10200hz
+    Intro: 2750hz
+    A: 3255hz
+    B: 4311hz
+    Hook: 6389hz
+    Break: 3643hz
+    Final: 8000hz
+    Outro: 2909hz
   }
-
-  automation Lead.stereo.width {
-    Intro: 0.82
-    A: 0.96
-    B: 1.04
-    Hook: 1.22
-    Break: 0.78
-    Final: 1.30
+  automation Lead.send.Echo {
+    Intro: -7.2db
+    A: -7.8db
+    B: -8.8db
+    Hook: -10.2db
+    Break: -8.2db
+    Final: -11db
+    Outro: -7.4db
   }
-
-  automation Lead.send.Space {
-    Intro: -23db
-    A: -21db
-    B: -19db
-    Hook: -17db
-    Break: -24db
-    Final: -16db
+  automation Choir.stereo.width {
+    Intro: 1.04
+    A: 1.18
+    B: 1.41
+    Hook: 1.72
+    Break: 1.27
+    Final: 1.9
+    Outro: 1.09
   }
-
-  automation Lead.effects.ChannelStrip.mid_gain {
-    Intro: 0.0
-    A: 0.4
-    B: 0.8
-    Hook: 1.2
-    Break: -0.6
-    Final: 1.5
+  automation Pad.instrument.filter_cutoff {
+    Intro: 533hz
+    A: 646hz
+    B: 890hz
+    Hook: 1393hz
+    Break: 734hz
+    Final: 1800hz
+    Outro: 568hz
   }
-
-  // PRIORITY_A_AUTOMATION_END
+  automation Choir.send.Room {
+    Intro: -3.2db
+    A: -3.8db
+    B: -4.8db
+    Hook: -6.2db
+    Break: -4.2db
+    Final: -7db
+    Outro: -3.4db
+  }
+  automation Piano.effects.ChannelStrip.high_gain {
+    Intro: -1.8db
+    A: -1.2db
+    B: -0.2db
+    Hook: 1.2db
+    Break: -0.8db
+    Final: 2db
+    Outro: -1.6db
+  }
+  automation Voice.send.Room {
+    Intro: -3.2db
+    A: -3.8db
+    B: -4.8db
+    Hook: -6.2db
+    Break: -4.2db
+    Final: -7db
+    Outro: -3.4db
+  }
 
   master {
     effects {
-      Compressor {
-        threshold: -14db
-        ratio: 2
-        attack: 10ms
-        release: 120ms
-      }
       Limiter {
         ceiling: -1db
+        input_gain: 1.5db
+        release: 90ms
       }
     }
-    gain: -1db
   }
 }

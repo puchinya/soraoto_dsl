@@ -6,7 +6,7 @@ global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
-const lab = fs.readFileSync(path.join(ROOT, 'public/songs/harmony-timeline-lab.soraoto'), 'utf8');
+const lab = fs.readFileSync(path.join(ROOT, 'tests/fixtures/harmony-timeline-lab.soraoto'), 'utf8');
 const ir = SoraotoCompiler.compile(lab);
 assert(SoraotoCompiler.version === 5, 'compiler version must be 5');
 assert(!ir.diagnostics.some(d => d.kind === 'error'), JSON.stringify(ir.diagnostics));
