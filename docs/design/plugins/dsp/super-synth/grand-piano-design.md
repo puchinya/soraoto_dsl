@@ -134,6 +134,8 @@ Bは、Rigaud、David、Daudet(JASA 133, 2013)の2本の漸近線による法則
 
 [Accurate-Salamander](https://www.ir.isas.jaxa.jp/~cyamauch/AccurateSalamander/index.ni.html)の作者は、MIDI 30(F#1)と48(C3)の録音が異常だと報告している。この2鍵の目標は、所有者の承認を得て、A1とA2の録音を3半音ずらして作った。そのため、この2鍵は元の録音から意図的に離れている。同プロジェクトのデータは使っていない。MIDI 108も録音の調律が外れているため、部分音の測定に使っていない。
 
+データを録音に合わせ直すには、[`piano-fit`](../../../../../engine/tools/piano-fit/README.md)を使う。
+
 ## 7. 検証
 
 今の試験は、crateの単体試験と`recordings/recordings.test.mjs`である([仕様](../../../../specs/plugins/dsp/super-synth/grand-piano-spec.md#検証))。次の表は、モデルを決めたときに、倍精度の完全なモデルと比べた結果である。

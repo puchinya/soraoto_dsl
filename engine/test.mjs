@@ -20,7 +20,7 @@ const run = (label, command, args, cwd = root) => new Promise((resolve) => {
     resolve(code === 0);
   });
 });
-const crates = ["plugin-abi", "plugin-sdk", "plugin-build", "dsp", "physical", "grand-piano", "engine-core", "drum-machine", "super-synth"].map((c) => `soraoto-${c}`).concat(readdirSync(path.join(engine, "crates", "effects")).map((e) => `soraoto-fx-${e}`)).flatMap((c) => ["-p", c]);
+const crates = ["plugin-abi", "plugin-sdk", "plugin-build", "dsp", "physical", "grand-piano", "engine-core", "drum-machine", "super-synth"].map((c) => `soraoto-${c}`).concat(readdirSync(path.join(engine, "crates", "effects")).map((e) => `soraoto-fx-${e}`)).concat("piano-fit").flatMap((c) => ["-p", c]);
 const modules = ["tone", "echo", "drum-machine", "super-synth"].map((n) => path.join(root, "build", "engine", `${n}.wasm`));
 const abi = path.join(root, "tools", "soraoto-abi");
 

@@ -41,8 +41,7 @@ async()=>{ // no key may drop out between its neighbours, in stereo or in mono
   check('keys are even in level',s[0]<2.5&&m[0]<5,`deepest dip ${s[0].toFixed(1)} dB at MIDI ${s[1]}, mono ${m[0].toFixed(1)} dB at MIDI ${m[1]}`);
 },
 async()=>{ // sound left after release, against Salamander Grand Piano V3 (release resonance samples as mapped by its SFZ)
-  // dB relative to the held tone just before release: 0.10-0.35, 0.35-0.60, 0.60-1.00 and 1.00-1.60 s after it
-  const recorded={21:[-31,-42,-51,-59],24:[-24,-40,-51,-59],27:[-35,-47,-54,-59],30:[-32,-45,-51,-61],33:[-29,-38,-49,-58],36:[-26,-39,-45,-52],39:[-31,-43,-51,-56],42:[-27,-42,-52,-58],45:[-29,-46,-52,-58],48:[-31,-42,-48,-55],51:[-28,-40,-47,-56],54:[-28,-38,-46,-53],57:[-32,-43,-51,-56],60:[-29,-42,-47,-54],63:[-31,-40,-44,-50],66:[-28,-37,-45,-51],69:[-23,-34,-35,-48],72:[-24,-31,-38,-42],75:[-27,-37,-44,-49],78:[-15,-22,-27,-34],81:[-28,-33,-38,-43],84:[-25,-32,-36,-40],87:[-25,-32,-37,-40]};
+  const recorded=JSON.parse(readFileSync(new URL('release.json',import.meta.url))).keys;
   const W=[[-.15,0],[.1,.35],[.35,.6],[.6,1],[1,1.6]],rows=[];let sum=0,early=0,n=0;
   for(const [key,want] of Object.entries(recorded)){const e=W.map(()=>[0,0]),o=await play(2.6,[[0,1,+key,91/127]]);for(let i=0;i<o[0].length;i++){const t=i/48000-1;W.forEach((w,j)=>{if(t>=w[0]&&t<w[1]){e[j][0]+=o[0][i]**2+o[1][i]**2;e[j][1]+=2;}});}
     const d=e.map(x=>10*Math.log10(x[0]/x[1]+1e-30)),got=d.slice(1).map(x=>x-d[0]);

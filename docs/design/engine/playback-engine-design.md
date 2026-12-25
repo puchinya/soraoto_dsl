@@ -51,6 +51,7 @@ engine/                         web-playerに依存しない
     soraoto-relay/              `isolated`モード用のメモリ間コピー(§6.4)
   compiler/                     DSLコンパイラ、planの作成、MIDIへの変換(JSのES module)。ブラウザの機能は使わない
   host/                         ブラウザとNode用の薄いJS: engine / worker / thread / sink
+  tools/piano-fit/              コンサートグランドの物理データを録音に合わせる道具。製品には含めない
 wasm/plugins/dsp/               同梱音源(super-synth、drum-machine)。単独のWASMになる。エンジンと同じworkspaceに属す
 tools/soraoto-abi/              ABI適合検査。単体で写して使えるPythonスクリプト(§6.5)
 web-player/                     UI、ファイルの保存。engine/host と engine/compiler の公開APIだけを使う

@@ -16,6 +16,7 @@
 | `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
 | `compiler/` | DSLコンパイラ(`index.mjs`)、エンジンが受け取る`plan`の作成(`plan.mjs`)、MIDIへの変換(`midi.mjs`)。ブラウザの機能は使わず、エンジン本体からも参照しない |
 | `host/` | ブラウザとNode用のJS。モジュールの読み込み、プラグインの作成、Workerの起動、AudioWorkletへの出力(`sink.mjs`) |
+| `tools/piano-fit/` | コンサートグランドの物理データを録音に合わせる道具。使い方は[README](tools/piano-fit/README.md) |
 | `../wasm/plugins/dsp/drum-machine/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
 | `../wasm/plugins/dsp/super-synth/` | 同梱音源。`build/engine/super-synth.wasm`になる |
 | `examples/tone`、`examples/echo` | 最小の音源とエフェクト |

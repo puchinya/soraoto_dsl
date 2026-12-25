@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/soraoto-*", "crates/effects/*", "examples/*", "../wasm/plugins/dsp/*", "gate/host", "gate/plugin"]
+members = ["crates/soraoto-*", "crates/effects/*", "examples/*", "../wasm/plugins/dsp/*", "gate/host", "gate/plugin", "tools/*"]
 
 [workspace.package]
 version = "0.1.0"

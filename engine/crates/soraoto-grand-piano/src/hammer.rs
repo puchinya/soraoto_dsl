@@ -213,7 +213,7 @@ impl GrandPiano {
         let i = key_of(pitch);
         let midi = (i + LOWEST) as f64;
         // Speed in m/s, regulated key by key.
-        let speed = if velocity > 0.0 { table_log(&HAMMER_MIDI_VELOCITY, &HAMMER_LAUNCH_VELOCITY_MPS, velocity as f64 * 127.0) } else { 0.0 } * db(between(&PARTIAL_STRIKE_DB, i));
+        let speed = if velocity > 0.0 { table_log(&data().hammer_midi_velocity, &data().hammer_launch_velocity_mps, velocity as f64 * 127.0) } else { 0.0 } * db(between(&data().partial_strike_db, i));
         let stiffness = exp(RANGE * (hardness.clamp(0.0, 1.0) as f64 - NOMINAL));
 
         if self.keys[i].slot != FREE {
@@ -229,14 +229,14 @@ impl GrandPiano {
 
         let crowded = self.contacts.iter().filter(|c| c.on).count() >= CROWD;
         let substeps = if crowded || midi < 48.0 { 1 } else if midi < 72.0 { 2 } else { 4 };
-        let mass = table_log(&HAMMER_KEY, &HAMMER_MASS_KG, midi);
+        let mass = table_log(&data().hammer_key, &data().hammer_mass_kg, midi);
         let force = |power: f64| exp(power * ln(speed / 3.6));
         // Felt under the key makes hard blows knock more. The lightest hammers knock less.
         let top = if midi > 102.0 { exp(-0.23 * (midi - 102.0).min(3.0)) } else { 1.0 };
         let knock = if speed > 0.0 { force(0.25) / (mass.max(0.0036) * self.rate) * top } else { 0.0 };
-        if speed > 0.0 && midi > BED_SILENT_KEY {
-            let share = ((midi - BED_SILENT_KEY) / (BED_FULL_KEY - BED_SILENT_KEY)).clamp(0.0, 1.0);
-            self.case.land((BED_GAIN * share * force(BED_VELOCITY_POWER) * 48000.0 / self.rate) as f32);
+        if speed > 0.0 && midi > data().bed_silent_key {
+            let share = ((midi - data().bed_silent_key) / (data().bed_full_key - data().bed_silent_key)).clamp(0.0, 1.0);
+            self.case.land((data().bed_gain * share * force(data().bed_velocity_power) * 48000.0 / self.rate) as f32);
         }
         self.order += 1;
         self.contacts[slot] = Contact {
@@ -247,9 +247,9 @@ impl GrandPiano {
             velocity: speed as f32,
             depth: 0.0,
             mass: mass as f32,
-            stiffness: (table_log(&HAMMER_KEY, &HAMMER_STIFFNESS, midi) * stiffness) as f32,
-            exponent: table(&HAMMER_KEY, &HAMMER_EXPONENT, midi) as f32,
-            loss: table(&HAMMER_KEY, &HAMMER_LOSS, midi) as f32,
+            stiffness: (table_log(&data().hammer_key, &data().hammer_stiffness, midi) * stiffness) as f32,
+            exponent: table(&data().hammer_key, &data().hammer_exponent, midi) as f32,
+            loss: table(&data().hammer_key, &data().hammer_loss, midi) as f32,
             step: (1.0 / (self.rate * substeps as f64)) as f32,
             force: [0.0; SUBSTEPS],
             free: [0.0; SUBSTEPS],
@@ -275,7 +275,7 @@ impl GrandPiano {
         let (i, n, key) = (c.key, c.substeps, self.keys[c.key]);
         let (part, zero, half) = (splat(1.0 / n as f32), splat(0.0), splat(0.5));
         let uneven = ((i as f64 - 8.0) / 43.0).clamp(0.0, 1.0);
-        let place = table(&HAMMER_STRIKE_KEY, &HAMMER_STRIKE_POSITION, (i + LOWEST) as f64);
+        let place = table(&data().hammer_strike_key, &data().hammer_strike_position, (i + LOWEST) as f64);
         let (mut bridge, mut pushed, mut bridge_push, mut bridge_slope) = ([zero; SUBSTEPS], [zero; SUBSTEPS], [zero; SUBSTEPS], zero);
         let mut row = slot * CONTACT_WORDS;
         for l in key.first..=key.first + key.strings {
@@ -285,11 +285,11 @@ impl GrandPiano {
             // The strings of a key are struck unevenly, which keeps the aftersound.
             let place = place * (1.0 + (0.0157 + 0.0464 * uneven) * if side { 0.0 } else { [0.0, 1.0, -0.82][lane] });
             let share = if side {
-                between(&SIDE_SHARE, i) as f32
+                between(&data().side_share, i) as f32
             } else if key.strings < 2 {
                 1.0
             } else {
-                STRING_UNISON_STRIKE[unison_row(i)][lane] as f32 / key.strings as f32
+                data().string_unison_strike[unison_row(i)][lane] as f32 / key.strings as f32
             };
             let mass = splat(strand.mass / self.rate as f32);
             for g in 0..strand.live {

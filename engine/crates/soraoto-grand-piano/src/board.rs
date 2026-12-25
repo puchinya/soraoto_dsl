@@ -62,9 +62,9 @@ impl Case {
     pub fn init(&mut self, rate: f64) {
         for (b, m) in self.modes.iter_mut().enumerate() {
             let table = |f: &dyn Fn(usize) -> f64| F32x4::new(core::array::from_fn(|l| f(4 * b + l) as f32));
-            let turn = |j: usize| (exp(-6.907755278982137 / (CASE_T60_S[j] * rate)), sin_cos_any(2.0 * PI * CASE_FREQUENCY_HZ[j] / rate));
+            let turn = |j: usize| (exp(-6.907755278982137 / (data().case_t60_s[j] * rate)), sin_cos_any(2.0 * PI * data().case_frequency_hz[j] / rate));
             m.turn = [table(&|j| turn(j).0 * turn(j).1 .1), table(&|j| turn(j).0 * turn(j).1 .0)];
-            m.out = [0, 1].map(|side| table(&|j| CASE_OUTPUT[j][side]));
+            m.out = [0, 1].map(|side| table(&|j| data().case_output[j][side]));
         }
         self.period = 1000.0 / rate as f32;
     }
@@ -80,18 +80,18 @@ impl Case {
         if !self.landing {
             return 0.0;
         }
-        let (mut sum, width) = (0.0, BED_HALF_WIDTH_MS as f32);
+        let (mut sum, width) = (0.0, data().bed_half_width_ms as f32);
         self.landing = false;
         for [strength, t] in self.landings.iter_mut().filter(|l| l[0] != 0.0) {
             *t += self.period;
             for p in 0..4 {
-                let u = (*t - BED_TIME_MS[p] as f32) / width;
+                let u = (*t - data().bed_time_ms[p] as f32) / width;
                 if u > -1.0 && u < 1.0 {
                     let v = 1.0 - u * u;
-                    sum += *strength * BED_FORCE[p] as f32 * v * v;
+                    sum += *strength * data().bed_force[p] as f32 * v * v;
                 }
             }
-            if *t > BED_TIME_MS[3] as f32 + width {
+            if *t > data().bed_time_ms[3] as f32 + width {
                 *strength = 0.0;
             } else {
                 self.landing = true;
@@ -126,23 +126,23 @@ impl Case {
 
 impl GrandPiano {
     pub(crate) fn board_hz(&self, j: usize) -> f64 {
-        BOARD_FREQUENCY_HZ[j] * (0.88 + 0.24 * self.settings.size)
+        data().board_frequency_hz[j] * (0.88 + 0.24 * self.settings.size)
     }
 
     pub(crate) fn init_lengthwise(&mut self) {
         for (key, m) in self.lengthwise.iter_mut().enumerate() {
             let (a, b, t) = rows(key, 21);
-            m.share = (1.0 - exp(-2.0 * PI * LONGITUDINAL_FREQUENCY_HZ[a][0] / self.rate)) as f32;
-            let r = 1.0 / LONGITUDINAL_Q;
+            m.share = (1.0 - exp(-2.0 * PI * data().longitudinal_frequency_hz[a][0] / self.rate)) as f32;
+            let r = 1.0 / data().longitudinal_q;
             let tangent = |j: usize| {
-                let hz = exp((1.0 - t) * ln(LONGITUDINAL_FREQUENCY_HZ[a][j]) + t * ln(LONGITUDINAL_FREQUENCY_HZ[b][j]));
+                let hz = exp((1.0 - t) * ln(data().longitudinal_frequency_hz[a][j]) + t * ln(data().longitudinal_frequency_hz[b][j]));
                 let (sin, cos) = sin_cos_any((PI * hz / self.rate).min(1.4));
                 sin / cos
             };
             let table = |f: &dyn Fn(usize) -> f64| F32x4::new(core::array::from_fn(|j| f(j) as f32));
             m.g = table(&tangent);
             m.a = table(&|j| 1.0 / (1.0 + tangent(j) * (tangent(j) + r)));
-            m.gain = table(&|j| r * db(LONGITUDINAL_GAIN_DB[a][j] * (1.0 - t) + LONGITUDINAL_GAIN_DB[b][j] * t));
+            m.gain = table(&|j| r * db(data().longitudinal_gain_db[a][j] * (1.0 - t) + data().longitudinal_gain_db[b][j] * t));
         }
     }
 
@@ -206,7 +206,7 @@ impl GrandPiano {
             for l in 0..4 {
                 let j = 4 * b + l;
                 let w = 2.0 * PI * self.board_hz(j);
-                let decay = 0.5 * w / BOARD_Q[j];
+                let decay = 0.5 * w / data().board_q[j];
                 let (sin, cos) = sin_cos_any(sqrt(w * w - decay * decay) * step);
                 let r = exp(-decay * step);
                 let (re, im) = (r * cos, r * sin);
@@ -221,7 +221,7 @@ impl GrandPiano {
                 [new[0][l], new[1][l], new[2][l], new[3][l]] = [q, (2.0 / alpha) as f32, (k / alpha) as f32, push];
                 for a in 0..3 {
                     for z in 0..3 {
-                        self.compliance[a][z] += push * BOARD_ZONE_STRENGTH[j][a] as f32 * BOARD_ZONE_STRENGTH[j][z] as f32;
+                        self.compliance[a][z] += push * data().board_zone_strength[j][a] as f32 * data().board_zone_strength[j][z] as f32;
                     }
                 }
             }
@@ -232,8 +232,8 @@ impl GrandPiano {
                 c1,
                 c2,
                 push,
-                zones: core::array::from_fn(|z| F32x4::new(core::array::from_fn(|l| BOARD_ZONE_STRENGTH[4 * b + l][z] as f32))),
-                out: core::array::from_fn(|side| F32x4::new(core::array::from_fn(|l| BOARD_OUTPUT[4 * b + l][side] as f32))),
+                zones: core::array::from_fn(|z| F32x4::new(core::array::from_fn(|l| data().board_zone_strength[4 * b + l][z] as f32))),
+                out: core::array::from_fn(|side| F32x4::new(core::array::from_fn(|l| data().board_output[4 * b + l][side] as f32))),
             };
         }
         self.measure_zones();
