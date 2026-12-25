@@ -1,13 +1,25 @@
 # 画面の設計
 
 - 仕様: [`../specs/player-behavior.md`](../specs/player-behavior.md)
-- 実装: `src/js/app.js`、`src/js/player.mjs`
+- 実装: `src/core/session.ts`、`src/core/audio.ts`、`src/components/`
 
 ## 状態の管理
 
-`app.js`の`state.uiMode`が、画面の状態をただ1つ持つ。値は`idle`、`loading`、`compiling`、`starting`、`playing`、`stopping`、`rendering`、`exporting`である。`setUiMode`だけが変え、`syncUi`がボタンの有効と無効、表示をまとめて更新する。残響の表示(Tail)は独立した状態ではなく、`playing`の間の表示である。
+`Session`の`state.mode`が、画面の状態をただ1つ持つ。値は`idle`、`loading`、`compiling`、`starting`、`playing`、`stopping`、`rendering`、`exporting`である。残響の表示(Tail)は独立した状態ではなく、`playing`の間の表示である。
+
+状態は書き換えずに、変わるたびに新しいものへ置き換え、聞き手へ渡す。storeはそれを`shallowRef`に入れるだけで、部品はstoreを読み、`Session`の操作を呼ぶ。コンパイルの結果は大きいため、Vueに中身を監視させない。
 
 待ち時間のある処理は、待つ前に状態を変える。連続して押されても、2つの処理が並ばないようにするためである。重い処理の前には1回描画を待ち、状態の表示を先に見せる。
+
+## 文言
+
+`Session`は、文言そのものではなく、文言の名前と値を渡す。部品が今の言語の文言にする。日本語の一覧の型を英語の一覧にも使うため、抜けは型の検査で見つかる。画面の状態は`data-mode`などの属性にも出し、試験は文言ではなくこれを見る。
+
+## 編集欄
+
+CodeMirrorが文書と元に戻す履歴を持つ。変更のたびに、文字列を`Session`へ渡す。曲を読み込むと、文書と履歴を新しくする。処理の間は読み取り専用にする。
+
+色分けは、行の中だけを見る推測である。同じ文字の並びでも場所によって意味が変わり、正確に分かるのは構文解析だけだからである。語の形は、コンパイラの`lexer.ts`の定義を使う。
 
 ## AudioContext
 
@@ -18,6 +30,7 @@
 ## 再生中の更新
 
 - 1フレームごとにエンジンの状態を読む。タイムラインは66 ms、メーターは100 msごとに描く。
+- 再生位置とメーターは`state`に入れない。タイムラインとメーターの部品が`listenPlace`と`listenMeters`で受け取り、Vueの再描画を通さずに描く。
 - 再生位置は、エンジンの「聞こえている位置」から、`AudioContext`の出力の遅れを引いて求める。
 - エンジンが故障したら、曲を破棄して停止へ戻す。
 

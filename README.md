@@ -39,7 +39,7 @@ node engine/build.ts
 Web Playerを起動し、`http://localhost:5173/`を開く。
 
 ```bash
-cd web-player && npm run dev
+cd web-player && npm ci && npm run dev
 ```
 
 ほかのサーバーで配信するときは、[配布先の条件](web-player/README.md#配布先の条件)を満たす必要がある。
@@ -84,7 +84,7 @@ node engine/test.ts
 Web Playerの試験は、エンジンをビルドしてから行う。
 
 ```bash
-cd web-player && npm test
+cd web-player && npm ci && npm test
 ```
 
 ## 開発

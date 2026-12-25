@@ -60,5 +60,13 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/download-artifact@v4
         with: { name: modules, path: build/engine }
+      - run: npm ci
+        working-directory: web-player
+      - run: npx playwright install --with-deps chromium
+        working-directory: web-player
+      - run: npm run bundle
+        working-directory: web-player
       - run: npm test
+        working-directory: web-player
+      - run: npm run test:browser -- --project=page
         working-directory: web-player

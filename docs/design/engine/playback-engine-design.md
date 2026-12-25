@@ -585,7 +585,7 @@ SuperSynthの波形方式は、既定音色で1音47、4音135、8音268、16音
 
 ## 10. 配信条件
 
-必要なヘッダーは[仕様の§10](../../specs/engine/playback-engine-spec.md#10-動作環境)が定める。開発用サーバーでは`web-player/scripts/server.mjs`が付ける。ヘッダーを設定できない配信先(GitHub Pagesなど)では、そのままでは動かない。
+必要なヘッダーは[仕様の§10](../../specs/engine/playback-engine-spec.md#10-動作環境)が定める。開発用サーバーでは`web-player/vite.config.ts`が付ける。ヘッダーを設定できない配信先(GitHub Pagesなど)では、そのままでは動かない。
 
 ## 11. 検証
 

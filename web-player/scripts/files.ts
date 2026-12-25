@@ -1,0 +1,21 @@
+// Files of the engine that the page loads.
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/** Files that `node engine/build.ts` makes, by the path from the page. */
+export const built = new Map(Object.entries({
+  "wasm/catalog.json": "catalog.json",
+  "wasm/engine.wasm": "engine-wasm.wasm",
+  "wasm/relay.wasm": "relay.wasm",
+  "wasm/plugins/dsp/super-synth/plugin.wasm": "super-synth.wasm",
+  "wasm/plugins/dsp/drum-machine/plugin.wasm": "drum-machine.wasm",
+}).map(([served, file]) => [served, fileURLToPath(new URL(`../../build/engine/${file}`, import.meta.url))]));
+
+export const missing = () => [...built.values()].filter((file) => !existsSync(file));
+
+/** Every response needs these, or the browser gives the page no shared memory. */
+export const isolationHeaders = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+  "Cross-Origin-Resource-Policy": "same-origin",
+};

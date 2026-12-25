@@ -10,7 +10,11 @@ HTTPで開く。`file://`では動かない。先に、リポジトリの最上�
 node engine/build.ts
 ```
 
-次からは`web-player/`で行う。
+次からは`web-player/`で行う。初めに、ライブラリを入れる。
+
+```bash
+npm ci
+```
 
 ```bash
 npm run dev
@@ -28,7 +32,7 @@ npm run build
 npm run preview
 ```
 
-`dist/`を配る。JSは内容から決まる名前のフォルダに入るため、版の違うファイルがキャッシュで混ざらない。
+`npm run build`は、エンジンのビルド、型の検査、ファイルのまとめを順に行う。`dist/`を配る。JSの名前とWASMのURLは内容から決まるため、版の違うファイルがキャッシュで混ざらない。`dist/licenses.md`は、含まれるライブラリのライセンスである。
 
 ### 配布先の条件
 
@@ -47,7 +51,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 再生中もソースを編集できる。入力が0.4秒止まると、または`Compile`か`Ctrl`+`Enter`(macOSは`Command`+`Enter`)で、鳴らしたまま反映する。誤りがあれば位置と内容を画面の下に示し、誤りのない部分を鳴らし続ける。
 
-簡易保存用の`localStorage`の項目`soraotoDSL.source`には、エディターのソースだけを入れる。書いたプリセットの選択とパラメータの値は、そのソースに残る。コンパイルした曲、グラフ、Pluginの状態、実行時のパラメータの控えは、別に保存も復元もしない。
+`localStorage`には、簡易保存用のエディターのソース(`soraotoDSL.source`)と、選んだ画面の言語(`soraotoDSL.language`)だけを入れる。書いたプリセットの選択とパラメータの値は、そのソースに残る。コンパイルした曲、グラフ、Pluginの状態、実行時のパラメータの控えは、別に保存も復元もしない。
 
 ## 文書
 
@@ -57,23 +61,39 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ## 検証
 
-Web Playerの試験:
+型の検査と、画面を使わない試験:
+
+```bash
+npm run check
+```
 
 ```bash
 npm test
 ```
 
+実際のブラウザでの試験は、`npm run build`で作った`dist/`を使う。初めに`npx playwright install`でブラウザを入れる。画面の試験は音を鳴らさない:
+
+```bash
+npm run test:browser -- --project=page
+```
+
+再生の試験は、音量を0にして曲を鳴らし、鳴らしたまま編集する。`play-firefox`もある:
+
+```bash
+npm run test:browser -- --project=play-chrome
+```
+
 収録曲のミックスは、音を鳴らさずに測れる。曲と区間ごとのラウドネス、ピーク、左右の広がり、帯域の割合を表示する。`--tracks`はトラックごとの音量を加え、`--wav=フォルダ`はWAVを書き出す:
 
 ```bash
-node scripts/measure.mjs --tracks public/songs/jpop-blue-hour-signal.soraoto
+node scripts/measure.ts --tracks public/songs/jpop-blue-hour-signal.soraoto
 ```
 
 再生エンジンと同梱の音源の試験は、[`../engine/README.md`](../engine/README.md)にある。
 
 時間のかかる確認は2つあり、GitHub Actionsの`acceptance`で実行する。
 
-- `node scripts/verify-songs.mjs [曲のID…]`: 曲の全体を1、2、4 Workerと分離メモリで描画し、全サンプルの一致を確かめる。1曲に数分かかる。GitHub Actionsでは代表の4曲だけを調べる。
-- `node scripts/browser-check.mjs chrome|firefox`: WebDriverで実際のブラウザを動かし、再生と、再生中の編集ができることを確かめる。音切れは調べない。先に`npm run build`が必要である。出力先があれば音が鳴る。Safariは、手元のmacOSとiOSシミュレーターで同じ操作をして確かめる。
+- `node scripts/verify-songs.ts [曲のID…]`: 曲の全体を1、2、4 Workerと分離メモリで描画し、全サンプルの一致を確かめる。1曲に数分かかる。GitHub Actionsでは代表の4曲だけを調べる。
+- 再生の試験: ChromeとFirefoxで行う。音切れの数は表示するだけで、合否には使わない。Safariは、手元のmacOSとiOSシミュレーターで同じ操作をして確かめる。
 
 `dist/`とリポジトリの`build/`は、生成した出力である。
