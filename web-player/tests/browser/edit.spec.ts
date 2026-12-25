@@ -15,7 +15,8 @@ const field = async (page: Page | Locator, label: string, value: string) => { co
 
 test.beforeEach(async ({ page }) => {
   const problems: string[] = [];
-  page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (["error", "warning"].includes(m.type())) problems.push(m.text()); });
+  // Firefox gives this advice about speed to any page that draws while it scrolls. It is no mistake.
+  page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !m.text().includes("scroll-linked positioning effect")) problems.push(m.text()); });
   (page as unknown as { problems: string[] }).problems = problems;
   await page.goto("./");
   await page.locator("#newSong").click();
