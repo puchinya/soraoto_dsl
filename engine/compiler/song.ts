@@ -16,6 +16,8 @@ export interface Song {
   tempo: Segment<number>[];
   meters: { bar: number; at: Ratio; numerator: number; denominator: number }[];
   keys: { at: Ratio; key: KeyContext }[];
+  /** What `chords` says, by time. It makes no sound. */
+  chords: { at: Ratio; duration: Ratio; symbol: string }[];
   tracks: Track[];
   channels: Channel[];
   renders: Render[];

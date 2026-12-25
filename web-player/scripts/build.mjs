@@ -6,23 +6,22 @@ import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/pro
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserModule } from "../../engine/strip.ts";
-import { engineModules, modules } from "./files.mjs";
+import { built, engineModules } from "./files.mjs";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = path.resolve(webRoot, "..");
 const distRoot = path.join(webRoot, "dist"), assets = path.join(distRoot, "assets", "new");
 
-const built = spawnSync(process.execPath, [path.join(repositoryRoot, "engine", "build.ts")], { cwd: repositoryRoot, stdio: "inherit" });
-if (built.status !== 0) process.exit(built.status ?? 1);
+const engine = spawnSync(process.execPath, [path.join(repositoryRoot, "engine", "build.ts")], { cwd: repositoryRoot, stdio: "inherit" });
+if (engine.status !== 0) process.exit(engine.status ?? 1);
 
 await rm(distRoot, { recursive: true, force: true });
 await mkdir(assets, { recursive: true });
 await cp(path.join(webRoot, "public"), distRoot, { recursive: true });
 await cp(path.join(webRoot, "src", "js"), path.join(assets, "js"), { recursive: true });
-await cp(path.join(repositoryRoot, "engine", "compiler"), path.join(assets, "engine", "compiler"), { recursive: true, filter: (file) => !/\.(ts|test\.mjs)$/.test(file) });
-await mkdir(path.join(assets, "engine", "host"), { recursive: true });
+for (const folder of ["compiler", "host"]) await mkdir(path.join(assets, "engine", folder), { recursive: true });
 for (const name of engineModules) await writeFile(path.join(assets, "engine", `${name}.js`), await browserModule(path.join(repositoryRoot, "engine", `${name}.ts`)));
-for (const [served, source] of modules) await cp(path.join(repositoryRoot, source), path.join(distRoot, served));
+for (const [served, source] of built) await cp(path.join(repositoryRoot, source), path.join(distRoot, served));
 
 const hash = createHash("sha256"), loaded = [assets, path.join(distRoot, "wasm")];
 for (const root of loaded) {

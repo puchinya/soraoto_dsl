@@ -26,3 +26,13 @@ export interface CatalogEntry {
 
 /** By the name that a song uses. */
 export type Catalog = Record<string, CatalogEntry>;
+
+/** What a descriptor says about an instrument or effect. `module` is what `buildPlan` names. */
+export function catalogEntry(d: any, module: string, presets: CatalogEntry["presets"] = {}): CatalogEntry {
+  const parameters = d.parameters.map((p: any): CatalogParameter => ({
+    path: p.path, type: p.type, min: p.min ?? 0, max: p.max ?? (p.enum_values?.length ?? 2) - 1, unit: p.unit, ...(p.enum_values && { values: p.enum_values }),
+    default: p.type === "enum" ? p.enum_values[p.default] ?? p.default : p.type === "bool" ? !!p.default : p.default, automation: p.automation,
+  }));
+  const key = d.audio_buses.find((b: any) => b.direction === "input" && b.role === "sidechain");
+  return { id: d.id, module, kind: d.kinds[0], parameters, presets, ...(key && { sidechain: key.id }) };
+}

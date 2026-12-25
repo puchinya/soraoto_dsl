@@ -2,45 +2,35 @@
 "use strict";
 
 const SONG_CATALOG_URL="songs/index.json";
-const DEFAULT_SOURCE=`project {
-  version: 1
-  title: "soraotoDSL Draft v0.5 Web Test"
-  tempo: 124bpm
-  meter: 4/4
-  key: C.major
+const DEFAULT_SOURCE=`title: "First Song"
+tempo: 124
+meter: 4/4
+key: C.major
 
-  structure {
-    Intro { bars: 2 }
-    Verse { bars: 4 }
-    Chorus { bars: 4 }
-  }
+track Bass { sound: SuperSynth.pluck_bass  gain: -8db }
+track Piano { sound: SuperSynth.concert_grand  gain: -9db }
+track Drums { sound: DrumMachine.studio }
 
-  chords Harmony {
-    Verse { C, G/B, Am7, Fmaj7, }
-    Chorus { C, G, F, G, }
-  }
+section Verse 4 {
+  chords { C | G/B | Am7 | Fmaj7 | }
+  Bass = chords |> BassRoot(octave: 2, mode: chord_bass)
+  Piano = chords |> PianoVoicing(range: c3..c5, voice_leading: nearest)
+}
 
-  track Bass {
-    Harmony |> BassRoot(octave: 2, mode: chord_bass)
-    gain: -8db
+section Chorus 4 {
+  chords { C | G | F | G | }
+  Bass = Verse.Bass
+  Piano = Verse.Piano
+  Drums {
+    @16
+    Kick:  x...x...x...x... | %*3 |
+    Snare: ....X.......X... | %*3 |
+    Hat:   xxxxxxxxxxxxxxxx | %*3 |
   }
+}
 
-  track Piano {
-    Harmony |> PianoVoicing(range: c3..c5, voice_leading: nearest)
-    gain: -9db
-  }
-
-  track Drums {
-    drums {
-      Chorus {
-        @16:
-        Kick "x...x...x...x..."
-        Snare "....X.......X..."
-        Hat "xxxxxxxxxxxxxxxx"
-      }
-    }
-  }
-}`;
+arrangement { Verse Chorus }
+`;
 
 const el=id=>document.getElementById(id);
 const editor=el("editor"), errors=el("errors"), status=el("status"), tracksEl=el("tracks"), canvas=el("timeline"), ctx2d=canvas.getContext("2d"), sampleSelect=el("sampleSelect");
@@ -67,7 +57,7 @@ function setMobileView(view){
 }
 
 const state={
-  ir:null,audio:null,song:null,beat:null,muted:new Set(),solo:new Set(),
+  made:null,view:null,audio:null,song:null,beat:null,muted:new Set(),solo:new Set(),
   raf:0,underruns:0,faults:0,uiMode:"idle",dirty:true,compileValid:false,runtimeReady:false,cannotPlay:null,
   meterHold:new Map(),lastUiPaint:0,lastMeterPaint:0,
   editTimer:0,applying:false,
@@ -134,7 +124,7 @@ function checkRuntime(){
   state.runtimeReady=!reason;
   if(reason){
     state.cannotPlay=`This page cannot play: ${reason}`;
-    renderDiagnostics(state.ir?.diagnostics||[]);
+    renderDiagnostics(state.made?.diagnostics||[]);
     console.error("soraotoDSL cannot play here",{reason,build:window.SORAOTO_BUILD_ID});
   }
   syncUi();
@@ -206,8 +196,7 @@ async function loadSelectedServerSong(){
     state.dirty=true;
     setUiMode("compiling","Compiling…");
     await nextPaint();
-    const ir=compileNow();
-    if(ir&&!ir.diagnostics.some(d=>d.kind==="error")){
+    if(!hasErrors(await compileNow())){
       status.className="status ok";
       status.textContent=`Loaded · ${song.title} · ready to play`;
     }
@@ -300,10 +289,10 @@ async function play(){
   status.className="status";status.textContent="Compiling…";
   await nextPaint();
 
-  let ir;
-  try{ir=compileNow();}
+  let made;
+  try{made=await compileNow();}
   catch(e){playFailed(`Compile failed: ${e.message}`);return;}
-  if(!ir||ir.diagnostics.some(d=>d.kind==="error")){stopAudioKeepAlive();setUiMode("idle");return;}
+  if(hasErrors(made)){stopAudioKeepAlive();setUiMode("idle");return;}
 
   setUiMode("starting","Preparing audio…");
   status.className="status";status.textContent="Preparing audio…";
@@ -319,9 +308,8 @@ async function play(){
     // An unchanged song keeps its engine.
     if(state.song&&(state.song.source!==editor.value||state.song.context!==ac))await releaseSong();
     if(!state.song){
-      const song=await SoraotoPlayer.load(ir,ac,trackIsAudible);
+      const song=await SoraotoPlayer.load(made,ac,trackIsAudible);
       state.song=Object.assign(song,{source:editor.value,context:ac});
-      showWarnings(song.warnings);
     }
     // WebKit may have suspended the context while the song was loading.
     if(ac.state!=="running")await ac.resume();
@@ -338,7 +326,7 @@ async function play(){
   state.meterHold.clear();
   state.lastUiPaint=0;state.lastMeterPaint=0;state.underruns=state.song.status().underruns;state.faults=state.song.status().faults;
   setUiMode("playing");
-  status.className="status ok";status.textContent=`Playing · ${ir.title||"soraotoDSL"}`;
+  status.className="status ok";status.textContent=`Playing · ${currentProjectTitle()}`;
 
   const tick=(now=performance.now())=>{
     if(state.uiMode!=="playing")return;
@@ -364,42 +352,37 @@ async function play(){
 
 /** Moves the playing song to the clicked place of the timeline. */
 async function seek(event){
-  if(state.uiMode!=="playing"||!state.ir)return;
+  if(state.uiMode!=="playing"||!state.view)return;
   const r=canvas.getBoundingClientRect(),v=timelineView(r.width);
   const beat=(event.clientX-r.left-v.left)/v.width*v.maxBeat;
-  if(beat<0||beat>=state.ir.length)return;
+  if(beat<0||beat>=state.view.length)return;
   debugEvent("seek",{beat:+beat.toFixed(3)});
   try{await state.song.play(beat);}
   catch(e){await stopPlayback(false);status.className="status error";status.textContent=`Seek failed: ${e.message}`;}
 }
-function showWarnings(list){
-  if(list.length)errors.textContent=[errors.textContent,...list.map(w=>`WARNING: ${w}`)].filter(Boolean).join("\n");
-}
-
-function compileNow(){
+const hasErrors=made=>SoraotoCompiler.errorsOf(made).length>0;
+async function compileNow(){
   localStorage.setItem("soraotoDSL.source",editor.value);
-  const ir=SoraotoCompiler.compile(editor.value);
-  showSong(ir);
-  return ir;
+  const made=await SoraotoCompiler.compile(editor.value);
+  showSong(made);
+  return made;
 }
-function showSong(ir){
-  state.ir=ir;state.dirty=false;
-  state.compileValid=!(ir.diagnostics||[]).some(d=>d.kind==="error");
-  el("tempoInput").value=String(Math.round(ir.tempo||120));
-  renderDiagnostics(ir.diagnostics||[]);
-  renderTracks(ir.tracks||[]);
+function showSong(made){
+  const view=SoraotoCompiler.viewOf(made),ec=SoraotoCompiler.errorsOf(made).length,wc=made.diagnostics.length-ec;
+  state.made=made;state.view=view;state.dirty=false;
+  state.compileValid=!ec;
+  el("tempoInput").value=String(Math.round(view.tempo));
+  renderDiagnostics(made.diagnostics);
+  renderTracks();
   drawTimeline();
-  const ec=(ir.diagnostics||[]).filter(d=>d.kind==="error").length;
-  const wc=(ir.diagnostics||[]).filter(d=>d.kind==="warning").length;
-  const graphNodes=ir.audioGraph?.nodes?.length||0;
   status.className="status "+(ec?"error":"ok");
   status.textContent=ec
     ?`${ec} error(s), ${wc} warning(s)`
-    :`Compiled v${SoraotoCompiler.version}: ${ir.events?.length||0} events · ${ir.tracks?.length||0} tracks · ${ir.harmonies?.length||0} harmony · ${ir.structure?.length||0} sections · ${graphNodes} graph nodes${wc?` · ${wc} warnings`:""}`;
+    :`Compiled: ${view.tracks.reduce((n,t)=>n+t.events.length,0)} events · ${view.tracks.length} tracks · ${view.sections.length} sections${wc?` · ${wc} warnings`:""}`;
   syncUi();
 }
 
-/** Lets the playing song go on with what the editor holds. With an error, the last version plays on. */
+/** Lets the playing song go on with what the editor holds. What has an error is silent, and the rest plays on. */
 async function applyEdit(){
   clearTimeout(state.editTimer);state.editTimer=0;
   // The edit that is being applied looks at the editor again when it is done.
@@ -410,20 +393,19 @@ async function applyEdit(){
   state.applying=true;
   try{
     if(source===song.source){
-      renderDiagnostics(state.ir.diagnostics||[]);showWarnings(song.warnings);
-      status.className="status ok";status.textContent=`Playing · ${state.ir.title||"soraotoDSL"}`;
+      showSong(state.made);
+      if(state.compileValid)status.textContent=`Playing · ${currentProjectTitle()}`;
       return;
     }
-    const ir=SoraotoCompiler.compile(source),failed=(ir.diagnostics||[]).filter(d=>d.kind==="error").length;
-    if(failed){renderDiagnostics(ir.diagnostics);refuse(`${failed} error(s)`);return;}
-    const started=performance.now();
-    await song.update(ir);
+    const started=performance.now(),made=await SoraotoCompiler.compile(source),failed=SoraotoCompiler.errorsOf(made).length;
+    // A mistake that leaves nothing to play would end the song.
+    if(failed&&!made.plan.length){renderDiagnostics(made.diagnostics);refuse(`${failed} error(s)`);return;}
+    await song.update(made);
     song.source=source;
-    debugEvent("edit.apply",{ms:Math.round(performance.now()-started)});
+    debugEvent("edit.apply",{ms:Math.round(performance.now()-started),errors:failed});
     if(state.song!==song)return;
-    showSong(ir);
-    showWarnings(song.warnings);
-    if(state.uiMode==="playing")status.textContent=`Playing · ${ir.title||"soraotoDSL"} · edit applied`;
+    showSong(made);
+    if(state.uiMode==="playing")status.textContent=failed?`${failed} error(s) · the rest keeps playing`:`Playing · ${currentProjectTitle()} · edit applied`;
   }catch(e){
     debugEvent("edit.failed",{message:e.message});
     errors.textContent=`ERROR: ${e.message}`;
@@ -435,11 +417,11 @@ async function applyEdit(){
 }
 
 async function compileUi(){
-  if(state.uiMode!=="idle")return state.ir;
+  if(state.uiMode!=="idle")return state.made;
   setUiMode("compiling","Compiling…");
   status.className="status";status.textContent="Compiling…";
   await nextPaint();
-  try{return compileNow();}
+  try{return await compileNow();}
   catch(e){
     state.compileValid=false;
     status.className="status error";status.textContent=`Compile failed: ${e.message}`;
@@ -447,7 +429,7 @@ async function compileUi(){
   }finally{setUiMode("idle");}
 }
 
-function renderDiagnostics(ds){errors.textContent=[...(state.cannotPlay?[state.cannotPlay]:[]),...ds.map(d=>`${String(d.kind||"info").toUpperCase()}: ${d.message}`)].join("\n");}
+function renderDiagnostics(ds){errors.textContent=[...(state.cannotPlay?[state.cannotPlay]:[]),...ds.map(d=>`${d.severity.toUpperCase()} ${d.line}:${d.column} ${d.message}`)].join("\n");}
 function meterElement(id){
   const m=document.createElement("div");
   m.className="meter";
@@ -476,77 +458,87 @@ function updateMeters(clear=false){
     if(clear){state.meterHold.delete(id);m.classList.remove("clip");}
   });
 }
-function renderTracks(tracks){
+function mixerRow(title,detail,chip,...cells){
+  const row=document.createElement("div");row.className="track";
+  row.innerHTML=`<div><strong>${escapeHtml(title)}</strong><br><small>${escapeHtml(detail)}</small></div><span class="chip">${escapeHtml(chip)}</span>`;
+  row.append(...cells,...Array.from({length:3-cells.length},()=>document.createElement("span")));
+  tracksEl.appendChild(row);
+}
+function toggleButton(text,set,name){
+  const b=document.createElement("button");b.textContent=text;b.className="toggle"+(set.has(name)?" active":"");
+  b.onclick=()=>{toggleSet(set,name);state.song?.mix();renderTracks();};
+  return b;
+}
+function renderTracks(){
+  const view=state.view;
   tracksEl.innerHTML="";
-
-  for(const sec of state.ir?.structure||[]){
-    const row=document.createElement("div");row.className="track";
-    row.innerHTML=`<div><strong>§ ${escapeHtml(sec.name)}</strong><br><small>Section · ${sec.bars} bars</small></div><span class="chip">${sec.startBeat.toFixed(1)}–${sec.endBeat.toFixed(1)}</span><span></span><span></span><span></span>`;
-    tracksEl.appendChild(row);
-  }
-  for(const h of state.ir?.harmonies||[]){
-    const row=document.createElement("div");row.className="track";
-    row.innerHTML=`<div><strong>◇ ${escapeHtml(h.name)}</strong><br><small>Harmony · ${h.events.length} chords</small></div><span class="chip">${h.length.toFixed(1)} beats</span><span></span><span></span><span></span>`;
-    tracksEl.appendChild(row);
-  }
-
-  for(const t of tracks){
-    const row=document.createElement("div");row.className="track";
-    const info=document.createElement("div");
-    const preset=t.events?.some(e=>e.type==="note")&&!t.sharedInstrument?window.SoraotoPlayer?.presetFor(t):null;
-    info.innerHTML=`<strong>${escapeHtml(t.name)}</strong><br><small>${escapeHtml(t.instrument)}${preset?` / ${escapeHtml(preset)}`:""} · ${t.events?.length||0} events${t.dependency?` · ↳ ${escapeHtml(t.dependency)}`:""}${t.effects?.length?` · ${t.effects.length} fx`:""}</small>`;
-    const chip=document.createElement("span");chip.className="chip";chip.textContent=`${(t.length||0).toFixed(1)} beats`;
-    const meter=meterElement(t.name);
-    const m=document.createElement("button");m.textContent="M";m.className="toggle"+(state.muted.has(t.name)?" active":"");
-    m.onclick=()=>{toggleSet(state.muted,t.name);state.song?.mix();renderTracks(state.ir.tracks);};
-    const so=document.createElement("button");so.textContent="S";so.className="toggle"+(state.solo.has(t.name)?" active":"");
-    so.onclick=()=>{toggleSet(state.solo,t.name);state.song?.mix();renderTracks(state.ir.tracks);};
-    row.append(info,chip,meter,m,so);tracksEl.appendChild(row);
-  }
-
-  for(const node of state.ir?.audioGraph?.nodes||[]){
-    if(node.kind!=="bus")continue;
-    const row=document.createElement("div");row.className="track";
-    row.innerHTML=`<div><strong>↯ ${escapeHtml(node.id)}</strong><br><small>Bus · ${(node.effects||[]).map(x=>x.name).join(" → ")||"no fx"}</small></div>`;
-    const chip=document.createElement("span");chip.className="chip";chip.textContent="BUS";
-    row.append(chip,meterElement(node.id),document.createElement("span"),document.createElement("span"));
-    tracksEl.appendChild(row);
-  }
-
-  if(state.ir?.audioGraph){
-    const row=document.createElement("div");row.className="track";
-    row.innerHTML=`<div><strong>MASTER</strong><br><small>${state.ir.audioGraph.nodes.length} nodes · ${state.ir.audioGraph.edges.length} edges · ${state.ir.audioGraph.sidechains.length} sidechains</small></div>`;
-    const chip=document.createElement("span");chip.className="chip";chip.textContent="OUT";
-    row.append(chip,meterElement("Master"),document.createElement("span"),document.createElement("span"));
-    tracksEl.appendChild(row);
+  for(const s of view.sections)mixerRow(`§ ${s.name}`,`Section · ${s.bars} bars`,`${s.start.toFixed(1)}–${s.end.toFixed(1)}`);
+  for(const t of view.tracks)mixerRow(t.name,`${t.sound}${t.shared?` · ↳ ${t.shared}`:""} · ${t.events.length} events${t.effects?` · ${t.effects} fx`:""}`,"TRACK",meterElement(t.name),toggleButton("M",state.muted,t.name),toggleButton("S",state.solo,t.name));
+  for(const c of view.channels){
+    const master=c.kind==="master";
+    mixerRow(master?"MASTER":`↯ ${c.name}`,`${c.kind} · ${c.effects.join(" → ")||"no fx"}${master&&view.ducks?` · ${view.ducks} ducks`:""}`,master?"OUT":c.kind.toUpperCase(),meterElement(c.name));
   }
   syncUi();
 }
 
 function resizeCanvas(){const r=canvas.getBoundingClientRect(),d=devicePixelRatio||1,w=Math.max(1,Math.floor(r.width*d)),h=Math.max(1,Math.floor(r.height*d));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}ctx2d.setTransform(d,0,0,d,0,0);}
-function timelineView(w){const compact=w<520,left=compact?56:92,right=compact?6:10;return {compact,left,width:w-left-right,maxBeat:Math.max(4,Math.ceil(state.ir.length||4))};}
-function drawTimeline(){resizeCanvas();const w=canvas.clientWidth,h=canvas.clientHeight;ctx2d.clearRect(0,0,w,h);ctx2d.fillStyle="#090d13";ctx2d.fillRect(0,0,w,h);const ir=state.ir;if(!ir)return;const tracks=ir.tracks||[],harm=ir.harmonies||[];const lanes=tracks.length+harm.length;if(!lanes)return;const {compact,left,width:pw,maxBeat}=timelineView(w),top=compact?10:14,bottom=compact?20:24,ph=h-top-bottom,lh=ph/lanes,meter=ir.meter||[4,4],bar=meter[0]*(4/meter[1]);ctx2d.font=`${compact?9:11}px ui-monospace,monospace`;for(let b=0;b<=maxBeat;b++){const x=left+b/maxBeat*pw,isBar=Math.abs(b/bar-Math.round(b/bar))<1e-6;ctx2d.strokeStyle=isBar?"#3b4c6c":"#20293c";ctx2d.beginPath();ctx2d.moveTo(x,top);ctx2d.lineTo(x,top+ph);ctx2d.stroke();if(isBar&&b<maxBeat){ctx2d.fillStyle="#7787a5";ctx2d.fillText(`B${Math.floor(b/bar)+1}`,x+3,h-7);}}let lane=0;for(const hh of harm){const y=top+lane++*lh;ctx2d.fillStyle="#d0b5ff";ctx2d.fillText(("◇"+hh.name).slice(0,compact?8:14),5,y+(compact?11:15));for(const c of hh.events){const x=left+c.time/maxBeat*pw,ew=Math.max(2,c.duration/maxBeat*pw);ctx2d.fillStyle="#5a3f78";ctx2d.fillRect(x,y+lh*.2,ew,lh*.6);ctx2d.fillStyle="#eadcff";if(ew>25)ctx2d.fillText(c.symbol,x+3,y+lh*.62);}}for(const t of tracks){const y=top+lane++*lh;ctx2d.fillStyle=activeTrack(t)?"#c7d5eb":"#596477";ctx2d.fillText(((t.dependency?"↳":"")+t.name).slice(0,compact?8:14),5,y+(compact?11:15));const notes=(t.events||[]).filter(e=>e.type==="note"),ps=notes.flatMap(e=>e.pitches||[]),mn=ps.length?Math.min(...ps):36,mx=ps.length?Math.max(...ps):84;for(const e of t.events||[]){const x=left+e.time/maxBeat*pw,ew=Math.max(2,(e.duration||.1)/maxBeat*pw);if(e.type==="drum"){ctx2d.fillStyle="#d9a657";ctx2d.fillRect(x,y+lh*.28,Math.max(3,ew*.4),lh*.44);}else for(const p of e.pitches||[]){const yy=y+lh*.78-((p-mn)/Math.max(1,mx-mn))*lh*.56;ctx2d.fillStyle=t.dependency?"#7bd9ac":"#65bde9";ctx2d.fillRect(x,yy,ew,Math.max(3,Math.min(6,lh*.12)));}}}if(state.beat!==null){const x=left+Math.min(state.beat,ir.length)/maxBeat*pw;ctx2d.strokeStyle="#ffef8a";ctx2d.lineWidth=2;ctx2d.beginPath();ctx2d.moveTo(x,top);ctx2d.lineTo(x,top+ph);ctx2d.stroke();ctx2d.lineWidth=1;}}
-function currentProjectTitle(){return state.ir?.title||"soraotoDSL";}
+function timelineView(w){const compact=w<520,left=compact?56:92,right=compact?6:10;return {compact,left,width:w-left-right,maxBeat:Math.max(4,Math.ceil(state.view.length||4))};}
+function drawTimeline(){
+  resizeCanvas();
+  const w=canvas.clientWidth,h=canvas.clientHeight,view=state.view;
+  ctx2d.clearRect(0,0,w,h);ctx2d.fillStyle="#090d13";ctx2d.fillRect(0,0,w,h);
+  if(!view)return;
+  const {tracks,chords,bars}=view,lanes=tracks.length+(chords.length?1:0);
+  if(!lanes)return;
+  const {compact,left,width:pw,maxBeat}=timelineView(w),top=compact?10:14,ph=h-top-(compact?20:24),lh=ph/lanes,xOf=beat=>left+beat/maxBeat*pw;
+  const line=(x,color)=>{ctx2d.strokeStyle=color;ctx2d.beginPath();ctx2d.moveTo(x,top);ctx2d.lineTo(x,top+ph);ctx2d.stroke();};
+  const label=(text,y,color)=>{ctx2d.fillStyle=color;ctx2d.fillText(text.slice(0,compact?8:14),5,y+(compact?11:15));};
+  ctx2d.font=`${compact?9:11}px ui-monospace,monospace`;
+  for(let b=0;b<=maxBeat;b++)line(xOf(b),"#20293c");
+  bars.forEach((b,i)=>{line(xOf(b),"#3b4c6c");ctx2d.fillStyle="#7787a5";ctx2d.fillText(`B${i+1}`,xOf(b)+3,h-7);});
+  let lane=0;
+  if(chords.length){
+    const y=top+lane++*lh;label("◇Chords",y,"#d0b5ff");
+    for(const c of chords){
+      const x=xOf(c.start),ew=Math.max(2,c.duration/maxBeat*pw);
+      ctx2d.fillStyle="#5a3f78";ctx2d.fillRect(x,y+lh*.2,ew,lh*.6);
+      ctx2d.fillStyle="#eadcff";if(ew>25)ctx2d.fillText(c.symbol,x+3,y+lh*.62);
+    }
+  }
+  for(const t of tracks){
+    const y=top+lane++*lh;label(t.name,y,activeTrack(t)?"#c7d5eb":"#596477");
+    let mn=127,mx=0;for(const e of t.events)if(!e.drum){mn=Math.min(mn,e.pitch);mx=Math.max(mx,e.pitch);}
+    for(const e of t.events){
+      const x=xOf(e.start),ew=Math.max(2,e.duration/maxBeat*pw);
+      if(e.drum){ctx2d.fillStyle="#d9a657";ctx2d.fillRect(x,y+lh*.28,Math.max(3,ew*.4),lh*.44);}
+      else{ctx2d.fillStyle="#65bde9";ctx2d.fillRect(x,y+lh*.78-((e.pitch-mn)/Math.max(1,mx-mn))*lh*.56,ew,Math.max(3,Math.min(6,lh*.12)));}
+    }
+  }
+  if(state.beat!==null){ctx2d.lineWidth=2;line(xOf(Math.min(state.beat,view.length)),"#ffef8a");ctx2d.lineWidth=1;}
+}
+function currentProjectTitle(){return state.view?.title||"soraotoDSL";}
 async function exportCurrentMidi(garageBand=false){
   if(state.uiMode!=="idle")return;
   setUiMode("exporting",garageBand?"Preparing GarageBand MIDI…":"Preparing MIDI…");
   await nextPaint();
   try{
-    const ir=compileNow();
-    if(!ir||ir.diagnostics.some(d=>d.kind==="error"))return;
-    const r=SoraotoMidi.exportMidi(ir,{title:currentProjectTitle(),garageBand});
-    status.className="status ok";status.textContent=`Exported ${r.filename}`;
+    const made=await compileNow();
+    if(hasErrors(made))return;
+    const filename=SoraotoMidi.filename(currentProjectTitle(),garageBand);
+    SoraotoWav.download(SoraotoMidi.build(made.song,{garageBand}),filename,"audio/midi");
+    status.className="status ok";status.textContent=`Exported ${filename}`;
   }catch(e){
+    if(e.at)renderDiagnostics(e.message.split("\n").map((message,i)=>({severity:"error",message,...SoraotoCompiler.placeOf(editor.value,e.at[i].from)})));
     status.className="status error";status.textContent=`Export failed: ${e.message}`;
   }finally{setUiMode("idle");}
 }
 
-function renderSettings(ir){
-  const r=(ir.renders||[]).find(x=>String(x.props?.format?.value||x.props?.format?.raw||'').toLowerCase()==='wav') || ir.renders?.[0] || null;
-  const sr=Math.max(8000,Math.min(192000,Number(r?.props?.sample_rate?.value)||48000));
-  const bd=Number(r?.props?.bit_depth?.value)||24;
-  const normalize=Boolean(r?.props?.normalize?.value||false);
-  return {name:r?.name||'Main',sampleRate:sr,bitDepth:bd===16?16:24,normalize};
+function renderSettings({song}){
+  const r=song.renders[0]??{name:"Main",sampleRate:song.sampleRate,bitDepth:song.bitDepth,normalize:false};
+  if(r.channels)throw new Error(`render ${r.name} asks for single tracks, which this player cannot write`);
+  if(r.bitDepth!==16&&r.bitDepth!==24)throw new Error(`This player writes 16 or 24 bits, not ${r.bitDepth}`);
+  if(r.sampleRate<8000||r.sampleRate>192000)throw new Error(`This player writes 8 to 192 kHz, not ${r.sampleRate/1000} kHz`);
+  return {name:r.name,sampleRate:r.sampleRate,bitDepth:r.bitDepth,normalize:r.normalize};
 }
 async function renderCurrent(format="wav"){
   if(state.uiMode!=="idle")return;
@@ -554,22 +546,22 @@ async function renderCurrent(format="wav"){
   setUiMode("rendering",`Compiling for ${label} render…`);
   await nextPaint();
 
-  let ir;
-  try{ir=compileNow();}
-  catch(e){
-    status.className="status error";status.textContent=`Compile failed: ${e.message}`;
+  let made,cfg;
+  try{
+    made=await compileNow();
+    if(hasErrors(made)){setUiMode("idle");return;}
+    cfg=renderSettings(made);if(opus)cfg.sampleRate=48000;
+  }catch(e){
+    status.className="status error";status.textContent=`Render failed: ${e.message}`;
     setUiMode("idle");return;
   }
-  if(!ir||ir.diagnostics.some(d=>d.kind==="error")){setUiMode("idle");return;}
-  const cfg=renderSettings(ir);if(opus)cfg.sampleRate=48000;
   const detail=opus?"Opus":`${cfg.bitDepth}-bit WAV`;
   busyText.textContent=`Rendering ${cfg.sampleRate} Hz / ${detail}…`;
   status.className="status";status.textContent=`Rendering ${cfg.sampleRate} Hz / ${detail}…`;
   try{
     // The loaded song would share the processor with the rendering.
     await releaseSong();
-    const rendered=await SoraotoPlayer.render(ir,cfg.sampleRate,trackIsAudible,done=>{busyText.textContent=`Rendering ${detail} · ${Math.min(100,Math.round(done*100))}%`;});
-    showWarnings(rendered.warnings);
+    const rendered=await SoraotoPlayer.render(made,cfg.sampleRate,trackIsAudible,done=>{busyText.textContent=`Rendering ${detail} · ${Math.min(100,Math.round(done*100))}%`;});
     const bytes=opus?await SoraotoOpus.encode(rendered,{normalize:cfg.normalize,title:currentProjectTitle()}):SoraotoWav.encode(rendered,cfg.bitDepth,cfg.normalize);
     const safe=currentProjectTitle().replace(/[\\/:*?"<>|]+/g,"-").replace(/\s+/g,"-");
     const filename=`${safe}-${cfg.name}.${opus?"opus":"wav"}`;

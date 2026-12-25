@@ -11,15 +11,14 @@ const assert=require("assert"),fs=require("fs"),os=require("os"),path=require("p
     const first=await read(file("jazz-blue-lantern")),song=await engine.load(first.plan,first.sources),report={};
     for(const [name,p,exact] of [
       ["the same song",file("jazz-blue-lantern"),true],
-      ["another tempo",edited("jazz-blue-lantern",(t)=>t.replace(/tempo: *\d+/,"tempo: 97")),true],
-      ["other levels",edited("jazz-blue-lantern",(t)=>t.replace(/gain: *-?[\d.]+ *db/gi,"gain: -14db")),false],
+      ["another tempo",edited("jazz-blue-lantern",(t)=>t.replace(/^tempo: .*/m,"tempo: 97")),true],
+      ["other levels",edited("jazz-blue-lantern",(t)=>t.replace(/\bgain: *-?[\d.]+db/g,"gain: -14db")),false],
       ["other effects",edited("jazz-blue-lantern",(t)=>t.replace("comp_threshold: -22db","comp_threshold: -14db").replace("decay: 0.9s","decay: 1.4s")),false],
       ["another song",file("techno-neon-relay"),true],
       ["a third song",file("jpop-after-rain-5pm"),true],
       ["back again",file("jazz-blue-lantern"),true],
     ]){
       const next=await read(p);
-      assert(next.plan,`${name}: ${JSON.stringify(next.ir.diagnostics)}`);
       const fresh=await engine.load(next.plan,next.sources);
       await song.update(next.plan,next.sources);
       const [a,b]=[await render(song,from,frames),await render(fresh,from,frames)];

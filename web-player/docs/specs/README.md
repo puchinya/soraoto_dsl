@@ -8,7 +8,6 @@
 | 画面の状態、操作、再生中の編集、メーター | [`player-behavior.md`](player-behavior.md) |
 | ブラウザのPluginホストの約束 | [`plugin-host-profile.md`](plugin-host-profile.md) |
 | MIDI、GarageBand、WAVの書き出し | [`export-behavior.md`](export-behavior.md) |
-| 標準の楽器とドラムの解決 | [`instrument-resolution.md`](instrument-resolution.md) |
 | 公開するサンプル曲と、クラシック曲の出典 | [`public-sample-catalog.md`](public-sample-catalog.md) |
 
 ## 優先順位

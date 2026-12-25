@@ -6,7 +6,6 @@
 |---|---|
 | 処理の境界、ファイルの担当、再生の状態 | [`runtime-architecture.md`](runtime-architecture.md) |
 | プラグインの取得とメモリの種類 | [`plugin-host-design.md`](plugin-host-design.md) |
-| 音源を書いていないトラックの楽器の選択 | [`instrument-runtime-design.md`](instrument-runtime-design.md) |
 | 画面の状態、AudioContext、更新の間隔、編集の反映 | [`ui-design.md`](ui-design.md) |
 | WAV、Opus、MIDIの書き出し | [`export-design.md`](export-design.md) |
 | 曲の寿命、後片付け、検証の層 | [`lifecycle-quality-design.md`](lifecycle-quality-design.md) |

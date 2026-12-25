@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserModule } from "../../engine/strip.ts";
-import { engineModules, isolationHeaders, modules } from "./files.mjs";
+import { built, engineModules, isolationHeaders } from "./files.mjs";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = path.resolve(webRoot, "..");
@@ -14,7 +14,6 @@ const routes = mode === "preview"
   ? [{ prefix: "/", root: distRoot }]
   : [
       { prefix: "/assets/js/", root: path.join(webRoot, "src", "js") },
-      { prefix: "/assets/engine/compiler/", root: path.join(repositoryRoot, "engine", "compiler") },
       { prefix: "/songs/", root: path.join(webRoot, "public", "songs") },
       { prefix: "/", root: webRoot }
     ];
@@ -37,7 +36,7 @@ const mimeTypes = new Map([
 ]);
 
 function resolveFile(pathname) {
-  if (mode === "dev" && modules.has(pathname.slice(1))) return path.join(repositoryRoot, modules.get(pathname.slice(1)));
+  if (mode === "dev" && built.has(pathname.slice(1))) return path.join(repositoryRoot, built.get(pathname.slice(1)));
   const route = routes.find((entry) => pathname.startsWith(entry.prefix));
   if (!route) return null;
   const relative = route.prefix === "/" ? pathname.slice(1) : pathname.slice(route.prefix.length);

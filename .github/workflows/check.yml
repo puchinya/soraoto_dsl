@@ -46,7 +46,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: modules
-          path: build/engine/*.wasm
+          path: |
+            build/engine/*.wasm
+            build/engine/catalog.json
           retention-days: 3
   web-player:
     needs: engine

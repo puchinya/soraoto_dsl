@@ -24,8 +24,7 @@ const crates = ["plugin-abi", "plugin-sdk", "plugin-build", "dsp", "physical", "
 const modules = ["tone", "echo", "drum-machine", "super-synth"].map((n) => path.join(root, "build", "engine", `${n}.wasm`));
 const abi = path.join(root, "tools", "soraoto-abi");
 
-const compiler = ["language", "shared-instrument", "plan"].map((n) => run(`DSL compiler, ${n}`, process.execPath, [path.join(engine, "compiler", `${n}.test.mjs`)]));
-compiler.push(...["parser", "compile"].map((n) => run(`DSL compiler, ${n}`, process.execPath, [path.join(engine, "compiler", `${n}.test.ts`)])), run("catalog", process.execPath, [path.join(engine, "build-catalog.test.ts")]));
+const compiler = [...["parser", "compile", "plan", "midi"].map((n) => run(`DSL compiler, ${n}`, process.execPath, [path.join(engine, "compiler", `${n}.test.ts`)])), run("catalog", process.execPath, [path.join(engine, "build-catalog.test.ts")])];
 const native = run("native crate tests", "cargo", ["test", ...crates], engine);
 const built = await run("module build", process.execPath, [path.join(engine, "build.ts")]);
 await native;

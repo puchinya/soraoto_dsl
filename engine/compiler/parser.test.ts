@@ -49,7 +49,7 @@ function differs(text: string): string {
 const all = (label: string, texts: Iterable<string>) => { let n = 0; for (const t of texts) { n++; const d = differs(t); if (d) return check(label, false, d); } check(`${label} (${n})`, n > 0, "none"); };
 
 const examples = exampleTexts().map(({ rule, text }) => WRAP[rule](text)), spellings = cases.flatMap(([rule, valid, invalid]) => [...valid, ...invalid].map(WRAP[rule]));
-const folder = new URL("../../tools/soraoto-grammar/songs/", import.meta.url), songs = readdirSync(folder).map((f) => readFileSync(new URL(f, folder), "utf8"));
+const folder = new URL("../../web-player/public/songs/", import.meta.url), songs = readdirSync(folder).filter((f) => f.endsWith(".soraoto")).map((f) => readFileSync(new URL(f, folder), "utf8"));
 all("examples of the documents", examples);
 all("further spellings", spellings);
 all("songs", songs);

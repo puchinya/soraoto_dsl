@@ -8,18 +8,19 @@ for(const old of ["OfflineAudioContext","createBiquadFilter","SoraotoAudioGraph"
 
 const get=(port,url)=>new Promise((resolve,reject)=>http.get({port,path:url,host:"127.0.0.1"},r=>{r.text="";r.setEncoding("latin1");r.on("data",d=>{r.text+=d;});r.on("end",()=>resolve(r));}).on("error",reject));
 (async()=>{
+  const {built,engineModules}=await import("../scripts/files.mjs");
   const port=20000+process.pid%20000,server=spawn(process.execPath,[path.join(R,"scripts/server.mjs"),"dev"],{env:{...process.env,PORT:String(port)},stdio:"ignore"});
   try{
     let page;
     for(let i=0;!page&&i<100;i++){page=await get(port,"/").catch(()=>null);if(!page)await new Promise(r=>setTimeout(r,50));}
     assert(page,"the server does not start");
-    const served=["/",...scripts.map(s=>`/${s}`),"/assets/js/instruments.mjs","/assets/engine/host/engine.js","/assets/engine/host/worker.js","/assets/engine/host/sink.js","/assets/engine/host/thread.js","/assets/engine/host/cbor.js","/assets/engine/compiler/plan.mjs","/wasm/engine.wasm","/wasm/relay.wasm","/wasm/plugins/dsp/super-synth/plugin.wasm","/wasm/plugins/dsp/drum-machine/plugin.wasm"];
+    const served=["/",...scripts.map(s=>`/${s}`),"/assets/js/song.mjs","/assets/js/modules.mjs",...engineModules.map(n=>`/assets/engine/${n}.js`),...[...built.keys()].map(n=>`/${n}`)];
     for(const url of served){
       const r=await get(port,url);
       assert.strictEqual(r.statusCode,200,url);
       assert.strictEqual(r.headers["cross-origin-opener-policy"],"same-origin",url);
       assert.strictEqual(r.headers["cross-origin-embedder-policy"],"require-corp",url);
-      if(url.startsWith("/assets/engine/host/")){assert(/^text\/javascript/.test(r.headers["content-type"]),url);assert(!/\.ts["']/.test(r.text),`${url} still names a TypeScript file`);assert.doesNotThrow(()=>new vm.Script(`(async()=>{${r.text.replace(/^export (?:type )?|^import .*$/gm,"").replace(/import\.meta/g,"({})")}\n})`),url);}
+      if(url.startsWith("/assets/engine/")){assert(/^text\/javascript/.test(r.headers["content-type"]),url);assert(!/\.ts["']/.test(r.text),`${url} still names a TypeScript file`);assert.doesNotThrow(()=>new vm.Script(`(async()=>{${Buffer.from(r.text,"latin1").toString().replace(/^export (?:type )?|^import .*$/gm,"").replace(/import\.meta/g,"({})")}\n})`),url);}
     }
     assert.strictEqual((await get(port,"/..%2f..%2fAGENTS.md")).statusCode,404);
     console.log("PASS page and server",{files:served.length});

@@ -516,7 +516,8 @@ function written(part: PartModel, model: SectionModel, p: Playing, seen: PartMod
   const { node } = part, { scope } = model, own = node.stages.map((stage) => ({ stage, scope }));
   let result: Written;
   if (node.value.kind === "pattern") result = { bars: { pattern: node.value, model }, over: [], stages: own };
-  else if (node.value.kind === "section_chords") result = { chords: harmony(p, model), over: [], stages: own };
+  // `chords` are those of the section that plays, also in a part that comes from another section (spec §32.4).
+  else if (node.value.kind === "section_chords") result = { chords: harmony(p), over: [], stages: own };
   else {
     const from = source(node.value as A.Atom, p, scope);
     if (!from) return fail(scope, node.value, "unknown", "This is a part, like Lead or Verse.Lead");

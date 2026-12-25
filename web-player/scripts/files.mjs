@@ -1,10 +1,15 @@
 // What the development server and the deployment have in common.
+import { readdirSync } from "node:fs";
 
 /** TypeScript modules of the engine that the page loads, from `engine/`. They are served as `.js`. */
-export const engineModules = ["host/engine", "host/thread", "host/worker", "host/sink", "host/cbor"];
+export const engineModules = [
+  ...["engine", "thread", "worker", "sink", "cbor"].map((name) => `host/${name}`),
+  ...readdirSync(new URL("../../engine/compiler/", import.meta.url)).filter((file) => /^\w+\.ts$/.test(file)).map((file) => `compiler/${file.slice(0, -3)}`),
+];
 
-/** WebAssembly modules: served path and file from the root of the repository. `node engine/build.ts` makes them. */
-export const modules = new Map([
+/** Files that `node engine/build.ts` makes: served path and file from the root of the repository. */
+export const built = new Map([
+  ["wasm/catalog.json", "build/engine/catalog.json"],
   ["wasm/engine.wasm", "build/engine/engine-wasm.wasm"],
   ["wasm/relay.wasm", "build/engine/relay.wasm"],
   ["wasm/plugins/dsp/super-synth/plugin.wasm", "build/engine/super-synth.wasm"],

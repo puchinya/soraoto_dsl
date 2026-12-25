@@ -42,7 +42,7 @@ export function compile(source: string, options: Options): { song: Song; diagnos
   const program = load(source, options.uri ?? "song.soraoto", options.read), { entry, file, sections, used } = program, { scope, report } = entry;
   const context: Context = { pipe, made: 0, group: 0 }, reports = new Map(program.reports.map((r) => [r.file, r]));
   const span = (at: A.Span) => ({ file: entry.uri, from: at.from, to: at.to }), say = (code: Parameters<typeof report.add>[0], message: string, at: A.Span, severity?: "warning") => report.add(code, message, at.from, at.to, severity);
-  const song: Song = { title: "", sampleRate: 48000, bitDepth: 24, tuning: 440, start: ZERO, end: ZERO, sections: [], tempo: [], meters: [], keys: [], tracks: [], channels: [], renders: [] };
+  const song: Song = { title: "", sampleRate: 48000, bitDepth: 24, tuning: 440, start: ZERO, end: ZERO, sections: [], tempo: [], meters: [], keys: [], chords: [], tracks: [], channels: [], renders: [] };
 
   // Settings of the whole song
   let tempo = 120, meter: [number, number] = [4, 4], key: KeyContext | undefined;
@@ -171,6 +171,7 @@ export function compile(source: string, options: Options): { song: Song; diagnos
     context.place = place(p, ZERO, key);
     p.chords = attempt(scope, p.model.node, () => { const h = harmony(p); return linked(h.stages.length ? pipeline(linked(h.items), h.stages, context) : h.items) as ChordItem[]; }, []);
     if (p.chords.some((c) => c.kind !== "chord")) { say("type", "These macros make notes. chords stay chords", p.model.harmony!); p.chords = []; }
+    if (!p.check) for (const c of p.chords) song.chords.push({ at: p.start.plus(c.at), duration: c.duration, symbol: movedChord(c.chord, p.transpose).symbol });
     for (const part of p.model.parts.values()) {
       const { text: name } = part.node.name, track = mix.tracks.get(name);
       if (!track) { say("unknown", mix.channels.has(name) ? `${name} is not a track, so it has no notes` : `There is no track ${name}${hint(name, mix.tracks.keys())}`, part.node.name); continue; }

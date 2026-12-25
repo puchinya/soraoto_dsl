@@ -22,8 +22,8 @@ check(examples > 0, `${examples} examples of the documents`, "none found");
 for (const [rule, valid, invalid] of cases) { for (const s of valid) one(s, rule, true, rule); for (const s of invalid) one(s, rule, false, rule); }
 check(true, "further spellings", "");
 
-const songs = new URL("songs/", import.meta.url);
-for (const f of readdirSync(songs)) { const r = read(song, readFileSync(new URL(f, songs), "utf8")); check(r.count === 1, f, r.error || r.ambiguous); }
+const songs = new URL("../../web-player/public/songs/", import.meta.url);
+for (const f of readdirSync(songs).filter((f) => f.endsWith(".soraoto"))) { const r = read(song, readFileSync(new URL(f, songs), "utf8")); check(r.count === 1, f, r.error || r.ambiguous); }
 
 /** The first text with two readings among `n` random ones, with and without the blanks that no rule needs. */
 function ambiguity(g: Grammar, starts: string[], n: number): { text: string; unreadable: string } {

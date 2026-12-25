@@ -43,11 +43,11 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ## ソースと実行時のデータ
 
-コンパイラ([`../engine/compiler/`](../engine/README.md))がブラウザの中で動き、DSLのソースからProjectと`Resolved Project IR`をメモリ上に作る。どちらも一時的な実行時のデータで、保存形式ではない。ソースを読み直すと、再コンパイルして、DSLの設定からエンジンへ渡す`plan`を作り直す。再生は[`../engine/`](../engine/README.md)の再生エンジンが行う。
+コンパイラ([`../engine/compiler/`](../engine/README.md))がブラウザの中で動き、DSLのソースからコンパイル済みの曲と、エンジンへ渡す`plan`をメモリ上に作る。どちらも一時的な実行時のデータで、保存形式ではない。ソースを読み直すと作り直す。再生は[`../engine/`](../engine/README.md)の再生エンジンが行う。
 
-再生中もソースを編集できる。入力が0.4秒止まると、または`Compile`か`Ctrl`+`Enter`(macOSは`Command`+`Enter`)で、鳴らしたまま反映する。誤りがある間は内容を画面の下に示し、直前の曲を鳴らし続ける。
+再生中もソースを編集できる。入力が0.4秒止まると、または`Compile`か`Ctrl`+`Enter`(macOSは`Command`+`Enter`)で、鳴らしたまま反映する。誤りがあれば位置と内容を画面の下に示し、誤りのない部分を鳴らし続ける。
 
-簡易保存用の`localStorage`の項目`soraotoDSL.source`には、エディターのソースだけを入れる。書いたプリセットの選択とパラメータの値は、そのソースに残る。導いたProject/IR、グラフ、Pluginの状態、実行時のパラメータの控えは、別に保存も復元もしない。
+簡易保存用の`localStorage`の項目`soraotoDSL.source`には、エディターのソースだけを入れる。書いたプリセットの選択とパラメータの値は、そのソースに残る。コンパイルした曲、グラフ、Pluginの状態、実行時のパラメータの控えは、別に保存も復元もしない。
 
 ## 文書
 

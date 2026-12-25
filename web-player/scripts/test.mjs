@@ -2,11 +2,11 @@ import { existsSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { modules } from "./files.mjs";
+import { built } from "./files.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const testsDir = path.join(root, "tests");
-const missing = [...modules.values()].filter((file) => !existsSync(path.resolve(root, "..", file)));
+const missing = [...built.values()].filter((file) => !existsSync(path.resolve(root, "..", file)));
 
 if (missing.length) {
   console.error(`Missing ${missing.join(", ")}. Run node engine/build.ts from the root of the repository first.`);
@@ -14,7 +14,7 @@ if (missing.length) {
 }
 
 const tests = readdirSync(testsDir)
-  .filter((name) => /\.test\.(?:js|cjs)$/.test(name))
+  .filter((name) => /\.test\.m?js$/.test(name))
   .sort();
 const failures = [];
 

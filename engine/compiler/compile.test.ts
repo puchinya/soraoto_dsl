@@ -78,6 +78,11 @@ const [good, macros] = under("### 67.1.1"), [wrong] = under("### 67.1.3"), [orde
   is("§67.1.4 the same names give the same random parts", b.map((e) => [e.start.value, e.velocity]), a.map((e) => [e.start.value, e.velocity]));
 }
 
+{
+  const song = build(`${LEAD}section A 1 { chords { C | } Lead = chords |> BassRoot(octave: 2) }\nsection B 1 { chords { F | } Lead = A.Lead }`).song;
+  is("§32.4 a part from another section follows the chords of its new section", track(song, "Lead").events.map(note), ["C2 0 4 0.65", "F2 4 4 0.65"]);
+}
+
 // Notes
 is("units, factors, ties and chords", lead("{ @8 !f a4:2 b c#5 d:2 _ e | [c4 e]:4 ~:2 _:2 | }", 2), ["A4 0 1 0.85", "B4 1 0.5 0.85", "C#5 1.5 0.5 0.85", "D5 2 1 0.85", "E5 3.5 0.5 0.85", "C4 4 3 0.85", "E4 4 3 0.85"]);
 is("a chord hands on the octave of its first note", lead("{ @4 [b2 d#3 a] c [c3 g] d | }"), ["B2 0 1 0.65", "D#3 0 1 0.65", "A3 0 1 0.65", "C2 1 1 0.65", "C3 2 1 0.65", "G3 2 1 0.65", "D3 3 1 0.65"]);
@@ -166,7 +171,7 @@ is("limits", [`${LEAD}section A 1000 { Lead { @64 ( c4*64 | )*1000 } }\narrangem
   [["This song has too many notes and changes. The rest is left out"], ["There are too many ways to play these notes. Write string for some of them"]]);
 
 // Whole songs
-const folder = new URL("tools/soraoto-grammar/songs/", root), songs = readdirSync(folder).map((f) => ({ name: f, text: readFileSync(new URL(f, folder), "utf8") }));
+const folder = new URL("web-player/public/songs/", root), songs = readdirSync(folder).filter((f) => f.endsWith(".soraoto")).map((f) => ({ name: f, text: readFileSync(new URL(f, folder), "utf8") }));
 is("whole songs have no messages", songs.map((s) => [s.name, build(s.text).diagnostics.map((d) => d.message)]), songs.map((s) => [s.name, []]));
 is("the same text gives the same song", songs.filter((s) => JSON.stringify(build(s.text)) !== JSON.stringify(build(s.text))).map((s) => s.name), []);
 

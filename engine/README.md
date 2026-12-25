@@ -14,7 +14,7 @@
 | `crates/soraoto-engine-core` | エンジン本体。グラフ、スケジューラ、ミックス、音符、オートメーション、トランスポート。環境に依存する処理は`Platform` traitの先に分ける |
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |
 | `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
-| `compiler/` | DSLコンパイラ(`index.mjs`)、エンジンが受け取る`plan`の作成(`plan.mjs`)、MIDIへの変換(`midi.mjs`)。新しい構文のコンパイラ(`index.ts`)は曲の解決までできていて、再生と書き出しにはまだ使わない。ブラウザの機能は使わず、エンジン本体からも参照しない |
+| `compiler/` | DSLコンパイラ(`index.ts`)、エンジンが受け取る`plan`の作成(`plan.ts`)、MIDIへの変換(`midi.ts`)。ブラウザの機能は使わず、エンジン本体からも参照しない |
 | `host/` | ブラウザとNode用のTypeScript。モジュールの読み込み、プラグインの作成、Workerの起動、AudioWorkletへの出力(`sink.ts`) |
 | `tools/piano-fit/` | コンサートグランドの物理データを録音に合わせる道具。使い方は[README](tools/piano-fit/README.md) |
 | `../wasm/plugins/dsp/drum-machine/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
@@ -22,8 +22,6 @@
 | `examples/tone`、`examples/echo` | 最小の音源とエフェクト |
 | `examples/faults` | 指定したABIの規則を1つ破る、検査スクリプトの試験用プラグイン |
 | `gate/` | [段階0の検証](gate/README.md) |
-
-**構文の移行:** 言語の仕様は、新しい構文に変わっている。`compiler/`と[公開曲](../web-player/public/songs/)は前の構文のままで、新しい構文の曲はまだ再生できない。新しい構文に変換した曲は、[`tools/soraoto-grammar/songs/`](../tools/soraoto-grammar/songs/)にある。
 
 必要なもの: rustup(初回に、固定したnightlyを導入する)、Node、`wasmtime`を入れたPython 3.10以降。出力はすべて`build/`に置く。
 
@@ -43,7 +41,7 @@ PYTHON=$PWD/build/abi-venv/bin/python node engine/test.ts
 
 `host/sounds.test.ts`は、全プリセットの音が`host/sounds.json`の記録と一致するかを調べる。意図して音を変えたときは、聴いて確かめてから`node engine/host/sounds.test.ts --update`で記録し直す。
 
-`compiler/`の前のコンパイラ(`.mjs`)以外はTypeScriptで、Nodeがそのまま実行する。型は次で検査する。`typescript`は検査だけに使い、実行とビルドには要らない。
+コードはTypeScriptで、Nodeがそのまま実行する。型は次で検査する。`typescript`は検査だけに使い、実行とビルドには要らない。
 
 ```bash
 cd engine && npm ci && npm run check
@@ -91,28 +89,21 @@ await song.stop();
 ## DSLコンパイラ
 
 ```js
-import { compile } from "./compiler/index.mjs";
-import { buildType1 } from "./compiler/midi.mjs";
+import { compile } from "./compiler/index.ts";
+import { buildMidi } from "./compiler/midi.ts";
+import { buildPlan } from "./compiler/plan.ts";
 
-const song = compile(source); // 誤りはsong.diagnosticsに入る
-const midi = buildType1(song); // Uint8Array
+const { song, diagnostics } = compile(source, { catalog }); // catalogはbuild/engine/catalog.jsonの内容
+const { plan, sources, tracks, problems } = buildPlan(song, Object.values(catalog));
+const midi = buildMidi(song); // Uint8Array
 ```
 
-`notes.mjs`が音符、ドラム、ギター、曲線を、`harmony.mjs`がコードとそこからの生成を、`index.mjs`が残りの構文とグラフを受け持つ。複数のトラックが指す音源は`song.instruments`に、指す側の音源名は`track.sharedInstrument`に入る。
+- 誤りは`diagnostics`に、位置(`from`、`to`、`line`、`column`)付きで入る。例外は投げない。`song`には、誤りのない部分がすべて入るため、編集中の曲も鳴らせる。`severity`が`error`のものがあれば、書き出しには使わない。
+- `compile`の`read(uri)`は`import`したファイルの文字列を、`plugin(uri)`は`import plugin`したPluginの情報を返す。Pluginの情報は、`compiler/catalog.ts`の`catalogEntry(descriptor, uri)`で作る。
+- `buildPlan`は、再生できない要素を除いて`problems`に入れ、残りを次の節の`plan`にする。`sources`の`module`は、内蔵エフェクトの識別子か、情報に書いた名前(`super-synth`など)なので、`engine.load`に渡す前にモジュールへ置き換える。
+- `buildMidi`は、書き出せない要素があれば`ExportError`を投げる。`message`にすべての理由が、`at`にそれぞれの位置が入る。
 
-`plan.mjs`は、`compile`の結果から次の節の`plan`を作る。
-
-```js
-import { buildPlan } from "./compiler/plan.mjs";
-
-const { plan, sources, channels, tracks, warnings } = await buildPlan(song, {
-  load: async (module) => ({ module, descriptor, memory }), // 曲が書いたプラグインのパスか"builtin:soraoto/…"
-  choose: (track, drums) => ({ module, preset }), // 音源を書いていないトラックの音源
-});
-const playable = await engine.load(plan, sources);
-```
-
-再生できない要素があれば、すべてを1行ずつ並べたエラーを投げる。動作に影響しないものは`warnings`に入る。オートメーションの最初の点より前は、書かれた値を使う。値を書いていなければ、プリセットの値ではなく最初の点の値になる。
+構造は[DSLコンパイラ設計](../docs/design/engine/dsl-compiler-design.md)に書く。
 
 ## 内蔵エフェクト
 

@@ -8,7 +8,7 @@
 
 各crateは、`soraoto-plugin-sdk`の`Plugin`トレイトを実装し、共通のDSPに`soraoto-dsp`を使う。エンジンの内部には依存せず、単体でネイティブ試験ができる。`descriptor.json`と`presets.json`から、ビルド時にメタデータと値の表を作る。
 
-DSLの書き方との違い(`Sidechain`の`source`、`StereoDelay`の`mode`とフィルタ、`EQ`の帯域、拍での時間)は、`engine/compiler/plan.mjs`の`lower`がパラメータへ直す。
+DSLの書き方との違い(`StereoDelay`の`mode`とフィルタ、`EQ`の帯域)は`engine/compiler/mix.ts`がパラメータへ直し、`duck`と拍での時間は`engine/compiler/plan.ts`が直す。
 
 ## 2. 共通の方法
 
