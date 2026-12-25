@@ -236,7 +236,22 @@ const ambiguous = estimatePianoPitch(ambiguousLeft, ambiguousRight, {
 assert.equal(ambiguous.result, 'MEASUREMENT_INVALID', 'ambiguous pitch must not fall through to PASS/FAIL');
 assert.ok(ambiguous.reason, 'ambiguous pitch must report why its measurement is invalid');
 
-assert.equal(PITCH_ESTIMATOR_REVISION,4,'Stage2Q evaluator provenance must identify pitch estimator revision 4');
+assert.equal(PITCH_ESTIMATOR_REVISION,5,'Stage2Q evaluator provenance must identify pitch estimator revision 5');
+{ // only the fundamental is common to both windows: it alone must decide, and a mistuned note must still fail
+  const run=(pitch,cents,late={1:1,5:.02})=>{
+    const n=Math.floor(SAMPLE_RATE*.7),left=new Float64Array(n),f0=midiToHz(pitch)*2**(cents/1200);
+    for(let i=0;i<n;i++){const t=i/SAMPLE_RATE;for(let k=1;k<=5;k++){
+      const hz=f0*k*Math.sqrt(1+.012*k*k),level=t<.38?(k<5?1/k**1.25:0):late[k]??0;
+      if(hz<SAMPLE_RATE*.45)left[i]+=.5*level*Math.cos(2*Math.PI*hz*t);}}
+    return estimatePianoPitch(left,left.slice(),{sampleRate:SAMPLE_RATE,expectedMidiPitch:pitch,onsetIndex:0});
+  };
+  const inTune=run(90,0);
+  assert.equal(inTune.measurement_basis,'cross-window-fundamental');assert.equal(inTune.result,'PASS');
+  assert.ok(Math.abs(inTune.pitch_error_cents)<1,`fundamental error ${inTune.pitch_error_cents}`);
+  for(const cents of [-30,30]){const off=run(90,cents);
+    assert.equal(off.result,'FAIL',`${cents} cents must fail`);assert.ok(Math.abs(off.pitch_error_cents-cents)<1.5,`${cents} read as ${off.pitch_error_cents}`);}
+  assert.equal(run(90,0,{3:.3,5:.02}).result,'MEASUREMENT_INVALID','without the fundamental the note stays unmeasured');
+}
 assert.equal(LOW_REGISTER_FFT_SIZE,65536);
 assert.equal(LOW_REGISTER_AGREEMENT_CENTS,8);
 
@@ -322,7 +337,7 @@ for(let pitchIndex=0;pitchIndex<LOW_PITCHES.length;pitchIndex++){
       const B=LOW_B[bIndex];
       const audio=lowRegisterFixture(pitch,offset,B,(pitchIndex+offsetIndex+bIndex)%2===1);
       const result=estimatePianoPitch(audio.left,audio.right,{sampleRate:SAMPLE_RATE,expectedF0:audio.expectedHz,onsetIndex:0});
-      assert.equal(result.pitch_estimator_revision,4,`pitch ${pitch} offset ${offset} B ${B} revision`);
+      assert.equal(result.pitch_estimator_revision,5,`pitch ${pitch} offset ${offset} B ${B} revision`);
       assert.ok(result.low_register_diagnostics.legacy_diagnostic,
         'the prior two-short-window result must remain available as a diagnostic');
       assert.ok(result.low_register_diagnostics.revision2_diagnostic,
@@ -478,7 +493,7 @@ const HIGH_GOLDENS=[
 ];
 for(const golden of HIGH_GOLDENS){
   const result=highGoldenFixture(golden.pitch);
-  assert.equal(result.pitch_estimator_revision,4);
+  assert.equal(result.pitch_estimator_revision,5);
   assert.equal(result.result,'PASS');
   assert.equal(result.measurement_valid,true);
   assert.ok(Math.abs(result.estimated_f0-golden.f0)<=1e-8,`MIDI ${golden.pitch} f0 changed: ${result.estimated_f0}`);

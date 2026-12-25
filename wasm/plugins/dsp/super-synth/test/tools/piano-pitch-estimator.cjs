@@ -13,7 +13,7 @@ const MAX_MEASUREMENT_UNCERTAINTY_CENTS = 8;
 const LOCAL_MATCH_RADIUS_CENTS = 32;
 const MIN_PEAK_SNR_AMPLITUDE = 3;
 const MIN_LOCAL_UNIQUENESS = 1.02;
-const PITCH_ESTIMATOR_REVISION = 4;
+const PITCH_ESTIMATOR_REVISION = 5;
 const LOW_REGISTER_FFT_SIZE = 65536;
 const LOW_REGISTER_START_MS = 20;
 const LOW_REGISTER_MAX_DEVIATION_CENTS = 100;
@@ -706,8 +706,26 @@ function estimatePianoPitchLegacy(left, right, {
   const commonPartials = validWindows[0].usable_partials.filter(partial => validWindows.every(window => window.usable_partials.includes(partial)));
   const requiredCrossWindowPartials = targetHz < 1000 ? 2 : targetHz <= 3000 ? 2 : 1;
   if (!unstablePitchTrajectory && (commonPartials.length < requiredCrossWindowPartials || (targetHz > 3000 && !commonPartials.includes(1)))) {
-    return invalid('insufficient-cross-window-partial-agreement', {usablePartialCount: commonPartials.length,
-      usablePartials: commonPartials, windowPitchSpreadCents, confidenceRatio, partialF0SpreadCents, partialFitResidualCents, uncertaintyCents});
+    const details = {usablePartialCount: commonPartials.length, usablePartials: commonPartials,
+      windowPitchSpreadCents, confidenceRatio, partialF0SpreadCents, partialFitResidualCents, uncertaintyCents};
+    // From 1 kHz up the overtones fade within the first window, so the fundamental alone may be common to both.
+    // It is then measured directly; the inharmonicity comes from the window with the most partials.
+    if (targetHz < 1000 || !commonPartials.includes(1)) return invalid('insufficient-cross-window-partial-agreement', details);
+    const fullest = validWindows.reduce((best, window) => window.usable_partial_count > best.usable_partial_count ? window : best);
+    const fundamentals = validWindows.map(window => window.inferred_f0_by_partial.find(item => item.partial === 1).frequency);
+    const errors = fundamentals.map(hz => 1200 * Math.log2(hz / modelFrequency(targetHz, 1, fullest.fitted_B)));
+    const spread = Math.max(...errors) - Math.min(...errors);
+    const cents = errors.reduce((worst, value) => Math.abs(value) > Math.abs(worst) ? value : worst);
+    const stable = spread <= MAX_WINDOW_PITCH_SPREAD_CENTS;
+    return {
+      ...invalid(stable ? null : 'analysis-window-pitch-instability', details),
+      estimated_f0: targetHz * 2 ** (cents / 1200), pitch_error_cents: cents, fitted_B: fullest.fitted_B,
+      partial_peak_frequencies_hz: [{partial: 1, frequency_hz: median(fundamentals)}],
+      fundamental_window_errors_cents: errors,
+      estimator_disagreement_cents: autocorrelationCents === null ? null : Math.abs(cents - autocorrelationCents),
+      measurement_valid: true, measurement_basis: 'cross-window-fundamental',
+      result: stable && Math.abs(cents) <= 15 ? 'PASS' : 'FAIL'
+    };
   }
   const usedCommon = commonPartials.map(partial => {
     const measurements = validWindows.map(window => window.inferred_f0_by_partial.find(item => item.partial === partial));

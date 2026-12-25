@@ -581,6 +581,37 @@ The two-stage decay of MIDI 63 is now reproduced. At held-out velocities 24 keys
 - After a release the sideways motion stops at the level at which the upper vertical modes stop. The step is at most -109 dBFS over 11 keys at two velocities.
 - A dense pedalled passage takes the same CPU time as before (median 23% of the 48 kHz deadline, both versions).
 
+#### MIDI 30 and 48 without the faulty recordings
+
+The author of [Accurate-Salamander](https://www.ir.isas.jaxa.jp/~cyamauch/AccurateSalamander/index.ni.html), a remaster of the same recordings, reports that F#1 and C3 sound abnormal, probably from a faulty hammer or string, and rebuilds them from A1 and A2. The earlier fits had copied that fault, and the eight keys interpolated around the two inherited part of it. On 2026-12-25 the owner approved replacing them. No data of that project is used here.
+
+The targets were made from the Salamander recordings of A1 and A2, resampled by three semitones. Their level over the first half second is the mean of the recorded keys on both sides; the target of MIDI 48 also has their mean brightness. Both keys were then refitted with the cost of the joint fit. They are therefore further from their own recordings than before, on purpose.
+
+Measured in the built plugin at velocity 77:
+
+| | Before | After |
+| :--- | :--- | :--- |
+| Fall from 0-0.5 s to 3-4 s, MIDI 27 / 28 / 29 / 30 / 31 / 32 / 33 | 11.6 / 11.6 / 10.7 / 11.5 / 12.9 / 15.4 / 18.4 dB | 11.5 / 13.3 / 14.4 / 16.4 / 16.4 / 17.4 / 18.4 dB |
+| Spread of the level over 0-0.5 s, MIDI 46-50 | 2.9 dB | 0.7 dB |
+| Largest step of the same fall between neighbours, MIDI 45-51 | 5.9 dB (45 to 46) | 7.3 dB (50 to 51) |
+
+The step in decay near C3 has moved, not gone. MIDI 48 is also 1.5-2.5 dB brighter than MIDI 45 and 51 in the plugin.
+
+The production lifecycle first failed on this build at one of 1,408 cells: MIDI 102 at velocity 31 was `MEASUREMENT_INVALID`, not out of tune. Between the old and the new build the fundamental of that note is the same within 0.01 cent, and in the window concerned (420-580 ms) the sound differs by 83 dB less than its own level, yet the estimator selected partials 1 and 5 there instead of 1 to 4 and then found only one partial common to both windows. Estimator revision 5 therefore decides from the fundamental alone when, from 1 kHz up, it is the only partial common to both windows; before, that was reported as unmeasured. The tolerance of 15 cents is unchanged, a test shows that a note 30 cents off still fails this way, and a note without its fundamental stays unmeasured. The rule applied to that one cell (0.6 cents) and changed no other reading. All 1,408 cells pass; the largest error is 3.6 cents for a key and 4.2 cents for a step.
+
+#### Trial of a more detailed soundboard (not adopted)
+
+On 2026-12-25 it was tried whether more board modes can replace the strength and loss tables of single partials. The gate, agreed beforehand, was a smaller error than now at recorded keys that were left out of the fit, because 58 of the 88 keys have no recording. Neither trial passed, and the production board is unchanged.
+
+| Board | Result |
+| :--- | :--- |
+| 160 modes with free frequency, loss, shape over 12 zones and output (2,560 values in place of about 590) | Attack error at the 27 fitted keys 1.9 dB without strength tables (now 1.7 dB); partial error at left-out keys 6.1-6.9 dB (now 4.6 dB); CPU time about 1.33 times the present one; loss tables still needed |
+| Orthotropic plate computed from 24 values, below 3 kHz, in a linear calculation and not rendered | Error at left-out keys 5.1-5.3 dB (present interpolation 5.24 dB); a different plate size in every run |
+
+- The sound between the partials of the strike, a possible second source, follows the partial levels of neighbouring keys only below about 400 Hz.
+- Interpolating the strength tables by frequency as well as by key lowered the partial error at 25 left-out keys from 4.35 to 3.92 dB but raised the level error from 2.1 to 2.6 dB; the total cost improved at 15 of 25 keys, which is not a clear gain. It was not adopted.
+- A better board needs other data, such as recordings of every key of one piano or measurements of its board.
+
 #### Room sound
 
 The plugin gives the instrument alone, close to its recorded release and without a hall. Concert recordings include hall sound. The four Chopin songs use no reverb. For comparison the listening set contains two of them with the player's `Reverb` effect (`preset: hall`, decay 2.4 s, mix 0.22) at matched loudness; the songs in the repository are unchanged.
