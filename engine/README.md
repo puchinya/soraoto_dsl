@@ -14,7 +14,7 @@
 | `crates/soraoto-engine-core` | エンジン本体。グラフ、スケジューラ、ミックス、音符、オートメーション、トランスポート。環境に依存する処理は`Platform` traitの先に分ける |
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |
 | `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
-| `compiler/` | DSLコンパイラ(`index.mjs`)、エンジンが受け取る`plan`の作成(`plan.mjs`)、MIDIへの変換(`midi.mjs`)。ブラウザの機能は使わず、エンジン本体からも参照しない |
+| `compiler/` | DSLコンパイラ(`index.mjs`)、エンジンが受け取る`plan`の作成(`plan.mjs`)、MIDIへの変換(`midi.mjs`)。新しい構文の読み取り(`parser.ts`)は作りかけで、まだ使われない。ブラウザの機能は使わず、エンジン本体からも参照しない |
 | `host/` | ブラウザとNode用のTypeScript。モジュールの読み込み、プラグインの作成、Workerの起動、AudioWorkletへの出力(`sink.ts`) |
 | `tools/piano-fit/` | コンサートグランドの物理データを録音に合わせる道具。使い方は[README](tools/piano-fit/README.md) |
 | `../wasm/plugins/dsp/drum-machine/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
@@ -43,7 +43,7 @@ PYTHON=$PWD/build/abi-venv/bin/python node engine/test.ts
 
 `host/sounds.test.ts`は、全プリセットの音が`host/sounds.json`の記録と一致するかを調べる。意図して音を変えたときは、聴いて確かめてから`node engine/host/sounds.test.ts --update`で記録し直す。
 
-`compiler/`以外のスクリプトはTypeScriptで、Nodeがそのまま実行する。型は次で検査する。`typescript`は検査だけに使い、実行とビルドには要らない。
+`compiler/`の前のコンパイラ(`.mjs`)以外はTypeScriptで、Nodeがそのまま実行する。型は次で検査する。`typescript`は検査だけに使い、実行とビルドには要らない。
 
 ```bash
 cd engine && npm ci && npm run check
@@ -51,7 +51,7 @@ cd engine && npm ci && npm run check
 
 ブラウザには、`strip.ts`が型を消した`.js`を渡す。実行のときに消せない書き方(`enum`など)は使わない。
 
-`node engine/build.ts`は、モジュールを`build/engine/`へビルドするだけである。
+`node engine/build.ts`は、モジュールと、音源とエフェクトの情報(`catalog.json`)を`build/engine/`に作るだけである。
 
 ## 使い方
 

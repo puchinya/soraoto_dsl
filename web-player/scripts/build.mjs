@@ -19,7 +19,7 @@ await rm(distRoot, { recursive: true, force: true });
 await mkdir(assets, { recursive: true });
 await cp(path.join(webRoot, "public"), distRoot, { recursive: true });
 await cp(path.join(webRoot, "src", "js"), path.join(assets, "js"), { recursive: true });
-await cp(path.join(repositoryRoot, "engine", "compiler"), path.join(assets, "engine", "compiler"), { recursive: true, filter: (file) => !file.endsWith(".test.mjs") });
+await cp(path.join(repositoryRoot, "engine", "compiler"), path.join(assets, "engine", "compiler"), { recursive: true, filter: (file) => !/\.(ts|test\.mjs)$/.test(file) });
 await mkdir(path.join(assets, "engine", "host"), { recursive: true });
 for (const name of engineModules) await writeFile(path.join(assets, "engine", `${name}.js`), await browserModule(path.join(repositoryRoot, "engine", `${name}.ts`)));
 for (const [served, source] of modules) await cp(path.join(repositoryRoot, source), path.join(distRoot, served));

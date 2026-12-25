@@ -1,5 +1,11 @@
-// Builds the engine, the relay and the plugins into build/engine/. The settings run in parallel.
+// Builds the engine, the relay and the plugins into build/engine/, and the catalog of the compiler. The settings run in parallel.
+import { mkdir, writeFile } from "node:fs/promises";
+import { makeCatalog } from "./build-catalog.ts";
 import { cargo, flags } from "./build-lib.ts";
+
+const out = new URL("../build/engine/", import.meta.url);
+await mkdir(out, { recursive: true });
+await writeFile(new URL("catalog.json", out), JSON.stringify(makeCatalog()));
 
 const results = await Promise.allSettled([
   cargo({ name: "engine", out: "engine", flags: flags.host(2 ** 32), crates: ["soraoto-engine-wasm"], std: "core,alloc" }),
