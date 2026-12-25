@@ -21,7 +21,8 @@
 | 歌詞のDSLと、歌のPerformance IRへの変換 | 対応 |
 | Track/Bus/Masterのグラフ、send、サイドチェーン | 対応 |
 | 参照用の曲が使うオートメーションとモジュレーション | 対応 |
-| 共有音源(`instrument -> 名前`、仕様§34.4) | コンパイルとMIDIの書き出しに対応。再生とWAVの書き出しは、新しい再生エンジンへ切り替えるまで非対応で、エラーを表示する |
+| 共有音源(`instrument -> 名前`、仕様§34.4) | 対応 |
+| 音声クリップ | コンパイルだけ。再生と音声の書き出しでは、エラーを表示する |
 | 標準のSidechain/StereoDelayのComponent | 対応 |
 | 利用者が書いた任意のmacroの本体 | 一部だけ。メタデータは保つが、軽量なブラウザ用のコンパイラは、任意のmacroの本体をすべて実行できるわけではない |
 | 第三者の任意のJavaScript Component | 汎用の機能としては対応しない。参照用と標準のComponentだけに対応 |
@@ -30,7 +31,7 @@
 | ネイティブ/VSTプラグイン | ブラウザでは非対応 |
 | MIDI/GarageBand/WAVの書き出し | `export-behavior.md`と、下のずれの範囲で対応 |
 
-DSL、Pattern、Macro、Componentのコンパイル時の処理は、Resolved Project IRの境界のコンパイル側にとどめる。AudioWorkletの処理は、解決済みの実行時の状態とイベントだけを受け取る。
+DSL、Pattern、Macro、Componentのコンパイル時の処理は、Resolved Project IRの境界のコンパイル側にとどめる。再生エンジンは、解決済みの実行時の状態とイベントだけを受け取る。
 
 ## 既知の適合の不足
 
@@ -51,6 +52,10 @@ DSL、Pattern、Macro、Componentのコンパイル時の処理は、Resolved Pr
 ### `control`
 
 ピアノの4つのペダル(`control piano.sustain`など)だけに対応する。ほかの`control`は、警告を出して無視する。
+
+### オートメーション
+
+最初の点より前は、書かれた値を使う。値を書いていないパラメータでは、プリセットの値ではなく最初の点の値になる。CC 1、CC 74などの割り当てのないCCと、対象のない`modulation`は、警告を出して無視する。
 
 ### サステインペダル
 

@@ -69,7 +69,6 @@
   .debug-toolbar .spacer{flex:1}
   .debug-toolbar button{padding:5px 9px;min-height:0}
   .debug-log{margin:0;padding:10px;min-height:120px;max-height:280px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#b8c8df;background:#06090e}
-  .debug-trace-toggle input{accent-color:#6eb7e6}
   .transport-controls{display:flex;gap:8px;align-items:center}
   .transport-controls #playBtn,.transport-controls #stopBtn{min-width:96px;font-weight:750}
   .transport-spacer{flex:1}
@@ -239,7 +238,6 @@
       <button id="renderWavBtn">Render WAV</button>
       <button id="renderOpusBtn" title="Small lossy file, royalty-free format">Render Opus</button>
       <button id="debugToggleBtn">Debug Log</button>
-      <label class="debug-trace-toggle"><span>Audio trace</span><input id="debugAudioTrace" type="checkbox"></label>
     </div>
     <section class="debug-panel" id="debugPanel" hidden aria-label="Debug log">
       <div class="debug-toolbar"><strong>Debug Log</strong><span id="debugSummary">idle</span><span class="spacer"></span><button id="debugClearBtn">Clear</button><button id="debugCopyBtn">Copy</button></div>
@@ -266,16 +264,11 @@
   <footer><div id="errors"></div></footer>
 </div>
 
-<script>window.SORAOTO_BUILD_ID="20260923-runtime-generation-fix-7";</script>
-<script src="assets/js/wav-export.js?v=20260923-runtime-generation-fix-7"></script>
-<script src="assets/js/opus-export.js?v=20260923-runtime-generation-fix-7"></script>
-<script src="assets/js/plugin-cbor.js?v=20260923-runtime-generation-fix-7"></script>
-<script src="assets/js/plugin-interface.js?v=20260923-runtime-generation-fix-7"></script>
-<script src="assets/js/plugin-host.js?v=20260923-runtime-generation-fix-7"></script>
-<script src="assets/js/plugin-registry.js?v=20260923-runtime-generation-fix-7"></script>
-<script src="assets/js/audio-graph.js?v=20260923-runtime-generation-fix-7"></script>
-<script src="assets/js/instrument-library.js?v=20260923-runtime-generation-fix-7"></script>
-<script src="assets/js/language.js?v=20260923-runtime-generation-fix-7" type="module"></script>
-<script src="assets/js/app.js?v=20260923-runtime-generation-fix-7" defer></script>
+<script>window.SORAOTO_BUILD_ID="dev";</script>
+<script src="assets/js/wav-export.js"></script>
+<script src="assets/js/opus-export.js"></script>
+<script src="assets/js/language.js" type="module"></script>
+<script src="assets/js/player.mjs" type="module"></script>
+<script src="assets/js/app.js" defer></script>
 </body>
 </html>

@@ -23,7 +23,7 @@
 **この設計を最初の版とする。** Plugin ABI、DSL、エンジンのいずれも、これまでの実装や記法との互換を持たない。
 互換モード、旧形式の判定、旧音の再現、移行用の経路は作らない。
 
-## 2. 現状の問題
+## 2. 旧エンジンの問題
 
 - プラグイン1個がAudioWorkletNode 1個で、全ノードが1本の音声スレッドで直列に動く。
 - 間をつなぐGain、コンプレッサー、パン、送りはWeb Audioのノードで、WASMではない。
@@ -49,8 +49,8 @@ engine/                         web-playerに依存しない
     effects/                    標準エフェクト。1個1crate(rlib)(§5.2)
       soraoto-fx-gain/  -channel-strip/  -sidechain/  -reverb/  -stereo-delay/  -master-limiter/
     soraoto-relay/              `isolated`モード用のメモリ間コピー(§6.4)
-  compiler/                     DSLコンパイラとMIDIへの変換(JSのES module)。ブラウザの機能は使わない
-  host/                         ブラウザ用の薄いJS: engine-client / engine-worker / engine-sink
+  compiler/                     DSLコンパイラ、planの作成、MIDIへの変換(JSのES module)。ブラウザの機能は使わない
+  host/                         ブラウザとNode用の薄いJS: engine / worker / thread / sink
 wasm/plugins/dsp/               同梱音源(super-synth、drum-machine)。単独のWASMのまま、CからRustへ移す。
                                 C版を消す段階6までは、Rust版を各フォルダの`rust/`に置く
 tools/soraoto-abi/              ABI適合検査。単体で写して使えるPythonスクリプト(§6.5)
@@ -64,18 +64,20 @@ web-playerのグローバル変数を参照しない。
 `engine/host`の公開API:
 
 ```text
-createEngine({ workers, sampleRate }) -> Engine
-engine.load(plan, [{ module, memory }]) -> Promise   // memoryはshared / isolated(§6.4)
-engine.connect(audioContext)          -> AudioNode
-engine.play({ at }) / stop() / seek(at) / setLoop(range)  -> Promise
-engine.setParam(target, value)                             // 再生中の音量、パン、送り、エフェクト等
-engine.setMute(track, on) / setSolo(track, on)
-engine.setInteractive(on)                                  // 先読み量の切り替え(§4.6)
-engine.update(plan)                   -> Promise           // 再生中の編集反映(§4.8)
-engine.render({ onChunk })            -> Promise     // オフライン
-engine.status()                       -> { frame, state, underruns, meters }
-engine.dispose()                      -> Promise
+unsupported()                          -> 動かせない理由 または null
+createEngine({ engine, relay, sampleRate, workers }) -> Promise<Engine>
+engine.builtins                        // 内蔵エフェクトの識別子 → descriptor
+engine.load(plan, [{ module, memory, preset, params }], { mode }) -> Promise<Song>   // memoryはshared / isolated(§6.4)
+song.connect(audioContext)             -> Promise<AudioNode>
+song.play({ at, loop, frames }) / stop() -> Promise      // 再生中のplayはシークになる
+song.setAudible([トラックごとの真偽])   // ミュートとソロ
+song.setInteractive(on) / steady()     // 先読み量の切り替え(§4.6)
+song.render({ at, loop, frames, onBlock }) -> Promise    // オフライン
+song.status() / meters(n) / beatAt(sample) / sampleAt(beat)
+song.dispose()                         -> Promise
 ```
+
+段階7で、`song.setParam(target, value)`(再生中の音量、パン、送り、エフェクト)と`song.update(plan)`(再生中の編集反映、§4.8)を加える。
 
 ## 4. 実行モデル
 
@@ -208,9 +210,19 @@ AudioWorklet   sink_pull(128) → outputs[0].set()     ここだけがブラウ�
 - ミックスの負荷は、開発機のNodeで64チャンネルが58µs/ブロック(1 Worker、許容時間の約2%)、全チャンネルの
   音量が動くとき126µs。4 Workerではそれぞれ25µsと50µs。
 
-**まだないもの:** AudioWorkletへの接続、パラメータの
-再生中の操作、音声クリップの再生(段階6)。プラグインの音声出力はmainだけを使う。ステレオの配置を持たない
+**まだないもの:** パラメータの再生中の操作(段階7)、音声クリップの再生。プラグインの音声出力はmainだけを使う。ステレオの配置を持たない
 プラグインと、Host機能(§6.2の`soraoto_host_v1`)を必要とするプラグインは、読み込み時にエラーにする。
+
+### 4.11 ブラウザでの再生
+
+- `host/sink.mjs`のAudioWorkletProcessorは、`engine.wasm`を同じ共有メモリで実体化し、`engine_pull`が返す
+  128フレームを写すだけである。プラグインは実行せず、待機もしない。スタックは専用に1本確保する。
+- 再生、停止、シークは、フェードアウト(10ms)→ Workerの停止 → 開始、の順に1つずつ処理する。音声出力が
+  止まっているときは、フェードを待たない。Workerが3秒以内に応答しなければエラーにし、呼び出し側が曲を破棄する。
+- 開始とシークの直後は計算に最も時間がかかるため、32ブロック(約85ms)が揃ってから鳴らす。
+- 位置とメーターは、計算した位置ではなく、音声スレッドが取り出した位置から求める。
+- `engine/compiler/plan.mjs`が、コンパイル済みの曲をplanに変える。再生できない要素は1つずつではなく、
+  すべてを1つのエラーにまとめる。
 
 ## 5. ミックスとイベント処理
 
@@ -328,7 +340,7 @@ soraoto-dsp ← soraoto-plugin-sdk ← soraoto-fx-reverb など(rlib) ← soraot
 - パラメータID、プリセット、descriptorの内容は変えない。`descriptor.json`は各crateへ移し、
   UI用にエンジンから取得できるようにする。
 - 識別子は`builtin:soraoto/reverb`のような固定名とする。曲は今もエフェクトを名前だけで使っており、
-  収録曲の変更は不要。DSLの名前からの解決表(`plugin-registry.js`)は、段階6でエンジン側へ移す。
+  収録曲の変更は不要。DSLの名前からの解決表は`engine/compiler/plan.mjs`にある。
 - 内蔵エフェクトは`shared`だけで動く。`isolated`の指定と、知らない識別子は読み込み時にエラーにする。
 - `import plugin`で同名の外部プラグインを明示したときは、外部を優先する。
 
@@ -347,7 +359,7 @@ soraoto-dsp ← soraoto-plugin-sdk ← soraoto-fx-reverb など(rlib) ← soraot
   先読みは50 msまで。
 - **EQ:** 1個で8帯域まで。それより多い曲は、EQを順につなぐ。帯域の有無、種類、傾きが変わるときは、
   64サンプルでクロスフェードする。
-- **Delay:** 時間は秒で受け取り、4秒まで。拍での指定は、曲を読み込む側がテンポから秒に直す(段階6)。
+- **Delay:** 時間は秒で受け取り、4秒まで。拍での指定は、`plan.mjs`がテンポから秒に直す。テンポが変われば追従する。
 - **計算の精度:** 音声の入出力は`f32`。biquadの係数と状態、Compressorの平滑化は`f64`にする。同じ構成のbiquadを
   `f32`で計算すると、ハイパス30 Hz、96 kHzで振幅の誤差が0.38 dBになり、仕様の上限0.05 dBを超えた。
   `f64`では0.000001 dB未満だった。
@@ -795,7 +807,7 @@ trapがエンジンのメモリに影響しない。WorkerのimportにJS関数�
   1つ済ませてから、ほかのWorkerで実体化する。
 
 まだ含まないもの: `f64`、in-place処理、
-変調バッファ、asset。仕様は共有メモリ型になったが、今のCプラグインとweb-playerは段階6まで旧形式で動く。
+変調バッファ、asset。web-playerは新形式で動く。C版プラグインは旧形式で、段階6の最後に消す。
 
 ## 14. 決定事項
 

@@ -11,7 +11,9 @@ check(playStart>=0,"play() missing");
 check(unlock>playStart&&unlock<firstAwait,"AudioContext must unlock before first await");
 check(app.includes('if (!state.audio || state.audio.state === "closed")'),"closed AudioContext recovery missing");
 check(app.includes('ac.state==="suspended"||ac.state==="interrupted"'),"iOS suspended/interrupted resume handling missing");
-check(app.includes("await unlocked.resumePromise"),"resume promise is not awaited before graph preparation");
+check(app.includes("await unlocked.resumePromise"),"resume promise is not awaited before the song is loaded");
+const keep=app.indexOf("startAudioKeepAlive(ac)",app.indexOf("function unlockAudioFromGesture()"));
+check(keep>0&&keep<app.indexOf("ac.resume()",keep),"iOS keep-alive must start before async setup");
 check(app.includes("ready to play"),"Load does not report playback readiness");
 
 console.log("PASS mobile playback gesture",{

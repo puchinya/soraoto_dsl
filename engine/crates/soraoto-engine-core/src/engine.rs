@@ -21,7 +21,10 @@ const DEPTH: u32 = 8;
 const BATCH: u32 = 4;
 /// Blocks in the output ring, and the largest look-ahead.
 pub const RING: u32 = 96;
-const METERS: u32 = 128;
+/// Blocks that lie ready when the sound starts, about 85 ms.
+const PREFILL: u32 = 32;
+/// Blocks whose peaks are kept: the look-ahead and as many that were heard.
+const METERS: u32 = 2 * RING;
 /// Shortest loop, in samples.
 pub const MIN_LOOP: i64 = 1024;
 const LIMIT: f32 = 64.0;
@@ -376,6 +379,9 @@ impl Engine {
     pub fn sample(&self, beat: f64) -> i64 {
         self.time.sample(beat)
     }
+    pub fn beat(&self, sample: i64) -> f64 {
+        self.time.musical(sample).beat
+    }
 
     // Transport. To move: `fade_out`, wait for `faded`, `park`, wait for `parked`, `start`.
 
@@ -485,12 +491,16 @@ impl Engine {
         }
     }
 
-    /// Peak of the block that was heard last. Values above 1 are over full scale.
-    pub fn meter(&self, channel: usize) -> [f32; 2] {
+    /// Peak over the last `blocks` blocks that were heard. Values above 1 are over full scale.
+    pub fn meter(&self, channel: usize, blocks: u32) -> [f32; 2] {
         // SAFETY: as in `status`.
         let s = unsafe { *self.session.0.get() };
-        let block = (s.discard + self.read.load(Acquire)).saturating_sub(1);
-        self.meter_slot(block, channel).map_or([0.0; 2], |m| [0, 1].map(|c: usize| f32::from_bits(m[c].load(Relaxed))))
+        let heard = s.discard + self.read.load(Acquire);
+        let mut peak = [0.0f32; 2];
+        for m in (heard.saturating_sub(blocks.min(RING))..heard).filter_map(|b| self.meter_slot(b, channel)) {
+            peak.iter_mut().zip(m).for_each(|(p, m)| *p = p.max(f32::from_bits(m.load(Relaxed))));
+        }
+        peak
     }
 
     fn meter_slot(&self, block: u32, channel: usize) -> Option<&[AtomicU32]> {
@@ -514,7 +524,9 @@ impl Engine {
         }
         let fading = self.fading.load(Acquire);
         let read = self.read.load(Relaxed);
-        let ready = self.nodes[self.master].done.load(Acquire) > s.discard + read;
+        // The first blocks take the longest, so the sound starts when some more lie ready.
+        let ahead = if read == 0 { PREFILL.min(self.lead.load(Relaxed)).min(s.total.saturating_sub(s.discard)).max(1) } else { 1 };
+        let ready = self.nodes[self.master].done.load(Acquire) >= s.discard + read + ahead;
         if ready {
             // SAFETY: the master wrote this slot before it published `done`, and writes it again only after `read` moves.
             let frame = unsafe { &*self.ring[(read % RING) as usize].0.get() };

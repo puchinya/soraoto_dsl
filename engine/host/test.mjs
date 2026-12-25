@@ -136,5 +136,59 @@ check("a built-in effect cannot be isolated", /cannot be isolated/.test(await wr
 const refused = async (change) => { const s = song(); change(s.plan); return render(s).then(() => null, (e) => e.message); };
 check("a feedback route is refused", /feeds back/.test(await refused((p) => p.edges.push({ id: "x", from: 6, to: 6 }))));
 check("an unknown field is refused", /not valid/.test(await refused((p) => { p.channels[0].volume = 1; })));
+
+// Playing, with a stand-in for the audio thread. It pulls from another instance of the engine, as the worklet does.
+{
+  let registered, frames = 0;
+  globalThis.AudioWorkletProcessor = class { port = {}; };
+  globalThis.registerProcessor = (_, c) => { registered = c; };
+  await import("./sink.mjs");
+  const context = { sampleRate: 48000, state: "running", audioWorklet: { addModule: async () => {} } };
+  const heard = [];
+  let timer;
+  globalThis.AudioWorkletNode = class {
+    constructor(_, name, { processorOptions, outputChannelCount: [n] }) {
+      const sink = new registered({ processorOptions });
+      this.port = { postMessage: (m) => sink.port.onmessage({ data: m }) };
+      timer = setInterval(() => {
+        for (let i = 0; i < 8; i++) {
+          const out = Array.from({ length: n }, () => new Float32Array(128));
+          if (!sink.process([], [out], {})) { clearInterval(timer); return; }
+          frames += 128; heard.push(out[0]);
+        }
+      }, 1);
+    }
+    disconnect() {}
+  };
+  const reference = [], big = song(), e = await createEngine({ engine, relay, workers: 2 }), sources = big.sources.map((x) => ({ memory: "shared", ...x }));
+  const offline = await e.load(big.plan, sources);
+  await offline.render({ onBlock: (l) => reference.push(l.slice()) });
+  await offline.dispose();
+  const s = await e.load(big.plan, sources, { mode: "realtime" });
+  await s.connect(context);
+  const wait = async (done) => { for (const end = performance.now() + 20000; !done(); await new Promise((r) => setTimeout(r, 2))) if (performance.now() > end) throw new Error("the song did not play on"); };
+  const flat = (blocks) => blocks.flatMap((b) => [...b]);
+  await s.play();
+  await wait(() => s.status().position > 100000);
+  const peaks = s.meters(big.plan.channels.length);
+  await s.stop();
+  // Blocks without sound before the start are the wait for the workers.
+  const start = heard.findIndex((b) => b.some((v) => v !== 0)), first = reference.findIndex((b) => b.some((v) => v !== 0));
+  const [played, expected] = [flat(heard.slice(start, start + 700)), flat(reference.slice(first, first + 700))];
+  check("playing gives the samples of the rendered song", played.every((v, i) => v === expected[i]) && s.status().underruns === 0, `${s.status().underruns} underruns`);
+  check("meters follow the playing song", peaks.length === 8 && peaks.every((p) => p > 0 && p < 4));
+  const end = flat(heard.slice(-8)), quiet = heard.length;
+  check("stopping fades out", end.every((v) => v === 0));
+  await wait(() => heard.length > quiet + 20);
+  check("a stopped song is silent", flat(heard.slice(quiet)).every((v) => v === 0));
+  s.setInteractive(true);
+  await s.play({ at: 96000, loop: [96000, 144000] });
+  await wait(() => heard.length > quiet + 1500);
+  s.steady();
+  const { position, finished } = s.status();
+  check("seeking into a loop", position >= 96000 && position < 144000 && !finished && Math.abs(s.beatAt(s.sampleAt(3)) - 3) < 1e-3, `at ${position}`);
+  check("no trap after playing", (await s.dispose()).length === 0);
+  clearInterval(timer);
+}
 // Not process.exit(): Node 26 can then wait forever for a background compilation that waits for this thread.
 process.exitCode = failed ? 1 : 0;

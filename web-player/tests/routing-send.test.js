@@ -35,12 +35,4 @@ for(const song of catalog){
  const ir=SoraotoCompiler.compile(fs.readFileSync(path.join(R,"public/songs",song.file),"utf8"));
  for(const e of ir.audioGraph.edges||[]) check(Number.isFinite(Number(e.gain)),`${song.id}: invalid routing gain ${e.gain}`);
 }
-const graph=fs.readFileSync(path.join(R,"src/js","audio-graph.js"),"utf8");
-check(graph.includes("Number.isFinite(rawGain)?rawGain:1"),"AudioGraph finite-gain guard missing");
-check(graph.includes('routeMode==="pre_fader"&&a.preFaderOutput'),"AudioGraph pre-fader tap selection missing");
-check(graph.includes("const preFaderOutput=tail"),"AudioGraph pre-fader tap must be after inserts");
-check(graph.includes("trackFader=ctx.createGain()"),"AudioGraph track fader stage missing");
-const app=fs.readFileSync(path.join(R,"src/js","app.js"),"utf8");
-check(app.includes("gain:expressionAt(track,event.time),pan:0"),"native sources still bake track fader gain into voices");
-check(app.includes("const clipGain=clip.gain??1"),"audio clips still bake track fader gain before inserts");
 console.log("PASS routing send",{post:send,pre});

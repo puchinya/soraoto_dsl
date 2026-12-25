@@ -1,49 +1,37 @@
-import { cp, mkdir, readdir, rm, copyFile } from "node:fs/promises";
+// Writes the deployment files to dist/. Everything the page loads lies in a folder or carries a query named after
+// the contents, so that a cache never mixes the files of two versions.
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cp, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+import { modules } from "./files.mjs";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = path.resolve(webRoot, "..");
-const sourceRoot = path.join(webRoot, "src");
-const publicRoot = path.join(webRoot, "public");
-const distRoot = path.join(webRoot, "dist");
-const wasmSourceRoot = path.join(repositoryRoot, "build", "wasm");
-const wasmPluginSourceRoot = path.join(repositoryRoot, "wasm", "plugins");
-const wasmPluginOutputRoot = path.join(distRoot, "wasm", "plugins");
-const toolchainFile = path.join(repositoryRoot, "wasm", "cmake", "wasm32-clang.cmake");
+const distRoot = path.join(webRoot, "dist"), assets = path.join(distRoot, "assets", "new");
+/** Files of the former engine, which the tests of the C plugins still read. */
+const unused = ["audio-graph.js", "instrument-library.js", "plugin-cbor.js", "plugin-host.js", "plugin-interface.js", "plugin-registry.js"];
 
-function run(command, args) {
-  const result = spawnSync(command, args, { cwd: repositoryRoot, stdio: "inherit" });
-  if (result.error) throw result.error;
-  if (result.status !== 0) process.exit(result.status ?? 1);
-}
-
-run("cmake", [
-  "-S", path.join(repositoryRoot, "wasm"),
-  "-B", wasmSourceRoot,
-  `-DCMAKE_TOOLCHAIN_FILE=${toolchainFile}`
-]);
-run("cmake", ["--build", wasmSourceRoot]);
+const built = spawnSync(process.execPath, [path.join(repositoryRoot, "engine", "build.mjs")], { cwd: repositoryRoot, stdio: "inherit" });
+if (built.status !== 0) process.exit(built.status ?? 1);
 
 await rm(distRoot, { recursive: true, force: true });
-await mkdir(path.join(distRoot, "assets"), { recursive: true });
-await cp(path.join(webRoot, "index.html"), path.join(distRoot, "index.html"));
-await cp(path.join(sourceRoot, "js"), path.join(distRoot, "assets", "js"), { recursive: true });
-await cp(path.join(repositoryRoot, "engine", "compiler"), path.join(distRoot, "assets", "engine", "compiler"), { recursive: true, filter: (file) => !file.endsWith(".test.mjs") });
-await cp(path.join(sourceRoot, "worklets"), path.join(distRoot, "assets", "worklets"), { recursive: true });
-await cp(publicRoot, distRoot, { recursive: true });
+await mkdir(assets, { recursive: true });
+await cp(path.join(webRoot, "public"), distRoot, { recursive: true });
+await cp(path.join(webRoot, "src", "js"), path.join(assets, "js"), { recursive: true, filter: (file) => !unused.includes(path.basename(file)) });
+await cp(path.join(repositoryRoot, "engine", "compiler"), path.join(assets, "engine", "compiler"), { recursive: true, filter: (file) => !file.endsWith(".test.mjs") });
+for (const file of ["engine.mjs", "thread.mjs", "worker.mjs", "sink.mjs", "cbor.mjs"]) await cp(path.join(repositoryRoot, "engine", "host", file), path.join(assets, "engine", "host", file));
+for (const [served, source] of modules) await cp(path.join(repositoryRoot, source), path.join(distRoot, served));
 
-for (const group of ["effects", "dsp"]) {
-  const sourceGroupRoot = path.join(wasmPluginSourceRoot, group);
-  const sourcePlugins = await readdir(sourceGroupRoot, { withFileTypes: true });
-  for (const plugin of sourcePlugins.filter((entry) => entry.isDirectory())) {
-    const relative = path.join(group, plugin.name, "plugin.wasm");
-    const source = path.join(wasmSourceRoot, "plugins", relative);
-    const destination = path.join(wasmPluginOutputRoot, relative);
-    await mkdir(path.dirname(destination), { recursive: true });
-    await copyFile(source, destination);
-  }
+const hash = createHash("sha256"), loaded = [assets, path.join(distRoot, "wasm")];
+for (const root of loaded) {
+  const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort();
+  for (const file of files) hash.update(path.relative(root, file)).update(await readFile(file));
 }
+const build = hash.digest("hex").slice(0, 12);
+await rename(assets, path.join(distRoot, "assets", build));
+const page = await readFile(path.join(webRoot, "index.html"), "utf8");
+await writeFile(path.join(distRoot, "index.html"), page.replace('SORAOTO_BUILD_ID="dev"', `SORAOTO_BUILD_ID="${build}"`).replaceAll('src="assets/', `src="assets/${build}/`));
 
-console.log(`Web player deployment files written to ${path.relative(repositoryRoot, distRoot)}`);
+console.log(`Web player deployment files written to ${path.relative(repositoryRoot, distRoot)}, build ${build}`);

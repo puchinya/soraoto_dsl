@@ -3,6 +3,7 @@ import { stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isolationHeaders, modules } from "./files.mjs";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = path.resolve(webRoot, "..");
@@ -13,9 +14,8 @@ const routes = mode === "preview"
   : [
       { prefix: "/assets/js/", root: path.join(webRoot, "src", "js") },
       { prefix: "/assets/engine/compiler/", root: path.join(repositoryRoot, "engine", "compiler") },
-      { prefix: "/assets/worklets/", root: path.join(webRoot, "src", "worklets") },
+      { prefix: "/assets/engine/host/", root: path.join(repositoryRoot, "engine", "host") },
       { prefix: "/songs/", root: path.join(webRoot, "public", "songs") },
-      { prefix: "/wasm/", root: path.join(repositoryRoot, "build", "wasm") },
       { prefix: "/", root: webRoot }
     ];
 
@@ -37,6 +37,7 @@ const mimeTypes = new Map([
 ]);
 
 function resolveFile(pathname) {
+  if (mode === "dev" && modules.has(pathname.slice(1))) return path.join(repositoryRoot, modules.get(pathname.slice(1)));
   const route = routes.find((entry) => pathname.startsWith(entry.prefix));
   if (!route) return null;
   const relative = route.prefix === "/" ? pathname.slice(1) : pathname.slice(route.prefix.length);
@@ -81,7 +82,7 @@ const server = createServer(async (request, response) => {
   }
 
   if (!fileInfo?.isFile()) {
-    response.writeHead(404, { "Cache-Control": "no-store" }).end("Not found");
+    response.writeHead(404, { "Cache-Control": "no-store", ...isolationHeaders }).end("Not found");
     return;
   }
 
@@ -89,7 +90,8 @@ const server = createServer(async (request, response) => {
     "Content-Length": fileInfo.size,
     "Content-Type": mimeTypes.get(path.extname(file).toLowerCase()) ?? "application/octet-stream",
     "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff"
+    "X-Content-Type-Options": "nosniff",
+    ...isolationHeaders
   });
   if (request.method === "HEAD") response.end();
   else createReadStream(file).pipe(response);

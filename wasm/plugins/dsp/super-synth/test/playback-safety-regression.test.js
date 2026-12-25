@@ -22,10 +22,6 @@ for(const name of fs.readdirSync(songsDir).filter(x=>x.endsWith('.soraoto'))){
 check(duplicateScalar===0,'duplicate scalar instruments remain');
 check(explicitTracks>0,`no explicit SuperSynth tracks found`);
 
-const html=fs.readFileSync(path.join(R,'web-player','index.html'),'utf8');
-const m=html.match(/SORAOTO_BUILD_ID="([^"]+)"/);check(m&&m[1].length>0,'build id missing');
-for(const f of ['language.js','plugin-host.js','audio-graph.js','instrument-library.js','app.js'])check(html.includes(`${f}?v=${m[1]}`),`${f}: build-id cache bust missing`);
-
 const h=new PluginHarness(R,'plugins/dsp/super-synth/plugin.wasm',{sampleRate:48000,maxFrames:128});
 const master=h.descriptor.parameters.find(p=>p.path==='master_gain');
 check(master&&Number(master.default)<=0.2,`unsafe SuperSynth default master gain ${master?.default}`);
@@ -51,7 +47,6 @@ check(pre>1e-4,`volume expression probe silent ${pre}`);
 check(post<pre*0.08,`expression id 4 is not Volume (${post}/${pre})`);
 
 
-const app=fs.readFileSync(path.join(R,'web-player/src/js/app.js'),'utf8');
 const graph=fs.readFileSync(path.join(R,'web-player/src/js/audio-graph.js'),'utf8');
 const host=fs.readFileSync(path.join(R,'web-player/src/js/plugin-host.js'),'utf8');
 const worklet=fs.readFileSync(path.join(R,'web-player/src/worklets/soraoto-plugin-processor.js'),'utf8');
@@ -70,8 +65,7 @@ check(graph.includes('const masterStartGain=ctx.createGain()'),'master startup g
 check(graph.includes('gate.linearRampToValueAtTime(1,startAt+.015)'),'master startup fade missing');
 check(graph.includes('soft_clip:{value:0}'),'final limiter must stay transparent below ceiling');
 check(!graph.includes('soft_clip:{value:.08}'),'stale always-on final soft clip remains');
-console.log('PASS playback safety regression',{explicitTracks,build:m[1],defaultPeak:+peak.toFixed(6),volumeExpressionRatio:+(post/pre).toFixed(6)});
+console.log('PASS playback safety regression',{explicitTracks,defaultPeak:+peak.toFixed(6),volumeExpressionRatio:+(post/pre).toFixed(6)});
 
 check(worklet.includes('transport_origin'),'transport origin handling missing');
 check(worklet.includes('trace_config'),'worklet trace config missing');
-check(app.includes('debugEvent(\"meter.CLIP\"'),'GUI clip debug log missing');

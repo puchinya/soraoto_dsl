@@ -490,8 +490,8 @@ fn mute_and_solo() {
         e.set_audible(|t| t == 1);
         e.start(h, 0, None, 1000).unwrap();
         assert!(bits(&pull(e, h, 100)) == bits(&without_a));
-        assert_eq!(e.meter(0), [0.0; 2]);
-        assert!(e.meter(1)[0] > 0.05 && e.meter(2) == e.meter(1));
+        assert_eq!(e.meter(0, 1), [0.0; 2]);
+        assert!(e.meter(1, 1)[0] > 0.05 && e.meter(2, 1) == e.meter(1, 1));
         // Muting while playing closes the channel without a jump and ends its notes.
         e.set_audible(|_| false);
         let pcm = pull(e, h, 300);
