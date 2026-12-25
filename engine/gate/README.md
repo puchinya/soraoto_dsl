@@ -4,7 +4,7 @@
 
 - `plugin/`: `no_std`、SIMD、位置独立のプラグイン。変わる状態はすべて実体の領域に置く
 - `host/`: 6ノードの連鎖1本を動かす、データフロー型のスケジューラー、先行計算のリング、AudioWorkletの出力口
-- `relay/`: `isolated`のプラグイン用の、WASMからWASMへのコピー
+- `isolated`のプラグイン用の、WASMからWASMへのコピーには、製品の`crates/soraoto-relay`を使う
 - `web/`、`node.mjs`: ブラウザとNodeでの同じ検査
 
 リポジトリの最上位で実行する(初回に、rustupが固定したnightlyを導入する)。

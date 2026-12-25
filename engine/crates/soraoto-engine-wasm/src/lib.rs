@@ -1,0 +1,416 @@
+//! The engine as a WebAssembly module on shared memory. `engine/host` drives the exports.
+//!
+//! Every thread instantiates this module and the plugins on the same memory and fills its function table in the
+//! same order, so that a table index means the same function on every thread.
+#![no_std]
+#![feature(stdarch_wasm_atomic_wait)]
+#![allow(clippy::missing_safety_doc, improper_ctypes_definitions, clippy::too_many_arguments)]
+extern crate alloc;
+
+#[path = "alloc.rs"]
+mod memory;
+
+use ::alloc::{boxed::Box, vec::Vec};
+use core::{
+    arch::wasm32::*,
+    cell::UnsafeCell,
+    mem::{size_of, transmute, zeroed},
+    sync::atomic::AtomicU32,
+};
+use soraoto_engine_core::{
+    engine::{Call, Engine, Frame, Platform, PluginInfo, Song, FRAMES},
+    graph::Error,
+    plan::Plan,
+};
+use soraoto_plugin_abi::abi::*;
+
+#[global_allocator]
+static MEMORY: memory::Bump = memory::Bump::new();
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    unreachable()
+}
+
+type Process = unsafe extern "C" fn(u32, u32) -> i32;
+type Step = unsafe extern "C" fn(u32);
+type Start = unsafe extern "C" fn(u32) -> i32;
+type Store8 = unsafe extern "C" fn(u32, v128, v128, v128, v128, v128, v128, v128, v128);
+type Pull = unsafe extern "C" fn(*mut v128, u32, u32);
+
+/// Written by the host for each plugin, as 32-bit words. Functions are table indices.
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct Slot {
+    inst: u32,
+    latency: u32,
+    process: u32,
+    stop: u32,
+    reset: u32,
+    start: u32,
+    /// Relay into the plugin's own memory. 0 when the plugin shares the engine's memory.
+    store: u32,
+    pull: u32,
+    /// Area of `far_size` bytes in the plugin's own memory.
+    far: u32,
+}
+
+const MAX_BUSES: usize = 4;
+const AUDIO: u32 = (FRAMES * 4) as u32;
+
+/// The arguments of one process call. In an isolated plugin's memory, the events, the points and the audio follow it.
+#[repr(C, align(64))]
+struct Arguments {
+    block: SoraotoProcessBlockV1,
+    context: SoraotoProcessContextV1,
+    /// Inputs, then the output.
+    buses: [SoraotoAudioBusBufferV1; MAX_BUSES + 1],
+    channels: [[u32; 2]; MAX_BUSES + 1],
+}
+
+const ARGUMENTS: u32 = size_of::<Arguments>().next_multiple_of(128) as u32;
+
+/// Offsets behind `Slot::far`.
+struct Far {
+    audio: u32,
+    events: u32,
+    points: u32,
+    size: u32,
+}
+
+impl Far {
+    fn new((events, points): (usize, usize)) -> Self {
+        let audio = ARGUMENTS;
+        let list = audio + (MAX_BUSES as u32 + 1) * 2 * AUDIO;
+        let after = list + (events * size_of::<SoraotoRealtimeEventV1>()).next_multiple_of(128) as u32;
+        Self { audio, events: list, points: after, size: after + (points * size_of::<SoraotoParameterPointV1>()).next_multiple_of(128) as u32 }
+    }
+}
+
+struct Thread {
+    slots: &'static [(Slot, Far)],
+    arguments: Box<Arguments>,
+}
+
+pub struct Host {
+    engine: Engine,
+    /// One per worker and one for the threads that control and listen. Each is used by its own thread only.
+    threads: Vec<UnsafeCell<Thread>>,
+    out: UnsafeCell<[[f32; FRAMES]; 2]>,
+}
+
+/// Copies into the plugin's memory in pieces of 128 bytes.
+unsafe fn push(store: Store8, to: u32, from: *const u8, bytes: usize) {
+    let mut last = [0u8; 128];
+    for at in (0..bytes).step_by(128) {
+        let mut p = from.add(at);
+        if bytes - at < 128 {
+            core::ptr::copy_nonoverlapping(p, last.as_mut_ptr(), bytes - at);
+            p = last.as_ptr();
+        }
+        let v = |i: usize| v128_load(p.cast::<v128>().add(i));
+        store(to + at as u32, v(0), v(1), v(2), v(3), v(4), v(5), v(6), v(7));
+    }
+}
+
+impl Platform for Thread {
+    fn process(&mut self, plugin: usize, call: &Call) -> Result<bool, i32> {
+        let (slot, far) = &self.slots[plugin];
+        let a = &mut *self.arguments;
+        let isolated = slot.store != 0;
+        let count = call.inputs.len();
+        if count > MAX_BUSES {
+            return Err(E_UNSUPPORTED);
+        }
+        let skip = if isolated { 0 } else { call.offset * 4 };
+        let base = if isolated { slot.far } else { &raw const *a as u32 };
+        let output = (call.output.0, call.output.1.cast_const());
+        for (i, (id, frame)) in call.inputs.iter().copied().chain([output]).enumerate() {
+            let audio = if isolated { slot.far + far.audio + i as u32 * 2 * AUDIO } else { frame as u32 };
+            a.channels[i] = [audio + skip, audio + AUDIO + skip];
+            // SAFETY: the engine keeps the frames valid during the call.
+            let silent = i < count && unsafe { (*frame).silent };
+            a.buses[i] = SoraotoAudioBusBufferV1 {
+                bus_id: id,
+                channel_count: 2,
+                channels_ptr: base + core::mem::offset_of!(Arguments, channels) as u32 + i as u32 * 8,
+                flags: 0,
+                silence_mask: if silent { 3 } else { 0 },
+                reserved: 0,
+            };
+        }
+        a.context = *call.context;
+        let buses = base + core::mem::offset_of!(Arguments, buses) as u32;
+        let list = |empty: bool, own: u32, offset: u32| if empty { 0 } else if isolated { slot.far + offset } else { own };
+        let b = &mut a.block;
+        b.num_frames = call.frames;
+        b.audio_inputs_ptr = if count == 0 { 0 } else { buses };
+        b.audio_inputs_count = count as u32;
+        b.audio_outputs_ptr = buses + (count * size_of::<SoraotoAudioBusBufferV1>()) as u32;
+        b.audio_outputs_count = 1;
+        b.input_events_ptr = list(call.events.is_empty(), call.events.as_ptr() as u32, far.events);
+        b.input_events_count = call.events.len() as u32;
+        b.input_params_ptr = list(call.params.is_empty(), call.params.as_ptr() as u32, far.points);
+        b.input_params_count = call.params.len() as u32;
+        b.context_ptr = base + core::mem::offset_of!(Arguments, context) as u32;
+        b.process_status_flags = 0;
+
+        // SAFETY: the host put functions of these types into the table and sized the far area with `engine_far_size`.
+        unsafe {
+            let process: Process = transmute(slot.process as usize);
+            if !isolated {
+                let status = process(slot.inst, base);
+                return if status == OK { Ok(a.block.process_status_flags & STATUS_WANTS_SLEEP != 0) } else { Err(status) };
+            }
+            let (store, pull): (Store8, Pull) = (transmute(slot.store as usize), transmute(slot.pull as usize));
+            push(store, slot.far, (&raw const *a).cast(), size_of::<Arguments>());
+            push(store, slot.far + far.events, call.events.as_ptr().cast(), core::mem::size_of_val(call.events));
+            push(store, slot.far + far.points, call.params.as_ptr().cast(), core::mem::size_of_val(call.params));
+            let bytes = call.frames as usize * 4;
+            for (i, (_, frame)) in call.inputs.iter().enumerate() {
+                for (c, samples) in (**frame).channels.iter().enumerate() {
+                    push(store, slot.far + far.audio + (i * 2 + c) as u32 * AUDIO, samples.as_ptr().add(call.offset as usize).cast(), bytes);
+                }
+            }
+            let status = process(slot.inst, slot.far);
+            if status != OK {
+                return Err(status);
+            }
+            let mut back = [v128_const_zero(); 8];
+            let out = &mut *call.output.1;
+            for (c, samples) in out.channels.iter_mut().enumerate() {
+                let from = slot.far + far.audio + (count * 2 + c) as u32 * AUDIO;
+                let to = samples.as_mut_ptr().add(call.offset as usize);
+                let whole = bytes / 128;
+                if whole > 0 {
+                    pull(to.cast(), from, whole as u32);
+                }
+                if bytes % 128 != 0 {
+                    pull(back.as_mut_ptr(), from + whole as u32 * 128, 1);
+                    core::ptr::copy_nonoverlapping(back.as_ptr().cast(), to.add(whole * 32), bytes / 4 - whole * 32);
+                }
+            }
+            const FLAGS: usize = core::mem::offset_of!(SoraotoProcessBlockV1, process_status_flags);
+            pull(back.as_mut_ptr(), slot.far + (FLAGS / 128 * 128) as u32, 1);
+            let flags = back.as_ptr().cast::<u32>().add(FLAGS % 128 / 4).read();
+            Ok(flags & STATUS_WANTS_SLEEP != 0)
+        }
+    }
+
+    fn reset(&mut self, plugin: usize) {
+        let slot = &self.slots[plugin].0;
+        // SAFETY: as in `process`.
+        unsafe {
+            transmute::<usize, Step>(slot.stop as usize)(slot.inst);
+            transmute::<usize, Step>(slot.reset as usize)(slot.inst);
+            transmute::<usize, Start>(slot.start as usize)(slot.inst);
+        }
+    }
+
+    fn wait(&mut self, epoch: &AtomicU32, seen: u32) {
+        // SAFETY: only workers wait, and an atomic has the layout of its integer.
+        unsafe { memory_atomic_wait32(epoch.as_ptr().cast(), seen as i32, -1) };
+    }
+
+    fn wake(&mut self, epoch: &AtomicU32) {
+        Listener.wake(epoch);
+    }
+}
+
+/// The audio thread: it takes blocks and wakes the workers, but never runs a plugin or waits.
+struct Listener;
+
+impl Platform for Listener {
+    fn process(&mut self, _: usize, _: &Call) -> Result<bool, i32> {
+        Err(E_BAD_STATE)
+    }
+    fn reset(&mut self, _: usize) {}
+    fn wait(&mut self, _: &AtomicU32, _: u32) {}
+    fn wake(&mut self, epoch: &AtomicU32) {
+        // SAFETY: an atomic has the layout of its integer.
+        unsafe { memory_atomic_notify(epoch.as_ptr().cast(), u32::MAX) };
+    }
+}
+
+const fn v128_const_zero() -> v128 {
+    u32x4(0, 0, 0, 0)
+}
+
+impl Host {
+    /// SAFETY: one thread uses each index.
+    #[allow(clippy::mut_from_ref)]
+    unsafe fn thread(&self, i: usize) -> &mut Thread {
+        &mut *self.threads[i].get()
+    }
+    unsafe fn control(&self) -> &mut Thread {
+        self.thread(self.threads.len() - 1)
+    }
+}
+
+/// Reported by `engine_song` and `engine_new` as a negative value.
+fn code(e: Error) -> i32 {
+    match e {
+        Error::Plan(_) => -1,
+        Error::Cycle => -2,
+        Error::Loop => -3,
+    }
+}
+
+// Preparation, on one thread.
+
+/// Zeroed bytes in the engine's memory, or 0.
+#[no_mangle]
+pub extern "C" fn engine_alloc(size: u32, align: u32) -> *mut u8 {
+    let Ok(layout) = core::alloc::Layout::from_size_align(size.max(1) as usize, align as usize) else { return core::ptr::null_mut() };
+    // SAFETY: the size is not zero. Memory that was freed before may hold old values.
+    unsafe { ::alloc::alloc::alloc_zeroed(layout) }
+}
+
+/// First byte that was never allocated. It does not move while a song plays.
+#[no_mangle]
+pub extern "C" fn engine_used() -> u32 {
+    MEMORY.used()
+}
+
+/// Where decoding a plan stopped, for error messages.
+#[no_mangle]
+pub unsafe extern "C" fn engine_check(plan: *const u8, len: u32) -> i32 {
+    Plan::decode(core::slice::from_raw_parts(plan, len as usize)).map_or_else(|at| at as i32, |_| -1)
+}
+
+/// Returns the song, or a negative error.
+#[no_mangle]
+pub unsafe extern "C" fn engine_song(plan: *const u8, len: u32, sample_rate: f64) -> i32 {
+    let Ok(plan) = Plan::decode(core::slice::from_raw_parts(plan, len as usize)) else { return -1 };
+    match Song::new(plan, sample_rate) {
+        Ok(s) => Box::into_raw(Box::new(s)) as i32,
+        Err(e) => code(e),
+    }
+}
+
+/// `kind`: 0 events, 1 parameter points, 2 bytes the plugin needs behind `Slot::far` when isolated.
+#[no_mangle]
+pub unsafe extern "C" fn engine_capacity(song: *const Song, plugin: u32, kind: u32) -> u32 {
+    let c = (*song).capacity(plugin as usize);
+    match kind {
+        0 => c.0 as u32,
+        1 => c.1 as u32,
+        _ => Far::new(c).size,
+    }
+}
+
+/// Consumes the song. `slots` holds one `Slot` per plugin. Returns the engine, or a negative error.
+#[no_mangle]
+pub unsafe extern "C" fn engine_new(song: *mut Song, slots: *const Slot, workers: u32) -> i32 {
+    let song = Box::from_raw(song);
+    let slots: Box<[_]> = core::slice::from_raw_parts(slots, song.plugins()).iter().enumerate().map(|(i, s)| (*s, Far::new(song.capacity(i)))).collect();
+    let slots: &'static [_] = Box::leak(slots);
+    let info: Vec<_> = slots.iter().map(|(s, _)| PluginInfo { latency: s.latency, isolated: s.store != 0 }).collect();
+    let engine = match Engine::new(*song, &info, workers as usize) {
+        Ok(e) => e,
+        Err(e) => return code(e),
+    };
+    let threads = (0..=workers).map(|_| {
+        // SAFETY: these structures are valid when zeroed.
+        let mut arguments: Box<Arguments> = Box::new(zeroed());
+        arguments.block.size = size_of::<SoraotoProcessBlockV1>() as u32;
+        arguments.block.abi_version = ABI_VERSION;
+        UnsafeCell::new(Thread { slots, arguments })
+    });
+    Box::into_raw(Box::new(Host { engine, threads: threads.collect(), out: UnsafeCell::new([[0.0; FRAMES]; 2]) })) as i32
+}
+
+// Control thread.
+
+#[no_mangle]
+pub unsafe extern "C" fn engine_length(h: *const Host) -> f64 {
+    (*h).engine.length() as f64
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_sample(h: *const Host, beat: f64) -> f64 {
+    (*h).engine.sample(beat) as f64
+}
+/// A negative `cycle_end` means no loop.
+#[no_mangle]
+pub unsafe extern "C" fn engine_start(h: *const Host, at: f64, cycle_start: f64, cycle_end: f64, blocks: u32) -> i32 {
+    let cycle = (cycle_end >= 0.0).then_some((cycle_start as i64, cycle_end as i64));
+    (*h).engine.start((*h).control(), at as i64, cycle, blocks).map_or_else(code, |_| 0)
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_park(h: *const Host) {
+    (*h).engine.park((*h).control())
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_parked(h: *const Host) -> u32 {
+    (*h).engine.parked() as u32
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_stop(h: *const Host) {
+    (*h).engine.stop((*h).control())
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_fade_out(h: *const Host) {
+    (*h).engine.fade_out()
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_faded(h: *const Host) -> u32 {
+    (*h).engine.faded() as u32
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_assume_faded(h: *const Host) {
+    (*h).engine.assume_faded()
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_set_lead(h: *const Host, blocks: u32) {
+    (*h).engine.set_lead((*h).control(), blocks)
+}
+/// `audible` holds one byte per track of the plan.
+#[no_mangle]
+pub unsafe extern "C" fn engine_set_audible(h: *const Host, audible: *const u8) {
+    (*h).engine.set_audible(|t| *audible.add(t) != 0)
+}
+/// Writes position, finished, underruns, faults, failed plugin or -1, broken.
+#[no_mangle]
+pub unsafe extern "C" fn engine_status(h: *const Host, out: *mut [f64; 6]) {
+    let s = (*h).engine.status();
+    *out = [s.position as f64, s.finished as u32 as f64, s.underruns as f64, s.faults as f64, s.faulty.map_or(-1.0, |p| p as f64), s.broken as u32 as f64];
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_meter(h: *const Host, channel: u32, out: *mut [f32; 2]) {
+    *out = (*h).engine.meter(channel as usize);
+}
+
+/// Audio thread. Returns 128 left and 128 right samples, or 0 when no block is ready. Never waits.
+#[no_mangle]
+pub unsafe extern "C" fn engine_pull(h: *const Host) -> *const f32 {
+    let out = &mut *(*h).out.get();
+    let ready = (*h).engine.pull(&mut Listener, out);
+    if ready {
+        out.as_ptr().cast()
+    } else {
+        core::ptr::null()
+    }
+}
+
+// Worker threads.
+
+/// Returns after `engine_stop`. Never calls JavaScript.
+#[no_mangle]
+pub unsafe extern "C" fn engine_work(h: *const Host, worker: u32) {
+    (*h).engine.work((*h).thread(worker as usize), worker as usize)
+}
+/// After `engine_work` trapped. Returns 1 when the thread may call it again.
+#[no_mangle]
+pub unsafe extern "C" fn engine_recover(h: *const Host, worker: u32) -> u32 {
+    (*h).engine.recover((*h).thread(worker as usize), worker as usize) as u32
+}
+
+/// Used by the relays only.
+#[no_mangle]
+pub unsafe extern "C" fn engine_store8(p: *mut v128, a: v128, b: v128, c: v128, d: v128, e: v128, f: v128, g: v128, h: v128) {
+    for (i, v) in [a, b, c, d, e, f, g, h].into_iter().enumerate() {
+        v128_store(p.add(i), v);
+    }
+}
+
+const _: () = assert!(size_of::<Frame>() % 64 == 0 && core::mem::offset_of!(Frame, channels) == 0);

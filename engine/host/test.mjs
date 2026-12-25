@@ -1,0 +1,89 @@
+// Renders songs through the WebAssembly engine in Node. Plays nothing.
+import { readFileSync } from "node:fs";
+import { createEngine } from "./engine.mjs";
+
+const dir = new URL("../../build/engine/", import.meta.url);
+const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
+const [engine, relay, tone, echo] = ["engine-wasm", "relay", "tone", "echo"].map(module);
+/** The fixture whose fault is chosen by the digits after its marker. 5 traps, 2 returns NaN. */
+const faulty = (code) => {
+  const b = readFileSync(new URL("faults.wasm", dir)), at = b.indexOf("SORAOTO-FAULT:");
+  b.write(String(code).padStart(2, "0"), at + 14, "latin1");
+  return new WebAssembly.Module(b);
+};
+
+let failed = 0;
+const check = (name, pass, detail = "") => { if (!pass) failed++; console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`); };
+
+/** Six instruments with an echo each, a bus with two echoes, a send, automation and a tempo ramp. */
+function song() {
+  const channels = [], edges = [], plugins = [], sources = [], tracks = [];
+  const add = (module, params, more = {}) => { sources.push({ module, params }); plugins.push(more); return plugins.length - 1; };
+  for (let i = 0; i < 6; i++) {
+    const source = add(tone, { level: 0.3, release: 0.2 + i * 0.1, wave: i % 2 }, { automation: { level: { curves: [[[0, 0.1, 1], [4, 0.4, 0]]], lfo: i === 2 ? [0, 0.5, 0.2, true] : undefined } } });
+    const insert = add(echo, { time: 0.05 + i * 0.03, feedback: 0.4, mix: 0.3 });
+    channels.push({ id: `t${i}`, source, inserts: [insert], gain: [[0, -6, 4], [4, 0, 0]], balance: i / 6 - 0.4 });
+    tracks.push({ id: `t${i}`, instrument: source, channel: i, bend: i === 1 ? [[0, 0, 1], [2, 2, 1], [3, 0, 0]] : 0, notes: Array.from({ length: 24 }, (_, k) => [k * 0.31 + i * 0.01, 0.25, 45 + ((k * 7 + i * 5) % 36), 0.4, 0xffff, 0, []]) });
+  }
+  channels.push({ id: "bus", inserts: [add(echo, { time: 0.4, feedback: 0.6, mix: 0.5 }), add(echo, { time: 0.013, feedback: 0.1, mix: 0.2 })] }, { id: "master" });
+  for (let i = 0; i < 6; i++) edges.push({ id: `m${i}`, from: i, to: 7 }, { id: `s${i}`, from: i, to: 6, pre: i % 2 === 0, gain: -12 });
+  edges.push({ id: "bus", from: 6, to: 7 });
+  return { plan: { tempo: [[0, 4, 120, 90, 1], [4, null, 90, 90, 0]], length: 9, channels, master: 7, edges, plugins, tracks }, sources };
+}
+
+async function render(made, { workers = 1, memory = "shared", ...options } = {}) {
+  const e = await createEngine({ engine, relay, workers });
+  const s = await e.load(made.plan, made.sources.map((x, i) => ({ memory: typeof memory === "function" ? memory(i) : memory, ...x })));
+  const before = String(s.memoryUse), started = performance.now();
+  let hash = 2166136261, peak = 0, finite = true;
+  await s.render({ ...options, onBlock(...channels) {
+    for (const c of channels) {
+      for (const v of new Uint32Array(c.buffer, c.byteOffset, c.length)) hash = Math.imul(hash ^ v, 16777619) >>> 0;
+      for (const v of c) { peak = Math.max(peak, Math.abs(v)); finite &&= Number.isFinite(v); }
+    }
+  } });
+  const ms = performance.now() - started, steady = before === String(s.memoryUse), status = s.status();
+  return { hash, peak, finite, ms, steady, status, traps: await s.dispose() };
+}
+
+// Imports: only memories, tables, globals and WebAssembly functions reach the audio threads.
+for (const [name, m, allowed] of [["engine", engine, ["env.memory"]], ["relay", relay, ["env.memory", "engine.engine_store8"]]]) {
+  const imports = WebAssembly.Module.imports(m).map((i) => `${i.module}.${i.name}`);
+  check(`${name} imports nothing from JavaScript`, imports.every((i) => allowed.includes(i)), imports.join(", "));
+}
+
+const big = song(), base = await render(big);
+check("a song renders", base.peak > 0.05 && base.finite && base.status.finished && !base.status.faults, `peak ${base.peak.toFixed(3)}, ${base.ms.toFixed(0)} ms`);
+check("no memory is allocated while rendering", base.steady);
+const mixed = (i) => (i % 2 ? "isolated" : "shared");
+for (const [name, options] of [
+  ["2 workers", { workers: 2 }], ["4 workers", { workers: 4 }], ["isolated, 1 worker", { memory: "isolated" }],
+  ["isolated, 4 workers", { workers: 4, memory: "isolated" }], ["mixed memories, 4 workers", { workers: 4, memory: mixed }],
+]) {
+  const r = await render(big, options);
+  check(`identical samples: ${name}`, r.hash === base.hash && r.steady, `${r.ms.toFixed(0)} ms`);
+}
+const loop = { loop: [20000, 61003], at: 5000, frames: 300000 };
+const [one, four] = [await render(big, loop), await render(big, { ...loop, workers: 4, memory: "isolated" })];
+check("identical samples: loop from the middle", one.hash === four.hash && one.hash !== base.hash && one.peak > 0.05);
+
+// One good track next to a plugin that fails.
+const broken = (code, memory) => ({
+  plan: { tempo: [[0, null, 120, 120, 0]], length: 4, channels: [{ id: "good", source: 0 }, { id: "bad", source: 1, inserts: [2] }, { id: "master" }], master: 2, edges: [{ id: "a", from: 0, to: 2 }, { id: "b", from: 1, to: 2 }], plugins: [{}, {}, {}],
+    tracks: [{ id: "good", instrument: 0, notes: [[0, 3, 60, 0.8, 0xffff, 0, []]] }, { id: "bad", instrument: 1, notes: [[0, 3, 64, 0.8, 0xffff, 0, []]] }] },
+  sources: [{ module: tone }, { module: tone }, { module: faulty(code), memory }],
+});
+const alone = broken(0, "isolated");
+alone.plan.tracks[1].notes = [];
+const good = await render(alone);
+for (const [name, code] of [["trap", 5], ["NaN", 2]]) {
+  const r = await render(broken(code, "isolated"), { workers: 2 });
+  check(`isolated ${name}: the rest of the song is unchanged`, r.hash === good.hash && r.status.faults > 0 && r.status.faulty === "Fault Fixture" && r.traps.length === (code === 5 ? 1 : 0), `${r.status.faulty}, ${r.status.faults} faults, ${r.traps.length} traps`);
+}
+const stopped = await render(broken(5, "shared"), { workers: 2 }).then(() => null, (e) => e);
+check("shared trap: the engine stops with an error", /stopped the engine/.test(stopped?.message), stopped?.message);
+
+const refused = async (change) => { const s = song(); change(s.plan); return render(s).then(() => null, (e) => e.message); };
+check("a feedback route is refused", /feeds back/.test(await refused((p) => p.edges.push({ id: "x", from: 6, to: 6 }))));
+check("an unknown field is refused", /not valid/.test(await refused((p) => { p.channels[0].volume = 1; })));
+process.exit(failed ? 1 : 0);

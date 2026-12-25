@@ -72,6 +72,33 @@ impl<'a> Reader<'a> {
         Some(text)
     }
 
+    /// Any integer or float, as a float.
+    pub fn number(&mut self) -> Option<f64> {
+        match self.head()? {
+            (0, v) => Some(v as f64),
+            (1, v) => Some(-1.0 - v as f64),
+            (8, bits) => Some(f64::from_bits(bits)),
+            _ => None,
+        }
+    }
+
+    pub fn bool(&mut self) -> Option<bool> {
+        match self.head()? {
+            (7, 20) => Some(false),
+            (7, 21) => Some(true),
+            _ => None,
+        }
+    }
+
+    pub fn position(&self) -> usize {
+        self.pos
+    }
+
+    /// Major type of the next item: 4 for an array.
+    pub fn major(&self) -> Option<u8> {
+        self.data.get(self.pos).map(|b| b >> 5)
+    }
+
     pub fn null(&mut self) -> Option<()> {
         (self.expect(7)? == 22).then_some(())
     }
@@ -221,6 +248,12 @@ mod tests {
         assert_eq!(r.f64().map(f64::to_bits), Some(0));
         assert_eq!(r.next_key(&mut m), Some(None));
         assert!(r.at_end());
+    }
+
+    #[test]
+    fn numbers_and_bools() {
+        let mut r = Reader::new(&[0x05, 0x24, 0xfb, 0x3f, 0xf8, 0, 0, 0, 0, 0, 0, 0xf5, 0xf6]);
+        assert_eq!((r.number(), r.number(), r.number(), r.bool(), r.bool()), (Some(5.0), Some(-5.0), Some(1.5), Some(true), None));
     }
 
     #[test]

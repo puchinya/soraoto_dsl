@@ -1,0 +1,250 @@
+//! Builds the node graph of a plan and aligns the latency of its paths (spec §42, §46.1).
+use crate::{
+    curve::Curve,
+    plan::{Edge, Plan, Target},
+    time::TimeMap,
+};
+use alloc::{vec, vec::Vec};
+use soraoto_dsp::math;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// A tempo segment, meter or index in the plan is invalid.
+    Plan(&'static str),
+    /// Channels or sidechains feed back into themselves.
+    Cycle,
+    Loop,
+}
+
+/// Decibel curve. `None` keys mean a constant linear gain.
+pub enum Gain {
+    Constant(f64),
+    Curve(Curve),
+}
+
+pub fn from_db(db: f64) -> f64 {
+    if db == 0.0 {
+        1.0
+    } else if db <= -200.0 {
+        0.0
+    } else {
+        math::db_to_gain(db as f32) as f64
+    }
+}
+
+impl Gain {
+    fn new(plan: &crate::plan::Curve, time: &TimeMap) -> Self {
+        let curve = Curve::new(plan, time);
+        match curve.constant() {
+            Some(db) => Self::Constant(from_db(db)),
+            None => Self::Curve(curve),
+        }
+    }
+    fn unity(&self) -> bool {
+        matches!(self, Self::Constant(g) if *g == 1.0)
+    }
+}
+
+pub struct Input {
+    pub node: usize,
+    /// Samples that align this path with the longest one.
+    pub delay: usize,
+    pub gain: Gain,
+}
+
+pub struct Fader {
+    pub channel: usize,
+    pub gain: Gain,
+    pub balance: Curve,
+    pub width: Curve,
+}
+
+pub enum Kind {
+    /// Sums its inputs, in the byte order of their edge IDs.
+    Mix(Option<Fader>),
+    /// Reads input `i` as audio bus `buses[i]`.
+    Plugin { plugin: usize, buses: Vec<u32> },
+}
+
+pub struct Node {
+    pub kind: Kind,
+    pub inputs: Vec<Input>,
+    pub consumers: Vec<usize>,
+    /// How many samples the audio that enters this node lags behind the song.
+    pub latency: usize,
+    /// Estimated work from here to the output.
+    pub rank: u32,
+}
+
+pub struct Graph {
+    pub nodes: Vec<Node>,
+    pub master: usize,
+    /// Latency at the output of the master.
+    pub latency: usize,
+}
+
+struct Builder<'a> {
+    time: &'a TimeMap,
+    nodes: Vec<Node>,
+}
+
+impl Builder<'_> {
+    fn add(&mut self, kind: Kind, inputs: Vec<Input>) -> usize {
+        self.nodes.push(Node { kind, inputs, consumers: Vec::new(), latency: 0, rank: 0 });
+        self.nodes.len() - 1
+    }
+    fn direct(node: usize) -> Input {
+        Input { node, delay: 0, gain: Gain::Constant(1.0) }
+    }
+}
+
+impl Graph {
+    pub fn new(plan: &Plan, latencies: &[u32], time: &TimeMap) -> Result<Self, Error> {
+        let n = plan.plugins.len();
+        let channels = plan.channels.len();
+        if latencies.len() != n || plan.master >= channels {
+            return Err(Error::Plan("master"));
+        }
+        let mut used = vec![0u32; n];
+        for c in &plan.channels {
+            for p in c.source.iter().chain(&c.inserts) {
+                *used.get_mut(*p).ok_or(Error::Plan("plugin index"))? += 1;
+            }
+            if c.inserts.iter().any(|p| plan.plugins[*p].input_bus.is_none()) {
+                return Err(Error::Plan("insert without an input bus"));
+            }
+        }
+        if used.iter().any(|u| *u != 1) {
+            return Err(Error::Plan("each plugin belongs to one channel"));
+        }
+        if plan.tracks.iter().any(|t| t.instrument >= n || t.channel.is_some_and(|c| c >= channels)) {
+            return Err(Error::Plan("track"));
+        }
+        let mut edges: Vec<&Edge> = plan.edges.iter().collect();
+        edges.sort_by(|a, b| a.id.as_bytes().cmp(b.id.as_bytes()));
+        for e in &edges {
+            let ok = match e.to {
+                Target::Channel(c) => c < channels,
+                Target::Sidechain(p, _) => p < n,
+            };
+            if !ok || e.from >= channels || e.from == plan.master {
+                return Err(Error::Plan("edge"));
+            }
+        }
+        if edges.windows(2).any(|e| e[0].id == e[1].id) {
+            return Err(Error::Plan("duplicate edge ID"));
+        }
+
+        // Plugin nodes come first, then the fader of each channel, so that both can be named before they are filled.
+        let mut b = Builder { time, nodes: Vec::new() };
+        for plugin in 0..n {
+            b.add(Kind::Plugin { plugin, buses: Vec::new() }, Vec::new());
+        }
+        let post = |c: usize| n + c;
+        for (i, c) in plan.channels.iter().enumerate() {
+            let fader = Fader { channel: i, gain: Gain::new(&c.gain, time), balance: Curve::new(&c.balance, time), width: Curve::new(&c.width, time) };
+            b.add(Kind::Mix(Some(fader)), Vec::new());
+        }
+        // Tap before each fader. `None` when the fader itself sums the inputs.
+        let mut mixes = vec![None; channels];
+        let mut pre = vec![None; channels];
+        for (i, c) in plan.channels.iter().enumerate() {
+            let fed = edges.iter().any(|e| e.to == Target::Channel(i));
+            let tapped = edges.iter().any(|e| e.from == i && e.pre);
+            if (!c.inserts.is_empty() && (fed || c.source.is_none())) || (c.inserts.is_empty() && fed && tapped) || (c.inserts.is_empty() && c.source.is_none() && tapped) {
+                mixes[i] = Some(b.add(Kind::Mix(None), Vec::new()));
+            }
+            pre[i] = c.inserts.last().copied().or(mixes[i]).or(if fed { None } else { c.source });
+        }
+        let tap = |e: &Edge| if e.pre { pre[e.from].unwrap_or(post(e.from)) } else { post(e.from) };
+        for (i, c) in plan.channels.iter().enumerate() {
+            let sum = |b: &Builder| {
+                let own = c.source.map(Builder::direct);
+                let routed = edges.iter().filter(|e| e.to == Target::Channel(i));
+                own.into_iter().chain(routed.map(|e| Input { node: tap(e), delay: 0, gain: Gain::new(&e.gain, b.time) })).collect::<Vec<_>>()
+            };
+            if let Some(m) = mixes[i] {
+                b.nodes[m].inputs = sum(&b);
+            }
+            let mut last = mixes[i].or(if c.inserts.is_empty() { None } else { c.source });
+            for p in &c.inserts {
+                let input = last.expect("a chain always has a first node");
+                b.nodes[*p].inputs.push(Builder::direct(input));
+                let bus = plan.plugins[*p].input_bus.unwrap_or(0);
+                if let Kind::Plugin { buses, .. } = &mut b.nodes[*p].kind {
+                    buses.push(bus);
+                }
+                last = Some(*p);
+            }
+            b.nodes[post(i)].inputs = match last {
+                Some(node) => vec![Builder::direct(node)],
+                None => sum(&b),
+            };
+        }
+        let mut done: Vec<(usize, u32)> = Vec::new();
+        for e in &edges {
+            let Target::Sidechain(p, bus) = e.to else { continue };
+            if done.contains(&(p, bus)) {
+                continue;
+            }
+            done.push((p, bus));
+            let mut inputs: Vec<_> = edges.iter().filter(|f| f.to == e.to).map(|f| Input { node: tap(f), delay: 0, gain: Gain::new(&f.gain, time) }).collect();
+            let input = match &inputs[..] {
+                [one] if one.gain.unity() => inputs.remove(0),
+                _ => Builder::direct(b.add(Kind::Mix(None), inputs)),
+            };
+            let node = &mut b.nodes[p];
+            node.inputs.push(input);
+            if let Kind::Plugin { buses, .. } = &mut node.kind {
+                if buses.contains(&bus) {
+                    return Err(Error::Plan("sidechain bus"));
+                }
+                buses.push(bus);
+            }
+        }
+        Self::order(b.nodes, latencies, post(plan.master))
+    }
+
+    fn order(mut nodes: Vec<Node>, latencies: &[u32], master: usize) -> Result<Self, Error> {
+        let count = nodes.len();
+        for i in 0..count {
+            for k in 0..nodes[i].inputs.len() {
+                let from = nodes[i].inputs[k].node;
+                nodes[from].consumers.push(i);
+            }
+        }
+        let mut waiting: Vec<usize> = nodes.iter().map(|n| n.inputs.len()).collect();
+        let mut order: Vec<usize> = (0..count).filter(|i| waiting[*i] == 0).collect();
+        let mut at = 0;
+        while at < order.len() {
+            for c in &nodes[order[at]].consumers {
+                waiting[*c] -= 1;
+                if waiting[*c] == 0 {
+                    order.push(*c);
+                }
+            }
+            at += 1;
+        }
+        if order.len() != count {
+            return Err(Error::Cycle);
+        }
+        let mut out = vec![0usize; count];
+        for i in &order {
+            let latency = nodes[*i].inputs.iter().map(|x| out[x.node]).max().unwrap_or(0);
+            let node = &mut nodes[*i];
+            node.latency = latency;
+            node.inputs.iter_mut().for_each(|x| x.delay = latency - out[x.node]);
+            out[*i] = latency + if let Kind::Plugin { plugin, .. } = node.kind { latencies[plugin] as usize } else { 0 };
+        }
+        for i in order.iter().rev() {
+            let own = match &nodes[*i].kind {
+                Kind::Mix(_) => 1,
+                // Instruments cost several times as much as effects (design §9).
+                Kind::Plugin { .. } if nodes[*i].inputs.is_empty() => 40,
+                Kind::Plugin { .. } => 8,
+            };
+            nodes[*i].rank = own + nodes[*i].consumers.iter().map(|c| nodes[*c].rank).max().unwrap_or(0);
+        }
+        Ok(Self { latency: out[master], nodes, master })
+    }
+}
