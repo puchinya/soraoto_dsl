@@ -1,6 +1,6 @@
 const fs=require('fs');const path=require('path');const R=path.resolve(__dirname,'../..');global.window=global;
 const {PluginHarness,ext}=require('./helpers/plugin-harness.cjs');
-eval(fs.readFileSync(path.join(R,'web-player', 'src/js', 'compiler.js'),'utf8'));
+global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 eval(fs.readFileSync(path.join(R,'web-player', 'src/js', 'instrument-library.js'),'utf8'));
 function check(x,m){if(!x)throw new Error(m);}function peak2(o){let p=0;for(const ch of o)for(const x of ch)p=Math.max(p,Math.abs(x));return p;}
 const catalog=JSON.parse(fs.readFileSync(path.join(R,'web-player', 'public/songs','index.json'),'utf8')).songs.filter(x=>x.category!=='Chopin');

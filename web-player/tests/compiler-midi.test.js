@@ -4,8 +4,8 @@ const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 global.window = global;
 
-eval(fs.readFileSync(path.join(ROOT,"src/js/compiler.js"),"utf8"));
-eval(fs.readFileSync(path.join(ROOT,"src/js/midi-export.js"),"utf8"));
+global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
+global.SoraotoMidi=require("../../engine/compiler/midi.mjs");
 
 const source = fs.readFileSync(path.join(ROOT,"public/songs/export-feature-lab.soraoto"),"utf8");
 const ir = SoraotoCompiler.compile(source);

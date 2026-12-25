@@ -2,7 +2,7 @@ const fs=require("fs");
 const path=require("path");
 global.window=global;
 const R=path.resolve(__dirname,"..");
-eval(fs.readFileSync(path.join(R,"src/js/compiler.js"),"utf8"));
+global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 function check(x,m){if(!x)throw new Error(m);}
 const catalog=JSON.parse(fs.readFileSync(path.join(R,"public/songs","index.json"),"utf8")).songs;
 for(const song of catalog.filter(x=>x.category!=="Chopin")){

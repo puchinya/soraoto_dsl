@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
 const root=path.resolve(__dirname,'..');
 const ctx={window:{},console};ctx.window=ctx;vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(root,'src/js/compiler.js'),'utf8'),ctx);
+ctx.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 vm.runInContext(fs.readFileSync(path.join(root,'src/js/plugin-registry.js'),'utf8'),ctx);
 const src=fs.readFileSync(path.join(root,'public/songs','jpop-blue-hour-signal.soraoto'),'utf8');
 const ir=ctx.SoraotoCompiler.compile(src);

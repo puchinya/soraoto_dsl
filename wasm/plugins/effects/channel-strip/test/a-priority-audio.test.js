@@ -1,6 +1,6 @@
 const fs=require('fs');const path=require('path');const R=path.resolve(__dirname,'../../../../../');global.window=global;
 const {PluginHarness,ext}=require('../../../../test/helpers/plugin-harness.cjs');
-eval(fs.readFileSync(path.join(R,'web-player', 'src/js', 'compiler.js'),'utf8'));
+global.SoraotoCompiler=require("../../../../../engine/compiler/index.mjs");
 eval(fs.readFileSync(path.join(R,'web-player', 'src/js', 'instrument-library.js'),'utf8'));
 function check(x,m){if(!x)throw new Error(m);}function peak(a){let p=0;for(const x of a)p=Math.max(p,Math.abs(x));return p;}function rms(a){let s=0;for(const x of a)s+=x*x;return Math.sqrt(s/Math.max(1,a.length));}
 // A1: ChannelStrip = parametric EQ + dynamics + M/S width/balance in one Plugin.

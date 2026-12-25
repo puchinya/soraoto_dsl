@@ -17,7 +17,7 @@
 | DAWとしての操作性 | 先読み量の可変化、シークとループ、再生中の編集反映、無加工のミックス(§4.6〜4.8, §5) |
 | 全WASMがSIMD最適化かつ`no_std` | 共通crateとビルド時検査で強制する(§7) |
 
-対象外: DSLコンパイラ(`compiler.js`)のRust化、WAV/Opus/MIDIの符号化、録音、ライブ演奏入力とネイティブ版(構造だけ用意。§4.9)、音色の調整、
+対象外: DSLコンパイラ(`engine/compiler/`)のRust化、WAV/Opus/MIDIの符号化、録音、ライブ演奏入力とネイティブ版(構造だけ用意。§4.9)、音色の調整、
 別リポジトリ(guitar_physと`vscode-guitar-dsl`)の対応(後で対応)。
 
 **この設計を最初の版とする。** Plugin ABI、DSL、エンジンのいずれも、これまでの実装や記法との互換を持たない。
@@ -49,14 +49,16 @@ engine/                         web-playerに依存しない
     effects/                    標準エフェクト。1個1crate(rlib)(§5.2)
       soraoto-fx-gain/  -channel-strip/  -sidechain/  -reverb/  -stereo-delay/  -master-limiter/
     soraoto-relay/              `isolated`モード用のメモリ間コピー(§6.4)
+  compiler/                     DSLコンパイラとMIDIへの変換(JSのES module)。ブラウザの機能は使わない
   host/                         ブラウザ用の薄いJS: engine-client / engine-worker / engine-sink
 wasm/plugins/dsp/               同梱音源(super-synth、drum-machine)。単独のWASMのまま、CからRustへ移す。
                                 C版を消す段階6までは、Rust版を各フォルダの`rust/`に置く
 tools/soraoto-abi/              ABI適合検査。単体で写して使えるPythonスクリプト(§6.5)
-web-player/                     UI、コンパイラ、書き出し。engine/host の公開APIだけを使う
+web-player/                     UI、ファイルの保存。engine/host と engine/compiler の公開APIだけを使う
 ```
 
-依存は `web-player → engine/host → engine.wasm` の一方向。`engine/`はDOM、AudioContext、
+依存は `web-player → engine/host → engine.wasm` と `web-player → engine/compiler` の一方向。
+エンジン本体と`host/`は`compiler/`を参照せず、DSLの文法を知らない。別の言語からも、planを作れば使える。`engine/`はDOM、AudioContext、
 web-playerのグローバル変数を参照しない。
 
 `engine/host`の公開API:

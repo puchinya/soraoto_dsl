@@ -37,7 +37,7 @@ DSL、Pattern、Macro、Componentのコンパイル時の処理は、Resolved Pr
 
 ### MIDI
 
-`src/js/midi-export.js`は、PPQを480に固定している。§52.6は、既定値960の`MidiExportV1.ppq`を設定できると定める。
+`engine/compiler/midi.mjs`は、PPQを480に固定している。§52.6は、既定値960の`MidiExportV1.ppq`を設定できると定める。
 
 ピッチベンドの設定は、RPNの感度を24半音までに抑え、ドラム以外のトラックごとに1つのMIDIチャンネルを使う。§52.8は、半端な音高と音符ごとの表情にMPEの動作を定め、既定のMPEのベンド範囲を±48半音とする。
 

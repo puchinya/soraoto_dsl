@@ -1,9 +1,6 @@
-(() => {
-"use strict";
-
-// soraotoDSL MIDI Export v2
-const PPQ = 480;
-const MAX_GARAGEBAND_TRACKS = 32;
+// Turns a compiled song into a MIDI file.
+export const PPQ = 480;
+export const MAX_GARAGEBAND_TRACKS = 32;
 
 const GM_PROGRAMS = {
   piano:0, epiano:4, "e.piano":4, bass:33, guitar:25,
@@ -209,7 +206,8 @@ function makeMusicalTrack(track,channel){
   return encodeTrack(events);
 }
 
-function buildType1(ir,options={}){
+/** A standard MIDI file of type 1. */
+export function buildType1(ir,options={}){
   if(!ir||!Array.isArray(ir.tracks)){
     throw new Error("No compiled soraotoDSL song is available.");
   }
@@ -234,32 +232,7 @@ function buildType1(ir,options={}){
   return new Uint8Array([...header,...chunks.flat()]);
 }
 
-function downloadBytes(bytes,name,mime="audio/midi"){
-  const blob=new Blob([bytes],{type:mime});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");
-  a.href=url;
-  a.download=name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1500);
+/** Name for a song's MIDI file. */
+export function midiFilename(title,garageBand=false){
+  return `${safeFilename(title)}${garageBand?"-garageband":""}.mid`;
 }
-
-function exportMidi(ir,options={}){
-  const title=options.title||ir.title||"soraotoDSL";
-  const bytes=buildType1(ir,options);
-  const suffix=options.garageBand?"-garageband":"";
-  const name=`${safeFilename(title)}${suffix}.mid`;
-  downloadBytes(bytes,name);
-  return {filename:name,byteLength:bytes.byteLength};
-}
-
-window.SoraotoMidi={
-  version:2,
-  PPQ,
-  MAX_GARAGEBAND_TRACKS,
-  buildType1,
-  exportMidi,
-};
-})();

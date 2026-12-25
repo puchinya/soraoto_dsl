@@ -26,7 +26,7 @@ npm run preview
 
 ## ソースと実行時のデータ
 
-ブラウザ内のコンパイラが、DSLのソースからProjectと`Resolved Project IR`をメモリ上に作る。どちらも一時的な実行時のデータで、保存形式ではない。ソースを読み直すと、再コンパイルして、DSLの設定からPluginのグラフを作り直す。
+コンパイラ([`../engine/compiler/`](../engine/README.md))がブラウザの中で動き、DSLのソースからProjectと`Resolved Project IR`をメモリ上に作る。どちらも一時的な実行時のデータで、保存形式ではない。ソースを読み直すと、再コンパイルして、DSLの設定からPluginのグラフを作り直す。
 
 簡易保存用の`localStorage`の項目`soraotoDSL.source`には、エディターのソースだけを入れる。書いたプリセットの選択とパラメータの値は、そのソースに残る。導いたProject/IR、グラフ、Pluginの状態、実行時のパラメータの控えは、別に保存も復元もしない。
 

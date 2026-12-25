@@ -20,6 +20,7 @@ Pattern、Macro、Component、ソースの評価を、AudioWorkletの処理で�
 | ファイル | 担当 |
 |---|---|
 | `src/js/app.js` | トランスポートとセッションの進行、現在の`AudioContext` |
+| `src/js/language.js` | `engine/compiler/`のコンパイラとMIDI変換の読み込み、MIDIファイルの保存 |
 | `src/js/audio-graph.js` | グラフの構築と、グラフ単位の破棄 |
 | `src/js/plugin-host.js` | Pluginを動かすAudioWorkletノード |
 | `src/js/instrument-library.js` | WebAudioの代替の発音と、標準の楽器の解決 |

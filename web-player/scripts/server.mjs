@@ -12,6 +12,7 @@ const routes = mode === "preview"
   ? [{ prefix: "/", root: distRoot }]
   : [
       { prefix: "/assets/js/", root: path.join(webRoot, "src", "js") },
+      { prefix: "/assets/engine/compiler/", root: path.join(repositoryRoot, "engine", "compiler") },
       { prefix: "/assets/worklets/", root: path.join(webRoot, "src", "worklets") },
       { prefix: "/songs/", root: path.join(webRoot, "public", "songs") },
       { prefix: "/wasm/", root: path.join(repositoryRoot, "build", "wasm") },
@@ -22,6 +23,7 @@ const mimeTypes = new Map([
   [".css", "text/css; charset=utf-8"],
   [".html", "text/html; charset=utf-8"],
   [".js", "text/javascript; charset=utf-8"],
+  [".mjs", "text/javascript; charset=utf-8"],
   [".json", "application/json; charset=utf-8"],
   [".soraoto", "text/plain; charset=utf-8"],
   [".txt", "text/plain; charset=utf-8"],

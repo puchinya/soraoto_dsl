@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 global.window = global;
-eval(fs.readFileSync(path.join(ROOT, 'src/js/compiler.js'), 'utf8'));
+global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 

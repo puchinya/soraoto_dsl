@@ -2,7 +2,7 @@ const fs=require("fs");
 const path=require("path");
 global.window=global;
 const R=path.resolve(__dirname,"..");
-eval(fs.readFileSync(path.join(R,"src/js/compiler.js"),"utf8"));
+global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 eval(fs.readFileSync(path.join(R,"src/js/instrument-library.js"),"utf8"));
 function check(x,m){if(!x)throw new Error(m);}
 function namedBlock(src,kind,name){const re=new RegExp(`\\b${kind}\\s+${name}\\s*\\{`);const m=re.exec(src);if(!m)return "";const open=src.indexOf("{",m.index);let d=1,i=open+1,q=null;for(;i<src.length&&d;i++){const c=src[i];if(q){if(c===q&&src[i-1]!=="\\")q=null;}else if(c==='"'||c==="'")q=c;else if(c==="{")d++;else if(c==="}")d--;}return src.slice(open+1,i-1);}
