@@ -1818,12 +1818,13 @@ custom event kind >= vendor range
 
 | 概念 | 意味の唯一の担当 |
 |---|---|
-| 関数の役割と型の意味 | §18 |
-| Pattern / EventFragment / 繰り返し | §16–17 |
+| 音符と小節の列 | §5–12 |
+| `let`、断片、繰り返し、計算 | §16–18、§62.11.1 |
 | MacroのStreamの意味 | §19 |
 | Componentのソース/API/モデル | §20 |
 | Componentの実行のABI | §21 |
 | WASM Pluginのパッケージ/実行時のモデル | §22–31 |
+| 区間、演奏順、track、オートメーション | §32–34、§46–48 |
 | 楽器の演奏のソースからの変換 | §35–40 |
 | MIDI/MPE/外部のネイティブへの変換 | §49–50 |
 | Projectと描画の決定性 | §60.3 |
@@ -1882,7 +1883,7 @@ Instrument Performance:
 ## 60.1 コンパイル時と実行時の境界
 
 ```text
-Source / fn / pattern / macro / Component
+Source / let / macro / Component
     Audio Thread 禁止
 
 Resolved Project IR
@@ -1921,15 +1922,11 @@ Realtime DSP:
     floating-point bit-identical result は異なる CPU/runtime 間では要求しない
 ```
 
-Offline render で strict reproducibility が必要な project は:
+Offline render で strict reproducibility が必要な曲は、次を指定できる。
 
-```text
-render {
-    deterministic_dsp: true
-}
+```soraoto
+render Main { deterministic_dsp: true }
 ```
-
-を指定できる。
 
 この場合 Host は:
 
@@ -1988,10 +1985,6 @@ fixed ABI structs preserve declared sizes
 
 formal EBNF nonterminals are closed
 ```
-
-Patternの役割の、禁止する古い書き方とは、Patternの出力を、型のない汎用の“Musical Events”の結果として扱う表現を指す。
-
-Patternの正規の意味は§16–17が担当し、型付きの`EventFragment<T>`を使う。
 
 早見表や例の食い違いは、文書の不具合とする。規範の重複の食い違いは、仕様の不具合とする。
 

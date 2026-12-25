@@ -470,7 +470,7 @@ c4  f#4  bb3  c##5  c-1
     次の`@`か、その小節の終わりまで
 ```
 
-各小節は、先頭で必ず前者に戻る。前者がないときは`@4`とする。`@`は呼び出し側と断片の間で引き継がない。
+各小節は、先頭で必ず前者に戻る。前者がないときは、音符は`@4`、ドラムのレーン(§40)は`@16`とする。`@`は呼び出し側と断片の間で引き継がない。
 
 ## 6.2 倍率 `:N`
 
@@ -555,7 +555,7 @@ ff  1.00
 4. mf
 ```
 
-音符の`!`は、その音符だけに効く。
+音符の`!`は、その音符だけに効く。ドラムのセルの強さは§40.3とする。
 
 ---
 
@@ -2755,7 +2755,7 @@ curve_bar = ( again | curve_run ) "|" ;
 curve_repeat = "(" ( curve_bar | curve_repeat ) { curve_bar | curve_repeat } ")" TIMES ;
 curve_item = UNIT | "~" [ DURATION ] | level [ "->" level ] [ DURATION ] [ EASE ] ;
 level = SIGNED | LEVEL_NAME | ref ;
-lyrics = "{" { STRING | setting } "}" ;
+lyrics = "{" { STRING | ref | setting } "}" ;
 
 (* Macroと式 *)
 macro = "macro" NAME "(" parameter { "," parameter } ")" "->" type "{" { local } "return" expr "}" ;
@@ -3366,6 +3366,8 @@ Tempo ramp では tempo curve の integral を使用し、boundary error:
 | `audio` | §64 |
 
 `@`、`!`、`:N`、`|`、`%`、`~`、`( ... )*N`の意味は、コードと曲線の列でも同じとする。
+
+コードと曲線では、最後の小節の`|`を省ける。曲線に`|`が1つもないときは、§47.2とする。パートでは省けない。最後の`|`の後に書けるのは、`~:N`(§10.4)だけである。
 
 ## 62.18 コードと調の記号
 

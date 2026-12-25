@@ -58,6 +58,7 @@ export function compile(ebnf: string, terminalText: string, samples: Record<stri
 }
 
 export const songSource = () => ({ ebnf: fenced(spec("01-language.md"), "ebnf song"), terminals: fenced(spec("01-language.md"), "terminals") });
+export const interfaceSource = () => fenced(spec("03-plugin-model.md"), "ebnf interface");
 
 const BLANK = /(?:\s+|\/\/[^\n]*)+/y;
 /** End of the blanks and comments from `p`; block comments nest. */

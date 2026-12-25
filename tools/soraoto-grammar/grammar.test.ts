@@ -1,13 +1,13 @@
 // Checks the formal grammar of the specification and every example marked with it. No dependency; run with Node 24 or later.
 import { readFileSync, readdirSync } from "node:fs";
-import { compile, generate, read, songSource, type Grammar } from "./grammar.ts";
+import { compile, generate, interfaceSource, read, songSource, type Grammar } from "./grammar.ts";
 
 const root = new URL("../../", import.meta.url), seed0 = Number(process.argv[2] ?? 1);
 let failures = 0, seed = seed0;
 const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
 const check = (ok: boolean, label: string, detail: string, quiet = false) => { if (!ok) failures++; if (!ok || !quiet) console.log(`${ok ? "PASS" : "FAIL"} ${label}${ok ? "" : `: ${detail}`}`); };
-const one = (text: string, rule: string, valid: boolean, label: string) => {
-  const r = read(song, text, rule);
+const one = (text: string, rule: string, valid: boolean, label: string, g = song) => {
+  const r = read(g, text, rule);
   check(valid ? r.count === 1 : r.count === 0, `${label} ${JSON.stringify(text.slice(0, 80))}`, valid ? r.error || `${r.count} readings, ${r.ambiguous}` : "must be rejected", true);
 };
 
@@ -18,7 +18,7 @@ const samples: Record<string, string[]> = {
   KEY: ["A.major", "Bb.minor"], PITCH: ["c4", "bb3", "c-1"], PITCH_REL: ["c4", "f#", "bb", "d"], TONE: ["root2", "fifth", "bass"], CHORD: ["A", "F#m7", "N.C.", "E7/G#", "V/vi", "6m", "C6/9"],
   UNIT: ["@8", "@16(5:4)"], STRENGTH: ["!0.8", "!mf"], DURATION: [":2", ":1/3", ":1.5"], MARK: [">", "'"], TIMES: ["*2"], CELLS: ["x...", "X.gf", "x"], LEVEL_NAME: ["mf", "on"], EASE: ["ease_in"], COMPARE: ["==", "<"], FIELD: [".velocity"],
 };
-const { ebnf, terminals } = songSource(), song = compile(ebnf, terminals, samples);
+const { ebnf, terminals } = songSource(), song = compile(ebnf, terminals, samples), plugin = compile(interfaceSource(), terminals, samples);
 
 // Examples of the specification: ```soraoto [invalid] [rule]
 let examples = 0;
@@ -27,6 +27,8 @@ for (const file of files) for (const m of readFileSync(file, "utf8").matchAll(/^
   // An invalid block holds one mistake per line.
   for (const text of m[1] ? m[3].split("\n").filter((l) => l.trim()) : [m[3]]) { examples++; one(text, m[2] ?? "file", !m[1], file.pathname.split("/").pop()!); }
 }
+for (const file of files) for (const m of readFileSync(file, "utf8").matchAll(/^```soraoto-interface\n([\s\S]*?)^```$/gm)) { examples++; one(m[1], "file", true, "interface", plugin); }
+for (const s of ["plugin interface D { } track Lead { }", "let x = 1 plugin interface D { }", "enum Kit { } plugin interface D { }", "plugin interface D { parameter kit { id: 1 } }"]) one(s, "file", false, "interface", plugin);
 check(examples > 0, `${examples} examples of the specification`, "none found");
 
 // Spellings that the examples do not show.
@@ -66,6 +68,9 @@ const starts = ["file", "section", "pattern", "let", "track", "macro", "expr", "
 const found = ambiguity(song, starts, 11000);
 check(!found.text, "random texts have one reading", found.text);
 check(!found.unreadable, "random texts can be read", found.unreadable);
+
+const other = ambiguity(plugin, ["file"], 4000);
+check(!other.text && !other.unreadable, "random plugin interfaces have one reading", other.text || other.unreadable);
 
 // The search must find the second reading of grammars that are ambiguous on purpose.
 for (const [label, from, to] of [

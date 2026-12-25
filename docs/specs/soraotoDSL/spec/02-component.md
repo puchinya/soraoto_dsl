@@ -26,6 +26,8 @@ Project IR
 
 Component は realtime audio processor ではない。
 
+この版の曲のソースには、Componentを呼び出す構文がない。`component`は予約語とする。この章は、Componentを実行するツールとの約束を定める。
+
 ## 20.1 Componentの正規のデータモデル
 
 Component の唯一の出力は `GraphPatchV1`。
@@ -138,9 +140,9 @@ tuning_hz:
     finite > 0
 ```
 
-`named_refs` は invocation の lexical scope から参照可能な Track / Bus / Harmony / Asset 等だけを含む。
+`named_refs`は、呼び出す側が渡したtrack、bus、コード、assetなどだけを含む。
 
-Map key は source-visible binding name。
+Mapのキーは、呼び出す側が決めた名前とする。
 Map value `Ref.kind` と実 object kind が一致必須。
 
 Component から project 全体を自由探索する API は持たない。

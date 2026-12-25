@@ -8,32 +8,31 @@
 
 ---
 
-# 32. プロジェクト / 編曲
+# 32. 曲 / 編曲
 
-プロジェクトのソース:
+曲の最上位には、曲全体の設定、ミックス(`track`、`group`、`bus`、`master`、`instrument`)、区間、演奏順、再利用する内容を書く。
 
-```text
-project {
-    version: 1
-    title: "My Song"
-
-    allow_plugin_transport_control: false
-
-    sample_rate: 48khz
-    bit_depth: 24bit
-
-    tempo: 124bpm
-    meter: 4/4
-    tuning: 440hz
-}
+```soraoto
+title: "My Song"
+tempo: 124
+meter: 4/4
+key: C.major
+sample_rate: 48khz
 ```
 
-プロジェクトの正規の設定:
+| 書く場所 | 内容 |
+|---|---|
+| `track`、`group`、`bus`、`master`、`instrument` | 音色とミックス(§34、§46) |
+| `section` | その区間の音符、コード、歌詞、オートメーション |
+| `arrangement` | 区間の演奏順 |
+| `let` | 再利用する内容(§16) |
+
+曲の正規の設定:
 
 ```text
 ProjectConfigV1 {
     version: UInt32 = 1
-    title: String
+    title: String = ""
 
     sample_rate: Hz = 48000hz
     bit_depth: BitDepth = 24bit
@@ -41,7 +40,6 @@ ProjectConfigV1 {
 
     tempo: Bpm = 120bpm
     meter: Meter = 4/4
-
     key: KeyContextV1?
 
     allow_plugin_transport_control: Bool = false
@@ -57,49 +55,79 @@ tuning > 0
 tempo > 0
 ```
 
-`allow_plugin_transport_control=false` が default。
-true の場合も Plugin transport request は project bounds / loop validity を満たす必要がある。
+同じ設定を2回書くとコンパイルエラーとする。`version`と`allow_plugin_transport_control`は曲に書けない。後者は、曲を開く実行環境が決める。
 
-DSLのソースと、それが明示的にimportしたモジュールとassetが、Projectの正となる入力である。コンパイルすると、`ProjectConfigV1`、編曲のデータ、`Resolved Project IR`をメモリ上に作る。これらの値は一時的で、ソースから作り直す。Projectの保存、読み込み、復元の操作はなく、直列化したIRは実行環境を作る入力として使えない。ソースの読み込みとは、解析、コンパイル、assetの解決、新しい実行時のグラフの構築を意味する。診断用にIRを書き出すときは、使い捨ての確認用の出力とする。
+`allow_plugin_transport_control`がtrueの場合も、Pluginからのtransportの要求は、曲の範囲とループの妥当性を満たさなければならない。
+
+DSLのソースと、それが明示的にimportしたモジュールとassetが、曲の正となる入力である。コンパイルすると、`ProjectConfigV1`、編曲のデータ、`Resolved Project IR`をメモリ上に作る。これらの値は一時的で、ソースから作り直す。曲の保存、読み込み、復元の操作はなく、直列化したIRは実行環境を作る入力として使えない。ソースの読み込みとは、解析、コンパイル、assetの解決、新しい実行時のグラフの構築を意味する。診断用にIRを書き出すときは、使い捨ての確認用の出力とする。
 
 ## 32.1 時間軸の原点
 
-編曲の正規の原点:
+最初に演奏する区間の先頭を原点とする。
 
 ```text
-1bar = MusicalTime 0/1
+1小節目の先頭 = MusicalTime 0/1
 ```
 
-Pickup は負の `MusicalTime` を使用できる。
+最初の区間に`pickup`(§10.3)があれば、その音は負の`MusicalTime`を持つ。
 
 ```text
-pickup event:
-    time < 0
-
-normal bar 1:
-    time = 0
+曲の始まり:
+    最初の区間の`pickup`のうち、最も長いものの始まり
+    なければ0
 ```
 
-Structure / bar numberingは常に bar 1 から開始し、pickup は bar index をずらさない。
+小節の番号は常に1から始まり、`pickup`は番号をずらさない。
 
-## 32.2 構成
+## 32.2 区間と演奏順
 
-```text
-structure {
-    Intro    { bars: 8 }
-    Verse.A  { bars: 16 }
-    Chorus.A { bars: 16 }
-    Verse.B  { bars: 16 }
-    Chorus.B { bars: 16 }
-    Outro    { bars: 8 }
+```soraoto
+section Verse 4 {
+  chords { A | F#m7 | D | E7 | }
+  Bass { loop { @8 root2:8 | } }
 }
+section Chorus 4 {
+  chords { D | E | A | F#m7 | }
+  Bass { loop { @8 root2:2*4 | } }
+}
+arrangement { Verse Chorus*2 Verse Chorus(key: +2) }
 ```
 
-各項目:
+曲には、区間が1つ以上必要である。
+
+区間の長さ:
+
+```text
+section 名前 N:
+    N小節。N >= 1
+section 名前:
+    `loop`を除いた、最も長いパート、`chords`、曲線の小節数
+    決まらなければコンパイルエラー
+```
+
+- パートが区間より長いとコンパイルエラーとする。短いとき、残りは無音とし、警告する。
+- 同じ区間に、同じ名前のパート、または同じ対象の曲線を2回書くとコンパイルエラーとする。
+- 区間のパートの名前は、`track`でなければならない。
+
+`arrangement`は、演奏する区間を順に並べる。省くと、`section`を書いた順に1回ずつ演奏する。2つ以上書くとコンパイルエラーとする。
+
+| 書き方 | 意味 |
+|---|---|
+| `Chorus*2` | 全部で2回演奏する |
+| `Chorus(key: +2)` | 2半音上げて演奏する |
+| `Verse(lyrics: 2)` | 2番の歌詞を使う(§39.8) |
+
+`key`は-24から24の整数とする。音符とコード、`KeyContextV1.tonic`、弦とフレットのフレットを移す。ドラムと音声クリップは変えない。フレットが楽器の範囲を越えるとコンパイルエラーとする。
+
+演奏する区間ごとに、次を作る。
 
 ```text
 StructureSectionV1 {
     name: String
+    occurrence: UInt32
+    transpose: Int
+    lyrics: UInt32
+
     start_bar: UInt32
     bars: UInt32
 
@@ -111,135 +139,90 @@ StructureSectionV1 {
 規則:
 
 ```text
-bars >= 1
-start_bar is 1-based
-section names are fully-qualified source names
-duplicate section name -> compile error
-sections do not overlap
-declaration order = arrangement order
+occurrence:
+    同じ名前の区間の、0からの番号
+lyrics:
+    既定は1
+
+最初のstart_bar = 1
+start_bar = previous.start_bar + previous.bars
 ```
 
-最初の区間:
+`start/end`はMeter Map(§33.2)から解決する。区間の範囲は`[start, end)`とする。
+
+## 32.3 曲の終わり
 
 ```text
-start_bar = 1
+arrangement_end = 最後に演奏する区間のend
 ```
 
-それに続く各区間:
+エフェクトの余韻は編曲の長さに含めず、描画の余韻の規則(§52.1)で扱う。
+
+## 32.4 派生
+
+```soraoto
+section Chorus 2 {
+  chords { D | E | }
+  Lead { @8 a4:8 | b4:8 | }
+  Keys { loop { @8 chord:8 | } }
+}
+section LastChorus = Chorus {
+  Lead { bar 2 { @8 e5:8 | } }
+  Keys { }
+  Lead.gain: +2db
+}
+section Bridge 2 {
+  chords = Chorus.chords
+  Lead = Chorus.Lead
+  Keys = Lead |> Transpose(12st)
+}
+```
+
+`section 名前 = 元 { ... }`は、元の区間のすべての内容を写し、書いたものだけを差し替える。
+
+- 差し替えの単位は、パート、曲線、`chords`、歌詞の番、区間の`tempo`、`meter`、`let`とする。
+- `bar`だけを書いたパートは、元のパートの指定した小節だけを差し替える。元のパートの`|>`は残る。
+- 空のパート`Keys { }`は無音とする。
+- 長さは元と同じとし、書けない。元の派生も書けるが、循環はコンパイルエラーとする。
+
+`名前 = 元`は、パートの内容を写す。
 
 ```text
-start_bar =
-    previous.start_bar
-    + previous.bars
+区間.パート、区間.chords:
+    別の区間の内容
+パート:
+    同じ区間の別のパートの内容
+chords:
+    同じ区間のコード。Macroが必要(§15)
 ```
 
-`start/end` は Meter Map (§33.2) から解決する。
-
-区間の参照:
-
-```text
-Verse.A
-```
-
-時間軸の位置を期待するとき:
-
-```text
-section start
-```
-
-区間の範囲:
-
-```text
-[section.start, section.end)
-```
-
-## 32.3 プロジェクトの終わり
-
-`structure`があるとき:
-
-```text
-arrangement_end = final section end
-```
-
-arrangement_endより後に書かれた音符、クリップ、オートメーションは、コンパイルエラーとする。ただし、それを含む構文が、エフェクトや音声の余韻のために`allow_tail`を明示したときを除く。
-
-`structure`がないとき:
-
-```text
-arrangement_end =
-    maximum authored event/clip/automation endpoint
-```
-
-エフェクトの余韻は編曲の長さに含めず、描画の余韻の規則で扱う。
-
-structureのない空のプロジェクトは、次とする。
-
-```text
-arrangement_end = 0
-```
-
-## 32.4 時間軸の位置の指定
-
-位置を期待する文脈では、次を受け付ける。
-
-```text
-Nbar
-Nbeat
-Section.Name
-```
-
-意味:
-
-```text
-Nbar:
-    N is integer >= 1
-    start of the Nth meter bar
-
-Nbeat:
-    N >= 0
-    N quarter-note beats from bar-1 origin
-
-Section.Name:
-    section start
-```
-
-長さとしての`bar`と、位置としての`Nbar`は、期待する型で区別する。期待する位置または長さの型がなく、曖昧な使い方は、コンパイルエラーとする。
+写すのは、元のパートの`|>`まで済ませる前の、書かれた内容と`|>`の並びである。`root`と`chord`は写した先のコードで決まる。元のTrackの`apply:`と`humanize`は写さない。循環はコンパイルエラーとする。
 
 ---
 
-# 33. テンポ / 拍子 / 調のMap
+# 33. テンポ / 拍子 / 調
 
-プロジェクトのスカラーの既定値:
+曲の既定値は最上位に、区間だけの値は区間に書く。
 
-```text
-tempo: 124bpm
+```soraoto
+tempo: 126
 meter: 4/4
-key: C.major
+key: A.major
+
+section Verse 4 { Lead { loop { @4 a4 b c#5 d | } } }
+section Bridge 2 { meter: 3/4  Lead { loop { @4 a4 b c#5 | } } }
+section Ending 2 { tempo { 126 -> 80 | % | }  Lead { @4 a4:4 | ~ | } }
 ```
 
-3つとも、時間軸のMapにできる。
+区間の値は、その区間の終わりで曲の値に戻る。
+
+- `tempo`は、一定の値か、§47の曲線で書く。曲線の値はBpmとし、`~`は直前の値を保つ。
+- `meter`は、区間の途中では変えられない。
+- 調は曲に1つとし、演奏順の`key`(§32.2)で移る。
 
 ## 33.1 Tempo Map
 
-点の形:
-
-```text
-tempo {
-    1bar: 120bpm
-    33bar: 124bpm
-}
-```
-
-ランプ:
-
-```text
-tempo {
-    33bar -> 41bar {
-        120bpm -> 128bpm
-        curve: ease_in
-    }
-}
-```
+曲と、演奏する区間ごとの`tempo`から、次の並びを作る。
 
 正規の形:
 
@@ -269,7 +252,7 @@ start < end
 BPM > 0
 ```
 
-点`P: Xbpm`は、Pで始まり、次のテンポの点またはランプまで続く段階的な変化を意味する。最初の明示したテンポの項目より前の値は、プロジェクトのスカラーの`tempo`とする。
+一定の値は`start_bpm = end_bpm`、`curve = step`の区間とする。曲線の`A -> B`は1つの区間とし、`curve`は§47.2の変わり方とする。
 
 ランプの区間は半開とする。
 
@@ -277,9 +260,7 @@ BPM > 0
 [start, end)
 ```
 
-別の明示した項目がそこで始まらない限り、ランプの終わりの値は、`end`での段階の値になる。
-
-重なるランプと、ランプの内部に置いた点は、コンパイルエラーとする。
+`pickup`の部分のテンポは、1小節目の先頭のテンポとする。
 
 ### テンポの曲線の評価
 
@@ -322,15 +303,7 @@ HostまたはCompilerの数値積分は、時間軸のサンプルの位置を�
 
 ## 33.2 Meter Map
 
-構文:
-
-```text
-meter {
-    1bar: 4/4
-    33bar: 3/4
-    41bar: 4/4
-}
-```
+演奏する区間ごとの`meter`(なければ曲の`meter`)から、次の並びを作る。
 
 正規の形:
 
@@ -338,7 +311,6 @@ meter {
 MeterPointV1 {
     bar: UInt32
     at: MusicalTime
-
     numerator: UInt16
     denominator: UInt16
 }
@@ -354,8 +326,6 @@ strictly increasing bar
 meter changes only at bar boundaries
 ```
 
-プロジェクトのスカラーの`meter`は、1小節目から最初の明示した変化まで適用する。
-
 四分音符の拍で表した小節の長さ:
 
 ```text
@@ -367,21 +337,7 @@ bar_beats =
 
 ## 33.3 Key / Scale Map
 
-標準のソース:
-
-```text
-key: C.major
-```
-
-Map:
-
-```text
-key {
-    1bar: C.major
-    17bar: A.minor
-    33bar: D.dorian
-}
-```
+曲の`key`と、演奏する区間ごとの`key`の移調から、次の並びを作る。移調した区間では、`tonic`を同じ半音数だけ移す。
 
 正規の形:
 
@@ -451,35 +407,29 @@ chromatic:
 
 `A.minor`は`A.natural_minor`の別名とする。
 
-Keyの点は段階的な変化である。有効な時間軸の位置ならどこに置いてもよく、小節の境界に限らない。
+Keyの点は段階的な変化である。
 
 ローマ数字とナッシュビルの和声の解決では、各コードの開始で有効なKeyContextV1を使う。
 
-Core Note DSLの相対半音の構文`+N/-N`は、Keyの影響を受けない。
-
 ---
 
-# 34. Track / 音楽のクリップ
+# 34. Track
 
-Track:
+`track`は、音源とミックスの設定を持つ。音符は`section`に書く。
 
-```text
+```soraoto
 track Lead {
-    gain: -8db
-    pan: 0.0
+  sound: SuperSynth.mono_lead { portamento: 25ms }
+  gain: -8db
+  pan: -0.1
+  effects { ChannelStrip { hpf_freq: 110hz } }
+  send { Room: -13db }
+}
+track LeadDouble = Lead { pan: 0.3 }
 
-    instrument {
-        SuperSynth {
-            cutoff: 2khz
-        }
-    }
-
-    Chorus.A {
-        notes {
-            @8:
-            c5 . +2 +2 -3 .,
-        }
-    }
+section Chorus 1 {
+  Lead { @8 c5:2 d e f:2 _:2 | }
+  LeadDouble = Lead
 }
 ```
 
@@ -500,146 +450,73 @@ TrackV1 {
 }
 ```
 
-規則:
+## 34.1 設定
+
+| 項目 | 書ける所 | 内容 |
+|---|---|---|
+| `sound` | track、instrument | 音源。trackでは共有音源(§34.4)の名前も書ける |
+| `performance` | track | 奏法の系統(§35.1) |
+| `gain`、`mute` | 全部 | 音量とミュート |
+| `pan`、`balance`、`width` | 全部 | 位置と幅(§4) |
+| `effects { ... }` | 全部 | エフェクトの並び(§34.2) |
+| `send { ... }` | master以外 | センド(§46.3) |
+| `duck { ... }` | 全部 | ほかの音に合わせて音量を下げる(§44) |
+| `modulate { ... }` | 全部 | 周期的な変化(§48) |
+| `apply` | track、group | Macro(§19) |
+| `humanize { ... }` | track | 揺らぎ(§34.5) |
+| `same_key` | instrument | 同じ鍵の扱い(§34.4) |
+
+- ほかの項目、書けない所の項目、同じ項目の2回目は、コンパイルエラーとする。
+- `sound`のないtrackは、音声クリップだけを鳴らせる。音符を書くとコンパイルエラーとする。
+- 音源は、対応するイベント入力と音声出力を公開しなければならない。
+- `gain`、`mute`、`pan`、`balance`、`width`は、オートメーションできる、Hostの標準のパラメータとする。
+
+`track 名前 = 元 { ... }`は、元のtrackの設定を写し、書いた項目を差し替える。ブロックは、中身全体を差し替える。音符とオートメーションは写さない。循環はコンパイルエラーとする。
+
+## 34.2 音源とエフェクトの指定
 
 ```text
-track id unique
-at most one primary instrument Plugin
-instrument and shared_instrument are mutually exclusive
-audio-only track may have no instrument
-instrument Plugin must expose compatible event input + audio output
+名前
+名前.プリセット
+名前 { 項目: 値 ... }
+名前.プリセット { 項目: 値 ... }
 ```
 
-Trackのgain/panは、オートメーションできる、Hostの標準のパラメータとする。
+- 値は、プリセットの値、なければPluginの既定値から始め、書いた項目で上書きする。
+- 項目は、Pluginのパラメータの`path`とする。`filter { cutoff: 2khz }`は`filter.cutoff`と同じである。
+- 値の型は、パラメータの型に合わせる。列挙値は名前だけを書く。
+- 内蔵の音源とエフェクトはimportしない。外部のPluginは`import plugin`(§51.6)で読み込む。同じ名前なら、importしたものを使う。
+- 未知の名前、プリセット、項目、範囲の外の値は、コンパイルエラーとする。
 
-## 34.1 区間に限った内容
+`effects { ... }`は、書いた順に直列につなぐ。`$名前`で`effects`か音源・エフェクトの`let`を差し込める。
 
-トラックの中の区間のブロック:
+## 34.3 音の重なり
 
-```text
-Chorus.A {
-    ...
-}
-```
+1つのtrackの中の声部、`pickup`、`free`の音は、Streamの正規の順序(§19.4)でまとめて鳴らす。
 
-これは、範囲のある音楽のクリップと同じである。
+同じtrackの音声クリップは加算する。ただし、comping(§64.11)が1つのtakeだけを選ぶときを除く。
 
-```text
-at:
-    section.start
-
-length:
-    section.end - section.start
-
-overflow:
-    clip
-```
-
-含まれるイベントの時刻は、区間の開始からの相対とする。
-
-内容が短いとき、区間の残りは無音とする。区間の終わりを越えるイベントは、イベントとクリップの方針に従って切る。
-
-同じ区間を対象とする複数のブロックは、ソースの順に重ねる。
-
-## 34.2 明示した音楽のクリップ
-
-```text
-clip Solo {
-    at: 65bar
-    length: 8bar
-
-    notes {
-        @16:
-        c5 . -2 +4,
-    }
-}
-```
-
-正規の形:
-
-```text
-MusicalClipV1 {
-    id: String
-    at: MusicalTime
-
-    length: MusicalDuration?
-
-    overflow:
-        clip
-        allow_tail
-        error
-
-    events: List<TypedIRValueV1>
-}
-```
-
-既定値:
-
-```text
-overflow = clip
-```
-
-`length`を省いたとき:
-
-```text
-length =
-    max event end
-```
-
-長さを明示しない空のクリップは、コンパイルエラーとする。
-
-イベントの相対位置:
-
-```text
-absolute_time =
-    clip.at + event.relative_time
-```
-
-はみ出し:
-
-```text
-clip:
-    truncate note/performance/automation events at clip end
-
-allow_tail:
-    event onset must be before clip end
-    release/effect/audio tail may extend beyond clip end
-
-error:
-    any event endpoint > clip end -> compile error
-```
-
-## 34.3 トラックの重ね順
-
-1つのトラックの中で重なるイベントの元は、Streamの正規の順序(§19.4)でまとめる。
-
-同じ音声トラックの音声クリップは加算する。ただし、comping(§64.11)が1つのtakeだけを選ぶときを除く。
-
-単音にするための暗黙の競合の解決は行わない。単音の動作は、受け取るInstrument PluginまたはPerformance Compilerが担当する。
+単音にするための暗黙の競合の解決は行わない。単音の動作は、受け取る音源か奏法の系統が担当する。
 
 ## 34.4 共有音源
 
-複数のTrackから1つの音源へ入力するには、`project`に名前付きの音源を宣言し、Trackから`instrument -> 名前`で指す。
+複数のtrackから1つの音源へ入力するには、最上位に`instrument`を宣言し、trackの`sound`で指す。
 
-```text
+```soraoto
 instrument Grand {
-    SuperSynth { preset: concert_grand }
-    gain: -6db
-    effects { ... }
+  sound: SuperSynth.concert_grand
+  gain: -6db
+  send { Hall: -12db }
 }
+track RightHand { sound: Grand }
+track LeftHand { sound: Grand }
+bus Hall { effects { Reverb.hall { mix: 1.0 } } }
 
-track RightHand {
-    instrument -> Grand
-    Verse { notes { @4: c5 e5 g5 e5, } }
+section Verse 1 {
+  RightHand { @4 c5 e g e | }
+  LeftHand { @1 [c3 g] | }
+  LeftHand.sustain { 1 | }
 }
-
-track LeftHand {
-    instrument -> Grand
-    control piano.sustain: 1.0
-    Verse { notes { @1: [c3 +7], } }
-}
-
-routing { Grand -> PianoBus }
 ```
 
 正規の形:
@@ -662,40 +539,34 @@ SharedInstrumentV1 {
 }
 ```
 
-`instrument: piano`とTrackの中の`instrument { ... }`は、そのTrack専用の実体を作る。同じ音源を書いても、自動的に共有することはない。
+trackの`sound`に音源を直接書くと、そのtrack専用の実体を作る。同じ音源を書いても、自動的に共有することはない。
 
 ### 音の経路
 
-共有音源は、Trackと同じ信号の流れ(§46.1)で、エフェクト、gain、pan/balance/width、send、main outputを持つ。`routing`、オートメーション、モジュレーション、サイドチェーンの元には、音源の名前を書く。
+共有音源は、trackと同じ信号の流れ(§46.1)で、エフェクト、gain、pan/balance/width、センド、main outputを持つ。オートメーション、モジュレーション、`duck`の元には、音源の名前を書く。
 
-共有音源を指すTrackはイベントだけを出し、音声の出力を持たない。次はコンパイルエラーとする。
+共有音源を指すtrackはイベントだけを出し、音声の出力を持たない。次はコンパイルエラーとする。
 
 ```text
-in the track:
-    gain / pan / stereo / effects / clip
-    another instrument
-
-elsewhere, naming the track:
-    audio route or send, as source or target
-    sidechain source
-    automation or modulation other than the pedals
-    stem render
+そのtrackの中:
+    gain、mute、pan、balance、width、effects、send、duck、modulate
+    音声クリップ
+そのtrackの名前を書く所:
+    `duck`の元
+    ペダル以外のオートメーション
+    ステムの描画
 ```
 
-Trackごとの音量の差は、ベロシティと強弱記号で表す。
+trackごとの音量の差は、音の強さで表す。`group`の中に置いても、音は共有音源の経路を通る。
 
-共有音源をmain outputの経路やsendの先にすることは、コンパイルエラーとする。
-
-### Trackごとに効くもの
+### trackごとに効くもの
 
 | 項目 | 規則 |
 |---|---|
-| ミュートとソロ | そのTrackの音符だけを止める。ペダルは止めない |
-| ピッチベンドと音符ごとの表情 | そのTrackの音符だけに効く |
-| ペダル(`sustain`、`sostenuto`、`una_corda`、`half_pedal`) | 指している全Trackの値の最大を音源へ送る |
+| 編集画面のミュートとソロ | そのtrackの音符だけを止める。ペダルは止めない |
+| ピッチベンドと音符ごとの表情 | そのtrackの音符だけに効く |
+| ペダル(`sustain`、`sostenuto`、`una_corda`、`half_pedal`) | 指している全trackの値の最大を音源へ送る |
 | その他の、音源全体に効くCC | コンパイルエラー。音源のオートメーションで書く |
-
-ペダルとして扱うCCは64、66、67とする。
 
 ### 同じ鍵
 
@@ -718,43 +589,49 @@ independent:
     every note sounds on its own
 ```
 
-`merge`は、1つのTrackの中の音にも適用する。ミュート中のTrackの音は数えない。
+`merge`は、1つのtrackの中の音にも適用する。編集画面でミュートしたtrackの音は数えない。
 
 省略したときは、音源が使うpreset(なければPlugin)の楽器の分類がピアノかエレクトリックピアノなら`merge`、それ以外は`independent`とする。
 
 ### グラフへの変換
 
-共有音源は、音声のチャンネルを表す`TrackNodeV1`と、`role = instrument`の`PluginNodeV1`になる。指しているTrackは`output_layout = null`の`TrackNodeV1`になり、それぞれの`event_out`から、音源のイベント入力busへ`EventEdgeV1`でつなぐ。イベントは§42.14の順序で統合する。
+共有音源は、音声のチャンネルを表す`TrackNodeV1`と、`role = instrument`の`PluginNodeV1`になる。指しているtrackは`output_layout = null`の`TrackNodeV1`になり、それぞれの`event_out`から、音源のイベント入力busへ`EventEdgeV1`でつなぐ。イベントは§42.14の順序で統合する。
 
----
+## 34.5 `humanize`
 
-# 41. 音声トラック / クリップ
+```soraoto
+track Hat { sound: DrumMachine.pop  humanize { timing: 3ms  velocity: 0.06  seed: 23 } }
+```
 
 ```text
-track VocalAudio {
-    clip Verse {
-        asset: asset("audio/verse.wav")
-        at: Verse.A
-    }
+HumanizeV1 {
+    timing: Time | BeatDuration = 0
+    velocity: Norm = 0
+    seed: UInt64 = 0
 }
 ```
 
-以下の全機能の normative semantics は §64。
+計算は標準Macroの`Humanize`(§19.8.1)と同じで、必ず最後に掛ける(§19)。ロールとフラムを展開した後の打点が、それぞれのEventIdで独立に揺れる。区間の一部だけを揺らすときは、`|> Humanize(...)`を使う。
 
-```text
-trim
-clip gain
-fade
-loop
-reverse
-transpose
-formant
-warp
-time stretch
-slice
-takes
-comping
+---
+
+# 41. 音声クリップ
+
+```soraoto
+track VocalAudio { gain: -3db }
+section Verse 2 {
+  VocalAudio {
+    audio {
+      1.1 "audio/verse.wav" { gain: -2db  fade_in { duration: 5ms } }
+      2.3+1/16 "audio/shout.wav"
+    }
+  }
+}
 ```
+
+位置は`free`(§10.6)と同じ`小節.拍`で書く。続けて、ファイルのパス(§51.1)と、クリップの設定を書く。設定の項目と意味は§64とする。
+
+クリップの始まりは区間の中になければならない。終わりは区間を越えてよく、曲の終わりより後は余韻として扱う。
 
 ---
 
@@ -1339,85 +1216,65 @@ WASM Plugin ABI は常に planar。
 
 Project internal native processor が interleaved format を使用する場合、Plugin boundary で `InterleaveConverter` を明示的に入れる。
 
-モノラルのTrack:
+モノラルのtrackでは`pan`を、ステレオのtrackでは`balance`と`width`を書く。
 
-```text
-pan: -0.2
-```
-
-ステレオ:
-
-```text
-stereo {
-    balance: 0.0
-    width: 0.9
-}
+```soraoto
+track Voice { pan: -0.2 }
+track Pad { sound: SuperSynth.warm_pad  balance: 0.0  width: 0.9 }
 ```
 
 Surround pan / ambisonic spatial operation は channel layout aware processor として表現する。
 
 ---
 
-# 44. 標準のSidechain Component
+# 44. `duck`
 
-```text
-Sidechain {
-    source: AudioSourceRef
+`duck`は、ほかの音が鳴っている間、書いたチャンネルの音量を下げる。
 
-    amount: Db
-    threshold: Db = -24db
-
-    attack: Time = 5ms
-    release: Time = 120ms
-
-    detector:
-        peak | rms = rms
+```soraoto
+track Drums { sound: DrumMachine.pop }
+track Bass {
+  sound: SuperSynth.picked_bass
+  duck { Drums.Kick: -6db { attack: 3ms  release: 190ms } }
 }
 ```
 
-制約:
-
 ```text
-amount <= 0db
+元: 量 { 設定 }
+
+元:
+    track、instrument、またはtrack.レーン
+量:
+    Db <= 0db
+設定:
+    attack: Time
+    release: Time
 ```
 
-Component は次を生成する。
+1行ごとに、内蔵エフェクト`Sidechain`([標準エフェクト仕様](../../plugins/effects/standard-effects-spec.md)の§5)を1つ、`effects`の後ろに、書いた順に加える。量は`amount`、設定は同名の項目へ渡し、省いた設定はエフェクトの既定値とする。元の信号は、そのチャンネルのPOST_FADER(§46.1)から、`role: sidechain`の入力へつなぐ。
+
+`track.レーン`の信号は、同じ音源でそのレーンの打点だけを鳴らし、同じエフェクトとフェーダーを通した音とする。この信号は、ミックスへ出さない。
+
+次はコンパイルエラーとする。
 
 ```text
-target
-  -> Compressor.main
-
-source
-  -> Compressor.sidechain
-
-Compressor:
-    threshold = Sidechain.threshold
-    ratio = 20
-    knee = 6db
-    attack/release = Sidechain values
-    detector = Sidechain.detector
-    max_reduction = abs(amount)
-    mix = 1
-
-Compressor
-  -> target.output
+自分自身を元にする
+循環する経路を作る(§46.7)
+共有音源を指すtrackを元にする
+そのtrackが使わないレーンを元にする
 ```
 
-`amount` は最大 ducking attenuation。
-
-`source` bus は Compressor の `role: sidechain` input に接続する。
-
-Sidechain route は PDC 対象。
+サイドチェーンの経路は、遅延補正の対象とする。
 
 ---
 
-# 45. 標準のStereoDelay Component
+# 45. `StereoDelay`
 
-```text
-import component StereoDelay from "std:components/stereo-delay"
+内蔵エフェクトの1つである。
+
+```soraoto
+bus Echo { effects { StereoDelay { time: 1/8d  feedback: 0.35  mix: 1.0  mode: ping_pong } } }
 ```
-
-props:
 
 ```text
 StereoDelay {
@@ -1477,34 +1334,22 @@ delay output
  -> feedback routing
 ```
 
-Component は standard Delay / EQ primitivesまたは同等contractの WASM Plugin nodeで graph を構築する。
-
 ---
 
 # 46. 経路 / Send
 
-主な経路:
-
-```text
-routing {
-    Guitar -> GuitarBus
-    Drums -> DrumBus
-
-    GuitarBus -> Master
-    DrumBus -> Master
+```soraoto
+group Band {
+  gain: -1db
+  track Guitar { sound: SuperSynth.clean_guitar  send { Room: -14db  Echo: -18db pre } }
+  track Keys { sound: SuperSynth.ep_keys }
 }
+bus Room { effects { Reverb.plate { mix: 1.0 } } }
+bus Echo { effects { StereoDelay { mix: 1.0 } }  send { Room: -20db } }
+master { effects { Limiter } }
 ```
 
-Send:
-
-```text
-routing {
-    Vocal -> VocalDelay {
-        gain: -14db
-        mode: post_fader
-    }
-}
-```
+`group`は、中の`track`と`group`の音をまとめるbusである。`bus`は、センドを受けるbusである。
 
 ## 46.1 信号の正規の流れ
 
@@ -1548,56 +1393,30 @@ main output routing
 
 ## 46.2 主な経路
 
-単純な形:
+出力先は、書かれた場所で決まる。
 
 ```text
-A -> B
-```
-
-意味:
-
-```text
-A.main_audio_output
-    -> B.main_audio_input
-```
-
-これは、Aのmain outputの経路を定める。
-
-各Track/共有音源/Busのmain outputの経路は、最大1つとする。並列の経路にはsendを使う。
-
-既定の経路:
-
-```text
-Track with no explicit main route:
+groupの中のtrackとgroup:
+    -> そのgroup
+最上位のtrack、group、bus、instrument:
     -> Master
-
-Shared instrument with no explicit main route:
-    -> Master
-
-Track that points to a shared instrument:
+共有音源を指すtrack:
     no audio route
-
-Bus with no explicit main route:
-    -> Master
-
 Master:
     no default route
 ```
 
-主な経路を明示すると、その元の既定の経路は使わない。
+各track、group、bus、共有音源のmain outputの経路は、ちょうど1つとする。並列の経路にはセンドを使う。
+
+`master { ... }`は1つだけ書ける。省くと、設定のないMasterとする。
 
 ## 46.3 Send
 
-sendのブロックを持つ経路:
-
 ```text
-A -> B {
-    gain: -12db
-    mode: pre_fader
-}
+send { bus名: 量  bus名: 量 pre }
 ```
 
-これはsendであり、Aの主な経路を**置き換えない**。
+センドは、主な経路を置き換えない。
 
 Schema:
 
@@ -1617,46 +1436,27 @@ SendV1 {
 取り出す位置:
 
 ```text
-pre_fader:
+pre_fader(`pre`を書いたとき):
     after source inserts
     before source gain/pan
 
-post_fader:
+post_fader(既定):
     after source gain/pan
 ```
 
-sendのgainは、取り出した後、先のbusで加算する前に適用する。
+センドの量は、取り出した後、先のbusで加算する前に適用する。
 
-1つの元から複数のsendを許す。`(source,target,mode)`が完全に同じときは、別々のsend IDが必要である。なければ、重複した宣言としてコンパイルエラーとする。
+先は`bus`でなければならない。1つの元から同じ`bus`へのセンドを2回書くとコンパイルエラーとする。
 
-## 46.4 明示したイベントの経路
+## 46.4 イベントの経路
 
-プロジェクトの水準のイベントの経路には、次を使う。
-
-```text
-Source.events -> Target.events
-```
-
-これは、各ノードの主なEventBusを選ぶ。
-
-Pluginが複数のイベントbusを公開するとき、高水準のDSLは、安定したbus IDを解決するComponentかAdapterを使わなければならない。変更できるbusの表示名を、プロジェクトの識別に使わない。
+曲のソースでは、イベントの経路はtrackからその音源への1つだけである。
 
 音声の端点とイベントの端点を直接つなぐことは、明示の変換ノードがない限り、向きを問わずコンパイルエラーとする。
 
 ## 46.5 サイドチェーン
 
-サイドチェーンは、独立したエッジの種類とする。
-
-高水準の正規の書き方:
-
-```text
-Sidechain {
-    source: Kick
-    target: Bass
-}
-```
-
-次へ変換する。
+サイドチェーンは、独立したエッジの種類とする。`duck`(§44)が次へ変換する。
 
 ```text
 AudioEdge source
@@ -1714,41 +1514,31 @@ Hostは、浮動小数点の加算にこの順序を使い、結果の再現性�
 
 # 47. オートメーション
 
-オートメーションは、書かれた、パラメータの絶対値の曲線である。
+オートメーションは、書かれた、値の曲線である。区間の中に`名前.項目`で書く。
 
-点の形:
-
-```text
-automation Lead.gain {
-    1bar: -12db
-    8bar: -6db
-}
-```
-
-区間のランプ:
-
-```text
-automation Lead.instrument.cutoff {
-    Chorus.A {
-        800hz -> 4khz
-        curve: ease_in
-    }
+```soraoto section
+section Chorus 4 {
+  Lead.gain: -2db
+  Lead.sound.filter_cutoff { 1.2khz -> 4.5khz ease_in | ~ | 2khz -> 6khz | ~ | }
+  Lead.dynamics { mf | % | mf -> f | f | }
+  Piano.sustain { 0 | %*2 | @8 1:3 0:5 | }
 }
 ```
 
 ## 47.1 対象
 
-オートメーションの対象は、ちょうど1つの型付きのパラメータへ解決する。
+| 対象 | 意味 |
+|---|---|
+| `Lead.gain`、`.mute`、`.pan`、`.balance`、`.width` | Hostの標準のパラメータ |
+| `Lead.send.Room` | センドの量 |
+| `Lead.sound.項目` | 音源のパラメータ |
+| `Lead.effects.名前.項目` | エフェクトのパラメータ |
+| `Lead.dynamics` | 音の強さ(§47.3) |
+| `Lead.sustain`など | 楽器の奏法(§35.3) |
 
-対応するもの:
+`Lead`の所には、`track`、`group`、`bus`、`instrument`の名前を書く。`effects`の中に同じ名前が2つ以上あるときに、その名前を指すとコンパイルエラーとする。
 
-```text
-Host Track/Bus standard parameter
-WASM Plugin ParameterDescriptor
-External Plugin Adapter parameter
-```
-
-Pluginのパラメータには、次が必要である。
+対象は、ちょうど1つの型付きのパラメータへ解決する。Pluginのパラメータには、次が必要である。
 
 ```text
 automation = sample_accurate
@@ -1756,19 +1546,36 @@ automation = sample_accurate
 
 `automation = none`ならコンパイルエラーとする。
 
-Track/Busの標準のパラメータ:
+## 47.2 曲線
+
+`対象: 値`は、区間全体でその値とする。
+
+`対象 { ... }`は、値を順に並べる。
+
+| 書き方 | 意味 |
+|---|---|
+| `-6db` | その値を保つ |
+| `-12db -> -6db` | 直線で変わる |
+| `-12db -> -6db ease_in` | 変わり方を付ける。`linear`、`ease_in`、`ease_out`、`ease_in_out`、`step`(§62.20) |
+| `~` | 直前の値を保つ |
+| `:N`、`@N`、`%`、`( ... \| )*N` | 音符と同じ |
+
+長さ:
 
 ```text
-gain
-pan
-balance
-width
-mute
+`|`を1つも書かない:
+    区間全体を、`:N`の比で分ける。省いた`:N`は1
+`:N`も有効な`@`もない小節:
+    小節を均等に分ける
+それ以外の小節:
+    `@`の単位(省くと`@4`)で数える。過不足は§7と同じ
 ```
 
-これらは、サンプル精度の、Hostのパラメータとする。共有音源(§34.4)も同じパラメータを持つ。
+`|`を書かない曲線に`@`を書くとコンパイルエラーとする。曲線が区間より短いとき、残りは最後の値を保つ。
 
-## 47.2 書かれた曲線
+区間の先頭の`~`は、trackに書いた値を使う。区間が終わると、trackに書いた値に戻る。別の区間の曲線は引き継がない。
+
+真偽値、列挙値、整数のパラメータには、`->`を使えない。
 
 正規の形:
 
@@ -1781,7 +1588,6 @@ AutomationCurveV1<T> {
 AutomationPointV1<T> {
     at: MusicalTime
     value: T
-
     interpolation:
         step
         linear
@@ -1791,60 +1597,27 @@ AutomationPointV1<T> {
 }
 ```
 
-曲線を明示しない点の構文では、次を使う。
+演奏する区間ごとの曲線を、1つの対象につき1本にまとめる。
 
 ```text
-numeric parameter:
-    linear
-
-bool / enum / int-discrete:
-    step
+値Aを保つ部分 [s, e):
+    point at s: A, step
+A -> B [s, e) 変わり方C:
+    point at s: A, C
+    point at e: B, step
+曲線のある区間の終わり:
+    次の区間に曲線がなければ、trackに書いた値, step
+同じ時刻の点:
+    後の部分の点を使う
 ```
 
-最初の点より前:
+`A -> B step`は、終わりまでAを保つ。
 
-```text
-static/current parameter value
-```
+最初の点より前は、trackに書いた値とする。最後の区間の値は、余韻の間も保つ。
 
-最後の点より後:
+## 47.3 `dynamics`
 
-```text
-last automation value
-```
-
-同じ時刻に書かれた点:
-
-```text
-later source declaration wins
-```
-
-独立に書かれたランプの区間が、同じ対象で重なることは、コンパイルエラーとする。
-
-## 47.3 区間のランプの省略形
-
-```text
-Section.Name {
-    A -> B
-    curve: C
-}
-```
-
-正確に次を意味する。
-
-```text
-point at Section.start:
-    value A
-
-point approaching Section.end:
-    value B
-
-curve C over [start,end)
-```
-
-`Section.end`で、Bが保持する値になる。
-
-離散のパラメータでは、AとBの値が異なるランプの省略形を使えない。
+`Lead.dynamics`は、音の強さ(§8)を決める。値は、0から1の数か、§8の強弱記号とする。各音符は、始まりの位置の値を使う。音の途中では変わらない。`Lead`は`track`でなければならない。
 
 ## 47.4 型付きの補間の領域
 
@@ -1943,19 +1716,18 @@ PluginまたはHostの対話的な連動する編集は、0以外のgesture ID(�
 
 オートメーションは、絶対の基準値である。モジュレーションは、その基準の周りの、リアルタイムの両極性の差分である。
 
-例:
-
-```text
-modulation Lead.instrument.cutoff {
-    source: lfo {
-        shape: sine
-        rate: 1/8
-        phase: 0.0
-    }
-
-    amount: 500hz
+```soraoto
+track Lead {
+  sound: SuperSynth.mono_lead
+  modulate { sound.filter_cutoff: 500hz { lfo: sine  rate: 1/8 } }
 }
 ```
+
+```text
+対象: 量 { 元の設定 }
+```
+
+対象は§47.1の表から、`dynamics`と楽器の奏法を除いたもので、先頭の`Lead.`を付けずに書く。
 
 正規の形:
 
@@ -1989,14 +1761,8 @@ max_quantum_samples >= 1
 
 ## 48.2 LFO
 
-ソース:
-
 ```text
-lfo {
-    shape: sine
-    rate: 1/8
-    phase: 0
-}
+{ lfo: sine  rate: 1/8  phase: 0 }
 ```
 
 Schema:
@@ -2072,12 +1838,7 @@ project transport epoch start
 ## 48.3 エンベロープ
 
 ```text
-envelope {
-    attack: 10ms
-    decay: 100ms
-    sustain: 0.7
-    release: 200ms
-}
+{ envelope { attack: 10ms  decay: 100ms  sustain: 0.7  release: 200ms } }
 ```
 
 Schema:
@@ -2120,12 +1881,7 @@ release:
 
 ## 48.4 参照による元
 
-```text
-ref {
-    source: SomeControlNode
-    output: "mod"
-}
-```
+ComponentのGraphPatchは、制御の出力を元にできる。曲のソースには書けない。
 
 サンプルごとに、有限の両極性のスカラーを1つ作る、ControlEdgeの元へ解決しなければならない。
 
@@ -2223,18 +1979,11 @@ depth_norm = 1
 
 ---
 
-# 51. Asset / 束縛 / 利用者の型
+# 51. Asset / 外部のPlugin
 
-## 51.1 Assetの宣言
+## 51.1 音声ファイルの指定
 
-```text
-assets {
-    Vocal = "audio/vocal.wav"
-    Kick = "samples/kick.wav"
-}
-```
-
-ソースのパスは、宣言したモジュールのフォルダからの相対で解決する。プロジェクトが外部のassetの最上位を明示的に許可しない限り、プロジェクトの最上位の中にとどまらなければならない。
+`audio { }`のパスと、Pluginの資源のパスは、書いたモジュールのフォルダからの相対で解決する。曲が外部のassetの最上位を明示的に許可しない限り、曲の最上位のフォルダの中にとどまらなければならない。
 
 コンパイラは、ファイルのバイト列をそのまま読み、次を登録する。
 
@@ -2258,7 +2007,7 @@ sha256:
     SHA-256 of exact file bytes
 
 logical_name:
-    source binding name when one exists
+    null
 ```
 
 PluginのURIの正規の形:
@@ -2269,40 +2018,18 @@ asset://<64-lowercase-hex-sha256>
 
 バイト列が変わらなければ、Projectを移動してもassetの識別は変わらない。
 
-## 51.2 コンパイル時の関数`asset()`
+## 51.2 Assetの解決
 
 ```text
-asset(path: String) -> AssetRef
+1. resolve file
+2. read exact bytes
+3. compute SHA-256
+4. register/deduplicate AssetEntryV1 by content hash
 ```
 
-`path`の解決には、`assets {}`の宣言と同じ規則を使う。
+異なるパスから参照しても、内容が同じなら、`sha256`による識別は同じである。
 
-```text
-relative to declaring module
-normalized inside project root
-external root only when explicitly granted
-```
-
-コンパイラ:
-
-```text
-1. resolves file
-2. reads exact bytes
-3. computes SHA-256
-4. registers/deduplicates AssetEntryV1 by content hash
-5. returns AssetRef
-```
-
-異なるソースのパスから参照しても、内容が同じなら、`sha256`による識別は同じである。
-
-`asset()`は次のとおりとする。
-
-```text
-compile-time only
-pure with respect to the declared project filesystem snapshot
-```
-
-プロジェクトのコンパイル入力のdigestには、解決したすべてのassetの内容のハッシュを含める。そのため、キャッシュの有効性は、時計やファイルの時刻に依存しない。
+曲のコンパイル入力のdigestには、解決したすべてのassetの内容のハッシュを含める。そのため、キャッシュの有効性は、時計やファイルの時刻に依存しない。
 
 存在しない、または読めないパスは、コンパイルエラーとする。
 
@@ -2404,72 +2131,13 @@ Hostは、候補のバイト列が必要なハッシュと一致するときだ�
 
 ## 51.6 Pluginのパッケージのimport
 
-資源を持つPlugin:
-
-```text
-import plugin SuperSynth
-from "./plugins/SuperSynth.soraotoplug"
+```soraoto
+import plugin MySynth from "./plugins/MySynth.soraotoplug"
+import plugin TinySynth from "./plugins/tiny-synth.wasm"
+import plugin SuiteSynth from "./Suite.soraotobundle#net.vendor.super-synth"
 ```
 
-単独のバイナリ:
-
-```text
-import plugin TinySynth
-from "./plugins/tiny-synth.wasm"
-```
-
-Bundle:
-
-```text
-import plugin SuperSynth
-from "./Suite.soraotobundle#net.vendor.super-synth"
-```
-
-パッケージの形式とdigestは§22.1とする。
-
-## 51.7 変更できない束縛
-
-```text
-let ROOT = c4
-let BPM = 124bpm
-```
-
-`let`の初期値は、コンパイル時に純粋で、評価できなければならない。束縛は変更できず、推論した型は束縛のscopeの間固定する。
-
-## 51.8 利用者の型
-
-```text
-struct ChordSpec {
-    root: Pitch
-    intervals: List<Interval>
-}
-```
-
-```text
-enum Articulation {
-    Normal
-    Staccato
-    Legato
-}
-```
-
-利用者の型の識別:
-
-```text
-<normalized-module-uri>::<type-name>
-```
-
-Structのフィールドの順序は、ソースを調べるときは宣言の順とする。CBORのrecordの並びは、§61のmapのキーの順序に従う。
-
-`Hashable`が使う、Enumのwireの識別:
-
-```text
-type:
-    fully-qualified type identity
-
-case:
-    source case name
-```
+順に、資源を持つPlugin、単独のバイナリ、Bundleである。パッケージの形式とdigestは§22.1とする。
 
 ---
 
@@ -2477,14 +2145,16 @@ case:
 
 ## 52.1 WAVの描画
 
-```text
+```soraoto
 render Main {
-    format: wav
-    sample_rate: 48khz
-    bit_depth: 24bit
-    normalize: false
+  format: wav
+  sample_rate: 48khz
+  bit_depth: 24bit
+  normalize: false
 }
 ```
+
+`sample_rate`と`bit_depth`を省くと、曲の値を使う。
 
 Schema:
 
@@ -2606,12 +2276,11 @@ NaN/Infは、Plugin Hostの規則によって、すでに取り除かれてい�
 
 ## 52.5 ステムの描画
 
-```text
-render Stems {
-    tracks: [Drums, Bass, Lead, Vocal]
-    format: wav
-}
+```soraoto
+render Stems { tracks: [Drums, Bass, Lead, Vocal]  format: wav }
 ```
+
+`tracks`には、track、group、bus、共有音源の名前を書く。
 
 ステムを取り出す既定の位置:
 
@@ -2644,14 +2313,11 @@ other Track signals
 
 ## 52.6 MIDIの書き出し
 
-```text
-export midi {
-    tracks: [Piano, Bass, Drums]
-
-    ppq: 960
-    mpe: auto
-}
+```soraoto
+export midi { tracks: [Piano, Bass, Drums]  ppq: 960  mpe: auto }
 ```
+
+`tracks`を省くと、音符のある全trackを、書いた順に書き出す。
 
 ABIに依存しない書き出しの形式:
 
@@ -2871,10 +2537,8 @@ lyric_unit_id
 
 次のとき:
 
-```text
-render {
-    deterministic_dsp: true
-}
+```soraoto
+render Main { deterministic_dsp: true }
 ```
 
 Hostは、§60.3の決定的なDSPの条件を適用する。
@@ -2885,10 +2549,12 @@ Hostは、§60.3の決定的なDSPの条件を適用する。
 
 # 53. GUI / AIによる編集
 
+ソースだけを正とする。
+
 ```text
 GUI / AI
    ↓
-AST edit
+source edit
    ↓
 Dependency invalidation
    ↓
@@ -2897,18 +2563,27 @@ Incremental compile
 Performance IR / Timeline / Graph IR
 ```
 
-生成イベントは provenance を保持。
+編集するツールは、次を守らなければならない(MUST)。
 
-直接編集:
+- 変える箇所だけを書き換え、ほかの文字、コメント、整形を残す。
+- 編集の結果を、§62.7の文法に合うソースとして書く。
+- 画面の拡大率や選択など、曲の内容でないものをソースに書かない。
 
-```text
-Detach
-Expand
-```
+元に戻す操作の履歴は、テキストの編集とGUIの編集で1つにすべきである(SHOULD)。
 
-Detach 後は元 Harmony / Pattern / Component への自動追従を停止する。
+`%`、`loop`、断片、派生した区間、Macroから作られた音符は、provenance(§63.17)から元の場所が分かる。それを直接編集するとき、ツールは次から選ばせるべきである(SHOULD)。
 
-WASM Plugin の GUI editor はこの仕様外だが、Host は descriptor / parameter metadata から generic parameter UI を構築できる。
+| 操作 | ソースの変化 |
+|---|---|
+| 元を直す | 元の小節か`let`を変える。使う所すべてに効く |
+| この回だけ直す | `bar`か、派生した区間を加える |
+| 展開する | 繰り返しか参照を、普通の小節に置き換える |
+
+Macroを掛けた後の音符は、展開したときだけ直せる。展開した後は、元のコード、断片、Componentの変更に追従しない。
+
+格子に合わない音符は`free`(§10.6)に書く。
+
+WASM PluginのGUI editorはこの仕様外だが、Hostはdescriptorとパラメータのメタデータから、汎用のパラメータの画面を構築できる。
 
 ---
 
@@ -2924,7 +2599,7 @@ async arbitrary task
 unbounded runtime recursion
 ```
 
-random 系は seed 必須。
+乱数は、必ず`seed`から決定的に求める(§19.6)。
 
 ```text
 Component
@@ -2944,7 +2619,35 @@ Pluginの決定性の意味は§60.3が担当する。
 
 # 64. 音声クリップの規範の意味
 
-§41 の Audio Clip 概念を具体化する。
+§41の音声クリップの意味を定める。次の`AudioClip`の項目を、`audio`の設定に書ける。`asset`と`at`は、パスと位置から決まる。
+
+`warp_markers`、`slices`、テイクとcomping(§64.11)は、この版の曲のソースには書けない。取り込み(§66)と、ComponentのGraphPatch(§20)で使う。書くとコンパイルエラーとする。
+
+設定の中での書き方:
+
+```soraoto
+section Verse 4 {
+  Vocal {
+    audio {
+      1.1 "audio/verse.wav" {
+        length: 4bars  source_start: 0.5s  transpose: 2st
+        stretch: 1.25
+        loop { source_start: 1s  source_end: 3s  repeat: 4  crossfade: 5ms }
+        fade_out { duration: 20ms  curve: equal_power }
+      }
+    }
+  }
+}
+```
+
+```text
+stretchの数:
+    ratio
+repeatの数:
+    finiteのcount
+repeat: infinite
+    infinite
+```
 
 ## 64.1 クリップのschema
 
