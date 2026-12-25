@@ -65,15 +65,34 @@ export function descriptorOf(module) {
   return decode(new Uint8Array(section));
 }
 
+/**
+ * Memories of one kind, in pages. A browser reserves the maximum at once and limits the sum for a page: Safari
+ * allows about 20 GiB, and keeps memories that nothing uses any more. So the memories of ended songs are used again.
+ */
+class Pool {
+  #free = [];
+  constructor(initial, maximum) { this.size = { initial, maximum, shared: true }; }
+  /** A memory full of zeros. It may be larger than a new one. */
+  take() {
+    const memory = this.#free.pop();
+    if (!memory) return new WebAssembly.Memory(this.size);
+    new Uint8Array(memory.buffer).fill(0);
+    return memory;
+  }
+  /** Takes back a memory that no thread uses any more. */
+  give(memory) { this.#free.push(memory); }
+}
+
 /** The effects linked into the engine: identifier, number and descriptor. */
-function builtinsOf(engine) {
-  const memory = new WebAssembly.Memory({ initial: 128, maximum: 65536, shared: true });
+function builtinsOf(engine, pool) {
+  const memory = pool.take();
   const x = new WebAssembly.Instance(engine, { env: { memory } }).exports, out = x.engine_alloc(16, 4), found = new Map();
   const read = (at, length) => new Uint8Array(memory.buffer, at, length).slice();
   for (let number = 0; x.builtin_describe(number, out); number++) {
     const [name, nameLength, descriptor, length] = new Uint32Array(memory.buffer, out, 4);
     found.set(new TextDecoder().decode(read(name, nameLength)), { number, descriptor: decode(read(descriptor, length)) });
   }
+  pool.give(memory);
   return found;
 }
 
@@ -169,7 +188,7 @@ function continued(old, part, automation = {}) {
 
 /** Memory of one isolated plugin. Nothing is returned, as in the engine's memory. */
 class Own {
-  constructor() { this.memory = new WebAssembly.Memory({ initial: 1, maximum: 65536, shared: true }); this.next = 1024; }
+  constructor(memory) { this.memory = memory; this.next = 1024; }
   alloc(size, align) {
     const at = Math.ceil(this.next / align) * align;
     this.next = at + size;
@@ -184,7 +203,7 @@ class Song {
   static async load(engine, plan, sources, mode) {
     const song = new Song();
     try { await song.#load(engine, plan, sources, mode); return song; }
-    catch (e) { song.terminate(); throw e; }
+    catch (e) { song.terminate(); if (!song.#threaded) song.#recycle(); throw e; }
   }
 
   #engine; #threads = []; #x; #h; #control; #setup; #memory; #mode; #traps = [];
@@ -193,12 +212,14 @@ class Song {
   #scratch; #scratchSize = 0; #tracks;
   #audioStack; #context; #node; #last = Promise.resolve();
   #lead = RING; #underruns = 0; #metered = 0; #playing = null; #failed = false;
+  /** Whether threads got the memory, and the last status of a song that ended. */
+  #threaded = false; #over = null;
 
   async #load(engine, plan, sources, mode) {
     const { modules, workers } = this.#engine = engine;
     this.#mode = mode;
     const parts = await this.#resolve(plan, sources);
-    const memory = this.#memory = new WebAssembly.Memory({ initial: 128, maximum: 65536, shared: true });
+    const memory = this.#memory = engine.pools.song.take();
     // After the workers come the control thread and the audio thread.
     const boot = new WebAssembly.Instance(modules.engine, { env: { memory } }).exports, stack = boot.engine_alloc(STACK * (workers + 2), 16) >>> 0;
     this.#audioStack = stack + STACK * (workers + 2);
@@ -214,6 +235,7 @@ class Song {
   /** Starts the missing threads. A song uses at most one per plugin. */
   async #spawn() {
     const { workers, workerUrl } = this.#engine, first = this.#threads.length;
+    this.#threaded = true;
     const added = await Promise.all(Array.from({ length: Math.max(1, Math.min(workers, this.#items.length)) - first }, () => spawn(workerUrl)));
     this.#threads.push(...added);
     await Promise.all(added.map((t, i) => t.begin({ setup: this.#setup, engine: this.#h, worker: first + i })));
@@ -291,7 +313,7 @@ class Song {
     const { linked: _, ...kept } = part, item = { ...kept, lanes, unit: null, blocks: [], slot: null };
     made.fresh.push(item);
     const shared = (size, align) => { const p = this.#alloc(size, align); item.blocks.push([p, size, align]); return p; };
-    const own = part.isolated ? new Own() : null, m = own?.memory ?? memory, alloc = own ? (size, align) => own.alloc(size, align) : shared;
+    const own = part.isolated ? new Own(this.#engine.pools.plugin.take()) : null, m = own?.memory ?? memory, alloc = own ? (size, align) => own.alloc(size, align) : shared;
     if (!linked) item.unit = this.#unit(part.module, own, made);
     const { exports, functions } = item.unit ? this.#control.units.get(item.unit.key) : { functions: [0, 0, 0, 0, 0, 0] };
     const call = (name, ...args) => {
@@ -350,7 +372,7 @@ class Song {
   }
   /** Undoes `#make`. The threads never saw its isolated units; they get the shared ones with the next edit. */
   #discard(made) {
-    made.fresh.forEach((item) => this.#free(item));
+    made.fresh.forEach((item) => { this.#free(item); if (item.unit?.memory) this.#engine.pools.plugin.give(item.unit.memory); });
     this.#unseen.push(...made.units.filter((u) => !u.memory));
     if (made.slots) this.#x.engine_free(made.slots, made.count * 44, 4);
   }
@@ -375,7 +397,9 @@ class Song {
   /** First address that was never allocated, and the size of the memory. Only `update` moves them. */
   get memoryUse() { return [this.#x.engine_used(), this.#memory.buffer.byteLength]; }
 
+  /** Also after the end of the song. */
   status() {
+    if (this.#over) return this.#over;
     this.#x.engine_status(this.#h, this.#scratch);
     const [position, finished, underruns, faults, plugin, broken] = new Float64Array(this.#memory.buffer, this.#scratch, 6);
     return { position, finished: !!finished, underruns, faults, faulty: plugin < 0 ? null : this.#items[plugin]?.descriptor.name, broken: !!broken || this.#failed };
@@ -419,7 +443,7 @@ class Song {
     return this.#node = new AudioWorkletNode(context, "soraoto-sink", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module: this.#engine.modules.engine, memory: this.#memory, stack: this.#audioStack, engine: this.#h } });
   }
   /** Plays from sample `at`, also while already playing. `loop` is `[start, end]`. `frames` limits a song without a loop. */
-  play({ at = 0, loop = null, frames = this.length - at } = {}) {
+  async play({ at = 0, loop = null, frames = this.length - at } = {}) {
     return this.#queue(async () => { await this.#halt(); this.#start(at, loop, loop ? 0xffffffff : Math.ceil(frames / FRAMES)); });
   }
   /** Fades out in 10 ms. */
@@ -432,7 +456,9 @@ class Song {
    */
   update(plan, sources, { tail = 0 } = {}) { return this.#queue(() => this.#update(plan, sources, tail)); }
 
-  #queue(f) { return this.#last = this.#last.catch(() => {}).then(f); }
+  #queue(f) {
+    return this.#last = this.#last.catch(() => {}).then(() => { if (this.#over) throw new Error("the song has ended"); return f(); });
+  }
   #check() {
     const { broken, faulty } = this.status();
     if (broken) throw new Error(`${faulty ?? "an edit"} stopped the engine`);
@@ -487,6 +513,7 @@ class Song {
     this.#adopt(plan, made);
     gone.forEach((item) => this.#free(item));
     await Promise.all(ready);
+    gone.forEach(({ unit }) => { if (unit?.memory && !kept.has(unit)) this.#engine.pools.plugin.give(unit.memory); });
     await this.#spawn();
   }
   /** Lets the song play up to the edit. False when the output does not get there; then the song has to be stopped. */
@@ -520,12 +547,25 @@ class Song {
   /** Ends the threads. Returns the messages of the traps they caught. */
   async dispose() {
     await this.stop().catch(() => {});
-    this.#node?.port.postMessage(null);
-    this.#node?.disconnect();
+    if (this.#over) return [];
+    this.#over = this.status();
+    const node = this.#node, silent = node && new Promise((resolve) => { node.port.onmessage = resolve; });
+    node?.port.postMessage(null);
+    node?.disconnect();
     this.#x.engine_stop(this.#h);
-    const traps = await Promise.race([Promise.all(this.#threads.map((t) => t.done)), pause(3000).then(() => ["a thread did not end"])]);
+    const traps = await Promise.race([Promise.all(this.#threads.map((t) => t.done)), pause(3000).then(() => null)]);
     this.terminate();
-    return [...this.#traps, ...traps.flat()];
+    // The audio thread may answer late, or never when its context is closed. Then the memory is not used again.
+    if (traps) { if (silent) silent.then(() => this.#recycle()); else this.#recycle(); }
+    return [...this.#traps, ...(traps?.flat() ?? ["a thread did not end"])];
+  }
+  /** Gives the memories back. No thread may use them any more. */
+  #recycle() {
+    const { song, plugin } = this.#engine.pools;
+    if (this.#memory) song.give(this.#memory);
+    this.#setup?.units.forEach((u) => { if (u.memory) plugin.give(u.memory); });
+    // A call that comes too late must not reach the next song.
+    this.#x = this.#control = this.#setup = this.#memory = null;
   }
   terminate() { this.#threads.forEach((t) => t.terminate()); this.#threads = []; }
 }
@@ -536,12 +576,13 @@ const threads = () => Math.max(1, Math.min(4, (globalThis.navigator?.hardwareCon
 /** `engine` and `relay` are modules or their bytes. A song uses at most one of the `workers` per plugin. */
 export async function createEngine({ engine, relay, sampleRate = 48000, workers = threads(), workerUrl }) {
   const modules = { engine: await compile(engine), relay: await compile(relay) };
-  const builtins = builtinsOf(modules.engine);
+  // 512 MiB for a song and 256 MiB for an isolated plugin. The largest of the published songs uses 42 MiB.
+  const pools = { song: new Pool(128, 8192), plugin: new Pool(1, 4096) }, builtins = builtinsOf(modules.engine, pools.song);
   return {
     /** Descriptors of the effects in the engine, by identifier. */
     builtins: new Map([...builtins].map(([name, { descriptor }]) => [name, descriptor])),
     /** `plugins[i]` belongs to `plan.plugins[i]`: { module, memory: "shared" | "isolated", preset, params, id }.
      *  `module` is a module, its bytes, or the identifier of an effect in the engine. `Song.update` uses `id`. */
-    load: (plan, plugins, { mode = "offline" } = {}) => Song.load({ modules, builtins, sampleRate, workers, workerUrl }, plan, plugins, mode),
+    load: (plan, plugins, { mode = "offline" } = {}) => Song.load({ modules, builtins, pools, sampleRate, workers, workerUrl }, plan, plugins, mode),
   };
 }

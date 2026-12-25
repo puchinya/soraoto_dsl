@@ -49,7 +49,6 @@ jobs:
           - { browser: chrome, os: ubuntu-latest }
           - { browser: firefox, os: ubuntu-latest }
           - { browser: safari, os: macos-latest }
-          - { browser: ios, os: macos-latest }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

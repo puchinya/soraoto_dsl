@@ -12,7 +12,7 @@ let failed = 0;
 const check = (name, pass, detail = "") => { if (!pass) failed++; console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`); };
 
 let registered;
-globalThis.AudioWorkletProcessor = class { port = {}; };
+globalThis.AudioWorkletProcessor = class { port = { postMessage() {} }; };
 globalThis.registerProcessor = (_, c) => { registered = c; };
 await import("./sink.mjs");
 globalThis.AudioWorkletNode = class {
@@ -20,6 +20,7 @@ globalThis.AudioWorkletNode = class {
   constructor(context, _, { processorOptions }) {
     const sink = new registered({ processorOptions }), start = performance.now();
     this.port = { postMessage: (m) => sink.port.onmessage({ data: m }) };
+    sink.port.postMessage = (m) => this.port.onmessage?.({ data: m });
     let pulled = 0;
     const timer = setInterval(() => {
       for (const due = (performance.now() - start) * 0.375; pulled < due; pulled++) {

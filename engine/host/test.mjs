@@ -47,6 +47,28 @@ async function render(made, { workers = 1, memory = "shared", ...options } = {})
   return { hash, peak, finite, ms, steady, status, traps: await s.dispose() };
 }
 
+// Safari limits the memories of a page and keeps unused ones, so songs one after the other must share theirs.
+{
+  const Real = WebAssembly.Memory, made = [], hashes = new Set(), errors = [], again = song();
+  WebAssembly.Memory = function (size) { made.push(size.maximum); return new Real(size); };
+  const e = await createEngine({ engine, relay, workers: 2 }), counts = [];
+  for (let i = 0; i < 6; i++) {
+    const s = await e.load(again.plan, again.sources.map((x) => ({ memory: i % 2 ? "isolated" : "shared", ...x })));
+    let hash = 2166136261;
+    await s.render({ frames: 96000, onBlock(...c) { for (const x of c) for (const v of new Uint32Array(x.buffer, x.byteOffset, x.length)) hash = Math.imul(hash ^ v, 16777619) >>> 0; } });
+    hashes.add(hash);
+    await s.dispose();
+    counts.push(made.length);
+    if (!s.status().position || (await s.dispose()).length) errors.push("status");
+    await s.play().then(() => errors.push("play"), () => {});
+    await e.load(again.plan, again.sources.map((x, k) => (k ? { memory: "isolated", ...x } : { ...x, preset: "none" }))).then(() => errors.push("load"), () => {});
+  }
+  WebAssembly.Memory = Real;
+  check("later songs use the memories of ended ones", counts[1] === counts[5] && hashes.size === 1, `${counts.join(", ")} memories, ${hashes.size} different renderings`);
+  check("an ended song cannot be played", !errors.length, errors.join(", "));
+  check("a page has room for many isolated plugins", made.reduce((a, b) => a + b, 0) * 65536 < 8 * 2 ** 30, `${made.length} memories reserve ${made.reduce((a, b) => a + b, 0) / 16384} GiB`);
+}
+
 // Imports: only memories, tables, globals and WebAssembly functions reach the audio threads.
 for (const [name, m, allowed] of [["engine", engine, ["env.memory"]], ["relay", relay, ["env.memory", "engine.engine_store8"]]]) {
   const imports = WebAssembly.Module.imports(m).map((i) => `${i.module}.${i.name}`);
@@ -147,7 +169,7 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
 // Playing, with a stand-in for the audio thread. It pulls from another instance of the engine, as the worklet does.
 {
   let registered, frames = 0;
-  globalThis.AudioWorkletProcessor = class { port = {}; };
+  globalThis.AudioWorkletProcessor = class { port = { postMessage() {} }; };
   globalThis.registerProcessor = (_, c) => { registered = c; };
   await import("./sink.mjs");
   const context = { sampleRate: 48000, state: "running", audioWorklet: { addModule: async () => {} } };
@@ -158,6 +180,7 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
     constructor(_, name, { processorOptions, outputChannelCount: [n] }) {
       const sink = new registered({ processorOptions });
       this.port = { postMessage: (m) => sink.port.onmessage({ data: m }) };
+      sink.port.postMessage = (m) => this.port.onmessage?.({ data: m });
       timer = setInterval(() => {
         for (let i = 0; i < 8; i++) {
           const out = Array.from({ length: n }, () => new Float32Array(128));
