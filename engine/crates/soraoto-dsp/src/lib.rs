@@ -2,8 +2,10 @@
 //! Every function gives the same bits on wasm32 and natively, so native tests cover the wasm build.
 #![cfg_attr(not(test), no_std)]
 
+pub mod biquad;
 pub mod delay;
 pub mod math;
+pub mod math64;
 pub mod rest;
 pub mod rng;
 pub mod simd;

@@ -1,0 +1,503 @@
+{
+ "abi_major": 1,
+ "abi_minor": 0,
+ "id": "soraoto.compressor",
+ "vendor": "soraotoDSL",
+ "name": "Compressor",
+ "categories": [],
+ "tags": [],
+ "homepage": null,
+ "kinds": [
+  "effect"
+ ],
+ "max_instances": 64,
+ "compatible_plugin_ids": [],
+ "required_wasm_features": [
+  "simd128",
+  "shared-memory"
+ ],
+ "required_host_features": [],
+ "optional_host_features": [],
+ "process_context_requirements": [],
+ "supports_f64": false,
+ "supports_in_place": false,
+ "deterministic_dsp": true,
+ "distributable": false,
+ "process_modes": [
+  "realtime",
+  "offline"
+ ],
+ "io_modes": [
+  "advanced",
+  "offline"
+ ],
+ "units": [
+  {
+   "id": 0,
+   "parent_id": null,
+   "name": "Root",
+   "program_list_id": null
+  }
+ ],
+ "audio_buses": [
+  {
+   "id": 1,
+   "name": "Main In",
+   "unit_id": 0,
+   "direction": "input",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Sidechain In",
+   "unit_id": 0,
+   "direction": "input",
+   "role": "sidechain",
+   "sample_semantics": "audio",
+   "default_active": false,
+   "required": false,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Main Out",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  }
+ ],
+ "event_buses": [],
+ "routing_hints": [],
+ "parameters": [
+  {
+   "id": 1,
+   "path": "threshold",
+   "name": "Threshold",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": -18.0,
+   "min": -80.0,
+   "max": 0.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 2,
+   "path": "ratio",
+   "name": "Ratio",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 4.0,
+   "min": 1.0,
+   "max": 100.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 3,
+   "path": "knee",
+   "name": "Knee",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 6.0,
+   "min": 0.0,
+   "max": 40.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 4,
+   "path": "attack",
+   "name": "Attack",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.01,
+   "min": 0.0,
+   "max": 2.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 5,
+   "path": "release",
+   "name": "Release",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.1,
+   "min": 0.0,
+   "max": 10.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 6,
+   "path": "detector",
+   "name": "Detector",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "peak",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "peak",
+    "rms"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 7,
+   "path": "rms_window",
+   "name": "Rms Window",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.01,
+   "min": 0.0001,
+   "max": 1.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 8,
+   "path": "makeup",
+   "name": "Makeup",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -24.0,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 9,
+   "path": "mix",
+   "name": "Mix",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "norm",
+   "default": 1.0,
+   "min": 0.0,
+   "max": 1.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 10,
+   "path": "lookahead",
+   "name": "Lookahead",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.0,
+   "min": 0.0,
+   "max": 0.05,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 11,
+   "path": "max_reduction",
+   "name": "Max Reduction",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": -200.0,
+   "min": -200.0,
+   "max": 0.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 12,
+   "path": "sidechain_high_pass",
+   "name": "Sidechain High Pass",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 0.0,
+   "min": 0.0,
+   "max": 20000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 13,
+   "path": "sidechain_low_pass",
+   "name": "Sidechain Low Pass",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 0.0,
+   "min": 0.0,
+   "max": 20000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  }
+ ],
+ "controllers": [],
+ "note_expressions": [],
+ "articulations": [],
+ "key_switches": [],
+ "physical_ui_mappings": [],
+ "orchestral_articulations": [],
+ "controller_mappings": [],
+ "remote_representations": [],
+ "data_exchange_queues": [],
+ "parameter_aliases": [],
+ "factory_presets": [],
+ "program_lists": [],
+ "prefetch_support": "never",
+ "prefetch_support_current": null,
+ "max_event_output_per_block": 0,
+ "max_host_requests_per_block": 0,
+ "max_asset_requests_per_block": 0,
+ "max_data_exchange_packets_per_block": 0
+}

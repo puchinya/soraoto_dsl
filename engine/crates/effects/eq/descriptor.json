@@ -1,0 +1,1592 @@
+{
+ "abi_major": 1,
+ "abi_minor": 0,
+ "id": "soraoto.eq",
+ "vendor": "soraotoDSL",
+ "name": "EQ",
+ "categories": [],
+ "tags": [],
+ "homepage": null,
+ "kinds": [
+  "effect"
+ ],
+ "max_instances": 64,
+ "compatible_plugin_ids": [],
+ "required_wasm_features": [
+  "simd128",
+  "shared-memory"
+ ],
+ "required_host_features": [],
+ "optional_host_features": [],
+ "process_context_requirements": [],
+ "supports_f64": false,
+ "supports_in_place": false,
+ "deterministic_dsp": true,
+ "distributable": false,
+ "process_modes": [
+  "realtime",
+  "offline"
+ ],
+ "io_modes": [
+  "advanced",
+  "offline"
+ ],
+ "units": [
+  {
+   "id": 0,
+   "parent_id": null,
+   "name": "Root",
+   "program_list_id": null
+  }
+ ],
+ "audio_buses": [
+  {
+   "id": 1,
+   "name": "Main In",
+   "unit_id": 0,
+   "direction": "input",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Main Out",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  }
+ ],
+ "event_buses": [],
+ "routing_hints": [],
+ "parameters": [
+  {
+   "id": 11,
+   "path": "band1_enabled",
+   "name": "Band1 Enabled",
+   "unit_id": 0,
+   "type": "bool",
+   "unit": "none",
+   "default": false,
+   "min": null,
+   "max": null,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 12,
+   "path": "band1_type",
+   "name": "Band1 Type",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "peak",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "high_pass",
+    "low_pass",
+    "peak",
+    "low_shelf",
+    "high_shelf",
+    "notch"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 13,
+   "path": "band1_frequency",
+   "name": "Band1 Frequency",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 1000.0,
+   "min": 10.0,
+   "max": 48000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 14,
+   "path": "band1_q",
+   "name": "Band1 Q",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 0.7071067811865476,
+   "min": 0.1,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 15,
+   "path": "band1_gain",
+   "name": "Band1 Gain",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -60.0,
+   "max": 60.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 16,
+   "path": "band1_slope_db_oct",
+   "name": "Band1 Slope Db Oct",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "12",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "6",
+    "12",
+    "18",
+    "24"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 21,
+   "path": "band2_enabled",
+   "name": "Band2 Enabled",
+   "unit_id": 0,
+   "type": "bool",
+   "unit": "none",
+   "default": false,
+   "min": null,
+   "max": null,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 22,
+   "path": "band2_type",
+   "name": "Band2 Type",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "peak",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "high_pass",
+    "low_pass",
+    "peak",
+    "low_shelf",
+    "high_shelf",
+    "notch"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 23,
+   "path": "band2_frequency",
+   "name": "Band2 Frequency",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 1000.0,
+   "min": 10.0,
+   "max": 48000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 24,
+   "path": "band2_q",
+   "name": "Band2 Q",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 0.7071067811865476,
+   "min": 0.1,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 25,
+   "path": "band2_gain",
+   "name": "Band2 Gain",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -60.0,
+   "max": 60.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 26,
+   "path": "band2_slope_db_oct",
+   "name": "Band2 Slope Db Oct",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "12",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "6",
+    "12",
+    "18",
+    "24"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 31,
+   "path": "band3_enabled",
+   "name": "Band3 Enabled",
+   "unit_id": 0,
+   "type": "bool",
+   "unit": "none",
+   "default": false,
+   "min": null,
+   "max": null,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 32,
+   "path": "band3_type",
+   "name": "Band3 Type",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "peak",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "high_pass",
+    "low_pass",
+    "peak",
+    "low_shelf",
+    "high_shelf",
+    "notch"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 33,
+   "path": "band3_frequency",
+   "name": "Band3 Frequency",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 1000.0,
+   "min": 10.0,
+   "max": 48000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 34,
+   "path": "band3_q",
+   "name": "Band3 Q",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 0.7071067811865476,
+   "min": 0.1,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 35,
+   "path": "band3_gain",
+   "name": "Band3 Gain",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -60.0,
+   "max": 60.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 36,
+   "path": "band3_slope_db_oct",
+   "name": "Band3 Slope Db Oct",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "12",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "6",
+    "12",
+    "18",
+    "24"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 41,
+   "path": "band4_enabled",
+   "name": "Band4 Enabled",
+   "unit_id": 0,
+   "type": "bool",
+   "unit": "none",
+   "default": false,
+   "min": null,
+   "max": null,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 42,
+   "path": "band4_type",
+   "name": "Band4 Type",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "peak",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "high_pass",
+    "low_pass",
+    "peak",
+    "low_shelf",
+    "high_shelf",
+    "notch"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 43,
+   "path": "band4_frequency",
+   "name": "Band4 Frequency",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 1000.0,
+   "min": 10.0,
+   "max": 48000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 44,
+   "path": "band4_q",
+   "name": "Band4 Q",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 0.7071067811865476,
+   "min": 0.1,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 45,
+   "path": "band4_gain",
+   "name": "Band4 Gain",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -60.0,
+   "max": 60.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 46,
+   "path": "band4_slope_db_oct",
+   "name": "Band4 Slope Db Oct",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "12",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "6",
+    "12",
+    "18",
+    "24"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 51,
+   "path": "band5_enabled",
+   "name": "Band5 Enabled",
+   "unit_id": 0,
+   "type": "bool",
+   "unit": "none",
+   "default": false,
+   "min": null,
+   "max": null,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 52,
+   "path": "band5_type",
+   "name": "Band5 Type",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "peak",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "high_pass",
+    "low_pass",
+    "peak",
+    "low_shelf",
+    "high_shelf",
+    "notch"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 53,
+   "path": "band5_frequency",
+   "name": "Band5 Frequency",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 1000.0,
+   "min": 10.0,
+   "max": 48000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 54,
+   "path": "band5_q",
+   "name": "Band5 Q",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 0.7071067811865476,
+   "min": 0.1,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 55,
+   "path": "band5_gain",
+   "name": "Band5 Gain",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -60.0,
+   "max": 60.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 56,
+   "path": "band5_slope_db_oct",
+   "name": "Band5 Slope Db Oct",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "12",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "6",
+    "12",
+    "18",
+    "24"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 61,
+   "path": "band6_enabled",
+   "name": "Band6 Enabled",
+   "unit_id": 0,
+   "type": "bool",
+   "unit": "none",
+   "default": false,
+   "min": null,
+   "max": null,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 62,
+   "path": "band6_type",
+   "name": "Band6 Type",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "peak",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "high_pass",
+    "low_pass",
+    "peak",
+    "low_shelf",
+    "high_shelf",
+    "notch"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 63,
+   "path": "band6_frequency",
+   "name": "Band6 Frequency",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 1000.0,
+   "min": 10.0,
+   "max": 48000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 64,
+   "path": "band6_q",
+   "name": "Band6 Q",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 0.7071067811865476,
+   "min": 0.1,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 65,
+   "path": "band6_gain",
+   "name": "Band6 Gain",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -60.0,
+   "max": 60.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 66,
+   "path": "band6_slope_db_oct",
+   "name": "Band6 Slope Db Oct",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "12",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "6",
+    "12",
+    "18",
+    "24"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 71,
+   "path": "band7_enabled",
+   "name": "Band7 Enabled",
+   "unit_id": 0,
+   "type": "bool",
+   "unit": "none",
+   "default": false,
+   "min": null,
+   "max": null,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 72,
+   "path": "band7_type",
+   "name": "Band7 Type",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "peak",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "high_pass",
+    "low_pass",
+    "peak",
+    "low_shelf",
+    "high_shelf",
+    "notch"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 73,
+   "path": "band7_frequency",
+   "name": "Band7 Frequency",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 1000.0,
+   "min": 10.0,
+   "max": 48000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 74,
+   "path": "band7_q",
+   "name": "Band7 Q",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 0.7071067811865476,
+   "min": 0.1,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 75,
+   "path": "band7_gain",
+   "name": "Band7 Gain",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -60.0,
+   "max": 60.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 76,
+   "path": "band7_slope_db_oct",
+   "name": "Band7 Slope Db Oct",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "12",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "6",
+    "12",
+    "18",
+    "24"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 81,
+   "path": "band8_enabled",
+   "name": "Band8 Enabled",
+   "unit_id": 0,
+   "type": "bool",
+   "unit": "none",
+   "default": false,
+   "min": null,
+   "max": null,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 82,
+   "path": "band8_type",
+   "name": "Band8 Type",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "peak",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "high_pass",
+    "low_pass",
+    "peak",
+    "low_shelf",
+    "high_shelf",
+    "notch"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 83,
+   "path": "band8_frequency",
+   "name": "Band8 Frequency",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 1000.0,
+   "min": 10.0,
+   "max": 48000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 84,
+   "path": "band8_q",
+   "name": "Band8 Q",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 0.7071067811865476,
+   "min": 0.1,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 85,
+   "path": "band8_gain",
+   "name": "Band8 Gain",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -60.0,
+   "max": 60.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 86,
+   "path": "band8_slope_db_oct",
+   "name": "Band8 Slope Db Oct",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "12",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "6",
+    "12",
+    "18",
+    "24"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
+  }
+ ],
+ "controllers": [],
+ "note_expressions": [],
+ "articulations": [],
+ "key_switches": [],
+ "physical_ui_mappings": [],
+ "orchestral_articulations": [],
+ "controller_mappings": [],
+ "remote_representations": [],
+ "data_exchange_queues": [],
+ "parameter_aliases": [],
+ "factory_presets": [],
+ "program_lists": [],
+ "prefetch_support": "never",
+ "prefetch_support_current": null,
+ "max_event_output_per_block": 0,
+ "max_host_requests_per_block": 0,
+ "max_asset_requests_per_block": 0,
+ "max_data_exchange_packets_per_block": 0
+}

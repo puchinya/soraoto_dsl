@@ -19,8 +19,6 @@ const SECONDS = 9, FRAMES = 128;
 const LIMIT = { rms: -120, peak: -100 };
 
 const cases = [
-  ["gain", { params: { gain: 0.7 } }],
-  ["gain", { ramps: { gain: [0, 3] } }],
   ...["bass", "drums", "guitar", "keys", "lead", "mix_bus", "pad"].map((preset) => ["channel-strip", { preset }]),
   ["channel-strip", { drive: 12, params: { low_gain: 9, mid_gain: -12, mid_q: 6, high_gain: 8, comp_threshold: -40, comp_ratio: 12, comp_attack: 0.001, makeup_gain: 6, width: 1.6, balance: -0.4, mix: 0.8 } }],
   ["channel-strip", { ramps: { hpf_freq: [20, 600], mid_gain: [-18, 18], mid_freq: [200, 6000], comp_threshold: [0, -50], width: [0, 2], balance: [-1, 1] } }],
@@ -34,13 +32,17 @@ const cases = [
   ["stereo-delay", { params: { left: 0.21, right: 0.34, ping_pong: 0, feedback: 0.7, mix: 0.5, feedback_high_pass: 300, feedback_low_pass: 4000 } }],
   ["stereo-delay", { drive: 18, params: { time: 0.05, feedback: 0.98, mix: 1 } }],
   ["stereo-delay", { ramps: { time: [0.1, 0.4], feedback: [0, 0.9], mix: [0, 1], feedback_low_pass: [500, 18000] } }],
-  ["master-limiter", {}],
-  ["master-limiter", { drive: 18, params: { ceiling: -0.3, release: 0.05, lookahead: 0.002, soft_clip: 0.4 } }],
+  ["master-limiter", { params: { release: 0.08, lookahead: 0.005 } }],
+  // The two ranges of the ceiling differ. This value is exact in both after normalizing to f32; -0.3 is not.
+  ["master-limiter", { drive: 18, params: { ceiling: -0.9375, release: 0.05, lookahead: 0.002, soft_clip: 0.4 } }],
   ["master-limiter", { drive: 18, params: { lookahead: 0.01 }, ramps: { ceiling: [0, -6], input_gain: [-12, 12], release: [0.02, 1] } }],
 ];
 
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`../../build/engine/${name}.wasm`, import.meta.url)));
 const [engine, relay, tone] = ["engine-wasm", "relay", "tone"].map(module);
+
+/** The C limiter counts the delay of its true peak detector, 8 samples, as lookahead; the engine adds it, as spec §65.5 says. */
+const ported = (effect, options, latency, rate) => (effect === "master-limiter" ? { ...options, params: { ...options.params, lookahead: (latency - 8) / rate } } : options);
 
 /** Chords, a run and a pause, different on both sides. One beat is one second. */
 function song(effect, options) {
@@ -112,7 +114,7 @@ function reference(rate, effect, { preset, params = {}, ramps = {} }, input, key
     o.forEach((c, i) => out[i].set(c, at));
   }
   h.close();
-  return out.map((c) => c.subarray(latency, latency + frames));
+  return Object.assign(out.map((c) => c.subarray(latency, latency + frames)), { latency });
 }
 
 /** The largest change of the C output for four choices of `jitter`. */
@@ -133,10 +135,12 @@ function difference(a, b) {
 
 if (!existsSync(`${root}build/wasm/plugins/effects/reverb/plugin.wasm`)) throw new Error("no C plugins: cmake --build build/wasm");
 let failed = 0;
-// What the UI shows and what songs store is unchanged. The engine needs more WebAssembly features than C did.
+// What the UI shows and what songs store is unchanged, except for Gain and Limiter, which now follow spec §65.
+// The engine needs more WebAssembly features than C did.
 const { builtins } = await createEngine({ engine, relay });
-for (const [name, descriptor] of builtins) {
-  const h = new PluginHarness(root, `plugins/effects/${name.split("/")[1]}/plugin.wasm`), same = (d) => JSON.stringify({ ...d, required_wasm_features: 0 }, (_, v) => (typeof v === "bigint" ? Number(v) : v));
+for (const effect of ["channel-strip", "sidechain", "reverb", "stereo-delay"]) {
+  const name = `builtin:soraoto/${effect}`, descriptor = builtins.get(name);
+  const h = new PluginHarness(root, `plugins/effects/${effect}/plugin.wasm`), same = (d) => JSON.stringify({ ...d, required_wasm_features: 0 }, (_, v) => (typeof v === "bigint" ? Number(v) : v));
   const ok = same(descriptor) === same(h.descriptor);
   h.close();
   if (!ok) failed++;
@@ -153,7 +157,7 @@ for (const rate of RATES) {
     const main = await input(options.drive ?? 0, false), key = options.sidechain ? await input(0, true) : null;
     const c = reference(rate, effect, options, main, key);
     const own = sensitivity || options.ramps ? ownSensitivity(c, rate, effect, options, main, key) : { rms: -Infinity, peak: -Infinity };
-    const made = sensitivity ? null : await render(rate, effect, options);
+    const made = sensitivity ? null : await render(rate, effect, ported(effect, options, c.latency, rate));
     const { rms, peak } = made ? difference(made.out, c) : own;
     const ok = !made || (rms <= Math.max(LIMIT.rms, own.rms + 6) && peak <= Math.max(LIMIT.peak, own.peak + 6) && !made.faults);
     if (!ok) failed++;

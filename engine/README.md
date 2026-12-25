@@ -59,12 +59,15 @@ await song.dispose();
 
 | 識別子 | 内容 |
 |---|---|
-| `builtin:soraoto/gain` | 音量 |
+| `builtin:soraoto/gain` | 音量(dB) |
 | `builtin:soraoto/channel-strip` | ハイパス、3バンドEQ、ローパス、コンプレッサー、幅、バランス |
 | `builtin:soraoto/sidechain` | ダッカー。サイドチェーンのバスIDは2 |
 | `builtin:soraoto/reverb` | リバーブ |
 | `builtin:soraoto/stereo-delay` | ステレオディレイ、ピンポン |
-| `builtin:soraoto/master-limiter` | 先読み付きトゥルーピークリミッター |
+| `builtin:soraoto/master-limiter` | 先読み付きリミッター。トゥルーピーク検出は切り替え可 |
+| `builtin:soraoto/compressor` | コンプレッサー。ピークかRMS、先読み。サイドチェーンのバスIDは2 |
+| `builtin:soraoto/eq` | 8帯域のEQ。`band1_enabled`、`band1_type`、`band1_frequency`のように指定する |
+| `builtin:soraoto/delay` | チャンネルごとに独立したディレイ |
 
 パラメータとプリセットは、各crateの`descriptor.json`にある。版はcrateの`version`から入るため、書くとビルドエラーになる。エフェクトを足すには、`crates/effects/`にcrateを作り、`soraoto-engine-wasm`の`Cargo.toml`と`builtin.rs`に1行ずつ加える。
 

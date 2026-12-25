@@ -1,8 +1,10 @@
-//! True Peak Master Limiter: gain reduction with lookahead, from a detector with four times the sample rate.
+//! Limiter of spec §65.5: gain reduction with lookahead. The true peak detector has four times the sample rate.
+//! Beyond the spec it has an input gain and a soft knee.
 #![no_std]
 use soraoto_dsp::{
     delay::DelayLine,
     math::db_to_gain_cubic,
+    math64::samples,
     rest::{peak, Rest, SILENCE},
     simd::F32x4,
 };
@@ -14,6 +16,8 @@ const IN: u32 = 1;
 const OUT: u32 = 2;
 const MAX_LOOKAHEAD: f32 = 0.01;
 const TAPS: usize = 16;
+/// Delay of the interpolation, which the lookahead has to cover as well.
+const FIR_DELAY: usize = 8;
 /// Interpolation at four phases, newest sample first. The third phase is the sample itself.
 const FIR: [[f32; 4]; TAPS] = [
     [0.0, 0.0, 0.0, 0.0],
@@ -33,7 +37,7 @@ const FIR: [[f32; 4]; TAPS] = [
     [0.0008206534, 0.0005613131, 0.0, -0.0005417785],
     [0.0, 0.0, 0.0, 0.0],
 ];
-/// Covers the error of the finite detector and of the moving gain.
+/// Covers the error of the finite true peak detector and of the moving gain.
 const MARGIN: f32 = 0.97;
 
 /// The last samples twice in a row, so that they are always available as one slice, newest first.
@@ -120,8 +124,10 @@ fn soft_knee(x: f32, ceiling: f32, amount: f32) -> f32 {
 
 pub struct MasterLimiter {
     sample_rate: f32,
-    values: Values<5>,
+    values: Values<6>,
+    /// Samples in which the gain may fall.
     lookahead: usize,
+    true_peak: bool,
     line: DelayLine,
     buffers: [Buffer<f32>; 2],
     detector: Detector,
@@ -129,9 +135,8 @@ pub struct MasterLimiter {
     rest: Rest,
 }
 
-/// One more than the lookahead, because the newest sample is written before the oldest is read.
 fn line_len(config: &Config) -> usize {
-    DelayLine::len_for((MAX_LOOKAHEAD * config.sample_rate) as usize + 2)
+    DelayLine::len_for(samples(MAX_LOOKAHEAD, config.sample_rate) + FIR_DELAY + 1)
 }
 
 impl Plugin for MasterLimiter {
@@ -146,7 +151,8 @@ impl Plugin for MasterLimiter {
         Self {
             sample_rate: config.sample_rate,
             values: Values::default(),
-            lookahead: 1,
+            lookahead: 0,
+            true_peak: true,
             line: DelayLine::new(len),
             buffers: [heap.take(len), heap.take(len)],
             detector: Detector::CLEAR,
@@ -157,30 +163,32 @@ impl Plugin for MasterLimiter {
 
     fn set_param(&mut self, index: usize, change: Change) {
         self.values.set(index, change);
-        if index == 2 {
-            self.lookahead = ((change.value * self.sample_rate) as usize).max(1);
+        match index {
+            2 => self.lookahead = samples(change.value, self.sample_rate),
+            5 => self.true_peak = change.value >= 0.5,
+            _ => {}
         }
     }
 
     fn process(&mut self, audio: &mut Audio) {
-        let (frames, rate, lookahead) = (audio.frames(), self.sample_rate, self.lookahead);
+        let (frames, rate, true_peak, delay) = (audio.frames(), self.sample_rate, self.true_peak, self.delay());
         let Some(([in_l, in_r], [out_l, out_r])) = audio.stereo_io(IN, OUT) else { return };
         let [buffer_l, buffer_r] = &mut self.buffers;
-        let horizon = lookahead.saturating_sub(8).max(1);
-        self.values.each(frames, |range, &[ceiling, release, _, soft_clip, input_gain]| {
+        let horizon = self.lookahead.max(1);
+        self.values.each(frames, |range, &[ceiling, release, _, soft_clip, input_gain, _]| {
             let (ceiling, input_gain) = (db_to_gain_cubic(ceiling), db_to_gain_cubic(input_gain));
             let release = (1.0 / (release * rate)).min(1.0);
-            let detect = ceiling * MARGIN;
+            let detect = if true_peak { ceiling * MARGIN } else { ceiling };
             for i in range {
                 let l = soft_knee(in_l[i] * input_gain, ceiling, soft_clip);
                 let r = soft_knee(in_r[i] * input_gain, ceiling, soft_clip);
-                let peak = self.detector.peak([l, r]);
+                let peak = if true_peak { self.detector.peak([l, r]) } else { l.abs().max(r.abs()) };
                 let gain = self.envelope.next(if peak > detect { detect / peak } else { 1.0 }, horizon, release);
                 self.line.write(buffer_l, l);
                 self.line.write(buffer_r, r);
                 self.line.advance();
-                out_l[i] = (self.line.read(buffer_l, lookahead + 1) * gain).clamp(-ceiling, ceiling);
-                out_r[i] = (self.line.read(buffer_r, lookahead + 1) * gain).clamp(-ceiling, ceiling);
+                out_l[i] = (self.line.read(buffer_l, delay + 1) * gain).clamp(-ceiling, ceiling);
+                out_r[i] = (self.line.read(buffer_r, delay + 1) * gain).clamp(-ceiling, ceiling);
             }
         });
         let still = !self.envelope.moving;
@@ -195,7 +203,7 @@ impl Plugin for MasterLimiter {
     }
 
     fn latency(&self) -> i32 {
-        self.lookahead as i32
+        self.delay() as i32
     }
 
     fn can_sleep(&self) -> bool {
@@ -204,6 +212,10 @@ impl Plugin for MasterLimiter {
 }
 
 impl MasterLimiter {
+    fn delay(&self) -> usize {
+        self.lookahead + if self.true_peak { FIR_DELAY } else { 0 }
+    }
+
     fn clear(&mut self) {
         self.buffers.iter_mut().for_each(|b| b.fill(0.0));
         self.detector = Detector::CLEAR;
@@ -230,8 +242,16 @@ mod tests {
         let latency = rig.plugin.latency() as usize;
         let input = sine(1000.0, 0.5, 0.0);
         let [l, _] = rig.run(&[(IN, &input)], OUT);
-        assert!((239..=240).contains(&latency));
+        assert_eq!(latency, 56);
         assert_eq!(l[latency..], input[0][..input[0].len() - latency]);
+    }
+
+    #[test]
+    fn without_true_peak_the_samples_meet_the_ceiling() {
+        let mut rig = Rig::<MasterLimiter>::new(RATE).with(&[(6, 0.0), (3, 0.0), (1, -6.0)]);
+        assert_eq!(rig.plugin.latency(), 0);
+        let [l, _] = rig.run(&[(IN, &sine(500.0, 1.0, 0.0))], OUT);
+        assert!((peak(&l) - 0.501).abs() < 0.005, "{}", peak(&l));
     }
 
     #[test]
@@ -247,14 +267,16 @@ mod tests {
     #[test]
     fn holds_the_true_peak() {
         let ceiling = 10f32.powf(-1.0 / 20.0);
-        for (input, input_gain) in [(sine(20000.0, 1.35, 0.77), 0.0), (sine(24000.0, 2.4, 1.0), 0.0), (sine(997.0, 1.0, 0.0), 12.0)] {
-            let [l, _] = Rig::<MasterLimiter>::new(RATE).with(&[(5, input_gain)]).run(&[(IN, &input)], OUT);
+        let inputs = [(sine(20000.0, 1.35, 0.77), 0.0), (sine(24000.0, 2.4, 1.0), 0.0), (sine(997.0, 1.0, 0.0), 12.0), (sine(12000.0, 2.0, 0.785), 0.0)];
+        for ((input, input_gain), lookahead) in inputs.iter().flat_map(|i| [0.0, 0.001, 0.005].map(|l| (i, l))) {
+            let [l, _] = Rig::<MasterLimiter>::new(RATE).with(&[(5, *input_gain), (3, lookahead)]).run(&[(IN, input)], OUT);
             let most = l[3000..].windows(4).flat_map(|w| {
                 let &[a, b, c, d] = w.first_chunk().unwrap();
                 [0.0f32, 0.25, 0.5, 0.75].map(|t| (0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (3.0 * b - a - 3.0 * c + d) * t * t * t)).abs())
             });
             let most = most.fold(0.0, f32::max);
-            assert!(most <= ceiling * 1.001 && most > ceiling * 0.5, "{most}");
+            // 0.1 dB is the limit of the spec.
+            assert!(most <= ceiling * 1.0116 && most > ceiling * 0.5, "{most}");
         }
     }
 }

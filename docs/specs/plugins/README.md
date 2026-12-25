@@ -8,6 +8,6 @@
 | SuperSynthの音源モデル | [`dsp/super-synth/super-synth-engine-models-spec.md`](dsp/super-synth/super-synth-engine-models-spec.md) |
 | SuperSynthのグランドピアノ | [`dsp/super-synth/grand-piano-spec.md`](dsp/super-synth/grand-piano-spec.md) |
 
-標準エフェクト(`Gain`、`ChannelStrip`、`Sidechain`、`Reverb`、`StereoDelay`、`Limiter`)は再生エンジンに内蔵し、`builtin:soraoto/…`で識別する。パラメータ、範囲、プリセットは[`engine/crates/effects/`](../../../engine/crates/effects/)の各`descriptor.json`で定める。`import plugin`で同名の外部プラグインを明示した曲では、外部を使う。
+標準エフェクト(`Gain`、`ChannelStrip`、`Sidechain`、`Reverb`、`StereoDelay`、`Limiter`、`Compressor`、`EQ`、`Delay`)は再生エンジンに内蔵し、`builtin:soraoto/…`で識別する。パラメータ、範囲、プリセットは[`engine/crates/effects/`](../../../engine/crates/effects/)の各`descriptor.json`で定める。`import plugin`で同名の外部プラグインを明示した曲では、外部を使う。
 
 設計は[`../../design/README.md`](../../design/README.md)、進捗と検証は[`../../status/README.md`](../../status/README.md)に置く。どちらも、製品仕様と共通のDSL仕様に優先しない。
