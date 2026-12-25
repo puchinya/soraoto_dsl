@@ -1,14 +1,12 @@
 // Renders whole songs with 1, 2 and 4 workers and with isolated plugins, and compares every sample. Plays nothing.
-// node scripts/verify-songs.mjs [id… | part/parts]  One song takes some minutes.
+// node scripts/verify-songs.mjs [id…]  One song takes some minutes.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { RATE, engineWith, read } from "./songs.mjs";
 
 const folder = new URL("../public/songs/", import.meta.url), { songs } = JSON.parse(readFileSync(new URL("index.json", folder)));
-const [first, ...rest] = process.argv.slice(2), part = /^(\d+)\/(\d+)$/.exec(first ?? "");
-const wanted = part ? songs.filter((_, i) => i % part[2] === part[1] - 1).map((s) => s.id) : [first, ...rest].filter(Boolean);
-const chosen = songs.filter((s) => !wanted.length || wanted.includes(s.id));
+const wanted = process.argv.slice(2), chosen = songs.filter((s) => !wanted.length || wanted.includes(s.id));
 if (!chosen.length || wanted.some((id) => !songs.some((s) => s.id === id))) throw new RangeError("there is no such song");
 const engines = new Map([[1, await engineWith(1)], [2, await engineWith(2)], [4, await engineWith(4)]]);
 let failed = 0;

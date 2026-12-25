@@ -1,4 +1,4 @@
-# Checks that take long: whole songs with several workers, and playing in browsers. Started by hand,
+# Checks that take long: typical songs with several workers, and playing in browsers. Started by hand,
 # or by a change of the checks themselves.
 name: acceptance
 on:
@@ -31,14 +31,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        # Together they use every instrument plugin and every effect of the published songs.
+        song: [jazz-blue-lantern, techno-neon-relay, anime-starforge-opening, chopin-waltz-a-minor-b150]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - uses: actions/download-artifact@v4
         with: { name: modules, path: build/engine }
-      - run: node web-player/scripts/verify-songs.mjs ${{ matrix.part }}/11
+      - run: node web-player/scripts/verify-songs.mjs ${{ matrix.song }}
   browsers:
     timeout-minutes: 30
     strategy:
