@@ -1,6 +1,7 @@
-// Compares the built-in effects and the drum machine with the C plugins they were ported from. Plays nothing.
+// Compares the built-in effects and the instruments with the C plugins they were ported from. Plays nothing.
 // Needs the C build in build/wasm. `--sensitivity` prints how much the C output moves when its input and
-// parameters change in the last bit of f32, which is the basis of the limits below. A number selects one sample rate.
+// parameters change in the last bit of f32, which is the basis of the limits below. A number selects one sample rate,
+// a plugin's name that plugin.
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -10,17 +11,29 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const { PluginHarness, normalize, paramDef } = createRequire(import.meta.url)("../../wasm/test/helpers/plugin-harness.cjs");
 const sensitivity = process.argv.includes("--sensitivity");
 const RATES = [44100, 48000, 96000].filter((r, _, all) => !all.some((x) => process.argv.includes(String(x))) || process.argv.includes(String(r)));
+const names = process.argv.slice(2).filter((x) => /[a-z]/.test(x) && !x.startsWith("-")), wanted = (name) => !names.length || names.includes(name);
 const SECONDS = 9, FRAMES = 128;
 
-/** Drums for a song of SECONDS seconds as [seconds, key, velocity]; no two at once and none halfway between two samples. Key 37, the rim, is left out:
- *  an integer division in C stops its two tones. The roll of cymbals needs more than the 48 voices. */
+/** A note as the engine takes it. No two events come at once and none halfway between two samples. */
+const note = (at, length, pitch, velocity, expressions = []) => [at + 0.0001, length, pitch, velocity, 0xffff, 0, expressions];
+/** Key 37, the rim, is left out: an integer division in C stops its two tones. The roll of cymbals needs more than the 48 voices. */
 const drums = {
-  beat: Array.from({ length: 128 }, (_, k) => [k * 0.0625 + (k % 3) * 0.002 + 0.0001, [36, 42, 38, 46, 45, 51, 39, 49, 41, 43, 47, 48, 50, 44][(k * 5) % 14], 0.35 + ((k * 5) % 13) * 0.05]),
-  roll: Array.from({ length: 160 }, (_, k) => [k * 0.022, [49, 51, 57, 59][k % 4], 0.4]),
+  beat: Array.from({ length: 128 }, (_, k) => note(k * 0.0625 + (k % 3) * 0.002, 0.05, [36, 42, 38, 46, 45, 51, 39, 49, 41, 43, 47, 48, 50, 44][(k * 5) % 14], 0.35 + ((k * 5) % 13) * 0.05)),
+  roll: Array.from({ length: 160 }, (_, k) => note(k * 0.022, 0.05, [49, 51, 57, 59][k % 4], 0.4)),
+};
+/** For the synthesizer. In `legato` a phrase ends only after its last note has faded: C has no attack for a note that begins before. */
+const phrases = {
+  chords: [
+    ...[36, 52, 59, 64].map((p, k) => note(k * 0.003, 0.5, p, 0.5 + k * 0.1, [[0.1, 1, 0.5], [0.15, 4, 0.6], [0.2, 2, 0.7], [0.25, 3, 0.9], [0.3, 5, -0.5]])),
+    ...Array.from({ length: 12 }, (_, k) => note(0.7 + k * 0.06, 0.05 + (k % 3) * 0.08, 40 + ((k * 7) % 48), 0.3 + (k % 4) * 0.2)),
+  ],
+  legato: [0, 1.4].flatMap((at) => [45, 57, 52, 40].map((p, k) => note(at + k * 0.11, k === 3 ? 0.2 : 0.17, p, 0.6 + k * 0.1, k === 1 ? [[0.03, 1, 2]] : []))),
+  crowd: Array.from({ length: 60 }, (_, k) => note(k * 0.031, 0.4, 36 + ((k * 11) % 50), 0.4 + (k % 5) * 0.1)),
 };
 /**
  * Largest accepted difference in dB: its RMS relative to the C output, and its peak. While a parameter moves, a delay
  * may change its length one sample earlier or later, so there the C plugin's own sensitivity plus 6 dB counts if it is larger.
+ * The same goes for the synthesizer, which may change to a wavetable with fewer partials one sample earlier or later.
  */
 const LIMIT = { rms: -120, peak: -100 };
 
@@ -45,15 +58,15 @@ const cases = [
 ];
 
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`../../build/engine/${name}.wasm`, import.meta.url)));
-const [engine, relay, tone, drum] = ["engine-wasm", "relay", "tone", "drum-machine"].map(module);
+const [engine, relay, tone, drum, synth] = ["engine-wasm", "relay", "tone", "drum-machine", "super-synth-reference"].map(module);
 
-const automate = (ramps = {}) => Object.fromEntries(Object.entries(ramps).map(([path, [from, to]]) => [path, { curves: [[[0, from, 1], [SECONDS, to, 0]]] }]));
+const automate = (ramps = {}, seconds = SECONDS) => Object.fromEntries(Object.entries(ramps).map(([path, [from, to]]) => [path, { curves: [[[0, from, 1], [seconds, to, 0]]] }]));
 
-/** The drum machine alone on a track at unity gain. */
-function drumSong(notes, { params, preset, ramps }) {
-  const tracks = [{ id: "drums", instrument: 0, channel: 0, notes: notes.map(([at, key, velocity]) => [at, 0.05, key, velocity, 0xffff, 0, []]) }];
-  const plan = { tempo: [[0, null, 60, 60, 0]], length: SECONDS, master: 1, plugins: [{ automation: automate(ramps) }], channels: [{ id: "drums", source: 0 }, { id: "master" }], edges: [{ id: "a", from: 0, to: 1 }], tracks };
-  return { plan, plugins: [{ module: drum, memory: "shared", params, preset }] };
+/** An instrument alone on a track at unity gain. */
+function solo(module, { notes, params, preset, ramps, seconds = SECONDS }) {
+  const tracks = [{ id: "solo", instrument: 0, channel: 0, notes }];
+  const plan = { tempo: [[0, null, 60, 60, 0]], length: seconds, master: 1, plugins: [{ automation: automate(ramps, seconds) }], channels: [{ id: "solo", source: 0 }, { id: "master" }], edges: [{ id: "a", from: 0, to: 1 }], tracks };
+  return { plan, plugins: [{ module, memory: "shared", params, preset }] };
 }
 
 /** The C limiter counts the delay of its true peak detector, 8 samples, as lookahead; the engine adds it, as spec §65.5 says. */
@@ -64,6 +77,23 @@ const drumCases = [
   ["beat", { params: { kit: 2, tone: 1, punch: 0, room: 1, humanize: 1, output_gain: 1 } }],
   ["roll", {}],
   ["beat", { ramps: { tone: [0, 1], punch: [1, 0], room: [0, 1], humanize: [0, 1], output_gain: [0.1, 0.9] } }],
+];
+
+const legato = ["acid_bass", "mono_lead", "synth_bass", "vintage_lead"];
+const synthPresets = Object.keys(JSON.parse(readFileSync(new URL("../../wasm/plugins/dsp/super-synth/rust/descriptor.json", import.meta.url)))["x-net.daradara.soraotodsl-browser"].presets);
+const synthCases = [
+  // C cannot represent the 5.1 Hz of soft_lead.
+  ...synthPresets.map((preset) => [legato.includes(preset) ? "legato" : "chords", { preset, params: preset === "soft_lead" ? { lfo1_rate: 5 } : {} }]),
+  ["crowd", {}],
+  ["crowd", { params: { polyphony_limit: 5, dynamic_voice_limit: 0, oversample: 0, portamento: 0.05, unison_voices: 1 } }],
+  ["crowd", { params: { unison_voices: 8, oversample: 2, adaptive_quality: 1, cpu_budget: 0.8, saturation: 0.8 } }],
+  ["legato", { params: { voice_mode: 2, note_priority: 1, portamento: 0.1, amp_release: 0.1 } }],
+  ["legato", { params: { voice_mode: 2, note_priority: 2, sustain_pedal: 0, amp_release: 0.1, stereo_filter: 0, filter_mode: 1 } }],
+  ["chords", { params: { fm_source: 1, fm_amount: 0.8, ring_mix: 0.4, phase_distortion: 0.6, filter_mode: 2, osc_a_warp: 0.7 } }],
+  ["chords", { params: { fm_source: 2, fm_amount: 0.8, hard_sync: 0.7, sync_ratio: 3.3, osc_b_level: 1, osc_b_warp: 0.5, osc_a_position: 0.25, pulse_width: 0.2 } }],
+  ["chords", { params: { mod1_source: 1, mod1_destination: 0, mod1_amount: 0.3, mod2_source: 8, mod2_destination: 1, mod2_amount: -0.4, mod3_source: 2, mod3_destination: 7, mod3_amount: 0.6, mod4_source: 9, mod4_destination: 8, mod4_amount: 1 } }],
+  ["chords", { params: { mod1_source: 3, mod1_destination: 2, mod1_amount: 0.5, mod2_source: 6, mod2_destination: 3, mod2_amount: 0.5, mod3_source: 7, mod3_destination: 6, mod3_amount: 0.6, noise_level: 0.6, noise_color: 0.7, master_gain: 1, voice_gain: 1 } }],
+  ["chords", { ramps: { filter_cutoff: [400, 9000], osc_a_position: [0, 1], unison_detune: [0, 40], pan: [-1, 1], amp_attack: [0.001, 0.2], chorus_depth: [0, 1], master_gain: [0.05, 0.3] } }],
 ];
 
 /** Chords, a run and a pause, different on both sides. One beat is one second. */
@@ -109,30 +139,46 @@ async function renderSong(rate, { plan, plugins }) {
   return { out, faults };
 }
 
+/** The C version turns a logarithmic parameter into its value with a cubic that is up to 0.6% low. Returns the normalized
+ *  value with which it gets the exact one. */
+function normalizedForC(definition, value) {
+  const n = normalize(definition, value);
+  if (definition.scale?.kind !== "log") return n;
+  const octaves = Math.log2(definition.max / definition.min), x = n * octaves, whole = Math.floor(x), wanted = 2 ** (x - whole);
+  let f = x - whole;
+  for (let i = 0; i < 6; i++) f -= (1 + f * (0.69314718 + f * (0.24022651 + f * 0.05550411)) - wanted) / (0.69314718 + f * (0.48045302 + f * 0.16651233));
+  // The cubic jumps from 1.99 to 2 at every octave.
+  return Math.min(1, (whole + (wanted > 1.995 ? 1 : Math.min(f, 0.999999))) / octaves);
+}
+
 /** The same input, notes and parameter points through the C plugin. A `jitter` other than 0 moves everything by one
- *  unit in the last place, in directions that depend on it. */
-function reference(rate, plugin, { preset, params = {}, ramps = {}, notes = [] }, input, key, jitter = 0) {
+ *  unit in the last place, in directions that depend on it. Only the interval of oscillator B stays: just below 0 it is 0.5% flat in C. */
+function reference(rate, plugin, { preset, params = {}, ramps = {}, notes = [], seconds = SECONDS }, input, key, jitter = 0) {
   const h = new PluginHarness(root, `plugins/${plugin}/plugin.wasm`, { sampleRate: rate });
   let seed = jitter;
   const flip = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed >>> 31 ? 1 : -1; };
   const ulp = (x) => (jitter ? Math.min(1, x * (1 + flip() * 2 ** -23)) : x);
+  const values = preset ? h.descriptor["x-net.daradara.soraotodsl-browser"].presets[preset] : {};
   if (preset) h.applyPreset(preset);
-  const set = (path, value) => { const d = paramDef(h.descriptor, path); h.process(0, { params: [{ id: d.id, normalized: ulp(normalize(d, value)), offset: 0 }] }); };
-  if (jitter) for (const d of h.descriptor.parameters) set(d.path, preset ? h.descriptor["x-net.daradara.soraotodsl-browser"].presets[preset][d.path] ?? d.default : d.default);
+  const set = (path, value) => { const d = paramDef(h.descriptor, path); h.process(0, { params: [{ id: d.id, normalized: path === "osc_b_semitones" ? normalize(d, value) : ulp(normalizedForC(d, value)), offset: 0 }] }); };
+  for (const d of h.descriptor.parameters) if (jitter || d.scale?.kind === "log") set(d.path, values[d.path] ?? d.default);
   for (const [path, value] of Object.entries(params)) set(path, value);
   const silence = new Float32Array(FRAMES), frames = input[0].length, latency = h.e.soraoto_plugin_latency_samples();
   const out = [new Float32Array(frames + FRAMES * 8), new Float32Array(frames + FRAMES * 8)];
+  const all = notes.flatMap(([start, length, pitch, velocity, , , expressions], i) => [
+    { kind: 1, pitch, velocity, time: start }, ...expressions.map(([offset, expressionId, value]) => ({ kind: 3, expressionId, value, time: start + offset })), { kind: 2, pitch, time: start + length },
+  ].map((e) => ({ ...e, noteId: i + 1, frame: Math.round(e.time * rate) }))).sort((a, b) => a.frame - b.frame);
   const block = (x, at) => x.map((c) => { const b = at < frames ? c.slice(at, at + FRAMES) : silence; return jitter ? b.map((v) => v * (1 + flip() * 2 ** -23)) : b; });
   for (let at = 0; at < frames + latency; at += FRAMES) {
     // The engine sends the first and last value of every 32 samples.
     const points = [];
     for (let offset = 0; offset < FRAMES; offset += 32) for (const o of [offset, offset + 31]) for (const [path, [from, to]] of Object.entries(ramps)) {
-      const d = paramDef(h.descriptor, path), x = Math.min(1, (at + o) / (SECONDS * rate));
-      points.push({ id: d.id, normalized: ulp(normalize(d, from + (to - from) * x)), offset: o });
+      const d = paramDef(h.descriptor, path), x = Math.min(1, (at + o) / (seconds * rate));
+      points.push({ id: d.id, normalized: ulp(normalizedForC(d, from + (to - from) * x)), offset: o });
     }
     const inputs = [block(input, at)];
     if (h.inBuses.length > 1) inputs.push(key ? block(key, at) : [silence, silence]);
-    const events = notes.map(([s, pitch, velocity], i) => ({ kind: 1, noteId: i + 1, pitch, velocity, offset: Math.round(s * rate) - at })).filter((e) => e.offset >= 0 && e.offset < FRAMES);
+    const events = all.filter((e) => e.frame >= at && e.frame < at + FRAMES).map((e) => ({ ...e, offset: e.frame - at }));
     const [o] = h.process(FRAMES, { inputs, params: points, events });
     o.forEach((c, i) => out[i].set(c, at));
   }
@@ -161,7 +207,7 @@ function report(name, options, rate, made, c, own) {
   const ok = !made || (rms <= Math.max(LIMIT.rms, own.rms + 6) && peak <= Math.max(LIMIT.peak, own.peak + 6) && !made.faults);
   if (!ok) failed++;
   const what = options.preset ?? (options.ramps ? "moving" : options.params ? "set" : "default");
-  console.log(`${sensitivity ? "    " : ok ? "PASS" : "FAIL"} ${name} ${what}, ${rate} Hz (${rms.toFixed(1)} dB, peak ${peak.toFixed(1)} dB)`);
+  console.log(`${sensitivity ? "    " : ok ? "PASS" : "FAIL"} ${name} ${what}, ${rate} Hz (${rms.toFixed(1)} dB, peak ${peak.toFixed(1)} dB${made && own.rms > -240 ? `; C itself ${own.rms.toFixed(1)} dB, peak ${own.peak.toFixed(1)} dB` : ""})`);
 }
 
 if (!existsSync(`${root}build/wasm/plugins/effects/reverb/plugin.wasm`)) throw new Error("no C plugins: cmake --build build/wasm");
@@ -169,7 +215,7 @@ let failed = 0;
 // What the UI shows and what songs store is unchanged, except for Gain and Limiter, which now follow spec §65.
 // The engine needs more WebAssembly features than C did.
 const { builtins } = await createEngine({ engine, relay });
-for (const effect of ["channel-strip", "sidechain", "reverb", "stereo-delay"]) {
+for (const effect of ["channel-strip", "sidechain", "reverb", "stereo-delay"].filter(wanted)) {
   const name = `builtin:soraoto/${effect}`, descriptor = builtins.get(name);
   const h = new PluginHarness(root, `plugins/effects/${effect}/plugin.wasm`), same = (d) => JSON.stringify({ ...d, required_wasm_features: 0 }, (_, v) => (typeof v === "bigint" ? Number(v) : v));
   const ok = same(descriptor) === same(h.descriptor);
@@ -184,18 +230,22 @@ for (const rate of RATES) {
     if (!inputs.has(id)) inputs.set(id, (await render(rate, null, { drive, sidechain })).out);
     return inputs.get(id);
   };
-  for (const [effect, options] of cases) {
+  for (const [effect, options] of cases.filter(([effect]) => wanted(effect))) {
     const main = await input(options.drive ?? 0, false), key = options.sidechain ? await input(0, true) : null;
     const plugin = `effects/${effect}`, c = reference(rate, plugin, options, main, key);
     const own = sensitivity || options.ramps ? ownSensitivity(c, rate, plugin, options, main, key) : { rms: -Infinity, peak: -Infinity };
     const made = sensitivity ? null : await render(rate, effect, ported(effect, options, c.latency, rate));
     report(effect, options, rate, made, c, own);
   }
-  for (const [name, settings] of drumCases) {
-    const options = { ...settings, notes: drums[name] }, silence = [0, 1].map(() => new Float32Array(Math.ceil((SECONDS * rate) / FRAMES) * FRAMES));
-    const c = reference(rate, "dsp/drum-machine", options, silence);
-    const own = sensitivity || options.ramps ? ownSensitivity(c, rate, "dsp/drum-machine", options, silence, null) : { rms: -Infinity, peak: -Infinity };
-    report(`drum-machine ${name}`, options, rate, sensitivity ? null : await renderSong(rate, drumSong(drums[name], options)), c, own);
-  }
+  const instrument = async (plugin, module, name, options) => {
+    const silence = [0, 1].map(() => new Float32Array(Math.ceil(((options.seconds ?? SECONDS) * rate) / FRAMES) * FRAMES));
+    const c = reference(rate, `dsp/${plugin}`, options, silence);
+    const made = sensitivity ? null : await renderSong(rate, solo(module, options)), off = made && difference(made.out, c);
+    const lenient = sensitivity || options.ramps || (plugin === "super-synth" && (off.rms > LIMIT.rms || off.peak > LIMIT.peak));
+    report(`${plugin} ${name}`, options, rate, made, c, lenient ? ownSensitivity(c, rate, `dsp/${plugin}`, options, silence, null) : { rms: -Infinity, peak: -Infinity });
+  };
+  for (const [name, options] of wanted("drum-machine") ? drumCases : []) await instrument("drum-machine", drum, name, { ...options, notes: drums[name] });
+  for (const [name, options] of wanted("super-synth") ? synthCases : []) await instrument("super-synth", synth, name, { ...options, notes: phrases[name], seconds: 2.2 });
 }
-process.exit(failed ? 1 : 0);
+// Not process.exit(): Node 26 can then wait forever for a background compilation that waits for this thread.
+process.exitCode = failed ? 1 : 0;

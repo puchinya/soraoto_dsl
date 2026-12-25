@@ -75,6 +75,16 @@ pub fn powf(x: f32, e: f32) -> f32 {
     }
 }
 
+/// Parabolic approximation of `sin(2 pi p)`, error up to 0.0011, exact at the zeros and peaks. For LFOs and synthetic
+/// partials. The product of turns and a frequency needs no wrapping before.
+#[inline(always)]
+pub fn sine_turns_x4(p: F32x4) -> F32x4 {
+    let one = F32x4::splat(1.0);
+    let x = (p - p.floor()) * F32x4::splat(2.0) - one;
+    let y = F32x4::splat(4.0) * x * (one - x.abs());
+    -(F32x4::splat(0.225) * (y * y.abs() - y) + y)
+}
+
 /// 2^x by a cubic, relative error up to 0.6%, exact at integers. The effects are tuned with it.
 #[inline]
 pub fn exp2_cubic(x: f32) -> f32 {

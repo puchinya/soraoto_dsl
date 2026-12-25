@@ -1,5 +1,5 @@
 //! `F32x4`: `v128` on wasm32, a plain array elsewhere.
-use core::ops::{Add, Mul, Neg, Sub};
+use core::ops::{Add, Div, Mul, Neg, Sub};
 
 #[cfg(target_arch = "wasm32")]
 mod imp {
@@ -46,6 +46,10 @@ mod imp {
             Self(f32x4_mul(self.0, o.0))
         }
         #[inline(always)]
+        pub(super) fn div(self, o: Self) -> Self {
+            Self(f32x4_div(self.0, o.0))
+        }
+        #[inline(always)]
         pub fn abs(self) -> Self {
             Self(f32x4_abs(self.0))
         }
@@ -82,6 +86,24 @@ mod imp {
         #[inline(always)]
         pub fn exp2_integral(self) -> Self {
             Self(i32x4_shl(i32x4_add(i32x4_trunc_sat_f32x4(self.0), i32x4_splat(127)), 23))
+        }
+        /// `ceil(log2(self))` for positive normal lanes.
+        #[inline(always)]
+        pub fn ceil_log2(self) -> Self {
+            Self(f32x4_convert_i32x4(i32x4_sub(i32x4_shr(i32x4_add(self.0, i32x4_splat(0x7f_ffff)), 23), i32x4_splat(127))))
+        }
+        /// The lanes as indices. Negative ones become 0.
+        #[inline(always)]
+        pub fn to_indices(self) -> [usize; 4] {
+            let i = u32x4_trunc_sat_f32x4(self.0);
+            [u32x4_extract_lane::<0>(i), u32x4_extract_lane::<1>(i), u32x4_extract_lane::<2>(i), u32x4_extract_lane::<3>(i)].map(|i| i as usize)
+        }
+        /// Rows to columns.
+        #[inline(always)]
+        pub fn transpose([a, b, c, d]: [Self; 4]) -> [Self; 4] {
+            let (ab, cd) = (i32x4_shuffle::<0, 4, 1, 5>(a.0, b.0), i32x4_shuffle::<0, 4, 1, 5>(c.0, d.0));
+            let (ef, gh) = (i32x4_shuffle::<2, 6, 3, 7>(a.0, b.0), i32x4_shuffle::<2, 6, 3, 7>(c.0, d.0));
+            [i64x2_shuffle::<0, 2>(ab, cd), i64x2_shuffle::<1, 3>(ab, cd), i64x2_shuffle::<0, 2>(ef, gh), i64x2_shuffle::<1, 3>(ef, gh)].map(Self)
         }
         #[inline(always)]
         pub fn is_zero(self) -> bool {
@@ -123,6 +145,9 @@ mod imp {
         pub(super) fn mul(self, o: Self) -> Self {
             self.zip(o, |a, b| a * b)
         }
+        pub(super) fn div(self, o: Self) -> Self {
+            self.zip(o, |a, b| a / b)
+        }
         pub fn abs(self) -> Self {
             Self(self.0.map(|v| f32::from_bits(v.to_bits() & 0x7fff_ffff)))
         }
@@ -146,6 +171,15 @@ mod imp {
         }
         pub fn exp2_integral(self) -> Self {
             Self(self.0.map(|v| f32::from_bits(((v as i32 + 127) as u32) << 23)))
+        }
+        pub fn ceil_log2(self) -> Self {
+            Self(self.0.map(|v| (((v.to_bits() + 0x7f_ffff) >> 23) as i32 - 127) as f32))
+        }
+        pub fn to_indices(self) -> [usize; 4] {
+            self.0.map(|v| v as usize)
+        }
+        pub fn transpose(rows: [Self; 4]) -> [Self; 4] {
+            core::array::from_fn(|c| Self(rows.map(|r| r.0[c])))
         }
         pub fn is_zero(self) -> bool {
             self.0.iter().all(|v| *v == 0.0)
@@ -194,6 +228,7 @@ macro_rules! op {
 op!(Add, add);
 op!(Sub, sub);
 op!(Mul, mul);
+op!(Div, div);
 
 impl Neg for F32x4 {
     type Output = Self;
@@ -220,4 +255,17 @@ impl F32x4 {
 pub fn is_silent(samples: &[f32]) -> bool {
     let mut chunks = samples.chunks_exact(4);
     chunks.by_ref().all(|c| F32x4::load(c).is_zero()) && chunks.remainder().iter().all(|v| *v == 0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lanes_to_indices_octaves_and_columns() {
+        assert_eq!(F32x4::new([1.0, 1.001, 2.0, 0.4]).ceil_log2().to_array(), [0.0, 1.0, 1.0, -1.0]);
+        assert_eq!(F32x4::new([0.0, 7.9, 1024.0, -1.0]).to_indices(), [0, 7, 1024, 0]);
+        let rows = [0.0, 4.0, 8.0, 12.0].map(|x| F32x4::new([x, x + 1.0, x + 2.0, x + 3.0]));
+        assert_eq!(F32x4::transpose(rows).map(F32x4::to_array)[1], [1.0, 5.0, 9.0, 13.0]);
+    }
 }

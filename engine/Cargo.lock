@@ -253,6 +253,15 @@ name = "soraoto-relay"
 version = "0.1.0"
 
 [[package]]
+name = "soraoto-super-synth"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
 name = "syn"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
