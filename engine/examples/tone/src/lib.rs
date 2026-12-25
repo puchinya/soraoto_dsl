@@ -83,9 +83,13 @@ impl Plugin for Tone {
                 }
                 if !v.held {
                     v.amplitude *= self.decay;
+                    // Decided per sample, so that the sound does not depend on the division into segments.
+                    if v.amplitude < 1e-5 {
+                        v.amplitude = 0.0;
+                    }
                 }
             }
-            if v.amplitude < 1e-5 {
+            if v.amplitude == 0.0 {
                 *v = IDLE;
             }
         }

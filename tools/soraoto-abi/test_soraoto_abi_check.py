@@ -78,7 +78,7 @@ INTERFACE = """plugin interface Tone {
   abi: "1.0"
   id: "soraoto.example.tone"
   name: "Example Tone"
-  version: "1.0.0"
+  version: "0.1.0"
   kind: instrument
   enum Wave { sine soft_square }
   // comment
@@ -235,7 +235,7 @@ class Static(unittest.TestCase):
             ("normalised", INTERFACE.replace("\n", "\r\n")),
             ("normalised", INTERFACE.rstrip("\n")),
             ("executable construct 'track'", INTERFACE.replace("  // comment", "  track Lead {}")),
-            ("version differs", INTERFACE.replace("1.0.0", "1.0.1")),
+            ("version differs", INTERFACE.replace("0.1.0", "0.1.1")),
             ("kind differs", INTERFACE.replace("kind: instrument", "kind: effect")),
             ("level: id differs", INTERFACE.replace("id: 1 ", "id: 7 ")),
             ("level: default differs", INTERFACE.replace("0.25", "0.3")),

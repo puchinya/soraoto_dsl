@@ -5,6 +5,7 @@
 use soraoto_plugin_sdk::{abi::abi::*, include_metadata, raw, Audio, Change, Config, Heap, Metadata, Plugin};
 
 include_metadata!();
+soraoto_plugin_sdk::descriptor_section!();
 
 #[used]
 static FAULT: [u8; 16] = *b"SORAOTO-FAULT:00";

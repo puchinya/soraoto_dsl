@@ -4,7 +4,6 @@
  "id": "soraoto.example.echo",
  "vendor": "soraotoDSL",
  "name": "Example Echo",
- "version": "1.0.0",
  "kinds": [
   "effect"
  ],

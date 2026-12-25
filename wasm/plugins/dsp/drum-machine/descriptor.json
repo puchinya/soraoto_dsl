@@ -4,7 +4,7 @@
   "id": "soraoto.drum-machine",
   "vendor": "soraotoDSL",
   "name": "Soraoto Drum Machine",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "categories": [],
   "tags": [],
   "homepage": null,
@@ -379,7 +379,7 @@
             "soraoto.engine": "soraoto.drum-machine",
             "soraoto.polyphony": "48",
             "soraoto.cpu_class": "low",
-            "soraoto.preset_version": "1.0.0"
+            "soraoto.preset_version": "0.1.0"
           }
         },
         {
@@ -398,7 +398,7 @@
             "soraoto.engine": "soraoto.drum-machine",
             "soraoto.polyphony": "48",
             "soraoto.cpu_class": "low",
-            "soraoto.preset_version": "1.0.0"
+            "soraoto.preset_version": "0.1.0"
           }
         },
         {
@@ -417,7 +417,7 @@
             "soraoto.engine": "soraoto.drum-machine",
             "soraoto.polyphony": "48",
             "soraoto.cpu_class": "low",
-            "soraoto.preset_version": "1.0.0"
+            "soraoto.preset_version": "0.1.0"
           }
         },
         {
@@ -436,7 +436,7 @@
             "soraoto.engine": "soraoto.drum-machine",
             "soraoto.polyphony": "48",
             "soraoto.cpu_class": "low",
-            "soraoto.preset_version": "1.0.0"
+            "soraoto.preset_version": "0.1.0"
           }
         },
         {
@@ -455,7 +455,7 @@
             "soraoto.engine": "soraoto.drum-machine",
             "soraoto.polyphony": "48",
             "soraoto.cpu_class": "low",
-            "soraoto.preset_version": "1.0.0"
+            "soraoto.preset_version": "0.1.0"
           }
         }
       ]

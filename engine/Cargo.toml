@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "examples/*", "gate/host", "gate/plugin"]
+members = ["crates/soraoto-*", "crates/effects/*", "examples/*", "gate/host", "gate/plugin"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0"
 edition = "2021"
 publish = false
 

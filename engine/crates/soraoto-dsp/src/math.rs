@@ -75,6 +75,24 @@ pub fn powf(x: f32, e: f32) -> f32 {
     }
 }
 
+/// 2^x by a cubic, relative error up to 0.6%, exact at integers. The effects are tuned with it.
+#[inline]
+pub fn exp2_cubic(x: f32) -> f32 {
+    let mut n = x as i32;
+    if x < 0.0 && x != n as f32 {
+        n -= 1;
+    }
+    let f = x - n as f32;
+    let y = 1.0 + LN_2 * f + 0.240_226_51 * f * f + 0.055_504_11 * f * f * f;
+    y * f32::from_bits(((n + 127) as u32) << 23)
+}
+
+/// `db_to_gain` with `exp2_cubic`.
+#[inline]
+pub fn db_to_gain_cubic(db: f32) -> f32 {
+    exp2_cubic(db / 6.020_6)
+}
+
 #[inline]
 pub fn db_to_gain(db: f32) -> f32 {
     exp2(db * (core::f32::consts::LOG2_10 / 20.0))
@@ -106,5 +124,7 @@ mod tests {
         assert!((db_to_gain(-6.0) - 0.501_187).abs() < 1e-5);
         assert!((pitch_to_hz(60.0) - 261.625_58).abs() < 1e-3);
         assert_eq!(ln(0.0), -87.0);
+        assert_eq!([-3.0, 0.0, 2.0].map(exp2_cubic), [0.125, 1.0, 4.0]);
+        assert!((-400..400).all(|i| (exp2_cubic(i as f32 * 0.03) / (i as f32 * 0.03).exp2() - 1.0).abs() < 0.006));
     }
 }

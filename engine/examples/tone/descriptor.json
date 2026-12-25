@@ -4,7 +4,6 @@
  "id": "soraoto.example.tone",
  "vendor": "soraotoDSL",
  "name": "Example Tone",
- "version": "1.0.0",
  "kinds": [
   "instrument"
  ],

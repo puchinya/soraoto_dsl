@@ -26,7 +26,17 @@ impl DelayLine {
 
     #[inline(always)]
     pub fn push(&mut self, buffer: &mut [f32], value: f32) {
+        self.write(buffer, value);
+        self.advance();
+    }
+
+    /// `push` in two steps, for several buffers that share one position.
+    #[inline(always)]
+    pub fn write(&self, buffer: &mut [f32], value: f32) {
         buffer[self.write & self.mask] = value;
+    }
+    #[inline(always)]
+    pub fn advance(&mut self) {
         self.write = self.write.wrapping_add(1);
     }
 }
