@@ -100,4 +100,8 @@ cd web-player && npm test
 
 変更はIssueごとに行い、Pull Requestで取り込む。作業の規則は[`AGENTS.md`](AGENTS.md)と[作業手順](docs/agent-workflow/README.md)にある。
 
+## ライセンス
+
+[MIT License](LICENSE)で公開する。
+
 グランドピアノの調整には、Alexander HolmのSalamander Grand Piano V3([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/))を測った数値を使っている。録音そのものは含まない。詳しくは[SuperSynth製品仕様](docs/specs/plugins/dsp/super-synth/super-synth-spec.md#6-実際のピアノに合わせる要件)を参照。
