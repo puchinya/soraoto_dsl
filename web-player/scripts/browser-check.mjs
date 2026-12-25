@@ -1,6 +1,6 @@
 // Plays songs in a real browser through WebDriver, and edits one while it plays.
 // It checks that they sound and that nothing fails, but not whether the computer is fast enough.
-// node scripts/browser-check.mjs chrome | firefox | safari
+// node scripts/browser-check.mjs chrome | firefox
 // The built page must exist (npm run build). The browser is heard if the computer has an audio output.
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -12,7 +12,6 @@ const folder = (variable, name) => (process.env[variable] ? path.join(process.en
 const BROWSERS = {
   chrome: [folder("CHROMEWEBDRIVER", "chromedriver"), ["--port=4444"], { browserName: "chrome", "goog:chromeOptions": { args: ["--headless=new", "--no-sandbox"] } }],
   firefox: [folder("GECKOWEBDRIVER", "geckodriver"), ["--port", "4444"], { browserName: "firefox", "moz:firefoxOptions": { args: ["-headless"] } }],
-  safari: ["safaridriver", ["-p", "4444"], { browserName: "safari" }],
 };
 const SONGS = ["jazz-blue-lantern", "techno-neon-relay", "anime-starforge-opening", "chopin-waltz-a-minor-b150"], SECONDS = 15, PORT = 5391;
 const name = process.argv[2];

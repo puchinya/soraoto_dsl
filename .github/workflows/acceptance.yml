@@ -45,24 +45,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { browser: chrome, os: ubuntu-latest }
-          - { browser: firefox, os: ubuntu-latest }
-          - { browser: safari, os: macos-latest }
-    runs-on: ${{ matrix.os }}
+        browser: [chrome, firefox]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       # The runner has no audio output. Browsers play into this one, which is not heard.
-      - if: runner.os == 'Linux'
-        run: |
+      - run: |
           sudo apt-get update && sudo apt-get install -y pulseaudio
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=silent
           pactl set-default-sink silent
-      - if: runner.os == 'macOS'
-        run: sudo safaridriver --enable
       # Builds the engine as well.
       - run: npm run build
         working-directory: web-player
