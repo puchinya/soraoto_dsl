@@ -1,0 +1,22 @@
+{
+  "edm": {
+    "id": 13735902, "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},
+    "values": {"kit": "edm", "tone": 0.68, "punch": 0.88, "room": 0.025, "humanize": 0.035, "output_gain": 0.28}
+  },
+  "lofi": {
+    "id": 785833910, "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},
+    "values": {"kit": "lofi", "tone": 0.24, "punch": 0.44, "room": 0.08, "humanize": 0.15, "output_gain": 0.3}
+  },
+  "pop": {
+    "id": 165504932, "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},
+    "values": {"kit": "pop", "tone": 0.58, "punch": 0.68, "room": 0.04, "humanize": 0.07, "output_gain": 0.29}
+  },
+  "rock": {
+    "id": 1136515732, "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},
+    "values": {"kit": "rock", "tone": 0.54, "punch": 0.76, "room": 0.07, "humanize": 0.1, "output_gain": 0.31}
+  },
+  "studio": {
+    "id": 2250118190, "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},
+    "values": {"kit": "studio", "tone": 0.5, "punch": 0.58, "room": 0.04, "humanize": 0.08, "output_gain": 0.3}
+  }
+}

@@ -28,6 +28,6 @@ const abi = path.join(root, "tools", "soraoto-abi");
 const native = run("native crate tests", "cargo", ["test", ...crates], engine);
 const built = await run("module build", process.execPath, [path.join(engine, "build.mjs")]);
 const results = [built, native];
-if (built) results.push(...[44100, 48000, 96000].flatMap((rate) => [["channel-strip", "sidechain", "reverb", "stereo-delay", "master-limiter", "drum-machine"], ["super-synth"]].map((names) => run(`${names.length > 1 ? "effects and drums" : names[0]} against C, ${rate} Hz`, process.execPath, [path.join(engine, "host", "compare.mjs"), String(rate), ...names]))),
+if (built) results.push(...[44100, 48000, 96000].flatMap((rate) => [["channel-strip", "sidechain", "reverb", "stereo-delay", "master-limiter", "drum-machine"], ["super-synth", "--part=1/2"], ["super-synth", "--part=2/2"]].map((names) => run(`${names.length > 2 ? "effects and drums" : names.join(" ")} against C, ${rate} Hz`, process.execPath, [path.join(engine, "host", "compare.mjs"), String(rate), ...names]))),
   run("songs through the WebAssembly engine", process.execPath, [path.join(engine, "host", "test.mjs")]), run("ABI check of the plugins", python, [path.join(abi, "soraoto_abi_check.py"), ...modules]), run("ABI checker tests", python, [path.join(abi, "test_soraoto_abi_check.py"), path.join(root, "build", "engine")]));
 process.exitCode = (await Promise.all(results)).every(Boolean) ? 0 : 1;

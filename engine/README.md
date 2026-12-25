@@ -6,7 +6,7 @@
 |---|---|
 | `crates/soraoto-plugin-abi` | Plugin ABI 1.0の構造体とCBORの符号化 |
 | `crates/soraoto-plugin-sdk` | `Plugin` trait、ライフサイクル、制御、パラメータとイベントによる区間分け |
-| `crates/soraoto-plugin-build` | ビルドスクリプトの補助。`descriptor.json`からCBORとRustの表を作る |
+| `crates/soraoto-plugin-build` | ビルドスクリプトの補助。`descriptor.json`と`presets.json`からCBORとRustの表を作る |
 | `crates/soraoto-dsp` | SIMDの数学関数、遅延線、雑音、無音の判定 |
 | `crates/soraoto-physical` | 楽器の物理モデル(撥弦、エレピ、擦弦、フルート、リード、ブラス、声)。SuperSynthが使う |
 | `crates/soraoto-grand-piano` | コンサートグランド。88鍵の弦、響板、ハンマー。SuperSynthが使う |
@@ -73,7 +73,7 @@ await song.dispose();
 | `builtin:soraoto/eq` | 8帯域のEQ。`band1_enabled`、`band1_type`、`band1_frequency`のように指定する |
 | `builtin:soraoto/delay` | チャンネルごとに独立したディレイ |
 
-パラメータとプリセットは、各crateの`descriptor.json`にある。版はcrateの`version`から入るため、書くとビルドエラーになる。エフェクトを足すには、`crates/effects/`にcrateを作り、`soraoto-engine-wasm`の`Cargo.toml`と`builtin.rs`に1行ずつ加える。
+パラメータは各crateの`descriptor.json`、プリセットは隣の`presets.json`にある(ないものは置かない)。版はcrateの`version`から入るため、書くとビルドエラーになる。エフェクトを足すには、`crates/effects/`にcrateを作り、`soraoto-engine-wasm`の`Cargo.toml`と`builtin.rs`に1行ずつ加える。
 
 ## plan
 

@@ -120,8 +120,6 @@
  "remote_representations": [],
  "data_exchange_queues": [],
  "parameter_aliases": [],
- "factory_presets": [],
- "program_lists": [],
  "prefetch_support": "never",
  "max_event_output_per_block": 0,
  "max_host_requests_per_block": 0,
