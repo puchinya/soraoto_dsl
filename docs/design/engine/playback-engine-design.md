@@ -463,6 +463,14 @@ nightlyが要るのはビルドする人だけで、生成したWASMの実行環
 | `no_std`、SIMDの数学関数と畳み込み | `math.rs`の汎用部分を`soraoto-dsp`へ移す |
 | descriptorの生成とセクション付加、ABI適合試験 | §6のモジュール形式に合わせる |
 
+### 7.4 プラグインの版
+
+- プラグインの版はcrateの`version`だけで管理する。ファイル名、Plugin ID、表示名に版を入れない。
+- `soraoto-plugin-build`が`CARGO_PKG_VERSION`をdescriptorの`version`へ入れ、`descriptor.json`には版を書かない。
+  この変更は、最初の製品プラグインを移植する段階3で行う。
+- 移植するときは、最新の動作だけを移す。C版とJS版に残る旧設定の分岐(`filter_quality: legacy`、
+  プラグインホストの旧プリセット処理など)は移さず、段階3〜6の置き換えで消す。
+
 ## 8. 段階
 
 各段階を個別のPRとし、前の段階の合格後に進む。
@@ -560,7 +568,6 @@ Cross-Origin-Embedder-Policy: require-corp
 - `spec/03`(§22〜23)、`04`(§29)、`05`(§59)、`09`(§67): 共有メモリ型のABI 1.0に書き換え
 - `spec/01`(文法)、`06`(§34、§42、§46、§47、§52のMIDI)、`07`(§39.6のペダル)、`09`: 共有音源の追加
 - `spec/06`(§46): 曲に書かれていない加工をしないこと
-- `spec/05`(§59.3): 旧記法`import dsp`の変換規則を削除
 - `spec/03`の`distributable`: 同じ端末内の別Workerでの処理が`false`でも許されることを明確にする。
   現在の文言は§22.2(別スレッドでの並列処理を許可)と読み合わせにくい
 - `docs/specs/plugins/`: 標準エフェクトの内蔵と`builtin:`識別子

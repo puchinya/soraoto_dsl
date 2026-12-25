@@ -1,43 +1,33 @@
-# Web Player Plugin host profile
+# Web PlayerのPluginホストの範囲
 
-Portable Plugin semantics are defined by
-`docs/specs/soraotoDSL/spec/03-plugin-model.md`,
-`04-realtime-abi.md`, `05-plugin-services.md`, and `09-conformance.md`.
+移植可能なPluginの意味は、`docs/specs/soraotoDSL/spec/`の`03-plugin-model.md`、`04-realtime-abi.md`、`05-plugin-services.md`、`09-conformance.md`が定める。
 
-This document only defines the browser host profile.
+この文書は、ブラウザのホストの範囲だけを定める。
 
-## Discovery and metadata
+## 発見とメタデータ
 
-- A hosted Plugin binary must contain exactly one mandatory `soraoto.plugin.v1` custom section.
-- Runtime discovery uses Deterministic-CBOR `PluginDescriptorV1` from that section.
-- `soraoto.interface` is optional portable authoring/inspection metadata. When present, the browser
-  validates the supported interface subset against the runtime descriptor.
-- No external `*.manifest.json` runtime metadata is fetched.
-- Legacy realtime exports (`init`, `process`, `set_parameter`, `note_on`, `note_off`,
-  `note_expression`, etc.) are rejected rather than adapted.
+- Pluginのバイナリは、必須のcustom section `soraoto.plugin.v1`をちょうど1つ含まなければならない。
+- 実行時の発見には、その中のDeterministic CBORの`PluginDescriptorV1`を使う。
+- `soraoto.interface`は、記述と確認のための任意のメタデータである。あれば、対応する範囲を実行時のdescriptorと照合する。
+- 外部の`*.manifest.json`は取得しない。
+- ABIにない形のエクスポート(`init`、`process`、`set_parameter`、`note_on`、`note_off`、`note_expression`など)だけを持つモジュールは、変換せずに拒否する。
 
-## Browser execution profile
+## ブラウザでの実行
 
-Realtime Plugin processing uses AudioWorklet and therefore requires a secure context in deployed
-use. Offline rendering uses the same Plugin ABI with offline processing when an
-`OfflineAudioContext` is available.
+リアルタイムのPluginの処理にはAudioWorkletを使うため、配布先ではsecure contextが必要である。`OfflineAudioContext`が使えるときのオフライン描画は、同じPlugin ABIをオフラインの処理で使う。
 
-The browser host advertises only capabilities it actually implements. Optional portable host
-services that are not wired by the Web Player must not be advertised merely because they exist in
-the portable specification.
+ブラウザのホストは、実際に実装した機能だけを通知する。移植可能な仕様にあるという理由だけで、Web Playerが接続していない任意のサービスを通知してはならない。
 
-## Preset/parameter ordering
+## プリセットとパラメータの順序
 
-When a track selects a factory preset:
+トラックがfactory presetを選んだときは、次の順に行う。
 
-1. resolve the authored preset name to a stable factory-preset ID;
-2. load the factory preset through the Plugin ABI control plane;
-3. apply explicit DSL parameter values after preset loading.
+1. 書かれたプリセット名を、安定したfactory presetのIDへ解決する。
+2. Plugin ABIの制御を通じて、factory presetを読み込む。
+3. DSLに明示したパラメータの値を適用する。
 
-Explicit authored parameter values therefore win over preset defaults.
+したがって、明示した値はプリセットの既定値に優先する。
 
-## Failure behavior
+## 失敗時の動作
 
-A Plugin that fails validation or initialization must not be partially treated as ABI-compatible.
-Standard-instrument fallback behavior, when applicable, is defined in
-`instrument-resolution.md`; it is a Web Player resilience feature, not a Plugin ABI rule.
+検査や初期化に失敗したPluginを、部分的にABI適合として扱ってはならない。標準の楽器の代替の動作は`instrument-resolution.md`が定める。これはWeb Playerの障害対策であり、Plugin ABIの規則ではない。

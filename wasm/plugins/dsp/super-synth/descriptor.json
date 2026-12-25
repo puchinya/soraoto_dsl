@@ -1,9 +1,9 @@
 {
   "abi_major": 1,
   "abi_minor": 0,
-  "id": "net.puchinya.soraotodsl.super-synth-v8",
+  "id": "net.puchinya.soraotodsl.super-synth",
   "vendor": "soraotoDSL",
-  "name": "SuperSynth v9",
+  "name": "SuperSynth",
   "version": "9.0.0",
   "kinds": [
     "instrument"

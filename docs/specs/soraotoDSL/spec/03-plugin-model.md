@@ -1,8 +1,8 @@
-# WASM Plugin Model / Control Plane
+# WASM Pluginのモデル / 制御
 
 **soraotoDSL:** Draft v0.5  
-**Status:** Normative  
-**Root:** `../soraotoDSL.md`
+**状態:** 規範  
+**最上位:** `../soraotoDSL.md`
 
 章番号は全仕様で共有し、`§N.M`参照はファイル境界を越えて有効。
 
@@ -32,17 +32,17 @@ hybrid
 GUI/editor/view embedding は ABI 1.0 の対象外。
 
 GUI を除く音声・イベント・parameter・program・routing 機能は ABI 1.0 で仕様化する。
-Persistent Plugin configuration is represented only by the project DSL and typed parameter values.
+永続的なPluginの設定は、プロジェクトのDSLと、型付きのパラメータの値だけで表す。
 
-## 22.1 Plugin binary / package
+## 22.1 Pluginのバイナリ / パッケージ
 
-Code-only Plugin:
+コードだけのPlugin:
 
 ```text
 foo.wasm
 ```
 
-Resource-bearing Plugin:
+資源を持つPlugin:
 
 ```text
 Foo.soraotoplug
@@ -56,13 +56,13 @@ Foo.soraotoplug
 /plugin.wasm
 ```
 
-resource root:
+資源の最上位:
 
 ```text
 /resources/
 ```
 
-package constraints:
+パッケージの制約:
 
 ```text
 UTF-8 path
@@ -107,7 +107,7 @@ package_digest =
 directory entry 自体は digest 対象外。
 ZIP timestamp/compression method/order は identity に影響しない。
 
-### Multi-Plugin distribution bundle
+### 複数のPluginの配布用bundle
 
 VST3 Factory / Module Info 相当の **配布単位**は `.soraotobundle` とする。
 Realtime instance ABI は変えず、各 Plugin は引き続き1 Core Wasm instanceである。
@@ -118,7 +118,7 @@ Suite.soraotobundle
 
 `.soraotobundle` は ZIP container。
 
-required:
+必須:
 
 ```text
 /bundle.cbor
@@ -163,7 +163,7 @@ PluginBundleEntryV1 {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 bundle id:
@@ -218,8 +218,7 @@ compatible_plugin_ids == descriptor.compatible_plugin_ids
 
 不一致は bundle validation error。
 
-The duplicated discovery fields let a Host enumerate classes/capabilities and replacement relationships from `bundle.cbor` without instantiating Plugin code。
-The nested `.soraotoplug` descriptor remains authoritative and is cross-checked before use。
+発見用の項目を重複して持つため、Hostは、Pluginのコードを実体化せずに、`bundle.cbor`からクラス、機能、置き換えの関係を列挙できる。入れ子の`.soraotoplug`のdescriptorが正であり、使う前に照合する。
 
 import:
 
@@ -231,7 +230,7 @@ from "./Suite.soraotobundle#net.vendor.super-synth"
 fragment は exact `plugin_id`。
 fragment が無い bundle import は、plugins が exactly 1 entry の場合のみ許可。
 
-bundle digest:
+bundleのdigest:
 
 ```text
 manifest =
@@ -255,11 +254,11 @@ ZIP timestamp/compression/order は bundle identity に影響しない。
 `.soraotobundle` は distribution/discovery convenienceであり、
 Plugin間で自由に書き合う共有状態のABIを提供しない。memoryの扱いは §22.2.1。
 
-## 22.2 Runtime architecture
+## 22.2 実行時の構造
 
-soraoto Plugin ABI 1.0 deliberately uses a **single logical Plugin instance** rather than the VST pattern of a mandatory processor plus edit-controller pair。
+soraoto Plugin ABI 1.0は、VSTのように処理部と編集用コントローラーの組を必須とせず、意図的に**論理的なPluginの実体を1つ**だけ使う。
 
-Because custom GUI is out of scope:
+独自のGUIは対象外なので:
 
 ```text
 parameter metadata / formatting / programs / units / MIDI mapping
@@ -275,8 +274,7 @@ persistent control/DSP synchronization
     -> one Plugin state model
 ```
 
-Therefore a VST-style private `IConnectionPoint` / `IMessage` channel between processor and edit controller has no separate soraoto ABI equivalent: there is no second in-plugin component to message。
-The non-GUI behavior those messages commonly coordinate is expressed directly by the control plane, state model, HostRequest, and Data Exchange。
+したがって、処理部と編集用コントローラーの間の、VST式の非公開の`IConnectionPoint` / `IMessage`の経路にあたるABIはない。メッセージを送る相手となる、Plugin内の第2の部品がないためである。そのメッセージが通常調整する、GUI以外の動作は、制御、設定のモデル、HostRequest、Data Exchangeで直接表す。
 
 ```text
 1 PluginNode
@@ -292,7 +290,7 @@ module 自身は可変状態を持たない。したがって、1つの module �
 Graph scheduler は異なる `inst` を別 thread で並列処理できる。
 同じ `inst` を処理する thread は call ごとに変わってよい。
 
-### 22.2.1 Memory mode
+### 22.2.1 メモリの方式
 
 Host は `inst` ごとに memory mode を選ぶ。Plugin binary と ABI は両 mode で同一であり、
 Plugin は mode を知る必要がない。
@@ -315,7 +313,7 @@ isolated:
 mode は Host の信頼判断であり、Project DSL からは指定できない。
 両 mode の出力 PCM は bit-identical でなければならない。
 
-## 22.3 WebAssembly profile
+## 22.3 WebAssemblyの範囲
 
 WASM Plugin ABI 1.0 は **WebAssembly Core Module** を使用する。
 
@@ -341,7 +339,7 @@ memory64
 GC references as ABI values
 ```
 
-ABI 1.0 Core Wasm profile:
+ABI 1.0のCore Wasmの範囲:
 
 ```text
 base WebAssembly MVP numeric/control/memory instructions
@@ -352,7 +350,7 @@ base WebAssembly MVP numeric/control/memory instructions
 + threads (shared memory and atomics)
 ```
 
-`required_wasm_features` standard values:
+`required_wasm_features`の標準の値:
 
 ```text
 simd128
@@ -383,15 +381,15 @@ Host が required feature を提供できない場合は load error。
 
 未列挙 Core Wasm proposal feature を Plugin が使用した場合 ABI validation error。
 
-## 22.4 ABI version number
+## 22.4 ABIの版番号
 
-required export:
+必須のexport:
 
 ```text
 soraoto_plugin_abi_version() -> i32
 ```
 
-bit layout:
+ビットの配置:
 
 ```text
 bits 31..16 = major
@@ -408,7 +406,7 @@ Host と Plugin の major は一致必須。
 
 Plugin minor <= Host supported minor なら load 可能。
 
-Core Wasm function ABI scalar convention:
+Core Wasmの関数のABIのスカラーの規約:
 
 ```text
 pointer:
@@ -433,15 +431,11 @@ Realtime ABI の拡張規則は §59.2 に従う。
 
 ---
 
----
+# 23. PluginモジュールのABI
 
----
+## 23.1 モジュールのimport / export
 
-# 23. Plugin module ABI
-
-## 23.1 Module imports / exports
-
-### 23.1.1 Module environment
+### 23.1.1 モジュールの環境
 
 ```text
 env.memory
@@ -479,7 +473,7 @@ Host の義務:
 `dylink.0` の `mem_size` のうち初期化データを持たない部分は、linker の初期化 flag 4 bytes と
 alignment padding だけを許可する(`.bss` の禁止)。
 
-### 23.1.2 Required exports
+### 23.1.2 必須のexport
 
 ```text
 soraoto_plugin_abi_version() -> i32
@@ -526,7 +520,7 @@ soraoto_plugin_tail_samples(inst: i32) -> i64
 
 Plugin は memory を export しない。上記以外の export は Host が無視する。
 
-### 23.1.3 Instance block
+### 23.1.3 実体の領域
 
 `soraoto_plugin_layout` は、`PluginConfigV1`(§28.3)で動く instance に必要な領域を返す。
 
@@ -558,7 +552,7 @@ Host は instance を作り直す。
 
 memory allocator を ABI に置かない。Plugin は memory を確保も解放もせず、必要量を layout で宣言する。
 
-### 23.1.4 Writable ranges
+### 23.1.4 書き込める範囲
 
 各 call 中に Plugin が書いてよい範囲:
 
@@ -570,7 +564,7 @@ current thread の stack
 
 ---
 
-## 23.2 Allowed Host imports
+## 23.2 許可されたHostのimport
 
 Plugin が import できる namespace は:
 
@@ -688,7 +682,7 @@ Plugin は必要なものだけ import してよい。
 
 上記以外の import が存在する module は load error。
 
-Host import numeric semantics:
+Hostのimportの数値の意味:
 
 ```text
 log level:
@@ -736,8 +730,7 @@ process
 stop_processing
 ```
 
-
-## 23.3 Status codes
+## 23.3 状態コード
 
 ```text
  0  SORAOTO_OK
@@ -755,11 +748,11 @@ stop_processing
 
 Trap は status code ではなく Plugin fault。
 
-## 23.4 Control opcodes
+## 23.4 制御のopcode
 
 `soraoto_plugin_control` request/response payload は §61 の Deterministic CBOR wire schema に従う。
 
-call contract:
+呼び出しの規約:
 
 ```text
 request:
@@ -788,7 +781,7 @@ query opcode normal:
     response_ptr != 0
 ```
 
-Query return:
+問い合わせの戻り値:
 
 ```text
 r < 0:
@@ -840,7 +833,7 @@ CBOR response size が `2,147,483,647` bytes を超える query は `SORAOTO_E_O
 35  PARSE_NOTE_EXPRESSION_TEXT
 ```
 
-Query opcode:
+問い合わせのopcode:
 
 ```text
 GET_DESCRIPTOR
@@ -863,7 +856,7 @@ PARSE_NOTE_EXPRESSION_TEXT
 Query で `response_ptr = 0 && response_capacity = 0` の場合、副作用を起こさず必要 byte 数を正の戻り値で返す。
 本呼び出しでは書き込んだ byte 数を返す。
 
-Mutation opcode:
+変更のopcode:
 
 ```text
 CONFIGURE
@@ -879,15 +872,15 @@ END_MIDI_LEARN
 
 成功は `0`、失敗は負の status code。
 
-### Control opcode call-state matrix
+### 制御のopcodeと呼び出せる状態の一覧
 
-All calls require:
+すべての呼び出しに、次が必要である。
 
 ```text
 not Processing
 ```
 
-unless a stricter state is listed。
+ただし、より厳しい状態を挙げている場合はそれに従う。
 
 ```text
 GET_DESCRIPTOR
@@ -938,32 +931,31 @@ END_MIDI_LEARN:
     Active
 ```
 
-Calling an opcode in another state returns:
+別の状態でopcodeを呼ぶと、次を返す。
 
 ```text
 SORAOTO_E_BAD_STATE
 ```
 
-Mutation opcodes in `Active` state must be called only when the Plugin is not Processing。
-If a mutation changes descriptor/layout/context requirements, the Host follows its documented refresh/reconfigure sequence before restarting Processing。
+`Active`状態での変更のopcodeは、PluginがProcessingでないときだけ呼ばなければならない。変更によって、descriptor、配置、文脈の要件が変わったときは、Hostは、Processingを再開する前に、定められた更新と再設定の順序に従う。
 
 ### GET_DESCRIPTOR
 
-request `null`、response `PluginDescriptorV1`。
+要求 `null`、応答 `PluginDescriptorV1`。
 
 ### CONFIGURE
 
-request `PluginConfigV1`、response `null`。
+要求 `PluginConfigV1`、応答 `null`。
 
 ### GET_ACTIVE_CONFIG
 
-request `null`、response `PluginConfigV1`。
+要求 `null`、応答 `PluginConfigV1`。
 
 ### GET_PARAMETER_SNAPSHOT
 
-request `null`。
+要求 `null`。
 
-response:
+応答:
 
 ```text
 ParameterSnapshotV1 {
@@ -986,15 +978,13 @@ ParameterSnapshotEntryV1 {
 }
 ```
 
-All writable parameters are included exactly once per `(unit_id, parameter_id)` pair.
-Plugin-global parameters use `unit_id = null`; unit-scoped parameters include their unit ID.
-`read_only` meter parameters are excluded.
+書き込めるすべてのパラメータを、`(unit_id, parameter_id)`の組ごとにちょうど1回含める。Plugin全体のパラメータは`unit_id = null`とし、unitのパラメータはそのunit IDを含める。`read_only`のメーターのパラメータは除く。
 
 ### SET_PARAMETER_VALUES
 
-Static/control-plane parameter assignment。
+静的な、制御によるパラメータの代入。
 
-request:
+要求:
 
 ```text
 ParameterValueUpdateV1 {
@@ -1002,7 +992,7 @@ ParameterValueUpdateV1 {
 }
 ```
 
-rules:
+規則:
 
 ```text
 `(unit_id, parameter_id)` unique in request
@@ -1021,7 +1011,7 @@ type mismatch:
     SORAOTO_E_INVALID_ARGUMENT
 ```
 
-Transactional:
+すべて成功するか、何も変えないかのどちらかとする。
 
 ```text
 all entries valid
@@ -1031,14 +1021,14 @@ any invalid
     -> apply none
 ```
 
-Allowed states:
+許可する状態:
 
 ```text
 Configured
 Active but not Processing
 ```
 
-After success Host refreshes:
+成功した後、Hostは次を更新する。
 
 ```text
 GET_DESCRIPTOR
@@ -1048,30 +1038,29 @@ soraoto_plugin_latency_samples
 soraoto_plugin_tail_samples
 ```
 
-If descriptor/layout/context requirements changed, perform safe-point reconfiguration before processing。
+descriptor、配置、文脈の要件が変わったときは、処理の前に、安全な時点で再設定する。
 
-Realtime/automated numeric changes continue to use `SoraotoParameterPointV1`。
-String parameters are never carried in the realtime ParameterPoint queue。
+リアルタイムとオートメーションの数値の変更には、引き続き`SoraotoParameterPointV1`を使う。文字列のパラメータを、リアルタイムのParameterPointの列に入れることはない。
 
 ### GET_REMOTE_REPRESENTATIONS
 
-response `List<RemoteRepresentationV1>`。
+応答 `List<RemoteRepresentationV1>`。
 
 ### GET_PHYSICAL_UI_MAPPINGS
 
-response `List<PhysicalUIMapV1>`。
+応答 `List<PhysicalUIMapV1>`。
 
 ### GET_UNIT_BUS_ASSIGNMENTS
 
-response `List<UnitBusAssignmentV1>`。
+応答 `List<UnitBusAssignmentV1>`。
 
 ### GET_ORCHESTRAL_ARTICULATIONS
 
-response `List<OrchestralArticulationProfileV1>`。
+応答 `List<OrchestralArticulationProfileV1>`。
 
 ### LOAD_FACTORY_PRESET
 
-request:
+要求:
 
 ```text
 {
@@ -1093,7 +1082,7 @@ soraoto_plugin_tail_samples
 
 ### FORMAT_PARAMETER_VALUE
 
-request:
+要求:
 
 ```text
 {
@@ -1102,7 +1091,7 @@ request:
 }
 ```
 
-response:
+応答:
 
 ```text
 {
@@ -1112,7 +1101,7 @@ response:
 
 ### PARSE_PARAMETER_TEXT
 
-request:
+要求:
 
 ```text
 {
@@ -1121,7 +1110,7 @@ request:
 }
 ```
 
-response:
+応答:
 
 ```text
 {
@@ -1131,7 +1120,7 @@ response:
 
 ### GET_PROGRAM_INFO
 
-request:
+要求:
 
 ```text
 {
@@ -1140,7 +1129,7 @@ request:
 }
 ```
 
-response:
+応答:
 
 ```text
 ProgramInfoV1
@@ -1148,7 +1137,7 @@ ProgramInfoV1
 
 ### LOAD_PROGRAM
 
-request:
+要求:
 
 ```text
 {
@@ -1161,7 +1150,7 @@ request:
 
 ### GET_PITCH_NAME
 
-request:
+要求:
 
 ```text
 {
@@ -1171,7 +1160,7 @@ request:
 }
 ```
 
-response:
+応答:
 
 ```text
 {
@@ -1179,12 +1168,11 @@ response:
 }
 ```
 
-Control opcodes 23..26 are reserved. ABI 1.0 has no opaque per-program or per-unit payload
-service; program/unit selections and parameter values are part of `PluginConfigurationV1`.
+制御のopcode 23..26は予約する。ABI 1.0に、programやunitごとの不透明なデータのサービスはない。programとunitの選択、パラメータの値は、`PluginConfigurationV1`の一部である。
 
 ### SET_PROGRAM_NAME
 
-request:
+要求:
 
 ```text
 {
@@ -1200,13 +1188,13 @@ request:
 
 ### GET_SELECTED_UNIT
 
-request:
+要求:
 
 ```text
 null
 ```
 
-response:
+応答:
 
 ```text
 {
@@ -1218,7 +1206,7 @@ root のみを持つ Plugin は `unit_id=0`。
 
 ### SELECT_UNIT
 
-request:
+要求:
 
 ```text
 {
@@ -1233,7 +1221,7 @@ DSP routing / sound は selection 自体では変化してはならない。
 
 ### BEGIN_MIDI_LEARN
 
-request:
+要求:
 
 ```text
 {
@@ -1248,15 +1236,15 @@ request `ControllerLearnInputV1`。BEGIN_MIDI_LEARN の target parameter を使�
 
 ### END_MIDI_LEARN
 
-request `null`。
+要求 `null`。
 
 ### GET_CONTROLLER_MAPPINGS
 
-request `null`、response `List<ControllerMappingDescriptor>`。
+要求 `null`、応答 `List<ControllerMappingDescriptor>`。
 
 ### FORMAT_NOTE_EXPRESSION_VALUE
 
-request:
+要求:
 
 ```text
 {
@@ -1274,7 +1262,7 @@ request:
 }
 ```
 
-response:
+応答:
 
 ```text
 {
@@ -1286,7 +1274,7 @@ response:
 
 ### PARSE_NOTE_EXPRESSION_TEXT
 
-request:
+要求:
 
 ```text
 {
@@ -1295,7 +1283,7 @@ request:
 }
 ```
 
-response:
+応答:
 
 ```text
 {
@@ -1313,20 +1301,16 @@ response:
 
 numeric/integer expression の format/parse は §27.4.1 と同じ textual-idempotence rule に従う。
 
-unparseable text:
+解析できない文字列:
 
 ```text
 SORAOTO_E_INVALID_ARGUMENT
 ```
 ---
 
----
-
----
-
 # 24. Plugin Descriptor / Manifest
 
-## 24.1 Static manifest
+## 24.1 静的なmanifest
 
 Plugin binary は custom section:
 
@@ -1344,7 +1328,7 @@ Deterministic CBOR(PluginDescriptorV1)
 
 Host は instance 作成前に custom section を読み、validation する。
 
-## 24.2 Dynamic descriptor
+## 24.2 動的なdescriptor
 
 runtime 中に descriptor が変わりうる場合、Plugin は `RESCAN_DESCRIPTOR` HostRequest を出す。
 
@@ -1356,7 +1340,7 @@ Static custom section は initial descriptor。
 
 ## 24.3 PluginDescriptorV1
 
-Normative fields:
+規範のフィールド:
 
 ```text
 PluginDescriptorV1 {
@@ -1449,10 +1433,7 @@ identity comparison は ASCII byte exact / case-sensitive。
 net.daradara.supersynth
 ```
 
-Plugin identity is exact and is stored with the graph node. Replacing a Plugin changes that DSL
-identity explicitly. `compatible_plugin_ids` declares accepted source IDs, and
-`parameter_aliases` may map automation references. The Host applies the current typed DSL
-configuration to the replacement; there is no plugin-state payload or state migration.
+Pluginの識別は完全一致とし、グラフのノードと一緒に保存する。Pluginを置き換えるときは、DSLの識別を明示的に変える。`compatible_plugin_ids`は受け入れる元のIDを宣言し、`parameter_aliases`はオートメーションの参照を対応付けてよい。Hostは、置き換えたPluginに、現在の型付きのDSLの設定を適用する。Pluginの状態のデータや、状態の移行はない。
 
 ## 24.4 Process Context Requirements
 
@@ -1460,7 +1441,7 @@ configuration to the replacement; there is no plugin-state payload or state migr
 
 Plugin は activate 前に必要 context を `process_context_requirements` で宣言する。
 
-standard values:
+標準の値:
 
 ```text
 transport-state
@@ -1487,12 +1468,11 @@ unknown standard value は descriptor decode/configuration error。
 Vendor requirement は `vendor:<reverse-dns-id>:<name>` 形式のみ許可。
 
 requirements は `CONFIGURE -> deactivate` の間は不変。
-Applying a preset, program, or unit selection may change requirements; in that case request
-`RESCAN_DESCRIPTOR` and configure again from the current compiled DSL configuration.
+プリセット、program、unitの選択を適用すると、要件が変わることがある。そのときは`RESCAN_DESCRIPTOR`を求め、現在のコンパイル済みのDSLの設定から再び設定する。
 
-## 24.5 Plugin Process Mode Capability
+## 24.5 Pluginの処理モードの能力
 
-`PluginProcessMode` is a CBOR text enum:
+`PluginProcessMode`は、CBORの文字列の列挙値とする。
 
 ```text
 PluginProcessMode =
@@ -1500,14 +1480,14 @@ PluginProcessMode =
   | offline
 ```
 
-Descriptor rules:
+descriptorの規則:
 
 ```text
 process_modes non-empty
 unknown value -> descriptor validation error
 ```
 
-Meaning:
+意味:
 
 ```text
 realtime:
@@ -1517,10 +1497,9 @@ offline:
     accepts non-realtime/offline rendering or destructive processing
 ```
 
-`prefetch` is not a separate static capability。
-It is a realtime-class scheduling variation controlled by `prefetch_support` / `prefetch_support_current`。
+`prefetch`は、別の静的な能力ではない。`prefetch_support` / `prefetch_support_current`で制御する、リアルタイムの分類の中のスケジュールの違いである。
 
-Configuration:
+設定:
 
 ```text
 PluginConfig.process_mode = realtime:
@@ -1534,7 +1513,7 @@ PluginConfig.process_mode = offline:
     descriptor.process_modes contains offline
 ```
 
-A Plugin may be:
+Pluginは次のどれかであってよい。
 
 ```text
 [realtime]
@@ -1547,13 +1526,13 @@ A Plugin may be:
     both
 ```
 
-Host must reject an unsupported mode before activation rather than probe by entering Processing。
+Hostは、Processingに入って試すのではなく、有効にする前に、対応しないモードを拒否しなければならない。
 
-This is the soraoto equivalent of native-plugin declarations such as realtime-only/offline-only processing capability while remaining independent of any one native plugin category string。
+これは、リアルタイム専用やオフライン専用などの、ネイティブのプラグインの宣言に相当する。特定のネイティブの分類の文字列には依存しない。
 
-## 24.6 Plugin I/O Mode
+## 24.6 Pluginの入出力モード
 
-`PluginIOMode` is a CBOR text enum:
+`PluginIOMode`は、CBORの文字列の列挙値とする。
 
 ```text
 PluginIOMode =
@@ -1562,7 +1541,7 @@ PluginIOMode =
   | offline
 ```
 
-Semantics:
+意味:
 
 ```text
 simple:
@@ -1577,7 +1556,7 @@ offline:
     offline processing/editor-style use where realtime playback routing is not required
 ```
 
-Rules:
+規則:
 
 ```text
 io_modes non-empty
@@ -1589,18 +1568,18 @@ offline mode does not replace PluginConfig.process_mode=offline;
 it declares that the Plugin supports an offline-oriented I/O topology/profile
 ```
 
-`PluginConfigV1.io_mode` must be one member of `PluginDescriptorV1.io_modes`.
+`PluginConfigV1.io_mode`は、`PluginDescriptorV1.io_modes`に含まれる値でなければならない。
 
-`distributable=true` means the Plugin declares that its processing instance may run in another process or on another machine provided the Host preserves the complete ABI timing/state/asset contract.
+`distributable=true`は、HostがABIの時刻、状態、assetの約束をすべて守るなら、処理の実体を別のプロセスや別の機械で動かしてよいとPluginが宣言することを意味する。
 
 ```text
 distributable=false:
     Host must keep processing in its local process; any thread of that process may process it (§22.2)
 ```
 
-This flag does not grant network/filesystem access to Plugin code and does not change sandbox capabilities.
+このフラグは、Pluginのコードにネットワークやファイルシステムへのアクセスを与えず、サンドボックスの権限も変えない。
 
-## 24.7 Plugin kind
+## 24.7 Pluginの種類
 
 `PluginKind` は CBOR text enum。
 
@@ -1618,7 +1597,7 @@ hybrid
 空 list は descriptor validation error。
 unknown kind は同 ABI major では load error。
 
-`max_instances` is required module/class cardinality metadata:
+`max_instances`は、モジュールとクラスの実体数の、必須のメタデータである。
 
 ```text
 null:
@@ -1632,9 +1611,7 @@ null:
     invalid
 ```
 
-Host must enforce this limit before `soraoto_plugin_create`。
-A failed/Faulted instance still counts until it is destroyed。
-This is discovery-time metadata and is available from the static manifest before instantiation。
+Hostは、`soraoto_plugin_create`の前に、この上限を守らなければならない。失敗した実体やFaultedの実体も、破棄するまで数に含める。これは発見時のメタデータで、実体化の前に静的なmanifestから得られる。
 
 Plugin metadata はさらに:
 
@@ -1648,7 +1625,7 @@ homepage: String?
 
 これらは discovery 用で DSP semantics には影響しない。
 
-## 24.8 Unit hierarchy
+## 24.8 Unitの階層
 
 ```text
 UnitDescriptor {
@@ -1660,14 +1637,14 @@ UnitDescriptor {
 }
 ```
 
-root unit:
+最上位のunit:
 
 ```text
 id = 0
 parent_id = null
 ```
 
-Unit tree constraints:
+Unitの木の制約:
 
 ```text
 exactly one root unit
@@ -1679,7 +1656,7 @@ ProgramListDescriptor.unit_id must point back to the same Unit
 
 Parameter / EventBus / ProgramList は unit に所属できる。
 
-## 24.9 Stable numeric IDs
+## 24.9 安定した数値のID
 
 以下は Plugin version 間で意味を変えず安定させる。
 
@@ -1698,7 +1675,7 @@ DataExchangeQueue id
 
 一度公開した ID を別用途へ再利用してはならない。
 
-ID ranges:
+IDの範囲:
 
 ```text
 Parameter:
@@ -1746,9 +1723,9 @@ DataExchangeQueue:
     Plugin-global unique
 ```
 
-`0xffff_ffff` is invalid/reserved in every UInt32 ID namespace。
+`0xffff_ffff`は、UInt32のIDのどの名前空間でも、無効な予約値とする。
 
-Cross-reference validation:
+相互参照の検査:
 
 ```text
 all unit_id fields reference an existing Unit
@@ -1762,11 +1739,11 @@ all queue_id fields reference an existing DataExchangeQueue
 
 AudioBus ID と EventBus ID は shared bus namespace なので、media typeが異なっても同じnumeric IDを再利用してはならない。
 
-## 24.10 Descriptor mutability / rescan contract
+## 24.10 descriptorの変更と再走査の約束
 
-A live Plugin instance may issue descriptor-related HostRequests, but descriptor identity is not arbitrarily mutable。
+動作中のPluginの実体は、descriptorに関するHostRequestを出してよいが、descriptorの識別を自由に変えられるわけではない。
 
-Immutable until instance termination:
+実体が終わるまで変えられないもの:
 
 ```text
 abi_major / abi_minor
@@ -1786,10 +1763,9 @@ Audio/Event bus ids
 Controller ids/paths
 ```
 
-Parameter semantic range/scale changes for an existing ID are forbidden in a live instance because existing automation/state would change meaning。
-A new Plugin version requiring such a change must allocate a new parameter ID/path and use `ParameterAliasDescriptor` only when a deterministic migration exists。
+動作中の実体で、既存のIDのパラメータの意味の範囲や目盛りを変えることは、既存のオートメーションや設定の意味が変わるため禁止する。そのような変更が必要な新しい版のPluginは、新しいパラメータのIDとパスを割り当てなければならない。`ParameterAliasDescriptor`は、決定的な対応が存在するときだけ使う。
 
-Dynamically mutable with the corresponding notification:
+対応する通知とともに、動的に変えられるもの:
 
 ```text
 current parameter values
@@ -1831,38 +1807,29 @@ latency / tail
     LATENCY_CHANGED / TAIL_CHANGED
 ```
 
-`process_context_requirements` may change only while not Processing and requires descriptor rescan + reconfiguration before the next process call。
+`process_context_requirements`は、Processingでない間だけ変えてよい。次の処理の呼び出しの前に、descriptorの再走査と再設定が必要である。
 
-`required_host_features` may not become stricter after successful initialization; a Plugin that needs a newly-required feature must request `RELOAD_INSTANCE` and the replacement instance may fail cleanly during negotiation。
+初期化に成功した後で、`required_host_features`を厳しくしてはならない。新しい機能が必要になったPluginは`RELOAD_INSTANCE`を求めなければならず、置き換えの実体は、交渉の段階で問題なく失敗してよい。
 
-Factory preset list may add display metadata dynamically, but factory preset IDs are never reused for a different preset within one Plugin version。
-
----
+factory presetの一覧は、表示用のメタデータを動的に加えてよい。ただし、1つの版のPluginの中で、factory presetのIDを別のプリセットに使い回してはならない。
 
 ---
 
----
+## 24.11 Pluginのインターフェースのソース (`soraoto.interface`)
 
-## 24.11 Plugin Interface Source (`soraoto.interface`)
-
-A WASM Plugin MAY contain at most one custom section named:
+WASM Pluginは、次の名前のcustom sectionを最大1つ含んでよい(MAY)。
 
 ```text
 soraoto.interface
 ```
 
-Its payload is normalized UTF-8 soraotoDSL Plugin Interface Source. It is authoring/inspection
-metadata and MUST NOT be read from the realtime audio thread.
+その内容は、正規化したUTF-8のsoraotoDSLのPlugin Interface Sourceである。記述と確認のためのメタデータであり、リアルタイムの音声スレッドから読んではならない(MUST NOT)。
 
-The mandatory `soraoto.plugin.v1` custom section remains the runtime discovery descriptor and
-contains Deterministic-CBOR(`PluginDescriptorV1`). `soraoto.interface` does not change Plugin ABI
-major/minor negotiation and never replaces `soraoto.plugin.v1`.
+必須のcustom section `soraoto.plugin.v1`が、引き続き実行時の発見用のdescriptorであり、Deterministic-CBOR(`PluginDescriptorV1`)を含む。`soraoto.interface`は、Plugin ABIのmajor/minorの交渉を変えず、`soraoto.plugin.v1`の代わりにもならない。
 
-When both sections exist, a conforming build/validation tool MUST compile the interface source and
-verify semantic equivalence for every overlapping `PluginDescriptorV1` field. Mismatch is a Plugin
-validation error. Runtime Hosts MAY ignore `soraoto.interface` after validation.
+両方のsectionがあるとき、適合するビルドや検査のツールは、インターフェースのソースをコンパイルし、重なるすべての`PluginDescriptorV1`のフィールドの意味が同じことを確かめなければならない(MUST)。不一致は、Pluginの検査のエラーとする。検査の後、実行時のHostは`soraoto.interface`を無視してよい(MAY)。
 
-Canonical authoring flow:
+記述の正規の流れ:
 
 ```text
 interface.soraoto
@@ -1872,9 +1839,9 @@ interface.soraoto
     -> embed normalized interface source as soraoto.interface
 ```
 
-### 24.11.1 Source normalization
+### 24.11.1 ソースの正規化
 
-Before embedding:
+埋め込む前に、次を行う。
 
 ```text
 UTF-8
@@ -1884,13 +1851,13 @@ LF line endings
 final LF required
 ```
 
-The custom-section payload is exactly the normalized bytes with no NUL terminator.
+custom sectionの内容は、正規化したバイト列そのものとし、終端のNULを付けない。
 
-### 24.11.2 Restricted interface language
+### 24.11.2 制限したインターフェースの言語
 
-The interface source is declarative and MUST NOT contain Project/timeline execution constructs.
+インターフェースのソースは宣言だけとし、Projectや時間軸を実行する構文を含んではならない(MUST NOT)。
 
-Permitted declarations include:
+許可する宣言:
 
 ```text
 plugin interface
@@ -1905,7 +1872,7 @@ factory preset metadata
 unit/program metadata
 ```
 
-Forbidden constructs include:
+禁止する構文:
 
 ```text
 project
@@ -1922,11 +1889,11 @@ runtime evaluation
 random
 ```
 
-A conforming parser rejects executable constructs rather than silently ignoring them.
+適合する構文解析器は、実行できる構文を黙って無視せず、拒否する。
 
-### 24.11.3 Plugin interface declaration
+### 24.11.3 Pluginのインターフェースの宣言
 
-Canonical form:
+正規の形:
 
 ```text
 plugin interface Name {
@@ -1956,9 +1923,9 @@ plugin interface Name {
 }
 ```
 
-The declaration is compile-time metadata only.
+この宣言は、コンパイル時のメタデータだけを表す。
 
-### 24.11.4 Parameter declarations
+### 24.11.4 パラメータの宣言
 
 ```text
 parameter <semantic-path>: <Type> {
@@ -1975,22 +1942,21 @@ parameter <semantic-path>: <Type> {
 }
 ```
 
-Rules:
+規則:
 
-- `semantic-path` maps to stable `ParameterDescriptor.path`.
-- `id` is the Plugin-local ABI lookup key and is not persistent Project identity.
-- `default` and `range` use normal soraotoDSL type/unit checking.
-- `automation: sample_accurate` permits `SoraotoParameterPointV1` changes at sample offsets.
-- `modulation: audio` is independent of automation and permits audio-rate modulation.
-- `smoothing` is optional Plugin-side dezippering metadata and MUST NOT override explicit
-  sample-accurate points.
-- Int/Bool/Enum parameters MUST NOT declare audio-rate modulation.
-- Interface `automation` lowers to `ParameterDescriptor.automation`.
-- Interface `modulation` lowers to `ParameterDescriptor.modulation`.
+- `semantic-path`は、安定した`ParameterDescriptor.path`に対応する。
+- `id`は、Pluginの中だけのABIの検索のキーであり、永続的なProjectの識別ではない。
+- `default`と`range`には、通常のsoraotoDSLの型と単位の検査を使う。
+- `automation: sample_accurate`は、サンプルの位置での`SoraotoParameterPointV1`の変化を許す。
+- `modulation: audio`はオートメーションとは独立で、オーディオレートのモジュレーションを許す。
+- `smoothing`は、Plugin側で段差の雑音を防ぐ任意のメタデータであり、明示したサンプル精度の点を上書きしてはならない(MUST NOT)。
+- Int/Bool/Enumのパラメータは、オーディオレートのモジュレーションを宣言してはならない(MUST NOT)。
+- インターフェースの`automation`は、`ParameterDescriptor.automation`へ変換する。
+- インターフェースの`modulation`は、`ParameterDescriptor.modulation`へ変換する。
 
-### 24.11.5 Interface types
+### 24.11.5 インターフェースの型
 
-The restricted language reuses soraotoDSL scalar/unit types and may expose resource handles:
+制限した言語は、soraotoDSLのスカラーと単位の型を使い、資源のハンドルを公開してよい。
 
 ```text
 Int Float Bool String Norm
@@ -1999,20 +1965,17 @@ Enum<T>
 WavetableRef SampleRef MultisampleRef ImpulseResponseRef BlobRef
 ```
 
-Resource values are resolved before realtime processing. The realtime path carries numeric IDs,
-numeric values, or pre-resolved handles; realtime path/string lookup is forbidden.
+資源の値は、リアルタイム処理の前に解決する。リアルタイムの経路が運ぶのは、数値のID、数値、解決済みのハンドルだけで、リアルタイムでのパスや文字列の検索は禁止する。
 
-### 24.11.6 Compiler binding
+### 24.11.6 コンパイラでの結び付け
 
-A compiler MAY inspect `soraoto.interface` for diagnostics, completion, and documentation, but final
-runtime compatibility MUST be checked against `soraoto.plugin.v1`.
+コンパイラは、診断、補完、文書化のために`soraoto.interface`を調べてよい(MAY)。ただし、実行時の最終的な適合は、`soraoto.plugin.v1`に対して確かめなければならない(MUST)。
 
-Before Resolved Project IR/realtime binding, semantic parameter paths are resolved to numeric
-`parameter_id` values. Realtime processing MUST NOT perform string lookup.
+Resolved Project IRとリアルタイムの結び付けの前に、意味によるパラメータのパスを、数値の`parameter_id`の値へ解決する。リアルタイム処理で文字列を検索してはならない(MUST NOT)。
 
-### 24.11.7 Validation
+### 24.11.7 検査
 
-If `soraoto.interface` is present, the Plugin binary validator checks:
+`soraoto.interface`があれば、Pluginのバイナリの検査器は次を確かめる。
 
 ```text
 section count <= 1
@@ -2027,15 +1990,13 @@ no audio-rate modulation on discrete parameter types
 semantic equivalence with overlapping soraoto.plugin.v1 fields
 ```
 
-The section MAY be stripped for production only when equivalent `soraoto.plugin.v1` runtime
-metadata remains. Source-inspection tooling SHOULD preserve it.
+同等の`soraoto.plugin.v1`の実行時のメタデータが残るときだけ、製品用にこのsectionを取り除いてよい(MAY)。ソースを調べるツールは、これを保つべきである(SHOULD)。
 
-### 24.11.8 Realtime ABI boundary
+### 24.11.8 リアルタイムABIとの境界
 
-This section adds no realtime struct, export, import, event kind, or binary parameter
-representation. Plugin ABI remains 1.0.
+この節は、リアルタイムの構造体、export、import、イベントの種類、バイナリのパラメータの表現を加えない。Plugin ABIは1.0のままとする。
 
-# 25. Audio bus / channel layout
+# 25. 音声bus / チャンネル配置
 
 ## 25.1 AudioBusDescriptor
 
@@ -2098,7 +2059,7 @@ unknown `kind` は descriptor/configuration error。
 
 0 channel layout は禁止。
 
-validation:
+検査:
 
 ```text
 1 <= channel_count <= 64
@@ -2110,7 +2071,7 @@ ambisonic order <= 7
 
 `ChannelTag` は CBOR text enum。
 
-standard registry:
+標準の登録簿:
 
 ```text
 M
@@ -2185,7 +2146,7 @@ Brl/Brr bottom rear left/right
 standard `speakers` layout では上記 tag のみ使用できる。
 それ以外は `custom` layout を使用する。
 
-Standard aliases:
+標準の別名:
 
 ```text
 mono     = speakers [M]
@@ -2200,7 +2161,7 @@ quad     = speakers [L, R, Ls, Rs]
 
 Standard alias 以外も `speakers` / `custom` で完全に表現できる。
 
-## 25.3 Arrangement negotiation
+## 25.3 配置の交渉
 
 Host は各 required bus について descriptor の `supported_layouts` から exact layout を選ぶ。
 
@@ -2216,7 +2177,7 @@ Plugin 自身が暗黙 downmix/upmix をしてはならない。
 
 Concrete active layout は `PluginConfigV1` に固定される。
 
-## 25.4 Dynamic I/O
+## 25.4 動的な入出力
 
 Plugin が bus 数・layout 候補を変更する場合:
 
@@ -2235,7 +2196,7 @@ Host
 
 Audio Thread 上で bus table を直接変更してはならない。
 
-## 25.5 Control-voltage audio bus
+## 25.5 制御電圧の音声bus
 
 `sample_semantics: control_voltage` は audio-rate scalar/control signal。
 
@@ -2264,7 +2225,7 @@ Host は graph validity を確認し、要求を受理できる場合のみ safe
 拒否時は active configuration を変更しない。
 Plugin は次回 `GET_ACTIVE_CONFIG` / process input を authoritative state とし、request送信だけで activation 成功を仮定してはならない。
 
-## 25.6 Unit / Bus Assignment
+## 25.6 UnitとBusの割り当て
 
 ```text
 UnitBusAssignmentV1 {
@@ -2280,7 +2241,7 @@ event bus の channel override が存在する場合、exact channel assignment 
 
 Audio bus は ABI 1.0 では bus-level assignment のみ。
 
-assignment change:
+割り当ての変更:
 
 ```text
 UNIT_BUS_ASSIGNMENT_CHANGED
@@ -2290,7 +2251,7 @@ HostRequest を発行し、Host は §29.11 HostRequest safe-point rule に従�
 
 存在しない Unit / Bus ID、同じ `(bus_id, channel)` の重複 assignment は descriptor validation error。
 
-## 25.7 Event-to-Audio Routing Hint
+## 25.7 イベントから音声への経路の手掛かり
 
 multi-output instrument の semantic routing:
 
@@ -2326,11 +2287,7 @@ ROUTING_INFO_CHANGED
 
 ---
 
----
-
----
-
-# 26. Event bus / note expression
+# 26. イベントbus / 音符ごとの表情
 
 ## 26.1 EventBusDescriptor
 
@@ -2352,7 +2309,7 @@ EventBusDescriptor {
 }
 ```
 
-EventBus validation:
+EventBusの検査:
 
 ```text
 1 <= channel_count <= 65534
@@ -2367,7 +2324,7 @@ channel_unit_overrides:
     unit_id exists
 ```
 
-Realtime native event `channel` field:
+リアルタイムのネイティブのイベントの`channel`フィールド:
 
 ```text
 0 .. channel_count-1:
@@ -2380,11 +2337,11 @@ Realtime native event `channel` field:
     invalid unless they are below channel_count
 ```
 
-A channel-less event may still be routed through a bus with `channel_count >= 1`; `0xffff` means the event is addressed to the bus/unit rather than one logical channel。
+チャンネルを持たないイベントも、`channel_count >= 1`のbusを通してよい。`0xffff`は、イベントが1つの論理チャンネルではなく、busまたはunitを宛先とすることを表す。
 
 `EventDialect` は CBOR text。
 
-standard values:
+標準の値:
 
 ```text
 soraoto-note-v1
@@ -2396,7 +2353,7 @@ custom:<reverse-dns-id>
 
 `custom:` prefix 以外の unknown dialect は descriptor validation error。
 
-soraotoDSL canonical native event dialects:
+soraotoDSLの正規のネイティブのイベントの方言:
 
 ```text
 soraoto-note-v1:
@@ -2409,7 +2366,7 @@ soraoto-vocal-v1:
 
 Active EventBus は CONFIGURE 時に exactly one dialect を選択する。
 
-event kind validity:
+イベントの種類の妥当性:
 
 ```text
 soraoto-note-v1:
@@ -2449,7 +2406,7 @@ bus_id = 0
 
 それ以外の event は active EventBus の non-zero bus ID が必須。
 
-Event dialect negotiation:
+イベントの方言の交渉:
 
 ```text
 explicit raw MIDI source:
@@ -2493,7 +2450,7 @@ ControllerDescriptorV1 {
 }
 ```
 
-rules:
+規則:
 
 ```text
 id:
@@ -2578,7 +2535,7 @@ NoteExpressionDescriptor {
 }
 ```
 
-Validation:
+検査:
 
 ```text
 id:
@@ -2618,7 +2575,7 @@ associated_parameter_id:
     if present, existing ParameterDescriptor.id
 ```
 
-Flag semantics:
+フラグの意味:
 
 ```text
 bipolar:
@@ -2635,7 +2592,7 @@ absolute:
 `absolute` は wire arithmetic を自動変更しない。
 Host/editor/Adapter が表現・合成方法を判断する semantic metadata。
 
-Associated parameter:
+関連するパラメータ:
 
 ```text
 numeric/integer expression:
@@ -2645,9 +2602,9 @@ text expression:
     associated_parameter_id = null
 ```
 
-Per-note expression remains note-scoped and must not silently overwrite the associated global parameter。
+音符ごとの表情は音符だけに効き、関連する全体のパラメータを黙って上書きしてはならない。
 
-standard expression IDs:
+標準の表情のID:
 
 ```text
 1   pitch
@@ -2662,7 +2619,7 @@ standard expression IDs:
 10  phoneme
 ```
 
-standard value families:
+標準の値の系統:
 
 ```text
 1 pitch:
@@ -2700,19 +2657,19 @@ standard value families:
     text
 ```
 
-Plugin may choose a narrower range when musically meaningful, but standard semantic direction must not be inverted。
+音楽的に意味があれば、Pluginはより狭い範囲を選んでよい。ただし、標準の意味の向きを逆にしてはならない。
 
-Plugin custom expression:
+Pluginの独自の表情:
 
 ```text
 >= 0x0001_0000
 ```
 
-MIDI 2.0 Per-Note Controller / Attribute uses custom expression IDs when no standard expression ID applies。
+MIDI 2.0のPer-Note Controller / Attributeに、当てはまる標準の表情のIDがないときは、独自の表情のIDを使う。
 
-Polyphonic expression is associated with realtime note `event_id`。
+音符ごとの表情は、リアルタイムの音符の`event_id`に結び付ける。
 
-Formatting:
+書式:
 
 ```text
 numeric/integer:
@@ -2723,7 +2680,7 @@ text:
     payload itself is display text
 ```
 
-Default Host formatter may use `unit` and `display_precision` if Plugin does not provide a custom conversion。
+Pluginが独自の変換を提供しないとき、Hostの既定の書式は`unit`と`display_precision`を使ってよい。
 
 ## 26.4 ArticulationDescriptor
 
@@ -2752,7 +2709,7 @@ Plugin custom articulation ID は `>= 1`。
 
 `semantic_id` は Project/Performance IR の semantic articulation と対応する stable UTF-8 NFC key。
 
-standard examples:
+標準の例:
 
 ```text
 normal
@@ -2767,13 +2724,13 @@ harmonic
 mute
 ```
 
-custom semantic key:
+独自の意味のキー:
 
 ```text
 vendor:<reverse-dns-id>:<name>
 ```
 
-WASM Plugin binding:
+WASM Pluginへの結び付け:
 
 ```text
 Performance/Event IR articulation semantic_id
@@ -2813,7 +2770,7 @@ WASM Plugin 自身は native `articulation_id` を直接受け取るため、内
 
 ## 26.6 ControllerMappingDescriptor
 
-MIDI controller -> exported Parameter mapping。
+MIDIコントローラーから、公開したパラメータへの対応付け。
 
 ```text
 ControllerMappingDescriptor {
@@ -2868,7 +2825,7 @@ Midi1PolyPressureController = {
 }
 ```
 
-validation:
+検査:
 
 ```text
 cc.number: 0..127
@@ -2915,7 +2872,7 @@ Midi2PerNoteAssignableController = {
 
 unknown `kind` は descriptor/control validation error。
 
-CBOR wire:
+CBORのwire:
 
 ```text
 cc(n):
@@ -2938,7 +2895,7 @@ MIDI2 controller:
     }
 ```
 
-range:
+範囲:
 
 ```text
 group/channel:
@@ -2960,7 +2917,7 @@ Host は mapping された MIDI controller を raw event として Plugin へ渡
 
 generic Host UI から Plugin mapping を学習できる。
 
-control opcode:
+制御のopcode:
 
 ```text
 30  BEGIN_MIDI_LEARN
@@ -2969,7 +2926,7 @@ control opcode:
 33  GET_CONTROLLER_MAPPINGS
 ```
 
-`BEGIN_MIDI_LEARN` request:
+`BEGIN_MIDI_LEARN`の要求:
 
 ```text
 {
@@ -2978,7 +2935,7 @@ control opcode:
 }
 ```
 
-`LEARN_CONTROLLER` request:
+`LEARN_CONTROLLER`の要求:
 
 ```text
 ControllerLearnInputV1 {
@@ -2998,13 +2955,9 @@ mapping は `PluginConfigurationV1.controller_mappings` を編集し、DSLから
 
 `GET_CONTROLLER_MAPPINGS` は `List<ControllerMappingDescriptor>` を返す。
 
-Mapping changes that must survive recompilation are authored in
-`PluginConfigurationV1.controller_mappings`. The Host applies those mappings with the existing
-`BEGIN_MIDI_LEARN`, `LEARN_CONTROLLER`, and `END_MIDI_LEARN` control operations. The Plugin and Host
-do not persist a separate Project or Plugin state copy; an un-authored runtime-only mapping change
-is discarded on recompilation.
+再コンパイル後も残す対応付けの変更は、`PluginConfigurationV1.controller_mappings`に書く。Hostは、`BEGIN_MIDI_LEARN`、`LEARN_CONTROLLER`、`END_MIDI_LEARN`の制御の操作で、その対応付けを適用する。PluginもHostも、別のProjectやPluginの状態の写しを保存しない。書かれていない、実行時だけの対応付けの変更は、再コンパイルで捨てる。
 
-## 26.8 Physical UI Mapping
+## 26.8 物理的なUIへの対応付け
 
 ```text
 PhysicalUIMapV1 {
@@ -3024,7 +2977,7 @@ PhysicalUIMapV1 {
 }
 ```
 
-range:
+範囲:
 
 ```text
 x / y / pressure = 0..1
@@ -3035,7 +2988,7 @@ x / y / pressure = 0..1
 
 Host は MPE / MIDI 2.0 / controller input を native Note Expression へ変換する際に preferred mapping として使用する。
 
-## 26.9 Orchestral Articulation Profile
+## 26.9 オーケストラの奏法のプロファイル
 
 ```text
 OrchestralArticulationProfileV1 {
@@ -3066,11 +3019,7 @@ Host が MIDI 2.0 Orchestral Articulation Attribute を受信した場合、こ�
 
 ---
 
----
-
----
-
-# 27. Parameter model
+# 27. パラメータのモデル
 
 ## 27.1 ParameterDescriptor
 
@@ -3164,8 +3113,7 @@ ScalePointV1 {
 }
 ```
 
-
-descriptor validation:
+descriptorの検査:
 
 ```text
 type=bool:
@@ -3282,7 +3230,7 @@ osc1.detune
 master.gain
 ```
 
-## 27.2 Type restrictions
+## 27.2 型の制限
 
 ```text
 bool / int / enum
@@ -3316,7 +3264,7 @@ meter
     Plugin -> Host output parameter only
 ```
 
-`program_selector=true` parameter:
+`program_selector=true`のパラメータ:
 
 ```text
 unit =
@@ -3329,12 +3277,11 @@ discrete selector index =
     ProgramListDescriptor.programs list index
 ```
 
-A Host write through `SET_PARAMETER_VALUES` is semantically equivalent to `LOAD_PROGRAM` for that indexed program。
-The Plugin must not implement different sound/state semantics for the two paths。
+Hostが`SET_PARAMETER_VALUES`で書き込むことは、その番号のprogramに対する`LOAD_PROGRAM`と意味が同じである。Pluginは、2つの経路で音や状態の意味を変えてはならない。
 
-`PROGRAM_CHANGE` realtime event is the sample-accurate performance-time mechanism and is separate from the non-realtime program-selector parameter。
+リアルタイムのイベント`PROGRAM_CHANGE`は、サンプル精度の、演奏時の仕組みであり、リアルタイムでないprogramの選択のパラメータとは別である。
 
-## 27.3 Normalized realtime domain
+## 27.3 正規化したリアルタイムの値域
 
 Realtime ABI は numeric parameter を `Float64 0..1` normalized domain で運ぶ。
 
@@ -3342,13 +3289,13 @@ Typed DSL value は Host が descriptor に従い変換する。
 
 ### linear
 
-encode:
+符号化:
 
 ```text
 n = (v - min) / (max - min)
 ```
 
-decode:
+復号:
 
 ```text
 v = min + n * (max - min)
@@ -3358,13 +3305,13 @@ v = min + n * (max - min)
 
 `min > 0 && max > 0` 必須。
 
-encode:
+符号化:
 
 ```text
 n = ln(v / min) / ln(max / min)
 ```
 
-decode:
+復号:
 
 ```text
 v = min * (max / min) ^ n
@@ -3377,13 +3324,13 @@ scale.kind = "power"
 scale.exponent > 0
 ```
 
-decode:
+復号:
 
 ```text
 v = min + (max - min) * n ^ exponent
 ```
 
-encode:
+符号化:
 
 ```text
 n = ((v - min) / (max - min)) ^ (1 / exponent)
@@ -3396,7 +3343,7 @@ scale.kind = "piecewise"
 points = [(n0, v0), ...]
 ```
 
-conditions:
+条件:
 
 ```text
 first.normalized = 0
@@ -3411,8 +3358,7 @@ value strictly increasing
 all values finite
 ```
 
-Each interval uses linear interpolation in `(normalized,value)` space。
-Encode performs the inverse linear interpolation on the unique interval containing `value`。
+各区間は、`(normalized,value)`の空間で線形補間する。符号化では、`value`を含むただ1つの区間で、逆の線形補間を行う。
 
 ### int
 
@@ -3430,7 +3376,7 @@ value =
     min + index
 ```
 
-encode integer `value`:
+整数の`value`の符号化:
 
 ```text
 index =
@@ -3455,7 +3401,7 @@ index =
     )
 ```
 
-encode enum index:
+列挙値の番号の符号化:
 
 ```text
 n =
@@ -3464,7 +3410,7 @@ n =
     : index / (N - 1)
 ```
 
-`n=1.0` always maps to the final discrete value。
+`n=1.0`は、常に最後の離散値に対応する。
 
 ### bool
 
@@ -3473,7 +3419,7 @@ n < 0.5  -> false
 n >= 0.5 -> true
 ```
 
-## 27.4 Default text formatting
+## 27.4 既定の文字列の書式
 
 Plugin custom formatterを使用しない場合:
 
@@ -3490,7 +3436,7 @@ percent    "50.0 %"
 pan        "-1.00..1.00"
 ```
 
-Default precision when `display_precision = null`:
+`display_precision = null`のときの既定の桁数:
 
 ```text
 db            2
@@ -3506,15 +3452,15 @@ percent       1
 norm/none     3
 ```
 
-Trailing zeroes are retained by the default formatter。
+既定の書式は、末尾の0を残す。
 
 Plugin は `FORMAT_PARAMETER_VALUE` / `PARSE_PARAMETER_TEXT` で override できる。
 
 override が失敗した場合 Host default を使う。
 
-### 27.4.1 Text conversion round-trip
+### 27.4.1 文字列変換の往復
 
-For every parameter that accepts Host text conversion:
+Hostの文字列変換を受け付けるすべてのパラメータについて:
 
 ```text
 text =
@@ -3524,14 +3470,14 @@ n2 =
     PARSE_PARAMETER_TEXT(parameter_id, text)
 ```
 
-must satisfy:
+次を満たさなければならない。
 
 ```text
 0 <= n2 <= 1
 finite
 ```
 
-and textual idempotence:
+文字列としての冪等性:
 
 ```text
 FORMAT_PARAMETER_VALUE(parameter_id, n2)
@@ -3539,35 +3485,34 @@ FORMAT_PARAMETER_VALUE(parameter_id, n2)
 text
 ```
 
-after Unicode NFC normalization。
+Unicode NFCで正規化した後で比べる。
 
-Discrete parameters:
+離散のパラメータ:
 
 ```text
 bool / int / enum / list
 ```
 
-must additionally decode `n` and `n2` to the **same discrete semantic value**。
+さらに、`n`と`n2`を**同じ離散の意味の値**へ復号しなければならない。
 
-Continuous parameter formatting may intentionally round to display precision, therefore `n2 == n` bit-for-bit is not required。
-However, parse/format must not jump to a different formatted bucket。
+連続のパラメータの書式は、表示の桁数へ意図的に丸めてよい。したがって、`n2 == n`のビット単位の一致は求めない。ただし、解析と書式化によって、別の表示の値へ飛んではならない。
 
-Unparseable input text:
+解析できない入力の文字列:
 
 ```text
 PARSE_PARAMETER_TEXT
     -> SORAOTO_E_INVALID_ARGUMENT
 ```
 
-NaN/Inf text is always invalid。
+NaN/Infの文字列は常に不正とする。
 
-Default Host formatting/parsing defined by this specification must satisfy the same idempotence rule。
+この仕様が定めるHostの既定の書式化と解析も、同じ冪等性の規則を満たさなければならない。
 
-## 27.5 Standard parameter function names
+## 27.5 標準のパラメータの機能名
 
-`ParameterDescriptor.function` is a semantic function identifier used by a Host to discover parameters by purpose rather than numeric ID/path.
+`ParameterDescriptor.function`は、意味を表す機能の識別子である。Hostは、数値のIDやパスではなく、目的からパラメータを見つけるために使う。
 
-Standard soraoto/VST-class function identifiers:
+soraoto/VST級の標準の機能の識別子:
 
 ```text
 comp_gain_reduction
@@ -3596,7 +3541,7 @@ tune
 tempo
 ```
 
-VST3 bridge mapping:
+VST3ブリッジの対応:
 
 ```text
 kCompGainReduction          -> comp_gain_reduction
@@ -3612,21 +3557,21 @@ kLowLatencyMode             -> low_latency_mode
 kDryWetMix                  -> dry_wet_mix
 ```
 
-A function identifier is unique within one `unit_id`:
+機能の識別子は、1つの`unit_id`の中で一意とする。
 
 ```text
 (unit_id, function) -> at most one parameter
 ```
 
-For read-only function parameters such as gain-reduction meters, Host uses the mapping for monitoring only and must not write the parameter.
+ゲインリダクションのメーターなど、読み取り専用の機能のパラメータでは、Hostは対応を監視だけに使い、パラメータへ書き込んではならない。
 
-Vendor function:
+ベンダー独自の機能:
 
 ```text
 vendor:<reverse-dns-id>:<name>
 ```
 
-Host may use function identifiers for generic controller/accessibility/remote-surface mapping.
+Hostは、機能の識別子を、汎用のコントローラー、アクセシビリティ、遠隔操作の対応付けに使ってよい。
 
 ## 27.6 ParameterAliasDescriptor
 
@@ -3648,11 +3593,11 @@ Host が旧 Plugin の automation/state parameter reference を新 Plugin へ re
 `source_plugin_version = null` は全version fallback。
 exact version mapping が fallback より優先する。
 
-## 27.7 Remote Parameter Presentation
+## 27.7 遠隔操作用のパラメータの表示
 
-Plugin may publish hardware-controller / generic-host remote layouts without a custom Plugin GUI。
+Pluginは、独自のGUIなしで、ハードウェアのコントローラーや汎用のHostの遠隔操作用の配置を公開してよい。
 
-`RemoteRepresentationV1` is the soraoto semantic equivalent of VST Remote Parameter Presentation, but uses Deterministic CBOR rather than VST Remote XML。
+`RemoteRepresentationV1`は、VSTのRemote Parameter Presentationと意味が同等だが、VST Remote XMLではなくDeterministic CBORを使う。
 
 ```text
 RemoteRepresentationV1 {
@@ -3680,8 +3625,7 @@ RemoteCellV1 {
 }
 ```
 
-A cell may contain multiple layers。
-This permits combinations such as:
+1つのcellは、複数のlayerを含んでよい。これにより、次のような組み合わせができる。
 
 ```text
 knob + value display + title
@@ -3691,7 +3635,7 @@ parameter display + page link
 
 ### RemoteLayerV1
 
-Closed tagged union:
+閉じたタグ付きの共用体:
 
 ```text
 RemoteLayerV1 =
@@ -3701,7 +3645,7 @@ RemoteLayerV1 =
   | RemoteStaticTextLayerV1
 ```
 
-Parameter control:
+パラメータの操作:
 
 ```text
 RemoteParameterControlLayerV1 {
@@ -3725,7 +3669,7 @@ RemoteParameterControlLayerV1 {
 }
 ```
 
-Parameter display:
+パラメータの表示:
 
 ```text
 RemoteParameterDisplayLayerV1 {
@@ -3746,7 +3690,7 @@ RemoteParameterDisplayLayerV1 {
 }
 ```
 
-Page link:
+ページへのリンク:
 
 ```text
 RemotePageLinkLayerV1 {
@@ -3757,7 +3701,7 @@ RemotePageLinkLayerV1 {
 }
 ```
 
-Static text:
+固定の文字列:
 
 ```text
 RemoteStaticTextLayerV1 {
@@ -3767,7 +3711,7 @@ RemoteStaticTextLayerV1 {
 }
 ```
 
-Titles:
+題名:
 
 ```text
 RemoteTitlesV1 {
@@ -3777,11 +3721,11 @@ RemoteTitlesV1 {
 }
 ```
 
-All strings are UTF-8 NFC。
+文字列はすべてUTF-8 NFCとする。
 
-### Identity / ordering
+### 識別 / 順序
 
-Within one representation:
+1つの表現の中では:
 
 ```text
 representation id:
@@ -3800,58 +3744,58 @@ layer order:
     bottom -> top presentation order
 ```
 
-`id` / page IDs are semantic stable identifiers and must not be derived from localized display names。
+`id`とページのIDは、意味を表す安定した識別子であり、地域化した表示名から導いてはならない。
 
-### Parameter validation
+### パラメータの検査
 
-Every `parameter_id` must reference an existing ParameterDescriptor。
+どの`parameter_id`も、存在するParameterDescriptorを参照しなければならない。
 
-Hidden parameter:
+隠しパラメータ:
 
 ```text
 hidden=true:
     cannot appear in any RemoteLayer
 ```
 
-Read-only parameter:
+読み取り専用のパラメータ:
 
 ```text
 read_only=true:
     allowed only in RemoteParameterDisplayLayerV1
 ```
 
-Writable parameter:
+書き込めるパラメータ:
 
 ```text
 RemoteParameterControlLayerV1 permitted
 RemoteParameterDisplayLayerV1 permitted
 ```
 
-`meter=true` is normally exposed as:
+`meter=true`は、通常、次のように公開する。
 
 ```text
 display = meter | led | value
 ```
 
-A writable control layer targeting a read-only/meter parameter is descriptor validation error。
+書き込める操作のlayerが、読み取り専用やメーターのパラメータを対象にするのは、descriptorの検査のエラーとする。
 
-### Page links
+### ページへのリンク
 
-Every:
+次のものは、すべて:
 
 ```text
 target_page_id
 ```
 
-must resolve to a page in the **same** RemoteRepresentationV1。
+**同じ**RemoteRepresentationV1の中のページへ解決しなければならない。
 
-Page-link cycles are allowed because a physical remote may navigate back/forth between pages。
+物理的な遠隔操作器はページの間を行き来するため、ページのリンクの循環を許す。
 
-### Style
+### 見た目
 
-`style` is a semantic hint, not required behavior。
+`style`は意味の手掛かりであり、必須の動作ではない。
 
-Standard style strings:
+標準の見た目の文字列:
 
 ```text
 single_dot
@@ -3864,21 +3808,21 @@ increment
 decrement
 ```
 
-Vendor style:
+ベンダー独自の見た目:
 
 ```text
 vendor:<reverse-dns-id>:<name>
 ```
 
-Unknown style:
+未知の見た目:
 
 ```text
 Host may ignore while preserving control/display semantics
 ```
 
-### Host behavior
+### Hostの動作
 
-Host may select a representation by:
+Hostは、次によって表現を選んでよい。
 
 ```text
 vendor_target exact match
@@ -3886,26 +3830,21 @@ representation id
 user preference
 ```
 
-If no representation matches:
+合う表現がないとき:
 
 ```text
 Host may synthesize a generic parameter layout
 ```
 
-Remote representation never changes DSP semantics or parameter identity。
+遠隔操作用の表現が、DSPの意味やパラメータの識別を変えることはない。
 
-External VST3 bridge may translate VST Remote XML page/cell/layer structures into this model。
-Unknown XML-specific visual decoration can be preserved as Adapter metadata, but parameter/page/control/link semantics must not be silently dropped。
-
----
+外部のVST3ブリッジは、VST Remote XMLのpage/cell/layerの構造をこのモデルへ変換してよい。未知のXML固有の装飾はAdapterのメタデータとして保ってよいが、パラメータ、ページ、操作、リンクの意味を黙って捨ててはならない。
 
 ---
 
----
+# 28. Pluginのライフサイクル / 設定
 
-# 28. Plugin lifecycle / configuration
-
-## 28.1 State machine
+## 28.1 状態機械
 
 ```text
 Loaded
@@ -3921,7 +3860,7 @@ Active
 Processing
 ```
 
-Reverse transition:
+逆向きの遷移:
 
 ```text
 Processing -> Active
@@ -3934,7 +3873,7 @@ Ready -> unloaded
 `Loaded` と `Ready` は module の状態、`Initialized` 以降は `inst` ごとの状態である。
 `soraoto_plugin_destroy` は `Configured` からも呼べ、`Initialized` を経たものとして扱う。
 
-## 28.2 Exact startup sequence
+## 28.2 起動の正確な順序
 
 ```text
 1. read + validate soraoto.plugin.v1
@@ -3953,7 +3892,7 @@ Ready -> unloaded
 14. repeated soraoto_plugin_process
 ```
 
-Shutdown:
+終了:
 
 ```text
 1. soraoto_plugin_stop_processing
@@ -3962,7 +3901,7 @@ Shutdown:
 4. free inst and process arena
 ```
 
-## 28.2.1 Call-state matrix
+## 28.2.1 呼び出せる状態の一覧
 
 ```text
 soraoto_plugin_abi_version
@@ -4022,7 +3961,7 @@ thread を移すとき、Host は前の call の書き込みが次の call か�
 
 ## 28.3 PluginConfigV1
 
-`CONFIGURE` request:
+`CONFIGURE`の要求:
 
 ```text
 PluginConfigV1 {
@@ -4068,17 +4007,13 @@ HostInfoV1 {
 HostInfoV1 rules:
 
 ```text
-id:
-    reverse-DNS stable Host product identifier
+id: Hostの製品の、逆引きDNS形式の安定した識別子
 
-name:
-    human-readable product name
+name: 人が読む製品名
 
-vendor:
-    human-readable vendor name
+vendor: 人が読むベンダー名
 
-version:
-    Host application version
+version: Hostのアプリケーションの版
 ```
 
 Plugin may use HostInfo only for compatibility workarounds。
@@ -4134,7 +4069,7 @@ ProcessCapacitiesV1 {
 
 `sample_rate > 0`。
 
-`color_rgba` packing:
+`color_rgba`の詰め方:
 
 ```text
 bits 31..24 = R
@@ -4143,12 +4078,11 @@ bits 15..8  = B
 bits 7..0   = A
 ```
 
-each channel `0..255`。
-
+各チャンネルは`0..255`とする。
 
 `max_frames >= 1`。
 
-process mode validation:
+処理モードの検査:
 
 ```text
 process_mode=realtime:
@@ -4166,7 +4100,7 @@ process_mode=offline:
 PluginConfig.io_mode must be listed in PluginDescriptor.io_modes
 ```
 
-`io_mode=simple` validation:
+`io_mode=simple`の検査:
 
 ```text
 active main EventBus input count <= 1
@@ -4174,13 +4108,13 @@ active main AudioBus output count <= 1
 active aux/sidechain AudioBus count = 0
 ```
 
-`io_mode=offline` requires:
+`io_mode=offline`には、次が必要である。
 
 ```text
 process_mode = offline
 ```
 
-Data Exchange queue:
+Data Exchangeの待ち行列:
 
 ```text
 1 <= block_size <= descriptor.block_size_max
@@ -4198,7 +4132,6 @@ Host は `block_count_preferred` を満たすことを推奨する。
 
 Host は Plugin が受け入れられない config を送って `SORAOTO_E_INCOMPATIBLE_LAYOUT` / `SORAOTO_E_UNSUPPORTED` を受けた場合、descriptor にある別候補へ deterministic order で再 negotiation する。
 
-
 `channel_context` または `automation_state` だけが変更された場合、Host は次の safe point で:
 
 ```text
@@ -4213,13 +4146,13 @@ zero-frame parameter flush
 `deactivate` は不要。
 
 Plugin はこの lightweight reconfigure で live DSP continuity/history を失ってはならない。
-This is in-memory processing continuity, not persisted Project or Plugin state.
+これはメモリ上の処理の連続性であり、保存するProjectやPluginの状態ではない。
 
-## 28.4 Host Capability Registry
+## 28.4 Hostの機能の登録簿
 
-Host identity (`HostInfoV1`) is always provided and is not capability-negotiated。
+Hostの識別(`HostInfoV1`)は常に提供し、機能の交渉の対象としない。
 
-standard optional feature strings:
+標準の任意の機能の文字列:
 
 ```text
 transport-control
@@ -4252,13 +4185,13 @@ Host は `PluginConfigV1.host_capabilities` と `host_query()` で同じ集合�
 
 `optional_host_features` は graceful degradation 用。
 
-Vendor extension:
+ベンダー独自の拡張:
 
 ```text
 vendor:<reverse-dns-id>:<name>
 ```
 
-## 28.5 Process mode
+## 28.5 処理モード
 
 ```text
 realtime
@@ -4313,7 +4246,7 @@ Plugin は offline で algorithm quality を上げてよいが、parameter/event
 
 `prefetch` output は同一 timeline/input に対し realtime と同じ musical result を返さなければならない。
 
-Realtime/prefetch block-mode switching:
+リアルタイムと先読みの、ブロックごとの切り替え:
 
 ```text
 Configured process_mode = realtime or prefetch:
@@ -4326,18 +4259,17 @@ PREFETCH=1:
     prefetch scheduling semantics
 ```
 
-A Host may toggle the `PREFETCH` state flag between process calls without CONFIGURE when:
+次のとき、Hostは、CONFIGUREなしで、処理の呼び出しの間に`PREFETCH`の状態フラグを切り替えてよい。
 
 ```text
 prefetch_support_current == true
 ```
 
-The Plugin must therefore not cache realtime-vs-prefetch solely from `PluginConfig.process_mode`。
-`PluginConfig.process_mode` establishes the initial/default scheduling mode and validates that the Plugin accepts that class of processing。
+したがって、Pluginは、リアルタイムか先読みかを、`PluginConfig.process_mode`だけから判断して保存してはならない。`PluginConfig.process_mode`は、最初の既定のスケジュールのモードを定め、Pluginがその分類の処理を受け入れるかを確かめるものである。
 
-Switching to/from `offline` requires stop/deactivate/re-CONFIGURE/activate/start because offline may select a different algorithm/resource model。
+`offline`への、または`offline`からの切り替えには、stop/deactivate/再CONFIGURE/activate/startが必要である。オフラインでは、異なるアルゴリズムや資源の使い方を選ぶことがあるためである。
 
-## 28.6 Sample format
+## 28.6 サンプルの形式
 
 全 conforming Plugin:
 
@@ -4357,7 +4289,7 @@ f64 planar
 
 Host が f64 graph に f32-only Plugin を挿入する場合、Plugin boundary で explicit `SampleFormatConverter` を挿入する。
 
-## 28.7 Variable block
+## 28.7 可変のブロック
 
 実 process frame count:
 
@@ -4368,7 +4300,6 @@ Host が f64 graph に f32-only Plugin を挿入する場合、Plugin boundary �
 `0` は parameter/event flush。
 
 Plugin は固定 block size を仮定してはならない。
-
 
 ## 28.8 Reset
 
@@ -4399,9 +4330,5 @@ asset handles that remain valid
 ```
 
 `start_processing()` は reset と同等以上の transient initialization を行う。
-
----
-
----
 
 ---

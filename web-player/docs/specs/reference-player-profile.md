@@ -1,72 +1,58 @@
-# Web Reference Player support profile
+# Web Playerの対応範囲
 
-## Version axes
+## 版の軸
 
-The browser reference player targets:
+対象は次のとおり。
 
-- Language: soraotoDSL Draft v0.5
+- 言語: soraotoDSL Draft v0.5
 - Component ABI: `soraoto:component@1.0.0`
 - Plugin ABI: `1.0`
 
-These axes are independent. A change to one does not implicitly change the others.
+3つは独立しており、1つを変えても、ほかが自動的に変わることはない。
 
-## Supported profile
+## 対応範囲
 
-| Area | Web Player contract |
+| 対象 | Web Playerの約束 |
 |---|---|
-| Canonical realtime Plugin import | `import plugin`; browser compilation rejects the legacy `import dsp` spelling |
-| Core Note DSL | Supported reference path |
-| Harmony, `follow`, and built-in harmony-derived generators | Supported reference path |
-| `let`, NotesFragment/DrumFragment, PatternFn | Supported reference path |
-| Lyrics DSL and vocal Performance IR lowering | Supported reference path |
-| Track/Bus/Master graph, sends and sidechain | Supported reference path |
-| Automation/modulation used by the reference songs | Supported reference path |
-| Standard Sidechain/StereoDelay components | Supported |
-| Arbitrary user macro bodies | Profile-limited; metadata is retained but the lightweight browser compiler does not execute every arbitrary macro body |
-| Arbitrary third-party JavaScript Components | Not a general browser-hosted capability; only the reference/standard component path is supported |
-| General WASM Component Model loading | Not hosted by the Web Player |
-| WASM Plugin ABI 1.0 | Supported for the browser host profile described in `plugin-host-profile.md` |
-| Native/VST plugin hosting | Not hosted in the browser |
-| MIDI/GarageBand/WAV export | Supported subject to `export-behavior.md` and the deviations below |
+| リアルタイムのPluginのimport | `import plugin`だけ |
+| 基本の音符のDSL | 対応 |
+| Harmony、`follow`、和声から作る組み込みの生成器 | 対応 |
+| `let`、NotesFragment/DrumFragment、PatternFn | 対応 |
+| 歌詞のDSLと、歌のPerformance IRへの変換 | 対応 |
+| Track/Bus/Masterのグラフ、send、サイドチェーン | 対応 |
+| 参照用の曲が使うオートメーションとモジュレーション | 対応 |
+| 標準のSidechain/StereoDelayのComponent | 対応 |
+| 利用者が書いた任意のmacroの本体 | 一部だけ。メタデータは保つが、軽量なブラウザ用のコンパイラは、任意のmacroの本体をすべて実行できるわけではない |
+| 第三者の任意のJavaScript Component | 汎用の機能としては対応しない。参照用と標準のComponentだけに対応 |
+| 一般のWASM Component Modelの読み込み | 非対応 |
+| WASM Plugin ABI 1.0 | `plugin-host-profile.md`の範囲で対応 |
+| ネイティブ/VSTプラグイン | ブラウザでは非対応 |
+| MIDI/GarageBand/WAVの書き出し | `export-behavior.md`と、下のずれの範囲で対応 |
 
-Compile-time DSL/Pattern/Macro/Component work must remain on the compile side of the Resolved Project
-IR boundary. AudioWorklet processing receives only resolved runtime state/events.
+DSL、Pattern、Macro、Componentのコンパイル時の処理は、Resolved Project IRの境界のコンパイル側にとどめる。AudioWorkletの処理は、解決済みの実行時の状態とイベントだけを受け取る。
 
-## Known conformance gaps
+## 既知の適合の不足
 
-This section records implementation deviations; it does not redefine the portable specification.
+実装のずれを記録する。移植可能な仕様を再定義するものではない。
 
 ### MIDI
 
-Current `src/js/midi-export.js` uses fixed PPQ 480. Portable §52.6 defines a configurable
-`MidiExportV1.ppq` with default 960.
+`src/js/midi-export.js`は、PPQを480に固定している。§52.6は、既定値960の`MidiExportV1.ppq`を設定できると定める。
 
-Current pitch-bend setup clamps RPN pitch-bend sensitivity to 24 semitones and uses one MIDI channel
-per non-drum track. Portable §52.8 defines MPE behavior for fractional/per-note expression and a
-default ±48-semitone MPE bend range.
+ピッチベンドの設定は、RPNの感度を24半音までに抑え、ドラム以外のトラックごとに1つのMIDIチャンネルを使う。§52.8は、半端な音高と音符ごとの表情にMPEの動作を定め、既定のMPEのベンド範囲を±48半音とする。
 
-Current lyric export emits browser-specific lyric/melisma/phrase metadata that is not yet an exact
-implementation of every §52.8.1 rule.
+歌詞の書き出しは、ブラウザ固有の歌詞、メリスマ、フレーズのメタデータを使い、§52.8.1のすべての規則を正確に実装してはいない。
 
-### Sustain pedal
+### サステインペダル
 
-Track `sustain` automation and CC 64 are treated as a switch: a value of 0.5 (CC: 64) or more is
-down, each point holds until the next, and the pedal is up before the first point. CC 64 overrides
-automation. An instrument with a `sustain_pedal` parameter receives the pedal itself, so it also
-resonates; for other instruments the player lengthens the notes. A pedal left down is released one
-beat after the last note. The pedal reaches the instrument up to 50 ms after its written time, so
-that notes ending on that beat are damped first. Half-pedalling is not implemented.
+トラックの`sustain`のオートメーションとCC 64は、オンとオフの切り替えとして扱う。0.5(CCでは64)以上を踏んだ状態とし、各点は次の点まで保ち、最初の点より前は離した状態とする。CC 64はオートメーションに優先する。`sustain_pedal`パラメータを持つ楽器はペダルそのものを受け取り、共鳴もする。ほかの楽器では、プレーヤーが音符を延ばす。踏んだまま残ったペダルは、最後の音符の1拍後に離す。その拍で終わる音が先に止まるよう、ペダルは、書かれた時刻より最大50 ms遅れて楽器に届く。ハーフペダルは実装していない。
 
 ### WAV
 
-Current `src/js/wav-export.js` emits stereo-or-mono RIFF PCM at 16 or 24 bit. It does not implement
-the full portable §52 WAV contract such as 32-bit float output, RF64/WAVE_FORMAT_EXTENSIBLE,
-deterministic TPDF dither, arbitrary channel layouts, or the normative -1 dBFS normalization rule.
+`src/js/wav-export.js`は、ステレオかモノラルのRIFF PCMを16ビットか24ビットで書き出す。32ビット浮動小数点の出力、RF64/WAVE_FORMAT_EXTENSIBLE、決定的なTPDFディザー、任意のチャンネル配置、-1 dBFSへの正規化など、§52のWAVの約束のすべては実装していない。
 
 ### `soraoto.interface`
 
-The browser validator supports the declarative subset required by bundled plugins. It is not a
-complete compiler for every construct permitted by the portable Plugin Interface Source grammar.
+ブラウザの検査は、同梱のPluginに必要な宣言の範囲に対応する。移植可能なPlugin Interface Sourceの文法が許すすべての構文に対応するコンパイラではない。
 
-These gaps require implementation follow-up. Documentation restructuring must not silently convert
-current browser behavior into portable normative behavior.
+これらの不足には実装の作業が必要である。文書の変更によって、今のブラウザの動作を移植可能な規範へ変えてはならない。

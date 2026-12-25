@@ -1,6 +1,6 @@
 'use strict';
 /* Specified tuning of the engine 9 piano, for tests. Pitches are in fractional MIDI notes. */
-const {string}=JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'../../grand-revision6.json'),'utf8'));
+const {string}=JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'../../grand-piano.json'),'utf8'));
 
 /* The curve is copied from the specification, so that a change of the plugin's data alone is noticed. */
 const STRETCH=[[21,-24],[24,-21],[27,-16],[30,-12],[33,-9],[36,-8],[39,-6],[42,-4],[48,0],[60,0],[72,3],[78,5],[84,8],[90,13],[96,21],[102,28],[105,37],[108,46]];

@@ -1,20 +1,18 @@
-# soraoto playback engine
+# soraoto 再生エンジン
 
-The Rust engine described in [the engine design](../docs/design/engine/playback-engine-design.md).
-It does not depend on `web-player/`. Stage 1 provides what plugins need; the engine itself follows.
+[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づくRustのエンジン。`web-player/`には依存しない。段階1ではプラグインに必要なものを用意した。エンジン本体は次の段階で加える。
 
-| Path | Contents |
+| 場所 | 内容 |
 |---|---|
-| `crates/soraoto-plugin-abi` | Plugin ABI 1.0 structs and the CBOR codec |
-| `crates/soraoto-plugin-sdk` | `Plugin` trait, lifecycle, control plane, parameter and event segmentation |
-| `crates/soraoto-plugin-build` | Build-script helper: `descriptor.json` to CBOR and Rust tables |
-| `crates/soraoto-dsp` | SIMD math, delay line, noise |
-| `examples/tone`, `examples/echo` | A minimal instrument and effect |
-| `examples/faults` | Fixture that breaks one ABI rule on request, for the checker's tests |
-| `gate/` | [Stage 0 gate](gate/README.md) |
+| `crates/soraoto-plugin-abi` | Plugin ABI 1.0の構造体とCBORの符号化 |
+| `crates/soraoto-plugin-sdk` | `Plugin` trait、ライフサイクル、制御、パラメータとイベントによる区間分け |
+| `crates/soraoto-plugin-build` | ビルドスクリプトの補助。`descriptor.json`からCBORとRustの表を作る |
+| `crates/soraoto-dsp` | SIMDの数学関数、遅延線、雑音 |
+| `examples/tone`、`examples/echo` | 最小の音源とエフェクト |
+| `examples/faults` | 指定したABIの規則を1つ破る、検査スクリプトの試験用プラグイン |
+| `gate/` | [段階0の検証](gate/README.md) |
 
-Requirements: rustup (it installs the pinned nightly on first use), Node, Python 3.10 or later with
-`wasmtime`. All output goes to `build/`.
+必要なもの: rustup(初回に、固定したnightlyを導入する)、Node、`wasmtime`を入れたPython 3.10以降。出力はすべて`build/`に置く。
 
 ```bash
 python3 -m venv build/abi-venv
@@ -28,4 +26,4 @@ build/abi-venv/bin/pip install wasmtime
 PYTHON=build/abi-venv/bin/python node engine/test.mjs
 ```
 
-`node engine/build.mjs` only builds the modules into `build/engine/`.
+`node engine/build.mjs`は、モジュールを`build/engine/`へビルドするだけである。

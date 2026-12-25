@@ -1,5 +1,5 @@
 /* Float key-bank core against the double-precision Issue #7 reference model. */
-#include "tools/issue7-v3-keybank-model.h"
+#include "tools/keybank-model.h"
 #include "../src/grand_keybank.h"
 static int failures;
 #define CHECK(name, ok, ...) do { int o_ = (ok); printf("%s %-24s ", o_ ? "PASS" : "FAIL", name); printf(__VA_ARGS__); puts(""); if (!o_) ++failures; } while (0)
@@ -62,7 +62,7 @@ static void tuning_of(double fs, int side) { double worst = 0; int at = 0; for (
 static void tuning(double fs) { tuning_of(fs, 0); tuning_of(fs, 1); }
 int main(int argc, char **argv) {
   static const char *names[] = {"compare", "energy", "tuning"}; static void (*const run[])(double) = {compare, energy_run, tuning}; int ran = 0;
-  if (!profile_load("../docs/design/plugins/dsp/super-synth/physical-model-v3-rev6-fit.txt") && !(getenv("KEYBANK_PROFILE") && profile_load(getenv("KEYBANK_PROFILE")))) { fprintf(stderr, "missing fitted profile\n"); return 2; }
+  if (!profile_load("../docs/design/plugins/dsp/super-synth/grand-piano-fit.txt") && !(getenv("KEYBANK_PROFILE") && profile_load(getenv("KEYBANK_PROFILE")))) { fprintf(stderr, "missing fitted profile\n"); return 2; }
   for (int i = 0; i < 3; ++i) for (int r = 44100; r <= 48000; r += 3900) if ((argc < 2 || !strcmp(argv[1], names[i])) && (argc < 3 || atoi(argv[2]) == r)) { run[i](r); if (!i) longitudinal(r); ++ran; }
   if (!ran) return 64;
   printf("%s failures=%d\n", failures ? "FAIL" : "PASS", failures); return failures != 0; }

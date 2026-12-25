@@ -1,14 +1,12 @@
-# Examples / Quick Reference
+# 例 / 早見表
 
-**soraotoDSL:** Draft v0.5  
-**Status:** Non-normative examples  
-**Root:** `../soraotoDSL.md`
+**soraotoDSL:** Draft v0.5 / **状態:** 規範でない例 / **最上位:** `../soraotoDSL.md`
 
 章番号は全仕様で共有し、`§N.M`参照はファイル境界を越えて有効。
 
 ---
 
-# 56. Complete Example
+# 56. 完全な例
 
 > **Non-normative:** この章は説明・例示用。矛盾時は対応する normative 章を優先する。
 
@@ -319,7 +317,7 @@ track Vocal {
 }
 ```
 
-Lyrics mini-language:
+歌詞の小さな言語:
 
 ```text
 _   previous lyric unit melisma continuation
@@ -369,23 +367,23 @@ render
 
 > **Non-normative:** この章はnavigation/説明専用。型signature・wire schema・実行意味論を再定義しない。
 
-Canonical authority:
+正規の担当:
 
-| Term | Normative authority |
+| 用語 | 規範の担当 |
 |---|---|
-| `fn` | §18, formal grammar §62 |
-| `pattern`, `EventFragment<T>`, `PatternFn` | §16–17, formal grammar/type rules §62 |
-| `macro`, `Stream<T>` | §19, formal grammar §62 |
+| `fn` | §18、形式文法は§62 |
+| `pattern`、`EventFragment<T>`、`PatternFn` | §16–17、形式文法と型の規則は§62 |
+| `macro`、`Stream<T>` | §19、形式文法は§62 |
 | JS/WASM Component | §20–21 |
-| Instrument Performance Layer | §35–40 |
-| Canonical Performance IR | §63 |
+| 楽器の演奏の層 | §35–40 |
+| 正規のPerformance IR | §63 |
 | WASM Plugin | §22–31 |
-| External Plugin Adapter / MIDI lowering | §49–50 |
-| Project/Audio graph | §32–34, §41–48 |
-| Rendering / export | §52–54 |
-| Determinism cross-cutting rules | §60.3 |
-| Wire / binary schema | §29, §61 |
-| Conformance / completeness | §67–68 |
+| External Plugin Adapter / MIDIへの変換 | §49–50 |
+| Project/音声のグラフ | §32–34、§41–48 |
+| 描画 / 書き出し | §52–54 |
+| 決定性の横断的な規則 | §60.3 |
+| Wire / バイナリのschema | §29、§61 |
+| 適合 / 完全性 | §67–68 |
 
 役割の読み方:
 

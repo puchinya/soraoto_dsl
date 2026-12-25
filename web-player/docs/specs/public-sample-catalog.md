@@ -1,8 +1,8 @@
-# Public sample catalog
+# 公開するサンプル曲
 
-The public Web Player song selector is data-driven by `public/songs/index.json`.
+Web Playerの曲の選択は、`public/songs/index.json`のデータで決まる。
 
-At the documentation-restructure baseline, the published catalog contains 22 entries:
+現在は22曲を公開する。
 
 - J-POP: 4
 - Anime: 4
@@ -12,37 +12,28 @@ At the documentation-restructure baseline, the published catalog contains 22 ent
 - Jazz: 2
 - Chopin: 4
 
-The catalog file is the source of truth for the exact current list. This document defines publication
-rules and provenance rather than duplicating every filename.
+正確な一覧は、このカタログのファイルを正とする。この文書は公開の規則と出典を定め、ファイル名をすべて写すことはしない。
 
-## Original modern samples
+## 現代のオリジナル曲
 
-Modern-genre samples are original demonstration material. They may use broad genre production
-vocabulary but must not copy a specific artist's protected melody, lyrics, or arrangement.
+現代の各ジャンルのサンプルは、オリジナルの実演用の素材である。ジャンルに広く共通する作り方は使ってよいが、特定のアーティストの、保護された旋律、歌詞、編曲を写してはならない。
 
-## Chopin material
+## ショパンの曲
 
-The public Chopin category contains complete performance transcriptions of:
+ショパンの分類には、次の曲の全体を演奏用に書き起こしたものを含む。
 
-- Prelude in E minor, Op. 28 No. 4
-- Prelude in A major, Op. 28 No. 7
-- Prelude in C minor, Op. 28 No. 20
-- Waltz in A minor, B. 150
+- 前奏曲 ホ短調 Op. 28 No. 4
+- 前奏曲 イ長調 Op. 28 No. 7
+- 前奏曲 ハ短調 Op. 28 No. 20
+- ワルツ イ短調 B. 150
 
-The compositions are public-domain works. The three Op. 28 preludes were cross-checked against
-public-domain Mutopia Project editions; the B. 150 note/rhythm data was checked against a complete
-57-measure public-domain MusicXML edition used by the project.
+楽曲はパブリックドメインである。Op. 28の3曲は、Mutopia Projectのパブリックドメインの版と照合した。B. 150の音とリズムは、57小節すべてを含むパブリックドメインのMusicXMLの版と照合した。
 
-The preludes carry only Chopin's own pedal marks (CC 64). Positions come from the Fryderyk Chopin
-Institute's encodings of the 1839 first editions and were compared by eye with Chopin's engraver's
-manuscript in the Online Chopin Variorum Edition:
+前奏曲には、ショパン自身のペダル記号(CC 64)だけを付ける。位置は、Fryderyk Chopin Instituteによる1839年の初版の符号化データから取り、Online Chopin Variorum Editionにある、彫版用の自筆譜と目視で比べた。
 
-- No. 4: measure 17, and measure 18 from beat 2.
-- No. 7: throughout; the last mark has no release, so it holds to the end.
-- No. 20: one mark on the last beat of measure 12, without release. It is in the manuscript and the
-  French edition, not in the German one.
-- Waltz B. 150: no pedal added. The manuscript could not be viewed, and the critical notes read do
-  not say whether it has pedal marks.
+- No. 4: 17小節と、18小節の2拍目から。
+- No. 7: 全体。最後の記号には離す指示がないため、終わりまで踏み続ける。
+- No. 20: 12小節の最後の拍に1つ。離す指示はない。自筆譜とフランス版にあり、ドイツ版にはない。
+- ワルツ B. 150: ペダルを加えない。自筆譜を閲覧できず、読んだ校訂報告にも、ペダル記号の有無は書かれていない。
 
-The `.soraoto` files are performance transcriptions. Engraving-only page-layout information is not
-part of the playback DSL.
+`.soraoto`ファイルは演奏用の書き起こしである。浄書のためだけのレイアウトの情報は、再生用のDSLに含めない。

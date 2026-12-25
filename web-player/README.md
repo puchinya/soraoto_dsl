@@ -1,59 +1,61 @@
 # soraotoDSL Web Reference Player
 
-Browser reference implementation for soraotoDSL Draft v0.5.
+soraotoDSL Draft v0.5の、ブラウザ用の参照実装。
 
-## Run
+## 実行
 
-Use HTTP; `file://` is not sufficient because songs, WASM modules, and AudioWorklet code are fetched.
+曲、WASMモジュール、AudioWorkletのコードをfetchするため、HTTPで開く。`file://`では動かない。
 
 ```bash
 npm run dev
 ```
 
-Open `http://localhost:5173/`.
+`http://localhost:5173/`を開く。
 
-Create deployment output with:
+配布用の出力は次で作る。
 
 ```bash
 npm run build
+```
+
+```bash
 npm run preview
 ```
 
-Realtime WASM Plugin playback requires a secure context in deployed environments.
+配布先でリアルタイムのWASM Pluginを再生するには、secure contextが必要である。
 
-## Source and runtime data
+## ソースと実行時のデータ
 
-The browser compiler creates the Project and `Resolved Project IR` in memory from DSL source. They
-are ephemeral runtime data, not saved Project formats. Reloading source recompiles it and rebuilds
-the Plugin graph from DSL configuration.
+ブラウザ内のコンパイラが、DSLのソースからProjectと`Resolved Project IR`をメモリ上に作る。どちらも一時的な実行時のデータで、保存形式ではない。ソースを読み直すと、再コンパイルして、DSLの設定からPluginのグラフを作り直す。
 
-The convenience `localStorage` entry `soraotoDSL.source` stores editor source text only. Authored
-preset selections and parameter values remain in that source. The Web Player does not persist or
-restore derived Project/IR, graph, Plugin state, or runtime parameter snapshots separately.
+簡易保存用の`localStorage`の項目`soraotoDSL.source`には、エディターのソースだけを入れる。書いたプリセットの選択とパラメータの値は、そのソースに残る。導いたProject/IR、グラフ、Pluginの状態、実行時のパラメータの控えは、別に保存も復元もしない。
 
-## Documentation
+## 文書
 
-- Web Player external/support contract:
-  [`docs/specs/README.md`](docs/specs/README.md)
-- Web Player architecture:
-  [`docs/design/README.md`](docs/design/README.md)
-- Portable soraotoDSL + Plugin normative specification:
-  [`../docs/specs/soraotoDSL/README.md`](../docs/specs/soraotoDSL/README.md)
+- Web Playerの外部動作と対応範囲: [`docs/specs/README.md`](docs/specs/README.md)
+- Web Playerの構造: [`docs/design/README.md`](docs/design/README.md)
+- 移植可能なsoraotoDSLとPluginの規範仕様: [`../docs/specs/soraotoDSL/README.md`](../docs/specs/soraotoDSL/README.md)
 
-## Verification
+## 検証
 
-Web Player tests:
+Web Playerの試験:
 
 ```bash
 npm test
 ```
 
-WASM Plugin build/tests from the repository root:
+WASM Pluginのビルドと試験は、リポジトリの最上位で行う。
 
 ```bash
 cmake -S wasm -B build/wasm -DCMAKE_TOOLCHAIN_FILE="$PWD/wasm/cmake/wasm32-clang.cmake"
+```
+
+```bash
 cmake --build build/wasm
+```
+
+```bash
 ctest --test-dir build/wasm --output-on-failure
 ```
 
-`dist/` and `build/wasm/` are generated outputs.
+`dist/`と`build/wasm/`は生成した出力である。

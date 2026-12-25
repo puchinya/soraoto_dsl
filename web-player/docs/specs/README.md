@@ -1,23 +1,20 @@
-# Web Player specifications
+# Web Playerの仕様
 
-These documents define behavior specific to the browser reference player. They may narrow the
-portable specification's supported profile, but they must not redefine portable soraotoDSL or
-Plugin ABI semantics.
+ブラウザ版プレーヤーに固有の動作を定める。移植可能な仕様の対応範囲を狭めてよいが、soraotoDSLやPlugin ABIの意味を再定義してはならない。
 
-| Topic | Document |
+| 対象 | 文書 |
 |---|---|
-| Supported language/runtime profile and known conformance gaps | [`reference-player-profile.md`](reference-player-profile.md) |
-| Browser Plugin host product contract | [`plugin-host-profile.md`](plugin-host-profile.md) |
-| MIDI/GarageBand/WAV browser export behavior | [`export-behavior.md`](export-behavior.md) |
-| Standard instrument and drum resolution | [`instrument-resolution.md`](instrument-resolution.md) |
-| Public sample catalog and classical-source provenance | [`public-sample-catalog.md`](public-sample-catalog.md) |
+| 対応する言語と実行環境の範囲、既知の適合の不足 | [`reference-player-profile.md`](reference-player-profile.md) |
+| ブラウザのPluginホストの約束 | [`plugin-host-profile.md`](plugin-host-profile.md) |
+| MIDI、GarageBand、WAVの書き出し | [`export-behavior.md`](export-behavior.md) |
+| 標準の楽器とドラムの解決 | [`instrument-resolution.md`](instrument-resolution.md) |
+| 公開するサンプル曲と、クラシック曲の出典 | [`public-sample-catalog.md`](public-sample-catalog.md) |
 
-## Normative precedence
+## 優先順位
 
-1. Portable soraotoDSL specification under `docs/specs/soraotoDSL/`.
-2. These Web Player specifications for browser-only behavior or intentionally narrower support.
-3. Web Player design documents.
-4. Source code and tests as implementation/evidence.
+1. `docs/specs/soraotoDSL/`の移植可能なsoraotoDSL仕様
+2. ブラウザ固有の動作と、意図的に狭めた対応範囲を定める、このWeb Playerの仕様
+3. Web Playerの設計文書
+4. 実装と証拠としてのソースコードと試験
 
-If this directory conflicts with the portable specification on shared semantics, the portable
-specification wins and the conflict is a Web Player conformance defect.
+共通の意味について、このフォルダが移植可能な仕様と食い違うときは、移植可能な仕様が優先する。その食い違いは、Web Playerの適合の不具合である。

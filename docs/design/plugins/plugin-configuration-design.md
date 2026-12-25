@@ -1,23 +1,14 @@
-# DSL-Owned Plugin Configuration and Ephemeral Project IR
+# DSLが持つPluginの設定と、一時的なProject IR
 
-## Status
+- 状態: 所有者が承認済み
 
-Approved for Issue #7 / PR #8 on 2026-09-27. The user clarified that DSL is the only source of
-truth, there is no state-save/restore concept, the Project remains an ephemeral IR, and no existing
-numeric version may be increased. This design updates the in-repository Draft v0.5 / Plugin ABI 1.0
-contract in place.
+## 方針
 
-The exact physical-model contract remains at
-`.agent-state/issues/7/implementation-contract-preset-physical-config.txt`. The architecture delta
-remains at `.agent-state/issues/7/delta-implementation-contract-ephemeral-project.txt`. Keep both
-handoffs byte-for-byte; this design resolves their persistence clauses according to the later user
-direction.
+正となるのはDSLだけとする。状態の保存と復元という概念は持たず、Projectは一時的なIRとする。
 
-## Source and runtime lifecycle
+## ソースから実行まで
 
-The only authoritative authored inputs are DSL source, imported DSL modules, explicit assets, and
-Plugin metadata. Each construction compiles those inputs into fresh in-memory Project and
-`Resolved Project IR` values, builds `ResolvedGraphV1`, then creates and configures Plugin instances.
+人が書く正式な入力は、DSLのソース、importしたDSLモジュール、明示したasset、Pluginのメタデータだけである。作るたびに、これらをメモリ上の新しいProjectと`Resolved Project IR`へコンパイルし、`ResolvedGraphV1`を組み立て、Pluginの実体を作って設定する。
 
 ```text
 DSL source + imports + explicit assets + Plugin metadata
@@ -28,77 +19,31 @@ DSL source + imports + explicit assets + Plugin metadata
   -> activate runtime
 ```
 
-The Project abstraction, `project {}` syntax, `ProjectConfigV1`, arrangement/timeline semantics, and
-`Resolved Project IR` remain. They are generated compiler/runtime data, not user save formats. There
-is no Project save/load, Project restore, or supported serialized-IR runtime input. A diagnostic IR
-dump may be serialized for inspection, but it is disposable and is never loaded as authority.
+Projectの抽象、`project {}`の構文、`ProjectConfigV1`、編曲と時間軸の意味、`Resolved Project IR`は、コンパイラと実行時の生成データであり、利用者の保存形式ではない。Projectの保存、読み込み、復元はなく、直列化したIRを実行時の入力として受け付けない。診断用にIRを書き出してもよいが、使い捨てとし、正式なデータとして読み込まない。
 
-WebPlayer convenience storage may contain DSL source text only. It must not store Project/IR, graph,
-Plugin runtime state, active preset selection, or parameter snapshots. Reloading source recompiles it
-and rebuilds runtime instances. If compilation or preset resolution fails, the attempted build
-fails; no previous saved Project or Plugin state is consulted.
+Web Playerの簡易保存には、DSLのソースだけを入れる。Project/IR、グラフ、Pluginの状態、選択中のプリセット、パラメータの控えは保存しない。ソースを読み直すと、コンパイルして実体を作り直す。コンパイルやプリセットの解決に失敗したら、その構築を失敗とし、以前の状態を参照しない。
 
-Runtime DSP memory remains necessary while an instance is live. Voice allocation, oscillator phase,
-filter history, envelopes, delay buffers, LFO phase, asset handles, and cached derived coefficients
-are ephemeral. Recreating a graph discards runtime history. `RELOAD_INSTANCE`, when used, constructs
-a replacement from current compiled configuration, then swaps it and destroys the old instance; it
-does not copy live Plugin state.
+実体が生きている間のDSPのメモリは必要である。発音の割り当て、オシレーターの位相、フィルタの履歴、エンベロープ、遅延バッファ、LFOの位相、assetのハンドル、導いた係数は一時的なもので、グラフを作り直すと捨てる。`RELOAD_INSTANCE`は、現在のコンパイル済みの設定から新しい実体を作り、入れ替えて、元の実体を破棄する。生きている状態は写さない。
 
-## Declarative Plugin configuration
+## 宣言によるPluginの設定
 
-Every first-party Plugin receives its authored configuration from the compiled DSL. The
-configuration carries applicable bypass value, factory-preset/program/unit selections, controller
-mapping selections, typed parameter values keyed by stable parameter ID, and explicit asset
-references.
+同梱のPluginは、書かれた設定をコンパイル済みのDSLから受け取る。設定には、バイパス、factory preset、program、unitの選択、コントローラーの割り当て、安定したパラメータIDごとの型付きの値、明示したassetの参照を含める。
 
-For each Plugin, Host initialization applies host runtime requirements, declared preset/program/unit
-selections, controller mappings, and then explicit typed parameter values before
-automation/modulation binding and activation. The same ordering applies when rebuilding an instance.
-A UI edit intended to survive
-recompilation edits the DSL/source model. A runtime-only edit is discarded when unchanged source is
-compiled again.
+Hostは、Hostの要件、宣言されたプリセット、program、unitの選択、コントローラーの割り当て、明示したパラメータの値の順に適用し、その後でオートメーションとモジュレーションを結び付けて有効にする。実体を作り直すときも同じ順にする。再コンパイル後も残したいUIの編集は、DSLのソースを編集する。実行時だけの編集は、同じソースを再コンパイルすると消える。
 
-Factory-preset selection is DSL configuration, not Plugin-owned state. For SuperSynth,
-`presets.json` owns each factory preset definition and its complete physical `engine_config`; DSL
-owns which preset a graph node selects. The runtime resolves and applies that profile, rebuilds
-dependent caches, and clears incompatible transient piano state when the profile changes. Neither
-the Project IR nor Plugin persistence stores a second preset ID, `engine_config`, generated
-coefficients, or live parameter snapshot.
+factory presetの選択はDSLの設定であり、Pluginの状態ではない。SuperSynthでは、プリセットの定義を`presets.json`、グランドピアノの物理データを`grand-piano.json`、グラフの各ノードがどのプリセットを選ぶかをDSLが持つ。Project IRにもPluginにも、プリセットIDの写し、生成した係数、生きているパラメータの控えを保存しない。
 
-`.soraotopreset`, if retained, is a declarative preset artifact containing authored selections,
-typed parameter values, explicit assets, and metadata. It is not a Project container or opaque
-Plugin-state format.
+`.soraotopreset`は、選択、型付きのパラメータの値、明示したasset、メタデータを含む、宣言によるプリセットの成果物である。Projectの入れ物でも、中身の見えないPluginの状態でもない。
 
-## ABI and versioning
+## ABI
 
-Remove the generic opaque Plugin persistence model from all eight first-party Plugins:
+Pluginに、中身の見えない状態の保存機能を持たせない。状態のdescriptor、状態の書き出しと読み込み、`STATE_DIRTY`、状態専用の識別キー、実体、program、unitの不透明なデータを定めない。形だけの状態APIも置かない。reset、パラメータの問い合わせ、プリセットとprogramの選択、オートメーション、モジュレーション、asset、制御のサービスは別の機能として持つ。
 
-- `StateDescriptor` and state schema identity;
-- state snapshot/load exports and state migration;
-- `STATE_DIRTY` persistence semantics;
-- state-only `persistent_instance_key`;
-- opaque instance, program, or unit payloads.
+## 検証
 
-Do not retain dummy state APIs or old-state compatibility readers. Keep unrelated runtime reset,
-parameter query, preset/program selection, automation, modulation, asset, and control services.
-Former ABI numeric slots remain reserved where required; unrelated numbers are not renumbered.
-
-Keep every existing numeric version unchanged, including DSL Draft v0.5, Plugin ABI 1.0, preset
-format versions, product versions, and existing IR/schema revisions. No compatibility with removed
-opaque Project or Plugin state is required.
-
-## Verification expectations
-
-- Compile the same DSL twice with a complete runtime teardown and verify equivalent initial
-  Project/IR/graph/Plugin configuration without a state handoff.
-- Verify Project, `project {}`, `ProjectConfigV1`, and `Resolved Project IR` remain usable, and no
-  Project save/load or authoritative IR deserializer exists.
-- Verify source convenience storage contains DSL text only.
-- Verify all eight first-party descriptors and modules omit state metadata and active snapshot/load
-  APIs while retaining ABI 1.0.
-- Verify preset/program/unit selection precedes explicit parameter values; transient runtime edits
-  disappear after recompilation unless the source is edited.
-- Verify a fresh SuperSynth instance from the same DSL and `presets.json` gets the same initial
-  physical profile and derived runtime configuration.
-- Run the separate physical-model migration, calibration, production-SIMD, lifecycle, WASM, and
-  WebPlayer gates defined by Issue #7.
+- 同じDSLを、実行環境を完全に破棄してから2回コンパイルし、状態を引き継がずに、初期のProject、IR、グラフ、Pluginの設定が同じになる。
+- Projectの保存と読み込み、正式なIRの読み込み機能がない。
+- Web Playerの簡易保存に、DSLのソースだけが入る。
+- 同梱の全Pluginのdescriptorとモジュールに、状態のメタデータと保存、読み込みのAPIがない。
+- プリセット、program、unitの選択が、明示したパラメータの値より先に適用される。ソースを編集しない限り、実行時の編集は再コンパイル後に消える。
+- 同じDSLとプリセットから作ったSuperSynthの新しい実体が、同じ初期の物理データと設定になる。

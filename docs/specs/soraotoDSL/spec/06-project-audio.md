@@ -1,16 +1,16 @@
-# Project / DAW / Audio / Rendering
+# プロジェクト / DAW / 音声 / 描画
 
 **soraotoDSL:** Draft v0.5  
-**Status:** Normative  
-**Root:** `../soraotoDSL.md`
+**状態:** 規範  
+**最上位:** `../soraotoDSL.md`
 
 章番号は全仕様で共有し、`§N.M`参照はファイル境界を越えて有効。
 
 ---
 
-# 32. Project / Arrangement
+# 32. プロジェクト / 編曲
 
-Project source:
+プロジェクトのソース:
 
 ```text
 project {
@@ -28,7 +28,7 @@ project {
 }
 ```
 
-canonical project configuration:
+プロジェクトの正規の設定:
 
 ```text
 ProjectConfigV1 {
@@ -48,7 +48,7 @@ ProjectConfigV1 {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 version = 1
@@ -60,16 +60,11 @@ tempo > 0
 `allow_plugin_transport_control=false` が default。
 true の場合も Plugin transport request は project bounds / loop validity を満たす必要がある。
 
-The DSL source and its explicitly imported modules/assets are the authoritative Project inputs.
-Compilation creates `ProjectConfigV1`, arrangement data, and `Resolved Project IR` in memory; those
-values are ephemeral and are regenerated from source. There is no Project save/load or restore
-operation, and serialized IR is not a supported runtime-construction input. Loading source means
-parse, compile, resolve assets, and build a fresh runtime graph. Diagnostic IR dumps, if produced,
-are disposable inspection output only.
+DSLのソースと、それが明示的にimportしたモジュールとassetが、Projectの正となる入力である。コンパイルすると、`ProjectConfigV1`、編曲のデータ、`Resolved Project IR`をメモリ上に作る。これらの値は一時的で、ソースから作り直す。Projectの保存、読み込み、復元の操作はなく、直列化したIRは実行環境を作る入力として使えない。ソースの読み込みとは、解析、コンパイル、assetの解決、新しい実行時のグラフの構築を意味する。診断用にIRを書き出すときは、使い捨ての確認用の出力とする。
 
-## 32.1 Timeline origin
+## 32.1 時間軸の原点
 
-Canonical arrangement origin:
+編曲の正規の原点:
 
 ```text
 1bar = MusicalTime 0/1
@@ -87,7 +82,7 @@ normal bar 1:
 
 Structure / bar numberingは常に bar 1 から開始し、pickup は bar index をずらさない。
 
-## 32.2 Structure
+## 32.2 構成
 
 ```text
 structure {
@@ -100,7 +95,7 @@ structure {
 }
 ```
 
-Each entry:
+各項目:
 
 ```text
 StructureSectionV1 {
@@ -113,7 +108,7 @@ StructureSectionV1 {
 }
 ```
 
-rules:
+規則:
 
 ```text
 bars >= 1
@@ -124,13 +119,13 @@ sections do not overlap
 declaration order = arrangement order
 ```
 
-First section:
+最初の区間:
 
 ```text
 start_bar = 1
 ```
 
-Each following section:
+それに続く各区間:
 
 ```text
 start_bar =
@@ -140,52 +135,52 @@ start_bar =
 
 `start/end` は Meter Map (§33.2) から解決する。
 
-Section reference:
+区間の参照:
 
 ```text
 Verse.A
 ```
 
-when a timeline position is expected:
+時間軸の位置を期待するとき:
 
 ```text
 section start
 ```
 
-Section span:
+区間の範囲:
 
 ```text
 [section.start, section.end)
 ```
 
-## 32.3 Project end
+## 32.3 プロジェクトの終わり
 
-If `structure` exists:
+`structure`があるとき:
 
 ```text
 arrangement_end = final section end
 ```
 
-notes/clips/automation authored beyond arrangement_end are compile error unless the containing construct explicitly uses `allow_tail` for effect/audio tail semantics。
+arrangement_endより後に書かれた音符、クリップ、オートメーションは、コンパイルエラーとする。ただし、それを含む構文が、エフェクトや音声の余韻のために`allow_tail`を明示したときを除く。
 
-If `structure` is absent:
+`structure`がないとき:
 
 ```text
 arrangement_end =
     maximum authored event/clip/automation endpoint
 ```
 
-Effect tail is not part of arrangement length and is handled by render tail rules。
+エフェクトの余韻は編曲の長さに含めず、描画の余韻の規則で扱う。
 
-An empty project without structure has:
+structureのない空のプロジェクトは、次とする。
 
 ```text
 arrangement_end = 0
 ```
 
-## 32.4 Timeline locator
+## 32.4 時間軸の位置の指定
 
-Position-expected contexts accept:
+位置を期待する文脈では、次を受け付ける。
 
 ```text
 Nbar
@@ -193,7 +188,7 @@ Nbeat
 Section.Name
 ```
 
-semantics:
+意味:
 
 ```text
 Nbar:
@@ -208,18 +203,13 @@ Section.Name:
     section start
 ```
 
-`bar` as a duration and `Nbar` as a locator are resolved by expected type。
-Ambiguous use without expected position/duration type is compile error。
+長さとしての`bar`と、位置としての`Nbar`は、期待する型で区別する。期待する位置または長さの型がなく、曖昧な使い方は、コンパイルエラーとする。
 
 ---
 
----
+# 33. テンポ / 拍子 / 調のMap
 
----
-
-# 33. Tempo / Meter / Key Maps
-
-Project scalar defaults:
+プロジェクトのスカラーの既定値:
 
 ```text
 tempo: 124bpm
@@ -227,11 +217,11 @@ meter: 4/4
 key: C.major
 ```
 
-All three can become timeline maps。
+3つとも、時間軸のMapにできる。
 
 ## 33.1 Tempo Map
 
-Point form:
+点の形:
 
 ```text
 tempo {
@@ -240,7 +230,7 @@ tempo {
 }
 ```
 
-Ramp:
+ランプ:
 
 ```text
 tempo {
@@ -251,7 +241,7 @@ tempo {
 }
 ```
 
-canonical:
+正規の形:
 
 ```text
 TempoSegmentV1 {
@@ -270,7 +260,7 @@ TempoSegmentV1 {
 }
 ```
 
-rules:
+規則:
 
 ```text
 segments sorted by start
@@ -279,22 +269,21 @@ start < end
 BPM > 0
 ```
 
-Point `P: Xbpm` means a step change beginning at P and continuing until the next tempo point/ramp。
-Project scalar `tempo` supplies the value before the first explicit tempo-map entry。
+点`P: Xbpm`は、Pで始まり、次のテンポの点またはランプまで続く段階的な変化を意味する。最初の明示したテンポの項目より前の値は、プロジェクトのスカラーの`tempo`とする。
 
-Ramp interval is half-open:
+ランプの区間は半開とする。
 
 ```text
 [start, end)
 ```
 
-Ramp endpoint value becomes the step value at `end` unless another explicit entry begins there。
+別の明示した項目がそこで始まらない限り、ランプの終わりの値は、`end`での段階の値になる。
 
-Overlapping ramps or a point strictly inside a ramp are compile error。
+重なるランプと、ランプの内部に置いた点は、コンパイルエラーとする。
 
-### Tempo curve evaluation
+### テンポの曲線の評価
 
-Let:
+次のように置く。
 
 ```text
 u =
@@ -302,9 +291,9 @@ u =
     / (end_beat - start_beat)
 ```
 
-`u` in `0..1`。
+`u`は`0..1`とする。
 
-curve shaping uses §62.20:
+曲線の形は§62.20を使う。
 
 ```text
 v = curve(u)
@@ -313,7 +302,7 @@ bpm(beat) =
     lerp(start_bpm, end_bpm, v)
 ```
 
-Musical beat -> seconds conversion:
+音楽の拍から秒への変換:
 
 ```text
 seconds(a,b) =
@@ -321,21 +310,19 @@ seconds(a,b) =
         60 / bpm(beat) dbeat
 ```
 
-Host/Compiler numerical integration must produce timeline sample positions within:
+HostまたはCompilerの数値積分は、時間軸のサンプルの位置を、次の誤差以内で求めなければならない。
 
 ```text
 <= 0.25 sample error
 ```
 
-at the project sample rate。
+プロジェクトのサンプルレートでの値とする。
 
-For `step`, integration is exact constant-tempo arithmetic。
-For `linear`, implementation may use the analytic logarithmic integral。
-Ease curves may use deterministic adaptive integration meeting the error bound。
+`step`の積分は、一定テンポの正確な算術とする。`linear`では、解析的な対数の積分を使ってよい。ease系の曲線では、誤差の上限を満たす、決定的な適応積分を使ってよい。
 
 ## 33.2 Meter Map
 
-Syntax:
+構文:
 
 ```text
 meter {
@@ -345,7 +332,7 @@ meter {
 }
 ```
 
-canonical:
+正規の形:
 
 ```text
 MeterPointV1 {
@@ -357,7 +344,7 @@ MeterPointV1 {
 }
 ```
 
-rules:
+規則:
 
 ```text
 bar >= 1
@@ -367,20 +354,20 @@ strictly increasing bar
 meter changes only at bar boundaries
 ```
 
-Project scalar `meter` applies from bar 1 until the first explicit change。
+プロジェクトのスカラーの`meter`は、1小節目から最初の明示した変化まで適用する。
 
-Bar duration in quarter-note beats:
+四分音符の拍で表した小節の長さ:
 
 ```text
 bar_beats =
     numerator * 4 / denominator
 ```
 
-Bar locator resolution is sequential and depends only on Meter Map, never on Tempo Map。
+小節の位置は順に解決し、Meter Mapだけに依存する。Tempo Mapには依存しない。
 
 ## 33.3 Key / Scale Map
 
-Standard source:
+標準のソース:
 
 ```text
 key: C.major
@@ -396,7 +383,7 @@ key {
 }
 ```
 
-canonical:
+正規の形:
 
 ```text
 KeyContextV1 {
@@ -411,7 +398,7 @@ KeyPointV1 {
 }
 ```
 
-`scale_mask` stores pitch-class offsets from tonic:
+`scale_mask`は、主音からのピッチクラスの差を保存する。
 
 ```text
 bit 0  = unison
@@ -420,9 +407,9 @@ bit 1  = minor second
 bit 11 = major seventh
 ```
 
-bit 0 is required。
+ビット0は必須とする。
 
-standard scale registry:
+標準の音階の登録簿:
 
 ```text
 major:
@@ -462,22 +449,17 @@ chromatic:
     0..11
 ```
 
-`A.minor` is alias of `A.natural_minor`。
+`A.minor`は`A.natural_minor`の別名とする。
 
-Key points are step changes。
-They may occur at any valid timeline locator; bar-boundary restriction is not required。
+Keyの点は段階的な変化である。有効な時間軸の位置ならどこに置いてもよく、小節の境界に限らない。
 
-Roman/Nashville harmony resolution uses the KeyContextV1 active at each chord onset。
+ローマ数字とナッシュビルの和声の解決では、各コードの開始で有効なKeyContextV1を使う。
 
-Core Note DSL relative semitone syntax `+N/-N` is unaffected by Key。
-
----
+Core Note DSLの相対半音の構文`+N/-N`は、Keyの影響を受けない。
 
 ---
 
----
-
-# 34. Track / Musical Clip
+# 34. Track / 音楽のクリップ
 
 Track:
 
@@ -501,7 +483,7 @@ track Lead {
 }
 ```
 
-canonical:
+正規の形:
 
 ```text
 TrackV1 {
@@ -517,7 +499,7 @@ TrackV1 {
 }
 ```
 
-rules:
+規則:
 
 ```text
 track id unique
@@ -526,11 +508,11 @@ audio-only track may have no instrument
 instrument Plugin must expose compatible event input + audio output
 ```
 
-Track gain/pan are Host standard automatable parameters。
+Trackのgain/panは、オートメーションできる、Hostの標準のパラメータとする。
 
-## 34.1 Section-scoped content
+## 34.1 区間に限った内容
 
-A section block inside a track:
+トラックの中の区間のブロック:
 
 ```text
 Chorus.A {
@@ -538,7 +520,7 @@ Chorus.A {
 }
 ```
 
-desugars to a bounded musical clip:
+これは、範囲のある音楽のクリップと同じである。
 
 ```text
 at:
@@ -551,14 +533,13 @@ overflow:
     clip
 ```
 
-Contained event time is relative to section start。
+含まれるイベントの時刻は、区間の開始からの相対とする。
 
-Short content produces silence for the remaining section span。
-Events crossing the section end are clipped according to event/clip policy。
+内容が短いとき、区間の残りは無音とする。区間の終わりを越えるイベントは、イベントとクリップの方針に従って切る。
 
-Multiple blocks targeting the same section overlay in source order。
+同じ区間を対象とする複数のブロックは、ソースの順に重ねる。
 
-## 34.2 Explicit Musical Clip
+## 34.2 明示した音楽のクリップ
 
 ```text
 clip Solo {
@@ -572,7 +553,7 @@ clip Solo {
 }
 ```
 
-canonical:
+正規の形:
 
 ```text
 MusicalClipV1 {
@@ -590,29 +571,29 @@ MusicalClipV1 {
 }
 ```
 
-default:
+既定値:
 
 ```text
 overflow = clip
 ```
 
-If `length` omitted:
+`length`を省いたとき:
 
 ```text
 length =
     max event end
 ```
 
-Empty clip without explicit length is compile error。
+長さを明示しない空のクリップは、コンパイルエラーとする。
 
-relative event position:
+イベントの相対位置:
 
 ```text
 absolute_time =
     clip.at + event.relative_time
 ```
 
-overflow:
+はみ出し:
 
 ```text
 clip:
@@ -626,22 +607,17 @@ error:
     any event endpoint > clip end -> compile error
 ```
 
-## 34.3 Track layering order
+## 34.3 トラックの重ね順
 
-Within one track, overlapping event sources are merged by canonical stream ordering (§19.4)。
+1つのトラックの中で重なるイベントの元は、Streamの正規の順序(§19.4)でまとめる。
 
-Audio clips on the same audio track are summed unless a comping construct (§64.11) selects only one take。
+同じ音声トラックの音声クリップは加算する。ただし、comping(§64.11)が1つのtakeだけを選ぶときを除く。
 
-No implicit monophonic conflict resolution is performed。
-Monophonic behavior belongs to the receiving Instrument Plugin / Performance Compiler。
-
----
+単音にするための暗黙の競合の解決は行わない。単音の動作は、受け取るInstrument PluginまたはPerformance Compilerが担当する。
 
 ---
 
----
-
-# 41. Audio Track / Clip
+# 41. 音声トラック / クリップ
 
 ```text
 track VocalAudio {
@@ -671,13 +647,9 @@ comping
 
 ---
 
----
+# 42. 音声 / イベント / 制御のグラフ
 
----
-
-# 42. Audio / Event / Control Graph
-
-The compiler lowers the authored Project into a typed `ResolvedGraphV1` before realtime execution。
+コンパイラは、リアルタイムの実行の前に、書かれたProjectを型付きの`ResolvedGraphV1`へ変換する。
 
 ```text
 Composition / Performance IR
@@ -691,7 +663,7 @@ Plugin binding / standard processors
 Runtime scheduler
 ```
 
-## 42.1 Graph schema
+## 42.1 グラフのschema
 
 ```text
 ResolvedGraphV1 {
@@ -702,9 +674,9 @@ ResolvedGraphV1 {
 }
 ```
 
-Both lists are sorted by stable ID byte order before serialization。
+両方の一覧は、直列化の前に、安定したIDのバイト順で並べる。
 
-`GraphNodeV1` is a closed tagged union:
+`GraphNodeV1`は、閉じたタグ付きの共用体とする。
 
 ```text
 GraphNodeV1 =
@@ -725,18 +697,18 @@ GraphEdgeV1 =
   | SidechainEdgeV1
 ```
 
-Unknown node/edge kind is a Project IR version error。
+未知のノードやエッジの種類は、Project IRの版のエラーとする。
 
-## 42.2 Stable graph ID
+## 42.2 グラフの安定したID
 
-Graph IDs are:
+グラフのIDは次とする。
 
 ```text
 32 lowercase hex characters
 128-bit prefix of domain-separated SHA-256
 ```
 
-Source-authored object:
+ソースに書かれたオブジェクト:
 
 ```text
 payload =
@@ -752,9 +724,9 @@ node_id =
     )
 ```
 
-Component-created node uses the Component global ID from §20.5 directly。
+Componentが作るノードには、§20.5のComponentの全体IDをそのまま使う。
 
-Compiler-inserted node:
+コンパイラが挿入するノード:
 
 ```text
 payload =
@@ -766,7 +738,7 @@ payload =
     ])
 ```
 
-Examples of `purpose`:
+`purpose`の例:
 
 ```text
 channel-mixer
@@ -777,9 +749,9 @@ standard-bypass
 feedback-delay
 ```
 
-`ordinal` is 0-based among generated nodes with the same parent/purpose in canonical lowering order。
+`ordinal`は、同じ親と目的で生成したノードの中での、正規の変換の順序による0からの番号とする。
 
-## 42.3 Node common fields
+## 42.3 ノードの共通のフィールド
 
 ```text
 GraphNodeHeaderV1 {
@@ -795,7 +767,7 @@ GraphNodeHeaderV1 {
 }
 ```
 
-`id` uniqueness is graph-global。
+`id`は、グラフ全体で一意とする。
 
 ### TrackNodeV1
 
@@ -833,7 +805,7 @@ BusNodeV1 {
 }
 ```
 
-exactly one BusNode has:
+ちょうど1つのBusNodeが、次を持つ。
 
 ```text
 is_master = true
@@ -871,8 +843,7 @@ PluginNodeV1 {
 }
 ```
 
-The graph node's stable `id` identifies the Plugin instance. The Host configures the instance only
-from `configuration`; no plugin-owned state key or opaque state payload exists.
+グラフのノードの安定した`id`が、Pluginの実体を識別する。Hostは`configuration`だけから実体を設定する。Pluginが持つ状態のキーや、不透明な状態のデータはない。
 
 ### StandardProcessorNodeV1
 
@@ -900,7 +871,7 @@ StandardProcessorNodeV1 {
 }
 ```
 
-`config` must validate against §65 contract for the selected processor。
+`config`は、選んだ処理器の§65の約束に対する検査を通らなければならない。
 
 ### AudioSourceNodeV1
 
@@ -916,9 +887,9 @@ AudioSourceNodeV1 {
 }
 ```
 
-AudioClip DSP semantics remain §64; this node is the graph source identity for its rendered stream。
+AudioClipのDSPの意味は引き続き§64とする。このノードは、描画したStreamの、グラフ上の音源としての識別である。
 
-## 42.4 Endpoint
+## 42.4 端点
 
 ```text
 GraphEndpointV1 {
@@ -928,7 +899,7 @@ GraphEndpointV1 {
 }
 ```
 
-`GraphPortV1` is a `"kind"` closed tagged union:
+`GraphPortV1`は、`"kind"`による閉じたタグ付きの共用体とする。
 
 ```text
 GraphPortV1 =
@@ -954,7 +925,7 @@ GraphPortV1 =
     }
 ```
 
-Host standard port names:
+Hostの標準のportの名前:
 
 ```text
 audio_in
@@ -967,9 +938,9 @@ pre_fader
 post_fader
 ```
 
-Only names defined by the corresponding node kind are valid。
+対応するノードの種類が定義した名前だけを有効とする。
 
-Plugin bus/parameter IDs must exist in the bound Plugin descriptor。
+PluginのbusとパラメータのIDは、結び付けたPluginのdescriptorに存在しなければならない。
 
 ## 42.5 AudioEdgeV1
 
@@ -985,16 +956,16 @@ AudioEdgeV1 {
 }
 ```
 
-source and target must both be audio endpoints。
+元と先は、どちらも音声の端点でなければならない。
 
-The declared `layout` must equal:
+宣言した`layout`は、次と等しくなければならない。
 
 ```text
 source output layout
 target input layout
 ```
 
-after any explicit ChannelMixer。
+明示したChannelMixerがあれば、その後の配置と比べる。
 
 ## 42.6 EventEdgeV1
 
@@ -1010,8 +981,7 @@ EventEdgeV1 {
 }
 ```
 
-If source/destination dialect differ, an explicit Adapter/converter node must be inserted。
-No implicit MIDI conversion exists in a raw EventEdge。
+元と先の方言が異なるときは、明示のAdapterまたは変換のノードを挿入しなければならない。生のEventEdgeに、暗黙のMIDI変換はない。
 
 ## 42.7 ControlEdgeV1
 
@@ -1030,7 +1000,7 @@ ControlEdgeV1 {
 }
 ```
 
-Target normally is:
+先は通常、次とする。
 
 ```text
 plugin_parameter
@@ -1038,7 +1008,7 @@ or
 host control_in
 ```
 
-Rate conversion must follow the target parameter modulation capability (§48)。
+レートの変換は、対象のパラメータのモジュレーションの能力(§48)に従わなければならない。
 
 ## 42.8 SidechainEdgeV1
 
@@ -1054,18 +1024,18 @@ SidechainEdgeV1 {
 }
 ```
 
-Target must be a Plugin AudioBus with:
+先は、次を持つPluginのAudioBusでなければならない。
 
 ```text
 direction = input
 role = sidechain
 ```
 
-SidechainEdge participates in PDC like AudioEdge。
+SidechainEdgeは、AudioEdgeと同じくPDCの対象とする。
 
-## 42.9 Edge ID
+## 42.9 エッジのID
 
-Source-authored edge:
+ソースに書かれたエッジ:
 
 ```text
 payload =
@@ -1077,7 +1047,7 @@ payload =
     ])
 ```
 
-Component GraphPatch edge:
+ComponentのGraphPatchのエッジ:
 
 ```text
 payload =
@@ -1088,7 +1058,7 @@ payload =
     ])
 ```
 
-Generated edge:
+生成したエッジ:
 
 ```text
 payload =
@@ -1100,19 +1070,19 @@ payload =
     ])
 ```
 
-All use:
+すべて次を使う。
 
 ```text
 lowercase-hex(SHA-256(payload)[0..16])
 ```
 
-Duplicate edge ID is compile error。
+エッジIDの重複はコンパイルエラーとする。
 
-## 42.10 Send lowering
+## 42.10 Sendの変換
 
-Authoring `SendV1` (§46) is not retained as an opaque runtime edge。
+記述用の`SendV1`(§46)は、不透明な実行時のエッジとしては残さない。
 
-It lowers to:
+次へ変換する。
 
 ```text
 source pre/post fader endpoint
@@ -1122,11 +1092,11 @@ Gain standard processor
 target Bus
 ```
 
-The generated Gain node owns the send gain parameter and has a stable generated node ID。
+生成したGainノードが、sendのgainのパラメータを持ち、安定した生成ノードのIDを持つ。
 
-## 42.11 Plugin binding
+## 42.11 Pluginの結び付け
 
-Performance/Event IR to an instrument Plugin:
+Performance/Event IRから音源のPluginへ:
 
 ```text
 Performance/Event IR
@@ -1142,7 +1112,7 @@ Plugin audio output bus
 AudioEdge
 ```
 
-Effect:
+エフェクト:
 
 ```text
 AudioEdge
@@ -1156,9 +1126,9 @@ Plugin main output bus
 AudioEdge
 ```
 
-## 42.12 Validation order
+## 42.12 検査の順序
 
-Compiler validates in this order:
+コンパイラは次の順に検査する。
 
 ```text
 1. unique node IDs
@@ -1176,35 +1146,35 @@ Compiler validates in this order:
 13. realtime scheduling feasibility
 ```
 
-Failure at any stage aborts Resolved Project IR creation。
+どの段階で失敗しても、Resolved Project IRの作成を中止する。
 
-## 42.13 Graph cycles
+## 42.13 グラフの循環
 
-Audio/Event/Control graph must be acyclic after treating each explicit `FeedbackDelay` output as a delayed dependency boundary。
+明示した`FeedbackDelay`の出力を、遅れた依存の境界として扱った後、Audio/Event/Controlのグラフには循環があってはならない。
 
-Zero-delay cycles:
+遅延のない循環:
 
 ```text
 compile error
 ```
 
-An event/control cycle is never legalized by FeedbackDelay; only audio cycles may use it unless a future typed delay node is explicitly defined by a later ABI major。
+イベントや制御の循環は、FeedbackDelayでは決して有効にならない。音声の循環だけがこれを使える。ただし、後のABIのmajorの版が、将来の型付きの遅延ノードを明示的に定義したときを除く。
 
-## 42.14 Canonical scheduling order
+## 42.14 処理の正規の順序
 
-For nodes with no dependency relation in the same process quantum:
+同じ処理の単位の中で、互いに依存しないノード:
 
 ```text
 sort by node ID unsigned byte order
 ```
 
-Incoming audio accumulation:
+入ってくる音声の加算:
 
 ```text
 sort by edge ID unsigned byte order
 ```
 
-Event merge:
+イベントの統合:
 
 ```text
 event sample offset
@@ -1213,15 +1183,11 @@ source edge ID
 event_id
 ```
 
-This ordering is normative for deterministic_dsp mode and recommended otherwise。
+この順序は、deterministic_dspモードでは規範とし、それ以外では推奨とする。
 
 ---
 
----
-
----
-
-# 43. Channel Format / Bus Arrangement
+# 43. チャンネルの形式 / Busの配置
 
 Project IR の channel format は WASM Plugin `ChannelLayout` と同一 model を使う。
 
@@ -1231,7 +1197,7 @@ ambisonic
 custom
 ```
 
-Standard aliases:
+標準の別名:
 
 ```text
 mono
@@ -1256,19 +1222,19 @@ SampleFormatConverter
 InterleaveConverter
 ```
 
-Exact processor contracts are §65.2 / §65.9 / §65.10。
+処理器の正確な約束は§65.2 / §65.9 / §65.10とする。
 
 WASM Plugin ABI は常に planar。
 
 Project internal native processor が interleaved format を使用する場合、Plugin boundary で `InterleaveConverter` を明示的に入れる。
 
-Mono Track:
+モノラルのTrack:
 
 ```text
 pan: -0.2
 ```
 
-Stereo:
+ステレオ:
 
 ```text
 stereo {
@@ -1281,9 +1247,7 @@ Surround pan / ambisonic spatial operation は channel layout aware processor �
 
 ---
 
----
-
-# 44. Standard Sidechain Component
+# 44. 標準のSidechain Component
 
 ```text
 Sidechain {
@@ -1300,7 +1264,7 @@ Sidechain {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 amount <= 0db
@@ -1336,11 +1300,7 @@ Sidechain route は PDC 対象。
 
 ---
 
----
-
----
-
-# 45. Standard StereoDelay Component
+# 45. 標準のStereoDelay Component
 
 ```text
 import component StereoDelay from "std:components/stereo-delay"
@@ -1365,7 +1325,7 @@ StereoDelay {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 0 <= feedback < 1
@@ -1396,7 +1356,7 @@ output =
 
 tempo-synced `time` は block 内 tempo change に対して sample-accurate delay target を生成する。
 
-feedback filter order:
+フィードバックのフィルタの順序:
 
 ```text
 delay output
@@ -1410,13 +1370,9 @@ Component は standard Delay / EQ primitivesまたは同等contractの WASM Plug
 
 ---
 
----
+# 46. 経路 / Send
 
----
-
-# 46. Routing / Send
-
-Main routing:
+主な経路:
 
 ```text
 routing {
@@ -1439,9 +1395,9 @@ routing {
 }
 ```
 
-## 46.1 Canonical signal chain
+## 46.1 信号の正規の流れ
 
-Track audio path:
+Trackの音声の経路:
 
 ```text
 source clips / instrument output
@@ -1477,29 +1433,28 @@ POST_FADER tap
 main output routing
 ```
 
-`Master` is the unique final audio bus and has no main output。
+`Master`は、唯一の最後の音声busであり、main outputを持たない。
 
-## 46.2 Main route
+## 46.2 主な経路
 
-Plain:
+単純な形:
 
 ```text
 A -> B
 ```
 
-means:
+意味:
 
 ```text
 A.main_audio_output
     -> B.main_audio_input
 ```
 
-and defines A's main output route。
+これは、Aのmain outputの経路を定める。
 
-Each Track/Bus may have at most one main output route。
-For parallel routing, use sends。
+各Track/Busのmain outputの経路は、最大1つとする。並列の経路にはsendを使う。
 
-Default routing:
+既定の経路:
 
 ```text
 Track with no explicit main route:
@@ -1512,11 +1467,11 @@ Master:
     no default route
 ```
 
-An explicit main route suppresses that source's default route。
+主な経路を明示すると、その元の既定の経路は使わない。
 
 ## 46.3 Send
 
-Route with send block:
+sendのブロックを持つ経路:
 
 ```text
 A -> B {
@@ -1525,7 +1480,7 @@ A -> B {
 }
 ```
 
-is a send and **does not** replace A's main route。
+これはsendであり、Aの主な経路を**置き換えない**。
 
 Schema:
 
@@ -1542,7 +1497,7 @@ SendV1 {
 }
 ```
 
-tap:
+取り出す位置:
 
 ```text
 pre_fader:
@@ -1553,30 +1508,29 @@ post_fader:
     after source gain/pan
 ```
 
-Send gain is applied after the tap and before target bus summing。
+sendのgainは、取り出した後、先のbusで加算する前に適用する。
 
-Multiple sends from one source are allowed。
-Exact duplicate `(source,target,mode)` requires distinct send IDs; otherwise duplicate declaration is compile error。
+1つの元から複数のsendを許す。`(source,target,mode)`が完全に同じときは、別々のsend IDが必要である。なければ、重複した宣言としてコンパイルエラーとする。
 
-## 46.4 Explicit Event routing
+## 46.4 明示したイベントの経路
 
-Project-level event route uses:
+プロジェクトの水準のイベントの経路には、次を使う。
 
 ```text
 Source.events -> Target.events
 ```
 
-This selects each node's main EventBus。
+これは、各ノードの主なEventBusを選ぶ。
 
-If a Plugin exposes multiple event buses, high-level DSL must use a Component/Adapter that resolves stable bus IDs; mutable display bus names are not used as project identity。
+Pluginが複数のイベントbusを公開するとき、高水準のDSLは、安定したbus IDを解決するComponentかAdapterを使わなければならない。変更できるbusの表示名を、プロジェクトの識別に使わない。
 
-Audio endpoint to Event endpoint or vice versa is compile error unless an explicit converter node exists。
+音声の端点とイベントの端点を直接つなぐことは、明示の変換ノードがない限り、向きを問わずコンパイルエラーとする。
 
-## 46.5 Sidechain
+## 46.5 サイドチェーン
 
-Sidechain is a distinct edge kind。
+サイドチェーンは、独立したエッジの種類とする。
 
-Canonical high-level construction:
+高水準の正規の書き方:
 
 ```text
 Sidechain {
@@ -1585,39 +1539,39 @@ Sidechain {
 }
 ```
 
-lowers to:
+次へ変換する。
 
 ```text
 AudioEdge source
     -> target Plugin AudioBus(role=sidechain)
 ```
 
-A normal main route never implicitly becomes sidechain。
+通常の主な経路が、暗黙にサイドチェーンになることはない。
 
-## 46.6 Channel layout
+## 46.6 チャンネル配置
 
-For every AudioEdge:
+すべてのAudioEdgeで、次が
 
 ```text
 source output layout
 target input layout
 ```
 
-must match。
+一致しなければならない。
 
-If mismatch is supported by an explicit standard conversion, Compiler inserts:
+明示した標準の変換が不一致に対応できるときは、コンパイラが次を挿入する。
 
 ```text
 ChannelMixer
 ```
 
-as a visible Resolved Project IR node。
+これは、Resolved Project IRに見えるノードとする。
 
-No hidden channel dropping/upmix is allowed。
+チャンネルを隠れて捨てたり、増やしたりしてはならない。
 
-## 46.7 Graph validity
+## 46.7 グラフの妥当性
 
-Required:
+必須:
 
 ```text
 all endpoint refs exist
@@ -1627,29 +1581,25 @@ one main output per Track/Bus
 Master unique
 ```
 
-Cycles are prohibited except through explicit `FeedbackDelay` with delay >= 1 sample (§31.13)。
+遅延が1サンプル以上の、明示した`FeedbackDelay`(§31.13)を通すときを除き、循環を禁止する。
 
-Routing declaration order does not alter DSP result except where it determines deterministic summing order。
+経路の宣言の順序は、決定的な加算の順序を決めるときを除き、DSPの結果を変えない。
 
-Summing order:
+加算の順序:
 
 ```text
 incoming edges sorted by stable edge ID
 ```
 
-Host uses that order for floating-point accumulation to improve deterministic repeatability。
+Hostは、浮動小数点の加算にこの順序を使い、結果の再現性を高める。
 
 ---
 
----
+# 47. オートメーション
 
----
+オートメーションは、書かれた、パラメータの絶対値の曲線である。
 
-# 47. Automation
-
-Automation is an authored absolute parameter curve。
-
-Point form:
+点の形:
 
 ```text
 automation Lead.gain {
@@ -1658,7 +1608,7 @@ automation Lead.gain {
 }
 ```
 
-Section ramp:
+区間のランプ:
 
 ```text
 automation Lead.instrument.cutoff {
@@ -1669,11 +1619,11 @@ automation Lead.instrument.cutoff {
 }
 ```
 
-## 47.1 Target
+## 47.1 対象
 
-Automation target resolves to exactly one typed parameter。
+オートメーションの対象は、ちょうど1つの型付きのパラメータへ解決する。
 
-Supported:
+対応するもの:
 
 ```text
 Host Track/Bus standard parameter
@@ -1681,15 +1631,15 @@ WASM Plugin ParameterDescriptor
 External Plugin Adapter parameter
 ```
 
-Plugin parameter requires:
+Pluginのパラメータには、次が必要である。
 
 ```text
 automation = sample_accurate
 ```
 
-`automation = none` -> compile error。
+`automation = none`ならコンパイルエラーとする。
 
-Track/Bus standard parameters:
+Track/Busの標準のパラメータ:
 
 ```text
 gain
@@ -1699,11 +1649,11 @@ width
 mute
 ```
 
-are sample-accurate Host parameters。
+これらは、サンプル精度の、Hostのパラメータとする。
 
-## 47.2 Authored curve
+## 47.2 書かれた曲線
 
-Canonical:
+正規の形:
 
 ```text
 AutomationCurveV1<T> {
@@ -1724,7 +1674,7 @@ AutomationPointV1<T> {
 }
 ```
 
-Point syntax without explicit curve uses:
+曲線を明示しない点の構文では、次を使う。
 
 ```text
 numeric parameter:
@@ -1734,27 +1684,27 @@ bool / enum / int-discrete:
     step
 ```
 
-Before first point:
+最初の点より前:
 
 ```text
 static/current parameter value
 ```
 
-After last point:
+最後の点より後:
 
 ```text
 last automation value
 ```
 
-Same-time authored points:
+同じ時刻に書かれた点:
 
 ```text
 later source declaration wins
 ```
 
-Overlapping independently-authored ramp intervals for the same target are compile error。
+独立に書かれたランプの区間が、同じ対象で重なることは、コンパイルエラーとする。
 
-## 47.3 Section ramp shorthand
+## 47.3 区間のランプの省略形
 
 ```text
 Section.Name {
@@ -1763,7 +1713,7 @@ Section.Name {
 }
 ```
 
-means exactly:
+正確に次を意味する。
 
 ```text
 point at Section.start:
@@ -1775,29 +1725,29 @@ point approaching Section.end:
 curve C over [start,end)
 ```
 
-At `Section.end`, B becomes the held value。
+`Section.end`で、Bが保持する値になる。
 
-Discrete parameter cannot use ramp shorthand with different A/B values。
+離散のパラメータでは、AとBの値が異なるランプの省略形を使えない。
 
-## 47.4 Typed interpolation domain
+## 47.4 型付きの補間の領域
 
-Authored interpolation occurs in the parameter's **typed value domain**, not normalized Plugin domain。
+書かれた補間は、Pluginの正規化した領域ではなく、パラメータの**型付きの値の領域**で行う。
 
-Example:
+例:
 
 ```text
 800hz -> 4000hz
 ```
 
-interpolates Hz。
+これはHzで補間する。
 
-After evaluating the typed value for a sample, Host converts it through `ParameterDescriptor.scale` to normalized `0..1`。
+あるサンプルの型付きの値を求めた後、Hostは、`ParameterDescriptor.scale`によって正規化した`0..1`へ変換する。
 
-Therefore a log-scaled parameter does not silently change the authored musical curve。
+したがって、対数の目盛りのパラメータが、書かれた音楽の曲線を黙って変えることはない。
 
-## 47.5 Musical time -> sample grid
+## 47.5 音楽の時間からサンプルの格子へ
 
-For each authored MusicalTime `t`:
+書かれた各MusicalTime `t`について:
 
 ```text
 seconds =
@@ -1810,17 +1760,17 @@ sample_index =
     round_ties_even(sample_position_real)
 ```
 
-Negative pickup time is converted with the same rule relative to project sample origin。
+弱起の負の時刻も、プロジェクトのサンプルの原点に対して、同じ規則で変換する。
 
-Two authored changes quantized to the same sample:
+書かれた2つの変化が、同じサンプルへ量子化されたとき:
 
 ```text
 later canonical automation point wins
 ```
 
-## 47.6 Lowering to Plugin queue
+## 47.6 Pluginの待ち行列への変換
 
-Pipeline:
+流れ:
 
 ```text
 DSL Curve
@@ -1834,7 +1784,7 @@ normalize typed parameter value
 SoraotoParameterPointV1
 ```
 
-Lowering:
+変換:
 
 ```text
 step curve:
@@ -1848,40 +1798,35 @@ all other curve/scale combinations:
     and emit the exact sample-grid normalized value
 ```
 
-Host may losslessly coalesce consecutive points only when the Plugin's specified interpolation reproduces every omitted sample exactly。
+Hostが連続する点を損失なくまとめてよいのは、Pluginの定められた補間が、省いたすべてのサンプルを正確に再現するときだけである。
 
-If point capacity is insufficient:
+点の容量が足りないとき:
 
 ```text
 split process block
 ```
 
-Automation points must never be dropped or tolerance-decimated。
+オートメーションの点を捨てたり、許容差で間引いたりしてはならない。
 
-## 47.7 Automation and Plugin-origin edits
+## 47.7 オートメーションと、Pluginから始まる編集
 
-Input automation uses:
+入力のオートメーションでは、次を使う。
 
 ```text
 SoraotoParameterPointV1.gesture_id = 0
 ```
 
-Plugin/Host interactive linked edits use non-zero gesture IDs (§29.3 / §29.6) and are separate from authored playback automation。
+PluginまたはHostの対話的な連動する編集は、0以外のgesture ID(§29.3 / §29.6)を使い、書かれた再生用のオートメーションとは分ける。
 
-During automation write, recorded Host/Plugin edits are converted back to typed parameter values and become a new authored AutomationCurve after recording stops。
-
----
+オートメーションの記録中は、記録したHost/Pluginの編集を型付きのパラメータの値へ戻し、記録の終了後に、書かれた新しいAutomationCurveとする。
 
 ---
 
----
+# 48. モジュレーション
 
-# 48. Modulation
+オートメーションは、絶対の基準値である。モジュレーションは、その基準の周りの、リアルタイムの両極性の差分である。
 
-Automation is the absolute base value。
-Modulation is a realtime bipolar delta around that base。
-
-Example:
+例:
 
 ```text
 modulation Lead.instrument.cutoff {
@@ -1895,7 +1840,7 @@ modulation Lead.instrument.cutoff {
 }
 ```
 
-Canonical:
+正規の形:
 
 ```text
 ModulationBindingV1 {
@@ -1905,9 +1850,9 @@ ModulationBindingV1 {
 }
 ```
 
-## 48.1 Capability
+## 48.1 能力
 
-Parameter descriptor `modulation.kind`:
+パラメータのdescriptorの`modulation.kind`:
 
 ```text
 none
@@ -1915,19 +1860,19 @@ control
 audio
 ```
 
-`none` -> compile error when a modulation binding targets it。
+`none`のパラメータをモジュレーションの対象にすると、コンパイルエラーとする。
 
-`control` requires:
+`control`には、次が必要である。
 
 ```text
 max_quantum_samples >= 1
 ```
 
-`audio` uses one sample per project audio frame。
+`audio`では、プロジェクトの音声の1フレームにつき1サンプルを使う。
 
 ## 48.2 LFO
 
-Source:
+ソース:
 
 ```text
 lfo {
@@ -1970,14 +1915,14 @@ one LFO cycle per specified musical duration
 tempo-synchronized sample accurately
 ```
 
-phase:
+位相:
 
 ```text
 p = fractional(cycle_position + phase)
 0 <= p < 1
 ```
 
-shapes output `-1..1`:
+波形の出力は`-1..1`とする。
 
 ```text
 sine:
@@ -1997,18 +1942,17 @@ sample_hold:
     2 * rand(seed, ("lfo-sample-hold", cycle_index)) - 1
 ```
 
-`sample_hold` requires `seed`。
-Other shapes ignore `seed`。
+`sample_hold`には`seed`が必要である。ほかの波形は`seed`を無視する。
 
-LFO phase resets at:
+LFOの位相は、次で初期化する。
 
 ```text
 project transport epoch start
 ```
 
-Transport locate/discontinuity recomputes phase from absolute project musical/sample position; it does not depend on previous process block history。
+トランスポートの移動や不連続では、プロジェクトの絶対の音楽の位置またはサンプルの位置から位相を計算し直す。前の処理ブロックの履歴には依存しない。
 
-## 48.3 Envelope
+## 48.3 エンベロープ
 
 ```text
 envelope {
@@ -2030,7 +1974,7 @@ EnvelopeSourceV1 {
 }
 ```
 
-This is a monophonic aggregate ADSR driven by the owning track's note stream。
+これは、持ち主のトラックの音符のStreamで駆動する、全体で1つのADSRである。
 
 ```text
 first active NoteOn:
@@ -2055,10 +1999,9 @@ release:
     linear current -> 0
 ```
 
-All times >= 0。
-A track with no note/event stream cannot use this envelope source。
+時間はすべて0以上とする。音符やイベントのStreamを持たないトラックは、このエンベロープを使えない。
 
-## 48.4 Ref source
+## 48.4 参照による元
 
 ```text
 ref {
@@ -2067,30 +2010,30 @@ ref {
 }
 ```
 
-must resolve to a ControlEdge source producing one finite bipolar scalar per sample:
+サンプルごとに、有限の両極性のスカラーを1つ作る、ControlEdgeの元へ解決しなければならない。
 
 ```text
 -1..1
 ```
 
-Out-of-range values are clamped。
+範囲外の値は、範囲に収める。
 
-## 48.5 Amount
+## 48.5 量
 
-Unitless amount for a normalized parameter:
+正規化したパラメータへの、単位のない量:
 
 ```text
 amount = Norm
 ```
 
-Typed amount:
+型付きの量:
 
 ```text
 cutoff base = 1000hz
 amount = 500hz
 ```
 
-For source `m` in `-1..1`:
+`-1..1`の元`m`について:
 
 ```text
 typed_target =
@@ -2101,7 +2044,7 @@ normalized_delta =
     - normalize(base)
 ```
 
-Final:
+最終値:
 
 ```text
 normalized_final =
@@ -2113,17 +2056,17 @@ normalized_final =
     )
 ```
 
-Multiple modulation sources are summed in stable binding-ID order。
+複数のモジュレーションの元は、結び付けの安定したIDの順に加算する。
 
-## 48.6 Control-rate lowering
+## 48.6 制御レートへの変換
 
-For:
+対象:
 
 ```text
 modulation.kind = control
 ```
 
-Host quantum:
+Hostの刻み:
 
 ```text
 q =
@@ -2133,45 +2076,39 @@ q =
     )
 ```
 
-Host samples the source at each quantum boundary and emits the resulting final normalized value as `SoraotoParameterPointV1`。
+Hostは、刻みの境界ごとに元を読み、得られた最終の正規化した値を、`SoraotoParameterPointV1`として出す。
 
-If parameter interpolation is linear, Plugin interpolates between quantum points。
-For step interpolation, value changes at each quantum boundary。
+パラメータの補間が線形なら、Pluginが刻みの点の間を補間する。段階なら、値は各刻みの境界で変わる。
 
-## 48.7 Audio-rate lowering
+## 48.7 オーディオレートへの変換
 
-For:
+対象:
 
 ```text
 modulation.kind = audio
 ```
 
-Host pre-combines all sources for a target into one `SoraotoModulationBufferV1`。
+Hostは、1つの対象へのすべての元を、1つの`SoraotoModulationBufferV1`へ先にまとめる。
 
-Each buffer sample:
+バッファの各サンプル:
 
 ```text
 -1..1 source-domain signal
 ```
 
-`depth_norm` carries the normalized depth only when a single symmetric normalized amount is representable。
-For typed/nonlinear/multiple-source modulation, Host precomputes the final normalized delta in the buffer and sets:
+`depth_norm`は、1つの対称な正規化した量で表せるときだけ、正規化した深さを運ぶ。型付き、非線形、複数の元のモジュレーションでは、Hostが最終の正規化した差分をバッファに先に計算し、次を設定する。
 
 ```text
 depth_norm = 1
 ```
 
-No per-sample modulation event may allocate or block the Audio Thread。
+サンプルごとのモジュレーションのイベントが、Audio Threadでメモリを確保したり、待ったりしてはならない。
 
 ---
 
----
+# 51. Asset / 束縛 / 利用者の型
 
----
-
-# 51. Assets / Bindings / User Types
-
-## 51.1 Asset declaration
+## 51.1 Assetの宣言
 
 ```text
 assets {
@@ -2180,9 +2117,9 @@ assets {
 }
 ```
 
-Source path is resolved relative to the declaring module directory and must remain inside project root unless the project explicitly grants an external asset root。
+ソースのパスは、宣言したモジュールのフォルダからの相対で解決する。プロジェクトが外部のassetの最上位を明示的に許可しない限り、プロジェクトの最上位の中にとどまらなければならない。
 
-Compiler reads exact file bytes and registers:
+コンパイラは、ファイルのバイト列をそのまま読み、次を登録する。
 
 ```text
 AssetEntryV1 {
@@ -2197,7 +2134,7 @@ AssetEntryV1 {
 }
 ```
 
-`AssetRef` is §20.5:
+`AssetRef`は§20.5のとおりとする。
 
 ```text
 sha256:
@@ -2207,21 +2144,21 @@ logical_name:
     source binding name when one exists
 ```
 
-Canonical Plugin URI:
+PluginのURIの正規の形:
 
 ```text
 asset://<64-lowercase-hex-sha256>
 ```
 
-Moving a Project does not change asset identity when bytes are unchanged。
+バイト列が変わらなければ、Projectを移動してもassetの識別は変わらない。
 
-## 51.2 `asset()` compile-time function
+## 51.2 コンパイル時の関数`asset()`
 
 ```text
 asset(path: String) -> AssetRef
 ```
 
-`path` resolution uses the same rules as an `assets {}` declaration:
+`path`の解決には、`assets {}`の宣言と同じ規則を使う。
 
 ```text
 relative to declaring module
@@ -2229,7 +2166,7 @@ normalized inside project root
 external root only when explicitly granted
 ```
 
-Compiler:
+コンパイラ:
 
 ```text
 1. resolves file
@@ -2239,20 +2176,20 @@ Compiler:
 5. returns AssetRef
 ```
 
-Same content referenced through different source paths has the same `sha256` identity。
+異なるソースのパスから参照しても、内容が同じなら、`sha256`による識別は同じである。
 
-`asset()` is:
+`asset()`は次のとおりとする。
 
 ```text
 compile-time only
 pure with respect to the declared project filesystem snapshot
 ```
 
-The project compile input digest includes every resolved asset content hash, so cache validity does not depend on wall-clock/file timestamp。
+プロジェクトのコンパイル入力のdigestには、解決したすべてのassetの内容のハッシュを含める。そのため、キャッシュの有効性は、時計やファイルの時刻に依存しない。
 
-Missing/unreadable path is compile error。
+存在しない、または読めないパスは、コンパイルエラーとする。
 
-## 51.3 Audio asset metadata
+## 51.3 音声のassetのメタデータ
 
 ```text
 AudioAssetInfoV1 {
@@ -2271,16 +2208,16 @@ AudioAssetInfoV1 {
 }
 ```
 
-duration:
+長さ:
 
 ```text
 seconds =
     frames / sample_rate
 ```
 
-All decoded samples are converted to finite normalized Float64 semantic sample values for offline/reference processing and Float32/Float64 graph format at runtime。
+復号したサンプルは、すべて、オフラインと参照の処理では有限の正規化したFloat64のサンプル値へ、実行時にはFloat32/Float64のグラフの形式へ変換する。
 
-Integer PCM mapping:
+整数PCMの対応:
 
 ```text
 signed_min -> -1.0
@@ -2288,11 +2225,11 @@ signed_min -> -1.0
 signed_max -> signed_max / 2^(bits-1)
 ```
 
-Thus positive full-scale integer is slightly below +1.0, matching standard two's-complement PCM normalization。
+したがって、正の最大の整数は+1.0よりわずかに小さく、2の補数のPCMの標準の正規化と一致する。
 
-## 51.4 Mandatory audio decode profile
+## 51.4 必須の音声の復号
 
-Every conforming soraotoDSL implementation supports:
+適合するsoraotoDSLの実装は、すべて次に対応する。
 
 ```text
 RIFF/WAVE
@@ -2308,7 +2245,7 @@ IEEE float:
     64-bit
 ```
 
-required channel metadata:
+必須のチャンネルのメタデータ:
 
 ```text
 mono
@@ -2316,7 +2253,7 @@ stereo
 WAVE_FORMAT_EXTENSIBLE speaker mask layouts representable by ChannelTag
 ```
 
-Optional decoder capability may add:
+任意の復号の機能として、次を加えてよい。
 
 ```text
 FLAC
@@ -2327,39 +2264,37 @@ Opus
 other
 ```
 
-Optional media type unsupported by the current Host is a compile/load error, never silent substitution。
+現在のHostが対応しない任意の媒体の種類は、コンパイルまたは読み込みのエラーとし、黙って置き換えない。
 
-For lossless formats, decoded PCM must represent the exact encoded sample values according to the format specification。
-Lossy decoder sample-level identity across independent libraries is not required; timeline/frame count/channel metadata semantics are required。
+可逆の形式では、復号したPCMが、形式の仕様による正確な符号化済みのサンプル値を表さなければならない。非可逆の復号について、独立したライブラリの間でのサンプル単位の一致は求めない。時間軸、フレーム数、チャンネルのメタデータの意味は必須とする。
 
-## 51.5 Asset integrity
+## 51.5 Assetの完全性
 
-While compiling DSL and resolving referenced assets:
+DSLをコンパイルし、参照するassetを解決するとき:
 
 ```text
 actual SHA-256 != AssetRef.sha256
     -> asset integrity error
 ```
 
-Missing asset:
+assetがないとき:
 
 ```text
 compile error
 ```
 
-Host may relink a missing source path only when candidate bytes match the required hash。
-Relinking by file name alone is forbidden。
+Hostは、候補のバイト列が必要なハッシュと一致するときだけ、見つからないソースのパスを結び直してよい。ファイル名だけによる結び直しは禁止する。
 
-## 51.6 Plugin package imports
+## 51.6 Pluginのパッケージのimport
 
-Resource-bearing Plugin:
+資源を持つPlugin:
 
 ```text
 import plugin SuperSynth
 from "./plugins/SuperSynth.soraotoplug"
 ```
 
-Single binary:
+単独のバイナリ:
 
 ```text
 import plugin TinySynth
@@ -2373,19 +2308,18 @@ import plugin SuperSynth
 from "./Suite.soraotobundle#net.vendor.super-synth"
 ```
 
-Package formats and digests are §22.1。
+パッケージの形式とdigestは§22.1とする。
 
-## 51.7 Immutable bindings
+## 51.7 変更できない束縛
 
 ```text
 let ROOT = c4
 let BPM = 124bpm
 ```
 
-`let` initializer must be compile-time pure and evaluable。
-The binding is immutable; its inferred type is fixed for the binding scope。
+`let`の初期値は、コンパイル時に純粋で、評価できなければならない。束縛は変更できず、推論した型は束縛のscopeの間固定する。
 
-## 51.8 User types
+## 51.8 利用者の型
 
 ```text
 struct ChordSpec {
@@ -2402,15 +2336,15 @@ enum Articulation {
 }
 ```
 
-User type identity:
+利用者の型の識別:
 
 ```text
 <normalized-module-uri>::<type-name>
 ```
 
-Struct field order is source declaration order for source reflection, but CBOR record ordering follows §61 map-key ordering。
+Structのフィールドの順序は、ソースを調べるときは宣言の順とする。CBORのrecordの並びは、§61のmapのキーの順序に従う。
 
-Enum wire identity used by `Hashable`:
+`Hashable`が使う、Enumのwireの識別:
 
 ```text
 type:
@@ -2422,13 +2356,9 @@ case:
 
 ---
 
----
+# 52. 描画 / 書き出し
 
----
-
-# 52. Rendering / Export
-
-## 52.1 WAV render
+## 52.1 WAVの描画
 
 ```text
 render Main {
@@ -2455,7 +2385,7 @@ RenderWavV1 {
 }
 ```
 
-Render interval:
+描画の区間:
 
 ```text
 project_start
@@ -2463,7 +2393,7 @@ through
 arrangement_end + required finite tails
 ```
 
-Infinite-tail Plugin:
+余韻が無限のPlugin:
 
 ```text
 render at most tail_limit after arrangement_end
@@ -2471,15 +2401,15 @@ render at most tail_limit after arrangement_end
 
 `tail_limit >= 0`。
 
-All Plugins are configured with:
+すべてのPluginを、次で設定する。
 
 ```text
 process_mode = offline
 ```
 
-Audio/Event/Automation/Sidechain/PDC semantics remain identical to realtime graph semantics。
+Audio/Event/Automation/Sidechain/PDCの意味は、リアルタイムのグラフの意味と同じままとする。
 
-## 52.2 WAV sample format
+## 52.2 WAVのサンプルの形式
 
 ```text
 16bit:
@@ -2492,18 +2422,18 @@ Audio/Event/Automation/Sidechain/PDC semantics remain identical to realtime grap
     IEEE-754 little-endian float
 ```
 
-Container:
+入れ物:
 
 ```text
 RIFF/WAVE when file fits RIFF 32-bit chunk limits
 RF64 automatically when it does not
 ```
 
-For >2 standard speaker channels, use WAVE_FORMAT_EXTENSIBLE and channel order from `ChannelLayout`。
+3チャンネル以上の標準のスピーカー配置では、WAVE_FORMAT_EXTENSIBLEと、`ChannelLayout`のチャンネル順を使う。
 
-For ambisonic/custom layouts, channel order is exactly Project IR order and a `soraoto` metadata chunk stores the Deterministic-CBOR ChannelLayout。
+アンビソニックスと独自の配置では、チャンネル順をProject IRの順のままとし、`soraoto`のメタデータのchunkに、Deterministic CBORのChannelLayoutを保存する。
 
-## 52.3 Normalize
+## 52.3 正規化
 
 ```text
 normalize: false
@@ -2513,15 +2443,15 @@ normalize: true
     sample-peak normalize so max absolute sample = -1.0 dBFS
 ```
 
-Silence remains silence and receives no gain。
+無音は無音のままとし、gainを掛けない。
 
-Normalization gain is applied after Master processing and before integer dither/quantization。
+正規化のgainは、Masterの処理の後、整数のディザーと量子化の前に適用する。
 
-## 52.4 Integer quantization / dither
+## 52.4 整数の量子化 / ディザー
 
-16/24-bit output uses deterministic TPDF dither。
+16/24ビットの出力では、決定的なTPDFディザーを使う。
 
-For each `(channel, sample_index)`:
+`(channel, sample_index)`ごとに次とする。
 
 ```text
 u1 = rand(dither_seed, ("wav-dither", channel, sample_index, 0))
@@ -2530,24 +2460,24 @@ u2 = rand(dither_seed, ("wav-dither", channel, sample_index, 1))
 tpdf = u1 - u2
 ```
 
-One LSB peak-to-peak scale:
+1 LSBのピークツーピークの大きさ:
 
 ```text
 quantized_input =
     sample + tpdf * one_lsb
 ```
 
-rounding:
+丸め:
 
 ```text
 round_ties_even
 ```
 
-Then saturate to integer PCM range。
+その後、整数PCMの範囲に収める。
 
-If unnormalized source exceeded full-scale before saturation, emit render warning with clipped sample count。
+範囲に収める前に、正規化していない元が最大値を超えていたら、切り取ったサンプル数を付けて描画の警告を出す。
 
-32-bit float output:
+32ビット浮動小数点の出力:
 
 ```text
 no dither
@@ -2555,9 +2485,9 @@ no hard clipping required
 finite Float32 conversion
 ```
 
-NaN/Inf must already have been sanitized by Plugin Host rules。
+NaN/Infは、Plugin Hostの規則によって、すでに取り除かれていなければならない。
 
-## 52.5 Stem render
+## 52.5 ステムの描画
 
 ```text
 render Stems {
@@ -2566,14 +2496,14 @@ render Stems {
 }
 ```
 
-Default stem tap:
+ステムを取り出す既定の位置:
 
 ```text
 post_fader
 pre_main-routing
 ```
 
-Thus each Track stem includes:
+したがって、各Trackのステムは次を含む。
 
 ```text
 source/instrument
@@ -2581,7 +2511,7 @@ track inserts
 track gain/pan
 ```
 
-and excludes:
+次は含まない。
 
 ```text
 shared downstream Bus effects
@@ -2589,11 +2519,11 @@ Master effects
 other Track signals
 ```
 
-To render a processed Bus stem, list the Bus explicitly。
+処理後のBusのステムを描画するには、そのBusを明示的に挙げる。
 
-Each stem file uses the same start/end sample range so files remain sample-aligned。
+各ステムのファイルは同じ開始と終了のサンプルの範囲を使い、サンプル単位で揃う。
 
-## 52.6 MIDI export
+## 52.6 MIDIの書き出し
 
 ```text
 export midi {
@@ -2604,7 +2534,7 @@ export midi {
 }
 ```
 
-ABI-independent export format:
+ABIに依存しない書き出しの形式:
 
 ```text
 Standard MIDI File Type 1
@@ -2626,13 +2556,13 @@ MidiExportV1 {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 96 <= ppq <= 32767
 ```
 
-MusicalTime -> tick:
+MusicalTimeからtickへ:
 
 ```text
 tick_real =
@@ -2644,16 +2574,16 @@ tick =
 
 `quarter note = ppq ticks`。
 
-If NoteOff would quantize to NoteOn tick or earlier:
+NoteOffが、NoteOnのtickかそれより前へ量子化されるとき:
 
 ```text
 note_off_tick =
     note_on_tick + 1
 ```
 
-## 52.7 MIDI tempo/meter/key metadata
+## 52.7 MIDIのテンポ / 拍子 / 調のメタデータ
 
-Export includes:
+書き出しに含めるもの:
 
 ```text
 track 0:
@@ -2662,25 +2592,25 @@ track 0:
     Key Signature meta events when representable
 ```
 
-Tempo ramps are sampled into tempo meta events such that reconstructed beat-to-time position error is:
+テンポのランプは、拍から時刻へ復元した位置の誤差が次になるよう、テンポのメタイベントへ標本化する。
 
 ```text
 <= 0.5 ms
 ```
 
-and never fewer than one tempo event at each authored tempo segment boundary。
+書かれた各テンポの区間の境界には、少なくとも1つのテンポのイベントを置く。
 
-Non-major/minor Key scale has no standard SMF Key Signature representation; omit Key Signature and retain musical notes unchanged。
+長調と短調以外の音階には、標準のSMFの調号の表現がない。調号を省き、音符は変えずに残す。
 
-## 52.8 MIDI note / expression lowering
+## 52.8 MIDIの音符 / 表情の変換
 
-Integer 12-TET note with no per-note expression:
+音符ごとの表情がない、12平均律の整数の音符:
 
 ```text
 normal MIDI NoteOn/NoteOff
 ```
 
-Fractional Pitch or polyphonic pitch/timbre/pressure:
+半端な音高、または音符ごとの音高/音色/圧力:
 
 ```text
 mpe = off:
@@ -2693,7 +2623,7 @@ mpe = auto:
     use MPE only when required
 ```
 
-MPE zone:
+MPEのゾーン:
 
 ```text
 channel 1:
@@ -2704,20 +2634,19 @@ member channels:
     excluding channel 10 when a drum Track shares the same MIDI port
 ```
 
-Per-note channel is held from NoteOn through NoteOff。
+音符ごとのチャンネルは、NoteOnからNoteOffまで保持する。
 
-Maximum simultaneous member notes is available member-channel count。
-Overflow is export error; notes are not silently stolen。
+同時に鳴らせるメンバーの音符の最大数は、使えるメンバーチャンネルの数とする。超えたときは書き出しのエラーとし、音符を黙って奪わない。
 
-Default pitch-bend range:
+既定のピッチベンドの範囲:
 
 ```text
 ±48 semitones
 ```
 
-Exporter emits the required RPN setup at track start。
+書き出し処理は、必要なRPNの設定をトラックの先頭に出す。
 
-Mappings:
+対応:
 
 ```text
 Pitch expression:
@@ -2730,30 +2659,30 @@ timbre:
     CC74
 ```
 
-Other Note Expressions require an External MIDI Adapter or are export error。
+その他の音符ごとの表情には、External MIDI Adapterが必要で、なければ書き出しのエラーとする。
 
-Drum semantic voices use §40.7 General MIDI mapping unless overridden by Adapter。
+ドラムの意味による音は、Adapterが上書きしない限り、§40.7のGeneral MIDIの対応を使う。
 
-## 52.8.1 MIDI lyric metadata
+## 52.8.1 MIDIの歌詞のメタデータ
 
-For a Track containing §63.13 `VocalLyricV1`, the exporter emits Standard MIDI File:
+§63.13の`VocalLyricV1`を含むTrackでは、書き出し処理は、Standard MIDI Fileの次を出す。
 
 ```text
 Lyric Meta Event:
     FF 05
 ```
 
-at the tick of the first VocalPerformance note whose:
+位置は、次を満たす最初のVocalPerformanceの音符のtickとする。
 
 ```text
 melisma_index = 0
 ```
 
-for each `lyric_unit_id`。
+`lyric_unit_id`ごとに1つ出す。
 
-Meta-event text bytes are UTF-8。
+メタイベントの文字列のバイト列はUTF-8とする。
 
-Text payload:
+文字列の内容:
 
 ```text
 payload =
@@ -2770,7 +2699,7 @@ payload =
       )
 ```
 
-If:
+次のとき:
 
 ```text
 surface = ""
@@ -2778,17 +2707,17 @@ word_boundary_after = false
 phrase_end = false
 ```
 
-no Lyric Meta Event is emitted for that unit。
+その単位にはLyric Meta Eventを出さない。
 
-Melisma continuation notes:
+メリスマの続きの音符:
 
 ```text
 melisma_index > 0
 ```
 
-do not emit duplicate lyric text。
+歌詞の文字列を重複して出さない。
 
-The Standard MIDI File Lyric event does not carry:
+Standard MIDI FileのLyricイベントは、次を運ばない。
 
 ```text
 reading
@@ -2798,13 +2727,13 @@ phoneme timing
 lyric_unit_id
 ```
 
-Those fields remain available only in native soraoto Project/Performance IR or an explicit extended MIDI/DAW Adapter format。
+それらのフィールドは、soraotoのネイティブのProject/Performance IRか、明示した拡張のMIDI/DAW Adapterの形式だけで使える。
 
-MIDI export must not replace display `surface` with `reading` unless the user explicitly selects such an Adapter/export policy。
+利用者がそのようなAdapterや書き出しの方針を明示的に選ばない限り、MIDIの書き出しで、表示用の`surface`を`reading`に置き換えてはならない。
 
-## 52.9 Deterministic offline render
+## 52.9 決定的なオフライン描画
 
-If:
+次のとき:
 
 ```text
 render {
@@ -2812,17 +2741,13 @@ render {
 }
 ```
 
-Host applies §60.3 deterministic DSP conditions。
+Hostは、§60.3の決定的なDSPの条件を適用する。
 
-Output metadata that contains timestamps must either be omitted or fixed from explicit project metadata; current wall-clock time must not affect audio bytes or deterministic render digest。
-
----
+時刻を含む出力のメタデータは、省くか、プロジェクトの明示したメタデータから固定しなければならない。現在の時計の時刻が、音声のバイト列や、決定的な描画のdigestに影響してはならない。
 
 ---
 
----
-
-# 53. GUI / AI Editing
+# 53. GUI / AIによる編集
 
 ```text
 GUI / AI
@@ -2851,11 +2776,7 @@ WASM Plugin の GUI editor はこの仕様外だが、Host は descriptor / para
 
 ---
 
----
-
----
-
-# 54. Determinism / Safety
+# 54. 決定性 / 安全性
 
 Core DSL に含めない:
 
@@ -2879,22 +2800,17 @@ WASM Plugin
 
 この2つを混同しない。
 
-Plugin determinism semantics are owned by §60.3。
+Pluginの決定性の意味は§60.3が担当する。
 
-Default realtime mode does not require cross-runtime/CPU bit identity。
-When `deterministic_dsp: true` is requested, the exact stronger reproducibility contract is §60.3 and must not be redefined here。
-
----
+既定のリアルタイムのモードでは、実行環境やCPUをまたぐビット単位の一致を求めない。`deterministic_dsp: true`を求めたときの、より強い再現性の正確な約束は§60.3とし、ここで再定義してはならない。
 
 ---
 
----
-
-# 64. Audio Clip Normative Semantics
+# 64. 音声クリップの規範の意味
 
 §41 の Audio Clip 概念を具体化する。
 
-## 64.1 Clip schema
+## 64.1 クリップのschema
 
 ```text
 AudioClip {
@@ -2936,21 +2852,21 @@ AudioClip {
 }
 ```
 
-## 64.2 Source region
+## 64.2 元の範囲
 
-source interval:
+元の区間:
 
 ```text
 [source_start, source_end)
 ```
 
-`source_end` omitted:
+`source_end`を省いたとき:
 
 ```text
 asset duration
 ```
 
-invalid:
+不正:
 
 ```text
 source_start < 0
@@ -2958,11 +2874,11 @@ source_end <= source_start
 source_end > decoded asset duration
 ```
 
-compile error。
+これらはコンパイルエラーとする。
 
-## 64.3 Processing order
+## 64.3 処理の順序
 
-canonical order:
+正規の順序:
 
 ```text
 1. decode asset
@@ -2979,15 +2895,15 @@ canonical order:
 
 renderer はこの semantic order を変えてはならない。
 
-## 64.4 Reverse
+## 64.4 逆再生
 
 `reverse: true` は selected source region の sample order を反転する。
 
 warp marker の source coordinate は reverse 後の source coordinate へ変換してから適用。
 
-## 64.5 Time stretch
+## 64.5 タイムストレッチ
 
-ratio:
+比率:
 
 ```text
 output_duration =
@@ -3000,7 +2916,7 @@ pitch を維持する。
 
 `transpose` は stretch 後に別処理。
 
-## 64.6 Warp
+## 64.6 ワープ
 
 ```text
 WarpMarker {
@@ -3011,7 +2927,7 @@ WarpMarker {
 
 最低2 marker。
 
-strict conditions:
+厳密な条件:
 
 ```text
 source strictly increasing
@@ -3033,7 +2949,7 @@ marker 間は source-time -> target-time の piecewise linear map。
 <= 0.25 sample at marker positions
 ```
 
-## 64.7 Transpose / formant
+## 64.7 移調 / フォルマント
 
 ```text
 transpose:
@@ -3045,7 +2961,7 @@ formant:
 
 transpose だけ指定した場合 formant保持が default。
 
-conformance tests:
+適合の試験:
 
 ```text
 steady sinusoid pitch target:
@@ -3059,7 +2975,7 @@ synthetic vowel spectral-envelope peak target under formant shift:
 
 transient/texture quality はこの誤差条件を満たす範囲で permitted implementation variation とする。
 
-## 64.8 Loop
+## 64.8 ループ
 
 ```text
 LoopSpec {
@@ -3079,7 +2995,7 @@ LoopSpec {
 }
 ```
 
-validation:
+検査:
 
 ```text
 source_start >= selected source region start
@@ -3092,17 +3008,17 @@ infinite repeat:
     explicit AudioClip.length required
 ```
 
-`count` is the total number of loop-region plays, including the first play。
+`count`は、最初の再生を含む、ループの範囲の再生の総回数とする。
 
-crossfade:
+クロスフェード:
 
 ```text
 0 <= crossfade <= loop_length / 2
 ```
 
-equal-power crossfade。
+等パワーのクロスフェードとする。
 
-## 64.9 Fade
+## 64.9 フェード
 
 ```text
 FadeSpec {
@@ -3115,14 +3031,14 @@ FadeSpec {
 }
 ```
 
-validation:
+検査:
 
 ```text
 duration >= 0
 duration <= rendered clip duration
 ```
 
-fade gain:
+フェードのgain:
 
 ```text
 linear:
@@ -3138,15 +3054,15 @@ ease_out:
     g(u) = 1 - (1-u)^2
 ```
 
-For fade-out use `u = remaining / duration` so gain moves 1 -> 0。
+フェードアウトでは`u = remaining / duration`を使い、gainを1から0へ動かす。
 
-fade-in/out overlap:
+フェードインとフェードアウトの重なり:
 
 ```text
 both gains multiply
 ```
 
-## 64.10 Slice
+## 64.10 スライス
 
 ```text
 SliceMarker {
@@ -3155,9 +3071,9 @@ SliceMarker {
 }
 ```
 
-strict ascending。
+厳密な昇順とする。
 
-slice playback:
+スライスの再生:
 
 ```text
 slice("verse", index: 3)
@@ -3166,7 +3082,7 @@ slice("verse", index: 3)
 は `[marker3, marker4)`。
 last slice は source_end まで。
 
-## 64.11 Takes / Comping
+## 64.11 テイク / Comping
 
 ```text
 TakeLane {
@@ -3191,11 +3107,11 @@ CompRegion は destination timeline 上で overlap 不可。
 crossfade default = 5ms
 ```
 
-equal-power。
+等パワーとする。
 
 Comping 後の結果は通常の AudioClip stream として downstream graph に入る。
 
-## 64.12 Render quality
+## 64.12 描画の品質
 
 ```text
 realtime:
@@ -3209,11 +3125,7 @@ offline:
 
 ---
 
----
-
----
-
-# 65. Standard Processor Contracts
+# 65. 標準の処理器の約束
 
 Standard Prelude processor 名は vendor-specific implementation 名ではなく、以下の parameter contract を意味する。
 
@@ -3228,7 +3140,7 @@ Gain {
 }
 ```
 
-sample:
+サンプルごと:
 
 ```text
 y = x * 10^(gain_db / 20)
@@ -3247,13 +3159,13 @@ ChannelMixer {
 }
 ```
 
-sample:
+サンプルごと:
 
 ```text
 y[o] = sum_i matrix[o][i] * x[i]
 ```
 
-validation:
+検査:
 
 ```text
 matrix rows = output channel count
@@ -3263,27 +3175,25 @@ all coefficient values finite Float64
 1 <= output channels <= 64
 ```
 
-processing accumulation order:
+加算の順序:
 
 ```text
 for each output channel:
     input channels in increasing channel index
 ```
 
-reference accumulation uses Float64 even when graph sample format is f32。
-The final output sample is converted to graph sample format after the sum。
+グラフのサンプルの形式がf32でも、基準の加算にはFloat64を使う。最終の出力サンプルは、加算の後でグラフのサンプルの形式へ変換する。
 
-matrix automation is block-boundary only。
-A changed matrix becomes active at sample 0 of the next process block。
+行列のオートメーションは、ブロックの境界だけとする。変わった行列は、次の処理ブロックのサンプル0から効く。
 
-standard mono -> stereo:
+標準のモノラルからステレオ:
 
 ```text
 L = M
 R = M
 ```
 
-stereo -> mono:
+ステレオからモノラル:
 
 ```text
 M = (L + R) / sqrt(2)
@@ -3318,7 +3228,7 @@ EQBand {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 10hz <= frequency < sample_rate/2
@@ -3332,9 +3242,9 @@ slope_db_oct:
     for other band types it must be 12 or is ignored after canonicalization to 12
 ```
 
-All filters use Transposed Direct Form II or a mathematically equivalent realization of the following transfer functions。
+すべてのフィルタは、Transposed Direct Form IIか、次の伝達関数と数学的に同等の実現を使う。
 
-For a normalized biquad:
+正規化したbiquadについて:
 
 ```text
 H(z) =
@@ -3343,9 +3253,9 @@ H(z) =
     (1 + a1 z^-1 + a2 z^-2)
 ```
 
-Coefficients are calculated in Float64 at parameter-change samples。
+係数は、パラメータが変わるサンプルで、Float64で計算する。
 
-### 65.3.1 Common biquad terms
+### 65.3.1 biquadの共通の項
 
 ```text
 w0 =
@@ -3364,9 +3274,9 @@ A =
     10^(gain_db/40)
 ```
 
-Raw coefficients are divided by `a0` before processing。
+生の係数は、処理の前に`a0`で割る。
 
-### 65.3.2 12 dB/oct low-pass
+### 65.3.2 12 dB/octのローパス
 
 ```text
 b0 = (1-c)/2
@@ -3378,7 +3288,7 @@ a1 = -2*c
 a2 = 1-alpha
 ```
 
-### 65.3.3 12 dB/oct high-pass
+### 65.3.3 12 dB/octのハイパス
 
 ```text
 b0 = (1+c)/2
@@ -3390,7 +3300,7 @@ a1 = -2*c
 a2 = 1-alpha
 ```
 
-### 65.3.4 Peak
+### 65.3.4 ピーク
 
 ```text
 b0 = 1 + alpha*A
@@ -3402,7 +3312,7 @@ a1 = -2*c
 a2 = 1 - alpha/A
 ```
 
-### 65.3.5 Notch
+### 65.3.5 ノッチ
 
 ```text
 b0 = 1
@@ -3414,15 +3324,15 @@ a1 = -2*c
 a2 = 1-alpha
 ```
 
-### 65.3.6 Shelves
+### 65.3.6 シェルフ
 
-Shelves use slope parameter:
+シェルフは、次の傾きのパラメータを使う。
 
 ```text
 S = 1
 ```
 
-and ignore `q` for coefficient generation。
+係数の生成では`q`を無視する。
 
 ```text
 alpha_shelf =
@@ -3436,7 +3346,7 @@ beta =
     2*sqrt(A)*alpha_shelf
 ```
 
-Low shelf:
+ローシェルフ:
 
 ```text
 b0 = A*((A+1) - (A-1)*c + beta)
@@ -3448,7 +3358,7 @@ a1 = -2*((A-1) + (A+1)*c)
 a2 =     (A+1) + (A-1)*c - beta
 ```
 
-High shelf:
+ハイシェルフ:
 
 ```text
 b0 = A*((A+1) + (A-1)*c + beta)
@@ -3460,14 +3370,14 @@ a1 = 2*((A-1) - (A+1)*c)
 a2 =     (A+1) - (A-1)*c - beta
 ```
 
-### 65.3.7 6 dB/oct first-order low/high-pass
+### 65.3.7 6 dB/octの1次のローパス / ハイパス
 
 ```text
 K =
     tan(pi*frequency/sample_rate)
 ```
 
-Low-pass:
+ローパス:
 
 ```text
 b0 = K/(1+K)
@@ -3476,7 +3386,7 @@ b1 = b0
 a1 = (K-1)/(K+1)
 ```
 
-High-pass:
+ハイパス:
 
 ```text
 b0 = 1/(1+K)
@@ -3485,7 +3395,7 @@ b1 = -b0
 a1 = (K-1)/(K+1)
 ```
 
-Transfer:
+伝達関数:
 
 ```text
 H(z) =
@@ -3494,7 +3404,7 @@ H(z) =
     (1 + a1 z^-1)
 ```
 
-### 65.3.8 HP/LP slope construction
+### 65.3.8 HP/LPの傾きの構成
 
 ```text
 6:
@@ -3512,19 +3422,19 @@ H(z) =
     each using band q
 ```
 
-Cascade order is exactly the order above。
+縦続の順序は、正確に上の順とする。
 
-### 65.3.9 Band order
+### 65.3.9 帯域の順序
 
-Enabled bands are processed in source-list order。
+有効な帯域は、ソースの一覧の順に処理する。
 
-Changing list order is semantically observable because minimum-phase filters do not generally share identical floating-point state evolution even when ideal LTI multiplication commutes。
+一覧の順序の変更は、意味として観察できる。理想の線形時不変の乗算が交換できても、最小位相フィルタの浮動小数点の状態の変化は、一般に同一にならないためである。
 
-### 65.3.10 Parameter automation
+### 65.3.10 パラメータのオートメーション
 
-`frequency`, `q`, and `gain` may be sample-accurate。
+`frequency`、`q`、`gain`は、サンプル精度にしてよい。
 
-At every sample where an automated coefficient-driving parameter changes:
+係数を決めるパラメータがオートメーションで変わるサンプルごとに、次を行う。
 
 ```text
 recompute coefficients in Float64
@@ -3532,20 +3442,19 @@ retain existing filter delay state
 process that sample with the new coefficients
 ```
 
-`enabled`, `type`, and `slope_db_oct` changes occur at sample boundaries。
-To avoid clicks, Host/processor performs a 64-sample equal-power crossfade between old and new filter topology。
+`enabled`、`type`、`slope_db_oct`の変化は、サンプルの境界で起こる。クリックを避けるため、Hostまたは処理器は、新旧のフィルタの構成の間で、64サンプルの等パワーのクロスフェードを行う。
 
-### 65.3.11 Conformance
+### 65.3.11 適合
 
-Reference magnitude is **the coefficient formulas above**, not an implementation-selected analog model。
+基準の振幅は、実装が選んだアナログのモデルではなく、**上の係数の式**とする。
 
-For static coefficients, measured magnitude:
+係数が一定のとき、測った振幅は次を満たす。
 
 ```text
 <= 0.05 dB error
 ```
 
-relative to the mathematical transfer function from:
+次による数学的な伝達関数に対する値とする。
 
 ```text
 max(20hz, 2hz)
@@ -3553,9 +3462,9 @@ through
 min(20khz, sample_rate/2 - 20hz)
 ```
 
-excluding frequencies where reference magnitude is below `-120 dB`。
+基準の振幅が`-120 dB`を下回る周波数は除く。
 
-Phase is minimum-phase as defined by the causal IIR sections above。
+位相は、上の因果的なIIRの各段が定める最小位相とする。
 
 ## 65.4 Compressor
 
@@ -3585,7 +3494,7 @@ Compressor {
 }
 ```
 
-validation:
+検査:
 
 ```text
 ratio >= 1
@@ -3611,7 +3520,7 @@ if both sidechain filters present:
     high_pass < low_pass
 ```
 
-detector pre-filter:
+検出器の前のフィルタ:
 
 ```text
 input =
@@ -3629,9 +3538,9 @@ if sidechain_low_pass present:
 detector uses the filtered result
 ```
 
-Sidechain filter coefficient rules and state retention follow §65.3。
+サイドチェーンのフィルタの係数の規則と状態の保持は§65.3に従う。
 
-detector definition:
+検出器の定義:
 
 ```text
 peak:
@@ -3647,9 +3556,9 @@ rms:
         + (1-a) * x2[n]
 ```
 
-`rms_window > 0` when detector=rms。
+detector=rmsのときは`rms_window > 0`とする。
 
-level conversion:
+レベルの変換:
 
 ```text
 level_linear = sqrt(max(detector_power, 1e-16))
@@ -3659,9 +3568,9 @@ x_db = 20 * log10(level_linear)
 Multi-channel detector は channel-linked maximum を使用する。
 sidechain が multi-channel の場合も同じ。
 
-static curve in dB。
+静的な曲線はdBで表す。
 
-Let:
+次のように置く。
 
 ```text
 x = detector level dB
@@ -3670,14 +3579,14 @@ R = ratio
 W = knee
 ```
 
-hard knee (`W=0`):
+ハードニー(`W=0`):
 
 ```text
 y = x                    if x <= T
 y = T + (x-T)/R          if x > T
 ```
 
-soft knee:
+ソフトニー:
 
 ```text
 x < T-W/2:
@@ -3690,7 +3599,7 @@ otherwise:
     y = x + (1/R - 1) * (x-T+W/2)^2 / (2W)
 ```
 
-gain reduction target:
+ゲインリダクションの目標:
 
 ```text
 g_db = y - x
@@ -3702,7 +3611,7 @@ g_db = y - x
 g_db = max(g_db, -abs(max_reduction))
 ```
 
-gain smoothing domain:
+ゲインを平滑化する領域:
 
 ```text
 target = g_db
@@ -3725,13 +3634,13 @@ tau > 0:
 
 この定義で step response は指定 time constant 後に `1-e^-1` 到達。
 
-wet gain:
+wetのgain:
 
 ```text
 wet = delayed_main * 10^(smoothed_gain_db / 20) * 10^(makeup / 20)
 ```
 
-lookahead:
+先読み:
 
 ```text
 latency_samples = ceil(lookahead_seconds * sample_rate)
@@ -3739,7 +3648,7 @@ latency_samples = ceil(lookahead_seconds * sample_rate)
 
 main signal を `latency_samples` delayし、detector は undelayed input/sidechainを使用する。
 
-mix:
+混合:
 
 ```text
 dry_aligned =
@@ -3751,7 +3660,7 @@ y =
     + wet*mix
 ```
 
-The dry branch is latency-aligned with the lookahead wet branch。
+dryの経路は、先読みするwetの経路と遅延を揃える。
 
 Sidechain bus が接続されていれば detector input に使用、なければ main input。
 
@@ -3766,7 +3675,7 @@ Limiter {
 }
 ```
 
-validation:
+検査:
 
 ```text
 ceiling <= 0db
@@ -3774,7 +3683,7 @@ release >= 0s
 lookahead >= 0s
 ```
 
-Limiter is a linked-channel downward limiter:
+Limiterは、チャンネルを連動させて音量を下げるリミッターとする。
 
 ```text
 target_gain =
@@ -3784,8 +3693,7 @@ target_gain =
     )
 ```
 
-Attack is instantaneous within the configured lookahead。
-Release uses the same one-pole gain-domain time-constant convention as §65.4。
+設定した先読みの範囲で、アタックは即時とする。リリースは、§65.4と同じ、ゲインの領域の1次の時定数の規約を使う。
 
 `true_peak = false`:
 
@@ -3802,7 +3710,7 @@ minimum 4x oversampled peak estimation
 
 output reconstructed true peak は ceiling + 0.1 dB を超えてはならない。
 
-latency:
+遅延:
 
 ```text
 lookahead + implementation resampling latency
@@ -3814,14 +3722,14 @@ lookahead + implementation resampling latency
 
 §31.3 の仕様を使用。
 
-crossfade:
+クロスフェード:
 
 ```text
 64 samples
 equal-power
 ```
 
-## 65.7 Standard Delay primitive
+## 65.7 標準のDelayの基本要素
 
 ```text
 Delay {
@@ -3834,7 +3742,7 @@ Delay {
 }
 ```
 
-constraints:
+制約:
 
 ```text
 time > 0
@@ -3873,7 +3781,7 @@ time jump による pitch glide / phase behavior は上記 variable-delay read-h
 
 ## 65.8 FeedbackDelay
 
-`FeedbackDelay` is the only standard node that legalizes an explicit audio feedback cycle。
+`FeedbackDelay`は、明示した音声のフィードバックの循環を有効にする、唯一の標準のノードである。
 
 ```text
 FeedbackDelay {
@@ -3882,13 +3790,13 @@ FeedbackDelay {
 }
 ```
 
-validation:
+検査:
 
 ```text
 delay_samples >= 1
 ```
 
-For each channel:
+チャンネルごとに次とする。
 
 ```text
 y[n] =
@@ -3896,20 +3804,18 @@ y[n] =
     x[n - delay_samples]      otherwise
 ```
 
-The delay line begins with zeros at transport/reset start。
+遅延線は、トランスポートまたはresetの開始で0から始まる。
 
-For continuous playback, state persists across process blocks。
-On `soraoto_plugin_reset`-equivalent graph reset / transport discontinuity configured to reset graph state, the line is cleared。
+連続した再生では、状態は処理ブロックをまたいで続く。`soraoto_plugin_reset`に相当するグラフのreset、またはグラフの状態をresetするよう設定したトランスポートの不連続では、遅延線を消す。
 
-`FeedbackDelay` reports:
+`FeedbackDelay`は、次を報告する。
 
 ```text
 latency_samples = delay_samples
 tail_samples    = delay_samples
 ```
 
-When used inside a feedback loop, graph scheduling semantics are sample-exact regardless of Host block size。
-The Host may split blocks or use a feedback-aware scheduler, but the result must equal the recurrence above。
+フィードバックのループの中で使うとき、グラフの処理の意味は、Hostのブロック長によらず、サンプル単位で正確とする。Hostは、ブロックを分けても、フィードバックに対応したスケジューラーを使ってもよいが、結果は上の漸化式と等しくなければならない。
 
 ## 65.9 SampleFormatConverter
 
@@ -3938,17 +3844,17 @@ if finite magnitude > Float32 max finite:
     clamp to signed Float32 max finite
 ```
 
-NaN/Inf are not valid graph samples; upstream Plugin fault sanitation (§31) occurs before format conversion。
+NaN/Infは、有効なグラフのサンプルではない。上流のPluginの障害の処理(§31)は、形式の変換の前に行う。
 
-Signed zero:
+符号付きの0:
 
 ```text
 -0.0 -> +0.0
 ```
 
-for canonical graph output。
+グラフの正規の出力に適用する。
 
-Converter has:
+変換器は次を持つ。
 
 ```text
 latency = 0
@@ -3957,10 +3863,9 @@ tail = 0
 
 ## 65.10 InterleaveConverter
 
-WASM Plugin ABI is always planar。
-A native processor/backend that uses interleaved storage must cross an explicit `InterleaveConverter`。
+WASM PluginのABIは、常にplanarとする。インターリーブの格納を使うネイティブの処理器や裏側は、明示した`InterleaveConverter`を通らなければならない。
 
-Planar -> interleaved:
+planarからインターリーブへ:
 
 ```text
 dst[frame * channel_count + channel]
@@ -3968,26 +3873,26 @@ dst[frame * channel_count + channel]
 src[channel][frame]
 ```
 
-Interleaved -> planar is the exact inverse mapping。
+インターリーブからplanarへは、正確な逆の対応とする。
 
-No numeric sample conversion is performed。
+数値のサンプルの変換は行わない。
 
-constraints:
+制約:
 
 ```text
 same sample format on both sides
 same channel count/layout
 ```
 
-latency/tail:
+遅延と余韻:
 
 ```text
 0
 ```
 
-## 65.11 Track Pan / Balance / Width
+## 65.11 TrackのPan / Balance / Width
 
-Host Track/Bus spatial controls use the exact §4 laws:
+HostのTrack/Busの空間の制御は、§4の法則を正確に使う。
 
 ```text
 mono:
@@ -3998,7 +3903,7 @@ stereo:
     then Balance
 ```
 
-They are standard Host processors with:
+これらは、次を持つHostの標準の処理器とする。
 
 ```text
 latency = 0
@@ -4006,15 +3911,15 @@ tail = 0
 sample-accurate parameter updates
 ```
 
-A mono-to-stereo Pan operation changes layout from mono to stereo explicitly in Resolved Project IR。
+モノラルからステレオへのPanは、Resolved Project IRの中で、配置をモノラルからステレオへ明示的に変える。
 
-A stereo Width/Balance operation preserves stereo layout。
+ステレオのWidth/Balanceの操作は、ステレオの配置を保つ。
 
-## 65.12 Conformance tolerance
+## 65.12 適合の許容差
 
 浮動小数点 processor は bit-exact を要求しない。
 
-required:
+必須:
 
 ```text
 no NaN/Inf for finite valid input
@@ -4023,9 +3928,5 @@ parameter semantics exact
 static response/ceiling tolerance満足
 deterministic_dsp=true時は§60.3条件を満足
 ```
-
----
-
----
 
 ---

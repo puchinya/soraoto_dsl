@@ -1,0 +1,3105 @@
+{
+ "title": "鍵が弦を持つモーダルピアノのCPU測定",
+ "kernel_sha256": "078b9909611bf0679924334e492dd207ea7d979c630dcc4f6dd4eb00af3f6a61",
+ "runner_sha256": "8b63a13520a970498163913cf92e0464af3508a66f96380a1362cb08f1a082aa",
+ "cpu": "Apple M1",
+ "node": "v26.7.0",
+ "compiler": "Homebrew clang version 22.1.8",
+ "native_flags": [
+  "-std=gnu11",
+  "-O3",
+  "-ffp-contract=fast"
+ ],
+ "wasm_flags": [
+  "--target=wasm32-unknown-unknown",
+  "-std=gnu11",
+  "-O3",
+  "-msimd128",
+  "-nostdlib",
+  "-Wl,--no-entry",
+  "-Wl,--export=bench_reset",
+  "-Wl,--export=bench_add_string",
+  "-Wl,--export=bench_start",
+  "-Wl,--export=bench_run",
+  "-Wl,--export=bench_sum",
+  "-Wl,--export=bench_state_bytes"
+ ],
+ "mode_and_string_bytes": 3151944,
+ "method": "200 warm-up and 200 measured blocks per row; nearest-rank p90",
+ "scope": "whole engine-9 mechanical core with 4 bridge iterations, 4+1+1+1 Newton iterations and key-local substeps held for every sample (real contacts last 1-5 ms); excludes output filters, resampler, longitudinal modes, other engines and host overhead",
+ "rows": [
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "nominal B, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 8097,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 0.591,
+    "p90_ms": 0.668,
+    "load_p90": 0.23014687500000003
+   },
+   "wasm_simd128": {
+    "median_ms": 0.8462910000000647,
+    "p90_ms": 0.9002090000001317,
+    "load_p90": 0.3101501320312954
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "nominal B, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8097,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 1.053,
+    "p90_ms": 1.132,
+    "load_p90": 0.390009375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.3650000000002365,
+    "p90_ms": 1.5047089999998207,
+    "load_p90": 0.5184192726561883
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8097,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 0.949,
+    "p90_ms": 1.07,
+    "load_p90": 0.36864843750000004
+   },
+   "wasm_simd128": {
+    "median_ms": 1.2612919999996848,
+    "p90_ms": 1.4032500000002983,
+    "load_p90": 0.4834634765626028
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 8097,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 1.188,
+    "p90_ms": 1.21,
+    "load_p90": 0.4168828125
+   },
+   "wasm_simd128": {
+    "median_ms": 1.5794160000004922,
+    "p90_ms": 1.6103750000002037,
+    "load_p90": 0.5548245117188202
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "nominal B, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10989,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13500
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 0.858,
+    "p90_ms": 0.865,
+    "load_p90": 0.29801953125
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0149590000000899,
+    "p90_ms": 1.0892910000002303,
+    "load_p90": 0.37529478984382936
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "nominal B, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10989,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13500
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 1.316,
+    "p90_ms": 1.474,
+    "load_p90": 0.5078390625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.5860830000001442,
+    "p90_ms": 1.6104580000001079,
+    "load_p90": 0.5548531078125372
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10989,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13500
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 1.26,
+    "p90_ms": 1.421,
+    "load_p90": 0.48957890625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.5088340000002063,
+    "p90_ms": 1.690042000000176,
+    "load_p90": 0.5822722828125606
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10989,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13500
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 1.478,
+    "p90_ms": 1.505,
+    "load_p90": 0.5185195312499999
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8647919999984879,
+    "p90_ms": 2.0851669999992737,
+    "load_p90": 0.7184051929684998
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "B=0, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 0.783,
+    "p90_ms": 0.917,
+    "load_p90": 0.31593515625
+   },
+   "wasm_simd128": {
+    "median_ms": 0.9041249999991123,
+    "p90_ms": 1.0825000000004366,
+    "load_p90": 0.3729550781251504
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "B=0, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 1.249,
+    "p90_ms": 1.391,
+    "load_p90": 0.47924296875
+   },
+   "wasm_simd128": {
+    "median_ms": 1.562833000001774,
+    "p90_ms": 1.753708000000188,
+    "load_p90": 0.6042072093750648
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 1.232,
+    "p90_ms": 1.349,
+    "load_p90": 0.46477265624999997
+   },
+   "wasm_simd128": {
+    "median_ms": 1.4458749999994325,
+    "p90_ms": 1.6310840000005555,
+    "load_p90": 0.5619594093751914
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 1.357,
+    "p90_ms": 1.422,
+    "load_p90": 0.4899234375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7548750000005384,
+    "p90_ms": 1.8409580000006827,
+    "load_p90": 0.6342675609377352
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "B=0, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 0.763,
+    "p90_ms": 0.854,
+    "load_p90": 0.2942296875
+   },
+   "wasm_simd128": {
+    "median_ms": 0.9177920000001905,
+    "p90_ms": 1.0742910000008123,
+    "load_p90": 0.3701268210940299
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "B=0, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 1.248,
+    "p90_ms": 1.316,
+    "load_p90": 0.453403125
+   },
+   "wasm_simd128": {
+    "median_ms": 1.5342089999994641,
+    "p90_ms": 1.567665999999008,
+    "load_p90": 0.5401099265621582
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 1.34,
+    "p90_ms": 1.36,
+    "load_p90": 0.46856250000000005
+   },
+   "wasm_simd128": {
+    "median_ms": 1.4597910000011325,
+    "p90_ms": 1.647624999999607,
+    "load_p90": 0.5676583007811147
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 44100,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.9024943310657596,
+   "native": {
+    "median_ms": 1.357,
+    "p90_ms": 1.438,
+    "load_p90": 0.4954359375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7489580000001297,
+    "p90_ms": 1.838584000000992,
+    "load_p90": 0.6334496437503419
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.641,
+    "p90_ms": 0.674,
+    "load_p90": 0.25275000000000003
+   },
+   "wasm_simd128": {
+    "median_ms": 0.8428329999987909,
+    "p90_ms": 0.9015829999989364,
+    "load_p90": 0.33809362499960116
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.111,
+    "p90_ms": 1.199,
+    "load_p90": 0.44962500000000005
+   },
+   "wasm_simd128": {
+    "median_ms": 1.3591250000026776,
+    "p90_ms": 1.3770839999997406,
+    "load_p90": 0.5164064999999027
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.997,
+    "p90_ms": 1.093,
+    "load_p90": 0.409875
+   },
+   "wasm_simd128": {
+    "median_ms": 1.2632919999996375,
+    "p90_ms": 1.4064579999976559,
+    "load_p90": 0.527421749999121
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.194,
+    "p90_ms": 1.221,
+    "load_p90": 0.45787500000000003
+   },
+   "wasm_simd128": {
+    "median_ms": 1.5688329999975394,
+    "p90_ms": 1.5934589999997115,
+    "load_p90": 0.5975471249998918
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.8,
+    "p90_ms": 0.869,
+    "load_p90": 0.325875
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0233750000006694,
+    "p90_ms": 1.0855000000010477,
+    "load_p90": 0.4070625000003929
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.299,
+    "p90_ms": 1.458,
+    "load_p90": 0.5467500000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.582749999997759,
+    "p90_ms": 1.6149580000019341,
+    "load_p90": 0.6056092500007253
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.261,
+    "p90_ms": 1.369,
+    "load_p90": 0.513375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.508417000000918,
+    "p90_ms": 1.687167000000045,
+    "load_p90": 0.6326876250000169
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.469,
+    "p90_ms": 1.503,
+    "load_p90": 0.563625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8585000000020955,
+    "p90_ms": 2.084541000000172,
+    "load_p90": 0.7817028750000645
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.834,
+    "p90_ms": 0.905,
+    "load_p90": 0.33937500000000004
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0079169999989972,
+    "p90_ms": 1.089958000000479,
+    "load_p90": 0.4087342500001796
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.259,
+    "p90_ms": 1.41,
+    "load_p90": 0.52875
+   },
+   "wasm_simd128": {
+    "median_ms": 1.5384159999994154,
+    "p90_ms": 1.5889170000009472,
+    "load_p90": 0.5958438750003552
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.197,
+    "p90_ms": 1.418,
+    "load_p90": 0.5317500000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.629041000000143,
+    "p90_ms": 1.6508329999996931,
+    "load_p90": 0.6190623749998849
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.364,
+    "p90_ms": 1.385,
+    "load_p90": 0.519375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7750840000007884,
+    "p90_ms": 1.8952919999974256,
+    "load_p90": 0.7107344999990346
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.793,
+    "p90_ms": 0.903,
+    "load_p90": 0.338625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0025840000016615,
+    "p90_ms": 1.0785839999989548,
+    "load_p90": 0.40446899999960806
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.25,
+    "p90_ms": 1.386,
+    "load_p90": 0.51975
+   },
+   "wasm_simd128": {
+    "median_ms": 1.541333000001032,
+    "p90_ms": 1.7306250000001455,
+    "load_p90": 0.6489843750000546
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.198,
+    "p90_ms": 1.352,
+    "load_p90": 0.5070000000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.4667919999992591,
+    "p90_ms": 1.6520830000008573,
+    "load_p90": 0.6195311250003215
+   }
+  },
+  {
+   "run": 1,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.354,
+    "p90_ms": 1.427,
+    "load_p90": 0.5351250000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7520000000004075,
+    "p90_ms": 1.8352089999971213,
+    "load_p90": 0.6882033749989205
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.584,
+    "p90_ms": 0.592,
+    "load_p90": 0.222
+   },
+   "wasm_simd128": {
+    "median_ms": 0.7465409999999792,
+    "p90_ms": 0.8434580000000551,
+    "load_p90": 0.31629675000002067
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.061,
+    "p90_ms": 1.115,
+    "load_p90": 0.418125
+   },
+   "wasm_simd128": {
+    "median_ms": 1.3388749999999163,
+    "p90_ms": 1.5092500000000655,
+    "load_p90": 0.5659687500000246
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.07,
+    "p90_ms": 1.085,
+    "load_p90": 0.406875
+   },
+   "wasm_simd128": {
+    "median_ms": 1.2398330000000897,
+    "p90_ms": 1.3984169999998812,
+    "load_p90": 0.5244063749999555
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.193,
+    "p90_ms": 1.219,
+    "load_p90": 0.45712500000000006
+   },
+   "wasm_simd128": {
+    "median_ms": 1.5724999999997635,
+    "p90_ms": 1.6455409999998665,
+    "load_p90": 0.6170778749999499
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.76,
+    "p90_ms": 0.799,
+    "load_p90": 0.29962500000000003
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0794169999999212,
+    "p90_ms": 1.1195829999996931,
+    "load_p90": 0.4198436249998849
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.448,
+    "p90_ms": 1.521,
+    "load_p90": 0.570375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7912500000002183,
+    "p90_ms": 1.8774999999995998,
+    "load_p90": 0.7040624999998499
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.456,
+    "p90_ms": 1.629,
+    "load_p90": 0.6108750000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7012080000004062,
+    "p90_ms": 1.810500000000502,
+    "load_p90": 0.6789375000001883
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.664,
+    "p90_ms": 1.771,
+    "load_p90": 0.664125
+   },
+   "wasm_simd128": {
+    "median_ms": 2.085750000000189,
+    "p90_ms": 2.23070799999914,
+    "load_p90": 0.8365154999996776
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.9,
+    "p90_ms": 0.967,
+    "load_p90": 0.36262500000000003
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0864999999994325,
+    "p90_ms": 1.2862499999991996,
+    "load_p90": 0.48234374999969987
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.261,
+    "p90_ms": 1.408,
+    "load_p90": 0.528
+   },
+   "wasm_simd128": {
+    "median_ms": 2.2505829999990965,
+    "p90_ms": 4.809374999998909,
+    "load_p90": 1.8035156249995907
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.425,
+    "p90_ms": 1.566,
+    "load_p90": 0.58725
+   },
+   "wasm_simd128": {
+    "median_ms": 1.630708999999115,
+    "p90_ms": 1.7521250000008877,
+    "load_p90": 0.6570468750003329
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.423,
+    "p90_ms": 1.543,
+    "load_p90": 0.5786250000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8400000000001455,
+    "p90_ms": 1.9845000000004802,
+    "load_p90": 0.7441875000001801
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.89,
+    "p90_ms": 0.983,
+    "load_p90": 0.36862500000000004
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0120420000002923,
+    "p90_ms": 1.0863340000014432,
+    "load_p90": 0.4073752500005412
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.257,
+    "p90_ms": 1.415,
+    "load_p90": 0.530625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7304160000021511,
+    "p90_ms": 1.821458000002167,
+    "load_p90": 0.6830467500008126
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.359,
+    "p90_ms": 1.451,
+    "load_p90": 0.5441250000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.4642500000009022,
+    "p90_ms": 1.6534580000006827,
+    "load_p90": 0.620046750000256
+   }
+  },
+  {
+   "run": 2,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.365,
+    "p90_ms": 1.538,
+    "load_p90": 0.5767500000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7551669999993464,
+    "p90_ms": 1.9781660000007832,
+    "load_p90": 0.7418122500002937
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.651,
+    "p90_ms": 0.775,
+    "load_p90": 0.290625
+   },
+   "wasm_simd128": {
+    "median_ms": 0.8405830000001515,
+    "p90_ms": 0.9017090000002099,
+    "load_p90": 0.3381408750000787
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.194,
+    "p90_ms": 1.211,
+    "load_p90": 0.45412500000000006
+   },
+   "wasm_simd128": {
+    "median_ms": 1.3416660000002594,
+    "p90_ms": 1.5094159999998737,
+    "load_p90": 0.5660309999999527
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.95,
+    "p90_ms": 1.074,
+    "load_p90": 0.40275000000000005
+   },
+   "wasm_simd128": {
+    "median_ms": 1.397375000000011,
+    "p90_ms": 1.421875,
+    "load_p90": 0.533203125
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.194,
+    "p90_ms": 1.25,
+    "load_p90": 0.46875
+   },
+   "wasm_simd128": {
+    "median_ms": 1.570042000000285,
+    "p90_ms": 1.650749999999789,
+    "load_p90": 0.6190312499999209
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.939,
+    "p90_ms": 0.952,
+    "load_p90": 0.357
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0757080000003043,
+    "p90_ms": 1.0949579999996786,
+    "load_p90": 0.41060924999987947
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.473,
+    "p90_ms": 1.491,
+    "load_p90": 0.5591250000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.583582999999635,
+    "p90_ms": 1.7314589999996315,
+    "load_p90": 0.6492971249998618
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.357,
+    "p90_ms": 1.38,
+    "load_p90": 0.5175
+   },
+   "wasm_simd128": {
+    "median_ms": 1.6724999999996726,
+    "p90_ms": 1.7928750000000946,
+    "load_p90": 0.6723281250000355
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.479,
+    "p90_ms": 1.578,
+    "load_p90": 0.5917500000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.847250000000713,
+    "p90_ms": 1.9535410000007687,
+    "load_p90": 0.7325778750002883
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.915,
+    "p90_ms": 0.923,
+    "load_p90": 0.346125
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0834159999994881,
+    "p90_ms": 1.1820830000015121,
+    "load_p90": 0.44328112500056704
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.371,
+    "p90_ms": 1.43,
+    "load_p90": 0.53625
+   },
+   "wasm_simd128": {
+    "median_ms": 3.5854999999992287,
+    "p90_ms": 4.977042000000438,
+    "load_p90": 1.8663907500001642
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.551,
+    "p90_ms": 1.69,
+    "load_p90": 0.63375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7952500000010332,
+    "p90_ms": 1.9422500000000582,
+    "load_p90": 0.7283437500000218
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.549,
+    "p90_ms": 1.654,
+    "load_p90": 0.62025
+   },
+   "wasm_simd128": {
+    "median_ms": 1.9860000000007858,
+    "p90_ms": 2.123374999999214,
+    "load_p90": 0.7962656249997053
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.956,
+    "p90_ms": 0.975,
+    "load_p90": 0.36562500000000003
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0759170000001177,
+    "p90_ms": 1.1679579999999987,
+    "load_p90": 0.4379842499999995
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.403,
+    "p90_ms": 1.504,
+    "load_p90": 0.5640000000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.756707999997161,
+    "p90_ms": 1.879000000000815,
+    "load_p90": 0.7046250000003056
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.427,
+    "p90_ms": 1.48,
+    "load_p90": 0.555
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7500419999996666,
+    "p90_ms": 1.8347079999984999,
+    "load_p90": 0.6880154999994375
+   }
+  },
+  {
+   "run": 3,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.547,
+    "p90_ms": 1.652,
+    "load_p90": 0.6195
+   },
+   "wasm_simd128": {
+    "median_ms": 2.0215830000015558,
+    "p90_ms": 2.1292499999981374,
+    "load_p90": 0.7984687499993015
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.708,
+    "p90_ms": 0.781,
+    "load_p90": 0.29287500000000005
+   },
+   "wasm_simd128": {
+    "median_ms": 0.9039999999999964,
+    "p90_ms": 1.0485839999998916,
+    "load_p90": 0.39321899999995935
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.194,
+    "p90_ms": 1.227,
+    "load_p90": 0.46012500000000006
+   },
+   "wasm_simd128": {
+    "median_ms": 1.5106670000000122,
+    "p90_ms": 1.5899999999996908,
+    "load_p90": 0.596249999999884
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.072,
+    "p90_ms": 1.123,
+    "load_p90": 0.421125
+   },
+   "wasm_simd128": {
+    "median_ms": 1.4952919999996084,
+    "p90_ms": 1.5740000000000691,
+    "load_p90": 0.5902500000000259
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.342,
+    "p90_ms": 1.4,
+    "load_p90": 0.525
+   },
+   "wasm_simd128": {
+    "median_ms": 1.791957999999795,
+    "p90_ms": 1.9062919999996666,
+    "load_p90": 0.714859499999875
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.976,
+    "p90_ms": 1.032,
+    "load_p90": 0.387
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0799999999999272,
+    "p90_ms": 1.151292000000467,
+    "load_p90": 0.4317345000001751
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.592,
+    "p90_ms": 1.809,
+    "load_p90": 0.6783750000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.9162500000002183,
+    "p90_ms": 2.042333000000326,
+    "load_p90": 0.7658748750001223
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.475,
+    "p90_ms": 1.597,
+    "load_p90": 0.598875
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7947080000003552,
+    "p90_ms": 1.9581669999997757,
+    "load_p90": 0.7343126249999159
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.705,
+    "p90_ms": 1.875,
+    "load_p90": 0.703125
+   },
+   "wasm_simd128": {
+    "median_ms": 2.1056659999994736,
+    "p90_ms": 2.288957999999184,
+    "load_p90": 0.8583592499996939
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.985,
+    "p90_ms": 1.076,
+    "load_p90": 0.4035
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0898749999996653,
+    "p90_ms": 1.2293329999993148,
+    "load_p90": 0.46099987499974304
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.493,
+    "p90_ms": 1.563,
+    "load_p90": 0.586125
+   },
+   "wasm_simd128": {
+    "median_ms": 1.84283300000061,
+    "p90_ms": 1.9659589999992022,
+    "load_p90": 0.7372346249997008
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.42,
+    "p90_ms": 1.519,
+    "load_p90": 0.569625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7582910000000993,
+    "p90_ms": 1.9350840000006428,
+    "load_p90": 0.7256565000002411
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.587,
+    "p90_ms": 1.742,
+    "load_p90": 0.65325
+   },
+   "wasm_simd128": {
+    "median_ms": 2.11974999999984,
+    "p90_ms": 2.275292000000263,
+    "load_p90": 0.8532345000000987
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.966,
+    "p90_ms": 1.04,
+    "load_p90": 0.39
+   },
+   "wasm_simd128": {
+    "median_ms": 1.1732909999991534,
+    "p90_ms": 1.299457999999504,
+    "load_p90": 0.487296749999814
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.511,
+    "p90_ms": 1.619,
+    "load_p90": 0.607125
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8047090000000026,
+    "p90_ms": 1.9660420000000158,
+    "load_p90": 0.7372657500000059
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.442,
+    "p90_ms": 1.537,
+    "load_p90": 0.576375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.7613749999982247,
+    "p90_ms": 1.9525830000020505,
+    "load_p90": 0.732218625000769
+   }
+  },
+  {
+   "run": 4,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.574,
+    "p90_ms": 1.705,
+    "load_p90": 0.639375
+   },
+   "wasm_simd128": {
+    "median_ms": 2.114166999999725,
+    "p90_ms": 2.247125000001688,
+    "load_p90": 0.842671875000633
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.768,
+    "p90_ms": 0.805,
+    "load_p90": 0.30187500000000006
+   },
+   "wasm_simd128": {
+    "median_ms": 0.9127079999998386,
+    "p90_ms": 1.0308329999998023,
+    "load_p90": 0.38656237499992585
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.276,
+    "p90_ms": 1.371,
+    "load_p90": 0.514125
+   },
+   "wasm_simd128": {
+    "median_ms": 1.612999999999829,
+    "p90_ms": 1.7519169999995938,
+    "load_p90": 0.6569688749998477
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.15,
+    "p90_ms": 1.244,
+    "load_p90": 0.4665
+   },
+   "wasm_simd128": {
+    "median_ms": 1.4953749999999673,
+    "p90_ms": 1.6552090000000135,
+    "load_p90": 0.620703375000005
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.444,
+    "p90_ms": 1.546,
+    "load_p90": 0.5797500000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8815420000000813,
+    "p90_ms": 2.0164999999997235,
+    "load_p90": 0.7561874999998963
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.021,
+    "p90_ms": 1.124,
+    "load_p90": 0.42150000000000004
+   },
+   "wasm_simd128": {
+    "median_ms": 1.1635409999998956,
+    "p90_ms": 1.2691249999998035,
+    "load_p90": 0.47592187499992633
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.579,
+    "p90_ms": 1.74,
+    "load_p90": 0.6525000000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.9179159999994226,
+    "p90_ms": 2.133125000000291,
+    "load_p90": 0.7999218750001091
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.522,
+    "p90_ms": 1.676,
+    "load_p90": 0.6285000000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8127499999991414,
+    "p90_ms": 2.0316249999996217,
+    "load_p90": 0.7618593749998581
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.779,
+    "p90_ms": 1.898,
+    "load_p90": 0.71175
+   },
+   "wasm_simd128": {
+    "median_ms": 2.2337080000015703,
+    "p90_ms": 2.4347079999988637,
+    "load_p90": 0.9130154999995739
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.975,
+    "p90_ms": 1.087,
+    "load_p90": 0.407625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.1032090000007884,
+    "p90_ms": 1.2363750000004075,
+    "load_p90": 0.4636406250001528
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.491,
+    "p90_ms": 1.606,
+    "load_p90": 0.6022500000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.866874999999709,
+    "p90_ms": 2.0354169999991427,
+    "load_p90": 0.7632813749996785
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.465,
+    "p90_ms": 1.656,
+    "load_p90": 0.621
+   },
+   "wasm_simd128": {
+    "median_ms": 1.6433749999996508,
+    "p90_ms": 1.7556249999997817,
+    "load_p90": 0.6583593749999181
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.497,
+    "p90_ms": 1.657,
+    "load_p90": 0.621375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8278749999990396,
+    "p90_ms": 2.06866699999955,
+    "load_p90": 0.7757501249998313
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.856,
+    "p90_ms": 0.919,
+    "load_p90": 0.344625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.032999999999447,
+    "p90_ms": 1.1037920000017039,
+    "load_p90": 0.41392200000063895
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.27,
+    "p90_ms": 1.436,
+    "load_p90": 0.5385
+   },
+   "wasm_simd128": {
+    "median_ms": 1.6433749999996508,
+    "p90_ms": 1.8616670000010345,
+    "load_p90": 0.6981251250003879
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.354,
+    "p90_ms": 1.457,
+    "load_p90": 0.546375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.6441669999985606,
+    "p90_ms": 1.7787090000019816,
+    "load_p90": 0.6670158750007431
+   }
+  },
+  {
+   "run": 5,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.382,
+    "p90_ms": 1.54,
+    "load_p90": 0.5775
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8800420000006852,
+    "p90_ms": 2.1136249999981374,
+    "load_p90": 0.7926093749993015
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.613,
+    "p90_ms": 0.708,
+    "load_p90": 0.2655
+   },
+   "wasm_simd128": {
+    "median_ms": 0.8431249999998727,
+    "p90_ms": 0.9044580000002043,
+    "load_p90": 0.3391717500000766
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.095,
+    "p90_ms": 1.226,
+    "load_p90": 0.45975
+   },
+   "wasm_simd128": {
+    "median_ms": 1.3825409999999465,
+    "p90_ms": 1.6123339999999189,
+    "load_p90": 0.6046252499999696
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.996,
+    "p90_ms": 1.109,
+    "load_p90": 0.415875
+   },
+   "wasm_simd128": {
+    "median_ms": 1.4122919999999795,
+    "p90_ms": 1.5145000000002256,
+    "load_p90": 0.5679375000000846
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.253,
+    "p90_ms": 1.39,
+    "load_p90": 0.52125
+   },
+   "wasm_simd128": {
+    "median_ms": 1.5966670000002523,
+    "p90_ms": 1.7772500000000946,
+    "load_p90": 0.6664687500000355
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.906,
+    "p90_ms": 0.946,
+    "load_p90": 0.35475
+   },
+   "wasm_simd128": {
+    "median_ms": 1.0696249999991778,
+    "p90_ms": 1.098124999999527,
+    "load_p90": 0.41179687499982265
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.333,
+    "p90_ms": 1.495,
+    "load_p90": 0.560625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.623207999999977,
+    "p90_ms": 1.8176249999996799,
+    "load_p90": 0.68160937499988
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.319,
+    "p90_ms": 1.481,
+    "load_p90": 0.5553750000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.6831249999995634,
+    "p90_ms": 1.8389589999997042,
+    "load_p90": 0.6896096249998891
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.528,
+    "p90_ms": 1.674,
+    "load_p90": 0.62775
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8677079999997659,
+    "p90_ms": 2.087375000000975,
+    "load_p90": 0.7827656250003656
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.874,
+    "p90_ms": 0.974,
+    "load_p90": 0.36525
+   },
+   "wasm_simd128": {
+    "median_ms": 1.022291999999652,
+    "p90_ms": 1.0997499999994034,
+    "load_p90": 0.41240624999977626
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.265,
+    "p90_ms": 1.422,
+    "load_p90": 0.53325
+   },
+   "wasm_simd128": {
+    "median_ms": 1.5733749999999418,
+    "p90_ms": 1.7832500000004075,
+    "load_p90": 0.6687187500001528
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.329,
+    "p90_ms": 1.447,
+    "load_p90": 0.542625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.6335830000007263,
+    "p90_ms": 1.756375000000844,
+    "load_p90": 0.6586406250003165
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.663,
+    "p90_ms": 1.791,
+    "load_p90": 0.671625
+   },
+   "wasm_simd128": {
+    "median_ms": 2.1330830000006245,
+    "p90_ms": 2.323958999999377,
+    "load_p90": 0.8714846249997663
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.982,
+    "p90_ms": 1.041,
+    "load_p90": 0.39037499999999997
+   },
+   "wasm_simd128": {
+    "median_ms": 1.1706670000003214,
+    "p90_ms": 1.4066660000007687,
+    "load_p90": 0.5274997500002883
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.54,
+    "p90_ms": 1.694,
+    "load_p90": 0.63525
+   },
+   "wasm_simd128": {
+    "median_ms": 1.9894999999996799,
+    "p90_ms": 2.101915999999619,
+    "load_p90": 0.7882184999998572
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.57,
+    "p90_ms": 1.647,
+    "load_p90": 0.6176250000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8713339999994787,
+    "p90_ms": 2.001124999998865,
+    "load_p90": 0.7504218749995744
+   }
+  },
+  {
+   "run": 6,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.649,
+    "p90_ms": 1.798,
+    "load_p90": 0.67425
+   },
+   "wasm_simd128": {
+    "median_ms": 2.2372079999986454,
+    "p90_ms": 2.413250000001426,
+    "load_p90": 0.9049687500005348
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 0.772,
+    "p90_ms": 0.854,
+    "load_p90": 0.32025000000000003
+   },
+   "wasm_simd128": {
+    "median_ms": 0.9840829999998277,
+    "p90_ms": 1.1009169999999813,
+    "load_p90": 0.412843874999993
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.288,
+    "p90_ms": 1.407,
+    "load_p90": 0.527625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.6731250000002547,
+    "p90_ms": 1.8152079999999842,
+    "load_p90": 0.6807029999999941
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.249,
+    "p90_ms": 1.532,
+    "load_p90": 0.5745
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8041250000001128,
+    "p90_ms": 2.1563749999995707,
+    "load_p90": 0.808640624999839
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 8140,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.625,
+    "p90_ms": 1.918,
+    "load_p90": 0.7192500000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.9335840000003373,
+    "p90_ms": 2.1397079999997004,
+    "load_p90": 0.8023904999998877
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.021,
+    "p90_ms": 1.113,
+    "load_p90": 0.417375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.1820419999994556,
+    "p90_ms": 1.3081249999995634,
+    "load_p90": 0.4905468749998363
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.593,
+    "p90_ms": 1.763,
+    "load_p90": 0.661125
+   },
+   "wasm_simd128": {
+    "median_ms": 2.063666000000012,
+    "p90_ms": 2.1698749999995925,
+    "load_p90": 0.8137031249998472
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.577,
+    "p90_ms": 1.664,
+    "load_p90": 0.624
+   },
+   "wasm_simd128": {
+    "median_ms": 1.9477090000000317,
+    "p90_ms": 2.082542000000103,
+    "load_p90": 0.7809532500000387
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "nominal B, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10993,
+   "cutoffs": {
+    "struck_hz": 20000,
+    "unstruck_hz": 13300
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.855,
+    "p90_ms": 1.977,
+    "load_p90": 0.7413750000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 2.267667000000074,
+    "p90_ms": 2.4800000000013824,
+    "load_p90": 0.9300000000005184
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.01,
+    "p90_ms": 1.103,
+    "load_p90": 0.413625
+   },
+   "wasm_simd128": {
+    "median_ms": 1.1940830000003189,
+    "p90_ms": 1.3359590000000026,
+    "load_p90": 0.500984625000001
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.621,
+    "p90_ms": 1.695,
+    "load_p90": 0.6356250000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 2.0251250000001164,
+    "p90_ms": 2.1820410000000265,
+    "load_p90": 0.81826537500001
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.526,
+    "p90_ms": 1.615,
+    "load_p90": 0.6056250000000001
+   },
+   "wasm_simd128": {
+    "median_ms": 1.8998329999994894,
+    "p90_ms": 2.05791599999975,
+    "load_p90": 0.7717184999999063
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "B=0, dampers down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10967,
+   "cutoffs": {
+    "struck_hz": 14200,
+    "unstruck_hz": null
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.755,
+    "p90_ms": 1.876,
+    "load_p90": 0.7035
+   },
+   "wasm_simd128": {
+    "median_ms": 2.3161660000005213,
+    "p90_ms": 3.0210839999999735,
+    "load_p90": 1.13290649999999
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 0,
+   "contact_keys": "none",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.048,
+    "p90_ms": 1.169,
+    "load_p90": 0.438375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.171290999998746,
+    "p90_ms": 1.2947089999979653,
+    "load_p90": 0.485515874999237
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 10,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.627,
+    "p90_ms": 1.742,
+    "load_p90": 0.65325
+   },
+   "wasm_simd128": {
+    "median_ms": 2.044167000000016,
+    "p90_ms": 2.301832999997714,
+    "load_p90": 0.8631873749991428
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 21-108 spread",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.577,
+    "p90_ms": 1.745,
+    "load_p90": 0.654375
+   },
+   "wasm_simd128": {
+    "median_ms": 1.912332999996579,
+    "p90_ms": 2.0935000000026776,
+    "load_p90": 0.7850625000010041
+   }
+  },
+  {
+   "run": 7,
+   "core_rate_hz": 48000,
+   "workload": "B=0, pedal down",
+   "contacts": 32,
+   "contact_keys": "MIDI 77-108",
+   "modes": 10943,
+   "cutoffs": {
+    "struck_hz": 13800,
+    "unstruck_hz": 2000
+   },
+   "block_samples": 128,
+   "deadline_ms": 2.6666666666666665,
+   "native": {
+    "median_ms": 1.783,
+    "p90_ms": 1.878,
+    "load_p90": 0.70425
+   },
+   "wasm_simd128": {
+    "median_ms": 2.2567500000004657,
+    "p90_ms": 2.425583000000188,
+    "load_p90": 0.9095936250000705
+   }
+  }
+ ],
+ "runs": "run 1 covers both core rates; runs 2 to 7 repeat 48 kHz"
+}
