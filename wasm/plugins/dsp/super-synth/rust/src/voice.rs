@@ -1,7 +1,7 @@
 //! One note: oscillators, envelopes, modulation and filter.
 use crate::{
     index as p,
-    patch::{exp2x4, Patch, Stage, Values},
+    patch::{exp2, exp2x4, Patch, Source, Stage, Values},
     tables::{Morph, Tables},
 };
 use soraoto_dsp::{
@@ -9,6 +9,7 @@ use soraoto_dsp::{
     rng::Noise,
     simd::{floor, F32x4},
 };
+use soraoto_physical::{self as physical, Bank, Play, Pluck, Position, Tuned, Tuning};
 
 /// Level at each side for a sound in the middle, and how far panning moves it.
 const CENTRE: f32 = 0.707_106_78;
@@ -86,6 +87,10 @@ pub struct Voice {
     /// State of the filter, left and right.
     state: [F32x4; 2],
     out: F32x4,
+    /// Physical models: what the instrument remembers, where its string is, and the resonator of the modulation.
+    model: physical::State,
+    string: Position,
+    extra: Bank,
     /// The last output of the note this one replaced, fading out.
     tail: F32x4,
     fade: f32,
@@ -156,6 +161,8 @@ struct Modulation {
     pitch: f32,
     cutoff: f32,
     position: [f32; 2],
+    formant: f32,
+    body: f32,
     vibrato: f32,
     amplitude: f32,
     pan: f32,
@@ -188,6 +195,9 @@ impl Voice {
             pan_bias: 0.0,
             state: [zero; 2],
             out: zero,
+            model: physical::State::silent(),
+            string: Position::START,
+            extra: Bank::silent(),
             tail: zero,
             fade: 0.0,
         }
@@ -220,6 +230,12 @@ impl Voice {
         }
         (self.a, self.b) = (a.map(F32x4::new), b.map(F32x4::new));
         self.sub = wrap(noise.next() * 0.5 * random);
+    }
+
+    /// Plucks the string of this voice. In a legato phrase, each key does it again.
+    pub fn pluck(&mut self, string: &Pluck, line: &mut [f32], noise: &mut Noise) {
+        let (pitch, tuned) = if cfg!(feature = "reference") { (self.pitch, Tuned::ToWholeSamples) } else { (self.glide, Tuned::Exactly) };
+        self.string = string.pluck(line, 440.0 * exp2((pitch - 69.0) / 12.0), self.velocity, tuned, noise);
     }
 
     /// Goes on with another key without a new attack, unless the note was already ending.
@@ -279,11 +295,11 @@ impl Voice {
                 1 => m.cutoff += x * 4.0,
                 2 => m.position[0] += x * 0.45,
                 3 => m.position[1] += x * 0.45,
+                4 => m.formant += x,
+                5 => m.body += x,
                 6 => m.vibrato += x,
                 7 => m.amplitude += x,
-                8 => m.pan += x,
-                // The formants and the body belong to the physical models.
-                _ => {}
+                _ => m.pan += x,
             }
         }
         m
@@ -291,7 +307,7 @@ impl Voice {
 
     /// The next sample, left and right in the first two lanes. None when the note has ended.
     #[inline(always)]
-    pub fn next(&mut self, s: &mut Shared) -> Option<F32x4> {
+    pub fn next(&mut self, s: &mut Shared, line: &mut [f32]) -> Option<F32x4> {
         let (v, patch) = (s.values, s.patch);
         self.amp.now = patch.amp.next(self.amp.now, &mut self.amp.stage, self.amp.release_from);
         self.filter.now = patch.filter.next(self.filter.now, &mut self.filter.stage, self.filter.release_from);
@@ -321,27 +337,36 @@ impl Voice {
         let hz = 440.0 * ratio;
         let cutoff = (s.cutoff * open).clamp(20.0, patch.rate * 0.445) / patch.rate;
         self.sub = wrap(self.sub + hz * patch.sub_ratio / patch.rate);
+        let phase = self.a[0].to_array()[0];
         let grown = (self.age / patch.age_seconds).min(1.0);
         let [ageing, sub, sin, cos] = sine_turns_x4(F32x4::new([self.drift * 0.73 + grown * 0.21, self.sub, cutoff * 0.5, cutoff * 0.5 + 0.25])).to_array();
         let ageing = ageing * v[p::VOICE_AGE_MOTION];
 
-        let pan = v[p::PAN] + pan + self.pan_bias * v[p::VOICE_PAN_SPREAD] * 0.38 + ageing * v[p::VOICE_PAN_SPREAD] * 0.08 + m.pan * 0.72;
-        let bias = self.timbre_bias * v[p::VOICE_TIMBRE_SPREAD] * 0.24;
-        let touch = (timbre - 0.5) * v[p::TIMBRE_TO_POSITION];
-        let positions = [
-            v[p::OSC_A_POSITION] + lfo[1] * v[p::LFO2_POSITION] * 0.25 + touch + bias + ageing * 0.045 + m.position[0],
-            v[p::OSC_B_POSITION] - lfo[1] * v[p::LFO2_POSITION] * 0.18 + touch * 0.7 - bias * 0.62 - ageing * 0.03 + m.position[1],
-        ];
-        let [left, right] = self.unison(s, hz, positions, pan);
-
-        let white = s.noise.next();
-        *s.smooth_noise += patch.noise_smoothing * (white - *s.smooth_noise);
-        let color = v[p::NOISE_COLOR];
-        let noise = if color < 0.0 { lerp(white, *s.smooth_noise, -color) } else { lerp(white, white - *s.smooth_noise, color) };
-        let middle = sub * v[p::SUB_LEVEL] * 0.7071 + noise * v[p::NOISE_LEVEL] * 0.62;
-
+        let pan = v[p::PAN] + pan + m.pan * 0.72;
+        let spread = v[p::VOICE_PAN_SPREAD];
+        let play = Play { hz, phase, age: self.age, velocity: self.velocity, pressure, timbre, formant: m.formant };
+        let [left, right] = match &patch.source {
+            Source::Wavetable => self.wavetables(s, hz, pan + self.pan_bias * spread * 0.38 + ageing * spread * 0.08, [lfo[1], timbre, ageing], sub, &m),
+            source => {
+                let (mut x, mut side) = (0.0, 0.0);
+                match source {
+                    Source::String(string) => x = string.next(&mut self.model, line, &mut self.string, &play),
+                    Source::Model(model) => x = model.next(&mut self.model, &play, s.noise),
+                    Source::Wavetable => {}
+                }
+                if let Source::Model(physical::Model::Bowed(_)) = source {
+                    side = sine_turns_x4(splat(self.lfo[1] + 0.17)).to_array()[0] * (0.012 + 0.032 * own);
+                }
+                self.advance(patch, hz);
+                if m.body.abs() > 0.0001 {
+                    let tuning = Tuning::fixed([lerp(145.0, 760.0, (0.5 + 0.5 * m.body).clamp(0.0, 1.0)); 4], [4.0 + m.body.abs() * 9.0; 4], patch.rate);
+                    x += self.extra.next(x, &tuning)[0] * m.body * 0.3;
+                }
+                let pan = (pan + side + self.pan_bias * spread * 0.28 + ageing * spread * 0.06).clamp(-1.0, 1.0) * PAN;
+                [x * CENTRE * (1.0 - pan), x * CENTRE * (1.0 + pan)]
+            }
+        };
         let g = sin / cos;
-        let (left, right) = (left + middle, right + middle);
         let filtered = if v[p::STEREO_FILTER] >= 0.5 {
             self.filter(patch, F32x4::new([left, right, 0.0, 0.0]), g, v[p::FILTER_MODE])
         } else {
@@ -357,6 +382,35 @@ impl Voice {
         self.out = out;
         self.age += patch.period;
         Some(out)
+    }
+
+    /// Both oscillators, the sub-oscillator and the noise.
+    #[inline(always)]
+    fn wavetables(&mut self, s: &mut Shared, hz: f32, pan: f32, [lfo, timbre, ageing]: [f32; 3], sub: f32, m: &Modulation) -> [f32; 2] {
+        let (v, patch) = (s.values, s.patch);
+        let bias = self.timbre_bias * v[p::VOICE_TIMBRE_SPREAD] * 0.24;
+        let touch = (timbre - 0.5) * v[p::TIMBRE_TO_POSITION];
+        let positions = [
+            v[p::OSC_A_POSITION] + lfo * v[p::LFO2_POSITION] * 0.25 + touch + bias + ageing * 0.045 + m.position[0],
+            v[p::OSC_B_POSITION] - lfo * v[p::LFO2_POSITION] * 0.18 + touch * 0.7 - bias * 0.62 - ageing * 0.03 + m.position[1],
+        ];
+        let [left, right] = self.unison(s, hz, positions, pan);
+
+        let white = s.noise.next();
+        *s.smooth_noise += patch.noise_smoothing * (white - *s.smooth_noise);
+        let color = v[p::NOISE_COLOR];
+        let noise = if color < 0.0 { lerp(white, *s.smooth_noise, -color) } else { lerp(white, white - *s.smooth_noise, color) };
+        let middle = sub * v[p::SUB_LEVEL] * 0.7071 + noise * v[p::NOISE_LEVEL] * 0.62;
+
+        [left + middle, right + middle]
+    }
+
+    /// Moves the phase of a physical model, which only the first oscillator keeps.
+    #[inline(always)]
+    fn advance(&mut self, patch: &Patch, hz: f32) {
+        // In the C version the detuning of the unused unison oscillators reached the voice.
+        let hz = if cfg!(feature = "reference") { patch.frequencies(0, hz)[0] } else { splat(hz) };
+        self.a[0] = wrap4(self.a[0] + hz / splat(patch.rate));
     }
 
     /// All unison oscillators, left and right.

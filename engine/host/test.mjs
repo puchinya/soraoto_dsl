@@ -119,14 +119,14 @@ const beat = await render(kits);
 check("five drum machines render", beat.peak > 0.05 && beat.finite && beat.steady && !beat.status.faults, `peak ${beat.peak.toFixed(3)}, ${beat.ms.toFixed(0)} ms`);
 for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]]) check(`identical samples: drum machines, ${name}`, (await render(kits, options)).hash === beat.hash);
 
-/** Six sounds of the synthesizer at once. Between their notes they sleep. */
+/** Nine sounds of the synthesizer at once. Between their notes they sleep. */
 const synths = {
-  plan: { tempo: [[0, null, 120, 120, 0]], length: 8, master: 6, plugins: Array(6).fill({}), channels: [...Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, source: i, gain: 6 })), { id: "master" }], edges: Array.from({ length: 6 }, (_, i) => ({ id: `e${i}`, from: i, to: 6 })),
-    tracks: Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, instrument: i, channel: i, notes: Array.from({ length: 8 }, (_, k) => [k < 6 ? k * 0.4 : k, 0.35, 40 + ((k * 7 + i * 5) % 36), 0.7, 0xffff, 0, k % 3 ? [] : [[0.1, 1, 1], [0.2, 4, 0.5]]]) })) },
-  sources: ["supersaw_lead", "acid_bass", "warm_pad", "glass_pluck", "organ_keys", "noise_riser"].map((preset) => ({ module: synth, preset })),
+  plan: { tempo: [[0, null, 120, 120, 0]], length: 8, master: 9, plugins: Array(9).fill({}), channels: [...Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, source: i, gain: 6 })), { id: "master" }], edges: Array.from({ length: 9 }, (_, i) => ({ id: `e${i}`, from: i, to: 9 })),
+    tracks: Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, instrument: i, channel: i, notes: Array.from({ length: 8 }, (_, k) => [k < 6 ? k * 0.4 : k, 0.35, 40 + ((k * 7 + i * 5) % 36), 0.7, 0xffff, 0, k % 3 ? [] : [[0.1, 1, 1], [0.2, 4, 0.5]]]) })) },
+  sources: ["supersaw_lead", "acid_bass", "warm_pad", "glass_pluck", "organ_keys", "noise_riser", "bright_pluck", "strings_wide", "vocal_ah"].map((preset) => ({ module: synth, preset })),
 };
 const chord = await render(synths);
-check("six synthesizers render", chord.peak > 0.05 && chord.finite && chord.steady && !chord.status.faults, `peak ${chord.peak.toFixed(3)}, ${chord.ms.toFixed(0)} ms`);
+check("nine synthesizers render", chord.peak > 0.05 && chord.finite && chord.steady && !chord.status.faults, `peak ${chord.peak.toFixed(3)}, ${chord.ms.toFixed(0)} ms`);
 for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]]) check(`identical samples: synthesizers, ${name}`, (await render(synths, options)).hash === chord.hash);
 
 const wrong = async (source) => { const s = song(); s.sources[1] = source; return render(s).then(() => null, (e) => e.message); };

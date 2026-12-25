@@ -29,6 +29,10 @@ PAGE = 65536
 # ---------------------------------------------------------------- report
 
 
+# Longest answer to a control query that is read. The descriptor of a large instrument has more than 100 KB.
+MAX_RESPONSE = 1 << 20
+
+
 class Report:
     def __init__(self):
         self.failures: list[dict] = []
@@ -868,7 +872,7 @@ class Plugin:
         self.bytes = cbor_encode(self.config)
         self.frames = self.config["max_frames"]
         self.request = box.reserve(1 << 16)
-        self.response = box.reserve(1 << 16)
+        self.response = box.reserve(MAX_RESPONSE)
         self.size, align = self.layout(self.bytes)
         self.inst = box.reserve(self.size, align)
         box.write(self.inst, bytes(self.size))
@@ -906,7 +910,7 @@ class Plugin:
 
     def query(self, opcode, request=None) -> bytes:
         need, _ = self.control(opcode, cbor_encode(request))
-        if need <= 0 or need > 1 << 16:
+        if need <= 0 or need > MAX_RESPONSE:
             raise Fault(f"control {opcode}: size query returned {need}")
         got, data = self.control(opcode, cbor_encode(request), need)
         if got != need:

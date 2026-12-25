@@ -8,6 +8,7 @@
 | `crates/soraoto-plugin-sdk` | `Plugin` trait、ライフサイクル、制御、パラメータとイベントによる区間分け |
 | `crates/soraoto-plugin-build` | ビルドスクリプトの補助。`descriptor.json`からCBORとRustの表を作る |
 | `crates/soraoto-dsp` | SIMDの数学関数、遅延線、雑音、無音の判定 |
+| `crates/soraoto-physical` | 楽器の物理モデル(撥弦、エレピ、擦弦、フルート、リード、ブラス、声)。SuperSynthが使う |
 | `crates/effects/` | エンジンに内蔵する標準エフェクト。1個1crate |
 | `crates/soraoto-engine-core` | エンジン本体。グラフ、スケジューラ、ミックス、音符、オートメーション、トランスポート。環境に依存する処理は`Platform` traitの先に分ける |
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |

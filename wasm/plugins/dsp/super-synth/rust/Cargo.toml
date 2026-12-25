@@ -10,10 +10,11 @@ crate-type = ["cdylib"]
 
 [features]
 # Keeps the pitch error of the C version and never sleeps, to compare the two sample by sample. Not for use.
-reference = []
+reference = ["soraoto-physical/reference"]
 
 [dependencies]
 soraoto-dsp = { path = "../../../../../engine/crates/soraoto-dsp" }
+soraoto-physical = { path = "../../../../../engine/crates/soraoto-physical" }
 soraoto-plugin-sdk = { path = "../../../../../engine/crates/soraoto-plugin-sdk" }
 
 [dev-dependencies]

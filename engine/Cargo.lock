@@ -230,6 +230,13 @@ name = "soraoto-gate-plugin"
 version = "0.1.0"
 
 [[package]]
+name = "soraoto-physical"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+]
+
+[[package]]
 name = "soraoto-plugin-abi"
 version = "0.1.0"
 
@@ -257,6 +264,7 @@ name = "soraoto-super-synth"
 version = "0.1.0"
 dependencies = [
  "soraoto-dsp",
+ "soraoto-physical",
  "soraoto-plugin-build",
  "soraoto-plugin-sdk",
 ]
