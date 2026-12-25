@@ -16,7 +16,44 @@ Web Playerの製品の規則であり、移植可能なsoraotoDSLの規則では
 
 プリセットの定義の正は、Pluginの実装の隣にある`presets.json`か`descriptor.json`である。変わりやすい版番号、パラメータ数、プリセット数を文書に写さない。
 
-標準の楽器の対応には、ピアノ、エレクトリックピアノ、ベース、ギター、ストリングス、金管、オルガン、木管、サックス、声、ハープ、リード、パッド、プラックがある。ドラムのプリセットは、トラックと楽器の名前に含まれるジャンル名で選ぶ。正確な対応表は`web-player/src/js/instruments.mjs`にあり、外から見える対応を変えるときは、この仕様も一緒に更新する。
+プリセットは、トラックの楽器(`instrument`)と名前から選ぶ。大文字と小文字は区別しない。
+
+### 音符のトラック
+
+曲に`preset`を書いていれば、それを使う。そうでなければ、次の表を上から順に見て、最初に当てはまるものを使う。条件は、その語を含むことを表す。
+
+| 条件 | プリセット |
+|---|---|
+| 楽器か名前に`epiano`、または名前に`electric piano` | `ep_bell` |
+| 楽器に`piano` | `concert_grand` |
+| 楽器に`bass`、名前に`sub` | `sub_bass` |
+| 楽器に`bass` | `picked_bass` |
+| 楽器に`guitar`、名前に`drive`、`dist`、`rock`、`rhythm`のどれか | `driven_guitar` |
+| 楽器に`guitar` | `clean_guitar` |
+| 名前に`pad` | `airy_pad` |
+| 楽器に`violin`か`string` | `strings_wide` |
+| 楽器に`organ` | `organ_drawbar` |
+| 楽器に`harp` | `harp_glass` |
+| 楽器に`sax` | `sax_warm` |
+| 楽器に`brass` | `brass_pop` |
+| 楽器に`wind`か`flute` | `flute_air` |
+| 楽器に`vocal`か`voice` | `vocal_ah` |
+| 名前に`arp`、`counter`、`hook`のどれか | `bright_pluck` |
+| 名前に`lead`か`vocalguide` | `supersaw_lead` |
+| 名前に`bell`か`mallet` | `digital_bell` |
+| どれでもない | `soft_keys` |
+
+### ドラム
+
+同梱のDrum Machineのプリセットを、楽器と名前に含まれる語で選ぶ。上から順に見る。
+
+| 含まれる語 | プリセット |
+|---|---|
+| `edm`、`techno`、`electro`、`club` | `edm` |
+| `rock`、`metal` | `rock` |
+| `lofi`、`lo-fi`、`chill` | `lofi` |
+| `pop`、`anime`、`jpop`、`j-pop` | `pop` |
+| どれでもない | `studio` |
 
 ## 明示したパラメータの優先
 

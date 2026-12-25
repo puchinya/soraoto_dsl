@@ -31,15 +31,13 @@
 | ネイティブ/VSTプラグイン | ブラウザでは非対応 |
 | MIDI/GarageBand/WAVの書き出し | `export-behavior.md`と、下のずれの範囲で対応 |
 
-DSL、Pattern、Macro、Componentのコンパイル時の処理は、Resolved Project IRの境界のコンパイル側にとどめる。再生エンジンは、解決済みの実行時の状態とイベントだけを受け取る。
-
 ## 既知の適合の不足
 
 実装のずれを記録する。移植可能な仕様を再定義するものではない。
 
 ### MIDI
 
-`engine/compiler/midi.mjs`は、PPQを480に固定している。§52.6は、既定値960の`MidiExportV1.ppq`を設定できると定める。
+PPQを480に固定している。§52.6は、既定値960の`MidiExportV1.ppq`を設定できると定める。
 
 ピッチベンドの設定は、RPNの感度を24半音までに抑え、ドラム以外のトラックごとに1つのMIDIチャンネルを使う(共有音源を除く。§52.6)。§52.8は、半端な音高と音符ごとの表情にMPEの動作を定め、既定のMPEのベンド範囲を±48半音とする。
 
@@ -63,7 +61,7 @@ DSL、Pattern、Macro、Componentのコンパイル時の処理は、Resolved Pr
 
 ### WAV
 
-`src/js/wav-export.js`は、ステレオかモノラルのRIFF PCMを16ビットか24ビットで書き出す。32ビット浮動小数点の出力、RF64/WAVE_FORMAT_EXTENSIBLE、決定的なTPDFディザー、任意のチャンネル配置、-1 dBFSへの正規化など、§52のWAVの約束のすべては実装していない。
+ステレオかモノラルのRIFF PCMを16ビットか24ビットで書き出す。32ビット浮動小数点の出力、RF64/WAVE_FORMAT_EXTENSIBLE、決定的なTPDFディザー、任意のチャンネル配置、-1 dBFSへの正規化など、§52のWAVの約束のすべては実装していない。
 
 ### `soraoto.interface`
 

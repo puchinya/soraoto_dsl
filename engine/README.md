@@ -1,6 +1,6 @@
 # soraoto 再生エンジン
 
-[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づくRustのエンジン。`web-player/`には依存しない。ブラウザでの再生と、曲全体のオフライン描画ができる。音声クリップはまだ再生できない。
+[再生エンジン仕様](../docs/specs/engine/playback-engine-spec.md)を、[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づいて実装したRustのエンジン。`web-player/`には依存しない。ブラウザでの再生と、曲全体のオフライン描画ができる。音声クリップはまだ再生できない。
 
 | 場所 | 内容 |
 |---|---|
@@ -58,7 +58,7 @@ await song.dispose();
 - `memory`は`shared`か`isolated`。省略すると`isolated`になる。内蔵エフェクトは常に`shared`で、指定は要らない。
 - `render`は`at`(開始サンプル)、`loop`(`[始点, 終点]`)、`frames`(長さ)も受け取る。
 - `workers`を省略すると、CPUのコア数から2を引いた数(1〜4)になる。曲のプラグインの数より多くは使わない。
-- ブラウザでは、ページを[設計の§10](../docs/design/engine/playback-engine-design.md)のヘッダー付きで配信する必要がある。`unsupported()`が、動かせない理由か`null`を返す。
+- ブラウザでは、ページを[仕様の§10](../docs/specs/engine/playback-engine-spec.md#10-動作環境)のヘッダー付きで配信する必要がある。`unsupported()`が、動かせない理由か`null`を返す。
 
 ブラウザでの再生:
 
@@ -106,6 +106,8 @@ const playable = await engine.load(plan, sources);
 
 ## 内蔵エフェクト
 
+動作は[標準エフェクト仕様](../docs/specs/plugins/effects/standard-effects-spec.md)が定める。
+
 | 識別子 | 内容 |
 |---|---|
 | `builtin:soraoto/gain` | 音量(dB) |
@@ -122,20 +124,4 @@ const playable = await engine.load(plan, sources);
 
 ## plan
 
-エンジンが受け取る曲。DSLの文法には依存しない。位置と長さは拍(四分音符 = 1)、ほかの要素の参照は配列の番号で書く。知らない項目はエラーになる。
-
-| 項目 | 内容 |
-|---|---|
-| `tempo` | `[拍, 終わりの拍 または null, BPM, 終わりのBPM, 形]`の列。最初は拍0、最後の終わりは`null` |
-| `meter` | `[拍, 分子, 分母]`の列。省略すると4/4 |
-| `length` | 曲の長さ(拍) |
-| `channels` | `{ id, source, inserts, gain, balance, width }`。トラック、共有音源、バス、マスターのすべて。`source`は音源のプラグイン、`gain`はdB |
-| `master` | マスターのチャンネル |
-| `edges` | `{ id, from, to, pre, gain }`。主な経路とセンド。`to`の代わりに`sidechain: [プラグイン, バスID]`を書くとサイドチェーンになる |
-| `plugins` | `{ merge, automation }`。`load`の第2引数と同じ順。`merge`は、同じ鍵を1つとして扱う |
-| `tracks` | `{ id, instrument, channel, bend, notes }`。複数のトラックが同じ`instrument`を指せる。`channel`は、そのトラック専用のチャンネル |
-| `notes` | `[拍, 長さ, 音高, ベロシティ, チャンネル(なしは65535), 奏法, [[音符の始まりからの拍, 種類, 値], …]]`の列 |
-
-`automation`は`{ パラメータのpath: { curves, lfo } }`。`curves`が複数あるときは最大値を使う(両手のペダルなど)。`lfo`は`[波形, 周期(拍), 深さ, 比率か]`で、波形は0から順にsine、triangle、square、saw。
-
-曲線は、数値1つか、`[拍, 値, 形]`の列で書く。形は次の点までの動き方で、0から順にstep、linear、ease_in、ease_out、ease_in_out。
+エンジンが受け取る曲。項目と形は[再生エンジン仕様の§3.1](../docs/specs/engine/playback-engine-spec.md#31-plan)が定める。

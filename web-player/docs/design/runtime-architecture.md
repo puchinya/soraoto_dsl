@@ -11,7 +11,7 @@
   -> AudioWorklet                できた音を出力へ渡すだけ
 ```
 
-ここまでの順に、前の段の結果だけを受け取る。Pattern、Macro、Component、ソースの評価は、最初の段で終わる。エンジンの内部は[エンジンの設計](../../../docs/design/engine/playback-engine-design.md)にある。
+ここまでの順に、前の段の結果だけを受け取る。Pattern、Macro、Component、ソースの評価は、最初の段で終わる。コンパイラの内部は[DSLコンパイラ設計](../../../docs/design/engine/dsl-compiler-design.md)、エンジンの内部は[エンジンの設計](../../../docs/design/engine/playback-engine-design.md)にある。再生と描画は、複数のWorkerが共有メモリの上で行う。
 
 ## 担当
 
@@ -26,7 +26,7 @@
 
 ## 再生の状態
 
-画面が示す状態は、停止、準備中、再生中、描画/書き出し中のどれか1つである。再生の操作によって、2つの曲が同時に動いてはならない。
+画面の状態と操作は[仕様](../specs/player-behavior.md)が、その管理は[画面の設計](ui-design.md)が扱う。
 
 再生位置とメーターは、エンジンが返す「聞こえている位置」から求め、経過時間からは求めない。画面の更新は、音の処理に影響しない。
 

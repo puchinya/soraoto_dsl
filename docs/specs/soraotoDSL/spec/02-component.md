@@ -810,7 +810,7 @@ component threads
 
 を使用しない。
 
-したがって、実行環境がWASI 0.3/0.3.1の追加に対応しても、soraoto Componentの意味やキャッシュの識別は変わらない。
+したがって、実行環境がWASI 0.3/0.3.1の追加に対応しても、soraoto Componentの意味や呼び出しの識別(§21.8)は変わらない。
 
 ## 21.3 JavaScript Component ABI
 
@@ -1069,15 +1069,7 @@ nested Component depth <= 64
 
 Host はこれより高い configurable limit を提供してよい。
 
-Component execution は sandbox watchdog で強制終了可能でなければならない。
-
-```text
-JavaScript:
-    interruptible isolate / instruction watchdog
-
-WASM Component:
-    fuel / epoch interruption / cancellable isolated worker
-```
+Host は、JavaScript と WASM Component のどちらの実行も、強制終了できなければならない。
 
 Component が:
 
@@ -1094,9 +1086,9 @@ resource limit到達は `E_COMPONENT_RESOURCE_LIMIT`。
 
 partial GraphPatch は一切適用しない。
 
-## 21.8 Componentのキャッシュ
+## 21.8 Componentの呼び出しの識別と決定性
 
-キャッシュのキー:
+呼び出しの識別:
 
 ```text
 SHA-256(
@@ -1106,7 +1098,7 @@ SHA-256(
 )
 ```
 
-同一 key は同一 GraphPatch を返さなければならない。
+識別が同じ呼び出しは同一 GraphPatch を返さなければならない。
 
 一致しない場合 Component は nondeterministic とみなし compile error。
 
