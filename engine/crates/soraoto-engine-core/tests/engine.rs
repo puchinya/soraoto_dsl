@@ -5,7 +5,7 @@ use soraoto_engine_core::{
     plan::*,
     time::{Shape, Tempo},
 };
-use std::{
+use std::{ alloc::{GlobalAlloc, Layout, System}, cell::Cell,
     sync::{
         atomic::{AtomicU32, Ordering::SeqCst},
         Arc, Condvar, Mutex,
@@ -126,6 +126,41 @@ impl Processor for Bad {
     }
 }
 
+thread_local! {
+    /// Allocations and releases while the engine computes on this thread. -1 outside of the engine.
+    static MEMORY_CALLS: Cell<i64> = const { Cell::new(-1) };
+}
+struct Counting;
+fn count() {
+    let _ = MEMORY_CALLS.try_with(|c| if c.get() >= 0 { c.set(c.get() + 1) });
+}
+// SAFETY: passes every call on.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        count();
+        System.alloc(layout)
+    }
+    unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
+        count();
+        System.dealloc(p, layout)
+    }
+}
+#[global_allocator]
+static COUNTING: Counting = Counting;
+
+/// The platform of these tests allocates, which the engine is not blamed for.
+fn outside<T>(f: impl FnOnce() -> T) -> T {
+    let calls = MEMORY_CALLS.replace(-1);
+    let out = f();
+    MEMORY_CALLS.set(calls);
+    out
+}
+fn work(engine: &Engine, host: &mut Host, worker: usize) {
+    MEMORY_CALLS.set(0);
+    engine.work(host, worker);
+    assert_eq!(MEMORY_CALLS.replace(-1), 0, "a worker allocated or freed memory");
+}
+
 #[derive(Clone)]
 struct Host {
     plugins: Arc<Vec<Mutex<Box<dyn Processor>>>>,
@@ -134,8 +169,8 @@ struct Host {
     log: Arc<Mutex<Vec<(u16, i64, i64)>>>,
 }
 
-impl Platform for Host {
-    fn process(&mut self, plugin: usize, call: &Call) -> Result<bool, i32> {
+impl Host {
+    fn process_outside(&mut self, plugin: usize, call: &Call) -> Result<bool, i32> {
         // Fails when two threads use one instance.
         let mut p = self.plugins[plugin].try_lock().expect("an instance is used by one worker at a time");
         // SAFETY: the engine keeps the buffers valid during the call.
@@ -161,18 +196,33 @@ impl Platform for Host {
         assert!(events.next().is_none() && params.next().is_none());
         Ok(p.quiet())
     }
-    fn reset(&mut self, plugin: usize) {
+    fn reset_outside(&mut self, plugin: usize) {
         self.plugins[plugin].try_lock().unwrap().reset();
     }
-    fn wait(&mut self, epoch: &AtomicU32, seen: u32) {
+    fn wait_outside(&mut self, epoch: &AtomicU32, seen: u32) {
         let guard = self.signal.0.lock().unwrap();
         if epoch.load(SeqCst) == seen {
             drop(self.signal.1.wait_timeout(guard, Duration::from_secs(5)).unwrap());
         }
     }
-    fn wake(&mut self, _: &AtomicU32) {
+    fn wake_outside(&mut self, _: &AtomicU32) {
         drop(self.signal.0.lock().unwrap());
         self.signal.1.notify_all();
+    }
+}
+
+impl Platform for Host {
+    fn process(&mut self, plugin: usize, call: &Call) -> Result<bool, i32> {
+        outside(|| self.process_outside(plugin, call))
+    }
+    fn reset(&mut self, plugin: usize) {
+        outside(|| self.reset_outside(plugin))
+    }
+    fn wait(&mut self, epoch: &AtomicU32, seen: u32) {
+        outside(|| self.wait_outside(epoch, seen))
+    }
+    fn wake(&mut self, epoch: &AtomicU32) {
+        outside(|| self.wake_outside(epoch))
     }
 }
 
@@ -224,7 +274,7 @@ impl Song {
         std::thread::scope(|scope| {
             for w in 0..workers {
                 let (engine, mut host) = (&engine, host.clone());
-                scope.spawn(move || engine.work(&mut host, w));
+                scope.spawn(move || work(engine, &mut host, w));
             }
             // Without this a failed assertion would leave the workers waiting.
             let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&engine, &mut host)));
@@ -606,7 +656,7 @@ fn edit(old: &Song, new: &Song, reuse: &[Option<usize>], workers: usize, cycle: 
         std::thread::scope(|scope| {
             for w in 0..workers {
                 let (engine, mut host) = (&engine, host.clone());
-                scope.spawn(move || engine.work(&mut host, w));
+                scope.spawn(move || work(engine, &mut host, w));
             }
             let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(host)));
             engine.stop(host);

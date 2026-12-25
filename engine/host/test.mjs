@@ -81,6 +81,13 @@ for (const [name, code] of [["trap", 5], ["NaN", 2]]) {
   const r = await render(broken(code, "isolated"), { workers: 2 });
   check(`isolated ${name}: the rest of the song is unchanged`, r.hash === good.hash && r.status.faults > 0 && r.status.faulty === "Fault Fixture" && r.traps.length === (code === 5 ? 1 : 0), `${r.status.faulty}, ${r.status.faults} faults, ${r.traps.length} traps`);
 }
+// Writes to its input, outside its buffers, and to static memory. Its own channel is silent, so any change comes from elsewhere.
+const apart = (code) => { const made = broken(code, "isolated"); made.plan.channels[1].gain = -200; return made; };
+const clean = await render(apart(0));
+for (const code of [1, 3, 4]) {
+  const r = await render(apart(code), { workers: 2 });
+  check(`isolated wrong write ${code}: the rest of the song is unchanged`, r.hash === clean.hash && r.peak > 0.05 && !r.status.broken);
+}
 const stopped = await render(broken(5, "shared"), { workers: 2 }).then(() => null, (e) => e);
 check("shared trap: the engine stops with an error", /stopped the engine/.test(stopped?.message), stopped?.message);
 

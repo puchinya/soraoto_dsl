@@ -11,7 +11,8 @@ import { modules } from "./files.mjs";
 export const RATE = 48000;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const compiled = Object.fromEntries([...modules].map(([served, file]) => [served, new WebAssembly.Module(readFileSync(path.join(root, file)))]));
-export const engine = await createEngine({ engine: compiled["wasm/engine.wasm"], relay: compiled["wasm/relay.wasm"], sampleRate: RATE, workers: 4 });
+export const engineWith = (workers) => createEngine({ engine: compiled["wasm/engine.wasm"], relay: compiled["wasm/relay.wasm"], sampleRate: RATE, workers });
+export const engine = await engineWith(4);
 const load = (module) => {
   if (module.startsWith("builtin:")) return { module, descriptor: engine.builtins.get(module) };
   const own = compiled[module.replace("../", "")];
