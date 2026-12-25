@@ -142,6 +142,31 @@ mod tests {
         }
     }
 
+    /// Soft and low notes sound as well, soon, and alike at every rate.
+    #[test]
+    #[cfg(not(feature = "reference"))]
+    fn a_reed_speaks_at_every_pitch_and_velocity() {
+        for rate in [44100.0, 96000.0] {
+            for aperture in [0.35, 0.48, 1.0] {
+                let model = Reed::new([0.72, 0.58, aperture, 0.16, 0.16, 0.76, 0.2, 0.5], rate);
+                let run = |hz: f32, velocity: f32| {
+                    let (mut s, mut noise, p) = (State::silent(), Noise(1), Play { hz, velocity, ..PLAY });
+                    let x: Vec<f32> = (0..rate as usize / 2).map(|_| model.next(&mut s, &p, &mut noise)).collect();
+                    let rms = |x: &[f32]| (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32).sqrt();
+                    let part = |from: f32, to: f32| rms(&x[(from * rate) as usize..(to * rate) as usize]);
+                    (part(0.1, 0.15), part(0.4, 0.5))
+                };
+                let (_, usual) = run(262.0, 0.8);
+                for hz in [58.0, 131.0, 262.0, 523.0, 1047.0] {
+                    for velocity in [0.1, 0.5, 1.0] {
+                        let (early, late) = run(hz, velocity);
+                        assert!(late > 0.35 * usual && late < 2.0 * usual && early > 0.3 * late, "{hz} Hz, velocity {velocity}, aperture {aperture}, rate {rate}: {early} {late} {usual}");
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_plucked_string_is_in_tune_and_follows_its_pitch() {
         let string = Pluck::new([0.22, 0.55, 0.28, 0.18, 0.55, 0.55, 0.15, 0.22], RATE);
