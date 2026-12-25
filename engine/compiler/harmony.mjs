@@ -7,8 +7,9 @@ const MAJOR=[0,2,4,5,7,9,11], MINOR=[0,2,3,5,7,8,10];
 const GUITAR_TUNING=[40,45,50,55,59,64]; // string 6..1
 
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+/** Blocks `keyword name { ... }`. After a colon the word is a value (`instrument: piano`), not the start of a block. */
 function findBlocks(src, keyword){
-  const out=[], re=new RegExp("\\b"+keyword+"\\s+([^\\s{]+)?\\s*\\{","g");
+  const out=[], re=new RegExp("(?<!:\\s*)\\b"+keyword+"\\s+([^\\s{]+)?\\s*\\{","g");
   let m;
   while((m=re.exec(src))){
     const open=src.indexOf("{",m.index); let depth=1,i=open+1,quote=null,esc=false;
