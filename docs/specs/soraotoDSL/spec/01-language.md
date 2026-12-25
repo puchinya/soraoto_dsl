@@ -71,8 +71,8 @@ Stream<T>
 EventFragment<T>
 NotesFragment
 DrumFragment
+ChordFragment
 PerformanceFragment<T>
-PatternFn<Args, Result>
 ```
 
 参照の識別には2つの段階がある。
@@ -119,8 +119,8 @@ case-sensitive
 
 ```text
 song/main.soraoto::Lead
-song/main.soraoto::Harmony
-song/main.soraoto::Lead.instrument
+song/main.soraoto::chords
+song/main.soraoto::Lead.sound
 ```
 
 ### 解決済みの参照(wire)
@@ -384,301 +384,324 @@ PCM integer render では 16/24bit、float render では 32bit を使用する�
 
 ---
 
-# 5. Core Note DSL
+# 5. 音符
 
-## 5.1 絶対音高
+音符は、区間のパート(§32)と`let`の断片(§16)に書く。長さは§6、小節は§7、強さは§8、文法は§62.7とする。
 
-```text
-c4
-d4
-f#4
-bb3
-c#5
+```soraoto pattern
+{
+  @8 !mf
+  a4:2 b c#5 d:2 _ e |
+  [c4 e g]:4 ~:2 _:2 |
+}
 ```
 
-## 5.2 相対音高
+## 5.1 音高
 
-`+N/-N` は直前 pitch cursor からの半音差。
-
-```text
-c4 +2 +2 +1
-```
+音高は、小文字の音名、任意の変化記号、オクターブで書く。
 
 ```text
-C4 D4 E4 F4
+c4  f#4  bb3  c##5  c-1
 ```
 
-省略:
+音符では、オクターブを省ける。
 
 ```text
-+   // +1 semitone
--   // -1 semitone
+省略した音:
+    同じ小節の、直前に書いた音のオクターブの番号を使う
+各小節の最初の音:
+    番号が必要。なければコンパイルエラー
+和音の中:
+    最初の音は直前の番号を、2つ目からは和音の中の直前の音の番号を使う
+和音の後:
+    和音の最初の音の番号を使う
 ```
 
-Key / Scale には依存しない。
+番号は音の近さでは決めない。`b4 c`の`c`はC4である。
 
-## 5.3 打ち直し `.`
+休符、持続、`chord`は番号を変えない。`$名前`の断片は、呼び出し側と番号をやり取りしない(§16.3)。`( ... | )*N`の2回目からも、書かれた小節をそのまま使う。
 
-`.` は現在の Note Group を再発音する。
+## 5.2 休符 `_`
+
+`_`は音を鳴らさずに時間を進める。直前の音は、そこで終わる。
+
+## 5.3 持続 `~`
+
+`~`は、直前に鳴らした音符か和音を、打ち直さずに延ばす。小節線を越えてよい。
+
+次はコンパイルエラーとする。
 
 ```text
-@4:
-c4 . . .,
+直前に鳴る音がない、または直前が休符
+パート、`loop`、`voice`、断片の先頭
 ```
 
-Chord にも適用できる。
-
-```text
-[c4 +4 +7] . . .,
-```
-
-休符は Note Group / pitch cursor を消去しない。
-
-## 5.4 休符 `_`
-
-```text
-@8:
-c4 . _ +2,
-```
-
-1回だけの指定:
-
-```text
-@4_
-```
-
-## 5.5 持続 `~`
-
-直前 sounding event を再発音せず延長する。
-
-```text
-@4:
-c4 ~ ~ ~,
-```
-
-有効な sounding event がない `~` は compile error。
+区間の先頭を`~`で始めることもエラーとする。区間を越えて延ばすときは、前の区間の最後に書く(§10.4)。
 
 ---
 
 # 6. 長さ
 
-既定値:
+## 6.1 単位 `@`
 
-```text
-@1:
-@2:
-@4:
-@8:
-@16:
-@32:
-```
-
-1回だけの指定:
-
-```text
-@4c4
-@16+2
-@2_
-```
-
-付点は `d`:
-
-```text
-@4d
-@8d
-```
-
-三連 shorthand:
-
-```text
-@8t
-```
-
-一般 tuplet:
-
-```text
-tuplet 5:4 {
-    @16:
-    c4 +2 +2 +1 +2
-}
-```
-
-`tuplet A:B`:
-
-```text
-A > 0
-B > 0
-
-effective duration of every event/rest/sustain segment
-    = authored duration * B / A
-```
-
-nested tuplet は scale factor を乗算する。
-
-```text
-tuplet 3:2 inside tuplet 5:4
-    total scale = 2/3 * 4/5
-```
-
-bar accounting は scaled effective duration を使用する。
-
-小節に対する相対:
-
-```text
-@bar:
-```
-
-正確な意味:
+`@N`は、後に続く音符の1単位の長さを決める。
 
 ```text
 @N:
     N > 0
-    duration = 4/N quarter-note beats
-
+    単位 = 4/N 拍
 @Nd:
-    numeric @N only
-    duration *= 3/2
-
+    単位 = 6/N 拍
 @Nt:
-    numeric @N only
-    duration *= 2/3
-
-@bar:
-    duration = one full meter bar at event onset
-    = meter.numerator * 4 / meter.denominator beats
+    単位 = 8/(3N) 拍
+@N(A:B):
+    単位 = 4/N * B/A 拍
+    A > 0、B > 0
 ```
 
-`@bar` に `d` / `t` modifier は compile error。
+`@16(5:4)`は、16分音符4つ分の時間に5つ入れる。
 
-event が bar midpoint から `@bar` を使用して current bar boundary を越え、`,` commit 時に overrun する場合は通常の bar overrun error。
+有効な範囲:
 
-Meter change は bar boundary にのみ配置できる。
+```text
+最初の小節より前の`@`:
+    そのパート、`loop`、`voice`、断片の全小節
+小節の中の`@`:
+    次の`@`か、その小節の終わりまで
+```
+
+各小節は、先頭で必ず前者に戻る。前者がないときは`@4`とする。`@`は呼び出し側と断片の間で引き継がない。
+
+## 6.2 倍率 `:N`
+
+音符の後の`:N`は、単位のN倍の長さを表す。省くと1とする。
+
+```text
+:2      2倍
+:1.5    3/2倍
+:1/3    1/3倍
+```
+
+小数は、書かれた10進数を正確な有理数として扱う。長さは§62.16の有理数で計算し、丸めない。`N > 0`とする。
+
+音名と`:N`の間に空白を置けない。
 
 ---
 
-# 7. 小節 `,`
+# 7. 小節 `|`
 
-`,` は bar terminator / bar commit。
-
-4/4:
+`|`は小節の終わりを表す。小節の長さは、その位置の拍子(§33.2)で決まる。
 
 ```text
-@4:
-c4 . .,
+不足:
+    残りは休符とし、警告する
+一致:
+    有効
+超過:
+    コンパイルエラー
 ```
 
-不足は trailing rest、超過は compile error。
+次の不足は警告しない。
 
 ```text
-short -> trailing rest
-exact -> valid
-over  -> compile error
+`pickup`で始まる曲の、最後の小節
+`_`か`~`だけの小節
 ```
 
-弱起:
+`_`か`~`の1つだけを、`:N`なしで書いた小節は、小節全体の休符か持続とする。
+
+## 7.1 直前の小節の繰り返し `%`
+
+`%`だけの小節は、直前の小節を繰り返す。`%*N`はN小節分繰り返す。
+
+```soraoto pattern
+{ @8 c4 e g e c e g e | %*3 | }
+```
+
+写すのは、書かれた内容である。`root`や`chord`は、写した先のコードで決まる(§14)。Macroは写した後に実行する。
+
+パート、`loop`、`voice`、断片の最初の小節には書けない。
+
+---
+
+# 8. 強さ
+
+音の強さ(ベロシティ)は、音符が始まるときの強さであり、音量(gain)とは別である。
 
 ```text
-pickup {
-    @8:
-    g4 a4
+!0.8    0から1の数
+!mf     強弱記号
+```
+
+強弱記号:
+
+```text
+pp  0.20
+p   0.35
+mp  0.50
+mf  0.65
+f   0.85
+ff  1.00
+```
+
+ほかの記号はコンパイルエラーとする。
+
+強さは、次の順で最初に見つかったものを使う。
+
+```text
+1. 音符の`!`
+2. 区間の`dynamics`(§47)
+3. 最初の小節より前に書いた`!`
+4. mf
+```
+
+音符の`!`は、その音符だけに効く。
+
+---
+
+# 9. 和音
+
+`[ ... ]`は、同時に始まり同時に終わる音のまとまりである。長さ、記号、強さ、属性は、全部の音に効く。
+
+```soraoto pattern
+{ @4 [c4 e g]:2 [b3 d4 g]!0.9 _ | }
+```
+
+同じ音高を2つ書くとコンパイルエラーとする。
+
+`[ ... ]`は発音するイベントで、`chords`(§12)のコードは発音しない和声のイベントである。
+
+---
+
+# 10. パートの構成
+
+パートは、最初に`@`と`!`、続けて小節を並べる。次の構文を加えてよい。
+
+| 書き方 | 意味 |
+|---|---|
+| `loop { ... }` | 中身を、その位置から区間の終わりまで繰り返す |
+| `bar 4 { ... }`、`bar 3..4 { ... }` | 指定した小節を差し替える |
+| `pickup { ... }` | 区間の直前に鳴らす |
+| `voice 名前 { ... }` | 独立に進む声部 |
+| `voicing: 値` | `chord`の配置(§14) |
+| `free { ... }` | 格子に合わせない音符 |
+| `audio { ... }` | 音声クリップ(§64) |
+
+パートの内容は、書いた順に、区間の先頭から並べる。`bar`、`pickup`、`voice`、`free`、`audio`は、並べる位置を進めない。
+
+1つのパートに、音符の小節とドラムのレーン(§40)を混ぜて書けない。
+
+## 10.1 `loop`
+
+`loop`の長さは1小節以上とする。区間の残りが割り切れないときは、最後の回を区間の終わりで打ち切る。`loop`の後ろに小節を書くとコンパイルエラーとする。
+
+## 10.2 `bar`
+
+- 番号は1から数え、範囲は両端を含む。中身の小節数は範囲と一致しなければならない。
+- `loop`、`%`、`( ... )*N`、断片を展開した後に差し替える。
+- ドラムでは、書いたレーンだけを差し替える。ほかでは、その声部の小節全体を差し替える。
+- 中身は`~`で始められない。範囲の外から延びてきた音は、範囲の先頭で終わる。
+- 同じ小節(ドラムでは同じレーン)を2回差し替えるとコンパイルエラーとする。
+
+## 10.3 `pickup`
+
+- 終わりを区間の先頭に揃える。長さは直前の区間より短くなければならない。
+- 直前の区間の音は消さずに重ねる。同じトラックの音と時間が重なるときは警告する。
+- コードと調は、これから始まる区間の先頭のものを使う。
+- 曲の先頭では、始まりを前へ延ばす(§32.1)。小節の番号は変わらない。
+- 1つのパートか声部に1つだけ書ける。中身に`|`を書いてよい。
+
+## 10.4 区間を越える持続
+
+パートの最後の`|`の後に`~:N`を書くと、最後に鳴っている音を、区間の終わりからN単位延ばす。
+
+```soraoto section
+section Chorus 2 {
+  Lead { @8 a4:4 b:4 | e5:8 | ~:2 }
 }
 ```
 
----
-
-# 8. ベロシティ / 表情
-
-Velocity は Note On 強度。Audio Gain とは別。
+次はコンパイルエラーとする。
 
 ```text
-!0.8:
-!1.0c4
-@16!0.9c4
+最後が休符
+`loop`、`bar`、`pickup`、断片の中
 ```
 
-正規の順序:
+延びた音と、次の区間の同じ高さの音が重なるときは、次の音の直前で終える。
 
-```text
-@duration !velocity event
-```
+## 10.5 `voice`
 
-強弱の別名:
+声部は、それぞれ`@`、`!`、`loop`、`bar`、`pickup`、オクターブの番号を持つ。`voice`を使うパートでは、小節と`loop`をすべて`voice`の中に書く。`voice`は入れ子にできない。同じ名前は1回だけ使える。
 
-```text
-dynamics {
-    p: 0.35
-    mp: 0.50
-    mf: 0.65
-    f: 0.85
-}
-```
+## 10.6 `free`
 
-Expression は継続的演奏表現として別に扱う。
+`free`は、格子に合わない音符を1つずつ書く。
 
----
-
-# 9. Note DSLの和音
-
-```text
-[c4 +4 +7]
-```
-
-Chord 内の相対 interval は先頭 root 基準であり累積しない。
-
-```text
-[c4 +4 +7 +11]
-```
-
-Note DSL Chord は発音イベント、Harmony Timeline の `Chord` は非発音和声イベント。
-
----
-
-# 10. 声部 / 多声
-
-```text
-notes {
-    voice Right {
-        @8:
-        c5 . +2 .,
+```soraoto section
+section Solo 4 {
+  Lead {
+    free {
+      1.1 c4 1/4
+      2.3+1/32 [e4 g4] 1/8 !0.8
+      2.4-1/64 a4 1/8t !0.6{ technique: hammer }
     }
-
-    voice Left {
-        @2:
-        c3 +7,
-    }
+  }
+  Drums { free { 1.1 Kick 1/16 !0.9 } }
 }
 ```
 
-各 voice は独立 cursor / timeline を持つ。
+位置は`小節.拍`に、任意のずれを足す。
+
+```text
+小節:
+    区間の中で1から数える
+拍:
+    1から数える。1拍は拍子の分母の音符
+ずれ:
+    音の長さ(§62.4)。前にも後ろにも書ける
+```
+
+`2.10`は2小節目の10拍目であり、小数ではない。
+
+続けて、オクターブ付きの音高、和音、ドラムのレーン名のいずれかと、長さを書く。始まりは区間の中になければならず、終わりが区間を越えるとコンパイルエラーとする。同じパートの小節の音符とは重ねて鳴らす。
 
 ---
 
-# 11. 音符の属性 / アーティキュレーション
+# 11. 音符の属性
 
-Coreの音符イベントは、属性ブロックを持ってよい。
+音符、和音、`chord`は、後ろに属性を持ってよい。
+
+```soraoto pattern
+{ @8 c4:2{ gate: 0.8 } f5{ grace: e5 } e4:2{ technique: hammer } _:3 | }
+```
+
+書く順序は次のとおりとする。空白は置けない。
 
 ```text
-c4 {
-    gate: 0.8
-    articulation: staccato
-    expression: 0.9
-    pressure: 0.4
-}
+音  :長さ  記号  !強さ  { 属性 }  *回数
 ```
+
+記号は、1つだけ書ける。
+
+| 記号 | 意味 |
+|---|---|
+| `>` | `articulation: accent`。強さを1.15倍し、1で止める |
+| `'` | `articulation: staccato`。`gate`を書かないとき、`gate: 0.5` |
+
+`c4*4`と`[c4 e]:2*4`は、同じ音符を4回、続けて鳴らす。長さは1回分の長さである。
 
 共通の属性:
 
 ```text
 gate: Float = 1.0
-
 articulation: String?
-
 expression: Norm = inherited/default expression
 pressure: Norm?
 timbre: Norm?
 pan: Pan?
-
 pitch_curve: NoteCurve<Semitone>?
+grace: Pitch | List<Pitch>
 ```
 
 `gate`:
@@ -690,11 +713,9 @@ performance duration =
     authored note duration * gate
 ```
 
-音符のカーソルは、ゲートを掛けた発音の長さではなく、**書かれた**長さだけ進む。したがって、`gate > 1`は次の音符と重なってよい。
+音符の位置は、`gate`を掛けた長さではなく、**書かれた**長さだけ進む。したがって、`gate > 1`は次の音符と重なってよい。`gate`を掛けた長さが区間の終わりを越えるときは、§19.7に従う。
 
-ゲートを掛けた長さが、囲んでいるclip/section/followの固定の境界を越えるときは、その入れ物のはみ出しの方針を適用する。
-
-`articulation`は意味を表すIDである。意味の列挙値または文字列を期待する文脈では、次のような標準の裸の識別子を使える。
+`articulation`は意味を表す名前である。次の標準の名前は、引用符なしで書ける。
 
 ```text
 staccato
@@ -703,138 +724,68 @@ tenuto
 accent
 ```
 
-これは、対応するNFC文字列の、文脈による省略形である。引用符付きの文字列は常に使える。
-
-アーティキュレーションのscope:
-
-```text
-articulation staccato {
-    c4 . +2 +2
-}
-```
-
-次の属性を適用することと同じである。
-
-```text
-articulation: "staccato"
-```
-
-対象は、ブロック内で発音するイベントのうち、明示的に上書きしていないものすべてである。
-
-入れ子のアーティキュレーションのscope:
-
-```text
-inner scope wins
-```
-
-楽器固有の属性は、選んだPerformanceの系統(§35–39)が定義し、§63へ変換する。
-
-有効なPerformanceの系統にとって未知の属性:
-
-```text
-compile error
-```
-
-未知の音符の属性を、黙ってPlugin固有のメタデータへ写してはならない。
+楽器に固有の属性は、選んだPerformanceの系統(§35–39)が定義し、§63へ変換する。未知の属性はコンパイルエラーとし、黙ってPluginへ渡してはならない。
 
 アーティキュレーションの対応先は、Instrument Performance Compiler、WASM Pluginの意味によるアーティキュレーション、External Plugin Adapterのいずれかとする。Core DSLに固定のMIDIキースイッチを書かない。
 
+## 11.1 前打音 `grace`
+
+`grace`は、音符の直前に短い音を鳴らす。本体の位置と長さは変わらない。
+
+```text
+n = 前打音の数
+g = min(1/32音符, 本体の書かれた長さ / 4)
+
+i番目(0から)の前打音:
+    始まり = 本体の始まり - (n - i) * g
+    長さ   = g
+    強さ   = 本体の強さ * 0.8
+```
+
+始まりが曲の始まりより前になるときは、曲の始まりに収める。長さが0になった前打音は出さない。
+
 ---
 
-# 12. Harmony Timeline / Chord Track
+# 12. コード進行 `chords`
 
-`chords` は非発音 Harmonic Timeline。
+`chords`は、発音しない和声の時間軸である。区間ごとに書く。
 
-```text
-chords Harmony {
-    C,
-    G/B,
-    Am7,
-    Fmaj7,
+```soraoto section
+section Verse 4 {
+  chords { C | G/B | Am7:3 Am7/G | F G | }
 }
 ```
 
-区間:
+- 1小節に長さなしで並べたコードは、小節を均等に分ける。
+- `:N`を1つでも書いた小節では、`@4`を単位とし、省いたものは1とする。合計が小節の長さと違うときは、§7と同じ扱いとする。
+- `N.C.`は、コードのない範囲を表す。
+- `~`は、直前のコードを延ばす。
+- `%`、`( ... | )*N`、`loop { ... }`、`$名前`を、パートと同じ意味で使える。
 
-```text
-chords Harmony {
-    Verse {
-        C,
-        G/B,
-        Am7,
-        Fmaj7,
-    }
+`chords`を書かない区間と、`chords`が足りない部分には、コードがない。
 
-    Chorus {
-        C,
-        G,
-        F,
-        G,
-    }
-}
-```
-
-1小節1コードは duration 省略可。
-
-```text
-C,
-G,
-```
-
-1小節複数コードは duration 必須。
-
-```text
-@2:
-C G,
-Am F,
-```
+`chords |> ...`のように名前として書いた`chords`は、その区間の、移調した後のコードの列を表す。
 
 コード記号:
 
 ```text
-C
-Cm
-C7
-Cmaj7
-Cm7
-Cdim
-Caug
-Csus2
-Csus4
-Cadd9
-Cm7b5
-C7#9
-F#m7
-Bbmaj7
-C/E
-G/B
+C  Cm  C7  Cmaj7  CM7  Cm7  CmM7  C6  C6/9
+Cdim  Caug  Csus2  Csus4  C7sus4  Cadd9
+Cm7b5  C7#9  F#m7  Bbmaj7
+C/E  G/B
 ```
 
-Roman / Nashville も typed `Chord` へ解決する。
+ローマ数字とナッシュビルの数字も、型付きの`Chord`へ解決する。
 
-```text
-key: C.major
-
-chords Harmony {
-    I,
-    V/vi,
-    vi,
-    IV,
-}
+```soraoto section
+section Verse 4 { chords { I | V/vi | vi | IV | } }
 ```
 
-```text
-chords Harmony {
-    1,
-    5,
-    6m,
-    4,
-}
+```soraoto section
+section Verse 4 { chords { 1 | 5 | 6m | 4 | } }
 ```
 
-解決の規則は§62.21とする。
-
----
+文法は§62.18、解決の規則は§62.21とする。未知のコード記号はコンパイルエラーとする。
 
 # 13. Chord / Chord Context
 
@@ -1030,7 +981,7 @@ returns:
 `degree(ctx,n)`は**音階の度数**であり、コードの構成音の度数ではない。
 
 ```text
-requires active KeyContextV1V1
+requires active KeyContextV1
 
 ordered scale =
     set bits of KeyContextV1.scale_mask
@@ -1048,123 +999,38 @@ KeyContextV1がないか、度数が範囲外ならコンパイルエラーと�
 
 ---
 
-# 14. `follow`
+# 14. コードへの追従
 
-`follow`は、1つの音符のパターンの本体を、Harmony Timelineの区間ごとに繰り返す。
-
-正規の例:
+音符の位置に次の語を書くと、その音符が始まる瞬間のコードから音高を決める。
 
 ```text
-track Bass {
-    follow Harmony(octave: 2) {
-        @4:
-        root . fifth .,
-    }
+root  third  fifth  seventh  ninth  bass  chord
+```
+
+```soraoto section
+section Verse 2 {
+  chords { A | F#m7 | }
+  Bass { loop { @8 root2:2 root fifth:2 root bass:2 | } }
+  Keys { voicing: close(c4)  @4 _ chord _ chord | % | }
 }
 ```
 
-## 14.1 呼び出し
-
-```text
-follow <HarmonyRef>(
-    octave: Int
-) {
-    ...
-}
-```
-
-本体が、コードから暗黙に導く音高の束縛を1つでも使うなら、`octave`が必要である。
-
-明示した絶対の`Pitch`の値だけを含む本体では、`octave`を省いてよい。
-
-`ChordEvent`ごとに次を行う。
-
-```text
-ctx.current  = current chord
-ctx.previous = previous chord or null
-ctx.next     = next chord or null
-
-local timeline origin = chord event start
-local span            = chord event duration
-```
-
-コードの各反復は、新しい音符の状態から始める。
-
-```text
-duration cursor:
-    inherited from follow declaration entry
-
-velocity cursor:
-    inherited from follow declaration entry
-
-pitch cursor:
-    unset until first sounding Pitch
-
-note group:
-    unset
-```
-
-1つの反復の中の状態の変化は、次の反復へ漏れない。
-
-## 14.2 暗黙の束縛
-
-`follow`の本体では、次があらかじめ定義されている。
-
-```text
-ctx
-current
-previous
-next
-
-root
-bass
-third
-fifth
-seventh
-ninth
-
-tone(n)
-```
-
-これらは定義済みの名前である。
-
-`current/previous/next`はChordの値である。
-
-コードから導く音符の束縛は**Pitch**であり、PitchClassではない。
-
-根音の持ち上げ:
+オクターブの番号は、**根音の高さ**を決める。省略の規則は§5.1と同じで、音名と番号を共有する。
 
 ```text
 root_pitch =
     12 * (octave + 1)
-    + current.root
-```
+    + chord.root
 
-soraotoのPitchは次を使うためである。
-
-```text
-C-1 = 0
-```
-
-構成音の持ち上げ:
-
-```text
-third/fifth/seventh/ninth/tone(n) =
+third / fifth / seventh / ninth =
     root_pitch
-    + selected ChordToneV1.semitones
-```
+    + 度数3 / 5 / 7 / 9の構成音のsemitones
 
-分数コードのベース音の持ち上げ:
-
-```text
 bass =
-    highest Pitch with pitch class current.bass
-    such that bass <= root_pitch
+    chord.bassと同じピッチクラスで、root_pitch以下の最も高い音
 ```
 
-`bass == root pitch class`なら、bassは`root_pitch`と等しい。
-
-`octave:2`の例:
+`2`の例:
 
 ```text
 C:
@@ -1176,477 +1042,162 @@ G/B:
     bass  = B1
 ```
 
-持ち上げたPitchではなくPitchClassが必要なときは、§13の`root(ctx)`などを使える。
+度数の構成音がないとき、または変化した構成音が複数あるときは、§13.1の補助関数と同じくコンパイルエラーとする。
 
-## 14.3 区間の規則
+コードのない所で使うとコンパイルエラーとする。音の途中でコードが変わっても、鳴っている音は変わらない。
 
-本体は、コードの区間ごとに独立して展開する。
+## 14.1 `chord`と`voicing`
+
+`chord`は、コードの構成音を和音として鳴らす。番号は付けられない。配置は、パートの`voicing`で決める。省くと`close(c4)`とする。
 
 ```text
-body duration < chord duration:
-    trailing remainder = rest
+close(P):
+    構成音のピッチクラスを、P以上の最も低い音に置く
 
-body duration == chord duration:
-    exact
-
-body duration > chord duration:
-    compile error
+open(P):
+    close(P)の、下から2番目の音を1オクターブ上げる
+    構成音が3つ未満なら、close(P)と同じ
 ```
 
-コードの境界を越える音符、打ち直し、持続は、はみ出しとして扱い、黙って切り詰めない。
-
-`follow`の本体の`,`は、外側のProjectの小節ではなく、**現在のコードの区間**に対して確定する。
-
-したがって、長さが1小節でないコードでも`,`を使える。確定の対象は、そのコードの正確な長さである。
-
-## 14.4 空または長さ0のコード
-
-`follow`が使うとき、Harmonyの`ChordEvent.duration`は0より大きくなければならない。
-
-長さ`0`の、クリップボード専用の瞬間的な和声の印は、編曲の文脈で明示の長さを与えるまで、`follow`の入力に使えない。
+どちらも、分数コードのベース音は加えない。声部のつながりを考えた配置には、Macroの`PianoVoicing`(§19.8.9)を使う。
 
 ---
 
 # 15. 和声からの生成
 
-```text
-track Bass {
-    Harmony
-    |> BassRoot(octave: 2, mode: chord_bass)
+`chords`を入力にして、Macroで音符を作る。
+
+```soraoto section
+section Verse 8 {
+  chords { C | G/B | Am7 | Fmaj7 | C | G/B | F | G | }
+  Bass = chords |> BassRoot(octave: 2, mode: chord_bass)
+  Piano = chords |> PianoVoicing(range: c3..c5, voice_leading: nearest)
+  Guitar = chords |> GuitarVoicing(style: open) |> GuitarStrum(style: pop8)
 }
 ```
 
-```text
-track Piano {
-    Harmony
-    |> PianoVoicing(range: c3..c5, voice_leading: nearest)
-}
-```
-
-```text
-track Guitar {
-    Harmony
-    |> GuitarVoicing(style: open, voice_leading: nearest)
-    |> GuitarStrum(style: pop8)
-}
-```
-
-Compiler は dependency graph を保持し、Harmony 変更時は依存生成物のみ再コンパイルする。
+Compilerは依存関係を保持し、コードを変えたときは、それに依存する部分だけを作り直す。
 
 ---
 
-# 16. Pattern / Event Fragment
+# 16. `let`と断片
 
-`pattern`は、コンパイル時に再利用できる、音楽の断片を返す純粋な関数である。
+`let`は、値、音楽のまとまり(断片)、計算に名前を付ける。
 
-正規の断片の型:
-
-```text
-EventFragment<T> {
-    events: Stream<T>
-    duration: MusicalDuration
+```soraoto
+let lead_gain = -3db
+let groove = drums {
+  @16
+  Kick:  x...x...x...x... |
+  Snare: ....X.......X... |
 }
-
-NotesFragment         = EventFragment<NoteEvent>
-DrumFragment          = EventFragment<DrumPerformance>
-PerformanceFragment<T> = EventFragment<T>
+let motif($root) = { @8 $root:2 e4 $root }
+let boost($v, $amount) = clamp($v * $amount, 0, 1)
+let answer = $motif(g4) |> Transpose(12st)
 ```
 
-断片の中のイベントの時刻は、すべて断片の開始からの相対とする。
+## 16.1 種類
+
+`=`の右の形で種類が決まる。
+
+| 形 | 種類 |
+|---|---|
+| `{ ... }`、`notes { ... }` | 音符の断片 |
+| `drums { ... }` | ドラムの断片 |
+| `chords { ... }` | コードの断片 |
+| `lyrics { ... }` | 歌詞の断片 |
+| `curve { ... }` | 値の曲線(§47) |
+| `effects { ... }` | エフェクトの並び(§34) |
+| `名前 { 項目: 値 }` | 設定した音源かエフェクト |
+| それ以外 | 式(§62.8) |
+
+代入の書き方は`=`だけとする。`tab`と`strum`は予約し、使うとコンパイルエラーとする。
+
+## 16.2 参照と呼び出し
+
+- 参照は、常に`$名前`と書く。`$`のない名前は、組み込みの語、`track`、`instrument`、`bus`、`section`、音源、エフェクト、Macroを指す。
+- 引数付きの`let`は`$名前(値, ...)`と呼ぶ。引数は順番か、`名前: 値`で渡す。数と型が合わなければコンパイルエラーとする。
+- 引数の型は使い方から決める。1つに決まらなければコンパイルエラーとする。
+- 使う場所より後ろで定義してよい。循環はコンパイルエラーとする。
+- 種類の合わない場所で参照するとコンパイルエラーとする。
+
+## 16.3 音符とドラムの断片
+
+断片は、書かれた場所ではなく、使う場所の小節の長さ、コード、調で解決する。
+
+次は、断片と呼び出し側の間で引き継がない。
 
 ```text
-0 <= event.at < fragment.duration
+`@`の単位
+`!`の強さ
+オクターブの番号
+持続`~`の対象
 ```
 
-イベントは、ちょうど`fragment.duration`で終わってよい。それを越えるイベントは、断片を作る構文が余韻を許す方針を明示しない限り、不正とする。
-
-基本のpattern:
+使える場所:
 
 ```text
-pattern Motif(root: Pitch) {
-    notes {
-        @8:
-        root . +2 +2 -3 .,
-    }
-}
+`|`を含まない断片:
+    小節の中の、音符を書ける所。長さは中身の合計
+`|`を含む断片:
+    `|`から次の`|`までに、単独で置く。中身の小節をそのまま並べる
 ```
 
-呼び出し:
-
-```text
-Motif(c4)
+```soraoto pattern
+{ $riff | $riff*2 | c4:4 | }
 ```
 
-`EventFragment<NoteEvent>`を返す。
+`$名前`が`}`の直前で単独のときは、最後の`|`を省ける。
 
-patternの本体は、主となる有限の音楽の断片をちょうど1つ作らなければならない。
-
-```text
-notes { ... }              -> NotesFragment
-drums { ... }              -> DrumFragment
-Performance<T> pipeline    -> PerformanceFragment<T>
+```soraoto pattern
+{ loop { $groove } }
 ```
 
-グラフ、Track、Busを`pattern`で組み立てることはできない。その目的にはComponentを使う。
+ドラムでは、レーンの前に`$名前`を1つ書ける。書いたレーンは、断片の同じ名前のレーンを置き換える。
 
-## 16.1 Patternの呼び出せる値 / 別名
+`$名前:N`と記号は、引数か`let`の値が音高のときだけ書ける。
 
-名前付きの`pattern`は、コンパイル時の、変更できない呼び出し可能な値である。
-
-概念上の推論型:
-
-```text
-PatternFn<Args, ResultFragment>
-```
-
-例:
-
-```text
-pattern Beat() -> DrumFragment {
-    drums {
-        @16:
-        Kick  "x...x...x...x..."
-        Snare "....X.......X..."
-    }
-}
-
-let VersePattern = Beat
-
-track Drums {
-    VersePattern() * 8
-}
-```
-
-Patternの別名は、定義を複製も変更もしない。別名を通した呼び出しは、元のシンボルでの呼び出しと意味が同じである。ただし、展開した場所の識別は、生成するEventIdに反映される。
-
-戻り値の型は明示してもよい。
-
-```text
-pattern Motif(root: Pitch) -> NotesFragment {
-    ...
-}
-```
-
-省くと、コンパイラが本体から断片の結果の型をちょうど1つ推論する。
-
-2つのPatternの値を`if`/`match`式で選べるのは、呼び出しの型全体が同一のときだけである。
-
-Patternの値は、実行時のPlugin ABIを越えられず、Project IRにも保存できない。コンパイル中だけに存在する。
-
-## 16.2 Patternのカーソルの分離
-
-patternは、呼び出し側の音高や音符のグループのカーソルを読みも変更もしない。
-
-本体が`,`や小節に対する相対の構文を含むとき、patternはMeter Mapなどの音楽のコンパイル文脈を明示的に必要としてよい。この依存は、隠れた変更可能な状態ではなく、呼び出しのコンパイル文脈の一部である。
-
-呼び出しは毎回、新しい内部の音符の状態から始まる。
-
-```text
-pitch cursor:
-    unset
-
-note group:
-    unset
-
-duration cursor:
-    inherited from values explicitly captured in pattern definition/arguments only
-
-velocity cursor:
-    inherited from values explicitly captured in pattern definition/arguments only
-```
-
-したがって、それより前に絶対または局所のPitchがなく、最初に鳴るイベントが相対である断片は不正である。
-
-```text
-pattern Bad() {
-    notes {
-        +2
-    }
-}
-```
-
-呼び出し側:
-
-```text
-notes {
-    c4
-    Motif(g4)
-    +2
-}
-```
-
-`Motif`の後の`+2`は、`Motif`が最後に出した音高ではなく、呼び出し側の直前の`c4`に対する相対である。
-
-## 16.3 第一級の断片の値
-
-断片は、コンパイル時の変更できない値である。
-
-モジュールの水準:
-
-```text
-let ROOT = c4
-
-let IntroRiff = notes {
-    @8:
-    ROOT . +2 -2
-}
-```
-
-局所:
-
-```text
-notes {
-    let answer = notes {
-        @8:
-        g4 . -2 +4,
-    }
-
-    use answer
-    use answer
-}
-```
-
-Patternの結果も保存できる。
-
-文脈に依存しない例:
-
-```text
-pattern Cell(root: Pitch) {
-    notes {
-        @8:
-        root . +2 -2
-    }
-}
-
-let Hook = Cell(c4)
-```
-
-モジュールの水準の断片の値は、展開に次を必要としないことを静的解析で証明できるときだけ有効である。
-
-```text
-active Meter Map
-section identity
-Track/voice identity
-caller timeline bounds
-```
-
-文脈に依存するPatternの呼び出しは、使う場所の文脈で、局所の`let`に保存する。
-
-```text
-notes {
-    let hook = Motif(c4)
-
-    use hook * 4
-}
-```
-
-モジュールの水準で、文脈に依存する断片を初期値にすることは、環境を後から暗黙に取り込むのではなく、コンパイルエラーとする。
-
-型の規則:
-
-```text
-Pitch / PitchClass variable:
-    may be used where a note pitch expression is expected
-
-EventFragment<T> variable:
-    may be expanded only into a compatible event destination
-
-NotesFragment:
-    notes / note-event track destination
-
-DrumFragment:
-    drums / drum-event track destination
-
-PerformanceFragment<T>:
-    matching Performance<T> destination
-```
-
-互換性のない断片の差し込みはコンパイルエラーとする。
-
-## 16.4 断片リテラルの式
-
-構文上、式を期待する位置では、`notes { ... }`と`drums { ... }`は式である。
-
-```text
-let Fill = drums {
-    @16:
-    Snare "....r..."
-}
-```
-
-構造としてのTrackの文脈では、同じトークンは通常の`notes` / `drums`文のままである。
-
-構文解析器は位置で区別するため、曖昧さはない。
-
-## 16.5 断片の展開
-
-現在の局所の時間軸のカーソル`t`で断片を展開すると、次のようになる。
-
-```text
-for each event e:
-    emit e with:
-        at = t + e.at
-
-advance local timeline cursor by:
-    fragment.duration
-```
-
-展開しても、呼び出し側の音高のカーソル、音符のグループのカーソル、断片の値は変わらない。
-
-断片は意味の上で複製され、変更可能なイベントとして共有されない。展開のたびに、次から新しい決定的なEventIdを導く。
-
-```text
-original fragment EventId
-expansion site source_id
-expansion ordinal
-```
-
-§19のEventIdの導出規則を使う。
+断片の中に、`voice`、`bar`、`pickup`、`voicing`、`free`、`audio`は書けない。
 
 ---
 
 # 17. 繰り返し
 
-コンパイル時の汎用の繰り返し:
+| 書き方 | 繰り返すもの |
+|---|---|
+| `%`、`%*N` | 直前の小節(§7.1) |
+| `( ... \| ... \| )*N` | 小節のまとまり |
+| `$名前*N` | 断片 |
+| `c4*N`、`[c4 e]*N` | 1つの音符か和音(§11) |
+| `loop { ... }` | 区間の終わりまで(§10.1) |
+| `Chorus*N` | 演奏順の中の区間(§32.2) |
 
-```text
-fragment * N
-```
+`N`は1以上の整数で、全部で鳴らす回数を表す。
 
-条件:
+`( ... )*N`は入れ子にできる。`)`の前には`|`が必要である。中身は書かれた内容として繰り返し、`root`や`chord`は繰り返した先のコードで決まる。
 
-```text
-fragment: EventFragment<T>
-N: Int
-N >= 0
-```
-
-結果:
-
-```text
-EventFragment<T>
-```
-
-長さ:
-
-```text
-duration =
-    fragment.duration * N
-```
-
-反復`i`は次だけずらす。
-
-```text
-i * fragment.duration
-```
-
-例:
-
-```text
-// at a structural use site with an active meter context:
-Motif(c4) * 4
-
-// context-free stored fragment:
-let Hook = Cell(c4)
-Hook * 2
-```
-
-`N = 0`では、長さ0の空の断片になる。
-
-各反復は新しい展開であり、反復ごとに決定的なEventIdを受け取る。
-
-ソースの音符のグループの省略形:
-
-```text
-(c4 . +2 -2) * 4
-```
-
-グループにした音符の列を、無名の`NotesFragment`として扱う。
-
-省略形がその場で完結するよう、グループの省略形は次を含んではならない。
-
-```text
-bar commit `,`
-section block
-voice block
-lyrics block
-```
-
-その場合は、明示の`notes { ... }`断片かpatternを使う。各反復は、繰り返しに入った時点の**内部の断片の**カーソルから始まり、前の反復の音高のカーソルの変化を引き継がない。
-
-繰り返した断片は、呼び出し側の音高のカーソルを変えない。
-
-## 17.1 ドラムのレーンの繰り返し
-
-`drums {}`の中では、レーンのパターンを直接繰り返せる。
-
-```text
-Kick  "x...x...x...x..." * 4
-Snare "....X.......X..." * 4
-Hat   "x.x.x.x.x.x.x.x." * 4
-```
-
-これは、打点を展開する前に、復号したレーンのセル列を`N`回繰り返すことと同じである。
-
-コンパイル時のString変数を使える。
-
-```text
-let FourOnFloor = "x...x...x...x..."
-
-drums {
-    @16:
-    Kick FourOnFloor * 4
-}
-```
-
-ここでの乗算はドラムのレーンの文法の操作であり、一般の`String * Int`の算術ではない。
-
-## 17.2 ドラムパターン全体の繰り返し
-
-複数のレーンからなるドラムパターンの全体は、通常、`pattern`/`DrumFragment`として分ける。
-
-```text
-pattern Beat() {
-    drums {
-        @16:
-        Kick  "x...x...x...x..."
-        Snare "....X.......X..."
-        Hat   "x.x.x.x.x.x.x.x."
-    }
-}
-
-track Drums {
-    Beat() * 8
-}
-```
-
-これにより、各反復の中ではレーンの重なりを保ち、繰り返した断片を順に並べる。
+ドラムでは、レーンごとに`%`と`( ... )*N`を使う。
 
 ---
 
-# 18. 関数
+# 18. 計算する`let`
 
-`fn` は Value -> Value の純粋関数。
+右が式の`let`は、値を返す純粋な計算である。
 
-```text
-fn octave(p: Pitch) -> Pitch {
-    p + 12
-}
+```soraoto
+let half($x) = $x * 0.5
+let fade($t) = lerp(-18db, -6db, ease_in($t))
 ```
 
-```text
-fn fade(t: Norm) -> Db {
-    lerp(-18db, -6db, ease_in(t))
-}
-```
-
-Track / Bus / Graph を生成しない。
+- Track、Bus、グラフ、断片の構造は作れない。
+- 自分自身を直接または間接に呼ぶとコンパイルエラーとする。
+- 組み込みの関数(§62.20)には`$`を付けない。
 
 ---
 
 # 19. Macro
 
-`macro` は **finite typed Event Stream -> finite typed Event Stream** の純粋変換である。
+`macro`は、**有限の型付きのEvent Streamから、有限の型付きのEvent Streamへの**純粋な変換である。
 
 ```text
 Stream<T>
@@ -1657,23 +1208,7 @@ AutomationEvents<T> = Stream<AutomationEvent<T>>
 Performance<T>     = Stream<T>
 ```
 
-概念型:
-
-```text
-macro Humanize(input: Notes, ...) -> Notes
-macro BassRoot(input: Chords, ...) -> Notes
-macro GuitarVoicing(input: Chords, ...) -> Performance<GuitarPerformance>
-```
-
-パイプライン:
-
-```text
-source
-|> MacroA(...)
-|> MacroB(...)
-```
-
-標準 Macro:
+標準Macro(§19.8):
 
 ```text
 Humanize
@@ -1690,11 +1225,52 @@ GuitarStrum
 PadVoicing
 ```
 
-Macro は compile-time のみで実行し、Audio Thread では実行しない。
+Macroはコンパイル時だけに実行し、Audio Threadでは実行しない。
+
+### 掛け方
+
+```soraoto
+section Verse 4 {
+  Arp { @8 c4 e g c5 g4 e c e | %*3 | } |> Swing(amount: 0.6)
+  Keys = chords |> PianoVoicing(range: c3..c5)
+  Double = Lead |> Transpose(12st)
+}
+track Arp {
+  sound: SuperSynth.pluck
+  apply: Swing(amount: 0.6) |> Accent(every: 4)
+}
+```
+
+| 書く場所 | 入力 |
+|---|---|
+| パートの`}`の後ろ | そのパートの全声部。`pickup`と`free`を含む |
+| `名前 = 元 \|> ...` | 元の内容(§32.4) |
+| `let`の断片か`$名前`の後ろ | その断片 |
+| `track`と`group`の`apply:` | そのトラック、またはグループの中の各トラックの、区間1つ分の内容 |
+
+最初の引数には、入力のStreamを渡す。書くのは2つ目の引数からとする。`|>`は左から順に掛ける。
+
+### 実行の順番
+
+区間の演奏1回ごとに、パートごとに次を行う。
+
+```text
+1. `loop`、`bar`、`%`、`( ... )*N`、断片を展開する
+2. 演奏順の`key`(§32.2)で、音符とコードを移調する。ドラムは変えない
+3. 音の強さを決める(§8)
+4. 区間の`|>`を掛ける
+5. `track`の`apply:`、続けて内側から順に`group`の`apply:`を掛ける
+6. ドラムのロールとフラム、音符の`grace`を展開する
+7. `humanize { }`(§34)を掛ける
+```
+
+したがって、`range`やフレットの範囲は、移調した後の音高に対して守られる。
+
+`let`の中の`|>`は、使う場所の手順1で実行する。
 
 ## 19.1 Event Streamのモデル
 
-すべての stream item は論理的に以下を持つ。
+すべての要素は、論理的に次を持つ。
 
 ```text
 StreamItem<T> {
@@ -1705,139 +1281,131 @@ StreamItem<T> {
 }
 ```
 
-`EventId` は 128-bit の安定 ID。
+`time`は区間の始まりからの相対とする。
 
-Compiler が生成する ID は次の入力から決定論的に生成する。
-
-```text
-source-id
-macro-invocation-id
-input-event-id
-emission-ordinal
-```
-
-`EventId128`の導出:
-
-```text
-payload =
-    Deterministic-CBOR([
-        "soraoto-event-id-v1",
-        source_id,
-        macro_invocation_id,
-        input_event_id_bytes_or_null,
-        emission_ordinal
-    ])
-
-digest = SHA-256(payload)
-
-EventId128 = digest[0..16]
-```
-
-SHA-256 は FIPS 180-4。
-`input_event_id_bytes_or_null` は 16-byte Bytes または CBOR null。
-
-同一 stream 内 collision を検出した場合 compile error。
-collision 時に別saltで黙って再生成してはならない。
-
-wireの表現:
+`EventId`は128ビットの安定したIDである。
 
 ```text
 EventId = EventId128
 EventId128 = Bytes length exactly 16
 ```
 
-`EventId` は `EventId128` の完全なaliasであり別型ではない。
+`EventId`は`EventId128`の完全な別名であり、別の型ではない。
 
-Macro の前後で不要に EventId を変えてはならない。
+### 書かれたイベントのID
 
-- `map` は原則として入力 EventId を保持する。
-- `filter` は残存 item の EventId を保持する。
-- `flat_map` で 1 個目の派生 item は入力 EventId を継承できる。
-- 2 個目以降は `input-event-id + emission-ordinal` から派生 ID を生成する。
-- Stream 全体を新規生成する Macro は invocation ID と output ordinal から生成する。
+```text
+payload =
+    Deterministic-CBOR([
+        "soraoto-event-id-v1",
+        section_name,
+        occurrence,
+        part_name,
+        voice_name,
+        region,
+        lane_name,
+        bar,
+        index,
+        tone
+    ])
+
+EventId128 = SHA-256(payload)[0..16]
+```
+
+| 項目 | 値 |
+|---|---|
+| `section_name` | 演奏する区間の名前。派生した区間では、派生した側の名前 |
+| `occurrence` | 演奏順の中で、その区間が何回目か。0から数える |
+| `part_name` | トラックの名前。コードは`chords` |
+| `voice_name` | 声部の名前。なければ空文字列 |
+| `region` | `main`、`pickup`、`free`、`audio` |
+| `lane_name` | ドラムのレーン名。なければ空文字列 |
+| `bar` | 展開した後の小節の番号。1から数える。`free`と`audio`では0 |
+| `index` | その小節(`free`と`audio`ではそのブロック)の中で、発音するイベントが何番目か。0から数える |
+| `tone` | 和音の中で、低い方から何番目の音か。0から数える |
+
+- `index`は、休符と持続を数えない。`c4*4`は4つと数える。ドラムではセルの番号とする。
+- 断片の音符は、使った場所の小節の音符として数える。
+- `bar`で差し替えた小節も、その小節の番号を使う。
+- ファイルの中の文字の位置を使わない。したがって、コメント、空白、別の区間、別のパート、別の小節の中身を編集しても、IDは変わらない。
+- 小節の中に音符を加えると、同じ小節の後ろの音符のIDが変わる。小節を加えると、同じパートの後ろの小節のIDが変わる。
+
+### Macroが作るイベントのID
+
+```text
+payload =
+    Deterministic-CBOR([
+        "soraoto-derived-event-id-v1",
+        macro_name,
+        stage,
+        input_event_id_or_null,
+        ordinal
+    ])
+```
+
+`stage`は、そのパートに掛けるMacroの並びの中での番号、`ordinal`は同じ入力から作った要素の番号で、どちらも0から数える。入力のない全体の生成では、`input_event_id_or_null`をnullとし、`ordinal`を出力の番号とする。
+
+- `map`、`filter`は、入力のIDを保つ。
+- `flat_map`の1個目は入力のIDを継ぎ、2個目からは導く。
+- `fold`のように複数の入力から作る要素は、最初に使った入力のIDから導く。
+
+同じパートの1回の演奏の中でIDが重複したときは、コンパイルエラーとする。別の値を混ぜて黙って作り直してはならない。
+
+SHA-256はFIPS 180-4とする。
 
 ## 19.2 Macroの本体の構文
 
-Macro body は immutable `let` と `return` のみを持つ純粋式ブロックである。
+本体は、`let`と、最後の`return`だけを持つ純粋な式のブロックである。
 
-```text
-macro AccentEvery(
-    input: Notes,
-    every: Int,
-    amount: Float
-) -> Notes {
-    let out =
-        input
-        |> map |e, i| {
-            match e {
-                Note n if i % every == 0 =>
-                    e with {
-                        velocity: clamp(n.velocity * amount, 0.0, 1.0)
-                    }
-
-                _ => e
-            }
-        }
-
-    return out
+```soraoto
+macro AccentEvery($input: Notes, $every: Int, $amount: Float) -> Notes {
+  let out = $input |> map |$n, $i| {
+    if $i % $every == 0 {
+      $n with { velocity: clamp($n.velocity * $amount, 0, 1) }
+    } else {
+      $n
+    }
+  }
+  return $out
 }
 ```
 
-可変変数、I/O、thread、async、wall clock は使用できない。
+- 引数、`let`、処理の変数は、すべて`$名前`で参照する。
+- `map`などの処理は、必ず`{ }`で囲む。`{ }`の中で`let`を使うときは、最後の値に`return`を付ける。使わないときは、式を1つだけ書く。
+- `if`には`else`が必要である。
+- 途中で抜ける`return`はない。
+- 変更できる変数、I/O、thread、async、wall clockは使えない。
 
-### Macroの文法
-
-Macro の parser-level grammar は **§62.7–§62.8 の formal EBNF** を唯一の定義とする。
-
-この章では stream operator の意味論だけを定義する。
-
-```text
-macro:
-    pure compile-time transform
-
-body:
-    immutable let*
-    one final return
-
-pipeline target:
-    stream_operator or ordinary callable postfix expression
-```
-
-early return はない。
+構文は§62.7、演算の意味は§19.3とする。
 
 ### 変更しない更新
 
 ```text
-value with {
-    field: expression
-    ...
-}
+値 with { 項目: 式  ... }
 ```
 
-は元 value を mutation せず、新しい value を返す。
+は、元の値を変えず、新しい値を返す。
 
-### Match
+### `match`
 
 ```text
-match value {
-    Pattern [if guard] => expression
+match 値 {
+    値の形 [if 条件] => { 式 }
     ...
-    _ => expression
+    _ => { 式 }
 }
 ```
 
-case は上から評価。
-
-exhaustive でない `match` は compile error。
+上から順に評価する。すべての場合を網羅しない`match`は、コンパイルエラーとする。
 
 ## 19.3 Streamの演算
 
-以下を language built-in として固定する。
+次の演算を、言語の組み込みとして定める。例の`$stream`、`$input`は入力の`Stream<T>`である。
 
 ### `map`
 
 ```text
-stream |> map |item, index| expression
+$stream |> map |$item, $index| { 式 }
 ```
 
 1 input item につき 1 output item。
@@ -1845,7 +1413,7 @@ stream |> map |item, index| expression
 ### `filter`
 
 ```text
-stream |> filter |item, index| predicate
+$stream |> filter |$item, $index| { 条件 }
 ```
 
 `predicate == true` の item のみ残す。
@@ -1853,7 +1421,7 @@ stream |> filter |item, index| predicate
 ### `flat_map`
 
 ```text
-stream |> flat_map |item, index| [item0, item1, ...]
+$stream |> flat_map |$item, $index| { [$item0, $item1, ...] }
 ```
 
 0 個以上の item を生成できる。
@@ -1861,25 +1429,25 @@ stream |> flat_map |item, index| [item0, item1, ...]
 削除:
 
 ```text
-input
-|> flat_map |e, i| {
-    if should_drop(e) { [] } else { [e] }
+$input
+|> flat_map |$e, $i| {
+    if $e.velocity < 0.1 { [] } else { [$e] }
 }
 ```
 
 複数生成:
 
 ```text
-input
-|> flat_map |e, i| {
-    [e, e with { time: e.time + @8 }]
+$input
+|> flat_map |$e, $i| {
+    [$e, $e with { time: $e.time + 1/8 }]
 }
 ```
 
 ### `enumerate`
 
 ```text
-stream |> enumerate
+$stream |> enumerate
 ```
 
 `Stream<(Int, T)>` を返す。index は canonical stream order に対する 0-based index。
@@ -1887,14 +1455,14 @@ stream |> enumerate
 ### `take` / `drop`
 
 ```text
-stream |> take(8)
-stream |> drop(4)
+$stream |> take(8)
+$stream |> drop(4)
 ```
 
 ### `merge`
 
 ```text
-a |> merge(b)
+$a |> merge($b)
 ```
 
 両 stream の絶対 time を維持したまま overlay し、canonical order に再整列する。
@@ -1902,8 +1470,8 @@ a |> merge(b)
 ### `shift`
 
 ```text
-stream |> shift(@8)
-stream |> shift(-20ms)
+$stream |> shift(1/8)
+$stream |> shift(-20ms)
 ```
 
 全 item の time を同量移動する。
@@ -1911,7 +1479,7 @@ stream |> shift(-20ms)
 ### `window(count: ...)`
 
 ```text
-stream
+$stream
 |> window(
     count: 4,
     step: 2,
@@ -1944,7 +1512,7 @@ drop
 ### `window(time: ...)`
 
 ```text
-stream
+$stream
 |> window(
     time: 1bar,
     step: 1bar,
@@ -1964,7 +1532,7 @@ project
 ### `group_by_time`
 
 ```text
-stream |> group_by_time()
+$stream |> group_by_time()
 ```
 
 同一 logical time の item を 1 `Window<T>` にまとめる。
@@ -1973,9 +1541,9 @@ stream |> group_by_time()
 
 ```text
 let total =
-    stream
-    |> fold(0) |state, item, index| {
-        state + 1
+    $stream
+    |> fold(0) |$state, $item, $index| {
+        $state + 1
     }
 ```
 
@@ -1984,9 +1552,9 @@ let total =
 ### `scan`
 
 ```text
-stream
-|> scan(0) |state, item, index| {
-    state + 1
+$stream
+|> scan(0) |$state, $item, $index| {
+    $state + 1
 }
 ```
 
@@ -1996,14 +1564,14 @@ stream
 
 ```text
 time = corresponding input item time
-id = derived(input.id, "scan")
+id = 入力のidから§19.1で導く
 ```
 
 ### `sort_within_time`
 
 ```text
-stream
-|> sort_within_time |item| item.pitch
+$stream
+|> sort_within_time |$item| { $item.pitch }
 ```
 
 同一 time bucket 内だけを key の昇順で安定 sort する。
@@ -2020,6 +1588,8 @@ stream
 3. emission ordinal
 4. EventId
 ```
+
+`source order`は、ソースに書かれた順とする。和音の中は低い音から、`sort_within_time`などの演算の出力は入力の順とする。
 
 `sort_within_time` を使用した場合のみ 2 の前に user key を入れる。
 
@@ -2041,7 +1611,7 @@ runtime waiting
 async stream
 ```
 
-`repeat` / `window` / `flat_map` の expansion 数は Compiler が静的または実行時 compile budget 内で上限検査する。
+`window` / `flat_map` の expansion 数は Compiler が静的または実行時 compile budget 内で上限検査する。
 
 Compiler の既定 expansion 上限:
 
@@ -2053,7 +1623,7 @@ Compiler の既定 expansion 上限:
     10,000,000 generated items
 ```
 
-明示 project option で上限を増やせるが、無限 expansion は常に error。
+処理系の設定で上限を増やせるが、無限 expansion は常に error。
 
 ## 19.6 決定的な乱数
 
@@ -2166,14 +1736,19 @@ JS Component `soraoto.rand` / `soraoto.randRange` もこの algorithm を使用�
 
 ## 19.7 時刻の妥当性
 
-Macro output は自身の許可された span を超えてよいが、最終 Timeline Resolution 時に次を適用する。
+書かれた音符が区間の終わりを越えると、コンパイルエラーとする(§7、§10.6)。`~`で延ばした音(§10.4)と`pickup`は除く。
+
+Macro、`humanize`、`gate`、`grace`の結果には、次を適用する。
 
 ```text
-project time < pickup start
-    compile error
+始まりが曲の始まりより前:
+    曲の始まりに収める
 
-event end > explicitly bounded clip end
-    clip policy に従う
+始まりが区間の終わり以後:
+    出さない
+
+終わりが区間の終わりより後:
+    Clipの方針に従う
 ```
 
 Clipの方針:
@@ -2209,7 +1784,7 @@ soraoto:stdlib@1
 ```text
 Humanize(
     input: Notes,
-    timing: BeatDuration = 0beat,
+    timing: BeatDuration | Time = 0beat,
     velocity: Norm = 0,
     seed: UInt64
 ) -> Notes
@@ -2250,7 +1825,14 @@ velocity' =
     clamp(e.velocity + dv, 0, 1)
 ```
 
-`deterministic_random_musical_time_offset`は§62.16のとおりとする。
+`deterministic_random_musical_time_offset`は§62.16のとおりとする。`timing`が時間のとき、`timing_in_beats`は、イベントの位置のテンポで求める。
+
+```text
+timing_in_beats =
+    timing(秒) * bpm / 60
+```
+
+計算は、値を正確な有理数として行う。
 
 長さ、音高、その他の属性は変えない。
 
@@ -2909,25 +2491,23 @@ U: 0.92
 
 # 55. コメントと空白
 
-通常は空白と改行に構文上の意味を持たせない。
+空白と改行は、区切りとしての意味だけを持つ。小節は`|`で区切り、改行では区切らない。
 
 ```text
-@8: c4 . +2 +2,
+// 1行のコメント
+
+/* 複数行の
+   コメント */
 ```
 
-と:
+`~`を付けた文法の要素(§62.7)の直前には、空白もコメントも置けない。
 
-```text
-@8:
-c4 . +2 +2,
-```
+`:`の前後の空白は、次のとおりとする。
 
-は同一。
-
-```text
-// single line
-/* multi line */
-```
+| 書き方 | 空白 |
+|---|---|
+| 音符などの長さ`c4:2` | 前にも後ろにも置けない |
+| 設定と属性`gate: 0.8`、ドラムのレーン`Kick: x...` | あってもなくてもよい |
 
 ---
 
@@ -2955,8 +2535,9 @@ A | B       alternative
 { A }       repetition (zero or more)
 ( A )       grouping
 
-UPPER_CASE  lexer/meta terminal defined by prose
+UPPER_CASE  lexer/meta terminal; those of the formal grammar are defined in §62.7
 lower_case  grammar nonterminal
+~           no blank or comment before the next terminal
 ```
 
 この仕様では、後置の`?`、`*`、`+`をEBNFのメタ演算子として使わない。ソース言語の`?`は、常に引用符付きの`"?"`と書く。
@@ -2990,168 +2571,79 @@ unterminated comment は lexical error。
 
 ## 62.3 識別子
 
-```ebnf
-ident_start = "_" | Unicode-XID-Start ;
-ident_cont  = "_" | Unicode-XID-Continue ;
-ident       = ident_start { ident_cont } ;
-```
+識別子は§62.7の`IDENT`とする。
 
 NFC normalized identity で比較する。
 
-Keyword は identifier として使用不可。
+予約語と音名(§62.7)は名前に使えない。
 
 大文字と小文字を区別する。
 
 ## 62.4 リテラル
 
-字句の基本要素:
+数、単位、文字列の形は§62.7の終端が定める。
 
-```ebnf
-digit       = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
-hex_digit   = digit | "a".."f" | "A".."F" ;
-sign        = "+" | "-" ;
-exponent    = ("e" | "E") [sign] digit { digit | "_" } ;
-```
-
-数値と文字列:
-
-```ebnf
-int_lit     = digit { digit | "_" } ;
-
-float_lit   =
-      digit { digit | "_" } "." digit { digit | "_" } [exponent]
-    | digit { digit | "_" } exponent ;
-
-number      = int_lit | float_lit ;
-
-string_lit  = '"' { STRING_CHAR | escape } '"' ;
-
-escape =
-    "\\" ( "\\" | '"' | "n" | "r" | "t"
-          | "u{" hex_digit { hex_digit } "}" ) ;
-
-bool_lit    = "true" | "false" ;
-null_lit    = "null" ;
-percent_lit = number "%" ;
-```
-
-`STRING_CHAR` は unescaped `"`、`\`、U+0000..U+001F を除く Unicode scalar。
-
-`\u{...}`:
+数値:
 
 ```text
-1..6 hex digits
-Unicode scalar value only
-surrogate U+D800..U+DFFF prohibited
-> U+10FFFF prohibited
+整数: 12  48_000
+小数: 0.5  1.25
+百分率: 50%
 ```
 
-leading/trailing underscore in numeric literalは禁止。
-consecutive underscoreは禁止。
+`_`は数字の間に1つだけ置ける。指数の表記はない。
 
-文字列の文字:
+文字列は`"`で囲み、改行を直接含められない。
 
 ```text
-all Unicode scalar values except unescaped:
-    "
-    \
-    U+0000..U+001F
+\\  \"  \n  \r  \t
+\u{HEX}:
+    1..6 hex digits
+    Unicode scalar value only
+    surrogate U+D800..U+DFFF prohibited
+    > U+10FFFF prohibited
 ```
 
-エスケープ:
+U+0000..U+001Fは、エスケープなしでは書けない。未知のエスケープはコンパイルエラーとする。
+
+単位:
 
 ```text
-\\
-\"
-\n
-\r
-\t
-\u{HEX}
+db  hz  khz  ms  s  bpm  st  cent  bar  bars  beat  beats  bit
 ```
 
-単位付きリテラル:
+`bar`は拍子の並びに依存する位置と長さの単位、`bit`はBitDepthである。`bars`と`beats`は、`bar`と`beat`の別の綴りである。
 
-```ebnf
-unit_lit =
-    number unit_suffix ;
+`tempo`では単位を省け、bpmとする。
 
-unit_suffix =
-      "db"
-    | "hz"
-    | "khz"
-    | "ms"
-    | "s"
-    | "bpm"
-    | "st"
-    | "cent"
-    | "bar"
-    | "beat"
-    | "bit" ;
-```
+`true`、`false`、`null`は、定義済みの値である。
 
-`bar` は project meter map に依存する position/duration unit。
-`bit` は BitDepth。
+Normは、単位のないFloatで、対象の型が`0..1`に制限する。
 
-百分率:
+音の長さ:
 
 ```text
-50%
-```
+1/4  = 1拍(四分音符)
+1/8  = 1/2拍
+1/8d = 3/4拍
+1/8t = 1/3拍
 
-Norm は unitless Float constrained `0..1` by target type。
-
-音楽の分数リテラル:
-
-```ebnf
-musical_fraction =
-    int_lit "/" int_lit ["d" | "t"] ;
-```
-
-target type が `BeatDuration` の場合:
-
-```text
-1/4  = 1 quarter-note beat
-1/8  = 1/2 beat
-1/8d = 3/4 beat
-1/8t = 1/3 beat
-```
-
-計算式:
-
-```text
 base = 4 * numerator / denominator beats
-
 d -> base * 3/2
 t -> base * 2/3
 ```
 
-拍子のリテラル:
-
-```ebnf
-meter_lit = int_lit "/" int_lit ;
-```
-
-target type `Meter` でのみ meter と解釈する。
-
-同じ token sequence が `BeatDuration` / `Meter` / division expression の複数候補になる場合は **expected target type** で解決する。
-expected type が無く複数解釈可能なら compile error。
+空白のない`整数/整数`は、常に1つのリテラルである。対象の型が`Meter`なら拍子、それ以外は音の長さとする。数どうしを割るときは、`1 / 8`のように空白を入れる。
 
 ## 62.5 音高のトークン
 
-```ebnf
-pitch =
-    note_name [ pitch_accidental ] octave ;
-
-note_name =
-    "c" | "d" | "e" | "f" | "g" | "a" | "b"
-  | "C" | "D" | "E" | "F" | "G" | "A" | "B" ;
-
-pitch_accidental =
-    "#" | "b" | "##" | "bb" ;
-
-octave =
-    ["-"] digit { digit } ;
+```text
+音名:   c d e f g a b
+変化:   #  b  ##  bb
+番号:   -1から始まる整数
 ```
+
+音名は小文字とする。大文字はコード記号に使う。
 
 正規の内部の値:
 
@@ -3161,538 +2653,236 @@ C4  = 60
 A4  = 69
 ```
 
-enharmonic spelling は AST に保持するが pitch equality は sounding pitch で行う。
+異名同音の綴りはASTに保つが、音高の比較は鳴る音高で行う。
+
+式の中の音高にはオクターブの番号が必要である。音名だけの省略は、音符の列(§5.1)でだけ使える。
 
 ## 62.6 長さのトークン
 
-```ebnf
-duration =
-    "@" duration_base [ duration_modifier ] ;
+`@N`の意味は§6が定める。`@`は音符、コード、曲線の列でだけ使え、設定と式の中の長さは`1/8`の形で書く。
 
-duration_base =
-    int_lit
-  | "bar" ;
+## 62.7 形式文法
 
-duration_modifier =
-    "d"
-  | "t" ;
+文法は、次の2つのブロックだけが定める。ほかの節は意味を定め、文法を重複して書かない。
+
+`"語"`と大文字の名前は終端、小文字の名前は規則を表す。終端の前の`~`は、直前の終端との間に空白とコメントを置けないことを示す。
+
+```ebnf song
+file = { top } ;
+top = top_setting | let | track | group | bus | master | instrument | section
+    | arrangement | macro | import | render | export ;
+top_setting = "title" ":" STRING | "tempo" ":" simple | "meter" ":" FRACTION | "key" ":" KEY
+    | ( "tuning" | "sample_rate" | "bit_depth" ) ":" simple ;
+import = "import" STRING | "import" "plugin" NAME "from" STRING ;
+render = "render" NAME settings ;
+export = "export" "midi" settings ;
+
+(* 設定 *)
+settings = "{" { setting } "}" ;
+setting = KEY_NAME ":" value | KEY_NAME settings ;
+value = component | simple ;
+component = PATH settings ;
+simple = atom [ ".." atom ] ;
+atom = SIGNED | FRACTION | PITCH | STRING | PATH | call | ref | list | "(" expr ")" ;
+list = "[" [ simple { "," simple } ] "]" ;
+call = NAME ~"(" [ args ] ")" ;
+ref = REF [ ~"(" [ args ] ")" ] ;
+args = arg { "," arg } ;
+arg = [ WORD ":" ] expr ;
+
+(* ミックス *)
+track = "track" NAME [ "=" NAME ] "{" { mix_item } "}" ;
+group = "group" NAME "{" { track | group | mix_item } "}" ;
+bus = "bus" NAME "{" { mix_item } "}" ;
+master = "master" "{" { mix_item } "}" ;
+instrument = "instrument" NAME "{" { mix_item } "}" ;
+mix_item = KEY_NAME ":" value | "humanize" settings | "apply" ":" call { pipe } | "effects" effects
+    | "send" "{" { NAME ":" amount [ "pre" ] } "}"
+    | "duck" "{" { PATH ":" amount [ settings ] } "}"
+    | "modulate" "{" { PATH ":" amount settings } "}" ;
+amount = SIGNED | ref | "(" expr ")" ;
+effects = "{" { component | PATH | ref } "}" ;
+pipe = "|>" call ;
+
+(* 再利用 *)
+let = "let" NAME [ ~"(" parameter { "," parameter } ")" ] "=" let_value ;
+let_value = [ "notes" | "drums" ] pattern { pipe } | "chords" chords { pipe } | "lyrics" lyrics
+    | "curve" curve | "effects" effects | component | expr ;
+parameter = REF [ ":" type ] [ "=" expr ] ;
+type = NAME [ "<" type ">" ] ;
+
+(* 区間 *)
+section = "section" NAME [ INT | "=" NAME ] "{" { section_item } "}" ;
+section_item = let
+    | NAME pattern { pipe } | NAME "=" ( PATH | "chords" ) { pipe }
+    | "chords" chords { pipe } | "chords" "=" PATH { pipe }
+    | TARGET ":" simple | TARGET curve | LYRICS_OF [ INT ] lyrics
+    | "tempo" ":" simple | "tempo" curve | "meter" ":" FRACTION ;
+arrangement = "arrangement" "{" { NAME [ ~"(" args ")" ] [ TIMES ] } "}" ;
+
+(* 音符とドラム *)
+pattern = "{" { common } [ head { common } ] [ notes | lanes ] "}" ;
+head = ( UNIT | STRENGTH ) { UNIT | STRENGTH } ;
+common = "loop" pattern | "bar" BAR_RANGE pattern | "pickup" pattern | "voice" NAME pattern
+    | "voicing" ":" simple | "free" free | "audio" audio ;
+notes = ( first_bar | repeat ) { bar | repeat | common } [ run ] | first_run ;
+first_bar = ( again | first_run ) "|" ;
+bar = ( again | run ) "|" ;
+repeat = "(" ( bar | repeat ) { bar | repeat } ")" TIMES ;
+first_run = element { element | UNIT } ;
+run = ( element | UNIT ) { element | UNIT } ;
+again = "%" [ TIMES ] ;
+element = ( PITCH_REL | TONE | "chord" | stack | ref ) [ DURATION ] [ MARK ] [ ~STRENGTH ] [ attributes ] [ TIMES ]
+    | ( "_" | "~" ) [ DURATION ] ;
+stack = "[" PITCH_REL { PITCH_REL } "]" ;
+attributes = ~"{" { setting } "}" ;
+lanes = [ ref ] lane { lane | common } ;
+lane = LANE ":" ( cell_bar | cell_repeat ) { cell_bar | cell_repeat } ;
+cell_bar = ( CELLS { CELLS } | "_" | again ) "|" ;
+cell_repeat = "(" ( cell_bar | cell_repeat ) { cell_bar | cell_repeat } ")" TIMES ;
+free = "{" { POSITION ( PITCH | stack | LANE ) FRACTION [ STRENGTH ] [ attributes ] } "}" ;
+audio = "{" { POSITION STRING [ settings ] } "}" ;
+
+(* コード、曲線、歌詞 *)
+chords = "{" { chord_bar | chord_repeat | "loop" chords } [ chord_run ] "}" ;
+chord_run = chord_item { chord_item } ;
+chord_bar = ( again | chord_run ) "|" ;
+chord_repeat = "(" ( chord_bar | chord_repeat ) { chord_bar | chord_repeat } ")" TIMES ;
+chord_item = ( CHORD | "~" | ref ) [ DURATION ] ;
+curve = "{" { curve_bar | curve_repeat } [ curve_run ] "}" ;
+curve_run = curve_item { curve_item } ;
+curve_bar = ( again | curve_run ) "|" ;
+curve_repeat = "(" ( curve_bar | curve_repeat ) { curve_bar | curve_repeat } ")" TIMES ;
+curve_item = UNIT | "~" [ DURATION ] | level [ "->" level ] [ DURATION ] [ EASE ] ;
+level = SIGNED | LEVEL_NAME | ref ;
+lyrics = "{" { STRING | setting } "}" ;
+
+(* Macroと式 *)
+macro = "macro" NAME "(" parameter { "," parameter } ")" "->" type "{" { local } "return" expr "}" ;
+local = "let" NAME "=" expr ;
+expr = or_expr { "|>" stage } ;
+stage = NAME [ ~"(" [ args ] ")" ] [ "|" REF { "," REF } "|" block ] ;
+block = "{" ( expr | local { local } "return" expr ) "}" ;
+or_expr = and_expr { "||" and_expr } ;
+and_expr = compare { "&&" compare } ;
+compare = range [ COMPARE range ] ;
+range = sum [ ".." sum ] ;
+sum = product { ( "+" | "-" ) product } ;
+product = unary { ( "*" | "/" | "%" ) unary } ;
+unary = [ "-" | "+" | "!" ] postfix ;
+postfix = ( ( ref | "(" expr ")" ) { FIELD | ~"[" expr "]" } | primary ) [ "with" updates ] ;
+updates = "{" { WORD ":" expr [ "," ] } "}" ;
+primary = NUMBER | FRACTION | PITCH | STRING | PATH | call
+    | "[" [ expr { "," expr } ] "]" | if | match ;
+if = "if" expr block "else" ( block | if ) ;
+match = "match" expr "{" arm { arm } "}" ;
+arm = ( "_" | NAME | NUMBER | STRING ) [ "if" expr ] "=>" block ;
 ```
 
-検査:
+終端は、UnicodeのモードのECMAScriptの正規表現で定める。`{名前}`は、前の行の内容を差し込む。`~=`の終端は、直前の終端との間に空白とコメントを置けない。読み取る位置で、最も長く一致した文字列を1つの終端とする。`BOUNDARY`から`UNIT_NAME`までは、ほかの終端を組み立てるための部品である。
+
+```terminals
+BOUNDARY = (?!\p{XID_Continue})
+IDENT = [\p{XID_Start}_]\p{XID_Continue}*
+RESERVED = (?:title|tempo|meter|key|tuning|sample_rate|bit_depth|import|render|export|track|group|bus|master|instrument|section|arrangement|macro|let|notes|drums|chords|lyrics|curve|effects|tab|strum|voicing|loop|bar|pickup|voice|free|audio|humanize|apply|send|duck|modulate|return|if|else|match|with|chord|component|plugin|from|_){BOUNDARY}
+LETTER = [a-g](?:##?|bb?)?
+EASING = (?:ease_in_out|ease_in|ease_out|linear|step){BOUNDARY}
+DIGITS = \d+(?:_\d+)*
+UNIT_NAME = khz|hz|db|ms|s|st|cent|bpm|bit|bars?|beats?|%
+STRING = "(?:[^"\\\x00-\x1f]|\\(?:["\\nrt]|u\{[0-9A-Fa-f]{1,6}\}))*"
+NAME = (?!{RESERVED})(?!{LETTER}-?\d+{BOUNDARY}){IDENT}
+KEY_NAME = (?!apply{BOUNDARY}){IDENT}
+WORD = {IDENT}
+LANE = (?!{LETTER}{BOUNDARY}){NAME}
+PATH = {NAME}(?:\.{IDENT})*
+TARGET = {NAME}(?!\.lyrics{BOUNDARY})(?:\.{IDENT})+
+LYRICS_OF = {NAME}\.lyrics{BOUNDARY}
+REF = \${IDENT}
+NUMBER = {DIGITS}(?:\.{DIGITS})?(?:{UNIT_NAME})?{BOUNDARY}(?!/\d)
+SIGNED = [+-]?{NUMBER}
+FRACTION = \d+/\d+[dt]?{BOUNDARY}
+INT = \d+{BOUNDARY}
+BAR_RANGE = \d+(?:\.\.\d+)?{BOUNDARY}
+POSITION = \d+\.\d+(?:[+-]\d+/\d+[dt]?)?{BOUNDARY}
+KEY = [A-G][#b]?\.{IDENT}
+PITCH = {LETTER}-?\d+{BOUNDARY}
+PITCH_REL = {LETTER}(?:-?\d+)?{BOUNDARY}
+TONE = (?:root|third|fifth|seventh|ninth|bass)(?:-?\d+)?{BOUNDARY}
+ROOT = [A-G](?:[#b]|(?![#b]))
+EXTENSION = (?:maj|M)(?:7|9|11|13)|6/9|13|11|9|7|6
+CHORD_BODY = (?:min|m|dim|aug|maj)?(?:{EXTENSION})?(?:sus[24])?(?:add(?:11|13|2|4|6|9)|[b#](?:5|9|11|13))*
+CHORD = (?:N\.C\.|{ROOT}{CHORD_BODY}(?:/{ROOT})?|[#b]?(?:VII|VI|V|IV|III|II|I|vii|vi|v|iv|iii|ii|i|[1-7]){CHORD_BODY}(?:/[#b]?(?:VII|VI|V|IV|III|II|I|vii|vi|v|iv|iii|ii|i))?)(?![\p{XID_Continue}#])
+UNIT = @\d+[dt]?(?:\(\d+:\d+\))?(?![\p{XID_Continue}(])
+STRENGTH = !(?:\d+(?:\.\d+)?|[mfp]+){BOUNDARY}
+DURATION ~= :\d+(?:\.\d+|/\d+)?{BOUNDARY}
+MARK ~= [>']
+TIMES ~= \*\d+{BOUNDARY}
+CELLS = [.xXgocrf]+(?![\p{XID_Continue}:])
+LEVEL_NAME = (?!{EASING}){NAME}
+EASE = {EASING}
+COMPARE = ==|!=|<=|>=|<|>
+FIELD ~= \.(?!\.){IDENT}
+```
+
+`RESERVED`の語と、`c4`のような番号付きの音名は、名前に使えない。ドラムのレーンの名前には、`c`や`bb`のような番号のない音名も使えない。`tab`と`strum`と`component`は、後の版のために予約する。使うとコンパイルエラーとする。
+
+次の各行は、文法の誤りである。
+
+```soraoto invalid pattern
+{ c4 :2 | }
+{ c4: 2 | }
+{ c4{ gate: 0.8 }:2 | }
+{ c4>:2 | }
+{ h4 | }
+{ c4 | | }
+{ ( c4 | ) }
+{ c4 | Snare: x... | }
+{ e: x... | }
+```
+
+```soraoto invalid
+let riff { c4 | }
+let f($x) = $x |> map |$n, $i| $n
+track Lead { sound SuperSynth }
+track e4 { }
+fn half(x: Norm) -> Norm { x }
+```
+
+文法に合っても、次のような意味の誤りはコンパイルエラーとする。
 
 ```text
-numeric duration_base > 0
-duration_modifier permitted only for numeric duration_base
+種類や型の違う値、断片、設定
+未知の名前、項目、プリセット、Macro
+この仕様の各節がコンパイルエラーと定めるもの
 ```
 
-`@N`:
-
-```text
-whole note / N
-```
-
-`d`:
-
-```text
-x 3/2
-```
-
-`t`:
-
-```text
-x 2/3
-```
-
-## 62.7 宣言 / 構造の文法
-
-```ebnf
-module =
-    { import_decl
-    | let_decl
-    | type_decl
-    | fn_decl
-    | pattern_decl
-    | macro_decl
-    | project_decl
-    } ;
-
-import_decl =
-      "import" string_lit
-    | "import" "component" ident "from" string_lit
-    | "import" "plugin" ident "from" string_lit ;
-
-let_decl =
-    "let" ident "=" expr ;
-
-type_decl =
-      struct_decl
-    | enum_decl ;
-
-struct_decl =
-    "struct" ident "{"
-        [ struct_field { [","] struct_field } [","] ]
-    "}" ;
-
-struct_field =
-    ident ":" type_ref ;
-
-enum_decl =
-    "enum" ident "{"
-        [ ident { [","] ident } [","] ]
-    "}" ;
-
-fn_decl =
-    "fn" ident "(" [ param_list ] ")" "->" type_ref fn_block ;
-
-pattern_decl =
-    "pattern" ident "(" [ param_list ] ")"
-    [ "->" type_ref ]
-    block ;
-
-macro_decl =
-    "macro" ident "(" [ param_list ] ")" "->" type_ref macro_block ;
-
-project_decl =
-    "project" block ;
-
-param_list =
-    param { "," param } ;
-
-param =
-    ident ":" type_ref [ "=" expr ] ;
-
-type_ref =
-    type_atom [ "?" ] ;
-
-type_atom =
-      qualified_name [ generic_args ]
-    | "(" type_ref "," type_ref { "," type_ref } ")" ;
-
-generic_args =
-    "<" type_ref { "," type_ref } ">" ;
-
-qualified_name =
-    ident { "." ident } ;
-```
-
-Function / Macroの値のブロック:
-
-```ebnf
-fn_block =
-    "{"
-        { let_stmt }
-        [ "return" ] expr
-    "}" ;
-
-macro_block =
-    "{"
-        { let_stmt }
-        "return" expr
-    "}" ;
-
-expr_block =
-    "{"
-        { let_stmt }
-        expr
-    "}" ;
-
-let_stmt =
-    "let" ident "=" expr ;
-```
-
-`fn` は final expression または final `return expression` を返す。
-`macro` は final `return` 必須。
-early return はない。
-
-構造のブロック:
-
-```ebnf
-block =
-    "{" { statement } "}" ;
-
-statement =
-      specialized_statement
-    | fragment_statement
-    | field_statement
-    | assignment_statement
-    | named_block_statement
-    | routing_statement
-    | pipeline_statement ;
-
-fragment_statement =
-    expr ;
-
-specialized_statement =
-      notes_statement
-    | drums_statement
-    | lyrics_statement
-    | chords_statement
-    | follow_statement
-    | tempo_map_statement
-    | meter_map_statement
-    | key_map_statement
-    | routing_block_statement
-    | automation_statement ;
-
-notes_statement =
-    "notes" note_block ;
-
-drums_statement =
-    "drums" drum_block ;
-
-lyrics_statement =
-    "lyrics" [ qualified_name ] lyrics_block ;
-
-chords_statement =
-    "chords" [ qualified_name ] chord_timeline_block ;
-
-follow_statement =
-    "follow" qualified_name [ "(" named_args ")" ] note_block ;
-
-tempo_map_statement =
-    "tempo" tempo_map_block ;
-
-meter_map_statement =
-    "meter" meter_map_block ;
-
-key_map_statement =
-    "key" key_map_block ;
-
-routing_block_statement =
-    "routing" routing_block ;
-
-automation_statement =
-    "automation" ref_expr automation_block ;
-
-field_statement =
-    qualified_name ":" expr ;
-
-assignment_statement =
-    qualified_name "=" expr ;
-
-named_block_statement =
-    qualified_name [ block_label ] block ;
-
-block_label =
-      qualified_name
-    | string_lit ;
-
-routing_statement =
-    ref_expr "->" ref_expr [ block ] ;
-
-ref_expr =
-    qualified_name ;
-
-pipeline_statement =
-    logical_or "|>" pipeline_target { "|>" pipeline_target } ;
-
-timeline_locator =
-      unit_lit
-    | qualified_name ;
-
-value_ramp_statement =
-    expr "->" expr ;
-
-tempo_map_block =
-    "{"
-        { tempo_map_entry }
-    "}" ;
-
-tempo_map_entry =
-      timeline_locator ":" unit_lit
-    | timeline_locator "->" timeline_locator tempo_ramp_block ;
-
-tempo_ramp_block =
-    "{"
-        value_ramp_statement
-        [ "curve" ":" ident ]
-    "}" ;
-
-meter_map_block =
-    "{"
-        { timeline_locator ":" meter_lit }
-    "}" ;
-
-key_map_block =
-    "{"
-        { timeline_locator ":" key_literal }
-    "}" ;
-
-routing_block =
-    "{"
-        { routing_statement }
-    "}" ;
-
-automation_block =
-    "{"
-        { automation_entry }
-    "}" ;
-
-automation_entry =
-      timeline_locator ":" expr
-    | qualified_name automation_section_block ;
-
-automation_section_block =
-    "{"
-        value_ramp_statement
-        [ "curve" ":" ident ]
-    "}" ;
-```
-
-どの種類の文が有効かは、専用のブロックの意味が決める。
-
-```text
-project:
-    project fields + structure/chords/track/shared instrument/bus/automation/modulation/
-    routing/master/render/assets blocks
-
-track:
-    fields + performance/instrument/effects/section/notes/lyrics/pipeline/clip
-    + compatible EventFragment<T> expansion
-    + at most one `instrument -> Name` routing_statement (§34.4)
-
-shared instrument (`instrument Name { ... }`, §34.4):
-    one plugin block + gain/pan/same_key fields + stereo/effects blocks
-
-bus/master:
-    fields + effects/routing-compatible blocks
-
-notes:
-    §62.17 note-sequence grammar
-
-chords:
-    §62.18 chord grammar + duration/bar rules
-
-routing:
-    routing_statement only
-
-automation:
-    typed curve statements
-
-modulation:
-    modulation source statements
-
-assets:
-    assignment_statement
-
-render:
-    declared render fields
-```
-
-構文解析器の振り分けの規則:
-
-```text
-when the first identifier is:
-    notes / drums / chords / follow / tempo / meter / key / routing / automation
-
-the corresponding specialized_statement production is attempted before generic named_block_statement。
-```
-
-次のようなスカラーのフィールド:
-
-```text
-tempo: 120bpm
-meter: 4/4
-key: C.major
-```
-
-これらは通常の`field_statement`のままとする。
-
-構文として正しくても、その意味の種類を許さないブロックにある文は、コンパイルエラーとする。
-
-## 62.8 式 / パイプラインの文法
+## 62.8 式
 
 優先順位(高い順):
 
 ```text
-postfix/member/call/index
-immutable `with`
-unary
+. [ ]  項目と添字
+with
+単項の - + !
 * / %
 + -
-range `..`
-comparison
-equality
+範囲 ..
+比較 == != < <= > >=
 &&
 ||
 |>
 ```
 
-二項演算子は左結合とする。ただし、範囲の演算子は結合しない。
+二項演算子は左結合とする。範囲と比較は、続けて書けない。
 
-```ebnf
-expr =
-    pipeline_expr ;
+設定の値では、`+`などの計算を`( )`で囲む。
 
-pipeline_expr =
-    logical_or { "|>" pipeline_target } ;
-
-logical_or =
-    logical_and { "||" logical_and } ;
-
-logical_and =
-    equality { "&&" equality } ;
-
-equality =
-    comparison { ("==" | "!=") comparison } ;
-
-comparison =
-    range_expr { ("<" | "<=" | ">" | ">=") range_expr } ;
-
-range_expr =
-    additive [ ".." additive ] ;
-
-additive =
-    multiplicative { ("+" | "-") multiplicative } ;
-
-multiplicative =
-    unary { ("*" | "/" | "%") unary } ;
-
-unary =
-      ("!" | "+" | "-") unary
-    | update_expr ;
-
-update_expr =
-    postfix { "with" update_block } ;
-
-postfix =
-    primary {
-        "." ident
-      | "(" [ argument_list ] ")"
-      | "[" expr "]"
-    } ;
-
-primary =
-      note_fragment_literal
-    | drum_fragment_literal
-    | object_expr
-    | key_literal
-    | int_lit
-    | float_lit
-    | string_lit
-    | bool_lit
-    | null_lit
-    | percent_lit
-    | pitch
-    | duration
-    | unit_lit
-    | musical_fraction
-    | ident
-    | list_lit
-    | record_lit
-    | "(" expr ")"
-    | if_expr
-    | match_expr ;
-
-argument_list =
-    argument { "," argument } ;
-
-argument =
-      expr
-    | ident ":" expr ;
-
-list_lit =
-    "[" [ expr { "," expr } [","] ] "]" ;
-
-record_lit =
-    "{"
-        [ record_field { "," record_field } [","] ]
-    "}" ;
-
-record_field =
-    ident ":" expr ;
-
-note_fragment_literal =
-    "notes" note_block ;
-
-drum_fragment_literal =
-    "drums" drum_block ;
-
-object_expr =
-    qualified_name object_block ;
-
-object_block =
-    "{"
-        { field_statement }
-    "}" ;
-
-update_block =
-    "{"
-        [ update_field { [","] update_field } [","] ]
-    "}" ;
-
-update_field =
-    ident ":" expr ;
-
-if_expr =
-    "if" expr expr_block
-    [ "else" (expr_block | if_expr) ] ;
-
-match_expr =
-    "match" expr "{"
-        match_arm { match_arm }
-    "}" ;
-
-match_arm =
-    match_pattern [ "if" expr ] "=>" expr_or_block ;
-
-match_pattern =
-      "_"
-    | literal_pattern
-    | qualified_name [ ident ] ;
-
-literal_pattern =
-      int_lit
-    | float_lit
-    | string_lit
-    | bool_lit
-    | null_lit
-    | pitch ;
-
-expr_or_block =
-      expr
-    | expr_block ;
+```soraoto
+let base = -3db
+track Lead { sound: SuperSynth.mono_lead  gain: ($base + 2db) }
 ```
 
-Streamのパイプラインの対象:
-
-```ebnf
-pipeline_target =
-      stream_operator
-    | postfix ;
-
-stream_operator =
-      "map" closure2
-    | "filter" closure2
-    | "flat_map" closure2
-    | "enumerate"
-    | "take" "(" expr ")"
-    | "drop" "(" expr ")"
-    | "merge" "(" expr ")"
-    | "shift" "(" expr ")"
-    | "window" "(" named_args ")"
-    | "group_by_time" "(" ")"
-    | "fold" "(" expr ")" closure3
-    | "scan" "(" expr ")" closure3
-    | "sort_within_time" closure1 ;
-
-closure1 =
-    "|" ident "|" expr_or_block ;
-
-closure2 =
-    "|" ident "," ident "|" expr_or_block ;
-
-closure3 =
-    "|" ident "," ident "," ident "|" expr_or_block ;
-
-named_args =
-    named_arg { "," named_arg } [","] ;
-
-named_arg =
-    ident ":" expr ;
-```
-
-Streamの演算子の型と意味は§19.3が定める。
+`PATH`は、`名前.名前`の全体を1つの名前として解決する。`$名前`の後の`.名前`は項目を表す。
 
 範囲:
 
@@ -3702,7 +2892,7 @@ a..b
 
 使うAPIが両端を含むと明示しない限り、半開の`Range<T>` `[a,b)`とする。音高のボイシングの範囲のAPIは、両端を含むと明示している。
 
-比較と等価には、互換性のある型の被演算子が必要である。
+比較と等価には、互換性のある型の値が必要である。
 
 論理演算子:
 
@@ -3733,9 +2923,11 @@ IEEE-754 binary64
 round-to-nearest ties-to-even
 ```
 
+Streamの演算子の型と意味は§19.3が定める。
+
 ## 62.8.1 ソースの識別
 
-Compiler internal `source-id` / source node identity は同一 source tree で implementation 間一致しなければならない。
+コンパイラが作るIDは、同じソースから、どの実装でも同じ値にならなければならない(MUST)。文字の位置には依存しない。
 
 モジュールの識別:
 
@@ -3761,51 +2953,34 @@ payload =
     Deterministic-CBOR([
         "soraoto-source-node-v1",
         module_uri,
-        syntactic_kind,
-        start_utf8_byte_offset,
-        end_utf8_byte_offset
+        path
     ])
 
 source_id =
     SHA-256(payload)[0..16]
 ```
 
-offset は BOM除去後の UTF-8 source bytes に対する half-open byte range。
-
-synthetic compiler node は親 source_id + deterministic child ordinal から同様に domain-separated SHA-256 で生成する。
-
-### ExpansionPath
-
-compile-time expansion の位置:
+`path`は、最上位からその要素までの名前を並べたリストである。
 
 ```text
-ExpansionPath = List<UInt32>
+名前のある要素:
+    種類, 名前
+同じ所に並ぶ、名前を書かない要素(エフェクト、duck、modulateなど):
+    種類, 書かれた音源・エフェクト・対象の名前, 同じ名前の中での0からの番号
 ```
-
-各要素は外側から内側への 0-based expansion ordinal。
 
 例:
 
 ```text
-pattern repeat iteration
-macro flat_map emission branch
-nested generated section
+track Leadの1つ目のCompressor:
+    ["track", "Lead", "effects", "Compressor", 0]
+section VerseのLeadのパート:
+    ["section", "Verse", "part", "Lead"]
 ```
 
-### Macroの呼び出しID
+コンパイラが作るノードは、親の`source_id`と、決定的な子の番号から、用途ごとの名前を先頭に付けたSHA-256で同様に作る。
 
-```text
-payload =
-    Deterministic-CBOR([
-        "soraoto-macro-invocation-v1",
-        call_source_id_bytes,
-        fully_qualified_macro_name,
-        expansion_path
-    ])
-
-macro_invocation_id =
-    SHA-256(payload)[0..16]
-```
+音符などのイベントのIDは§19.1とする。名前を変えると、その要素と、その中の要素のIDが変わる。
 
 ### Componentの呼び出しID
 
@@ -3815,9 +2990,9 @@ macro_invocation_id =
 payload =
     Deterministic-CBOR([
         "soraoto-component-invocation-v1",
-        call_source_id_bytes,
+        source_id,
         fully_qualified_component_name,
-        expansion_path
+        occurrence
     ])
 
 invocation_id =
@@ -3825,6 +3000,8 @@ invocation_id =
         SHA-256(payload)[0..16]
     )
 ```
+
+`occurrence`は、区間の中の呼び出しでは§19.1と同じ演奏の番号、それ以外では0とする。
 
 入れ子の`InstantiateComponent`:
 
@@ -3842,181 +3019,88 @@ invocation_id =
     )
 ```
 
-同一 parent invocation 内で nested component `local_id` は unique 必須。
+同じ親の呼び出しの中で、入れ子のComponentの`local_id`は重複してはならない。
 
 ## 62.9 Scope
 
-scopeの入れ子:
-
 ```text
 module
-  project
-    section/track/bus/etc.
-      local block
-        closure
+  section
+    let of the section
+  macro / 計算するlet
+    parameters, local let
+      parameters of a block
 ```
 
-同じscopeでのシンボルの重複:
+`let`は、変更できない束縛であり、再代入はできない。コンパイル時に評価する。
+
+- 最上位の`let`は、モジュール全体で使える。区間の`let`は、その区間の中だけで使える。
+- 内側の`let`と引数は、外側の`let`を隠してよい。
+- 同じscopeで名前が重複するとコンパイルエラーとする。
+- 書いた順序に関係なく参照できる。ただし、Macroとブロックの中の`let`は、書いた行より後でだけ使える。
+
+## 62.10 名前空間
+
+次の2つを分ける。
 
 ```text
-compile error
+`$`付きで参照する名前:
+    let、引数、ブロックの変数
+
+`$`なしで参照する名前:
+    track、instrument、bus、group、section、macro、
+    音源、エフェクト、標準Macro、組み込みの関数と語
 ```
 
-`let`は、soraotoDSLで唯一の、変更できない束縛の形である。
-
-```text
-let NAME = expr
-```
-
-モジュールのscopeと、コンパイル時の処理ができるブロックで有効である。
-
-意味:
-
-```text
-immutable:
-    rebinding/assignment to the same binding is forbidden
-
-evaluation:
-    compile-time
-
-shadowing:
-    inner local `let` may shadow an outer `let`
-
-runtime mutation:
-    not represented by `let`
-```
-
-Draft v0.5に、別の`const`キーワードはない。
-
-`let`は次の場所で有効である。
-
-```text
-fn/macro expression blocks
-notes blocks
-drums blocks
-```
-
-`notes` / `drums`の中の`let`はコンパイル時だけのもので、次を束縛できる。
-
-```text
-scalar/value
-Pitch/PitchClass
-EventFragment<T>
-Pattern invocation result
-```
-
-有効な期間は、それを囲む音楽のブロックの終わりまでである。
-
-以下は shadow 禁止:
-
-```text
-imported component
-imported plugin
-track
-bus
-harmony/chords
-project/module binding
-type
-```
-
-Qualified reference は lexical scope より優先。
-
-## 62.10 Namespace
-
-型と値の名前空間を分ける。
-
-```text
-Type namespace:
-    struct
-    enum
-    built-in type
-
-Value namespace:
-    let
-    fn
-    pattern
-    macro
-    track
-    instrument
-    bus
-    chords
-    component symbol
-    plugin symbol
-```
-
-same namespace 同一 scope の duplicate は error。
+`$`なしの名前の中では、`track`、`instrument`、`bus`、`group`の名前は互いに重複してはならない。`section`どうし、`macro`どうしも同じとする。標準Macroと組み込みの関数の名前は、`macro`に使えない。
 
 ## 62.11 名前解決の順序
 
-修飾のない値:
+`$名前`:
 
 ```text
-1. innermost local
-2. enclosing block local
-3. project declaration
-4. module declaration
-5. explicit import
-6. standard prelude
+1. innermost block / parameter
+2. section
+3. module
+4. imported module
 ```
 
-ambiguous import は error。
+複数のimportしたモジュールに同じ名前があり、このモジュールに定義がないときは、参照した所でコンパイルエラーとする。
 
-wildcard import はない。
+`$`なしの名前は、書かれた場所が期待する種類の中から探す。
 
-`()`を付けずに参照した`pattern`のシンボルは、コンパイル時の`PatternFn`の値へ解決する。`()`を付けると呼び出す。
+| 場所 | 期待する種類 |
+|---|---|
+| パートの名前、`名前.項目` | `track`、`instrument`、`bus`、`group` |
+| `send` | `bus` |
+| `duck` | `track`、`track.レーン` |
+| `sound:` | 音源、`instrument` |
+| `effects` | エフェクト |
+| `arrangement`、派生元 | `section` |
+| `\|>`の後ろ | 標準Macro、`macro`、Streamの演算子 |
+| 列挙値を期待する設定と引数 | その列挙値の名前 |
 
-```text
-let P = Beat   // alias
-P()              // invocation
-```
+見つからないときはコンパイルエラーとし、同じ種類の中の近い名前を示す。
 
-## 62.11.1 断片の式の型付け
+## 62.11.1 断片の型付け
 
 コンパイル時の断片の型:
 
 ```text
-EventFragment<T>
-NotesFragment
-DrumFragment
-PerformanceFragment<T>
-```
-
-演算子:
-
-```text
-EventFragment<T> * Int
-    -> EventFragment<T>
-
-pattern symbol:
-    PatternFn<Args, EventFragment<T>>
-
-let/let alias of pattern symbol:
-    same PatternFn type/signature
-```
-
-繰り返しには、コンパイル時の`Int >= 0`が必要である。
-
-Track、Section、Patternの構造の水準では、裸の`EventFragment<T>`の式は、現在の出力先の時間軸のカーソルへの差し込みと展開を意味する。
-
-`notes {}` / `drums {}`の中では、次の明示のキーワードが必要である。
-
-```text
-use <fragment-expression> [* N]
-```
-
-これにより、通常のPitchや値の式との曖昧さを避ける。
-
-裸の通常のスカラーの式は、有効な`fragment_statement`では**ない**。したがって:
-
-```text
-track X {
-    123
+EventFragment<T> {
+    events: Stream<T>
+    duration: MusicalDuration
 }
+
+NotesFragment         = EventFragment<NoteEvent>
+DrumFragment          = EventFragment<DrumPerformance>
+ChordFragment         = EventFragment<ChordEvent>
+PerformanceFragment<T> = EventFragment<T>
 ```
 
-これは、何もしない文ではなく、型エラーとする。
+断片はコンパイル中だけに存在し、実行時のPlugin ABIを越えられず、Project IRにも保存できない。
 
-`notes`の中のPitch変数は、音符イベントの期待する型付けで別に扱う。
+使える場所は§16.3が定める。互換性のない場所での参照は、コンパイルエラーとする。
 
 ## 62.12 型変換
 
@@ -4101,6 +3185,31 @@ SORAOTO-<CATEGORY>-<4 digit number>
 ```
 
 Compiler は同一 source に対して diagnostic ordering も deterministic にする。
+
+### 誤りの扱い
+
+| 重さ | 対象 |
+|---|---|
+| エラー | 文法の誤り。未知の名前、音、コード、プリセット。小節の超過。書いた音符の区間からのはみ出し。参照の誤り。各節がコンパイルエラーと定めるもの |
+| 警告 | 小節と区間の不足(§7、§32.2)。使っていない`let`と`section`。`pickup`の重なり(§10.3) |
+
+- 診断は、モジュール、行、列、範囲を示す。
+- 名前の誤りでは、近い名前の候補を示す。
+- 誤った音符を飛ばして、後ろを詰めてはならない(MUST NOT)。
+- 誤りは、それを含む最も内側の小節、設定、ブロックに閉じ込める。構文解析器は、次の`|`か、対応する`}`から読み取りを続ける。
+
+エラーのある曲も、編集中の再生のために、誤りのない部分をコンパイルしてよい(MAY)。そのとき:
+
+```text
+誤りのある小節:
+    小節の長さの休符
+誤りのある設定:
+    書かれていないものとして扱う
+誤りのあるパート、区間:
+    無音。長さは保つ
+```
+
+書き出し(§52)は、エラーのある曲を拒否する。
 
 ## 62.16 音楽の時間の表現
 
@@ -4245,338 +3354,77 @@ Tempo ramp では tempo curve の integral を使用し、boundary error:
 
 を満たす。
 
-## 62.17 音符列の文法
+## 62.17 音楽の列の意味
 
-`notes { ... }` 内は expression grammar ではなく musical-event grammar。
+| 文法の規則 | 意味 |
+|---|---|
+| `pattern` | §5〜11、§14、§16、ドラムは§40 |
+| `chords` | §12 |
+| `curve` | §47 |
+| `lyrics` | §39.8 |
+| `free` | §10.6 |
+| `audio` | §64 |
 
-```ebnf
-note_body =
-    { note_item } ;
+`@`、`!`、`:N`、`|`、`%`、`~`、`( ... )*N`の意味は、コードと曲線の列でも同じとする。
 
-note_item =
-      note_let
-    | duration_default
-    | velocity_default
-    | fragment_expand
-    | grouped_note_repeat
-    | note_event
-    | chord_event
-    | retrigger
-    | rest
-    | sustain
-    | performance_control
-    | bar_commit
-    | voice_block
-    | tuplet_block
-    | articulation_block
-    | section_block ;
+## 62.18 コードと調の記号
 
-note_let =
-    "let" ident "=" expr ;
-
-fragment_expand =
-    "use" postfix [ "*" int_lit ] ;
-
-grouped_note_repeat =
-    "(" note_body ")" "*" int_lit ;
-
-performance_control =
-    "control" qualified_name ":" expr ;
-
-duration_default =
-    duration ":" ;
-
-velocity_default =
-    "!" number ":" ;
-
-event_prefix =
-    [duration] ["!" number] ;
-
-note_event =
-    event_prefix pitch_or_relative [attribute_block] ;
-
-pitch_or_relative =
-      relative_pitch
-    | postfix ;
-
-relative_pitch =
-      "+" [ int_lit ]
-    | "-" [ int_lit ] ;
-
-chord_event =
-    event_prefix "[" pitch { relative_pitch } "]" [attribute_block] ;
-
-retrigger =
-    event_prefix "." ;
-
-rest =
-    event_prefix "_" ;
-
-sustain =
-    event_prefix "~" ;
-
-bar_commit =
-    "," ;
-
-voice_block =
-    "voice" ident note_block ;
-
-tuplet_block =
-    "tuplet" int_lit ":" int_lit note_block ;
-
-articulation_block =
-    "articulation" ident note_block ;
-
-section_block =
-    qualified_name note_block ;
-
-note_block =
-    "{" note_body "}" ;
-
-attribute_block =
-    "{"
-        { field_statement }
-    "}" ;
-```
-
-音符の音高の式として使う`postfix`は、`Pitch`か`PitchClass`として型検査を通らなければならない。`PitchClass`の持ち上げの規則は§14が定める。
-
-### 62.17.1 ドラムパターンの文法
-
-```ebnf
-drum_block =
-    "{"
-        { drum_item }
-    "}" ;
-
-drum_item =
-      drum_let
-    | duration_default
-    | drum_lane
-    | drum_fragment_expand
-    | drum_section
-    | drum_humanize ;
-
-drum_let =
-    "let" ident "=" expr ;
-
-drum_lane =
-    ident drum_lane_source [ "*" int_lit ] ;
-
-drum_lane_source =
-      string_lit
-    | ident ;
-
-drum_fragment_expand =
-    "use" postfix [ "*" int_lit ] ;
-
-drum_section =
-    qualified_name drum_block ;
-
-drum_humanize =
-    "humanize" object_block ;
-```
-
-`drum_lane_source`の識別子は、コンパイル時の`String`として型検査を通らなければならない。
-
-`drum_fragment_expand`は、`DrumFragment`として型検査を通らなければならない。`String`の式はDrumFragmentではなく、レーンの識別子の後でだけ有効である。
-
-ドラムの文字列と繰り返しの意味は§40とする。
-
-### 62.17.2 歌詞の文法
-
-```ebnf
-lyrics_block =
-    "{"
-        { lyrics_item }
-    "}" ;
-
-lyrics_item =
-      lyrics_field
-    | lyrics_line
-    | lyrics_section ;
-
-lyrics_field =
-      "language" ":" string_lit
-    | "voice" ":" (ident | string_lit)
-    | "alignment" ":" ("exact" | "prefix")
-    | "phoneme_alphabet" ":" string_lit ;
-
-lyrics_line =
-    string_lit ;
-
-lyrics_section =
-    qualified_name lyrics_block ;
-```
-
-`lyrics`の文字列の内容は、通常のStringのエスケープを復号した後、§39.8が定める小さな言語で解析する。
-
-相対音高:
+コード記号は、§62.7の終端`CHORD`の全体を、次の順の部分に分けて読む。
 
 ```text
-+N  +N semitone
--N  -N semitone
-+   +1 semitone
--   -1 semitone
-```
-
-長さとベロシティの前置の、正規の順序:
-
-```text
-@duration !velocity event
-```
-
-Parser は互換入力として逆順を受理してはならない。
-
-`pickup {}` は `notes` container を包む timeline construct で、note event tokenではない。
-
-## 62.18 Chord / Keyの文法
-
-コードの時間軸の構文解析:
-
-```ebnf
-chord_timeline_block =
-    "{"
-        { chord_timeline_item }
-    "}" ;
-
-chord_timeline_item =
-      duration_default
-    | chord_timeline_event
-    | bar_commit
-    | chord_section ;
-
-chord_timeline_event =
-    [ duration ] chord_symbol ;
-
-chord_section =
-    qualified_name chord_timeline_block ;
-```
-
-Chord / Keyのトークン:
-
-```ebnf
-chord_symbol =
-    chord_root [ chord_body ] [ slash_bass ] ;
-
-chord_root =
-    note_letter [ chord_accidental ] ;
-
-note_letter =
-    "A" | "B" | "C" | "D" | "E" | "F" | "G" ;
-
-chord_accidental =
-    "#" | "b" ;
-
-slash_bass =
-    "/" chord_root ;
-
-chord_body =
-    [ quality ] [ extension ] { chord_modifier } ;
-
-quality =
-    "m"
-  | "min"
-  | "maj"
-  | "dim"
-  | "aug"
-  | "sus2"
-  | "sus4" ;
-
-extension =
-    "6"
-  | "7"
-  | "9"
-  | "11"
-  | "13"
-  | "maj7"
-  | "maj9"
-  | "maj11"
-  | "maj13" ;
-
-chord_modifier =
-    "add" ("2"|"4"|"6"|"9"|"11"|"13")
-  | ("b"|"#") ("5"|"9"|"11"|"13") ;
-```
-
-特別な正規の別名:
-
-```text
-m7b5
-```
-
-は:
-
-```text
-minor + 7 + b5
-```
-
-`Cmaj7` は quality `maj` + extension `7` ではなく longest-token rule により extension `maj7` と parse。
-
+絶対のコード:
+    根音  [種類]  [テンション]  [sus]  { 修飾 }  [ "/" ベース音 ]
 ローマ数字:
-
-```ebnf
-roman =
-    [ chord_accidental ]
-    roman_degree
-    [ chord_body ]
-    [ "/" roman_target ] ;
-
-roman_degree =
-      "I" | "II" | "III" | "IV" | "V" | "VI" | "VII"
-    | "i" | "ii" | "iii" | "iv" | "v" | "vi" | "vii" ;
-
-roman_target =
-    [ chord_accidental ] roman_degree ;
-```
-
+    [変化記号]  数字  [種類]  [テンション]  [sus]  { 修飾 }  [ "/" 対象の数字 ]
 ナッシュビル:
-
-```ebnf
-nashville =
-    [ chord_accidental ] ("1"|"2"|"3"|"4"|"5"|"6"|"7") [ chord_body ] ;
-
-key_literal =
-    note_letter [ chord_accidental ] "." scale_name ;
-
-scale_name =
-      "major"
-    | "minor"
-    | "natural_minor"
-    | "harmonic_minor"
-    | "melodic_minor"
-    | "dorian"
-    | "phrygian"
-    | "lydian"
-    | "mixolydian"
-    | "locrian"
-    | "major_pentatonic"
-    | "minor_pentatonic"
-    | "chromatic" ;
+    [変化記号]  1から7  [種類]  [テンション]  [sus]  { 修飾 }
 ```
 
-Roman/Nashville は active Key Context が必須。
-Key 未定義では compile error。
+| 部分 | 綴り |
+|---|---|
+| 根音、ベース音 | `A`〜`G`と、任意の`#`か`b` |
+| 種類 | `m`、`min`、`maj`、`dim`、`aug` |
+| テンション | `6`、`6/9`、`7`、`9`、`11`、`13`、`maj7`、`maj9`、`maj11`、`maj13` |
+| sus | `sus2`、`sus4` |
+| 修飾 | `add`と`2`、`4`、`6`、`9`、`11`、`13`のどれか。`b`か`#`と`5`、`9`、`11`、`13`のどれか |
 
-## 62.19 入口のモジュール
+- 各部分は、最も長く一致する綴りを選ぶ。`Cmaj7`は、種類`maj`と`7`ではなく、テンション`maj7`と読む。`Bb5`の根音は`Bb`であり、残りの`5`が読めないのでコンパイルエラーとする。
+- `M7`、`M9`、`M11`、`M13`は、`maj7`などの別の綴りである。`CmM7`は、種類`m`とテンション`maj7`と読む。
+- `N.C.`はコードのない範囲を表し、`Chord`を作らない。
+- ナッシュビルの数字の直後の数字は、テンションである。`17`は1度のセブンスコードと読む。
 
-入口のモジュール:
+調は`音名.音階`と書く。音階:
 
 ```text
-exactly one project declaration
+major
+minor
+natural_minor
+harmonic_minor
+melodic_minor
+dorian
+phrygian
+lydian
+mixolydian
+locrian
+major_pentatonic
+minor_pentatonic
+chromatic
 ```
 
-importした`.soraoto`モジュール:
+ローマ数字とナッシュビルには、有効なKey Contextが必要である。調がなければコンパイルエラーとする。
 
-```text
-project declaration prohibited
+## 62.19 モジュール
+
+```soraoto
+import "patterns/bass.soraoto"
+import plugin MySynth from "./plugins/my-synth.wasm"
 ```
 
-モジュールの循環import:
-
-```text
-compile error
-```
+- コンパイルを始めるファイルを、入口のモジュールとする。
+- 入口以外のモジュールには、`let`、`macro`、`import`だけを書ける。ほかがあればコンパイルエラーとする。
+- importしたモジュールの最上位の`let`と`macro`を、名前のまま使える。importしたモジュールがさらにimportしたものは使えない。
+- モジュールの循環importはコンパイルエラーとする。
+- `import plugin`は外部のPluginだけに使う。内蔵の音源とエフェクトはimportしない。
 
 ## 62.20 標準の曲線関数
 
@@ -4653,7 +3501,7 @@ t:
 
 Automation `curve` は上記関数を interval-local t に適用する。
 
-custom curve は `fn(Norm)->Norm` で、pure / deterministic / finite でなければならない。
+自作の曲線は、引数と戻り値が`Norm`の`let`で、pure / deterministic / finite でなければならない。
 
 ## 62.21 コードの解決の意味
 
@@ -4746,6 +3594,26 @@ maj11:
 maj13:
     apply maj11
     add degree 13 alt 0
+```
+
+`6/9`は、次のとおりとする。
+
+```text
+6/9:
+    add degree 6 alt 0
+    add degree 9 alt 0
+```
+
+テンションの後の`sus2`と`sus4`は、次のとおりとする。種類と両方は書けない。
+
+```text
+sus2:
+    remove degree 3
+    add degree 2 alt 0
+
+sus4:
+    remove degree 3
+    add degree 4 alt 0
 ```
 
 したがって:

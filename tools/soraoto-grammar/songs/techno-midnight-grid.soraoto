@@ -1,0 +1,511 @@
+title: "Midnight Grid"
+tempo: 132
+meter: 4/4
+key: F.minor
+
+track Lead {
+  sound: SuperSynth.soft_lead
+  gain: 2.1db
+  effects {
+    ChannelStrip { hpf_freq: 180hz  mid_freq: 2.6khz  mid_gain: 2db  comp_threshold: -22db  comp_ratio: 3 }
+  }
+  duck { Kick: -3db { attack: 3ms  release: 191ms } }
+  send { Room: -9db  Echo: -11db }
+}
+
+track Arp {
+  sound: SuperSynth.arp_sparkle
+  gain: -3.4db  pan: -0.2
+  effects {
+    ChannelStrip { hpf_freq: 200hz  width: 1.4 }
+  }
+  duck { Kick: -5db { attack: 3ms  release: 191ms } }
+  send { Room: -12db  Echo: -12db }
+}
+
+track Chords {
+  sound: SuperSynth.analog_pad
+  gain: 1.1db
+  effects {
+    ChannelStrip { hpf_freq: 160hz  width: 1.6 }
+  }
+  duck { Kick: -8db { attack: 3ms  release: 191ms } }
+  send { Room: -10db }
+}
+
+track Stabs {
+  sound: SuperSynth.chord_stab
+  gain: -2.7db  pan: 0.3
+  effects {
+    ChannelStrip { hpf_freq: 300hz }
+  }
+  duck { Kick: -4db { attack: 3ms  release: 191ms } }
+  send { Room: -11db  Echo: -12db }
+}
+
+track Bass {
+  sound: SuperSynth.synth_bass
+  gain: 4.6db
+  effects {
+    ChannelStrip { hpf_freq: 34hz  comp_threshold: -24db  comp_ratio: 4 }
+  }
+  duck { Kick: -6db { attack: 3ms  release: 191ms } }
+}
+
+track Riser {
+  sound: SuperSynth.noise_riser
+  gain: 3.9db
+  effects {
+    ChannelStrip { hpf_freq: 300hz  width: 1.6 }
+  }
+  send { Room: -12db }
+}
+
+track Kick {
+  sound: DrumMachine.edm
+  gain: 9.9db
+  humanize { timing: 1ms  velocity: 0.03 }
+  effects {
+    ChannelStrip { hpf_freq: 30hz  low_freq: 65hz  low_gain: 2db  mid_freq: 380hz  mid_gain: -3db }
+  }
+}
+
+track Drums {
+  sound: DrumMachine.edm
+  gain: 4.7db
+  humanize { timing: 2ms  velocity: 0.05 }
+  effects {
+    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms }
+  }
+  send { Room: -17db }
+}
+
+bus Echo {
+  effects {
+    StereoDelay {
+      time: 1/8d
+      feedback: 0.4
+      mix: 1.0
+      mode: ping_pong
+      feedback_filter {
+        high_pass: 350hz
+        low_pass: 5khz
+      }
+    }
+  }
+}
+
+bus Room {
+  effects {
+    Reverb.hall {
+      mix: 1.0
+      decay: 3.0s
+      predelay: 30ms
+    }
+  }
+}
+
+master {
+  effects {
+    Compressor {
+      threshold: -16db
+      ratio: 2
+      attack: 25ms
+      release: 140ms
+      detector: rms
+    }
+    Limiter {
+      ceiling: -1db
+      input_gain: 4.5db
+      release: 90ms
+    }
+  }
+}
+
+section Intro 8 {
+  chords {
+    Fm | Fm | C#maj7 | C#maj7 |
+    G# | G# | D# | D# |
+  }
+  Arp {
+    @16 !mp
+    c4 g# f5 g# c f g#4 c f f5 c g# g#4 f5 c4 g#5 | % |
+    c#4 g# c#5 f c c# g#4 g#5 f4 c#5 c f g#4 c#5 g# f | % |
+    d#4 c5 g# c6 d#5 g# c d#4 g# g#5 d# c6 c5 g# d#4 c6 | % |
+    d#4 a# g5 a# d# g a#4 d# g g5 d# a# a#4 g5 d#4 a#5 | % |
+  }
+  Kick {
+    @16
+    Kick:       x...x...x...x... | %*6 | x...x...x....... |
+  }
+  Drums {
+    @16
+    Snare:      _ | %*6 | ............xxxx |
+    Hat:        _ | %*3 | ..x...x...x...x. | %*2 | _ |
+  }
+  Lead.sound.filter_cutoff { 1737hz -> 2329hz }
+  Arp.sound.filter_cutoff { 881hz -> 1397hz }
+  Chords.sound.filter_cutoff { 619hz -> 947hz }
+  Chords.width { 0.99 -> 1.17 }
+  Lead.send.Echo { -8.5db -> -9.5db }
+  Lead.send.Room { -6.5db -> -7.5db }
+  Drums.effects.ChannelStrip.high_gain { -0.6db -> 0.2db }
+}
+
+section A 16 {
+  chords {
+    Fm | Fm | C#maj7 | C#maj7 |
+    G# | G# | D# | D# |
+    Fm | Fm | C#maj7 | C#maj7 |
+    G# | G# | D# | D# |
+  }
+  Arp {
+    @16 !mf
+    c4 g# f5 g# c f g#4 c f f5 c g# g#4 f5 c4 g#5 | % |
+    c#4 g# c#5 f c c# g#4 g#5 f4 c#5 c f g#4 c#5 g# f | % |
+    d#4 c5 g# c6 d#5 g# c d#4 g# g#5 d# c6 c5 g# d#4 c6 | % |
+    d#4 a# g5 a# d# g a#4 d# g g5 d# a# a#4 g5 d#4 a#5 | % |
+    f4 c5 g# c6 f5 g# c f4 g# g#5 f c6 c5 g# f4 c6 | % |
+    c#4 g# c#5 f c c# g#4 g#5 f4 c#5 c f g#4 c#5 g# f | % |
+    d#4 c5 g# c6 d#5 g# c d#4 g# g#5 d# c6 c5 g# d#4 c6 | % |
+    d#4 a# g5 a# d# g a#4 d# g g5 d# a# a#4 g5 d#4 a#5 | % |
+  }
+  Chords {
+    @1 !mf
+    (
+      [g#3 c4 f] |
+      [g#3 c4 f] |
+      [g#3 c4 c# f] |
+      [g#3 c4 c# f] |
+      [g#3 c4 d#] |
+      [g#3 c4 d#] |
+      [g3 a# d#4] |
+      [g3 a# d#4] |
+    )*2
+  }
+  Bass {
+    @16 !f
+    (
+      _ f1*3 _ f*3 _ f*3 _ f*3 |
+      _ f1*3 _ f*3 _ f*3 _ f f2 f1 |
+      _ c#2*3 _ c#*3 _ c#*3 _ c#*3 |
+      _ c#2*3 _ c#*3 _ c#*3 _ c# c#3 c#2 |
+      _ g#1*3 _ g#*3 _ g#*3 _ g#*3 |
+      _ g#1*3 _ g#*3 _ g#*3 _ g# g#2 g#1 |
+      _ d#2*3 _ d#*3 _ d#*3 _ d#*3 |
+      _ d#2*3 _ d#*3 _ d#*3 _ d# d#3 d#2 |
+    )*2
+  }
+  Kick {
+    @16
+    Kick:       x...x...x...x... | %*14 | x...x...x....... |
+  }
+  Drums {
+    @16
+    Clap:       ....x.......x... | %*7 | ....X.......X... | %*6 | ....X.....x.x.xx |
+    Shaker:     _ | %*7 | xgxgxgxgxgxgxgxg | %*6 | _ |
+    Crash:      X............... | _ | %*14 |
+    OpenHat:    _ | %*7 | ..x...x...x...x. | %*6 | _ |
+    Hat:        ..x...x...x...x. | %*7 | _ | %*7 |
+  }
+  Lead.sound.filter_cutoff { 2329hz -> 2506hz }
+  Arp.sound.filter_cutoff { 1397hz -> 1567hz }
+  Chords.sound.filter_cutoff { 947hz -> 1053hz }
+  Chords.width { 1.17 -> 1.22 }
+  Lead.send.Echo { -9.5db -> -9.75db }
+  Lead.send.Room { -7.5db -> -7.75db }
+  Drums.effects.ChannelStrip.high_gain { 0.2db -> 0.4db }
+}
+
+section B 16 {
+  chords {
+    Fm | Fm | C#maj7 | C#maj7 |
+    G# | G# | D# | D# |
+    Fm | Fm | C#maj7 | C#maj7 |
+    G# | G# | D# | D# |
+  }
+  Lead {
+    @8 !mf
+    f4:8 |
+    g#4:4 g:4 |
+    f4:8 |
+    c5:4 g#4:4 |
+    d#4:8 |
+    c5:4 a#4:4 |
+    g4:8 |
+    a#4:4 g:4 |
+    c5:3 f:3 g:2 |
+    g#5:3 g:3 f:2 |
+    f5:3 g#:3 c#6:2 |
+    c6:3 g#5:3 f:2 |
+    d#5:3 g#:3 a#:2 |
+    c6:3 a#5:3 g#:2 |
+    g5:3 a#:3 d#6:2 |
+    d#6:3 a#5:3 g:2 |
+  }
+  Arp {
+    @16 !mf
+    (
+      g#4 f5 c6 f g#5 c6 f5 g#4 c5 c6 g#5 f6 f5 c6 g#4 f6 |
+      g#4 f5 c6 f g#5 c6 f5 g#4 c5 c6 g#5 f6 f5 c6 g#4 f6 |
+      g#4 c#5 g# c6 f5 g# c# c#6 c5 g# f c6 c#5 g# c#6 c |
+      g#4 c#5 g# c6 f5 g# c# c#6 c5 g# f c6 c#5 g# c#6 c |
+      g#4 d#5 c6 d# g#5 c6 d#5 g#4 c5 c6 g#5 d#6 d#5 c6 g#4 d#6 |
+      g#4 d#5 c6 d# g#5 c6 d#5 g#4 c5 c6 g#5 d#6 d#5 c6 g#4 d#6 |
+      g4 d#5 a# d#6 g5 a# d# g4 a# a#5 g d#6 d#5 a# g4 d#6 |
+      g4 d#5 a# d#6 g5 a# d# g4 a# a#5 g d#6 d#5 a# g4 d#6 |
+    )*2
+  }
+  Chords = A.Chords
+  Bass {
+    @16 !mf
+    _ | %*7 |
+    _ f1 _ f _ f _ f _ f _ f _ f _ f | % |
+    _ c#2 _ c# _ c# _ c# _ c# _ c# _ c# _ c# | % |
+    _ g#1 _ g# _ g# _ g# _ g# _ g# _ g# _ g# | % |
+    _ d#2 _ d# _ d# _ d# _ d# _ d# _ d# _ d# | % |
+  }
+  Riser {
+    @4 !mf
+    _ | %*11 |
+    a#3:4 |
+    ~ | % |
+    ~:3 _ |
+  }
+  Kick {
+    @16
+    Kick:       _ | %*7 | x...x...x...x... | %*6 | _ |
+  }
+  Drums {
+    @16
+    Rim:        ...x......x..x.. | %*7 | _ | %*7 |
+    Shaker:     x.g.x.g.x.g.x.g. | %*7 | _ | %*7 |
+    Crash:      X............... | _ | %*14 |
+    Snare:      _ | %*7 | x...x...x...x... | %*3 | x.x.x.x.x.x.x.x. | %*2 | x.x.x.x.xxxxXXXX |
+  }
+  Lead.sound.filter_cutoff { 2506hz -> 4848hz }
+  Arp.sound.filter_cutoff { 1567hz -> 4417hz }
+  Chords.sound.filter_cutoff { 1053hz -> 2744hz }
+  Chords.width { 1.22 -> 1.62 }
+  Lead.send.Echo { -9.75db -> -12.0db }
+  Lead.send.Room { -7.75db -> -10.0db }
+  Drums.effects.ChannelStrip.high_gain { 0.4db -> 2.2db }
+}
+
+section Hook 16 {
+  chords {
+    Fm | Fm | C#maj7 | C#maj7 |
+    G# | G# | D# | D# |
+    Fm | Fm | C#maj7 | C#maj7 |
+    G# | G# | D# | D# |
+  }
+  Lead {
+    @8 !f
+    c5:3 f:3 g:2 |
+    g#5:3 g:3 f:2 |
+    f5:3 g#:3 c#6:2 |
+    c6:3 g#5:3 f:2 |
+    d#5:3 g#:3 a#:2 |
+    c6:3 a#5:3 g#:2 |
+    g5:3 a#:3 d#6:2 |
+    d#6:3 a#5:3 g:2 |
+    c5:3 f:3 c6:2 |
+    g#5:3 g:3 f:2 |
+    f5:3 g#:3 f6:2 |
+    d#6:3 c:3 g#5:2 |
+    c6:3 d#:3 c:2 |
+    a#5:3 g#:3 d#:2 |
+    g5:3 a#:3 g:2 |
+    f5:3 d#:3 a#4:2 |
+  }
+  Arp {
+    @16 !f
+    (
+      g#4 f5 c6 f g#5 c6 f5 g#4 c5 c6 g#5 f6 f5 c6 g#4 f6 |
+      g#4 f5 c6 f g#5 c6 f5 g#4 c5 c6 g#5 f6 f5 c6 g#4 f6 |
+      g#4 c#5 g# c6 f5 g# c# c#6 c5 g# f c6 c#5 g# c#6 c |
+      g#4 c#5 g# c6 f5 g# c# c#6 c5 g# f c6 c#5 g# c#6 c |
+      g#4 d#5 c6 d# g#5 c6 d#5 g#4 c5 c6 g#5 d#6 d#5 c6 g#4 d#6 |
+      g#4 d#5 c6 d# g#5 c6 d#5 g#4 c5 c6 g#5 d#6 d#5 c6 g#4 d#6 |
+      g4 d#5 a# d#6 g5 a# d# g4 a# a#5 g d#6 d#5 a# g4 d#6 |
+      g4 d#5 a# d#6 g5 a# d# g4 a# a#5 g d#6 d#5 a# g4 d#6 |
+    )*2
+  }
+  Chords = A.Chords
+  Stabs {
+    @16 !mf
+    (
+      _:3 [f4 g# c5] _:2 [f4 g# c5] _:4 [f4 g# c5] _:2 [f4 g# c5] _ |
+      _:3 [f4 g# c5] _:2 [f4 g# c5] _:3 [f4 g# c5] _ [f4 g# c5] _:3 |
+      _:3 [c#4 f g# c5] _:2 [c#4 f g# c5] _:4 [c#4 f g# c5] _:2 [c#4 f g# c5] _ |
+      _:3 [c#4 f g# c5] _:2 [c#4 f g# c5] _:3 [c#4 f g# c5] _ [c#4 f g# c5] _:3 |
+      _:3 [d#4 g# c5] _:2 [d#4 g# c5] _:4 [d#4 g# c5] _:2 [d#4 g# c5] _ |
+      _:3 [d#4 g# c5] _:2 [d#4 g# c5] _:3 [d#4 g# c5] _ [d#4 g# c5] _:3 |
+      _:3 [d#4 g a#] _:2 [d# g a#] _:4 [d# g a#] _:2 [d# g a#] _ |
+      _:3 [d#4 g a#] _:2 [d# g a#] _:3 [d# g a#] _ [d# g a#] _:3 |
+    )*2
+  }
+  Bass = A.Bass
+  Kick = A.Kick
+  Drums {
+    @16
+    Crash:      ( X............... | _ | _ | _ | _ | _ | _ | _ | )*2
+    Rim:        ...x......x..x.. | %*14 | _ |
+    OpenHat:    ..x...x...x...x. | %*14 | _ |
+    Clap:       ....X.......X... | %*14 | ....X.....x.x.xx |
+    Shaker:     xgxgxgxgxgxgxgxg | %*14 | _ |
+  }
+  Lead.sound.filter_cutoff { 4848hz -> 2902hz }
+  Arp.sound.filter_cutoff { 4417hz -> 1973hz }
+  Chords.sound.filter_cutoff { 2744hz -> 1303hz }
+  Chords.width { 1.62 -> 1.31 }
+  Lead.send.Echo { -12.0db -> -10.25db }
+  Lead.send.Room { -10.0db -> -8.25db }
+  Drums.effects.ChannelStrip.high_gain { 2.2db -> 0.8db }
+}
+
+section Break 8 {
+  chords {
+    Fm | Fm | C#maj7 | C#maj7 |
+    G# | G# | D# | D# |
+  }
+  Lead {
+    @2 !mp
+    f4:2 |
+    g#4 g |
+    f4:2 |
+    c5 g#4 |
+    d#4:2 |
+    c5 a#4 |
+    g4:2 |
+    a#4 g |
+  }
+  Arp {
+    @16 !mf
+    g#4 f5 c6 f g#5 c6 f5 g#4 c5 c6 g#5 f6 f5 c6 g#4 f6 | % |
+    g#4 c#5 g# c6 f5 g# c# c#6 c5 g# f c6 c#5 g# c#6 c | % |
+    g#4 d#5 c6 d# g#5 c6 d#5 g#4 c5 c6 g#5 d#6 d#5 c6 g#4 d#6 | % |
+    g4 d#5 a# d#6 g5 a# d# g4 a# a#5 g d#6 d#5 a# g4 d#6 | % |
+  }
+  Chords {
+    @1 !mf
+    [g#3 c4 f] | % |
+    [g#3 c4 c# f] | % |
+    [g#3 c4 d#] | % |
+    [g3 a# d#4] | % |
+  }
+  Riser {
+    @4 !mf
+    _ | %*3 |
+    a#3:4 |
+    ~ | % |
+    ~:3 _ |
+  }
+  Drums {
+    @16
+    Crash:      X............... | _ | %*6 |
+    Snare:      _ | %*3 | x...x...x...x... | %*2 | x.x.x.x.xxxxXXXX |
+    Shaker:     x.g.x.g.x.g.x.g. | %*3 | _ | %*3 |
+  }
+  Lead.sound.filter_cutoff { 2902hz -> 6500hz }
+  Arp.sound.filter_cutoff { 1973hz -> 7000hz }
+  Chords.sound.filter_cutoff { 1303hz -> 4200hz }
+  Chords.width { 1.31 -> 1.8 }
+  Lead.send.Echo { -10.25db -> -13db }
+  Lead.send.Room { -8.25db -> -11db }
+  Drums.effects.ChannelStrip.high_gain { 0.8db -> 3db }
+}
+
+section Final 16 {
+  chords {
+    Fm | Fm | C#maj7 | C#maj7 |
+    G# | G# | D# | D# |
+    Fm | Fm | C#maj7 | C#maj7 |
+    G# | G# | D# | D# |
+  }
+  Lead {
+    @8 !f
+    c5:3 f:3 g:2 |
+    g#5:3 g:3 f:2 |
+    f5:3 g#:3 c#6:2 |
+    c6:3 g#5:3 f:2 |
+    d#5:3 g#:3 a#:2 |
+    c6:3 a#5:3 g#:2 |
+    @4 g5 a# d#6 g5 |
+    d#6:3 a#5:3 g:2 |
+    c5:3 f:3 c6:2 |
+    g#5:3 g:3 f:2 |
+    f5:3 g#:3 f6:2 |
+    d#6:3 c:3 g#5:2 |
+    c6:3 d#:3 c:2 |
+    a#5:3 g#:3 d#:2 |
+    g5:3 a#:3 g:2 |
+    f5:3 d#:3 a#4:2 |
+  }
+  Arp = Hook.Arp
+  Chords = A.Chords
+  Stabs = Hook.Stabs
+  Bass = A.Bass
+  Kick {
+    @16
+    Kick:       x...x...x...x... | %*15 |
+  }
+  Drums {
+    @16
+    Crash:      ( X............... | _ | _ | _ | _ | _ | _ | _ | )*2
+    Rim:        ...x......x..x.. | %*14 | _ |
+    OpenHat:    ..x...x...x...x. | %*14 | _ |
+    Ride:       ..x...x...x...x. | %*14 | _ |
+    Clap:       ....X.......X... | %*14 | ....X.....x.x.xx |
+    Shaker:     xgxgxgxgxgxgxgxg | %*14 | _ |
+  }
+  Lead.sound.filter_cutoff { 6500hz -> 3616hz }
+  Arp.sound.filter_cutoff { 7000hz -> 2787hz }
+  Chords.sound.filter_cutoff { 4200hz -> 1793hz }
+  Chords.width { 1.8 -> 1.44 }
+  Lead.send.Echo { -13db -> -11.0db }
+  Lead.send.Room { -11db -> -9.0db }
+  Drums.effects.ChannelStrip.high_gain { 3db -> 1.4db }
+}
+
+section Outro 8 {
+  chords {
+    Fm | Fm | C#maj7 | C#maj7 |
+    G# | G# | D# | D# |
+  }
+  Arp = Break.Arp
+  Chords = Break.Chords
+  Bass {
+    @16 !f
+    _ f1*3 _ f*3 _ f*3 _ f*3 |
+    _ f1*3 _ f*3 _ f*3 _ f f2 f1 |
+    _ c#2*3 _ c#*3 _ c#*3 _ c#*3 |
+    _ c#2*3 _ c#*3 _ c#*3 _ c# c#3 c#2 |
+    _ g#1*3 _ g#*3 _ g#*3 _ g#*3 |
+    _ g#1*3 _ g#*3 _ g#*3 _ g# g#2 g#1 |
+    _ d#2*3 _ d#*3 _ d#*3 _ d#*3 |
+    _ d#2*3 _ d#*3 _ d#*3 _ d# d#3 d#2 |
+  }
+  Kick {
+    @16
+    Kick:       x...x...x...x... | %*7 |
+  }
+  Drums {
+    @16
+    Rim:        ...x......x..x.. | %*3 | _ | %*3 |
+    Hat:        _ | %*3 | ..x...x...x...x. | %*3 |
+    Shaker:     xgxgxgxgxgxgxgxg | %*3 | _ | %*3 |
+    Crash:      X............... | _ | %*6 |
+    OpenHat:    ..x...x...x...x. | %*3 | _ | %*3 |
+    Clap:       ....X.......X... | %*3 | _ | %*3 |
+  }
+  Lead.sound.filter_cutoff: 3616hz
+  Arp.sound.filter_cutoff: 2787hz
+  Chords.sound.filter_cutoff: 1793hz
+  Chords.width: 1.44
+  Lead.send.Echo: -11.0db
+  Lead.send.Room: -9.0db
+  Drums.effects.ChannelStrip.high_gain: 1.4db
+}
+
+arrangement { Intro A B Hook Break Final Outro }
