@@ -47,7 +47,7 @@ PYTHON=$PWD/build/abi-venv/bin/python node engine/test.ts
 cd engine && npm ci && npm run check
 ```
 
-ブラウザには、`strip.ts`が型を消した`.js`を渡す。実行のときに消せない書き方(`enum`など)は使わない。
+実行のときに消せない書き方(`enum`など)は使わない。`gate/`のページには、`strip.ts`が型を消した`.js`を渡す。ブラウザ用にまとめるときは、`host/worker.ts`と`host/sink.ts`をそれぞれ1つのファイルにし、その場所を`createEngine`の`workerUrl`と`sinkUrl`へ渡す。
 
 `node engine/build.ts`は、モジュールと、音源とエフェクトの情報(`catalog.json`)を`build/engine/`に作るだけである。
 

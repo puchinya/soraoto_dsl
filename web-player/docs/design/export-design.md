@@ -6,10 +6,10 @@
 
 ```text
 コンパイル済みの曲
-  -> player.mjs render()     エンジンのオフライン描画。128サンプルずつ集める
-  -> wav-export.js           RIFF/WAVE
-  -> opus-export.js          Ogg Opus
-  -> engine/compiler/midi.ts(language.jsから) Standard MIDI File
+  -> player.ts render()      エンジンのオフライン描画。128サンプルずつ集める
+  -> wav.ts                  RIFF/WAVE
+  -> opus.ts                 Ogg Opus
+  -> engine/compiler/midi.ts Standard MIDI File
   -> ブラウザのダウンロード
 ```
 
@@ -28,4 +28,4 @@
 
 ## MIDI
 
-`app.js`が、[DSLコンパイラ](../../../docs/design/engine/dsl-compiler-design.md)の`buildMidi`の結果を保存する。書き出せない要素は、位置と一緒に診断として示す。音声の描画もエンジンも使わない。
+`session.ts`が、[DSLコンパイラ](../../../docs/design/engine/dsl-compiler-design.md)の`buildMidi`の結果を保存する。書き出せない要素は、位置と一緒に診断として示す。音声の描画もエンジンも使わない。

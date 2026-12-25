@@ -28,7 +28,7 @@ Select the checks that cover the changed area and the Issue's acceptance criteri
 | Change | Verification |
 |---|---|
 | Normative specification | Update the owning split module and relevant conformance coverage; check internal Markdown links and paths. Run a repository spec validator only if it exists in the checkout. No full snapshot generation is required. |
-| Web Player behavior | From `web-player/`, run `rtk npm test`. Use `rtk npm run build` when the change affects the production build. |
+| Web Player behavior | From `web-player/`, run `rtk npm run check` and `rtk npm test`. For the screen or the production build, run `rtk npm run build` and then `rtk npm run test:browser -- --project=page`; `play-chrome` and `play-firefox` play at volume 0. |
 | Engine, compiler or plugin behavior | From the repository root, run `PYTHON=$PWD/build/abi-venv/bin/python rtk node engine/test.ts`; `engine/README.md` explains the setup and the single checks. |
 | Documentation-only change | Check links, paths, commands, and scope in the diff. Do not run an unrelated build or test suite. |
 

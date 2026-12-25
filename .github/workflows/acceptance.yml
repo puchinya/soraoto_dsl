@@ -4,7 +4,7 @@ name: acceptance
 on:
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/acceptance.yml, web-player/scripts/browser-check.mjs, web-player/scripts/verify-songs.mjs]
+    paths: [.github/workflows/acceptance.yml, web-player/playwright.config.ts, web-player/tests/browser/play.spec.ts, web-player/scripts/verify-songs.ts]
 permissions:
   contents: read
 concurrency:
@@ -41,7 +41,7 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/download-artifact@v4
         with: { name: modules, path: build/engine }
-      - run: node web-player/scripts/verify-songs.mjs ${{ matrix.song }}
+      - run: node web-player/scripts/verify-songs.ts ${{ matrix.song }}
   browsers:
     timeout-minutes: 30
     strategy:
@@ -59,7 +59,14 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=silent
           pactl set-default-sink silent
+      - run: npm ci
+        working-directory: web-player
+      # The runner has Chrome. Playwright drives only its own Firefox.
+      - if: matrix.browser == 'firefox'
+        run: npx playwright install --with-deps firefox
+        working-directory: web-player
       # Builds the engine as well.
       - run: npm run build
         working-directory: web-player
-      - run: node web-player/scripts/browser-check.mjs ${{ matrix.browser }}
+      - run: npm run test:browser -- --project=page-${{ matrix.browser }} --project=play-${{ matrix.browser }} --workers=1
+        working-directory: web-player
