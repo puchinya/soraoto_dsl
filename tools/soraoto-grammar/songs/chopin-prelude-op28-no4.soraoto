@@ -60,16 +60,16 @@ section Main 25 {
       [d3 f# c4]*8 |
       [d3 f c4]*4 [d3 f b]*4 |
       [c3 e b]*2 [c e a]*6 |
-      [b2 e3 a]*2 [b2 d#3 a]*2 [c e a]*4 |
-      [b2 d#3 a]*4 [c e a]*4 |
+      [b2 e3 a]*2 [b2 d#3 a]*2 [c3 e a]*4 |
+      [b2 d#3 a]*4 [c3 e a]*4 |
       [b2 d#3 a]:2 _:6 |
       [g3 b e4]*8 |
       [f#3 a e4]*4 [f3 a eb4]*4 |
       [f3 ab eb4]*2 [f3 ab d4]*2 [e3 g# d4]*4 |
       [e3 g d4]*2 [e3 g c#4]*2 [c#3 e a#]*2 [c e a]*2 |
       [b1 b2] [a3 c4 f# a]*3 [g3 b d#4 f#] [g3 b e4]*3 |
-      [a3 c4 e]*2 a2 [e3 f# c4] [b2 e3 b]*2 [c e a]*2 |
-      [b2 e3 b]*4 [c e a]*4 |
+      [a3 c4 e]*2 a2 [e3 f# c4] [b2 e3 b]*2 [c3 e a]*2 |
+      [b2 e3 b]*4 [c3 e a]*4 |
       [b2 e3 b]*4 [b2 d#3 b]*2 [b2 d#3 a]*2 |
       [c3 g]*4 [c bb]*2 [c e a]*2 |
       [b2 e3 a]*2 [b2 e3 g#]*2 [b2 e3 g]*4 |

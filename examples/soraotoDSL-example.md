@@ -96,6 +96,7 @@ render Main { format: wav  sample_rate: 48khz  bit_depth: 24bit }
 
 ```soraoto section
 section Chorus 4 {
+  chords { C | G | F | G | }
   Lead { pickup { @8 e5 f# }  @8 g5:8 | %*3 | }
   Bass { loop { @8 root2*8 | }  bar 4 { @1 root2 | } }
   Piano {

@@ -73,11 +73,12 @@ export type Note = Span & {
   kind: "note"; sound: Pitch | Word & { kind: "tone" | "chord" } | Stack | Ref;
   duration?: Word; mark?: Word; strength?: Word; attributes?: Settings; times: number;
 };
-export type Hold = Span & { kind: "rest" | "tie"; duration?: Word };
+export type Hold = Span & { kind: "rest"; duration?: Word } | Span & { kind: "tie"; duration?: Word };
 export type NoteItem = Note | Hold | Unit;
 
 export type Common =
-  | Span & { kind: "loop" | "pickup"; pattern: Pattern }
+  | Span & { kind: "loop"; pattern: Pattern }
+  | Span & { kind: "pickup"; pattern: Pattern }
   | Span & { kind: "at"; first: number; last: number; pattern: Pattern }
   | Span & { kind: "voice"; name: Word; pattern: Pattern }
   | Span & { kind: "voicing"; value: Expr }

@@ -300,14 +300,14 @@ section B 8 {
     Bm7 | C#m7 | Dmaj7 | Esus4 E7 |
   }
   Lead {
-    @2 !mf
-    @8 d5:3 c# @4 d f# |
-    e5 c# |
-    @8 f#5:3 e @4 f# a |
-    g#5 e |
+    @8 !mf
+    d5:3 c# @4 d f# |
+    @2 e5 c# |
+    f#5:3 e @4 f# a |
+    @2 g#5 e |
     @4 d5*2 f# a |
     @4 g#5*2 e c# |
-    f#5 a |
+    @2 f#5 a |
     @4 b5 a g# e |
   }
   Keys {

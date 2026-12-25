@@ -9,7 +9,30 @@ export const CODES = {
   reserved: "SORAOTO-PARSE-0003",
   number: "SORAOTO-LIMIT-0001",
   depth: "SORAOTO-LIMIT-0002",
+  items: "SORAOTO-LIMIT-0003",
+  unknown: "SORAOTO-NAME-0001",
+  twice: "SORAOTO-NAME-0002",
+  circle: "SORAOTO-NAME-0003",
+  ambiguous: "SORAOTO-NAME-0004",
+  unused: "SORAOTO-NAME-0005",
+  type: "SORAOTO-TYPE-0001",
+  range: "SORAOTO-TYPE-0002",
+  arguments: "SORAOTO-TYPE-0003",
+  place: "SORAOTO-TYPE-0004",
+  octave: "SORAOTO-TYPE-0005",
+  chord: "SORAOTO-TYPE-0006",
+  lyrics: "SORAOTO-TYPE-0007",
+  long: "SORAOTO-TIME-0001",
+  short: "SORAOTO-TIME-0002",
+  tie: "SORAOTO-TIME-0003",
+  bars: "SORAOTO-TIME-0004",
+  exact: "SORAOTO-TIME-0005",
+  overlap: "SORAOTO-TIME-0006",
+  route: "SORAOTO-GRAPH-0001",
+  unsupported: "SORAOTO-PLUGIN-0001",
+  asset: "SORAOTO-ASSET-0001",
 } as const;
+export type Code = keyof typeof CODES;
 
 export interface Diagnostic {
   code: string;
@@ -31,19 +54,30 @@ const MOST = 200;
 /** Collects the mistakes of one module. */
 export class Report {
   readonly list: Diagnostic[] = [];
+  /** What the list has already. A song says the same thing again each time a section plays. */
+  readonly #known = new Set<string>();
   /** Start of each line. */
   #lines: number[] | undefined;
   readonly file: string;
   readonly source: string;
   constructor(file: string, source: string) { this.file = file; this.source = source; }
 
-  add(code: keyof typeof CODES, message: string, from: number, to: number, severity: Diagnostic["severity"] = "error") {
-    if (this.list.length >= MOST) return;
+  add(code: Code, message: string, from: number, to: number, severity: Diagnostic["severity"] = "error") {
+    const key = `${code} ${from} ${to}`;
+    if (this.list.length >= MOST || this.#known.has(key)) return;
+    this.#known.add(key);
     const lines = (this.#lines ??= [0, ...[...this.source.matchAll(/\n/g)].map((m) => m.index + 1)]);
     let low = 0, high = lines.length;
     while (high - low > 1) { const middle = (low + high) >> 1; if (lines[middle] <= from) low = middle; else high = middle; }
     this.list.push({ code: CODES[code], severity, message, file: this.file, from, to, line: low + 1, column: [...this.source.slice(lines[low], from)].length + 1 });
   }
+}
+
+/** Thrown inside the compiler to give up on a bar, a setting or a part. What contains it reports it and goes on. */
+export class Mistake {
+  readonly report: Report; readonly code: Code; readonly message: string; readonly at: { from: number; to: number };
+  constructor(report: Report, code: Code, message: string, at: { from: number; to: number }) { this.report = report; this.code = code; this.message = message; this.at = at; }
+  add() { this.report.add(this.code, this.message, this.at.from, this.at.to); }
 }
 
 /** Edits between two words, at most `limit + 1`. */
@@ -58,6 +92,8 @@ function distance(a: string, b: string, limit: number) {
   return row[b.length];
 }
 
+/** `, did you mean x?` when a name is close. */
+export function hint(name: string, names: Iterable<string>) { const near = nearest(name, names); return near === undefined ? "" : `, did you mean ${near}?`; }
 /** The most similar name, or undefined when none is close. */
 export function nearest(name: string, names: Iterable<string>): string | undefined {
   const plain = (s: string) => s.toLowerCase().replaceAll("_", "");

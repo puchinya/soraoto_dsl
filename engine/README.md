@@ -14,7 +14,7 @@
 | `crates/soraoto-engine-core` | エンジン本体。グラフ、スケジューラ、ミックス、音符、オートメーション、トランスポート。環境に依存する処理は`Platform` traitの先に分ける |
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |
 | `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
-| `compiler/` | DSLコンパイラ(`index.mjs`)、エンジンが受け取る`plan`の作成(`plan.mjs`)、MIDIへの変換(`midi.mjs`)。新しい構文の読み取り(`parser.ts`)は作りかけで、まだ使われない。ブラウザの機能は使わず、エンジン本体からも参照しない |
+| `compiler/` | DSLコンパイラ(`index.mjs`)、エンジンが受け取る`plan`の作成(`plan.mjs`)、MIDIへの変換(`midi.mjs`)。新しい構文のコンパイラ(`index.ts`)は曲の解決までできていて、再生と書き出しにはまだ使わない。ブラウザの機能は使わず、エンジン本体からも参照しない |
 | `host/` | ブラウザとNode用のTypeScript。モジュールの読み込み、プラグインの作成、Workerの起動、AudioWorkletへの出力(`sink.ts`) |
 | `tools/piano-fit/` | コンサートグランドの物理データを録音に合わせる道具。使い方は[README](tools/piano-fit/README.md) |
 | `../wasm/plugins/dsp/drum-machine/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
@@ -23,7 +23,7 @@
 | `examples/faults` | 指定したABIの規則を1つ破る、検査スクリプトの試験用プラグイン |
 | `gate/` | [段階0の検証](gate/README.md) |
 
-**構文の移行:** 言語の仕様は、新しい構文に変わっている。`compiler/`と[公開曲](../web-player/public/songs/)は前の構文のままで、新しい構文のソースはまだ読めない。新しい構文に変換した曲は、[`tools/soraoto-grammar/songs/`](../tools/soraoto-grammar/songs/)にある。
+**構文の移行:** 言語の仕様は、新しい構文に変わっている。`compiler/`と[公開曲](../web-player/public/songs/)は前の構文のままで、新しい構文の曲はまだ再生できない。新しい構文に変換した曲は、[`tools/soraoto-grammar/songs/`](../tools/soraoto-grammar/songs/)にある。
 
 必要なもの: rustup(初回に、固定したnightlyを導入する)、Node、`wasmtime`を入れたPython 3.10以降。出力はすべて`build/`に置く。
 
