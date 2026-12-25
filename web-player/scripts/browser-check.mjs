@@ -65,7 +65,7 @@ try {
     await sleep(SECONDS * 1000);
     // The first song is edited while it plays.
     if (id === SONGS[0]) {
-      await run("const e = document.getElementById('editor'); e.value = e.value.replace('tempo: 124bpm', 'tempo: 100bpm'); e.dispatchEvent(new Event('input'))");
+      await run("const e = document.getElementById('editor'); e.value = e.value.replace(/^tempo: .*/m, 'tempo: 100'); e.dispatchEvent(new Event('input'))");
       await until("the edit is applied", async () => /edit applied/.test(await text("status")), 20);
       await sleep(3000);
     }

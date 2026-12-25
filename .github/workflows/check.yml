@@ -17,6 +17,17 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: node tools/soraoto-grammar/grammar.test.ts
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+        working-directory: engine
+      - run: npm run check
+        working-directory: engine
   engine:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -30,12 +41,14 @@ jobs:
       # Each part of the suite may take 3 minutes, so the first compilation comes before it.
       - run: cargo test --workspace --no-run
         working-directory: engine
-      - run: node engine/build.mjs
-      - run: node engine/test.mjs
+      - run: node engine/build.ts
+      - run: node engine/test.ts
       - uses: actions/upload-artifact@v4
         with:
           name: modules
-          path: build/engine/*.wasm
+          path: |
+            build/engine/*.wasm
+            build/engine/catalog.json
           retention-days: 3
   web-player:
     needs: engine

@@ -227,14 +227,13 @@ AudioWorklet   sink_pull(128) → outputs[0].set()     ここだけがブラウ�
 
 ### 4.11 ブラウザでの再生
 
-- `host/sink.mjs`のAudioWorkletProcessorは、`engine.wasm`を同じ共有メモリで実体化し、`engine_pull`が返す
+- `host/sink.ts`のAudioWorkletProcessorは、`engine.wasm`を同じ共有メモリで実体化し、`engine_pull`が返す
   128フレームを写すだけである。プラグインは実行せず、待機もしない。スタックは専用に1本確保する。
 - 再生、停止、シークは、フェードアウト(10ms)→ Workerの停止 → 開始、の順に1つずつ処理する。音声出力が
   止まっているときは、フェードを待たない。Workerが3秒以内に応答しなければエラーにし、呼び出し側が曲を破棄する。
 - 開始とシークの直後は計算に最も時間がかかるため、32ブロック(約85ms)が揃ってから鳴らす。
 - 位置とメーターは、計算した位置ではなく、音声スレッドが取り出した位置から求める。
-- `engine/compiler/plan.mjs`が、コンパイル済みの曲をplanに変える。再生できない要素は1つずつではなく、
-  すべてを1つのエラーにまとめる。
+- `engine/compiler/plan.ts`が、コンパイル済みの曲をplanに変える。再生できない要素は除いて報告し、残りを鳴らす。
 
 ## 5. ミックスとイベント処理
 
@@ -300,8 +299,8 @@ soraoto-dsp ← soraoto-plugin-sdk ← soraoto-fx-reverb など(rlib) ← soraot
 - 状態は外部プラグインと同じ`inst`領域に置く。スケジューラ、PDC、障害処理から見た扱いも同じ。
 - パラメータID、プリセット、descriptorの内容は変えない。`descriptor.json`は各crateへ移し、
   UI用にエンジンから取得できるようにする。
-- 識別子は`builtin:soraoto/reverb`のような固定名とする。曲は今もエフェクトを名前だけで使っており、
-  収録曲の変更は不要。DSLの名前からの解決表は`engine/compiler/plan.mjs`にある。
+- 識別子は`builtin:soraoto/reverb`のような固定名とする。曲はエフェクトを名前で使う。
+  DSLの名前からの解決表は`engine/build-catalog.ts`にある。
 - 内蔵エフェクトは`shared`だけで動く。`isolated`の指定と、知らない識別子は読み込み時にエラーにする。
 - `import plugin`で同名の外部プラグインを明示したときは、外部を優先する。
 
@@ -448,7 +447,7 @@ python3 soraoto_abi_check.py plugin.wasm --json report.json CI用
 - スクリプトは対象のABIの版と自身の改訂番号を持ち、出力に含める。使う側はコミットを固定して写す。
 - 複数Workerでの同時実行はPythonでは検査しない。エンジン側の試験(§11)で確かめる。
 
-`engine/test.mjs`が同じスクリプトを呼び、検査を二重に持たない。
+`engine/test.ts`が同じスクリプトを呼び、検査を二重に持たない。
 スクリプト自体の試験として、各規則に違反する小さなWASMを用意し、検出できることを確かめる。
 
 ### 6.6 JSが動く場所
@@ -619,7 +618,7 @@ SuperSynthの波形方式は、既定音色で1音47、4音135、8音268、16音
 - `spec/03`の`distributable`: 同じ端末内の別Workerでの処理が`false`でも許されることを明確にする。
   現在の文言は§22.2(別スレッドでの並列処理を許可)と読み合わせにくい
 - `docs/specs/plugins/`: 標準エフェクトの内蔵と`builtin:`識別子
-- `web-player/docs/specs/plugin-host-profile.md`、`reference-player-profile.md`、`instrument-resolution.md`
+- `web-player/docs/specs/plugin-host-profile.md`、`reference-player-profile.md`
 - `web-player/docs/design/`の4文書
 
 ## 13. 試作の結果
@@ -654,7 +653,7 @@ trapがエンジンのメモリに影響しない。WorkerのimportにJS関数�
 
 ### 段階1の結果(2026-12-25)
 
-`node engine/test.mjs`が全項目合格。見本プラグイン2個(音源、エフェクト)が適合検査に合格し、
+`node engine/test.ts`が全項目合格。見本プラグイン2個(音源、エフェクト)が適合検査に合格し、
 検査側の試験では、用意した違反をすべて検出した。動的な違反は18種類、残りは静的な違反。
 
 実装で分かり、仕様§23.1.1に加えたこと:

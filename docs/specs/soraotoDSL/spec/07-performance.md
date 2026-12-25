@@ -679,7 +679,7 @@ section Chorus 1 {
   Vocal { @4 c4 d e f | }
   Vocal.lyrics { $chorus_words }
 }
-track Vocal { performance: vocal }
+track Vocal { sound: SuperSynth.vocal_ah  performance: vocal }
 ```
 
 歌詞は、コンパイル時に、その区間の歌の音符の枠へ順に割り当てる。

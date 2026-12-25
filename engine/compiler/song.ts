@@ -1,0 +1,124 @@
+// A compiled song: every name, chord, repeat and macro is resolved, and times are exact beats from bar 1.
+import type { Ease, KeyContext, NoteCurve, Source, Step } from "./events.ts";
+import type { EventId } from "./ids.ts";
+import type { Ratio } from "./ratio.ts";
+
+export interface Song {
+  title: string;
+  /** Hertz, bits and the pitch of a4 in hertz. */
+  sampleRate: number;
+  bitDepth: number;
+  tuning: number;
+  /** At or before 0: a pickup of the first section begins earlier. */
+  start: Ratio;
+  end: Ratio;
+  sections: PlayedSection[];
+  tempo: Segment<number>[];
+  meters: { bar: number; at: Ratio; numerator: number; denominator: number }[];
+  keys: { at: Ratio; key: KeyContext }[];
+  /** What `chords` says, by time. It makes no sound. */
+  chords: { at: Ratio; duration: Ratio; symbol: string }[];
+  tracks: Track[];
+  channels: Channel[];
+  renders: Render[];
+  midi?: MidiExport;
+}
+export interface PlayedSection { name: string; occurrence: number; transpose: number; lyrics: number; startBar: number; bars: number; start: Ratio; end: Ratio; sources: Source[] }
+
+/** A value over time. It holds `a`, or goes to `b`, and what follows begins at `to`. Before and between segments the written value holds. */
+export interface Segment<T = number | string | boolean> { from: Ratio; to: Ratio; a: T; b: T; ease: Ease }
+
+export type Family = "note" | "guitar" | "bass" | "bowed_string" | "harp" | "accordion" | "organ" | "pedal_steel" | "wind" | "piano" | "vocal";
+export interface Track {
+  name: string;
+  /** Channel that makes the sound: the track itself or a shared instrument. Missing without a sound. */
+  channel?: string;
+  shared: boolean;
+  family: Family;
+  options: Record<string, unknown>;
+  /** By start, then as written. */
+  events: Performance[];
+  controls: Control[];
+  sources: Source[];
+}
+/** One note or drum hit (spec §63). `values` has the fields that only its type has. */
+export interface Performance {
+  type: "Note" | "Guitar" | "Bass" | "BowedString" | "Harp" | "Accordion" | "Organ" | "PedalSteel" | "Wind" | "Piano" | "Vocal" | "Drum";
+  id: EventId;
+  start: Ratio;
+  duration: Ratio;
+  voice: number;
+  velocity: number;
+  expression: number;
+  articulation?: string;
+  pitch?: number;
+  /** Drum sound, like `Kick`. */
+  drum?: string;
+  hit?: "normal" | "accent" | "ghost" | "open" | "closed";
+  pressure?: number;
+  timbre?: number;
+  pan?: number;
+  curve?: NoteCurve;
+  lyric?: Lyric;
+  values: Record<string, unknown>;
+  sources: Source[];
+  made: readonly Step[];
+}
+export interface Lyric {
+  unit: EventId;
+  surface: string;
+  reading: string;
+  language: string;
+  wordAfter: boolean;
+  phraseStart: boolean;
+  phraseEnd: boolean;
+  /** Place in a melisma, and how many notes it has. */
+  index: number;
+  count: number;
+}
+/** A pedal or another control of a performance, like `pedal.sustain`. */
+export interface Control { at: Ratio; target: string; value: number | string | boolean; sources: Source[] }
+
+/** What a parameter is set to. A length in beats follows the tempo. */
+export type Level = number | string | boolean | { beats: Ratio };
+export interface Device {
+  /** The name in the song and the entry of the catalog. */
+  name: string;
+  id: string;
+  module: string;
+  preset?: string;
+  /** Of the preset and of the song, by path. */
+  values: Record<string, Level>;
+  sources: Source[];
+}
+export interface Channel {
+  name: string;
+  kind: "track" | "instrument" | "group" | "bus" | "master";
+  /** The channel that this one goes into. Only the master has none. */
+  to?: string;
+  /** Decibels. */
+  gain: number;
+  mute: boolean;
+  pan: number;
+  balance?: number;
+  width?: number;
+  sound?: Device;
+  /** For a shared instrument. */
+  sameKey?: "merge" | "independent";
+  effects: Device[];
+  /** Ducking stands after the effects, one behind another. */
+  ducks: { device: Device; from: string; lane?: string }[];
+  sends: { to: string; gain: number; pre: boolean; sources: Source[] }[];
+  automation: { target: Target; segments: Segment[] }[];
+  modulation: { target: Target; amount: number; lfo: "sine" | "triangle" | "saw" | "square" | "sample_hold"; rate: { hz: number } | { beats: Ratio }; phase: number; seed?: number; sources: Source[] }[];
+  sources: Source[];
+}
+export type Target =
+  | { kind: "gain" | "mute" | "pan" | "balance" | "width" }
+  | { kind: "send"; to: string }
+  | { kind: "sound"; path: string }
+  /** `index` counts in `effects`. */
+  | { kind: "effect"; index: number; path: string };
+
+export interface Render { name: string; sampleRate: number; bitDepth: number; normalize: boolean; /** Same bits each time (spec §60.3). */ deterministic: boolean; ditherSeed: number; /** Seconds. */ tailLimit: number; /** Channels to write one by one, or the whole song. */ channels?: string[] }
+export interface MidiExport { tracks?: string[]; ppq: number; mpe: "off" | "on" | "auto" }

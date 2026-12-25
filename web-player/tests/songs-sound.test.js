@@ -2,11 +2,10 @@
 const assert=require("assert"),path=require("path"),R=path.resolve(__dirname,".."),{songs}=require("../public/songs/index.json");
 
 (async()=>{
-  const {RATE,engine,read,render}=await import("../scripts/songs.mjs"),{blocks,loudness}=await import("../../engine/host/loudness.mjs");
+  const {RATE,engine,read,render}=await import("../scripts/songs.mjs"),{blocks,loudness}=await import("../../engine/host/loudness.ts");
   const FRAMES=Math.ceil(3*RATE/128)*128,report={},left=[...songs];
   const check=async({id,file,category})=>{
-    const {ir,plan,sources,channels}=await read(path.join(R,"public/songs",file));
-    assert(plan,`${id}: ${JSON.stringify(ir.diagnostics)}`);
+    const {plan,sources}=await read(path.join(R,"public/songs",file)),{channels}=plan;
     const song=await engine.load(plan,sources),power=[],tops=channels.map(()=>0);let peak=0;
     for(const part of [.1,.5,.9]){
       const x=await render(song,Math.round(song.length*part/128)*128,FRAMES,(n)=>{if(n%32===0)tops.forEach((top,i)=>{tops[i]=Math.max(top,...song.meter(i,32));});}),list=blocks(x);
@@ -15,7 +14,7 @@ const assert=require("assert"),path=require("path"),R=path.resolve(__dirname,"..
       power.push(...list);
     }
     // The mixer marks a channel above full scale with CLIP.
-    tops.forEach((top,i)=>assert(top<=1,`${id}: channel ${channels[i]} peaks at ${top.toFixed(2)}`));
+    tops.forEach((top,i)=>assert(top<=1,`${id}: channel ${channels[i].id} peaks at ${top.toFixed(2)}`));
     assert.strictEqual(song.status().faults,0,`${id}: ${song.status().faulty} failed`);await song.dispose();
     const level=loudness(power);
     assert(peak<=.9,`${id}: peak ${peak}`);

@@ -2,70 +2,87 @@
 // Complete 25-measure transcription; no abbreviated repeats.
 // Pedal (CC 64): only Chopin's own marks, from the autograph and the first editions (1839).
 // He marks two: measure 17, and measure 18 from beat 2.
-project {
-  version: 1
-  title: "Chopin — Prelude in E minor, Op. 28 No. 4"
-  tempo: 54bpm
-  tempo {
-    1bar: 56bpm
-    5bar: 54bpm
-    9bar: 52bpm
-    13bar: 55bpm
-    17bar: 51bpm
-    21bar: 47bpm
-    24bar: 40bpm
+
+title: "Chopin — Prelude in E minor, Op. 28 No. 4"
+tempo: 54
+meter: 2/2
+key: E.minor
+
+// Both hands play one piano, so their strings resonate together. The hands are balanced by touch.
+track Piano {
+  sound: SuperSynth.concert_grand
+  gain: -1.5db
+}
+
+master {
+  gain: 3db
+  effects {
+    Compressor { threshold: -12db ratio: 1.45 attack: 22ms release: 190ms }
+    Limiter { ceiling: -1db }
   }
+}
 
-  meter: 2/2
-  key: E.minor
-
-  // Both hands play one piano, so their strings resonate together. The hands are balanced by touch.
-  track Piano {
-    instrument: piano
-    gain: -1.5db
-    cc { 64 "65:127 66.5:0 70:127 70.6667:0" }
-    notes {
-      voice RightHand {
-        !0.64: @8d: b3 @16: b4 @2d: b4 @4: c5 @2d: b4 @4: c5 @2d: b4 @4: c5 @2d: b4 @4: bb4
-        @2d: a4 @4: b4 @2d: a4 @4: b4 @2d: a4 @8d: b4 @16: a4 @2d: a4 @4_ @4: g#4
-        @8: a4 @8: b4 @8: d5 @8: c5 @8: e4 @8: a4 @2d: f#4 @4: a4 @2d: f#4 @4: a4
-        @8: g4 @8: f#4 @8: c4 @8: b3 @8: d#4 @8: f#4 @8t: d5 @8t: c5 @8t: b4 @2d: b4
-        @4: c5 @2d: b4 @4: c5 @2d: b4 @4: c5 @8d: b4 @16: a#4 @4: a#4 @4: g5 @8d: f#5
-        @16: e5 @8: e5 @8: d#5 @8: c6 @8: d#5 @8: d#5 @8: e5 @8: g5 @8: b4 @8: d5
-        @8: c5 @8t: e5 @8t: e4 @8t: a4 @4d: f#4 @8: a4 @2d: f#4 @4: a4 @2d_ @8d: f#4
-        @16: e4 @2d: e4 @4: f#4 @2d: e4 @4: f#4 @2: e4 @2_ @2: [e3 f#3 b3 e4] @2: [d#3 f#3 b3] @1: [e3 g3 b3 e4]
-      }
-      voice RightHandInner {
-        !0.62: @1_ @1_ @1_ @1_ @1_ @1_ @1_ @1_ @1_ @1_
-        @2d_ @8d_ @16t_ @192_ @64: b4 @1_ @1_ @1_ @1_ @1_
-        @1_ @1_ @2d_ @8d_ @16t_ @192_ @64: b4 @1_ @1_ @1_
-        @1_ @1_ @1_ @4_
-      }
-      voice LeftHand {
-        !0.38: @4_ @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [f#3 a3 e4]
-        @8: [f#3 a3 e4] @8: [f#3 a3 e4] @8: [f#3 a3 e4] @8: [f#3 a3 eb4] @8: [f#3 a3 eb4] @8: [f#3 a3 eb4] @8: [f#3 a3 eb4] @8: [f3 a3 eb4] @8: [f3 a3 eb4] @8: [f3 a3 eb4]
-        @8: [f3 a3 eb4] @8: [f3 a3 d4] @8: [f3 a3 d4] @8: [f3 g#3 d4] @8: [f3 g#3 d4] @8: [e3 g#3 d4] @8: [e3 g#3 d4] @8: [e3 g#3 d4] @8: [e3 g#3 d4] @8: [e3 g3 d4]
-        @8: [e3 g3 d4] @8: [e3 g3 c#4] @8: [e3 g3 c#4] @8: [e3 g3 c4] @8: [e3 g3 c4] @8: [e3 g3 c4] @8: [e3 g3 c4] @8: [e3 f#3 c4] @8: [e3 f#3 c4] @8: [e3 f#3 c4]
-        @8: [e3 f#3 c4] @8: [e3 f#3 c4] @8: [e3 f#3 c4] @8: [e3 f#3 c4] @8: [e3 f#3 c4] @8: [d#3 f#3 c4] @8: [d#3 f#3 c4] @8: [d#3 f#3 c4] @8: [d#3 f#3 c4] @8: [d3 f#3 c4]
-        @8: [d3 f#3 c4] @8: [d3 f#3 c4] @8: [d3 f#3 c4] @8: [d3 f#3 c4] @8: [d3 f#3 c4] @8: [d3 f#3 c4] @8: [d3 f#3 c4] @8: [d3 f3 c4] @8: [d3 f3 c4] @8: [d3 f3 c4]
-        @8: [d3 f3 c4] @8: [d3 f3 b3] @8: [d3 f3 b3] @8: [d3 f3 b3] @8: [d3 f3 b3] @8: [c3 e3 b3] @8: [c3 e3 b3] @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [c3 e3 a3]
-        @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [b2 e3 a3] @8: [b2 e3 a3] @8: [b2 d#3 a3] @8: [b2 d#3 a3] @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [c3 e3 a3]
-        @8: [c3 e3 a3] @8: [b2 d#3 a3] @8: [b2 d#3 a3] @8: [b2 d#3 a3] @8: [b2 d#3 a3] @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [c3 e3 a3] @4: [b2 d#3 a3]
-        @2d_ @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [g3 b3 e4] @8: [f#3 a3 e4]
-        @8: [f#3 a3 e4] @8: [f#3 a3 e4] @8: [f#3 a3 e4] @8: [f3 a3 eb4] @8: [f3 a3 eb4] @8: [f3 a3 eb4] @8: [f3 a3 eb4] @8: [f3 ab3 eb4] @8: [f3 ab3 eb4] @8: [f3 ab3 d4]
-        @8: [f3 ab3 d4] @8: [e3 g#3 d4] @8: [e3 g#3 d4] @8: [e3 g#3 d4] @8: [e3 g#3 d4] @8: [e3 g3 d4] @8: [e3 g3 d4] @8: [e3 g3 c#4] @8: [e3 g3 c#4] @8: [c#3 e3 a#3]
-        @8: [c#3 e3 a#3] @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [b1 b2] @8: [a3 c4 f#4 a4] @8: [a3 c4 f#4 a4] @8: [a3 c4 f#4 a4] @8: [g3 b3 d#4 f#4] @8: [g3 b3 e4] @8: [g3 b3 e4]
-        @8: [g3 b3 e4] @8: [a3 c4 e4] @8: [a3 c4 e4] @8: a2 @8: [e3 f#3 c4] @8: [b2 e3 b3] @8: [b2 e3 b3] @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [b2 e3 b3]
-        @8: [b2 e3 b3] @8: [b2 e3 b3] @8: [b2 e3 b3] @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [b2 e3 b3] @8: [b2 e3 b3] @8: [b2 e3 b3]
-        @8: [b2 e3 b3] @8: [b2 d#3 b3] @8: [b2 d#3 b3] @8: [b2 d#3 a3] @8: [b2 d#3 a3] @8: [c3 g3] @8: [c3 g3] @8: [c3 g3] @8: [c3 g3] @8: [c3 bb3]
-        @8: [c3 bb3] @8: [c3 e3 a3] @8: [c3 e3 a3] @8: [b2 e3 a3] @8: [b2 e3 a3] @8: [b2 e3 g#3] @8: [b2 e3 g#3] @8: [b2 e3 g3] @8: [b2 e3 g3] @8: [b2 e3 g3]
-        @8: [b2 e3 g3] @2: [bb2 c3 g3] @2_ @2: [b1 b2] @2: [b1 f#2 b2] @1: [e1 e2]
-      }
+section Main 25 {
+  tempo { 56 | %*3 | 54 | %*3 | 52 | %*3 | 55 | %*3 | 51 | %*3 | 47 | %*2 | 40 | % | }
+  Piano {
+    voice RightHand {
+      @4 !0.64
+      pickup { @16 b3:3 b4 }
+      b4:3 c5 | %*2 |
+      b4:3 a# |
+      a4:3 b | % |
+      a4:3 @16 b:3 a |
+      a4:3 _ |
+      g#4 @8 a b d5 c e4 a |
+      f#4:3 a | % |
+      @8 g4 f# c b3 d#4 f# @8t d5 c b4 |
+      b4:3 c5 | %*2 |
+      @16 b4:3 a# a#:4 g5:4 f#:3 e |
+      @8 e5 d# c6 d#5*2 e g b4 |
+      @8 d5 c @8t e e4 a @8 f#:3 a |
+      f#4:3 a |
+      _:3 @16 f#4:3 e |
+      e4:3 f# | % |
+      e4:2 _:2 |
+      [e3 f# b e4]:2 [d# f# b]:2 |
+      [e3 g b e4]:4 |
+    }
+    voice RightHandInner {
+      @4 !0.62
+      _ | %*9 |
+      _:47/16 b4:1/16 _ |
+      _ | %*6 |
+      _:47/16 b4:1/16 _ |
+      _ | %*5 |
+    }
+    voice LeftHand {
+      @8 !0.38
+      [g3 b e4]*8 |
+      [f#3 a e4]*4 [f# a d#4]*4 |
+      [f3 a d#4]*4 [f a d4]*2 [f g# d4]*2 |
+      [e3 g# d4]*4 [e g d4]*2 [e g c#4]*2 |
+      [e3 g c4]*4 [e f# c4]*4 |
+      [e3 f# c4]*4 [d# f# c4]*4 |
+      [d3 f# c4]*8 |
+      [d3 f c4]*4 [d f b]*4 |
+      [c3 e b]*2 [c e a]*6 |
+      [b2 e3 a]*2 [b d#3 a]*2 [c3 e a]*4 |
+      [b2 d#3 a]*4 [c3 e a]*4 |
+      [b2 d#3 a]:2 _:6 |
+      [g3 b e4]*8 |
+      [f#3 a e4]*4 [f a d#4]*4 |
+      [f3 g# d#4]*2 [f g# d4]*2 [e g# d4]*4 |
+      [e3 g d4]*2 [e g c#4]*2 [c# e a#]*2 [c e a]*2 |
+      [b1 b2] [a3 c4 f# a]*3 [g b d#4 f#] [g b e4]*3 |
+      [a3 c4 e]*2 a2 [e3 f# c4] [b2 e3 b]*2 [c3 e a]*2 |
+      [b2 e3 b]*4 [c3 e a]*4 |
+      [b2 e3 b]*4 [b d#3 b]*2 [b d#3 a]*2 |
+      [c3 g]*4 [c a#]*2 [c e a]*2 |
+      [b2 e3 a]*2 [b e3 g#]*2 [b e3 g]*4 |
+      [a#2 c3 g]:4 _:4 |
+      [b1 b2]:4 [b f#2 b]:4 |
+      [e1 e2]:8 |
     }
   }
-
-  master {
-    effects { Compressor { threshold: -12db ratio: 1.45 attack: 22ms release: 190ms } Limiter { ceiling: -1db } }
-    gain: 3db
-  }
+  Piano.sustain { @1 0 | %*15 | @8 1:3 0:5 | @8t 0:3 1:2 0:7 | 0 | %*6 | }
 }

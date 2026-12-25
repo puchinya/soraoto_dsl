@@ -4,11 +4,11 @@
 <style>body{font:16px system-ui;margin:1rem;max-width:60rem}li{margin:.3rem 0}.PASS{color:#137333}.FAIL{color:#b3261e}button{font:inherit;padding:.6rem 1rem}</style>
 <h1>Engine stage 0 gate</h1><p id="env"></p><button id="play" disabled>Run through AudioWorklet (8 s, silent)</button><p id="state">Running checks…</p><ol id="list"></ol>
 <script type="module">
-import { offline, prepare, runChecks } from "./gate-core.mjs";
+import { offline, prepare, runChecks } from "./gate-core.js";
 const $ = (id) => document.getElementById(id), all = (window.gateResults = []);
 const show = (r) => { all.push(r); const li = document.createElement("li"); li.className = r.pass ? "PASS" : "FAIL"; li.textContent = `${r.pass ? "PASS" : "FAIL"} ${r.name}${r.detail ? ` (${r.detail})` : ""}`; $("list").append(li); };
 $("env").textContent = `${navigator.userAgent} | isolated ${crossOriginIsolated} | cores ${navigator.hardwareConcurrency}`;
-const spawn = (data) => new Promise((resolve, reject) => { const w = new Worker("./worker.mjs", { type: "module" }); w.onmessage = (e) => { w.terminate(); resolve(e.data); }; w.onerror = (e) => reject(new Error(e.message || "worker error")); w.postMessage(data); });
+const spawn = (data) => new Promise((resolve, reject) => { const w = new Worker("./worker.js", { type: "module" }); w.onmessage = (e) => { w.terminate(); resolve(e.data); }; w.onerror = (e) => reject(new Error(e.message || "worker error")); w.postMessage(data); });
 try {
   const modules = Object.fromEntries(await Promise.all(["host", "plugin", "relay"].map(async (n) => [n, await WebAssembly.compile(await (await fetch(`/wasm/${n}.wasm`)).arrayBuffer())])));
   const { results } = await runChecks(modules, spawn);
@@ -20,7 +20,7 @@ try {
       const ctx = new AudioContext({ sampleRate: 48000 }); await ctx.resume();
       const total = 3000, modes = ["shared", "isolated", "shared", "isolated", "shared", "shared"];
       const expected = (await offline(modules, spawn, { workers: 2, modes, total })).hash;
-      await ctx.audioWorklet.addModule("./sink.mjs");
+      await ctx.audioWorklet.addModule("./sink.js");
       const { setup, u } = prepare(modules, { modes, total, lead: 96 });
       const workers = [1, 2].map((thread) => spawn({ modules, setup, thread }));
       await new Promise((r) => setTimeout(r, 100));

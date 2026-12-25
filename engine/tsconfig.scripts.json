@@ -1,0 +1,7 @@
+{
+  // Tests and measuring scripts are checked loosely: names, imports and calls, but not missing types or null.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "strict": false },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules", "target"]
+}

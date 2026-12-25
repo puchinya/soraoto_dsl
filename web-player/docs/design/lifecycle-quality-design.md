@@ -15,10 +15,10 @@
 
 | 層 | 確かめること | 実行 |
 |---|---|---|
-| Web Player | 画面、書き出しの形式、音源の選択、全収録曲のplanと音、サーバーのヘッダー | `web-player/`で`npm test` |
+| Web Player | 画面、書き出しの形式、曲のコンパイルと誤りの位置、全収録曲のplanと音、サーバーのヘッダー | `web-player/`で`npm test` |
 | 再生エンジン | コンパイラ、planの作成、音の計算、再生・停止・シーク、音源 | [`../../../engine/README.md`](../../../engine/README.md) |
-| 実際のブラウザ | 起動、操作、音切れ | 手で行う |
+| 実際のブラウザ | 起動、曲の読み込み、再生、再生中の編集 | GitHub Actionsの`acceptance`。音切れは手で確かめる |
 
-`npm test`には、`node engine/build.mjs`で作ったモジュールが必要である。
+`npm test`には、`node engine/build.ts`で作ったモジュールが必要である。
 
 Nodeの試験の成功を、ブラウザでの操作や音質の証拠として報告しない。音を出す確認は、事前に聞く人の了承を得て行う。

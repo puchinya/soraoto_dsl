@@ -87,10 +87,10 @@ SFZは、録音音高`21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63
 | 危険または合格条件 | 証拠 |
 |---|---|
 | 識別とメタデータ | `tools/soraoto-abi/soraoto_abi_check.py` |
-| 録音との一致 | `recordings.test.mjs`: 音量、離鍵、部分音、タッチ、揺れ、打音を、導いた数値と比べる |
-| 音の退行 | `sounds.test.mjs`: 全プリセットの音を記録と比べ、音量がそろっていることを確かめる |
+| 録音との一致 | `recordings.test.ts`: 音量、離鍵、部分音、タッチ、揺れ、打音を、導いた数値と比べる |
+| 音の退行 | `sounds.test.ts`: 全プリセットの音を記録と比べ、音量がそろっていることを確かめる |
 | 発音の動作 | 各crateの単体試験: 音程、ペダル、発音の再利用、クリック、休止 |
-| エンジンの中での動作 | `engine/host/test.mjs`: メモリの種類とWorker数によらない一致 |
+| エンジンの中での動作 | `engine/host/test.ts`: メモリの種類とWorker数によらない一致 |
 | Web Playerとの接続 | `web-player/tests/instruments.test.js`と本番ビルド |
 
 実行方法は[`engine/README.md`](../../../../../engine/README.md)を見る。これらの検査は、音の直接の比較やブラウザ操作の証拠の代わりにはならない。

@@ -24,8 +24,6 @@ section Verse 2 {
 
 公開しているサンプル曲は[`web-player/public/songs/`](web-player/public/songs/)にある。
 
-上は、仕様が定める新しい構文である。コンパイラとサンプル曲は前の構文のままで、新しい構文はまだ再生できない。
-
 まだリリースしていない。言語、Plugin ABI、エンジンは変わることがある。音声クリップの再生など、対応していないものは[Web Playerの対応範囲](web-player/docs/specs/reference-player-profile.md)と[再生エンジン仕様](docs/specs/engine/playback-engine-spec.md#12-対応しないもの)に書いている。
 
 ## 動かす
@@ -35,7 +33,7 @@ section Verse 2 {
 再生エンジンと音源をビルドする。
 
 ```bash
-node engine/build.mjs
+node engine/build.ts
 ```
 
 Web Playerを起動し、`http://localhost:5173/`を開く。
@@ -60,7 +58,7 @@ DSLのソース → コンパイラ → 再生エンジン(音源、エフェク
 | [`wasm/plugins/dsp/`](wasm/plugins/dsp/) | 同梱の音源(SuperSynth、ドラムマシン) |
 | [`web-player/`](web-player/README.md) | ブラウザ用プレーヤーとサンプル曲 |
 | [`tools/soraoto-abi/`](tools/soraoto-abi/README.md) | Plugin ABIの適合検査。ほかのリポジトリのPluginにも使える |
-| [`tools/soraoto-grammar/`](tools/soraoto-grammar/README.md) | 言語の文法と例の検査、新しい構文に変換した曲 |
+| [`tools/soraoto-grammar/`](tools/soraoto-grammar/README.md) | 言語の文法と例の検査 |
 | [`examples/`](examples/) | DSLの例 |
 
 ## 文書
@@ -80,7 +78,7 @@ DSLのソース → コンパイラ → 再生エンジン(音源、エフェク
 再生エンジンの試験には、`wasmtime`を入れたPythonも必要である。準備は[`engine/README.md`](engine/README.md)に書いている。
 
 ```bash
-node engine/test.mjs
+node engine/test.ts
 ```
 
 Web Playerの試験は、エンジンをビルドしてから行う。

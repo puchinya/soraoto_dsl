@@ -35,4 +35,4 @@
 
 ## 5. 検証
 
-crateの単体試験が、全キットの発音と終わり、リムの音程、resetの後の再現を確かめる。全プリセットの音の維持は`engine/host/sounds.test.mjs`が確かめる。
+crateの単体試験が、全キットの発音と終わり、リムの音程、resetの後の再現を確かめる。全プリセットの音の維持は`engine/host/sounds.test.ts`が確かめる。

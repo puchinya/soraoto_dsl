@@ -2,27 +2,29 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { compile } from "../../engine/compiler/index.mjs";
-import { buildPlan } from "../../engine/compiler/plan.mjs";
-import { createEngine, descriptorOf } from "../../engine/host/engine.mjs";
-import { chooseInstrument } from "../src/js/instruments.mjs";
-import { modules } from "./files.mjs";
+import { catalogEntry } from "../../engine/compiler/catalog.ts";
+import { compile } from "../../engine/compiler/index.ts";
+import { buildPlan } from "../../engine/compiler/plan.ts";
+import { createEngine, descriptorOf } from "../../engine/host/engine.ts";
+import { errorsOf, songCompiler } from "../src/js/song.mjs";
+import { built } from "./files.mjs";
 
 export const RATE = 48000;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const compiled = Object.fromEntries([...modules].map(([served, file]) => [served, new WebAssembly.Module(readFileSync(path.join(root, file)))]));
+export const catalog = JSON.parse(readFileSync(path.join(root, built.get("wasm/catalog.json")), "utf8"));
+const compiled = Object.fromEntries([...built].filter(([served]) => served.endsWith(".wasm")).map(([served, file]) => [served, new WebAssembly.Module(readFileSync(path.join(root, file)))]));
 export const engineWith = (workers) => createEngine({ engine: compiled["wasm/engine.wasm"], relay: compiled["wasm/relay.wasm"], sampleRate: RATE, workers });
 export const engine = await engineWith(4);
-const load = (module) => {
-  if (module.startsWith("builtin:")) return { module, descriptor: engine.builtins.get(module) };
-  const own = compiled[module.replace("../", "")];
-  return { module: own, descriptor: descriptorOf(own), memory: "shared" };
-};
+const moduleOf = (name) => compiled[name.endsWith(".wasm") ? name : `wasm/plugins/dsp/${name}/plugin.wasm`];
 
-/** The compiled song and what `buildPlan` makes of it. Without a plan if the song has errors. */
+/** The song with its plan and diagnostics, as in the page. */
+export const compileSong = songCompiler({ compile, buildPlan, catalogEntry, catalog, describe: async (uri) => descriptorOf(moduleOf(uri)) });
+
+/** Compiles a file for `engine.load(plan, sources)`. A song with an error is refused. */
 export async function read(file) {
-  const ir = compile(readFileSync(file, "utf8"));
-  return { ir, ...(ir.diagnostics.some((d) => d.kind === "error") ? {} : await buildPlan(ir, { load, choose: chooseInstrument })) };
+  const made = await compileSong(readFileSync(file, "utf8")), [wrong] = errorsOf(made);
+  if (wrong) throw new Error(`${path.basename(file)}:${wrong.line}:${wrong.column}: ${wrong.message}`);
+  return { ...made, sources: made.sources.map((s) => (s.module.startsWith("builtin:") ? s : { ...s, module: moduleOf(s.module), memory: "shared" })) };
 }
 
 /** Both channels of a loaded song, from sample `from`. By default to 3 s after the end. `onBlock` is called after each 128 samples. */

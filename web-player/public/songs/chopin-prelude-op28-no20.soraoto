@@ -1,64 +1,71 @@
 // Full work: Frédéric Chopin. Complete score; no abbreviated repeats.
 // Pedal (CC 64): only Chopin's own marks, from the autograph and the French first edition (1839).
 // He marks one, on the last beat of measure 12, with no release. The German first edition omits it.
-project {
-  version: 1
-  title: "Chopin — Prelude in C minor, Op. 28 No. 20"
-  tempo: 36bpm
-  tempo {
-    1bar: 38bpm
-    5bar: 36bpm
-    9bar: 34bpm
-    12bar: 30bpm
+
+title: "Chopin — Prelude in C minor, Op. 28 No. 20"
+tempo: 36
+meter: 4/4
+key: C.minor
+
+// Both hands play one piano, so their strings resonate together. The hands are balanced by touch.
+track Piano {
+  sound: SuperSynth.concert_grand
+  gain: -1.5db
+}
+
+master {
+  gain: 3db
+  effects {
+    Compressor { threshold: -12db ratio: 1.45 attack: 22ms release: 190ms }
+    Limiter { ceiling: -1db }
   }
+}
 
-  meter: 4/4
-  key: C.minor
-
-  // Both hands play one piano, so their strings resonate together. The hands are balanced by touch.
-  track Piano {
-    instrument: piano
-    gain: -1.5db
-    cc { 64 "47:127" }
-    notes {
-      voice RightHand {
-        !0.81: @4: [g3 c4 eb4 g4] @4: [ab3 c4 eb4 ab4] @8d: [eb4 g4] @16: [d4 f4] @4: [eb3 g3 c4 eb4]
-        @4: [eb3 ab3 c4 eb4] @4: [f3 ab3 db4 f4] @8d: [c4 eb4] @16: [bb3 db4] @4: [c3 eb3 ab3 c4]
-        @4: [d3 f3 b3 d4] @4: [e3 g3 bb3 c4 e4] @8d: [ab3 c4 g4] @16: f4 @4: [g3 c4 eb4]
-        @4: [f#3 c4 d4] @4: [g3 b3 d4 g4] @8d: b4 @16: a4 @4: [b3 d4 g4]
-        @4: [eb4 g4 eb5] @4: [eb4 ab4 eb5] @8d: ab4 @16: f#4 @4: [d4 g4 d5]
-        @4: [c4 g4 c5] @4: [c4 d4 f#4 d5] @8d: [d4 g4 b4] @16: [c4 a4] @4: [b3 d4 g4]
-        @4: [c4 g4 c5] @4: [ab3 c4 ab4] @8d: g4 @16: f4 @4: [g3 c4 eb4]
-        @4: [eb3 ab3 c4 eb4] @4: [f3 ab3 db4 f4] @8d: eb4 @16: d4 @4: [eb3 g3 c4]
-        @4: [eb4 g4 eb5] @4: [eb4 ab4 eb5] @8d: ab4 @16: f#4 @4: [d4 g4 d5]
-        @4: [c4 g4 c5] @4: [c4 d4 f#4 d5] @8d: [d4 g4 b4] @16: [c4 a4] @4: [b3 d4 g4]
-        @4: [c4 g4 c5] @4: [ab3 c4 ab4] @8d: g4 @16: f4 @4: [g3 c4 eb4]
-        @4: [eb3 ab3 c4 eb4] @4: [f3 ab3 db4 f4] @8d: eb4 @16: d4 @4: [eb3 g3 c4]
-        @1: [c4 eb4 g4 c5]
-      }
-      voice RightHandInner {
-        !0.73: @2_ @4: [g3 b3] @2d_ @4: [db3 eb3 g3] @1_ @2d_ @4: [c4 d4 f#4]
-        @2d_ @4: [d4 d5] @1_ @2d_ @4: [g3 d4] @2d_ @4: [f3 g3 b3]
-        @2d_ @4: [d4 d5] @1_ @2d_ @4: [g3 d4] @2d_ @4: [f3 g3 b3]
-        @1_ @4_
-      }
-      voice LeftHand {
-        !0.60: @4: [c2 c3] @4: [f1 f2] @4: [g1 g2] @4: [c2 g2 c3] @4: [g#1 g#2]
-        @4: [c#1 c#2] @4: [eb1 eb2] @4: [g#1 g#2] @4: [g1 g2] @4: [c1 c2]
-        @4: [f1 f2] @4: [c2 c3] @4: [d2 a2 d3] @4: [g1 g2] @4: [d1 d2]
-        @4: [g1 g2] @4: [c2 c3] @4: [c3 c4] @4: [b2 b3] @4: [bb2 bb3]
-        @4: [a2 a3] @4: [g#2 g#3] @4: [g2 g3] @4: [f2 f3] @4: [eb2 eb3]
-        @4: [f2 f3] @4: [b1 b2] @4: [c2 c3] @4: [g#1 g#2] @4: [c#1 c#2]
-        @4: [g1 g2] @4: [c1 c2] @4: [c2 c3] @4: [c3 c4] @4: [b2 b3]
-        @4: [bb2 bb3] @4: [a2 a3] @4: [g#2 g#3] @4: [g2 g3] @4: [f2 f3]
-        @4: [eb2 eb3] @4: [f2 f3] @4: [b1 b2] @4: [c2 c3] @4: [g#1 g#2]
-        @4: [c#1 c#2] @4: [g1 g2] @4: [c1 c2] @1: [c3 g3]
-      }
+section Main 13 {
+  tempo { 38 | %*3 | 36 | %*3 | 34 | %*2 | 30 | % | }
+  Piano {
+    voice RightHand {
+      @4 !0.81
+      [g3 c4 d# g] [g# c4 d# g#] @16 [d#4 g]:3 [d f] [d#3 g c4 d#]:4 |
+      [d#3 g# c4 d#] [f g# c#4 f] @16 [c4 d#]:3 [a#3 c#4] [c d# g# c4]:4 |
+      [d3 f b d4] [e g a# c4 e] @16 [g# c4 g]:3 f4 [g3 c4 d#]:4 |
+      [f#3 c4 d] [g b d4 g] @16 b4:3 a [b3 d4 g]:4 |
+      (
+        [d#4 g d#5] [d# g# d#5] @16 g#:3 f# [d g d5]:4 |
+        [c4 g c5] [c d f# d5] @16 [d g b]:3 [c a] [b3 d4 g]:4 |
+        [c4 g c5] [g#3 c4 g#] @16 g4:3 f [g3 c4 d#]:4 |
+        [d#3 g# c4 d#] [f g# c#4 f] @16 d#4:3 d [d#3 g c4]:4 |
+      )*2
+      [c4 d# g c5]:4 |
+    }
+    voice RightHandInner {
+      @4 !0.73
+      _:2 [g3 b] _ |
+      _:2 [c#3 d# g] _ |
+      _ |
+      _:2 [c4 d f#] _ |
+      (
+        _:2 [d4 d5] _ |
+        _ |
+        _:2 [g3 d4] _ |
+        _:2 [f3 g b] _ |
+      )*2
+      _ |
+    }
+    voice LeftHand {
+      @4 !0.6
+      [c2 c3] [f1 f2] [g g2] [c2 g c3] |
+      [g#1 g#2] [c# c#2] [d# d#2] [g# g#2] |
+      [g1 g2] [c c2] [f f2] [c2 c3] |
+      [d2 a d3] [g1 g2] [d d2] [g g2] |
+      (
+        [c2 c3] [c3 c4] [b2 b3] [a# a#3] |
+        [a2 a3] [g# g#3] [g g3] [f f3] |
+        [d#2 d#3] [f f3] [b1 b2] [c2 c3] |
+        [g#1 g#2] [c# c#2] [g g2] [c c2] |
+      )*2
+      [c3 g]:4 |
     }
   }
-
-  master {
-    effects { Compressor { threshold: -12db ratio: 1.45 attack: 22ms release: 190ms } Limiter { ceiling: -1db } }
-    gain: 3db
-  }
+  Piano.sustain { @1 0 | %*10 | @4 0:3 1 | 1 | }
 }
