@@ -24,10 +24,10 @@ export async function read(file) {
   return { ir, ...(ir.diagnostics.some((d) => d.kind === "error") ? {} : await buildPlan(ir, { load, choose: chooseInstrument })) };
 }
 
-/** Both channels of a loaded song, from sample `from`. By default to 3 s after the end. */
-export async function render(song, from = 0, frames = Math.ceil((song.length + 3 * RATE) / 128) * 128) {
+/** Both channels of a loaded song, from sample `from`. By default to 3 s after the end. `onBlock` is called after each 128 samples. */
+export async function render(song, from = 0, frames = Math.ceil((song.length + 3 * RATE) / 128) * 128, onBlock = () => {}) {
   const x = [new Float32Array(frames), new Float32Array(frames)];
   let at = 0;
-  await song.render({ at: from, frames, onBlock(l, r) { x[0].set(l, at); x[1].set(r, at); at += 128; } });
+  await song.render({ at: from, frames, onBlock(l, r) { x[0].set(l, at); x[1].set(r, at); at += 128; onBlock(at / 128); } });
   return x;
 }
