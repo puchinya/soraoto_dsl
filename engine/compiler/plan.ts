@@ -1,0 +1,285 @@
+// Turns a compiled song into the plan of the engine and the plugins it needs. engine/README.md describes the plan.
+import type { Automation, Channel as PlanChannel, Curve, Key, Note, Plan, PlanPlugin, Value } from "../host/types.ts";
+import { between } from "./automation.ts";
+import type { CatalogEntry } from "./catalog.ts";
+import { CODES, type Diagnostic, hint } from "./diagnostics.ts";
+import type { Ease, Source } from "./events.ts";
+import { random } from "./ids.ts";
+import { MASTER } from "./mix.ts";
+import type { Ratio } from "./ratio.ts";
+import type { Channel, Control, Device, Level, Performance, Segment, Song, Track } from "./song.ts";
+
+/** Something the engine cannot play as written. An error is left out of the plan, and the rest plays. */
+export type Problem = Omit<Diagnostic, "line" | "column">;
+/** A plugin of the plan. `module` is a `builtin:` effect or the module of the catalog. */
+export interface PlanSource { id: string; module: string; params: Record<string, Value> }
+export interface Built {
+  plan: Plan;
+  sources: PlanSource[];
+  /** Name of the track behind each of `plan.tracks`. A lane that only ducks has the name of its track. */
+  tracks: string[];
+  problems: Problem[];
+}
+
+const EASES: Ease[] = ["step", "linear", "ease_in", "ease_out", "ease_in_out"], STEP = 0, LINEAR = 1;
+/** Keys of the drum sounds: spec §40.7 with a closed `Hat`, and two more that DrumMachine has. */
+const DRUMS: Record<string, number> = { Kick: 36, Snare: 38, Hat: 42, LowTom: 45, MidTom: 47, HighTom: 50, Crash: 49, Ride: 51, Rim: 37, Clap: 39, Cowbell: 56, Tambourine: 54, Shaker: 82, OpenHat: 46, FloorTom: 43 };
+/** The General MIDI key of a drum hit, or undefined for a sound of its own. */
+export const drumKey = (e: Performance): number | undefined => (e.drum === "Hat" && e.articulation === "open" ? 46 : Object.hasOwn(DRUMS, e.drum!) ? DRUMS[e.drum!] : undefined);
+/** Pedals and the switch of an instrument that has them. */
+const PEDALS: Record<string, string> = { "pedal.sustain": "sustain_pedal", "pedal.sostenuto": "sostenuto_pedal", "pedal.una_corda": "una_corda_pedal", "pedal.half_pedal": "half_pedal" };
+/** Expressions that a note begins with. The pitch goes on along its curve. */
+const EXPRESSIONS = { pressure: 2, timbre: 3, expression: 4, pan: 5 } as const, PITCH = 1;
+/** Decibels of nothing. */
+const SILENT = -200;
+/** Changes of one parameter that an LFO may make when the engine cannot run it itself. */
+const MOST = 200_000;
+
+const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
+const audible = (db: number) => Math.max(SILENT, db);
+
+/** The value of a curve at a beat. Before its first key it has the value of that key. `left` is what it comes from. */
+export function valueOf(c: Curve, beat: number, left = false): number {
+  if (typeof c !== "object") return Number(c);
+  let i = c.findLastIndex((k) => (left ? k[0] < beat : k[0] <= beat));
+  if (i < 0) i = 0;
+  const [from, a, shape] = c[i], next = c[i + 1];
+  return shape === STEP || !next || beat <= from ? Number(a) : between(Number(a), Number(next[1]), (beat - from) / (next[0] - from), EASES[shape]);
+}
+const moves = (c: Curve): c is Key[] => typeof c === "object";
+/** Beats at which a curve bends. A part that is not straight gets some more. */
+export const beatsOf = (c: Curve): number[] => (moves(c) ? c.flatMap((k, i) => (k[2] > LINEAR && c[i + 1] ? Array.from({ length: 16 }, (_, n) => k[0] + ((c[i + 1][0] - k[0]) * n) / 16) : [k[0]])) : []);
+/** Straight lines through `f`, which may jump at the given beats. */
+function drawn(beats: number[], f: (beat: number, left: boolean) => number): Curve {
+  const out: Key[] = [];
+  for (const beat of [...new Set([0, ...beats])].sort((a, b) => a - b)) {
+    const a = f(beat, true), b = f(beat, false);
+    if (out.length && a !== b) out.push([beat, a, LINEAR]);
+    out.push([beat, b, LINEAR]);
+  }
+  return out;
+}
+/** Decibels of a channel that may be silent. */
+export const loud = (gain: Curve, mute: Curve): Curve => (mute === 0 ? combined(gain, 0, audible) : combined(gain, mute, (g, m) => (m ? SILENT : audible(g))));
+export const placed = (pan: Curve, balance: Curve): Curve => combined(pan, balance, (a, b) => clamp(a + b, -1, 1));
+/** Makes one curve of two. One that stands still keeps the shape of the other. */
+function combined(a: Curve, b: Curve, f: (a: number, b: number) => number): Curve {
+  if (!moves(a) || !moves(b)) return moves(a) ? a.map(([beat, v, s]): Key => [beat, f(Number(v), Number(b)), s]) : moves(b) ? b.map(([beat, v, s]): Key => [beat, f(Number(a), Number(v)), s]) : f(Number(a), Number(b));
+  return drawn([...beatsOf(a), ...beatsOf(b)], (beat, left) => f(valueOf(a, beat, left), valueOf(b, beat, left)));
+}
+
+/** One curve of what the sections write, in beats of the engine. `rest` holds where nothing is written. */
+export function joined(segments: Segment[], rest: Curve, song: Song): Curve {
+  const keys: Key[] = [], length = song.end.minus(song.start).value, put = (beat: number, v: Segment["a"], shape: number) => {
+    const value = typeof v === "boolean" ? Number(v) : v, before = keys.at(-1);
+    // A key that says nothing new is left out.
+    if (before && before[2] === STEP && shape === STEP && before[1] === value) return;
+    keys.push([beat, value, shape]);
+  }, still = (beat: number) => (typeof rest === "object" ? valueOf(rest, beat) : rest);
+  let end = 0;
+  for (const s of segments) {
+    const from = s.from.minus(song.start).value, to = s.to.minus(song.start).value, shape = s.a === s.b ? STEP : EASES.indexOf(s.ease);
+    if (from > end) put(end, still(end), STEP);
+    put(from, s.a, shape);
+    if (s.a !== s.b) put(to, s.b, STEP);
+    end = to;
+  }
+  // A curve that reaches the end stays there, so that a fade-out fades the tail too.
+  if (end < length) put(end, still(end), STEP);
+  return keys.length === 1 ? keys[0][1] : keys;
+}
+
+/** The plan of a song. `entries` has every instrument and effect that the song uses. */
+export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
+  const known = new Map([...entries].map((e) => [e.id, e])), problems: Problem[] = [];
+  const say = (at: Source | undefined, message: string, severity: Problem["severity"] = "error") => {
+    const { file, from, to } = at ?? { file: "", from: 0, to: 0 };
+    if (!problems.some((p) => p.from === from && p.to === to && p.file === file && p.message === message)) problems.push({ code: CODES.unsupported, severity, message, file, from, to });
+  };
+  /** Beats of the engine begin with the pickup. */
+  const beatOf = (r: Ratio) => r.minus(song.start).value, length = beatOf(song.end), lead = -song.start.value;
+
+  const tempo: Plan["tempo"] = song.tempo.map((s) => [beatOf(s.from), beatOf(s.to), s.a, s.b, EASES.indexOf(s.ease)]);
+  if (!tempo.length) tempo.push([0, length, 120, 120, STEP]);
+  if (tempo[0][0] > 0) tempo.unshift([0, tempo[0][0], tempo[0][2], tempo[0][2], STEP]);
+  const last = tempo.at(-1)!;
+  if (last[4] === STEP) last[1] = null; else tempo.push([last[1]!, null, last[3], last[3], STEP]);
+  const bpmAt = (beat: number) => { const [from, to, a, b, shape] = tempo.findLast((s) => s[0] <= beat) ?? tempo[0]; return shape === STEP || to === null ? a : between(a, b, (beat - from) / (to - from), EASES[shape]); };
+  /** Seconds of a number of beats, which change with the tempo. */
+  const secondsOf = (beats: number): Curve => {
+    if (tempo.every((t) => t[2] === tempo[0][2] && t[3] === t[2])) return (beats * 60) / tempo[0][2];
+    return tempo.flatMap(([from, to, a, b, shape]): Key[] => (shape === STEP || a === b ? [[from, (beats * 60) / a, STEP]] : Array.from({ length: 16 }, (_, i) => from + ((to! - from) * i) / 16).map((beat): Key => [beat, (beats * 60) / bpmAt(beat), LINEAR])));
+  };
+
+  const meter: NonNullable<Plan["meter"]> = song.meters.map((m) => [beatOf(m.at), m.numerator, m.denominator]);
+  // The pickup is a short bar.
+  if (lead > 0 && meter.length) meter.unshift([0, meter[0][1], meter[0][2]]);
+  const plan: Plan = { tempo, meter, length, channels: [], master: -1, edges: [], plugins: [], tracks: [] }, sources: PlanSource[] = [], tracks: string[] = [];
+
+  /** `id` stays the same when other parts of the song are edited. */
+  const add = (id: string, device: Device, more: PlanPlugin = {}): number => {
+    const params: Record<string, Value> = {}, automation: Record<string, Automation> = {};
+    for (const [path, level] of Object.entries(device.values)) {
+      const v = typeof level === "object" ? secondsOf(level.beats.value) : level;
+      if (typeof v === "object") automation[path] = { curves: [v] }; else params[path] = v;
+    }
+    sources.push({ id, module: device.module, params });
+    plan.plugins.push({ ...more, ...(Object.keys(automation).length && { automation }) });
+    return sources.length - 1;
+  };
+  const baseOf = (level: Level | undefined): Curve | undefined => (level === undefined ? undefined : typeof level === "object" ? secondsOf(level.beats.value) : typeof level === "boolean" ? Number(level) : level);
+  const curveOf = (segments: Segment[], rest: Curve) => joined(segments, rest, song);
+  const entryOf = (d: Device) => known.get(d.id)!;
+
+  const channels = new Map<string, number>(), instruments = new Map<string, number>(), ducks: { from: string; plugin: number; bus: number }[] = [];
+  /** Adds a channel with its plugins. `id` differs from the name of the channel for a lane that only ducks. */
+  const strip = (c: Channel, id: string) => {
+    const at = plan.channels.length, out: PlanChannel = { id, inserts: [] };
+    plan.channels.push(out);
+    channels.set(id, at);
+    if (c.sound) { out.source = add(`${id}/instrument`, c.sound, c.sameKey === "merge" ? { merge: true } : {}); instruments.set(id, out.source); }
+    const counted = new Map<string, number>(), insert = (d: Device) => {
+      const n = counted.get(d.name) ?? 0;
+      counted.set(d.name, n + 1);
+      const index = add(`${id}/${d.name}#${n}`, d);
+      out.inserts!.push(index);
+      return index;
+    }, effects = c.effects.map(insert);
+    for (const d of c.ducks) {
+      const { sidechain } = entryOf(d.device), plugin = insert(d.device);
+      ducks.push({ from: d.lane === undefined ? d.from : `${d.from}.${d.lane}`, plugin, bus: sidechain! });
+    }
+    const curve = (kind: string, rest: number, to?: string): Curve => {
+      const a = c.automation.find(({ target: t }) => t.kind === kind && (t.kind !== "send" || t.to === to));
+      return a ? curveOf(a.segments, rest) : rest;
+    };
+    const mute = curve("mute", Number(c.mute)), silenced = (gain: Curve) => loud(gain, mute);
+    out.gain = silenced(curve("gain", c.gain));
+    out.balance = placed(curve("pan", c.pan), curve("balance", c.balance ?? 0));
+    out.width = curve("width", c.width ?? 1);
+    /** Automated and modulated parameters of a plugin. */
+    const parameters = new Map<string, { index: number; path: string; device: Device; changes: Channel["modulation"] }>();
+    const parameter = (t: Channel["modulation"][number]["target"], change?: Channel["modulation"][number]) => {
+      if (t.kind !== "sound" && t.kind !== "effect") return;
+      const device = t.kind === "sound" ? c.sound! : c.effects[t.index], index = t.kind === "sound" ? out.source! : effects[t.index], key = `${index} ${t.path}`, p = parameters.get(key) ?? { index, path: t.path, device, changes: [] };
+      if (change) p.changes.push(change);
+      parameters.set(key, p);
+      return p;
+    };
+    const set = (index: number, path: string, a: Automation) => { (plan.plugins[index].automation ??= {})[path] = a; };
+    const restOf = (device: Device, path: string) => baseOf(device.values[path] ?? entryOf(device).parameters.find((p) => p.path === path)!.default)!;
+    for (const { target, segments } of c.automation) { const p = parameter(target); if (p) set(p.index, p.path, { curves: [curveOf(segments, restOf(p.device, p.path))] }); }
+    for (const m of c.modulation) parameter(m.target, m);
+    for (const { index, path, device, changes } of parameters.values()) if (changes.length) set(index, path, modulated(plan.plugins[index].automation?.[path]?.curves[0] ?? restOf(device, path), changes));
+    return { at, silenced, curve };
+  };
+
+  /** Beat of the seconds and seconds of the beat, along the tempo. */
+  let marks: [beat: number, seconds: number][] | undefined;
+  const clock = (x: number, from: 0 | 1): number => {
+    if (!marks) {
+      marks = [[0, 0]];
+      for (const [start, to, a, b, shape] of tempo) {
+        const stop = to ?? length, parts = shape === STEP || a === b ? 1 : 256;
+        for (let i = 1; i <= parts; i++) {
+          const [beat, seconds] = marks.at(-1)!, next = start + ((stop - start) * i) / parts;
+          if (next > beat) marks.push([next, seconds + ((next - beat) * 60) / bpmAt((beat + next) / 2)]);
+        }
+      }
+    }
+    let low = 0, high = marks.length - 1;
+    while (high - low > 1) { const middle = (low + high) >> 1; if (marks[middle][from] <= x) low = middle; else high = middle; }
+    const a = marks[low], b = marks[high], to = 1 - from;
+    return a === b || a[from] === b[from] ? a[to] : a[to] + ((x - a[from]) * (b[to] - a[to])) / (b[from] - a[from]);
+  };
+  /** A parameter that LFOs move (spec §48). The engine runs the waves it has, and gets a curve of the others. */
+  function modulated(base: Curve, changes: Channel["modulation"]): Automation {
+    const constant = tempo.every((t) => t[2] === tempo[0][2] && t[3] === t[2]), periodOf = (m: typeof changes[number]) => ("beats" in m.rate ? m.rate.beats.value : tempo[0][2] / 60 / m.rate.hz);
+    if (changes.length === 1 && ("beats" in changes[0].rate || constant)) {
+      const [m] = changes, turned = (n: number) => (m.phase - n + 1) % 1;
+      // Wave, the phase at which the engine begins it, and the phase at which its opposite begins.
+      const [wave, same, opposite] = { sine: [0, 0, 0.5], triangle: [1, 0.25, 0.75], square: [2, 0.5, 0], saw: [3, 0, -1], sample_hold: [-1, -1, -1] }[m.lfo], sign = wave < 0 ? 0 : !turned(same) ? 1 : opposite >= 0 && !turned(opposite) ? -1 : 0;
+      if (sign) return { curves: [base], lfo: [wave, periodOf(m), sign * m.amount, false] };
+    }
+    const waves = changes.map((m) => {
+      const steady = "beats" in m.rate || constant, period = steady ? periodOf(m) : 1 / (m.rate as { hz: number }).hz, end = steady ? length : clock(length, 0);
+      const parts = { sine: 16, triangle: 2, square: 2, saw: 1, sample_hold: 1 }[m.lfo], cycles = end / period;
+      if (cycles * parts > MOST) { say(m.sources[0], "This LFO is too fast for this version. Write a slower rate, or phase: 0"); return { beats: [], at: () => 0 }; }
+      const beats = Array.from({ length: Math.ceil(cycles * parts) + 2 * parts }, (_, n) => (n / parts - m.phase) * period).filter((x) => x >= 0 && x < end + period).map((x) => (steady ? x : clock(x, 1)));
+      return { beats, at: (beat: number, left: boolean) => {
+        const place = (steady ? beat : clock(beat, 0)) / period + m.phase, cycle = Math.floor(place + (left ? -1e-7 : 1e-7)), p = clamp(place - cycle, 0, 1);
+        return m.amount * { sine: () => Math.sin(2 * Math.PI * p), triangle: () => 1 - 4 * Math.abs(p - 0.5), saw: () => 2 * p - 1, square: () => (p + (left ? -1e-7 : 1e-7) < 0.5 ? -1 : 1), sample_hold: () => 2 * random(m.seed!, { tuple: ["lfo-sample-hold", cycle] }) - 1 }[m.lfo]();
+      } };
+    });
+    return { curves: [drawn([...beatsOf(base), ...waves.flatMap((w) => w.beats)], (beat, left) => waves.reduce((sum, w) => sum + w.at(beat, left), valueOf(base, beat, left)))] };
+  }
+
+  const named = new Map(song.channels.map((c) => [c.name, c])), routed = song.channels.map((c) => ({ c, ...strip(c, c.name) }));
+  plan.master = channels.get(MASTER)!;
+  for (const { c, at, silenced, curve } of routed) {
+    if (c.to !== undefined) plan.edges.push({ id: `${c.name}->${c.to}`, from: at, to: channels.get(c.to)! });
+    for (const s of c.sends) {
+      const gain = curve("send", s.gain, s.to);
+      plan.edges.push({ id: `${c.name}->${s.to}:send`, from: at, to: channels.get(s.to)!, pre: s.pre, gain: s.pre ? silenced(gain) : combined(gain, 0, audible) });
+    }
+  }
+  /** Lanes that only ducking hears, with an instrument of their own. Their channels may duck too, so the list grows. */
+  const lanes = new Map<string, { track: string; lane: string }>();
+  for (const d of ducks) {
+    if (!channels.has(d.from)) {
+      const [track, lane] = d.from.split(".");
+      lanes.set(d.from, { track, lane });
+      strip(named.get(track)!, d.from);
+    }
+    plan.edges.push({ id: `${d.from}->${sources[d.plugin].id}`, from: channels.get(d.from)!, sidechain: [d.plugin, d.bus] });
+  }
+
+  /** A pedal that is down while its value is at least a half. */
+  const switched = (track: Track, target: string) => {
+    const out: { beat: number; down: boolean }[] = [];
+    for (const c of track.controls) if (c.target === target) { const down = Number(c.value) >= 0.5; if (down !== (out.at(-1)?.down ?? false)) out.push({ beat: beatOf(c.at), down }); }
+    if (out.at(-1)?.down) out.push({ beat: length, down: false });
+    return out;
+  };
+  /** The pedal goes down just after the strike, as in playing, so that notes ending on that beat are damped first. */
+  const pedalCurve = (changes: ReturnType<typeof switched>): Key[] => {
+    const keys = changes.map(({ beat, down }, i): Key => [down ? beat + Math.min((0.05 * bpmAt(beat)) / 60, (changes[i + 1].beat - beat) / 2) : beat, Number(down), STEP]);
+    return keys[0][0] > 0 ? [[0, 0, STEP], ...keys] : keys;
+  };
+  const tuned = 12 * Math.log2(song.tuning / 440);
+  /** The notes of a track on its instrument, or those of one lane. */
+  const part = (track: Track, id: string, instrument: number, device: Device, events: Performance[]) => {
+    let sustain: ReturnType<typeof switched> = [];
+    for (const [target, path] of Object.entries(PEDALS)) {
+      const changes = switched(track, target);
+      if (!changes.length) continue;
+      if (entryOf(device).parameters.some((p) => p.path === path)) ((plan.plugins[instrument].automation ??= {})[path] ??= { curves: [] }).curves.push(pedalCurve(changes));
+      else if (path === "sustain_pedal") sustain = changes;
+      else say(track.controls.find((c) => c.target === target)!.sources[0], `${device.name} has no ${target.slice(6)} pedal, so it does nothing`, "warning");
+    }
+    const silentControl = track.controls.find((c: Control) => !Object.hasOwn(PEDALS, c.target));
+    if (silentControl) say(silentControl.sources[0], `${device.name} does not hear ${silentControl.target}`, "warning");
+    /** Without a pedal, notes last until it would come up. */
+    const held = (end: number) => { const i = sustain.findLastIndex((c) => c.beat <= end); return i >= 0 && sustain[i].down ? sustain[i + 1].beat : end; };
+    const notes: Note[] = [];
+    for (const e of events) {
+      const beat = beatOf(e.start), drum = e.type === "Drum", pitch = drum ? drumKey(e) : e.pitch! + tuned;
+      if (pitch === undefined) { say(e.sources[0], `There is no key for the drum sound ${e.drum}${hint(e.drum!, Object.keys(DRUMS))}`); continue; }
+      const own = e.duration.value, expressions: [number, number, number][] = [];
+      for (const [name, number] of Object.entries(EXPRESSIONS)) { const v = e[name as keyof typeof EXPRESSIONS]; if (v !== undefined && !(name === "expression" && v === 1)) expressions.push([0, number, v]); }
+      e.curve?.forEach((k, i) => {
+        const next = e.curve![i + 1], span = next ? (next.at - k.at) * own : 0, parts = next && k.ease !== "step" && next.value !== k.value ? Math.min(1024, Math.ceil(span * 64)) : 1;
+        for (let n = 0; n < parts; n++) expressions.push([(k.at * own) + (span * n) / parts, PITCH, parts === 1 ? k.value : between(k.value, next.value, n / parts, k.ease)]);
+      });
+      notes.push([beat, drum ? own : held(beat + own) - beat, pitch, clamp(e.velocity, 0, 1), 0xffff, 0, expressions]);
+    }
+    tracks.push(track.name);
+    plan.tracks.push({ id, instrument, ...(channels.has(id) && { channel: channels.get(id)! }), bend: 0, notes });
+  };
+  for (const track of song.tracks) if (track.channel !== undefined) part(track, track.name, instruments.get(track.channel)!, named.get(track.channel)!.sound!, track.events);
+  for (const [id, { track: name, lane }] of lanes) {
+    const track = song.tracks.find((t) => t.name === name)!;
+    part(track, id, instruments.get(id)!, named.get(name)!.sound!, track.events.filter((e) => e.drum === lane));
+  }
+  return { plan, sources, tracks, problems };
+}
