@@ -1,4 +1,6 @@
+// A medium swing tune in F major for tenor saxophone, piano, bass and drums, in AABA form with a chorus of solos.
 import component StereoDelay from "std:components/stereo-delay"
+import component Sidechain from "std:components/sidechain"
 import plugin SuperSynth from "../wasm/plugins/dsp/super-synth/plugin.wasm"
 
 project {
@@ -9,321 +11,753 @@ project {
   key: F.major
 
   structure {
-    Head { bars: 8 }
-    A { bars: 8 }
-    B { bars: 8 }
-    HeadOut { bars: 8 }
+    Intro { bars: 4 }
+    Head { bars: 16 }
+    Bridge { bars: 8 }
+    Last { bars: 8 }
+    SaxSolo { bars: 16 }
+    PianoSolo { bars: 16 }
+    HeadOut { bars: 16 }
+    Outro { bars: 4 }
   }
 
   chords Harmony {
+    Intro {
+      Gm7 ,
+      C7 ,
+      @2Am7 @2D7 ,
+      @2Gm7 @2C7 ,
+    }
     Head {
-      Fmaj7,
-      Gm7,
-      Am7,
-      Bbmaj7,
-      Gm7,
-      C7,
-      Fmaj7,
-      C7,
+      Fmaj7 ,
+      D7 ,
+      Gm7 ,
+      C7 ,
+      Am7 ,
+      D7 ,
+      @2Gm7 @2C7 ,
+      @2Fmaj7 @2C7 ,
+      Fmaj7 ,
+      D7 ,
+      Gm7 ,
+      C7 ,
+      Am7 ,
+      D7 ,
+      @2Gm7 @2C7 ,
+      @2Fmaj7 @2C7 ,
     }
-    A {
-      Fmaj7,
-      Gm7,
-      Am7,
-      Bbmaj7,
-      Gm7,
-      C7,
-      Fmaj7,
-      C7,
+    Bridge {
+      Cm7 ,
+      F7 ,
+      A#maj7 ,
+      A#maj7 ,
+      Dm7 ,
+      G7 ,
+      Gm7 ,
+      C7 ,
     }
-    B {
-      Dm7,
-      G7,
-      Gm7,
-      C7,
-      Am7,
-      D7,
-      Gm7,
-      C7,
+    Last {
+      Fmaj7 ,
+      D7 ,
+      Gm7 ,
+      C7 ,
+      Am7 ,
+      D7 ,
+      @2Gm7 @2C7 ,
+      @2Fmaj7 @2C7 ,
+    }
+    SaxSolo {
+      Fmaj7 ,
+      D7 ,
+      Gm7 ,
+      C7 ,
+      Am7 ,
+      D7 ,
+      @2Gm7 @2C7 ,
+      @2Fmaj7 @2C7 ,
+      Fmaj7 ,
+      D7 ,
+      Gm7 ,
+      C7 ,
+      Am7 ,
+      D7 ,
+      @2Gm7 @2C7 ,
+      @2Fmaj7 @2C7 ,
+    }
+    PianoSolo {
+      Cm7 ,
+      F7 ,
+      A#maj7 ,
+      A#maj7 ,
+      Dm7 ,
+      G7 ,
+      Gm7 ,
+      C7 ,
+      Fmaj7 ,
+      D7 ,
+      Gm7 ,
+      C7 ,
+      Am7 ,
+      D7 ,
+      @2Gm7 @2C7 ,
+      @2Fmaj7 @2C7 ,
     }
     HeadOut {
-      Fmaj7,
-      Gm7,
-      Am7,
-      Bbmaj7,
-      Gm7,
-      C7,
-      Fmaj7,
-      Fmaj7,
+      Cm7 ,
+      F7 ,
+      A#maj7 ,
+      A#maj7 ,
+      Dm7 ,
+      G7 ,
+      Gm7 ,
+      C7 ,
+      Fmaj7 ,
+      D7 ,
+      Gm7 ,
+      C7 ,
+      Am7 ,
+      D7 ,
+      @2Gm7 @2C7 ,
+      @2Fmaj7 @2C7 ,
+    }
+    Outro {
+      @2Gm7 @2C7 ,
+      @2Am7 @2D7 ,
+      @2Gm7 @2C7 ,
+      Fmaj7 ,
     }
   }
 
   track Lead {
-    instrument: sax
-    gain: -11db
+    instrument { SuperSynth {
+      preset: sax_warm
+    } }
+    gain: 4.6db
+    pan: -0.12
     Head {
       notes {
-        @8t:
-        !mf:
-        e4 ~ _ a4 _ c5 ~ _ g4 _ c5 ~ ,
-        _ a4 ~ _ c5 ~ _ g4 _ d5 ~ _ ,
-        c5 _ g4 ~ _ d5 _ a#4 ~ _ g4 _ ,
-        f4 ~ _ _ d4 _ a4 ~ _ d5 ~ _ ,
-        d5 ~ _ a#4 _ e5 ~ _ a4 _ f4 ~ ,
-        _ a#4 ~ _ e5 ~ _ a4 _ e4 ~ _ ,
-        f5 _ a5 ~ _ f5 _ a5 ~ _ c6 _ ,
-        g4 ~ _ _ f4 _ g4 ~ _ c5 ~ _ ,
+        @8t: !mf:
+        _ _ c4 a3 ~ c4 ~ ~ ~ e4 ~ ~ ,
+        d4 ~ ~ c4 ~ a3 ~ ~ ~ f#3 ~ ~ ,
+        g3 ~ ~ a3 ~ a#3 d4 ~ ~ f4 ~ ~ ,
+        e4 ~ ~ ~ ~ d4 ~ ~ ~ a#3 ~ ~ ,
+        c4 ~ ~ ~ ~ e4 g4 ~ ~ e4 ~ ~ ,
+        f#4 ~ ~ d4 ~ ~ c4 ~ ~ a3 ~ ~ ,
+        a#3 ~ d4 ~ ~ f4 e4 ~ ~ a#3 ~ ~ ,
+        a3 ~ ~ ~ ~ ~ _ _ _ _ _ _ ,
+        _ _ c4 a3 ~ c4 ~ ~ ~ e4 ~ ~ ,
+        d4 ~ ~ c4 ~ a3 ~ ~ ~ f#3 ~ ~ ,
+        g3 ~ ~ a3 ~ a#3 d4 ~ ~ f4 ~ ~ ,
+        e4 ~ ~ ~ ~ d4 ~ ~ ~ a#3 ~ ~ ,
+        c4 ~ ~ ~ ~ e4 g4 ~ ~ e4 ~ ~ ,
+        f#4 ~ ~ d4 ~ ~ c4 ~ ~ a3 ~ ~ ,
+        a#3 ~ d4 ~ ~ a4 g4 ~ ~ e4 ~ ~ ,
+        f4 ~ ~ ~ ~ ~ ~ ~ _ _ _ _ ,
       }
     }
-    A {
+    Bridge {
       notes {
-        @8t:
-        !mp:
-        c5 ~ _ f4 _ c5 ~ _ g4 _ c5 ~ ,
-        _ a4 ~ _ c5 ~ _ g4 _ d5 ~ _ ,
-        c5 _ g4 ~ _ d5 _ a#4 ~ _ e5 _ ,
-        d4 ~ _ _ d4 _ f4 ~ _ d4 ~ _ ,
-        a#4 ~ _ g4 _ e4 ~ _ a4 _ d4 ~ ,
-        _ a#4 ~ _ e5 ~ _ a4 _ e4 ~ _ ,
-        e5 _ a4 ~ _ f4 _ a4 ~ _ c5 _ ,
-        e4 ~ _ _ f4 _ e4 ~ _ a#4 ~ _ ,
+        @8t: !mf:
+        _ _ g4 ~ ~ d#4 c4 ~ ~ a#3 ~ ~ ,
+        a3 ~ ~ c4 ~ ~ d#4 ~ ~ ~ ~ ~ ,
+        d4 ~ ~ ~ ~ f4 a4 ~ ~ f4 ~ ~ ,
+        d4 ~ ~ ~ ~ ~ ~ ~ ~ _ _ _ ,
+        _ _ a4 ~ ~ f4 d4 ~ ~ c4 ~ ~ ,
+        b3 ~ ~ d4 ~ ~ f4 ~ ~ ~ ~ ~ ,
+        a#3 ~ ~ d4 ~ f4 ~ ~ a4 ~ ~ f4 ,
+        g4 ~ ~ e4 ~ ~ c4 ~ ~ ~ ~ ~ ,
       }
     }
-    B {
+    Last {
       notes {
-        @8t:
-        !mf:
-        f4 ~ _ a4 _ c#5 ~ _ g#4 _ f4 ~ ,
-        _ a4 ~ _ c5 ~ _ g4 _ f4 ~ _ ,
-        f5 _ a5 ~ _ f#5 _ a#5 ~ _ g5 _ ,
-        g4 ~ _ _ d5 _ c5 ~ _ e5 ~ _ ,
-        e5 ~ _ c5 _ f#5 ~ _ b4 _ g4 ~ ,
-        _ a#4 ~ _ e5 ~ _ a4 _ f#4 ~ _ ,
-        g5 _ c#5 ~ _ a4 _ a4 ~ _ f4 _ ,
-        a#4 ~ _ _ f4 _ a#4 ~ _ c5 ~ _ ,
+        @8t: !mf:
+        _ _ c4 a3 ~ c4 ~ ~ ~ e4 ~ ~ ,
+        d4 ~ ~ c4 ~ a3 ~ ~ ~ f#3 ~ ~ ,
+        g3 ~ ~ a3 ~ a#3 d4 ~ ~ f4 ~ ~ ,
+        e4 ~ ~ ~ ~ d4 ~ ~ ~ a#3 ~ ~ ,
+        c4 ~ ~ ~ ~ e4 g4 ~ ~ e4 ~ ~ ,
+        f#4 ~ ~ d4 ~ ~ c4 ~ ~ a3 ~ ~ ,
+        a#3 ~ d4 ~ ~ a4 g4 ~ ~ e4 ~ ~ ,
+        f4 ~ ~ ~ ~ ~ ~ ~ _ _ _ _ ,
+      }
+    }
+    SaxSolo {
+      notes {
+        @8t: !f:
+        f4 ~ e4 d4 ~ c4 a3 ~ c4 e4 ~ g4 ,
+        f#4 ~ d4 c4 ~ a3 f#3 ~ a3 c4 ~ d#4 ,
+        d4 ~ a#3 g3 ~ a#3 d4 ~ f4 a4 ~ g4 ,
+        e4 ~ g4 a#4 ~ a4 g4 ~ e4 c4 ~ a#3 ,
+        a3 ~ c4 e4 ~ g4 ~ ~ e4 c4 ~ a3 ,
+        c4 ~ a3 f#3 ~ a3 c4 ~ d4 d#4 ~ f#4 ,
+        g4 ~ f4 d4 ~ a#3 e4 ~ d4 c4 ~ a#3 ,
+        a3 ~ ~ c4 ~ ~ _ _ _ c4 ~ d4 ,
+        e4 ~ ~ c4 ~ e4 g4 ~ ~ a4 ~ ~ ,
+        ~ ~ f#4 d4 ~ c4 a3 ~ ~ ~ ~ ~ ,
+        _ _ g3 a#3 ~ d4 f4 ~ a4 ~ ~ f4 ,
+        e4 ~ c4 g3 ~ c4 e4 ~ g4 a#4 ~ ~ ,
+        a4 ~ g4 e4 ~ c4 a3 ~ c4 e4 ~ g4 ,
+        f#4 ~ a4 ~ ~ f#4 d#4 ~ ~ c4 ~ ~ ,
+        a#3 ~ d4 f4 ~ a4 g4 ~ e4 c4 ~ a#3 ,
+        a3 ~ ~ f4 ~ ~ ~ ~ ~ _ _ _ ,
       }
     }
     HeadOut {
       notes {
-        @8t:
-        !ff:
-        c6 ~ _ f5 _ g#5 ~ _ d#5 _ c6 ~ ,
-        _ a5 ~ _ c6 ~ _ g5 _ a#5 ~ _ ,
-        c6 _ f#5 ~ _ b5 _ a#5 ~ _ e6 _ ,
-        d6 ~ _ _ d6 _ f5 ~ _ a#5 ~ _ ,
-        a#5 ~ _ g5 _ c#6 ~ _ f#5 _ d5 ~ ,
-        _ a#5 ~ _ e6 ~ _ a5 _ c5 ~ _ ,
-        e6 _ g#5 ~ _ d#5 _ a5 ~ _ c6 _ ,
-        e6 ~ _ _ f6 _ e6 ~ _ a5 ~ _ ,
+        @8t: !f:
+        _ _ g4 ~ ~ d#4 c4 ~ ~ a#3 ~ ~ ,
+        a3 ~ ~ c4 ~ ~ d#4 ~ ~ ~ ~ ~ ,
+        d4 ~ ~ ~ ~ f4 a4 ~ ~ f4 ~ ~ ,
+        d4 ~ ~ ~ ~ ~ ~ ~ ~ _ _ _ ,
+        _ _ a4 ~ ~ f4 d4 ~ ~ c4 ~ ~ ,
+        b3 ~ ~ d4 ~ ~ f4 ~ ~ ~ ~ ~ ,
+        a#3 ~ ~ d4 ~ f4 ~ ~ a4 ~ ~ f4 ,
+        g4 ~ ~ e4 ~ ~ c4 ~ ~ ~ ~ ~ ,
+        a3 ~ c4 e4 ~ c4 ~ ~ ~ e4 ~ ~ ,
+        d4 ~ ~ c4 ~ a3 ~ ~ ~ f#3 ~ ~ ,
+        g3 ~ ~ a3 ~ a#3 d4 ~ ~ f4 ~ ~ ,
+        e4 ~ ~ ~ ~ d4 ~ ~ ~ a#3 ~ ~ ,
+        c4 ~ ~ ~ ~ e4 g4 ~ ~ e4 ~ ~ ,
+        f#4 ~ ~ d4 ~ ~ c4 ~ ~ a3 ~ ~ ,
+        a#3 ~ d4 ~ ~ a4 g4 ~ ~ e4 ~ ~ ,
+        f4 ~ ~ ~ ~ ~ ~ ~ _ _ _ _ ,
       }
     }
-  
+    Outro {
+      notes {
+        @8t: !mf:
+        a#3 ~ d4 ~ ~ f4 e4 ~ ~ c4 ~ ~ ,
+        c4 ~ e4 ~ ~ g4 f#4 ~ ~ d4 ~ ~ ,
+        a#3 ~ d4 ~ ~ a4 g4 ~ ~ e4 ~ ~ ,
+        f4 ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ _ ,
+      }
+    }
     effects {
       ChannelStrip {
-        preset: lead
+        hpf_freq: 90hz
+        high_gain: 3db
+        comp_threshold: -22db
+        comp_ratio: 2.5
       }
     }
-}
-
-  track Bass {
-    instrument: bass
-    gain: -10db
-    Harmony |> WalkingBass(octave: 2, approach: chromatic)
-  
-    effects {
-      ChannelStrip {
-        preset: bass
-      }
-    }
-}
-
+  }
   track Piano {
     instrument: piano
-    gain: -13db
-    pan: -0.10
-    Harmony |> PianoVoicing(range: c3..c5, voice_leading: nearest, voices: 4)
-  
-    effects {
-      ChannelStrip {
-        preset: keys
+    gain: 4.2db
+    pan: 0.2
+    Intro {
+      notes {
+        @8t: !mf:
+        [a#3 d4 f4 g4] _ _ _ _ [a#3 d4 f4 g4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a#3 c4 e4 g4] _ _ _ [a#3 c4 e4 g4] _ _ ,
+        [a3 c4 e4 g4] ~ ~ _ _ _ [a3 c4 d4 f#4] _ _ _ _ _ ,
+        _ _ _ _ _ [a#3 d4 f4 g4] _ _ _ _ _ [a#3 c4 e4 g4] ,
       }
     }
-}
-
-  track Kick {
-
-    instrument: drums_studio
-    gain: -8db
-    drums {
     Head {
-      @8t:
-      Kick "x...........x.....x.....x...........x.....x.....x...........x.....x.....x...........x.....x....."
+      notes {
+        @8t: !mp:
+        [f3 a3 c4 e4] _ _ _ _ [f3 a3 c4 e4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 d4 f#4] _ _ _ [a3 c4 d4 f#4] _ _ ,
+        [a#3 d4 f4 g4] ~ ~ _ _ _ [a#3 d4 f4 g4] _ _ _ _ _ ,
+        _ _ _ _ _ [a#3 c4 e4 g4] _ _ _ _ _ [a#3 c4 e4 g4] ,
+        [a3 c4 e4 g4] _ _ _ _ [a3 c4 e4 g4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 d4 f#4] _ _ _ [a3 c4 d4 f#4] _ _ ,
+        [a#3 d4 f4 g4] ~ ~ _ _ _ [a#3 c4 e4 g4] _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 e4 f4] _ _ _ _ _ [a#3 c4 e4 g4] ,
+        [a3 c4 e4 f4] _ _ _ _ [a3 c4 e4 f4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 d4 f#4] _ _ _ [a3 c4 d4 f#4] _ _ ,
+        [a#3 d4 f4 g4] ~ ~ _ _ _ [a#3 d4 f4 g4] _ _ _ _ _ ,
+        _ _ _ _ _ [a#3 c4 e4 g4] _ _ _ _ _ [a#3 c4 e4 g4] ,
+        [a3 c4 e4 g4] _ _ _ _ [a3 c4 e4 g4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 d4 f#4] _ _ _ [a3 c4 d4 f#4] _ _ ,
+        [a#3 d4 f4 g4] ~ ~ _ _ _ [a#3 c4 e4 g4] _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 e4 f4] _ _ _ _ _ [a#3 c4 e4 g4] ,
+      }
     }
-    A {
-      @8t:
-      Kick "x...........x.....x.....x...........x.....x.....x...........x.....x.....x...........x.....x....."
+    Bridge {
+      notes {
+        @8t: !mf:
+        [a#3 c4 d#4 g4] ~ ~ _ _ _ _ _ _ [a#3 c4 d#4 g4] _ _ ,
+        _ _ _ _ _ [a3 c4 d#4 f4] ~ _ _ _ _ _ ,
+        [a3 a#3 d4 f4] ~ ~ _ _ _ _ _ _ [a3 a#3 d4 f4] _ _ ,
+        _ _ _ _ _ [a3 a#3 d4 f4] ~ _ _ _ _ _ ,
+        [a3 c4 d4 f4] ~ ~ _ _ _ _ _ _ [a3 c4 d4 f4] _ _ ,
+        _ _ _ _ _ [b3 d4 f4 g4] ~ _ _ _ _ _ ,
+        [a#3 d4 f4 g4] ~ ~ _ _ _ _ _ _ [a#3 d4 f4 g4] _ _ ,
+        _ _ _ _ _ [a#3 c4 e4 g4] ~ _ _ _ _ _ ,
+      }
     }
-    B {
-      @8t:
-      Kick "x...........x.....x.....x...........x.....x.....x...........x.....x.....x...........x.....x....."
+    Last {
+      notes {
+        @8t: !mp:
+        [f3 a3 c4 e4] _ _ _ _ [f3 a3 c4 e4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 d4 f#4] _ _ _ [a3 c4 d4 f#4] _ _ ,
+        [a#3 d4 f4 g4] ~ ~ _ _ _ [a#3 d4 f4 g4] _ _ _ _ _ ,
+        _ _ _ _ _ [a#3 c4 e4 g4] _ _ _ _ _ [a#3 c4 e4 g4] ,
+        [a3 c4 e4 g4] _ _ _ _ [a3 c4 e4 g4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 d4 f#4] _ _ _ [a3 c4 d4 f#4] _ _ ,
+        [a#3 d4 f4 g4] ~ ~ _ _ _ [a#3 c4 e4 g4] _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 e4 f4] _ _ _ _ _ [a#3 c4 e4 g4] ,
+      }
+    }
+    SaxSolo {
+      notes {
+        @8t: !mf:
+        _ _ _ _ _ [f3 a3 c4 e4] _ _ _ _ _ [f3 a3 c4 e4] ,
+        [a3 c4 d4 f#4] ~ ~ _ _ _ [a3 c4 d4 f#4] _ _ _ _ _ ,
+        _ _ _ _ _ [a#3 d4 f4 g4] _ _ _ [a#3 d4 f4 g4] _ _ ,
+        [a#3 c4 e4 g4] _ _ _ _ [a#3 c4 e4 g4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 e4 g4] _ _ _ _ _ [a3 c4 e4 g4] ,
+        [a3 c4 d4 f#4] ~ ~ _ _ _ [a3 c4 d4 f#4] _ _ _ _ _ ,
+        _ _ _ _ _ [a#3 d4 f4 g4] _ _ _ [a#3 c4 e4 g4] _ _ ,
+        [a3 c4 e4 f4] _ _ _ _ [a3 c4 e4 f4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 e4 f4] _ _ _ _ _ [a3 c4 e4 f4] ,
+        [a3 c4 d4 f#4] ~ ~ _ _ _ [a3 c4 d4 f#4] _ _ _ _ _ ,
+        _ _ _ _ _ [a#3 d4 f4 g4] _ _ _ [a#3 d4 f4 g4] _ _ ,
+        [a#3 c4 e4 g4] _ _ _ _ [a#3 c4 e4 g4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 e4 g4] _ _ _ _ _ [a3 c4 e4 g4] ,
+        [a3 c4 d4 f#4] ~ ~ _ _ _ [a3 c4 d4 f#4] _ _ _ _ _ ,
+        _ _ _ _ _ [a#3 d4 f4 g4] _ _ _ [a#3 c4 e4 g4] _ _ ,
+        [a3 c4 e4 f4] _ _ _ _ [a3 c4 e4 f4] _ _ _ _ _ _ ,
+      }
     }
     HeadOut {
-      @8t:
-      Kick "x...........x.....x.....x...........x.....x.....x...........x.....x.....x...........x.....x....."
-    }
-
-    humanize {
-      timing: 1ms
-      velocity: 0.018
-      seed: 2143
-    }
-  }
-  
-    effects {
-      ChannelStrip {
-        preset: drums
+      notes {
+        @8t: !mf:
+        [a#3 c4 d#4 g4] _ _ _ _ [a#3 c4 d#4 g4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 d#4 f4] _ _ _ [a3 c4 d#4 f4] _ _ ,
+        [a3 a#3 d4 f4] ~ ~ _ _ _ [a3 a#3 d4 f4] _ _ _ _ _ ,
+        _ _ _ _ _ [a3 a#3 d4 f4] _ _ _ _ _ [a3 a#3 d4 f4] ,
+        [a3 c4 d4 f4] _ _ _ _ [a3 c4 d4 f4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [b3 d4 f4 g4] _ _ _ [b3 d4 f4 g4] _ _ ,
+        [a#3 d4 f4 g4] ~ ~ _ _ _ [a#3 d4 f4 g4] _ _ _ _ _ ,
+        _ _ _ _ _ [a#3 c4 e4 g4] _ _ _ _ _ [a#3 c4 e4 g4] ,
+        [a3 c4 e4 f4] _ _ _ _ [a3 c4 e4 f4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 d4 f#4] _ _ _ [a3 c4 d4 f#4] _ _ ,
+        [a#3 d4 f4 g4] ~ ~ _ _ _ [a#3 d4 f4 g4] _ _ _ _ _ ,
+        _ _ _ _ _ [a#3 c4 e4 g4] _ _ _ _ _ [a#3 c4 e4 g4] ,
+        [a3 c4 e4 g4] _ _ _ _ [a3 c4 e4 g4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 d4 f#4] _ _ _ [a3 c4 d4 f#4] _ _ ,
+        [a#3 d4 f4 g4] ~ ~ _ _ _ [a#3 c4 e4 g4] _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 e4 f4] _ _ _ _ _ [a#3 c4 e4 g4] ,
       }
     }
-}
-
+    Outro {
+      notes {
+        @8t: !mf:
+        [a#3 d4 f4 g4] _ _ _ _ [a#3 d4 f4 g4] _ _ _ _ _ _ ,
+        _ _ _ _ _ [a3 c4 e4 g4] _ _ _ [a3 c4 d4 f#4] _ _ ,
+        [a#3 d4 f4 g4] _ _ _ _ [a#3 d4 f4 g4] _ _ _ [a#3 c4 e4 g4] _ _ ,
+        [a3 c4 e4 f4] ~ ~ ~ ~ ~ ~ ~ ~ ~ _ _ ,
+      }
+    }
+    PianoSolo {
+      notes {
+        @8t: !p:
+        [d#3 g3 a#3] ~ _ _ _ [d#3 g3 a#3] _ _ _ _ _ _ ,
+        _ _ _ _ _ _ [d#3 a3 c4] ~ ~ _ _ _ ,
+        [d3 f3 a3] ~ _ _ _ [d3 f3 a3] _ _ _ _ _ _ ,
+        _ _ _ _ _ _ [d3 f3 a3] ~ ~ _ _ _ ,
+        [c3 f3 a3] ~ _ _ _ [c3 f3 a3] _ _ _ _ _ _ ,
+        _ _ _ _ _ _ [d3 f3 b3] ~ ~ _ _ _ ,
+        [d3 f3 a#3] ~ _ _ _ [d3 f3 a#3] _ _ _ _ _ _ ,
+        _ _ _ _ _ _ [e3 g3 a#3] ~ ~ _ _ _ ,
+        [e3 a3 c4] ~ _ _ _ [e3 a3 c4] _ _ _ _ _ _ ,
+        _ _ _ _ _ _ [f#3 a3 c4] ~ ~ _ _ _ ,
+        [f3 a#3 d4] ~ _ _ _ [f3 a#3 d4] _ _ _ _ _ _ ,
+        _ _ _ _ _ _ [e3 g3 a#3] ~ ~ _ _ _ ,
+        [e3 g3 c4] ~ _ _ _ [e3 g3 c4] _ _ _ _ _ _ ,
+        _ _ _ _ _ _ [f#3 a3 c4] ~ ~ _ _ _ ,
+        [f3 a#3 d4] ~ _ _ _ [f3 a#3 d4] _ _ _ _ _ _ ,
+        _ _ _ _ _ _ [e3 g3 a#3] ~ ~ _ _ _ ,
+      }
+    }
+    effects {
+      ChannelStrip {
+        hpf_freq: 70hz
+        high_gain: 3db
+      }
+    }
+  }
+  track PianoRight {
+    instrument: piano
+    gain: 5.2db
+    pan: 0.28
+    PianoSolo {
+      notes {
+        @8t: !f:
+        _ _ c5 d#5 ~ g5 a#5 ~ g5 f5 ~ d#5 ,
+        c5 ~ a4 c5 ~ d#5 f5 ~ g5 a5 ~ ~ ,
+        a#5 ~ ~ f5 ~ d5 ~ ~ a#4 d5 ~ f5 ,
+        a5 ~ g5 f5 ~ d5 a#4 ~ ~ ~ ~ ~ ,
+        _ _ a4 d5 ~ f5 a5 ~ f5 e5 ~ d5 ,
+        b4 ~ d5 f5 ~ g#5 g5 ~ f5 d5 ~ b4 ,
+        a#4 ~ d5 f5 ~ a5 a#5 ~ ~ a5 ~ g5 ,
+        e5 ~ g5 ~ ~ a#5 g5 ~ e5 c5 ~ ~ ,
+        a4 ~ c5 e5 ~ ~ a5 ~ ~ g5 ~ e5 ,
+        f#5 ~ ~ c5 ~ a4 ~ ~ f#4 a4 ~ c5 ,
+        a#4 ~ ~ d5 ~ ~ g5 ~ f5 d5 ~ a#4 ,
+        c5 ~ e5 g5 ~ a#5 ~ ~ g5 e5 ~ c5 ,
+        e5 ~ ~ g5 ~ e5 c5 ~ a4 c5 ~ e5 ,
+        d#5 ~ c5 a4 ~ f#4 a4 ~ c5 d5 ~ f#5 ,
+        g5 ~ d5 a#4 ~ d5 e5 ~ g5 a#5 ~ g5 ,
+        a5 ~ ~ f5 ~ ~ ~ ~ ~ _ _ _ ,
+      }
+    }
+    effects {
+      ChannelStrip {
+        hpf_freq: 120hz
+        high_gain: 3db
+      }
+    }
+  }
+  track Bass {
+    instrument { SuperSynth {
+      preset: pluck_bass
+    } }
+    gain: 8.9db
+    Intro {
+      notes {
+        @4: !mf:
+        g2 f2 d2 c#2 ,
+        c2 a#1 g1 g#1 ,
+        a1 c#2 d2 f#2 ,
+        g2 c#2 c2 g#1 ,
+      }
+    }
+    Head {
+      notes {
+        @4: !mf:
+        f2 e2 c2 c#2 ,
+        d2 c2 a1 g#1 ,
+        g1 a#1 d2 c#2 ,
+        c2 e2 g2 g#2 ,
+        a2 g2 e2 d#2 ,
+        d2 c2 a1 g#1 ,
+        g1 b1 c2 e2 ,
+        f2 c#2 c2 f#1 ,
+        f1 a1 c2 c#2 ,
+        d2 f#2 a2 g#2 ,
+        g2 f2 d2 c#2 ,
+        c2 a#1 g1 g#1 ,
+        a1 c2 e2 d#2 ,
+        d2 f#2 a2 g#2 ,
+        g2 c#2 c2 f#1 ,
+        f1 b1 c2 e2 ,
+      }
+    }
+    Bridge {
+      notes {
+        @4: !mf:
+        c2 d#2 g2 f#2 ,
+        f2 d#2 c2 b1 ,
+        a#1 d2 f2 a2 ,
+        a#2 a2 f2 d#2 ,
+        d2 c2 a1 g#1 ,
+        g1 b1 d2 f#2 ,
+        g2 f2 d2 c#2 ,
+        c2 a#1 g1 b1 ,
+      }
+    }
+    Last {
+      notes {
+        @4: !mf:
+        f2 e2 c2 c#2 ,
+        d2 c2 a1 g#1 ,
+        g1 a#1 d2 c#2 ,
+        c2 e2 g2 g#2 ,
+        a2 g2 e2 d#2 ,
+        d2 c2 a1 g#1 ,
+        g1 b1 c2 e2 ,
+        f2 c#2 c2 f#1 ,
+      }
+    }
+    SaxSolo {
+      notes {
+        @4: !mf:
+        f2 e2 c2 c#2 ,
+        d2 c2 a1 g#1 ,
+        g1 a#1 d2 c#2 ,
+        c2 e2 g2 g#2 ,
+        a2 g2 e2 d#2 ,
+        d2 c2 a1 g#1 ,
+        g1 b1 c2 e2 ,
+        f2 c#2 c2 f#1 ,
+        f1 a1 c2 c#2 ,
+        d2 f#2 a2 g#2 ,
+        g2 f2 d2 c#2 ,
+        c2 a#1 g1 g#1 ,
+        a1 c2 e2 d#2 ,
+        d2 f#2 a2 g#2 ,
+        g2 c#2 c2 f#1 ,
+        f1 b1 c2 e2 ,
+      }
+    }
+    PianoSolo {
+      notes {
+        @4: !mf:
+        c2 d#2 g2 f#2 ,
+        f2 d#2 c2 b1 ,
+        a#1 d2 f2 a2 ,
+        a#2 a2 f2 d#2 ,
+        d2 c2 a1 g#1 ,
+        g1 b1 d2 f#2 ,
+        g2 f2 d2 c#2 ,
+        c2 a#1 g1 f#1 ,
+        f1 a1 c2 c#2 ,
+        d2 f#2 a2 g#2 ,
+        g2 f2 d2 c#2 ,
+        c2 a#1 g1 g#1 ,
+        a1 c2 e2 d#2 ,
+        d2 f#2 a2 g#2 ,
+        g2 c#2 c2 f#1 ,
+        f1 b1 c2 b1 ,
+      }
+    }
+    HeadOut {
+      notes {
+        @4: !mf:
+        c2 d#2 g2 f#2 ,
+        f2 d#2 c2 b1 ,
+        a#1 d2 f2 a2 ,
+        a#2 a2 f2 d#2 ,
+        d2 c2 a1 g#1 ,
+        g1 b1 d2 f#2 ,
+        g2 f2 d2 c#2 ,
+        c2 a#1 g1 f#1 ,
+        f1 a1 c2 c#2 ,
+        d2 f#2 a2 g#2 ,
+        g2 f2 d2 c#2 ,
+        c2 a#1 g1 g#1 ,
+        a1 c2 e2 d#2 ,
+        d2 f#2 a2 g#2 ,
+        g2 c#2 c2 f#1 ,
+        f1 b1 c2 b1 ,
+      }
+    }
+    Outro {
+      notes {
+        @4: !mf:
+        g2 d2 c2 e2 ,
+        a2 e2 d2 f#2 ,
+        g2 d2 c2 e2 ,
+        f2 ~ ~ _ ,
+      }
+    }
+    effects {
+      ChannelStrip {
+        hpf_freq: 38hz
+        mid_freq: 800hz
+        mid_gain: 4db
+        comp_threshold: -22db
+        comp_ratio: 3
+      }
+    }
+  }
   track Drums {
-
     instrument: drums_studio
-    gain: -11db
+    gain: 3.4db
     drums {
-    Head {
-      @8t:
-      Kick "x...........x.....x.....x...........x.....x.....x...........x.....x.....x...........x.....x....."
-      Snare "..........g.....g.....g...........g...........g.....g.....g...........g...........g.....g.....g."
-      Ride "x..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.x"
-      Hat "...x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.."
-    }
-    A {
-      @8t:
-      Kick "x...........x.....x.....x...........x.....x.....x...........x.....x.....x...........x.....x....."
-      Snare "..........g.....g.....g...........g...........g.....g.....g...........g...........g.....g.....g."
-      Ride "x....xx....xx....xx....xx....xx....xx....xx....xx....xx....xx....xx....xx....xx....xx....xx....x"
-      Hat "...x...........x.....x...........x.....x...........x.....x...........x.....x...........x.....x.."
-    }
-    B {
-      @8t:
-      Kick "x...........x.....x.....x...........x.....x.....x...........x.....x.....x...........x.....x....."
-      Snare "..........g.....g.....g...........g...........g.....g.....g...........g...........g.....g.....g."
-      Ride "x..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.x"
-      Hat "...x..x..x.....x..x..x.....x..x..x.....x..x..x.....x..x..x.....x..x..x.....x..x..x.....x..x..x.."
-    }
-    HeadOut {
-      @8t:
-      Kick "x...........x.....x.....x...........x.....x.....x...........x.....x.....x...........x.....x....."
-      Snare "..........g.....g.....g...........g...........g.....g.....g...........g...........g.....g.....g."
-      Ride "x..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.x"
-      Hat "...x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.."
-    }
-
-    humanize {
-      timing: 7ms
-      velocity: 0.055
-      seed: 1143
-    }
-  }
-  
-    effects {
-      ChannelStrip {
-        preset: drums
+      Intro {
+        @8t:
+        Kick "g.....g.....g.....g.....g.....g.....x.....x....."
+        PedalHat "...x.....x.....x.....x.....x.....x.....x.....x.."
+        Snare "....................................x.xx.xX.xx.x"
+        Tom "..........................................x....."
+        FloorTom ".............................................x.x"
+        Ride "x..x.gx..x.gx..x.gx..x.gx..x.gx..x.g............"
+      }
+      Head {
+        @8t:
+        PedalHat "...x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.."
+        Snare ".........................................x...g...........................................x...g...........................................x...g...........................................x...g.."
+        Kick "g.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....g.....g....x"
+        Ride "x..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.g"
+      }
+      Bridge {
+        @8t:
+        Rim ".........x...........x...........x...........x...........x...........x...........x.............."
+        Kick "g.....g.....g.....g.....g.....g.....g.....g.....g.....g.....g.....g.....g.....g.....x.....x....."
+        PedalHat "...x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.."
+        Snare "....................................................................................x.xx.xX.xx.x"
+        Tom "..........................................................................................x....."
+        FloorTom ".............................................................................................x.x"
+        Ride "x..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.g............"
+      }
+      Last {
+        @8t:
+        PedalHat "...x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.."
+        Snare ".........................................x...g...........................................x...g.."
+        Kick "g.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....g.....g....x"
+        Ride "x..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.g"
+      }
+      SaxSolo {
+        @8t:
+        Kick "g.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....x.....x....."
+        Snare ".....g...x.......g...x.......g...x.......x...g.......g...x.......g...x.......g...x.......x...g.......g...x.......g...x.......g...x.......x...g.......g...x.......g...x.......g...x..x.x..xx.x..x"
+        PedalHat "...x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.............."
+        Crash "X...............................................................................................X..............................................................................................."
+        Ride "x..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.x"
+      }
+      PianoSolo {
+        @8t:
+        Kick "g.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....x.....x....."
+        Snare ".....g...........g...........g...........x...g.......g...........g...........g...........x...g.......g...........g...........g...........x...g.......g...........g...........g......x.xx.xX.xx.x"
+        PedalHat "...x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.."
+        Tom "..........................................................................................................................................................................................x....."
+        FloorTom ".............................................................................................................................................................................................x.x"
+        Ride "x..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.gx..x.g............"
+      }
+      HeadOut {
+        @8t:
+        Crash "X...............................................................................................X..............................................................................................."
+        Kick "g.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....g.....g....xg.....g.....g.....g.....g.....g.....x.....x....."
+        Snare ".....g...x.......g...x.......g...x.......x...g.......g...x.......g...x.......g...x.......x...g.......g...x.......g...x.......g...x.......x...g.......g...x.......g...x.......g...x..x.xx.xX.xx.x"
+        PedalHat "...x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.....x.."
+        Tom "..........................................................................................................................................................................................x....."
+        FloorTom ".............................................................................................................................................................................................x.x"
+        Ride "x..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.xx..x.x............"
+      }
+      Outro {
+        @8t:
+        Kick "g.....g.....g.....g.....g.....g.....x..........."
+        PedalHat "...x.....x.....x.....x.....x.....x.............."
+        Crash "....................................x..........."
+        Ride "x..x.gx..x.gx..x.gx..x.gx..x.gx..x.gX..........."
+      }
+      humanize {
+        timing: 6ms
+        velocity: 0.1
+        seed: 41
       }
     }
-}
-  bus Space {
-    Reverb {
-      preset: chamber
-      mix: 1.0
+    effects {
+      ChannelStrip {
+        hpf_freq: 45hz
+        comp_threshold: -16db
+        comp_ratio: 3
+        comp_attack: 15ms
+      }
     }
-    gain: -5db
   }
 
+  bus Echo {
+    StereoDelay {
+      time: 1/8d
+      feedback: 0.15
+      mix: 1.0
+      mode: ping_pong
+      feedback_filter {
+        high_pass: 350hz
+        low_pass: 5khz
+      }
+    }
+    gain: 0db
+  }
+  bus Room {
+    Reverb {
+      preset: room
+      mix: 1.0
+      decay: 0.9s
+      predelay: 8ms
+    }
+    gain: 0db
+  }
 
   routing {
     Lead -> Master
-    Bass -> Master
     Piano -> Master
-    Kick -> Master
+    PianoRight -> Master
+    Bass -> Master
     Drums -> Master
-  
-    Lead -> Space { gain: -19db mode: post_fader }
-    Piano -> Space { gain: -19db mode: post_fader }
-    Drums -> Space { gain: -24db mode: post_fader }
-    Space -> Master
-  }
-  // PRO_ARRANGEMENT_AUTOMATION_BEGIN
-  automation Lead.gain {
-    Head: -11.9db
-    A: -11.9db
-    B: -11.2db
-    HeadOut: -10.0db
+    Echo -> Master
+    Room -> Master
+    Lead -> Room { gain: -13db mode: post_fader }
+    Piano -> Room { gain: -15db mode: post_fader }
+    PianoRight -> Room { gain: -14db mode: post_fader }
+    Bass -> Room { gain: -22db mode: post_fader }
+    Drums -> Room { gain: -12db mode: post_fader }
   }
 
-  automation Bass.gain {
-    Head: -11.1db
-    A: -11.1db
-    B: -10.4db
-    HeadOut: -9.2db
+  automation Lead.effects.ChannelStrip.high_gain {
+    Intro: 1.9db
+    Head: 2.35db
+    Bridge: 2.8db
+    Last: 2.5db
+    SaxSolo: 3.4db
+    PianoSolo: 3.1db
+    HeadOut: 4db
+    Outro: 2.2db
   }
-
-  automation Piano.gain {
-    Head: -13.8db
-    A: -13.8db
-    B: -13.1db
-    HeadOut: -11.9db
-  }
-  // PRO_ARRANGEMENT_AUTOMATION_END
-
-
-
-
-  // PRIORITY_A_AUTOMATION_BEGIN
-
   automation Lead.instrument.filter_cutoff {
-    Head: 6200hz
-    A: 5600hz
-    B: 7000hz
-    HeadOut: 7600hz
+    Intro: 4399hz
+    Head: 4932hz
+    Bridge: 5529hz
+    Last: 5123hz
+    SaxSolo: 6440hz
+    PianoSolo: 5967hz
+    HeadOut: 7500hz
+    Outro: 4748hz
   }
-
-  automation Lead.stereo.width {
-    Head: 0.90
-    A: 0.96
-    B: 1.04
-    HeadOut: 1.05
+  automation Lead.send.Room {
+    Intro: -11.9db
+    Head: -12.35db
+    Bridge: -12.8db
+    Last: -12.5db
+    SaxSolo: -13.4db
+    PianoSolo: -13.1db
+    HeadOut: -14db
+    Outro: -12.2db
   }
-
-  automation Lead.send.Space {
-    Head: -20db
-    A: -21db
-    B: -19db
-    HeadOut: -18db
+  automation Piano.stereo.width {
+    Intro: 0.99
+    Head: 1.03
+    Bridge: 1.08
+    Last: 1.05
+    SaxSolo: 1.14
+    PianoSolo: 1.11
+    HeadOut: 1.2
+    Outro: 1.02
   }
-
-  automation Lead.effects.ChannelStrip.mid_gain {
-    Head: 0.4
-    A: 0.4
-    B: 0.8
-    HeadOut: 0.8
+  automation Piano.send.Room {
+    Intro: -13.9db
+    Head: -14.35db
+    Bridge: -14.8db
+    Last: -14.5db
+    SaxSolo: -15.4db
+    PianoSolo: -15.1db
+    HeadOut: -16db
+    Outro: -14.2db
   }
-
-  // PRIORITY_A_AUTOMATION_END
+  automation Drums.send.Room {
+    Intro: -11.6db
+    Head: -11.9db
+    Bridge: -12.2db
+    Last: -12.0db
+    SaxSolo: -12.6db
+    PianoSolo: -12.4db
+    HeadOut: -13db
+    Outro: -11.8db
+  }
+  automation Drums.effects.ChannelStrip.high_gain {
+    Intro: -0.1db
+    Head: 0.35db
+    Bridge: 0.8db
+    Last: 0.5db
+    SaxSolo: 1.4db
+    PianoSolo: 1.1db
+    HeadOut: 2db
+    Outro: 0.2db
+  }
 
   master {
     effects {
-      Compressor {
-        threshold: -14db
-        ratio: 2
-        attack: 10ms
-        release: 120ms
-      }
       Limiter {
         ceiling: -1db
+        input_gain: 3db
+        release: 90ms
       }
     }
-    gain: -1db
   }
 }

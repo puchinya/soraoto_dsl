@@ -61,6 +61,12 @@ Web Playerの試験:
 npm test
 ```
 
+収録曲のミックスは、音を鳴らさずに測れる。曲と区間ごとのラウドネス、ピーク、左右の広がり、帯域の割合を表示する。`--tracks`はトラックごとの音量を加え、`--wav=フォルダ`はWAVを書き出す:
+
+```bash
+node scripts/measure.mjs --tracks public/songs/jpop-blue-hour-signal.soraoto
+```
+
 再生エンジンと同梱の音源の試験は、[`../engine/README.md`](../engine/README.md)にある。
 
 `dist/`とリポジトリの`build/`は、生成した出力である。

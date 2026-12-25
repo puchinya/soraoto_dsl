@@ -7,7 +7,7 @@ global.window = global;
 global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 global.SoraotoMidi=require("../../engine/compiler/midi.mjs");
 
-const source = fs.readFileSync(path.join(ROOT,"public/songs/export-feature-lab.soraoto"),"utf8");
+const source = fs.readFileSync(path.join(ROOT,"tests/fixtures/export-feature-lab.soraoto"),"utf8");
 const ir = SoraotoCompiler.compile(source);
 
 if (ir.diagnostics.some(d => d.kind === "error")) {
