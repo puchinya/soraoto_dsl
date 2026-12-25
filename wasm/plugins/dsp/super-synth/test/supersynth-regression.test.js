@@ -7,7 +7,7 @@ function diff(a,b){let s=0,n=Math.min(a.length,b.length);for(let i=0;i<n;i++){co
 function render(preset,over={},pitch=64,blocks=100){const h=new PluginHarness(R,FILE);h.applyPreset(preset);for(const[k,v]of Object.entries(over))h.setPlain(k,v);const xs=[];for(let b=0;b<blocks;b++){const ev=b===0?[{kind:1,noteId:1,pitch,velocity:.83,offset:0}]:[];xs.push(...h.process(128,{events:ev})[0][0]);}h.close();return xs}
 
 const probe=new PluginHarness(R,FILE),d=probe.descriptor;probe.close();
-check(d.version==='9.0.0',`version ${d.version}`);check(d.name==='SuperSynth',`name ${d.name}`);check(d.parameters.length===157,`params ${d.parameters.length}`);
+check(d.version==='0.1.0',`version ${d.version}`);check(d.name==='SuperSynth',`name ${d.name}`);check(d.parameters.length===157,`params ${d.parameters.length}`);
 for(const p of ['mod1_source','mod4_amount','voice_mode','note_priority','polyphony_limit','sustain_pedal','sostenuto_pedal','hard_sync','sync_ratio','fm_source','phase_distortion','adaptive_quality','cpu_budget'])check(d.parameters.some(x=>x.path===p),`missing ${p}`);
 
 // Mod matrix: velocity -> pitch must produce a clearly distinct but safe render.

@@ -2,7 +2,7 @@ plugin interface SuperSynthV9 {
   abi: "1.0"
   id: "net.puchinya.soraotodsl.super-synth"
   name: "SuperSynth"
-  version: "9.0.0"
+  version: "0.1.0"
   kind: instrument
   control_modulation_max_quantum: 64
 

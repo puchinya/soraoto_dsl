@@ -1,18 +1,25 @@
 //! Build-script helper: turns `descriptor.json` into the canonical CBOR descriptor and Rust tables.
 //! Writes `plugin_metadata.rs` to `OUT_DIR`; include it with `soraoto_plugin_sdk::include_metadata!()`.
+//! The plugin's version is the version of its crate.
 use serde_json::{Map, Value};
 use std::{env, fmt::Write, fs, path::Path};
 
 pub fn generate(descriptor: &str) {
     println!("cargo:rerun-if-changed={descriptor}");
     let text = fs::read_to_string(descriptor).unwrap_or_else(|e| panic!("{descriptor}: {e}"));
-    let json: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{descriptor}: {e}"));
+    let mut json: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{descriptor}: {e}"));
+    set_version(&mut json, &env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION"));
     let out = env::var("OUT_DIR").expect("OUT_DIR");
     let out = Path::new(&out);
     let mut cbor = Vec::new();
     encode(&json, &mut cbor);
     fs::write(out.join("descriptor.cbor"), &cbor).unwrap();
-    fs::write(out.join("plugin_metadata.rs"), tables(&json, cbor.len())).unwrap();
+    fs::write(out.join("plugin_metadata.rs"), tables(&json)).unwrap();
+}
+
+fn set_version(descriptor: &mut Value, version: &str) {
+    let old = descriptor.as_object_mut().expect("descriptor must be an object").insert("version".into(), version.into());
+    assert!(old.is_none(), "descriptor: remove \"version\"; it comes from Cargo.toml");
 }
 
 fn head(major: u8, value: u64, out: &mut Vec<u8>) {
@@ -126,7 +133,7 @@ impl<'a> Param<'a> {
     }
 }
 
-fn tables(d: &Value, cbor_len: usize) -> String {
+fn tables(d: &Value) -> String {
     for feature in ["simd128", "shared-memory"] {
         assert!(list(d, "required_wasm_features").iter().any(|f| f == feature), "descriptor: required_wasm_features must include {feature}");
     }
@@ -178,17 +185,20 @@ fn tables(d: &Value, cbor_len: usize) -> String {
         }
     }
     s.push_str("],\n};\n");
-    writeln!(
-        s,
-        "#[cfg(target_arch = \"wasm32\")]\n#[used]\n#[link_section = \"soraoto.plugin.v1\"]\nstatic DESCRIPTOR_SECTION: [u8; {cbor_len}] = *include_bytes!(concat!(env!(\"OUT_DIR\"), \"/descriptor.cbor\"));"
-    )
-    .unwrap();
     s
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_version_comes_from_the_crate() {
+        let mut v: Value = serde_json::from_str(r#"{"id": "x"}"#).unwrap();
+        set_version(&mut v, "1.2.3");
+        assert_eq!(v["version"], "1.2.3");
+        assert!(std::panic::catch_unwind(move || set_version(&mut v, "1.2.3")).is_err());
+    }
 
     #[test]
     fn encodes_canonically() {

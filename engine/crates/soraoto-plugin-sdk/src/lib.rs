@@ -8,11 +8,13 @@ mod audio;
 mod config;
 mod instance;
 mod params;
+#[cfg(feature = "testing")]
+pub mod testing;
 
-pub use audio::Audio;
+pub use audio::{Audio, StereoBus};
 pub use config::Config;
 pub use instance::{raw, Buffer, Heap};
-pub use params::{Metadata, ParamDef, Scale};
+pub use params::{Metadata, ParamDef, Scale, Values};
 pub use soraoto_plugin_abi as abi;
 
 /// A value change that applies from the start of the next segment.
@@ -71,10 +73,23 @@ macro_rules! include_metadata {
     };
 }
 
-/// Defines the ABI exports and the panic handler.
+/// Puts the descriptor into the module's `soraoto.plugin.v1` section. Part of `export_plugin!`.
+#[macro_export]
+macro_rules! descriptor_section {
+    () => {
+        #[cfg(target_arch = "wasm32")]
+        #[used]
+        #[link_section = "soraoto.plugin.v1"]
+        static DESCRIPTOR_SECTION: [u8; include_bytes!(concat!(env!("OUT_DIR"), "/descriptor.cbor")).len()] = *include_bytes!(concat!(env!("OUT_DIR"), "/descriptor.cbor"));
+    };
+}
+
+/// Makes the crate a plugin module: the ABI exports, the descriptor section and the panic handler.
 #[macro_export]
 macro_rules! export_plugin {
     ($plugin:ty) => {
+        $crate::descriptor_section!();
+
         #[cfg(target_arch = "wasm32")]
         #[panic_handler]
         fn panic(_: &core::panic::PanicInfo) -> ! {

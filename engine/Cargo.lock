@@ -76,11 +76,11 @@ dependencies = [
 
 [[package]]
 name = "soraoto-dsp"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "soraoto-engine-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "soraoto-dsp",
  "soraoto-plugin-abi",
@@ -88,15 +88,22 @@ dependencies = [
 
 [[package]]
 name = "soraoto-engine-wasm"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "soraoto-engine-core",
+ "soraoto-fx-channel-strip",
+ "soraoto-fx-gain",
+ "soraoto-fx-master-limiter",
+ "soraoto-fx-reverb",
+ "soraoto-fx-sidechain",
+ "soraoto-fx-stereo-delay",
  "soraoto-plugin-abi",
+ "soraoto-plugin-sdk",
 ]
 
 [[package]]
 name = "soraoto-example-echo"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "soraoto-dsp",
  "soraoto-plugin-build",
@@ -105,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "soraoto-example-faults"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "soraoto-dsp",
  "soraoto-plugin-build",
@@ -114,7 +121,61 @@ dependencies = [
 
 [[package]]
 name = "soraoto-example-tone"
-version = "0.0.0"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-channel-strip"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-gain"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-master-limiter"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-reverb"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-sidechain"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-stereo-delay"
+version = "0.1.0"
 dependencies = [
  "soraoto-dsp",
  "soraoto-plugin-build",
@@ -123,26 +184,26 @@ dependencies = [
 
 [[package]]
 name = "soraoto-gate-host"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "soraoto-gate-plugin"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "soraoto-plugin-abi"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "soraoto-plugin-build"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "soraoto-plugin-sdk"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "soraoto-dsp",
  "soraoto-plugin-abi",
@@ -150,7 +211,7 @@ dependencies = [
 
 [[package]]
 name = "soraoto-relay"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "syn"

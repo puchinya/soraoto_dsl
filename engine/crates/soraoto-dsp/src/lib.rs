@@ -4,5 +4,6 @@
 
 pub mod delay;
 pub mod math;
+pub mod rest;
 pub mod rng;
 pub mod simd;

@@ -1,22 +1,40 @@
 use soraoto_plugin_abi::abi::SoraotoAudioBusBufferV1 as Bus;
 
+/// A stereo bus of a plugin that is linked into the engine. The channels start at the first frame of the call.
+#[derive(Copy, Clone)]
+pub struct StereoBus {
+    pub id: u32,
+    pub channels: [*mut f32; 2],
+}
+
+#[derive(Copy, Clone)]
+pub(crate) enum Buses<'a> {
+    Abi(&'a [Bus]),
+    Stereo(&'a [StereoBus]),
+}
+
 /// The audio of one segment.
 pub struct Audio<'a> {
-    pub(crate) inputs: &'a [Bus],
-    pub(crate) outputs: &'a [Bus],
+    pub(crate) inputs: Buses<'a>,
+    pub(crate) outputs: Buses<'a>,
     pub(crate) offset: usize,
     pub(crate) frames: usize,
 }
 
 /// # Safety
-/// `bus` must describe `end` valid f32 samples in each non-null channel.
-unsafe fn channel(buses: &[Bus], bus_id: u32, channel: u32, offset: usize) -> Option<*mut f32> {
-    let bus = buses.iter().find(|b| b.bus_id == bus_id)?;
-    if channel >= bus.channel_count || bus.channels_ptr == 0 {
-        return None;
-    }
-    let pointer = *(bus.channels_ptr as usize as *const u32).add(channel as usize);
-    (pointer != 0).then(|| (pointer as usize as *mut f32).add(offset))
+/// The bus must describe `offset` valid f32 samples and those of the segment in each non-null channel.
+unsafe fn channel(buses: Buses, bus_id: u32, channel: u32, offset: usize) -> Option<*mut f32> {
+    let pointer = match buses {
+        Buses::Abi(buses) => {
+            let bus = buses.iter().find(|b| b.bus_id == bus_id)?;
+            if channel >= bus.channel_count || bus.channels_ptr == 0 {
+                return None;
+            }
+            *(bus.channels_ptr as usize as *const u32).add(channel as usize) as usize as *mut f32
+        }
+        Buses::Stereo(buses) => *buses.iter().find(|b| b.id == bus_id)?.channels.get(channel as usize)?,
+    };
+    (!pointer.is_null()).then(|| pointer.add(offset))
 }
 
 impl Audio<'_> {
@@ -44,6 +62,16 @@ impl Audio<'_> {
             let o = |c| channel(self.outputs, output, c, self.offset).map(|p| core::slice::from_raw_parts_mut(p, self.frames));
             Some(([i(0)?, i(1)?], [o(0)?, o(1)?]))
         }
+    }
+
+    /// `stereo_io` with a sidechain, which is `None` when the Host did not connect it.
+    #[allow(clippy::type_complexity)]
+    pub fn stereo_io_with_key(&mut self, input: u32, key: u32, output: u32) -> Option<([&[f32]; 2], Option<[&[f32]; 2]>, [&mut [f32]; 2])> {
+        // SAFETY: as above.
+        let k = |c| unsafe { channel(self.inputs, key, c, self.offset).map(|p| core::slice::from_raw_parts(p, self.frames)) };
+        let key = k(0).zip(k(1)).map(|(l, r)| [l, r]);
+        let (input, output) = self.stereo_io(input, output)?;
+        Some((input, key, output))
     }
 
     pub fn stereo_output(&mut self, output: u32) -> Option<[&mut [f32]; 2]> {

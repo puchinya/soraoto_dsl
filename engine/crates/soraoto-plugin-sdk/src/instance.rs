@@ -1,4 +1,5 @@
 use crate::{
+    audio::{Buses, StereoBus},
     config::Config,
     params::{clamp01, constant, Automation, Track},
     Audio, Event, Metadata, Plugin,
@@ -52,8 +53,8 @@ mod sealed {
 
 /// Hands out the bytes declared by `Plugin::heap_bytes`, only while the plugin is built.
 pub struct Heap {
-    at: *mut u8,
-    left: usize,
+    pub(crate) at: *mut u8,
+    pub(crate) left: usize,
 }
 
 impl Heap {
@@ -490,27 +491,22 @@ pub mod raw {
         run(&mut i, b).map_or_else(|e| e, |_| OK)
     }
 
-    unsafe fn run<P: Plugin>(i: &mut Instance<P>, b: &mut SoraotoProcessBlockV1) -> Result<(), i32> {
-        let frames = b.num_frames;
-        let inputs: &[SoraotoAudioBusBufferV1] = array(b.audio_inputs_ptr, b.audio_inputs_count)?;
-        let outputs: &mut [SoraotoAudioBusBufferV1] = match array::<SoraotoAudioBusBufferV1>(b.audio_outputs_ptr, b.audio_outputs_count)? {
-            [] => &mut [],
-            o => core::slice::from_raw_parts_mut(o.as_ptr().cast_mut(), o.len()),
-        };
-        let events: &[SoraotoRealtimeEventV1] = array(b.input_events_ptr, b.input_events_count)?;
-        let points: &[SoraotoParameterPointV1] = array(b.input_params_ptr, b.input_params_count)?;
+    /// `process` for an engine that links the plugin: no ABI structures and no function table. All buses are stereo.
+    /// Returns whether the plugin stays silent until it receives something.
+    pub unsafe fn process_linked<P: Plugin>(inst: *mut u8, frames: u32, inputs: &[StereoBus], output: StereoBus, events: &[SoraotoRealtimeEventV1], points: &[SoraotoParameterPointV1]) -> Result<bool, i32> {
+        let mut i = Instance::<P>::open(inst).filter(|i| (*i.base.cast::<Header>()).state == State::Processing).ok_or(E_BAD_STATE)?;
+        segments(&mut i, frames, Buses::Stereo(inputs), Buses::Stereo(&[output]), events, points)?;
+        let silent = output.channels.iter().all(|c| soraoto_dsp::simd::is_silent(core::slice::from_raw_parts(*c, frames as usize)));
+        Ok(silent && i.plugin().can_sleep())
+    }
+
+    /// Splits the call at events and parameter points.
+    unsafe fn segments<P: Plugin>(i: &mut Instance<P>, frames: u32, inputs: Buses, outputs: Buses, events: &[SoraotoRealtimeEventV1], points: &[SoraotoParameterPointV1]) -> Result<(), i32> {
         // Offset 0 is the only one a zero-frame flush can carry.
         let last = frames.max(1);
         if !in_order(events.iter().map(|e| e.sample_offset), last) || !in_order(points.iter().map(|p| p.sample_offset), last) {
             return Err(E_INVALID_ARGUMENT);
         }
-        b.output_events_count = 0;
-        b.output_params_count = 0;
-        b.output_blob_size = 0;
-        b.asset_requests_count = 0;
-        b.host_requests_count = 0;
-        b.data_exchange_packets_count = 0;
-
         let mut automation = Automation::new(P::METADATA, points, i.tracks());
         let plugin = i.plugin();
         let mut pending = events.iter().peekable();
@@ -528,9 +524,27 @@ pub mod raw {
             }
             start = end;
             if start >= frames {
-                break;
+                return Ok(());
             }
         }
+    }
+
+    unsafe fn run<P: Plugin>(i: &mut Instance<P>, b: &mut SoraotoProcessBlockV1) -> Result<(), i32> {
+        let frames = b.num_frames;
+        let inputs: &[SoraotoAudioBusBufferV1] = array(b.audio_inputs_ptr, b.audio_inputs_count)?;
+        let outputs: &mut [SoraotoAudioBusBufferV1] = match array::<SoraotoAudioBusBufferV1>(b.audio_outputs_ptr, b.audio_outputs_count)? {
+            [] => &mut [],
+            o => core::slice::from_raw_parts_mut(o.as_ptr().cast_mut(), o.len()),
+        };
+        let events: &[SoraotoRealtimeEventV1] = array(b.input_events_ptr, b.input_events_count)?;
+        let points: &[SoraotoParameterPointV1] = array(b.input_params_ptr, b.input_params_count)?;
+        b.output_events_count = 0;
+        b.output_params_count = 0;
+        b.output_blob_size = 0;
+        b.asset_requests_count = 0;
+        b.host_requests_count = 0;
+        b.data_exchange_packets_count = 0;
+        segments(i, frames, Buses::Abi(inputs), Buses::Abi(outputs), events, points)?;
 
         let mut silent = true;
         for bus in outputs {
@@ -543,7 +557,7 @@ pub mod raw {
                 }
             }
         }
-        b.process_status_flags = if silent && plugin.can_sleep() { STATUS_WANTS_SLEEP } else { 0 };
+        b.process_status_flags = if silent && i.plugin().can_sleep() { STATUS_WANTS_SLEEP } else { 0 };
         Ok(())
     }
 }

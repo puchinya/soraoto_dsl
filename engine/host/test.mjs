@@ -32,8 +32,9 @@ function song() {
 }
 
 async function render(made, { workers = 1, memory = "shared", ...options } = {}) {
+  const place = (x, i) => (typeof x.module === "string" ? {} : { memory: typeof memory === "function" ? memory(i) : memory });
   const e = await createEngine({ engine, relay, workers });
-  const s = await e.load(made.plan, made.sources.map((x, i) => ({ memory: typeof memory === "function" ? memory(i) : memory, ...x })));
+  const s = await e.load(made.plan, made.sources.map((x, i) => ({ ...place(x, i), ...x })));
   const before = String(s.memoryUse), started = performance.now();
   let hash = 2166136261, peak = 0, finite = true;
   await s.render({ ...options, onBlock(...channels) {
@@ -82,6 +83,30 @@ for (const [name, code] of [["trap", 5], ["NaN", 2]]) {
 }
 const stopped = await render(broken(5, "shared"), { workers: 2 }).then(() => null, (e) => e);
 check("shared trap: the engine stops with an error", /stopped the engine/.test(stopped?.message), stopped?.message);
+
+// The effects in the engine, two on a key, next to a module.
+const fx = (name, params = {}, more = {}) => ({ module: `builtin:soraoto/${name}`, params, ...more });
+function mixed6() {
+  const made = song();
+  const add = (source, channel) => { made.sources.push(source); made.plan.plugins.push({}); (made.plan.channels[channel].inserts ??= []).push(made.sources.length - 1); return made.sources.length - 1; };
+  for (let i = 0; i < 6; i++) add(fx("channel-strip", {}, { preset: ["lead", "bass", "guitar", "keys", "pad", "drums"][i] }), i);
+  const ducker = add(fx("sidechain", { amount: -12 }), 1);
+  made.plan.edges.push({ id: "key", from: 0, sidechain: [ducker, 2] });
+  made.plan.plugins[add(fx("gain"), 2)].automation = { gain: { curves: [[[0, 0, 1], [6, 2, 0]]] } };
+  add(fx("stereo-delay", { feedback: 0.6 }), 3);
+  add(fx("reverb", { mix: 1 }, { preset: "hall" }), 6);
+  add(fx("master-limiter", { ceiling: -1 }), 7);
+  return made;
+}
+const effects = mixed6(), first = await render(effects);
+check("a song with every built-in effect renders", first.peak > 0.05 && first.peak <= 0.892 && first.finite && first.steady && !first.status.faults, `peak ${first.peak.toFixed(3)}, ${first.ms.toFixed(0)} ms`);
+for (const workers of [2, 4]) {
+  const r = await render(effects, { workers });
+  check(`identical samples: built-in effects, ${workers} workers`, r.hash === first.hash, `${r.ms.toFixed(0)} ms`);
+}
+const wrong = async (source) => { const s = song(); s.sources[1] = source; return render(s).then(() => null, (e) => e.message); };
+check("an unknown built-in effect is refused", /no effect builtin:soraoto\/flanger/.test(await wrong(fx("flanger"))));
+check("a built-in effect cannot be isolated", /cannot be isolated/.test(await wrong(fx("gain", {}, { memory: "isolated" }))));
 
 const refused = async (change) => { const s = song(); change(s.plan); return render(s).then(() => null, (e) => e.message); };
 check("a feedback route is refused", /feeds back/.test(await refused((p) => p.edges.push({ id: "x", from: 6, to: 6 }))));

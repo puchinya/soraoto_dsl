@@ -35,6 +35,18 @@ export function descriptorOf(module) {
   return decode(new Uint8Array(section));
 }
 
+/** The effects linked into the engine: identifier, number and descriptor. */
+function builtinsOf(engine) {
+  const memory = new WebAssembly.Memory({ initial: 128, maximum: 65536, shared: true });
+  const x = new WebAssembly.Instance(engine, { env: { memory } }).exports, out = x.engine_alloc(16, 4), found = new Map();
+  const read = (at, length) => new Uint8Array(memory.buffer, at, length).slice();
+  for (let number = 0; x.builtin_describe(number, out); number++) {
+    const [name, nameLength, descriptor, length] = new Uint32Array(memory.buffer, out, 4);
+    found.set(new TextDecoder().decode(read(name, nameLength)), { number, descriptor: decode(read(descriptor, length)) });
+  }
+  return found;
+}
+
 function parameter(d, path) {
   const p = d.parameters.find((p) => p.path === path);
   if (!p) throw new RangeError(`${d.name} has no parameter ${path}`);
@@ -83,7 +95,7 @@ function configuration(plan, d, index, { sampleRate, mode, events, points }) {
   return encode({
     abi: 1, sample_rate: new Float(sampleRate), sample_format: "f32", max_frames: FRAMES, process_mode: mode,
     io_mode: ["advanced", "simple", "offline"].find((m) => d.io_modes.includes(m)), automation_state: "read",
-    host_info: { id: "net.puchinya.soraotodsl.engine", name: "soraoto engine", vendor: "soraotoDSL", version: "1.0.0" },
+    host_info: { id: "net.puchinya.soraotodsl.engine", name: "soraoto engine", vendor: "soraotoDSL", version: "0.1.0" },
     host_capabilities: [], control_quantum_samples: 32,
     active_audio_buses: activeBuses(plan, d, index),
     active_event_buses: d.event_buses.filter((b) => b.direction === "input").map((b) => ({ bus_id: b.id, dialect: "soraoto-note-v1" })),
@@ -114,10 +126,18 @@ class Song {
 
   #threads = []; #x; #h; #memory; #scratch; #tracks; #names;
 
-  async #load({ modules, sampleRate, workers, workerUrl }, plan, sources, mode) {
-    const pluginModules = await Promise.all(sources.map((s) => compile(s.module)));
-    const descriptors = pluginModules.map(descriptorOf);
+  async #load({ modules, builtins, sampleRate, workers, workerUrl }, plan, sources, mode) {
+    const linked = sources.map(({ module, memory }) => {
+      if (typeof module !== "string") return null;
+      const found = builtins.get(module);
+      if (!found) throw new RangeError(`the engine has no effect ${module}`);
+      if (memory === "isolated") throw new TypeError(`${module} is part of the engine and cannot be isolated`);
+      return found;
+    });
+    const pluginModules = await Promise.all(sources.map((s, i) => (linked[i] ? null : compile(s.module))));
+    const descriptors = pluginModules.map((m, i) => linked[i]?.descriptor ?? descriptorOf(m));
     for (const [i, m] of pluginModules.entries()) {
+      if (!m) continue;
       const unknown = WebAssembly.Module.imports(m).map((x) => `${x.module}.${x.name}`).filter((n) => !PLUGIN_IMPORTS.has(n));
       if (unknown.length) throw new TypeError(`${descriptors[i].name} needs ${unknown.join(", ")}, which this engine does not provide`);
     }
@@ -140,6 +160,7 @@ class Song {
     // Static data once per shared module, and once per isolated plugin.
     const bases = new Map();
     const owners = sources.map((s, i) => {
+      if (linked[i]) { setup.plugins.push(null); return { memory, alloc }; }
       const own = (s.memory ?? "isolated") === "isolated" ? new Own() : null, { size, align } = dylink(pluginModules[i]);
       const a = own ? (n, k) => own.alloc(n, k) : alloc;
       let base = own ? undefined : bases.get(pluginModules[i]);
@@ -150,11 +171,11 @@ class Song {
     const control = instantiate(setup, workers);
     const x = this.#x = control.engine;
 
-    const slots = alloc(sources.length * 36 + 4, 4);
+    const slots = alloc(sources.length * 40 + 4, 4);
     sources.forEach((s, i) => {
-      const { memory: m, alloc: a } = owners[i], d = descriptors[i], { exports, functions } = control.plugins[i];
+      const { memory: m, alloc: a } = owners[i], d = descriptors[i], { exports, functions } = control.plugins[i] ?? { functions: [0, 0, 0, 0, 0, 0] };
       const call = (name, ...args) => {
-        const status = exports[`soraoto_plugin_${name}`](...args);
+        const status = linked[i] ? x[`builtin_${name}`](linked[i].number, ...args) : exports[`soraoto_plugin_${name}`](...args);
         if (status < 0) throw new Error(`${d.name}: ${name} failed (${status})`);
         return status;
       };
@@ -180,7 +201,7 @@ class Song {
       call("activate", inst);
       call("start_processing", inst);
       const far = m === memory ? 0 : a(x.engine_capacity(songPointer, i, 2), 64);
-      new Uint32Array(memory.buffer).set([inst, call("latency_samples", inst), ...functions, far], slots / 4 + i * 9);
+      new Uint32Array(memory.buffer).set([inst, call("latency_samples", inst), ...functions, far, linked[i] ? linked[i].number + 1 : 0], slots / 4 + i * 10);
     });
     this.#h = x.engine_new(songPointer, slots, workers);
     if (this.#h < 0 && this.#h > -100) throw new TypeError(ERRORS[this.#h]);
@@ -240,8 +261,12 @@ class Song {
 /** `engine` and `relay` are modules or their bytes. */
 export async function createEngine({ engine, relay, sampleRate = 48000, workers = 1, workerUrl }) {
   const modules = { engine: await compile(engine), relay: await compile(relay) };
+  const builtins = builtinsOf(modules.engine);
   return {
-    /** `plugins[i]` belongs to `plan.plugins[i]`: { module, memory: "shared" | "isolated", preset, params }. */
-    load: (plan, plugins, { mode = "offline" } = {}) => Song.load({ modules, sampleRate, workers, workerUrl }, plan, plugins, mode),
+    /** Descriptors of the effects in the engine, by identifier. */
+    builtins: new Map([...builtins].map(([name, { descriptor }]) => [name, descriptor])),
+    /** `plugins[i]` belongs to `plan.plugins[i]`: { module, memory: "shared" | "isolated", preset, params }.
+     *  `module` is a module, its bytes, or the identifier of an effect in the engine. */
+    load: (plan, plugins, { mode = "offline" } = {}) => Song.load({ modules, builtins, sampleRate, workers, workerUrl }, plan, plugins, mode),
   };
 }

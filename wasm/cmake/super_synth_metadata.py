@@ -130,7 +130,7 @@ def parse_interface(path):
     params.sort(key=lambda p:p['id'])
     return src,{
         'abi_major':1,'abi_minor':0,'id':root_text('id'),'vendor':root_text('vendor','soraotoDSL'),
-        'name':root_text('name','SuperSynth'),'version':root_text('version','9.0.0'),'kinds':kinds,
+        'name':root_text('name','SuperSynth'),'version':root_text('version','0.1.0'),'kinds':kinds,
         'parameters':params,
     }
 

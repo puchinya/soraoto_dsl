@@ -11,3 +11,10 @@ test = false
 [dependencies]
 soraoto-engine-core = { path = "../soraoto-engine-core" }
 soraoto-plugin-abi = { path = "../soraoto-plugin-abi" }
+soraoto-plugin-sdk = { path = "../soraoto-plugin-sdk" }
+soraoto-fx-channel-strip = { path = "../effects/channel-strip" }
+soraoto-fx-gain = { path = "../effects/gain" }
+soraoto-fx-master-limiter = { path = "../effects/master-limiter" }
+soraoto-fx-reverb = { path = "../effects/reverb" }
+soraoto-fx-sidechain = { path = "../effects/sidechain" }
+soraoto-fx-stereo-delay = { path = "../effects/stereo-delay" }

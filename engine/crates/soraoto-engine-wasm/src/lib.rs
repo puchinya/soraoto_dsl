@@ -9,6 +9,7 @@ extern crate alloc;
 
 #[path = "alloc.rs"]
 mod memory;
+mod builtin;
 
 use ::alloc::{boxed::Box, vec::Vec};
 use core::{
@@ -23,6 +24,7 @@ use soraoto_engine_core::{
     plan::Plan,
 };
 use soraoto_plugin_abi::abi::*;
+use soraoto_plugin_sdk::StereoBus;
 
 #[global_allocator]
 static MEMORY: memory::Bump = memory::Bump::new();
@@ -53,6 +55,8 @@ pub struct Slot {
     pull: u32,
     /// Area of `far_size` bytes in the plugin's own memory.
     far: u32,
+    /// Number of the linked effect plus one, which has no functions above. 0 for a plugin module.
+    builtin: u32,
 }
 
 const MAX_BUSES: usize = 4;
@@ -121,6 +125,16 @@ impl Platform for Thread {
         let count = call.inputs.len();
         if count > MAX_BUSES {
             return Err(E_UNSUPPORTED);
+        }
+        if slot.builtin != 0 {
+            let bus = |(id, frame): (u32, *const Frame)| {
+                let samples = frame.cast_mut().cast::<f32>().wrapping_add(call.offset as usize);
+                StereoBus { id, channels: [samples, samples.wrapping_add(FRAMES)] }
+            };
+            let mut inputs = [bus((0, core::ptr::null())); MAX_BUSES];
+            inputs.iter_mut().zip(call.inputs).for_each(|(to, from)| *to = bus(*from));
+            // SAFETY: the host made this instance with the same number; the engine keeps the frames valid during the call.
+            return unsafe { builtin::process(slot.builtin - 1, slot.inst as *mut u8, call.frames, &inputs[..count], bus((call.output.0, call.output.1)), call.events, call.params) };
         }
         let skip = if isolated { 0 } else { call.offset * 4 };
         let base = if isolated { slot.far } else { &raw const *a as u32 };
@@ -201,6 +215,10 @@ impl Platform for Thread {
         let slot = &self.slots[plugin].0;
         // SAFETY: as in `process`.
         unsafe {
+            if slot.builtin != 0 {
+                builtin::reset(slot.builtin - 1, slot.inst as *mut u8);
+                return;
+            }
             transmute::<usize, Step>(slot.stop as usize)(slot.inst);
             transmute::<usize, Step>(slot.reset as usize)(slot.inst);
             transmute::<usize, Start>(slot.start as usize)(slot.inst);

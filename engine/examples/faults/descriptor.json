@@ -4,7 +4,6 @@
  "id": "soraoto.example.faults",
  "vendor": "soraotoDSL",
  "name": "Fault Fixture",
- "version": "1.0.0",
  "kinds": [
   "effect"
  ],

@@ -18,7 +18,8 @@ export function dylink(module) {
 }
 
 /**
- * setup: { modules, memory, stack, plugins: [{ module, memory: Memory | null, base, stack }] }
+ * setup: { modules, memory, stack, plugins: [{ module, memory: Memory | null, base, stack } | null] }
+ * null stands for an effect that is linked into the engine.
  * `stack` is the address of the first stack; each thread has its own `stackSize` bytes.
  */
 export function instantiate(setup, thread) {
@@ -29,6 +30,7 @@ export function instantiate(setup, thread) {
   const add = (f) => { const i = table.grow(1); table.set(i, f); return i; };
   const loaded = new Map();
   const plugins = setup.plugins.map((p) => {
+    if (!p) return null;
     const own = p.memory !== null;
     let instance = own ? undefined : loaded.get(p.module);
     if (!instance) {
@@ -51,7 +53,7 @@ export function instantiate(setup, thread) {
   });
   const reset = () => {
     engine.__stack_pointer.value = top(setup.stack);
-    setup.plugins.forEach((p, i) => { if (p.memory) plugins[i].sp.value = top(p.stack); });
+    setup.plugins.forEach((p, i) => { if (p?.memory) plugins[i].sp.value = top(p.stack); });
   };
   return { engine, plugins, reset };
 }

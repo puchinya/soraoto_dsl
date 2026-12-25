@@ -67,6 +67,42 @@ pub(crate) fn clamp01(v: f64) -> f32 {
     }
 }
 
+/// The plain values of all parameters, for a plugin that derives its coefficients from them.
+pub struct Values<const N: usize> {
+    now: [f32; N],
+    end: [f32; N],
+    ramping: bool,
+}
+
+impl<const N: usize> Default for Values<N> {
+    fn default() -> Self {
+        Self { now: [0.0; N], end: [0.0; N], ramping: false }
+    }
+}
+
+impl<const N: usize> Values<N> {
+    /// For `Plugin::set_param`.
+    pub fn set(&mut self, index: usize, change: Change) {
+        (self.now[index], self.end[index]) = (change.value, change.end);
+        self.ramping |= change.value != change.end;
+    }
+    pub fn get(&self) -> &[f32; N] {
+        &self.now
+    }
+    /// Passes the frames of a segment to `render`: together while the values are constant, one by one in a ramp.
+    #[inline(always)]
+    pub fn each(&mut self, frames: usize, mut render: impl FnMut(core::ops::Range<usize>, &[f32; N])) {
+        if !self.ramping {
+            return render(0..frames, &self.now);
+        }
+        for i in 0..frames {
+            let t = i as f32 / frames as f32;
+            render(i..i + 1, &core::array::from_fn(|k| self.now[k] + (self.end[k] - self.now[k]) * t));
+        }
+        (self.now, self.ramping) = (self.end, false);
+    }
+}
+
 const NONE: u32 = u32::MAX;
 
 /// Automation state of one parameter. All zero is a valid idle state.
@@ -221,6 +257,21 @@ mod tests {
         }
         assert_eq!(t[0].value, 1.0);
         assert_eq!(run(&[point(9, 0, f64::NAN)], &mut t, 1).1, [(0, constant(0.0))]);
+    }
+
+    #[test]
+    fn values_ramp_and_then_hold() {
+        let mut v = Values::<2>::default();
+        let run = |v: &mut Values<2>| {
+            let mut calls = vec![];
+            v.each(4, |r, p| calls.push((r, *p)));
+            calls
+        };
+        v.set(0, constant(3.0));
+        assert_eq!(run(&mut v), [(0..4, [3.0, 0.0])]);
+        v.set(1, Change { value: 0.0, end: 4.0 });
+        assert_eq!(run(&mut v), (0..4).map(|i| (i..i + 1, [3.0, i as f32])).collect::<Vec<_>>());
+        assert_eq!(run(&mut v), [(0..4, [3.0, 4.0])]);
     }
 
     #[test]

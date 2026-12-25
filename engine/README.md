@@ -1,15 +1,16 @@
 # soraoto 再生エンジン
 
-[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づくRustのエンジン。`web-player/`には依存しない。今は曲全体をオフラインで描画できる。標準エフェクトの内蔵とブラウザでの再生は、後の段階で加える。
+[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づくRustのエンジン。`web-player/`には依存しない。今は曲全体をオフラインで描画できる。ブラウザでの再生は、後の段階で加える。
 
 | 場所 | 内容 |
 |---|---|
 | `crates/soraoto-plugin-abi` | Plugin ABI 1.0の構造体とCBORの符号化 |
 | `crates/soraoto-plugin-sdk` | `Plugin` trait、ライフサイクル、制御、パラメータとイベントによる区間分け |
 | `crates/soraoto-plugin-build` | ビルドスクリプトの補助。`descriptor.json`からCBORとRustの表を作る |
-| `crates/soraoto-dsp` | SIMDの数学関数、遅延線、雑音 |
+| `crates/soraoto-dsp` | SIMDの数学関数、遅延線、雑音、無音の判定 |
+| `crates/effects/` | エンジンに内蔵する標準エフェクト。1個1crate |
 | `crates/soraoto-engine-core` | エンジン本体。グラフ、スケジューラ、ミックス、音符、オートメーション、トランスポート。環境に依存する処理は`Platform` traitの先に分ける |
-| `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し |
+| `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |
 | `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
 | `host/` | ブラウザとNode用のJS。モジュールの読み込み、プラグインの作成、Workerの起動 |
 | `examples/tone`、`examples/echo` | 最小の音源とエフェクト |
@@ -27,8 +28,14 @@ build/abi-venv/bin/pip install wasmtime
 ```
 
 ```bash
-PYTHON=build/abi-venv/bin/python node engine/test.mjs
+cmake --build build/wasm
 ```
+
+```bash
+PYTHON=$PWD/build/abi-venv/bin/python node engine/test.mjs
+```
+
+C版プラグインのビルド(2つ目)は、標準エフェクトを移植元と比べる試験に使う。比較だけなら`node engine/host/compare.mjs`で行える。
 
 `node engine/build.mjs`は、モジュールを`build/engine/`へビルドするだけである。
 
@@ -43,9 +50,23 @@ await song.render({ onBlock(left, right) { /* 128サンプルずつ。必要な�
 await song.dispose();
 ```
 
-- `memory`は`shared`か`isolated`。省略すると`isolated`になる。
+- `module`には、モジュールの代わりに内蔵エフェクトの識別子を書ける: `{ module: "builtin:soraoto/reverb", preset: "hall" }`。`engine.builtins`が、識別子からdescriptorへの`Map`を返す。
+- `memory`は`shared`か`isolated`。省略すると`isolated`になる。内蔵エフェクトは常に`shared`で、指定は要らない。
 - `render`は`at`(開始サンプル)、`loop`(`[始点, 終点]`)、`frames`(長さ)も受け取る。
 - ブラウザでは、ページを[設計の§10](../docs/design/engine/playback-engine-design.md)のヘッダー付きで配信する必要がある。
+
+## 内蔵エフェクト
+
+| 識別子 | 内容 |
+|---|---|
+| `builtin:soraoto/gain` | 音量 |
+| `builtin:soraoto/channel-strip` | ハイパス、3バンドEQ、ローパス、コンプレッサー、幅、バランス |
+| `builtin:soraoto/sidechain` | ダッカー。サイドチェーンのバスIDは2 |
+| `builtin:soraoto/reverb` | リバーブ |
+| `builtin:soraoto/stereo-delay` | ステレオディレイ、ピンポン |
+| `builtin:soraoto/master-limiter` | 先読み付きトゥルーピークリミッター |
+
+パラメータとプリセットは、各crateの`descriptor.json`にある。版はcrateの`version`から入るため、書くとビルドエラーになる。エフェクトを足すには、`crates/effects/`にcrateを作り、`soraoto-engine-wasm`の`Cargo.toml`と`builtin.rs`に1行ずつ加える。
 
 ## plan
 
