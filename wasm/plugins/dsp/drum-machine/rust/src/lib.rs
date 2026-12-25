@@ -1,6 +1,6 @@
 //! Drum machine: nine sounds, each a few sine waves, filtered noise and their envelopes.
 #![cfg_attr(not(test), no_std)]
-use soraoto_dsp::{rest::SILENCE, simd::F32x4};
+use soraoto_dsp::{math::sine_turns_x4, rest::SILENCE, rng::Noise, simd::F32x4};
 use soraoto_plugin_sdk::{export_plugin, include_metadata, Audio, Change, Config, Event, Heap, Metadata, Plugin, Values};
 
 include_metadata!();
@@ -50,15 +50,6 @@ fn decay(t: f32, speed: f32) -> f32 {
     1.0 / (1.0 + x + x * x * 0.72 + x * x * x * 0.2)
 }
 
-/// Parabolic approximation of `sin(2 pi p)` in four lanes, for p >= 0.
-#[inline(always)]
-fn sine(p: F32x4) -> F32x4 {
-    let one = F32x4::splat(1.0);
-    let x = (p - p.floor()) * F32x4::splat(2.0) - one;
-    let y = F32x4::splat(4.0) * x * (one - x.abs());
-    -(F32x4::splat(0.225) * (y * y.abs() - y) + y)
-}
-
 fn wrap(x: f32) -> f32 {
     if x >= 1.0 {
         x - 1.0
@@ -66,17 +57,6 @@ fn wrap(x: f32) -> f32 {
         x + 1.0
     } else {
         x
-    }
-}
-
-/// Linear congruential noise in -1..1. All voices draw from one sequence.
-struct Noise(u32);
-
-impl Noise {
-    #[inline(always)]
-    fn next(&mut self) -> f32 {
-        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        ((self.0 >> 8) & 0xff_ffff) as f32 / 8_388_607.5 - 1.0
     }
 }
 
@@ -276,7 +256,7 @@ impl Voice {
             let mut sum = F32x4::splat(0.0);
             for i in 0..s.oscillators {
                 self.phases[i] = wrap(self.phases[i] + steps[i]);
-                sum = sum + sine(F32x4::splat(self.phases[i]) * F32x4::new(METAL)) * s.levels[i];
+                sum = sum + sine_turns_x4(F32x4::splat(self.phases[i]) * F32x4::new(METAL)) * s.levels[i];
             }
             out = sum.sum() * decay(t, s.speed);
         }

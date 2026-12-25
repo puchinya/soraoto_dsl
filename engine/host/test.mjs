@@ -4,7 +4,7 @@ import { createEngine } from "./engine.mjs";
 
 const dir = new URL("../../build/engine/", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
-const [engine, relay, tone, echo, drum] = ["engine-wasm", "relay", "tone", "echo", "drum-machine"].map(module);
+const [engine, relay, tone, echo, drum, synth] = ["engine-wasm", "relay", "tone", "echo", "drum-machine", "super-synth"].map(module);
 /** The fixture whose fault is chosen by the digits after its marker. 5 traps, 2 returns NaN. */
 const faulty = (code) => {
   const b = readFileSync(new URL("faults.wasm", dir)), at = b.indexOf("SORAOTO-FAULT:");
@@ -119,6 +119,16 @@ const beat = await render(kits);
 check("five drum machines render", beat.peak > 0.05 && beat.finite && beat.steady && !beat.status.faults, `peak ${beat.peak.toFixed(3)}, ${beat.ms.toFixed(0)} ms`);
 for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]]) check(`identical samples: drum machines, ${name}`, (await render(kits, options)).hash === beat.hash);
 
+/** Six sounds of the synthesizer at once. Between their notes they sleep. */
+const synths = {
+  plan: { tempo: [[0, null, 120, 120, 0]], length: 8, master: 6, plugins: Array(6).fill({}), channels: [...Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, source: i, gain: 6 })), { id: "master" }], edges: Array.from({ length: 6 }, (_, i) => ({ id: `e${i}`, from: i, to: 6 })),
+    tracks: Array.from({ length: 6 }, (_, i) => ({ id: `s${i}`, instrument: i, channel: i, notes: Array.from({ length: 8 }, (_, k) => [k < 6 ? k * 0.4 : k, 0.35, 40 + ((k * 7 + i * 5) % 36), 0.7, 0xffff, 0, k % 3 ? [] : [[0.1, 1, 1], [0.2, 4, 0.5]]]) })) },
+  sources: ["supersaw_lead", "acid_bass", "warm_pad", "glass_pluck", "organ_keys", "noise_riser"].map((preset) => ({ module: synth, preset })),
+};
+const chord = await render(synths);
+check("six synthesizers render", chord.peak > 0.05 && chord.finite && chord.steady && !chord.status.faults, `peak ${chord.peak.toFixed(3)}, ${chord.ms.toFixed(0)} ms`);
+for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]]) check(`identical samples: synthesizers, ${name}`, (await render(synths, options)).hash === chord.hash);
+
 const wrong = async (source) => { const s = song(); s.sources[1] = source; return render(s).then(() => null, (e) => e.message); };
 check("an unknown built-in effect is refused", /no effect builtin:soraoto\/flanger/.test(await wrong(fx("flanger"))));
 check("a built-in effect cannot be isolated", /cannot be isolated/.test(await wrong(fx("gain", {}, { memory: "isolated" }))));
@@ -126,4 +136,5 @@ check("a built-in effect cannot be isolated", /cannot be isolated/.test(await wr
 const refused = async (change) => { const s = song(); change(s.plan); return render(s).then(() => null, (e) => e.message); };
 check("a feedback route is refused", /feeds back/.test(await refused((p) => p.edges.push({ id: "x", from: 6, to: 6 }))));
 check("an unknown field is refused", /not valid/.test(await refused((p) => { p.channels[0].volume = 1; })));
-process.exit(failed ? 1 : 0);
+// Not process.exit(): Node 26 can then wait forever for a background compilation that waits for this thread.
+process.exitCode = failed ? 1 : 0;

@@ -1,0 +1,23 @@
+[package]
+name = "soraoto-super-synth"
+workspace = "../../../../../engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+# Keeps the pitch error of the C version and never sleeps, to compare the two sample by sample. Not for use.
+reference = []
+
+[dependencies]
+soraoto-dsp = { path = "../../../../../engine/crates/soraoto-dsp" }
+soraoto-plugin-sdk = { path = "../../../../../engine/crates/soraoto-plugin-sdk" }
+
+[dev-dependencies]
+soraoto-plugin-sdk = { path = "../../../../../engine/crates/soraoto-plugin-sdk", features = ["testing"] }
+
+[build-dependencies]
+soraoto-plugin-build = { path = "../../../../../engine/crates/soraoto-plugin-build" }

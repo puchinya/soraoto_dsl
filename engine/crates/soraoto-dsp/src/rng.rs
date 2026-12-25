@@ -22,6 +22,18 @@ impl Rng {
     }
 }
 
+/// Linear congruential white noise in -1..1. Its upper 24 bits are the sample.
+#[derive(Copy, Clone)]
+pub struct Noise(pub u32);
+
+impl Noise {
+    #[inline(always)]
+    pub fn next(&mut self) -> f32 {
+        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        ((self.0 >> 8) & 0xff_ffff) as f32 / 8_388_607.5 - 1.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

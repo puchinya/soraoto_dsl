@@ -185,6 +185,11 @@ fn tables(d: &Value) -> String {
         }
     }
     s.push_str("],\n};\n");
+    s.push_str("/// Position of each parameter in the descriptor's list, as in `Plugin::set_param`.\n#[allow(dead_code)]\npub mod index {\n");
+    for (i, p) in params.iter().enumerate() {
+        writeln!(s, "pub const {}: usize = {i};", p.path.replace(['.', '-', '/'], "_").to_uppercase()).unwrap();
+    }
+    writeln!(s, "pub const COUNT: usize = {};\n}}", params.len()).unwrap();
     s
 }
 
