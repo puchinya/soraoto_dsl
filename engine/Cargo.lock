@@ -92,6 +92,9 @@ version = "0.1.0"
 dependencies = [
  "soraoto-engine-core",
  "soraoto-fx-channel-strip",
+ "soraoto-fx-compressor",
+ "soraoto-fx-delay",
+ "soraoto-fx-eq",
  "soraoto-fx-gain",
  "soraoto-fx-master-limiter",
  "soraoto-fx-reverb",
@@ -130,6 +133,33 @@ dependencies = [
 
 [[package]]
 name = "soraoto-fx-channel-strip"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-compressor"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-delay"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-eq"
 version = "0.1.0"
 dependencies = [
  "soraoto-dsp",

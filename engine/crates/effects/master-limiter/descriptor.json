@@ -90,7 +90,7 @@
    "type": "float",
    "unit": "db",
    "default": -1.0,
-   "min": -6.0,
+   "min": -60.0,
    "max": 0.0,
    "enum_values": null,
    "scale": {
@@ -118,8 +118,8 @@
    "unit_id": 0,
    "type": "float",
    "unit": "seconds",
-   "default": 0.12,
-   "min": 0.02,
+   "default": 0.1,
+   "min": 0.0,
    "max": 1.5,
    "enum_values": null,
    "scale": {
@@ -147,8 +147,8 @@
    "unit_id": 0,
    "type": "float",
    "unit": "seconds",
-   "default": 0.005,
-   "min": 0.001,
+   "default": 0.001,
+   "min": 0.0,
    "max": 0.01,
    "enum_values": null,
    "scale": {
@@ -226,6 +226,35 @@
    "list": false,
    "function": null,
    "display_precision": null
+  },
+  {
+   "id": 6,
+   "path": "true_peak",
+   "name": "True Peak",
+   "unit_id": 0,
+   "type": "bool",
+   "unit": "none",
+   "default": true,
+   "min": null,
+   "max": null,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": true,
+   "function": null,
+   "display_precision": null
   }
  ],
  "controllers": [],
@@ -245,69 +274,5 @@
  "max_event_output_per_block": 0,
  "max_host_requests_per_block": 0,
  "max_asset_requests_per_block": 0,
- "max_data_exchange_packets_per_block": 0,
- "x-net.daradara.soraotodsl-browser": {
-  "parameters": {
-   "ceiling": {
-    "id": 1,
-    "type": "float",
-    "unit": "db",
-    "min": -6.0,
-    "max": 0.0,
-    "default": -1.0,
-    "enum_values": null,
-    "scale": {
-     "kind": "linear"
-    }
-   },
-   "release": {
-    "id": 2,
-    "type": "float",
-    "unit": "seconds",
-    "min": 0.02,
-    "max": 1.5,
-    "default": 0.12,
-    "enum_values": null,
-    "scale": {
-     "kind": "linear"
-    }
-   },
-   "lookahead": {
-    "id": 3,
-    "type": "float",
-    "unit": "seconds",
-    "min": 0.001,
-    "max": 0.01,
-    "default": 0.005,
-    "enum_values": null,
-    "scale": {
-     "kind": "linear"
-    }
-   },
-   "soft_clip": {
-    "id": 4,
-    "type": "float",
-    "unit": "norm",
-    "min": 0.0,
-    "max": 1.0,
-    "default": 0.0,
-    "enum_values": null,
-    "scale": {
-     "kind": "linear"
-    }
-   },
-   "input_gain": {
-    "id": 5,
-    "type": "float",
-    "unit": "db",
-    "min": -12.0,
-    "max": 12.0,
-    "default": 0.0,
-    "enum_values": null,
-    "scale": {
-     "kind": "linear"
-    }
-   }
-  }
- }
+ "max_data_exchange_packets_per_block": 0
 }

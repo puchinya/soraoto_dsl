@@ -88,10 +88,10 @@
    "name": "Gain",
    "unit_id": 0,
    "type": "float",
-   "unit": "none",
-   "default": 1.0,
-   "min": 0.0,
-   "max": 4.0,
+   "unit": "db",
+   "default": 0.0,
+   "min": -96.0,
+   "max": 24.0,
    "enum_values": null,
    "scale": {
     "kind": "linear"
@@ -129,21 +129,5 @@
  "max_event_output_per_block": 0,
  "max_host_requests_per_block": 0,
  "max_asset_requests_per_block": 0,
- "max_data_exchange_packets_per_block": 0,
- "x-net.daradara.soraotodsl-browser": {
-  "parameters": {
-   "gain": {
-    "id": 1,
-    "type": "float",
-    "unit": "none",
-    "min": 0.0,
-    "max": 4.0,
-    "default": 1.0,
-    "enum_values": null,
-    "scale": {
-     "kind": "linear"
-    }
-   }
-  }
- }
+ "max_data_exchange_packets_per_block": 0
 }

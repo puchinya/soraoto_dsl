@@ -18,3 +18,6 @@ soraoto-fx-master-limiter = { path = "../effects/master-limiter" }
 soraoto-fx-reverb = { path = "../effects/reverb" }
 soraoto-fx-sidechain = { path = "../effects/sidechain" }
 soraoto-fx-stereo-delay = { path = "../effects/stereo-delay" }
+soraoto-fx-compressor = { path = "../effects/compressor" }
+soraoto-fx-delay = { path = "../effects/delay" }
+soraoto-fx-eq = { path = "../effects/eq" }

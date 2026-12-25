@@ -86,19 +86,24 @@ check("shared trap: the engine stops with an error", /stopped the engine/.test(s
 
 // The effects in the engine, two on a key, next to a module.
 const fx = (name, params = {}, more = {}) => ({ module: `builtin:soraoto/${name}`, params, ...more });
-function mixed6() {
+function mixedAll() {
   const made = song();
   const add = (source, channel) => { made.sources.push(source); made.plan.plugins.push({}); (made.plan.channels[channel].inserts ??= []).push(made.sources.length - 1); return made.sources.length - 1; };
   for (let i = 0; i < 6; i++) add(fx("channel-strip", {}, { preset: ["lead", "bass", "guitar", "keys", "pad", "drums"][i] }), i);
   const ducker = add(fx("sidechain", { amount: -12 }), 1);
   made.plan.edges.push({ id: "key", from: 0, sidechain: [ducker, 2] });
-  made.plan.plugins[add(fx("gain"), 2)].automation = { gain: { curves: [[[0, 0, 1], [6, 2, 0]]] } };
+  made.plan.plugins[add(fx("gain"), 2)].automation = { gain: { curves: [[[0, -60, 1], [6, 6, 0]]] } };
+  const pressed = add(fx("compressor", { threshold: -40, detector: 1, lookahead: 0.004, sidechain_high_pass: 80 }), 4);
+  made.plan.edges.push({ id: "key2", from: 0, sidechain: [pressed, 2] });
+  add(fx("compressor", { threshold: -30 }), 5);
+  made.plan.plugins[add(fx("eq", { band1_enabled: 1, band1_type: 0, band1_frequency: 90, band1_slope_db_oct: 3, band2_enabled: 1, band2_gain: 8 }), 0)].automation = { band2_frequency: { curves: [[[0, 200, 1], [6, 6000, 0]]] } };
+  made.plan.plugins[add(fx("delay", { interpolation: 1 }), 2)].automation = { time: { curves: [[[0, 0.1, 1], [6, 0.3, 0]]] } };
   add(fx("stereo-delay", { feedback: 0.6 }), 3);
   add(fx("reverb", { mix: 1 }, { preset: "hall" }), 6);
   add(fx("master-limiter", { ceiling: -1 }), 7);
   return made;
 }
-const effects = mixed6(), first = await render(effects);
+const effects = mixedAll(), first = await render(effects);
 check("a song with every built-in effect renders", first.peak > 0.05 && first.peak <= 0.892 && first.finite && first.steady && !first.status.faults, `peak ${first.peak.toFixed(3)}, ${first.ms.toFixed(0)} ms`);
 for (const workers of [2, 4]) {
   const r = await render(effects, { workers });

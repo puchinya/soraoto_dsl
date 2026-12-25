@@ -28,6 +28,9 @@ effects! {
     3 "builtin:soraoto/reverb" soraoto_fx_reverb::Reverb,
     4 "builtin:soraoto/stereo-delay" soraoto_fx_stereo_delay::StereoDelay,
     5 "builtin:soraoto/master-limiter" soraoto_fx_master_limiter::MasterLimiter,
+    6 "builtin:soraoto/compressor" soraoto_fx_compressor::Compressor,
+    7 "builtin:soraoto/eq" soraoto_fx_eq::Eq,
+    8 "builtin:soraoto/delay" soraoto_fx_delay::Delay,
 }
 
 /// Result of a processing call, or an ABI status.
