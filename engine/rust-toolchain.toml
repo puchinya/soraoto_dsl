@@ -1,0 +1,6 @@
+# Shared memory and position-independent code need `core` rebuilt with -Z build-std.
+[toolchain]
+channel = "nightly-2026-12-20"
+components = ["rust-src"]
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
