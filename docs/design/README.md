@@ -6,6 +6,7 @@ shared soraotoDSL contract.
 
 | Area | Design |
 |---|---|
+| Playback engine: Rust, all-WASM, multi-Worker (approved 2026-12-25) | [`engine/playback-engine-design.md`](engine/playback-engine-design.md) |
 | Shared DSL-owned Plugin configuration | [`plugins/plugin-configuration-design.md`](plugins/plugin-configuration-design.md) |
 | SuperSynth release and piano calibration | [`plugins/dsp/super-synth/super-synth-design.md`](plugins/dsp/super-synth/super-synth-design.md) |
 | SuperSynth engine model architecture | [`plugins/dsp/super-synth/super-synth-engine-models-design.md`](plugins/dsp/super-synth/super-synth-engine-models-design.md) |
