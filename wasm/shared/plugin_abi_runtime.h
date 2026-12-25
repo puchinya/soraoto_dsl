@@ -12,7 +12,7 @@
 #define SORAOTO_E_BUFFER_TOO_SMALL -4
 #define SORAOTO_E_INCOMPATIBLE_LAYOUT -5
 #define SORAOTO_E_OUT_OF_MEMORY -6
-#define SORAOTO_E_STATE_INCOMPATIBLE -7
+#define SORAOTO_E_RESERVED_7 -7
 #define SORAOTO_E_INTERNAL -9
 
 #define SORAOTO_CONTROL_GET_DESCRIPTOR 1
@@ -102,7 +102,14 @@ static int cbor_skip(CborCur* c){
   return 0;
 }
 static int keyeq(const unsigned char* p,uint32_t n,const char* s){uint32_t i=0;for(;s[i];i++)if(i>=n||p[i]!=(unsigned char)s[i])return 0;return i==n;}
+/* A plugin that renders differently offline defines SORAOTO_ON_PROCESS_MODE(offline); it runs just before dsp_init. */
+#ifdef SORAOTO_ON_PROCESS_MODE
+static int soraoto_config_offline=0;
+#endif
 static int parse_config(const unsigned char* p,uint32_t n,double* sample_rate,uint32_t* max_frames){
+#ifdef SORAOTO_ON_PROCESS_MODE
+  soraoto_config_offline=0;
+#endif
   CborCur c={p,p+n};unsigned m,ai;uint64_t count;if(!cbor_head(&c,&m,&count,&ai)||m!=5)return 0;
   int got_sr=0,got_mf=0;
   for(uint64_t i=0;i<count;i++){
@@ -113,6 +120,11 @@ static int parse_config(const unsigned char* p,uint32_t n,double* sample_rate,ui
       uint64_t bits=0;for(int j=0;j<8;j++)bits=(bits<<8)|*c.p++; union{uint64_t u;double d;}x;x.u=bits;*sample_rate=x.d;got_sr=1;
     }else if(keyeq(kp,(uint32_t)kn,"max_frames")){
       unsigned vm,vai;uint64_t v;if(!cbor_head(&c,&vm,&v,&vai)||vm!=0||v>0xffffffffu)return 0;*max_frames=(uint32_t)v;got_mf=1;
+#ifdef SORAOTO_ON_PROCESS_MODE
+    }else if(keyeq(kp,(uint32_t)kn,"process_mode")){
+      unsigned vm,vai;uint64_t v;if(!cbor_head(&c,&vm,&v,&vai)||vm!=3||v>(uint64_t)(c.end-c.p))return 0;
+      soraoto_config_offline=keyeq(c.p,(uint32_t)v,"offline");c.p+=(uint32_t)v;
+#endif
     }else if(!cbor_skip(&c))return 0;
   }
   return got_sr&&got_mf&&c.p==c.end&&*sample_rate>0&&*max_frames>0;
@@ -203,7 +215,14 @@ static int32_t write_parameter_snapshot(int32_t outp,int32_t cap){
 }
 #ifdef PLUGIN_FACTORY_PRESET_COUNT
 static int apply_factory_preset_id(uint32_t id){
-  for(uint32_t p=0;p<PLUGIN_FACTORY_PRESET_COUNT;p++)if(soraoto_factory_preset_ids[p]==id){for(uint32_t i=0;i<PLUGIN_PARAM_COUNT;i++)apply_param(soraoto_param_ids[i],soraoto_factory_preset_norm[p][i]);return 1;}return 0;
+  for(uint32_t p=0;p<PLUGIN_FACTORY_PRESET_COUNT;p++)if(soraoto_factory_preset_ids[p]==id){
+    for(uint32_t i=0;i<PLUGIN_PARAM_COUNT;i++)apply_param(soraoto_param_ids[i],soraoto_factory_preset_norm[p][i]);
+#ifdef PLUGIN_FACTORY_PRESET_APPLY_HOOK
+    PLUGIN_FACTORY_PRESET_APPLY_HOOK(p,id);
+#endif
+    return 1;
+  }
+  return 0;
 }
 #endif
 
@@ -224,6 +243,9 @@ int32_t soraoto_plugin_control(int32_t opcode,int32_t request_ptr,int32_t reques
     double rate=0;uint32_t frames=0;const unsigned char* req=(const unsigned char*)(uintptr_t)(uint32_t)request_ptr;
     if(!parse_config(req,(uint32_t)request_len,&rate,&frames)||frames>8192)return SORAOTO_E_INVALID_ARGUMENT;
     bytes_copy(soraoto_config_bytes,req,(uint32_t)request_len);soraoto_config_len=(uint32_t)request_len;
+#ifdef SORAOTO_ON_PROCESS_MODE
+    SORAOTO_ON_PROCESS_MODE(soraoto_config_offline);
+#endif
     dsp_init((int)(rate+0.5),(int)frames);init_param_defaults();soraoto_state=ST_CONFIGURED;return SORAOTO_OK;
   }
   if(opcode==SORAOTO_CONTROL_GET_ACTIVE_CONFIG){
@@ -345,16 +367,6 @@ int32_t soraoto_plugin_process(int32_t process_block_ptr){
   wr32(pb+48,0);wr32(pb+72,0);wr32(pb+112,0);wr32(pb+128,0);wr32(pb+148,0);wr32(pb+152,0);wr32(pb+168,0);return SORAOTO_OK;
 }
 
-int32_t soraoto_plugin_state_snapshot(int32_t dst_ptr,int32_t capacity){
-  if(soraoto_state<ST_CONFIGURED||soraoto_state>ST_PROCESSING)return SORAOTO_E_BAD_STATE;uint32_t need=8u+PLUGIN_PARAM_COUNT*4u;
-  if(!dst_ptr&&!capacity)return (int32_t)need;if(dst_ptr<=0||capacity<(int32_t)need)return SORAOTO_E_BUFFER_TOO_SMALL;
-  uint32_t p=(uint32_t)dst_ptr;wr32(p,0x3154534du);wr32(p+4,PLUGIN_PARAM_COUNT);for(uint32_t i=0;i<PLUGIN_PARAM_COUNT;i++)*(float*)(uintptr_t)(p+8+i*4)=soraoto_param_norm[i];return (int32_t)need;
-}
-int32_t soraoto_plugin_state_load(int32_t src_ptr,int32_t len,int32_t context_ptr,int32_t context_len){
-  (void)context_ptr;(void)context_len;if(soraoto_state!=ST_CONFIGURED&&soraoto_state!=ST_ACTIVE)return SORAOTO_E_BAD_STATE;uint32_t need=8u+PLUGIN_PARAM_COUNT*4u;
-  if(src_ptr<=0||(uint32_t)len!=need)return SORAOTO_E_STATE_INCOMPATIBLE;uint32_t p=(uint32_t)src_ptr;if(rd32(p)!=0x3154534du||rd32(p+4)!=PLUGIN_PARAM_COUNT)return SORAOTO_E_STATE_INCOMPATIBLE;
-  for(uint32_t i=0;i<PLUGIN_PARAM_COUNT;i++)apply_param(soraoto_param_ids[i],*(float*)(uintptr_t)(p+8+i*4));return SORAOTO_OK;
-}
 int32_t soraoto_plugin_latency_samples(void){
 #ifdef PLUGIN_HAS_DYNAMIC_LATENCY
   return dsp_latency_samples();

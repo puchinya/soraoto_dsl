@@ -19,8 +19,9 @@ for(const [id,want] of Object.entries(expected)){
   check(!errors.length,`${id}: ${JSON.stringify(errors)}`);
   check(Math.abs(ir.length-want.beats)<1e-6,`${id}: expected ${want.beats} beats, got ${ir.length}`);
   check(ir.events.length>=want.minEvents,`${id}: score too sparse (${ir.events.length})`);
-  check(ir.tracks.length===2,`${id}: expected exactly RH/LH tracks`);
-  check(ir.tracks.some(t=>t.name==="RightHand")&&ir.tracks.some(t=>t.name==="LeftHand"),`${id}: missing piano hand`);
+  // One track is one instrument: both hands must sound in it, or their strings cannot resonate together.
+  check(ir.tracks.length===1&&ir.tracks[0].instrument==="piano",`${id}: expected both hands on one piano track`);
+  for(const hand of ["RightHand","LeftHand"])check(ir.tracks[0].events.some(e=>e.type==="note"&&e.voice===hand),`${id}: missing ${hand}`);
   check(!/\)\s*\*\s*\d+/.test(src),`${id}: abbreviated loop remains in full score`);
   check(!/\bstructure\s*\{[\s\S]{0,500}\bA\s*\{\s*bars:\s*8/.test(src),`${id}: old 8-bar sketch structure remains`);
   console.log("PASS full Chopin score",id,{beats:ir.length,events:ir.events.length,label:want.label});

@@ -236,6 +236,8 @@ class SoraotoPluginProcessor extends AudioWorkletProcessor {
     if(d.type==="dispose"){
       this._dispose();return;
     }
+    // Messages arrive in order, so this answer means everything sent before it is queued.
+    if(d.type==="flush"){this.port.postMessage({type:"flush_done",requestId:Number(d.requestId)||0});return;}
     if(d.type==="transport_origin"){
       const f=Number(d.frame);if(Number.isFinite(f))this.projectOriginFrame=Math.max(0,Math.floor(f));
       return;

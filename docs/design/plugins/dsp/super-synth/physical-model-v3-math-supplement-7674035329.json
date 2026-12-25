@@ -1,0 +1,1120 @@
+{
+  "approved_contract_sha256": "1e6be90aa0042ff39483ccd5252cf9cf68e40e1839cfaf159caddd87762964f4",
+  "historical_cpu_result": {
+    "deadline_ms": 2.6666666666666665,
+    "kernel_sha256": "027fd30a27cf31b335848696d0e64140b9a18c4f00cd2c7c65fe2e3d9639a021",
+    "native_p90_ms": 8.468000054,
+    "other_configurations_after_stop": "NOT RUN",
+    "preset_sha256": "df80ba0cfb8a4f0c879335236f33bcb09393e1fd7053728ebd46419001cff6ba",
+    "provenance_note": "runner/compiler flag fields are supplemental, manually derived from runner bytes and implementation",
+    "report_path": "docs/design/plugins/dsp/super-synth/physical-model-v3-cpu-report-7666774143.json",
+    "rerun": "NOT RUN by design; timings and report remain unchanged",
+    "runner_sha256": "90089aa6edff95e0e03114fb74f8f81dfad4ad942fc867048b659b4b3a97787f",
+    "wasm_simd128_p90_ms": 7.424582999999984
+  },
+  "hybrid_feasibility": {
+    "b0_worst_case_required_segment": {
+      "fractional_delay_samples": 11741.809307472691,
+      "host_rate_hz": 192000,
+      "lane": 0,
+      "midi": 21,
+      "oversampling": 4,
+      "required_segment_samples": 11742,
+      "segment": "hammer_to_bridge"
+    },
+    "candidate_split_disposition": "No two-band low-waveguide/high-full-order-modal split is qualified by current geometry, phase, and first-order CPU bounds. This does not prove every optimized passive compressed realization impossible.",
+    "common_geometry_cpu_split_across_12_pairs": [],
+    "current_fixed_ring_bytes": 6291456,
+    "fixed_ring_bytes_candidate": 25165824,
+    "modal_storage_method": "Two-float recurrence state lower bound per retained modal DOF, using the lowest lane frequency and multiplying by active lane count and 32 voices; excludes modal coefficients, board/contact state, allocator padding, and other plugin state. Candidate split rows include low-waveguide ring allocation for four paths and three lanes across all 32 slots.",
+    "power_of_two_capacity_candidate": 16384,
+    "rate_matrix": [
+      {
+        "deadline_per_host_block_ms": 2.9024943310657596,
+        "geometry_cpu_split_ranges_not_phase_qualified": [
+          [
+            21,
+            96
+          ]
+        ],
+        "host_rate_hz": 44100,
+        "internal_rate_hz": 44100,
+        "oversampling": 1,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 1614336,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 1594368,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 41472,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 21504,
+            "highest_modal_b0_update_p90_projection_ms": 0.4569673550966023,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.4006828780812791,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 1572864,
+            "low_waveguide_largest_required_segment_samples": 674,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 1024,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 1586688,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 1579008,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 13824,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 6144,
+            "highest_modal_b0_update_p90_projection_ms": 0.1523224516988674,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.1335609593604264,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 1572864,
+            "low_waveguide_largest_required_segment_samples": 674,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 1024,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 1579008,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 1576704,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 6144,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 3840,
+            "highest_modal_b0_update_p90_projection_ms": 0.06769886742171885,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.05936042638241172,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 1572864,
+            "low_waveguide_largest_required_segment_samples": 674,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 1024,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 1575936,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 1574400,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 3072,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 1536,
+            "highest_modal_b0_update_p90_projection_ms": 0.033849433710859425,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.02968021319120586,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 1572864,
+            "low_waveguide_largest_required_segment_samples": 674,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 1024,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": false
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            21,
+            96
+          ]
+        ]
+      },
+      {
+        "deadline_per_host_block_ms": 2.9024943310657596,
+        "geometry_cpu_split_ranges_not_phase_qualified": [
+          [
+            57,
+            107
+          ]
+        ],
+        "host_rate_hz": 44100,
+        "internal_rate_hz": 88200,
+        "oversampling": 2,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3228672,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3178752,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 82944,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 33024,
+            "highest_modal_b0_update_p90_projection_ms": 1.8278694203864092,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 1.6027315123251165,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1348,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3173376,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3154944,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 27648,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 9216,
+            "highest_modal_b0_update_p90_projection_ms": 0.6092898067954696,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.5342438374417056,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1348,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3158784,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3153408,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 13056,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 7680,
+            "highest_modal_b0_update_p90_projection_ms": 0.28772018654230513,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.25228181212524986,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1348,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3152640,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3148800,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 6912,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 3072,
+            "highest_modal_b0_update_p90_projection_ms": 0.1523224516988674,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.1335609593604264,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1348,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": true
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            21,
+            107
+          ]
+        ]
+      },
+      {
+        "deadline_per_host_block_ms": 2.9024943310657596,
+        "geometry_cpu_split_ranges_not_phase_qualified": [
+          [
+            81,
+            107
+          ]
+        ],
+        "host_rate_hz": 44100,
+        "internal_rate_hz": 176400,
+        "oversampling": 4,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6458112,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6339840,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 166656,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 48384,
+            "highest_modal_b0_update_p90_projection_ms": 7.345327115256495,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 6.440606262491673,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2697,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6346752,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6307584,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 55296,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 16128,
+            "highest_modal_b0_update_p90_projection_ms": 2.4371592271818785,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 2.1369753497668222,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2697,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6317568,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6307584,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 26112,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 16128,
+            "highest_modal_b0_update_p90_projection_ms": 1.1508807461692205,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 1.0091272485009994,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2697,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6305280,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6296064,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 13824,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 4608,
+            "highest_modal_b0_update_p90_projection_ms": 0.6092898067954696,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.5342438374417056,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2697,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": true
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            21,
+            108
+          ]
+        ]
+      },
+      {
+        "deadline_per_host_block_ms": 2.6666666666666665,
+        "geometry_cpu_split_ranges_not_phase_qualified": [
+          [
+            21,
+            97
+          ]
+        ],
+        "host_rate_hz": 48000,
+        "internal_rate_hz": 48000,
+        "oversampling": 1,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 1618176,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 1595904,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 45312,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 23040,
+            "highest_modal_b0_update_p90_projection_ms": 0.4992791472351766,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.43778314457028644,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 1572864,
+            "low_waveguide_largest_required_segment_samples": 734,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 1024,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 1587456,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 1579776,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 14592,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 6912,
+            "highest_modal_b0_update_p90_projection_ms": 0.16078481012658227,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.14098101265822785,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 1572864,
+            "low_waveguide_largest_required_segment_samples": 734,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 1024,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 1579776,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 1576704,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 6912,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 3840,
+            "highest_modal_b0_update_p90_projection_ms": 0.0761612258494337,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.0667804796802132,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 1572864,
+            "low_waveguide_largest_required_segment_samples": 734,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 1024,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 1575936,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 1575168,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 3072,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 2304,
+            "highest_modal_b0_update_p90_projection_ms": 0.033849433710859425,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.02968021319120586,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 1572864,
+            "low_waveguide_largest_required_segment_samples": 734,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 1024,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": false
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            21,
+            97
+          ]
+        ]
+      },
+      {
+        "deadline_per_host_block_ms": 2.6666666666666665,
+        "geometry_cpu_split_ranges_not_phase_qualified": [
+          [
+            59,
+            107
+          ]
+        ],
+        "host_rate_hz": 48000,
+        "internal_rate_hz": 96000,
+        "oversampling": 2,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3236352,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3180288,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 90624,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 34560,
+            "highest_modal_b0_update_p90_projection_ms": 1.9971165889407063,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 1.7511325782811458,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1467,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3175680,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3155712,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 29952,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 9984,
+            "highest_modal_b0_update_p90_projection_ms": 0.6600639573617588,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.5787641572285144,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1467,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3159552,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3154176,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 13824,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 8448,
+            "highest_modal_b0_update_p90_projection_ms": 0.3046449033977348,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.2671219187208528,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1467,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3152640,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3148800,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 6912,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 3072,
+            "highest_modal_b0_update_p90_projection_ms": 0.1523224516988674,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.1335609593604264,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1467,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": true
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            21,
+            108
+          ]
+        ]
+      },
+      {
+        "deadline_per_host_block_ms": 2.6666666666666665,
+        "geometry_cpu_split_ranges_not_phase_qualified": [
+          [
+            83,
+            107
+          ]
+        ],
+        "host_rate_hz": 48000,
+        "internal_rate_hz": 192000,
+        "oversampling": 4,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6472704,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6342144,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 181248,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 50688,
+            "highest_modal_b0_update_p90_projection_ms": 7.988466355762825,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 7.004530313124583,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6351360,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6309120,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 59904,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 17664,
+            "highest_modal_b0_update_p90_projection_ms": 2.6402558294470353,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 2.3150566289140575,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6319872,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6309120,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 28416,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 17664,
+            "highest_modal_b0_update_p90_projection_ms": 1.2524290473017987,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 1.0981678880746168,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6306048,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6296064,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 14592,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 4608,
+            "highest_modal_b0_update_p90_projection_ms": 0.6431392405063291,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.5639240506329114,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": true
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            21,
+            108
+          ]
+        ]
+      },
+      {
+        "deadline_per_host_block_ms": 1.3333333333333333,
+        "geometry_cpu_split_ranges_not_phase_qualified": [
+          [
+            59,
+            107
+          ]
+        ],
+        "host_rate_hz": 96000,
+        "internal_rate_hz": 96000,
+        "oversampling": 1,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3236352,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3180288,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 90624,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 34560,
+            "highest_modal_b0_update_p90_projection_ms": 0.9985582944703532,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.8755662891405729,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1467,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3175680,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3155712,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 29952,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 9984,
+            "highest_modal_b0_update_p90_projection_ms": 0.3300319786808794,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.2893820786142572,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1467,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3159552,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3154176,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 13824,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 8448,
+            "highest_modal_b0_update_p90_projection_ms": 0.1523224516988674,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.1335609593604264,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1467,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 3152640,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 3148800,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 6912,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 3072,
+            "highest_modal_b0_update_p90_projection_ms": 0.0761612258494337,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.0667804796802132,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 3145728,
+            "low_waveguide_largest_required_segment_samples": 1467,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 2048,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": true
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            21,
+            108
+          ]
+        ]
+      },
+      {
+        "deadline_per_host_block_ms": 1.3333333333333333,
+        "geometry_cpu_split_ranges_not_phase_qualified": [
+          [
+            83,
+            107
+          ]
+        ],
+        "host_rate_hz": 96000,
+        "internal_rate_hz": 192000,
+        "oversampling": 2,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6472704,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6342144,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 181248,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 50688,
+            "highest_modal_b0_update_p90_projection_ms": 3.9942331778814126,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 3.5022651565622915,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6351360,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6309120,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 59904,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 17664,
+            "highest_modal_b0_update_p90_projection_ms": 1.3201279147235176,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 1.1575283144570288,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6319872,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6309120,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 28416,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 17664,
+            "highest_modal_b0_update_p90_projection_ms": 0.6262145236508994,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.5490839440373084,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6306048,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6296064,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 14592,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 4608,
+            "highest_modal_b0_update_p90_projection_ms": 0.32156962025316455,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.2819620253164557,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": true
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            21,
+            108
+          ]
+        ]
+      },
+      {
+        "deadline_per_host_block_ms": 1.3333333333333333,
+        "geometry_cpu_split_ranges_not_phase_qualified": [],
+        "host_rate_hz": 96000,
+        "internal_rate_hz": 384000,
+        "oversampling": 4,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 12946176,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 12656640,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 363264,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 73728,
+            "highest_modal_b0_update_p90_projection_ms": 16.010782145236508,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 14.038740839440372,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 12582912,
+            "low_waveguide_largest_required_segment_samples": 5871,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 8192,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": false
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 12703488,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 12618240,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 120576,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 35328,
+            "highest_modal_b0_update_p90_projection_ms": 5.31436109260493,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 4.65979347101932,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 12582912,
+            "low_waveguide_largest_required_segment_samples": 5871,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 8192,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": false
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 12639744,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 12618240,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 56832,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 35328,
+            "highest_modal_b0_update_p90_projection_ms": 2.5048580946035974,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 2.1963357761492337,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 12582912,
+            "low_waveguide_largest_required_segment_samples": 5871,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 8192,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": false
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 12612864,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 12589824,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 29952,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 6912,
+            "highest_modal_b0_update_p90_projection_ms": 1.3201279147235176,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 1.1575283144570288,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 12582912,
+            "low_waveguide_largest_required_segment_samples": 5871,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 8192,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": false
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            28,
+            108
+          ]
+        ]
+      },
+      {
+        "deadline_per_host_block_ms": 0.6666666666666666,
+        "geometry_cpu_split_ranges_not_phase_qualified": [
+          [
+            83,
+            107
+          ]
+        ],
+        "host_rate_hz": 192000,
+        "internal_rate_hz": 192000,
+        "oversampling": 1,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6472704,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6342144,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 181248,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 50688,
+            "highest_modal_b0_update_p90_projection_ms": 1.9971165889407063,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 1.7511325782811458,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6351360,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6309120,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 59904,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 17664,
+            "highest_modal_b0_update_p90_projection_ms": 0.6600639573617588,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.5787641572285144,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6319872,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6309120,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 28416,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 17664,
+            "highest_modal_b0_update_p90_projection_ms": 0.3131072618254497,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.2745419720186542,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": true
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 6306048,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 6296064,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 14592,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 4608,
+            "highest_modal_b0_update_p90_projection_ms": 0.16078481012658227,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.14098101265822785,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 6291456,
+            "low_waveguide_largest_required_segment_samples": 2935,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 4096,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": true
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            21,
+            108
+          ]
+        ]
+      },
+      {
+        "deadline_per_host_block_ms": 0.6666666666666666,
+        "geometry_cpu_split_ranges_not_phase_qualified": [],
+        "host_rate_hz": 192000,
+        "internal_rate_hz": 384000,
+        "oversampling": 2,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 12946176,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 12656640,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 363264,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 73728,
+            "highest_modal_b0_update_p90_projection_ms": 8.005391072618254,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 7.019370419720186,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 12582912,
+            "low_waveguide_largest_required_segment_samples": 5871,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 8192,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": false
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 12703488,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 12618240,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 120576,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 35328,
+            "highest_modal_b0_update_p90_projection_ms": 2.657180546302465,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 2.32989673550966,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 12582912,
+            "low_waveguide_largest_required_segment_samples": 5871,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 8192,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": false
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 12639744,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 12618240,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 56832,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 35328,
+            "highest_modal_b0_update_p90_projection_ms": 1.2524290473017987,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 1.0981678880746168,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 12582912,
+            "low_waveguide_largest_required_segment_samples": 5871,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 8192,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": false
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 12612864,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 12589824,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 29952,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 6912,
+            "highest_modal_b0_update_p90_projection_ms": 0.6600639573617588,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 0.5787641572285144,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 12582912,
+            "low_waveguide_largest_required_segment_samples": 5871,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 8192,
+            "modal_cpu_projection_within_deadline": true,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": false
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            28,
+            108
+          ]
+        ]
+      },
+      {
+        "deadline_per_host_block_ms": 0.6666666666666666,
+        "geometry_cpu_split_ranges_not_phase_qualified": [],
+        "host_rate_hz": 192000,
+        "internal_rate_hz": 768000,
+        "oversampling": 4,
+        "selected_split": null,
+        "split_resource_samples": [
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 25892352,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 25271040,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 726528,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 105216,
+            "highest_modal_b0_update_p90_projection_ms": 32.021564290473016,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 28.077481678880744,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 25165824,
+            "low_waveguide_largest_required_segment_samples": 11742,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 16384,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 64,
+            "waveguide_geometry_feasible_with_current_cap": false
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 25407744,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 25237248,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 241920,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 71424,
+            "highest_modal_b0_update_p90_projection_ms": 10.66257161892072,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 9.349267155229846,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 25165824,
+            "low_waveguide_largest_required_segment_samples": 11742,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 16384,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 83,
+            "waveguide_geometry_feasible_with_current_cap": false
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 25280256,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 25237248,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 114432,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 71424,
+            "highest_modal_b0_update_p90_projection_ms": 5.043565622918054,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 4.422351765489673,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 25165824,
+            "low_waveguide_largest_required_segment_samples": 11742,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 16384,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 96,
+            "waveguide_geometry_feasible_with_current_cap": false
+          },
+          {
+            "combined_b0_state_and_ring_bytes_lower_bound": 25225728,
+            "combined_bmax_state_and_ring_bytes_lower_bound": 25175808,
+            "high_modal_b0_two_float_state_bytes_32_voice_lower_bound": 59904,
+            "high_modal_bmax_two_float_state_bytes_32_voice_lower_bound": 9984,
+            "highest_modal_b0_update_p90_projection_ms": 2.6402558294470353,
+            "highest_modal_wasm_b0_update_p90_projection_ms": 2.3150566289140575,
+            "low_waveguide_fixed_ring_bytes_for_four_paths_three_lanes_32_slots": 25165824,
+            "low_waveguide_largest_required_segment_samples": 11742,
+            "low_waveguide_power_of_two_ring_capacity_per_segment": 16384,
+            "modal_cpu_projection_within_deadline": false,
+            "modal_storage_excludes_coefficients_board_contacts_and_voice_runtime": true,
+            "split_after_midi": 107,
+            "waveguide_geometry_feasible_with_current_cap": false
+          }
+        ],
+        "waveguide_feasible_pitch_intervals_current_cap": [
+          [
+            40,
+            108
+          ]
+        ]
+      }
+    ],
+    "segment_limit_current_samples": 4094
+  },
+  "math_fixture": {
+    "32_contact_fixture": {
+      "board_pole_case_count": 24,
+      "same_exact_fixed_q_board_map": true,
+      "scaled_energy_residual": 1.8443385364786671e-16,
+      "scaled_force_residual": 1.2948035958559732e-23,
+      "zero_residue_modes": [
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ]
+    },
+    "all_assertions_pass": true,
+    "assertion_count": 38,
+    "assertions": {
+      "24_mode_coupled_fixture_uses_exact_board_poles_and_residue_normalization": true,
+      "24_mode_dense_and_woodbury_solve_agree": true,
+      "24_mode_energy_identity_closes": true,
+      "24_mode_port_structure_reconstructs": true,
+      "24_mode_port_transfer_is_reciprocal_psd": true,
+      "32_contact_dense_and_schur_converge_within_8": true,
+      "32_contact_dense_and_schur_forces_agree": true,
+      "32_contact_energy_identity_closes": true,
+      "32_contact_fixture_uses_exact_board_poles_and_keeps_zero_residue_mode24": true,
+      "32_contact_loss_is_nonnegative": true,
+      "32_contact_residual_meets_1e-10": true,
+      "accounting_endpoint_high_key_cutoff_limitation_is_reported": true,
+      "actual_string_midpoint_poles_match_radius_and_angle_gate": true,
+      "all_24_board_modes_including_zero_residue_mode24_use_passive_exact_fixed_q_inverse_bilinear_poles": true,
+      "all_joint_contact_fixtures_converge_within_8_iterations": true,
+      "all_joint_contact_residuals_meet_1e-10": true,
+      "board_and_sympathetic_damped_angle_is_within_15_cents": true,
+      "board_sympathetic_midpoint_radius_and_decay_are_verified": true,
+      "contact_port_is_passive": true,
+      "contact_port_is_reciprocal": true,
+      "contact_secant_and_equal_point_derivative_are_stable": true,
+      "coupled_board_energy_identity_and_reciprocal_psd_ports_close": true,
+      "energy_identity_closes": true,
+      "full_and_schur_recurrence_agree": true,
+      "joint_contact_energy_identity_closes": true,
+      "joint_contact_loss_is_nonnegative": true,
+      "live_release_pedal_changes_d_only": true,
+      "mixed_hardness_contact_case_is_present": true,
+      "mode_cap_is_data_derived_not_fixed": true,
+      "packed_modal_pool_under_32MiB": true,
+      "per_mode_loss_mapping_is_passive": true,
+      "rate_change_full_clear_ledger_closes": true,
+      "rate_change_matrix_delta_is_exact": true,
+      "revision5_source_unchanged": true,
+      "saturated_loading_contact_case_is_present": true,
+      "separation_retrigger_contact_lifecycle_is_explicit": true,
+      "synthetic_attach_passivity_is_rejected_on_positive_injection": true,
+      "synthetic_note_event_work_is_explicitly_reported": true
+    },
+    "attach_lifecycle": {
+      "arithmetic_ledger_residual_abs": 1.3877787807814457e-17,
+      "duplicate_attach_energy_change": 0.009257799999999983,
+      "external_hammer_work": 0.0253125,
+      "ordinary_attach_energy_change": 0.009257799999999983,
+      "passivity_disposition": "REJECTED: positive moving-board attach energy is not explained by the explicit ledger and must not be treated as passive"
+    },
+    "board": {
+      "all_maps_passive": true,
+      "case_count": 144,
+      "exact_fixed_q_inverse_bilinear_map": true,
+      "max_abs_damped_angle_error_cents": 1.0975631138715582e-06,
+      "max_abs_decay_error_per_second_combined_board_and_sympathetic": 2.650151209593332e-10,
+      "max_abs_radius_error_combined_board_and_sympathetic": 3.3306690738754696e-16,
+      "mode24_kept_in_pole_gate": true,
+      "sample_rates_hz": [
+        96000.0,
+        192000.0,
+        768000.0
+      ],
+      "worst_board_case": {
+        "angle_error_cents_vs_continuous_damped_target": 1.0975631138715582e-06,
+        "frequency_hz": 44.482240000000004,
+        "mode": 3,
+        "q_profile": 5.8565,
+        "sample_rate_hz": 768000.0,
+        "size_scale": 0.88
+      },
+      "zero_residue_modes": [
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ]
+    },
+    "coupled_three_port_fixture": {
+      "energy_identity_residual_abs": 2.168404344971009e-18,
+      "minimum_port_transfer_quadratic_form": 5.319704589471539e-10,
+      "port_transfer_symmetry_residual_abs": 0.0,
+      "residue_normalized_by_sqrt_K_over_m": true,
+      "same_exact_fixed_q_board_map": true,
+      "zero_residue_modes": [
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ]
+    }
+  },
+  "non_goals": [
+    "no production runtime or preset changes",
+    "no public or rate/polyphony policy change",
+    "no broad search",
+    "no CPU benchmark rerun or rate sweep",
+    "no render or audio",
+    "no merge"
+  ],
+  "pinned_inputs": {
+    "cpu_report_sha256": "a2dc6f79670c12a4996fbd1f60a6d98d45e3389c3aac3eed998e01318a400852",
+    "hybrid_analysis_sha256": "d04dc229a27f996fd27ba5514cc6521519f4f272bbc862eb70546f7e9820bc48",
+    "math_fixture_sha256": "b36c66bbdf7853ec66e5f901170298ce8202508d400419a0bf3df1df75f3caa0",
+    "rev5_presets_sha256": "df80ba0cfb8a4f0c879335236f33bcb09393e1fd7053728ebd46419001cff6ba"
+  },
+  "review_id": 7674035329,
+  "reviewed_head": "b41f17a836b1254aba57ec0126ff2fa78f324482",
+  "status": "design-only; owner architecture/scope decision required; no runtime, production build, audio, or benchmark run",
+  "title": "PR #8 review #7674035329 zero-audio design supplement"
+}

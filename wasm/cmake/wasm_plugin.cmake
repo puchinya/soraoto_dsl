@@ -11,8 +11,6 @@ set(SORAOTO_PLUGIN_EXPORTS
   soraoto_plugin_stop_processing
   soraoto_plugin_process
   soraoto_plugin_reset
-  soraoto_plugin_state_snapshot
-  soraoto_plugin_state_load
   soraoto_plugin_latency_samples
   soraoto_plugin_tail_samples)
 
@@ -35,10 +33,30 @@ function(soraoto_add_wasm_plugin group plugin)
     "${PROJECT_SOURCE_DIR}/shared")
   target_compile_options(${target} PRIVATE -O3 -nostdlib -fno-builtin)
   target_compile_definitions(${target} PRIVATE
-    "PLUGIN_DESCRIPTOR_HEADER=\"generated/${plugin}_descriptor.h\"")
+    "PLUGIN_DESCRIPTOR_HEADER=\"${generated_dir}/${plugin}_descriptor.h\"")
 
   if(plugin STREQUAL "super-synth")
-    target_compile_options(${target} PRIVATE -msimd128)
+    option(SORAOTO_SUPERSYNTH_SIMD_DIAGNOSTICS
+      "Emit local SuperSynth Wasm loop/SLP vectorization remarks" OFF)
+    if(BUILD_TESTING)
+      set(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS_DEFAULT ON)
+    else()
+      set(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS_DEFAULT OFF)
+    endif()
+    option(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS
+      "Expose SuperSynth guard, voice-count and piano-state hooks in local diagnostics"
+      ${SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS_DEFAULT})
+    target_compile_options(${target} PRIVATE -msimd128 -fvectorize -fslp-vectorize)
+    if(SORAOTO_SUPERSYNTH_SIMD_DIAGNOSTICS)
+      target_compile_options(${target} PRIVATE
+        -Rpass=loop-vectorize
+        -Rpass-missed=loop-vectorize
+        -Rpass=slp-vectorizer
+        -Rpass-missed=slp-vectorizer)
+    endif()
+    if(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+      target_compile_definitions(${target} PRIVATE SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS=1)
+    endif()
   elseif(plugin STREQUAL "reverb")
     target_compile_options(${target} PRIVATE -O2)
   endif()
@@ -54,6 +72,19 @@ function(soraoto_add_wasm_plugin group plugin)
   foreach(symbol IN LISTS SORAOTO_PLUGIN_EXPORTS)
     list(APPEND link_options "-Wl,--export=${symbol}")
   endforeach()
+  if(plugin STREQUAL "super-synth" AND SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+    list(APPEND link_options "-Wl,--export=soraoto_supersynth_guard_hit_count")
+    list(APPEND link_options
+      "-Wl,--export=soraoto_supersynth_guard_first_type"
+      "-Wl,--export=soraoto_supersynth_guard_first_sample"
+      "-Wl,--export=soraoto_supersynth_guard_first_peak_before_limit"
+      "-Wl,--export=soraoto_supersynth_guard_max_peak_before_limit"
+      "-Wl,--export=soraoto_supersynth_output_guard_first_type"
+      "-Wl,--export=soraoto_supersynth_output_guard_first_sample"
+      "-Wl,--export=soraoto_supersynth_output_guard_first_peak_before_limit")
+    list(APPEND link_options "-Wl,--export=soraoto_supersynth_active_voice_count")
+    list(APPEND link_options "-Wl,--export=soraoto_supersynth_grand_diagnostic")
+  endif()
   target_link_options(${target} PRIVATE ${link_options})
 
   set_target_properties(${target} PROPERTIES
@@ -89,8 +120,9 @@ function(soraoto_add_wasm_plugin group plugin)
       get_filename_component(test_name "${test_file}" NAME_WE)
       add_test(NAME "wasm.${group}.${plugin}.${test_name}"
         COMMAND "${SORAOTO_NODE_EXECUTABLE}" "${test_file}")
+      set(test_environment "SORAOTO_WASM_BUILD_DIR=${CMAKE_BINARY_DIR}")
       set_tests_properties("wasm.${group}.${plugin}.${test_name}" PROPERTIES
-        ENVIRONMENT "SORAOTO_WASM_BUILD_DIR=${CMAKE_BINARY_DIR}")
+        ENVIRONMENT "${test_environment}")
     endforeach()
   endif()
 endfunction()

@@ -36,6 +36,13 @@ It does not generate a native `.band` package.
 The current browser encoder supports 16-bit and 24-bit PCM and up to two channels. Unsupported
 portable §52 output modes are conformance gaps, not alternate soraotoDSL semantics.
 
+## Offline Opus
+
+`Render Opus` renders the same graph at 48 kHz and writes an Ogg Opus file (`.opus`, about 160 kbit/s).
+The browser's own `AudioEncoder` encodes it; without Opus support the player reports an error and
+writes nothing. The stated length equals the rendered length: encoder delay and padding are marked
+for trimming.
+
 ## Out of MIDI scope
 
 The browser does not serialize the following into Standard MIDI because MIDI has no portable
@@ -47,3 +54,8 @@ representation for them:
 - browser implementation internals.
 
 The native Resolved Project IR remains the representation that retains those structures.
+
+## Repeatable audio export
+
+An audio export starts only after every plugin has confirmed that it holds all scheduled events.
+The same song exported twice in the same browser gives identical samples.

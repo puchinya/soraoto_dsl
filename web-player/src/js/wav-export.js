@@ -21,6 +21,6 @@ function encode(buffer,bitDepth=24,normalize=false){
   }
   return new Uint8Array(ab);
 }
-function download(bytes,name){const blob=new Blob([bytes],{type:"audio/wav"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
+function download(bytes,name,type="audio/wav"){const blob=new Blob([bytes],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
 window.SoraotoWav={encode,download};
 })();

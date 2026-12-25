@@ -22,8 +22,8 @@ for(const song of catalog){
     check((ir.tracks||[]).length>=4,`${song.id}: arrangement too thin`);
     check(src.includes("Limiter"),`${song.id}: master limiter missing`);
   }else{
-    check(/track RightHand/.test(src)&&/track LeftHand/.test(src),`${song.id}: two-hand piano score missing`);
-    check((ir.tracks||[]).length===2,`${song.id}: Chopin sample must remain piano-focused`);
+    check(/voice RightHand/.test(src)&&/voice LeftHand/.test(src),`${song.id}: two-hand piano score missing`);
+    check((ir.tracks||[]).length===1&&ir.tracks[0].instrument==="piano",`${song.id}: Chopin sample must remain piano-focused`);
     check(/complete original piano work/.test(song.style),`${song.id}: catalog must identify complete Chopin work`);
     check(/Chopin — /.test(song.title),`${song.id}: Chopin title missing composer attribution`);
   }

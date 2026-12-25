@@ -1,9 +1,11 @@
 #ifdef __wasm_simd128__
 #include <wasm_simd128.h>
 #endif
+/* Engine 9 is the key-owned modal piano (physical model v3, revision 6 data). */
+#include "grand_keybank.h"
 
 /*
- * SuperSynth v8 reference DSP for soraotoDSL.
+ * SuperSynth v9 reference DSP for soraotoDSL.
  * Freestanding WebAssembly build, no libc/libm, no allocation in process().
  *
  * Design goals:
@@ -25,8 +27,6 @@
 #define WT_SIZE 1024
 #define CHORUS_SIZE 4096
 #define MAX_WG_DELAY 8192
-#define GRAND_SEG_MAX 4096
-#define GRAND_SB_MODES 24
 #define HB_TAPS 31
 #define PARAM_COUNT 157
 
@@ -136,7 +136,6 @@
 #define P_ADAPTIVE_QUALITY 155
 #define P_CPU_BUDGET 156
 
-
 static int g_sr = 48000;
 static unsigned int g_noise = 0x7f4a7c15u;
 static float g_wt[WT_FRAMES][WT_MIPS][WT_SIZE];
@@ -151,25 +150,61 @@ static float g_chorus_r[CHORUS_SIZE];
 static int g_chorus_pos = 0;
 static float g_noise_lp = 0.0f;
 static float g_waveguide[MAX_VOICES][MAX_WG_DELAY];
-/* Grand-piano v9 string topology.  Each unison string has four one-way
-   traveling-wave segments around the physical hammer junction:
-     hammer -> agraffe, agraffe -> hammer, hammer -> bridge, bridge -> hammer.
-   This makes strike position an actual propagation distance instead of a
-   spectral post-filter, and exposes the bridge-arrival wave to the soundboard. */
-static float g_grand_h2a[3][MAX_VOICES][GRAND_SEG_MAX];
-static float g_grand_a2h[3][MAX_VOICES][GRAND_SEG_MAX];
-static float g_grand_h2b[3][MAX_VOICES][GRAND_SEG_MAX];
-static float g_grand_b2h[3][MAX_VOICES][GRAND_SEG_MAX];
-
-/* Distributed bridge/soundboard: bass, tenor and treble bridge zones feed a
-   dense low-Q modal radiation field.  Feedback is returned per bridge zone,
-   so active strings interact through the same physical body. */
-static float g_grand_sb_ic1[GRAND_SB_MODES],g_grand_sb_ic2[GRAND_SB_MODES];
-static float g_grand_board_drive[3]={0.0f,0.0f,0.0f};
-static float g_grand_board_feedback[3]={0.0f,0.0f,0.0f};
-static float g_grand_board_broad[3]={0.0f,0.0f,0.0f};
-typedef struct { float z[HB_TAPS]; int pos; } HalfbandState;
-static HalfbandState g_hb1_l,g_hb1_r,g_hb2_l,g_hb2_r;
+static unsigned int g_active_voice_mask=0;
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+enum {
+  SUPERSYNTH_GUARD_NONE=0,
+  SUPERSYNTH_GUARD_INVALID_CONTACT=1,
+  SUPERSYNTH_GUARD_OUTPUT_LEFT_LIMIT=2,
+  SUPERSYNTH_GUARD_OUTPUT_RIGHT_LIMIT=3
+};
+static unsigned int g_supersynth_guard_hits=0;
+static unsigned int g_supersynth_guard_sample_index=0;
+static unsigned int g_supersynth_guard_first_type=SUPERSYNTH_GUARD_NONE;
+static unsigned int g_supersynth_guard_first_sample=0;
+static float g_supersynth_guard_first_peak=0.0f;
+static unsigned int g_supersynth_output_guard_first_type=SUPERSYNTH_GUARD_NONE;
+static unsigned int g_supersynth_output_guard_first_sample=0;
+static float g_supersynth_output_guard_first_peak=0.0f;
+static float g_supersynth_guard_max_pre_limit_peak=0.0f;
+static inline float supersynth_diagnostic_abs(float value){return value<0.0f?-value:value;}
+static void supersynth_guard_record(unsigned int type,float pre_guard_peak){
+  if(g_supersynth_guard_first_type==SUPERSYNTH_GUARD_NONE){
+    g_supersynth_guard_first_type=type;
+    g_supersynth_guard_first_sample=g_supersynth_guard_sample_index;
+    g_supersynth_guard_first_peak=supersynth_diagnostic_abs(pre_guard_peak);
+  }
+  if((type==SUPERSYNTH_GUARD_OUTPUT_LEFT_LIMIT||
+      type==SUPERSYNTH_GUARD_OUTPUT_RIGHT_LIMIT)&&
+     g_supersynth_output_guard_first_type==SUPERSYNTH_GUARD_NONE){
+    g_supersynth_output_guard_first_type=type;
+    g_supersynth_output_guard_first_sample=g_supersynth_guard_sample_index;
+    g_supersynth_output_guard_first_peak=supersynth_diagnostic_abs(pre_guard_peak);
+  }
+  g_supersynth_guard_hits++;
+}
+static void supersynth_guard_record_pre_limit(float left,float right){
+  float peak=supersynth_diagnostic_abs(left);
+  float right_peak=supersynth_diagnostic_abs(right);
+  if(right_peak>peak)peak=right_peak;
+  if(peak>g_supersynth_guard_max_pre_limit_peak)
+    g_supersynth_guard_max_pre_limit_peak=peak;
+}
+unsigned int soraoto_supersynth_guard_hit_count(void){return g_supersynth_guard_hits;}
+unsigned int soraoto_supersynth_guard_first_type(void){return g_supersynth_guard_first_type;}
+unsigned int soraoto_supersynth_guard_first_sample(void){return g_supersynth_guard_first_sample;}
+float soraoto_supersynth_guard_first_peak_before_limit(void){return g_supersynth_guard_first_peak;}
+float soraoto_supersynth_guard_max_peak_before_limit(void){return g_supersynth_guard_max_pre_limit_peak;}
+unsigned int soraoto_supersynth_output_guard_first_type(void){return g_supersynth_output_guard_first_type;}
+unsigned int soraoto_supersynth_output_guard_first_sample(void){return g_supersynth_output_guard_first_sample;}
+float soraoto_supersynth_output_guard_first_peak_before_limit(void){return g_supersynth_output_guard_first_peak;}
+unsigned int soraoto_supersynth_active_voice_count(void){
+  unsigned int count=0,mask=g_active_voice_mask;
+  while(mask){count++;mask&=mask-1u;}
+  return count;
+}
+#endif
+static void hb_clear(void);
 static const float g_hb[HB_TAPS]={
  -0.00210427764f,0.00000193441f,0.00464657820f,-0.00000073722f,-0.00942193859f,0.00000287440f,0.01720493230f,-0.00000203912f,
  -0.02977845220f,0.00000516903f,0.05152179480f,-0.00000413558f,-0.09841637850f,0.00000478497f,0.31567875700f,0.49999566700f,
@@ -266,36 +301,9 @@ static int mip_for_freq(float freq){
   return WT_MIPS-1;
 }
 
-static float wt_lookup(float phase,float pos,float freq,float warp,float pulse_width){
-  phase=wrap01(phase);
-  /* PWM-style phase remap is strongest around the square/pulse frames. */
-  float frame_pos=clampf(pos,0.0f,1.0f)*(float)(WT_FRAMES-1);
-  float pulse_weight=1.0f-clampf(absf(frame_pos-3.5f)/1.5f,0.0f,1.0f);
-  if(pulse_weight>0.0001f){
-    float pw=clampf(pulse_width,0.05f,0.95f);
-    float remapped=phase<pw ? (phase/pw)*0.5f : 0.5f+((phase-pw)/(1.0f-pw))*0.5f;
-    phase=lerpf(phase,remapped,pulse_weight);
-  }
-  if(warp>0.0001f){
-    phase=wrap01(phase + fast_sine(phase)*warp*0.115f);
-  }
-  pos=clampf(pos,0.0f,1.0f)*(float)(WT_FRAMES-1);
-  int f0=(int)pos;
-  int f1=f0<WT_FRAMES-1?f0+1:f0;
-  float ft=pos-(float)f0;
-  int mip=mip_for_freq(freq);
-  float idx=phase*(float)WT_SIZE;
-  int i0=(int)idx;
-  if(i0>=WT_SIZE)i0=0;
-  int i1=i0+1; if(i1>=WT_SIZE)i1=0;
-  float it=idx-(float)i0;
-  float a0=lerpf(g_wt[f0][mip][i0],g_wt[f0][mip][i1],it);
-  float a1=lerpf(g_wt[f1][mip][i0],g_wt[f1][mip][i1],it);
-  return lerpf(a0,a1,ft);
-}
-
 typedef struct {
   int active;
+  int engine_model;
   int id;
   int amp_stage;
   int filt_stage;
@@ -350,24 +358,6 @@ typedef struct {
   float form2_ic2;
   int wg_pos;
   int wg_len;
-  int grand_a_pos[3];
-  int grand_a_len[3];
-  float grand_a_frac[3];
-  int grand_b_pos[3];
-  int grand_b_len[3];
-  float grand_b_frac[3];
-  float grand_agraffe_lp[3];
-  float grand_bridge_lp[3];
-  float grand_disp_a[3];
-  float grand_disp_b[3];
-  /* Unity-magnitude fractional-delay states for the four traveling directions.
-     Linear interpolation was stable but acted as an unintended HF loss on
-     every round trip. */
-  float grand_fd_a2h_x[3],grand_fd_a2h_y[3];
-  float grand_fd_h2a_x[3],grand_fd_h2a_y[3];
-  float grand_fd_b2h_x[3],grand_fd_b2h_y[3];
-  float grand_fd_h2b_x[3],grand_fd_h2b_y[3];
-  float grand_bridge_radiation_prev;
   float lfo1_phase;
   float lfo2_phase;
   float drift_phase;
@@ -375,6 +365,7 @@ typedef struct {
   float res2;
   float physical_prev;
   float physical_aux;
+  float grand_hammer_noise_snapshot;
   /* De-click state for voice stealing.  When all 32 voices are busy, keep
      the stolen voice's final contribution and crossfade it into the new
      voice instead of hard-resetting the waveform at the note boundary. */
@@ -398,6 +389,8 @@ typedef struct { int down; int id; float pitch; float velocity; unsigned int ord
 static HeldNote g_held[MAX_VOICES];
 static unsigned int g_note_order=1;
 
+static float resonator_g(float normalized);
+static void grand_kb_reset(void);
 static void release_voice(Voice* q){
   if(!q->active||q->amp_stage==3)return;
   q->amp_stage=3;q->filt_stage=3;q->amp_release_start=q->amp_env;q->filt_release_start=q->filt_env;
@@ -458,21 +451,19 @@ void dsp_init(int sample_rate,int max_block_size){
   g_sr=sample_rate>8000?sample_rate:48000;
   defaults();
   build_wavetables();
-  for(int i=0;i<MAX_VOICES;i++){g_voices[i].active=0;g_held[i].down=0;}g_note_order=1;
+  for(int i=0;i<MAX_VOICES;i++){g_voices[i].active=0;g_held[i].down=0;}g_note_order=1;g_active_voice_mask=0;
   for(int i=0;i<CHORUS_SIZE;i++){g_chorus_l[i]=0.0f;g_chorus_r[i]=0.0f;}
-  g_chorus_pos=0;g_lfo1_phase=g_lfo2_phase=g_chorus_phase=0.0f;g_noise_lp=0.0f;
-  for(int i=0;i<HB_TAPS;i++){g_hb1_l.z[i]=g_hb1_r.z[i]=g_hb2_l.z[i]=g_hb2_r.z[i]=0.0f;}g_hb1_l.pos=g_hb1_r.pos=g_hb2_l.pos=g_hb2_r.pos=0;
-  for(int i=0;i<GRAND_SB_MODES;i++){g_grand_sb_ic1[i]=0.0f;g_grand_sb_ic2[i]=0.0f;}
-  for(int i=0;i<3;i++){g_grand_board_drive[i]=0.0f;g_grand_board_feedback[i]=0.0f;g_grand_board_broad[i]=0.0f;}
+  g_chorus_pos=0;g_lfo1_phase=g_lfo2_phase=g_chorus_phase=0.0f;g_noise=0x7f4a7c15u;g_noise_lp=0.0f;
+  hb_clear();
+  grand_kb_reset();
 }
 
 void dsp_reset(void){
-  for(int i=0;i<MAX_VOICES;i++){g_voices[i].active=0;g_held[i].down=0;}g_note_order=1;
+  for(int i=0;i<MAX_VOICES;i++){g_voices[i].active=0;g_held[i].down=0;}g_note_order=1;g_active_voice_mask=0;
   for(int i=0;i<CHORUS_SIZE;i++){g_chorus_l[i]=0.0f;g_chorus_r[i]=0.0f;}
-  g_chorus_pos=0;g_lfo1_phase=g_lfo2_phase=g_chorus_phase=0.0f;g_noise_lp=0.0f;
-  for(int i=0;i<HB_TAPS;i++){g_hb1_l.z[i]=g_hb1_r.z[i]=g_hb2_l.z[i]=g_hb2_r.z[i]=0.0f;}g_hb1_l.pos=g_hb1_r.pos=g_hb2_l.pos=g_hb2_r.pos=0;
-  for(int i=0;i<GRAND_SB_MODES;i++){g_grand_sb_ic1[i]=0.0f;g_grand_sb_ic2[i]=0.0f;}
-  for(int i=0;i<3;i++){g_grand_board_drive[i]=0.0f;g_grand_board_feedback[i]=0.0f;g_grand_board_broad[i]=0.0f;}
+  g_chorus_pos=0;g_lfo1_phase=g_lfo2_phase=g_chorus_phase=0.0f;g_noise=0x7f4a7c15u;g_noise_lp=0.0f;
+  hb_clear();
+  grand_kb_reset();
 }
 
 void dsp_set_parameter(int id,float value,int sample_offset){
@@ -536,196 +527,123 @@ static void prepare_waveguide(Voice* q,float pitch,float velocity){
   }
 }
 
-static int grand_string_count(float pitch){return pitch<36.0f?1:(pitch<48.0f?2:3);}
-
-static void grand_setup_segment(float delay,int* len,float* frac){
-  delay=clampf(delay,1.05f,(float)(GRAND_SEG_MAX-2));
-  int base=(int)delay;
-  int n=base+((float)base<delay?1:0);
-  n=clampi(n,2,GRAND_SEG_MAX-2);
-  *len=n;*frac=clampf((float)n-delay,0.0f,.9999f);
+/* Host side of the key bank: note ownership, controls and output scaling. */
+#define GRAND_KB_NOISE_GAIN 5.0e-3f /* per newton at hammer noise 1 */
+#define GRAND_KB_NOISE_HZ 1200.0f
+#define GRAND_KB_LEVEL 0.48f        /* keeps the previous product loudness and chord headroom */
+/* The fitted output is calibrated at the factory preset's master gain, width and stereo width. */
+#define GRAND_KB_MID_GAIN (GRAND_KB_LEVEL/0.65f)
+#define GRAND_KB_SIDE_GAIN (GRAND_KB_LEVEL/(0.65f*1.7f*0.95f))
+#define GRAND_KB_VOICE_GAIN_BASE 0.7f  /* hammer noise of a voice against velocity */
+#define GRAND_KB_VOICE_GAIN_VELOCITY 0.3f
+#define GRAND_KB_VOICE_SIDE 0.52f /* pan of the hammer noise over the keyboard */
+#define GRAND_KB_DAMP_SECONDS 0.3f  /* earliest check whether a released key has gone quiet */
+/* Two microphones. The board output is nearly the same on both sides below 1 kHz, but the sound reaches
+   two microphones over different paths. Two short all-pass paths add that part to one side and subtract it from the
+   other: the energy of every partial over both sides, and the mono sum, stay as they are apart from GRAND_KB_ROOM_MID. */
+#define GRAND_KB_ROOM_SIDE 0.6f
+#define GRAND_KB_ROOM_MID 0.16f       /* taken from the middle so that the level stays the same */
+#define GRAND_KB_ROOM_LOW_HZ 200.0
+#define GRAND_KB_ROOM_HIGH_HZ 1200.0
+#define GRAND_KB_ROOM_FEEDBACK 0.5f
+#define GRAND_KB_ROOM_SIZE 32         /* longest path 0.54 ms, below 60 kHz */
+static struct { float low,band,al,ah,z[2][GRAND_KB_ROOM_SIZE]; int n[2],pos; } g_kb_room;
+static void grand_kb_room_clear(void){
+  g_kb_room.low=g_kb_room.band=0.0f;for(int s=0;s<2;s++)for(int i=0;i<GRAND_KB_ROOM_SIZE;i++)g_kb_room.z[s][i]=0.0f;
 }
-
-static float grand_delay_read(float* z,int pos,int len,float frac){
-  if(len<2)return 0.0f;
-  if(pos>=len)pos=0;
-  int next=pos+1;if(next>=len)next=0;
-  return lerpf(z[pos],z[next],frac);
+static void grand_kb_room_reset(void){
+  static const double seconds[2]={10.0/48000.0,26.0/48000.0};
+  grand_kb_room_clear();g_kb_room.pos=0;
+  g_kb_room.al=(float)(1.0-kb_exp(-2.0*KB_PI*GRAND_KB_ROOM_LOW_HZ/kb.fs));g_kb_room.ah=(float)(1.0-kb_exp(-2.0*KB_PI*GRAND_KB_ROOM_HIGH_HZ/kb.fs));
+  for(int s=0;s<2;s++){g_kb_room.n[s]=clampi((int)(seconds[s]*kb.fs+0.5),1,GRAND_KB_ROOM_SIZE-1);}
 }
-
-/* First-order Thiran-style fractional delay.  The integer tap is len-1 samples
-   old and the all-pass contributes the remaining 1-frac sample.  Magnitude is
-   unity, so fractional tuning no longer erases upper string partials. */
-static float grand_delay_read_ap(float* z,int pos,int len,float frac,float* xp,float* yp){
-  if(len<2)return 0.0f;
-  if(pos>=len)pos=0;
-  int next=pos+1;if(next>=len)next=0;
-  float x=z[next];
-  float d=clampf(1.0f-frac,.002f,.998f);
-  float a=(1.0f-d)/(1.0f+d);
-  float y=a*x+*xp-a*(*yp);
-  *xp=x;*yp=y;
-  return y;
-}
-
-static float grand_allpass(float x,float a,float* state){
-  a=clampf(a,-.72f,.72f);
-  float y=*state-a*x;
-  *state=x+a*y;
-  return y;
-}
-
-static void grand_zone_weights(float key,float* bass,float* tenor,float* treble){
-  key=clampf(key,0.0f,1.0f);
-  float b=clampf(1.0f-key*2.0f,0.0f,1.0f);
-  float t=clampf(key*2.0f-1.0f,0.0f,1.0f);
-  float m=1.0f-b-t;
-  /* Only the lowest wound strings need less tenor-bridge leakage.  Above the
-     bass transition, preserve the already-calibrated v9 zone geometry exactly. */
-  if(key<.32f){
-    float gate=clampf((key-.14f)/.18f,0.0f,1.0f);
-    m*=gate;b=1.0f-m;t=0.0f;
+static inline void grand_kb_room(float* l,float* r){
+  float mid=0.5f*(*l+*r),side=0.5f*(*l-*r);
+  g_kb_room.low+=g_kb_room.al*(mid-g_kb_room.low)+1.0e-20f;
+  g_kb_room.band+=g_kb_room.ah*(mid-g_kb_room.low-g_kb_room.band);
+  float y=g_kb_room.band;
+  for(int s=0;s<2;s++){
+    float d=g_kb_room.z[s][(g_kb_room.pos-g_kb_room.n[s])&(GRAND_KB_ROOM_SIZE-1)],t=y+GRAND_KB_ROOM_FEEDBACK*d+1.0e-20f;
+    y=d-GRAND_KB_ROOM_FEEDBACK*t;g_kb_room.z[s][g_kb_room.pos]=t;
   }
-  *bass=b;*tenor=m;*treble=t;
+  g_kb_room.pos=(g_kb_room.pos+1)&(GRAND_KB_ROOM_SIZE-1);
+  mid-=GRAND_KB_ROOM_MID*g_kb_room.band;side+=GRAND_KB_ROOM_SIDE*y;
+  *l=mid+side;*r=mid-side;
 }
-
-static void prepare_grand_strings(Voice* q,float pitch){
-  int vi=voice_index(q);
-  int osm=clampi((int)(g_params[45]+0.5f),0,2);
-  float rate=(float)g_sr*(float)(1<<osm);
-  float key=clampf((pitch-21.0f)/87.0f,0.0f,1.0f);
-  /* Real grands strike close to one end of the speaking length.  Moving the
-     hammer slightly closer to the termination in the treble keeps the expected
-     register-dependent spectral notch without exposing another public control. */
-  float strike=lerpf(.145f,.095f,key);
-  float uni=g_params[P_PIANO_STRING_UNISON]*clampf((pitch-29.0f)/43.0f,0.0f,1.0f);
-  float cents=(.045f+1.02f*uni)*(.68f+.46f*key);
-  const float offs[3]={0.0f,1.0f,-.84f};
-  int count=grand_string_count(pitch);
-  for(int st=0;st<3;st++){
-    float hz=midi_hz(pitch+(st<count?offs[st]*cents/100.0f:0.0f));
-    /* A real unison is not three geometrically identical strings.  Tiny strike-
-       position/support differences fill the unrealistically perfect 7th/8th-
-       partial notch of a point-hammer model and produce the measured richer
-       upper-partial envelope without adding an oscillator. */
-    const float strike_off[3]={0.0f,1.0f,-.82f};
-    float strike_delta=(.0022f+.0065f*uni)*strike_off[st];
-    float strike_st=clampf(strike+strike_delta,.070f,.175f);
-    /* Boundary filters/all-pass sections contribute about one internal sample
-       of phase delay, so shorten the geometric delay by that termination delay. */
-    float one_way=rate/(2.0f*(hz>8.0f?hz:8.0f))-1.0f;
-    grand_setup_segment(one_way*strike_st,&q->grand_a_len[st],&q->grand_a_frac[st]);
-    grand_setup_segment(one_way*(1.0f-strike_st),&q->grand_b_len[st],&q->grand_b_frac[st]);
-    q->grand_a_pos[st]=q->grand_b_pos[st]=0;
-    q->grand_agraffe_lp[st]=q->grand_bridge_lp[st]=0.0f;
-    q->grand_disp_a[st]=q->grand_disp_b[st]=0.0f;
-    q->grand_fd_a2h_x[st]=q->grand_fd_a2h_y[st]=0.0f;
-    q->grand_fd_h2a_x[st]=q->grand_fd_h2a_y[st]=0.0f;
-    q->grand_fd_b2h_x[st]=q->grand_fd_b2h_y[st]=0.0f;
-    q->grand_fd_h2b_x[st]=q->grand_fd_h2b_y[st]=0.0f;
-    int al=q->grand_a_len[st],bl=q->grand_b_len[st];
-    for(int i=0;i<al;i++){g_grand_h2a[st][vi][i]=0.0f;g_grand_a2h[st][vi][i]=0.0f;}
-    for(int i=0;i<bl;i++){g_grand_h2b[st][vi][i]=0.0f;g_grand_b2h[st][vi][i]=0.0f;}
-  }
-  q->grand_bridge_radiation_prev=0.0f;
+static float g_kb_idle[KB_KEYS];
+static void grand_kb_reset(void){
+  kb_init(g_sr>0?g_sr:48000,1);kb_up_reset(0);grand_kb_room_reset();
+  for(int i=0;i<KB_KEYS;i++)g_kb_idle[i]=0.0f;
 }
-
-/* Hammer-point displacement/velocity proxy from the two incoming traveling
-   waves.  This is sampled before scattering so the nonlinear felt force is
-   genuinely coupled to the current string state. */
-static float grand_string_contact(Voice* q){
-  int vi=voice_index(q),count=grand_string_count(q->glide_pitch);
-  float mean=0.0f;
-  for(int st=0;st<count;st++){
-    float ia=grand_delay_read(g_grand_a2h[st][vi],q->grand_a_pos[st],q->grand_a_len[st],q->grand_a_frac[st]);
-    float ib=grand_delay_read(g_grand_b2h[st][vi],q->grand_b_pos[st],q->grand_b_len[st],q->grand_b_frac[st]);
-    mean+=(ia+ib)*.5f;
-  }
-  return mean/(count>0?(float)count:1.0f);
+static void grand_kb_controls(void){
+  kb_set_global(g_params[P_PIANO_STRING_DAMPING],g_params[P_PIANO_SYMPATHETIC],g_params[P_PIANO_INHARMONICITY],
+                g_params[P_PIANO_STRING_UNISON],g_params[P_PIANO_SOUNDBOARD_SIZE]);
 }
-
-/* Four-segment traveling-wave piano string.  The hammer is a matched scattering
-   junction; agraffe and bridge are separate, frequency-dependent terminations.
-   Stiffness is represented by weak all-pass dispersion in the reflected waves.
-   The bridge-arrival force is exported separately to the shared soundboard. */
-static float grand_strings_step(Voice* q,float hammer,float rate,float* bridge_out){
-  int vi=voice_index(q),count=grand_string_count(q->glide_pitch);
-  float key=clampf((q->glide_pitch-21.0f)/87.0f,0.0f,1.0f);
-  float damping=g_params[P_PIANO_STRING_DAMPING];
-  float inh=g_params[P_PIANO_INHARMONICITY];
-  float sy=g_params[P_PIANO_SYMPATHETIC];
-  float zb,zm,zt;grand_zone_weights(key,&zb,&zm,&zt);
-  float body_fb=g_grand_board_feedback[0]*zb+g_grand_board_feedback[1]*zm+g_grand_board_feedback[2]*zt;
-  float string_sum=0.0f,bridge_sum=0.0f;
-  float release=q->amp_stage==3?(0.00006f+.00025f*damping+.00008f*key):0.0f;
-  float disp=.018f+inh*(.045f+.16f*key);
-  const float imp[3]={1.0f,.965f,1.035f};
-  for(int st=0;st<count;st++){
-    int ap=q->grand_a_pos[st],al=q->grand_a_len[st];
-    int bp=q->grand_b_pos[st],bl=q->grand_b_len[st];
-    float in_a=grand_delay_read_ap(g_grand_a2h[st][vi],ap,al,q->grand_a_frac[st],&q->grand_fd_a2h_x[st],&q->grand_fd_a2h_y[st]);
-    float in_b=grand_delay_read_ap(g_grand_b2h[st][vi],bp,bl,q->grand_b_frac[st],&q->grand_fd_b2h_x[st],&q->grand_fd_b2h_y[st]);
-    float at_a=grand_delay_read_ap(g_grand_h2a[st][vi],ap,al,q->grand_a_frac[st],&q->grand_fd_h2a_x[st],&q->grand_fd_h2a_y[st]);
-    float at_b=grand_delay_read_ap(g_grand_h2b[st][vi],bp,bl,q->grand_b_frac[st],&q->grand_fd_h2b_x[st],&q->grand_fd_h2b_y[st]);
-
-    /* Boundary impedance is lossy and increasingly low-pass toward the treble.
-       The bridge is less rigid than the agraffe and receives soundboard motion. */
-    float aa=clampf(.79f-.10f*damping-.035f*key,.58f,.84f);
-    float ab=clampf(.76f-.13f*damping-.055f*key,.52f,.82f);
-    q->grand_agraffe_lp[st]+=aa*(at_a-q->grand_agraffe_lp[st]);
-    q->grand_bridge_lp[st]+=ab*(at_b-q->grand_bridge_lp[st]);
-    float wound=clampf((48.0f-q->glide_pitch)/19.0f,0.0f,1.0f);
-    float hf_a=.002f+.012f*damping+.003f*key + wound*.026f;
-    float hf_b=.004f+.020f*damping+.006f*key + wound*.044f;
-    float fa=lerpf(at_a,q->grand_agraffe_lp[st],hf_a);
-    float fb=lerpf(at_b,q->grand_bridge_lp[st],hf_b);
-    float loss_a=.99980f-(.00010f+.0011f*key)*(.38f+1.05f*damping);
-    float loss_b=.99955f-(.00025f+.0020f*key)*(.42f+1.15f*damping)-release;
-    /* Real-note calibration: low/mid strings need more per-roundtrip loss than
-       the old nearly-constant reflection model, while upper strings already
-       accumulate enough loss through their much faster round trips. */
-    float ref_loss=.00140f*clampf((.68f-key)/.45f,0.0f,1.0f)*(1.82f-.82f*q->velocity);
-    loss_a-=ref_loss;loss_b-=ref_loss*1.08f;
-    loss_a=clampf(loss_a,.970f,.9998f);loss_b=clampf(loss_b,.930f,.9996f);
-    float ret_a=grand_allpass(-fa*loss_a,disp*.72f,&q->grand_disp_a[st]);
-    float ret_b=grand_allpass(-fb*loss_b,disp,&q->grand_disp_b[st]);
-    /* The board-to-string mobility is much lower in the wound-bass register.
-       Strong low-register feedback turns shared plate modes into a drone when
-       pedalled chords accumulate, so scale the coupling with register. */
-    float board_string_couple=.00030f+.00068f*key;
-    ret_b += body_fb*sy*board_string_couple;
-
-    /* Equal-impedance hammer junction.  Incoming energy crosses to the opposite
-       segment; contact force launches waves in both directions. */
-    float inj=hammer*(.0105f+.0105f*(1.0f-key))*imp[st]/(.78f+.22f*(float)count);
-    float out_a=softclip((in_b+inj)*1.0004f);
-    float out_b=softclip((in_a+inj)*1.0004f);
-
-    g_grand_h2a[st][vi][ap]=out_a;
-    g_grand_a2h[st][vi][ap]=ret_a;
-    g_grand_h2b[st][vi][bp]=out_b;
-    g_grand_b2h[st][vi][bp]=ret_b;
-    ap++;if(ap>=al)ap=0;bp++;if(bp>=bl)bp=0;
-    q->grand_a_pos[st]=ap;q->grand_b_pos[st]=bp;
-
-    float junction=(in_a+in_b)*.5f;
-    float bridge_force=at_b-ret_b;
-    string_sum+=junction;
-    bridge_sum+=bridge_force;
+/* A key is undamped while it is held, latched, or the pedal is down. A released key keeps all its
+   modes until its damper has silenced them. */
+static void grand_kb_keys(float seconds){
+  unsigned char up[KB_KEYS],owned[KB_KEYS];int pedal=g_params[P_SUSTAIN_PEDAL]>=0.5f;
+  for(int i=0;i<KB_KEYS;i++){up[i]=(unsigned char)pedal;owned[i]=0;}
+  for(int i=0;i<MAX_VOICES;i++){
+    if(g_held[i].down)up[kb_midi_key(g_held[i].pitch)]=1;
+    Voice* q=&g_voices[i];
+    if(q->active&&q->engine_model==9&&(q->key_down||q->sostenuto_latched)){int k=kb_midi_key(q->base_pitch);up[k]=1;owned[k]=1;}
   }
-  float inv=1.0f/(count>0?(float)count:1.0f);
-  *bridge_out=bridge_sum*inv;
-  return string_sum*inv;
+  for(int i=0;i<KB_KEYS;i++){
+    int struck=kb_k[i].struck;
+    if(struck&&!owned[i]&&kb_k[i].slot<0&&(!up[i]||i+21>(int)kb6_string_damper_last_key)){
+      g_kb_idle[i]+=seconds;
+      if(g_kb_idle[i]>GRAND_KB_DAMP_SECONDS&&kb_settled(i))struck=0;
+    }else g_kb_idle[i]=0.0f;
+    kb_set_key(i,up[i],struck);
+  }
+}
+static void grand_kb_note(Voice* q,float pitch){
+  double hard=clampf(g_params[P_PIANO_HAMMER_HARDNESS],0.0f,1.0f)-0.3719079878026494;
+  double x=q->velocity*127.0f,v=x<=0.0?0.0:kb_table(kb6_hammer_midi_velocity,kb6_hammer_launch_velocity_mps,6,x,1);
+  q->grand_hammer_noise_snapshot=clampf(g_params[P_PIANO_HAMMER_NOISE],0.0f,1.0f);
+  {int a=kb_midi_key(pitch),i=a/3,j=i<29?i+1:i;double t=(a%3)/3.0; /* hammer speed regulated key by key */
+    v*=kb_exp(0.1151292546497*(kb6_partial_strike_db[i]*(1-t)+kb6_partial_strike_db[j]*t));}
+  grand_kb_controls();kb_strike(pitch,v,kb_exp(2.772588722239781*hard));
+  g_kb_idle[kb_midi_key(pitch)]=0.0f;
+}
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+/* Read-only observations for tests. Field 5 needs a key index 0-87; the mechanical hash is FNV-1a. */
+double soraoto_supersynth_grand_diagnostic(int field,int key){
+  key=clampi(key,0,KB_KEYS-1);
+  switch(field){
+    case 0:return kb.fs;
+    case 1:return (double)kb.faults;
+    case 2:return (double)kb.awake;
+    case 3:{int n=0;for(int i=0;i<KB_SLOTS;i++)n+=kb_c[i].on!=0;return n;}
+    case 4:{int n=0;for(int i=0;i<KB_STRINGS;i++)n+=4*kb_s[i].live;return n;}
+    case 5:{double e=0.0;for(int l=kb_k[key].first;l<kb_k[key].end;l++)for(int g=kb_s[l].g0;g<kb_s[l].g0+kb_s[l].cap;g++)
+      for(int n=0;n<4;n++)e+=(double)kb_g[g].q[n]*kb_g[g].q[n]+(double)kb_g[g].e[n]*kb_g[g].e[n];return e;}
+    case 6:{unsigned int h=2166136261u;const void* p[3]={kb_g,kb.bq,kb.bv};const int n[3]={sizeof kb_g/4,KB_BOARD,KB_BOARD};
+      for(int a=0;a<3;a++)for(int i=0;i<n[a];i++)h=(h^((const unsigned int*)p[a])[i])*16777619u;return (double)h;}
+    case 7:return (double)(kb_k[key].undamped|kb_k[key].struck<<1);
+    case 8:return (double)kb.sweep+(kb.tune_next<2*KB_KEYS?4.0:0.0);
+    case 9:return kb.cut_free;
+    default:return -1.0;
+  }
+}
+#endif
+/* Next stereo sample at the internal rate. */
+static inline void grand_kb_sample(float* l,float* r){
+  if(kb_up.read>=kb_up.count){float a,b;kb_tick();a=kb.outL;b=kb.outR;if(kb.awake)grand_kb_room(&a,&b);else if(g_kb_room.low!=0.0f)grand_kb_room_clear();kb_up_push(a,b);}
+  *l=kb_up.out[0][kb_up.read];*r=kb_up.out[1][kb_up.read++];
 }
 
 static void init_voice(Voice* q,int note_id,float pitch,float velocity){
   float old=q->glide_pitch;
+  int engine=clampi((int)(g_params[P_ENGINE]+0.5f),0,9);
   q->active=1;q->id=note_id;q->base_pitch=pitch;q->pitch=pitch;
+  g_active_voice_mask|=1u<<(unsigned int)voice_index(q);
   q->velocity=clampf(velocity,0.0f,1.0f);
   /* Continuous-excitation instruments need a sensible MIDI-note baseline even
      when no MPE pressure event is sent. A later pressure expression can still
      drive them all the way to zero. */
-  int engine=clampi((int)(g_params[P_ENGINE]+0.5f),0,9);
+  q->engine_model=engine;
   q->pressure=q->pressure_target=0.0f;
   q->timbre=q->timbre_target=0.5f;
   q->expr_volume=q->expr_volume_target=1.0f;
@@ -751,7 +669,7 @@ static void init_voice(Voice* q,int note_id,float pitch,float velocity){
   }
   q->phase_sub=wrap01(rnd()*0.5f*randamt);
   prepare_waveguide(q,pitch,q->velocity);
-  if(engine==9)prepare_grand_strings(q,pitch);
+  if(engine==9)grand_kb_note(q,pitch);
 }
 
 static int effective_voice_limit(void){
@@ -771,11 +689,11 @@ static void retarget_voice(Voice* q,int note_id,float pitch,float velocity,int r
   q->id=note_id;q->base_pitch=pitch;q->pitch=pitch;q->velocity=clampf(velocity,0.0f,1.0f);q->key_down=1;q->sostenuto_latched=0;q->note_order=g_note_order++;
   q->pressure_target=0.0f;q->timbre_target=0.5f;q->expr_volume_target=1.0f;q->expr_pan_target=0.0f;
   /* Continuous reed/brass/flute/bowed models can change pitch without resetting
-     their resonant state. Pluck/grand delay-line models require a retune and are
+     their resonant state. The pluck delay line requires a retune and are
      deliberately re-prepared if a user chooses legato for those families. */
   int engine=clampi((int)(g_params[P_ENGINE]+0.5f),0,9);
   if(engine==1)prepare_waveguide(q,pitch,q->velocity);
-  if(engine==9)prepare_grand_strings(q,pitch);
+  else if(engine==9)grand_kb_note(q,pitch);
 }
 
 void dsp_note_on(int note_id,float pitch,float velocity,int sample_offset){
@@ -1118,16 +1036,19 @@ static float mod_source_value(Voice* q,int src,float lfo1,float lfo2){
 static ModState modulation_matrix(Voice* q,float lfo1,float lfo2){
   ModState m={0};const int srcp[4]={P_MOD1_SOURCE,P_MOD2_SOURCE,P_MOD3_SOURCE,P_MOD4_SOURCE};
   const int dstp[4]={P_MOD1_DEST,P_MOD2_DEST,P_MOD3_DEST,P_MOD4_DEST};const int amtp[4]={P_MOD1_AMOUNT,P_MOD2_AMOUNT,P_MOD3_AMOUNT,P_MOD4_AMOUNT};
-  for(int i=0;i<4;i++){int src=clampi((int)(g_params[srcp[i]]+0.5f),0,9),dst=clampi((int)(g_params[dstp[i]]+0.5f),0,8);float v=mod_source_value(q,src,lfo1,lfo2)*g_params[amtp[i]];
+  for(int i=0;i<4;i++){
+    if(g_params[amtp[i]]==0.0f)continue;
+    int src=clampi((int)(g_params[srcp[i]]+0.5f),0,9),dst=clampi((int)(g_params[dstp[i]]+0.5f),0,8);float v=mod_source_value(q,src,lfo1,lfo2)*g_params[amtp[i]];
     if(dst==0)m.pitch+=v*2.0f;else if(dst==1)m.filter+=v*4.0f;else if(dst==2)m.pos_a+=v*.45f;else if(dst==3)m.pos_b+=v*.45f;else if(dst==4)m.formant+=v;else if(dst==5)m.body+=v;else if(dst==6)m.vibrato+=v;else if(dst==7)m.amplitude+=v;else m.pan+=v;
   }
   return m;
 }
 
+#include "voice_fast.h"
 static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l,float* r){
   q->amp_env=advance_env(q->amp_env,&q->amp_stage,g_params[15],g_params[16],g_params[17],g_params[18],q->amp_release_start,rate);
   q->filt_env=advance_env(q->filt_env,&q->filt_stage,g_params[24],g_params[25],g_params[26],g_params[27],q->filt_release_start,rate);
-  if(q->amp_stage==3 && q->amp_env<=0.00002f){q->active=0;return;}
+  if(q->amp_stage==3 && q->amp_env<=0.00002f){q->active=0;g_active_voice_mask&=~(1u<<(unsigned int)voice_index(q));return;}
 
   /* Note-expression points arrive as sample-accurate events.  Treating volume,
      pan, pressure or timbre as hard steps creates an audible discontinuity in
@@ -1139,6 +1060,11 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
   q->pressure+=(q->pressure_target-q->pressure)*expr_k;
   q->timbre+=(q->timbre_target-q->timbre)*expr_k;
 
+  /* Without contact noise this voice adds nothing to the board. */
+  if(q->engine_model==9&&kb.force[kb_midi_key(q->base_pitch)]==0.0f
+     &&g_params[P_PHYSICAL_MIX]>=1.0f&&q->steal_fade<=0.0f&&absf(q->last_out_l)<1.0e-7f&&absf(q->last_out_r)<1.0e-7f){
+    q->last_out_l=q->last_out_r=0.0f;q->glide_pitch=q->pitch;q->age+=1.0f/rate;return;
+  }
   float porta=g_params[39];
   if(porta>0.0001f){float k=1.0f/(porta*rate);if(k>1.0f)k=1.0f;q->glide_pitch += (q->pitch-q->glide_pitch)*k;}else q->glide_pitch=q->pitch;
 
@@ -1170,31 +1096,8 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
   float physical_mix=g_params[P_PHYSICAL_MIX];
   int render_generic=(engine==0 || physical_mix<0.9995f);
   float physical_phase=q->phase_a[0];
-  for(int u=0;u<uni;u++){
-    float upos=uni==1?0.0f:((float)u/(float)(uni-1))*2.0f-1.0f;
-    float fa=base_hz*cents_factor(upos*detune);
-    float fb=base_hz*fast_exp2(g_params[8]/12.0f)*cents_factor(g_params[9]-upos*detune*0.37f);
-    if(render_generic){
-      float pd=g_params[P_PHASE_DISTORTION],sync=clampf(g_params[P_HARD_SYNC],0.0f,1.0f);
-      float aphase=phase_distort(q->phase_a[u],pd);
-      float sync_phase=phase_distort(wrap01(q->phase_a[u]*g_params[P_SYNC_RATIO]),-pd*.65f);
-      float bphase=phase_lerp(phase_distort(q->phase_b[u],-pd*.55f),sync_phase,sync);
-      int fms=clampi((int)(g_params[P_FM_SOURCE]+0.5f),0,2);float a,b;
-      if(fms==1){a=wt_lookup(aphase,pos_a,fa,g_params[46],g_params[48]);b=wt_lookup(bphase+a*g_params[13]*.18f,pos_b,fb,g_params[47],g_params[48]);}
-      else if(fms==2){float n=fast_sine(q->drift_phase*7.13f+q->voice_timbre_bias*.37f);a=wt_lookup(aphase+n*g_params[13]*.12f,pos_a,fa,g_params[46],g_params[48]);b=wt_lookup(bphase,pos_b,fb,g_params[47],g_params[48]);}
-      else{b=wt_lookup(bphase,pos_b,fb,g_params[47],g_params[48]);a=wt_lookup(aphase+b*g_params[13]*0.18f,pos_a,fa,g_params[46],g_params[48]);}
-      float mix=a*g_params[4] + b*g_params[5];
-      float ring=a*b;
-      mix=lerpf(mix,ring,g_params[14]);
-      float pan=clampf(g_params[38]+q->expr_pan+upos*g_params[12]+q->voice_pan_bias*g_params[P_VOICE_PAN_SPREAD]*0.38f+age_wave*g_params[P_VOICE_PAN_SPREAD]*0.08f+mod.pan*.72f,-1.0f,1.0f);
-      float gl=0.70710678f*(1.0f-pan*0.62f);
-      float gr=0.70710678f*(1.0f+pan*0.62f);
-      voice_l += mix*gl;
-      voice_r += mix*gr;
-    }
-    q->phase_a[u]=wrap01(q->phase_a[u]+fa/rate);
-    q->phase_b[u]=wrap01(q->phase_b[u]+fb/rate);
-  }
+  unison_update(uni,detune);
+  unison_render(q,uni,base_hz,rate,pos_a,pos_b,age_wave,mod.pan,render_generic,&voice_l,&voice_r);
   if(render_generic){voice_l/=(float)uni;voice_r/=(float)uni;}
 
   /* v8 dedicated physical engines. */
@@ -1283,71 +1186,13 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
       m=(strings+(b1*.30f+b2*.15f)*sbm)*3.45f;
       side=(key-.5f)*g_params[P_PIANO_STEREO_WIDTH];
     }else if(engine==9){
-      /* Grand Piano v9: nonlinear felt hammer coupled at a physical strike
-         junction to four one-way traveling-wave segments per unison string. */
-      float key=clampf((q->glide_pitch-21.0f)/87.0f,0.0f,1.0f),vel=clampf(q->velocity,0.0f,1.0f);
-      float bass_hammer=clampf((48.0f-q->glide_pitch)/12.0f,0.0f,1.0f);
-      float hard=clampf(g_params[P_PIANO_HAMMER_HARDNESS]*.52f+vel*.48f+bass_hammer*.18f*(.30f+.70f*vel),0.0f,1.0f);
-      float one_minus_h=1.0f-hard;
-      float contact_len=.00200f+.0125f*one_minus_h*one_minus_h*one_minus_h,t=q->age/contact_len;
-      /* Hammer trajectory is velocity-like and returns to zero, avoiding a DC
-         displacement step while retaining a finite physical contact window. */
-      float hammer_path=t<1.0f?fast_sine(t*.5f):0.0f;
-      float string_x=grand_string_contact(q);
-      float string_v=(string_x-q->physical_prev)*rate;q->physical_prev=string_x;
-      float contact_fb=lerpf(.86f,.46f,key);
-      float compression=hammer_path-contact_fb*(string_x*(2.8f+2.6f*hard)+string_v*(.00022f+.00018f*hard));
-      if(compression<0.0f)compression=0.0f;if(compression>1.15f)compression=1.15f;
-      /* Hunt-Crossley-like felt law: stiffness and damping increase with
-         compression, so velocity changes both level and spectrum. */
-      float felt_force=compression*compression*(.34f+.66f*compression)*(1.0f+1.65f*hard);
-      float white=rnd();q->physical_aux+=(.024f+.19f*hard)*(white-q->physical_aux);
-      float vel2=vel*vel,vel3=vel2*vel,vel5=vel3*vel2;
-      float vel_noise=.03f*vel+.97f*vel5;
-      float mid_vel=clampf(1.0f-absf(vel-.55f)/.35f,0.0f,1.0f);
-      vel_noise += bass_hammer*.30f*mid_vel*mid_vel*mid_vel;
-      float bass_noise=1.0f+bass_hammer*(2.2f+3.0f*mid_vel);
-      float felt_noise=(white-q->physical_aux)*g_params[P_PIANO_HAMMER_NOISE]*hard*(.004f+.030f*hard)*compression*(.10f+.90f*vel_noise)*bass_noise;
-      float vcurve=vel*(1.30f-.30f*vel);
-      float micro_gate=t<.40f?(1.0f-t/.40f):0.0f;
-      float micro_hp=white-q->physical_aux;
-      q->res2+=.18f*(micro_hp-q->res2);
-      float micro=q->res2*g_params[P_PIANO_HAMMER_NOISE]*hard*vel_noise*micro_gate*25.0f*bass_noise;
-      float force=(felt_force+felt_noise+micro)*(.075f+.925f*vcurve);
-      float bridge=0.0f,string=grand_strings_step(q,force,rate,&bridge);
-
-      /* Route the physically observed bridge force to three spatial soundboard
-         zones.  Direct string radiation is deliberately small: the acoustic
-         piano is heard predominantly through the bridge and soundboard. */
-      float wb,wm,wt;grand_zone_weights(key,&wb,&wm,&wt);
-      float voice_amp=(.32f+.68f*vel)*q->expr_volume*q->amp_env*g_params[1];
-      float board_gain=voice_amp*(.42f+.34f*g_params[P_PIANO_SYMPATHETIC]);
-      /* A microphone hears soundboard velocity, while the string/bridge junction
-         state is closer to displacement/force.  A bounded first difference is
-         therefore part of the physical bridge-radiation transfer; it restores
-         the upper partials without adding a post-synthesis EQ. */
-      float bridge_delta=bridge-q->grand_bridge_radiation_prev;
-      q->grand_bridge_radiation_prev=bridge;
-      float bridge_diff_gain=(16.0f-8.0f*key)+12.0f*vel2;
-      float bridge_radiated=bridge+bridge_delta*bridge_diff_gain;
-      g_grand_board_drive[0]+=bridge_radiated*board_gain*wb;
-      g_grand_board_drive[1]+=bridge_radiated*board_gain*wm;
-      g_grand_board_drive[2]+=bridge_radiated*board_gain*wt;
-      float impact=(t<1.0f?(white-q->physical_aux)*compression:0.0f)*(.006f+.030f*hard)*hard*vel_noise*1.8f*bass_noise;
-      /* The bare string radiates very inefficiently into air, especially in the
-         wound-bass register.  Let the bridge/soundboard carry the low register
-         instead of exposing displacement as a strong direct "buzzy" tone. */
-      /* Bare-string air radiation is extremely inefficient in the wound-bass
-         register.  The previous floor still exposed a near-periodic string
-         displacement directly and produced an audible sustained "buzz" under
-         pedalled chords.  Fade that path in only above the low register and
-         leave bass radiation to the bridge/soundboard. */
-      float key_air=clampf((key-.16f)/.55f,0.0f,1.0f);
-      float bass_air=clampf((48.0f-q->glide_pitch)/15.0f,0.0f,1.0f);
-      float direct_string=lerpf(.004f+.218f*key_air*key_air,.012f+.210f*key_air*key_air,bass_air);
-      float direct_bridge=lerpf(.007f+.036f*key_air,.020f+.028f*key_air,bass_air);
-      m=(string*direct_string+bridge*direct_bridge+impact)*2.75f;
-      side=(key-.5f)*g_params[P_PIANO_STEREO_WIDTH]*.52f;
+      float key=clampf((q->glide_pitch-21.0f)/87.0f,0.0f,1.0f);
+      /* Strings, bridge and board are shared; a voice adds only the felt noise of its own hammer. */
+      /* Felt is soft: two poles near 1.2 kHz keep the noise from sounding as a click. */
+      float felt=6.2831853f*GRAND_KB_NOISE_HZ/(rate+6.2831853f*GRAND_KB_NOISE_HZ);
+      q->physical_aux+=felt*(rnd()-q->physical_aux);q->physical_prev+=felt*(q->physical_aux-q->physical_prev);
+      m=kb.force[kb_midi_key(q->base_pitch)]*q->physical_prev*q->grand_hammer_noise_snapshot*GRAND_KB_NOISE_GAIN;
+      side=(key-.5f)*g_params[P_PIANO_STEREO_WIDTH]*GRAND_KB_VOICE_SIDE;
     }else if(engine==3){
       float vel=q->velocity,hard=g_params[P_TINE_HAMMER_HARDNESS],alen=lerpf(.0075f,.0016f,hard),a=q->age<alen?(1.0f-q->age/alen):0.0f;
       float exc=(rnd()*(.20f+.65f*hard)+fast_sine(ph)*.22f)*a*(.12f+.48f*vel),st=.0002f+.0032f*g_params[P_TINE_STIFFNESS],q0=90.0f+(1.0f-g_params[P_TINE_DECAY])*620.0f;
@@ -1394,8 +1239,7 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
     float filtered=legacy_filter_voice(q,mid,cutoff,g_params[20],g_params[21],mode,rate);
     xL=filtered+side*0.72f;xR=filtered-side*0.72f;
   }else if(stereo_filter){
-    xL=tpt_filter_step(voice_l,cutoff,g_params[20],g_params[21],mode,rate,&q->svf_ic1_l,&q->svf_ic2_l);
-    xR=tpt_filter_step(voice_r,cutoff,g_params[20],g_params[21],mode,rate,&q->svf_ic1_r,&q->svf_ic2_r);
+    xL=voice_l;xR=voice_r;tpt_filter_pair(&xL,&xR,cutoff,g_params[20],g_params[21],mode,rate,q);
   }else{
     float mid=(voice_l+voice_r)*0.5f,side=(voice_l-voice_r)*0.5f;
     float filtered=tpt_filter_step(mid,cutoff,g_params[20],g_params[21],mode,rate,&q->svf_ic1_l,&q->svf_ic2_l);
@@ -1403,7 +1247,7 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
   }
   /* Piano velocity is already encoded in hammer energy.  Keep a modest
      keyboard-loudness curve here instead of multiplying velocity twice. */
-  float velocity_gain=(engine==2||engine==9)?(0.35f+0.65f*q->velocity):q->velocity;
+  float velocity_gain=engine==9?(GRAND_KB_VOICE_GAIN_BASE+GRAND_KB_VOICE_GAIN_VELOCITY*q->velocity):(engine==2?(0.35f+0.65f*q->velocity):q->velocity);
   float amp=velocity_gain*q->expr_volume*q->amp_env*g_params[1]*clampf(1.0f+mod.amplitude*.72f,0.0f,1.72f);
   float out_l=xL*amp,out_r=xR*amp;
   if(q->steal_fade>0.0f){
@@ -1417,75 +1261,6 @@ static void render_voice_step(Voice* q,float lfo1,float lfo2,float rate,float* l
   *l += out_l;
   *r += out_r;
   q->age += 1.0f/rate;
-}
-
-static void grand_soundboard_step(float rate,float* l,float* r){
-  float sb=g_params[P_PIANO_SOUNDBOARD_SIZE],mix=g_params[P_PIANO_SOUNDBOARD_MIX];
-  float in[3]={g_grand_board_drive[0],g_grand_board_drive[1],g_grand_board_drive[2]};
-  for(int z=0;z<3;z++)g_grand_board_drive[z]=0.0f;
-  /* Irregular, overlapping soundboard modes.  Their low Q and spatially varying
-     bridge-zone participation approximate a distributed plate rather than six
-     obvious tuned resonators. */
-  const float basef[GRAND_SB_MODES]={
-    54.0f,72.0f,96.0f,127.0f,166.0f,216.0f,279.0f,358.0f,
-    455.0f,573.0f,716.0f,888.0f,1092.0f,1334.0f,1618.0f,1950.0f,
-    2330.0f,2765.0f,3260.0f,3815.0f,4440.0f,5135.0f,5905.0f,6750.0f};
-  /* Real-studio calibration showed a shallow 455-1334 Hz radiation deficit in
-     the tenor bridge zone.  Keep only a modest ~8% plate-mobility lift here;
-     larger boosts overfit the reference mic and regress the C4 harmonic guard. */
-  const float weight[GRAND_SB_MODES]={
-    .055f,.070f,.092f,.128f,.168f,.205f,.225f,.225f,.2268f,.1998f,.17496f,.15228f,
-    .13068f,.11016f,.084f,.068f,.145f,.118f,.092f,.068f,.014f,.010f,.007f,.005f};
-  float zone_fb[3]={0.0f,0.0f,0.0f},sl=0.0f,sr=0.0f;
-  float zone_energy=absf(in[0])+absf(in[1])+absf(in[2])+1e-9f;
-  float zone_pan=clampf((absf(in[2])-absf(in[0]))/zone_energy,-1.0f,1.0f);
-  float bass_share=absf(in[0])/zone_energy;
-  float bass_focus=clampf((bass_share-.42f)/.38f,0.0f,1.0f);
-  float size_scale=.88f+.24f*sb;
-  for(int i=0;i<GRAND_SB_MODES;i++){
-    float t=(float)i/(float)(GRAND_SB_MODES-1);
-    float mode_hz=basef[i]*size_scale;
-    float br=mode_hz/420.0f,br2=br*br;
-    float bass_lp=1.0f/(1.0f+br2*br2);
-    /* Apply the steep bass transfer only when the bass bridge actually dominates.
-       This keeps C4/tenor calibration unchanged while preventing F1/A1 from
-       exciting the full fixed modal bank. */
-    float cb_old=clampf(1.18f-1.12f*t,0.08f,1.10f);
-    float cb_bass=clampf((.18f-.04f*t)*bass_lp,0.0008f,.18f);
-    float cb=lerpf(cb_old,cb_bass,bass_focus);
-    float ct=clampf(.10f+1.08f*t,0.10f,1.12f);
-    float cm=.38f+.68f*(1.0f-absf(t-.5f)*2.0f);
-    float drive=in[0]*cb+in[1]*cm+in[2]*ct;
-    /* A real soundboard is a poor acoustic radiator at the very lowest
-       structural modes.  Keep those modes for mechanical coupling, but do not
-       let them dominate the microphone signal as quasi-sine drones. */
-    float low_rad=.18f+.82f*clampf((basef[i]-72.0f)/210.0f,0.0f,1.0f);
-    float q=2.10f+sb*2.15f+t*1.25f;
-    float y=resonator_step(drive,mode_hz,q,rate,&g_grand_sb_ic1[i],&g_grand_sb_ic2[i]);
-    float w=weight[i];
-    float pan=zone_pan*.62f+(t-.5f)*.32f+((i&1)?-.09f:.09f);
-    sl+=y*w*low_rad*(1.0f-pan*.52f);sr+=y*w*low_rad*(1.0f+pan*.52f);
-    float mech_fb=lerpf(.42f,1.0f,low_rad);
-    zone_fb[0]+=y*w*cb*mech_fb;zone_fb[1]+=y*w*cm*mech_fb;zone_fb[2]+=y*w*ct*mech_fb;
-  }
-  /* Broadband plate motion prevents the modal bank from sounding like a set of
-     bells and preserves the short wooden/bridge transient. */
-  float broad_l=0.0f,broad_r=0.0f;
-  const float zp[3]={-.72f,0.0f,.72f};
-  for(int z=0;z<3;z++){
-    float bass_a=.010f+.018f*sb,normal_a=.020f+.055f*sb;
-    float a=z==0?lerpf(normal_a,bass_a,bass_focus):normal_a;
-    g_grand_board_broad[z]+=a*(in[z]-g_grand_board_broad[z]);
-    float hp=z==0?lerpf(.12f,.008f,bass_focus):(z==1?.070f:.12f);
-    float lp_gain=z==0?lerpf(.46f,1.00f,bass_focus):.46f;
-    float broad=g_grand_board_broad[z]*lp_gain+(in[z]-g_grand_board_broad[z])*hp;
-    float broad_gain=z==0?lerpf(1.0f,2.30f,bass_focus):1.0f;
-    broad_l+=broad*broad_gain*(1.0f-zp[z]*.48f);broad_r+=broad*broad_gain*(1.0f+zp[z]*.48f);
-    g_grand_board_feedback[z]=clampf(zone_fb[z]*(.44f+.32f*sb),-.20f,.20f);
-  }
-  float wet=8.69f*mix;
-  *l+=(sl+broad_l*.24f)*wet;
-  *r+=(sr+broad_r*.24f)*wet;
 }
 
 static float chorus_read(float* buf,float delay){
@@ -1514,14 +1289,6 @@ static void chorus(float inL,float inR,float* outL,float* outR){
   *outR=lerpf(inR,wetR,mix);
 }
 
-
-static float hb_tick(HalfbandState* s,float x){
-  int p=s->pos;s->z[p]=x;float y=0.0f;
-  for(int k=0;k<HB_TAPS;k++){int i=p-k;while(i<0)i+=HB_TAPS;y+=g_hb[k]*s->z[i];}
-  s->pos=p+1;if(s->pos>=HB_TAPS)s->pos=0;return y;
-}
-
-
 static int effective_oversample(void){
   int requested=1<<clampi((int)(g_params[45]+0.5f),0,2);
   if(g_params[P_ADAPTIVE_QUALITY]<0.5f)return requested;
@@ -1539,6 +1306,12 @@ static int effective_oversample(void){
 
 void dsp_process(int frames,float* outL,float* outR){
   int os=effective_oversample();
+  int kb_on=clampi((int)(g_params[P_ENGINE]+0.5f),0,9)==9;
+  if(kb_on){
+    int stages=kb.factor_log2+(os==4?2:os==2?1:0);
+    if(kb_up.stages!=stages)kb_up_reset(stages);
+    grand_kb_controls();grand_kb_keys((float)frames/(float)g_sr);
+  }else if(kb.awake||kb_up.quiet<=128){kb_clear();kb.sweep=2;kb_up_reset(kb_up.stages);}
   int decim=clampi((int)(g_params[P_DECIMATION_QUALITY]+0.5f),0,1);
   float internal_rate=(float)g_sr*(float)os;
   for(int i=0;i<frames;i++){
@@ -1551,9 +1324,18 @@ void dsp_process(int frames,float* outL,float* outR){
       g_lfo1_phase=wrap01(g_lfo1_phase+g_params[32]/internal_rate);
       g_lfo2_phase=wrap01(g_lfo2_phase+g_params[35]/internal_rate);
       float l=0.0f,r=0.0f;
-      for(int z=0;z<3;z++)g_grand_board_drive[z]=0.0f;
-      for(int v=0;v<MAX_VOICES;v++)if(g_voices[v].active)render_voice_step(&g_voices[v],lfo1,lfo2,internal_rate,&l,&r);
-      if(clampi((int)(g_params[P_ENGINE]+0.5f),0,9)==9)grand_soundboard_step(internal_rate,&l,&r);
+      unsigned int active_mask=g_active_voice_mask;
+      while(active_mask){
+        int v=__builtin_ctz(active_mask);
+        active_mask&=active_mask-1u;
+        if(g_voices[v].active)render_voice_step(&g_voices[v],lfo1,lfo2,internal_rate,&l,&r);
+      }
+      if(kb_on){
+        float board_l,board_r;grand_kb_sample(&board_l,&board_r);
+        float mix=g_params[P_PIANO_SOUNDBOARD_MIX],mid=0.5f*(board_l+board_r)*mix*GRAND_KB_MID_GAIN;
+        float wide=0.5f*(board_l-board_r)*mix*GRAND_KB_SIDE_GAIN*g_params[P_PIANO_STEREO_WIDTH];
+        l+=mid+wide;r+=mid-wide;
+      }
       float sat_amt=clampf(g_params[44],0.0f,1.0f);
       if(sat_amt>0.0001f){
         float drive=1.0f+sat_amt*5.0f;
@@ -1561,14 +1343,12 @@ void dsp_process(int frames,float* outL,float* outR){
         l=lerpf(l,wetL,sat_amt);r=lerpf(r,wetR,sat_amt);
       }
       if(decim==0 || os==1){sumL+=l;sumR+=r;}
-      else if(os==2){
-        float fL=hb_tick(&g_hb1_l,l),fR=hb_tick(&g_hb1_r,r);
-        if(sub==1){outOsL=fL;outOsR=fR;}
-      }else{
-        float s1L=hb_tick(&g_hb1_l,l),s1R=hb_tick(&g_hb1_r,r);
-        if((sub&1)==1){
-          float s2L=hb_tick(&g_hb2_l,s1L),s2R=hb_tick(&g_hb2_r,s1R);
-          if(sub==3){outOsL=s2L;outOsR=s2R;}
+      else{
+        hb_push(&g_hb_stage[0],l,r);
+        if(sub&1){
+          float dl,dr;hb_read(&g_hb_stage[0],&dl,&dr);
+          if(os==2){outOsL=dl;outOsR=dr;}
+          else{hb_push(&g_hb_stage[1],dl,dr);if(sub==3)hb_read(&g_hb_stage[1],&outOsL,&outOsR);}
         }
       }
     }
@@ -1584,11 +1364,29 @@ void dsp_process(int frames,float* outL,float* outR){
     /* Final guard is transparent in the normal -1..+1 range.  The previous
        always-on softclip introduced low-level intermodulation on dense piano
        chords even with the saturation parameter at zero. */
-    if(absf(l)>1.0f){float a=absf(l)-1.0f;l=(l<0.0f?-1.0f:1.0f)*(1.0f+a/(1.0f+3.0f*a));}
-    if(absf(r)>1.0f){float a=absf(r)-1.0f;r=(r<0.0f?-1.0f:1.0f)*(1.0f+a/(1.0f+3.0f*a));}
+    #if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+    supersynth_guard_record_pre_limit(l,r);
+    #endif
+    if(absf(l)>1.0f){
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+      supersynth_guard_record(SUPERSYNTH_GUARD_OUTPUT_LEFT_LIMIT,l);
+#endif
+      float a=absf(l)-1.0f;l=(l<0.0f?-1.0f:1.0f)*(1.0f+a/(1.0f+3.0f*a));
+    }
+    if(absf(r)>1.0f){
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+      supersynth_guard_record(SUPERSYNTH_GUARD_OUTPUT_RIGHT_LIMIT,r);
+#endif
+      float a=absf(r)-1.0f;r=(r<0.0f?-1.0f:1.0f)*(1.0f+a/(1.0f+3.0f*a));
+    }
     outL[i]=clampf(l,-1.2f,1.2f);
     outR[i]=clampf(r,-1.2f,1.2f);
+#if defined(SORAOTO_SUPERSYNTH_GUARD_DIAGNOSTICS)
+    g_supersynth_guard_sample_index++;
+#endif
   }
 }
 
+/* Offline rendering has no deadline, so the piano computes every partial below 20 kHz. */
+#define SORAOTO_ON_PROCESS_MODE(offline) (kb_full_quality=(offline))
 #include "plugin_abi_runtime.h"

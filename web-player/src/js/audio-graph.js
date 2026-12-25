@@ -283,6 +283,11 @@ async function build(ctx,ir){const graph=ir.audioGraph||{nodes:[],edges:[],sidec
       for(const e of entries.values()){apply(e.instrumentNode);apply(e.drumNode);apply(e.finalLimiter);for(const x of e.effectNodes||[])apply(x.node);for(const x of e.sidechainNodes||[])apply(x.node);}
       if(pending.length)await Promise.all(pending);
     },
+    async flushPlugins(){
+      const seen=new Set();
+      for(const e of entries.values())for(const n of [e.instrumentNode,e.drumNode,e.finalLimiter,...(e.effectNodes||[]).map(x=>x.node),...(e.sidechainNodes||[]).map(x=>x.node)])if(n?.flush)seen.add(n);
+      await Promise.all([...seen].map(n=>n.flush()));
+    },
     setTransportOrigin(time){
       const seen=new Set();
       const apply=n=>{if(!n||seen.has(n))return;seen.add(n);n.setTransportOrigin?.(time);};
@@ -299,6 +304,14 @@ async function build(ctx,ir){const graph=ir.audioGraph||{nodes:[],edges:[],sidec
       const out={};
       for(const [id,e] of entries)if(e.meter)out[id]=meterValue(e.meter);
       return out;
+    },
+    async fadeOut(seconds=.02){
+      const gate=entries.get("Master")?.masterStartGain?.gain;
+      if(disposed||!gate||ctx.state!=="running")return;
+      // Start after the block now being rendered, or the ramp would begin with a step.
+      const from=ctx.currentTime+(Number(ctx.baseLatency)||0)+.005,until=from+seconds,deadline=performance.now()+800;
+      gate.cancelScheduledValues(from);gate.setValueAtTime(gate.value,from);gate.linearRampToValueAtTime(0,until);
+      while(!disposed&&ctx.state==="running"&&ctx.currentTime<until&&performance.now()<deadline)await new Promise(r=>setTimeout(r,10));
     },
     async dispose(){
       if(disposed)return;disposed=true;

@@ -18,7 +18,7 @@ for(const song of items){
   check(/Frédéric Chopin · complete original piano work/.test(song.style),`${song.id}: catalog not marked as Chopin work`);
   const ir=SoraotoCompiler.compile(fs.readFileSync(path.join(R,"public/songs",song.file),"utf8"));
   check(!ir.diagnostics.some(d=>d.kind==="error"),`${song.id}: compile error`);
-  check(ir.tracks.length===2,`${song.id}: piano two-hand realization expected`);
+  check(new Set(ir.tracks.flatMap(t=>t.events.map(e=>e.voice))).size>=2,`${song.id}: piano two-hand realization expected`);
 }
 for(const wrong of ["Ashen Moon","Velvet Stair","Winter Window","Rain of Ivory"])
   check(!items.some(x=>x.title.includes(wrong)),`generated Chopin-style title remains: ${wrong}`);

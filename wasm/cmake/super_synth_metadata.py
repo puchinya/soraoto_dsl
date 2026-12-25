@@ -130,7 +130,7 @@ def parse_interface(path):
     params.sort(key=lambda p:p['id'])
     return src,{
         'abi_major':1,'abi_minor':0,'id':root_text('id'),'vendor':root_text('vendor','soraotoDSL'),
-        'name':root_text('name','SuperSynth v8'),'version':root_text('version','8.0.0'),'kinds':kinds,
+        'name':root_text('name','SuperSynth v9'),'version':root_text('version','9.0.0'),'kinds':kinds,
         'parameters':params,
     }
 
@@ -228,7 +228,7 @@ def make_preset_tables(model,presets):
         tags=sorted(set(x for x in [str(category).lower() if category else None,engine,'factory'] if x))
         meta={
           'name':name,'category':category,'tags':tags,'author':'soraotoDSL','comment':src.get('description'),
-          'instrument':category,'style':None,'character':None,'state_type':'normal_preset','source_file_name':None,
+          'instrument':category,'style':None,'character':None,'preset_type':'normal_preset','source_file_name':None,
         }
         pid=ids[name];factory.append({'id':pid,'meta':meta})
         attrs={
@@ -248,21 +248,21 @@ def descriptor(model,presets):
     for p in model['parameters']:
         browser_params[p['path']]={'id':p['id'],'type':p['type'],'unit':p['unit'],'min':p['min'],'max':p['max'],'default':p['default'],'enum_values':p['enum_values'],'scale':p['scale']}
     preset_ids,factory,programs,values=make_preset_tables(model,presets)
+    browser_presets={name:dict(preset) for name,preset in presets.items()}
     return {
       'abi_major':1,'abi_minor':0,'id':model['id'],'vendor':model['vendor'],'name':model['name'],'version':model['version'],
       'kinds':model['kinds'],'max_instances':64,'compatible_plugin_ids':[],'required_wasm_features':['simd128'],'required_host_features':[],'optional_host_features':[],
       'process_context_requirements':[],'supports_f64':False,'supports_in_place':False,'deterministic_dsp':True,'distributable':False,
       'process_modes':['realtime','offline'],'io_modes':['simple','offline'],
-      'units':[{'id':0,'parent_id':None,'name':'Root','program_list_id':1,'supports_unit_data':False}],
+      'units':[{'id':0,'parent_id':None,'name':'Root','program_list_id':1}],
       'audio_buses':[{'id':2,'name':'Main Out','unit_id':0,'direction':'output','role':'main','sample_semantics':'audio','default_active':True,'required':True,'supported_layouts':[L]}],
       'event_buses':[{'id':1,'name':'Notes','direction':'input','unit_id':0,'channel_count':16,'channel_unit_overrides':[],'dialects':['soraoto-note-v1']}],
       'routing_hints':[],'parameters':model['parameters'],'controllers':[],'note_expressions':note_exprs(),'articulations':[],'key_switches':[],
       'physical_ui_mappings':[],'orchestral_articulations':[],'controller_mappings':[],'remote_representations':[],'data_exchange_queues':[],
       'parameter_aliases':[],'factory_presets':factory,
-      'program_lists':[{'id':1,'unit_id':0,'name':'SuperSynth Factory','supports_program_data':False,'mutable_program_names':False,'programs':programs}],
-      'state':{'schema_id':model['id']+'.state','schema_version':1,'max_snapshot_bytes':8+len(model['parameters'])*4},
+      'program_lists':[{'id':1,'unit_id':0,'name':'SuperSynth Factory','mutable_program_names':False,'programs':programs}],
       'prefetch_support':'never','max_event_output_per_block':0,'max_host_requests_per_block':0,'max_asset_requests_per_block':0,'max_data_exchange_packets_per_block':0,
-      'x-net.daradara.soraotodsl-browser':{'parameters':browser_params,'preset_ids':preset_ids,'presets':presets},
+      'x-net.daradara.soraotodsl-browser':{'parameters':browser_params,'preset_ids':preset_ids,'presets':browser_presets},
       '_factory_values':values,'_program_infos':programs,
     }
 
@@ -299,6 +299,6 @@ def build():
     write_if_changed(GEN/'super-synth_descriptor.h',h)
     write_if_changed(GEN/'super-synth_descriptor.cbor',db)
     write_if_changed(GEN/'super-synth_interface.soraoto',interface_src)
-    print('super-synth-v8',len(model['parameters']),len(presets),'descriptor generated')
+    print('super-synth-v9',len(model['parameters']),len(presets),'descriptor generated')
 
 if __name__=='__main__':build()

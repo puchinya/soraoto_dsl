@@ -50,7 +50,7 @@ const ui={
   compile:el("compileBtn"), play:el("playBtn"), stop:el("stopBtn"),
   load:el("loadSampleBtn"), refresh:el("refreshSongsBtn"),
   exportMidi:el("exportMidiBtn"), exportGarageBand:el("exportGarageBandBtn"),
-  render:el("renderWavBtn"), tempo:el("tempoInput"), sample:sampleSelect
+  render:el("renderWavBtn"), renderOpus:el("renderOpusBtn"), tempo:el("tempoInput"), sample:sampleSelect
 };
 const mobileViewButtons=[...document.querySelectorAll("[data-mobile-view]")];
 function setMobileView(view){
@@ -107,6 +107,7 @@ function syncUi(){
   ui.exportMidi.disabled=busy||playing;
   ui.exportGarageBand.disabled=busy||playing;
   ui.render.disabled=busy||playing;
+  ui.renderOpus.disabled=busy||playing;
   ui.tempo.disabled=busy||playing;
   ui.sample.disabled=busy||playing;
   editor.disabled=busy||playing;
@@ -305,7 +306,9 @@ async function loadSelectedServerSong(){
 function ensureAudio() {
   if (!state.audio || state.audio.state === "closed") {
     state.audio = new (window.AudioContext || window.webkitAudioContext)({
-      latencyHint: "interactive"
+      // Notes are scheduled ahead, so latency does not matter here. Dense songs
+      // use most of the audio thread; a deep buffer absorbs their load peaks.
+      latencyHint: 0.17
     });
     state.audioResources = {
       noiseBuffer: null,
@@ -608,10 +611,20 @@ function pitchBendAt(track, time) {
   return interpolateControl(points,time,0);
 }
 
+/* The sustain pedal is a switch: each point holds until the next one, and it starts up. CC 64 overrides automation. */
 function sustainValueAt(track,time) {
-  let value=automationAt(track,"sustain",time,0)>=.5?127:0;
-  value=ccAt(track,64,time,value);
-  return value;
+  let value=0,at=-Infinity;
+  for (const c of track.controls||[]) if (c.type==="automation" && String(c.target).toLowerCase()==="sustain" && c.time<=time && c.time>=at) { at=c.time; value=Number(c.value)>=.5?127:0; }
+  return ccAt(track,64,time,value);
+}
+
+/* Beats where the pedal changes state. A pedal left down is released one beat after the last note. */
+function sustainPedalChanges(track) {
+  const times=[...new Set((track.controls||[]).filter(c=>(c.type==="cc" && Number(c.cc)===64) || (c.type==="automation" && String(c.target).toLowerCase()==="sustain")).map(c=>Number(c.time)||0))].sort((a,b)=>a-b);
+  const out=[]; let down=false;
+  for (const time of times) { const next=sustainValueAt(track,time)>=64; if (next!==down) out.push({time,down:next}); down=next; }
+  if (down) out.push({time:Math.max(times.at(-1),...(track.events||[]).map(e=>e.time+(e.duration||0)))+1,down:false});
+  return out;
 }
 
 function sustainedEndBeat(track,startBeat,endBeat) {
@@ -854,6 +867,15 @@ function prepareWasmInstrumentTrack(node,fader,track,ir,timeOfBeat,startAt){
   if(fader){
     try{fader.gain.cancelScheduledValues(startAt);fader.gain.setValueAtTime(1,startAt);}catch{fader.gain.value=1;}
   }
+  // An instrument with its own pedal holds and resonates by itself; notes then keep their written length.
+  // The pedal goes down just after the strike, as in playing, so that notes ending on that beat are damped first.
+  if(node.parameterIds?.sustain_pedal!=null){
+    const changes=sustainPedalChanges(track).map(c=>({down:c.down,at:startAt+timeOfBeat(c.time)}));
+    changes.forEach((c,i)=>{
+      const lag=c.down?Math.min(.05,(changes[i+1].at-c.at)/2):0;
+      node.setNamedParameter?.("sustain_pedal",c.down?1:0,c.at+lag);
+    });
+  }
   for(const mod of track.modulations||[]){
     const prefix=`${track.name}.instrument.`;
     if(!String(mod.target).startsWith(prefix))continue;
@@ -875,7 +897,8 @@ function scheduleWasmNoteEvent(node,track,ev,timeOfBeat,startAt){
   if(ev.type!=="note")return;
   const bend=pitchBendAt(track,ev.time);
   const t0=startAt+timeOfBeat(ev.time);
-  const endBeat=sustainedEndBeat(track,ev.time,ev.time+ev.duration);
+  const writtenEnd=ev.time+ev.duration;
+  const endBeat=node.parameterIds?.sustain_pedal!=null?writtenEnd:sustainedEndBeat(track,ev.time,writtenEnd);
   const t1=startAt+timeOfBeat(endBeat);
   const scale=1/Math.sqrt(Math.max(1,ev.pitches.length));
   for(const pitch of ev.pitches||[]){
@@ -919,6 +942,8 @@ async function stopPlayback(updateStatus=true){
   if(state.uiMode!=="stopping")setUiMode("stopping","Stopping audio…");
   cancelAnimationFrame(state.raf);state.raf=0;
   clearScheduler();
+  // Cutting a sounding graph off is an audible click.
+  try{await state.graph?.fadeOut?.();}catch{}
   for(const n of [...state.scheduled]){try{n.stop();}catch{}}
   state.scheduled.length=0;
   disposeScheduledResults();
@@ -1085,7 +1110,8 @@ async function play(){
   // the transport origin only after every Plugin has confirmed reset.
   const timeOfBeat=b=>SoraotoAudioGraph.beatToSeconds(ir,b);
   const mobileWebKit=/iP(?:hone|ad|od)/.test(navigator.userAgent)&&/WebKit/.test(navigator.userAgent);
-  const leadIn=mobileWebKit ? 0.32 : 0.18;
+  // The audio thread renders up to one buffer ahead of currentTime.
+  const leadIn=(mobileWebKit ? 0.32 : 0.18)+(Number(ac.baseLatency)||0);
   const startAt=ac.currentTime+leadIn;
   debugEvent("audio.context",{state:ac.state,currentTime:+ac.currentTime.toFixed(6),sampleRate:ac.sampleRate,startAt:+startAt.toFixed(6),plugins:window.SoraotoPluginHost?.stats?.()||null});
   status.textContent="Audio graph ready · scheduling…";
@@ -1106,7 +1132,8 @@ async function play(){
     setUiMode("idle");return;
   }
 
-  state.playStart=performance.now()/1000+(startAt-ac.currentTime);
+  // The playhead follows what is heard, not what is rendered.
+  state.playStart=performance.now()/1000+(startAt-ac.currentTime)+(Number(ac.outputLatency)||Number(ac.baseLatency)||0);
   state.songDuration=timeOfBeat(ir.length);
   state.playDuration=state.songDuration+estimateTailSeconds(ir);
   state.meterHold.clear();
@@ -1280,9 +1307,10 @@ function renderSettings(ir){
   const normalize=Boolean(r?.props?.normalize?.value||false);
   return {name:r?.name||'Main',sampleRate:sr,bitDepth:bd===16?16:24,normalize};
 }
-async function renderCurrentWav(){
+async function renderCurrent(format="wav"){
   if(state.uiMode!=="idle")return;
-  setUiMode("rendering","Compiling for WAV render…");
+  const opus=format==="opus",label=opus?"Opus":"WAV";
+  setUiMode("rendering",`Compiling for ${label} render…`);
   await nextPaint();
 
   let ir;
@@ -1297,10 +1325,11 @@ async function renderCurrentWav(){
     setUiMode("idle");return;
   }
 
-  const cfg=renderSettings(ir),timeOfBeat=b=>SoraotoAudioGraph.beatToSeconds(ir,b);
+  const cfg=renderSettings(ir);if(opus)cfg.sampleRate=48000;
+  const detail=opus?"Opus":`${cfg.bitDepth}-bit WAV`,timeOfBeat=b=>SoraotoAudioGraph.beatToSeconds(ir,b);
   const duration=Math.min(600,Math.max(.5,timeOfBeat(ir.length)+estimateTailSeconds(ir)));
-  busyText.textContent=`Rendering ${cfg.sampleRate} Hz / ${cfg.bitDepth}-bit WAV…`;
-  status.className="status";status.textContent=`Rendering ${cfg.sampleRate} Hz / ${cfg.bitDepth}-bit WAV…`;
+  busyText.textContent=`Rendering ${cfg.sampleRate} Hz / ${detail}…`;
+  status.className="status";status.textContent=`Rendering ${cfg.sampleRate} Hz / ${detail}…`;
   const previousScheduled=state.scheduled;state.scheduled=[];
 
   try{
@@ -1324,11 +1353,13 @@ async function renderCurrentWav(){
       }
     }
     scheduleAudioClips(off,graph,ir,startAt,timeOfBeat);
+    // Rendering runs faster than real time: events still in transit would sound late.
+    await graph.flushPlugins?.();
     const rendered=await off.startRendering();
-    const bytes=SoraotoWav.encode(rendered,cfg.bitDepth,cfg.normalize);
+    const bytes=opus?await SoraotoOpus.encode(rendered,{normalize:cfg.normalize,title:currentProjectTitle()}):SoraotoWav.encode(rendered,cfg.bitDepth,cfg.normalize);
     const safe=currentProjectTitle().replace(/[\\/:*?"<>|]+/g,"-").replace(/\s+/g,"-");
-    const filename=`${safe}-${cfg.name}.wav`;
-    SoraotoWav.download(bytes,filename);
+    const filename=`${safe}-${cfg.name}.${opus?"opus":"wav"}`;
+    SoraotoWav.download(bytes,filename,opus?"audio/ogg":"audio/wav");
     status.className="status ok";
     status.textContent=`Rendered ${filename} · ${(bytes.byteLength/1024/1024).toFixed(1)} MB`;
     try{await graph.dispose();}catch{}
@@ -1349,7 +1380,8 @@ window.addEventListener("pagehide",()=>{stopPlayback(false).catch(()=>{}).finall
 ui.refresh.onclick=fetchSongCatalog;
 ui.exportMidi.onclick=()=>exportCurrentMidi(false);
 ui.exportGarageBand.onclick=()=>exportCurrentMidi(true);
-ui.render.onclick=()=>renderCurrentWav();
+ui.render.onclick=()=>renderCurrent("wav");
+ui.renderOpus.onclick=()=>renderCurrent("opus");
 
 if(debugUi.toggle)debugUi.toggle.onclick=()=>{debugUi.panel.hidden=!debugUi.panel.hidden;debugEvent("debug.panel",{open:!debugUi.panel.hidden});};
 if(debugUi.clear)debugUi.clear.onclick=()=>{state.debugLines=[];if(debugUi.log)debugUi.log.textContent="";if(debugUi.summary)debugUi.summary.textContent="cleared";};
