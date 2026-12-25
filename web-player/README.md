@@ -74,6 +74,6 @@ node scripts/measure.mjs --tracks public/songs/jpop-blue-hour-signal.soraoto
 時間のかかる確認は2つあり、GitHub Actionsの`acceptance`で実行する。
 
 - `node scripts/verify-songs.mjs [曲のID…]`: 曲の全体を1、2、4 Workerと分離メモリで描画し、全サンプルの一致を確かめる。1曲に数分かかる。
-- `node scripts/browser-check.mjs chrome|firefox|safari|ios`: WebDriverで実際のブラウザを動かして再生し、音切れを数える。先に`npm run build`が必要である。`ios`はシミュレーターを使う。出力先があれば音が鳴る。
+- `node scripts/browser-check.mjs chrome|firefox|safari|ios`: WebDriverで実際のブラウザを動かし、再生と、再生中の編集ができることを確かめる。音切れは調べない。先に`npm run build`が必要である。`ios`はシミュレーターを使う。出力先があれば音が鳴る。
 
 `dist/`とリポジトリの`build/`は、生成した出力である。

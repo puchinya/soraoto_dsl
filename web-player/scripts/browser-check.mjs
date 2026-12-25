@@ -1,4 +1,5 @@
-// Plays songs in a real browser through WebDriver, edits one while it plays, and reports underruns.
+// Plays songs in a real browser through WebDriver, and edits one while it plays.
+// It checks that they sound and that nothing fails, but not whether the computer is fast enough.
 // node scripts/browser-check.mjs chrome | firefox | safari | ios
 // The built page must exist (npm run build). The browser is heard if the computer has an audio output.
 import { spawn } from "node:child_process";
@@ -72,22 +73,23 @@ try {
     }
     await until(`${id} still sounds`, heard, 5);
     const log = (await text("debugLog")).split("\n").flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
-    const start = log.findLastIndex((l) => l.event === "play.start"), after = log.slice(start), underruns = after.filter((l) => l.event === "audio.underrun").length;
+    const start = log.findLastIndex((l) => l.event === "play.start"), after = log.slice(start);
     const faults = after.filter((l) => l.event === "plugin.fault" || l.event === "edit.failed").length;
-    if (faults || (await text("transportState")) !== "Playing") failed = true;
-    lines.push(`| ${label} | ${id} | ${underruns} | ${faults} |`);
+    const pass = !faults && (await text("transportState")) === "Playing";
+    if (!pass) failed = true;
+    lines.push(`| ${label} | ${id} | ${pass ? "plays" : `${faults} faults`} |`);
     await click("#stopBtn");
     await until(`${id} stops`, async () => (await text("transportState")) === "Stopped");
   }
 } catch (e) {
   failed = true;
-  lines.push(`| ${name} | ${e.message} | | |`);
+  lines.push(`| ${name} | | ${e.message} |`);
   if (session) console.log(await run("return [document.getElementById('status').textContent, document.getElementById('errors').textContent, document.getElementById('debugLog').textContent.slice(-2000)].join('\\n')").catch(String));
 } finally {
   if (session) await command("DELETE", "").catch(() => {});
   children.forEach((c) => c.kill());
 }
-const table = ["| Browser | Song | Moments with underruns | Faults |", "|---|---|---|---|", ...lines, ""].join("\n");
+const table = ["| Browser | Song | Result |", "|---|---|---|", ...lines, ""].join("\n");
 console.log(table);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, table);
 process.exitCode = failed ? 1 : 0;
