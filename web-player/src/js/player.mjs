@@ -46,35 +46,43 @@ function tailOf(ir) {
   return tail;
 }
 
+const planOf = (ir, engine) => buildPlan(ir, {
+  choose: chooseInstrument,
+  async load(path) {
+    if (path.startsWith("builtin:")) return { module: path, descriptor: engine.builtins.get(path) };
+    const module = await fetchModule(path);
+    // Plugins of the player share the memory of the engine. Others could damage it.
+    return { module, descriptor: descriptorOf(module), memory: new URL(path, SONGS).href.startsWith(BUNDLED) ? "shared" : "isolated" };
+  },
+});
+
 async function open(ir, sampleRate, mode) {
   const reason = unsupported();
   if (reason) throw new Error(`This page cannot play: ${reason}`);
-  const engine = await engineAt(sampleRate);
-  const made = await buildPlan(ir, {
-    choose: chooseInstrument,
-    async load(path) {
-      if (path.startsWith("builtin:")) return { module: path, descriptor: engine.builtins.get(path) };
-      const module = await fetchModule(path);
-      // Plugins of the player share the memory of the engine. Others could damage it.
-      return { module, descriptor: descriptorOf(module), memory: new URL(path, SONGS).href.startsWith(BUNDLED) ? "shared" : "isolated" };
-    },
-  });
-  const song = await engine.load(made.plan, made.sources, { mode });
-  return { song, made, frames: song.length + Math.ceil(tailOf(ir) * sampleRate) };
+  const engine = await engineAt(sampleRate), made = await planOf(ir, engine);
+  return { engine, made, song: await engine.load(made.plan, made.sources, { mode }), tail: Math.ceil(tailOf(ir) * sampleRate) };
 }
 
 /** A song that plays through `context`. `audible(name)` tells whether a track is heard. */
 async function load(ir, context, audible) {
-  const { song, made, frames } = await open(ir, context.sampleRate, "realtime");
+  const opened = await open(ir, context.sampleRate, "realtime"), { song, engine } = opened;
+  let { made, tail } = opened;
   try { (await song.connect(context)).connect(context.destination); }
   catch (e) { await song.dispose(); throw e; }
   const mix = () => song.setAudible(made.tracks.map(audible));
   let mixing = 0;
   mix();
   return {
-    ir, warnings: made.warnings,
+    get warnings() { return made.warnings; },
     /** Plays from a beat, also while already playing. */
-    play: (beat = 0) => { const at = song.sampleAt(beat); return song.play({ at, frames: frames - at }); },
+    play: (beat = 0) => { const at = song.sampleAt(beat); return song.play({ at, frames: song.length + tail - at }); },
+    /** Puts an edited song in place of this one. What did not change plays on. Keeps this one when the new one has an error. */
+    async update(next) {
+      const edited = await planOf(next, engine), rest = Math.ceil(tailOf(next) * context.sampleRate);
+      await song.update(edited.plan, edited.sources, { tail: rest });
+      [made, tail] = [edited, rest];
+      mix();
+    },
     stop: () => song.stop(),
     /** Applies the mute and solo buttons. */
     mix() {
@@ -96,7 +104,7 @@ async function load(ir, context, audible) {
 
 /** The whole song in the shape of an AudioBuffer. Uses the threads as fast as they go. */
 async function render(ir, sampleRate, audible, onProgress = () => {}) {
-  const { song, made, frames } = await open(ir, sampleRate, "offline");
+  const { song, made, tail } = await open(ir, sampleRate, "offline"), frames = song.length + tail;
   try {
     const channels = [0, 1].map(() => new Float32Array(Math.ceil(frames / 128) * 128));
     let at = 0;

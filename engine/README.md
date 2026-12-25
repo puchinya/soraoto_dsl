@@ -37,6 +37,8 @@ build/abi-venv/bin/pip install wasmtime
 PYTHON=$PWD/build/abi-venv/bin/python node engine/test.mjs
 ```
 
+`host/update.test.mjs`は、音を出さずに実時間で再生しながら曲を編集し、音切れ、雑音、メモリの増加がないことを調べる。
+
 `host/sounds.test.mjs`は、全プリセットの音が`host/sounds.json`の記録と一致するかを調べる。意図して音を変えたときは、聴いて確かめてから`node engine/host/sounds.test.mjs --update`で記録し直す。
 
 `node engine/build.mjs`は、モジュールを`build/engine/`へビルドするだけである。
@@ -65,10 +67,12 @@ const song = await engine.load(plan, sources, { mode: "realtime" });
 (await song.connect(audioContext)).connect(audioContext.destination); // エンジンと同じサンプルレートにする
 await song.play({ at: song.sampleAt(16) }); // 16拍目から。再生中に呼ぶとシークになる
 const beat = song.beatAt(song.status().position); // 聞こえている位置
+await song.update(edited.plan, edited.sources); // 編集後の曲に置き換える。鳴っている音は続く
 await song.stop();
 ```
 
 - `play`は`loop`と`frames`も受け取る。`frames`を曲より長くすると、残響の終わりまで鳴らせる。
+- `update`は停止中にも使える。`sources`の各要素の`id`(`buildPlan`が付ける)が同じプラグインは、できるだけそのまま使い続ける。`tail`は、曲の後に鳴らし続けるサンプル数。編集後の曲に誤りがあればエラーを投げ、前の曲を鳴らし続ける。
 - `setAudible([true, false, …])`は、`plan.tracks`の順に、鳴らすトラックを決める。
 - `meters(チャンネル数)`は、前に呼んでから聞こえた分のピークを、`plan.channels`の順に返す。
 - `status()`の`underruns`は音切れの回数、`faults`はプラグインの障害の回数、`broken`はエンジンが止まったかどうか。

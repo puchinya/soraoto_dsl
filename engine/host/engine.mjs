@@ -1,7 +1,7 @@
 // Browser and Node host of the engine: loads modules, creates the plugins, starts the threads.
 // Has no dependency on web-player. engine/README.md describes the plan.
 import { Float, decode, encode } from "./cbor.mjs";
-import { dylink, instantiate } from "./thread.mjs";
+import { FUNCTIONS, dylink, instantiate } from "./thread.mjs";
 
 export const FRAMES = 128;
 const PAGE = 65536, STACK = 128 * 1024;
@@ -32,19 +32,30 @@ export function unsupported() {
   return null;
 }
 
-async function spawn(data, workerUrl) {
+/** A worker thread. `begin(message)` lets it work and resolves when it does; `done` resolves with its traps when it stops. */
+async function spawn(workerUrl) {
   const url = workerUrl ?? new URL("./worker.mjs", import.meta.url);
   const Thread = globalThis.Worker ?? (await import("node:worker_threads")).Worker;
-  const thread = new Thread(url, { type: "module" });
-  const listen = (type, f) => thread.on ? thread.on(type, f) : thread.addEventListener(type, (e) => f(type === "error" ? new Error(e.message) : e.data));
-  let started, stopped;
-  const ready = new Promise((resolve, reject) => { started = { resolve, reject }; });
-  const done = new Promise((resolve) => { stopped = resolve; });
-  listen("message", (m) => { if (m.started) started.resolve(); else if (m.stopped) stopped(m.traps); else fail(new Error(m.error)); });
-  const fail = (e) => { started.reject(e); stopped([String(e.message)]); };
+  const worker = new Thread(url, { type: "module" });
+  const listen = (type, f) => worker.on ? worker.on(type, f) : worker.addEventListener(type, (e) => f(type === "error" ? new Error(e.message) : e.data));
+  let started, stopped, failure;
+  const fail = (e) => { failure = e; started?.reject(e); stopped?.([String(e.message)]); };
+  // In Node, a thread without work does not keep the program alive.
+  listen("message", (m) => { if (m.started) started.resolve(); else if (m.stopped) { worker.unref?.(); stopped(m.traps); } else fail(new Error(m.error)); });
   listen("error", fail);
-  thread.postMessage(data);
-  return { ready, done, terminate: () => thread.terminate() };
+  const thread = {
+    done: null,
+    begin(message) {
+      if (failure) throw failure;
+      const ready = new Promise((resolve, reject) => { started = { resolve, reject }; });
+      thread.done = new Promise((resolve) => { stopped = resolve; });
+      worker.ref?.();
+      worker.postMessage(message);
+      return ready;
+    },
+    terminate: () => worker.terminate(),
+  };
+  return thread;
 }
 
 /** Descriptor of a plugin module. */
@@ -74,8 +85,11 @@ function parameter(d, path) {
   return { id: p.id, p, min, max, scale };
 }
 
-function normalize({ p, min, max, scale }, value) {
-  const v = Math.min(max, Math.max(min, typeof value === "string" ? p.enum_values.indexOf(value) : Number(value)));
+/** A written value as a number. */
+const numeric = ({ p }, value) => (typeof value === "string" ? p.enum_values.indexOf(value) : Number(value));
+
+function normalize(q, value) {
+  const { min, max, scale } = q, v = Math.min(max, Math.max(min, numeric(q, value)));
   if (max === min) return 0;
   if (scale.kind === "log") return Math.log(v / min) / Math.log(max / min);
   if (scale.kind === "power") return ((v - min) / (max - min)) ** (1 / scale.exponent);
@@ -85,14 +99,17 @@ function normalize({ p, min, max, scale }, value) {
 const bus = (d, direction, role) => d.audio_buses.find((b) => b.direction === direction && b.role === role);
 const stereo = (b) => b.supported_layouts.find((l) => l.kind === "speakers" && l.channels.length === 2);
 
-/** The plugin entries of the plan, with what the descriptors know filled in. */
-function describe(plan, descriptors) {
+/**
+ * The plugin entries of the plan, with what the descriptors know filled in. `lanes[i]` holds what an edit adds:
+ * constant curves for changed parameters, and the values that the plugin holds so far.
+ */
+function describe(plan, descriptors, lanes = []) {
   const plugins = plan.plugins.map((p, i) => {
     const d = descriptors[i], output = bus(d, "output", "main"), input = bus(d, "input", "main");
     if (!output) throw new TypeError(`${d.name} has no main output`);
-    const params = Object.entries(p.automation ?? {}).map(([path, a]) => {
-      const { id, min, max, scale } = parameter(d, path);
-      return { id, min, max, log: scale.kind === "log" || undefined, power: scale.kind === "power" ? scale.exponent : undefined, curves: a.curves, lfo: a.lfo };
+    const params = Object.entries({ ...p.automation, ...lanes[i]?.constant }).map(([path, a]) => {
+      const { id, min, max, scale, p: { type } } = parameter(d, path);
+      return { step: type !== "float" || undefined, from: lanes[i]?.from[path], id, min, max, log: scale.kind === "log" || undefined, power: scale.kind === "power" ? scale.exponent : undefined, curves: a.curves, lfo: a.lfo };
     });
     return { events: d.event_buses.find((b) => b.direction === "input")?.id ?? 0, input: input?.id, output: output.id, merge: !!p.merge, params };
   });
@@ -123,6 +140,33 @@ function configuration(plan, d, index, { sampleRate, mode, events, points }) {
   });
 }
 
+/**
+ * What the curves of a plugin must add so that instance `old` can go on as `part`, or null when a new instance is needed.
+ * `old.lanes` are the parameters that curves move already, so the engine knows their values.
+ */
+function continued(old, part, automation = {}) {
+  if (old.module !== part.module || old.isolated !== part.isolated || old.preset !== part.preset || old.merge !== part.merge || old.buses !== part.buses) return null;
+  const constant = {}, from = {}, d = part.descriptor;
+  for (const path of new Set([...Object.keys({ ...old.params, ...part.params, ...automation }), ...old.lanes])) {
+    const q = parameter(d, path), smooth = q.p.type === "float";
+    // The values of a preset are not known here.
+    const value = ({ params, preset }) => { const v = params[path] ?? (preset === undefined ? q.p.default : undefined); return v === undefined ? undefined : numeric(q, v); };
+    const [was, now] = [value(old), value(part)];
+    if (path in automation) {
+      if (old.lanes.has(path)) continue;
+      if (smooth && was === undefined) return null;
+      from[path] = was;
+    } else if (old.lanes.has(path)) {
+      if (now === undefined) return null;
+      constant[path] = { curves: [now] };
+    } else if (was !== now || (path in old.params) !== (path in part.params)) {
+      if (was === undefined || now === undefined || !smooth || q.p.automation === "none") return null;
+      [constant[path], from[path]] = [{ curves: [now] }, was];
+    }
+  }
+  return { constant, from };
+}
+
 /** Memory of one isolated plugin. Nothing is returned, as in the engine's memory. */
 class Own {
   constructor() { this.memory = new WebAssembly.Memory({ initial: 1, maximum: 65536, shared: true }); this.next = 1024; }
@@ -143,109 +187,198 @@ class Song {
     catch (e) { song.terminate(); throw e; }
   }
 
-  #threads = []; #x; #h; #memory; #scratch; #tracks; #names;
-  #module; #sampleRate; #audioStack; #context; #node; #last = Promise.resolve();
-  #lead = RING; #underruns = 0; #metered = 0;
+  #engine; #threads = []; #x; #h; #control; #setup; #memory; #mode; #traps = [];
+  /** The plugins in the order of the plan, and the units their code lives in. */
+  #items = []; #units = new Map(); #key = 0; #holes = [];
+  #scratch; #scratchSize = 0; #tracks;
+  #audioStack; #context; #node; #last = Promise.resolve();
+  #lead = RING; #underruns = 0; #metered = 0; #playing = null; #failed = false;
 
-  async #load({ modules, builtins, sampleRate, workers, workerUrl }, plan, sources, mode) {
-    const linked = sources.map(({ module, memory }) => {
-      if (typeof module !== "string") return null;
-      const found = builtins.get(module);
-      if (!found) throw new RangeError(`the engine has no effect ${module}`);
-      if (memory === "isolated") throw new TypeError(`${module} is part of the engine and cannot be isolated`);
-      return found;
-    });
-    const pluginModules = await Promise.all(sources.map((s, i) => (linked[i] ? null : compile(s.module))));
-    const descriptors = pluginModules.map((m, i) => linked[i]?.descriptor ?? descriptorOf(m));
-    for (const [i, m] of pluginModules.entries()) {
-      if (!m) continue;
-      const unknown = WebAssembly.Module.imports(m).map((x) => `${x.module}.${x.name}`).filter((n) => !PLUGIN_IMPORTS.has(n));
-      if (unknown.length) throw new TypeError(`${descriptors[i].name} needs ${unknown.join(", ")}, which this engine does not provide`);
-    }
-    this.#names = descriptors.map((d) => d.name);
-    this.#tracks = plan.tracks.length;
-    workers = Math.max(1, Math.min(workers, sources.length));
-    this.#module = modules.engine;
-    this.#sampleRate = sampleRate;
+  async #load(engine, plan, sources, mode) {
+    const { modules, workers } = this.#engine = engine;
+    this.#mode = mode;
+    const parts = await this.#resolve(plan, sources);
     const memory = this.#memory = new WebAssembly.Memory({ initial: 128, maximum: 65536, shared: true });
-    // After the workers come the control thread, which needs the engine before the plugins have addresses, and the audio thread.
-    const setup = { modules, memory, stackSize: STACK, stack: 0, plugins: [] };
-    const boot = new WebAssembly.Instance(modules.engine, { env: { memory } }).exports;
-    const alloc = (size, align) => { const p = boot.engine_alloc(size, align) >>> 0; if (!p) throw new RangeError("out of memory"); return p; };
-    const put = (bytes, to = memory, a = alloc) => { const p = a(Math.max(1, bytes.length), 16); new Uint8Array(to.buffer).set(bytes, p); return p; };
-    setup.stack = alloc(STACK * (workers + 2), 16);
-    this.#audioStack = setup.stack + STACK * (workers + 2);
+    // After the workers come the control thread and the audio thread.
+    const boot = new WebAssembly.Instance(modules.engine, { env: { memory } }).exports, stack = boot.engine_alloc(STACK * (workers + 2), 16) >>> 0;
+    this.#audioStack = stack + STACK * (workers + 2);
+    this.#setup = { modules, memory, stackSize: STACK, stack, units: [] };
+    this.#control = instantiate(this.#setup, workers);
+    this.#x = this.#control.engine;
+    const made = this.#make(plan, parts, []);
+    this.#h = this.#checked(this.#x.engine_new(made.song, made.slots, workers));
+    this.#adopt(plan, made);
+    await this.#spawn();
+  }
 
-    const bytes = encode(describe(plan, descriptors)), at = put(bytes);
-    const stopped = boot.engine_check(at, bytes.length);
-    if (stopped >= 0) throw new TypeError(`${ERRORS[-1]} (byte ${stopped} of the encoded plan)`);
-    const songPointer = boot.engine_song(at, bytes.length, sampleRate);
-    if (songPointer < 0 && songPointer > -100) throw new TypeError(ERRORS[songPointer]);
+  /** Starts the missing threads. A song uses at most one per plugin. */
+  async #spawn() {
+    const { workers, workerUrl } = this.#engine, first = this.#threads.length;
+    const added = await Promise.all(Array.from({ length: Math.max(1, Math.min(workers, this.#items.length)) - first }, () => spawn(workerUrl)));
+    this.#threads.push(...added);
+    await Promise.all(added.map((t, i) => t.begin({ setup: this.#setup, engine: this.#h, worker: first + i })));
+  }
 
-    // Static data once per shared module, and once per isolated plugin.
-    const bases = new Map();
-    const owners = sources.map((s, i) => {
-      if (linked[i]) { setup.plugins.push(null); return { memory, alloc }; }
-      const own = (s.memory ?? "isolated") === "isolated" ? new Own() : null, { size, align } = dylink(pluginModules[i]);
-      const a = own ? (n, k) => own.alloc(n, k) : alloc;
-      let base = own ? undefined : bases.get(pluginModules[i]);
-      if (base === undefined) { base = a(Math.max(1, size), Math.max(16, align)); if (!own) bases.set(pluginModules[i], base); }
-      setup.plugins.push({ module: pluginModules[i], memory: own?.memory ?? null, base, stack: own ? own.alloc(STACK * (workers + 1), 16) : 0 });
-      return { memory: own?.memory ?? memory, alloc: a };
-    });
-    const control = instantiate(setup, workers);
-    const x = this.#x = control.engine;
+  #checked(result) {
+    if (result < 0 && result > -100) throw new TypeError(ERRORS[result]);
+    return result;
+  }
+  #alloc(size, align) {
+    const p = this.#x.engine_alloc(size, align) >>> 0;
+    if (!p) throw new RangeError("out of memory");
+    return p;
+  }
 
-    const slots = alloc(sources.length * 40 + 4, 4);
-    sources.forEach((s, i) => {
-      const { memory: m, alloc: a } = owners[i], d = descriptors[i], { exports, functions } = control.plugins[i] ?? { functions: [0, 0, 0, 0, 0, 0] };
-      const call = (name, ...args) => {
-        const status = linked[i] ? x[`builtin_${name}`](linked[i].number, ...args) : exports[`soraoto_plugin_${name}`](...args);
-        if (status < 0) throw new Error(`${d.name}: ${name} failed (${status})`);
-        return status;
+  /** Module and descriptor of each source. */
+  async #resolve(plan, sources) {
+    const { builtins } = this.#engine;
+    return Promise.all(sources.map(async ({ id, module: source, memory, preset, params = {} }, i) => {
+      const linked = typeof source === "string" ? builtins.get(source) : null;
+      if (linked === undefined) throw new RangeError(`the engine has no effect ${source}`);
+      if (linked && memory === "isolated") throw new TypeError(`${source} is part of the engine and cannot be isolated`);
+      const module = linked ? source : await compile(source), descriptor = linked?.descriptor ?? descriptorOf(module);
+      const unknown = linked ? [] : WebAssembly.Module.imports(module).map((x) => `${x.module}.${x.name}`).filter((n) => !PLUGIN_IMPORTS.has(n));
+      if (unknown.length) throw new TypeError(`${descriptor.name} needs ${unknown.join(", ")}, which this engine does not provide`);
+      return {
+        id: id ?? String(i), module, linked, descriptor, preset, params, isolated: !linked && (memory ?? "isolated") === "isolated",
+        merge: !!plan.plugins[i]?.merge, buses: activeBuses(plan, descriptor, i).map((b) => b.bus_id).join(),
       };
-      const [events, points] = [0, 1].map((k) => x.engine_capacity(songPointer, i, k));
-      const config = configuration(plan, d, i, { sampleRate, mode: d.process_modes.includes(mode) ? mode : d.process_modes[0], events, points });
-      const c = put(config, m, a), layout = a(8, 4);
-      call("layout", c, config.length, layout);
-      const [size, align] = new Uint32Array(m.buffer, layout, 2);
-      const inst = a(size, align);
-      const send = (op, body) => call("control", inst, op, put(body, m, a), body.length, 0, 0);
-      call("create", inst, c, config.length);
-      send(OP.CONFIGURE, config);
-      if (s.preset !== undefined) {
-        const preset = d.factory_presets.find((p) => p.meta.name === s.preset || p.id === s.preset);
-        if (!preset) throw new RangeError(`${d.name} has no preset ${s.preset}`);
-        send(OP.LOAD_FACTORY_PRESET, encode({ preset_id: preset.id }));
-      }
-      const values = Object.entries(s.params ?? {}).map(([path, value]) => {
-        const q = parameter(d, path);
-        return { parameter_id: q.id, value: { kind: "numeric", normalized: new Float(normalize(q, value)) } };
+    }));
+  }
+
+  /** Prepares the song, reuses `old` instances where that is possible, and creates the others. */
+  #make(plan, parts, old) {
+    const x = this.#x, descriptors = parts.map((p) => p.descriptor), byId = new Map(old.map((item, i) => [item.id, i]));
+    const lanes = parts.map((part, i) => (byId.has(part.id) ? continued(old[byId.get(part.id)], part, plan.plugins[i].automation) : null));
+    const encoded = () => {
+      const bytes = encode(describe(plan, descriptors, lanes)), at = this.#alloc(bytes.length, 16);
+      try {
+        new Uint8Array(this.#memory.buffer).set(bytes, at);
+        const stopped = x.engine_check(at, bytes.length);
+        if (stopped >= 0) throw new TypeError(`${ERRORS[-1]} (byte ${stopped} of the encoded plan)`);
+        return this.#checked(x.engine_song(at, bytes.length, this.#engine.sampleRate));
+      } finally { x.engine_free(at, bytes.length, 16); }
+    };
+    let song = encoded();
+    const full = lanes.map((l, i) => (l && !x.engine_fits(this.#h, byId.get(parts[i].id), song, i) ? i : -1)).filter((i) => i >= 0);
+    if (full.length) {
+      x.engine_song_free(song);
+      full.forEach((i) => { lanes[i] = null; });
+      song = encoded();
+    }
+    const made = { song, slots: 0, reuse: 0, items: [], fresh: [], units: [], count: parts.length };
+    try {
+      made.slots = this.#alloc(parts.length * 44, 4);
+      made.reuse = made.slots + parts.length * 40;
+      parts.forEach((part, i) => {
+        const at = lanes[i] ? byId.get(part.id) : -1, moved = new Set(Object.keys({ ...plan.plugins[i].automation, ...lanes[i]?.constant }));
+        const item = lanes[i] ? { ...old[at], params: part.params, lanes: moved } : this.#create(plan, part, i, made, moved);
+        new Int32Array(this.#memory.buffer)[made.reuse / 4 + i] = at;
+        if (!lanes[i]) new Uint32Array(this.#memory.buffer).set(item.slot, made.slots / 4 + i * 10);
+        made.items.push(item);
       });
-      if (values.length) send(OP.SET_PARAMETER_VALUES, encode({ values }));
-      call("activate", inst);
-      call("start_processing", inst);
-      const far = m === memory ? 0 : a(x.engine_capacity(songPointer, i, 2), 64);
-      new Uint32Array(memory.buffer).set([inst, call("latency_samples", inst), ...functions, far, linked[i] ? linked[i].number + 1 : 0], slots / 4 + i * 10);
+      return made;
+    } catch (e) {
+      x.engine_song_free(song);
+      this.#discard(made);
+      throw e;
+    }
+  }
+
+  /** Creates the plugin `i`. Whatever it allocates is recorded first, for `#discard`. */
+  #create(plan, part, i, made, lanes) {
+    const x = this.#x, { linked, descriptor: d } = part, memory = this.#memory;
+    const { linked: _, ...kept } = part, item = { ...kept, lanes, unit: null, blocks: [], slot: null };
+    made.fresh.push(item);
+    const shared = (size, align) => { const p = this.#alloc(size, align); item.blocks.push([p, size, align]); return p; };
+    const own = part.isolated ? new Own() : null, m = own?.memory ?? memory, alloc = own ? (size, align) => own.alloc(size, align) : shared;
+    if (!linked) item.unit = this.#unit(part.module, own, made);
+    const { exports, functions } = item.unit ? this.#control.units.get(item.unit.key) : { functions: [0, 0, 0, 0, 0, 0] };
+    const call = (name, ...args) => {
+      const status = linked ? x[`builtin_${name}`](linked.number, ...args) : exports[`soraoto_plugin_${name}`](...args);
+      if (status < 0) throw new Error(`${d.name}: ${name} failed (${status})`);
+      return status;
+    };
+    const put = (bytes) => { const p = alloc(Math.max(1, bytes.length), 16); new Uint8Array(m.buffer).set(bytes, p); return p; };
+    const [events, points] = [0, 1].map((k) => x.engine_capacity(made.song, i, k)), mode = this.#mode;
+    const config = configuration(plan, d, i, { sampleRate: this.#engine.sampleRate, mode: d.process_modes.includes(mode) ? mode : d.process_modes[0], events, points });
+    const c = put(config), layout = alloc(8, 4);
+    call("layout", c, config.length, layout);
+    const inst = alloc(...new Uint32Array(m.buffer, layout, 2));
+    const send = (op, body) => call("control", inst, op, put(body), body.length, 0, 0);
+    call("create", inst, c, config.length);
+    send(OP.CONFIGURE, config);
+    if (part.preset !== undefined) {
+      const preset = d.factory_presets.find((p) => p.meta.name === part.preset || p.id === part.preset);
+      if (!preset) throw new RangeError(`${d.name} has no preset ${part.preset}`);
+      send(OP.LOAD_FACTORY_PRESET, encode({ preset_id: preset.id }));
+    }
+    const values = Object.entries(part.params).map(([path, value]) => {
+      const q = parameter(d, path);
+      return { parameter_id: q.id, value: { kind: "numeric", normalized: new Float(normalize(q, value)) } };
     });
-    this.#h = x.engine_new(songPointer, slots, workers);
-    if (this.#h < 0 && this.#h > -100) throw new TypeError(ERRORS[this.#h]);
-    this.#scratch = alloc(Math.max(48, this.#tracks), 8);
-    this.#threads = await Promise.all(Array.from({ length: workers }, (_, worker) => spawn({ setup, engine: this.#h, worker }, workerUrl)));
-    await Promise.all(this.#threads.map((t) => t.ready));
+    if (values.length) send(OP.SET_PARAMETER_VALUES, encode({ values }));
+    call("activate", inst);
+    call("start_processing", inst);
+    const far = own ? own.alloc(x.engine_capacity(made.song, i, 2), 64) : 0;
+    item.slot = [inst, call("latency_samples", inst), ...functions, far, linked ? linked.number + 1 : 0];
+    return item;
+  }
+
+  /** The code of a module: once for all plugins on the memory of the engine, and once for each isolated plugin. */
+  #unit(module, own, made) {
+    if (!own && this.#units.has(module)) return this.#units.get(module);
+    const { size, align, table: entries } = dylink(module), alloc = own ? (n, k) => own.alloc(n, k) : (n, k) => this.#alloc(n, k);
+    const at = own && this.#holes.length ? this.#holes.pop() : this.#x.__indirect_function_table.length;
+    const unit = { key: this.#key++, module, memory: own?.memory ?? null, base: alloc(Math.max(1, size), Math.max(16, align)), stack: own ? own.alloc(STACK * (this.#engine.workers + 1), 16) : 0, at };
+    this.#control.add(unit);
+    // A shared module stays for good, as other songs of the same session will use it again.
+    if (!own) this.#units.set(module, unit);
+    this.#setup.units.push(unit);
+    made.units.push(unit);
+    return unit;
+  }
+  /** Ends an isolated unit on this thread. Its place in the table is free when no other thread has it. */
+  #release(unit) {
+    this.#control.remove(unit.key);
+    this.#setup.units.splice(this.#setup.units.indexOf(unit), 1);
+    this.#holes.push(unit.at);
+  }
+  #free({ unit, blocks }) {
+    blocks.forEach((b) => this.#x.engine_free(...b));
+    if (unit?.memory) this.#release(unit);
+  }
+  /** Undoes `#make`. The threads never saw its isolated units; they get the shared ones with the next edit. */
+  #discard(made) {
+    made.fresh.forEach((item) => this.#free(item));
+    this.#unseen.push(...made.units.filter((u) => !u.memory));
+    if (made.slots) this.#x.engine_free(made.slots, made.count * 44, 4);
+  }
+  #unseen = [];
+
+  /** Takes over what `#make` made, once the engine has it. */
+  #adopt(plan, made) {
+    this.#items = made.items;
+    this.#tracks = plan.tracks.length;
+    this.#x.engine_free(made.slots, made.count * 44, 4);
+    const size = Math.max(48, this.#tracks);
+    if (size <= this.#scratchSize) return;
+    if (this.#scratchSize) this.#x.engine_free(this.#scratch, this.#scratchSize, 8);
+    this.#scratch = this.#alloc(size, 8);
+    this.#scratchSize = size;
   }
 
   /** Samples. */
   get length() { return this.#x.engine_length(this.#h); }
   sampleAt(beat) { return this.#x.engine_sample(this.#h, beat); }
   beatAt(sample) { return this.#x.engine_beat(this.#h, sample); }
-  /** First address that was never allocated, and the size of the memory. Neither moves while playing. */
+  /** First address that was never allocated, and the size of the memory. Only `update` moves them. */
   get memoryUse() { return [this.#x.engine_used(), this.#memory.buffer.byteLength]; }
 
   status() {
     this.#x.engine_status(this.#h, this.#scratch);
     const [position, finished, underruns, faults, plugin, broken] = new Float64Array(this.#memory.buffer, this.#scratch, 6);
-    return { position, finished: !!finished, underruns, faults, faulty: plugin < 0 ? null : this.#names[plugin], broken: !!broken };
+    return { position, finished: !!finished, underruns, faults, faulty: plugin < 0 ? null : this.#items[plugin]?.descriptor.name, broken: !!broken || this.#failed };
   }
   /** Highest sample of each side over the last `blocks` blocks that were heard, at most 96. */
   meter(channel, blocks = 1) {
@@ -254,7 +387,7 @@ class Song {
   }
   /** Highest sample of each channel of the plan since the last call. */
   meters(channels) {
-    const now = performance.now(), blocks = Math.ceil((now - this.#metered) / 1000 * this.#sampleRate / FRAMES) + 1;
+    const now = performance.now(), blocks = Math.ceil((now - this.#metered) / 1000 * this.#engine.sampleRate / FRAMES) + 1;
     this.#metered = now;
     return Array.from({ length: channels }, (_, i) => Math.max(...this.meter(i, Math.min(blocks, RING))));
   }
@@ -266,7 +399,7 @@ class Song {
   /** Computes less in advance while the mixer is used, so that changes are heard sooner. */
   setInteractive(on) {
     this.#underruns = this.status().underruns;
-    this.#lead = on ? Math.ceil(0.03 * this.#sampleRate / FRAMES) : RING;
+    this.#lead = on ? Math.ceil(0.03 * this.#engine.sampleRate / FRAMES) : RING;
     this.setLead(this.#lead);
   }
   /** Call this now and then while playing: it computes further ahead again when the short look-ahead does not suffice. */
@@ -280,10 +413,10 @@ class Song {
 
   /** Creates the output of the song in an AudioContext that has the sample rate of the engine. */
   async connect(context) {
-    if (context.sampleRate !== this.#sampleRate) throw new RangeError(`the engine runs at ${this.#sampleRate} Hz, the output at ${context.sampleRate} Hz`);
+    if (context.sampleRate !== this.#engine.sampleRate) throw new RangeError(`the engine runs at ${this.#engine.sampleRate} Hz, the output at ${context.sampleRate} Hz`);
     await context.audioWorklet.addModule(new URL("./sink.mjs", import.meta.url));
     this.#context = context;
-    return this.#node = new AudioWorkletNode(context, "soraoto-sink", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module: this.#module, memory: this.#memory, stack: this.#audioStack, engine: this.#h } });
+    return this.#node = new AudioWorkletNode(context, "soraoto-sink", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module: this.#engine.modules.engine, memory: this.#memory, stack: this.#audioStack, engine: this.#h } });
   }
   /** Plays from sample `at`, also while already playing. `loop` is `[start, end]`. `frames` limits a song without a loop. */
   play({ at = 0, loop = null, frames = this.length - at } = {}) {
@@ -292,21 +425,81 @@ class Song {
   /** Fades out in 10 ms. */
   stop() { return this.#queue(() => this.#halt()); }
 
+  /**
+   * Puts an edited song in place of this one, also while it plays: the sound goes on, and what did not change is not
+   * touched. `id` tells which sources belong together. The output ends `tail` samples after the song.
+   * The song stays as it was when the new one has an error.
+   */
+  update(plan, sources, { tail = 0 } = {}) { return this.#queue(() => this.#update(plan, sources, tail)); }
+
   #queue(f) { return this.#last = this.#last.catch(() => {}).then(f); }
+  #check() {
+    const { broken, faulty } = this.status();
+    if (broken) throw new Error(`${faulty ?? "an edit"} stopped the engine`);
+  }
+  #heard() { return this.#node && this.#context.state === "running"; }
   async #halt() {
-    const x = this.#x, h = this.#h, heard = () => this.#node && this.#context.state === "running";
-    if (heard()) {
+    const x = this.#x, h = this.#h;
+    if (this.#heard()) {
       x.engine_fade_out(h);
-      await until(() => x.engine_faded(h) || !heard(), 1000, "the audio output does not respond");
+      await until(() => x.engine_faded(h) || !this.#heard(), 1000, "the audio output does not respond");
     }
     x.engine_assume_faded(h);
     x.engine_park(h);
     await until(() => x.engine_parked(h), 3000, "the engine does not respond");
+    this.#playing = null;
   }
   #start(at, loop, blocks) {
-    if (this.status().broken) throw new Error(`${this.status().faulty} stopped the engine`);
-    const status = this.#x.engine_start(this.#h, at, loop?.[0] ?? 0, loop?.[1] ?? -1, blocks);
-    if (status < 0) throw new RangeError(ERRORS[status]);
+    this.#check();
+    this.#checked(this.#x.engine_start(this.#h, at, loop?.[0] ?? 0, loop?.[1] ?? -1, blocks));
+    this.#playing = { loop };
+  }
+
+  async #update(plan, sources, tail) {
+    const x = this.#x, h = this.#h, old = this.#items;
+    this.#check();
+    const made = this.#make(plan, await this.#resolve(plan, sources), old);
+    let edit;
+    try { edit = this.#checked(x.engine_prepare(h, made.song, made.slots, made.reuse)); }
+    catch (e) { this.#discard(made); throw e; }
+
+    const playing = this.status().finished ? null : this.#playing, going = playing && this.#heard() && await this.#cut(edit);
+    const beats = [this.status().position, ...(playing?.loop ?? [])].map((s) => x.engine_beat(h, s));
+    try { await this.#replace(edit, made, plan, tail, going); }
+    catch (error) { this.#failed = true; throw error; }
+    this.setLead(this.#lead);
+    const [at, ...loop] = beats.map((b) => x.engine_sample(h, b));
+    if (going) this.#playing = { loop: playing.loop && loop };
+    else if (playing) this.#start(at, playing.loop && loop, playing.loop ? 0xffffffff : Math.max(0, Math.ceil((this.length + tail - at) / FRAMES)));
+  }
+  /** Ends the work of all threads, exchanges the songs and lets the threads go on. An error here leaves no song that works. */
+  async #replace(edit, made, plan, tail, going) {
+    const x = this.#x, h = this.#h, old = this.#items;
+    if (!going) await this.#halt();
+    x.engine_stop(h);
+    const traps = await Promise.race([Promise.all(this.#threads.map((t) => t.done)), pause(3000).then(() => null)]);
+    if (!traps) throw new Error("the engine does not respond");
+    this.#traps.push(...traps.flat());
+    x.engine_swap(h, edit, tail);
+    const kept = new Set(made.items.map((item) => item.unit)), gone = old.filter((_, i) => !new Int32Array(this.#memory.buffer, made.reuse, made.count).includes(i));
+    const change = { add: [...this.#unseen.splice(0), ...made.units], remove: gone.filter((i) => i.unit?.memory && !kept.has(i.unit)).map((i) => i.unit.key) };
+    const ready = this.#threads.map((t) => t.begin(change));
+    this.#adopt(plan, made);
+    gone.forEach((item) => this.#free(item));
+    await Promise.all(ready);
+    await this.#spawn();
+  }
+  /** Lets the song play up to the edit. False when the output does not get there; then the song has to be stopped. */
+  async #cut(edit) {
+    const x = this.#x, h = this.#h;
+    try {
+      this.setLead(RING);
+      x.engine_park(h);
+      await until(() => x.engine_parked(h), 3000, "the engine does not respond");
+      if (!x.engine_cut(h, edit)) return false;
+      await until(() => x.engine_reached(h) || !this.#heard(), 2000, "the audio output does not respond");
+    } catch { return false; }
+    return !!x.engine_reached(h);
   }
 
   /** Renders `frames` samples from `at` as fast as the threads allow. `onBlock(left, right)` gets views that it must copy. */
@@ -319,7 +512,7 @@ class Song {
     for (let i = 0; i < blocks;) {
       const p = x.engine_pull(h) >>> 0;
       if (p) { onBlock(new Float32Array(this.#memory.buffer, p, FRAMES), new Float32Array(this.#memory.buffer, p + FRAMES * 4, FRAMES)); i++; continue; }
-      if (this.status().broken) throw new Error(`${this.status().faulty} stopped the engine`);
+      this.#check();
       await pause();
     }
   }
@@ -332,7 +525,7 @@ class Song {
     this.#x.engine_stop(this.#h);
     const traps = await Promise.race([Promise.all(this.#threads.map((t) => t.done)), pause(3000).then(() => ["a thread did not end"])]);
     this.terminate();
-    return traps.flat();
+    return [...this.#traps, ...traps.flat()];
   }
   terminate() { this.#threads.forEach((t) => t.terminate()); this.#threads = []; }
 }
@@ -347,8 +540,8 @@ export async function createEngine({ engine, relay, sampleRate = 48000, workers 
   return {
     /** Descriptors of the effects in the engine, by identifier. */
     builtins: new Map([...builtins].map(([name, { descriptor }]) => [name, descriptor])),
-    /** `plugins[i]` belongs to `plan.plugins[i]`: { module, memory: "shared" | "isolated", preset, params }.
-     *  `module` is a module, its bytes, or the identifier of an effect in the engine. */
+    /** `plugins[i]` belongs to `plan.plugins[i]`: { module, memory: "shared" | "isolated", preset, params, id }.
+     *  `module` is a module, its bytes, or the identifier of an effect in the engine. `Song.update` uses `id`. */
     load: (plan, plugins, { mode = "offline" } = {}) => Song.load({ modules, builtins, sampleRate, workers, workerUrl }, plan, plugins, mode),
   };
 }

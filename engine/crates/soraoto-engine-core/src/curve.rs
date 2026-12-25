@@ -4,13 +4,16 @@ use crate::{
     time::{Shape, TimeMap},
 };
 use alloc::vec::Vec;
+use core::cell::Cell;
 use soraoto_dsp::math;
 use soraoto_plugin_abi::abi::SoraotoParameterPointV1 as Point;
 
 /// Samples between two values of a moving curve.
 pub const GRID: i64 = 32;
+/// Samples in which an edited value moves to the new one, about 20 ms.
+pub const GLIDE: i64 = 1024;
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq)]
 struct Key {
     at: i64,
     value: f64,
@@ -18,6 +21,7 @@ struct Key {
 }
 
 /// Holds its first value before the first key and its last value after the last one.
+#[derive(PartialEq)]
 pub struct Curve {
     keys: Vec<Key>,
 }
@@ -29,6 +33,10 @@ fn next_grid(t: i64) -> i64 {
 impl Curve {
     pub fn new(plan: &plan::Curve, time: &TimeMap) -> Self {
         Self { keys: plan.0.iter().map(|k| Key { at: time.sample(k.beat), value: k.value, shape: k.shape }).collect() }
+    }
+
+    pub fn zero() -> Self {
+        Self { keys: [Key { at: 0, value: 0.0, shape: Shape::Step }].into() }
     }
 
     pub fn constant(&self) -> Option<f64> {
@@ -88,18 +96,37 @@ pub struct Lane {
     scale: Scale,
     curves: Vec<Curve>,
     lfo: Option<plan::Lfo>,
+    /// Sample and normalized value from which an edit moves to the curves.
+    glide: Cell<Option<(i64, f64)>>,
+    from: Option<f64>,
+    step: bool,
 }
 
 impl Lane {
     pub fn new(p: &plan::Param, time: &TimeMap) -> Self {
         let curves: Vec<_> = p.curves.iter().map(|c| Curve::new(c, time)).collect();
-        Self { id: p.id, min: p.min, max: p.max, scale: p.scale, curves, lfo: p.lfo }
+        Self { id: p.id, min: p.min, max: p.max, scale: p.scale, curves, lfo: p.lfo, glide: Cell::new(None), from: p.from, step: p.step }
+    }
+
+    /// Moves to the curves from the value the plugin holds: `last`, unless that is unknown. Returns that value.
+    pub fn glide(&self, time: &TimeMap, at: i64, last: f64) -> f64 {
+        let held = if last.is_nan() { self.from.map_or(last, |v| self.normalize(v)) } else { last };
+        // An unchanged curve goes on unchanged.
+        if !held.is_nan() && !self.step && (self.normalized(time, at - 1) - held).abs() > 1e-9 {
+            self.glide.set(Some((at, held)));
+        }
+        held
+    }
+
+    /// Forgets the movement of an edit.
+    pub fn settle(&self) {
+        self.glide.set(None);
     }
 
     /// Most points `points` writes for one block of `frames`, however it is divided.
     pub fn capacity(&self, frames: i64) -> usize {
         let keys: usize = self.curves.iter().map(|c| c.density(frames)).sum();
-        2 * (keys + (frames / GRID) as usize + 2)
+        2 * (keys + (frames / GRID) as usize + 3)
     }
 
     fn normalized(&self, time: &TimeMap, t: i64) -> f64 {
@@ -109,6 +136,14 @@ impl Lane {
             let wave = lfo.wave.at(phase - floor(phase)) * lfo.amount;
             v = if lfo.relative { v * (1.0 + wave) } else { v + wave };
         }
+        let n = self.normalize(v);
+        match self.glide.get() {
+            Some((at, held)) if t >= at && t - at < GLIDE => held + (n - held) * (t - at + 1) as f64 / GLIDE as f64,
+            _ => n,
+        }
+    }
+
+    fn normalize(&self, v: f64) -> f64 {
         let v = v.clamp(self.min, self.max);
         let n = match self.scale {
             _ if self.max <= self.min => 0.0,
@@ -121,7 +156,8 @@ impl Lane {
 
     fn next_change(&self, t: i64) -> i64 {
         let next = self.curves.iter().map(|c| c.next_change(t)).min().unwrap_or(i64::MAX);
-        if self.lfo.is_some() {
+        let gliding = self.glide.get().is_some_and(|(at, _)| t >= at && t - at < GLIDE);
+        if self.lfo.is_some() || gliding {
             next.min(next_grid(t))
         } else {
             next
@@ -149,6 +185,10 @@ impl Lane {
             *last = end;
             t = next;
         }
+        // A loop may come back to the same place.
+        if self.glide.get().is_some_and(|(at, _)| to - at >= GLIDE) {
+            self.glide.set(None);
+        }
     }
 }
 
@@ -175,7 +215,7 @@ mod tests {
         plan::Curve(keys.iter().map(|&(beat, value, shape)| K { beat, value, shape }).collect())
     }
     fn lane(curves: Vec<plan::Curve>) -> Lane {
-        Lane::new(&plan::Param { id: 7, min: 0.0, max: 10.0, scale: Scale::Linear, curves, lfo: None }, &time())
+        Lane::new(&plan::Param { id: 7, min: 0.0, max: 10.0, scale: Scale::Linear, curves, lfo: None, from: None, step: false }, &time())
     }
     /// What a plugin that follows §29.4 would hear, for any division into blocks.
     fn heard(lane: &Lane, blocks: &[i64]) -> Vec<f64> {

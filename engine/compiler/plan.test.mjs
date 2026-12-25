@@ -53,4 +53,11 @@ const NOTES = "notes { @1: c4 @1: c4 }";
   const song = compile('project { version: 1\n tempo: 60bpm\n meter: 4/4\n structure { A { bars: 1 } }\n track P { instrument: synth\n effects { Nonsense { } Gain { nothing: 1 } }\n notes { @1: c4 } } }');
   await assert.rejects(buildPlan(song, { load, choose }), (e) => /no effect Nonsense/.test(e.message) && /no parameter nothing/.test(e.message));
 }
+{ // The name of a plugin stays when other parts of the song change, so that an edit does not replace it.
+  const body = (more, level) => `${more} track P { instrument: synth\n effects { Reverb { mix: ${level} } EQ { frequency: 100hz } EQ { frequency: 200hz } }\n ${NOTES} notes { @4: Kick } }`;
+  const ids = async (...args) => (await make(body(...args))).sources.map((s) => s.id);
+  const before = await ids("", 0.2), after = await ids(`track N { instrument: synth\n ${NOTES} }`, 0.4);
+  assert.equal(new Set(before).size, before.length);
+  assert.deepEqual(after.filter((id) => !id.startsWith("N/")), before);
+}
 console.log("PASS plan of compiled songs");

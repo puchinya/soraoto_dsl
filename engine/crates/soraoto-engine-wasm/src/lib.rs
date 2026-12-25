@@ -19,7 +19,7 @@ use core::{
     sync::atomic::AtomicU32,
 };
 use soraoto_engine_core::{
-    engine::{Call, Engine, Frame, Platform, PluginInfo, Song, FRAMES},
+    engine::{Call, Engine, Frame, Next, Platform, PluginInfo, Song, FRAMES},
     graph::Error,
     plan::Plan,
 };
@@ -27,7 +27,7 @@ use soraoto_plugin_abi::abi::*;
 use soraoto_plugin_sdk::StereoBus;
 
 #[global_allocator]
-static MEMORY: memory::Bump = memory::Bump::new();
+static MEMORY: memory::Shared = memory::Shared::new();
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
@@ -75,6 +75,7 @@ struct Arguments {
 const ARGUMENTS: u32 = size_of::<Arguments>().next_multiple_of(128) as u32;
 
 /// Offsets behind `Slot::far`.
+#[derive(Copy, Clone)]
 struct Far {
     audio: u32,
     events: u32,
@@ -91,13 +92,17 @@ impl Far {
     }
 }
 
+type Slots = Box<[(Slot, Far)]>;
+
 struct Thread {
-    slots: &'static [(Slot, Far)],
+    /// `Host::slots`, which changes only while no worker runs.
+    slots: *const [(Slot, Far)],
     arguments: Box<Arguments>,
 }
 
 pub struct Host {
     engine: Engine,
+    slots: UnsafeCell<Slots>,
     /// One per worker and one for the threads that control and listen. Each is used by its own thread only.
     threads: Vec<UnsafeCell<Thread>>,
     out: UnsafeCell<[[f32; FRAMES]; 2]>,
@@ -117,9 +122,16 @@ unsafe fn push(store: Store8, to: u32, from: *const u8, bytes: usize) {
     }
 }
 
+impl Thread {
+    fn slot(&self, plugin: usize) -> (Slot, Far) {
+        // SAFETY: the slots live as long as the threads that use them.
+        unsafe { (*self.slots)[plugin] }
+    }
+}
+
 impl Platform for Thread {
     fn process(&mut self, plugin: usize, call: &Call) -> Result<bool, i32> {
-        let (slot, far) = &self.slots[plugin];
+        let (slot, far) = self.slot(plugin);
         let a = &mut *self.arguments;
         let isolated = slot.store != 0;
         let count = call.inputs.len();
@@ -212,7 +224,7 @@ impl Platform for Thread {
     }
 
     fn reset(&mut self, plugin: usize) {
-        let slot = &self.slots[plugin].0;
+        let slot = self.slot(plugin).0;
         // SAFETY: as in `process`.
         unsafe {
             if slot.builtin != 0 {
@@ -284,6 +296,11 @@ pub extern "C" fn engine_alloc(size: u32, align: u32) -> *mut u8 {
     unsafe { ::alloc::alloc::alloc_zeroed(layout) }
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn engine_free(p: *mut u8, size: u32, align: u32) {
+    ::alloc::alloc::dealloc(p, core::alloc::Layout::from_size_align_unchecked(size.max(1) as usize, align as usize));
+}
+
 /// First byte that was never allocated. It does not move while a song plays.
 #[no_mangle]
 pub extern "C" fn engine_used() -> u32 {
@@ -306,6 +323,11 @@ pub unsafe extern "C" fn engine_song(plan: *const u8, len: u32, sample_rate: f64
     }
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn engine_song_free(song: *mut Song) {
+    drop(Box::from_raw(song));
+}
+
 /// `kind`: 0 events, 1 parameter points, 2 bytes the plugin needs behind `Slot::far` when isolated.
 #[no_mangle]
 pub unsafe extern "C" fn engine_capacity(song: *const Song, plugin: u32, kind: u32) -> u32 {
@@ -317,14 +339,16 @@ pub unsafe extern "C" fn engine_capacity(song: *const Song, plugin: u32, kind: u
     }
 }
 
+fn info(slots: &Slots) -> Vec<PluginInfo> {
+    slots.iter().map(|(s, _)| PluginInfo { latency: s.latency, isolated: s.store != 0 }).collect()
+}
+
 /// Consumes the song. `slots` holds one `Slot` per plugin. Returns the engine, or a negative error.
 #[no_mangle]
 pub unsafe extern "C" fn engine_new(song: *mut Song, slots: *const Slot, workers: u32) -> i32 {
     let song = Box::from_raw(song);
-    let slots: Box<[_]> = core::slice::from_raw_parts(slots, song.plugins()).iter().enumerate().map(|(i, s)| (*s, Far::new(song.capacity(i)))).collect();
-    let slots: &'static [_] = Box::leak(slots);
-    let info: Vec<_> = slots.iter().map(|(s, _)| PluginInfo { latency: s.latency, isolated: s.store != 0 }).collect();
-    let engine = match Engine::new(*song, &info, workers as usize) {
+    let slots: Slots = core::slice::from_raw_parts(slots, song.plugins()).iter().enumerate().map(|(i, s)| (*s, Far::new(song.capacity(i)))).collect();
+    let engine = match Engine::new(*song, &info(&slots), workers as usize) {
         Ok(e) => e,
         Err(e) => return code(e),
     };
@@ -333,9 +357,56 @@ pub unsafe extern "C" fn engine_new(song: *mut Song, slots: *const Slot, workers
         let mut arguments: Box<Arguments> = Box::new(zeroed());
         arguments.block.size = size_of::<SoraotoProcessBlockV1>() as u32;
         arguments.block.abi_version = ABI_VERSION;
-        UnsafeCell::new(Thread { slots, arguments })
+        UnsafeCell::new(Thread { slots: &raw const *slots, arguments })
     });
-    Box::into_raw(Box::new(Host { engine, threads: threads.collect(), out: UnsafeCell::new([[0.0; FRAMES]; 2]) })) as i32
+    let threads = threads.collect();
+    Box::into_raw(Box::new(Host { engine, slots: UnsafeCell::new(slots), threads, out: UnsafeCell::new([[0.0; FRAMES]; 2]) })) as i32
+}
+
+// Editing, on the control thread. `Engine::prepare` and the functions behind it describe the order.
+
+/// Whether plugin `old` of the playing song can go on as `plugin` of `song`.
+#[no_mangle]
+pub unsafe extern "C" fn engine_fits(h: *const Host, old: u32, song: *const Song, plugin: u32) -> u32 {
+    (*h).engine.fits(old as usize, &*song, plugin as usize) as u32
+}
+
+pub struct Prepared {
+    next: Next,
+    slots: Slots,
+}
+
+/// Consumes the song. `reuse` holds for each plugin the one of the playing song that goes on, or -1.
+/// The slots of those are not read. Returns the edit, or a negative error.
+#[no_mangle]
+pub unsafe extern "C" fn engine_prepare(h: *const Host, song: *mut Song, slots: *const Slot, reuse: *const i32) -> i32 {
+    let song = Box::from_raw(song);
+    let reuse: Vec<Option<usize>> = core::slice::from_raw_parts(reuse, song.plugins()).iter().map(|r| usize::try_from(*r).ok()).collect();
+    let old = &*(*h).slots.get();
+    let slots: Slots = reuse.iter().enumerate().map(|(i, r)| r.map_or_else(|| (*slots.add(i), Far::new(song.capacity(i))), |r| old[r])).collect();
+    match (*h).engine.prepare(*song, &info(&slots), &reuse) {
+        Ok(next) => Box::into_raw(Box::new(Prepared { next, slots })) as i32,
+        Err(e) => code(e),
+    }
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_cut(h: *const Host, edit: *const Prepared) -> u32 {
+    (*h).engine.cut((*h).control(), &(*edit).next) as u32
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_reached(h: *const Host) -> u32 {
+    (*h).engine.reached() as u32
+}
+/// Consumes the edit. The output ends `tail` samples after the song.
+#[no_mangle]
+pub unsafe extern "C" fn engine_swap(h: *const Host, edit: *mut Prepared, tail: f64) {
+    let Prepared { next, slots } = *Box::from_raw(edit);
+    let end = next.length() + tail as i64;
+    (*h).engine.swap(next, end);
+    for t in &(*h).threads {
+        (*t.get()).slots = &raw const *slots;
+    }
+    *(*h).slots.get() = slots;
 }
 
 // Control thread.

@@ -4,11 +4,12 @@ use crate::{
     plan::{Plan, Track},
     time::TimeMap,
 };
-use alloc::vec::Vec;
+use alloc::{string::String, vec::Vec};
 use soraoto_plugin_abi::abi::{event_kind, SoraotoRealtimeEventV1 as Event};
 
 const PITCH: u32 = 1;
 
+#[derive(PartialEq)]
 struct Note {
     at: i64,
     end: i64,
@@ -35,6 +36,7 @@ pub struct Score {
     expressions: Vec<Expression>,
     /// Index in the plan and pitch bend of each track.
     tracks: Vec<(usize, Curve)>,
+    ids: Vec<String>,
     merge: bool,
     bus: u32,
     /// Most notes that overlap.
@@ -113,7 +115,8 @@ impl Score {
         let burst = polyphony * (3 + ids.len()) + chords * 3 + together;
         let tracks = order.iter().map(|(i, t)| (*i, Curve::new(&t.bend, time))).collect();
         let p = &plan.plugins[plugin];
-        Self { notes, expressions, tracks, merge: p.merge, bus: p.event_bus, polyphony, burst }
+        let ids = order.iter().map(|(_, t)| t.id.clone()).collect();
+        Self { notes, expressions, tracks, ids, merge: p.merge, bus: p.event_bus, polyphony, burst }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -121,12 +124,18 @@ impl Score {
     }
 
     /// Size of the event buffer. `Player::events` never drops an event with this capacity.
+    /// An instrument gets room for edits that add notes.
     pub fn capacity(&self) -> usize {
-        if self.is_empty() {
+        if self.tracks.is_empty() {
             0
         } else {
-            self.burst + 256
+            (self.burst + 256).max(1024)
         }
+    }
+
+    /// Whether a buffer of this size also holds the ends of all notes of the `old` score.
+    pub fn fits(&self, old: &Self, capacity: usize) -> bool {
+        (self.is_empty() && old.is_empty()) || self.burst + old.polyphony <= capacity
     }
 
     fn event(&self, kind: u16, a: &Active, offset: u32) -> Event {
@@ -207,6 +216,37 @@ impl Player {
         self.active.iter_mut().for_each(|a| a.end = i64::MIN);
         self.pass += 1;
         self.next = score.notes.partition_point(|n| n.at < from);
+    }
+
+    /// Continues `old`, which stands at sample `before` of the score `from`, at sample `now` of the edited `score`.
+    /// Notes that are still written sound on, the others end. Added notes that would have begun earlier stay silent.
+    pub fn take(&mut self, score: &mut Score, old: &Self, from: &Score, before: i64, now: i64) {
+        self.active = Vec::with_capacity(2 * score.polyphony + old.active.len());
+        // New IDs for other notes.
+        self.pass = old.pass + (score.notes != from.notes) as u32;
+        self.next = score.notes.partition_point(|n| n.at < now);
+        let mut taken: Vec<usize> = Vec::new();
+        for a in old.active.iter().filter(|a| a.struck) {
+            let was = &from.notes[a.note as usize];
+            let id = from.ids.get(was.track as usize);
+            let same = |n: &Note| n.end > now && n.pitch == was.pitch && n.channel == was.channel && (score.merge || score.ids.get(n.track as usize) == id);
+            let held = score.notes[..self.next].iter().enumerate().filter(|(i, n)| a.end > before && same(n) && !taken.contains(i));
+            let nearest = held.clone().min_by_key(|(_, n)| ((n.at - now) - (was.at - before)).abs()).map(|(i, _)| i);
+            let end = if score.merge { held.map(|(_, n)| n.end).max() } else { nearest.map(|i| score.notes[i].end) };
+            let note = nearest.unwrap_or_else(|| {
+                // Lies behind all notes and is never struck. Its end needs the pitch.
+                if score.tracks.is_empty() {
+                    score.tracks.push((usize::MAX, Curve::zero()));
+                }
+                score.notes.push(Note { at: i64::MAX, end: i64::MIN, track: 0, expressions: (0, 0), ..*was });
+                score.burst += 1;
+                score.notes.len() - 1
+            });
+            taken.push(note);
+            let n = &score.notes[note];
+            let kept = Active { note: note as u32, start: a.start.saturating_add(now - before), end: end.unwrap_or(i64::MIN), next_expression: n.expressions.0, offset: 0.0, next_bend: now, ..*a };
+            self.insert(score, kept);
+        }
     }
 
     /// Appends the events of `from..to` with offsets relative to `from`. Returns where it stopped,

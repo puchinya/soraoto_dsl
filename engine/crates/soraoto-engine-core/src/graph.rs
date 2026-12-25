@@ -17,6 +17,7 @@ pub enum Error {
 }
 
 /// Decibel curve. `None` keys mean a constant linear gain.
+#[derive(PartialEq)]
 pub enum Gain {
     Constant(f64),
     Curve(Curve),
@@ -66,7 +67,20 @@ pub enum Kind {
     Plugin { plugin: usize, buses: Vec<u32> },
 }
 
+/// What a node stands for in the plan.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Role {
+    Plugin(usize),
+    /// Of a channel.
+    Fader(usize),
+    /// Sum before the inserts of a channel.
+    Sum(usize),
+    /// Sum in front of a sidechain bus of a plugin.
+    Key(usize, u32),
+}
+
 pub struct Node {
+    pub role: Role,
     pub kind: Kind,
     pub inputs: Vec<Input>,
     pub consumers: Vec<usize>,
@@ -89,8 +103,8 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    fn add(&mut self, kind: Kind, inputs: Vec<Input>) -> usize {
-        self.nodes.push(Node { kind, inputs, consumers: Vec::new(), latency: 0, rank: 0 });
+    fn add(&mut self, role: Role, kind: Kind, inputs: Vec<Input>) -> usize {
+        self.nodes.push(Node { role, kind, inputs, consumers: Vec::new(), latency: 0, rank: 0 });
         self.nodes.len() - 1
     }
     fn direct(node: usize) -> Input {
@@ -138,12 +152,12 @@ impl Graph {
         // Plugin nodes come first, then the fader of each channel, so that both can be named before they are filled.
         let mut b = Builder { time, nodes: Vec::new() };
         for plugin in 0..n {
-            b.add(Kind::Plugin { plugin, buses: Vec::new() }, Vec::new());
+            b.add(Role::Plugin(plugin), Kind::Plugin { plugin, buses: Vec::new() }, Vec::new());
         }
         let post = |c: usize| n + c;
         for (i, c) in plan.channels.iter().enumerate() {
             let fader = Fader { channel: i, gain: Gain::new(&c.gain, time), balance: Curve::new(&c.balance, time), width: Curve::new(&c.width, time) };
-            b.add(Kind::Mix(Some(fader)), Vec::new());
+            b.add(Role::Fader(i), Kind::Mix(Some(fader)), Vec::new());
         }
         // Tap before each fader. `None` when the fader itself sums the inputs.
         let mut mixes = vec![None; channels];
@@ -152,7 +166,7 @@ impl Graph {
             let fed = edges.iter().any(|e| e.to == Target::Channel(i));
             let tapped = edges.iter().any(|e| e.from == i && e.pre);
             if (!c.inserts.is_empty() && (fed || c.source.is_none())) || (c.inserts.is_empty() && fed && tapped) || (c.inserts.is_empty() && c.source.is_none() && tapped) {
-                mixes[i] = Some(b.add(Kind::Mix(None), Vec::new()));
+                mixes[i] = Some(b.add(Role::Sum(i), Kind::Mix(None), Vec::new()));
             }
             pre[i] = c.inserts.last().copied().or(mixes[i]).or(if fed { None } else { c.source });
         }
@@ -191,7 +205,7 @@ impl Graph {
             let mut inputs: Vec<_> = edges.iter().filter(|f| f.to == e.to).map(|f| Input { node: tap(f), delay: 0, gain: Gain::new(&f.gain, time) }).collect();
             let input = match &inputs[..] {
                 [one] if one.gain.unity() => inputs.remove(0),
-                _ => Builder::direct(b.add(Kind::Mix(None), inputs)),
+                _ => Builder::direct(b.add(Role::Key(p, bus), Kind::Mix(None), inputs)),
             };
             let node = &mut b.nodes[p];
             node.inputs.push(input);
