@@ -1,10 +1,11 @@
 # Web Playerの仕様
 
-ブラウザ版プレーヤーに固有の動作を定める。移植可能な仕様の対応範囲を狭めてよいが、soraotoDSLやPlugin ABIの意味を再定義してはならない。
+ブラウザ版プレーヤーに固有の動作を定める。移植可能な仕様の対応範囲を狭めてよいが、soraotoDSLやPlugin ABIの意味を再定義してはならない。外から観察できる動作(WHAT)だけを書き、実現の方法(HOW)は[`../design/`](../design/README.md)に書く。
 
 | 対象 | 文書 |
 |---|---|
 | 対応する言語と実行環境の範囲、既知の適合の不足 | [`reference-player-profile.md`](reference-player-profile.md) |
+| 画面の状態、操作、再生中の編集、メーター | [`player-behavior.md`](player-behavior.md) |
 | ブラウザのPluginホストの約束 | [`plugin-host-profile.md`](plugin-host-profile.md) |
 | MIDI、GarageBand、WAVの書き出し | [`export-behavior.md`](export-behavior.md) |
 | 標準の楽器とドラムの解決 | [`instrument-resolution.md`](instrument-resolution.md) |

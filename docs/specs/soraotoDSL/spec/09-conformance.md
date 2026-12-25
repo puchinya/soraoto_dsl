@@ -184,7 +184,7 @@ source-authored preset/parameter edits are present after recompilation
 RELOAD_INSTANCE replays current compiled DSL configuration and copies no old runtime state
 all eight first-party descriptors omit state metadata and modules omit state snapshot/load exports
 Project fields remain compilable and Resolved Project IR is regenerated on each compile
-WebPlayer source convenience storage contains DSL text only
+Host source convenience storage contains DSL text only
 no Project save/load path or authoritative serialized-IR runtime input exists
 SuperSynth fresh-instance physical profile is deterministic for the same DSL and preset catalog
 ```
@@ -230,7 +230,7 @@ validator Host は debug mode で:
 ```text
 stray write in isolated mode
 forbidden import trap
-deadline/fuel exhaustion
+deadline exhaustion
 oversized output
 invalid pointer
 invalid count

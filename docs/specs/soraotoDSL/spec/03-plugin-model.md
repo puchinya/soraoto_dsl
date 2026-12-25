@@ -305,7 +305,7 @@ shared:
 isolated:
     env.memory = a separate memory of the same shared type
     env.__indirect_function_table = a separate table
-    the Host copies ranges without calling JavaScript
+    audio / event / parameter ranges are copied by the Host
     a stray write stays inside the separate memory
     a trap faults only that node
 ```

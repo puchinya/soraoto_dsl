@@ -1,0 +1,31 @@
+# 書き出しの設計
+
+- 仕様: [`../specs/export-behavior.md`](../specs/export-behavior.md)
+
+## 流れ
+
+```text
+コンパイル済みの曲
+  -> player.mjs render()     エンジンのオフライン描画。128サンプルずつ集める
+  -> wav-export.js           RIFF/WAVE
+  -> opus-export.js          Ogg Opus
+  -> engine/compiler/midi.mjs(language.jsから) Standard MIDI File
+  -> ブラウザのダウンロード
+```
+
+音声の書き出しの前に、再生用に読み込んだ曲を破棄する。CPUを分け合わないためである。描画中に障害が1回でも起きたら、例外にして書き出さない。
+
+## WAV
+
+44バイトのヘッダーと、16ビットか24ビットのPCMを1つのバッファへ書く。範囲を超えた値は切り取る。`normalize`では、先に全体のピークを調べる。
+
+## Opus
+
+- 符号化はブラウザの`AudioEncoder`に任せ、100 msずつ渡す。待ち行列が50を超えたら、減るまで待つ。
+- Oggのコンテナは自分で作る(RFC 7845、RFC 3533)。1ページに50パケットまで入れ、最後の位置を実際の長さにすることで、詰め物を取り除く対象にする。
+- 符号化の遅れ(pre-skip)は、符号化器が返す`OpusHead`から読む。なければ312サンプルとする。
+- 最後の半端なパケットと遅れの分を押し出すため、末尾に無音を足して渡す。
+
+## MIDI
+
+`language.js`が、[DSLコンパイラ](../../../docs/design/engine/dsl-compiler-design.md)の`midi.mjs`を呼び、結果を保存する。音声の描画もエンジンも使わない。

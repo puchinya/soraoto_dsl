@@ -123,7 +123,7 @@ Hostは、DSLの`PluginConfigurationV1`ごとに、次を適用する。
 6. attach automation/modulation and start processing
 ```
 
-Projectの保存と読み込み、Pluginの状態の復元、直列化したIRによる実行時の入力はない。オートメーションは、再生の間だけ、DSLに書かれたパラメータの値を上書きする。WebPlayerのソースの簡易保存は、DSLの文字列を残してよいが、導いたProject、IR、グラフ、Pluginの実行時のデータは残さない。
+Projectの保存と読み込み、Pluginの状態の復元、直列化したIRによる実行時の入力はない。オートメーションは、再生の間だけ、DSLに書かれたパラメータの値を上書きする。Hostによるソースの簡易保存は、DSLの文字列を残してよいが、導いたProject、IR、グラフ、Pluginの実行時のデータは残さない。
 
 ## 30.7 利用者のプリセットの形式
 
@@ -509,15 +509,7 @@ Host は各 `soraoto_plugin_process` の execution deadline を audio graph sche
 
 Conforming Host runtime は runaway Wasm を停止できる execution interruption mechanism を持つ。
 
-実装手段:
-
-```text
-fuel
-epoch interruption
-cancellable isolated worker
-```
-
-のいずれでもよいが、Audio Engine thread を無期限に占有させてはならない。
+停止の方法は定めない。Plugin に Audio Engine thread を無期限に占有させてはならない。
 
 ## 31.12 リアルタイムでないHostのサービス
 
