@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["gate/host", "gate/plugin", "gate/relay"]
+members = ["crates/*", "examples/*", "gate/host", "gate/plugin", "gate/relay"]
 
 [workspace.package]
 version = "0.0.0"

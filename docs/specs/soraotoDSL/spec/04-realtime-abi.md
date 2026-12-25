@@ -10,11 +10,11 @@
 
 # 29. Realtime ABI memory layout
 
-すべての pointer は Plugin exported `memory` への **u32 byte offset**。
+すべての pointer は、その Plugin に渡した `env.memory`(§22.2.1)への **u32 byte offset**。
 
 全 multi-byte scalar は WebAssembly little-endian。
 
-Host は `soraoto_alloc` で 8-byte alignment 以上を確保する。
+Host は全 range を自分で確保し、§29.1 の alignment を満たす。
 
 ## 29.0 ABI constants / flag bits
 
@@ -108,7 +108,7 @@ count/size/capacity == 0:
 
 count/size/capacity > 0:
     pointer must be non-zero
-    entire range must be inside current exported linear memory
+    entire range must be inside current env.memory
 
 range arithmetic:
     checked unsigned arithmetic
@@ -135,7 +135,7 @@ asset completion array
 input blob
 ```
 
-Host must not mutate ProcessBlock-associated Plugin memory while `soraoto_plugin_process` is executing.
+Host must not mutate ProcessBlock-associated memory while `soraoto_plugin_process` is executing.
 
 Output arrays/blobs are Plugin-writable only for the current process call.
 
@@ -1330,7 +1330,7 @@ next suitable process:
     Host supplies AssetCompletion
 ```
 
-Host は `soraoto_plugin_process` 実行中に Plugin memory を書き換えない。
+Host は `soraoto_plugin_process` 実行中に、その call に渡した range と `inst` を書き換えない。
 
 Plugin は completion を受けるまで destination range を読まない。
 
@@ -1518,11 +1518,11 @@ RESCAN_DESCRIPTOR:
     perform only the required cache refresh / safe-point reconfiguration
 
 LATENCY_CHANGED:
-    query soraoto_plugin_latency_samples()
+    query soraoto_plugin_latency_samples(inst)
     rebuild Plugin Delay Compensation at safe point
 
 TAIL_CHANGED:
-    query soraoto_plugin_tail_samples()
+    query soraoto_plugin_tail_samples(inst)
 
 PREFETCH_SUPPORT_CHANGED:
     GET_DESCRIPTOR
@@ -1801,7 +1801,7 @@ non-realtime consumer:
     Host-owned copyを受信
 ```
 
-Plugin memory の pointer を process return 後に保持してはならない。
+ProcessBlock 由来の pointer を process return 後に保持してはならない。
 
 presentation timestamp:
 

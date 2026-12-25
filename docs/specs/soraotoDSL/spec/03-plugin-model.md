@@ -253,7 +253,7 @@ bundle_digest =
 ZIP timestamp/compression/order は bundle identity に影響しない。
 
 `.soraotobundle` は distribution/discovery convenienceであり、
-Plugin間のmemory/shared-state/shared-thread ABIを提供しない。
+Plugin間で自由に書き合う共有状態のABIを提供しない。memoryの扱いは §22.2.1。
 
 ## 22.2 Runtime architecture
 
@@ -281,16 +281,39 @@ The non-GUI behavior those messages commonly coordinate is expressed directly by
 ```text
 1 PluginNode
     =
-1 WebAssembly Core Module instance
-    +
-1 isolated linear memory
+1 instance block (all mutable state, allocated by the Host)
 ```
 
-ABI 1.0 では Plugin instance 間で linear memory を共有しない。
+Plugin の可変状態はすべて、Host が確保する **instance block**(`inst`)に置く。
+module 自身は可変状態を持たない。したがって、1つの module を複数の thread で実体化し、
+任意の thread が任意の `inst` を処理できる。
 
-Plugin process の同一 instance への concurrent call も行わない。
+同一 `inst` への concurrent call は行わない。
+Graph scheduler は異なる `inst` を別 thread で並列処理できる。
+同じ `inst` を処理する thread は call ごとに変わってよい。
 
-Graph scheduler は異なる Plugin instance を別 thread で並列処理できる。
+### 22.2.1 Memory mode
+
+Host は `inst` ごとに memory mode を選ぶ。Plugin binary と ABI は両 mode で同一であり、
+Plugin は mode を知る必要がない。
+
+```text
+shared:
+    env.memory = Host engine memory
+    audio / event / parameter ranges are passed by pointer without copying
+    a stray write can damage the Host or other Plugins
+    a trap stops the whole engine
+
+isolated:
+    env.memory = a separate memory of the same shared type
+    env.__indirect_function_table = a separate table
+    the Host copies ranges without calling JavaScript
+    a stray write stays inside the separate memory
+    a trap faults only that node
+```
+
+mode は Host の信頼判断であり、Project DSL からは指定できない。
+両 mode の出力 PCM は bit-identical でなければならない。
 
 ## 22.3 WebAssembly profile
 
@@ -301,8 +324,8 @@ WASM Plugin ABI 1.0 は **WebAssembly Core Module** を使用する。
 ```text
 memory32
 little-endian WebAssembly numeric representation
-one exported linear memory named "memory"
-declared maximum memory size
+position-independent module with exactly one "dylink.0" custom section
+one imported shared memory env.memory, declared maximum 65536 pages
 ```
 
 禁止:
@@ -310,8 +333,9 @@ declared maximum memory size
 ```text
 WASI import
 Component Model import/export
-shared memory
-WebAssembly threads
+defined or exported memory
+mutable static data
+memory.grow
 arbitrary host imports
 memory64
 GC references as ABI values
@@ -324,22 +348,28 @@ base WebAssembly MVP numeric/control/memory instructions
 + sign-extension
 + multi-value
 + bulk-memory
-+ simd128 when declared
++ simd128
++ threads (shared memory and atomics)
 ```
 
 `required_wasm_features` standard values:
 
 ```text
 simd128
+shared-memory
 bulk-memory
 sign-extension
 multi-value
 ```
 
+`simd128` と `shared-memory` は必須であり、descriptor の `required_wasm_features` に必ず含める。
+`relaxed-simd` は CPU により結果が変わるため禁止する。
+`memory.atomic.wait32/64` は linker が生成する start function の中だけで許可する。
+
 明示的に禁止:
 
 ```text
-shared-memory / threads
+relaxed-simd
 memory64
 GC
 exception-handling
@@ -397,7 +427,7 @@ i64 documented as signed:
     signed two's-complement
 ```
 
-`ptr + len` は unsigned overflow を起こさず current linear-memory size 以下でなければならない。
+`ptr + len` は unsigned overflow を起こさず current `env.memory` size 以下でなければならない。
 
 Realtime ABI の拡張規則は §59.2 に従う。
 
@@ -409,20 +439,67 @@ Realtime ABI の拡張規則は §59.2 に従う。
 
 # 23. Plugin module ABI
 
-## 23.1 Required exports
+## 23.1 Module imports / exports
+
+### 23.1.1 Module environment
 
 ```text
-memory
+env.memory
+    shared memory, declared maximum 65536 pages
 
+env.__indirect_function_table
+    funcref table
+
+env.__memory_base    immutable i32
+env.__table_base     immutable i32
+env.__stack_pointer  mutable i32
+```
+
+Plugin は必要なものだけ import する。`env.memory` は必須。
+`GOT.mem` / `GOT.func` を含む、上記以外の `env` import と dynamic-linking import は load error。
+
+Host の義務:
+
+```text
+1. dylink.0 の mem_size / mem_align / table_size / table_align に従い、
+   module の static data 領域と table 領域を確保する。needed libraries は空でなければならない。
+
+2. static data 領域は、最初の instantiate の前に 0 で埋める。
+
+3. 同じ memory に対する全 thread の instantiate で、同じ __memory_base と __table_base を渡す。
+   static data に書かれる function pointer は table index であり、全 thread で一致しなければならない。
+
+4. 最初の instantiate と、export されていれば __wasm_apply_data_relocs() を1回だけ実行し、
+   完了してから他の thread の instantiate を始める。
+
+5. __stack_pointer は thread ごとに別の stack を指す。16-byte aligned、1 stack 64 KiB 以上。
+```
+
+手順4の後、static data 領域は read-only である。Plugin は書き換えてはならない。
+`dylink.0` の `mem_size` のうち初期化データを持たない部分は、linker の初期化 flag 4 bytes と
+alignment padding だけを許可する(`.bss` の禁止)。
+
+### 23.1.2 Required exports
+
+```text
 soraoto_plugin_abi_version() -> i32
 
-soraoto_plugin_init(host_abi: i32) -> i32
-soraoto_plugin_terminate()
+soraoto_plugin_layout(
+    config_ptr: i32,
+    config_len: i32,
+    layout_ptr: i32
+) -> i32
 
-soraoto_alloc(size: i32, align: i32) -> i32
-soraoto_free(ptr: i32, size: i32, align: i32)
+soraoto_plugin_create(
+    inst: i32,
+    config_ptr: i32,
+    config_len: i32
+) -> i32
+
+soraoto_plugin_destroy(inst: i32)
 
 soraoto_plugin_control(
+    inst: i32,
     opcode: i32,
     request_ptr: i32,
     request_len: i32,
@@ -430,38 +507,68 @@ soraoto_plugin_control(
     response_capacity: i32
 ) -> i32
 
-soraoto_plugin_activate() -> i32
-soraoto_plugin_deactivate()
+soraoto_plugin_activate(inst: i32) -> i32
+soraoto_plugin_deactivate(inst: i32)
 
-soraoto_plugin_start_processing() -> i32
-soraoto_plugin_stop_processing()
+soraoto_plugin_start_processing(inst: i32) -> i32
+soraoto_plugin_stop_processing(inst: i32)
 
 soraoto_plugin_process(
+    inst: i32,
     process_block_ptr: i32
 ) -> i32
 
-soraoto_plugin_reset()
+soraoto_plugin_reset(inst: i32)
 
-soraoto_plugin_latency_samples() -> i32
-soraoto_plugin_tail_samples() -> i64
+soraoto_plugin_latency_samples(inst: i32) -> i32
+soraoto_plugin_tail_samples(inst: i32) -> i64
 ```
 
-`soraoto_alloc` / `soraoto_free` は Host が Plugin memory 内へ process arena を作るための non-realtime allocator。
+Plugin は memory を export しない。上記以外の export は Host が無視する。
 
-allocator contract:
+### 23.1.3 Instance block
+
+`soraoto_plugin_layout` は、`PluginConfigV1`(§28.3)で動く instance に必要な領域を返す。
 
 ```text
-size > 0
-align = power-of-two
-8 <= align <= 64
+SoraotoInstanceLayoutV1 — 8 bytes
 
-success -> non-zero pointer aligned to `align`
-failure -> 0
+0    4   size: u32     > 0
+4    4   align: u32    power-of-two, 16 <= align <= 64
 ```
 
-`soraoto_free` は allocation 時と同じ `size` / `align` を受け取る。
+`soraoto_plugin_layout` は副作用を持たず、同じ config には同じ結果を返す。
 
-`soraoto_plugin_process` 内および Processing state 中の realtime path では Host も Plugin も `soraoto_alloc` を呼ばない。
+`soraoto_plugin_create` の契約:
+
+```text
+Host:
+    inst は layout の size / align を満たし、全 byte が 0 である
+    create に渡す config は layout に渡したものと同一 bytes である
+    destroy まで inst を移動、解放、変更しない
+
+Plugin:
+    instance の全可変状態を [inst, inst + size) に置く
+    config bytes が後で必要なら inst へ写す
+```
+
+create に渡した config は、その instance の **容量** を決める。後の `CONFIGURE` が
+より大きい領域を必要とする場合は `SORAOTO_E_INCOMPATIBLE_LAYOUT` を返し、状態を変えない。
+Host は instance を作り直す。
+
+memory allocator を ABI に置かない。Plugin は memory を確保も解放もせず、必要量を layout で宣言する。
+
+### 23.1.4 Writable ranges
+
+各 call 中に Plugin が書いてよい範囲:
+
+```text
+[inst, inst + size)
+その call に渡された output / response range
+current thread の stack
+```
+
+---
 
 ## 23.2 Allowed Host imports
 
@@ -611,11 +718,11 @@ asset_read:
 これら import は次から呼び出せる。
 
 ```text
-init
+create
 control
 activate
 deactivate
-terminate
+destroy
 ```
 
 `host_request` の notification/transport要求もこの non-realtime call-state に限定する。
@@ -1484,11 +1591,11 @@ it declares that the Plugin supports an offline-oriented I/O topology/profile
 
 `PluginConfigV1.io_mode` must be one member of `PluginDescriptorV1.io_modes`.
 
-`distributable=true` means the Plugin declares that its processing instance may be isolated on another Host worker/process/machine provided the Host preserves the complete ABI timing/state/asset contract.
+`distributable=true` means the Plugin declares that its processing instance may run in another process or on another machine provided the Host preserves the complete ABI timing/state/asset contract.
 
 ```text
 distributable=false:
-    Host must keep processing in its local Plugin execution domain
+    Host must keep processing in its local process; any thread of that process may process it (§22.2)
 ```
 
 This flag does not grant network/filesystem access to Plugin code and does not change sandbox capabilities.
@@ -1525,8 +1632,8 @@ null:
     invalid
 ```
 
-Host must enforce this limit before `soraoto_plugin_init`。
-A failed/Faulted instance still counts until it is terminated。
+Host must enforce this limit before `soraoto_plugin_create`。
+A failed/Faulted instance still counts until it is destroyed。
 This is discovery-time metadata and is available from the static manifest before instantiation。
 
 Plugin metadata はさらに:
@@ -3802,9 +3909,9 @@ Unknown XML-specific visual decoration can be preserved as Adapter metadata, but
 
 ```text
 Loaded
-  ↓ instantiate
-Created
-  ↓ soraoto_plugin_init
+  ↓ instantiate on each thread, relocate once
+Ready
+  ↓ soraoto_plugin_create
 Initialized
   ↓ CONFIGURE
 Configured
@@ -3820,22 +3927,25 @@ Reverse transition:
 Processing -> Active
 Active -> Configured
 Configured -> Initialized
-Initialized -> Created
-Created -> unloaded
+Initialized -> Ready
+Ready -> unloaded
 ```
+
+`Loaded` と `Ready` は module の状態、`Initialized` 以降は `inst` ごとの状態である。
+`soraoto_plugin_destroy` は `Configured` からも呼べ、`Initialized` を経たものとして扱う。
 
 ## 28.2 Exact startup sequence
 
 ```text
 1. read + validate soraoto.plugin.v1
 2. validate imports/exports/Wasm features
-3. instantiate module
+3. instantiate module and relocate (§23.1.1)
 4. soraoto_plugin_abi_version
-5. soraoto_plugin_init(host_abi)
-6. GET_DESCRIPTOR
-7. choose bus layouts / sample format / capacities
-8. CONFIGURE
-9. Host soraoto_alloc process arena
+5. choose bus layouts / sample format / capacities from soraoto.plugin.v1
+6. soraoto_plugin_layout(config), allocate zeroed inst and process arena
+7. soraoto_plugin_create(inst, config)
+8. GET_DESCRIPTOR, compare with soraoto.plugin.v1
+9. CONFIGURE
 10. soraoto_plugin_activate
 11. query latency / tail
 12. soraoto_plugin_start_processing
@@ -3848,29 +3958,25 @@ Shutdown:
 ```text
 1. soraoto_plugin_stop_processing
 2. soraoto_plugin_deactivate
-3. free Host-owned process arena
-4. soraoto_plugin_terminate
-5. destroy instance
+3. soraoto_plugin_destroy
+4. free inst and process arena
 ```
 
 ## 28.2.1 Call-state matrix
 
 ```text
 soraoto_plugin_abi_version
-    Created..Processing
+soraoto_plugin_layout
+    Ready or later
     non-mutating
+    layout is non-realtime
 
-soraoto_plugin_init
-    Created only
+soraoto_plugin_create
+    Ready, zeroed inst only
     non-realtime
 
 soraoto_plugin_control
     Initialized / Configured / Active
-    Processingでは不可
-    non-realtime
-
-soraoto_alloc / soraoto_free
-    Created..Active
     Processingでは不可
     non-realtime
 
@@ -3903,12 +4009,16 @@ soraoto_plugin_reset
     Active only, not Processing
     realtime-safe
 
-soraoto_plugin_terminate
-    Initialized only after reverse transition
+soraoto_plugin_destroy
+    Initialized / Configured
     non-realtime
 ```
 
-Host は同一 instance の export を同時に2 thread から呼ばない。
+Host は同一 `inst` の export を同時に2 thread から呼ばない。
+thread を移すとき、Host は前の call の書き込みが次の call から見えるよう同期する。
+
+許可されない状態での call は、status を返す export では `SORAOTO_E_BAD_STATE`、
+返さない export では何もしない。
 
 ## 28.3 PluginConfigV1
 
@@ -4262,7 +4372,7 @@ Plugin は固定 block size を仮定してはならない。
 
 ## 28.8 Reset
 
-`soraoto_plugin_reset()` は:
+`soraoto_plugin_reset(inst)` は:
 
 ```text
 Active state

@@ -1,0 +1,65 @@
+use soraoto_plugin_abi::{
+    abi::{E_INVALID_ARGUMENT, E_UNSUPPORTED},
+    cbor::Reader,
+};
+
+/// The fields of `PluginConfigV1` (§28.3) a plugin needs.
+#[derive(Clone, Copy)]
+pub struct Config<'a> {
+    pub sample_rate: f32,
+    pub max_frames: u32,
+    pub offline: bool,
+    /// Encoded values that must not change while active: rate, format, frames, mode, buses, queues.
+    pub(crate) fixed: [&'a [u8]; 7],
+}
+
+const FIXED: [&[u8]; 7] = [b"sample_rate", b"sample_format", b"max_frames", b"process_mode", b"active_audio_buses", b"active_event_buses", b"data_exchange_queues"];
+const OTHER: [&[u8]; 7] = [b"abi", b"io_mode", b"automation_state", b"host_info", b"host_capabilities", b"control_quantum_samples", b"capacities"];
+
+impl<'a> Config<'a> {
+    pub fn parse(bytes: &'a [u8]) -> Result<Self, i32> {
+        let mut r = Reader::new(bytes);
+        let mut fixed: [&[u8]; 7] = [&[]; 7];
+        let mut other = 0;
+        let mut abi: &[u8] = &[];
+        (|| {
+            let mut map = r.map()?;
+            while let Some(key) = r.next_key(&mut map)? {
+                let value = r.item()?;
+                if let Some(i) = FIXED.iter().position(|k| *k == key) {
+                    fixed[i] = value;
+                } else if OTHER.contains(&key) {
+                    other += 1;
+                    if key == b"abi" {
+                        abi = value;
+                    }
+                } else if key != b"channel_context" && !key.starts_with(b"x-") {
+                    return None;
+                }
+            }
+            (r.at_end() && other == OTHER.len() && abi == [1]).then_some(())
+        })()
+        .ok_or(E_INVALID_ARGUMENT)?;
+        let text = |i: usize| Reader::new(fixed[i]).text().ok_or(E_INVALID_ARGUMENT);
+        let sample_rate = Reader::new(fixed[0]).f64().ok_or(E_INVALID_ARGUMENT)?;
+        let max_frames = Reader::new(fixed[2]).u32().ok_or(E_INVALID_ARGUMENT)?;
+        let offline = match text(3)? {
+            b"offline" => true,
+            b"realtime" | b"prefetch" => false,
+            _ => return Err(E_INVALID_ARGUMENT),
+        };
+        if fixed[4..].iter().any(|v| Reader::new(v).array().is_none()) || !(sample_rate > 0.0) || max_frames == 0 {
+            return Err(E_INVALID_ARGUMENT);
+        }
+        match text(1)? {
+            b"f32" => {}
+            b"f64" => return Err(E_UNSUPPORTED),
+            _ => return Err(E_INVALID_ARGUMENT),
+        }
+        // Keeps every size a plugin derives from the configuration far from overflow.
+        if !(1_000.0..=1_536_000.0).contains(&sample_rate) || max_frames > 65_536 {
+            return Err(E_UNSUPPORTED);
+        }
+        Ok(Self { sample_rate: sample_rate as f32, max_frames, offline, fixed })
+    }
+}
