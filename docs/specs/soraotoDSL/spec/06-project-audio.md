@@ -535,7 +535,7 @@ SharedInstrumentV1 {
 
     same_key:
         merge
-        independent
+        independent = merge
 }
 ```
 
@@ -591,7 +591,7 @@ independent:
 
 `merge`は、1つのtrackの中の音にも適用する。編集画面でミュートしたtrackの音は数えない。
 
-省略したときは、音源が使うpreset(なければPlugin)の楽器の分類がピアノかエレクトリックピアノなら`merge`、それ以外は`independent`とする。
+省略したときは`merge`とする。音源の種類や名前で変えてはならない(MUST NOT)。
 
 ### グラフへの変換
 
@@ -1534,7 +1534,7 @@ section Chorus 4 {
 | `Lead.sound.項目` | 音源のパラメータ |
 | `Lead.effects.名前.項目` | エフェクトのパラメータ |
 | `Lead.dynamics` | 音の強さ(§47.3) |
-| `Lead.sustain`など | 楽器の奏法(§35.3) |
+| `Lead.sustain`など | ペダルと楽器の奏法(§35.3) |
 
 `Lead`の所には、`track`、`group`、`bus`、`instrument`の名前を書く。`effects`の中に同じ名前が2つ以上あるときに、その名前を指すとコンパイルエラーとする。
 

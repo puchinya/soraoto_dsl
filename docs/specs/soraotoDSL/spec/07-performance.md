@@ -50,25 +50,18 @@ piano
 vocal
 ```
 
-trackごとに、系統はちょうど1つとする。`performance`を省いたときは、次で決める。
+trackごとに、系統はちょうど1つとする。`performance`を省いたときは、次のとおりとする。
 
 ```text
-1. 区間に、そのtrackの歌詞がある:
-       vocal
-2. 音源のpreset(なければPlugin)の楽器の分類が、次に当たる:
-       ギター                          -> guitar
-       ベースギター                    -> bass
-       擦弦楽器                        -> bowed_string
-       ハープ                          -> harp
-       アコーディオン                  -> accordion
-       オルガン                        -> organ
-       ペダルスティール                -> pedal_steel
-       木管、金管                      -> wind
-       ピアノ、エレクトリックピアノ    -> piano
-       歌                              -> vocal
-3. それ以外:
-       note
+そのtrackに歌詞がある:
+    vocal
+それ以外:
+    note
 ```
+
+音源、プリセット、trackの名前から、系統を推測してはならない(MUST NOT)。`note`にない属性を使うtrackには、`performance`を書く。
+
+ギターのMacro(§19.8.11、§19.8.12)が作る音符は、trackの系統にかかわらず`GuitarPerformance`とする。trackの系統は変わらない。
 
 ## 35.1 系統の設定
 
@@ -119,6 +112,15 @@ section Verse 4 {
 
 `トラック.項目`を、オートメーションと同じ曲線(§47.2)で書く。書いた値は、そのtrackの全声部に効く。音符の属性に同じ項目があれば、その音符では属性を使う。
 
+次のペダルは、どの系統のtrackにも書ける。ほかの項目は、trackの系統が定義するものだけを書ける。
+
+```text
+sustain: Norm
+sostenuto: Norm
+una_corda: Norm
+half_pedal: Norm
+```
+
 - 書いていない区間では、系統の既定値に戻る。既定値は、特に断らない限り、数は0、真偽値は`false`とする。
 - 音符は、始まりの位置の値を使う。
 - 同じ時刻では、制御、音符の順に処理する。
@@ -127,7 +129,7 @@ section Verse 4 {
 
 ## 35.4 制御の名前
 
-ソースの`トラック.項目`は、意味による安定したパス`<系統>.<項目>`へ変換する。`Piano.sustain`は`piano.sustain`になる。
+ソースの`トラック.項目`は、意味による安定したパス`<系統>.<項目>`へ変換する。ペダルは、系統にかかわらず`pedal.<項目>`とする。`Organ.expression`は`organ.expression`、`Piano.sustain`は`pedal.sustain`になる。
 
 ベンダー独自の制御は、`トラック.vendor.<reverse-dns-id>.<項目>`と書く。
 
@@ -557,14 +559,7 @@ una_corda: Norm?
 half_pedal: Norm?
 ```
 
-制御(§35.3):
-
-```text
-sustain: Norm
-sostenuto: Norm
-una_corda: Norm
-half_pedal: Norm
-```
+制御は、共通のペダル(§35.3)を使う。
 
 後の各`PianoPerformance`は、現在のペダルの値を写し取り、Performance IRがそれだけで完結するようにする。連続するペダルのイベントに対応する実行時の対象のために、`ControlPerformance`イベントも残して変換する。
 

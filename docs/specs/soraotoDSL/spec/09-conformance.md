@@ -160,6 +160,7 @@ section NoChord 1 { Bass { root2:4 | } }
 section UnknownName 1 { Lead { $nothing | } }
 section UnknownPart 1 { Nobody { c4:4 | } }
 section TieAcrossRest 1 { Lead { @4 c4:3 _ | ~:2 } }
+section NoFamily 1 { Lead { @8 e4{ technique: hammer } _:7 | } }
 section MissingArgument 1 { Lead { c4:4 | } |> Transpose() }
 section WrongInput 1 { Lead { c4:4 | } |> BassRoot(octave: 2) }
 section Circle = Circle { }
@@ -199,6 +200,8 @@ arrangement { A A(key: +2) }
 | 1回目のLead | C5、D5、E5、F5。強さは0.75、0.5、0.75、0.5 |
 | 2回目のLead | D5、E5、F#5、G5。強さは同じ |
 | 2回目のKeys | 移調したDのコードから作り直し、全部の音がC4からB4に入る |
+
+同じ曲で、音源の指定だけを`SuperSynth`のどのプリセットに替えても、奏法の系統、`same_key`、書けるペダルは変わらない。
 
 ### 67.1.6 誤りの閉じ込め
 

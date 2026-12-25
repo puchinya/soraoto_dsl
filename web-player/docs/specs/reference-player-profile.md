@@ -47,7 +47,7 @@ PPQを480に固定している。§52.6は、既定値960の`MidiExportV1.ppq`�
 
 ### 共有音源
 
-`same_key`を省略したときの既定値(§34.4)は、楽器の分類ではなく、presetかPluginの名前で決める。`piano`、`grand`、または区切られた`ep`を含めば`merge`になる。
+`same_key`を省略したときの既定値は、§34.4では常に`merge`だが、presetかPluginの名前で決める。`piano`、`grand`、または区切られた`ep`を含めば`merge`になる。
 
 ### `control`
 
