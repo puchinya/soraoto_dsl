@@ -36,12 +36,32 @@ function parseDynamics(src){
   const b=H.findBlocks(src,"dynamics")[0],out={p:.35,mp:.5,mf:.65,f:.85,pp:.25,ff:1};
   if(!b)return out;let m;const re=/([A-Za-z_]\w*)\s*:\s*(\d*\.?\d+)/g;while((m=re.exec(b.body)))out[m[1]]=clamp(+m[2],0,1);return out;
 }
+const CONTROL=/^control\s+([A-Za-z_][\w.]*)\s*:\s*([^\s,{}]+)/;
+const PEDALS=["sustain","sostenuto","una_corda","half_pedal"],PEDAL_CCS=[64,66,67];
+/** A `control` as an event of the note stream. compileFoundation moves it to the controls of the track. */
+function controlEvent(path,raw,time,trackName,diagnostics){
+  const pedal=PEDALS.find(p=>path===`piano.${p}`),value=Number(raw);
+  if(!pedal){diagnostics.push({kind:"warning",message:`Track ${trackName}: control ${path} is not supported yet`});return [];}
+  if(!(value>=0&&value<=1)){diagnostics.push({kind:"error",message:`Track ${trackName}: control ${path} must be 0..1 (got ${raw})`});return [];}
+  return [{type:"control",target:pedal,time,value}];
+}
+/** The text of a block without its nested blocks. */
+function ownText(body){return removeRanges(body,findNamedBlocks(body));}
+function ownField(own,key,fallback=null){return own.match(new RegExp("\\b"+key+"\\s*:\\s*([^\\s,]+)"))?.[1]??fallback;}
+/** `control` written in a track or in one of its sections, outside notes. */
+function blockControls(body,sections,trackName,diagnostics){
+  const out=[],read=(text,time)=>{for(const m of ownText(text).matchAll(new RegExp(CONTROL.source.slice(1),"g")))out.push(...controlEvent(m[1],m[2],time,trackName,diagnostics));};
+  read(body,0);
+  for(const [name,section] of sections){const b=blockByName(body,name);if(b)read(b.body,section.startBeat);}
+  return out;
+}
 function coreScan(text){
   const out=[];let i=0;const ws=()=>{while(i<text.length&&/\s/.test(text[i]))i++;};
   while(i<text.length){ws();if(i>=text.length)break;if(text[i]===','){out.push(',');i++;continue;}
     if(text.startsWith('tuplet',i)&&!/[A-Za-z0-9_]/.test(text[i+6]||'')){const hm=text.slice(i).match(/^tuplet\s+(\d+)\s*:\s*(\d+)\s*\{/);if(hm){const open=i+hm[0].lastIndexOf('{'),end=matching(text,open,'{','}');out.push({kind:'tuplet',n:+hm[1],m:+hm[2],body:text.slice(open+1,end)});i=end+1;continue;}}
     if(text.startsWith('articulation',i)&&!/[A-Za-z0-9_]/.test(text[i+12]||'')){const hm=text.slice(i).match(/^articulation\s+([A-Za-z_]\w*)\s*\{/);if(hm){const open=i+hm[0].lastIndexOf('{'),end=matching(text,open,'{','}');out.push({kind:'articulation',name:hm[1],body:text.slice(open+1,end)});i=end+1;continue;}}
     if(text.startsWith('fragment',i)&&!/[A-Za-z0-9_]/.test(text[i+8]||'')){const hm=text.slice(i).match(/^fragment\s*\{/);if(hm){const open=i+hm[0].lastIndexOf('{'),end=matching(text,open,'{','}');let j=end+1;while(j<text.length&&/\s/.test(text[j]))j++;const rm=text.slice(j).match(/^\*\s*(\d+)/);out.push({kind:'fragment',body:text.slice(open+1,end),count:rm?+rm[1]:1});i=rm?j+rm[0].length:end+1;continue;}}
+    if(text.startsWith('control',i)&&(i===0||/[\s,]/.test(text[i-1]))){const hm=text.slice(i).match(CONTROL);if(hm){out.push({kind:'control',path:hm[1],value:hm[2]});i+=hm[0].length;continue;}}
     if(text[i]==='('){const end=matching(text,i,'(',')');if(end>i){let j=end+1;while(j<text.length&&/\s/.test(text[j]))j++;const rm=text.slice(j).match(/^\*\s*(\d+)/);if(rm){out.push({kind:'repeat',body:text.slice(i+1,end),count:+rm[1]});i=j+rm[0].length;continue;}}}
     if(text[i]==='['){const end=matching(text,i,'[',']');out.push(text.slice(i,end+1));i=end+1;continue;}
     let j=i;while(j<text.length&&!/[\s,{}]/.test(text[j]))j++;let token=text.slice(i,j);i=j;ws();if(i<text.length&&text[i]==='{'){const end=matching(text,i,'{','}');out.push({kind:'event',token,attrs:propsOf(text.slice(i+1,end))});i=end+1;}else out.push(token);
@@ -55,6 +75,7 @@ function parseCoreStream(text,opt,state=null,scale=1){
   const barLen=barBeats(opt.meter),dyn=opt.dynamics;let st=state||{time:opt.offset||0,barStart:opt.offset||0,dur:.5,vel:.8,lastPitch:null,lastGroup:null,lastSound:null,articulation:null};const events=[],diagnostics=[];
   const run=(tokens,localScale)=>{for(let item of tokens){
     if(item===','){const used=st.time-st.barStart;if(used>barLen+1e-6)diagnostics.push({kind:'error',message:`Track ${opt.track}: bar exceeds ${opt.meter[0]}/${opt.meter[1]} by ${(used-barLen).toFixed(3)} beat(s)`});st.time=Math.max(st.time,st.barStart+barLen);st.barStart+=barLen;continue;}
+    if(typeof item==='object'&&item.kind==='control'){events.push(...controlEvent(item.path,item.value,st.time,opt.track,diagnostics));continue;}
     if(typeof item==='object'&&item.kind==='fragment'){const outer=st;for(let n=0;n<(item.count||1);n++){const start=outer.time;st={time:start,barStart:outer.barStart,dur:.5,vel:.8,lastPitch:null,lastGroup:null,lastSound:null,articulation:null};run(coreScan(item.body),localScale);const end=st.time;st=outer;st.time=end;}continue;}
     if(typeof item==='object'&&item.kind==='repeat'){const snap=cloneCursor(st);for(let n=0;n<item.count;n++){if(n>0){const t=st.time,b=st.barStart;Object.assign(st,cloneCursor(snap));st.time=t;st.barStart=b;}run(coreScan(item.body),localScale);}continue;}
     if(typeof item==='object'&&item.kind==='tuplet'){run(coreScan(item.body),localScale*(item.m/item.n));continue;}
@@ -147,10 +168,65 @@ function parseClipBlocks(trackBody,trackName,sections,meter,assets){const clips=
 
 function effectDescriptor(name,body,imports){const props=propsOf(body);const imported=imports.find(i=>(i.kind==="component"||i.kind==="plugin")&&i.name===name);let kind="primitive",impl="native";if(name==="Sidechain"||name==="StereoDelay"){kind="component";impl="wasm";}else if(name==="ChannelStrip"||name==="Reverb"||name==="Limiter"){kind="plugin";impl="wasm";}else if(imported){kind=imported.kind;impl=imported.path.endsWith(".wasm")?"wasm":"external";}return {name,kind,impl,module:imported?.path||null,props,children:findNamedBlocks(body).map(b=>effectDescriptor(b.name,b.body,imports))};}
 function parseEffects(body,imports){const eb=H.findBlocks(body,"effects")[0];if(!eb)return [];const scalars=[];for(const b of findNamedBlocks(eb.body)){if(["detector","feedback_filter"].includes(b.name))continue;scalars.push(effectDescriptor(b.name,b.body,imports));}return scalars;}
-function parseInstrument(body,imports){const ib=H.findBlocks(body,"instrument")[0];if(!ib)return null;const n=findNamedBlocks(ib.body)[0];if(!n)return null;const imp=imports.find(i=>i.kind==="plugin"&&i.name===n.name);return {name:n.name,kind:imp?"wasm-plugin":"builtin",module:imp?.path||null,params:propsOf(n.body)};}
+function parseInstrument(body,imports){const ib=H.findBlocks(body,"instrument")[0];if(!ib)return null;const n=findNamedBlocks(ib.body)[0];return n?pluginDescriptor(n,imports):null;}
+function pluginDescriptor(n,imports){const imp=imports.find(i=>i.kind==="plugin"&&i.name===n.name);return {name:n.name,kind:imp?"wasm-plugin":"builtin",module:imp?.path||null,params:propsOf(n.body)};}
 function parseStereo(body){const sb=H.findBlocks(body,"stereo")[0];return sb?{balance:Number(scalar(sb.body,"balance","0"))||0,width:Number(scalar(sb.body,"width","1"))||1}:null;}
 
 function parseBuses(src,imports){return H.findBlocks(src,"bus").map(b=>({name:b.name,effects:findNamedBlocks(b.body).map(n=>effectDescriptor(n.name,n.body,imports)),gain:dbToGain(scalar(b.body,"gain","0db"))||1,stereo:parseStereo(b.body)}));}
+/** Instruments that several tracks can play: `instrument Name { ... }` outside the tracks. */
+function parseSharedInstruments(src,imports,taken,diagnostics){
+  const out=[],error=message=>diagnostics.push({kind:"error",message});
+  const outside=removeRanges(src,H.findBlocks(src,"track"));
+  for(const b of H.findBlocks(outside,"instrument")){
+    if(!b.name){error("An instrument outside a track needs a name");continue;}
+    if(taken.has(b.name))error(`Instrument ${b.name}: the name is already in use`);
+    taken.add(b.name);
+    const own=ownText(b.body),blocks=findNamedBlocks(b.body).filter(x=>x.name!=="effects"&&x.name!=="stereo");
+    if(blocks.length!==1)error(`Instrument ${b.name}: needs exactly one plugin (got ${blocks.length})`);
+    for(const m of own.matchAll(/([A-Za-z_]\w*)\s*:/g))if(!["gain","pan","same_key"].includes(m[1]))error(`Instrument ${b.name}: unknown field ${m[1]}`);
+    const plugin=blocks[0]?pluginDescriptor(blocks[0],imports):null,gain=dbToGain(ownField(own,"gain","0db")),pan=Number(ownField(own,"pan","0"));
+    if(!Number.isFinite(gain))error(`Instrument ${b.name}: bad gain`);
+    if(!(pan>=-1&&pan<=1))error(`Instrument ${b.name}: pan must be -1..1`);
+    let sameKey=ownField(own,"same_key",null);
+    if(sameKey!==null&&sameKey!=="merge"&&sameKey!=="independent")error(`Instrument ${b.name}: same_key must be merge or independent`);
+    // The plugin's descriptor is not at hand here, so pianos are known by the name of the preset or the plugin.
+    sameKey??=/piano|grand|(^|_)ep(_|$)/i.test(String(plugin?.params.preset?.value??plugin?.name??""))?"merge":"independent";
+    out.push({name:b.name,instrumentDescriptor:plugin,gain,pan,stereo:parseStereo(b.body),effects:parseEffects(b.body,imports),sameKey,timelineAutomation:[],modulations:[]});
+  }
+  return out;
+}
+/** Connects a track that says `instrument -> Name`. Such a track has events and pedals, but no sound of its own. */
+function pointToInstrument(track,body,instruments,diagnostics){
+  const error=message=>diagnostics.push({kind:"error",message:`Track ${track.name}: ${message}`});
+  if(H.findBlocks(body,"instrument").some(b=>b.name))error("a named instrument is declared outside the tracks");
+  const own=ownText(body),refs=[...own.matchAll(/\binstrument\s*->\s*([A-Za-z_]\w*)?/g)];
+  if(!refs.length)return;
+  const instrument=instruments.find(i=>i.name===refs[0][1]);
+  if(!refs[0][1])error("instrument -> needs only the name of an instrument");
+  else if(!instrument)error(`unknown instrument ${refs[0][1]}`);
+  if(refs.length>1||track.instrumentDescriptor||ownField(own,"instrument"))error("only one instrument is allowed");
+  const where=`belongs to the instrument, not to a track that points to one`;
+  for(const key of ["gain","pan"])if(ownField(own,key)!==null)error(`${key} ${where}`);
+  for(const key of ["effects","stereo"])if(blockByName(body,key))error(`${key} ${where}`);
+  if(track.audioClips.length)error("a track that points to an instrument cannot hold audio clips");
+  track.sharedInstrument=refs[0][1]??null;
+  track.instrumentDescriptor=null;track.instrument=instrument?.instrumentDescriptor?.name??track.instrument;
+  track.gain=1;track.pan=0;track.stereo=null;track.effects=[];
+}
+/** What acts on the sound cannot go through a track that only sends events. */
+function checkPointingTracks(ir,routing,sidechains,renders,diagnostics){
+  const error=message=>diagnostics.push({kind:"error",message}),names=new Set(ir.tracks.filter(t=>t.sharedInstrument!==undefined).map(t=>t.name));
+  for(const t of ir.tracks.filter(t=>names.has(t.name))){
+    const bad=new Set();
+    for(const c of t.controls||[])if(c.type==="automation"&&!PEDALS.includes(c.target))bad.add(c.target);else if(c.type==="cc"&&!PEDAL_CCS.includes(c.cc))bad.add(`CC ${c.cc}`);
+    for(const a of [...(t.timelineAutomation||[]),...(t.modulations||[]).map(m=>({target:m.target.split(".").slice(1).join(".")}))])bad.add(a.target);
+    for(const target of bad)error(`Track ${t.name}: ${target} acts on the whole instrument; write ${t.sharedInstrument??"Instrument"}.${target}`);
+  }
+  for(const e of routing)for(const end of [e.from,e.to])if(names.has(end))error(`Routing ${e.from} -> ${e.to}: ${end} points to an instrument and has no sound of its own`);
+  for(const e of routing)if(ir.instruments.some(i=>i.name===e.to))error(`Routing ${e.from} -> ${e.to}: an instrument takes no sound`);
+  for(const s of sidechains)if(names.has(s.from))error(`Sidechain of ${s.to}: ${s.from} points to an instrument and has no sound of its own`);
+  for(const r of renders)for(const t of r.tracks)if(names.has(t))error(`Render ${r.name}: ${t} points to an instrument and has no sound of its own`);
+}
 function parseRouting(src){
   const rb=H.findBlocks(src,"routing")[0],edges=[];
   if(!rb)return edges;
@@ -241,7 +317,19 @@ function compilePerformanceTrack(track){
   track.performance={compiler:'instrument-performance-v2',notes,families:[...families]};
 }
 
-function buildGraph(ir,src,imports){const buses=parseBuses(src,imports),routing=parseRouting(src),master=parseMaster(src,imports);const nodes=[{id:"Master",kind:"master",...master}];for(const t of ir.tracks)nodes.push({id:t.name,kind:"track",effects:t.effects||[],gain:t.gain,pan:t.pan,stereo:t.stereo,instrument:t.instrumentDescriptor||null});for(const b of buses)nodes.push({id:b.name,kind:"bus",...b});let edges=routing;if(!edges.length)edges=ir.tracks.map(t=>({from:t.name,to:"Master",kind:"audio",gain:1,mode:"direct"})).concat(buses.map(b=>({from:b.name,to:"Master",kind:"audio",gain:1,mode:"direct"})));const sidechains=[];for(const t of ir.tracks){for(const fx of t.effects||[]){if(fx.name==="Sidechain"){const srcName=fx.props.source?.value||"";sidechains.push({from:srcName,to:t.name,effect:fx.name,kind:"sidechain"});}}}return {nodes,edges,sidechains,buses,master};}
+function buildGraph(ir,src,imports){
+  const buses=parseBuses(src,imports),routing=parseRouting(src),master=parseMaster(src,imports),pointing=ir.tracks.filter(t=>t.sharedInstrument!==undefined);
+  const nodes=[{id:"Master",kind:"master",...master}];
+  for(const t of ir.tracks)nodes.push({id:t.name,kind:"track",effects:t.effects||[],gain:t.gain,pan:t.pan,stereo:t.stereo,instrument:t.instrumentDescriptor||null});
+  for(const i of ir.instruments)nodes.push({id:i.name,kind:"instrument",effects:i.effects,gain:i.gain,pan:i.pan,stereo:i.stereo,instrument:i.instrumentDescriptor,sameKey:i.sameKey});
+  for(const b of buses)nodes.push({id:b.name,kind:"bus",...b});
+  const toMaster=x=>({from:x.name,to:"Master",kind:"audio",gain:1,mode:"direct"});
+  const edges=routing.length?[...routing]:[...ir.tracks.filter(t=>!pointing.includes(t)),...buses].map(toMaster);
+  for(const i of ir.instruments)if(!edges.some(e=>e.from===i.name&&e.kind==="audio"))edges.push(toMaster(i));
+  for(const t of pointing)edges.push({from:t.name,to:t.sharedInstrument,kind:"event"});
+  const sidechains=[...ir.tracks,...ir.instruments].flatMap(t=>(t.effects||[]).filter(fx=>fx.name==="Sidechain").map(fx=>({from:fx.props.source?.value||"",to:t.name,effect:fx.name,kind:"sidechain"})));
+  return {nodes,edges,sidechains,buses,master};
+}
 
 function compileFoundation(sourceText){
   const source=stripComments(sourceText);
@@ -260,6 +348,7 @@ function compileFoundation(sourceText){
 
   // Section drums and patterns.
   const tblocks=H.findBlocks(source,"track");
+  ir.instruments=parseSharedInstruments(source,imports,new Set(["Master",...ir.tracks.map(t=>t.name),...H.findBlocks(source,"bus").map(b=>b.name),...H.findBlocks(source,"chords").map(b=>b.name)]),diagnostics);
   for(const t of ir.tracks){const tb=tblocks.find(b=>b.name===t.name);if(!tb)continue;
     const gainRaw=scalar(tb.body,"gain",null); if(gainRaw!=null){const g=dbToGain(gainRaw);if(Number.isFinite(g))t.gain=g;}
     const panRaw=scalar(tb.body,"pan",null); if(panRaw!=null&&Number.isFinite(+panRaw))t.pan=clamp(+panRaw,-1,1);
@@ -268,22 +357,29 @@ function compileFoundation(sourceText){
     const dr=sectionDrums(tb,t,sections,tempo);if(dr){t.events=(t.events||[]).filter(e=>e.type!=="drum");t.events.push(...dr.events);t.length=Math.max(t.length||0,dr.length);}
     const pc=sectionCalls(tb.body,patterns,t.name,sections,meter,dynamics);diagnostics.push(...pc.diagnostics);if(pc.events.length){t.events.push(...pc.events);t.length=Math.max(t.length||0,pc.length);}
     t.effects=parseEffects(tb.body,imports);t.instrumentDescriptor=parseInstrument(tb.body,imports);if(t.instrumentDescriptor?.name)t.instrument=t.instrumentDescriptor.name;t.stereo=parseStereo(tb.body);t.audioClips=parseClipBlocks(tb.body,t.name,sections,meter,assets);
+    pointToInstrument(t,tb.body,ir.instruments,diagnostics);
+    const pedals=[...blockControls(tb.body,sections,t.name,diagnostics),...(t.events||[]).filter(e=>e.type==="control")];
+    if(pedals.length){t.events=t.events.filter(e=>e.type!=="control");t.controls=[...(t.controls||[]),...pedals.map(e=>({...e,type:"automation"}))].sort((a,b)=>a.time-b.time);}
   }
 
   const tempoMap=parseTempo(source,meter),meterMap=parseMeterMap(source,meter),automations=parseAutomations(source,sections,meter,fnDefs),modulations=parseModulations(source);
   // Project-level automation is lowered into ordinary track controls where possible.
   // Deeper targets (instrument.*, stereo.*, send.*) remain in resolved IR and are
   // scheduled by the audio graph against Plugin parameters / WebAudio AudioParams.
-  for(const a of automations){const parts=a.target.split(".");const tr=ir.tracks.find(t=>t.name===parts[0]);if(tr){if(parts.length===2&&["gain","volume","pan","expression","modulation","mod","sustain"].includes(parts[1])){tr.controls=tr.controls||[];for(const p of a.points)tr.controls.push({type:"automation",target:parts[1],time:p.beat,value:p.value,generatedBy:"project automation"});tr.controls.sort((x,y)=>x.time-y.time);}else{tr.timelineAutomation=tr.timelineAutomation||[];tr.timelineAutomation.push({target:parts.slice(1).join("."),points:a.points,generatedBy:"project automation"});}}}
+  for(const x of [...automations,...modulations]){const [name,...path]=x.target.split("."),i=ir.instruments.find(i=>i.name===name);if(!i)continue;
+    if(PEDALS.includes(path[0]))diagnostics.push({kind:"error",message:`Instrument ${name}: write ${path[0]} in a track that points to it`});
+    else if(x.points)i.timelineAutomation.push({target:path.join("."),points:x.points,generatedBy:"project automation"});else i.modulations.push(x);}
+  for(const a of automations){const parts=a.target.split(".");const tr=ir.tracks.find(t=>t.name===parts[0]);if(tr){if(parts.length===2&&["gain","volume","pan","expression","modulation","mod",...PEDALS].includes(parts[1])){tr.controls=tr.controls||[];for(const p of a.points)tr.controls.push({type:"automation",target:parts[1],time:p.beat,value:p.value,generatedBy:"project automation"});tr.controls.sort((x,y)=>x.time-y.time);}else{tr.timelineAutomation=tr.timelineAutomation||[];tr.timelineAutomation.push({target:parts.slice(1).join("."),points:a.points,generatedBy:"project automation"});}}}
   for(const m of modulations){const parts=m.target.split(".");const tr=ir.tracks.find(t=>t.name===parts[0]);if(tr) {tr.modulations=tr.modulations||[];tr.modulations.push(m);}}
   for(const t of ir.tracks)compilePerformanceTrack(t);
   const audioClips=ir.tracks.flatMap(t=>t.audioClips||[]);
   const graph=buildGraph(ir,source,imports);
   const renders=parseRenders(source),exports=parseMidiExports(source);
+  checkPointingTracks(ir,graph.edges.filter(e=>e.kind!=="event"),graph.sidechains,renders,diagnostics);
   ir.events=ir.tracks.flatMap(t=>t.events||[]).sort((a,b)=>a.time-b.time);
   ir.length=Math.max(structure.at(-1)?.endBeat||0,...ir.tracks.map(t=>t.length||0),...ir.events.map(e=>e.time+(e.duration||0)),...audioClips.map(c=>c.at+(c.length||0)));
   ir.diagnostics=diagnostics;
-  return {...ir,version:5,structure,tempoMap,meterMap,imports,assets,constants,types,dynamics,patterns:[...patterns.values()].map(p=>({name:p.name,params:p.params})),functions:[...fnDefs.values()].map(f=>({name:f.name,params:f.params,returnType:f.returnType})),macros:macroDefs,audioClips,automations,modulations,audioGraph:graph,renders,exports,resolvedProjectIR:{version:1,structure,tempoMap,meterMap,harmonies:ir.harmonies||[],tracks:ir.tracks,audioClips,automations,modulations,audioGraph:graph,renders,exports,imports},compilationStages:["Parser","AST","Name / Type Resolution","Harmony Resolution","Pattern Expansion","Macro Expansion","External Component Expansion","Instrument Performance Compilation","Performance IR","Timeline Resolution","Automation / Modulation Compilation","Audio Graph Construction","Resolved Project IR"]};
+  return {...ir,version:5,structure,tempoMap,meterMap,imports,assets,constants,types,dynamics,patterns:[...patterns.values()].map(p=>({name:p.name,params:p.params})),functions:[...fnDefs.values()].map(f=>({name:f.name,params:f.params,returnType:f.returnType})),macros:macroDefs,audioClips,automations,modulations,audioGraph:graph,renders,exports,resolvedProjectIR:{version:1,structure,tempoMap,meterMap,harmonies:ir.harmonies||[],tracks:ir.tracks,instruments:ir.instruments,audioClips,automations,modulations,audioGraph:graph,renders,exports,imports},compilationStages:["Parser","AST","Name / Type Resolution","Harmony Resolution","Pattern Expansion","Macro Expansion","External Component Expansion","Instrument Performance Compilation","Performance IR","Timeline Resolution","Automation / Modulation Compilation","Audio Graph Construction","Resolved Project IR"]};
 };
 
 const LANGUAGE_VERSION="Draft v0.5";
