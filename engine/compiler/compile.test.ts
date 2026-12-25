@@ -80,7 +80,7 @@ const [good, macros] = under("### 67.1.1"), [wrong] = under("### 67.1.3"), [orde
 
 {
   const song = build(`${LEAD}section A 1 { chords { C | } Lead = chords |> BassRoot(octave: 2) }\nsection B 1 { chords { F | } Lead = A.Lead }`).song;
-  is("§32.4 a part from another section follows the chords of its new section", track(song, "Lead").events.map(note), ["C2 0 4 0.65", "F2 4 4 0.65"]);
+  is("§32.4 a part from another section follows the chords of its new section", track(song, "Lead").events.map(note), ["C2 0 4 0.8", "F2 4 4 0.8"]);
 }
 
 // Notes
