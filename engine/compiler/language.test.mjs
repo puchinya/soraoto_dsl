@@ -71,4 +71,23 @@ check(prefixed.events.filter(e=>e.time===1&&e.pitches.length===3).length===1&&pr
 const written=(notes)=>SoraotoCompiler.compile(`project { structure { A { bars: 4 } } track T { A { notes { @8: ${notes} } } } }`),list=(ir)=>JSON.stringify(ir.events.map(e=>[e.time,e.duration,e.pitches]));
 const short=written('c4 + - +2 ~ . _ -1 , , (e4 +3 ) * 4 ,'),long=written('c4 c#4 c4 d4 ~ d4 _ c#4 , _ , e4 g4 e4 g4 e4 g4 e4 g4 ,');
 check(!short.diagnostics.some(d=>d.kind==='error')&&list(short)===list(long),'relative notes, repeats and empty bars mean the written-out notes');
+// The instrument name is a value: the block after it is not that instrument's own block. Expression differs by instrument, the notes do not.
+const played=(instrument,rest)=>{const ir=SoraotoCompiler.compile(`project { version: 1
+  meter: 4/4
+  structure { Intro { bars: 1 } Verse { bars: 1 } }
+  track P {
+    instrument: ${instrument}
+    ${rest}
+  } }`);return {notes:JSON.stringify([ir.tracks[0].events.map(e=>[e.type,e.time,e.duration,e.pitches,e.velocity,e.voice]),ir.tracks[0].length,ir.diagnostics]),count:ir.tracks[0].events.length,ir};};
+for(const rest of ['notes { @4: c4 e4 g4 e4 }','Verse { notes { @4: c4 e4 g4 e4 } }','notes { voice R { @4: c4 e4 } voice L { @2: c3 } }']){
+  const synth=played('synth',rest);check(synth.count>=3,'synth plays the notes');
+  for(const name of ['piano','bass','violin','harp','accordion','organ','steel','sax','vocal','guitar'])check(played(name,rest).notes===synth.notes,`instrument: ${name} before "${rest}" must play what synth plays`);
+}
+for(const [name,block,count] of [
+  ['piano','piano { voice Right { @4: c4 e4 } voice Left { @2: c3 } }',3],['bass','bass { @4: c2 e2 slur { g2 a2 } }',4],['violin','violin { @4: c5 e5 }',2],['sax','sax { @4: c4 e4 }',2],
+  ['harp','harp { gliss { from: c4\n to: e4\n } }',5],['accordion','accordion { right { @4: c4 e4 } }',2],['organ','organ { manual Great { notes { @4: c4 e4 } } pedal { @2: c2 } }',3],
+  ['vocal','vocal { phrase "la" { notes { @4: c4 e4 } } }',2],['steel','steel { tuning: E9 }',0]]){
+  const r=played(name,block);check(r.count===count,`${name} block: ${r.count} notes`);
+  check(r.ir.tracks[0].events.every(e=>e.performanceKind===name),`${name} block is played as ${name}`);
+}
 console.log('PASS language',{events:ir.events.length,lyrics:ir.lyrics.length,patterns:ir.patterns.map(p=>[p.name,p.resultType])});

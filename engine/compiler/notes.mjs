@@ -23,9 +23,10 @@ function stripComments(src) {
   return String(src).replace(/\/\/.*$/gm, "").replace(/^\s*#.*$/gm, "");
 }
 
+/** Blocks `keyword name { ... }`. After a colon the word is a value (`instrument: guitar`), not the start of a block. */
 function findBlocks(src, keyword) {
   const out = [];
-  const re = new RegExp("\\b" + keyword + "\\s+([^\\s{]+)?\\s*\\{", "g");
+  const re = new RegExp("(?<!:\\s*)\\b" + keyword + "\\s+([^\\s{]+)?\\s*\\{", "g");
   let m;
   while ((m = re.exec(src))) {
     const open = src.indexOf("{", m.index);
