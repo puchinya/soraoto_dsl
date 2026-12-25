@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "examples/*", "gate/host", "gate/plugin", "gate/relay"]
+members = ["crates/*", "examples/*", "gate/host", "gate/plugin"]
 
 [workspace.package]
 version = "0.0.0"
@@ -12,3 +12,7 @@ opt-level = 3
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# The native engine tests render minutes of audio.
+[profile.test]
+opt-level = 2

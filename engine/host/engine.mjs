@@ -1,0 +1,247 @@
+// Browser and Node host of the engine: loads modules, creates the plugins, starts the threads.
+// Has no dependency on web-player. engine/README.md describes the plan.
+import { Float, decode, encode } from "./cbor.mjs";
+import { dylink, instantiate } from "./thread.mjs";
+
+export const FRAMES = 128;
+const PAGE = 65536, STACK = 128 * 1024;
+const OP = { CONFIGURE: 2, SET_PARAMETER_VALUES: 9, LOAD_FACTORY_PRESET: 10 };
+const ERRORS = { "-1": "the plan is not valid", "-2": "the routing feeds back into itself", "-3": "the loop is too short" };
+/** Imports a plugin may have. The host services of spec §23.2 are not available yet. */
+const PLUGIN_IMPORTS = new Set(["env.memory", "env.__indirect_function_table", "env.__memory_base", "env.__table_base", "env.__stack_pointer"]);
+
+const compile = async (source) => source instanceof WebAssembly.Module ? source : WebAssembly.compile(source);
+const pause = () => new Promise((r) => setTimeout(r));
+
+async function spawn(data, workerUrl) {
+  const url = workerUrl ?? new URL("./worker.mjs", import.meta.url);
+  const Thread = globalThis.Worker ?? (await import("node:worker_threads")).Worker;
+  const thread = new Thread(url, { type: "module" });
+  const listen = (type, f) => thread.on ? thread.on(type, f) : thread.addEventListener(type, (e) => f(type === "error" ? new Error(e.message) : e.data));
+  let started, stopped;
+  const ready = new Promise((resolve, reject) => { started = { resolve, reject }; });
+  const done = new Promise((resolve) => { stopped = resolve; });
+  listen("message", (m) => { if (m.started) started.resolve(); else if (m.stopped) stopped(m.traps); else fail(new Error(m.error)); });
+  const fail = (e) => { started.reject(e); stopped([String(e.message)]); };
+  listen("error", fail);
+  thread.postMessage(data);
+  return { ready, done, terminate: () => thread.terminate() };
+}
+
+/** Descriptor of a plugin module. */
+export function descriptorOf(module) {
+  const [section] = WebAssembly.Module.customSections(module, "soraoto.plugin.v1");
+  if (!section) throw new TypeError("not a plugin module: no soraoto.plugin.v1 section");
+  return decode(new Uint8Array(section));
+}
+
+function parameter(d, path) {
+  const p = d.parameters.find((p) => p.path === path);
+  if (!p) throw new RangeError(`${d.name} has no parameter ${path}`);
+  const [min, max] = p.type === "bool" ? [0, 1] : p.type === "enum" ? [0, p.enum_values.length - 1] : [p.min, p.max];
+  const scale = p.type === "float" ? p.scale : { kind: "linear" };
+  return { id: p.id, p, min, max, scale };
+}
+
+function normalize({ p, min, max, scale }, value) {
+  const v = Math.min(max, Math.max(min, typeof value === "string" ? p.enum_values.indexOf(value) : Number(value)));
+  if (max === min) return 0;
+  if (scale.kind === "log") return Math.log(v / min) / Math.log(max / min);
+  if (scale.kind === "power") return ((v - min) / (max - min)) ** (1 / scale.exponent);
+  return (v - min) / (max - min);
+}
+
+const bus = (d, direction, role) => d.audio_buses.find((b) => b.direction === direction && b.role === role);
+const stereo = (b) => b.supported_layouts.find((l) => l.kind === "speakers" && l.channels.length === 2);
+
+/** The plugin entries of the plan, with what the descriptors know filled in. */
+function describe(plan, descriptors) {
+  const plugins = plan.plugins.map((p, i) => {
+    const d = descriptors[i], output = bus(d, "output", "main"), input = bus(d, "input", "main");
+    if (!output) throw new TypeError(`${d.name} has no main output`);
+    const params = Object.entries(p.automation ?? {}).map(([path, a]) => {
+      const { id, min, max, scale } = parameter(d, path);
+      return { id, min, max, log: scale.kind === "log" || undefined, power: scale.kind === "power" ? scale.exponent : undefined, curves: a.curves, lfo: a.lfo };
+    });
+    return { events: d.event_buses.find((b) => b.direction === "input")?.id ?? 0, input: input?.id, output: output.id, merge: !!p.merge, params };
+  });
+  return { ...plan, plugins };
+}
+
+/** Audio buses the song uses: the main ones and connected sidechains. */
+function activeBuses(plan, d, index) {
+  const keyed = new Set(plan.edges.filter((e) => e.sidechain?.[0] === index).map((e) => e.sidechain[1]));
+  const buses = d.audio_buses.filter((b) => b.role === "main" || b.required || keyed.has(b.id));
+  return buses.map((b) => {
+    const layout = stereo(b);
+    if (!layout) throw new TypeError(`${d.name}: bus ${b.name} has no stereo layout`);
+    return { bus_id: b.id, layout, presentation_latency_samples: 0 };
+  });
+}
+
+function configuration(plan, d, index, { sampleRate, mode, events, points }) {
+  return encode({
+    abi: 1, sample_rate: new Float(sampleRate), sample_format: "f32", max_frames: FRAMES, process_mode: mode,
+    io_mode: ["advanced", "simple", "offline"].find((m) => d.io_modes.includes(m)), automation_state: "read",
+    host_info: { id: "net.puchinya.soraotodsl.engine", name: "soraoto engine", vendor: "soraotoDSL", version: "1.0.0" },
+    host_capabilities: [], control_quantum_samples: 32,
+    active_audio_buses: activeBuses(plan, d, index),
+    active_event_buses: d.event_buses.filter((b) => b.direction === "input").map((b) => ({ bus_id: b.id, dialect: "soraoto-note-v1" })),
+    data_exchange_queues: [],
+    capacities: { input_events: events, output_events: 0, input_parameter_points: points, output_parameter_points: 0, modulation_buffers: 0, host_requests: 0, asset_requests: 0, asset_completions: 0, data_exchange_packets: 0, input_blob_bytes: 0, output_blob_bytes: 0 },
+  });
+}
+
+/** Memory of one isolated plugin. Nothing is returned, as in the engine's memory. */
+class Own {
+  constructor() { this.memory = new WebAssembly.Memory({ initial: 1, maximum: 65536, shared: true }); this.next = 1024; }
+  alloc(size, align) {
+    const at = Math.ceil(this.next / align) * align;
+    this.next = at + size;
+    const missing = Math.ceil(this.next / PAGE) - this.memory.buffer.byteLength / PAGE;
+    if (missing > 0) this.memory.grow(missing);
+    return at;
+  }
+}
+
+/** A song on its own memory and threads. */
+class Song {
+  static async load(engine, plan, sources, mode) {
+    const song = new Song();
+    try { await song.#load(engine, plan, sources, mode); return song; }
+    catch (e) { song.terminate(); throw e; }
+  }
+
+  #threads = []; #x; #h; #memory; #scratch; #tracks; #names;
+
+  async #load({ modules, sampleRate, workers, workerUrl }, plan, sources, mode) {
+    const pluginModules = await Promise.all(sources.map((s) => compile(s.module)));
+    const descriptors = pluginModules.map(descriptorOf);
+    for (const [i, m] of pluginModules.entries()) {
+      const unknown = WebAssembly.Module.imports(m).map((x) => `${x.module}.${x.name}`).filter((n) => !PLUGIN_IMPORTS.has(n));
+      if (unknown.length) throw new TypeError(`${descriptors[i].name} needs ${unknown.join(", ")}, which this engine does not provide`);
+    }
+    this.#names = descriptors.map((d) => d.name);
+    this.#tracks = plan.tracks.length;
+    const memory = this.#memory = new WebAssembly.Memory({ initial: 128, maximum: 65536, shared: true });
+    // The control thread is the last one; it needs the engine before the plugins have addresses.
+    const setup = { modules, memory, stackSize: STACK, stack: 0, plugins: [] };
+    const boot = new WebAssembly.Instance(modules.engine, { env: { memory } }).exports;
+    const alloc = (size, align) => { const p = boot.engine_alloc(size, align) >>> 0; if (!p) throw new RangeError("out of memory"); return p; };
+    const put = (bytes, to = memory, a = alloc) => { const p = a(Math.max(1, bytes.length), 16); new Uint8Array(to.buffer).set(bytes, p); return p; };
+    setup.stack = alloc(STACK * (workers + 1), 16);
+
+    const bytes = encode(describe(plan, descriptors)), at = put(bytes);
+    const stopped = boot.engine_check(at, bytes.length);
+    if (stopped >= 0) throw new TypeError(`${ERRORS[-1]} (byte ${stopped} of the encoded plan)`);
+    const songPointer = boot.engine_song(at, bytes.length, sampleRate);
+    if (songPointer < 0 && songPointer > -100) throw new TypeError(ERRORS[songPointer]);
+
+    // Static data once per shared module, and once per isolated plugin.
+    const bases = new Map();
+    const owners = sources.map((s, i) => {
+      const own = (s.memory ?? "isolated") === "isolated" ? new Own() : null, { size, align } = dylink(pluginModules[i]);
+      const a = own ? (n, k) => own.alloc(n, k) : alloc;
+      let base = own ? undefined : bases.get(pluginModules[i]);
+      if (base === undefined) { base = a(Math.max(1, size), Math.max(16, align)); if (!own) bases.set(pluginModules[i], base); }
+      setup.plugins.push({ module: pluginModules[i], memory: own?.memory ?? null, base, stack: own ? own.alloc(STACK * (workers + 1), 16) : 0 });
+      return { memory: own?.memory ?? memory, alloc: a };
+    });
+    const control = instantiate(setup, workers);
+    const x = this.#x = control.engine;
+
+    const slots = alloc(sources.length * 36 + 4, 4);
+    sources.forEach((s, i) => {
+      const { memory: m, alloc: a } = owners[i], d = descriptors[i], { exports, functions } = control.plugins[i];
+      const call = (name, ...args) => {
+        const status = exports[`soraoto_plugin_${name}`](...args);
+        if (status < 0) throw new Error(`${d.name}: ${name} failed (${status})`);
+        return status;
+      };
+      const [events, points] = [0, 1].map((k) => x.engine_capacity(songPointer, i, k));
+      const config = configuration(plan, d, i, { sampleRate, mode: d.process_modes.includes(mode) ? mode : d.process_modes[0], events, points });
+      const c = put(config, m, a), layout = a(8, 4);
+      call("layout", c, config.length, layout);
+      const [size, align] = new Uint32Array(m.buffer, layout, 2);
+      const inst = a(size, align);
+      const send = (op, body) => call("control", inst, op, put(body, m, a), body.length, 0, 0);
+      call("create", inst, c, config.length);
+      send(OP.CONFIGURE, config);
+      if (s.preset !== undefined) {
+        const preset = d.factory_presets.find((p) => p.meta.name === s.preset || p.id === s.preset);
+        if (!preset) throw new RangeError(`${d.name} has no preset ${s.preset}`);
+        send(OP.LOAD_FACTORY_PRESET, encode({ preset_id: preset.id }));
+      }
+      const values = Object.entries(s.params ?? {}).map(([path, value]) => {
+        const q = parameter(d, path);
+        return { parameter_id: q.id, value: { kind: "numeric", normalized: new Float(normalize(q, value)) } };
+      });
+      if (values.length) send(OP.SET_PARAMETER_VALUES, encode({ values }));
+      call("activate", inst);
+      call("start_processing", inst);
+      const far = m === memory ? 0 : a(x.engine_capacity(songPointer, i, 2), 64);
+      new Uint32Array(memory.buffer).set([inst, call("latency_samples", inst), ...functions, far], slots / 4 + i * 9);
+    });
+    this.#h = x.engine_new(songPointer, slots, workers);
+    if (this.#h < 0 && this.#h > -100) throw new TypeError(ERRORS[this.#h]);
+    this.#scratch = alloc(Math.max(48, this.#tracks), 8);
+    this.#threads = await Promise.all(Array.from({ length: workers }, (_, worker) => spawn({ setup, engine: this.#h, worker }, workerUrl)));
+    await Promise.all(this.#threads.map((t) => t.ready));
+  }
+
+  /** Samples. */
+  get length() { return this.#x.engine_length(this.#h); }
+  sampleAt(beat) { return this.#x.engine_sample(this.#h, beat); }
+  /** First address that was never allocated, and the size of the memory. Neither moves while playing. */
+  get memoryUse() { return [this.#x.engine_used(), this.#memory.buffer.byteLength]; }
+
+  status() {
+    this.#x.engine_status(this.#h, this.#scratch);
+    const [position, finished, underruns, faults, plugin, broken] = new Float64Array(this.#memory.buffer, this.#scratch, 6);
+    return { position, finished: !!finished, underruns, faults, faulty: plugin < 0 ? null : this.#names[plugin], broken: !!broken };
+  }
+  meter(channel) {
+    this.#x.engine_meter(this.#h, channel, this.#scratch);
+    return [...new Float32Array(this.#memory.buffer, this.#scratch, 2)];
+  }
+  setAudible(audible) {
+    new Uint8Array(this.#memory.buffer, this.#scratch, this.#tracks).set(audible.map(Number));
+    this.#x.engine_set_audible(this.#h, this.#scratch);
+  }
+  setLead(blocks) { this.#x.engine_set_lead(this.#h, blocks); }
+
+  /** Renders `frames` samples from `at` as fast as the threads allow. `onBlock(left, right)` gets views that it must copy. */
+  async render({ at = 0, loop = null, frames = this.length - at, onBlock }) {
+    const x = this.#x, h = this.#h;
+    x.engine_assume_faded(h);
+    x.engine_park(h);
+    while (!x.engine_parked(h)) await pause();
+    const blocks = Math.ceil(frames / FRAMES);
+    const status = x.engine_start(h, at, loop?.[0] ?? 0, loop?.[1] ?? -1, blocks);
+    if (status < 0) throw new RangeError(ERRORS[status]);
+    for (let i = 0; i < blocks;) {
+      const p = x.engine_pull(h) >>> 0;
+      if (p) { onBlock(new Float32Array(this.#memory.buffer, p, FRAMES), new Float32Array(this.#memory.buffer, p + FRAMES * 4, FRAMES)); i++; continue; }
+      if (this.status().broken) throw new Error(`${this.status().faulty} stopped the engine`);
+      await pause();
+    }
+  }
+
+  /** Ends the threads. Returns the messages of the traps they caught. */
+  async dispose() {
+    this.#x.engine_stop(this.#h);
+    const traps = await Promise.all(this.#threads.map((t) => t.done));
+    this.terminate();
+    return traps.flat();
+  }
+  terminate() { this.#threads.forEach((t) => t.terminate()); this.#threads = []; }
+}
+
+/** `engine` and `relay` are modules or their bytes. */
+export async function createEngine({ engine, relay, sampleRate = 48000, workers = 1, workerUrl }) {
+  const modules = { engine: await compile(engine), relay: await compile(relay) };
+  return {
+    /** `plugins[i]` belongs to `plan.plugins[i]`: { module, memory: "shared" | "isolated", preset, params }. */
+    load: (plan, plugins, { mode = "offline" } = {}) => Song.load({ modules, sampleRate, workers, workerUrl }, plan, plugins, mode),
+  };
+}

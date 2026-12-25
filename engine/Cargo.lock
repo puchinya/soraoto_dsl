@@ -79,6 +79,22 @@ name = "soraoto-dsp"
 version = "0.0.0"
 
 [[package]]
+name = "soraoto-engine-core"
+version = "0.0.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-abi",
+]
+
+[[package]]
+name = "soraoto-engine-wasm"
+version = "0.0.0"
+dependencies = [
+ "soraoto-engine-core",
+ "soraoto-plugin-abi",
+]
+
+[[package]]
 name = "soraoto-example-echo"
 version = "0.0.0"
 dependencies = [
@@ -114,10 +130,6 @@ name = "soraoto-gate-plugin"
 version = "0.0.0"
 
 [[package]]
-name = "soraoto-gate-relay"
-version = "0.0.0"
-
-[[package]]
 name = "soraoto-plugin-abi"
 version = "0.0.0"
 
@@ -135,6 +147,10 @@ dependencies = [
  "soraoto-dsp",
  "soraoto-plugin-abi",
 ]
+
+[[package]]
+name = "soraoto-relay"
+version = "0.0.0"
 
 [[package]]
 name = "syn"

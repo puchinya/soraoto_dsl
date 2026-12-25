@@ -1,5 +1,5 @@
 [package]
-name = "soraoto-gate-relay"
+name = "soraoto-relay"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

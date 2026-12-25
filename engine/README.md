@@ -1,6 +1,6 @@
 # soraoto 再生エンジン
 
-[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づくRustのエンジン。`web-player/`には依存しない。段階1ではプラグインに必要なものを用意した。エンジン本体は次の段階で加える。
+[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づくRustのエンジン。`web-player/`には依存しない。今は曲全体をオフラインで描画できる。標準エフェクトの内蔵とブラウザでの再生は、後の段階で加える。
 
 | 場所 | 内容 |
 |---|---|
@@ -8,6 +8,10 @@
 | `crates/soraoto-plugin-sdk` | `Plugin` trait、ライフサイクル、制御、パラメータとイベントによる区間分け |
 | `crates/soraoto-plugin-build` | ビルドスクリプトの補助。`descriptor.json`からCBORとRustの表を作る |
 | `crates/soraoto-dsp` | SIMDの数学関数、遅延線、雑音 |
+| `crates/soraoto-engine-core` | エンジン本体。グラフ、スケジューラ、ミックス、音符、オートメーション、トランスポート。環境に依存する処理は`Platform` traitの先に分ける |
+| `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し |
+| `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
+| `host/` | ブラウザとNode用のJS。モジュールの読み込み、プラグインの作成、Workerの起動 |
 | `examples/tone`、`examples/echo` | 最小の音源とエフェクト |
 | `examples/faults` | 指定したABIの規則を1つ破る、検査スクリプトの試験用プラグイン |
 | `gate/` | [段階0の検証](gate/README.md) |
@@ -27,3 +31,38 @@ PYTHON=build/abi-venv/bin/python node engine/test.mjs
 ```
 
 `node engine/build.mjs`は、モジュールを`build/engine/`へビルドするだけである。
+
+## 使い方
+
+```js
+import { createEngine } from "./host/engine.mjs";
+
+const engine = await createEngine({ engine: engineWasm, relay: relayWasm, sampleRate: 48000, workers: 4 });
+const song = await engine.load(plan, [{ module: toneWasm, memory: "shared", preset: "sine", params: { level: 0.5 } }]);
+await song.render({ onBlock(left, right) { /* 128サンプルずつ。必要なら写す */ } });
+await song.dispose();
+```
+
+- `memory`は`shared`か`isolated`。省略すると`isolated`になる。
+- `render`は`at`(開始サンプル)、`loop`(`[始点, 終点]`)、`frames`(長さ)も受け取る。
+- ブラウザでは、ページを[設計の§10](../docs/design/engine/playback-engine-design.md)のヘッダー付きで配信する必要がある。
+
+## plan
+
+エンジンが受け取る曲。DSLの文法には依存しない。位置と長さは拍(四分音符 = 1)、ほかの要素の参照は配列の番号で書く。知らない項目はエラーになる。
+
+| 項目 | 内容 |
+|---|---|
+| `tempo` | `[拍, 終わりの拍 または null, BPM, 終わりのBPM, 形]`の列。最初は拍0、最後の終わりは`null` |
+| `meter` | `[拍, 分子, 分母]`の列。省略すると4/4 |
+| `length` | 曲の長さ(拍) |
+| `channels` | `{ id, source, inserts, gain, balance, width }`。トラック、共有音源、バス、マスターのすべて。`source`は音源のプラグイン、`gain`はdB |
+| `master` | マスターのチャンネル |
+| `edges` | `{ id, from, to, pre, gain }`。主な経路とセンド。`to`の代わりに`sidechain: [プラグイン, バスID]`を書くとサイドチェーンになる |
+| `plugins` | `{ merge, automation }`。`load`の第2引数と同じ順。`merge`は、同じ鍵を1つとして扱う |
+| `tracks` | `{ id, instrument, channel, bend, notes }`。複数のトラックが同じ`instrument`を指せる。`channel`は、そのトラック専用のチャンネル |
+| `notes` | `[拍, 長さ, 音高, ベロシティ, チャンネル(なしは65535), 奏法, [[音符の始まりからの拍, 種類, 値], …]]`の列 |
+
+`automation`は`{ パラメータのpath: { curves, lfo } }`。`curves`が複数あるときは最大値を使う(両手のペダルなど)。`lfo`は`[波形, 周期(拍), 深さ, 比率か]`で、波形は0から順にsine、triangle、square、saw。
+
+曲線は、数値1つか、`[拍, 値, 形]`の列で書く。形は次の点までの動き方で、0から順にstep、linear、ease_in、ease_out、ease_in_out。

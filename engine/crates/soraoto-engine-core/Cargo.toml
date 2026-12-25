@@ -1,0 +1,9 @@
+[package]
+name = "soraoto-engine-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+soraoto-dsp = { path = "../soraoto-dsp" }
+soraoto-plugin-abi = { path = "../soraoto-plugin-abi" }
