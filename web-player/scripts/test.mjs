@@ -2,13 +2,14 @@ import { existsSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { modules } from "./files.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const testsDir = path.join(root, "tests");
-const wasmBuildDir = path.resolve(root, "..", "build", "wasm");
+const missing = [...modules.values()].filter((file) => !existsSync(path.resolve(root, "..", file)));
 
-if (!existsSync(path.join(wasmBuildDir, "plugins", "dsp", "super-synth", "plugin.wasm"))) {
-  console.error("WASM build missing. Run cmake --build build/wasm before npm test.");
+if (missing.length) {
+  console.error(`Missing ${missing.join(", ")}. Run node engine/build.mjs from the root of the repository first.`);
   process.exit(1);
 }
 

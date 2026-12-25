@@ -1,6 +1,6 @@
 # soraoto 再生エンジン
 
-[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づくRustのエンジン。`web-player/`には依存しない。今は曲全体をオフラインで描画できる。ブラウザでの再生は、後の段階で加える。
+[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づくRustのエンジン。`web-player/`には依存しない。ブラウザでの再生と、曲全体のオフライン描画ができる。音声クリップはまだ再生できない。
 
 | 場所 | 内容 |
 |---|---|
@@ -14,8 +14,8 @@
 | `crates/soraoto-engine-core` | エンジン本体。グラフ、スケジューラ、ミックス、音符、オートメーション、トランスポート。環境に依存する処理は`Platform` traitの先に分ける |
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |
 | `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
-| `compiler/` | DSLコンパイラ(`index.mjs`)とMIDIへの変換(`midi.mjs`)。ブラウザの機能は使わず、エンジン本体からも参照しない |
-| `host/` | ブラウザとNode用のJS。モジュールの読み込み、プラグインの作成、Workerの起動 |
+| `compiler/` | DSLコンパイラ(`index.mjs`)、エンジンが受け取る`plan`の作成(`plan.mjs`)、MIDIへの変換(`midi.mjs`)。ブラウザの機能は使わず、エンジン本体からも参照しない |
+| `host/` | ブラウザとNode用のJS。モジュールの読み込み、プラグインの作成、Workerの起動、AudioWorkletへの出力(`sink.mjs`) |
 | `../wasm/plugins/dsp/drum-machine/rust/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
 | `../wasm/plugins/dsp/super-synth/rust/` | 同梱音源。`build/engine/super-synth.wasm`になる。`super-synth-reference.wasm`はC版との比較専用 |
 | `examples/tone`、`examples/echo` | 最小の音源とエフェクト |
@@ -58,7 +58,24 @@ await song.dispose();
 - `module`には、モジュールの代わりに内蔵エフェクトの識別子を書ける: `{ module: "builtin:soraoto/reverb", preset: "hall" }`。`engine.builtins`が、識別子からdescriptorへの`Map`を返す。
 - `memory`は`shared`か`isolated`。省略すると`isolated`になる。内蔵エフェクトは常に`shared`で、指定は要らない。
 - `render`は`at`(開始サンプル)、`loop`(`[始点, 終点]`)、`frames`(長さ)も受け取る。
-- ブラウザでは、ページを[設計の§10](../docs/design/engine/playback-engine-design.md)のヘッダー付きで配信する必要がある。
+- `workers`を省略すると、CPUのコア数から2を引いた数(1〜4)になる。曲のプラグインの数より多くは使わない。
+- ブラウザでは、ページを[設計の§10](../docs/design/engine/playback-engine-design.md)のヘッダー付きで配信する必要がある。`unsupported()`が、動かせない理由か`null`を返す。
+
+ブラウザでの再生:
+
+```js
+const song = await engine.load(plan, sources, { mode: "realtime" });
+(await song.connect(audioContext)).connect(audioContext.destination); // エンジンと同じサンプルレートにする
+await song.play({ at: song.sampleAt(16) }); // 16拍目から。再生中に呼ぶとシークになる
+const beat = song.beatAt(song.status().position); // 聞こえている位置
+await song.stop();
+```
+
+- `play`は`loop`と`frames`も受け取る。`frames`を曲より長くすると、残響の終わりまで鳴らせる。
+- `setAudible([true, false, …])`は、`plan.tracks`の順に、鳴らすトラックを決める。
+- `meters(チャンネル数)`は、前に呼んでから聞こえた分のピークを、`plan.channels`の順に返す。
+- `status()`の`underruns`は音切れの回数、`faults`はプラグインの障害の回数、`broken`はエンジンが止まったかどうか。
+- `setInteractive(true)`の間は、先読みを約30 msに減らし、操作を早く音に反映する。その間は`steady()`をときどき呼ぶと、音切れが起きたときに先読みを増やす。
 
 ## DSLコンパイラ
 
@@ -70,7 +87,21 @@ const song = compile(source); // 誤りはsong.diagnosticsに入る
 const midi = buildType1(song); // Uint8Array
 ```
 
-`notes.mjs`が音符、ドラム、ギター、曲線を、`harmony.mjs`がコードとそこからの生成を、`index.mjs`が残りの構文とグラフを受け持つ。複数のトラックが指す音源は`song.instruments`に、指す側の音源名は`track.sharedInstrument`に入る。`compile`の結果から、次の節の`plan`を作る処理はまだない。
+`notes.mjs`が音符、ドラム、ギター、曲線を、`harmony.mjs`がコードとそこからの生成を、`index.mjs`が残りの構文とグラフを受け持つ。複数のトラックが指す音源は`song.instruments`に、指す側の音源名は`track.sharedInstrument`に入る。
+
+`plan.mjs`は、`compile`の結果から次の節の`plan`を作る。
+
+```js
+import { buildPlan } from "./compiler/plan.mjs";
+
+const { plan, sources, channels, tracks, warnings } = await buildPlan(song, {
+  load: async (module) => ({ module, descriptor, memory }), // 曲が書いたプラグインのパスか"builtin:soraoto/…"
+  choose: (track, drums) => ({ module, preset }), // 音源を書いていないトラックの音源
+});
+const playable = await engine.load(plan, sources);
+```
+
+再生できない要素があれば、すべてを1行ずつ並べたエラーを投げる。動作に影響しないものは`warnings`に入る。オートメーションの最初の点より前は、書かれた値を使う。値を書いていなければ、プリセットの値ではなく最初の点の値になる。
 
 ## 内蔵エフェクト
 

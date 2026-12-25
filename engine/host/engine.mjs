@@ -11,7 +11,26 @@ const ERRORS = { "-1": "the plan is not valid", "-2": "the routing feeds back in
 const PLUGIN_IMPORTS = new Set(["env.memory", "env.__indirect_function_table", "env.__memory_base", "env.__table_base", "env.__stack_pointer"]);
 
 const compile = async (source) => source instanceof WebAssembly.Module ? source : WebAssembly.compile(source);
-const pause = () => new Promise((r) => setTimeout(r));
+const RING = 96;
+/** Lets other work run. Browsers slow the timers of a hidden page down, but not its messages. */
+const pause = (ms = 0) => new Promise((resolve) => {
+  if (ms || !globalThis.document?.hidden) { setTimeout(resolve, ms); return; }
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => { port1.close(); resolve(); };
+  port2.postMessage(0);
+});
+async function until(done, ms, message) {
+  for (const end = performance.now() + ms; !done(); await pause(2)) if (performance.now() > end) throw new Error(message);
+}
+
+/** Why this environment cannot run the engine, or null. */
+export function unsupported() {
+  if (globalThis.isSecureContext === false) return "the page needs HTTPS";
+  if (globalThis.crossOriginIsolated === false) return "the server does not send the headers Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy";
+  // A shared memory and a SIMD instruction.
+  if (typeof SharedArrayBuffer === "undefined" || !WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 5, 4, 1, 3, 1, 1, 10, 9, 1, 7, 0, 65, 0, 253, 15, 26, 11]))) return "this browser has no WebAssembly SIMD or shared memory";
+  return null;
+}
 
 async function spawn(data, workerUrl) {
   const url = workerUrl ?? new URL("./worker.mjs", import.meta.url);
@@ -125,6 +144,8 @@ class Song {
   }
 
   #threads = []; #x; #h; #memory; #scratch; #tracks; #names;
+  #module; #sampleRate; #audioStack; #context; #node; #last = Promise.resolve();
+  #lead = RING; #underruns = 0; #metered = 0;
 
   async #load({ modules, builtins, sampleRate, workers, workerUrl }, plan, sources, mode) {
     const linked = sources.map(({ module, memory }) => {
@@ -143,13 +164,17 @@ class Song {
     }
     this.#names = descriptors.map((d) => d.name);
     this.#tracks = plan.tracks.length;
+    workers = Math.max(1, Math.min(workers, sources.length));
+    this.#module = modules.engine;
+    this.#sampleRate = sampleRate;
     const memory = this.#memory = new WebAssembly.Memory({ initial: 128, maximum: 65536, shared: true });
-    // The control thread is the last one; it needs the engine before the plugins have addresses.
+    // After the workers come the control thread, which needs the engine before the plugins have addresses, and the audio thread.
     const setup = { modules, memory, stackSize: STACK, stack: 0, plugins: [] };
     const boot = new WebAssembly.Instance(modules.engine, { env: { memory } }).exports;
     const alloc = (size, align) => { const p = boot.engine_alloc(size, align) >>> 0; if (!p) throw new RangeError("out of memory"); return p; };
     const put = (bytes, to = memory, a = alloc) => { const p = a(Math.max(1, bytes.length), 16); new Uint8Array(to.buffer).set(bytes, p); return p; };
-    setup.stack = alloc(STACK * (workers + 1), 16);
+    setup.stack = alloc(STACK * (workers + 2), 16);
+    this.#audioStack = setup.stack + STACK * (workers + 2);
 
     const bytes = encode(describe(plan, descriptors)), at = put(bytes);
     const stopped = boot.engine_check(at, bytes.length);
@@ -213,6 +238,7 @@ class Song {
   /** Samples. */
   get length() { return this.#x.engine_length(this.#h); }
   sampleAt(beat) { return this.#x.engine_sample(this.#h, beat); }
+  beatAt(sample) { return this.#x.engine_beat(this.#h, sample); }
   /** First address that was never allocated, and the size of the memory. Neither moves while playing. */
   get memoryUse() { return [this.#x.engine_used(), this.#memory.buffer.byteLength]; }
 
@@ -221,25 +247,75 @@ class Song {
     const [position, finished, underruns, faults, plugin, broken] = new Float64Array(this.#memory.buffer, this.#scratch, 6);
     return { position, finished: !!finished, underruns, faults, faulty: plugin < 0 ? null : this.#names[plugin], broken: !!broken };
   }
-  meter(channel) {
-    this.#x.engine_meter(this.#h, channel, this.#scratch);
+  /** Highest sample of each side over the last `blocks` blocks that were heard, at most 96. */
+  meter(channel, blocks = 1) {
+    this.#x.engine_meter(this.#h, channel, blocks, this.#scratch);
     return [...new Float32Array(this.#memory.buffer, this.#scratch, 2)];
+  }
+  /** Highest sample of each channel of the plan since the last call. */
+  meters(channels) {
+    const now = performance.now(), blocks = Math.ceil((now - this.#metered) / 1000 * this.#sampleRate / FRAMES) + 1;
+    this.#metered = now;
+    return Array.from({ length: channels }, (_, i) => Math.max(...this.meter(i, Math.min(blocks, RING))));
   }
   setAudible(audible) {
     new Uint8Array(this.#memory.buffer, this.#scratch, this.#tracks).set(audible.map(Number));
     this.#x.engine_set_audible(this.#h, this.#scratch);
   }
   setLead(blocks) { this.#x.engine_set_lead(this.#h, blocks); }
+  /** Computes less in advance while the mixer is used, so that changes are heard sooner. */
+  setInteractive(on) {
+    this.#underruns = this.status().underruns;
+    this.#lead = on ? Math.ceil(0.03 * this.#sampleRate / FRAMES) : RING;
+    this.setLead(this.#lead);
+  }
+  /** Call this now and then while playing: it computes further ahead again when the short look-ahead does not suffice. */
+  steady() {
+    const { underruns } = this.status();
+    if (underruns > this.#underruns && this.#lead < RING) this.setLead(this.#lead = Math.min(RING, this.#lead * 2));
+    this.#underruns = underruns;
+  }
+
+  // Playing. Calls run one after the other.
+
+  /** Creates the output of the song in an AudioContext that has the sample rate of the engine. */
+  async connect(context) {
+    if (context.sampleRate !== this.#sampleRate) throw new RangeError(`the engine runs at ${this.#sampleRate} Hz, the output at ${context.sampleRate} Hz`);
+    await context.audioWorklet.addModule(new URL("./sink.mjs", import.meta.url));
+    this.#context = context;
+    return this.#node = new AudioWorkletNode(context, "soraoto-sink", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module: this.#module, memory: this.#memory, stack: this.#audioStack, engine: this.#h } });
+  }
+  /** Plays from sample `at`, also while already playing. `loop` is `[start, end]`. `frames` limits a song without a loop. */
+  play({ at = 0, loop = null, frames = this.length - at } = {}) {
+    return this.#queue(async () => { await this.#halt(); this.#start(at, loop, loop ? 0xffffffff : Math.ceil(frames / FRAMES)); });
+  }
+  /** Fades out in 10 ms. */
+  stop() { return this.#queue(() => this.#halt()); }
+
+  #queue(f) { return this.#last = this.#last.catch(() => {}).then(f); }
+  async #halt() {
+    const x = this.#x, h = this.#h, heard = () => this.#node && this.#context.state === "running";
+    if (heard()) {
+      x.engine_fade_out(h);
+      await until(() => x.engine_faded(h) || !heard(), 1000, "the audio output does not respond");
+    }
+    x.engine_assume_faded(h);
+    x.engine_park(h);
+    await until(() => x.engine_parked(h), 3000, "the engine does not respond");
+  }
+  #start(at, loop, blocks) {
+    if (this.status().broken) throw new Error(`${this.status().faulty} stopped the engine`);
+    const status = this.#x.engine_start(this.#h, at, loop?.[0] ?? 0, loop?.[1] ?? -1, blocks);
+    if (status < 0) throw new RangeError(ERRORS[status]);
+  }
 
   /** Renders `frames` samples from `at` as fast as the threads allow. `onBlock(left, right)` gets views that it must copy. */
   async render({ at = 0, loop = null, frames = this.length - at, onBlock }) {
+    if (this.#node) throw new Error("a song with an output cannot be rendered");
     const x = this.#x, h = this.#h;
-    x.engine_assume_faded(h);
-    x.engine_park(h);
-    while (!x.engine_parked(h)) await pause();
+    await this.#halt();
     const blocks = Math.ceil(frames / FRAMES);
-    const status = x.engine_start(h, at, loop?.[0] ?? 0, loop?.[1] ?? -1, blocks);
-    if (status < 0) throw new RangeError(ERRORS[status]);
+    this.#start(at, loop, blocks);
     for (let i = 0; i < blocks;) {
       const p = x.engine_pull(h) >>> 0;
       if (p) { onBlock(new Float32Array(this.#memory.buffer, p, FRAMES), new Float32Array(this.#memory.buffer, p + FRAMES * 4, FRAMES)); i++; continue; }
@@ -250,16 +326,22 @@ class Song {
 
   /** Ends the threads. Returns the messages of the traps they caught. */
   async dispose() {
+    await this.stop().catch(() => {});
+    this.#node?.port.postMessage(null);
+    this.#node?.disconnect();
     this.#x.engine_stop(this.#h);
-    const traps = await Promise.all(this.#threads.map((t) => t.done));
+    const traps = await Promise.race([Promise.all(this.#threads.map((t) => t.done)), pause(3000).then(() => ["a thread did not end"])]);
     this.terminate();
     return traps.flat();
   }
   terminate() { this.#threads.forEach((t) => t.terminate()); this.#threads = []; }
 }
 
-/** `engine` and `relay` are modules or their bytes. */
-export async function createEngine({ engine, relay, sampleRate = 48000, workers = 1, workerUrl }) {
+/** Threads that leave room for the page and the audio output. */
+const threads = () => Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 3) - 2));
+
+/** `engine` and `relay` are modules or their bytes. A song uses at most one of the `workers` per plugin. */
+export async function createEngine({ engine, relay, sampleRate = 48000, workers = threads(), workerUrl }) {
   const modules = { engine: await compile(engine), relay: await compile(relay) };
   const builtins = builtinsOf(modules.engine);
   return {

@@ -4,7 +4,13 @@ soraotoDSL Draft v0.5の、ブラウザ用の参照実装。
 
 ## 実行
 
-曲、WASMモジュール、AudioWorkletのコードをfetchするため、HTTPで開く。`file://`では動かない。
+HTTPで開く。`file://`では動かない。先に、リポジトリの最上位で再生エンジンをビルドする([必要なもの](../engine/README.md))。
+
+```bash
+node engine/build.mjs
+```
+
+次からは`web-player/`で行う。
 
 ```bash
 npm run dev
@@ -22,11 +28,22 @@ npm run build
 npm run preview
 ```
 
-配布先でリアルタイムのWASM Pluginを再生するには、secure contextが必要である。
+`dist/`を配る。JSは内容から決まる名前のフォルダに入るため、版の違うファイルがキャッシュで混ざらない。
+
+### 配布先の条件
+
+再生と音声の書き出しは、複数のスレッドで共有メモリを使う。そのため、HTTPS(または`localhost`)と、**すべての応答**への次のヘッダーが必要である。
+
+```text
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+足りないときは、画面の下に理由を示し、再生と音声の書き出しを使えなくする。編集とMIDIの書き出しは使える。ヘッダーを設定できない配布先(GitHub Pagesなど)では再生できない。`npm run dev`と`npm run preview`のサーバーは、このヘッダーを付ける。
 
 ## ソースと実行時のデータ
 
-コンパイラ([`../engine/compiler/`](../engine/README.md))がブラウザの中で動き、DSLのソースからProjectと`Resolved Project IR`をメモリ上に作る。どちらも一時的な実行時のデータで、保存形式ではない。ソースを読み直すと、再コンパイルして、DSLの設定からPluginのグラフを作り直す。
+コンパイラ([`../engine/compiler/`](../engine/README.md))がブラウザの中で動き、DSLのソースからProjectと`Resolved Project IR`をメモリ上に作る。どちらも一時的な実行時のデータで、保存形式ではない。ソースを読み直すと、再コンパイルして、DSLの設定からエンジンへ渡す`plan`を作り直す。再生は[`../engine/`](../engine/README.md)の再生エンジンが行う。
 
 簡易保存用の`localStorage`の項目`soraotoDSL.source`には、エディターのソースだけを入れる。書いたプリセットの選択とパラメータの値は、そのソースに残る。導いたProject/IR、グラフ、Pluginの状態、実行時のパラメータの控えは、別に保存も復元もしない。
 
@@ -44,18 +61,6 @@ Web Playerの試験:
 npm test
 ```
 
-WASM Pluginのビルドと試験は、リポジトリの最上位で行う。
+再生エンジンと同梱の音源の試験は、[`../engine/README.md`](../engine/README.md)にある。
 
-```bash
-cmake -S wasm -B build/wasm -DCMAKE_TOOLCHAIN_FILE="$PWD/wasm/cmake/wasm32-clang.cmake"
-```
-
-```bash
-cmake --build build/wasm
-```
-
-```bash
-ctest --test-dir build/wasm --output-on-failure
-```
-
-`dist/`と`build/wasm/`は生成した出力である。
+`dist/`とリポジトリの`build/`は、生成した出力である。

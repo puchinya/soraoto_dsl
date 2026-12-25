@@ -348,6 +348,10 @@ pub unsafe extern "C" fn engine_length(h: *const Host) -> f64 {
 pub unsafe extern "C" fn engine_sample(h: *const Host, beat: f64) -> f64 {
     (*h).engine.sample(beat) as f64
 }
+#[no_mangle]
+pub unsafe extern "C" fn engine_beat(h: *const Host, sample: f64) -> f64 {
+    (*h).engine.beat(sample as i64)
+}
 /// A negative `cycle_end` means no loop.
 #[no_mangle]
 pub unsafe extern "C" fn engine_start(h: *const Host, at: f64, cycle_start: f64, cycle_end: f64, blocks: u32) -> i32 {
@@ -394,8 +398,8 @@ pub unsafe extern "C" fn engine_status(h: *const Host, out: *mut [f64; 6]) {
     *out = [s.position as f64, s.finished as u32 as f64, s.underruns as f64, s.faults as f64, s.faulty.map_or(-1.0, |p| p as f64), s.broken as u32 as f64];
 }
 #[no_mangle]
-pub unsafe extern "C" fn engine_meter(h: *const Host, channel: u32, out: *mut [f32; 2]) {
-    *out = (*h).engine.meter(channel as usize);
+pub unsafe extern "C" fn engine_meter(h: *const Host, channel: u32, blocks: u32, out: *mut [f32; 2]) {
+    *out = (*h).engine.meter(channel as usize, blocks);
 }
 
 /// Audio thread. Returns 128 left and 128 right samples, or 0 when no block is ready. Never waits.
