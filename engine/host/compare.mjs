@@ -1,4 +1,4 @@
-// Compares the built-in effects with the C plugins they were ported from. Plays nothing.
+// Compares the built-in effects and the drum machine with the C plugins they were ported from. Plays nothing.
 // Needs the C build in build/wasm. `--sensitivity` prints how much the C output moves when its input and
 // parameters change in the last bit of f32, which is the basis of the limits below. A number selects one sample rate.
 import { existsSync, readFileSync } from "node:fs";
@@ -12,6 +12,12 @@ const sensitivity = process.argv.includes("--sensitivity");
 const RATES = [44100, 48000, 96000].filter((r, _, all) => !all.some((x) => process.argv.includes(String(x))) || process.argv.includes(String(r)));
 const SECONDS = 9, FRAMES = 128;
 
+/** Drums for a song of SECONDS seconds as [seconds, key, velocity]; no two at once and none halfway between two samples. Key 37, the rim, is left out:
+ *  an integer division in C stops its two tones. The roll of cymbals needs more than the 48 voices. */
+const drums = {
+  beat: Array.from({ length: 128 }, (_, k) => [k * 0.0625 + (k % 3) * 0.002 + 0.0001, [36, 42, 38, 46, 45, 51, 39, 49, 41, 43, 47, 48, 50, 44][(k * 5) % 14], 0.35 + ((k * 5) % 13) * 0.05]),
+  roll: Array.from({ length: 160 }, (_, k) => [k * 0.022, [49, 51, 57, 59][k % 4], 0.4]),
+};
 /**
  * Largest accepted difference in dB: its RMS relative to the C output, and its peak. While a parameter moves, a delay
  * may change its length one sample earlier or later, so there the C plugin's own sensitivity plus 6 dB counts if it is larger.
@@ -39,10 +45,26 @@ const cases = [
 ];
 
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`../../build/engine/${name}.wasm`, import.meta.url)));
-const [engine, relay, tone] = ["engine-wasm", "relay", "tone"].map(module);
+const [engine, relay, tone, drum] = ["engine-wasm", "relay", "tone", "drum-machine"].map(module);
+
+const automate = (ramps = {}) => Object.fromEntries(Object.entries(ramps).map(([path, [from, to]]) => [path, { curves: [[[0, from, 1], [SECONDS, to, 0]]] }]));
+
+/** The drum machine alone on a track at unity gain. */
+function drumSong(notes, { params, preset, ramps }) {
+  const tracks = [{ id: "drums", instrument: 0, channel: 0, notes: notes.map(([at, key, velocity]) => [at, 0.05, key, velocity, 0xffff, 0, []]) }];
+  const plan = { tempo: [[0, null, 60, 60, 0]], length: SECONDS, master: 1, plugins: [{ automation: automate(ramps) }], channels: [{ id: "drums", source: 0 }, { id: "master" }], edges: [{ id: "a", from: 0, to: 1 }], tracks };
+  return { plan, plugins: [{ module: drum, memory: "shared", params, preset }] };
+}
 
 /** The C limiter counts the delay of its true peak detector, 8 samples, as lookahead; the engine adds it, as spec §65.5 says. */
 const ported = (effect, options, latency, rate) => (effect === "master-limiter" ? { ...options, params: { ...options.params, lookahead: (latency - 8) / rate } } : options);
+
+const drumCases = [
+  ...["studio", "pop", "rock", "edm", "lofi"].map((preset) => ["beat", { preset }]),
+  ["beat", { params: { kit: 2, tone: 1, punch: 0, room: 1, humanize: 1, output_gain: 1 } }],
+  ["roll", {}],
+  ["beat", { ramps: { tone: [0, 1], punch: [1, 0], room: [0, 1], humanize: [0, 1], output_gain: [0.1, 0.9] } }],
+];
 
 /** Chords, a run and a pause, different on both sides. One beat is one second. */
 function song(effect, options) {
@@ -52,7 +74,7 @@ function song(effect, options) {
     ...[36, 48, 55, 64].map((p) => [3.2, 0.8, p + shift, 0.4, 0xffff, 0, []]),
     ...Array.from({ length: 16 }, (_, k) => [6.5 + k * 0.05, 0.03, 60 + ((k * 5 + shift) % 30), 0.9, 0xffff, 0, []]),
   ];
-  const automation = Object.fromEntries(Object.entries(ramps).map(([path, [from, to]]) => [path, { curves: [[[0, from, 1], [SECONDS, to, 0]]] }]));
+  const automation = automate(ramps);
   const plan = {
     tempo: [[0, null, 60, 60, 0]], length: SECONDS, master: 3, plugins: [{}, {}, {}],
     channels: [{ id: "left", source: 0, balance: -0.7 }, { id: "right", source: 1, balance: 0.7 }, { id: "key", source: 2 }, { id: "master", inserts: effect ? [3] : [] }],
@@ -75,9 +97,9 @@ function song(effect, options) {
   return { plan, plugins };
 }
 
-async function render(rate, effect, options) {
+const render = (rate, effect, options) => renderSong(rate, song(effect, options));
+async function renderSong(rate, { plan, plugins }) {
   const e = await createEngine({ engine, relay, sampleRate: rate, workers: 1 });
-  const { plan, plugins } = song(effect, options);
   const s = await e.load(plan, plugins), frames = Math.ceil(s.length / FRAMES) * FRAMES;
   const out = [new Float32Array(frames), new Float32Array(frames)];
   let at = 0;
@@ -87,10 +109,10 @@ async function render(rate, effect, options) {
   return { out, faults };
 }
 
-/** The same input and parameter points through the C plugin. A `jitter` other than 0 moves everything by one
+/** The same input, notes and parameter points through the C plugin. A `jitter` other than 0 moves everything by one
  *  unit in the last place, in directions that depend on it. */
-function reference(rate, effect, { preset, params = {}, ramps = {} }, input, key, jitter = 0) {
-  const h = new PluginHarness(root, `plugins/effects/${effect}/plugin.wasm`, { sampleRate: rate });
+function reference(rate, plugin, { preset, params = {}, ramps = {}, notes = [] }, input, key, jitter = 0) {
+  const h = new PluginHarness(root, `plugins/${plugin}/plugin.wasm`, { sampleRate: rate });
   let seed = jitter;
   const flip = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed >>> 31 ? 1 : -1; };
   const ulp = (x) => (jitter ? Math.min(1, x * (1 + flip() * 2 ** -23)) : x);
@@ -110,7 +132,8 @@ function reference(rate, effect, { preset, params = {}, ramps = {} }, input, key
     }
     const inputs = [block(input, at)];
     if (h.inBuses.length > 1) inputs.push(key ? block(key, at) : [silence, silence]);
-    const [o] = h.process(FRAMES, { inputs, params: points });
+    const events = notes.map(([s, pitch, velocity], i) => ({ kind: 1, noteId: i + 1, pitch, velocity, offset: Math.round(s * rate) - at })).filter((e) => e.offset >= 0 && e.offset < FRAMES);
+    const [o] = h.process(FRAMES, { inputs, params: points, events });
     o.forEach((c, i) => out[i].set(c, at));
   }
   h.close();
@@ -131,6 +154,14 @@ function difference(a, b) {
     error += d * d; power += b[c][i] ** 2; peak = Math.max(peak, Math.abs(d));
   }
   return { rms: Math.max(-240, db(Math.sqrt(error / power))), peak: db(peak) };
+}
+
+function report(name, options, rate, made, c, own) {
+  const { rms, peak } = made ? difference(made.out, c) : own;
+  const ok = !made || (rms <= Math.max(LIMIT.rms, own.rms + 6) && peak <= Math.max(LIMIT.peak, own.peak + 6) && !made.faults);
+  if (!ok) failed++;
+  const what = options.preset ?? (options.ramps ? "moving" : options.params ? "set" : "default");
+  console.log(`${sensitivity ? "    " : ok ? "PASS" : "FAIL"} ${name} ${what}, ${rate} Hz (${rms.toFixed(1)} dB, peak ${peak.toFixed(1)} dB)`);
 }
 
 if (!existsSync(`${root}build/wasm/plugins/effects/reverb/plugin.wasm`)) throw new Error("no C plugins: cmake --build build/wasm");
@@ -155,14 +186,16 @@ for (const rate of RATES) {
   };
   for (const [effect, options] of cases) {
     const main = await input(options.drive ?? 0, false), key = options.sidechain ? await input(0, true) : null;
-    const c = reference(rate, effect, options, main, key);
-    const own = sensitivity || options.ramps ? ownSensitivity(c, rate, effect, options, main, key) : { rms: -Infinity, peak: -Infinity };
+    const plugin = `effects/${effect}`, c = reference(rate, plugin, options, main, key);
+    const own = sensitivity || options.ramps ? ownSensitivity(c, rate, plugin, options, main, key) : { rms: -Infinity, peak: -Infinity };
     const made = sensitivity ? null : await render(rate, effect, ported(effect, options, c.latency, rate));
-    const { rms, peak } = made ? difference(made.out, c) : own;
-    const ok = !made || (rms <= Math.max(LIMIT.rms, own.rms + 6) && peak <= Math.max(LIMIT.peak, own.peak + 6) && !made.faults);
-    if (!ok) failed++;
-    const what = options.preset ?? (options.ramps ? "moving" : options.params ? "set" : "default");
-    console.log(`${sensitivity ? "    " : ok ? "PASS" : "FAIL"} ${effect} ${what}, ${rate} Hz (${rms.toFixed(1)} dB, peak ${peak.toFixed(1)} dB)`);
+    report(effect, options, rate, made, c, own);
+  }
+  for (const [name, settings] of drumCases) {
+    const options = { ...settings, notes: drums[name] }, silence = [0, 1].map(() => new Float32Array(Math.ceil((SECONDS * rate) / FRAMES) * FRAMES));
+    const c = reference(rate, "dsp/drum-machine", options, silence);
+    const own = sensitivity || options.ramps ? ownSensitivity(c, rate, "dsp/drum-machine", options, silence, null) : { rms: -Infinity, peak: -Infinity };
+    report(`drum-machine ${name}`, options, rate, sensitivity ? null : await renderSong(rate, drumSong(drums[name], options)), c, own);
   }
 }
 process.exit(failed ? 1 : 0);

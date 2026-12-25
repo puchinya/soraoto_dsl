@@ -4,7 +4,7 @@ import { createEngine } from "./engine.mjs";
 
 const dir = new URL("../../build/engine/", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
-const [engine, relay, tone, echo] = ["engine-wasm", "relay", "tone", "echo"].map(module);
+const [engine, relay, tone, echo, drum] = ["engine-wasm", "relay", "tone", "echo", "drum-machine"].map(module);
 /** The fixture whose fault is chosen by the digits after its marker. 5 traps, 2 returns NaN. */
 const faulty = (code) => {
   const b = readFileSync(new URL("faults.wasm", dir)), at = b.indexOf("SORAOTO-FAULT:");
@@ -109,6 +109,16 @@ for (const workers of [2, 4]) {
   const r = await render(effects, { workers });
   check(`identical samples: built-in effects, ${workers} workers`, r.hash === first.hash, `${r.ms.toFixed(0)} ms`);
 }
+/** The five kits at once, each on its own track. */
+const kits = {
+  plan: { tempo: [[0, null, 150, 150, 0]], length: 12, master: 5, plugins: Array(5).fill({}), channels: [...Array.from({ length: 5 }, (_, i) => ({ id: `k${i}`, source: i, gain: -9 })), { id: "master" }], edges: Array.from({ length: 5 }, (_, i) => ({ id: `e${i}`, from: i, to: 5 })),
+    tracks: Array.from({ length: 5 }, (_, i) => ({ id: `k${i}`, instrument: i, channel: i, notes: Array.from({ length: 48 }, (_, k) => [k * 0.25, 0.1, 35 + ((k * 7 + i * 3) % 25), 0.7, 0xffff, 0, []]) })) },
+  sources: ["studio", "pop", "rock", "edm", "lofi"].map((preset) => ({ module: drum, preset })),
+};
+const beat = await render(kits);
+check("five drum machines render", beat.peak > 0.05 && beat.finite && beat.steady && !beat.status.faults, `peak ${beat.peak.toFixed(3)}, ${beat.ms.toFixed(0)} ms`);
+for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]]) check(`identical samples: drum machines, ${name}`, (await render(kits, options)).hash === beat.hash);
+
 const wrong = async (source) => { const s = song(); s.sources[1] = source; return render(s).then(() => null, (e) => e.message); };
 check("an unknown built-in effect is refused", /no effect builtin:soraoto\/flanger/.test(await wrong(fx("flanger"))));
 check("a built-in effect cannot be isolated", /cannot be isolated/.test(await wrong(fx("gain", {}, { memory: "isolated" }))));
