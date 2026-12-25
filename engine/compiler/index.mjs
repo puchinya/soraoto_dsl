@@ -64,8 +64,8 @@ function coreScan(text){
     if(text.startsWith('fragment',i)&&!/[A-Za-z0-9_]/.test(text[i+8]||'')){const hm=text.slice(i).match(/^fragment\s*\{/);if(hm){const open=i+hm[0].lastIndexOf('{'),end=matching(text,open,'{','}');let j=end+1;while(j<text.length&&/\s/.test(text[j]))j++;const rm=text.slice(j).match(/^\*\s*(\d+)/);out.push({kind:'fragment',body:text.slice(open+1,end),count:rm?+rm[1]:1});i=rm?j+rm[0].length:end+1;continue;}}
     if(text.startsWith('control',i)&&(i===0||/[\s,]/.test(text[i-1]))){const hm=text.slice(i).match(CONTROL);if(hm){out.push({kind:'control',path:hm[1],value:hm[2]});i+=hm[0].length;continue;}}
     if(text[i]==='('){const end=matching(text,i,'(',')');if(end>i){let j=end+1;while(j<text.length&&/\s/.test(text[j]))j++;const rm=text.slice(j).match(/^\*\s*(\d+)/);if(rm){out.push({kind:'repeat',body:text.slice(i+1,end),count:+rm[1]});i=j+rm[0].length;continue;}}}
-    if(text[i]==='['){const end=matching(text,i,'[',']');out.push(text.slice(i,end+1));i=end+1;continue;}
-    let j=i;while(j<text.length&&!/[\s,{}]/.test(text[j]))j++;let token=text.slice(i,j);i=j;ws();if(i<text.length&&text[i]==='{'){const end=matching(text,i,'{','}');out.push({kind:'event',token,attrs:propsOf(text.slice(i+1,end))});i=end+1;}else out.push(token);
+    // A chord is one token, together with a duration and a velocity in front of it.
+    let j=i;while(j<text.length&&!/[\s,{}]/.test(text[j])){const end=text[j]==='['?matching(text,j,'[',']'):-1;j=end>j?end+1:j+1;}let token=text.slice(i,j);i=j;ws();if(i<text.length&&text[i]==='{'){const end=matching(text,i,'{','}');out.push({kind:'event',token,attrs:propsOf(text.slice(i+1,end))});i=end+1;}else out.push(token);
   }
   return out;
 }

@@ -65,4 +65,7 @@ check(legacy.diagnostics.some(d=>d.kind==='error'&&/import dsp is not supported/
 check(!legacy.imports.some(i=>i.kind==='plugin'),'legacy dsp must not normalize into plugin');
 const badConst=SoraotoCompiler.compile(`const X = c4 project { track T { notes { @4: c4, } } }`);
 check(badConst.diagnostics.some(d=>d.kind==='error'&&/const is removed/.test(d.message)),'const must error in v0.5');
+const prefixed=SoraotoCompiler.compile(`project { track T { notes { @4: [c4 +4 +7] !f[c4 +4 +7] @8!p[c4 e4] @8!0.3[c4 e4]{ gate: 0.5 } _ , } } }`);
+check(!prefixed.diagnostics.some(d=>d.kind!=='info'),'a chord takes a duration, a velocity and attributes');
+check(prefixed.events.filter(e=>e.time===1&&e.pitches.length===3).length===1&&prefixed.events[1].velocity>prefixed.events[0].velocity,'velocity in front of a chord');
 console.log('PASS language',{events:ir.events.length,lyrics:ir.lyrics.length,patterns:ir.patterns.map(p=>[p.name,p.resultType])});

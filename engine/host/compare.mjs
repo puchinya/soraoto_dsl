@@ -83,6 +83,8 @@ const drumCases = [
   ["beat", { ramps: { tone: [0, 1], punch: [1, 0], room: [0, 1], humanize: [0, 1], output_gain: [0.1, 0.9] } }],
 ];
 
+const cPresets = JSON.parse(readFileSync(new URL("../../wasm/plugins/dsp/super-synth/presets.json", import.meta.url)));
+const cGain = (preset) => cPresets[preset]?.master_gain ?? 0.12;
 const legato = ["acid_bass", "mono_lead", "sax_warm", "synth_bass", "vintage_lead"];
 const synthDescriptor = JSON.parse(readFileSync(new URL("../../wasm/plugins/dsp/super-synth/rust/descriptor.json", import.meta.url)));
 const synthPresets = Object.keys(JSON.parse(readFileSync(new URL("../../wasm/plugins/dsp/super-synth/rust/presets.json", import.meta.url))));
@@ -259,6 +261,8 @@ for (const rate of RATES) {
     report(effect, options, rate, made, c, own);
   }
   const instrument = async (plugin, module, name, options) => {
+    // The presets of the engine are equally loud and those of C are not, so both get the gain of C.
+    if (plugin === "super-synth" && !options.ramps?.master_gain) options = { ...options, params: { master_gain: cGain(options.preset), ...options.params } };
     const silence = [0, 1].map(() => new Float32Array(Math.ceil(((options.seconds ?? SECONDS) * rate) / FRAMES) * FRAMES));
     const c = reference(rate, `dsp/${plugin}`, options, silence);
     const made = sensitivity ? null : await renderSong(rate, solo(module, options), options.mode), off = made && difference(made.out, c);

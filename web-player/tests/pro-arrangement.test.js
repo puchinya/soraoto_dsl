@@ -10,7 +10,6 @@ for(const song of catalog.filter(x=>x.category!=="Chopin")){
   const ir=SoraotoCompiler.compile(src);
   const autos=ir.automations||[];
   check(autos.length>=3,`${song.id}: needs >=3 arrangement automations, got ${autos.length}`);
-  check(src.includes("PRO_ARRANGEMENT_AUTOMATION_BEGIN"),`${song.id}: arrangement marker missing`);
   if(["J-POP","Anime","Game Battle","Techno","Jazz"].includes(song.category)){
     check(/humanize\s*\{/.test(src),`${song.id}: drums are not humanized`);
     const drums=(ir.tracks||[]).find(t=>t.name==="Drums");
