@@ -205,7 +205,7 @@ interface Item extends Part { lanes: Set<string>; unit: Unit | null; blocks: [at
 interface Made { song: number; slots: number; reuse: number; items: Item[]; fresh: Item[]; units: Unit[]; count: number }
 interface Engine {
   modules: Setup["modules"]; builtins: Map<string, Builtin>; pools: { song: Pool; plugin: Pool };
-  sampleRate: number; workers: number; workerUrl?: string | URL;
+  sampleRate: number; workers: number; workerUrl?: string | URL; sinkUrl?: string | URL;
 }
 
 /** Memory of one isolated plugin. Nothing is returned, as in the engine's memory. */
@@ -463,7 +463,7 @@ class Song {
   /** Creates the output of the song in an AudioContext that has the sample rate of the engine. */
   async connect(context: BaseAudioContext) {
     if (context.sampleRate !== this.#engine.sampleRate) throw new RangeError(`the engine runs at ${this.#engine.sampleRate} Hz, the output at ${context.sampleRate} Hz`);
-    await context.audioWorklet.addModule(new URL("./sink.ts", import.meta.url));
+    await context.audioWorklet.addModule(this.#engine.sinkUrl ?? new URL("./sink.ts", import.meta.url));
     this.#context = context;
     return this.#node = new AudioWorkletNode(context, "soraoto-sink", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module: this.#engine.modules.engine, memory: this.#memory, stack: this.#audioStack, engine: this.#h } });
   }
@@ -600,8 +600,9 @@ class Song {
 /** Threads that leave room for the page and the audio output. */
 const threads = () => Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 3) - 2));
 
-/** `engine` and `relay` are modules or their bytes. A song uses at most one of the `workers` per plugin. */
-export async function createEngine({ engine, relay, sampleRate = 48000, workers = threads(), workerUrl }: { engine: WebAssembly.Module | BufferSource; relay: WebAssembly.Module | BufferSource; sampleRate?: number; workers?: number; workerUrl?: string | URL }) {
+/** `engine` and `relay` are modules or their bytes. A song uses at most one of the `workers` per plugin.
+ *  A bundler moves files, so it tells where `worker.ts` and `sink.ts` are. */
+export async function createEngine({ engine, relay, sampleRate = 48000, workers = threads(), workerUrl, sinkUrl }: { engine: WebAssembly.Module | BufferSource; relay: WebAssembly.Module | BufferSource; sampleRate?: number; workers?: number; workerUrl?: string | URL; sinkUrl?: string | URL }) {
   const modules = { engine: await compile(engine), relay: await compile(relay) };
   // 512 MiB for a song and 256 MiB for an isolated plugin. The largest of the published songs uses 42 MiB.
   const pools = { song: new Pool(128, 8192), plugin: new Pool(1, 4096) }, builtins = builtinsOf(modules.engine, pools.song);
@@ -610,6 +611,6 @@ export async function createEngine({ engine, relay, sampleRate = 48000, workers 
     builtins: new Map([...builtins].map(([name, { descriptor }]) => [name, descriptor])),
     /** `plugins[i]` belongs to `plan.plugins[i]`: { module, memory: "shared" | "isolated", preset, params, id }.
      *  `module` is a module, its bytes, or the identifier of an effect in the engine. `Song.update` uses `id`. */
-    load: (plan: Plan, plugins: Source[], { mode = "offline" }: { mode?: Mode } = {}) => Song.load({ modules, builtins, pools, sampleRate, workers, workerUrl }, plan, plugins, mode),
+    load: (plan: Plan, plugins: Source[], { mode = "offline" }: { mode?: Mode } = {}) => Song.load({ modules, builtins, pools, sampleRate, workers, workerUrl, sinkUrl }, plan, plugins, mode),
   };
 }
