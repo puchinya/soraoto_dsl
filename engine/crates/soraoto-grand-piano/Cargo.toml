@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+# Data that can be replaced while running, for `tools/piano-fit`. Needs std.
+tune = []
+
 [dependencies]
 soraoto-dsp = { path = "../soraoto-dsp" }
 

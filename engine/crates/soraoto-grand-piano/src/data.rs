@@ -3,6 +3,51 @@ use soraoto_dsp::math64::{exp, ln};
 
 include!(concat!(env!("OUT_DIR"), "/data.rs"));
 
+/// The data in use.
+#[cfg(not(feature = "tune"))]
+#[inline(always)]
+pub fn data() -> &'static Data {
+    &DATA
+}
+#[cfg(feature = "tune")]
+pub use tune::{data, tuned};
+#[cfg(feature = "tune")]
+mod tune {
+    use super::{Data, DATA};
+    use std::{cell::Cell, slice};
+
+    impl Data {
+        const LEN: usize = size_of::<Self>() / 8;
+        /// All numbers, in the order of `FIELDS`.
+        pub fn values(&self) -> &[f64] {
+            // SAFETY: `Data` is `repr(C)` and holds only f64 and arrays of them.
+            unsafe { slice::from_raw_parts((self as *const Self).cast(), Self::LEN) }
+        }
+        pub fn values_mut(&mut self) -> &mut [f64] {
+            // SAFETY: as above.
+            unsafe { slice::from_raw_parts_mut((self as *mut Self).cast(), Self::LEN) }
+        }
+    }
+    thread_local!(static CURRENT: Cell<*const Data> = const { Cell::new(&DATA) });
+
+    #[inline(always)]
+    pub fn data() -> &'static Data {
+        // SAFETY: points to `DATA` or to the argument of the `tuned` call this thread is in; the crate keeps no reference.
+        unsafe { &*CURRENT.get() }
+    }
+    /// Every piano that `f` builds or plays on this thread has `data`.
+    pub fn tuned<R>(data: &Data, f: impl FnOnce() -> R) -> R {
+        struct Restore(*const Data);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                CURRENT.set(self.0);
+            }
+        }
+        let _restore = Restore(CURRENT.replace(data));
+        f()
+    }
+}
+
 pub const KEYS: usize = 88;
 /// MIDI key of the lowest string.
 pub const LOWEST: usize = 21;
@@ -46,11 +91,11 @@ pub fn key_of(pitch: f32) -> usize {
 }
 /// The top keys have no damper.
 pub fn has_damper(key: usize) -> bool {
-    key + LOWEST <= STRING_DAMPER_LAST_KEY as usize
+    key + LOWEST <= data().string_damper_last_key as usize
 }
 /// A piano's bass is tuned a little flat and its treble a little sharp, so that its stiff strings agree. In semitones.
 pub fn stretch(key: usize) -> f64 {
-    table(&STRING_STRETCH_KEY, &STRING_STRETCH_CENTS, (key + LOWEST) as f64) / 100.0
+    table(&data().string_stretch_key, &data().string_stretch_cents, (key + LOWEST) as f64) / 100.0
 }
 pub fn hz(semitones_from_a4: f64) -> f64 {
     440.0 * exp(semitones_from_a4 * core::f64::consts::LN_2 / 12.0)

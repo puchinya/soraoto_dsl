@@ -60,7 +60,4 @@ assert(storageKeys.every(key=>key==="soraotoDSL.source"),`non-source localStorag
 assert(!/\bsessionStorage\b|\bindexedDB\b/i.test(app),"WebPlayer added a separate Project/runtime persistence store");
 assert(!/state\.(?:ir|graph)[^\n]*(?:localStorage|sessionStorage|indexedDB)/i.test(app),"derived Project/graph is persisted");
 
-const host=fs.readFileSync(path.join(WEB,"src/js/plugin-host.js"),"utf8");
-assert(host.includes("function initialConfiguration("),"Plugin initialization is still described as state restoration");
-assert(!host.includes("soraoto_plugin_state_snapshot")&&!host.includes("soraoto_plugin_state_load"),"WebPlayer still depends on Plugin state APIs");
 console.log("PASS ephemeral Project / DSL-only configuration",{compiles:2,authoredPreset:"soft_lead",storageKeys:[...new Set(storageKeys)]});

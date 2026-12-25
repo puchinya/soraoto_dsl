@@ -9,15 +9,16 @@
 | `crates/soraoto-plugin-build` | ビルドスクリプトの補助。`descriptor.json`と`presets.json`からCBORとRustの表を作る |
 | `crates/soraoto-dsp` | SIMDの数学関数、遅延線、雑音、無音の判定 |
 | `crates/soraoto-physical` | 楽器の物理モデル(撥弦、エレピ、擦弦、フルート、リード、ブラス、声)。SuperSynthが使う |
-| `crates/soraoto-grand-piano` | コンサートグランド。88鍵の弦、響板、ハンマー。SuperSynthが使う |
+| `crates/soraoto-grand-piano` | コンサートグランド。88鍵の弦、響板、ハンマー。SuperSynthが使う。物理データは`grand-piano.json`、録音との比較は`recordings/`、録音を測ったデータと道具は`salamander/` |
 | `crates/effects/` | エンジンに内蔵する標準エフェクト。1個1crate |
 | `crates/soraoto-engine-core` | エンジン本体。グラフ、スケジューラ、ミックス、音符、オートメーション、トランスポート。環境に依存する処理は`Platform` traitの先に分ける |
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |
 | `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
 | `compiler/` | DSLコンパイラ(`index.mjs`)、エンジンが受け取る`plan`の作成(`plan.mjs`)、MIDIへの変換(`midi.mjs`)。ブラウザの機能は使わず、エンジン本体からも参照しない |
 | `host/` | ブラウザとNode用のJS。モジュールの読み込み、プラグインの作成、Workerの起動、AudioWorkletへの出力(`sink.mjs`) |
-| `../wasm/plugins/dsp/drum-machine/rust/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
-| `../wasm/plugins/dsp/super-synth/rust/` | 同梱音源。`build/engine/super-synth.wasm`になる。`super-synth-reference.wasm`はC版との比較専用 |
+| `tools/piano-fit/` | コンサートグランドの物理データを録音に合わせる道具。使い方は[README](tools/piano-fit/README.md) |
+| `../wasm/plugins/dsp/drum-machine/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
+| `../wasm/plugins/dsp/super-synth/` | 同梱音源。`build/engine/super-synth.wasm`になる |
 | `examples/tone`、`examples/echo` | 最小の音源とエフェクト |
 | `examples/faults` | 指定したABIの規則を1つ破る、検査スクリプトの試験用プラグイン |
 | `gate/` | [段階0の検証](gate/README.md) |
@@ -33,14 +34,10 @@ build/abi-venv/bin/pip install wasmtime
 ```
 
 ```bash
-cmake --build build/wasm
-```
-
-```bash
 PYTHON=$PWD/build/abi-venv/bin/python node engine/test.mjs
 ```
 
-C版プラグインのビルド(2つ目)は、標準エフェクトを移植元と比べる試験に使う。比較だけなら`node engine/host/compare.mjs`で行える。
+`host/sounds.test.mjs`は、全プリセットの音が`host/sounds.json`の記録と一致するかを調べる。意図して音を変えたときは、聴いて確かめてから`node engine/host/sounds.test.mjs --update`で記録し直す。
 
 `node engine/build.mjs`は、モジュールを`build/engine/`へビルドするだけである。
 

@@ -77,16 +77,16 @@ impl Voicing {
         for key in 0..KEYS {
             let (a, b, t) = rows(key, 30);
             for c in 0..COLUMNS {
-                self.port[key][c] = db(PARTIAL_PORT_DB[a][c] * (1.0 - t) + PARTIAL_PORT_DB[b][c] * t) as f32;
+                self.port[key][c] = db(data().partial_port_db[a][c] * (1.0 - t) + data().partial_port_db[b][c] * t) as f32;
                 // A power, not an amplitude.
-                self.loss[key][c] = db(2.0 * (PARTIAL_LOSS_DB[a][c] * (1.0 - t) + PARTIAL_LOSS_DB[b][c] * t)) as f32;
+                self.loss[key][c] = db(2.0 * (data().partial_loss_db[a][c] * (1.0 - t) + data().partial_loss_db[b][c] * t)) as f32;
             }
             for c in 0..4 * SIDE_GROUPS {
-                let (x, y) = (SIDE_PORT[a][c], SIDE_PORT[b][c]);
+                let (x, y) = (data().side_port[a][c], data().side_port[b][c]);
                 let size = soraoto_dsp::math64::exp(ln(x.abs()) * (1.0 - t) + ln(y.abs()) * t);
                 self.side_port[key][c] = if (if t < 0.5 { x } else { y }) < 0.0 { -size } else { size } as f32;
             }
-            self.side_loss[key] = db(2.0 * between(&SIDE_LOSS_DB, key)) as f32;
+            self.side_loss[key] = db(2.0 * between(&data().side_loss_db, key)) as f32;
         }
     }
 
@@ -136,7 +136,7 @@ impl Law {
         if self.damper <= 0.0 {
             return p.loss;
         }
-        let t = p.n * splat(STRING_DAMPER_POSITION as f32);
+        let t = p.n * splat(data().string_damper_position as f32);
         let t = t - (t + splat(0.5)).floor();
         let a = sin4(t * splat(core::f32::consts::PI));
         let u = p.n * splat(self.felt);

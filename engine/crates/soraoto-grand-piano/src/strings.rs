@@ -100,12 +100,12 @@ impl Key {
         self.lift_k
     }
     fn stiffness(&self, key: usize) -> f64 {
-        let (b, midi) = (&STRING_INHARMONICITY_LAW, (key + LOWEST) as f64);
+        let (b, midi) = (&data().string_inharmonicity_law, (key + LOWEST) as f64);
         (exp(b[0] * midi + b[1]) + exp(b[2] * midi + b[3])) * self.inharmonicity / NOMINAL_STIFFNESS
     }
     /// The measured deviation from that law grows from 0 to this around partial 14.
     fn bend(&self, key: usize) -> f64 {
-        5.776_226_5e-4 * (self.inharmonicity / NOMINAL_STIFFNESS).min(1.0) * between(&PARTIAL_BEND_CENTS, key)
+        5.776_226_5e-4 * (self.inharmonicity / NOMINAL_STIFFNESS).min(1.0) * between(&data().partial_bend_cents, key)
     }
     fn hz(&self, detune: f64) -> f64 {
         hz(self.pitch + stretch(key_of(self.pitch as f32)) + self.tune + self.unison * detune / 100.0 - 69.0)
@@ -167,8 +167,8 @@ impl GrandPiano {
             let x = i as f64 / 87.0;
             let (low, high) = (1.0 - (2.0 * x).clamp(0.0, 1.0), (2.0 * x - 1.0).clamp(0.0, 1.0));
             let zones = [low as f32, 1.0 - low as f32 - high as f32, high as f32];
-            let length = table_log(&STRING_LENGTH_KEY, &STRING_LENGTH_M, midi);
-            let tension = table_log(&STRING_TENSION_KEY, &STRING_TENSION_N, midi);
+            let length = table_log(&data().string_length_key, &data().string_length_m, midi);
+            let tension = table_log(&data().string_tension_key, &data().string_tension_n, midi);
             let strings = if i + LOWEST < 36 { 1 } else if i + LOWEST < 48 { 2 } else { 3 };
             let mut key = Key {
                 first: next,
@@ -193,15 +193,15 @@ impl GrandPiano {
                 lift_m: 0.0,
                 slope: 0.0,
                 idle: 0.0,
-                damper_rate: if has_damper(i) { 6.907755 / table_log(&STRING_DAMPER_KEY, &STRING_DAMPER_T60_S, midi) } else { 0.0 },
-                felt: table_log(&STRING_DAMPER_KEY, &STRING_DAMPER_FELT_M, midi) / length,
+                damper_rate: if has_damper(i) { 6.907755 / table_log(&data().string_damper_key, &data().string_damper_t60_s, midi) } else { 0.0 },
+                felt: table_log(&data().string_damper_key, &data().string_damper_felt_m, midi) / length,
                 // The shortest strings have their own share of it.
-                loss_square: STRING_LOSS_LAW[1] * table_log(&STRING_LOSS_KEY, &STRING_LOSS_SCALE, midi),
+                loss_square: data().string_loss_law[1] * table_log(&data().string_loss_key, &data().string_loss_scale, midi),
             };
             key.stiffness = key.stiffness(i);
             for l in 0..=strings {
                 let side = l == strings;
-                let detune = if side { between(&SIDE_CENTS, i) } else if strings < 2 { 0.0 } else { STRING_UNISON_CENTS[unison_row(i)][l] };
+                let detune = if side { between(&data().side_cents, i) } else if strings < 2 { 0.0 } else { data().string_unison_cents[unison_row(i)][l] };
                 let f1 = key.hz(detune);
                 let c = 2.0 * length * f1;
                 let density = tension * (1.0 + key.stiffness) / (c * c);
@@ -235,15 +235,15 @@ impl GrandPiano {
         let quiet = 1.0 - self.settings.sympathetic;
         // A string that is not played resonates as long as the setting lets it.
         let muted = if key.struck { 0.0 } else { (2.0 / rate * 20.0 * quiet * quiet) as f32 };
-        let damper = if key.undamped { 0.0 } else { STRING_DAMPER_SHARE[key.ease] * key.damper_rate };
+        let damper = if key.undamped { 0.0 } else { data().string_damper_share[key.ease] * key.damper_rate };
         Law {
             first: (PI * hz / rate) as f32,
             stiffness: stiffness as f32,
             inverse: (1.0 / (1.0 + stiffness)) as f32,
-            loss: [(2.0 * STRING_LOSS_LAW[0] * more / rate) as f32 + muted, (2.0 * key.loss_square * 4.0 * rate * rate * more / rate) as f32],
+            loss: [(2.0 * data().string_loss_law[0] * more / rate) as f32 + muted, (2.0 * key.loss_square * 4.0 * rate * rate * more / rate) as f32],
             damper: (2.0 * damper / rate) as f32,
             // No partial escapes the felt entirely.
-            least: (2.0 * STRING_DAMPER_LEAST[key.ease] / rate) as f32,
+            least: (2.0 * data().string_damper_least[key.ease] / rate) as f32,
             felt: key.felt as f32,
             bend: key.bend(i) as f32,
             key: i,
@@ -469,12 +469,12 @@ impl GrandPiano {
                     }
                     let felt = if damper > 0.0 {
                         let width = PI * x * other.felt;
-                        STRING_DAMPER_LEAST[0] + damper * (1.0 - sin_cos_any(2.0 * PI * x * STRING_DAMPER_POSITION).1 * sin_cos_any(width).0 / width)
+                        data().string_damper_least[0] + damper * (1.0 - sin_cos_any(2.0 * PI * x * data().string_damper_position).1 * sin_cos_any(width).0 / width)
                     } else {
                         0.0
                     };
                     let (port, loss) = (voice.0.to_array()[(q - 1) % 4] as f64, voice.1.to_array()[(q - 1) % 4] as f64);
-                    let u = loss * (STRING_LOSS_LAW[0] + other.loss_square * wq * wq) + felt;
+                    let u = loss * (data().string_loss_law[0] + other.loss_square * wq * wq) + felt;
                     let r = 2.0 / (x * PI) * port;
                     let pole = Complex(wq * wq - w * w + decay * (decay - 2.0 * u), 2.0 * (u - decay) * w);
                     sum = sum.add(Complex(2.0 * u - decay, w).div(pole).times(r * r * wq * wq * modal));
@@ -490,12 +490,12 @@ impl GrandPiano {
         let mut y = [[Complex::ZERO; 3]; 3];
         for j in 0..BOARD {
             let wj = 2.0 * PI * self.board_hz(j);
-            let width = wj / BOARD_Q[j];
+            let width = wj / data().board_q[j];
             let pole = Complex(wj * wj - w * w + decay * (decay - width), w * (width - 2.0 * decay));
             let mode = Complex(-decay, w).div(pole);
             for a in 0..3 {
                 for b in 0..3 {
-                    y[a][b] = y[a][b].add(mode.times(BOARD_ZONE_STRENGTH[j][a] as f32 as f64 * BOARD_ZONE_STRENGTH[j][b] as f32 as f64));
+                    y[a][b] = y[a][b].add(mode.times(data().board_zone_strength[j][a] as f32 as f64 * data().board_zone_strength[j][b] as f32 as f64));
                 }
             }
         }
@@ -520,7 +520,7 @@ impl GrandPiano {
         let Complex(re, im) = (0..3).fold(Complex::ZERO, |s, a| s.add(m[a][3].div(m[a][a]).times(key.zones[a] as f64)));
         let (port, loss) = self.voicing.at(0, i);
         let (port, loss) = (port.to_array()[0] as f64, loss.to_array()[0] as f64);
-        let u = loss * (STRING_LOSS_LAW[0] + key.loss_square * w * w);
+        let u = loss * (data().string_loss_law[0] + key.loss_square * w * w);
         let k = key.lift_k as f64 * self.rate * port * port;
         let tune = 6.0 / core::f64::consts::LN_2 * ln(1.0 + (2.0 * k * (w * im + (decay - 2.0 * u) * re) + decay * (2.0 * u - decay)) / (w * w));
         let state = &mut self.keys[i];
@@ -633,7 +633,7 @@ impl GrandPiano {
             return;
         }
         let t = self.clock.wrapping_sub(key.since) as f64 / self.rate;
-        let ease = if t > 4.0 { 0 } else { STRING_DAMPER_EASE_S.iter().filter(|x| t > **x).count() };
+        let ease = if t > 4.0 { 0 } else { data().string_damper_ease_s.iter().filter(|x| t > **x).count() };
         if t > 4.0 {
             key.since = 0;
         }

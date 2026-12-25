@@ -4,9 +4,5 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
-[features]
-# Keeps the inexact formants and the weak reed of the C version, to compare with it. Not for use.
-reference = []
-
 [dependencies]
 soraoto-dsp = { path = "../soraoto-dsp" }

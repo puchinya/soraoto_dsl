@@ -6,8 +6,7 @@
 - 状態: 所有者が承認し、実装済み。音が録音に十分似ているかの最終判定は未了([Issue #13](https://github.com/puchinya/soraoto_dsl/issues/13))
 - 仕様: [グランドピアノ仕様](../../../../specs/plugins/dsp/super-synth/grand-piano-spec.md)
 - 資料: [検証の出力](grand-piano-verification.txt)、[CPU報告](grand-piano-cpu-report.json)、[合わせたデータ](grand-piano-fit.txt)、[合わせた結果の報告](grand-piano-fit-report.txt)
-- 実装: `wasm/plugins/dsp/super-synth/src/grand_keybank.h`、データは`wasm/plugins/dsp/super-synth/grand-piano.json`。
-  新エンジンのRust版は`engine/crates/soraoto-grand-piano`
+- 実装: `engine/crates/soraoto-grand-piano`。データは同じフォルダの`grand-piano.json`
 
 ## 1. 方針
 
@@ -135,17 +134,11 @@ Bは、Rigaud、David、Daudet(JASA 133, 2013)の2本の漸近線による法則
 
 [Accurate-Salamander](https://www.ir.isas.jaxa.jp/~cyamauch/AccurateSalamander/index.ni.html)の作者は、MIDI 30(F#1)と48(C3)の録音が異常だと報告している。この2鍵の目標は、所有者の承認を得て、A1とA2の録音を3半音ずらして作った。そのため、この2鍵は元の録音から意図的に離れている。同プロジェクトのデータは使っていない。MIDI 108も録音の調律が外れているため、部分音の測定に使っていない。
 
+データを録音に合わせ直すには、[`piano-fit`](../../../../../engine/tools/piano-fit/README.md)を使う。
+
 ## 7. 検証
 
-リポジトリの最上位で実行する。
-
-```text
-clang -std=c11 -O3 -Wall -Wextra -Werror -ffp-contract=off wasm/plugins/dsp/super-synth/test/tools/keybank-fixture.c -lm -o <binary>
-<binary>                 # 一部だけなら: <binary> contact 48000
-node wasm/plugins/dsp/super-synth/test/tools/benchmark-keybank.cjs
-```
-
-製品のデータは`KEYBANK_PROFILE=docs/design/plugins/dsp/super-synth/grand-piano-fit.txt`を付けて検査する。倍精度の完全なモデルを、両方のコアのレートで動かす。
+今の試験は、crateの単体試験と`recordings/recordings.test.mjs`である([仕様](../../../../specs/plugins/dsp/super-synth/grand-piano-spec.md#検証))。次の表は、モデルを決めたときに、倍精度の完全なモデルと比べた結果である。
 
 | 検査 | 結果 |
 | :--- | :--- |

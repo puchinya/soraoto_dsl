@@ -3,7 +3,7 @@
 //! The strings belong to the keys, not to notes. The caller says which keys are free of their dampers
 //! ([`GrandPiano::hold`]) and strikes them ([`GrandPiano::strike`]). Equations and conventions are in the design document
 //! of SuperSynth's grand piano. Nothing here allocates or knows about plugins.
-#![cfg_attr(not(test), no_std)]
+#![cfg_attr(not(any(test, feature = "tune")), no_std)]
 mod board;
 mod data;
 mod hammer;
@@ -13,7 +13,9 @@ mod strings;
 
 use board::{BoardModes, Case, Lengthwise, LENGTHWISE};
 pub use data::{key_of, KEYS};
-use data::{BOARD_FREQUENCY_HZ, LONGITUDINAL_PAN, NOMINAL_STIFFNESS};
+use data::{data, NOMINAL_STIFFNESS};
+#[cfg(feature = "tune")]
+pub use data::{tuned, Data, DATA, FIELDS};
 use hammer::Contact;
 use output::{Room, Upsampler};
 use partials::{splat, Voicing};
@@ -21,7 +23,7 @@ use soraoto_dsp::{simd::F32x4, Zeroed};
 use strings::{Group, Key, Strand, FREE, TUNE_STEPS};
 
 /// Modes of the board.
-const BOARD: usize = BOARD_FREQUENCY_HZ.len();
+const BOARD: usize = 24;
 const STRANDS: usize = 222 + KEYS;
 /// Groups of four modes: every partial below 20 kHz of strings without stiffness.
 const GROUPS: usize = 6152;
@@ -307,7 +309,7 @@ impl GrandPiano {
             }
         }
         let (board, along, case) = (out.map(F32x4::sum), self.next_lengthwise(), self.case.next(blow));
-        let out: [f32; 2] = core::array::from_fn(|side| board[side] + along * LONGITUDINAL_PAN[side] as f32 + case[side]);
+        let out: [f32; 2] = core::array::from_fn(|side| board[side] + along * data().longitudinal_pan[side] as f32 + case[side]);
         // Not a number, or far too loud: start again from silence.
         if !out.iter().all(|x| x.abs() < 1e6) {
             self.silence();

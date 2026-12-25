@@ -15,25 +15,14 @@ pub struct Pluck {
     sympathetic: f32,
 }
 
-/// How long the string of a note is.
-#[derive(Copy, Clone, PartialEq)]
-pub enum Tuned {
-    /// Follows the pitch.
-    Exactly,
-    /// A whole number of samples, fixed when the note begins.
-    ToWholeSamples,
-}
-
 /// Where a string is in its delay line.
 #[derive(Copy, Clone)]
 pub struct Position {
     write: usize,
-    /// None: follows the pitch.
-    fixed: Option<usize>,
 }
 
 impl Position {
-    pub const START: Self = Self { write: 0, fixed: None };
+    pub const START: Self = Self { write: 0 };
 }
 
 /// Neighbours an interpolated read needs on each side.
@@ -63,7 +52,7 @@ impl Pluck {
     }
 
     /// Fills the line of a string with a new pluck.
-    pub fn pluck(&self, line: &mut [f32], hz: f32, velocity: f32, tuned: Tuned, noise: &mut Noise) -> Position {
+    pub fn pluck(&self, line: &mut [f32], hz: f32, velocity: f32, noise: &mut Noise) -> Position {
         let len = ((self.rate / hz.max(LOWEST) + 0.5) as usize).clamp(8, line.len() - 3 * MARGIN);
         let smooth = 0.06 + (1.0 - self.hardness) * 0.8;
         let size = line.len();
@@ -86,26 +75,21 @@ impl Pluck {
         for i in len..size {
             rest[i - len] = wave[if i < write { i % len } else { (i + write + len - size) % len }];
         }
-        Position { write, fixed: (tuned == Tuned::ToWholeSamples).then_some(len) }
+        Position { write }
     }
 
     #[inline(always)]
     pub fn next(&self, s: &mut State, line: &mut [f32], at: &mut Position, play: &Play) -> f32 {
         let size = line.len();
         let past = |delay: usize| line[if at.write >= delay { at.write - delay } else { at.write + size - delay }];
-        let (now, next) = match at.fixed {
-            Some(len) => (past(len), past(len - 1)),
-            None => {
-                // The bridge takes part of the following sample, which shortens the period by as much.
-                let period = (self.rate / play.hz + self.bridge).clamp(2.0 * MARGIN as f32, (size - MARGIN) as f32);
-                let whole = period as usize;
-                let t = period - whole as f32;
-                // Cubic through four samples, for the sample at the period and for the one after it.
-                let taps = [-t * (t - 1.0) * (t - 2.0) / 6.0, (t + 1.0) * (t - 1.0) * (t - 2.0) / 2.0, -(t + 1.0) * t * (t - 2.0) / 2.0, (t + 1.0) * t * (t - 1.0) / 6.0];
-                let read = |first: usize| (0..4).fold(0.0, |sum, k| sum + taps[k] * past(first + k));
-                (read(whole - 1), read(whole - 2))
-            }
-        };
+        // The bridge takes part of the following sample, which shortens the period by as much.
+        let period = (self.rate / play.hz + self.bridge).clamp(2.0 * MARGIN as f32, (size - MARGIN) as f32);
+        let whole = period as usize;
+        let t = period - whole as f32;
+        // Cubic through four samples, for the sample at the period and for the one after it.
+        let taps = [-t * (t - 1.0) * (t - 2.0) / 6.0, (t + 1.0) * (t - 1.0) * (t - 2.0) / 2.0, -(t + 1.0) * t * (t - 2.0) / 2.0, (t + 1.0) * t * (t - 1.0) / 6.0];
+        let read = |first: usize| (0..4).fold(0.0, |sum, k| sum + taps[k] * past(first + k));
+        let (now, next) = (read(whole - 1), read(whole - 2));
         let kept = now + (next - now) * self.bridge;
         line[at.write] = soften(kept * self.loss * 1.015);
         at.write = if at.write + 1 == size { 0 } else { at.write + 1 };
