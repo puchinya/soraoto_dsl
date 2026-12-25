@@ -2,7 +2,7 @@
 // the share of five frequency bands. node scripts/measure.mjs [--tracks] [--wav=folder] song.soraoto …
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { blocks, db, filter, loudness } from "../../engine/host/loudness.mjs";
+import { blocks, db, filter, loudness } from "../../engine/host/loudness.ts";
 import { RATE, engine, read, render } from "./songs.mjs";
 
 const BANDS = [["<120", 0, 120], ["-400", 120, 400], ["-2k", 400, 2000], ["-6k", 2000, 6000], [">6k", 6000, 20000]];

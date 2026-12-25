@@ -1,5 +1,5 @@
 // Gives app.js the engine: loads songs for playing and renders them to audio data.
-import { createEngine, descriptorOf, unsupported } from "../engine/host/engine.mjs";
+import { createEngine, descriptorOf, unsupported } from "../engine/host/engine.js";
 import { buildPlan } from "../engine/compiler/plan.mjs";
 import { chooseInstrument, presetFor } from "./instruments.mjs";
 

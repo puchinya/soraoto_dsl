@@ -1,22 +1,20 @@
 #!/usr/bin/env node
-'use strict';
-
-const crypto = require('node:crypto');
-const fs = require('node:fs');
-const path = require('node:path');
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const SFZ_NAME = 'SalamanderGrandPiano-V3+20200602.sfz';
 const PACKAGE_NAME = 'SalamanderGrandPiano-SFZ+FLAC-V3+20200602';
 const EXPECTED_ARCHIVE_SHA256 = 'b7760e168494cf095344e217b0af013fc449ad033abbbdf1c65211cf11dc038b';
 const PROVENANCE_NAMES = ['ATTRIBUTION.md', 'CALIBRATION_README.txt', 'LICENSE.txt', 'SHA256SUMS.txt'];
-const OUT = path.resolve(__dirname, '../reference/salamander-grand-piano-v3-file-hashes.json');
+const OUT = path.resolve(import.meta.dirname, '../reference/salamander-grand-piano-v3-file-hashes.json');
 
 function usage() {
-  return 'Usage: hash-salamander-reference.cjs --reference-dir <extracted-package-dir> --provenance-dir <tracked-provenance-dir> --archive <verified-archive.tar.gz>';
+  return 'Usage: hash-salamander-reference.ts --reference-dir <extracted-package-dir> --provenance-dir <tracked-provenance-dir> --archive <verified-archive.tar.gz>';
 }
 
 function parseArgs(argv) {
-  const out = {};
+  const out: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
     const name = argv[i];
     if (!['--reference-dir', '--provenance-dir', '--archive'].includes(name) || !argv[i + 1]) throw new Error(usage());
@@ -27,7 +25,7 @@ function parseArgs(argv) {
 }
 
 function hashFile(file) {
-  return new Promise((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     const hash = crypto.createHash('sha256');
     const input = fs.createReadStream(file);
     input.on('data', chunk => hash.update(chunk));
@@ -66,7 +64,7 @@ async function main() {
   const samples = parseSampleReferences(sfzBytes.toString('utf8'));
   if (samples.length !== 641) throw new Error(`expected 641 unique sample references, found ${samples.length}`);
 
-  const packageFiles = [
+  const packageFiles: { kind: string; path: string; resolved: string; sha256?: string }[] = [
     { kind: 'primary-sfz', ...primary },
     ...samples.map(name => ({ kind: 'audio-sample', ...portableRelative(referenceRoot, name) })),
     { kind: 'package-readme', ...portableRelative(referenceRoot, 'readme.txt') },

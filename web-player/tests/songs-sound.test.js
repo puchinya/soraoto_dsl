@@ -2,7 +2,7 @@
 const assert=require("assert"),path=require("path"),R=path.resolve(__dirname,".."),{songs}=require("../public/songs/index.json");
 
 (async()=>{
-  const {RATE,engine,read,render}=await import("../scripts/songs.mjs"),{blocks,loudness}=await import("../../engine/host/loudness.mjs");
+  const {RATE,engine,read,render}=await import("../scripts/songs.mjs"),{blocks,loudness}=await import("../../engine/host/loudness.ts");
   const FRAMES=Math.ceil(3*RATE/128)*128,report={},left=[...songs];
   const check=async({id,file,category})=>{
     const {ir,plan,sources,channels}=await read(path.join(R,"public/songs",file));

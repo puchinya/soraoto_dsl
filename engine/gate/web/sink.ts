@@ -1,7 +1,11 @@
 // The only per-block JS: call sink_pull and take the final block.
 // Silent on purpose: the PCM is compared by hash and the output stays at zero.
-import { CTL, FRAMES, hash, instantiate } from "./gate-core.mjs";
+import { CTL, FRAMES, hash, instantiate } from "./gate-core.ts";
+declare class AudioWorkletProcessor { port: MessagePort }
+declare function registerProcessor(name: string, processor: unknown): void;
+
 class Sink extends AudioWorkletProcessor {
+  host: Record<string, any>; pcm: Float32Array; read: Uint32Array; total: number; h: number;
   constructor({ processorOptions: o }) {
     super();
     this.host = instantiate(o.modules, o.setup, o.thread).host;

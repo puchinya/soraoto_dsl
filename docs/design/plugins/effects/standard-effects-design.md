@@ -50,4 +50,4 @@ flowchart LR
 
 ## 4. 検証
 
-各crateの単体試験が、仕様の式との差、休止、余韻、有限の出力を確かめる。エンジンの中での動作は`engine/host/test.mjs`、負荷は[再生エンジン設計](../../engine/playback-engine-design.md)の§9にある。
+各crateの単体試験が、仕様の式との差、休止、余韻、有限の出力を確かめる。エンジンの中での動作は`engine/host/test.ts`、負荷は[再生エンジン設計](../../engine/playback-engine-design.md)の§9にある。

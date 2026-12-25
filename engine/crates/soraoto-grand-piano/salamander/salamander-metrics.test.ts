@@ -1,8 +1,6 @@
 #!/usr/bin/env node
-'use strict';
-
-const assert = require('node:assert/strict');
-const {analyzeStereo,estimateExpectedPitch} = require('./salamander-metrics.cjs');
+import assert from 'node:assert/strict';
+import {analyzeStereo,estimateExpectedPitch} from './salamander-metrics.ts';
 
 const sampleRate=48000;
 const expectedHz=27.5;

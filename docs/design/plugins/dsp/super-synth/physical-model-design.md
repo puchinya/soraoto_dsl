@@ -64,4 +64,4 @@ s2   = 2*low  - s2
 
 ## 8. 検証
 
-仕様の「適合」は、`soraoto-physical`と`soraoto-super-synth`の単体試験で確かめる。全プリセットの音の維持と音量は、`engine/host/sounds.test.mjs`が記録と比べる。負荷の測定値は[再生エンジンの設計](../../../engine/playback-engine-design.md)の§9にある。
+仕様の「適合」は、`soraoto-physical`と`soraoto-super-synth`の単体試験で確かめる。全プリセットの音の維持と音量は、`engine/host/sounds.test.ts`が記録と比べる。負荷の測定値は[再生エンジンの設計](../../../engine/playback-engine-design.md)の§9にある。

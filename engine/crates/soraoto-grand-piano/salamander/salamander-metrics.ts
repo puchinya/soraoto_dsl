@@ -1,5 +1,3 @@
-'use strict';
-
 const FFT_SIZE = 16384;
 const WINDOWS_MS = [[0, 10], [10, 30], [30, 80], [80, 200], [200, 350]];
 
@@ -383,7 +381,7 @@ function analyzeStereo(left, right, pitch, {sampleRate = 48000,pitchWindowMs = [
     if(key==='fundamentalHz'||key==='pitchErrorCents')continue;
     for(const item of (Array.isArray(value)?value:[value]))if(!Number.isFinite(item))throw new Error(`non-finite ${key} metric for pitch ${pitch}`);
   }
-  const result=Object.fromEntries(Object.entries(metrics).map(([k, v]) => [k, Array.isArray(v) ? v.map(roundMetric) : roundMetric(v)]));
+  const result:Record<string,any>=Object.fromEntries(Object.entries(metrics).map(([k, v]) => [k, Array.isArray(v) ? v.map(roundMetric) : roundMetric(v)]));
   if(includePitchDiagnostics){
     result.pitchDiagnostics={
       expectedHz,
@@ -446,4 +444,4 @@ function toneMag(signal, frequencyHz, startSeconds=0.08, endSeconds=0.65, sample
   return Math.hypot(real,imaginary)/Math.max(1e-12,windowSum);
 }
 
-module.exports = {FFT_SIZE, WINDOWS_MS, analyzeStereo, estimateExpectedPitch, spectrum, peakNear, peakNearExpected, spectralPeakProminence, decodeWav24Stereo, toneMag};
+export {FFT_SIZE, WINDOWS_MS, analyzeStereo, estimateExpectedPitch, spectrum, peakNear, peakNearExpected, spectralPeakProminence, decodeWav24Stereo, toneMag};

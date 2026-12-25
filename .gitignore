@@ -1,6 +1,11 @@
 # Build output
 /build/
 /web-player/dist/
+target/
+
+# Dependencies
+node_modules/
+
 # Local agent checkpoints and investigation artifacts
 /.agent-state/
 
@@ -10,5 +15,7 @@ __pycache__/
 
 # macOS metadata
 .DS_Store
+
+# Local editor and agent settings
 .vscode/settings.json
-engine/target/
+/.claude/

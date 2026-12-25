@@ -1,6 +1,9 @@
 // What the development server and the deployment have in common.
 
-/** WebAssembly modules: served path and file from the root of the repository. `node engine/build.mjs` makes them. */
+/** TypeScript modules of the engine that the page loads, from `engine/`. They are served as `.js`. */
+export const engineModules = ["host/engine", "host/thread", "host/worker", "host/sink", "host/cbor"];
+
+/** WebAssembly modules: served path and file from the root of the repository. `node engine/build.ts` makes them. */
 export const modules = new Map([
   ["wasm/engine.wasm", "build/engine/engine-wasm.wasm"],
   ["wasm/relay.wasm", "build/engine/relay.wasm"],

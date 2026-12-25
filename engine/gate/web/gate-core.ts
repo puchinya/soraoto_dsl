@@ -3,17 +3,20 @@ export const MB = 1 << 20;
 export const CTL = 1 * MB, OOB = 2 * MB, INST = 4 * MB, PLUGIN = 5 * MB, STACKS = 6 * MB, FRAMES = 128;
 const FAR_PLUGIN = 1 * MB, FAR_IN = 256 * 1024, FAR_OUT = 260 * 1024, FAR_INST = 264 * 1024, FAR_STACK = 128 * 1024;
 const PAGES = { initial: 128, maximum: 1024, shared: true };
+/** Exports of the gate modules. */
+type Exports = Record<string, any>;
+
 const global = (value, mutable) => new WebAssembly.Global({ value: "i32", mutable }, value);
 
 /** Instantiates host, plugin and relays for one thread. Every import is a memory, table, global or wasm export. */
 export function instantiate(modules, setup, thread) {
   const stack = STACKS + (thread + 1) * 128 * 1024;
-  const host = new WebAssembly.Instance(modules.host, { env: { memory: setup.memory } }).exports;
+  const host = new WebAssembly.Instance(modules.host, { env: { memory: setup.memory } }).exports as Exports;
   host.__stack_pointer.value = stack;
   const table = host.__indirect_function_table;
   const plugin = (memory, tbl, base, sp) => {
     const tableBase = tbl.grow(8);
-    const e = new WebAssembly.Instance(modules.plugin, { env: { memory, __indirect_function_table: tbl, __memory_base: global(base, false), __table_base: global(tableBase, false), __stack_pointer: sp } }).exports;
+    const e = new WebAssembly.Instance(modules.plugin, { env: { memory, __indirect_function_table: tbl, __memory_base: global(base, false), __table_base: global(tableBase, false), __stack_pointer: sp } }).exports as Exports;
     e.__wasm_apply_data_relocs?.();
     e.__wasm_call_ctors?.();
     return e;
@@ -24,14 +27,14 @@ export function instantiate(modules, setup, thread) {
   setup.nodes.forEach((node) => {
     if (node.mode === "shared") return slots.push({ process: add(shared[node.fn]), store: 0, pull: 0 });
     const own = plugin(node.memory, new WebAssembly.Table({ element: "anyfunc", initial: 1 }), FAR_PLUGIN, global(FAR_STACK + thread * 16 * 1024, true));
-    const relay = new WebAssembly.Instance(modules.relay, { env: { memory: node.memory }, engine: { engine_store8: host.engine_store8 } }).exports;
+    const relay = new WebAssembly.Instance(modules.relay, { env: { memory: node.memory }, engine: { engine_store8: host.engine_store8 } }).exports as Exports;
     slots.push({ process: add(own[node.fn]), store: add(relay.relay_store8), pull: add(relay.relay_pull) });
   });
   return { host, slots };
 }
 
 /** modes: per node "shared" | "isolated"; bad: index of a node that writes out of range and traps. */
-export function prepare(modules, { modes, bad = -1, total, lead }) {
+export function prepare(modules, { modes, bad = -1, total, lead }: { modes: string[]; bad?: number; total: number; lead: number }) {
   const memory = new WebAssembly.Memory(PAGES);
   const nodes = modes.map((mode, i) => ({ mode, fn: i === bad ? "gate_misbehave" : "gate_process", memory: mode === "isolated" ? new WebAssembly.Memory(PAGES) : null }));
   const setup = { memory, nodes };
@@ -66,7 +69,7 @@ export function threadMain({ modules, setup, thread }) {
 }
 
 /** Renders offline: this thread drains the ring while workers fill it. Returns the PCM hash. */
-export async function offline(modules, spawn, { workers, leads = [8], ...options }) {
+export async function offline(modules, spawn, { workers, leads = [8], ...options }: { workers: number; leads?: number[]; modes: string[]; bad?: number; total: number }) {
   const { setup, main, u } = prepare(modules, { lead: leads[0], ...options });
   const running = Array.from({ length: workers }, (_, i) => spawn({ modules, setup, thread: i + 1 }));
   const pcm = new Float32Array(setup.memory.buffer);
@@ -77,7 +80,7 @@ export async function offline(modules, spawn, { workers, leads = [8], ...options
     const p = main.host.sink_pull(CTL) >> 2;
     if (Atomics.load(u, (CTL >> 2) + 1) === before) {
       if (performance.now() - started > 20000) throw new Error(`stalled at block ${block}`);
-      await new Promise((r) => (++idle % 50 ? queueMicrotask(r) : setTimeout(r)));
+      await new Promise<void>((r) => (++idle % 50 ? queueMicrotask(r) : setTimeout(r)));
       continue;
     }
     const out = pcm.subarray(p, p + FRAMES);
@@ -100,7 +103,7 @@ export async function runChecks(modules, spawn) {
   check("only memory, table, global and wasm-to-wasm imports", !importReport(modules).length, importReport(modules).join(", "));
   const base = await offline(modules, spawn, { workers: 1, modes: S, total });
   check("shared, 1 worker renders signal", base.energy > 1, `hash ${base.hash.toString(16)}, ${base.ms.toFixed(0)} ms`);
-  const same = async (name, o) => { const r = await offline(modules, spawn, { total, modes: S, ...o }); check(name, r.hash === base.hash, `hash ${r.hash.toString(16)}, blocks per worker ${r.threads.map((t) => t.ran).join("/")}, ${r.ms.toFixed(0)} ms`); };
+  const same = async (name: string, o: { workers: number; leads?: number[]; modes?: string[] }) => { const r = await offline(modules, spawn, { total, modes: S, ...o }); check(name, r.hash === base.hash, `hash ${r.hash.toString(16)}, blocks per worker ${r.threads.map((t) => t.ran).join("/")}, ${r.ms.toFixed(0)} ms`); };
   await same("shared, 2 workers identical", { workers: 2 });
   await same("shared, 4 workers identical", { workers: 4 });
   await same("isolated, 1 worker identical", { workers: 1, modes: I });

@@ -38,8 +38,8 @@ cargo run --release -p piano-fit -- listen --data ../build/piano-fit/grand-piano
 
 オプションと合わせられる項目の一覧は、引数なしで実行すると表示する。
 
-結果を採用するには、`build/piano-fit/grand-piano.json`を`crates/soraoto-grand-piano/grand-piano.json`へ写し、`node build.mjs`、
-`node crates/soraoto-grand-piano/recordings/recordings.test.mjs`の順に実行する。聴いて確かめてから、`node host/sounds.test.mjs --update`で音の記録を更新する。
+結果を採用するには、`build/piano-fit/grand-piano.json`を`crates/soraoto-grand-piano/grand-piano.json`へ写し、`node build.ts`、
+`node crates/soraoto-grand-piano/recordings/recordings.test.ts`の順に実行する。聴いて確かめてから、`node host/sounds.test.ts --update`で音の記録を更新する。
 
 ## 項目の選び方
 

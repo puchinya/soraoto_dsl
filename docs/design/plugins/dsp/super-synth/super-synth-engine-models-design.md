@@ -41,9 +41,9 @@
 | 対象 | 証拠 |
 |---|---|
 | 各モデルの音程と発音 | `soraoto-physical`と`soraoto-super-synth`の単体試験 |
-| 全プリセットの音と音量 | `engine/host/sounds.test.mjs` |
+| 全プリセットの音と音量 | `engine/host/sounds.test.ts` |
 | 楽器の指定とプリセットの対応 | `web-player/tests/instruments.test.js` |
-| ピアノ | `soraoto-grand-piano`の単体試験と`recordings/recordings.test.mjs` |
+| ピアノ | `soraoto-grand-piano`の単体試験と`recordings/recordings.test.ts` |
 
 モデルの動作を変えるときは、合格条件と、それに合う試験を加える。
 

@@ -1,10 +1,8 @@
-'use strict';
-
-const fs=require('node:fs');
-const path=require('node:path');
-const fixturePath=path.join(__dirname,'salamander-grand-piano-v3-metrics.json');
+import fs from 'node:fs';
+import path from 'node:path';
+const fixturePath=path.join(import.meta.dirname,'salamander-grand-piano-v3-metrics.json');
 const fixture=JSON.parse(fs.readFileSync(fixturePath,'utf8'));
-const hashesPath=path.join(__dirname,'salamander-grand-piano-v3-file-hashes.json');
+const hashesPath=path.join(import.meta.dirname,'salamander-grand-piano-v3-file-hashes.json');
 const hashes=JSON.parse(fs.readFileSync(hashesPath,'utf8'));
 function check(value,message){if(!value)throw new Error(message)}
 

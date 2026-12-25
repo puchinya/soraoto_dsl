@@ -7,7 +7,7 @@ soraotoDSL Draft v0.5の、ブラウザ用の参照実装。
 HTTPで開く。`file://`では動かない。先に、リポジトリの最上位で再生エンジンをビルドする([必要なもの](../engine/README.md))。
 
 ```bash
-node engine/build.mjs
+node engine/build.ts
 ```
 
 次からは`web-player/`で行う。

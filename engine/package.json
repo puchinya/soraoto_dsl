@@ -1,0 +1,12 @@
+{
+  "name": "soraoto-engine",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p . && tsc -p tsconfig.scripts.json"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2"
+  }
+}

@@ -2,16 +2,16 @@
 const text = new TextEncoder(), utf8 = new TextDecoder("utf-8", { fatal: true });
 
 /** Marks a number that has to be encoded as Float64 even when it is whole. */
-export class Float { constructor(value) { this.value = value; } }
+export class Float { value: number; constructor(value: number) { this.value = value; } }
 
 class Writer {
   bytes = new Uint8Array(1024); view = new DataView(this.bytes.buffer); at = 0;
-  room(n) {
+  room(n: number) {
     if (this.at + n <= this.bytes.length) return;
     const next = new Uint8Array(Math.max(this.bytes.length * 2, this.at + n));
     next.set(this.bytes); this.bytes = next; this.view = new DataView(next.buffer);
   }
-  head(major, n) {
+  head(major: number, n: number) {
     this.room(9);
     const m = major << 5, v = this.view, at = this.at;
     if (n < 24) { v.setUint8(at, m | n); this.at += 1; }
@@ -20,12 +20,12 @@ class Writer {
     else if (n < 2 ** 32) { v.setUint8(at, m | 26); v.setUint32(at + 1, n); this.at += 5; }
     else { v.setUint8(at, m | 27); v.setBigUint64(at + 1, BigInt(n)); this.at += 9; }
   }
-  raw(b) { this.room(b.length); this.bytes.set(b, this.at); this.at += b.length; }
-  float(x) {
+  raw(b: Uint8Array) { this.room(b.length); this.bytes.set(b, this.at); this.at += b.length; }
+  float(x: number) {
     if (!Number.isFinite(x)) throw new TypeError("CBOR: a number is not finite");
     this.room(9); this.view.setUint8(this.at, 0xfb); this.view.setFloat64(this.at + 1, x === 0 ? 0 : x); this.at += 9;
   }
-  item(v) {
+  item(v: unknown) {
     if (v === null || typeof v === "boolean") { this.room(1); this.bytes[this.at++] = v === null ? 0xf6 : v ? 0xf5 : 0xf4; }
     else if (v instanceof Float) this.float(v.value);
     else if (typeof v === "number") {
@@ -36,7 +36,7 @@ class Writer {
     else if (v instanceof Uint8Array) { this.head(2, v.length); this.raw(v); }
     else if (Array.isArray(v)) { this.head(4, v.length); for (const x of v) this.item(x); }
     else if (typeof v === "object") {
-      const keys = Object.keys(v).filter((k) => v[k] !== undefined).map((k) => [text.encode(k.normalize("NFC")), v[k]]).sort(([a], [b]) => {
+      const keys = Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]): [Uint8Array, unknown] => [text.encode(k.normalize("NFC")), x]).sort(([a], [b]) => {
         const n = Math.min(a.length, b.length);
         for (let i = 0; i < n; i++) if (a[i] !== b[i]) return a[i] - b[i];
         return a.length - b.length;
@@ -47,15 +47,15 @@ class Writer {
   }
 }
 
-export function encode(value) { const w = new Writer(); w.item(value); return w.bytes.slice(0, w.at); }
+export function encode(value: unknown) { const w = new Writer(); w.item(value); return w.bytes.slice(0, w.at); }
 
 /** Decodes a descriptor. The ABI checker is what validates it. */
-export function decode(bytes) {
+export function decode(bytes: Uint8Array): any {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let at = 0;
-  const take = (n) => { const p = at; at += n; if (at > bytes.length) throw new RangeError("CBOR: truncated"); return p; };
-  const count = (i) => i < 24 ? i : i === 24 ? v.getUint8(take(1)) : i === 25 ? v.getUint16(take(2)) : i === 26 ? v.getUint32(take(4)) : Number(v.getBigUint64(take(8)));
-  const item = () => {
+  const take = (n: number) => { const p = at; at += n; if (at > bytes.length) throw new RangeError("CBOR: truncated"); return p; };
+  const count = (i: number) => i < 24 ? i : i === 24 ? v.getUint8(take(1)) : i === 25 ? v.getUint16(take(2)) : i === 26 ? v.getUint32(take(4)) : Number(v.getBigUint64(take(8)));
+  const item = (): any => {
     const b = v.getUint8(take(1)), major = b >> 5, info = b & 31;
     if (major === 7) {
       if (info === 27) return v.getFloat64(take(8));

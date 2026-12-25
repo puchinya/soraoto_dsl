@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "../../engine/compiler/index.mjs";
 import { buildPlan } from "../../engine/compiler/plan.mjs";
-import { createEngine, descriptorOf } from "../../engine/host/engine.mjs";
+import { createEngine, descriptorOf } from "../../engine/host/engine.ts";
 import { chooseInstrument } from "../src/js/instruments.mjs";
 import { modules } from "./files.mjs";
 

@@ -1,2 +1,2 @@
-import { threadMain } from "./gate-core.mjs";
+import { threadMain } from "./gate-core.ts";
 onmessage = (e) => postMessage(threadMain(e.data));

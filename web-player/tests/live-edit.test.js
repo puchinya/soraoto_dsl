@@ -1,5 +1,5 @@
 // A song that took the place of another sounds as if it had been loaded, whichever plugins went on. Plays nothing.
-// engine/host/update.test.mjs checks edits while playing.
+// engine/host/update.test.ts checks edits while playing.
 const assert=require("assert"),fs=require("fs"),os=require("os"),path=require("path"),R=path.resolve(__dirname,"..");
 
 (async()=>{

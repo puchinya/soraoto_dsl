@@ -91,7 +91,7 @@ fc     = min(20000, 0.45*core)
 
 ## 7. 検証
 
-今の試験は、crateの単体試験と`recordings/recordings.test.mjs`である([仕様の適合条件](../../../../specs/plugins/dsp/super-synth/grand-piano-spec.md#9-適合))。次の表は、モデルを決めたときに、倍精度の完全なモデルと比べた結果である。
+今の試験は、crateの単体試験と`recordings/recordings.test.ts`である([仕様の適合条件](../../../../specs/plugins/dsp/super-synth/grand-piano-spec.md#9-適合))。次の表は、モデルを決めたときに、倍精度の完全なモデルと比べた結果である。
 
 | 検査 | 結果 |
 | :--- | :--- |

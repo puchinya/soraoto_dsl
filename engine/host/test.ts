@@ -1,10 +1,12 @@
 // Renders songs through the WebAssembly engine in Node. Plays nothing.
 import { readFileSync } from "node:fs";
-import { createEngine } from "./engine.mjs";
+import { createEngine, type Loop, type Plan, type Source } from "./engine.ts";
 
 const dir = new URL("../../build/engine/", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
 const [engine, relay, tone, echo, drum, synth] = ["engine-wasm", "relay", "tone", "echo", "drum-machine", "super-synth"].map(module);
+/** The parts of a browser that the output needs. */
+const browser = globalThis as any;
 /** The fixture whose fault is chosen by the digits after its marker. 5 traps, 2 returns NaN. */
 const faulty = (code) => {
   const b = readFileSync(new URL("faults.wasm", dir)), at = b.indexOf("SORAOTO-FAULT:");
@@ -16,7 +18,7 @@ let failed = 0;
 const check = (name, pass, detail = "") => { if (!pass) failed++; console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`); };
 
 /** Six instruments with an echo each, a bus with two echoes, a send, automation and a tempo ramp. */
-function song() {
+function song(): { plan: Plan; sources: Source[] } {
   const channels = [], edges = [], plugins = [], sources = [], tracks = [];
   const add = (module, params, more = {}) => { sources.push({ module, params }); plugins.push(more); return plugins.length - 1; };
   for (let i = 0; i < 6; i++) {
@@ -31,7 +33,9 @@ function song() {
   return { plan: { tempo: [[0, 4, 120, 90, 1], [4, null, 90, 90, 0]], length: 9, channels, master: 7, edges, plugins, tracks }, sources };
 }
 
-async function render(made, { workers = 1, memory = "shared", ...options } = {}) {
+type Place = "shared" | "isolated";
+interface Options { workers?: number; memory?: Place | ((i: number) => Place); loop?: Loop; at?: number; frames?: number }
+async function render(made: { plan: any; sources: any[] }, { workers = 1, memory = "shared", ...options }: Options = {}) {
   const place = (x, i) => (typeof x.module === "string" ? {} : { memory: typeof memory === "function" ? memory(i) : memory });
   const e = await createEngine({ engine, relay, workers });
   const s = await e.load(made.plan, made.sources.map((x, i) => ({ ...place(x, i), ...x })));
@@ -50,7 +54,7 @@ async function render(made, { workers = 1, memory = "shared", ...options } = {})
 // Safari limits the memories of a page and keeps unused ones, so songs one after the other must share theirs.
 {
   const Real = WebAssembly.Memory, made = [], hashes = new Set(), errors = [], again = song();
-  WebAssembly.Memory = function (size) { made.push(size.maximum); return new Real(size); };
+  WebAssembly.Memory = function (size) { made.push(size.maximum); return new Real(size); } as any;
   const e = await createEngine({ engine, relay, workers: 2 }), counts = [];
   for (let i = 0; i < 6; i++) {
     const s = await e.load(again.plan, again.sources.map((x) => ({ memory: i % 2 ? "isolated" : "shared", ...x })));
@@ -70,23 +74,23 @@ async function render(made, { workers = 1, memory = "shared", ...options } = {})
 }
 
 // Imports: only memories, tables, globals and WebAssembly functions reach the audio threads.
-for (const [name, m, allowed] of [["engine", engine, ["env.memory"]], ["relay", relay, ["env.memory", "engine.engine_store8"]]]) {
+for (const [name, m, allowed] of [["engine", engine, ["env.memory"]] as const, ["relay", relay, ["env.memory", "engine.engine_store8"]] as const]) {
   const imports = WebAssembly.Module.imports(m).map((i) => `${i.module}.${i.name}`);
-  check(`${name} imports nothing from JavaScript`, imports.every((i) => allowed.includes(i)), imports.join(", "));
+  check(`${name} imports nothing from JavaScript`, imports.every((i) => (allowed as readonly string[]).includes(i)), imports.join(", "));
 }
 
 const big = song(), base = await render(big);
 check("a song renders", base.peak > 0.05 && base.finite && base.status.finished && !base.status.faults, `peak ${base.peak.toFixed(3)}, ${base.ms.toFixed(0)} ms`);
 check("no memory is allocated while rendering", base.steady);
-const mixed = (i) => (i % 2 ? "isolated" : "shared");
+const mixed = (i: number): Place => (i % 2 ? "isolated" : "shared");
 for (const [name, options] of [
   ["2 workers", { workers: 2 }], ["4 workers", { workers: 4 }], ["isolated, 1 worker", { memory: "isolated" }],
   ["isolated, 4 workers", { workers: 4, memory: "isolated" }], ["mixed memories, 4 workers", { workers: 4, memory: mixed }],
-]) {
+] as [string, Options][]) {
   const r = await render(big, options);
   check(`identical samples: ${name}`, r.hash === base.hash && r.steady, `${r.ms.toFixed(0)} ms`);
 }
-const loop = { loop: [20000, 61003], at: 5000, frames: 300000 };
+const loop: Options = { loop: [20000, 61003], at: 5000, frames: 300000 };
 const [one, four] = [await render(big, loop), await render(big, { ...loop, workers: 4, memory: "isolated" })];
 check("identical samples: loop from the middle", one.hash === four.hash && one.hash !== base.hash && one.peak > 0.05);
 
@@ -104,7 +108,7 @@ for (const [name, code] of [["trap", 5], ["NaN", 2]]) {
   check(`isolated ${name}: the rest of the song is unchanged`, r.hash === good.hash && r.status.faults > 0 && r.status.faulty === "Fault Fixture" && r.traps.length === (code === 5 ? 1 : 0), `${r.status.faulty}, ${r.status.faults} faults, ${r.traps.length} traps`);
 }
 // Writes to its input, outside its buffers, and to static memory. Its own channel is silent, so any change comes from elsewhere.
-const apart = (code) => { const made = broken(code, "isolated"); made.plan.channels[1].gain = -200; return made; };
+const apart = (code) => { const made: any = broken(code, "isolated"); made.plan.channels[1].gain = -200; return made; };
 const clean = await render(apart(0));
 for (const code of [1, 3, 4]) {
   const r = await render(apart(code), { workers: 2 });
@@ -146,7 +150,7 @@ const kits = {
 };
 const beat = await render(kits);
 check("five drum machines render", beat.peak > 0.05 && beat.finite && beat.steady && !beat.status.faults, `peak ${beat.peak.toFixed(3)}, ${beat.ms.toFixed(0)} ms`);
-for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]]) check(`identical samples: drum machines, ${name}`, (await render(kits, options)).hash === beat.hash);
+for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]] as [string, Options][]) check(`identical samples: drum machines, ${name}`, (await render(kits, options)).hash === beat.hash);
 
 /** Ten sounds of the synthesizer at once. Between their notes they sleep. */
 const synths = {
@@ -156,7 +160,7 @@ const synths = {
 };
 const chord = await render(synths);
 check("ten synthesizers render", chord.peak > 0.05 && chord.finite && chord.steady && !chord.status.faults, `peak ${chord.peak.toFixed(3)}, ${chord.ms.toFixed(0)} ms`);
-for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]]) check(`identical samples: synthesizers, ${name}`, (await render(synths, options)).hash === chord.hash);
+for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]] as [string, Options][]) check(`identical samples: synthesizers, ${name}`, (await render(synths, options)).hash === chord.hash);
 
 const wrong = async (source) => { const s = song(); s.sources[1] = source; return render(s).then(() => null, (e) => e.message); };
 check("an unknown built-in effect is refused", /no effect builtin:soraoto\/flanger/.test(await wrong(fx("flanger"))));
@@ -169,14 +173,15 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
 // Playing, with a stand-in for the audio thread. It pulls from another instance of the engine, as the worklet does.
 {
   let registered, frames = 0;
-  globalThis.AudioWorkletProcessor = class { port = { postMessage() {} }; };
-  globalThis.registerProcessor = (_, c) => { registered = c; };
-  await import("./sink.mjs");
+  browser.AudioWorkletProcessor = class { port = { postMessage() {} }; };
+  browser.registerProcessor = (_, c) => { registered = c; };
+  await import("./sink.ts" as string);
   const context = { sampleRate: 48000, state: "running", audioWorklet: { addModule: async () => {} } };
   // A computer of a CI service may be too slow for real time, so underruns are neither checked nor kept there.
   const CI = !!process.env.CI, heard = [];
   let timer, s;
-  globalThis.AudioWorkletNode = class {
+  browser.AudioWorkletNode = class {
+    port: any;
     constructor(_, name, { processorOptions, outputChannelCount: [n] }) {
       const sink = new registered({ processorOptions });
       this.port = { postMessage: (m) => sink.port.onmessage({ data: m }) };
@@ -193,7 +198,7 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
     }
     disconnect() {}
   };
-  const reference = [], big = song(), e = await createEngine({ engine, relay, workers: 2 }), sources = big.sources.map((x) => ({ memory: "shared", ...x }));
+  const reference = [], big = song(), e = await createEngine({ engine, relay, workers: 2 }), sources = big.sources.map((x): Source => ({ memory: "shared", ...x }));
   const offline = await e.load(big.plan, sources);
   await offline.render({ onBlock: (l) => reference.push(l.slice()) });
   await offline.dispose();

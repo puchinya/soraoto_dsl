@@ -1,11 +1,9 @@
 #!/usr/bin/env node
-'use strict';
-
-const crypto = require('node:crypto');
-const fs = require('node:fs');
-const path = require('node:path');
-const {execFileSync} = require('node:child_process');
-const {analyzeStereo, decodeWav24Stereo} = require('./salamander-metrics.cjs');
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {analyzeStereo, decodeWav24Stereo} from './salamander-metrics.ts';
 
 const EXPECTED_CENTERS = [21,24,27,30,33,36,39,42,45,48,51,54,57,60,63,66,69,72,75,78,81,84,87,90,93,96,99,102,105,108];
 const EXPECTED_VELOCITIES = [14,31,36,40,45,49,54,61,69,77,85,93,101,109,117,124];
@@ -14,17 +12,17 @@ const SFZ_NAME = 'SalamanderGrandPiano-V3+20200602.sfz';
 const FILE_HASHES_NAME = 'salamander-grand-piano-v3-file-hashes.json';
 
 function usage() {
-  return 'Usage: analyze-salamander-reference.cjs --reference-dir <extracted-package-dir> --output <metrics.json> [--flac-bin <path>]';
+  return 'Usage: analyze-salamander-reference.ts --reference-dir <extracted-package-dir> --output <metrics.json> [--flac-bin <path>]';
 }
 
 function parseArgs(argv) {
-  const args = {};
+  const args: Record<string, string> = {};
   for (let i=0; i<argv.length; i++) {
     const key = argv[i];
     if (!['--reference-dir','--output','--flac-bin'].includes(key) || !argv[i+1]) throw new Error(usage());
     args[key.slice(2)] = argv[++i];
   }
-  if (!args['reference-dir'] || !args.output) throw new Error(usage());
+  if (!args['reference-dir'] || !args['output']) throw new Error(usage());
   return args;
 }
 
@@ -175,7 +173,7 @@ function main() {
       licenseUrl:'https://creativecommons.org/licenses/by/3.0/',
       attribution:'Alexander Holm; FLAC package prepared by Roberto S.'
     },
-    analysis:{sampleRate:48000,channels:2,sourceEncoding:'24-bit PCM decoded from FLAC',onsetAligned:true,dcRemoved:true,analysisFftSize:16384,analysisStartMs:20,spectralBandCount:64,lowRegisterPersistentNonHarmonicPeaks:{pitchMax:45,frequencyRangeHz:[650,10000],windowsMs:[20,160]},absoluteDynamicsNormalized:false,metricCode:'wasm/plugins/dsp/super-synth/test/tools/salamander-metrics.cjs'},
+    analysis:{sampleRate:48000,channels:2,sourceEncoding:'24-bit PCM decoded from FLAC',onsetAligned:true,dcRemoved:true,analysisFftSize:16384,analysisStartMs:20,spectralBandCount:64,lowRegisterPersistentNonHarmonicPeaks:{pitchMax:45,frequencyRangeHz:[650,10000],windowsMs:[20,160]},absoluteDynamicsNormalized:false,metricCode:'wasm/plugins/dsp/super-synth/test/tools/salamander-metrics.ts'},
     coverage:{uniqueAudioReferences:references.size,directRegions:direct.length,directCells:keyed.size,pitches:EXPECTED_CENTERS,velocityRepresentatives:EXPECTED_VELOCITIES},
     directCells:measurements
   };

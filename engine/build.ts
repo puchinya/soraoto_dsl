@@ -1,5 +1,5 @@
 // Builds the engine, the relay and the plugins into build/engine/. The settings run in parallel.
-import { cargo, flags } from "./build-lib.mjs";
+import { cargo, flags } from "./build-lib.ts";
 
 const results = await Promise.allSettled([
   cargo({ name: "engine", out: "engine", flags: flags.host(2 ** 32), crates: ["soraoto-engine-wasm"], std: "core,alloc" }),

@@ -1,15 +1,22 @@
 // The audio thread: takes finished blocks from the engine. Runs no plugin and never waits.
+import type { EngineExports } from "./types.ts";
+
+declare class AudioWorkletProcessor { port: MessagePort }
+declare function registerProcessor(name: string, processor: unknown): void;
+export interface SinkOptions { module: WebAssembly.Module; memory: WebAssembly.Memory; stack: number; engine: number }
+
 class Sink extends AudioWorkletProcessor {
-  constructor({ processorOptions: { module, memory, stack, engine } }) {
+  x: EngineExports; engine: number; memory: WebAssembly.Memory; ended = false; block?: Float32Array;
+  constructor({ processorOptions: { module, memory, stack, engine } }: { processorOptions: SinkOptions }) {
     super();
-    this.x = new WebAssembly.Instance(module, { env: { memory } }).exports;
+    this.x = new WebAssembly.Instance(module, { env: { memory } }).exports as unknown as EngineExports;
     this.x.__stack_pointer.value = stack;
     this.engine = engine;
     this.memory = memory;
     // The answer tells that this thread does not touch the memory again.
     this.port.onmessage = () => { this.ended = true; this.port.postMessage(null); };
   }
-  process(_, [[left, right]]) {
+  process(_: unknown, [[left, right]]: Float32Array[][]) {
     if (this.ended) return false;
     const p = this.x.engine_pull(this.engine) >>> 0;
     if (!p) return true;

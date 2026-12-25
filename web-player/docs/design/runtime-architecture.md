@@ -6,7 +6,7 @@
 .soraotoのソース
   -> engine/compiler/index.mjs   コンパイル済みの曲(Resolved Project IR)
   -> engine/compiler/plan.mjs    エンジンへ渡すplanと、必要なプラグイン
-  -> engine/host/engine.mjs      Workerの起動、再生の操作、描画
+  -> engine/host/engine.ts      Workerの起動、再生の操作、描画
   -> engine.wasm                 音源、エフェクト、ミックス
   -> AudioWorklet                できた音を出力へ渡すだけ
 ```

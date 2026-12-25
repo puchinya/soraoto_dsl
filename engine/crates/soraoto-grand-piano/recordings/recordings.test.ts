@@ -1,9 +1,9 @@
 // The concert grand through the built engine, against recordings of a real one.
 // The recorded numbers were measured from Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0 (../salamander).
 import {readFileSync} from 'node:fs';
-import {createEngine} from '../../../host/engine.mjs';
-import {tone} from './tone.mjs';
-import {fundamentalPitch,inharmonicity} from './tuning.mjs';
+import {createEngine,type Automation,type Mode,type Value} from '../../../host/engine.ts';
+import {tone} from './tone.ts';
+import {fundamentalPitch,inharmonicity} from './tuning.ts';
 
 const RATE=48000,module=name=>new WebAssembly.Module(readFileSync(new URL(`../../../../build/engine/${name}.wasm`,import.meta.url)));
 const [synth,wasm,relay]=['super-synth','engine-wasm','relay'].map(module);
@@ -11,7 +11,7 @@ const engine=await createEngine({engine:wasm,relay,sampleRate:RATE,workers:1});
 let failures=0;
 function check(name,ok,detail=''){console.log(`${ok?'PASS':'FAIL'} ${name}${detail?` ${detail}`:''}`);if(!ok)failures++;}
 /** Plays notes [start, length, key, velocity] in seconds. Returns both channels. */
-async function play(seconds,notes,{params={},automation={},mode='realtime'}={}){
+async function play(seconds,notes,{params={},automation={},mode='realtime'}:{params?:Record<string,Value>,automation?:Record<string,Automation>,mode?:Mode}={}){
   const song=await engine.load({tempo:[[0,null,60,60,0]],length:seconds,master:1,plugins:[{automation}],channels:[{id:'a',source:0},{id:'master'}],edges:[{id:'e',from:0,to:1}],
     tracks:[{id:'a',instrument:0,notes:notes.map(([at,length,key,velocity])=>[at,length,key,velocity,0xffff,0,[]])}]},[{module:synth,preset:'concert_grand',params,memory:'shared'}],{mode});
   const frames=Math.ceil(seconds*RATE/128)*128,out=[new Float32Array(frames),new Float32Array(frames)];let at=0;
@@ -41,14 +41,14 @@ async()=>{ // no key may drop out between its neighbours, in stereo or in mono
   check('keys are even in level',s[0]<2.5&&m[0]<5,`deepest dip ${s[0].toFixed(1)} dB at MIDI ${s[1]}, mono ${m[0].toFixed(1)} dB at MIDI ${m[1]}`);
 },
 async()=>{ // sound left after release, against Salamander Grand Piano V3 (release resonance samples as mapped by its SFZ)
-  const recorded=JSON.parse(readFileSync(new URL('release.json',import.meta.url))).keys;
+  const recorded=JSON.parse(readFileSync(new URL('release.json',import.meta.url),'utf8')).keys;
   const W=[[-.15,0],[.1,.35],[.35,.6],[.6,1],[1,1.6]],rows=[];let sum=0,early=0,n=0;
-  for(const [key,want] of Object.entries(recorded)){const e=W.map(()=>[0,0]),o=await play(2.6,[[0,1,+key,91/127]]);for(let i=0;i<o[0].length;i++){const t=i/48000-1;W.forEach((w,j)=>{if(t>=w[0]&&t<w[1]){e[j][0]+=o[0][i]**2+o[1][i]**2;e[j][1]+=2;}});}
+  for(const [key,want] of Object.entries<number[]>(recorded)){const e=W.map(()=>[0,0]),o=await play(2.6,[[0,1,+key,91/127]]);for(let i=0;i<o[0].length;i++){const t=i/48000-1;W.forEach((w,j)=>{if(t>=w[0]&&t<w[1]){e[j][0]+=o[0][i]**2+o[1][i]**2;e[j][1]+=2;}});}
     const d=e.map(x=>10*Math.log10(x[0]/x[1]+1e-30)),got=d.slice(1).map(x=>x-d[0]);
     want.forEach((x,i)=>sum+=Math.abs(got[i]-x));early+=Math.abs(got[0]-want[0]);n++;rows.push(`${key}:${got.map(x=>x.toFixed(0)).join('/')}`);}
   check('release resonance follows the recordings',sum/(4*n)<6&&early/n<4.5,`mean error ${(sum/(4*n)).toFixed(1)} dB, first window ${(early/n).toFixed(1)} dB; ${rows.join(' ')}`);
 },
-async()=>{ // tone against Salamander Grand Piano V3: partials 1-10 at MIDI velocity 40 and 109, dB relative to their sum; waver as in tone.mjs
+async()=>{ // tone against Salamander Grand Piano V3: partials 1-10 at MIDI velocity 40 and 109, dB relative to their sum; waver as in tone.ts
   const recorded={21:{soft:[-45,-30,-3,-8,-7,-11,-16,-33,-24,-15],hard:[-43,-29,-3,-8,-7,-12,-15,-33,-23,-15],waver:0.11},
     27:{soft:[-48,-8,-5,-8,-6,-15,-14,-32,-25,-21],hard:[-45,-8,-5,-8,-6,-14,-12,-30,-22,-18],waver:0.08},
     33:{soft:[-39,-4,-4,-14,-10,-20,-18,-40,-27,-25],hard:[-40,-3,-5,-15,-11,-19,-16,-38,-25,-23],waver:0.41},
@@ -83,7 +83,7 @@ async()=>{ // lifting the pedal: strings that only resonated must fade under the
 },
 async()=>{ // the knock of case and key bed below the note, 100 to at most 700 Hz at 0.02-0.10 s, against the whole note (Salamander Grand Piano V3, velocity 93)
   const recorded={57:-37,63:-40.1,69:-38,75:-38,81:-32.3,87:-29.8,93:-34.3,99:-29.9,105:-23.9},rows=[];let sum=0,n=0;for(const [key,want] of Object.entries(recorded)){const o=await play(.5,[[0,9,+key,93/127]]);let e=0,t=0;
-    for(const x of o){for(const v of x)t+=v*v;for(let f=100;f<=Math.min(700,.8*440*2**((key-69)/12));f+=12.5){const w=2*Math.PI*f/48000,k=2*Math.cos(w);let a=0,b=0;for(let i=0;i<3840;i++){const y=x[960+i]*(.5-.5*Math.cos(2*Math.PI*i/3840))+k*a-b;b=a;a=y;}e+=a*a+b*b-k*a*b;}}
+    for(const x of o){for(const v of x)t+=v*v;for(let f=100;f<=Math.min(700,.8*440*2**((+key-69)/12));f+=12.5){const w=2*Math.PI*f/48000,k=2*Math.cos(w);let a=0,b=0;for(let i=0;i<3840;i++){const y=x[960+i]*(.5-.5*Math.cos(2*Math.PI*i/3840))+k*a-b;b=a;a=y;}e+=a*a+b*b-k*a*b;}}
     const got=10*Math.log10(e/t/3840);sum+=Math.abs(got-want);n++;rows.push(`${key}:${got.toFixed(1)}/${want}`);}
   check('the knock of a blow follows the recordings',sum/n<4,`mean error ${(sum/n).toFixed(1)} dB; ${rows.join(' ')}`);
 },

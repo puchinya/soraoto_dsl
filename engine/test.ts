@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const engine = path.dirname(fileURLToPath(import.meta.url)), root = path.dirname(engine);
 const python = process.env.PYTHON ?? "python3";
-const run = (label, command, args, cwd = root) => new Promise((resolve) => {
+const run = (label: string, command: string, args: string[], cwd = root) => new Promise<boolean>((resolve) => {
   let text = "";
   const child = spawn(command, args, { cwd, timeout: 180_000, killSignal: "SIGKILL" });
   child.stdout.on("data", (d) => (text += d));
@@ -26,11 +26,11 @@ const abi = path.join(root, "tools", "soraoto-abi");
 
 const compiler = ["language", "shared-instrument", "plan"].map((n) => run(`DSL compiler, ${n}`, process.execPath, [path.join(engine, "compiler", `${n}.test.mjs`)]));
 const native = run("native crate tests", "cargo", ["test", ...crates], engine);
-const built = await run("module build", process.execPath, [path.join(engine, "build.mjs")]);
+const built = await run("module build", process.execPath, [path.join(engine, "build.ts")]);
 await native;
 const results = [built, native, ...compiler];
 // The first two tests play in real time, so nothing else runs beside them.
-if (built) results.push(await run("songs through the WebAssembly engine", process.execPath, [path.join(engine, "host", "test.mjs")]), await run("edits while playing", process.execPath, [path.join(engine, "host", "update.test.mjs")]), ...["shared", "isolated"].map((m) => run(`sounds of all presets, ${m}`, process.execPath, [path.join(engine, "host", "sounds.test.mjs"), `--${m}`])),
-  run("piano against recordings", process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "recordings", "recordings.test.mjs")]), ...["reference", "salamander-metrics"].map((n) => run(`recordings, ${n}`, process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "salamander", `${n}.test.cjs`)])),
+if (built) results.push(await run("songs through the WebAssembly engine", process.execPath, [path.join(engine, "host", "test.ts")]), await run("edits while playing", process.execPath, [path.join(engine, "host", "update.test.ts")]), ...["shared", "isolated"].map((m) => run(`sounds of all presets, ${m}`, process.execPath, [path.join(engine, "host", "sounds.test.ts"), `--${m}`])),
+  run("piano against recordings", process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "recordings", "recordings.test.ts")]), ...["reference", "salamander-metrics"].map((n) => run(`recordings, ${n}`, process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "salamander", `${n}.test.ts`)])),
   run("ABI check of the plugins", python, [path.join(abi, "soraoto_abi_check.py"), ...modules]), run("ABI checker tests", python, [path.join(abi, "test_soraoto_abi_check.py"), path.join(root, "build", "engine")]));
 process.exitCode = (await Promise.all(results)).every(Boolean) ? 0 : 1;

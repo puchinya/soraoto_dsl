@@ -15,7 +15,7 @@
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |
 | `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
 | `compiler/` | DSLコンパイラ(`index.mjs`)、エンジンが受け取る`plan`の作成(`plan.mjs`)、MIDIへの変換(`midi.mjs`)。ブラウザの機能は使わず、エンジン本体からも参照しない |
-| `host/` | ブラウザとNode用のJS。モジュールの読み込み、プラグインの作成、Workerの起動、AudioWorkletへの出力(`sink.mjs`) |
+| `host/` | ブラウザとNode用のTypeScript。モジュールの読み込み、プラグインの作成、Workerの起動、AudioWorkletへの出力(`sink.ts`) |
 | `tools/piano-fit/` | コンサートグランドの物理データを録音に合わせる道具。使い方は[README](tools/piano-fit/README.md) |
 | `../wasm/plugins/dsp/drum-machine/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
 | `../wasm/plugins/dsp/super-synth/` | 同梱音源。`build/engine/super-synth.wasm`になる |
@@ -36,19 +36,27 @@ build/abi-venv/bin/pip install wasmtime
 ```
 
 ```bash
-PYTHON=$PWD/build/abi-venv/bin/python node engine/test.mjs
+PYTHON=$PWD/build/abi-venv/bin/python node engine/test.ts
 ```
 
-`host/update.test.mjs`は、音を出さずに実時間で再生しながら曲を編集し、音切れ、雑音、メモリの増加がないことを調べる。
+`host/update.test.ts`は、音を出さずに実時間で再生しながら曲を編集し、音切れ、雑音、メモリの増加がないことを調べる。
 
-`host/sounds.test.mjs`は、全プリセットの音が`host/sounds.json`の記録と一致するかを調べる。意図して音を変えたときは、聴いて確かめてから`node engine/host/sounds.test.mjs --update`で記録し直す。
+`host/sounds.test.ts`は、全プリセットの音が`host/sounds.json`の記録と一致するかを調べる。意図して音を変えたときは、聴いて確かめてから`node engine/host/sounds.test.ts --update`で記録し直す。
 
-`node engine/build.mjs`は、モジュールを`build/engine/`へビルドするだけである。
+`compiler/`以外のスクリプトはTypeScriptで、Nodeがそのまま実行する。型は次で検査する。`typescript`は検査だけに使い、実行とビルドには要らない。
+
+```bash
+cd engine && npm ci && npm run check
+```
+
+ブラウザには、`strip.ts`が型を消した`.js`を渡す。実行のときに消せない書き方(`enum`など)は使わない。
+
+`node engine/build.ts`は、モジュールを`build/engine/`へビルドするだけである。
 
 ## 使い方
 
 ```js
-import { createEngine } from "./host/engine.mjs";
+import { createEngine } from "./host/engine.ts";
 
 const engine = await createEngine({ engine: engineWasm, relay: relayWasm, sampleRate: 48000, workers: 4 });
 const song = await engine.load(plan, [{ module: toneWasm, memory: "shared", preset: "sine", params: { level: 0.5 } }]);

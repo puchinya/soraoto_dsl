@@ -3,7 +3,8 @@ import { stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { isolationHeaders, modules } from "./files.mjs";
+import { browserModule } from "../../engine/strip.ts";
+import { engineModules, isolationHeaders, modules } from "./files.mjs";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = path.resolve(webRoot, "..");
@@ -14,7 +15,6 @@ const routes = mode === "preview"
   : [
       { prefix: "/assets/js/", root: path.join(webRoot, "src", "js") },
       { prefix: "/assets/engine/compiler/", root: path.join(repositoryRoot, "engine", "compiler") },
-      { prefix: "/assets/engine/host/", root: path.join(repositoryRoot, "engine", "host") },
       { prefix: "/songs/", root: path.join(webRoot, "public", "songs") },
       { prefix: "/", root: webRoot }
     ];
@@ -53,6 +53,17 @@ const server = createServer(async (request, response) => {
     pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
   } catch {
     response.writeHead(400).end("Bad request");
+    return;
+  }
+
+  const engineModule = mode === "dev" && engineModules.find((name) => pathname === `/assets/engine/${name}.js`);
+  if (engineModule) {
+    try {
+      const body = await browserModule(path.join(repositoryRoot, "engine", `${engineModule}.ts`));
+      response.writeHead(200, { "Content-Type": mimeTypes.get(".js"), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...isolationHeaders }).end(request.method === "HEAD" ? undefined : body);
+    } catch (error) {
+      response.writeHead(500, { "Content-Type": mimeTypes.get(".txt"), "Cache-Control": "no-store", ...isolationHeaders }).end(String(error));
+    }
     return;
   }
 

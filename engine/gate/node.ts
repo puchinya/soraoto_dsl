@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { runChecks, threadMain } from "./web/gate-core.mjs";
+import { runChecks, threadMain } from "./web/gate-core.ts";
 
 const self = fileURLToPath(import.meta.url);
 if (!isMainThread) parentPort.postMessage(threadMain(workerData));

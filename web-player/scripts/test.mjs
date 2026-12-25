@@ -9,7 +9,7 @@ const testsDir = path.join(root, "tests");
 const missing = [...modules.values()].filter((file) => !existsSync(path.resolve(root, "..", file)));
 
 if (missing.length) {
-  console.error(`Missing ${missing.join(", ")}. Run node engine/build.mjs from the root of the repository first.`);
+  console.error(`Missing ${missing.join(", ")}. Run node engine/build.ts from the root of the repository first.`);
   process.exit(1);
 }
 

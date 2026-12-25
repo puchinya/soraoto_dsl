@@ -1,10 +1,10 @@
 // Every preset of the instruments and effects gives the samples recorded in sounds.json, and the synthesizer's
-// presets are equally loud. After an intended change of a sound: node engine/host/sounds.test.mjs --update
+// presets are equally loud. After an intended change of a sound: node engine/host/sounds.test.ts --update
 // With --isolated the instruments run in their own memory, which must not change a sample.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createEngine, descriptorOf } from "./engine.mjs";
-import { blocks, momentary } from "./loudness.mjs";
+import { createEngine, descriptorOf } from "./engine.ts";
+import { blocks, momentary } from "./loudness.ts";
 
 const memory = process.argv.includes("--isolated") ? "isolated" : "shared";
 const RATE = 48000, file = new URL("sounds.json", import.meta.url);
@@ -14,7 +14,7 @@ const engine = await createEngine({ engine: module("engine-wasm"), relay: module
 
 /** One instrument, with an effect after it or not. One beat is a second. */
 async function play({ instrument, preset, effect }, notes, seconds) {
-  const sources = [{ module: instrument, preset, memory }, ...(effect ? [{ module: effect.id, preset: effect.preset }] : [])];
+  const sources: any[] = [{ module: instrument, preset, memory }, ...(effect ? [{ module: effect.id, preset: effect.preset }] : [])];
   const song = await engine.load({
     tempo: [[0, null, 60, 60, 0]], length: seconds, master: 1, plugins: sources.map(() => ({})),
     channels: [{ id: "a", source: 0, inserts: effect ? [1] : [] }, { id: "master" }], edges: [{ id: "e", from: 0, to: 1 }],
@@ -53,5 +53,5 @@ const check = (name, bad) => { if (bad.length) failed++; console.log(`${bad.leng
 if (process.argv.includes("--update") && memory === "shared") writeFileSync(file, `${JSON.stringify(Object.fromEntries(Object.entries(found).sort()), null, 1)}\n`);
 const kept = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 check(`${Object.keys(found).length} presets sound as recorded, ${memory}`, [...new Set([...Object.keys(kept), ...Object.keys(found)])].filter((n) => kept[n] !== found[n]));
-check("the synthesizer's presets are equally loud, -27 LUFS", Object.entries(levels).filter(([, l]) => Math.abs(l + 27) > 1.5).map(([n, l]) => `${n} ${l.toFixed(1)}`));
+check("the synthesizer's presets are equally loud, -27 LUFS", Object.entries<number>(levels).filter(([, l]) => Math.abs(l + 27) > 1.5).map(([n, l]) => `${n} ${l.toFixed(1)}`));
 process.exitCode = failed ? 1 : 0;

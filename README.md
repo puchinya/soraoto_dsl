@@ -35,7 +35,7 @@ section Verse 2 {
 再生エンジンと音源をビルドする。
 
 ```bash
-node engine/build.mjs
+node engine/build.ts
 ```
 
 Web Playerを起動し、`http://localhost:5173/`を開く。
@@ -80,7 +80,7 @@ DSLのソース → コンパイラ → 再生エンジン(音源、エフェク
 再生エンジンの試験には、`wasmtime`を入れたPythonも必要である。準備は[`engine/README.md`](engine/README.md)に書いている。
 
 ```bash
-node engine/test.mjs
+node engine/test.ts
 ```
 
 Web Playerの試験は、エンジンをビルドしてから行う。

@@ -1,6 +1,6 @@
 // Edits songs while a stand-in for the audio thread plays them in real time. Plays nothing.
 import { readFileSync } from "node:fs";
-import { createEngine } from "./engine.mjs";
+import { createEngine } from "./engine.ts";
 
 const dir = new URL("../../build/engine/", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
@@ -12,10 +12,13 @@ let failed = 0;
 const check = (name, pass, detail = "") => { if (!pass) failed++; console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`); };
 
 let registered;
-globalThis.AudioWorkletProcessor = class { port = { postMessage() {} }; };
-globalThis.registerProcessor = (_, c) => { registered = c; };
-await import("./sink.mjs");
-globalThis.AudioWorkletNode = class {
+/** The parts of a browser that the output needs. */
+const browser = globalThis as any;
+browser.AudioWorkletProcessor = class { port = { postMessage() {} }; };
+browser.registerProcessor = (_, c) => { registered = c; };
+await import("./sink.ts" as string);
+browser.AudioWorkletNode = class {
+  port: any; song: any;
   heard = [];
   constructor(context, _, { processorOptions }) {
     const sink = new registered({ processorOptions }), start = performance.now();
@@ -36,8 +39,9 @@ globalThis.AudioWorkletNode = class {
 };
 
 /** `names` are tracks with a tone and an echo each. */
-function song(names, change = () => {}) {
-  const made = { plan: { tempo: [[0, null, 120, 120, 0]], length: 24, channels: [], master: names.length, edges: [], plugins: [], tracks: [] }, sources: [] };
+interface Made { plan: any; sources: any[]; add?(id: string, module: any, params: object, more?: object): number }
+function song(names: string[], change: (made: Made) => void = () => {}): Made {
+  const made: Made = { plan: { tempo: [[0, null, 120, 120, 0]], length: 24, channels: [], master: names.length, edges: [], plugins: [], tracks: [] }, sources: [] };
   const add = (id, module, params, more = {}) => { made.sources.push({ id, module, params, ...more }); made.plan.plugins.push({}); return made.sources.length - 1; };
   names.forEach((name, i) => {
     const source = add(`${name}/instrument`, tone, { level: 0.1, wave: 0 }), insert = add(`${name}/echo`, echo, { time: 0.1, feedback: 0.4, mix: 0.3 });
@@ -60,9 +64,9 @@ async function rendered(made, memory = "shared", options = {}) {
   await s.dispose();
   return out;
 }
-async function playing(made, memory, options) {
+async function playing(made: Made, memory: string, options?: { at?: number; loop?: [number, number] | null; frames?: number }) {
   const s = await e.load(made.plan, placed(made, memory), { mode: "realtime" }), context = { sampleRate: 48000, state: "running", audioWorklet: { addModule: async () => {} } };
-  const node = await s.connect(context), { heard } = node;
+  const node: any = await s.connect(context as any), { heard } = node;
   node.song = s;
   await s.play(options);
   const until = (sample) => wait(() => s.status().position >= sample);
