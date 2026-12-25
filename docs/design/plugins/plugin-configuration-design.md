@@ -19,7 +19,7 @@ DSL source + imports + explicit assets + Plugin metadata
   -> activate runtime
 ```
 
-Projectの抽象、`project {}`の構文、`ProjectConfigV1`、編曲と時間軸の意味、`Resolved Project IR`は、コンパイラと実行時の生成データであり、利用者の保存形式ではない。Projectの保存、読み込み、復元はなく、直列化したIRを実行時の入力として受け付けない。診断用にIRを書き出してもよいが、使い捨てとし、正式なデータとして読み込まない。
+Projectの抽象、`ProjectConfigV1`、編曲と時間軸の意味、`Resolved Project IR`は、コンパイラと実行時の生成データであり、利用者の保存形式ではない。Projectの保存、読み込み、復元はなく、直列化したIRを実行時の入力として受け付けない。診断用にIRを書き出してもよいが、使い捨てとし、正式なデータとして読み込まない。
 
 Web Playerの簡易保存には、DSLのソースだけを入れる。Project/IR、グラフ、Pluginの状態、選択中のプリセット、パラメータの控えは保存しない。ソースを読み直すと、コンパイルして実体を作り直す。コンパイルやプリセットの解決に失敗したら、その構築を失敗とし、以前の状態を参照しない。
 

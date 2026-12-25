@@ -22,26 +22,34 @@ parser
 name resolution
 type checking
 unit checking
-bar duration
-pitch cursor
-harmony resolution
+bar duration, shortage and overflow
+note units, octave carry and ties
+sections, arrangement, transposition and lead-in
+derived sections and copied parts
+loop / bar / pickup / voice / free
+chord resolution and following notes
 macro deterministic ordering
 macro random stability
-EventFragment typing/splice/repeat
-pattern context isolation
-note/drum fragment variable expansion
-drum lane repeat/string variable validation
+event identity under edits
+fragment typing, isolation and repetition
+let functions, scope and cycles
+drum lanes, fragments and replaced lanes
+error containment within a bar, a setting or a block
+automation curves and return to the track value
 Lyrics exact/prefix alignment
 Lyrics melisma/skip/word/phrase boundaries
 Lyrics reading/language/phoneme lowering
 component graph patch
 graph validation
 shared instrument routing, pedal union and same_key
+groups, sends and ducking by a drum lane
 audio clip mapping
 performance IR lowering
 VocalLyricV1 deterministic lyric_unit_id
 MIDI Lyric meta-event export
 ```
+
+形式文法(§62.7、§24.11.2)そのものと、仕様書の`soraoto`ブロックは、[`tools/soraoto-grammar/`](../../../../tools/soraoto-grammar/README.md)で検査する。どの文も、読み方は1通りでなければならない(MUST)。
 
 Golden test は:
 
@@ -53,6 +61,160 @@ expected diagnostics
 ```
 
 を保持する。
+
+### 67.1.1 合格する例
+
+```soraoto
+let step = { @8 c4 e g e c e g e | }
+let twice($root) = { @8 $root:4 $root:4 | }
+let soft($v) = clamp($v * 0.8, 0, 1)
+
+macro Quieter($input: Notes) -> Notes {
+  return $input |> map |$n, $i| { $n with { velocity: $soft($n.velocity) } }
+}
+
+track Lead { sound: SuperSynth.mono_lead  apply: Quieter() }
+track Piano { sound: SuperSynth.concert_grand }
+
+section Verse 4 {
+  chords { C | F | G | C | }
+  Lead { loop { $step } bar 4 { @8 c5:8 | } }
+  Piano {
+    voice Right { @1 chord | %*3 | }
+    voice Left { @2 root2 fifth | %*3 | }
+  }
+}
+section Chorus 2 {
+  Lead { pickup { @8 g4 a b }  $twice(c5) | c5:4 | }
+}
+section LastChorus = Chorus { Lead { bar 2 { @8 e5:8 | } } }
+arrangement { Verse Chorus*2 LastChorus(key: +2) }
+```
+
+標準Macro:
+
+```soraoto
+section Verse 4 {
+  chords { C | F | G | C | }
+  A { loop { @8 c4*8 | } } |> Humanize(timing: 1/128, velocity: 0.05, seed: 1) |> Quantize(grid: 1/16)
+  B { loop { @8 c4*8 | } } |> Swing(amount: 0.6) |> Transpose(12st) |> Accent(every: 4)
+  C1 = chords |> Arpeggio(rate: 1/8)
+  D1 = chords |> BassRoot(octave: 2)
+  E1 = chords |> WalkingBass(octave: 2)
+  F1 = chords |> PianoVoicing(range: c3..c5)
+  G1 = chords |> PadVoicing(range: c3..c5)
+  H1 = chords |> GuitarVoicing(style: open) |> GuitarStrum(style: pop8)
+}
+```
+
+### 67.1.2 文法の誤り
+
+各行は、文法に合わない。
+
+```soraoto invalid
+let riff { c4 | }
+section { Lead { c4 | } }
+section Verse 4 { Lead { loop c4 | } }
+section Verse 4 { Lead { bar { c4 | } } }
+section Verse 4 { Lead { pickup @8 c4 } }
+section Verse 4 { Lead { voice { c4 | } } }
+section Verse 4 { Lead { tab { @8 6f0 | } } }
+section Verse 4 { Guitar { strum { d u } } }
+arrangement { Verse*2.5 }
+voicing C.barre = x35553
+component Echo { }
+macro M($n: Notes) -> Notes { $n }
+macro M($n: Notes) -> Notes { return $n |> map |$x| $x }
+pattern Beat() { c4 | }
+enum Kit { studio pop }
+struct Envelope { attack: Time }
+type Level = Norm
+```
+
+interfaceのソースの文法の誤り:
+
+```soraoto-interface invalid
+plugin interface D { } track Lead { }
+let x = 1 plugin interface D { }
+macro M($n: Notes) -> Notes { return $n } plugin interface D { }
+enum Kit { } plugin interface D { }
+plugin interface D { parameter kit { id: 1 } }
+```
+
+### 67.1.3 意味の誤り
+
+次は文法に合うが、コンパイルエラーとしなければならない(MUST)。1つの区間につき、誤りは1つである。
+
+```soraoto
+section Overflow 1 { Lead { @4 c4 d e f g | } }
+section NoOctave 1 { Lead { @4 c d e f | } }
+section NothingToTie 1 { Lead { @4 ~:2 c4:2 | } }
+section NothingToRepeat 2 { Lead { % | c4:4 | } }
+section TooLong 1 { Lead { c4:4 | c4:4 | } }
+section BarOutside 2 { Lead { loop { c4:4 | } bar 3 { d4:4 | } } }
+section BarLength 2 { Lead { loop { c4:4 | } bar 1..2 { d4:4 | } } }
+section AfterLoop 2 { Lead { loop { c4:4 | } d4:4 | } }
+section TwoPickups 1 { Lead { pickup { @8 c4 } pickup { @8 d4 } c4:4 | } }
+section MixedVoices 1 { Lead { voice A { c4:4 | } e4:4 | } }
+section NoChord 1 { Bass { root2:4 | } }
+section UnknownName 1 { Lead { $nothing | } }
+section UnknownPart 1 { Nobody { c4:4 | } }
+section TieAcrossRest 1 { Lead { @4 c4:3 _ | ~:2 } }
+section NoFamily 1 { Lead { @8 e4{ technique: hammer } _:7 | } }
+section MissingArgument 1 { Lead { c4:4 | } |> Transpose() }
+section WrongInput 1 { Lead { c4:4 | } |> BassRoot(octave: 2) }
+section Circle = Circle { }
+arrangement { Verse Missing }
+```
+
+### 67.1.4 イベントのID
+
+同じ曲に次の編集をしたとき、IDが変わるのは右の音符だけでなければならない(MUST)。IDが同じ音符は、`humanize`の揺らぎも同じになる。
+
+| 編集 | IDが変わる音符 |
+|---|---|
+| コメント、空白、改行を変える | なし |
+| 別の区間、別のパート、別の声部を変える | なし |
+| 同じパートの別の小節の中を変える | なし |
+| 小節の3番目の音の前に音を足す | その小節の、足した音より後 |
+| 音の高さ、長さ、強さを変える | なし |
+| パートの2小節目の前に小節を足す | そのパートの、足した小節より後 |
+| ドラムの1つのレーンを変える | 変えたセルだけ |
+
+### 67.1.5 実行の順番
+
+```soraoto
+key: C.major
+track Lead { sound: SuperSynth.mono_lead  apply: Accent(every: 2, amount: 1.5) }
+track Keys { sound: SuperSynth.ep_keys }
+section A 1 {
+  chords { C | }
+  Lead { @4 !0.5 c4 d e f | } |> Transpose(12st)
+  Keys = chords |> PianoVoicing(range: c4..b4, voices: 3)
+}
+arrangement { A A(key: +2) }
+```
+
+| 対象 | 期待する結果 |
+|---|---|
+| 1回目のLead | C5、D5、E5、F5。強さは0.75、0.5、0.75、0.5 |
+| 2回目のLead | D5、E5、F#5、G5。強さは同じ |
+| 2回目のKeys | 移調したDのコードから作り直し、全部の音がC4からB4に入る |
+
+同じ曲で、音源の指定だけを`SuperSynth`のどのプリセットに替えても、奏法の系統、`same_key`、書けるペダルは変わらない。
+
+### 67.1.6 誤りの閉じ込め
+
+```text
+section Verse 3 { Lead { @4 c4 d e f | c4 d e f g | g4 f e d | } }
+```
+
+| 項目 | 期待する結果 |
+|---|---|
+| 診断 | 2小節目の5つ目の音に、小節の超過のエラーが1つ |
+| 1小節目と3小節目 | 書いたとおり |
+| 編集中の再生 | 2小節目は休符。3小節目の位置は変わらない |
+| 書き出し | 拒否する |
 
 ## 67.2 Component ABIの適合
 
@@ -305,19 +467,20 @@ Language / composition:
     scope / name resolution
     source/ref identity
     type conversion / unit algebra
-    Harmony / Chord structural semantics
-    Pattern / Function roles
-    first-class EventFragment<T> values
-    fragment variable/splice/repeat semantics
+    sections / arrangement / derived sections
+    notes / bars / units / parts
+    Chord structural semantics / following notes
+    let: fragments, values and functions
+    error containment
     Macro stream syntax / semantics
     Standard Macro Library
     Note / Drum / instrument-performance source semantics
-    Drum lane/full-pattern repeat
-    Lyrics DSL / alignment / melisma / reading / language
+    Drum lanes
+    Lyrics / alignment / melisma / reading / language
     Tempo / Meter / Key maps
-    Track / Musical Clip
+    Track / Group / Bus / Master
     Shared instrument
-    Routing / Send
+    Send / Duck
     Automation / Modulation
     Rendering / MIDI export
     MIDI lyric metadata export
@@ -467,6 +630,15 @@ Interoperability:
 ```
 
 上の規範の項目に、Draft v0.5で意図的に先送りしたものはない。
+
+次は予約だけとし、曲に書くとコンパイルエラーとする。
+
+```text
+tab
+strum
+voicing C.barre = ...(コードの押さえ方の登録)
+component
+```
 
 GUI、エディター、表示に固有の機能は、意図的に対象外とする。
 

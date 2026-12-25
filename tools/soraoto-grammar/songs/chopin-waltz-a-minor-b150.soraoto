@@ -1,0 +1,190 @@
+title: "Chopin — Waltz in A minor, B. 150"
+tempo: 112
+meter: 3/4
+key: A.minor
+
+track Piano {
+  sound: SuperSynth.concert_grand
+  gain: -1.5db
+}
+
+master {
+  gain: 3db
+  effects {
+    Compressor { threshold: -12db ratio: 1.45 attack: 18ms release: 170ms }
+    Limiter { ceiling: -1db }
+  }
+}
+
+section Main 80 {
+  tempo { 108 | %*7 | 114 | %*7 | 110 | %*7 | 116 | %*7 | 108 | %*7 | 114 | %*7 | 111 | %*15 | 106 | %*11 | 98 | %*3 | }
+  Piano {
+    voice RightHand {
+      @8 !0.65
+      pickup { e4:2 }
+      a4 b c5:2*2 |
+      d5 e f:4 |
+      b4 c5 d a g f |
+      [e5 f]:0.125 _:0.875 d# e:4 |
+      a4 b c5:2*2 |
+      d5 e f:4 |
+      b4 c5 d a g b4 |
+      @4 c5 _ e4 |
+      a4 b c5:2*2 |
+      d5 e f:4 |
+      b4 c5 d a g f |
+      [e5 f]:0.125 _:0.875 d# e:4 |
+      c5 d e:2*2 |
+      f5 g a:4 |
+      g5:2 f# g d6 f5 |
+      e5:6 |
+      (
+        e5 f# g# a b c6 |
+        [b5 c6]:0.125 _:0.875 a5 e b a:2 |
+        [a5 b]:0.125 _:0.875 g# e f e:2 |
+        [e5 f]:0.125 _:0.875 c a4 b a:2 |
+        @8t e4 g# b e5:0.625 g#:0.625 @16 _:0.75 e6:5/6 _:0.75 b:3 c7 |
+        [b6 c7]:0.125 _:0.875 a6 e b a:2 |
+        [a6 b]:0.125 _:0.875 g# e e7 e:2 |
+        a6:4 _:2 |
+      )*2
+      (
+        a4 b c5:2*2 |
+        d5 e f:4 |
+        b4 c5 d a g f |
+        [e5 f]:0.125 _:0.875 d# e:4 |
+        c5 d e:2*2 |
+        f5 g a:4 |
+        d#5 e f#:2*2 |
+        g#5 a b:4 |
+        b5 c#6 d f# e d |
+        c#6 b5 c#6 g#5 a f# |
+        [e5 f#]:0.125 _:0.875 d g#4 f#5 e:2 |
+        [e5 f#]:0.125 _:0.875 c# a4 f#5 e:2 |
+        b5 c#6 d f# e d |
+        c#6 b5 c#6 g#5 a f# |
+        [e5 f#]:0.125 _:0.875 d g#4 f#5 e g#4 |
+        @4 a4 _ e |
+      )*2
+      a4 b c5:2*2 |
+      d5 e f:4 |
+      b4 c5 d a g f |
+      [e5 f]:0.125 _:0.875 d# e:4 |
+      a4 b c5:2*2 |
+      d5 e f:4 |
+      b4 c5 d a g b4 |
+      @4 c5 _ e4 |
+      a4 b c5:2*2 |
+      d5 e f:4 |
+      _ e5 d# e b d |
+      c5:4 _:2 |
+      _ c6 b5 a g f |
+      e5 d c# d e f |
+      e5:2 d# e f g#4 |
+      a4:4 _:2 |
+    }
+    voice RightHandInner {
+      @8 !0.60
+      (
+        _ |
+        _ |
+        _ |
+        e5 _:5 |
+        _ |
+        _ |
+        _ |
+        _ |
+      )*2
+      (
+        _ |
+        b5 _:5 |
+        a5 _:5 |
+        e5 _:5 |
+        @16t _:8.375 b5:1.25 _:1.125 g#6:1.25 _:6 |
+        b6 _:5 |
+        a6 _:5 |
+        _ |
+      )*2
+      (
+        _ |
+        _ |
+        _ |
+        e5 _:5 |
+        _ |
+        _ |
+        _ |
+        _ |
+        _ |
+        _ |
+        e5 _:5 |
+        e5 _:5 |
+        _ |
+        _ |
+        e5 _:5 |
+        _ |
+      )*2
+      _ | %*2 |
+      e5 _:5 |
+      _ | %*11 |
+    }
+    voice LeftHand {
+      @4 !0.38
+      a1 [a3 c4 e]*2 |
+      d2 [a3 d4 f]*2 |
+      g2 [g3 b f4]*2 |
+      c3 [g c4 e]*2 |
+      a2 [a3 c4 e]*2 |
+      d2 [a3 d4 f]*2 |
+      g2 [g3 b f4]*2 |
+      c3 [g c4 e] _ |
+      a1 [a3 c4 e]*2 |
+      d2 [a3 d4 f]*2 |
+      g2 [g3 b f4]*2 |
+      c3 [g c4 e]*2 |
+      a2 [a3 c4 e]*2 |
+      d2 [a3 d4 f]*2 |
+      g2 [g3 b f4]*2 |
+      c3 [g c4 e]*2 |
+      (
+        e2 [e3 b d4] [e3 g# d4] |
+        a2 [e3 a c4]*2 |
+        e2 [e3 b d4]*2 |
+        a2 [e3 a c4]*2 |
+      )*4
+      (
+        a1 [a3 c4 e]*2 |
+        d2 [a3 d4 f]*2 |
+        g2 [g3 b f4]*2 |
+        c3 [g c4 e]*2 |
+        a2 [a3 c4 e]*2 |
+        d2 [a3 d4 f]*2 |
+        b1 [a3 b d#4]*2 |
+        e2 [e3 b d4] _ |
+        e2 [e3 g# d4]*2 |
+        a2 [e3 a c#4]*2 |
+        e2 [e3 g# d4]*2 |
+        a2 [e3 a c#4]*2 |
+        e2 [e3 g# d4]*2 |
+        a2 [e3 a c#4]*2 |
+        e2 [e3 g# d4]*2 |
+        a2 [e3 c#4] _ |
+      )*2
+      a1 [a3 c4 e]*2 |
+      d2 [a3 d4 f]*2 |
+      g2 [g3 b f4]*2 |
+      c3 [g c4 e]*2 |
+      a2 [a3 c4 e]*2 |
+      d2 [a3 d4 f]*2 |
+      g2 [g3 b f4]*2 |
+      c3 [g e4] _ |
+      a1 [a3 c4 e]*2 |
+      d2 [a3 d4 f]*2 |
+      e2 [e3 g# d4]*2 |
+      a2 [e3 a c4]*2 |
+      c3 [e a e4] _ |
+      d3 [a b f4] _ |
+      e2 [e3 c4] [e3 b d4] |
+      a2 [e3 c4] _ |
+    }
+  }
+}

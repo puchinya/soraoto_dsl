@@ -23,6 +23,8 @@
 | `examples/faults` | 指定したABIの規則を1つ破る、検査スクリプトの試験用プラグイン |
 | `gate/` | [段階0の検証](gate/README.md) |
 
+**構文の移行:** 言語の仕様は、新しい構文に変わっている。`compiler/`と[公開曲](../web-player/public/songs/)は前の構文のままで、新しい構文のソースはまだ読めない。新しい構文に変換した曲は、[`tools/soraoto-grammar/songs/`](../tools/soraoto-grammar/songs/)にある。
+
 必要なもの: rustup(初回に、固定したnightlyを導入する)、Node、`wasmtime`を入れたPython 3.10以降。出力はすべて`build/`に置く。
 
 ```bash

@@ -1875,15 +1875,13 @@ unit/program metadata
 禁止する構文:
 
 ```text
-project
-track
-notes
-drums
-lyrics
-pattern
+曲の設定(title、tempo、meter、key)
+track、group、bus、master、instrument
+section、arrangement
+let
 macro
-fn bodies
-component invocation
+import、render、export
+Componentの呼び出し
 filesystem/network I/O
 runtime evaluation
 random
@@ -1891,11 +1889,48 @@ random
 
 適合する構文解析器は、実行できる構文を黙って無視せず、拒否する。
 
+`enum`、`struct`、`type`の宣言は、このソースにだけ書ける。曲では、宣言された値の名前だけを書く(例: `sound: DrumMachine { kit: edm }`)。
+
+形式文法は次とする。記法と終端は§62.7と同じである。
+
+```ebnf interface
+file = { enum | struct | alias } plugin ;
+enum = "enum" NAME "{" WORD { WORD } "}" ;
+struct = "struct" NAME "{" { WORD ":" type } "}" ;
+alias = "type" NAME "=" type ;
+type = NAME [ "<" type ">" ] [ "?" ] ;
+plugin = "plugin" "interface" NAME "{" { member } "}" ;
+member = field | "audio" "{" { bus } "}" | "events" "{" { bus } "}"
+    | "parameter" WORD { FIELD } ":" type "{" { field } "}"
+    | ( "unit" | "program" | "preset" ) WORD "{" { field } "}" ;
+bus = ( "input" | "output" ) WORD ":" ( NAME | STRING ) [ "{" { field } "}" ] ;
+field = WORD ":" constant ;
+constant = scalar [ ".." scalar ] | "[" [ constant { "," constant } ] "]" ;
+scalar = SIGNED | STRING | WORD ;
+```
+
+```soraoto-interface
+enum Kit { studio pop rock edm lofi }
+struct Envelope { attack: Time  release: Time? }
+type Level = Norm
+
+plugin interface Drums {
+  id: "net.example.drums"
+  kind: instrument
+  events { input notes: "soraoto-note-v1" }
+  audio { output main: AudioStereo }
+  parameter kit: Kit { id: 1  default: studio }
+  parameter voice.gain: Db { id: 2  default: 0db  range: -24db..+12db }
+}
+```
+
+型の識別は`<plugin id>::<型の名前>`とし、`Hashable`(§19.6)の`fully-qualified-type-name`に使う。
+
 ### 24.11.3 Pluginのインターフェースの宣言
 
 正規の形:
 
-```text
+```soraoto-interface
 plugin interface Name {
     abi: "1.0"
     id: "reverse.dns.plugin-id"

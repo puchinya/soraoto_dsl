@@ -12,25 +12,29 @@
 
 Performance IRはPluginに依存しない。正規のschemaは§63とする。
 
-ソース言語は、楽器ごとに別の構文解析の文法を**定義しない**。音高のある楽器は、すべてCore Noteの構文を共有し、次を使う。
+楽器ごとに別の音符の構文は**定義しない**。音高のある楽器は、すべて§5〜11の音符を使い、次の3か所だけで奏法を書く。
 
-```text
-performance <family> {
-    ... family configuration ...
+```soraoto
+track Solo {
+  sound: SuperSynth.clean_guitar
+  performance: guitar { frets: 22 }
 }
+track Keys { sound: SuperSynth.organ_drawbar  performance: organ }
 
-notes {
-    pitch {
-        ... common/family attributes ...
-    }
-
-    control <semantic.path>: value
+section Verse 1 {
+  Solo { @8 e4{ technique: hammer } g a:2{ technique: bend } _:4 | }
+  Keys { @1 [c4 e g] | }
+  Keys.expression { 0.5 -> 1 | }
 }
 ```
 
-`performance <family> {}`は、Trackのscopeでの、専用の`named_block_statement`である。
+| 書く場所 | 内容 |
+|---|---|
+| `track`の`performance` | 系統とその設定 |
+| 音符の`{ 属性 }` | その音符の奏法 |
+| 区間の`トラック.項目` | 時間とともに変わる制御(§35.3) |
 
-対応する標準の系統:
+標準の系統:
 
 ```text
 note
@@ -46,9 +50,18 @@ piano
 vocal
 ```
 
-系統を宣言しないときは、`note`を既定とする。
+trackごとに、系統はちょうど1つとする。`performance`を省いたときは、次のとおりとする。
 
-Trackの元のStreamごとに、有効な標準のPerformanceの系統はちょうど1つとする。その系統の下で、Trackは、独立した複数の`voice`ブロックを持ってよい。
+```text
+そのtrackに歌詞がある:
+    vocal
+それ以外:
+    note
+```
+
+音源、プリセット、trackの名前から、系統を推測してはならない(MUST NOT)。`note`にない属性を使うtrackには、`performance`を書く。
+
+ギターのMacro(§19.8.11、§19.8.12)が作る音符は、trackの系統にかかわらず`GuitarPerformance`とする。trackの系統は変わらない。
 
 ## 35.1 系統の設定
 
@@ -59,7 +72,7 @@ PerformanceConfigV1 {
 }
 ```
 
-`options`は、選んだ系統のschemaで型を検査する。未知の選択肢はコンパイルエラーとする。
+`performance: 系統 { 項目: 値 }`の項目は、選んだ系統のschemaで型を検査する。未知の項目はコンパイルエラーとする。
 
 版を持つ外部のInstrument Performance Compilerは、独自の系統を加えてよい。
 
@@ -67,14 +80,14 @@ PerformanceConfigV1 {
 vendor:<reverse-dns-id>:<name>
 ```
 
-ただし、コンパイルの前に、型付きのソースの選択肢と属性のschemaを公開しなければならない。型のない任意のデータの素通しは許さない。
+この名前は、`performance: "vendor:..."`と文字列で書く。Compilerは、コンパイルの前に、型付きの設定と属性のschemaを公開しなければならない。型のない任意のデータの素通しは許さない。
 
 ## 35.2 音符の変換
 
 鳴るCoreの音符ごとに次を行う。
 
 ```text
-1. resolve authored Pitch
+1. resolve Pitch(§5、§14、Macroの後)
 2. resolve common attributes (§11)
 3. resolve active family attributes
 4. apply current family control state
@@ -87,74 +100,48 @@ vendor:<reverse-dns-id>:<name>
 
 出力する各イベントのEventIdには、安定した出力の番号を使う、§19の決定的な導出を使う。
 
-## 35.3 時間軸の`control`
+## 35.3 時間軸の制御
 
-構文:
+```soraoto section
+section Verse 4 {
+  Piano.sustain { 0 | %*2 | @8 1:3 0:5 | }
+  Organ.expression: 0.75
+  Harp.pedal.F: sharp
+}
+```
+
+`トラック.項目`を、オートメーションと同じ曲線(§47.2)で書く。書いた値は、そのtrackの全声部に効く。音符の属性に同じ項目があれば、その音符では属性を使う。
+
+次のペダルは、どの系統のtrackにも書ける。ほかの項目は、trackの系統が定義するものだけを書ける。
 
 ```text
-control piano.sustain: 1.0
-control organ.expression: 0.75
-control accordion.bellows_pressure: 0.6
+sustain: Norm
+sostenuto: Norm
+una_corda: Norm
+half_pedal: Norm
 ```
 
-`control`は現在の音符のカーソルの位置で起こり、**時間を進めない**。
+- 書いていない区間では、系統の既定値に戻る。既定値は、特に断らない限り、数は0、真偽値は`false`とする。
+- 音符は、始まりの位置の値を使う。
+- 同じ時刻では、制御、音符の順に処理する。
 
-§63の`ControlPerformance`を出し、同じ`voice`/performanceのscopeの後の音符のために、決定的な現在の制御の状態を更新する。
+§63の`ControlPerformance`を、値が変わる位置ごとに出す。`A -> B`の間は、始まりから1/32拍ごとに出す。
 
-scopeと状態の規則:
+## 35.4 制御の名前
 
-```text
-each voice:
-    independent control cursor/state by default
+ソースの`トラック.項目`は、意味による安定したパス`<系統>.<項目>`へ変換する。ペダルは、系統にかかわらず`pedal.<項目>`とする。`Organ.expression`は`organ.expression`、`Piano.sustain`は`pedal.sustain`になる。
 
-track-level control outside voice:
-    applies to all voices from that timeline position
+ベンダー独自の制御は、`トラック.vendor.<reverse-dns-id>.<項目>`と書く。
 
-same-time controls:
-    source order
-```
+項目がHostの標準のパラメータ(§47.1)と同じ名前なら、標準のパラメータを指す。系統の制御は、その名前を使ってはならない。
 
-系統の約束は、制御が次のどれかを示す。
+## 35.5 制御の値
 
-```text
-voice-local
-track-global
-```
-
-別々の声部が、同じ時刻に、1つのトラック全体の制御へ矛盾する値を代入することは、コンパイルエラーとする。
-
-## 35.4 `control`の文法
-
-`note_body`の中では:
-
-```ebnf
-performance_control =
-    "control" qualified_name ":" expr ;
-```
-
-これは音符の項目であり、長さを消費しない。
-
-## 35.5 制御と値の共通の規則
-
-制御の対象は、PluginのパラメータIDではなく、意味による安定したパスである。
-
-標準のパスは、次を使う。
-
-```text
-<family>.<name>
-```
-
-ベンダー独自のパス:
-
-```text
-vendor.<reverse-dns-id>.<name>
-```
-
-制御の値は有限で、系統が宣言した型と一致しなければならない。
+制御の対象は、PluginのパラメータIDではない。制御の値は有限で、系統が宣言した型と一致しなければならない。未知の項目はコンパイルエラーとする。
 
 ## 35.6 既定のNoteの系統
 
-`performance note {}`、またはPerformanceの系統を省いたときは、Coreの音符を§63の`NotePerformance`へ変換する。
+系統が`note`のときは、Coreの音符を§63の`NotePerformance`へ変換する。
 
 共通の対応:
 
@@ -175,7 +162,7 @@ pitch_curve -> pitch_curve
 設定:
 
 ```text
-performance guitar {
+performance: guitar {
     tuning: [e4, b3, g3, d3, a2, e2]
     frets: 24
 }
@@ -215,12 +202,8 @@ string 6 -> e2
 
 物理的に明示した音符:
 
-```text
-e4 {
-    string: 1
-    fret: 0
-    technique: normal
-}
+```soraoto pattern
+{ @8 e4{ string: 1  fret: 0  technique: normal } _:7 | }
 ```
 
 系統の属性:
@@ -279,10 +262,8 @@ abs(expected_pitch - authored_pitch) <= 0.01 semitone
 
 ### ギターの和声のmacro
 
-```text
-Harmony
-|> GuitarVoicing(...)
-|> GuitarStrum(...)
+```soraoto section
+section Verse 4 { Guitar = chords |> GuitarVoicing(style: open) |> GuitarStrum(style: pop8) }
 ```
 
 規範の標準Macroの約束は§19.8とする。
@@ -292,7 +273,7 @@ Harmony
 # 37. ベースギター
 
 ```text
-performance bass {
+performance: bass {
     tuning: [g2, d2, a1, e1]
     frets: 24
 }
@@ -345,7 +326,7 @@ pitch_curve: NoteCurve<Semitone>?
 # 38. 擦弦楽器
 
 ```text
-performance bowed_string {
+performance: bowed_string {
     tuning: [e5, a4, d4, g3]
 }
 ```
@@ -417,12 +398,12 @@ compile error
 制御:
 
 ```text
-control bowed_string.bow_pressure: Norm
-control bowed_string.bow_speed: Norm
-control bowed_string.vibrato: Norm
+bow_pressure: Norm
+bow_speed: Norm
+vibrato: Norm
 ```
 
-これらは声部に限り、音符の属性で上書きしない限り、後の音符の既定値になる。
+これらは、属性のない音符の値になる。
 
 ---
 
@@ -431,7 +412,7 @@ control bowed_string.vibrato: Norm
 ## 39.1 ハープ
 
 ```text
-performance harp {
+performance: harp {
     range: c1..g7
 }
 ```
@@ -451,12 +432,12 @@ technique:
     gliss
 ```
 
-トラック全体の制御:
+制御(§35.3):
 
 ```text
-control harp.pedal.C: flat | natural | sharp
+pedal.C: flat | natural | sharp
 ...
-control harp.pedal.B: flat | natural | sharp
+pedal.B: flat | natural | sharp
 ```
 
 現在の明示したペダルの状態では弾けない音符は、音符が一時的なペダルの一覧を明示しない限り、コンパイルエラーとする。
@@ -479,11 +460,11 @@ bellows_direction:
 bellows_pressure: Norm?
 ```
 
-トラック全体の制御:
+制御(§35.3):
 
 ```text
-control accordion.bellows_direction: push|pull|unspecified
-control accordion.bellows_pressure: Norm
+bellows_direction: push|pull|unspecified
+bellows_pressure: Norm
 ```
 
 ## 39.3 オルガン
@@ -495,12 +476,12 @@ manual: String
 stops: List<String>
 ```
 
-トラック全体の制御:
+制御(§35.3):
 
 ```text
-control organ.expression: Norm
-control organ.stop.<semantic-stop-id>: Bool
-control organ.manual: String
+expression: Norm
+stop.<semantic-stop-id>: Bool
+manual: String
 ```
 
 有効なストップは、UTF-8のバイト順による正規の並びで、後の`OrganPerformance.stops`へ写し取る。
@@ -530,11 +511,9 @@ pitch_curve: NoteCurve<Semitone>?
 制御:
 
 ```text
-control pedal_steel.pedal.<id>: Bool
-control pedal_steel.knee.<id>: Bool
+pedal.<id>: Bool
+knee.<id>: Bool
 ```
-
-これらはトラック全体の制御とする。
 
 未知のペダルまたはレバーのIDは、コンパイルエラーとする。
 
@@ -559,12 +538,12 @@ flutter: Norm?
 pitch_curve: NoteCurve<Semitone>?
 ```
 
-声部に限る制御:
+制御(§35.3):
 
 ```text
-control wind.breath: Norm
-control wind.growl: Norm
-control wind.flutter: Norm
+breath: Norm
+growl: Norm
+flutter: Norm
 ```
 
 ## 39.6 ピアノ
@@ -580,14 +559,7 @@ una_corda: Norm?
 half_pedal: Norm?
 ```
 
-トラック全体の制御:
-
-```text
-control piano.sustain: Norm
-control piano.sostenuto: Norm
-control piano.una_corda: Norm
-control piano.half_pedal: Norm
-```
+制御は、共通のペダル(§35.3)を使う。
 
 後の各`PianoPerformance`は、現在のペダルの値を写し取り、Performance IRがそれだけで完結するようにする。連続するペダルのイベントに対応する実行時の対象のために、`ControlPerformance`イベントも残して変換する。
 
@@ -596,7 +568,7 @@ control piano.half_pedal: Norm
 設定:
 
 ```text
-performance vocal {
+performance: vocal {
     language: "ja-JP"
     phoneme_alphabet: "ipa"
 }
@@ -638,18 +610,8 @@ phoneme_generation=none:
 
 音符ごとの低水準の形も使える。
 
-```text
-c4 {
-    lyric: "Hello"
-    reading: "hello"
-
-    phonemes: [
-        ...
-    ]
-
-    breath: 0.2
-    vibrato: 0.35
-}
+```soraoto pattern
+{ c4:2{ lyric: "Hello"  reading: "hello"  breath: 0.2  vibrato: 0.35 } _:2 | }
 ```
 
 系統の属性:
@@ -683,200 +645,117 @@ pronunciation source =
 制御:
 
 ```text
-control vocal.breath: Norm
-control vocal.vibrato: Norm
+breath: Norm
+vibrato: Norm
 ```
 
-これらは声部に限る既定値とする。
+これらは、属性のない音符の値になる。
 
 対象に固有の音素の体系は、Performance Compilerの設定で選んでよい。選ばないときは、IPAのUnicodeを、明示した音素の正規の既定とする。
 
-## 39.8 歌詞のDSL
+## 39.8 歌詞
 
-歌の記述では、通常、歌詞を音符の記譜から分けるべきである。
+歌詞は、音符と分けて、区間に書く。
 
-例:
+```soraoto
+track Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
 
-```text
-track Vocal {
-    performance vocal {}
-
-    notes {
-        @8:
-        c4 d4 e4 g4 a4 g4,
-        g4 e4 d4 c4,
-    }
-
-    lyrics {
-        language: "ja-JP"
-
-        "き み の こ え が | き こ え る"
-    }
+section Verse 2 {
+  Vocal { @8 c4 d e g a:2 g:2 | g4 e d c:2 _:3 | }
+  Vocal.lyrics { "きみのこえが" "きこ_え" }
+  Vocal.lyrics 2 { "そらのいろが" "みえ_た" }
 }
+arrangement { Verse Verse(lyrics: 2) }
 ```
 
 英語:
 
-```text
-lyrics {
-    language: "en-US"
-
-    "Hel lo / world _ | sing ing / now"
+```soraoto
+let chorus_words = lyrics {
+  language: "en-US"
+  "Hel lo / world _"
 }
+section Chorus 1 {
+  Vocal { @4 c4 d e f | }
+  Vocal.lyrics { $chorus_words }
+}
+track Vocal { performance: vocal }
 ```
 
-歌詞のブロックは、コンパイル時に、歌詞のトークンをTrackの歌の音符の枠へ合わせる。
+歌詞は、コンパイル時に、その区間の歌の音符の枠へ順に割り当てる。
+
+`{ }`の中には、文字列、設定、`$名前`(歌詞の断片)を書く。文字列は、書いた順につなぐ。文字列の境目は、歌詞の単位の境目になる。
+
+設定:
+
+```text
+language: String
+voice: 声部の名前
+alignment: exact | prefix
+phoneme_alphabet: String
+```
+
+番号は歌詞の番を表し、省くと1とする。演奏順の`Verse(lyrics: 2)`が使う番を選ぶ。区間にその番の歌詞がどのtrackにもないときは、コンパイルエラーとする。あるtrackだけにないときは、そのtrackでは1番を使う。
 
 ### 39.8.1 歌詞の枠
 
-**歌詞の枠**は、Vocalのソースの記譜の、鳴る元のイベントが作る。
+**歌詞の枠**は、音を鳴らし始める音符と和音が1つずつ作る。休符と`~`は枠を作らない。`c4*3`は3つの枠を作る。
 
-1つの枠を使うもの:
+歌の和音は、**1つ**の歌詞の枠を作る。その和音から生成した、同時のVocalPerformanceの音符は、すべて同じ歌詞の割り当てを共有する。
 
-```text
-note_event
-retrigger
-chord_event
-```
-
-新しい枠を作らないもの:
-
-```text
-rest
-sustain
-performance control
-duration/velocity default
-bar commit
-```
-
-歌の和音のイベントは、**1つ**の歌詞の枠を作る。その元の和音から生成した、同時のVocalPerformanceの音符は、すべて同じ歌詞の割り当てを共有する。
-
-各`voice {}`は、独立した歌詞の枠の列を持つ。
-
-枠の順序:
-
-```text
-1. source timeline position
-2. source order
-3. source EventId
-```
+枠は、`loop`などを展開した後の、時刻の順に並べる。区間の`pickup`の音符を先頭に含む。`free`の音符も含む。
 
 ### 39.8.2 対象の声部
 
-```text
-lyrics {
-    voice: Lead
-    ...
-}
-```
+各`voice`は、独立した歌詞の枠の列を持つ。
 
-または:
+パートに声部が複数あるときは、`voice`が必要である。未知の声部はコンパイルエラーとする。同じ番の歌詞を複数の声部に書くには、`Vocal.lyrics`を声部ごとに1つずつ書く。
 
-```text
-lyrics {
-    voice: "Lead"
-    ...
-}
-```
+### 39.8.3 歌詞の文字列の読み方
 
-対象のTrackの歌の声部がちょうど1つのとき:
+先に、通常のStringのエスケープの処理(§62.4)を行う。得られたUnicode文字列を、次の単位に分ける。
 
-```text
-voice may be omitted
-```
+| 文字 | 意味 | 使う枠 |
+|---|---|---|
+| ASCIIの空白 | 単位の区切り。表示しない | 0 |
+| `_` | 直前の単位を延ばす(メリスマ) | 1 |
+| 単独の`.` | 歌詞のない音符 | 1 |
+| `/` | 単語の境界 | 0 |
+| `\|` | フレーズの境界 | 0 |
+| `表示{読み}`、`{読み}` | 読みを付けた単位 | 1 |
+| それ以外 | 歌詞の単位 | 単位ごとに1 |
 
-歌の声部が複数あるとき:
+空白で区切られた文字の並びは、次のように分ける。
 
 ```text
-voice is required
+ひらがな、カタカナ、漢字:
+    1文字で1つの単位
+小書きのかな ぁぃぅぇぉゃゅょゎ ァィゥェォャュョヮ:
+    直前の文字と同じ単位
+っ ッ ん ン ー:
+    それぞれ1つの単位
+Unicodeの句読点と記号:
+    直前の文字と同じ単位。直前がなければ次の単位
+それ以外の文字の並び:
+    まとめて1つの単位
 ```
 
-ただし、歌詞のブロックが、曖昧さのない区間や声部に固有の構文の中にあるときを除く。
-
-未知の声部はコンパイルエラーとする。
-
-### 39.8.3 区間に限った歌詞
+`{`の直前が漢字なら、続いている漢字の全体を`表示`とする。漢字でなければ、直前の1つの単位を`表示`とする。`{読み}`は、読みの長さに関係なく1つの単位である。
 
 ```text
-lyrics Chorus.A {
-    language: "ja-JP"
-    "き み が | す き"
-}
+"今日{きょう}は"
+    -> 今日(きょう) / は
+"今{きょ}{う}は"
+    -> 今(きょ) / (う) / は
+"Hel lo, world!"
+    -> Hel / lo, / world!
 ```
 
-次の中の歌詞の枠だけに合わせる。
+表示と読みの中の波括弧は、`{{`と`}}`と2つ重ねて書く。対応のない1つの波括弧は、コンパイルエラーとする。
 
-```text
-[Chorus.A.start, Chorus.A.end)
-```
+`_`、`/`、`|`、`.`を歌詞として表示することはできない。ただし、ほかの文字に付いた`.`は句読点とする。
 
-同等の入れ子の形:
-
-```text
-lyrics {
-    language: "ja-JP"
-
-    Chorus.A {
-        "き み が | す き"
-    }
-}
-```
-
-入れ子の区間は、次を引き継ぐ。
-
-```text
-language
-voice
-alignment
-phoneme_alphabet
-```
-
-これらは上書きしてよい。
-
-### 39.8.4 歌詞の文字列の小さな言語
-
-先に、通常のStringのエスケープの処理(§62.4)を行う。得られたUnicode文字列を、歌詞の小さな言語でトークンに分ける。
-
-ASCIIの空白はトークンの区切りであり、それ自体は表示の文字列では**ない**。
-
-単独で使う特別なトークン:
-
-```text
-_   melisma continuation
-.   consume one lyric slot with no lyric
-/   word boundary
-|   phrase boundary
-```
-
-通常の歌詞のトークン:
-
-```text
-surface
-surface{reading}
-{reading}
-```
-
-例:
-
-```text
-"君{き} {み} の / 声{こえ}"
-"Hel lo / world"
-```
-
-`{reading}`は、表示の`surface`が空で、表示の1語が複数の歌の単位にまたがるときに役立つ。
-
-surface/readingの中の波括弧は、2つ重ねて書く。
-
-```text
-{{  -> literal {
-}}  -> literal }
-```
-
-対応のない1つの波括弧は、コンパイルエラーとする。
-
-予約した単独のトークンの文字を歌ったり表示したりするには、別の文字と一緒に通常のトークンの中に入れるか、解析の結果が予約した単独の形と正確には一致しないトークンの中で、Unicodeのエスケープを使う。
-
-### 39.8.5 表示の語の復元
+### 39.8.4 表示の語の復元
 
 歌詞のソースの空白は、トークンの区切りだけを意味する。
 
@@ -894,7 +773,7 @@ normal adjacent lyric units:
     inserts no display character by itself
 ```
 
-したがって、日本語では、音符に合わせるために空白を使いながら、表示を詰めたままにできる。
+したがって、音符に合わせるために空白を使っても、表示は詰まったままになる。
 
 ```text
 "き み の こ え"
@@ -914,7 +793,7 @@ normal adjacent lyric units:
 "Hel lo, / world!"
 ```
 
-### 39.8.6 読み
+### 39.8.5 読み
 
 `surface{reading}`:
 
@@ -945,7 +824,7 @@ surface/readingの文字列は、すべてUTF-8 NFCとする。
 
 これにより、コンパイルが決定的で、言語に依存しないものになる。
 
-### 39.8.7 言語
+### 39.8.6 言語
 
 ```text
 language: "ja-JP"
@@ -961,15 +840,15 @@ language subtags use BCP 47 canonical case conventions
 semantic comparison is ASCII case-insensitive
 ```
 
-`language`のない歌詞のブロックは、`VocalPerformanceConfigV1.language`を引き継ぐ。言語を解決できないとき:
+`language`のない歌詞は、`VocalPerformanceConfigV1.language`を引き継ぐ。言語を解決できないとき:
 
 ```text
 language = "und"
 ```
 
-(`und` = 未確定)。
+`und`は、言語が決まっていないことを表す。
 
-### 39.8.8 単語の境界 `/`
+### 39.8.7 単語の境界 `/`
 
 `/`は、音符の枠を使わない。
 
@@ -993,7 +872,7 @@ two consecutive /:
     allowed
 ```
 
-### 39.8.9 フレーズの境界 `|`
+### 39.8.8 フレーズの境界 `|`
 
 `|`は、音符の枠を使わない。
 
@@ -1011,7 +890,7 @@ next non-melisma lyric unit:
 
 連続する`|`は、正規のIRでは1つの境界にまとめる。
 
-### 39.8.10 メリスマ `_`
+### 39.8.9 メリスマ `_`
 
 `_`は、歌詞の枠をちょうど1つ使い、前の歌詞の単位を続ける。
 
@@ -1019,7 +898,7 @@ next non-melisma lyric unit:
 
 ```text
 notes:
-    c4 d4 e4
+    c4 d e
 
 lyrics:
     "love _ _"
@@ -1036,7 +915,8 @@ e4 -> same lyric unit, melisma_index 2
 規則:
 
 ```text
-_ requires a previous lyric unit
+_ requires a previous lyric unit in the same section
+
 _ cannot follow .
 _ does not create display text
 _ does not create a new reading
@@ -1044,7 +924,7 @@ _ does not create a new reading
 
 メリスマの音符は、すべて1つの安定した`lyric_unit_id`を共有する。
 
-### 39.8.11 飛ばす `.`
+### 39.8.10 飛ばす `.`
 
 `.`は、歌詞の枠をちょうど1つ使うが、歌詞を割り当てない。
 
@@ -1065,7 +945,7 @@ lyric = null
 
 ただし、音符の水準の歌詞の上書きがあるときを除く。
 
-### 39.8.12 合わせ方のモード
+### 39.8.11 合わせ方のモード
 
 既定値:
 
@@ -1089,7 +969,7 @@ prefix:
 
 `exact`を既定とするのは、歌詞と音符の意図しないずれを見つけるためである。
 
-### 39.8.13 音符の水準の上書き
+### 39.8.12 音符の水準の上書き
 
 音符が次を持ち、
 
@@ -1099,7 +979,7 @@ reading:
 phonemes:
 ```
 
-同じ枠を歌詞のブロックも対象とするとき:
+同じ枠に区間の歌詞も割り当てられるとき:
 
 ```text
 explicit note-level field wins for that field
@@ -1121,9 +1001,9 @@ result:
     note phonemes
 ```
 
-2つの歌詞のブロックが、同じ枠の同じフィールドへ代入することは、一方が、入れ子の区間によるより限定された上書きでない限り、コンパイルエラーとする。
+同じ番の2つの歌詞が、同じ声部を対象とすることは、コンパイルエラーとする。
 
-### 39.8.14 音素の生成
+### 39.8.13 音素の生成
 
 歌詞を正規の形で合わせるために、音素の生成は必要ない。
 
@@ -1159,7 +1039,7 @@ no compatible phoneme generator exists
 
 実装に依存するG2Pを、正規のProject/Performance IRへ黙って入れることはない。
 
-### 39.8.15 音素の体系
+### 39.8.14 音素の体系
 
 ```text
 phoneme_alphabet: "ipa"
@@ -1179,7 +1059,7 @@ alphabet = "ipa"
 
 文字列と読みだけの歌詞に、音素の体系は必要ない。
 
-### 39.8.16 歌詞の正規の割り当て
+### 39.8.15 歌詞の正規の割り当て
 
 合わせた後、歌う各枠は次を受け取る。
 
@@ -1219,189 +1099,50 @@ bow_direction: down
 
 ---
 
-# 40. ドラムのDSL
+# 40. ドラム
 
-基本:
-
-```text
-drums {
-    @16:
-
-    Kick  "x...x...x...x..."
-    Snare "....X.......X..."
-    Hat   "x.x.x.x.x.x.x.x."
+```soraoto
+track Drums { sound: DrumMachine.pop }
+section Verse 4 {
+  Drums {
+    @16
+    Kick:  x...x...x...x... | % | ( x...x..x..x.x... | )*2
+    Snare: ....X.......X... | %*2 | ....X..g.r.f.... |
+    Hat:   x.x.x.x.x.x.x.o. | %*3 |
+  }
 }
 ```
 
-構文解析の文法は§62.17.1とする。
+文法は§62.7の`lanes`とする。
 
-## 40.1 セルの格子
+## 40.1 レーンとセル
 
-ドラムのscopeの`@N:`は、パターンの1文字の長さを定める。
+レーンは`名前: セル | セル |`と書く。レーンは重なり、互いに時間を進めない。どのレーンも、パートの先頭から始まる。
 
-```text
-@16:
-    one cell = 1/16 note = 1/4 quarter-note beat
-```
+1文字を1つのセルとし、長さは`@`で決める。§6.1と同じく、最初のレーンより前の`@`は全部に効く。省くと`@16`とする。
 
-既定は次とする。
+- 小節の中の空白は無視する。`_`だけの小節は、小節全体の休符とする。
+- セルの数が小節に足りないとき、過ぎるときの扱いは§7と同じとする。
+- `%`、`%*N`、`( ... | )*N`、`loop`、`bar`、`pickup`、`voice`を、音符と同じ意味で使える。`bar`は、書いたレーンだけを差し替える。
+- レーンの長さは揃わなくてよい。短いレーンの残りは休符とする。
+- 1つの`{ }`の中で、同じレーンを2回書くとコンパイルエラーとする。
 
-```text
-@16:
-```
+## 40.2 断片の差し替え
 
-ただし、囲んでいるドラムのscopeが、すでに長さを与えているときを除く。
+レーンの前に`$名前`を1つ書くと、断片(§16.3)のレーンを置き、続けて書いた同じ名前のレーンで置き換える。`$名前`の後ろに`|`は書かない。
 
-`@bar`は、ドラムのセルの長さには使えない。
-
-各レーンの文字列は、同じ局所のscopeの原点から始まる。レーンは重なり、互いに時間を進めない。
-
-レーンの長さ:
-
-```text
-number_of_cells * cell_duration
-```
-
-ドラムのブロックの長さ:
-
-```text
-max duration of all direct lanes / nested section span
-```
-
-短いレーンの残りは、暗黙の休符とする。
-
-## 40.2 パターンの文字列
-
-UTF-8を復号した後、意味を持つパターンの文字は次だけとする。
-
-```text
-. x X g o c r f
-```
-
-整形用の文字:
-
-```text
-ASCII space
-ASCII tab
-|
-```
-
-空白とタブは無視する。
-
-`|`は、見た目の小節の区切りで、時間を使わない。有効なMeter Mapの、正確な小節の境界でだけ有効である。位置の違う`|`は、コンパイルエラーとする。
-
-その他の文字は、コンパイルエラーとする。
-
-## 40.2.1 レーンの繰り返し
-
-```text
-Kick "x...x...x...x..." * 4
-```
-
-繰り返しの回数:
-
-```text
-compile-time Int
->= 0
-```
-
-復号した意味のセルの列は、打点の展開と揺らぎの**前**に、`N`回連結する。
-
-`N=0`は、空のレーンになる。
-
-コンパイル時のString変数を使ってよい。
-
-```text
-let Kick4 = "x...x...x...x..."
-
-drums {
-    @16:
-    Kick Kick4 * 8
+```soraoto section
+section Fill 2 {
+  Drums {
+    $groove
+    Snare: ....X.......X... | ....X..xx.xxXXXX |
+  }
 }
 ```
-
-Stringの値は、`drum_lane_source`として使うとき、ドラムのパターンとして検査する。
-
-## 40.2.2 パターン全体の繰り返し
-
-複数のレーンの繰り返しには、`DrumFragment`を使う。
-
-```text
-pattern BasicBeat() {
-    drums {
-        @16:
-        Kick  "x...x...x...x..."
-        Snare "....X.......X..."
-        Hat   "x.x.x.x.x.x.x.x."
-    }
-}
-
-track Drums {
-    BasicBeat() * 8
-}
-```
-
-1つのDrumFragmentの中では、すべてのレーンが、断片の同じ局所の原点で重なったままとする。断片の繰り返しは、複数のレーンを持つ断片全体を順に並べる(§17)。
-
-断片は保存できる。
-
-```text
-let VerseBeat = BasicBeat() * 4
-```
-
-後で展開できる。
-
-```text
-track Drums {
-    VerseBeat
-    Fill()
-    VerseBeat
-}
-```
-
-## 40.2.3 DrumFragmentの局所の長さ
-
-1つの`drums {}`の断片について:
-
-```text
-duration =
-    max(
-        every lane decoded duration,
-        every explicitly expanded nested DrumFragment end
-    )
-```
-
-レーンの直接の定義は、明示した順次の入れ子の断片の展開の中にない限り、断片の局所の時刻`0`から始まる。
-
-短い直接のレーンの、断片の終わりまでの残りは休符とする。
-
-ドラムの項目として使う、入れ子のDrumFragmentの展開は、順次とする。
-
-```text
-first nested fragment starts at local cursor 0
-next nested fragment starts at previous nested fragment end
-```
-
-直接のレーンと、入れ子の断片の列は、意図する重なりが曖昧でないときだけ、一緒に使ってよい。
-
-```text
-direct lanes:
-    anchored at time 0
-
-nested fragment sequence:
-    anchored at time 0 and advances its own sequence cursor
-
-overall duration:
-    max(direct-lane duration, nested-sequence duration)
-```
-
-これにより、固定のオスティナートのレーンを、フィルの列へ決定的に重ねられる。
 
 ## 40.3 打点の意味
 
 生成する正規の型は、§63の`DrumPerformance`とする。
-
-基本の記号:
 
 ```text
 .   rest
@@ -1438,7 +1179,15 @@ f   flam
     grace velocity = 0.50
 ```
 
-scopeの先頭のフラムでは、前打音の時刻をscopeの先頭に収める。量子化の後、前打音と主な打点が同じサンプルになるときは、主な打点だけを出す。
+パートの`!`か`dynamics`(§8)があるとき、上の強さに次を掛け、1で止める。
+
+```text
+決まった強さ / 0.65
+```
+
+したがって、`mf`では上の値のままになる。
+
+曲の先頭のフラムでは、前打音の時刻を曲の始まりに収める。量子化の後、前打音と主な打点が同じサンプルになるときは、主な打点だけを出す。
 
 `o` / `c`は、次を設定する。
 
@@ -1480,108 +1229,15 @@ Shaker
 
 音の比較は、NFCの正規化の後、大文字と小文字を区別して行う。
 
-## 40.5 scopeと区間への配置
+`free`(§10.6)でもレーンの名前で打点を書ける。強さは`!`で決め、省くと`x`と同じとする。
 
-最上位のドラムの内容:
+## 40.5 演奏順の移調
 
-```text
-track origin = 1bar
-```
-
-区間:
-
-```text
-drums {
-    Verse.A {
-        @16:
-        Kick "x...x...x...x..."
-    }
-}
-```
-
-開始の位置:
-
-```text
-Verse.A.start
-```
-
-入れ子の区間のレーンの長さは、区間の範囲に収まらなければならない。はみ出しの方針は次とする。
-
-```text
-error
-```
-
-ドラムのレーンの文字列は、明示的に書かれた格子だからである。
-
-`structure`があるとき、最上位のレーンは`arrangement_end`までに終わらなければならない。
+演奏順の`key`は、ドラムを変えない。
 
 ## 40.6 揺らぎ
 
-```text
-humanize {
-    timing: 3ms
-    velocity: 0.035
-    seed: 200
-}
-```
-
-Schema:
-
-```text
-DrumHumanizeV1 {
-    timing: Time = 0s
-    velocity: Norm = 0
-    seed: UInt64
-}
-```
-
-制約:
-
-```text
-timing >= 0
-timing < cell_duration / 2
-
-0 <= velocity <= 1
-seed required when timing > 0 or velocity > 0
-```
-
-EventId `id`を持つ、生成した打点ごとに次とする。
-
-```text
-dt =
-    rand_range(
-        seed,
-        (id, "drum-timing"),
-        -timing,
-        +timing
-    )
-
-dv =
-    rand_range(
-        seed,
-        (id, "drum-velocity"),
-        -velocity,
-        +velocity
-    )
-
-time' =
-    clamp(
-        base_time + dt,
-        scope_start,
-        scope_end
-    )
-
-velocity' =
-    clamp(
-        base_velocity + dv,
-        0,
-        1
-    )
-```
-
-`rand_range`は、§19.6のアルゴリズムのとおりとする。
-
-揺らぎは、ロールとフラムの展開の後に適用する。そのため、出力する各打点が、独立した安定したEventIdを持つ。
+`humanize`は§34.5とする。ロールとフラムを展開した後に掛けるため、出力する各打点が、独立したEventIdで揺れる。
 
 ## 40.7 MIDIへの変換の既定
 
@@ -2020,13 +1676,16 @@ VocalPerformance {
 `lyric_unit_id`は、次から生成する。
 
 ```text
-lyrics source span
-target vocal voice identity
-target section/range identity
-normal lyric-unit ordinal
+SHA-256(
+  Deterministic-CBOR([
+    "soraoto-lyric-unit-id-v1",
+    その単位の最初の枠を作った音符か和音の、最初の音のEventId,
+    歌詞の番
+  ])
+)[0..16]
 ```
 
-§19のEventIdの規則を使う。
+EventIdは§19.1とする。
 
 1つのメリスマの音符は、すべて正確に同じ`lyric_unit_id`を共有する。
 
@@ -2275,7 +1934,7 @@ ControlPerformance {
 
 `ControlPerformance`は瞬間のイベントなので、長さ、ベロシティ、表情のヘッダーを持たない。
 
-`voice_id = null`は、トラック全体の制御を意味する。数値のvoice_idは、声部に限る制御を意味する。
+`voice_id = null`は、トラック全体の制御を意味する。数値のvoice_idは、声部に限る制御を意味する。曲のソースからは、常に`null`で作る。
 
 `target`は、PluginのパラメータIDではなく、意味による楽器と演奏の制御のパスである。
 
@@ -2334,7 +1993,9 @@ SourceSpanV1 {
 
 GenerationStepV1 {
     kind:
-        pattern
+        fragment
+        repeat
+        derived_section
         macro
         component
         performance_compiler
@@ -2370,14 +2031,11 @@ module_uri:
 
 start_utf8_byte <= end_utf8_byte
 
-macro invocation_id:
-    EventId128 hex display form (32 lowercase hex)
-
 component invocation_id:
     §62.8.1 component invocation id (32 lowercase hex)
 
-pattern/performance_compiler/standard_lowering:
-    null permitted when no invocation identity exists
+others:
+    null
 ```
 
 `detached=false`:
