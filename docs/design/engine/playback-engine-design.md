@@ -578,8 +578,23 @@ Cross-Origin-Embedder-Policy: require-corp
 | 共有フラグを外した写しを通常のメモリで実行(§6.5) | Nodeで成立。Pythonの`wasmtime`では未確認(手元に未導入) |
 | stable 1.100での共有メモリ+位置独立ビルド | 失敗(§7.1) |
 
-未確認: 上記2件目と3件目はclangで作ったモジュールで、Rust製ではない。ブラウザとAudioWorkletでも未実行。
-nightlyは手元に入っていない。いずれも段階0で確認する。
+### 段階0の結果(2026-12-25)
+
+nightly-2026-12-20でRust製のモジュールを作り、`engine/gate/`の検査を実行した。
+
+| 環境 | Workerの10項目 | AudioWorklet再生の2項目 | 枯渇 |
+|---|---|---|---|
+| Node 26.7 | PASS | 対象外 | — |
+| Chromium 156(アプリ内ブラウザ) | PASS | PASS | 0 / 3,000ブロック |
+| Firefox 159(Playwright) | PASS | PASS | 0 / 3,000ブロック |
+| WebKit 27.2(Playwright) | PASS | PASS | 0 / 3,000ブロック |
+| Safari本体、iPhone | NOT RUN | NOT RUN | — |
+
+確認した内容: Worker数1/2/4、`shared`/`isolated`/混在、先読み量の変更でPCMが一致。`isolated`の範囲外書き込みと
+trapがエンジンのメモリに影響しない。WorkerのimportにJS関数がない。4環境のPCMハッシュはすべて同じだった。
+
+負荷の軽い6ノードの直列グラフでの結果であり、実際の曲の負荷で枯渇しないことは示していない。
+中継には、nightlyの機能`simd_ffi`(v128を関数の引数で渡す)も必要だった。
 
 ## 14. 決定事項
 

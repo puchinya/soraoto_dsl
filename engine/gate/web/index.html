@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Engine stage 0 gate</title>
+<style>body{font:16px system-ui;margin:1rem;max-width:60rem}li{margin:.3rem 0}.PASS{color:#137333}.FAIL{color:#b3261e}button{font:inherit;padding:.6rem 1rem}</style>
+<h1>Engine stage 0 gate</h1><p id="env"></p><button id="play" disabled>Play through AudioWorklet (8 s, quiet noise)</button><p id="state">Running checks…</p><ol id="list"></ol>
+<script type="module">
+import { offline, prepare, runChecks } from "./gate-core.mjs";
+const $ = (id) => document.getElementById(id), all = (window.gateResults = []);
+const show = (r) => { all.push(r); const li = document.createElement("li"); li.className = r.pass ? "PASS" : "FAIL"; li.textContent = `${r.pass ? "PASS" : "FAIL"} ${r.name}${r.detail ? ` (${r.detail})` : ""}`; $("list").append(li); };
+$("env").textContent = `${navigator.userAgent} | isolated ${crossOriginIsolated} | cores ${navigator.hardwareConcurrency}`;
+const spawn = (data) => new Promise((resolve, reject) => { const w = new Worker("./worker.mjs", { type: "module" }); w.onmessage = (e) => { w.terminate(); resolve(e.data); }; w.onerror = (e) => reject(new Error(e.message || "worker error")); w.postMessage(data); });
+try {
+  const modules = Object.fromEntries(await Promise.all(["host", "plugin", "relay"].map(async (n) => [n, await WebAssembly.compile(await (await fetch(`/wasm/${n}.wasm`)).arrayBuffer())])));
+  const { results } = await runChecks(modules, spawn);
+  results.forEach(show);
+  $("state").textContent = "Checks done. Press Play."; $("play").disabled = false;
+  $("play").onclick = async () => {
+    $("play").disabled = true; $("state").textContent = "Playing…";
+    try {
+      const ctx = new AudioContext({ sampleRate: 48000 }); await ctx.resume();
+      const total = 3000, modes = ["shared", "isolated", "shared", "isolated", "shared", "shared"];
+      const expected = (await offline(modules, spawn, { workers: 2, modes, total })).hash;
+      await ctx.audioWorklet.addModule("./sink.mjs");
+      const { setup, u } = prepare(modules, { modes, total, lead: 96 });
+      const workers = [1, 2].map((thread) => spawn({ modules, setup, thread }));
+      await new Promise((r) => setTimeout(r, 100));
+      const node = new AudioWorkletNode(ctx, "gate-sink", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { modules, setup, thread: 3, total } });
+      const done = new Promise((resolve, reject) => { node.port.onmessage = (e) => resolve(e.data); node.onprocessorerror = () => reject(new Error("worklet error")); setTimeout(() => reject(new Error(`timeout, context ${ctx.state}, blocks ${u[(1 << 18) + 1]}`)), 20000); });
+      node.connect(ctx.destination);
+      const { hash } = await done, threads = await Promise.all(workers), underruns = u[(1 << 18) + 5];
+      show({ name: "AudioWorklet played the same PCM as offline", pass: hash === expected, detail: `hash ${hash.toString(16)}, blocks per worker ${threads.map((t) => t.ran).join("/")}` });
+      show({ name: "AudioWorklet underruns", pass: underruns === 0, detail: `${underruns} of ${total}` });
+      await ctx.close();
+    } catch (e) { show({ name: "AudioWorklet playback", pass: false, detail: e.message }); }
+    $("state").textContent = "Done"; $("play").disabled = false;
+  };
+} catch (e) { show({ name: "gate", pass: false, detail: e.stack || e.message }); $("state").textContent = "Failed"; }
+</script></html>
