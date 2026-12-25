@@ -297,7 +297,7 @@ UTF-8 name
 ## 31.1 Latency
 
 ```text
-soraoto_plugin_latency_samples() -> i32
+soraoto_plugin_latency_samples(inst: i32) -> i32
 ```
 
 `>= 0`。
@@ -317,7 +317,7 @@ Host は safe point で再取得し、PDC graph を更新する。
 ## 31.2 Tail
 
 ```text
-soraoto_plugin_tail_samples() -> i64
+soraoto_plugin_tail_samples(inst: i32) -> i64
 ```
 
 意味:
@@ -434,17 +434,13 @@ DSL parsing
 dynamic module loading
 ```
 
-Plugin は process 用 memory を configure/activate 時に事前確保する。
+Plugin は process に必要な領域を、すべて `soraoto_plugin_layout` で宣言する(§23.1.3)。
 
 ## 31.6 Memory rule
 
-Processing 開始後:
-
-```text
-memory.size は stop_processing まで不変
-```
-
-Plugin が process 内で `memory.grow` を実行した場合 Host は Plugin fault とする。
+`env.memory` は Host だけが管理する。Plugin は `memory.grow` を含んではならず、含む module は load error。
+Plugin は `memory.size` を領域の確保や検出に使ってはならない。Host は Processing 中にも
+他の node のために memory を伸ばすことがある。
 
 ## 31.7 Asset URI
 
@@ -467,7 +463,6 @@ Host は Project Asset Registry と Plugin package resource だけを解決す�
 Wasm trap
 invalid ABI write/count
 process returned fatal status
-memory.grow during Processing
 three consecutive process deadline violations
 ```
 
@@ -477,7 +472,7 @@ non-finite audio sample:
 NaN / +Inf / -Inf
 ```
 
-は Host が Plugin memory から copy する際に `0.0` へ sanitize し、instance ごとに diagnostic を一度出す。
+は Host が output を使う前に `0.0` へ sanitize し、instance ごとに diagnostic を一度出す。
 
 non-finite のみでは Faulted にしない。
 

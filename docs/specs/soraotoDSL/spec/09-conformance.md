@@ -82,9 +82,12 @@ load 前に:
 ```text
 Core Wasm valid
 memory32
-one exported memory "memory"
-declared maximum
-no shared memory
+position-independent: dylink.0 exactly once, no needed libraries
+env.memory imported as shared memory with declared maximum 65536 pages
+no defined or exported memory
+no memory.grow, no relaxed-simd, no atomic wait outside the start function
+no .bss beyond the linker initialization flag
+simd128 instructions present; simd128 and shared-memory declared
 no WASI
 allowed imports only
 required exports exact signature
@@ -120,7 +123,8 @@ sample_offset range
 Event.size >= known minimum
 blob range in-bounds
 output NaN/Inf sanitization
-memory.size unchanged during Processing
+static data unchanged after relocation
+no write outside inst, output ranges and stack
 no forbidden Host import from realtime calls
 ```
 
@@ -153,7 +157,11 @@ Validator derives the opcode list from the ABI 1.0 registry (§23.4) and fails i
 ## 67.5 Lifecycle tests
 
 ```text
-initialize/configure/activate/start/process/stop/deactivate/terminate
+layout/create/configure/activate/start/process/stop/deactivate/destroy
+layout is deterministic and side-effect free
+CONFIGURE beyond created capacity returns SORAOTO_E_INCOMPATIBLE_LAYOUT
+two interleaved instances equal the same instances processed alone
+shared and isolated memory modes produce identical PCM
 zero-frame process
 variable frames
 reset
@@ -219,7 +227,7 @@ Data Exchange
 validator Host は debug mode で:
 
 ```text
-memory.grow trap
+stray write in isolated mode
 forbidden import trap
 deadline/fuel exhaustion
 oversized output
