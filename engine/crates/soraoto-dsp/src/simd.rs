@@ -1,0 +1,223 @@
+//! `F32x4`: `v128` on wasm32, a plain array elsewhere.
+use core::ops::{Add, Mul, Neg, Sub};
+
+#[cfg(target_arch = "wasm32")]
+mod imp {
+    use core::arch::wasm32::*;
+
+    #[derive(Copy, Clone)]
+    pub struct F32x4(pub v128);
+
+    impl F32x4 {
+        #[inline(always)]
+        pub fn splat(v: f32) -> Self {
+            Self(f32x4_splat(v))
+        }
+        #[inline(always)]
+        pub fn new(v: [f32; 4]) -> Self {
+            Self(f32x4(v[0], v[1], v[2], v[3]))
+        }
+        #[inline(always)]
+        pub fn to_array(self) -> [f32; 4] {
+            [f32x4_extract_lane::<0>(self.0), f32x4_extract_lane::<1>(self.0), f32x4_extract_lane::<2>(self.0), f32x4_extract_lane::<3>(self.0)]
+        }
+        #[inline(always)]
+        pub fn load(s: &[f32]) -> Self {
+            let s = &s[..4];
+            // SAFETY: four elements are in bounds and wasm loads need no alignment.
+            Self(unsafe { v128_load(s.as_ptr().cast()) })
+        }
+        #[inline(always)]
+        pub fn store(self, s: &mut [f32]) {
+            let s = &mut s[..4];
+            // SAFETY: as in `load`.
+            unsafe { v128_store(s.as_mut_ptr().cast(), self.0) }
+        }
+        #[inline(always)]
+        pub(super) fn add(self, o: Self) -> Self {
+            Self(f32x4_add(self.0, o.0))
+        }
+        #[inline(always)]
+        pub(super) fn sub(self, o: Self) -> Self {
+            Self(f32x4_sub(self.0, o.0))
+        }
+        #[inline(always)]
+        pub(super) fn mul(self, o: Self) -> Self {
+            Self(f32x4_mul(self.0, o.0))
+        }
+        #[inline(always)]
+        pub fn abs(self) -> Self {
+            Self(f32x4_abs(self.0))
+        }
+        #[inline(always)]
+        pub fn floor(self) -> Self {
+            Self(f32x4_floor(self.0))
+        }
+        /// Rounds to nearest, ties to even.
+        #[inline(always)]
+        pub fn nearest(self) -> Self {
+            Self(f32x4_nearest(self.0))
+        }
+        /// `if o < self { o } else { self }` in each lane.
+        #[inline(always)]
+        pub fn min(self, o: Self) -> Self {
+            Self(f32x4_pmin(self.0, o.0))
+        }
+        /// `if self < o { o } else { self }` in each lane.
+        #[inline(always)]
+        pub fn max(self, o: Self) -> Self {
+            Self(f32x4_pmax(self.0, o.0))
+        }
+        /// `a` where `self > limit`, otherwise `b`.
+        #[inline(always)]
+        pub fn select_gt(self, limit: Self, a: Self, b: Self) -> Self {
+            Self(v128_bitselect(a.0, b.0, f32x4_gt(self.0, limit.0)))
+        }
+        /// Magnitude of `self` with the sign of `sign`.
+        #[inline(always)]
+        pub fn copysign(self, sign: Self) -> Self {
+            Self(v128_bitselect(sign.0, self.0, i32x4_splat(i32::MIN)))
+        }
+        /// 2^self for integral lanes within the normal exponent range.
+        #[inline(always)]
+        pub fn exp2_integral(self) -> Self {
+            Self(i32x4_shl(i32x4_add(i32x4_trunc_sat_f32x4(self.0), i32x4_splat(127)), 23))
+        }
+        #[inline(always)]
+        pub fn is_zero(self) -> bool {
+            !v128_any_true(v128_and(self.0, i32x4_splat(i32::MAX)))
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod imp {
+    #[derive(Copy, Clone)]
+    pub struct F32x4(pub [f32; 4]);
+
+    impl F32x4 {
+        fn zip(self, o: Self, f: impl Fn(f32, f32) -> f32) -> Self {
+            Self(core::array::from_fn(|i| f(self.0[i], o.0[i])))
+        }
+        pub fn splat(v: f32) -> Self {
+            Self([v; 4])
+        }
+        pub fn new(v: [f32; 4]) -> Self {
+            Self(v)
+        }
+        pub fn to_array(self) -> [f32; 4] {
+            self.0
+        }
+        pub fn load(s: &[f32]) -> Self {
+            Self([s[0], s[1], s[2], s[3]])
+        }
+        pub fn store(self, s: &mut [f32]) {
+            s[..4].copy_from_slice(&self.0);
+        }
+        pub(super) fn add(self, o: Self) -> Self {
+            self.zip(o, |a, b| a + b)
+        }
+        pub(super) fn sub(self, o: Self) -> Self {
+            self.zip(o, |a, b| a - b)
+        }
+        pub(super) fn mul(self, o: Self) -> Self {
+            self.zip(o, |a, b| a * b)
+        }
+        pub fn abs(self) -> Self {
+            Self(self.0.map(|v| f32::from_bits(v.to_bits() & 0x7fff_ffff)))
+        }
+        pub fn floor(self) -> Self {
+            Self(self.0.map(super::floor))
+        }
+        pub fn nearest(self) -> Self {
+            Self(self.0.map(super::nearest))
+        }
+        pub fn min(self, o: Self) -> Self {
+            self.zip(o, |a, b| if b < a { b } else { a })
+        }
+        pub fn max(self, o: Self) -> Self {
+            self.zip(o, |a, b| if a < b { b } else { a })
+        }
+        pub fn select_gt(self, limit: Self, a: Self, b: Self) -> Self {
+            Self(core::array::from_fn(|i| if self.0[i] > limit.0[i] { a.0[i] } else { b.0[i] }))
+        }
+        pub fn copysign(self, sign: Self) -> Self {
+            self.zip(sign, |a, s| f32::from_bits((a.to_bits() & 0x7fff_ffff) | (s.to_bits() & 0x8000_0000)))
+        }
+        pub fn exp2_integral(self) -> Self {
+            Self(self.0.map(|v| f32::from_bits(((v as i32 + 127) as u32) << 23)))
+        }
+        pub fn is_zero(self) -> bool {
+            self.0.iter().all(|v| *v == 0.0)
+        }
+    }
+}
+
+pub use imp::F32x4;
+
+/// `floor` without `std`. Values at or above 2^23 are already integral.
+#[inline]
+pub fn floor(x: f32) -> f32 {
+    if !(x > -8_388_608.0 && x < 8_388_608.0) {
+        return x;
+    }
+    let t = x as i32 as f32;
+    if t > x {
+        t - 1.0
+    } else {
+        t
+    }
+}
+
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+fn nearest(x: f32) -> f32 {
+    let f = floor(x);
+    let d = x - f;
+    if d > 0.5 || (d == 0.5 && (f as i32) & 1 != 0) {
+        f + 1.0
+    } else {
+        f
+    }
+}
+
+macro_rules! op {
+    ($t:ident, $f:ident) => {
+        impl $t for F32x4 {
+            type Output = Self;
+            #[inline(always)]
+            fn $f(self, o: Self) -> Self {
+                F32x4::$f(self, o)
+            }
+        }
+    };
+}
+op!(Add, add);
+op!(Sub, sub);
+op!(Mul, mul);
+
+impl Neg for F32x4 {
+    type Output = Self;
+    #[inline(always)]
+    fn neg(self) -> Self {
+        F32x4::splat(-1.0) * self
+    }
+}
+
+impl F32x4 {
+    /// Keeps each lane inside `lo..=hi`.
+    #[inline(always)]
+    pub fn clamp(self, lo: Self, hi: Self) -> Self {
+        self.max(lo).min(hi)
+    }
+    #[inline(always)]
+    pub fn sum(self) -> f32 {
+        let [a, b, c, d] = self.to_array();
+        (a + c) + (b + d)
+    }
+}
+
+/// True when every sample is zero.
+pub fn is_silent(samples: &[f32]) -> bool {
+    let mut chunks = samples.chunks_exact(4);
+    chunks.by_ref().all(|c| F32x4::load(c).is_zero()) && chunks.remainder().iter().all(|v| *v == 0.0)
+}

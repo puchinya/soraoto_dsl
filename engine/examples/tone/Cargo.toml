@@ -1,0 +1,16 @@
+[package]
+name = "soraoto-example-tone"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+
+[dependencies]
+soraoto-dsp = { path = "../../crates/soraoto-dsp" }
+soraoto-plugin-sdk = { path = "../../crates/soraoto-plugin-sdk" }
+
+[build-dependencies]
+soraoto-plugin-build = { path = "../../crates/soraoto-plugin-build" }
