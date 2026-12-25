@@ -1,7 +1,7 @@
 // Compares the built-in effects and the instruments with the C plugins they were ported from. Plays nothing.
 // Needs the C build in build/wasm. `--sensitivity` prints how much the C output moves when its input and
 // parameters change in the last bit of f32, which is the basis of the limits below. A number selects one sample rate,
-// a plugin's name that plugin.
+// a plugin's name that plugin, `--part=1/2` every second case of the synthesizer from the first.
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ const { PluginHarness, normalize, paramDef } = createRequire(import.meta.url)(".
 const sensitivity = process.argv.includes("--sensitivity");
 const RATES = [44100, 48000, 96000].filter((r, _, all) => !all.some((x) => process.argv.includes(String(x))) || process.argv.includes(String(r)));
 const names = process.argv.slice(2).filter((x) => /[a-z]/.test(x) && !x.startsWith("-")), wanted = (name) => !names.length || names.includes(name);
+const [part, parts] = (process.argv.find((x) => x.startsWith("--part="))?.slice(7) ?? "1/1").split("/").map(Number);
 const SECONDS = 9, FRAMES = 128;
 
 /** A note as the engine takes it. No two events come at once and none halfway between two samples. */
@@ -84,7 +85,7 @@ const drumCases = [
 
 const legato = ["acid_bass", "mono_lead", "sax_warm", "synth_bass", "vintage_lead"];
 const synthDescriptor = JSON.parse(readFileSync(new URL("../../wasm/plugins/dsp/super-synth/rust/descriptor.json", import.meta.url)));
-const synthPresets = Object.keys(synthDescriptor["x-net.daradara.soraotodsl-browser"].presets);
+const synthPresets = Object.keys(JSON.parse(readFileSync(new URL("../../wasm/plugins/dsp/super-synth/rust/presets.json", import.meta.url))));
 /** The physical models by the value of `engine_model`, with the prefix of their parameters. */
 const models = [["pluck", 1], ["tine", 2], ["bow", 3], ["flute", 4], ["reed", 5], ["brass", 6], ["vocal", 7]];
 /** All parameters of a model at one end of their range, alternating if `step` is 1. A wind instrument needs some pressure and a reed that is not closed. */
@@ -233,11 +234,11 @@ function report(name, options, rate, made, c, own, limit = LIMIT) {
 if (!existsSync(`${root}build/wasm/plugins/effects/reverb/plugin.wasm`)) throw new Error("no C plugins: cmake --build build/wasm");
 let failed = 0;
 // What the UI shows and what songs store is unchanged, except for Gain and Limiter, which now follow spec §65.
-// The engine needs more WebAssembly features than C did.
+// The engine needs more WebAssembly features than C did, sorts tags as spec §30.9 says and keeps versions and values of presets out of the descriptor.
 const { builtins } = await createEngine({ engine, relay });
 for (const effect of ["channel-strip", "sidechain", "reverb", "stereo-delay"].filter(wanted)) {
   const name = `builtin:soraoto/${effect}`, descriptor = builtins.get(name);
-  const h = new PluginHarness(root, `plugins/effects/${effect}/plugin.wasm`), same = (d) => JSON.stringify({ ...d, required_wasm_features: 0 }, (_, v) => (typeof v === "bigint" ? Number(v) : v));
+  const h = new PluginHarness(root, `plugins/effects/${effect}/plugin.wasm`), same = (d) => JSON.stringify({ ...d, required_wasm_features: 0, "x-net.daradara.soraotodsl-browser": 0 }, (k, v) => (k === "soraoto.preset_version" ? undefined : k === "tags" ? [...v].sort() : typeof v === "bigint" ? Number(v) : v));
   const ok = same(descriptor) === same(h.descriptor);
   h.close();
   if (!ok) failed++;
@@ -266,7 +267,7 @@ for (const rate of RATES) {
     report(`${plugin} ${name}`, options, rate, made, c, lenient ? ownSensitivity(c, rate, `dsp/${plugin}`, options, silence, null) : { rms: -Infinity, peak: -Infinity }, grand ? PIANO : LIMIT);
   };
   for (const [name, options] of wanted("drum-machine") ? drumCases : []) await instrument("drum-machine", drum, name, { ...options, notes: drums[name] });
-  for (const [name, options] of wanted("super-synth") ? synthCases : []) await instrument("super-synth", synth, name, { ...options, notes: phrases[name], seconds: 2.2 });
+  for (const [name, options] of wanted("super-synth") ? synthCases.filter((_, i) => i % parts === part - 1) : []) await instrument("super-synth", synth, name, { ...options, notes: phrases[name], seconds: 2.2 });
 }
 // Not process.exit(): Node 26 can then wait forever for a background compilation that waits for this thread.
 process.exitCode = failed ? 1 : 0;

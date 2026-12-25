@@ -1,7 +1,8 @@
 //! Build-script helper: turns `descriptor.json` into the canonical CBOR descriptor and Rust tables.
+//! Presets are in `presets.json` next to it, by name. The descriptor's `factory_presets` and `program_lists` come from there.
 //! Writes `plugin_metadata.rs` to `OUT_DIR`; include it with `soraoto_plugin_sdk::include_metadata!()`.
 //! The plugin's version is the version of its crate.
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use std::{env, fmt::Write, fs, path::Path};
 
 pub fn generate(descriptor: &str) {
@@ -9,17 +10,60 @@ pub fn generate(descriptor: &str) {
     let text = fs::read_to_string(descriptor).unwrap_or_else(|e| panic!("{descriptor}: {e}"));
     let mut json: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{descriptor}: {e}"));
     set_version(&mut json, &env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION"));
+    let file = Path::new(descriptor).with_file_name("presets.json");
+    // Cargo takes a missing file for a changed one, every time. The folder stands in for it.
+    println!("cargo:rerun-if-changed={}", if file.exists() { file.to_str().expect("path") } else { "." });
+    let presets = match fs::read_to_string(&file) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display())),
+        Err(_) => Map::new(),
+    };
+    set_presets(&mut json, &presets);
     let out = env::var("OUT_DIR").expect("OUT_DIR");
     let out = Path::new(&out);
     let mut cbor = Vec::new();
     encode(&json, &mut cbor);
     fs::write(out.join("descriptor.cbor"), &cbor).unwrap();
-    fs::write(out.join("plugin_metadata.rs"), tables(&json)).unwrap();
+    fs::write(out.join("plugin_metadata.rs"), tables(&json, &presets)).unwrap();
 }
 
 fn set_version(descriptor: &mut Value, version: &str) {
     let old = descriptor.as_object_mut().expect("descriptor must be an object").insert("version".into(), version.into());
     assert!(old.is_none(), "descriptor: remove \"version\"; it comes from Cargo.toml");
+}
+
+/// Lists the presets in the descriptor, and once more as programs unless the plugin has program lists of its own.
+fn set_presets(descriptor: &mut Value, presets: &Map<String, Value>) {
+    const KEYS: [&str; 9] = ["id", "category", "instrument", "style", "character", "comment", "tags", "attributes", "values"];
+    let (author, title) = (descriptor["vendor"].clone(), format!("{} Factory", descriptor["name"].as_str().unwrap_or_default()));
+    let mut names: Vec<_> = presets.keys().collect();
+    names.sort();
+    let (mut factory, mut programs) = (Vec::new(), Vec::new());
+    for name in names {
+        let p = &presets[name];
+        for key in p.as_object().unwrap_or_else(|| panic!("preset {name} must be an object")).keys() {
+            assert!(KEYS.contains(&key.as_str()), "preset {name}: unknown key {key}");
+        }
+        assert!(p["id"].as_u64().is_some_and(|id| id <= u32::MAX as u64), "preset {name}: id must be a UInt32");
+        assert!(p["values"].is_object(), "preset {name}: values must be an object");
+        assert!(factory.iter().all(|f: &Value| f["id"] != p["id"]), "preset {name}: duplicate id");
+        let mut tags: Vec<_> = p["tags"].as_array().into_iter().flatten().map(|t| t.as_str().expect("a tag must be a string")).collect();
+        tags.sort();
+        tags.dedup();
+        let attributes = p.get("attributes").cloned().unwrap_or_else(|| json!({}));
+        factory.push(json!({"id": p["id"], "meta": {
+            "name": name, "category": p["category"], "tags": tags, "author": author, "comment": p["comment"], "instrument": p["instrument"],
+            "style": p["style"], "character": p["character"], "preset_type": "normal_preset", "source_file_name": null,
+        }}));
+        programs.push(json!({
+            "id": p["id"], "name": name, "category": p["category"], "instrument": p["instrument"], "style": p["style"],
+            "character": p["character"], "tags": tags, "attributes": attributes,
+        }));
+    }
+    let d = descriptor.as_object_mut().expect("descriptor must be an object");
+    let old = d.insert("factory_presets".into(), factory.into());
+    assert!(old.is_none(), "descriptor: remove \"factory_presets\"; they come from presets.json");
+    let lists = if programs.is_empty() { json!([]) } else { json!([{"id": 1, "unit_id": 0, "name": title, "mutable_program_names": false, "programs": programs}]) };
+    d.entry("program_lists").or_insert(lists);
 }
 
 fn head(major: u8, value: u64, out: &mut Vec<u8>) {
@@ -133,7 +177,7 @@ impl<'a> Param<'a> {
     }
 }
 
-fn tables(d: &Value) -> String {
+fn tables(d: &Value, values: &Map<String, Value>) -> String {
     for feature in ["simd128", "shared-memory"] {
         assert!(list(d, "required_wasm_features").iter().any(|f| f == feature), "descriptor: required_wasm_features must include {feature}");
     }
@@ -161,12 +205,9 @@ fn tables(d: &Value) -> String {
     assert!(ids.windows(2).all(|w| w[0].0 != w[1].0), "descriptor: duplicate parameter id");
     ids.iter().for_each(|(id, i)| write!(s, "({id}, {i}), ").unwrap());
     s.push_str("],\npresets: &[\n");
-    // Preset values live in the vendor extension, keyed by preset name and parameter path.
-    let values = &d["x-net.daradara.soraotodsl-browser"]["presets"];
     for preset in list(d, "factory_presets") {
         let name = preset["meta"]["name"].as_str().expect("preset name");
-        let empty = Map::new();
-        let given = values[name].as_object().unwrap_or(&empty);
+        let given = values[name]["values"].as_object().expect("preset values");
         for key in given.keys() {
             assert!(params.iter().any(|p| p.path == key), "preset {name}: unknown parameter {key}");
         }
@@ -203,6 +244,26 @@ mod tests {
         set_version(&mut v, "1.2.3");
         assert_eq!(v["version"], "1.2.3");
         assert!(std::panic::catch_unwind(move || set_version(&mut v, "1.2.3")).is_err());
+    }
+
+    #[test]
+    fn presets_become_programs_too() {
+        let presets = |text: &str| serde_json::from_str::<Map<_, _>>(text).unwrap();
+        let some = presets(r#"{"b": {"id": 7, "tags": ["y", "x", "y"], "values": {}}, "a": {"id": 9, "comment": "c", "attributes": {"k": "v"}, "values": {}}}"#);
+        let mut d = json!({"vendor": "V", "name": "N"});
+        set_presets(&mut d, &some);
+        assert_eq!([&d["factory_presets"][0]["meta"]["name"], &d["factory_presets"][1]["id"], &d["factory_presets"][1]["meta"]["author"]], [&json!("a"), &json!(7), &json!("V")]);
+        assert_eq!(d["factory_presets"][1]["meta"]["tags"], json!(["x", "y"]));
+        let list = &d["program_lists"][0];
+        assert_eq!([&list["name"], &list["programs"][0]["attributes"]["k"], &list["programs"][1]["name"]], [&json!("N Factory"), &json!("v"), &json!("b")]);
+        // A plugin may have program lists of its own, but no second list of presets.
+        let mut own = json!({"vendor": "V", "name": "N", "program_lists": []});
+        set_presets(&mut own, &some);
+        assert_eq!(own["program_lists"], json!([]));
+        assert!(std::panic::catch_unwind(move || set_presets(&mut d, &some)).is_err());
+        for wrong in [r#"{"a": {"id": 1, "values": {}, "name": "x"}}"#, r#"{"a": {"id": 1}}"#, r#"{"a": {"id": 1, "values": {}}, "b": {"id": 1, "values": {}}}"#] {
+            assert!(std::panic::catch_unwind(|| set_presets(&mut json!({"vendor": "V", "name": "N"}), &presets(wrong))).is_err(), "{wrong}");
+        }
     }
 
     #[test]

@@ -1,0 +1,10 @@
+{
+  "sine": {
+    "id": 1,
+    "values": {}
+  },
+  "square": {
+    "id": 2,
+    "values": {"wave": "soft_square", "level": 0.15, "release": 0.05}
+  }
+}

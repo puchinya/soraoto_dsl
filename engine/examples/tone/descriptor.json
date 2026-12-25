@@ -174,38 +174,9 @@
  "remote_representations": [],
  "data_exchange_queues": [],
  "parameter_aliases": [],
- "factory_presets": [
-  {
-   "id": 1,
-   "meta": {
-    "name": "sine",
-    "tags": [],
-    "preset_type": "normal_preset"
-   }
-  },
-  {
-   "id": 2,
-   "meta": {
-    "name": "square",
-    "tags": [],
-    "preset_type": "normal_preset"
-   }
-  }
- ],
- "program_lists": [],
  "prefetch_support": "never",
  "max_event_output_per_block": 0,
  "max_host_requests_per_block": 0,
  "max_asset_requests_per_block": 0,
- "max_data_exchange_packets_per_block": 0,
- "x-net.daradara.soraotodsl-browser": {
-  "presets": {
-   "sine": {},
-   "square": {
-    "wave": "soft_square",
-    "level": 0.15,
-    "release": 0.05
-   }
-  }
- }
+ "max_data_exchange_packets_per_block": 0
 }

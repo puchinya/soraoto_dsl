@@ -40,7 +40,7 @@ engine/                         web-playerに依存しない
   crates/
     soraoto-plugin-abi/         ABI構造体、CBOR、arena(guitar_physのcrateを移設して拡張)
     soraoto-plugin-sdk/         Pluginトレイト、ライフサイクル、区間分割、exportマクロ
-    soraoto-plugin-build/       ビルド時の補助。descriptor.jsonからCBORとRustの表を作る
+    soraoto-plugin-build/       ビルド時の補助。descriptor.jsonとpresets.jsonからCBORとRustの表を作る
     soraoto-dsp/                SIMDの数学関数、フィルタ、遅延線、コンプレッサー
     soraoto-physical/           楽器の物理モデル。音源が内部で使うライブラリ(§5.4)
     soraoto-grand-piano/        コンサートグランド。同じく音源が内部で使うライブラリ(§5.4)
@@ -608,6 +608,18 @@ nightlyが要るのはビルドする人だけで、生成したWASMの実行環
   C版のプラグインは、移植するまで`descriptor.json`に0.1.0と書く。
 - 移植するときは、最新の動作だけを移す。C版とJS版に残る旧設定の分岐(`filter_quality: legacy`、
   プラグインホストの旧プリセット処理など)は移さず、段階3〜6の置き換えで消す。
+
+### 7.5 プリセットの定義
+
+- プリセットは、descriptorの隣の`presets.json`に1か所だけ書く。名前をキーとし、`id`、分類、説明、`tags`、`attributes`、
+  パラメータの`values`を持つ。`values`にないパラメータは既定値になる。
+- `soraoto-plugin-build`が、ここからdescriptorの`factory_presets`、`program_lists`と、WASMに組み込む値の表を作る。
+  `descriptor.json`に`factory_presets`を書くとビルドエラーになる。
+- `factory_presets`は、DSLの`preset`とUIの一覧がHostを通して使う。`program_lists`は、Hostがprogramとして音色を
+  切り替えるためのもので、今は使うHostがない。音色を複数の一覧に分けるプラグインは、`descriptor.json`に
+  `program_lists`を直接書ける。その場合は自動で作らない。
+- 値はdescriptorに載せない。ベンダー拡張`x-net.daradara.soraotodsl-browser`は、C版とともになくなる。
+- C版のファイルは段階6で消すまで変えない。
 
 ## 8. 段階
 

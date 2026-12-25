@@ -199,52 +199,10 @@
  "remote_representations": [],
  "data_exchange_queues": [],
  "parameter_aliases": [],
- "factory_presets": [],
- "program_lists": [],
  "prefetch_support": "never",
  "prefetch_support_current": null,
  "max_event_output_per_block": 0,
  "max_host_requests_per_block": 0,
  "max_asset_requests_per_block": 0,
- "max_data_exchange_packets_per_block": 0,
- "x-net.daradara.soraotodsl-browser": {
-  "parameters": {
-   "amount": {
-    "id": 1,
-    "type": "float",
-    "unit": "db",
-    "min": -24.0,
-    "max": 0.0,
-    "default": -8.0,
-    "enum_values": null,
-    "scale": {
-     "kind": "linear"
-    }
-   },
-   "attack": {
-    "id": 2,
-    "type": "float",
-    "unit": "seconds",
-    "min": 0.001,
-    "max": 0.2,
-    "default": 0.005,
-    "enum_values": null,
-    "scale": {
-     "kind": "linear"
-    }
-   },
-   "release": {
-    "id": 3,
-    "type": "float",
-    "unit": "seconds",
-    "min": 0.01,
-    "max": 2.0,
-    "default": 0.12,
-    "enum_values": null,
-    "scale": {
-     "kind": "linear"
-    }
-   }
-  }
- }
+ "max_data_exchange_packets_per_block": 0
 }
