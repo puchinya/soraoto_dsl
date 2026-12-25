@@ -5,7 +5,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { compileSong } from "../scripts/songs.ts";
 import { memoryDatabase } from "../src/core/database.ts";
 import { Document } from "../src/core/document.ts";
-import { FIRST_SONG } from "../src/core/first-song.ts";
+import { FIRST_SONG } from "./first-song.ts";
 import { Library, retitled, titleOf } from "../src/core/library.ts";
 import type { Playing } from "../src/core/player.ts";
 import { type Services, Session } from "../src/core/session.ts";

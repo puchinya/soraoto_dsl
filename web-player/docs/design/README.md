@@ -6,7 +6,8 @@
 |---|---|
 | 処理の境界、ファイルの担当、再生の状態 | [`runtime-architecture.md`](runtime-architecture.md) |
 | プラグインの取得とメモリの種類 | [`plugin-host-design.md`](plugin-host-design.md) |
-| 画面の状態、AudioContext、更新の間隔、編集の反映 | [`ui-design.md`](ui-design.md) |
+| ソースの書き換え、履歴、画面の状態、描画、編集の反映 | [`ui-design.md`](ui-design.md) |
+| 端末への保存、Google Driveとの同期、サインイン | [`storage-sync-design.md`](storage-sync-design.md) |
 | WAV、Opus、MIDIの書き出し | [`export-design.md`](export-design.md) |
 | 曲の寿命、後片付け、検証の層 | [`lifecycle-quality-design.md`](lifecycle-quality-design.md) |
 

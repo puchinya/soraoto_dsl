@@ -15,11 +15,13 @@
 
 | 層 | 確かめること | 実行 |
 |---|---|---|
-| Web Playerの処理 | 状態の移り変わり、編集の反映、書き出しの形式、曲のコンパイルと誤りの位置、全収録曲のplanと音 | `web-player/`で`npm test` |
-| Web Playerの画面 | 配る物とヘッダー、編集、書き出し、言語、狭い画面。音は鳴らさない | `web-player/`で`npm run test:browser -- --project=page` |
+| Web Playerの処理 | 状態の移り変わり、全収録曲での無作為の編集と、元に戻した結果の一致、保存、複数の端末の同期、書き出しの形式、文言、試聴とラウドネス、全収録曲のplanと音 | `web-player/`で`npm test` |
+| Web Playerの画面 | 配る物とヘッダー、保存、書き出し、言語、狭い画面(`page`)、各画面の操作(`edit`)、代わりのGoogleとの同期(`sync`)。音は鳴らさない | `web-player/`で`npm run test:browser -- --project=page --project=edit --project=sync` |
 | 再生エンジン | コンパイラ、planの作成、音の計算、再生・停止・シーク、音源 | [`../../../engine/README.md`](../../../engine/README.md) |
 | 実際のブラウザでの再生 | 曲の読み込み、再生、再生中の編集、シーク。音量は0にする | `--project=play-chrome`と`play-firefox`。GitHub Actionsの`acceptance`でも動く。音切れは手で確かめる |
 
 どの試験にも、`node engine/build.ts`で作ったモジュールが必要である。画面の試験は、`npm run build`で作った`dist/`を使う。
+
+同期の試験の相手は、`tests/drive-fake.ts`である。実際のGoogle Driveでの確認は、アカウントの所有者が2つのブラウザで行う。
 
 Nodeの試験の成功を、ブラウザでの操作や音質の証拠として報告しない。音を出す確認は、事前に聞く人の了承を得て行う。

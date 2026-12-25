@@ -5,7 +5,8 @@
 | 対象 | 文書 |
 |---|---|
 | 対応する言語と実行環境の範囲、既知の適合の不足 | [`reference-player-profile.md`](reference-player-profile.md) |
-| 画面の状態、操作、再生中の編集、メーター | [`player-behavior.md`](player-behavior.md) |
+| 双方向の編集、画面、再生、共有モジュール | [`player-behavior.md`](player-behavior.md) |
+| 端末への保存と、Google Driveとの同期 | [`storage-sync-behavior.md`](storage-sync-behavior.md) |
 | ブラウザのPluginホストの約束 | [`plugin-host-profile.md`](plugin-host-profile.md) |
 | MIDI、GarageBand、WAVの書き出し | [`export-behavior.md`](export-behavior.md) |
 | 公開するサンプル曲と、クラシック曲の出典 | [`public-sample-catalog.md`](public-sample-catalog.md) |

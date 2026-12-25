@@ -19,7 +19,7 @@ test("every file comes with the headers for shared memory", async ({ request }) 
   for (const file of ["", ...files, "no/such/file.js"]) {
     const response = await request.get(file), headers = response.headers();
     expect(response.status(), file).toBe(file.startsWith("no/") ? 404 : 200);
-    expect([headers["cross-origin-opener-policy"], headers["cross-origin-embedder-policy"], headers["cross-origin-resource-policy"]], file).toEqual(["same-origin", "require-corp", "same-origin"]);
+    expect([headers["cross-origin-opener-policy"], headers["cross-origin-embedder-policy"], headers["cross-origin-resource-policy"]], file).toEqual(file === "signin.html" ? [undefined, undefined, undefined] : ["same-origin", "require-corp", "same-origin"]);
     if (file.endsWith(".wasm")) expect(headers["content-type"], file).toBe("application/wasm");
   }
 });

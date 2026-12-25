@@ -3,7 +3,7 @@ import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import type { Descriptor } from "../../engine/host/engine.ts";
 import { catalog } from "../scripts/songs.ts";
-import { FIRST_SONG } from "../src/core/first-song.ts";
+import { FIRST_SONG } from "./first-song.ts";
 import { errorsOf, placeOf, songCompiler } from "../src/core/song.ts";
 import { lengthOf, placeAt, spanOf, tempoAt } from "../src/core/timing.ts";
 
