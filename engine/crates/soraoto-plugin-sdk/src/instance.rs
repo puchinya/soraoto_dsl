@@ -8,6 +8,7 @@ use core::{
     mem::{align_of, size_of},
     ops::{Deref, DerefMut},
 };
+use soraoto_dsp::Zeroed;
 use soraoto_plugin_abi::{
     abi::*,
     cbor::{Reader, Writer},
@@ -38,19 +39,6 @@ impl<T> DerefMut for Buffer<T> {
     }
 }
 
-mod sealed {
-    /// Types for which all-zero bytes are a value.
-    pub trait Zeroed: Copy {}
-    impl Zeroed for f32 {}
-    impl Zeroed for f64 {}
-    impl Zeroed for u8 {}
-    impl Zeroed for u16 {}
-    impl Zeroed for u32 {}
-    impl Zeroed for i32 {}
-    impl Zeroed for u64 {}
-    impl<T: Zeroed, const N: usize> Zeroed for [T; N] {}
-}
-
 /// Hands out the bytes declared by `Plugin::heap_bytes`, only while the plugin is built.
 pub struct Heap {
     pub(crate) at: *mut u8,
@@ -64,7 +52,7 @@ impl Heap {
     }
 
     /// Zeroed, 16-byte aligned buffer. Panics when the plugin declared too few bytes.
-    pub fn take<T: sealed::Zeroed>(&mut self, len: usize) -> Buffer<T> {
+    pub fn take<T: Zeroed>(&mut self, len: usize) -> Buffer<T> {
         let bytes = Self::bytes::<T>(len);
         assert!(bytes <= self.left && align_of::<T>() <= 16);
         let pointer = self.at.cast();

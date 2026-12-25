@@ -6,7 +6,8 @@
 - 状態: 所有者が承認し、実装済み。音が録音に十分似ているかの最終判定は未了([Issue #13](https://github.com/puchinya/soraoto_dsl/issues/13))
 - 仕様: [グランドピアノ仕様](../../../../specs/plugins/dsp/super-synth/grand-piano-spec.md)
 - 資料: [検証の出力](grand-piano-verification.txt)、[CPU報告](grand-piano-cpu-report.json)、[合わせたデータ](grand-piano-fit.txt)、[合わせた結果の報告](grand-piano-fit-report.txt)
-- 実装: `wasm/plugins/dsp/super-synth/src/grand_keybank.h`、データは`wasm/plugins/dsp/super-synth/grand-piano.json`
+- 実装: `wasm/plugins/dsp/super-synth/src/grand_keybank.h`、データは`wasm/plugins/dsp/super-synth/grand-piano.json`。
+  新エンジンのRust版は`engine/crates/soraoto-grand-piano`
 
 ## 1. 方針
 

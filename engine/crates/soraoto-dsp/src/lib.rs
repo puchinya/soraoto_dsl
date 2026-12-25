@@ -9,3 +9,6 @@ pub mod math64;
 pub mod rest;
 pub mod rng;
 pub mod simd;
+mod zeroed;
+
+pub use zeroed::Zeroed;

@@ -1,0 +1,11 @@
+[package]
+name = "soraoto-grand-piano"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+soraoto-dsp = { path = "../soraoto-dsp" }
+
+[build-dependencies]
+serde_json = "1"

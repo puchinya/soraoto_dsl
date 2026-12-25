@@ -9,6 +9,7 @@ use soraoto_dsp::{
     rng::Noise,
     simd::{floor, F32x4},
 };
+use soraoto_grand_piano::GrandPiano;
 use soraoto_physical::{self as physical, Bank, Play, Pluck, Position, Tuned, Tuning};
 
 /// Level at each side for a sound in the middle, and how far panning moves it.
@@ -22,6 +23,7 @@ pub struct Shared<'a> {
     pub tables: &'a Tables,
     pub cutoff: f32,
     pub lfo: [f32; 2],
+    pub piano: &'a GrandPiano,
     pub noise: &'a mut Noise,
     /// Smoothed noise, for its colour.
     pub smooth_noise: &'a mut f32,
@@ -91,6 +93,9 @@ pub struct Voice {
     model: physical::State,
     string: Position,
     extra: Bank,
+    /// The piano: the noise of the felt, softened twice, and its level.
+    felt: [f32; 2],
+    hammer_noise: f32,
     /// The last output of the note this one replaced, fading out.
     tail: F32x4,
     fade: f32,
@@ -198,6 +203,8 @@ impl Voice {
             model: physical::State::silent(),
             string: Position::START,
             extra: Bank::silent(),
+            felt: [0.0; 2],
+            hammer_noise: 0.0,
             tail: zero,
             fade: 0.0,
         }
@@ -236,6 +243,16 @@ impl Voice {
     pub fn pluck(&mut self, string: &Pluck, line: &mut [f32], noise: &mut Noise) {
         let (pitch, tuned) = if cfg!(feature = "reference") { (self.pitch, Tuned::ToWholeSamples) } else { (self.glide, Tuned::Exactly) };
         self.string = string.pluck(line, 440.0 * exp2((pitch - 69.0) / 12.0), self.velocity, tuned, noise);
+    }
+
+    /// Where the hammer of this voice strikes and how hard, with its noise as it is set now.
+    pub fn hammer(&mut self, values: &Values) -> (f32, f32) {
+        self.hammer_noise = values[p::PIANO_HAMMER_NOISE];
+        (self.key, self.velocity)
+    }
+    /// The key, if it or the sostenuto pedal holds the note.
+    pub fn held_key(&self) -> Option<f32> {
+        (self.key_down || self.sostenuto).then_some(self.key)
     }
 
     /// Goes on with another key without a new attack, unless the note was already ending.
@@ -316,6 +333,16 @@ impl Voice {
         }
         let share = patch.expression;
         let (volume, pan, pressure, timbre) = (self.volume.next(share), self.pan.next(share), self.pressure.next(share), self.timbre.next(share));
+        let blow = if let Source::Piano = patch.source { s.piano.blow(self.key) } else { 0.0 };
+        if let Source::Piano = patch.source {
+            // Without the noise of its hammer this voice adds nothing.
+            let [l, r, ..] = self.out.abs().to_array();
+            if blow == 0.0 && self.fade <= 0.0 && l < 1e-7 && r < 1e-7 {
+                (self.out, self.glide) = (splat(0.0), self.pitch);
+                self.age += patch.period;
+                return Some(self.out);
+            }
+        }
         self.glide += (self.pitch - self.glide) * patch.glide;
 
         let [lfo1, lfo2, drift, _] = sine_turns_x4(F32x4::new([self.lfo[0], self.lfo[1], self.drift, 0.0])).to_array();
@@ -352,6 +379,16 @@ impl Voice {
                 match source {
                     Source::String(string) => x = string.next(&mut self.model, line, &mut self.string, &play),
                     Source::Model(model) => x = model.next(&mut self.model, &play, s.noise),
+                    Source::Piano => {
+                        /// Felt is soft: two poles at this frequency keep its noise from sounding as a click.
+                        const FELT: f32 = core::f32::consts::TAU * 1200.0;
+                        const NOISE: f32 = 5.0e-3;
+                        let share = FELT / (patch.rate + FELT);
+                        self.felt[0] += share * (s.noise.next() - self.felt[0]);
+                        self.felt[1] += share * (self.felt[0] - self.felt[1]);
+                        x = blow * self.felt[1] * self.hammer_noise * NOISE;
+                        side = (((self.glide - 21.0) / 87.0).clamp(0.0, 1.0) - 0.5) * v[p::PIANO_STEREO_WIDTH] * 0.52;
+                    }
                     Source::Wavetable => {}
                 }
                 if let Source::Model(physical::Model::Bowed(_)) = source {
@@ -373,7 +410,9 @@ impl Voice {
             let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5 * 0.72);
             self.filter(patch, splat(mid), g, v[p::FILTER_MODE]) + F32x4::new([side, -side, 0.0, 0.0])
         };
-        let gain = self.velocity * volume * self.amp.now * v[p::VOICE_GAIN] * (1.0 + m.amplitude * 0.72).clamp(0.0, 1.72);
+        // The piano's velocity is already in the force of its hammer.
+        let velocity = if let Source::Piano = patch.source { 0.7 + 0.3 * self.velocity } else { self.velocity };
+        let gain = velocity * volume * self.amp.now * v[p::VOICE_GAIN] * (1.0 + m.amplitude * 0.72).clamp(0.0, 1.72);
         let mut out = filtered * splat(gain);
         if self.fade > 0.0 {
             out = self.tail * splat(self.fade) + out * splat(1.0 - self.fade);
