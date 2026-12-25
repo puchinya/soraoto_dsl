@@ -5,6 +5,9 @@ const PORT = 5391;
 const chromium = { ...devices["Desktop Chrome"], launchOptions: { args: ["--mute-audio"] } };
 const firefox = { ...devices["Desktop Firefox"], launchOptions: { firefoxUserPrefs: { "media.volume_scale": "0.0", "media.autoplay.default": 0 } } };
 
+/** The browser of the user on CI, and that of Playwright elsewhere. */
+const chrome = { ...chromium, channel: process.env.CI ? "chrome" : undefined };
+
 export default defineConfig({
   testDir: "tests/browser",
   outputDir: "node_modules/.cache/playwright",
@@ -17,7 +20,9 @@ export default defineConfig({
   projects: [
     { name: "page", testMatch: "page.spec.ts", use: chromium },
     { name: "page-webkit", testMatch: "page.spec.ts", use: devices["Desktop Safari"] },
-    { name: "play-chrome", testMatch: "play.spec.ts", use: { ...chromium, channel: process.env.CI ? "chrome" : undefined } },
+    { name: "page-chrome", testMatch: "page.spec.ts", use: chrome },
+    { name: "page-firefox", testMatch: "page.spec.ts", use: firefox },
+    { name: "play-chrome", testMatch: "play.spec.ts", use: chrome },
     { name: "play-firefox", testMatch: "play.spec.ts", use: firefox },
   ],
 });
