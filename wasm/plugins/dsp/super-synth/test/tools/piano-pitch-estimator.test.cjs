@@ -206,6 +206,21 @@ const first = estimatePianoPitch(deterministicAudio.left, deterministicAudio.rig
 const second = estimatePianoPitch(deterministicAudio.left, deterministicAudio.right, {sampleRate: SAMPLE_RATE, expectedMidiPitch: 21, onsetIndex: 0});
 assert.deepEqual(first, second, 'estimator output changed across repeated deterministic runs');
 
+// A top key whose fundamental has a peak 30 dB below it, 18 cents higher, that happens to agree with its overtones.
+function highResidueFixture(centsOff) {
+  const left = new Float64Array(FRAME_COUNT), right = new Float64Array(FRAME_COUNT);
+  const f0 = midiToHz(108) * 2 ** (centsOff / 1200), residue = midiToHz(108) * 2 ** ((centsOff + 18) / 1200);
+  for (let i = 0; i < FRAME_COUNT; i++) {
+    const t = i / SAMPLE_RATE, w = 2 * Math.PI * t;
+    left[i] = right[i] = Math.cos(w * f0) + .03 * Math.cos(w * residue) + .1 * Math.cos(w * 2 * residue) + .1 * Math.cos(w * 3 * residue) + .1 * Math.cos(w * 4 * residue);
+  }
+  return estimatePianoPitch(left, right, {sampleRate: SAMPLE_RATE, expectedMidiPitch: 108, onsetIndex: 0});
+}
+const highResidue = highResidueFixture(0), highResidueSharp = highResidueFixture(20);
+assert.equal(highResidue.result, 'PASS', 'a weak residue beside the fundamental must not be taken for it');
+assert.ok(Math.abs(highResidue.pitch_error_cents) <= 5, `residue fixture error ${highResidue.pitch_error_cents}`);
+assert.notEqual(highResidueSharp.result, 'PASS', 'a top key that really is 20 cents sharp must still be rejected');
+
 const highFundamentalOnlyLeft = new Float64Array(FRAME_COUNT);
 const highFundamentalOnlyRight = new Float64Array(FRAME_COUNT);
 const highFundamentalHz = midiToHz(108);
@@ -236,7 +251,7 @@ const ambiguous = estimatePianoPitch(ambiguousLeft, ambiguousRight, {
 assert.equal(ambiguous.result, 'MEASUREMENT_INVALID', 'ambiguous pitch must not fall through to PASS/FAIL');
 assert.ok(ambiguous.reason, 'ambiguous pitch must report why its measurement is invalid');
 
-assert.equal(PITCH_ESTIMATOR_REVISION,5,'Stage2Q evaluator provenance must identify pitch estimator revision 5');
+assert.equal(PITCH_ESTIMATOR_REVISION,6,'Stage2Q evaluator provenance must identify pitch estimator revision 6');
 { // only the fundamental is common to both windows: it alone must decide, and a mistuned note must still fail
   const run=(pitch,cents,late={1:1,5:.02})=>{
     const n=Math.floor(SAMPLE_RATE*.7),left=new Float64Array(n),f0=midiToHz(pitch)*2**(cents/1200);
@@ -337,7 +352,7 @@ for(let pitchIndex=0;pitchIndex<LOW_PITCHES.length;pitchIndex++){
       const B=LOW_B[bIndex];
       const audio=lowRegisterFixture(pitch,offset,B,(pitchIndex+offsetIndex+bIndex)%2===1);
       const result=estimatePianoPitch(audio.left,audio.right,{sampleRate:SAMPLE_RATE,expectedF0:audio.expectedHz,onsetIndex:0});
-      assert.equal(result.pitch_estimator_revision,5,`pitch ${pitch} offset ${offset} B ${B} revision`);
+      assert.equal(result.pitch_estimator_revision,6,`pitch ${pitch} offset ${offset} B ${B} revision`);
       assert.ok(result.low_register_diagnostics.legacy_diagnostic,
         'the prior two-short-window result must remain available as a diagnostic');
       assert.ok(result.low_register_diagnostics.revision2_diagnostic,
@@ -493,7 +508,7 @@ const HIGH_GOLDENS=[
 ];
 for(const golden of HIGH_GOLDENS){
   const result=highGoldenFixture(golden.pitch);
-  assert.equal(result.pitch_estimator_revision,5);
+  assert.equal(result.pitch_estimator_revision,6);
   assert.equal(result.result,'PASS');
   assert.equal(result.measurement_valid,true);
   assert.ok(Math.abs(result.estimated_f0-golden.f0)<=1e-8,`MIDI ${golden.pitch} f0 changed: ${result.estimated_f0}`);

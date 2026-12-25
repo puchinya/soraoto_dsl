@@ -69,10 +69,11 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
   const dip=a=>{let w=[0,0];for(let i=3;i<a.length-3;i++){const d=(a[i-3]+a[i-2]+a[i+2]+a[i+3])/4-a[i];if(d>w[0])w=[d,55+i];}return w;},s=dip(st),m=dip(mo);
   check('keys are even in level',s[0]<2.5&&m[0]<5,`deepest dip ${s[0].toFixed(1)} dB at MIDI ${s[1]}, mono ${m[0].toFixed(1)} dB at MIDI ${m[1]}`);
 }
-{ // fundamental of every key against the piano's tuning, measured directly: strongest frequency within 40 cents of it, 0.1-1.1 s
-  let worst=0,at=0;for(let key=21;key<=108;key++){const p=new Piano(),o=p.run(1.1,[on(1,key,.6)]);p.close();const f=440*2**((fundamentalPitch(key)-69)/12),n=48000;
+{ // fundamental of every key against the piano's tuning, measured directly: strongest frequency within 40 cents of it, 0.1-1.1 s.
+  // Only the struck strings sound (other keys' free strings ring near the top notes), and no step skips a 1 s window's peak.
+  let worst=0,at=0;for(let key=21;key<=108;key++){const p=new Piano(48000,{piano_sympathetic:0}),o=p.run(1.1,[on(1,key,.6)]);p.close();const f=440*2**((fundamentalPitch(key)-69)/12),n=48000;
     const power=c=>{const w=2*Math.PI*f*2**(c/1200)/48000,k=2*Math.cos(w);let e=0;for(const x of o){let a=0,b=0;for(let i=0;i<n;i++){const y=x[4800+i]*(.5-.5*Math.cos(2*Math.PI*i/n))+k*a-b;b=a;a=y;}e+=a*a+b*b-k*a*b;}return e;};
-    let step=8,c=0;for(let i=-40,top=-1;i<=40;i+=8){const e=power(i);if(e>top){top=e;c=i;}}while(step>.1){step/=2;const l=power(c-step),m=power(c),r=power(c+step);if(l>m&&l>r)c-=step;else if(r>m)c+=step;}
+    const grid=Math.min(8,1731/f);let step=grid,c=0;for(let i=-40,top=-1;i<=40;i+=grid){const e=power(i);if(e>top){top=e;c=i;}}while(step>.1){step/=2;const l=power(c-step),m=power(c),r=power(c+step);if(l>m&&l>r)c-=step;else if(r>m)c+=step;}
     if(Math.abs(c)>Math.abs(worst)){worst=c;at=key;}}
   check('fundamental of all 88 keys in tune',Math.abs(worst)<3,`worst ${worst.toFixed(1)} cents at MIDI ${at}`);
 }
@@ -123,6 +124,12 @@ const rms=(x,a=0,b=x.length)=>{let s=0;for(let i=a;i<b;i++)s+=x[i]*x[i];return M
     for(const x of o){for(const v of x)t+=v*v;for(let f=100;f<=Math.min(700,.8*440*2**((key-69)/12));f+=12.5){const w=2*Math.PI*f/48000,k=2*Math.cos(w);let a=0,b=0;for(let i=0;i<3840;i++){const y=x[960+i]*(.5-.5*Math.cos(2*Math.PI*i/3840))+k*a-b;b=a;a=y;}e+=a*a+b*b-k*a*b;}}
     const got=10*Math.log10(e/t/3840);sum+=Math.abs(got-want);n++;rows.push(`${key}:${got.toFixed(1)}/${want}`);}
   check('the knock of a blow follows the recordings',sum/n<4,`mean error ${(sum/n).toFixed(1)} dB; ${rows.join(' ')}`);
+}
+{ // the key meeting its bed: 100-400 Hz grows after the blow, 16-48 ms against the first 11 ms (Salamander Grand Piano V3, mean of the keys below at velocity 93)
+  const rows=[];let sum=0,n=0;for(let key=84;key<=108;key+=3){const p=new Piano(),o=p.run(.1,[on(1,key,93/127)]);p.close();
+    const level=(from,len)=>{let e=0;for(const x of o)for(let f=100;f<=400;f+=12.5){const w=2*Math.PI*f/48000,k=2*Math.cos(w);let a=0,b=0;for(let i=0;i<len;i++){const y=x[from+i]*(.5-.5*Math.cos(2*Math.PI*i/len))+k*a-b;b=a;a=y;}e+=a*a+b*b-k*a*b;}return 10*Math.log10(e/len/len);};
+    const d=level(768,1536)-level(0,528);sum+=d;n++;rows.push(`${key}:${d.toFixed(1)}`);}
+  check('the key bed is heard after the blow',Math.abs(sum/n+1.8)<13,`mean ${(sum/n).toFixed(1)} dB, recorded -1.8; ${rows.join(' ')}`);
 }
 { // release, pedal and sostenuto
   const p=new Piano();p.run(.5,[on(1,60)]);const held=p.key(60);p.run(.7,[off(1,60)]);const damped=p.key(60);

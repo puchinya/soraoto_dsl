@@ -115,8 +115,8 @@ static double kb_key_b(const KbKey *k) { const double *b = kb6_string_inharmonic
 static int kb_midi_key(double pitch) { int k = (int)__builtin_floor(pitch + .5) - 21; return k < 0 ? 0 : k > 87 ? 87 : k; }
 /* A piano's bass is tuned a little flat and its treble a little sharp, so that its stiff strings agree with each other. */
 static double kb_stretch(int m) { return kb_table(kb6_string_stretch_key, kb6_string_stretch_cents, 18, m, 0) / 100; }
-/* Row of the unison tables: the nearest measured key with the same number of strings (36, 39, ... 93; higher keys use the last). */
-static int kb_unison_row(int m) { int r = m < 48 ? (m < 45 ? (m - 35) / 3 : 3) : (m - 35) / 3; return r < 0 ? 0 : r > 19 ? 19 : r; }
+/* Row of the unison tables: the nearest measured key with the same number of strings (36, 39, ... 108). */
+static int kb_unison_row(int m) { int r = m < 48 ? (m < 45 ? (m - 35) / 3 : 3) : (m - 35) / 3; return r < 0 ? 0 : r > 24 ? 24 : r; }
 static double kb_f1(const KbKey *k, const KbString *s) { double m = k->pitch;
   return 440 * kb_exp(0.0577622650466621 * (m + kb_stretch(kb_midi_key(m) + 21) + k->tune + k->unison * s->detune / 100 - 69)); }
 /* number of partials below a cutoff: f1^2 n^2 (1 + B n^2) = fc^2 (1 + B) */
@@ -146,7 +146,7 @@ static void kb_voice_init(void) { kb_side_init(); for (int i = 0; i < KB_KEYS; +
 static inline float kb_scatter_port(int m) { return (float)(.3 + .65 * kb_clamp((54 - m) / 18., 0, 1)); } /* of the bridge coupling: densest partials, most scatter */
 static inline kbi kb_partials(int n) { return (kbi){n + 1, n + 2, n + 3, n + 4}; }
 static inline kb4 kb_scatter(int n, int m) { kbi i = kb_partials(n), h = (i * (i * 24571 + (m + 1) * 40503)) & 65535; return __builtin_convertvector(h, kb4) * (1 / 32768.f) - 1; }
-static inline kb4 kb_sign(int n, int m) { kbi i = kb_partials(n), h = (i * (i * 9001 + (m + 1) * 21001)) & 32768; h &= i > 1; kb4 a = {1, -1, 1, -1}; return kb_sel(h != 0, -a, a); }
+static inline kb4 kb_sign(int n, int m) { kbi i = kb_partials(n), h = (i * (i * 9001 + (m + 1) * 21001)) & 32768; h &= i > (m > 101 ? 1000 : 1); /* the few partials of the top keys must not add up to a peak */ kb4 a = {1, -1, 1, -1}; return kb_sel(h != 0, -a, a); }
 /* coupling strength and loss of partials n+1..n+4 relative to an ideal string on the modelled board */
 static inline void kb_voice(int n, int m, kb4 *port, kb4 *loss) { const float *p = kb_voice_port[m - 21], *l = kb_voice_loss[m - 21];
   if (n < KB_VOICED) { __builtin_memcpy(port, p + n, 16); __builtin_memcpy(loss, l + n, 16); return; }
@@ -261,7 +261,18 @@ static inline float kb_long(void) { kb4 o = {0}; for (int i = 0; i < KB_LONG; ++
  * modes of case and plate. Like the longitudinal motion it only adds to the output and takes no energy from the strings. */
 static void kb_case_init(void) { for (int j = 0; j < KB_CASE; ++j) { double w = 2 * KB_PI * kb6_case_frequency_hz[j] / kb.fs, r = kb_exp(-6.907755278982137 / (kb6_case_t60_s[j] * kb.fs)); kb_w.c[j/4][j&3] = (float)(r * kb_cos(w)); kb_w.s[j/4][j&3] = (float)(r * kb_sin(w)); kb_w.l[j/4][j&3] = (float)kb6_case_output[j][0]; kb_w.r[j/4][j&3] = (float)kb6_case_output[j][1]; } }
 static inline void kb_case(float blow, float *L, float *R) { kb4 l = {0}, r = {0}; for (int j = 0; j < KB_CASE / 4; ++j) { kb4 a = kb_w.re[j], b = kb_w.im[j], x = kb_w.c[j] * a - kb_w.s[j] * b + blow; kb_w.im[j] = kb_w.s[j] * a + kb_w.c[j] * b; kb_w.re[j] = x; l += kb_w.l[j] * x; r += kb_w.r[j] * x; } *L += kb_sum(l); *R += kb_sum(r); }
+/* The key meets its bed some milliseconds after the hammer has left the string: a few short, soft blows on the same case.
+ * Below the treble the strings cover them. */
+static struct { float amp, t; } kb_land[KB_SLOTS]; static int kb_landing, kb_landed;
+static float kb_bed(void) { if (!kb_landed) return 0;
+  float o = 0; kb_landed = 0;
+  for (int i = 0; i < KB_SLOTS; ++i) if (kb_land[i].amp != 0) { float t = kb_land[i].t += 1000 / (float)kb.fs, w = (float)kb6_bed_half_width_ms;
+    for (int p = 0; p < 4; ++p) { float u = (t - (float)kb6_bed_time_ms[p]) / w; if (u > -1 && u < 1) { float v = 1 - u * u; o += kb_land[i].amp * (float)kb6_bed_force[p] * v * v; } }
+    if (t > (float)kb6_bed_time_ms[3] + w) kb_land[i].amp = 0; else kb_landed = 1; }
+  return o; }
 static void kb_silence(void) {
+  for (int i = 0; i < KB_SLOTS; ++i) kb_land[i].amp = 0;
+  kb_landed = 0;
   for (int j = 0; j < KB_CASE / 4; ++j) kb_w.re[j] = kb_w.im[j] = kb_all(0);
   for (int i = 0; i < KB_LONG; ++i) { kb_l.s1[i] = kb_l.s2[i] = kb_all(0); kb_l.dc[i] = 0; }
   for (int g = 0; g < KB_GROUPS; ++g) kb_g[g].q = kb_g[g].e = kb_all(0);
@@ -366,7 +377,9 @@ static void kb_strike(double pitch, double mps, double stiffness_scale) {
   for (int i = 0; i < KB_SLOTS; ++i) live += kb_c[i].on != 0;
   int m = key + 21, sub = live >= KB_SUBKEYS || m < 48 ? 1 : m < 72 ? 2 : 4; const double *x = kb6_hammer_key;
   double heft = kb_table(x, kb6_hammer_mass_kg, KB_HAMMERS, m, 1); if (heft < .0036) heft = .0036; /* the lightest hammers knock less */
-  kb_c[slot].knock = (float)(mps > 0 ? kb_exp(.25 * kb_log(mps / 3.6)) / (heft * kb.fs) : 0); /* felt under the key makes hard blows knock more */
+  kb_c[slot].knock = (float)(mps > 0 ? kb_exp(.25 * kb_log(mps / 3.6)) / (heft * kb.fs) * (m > 102 ? kb_exp(-.23 * (m > 105 ? 3 : m - 102)) : 1) : 0); /* felt under the key makes hard blows knock more */
+  if (mps > 0 && m > kb6_bed_silent_key) { kb_landing = (kb_landing + 1) % KB_SLOTS; kb_land[kb_landing].t = 0; kb_landed = 1;
+    kb_land[kb_landing].amp = (float)(kb6_bed_gain * kb_clamp((m - kb6_bed_silent_key) / (kb6_bed_full_key - kb6_bed_silent_key), 0, 1) * kb_exp(kb6_bed_velocity_power * kb_log(mps / 3.6)) * 48000 / kb.fs); }
   kb_contact_begin(&kb_c[slot], key, sub, kb_table(x, kb6_hammer_mass_kg, KB_HAMMERS, m, 1), kb_table(x, kb6_hammer_stiffness, KB_HAMMERS, m, 1) * stiffness_scale, kb_table(x, kb6_hammer_exponent, KB_HAMMERS, m, 0), kb_table(x, kb6_hammer_loss, KB_HAMMERS, m, 0), mps); }
 /* Damper and ownership state of one key; coefficients follow in the bounded sweep. A string that only resonated keeps
  * its modes until its damper has silenced them; dropping them at once would be heard as a click. */
@@ -454,7 +467,7 @@ static int kb_tick(void) {
   float blow = 0; for (int n = 0; n < nh; ++n) blow += kb.force[hot[n]->key] * hot[n]->knock;
   for (int n = 0; n < nh; ++n) if (hot[n]->on == 2) kb_contact_end(hot[n]);
   { float o = kb_long(); L += o * (float)kb6_longitudinal_pan[0]; Rr += o * (float)kb6_longitudinal_pan[1]; }
-  kb_case(blow, &L, &Rr);
+  kb_case(blow + kb_bed(), &L, &Rr);
   kb.outL = L; kb.outR = Rr;
   if (!(L > -1e6f && L < 1e6f && Rr > -1e6f && Rr < 1e6f)) { kb_clear(); kb.sweep = 2; ++kb.faults; return 0; }
   kb_flush(nh);

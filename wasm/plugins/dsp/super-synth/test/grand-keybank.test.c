@@ -49,7 +49,11 @@ static void energy_run(double fs) { kb_init(fs, 1); double in = 0, rise = 0; uns
   CHECK("energy", rise <= 2e-5 * in && !kb.faults, "fs=%.0f largest rise=%.2e J of %.3f J injected (limit %.1e), outer=%d, left=%.2e", fs, rise, in, 2e-5 * in, kb.outer_max, kb_energy()); }
 /* The compensation is exact for the vertical motion alone. The sideways motion has its own pull from the board, so the pitch
  * moves slightly while the vertical motion fades; that is checked on its own. */
-static void tuning_of(double fs, int side) { double worst = 0; int at = 0; for (int m = 21; m <= 108; m += 1) { kb_init(fs, 1); no_long(); if (!side) kb_s[kb_k[m-21].first + kb_k[m-21].lanes].cap = 0; kb_strike(m, 1, 1);
+static void tuning_of(double fs, int side) { double worst = 0; int at = 0; for (int m = 21; m <= 108; m += 1) { kb_init(fs, 1); no_long(); if (!side) kb_s[kb_k[m-21].first + kb_k[m-21].lanes].cap = 0;
+    /* a key that fades faster than other keys' free strings ring would be measured at their pitch: it is measured, and compensated, without resonance */
+    if (kb_k[m-21].decay > 10) { kb_set_global(0, 0, KB_B_REFERENCE, 1, kb.size); for (int i = 0; i < KB_KEYS; ++i) kb_build(i, 1); int lanes[KB_KEYS]; for (int i = 0; i < KB_KEYS; ++i) { lanes[i] = kb_k[i].lanes; if (i != m - 21) kb_k[i].lanes = 0; }
+      kb_tune(m - 21); kb_tune(m - 21); for (int i = 0; i < KB_KEYS; ++i) kb_k[i].lanes = lanes[i]; kb_build(m - 21, 1); }
+    kb_strike(m, 1, 1);
     /* phase of the fundamental's output over time, unison in phase */ kb.unison = kb_k[m-21].unison = 0; kb_build(m - 21, 0); /* bass: wait for the board's own transient */ /* fast-fading keys: measure before float rounding */ int fast = kb_k[m-21].decay > 10; int bass = m < 60, N = (int)(fs * (bass ? 1.6 : fast ? .5 : 1.0)), W = (int)(fs * (bass ? .5 : fast ? .15 : .3)), t0 = (int)(fs * (bass ? .5 : fast ? .1 : .2)), t1 = N - W; double f = midi_hz(m + stretch(m)), c0 = 0, s0 = 0, c1 = 0, s1 = 0;
     if (kb_k[m-21].slot >= 0) { while (kb_k[m-21].slot >= 0) kb_tick(); kb_build(m - 21, 0); }
     for (int t = 0; t < N; ++t) { kb_tick(); double a = 2 * PI * f / fs * t; double y = kb.outL; if (t >= t0 && t < t0 + W) { double h = .5 - .5 * cos(2 * PI * (t - t0) / W); c0 += h * y * cos(a); s0 -= h * y * sin(a); } if (t >= t1) { double h = .5 - .5 * cos(2 * PI * (t - t1) / W); c1 += h * y * cos(a); s1 -= h * y * sin(a); } }

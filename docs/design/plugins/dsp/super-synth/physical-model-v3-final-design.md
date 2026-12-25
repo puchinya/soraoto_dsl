@@ -599,6 +599,31 @@ The step in decay near C3 has moved, not gone. MIDI 48 is also 1.5-2.5 dB bright
 
 The production lifecycle first failed on this build at one of 1,408 cells: MIDI 102 at velocity 31 was `MEASUREMENT_INVALID`, not out of tune. Between the old and the new build the fundamental of that note is the same within 0.01 cent, and in the window concerned (420-580 ms) the sound differs by 83 dB less than its own level, yet the estimator selected partials 1 and 5 there instead of 1 to 4 and then found only one partial common to both windows. Estimator revision 5 therefore decides from the fundamental alone when, from 1 kHz up, it is the only partial common to both windows; before, that was reported as unmeasured. The tolerance of 15 cents is unchanged, a test shows that a note 30 cents off still fails this way, and a note without its fundamental stays unmeasured. The rule applied to that one cell (0.6 cents) and changed no other reading. All 1,408 cells pass; the largest error is 3.6 cents for a key and 4.2 cents for a step.
 
+#### Top octave: key bed, strings of MIDI 102-108
+
+On 2026-12-25 the owner asked for a better sound from C6 up and approved this version for the build after measurements and clips.
+
+- **Cause at the onset.** From MIDI 102 up the fundamental was 11-24 dB below the recordings in the first 25 ms. The strings gave too little to the bridge, and all keys above MIDI 93 shared one set of unison strings. `string.unison_cents` and `string.unison_strike` now have 25 rows and reach MIDI 108.
+- **Key bed.** In the recordings 100-400 Hz grows after the blow and is strongest about 10-40 ms later, at all nine recorded keys from MIDI 84 up. This is taken to be the key meeting its bed. The model had no such sound and was up to 18 dB too weak there. Four short force pulses now drive the case modes, without feedback to the strings (`bed` in the data file). They start at MIDI 79 and reach full size at 84; below that the strings cover them, so they were neither measured nor added.
+- **Refit.** MIDI 102, 105 and 108 were refitted with the cost of the joint fit plus the onset envelope. The knock of the blow is 2-6 dB weaker from MIDI 103 up, and from MIDI 102 up all partials radiate with the plain alternating sign, because with mixed signs the few partials of these keys added up to a click at the onset.
+
+Total error against the recordings in the prototype, mean over seven velocities (smaller is better; two recordings of the same key at neighbouring velocities give 2.5-3.4):
+
+| MIDI | Before | After |
+| :--- | :--- | :--- |
+| 102 | 9.9 | 7.4 |
+| 105 | 7.7 | 6.4 |
+| 108 | 22.6 | 9.3 |
+| 84 / 87 / 90 / 93 / 96 / 99 | 8.7 / 7.9 / 8.9 / 11.4 / 8.7 / 5.3 | 8.2 / 7.3 / 9.3 / 11.3 / 8.5 / 5.3 |
+
+The fundamental of MIDI 102 is still 4-8 dB weak in the first 25 ms, and the first 11 ms at 100-400 Hz are still too loud (the growth described above is -1.8 dB in the recordings, -18.8 before, about -12 now). MIDI 84-99 kept their string values; refits of them were not better in the plugin. About half of the remaining error at MIDI 102 lies in bands between and above the partials, which the case modes shared by all keys determine.
+
+Three measurements had to be corrected. No limit was widened:
+
+- Pitch estimator revision 6: above 3 kHz a peak more than 20 dB below the strongest one in the band of the fundamental is no longer taken for the fundamental. Revision 5 took such a residue at MIDI 108 at 4 of 16 velocities and reported 20-24 cents, although the spectra at a passing and a failing velocity were the same. A test shows that a key that really is 20 cents sharp is still rejected.
+- The direct check of all 88 fundamentals searched in steps of 8 cents, wider than a spectral peak near the top, and so found a side peak at MIDI 101 (-4 cents) and missed a component at -5 cents at MIDI 108. It now searches in steps of about 1 Hz and with sympathetic resonance off: the -5 cents did not move with the strings of MIDI 108 and disappears without resonance, so it comes from other keys' undamped strings. The largest error is 1.4 cents, the limit stays 3 cents.
+- The native coupled tuning check had the same fault from MIDI 101 up: the refitted keys fade so fast that the resonance of the key an octave below is measured (0.5 cents at MIDI 102 and 103). Keys with a decay rate above 10 1/s are now measured, and their compensation computed, without the free strings of other keys. The largest error is 0.08 cents, the limit stays 0.1 cent.
+
 #### Trial of a more detailed soundboard (not adopted)
 
 On 2026-12-25 it was tried whether more board modes can replace the strength and loss tables of single partials. The gate, agreed beforehand, was a smaller error than now at recorded keys that were left out of the fit, because 58 of the 88 keys have no recording. Neither trial passed, and the production board is unchanged.

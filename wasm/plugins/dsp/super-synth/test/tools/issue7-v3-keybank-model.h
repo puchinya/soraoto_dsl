@@ -56,9 +56,9 @@ static double bend(int m, int n, double B) { int i = m - 21, a = i / 3, b = a < 
 static int key_lanes(int m) { return m < 36 ? 1 : m < 48 ? 2 : 3; }
 /* Unison strings: small constant mistuning, and unevenly struck so that a triple keeps an aftersound without deep beats. */
 /* mistuning and strike of the strings of one key, fitted at MIDI 36, 39, ... 93 */
-static const double unison_cents[20][3] = {{-0.446, 0.116, 0}, {0.007, -0.008, 0}, {-0.096, 0.175, 0}, {-0.445, 0.131, 0}, {-0.445, 0.131, 0}, {0.027, 0.717, -0.337}, {0.196, -0.42, -0.043}, {-0.205, 0.012, 0.109}, {-0.208, -0.429, 0.239}, {0.333, -0.114, 0.006}, {0.027, -0.334, 0.817}, {0.32, -0.066, -0.043}, {0.076, -0.501, 0.117}, {-0.253, 0.155, -0.058}, {-0.008, -0.287, 0.447}, {0.417, 0.002, -0.145}, {0.15, 0.021, -0.333}, {-0.298, 0.107, -0.001}, {0.491, 0.428, -0.4}, {0.131, -0.236, -0.252}},
-    unison_strike[20][3] = {{0.41, 1.59, 0}, {1.08, 0.92, 0}, {1.29, 0.71, 0}, {0.45, 1.55, 0}, {0.45, 1.55, 0}, {1.72, 0.36, 0.91}, {1.51, 0.62, 0.87}, {0.74, 0.97, 1.28}, {0.58, 0.69, 1.74}, {0.51, 1.53, 0.97}, {1.41, 1.16, 0.43}, {0.44, 1.24, 1.32}, {1.12, 0.5, 1.39}, {0.87, 1.61, 0.53}, {1.69, 0.78, 0.53}, {0.53, 0.93, 1.54}, {1.12, 1.29, 0.59}, {0.54, 1.51, 0.95}, {0.56, 0.85, 1.59}, {1.95, 0.49, 0.56}};
-static int unison_row(int m) { int r = (m - 35) / 3; if (m >= 45 && m < 48) r = 3; return r < 0 ? 0 : r > 19 ? 19 : r; }
+static const double unison_cents[25][3] = {{-0.446, 0.116, 0}, {0.007, -0.008, 0}, {-0.096, 0.175, 0}, {-0.445, 0.131, 0}, {-0.445, 0.131, 0}, {0.027, 0.717, -0.337}, {0.196, -0.42, -0.043}, {-0.205, 0.012, 0.109}, {-0.208, -0.429, 0.239}, {0.333, -0.114, 0.006}, {0.027, -0.334, 0.817}, {0.32, -0.066, -0.043}, {0.076, -0.501, 0.117}, {-0.253, 0.155, -0.058}, {-0.008, -0.287, 0.447}, {0.417, 0.002, -0.145}, {0.15, 0.021, -0.333}, {-0.298, 0.107, -0.001}, {0.491, 0.428, -0.4}, {0.131, -0.236, -0.252}, {0.131, -0.236, -0.252}, {0.131, -0.236, -0.252}, {0.163, -0.32, -0.298}, {0.229, -0.104, -0.487}, {-0.018, -0.275, 0.168}},
+    unison_strike[25][3] = {{0.41, 1.59, 0}, {1.08, 0.92, 0}, {1.29, 0.71, 0}, {0.45, 1.55, 0}, {0.45, 1.55, 0}, {1.72, 0.36, 0.91}, {1.51, 0.62, 0.87}, {0.74, 0.97, 1.28}, {0.58, 0.69, 1.74}, {0.51, 1.53, 0.97}, {1.41, 1.16, 0.43}, {0.44, 1.24, 1.32}, {1.12, 0.5, 1.39}, {0.87, 1.61, 0.53}, {1.69, 0.78, 0.53}, {0.53, 0.93, 1.54}, {1.12, 1.29, 0.59}, {0.54, 1.51, 0.95}, {0.56, 0.85, 1.59}, {1.95, 0.49, 0.56}, {1.95, 0.49, 0.56}, {1.95, 0.49, 0.56}, {1.96, 0.37, 0.68}, {1.82, 0.41, 0.77}, {0.93, 0.75, 1.33}};
+static int unison_row(int m) { int r = (m - 35) / 3; if (m >= 45 && m < 48) r = 3; return r < 0 ? 0 : r > 24 ? 24 : r; }
 static double key_share(int m, int lanes, int l) { return lanes < 2 ? 1.0 : unison_strike[unison_row(m)][l] / lanes; }
 /* Board modes that the 24 modelled ones leave out: coupling strength and loss of each partial, measured at every third
  * key (partials 1-32, then third-octave bands), and pseudo-random values inside the bands and for the coupling sign. */
@@ -69,7 +69,7 @@ static double voice(double y[30][42], double scale, int m, int n) { int i = m - 
 static double side(int m, int c) { int i = m - 21, a = i / 3, b = a < 29 ? a + 1 : a; double t = (i % 3) / 3.0, x = g_prof.side[a][c], y = g_prof.side[b][c]; if (c >= SIDE) return x * (1 - t) + y * t; return copysign(x && y ? pow(fabs(x), 1 - t) * pow(fabs(y), t) : 0, t < .5 ? x : y); }
 static double scatter(int m, int n) { return n <= 32 ? 0 : ((unsigned)n * ((unsigned)n * 24571u + (unsigned)(m + 1) * 40503u) & 65535u) / 32768.0 - 1; }
 static double scatter_port(int m, int n) { return voice(g_prof.vp, 20, m, n) * (1 + (0.3 + 0.65 * clampd((54 - m) / 18.0, 0, 1)) * scatter(m, n)); }
-static double port_sign(int m, int n) { return ((n & 1) ? 1 : -1) * (n > 1 && ((unsigned)n * ((unsigned)n * 9001u + (unsigned)(m + 1) * 21001u) & 32768u) ? -1 : 1); }
+static double port_sign(int m, int n) { return ((n & 1) ? 1 : -1) * (n > 1 && m <= 101 && ((unsigned)n * ((unsigned)n * 9001u + (unsigned)(m + 1) * 21001u) & 32768u) ? -1 : 1); }
 static void key_zone(int m, double w[3]) {
     double k = (m - 21) / 87.0;
     w[0] = 1 - clampd(k / 0.5, 0, 1); w[2] = clampd((k - 0.5) / 0.5, 0, 1); w[1] = 1 - w[0] - w[2];

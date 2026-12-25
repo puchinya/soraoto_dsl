@@ -13,7 +13,9 @@ const MAX_MEASUREMENT_UNCERTAINTY_CENTS = 8;
 const LOCAL_MATCH_RADIUS_CENTS = 32;
 const MIN_PEAK_SNR_AMPLITUDE = 3;
 const MIN_LOCAL_UNIQUENESS = 1.02;
-const PITCH_ESTIMATOR_REVISION = 5;
+const PITCH_ESTIMATOR_REVISION = 6;
+// Above 3 kHz a fundamental candidate this far below the strongest peak of its band is a sidelobe or residue.
+const HIGH_FUNDAMENTAL_MIN_AMPLITUDE_RATIO = 0.1;
 const LOW_REGISTER_FFT_SIZE = 65536;
 const LOW_REGISTER_START_MS = 20;
 const LOW_REGISTER_MAX_DEVIATION_CENTS = 100;
@@ -207,6 +209,7 @@ function makePartialPeaks(spectrum, expectedHz) {
       // elsewhere in the wide B/f0 search band is not evidence against this peak.
       const uniquenessRatio = snrAmplitude;
       const amplitudeRatio = Math.sqrt(peak.power / Math.max(bandMaximum, 1e-300));
+      if (n === 1 && expectedHz > 3000 && amplitudeRatio < HIGH_FUNDAMENTAL_MIN_AMPLITUDE_RATIO) continue;
       const snrEvidence = snrAmplitude / (snrAmplitude + 1.5);
       const uniquenessEvidence = uniquenessRatio / (uniquenessRatio + 1);
       const strength = Math.max(0, Math.min(1, snrEvidence * uniquenessEvidence));
