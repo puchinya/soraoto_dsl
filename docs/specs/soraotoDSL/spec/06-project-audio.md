@@ -496,6 +496,7 @@ TrackV1 {
     channel_layout: ChannelLayout?
 
     instrument: PluginRef?
+    shared_instrument: InstrumentRef?
 }
 ```
 
@@ -504,6 +505,7 @@ TrackV1 {
 ```text
 track id unique
 at most one primary instrument Plugin
+instrument and shared_instrument are mutually exclusive
 audio-only track may have no instrument
 instrument Plugin must expose compatible event input + audio output
 ```
@@ -614,6 +616,115 @@ error:
 同じ音声トラックの音声クリップは加算する。ただし、comping(§64.11)が1つのtakeだけを選ぶときを除く。
 
 単音にするための暗黙の競合の解決は行わない。単音の動作は、受け取るInstrument PluginまたはPerformance Compilerが担当する。
+
+## 34.4 共有音源
+
+複数のTrackから1つの音源へ入力するには、`project`に名前付きの音源を宣言し、Trackから`instrument -> 名前`で指す。
+
+```text
+instrument Grand {
+    SuperSynth { preset: concert_grand }
+    gain: -6db
+    effects { ... }
+}
+
+track RightHand {
+    instrument -> Grand
+    Verse { notes { @4: c5 e5 g5 e5, } }
+}
+
+track LeftHand {
+    instrument -> Grand
+    control piano.sustain: 1.0
+    Verse { notes { @1: [c3 +7], } }
+}
+
+routing { Grand -> PianoBus }
+```
+
+正規の形:
+
+```text
+SharedInstrumentV1 {
+    id: String
+    name: String
+
+    instrument: PluginRef
+
+    gain: Db = 0db
+    pan: Pan = 0
+    balance: Balance?
+    width: Width?
+
+    same_key:
+        merge
+        independent
+}
+```
+
+`instrument: piano`とTrackの中の`instrument { ... }`は、そのTrack専用の実体を作る。同じ音源を書いても、自動的に共有することはない。
+
+### 音の経路
+
+共有音源は、Trackと同じ信号の流れ(§46.1)で、エフェクト、gain、pan/balance/width、send、main outputを持つ。`routing`、オートメーション、モジュレーション、サイドチェーンの元には、音源の名前を書く。
+
+共有音源を指すTrackはイベントだけを出し、音声の出力を持たない。次はコンパイルエラーとする。
+
+```text
+in the track:
+    gain / pan / stereo / effects / clip
+    another instrument
+
+elsewhere, naming the track:
+    audio route or send, as source or target
+    sidechain source
+    automation or modulation other than the pedals
+    stem render
+```
+
+Trackごとの音量の差は、ベロシティと強弱記号で表す。
+
+共有音源をmain outputの経路やsendの先にすることは、コンパイルエラーとする。
+
+### Trackごとに効くもの
+
+| 項目 | 規則 |
+|---|---|
+| ミュートとソロ | そのTrackの音符だけを止める。ペダルは止めない |
+| ピッチベンドと音符ごとの表情 | そのTrackの音符だけに効く |
+| ペダル(`sustain`、`sostenuto`、`una_corda`、`half_pedal`) | 指している全Trackの値の最大を音源へ送る |
+| その他の、音源全体に効くCC | コンパイルエラー。音源のオートメーションで書く |
+
+ペダルとして扱うCCは64、66、67とする。
+
+### 同じ鍵
+
+`same_key`は、同じ高さの音が重なったときの扱いを決める。
+
+```text
+merge:
+    one physical key
+
+    struck together:
+        one note
+        velocity = maximum
+        end      = latest
+
+    struck while held:
+        the held note ends right before the new note
+        new end = latest of both ends
+
+independent:
+    every note sounds on its own
+```
+
+`merge`は、1つのTrackの中の音にも適用する。ミュート中のTrackの音は数えない。
+
+省略したときは、音源が使うpreset(なければPlugin)の楽器の分類がピアノかエレクトリックピアノなら`merge`、それ以外は`independent`とする。
+
+### グラフへの変換
+
+共有音源は、音声のチャンネルを表す`TrackNodeV1`と、`role = instrument`の`PluginNodeV1`になる。指しているTrackは`output_layout = null`の`TrackNodeV1`になり、それぞれの`event_out`から、音源のイベント入力busへ`EventEdgeV1`でつなぐ。イベントは§42.14の順序で統合する。
 
 ---
 
@@ -777,7 +888,7 @@ TrackNodeV1 {
     header: GraphNodeHeaderV1
 
     input_layout: ChannelLayout?
-    output_layout: ChannelLayout
+    output_layout: ChannelLayout?     // null: event-only track (§34.4)
 
     gain: Db
     pan: Pan?
@@ -1452,13 +1563,19 @@ A.main_audio_output
 
 これは、Aのmain outputの経路を定める。
 
-各Track/Busのmain outputの経路は、最大1つとする。並列の経路にはsendを使う。
+各Track/共有音源/Busのmain outputの経路は、最大1つとする。並列の経路にはsendを使う。
 
 既定の経路:
 
 ```text
 Track with no explicit main route:
     -> Master
+
+Shared instrument with no explicit main route:
+    -> Master
+
+Track that points to a shared instrument:
+    no audio route
 
 Bus with no explicit main route:
     -> Master
@@ -1649,7 +1766,7 @@ width
 mute
 ```
 
-これらは、サンプル精度の、Hostのパラメータとする。
+これらは、サンプル精度の、Hostのパラメータとする。共有音源(§34.4)も同じパラメータを持つ。
 
 ## 47.2 書かれた曲線
 
@@ -2519,6 +2636,8 @@ Master effects
 other Track signals
 ```
 
+共有音源(§34.4)のステムは、音源の名前で指定する。共有音源を指すTrackは音声を持たないため、ステムに指定するとコンパイルエラーとする。
+
 処理後のBusのステムを描画するには、そのBusを明示的に挙げる。
 
 各ステムのファイルは同じ開始と終了のサンプルの範囲を使い、サンプル単位で揃う。
@@ -2580,6 +2699,23 @@ NoteOffが、NoteOnのtickかそれより前へ量子化されるとき:
 note_off_tick =
     note_on_tick + 1
 ```
+
+### 共有音源の書き出し
+
+共有音源(§34.4)を指すTrackは、別々のMIDIトラックのまま書き出す。音量、パン、プログラムは音源のものを使う。
+
+```text
+same_key = merge:
+    share one MIDI channel
+    apply the merge rule of §34.4 across the tracks
+
+same_key = independent, or the track has pitch bend:
+    use a channel of its own
+```
+
+チャンネルが1つなのに同じ鍵のNoteOnとNoteOffが別々のMIDIトラックに現れると、受け手によって順序が変わる。そのため`merge`では、先の音のNoteOffを、次のNoteOnより1 tick以上前に置く。ただし、NoteOnより後とする。
+
+ペダル(CC 64、66、67)は、指している全Trackの値の最大を、チャンネルごとに1回だけ出す。
 
 ## 52.7 MIDIのテンポ / 拍子 / 調のメタデータ
 

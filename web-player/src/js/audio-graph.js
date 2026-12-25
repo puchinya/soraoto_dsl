@@ -112,7 +112,7 @@ function safetyCurve(){
   return c;
 }
 
-async function build(ctx,ir){const graph=ir.audioGraph||{nodes:[],edges:[],sidechains:[]};const tempo=ir.tempo||120;const entries=new Map();const sourceTracks=new Map((ir.tracks||[]).map(t=>[t.name,t]));
+async function build(ctx,ir){if(ir.instruments?.length)throw new Error("this player cannot play shared instruments yet (instrument -> Name)");const graph=ir.audioGraph||{nodes:[],edges:[],sidechains:[]};const tempo=ir.tempo||120;const entries=new Map();const sourceTracks=new Map((ir.tracks||[]).map(t=>[t.name,t]));
   // Master first.
   const masterDesc=graph.nodes.find(n=>n.id==="Master")||{id:"Master",effects:[]};
   const masterChain=await chainEffects(ctx,masterDesc.effects||[],tempo,{ownerKind:"master",ownerId:"Master"});

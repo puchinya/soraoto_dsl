@@ -85,6 +85,7 @@ DSLのソースの名前解決では、コンパイラ専用の次の型を使�
 SourceObjectRef {
     kind:
         track
+        instrument
         bus
         harmony
         plugin
@@ -130,6 +131,7 @@ Project IR、Clipboard、Componentに渡す永続的な参照は、すべて次�
 ObjectRefV1 {
     kind:
         track
+        instrument
         bus
         harmony
         plugin
@@ -154,6 +156,7 @@ exactly 32 lowercase hexadecimal characters
 
 ```text
 TrackRef      = ObjectRefV1(kind=track)
+InstrumentRef = ObjectRefV1(kind=instrument)
 BusRef        = ObjectRefV1(kind=bus)
 HarmonyRef    = ObjectRefV1(kind=harmony)
 PluginRef     = ObjectRefV1(kind=plugin)
@@ -162,7 +165,7 @@ AudioBusRef   = ObjectRefV1(kind=audio_bus)
 EventBusRef   = ObjectRefV1(kind=event_bus)
 PresetRef     = ObjectRefV1(kind=preset)
 
-AudioSourceRef = TrackRef | BusRef | PluginRef
+AudioSourceRef = TrackRef | InstrumentRef | BusRef | PluginRef
 EffectRef      = PluginRef
 ```
 
@@ -3440,12 +3443,16 @@ automation_section_block =
 
 ```text
 project:
-    project fields + structure/chords/track/bus/automation/modulation/
+    project fields + structure/chords/track/shared instrument/bus/automation/modulation/
     routing/master/render/assets blocks
 
 track:
     fields + performance/instrument/effects/section/notes/lyrics/pipeline/clip
     + compatible EventFragment<T> expansion
+    + at most one `instrument -> Name` routing_statement (§34.4)
+
+shared instrument (`instrument Name { ... }`, §34.4):
+    one plugin block + gain/pan/same_key fields + stereo/effects blocks
 
 bus/master:
     fields + effects/routing-compatible blocks
@@ -3930,6 +3937,7 @@ Value namespace:
     pattern
     macro
     track
+    instrument
     bus
     chords
     component symbol

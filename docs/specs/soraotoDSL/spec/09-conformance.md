@@ -36,6 +36,7 @@ Lyrics melisma/skip/word/phrase boundaries
 Lyrics reading/language/phoneme lowering
 component graph patch
 graph validation
+shared instrument routing, pedal union and same_key
 audio clip mapping
 performance IR lowering
 VocalLyricV1 deterministic lyric_unit_id
@@ -315,6 +316,7 @@ Language / composition:
     Lyrics DSL / alignment / melisma / reading / language
     Tempo / Meter / Key maps
     Track / Musical Clip
+    Shared instrument
     Routing / Send
     Automation / Modulation
     Rendering / MIDI export

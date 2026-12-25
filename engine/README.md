@@ -70,7 +70,7 @@ const song = compile(source); // 誤りはsong.diagnosticsに入る
 const midi = buildType1(song); // Uint8Array
 ```
 
-`notes.mjs`が音符、ドラム、ギター、曲線を、`harmony.mjs`がコードとそこからの生成を、`index.mjs`が残りの構文とグラフを受け持つ。`compile`の結果から、次の節の`plan`を作る処理はまだない。
+`notes.mjs`が音符、ドラム、ギター、曲線を、`harmony.mjs`がコードとそこからの生成を、`index.mjs`が残りの構文とグラフを受け持つ。複数のトラックが指す音源は`song.instruments`に、指す側の音源名は`track.sharedInstrument`に入る。`compile`の結果から、次の節の`plan`を作る処理はまだない。
 
 ## 内蔵エフェクト
 
