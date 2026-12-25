@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { FIRST } from "../core/library.ts";
+import { type Device, FIRST } from "../core/library.ts";
+import { connect, disconnect, sync } from "../core/page.ts";
+import { CLIENT } from "../core/sync/client.ts";
 import { LANGUAGES, type Language, setLanguage } from "../i18n/index.ts";
 import { VIEWS, useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
@@ -12,11 +14,14 @@ import SettingRow from "./SettingRow.vue";
 import { keysText } from "./actions.ts";
 import type { Icon } from "./icons.ts";
 import { KEYS } from "./shortcuts.ts";
+import { ago } from "./words.ts";
 
 const { t, locale } = useI18n(), desk = useDesk(), files = useLibrary(), box = ref<HTMLDialogElement>(), used = ref("");
 const PAGES: [page: string, icon: Icon][] = [["start", "settings"], ["display", "display"], ["editing", "editing"], ["audio", "sound"], ["keys", "keys"], ["sync", "sync"], ["log", "history"]];
 const LENGTHS = ["1/1", "1/2", "1/4", "1/8", "1/16"];
 watch(() => desk.settings, async (page) => { if (!page) { box.value?.close(); return; } await nextTick(); if (!box.value!.open) box.value!.showModal(); }, { flush: "post" });
+const syncNote = computed(() => { const s = files.sync, n = s.pending.size; return [s.mode === "failed" ? t(`trouble.${s.trouble ?? "other"}`) : s.mode === "again" ? t("sync.againNote") : "", n && s.mode !== "off" ? t("sync.pending", { n }) : "", s.at && s.mode !== "off" ? t("sync.last", { when: ago(s.at) }) : ""].filter(Boolean).join(" · "); });
+async function choose(change: Partial<Device>) { await desk.device(change); await sync.look(); void sync.run(); }
 async function measure() { const e = await navigator.storage?.estimate?.().catch(() => null); used.value = e?.usage === undefined || e === null ? t("settings.unknown") : `${(e.usage / 1e6).toFixed(1)} MB`; }
 const words = (keys: string) => keysText(keys).split("+").map((k) => ({ Space: t("keys.space"), Drag: t("keys.drag"), Click: t("keys.press"), "Double-click": t("keys.double") })[k] ?? k).join(" + ");
 </script>
@@ -58,6 +63,17 @@ const words = (keys: string) => keysText(keys).split("+").map((k) => ({ Space: t
           <div v-else-if="desk.settings === 'keys'" class="hk"><div v-for="g in KEYS" :key="g.group"><h3>{{ t(`keys.${g.group}`) }}</h3><p v-for="[k, what] in g.keys" :key="what"><kbd>{{ words(k) }}</kbd>{{ t(`keyDoes.${what}`) }}</p></div></div>
           <template v-else-if="desk.settings === 'sync'">
             <SettingRow :label="t('settings.kept')" :note="files.shelf.safe ? t('settings.keptNote', { n: files.shelf.songs.filter((s) => !s.gone).length }) : t('explorer.unsafe')"><button type="button" @click="used ? (used = '') : measure()">{{ used || t("settings.measure") }}</button></SettingRow>
+            <h3>{{ t("sync.drive") }}</h3>
+            <p v-if="!CLIENT" class="later">{{ t("sync.unready") }}</p>
+            <template v-else>
+              <p class="later">{{ t("sync.about") }}</p>
+              <SettingRow :label="files.sync.mode === 'off' ? t('syncMode.off') : t(`syncMode.${files.sync.mode}`)" :note="syncNote">
+                <span class="da"><button v-if="files.sync.mode === 'off' || files.sync.mode === 'again'" id="connect" type="button" class="go" @click="connect">{{ t(files.sync.mode === "off" ? "sync.connect" : "sync.again") }}</button><button v-else id="syncNow" type="button" :disabled="files.sync.mode === 'syncing'" @click="sync.run()">{{ t("sync.now") }}</button><button v-if="files.sync.mode !== 'off'" id="disconnect" type="button" @click="disconnect">{{ t("sync.leave") }}</button></span>
+              </SettingRow>
+              <SettingRow :label="t('sync.songs')" :note="t('sync.songsNote')" :on="files.device.syncSongs" @toggle="choose({ syncSongs: $event })" />
+              <SettingRow :label="t('sync.sounds')" :note="t('sync.newer')" :on="files.device.syncSounds" @toggle="choose({ syncSounds: $event })" />
+              <SettingRow :label="t('sync.settings')" :note="t('sync.settingsNote')" :on="files.device.syncSettings" @toggle="choose({ syncSettings: $event })" />
+            </template>
           </template>
           <LogView v-else-if="desk.settings === 'log'" />
         </div>

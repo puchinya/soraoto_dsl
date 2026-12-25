@@ -1,0 +1,264 @@
+// Keeps the songs, modules, sounds and settings of several devices the same. Nothing that a person wrote is lost.
+import { parse } from "../../../../engine/compiler/parser.ts";
+import { renameImport } from "../../edit/definitions.ts";
+import { patch } from "../../edit/text.ts";
+import type { Row } from "../database.ts";
+import { FIRST, type Kept, type Library, type ModuleRow, type Settings, type SoundRow, retitled, titleOf } from "../library.ts";
+import { type Far, type Item, type Kind, type Remote, RemoteError, type Trouble } from "./remote.ts";
+
+/** What was the same on both sides the last time. */
+interface Base extends Row { mark: string; file: string; version: string; /** The name that this app gave the file there, or empty after the user gave another. */ shown: string; /** Contents between these two may be from another device. */ check?: { known: string; ours: string } }
+export type Mode = "off" | "again" | "syncing" | "offline" | "failed" | "waiting" | "synced";
+export interface SyncState { mode: Mode; /** Keys like `song:id` that this device has to send. */ pending: ReadonlySet<string>; failed: ReadonlySet<string>; trouble: Trouble | null; at: number }
+export interface Hooks {
+  /** Writes what the editor has. */
+  flush(): Promise<unknown>;
+  /** Another device gave a module another name. */
+  renamed(from: string, to: string): Promise<void>;
+  /** The texts of two devices are both kept. */
+  both(title: string): void;
+  /** Only one tab works at a time. False when another one does. */
+  alone(work: () => Promise<void>): Promise<boolean>;
+  online(): boolean;
+  log(event: string, values?: Record<string, unknown>): void;
+}
+/** Somebody changed the item while it was looked at. */
+class Moved extends Error {}
+
+const keyOf = (i: { kind: Kind; id: string }) => `${i.kind}:${i.id}`, ORDER: Kind[] = ["module", "song", "sound", "settings"];
+const hash = async (text: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const markOf = (i: Item) => hash(JSON.stringify([i.text, i.name, i.gone]));
+const shownOf = (i: Item) => (i.kind === "song" ? `${titleOf(i as unknown as Kept) || "Untitled"}.soraoto` : i.kind === "module" ? i.name : `${keyOf(i)}.json`);
+/** The known settings with values of the right type, in one order. */
+const clean = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(FIRST).map(([k, v]) => [k, typeof values?.[k] === typeof v ? values[k] : v])) as unknown as Settings;
+
+export class Sync {
+  #library: Library;
+  #remote: Remote;
+  #hooks: Hooks;
+  #state: SyncState = { mode: "off", pending: new Set(), failed: new Set(), trouble: null, at: 0 };
+  #listeners = new Set<(state: SyncState) => void>();
+  #key = false;
+  #running: Promise<void> | null = null;
+  #trouble: Trouble | null = null;
+  #failed = new Set<string>();
+  #waits = 0;
+  #account = false;
+  /** Modules that came under a name that was taken here, for the songs that come with them. */
+  #names = new Map<string, string>();
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #looking: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(library: Library, remote: Remote, hooks: Hooks) {
+    this.#library = library;
+    this.#remote = remote;
+    this.#hooks = hooks;
+    library.listen((_, what) => {
+      if (!what || !this.on) return;
+      clearTimeout(this.#looking);
+      this.#looking = setTimeout(() => void this.look(), 200);
+      if (!this.#running) this.#plan(2000);
+    });
+  }
+  get state() { return this.#state; }
+  listen(f: (state: SyncState) => void) { this.#listeners.add(f); return () => { this.#listeners.delete(f); }; }
+  get on() { return this.#library.shelf.device.sync; }
+  /** Whether there is a key now. */
+  set key(has: boolean) { if (has && !this.#key) { this.#trouble = null; this.#waits = 0; this.#account = false; } this.#key = has; if (!has) clearTimeout(this.#timer); void this.look(); if (has && this.on) void this.run(); }
+  get #kinds() { const d = this.#library.shelf.device, out = new Set<Kind>(); if (d.syncSongs) { out.add("song"); out.add("module"); } if (d.syncSounds) out.add("sound"); if (d.syncSettings) out.add("settings"); return out; }
+  #plan(ms: number) { clearTimeout(this.#timer); if (this.on && this.#key) { this.#timer = setTimeout(() => void this.run(), ms); (this.#timer as { unref?(): void }).unref?.(); } }
+
+  #show(pending: ReadonlySet<string> = this.#state.pending) {
+    const mode: Mode = !this.on ? "off" : !this.#hooks.online() ? "offline" : !this.#key ? "again" : this.#running ? "syncing" : this.#trouble === "offline" ? "offline" : this.#trouble || this.#failed.size ? "failed" : pending.size ? "waiting" : "synced";
+    this.#state = { mode, pending, failed: new Set(this.#failed), trouble: this.#trouble, at: this.#library.shelf.device.synced };
+    this.#listeners.forEach((f) => f(this.#state));
+  }
+  /** Finds out what is not sent yet. */
+  async look() {
+    if (!this.on) { this.#show(new Set()); return; }
+    const bases = await this.#bases(), pending = new Set<string>();
+    for (const item of await this.#items()) { const b = bases.get(keyOf(item)); if (b ? b.mark !== await markOf(item) : !item.gone) pending.add(keyOf(item)); }
+    const kinds = this.#kinds, here = new Set((await this.#items()).map(keyOf));
+    for (const k of bases.keys()) if (kinds.has(k.split(":")[0] as Kind) && !here.has(k)) pending.add(k);
+    this.#show(pending);
+  }
+
+  // This device
+
+  async #bases() { return new Map((await this.#library.database.all<Base>("synced")).filter((b) => b.file).map((b) => [b.id, b])); }
+  async #items(): Promise<Item[]> {
+    const kinds = this.#kinds, { songs, modules, sounds } = this.#library.shelf, out: Item[] = [];
+    if (kinds.has("module")) for (const m of modules) out.push({ kind: "module", id: m.id, name: m.name, text: m.text, made: m.made, changed: m.changed, gone: !!m.gone });
+    if (kinds.has("song")) for (const s of songs) out.push({ kind: "song", id: s.id, name: "", text: s.text, made: s.made, changed: s.changed, gone: !!s.gone });
+    if (kinds.has("sound")) for (const s of sounds) out.push({ kind: "sound", id: s.id, name: "", text: JSON.stringify([s.name, s.plugin, s.text]), made: s.changed, changed: s.changed, gone: false });
+    if (kinds.has("settings")) { const row = await this.#library.settingsRow(); if (row) out.push({ kind: "settings", id: "shared", name: "", text: JSON.stringify(clean(row.values as never)), made: row.changed, changed: row.changed, gone: false }); }
+    return out;
+  }
+  #row(i: Item) { const { songs, modules } = this.#library.shelf; return (i.kind === "song" ? songs : modules).find((r) => r.id === i.id); }
+  async #remember(key: string, base: Omit<Base, "id"> | null) { const db = this.#library.database; if (base) await db.put("synced", { id: key, ...base } as Base); else await db.delete("synced", key); }
+
+  /** Puts what came into the browser. */
+  async #take(f: Item, here?: Item) {
+    const library = this.#library;
+    if (f.kind === "settings") { await library.takeSettings({ values: clean(JSON.parse(f.text)), changed: f.changed }); return; }
+    if (f.kind === "sound") {
+      const [name, plugin, text] = JSON.parse(f.text) as string[];
+      if (![name, plugin, text].every((v) => typeof v === "string")) throw new Error("not a sound");
+      await library.take("sounds", { id: f.id, name, plugin, text, changed: f.changed } as SoundRow);
+      return;
+    }
+    const old = here && this.#row(here), row: Kept = { id: f.id, text: f.text, made: f.made, changed: f.changed, rev: (old?.rev ?? 0) + 1, ...(f.gone && { gone: old?.gone ?? f.changed }) };
+    // An editor that is ahead writes first.
+    if (here && old?.text !== here.text) throw new Moved();
+    if (f.kind === "song") {
+      if (!here) for (const [from, to] of this.#names) row.text = patch(row.text, renameImport(parse(row.text).file, from, to));
+      if (!await library.swap("songs", row, old?.rev)) throw new Moved();
+      return;
+    }
+    const was = (old as ModuleRow | undefined)?.name, taken = library.shelf.modules.find((m) => m.name === f.name && m.id !== f.id);
+    // Of two modules with one name, every device gives the same one another name.
+    if (taken && taken.id > f.id) {
+      const to = library.freeModule(f.name);
+      if (!await library.swap("modules", { ...taken, name: to, changed: Date.now(), rev: taken.rev + 1 } as ModuleRow, taken.rev)) throw new Moved();
+      await this.#hooks.renamed(f.name, to);
+    }
+    const name = library.freeModule(f.name || "module", f.id);
+    if (!await library.swap("modules", { ...row, name } as ModuleRow, old?.rev)) throw new Moved();
+    if (was && was !== name) await this.#hooks.renamed(was, name);
+    else if (!was && name !== f.name && !f.gone) this.#names.set(f.name, name);
+  }
+  /** Keeps a text of another device beside the one of this device. */
+  async #keep(kind: Kind, text: string, name: string) {
+    const library = this.#library;
+    if (kind === "module") { this.#hooks.both((await library.addModule(name, text)).name); return; }
+    const title = library.freeTitle(titleOf({ text } as Kept) || "Untitled");
+    await library.addSong(retitled(text, title));
+    this.#hooks.both(title);
+  }
+
+  // One round
+
+  /** Makes both sides the same. */
+  run(): Promise<void> {
+    if (!this.on || !this.#key || !this.#hooks.online()) return Promise.resolve();
+    return (this.#running ??= (async () => {
+      this.#show();
+      try {
+        await this.#hooks.flush();
+        const alone = await this.#hooks.alone(() => this.#round());
+        this.#trouble = null;
+        this.#waits = 0;
+        if (alone) await this.#library.setDevice({ synced: Date.now() });
+      } catch (e) {
+        this.#trouble = e instanceof RemoteError ? e.trouble : "other";
+        this.#hooks.log("sync.failed", { trouble: this.#trouble, message: e instanceof Error ? e.message : String(e) });
+        this.#waits++;
+        if (this.#trouble === "key") this.#key = false;
+      }
+    })().finally(async () => {
+      this.#running = null;
+      await this.look();
+      this.#plan(this.#trouble ? Math.min(300_000, 5000 * 2 ** (this.#waits - 1)) : this.#state.pending.size > this.#failed.size ? 2000 : 30_000);
+    }));
+  }
+  async #round() {
+    const remote = this.#remote, db = this.#library.database;
+    if (!this.#account) {
+      const account = await remote.account(), known = await db.get<Row & { account: string }>("synced", "account");
+      // With another account, nothing was the same before.
+      if (known?.account !== account) { for (const b of await db.all("synced")) await db.delete("synced", b.id); await db.put("synced", { id: "account", account } as Row); }
+      this.#account = true;
+    }
+    this.#names.clear();
+    const kinds = this.#kinds, far = new Map<string, Far[]>();
+    for (const f of await remote.list(kinds)) far.set(keyOf(f), [...(far.get(keyOf(f)) ?? []), f]);
+    const failed = new Set<string>(), keys = new Set([...(await this.#items()).map(keyOf), ...far.keys(), ...(await this.#bases()).keys()]);
+    const kindOf = (k: string) => k.split(":")[0] as Kind;
+    for (const key of [...keys].filter((k) => kinds.has(kindOf(k))).sort((a, b) => ORDER.indexOf(kindOf(a)) - ORDER.indexOf(kindOf(b)))) {
+      try {
+        const f = await this.#single(far.get(key) ?? []);
+        for (let i = 0, now: Far | null | undefined = f; ; i++) {
+          try { await this.#one(key, now ?? undefined); break; }
+          catch (e) { if (!(e instanceof Moved) || i > 2) throw e; await this.#hooks.flush(); if (now) now = await remote.find(now.file); }
+        }
+      } catch (e) {
+        if (e instanceof RemoteError && e.trouble !== "other" && e.trouble !== "denied") throw e;
+        // The next round tries again.
+        if (e instanceof Moved) continue;
+        failed.add(key);
+        this.#hooks.log("sync.item", { kind: kindOf(key), message: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    this.#failed = failed;
+  }
+  /** Two devices can have made the same file at the same time. */
+  async #single(files: Far[]): Promise<Far | undefined> {
+    if (files.length < 2) return files[0];
+    const newest = files[0].kind === "sound" || files[0].kind === "settings";
+    const [first, ...rest] = files.toSorted((a, b) => (newest ? b.changed - a.changed : Number(a.gone) - Number(b.gone)) || (a.created + a.file < b.created + b.file ? -1 : 1));
+    const text = newest ? "" : await this.#remote.read(first.file);
+    for (const f of rest) {
+      if (f.gone) continue;
+      if (!newest) { const other = await this.#remote.read(f.file); if (other !== text) await this.#keep(f.kind, other, f.name); }
+      await this.#remote.remove(f);
+    }
+    return first;
+  }
+
+  async #one(key: string, f: Far | undefined) {
+    let b = (await this.#bases()).get(key);
+    if (b?.check && f) { await this.#rescue(f.kind, f, b.check, f.name); b = { ...b, check: undefined }; await this.#remember(key, b); }
+    const l = (await this.#items()).find((i) => keyOf(i) === key), mine = l && await markOf(l), edited = mine !== b?.mark;
+    if (f && b && f.file === b.file && f.version === b.version) { if (edited) await (l ? this.#send(l, f, b) : this.#drop(key, f)); return; }
+    if (!f) {
+      if (b && l && !edited && !l.gone) {
+        // A list can be late.
+        const still = await this.#remote.find(b.file);
+        if (still) { await this.#one(key, still); return; }
+        if (l.kind === "settings") { await this.#send(l); return; }
+        if (l.kind === "sound") await this.#library.forget("sounds", l.id);
+        else { const row = this.#row(l)!; if (!await this.#library.swap(l.kind === "song" ? "songs" : "modules", { ...row, rev: row.rev + 1, gone: Date.now() }, row.rev)) throw new Moved(); }
+        await this.#remember(key, null);
+      } else if (l && !l.gone) await this.#send(l);
+      else if (b) await this.#remember(key, null);
+      return;
+    }
+    const there: Item = { ...f, text: await this.#remote.read(f.file) }, theirs = await markOf(there);
+    const same = { mark: theirs, file: f.file, version: f.version, shown: f.shown === shownOf(there) ? f.shown : "" };
+    const take = async () => { await this.#take(there, l); await this.#remember(key, same); };
+    if (mine === theirs) { await this.#remember(key, same); return; }
+    if (b?.mark === theirs) { await this.#remember(key, same); await (l ? this.#send(l, f, { id: key, ...same }) : this.#drop(key, f)); return; }
+    if (!l) { if (!f.gone) await take(); else if (b) await this.#remember(key, null); return; }
+    if (b && !edited) { await take(); return; }
+    // Both sides changed. What was edited wins over what was thrown away.
+    const newer = l.changed >= f.changed;
+    if (l.kind === "sound" || l.kind === "settings" || l.text === there.text || (l.gone && f.gone)) { if (newer) await this.#send(l, f, { id: key, ...same }); else await take(); return; }
+    if (l.gone) { await take(); return; }
+    if (!f.gone) { await this.#keep(l.kind, there.text, f.name); await this.#remember(key, same); }
+    await this.#send(l, f, { id: key, ...same });
+  }
+  async #drop(key: string, f: Far) {
+    const seen = await this.#remote.find(f.file);
+    if (seen && seen.version !== f.version) throw new Moved();
+    if (seen && !seen.gone) await this.#remote.remove(seen);
+    await this.#remember(key, null);
+  }
+  async #send(l: Item, f?: Far, b?: Base) {
+    const remote = this.#remote, key = keyOf(l), shown = shownOf(l), mark = await markOf(l);
+    if (!f) { const now = await remote.create(l, shown); await this.#remember(key, { mark, file: now.file, version: now.version, shown: now.shown }); return; }
+    // Google Drive cannot write on the condition that a file is still the same. So look right before …
+    const seen = await remote.find(f.file);
+    if (!seen || seen.version !== f.version) throw new Moved();
+    const own = !b || b.shown === f.shown, now = await remote.update(f, l, own ? shown : f.shown), base = { mark, file: now.file, version: now.version, shown: own ? now.shown : "" };
+    const check = l.kind === "song" || l.kind === "module" ? { known: f.revision, ours: now.revision } : undefined;
+    await this.#remember(key, { ...base, check });
+    // … and right after.
+    if (check) { await this.#rescue(l.kind, now, check, l.name, l.text); await this.#remember(key, base); }
+  }
+  /** What another device wrote in the moment before this device did becomes a file of its own. */
+  async #rescue(kind: Kind, f: Far, { known, ours }: { known: string; ours: string }, name: string, text?: string) {
+    if (known === ours) return;
+    const all = await this.#remote.revisions(f.file), end = all.includes(ours) ? all.indexOf(ours) : all.length, start = all.includes(known) ? all.indexOf(known) + 1 : Math.max(0, end - 1);
+    for (const r of all.slice(start, end)) { const other = await this.#remote.read(f.file, r); if (other !== text) await this.#keep(kind, other, name); }
+  }
+}

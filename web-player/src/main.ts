@@ -1,7 +1,7 @@
 import { createPinia } from "pinia";
 import { createApp } from "vue";
 import App from "./App.vue";
-import { library, session, studio } from "./core/page.ts";
+import { library, session, startSync, studio } from "./core/page.ts";
 import { i18n } from "./i18n/index.ts";
 import { useDesk } from "./stores/desk.ts";
 import "./style.css";
@@ -15,3 +15,4 @@ const { last } = library.shelf.device;
 if (start === "last" && last && library.song(last) && !library.song(last)!.gone) await studio.openSong(last);
 desk.welcome = !session.document;
 void session.check();
+startSync();

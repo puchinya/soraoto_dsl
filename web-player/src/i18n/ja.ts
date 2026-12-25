@@ -1,6 +1,6 @@
 export const ja = {
   doing: { preparing: "書き出しを準備しています…", midi: "MIDIを作っています…", garageBand: "GarageBand用のMIDIを作っています…", rendering: "{detail}を書き出しています · {percent}%" },
-  status: {
+  status: { bothKept: "2つの端末で同じものを変えました。ほかの端末の内容を「{title}」として残しました",
     ready: "準備完了", songsFailed: "サンプル曲の一覧を読み込めません: {message}", loadFailed: "曲を読み込めません: {message}", compileFailed: "コンパイルに失敗しました: {message}", mistakes: "誤り{errors}件、警告{warnings}件",
     preparing: "再生を準備しています…", blocked: "音を出せません: {message}", playFailed: "再生に失敗しました: {message}", playing: "再生中 · {title}", pluginFailed: "{plugin}が故障しました", engineStopped: "{plugin}のためにエンジンが止まりました",
     finished: "再生が終わりました", paused: "止めました", seekFailed: "移動に失敗しました: {message}", nothing: "鳴らす音がまだありません。クリップに音符を入れてください",
@@ -31,7 +31,7 @@ export const ja = {
   },
   explorer: { choose: "左の一覧か、ようこそ画面から曲を選んでください", title: "曲とモジュールの一覧", show: "一覧を開く", hide: "一覧を閉じる", find: "名前で探す", songs: "プロジェクト", samples: "サンプル曲", sort: "並べ替え", byTime: "更新した順", byName: "名前順", noSongs: "まだありません。サンプル曲は、変えた時点でここに入ります", nothing: "見つかりません", bin: "ゴミ箱 ({n})", unsafe: "このブラウザでは曲を保存できません。閉じる前に、ファイルに保存してください" },
   modules: { title: "共有モジュール", add: "共有モジュールを作る", hint: "変数やMacroを、いくつもの曲で使えます", use: "この曲で使う", unuse: "この曲から外す", users: "{n}曲で使用", unused: "未使用", editing: "ここの変更は、使っている全部の曲に効きます", share: "共有モジュールへ移す", openToEdit: "モジュールを開いて直す" },
-  welcome: { title: "曲を選んで始めます", open: "ようこそ画面を開く", newText: "8小節の空の曲から始めます", file: "ファイルから取り込む", fileText: ".soraoto のファイルを選びます", recent: "プロジェクト", all: "{n}曲をすべて出す", samples: "サンプル曲 ({n})", kinds: "ジャンル", skip: "次からは、前回の曲を開く" },
+  welcome: { syncText: "ほかの端末の曲を取り込みます", title: "曲を選んで始めます", open: "ようこそ画面を開く", newText: "8小節の空の曲から始めます", file: "ファイルから取り込む", fileText: ".soraoto のファイルを選びます", recent: "プロジェクト", all: "{n}曲をすべて出す", samples: "サンプル曲 ({n})", kinds: "ジャンル", skip: "次からは、前回の曲を開く" },
   time: { now: "たった今", minutes: "{n}分前", hours: "{n}時間前" },
   transport: { play: "再生", pause: "一時停止", stop: "止めて、始めた所へ戻る", first: "曲の先頭へ", previous: "前のセクションへ", next: "次のセクションへ", loop: "このセクションを繰り返す", metronome: "メトロノーム", countIn: "再生の前に1小節数える" },
   lcd: { place: "小節.拍", section: "セクション", tempo: "テンポ", meter: "拍子", key: "調", formula: "式で書かれているので、ソースで直します" },
@@ -86,7 +86,14 @@ export const ja = {
   },
   keys: { play: "再生", notes: "音符", edit: "編集", screen: "つまみと画面", space: "スペース", press: "押す", drag: "運ぶ", double: "ダブルクリック" },
   keyDoes: { toggle: "再生と一時停止", stop: "止めて始めた所へ", first: "曲の先頭へ", sections: "前と次のセクション", loop: "セクションを繰り返す", click: "メトロノーム", range: "小節の目盛りで範囲を広げる", put: "印の所に置く、または消す", frame: "囲んでまとめて選ぶ", move: "動かす", octave: "1オクターブ動かす", copyDrag: "コピーして動かす", erase: "消す", all: "すべて選ぶ", twice: "次の小節へ複製", undo: "元に戻す", redo: "やり直す", copy: "コピー", cut: "切り取り", paste: "貼り付け", clips: "クリップをまとめて選ぶ", apply: "文字で直した内容を反映", save: "ファイルに保存", explorer: "一覧を開け閉めする", settings: "アプリの設定", keys: "この一覧を出す", fine: "つまみを細かく変える", number: "つまみに数値を入れる" },
-  sync: { open: "保存と同期の設定を開く", device: "この端末に保存", kept: "自動で保存しています" },
+  sync: {
+    open: "保存と同期の設定を開く", device: "この端末に保存", kept: "自動で保存しています", drive: "Google Drive", about: "曲と共有モジュールは、マイドライブの「soraotoDSL」フォルダーに入ります。音色と設定は、このアプリだけが使う場所に入ります。このアプリは、自分が作ったファイルだけを読み書きします。", unready: "このページは、Google Driveを使う準備がされていません。",
+    connect: "Google Driveにつなぐ", again: "つなぎ直す", againNote: "Googleの許可は約1時間で切れます。つなぎ直すまで、変更はこの端末にためておきます", now: "今すぐ同期", leave: "切り離す", last: "最後の同期: {when}", pending: "未送信 {n}件", popup: "サインインの窓を開けません。このページのポップアップを許可してください",
+    songs: "曲と共有モジュール", songsNote: "2つの端末で同じ曲を変えたときは、両方を残します", sounds: "自分の音色", newer: "2つの端末で変えたときは、新しいほうを使います", settings: "アプリの設定", settingsNote: "言語、画面の広さ、音の設定は、端末ごとに持ちます。2つの端末で変えたときは、新しいほうを使います",
+  },
+  syncMode: { off: "つないでいません", again: "つなぎ直しが必要", syncing: "同期中", offline: "オフライン", failed: "同期できません", waiting: "送信待ち", synced: "同期済み" },
+  trouble: { key: "つなぎ直しが必要です", offline: "通信できません", busy: "Google Driveが混み合っています。あとで自動でやり直します", full: "Google Driveの空きがありません", denied: "Google Driveが許可しませんでした。つなぎ直して、求められた許可をすべて選んでください", other: "同期できないファイルがあります。設定の「動作の記録」で確かめてください" },
+  signin: { title: "Google Driveにつなぐ", about: "Googleの画面でアカウントを選び、許可してください。パスワードがsoraotoに渡ることはありません。", go: "Googleで続ける", done: "つなぎました。この窓は閉じてかまいません。", failed: "つなげませんでした。もう一度押してください。", scopes: "許可が足りません。もう一度押し、すべての項目を選んでください。", popup: "Googleの窓を開けません。ポップアップを許可してください。", noScript: "Googleにつながりません。通信を確かめて、開き直してください。" },
   saved: { kept: "保存済み", waiting: "保存待ち", sample: "サンプル曲(変えると保存します)", failed: "保存できません", unsafe: "保存できません。ファイルに保存してください" },
   tools: { files: "保存と書き出し", midi: "MIDIを書き出す", garageBand: "GarageBand用のMIDIを書き出す", wav: "WAVを書き出す", opus: "Opusを書き出す(小さいファイル)" },
   log: { about: "動きがおかしいときに役立つ記録です。外へは送りません。", clear: "消す", copy: "コピー" },

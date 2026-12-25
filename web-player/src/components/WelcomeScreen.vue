@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { studio } from "../core/page.ts";
 import { titleOf } from "../core/library.ts";
+import { CLIENT } from "../core/sync/client.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import AppIcon from "./AppIcon.vue";
@@ -26,6 +27,7 @@ async function fresh() { await actions.newSong(); desk.welcome = false; }
       <div class="starts">
         <button id="newSong" ref="first" type="button" class="go" @click="fresh"><AppIcon name="add" /><span><b>{{ t("song.new") }}</b><small>{{ t("welcome.newText") }}</small></span></button>
         <button type="button" @click="actions.pickFile()"><AppIcon name="import" /><span><b>{{ t("welcome.file") }}</b><small>{{ t("welcome.fileText") }}</small></span></button>
+        <button v-if="CLIENT" id="welcomeSync" type="button" :data-sync="files.sync.mode" @click="desk.settings = 'sync'"><AppIcon name="cloud" /><span aria-live="polite"><b>{{ files.sync.mode === "off" ? t("sync.connect") : `${t("sync.drive")}: ${t(`syncMode.${files.sync.mode}`)}` }}</b><small>{{ t("welcome.syncText") }}</small></span></button>
       </div>
       <template v-if="songs.length">
         <h2>{{ t("welcome.recent") }}</h2>

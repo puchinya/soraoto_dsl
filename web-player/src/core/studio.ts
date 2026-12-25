@@ -222,6 +222,17 @@ export class Studio {
     await this.flush();
     const open = [this.#song?.row.id, this.#module?.row.id], from = row.name;
     const now = this.library.shelf.modules.find((m) => m.id === row.id) ?? row, to = await this.library.renameModule(now, name, (id) => open.includes(id));
+    this.#renameOpen(from, to);
+  }
+  /** Another device gave a module another name. */
+  async moduleRenamed(from: string, to: string) {
+    await this.flush();
+    const open = [this.#song?.row.id, this.#module?.row.id];
+    await this.library.renameImports(from, to, (id) => open.includes(id));
+    this.#renameOpen(from, to);
+    await this.flush();
+  }
+  #renameOpen(from: string, to: string) {
     if (this.#module) { this.#module.row = this.library.shelf.modules.find((m) => m.id === this.#module!.row.id) ?? this.#module.row; this.#set({ module: this.#module.row }); }
     for (const document of [this.#module?.document, this.#song?.document]) { const changes = document && renameImport(parse(document.text).file, from, to); if (changes?.length) document!.change(changes); }
     this.session.moduleChanged();

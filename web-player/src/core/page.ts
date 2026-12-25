@@ -9,6 +9,10 @@ import * as player from "./player.ts";
 import { Session } from "./session.ts";
 import { type Compiler, songCompiler } from "./song.ts";
 import { Studio } from "./studio.ts";
+import { CLIENT, KEYS } from "./sync/client.ts";
+import { Drive } from "./sync/drive.ts";
+import { Key } from "./sync/key.ts";
+import { Sync } from "./sync/sync.ts";
 import { encodeWav } from "./wav.ts";
 
 let built: Promise<Catalog> | undefined, compiler: Promise<Compiler> | undefined;
@@ -61,6 +65,28 @@ export const studio: Studio = new Studio(session, library, {
   },
 });
 
+const key = new Key(new BroadcastChannel(KEYS) as unknown as Channel);
+export const sync = new Sync(library, new Drive(() => key.token), {
+  flush: () => studio.flush(),
+  renamed: (from, to) => studio.moduleRenamed(from, to),
+  both: (title) => session.say("error", "status.bothKept", { title }),
+  alone: async (work) => { let mine = false; await navigator.locks.request("soraoto-sync", { ifAvailable: true }, async (lock) => { if (lock) { mine = true; await work(); } }); return mine; },
+  online: () => navigator.onLine,
+  log: (event, values) => session.log.add(event, values),
+});
+key.changed = (what) => {
+  if (what === "came" && !sync.on) void library.setDevice({ sync: true }).then(() => { sync.key = true; });
+  else if (what === "left") void library.setDevice({ sync: false }).then(() => { sync.key = false; });
+  else sync.key = !!key.token;
+};
+// Google may end a key early.
+sync.listen((s) => { if (s.trouble === "key" && key.token) key.end(); });
+/** Only a click may call this, or the browser opens no window. */
+export const connect = () => { if (CLIENT && !window.open("signin.html", "soraoto-signin", "popup,width=520,height=640")) session.say("error", "sync.popup"); };
+export async function disconnect() { key.leave(); await library.setDevice({ sync: false }); sync.key = false; }
+export const startSync = () => { if (library.shelf.device.sync) key.ask(); void sync.look(); };
+for (const event of ["online", "offline"]) window.addEventListener(event, () => { void sync.look(); void sync.run(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void sync.run(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void studio.flush(); });
 window.addEventListener("pagehide", () => { void studio.flush(); session.close(); });
 // The page may come back from the cache of the browser. Then the next Play makes another output.

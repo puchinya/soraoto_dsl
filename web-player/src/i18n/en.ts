@@ -2,7 +2,7 @@ import type { Messages } from "./ja.ts";
 
 export const en: Messages = {
   doing: { preparing: "Preparing the export…", midi: "Preparing MIDI…", garageBand: "Preparing GarageBand MIDI…", rendering: "Rendering {detail} · {percent}%" },
-  status: {
+  status: { bothKept: "Two devices changed the same file. The other text is kept as “{title}”",
     ready: "Ready", songsFailed: "The list of samples did not load: {message}", loadFailed: "The song did not load: {message}", compileFailed: "Compiling failed: {message}", mistakes: "{errors} error(s), {warnings} warning(s)",
     preparing: "Preparing audio…", blocked: "Audio start was blocked: {message}", playFailed: "Playback failed: {message}", playing: "Playing · {title}", pluginFailed: "{plugin} failed", engineStopped: "{plugin} stopped the engine",
     finished: "Playback finished", paused: "Stopped", seekFailed: "Seek failed: {message}", nothing: "There is nothing to play yet. Put notes into a clip",
@@ -33,7 +33,7 @@ export const en: Messages = {
   },
   explorer: { choose: "Choose a song from the list or on the welcome screen", title: "Songs and modules", show: "Show the list", hide: "Hide the list", find: "Find by name", songs: "Projects", samples: "Samples", sort: "Sort", byTime: "By last change", byName: "By name", noSongs: "Nothing yet. A sample song comes here once you change it", nothing: "Nothing found", bin: "Trash ({n})", unsafe: "This browser cannot keep songs. Save them to a file before you close the page" },
   modules: { title: "Shared modules", add: "New shared module", hint: "Variables and macros that several songs use", use: "Use in this song", unuse: "Remove from this song", users: "Used by {n} song(s)", unused: "Not used", editing: "Changes here reach every song that uses it", share: "Move to a shared module", openToEdit: "Open the module to edit" },
-  welcome: { title: "Choose a song to begin", open: "Open the welcome screen", newText: "Begin with eight empty bars", file: "Open a file", fileText: "Choose a .soraoto file", recent: "Projects", all: "Show all {n} songs", samples: "Samples ({n})", kinds: "Genre", skip: "Open the last song next time" },
+  welcome: { syncText: "Bring in the songs of your other devices", title: "Choose a song to begin", open: "Open the welcome screen", newText: "Begin with eight empty bars", file: "Open a file", fileText: "Choose a .soraoto file", recent: "Projects", all: "Show all {n} songs", samples: "Samples ({n})", kinds: "Genre", skip: "Open the last song next time" },
   time: { now: "Just now", minutes: "{n} min ago", hours: "{n} h ago" },
   transport: { play: "Play", pause: "Pause", stop: "Stop and go back to where it began", first: "To the start", previous: "Previous section", next: "Next section", loop: "Repeat this section", metronome: "Metronome", countIn: "Count one bar before playing" },
   lcd: { place: "bar.beat", section: "Section", tempo: "Tempo", meter: "Meter", key: "Key", formula: "Written as a formula. Change it in the source" },
@@ -88,7 +88,14 @@ export const en: Messages = {
   },
   keys: { play: "Playing", notes: "Notes", edit: "Editing", screen: "Controls and screen", space: "Space", press: "Click", drag: "Drag", double: "Double-click" },
   keyDoes: { toggle: "Play and pause", stop: "Stop and go back", first: "To the start", sections: "Previous and next section", loop: "Repeat the section", click: "Metronome", range: "Change the range on the bar ruler", put: "Place or remove at the cursor", frame: "Choose with a frame", move: "Move", octave: "Move by an octave", copyDrag: "Copy and move", erase: "Delete", all: "Select all", twice: "Repeat in the next bar", undo: "Undo", redo: "Redo", copy: "Copy", cut: "Cut", paste: "Paste", clips: "Choose several clips", apply: "Apply a text edit", save: "Save to a file", explorer: "Show or hide the list", settings: "Settings", keys: "Show this list", fine: "Turn a knob finely", number: "Type a value for a knob" },
-  sync: { open: "Open storage and sync settings", device: "On this device", kept: "Saved automatically" },
+  sync: {
+    open: "Open storage and sync settings", device: "On this device", kept: "Saved automatically", drive: "Google Drive", about: "Songs and shared modules go to the folder “soraotoDSL” in My Drive. Sounds and settings go to a place that only this app uses. This app reads and writes only files that it made.", unready: "This page is not set up for Google Drive.",
+    connect: "Connect Google Drive", again: "Connect again", againNote: "The permission of Google ends after about an hour. Until you connect again, changes wait on this device", now: "Sync now", leave: "Disconnect", last: "Last sync: {when}", pending: "Not sent: {n}", popup: "The window to sign in cannot open. Allow pop-ups for this page",
+    songs: "Songs and shared modules", songsNote: "When two devices change the same song, both are kept", sounds: "Your sounds", newer: "When two devices change one, the newer one is used", settings: "Settings", settingsNote: "Language, sizes of the areas and audio settings stay on each device. When two devices change them, the newer ones are used",
+  },
+  syncMode: { off: "Not connected", again: "Connect again", syncing: "Syncing", offline: "Offline", failed: "Cannot sync", waiting: "Waiting to send", synced: "Synced" },
+  trouble: { key: "Connect again", offline: "No connection", busy: "Google Drive is busy. This page tries again by itself", full: "Google Drive has no space left", denied: "Google Drive did not allow it. Connect again and choose all permissions", other: "Some files cannot be synced. See the log in the settings" },
+  signin: { title: "Connect Google Drive", about: "Choose your account and allow access on the page of Google. soraoto never gets your password.", go: "Continue with Google", done: "Connected. You can close this window.", failed: "Not connected. Try again.", scopes: "A permission is missing. Try again and choose all of them.", popup: "The window of Google cannot open. Allow pop-ups.", noScript: "Google cannot be reached. Check the connection and open this again." },
   saved: { kept: "Saved", waiting: "Saving soon", sample: "Sample (saved once you change it)", failed: "Not saved", unsafe: "Cannot save. Save to a file" },
   tools: { files: "Save and export", midi: "Export MIDI", garageBand: "Export MIDI for GarageBand", wav: "Export WAV", opus: "Export Opus (small file)" },
   log: { about: "Helps to find out what went wrong. Nothing of it leaves this page.", clear: "Clear", copy: "Copy" },

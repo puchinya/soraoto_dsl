@@ -66,6 +66,7 @@ main.code{grid-template-columns:min(var(--code),100% - 320px) minmax(0,1fr)} mai
 .item>button:first-child{background:transparent!important;display:flex;gap:10px;align-items:center;text-align:left;padding:6px 8px} .item.one>button:first-child{padding:5px 8px 5px 14px} .item span{flex:1;overflow:hidden} .item b,.item small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .item b{font-weight:600} .item.one b{font-weight:400} .item small,.item .icon{color:var(--dim)} .item .icon{width:18px;height:18px}
 .explorer .none{padding:4px 8px;color:var(--dim);font-size:13px} .bin{margin-top:12px;border-top:1px solid var(--p2);padding-top:6px} .bin summary{color:var(--dim);font-size:13px;padding:6px 8px;cursor:pointer}
 .explorer .end{display:flex;align-items:center;gap:4px;padding:6px 8px;border-top:1px solid var(--p2)}
+.so>span.da{display:flex;flex-wrap:nowrap;margin:0} .item .state{flex:none;color:var(--dim)} .item .state svg{width:14px;height:14px;display:block} [data-sync=failed] svg,[data-sync=again] svg{color:var(--warn,#ffb35c)} .settings h3{font-size:15px;margin:18px 0 2px}
 .sync{flex:1;display:flex;gap:10px;align-items:center;text-align:left;background:transparent;padding:6px 8px;font-weight:500} .sync span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .sync small{display:block;color:var(--dim);font-weight:400;overflow:hidden;text-overflow:ellipsis}
 
 /* The source */

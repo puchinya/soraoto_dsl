@@ -22,6 +22,7 @@ function choose(id: string) { if (isOpen(id)) { desk.front = "song"; desk.narrow
 /** A narrow screen shows the list over everything else. */
 const leave = () => { if (matchMedia("(max-width:900px)").matches) void desk.device({ explorer: false }); };
 const sort = (at: HTMLElement) => desk.openMenu(at, [{ label: t("explorer.byTime"), icon: byName.value ? undefined : "check", run: () => { byName.value = false; } }, { label: t("explorer.byName"), icon: byName.value ? "check" : undefined, run: () => { byName.value = true; } }]);
+const synced = computed(() => files.sync.mode !== "off" && files.device.syncSongs);
 const shareText = () => t("modules.hint");
 </script>
 
@@ -35,13 +36,13 @@ const shareText = () => t("modules.hint");
       <p v-if="!files.shelf.safe" class="note" role="alert">{{ t("explorer.unsafe") }}</p>
       <h3><span>{{ t("explorer.songs") }}</span><IconButton small icon="more" :label="t('explorer.sort')" @click="sort($event.currentTarget as HTMLElement)" /></h3>
       <div v-for="s in songs" :key="s.row.id" class="item" :class="{ on: isOpen(s.row.id) }" :data-song="s.row.id" @contextmenu.prevent="actions.songMenu(s.row, $event)">
-        <button type="button" :aria-current="isOpen(s.row.id)" :title="s.title" @click="choose(s.row.id)"><AppIcon name="song" /><span><b>{{ s.title }}</b><small>{{ ago(s.row.changed) }}</small></span></button>
+        <button type="button" :aria-current="isOpen(s.row.id)" :title="s.title" @click="choose(s.row.id)"><AppIcon name="song" /><span><b>{{ s.title }}</b><small>{{ ago(s.row.changed) }}</small></span><SyncState v-if="synced" :of="`song:${s.row.id}`" /></button>
         <IconButton small icon="more" :label="t('menu.of', { name: s.title })" @click="actions.songMenu(s.row, $event.currentTarget as HTMLElement)" />
       </div>
       <p v-if="!songs.length" class="none">{{ t(find ? "explorer.nothing" : "explorer.noSongs") }}</p>
       <h3 :title="shareText()"><span>{{ t("modules.title") }}</span><IconButton id="newModule" small icon="add" :label="t('modules.add')" @click="actions.newModule()" /></h3>
       <div v-for="m in modules" :key="m.row.id" class="item" :class="{ on: files.open.module?.id === m.row.id }" :data-module="m.row.name" @contextmenu.prevent="actions.moduleMenu(m.row, $event)">
-        <button type="button" :title="m.row.name" @click="actions.openModule(m.row.id); leave()"><AppIcon name="module" /><span><b>{{ m.row.name.replace(/\.soraoto$/, "") }}</b><small>{{ m.users ? t("modules.users", { n: m.users }) : t("modules.unused") }}</small></span></button>
+        <button type="button" :title="m.row.name" @click="actions.openModule(m.row.id); leave()"><AppIcon name="module" /><span><b>{{ m.row.name.replace(/\.soraoto$/, "") }}</b><small>{{ m.users ? t("modules.users", { n: m.users }) : t("modules.unused") }}</small></span><SyncState v-if="synced" :of="`module:${m.row.id}`" /></button>
         <IconButton small icon="more" :label="t('menu.of', { name: m.row.name })" @click="actions.moduleMenu(m.row, $event.currentTarget as HTMLElement)" />
       </div>
       <p v-if="!modules.length" class="none">{{ t(find ? "explorer.nothing" : "modules.hint") }}</p>

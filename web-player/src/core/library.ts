@@ -118,8 +118,11 @@ export class Library {
   async renameModule(row: ModuleRow, name: string, open: (id: string) => boolean = () => false) {
     const from = row.name, to = this.freeModule(name, row.id);
     await this.#mark("modules", row, { name: to });
-    for (const table of ["songs", "modules"] as const) for (const r of this.#shelf[table]) { if (open(r.id)) continue; const changes = renameImport(parse(r.text).file, from, to); if (changes.length) await this.write(table, r, patch(r.text, changes)); }
+    await this.renameImports(from, to, open);
     return to;
+  }
+  async renameImports(from: string, to: string, open: (id: string) => boolean = () => false) {
+    for (const table of ["songs", "modules"] as const) for (const r of this.#shelf[table]) { if (open(r.id)) continue; const changes = renameImport(parse(r.text).file, from, to); if (changes.length) await this.write(table, r, patch(r.text, changes)); }
   }
 
   // Sounds and settings
@@ -140,7 +143,9 @@ export class Library {
   dropVersion(id: string) { return this.#db.delete("versions", id); }
 
   // What another device wrote
-  async take(table: "songs" | "modules" | "sounds", row: Row) { await this.#db.put(table, row); this.#place(table, row.id, row, true); this.#tell(table, row.id); }
-  async forget(table: "songs" | "modules" | "sounds", id: string) { await this.#db.delete(table, id); this.#place(table, id, undefined, true); this.#tell(table, id); }
+  async take(table: "sounds", row: Row) { await this.#db.put(table, row); this.#place(table, row.id, row, true); this.#tell(table, row.id); }
+  /** False when the row is not the one that `rev` tells any more. */
+  async swap(table: "songs" | "modules", row: Kept, rev: number | undefined) { if (!await this.#db.swap(table, row, rev)) { await this.#reload(table, row.id); return false; } this.#place(table, row.id, row, true); this.#tell(table, row.id); return true; }
+  async forget(table: "sounds", id: string) { await this.#db.delete(table, id); this.#place(table, id, undefined, true); this.#tell(table, id); }
   async takeSettings(row: { values: Settings; changed: number }) { await this.#db.put("settings", { id: "shared", ...row } as SettingsRow<Settings>); this.#set({ settings: { ...FIRST, ...row.values } }, "settings", undefined, true); this.#tell("settings", "shared"); }
 }
