@@ -1,7 +1,7 @@
 const fs=require('fs'),path=require('path');global.window=global;
 const R=path.resolve(__dirname,'../..');
 const {PluginHarness}=require('./helpers/plugin-harness.cjs');
-eval(fs.readFileSync(path.join(R,'web-player/src/js/compiler.js'),'utf8'));
+global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 eval(fs.readFileSync(path.join(R,'web-player/src/js/instrument-library.js'),'utf8'));
 function check(x,m){if(!x)throw new Error(m);}
 const SR=16000,BLOCK=128,BEATS_PER_SECTION=4;

@@ -1,6 +1,5 @@
-const fs=require('fs');const path=require('path');global.window=global;
-const R=path.resolve(__dirname,'..');
-eval(fs.readFileSync(path.join(R,'src/js/compiler.js'),'utf8'));
+// The language features of the compiler, and what it rejects.
+import * as SoraotoCompiler from "./index.mjs";
 function check(x,m){if(!x)throw new Error(m);}
 const src=`
 import plugin SuperSynth from "../wasm/plugins/dsp/super-synth/plugin.wasm"

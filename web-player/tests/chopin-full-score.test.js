@@ -2,7 +2,7 @@ const fs=require("fs");
 const path=require("path");
 global.window=global;
 const R=path.resolve(__dirname,"..");
-eval(fs.readFileSync(path.join(R,"src/js/compiler.js"),"utf8"));
+global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 function check(x,m){if(!x)throw new Error(m);}
 const expected={
   "chopin-prelude-op28-no4":{beats:101,minEvents:240,label:"25-measure complete score"},

@@ -124,7 +124,7 @@ runScript('src/js/plugin-registry.js');
 runScript('src/js/instrument-library.js');
 runScript('src/js/plugin-host.js');
 runScript('src/js/audio-graph.js');
-runScript('src/js/compiler.js');
+global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 
 // Export exact scheduler functions from app.js source text, without rewriting bodies.
 const appSource=fs.readFileSync(path.join(ROOT,'src/js/app.js'),'utf8');

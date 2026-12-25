@@ -1,7 +1,7 @@
 const fs=require('fs'),path=require('path');global.window=global;
 const R=path.resolve(__dirname,'../../../../../');
 const {PluginHarness}=require('../../../../test/helpers/plugin-harness.cjs');
-eval(fs.readFileSync(path.join(R,'web-player/src/js/compiler.js'),'utf8'));
+global.SoraotoCompiler=require("../../../../../engine/compiler/index.mjs");
 function check(x,m){if(!x)throw new Error(m);}
 const songsDir=path.join(R,'web-player', 'public/songs');
 let duplicateScalar=0,explicitTracks=0;
@@ -24,7 +24,7 @@ check(explicitTracks>0,`no explicit SuperSynth tracks found`);
 
 const html=fs.readFileSync(path.join(R,'web-player','index.html'),'utf8');
 const m=html.match(/SORAOTO_BUILD_ID="([^"]+)"/);check(m&&m[1].length>0,'build id missing');
-for(const f of ['compiler.js','plugin-host.js','audio-graph.js','instrument-library.js','app.js'])check(html.includes(`${f}?v=${m[1]}`),`${f}: build-id cache bust missing`);
+for(const f of ['language.js','plugin-host.js','audio-graph.js','instrument-library.js','app.js'])check(html.includes(`${f}?v=${m[1]}`),`${f}: build-id cache bust missing`);
 
 const h=new PluginHarness(R,'plugins/dsp/super-synth/plugin.wasm',{sampleRate:48000,maxFrames:128});
 const master=h.descriptor.parameters.find(p=>p.path==='master_gain');

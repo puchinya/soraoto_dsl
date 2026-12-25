@@ -4,7 +4,7 @@ const path=require("path");
 
 global.window=globalThis;
 const WEB=path.resolve(__dirname,"..");
-eval(fs.readFileSync(path.join(WEB,"src/js/compiler.js"),"utf8"));
+global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 
 const source=`
 import plugin SuperSynth from "../wasm/plugins/dsp/super-synth/plugin.wasm"

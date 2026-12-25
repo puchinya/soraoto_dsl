@@ -26,7 +26,7 @@ check(same(play(auto([3,1],[4,0]),false).offs,[10.5]),"the pedal is up before it
 // The descriptor really offers the pedal, and a song reaches it.
 const d=JSON.parse(fs.readFileSync(path.join(R,"../wasm/plugins/dsp/super-synth/descriptor.json"),"utf8")),p=d.parameters.find(x=>x.path==="sustain_pedal");
 check(p&&p.interpolation==="step","sustain_pedal must be a step parameter");
-global.window=global;eval(fs.readFileSync(path.join(R,"src/js/compiler.js"),"utf8"));
+global.window=global;global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 const ir=SoraotoCompiler.compile("project { version: 1 tempo: 60bpm meter: 4/4 structure { A { bars: 1 } B { bars: 1 } } track P { instrument: piano notes { @1: c4 @1: c4 } } automation P.sustain { \n A: 1\n B: 0\n } }");
 check(same(ctx.sustainPedalChanges(ir.tracks[0]),[{time:0,down:true},{time:4,down:false}]),"song sustain does not become pedal changes");
 console.log("PASS sustain pedal reaches the instrument");

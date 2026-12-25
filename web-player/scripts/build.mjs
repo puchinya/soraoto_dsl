@@ -30,6 +30,7 @@ await rm(distRoot, { recursive: true, force: true });
 await mkdir(path.join(distRoot, "assets"), { recursive: true });
 await cp(path.join(webRoot, "index.html"), path.join(distRoot, "index.html"));
 await cp(path.join(sourceRoot, "js"), path.join(distRoot, "assets", "js"), { recursive: true });
+await cp(path.join(repositoryRoot, "engine", "compiler"), path.join(distRoot, "assets", "engine", "compiler"), { recursive: true, filter: (file) => !file.endsWith(".test.mjs") });
 await cp(path.join(sourceRoot, "worklets"), path.join(distRoot, "assets", "worklets"), { recursive: true });
 await cp(publicRoot, distRoot, { recursive: true });
 

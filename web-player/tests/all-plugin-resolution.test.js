@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert');const R=path.resolve(__dirname,'..');
 const ctx={window:{},console};ctx.window=ctx;vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(R,'src/js/compiler.js'),'utf8'),ctx);
+ctx.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 vm.runInContext(fs.readFileSync(path.join(R,'src/js/plugin-registry.js'),'utf8'),ctx);
 const cat=JSON.parse(fs.readFileSync(path.join(R,'public/songs/index.json'),'utf8')).songs;
 let songs=0,effects=0,resolved=0,unresolved=[];

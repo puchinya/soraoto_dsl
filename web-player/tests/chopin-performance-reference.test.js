@@ -1,5 +1,5 @@
 const fs=require('fs'),path=require('path');global.window=global;
-const R=path.resolve(__dirname,'..');eval(fs.readFileSync(path.join(R,'src/js/compiler.js'),'utf8'));
+const R=path.resolve(__dirname,'..');global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 function check(x,m){if(!x)throw new Error(m)}
 function beatToSeconds(ir,beat){const target=Math.max(0,beat),map=ir.tempoMap||[{kind:'step',beat:0,bpm:ir.tempo||120}];let t=0,bpm=ir.tempo||120;const bounds=new Set([0,target]);for(const s of map){if(s.kind==='step'&&s.beat>0&&s.beat<target)bounds.add(s.beat);if(s.kind==='ramp'){if(s.startBeat>0&&s.startBeat<target)bounds.add(s.startBeat);if(s.endBeat>0&&s.endBeat<target)bounds.add(s.endBeat);}}const pts=[...bounds].sort((a,b)=>a-b);for(let i=1;i<pts.length;i++){const a=pts[i-1],z=pts[i],mid=(a+z)/2,ramp=map.find(s=>s.kind==='ramp'&&mid>=s.startBeat&&mid<=s.endBeat);if(ramp){const n=32,step=(z-a)/n;for(let j=0;j<n;j++){const x=a+(j+.5)*step,q=(x-ramp.startBeat)/(ramp.endBeat-ramp.startBeat||1),local=ramp.startBpm+(ramp.endBpm-ramp.startBpm)*q;t+=step*60/local;}}else{for(const s of map)if(s.kind==='step'&&s.beat<=a)bpm=s.bpm;t+=(z-a)*60/bpm;}}return t;}
 const cases={

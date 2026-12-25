@@ -14,6 +14,7 @@
 | `crates/soraoto-engine-core` | エンジン本体。グラフ、スケジューラ、ミックス、音符、オートメーション、トランスポート。環境に依存する処理は`Platform` traitの先に分ける |
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |
 | `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
+| `compiler/` | DSLコンパイラ(`index.mjs`)とMIDIへの変換(`midi.mjs`)。ブラウザの機能は使わず、エンジン本体からも参照しない |
 | `host/` | ブラウザとNode用のJS。モジュールの読み込み、プラグインの作成、Workerの起動 |
 | `../wasm/plugins/dsp/drum-machine/rust/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
 | `../wasm/plugins/dsp/super-synth/rust/` | 同梱音源。`build/engine/super-synth.wasm`になる。`super-synth-reference.wasm`はC版との比較専用 |
@@ -58,6 +59,18 @@ await song.dispose();
 - `memory`は`shared`か`isolated`。省略すると`isolated`になる。内蔵エフェクトは常に`shared`で、指定は要らない。
 - `render`は`at`(開始サンプル)、`loop`(`[始点, 終点]`)、`frames`(長さ)も受け取る。
 - ブラウザでは、ページを[設計の§10](../docs/design/engine/playback-engine-design.md)のヘッダー付きで配信する必要がある。
+
+## DSLコンパイラ
+
+```js
+import { compile } from "./compiler/index.mjs";
+import { buildType1 } from "./compiler/midi.mjs";
+
+const song = compile(source); // 誤りはsong.diagnosticsに入る
+const midi = buildType1(song); // Uint8Array
+```
+
+`notes.mjs`が音符、ドラム、ギター、曲線を、`harmony.mjs`がコードとそこからの生成を、`index.mjs`が残りの構文とグラフを受け持つ。`compile`の結果から、次の節の`plan`を作る処理はまだない。
 
 ## 内蔵エフェクト
 

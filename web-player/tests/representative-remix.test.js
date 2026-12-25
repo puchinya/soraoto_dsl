@@ -1,5 +1,5 @@
 const fs=require('fs'),path=require('path');global.window=global;
-const R=path.resolve(__dirname,'..');eval(fs.readFileSync(path.join(R,'src/js/compiler.js'),'utf8'));
+const R=path.resolve(__dirname,'..');global.SoraotoCompiler=require("../../engine/compiler/index.mjs");
 function check(x,m){if(!x)throw new Error(m);}
 const reps={
   'J-POP':['jpop-blue-hour-signal','jpop-zero-gravity-heart'],
