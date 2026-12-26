@@ -2,6 +2,9 @@
 // A computer of a CI service may be too slow for real time, so underruns are neither checked nor kept there.
 export const CI = !!process.env.CI;
 
+/** How often a block was missing, as the thread itself knows it. What one thread computed comes as messages, and then the song hears of it later. */
+export const missed = (sink: any, song: any): number => sink.misses ?? song?.status().underruns ?? 0;
+
 const registered: Record<string, any> = {};
 /** The parts of a browser that the output needs. */
 const browser = globalThis as any;
@@ -25,9 +28,9 @@ browser.AudioWorkletNode = class {
         const out = [new Float32Array(128), new Float32Array(128)];
         browser.currentFrame = pulled * 128;
         context.currentTime = (pulled + 1) * 128 / 48000;
-        const before = CI && this.song?.status().underruns;
+        const before = missed(sink, this.song);
         if (!sink.process([], [out], {})) { clearInterval(timer); return; }
-        if (!CI || this.song?.status().underruns === before) this.heard.push(...out[0]);
+        if (!CI || missed(sink, this.song) <= before) this.heard.push(...out[0]);
       }
     }, 3);
   }
