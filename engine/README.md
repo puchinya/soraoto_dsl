@@ -10,7 +10,7 @@
 | `crates/soraoto-dsp` | SIMDの数学関数、遅延線、雑音、無音の判定 |
 | `crates/soraoto-physical` | 楽器の物理モデル(撥弦、エレピ、擦弦、フルート、リード、ブラス、声)。SuperSynthが使う |
 | `crates/soraoto-grand-piano` | コンサートグランド。88鍵の弦、響板、ハンマー。SuperSynthが使う。物理データは`grand-piano.json`、録音との比較は`recordings/`、録音を測ったデータと道具は`salamander/` |
-| `crates/soraoto-acoustic-guitar` | アコースティックギター。6本の弦、胴、マイク、ストローク。SuperSynthが使う。取り込み元は[設計](../docs/design/plugins/dsp/super-synth/acoustic-guitar-design.md)に記録する |
+| `crates/soraoto-acoustic-guitar` | アコースティックギター。弦と胴の計算はcargoのgit指定で`guitar-phys-core`を使い、演奏を担当する。SuperSynthが使う。使うタグは[設計](../docs/design/plugins/dsp/super-synth/acoustic-guitar-design.md)に記録する |
 | `crates/effects/` | エンジンに内蔵する標準エフェクト。1個1crate |
 | `crates/soraoto-engine-core` | エンジン本体。グラフ、スケジューラ、ミックス、音符、オートメーション、トランスポート。環境に依存する処理は`Platform` traitの先に分ける |
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |

@@ -13,6 +13,14 @@
  "url": "https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html",
  "note": "Some numbers of the grand piano were fitted to an analysis of these recordings. The recordings are not included. This does not mean that their creators endorse this plugin.",
  "source": "licenses/CC-BY-3.0.txt"
+}, {
+ "name": "guitar-phys-core",
+ "version": "1.0.1",
+ "copyright": "Copyright (c) 2026 puchinya",
+ "license": "MIT",
+ "url": "https://github.com/puchinya/soraoto_dsp_guitar_phys",
+ "note": "The strings, the body and the strokes of the acoustic guitar.",
+ "source": "../../../../LICENSE"
 }],
 "description": "A synthesizer with ten ways to make a sound: a wavetable engine, models of plucked, struck, bowed, blown and sung sounds, a grand piano and an acoustic guitar. Start from a preset and change a few parameters.",
 "kinds": ["instrument"],

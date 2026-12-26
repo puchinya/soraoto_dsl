@@ -1,66 +1,24 @@
 //! An acoustic guitar as a physical model: six strings that answer each other through the bridge, a wooden body, two
 //! microphones and a small room. It takes notes, decides the string and the fret, and plays chords as strokes.
 //!
-//! The model comes from <https://github.com/puchinya/soraoto_dsp_guitar_phys/tree/1.0.0>
-//! (commit a163055070ecba745bd2aa260550487c139ce9e4, `crates/guitar-phys-core`), MIT, Copyright (c) 2026 puchinya.
+//! The strings, the body and the timing of a stroke are `guitar-phys-core`. This crate plays them.
 #![cfg_attr(not(test), no_std)]
 #![allow(clippy::excessive_precision, clippy::too_many_arguments, clippy::needless_range_loop)]
 
-mod allocator;
-mod bodies;
-mod body_convolver;
-mod generated_profiles;
-mod math;
-mod profile;
-mod string_wg;
-mod strum;
-
-use allocator::StringAllocator;
-use bodies::Body;
-use body_convolver::BodyConvolver;
-use generated_profiles::FACTORY_PROFILES;
-use math::{abs_f32, clamp, exp_f32, sanitize, tanh_f32, Rng};
+use guitar_phys_core::allocator::StringAllocator;
+use guitar_phys_core::body_convolver::BodyConvolver;
+use guitar_phys_core::generated_body_irs::body_ir_by_profile_and_wood;
+use guitar_phys_core::generated_profiles::FACTORY_PROFILES;
+use guitar_phys_core::math::{self, abs_f32, clamp, exp_f32, sanitize, tanh_f32, Rng};
+use guitar_phys_core::profile::{BodyWood, GuitarProfile, StringMaterial, STRING_COUNT};
+use guitar_phys_core::string_wg::{Articulation, GlobalStringParams, PhysicalString, PickDirection, PluckParams};
+use guitar_phys_core::strum::{chord_change_lift_sec, plan_strum, StrumParams, StrumStroke};
+use guitar_phys_core::TuningPreset;
+use soraoto_dsp::Zeroed;
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 use core::arch::wasm32::{f32x4, f32x4_extract_lane, f32x4_mul, f32x4_splat};
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 use math::{simd::sin_f32x4, TWO_PI};
-use profile::{BodyWood, GuitarProfile, StringMaterial, STRING_COUNT};
-use soraoto_dsp::Zeroed;
-use string_wg::{Articulation, GlobalStringParams, PhysicalString, PickDirection, PluckParams};
-use strum::{chord_change_lift_sec, plan_strum, StrumParams, StrumStroke};
-
-/// Standard open-string MIDI pitches ordered from String 1 (high) to String 6 (low).
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum TuningPreset {
-    Standard = 0, // E4 B3 G3 D3 A2 E2
-    DropD = 1,    // E4 B3 G3 D3 A2 D2
-    Dadgad = 2,   // D4 A3 G3 D3 A2 D2
-    OpenG = 3,    // D4 B3 G3 D3 G2 D2
-    OpenD = 4,    // D4 A3 F#3 D3 A2 D2
-}
-
-impl TuningPreset {
-    pub fn from_index(idx: i32) -> Self {
-        match idx {
-            1 => Self::DropD,
-            2 => Self::Dadgad,
-            3 => Self::OpenG,
-            4 => Self::OpenD,
-            _ => Self::Standard,
-        }
-    }
-
-    pub fn open_midi(self) -> [f32; STRING_COUNT] {
-        match self {
-            Self::Standard => [64.0, 59.0, 55.0, 50.0, 45.0, 40.0],
-            Self::DropD => [64.0, 59.0, 55.0, 50.0, 45.0, 38.0],
-            Self::Dadgad => [62.0, 57.0, 55.0, 50.0, 45.0, 38.0],
-            Self::OpenG => [62.0, 59.0, 55.0, 50.0, 43.0, 38.0],
-            Self::OpenD => [62.0, 57.0, 54.0, 50.0, 45.0, 38.0],
-        }
-    }
-}
 
 /// How many numbers `set` takes, in the order of `Param`.
 pub const PARAMS: usize = 37;
@@ -261,17 +219,17 @@ impl AcousticGuitar {
         self.peak_att = 1.0 - exp_f32(-1.0 / (0.000085 * sr).max(1.0));
         self.peak_rel = 1.0 - exp_f32(-1.0 / (0.180 * sr).max(1.0));
         self.body.init();
-        for (i, s) in self.strings.iter_mut().enumerate() {
-            s.init(i);
-            s.prepare(sr);
-        }
         self.bpm = 120.0;
         self.reset();
     }
 
     /// Stops every string and starts the random numbers again. Keeps the settings.
     pub fn reset(&mut self) {
-        self.strings.iter_mut().for_each(PhysicalString::reset);
+        // Their own `reset` keeps the last pitch and the last pluck.
+        for (i, s) in self.strings.iter_mut().enumerate() {
+            s.init(i);
+            s.prepare(self.sample_rate);
+        }
         self.allocator.reset();
         self.rng = Rng::new(SEED);
         (self.level, self.level_target) = ([1.0; STRING_COUNT], [1.0; STRING_COUNT]);
@@ -680,7 +638,7 @@ impl AcousticGuitar {
     }
 
     fn reconfigure_body(&mut self) {
-        let ir = Body::new(self.profile().id, self.params.body_wood);
+        let ir = body_ir_by_profile_and_wood(self.profile().id, self.params.body_wood);
         self.body.set_body_wood(self.params.body_wood);
         self.body.set_base_modes(
             self.profile().body.mode_freq_hz[0],
@@ -690,7 +648,7 @@ impl AcousticGuitar {
         self.body.configure(
             self.sample_rate,
             self.profile().id,
-            &ir,
+            ir,
             &self.profile().bridge,
             self.params.body_size,
             self.params.body_mix,

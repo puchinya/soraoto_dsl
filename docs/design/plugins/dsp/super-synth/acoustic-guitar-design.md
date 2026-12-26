@@ -7,32 +7,33 @@
 | 項目 | 値 |
 |---|---|
 | リポジトリ | https://github.com/puchinya/soraoto_dsp_guitar_phys |
-| 取り込んだタグ | https://github.com/puchinya/soraoto_dsp_guitar_phys/tree/1.0.0 |
-| commit | `a163055070ecba745bd2aa260550487c139ce9e4` |
-| 写した場所 | `crates/guitar-phys-core`から`engine/crates/soraoto-acoustic-guitar`へ |
-| 著作者とライセンス | puchinya、MIT。このリポジトリと同じなので、descriptorの`third_party`には書かない |
+| 使うタグ | https://github.com/puchinya/soraoto_dsp_guitar_phys/tree/1.0.1 |
+| commit | `7a598c2ca4e36479a4e73820bfd2bdc2045118a3` |
+| 使うcrate | `guitar-phys-core`。`engine/crates/soraoto-acoustic-guitar/Cargo.toml`でcargoのgit指定にする |
+| 著作者とライセンス | puchinya、MIT。別のリポジトリのcrateなので、descriptorの`third_party`に書く |
+
+弦、胴、ストロークの計算はこのリポジトリに写さない。直すときは取り込み元を直して新しいタグを打ち、`Cargo.toml`のタグ、descriptorの`third_party`の版、この表を変える。`engine/Cargo.lock`がcommitまで固定する。初めてのビルドではGitHubから取得する。
 
 胴の響きのデータは計算で作ったもので、録音を含まない。
 
-写した後に変えたのは次のとおり。
+取り込み元の`GuitarEngine`は使わず、次の点が違う`AcousticGuitar`を`soraoto-acoustic-guitar`に置く。
 
-- 胴のデータを`bodies.i16`の1ファイルにした。
-- ストロークの計画を、試聴用の道具からでなく、音源の中で呼ぶ。
+- ストロークの計画を音源の中で呼び、和音の音符から弦の割り当てと時刻を決める。
+- 音符ごとの表情を弦に渡す。
 - 胴の響きが−100 dBを下回ったら出力を0にして休む。後ろのコーラスも休めるようにするためである。
-- 使わない部分と、実在の製品名を含む説明を除いた。
 
 ## 2. 分担
 
 | 場所 | 担当 |
 |---|---|
-| `string_wg.rs` | 弦1本の導波管、奏法、フレットの鳴りときしみ |
-| `body_convolver.rs`、`bodies.rs` | 胴、マイク2本、部屋 |
-| `allocator.rs` | 弦とフレットの割り当て。和音は、弦が重ならず、押さえる幅が最も小さい組にする |
-| `strum.rs` | ストロークの弦ごとの時刻、強さ、弾く位置 |
-| `lib.rs` | 音符の受け取り、待ち行列、弦どうしの共鳴、表情 |
+| `guitar-phys-core`の`string_wg` | 弦1本の導波管、奏法、フレットの鳴りときしみ |
+| `guitar-phys-core`の`body_convolver`、`generated_body_irs` | 胴、マイク2本、部屋 |
+| `guitar-phys-core`の`allocator` | 単音の弦とフレットの割り当て |
+| `guitar-phys-core`の`strum` | ストロークの弦ごとの時刻、強さ、弾く位置 |
+| `soraoto-acoustic-guitar` | 音符の受け取り、待ち行列、弦どうしの共鳴、表情。和音の割り当ては、弦が重ならず、押さえる幅が最も小さい組にする |
 | SuperSynthの`src/lib.rs` | パラメータと奏法の番号を渡し、コーラスの手前で出力を足す |
 
-状態は約0.5 MBある。スタックに置くとあふれるため、0で埋めたメモリに直接作る。モデルが選ばれたときに用意し、演奏中にメモリを確保しない。計算はエンジンのサンプルレートで行う。
+状態は約0.5 MBある。スタックに置くとあふれるため、0で埋めたメモリに`PhysicalString::init`と`BodyConvolver::init`で直接作る。モデルが選ばれたときに用意し、演奏中にメモリを確保しない。計算はエンジンのサンプルレートで行う。
 
 ## 3. 音符から弦まで
 

@@ -216,8 +216,8 @@ test("what a plugin is and its licenses can be read without the network", async 
   await menu.click(); await page.getByRole("menuitem", { name: "About" }).click(); await expect(parts).toHaveCount(2); await expect(parts.first()).toContainText("Example Sketch (MIT)"); await expect(parts.nth(1)).toContainText("Rust standard library (MIT)");
   await parts.first().locator("summary").click(); await expect(parts.first().locator("pre")).toContainText("<img src=x onerror="); await expect(about.locator("img")).toHaveCount(0); expect(await page.title()).not.toBe("broken"); await button(about, "Close").click();
   // A long text comes from the archive.
-  await page.locator('[data-plugin-id="net.puchinya.soraotodsl.super-synth"] > button').first().click(); await expect(parts).toHaveCount(3); await parts.nth(1).locator("summary").focus(); await page.keyboard.press("Enter");
-  await expect(parts.nth(1)).toContainText("Alexander Holm"); await expect(parts.nth(1).locator("pre")).toContainText("Attribution 3.0 Unported");
+  await page.locator('[data-plugin-id="net.puchinya.soraotodsl.super-synth"] > button').first().click(); await expect(parts).toHaveCount(4); await parts.nth(1).locator("summary").focus(); await page.keyboard.press("Enter");
+  await expect(parts.nth(1)).toContainText("Alexander Holm"); await expect(parts.nth(1).locator("pre")).toContainText("Attribution 3.0 Unported"); await expect(parts.nth(2)).toContainText("guitar-phys-core 1.0.1 (MIT)");
   await page.setViewportSize({ width: 390, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); await button(about, "Close").click();
 });
 

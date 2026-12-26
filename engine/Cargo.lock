@@ -15,6 +15,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
+name = "guitar-phys-core"
+version = "1.0.1"
+source = "git+https://github.com/puchinya/soraoto_dsp_guitar_phys?tag=1.0.1#7a598c2ca4e36479a4e73820bfd2bdc2045118a3"
+
+[[package]]
 name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -116,6 +121,7 @@ dependencies = [
 name = "soraoto-acoustic-guitar"
 version = "0.1.0"
 dependencies = [
+ "guitar-phys-core",
  "soraoto-dsp",
 ]
 

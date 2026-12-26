@@ -3,8 +3,8 @@ name = "soraoto-acoustic-guitar"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-# Taken over from https://github.com/puchinya/soraoto_dsp_guitar_phys/tree/1.0.0
-# (commit a163055070ecba745bd2aa260550487c139ce9e4, `crates/guitar-phys-core`), MIT, Copyright (c) 2026 puchinya.
 
 [dependencies]
+# The strings, the body and the stroke of the guitar, MIT, Copyright (c) 2026 puchinya.
+guitar-phys-core = { git = "https://github.com/puchinya/soraoto_dsp_guitar_phys", tag = "1.0.1" }
 soraoto-dsp = { path = "../soraoto-dsp" }
