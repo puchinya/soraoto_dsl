@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Page, expect, test } from "@playwright/test";
 import { createServer } from "vite";
+import { complains } from "./complaints.ts";
 import { openOffline } from "./offline.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -45,7 +46,7 @@ test("the welcome screen, a sample that becomes a song, and the next visit", asy
   const problems: string[] = [], asked = new Set<string>();
   // WebKit reports each file that the old page was still reading when it goes. In the page that stays it is a mistake.
   let leaving = false;
-  page.on("pageerror", (e) => { if (!leaving || !e.message.endsWith("due to access control checks.")) problems.push(e.message); }); page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") problems.push(m.text()); }); page.on("request", (r) => asked.add(new URL(r.url()).origin));
+  page.on("pageerror", (e) => { if (!leaving || !e.message.endsWith("due to access control checks.")) problems.push(e.message); }); page.on("console", (m) => { if (complains(m)) problems.push(m.text()); }); page.on("request", (r) => asked.add(new URL(r.url()).origin));
   await opened(page);
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   await expect(page.locator("#tempo")).toHaveValue("124");

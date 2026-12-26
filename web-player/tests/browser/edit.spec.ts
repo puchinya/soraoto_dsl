@@ -1,6 +1,7 @@
 // Changes songs on the screen as a user does, and checks what stands in their text.
 import { readFileSync } from "node:fs";
 import { type Locator, type Page, expect, test } from "@playwright/test";
+import { complains } from "./complaints.ts";
 
 const button = (page: Page | Locator, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
 const sound = (page: Page) => expect(page.locator("#problemsBtn")).not.toHaveText(/Errors/);
@@ -19,7 +20,7 @@ const field = async (page: Page | Locator, label: string, value: string) => { co
 test.beforeEach(async ({ page }) => {
   const problems: string[] = [];
   // Firefox gives this advice about speed to any page that draws while it scrolls. It is no mistake.
-  page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !m.text().includes("scroll-linked positioning effect")) problems.push(m.text()); });
+  page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (complains(m)) problems.push(m.text()); });
   (page as unknown as { problems: string[] }).problems = problems;
   await page.goto("./");
   await page.locator("#newSong").click();
