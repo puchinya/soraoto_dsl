@@ -8,7 +8,7 @@
 - 音の改善は[Issue #13](https://github.com/puchinya/soraoto_dsl/issues/13)で続ける。所有者による音の最終判定は未了である。
 - Plugin ID、表示名、ファイル名から版番号を除いた([Issue #17](https://github.com/puchinya/soraoto_dsl/issues/17))。
 - 10番目の音源モデル`acoustic_guitar`、種類ごとの専用画面、`.soraotoplug`での配布を加えた([Issue #82](https://github.com/puchinya/soraoto_dsl/issues/82))。アコギの4つのプリセットは、所有者が試聴し、このままでよいと判定した(2026-12-26)。
-- ピアノとアコギ以外の音源を作り直した([Issue #98](https://github.com/puchinya/soraoto_dsl/issues/98))。物理モデル7種の倍音、強弱、胴、人数、波形方式の低音の倍音、エンベロープの形が変わった。録音との比較はしておらず、[Issue #99](https://github.com/puchinya/soraoto_dsl/issues/99)で行う。所有者による試聴は未了である。
+- ピアノとアコギ以外の音源を作り直した([Issue #98](https://github.com/puchinya/soraoto_dsl/issues/98))。物理モデル7種の倍音、強弱、胴、人数、波形方式の低音の倍音、エンベロープの形が変わった。録音との比較はしておらず、[Issue #99](https://github.com/puchinya/soraoto_dsl/issues/99)で行う。所有者が変更前後の16音色を試聴し、この音でよいと判定した(2026-12-27)。
 
 ## 検証
 
