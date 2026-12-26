@@ -133,7 +133,7 @@ await Promise.all([
     await s.play();
     const { rendering } = s.status();
     await wait(() => s.status().position > 30_000);
-    const first = node.heard.findIndex((v: number) => v), begun = tones[0].findIndex((v) => v), quiet = CI || Array.from({ length: 20_000 }, (_, i) => node.heard[first + i] === tones[0][begun + i]).every(Boolean);
+    const first = node.heard.findIndex((v: number) => v), begun = tones[0].findIndex((v) => v !== 0), quiet = CI || Array.from({ length: 20_000 }, (_, i) => node.heard[first + i] === tones[0][begun + i]).every(Boolean);
     return { s, on, rendering, quiet };
   };
   const [fail, noise] = await Promise.all(["fail", "noise"].map(failure));
