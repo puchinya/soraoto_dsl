@@ -28,7 +28,7 @@ Google Driveには、利用者がつなぐ操作をした場合にだけつな�
 - `https://www.googleapis.com/auth/drive.file`: このアプリが作ったファイルの読み書き。曲と共有モジュールを、マイドライブの「soraotoDSL」フォルダーに保存します。
 - `https://www.googleapis.com/auth/drive.appdata`: このアプリ専用の場所の読み書き。自分の音色と設定を保存します。
 
-つないだアカウントを見分けるため、Googleが割り当てた識別子を取得し、端末に保存します。名前とメールアドレスは取得しません。アクセスのための鍵はメモリにだけ置き、保存しません。
+つないだアカウントを見分けるため、Googleが割り当てた識別子とメールアドレスを取得し、端末に保存します。メールアドレスは、次に開いたときに同じアカウントへ自動でつなぐために、Googleにだけ送ります。連携を解除すると、メールアドレスは端末から消えます。名前は取得しません。アクセスのための鍵はメモリにだけ置き、保存しません。
 
 Googleから受け取った情報は、上の同期のためだけに使います。販売、広告、AIの学習には使わず、ほかへ渡しません。Google APIから受け取った情報の利用は、Limited Use(限定的な使用)の要件を含む[Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)に従います。
 

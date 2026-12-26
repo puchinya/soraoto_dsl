@@ -59,7 +59,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 1. Google Cloudでプロジェクトを作り、Google Drive APIを有効にする。
 2. OAuthの同意画面に、`drive.file`と`drive.appdata`の権限を登録する。
-3. 「ウェブ アプリケーション」のクライアントIDを作り、承認済みのJavaScript生成元に、公開する場所(手元で試すなら`http://localhost:5173`など)を加える。
+3. 「ウェブ アプリケーション」のクライアントIDを作り、承認済みのJavaScript生成元に、公開する場所(手元で試すなら`http://localhost:5173`など)を加える。承認済みのリダイレクトURIには、同じ場所を、最後の`/`まで付けて加える(`https://soraoto.app/`など)。これがないと、つないだ端末で開いたときにGoogleのエラーのページで止まる。
 4. クライアントIDを渡してビルドする。IDは秘密ではない。クライアントシークレットは使わない。
 
 ```bash

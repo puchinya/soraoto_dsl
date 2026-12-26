@@ -12,8 +12,8 @@ export interface Far extends Omit<Item, "text"> {
   created: string;
 }
 export interface Remote {
-  /** Whose place it is. */
-  account(): Promise<string>;
+  /** Whose place it is. The address, where it is known, finds the account again at the next start. */
+  account(): Promise<{ id: string; mail: string }>;
   list(kinds: ReadonlySet<Kind>): Promise<Far[]>;
   find(file: string): Promise<Far | null>;
   read(file: string, revision?: string): Promise<string>;

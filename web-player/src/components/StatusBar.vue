@@ -2,7 +2,8 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { moduleOf } from "../core/song.ts";
-import { studio } from "../core/page.ts";
+import { connect, studio } from "../core/page.ts";
+import { CLIENT } from "../core/sync/client.ts";
 import { inJapanese } from "../i18n/problems.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
@@ -36,6 +37,7 @@ async function go(d: (typeof list.value)[number]) {
     </button>
     <span id="status" aria-live="polite" :class="store.state.status.tone" :data-status="store.state.status.key">{{ store.state.cannotPlay ? t("problems.cannotPlay", { reason: store.state.cannotPlay }) : t(store.state.status.key, values) }}</span>
     <LoudnessMeter class="wide" />
+    <button v-if="CLIENT" id="driveState" type="button" class="drive" :data-sync="files.sync.mode" :title="t(files.sync.mode === 'again' ? 'sync.again' : 'sync.open')" @click="files.sync.mode === 'again' ? connect() : (desk.settings = 'sync')"><AppIcon name="cloud" /><span><span class="wide">{{ t("sync.drive") }}: </span>{{ t(`syncMode.${files.sync.mode}`) }}</span></button>
     <span id="saved" class="dim wide" :data-saved="files.open.saved">{{ files.open.song ? t(files.shelf.safe ? `saved.${files.open.saved}` : "saved.unsafe") : "" }}</span>
   </footer>
 </template>
