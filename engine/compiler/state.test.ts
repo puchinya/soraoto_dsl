@@ -23,10 +23,13 @@ const leaf = (): StateValue => pick<() => StateValue>([
   () => new Float(pick([0, 1, -2, 0.1, 1e21, 1.5e-7, 5e-324, 1.7976931348623157e308, (random() - 0.5) * 10 ** Math.floor(random() * 60 - 30)])),
   () => pick(["", "歌", "a\nb\t\"c\"\\", "\u0001\u007f\u0085", "😀", "// no comment", "}"]), () => Uint8Array.from({ length: Math.floor(random() * 50) }, () => random() * 256),
 ])();
-const any = (depth: number): StateValue => (depth <= 0 || random() < 0.4 ? leaf() : random() < 0.5 ? Array.from({ length: random() * 30 }, () => any(depth - 1)) : map(depth - 1));
+/** Values that the state may still get, so that no list of lists grows without an end. */
+let left = 0;
+const any = (depth: number): StateValue => (depth <= 0 || left-- <= 0 || random() < 0.4 ? leaf() : random() < 0.5 ? Array.from({ length: random() * 30 }, () => any(depth - 1)) : map(depth - 1));
 const map = (depth: number): StateMap => Object.fromEntries(Array.from({ length: random() * 6 }, () => [pick(["a", "b1", "true", "state", "日本", "with blank", "", "__proto__", "1", "c4", "x\ny"]), any(depth)]));
 let wrong = "";
 for (let i = 0; i < 3000 && !wrong; i++) {
+  left = 200;
   const state = map(5), bytes = stateBytes(state), { device, errors } = song(` state ${writeState(state, "    ")} `);
   if (errors.length || hex(stateBytes(device!.state!)) !== hex(bytes)) wrong = `${errors[0]} ${writeState(state)}`;
   else if (hex(stateBytes(stateOf(bytes))) !== hex(bytes)) wrong = `CBOR ${hex(bytes)}`;
