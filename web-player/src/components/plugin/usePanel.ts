@@ -4,8 +4,10 @@ import type { CatalogEntry, CatalogParameter } from "../../../../engine/compiler
 import type { Device } from "../../../../engine/compiler/song.ts";
 import type { Value } from "../../../../engine/host/types.ts";
 import type { Said } from "../../../../engine/ui/screen.ts";
-import { bodies, editorThread, openPlugin, session, studio, users } from "../../core/page.ts";
+import { editorThread, openPlugin, server, session, shelfOf, studio, users } from "../../core/page.ts";
 import { packageOf } from "../../core/plugin/packages.ts";
+import { homeOf } from "../../core/plugin/plugins.ts";
+import { servedId } from "../../core/plugin/server.ts";
 import { type Edit, type Now, Panel, type View } from "../../core/plugin/panel.ts";
 import type { Operation } from "../../core/session.ts";
 import { inTurn } from "../../edit/check.ts";
@@ -47,12 +49,12 @@ export function usePanel(where: ComputedRef<Where>) {
     const song = studio.desk.song?.id ?? "", kept = place(), plugin = where.value.device.name, made = await packageOf(entry, () => openPlugin(entry.module));
     if (mine !== turn) return;
     const next = new Panel(entry, made, now.value, {
-      edit: (e) => desk.edit(operation(e)), preview: (values) => session.preview((source) => inTurn(source, putValues(at(), texts(values)))), calm: () => session.calm(),
+      edit: (e) => desk.edit(operation(e)), preview: (values) => session.preview((source) => inTurn(source, putValues(at(), texts(values)))), calm: () => session.calm(), copy: (text) => navigator.clipboard.writeText(text),
       note: (pitch) => hear.held(where.value.channel, pitch), hush: () => session.hush(),
-      menu(items, chosen) { const box = document.activeElement instanceof HTMLElement ? document.activeElement : document.body; desk.openMenu(box, items.map((i) => ({ label: `${i.checked ? "✓ " : ""}${i.label}`, off: i.enabled === false, run: () => chosen(i.id) }))); },
+      menu(items, chosen, canvas) { const box = document.querySelector<HTMLElement>(`[data-canvas="${CSS.escape(canvas ?? "")}"]`) ?? (document.activeElement instanceof HTMLElement ? document.activeElement : document.body); desk.openMenu(box, items.map((i) => ({ label: `${i.checked ? "✓ " : ""}${i.label}`, off: i.enabled === false, run: () => chosen(i.id) }))); },
       pick, name: async (was) => (await actions.askName(i18n.global.t("screen.savePreset"), was)) ?? null, say: (detail) => session.say("error", "status.plugin", { plugin, detail }), log: (what, values) => session.log.add(what, values),
     }, {
-      bodies, module: async () => (await openPlugin(entry.module)).module, thread: editorThread,
+      bodies: shelfOf(homeOf(entry)), module: async () => (await openPlugin(entry.module)).module, thread: () => editorThread(entry.module),
       user: { read: async () => (kept ? users.at(song, kept, plugin) : undefined), write: async (change) => { if (kept) await users.put(song, { place: kept, plugin, ...change }); } },
     });
     next.listen(() => { view.value = next.view; });
@@ -60,7 +62,10 @@ export function usePanel(where: ComputedRef<Where>) {
     panel.value = next;
   }, { immediate: true });
   watch(now, (n) => panel.value?.update(n));
-  onScopeDispose(() => { turn++; end(); });
+  // A screen goes on by itself when its server is there again.
+  let mode = server.state.mode;
+  const unlisten = server.listen((s) => { const back = s.mode === "on" && mode !== "on"; mode = s.mode; if (back && panel.value?.view.broken && servedId(where.value.entry?.module ?? "") !== undefined) panel.value.retry(); });
+  onScopeDispose(() => { turn++; end(); unlisten(); });
 
   const say = (said: Said) => { if (typeof said === "string") return said; const l = i18n.global.locale.value; return said[l] ?? Object.entries(said).find(([k]) => k.split("-")[0] === l.split("-")[0])?.[1] ?? Object.values(said)[0]; };
   const picture = (path: string) => { const bytes = panel.value?.package.files.get(`ui/${path}`); if (!bytes) return undefined; let url = pictures.get(path); if (!url) pictures.set(path, (url = URL.createObjectURL(new Blob([bytes], { type: /\.webp$/i.test(path) ? "image/webp" : "image/png" })))); return url; };

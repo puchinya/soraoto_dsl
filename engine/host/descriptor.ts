@@ -45,15 +45,15 @@ export const usualBuses = (d: Descriptor) => d.audio_buses.filter((b) => b.requi
 
 /** The words that a bus understands, if it can. */
 export const vocal = (d: Descriptor) => !!d.event_buses.find((b) => b.direction === "input")?.dialects?.includes("soraoto-vocal-v1");
-/** Throws when the renderer of a descriptor cannot be used, or when a package has none for it (spec §31.16). */
-export function checkRenderer(d: Descriptor, files: Pick<ReadonlyMap<string, unknown>, "has"> | undefined) {
+/** Throws when the renderer of a descriptor cannot be used, or when a package has none for it (spec §31.16). `far`: it is not in the package. */
+export function checkRenderer(d: Descriptor, files: Pick<ReadonlyMap<string, unknown>, "has"> | "far" | undefined) {
   const r = d.renderer, buses = d.audio_buses.filter((b) => b.role === "rendered"), whole = (v: unknown, most: number) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= most;
   if (!r) {
     if (buses.length) throw new TypeError(`${d.name} has a rendered bus without a renderer`);
-    if (files?.has("renderer/main.js")) throw new TypeError(`${d.name} has a renderer that its descriptor does not name`);
+    if (files === "far" || files?.has("renderer/main.js")) throw new TypeError(`${d.name} has a renderer that its descriptor does not name`);
     return;
   }
-  if (!files?.has("renderer/main.js")) throw new TypeError(`${d.name} needs a renderer, and there is no renderer/main.js`);
+  if (files !== "far" && !files?.has("renderer/main.js")) throw new TypeError(`${d.name} needs a renderer, and there is no renderer/main.js`);
   const known = Array.isArray(r.parameters) && r.parameters.every((id) => d.parameters.some((p) => p.id === id));
   if (buses.length !== 1 || buses[0].id !== r.bus_id || buses[0].direction !== "input" || !known || !whole(r.control_hz, 1000) || !whole(r.timeout_ms, 600_000)) throw new TypeError(`the renderer of ${d.name} is not described well`);
 }

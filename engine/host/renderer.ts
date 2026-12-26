@@ -1,5 +1,5 @@
 // The renderers of plugins (spec §31.16): one thread for each, which makes one phrase after the other, and the sound that was made.
-import type { Files, FromRenderer, ToRenderer } from "./renderer.worker.ts";
+import type { Files, FromRenderer, Named, ToRenderer } from "./renderer.worker.ts";
 import type { RenderRequest, Rendered } from "./types.ts";
 
 /** Milliseconds that a renderer may take to begin, as when it reads a model. */
@@ -10,6 +10,8 @@ const MOST_KEPT = 256 << 20;
 
 /** What someone waits for. The one with the smallest `place` comes first. */
 export interface Want { place(): number; done(sound: Rendered): void; failed(reason: string): void; progress?(share: number): void }
+/** The files of a renderer that runs in a thread of its own, or the port to one that is somewhere else (spec §71.7). */
+export type Begin = Files | { port: MessagePort; files: Named[]; sampleRate: number };
 interface Job { key: string; request: RenderRequest; wants: Set<Want> }
 
 /** The sound of phrases by what they were made from. What was not used for the longest time goes first. */
@@ -32,10 +34,10 @@ export class Renderer {
   stopped: string | null = null;
   /** Requests that went to the thread. */
   requests = 0;
-  #files: () => Promise<Files>; #timeout: number; #kept: Kept; #url?: string | URL; #ended: () => void;
+  #files: () => Promise<Begin>; #timeout: number; #kept: Kept; #url?: string | URL; #ended: () => void;
   #jobs = new Map<string, Job>(); #worker: any; #ready: Promise<void> | null = null; #running: { id: number; job: Job; over(): void; timer?: ReturnType<typeof setTimeout> } | null = null;
   #begins?: ReturnType<typeof setTimeout>; #id = 0; #crashes = 0; #users = 0; #linger?: ReturnType<typeof setTimeout>;
-  constructor({ files, timeout, kept, url, ended }: { files(): Promise<Files>; timeout: number; kept: Kept; url?: string | URL; ended(): void }) { [this.#files, this.#timeout, this.#kept, this.#url, this.#ended] = [files, timeout, kept, url, ended]; }
+  constructor({ files, timeout, kept, url, ended }: { files(): Promise<Begin>; timeout: number; kept: Kept; url?: string | URL; ended(): void }) { [this.#files, this.#timeout, this.#kept, this.#url, this.#ended] = [files, timeout, kept, url, ended]; }
 
   /** Each user calls the answer once, when it does not need it any more. */
   use() {
@@ -46,6 +48,9 @@ export class Renderer {
       if (!used) return;
       used = false;
       if (--this.#users) return;
+      // The next song tries it from the beginning.
+      this.stopped = null;
+      this.#crashes = 0;
       this.#linger = setTimeout(() => { this.#end(); this.#ended(); }, LINGERS);
       (this.#linger as any).unref?.();
     };
@@ -72,8 +77,8 @@ export class Renderer {
   #end() { clearTimeout(this.#running?.timer); clearTimeout(this.#begins); this.#running = null; this.#worker?.terminate(); this.#worker = undefined; this.#ready = null; }
 
   async #start() {
-    const files = await this.#files(), Worker: any = globalThis.Worker ?? (await import("node:worker_threads")).Worker;
-    const worker = this.#worker = new Worker(this.#url ?? new URL("./renderer.worker.ts", import.meta.url), { type: "module" });
+    const files = await this.#files(), far = "port" in files, Worker: any = globalThis.Worker ?? (await import("node:worker_threads")).Worker;
+    const worker = this.#worker = far ? behind(files.port) : new Worker(this.#url ?? new URL("./renderer.worker.ts", import.meta.url), { type: "module" });
     await new Promise<void>((resolve, reject) => {
       const timer = this.#begins = setTimeout(() => failed("it did not begin"), BEGINS);
       let begun = false;
@@ -81,7 +86,7 @@ export class Renderer {
       const take = (m: FromRenderer) => { if ("ready" in m) { clearTimeout(timer); begun = true; resolve(); } else if ("broken" in m) failed(m.broken); else if (worker === this.#worker) this.#take(m); };
       if (worker.on) { worker.on("message", take); worker.on("error", (e: Error) => failed(e.message)); }
       else { worker.onmessage = (e: MessageEvent) => take(e.data); worker.onerror = (e: ErrorEvent) => { e.preventDefault?.(); failed(e.message || "its thread did not start"); }; }
-      worker.postMessage({ files } satisfies ToRenderer);
+      worker.postMessage((far ? { begin: { files: files.files, sampleRate: files.sampleRate } } : { files }) satisfies ToRenderer);
     });
   }
   async #next() {
@@ -120,11 +125,18 @@ export class Renderer {
   }
 }
 
+/** A port that looks like a thread. The other side closes it. */
+function behind(port: MessagePort) {
+  const thread = { onmessage: null as ((e: MessageEvent) => void) | null, onerror: null, postMessage: (m: ToRenderer) => port.postMessage(m), terminate() { thread.onmessage = null; port.postMessage({ end: true } satisfies ToRenderer); (port as any).unref?.(); } };
+  port.onmessage = (e) => thread.onmessage?.(e);
+  return thread;
+}
+
 /** The renderers of all songs. Songs that need the same one share it. */
 export class Renderers {
   kept: Kept; #all = new Map<string, Renderer>(); #url?: string | URL;
   constructor(url?: string | URL, most?: number) { this.kept = new Kept(most); this.#url = url; }
-  get(id: string, make: { files(): Promise<Files>; timeout: number }) {
+  get(id: string, make: { files(): Promise<Begin>; timeout: number }) {
     let r = this.#all.get(id);
     if (!r) this.#all.set(id, (r = new Renderer({ ...make, kept: this.kept, url: this.#url, ended: () => { this.#all.delete(id); } })));
     return r;

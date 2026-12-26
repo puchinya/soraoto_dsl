@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 5391, UNSHARED = PORT + 1;
+/** Another number lets two copies of the repository test at the same time. */
+const PORT = Number(process.env.PLAYER_TEST_PORT ?? 5391), UNSHARED = PORT + 1;
 /** Without sound: `mute-audio` and `volume_scale` silence the browser. WebKit has no such switch, so it does not play here. */
 const chromium = { ...devices["Desktop Chrome"], launchOptions: { args: ["--mute-audio"] } };
 const firefox = { ...devices["Desktop Firefox"], launchOptions: { firefoxUserPrefs: { "media.volume_scale": "0.0", "media.autoplay.default": 0 } } };
@@ -35,6 +36,8 @@ export default defineConfig({
     { name: "voices", testMatch: "voices.spec.ts", use: chromium },
     { name: "voices-webkit", testMatch: "voices.spec.ts", grepInvert: /plays/, use: devices["Desktop Safari"] },
     { name: "voices-firefox", testMatch: "voices.spec.ts", use: firefox },
+    { name: "server", testMatch: "server.spec.ts", use: chromium },
+    { name: "server-firefox", testMatch: "server.spec.ts", use: firefox },
     { name: "sync", testMatch: "sync.spec.ts", use: chromium },
     { name: "sync-webkit", testMatch: "sync.spec.ts", use: devices["Desktop Safari"] },
     { name: "sync-firefox", testMatch: "sync.spec.ts", use: firefox },

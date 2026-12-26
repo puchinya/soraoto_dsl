@@ -33,7 +33,7 @@ export class Rendered {
 
   /** Checks a plugin and what the caller lets it run. */
   static check({ descriptor: d, renderer, preset }: Pick<Part, "descriptor" | "renderer" | "preset">) {
-    checkRenderer(d, renderer?.files);
+    checkRenderer(d, renderer ? ("port" in renderer ? "far" : renderer.files) : undefined);
     if (d.renderer && preset !== undefined) throw new TypeError(`${d.name}: a plugin with a renderer needs the values of a preset, not its name`);
   }
 
@@ -46,8 +46,9 @@ export class Rendered {
       for (const [i, part] of parts.entries()) {
         const d = part.descriptor;
         if (!d.renderer) { made.voices[i] = undefined; continue; }
-        const files = part.files.filter((f) => f.slot), source = JSON.stringify([d.id, part.renderer!.id, files.map((f) => [f.slot, f.name, f.sha256])]), { files: all } = part.renderer!;
-        const renderer = this.#renderers.get(source, { timeout: d.renderer.timeout_ms, files: async () => ({ package: new Map([...all].filter(([p]) => /^(renderer|resources)\//.test(p))), own: new Map(await Promise.all(files.map(async (f) => [`${f.slot}/${f.name}`, await f.body()] as const))) }) });
+        const files = part.files.filter((f) => f.slot), source = JSON.stringify([d.id, part.renderer!.id, files.map((f) => [f.slot, f.name, f.sha256])]), from = part.renderer!;
+        // Far away more than one can work at once.
+        const renderer = this.#renderers.get("port" in from ? `${part.id} ${source}` : source, { timeout: d.renderer.timeout_ms, files: async () => ("port" in from ? { port: await from.port(), sampleRate: this.#rate, files: files.map(({ slot, name, size, sha256 }) => ({ slot: slot!, name, size, sha256 })) } : { package: new Map([...from.files].filter(([p]) => /^(renderer|resources)\//.test(p))), own: new Map(await Promise.all(files.map(async (f) => [`${f.slot}/${f.name}`, await f.body()] as const))) }) });
         const singer: Singer = { id: part.id, name: d.name, d, renderer, params: part.params, state: part.state, files, source, leave: renderer.use() }, voice: Voice = { singer, phrases: [], tracks: plan.tracks.map((t, k) => t.id ?? String(k)), old: [], list: 0 };
         made.voices[i] = voice;
         voice.phrases = await Promise.all(phrasesOf(plan, i, d, part, clock).map(async (p) => ({ ...p, key: await hash(source + JSON.stringify(p.request)) })));

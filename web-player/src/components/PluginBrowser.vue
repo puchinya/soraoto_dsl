@@ -7,6 +7,7 @@ import { session } from "../core/page.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import IconButton from "./IconButton.vue";
+import { useServer } from "../stores/server.ts";
 import { said, useActions } from "./actions.ts";
 import { importPath } from "../core/plugin/plugins.ts";
 import { type Placed, addPlugins, mySounds, soundFrom, withSound } from "./pluginActions.ts";
@@ -14,12 +15,13 @@ import { hear } from "./listen.ts";
 import { STARTERS, soundLabel } from "./sounds.ts";
 
 interface Item { key: string; label: string; plugin: string; text: string; mine?: ReturnType<typeof mySounds>[number]; under?: boolean }
-const { t, te } = useI18n(), desk = useDesk(), files = useLibrary(), actions = useActions(), kind = computed({ get: () => desk.offered.kind, set: (to) => { desk.offered.kind = to; } }), find = ref(""), chosen = ref(""), open = ref(new Set<string>()), ghost = ref<{ x: number; y: number; label: string } | null>(null);
+const { t, te } = useI18n(), desk = useDesk(), files = useLibrary(), it = useServer(), actions = useActions(), kind = computed({ get: () => desk.offered.kind, set: (to) => { desk.offered.kind = to; } }), find = ref(""), chosen = ref(""), open = ref(new Set<string>()), ghost = ref<{ x: number; y: number; label: string } | null>(null);
 const GROUPS: Record<string, string> = { EQ: "tone", ChannelStrip: "tone", Gain: "level", Compressor: "level", Limiter: "level", Sidechain: "level", Reverb: "space", Delay: "space", StereoDelay: "space" }, FIRST: Record<string, string> = { StereoDelay: "StereoDelay { time: 1/8d }", Delay: "Delay { time: 1/8 }" };
 // Who opens it for one kind does not want the words of the last search.
 watch(() => desk.offered, () => { find.value = ""; });
 const hit = (...words: string[]) => words.join(" ").toLowerCase().includes(find.value.trim().toLowerCase()), kindOf = (plugin: string) => files.catalog[plugin]?.kind;
 const mine = computed<Item[]>(() => mySounds().filter((m) => (!kind.value || m.kind === kind.value) && hit(m.label, m.plugin)).map((m) => ({ key: m.value, label: m.preset ? `${m.label} (${m.plugin})` : m.label, plugin: m.plugin, text: "", mine: m })));
+const served = computed(() => mine.value.filter((i) => i.key.startsWith("+server:") || i.key.startsWith("@server:"))), added = computed(() => mine.value.filter((i) => !served.value.includes(i)));
 /** The sounds in the groups of a new track, and what is in none of them. */
 const sounds = computed(() => {
   if (kind.value === "effect") return [];
@@ -56,7 +58,8 @@ function grab(i: Item, e: PointerEvent) {
     <input v-model="find" type="search" :placeholder="t('plugins.find')" :aria-label="t('plugins.find')" />
     <div class="seg words" role="group"><button v-for="k in (['', 'instrument', 'effect'] as const)" :key="k" type="button" :aria-pressed="kind === k" @click="kind = k">{{ t(`plugins.${k || "all"}`) }}</button></div>
     <div class="bl">
-      <template v-if="mine.length"><h4>{{ t("plugins.mine") }}</h4><button v-for="i in mine" :key="i.key" type="button" class="pi" :aria-pressed="chosen === i.key" @click="chosen = i.key" @dblclick="use(i)" @pointerdown="grab(i, $event)">{{ i.label }}</button></template>
+      <template v-if="served.length"><h4 data-group="server">{{ t("server.title") }}<small v-if="it.state.mode !== 'on'" class="dim"> · {{ t("server.off") }}</small></h4><button v-for="i in served" :key="i.key" type="button" class="pi" :data-plugin="i.key" :aria-pressed="chosen === i.key" @click="chosen = i.key" @dblclick="use(i)" @pointerdown="grab(i, $event)">{{ i.label }}</button></template>
+      <template v-if="added.length"><h4>{{ t("plugins.mine") }}</h4><button v-for="i in added" :key="i.key" type="button" class="pi" :aria-pressed="chosen === i.key" @click="chosen = i.key" @dblclick="use(i)" @pointerdown="grab(i, $event)">{{ i.label }}</button></template>
       <template v-if="sounds.length"><h4>{{ t("plugins.instrument") }}</h4><template v-for="g in sounds" :key="g.key"><button type="button" class="fo" :aria-expanded="!!find || open.has(g.key)" @click="toggle(g.key)">{{ find || open.has(g.key) ? "▾" : "▸" }} {{ t(`sounds.${g.key}`) }}<span class="dim">{{ g.items.length }}</span></button><template v-if="find || open.has(g.key)"><button v-for="i in g.items" :key="i.key" type="button" class="pi sub" :data-plugin="i.key" :aria-pressed="chosen === i.key" @click="chosen = i.key" @dblclick="use(i)" @pointerdown="grab(i, $event)">{{ i.label }}</button></template></template></template>
       <template v-if="effects.length"><h4>{{ t("plugins.effect") }}</h4><template v-for="g in effects" :key="g.key"><h5>{{ t(`effectGroups.${g.key}`) }}</h5><button v-for="i in g.items" :key="i.key" type="button" class="pi" :class="{ sub: i.under }" :data-plugin="i.key" :aria-pressed="chosen === i.key" @click="chosen = i.key" @dblclick="use(i)" @pointerdown="grab(i, $event)">{{ i.label }}</button></template></template>
       <p v-if="!all.length" class="empty">{{ t("explorer.nothing") }}</p><button type="button" class="link" @click="addPlugins()">＋ {{ t("folder.add") }}</button>

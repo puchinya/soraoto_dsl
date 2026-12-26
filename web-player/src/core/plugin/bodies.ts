@@ -25,7 +25,7 @@ export const nameOfPreset = (r: Resource) => r.path.slice(PRESETS.length + 1).re
 export async function hashOf(file: Blob) { const hash = new Sha256(); for (let at = 0; at < file.size; at += PART) hash.add(new Uint8Array(await file.slice(at, at + PART).arrayBuffer())); return hash.hex(); }
 
 /** Adds a file of the user to a place of a plugin, when the plugin takes it there. */
-export async function addToSlot(bodies: Bodies, home: string, s: { id: string; name: string; extensions: string[]; max_bytes: number; max_count: number }, name: string, body: Blob) {
+export async function addToSlot(bodies: Shelf, home: string, s: { id: string; name: string; extensions: string[]; max_bytes: number; max_count: number }, name: string, body: Blob) {
   const have = await bodies.resources(home, s.id);
   if (!s.extensions.includes(name.split(".").at(-1)!.toLowerCase())) throw new Error(`${name}: only ${s.extensions.map((e) => `.${e}`).join(", ")}`);
   if (/[\\/:\p{Cc}]/u.test(name) || name.length > 200) throw new Error(`${name}: this cannot be the name of a file`);
@@ -34,6 +34,8 @@ export async function addToSlot(bodies: Bodies, home: string, s: { id: string; n
   return bodies.keep(home, `${s.id}/${name}`, body);
 }
 
+/** What the screens and the lists need of files. The files of a sound server are not in the browser and have it too. */
+export type Shelf = Pick<Bodies, "resources" | "all" | "get" | "need" | "bytes" | "put" | "keep" | "drop" | "rename" | "missing" | "listen" | "fits">;
 export class Bodies {
   #db: Database;
   #room: () => Promise<number>;

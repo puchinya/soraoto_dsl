@@ -31,6 +31,10 @@ export interface Plan {
 
 export type Value = number | string | boolean;
 /** `module` is a module, its bytes, or the identifier of an effect in the engine. */
+/** A file that a sound server gets from where it is published (spec §70.2). `file` has the whole text of the terms in the archive. */
+export interface Download { name: string; title: string; description?: string | null; url: string; size: number; sha256: string; entry?: string | null; terms: { title: string; file: string; url: string }[]; credits: string[]; unavailable?: string | null }
+/** A renderer that is not in the package: `port` opens a way to it, which speaks as `renderer.worker.ts` does (spec §71.7). */
+export interface FarRenderer { id: string; port(): Promise<MessagePort> }
 export interface Source {
   id?: string;
   module: WebAssembly.Module | BufferSource | string;
@@ -45,7 +49,7 @@ export interface Source {
   resources?: () => Promise<Map<string, Uint8Array | Blob>>;
   /** The renderer of the package (spec §31.16). It runs with the rights of the page, so only the caller can decide that it may.
    *  `id` names its content, and `files` are those of `/renderer/` and `/resources/` by their path in the package. */
-  renderer?: { id: string; files: ReadonlyMap<string, Blob> };
+  renderer?: { id: string; files: ReadonlyMap<string, Blob> } | FarRenderer;
 }
 
 /** What a renderer gets (spec §31.16). Times are samples from the start of the phrase. */
@@ -93,13 +97,13 @@ export interface Descriptor {
   state_schema?: Record<"song" | "user", { path: string; type: string; description: string; min?: number | null; max?: number | null; values?: string[] | null; required: boolean }[]> | null;
   audio_buses: AudioBus[];
   event_buses: { id: number; direction: "input" | "output"; dialects?: string[] }[];
-  renderer?: { bus_id: number; parameters: number[]; control_hz: number; timeout_ms: number } | null;
+  renderer?: { bus_id: number; parameters: number[]; control_hz: number; timeout_ms: number; repeatable?: boolean | null } | null;
   factory_presets: { id: number; meta: { name: string } }[];
   io_modes: string[];
   process_modes: string[];
   archive?: boolean;
   state_targets?: ("song" | "user")[];
-  file_slots?: { id: string; name: string; description?: string | null; extensions: string[]; max_count: number; max_bytes: number; required: boolean; writable?: boolean | null; terms_url?: string | null }[];
+  file_slots?: { id: string; name: string; description?: string | null; extensions: string[]; max_count: number; max_bytes: number; required: boolean; writable?: boolean | null; terms_url?: string | null; downloads?: Download[] | null }[];
   commands?: { id: string; name: string; description?: string | null; parameters: { name: string; type: string }[]; result: string; timeout_ms: number }[];
   canvases?: { id: string; description: string; parameters: number[]; queues: number[] }[];
   data_exchange_queues?: { id: number; name?: string }[];

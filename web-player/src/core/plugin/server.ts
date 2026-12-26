@@ -1,0 +1,312 @@
+// The sound server of this computer (spec §71): the connection, its instruments, and their files, which stay there.
+// What it had the last time is kept, so that a song opens and can be edited without it.
+import { Encoded, Float, decode, encode } from "../../../../engine/host/cbor.ts";
+import { type FileOf, parameterValues, withPaths } from "../../../../engine/host/editor.ts";
+import { type Consent, DO, Line, PORT, Remote, RemoteError, type RemoteFile, type RemotePlugin, STATUS, type Server, moduleFor, serveRenderer } from "../../../../engine/host/remote.ts";
+import { descriptorOf } from "../../../../engine/host/descriptor.ts";
+import type { Descriptor } from "../../../../engine/host/types.ts";
+import type { Database, Row } from "../database.ts";
+import { type Bodies, type Missing, PRESETS, type Resource, type Shelf, type Told } from "./bodies.ts";
+import type { Thread } from "./editor.ts";
+import type { Ask, Begin } from "./editor.worker.ts";
+import { type Opened, checkedServed } from "./plugins.ts";
+
+/** An instrument of the server, as a list of plugins shows it. */
+export interface Served { plugin: string; origin: "server"; form: "server"; name: string; vendor: string; version: string; kind: "instrument" | "effect"; state: RemotePlugin["state"]; reason: string | null; sha256: string }
+export interface ServerFile extends Resource { consent: Consent | null }
+/** `lost`: it is not there now, and the page tries again by itself. */
+export type Mode = "off" | "connecting" | "waiting" | "on" | "lost";
+/** Why there is no connection. `blocked`: this browser lets no page speak with this computer. */
+export type Trouble = "absent" | "blocked" | "permission" | "refused" | "busy" | "version";
+export interface ServerState {
+  mode: Mode; trouble: Trouble | null; /** The number to compare, and the page of the server with the same one. */ waiting: { code: string; url: string } | null;
+  port: number; auto: boolean; /** The user has allowed this page there once. */ allowed: boolean;
+  server: Server | null; plugins: readonly Served[]; /** Programs that the server cannot use. */ broken: readonly { name: string; reason: string }[]; files: readonly ServerFile[]; free: number | null;
+  /** Instruments that make sound now. */
+  busy: ReadonlySet<string>; /** Files on their way to the server, by the plugin and the path. */ coming: Readonly<Record<string, number>>;
+}
+interface Settings extends Row { port: number; auto: boolean; keys: Record<string, string> }
+interface Seen extends Row { plugins: { id: string; name: string; descriptor: Uint8Array; archive: Uint8Array; archive_sha256: string }[]; files: ServerFile[] }
+export interface Grant { origin: string; added: number; own: boolean }
+interface Outside { remote(): Promise<Uint8Array>; /** A song can use other instruments than before. */ changed(): void; /** What waited for the server can go on. */ back(): void; log(what: string, values?: Record<string, unknown>): void; /** A reason that the browser gives. */ why?(): Promise<Trouble> }
+
+const SERVER = /^server:([A-Za-z0-9][\w.-]{0,149})$/, PART = 1 << 20, STEPS = [1, 2, 4, 8, 15, 30];
+/** The instrument of the server that a song imports. */
+export const servedId = (module: string) => SERVER.exec(module)?.[1];
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** A file that the server has. Nobody can read it here. */
+const stub = (size: number) => ({ size, type: "" }) as Blob;
+
+export class SoundServer {
+  #db: Database; #local: Bodies; #out: Outside; #line: Line | null = null; #settings: Settings = { id: "server", port: PORT, auto: true, keys: {} }; #seen: Seen = { id: "served", plugins: [], files: [] };
+  #state: ServerState = { mode: "off", trouble: null, waiting: null, port: PORT, auto: true, allowed: false, server: null, plugins: [], broken: [], files: [], free: null, busy: new Set(), coming: {} };
+  #listeners = new Set<(s: ServerState) => void>(); #told = new Set<(what: Told) => void>(); #opened = new Map<string, Promise<Opened>>();
+  #timer?: ReturnType<typeof setTimeout>; #tries = 0; #stop: AbortController | null = null; #loads = 0;
+  /** The user ended the work of these. It goes on when the user says so. */
+  #ended = new Set<string>(); #work = new Map<string, Set<() => void>>(); #coming = new Map<string, AbortController>();
+  readonly shelf: Shelf;
+  /** Resolves when what was kept is known. */
+  readonly ready: Promise<void>;
+
+  constructor(db: Database, local: Bodies, out: Outside) {
+    [this.#db, this.#local, this.#out] = [db, local, out];
+    this.shelf = this.#shelf();
+    this.ready = this.#load().catch(() => {});
+  }
+  get state() { return this.#state; }
+  listen(f: (s: ServerState) => void) { this.#listeners.add(f); return () => { this.#listeners.delete(f); }; }
+  #set(change: Partial<ServerState>) { this.#state = { ...this.#state, ...change }; this.#listeners.forEach((f) => f(this.#state)); }
+
+  async #load() {
+    const [settings, seen] = await Promise.all([this.#db.get<Settings>("settings", "server"), this.#db.get<Seen>("settings", "served")]);
+    if (settings) this.#settings = settings;
+    if (seen && !this.#line) { this.#seen = seen; this.#set({ files: seen.files, plugins: seen.plugins.flatMap((p) => this.#row(p, "ready", null) ?? []) }); }
+    this.#show();
+  }
+  #show() { const { port, auto, keys } = this.#settings; this.#set({ port, auto, allowed: !!keys[port] }); }
+  async #keep(change: Partial<Settings>) { this.#settings = { ...this.#settings, ...change }; this.#show(); await this.#db.put("settings", this.#settings).catch((e) => this.#out.log("server.settings", { reason: message(e) })); }
+  #row(p: Pick<RemotePlugin, "name" | "descriptor" | "archive_sha256">, state: Served["state"], reason: string | null): Served | undefined {
+    try { const d = checkedServed(decode(p.descriptor)) as Descriptor & { vendor: string; version: string; kinds: Served["kind"][] }; return { plugin: d.id, origin: "server", form: "server", name: d.name, vendor: d.vendor, version: d.version, kind: d.kinds[0], state, reason, sha256: p.archive_sha256 }; }
+    catch (e) { this.#out.log("server.plugin", { plugin: p.name, reason: message(e) }); }
+  }
+
+  // The connection
+
+  /** When the page opens: only a server that the user has allowed. */
+  async start() { await this.ready; if (this.#settings.auto && this.#state.allowed) void this.#open(false); }
+  /** By a click. Only this may ask the server for a permission. */
+  async connect(port = this.#settings.port) {
+    await this.ready;
+    if (port !== this.#settings.port) await this.#keep({ port });
+    this.#tries = 0;
+    await this.#open(true);
+  }
+  async disconnect() { this.#halt(); this.#set({ mode: "off", trouble: null, waiting: null, server: null }); }
+  /** Tries at once, when it may have come back. */
+  look() { if (this.#state.mode === "lost") void this.#open(false); }
+  async setAuto(auto: boolean) { await this.#keep({ auto }); }
+  #halt() {
+    clearTimeout(this.#timer);
+    this.#stop?.abort();
+    this.#stop = null;
+    const line = this.#line;
+    this.#line = null;
+    line?.end();
+  }
+  async #open(asked: boolean) {
+    this.#halt();
+    const stop = this.#stop = new AbortController(), { signal } = stop;
+    if (asked) this.#set({ mode: "connecting", trouble: null, waiting: null });
+    // Another tab may have got the key.
+    const kept = await this.#db.get<Settings>("settings", "server").catch(() => undefined);
+    if (signal.aborted) return;
+    if (kept) this.#settings = { ...kept, port: this.#settings.port };
+    const { port, keys } = this.#settings, key = keys[port];
+    try {
+      const line = await Line.open(`ws://127.0.0.1:${port}/v1`, { ...(key && { key }), ...((asked || this.#asked) && { waiting: (code, url) => this.#set({ mode: "waiting", waiting: { code, url: ours(url, port) } }) }), signal, said: { files: (p) => void this.#files(p).catch(() => {}), plugins: () => void this.#list().catch(() => {}), ended: (reason) => this.#lost(reason) } });
+      if (signal.aborted) { line.end(); return; }
+      this.#line = line;
+      this.#tries = 0;
+      this.#asked = false;
+      await this.#keep({ keys: { ...this.#settings.keys, [port]: line.server.key ?? key! } });
+      this.#set({ waiting: null, trouble: null, server: line.server });
+      await this.#list();
+      if (this.#line !== line) return;
+      this.#set({ mode: "on" });
+      this.#out.back();
+    } catch (e) {
+      if (signal.aborted) return;
+      const { status } = e as RemoteError;
+      if (this.#line) { this.#lost(message(e)); return; }
+      const trouble: Trouble = status === STATUS.cancelled ? "refused" : status === STATUS.badState ? "busy" : status === STATUS.unsupported ? "version" : await this.#out.why?.().catch(() => undefined) ?? "absent";
+      if (signal.aborted) return;
+      if (trouble === "absent") { this.#asked ||= asked; this.#set({ mode: "lost", trouble, waiting: null }); this.#again(); return; }
+      // It no longer knows this page. Only the user can ask again.
+      if (trouble === "refused" && key) { const { [port]: _, ...rest } = this.#settings.keys; await this.#keep({ keys: rest }); }
+      this.#set({ mode: "off", trouble, waiting: null });
+    }
+  }
+  /** The user has asked for a connection, and it did not come yet. */
+  #asked = false;
+  #again() { clearTimeout(this.#timer); this.#timer = setTimeout(() => void this.#open(false), STEPS[Math.min(this.#tries++, STEPS.length - 1)] * 1000); }
+  #lost(reason: string) {
+    if (!this.#line) return;
+    this.#line = null;
+    this.#out.log("server.lost", { reason });
+    this.#set({ mode: "lost", trouble: "absent", server: null, busy: new Set(), coming: {} });
+    this.#again();
+  }
+  #now(): Line { if (!this.#line) throw new RemoteError("the sound server is not connected", 0, true); return this.#line; }
+
+  // What it has
+
+  async #list() {
+    const turn = ++this.#loads, line = this.#now(), { plugins } = await line.ask(DO.LIST_PLUGINS) as { plugins: RemotePlugin[] }, rows: Served[] = [], kept: Seen["plugins"] = [], files: ServerFile[] = [];
+    let free: number | null = null, changed = false;
+    for (const p of plugins) {
+      const row = p.descriptor && this.#row(p, p.state, p.reason);
+      if (!row) continue;
+      const was = this.#seen.plugins.find((x) => x.id === p.id), same = was?.archive_sha256 === p.archive_sha256 && alike(was.descriptor, p.descriptor);
+      changed ||= !same;
+      kept.push(same ? was : { id: p.id, name: p.name, descriptor: p.descriptor, archive: await line.call(0, DO.GET_ARCHIVE, encode({ plugin: p.id })), archive_sha256: p.archive_sha256 });
+      const have = await line.ask(DO.LIST_FILES, { plugin: p.id }) as { files: RemoteFile[]; free: number };
+      files.push(...have.files.map((f) => resource(p.id, f)));
+      free = have.free;
+      rows.push(row);
+    }
+    if (turn !== this.#loads || this.#line !== line) return;
+    changed ||= kept.length !== this.#seen.plugins.length;
+    const more = JSON.stringify(files) !== JSON.stringify(this.#seen.files);
+    this.#seen = { ...this.#seen, plugins: kept, files };
+    this.#set({ plugins: rows, files, free, broken: plugins.filter((p) => !rows.some((r) => r.plugin === p.id)).map((p) => ({ name: p.name, reason: p.reason ?? "" })) });
+    if (changed || more) await this.#db.put("settings", this.#seen).catch((e) => this.#out.log("server.settings", { reason: message(e) }));
+    if (more) this.#tell();
+    if (changed) { this.#opened.clear(); this.#out.changed(); }
+  }
+  async #files(plugin: string) {
+    const have = await this.#now().ask(DO.LIST_FILES, { plugin }) as { files: RemoteFile[]; free: number }, before = this.#state.files, files = [...before.filter((f) => f.home !== `server:${plugin}`), ...have.files.map((f) => resource(plugin, f))];
+    this.#seen = { ...this.#seen, files };
+    this.#set({ files, free: have.free });
+    await this.#db.put("settings", this.#seen).catch(() => {});
+    this.#tell();
+    // A song that waited for one of them sounds as it says.
+    if (files.some((f) => !before.some((b) => b.sha256 === f.sha256))) this.#out.changed();
+  }
+  #tell() { this.#told.forEach((f) => f("resources")); this.#told.forEach((f) => f("bodies")); }
+  async restart(plugin: string) { await this.#now().ask(DO.RESTART, { plugin }); await this.#list(); this.#out.back(); }
+  async rescan() { await this.#now().ask(DO.RESCAN); await this.#list(); }
+  async grants(): Promise<Grant[]> { return (await this.#now().ask(DO.LIST_GRANTS)).sites; }
+  async revoke(origin: string) { await this.#now().ask(DO.REVOKE_GRANT, { origin }); }
+
+  // Instruments
+
+  /** An instrument for a song. It also opens from what is kept. */
+  async open(id: string): Promise<Opened> {
+    await this.ready;
+    const p = this.#seen.plugins.find((x) => x.id === id);
+    if (!p) throw new Error(this.#line ? `The sound server has no plugin ${id}` : `The plugin ${id} is in the sound server, which is not connected`);
+    const made = this.#opened.get(id);
+    if (made) return made;
+    const next = (async (): Promise<Opened> => {
+      const d = decode(p.descriptor) as Descriptor & { version: string }, module = await WebAssembly.compile(moduleFor(await this.#out.remote(), p.descriptor, p.archive));
+      return { module, resources: new Map(), shared: true, ...(d.renderer && { renderer: { id: `server:${id} ${d.version} ${p.archive_sha256}`, port: async () => this.#renderer(id, d) } }) };
+    })();
+    this.#opened.set(id, next);
+    next.catch(() => this.#opened.delete(id));
+    return next;
+  }
+  #renderer(id: string, d: Descriptor): MessagePort {
+    this.#now();
+    const { port1, port2 } = new MessageChannel(), all = this.#work.get(id) ?? new Set();
+    this.#work.set(id, all);
+    let running = 0;
+    const show = (by: number) => { running += by; if (running) all.add(stop); else all.delete(stop); const busy = new Set(this.#state.busy); if (all.size) busy.add(id); else busy.delete(id); if (busy.size !== this.#state.busy.size) this.#set({ busy }); };
+    const { stop } = serveRenderer(port1, id, d, () => this.#now(), { began: () => show(1), ended: () => show(-1), stopped: () => (this.#ended.has(id) ? "it was stopped" : null) });
+    return port2;
+  }
+  /** Ends what an instrument makes now, until `resume`. */
+  halt(id: string) { this.#ended.add(id); for (const stop of [...this.#work.get(id) ?? []]) stop(); }
+  resume() { this.#ended.clear(); }
+  /** An instance behind a screen, which looks like a thread. */
+  thread(id: string): Thread { return new RemoteThread(id, () => this.#now()); }
+
+  // Files
+
+  /** Gets a file from where it is published. The user has agreed to its terms. */
+  async download(plugin: string, slot: string, name: string) { await this.#moves(plugin, `${slot}/${name}`, (signal, progress) => this.#now().ask(DO.DOWNLOAD, { plugin, slot, name, agreed: true }, { signal, progress })); }
+  cancel(plugin: string, path: string) { this.#coming.get(`${plugin} ${path}`)?.abort(); }
+  async #moves(plugin: string, path: string, work: (signal: AbortSignal, progress: (share: number) => void) => Promise<unknown>) {
+    const key = `${plugin} ${path}`, stop = new AbortController(), show = (share: number | null) => { const { [key]: _, ...rest } = this.#state.coming; this.#set({ coming: share === null ? rest : { ...rest, [key]: share } }); };
+    if (this.#coming.has(key)) return;
+    this.#coming.set(key, stop);
+    show(0);
+    try { await work(stop.signal, show); await this.#files(plugin); }
+    catch (e) { if ((e as RemoteError).status !== STATUS.cancelled) throw e; }
+    finally { this.#coming.delete(key); show(null); }
+  }
+  /** The files of the server with the interface of those that the browser keeps. */
+  #shelf(): Shelf {
+    const local = this.#local, all = async () => { await this.ready; return [...this.#state.files]; }, split = (id: string) => { const [, plugin, path] = /^server:([^/]+)\/(.*)$/.exec(id)!; return { plugin, path }; };
+    const resources = async (home: string, folder: string) => (await all()).filter((r) => r.home === home && r.path.startsWith(`${folder}/`));
+    const get = async (sha256: string) => {
+      const f = (await all()).find((r) => r.sha256 === sha256);
+      if (!f) return local.get(sha256);
+      if (!f.path.startsWith(`${PRESETS}/`)) return stub(f.size);
+      const body = await this.#now().call(0, DO.READ_FILE, encode(split(f.id)));
+      return new Blob([body as Uint8Array<ArrayBuffer>]);
+    };
+    return {
+      all, resources, get, need: get, put: (file) => local.put(file), fits: async () => {},
+      bytes: async (sha256) => { const body = await get(sha256); if (!body?.arrayBuffer) throw new Error("the file is missing"); return new Uint8Array(await body.arrayBuffer()); },
+      keep: async (home, path, file) => {
+        const plugin = home.slice(7), line = this.#now(), { size } = file;
+        if (this.#state.free !== null && size > this.#state.free) throw new Error(`the server has no space for ${(size / 1e6).toFixed(0)} MB`);
+        await this.#moves(plugin, path, async (signal, progress) => {
+          for (let offset = 0; offset < size || !offset; offset += PART) { await line.ask(DO.WRITE_FILE, { plugin, path, offset, size, data: new Uint8Array(await file.slice(offset, offset + PART).arrayBuffer()) }, { signal }); progress(Math.min(1, (offset + PART) / size)); }
+        });
+        const row = this.#state.files.find((f) => f.home === home && f.path === path);
+        if (!row) throw new Error(`${path} did not arrive`);
+        return row;
+      },
+      rename: async (row, to) => { const { plugin, path } = split(row.id); await this.#now().ask(DO.RENAME_FILE, { plugin, path, to }); await this.#files(plugin); return this.#state.files.find((f) => f.home === row.home && f.path === to)!; },
+      drop: async (row) => { const { plugin, path } = split(row.id); await this.#now().ask(DO.REMOVE_FILE, { plugin, path }); await this.#files(plugin); },
+      missing: async (home, files = {}, slots = {}) => {
+        const own = (await all()).filter((r) => r.home === home), out: Missing[] = await local.missing(home, files);
+        for (const [slot, list] of Object.entries(slots)) for (const [name, sha256] of Object.entries(list)) if (!own.some((r) => r.sha256 === sha256 && r.path.startsWith(`${slot}/`))) out.push({ slot, name, sha256, ...(own.some((r) => r.path === `${slot}/${name}`) && { other: true }) });
+        return out;
+      },
+      listen: (f) => { this.#told.add(f); return () => { this.#told.delete(f); }; },
+    };
+  }
+}
+/** The page that the user opens is always one of this computer. */
+const ours = (url: string, port: number) => (/^http:\/\/127\.0\.0\.1:\d+\/allow$/.test(url) ? url : `http://127.0.0.1:${port}/allow`);
+const alike = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+const resource = (plugin: string, { path, size, sha256, consent }: RemoteFile): ServerFile => ({ id: `server:${plugin}/${path}`, home: `server:${plugin}`, path, size: Number(size), sha256, changed: consent?.at ?? 0, consent });
+
+const fileIn = ({ slot, name, size, uri }: FileOf) => ({ name, size, uri, ...(slot && { slot }) });
+
+const OP = { SET_PARAMETER_VALUES: 9, GET_STATE: 36, SET_STATE: 37, CHECK_STATE: 38, LIST_FILES: 39, GET_FILE: 40, SET_FILE: 41, RUN_COMMAND: 42, UI_EVENTS: 43, GET_UI_OUTPUT: 44 };
+/** Speaks as `editor.worker.ts` does, with an instance in the program of the instrument (spec §71.8). Bodies stay where they are. */
+class RemoteThread implements Thread {
+  onmessage: ((e: MessageEvent) => void) | null = null; onerror: ((e: ErrorEvent) => void) | null = null;
+  #plugin: string; #line: () => Line; #made: Remote | null = null; #d!: Descriptor; #over = false; #stop: AbortController | null = null;
+  constructor(plugin: string, line: () => Line) { this.#plugin = plugin; this.#line = line; }
+  postMessage(m: Ask & { begin?: Begin }) { void this.#do(m).then((value) => this.#say({ id: m.id, value }), (e) => this.#say({ id: m.id, error: message(e), status: (e as RemoteError).status, broken: !!(e as RemoteError).lost })); }
+  terminate() { this.#over = true; this.#stop?.abort(); this.#made?.end(); }
+  cancel() { this.#stop?.abort(); }
+  #say(data: object) { if (!this.#over) this.onmessage?.({ data } as MessageEvent); }
+
+  async #do({ begin, do: what, args = [] }: Ask & { begin?: Begin }): Promise<unknown> {
+    if (begin) return this.#begin(begin);
+    const made = this.#made!, d = this.#d, ask = async (op: number, request: unknown) => decode(await made.control(op, request)), [a, b] = args as any[];
+    switch (what) {
+      case "parameters": { const values = parameterValues(d, a); if (values.length) await made.control(OP.SET_PARAMETER_VALUES, { values }); return; }
+      case "file": await made.control(OP.SET_FILE, fileIn(a)); return;
+      case "setState": await made.control(OP.SET_STATE, { target: a, state: new Encoded(b) }); return;
+      case "state": return (await made.control(OP.GET_STATE, { target: a })).slice(7);
+      case "check": return (await ask(OP.CHECK_STATE, { target: a, state: new Encoded(b) })).problems;
+      case "files": return d.state_schema?.song.some((f) => f.type === "file") ? (await ask(OP.LIST_FILES, null)).files : [];
+      case "body": { const parts: Uint8Array<ArrayBuffer>[] = []; for (let offset = 0; offset < a.size;) { const { data } = await ask(OP.GET_FILE, { name: a.name, offset, length: PART, ...(a.slot && { slot: a.slot }) }); if (!data.length || offset + data.length > a.size) throw new Error(`the plugin gave ${offset + data.length} of ${a.size} bytes of ${a.name}`); parts.push(data); offset += data.length; } return new Blob(parts); }
+      case "shelf": return this.#events([{ canvas: null, kind: "files", time_ms: new Float(0), files: a.map(fileIn) }]);
+      case "placed": return;
+      case "events": await made.control(OP.UI_EVENTS, { events: new Encoded(a) }); return this.#output();
+      case "run": {
+        const stop = this.#stop = new AbortController();
+        try { await made.control(OP.RUN_COMMAND, { id: a, arguments: new Encoded(b) }, { signal: stop.signal, progress: (share, title) => this.#say({ share, title }) }); } finally { if (this.#stop === stop) this.#stop = null; }
+        return this.#output();
+      }
+    }
+    throw new Error(`there is no ${what}`);
+  }
+  async #events(events: object[]) { await this.#made!.control(OP.UI_EVENTS, { events }); return this.#output(); }
+  async #output() { return withPaths(this.#d, decode(await this.#made!.control(OP.GET_UI_OUTPUT, null))); }
+  async #begin({ given: { sampleRate, params, state, files }, module }: Begin) {
+    this.#d = descriptorOf(module);
+    const made = this.#made = await Remote.make(this.#line(), this.#plugin, this.#d, files.map((f) => ({ slot: f.slot!, name: f.name, size: f.size, sha256: f.uri.slice(8) })), { sampleRate, role: "editor" });
+    if (this.#over) { made.end(); return; }
+    for (const target of ["song", "user"] as const) if (state[target]) await made.control(OP.SET_STATE, { target, state: new Encoded(state[target]) });
+    const values = parameterValues(this.#d, params);
+    if (values.length) await made.control(OP.SET_PARAMETER_VALUES, { values });
+  }
+}

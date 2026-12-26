@@ -85,7 +85,7 @@ export class EditorInstance {
 
   setParameters(params: Record<string, Value>) {
     this.#given.params = params;
-    const values = this.descriptor.parameters.filter((p) => !p.read_only && Object.hasOwn(params, p.path)).map((p) => ({ parameter_id: p.id, value: { kind: "numeric", normalized: new Float(normalizedOf(this.descriptor, p.path, params[p.path])) } }));
+    const values = parameterValues(this.descriptor, params);
     if (values.length) this.change(OP.SET_PARAMETER_VALUES, encode({ values }));
   }
   /** Where the files of the user are, for an instance that comes after this one. */
@@ -132,10 +132,15 @@ export class EditorInstance {
   placed({ slot, name, uri }: FileOf) { this.#uris.set(`${slot}/${name}`, uri); }
   events(events: object[] | Encoded) { this.change(OP.UI_EVENTS, encode({ events })); return this.#output(); }
   #output(): UiOutput {
-    const out = decode(this.#query(OP.GET_UI_OUTPUT, null)) as UiOutput;
-    for (const a of out.actions) if (a.kind === "set_parameters") a.paths = Object.fromEntries((a.values as { parameter_id: number; value: { normalized: number } }[]).map((v) => { const p = this.descriptor.parameters.find((p) => p.id === v.parameter_id); if (!p) throw new TypeError(`the plugin set an unknown parameter ${v.parameter_id}`); return [p.path, denormalize(this.descriptor, p.path, v.value.normalized)]; }));
-    return out;
+    return withPaths(this.descriptor, decode(this.#query(OP.GET_UI_OUTPUT, null)));
   }
+}
+/** The values of a song as SET_PARAMETER_VALUES takes them. */
+export const parameterValues = (d: Descriptor, params: Record<string, Value>) => d.parameters.filter((p) => !p.read_only && Object.hasOwn(params, p.path)).map((p) => ({ parameter_id: p.id, value: { kind: "numeric", normalized: new Float(normalizedOf(d, p.path, params[p.path])) } }));
+/** Adds the new values as a song writes them. */
+export function withPaths(d: Descriptor, out: UiOutput): UiOutput {
+  for (const a of out.actions) if (a.kind === "set_parameters") a.paths = Object.fromEntries((a.values as { parameter_id: number; value: { normalized: number } }[]).map((v) => { const p = d.parameters.find((p) => p.id === v.parameter_id); if (!p) throw new TypeError(`the plugin set an unknown parameter ${v.parameter_id}`); return [p.path, denormalize(d, p.path, v.value.normalized)]; }));
+  return out;
 }
 const join = (parts: Uint8Array[]) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out; };
 

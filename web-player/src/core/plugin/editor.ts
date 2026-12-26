@@ -7,7 +7,7 @@ import type { Answer, Begin } from "./editor.worker.ts";
 
 const CANCELLED = -10, USUAL = 2000;
 export class EditorError extends Error { cancelled: boolean; constructor(message: string, cancelled = false) { super(message); this.cancelled = cancelled; } }
-export interface Thread { postMessage(message: unknown): void; terminate(): void; onmessage: ((e: MessageEvent) => void) | null; onerror: ((e: ErrorEvent) => void) | null }
+export interface Thread { postMessage(message: unknown): void; terminate(): void; onmessage: ((e: MessageEvent) => void) | null; onerror: ((e: ErrorEvent) => void) | null; /** Asks the running command to end, where no shared memory can. */ cancel?(): void }
 
 export class Editor {
   readonly descriptor: Descriptor;
@@ -77,6 +77,6 @@ export class Editor {
     return this.#ask({ do: "run", args: [id, encode(args)], blobs }, limit).finally(() => { if (this.#stop) Atomics.store(new Int32Array(this.#stop), 0, 0); });
   }
   /** Asks the running command to end. It ends when it tells how far it is, or at its time limit. False when it cannot be asked; then only the end of the instance helps. */
-  cancel() { if (this.#stop) Atomics.store(new Int32Array(this.#stop), 0, 1); return !!this.#stop; }
+  cancel() { if (this.#thread.cancel) { this.#thread.cancel(); return true; } if (this.#stop) Atomics.store(new Int32Array(this.#stop), 0, 1); return !!this.#stop; }
 }
 export type { Drawing, FileOf, Given, Listed, Region, Target, UiOutput };

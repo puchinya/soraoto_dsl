@@ -34,7 +34,7 @@ export function songCompiler({ catalog, describe }: { catalog: Catalog; describe
       const missing = new Set<string>(), plugin = (uri: string) => { if (!plugins.has(uri)) missing.add(uri); return plugins.get(uri); };
       const { song, diagnostics } = compile(source, { catalog, uri: SONG, read: file, plugin });
       if (missing.size) {
-        await Promise.all([...missing].map(async (uri) => plugins.set(uri, await describe(uri).then((d) => catalogEntry(d, uri), (e) => (installedId(uri) === undefined ? `There is no plugin ${uri}` : messageOf(e))))));
+        await Promise.all([...missing].map(async (uri) => plugins.set(uri, await describe(uri).then((d) => catalogEntry(d, uri), (e) => (installedId(uri) === undefined && !uri.startsWith("server:") ? `There is no plugin ${uri}` : messageOf(e))))));
         continue;
       }
       const known = new Map([...plugins].filter((p): p is [string, CatalogEntry] => typeof p[1] !== "string"));

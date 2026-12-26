@@ -10,13 +10,13 @@ import { editDevice, nodeOf, valuesOf } from "../../edit/device.ts";
 import type { Song } from "../../edit/tree.ts";
 import type { Session } from "../session.ts";
 import { type Made, SONG } from "../song.ts";
-import type { Bodies, Resource } from "./bodies.ts";
+import type { Resource, Shelf } from "./bodies.ts";
 import { Editor, type FileOf, type Thread } from "./editor.ts";
 import { GUIDE, type Package, packageOf } from "./packages.ts";
 import { type Given, Panel } from "./panel.ts";
 import { type Opened, homeOf } from "./plugins.ts";
 
-export interface Plugins { session: Session; bodies: Bodies; catalog(): Promise<Catalog>; open(module: string): Promise<Opened>; thread(): Thread }
+export interface Plugins { session: Session; /** Where the files of a plugin are, by its folder. */ shelf(home: string): Shelf; catalog(): Promise<Catalog>; open(module: string): Promise<Opened>; thread(module: string): Thread }
 /** A name that a song can use. `external`: somebody else wrote it and its texts. */
 export interface Known { name: string; entry: CatalogEntry; external: boolean }
 export interface Placed extends Known { place: string; channel: string; device: Device; index: number | null }
@@ -48,7 +48,7 @@ export class AgentPlugins {
   async guide(entry: CatalogEntry) { return entry.texts ? entry.texts[GUIDE] : (await this.package(entry)).guide; }
   package(entry: CatalogEntry): Promise<Package> { return packageOf(entry, () => this.#on.open(entry.module)); }
   /** Files of the user that a plugin may use, by `slot/name`. */
-  async files(entry: CatalogEntry): Promise<Resource[]> { return (await Promise.all((entry.slots ?? []).map((s) => this.#on.bodies.resources(homeOf(entry), s.id)))).flat(); }
+  async files(entry: CatalogEntry): Promise<Resource[]> { return (await Promise.all((entry.slots ?? []).map((s) => this.#on.shelf(homeOf(entry)).resources(homeOf(entry), s.id)))).flat(); }
 
   /** Every sound and effect of a song. Effects with the same name have their number behind it. */
   async devices(made: Made): Promise<Placed[]> {
@@ -83,7 +83,7 @@ export class AgentPlugins {
     return out;
   }
   async #ask(entry: CatalogEntry, { state, files, slots }: Device) {
-    const { bodies } = this.#on, blobs: Record<string, Blob> = {}, given: FileOf[] = [];
+    const bodies = this.#on.shelf(homeOf(entry)), blobs: Record<string, Blob> = {}, given: FileOf[] = [];
     for (const { sha256, ...f } of filesIn(files, slots)) {
       const body = await bodies.get(sha256), uri = `asset://${sha256}`;
       if (!body) throw new Error(`the file ${f.name} is not on this device`);
@@ -92,13 +92,13 @@ export class AgentPlugins {
     }
     const { module } = await this.#on.open(entry.module), { resources } = await this.package(entry);
     // The state itself stays out, because an instance may refuse to begin with a wrong one.
-    const editor = new Editor(descriptorOf(module), { module, given: { sampleRate: 48000, params: {}, state: {}, files: given }, blobs, resources: new Map([...resources].map(([path, body]) => [`plugin://${entry.id}/${path}`, body])) }, this.#on.thread());
+    const editor = new Editor(descriptorOf(module), { module, given: { sampleRate: 48000, params: {}, state: {}, files: given }, blobs, resources: new Map([...resources].map(([path, body]) => [`plugin://${entry.id}/${path}`, body])) }, this.#on.thread(entry.module));
     try { return await editor.check("song", stateBytes(state!)); } finally { editor.close(); }
   }
 
   /** Runs a command of a device in the open song. All its changes are one step of the undo. */
   async run({ entry, device, channel, index, name }: Placed, made: Made, command: string, args: Given[]): Promise<{ result: unknown; changed: boolean }> {
-    const { session, bodies } = this.#on, at = { name, entry, find: (file: Song) => nodeOf(file, channel, index) };
+    const { session } = this.#on, at = { name, entry, find: (file: Song) => nodeOf(file, channel, index) };
     let trouble = "", changed = false;
     const panel = new Panel(entry, await this.package(entry), { params: valuesOf(entry, device, Number(made.song.tempo[0]?.a ?? 120)), preset: device.preset, state: device.state, files: device.files, slots: device.slots }, {
       async edit(e) {
@@ -107,8 +107,8 @@ export class AgentPlugins {
         if (refused) { changed = false; trouble = `the song could not take the change: ${refused.values?.detail ?? refused.key}`; }
         return !trouble;
       },
-      preview() {}, calm() {}, note() {}, hush() {}, menu() {}, pick: async () => [], name: async () => null, say() {}, log: (what, values) => session.log.add(what, values),
-    }, { bodies, module: async () => (await this.#on.open(entry.module)).module, thread: () => this.#on.thread(), user: { read: async () => undefined, write: async () => {} } });
+      preview() {}, calm() {}, copy: async () => {}, note() {}, hush() {}, menu() {}, pick: async () => [], name: async () => null, say() {}, log: (what, values) => session.log.add(what, values),
+    }, { bodies: this.#on.shelf(homeOf(entry)), module: async () => (await this.#on.open(entry.module)).module, thread: () => this.#on.thread(entry.module), user: { read: async () => undefined, write: async () => {} } });
     try {
       const result = await panel.ask(command, args);
       if (trouble) throw new Error(trouble);
