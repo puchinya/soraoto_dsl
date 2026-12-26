@@ -12,6 +12,7 @@ import { type Change, Refused } from "../edit/text.ts";
 import type { Song } from "../edit/tree.ts";
 import { type Entry, useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
+import { useSession } from "../stores/session.ts";
 import { type Placed, addPlugins, mySounds, soundFrom, withSound } from "./pluginActions.ts";
 import { STARTERS, soundLabel, soundWord } from "./sounds.ts";
 
@@ -29,7 +30,7 @@ export const cell = (section: string, track: string | null) => `${section}/${tra
 const clipAt = (key: string): [string, string | null] => { const at = key.indexOf("/"); return [key.slice(0, at), key.slice(at + 1) || null]; };
 
 export function useActions() {
-  const desk = useDesk(), files = useLibrary();
+  const desk = useDesk(), files = useLibrary(), store = useSession();
 
   // Songs
   const newSong = () => studio.addSong(retitled(BLANK, t("song.untitled")));
@@ -87,10 +88,12 @@ export function useActions() {
     ]);
   }
   const nameVersion = async () => { const name = await askName(t("menu.nameVersion"), t("history.good")); if (name) { await studio.nameVersion(name); session.say("ok", "said.versionKept", { name }); } };
-  const exportMenu = (): (Entry | null)[] => [
-    { label: t("tools.midi"), off: !session.state.made, run: () => void session.exportMidi() }, { label: t("tools.garageBand"), run: () => void session.exportMidi(true) },
-    { label: t("tools.wav"), run: () => void session.render("wav") }, { label: t("tools.opus"), run: () => void session.render("opus") },
-  ];
+  /** Nothing is exported while the song plays. The menu follows that also while it is open. */
+  const exportMenu = (): (Entry | null)[] => {
+    const midi = (label: string, garageBand = false): Entry => ({ label, get off() { return !store.idle || !store.state.made; }, run: () => void session.exportMidi(garageBand) });
+    const sound = (label: string, format: "wav" | "opus"): Entry => ({ label, get off() { return !store.canPlay || !store.state.made; }, run: () => void session.render(format) });
+    return [midi(t("tools.midi")), midi(t("tools.garageBand"), true), sound(t("tools.wav"), "wav"), sound(t("tools.opus"), "opus")];
+  };
   const fileMenu = (at: HTMLElement) => desk.openMenu(at, [{ label: t("menu.keep"), keys: "Mod+S", run: () => void studio.save() }, { label: t("menu.saveFile"), keys: "Shift+Mod+S", run: () => void saveSong(desk.source, desk.title) }, null, ...exportMenu()]);
   async function openSong(id: string) { await session.stop(); await studio.openSong(id); desk.welcome = false; }
   async function openSample(id: string) { await session.stop(); await studio.openSample(id); desk.welcome = false; }
