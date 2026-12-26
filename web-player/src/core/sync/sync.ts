@@ -3,6 +3,7 @@ import { parse } from "../../../../engine/compiler/parser.ts";
 import { renameImport } from "../../edit/definitions.ts";
 import { patch } from "../../edit/text.ts";
 import type { Row } from "../database.ts";
+import type { Bodies } from "../plugin/bodies.ts";
 import { FIRST, type Kept, type Library, type ModuleRow, type Settings, type SoundRow, retitled, titleOf } from "../library.ts";
 import { type Far, type Item, type Kind, type Remote, RemoteError, type Trouble } from "./remote.ts";
 
@@ -22,6 +23,8 @@ export interface Hooks {
   online(): boolean;
   log(event: string, values?: Record<string, unknown>): void;
 }
+/** A file that no song names stays there this long. */
+const REST = 30 * 86_400_000;
 /** Somebody changed the item while it was looked at. */
 class Moved extends Error {}
 
@@ -35,6 +38,7 @@ const clean = (values: Record<string, unknown>) => Object.fromEntries(Object.ent
 export class Sync {
   #library: Library;
   #remote: Remote;
+  #bodies: Bodies;
   #hooks: Hooks;
   #state: SyncState = { mode: "off", pending: new Set(), failed: new Set(), trouble: null, at: 0 };
   #listeners = new Set<(state: SyncState) => void>();
@@ -49,9 +53,10 @@ export class Sync {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #looking: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(library: Library, remote: Remote, hooks: Hooks) {
+  constructor(library: Library, bodies: Bodies, remote: Remote, hooks: Hooks) {
     this.#library = library;
     this.#remote = remote;
+    this.#bodies = bodies;
     this.#hooks = hooks;
     library.listen((_, what) => {
       if (!what || !this.on) return;
@@ -173,6 +178,8 @@ export class Sync {
     this.#names.clear();
     const kinds = this.#kinds, far = new Map<string, Far[]>();
     for (const f of await remote.list(kinds)) far.set(keyOf(f), [...(far.get(keyOf(f)) ?? []), f]);
+    // The files of a song go before it, so that another device never waits for them.
+    let trouble = await this.#sendBodies(kinds);
     const failed = new Set<string>(), keys = new Set([...(await this.#items()).map(keyOf), ...far.keys(), ...(await this.#bases()).keys()]);
     const kindOf = (k: string) => k.split(":")[0] as Kind;
     for (const key of [...keys].filter((k) => kinds.has(kindOf(k))).sort((a, b) => ORDER.indexOf(kindOf(a)) - ORDER.indexOf(kindOf(b)))) {
@@ -191,6 +198,44 @@ export class Sync {
       }
     }
     this.#failed = failed;
+    trouble = await this.#takeBodies(kinds, !failed.size) ?? trouble;
+    // Everything else is done by now.
+    if (trouble) throw trouble;
+  }
+
+  // The files of songs, each once under the hash of its content
+
+  async #named(all = false) { const out = new Set<string>(); for (const i of await this.#items()) if ((all || !i.gone) && i.kind !== "settings") for (const [, h] of i.text.matchAll(/sha256:([0-9a-f]{64})/g)) out.add(h); return out; }
+  /** Does the work for each and gives the first reason why one failed. Without a network it ends. */
+  async #each<T>(list: Iterable<T>, work: (one: T) => Promise<unknown>) {
+    let trouble: RemoteError | undefined;
+    for (const one of list) try { await work(one); } catch (e) {
+      const t = e instanceof RemoteError ? e : new RemoteError("other", e instanceof Error ? e.message : String(e));
+      if (t.trouble === "key" || t.trouble === "offline") throw t;
+      trouble ??= t;
+    }
+    return trouble;
+  }
+  async #sendBodies(kinds: ReadonlySet<Kind>) {
+    if (!kinds.has("song")) return;
+    const there = new Set(this.#remote.bodies.map((b) => b.sha256));
+    return this.#each([...await this.#named()].filter((h) => !there.has(h)), async (h) => { const body = await this.#bodies.get(h); if (body) await this.#remote.sendBody(h, body); });
+  }
+  /** `whole`: every song of both sides is known here, so a file that none of them names can go. */
+  async #takeBodies(kinds: ReadonlySet<Kind>, whole: boolean) {
+    if (!kinds.has("song")) return;
+    const named = await this.#named(), kept = await this.#named(true), seen = new Set<string>(), list = this.#remote.bodies.toSorted((a, b) => (a.created + a.file < b.created + b.file ? -1 : 1));
+    return this.#each(list, async (f) => {
+      if (seen.has(f.sha256)) { await this.#remote.removeBody(f.file); return; }
+      seen.add(f.sha256);
+      if (named.has(f.sha256)) {
+        if (await this.#bodies.get(f.sha256)) return;
+        const { sha256 } = await this.#bodies.put(await this.#remote.readBody(f.file));
+        if (sha256 !== f.sha256) { await this.#remote.removeBody(f.file); throw new Error(`the file ${f.sha256} came with another content`); }
+        this.#bodies.came();
+      // Another device sends it again when it still needs it.
+      } else if (whole && !kept.has(f.sha256) && Date.now() - Date.parse(f.created) > REST) await this.#remote.removeBody(f.file);
+    });
   }
   /** Two devices can have made the same file at the same time. */
   async #single(files: Far[]): Promise<Far | undefined> {

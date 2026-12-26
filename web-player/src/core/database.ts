@@ -1,5 +1,5 @@
 // The tables of the browser that keep songs. The same interface over the memory serves tests and browsers without a database.
-export const TABLES = ["songs", "modules", "sounds", "settings", "versions", "synced"] as const;
+export const TABLES = ["songs", "modules", "sounds", "settings", "versions", "synced", "bodies", "resources", "users"] as const;
 export type Table = (typeof TABLES)[number];
 export interface Row { id: string }
 export interface Database {
@@ -14,8 +14,8 @@ export interface Database {
 const done = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
 
 export async function openDatabase(factory: IDBFactory, name = "soraoto"): Promise<Database> {
-  const request = factory.open(name, 1);
-  request.onupgradeneeded = () => { for (const t of TABLES) request.result.createObjectStore(t, { keyPath: "id" }); };
+  const request = factory.open(name, 2);
+  request.onupgradeneeded = () => { for (const t of TABLES) if (!request.result.objectStoreNames.contains(t)) request.result.createObjectStore(t, { keyPath: "id" }); };
   const db = await done(request);
   /** Resolves when the browser has written, and not before. */
   const write = <T>(table: Table, f: (store: IDBObjectStore) => Promise<T>) => new Promise<T>((resolve, reject) => {
@@ -35,13 +35,13 @@ export async function openDatabase(factory: IDBFactory, name = "soraoto"): Promi
 }
 
 export function memoryDatabase(): Database {
-  const tables = Object.fromEntries(TABLES.map((t) => [t, new Map<string, string>()])) as Record<Table, Map<string, string>>;
-  const read = (text: string | undefined) => (text === undefined ? undefined : JSON.parse(text));
+  const tables = Object.fromEntries(TABLES.map((t) => [t, new Map<string, Row>()])) as Record<Table, Map<string, Row>>;
+  const read = (row: Row | undefined): any => row && structuredClone(row);
   return {
     all: async (table) => [...tables[table].values()].map(read),
     get: async (table, id) => read(tables[table].get(id)),
-    put: async (table, row) => { tables[table].set(row.id, JSON.stringify(row)); },
-    async swap(table, row, rev) { if (read(tables[table].get(row.id))?.rev !== rev) return false; tables[table].set(row.id, JSON.stringify(row)); return true; },
+    put: async (table, row) => { tables[table].set(row.id, structuredClone(row)); },
+    async swap(table, row, rev) { if (read(tables[table].get(row.id))?.rev !== rev) return false; tables[table].set(row.id, structuredClone(row)); return true; },
     delete: async (table, id) => { tables[table].delete(id); },
   };
 }

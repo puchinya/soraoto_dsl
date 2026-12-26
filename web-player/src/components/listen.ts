@@ -11,6 +11,8 @@ const play = (make: () => Trial | null) => {
 };
 export const hear = {
   pitch: (track: string, pitch: number) => play(() => pitchTrial(session.state.source, session.state.file, track, Math.round(pitch))),
+  /** A note that a plugin asks for. It ends by itself, or when the plugin ends it. */
+  held(track: string, pitch: number) { let trial: Trial | null = null; try { trial = pitchTrial(session.state.source, session.state.file, track, Math.round(pitch)); } catch { return; } if (trial) void session.audition({ ...trial, seconds: 2.4 }); },
   drum: (track: string, lane: string) => play(() => { const { source, file, made } = session.state, names = [...new Set(made?.song.tracks.find((t) => t.name === track)?.events.flatMap((e) => e.drum ?? []) ?? []), lane]; return drumTrial(source, file, track, [...new Set(names)].sort(), lane); }),
   async device(text: string, plugin: string) { const c = await catalog(), entry = c[plugin]; if (entry) void session.audition(deviceTrial(text, entry.kind as "instrument" | "effect", plugin === "DrumMachine")); },
 };

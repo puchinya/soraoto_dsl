@@ -34,7 +34,15 @@ export interface Source {
   memory?: "shared" | "isolated";
   preset?: string | number;
   params?: Record<string, Value>;
+  /** What the plugin keeps in the song (spec §70.5), as CBOR. */
+  state?: Uint8Array;
+  /** Files that the state names (spec §70.6). */
+  files?: SongFile[];
+  /** Files in the archive of the plugin, by their path in `/resources/`. */
+  resources?: () => Promise<Map<string, Uint8Array>>;
 }
+/** `sha256` is the content, and `load` gets it. It is only called when an instance needs the file. */
+export interface SongFile { name: string; size: number; sha256: string; load(): Promise<Uint8Array> }
 
 export interface Parameter {
   id: number;
@@ -47,17 +55,31 @@ export interface Parameter {
   scale: { kind: "linear" | "log" | "power"; exponent?: number };
   enum_values: string[];
   automation: string;
+  read_only?: boolean;
+  hidden?: boolean;
 }
-export interface AudioBus { id: number; name: string; direction: "input" | "output"; role: string; required?: boolean; supported_layouts: { kind: string; channels: unknown[] }[] }
+export interface AudioBus { id: number; name: string; direction: "input" | "output"; role: string; required?: boolean; default_active?: boolean; supported_layouts: { kind: string; channels: unknown[] }[] }
 export interface Descriptor {
   id: string;
   name: string;
+  version: string;
+  vendor: string;
+  homepage?: string | null;
+  description?: string | null;
   parameters: Parameter[];
+  state_schema?: Record<"song" | "user", { path: string; type: string; description: string; min?: number | null; max?: number | null; values?: string[] | null; required: boolean }[]> | null;
   audio_buses: AudioBus[];
   event_buses: { id: number; direction: "input" | "output" }[];
   factory_presets: { id: number; meta: { name: string } }[];
   io_modes: string[];
   process_modes: string[];
+  archive?: boolean;
+  state_targets?: ("song" | "user")[];
+  file_slots?: { id: string; name: string; description?: string | null; extensions: string[]; max_count: number; max_bytes: number; required: boolean; terms_url?: string | null }[];
+  commands?: { id: string; name: string; description?: string | null; parameters: { name: string; type: string }[]; result: string; timeout_ms: number }[];
+  canvases?: { id: string; description: string; parameters: number[]; queues: number[] }[];
+  data_exchange_queues?: { id: number; name?: string }[];
+  required_host_features?: string[];
 }
 
 export interface Status { position: number; finished: boolean; underruns: number; faults: number; faulty: string | null; broken: boolean }

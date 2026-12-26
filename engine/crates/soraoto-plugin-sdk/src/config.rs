@@ -9,17 +9,30 @@ pub struct Config<'a> {
     pub sample_rate: f32,
     pub max_frames: u32,
     pub offline: bool,
+    /// This instance works for the screen of the plugin and never makes sound (§70.3).
+    pub editor: bool,
+    /// Size of the state that will follow.
+    pub state_bytes: u32,
+    /// Working memory beyond what the plugin asks for, after a command ran out of it.
+    pub spare_bytes: u32,
     /// Encoded values that must not change while active: rate, format, frames, mode, buses, queues.
-    pub(crate) fixed: [&'a [u8]; 7],
+    pub(crate) fixed: [&'a [u8]; 11],
 }
 
-const FIXED: [&[u8]; 7] = [b"sample_rate", b"sample_format", b"max_frames", b"process_mode", b"active_audio_buses", b"active_event_buses", b"data_exchange_queues"];
+const FIXED: [&[u8]; 11] =
+    [b"sample_rate", b"sample_format", b"max_frames", b"process_mode", b"active_audio_buses", b"active_event_buses", b"data_exchange_queues", b"files", b"role", b"state_bytes", b"spare_bytes"];
 const OTHER: [&[u8]; 7] = [b"abi", b"io_mode", b"automation_state", b"host_info", b"host_capabilities", b"control_quantum_samples", b"capacities"];
 
 impl<'a> Config<'a> {
+    /// Name and size of each file that will follow.
+    pub fn files(&self) -> impl Iterator<Item = (&'a str, u64)> + 'a {
+        let mut r = Reader::new(self.fixed[7]);
+        (0..r.array().unwrap_or(0)).map_while(move |_| file(&mut r))
+    }
+
     pub fn parse(bytes: &'a [u8]) -> Result<Self, i32> {
         let mut r = Reader::new(bytes);
-        let mut fixed: [&[u8]; 7] = [&[]; 7];
+        let mut fixed: [&[u8]; 11] = [&[]; 11];
         let mut other = 0;
         let mut abi: &[u8] = &[];
         (|| {
@@ -48,7 +61,18 @@ impl<'a> Config<'a> {
             b"realtime" | b"prefetch" => false,
             _ => return Err(E_INVALID_ARGUMENT),
         };
-        if fixed[4..].iter().any(|v| Reader::new(v).array().is_none()) || !(sample_rate > 0.0) || max_frames == 0 {
+        if fixed[4..8].iter().any(|v| Reader::new(v).array().is_none()) || !(sample_rate > 0.0) || max_frames == 0 {
+            return Err(E_INVALID_ARGUMENT);
+        }
+        let editor = match text(8)? {
+            b"editor" => true,
+            b"processor" => false,
+            _ => return Err(E_INVALID_ARGUMENT),
+        };
+        let size = |i: usize| Reader::new(fixed[i]).u32().ok_or(E_INVALID_ARGUMENT);
+        let (state_bytes, spare_bytes) = (size(9)?, size(10)?);
+        let mut files = Reader::new(fixed[7]);
+        if (0..files.array().unwrap_or(0)).any(|_| file(&mut files).is_none()) || (!editor && spare_bytes != 0) {
             return Err(E_INVALID_ARGUMENT);
         }
         match text(1)? {
@@ -60,6 +84,20 @@ impl<'a> Config<'a> {
         if !(1_000.0..=1_536_000.0).contains(&sample_rate) || max_frames > 65_536 {
             return Err(E_UNSUPPORTED);
         }
-        Ok(Self { sample_rate: sample_rate as f32, max_frames, offline, fixed })
+        Ok(Self { sample_rate: sample_rate as f32, max_frames, offline, editor, state_bytes, spare_bytes, fixed })
     }
+}
+
+/// `{ name, size }`
+fn file<'a>(r: &mut Reader<'a>) -> Option<(&'a str, u64)> {
+    let (mut name, mut size) = (None, None);
+    let mut map = r.map()?;
+    while let Some(key) = r.next_key(&mut map)? {
+        match key {
+            b"name" => name = core::str::from_utf8(r.text()?).ok(),
+            b"size" => size = Some(r.u64()?),
+            _ => return None,
+        }
+    }
+    Some((name?, size?))
 }

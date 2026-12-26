@@ -1,0 +1,14 @@
+ui ChannelStrip {
+  use plugin
+  row {
+    gap: 8
+    knob hpf_freq
+    knob low_gain
+    knob mid_freq
+    knob mid_gain
+    knob high_gain
+    knob comp_threshold
+    knob comp_ratio
+    knob width
+  }
+}

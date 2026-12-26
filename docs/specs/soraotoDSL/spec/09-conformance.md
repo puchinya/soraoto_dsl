@@ -609,7 +609,7 @@ DSL configuration / preset / program:
     Pitch Names
     Unit selection
     explicit parameter values after preset/program selection
-    no opaque plugin/program/unit payload
+    song state and files (§70)
 
 Realtime robustness:
     asset streaming
@@ -625,7 +625,7 @@ Interoperability:
     fixed struct layouts
     pointer/range/alignment rules
     forward compatibility
-    VST 3.8.1 non-GUI functional parity boundary
+    VST 3.8.1 functional parity boundary
     conformance corpus/tests
 ```
 
@@ -640,19 +640,17 @@ voicing C.barre = ...(コードの押さえ方の登録)
 component
 ```
 
-GUI、エディター、表示に固有の機能は、意図的に対象外とする。
+専用の画面とステートの検査では、次を確かめる。
 
 ```text
-custom editor embedding
-view resize / content scale
-platform window/surface integration
-GUI context menu
-knob interaction mode
-editor snapshots
-screen-coordinate parameter finder
-request-open-editor
-open-help / open-about
-GUI run-loop integration
+§69.2の文法と、§69.10の検査
+アーカイブの上限、危険なパス、壊れたZIPの拒否
+ステートのCBORとテキストの往復
+片方のtargetのSET_STATEが、もう片方を変えない
+.soraoto.userの有無と内容で、出力PCMが変わらない
+SET_FILEを先に呼び、実体の作り直しで本体をコピーしない
+editorの無限ループとtrapで、音が途切れない
+canvasの命令の上限と、誤った命令の拒否
 ```
 
 プラットフォーム固有の入れ物の仕組みも、soraoto Plugin ABIではない。
@@ -677,13 +675,13 @@ RemoteRepresentationV1
 PhysicalUIMapV1
 ```
 
-音声、イベント、オートメーション、コントローラーの機能に、独自のPluginのGUIは必要ない。
+音声、イベント、オートメーション、コントローラーの機能に、専用の画面は必要ない。
 
 完全性の規則:
 
 ```text
 if a normative cross-reference, schema type, ABI field,
-state transition, wire representation, or non-GUI VST3 3.8.1
+state transition, wire representation, or VST3 3.8.1
 functional target cannot be implemented without choosing
 an unspecified semantic,
 the specification is incomplete and must be revised.

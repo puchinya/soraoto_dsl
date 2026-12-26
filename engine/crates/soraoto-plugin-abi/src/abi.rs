@@ -11,6 +11,7 @@ pub const E_INCOMPATIBLE_LAYOUT: i32 = -5;
 pub const E_OUT_OF_MEMORY: i32 = -6;
 pub const E_ASSET_UNAVAILABLE: i32 = -8;
 pub const E_INTERNAL: i32 = -9;
+pub const E_CANCELLED: i32 = -10;
 
 pub mod opcode {
     pub const GET_DESCRIPTOR: i32 = 1;
@@ -21,6 +22,15 @@ pub mod opcode {
     pub const LOAD_FACTORY_PRESET: i32 = 10;
     pub const GET_PROGRAM_INFO: i32 = 20;
     pub const LOAD_PROGRAM: i32 = 21;
+    pub const GET_STATE: i32 = 36;
+    pub const SET_STATE: i32 = 37;
+    pub const CHECK_STATE: i32 = 38;
+    pub const LIST_FILES: i32 = 39;
+    pub const GET_FILE: i32 = 40;
+    pub const SET_FILE: i32 = 41;
+    pub const RUN_COMMAND: i32 = 42;
+    pub const UI_EVENTS: i32 = 43;
+    pub const GET_UI_OUTPUT: i32 = 44;
 }
 
 pub mod event_kind {
@@ -30,6 +40,9 @@ pub mod event_kind {
     pub const CONTROLLER: u16 = 4;
     pub const PROGRAM_CHANGE: u16 = 5;
 }
+
+/// `SoraotoHostRequestV1.kind`: the plugin asks for its screen.
+pub const REQUEST_OPEN_EDITOR: u32 = 35;
 
 /// `SoraotoProcessBlockV1.process_status_flags`
 pub const STATUS_WANTS_SLEEP: u32 = 1;

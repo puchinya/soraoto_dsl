@@ -59,6 +59,10 @@ export function compile(ebnf: string, terminalText: string, samples: Record<stri
 
 export const songSource = () => ({ ebnf: fenced(spec("01-language.md"), "ebnf song"), terminals: fenced(spec("01-language.md"), "terminals") });
 export const interfaceSource = () => fenced(spec("03-plugin-model.md"), "ebnf interface");
+/** The language of screens. It adds terminals to those of songs. */
+export const screenSource = () => ({ ebnf: fenced(spec("10-ui.md"), "ebnf ui"), terminals: fenced(spec("10-ui.md"), "terminals ui") });
+/** The file of values that do not change the sound. It shares the records of songs. */
+export const userSource = () => ({ ebnf: fenced(spec("11-plugin-ui.md"), "ebnf user") + songSource().ebnf.match(/^(?:record|data) =[\s\S]*?;$/gm)!.join("\n"), terminals: fenced(spec("11-plugin-ui.md"), "terminals user") });
 
 const BLANK = /(?:\s+|\/\/[^\n]*)+/y;
 /** End of the blanks and comments from `p`; block comments nest. */
@@ -155,7 +159,7 @@ export const samples: Record<string, string[]> = {
   PATH: ["SuperSynth.ep_keys", "Lead", "close", "Drums.Kick"], TARGET: ["Lead.gain", "Lead.sound.cutoff"], LYRICS_OF: ["Vocal.lyrics"], LANE: ["Kick", "HatOpen", "x"], REF: ["$x", "$riff"],
   SIGNED: ["1", "-3db", "+2", "0.5", "50%"], NUMBER: ["1", "3db", "0.5", "50%"], FRACTION: ["1/8", "4/4", "1/8d"], INT: ["4"], BAR_RANGE: ["4", "3..4"], POSITION: ["2.3", "1.1+1/32"],
   KEY: ["A.major", "Bb.minor"], PITCH: ["c4", "bb3", "c-1"], PITCH_REL: ["c4", "f#", "bb", "d"], TONE: ["root2", "fifth", "bass"], CHORD: ["A", "F#m7", "N.C.", "E7/G#", "V/vi", "6m", "C6/9"],
-  UNIT: ["@8", "@16(5:4)"], STRENGTH: ["!0.8", "!mf"], DURATION: [":2", ":1/3", ":1.5"], MARK: [">", "'"], TIMES: ["*2"], CELLS: ["x...", "X.gf", "x"], LEVEL_NAME: ["mf", "on"], EASE: ["ease_in"], COMPARE: ["==", "<"], FIELD: [".velocity"],
+  UNIT: ["@8", "@16(5:4)"], STRENGTH: ["!0.8", "!mf"], DURATION: [":2", ":1/3", ":1.5"], MARK: [">", "'"], TIMES: ["*2"], CELLS: ["x...", "X.gf", "x"], LEVEL_NAME: ["mf", "on"], EASE: ["ease_in"], COMPARE: ["==", "<"], FIELD: [".velocity"], ID: ["cutoff", "page", "x", "key", "label", "row"], TEXT: ["@title"], DATA_NUMBER: ["1", "-2.0", "1.5e-7"], PLACE: ["Lead.sound", "master.effects.Room"],
 };
 
 const root = new URL("../../", import.meta.url), chapters = new URL("docs/specs/soraotoDSL/spec/", root);

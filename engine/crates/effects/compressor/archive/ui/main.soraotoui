@@ -1,0 +1,12 @@
+ui Compressor {
+  use plugin
+  row {
+    gap: 8
+    knob threshold
+    knob ratio
+    knob attack
+    knob release
+    knob makeup
+    knob mix
+  }
+}

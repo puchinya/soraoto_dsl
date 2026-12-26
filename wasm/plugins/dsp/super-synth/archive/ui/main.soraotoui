@@ -1,0 +1,52 @@
+ui SuperSynth {
+  use plugin
+  size { min_width: 320  width: 760 }
+  state page: [main, waves, filter, motion, space]
+  text {
+    ja { main: "主な設定" waves: "音の元" filter: "明るさ" motion: "動き" space: "広がりと音量" a: "音A" b: "音B" more: "加える音" voices: "重ねる音" loudness: "音量の形" bright: "明るさの形" first: "ゆれ1" second: "ゆれ2" chorus: "コーラス" play: "弾き方" }
+    en { main: "Main" waves: "Sources" filter: "Filter" motion: "Motion" space: "Space and level" a: "Oscillator A" b: "Oscillator B" more: "More sources" voices: "Unison" loudness: "Loudness" bright: "Filter envelope" first: "LFO 1" second: "LFO 2" chorus: "Chorus" play: "Playing" }
+  }
+  tabs $page {
+    main {
+      title: @main  gap: 12
+      row { gap: 8  knob filter_cutoff  knob filter_resonance  knob saturation  knob chorus_mix  knob output_width  knob master_gain }
+      group {
+        title: @loudness
+        envelope { height: 120  attack: amp_attack  decay: amp_decay  sustain: amp_sustain  release: amp_release }
+      }
+    }
+    waves {
+      title: @waves  gap: 12
+      select engine_model
+      row {
+        gap: 12  align: start
+        group { title: @a  row { gap: 8  knob osc_a_position  knob osc_a_level  knob osc_a_warp } }
+        group { title: @b  row { gap: 8  knob osc_b_position  knob osc_b_level  knob osc_b_warp  knob osc_b_semitones  knob osc_b_detune } }
+      }
+      group { title: @more  row { gap: 8  knob sub_level  number sub_octave  knob noise_level  knob noise_color  knob fm_amount  knob ring_mix  knob pulse_width } }
+      group { title: @voices  row { gap: 8  number unison_voices  knob unison_detune  knob stereo_spread  knob phase_random } }
+    }
+    filter {
+      title: @filter  gap: 12
+      row { gap: 8  select filter_mode  knob filter_cutoff  knob filter_resonance  knob filter_drive  knob filter_env_amount  knob keytrack  knob velocity_to_filter }
+      group {
+        title: @bright
+        envelope { height: 120  attack: filter_attack  decay: filter_decay  sustain: filter_sustain  release: filter_release }
+      }
+    }
+    motion {
+      title: @motion  gap: 12
+      row {
+        gap: 12  align: start
+        group { title: @first  row { gap: 8  knob lfo1_rate  knob lfo1_pitch  knob lfo1_cutoff } }
+        group { title: @second  row { gap: 8  knob lfo2_rate  knob lfo2_position } }
+      }
+      group { title: @play  row { gap: 8  select voice_mode  knob portamento  toggle retrigger  toggle legato_retrigger  number polyphony_limit } }
+    }
+    space {
+      title: @space  gap: 12
+      group { title: @chorus  row { gap: 8  knob chorus_mix  knob chorus_rate  knob chorus_depth  knob chorus_feedback } }
+      row { gap: 8  knob saturation  knob pan  knob output_width  knob voice_gain  knob master_gain }
+    }
+  }
+}

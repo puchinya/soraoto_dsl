@@ -4,11 +4,13 @@
 Usage: test_soraoto_abi_check.py <directory with tone.wasm, echo.wasm and faults.wasm>
 """
 import importlib.util
+import io
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 import soraoto_abi_check as abi
@@ -224,6 +226,56 @@ class Static(unittest.TestCase):
             with self.subTest(text):
                 self.expect("descriptor", text, self.described(change))
 
+    def test_services(self):
+        command = {"id": "list", "parameters": [{"name": "models", "type": "files"}], "result": "choices", "timeout_ms": 1000}
+        for text, fields in (
+            ("name of an action", {"commands": [{**command, "id": "set"}]}),
+            ("timeout_ms", {"commands": [{**command, "timeout_ms": 0}]}),
+            ("result", {"commands": [{**command, "result": "files"}]}),
+            ("a name and a type", {"commands": [{**command, "parameters": [{"name": "x", "type": "choices"}]}]}),
+            ("name of its own", {"commands": [command, command]}),
+            ("name of its own", {"file_slots": [{"id": "a b"}]}),
+            ("https address", {"file_slots": [{"id": "a", "terms_url": "javascript:alert(1)"}]}),
+            ("unknown parameter", {"canvases": [{"id": "wave", "parameters": [99]}]}),
+            ("state_schema", {"state_targets": ["song"]}),
+            ("unknown value", {"state_targets": ["disk"], "state_schema": {"song": [], "user": []}}),
+        ):
+            with self.subTest(text):
+                self.expect("descriptor", text, self.described(lambda d: d.update(fields)))
+        self.assertEqual(failures(self.described(lambda d: d.update(commands=[command], state_targets=[])), static_only=True), {})
+
+    def test_archive(self):
+        def packed(files, **options):
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w", **options) as z:
+                for path, data in files:
+                    z.writestr(path, data)
+            return out.getvalue()
+
+        def having(*archives, told=True):
+            s = Sections(self.described(lambda d: d.update(archive=told)))
+            s.items.extend([0, named("soraoto.archive", a)] for a in archives)
+            return s.bytes()
+
+        good = packed([("ui/main.soraotoui", "ui A {}"), ("docs/guide.md", "x" * 100)], compression=zipfile.ZIP_DEFLATED)
+        self.assertEqual(failures(having(good), static_only=True), {})
+        broken = packed([("docs/guide.md", b"soraoto" * 9)])
+        for text, module in (
+            ("more than one", having(good, good)),
+            ("differs from the section", having(good, told=False)),
+            ("differs from the section", having()),
+            ("not a ZIP", having(b"PK")),
+            ("not a path", having(packed([("ui/../x", "")]))),
+            ("not a path", having(packed([("/ui/x", "")]))),
+            ("only ui, resources and docs", having(packed([("main.txt", "")]))),
+            ("more than 200 times", having(packed([("ui/x", bytes(1 << 20))], compression=zipfile.ZIP_DEFLATED))),
+            ("stored and deflated", having(packed([("ui/x", "x")], compression=zipfile.ZIP_BZIP2))),
+            ("more than 4096", having(packed([(f"ui/{i}", "") for i in range(4097)]))),
+            ("Bad CRC", having(broken.replace(b"soraoto" * 9, b"soraotp" * 9))),
+        ):
+            with self.subTest(text):
+                self.expect("archive", text, module)
+
     def test_interface(self):
         def with_source(text):
             data = text.encode() if isinstance(text, str) else text
@@ -272,13 +324,22 @@ class Dynamic(unittest.TestCase):
     def test_examples_conform_and_make_sound(self):
         import wasmtime
 
-        for name in ("tone", "echo", "faults"):
+        for name in ("tone", "echo", "faults", "sketch"):
             data = (MODULES / f"{name}.wasm").read_bytes()
             self.assertEqual(failures(data), {}, name)
             m, link, d, _ = abi.static_checks(data, abi.Report())
             plugin = abi.Plugin(abi.Sandbox(wasmtime, data, m, link), d)
             plugin.run_to_processing()
             self.assertTrue(any(any(b) for out in abi.render([plugin], [1], d)[0] for b in out.values()), f"{name} is silent")
+
+    def test_services_are_run(self):
+        data = (MODULES / "sketch.wasm").read_bytes()
+        d = abi.cbor_decode(next(b for n, b in abi.Module(data).customs if n == "soraoto.plugin.v1"))
+        for text, fields in (("GET_STATE song, which the descriptor does not have,", {"state_targets": ["user"]}), ("canvas other", {"canvases": [{"id": "other", "description": "", "parameters": [], "queues": []}]})):
+            s = Sections(data)
+            s.custom("soraoto.plugin.v1")[1] = named("soraoto.plugin.v1", abi.cbor_encode({**d, **fields}))
+            with self.subTest(text):
+                self.assertIn(text, failures(s.bytes()).get("services", ""))
 
     def test_faults(self):
         data = (MODULES / "faults.wasm").read_bytes()

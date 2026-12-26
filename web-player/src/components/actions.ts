@@ -1,7 +1,8 @@
 // What the menus, the buttons and the keys do with songs, tracks, sections and clips.
 import { i18n } from "../i18n/index.ts";
 import type { Messages } from "../i18n/ja.ts";
-import { library, session, studio } from "../core/page.ts";
+import { crcOf, filesIn, pack } from "../../../engine/ui/archive.ts";
+import { bodies, library, session, studio, users } from "../core/page.ts";
 import { type Kept, type ModuleRow, type SongRow, type SoundRow, retitled, titleOf } from "../core/library.ts";
 import { BLANK } from "../core/studio.ts";
 import { inTurn } from "../edit/check.ts";
@@ -32,21 +33,36 @@ export function useActions() {
   const newSong = () => studio.addSong(retitled(BLANK, t("song.untitled")));
   function pickFile() {
     const input = document.createElement("input");
-    input.type = "file"; input.multiple = true; input.accept = ".soraoto,.txt,text/plain";
+    input.type = "file"; input.multiple = true; input.accept = ".soraoto,.txt,.zip,text/plain";
     input.onchange = () => void takeFiles([...input.files ?? []]);
     input.click();
   }
   /** Songs become songs. A file without a section is a shared module. */
   async function takeFiles(list: File[]) {
+    const all: File[] = [];
+    // The files of a song go first, so that they are there when it opens.
     for (const f of list) {
+      if (!/\.zip$/i.test(f.name)) { all.push(f); continue; }
+      try { for (const { path, body } of await filesIn(f)) if (path.includes("/")) await bodies.put(body); else all.push(new File([body], path)); }
+      catch (e) { session.say("error", "status.loadFailed", { message: e instanceof Error ? e.message : String(e) }); }
+    }
+    for (const f of all) {
       const text = await f.text();
       if (/^\s*section\s/m.test(text)) { await studio.addSong(text, titleOf({ text } as Kept) || f.name.replace(/\.\w+$/, "")); desk.welcome = false; }
       else { const row = await library.addModule(f.name.replace(/(\.soraoto)?(\.txt)?$/, ".soraoto"), text); session.say("ok", "said.moduleTaken", { name: row.name }); }
     }
   }
-  function saveText(name: string, text: string) { const url = URL.createObjectURL(new Blob([text], { type: "text/plain" })), a = document.createElement("a"); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500); }
-  /** With the shared modules beside it. */
-  function saveSong(text: string, title: string) { saveText(`${plain(title || t("song.untitled"))}.soraoto`, text); studio.parts(text).forEach((p, i) => setTimeout(() => saveText(plain(p.name), p.text), 300 * (i + 1))); }
+  const saveText = (name: string, text: string) => saveBlob(name, new Blob([text], { type: "text/plain" }));
+  function saveBlob(name: string, body: Blob) { const url = URL.createObjectURL(body), a = document.createElement("a"); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500); }
+  /** With the shared modules beside it. A song that names files goes into a ZIP with all of them (spec §70.6). */
+  async function saveSong(text: string, title: string) {
+    const name = plain(title || t("song.untitled")), parts = studio.parts(text), files = new Map([text, ...parts.map((p) => p.text)].flatMap((x) => [...x.matchAll(/("(?:[^"\\]|\\.)*"):\s*"sha256:([0-9a-f]{64})"/g)].map(([, file, sha256]) => [sha256, JSON.parse(file) as string] as const)));
+    if (!files.size) { saveText(`${name}.soraoto`, text); parts.forEach((p, i) => setTimeout(() => saveText(plain(p.name), p.text), 300 * (i + 1))); return; }
+    const list: { path: string; body: Blob }[] = [{ path: `${name}.soraoto`, body: new Blob([text]) }, ...parts.map((p) => ({ path: plain(p.name), body: new Blob([p.text]) }))], gone: string[] = [];
+    for (const [sha256, file] of files) { const body = await bodies.get(sha256), folder = `${name}.soraoto.files/`; if (!body) gone.push(file); else list.push({ path: list.some((l) => l.path === folder + file) ? `${folder}${sha256.slice(0, 8)}/${file}` : folder + file, body }); }
+    saveBlob(`${name}.soraoto.zip`, pack(await Promise.all(list.map(async (l) => ({ ...l, crc: await crcOf(l.body) })))));
+    if (gone.length) session.say("error", "status.filesMissing", { plugin: title, names: gone.join(", ") });
+  }
   async function askName(title: string, value: string, check?: (name: string) => string | null) { const got = await desk.ask({ title, ok: t("ask.ok"), fields: [{ name: "name", label: t("ask.name"), value }], check: ({ name }) => (name.trim() ? check?.(name.trim()) ?? null : t("ask.empty")) }); return got?.name.trim(); }
   async function renameSong(row: SongRow, title: string) { const next = await askName(t("song.rename"), title); if (next) await studio.renameSong(row, next); }
   const isOpen = (row: Kept) => row.id === files.open.song?.id && files.open.sample === null;
@@ -61,7 +77,7 @@ export function useActions() {
     desk.openMenu(at, [
       { label: t("menu.open"), off: open, run: () => void openSong(row.id) }, { label: t("song.rename"), run: () => void renameSong(row, title) },
       { label: t("menu.duplicate"), run: () => void studio.addSong(textOfSong(row), t("song.copyOf", { title })) }, null,
-      { label: t("menu.saveFile"), run: () => saveSong(textOfSong(row), title) },
+      { label: t("menu.saveFile"), run: () => void saveSong(textOfSong(row), title) },
       ...(open ? exportMenu() : []),
       ...(open ? [null, { label: t("menu.history"), run: () => { desk.history = true; } }, { label: t("menu.nameVersion"), run: () => void nameVersion() }] : []), null,
       { label: t("menu.trash"), red: true, run: () => void studio.trash("songs", row) },
@@ -72,7 +88,7 @@ export function useActions() {
     { label: t("tools.midi"), off: !session.state.made, run: () => void session.exportMidi() }, { label: t("tools.garageBand"), run: () => void session.exportMidi(true) },
     { label: t("tools.wav"), run: () => void session.render("wav") }, { label: t("tools.opus"), run: () => void session.render("opus") },
   ];
-  const fileMenu = (at: HTMLElement) => desk.openMenu(at, [{ label: t("menu.keep"), keys: "Mod+S", run: () => void studio.save() }, { label: t("menu.saveFile"), keys: "Shift+Mod+S", run: () => saveSong(desk.source, desk.title) }, null, ...exportMenu()]);
+  const fileMenu = (at: HTMLElement) => desk.openMenu(at, [{ label: t("menu.keep"), keys: "Mod+S", run: () => void studio.save() }, { label: t("menu.saveFile"), keys: "Shift+Mod+S", run: () => void saveSong(desk.source, desk.title) }, null, ...exportMenu()]);
   async function openSong(id: string) { await session.stop(); await studio.openSong(id); desk.welcome = false; }
   async function openSample(id: string) { await session.stop(); await studio.openSample(id); desk.welcome = false; }
 
@@ -100,7 +116,7 @@ export function useActions() {
   }
   async function renameTo(kind: "channel" | "section", name: string, next: string) {
     if (next === name || !await desk.edit((_, file) => rename(file, kind, name, next), said("renamed", { name, next }))) return;
-    if (kind === "channel") desk.channel = next; else desk.section = next;
+    if (kind === "channel") { desk.channel = next; if (files.open.song) void users.rename(files.open.song.id, name, next); } else desk.section = next;
   }
   const soundText = (value: string) => (value.startsWith("@") ? files.shelf.sounds.find((s) => `@${s.id}` === value)?.text ?? "" : value);
   async function newTrack(sound = "SuperSynth.concert_grand") {
@@ -215,5 +231,5 @@ export function useActions() {
     ]);
   }
   const addMasterStrip = () => desk.edit((s, f) => addMaster(s, f));
-  return { newSong, pickFile, takeFiles, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, busMenu, channelMenu, newSection, order, sectionMenu, playSection, repeats, copyClips, dropClips, pasteClips, carryClips, newClip, clipMenu, soundText, soundWord, addMasterStrip };
+  return { newSong, pickFile, takeFiles, saveBlob, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, busMenu, channelMenu, newSection, order, sectionMenu, playSection, repeats, copyClips, dropClips, pasteClips, carryClips, newClip, clipMenu, soundText, soundWord, addMasterStrip };
 }

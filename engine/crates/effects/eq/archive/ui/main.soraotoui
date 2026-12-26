@@ -1,0 +1,9 @@
+ui EQ {
+  use plugin
+  size { min_width: 320  width: 720 }
+  filter_curve {
+    repeat n in 1..8 {
+      band { enabled: "band{n}_enabled"  kind: "band{n}_type"  frequency: "band{n}_frequency"  gain: "band{n}_gain"  q: "band{n}_q"  slope: "band{n}_slope_db_oct" }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+ui DrumMachine {
+  use plugin
+  size { min_width: 280  width: 480 }
+  select kit
+  row {
+    gap: 8
+    knob tone
+    knob punch
+    knob room
+    knob humanize
+    knob output_gain
+  }
+}

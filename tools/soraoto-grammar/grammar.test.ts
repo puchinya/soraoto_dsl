@@ -1,6 +1,6 @@
 // Checks the formal grammar of the specification and every example marked with it. No dependency; run with Node 24 or later.
 import { readFileSync, readdirSync } from "node:fs";
-import { cases, compile, documents, exampleTexts, generate, interfaceSource, read, samples, songSource, type Grammar } from "./grammar.ts";
+import { cases, compile, documents, exampleTexts, generate, interfaceSource, read, samples, screenSource, songSource, userSource, type Grammar } from "./grammar.ts";
 
 const seed0 = Number(process.argv[2] ?? 1);
 let failures = 0, seed = seed0;
@@ -11,12 +11,12 @@ const one = (text: string, rule: string, valid: boolean, label: string, g = song
   check(valid ? r.count === 1 : r.count === 0, `${label} ${JSON.stringify(text.slice(0, 80))}`, valid ? r.error || `${r.count} readings, ${r.ambiguous}` : "must be rejected", true);
 };
 
-const { ebnf, terminals } = songSource(), song = compile(ebnf, terminals, samples), plugin = compile(interfaceSource(), terminals, samples);
+const { ebnf, terminals } = songSource(), song = compile(ebnf, terminals, samples), plugin = compile(interfaceSource(), terminals, samples), ui = screenSource(), screen = compile(ui.ebnf, terminals + ui.terminals, samples), own = userSource(), user = compile(own.ebnf, terminals + own.terminals, samples), others: Record<string, Grammar> = { interface: plugin, ui: screen, user };
 
 let examples = 0;
 for (const { file, rule, text, valid } of exampleTexts()) { examples++; one(text, rule, valid, file); }
-for (const file of documents) for (const m of readFileSync(file, "utf8").matchAll(/^```soraoto-interface( invalid)?\n([\s\S]*?)^```$/gm))
-  for (const text of m[1] ? m[2].split("\n").filter((l) => l.trim()) : [m[2]]) { examples++; one(text, "file", !m[1], "interface", plugin); }
+for (const file of documents) for (const m of readFileSync(file, "utf8").matchAll(/^```soraoto-(interface|ui|user)( invalid)?\n([\s\S]*?)^```$/gm))
+  for (const text of m[2] ? m[3].split("\n").filter((l) => l.trim()) : [m[3]]) { examples++; one(text, "file", !m[2], m[1], others[m[1]]); }
 check(examples > 0, `${examples} examples of the documents`, "none found");
 
 for (const [rule, valid, invalid] of cases) { for (const s of valid) one(s, rule, true, rule); for (const s of invalid) one(s, rule, false, rule); }
@@ -53,8 +53,12 @@ for (const [label, from, to] of [
   ["a fragment that needs no bar line", 'bar = ( again | run ) "|"', 'bar = ( again | run ) "|" | ref'],
   ["a block without return", '( expr | local { local } "return" expr )', "{ local } expr"],
 ]) {
-  const caught = ebnf.includes(from) && ambiguity(compile(ebnf.replace(from, () => to), terminals, samples), ["pattern", "macro", "expr", "let"], 8000).text;
+  const caught = ebnf.includes(from) && ambiguity(compile(ebnf.replace(from, () => to), terminals, samples), ["pattern", "macro", "expr", "let"], 40000).text;
   check(!!caught, `control: ${label}`, "not caught");
+}
+for (const [name, g, starts, n] of [["screens", screen, ["file", "node", "condition"], 6000], ["user files", user, ["file"], 2000]] as const) {
+  const r = ambiguity(g, [...starts], n);
+  check(!r.text && !r.unreadable, `random ${name} have one reading`, r.text || r.unreadable);
 }
 console.log(failures ? `${failures} failed` : `all passed, seed ${seed0}`);
 process.exitCode = failures ? 1 : 0;

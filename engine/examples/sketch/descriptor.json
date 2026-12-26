@@ -1,0 +1,304 @@
+{
+ "abi_major": 1,
+ "abi_minor": 0,
+ "id": "soraoto.example.sketch",
+ "vendor": "soraotoDSL",
+ "name": "Example Sketch",
+ "kinds": [
+  "instrument"
+ ],
+ "max_instances": null,
+ "compatible_plugin_ids": [],
+ "required_wasm_features": [
+  "simd128",
+  "shared-memory"
+ ],
+ "required_host_features": [],
+ "optional_host_features": [],
+ "process_context_requirements": [],
+ "supports_f64": false,
+ "supports_in_place": false,
+ "deterministic_dsp": true,
+ "distributable": true,
+ "process_modes": [
+  "realtime",
+  "offline"
+ ],
+ "io_modes": [
+  "simple",
+  "advanced",
+  "offline"
+ ],
+ "units": [
+  {
+   "id": 0,
+   "parent_id": null,
+   "name": "Root",
+   "program_list_id": null
+  }
+ ],
+ "audio_buses": [
+  {
+   "id": 2,
+   "name": "Main Out",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  }
+ ],
+ "event_buses": [
+  {
+   "id": 1,
+   "name": "Notes",
+   "direction": "input",
+   "unit_id": 0,
+   "channel_count": 1,
+   "channel_unit_overrides": [],
+   "dialects": [
+    "soraoto-note-v1"
+   ]
+  }
+ ],
+ "routing_hints": [],
+ "parameters": [
+  {
+   "id": 1,
+   "path": "level",
+   "name": "Level",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "norm",
+   "default": 0.25,
+   "min": 0.0,
+   "max": 1.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null,
+   "description": "Loudness of the whole instrument. 0.25 leaves room for chords."
+  },
+  {
+   "id": 2,
+   "path": "release",
+   "name": "Release",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.2,
+   "min": 0.005,
+   "max": 5.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null,
+   "description": "Seconds until a note has faded out after its end. Short values sound plucked, long ones blur."
+  }
+ ],
+ "controllers": [],
+ "note_expressions": [],
+ "articulations": [],
+ "key_switches": [],
+ "physical_ui_mappings": [],
+ "orchestral_articulations": [],
+ "controller_mappings": [],
+ "remote_representations": [],
+ "data_exchange_queues": [],
+ "parameter_aliases": [],
+ "prefetch_support": "never",
+ "max_event_output_per_block": 0,
+ "max_host_requests_per_block": 0,
+ "max_asset_requests_per_block": 0,
+ "max_data_exchange_packets_per_block": 0,
+ "description": "Plays one wave that is drawn by hand. Shows how a plugin keeps a state, files, commands and a drawing of its own.",
+ "state_targets": [
+  "song",
+  "user"
+ ],
+ "state_schema": {
+  "song": [
+   {
+    "path": "wave",
+    "type": "list",
+    "description": "32 samples of one period, from -1 to 1. Smooth lists sound soft, jagged ones bright.",
+    "min": null,
+    "max": null,
+    "values": null,
+    "required": true
+   },
+   {
+    "path": "wave[]",
+    "type": "float",
+    "description": "One sample of the period.",
+    "min": -1.0,
+    "max": 1.0,
+    "values": null,
+    "required": true
+   },
+   {
+    "path": "take",
+    "type": "file",
+    "description": "A recording that replaces the wave, as 32-bit floats.",
+    "min": null,
+    "max": null,
+    "values": null,
+    "required": false
+   }
+  ],
+  "user": [
+   {
+    "path": "zoom",
+    "type": "float",
+    "description": "How large the drawing is.",
+    "min": 1.0,
+    "max": 4.0,
+    "values": null,
+    "required": false
+   }
+  ]
+ },
+ "commands": [
+  {
+   "id": "shapes",
+   "name": "List shapes",
+   "description": "Lists the shapes that shape accepts.",
+   "parameters": [],
+   "result": "choices",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "shape",
+   "name": "Take a shape",
+   "description": "Replaces the wave with a named shape, as a start for drawing.",
+   "parameters": [
+    {
+     "name": "name",
+     "type": "string"
+    }
+   ],
+   "result": "none",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "read_model",
+   "name": "Read a model",
+   "description": "Makes a wave from the first bytes of a file of the user.",
+   "parameters": [
+    {
+     "name": "models",
+     "type": "files"
+    }
+   ],
+   "result": "int",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "record",
+   "name": "Record",
+   "description": "Keeps the current wave as a file of the song, one second long.",
+   "parameters": [],
+   "result": "file",
+   "timeout_ms": 2000
+  },
+  {
+   "id": "wait",
+   "name": "Wait",
+   "description": "Counts for a long time and tells how far it is. Changes the wave at the end.",
+   "parameters": [],
+   "result": "none",
+   "timeout_ms": 60000
+  },
+  {
+   "id": "hang",
+   "name": "Hang",
+   "description": "Never ends. For the tests of a Host.",
+   "parameters": [],
+   "result": "none",
+   "timeout_ms": 500
+  },
+  {
+   "id": "crash",
+   "name": "Crash",
+   "description": "Ends in a trap. For the tests of a Host.",
+   "parameters": [],
+   "result": "none",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "grow",
+   "name": "Grow",
+   "description": "Needs more memory than the plugin asked for.",
+   "parameters": [
+    {
+     "name": "bytes",
+     "type": "int"
+    }
+   ],
+   "result": "int",
+   "timeout_ms": 1000
+  }
+ ],
+ "file_slots": [
+  {
+   "id": "models",
+   "name": "Models",
+   "description": "Any file. Its first bytes become the wave.",
+   "extensions": [
+    "bin"
+   ],
+   "max_count": 4,
+   "max_bytes": 1048576,
+   "required": false,
+   "terms_url": null
+  }
+ ],
+ "canvases": [
+  {
+   "id": "wave",
+   "description": "Draws the wave with the pointer.",
+   "parameters": [
+    1
+   ],
+   "queues": []
+  }
+ ]
+}

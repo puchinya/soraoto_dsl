@@ -25,6 +25,9 @@ PluginConfigurationV1 {
 
     parameter_values: List<ParameterSnapshotEntryV1>
 
+    state: Map?
+    files: Map<String, String>?
+
     assets: List<AssetRef>
 }
 
@@ -39,7 +42,7 @@ Hostは、これらのDSLのフィールドとPluginのdescriptorの既定値だ
 
 `parameter_values`は、DSLに書かれた型付きのCBORの値の一覧で、安定したパラメータIDをキーとし、unitのパラメータでは`unit_id`も使う。動作中のPluginの状態の控えではない。ない値は、選んだfactory/programの設定、次にdescriptorの既定値から取る。パラメータを加えるときは、安定したIDの項目を末尾に加え、既存の版番号は変えない。
 
-永続的なPluginの状態のblob、状態のschema、状態を探すキー、状態の書き出しと読み込みの操作は、Plugin ABIに含まれない。実行時の音声のメモリは一時的なもので、DSLの設定から初期化する。
+`state`は`song`のステート、`files`はファイルの名前とSHA-256で、§70.5と§70.6が定める。実行時の音声のメモリは一時的なもので、保存しない。
 
 ## 30.4 PresetMetaV1
 
@@ -104,13 +107,14 @@ Hostは、DSLの`PluginConfigurationV1`ごとに、次を適用する。
 5. SELECT_UNIT(active_unit_id), when present
 6. apply each authored controller mapping using BEGIN_MIDI_LEARN, LEARN_CONTROLLER, and
    END_MIDI_LEARN, when present
-7. SET_PARAMETER_VALUES(parameter_values) from the compiled DSL
-8. refresh descriptor, parameter, unit assignment, latency, and tail data as required
-9. attach automation and modulation from the DSL
-10. activate/start processing
+7. SET_FILE for each file, then SET_STATE(song), when present (§70)
+8. SET_PARAMETER_VALUES(parameter_values) from the compiled DSL
+9. refresh descriptor, parameter, unit assignment, latency, and tail data as required
+10. attach automation and modulation from the DSL
+11. activate/start processing
 ```
 
-省いた任意の選択には、Pluginのdescriptorが宣言した既定値を使う。DSLに明示したパラメータの値は、選んだpreset/programの後に適用する。実行環境を作るときに、Pluginの状態を読んだり復元したりしない。再コンパイル後も残す利用者の編集は、DSLのソースのモデルを更新する。実行時だけの編集は、ソースを再びコンパイルすると捨てる。
+省いた任意の選択には、Pluginのdescriptorが宣言した既定値を使う。DSLに明示したパラメータの値は、選んだpreset/programの後に適用する。再コンパイル後も残す利用者の編集は、DSLのソースのモデルを更新する。実行時だけの編集は、ソースを再びコンパイルすると捨てる。
 
 ## 30.6 DSLのコンパイルと実行環境の構築
 
@@ -123,7 +127,7 @@ Hostは、DSLの`PluginConfigurationV1`ごとに、次を適用する。
 6. attach automation/modulation and start processing
 ```
 
-Projectの保存と読み込み、Pluginの状態の復元、直列化したIRによる実行時の入力はない。オートメーションは、再生の間だけ、DSLに書かれたパラメータの値を上書きする。Hostによるソースの簡易保存は、DSLの文字列を残してよいが、導いたProject、IR、グラフ、Pluginの実行時のデータは残さない。
+Projectの保存と読み込み、直列化したIRによる実行時の入力はない。オートメーションは、再生の間だけ、DSLに書かれたパラメータの値を上書きする。Hostによるソースの簡易保存は、DSLの文字列を残してよいが、導いたProject、IR、グラフ、Pluginの実行時のメモリは残さない。
 
 ## 30.7 利用者のプリセットの形式
 
@@ -152,7 +156,7 @@ SoraotoPresetV1 {
 }
 ```
 
-プリセットの読み込みは、§30.5により`configuration`を適用する。不透明な状態のバイト列や、Pluginの状態のschemaの識別は含まない。
+プリセットの読み込みは、§30.5により`configuration`を適用する。`song`のステートとファイルのハッシュを含み、`user`のステートは含まない。
 
 ## 30.8 Factory preset
 
@@ -487,7 +491,7 @@ Host は Faulted instance に対し:
 ```text
 1. create fresh instance
 2. CONFIGURE with current host audio/runtime requirements
-3. replay preset/program/unit selections and typed parameter values from the current compiled DSL
+3. replay preset/program/unit selections, files, the song state, and typed parameter values from the current compiled DSL
 4. reconnect assets, routing, automation, and modulation
 5. activate/start
 6. atomically swap at a block boundary and destroy the old instance
@@ -627,7 +631,7 @@ minimum delay >= 1 sample
 
 暗黙 zero-delay feedback cycle は compile error。
 
-## 31.14 VST級の、GUI以外の機能の対応範囲
+## 31.14 VST級の機能の対応範囲
 
 soraoto WASM Plugin ABI 1.0 の機能対応:
 
@@ -699,21 +703,11 @@ soraoto WASM Plugin ABI 1.0 の機能対応:
 | 遠隔/分散できる処理の宣言 | PluginDescriptor.distributable |
 | 障害の分離 | Wasmのサンドボックス + 代替/復旧 |
 
-GUIに固有の機能:
-
-```text
-editor embedding
-context menu UI
-content scaling
-UI snapshots
-custom plugin GUI
-```
-
-は意図的に対象外。
+専用の画面は§70が定める。
 
 Host は descriptor から generic parameter/preset/program UI を構築できる。
 
-## 31.15 VST 3.8.1のGUI以外の機能との同等性の範囲
+## 31.15 VST 3.8.1との同等性の範囲
 
 目標とする対象:
 
@@ -722,7 +716,7 @@ VST 3.8.1
 published 2026-08-11
 ```
 
-soraoto Plugin ABI 1.0は、**プラグインのGUI以外の動作の、機能としての同等性**を目標とする。バイナリ、COM/インターフェース、パッケージの配置、ソースのAPIについて、VST3との互換性は**主張しない**。
+soraoto Plugin ABI 1.0は、**プラグインの動作と専用の画面の、機能としての同等性**を目標とする。バイナリ、COM/インターフェース、パッケージの配置、ソースのAPIについて、VST3との互換性は**主張しない**。
 
 ### 構造の対応
 
@@ -731,17 +725,17 @@ VST IComponent / IAudioProcessor
     ->
 soraoto Plugin process plane + lifecycle exports
 
-VST IEditController non-GUI responsibilities
+VST IEditController
     ->
-soraoto Plugin control plane
+soraoto Plugin control plane + editor instance (§70.3)
 
 VST processor/controller state synchronization
     ->
-single logical Plugin state model
+GET_STATE / SET_STATE (§70.5)
 
 VST IConnectionPoint / IMessage
     ->
-not separately required because soraoto has no mandatory second controller object
+commands, Data Exchange, and message actions through the Host (§70.8)
 
 small processor -> host/controller values
     ->
@@ -798,7 +792,6 @@ VST3は、音声の処理部と編集用コントローラーを分けてよく�
 ```text
 processor/controller class-id lookup
 processor/controller private connection object
-controller component state separate from processor component state
 ```
 
 外から観察できる同等の動作は、次で表す。
@@ -806,6 +799,7 @@ controller component state separate from processor component state
 ```text
 one Plugin identity
 one declarative DSL configuration model
+song state and user state
 typed parameters
 control requests
 HostRequest
@@ -813,24 +807,22 @@ Data Exchange
 distributable declaration
 ```
 
-### 意図的に除くGUI
+### 専用の画面の対応
 
-対象外:
+| VST 3 | soraoto |
+|---|---|
+| 独自の画面、埋め込み | 宣言言語(§69)と`canvas`(§70.9) |
+| 大きさの変更、表示の倍率 | `size`(§69.3)、`resize`(§70.9) |
+| 右クリックのメニュー | Hostの標準のメニュー、`menu`(§69.5)、`show_menu`(§70.8) |
+| つまみの操作の方法 | `knob_mode`(§70.9) |
+| 画面の見本 | `/resources/snapshot.png`(§70.10) |
+| 位置からのパラメータの検索 | `CanvasRegionV1.parameter_id`(§70.9) |
+| 画面を開く要求 | `OPEN_EDITOR`(§70.10) |
+| ヘルプ、製品情報 | `link`(§69.5)、descriptorの`homepage`(§70.10) |
+| 画面側のタイマー | `next_timer_ms`(§70.8) |
+| 画面側のステート | `target: user`(§70.5) |
 
-```text
-custom editor/view creation and embedding
-platform window/surface integration
-editor resize/content scale
-GUI context menu
-knob interaction mode
-UI snapshots
-screen-coordinate parameter finder
-request-open-editor
-open-help / open-about
-GUI run-loop integration
-```
-
-これらを除くことで、音声とイベントの処理、型付きのDSLの設定、オートメーション、コントローラーの対応付けの機能を失ってはならない。
+OSのウィンドウとGPUの直接の利用、3D、シェーダーは対象外とする。
 
 ### プラットフォームと入れ物で除くもの
 
@@ -850,14 +842,14 @@ iOS Inter-App Audio application embedding
 宣言した対象VST3 3.8.1について:
 
 ```text
-non-GUI externally observable plug-in behavior
+externally observable plug-in behavior
     must map to:
         a soraoto ABI feature
         a standard processor/Host service
         or an explicit External Plugin Adapter boundary
 ```
 
-今後の確認で、VST3 3.8.1のGUI以外の機能がどの分類にも当てはまらないと分かったら、それは実装の選択ではなく、**soraotoDSLの仕様の不具合**である。
+今後の確認で、VST3 3.8.1の機能がどの分類にも当てはまらないと分かったら、それは実装の選択ではなく、**soraotoDSLの仕様の不具合**である。
 
 将来のVSTの版が、ABI 1.0を暗黙に拡張することはない。仕様の更新と、適合の一覧の改訂が必要である。
 
@@ -1682,7 +1674,7 @@ native Plugin state blob
 target Plugin identity
 ```
 
-GUIとエディターの埋め込みは、soraotoDSLのPluginの意味の対象外のままとする。
+ネイティブのプラグインの画面の埋め込みは、アダプターの担当とする。
 
 ---
 

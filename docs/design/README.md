@@ -7,6 +7,7 @@
 | 再生エンジン(Rust、全WASM、複数Worker) | [`engine/playback-engine-design.md`](engine/playback-engine-design.md) |
 | DSLコンパイラとplanの作成 | [`engine/dsl-compiler-design.md`](engine/dsl-compiler-design.md) |
 | DSLが持つPluginの設定 | [`plugins/plugin-configuration-design.md`](plugins/plugin-configuration-design.md) |
+| Pluginの専用GUI、ステート、ファイル | [`plugins/plugin-ui-design.md`](plugins/plugin-ui-design.md) |
 | SuperSynthの全体とピアノの調整 | [`plugins/dsp/super-synth/super-synth-design.md`](plugins/dsp/super-synth/super-synth-design.md) |
 | SuperSynthの音源モデル | [`plugins/dsp/super-synth/super-synth-engine-models-design.md`](plugins/dsp/super-synth/super-synth-engine-models-design.md) |
 | 物理モデル音源(ピアノ以外) | [`plugins/dsp/super-synth/physical-model-design.md`](plugins/dsp/super-synth/physical-model-design.md) |

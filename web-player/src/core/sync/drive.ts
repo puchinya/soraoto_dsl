@@ -1,5 +1,5 @@
 // Google Drive: songs and shared modules as files in a folder of the user, sounds and settings in the place of the app.
-import { type Far, type Item, type Kind, type Remote, RemoteError, type Trouble } from "./remote.ts";
+import { type Far, type FarBody, type Item, type Kind, type Remote, RemoteError, type Trouble } from "./remote.ts";
 
 const API = "https://www.googleapis.com/drive/v3", UPLOAD = "https://www.googleapis.com/upload/drive/v3", FOLDER = "application/vnd.google-apps.folder";
 /** Only files that this app made, and its own place. */
@@ -30,13 +30,14 @@ export class Drive implements Remote {
   #key: () => string | null;
   #fetch: typeof fetch;
   #folder: string | null = null;
+  bodies: FarBody[] = [];
   constructor(key: () => string | null, fetcher: typeof fetch = (...a) => fetch(...a)) { this.#key = key; this.#fetch = fetcher; }
 
-  async #ask(url: string, init: RequestInit = {}, absent = false) {
+  async #ask(url: string, init: RequestInit = {}, absent = false, seconds = 60) {
     const key = this.#key();
     if (!key) throw new RemoteError("key", "no key");
     let response: Response;
-    try { response = await this.#fetch(url, { ...init, headers: { ...init.headers as Record<string, string>, Authorization: `Bearer ${key}` }, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(60_000) }); }
+    try { response = await this.#fetch(url, { ...init, headers: { ...init.headers as Record<string, string>, Authorization: `Bearer ${key}` }, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(seconds * 1000) }); }
     catch (e) { throw new RemoteError((e as Error).name === "TimeoutError" ? "busy" : "offline", `Google Drive: ${(e as Error).name}`); }
     if (absent && response.status === 404) return null;
     if (!response.ok) throw new RemoteError(await troubleOf(response), `Google Drive: HTTP ${response.status}`);
@@ -55,7 +56,8 @@ export class Drive implements Remote {
     }
   }
   async list(kinds: ReadonlySet<Kind>) {
-    const [seen, own] = await Promise.all([kinds.has("song") || kinds.has("module") ? this.#all("drive") : [], kinds.has("sound") || kinds.has("settings") ? this.#all("appDataFolder") : []]);
+    const [seen, own] = await Promise.all([kinds.has("song") || kinds.has("module") ? this.#all("drive") : [], kinds.size ? this.#all("appDataFolder") : []]);
+    this.bodies = own.filter((f) => f.appProperties?.kind === "body" && f.appProperties.sha256).map((f) => ({ file: f.id, sha256: f.appProperties!.sha256, created: f.createdTime }));
     this.#folder = seen.filter((f) => f.mimeType === FOLDER && f.appProperties?.kind === "folder" && !f.trashed).sort((a, b) => (a.createdTime + a.id < b.createdTime + b.id ? -1 : 1))[0]?.id ?? null;
     return [...seen, ...own].map(farOf).filter((f): f is Far => !!f && kinds.has(f.kind));
   }
@@ -70,6 +72,18 @@ export class Drive implements Remote {
       next = page.nextPageToken;
     }
   }
+
+  // The contents of files. A large one takes its time.
+  async readBody(file: string) { return (await this.#ask(`${API}/files/${encodeURIComponent(file)}?alt=media`, {}, false, 1800))!.blob(); }
+  async sendBody(sha256: string, body: Blob) {
+    // What is larger than 5 MB needs this way: first the place for it, then the content.
+    const about = { name: sha256, mimeType: "application/octet-stream", parents: ["appDataFolder"], appProperties: { kind: "body", sha256 } };
+    const to = (await this.#ask(`${UPLOAD}/files?uploadType=resumable&fields=id`, { method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8" }, body: JSON.stringify(about) }))!.headers.get("Location");
+    // The key goes to Google only.
+    if (!to?.startsWith(`${UPLOAD}/`)) throw new RemoteError("other", "Google Drive: no place for the file");
+    await this.#ask(to, { method: "PUT", body }, false, 1800);
+  }
+  async removeBody(file: string) { await this.#ask(`${API}/files/${encodeURIComponent(file)}`, { method: "DELETE" }, true); }
 
   async #place() { return (this.#folder ??= (await this.#json<{ id: string }>(`${API}/files?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "soraotoDSL", mimeType: FOLDER, appProperties: { kind: "folder" } }) })).id); }
   async #send(url: string, method: string, about: object, item: Item) {

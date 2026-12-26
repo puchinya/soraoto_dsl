@@ -15,6 +15,8 @@ soraotoDSLの言語、Project/DAWモデル、コンパイル時のComponent、�
 | 楽器の奏法、歌詞、ドラム、Performance IR | [`spec/07-performance.md`](spec/07-performance.md) |
 | クリップボードとドラッグ&ドロップの交換形式 | [`spec/08-interchange.md`](spec/08-interchange.md) |
 | 検査、適合、完全性 | [`spec/09-conformance.md`](spec/09-conformance.md) |
+| GUIの宣言言語 | [`spec/10-ui.md`](spec/10-ui.md) |
+| Pluginの専用GUI、ステート、ファイル、コマンド | [`spec/11-plugin-ui.md`](spec/11-plugin-ui.md) |
 
 ## Pluginの仕様
 

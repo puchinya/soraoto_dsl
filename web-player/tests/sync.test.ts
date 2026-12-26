@@ -3,6 +3,7 @@ import assert from "node:assert";
 import { test } from "node:test";
 import { memoryDatabase } from "../src/core/database.ts";
 import { type Channel, Library, titleOf } from "../src/core/library.ts";
+import { Bodies } from "../src/core/plugin/bodies.ts";
 import { Drive } from "../src/core/sync/drive.ts";
 import { Key } from "../src/core/sync/key.ts";
 import { Sync } from "../src/core/sync/sync.ts";
@@ -10,14 +11,14 @@ import { FakeDrive } from "./drive-fake.ts";
 
 const song = (title: string, more = "") => `title: "${title}"\ntempo: 120\n${more}`;
 async function device(drive: FakeDrive, { key = "key" as string | null, on = true } = {}) {
-  const library = new Library(memoryDatabase()), both: string[] = [], logs: string[] = [], net = { online: true, key };
+  const db = memoryDatabase(), bodies = new Bodies(db), library = new Library(db), both: string[] = [], logs: string[] = [], net = { online: true, key };
   await library.open();
-  const sync = new Sync(library, new Drive(() => net.key, drive.fetch as typeof fetch), { flush: async () => {}, renamed: (a, b) => library.renameImports(a, b), both: (t) => { both.push(t); }, alone: async (f) => { await f(); return true; }, online: () => net.online, log: (e, v) => { logs.push(`${e} ${JSON.stringify(v)}`); } });
+  const sync = new Sync(library, bodies, new Drive(() => net.key, drive.fetch as typeof fetch), { flush: async () => {}, renamed: (a, b) => library.renameImports(a, b), both: (t) => { both.push(t); }, alone: async (f) => { await f(); return true; }, online: () => net.online, log: (e, v) => { logs.push(`${e} ${JSON.stringify(v)}`); } });
   if (on) await library.setDevice({ sync: true });
   const live = () => library.shelf.songs.filter((s) => !s.gone);
   const run = async () => { if (key && !started) { started = true; sync.key = true; } await sync.run(); await sync.look(); };
   let started = false;
-  return { library, sync, both, logs, net, run, live, titles: () => live().map(titleOf).sort(), one: (title: string) => live().find((s) => titleOf(s) === title)!, mode: () => sync.state.mode, edit: async (title: string, text: string) => { const row = live().find((s) => titleOf(s) === title)!; await library.write("songs", row, text); } };
+  return { library, bodies, sync, both, logs, net, run, live, titles: () => live().map(titleOf).sort(), one: (title: string) => live().find((s) => titleOf(s) === title)!, mode: () => sync.state.mode, edit: async (title: string, text: string) => { const row = live().find((s) => titleOf(s) === title)!; await library.write("songs", row, text); } };
 }
 type Device = Awaited<ReturnType<typeof device>>;
 /** Until nobody has anything to say. */
@@ -118,7 +119,7 @@ test("a lost answer, an ended key, no space and no network", async () => {
   await a.edit("One", song("One", "// more\n"));
   const real = drive.fetch; let lost = 0;
   const fragile = new Drive(() => "key", (async (u: string, i?: RequestInit) => { const r = await real(u, i); if (i?.method === "PATCH" && !lost++) throw new TypeError("network"); return r; }) as typeof fetch);
-  const c = new Sync(a.library, fragile, { flush: async () => {}, renamed: async () => {}, both: () => assert.fail("no conflict"), alone: async (f) => { await f(); return true; }, online: () => true, log: () => {} });
+  const c = new Sync(a.library, a.bodies, fragile, { flush: async () => {}, renamed: async () => {}, both: () => assert.fail("no conflict"), alone: async (f) => { await f(); return true; }, online: () => true, log: () => {} });
   c.key = true; await c.run(); assert.strictEqual(c.state.mode, "offline"); await c.run(); assert.strictEqual(c.state.mode, "synced"); await settle(drive, a, b); same(a, b);
   for (const [status, reason, mode, trouble] of [[401, "authError", "again", "key"], [403, "storageQuotaExceeded", "failed", "full"], [403, "userRateLimitExceeded", "failed", "busy"], [503, "backendError", "failed", "busy"]] as const) {
     const d = await device(drive); await d.library.addSong(song(reason));
@@ -188,4 +189,34 @@ test("the key passes between tabs and ends", async () => {
   const b = new Key(tab()); b.ask(); assert.strictEqual(b.token, "secret");
   b.leave(); assert.deepStrictEqual([a.token, b.token, said], [null, null, ["came", "left"]]);
   window.postMessage({ key: { token: "secret", until: Date.now() + 30 } }); await new Promise((r) => setTimeout(r, 60)); assert.deepStrictEqual([a.token, said.at(-1)], [null, "ended"]);
+});
+
+test("the files of a song go with it, each content once", async () => {
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive), blob = new Blob([new Uint8Array(6 << 20).fill(9)]), { sha256 } = await a.bodies.put(blob);
+  const files = (title: string, name: string) => song(title, `track T { sound: SuperSynth { files { "${name}": "sha256:${sha256}" } } }\n`);
+  await a.library.addSong(files("One", "x.bin")); await a.library.addSong(files("Two", "y.bin"));
+  let came = 0; b.bodies.listen(() => { came++; });
+  await settle(drive, a, b); same(a, b);
+  assert.deepStrictEqual(drive.of("body").map((f) => [f.parents, f.body!.size]), [[["appDataFolder"], blob.size]]);
+  assert.deepStrictEqual(await (await b.bodies.get(sha256))!.arrayBuffer(), await blob.arrayBuffer()); assert.strictEqual(came, 1);
+  // Nothing new, another title: no content moves.
+  drive.asked = []; await a.run(); assert(drive.asked.every((r) => r === "GET /drive/v3/files"), drive.asked.join());
+  drive.asked = []; await a.edit("One", files("Uno", "x.bin")); await settle(drive, a, b); assert(!drive.asked.some((r) => /^(PUT|DELETE)/.test(r) || r === "POST /upload/drive/v3/files"), drive.asked.join());
+  // It goes when it is old and no song names it.
+  await a.edit("Uno", song("Uno")); await a.edit("Two", song("Two")); await settle(drive, a, b); assert.strictEqual(drive.of("body").length, 1);
+  drive.touch(drive.of("body")[0], { createdTime: new Date(Date.now() - 31 * 86_400_000).toISOString() }); await settle(drive, a, b); assert.strictEqual(drive.of("body").length, 0);
+  // A device that names it again has it, and sends it again.
+  await b.edit("Two", files("Two", "y.bin")); await settle(drive, a, b); assert.strictEqual(drive.of("body").length, 1);
+});
+
+test("a file that cannot be sent holds nothing else up", async () => {
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive), { sha256 } = await a.bodies.put(new Blob(["large"])), named = song("One", `track T { sound: SuperSynth { files { "x": "sha256:${sha256}" } } }\n`);
+  await a.library.addSong(named);
+  drive.before = (_, url) => (url.searchParams.get("uploadType") === "resumable" ? Response.json({ error: { errors: [{ reason: "storageQuotaExceeded" }] } }, { status: 403 }) : undefined);
+  await a.run(); assert.deepStrictEqual([a.mode(), a.sync.state.trouble, a.sync.state.pending.size], ["failed", "full", 0]);
+  await b.run(); assert.deepStrictEqual([b.titles(), b.mode()], [["One"], "synced"]); assert.strictEqual(await b.bodies.get(sha256), undefined);
+  drive.before = () => {}; await a.run(); a.logs.length = 0; await settle(drive, a, b); assert.strictEqual((await b.bodies.get(sha256))!.size, 5);
+  // A content that is not what its name says is not used, and the right one takes its place.
+  const c = await device(drive); drive.of("body")[0].body = new Blob(["wrong"]); await c.run(); assert.strictEqual(await c.bodies.get(sha256), undefined); assert.strictEqual(drive.of("body").length, 0);
+  await a.run(); c.logs.length = 0; await c.run(); assert.strictEqual((await c.bodies.get(sha256))!.size, 5);
 });

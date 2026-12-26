@@ -218,6 +218,23 @@ impl Player {
         self.next = score.notes.partition_point(|n| n.at < from);
     }
 
+    /// Begins at `from` in the middle of a song, on a new instance. What sounds already belongs to the instance before.
+    pub fn enter(&mut self, score: &Score, from: i64) {
+        self.next = score.notes.partition_point(|n| n.at < from);
+    }
+
+    /// Plays nothing new. What sounds goes on to its end. `track` gives the place of a track in the edited plan.
+    pub fn leave(&mut self, score: &mut Score, track: impl Fn(&str) -> Option<usize>) {
+        self.active.retain(|a| a.struck);
+        self.next = score.notes.len();
+        for (t, id) in score.tracks.iter_mut().zip(&score.ids) {
+            t.0 = track(id).unwrap_or(usize::MAX);
+        }
+    }
+    pub fn is_idle(&self) -> bool {
+        self.active.is_empty()
+    }
+
     /// Continues `old`, which stands at sample `before` of the score `from`, at sample `now` of the edited `score`.
     /// Notes that are still written sound on, the others end. Added notes that would have begun earlier stay silent.
     pub fn take(&mut self, score: &mut Score, old: &Self, from: &Score, before: i64, now: i64) {

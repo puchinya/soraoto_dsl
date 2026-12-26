@@ -68,5 +68,5 @@ jobs:
         working-directory: web-player
       - run: npm test
         working-directory: web-player
-      - run: npm run test:browser -- --project=page --project=edit --project=sync --project=agent
+      - run: npm run test:browser -- --project=page --project=edit --project=plugin --project=sync --project=agent
         working-directory: web-player

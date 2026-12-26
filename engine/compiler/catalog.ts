@@ -1,7 +1,13 @@
 // What the compiler knows about instruments and effects. `engine/build-catalog.ts` makes the file of the built-in ones.
 
+import type { Descriptor } from "../host/types.ts";
+
 export interface CatalogParameter {
+  /** The number and the scale that a preset file needs. */
+  id?: number;
+  scale?: { kind: "linear" | "log" | "power"; exponent?: number };
   path: string;
+  name?: string;
   type: "float" | "int" | "bool" | "enum";
   min: number;
   max: number;
@@ -10,6 +16,11 @@ export interface CatalogParameter {
   values?: string[];
   default: number | string | boolean;
   automation: "none" | "block" | "sample_accurate";
+  readOnly?: boolean;
+  hidden?: boolean;
+  /** What a change does to the sound, and what each value of an enum means. */
+  description?: string;
+  values_about?: string[];
 }
 
 export interface CatalogEntry {
@@ -22,17 +33,33 @@ export interface CatalogEntry {
   presets: Record<string, Record<string, number | string | boolean>>;
   /** ID of the audio bus that listens to another channel. */
   sidechain?: number;
+  /** Whether it keeps a state in the song. */
+  state?: boolean;
+  about?: { name: string; version: string; vendor: string; homepage?: string; description?: string };
+  slots?: NonNullable<Descriptor["file_slots"]>;
+  commands?: NonNullable<Descriptor["commands"]>;
+  canvases?: NonNullable<Descriptor["canvases"]>;
+  /** Names of the streams of data. */
+  queues?: string[];
+  schema?: NonNullable<Descriptor["state_schema"]>;
+  /** The texts of the archive of a bundled plugin by path. The others carry their own. */
+  texts?: Record<string, string>;
 }
 
 /** By the name that a song uses. */
 export type Catalog = Record<string, CatalogEntry>;
 
 /** What a descriptor says about an instrument or effect. `module` is what `buildPlan` names. */
-export function catalogEntry(d: any, module: string, presets: CatalogEntry["presets"] = {}): CatalogEntry {
+export function catalogEntry(d: any, module: string, presets: CatalogEntry["presets"] = {}, texts?: Record<string, string>): CatalogEntry {
   const parameters = d.parameters.map((p: any): CatalogParameter => ({
-    path: p.path, type: p.type, min: p.min ?? 0, max: p.max ?? (p.enum_values?.length ?? 2) - 1, unit: p.unit, ...(p.enum_values && { values: p.enum_values }),
+    id: p.id, ...(p.scale && p.scale.kind !== "linear" && { scale: p.scale }), path: p.path, name: p.name, type: p.type, min: p.min ?? 0, max: p.max ?? (p.enum_values?.length ?? 2) - 1, unit: p.unit, ...(p.enum_values && { values: p.enum_values }),
     default: p.type === "enum" ? p.enum_values[p.default] ?? p.default : p.type === "bool" ? !!p.default : p.default, automation: p.automation,
+    ...(p.read_only && { readOnly: true }), ...(p.hidden && { hidden: true }), ...(p.description && { description: p.description }), ...(p.enum_descriptions && { values_about: p.enum_descriptions }),
   }));
   const key = d.audio_buses.find((b: any) => b.direction === "input" && b.role === "sidechain");
-  return { id: d.id, module, kind: d.kinds[0], parameters, presets, ...(key && { sidechain: key.id }) };
+  return { id: d.id, module, kind: d.kinds[0], parameters, presets, ...(key && { sidechain: key.id }), ...(d.state_targets?.includes("song") && { state: true }),
+    about: { name: d.name, version: d.version, vendor: d.vendor, ...(d.homepage && { homepage: d.homepage }), ...(d.description && { description: d.description }) },
+    ...(d.file_slots?.length && { slots: d.file_slots.map(({ terms_url: to, ...s }: any) => ({ ...s, ...(/^https:/i.test(to ?? "") && URL.canParse(to) && { terms_url: to }) })) }), ...(d.commands?.length && { commands: d.commands }), ...(d.canvases?.length && { canvases: d.canvases }), ...(d.data_exchange_queues?.length && { queues: d.data_exchange_queues.map((q: any) => q.name) }),
+    ...(d.state_schema && { schema: d.state_schema }), ...(texts && Object.keys(texts).length && { texts }),
+  };
 }

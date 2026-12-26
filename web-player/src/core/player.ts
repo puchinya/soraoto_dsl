@@ -2,9 +2,11 @@
 import { type Source, createEngine, unsupported } from "../../../engine/host/engine.ts";
 import sinkUrl from "../../../engine/host/sink.ts?worker&url";
 import workerUrl from "../../../engine/host/worker.ts?worker&url";
+import { filesOf } from "../../../engine/ui/archive.ts";
 import { outOf } from "./audio.ts";
 import { type Levels, type LoudnessMeter, loudnessMeter } from "./loudness.ts";
 import { fetchModule } from "./modules.ts";
+import { resourcesOf } from "./plugin/packages.ts";
 import type { Made } from "./song.ts";
 
 export { unsupported };
@@ -35,12 +37,25 @@ function tailOf({ song }: Made) {
   return tail;
 }
 
+/** The file of a plugin that is not inside the engine. */
+export const pathOf = (module: string) => (module.endsWith(".wasm") ? module : `wasm/plugins/dsp/${module}/plugin.wasm`);
+/** Where the player gets the files of a song, and whom it tells that one is missing. The page sets them. */
+export const files = { body: async (_sha256: string): Promise<Blob | undefined> => undefined, missing(_plugin: string, _names: string[]) {} };
+/** The state and the files of a plugin. Without all of its files it sounds as without a state (spec §70.6). */
+async function keptOf({ id, state, files: names }: Made["sources"][number]): Promise<Pick<Source, "state" | "files">> {
+  const list = await Promise.all(Object.entries(names ?? {}).map(async ([name, sha256]) => ({ name, sha256, body: await files.body(sha256) }))), gone = list.filter((f) => !f.body).map((f) => f.name);
+  if (gone.length) { files.missing(id, gone); return {}; }
+  return { ...(state && { state }), ...(list.length && { files: list.map(({ name, sha256, body }) => ({ name, sha256, size: body!.size, load: async () => new Uint8Array(await body!.arrayBuffer()) })) }) };
+}
+
 /** The plugins of a plan with their modules. The catalog names the instruments of the player, and a song its own files. */
 const sourcesOf = (made: Made) => Promise.all(made.sources.map(async (source): Promise<Source> => {
-  if (source.module.startsWith("builtin:")) return source;
-  const path = source.module.endsWith(".wasm") ? source.module : `wasm/plugins/dsp/${source.module}/plugin.wasm`;
+  const { files: _, state: __, ...plain } = source;
+  if (source.module.startsWith("builtin:")) return plain;
+  const path = pathOf(source.module);
   // Plugins of the player share the memory of the engine. Others could damage it.
-  return { ...source, module: await fetchModule(path), memory: new URL(path, document.baseURI).href.startsWith(BUNDLED) ? "shared" : "isolated" };
+  const module = await fetchModule(path), reads = WebAssembly.Module.imports(module).some((i) => i.name === "asset_open");
+  return { ...plain, ...await keptOf(source), ...(reads && { resources: async () => resourcesOf(await filesOf(module)) }), module, memory: new URL(path, document.baseURI).href.startsWith(BUNDLED) ? "shared" : "isolated" };
 }));
 
 async function open(made: Made, sampleRate: number, mode: "realtime" | "offline") {

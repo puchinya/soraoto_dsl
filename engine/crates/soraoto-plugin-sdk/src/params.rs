@@ -33,6 +33,13 @@ pub struct Metadata {
     pub presets: &'static [(u32, &'static [f32])],
     /// Program list ID, program ID and encoded `ProgramInfoV1`.
     pub programs: &'static [(u32, u32, &'static [u8])],
+    /// Whether the plugin keeps a state in the song, and one for its user.
+    pub state: [bool; 2],
+    /// Whether it has files of its own in the song, or places for files of the user.
+    pub files: bool,
+    /// ID of each command, and the types of its arguments.
+    pub commands: &'static [(&'static str, &'static [&'static str])],
+    pub canvases: bool,
 }
 
 impl Metadata {
@@ -193,7 +200,7 @@ mod tests {
 
     #[derive(Default)]
     struct Probe(Vec<(usize, Change)>);
-    static META: Metadata = Metadata {
+    static META: Metadata = Metadata { state: [false; 2], files: false, commands: &[], canvases: false,
         descriptor: &[],
         params: &[
             ParamDef { id: 9, min: 0.0, max: 10.0, default: 0.0, scale: Scale::Linear, linear: true, read_only: false },

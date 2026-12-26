@@ -9,7 +9,7 @@ soraoto does not send your songs or settings to a server of the operator, or kee
 
 ## Storage on your device
 
-Songs and their history, shared modules, your sounds, settings and the state of the sync are kept in IndexedDB in your browser. The chosen language is kept in localStorage. The files of the app are kept in the browser too, so that it works without a network.
+Songs and their history, shared modules, your sounds, settings, files that you added to plugins and the state of the sync are kept in IndexedDB in your browser. The chosen language is kept in localStorage. The files of the app are kept in the browser too, so that it works without a network.
 
 Removing the data of this site from the browser deletes all of this. Keep backups of the songs you need, for example by saving them to files.
 
@@ -26,7 +26,7 @@ The log of what the app does is kept only in the memory of your device and is no
 The app connects to Google Drive only when you choose to. Your browser talks to Google directly, not through a server of the operator. The app asks for these two permissions, and not for access to your whole Drive.
 
 - `https://www.googleapis.com/auth/drive.file`: to read and write files that this app made. Songs and shared modules are stored in the folder "soraotoDSL" in My Drive.
-- `https://www.googleapis.com/auth/drive.appdata`: to read and write a place only for this app. Your sounds and settings are stored there.
+- `https://www.googleapis.com/auth/drive.appdata`: to read and write a place only for this app. Your sounds, settings and the files of your songs are stored there.
 
 To tell accounts apart, the app obtains the identifier that Google assigns and your email address, and keeps them on your device. The email address is sent only to Google, to connect the same account by itself the next time you open the app. It is removed from your device when you disconnect. The app does not obtain your name. The access key is kept only in memory and is never stored.
 

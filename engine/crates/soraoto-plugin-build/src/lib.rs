@@ -2,8 +2,11 @@
 //! Presets are in `presets.json` next to it, by name. The descriptor's `factory_presets` and `program_lists` come from there.
 //! Writes `plugin_metadata.rs` to `OUT_DIR`; include it with `soraoto_plugin_sdk::include_metadata!()`.
 //! The plugin's version is the version of its crate.
+//! The folder `archive` beside the descriptor has the screen, the resources and the guide of the plugin (§70.1).
 use serde_json::{json, Map, Value};
 use std::{env, fmt::Write, fs, path::Path};
+
+mod archive;
 
 pub fn generate(descriptor: &str) {
     println!("cargo:rerun-if-changed={descriptor}");
@@ -18,12 +21,37 @@ pub fn generate(descriptor: &str) {
         Err(_) => Map::new(),
     };
     set_presets(&mut json, &presets);
+    let folder = file.with_file_name("archive");
+    let files = if folder.is_dir() {
+        println!("cargo:rerun-if-changed={}", folder.display());
+        archive::read(&folder)
+    } else {
+        Vec::new()
+    };
+    let old = json.as_object_mut().unwrap().insert("archive".into(), (!files.is_empty()).into());
+    assert!(old.is_none(), "descriptor: remove \"archive\"; it tells whether the folder is there");
+    check_services(&json);
+    let bare = |key: &str| json[key].as_array().into_iter().flatten().filter(|p| p["hidden"] != true && p["description"].is_null()).count();
+    let (parameters, commands) = (bare("parameters"), bare("commands"));
+    if parameters + commands > 0 {
+        println!("cargo:warning={}: {parameters} parameters and {commands} commands have no description", json["name"].as_str().unwrap_or_default());
+    }
     let out = env::var("OUT_DIR").expect("OUT_DIR");
     let out = Path::new(&out);
     let mut cbor = Vec::new();
     encode(&json, &mut cbor);
     fs::write(out.join("descriptor.cbor"), &cbor).unwrap();
     fs::write(out.join("plugin_metadata.rs"), tables(&json, &presets)).unwrap();
+    let section = |name: &str, section: &str, file: &str| {
+        let bytes = format!("include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{file}\"))");
+        format!("#[cfg(target_arch = \"wasm32\")]\n#[link_section = \"{section}\"]\nstatic {name}: [u8; {bytes}.len()] = *{bytes};\n")
+    };
+    let mut sections = section("DESCRIPTOR_SECTION", "soraoto.plugin.v1", "descriptor.cbor");
+    if !files.is_empty() {
+        fs::write(out.join("archive.zip"), archive::pack(&files)).unwrap();
+        sections += &section("ARCHIVE_SECTION", "soraoto.archive", "archive.zip");
+    }
+    fs::write(out.join("plugin_sections.rs"), sections).unwrap();
 }
 
 fn set_version(descriptor: &mut Value, version: &str) {
@@ -64,6 +92,48 @@ fn set_presets(descriptor: &mut Value, presets: &Map<String, Value>) {
     assert!(old.is_none(), "descriptor: remove \"factory_presets\"; they come from presets.json");
     let lists = if programs.is_empty() { json!([]) } else { json!([{"id": 1, "unit_id": 0, "name": title, "mutable_program_names": false, "programs": programs}]) };
     d.entry("program_lists").or_insert(lists);
+}
+
+/// Actions of a screen, whose names a command cannot have (§69.6, §69.9).
+const ACTIONS: [&str; 7] = ["set", "reset", "show", "import", "save", "preset", "save_preset"];
+const TYPES: [&str; 9] = ["none", "bool", "int", "float", "string", "bytes", "files", "choices", "file"];
+
+/// The optional fields of §70.2 and §70.12.
+fn check_services(d: &Value) {
+    let some = |key: &str| d[key].as_array().map(|a| a.as_slice()).unwrap_or(&[]);
+    let id = |v: &Value| {
+        let id = v["id"].as_str().unwrap_or_default().to_string();
+        let first = id.starts_with(|c: char| c.is_alphabetic() || c == '_');
+        assert!(first && id.chars().all(|c| c.is_alphanumeric() || c == '_'), "descriptor: {id:?} is not a name");
+        id
+    };
+    for key in ["file_slots", "commands", "canvases"] {
+        let mut ids: Vec<_> = some(key).iter().map(id).collect();
+        ids.sort();
+        assert!(ids.windows(2).all(|w| w[0] != w[1]), "descriptor: {key} has the same id twice");
+    }
+    for c in some("commands") {
+        let id = id(c);
+        assert!(!ACTIONS.contains(&id.as_str()), "command {id}: this is the name of an action");
+        assert!(c["timeout_ms"].as_u64().is_some_and(|t| (1..=600_000).contains(&t)), "command {id}: timeout_ms is from 1 to 600000");
+        let known = |t: &Value| t.as_str().is_some_and(|t| TYPES.contains(&t));
+        assert!(known(&c["result"]) && c["result"] != "files", "command {id}: result is not a type");
+        for p in list(c, "parameters") {
+            assert!(p["name"].is_string() && known(&p["type"]) && !["none", "choices", "file"].contains(&p["type"].as_str().unwrap()), "command {id}: a parameter needs a name and a type");
+        }
+    }
+    let targets = some("state_targets");
+    assert!(targets.iter().all(|t| t == "song" || t == "user"), "descriptor: state_targets has song and user");
+    let schema = &d["state_schema"];
+    for target in ["song", "user"] {
+        assert!(targets.is_empty() || schema[target].is_array(), "descriptor: state_targets needs state_schema.{target}");
+        let fields = schema[target].as_array().map(|a| a.len()).unwrap_or(0);
+        assert!(fields == 0 || targets.iter().any(|t| t == target), "descriptor: state_schema.{target} without this state");
+    }
+    for p in some("parameters") {
+        let described = p["enum_descriptions"].as_array().map(|a| a.len());
+        assert!(described.is_none() || described == p["enum_values"].as_array().map(|a| a.len()), "{}: enum_descriptions needs one text for each value", p["path"]);
+    }
 }
 
 fn head(major: u8, value: u64, out: &mut Vec<u8>) {
@@ -225,6 +295,15 @@ fn tables(d: &Value, values: &Map<String, Value>) -> String {
             writeln!(s, "({}, {}, &{info:?}),", programs["id"], program["id"]).unwrap();
         }
     }
+    s.push_str("],\n");
+    let some = |v: &Value| v.as_array().is_some_and(|a| !a.is_empty());
+    let target = |t: &str| d["state_targets"].as_array().is_some_and(|a| a.iter().any(|x| x == t));
+    let own_files = d["state_schema"]["song"].as_array().is_some_and(|a| a.iter().any(|f| f["type"] == "file"));
+    writeln!(s, "state: [{}, {}],\nfiles: {},\ncanvases: {},\ncommands: &[", target("song"), target("user"), own_files || some(&d["file_slots"]), some(&d["canvases"])).unwrap();
+    for c in d["commands"].as_array().into_iter().flatten() {
+        let types: Vec<_> = list(c, "parameters").iter().map(|p| p["type"].as_str().unwrap()).collect();
+        writeln!(s, "({:?}, &{types:?}),", c["id"].as_str().unwrap()).unwrap();
+    }
     s.push_str("],\n};\n");
     s.push_str("/// Position of each parameter in the descriptor's list, as in `Plugin::set_param`.\n#[allow(dead_code)]\npub mod index {\n");
     for (i, p) in params.iter().enumerate() {
@@ -263,6 +342,30 @@ mod tests {
         assert!(std::panic::catch_unwind(move || set_presets(&mut d, &some)).is_err());
         for wrong in [r#"{"a": {"id": 1, "values": {}, "name": "x"}}"#, r#"{"a": {"id": 1}}"#, r#"{"a": {"id": 1, "values": {}}, "b": {"id": 1, "values": {}}}"#] {
             assert!(std::panic::catch_unwind(|| set_presets(&mut json!({"vendor": "V", "name": "N"}), &presets(wrong))).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn services_are_checked() {
+        let good = json!({
+            "file_slots": [{"id": "models"}], "canvases": [{"id": "wave"}], "commands": [{"id": "list", "parameters": [{"name": "models", "type": "files"}], "result": "choices", "timeout_ms": 1000}],
+            "state_targets": ["song"], "state_schema": {"song": [], "user": []}, "parameters": [{"path": "p", "enum_values": ["a", "b"], "enum_descriptions": ["A", "B"]}],
+        });
+        check_services(&good);
+        check_services(&json!({}));
+        let wrong: [fn(&mut Value); 7] = [
+            |d| d["commands"][0]["id"] = "set".into(),
+            |d| d["commands"][0]["timeout_ms"] = 0.into(),
+            |d| d["commands"][0]["result"] = "number".into(),
+            |d| d["canvases"] = json!([{"id": "a"}, {"id": "a"}]),
+            |d| d["file_slots"][0]["id"] = "a b".into(),
+            |d| d["state_schema"] = Value::Null,
+            |d| d["parameters"][0]["enum_descriptions"] = json!(["A"]),
+        ];
+        for (i, change) in wrong.iter().enumerate() {
+            let mut d = good.clone();
+            change(&mut d);
+            assert!(std::panic::catch_unwind(|| check_services(&d)).is_err(), "{i}");
         }
     }
 

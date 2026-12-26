@@ -15,7 +15,7 @@ assert.deepStrictEqual([...flat(ja as unknown as Tree).keys()].filter((k) => !al
 assert.deepStrictEqual([...all.en.keys()].filter((k) => !all.ja.has(k)), []);
 for (const [k, text] of all.en) assert.deepStrictEqual([...new Set(text.match(/\{\w+\}/g))].sort(), [...new Set(all.ja.get(k)!.match(/\{\w+\}/g))].sort(), `${k} has the same places`);
 
-const files = ["../src/", "../src/components/", "../src/core/", "../src/stores/", "../src/edit/", "../src/i18n/"].flatMap((f) => { const folder = new URL(f, import.meta.url); return readdirSync(folder, { withFileTypes: true }).filter((e) => e.isFile() && /\.(vue|ts)$/.test(e.name) && !/^(ja|en|names)\.ts$/.test(e.name)).map((e) => readFileSync(new URL(e.name, folder), "utf8")); }).join("\n");
+const files = ["../src/", "../src/components/", "../src/components/plugin/", "../src/core/", "../src/stores/", "../src/edit/", "../src/i18n/"].flatMap((f) => { const folder = new URL(f, import.meta.url); return readdirSync(folder, { withFileTypes: true }).filter((e) => e.isFile() && /\.(vue|ts)$/.test(e.name) && !/^(ja|en|names)\.ts$/.test(e.name)).map((e) => readFileSync(new URL(e.name, folder), "utf8")); }).join("\n");
 const used = new Set<string>();
 for (const [, k] of files.matchAll(/["'`]([a-z][A-Za-z]*\.\w+)["'`]/g)) if (all.en.has(k)) used.add(k);
 for (const [, k] of files.matchAll(/\bt\(\s*["'`]([\w.]+)["'`]/g)) assert(all.en.has(k), `${k} is missing`);

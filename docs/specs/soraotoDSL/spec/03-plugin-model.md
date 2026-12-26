@@ -29,10 +29,9 @@ event_effect
 hybrid
 ```
 
-GUI/editor/view embedding は ABI 1.0 の対象外。
+専用の画面、ステート、コマンドは§70が定める。
 
-GUI を除く音声・イベント・parameter・program・routing 機能は ABI 1.0 で仕様化する。
-永続的なPluginの設定は、プロジェクトのDSLと、型付きのパラメータの値だけで表す。
+永続的なPluginの設定は、曲のDSLに書く型付きのパラメータの値と、`song`のステート(§70.5)で表す。
 
 ## 22.1 Pluginのバイナリ / パッケージ
 
@@ -82,7 +81,7 @@ duplicate normalized path禁止
 
 へ解決する。
 
-`.wasm` 単体 Plugin では `plugin://` resource は存在しない。
+`plugin.wasm`の中のアーカイブ(§70.1)も、同じURIで読む。
 
 `asset://<sha256>` は package 外の Project Asset Registry。
 
@@ -256,9 +255,7 @@ Plugin間で自由に書き合う共有状態のABIを提供しない。memory�
 
 ## 22.2 実行時の構造
 
-soraoto Plugin ABI 1.0は、VSTのように処理部と編集用コントローラーの組を必須とせず、意図的に**論理的なPluginの実体を1つ**だけ使う。
-
-独自のGUIは対象外なので:
+soraoto Plugin ABI 1.0は、VSTのように処理部と編集用コントローラーの組を必須とせず、意図的に**論理的なPluginの実体を1つ**だけ使う。専用の画面を持つPluginでは、同じmoduleからGUI用の実体を別に作る(§70.3)。
 
 ```text
 parameter metadata / formatting / programs / units / MIDI mapping
@@ -274,7 +271,7 @@ persistent control/DSP synchronization
     -> one Plugin state model
 ```
 
-したがって、処理部と編集用コントローラーの間の、VST式の非公開の`IConnectionPoint` / `IMessage`の経路にあたるABIはない。メッセージを送る相手となる、Plugin内の第2の部品がないためである。そのメッセージが通常調整する、GUI以外の動作は、制御、設定のモデル、HostRequest、Data Exchangeで直接表す。
+したがって、2つの実体は直接やり取りしない。音を出す実体からはData Exchange、GUI用の実体からはパラメータ、ステート、`message`(§70.8)を使い、すべてHostを通す。
 
 ```text
 1 PluginNode
@@ -744,6 +741,7 @@ stop_processing
 -7  reserved
 -8  SORAOTO_E_ASSET_UNAVAILABLE
 -9  SORAOTO_E_INTERNAL
+-10 SORAOTO_E_CANCELLED
 ```
 
 Trap は status code ではなく Plugin fault。
@@ -831,7 +829,19 @@ CBOR response size が `2,147,483,647` bytes を超える query は `SORAOTO_E_O
 
 34  FORMAT_NOTE_EXPRESSION_VALUE
 35  PARSE_NOTE_EXPRESSION_TEXT
+
+36  GET_STATE
+37  SET_STATE
+38  CHECK_STATE
+39  LIST_FILES
+40  GET_FILE
+41  SET_FILE
+42  RUN_COMMAND
+43  UI_EVENTS
+44  GET_UI_OUTPUT
 ```
+
+36〜44の種類、要求、応答、呼び出せる状態は§70.4が定める。
 
 問い合わせのopcode:
 
@@ -1411,6 +1421,8 @@ PluginDescriptorV1 {
 }
 ```
 
+専用の画面、ステート、ファイル、コマンドのフィールドは§70.2、説明のフィールドは§70.12が加える。
+
 Plugin `id` は reverse-DNS ASCII。
 
 ```text
@@ -1433,7 +1445,7 @@ identity comparison は ASCII byte exact / case-sensitive。
 net.daradara.supersynth
 ```
 
-Pluginの識別は完全一致とし、グラフのノードと一緒に保存する。Pluginを置き換えるときは、DSLの識別を明示的に変える。`compatible_plugin_ids`は受け入れる元のIDを宣言し、`parameter_aliases`はオートメーションの参照を対応付けてよい。Hostは、置き換えたPluginに、現在の型付きのDSLの設定を適用する。Pluginの状態のデータや、状態の移行はない。
+Pluginの識別は完全一致とし、グラフのノードと一緒に保存する。Pluginを置き換えるときは、DSLの識別を明示的に変える。`compatible_plugin_ids`は受け入れる元のIDを宣言し、`parameter_aliases`はオートメーションの参照を対応付けてよい。Hostは、置き換えたPluginに、現在の型付きのDSLの設定と`song`のステートを適用する。
 
 ## 24.4 Process Context Requirements
 
@@ -3140,6 +3152,9 @@ ParameterDescriptor {
 
     function: String?
     display_precision: UInt8?
+
+    description: String?              §70.12
+    enum_descriptions: List<String>?  §70.12
 }
 
 ScalePointV1 {
@@ -3630,7 +3645,7 @@ exact version mapping が fallback より優先する。
 
 ## 27.7 遠隔操作用のパラメータの表示
 
-Pluginは、独自のGUIなしで、ハードウェアのコントローラーや汎用のHostの遠隔操作用の配置を公開してよい。
+Pluginは、専用の画面の有無にかかわらず、ハードウェアのコントローラーや汎用のHostの遠隔操作用の配置を公開してよい。
 
 `RemoteRepresentationV1`は、VSTのRemote Parameter Presentationと意味が同等だが、VST Remote XMLではなくDeterministic CBORを使う。
 
@@ -4030,6 +4045,8 @@ PluginConfigV1 {
     data_exchange_queues: List<ActiveDataExchangeQueueV1>
 
     capacities: ProcessCapacitiesV1
+
+    role, state_bytes, files, spare_bytes: §70.3
 }
 
 HostInfoV1 {

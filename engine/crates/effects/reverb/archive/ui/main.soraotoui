@@ -1,0 +1,12 @@
+ui Reverb {
+  use plugin
+  row {
+    gap: 8
+    knob mix
+    knob decay
+    knob room_size
+    knob damping
+    knob predelay
+    knob width
+  }
+}

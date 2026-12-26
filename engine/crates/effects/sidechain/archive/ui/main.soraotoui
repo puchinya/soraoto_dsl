@@ -1,0 +1,9 @@
+ui Sidechain {
+  use plugin
+  row {
+    gap: 8
+    knob amount
+    knob attack
+    knob release
+  }
+}

@@ -448,6 +448,8 @@ export class Session {
       trial.timer = setTimeout(() => { void trial.song.stop().catch(() => {}); if (this.#state.mode === "idle") this.#audio.rest(); }, seconds * 1000);
     } catch (e) { this.log.add("audition.failed", { message: messageOf(e) }); await this.#endTrial(); }
   }
+  /** Ends what `audition` lets sound. */
+  hush() { this.#trying++; const t = this.#trial; if (!t || this.#state.mode !== "idle") return; clearTimeout(t.timer); void t.song.stop().catch(() => {}); this.#audio.rest(); }
   async #endTrial() { const t = this.#trial; this.#trial = null; if (t) { clearTimeout(t.timer); await t.song.dispose().catch(() => []); } }
 
   toggleMute(track: string) { this.#set({ muted: toggled(this.#state.muted, track) }); this.#song?.mix(); }

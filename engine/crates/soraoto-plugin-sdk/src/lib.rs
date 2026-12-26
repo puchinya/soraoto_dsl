@@ -6,6 +6,7 @@
 
 mod audio;
 mod config;
+pub mod host;
 mod instance;
 mod params;
 #[cfg(feature = "testing")]
@@ -32,6 +33,15 @@ pub enum Event {
     /// `expression`: 1 pitch, 2 pressure, 3 timbre, 4 volume, 5 pan, or plugin-defined.
     Expression { id: u64, expression: u32, value: f64 },
     Controller { id: u32, channel: u16, value: f64 },
+}
+
+/// Where a state is kept (§70.5).
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// In the song. It belongs to the sound.
+    Song,
+    /// Beside the song. It belongs to the screen, and only an editor instance has it.
+    User,
 }
 
 pub trait Plugin: Sized {
@@ -63,6 +73,37 @@ pub trait Plugin: Sized {
     fn can_sleep(&self) -> bool {
         false
     }
+
+    // State, files, commands and screens (§70). The descriptor says which of them a plugin has.
+
+    /// Tells everything that is wrong with `state`, an encoded map, with the place of each problem.
+    fn check_state(_target: Target, _state: &[u8], _say: &mut impl FnMut(&str, &str)) {}
+    /// Replaces the whole state. `check_state` found nothing wrong with it.
+    fn set_state(&mut self, _target: Target, _state: &[u8]) -> Result<(), i32> {
+        Err(abi::abi::E_UNSUPPORTED)
+    }
+    /// Writes one map. Called twice, first to count the bytes.
+    fn write_state(&self, _target: Target, _to: &mut abi::cbor::Writer) {}
+
+    /// Takes over a file of the song. `uri` stays valid while the instance lives.
+    fn set_file(&mut self, _name: &str, _size: u64, _uri: &str) -> Result<(), i32> {
+        Err(abi::abi::E_UNSUPPORTED)
+    }
+    /// Name, size and revision of each file that the state uses.
+    fn files(&self, _each: &mut impl FnMut(&str, u64, u64)) {}
+    /// Fills `into` with the bytes from `offset`, which lie inside the file.
+    fn read_file(&self, _name: &str, _offset: u64, _into: &mut [u8]) {}
+
+    /// Runs a command. The types of `arguments`, an encoded list, are right. An error must leave everything as it was.
+    fn command(&mut self, _index: usize, _arguments: abi::cbor::Reader) -> Result<(), i32> {
+        Err(abi::abi::E_UNSUPPORTED)
+    }
+    /// Takes `events`, an encoded list of `UiEventV1`.
+    fn ui_events(&mut self, _events: abi::cbor::Reader) -> Result<(), i32> {
+        Err(abi::abi::E_UNSUPPORTED)
+    }
+    /// Writes the `UiOutputV1` of the last command or events. Called twice, first to count the bytes.
+    fn write_ui_output(&self, _to: &mut abi::cbor::Writer) {}
 }
 
 /// Includes the output of `soraoto_plugin_build::generate`, which defines `METADATA`.
@@ -73,14 +114,12 @@ macro_rules! include_metadata {
     };
 }
 
-/// Puts the descriptor into the module's `soraoto.plugin.v1` section. Part of `export_plugin!`.
+/// Puts the descriptor into the module's `soraoto.plugin.v1` section, and the files of `archive/` into `soraoto.archive`.
+/// Part of `export_plugin!`.
 #[macro_export]
 macro_rules! descriptor_section {
     () => {
-        #[cfg(target_arch = "wasm32")]
-        #[used]
-        #[link_section = "soraoto.plugin.v1"]
-        static DESCRIPTOR_SECTION: [u8; include_bytes!(concat!(env!("OUT_DIR"), "/descriptor.cbor")).len()] = *include_bytes!(concat!(env!("OUT_DIR"), "/descriptor.cbor"));
+        include!(concat!(env!("OUT_DIR"), "/plugin_sections.rs"));
     };
 }
 

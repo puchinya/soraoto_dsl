@@ -1,5 +1,6 @@
 // What every thread does: instantiate the engine and the plugins on the shared memories.
 // All threads must add the same functions to the engine's table in the same order.
+import { type Services, hostFunctions } from "./services.ts";
 import type { Begin, Change, EngineExports, Setup, Unit } from "./types.ts";
 
 export interface Loaded { exports: Record<string, any>; at: number; stack: { sp: WebAssembly.Global; top: number } | null; functions: number[] }
@@ -26,8 +27,9 @@ export function dylink(module: WebAssembly.Module) {
  * A unit is a plugin module on the memory of the engine, or one isolated plugin with its own memory:
  * { key, module, memory: Memory | null, base, stack, at }. `at` is its first entry in the engine's table.
  * `stack` is the address of the first stack; each thread has its own `stackSize` bytes.
+ * `services` are for the thread that creates the plugins.
  */
-export function instantiate(setup: Setup, thread: number) {
+export function instantiate(setup: Setup, thread: number, services?: Services) {
   const top = (first: number) => first + (thread + 1) * setup.stackSize;
   const engine = new WebAssembly.Instance(setup.modules.engine, { env: { memory: setup.memory } }).exports as unknown as EngineExports;
   engine.__stack_pointer.value = top(setup.stack);
@@ -39,7 +41,7 @@ export function instantiate(setup: Setup, thread: number) {
     if (first + FUNCTIONS > table.length) table.grow(first + FUNCTIONS - table.length);
     const sp = own ? global(top(stack), true) : engine.__stack_pointer;
     const env = { memory: memory ?? setup.memory, __indirect_function_table: functions, __memory_base: global(base), __table_base: global(own ? 1 : at), __stack_pointer: sp };
-    const exports = new WebAssembly.Instance(module, { env }).exports as Record<string, any>;
+    const exports = new WebAssembly.Instance(module, { env, soraoto_host_v1: hostFunctions(env.memory, services) }).exports as Record<string, any>;
     exports.__wasm_apply_data_relocs?.();
     exports.__wasm_call_ctors?.();
     ["process", "stop_processing", "reset", "start_processing"].forEach((name, i) => set(first + i, exports[`soraoto_plugin_${name}`]));

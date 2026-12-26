@@ -19,6 +19,9 @@ export function numberText(value: number, unit: string | undefined, now?: string
   return digits(value) + (UNITS[unit ?? ""] ?? "");
 }
 
+/** A value of a parameter as the song writes it, without losing any of it. */
+export const exactText = (value: number | string | boolean, unit: string | undefined, type: string) => (typeof value !== "number" ? String(value) : type === "int" ? String(Math.round(value)) : (Math.abs(value) < 1e-6 ? "0" : String(+value.toPrecision(7)).replace(/^(-?)(\d)(?:\.(\d+))?e-(\d+)$/, (_, s, a, b = "", n) => `${s}0.${"0".repeat(n - 1)}${a}${b}`)) + (UNITS[unit ?? ""] ?? ""));
+
 /** Sets `name: text` in a block, or takes it out when the text is null. */
 export function putItem(source: string, block: Blocks, name: string, text: string | null): Change[] {
   const i = itemOf(block, name);

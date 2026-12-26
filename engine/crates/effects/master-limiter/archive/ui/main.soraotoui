@@ -1,0 +1,10 @@
+ui Limiter {
+  use plugin
+  row {
+    gap: 8
+    knob ceiling
+    knob input_gain
+    knob release
+    toggle true_peak
+  }
+}

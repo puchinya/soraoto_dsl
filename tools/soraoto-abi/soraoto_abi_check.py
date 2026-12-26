@@ -14,12 +14,15 @@ Running one module on several threads at once is not checked here.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import math
 import re
 import struct
 import sys
 import unicodedata
+import zipfile
+import zlib
 
 ABI = "1.0"
 ABI_NUMBER = 0x0001_0000
@@ -685,6 +688,91 @@ def check_interface(data: bytes, d: dict):
         yield f"parameter {path}: missing from the interface"
 
 
+# Operations that a command must not be named like, as a screen has them already.
+ACTIONS = {"set", "reset", "show", "import", "save", "preset", "save_preset"}
+TYPES = {"none", "bool", "int", "float", "string", "bytes", "files", "choices", "file"}
+
+
+def check_services(d: dict):
+    """The optional fields for states, files, commands and drawings."""
+    lists = {}
+    for key in ("state_targets", "file_slots", "commands", "canvases"):
+        lists[key] = d.get(key) or []
+        if not isinstance(lists[key], list):
+            yield f"{key} must be a list"
+            return
+    for key in ("file_slots", "commands", "canvases"):
+        ids = [e.get("id") if isinstance(e, dict) else None for e in lists[key]]
+        if not all(isinstance(i, str) and re.fullmatch(r"[^\W\d]\w*", i) for i in ids) or len(set(ids)) != len(ids):
+            yield f"{key}: every entry needs a name of its own as id"
+            return
+    for slot in lists["file_slots"]:
+        url = slot.get("terms_url")
+        if url is not None and not (isinstance(url, str) and re.match(r"https://[^/\s]", url)):
+            yield f"file_slots: {slot['id']} needs an https address as terms_url"
+    if d.get("archive") not in (None, True, False):
+        yield "archive must be a Bool"
+    if not set(map(str, lists["state_targets"])) <= {"song", "user"}:
+        yield "state_targets has an unknown value"
+    schema = d.get("state_schema")
+    if lists["state_targets"] and not (isinstance(schema, dict) and all(isinstance(schema.get(t), list) for t in ("song", "user"))):
+        yield "state_targets needs a state_schema with song and user"
+    parameters = {p["id"] for p in d["parameters"]}
+    for c in lists["commands"]:
+        where = f"command {c['id']}"
+        if c["id"] in ACTIONS:
+            yield f"{where}: this is the name of an action"
+        if not (uint(c.get("timeout_ms")) and 1 <= c["timeout_ms"] <= 600_000):
+            yield f"{where}: timeout_ms must be from 1 to 600000"
+        if c.get("result") not in TYPES - {"files"}:
+            yield f"{where}: result is not a type"
+        if not all(isinstance(p, dict) and isinstance(p.get("name"), str) and p.get("type") in TYPES - {"none", "choices", "file"} for p in c.get("parameters") or []):
+            yield f"{where}: a parameter needs a name and a type"
+    for c in lists["canvases"]:
+        if not set(c.get("parameters") or []) <= parameters:
+            yield f"canvas {c['id']}: unknown parameter"
+
+
+MOST_BYTES, MOST_FILES, MOST_RATIO = 64 << 20, 4096, 200
+
+
+def check_archive(sections: list, d: dict):
+    if len(sections) > 1:
+        yield "more than one soraoto.archive section"
+        return
+    if bool(d.get("archive")) != bool(sections):
+        yield "the archive of the descriptor differs from the section"
+    if not sections:
+        return
+    try:
+        z = zipfile.ZipFile(io.BytesIO(sections[0]))
+        files = z.infolist()
+    except (zipfile.BadZipFile, ValueError, UnicodeDecodeError) as e:
+        yield f"not a ZIP: {e}"
+        return
+    if len(files) > MOST_FILES or sum(f.file_size for f in files) > MOST_BYTES:
+        yield f"more than {MOST_FILES} files or 64 MiB"
+        return
+    if len({f.filename for f in files}) != len(files):
+        yield "the same path twice"
+    for f in files:
+        # `orig_filename` still has what zipfile takes out of a path.
+        path = f.orig_filename
+        if path.startswith("/") or "\\" in path or "\0" in path or any(p in ("", ".", "..") for p in path.rstrip("/").split("/")):
+            yield f"{path!r} is not a path inside the archive"
+        elif path.split("/")[0] not in ("ui", "resources", "docs"):
+            yield f"{path}: only ui, resources and docs are allowed"
+        elif f.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED) or f.flag_bits & 1:
+            yield f"{path}: only stored and deflated files without a password are allowed"
+        elif f.file_size > MOST_RATIO * max(1, f.compress_size):
+            yield f"{path}: compressed more than {MOST_RATIO} times"
+        else:
+            try:
+                z.read(f)
+            except (zipfile.BadZipFile, zlib.error, EOFError) as e:
+                yield f"{path}: {e}"
+
+
 def static_checks(data: bytes, report: Report):
     """Returns (module, dylink info, descriptor), or None when nothing more can be checked."""
     try:
@@ -693,7 +781,7 @@ def static_checks(data: bytes, report: Report):
         report.rule("module", [e])
         return None
     report.rule("module", [])
-    sections = {n: [b for k, b in m.customs if k == n] for n in ("dylink.0", "soraoto.plugin.v1", "soraoto.interface")}
+    sections = {n: [b for k, b in m.customs if k == n] for n in ("dylink.0", "soraoto.plugin.v1", "soraoto.interface", "soraoto.archive")}
     link = {"mem": (0, 0), "table": (0, 0), "needed": []}
     problems = []
     if len(sections["dylink.0"]) != 1:
@@ -717,9 +805,12 @@ def static_checks(data: bytes, report: Report):
             raise Malformed(f"needs exactly one soraoto.plugin.v1 section, found {len(found)}")
         descriptor = cbor_decode(found[0])
         problems = list(check_descriptor(descriptor))
+        problems = problems or list(check_services(descriptor))
     except Malformed as e:
         problems = [e]
     described = report.rule("descriptor", problems)
+    if described:
+        report.rule("archive", check_archive(sections["soraoto.archive"], descriptor))
     interface = sections["soraoto.interface"]
     if described and interface:
         report.rule("interface", check_interface(interface[0], descriptor) if len(interface) == 1 else ["more than one soraoto.interface section"])
@@ -730,7 +821,8 @@ def static_checks(data: bytes, report: Report):
 
 OK, INVALID, BAD_STATE, UNSUPPORTED, INCOMPATIBLE = 0, -1, -2, -3, -5
 GET_DESCRIPTOR, CONFIGURE, GET_ACTIVE_CONFIG, GET_SNAPSHOT, SET_VALUES, LOAD_PRESET, GET_PROGRAM, LOAD_PROGRAM = 1, 2, 3, 4, 9, 10, 20, 21
-OPCODES = [*range(1, 13), 20, 21, 22, *range(27, 36)]
+GET_STATE, SET_STATE, CHECK_STATE, LIST_FILES, GET_FILE, SET_FILE, RUN_COMMAND, UI_EVENTS, UI_OUTPUT = range(36, 45)
+OPCODES = [*range(1, 13), 20, 21, 22, *range(27, 45)]
 FILL = 0xA5
 
 
@@ -830,7 +922,7 @@ class Sandbox:
         return result
 
 
-def make_config(d: dict, frames=256, rate=48000.0) -> dict:
+def make_config(d: dict, frames=256, rate=48000.0, role="processor") -> dict:
     offline = "realtime" not in d["process_modes"]
     return {
         "abi": 1,
@@ -842,6 +934,10 @@ def make_config(d: dict, frames=256, rate=48000.0) -> dict:
         "automation_state": "read",
         "host_info": {"id": "soraoto.abi-check", "name": "soraoto ABI check", "vendor": "soraotoDSL", "version": f"1.0.{REVISION}"},
         "host_capabilities": [],
+        "role": role,
+        "state_bytes": 0,
+        "files": [],
+        "spare_bytes": 0,
         "control_quantum_samples": 64,
         "active_audio_buses": [{"bus_id": b["id"], "layout": b["supported_layouts"][0], "presentation_latency_samples": 0} for b in d["audio_buses"] if b["default_active"] or b["required"]],
         "active_event_buses": [{"bus_id": b["id"], "dialect": dialect(b)} for b in d["event_buses"]],
@@ -1218,7 +1314,67 @@ def group_instances(box, d, section):
         yield "static data changed while processing"
 
 
-GROUPS = {"abi-version": group_version, "layout": group_layout, "lifecycle": group_lifecycle, "control": group_control, "parameters": group_parameters, "process": group_process, "instances": group_instances}
+def group_services(box, d, section):
+    """States, files, commands and drawings, of an instance for the sound and of one for the screen."""
+    null = b"\xf6"
+    sounding, editor = Plugin(box, d), Plugin(box, d, make_config(d, role="editor"))
+    for p in (sounding, editor):
+        p.expect("CONFIGURE", p.control(CONFIGURE, p.bytes)[0], OK)
+    editor.expect("activate of an editor", editor.step("activate"), BAD_STATE)
+    targets, commands, canvases = d.get("state_targets") or [], d.get("commands") or [], d.get("canvases") or []
+    request = lambda target, state: b"\xa2" + cbor_encode("state") + state + cbor_encode("target") + cbor_encode(target)
+    state_of = lambda target: editor.query(GET_STATE, {"target": target})[7:]
+    for target in ("song", "user"):
+        ask = cbor_encode({"target": target})
+        if target not in targets:
+            editor.expect(f"GET_STATE {target}, which the descriptor does not have,", editor.control(GET_STATE, ask)[0], UNSUPPORTED)
+            continue
+        if target == "user":
+            sounding.expect("GET_STATE user of an instance that sounds", sounding.control(GET_STATE, ask)[0], BAD_STATE)
+        others = {t: state_of(t) for t in targets if t != target}
+        first = state_of(target)
+        if not isinstance(cbor_decode(first), dict):
+            yield f"the state of {target} is not a map"
+            continue
+        editor.expect(f"SET_STATE {target} with its own state", editor.control(SET_STATE, request(target, first))[0], OK)
+        if state_of(target) != first:
+            yield f"the state of {target} changes when it is set to itself"
+        unknown = request(target, cbor_encode({"zz unknown": 1}))
+        need = editor.control(CHECK_STATE, unknown)[0]
+        problems = cbor_decode(editor.control(CHECK_STATE, unknown, need)[1]) if 0 < need <= MAX_RESPONSE else {}
+        if not isinstance(problems, dict) or not problems.get("problems") or not all(isinstance(q, dict) and set(q) == {"path", "message"} for q in problems["problems"]):
+            yield f"CHECK_STATE {target} does not report an unknown key"
+        for what, bad in (("an unknown key", unknown), ("a list", request(target, b"\x80")), ("33 levels", request(target, b"\xa1\x61a" + b"\x81" * 32 + b"\1"))):
+            if editor.control(SET_STATE, bad)[0] != INVALID or state_of(target) != first:
+                yield f"SET_STATE {target} with {what} must fail and change nothing"
+        if any(state_of(t) != s for t, s in others.items()):
+            yield f"SET_STATE {target} changed the other state"
+    own_files = any(isinstance(f, dict) and f.get("type") == "file" for f in ((d.get("state_schema") or {}).get("song") or []))
+    if own_files:
+        listed = cbor_decode(editor.query(LIST_FILES))
+        for f in listed["files"]:
+            part = cbor_decode(editor.query(GET_FILE, {"name": f["name"], "offset": 0, "length": 1000}))
+            if len(part["data"]) != min(1000, f["size"]):
+                yield f"GET_FILE {f['name']}: {len(part['data'])} bytes of {f['size']}"
+        editor.expect("GET_FILE of an unknown file", editor.control(GET_FILE, cbor_encode({"name": "zz", "offset": 0, "length": 1}))[0], INVALID)
+    if commands:
+        # What a command does is not known here, so none is run.
+        call = lambda ident, arguments: cbor_encode({"id": ident, "arguments": arguments})
+        sounding.expect("RUN_COMMAND of an instance that sounds", sounding.control(RUN_COMMAND, call(commands[0]["id"], []))[0], BAD_STATE)
+        editor.expect("RUN_COMMAND with an unknown id", editor.control(RUN_COMMAND, call("zz unknown", []))[0], INVALID)
+        for c in commands:
+            editor.expect(f"RUN_COMMAND {c['id']} with one argument too many", editor.control(RUN_COMMAND, call(c["id"], [None] * (len(c["parameters"]) + 1)))[0], INVALID)
+    else:
+        editor.expect("RUN_COMMAND without commands", editor.control(RUN_COMMAND, cbor_encode({"id": "zz", "arguments": []}))[0], UNSUPPORTED)
+    for c in canvases:
+        event = {"kind": "open", "canvas": c["id"], "time_ms": 0.0, "width": 320.0, "height": 160.0, "scale": 2.0, "theme": {"accent": 0x336699FF}, "language": "en", "knob_mode": "linear"}
+        editor.expect(f"UI_EVENTS open of {c['id']}", editor.control(UI_EVENTS, cbor_encode({"events": [event]}))[0], OK)
+        drawn = cbor_decode(editor.query(UI_OUTPUT))
+        if not any(x.get("canvas") == c["id"] for x in drawn.get("drawings", [])):
+            yield f"canvas {c['id']}: nothing is drawn when it opens"
+
+
+GROUPS = {"abi-version": group_version, "layout": group_layout, "lifecycle": group_lifecycle, "control": group_control, "parameters": group_parameters, "process": group_process, "instances": group_instances, "services": group_services}
 
 
 def dynamic_checks(wasmtime, data: bytes, parsed, report: Report, seconds: float):

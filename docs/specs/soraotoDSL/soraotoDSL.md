@@ -5,7 +5,7 @@
 **意味のずれの防止:** 意味ごとに担当を1つにする(§60.0)  
 **Component ABI:** `soraoto:component@1.0.0`  
 **WASM Plugin ABI:** `1.0`  
-**VSTの機能の目標:** `VST 3.8.1 non-GUI`
+**VSTの機能の目標:** `VST 3.8.1`
 
 soraotoDSL は作曲・アレンジ・演奏表現・歌詞・DAW構造・オートメーション・
 compile-time Component・realtime/offline WASM Plugin を同一Project IRへ統合するDSL。
@@ -32,6 +32,8 @@ Semantic ownershipは§60.0に従う。
 | `spec/07-performance.md` | 楽器の演奏 / 歌詞 / ドラム / Performance IR | §35–40, §63 |
 | `spec/08-interchange.md` | クリップボード / VST-XMLブリッジ | §66 |
 | `spec/09-conformance.md` | 検査器 / 相互運用 / 完全性の一覧 | §67–68 |
+| `spec/10-ui.md` | GUIの宣言言語 | §69 |
+| `spec/11-plugin-ui.md` | Pluginの専用GUI / ステート / ファイル / コマンド | §70 |
 | `examples/soraotoDSL-example.md` | 例 / 早見表 / 役割ごとの案内 | §56–58 |
 
 ## 保守
@@ -70,7 +72,7 @@ Semantic ownershipは§60.0に従う。
 - GUI・AI・CLIは、同じソースを編集する(§53)。
 - 生成物は provenance を保持し、元の場所をたどれる。
 - 乱数は`seed`から決定的に求め、再現可能にする。
-- WASM Plugin の目標は **GUI を除く VST クラスの plugin-host 機能を表現できること**であり、VST3 binary ABI 互換を意味しない。
+- WASM Plugin の目標は **VST クラスの plugin-host 機能と専用の画面を表現できること**であり、VST3 binary ABI 互換を意味しない。
 
 ---
 

@@ -15,11 +15,13 @@
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |
 | `crates/soraoto-relay` | `isolated`のプラグインとエンジンの間のコピー |
 | `compiler/` | DSLコンパイラ(`index.ts`)、エンジンが受け取る`plan`の作成(`plan.ts`)、MIDIへの変換(`midi.ts`)。ブラウザの機能は使わず、エンジン本体からも参照しない |
+| `ui/` | Pluginの画面(`.soraotoui`)の検査、同梱のアーカイブ、`.soraoto.user`。ブラウザの機能は使わない |
 | `host/` | ブラウザとNode用のTypeScript。モジュールの読み込み、プラグインの作成、Workerの起動、AudioWorkletへの出力(`sink.ts`) |
 | `tools/piano-fit/` | コンサートグランドの物理データを録音に合わせる道具。使い方は[README](tools/piano-fit/README.md) |
 | `../wasm/plugins/dsp/drum-machine/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
 | `../wasm/plugins/dsp/super-synth/` | 同梱音源。`build/engine/super-synth.wasm`になる |
 | `examples/tone`、`examples/echo` | 最小の音源とエフェクト |
+| `examples/sketch` | ステート、ファイル、コマンド、独自の描画、専用の画面を使う音源 |
 | `examples/faults` | 指定したABIの規則を1つ破る、検査スクリプトの試験用プラグイン |
 | `gate/` | [段階0の検証](gate/README.md) |
 
@@ -121,7 +123,7 @@ const midi = buildMidi(song); // Uint8Array
 | `builtin:soraoto/eq` | 8帯域のEQ。`band1_enabled`、`band1_type`、`band1_frequency`のように指定する |
 | `builtin:soraoto/delay` | チャンネルごとに独立したディレイ |
 
-パラメータは各crateの`descriptor.json`、プリセットは隣の`presets.json`にある(ないものは置かない)。版はcrateの`version`から入るため、書くとビルドエラーになる。エフェクトを足すには、`crates/effects/`にcrateを作り、`soraoto-engine-wasm`の`Cargo.toml`と`builtin.rs`に1行ずつ加える。
+パラメータは各crateの`descriptor.json`、プリセットは隣の`presets.json`にある(ないものは置かない)。版はcrateの`version`から入るため、書くとビルドエラーになる。画面は`archive/ui/main.soraotoui`に書く。エフェクトを足すには、`crates/effects/`にcrateを作り、`soraoto-engine-wasm`の`Cargo.toml`と`builtin.rs`に1行ずつ加える。
 
 ## plan
 

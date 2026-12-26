@@ -8,7 +8,7 @@ import { language } from "./lyrics.ts";
 import type { Attributes } from "./notes.ts";
 import { decimal, greatest, least, ONE, type Ratio, ratio, ZERO } from "./ratio.ts";
 import type { Family, Lyric, Performance } from "./song.ts";
-import { type Context, describe, evaluate, fail, plain, type Scope, type Value } from "./values.ts";
+import { type Context, describe, evaluate, fail, plain, type Scope, type Value, valued } from "./values.ts";
 
 /** Kinds of the values that a performance takes. A list has the names that may be written. */
 type Kind = "norm" | "bool" | "string" | "strings" | "count" | "curve" | "pitches" | "range" | "language" | string[];
@@ -57,8 +57,7 @@ export function family(value: A.Value, scope: Scope, context: Context): { family
   const text = name.kind === "path" ? name.text : fail(scope, value, "type", `performance is one of ${Object.keys(FAMILIES).join(", ")}`);
   if (!Object.hasOwn(FAMILIES, text)) return fail(scope, name, "unknown", `There is no performance ${text}${hint(text, Object.keys(FAMILIES))}. It is one of ${Object.keys(FAMILIES).join(", ")}`);
   const spec = FAMILIES[text as Family], options: Record<string, unknown> = { ...spec.defaults };
-  for (const item of value.kind === "component" ? value.settings.items : []) {
-    if (item.kind === "bad") continue;
+  for (const item of value.kind === "component" ? valued(value.settings, scope) : []) {
     const kind = spec.options[item.name.text];
     if (!kind) return fail(scope, item.name, "unknown", `${text} has no ${item.name.text}${hint(item.name.text, Object.keys(spec.options))}`);
     options[item.name.text] = take(kind, item.name.text, item.value, scope, context);
@@ -99,8 +98,7 @@ function noteCurve(value: A.Expr, scope: Scope, context: Context): NoteCurve {
 /** Reads `{ … }` after a note. */
 export function attributes(settings: A.Settings, name: Family, scope: Scope, context: Context): Attributes {
   const out: Attributes = { values: {} }, spec = FAMILIES[name], seen = new Set<string>();
-  for (const item of settings.items) {
-    if (item.kind === "bad") continue;
+  for (const item of valued(settings, scope)) {
     const key = item.name.text, { value } = item, value_ = () => (value.kind === "settings" || value.kind === "component" ? fail(scope, value, "type", `${key} takes a value and not a block`) : evaluate(value, scope, context));
     if (seen.has(key)) return fail(scope, item.name, "twice", `This note has ${key} already`);
     seen.add(key);
