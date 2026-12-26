@@ -28,7 +28,7 @@ const shareText = () => t("modules.hint");
 
 <template>
   <aside class="explorer" :aria-label="t('explorer.title')">
-    <div class="brand"><IconButton icon="panel" :label="t('explorer.hide')" :hint="keysText('Mod+B')" @click="desk.device({ explorer: false })" /><button type="button" class="home" :title="t('welcome.open')" @click="desk.welcome = true; leave()">soraoto</button></div>
+    <div class="brand"><IconButton icon="panel" :label="t('explorer.hide')" :hint="keysText('Mod+B')" @click="desk.device({ explorer: false })" /><button type="button" class="home" :title="t('welcome.open')" @click="desk.welcome = true; leave()"><img src="/icons/icon.svg" alt="" width="24" height="24" />soraoto</button></div>
     <button type="button" class="line" @click="actions.newSong(); leave()"><AppIcon name="add" />{{ t("song.new") }}</button>
     <button type="button" class="line" @click="actions.pickFile()"><AppIcon name="import" />{{ t("welcome.file") }}</button>
     <div class="find"><input v-model="find" type="search" :placeholder="t('explorer.find')" :aria-label="t('explorer.find')" /></div>

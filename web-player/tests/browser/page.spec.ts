@@ -251,6 +251,7 @@ test("the pages about licenses, terms and privacy", async ({ page, context }) =>
     await expect(tab.locator("h1")).toHaveText(title);
     await tab.getByRole("link", { name: "日本語" }).click();
     await expect(tab.locator("html")).toHaveAttribute("lang", "ja");
+    await expect.poll(() => tab.locator("header img").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
     await tab.close();
   }
   // Everything of others that the app has is named with its license.
