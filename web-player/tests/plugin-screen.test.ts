@@ -24,6 +24,7 @@ import { Sha256 } from "../src/core/plugin/sha256.ts";
 import { Users } from "../src/core/plugin/users.ts";
 import { SLOTS, putKept } from "../src/edit/state.ts";
 import { patch } from "../src/edit/text.ts";
+import { threads } from "./editor-thread.ts";
 import { exactText } from "../src/edit/settings.ts";
 import { channelOf } from "../src/edit/tree.ts";
 import { soundOf } from "../src/edit/mix.ts";
@@ -31,34 +32,6 @@ import { soundOf } from "../src/edit/mix.ts";
 const module = new WebAssembly.Module(readFileSync(new URL("../../build/engine/sketch.wasm", import.meta.url))), entry = catalogEntry(descriptorOf(module), "sketch.wasm");
 const f = (v: number) => new Float(v), until = async (what: () => unknown) => { for (let i = 0; i < 400; i++) { if (what()) return; await wait(5); } assert.fail(`waited for ${what}`); };
 
-/** The instance on this thread. `silent` never answers these calls. */
-function threads(silent: string[] = []) {
-  const made: { asked: string[]; ended: boolean }[] = [];
-  return { made, make(): Thread {
-    const me = { asked: [] as string[], ended: false }, files = new Map<string, ReturnType<typeof bytesAsset>>();
-    let editor: EditorInstance, last = Promise.resolve();
-    made.push(me);
-    const thread: Thread = {
-      onmessage: null, onerror: null, terminate() { me.ended = true; },
-      postMessage(sent: unknown) {
-        // The code and the flag to cancel go to a thread without a copy, which this Node call does not do.
-        const { begin: b, ...rest } = sent as any, message = { ...structuredClone(rest), begin: b && { ...structuredClone({ given: b.given, resources: b.resources }), module: b.module, blobs: b.blobs, cancel: b.cancel } };
-        last = last.then(async () => {
-          const { id, begin, do: what, args, blobs } = message as any, answer = (data: object) => { if (!me.ended) thread.onmessage?.({ data: { id, ...data } } as MessageEvent); };
-          for (const [uri, blob] of Object.entries((begin?.blobs ?? blobs ?? {}) as Record<string, Blob>)) files.set(uri, bytesAsset(new Uint8Array(await blob.arrayBuffer())));
-          try {
-            if (begin) { editor = new EditorInstance(begin.module, begin.given, { asset: (uri) => files.get(uri), progress: () => !Atomics.load(new Int32Array(begin.cancel), 0) }); return answer({}); }
-            me.asked.push(what === "events" ? decode(args[0]).map((e: any) => e.kind).join("+") : what === "run" ? `run ${args[0]}` : what);
-            if (silent.includes(args[0])) return;
-            const e = editor as any;
-            answer({ value: what === "parameters" ? e.setParameters(args[0]) : what === "file" ? e.setFile(args[0]) : what === "body" ? new Blob([...e.body(args[0])]) : what === "run" ? e.run(args[0], new Encoded(args[1])) : what === "events" ? e.events(new Encoded(args[0])) : e[what](...args) });
-          } catch (e: any) { answer({ error: e.message, status: e.status, broken: e.status === undefined }); }
-        });
-      },
-    };
-    return thread;
-  } };
-}
 async function setUp(now: Partial<Now> = {}, silent: string[] = []) {
   const db = memoryDatabase(), bodies = new Bodies(db), users = new Users(db), t = threads(silent), edits: Edit[] = [], notes: string[] = [], said: string[] = [], logged: unknown[] = [];
   let song: Now = { params: { level: 0.8, release: 0.3 }, ...now }, taken = true, name: string | null = "Mine";

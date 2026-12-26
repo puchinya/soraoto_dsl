@@ -6,6 +6,7 @@ import { Float } from "../../../../engine/host/cbor.ts";
 import { descriptorOf, normalizedOf } from "../../../../engine/host/descriptor.ts";
 import type { Descriptor, Value } from "../../../../engine/host/types.ts";
 import type { Argument, Condition, Step } from "../../../../engine/ui/screen.ts";
+import type { DeviceEdit } from "../../edit/device.ts";
 import type { Kept } from "../../edit/state.ts";
 import { type Bodies, MOST_WRITTEN, type Missing, PRESETS, type Resource, addToSlot, presetPath } from "./bodies.ts";
 import { wrongIn } from "./drawing.ts";
@@ -16,8 +17,7 @@ import { type PresetFile, type Used, readPreset, writePreset } from "./presets.t
 
 /** What the song says about the plugin now. */
 export interface Now { params: Record<string, Value>; preset?: string; state?: StateMap; files?: Record<string, string>; slots?: SlotFiles }
-/** One step for the undo of the song. Null takes a setting out. `whole` replaces every setting. */
-export interface Edit { values: Record<string, Value | null>; preset?: string | null; kept?: Kept; whole?: boolean }
+export type Edit = DeviceEdit;
 export interface Choice { value: string; label: string }
 export interface View {
   states: Record<string, string>;
@@ -57,6 +57,8 @@ export interface Backing {
   /** What `.soraoto.user` has for this place, and where it goes. */
   user: { read(): Promise<{ view?: StateMap; state?: StateMap } | undefined>; write(change: { view?: StateMap; state?: StateMap }): Promise<void> };
 }
+/** An argument of a command from somebody who does not see the screen. */
+export type Given = { kind: "value"; value: string | number | boolean } | { kind: "files"; rows: Resource[] };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Files of the plugin and those of the user can have the same name. */
 const placeOf = (f: { slot?: string; name: string }) => `${f.slot ?? ""}/${f.name}`;
@@ -340,16 +342,16 @@ export class Panel {
     this.#set({ states: { ...this.#view.states, [state]: value } });
     void this.#backing.user.write({ view: this.#view.states }).catch(() => {});
   }
-  #arguments(args: Argument[], blobs: Record<string, Blob>, bodies: Map<string, Blob>) {
-    return args.map((a) => {
-      if (a.kind === "slot") return (this.#view.slots[a.name] ?? []).map((r) => { const uri = `asset://${r.sha256}`; const f = { name: r.path.slice(a.name.length + 1), slot: a.name }; blobs[uri] = bodies.get(r.sha256)!; this.#given.set(placeOf(f), r.sha256); return { ...f, size: r.size, uri }; });
-      return "value" in a ? a.value : this.#now.params[a.name];
+  #rows(a: Argument | Given): Resource[] | undefined { return a.kind === "files" ? a.rows : a.kind === "slot" ? this.#view.slots[a.name] ?? [] : undefined; }
+  async #call(id: string, args: (Argument | Given)[]) {
+    const editor = await this.#start(), blobs: Record<string, Blob> = {}, types = this.entry.commands!.find((c) => c.id === id)!.parameters;
+    for (const r of args.flatMap((a) => this.#rows(a) ?? [])) { const body = await this.#backing.bodies.need(r.sha256); if (!body) throw new Error(`${r.path}: the file is still on another device`); blobs[`asset://${r.sha256}`] = body; }
+    const list = args.map((a, i) => {
+      const rows = this.#rows(a);
+      if (rows) return rows.map((r) => { const [slot] = r.path.split("/"), f = { name: r.path.slice(slot.length + 1), slot }; this.#given.set(placeOf(f), r.sha256); return { ...f, size: r.size, uri: `asset://${r.sha256}` }; });
+      const v = "value" in a ? a.value : this.#now.params[(a as { name: string }).name];
+      return types[i].type === "float" ? new Float(Number(v)) : v;
     });
-  }
-  async #call(id: string, args: Argument[]) {
-    const editor = await this.#start(), blobs: Record<string, Blob> = {}, bodies = new Map<string, Blob>(), types = this.entry.commands!.find((c) => c.id === id)!.parameters;
-    for (const a of args) if (a.kind === "slot") for (const r of this.#view.slots[a.name] ?? []) { const body = await this.#backing.bodies.need(r.sha256); if (!body) throw new Error(`${r.path}: the file is still on another device`); bodies.set(r.sha256, body); }
-    const list = this.#arguments(args, blobs, bodies).map((v, i) => (types[i].type === "float" ? new Float(Number(v)) : v));
     return { editor, out: await editor.run(id, list, blobs) };
   }
   /** The choices of a command. It runs again only for other arguments. */
@@ -403,6 +405,20 @@ export class Panel {
       if (!(e as { cancelled?: boolean }).cancelled && !this.#closed) { this.#set({ failed: { ...this.#view.failed, [id]: message(e) } }); this.#port.say(`${id}: ${message(e)}`); }
       return false;
     } finally { this.#set({ running: null }); }
+  }
+  /** Runs a command without a screen and gives its result. All that it changes is one edit. One that writes or deletes files of the user changes nothing, and nothing sounds. */
+  ask(id: string, args: Given[]): Promise<unknown> {
+    return this.#queue(async () => {
+      await this.#start();
+      if (this.#view.missing.length) throw new Error(`files are missing: ${this.#view.missing.map((m) => m.name).join(", ")}`);
+      const { editor, out } = await this.#call(id, args);
+      if (out.actions.some((a) => a.kind === "write_file" || a.kind === "delete_file")) throw new Error("this command writes or deletes files, which only the user may do in the screen of the plugin");
+      this.#open++;
+      try { await this.#take(editor, { actions: out.actions.filter((a) => a.kind === "set_parameters" || (a.kind === "state_changed" && a.target === "song")), drawings: [], next_timer_ms: null }); }
+      finally { this.#open = Math.max(0, this.#open - 1); }
+      await this.#commit(editor);
+      return out.result;
+    });
   }
   cancel() { this.#alive?.cancel(); }
   /** What a parameter has without a word in the song. */

@@ -28,7 +28,7 @@ arrangement { Verse*2 }
 ## How to work
 
 1. Read the topics below that you need. Read `mistakes` before the first song.
-2. Look up sounds, effects and parameters. Do not guess a name: an unknown one is an error.
+2. Look up sounds, effects and parameters by name or by words. Do not guess: an unknown name is an error.
 3. Write a short song, check it, then add to it. Change only what you were asked to.
 
 ## Topics

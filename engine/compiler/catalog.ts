@@ -31,6 +31,8 @@ export interface CatalogEntry {
   parameters: CatalogParameter[];
   /** Values by path. A value that is not here is the default of the parameter. */
   presets: Record<string, Record<string, number | string | boolean>>;
+  /** What each preset is for. */
+  presets_about?: Record<string, string>;
   /** ID of the audio bus that listens to another channel. */
   sidechain?: number;
   /** Whether it keeps a state in the song. */
@@ -58,8 +60,8 @@ export function catalogEntry(d: any, module: string, presets: CatalogEntry["pres
     default: p.type === "enum" ? p.enum_values[p.default] ?? p.default : p.type === "bool" ? !!p.default : p.default, automation: p.automation,
     ...(p.read_only && { readOnly: true }), ...(p.hidden && { hidden: true }), ...(p.description && { description: p.description }), ...(p.enum_descriptions && { values_about: p.enum_descriptions }),
   }));
-  const key = d.audio_buses.find((b: any) => b.direction === "input" && b.role === "sidechain");
-  return { id: d.id, module, kind: d.kinds[0], parameters, presets, ...(key && { sidechain: key.id }), ...(d.state_targets?.includes("song") && { state: true }),
+  const told = (d.factory_presets ?? []).flatMap((p: any) => (p.meta?.comment ? [[p.meta.name, p.meta.comment]] : [])), key = d.audio_buses.find((b: any) => b.direction === "input" && b.role === "sidechain");
+  return { id: d.id, module, kind: d.kinds[0], parameters, presets, ...(told.length && { presets_about: Object.fromEntries(told) }), ...(key && { sidechain: key.id }), ...(d.state_targets?.includes("song") && { state: true }),
     about: { name: d.name, version: d.version, vendor: d.vendor, ...(d.homepage && { homepage: d.homepage }), ...(d.description && { description: d.description }) },
     ...(d.file_slots?.length && { slots: d.file_slots.map(({ terms_url: to, ...s }: any) => ({ ...s, ...(/^https:/i.test(to ?? "") && URL.canParse(to) && { terms_url: to }) })) }), ...(d.commands?.length && { commands: d.commands }), ...(d.canvases?.length && { canvases: d.canvases }), ...(d.data_exchange_queues?.length && { queues: d.data_exchange_queues.map((q: any) => q.name) }),
     ...(d.state_schema && { schema: d.state_schema }), ...(texts && Object.keys(texts).length && { texts }),

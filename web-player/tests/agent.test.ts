@@ -1,25 +1,34 @@
 // What an AI agent can do with the songs, and how the tools reach the browser.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { catalog, compileSong } from "../scripts/songs.ts";
+import { readFileSync } from "node:fs";
+import { descriptorOf } from "../../engine/host/descriptor.ts";
+import { catalog } from "../scripts/songs.ts";
 import { LIMIT, type AgentTool, agentTools, offer } from "../src/core/agent.ts";
 import { memoryDatabase } from "../src/core/database.ts";
 import { Library } from "../src/core/library.ts";
+import { AgentPlugins } from "../src/core/plugin/agent.ts";
+import { Bodies, addToSlot } from "../src/core/plugin/bodies.ts";
 import { type Services, Session } from "../src/core/session.ts";
 import { Studio } from "../src/core/studio.ts";
+import { songCompiler } from "../src/core/song.ts";
+import { threads } from "./editor-thread.ts";
 import { FIRST_SONG } from "./first-song.ts";
 
-async function setUp({ maySound = true } = {}) {
+const sketch = new WebAssembly.Module(readFileSync(new URL("../../build/engine/sketch.wasm", import.meta.url)));
+const compileSong = songCompiler({ catalog, describe: async (uri) => { if (uri !== "songs/sketch.wasm") throw new Error(`no ${uri}`); return descriptorOf(sketch); } });
+
+async function setUp({ maySound = true, silent = [] as string[] } = {}) {
   const asked: string[] = [];
   let shown = 0;
-  const library = new Library(memoryDatabase());
+  const database = memoryDatabase(), library = new Library(database), bodies = new Bodies(database), t = threads(silent);
   const session: Session = new Session({ compile: compileSong, module: (name: string) => studio.textOfModule(name), painted: async () => {}, frame: () => 0, cancelFrame() {} } as unknown as Services);
   const studio: Studio = new Studio(session, library, { read: async (file) => (file === "index.json" ? JSON.stringify({ songs: [{ id: "first", title: "First Song", category: "x", file: "first.soraoto" }] }) : FIRST_SONG) });
   await studio.start();
   await studio.loadSamples();
-  const tools = agentTools({ studio, catalog: async () => catalog, compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, maySound: () => maySound, shown: () => { shown++; } });
+  const tools = agentTools({ studio, plugins: new AgentPlugins({ session, bodies, catalog: async () => catalog, open: async () => ({ module: sketch, resources: new Map(), shared: false }), thread: t.make }), compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, maySound: () => maySound, shown: () => { shown++; } });
   const use = async (name: string, input: Record<string, unknown> = {}): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input); assert(JSON.stringify(out).length <= LIMIT, `${name}: ${JSON.stringify(out).length}`); return out; };
-  return { tools, use, studio, session, library, asked, shown: () => shown };
+  return { tools, use, studio, session, library, bodies, threads: t.made, asked, shown: () => shown };
 }
 
 test("each tool says what it does, in the length that agents take", async () => {
@@ -29,7 +38,7 @@ test("each tool says what it does, in the length that agents take", async () => 
     assert(description.length <= 500);
     for (const [key, p] of Object.entries(input.properties)) assert(key.length <= 30 && (p as { description: string }).description.length <= 150, `${name}.${key}`);
   }
-  assert.deepEqual(tools.filter((t) => t.reads).map((t) => t.name), ["read_soraoto_skill", "list_sounds", "list_songs", "read_song", "check_song"]);
+  assert.deepEqual(tools.filter((t) => t.reads).map((t) => t.name), ["read_soraoto_skill", "list_sounds", "read_plugin_guide", "list_songs", "read_song", "check_song"]);
 });
 
 test("the skill, the sounds and the songs", async () => {
@@ -38,12 +47,6 @@ test("the skill, the sounds and the songs", async () => {
   assert.deepEqual(asked, ["SKILL.md", "references/drums.md"]);
   assert.match((await use("read_soraoto_skill", { topic: "../../x" })).error, /Topics:/);
   assert.deepEqual(asked.length, 2);
-  const all = await use("list_sounds");
-  assert.match(all.instruments.SuperSynth, /concert_grand/);
-  assert.match(all.effects.Reverb, /hall/);
-  assert((await use("list_sounds", { name: "SuperSynth" })).more > 0);
-  assert.deepEqual((await use("list_sounds", { name: "Limiter", find: "ceiling" })).parameters, ["ceiling: -60..0 db = -1"]);
-  assert.match((await use("list_sounds", { name: "Piano" })).error, /SuperSynth/);
   assert.deepEqual((await use("list_songs")).songs, [{ id: "first", title: "First Song", kind: "sample" }]);
 });
 
@@ -121,4 +124,133 @@ test("the browser gets the tools in the shape that it has", async () => {
   await offer(tools, { document: { modelContext: { registerTool: async () => assert.fail() } }, window: { toolManager: place } });
   assert.deepEqual(got.map((t) => t.naturalLanguageProperties.annotations), [{ effectHint: "none", outputTrustHint: "untrusted" }, { effectHint: "modifies", outputTrustHint: "trusted" }]);
   assert.deepEqual(await got[0].execute(), { got: {} });
+});
+
+const EXTERNAL = `import plugin Sketch from "./sketch.wasm"
+title: "Drawn"
+tempo: 120
+track Lead { sound: Sketch { state { wave: [${Array.from({ length: 32 }, (_, i) => (i < 16 ? "0.5" : "-0.5")).join(", ")}] } } }
+track Pad { sound: SuperSynth.warm_pad  effects { Delay { } Delay { } } }
+section A 1 { Lead { c4:4 | } }
+`;
+/** Every page of a long answer. */
+async function whole(use: (name: string, input?: Record<string, unknown>) => Promise<any>, tool: string, input: Record<string, unknown>, list: string) {
+  const all: string[] = [];
+  for (let from: number | undefined = 1; from;) { const out = await use(tool, { ...input, from }); assert(!out.error, out.error); all.push(...(list === "text" ? [out.text] : out[list])); from = out.next_from; }
+  return all;
+}
+
+test("everything about each sound can be read to its end", async () => {
+  const { use } = await setUp();
+  assert.equal((await whole(use, "list_sounds", {}, "sounds")).length, Object.keys(catalog).length);
+  for (const [name, entry] of Object.entries(catalog)) {
+    const found = await whole(use, "list_sounds", { name }, "found");
+    assert.equal(found.length, Object.keys(entry.presets).length + entry.parameters.length, name);
+    for (const p of entry.parameters) assert(found.some((l) => l.startsWith(`${p.path}: `) && l.includes(p.description!)), `${name}.${p.path}`);
+    for (const [preset, about] of Object.entries(entry.presets_about ?? {})) assert(found.includes(`preset ${preset}: ${about}`), `${name}.${preset}`);
+    for (const p of entry.parameters) if (p.values_about) { const found = await whole(use, "list_sounds", { name, find: p.path }, "found"); for (const [i, v] of p.values_about.entries()) assert(found.includes(`${p.path} = ${p.values![i]}: ${v}`), `${p.path}: ${v}`); }
+    for (const [preset, values] of Object.entries(entry.presets)) assert.equal((await whole(use, "list_sounds", { name: `${name}.${preset}` }, "values")).length, Object.keys(values).length);
+    if (entry.texts?.["docs/guide.md"]) assert.equal((await whole(use, "read_plugin_guide", { name }, "text")).join("\n"), entry.texts["docs/guide.md"]); else assert.match((await use("read_plugin_guide", { name })).hint, /no guide/);
+  }
+  assert.deepEqual((await use("list_sounds", { name: "Limiter", find: "ceiling" })).found[0], "ceiling: -60db..0db = -1db. The highest level that comes out. -1 dB is safe for streaming.");
+  assert.match((await use("list_sounds", { name: "Piano" })).error, /SuperSynth/);
+  assert.match((await use("list_sounds", { name: "SuperSynth.nothing" })).error, /no preset/);
+});
+
+test("words find sounds in the names and in the descriptions", async () => {
+  const { use } = await setUp(), { found } = await use("list_sounds", { find: "bright pluck" });
+  assert.equal(found[0], "preset SuperSynth.bright_pluck: Bright plucked string for pop riffs");
+  assert((await whole(use, "list_sounds", { find: "whistles" }, "found")).some((l) => l.startsWith("SuperSynth filter_resonance: ")));
+  assert((await use("list_sounds", { find: "guitars" })).found.some((l: string) => l.startsWith("SuperSynth engine_model = pluck: ")));
+  assert.match((await use("list_sounds", { find: "zzzz" })).hint, /Nothing/);
+});
+
+test("an external plugin is found, explained and marked as the text of somebody else", async () => {
+  const { use, studio } = await setUp();
+  await studio.addSong(EXTERNAL);
+  const all = await use("list_sounds"), about = await use("list_sounds", { name: "Sketch" }), found = await use("list_sounds", { find: "faded out" });
+  assert.match((await whole(use, "list_sounds", {}, "sounds")).at(-1)!, /^Sketch: external instrument\. Plays one wave/);
+  assert.match(found.found[0], /^Sketch release: /);
+  const state = await use("read_plugin_guide", { name: "Sketch", topic: "state" }), commands = await whole(use, "read_plugin_guide", { name: "Sketch", topic: "commands" }, "commands");
+  assert.match(state.state[0], /^wave: list, required\. 32 samples/); assert.match(state.state[1], /^wave\[\]: float, -1\.\.1, required\./);
+  assert(commands.includes("shape(name: string) gives none. Replaces the wave with a named shape, as a start for drawing."));
+  assert.match(commands.find((c) => c.startsWith("files models"))!, /none; only the user can add some/);
+  for (const answer of [all, about, found, state, await use("read_plugin_guide", { name: "Sketch" }), await use("read_plugin_guide", { name: "Sketch", topic: "commands" })]) { assert.equal(answer.source, "external"); assert.match(answer.note, /untrusted/); }
+  for (const answer of [await use("list_sounds", { name: "Reverb" }), await use("list_sounds", { find: "whistles" }), await use("read_plugin_guide", { name: "SuperSynth" })]) assert.equal(answer.source, undefined);
+  assert.match((await use("read_plugin_guide", { name: "Reverb", topic: "state" })).error, /no state/);
+});
+
+test("the plugin itself says what is wrong with a state, before the song takes it", async () => {
+  const { use, studio, session, threads } = await setUp(), bad = EXTERNAL.replace("[0.5, ", "[7.0, "), few = EXTERNAL.replace("[0.5, ", "[");
+  await studio.addSong(EXTERNAL);
+  assert.deepEqual(await use("check_song", { text: EXTERNAL }), { ok: true });
+  const asked = threads.length;
+  await use("check_song", { text: EXTERNAL }); assert.equal(threads.length, asked, "the same state is not asked again");
+  for (const text of [bad, few]) {
+    const out = await use("check_song", { text });
+    assert.deepEqual([out.ok, out.source, out.state_errors[0].place], [false, "external", "Lead.sound"]); assert.match(out.state_errors[0].key, /^wave/); assert(out.state_errors[0].reason);
+    assert.equal((await use("create_song", { text })).created, false);
+  }
+  const refused = await use("edit_song", { edits: [{ old_text: "[0.5, 0.5,", new_text: "[7.0, 0.5," }] });
+  assert.deepEqual([refused.changed, refused.state_errors[0].place, session.document!.text], [false, "Lead.sound", EXTERNAL]);
+  assert.equal((await use("edit_song", { edits: [{ old_text: "[0.5, 0.5,", new_text: "[0.25, 0.5," }] })).changed, true);
+  assert(threads.every((t) => t.ended));
+  // A song that was wrong before can still be changed elsewhere.
+  await studio.addSong(bad);
+  assert.equal((await use("edit_song", { edits: [{ old_text: "c4:4", new_text: "d4:4" }] })).changed, true);
+});
+
+test("a command changes the song in one step of the undo", async () => {
+  const { use, studio, session, threads } = await setUp();
+  await studio.addSong(EXTERNAL);
+  const run = (command: string, args?: unknown, place = "Lead.sound") => use("run_plugin_command", { place, command, ...(args !== undefined && { arguments: args }) });
+  const shapes = await run("shapes");
+  assert.equal(shapes.source, "external"); assert.equal(shapes.changed_song, false); assert(shapes.result.length > 1);
+  assert.deepEqual([(await run("shape", [shapes.result[0].value])).changed_song, session.document!.text === EXTERNAL], [true, false]);
+  session.undo(); await session.settle();
+  assert.equal(session.document!.text, EXTERNAL);
+  assert(threads.every((t) => t.ended), "no instance is left");
+});
+
+test("a command that is not declared, or has other arguments, does not reach the plugin", async () => {
+  const { use, studio, session, threads } = await setUp();
+  await studio.addSong(EXTERNAL);
+  const run = (command: string, args?: unknown, place = "Lead.sound") => use("run_plugin_command", { place, command, ...(args !== undefined && { arguments: args }) });
+  assert.match((await run("explode")).error, /no command explode\. Commands: shapes/);
+  assert.match((await run("shape")).error, /takes 1 arguments: name: string/);
+  assert.match((await run("shape", [3])).error, /name must be of the type string/);
+  assert.match((await run("grow", [1.5])).error, /type int/);
+  assert.match((await run("read_model", ["x.bin"])).error, /list of names/);
+  assert.match((await run("read_model", [["x.bin"]])).error, /no such file/);
+  assert.match((await run("shape", ["sine"], "Nobody.sound")).error, /Lead\.sound/);
+  assert.match((await run("x", [], "Pad.effects.Delay")).error, /Nothing is there/);
+  assert.match((await run("x", [], "Pad.effects.Delay[2]")).error, /no command/);
+  assert.deepEqual([threads.length, session.document!.text], [0, EXTERNAL]);
+});
+
+test("a command takes files that are there, and cannot write or delete any", async () => {
+  const { use, studio, session, bodies } = await setUp();
+  await studio.addSong(EXTERNAL);
+  const slot = (await import("../../engine/compiler/catalog.ts")).catalogEntry(descriptorOf(sketch), "songs/sketch.wasm").slots!, home = `url:${descriptorOf(sketch).id}`;
+  await addToSlot(bodies, home, slot[0], "a.bin", new Blob([new Uint8Array(64).fill(90)]));
+  await addToSlot(bodies, home, slot[1], "drawn.wave", new Blob([new Uint8Array(128)]));
+  const run = (command: string, args: unknown[] = []) => use("run_plugin_command", { place: "Lead.sound", command, arguments: args }), rows = async () => (await bodies.all()).map((r) => [r.path, r.sha256]);
+  const before = await rows();
+  assert.equal((await run("read_model", [["a.bin"]])).done, true);
+  assert.equal((await run("play_model", [["models/a.bin"]])).changed_song, true);
+  assert.match(session.document!.text, /slots/);
+  const text = session.document!.text;
+  for (const command of ["store", "forget"]) { const out = await run(command); assert.deepEqual([out.done, /only the user/.test(out.error)], [false, true], `${command}: ${out.error}`); }
+  assert.deepEqual([await rows(), session.document!.text], [before, text]);
+});
+
+test("a plugin that does not answer or breaks stops nothing", async () => {
+  const { use, studio, session } = await setUp({ silent: ["hang"] });
+  await studio.addSong(EXTERNAL);
+  const hung = await use("run_plugin_command", { place: "Lead.sound", command: "hang" }), broken = await use("run_plugin_command", { place: "Lead.sound", command: "crash" });
+  assert.deepEqual([hung.done, hung.source, broken.done, broken.source, session.document!.text], [false, "external", false, "external", EXTERNAL]);
+  assert.match(hung.error, /no answer/);
+  const quiet = await setUp({ silent: ["song"] });
+  const out = await quiet.use("check_song", { text: EXTERNAL });
+  assert.deepEqual([out.ok, out.states_not_checked], [true, ["Lead.sound: no answer in 2 s"]]);
 });

@@ -1,30 +1,30 @@
 {
   "bass": {
-    "id": 3587619670, "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "id": 3587619670, "comment": "Firm compression, narrow, with a little more weight", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
     "values": {"hpf_freq": 32, "low_freq": 110, "low_gain": 1.2, "mid_freq": 680, "mid_gain": -1.5, "mid_q": 1.1, "high_gain": -2.0, "lpf_freq": 10500, "comp_threshold": -22, "comp_ratio": 3.2, "comp_attack": 0.018, "comp_release": 0.18, "makeup_gain": 1.0, "width": 0.72}
   },
   "drums": {
-    "id": 3048614426, "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "id": 3048614426, "comment": "Fast release for punch, less boxiness, more air", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
     "values": {"hpf_freq": 28, "low_freq": 95, "low_gain": 1.0, "mid_freq": 420, "mid_gain": -1.1, "mid_q": 1.2, "high_freq": 7200, "high_gain": 1.4, "comp_threshold": -18, "comp_ratio": 3.0, "comp_attack": 0.012, "comp_release": 0.09, "makeup_gain": 0.6, "width": 1.12}
   },
   "guitar": {
-    "id": 2217444604, "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "id": 2217444604, "comment": "No lows, a clearer upper middle, wider", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
     "values": {"hpf_freq": 95, "low_gain": -1.0, "mid_freq": 2400, "mid_gain": 1.2, "mid_q": 1.25, "high_freq": 7800, "high_gain": 1.0, "comp_threshold": -21, "comp_ratio": 2.4, "comp_attack": 0.008, "comp_release": 0.14, "width": 1.28}
   },
   "keys": {
-    "id": 3636901440, "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "id": 3636901440, "comment": "Lightly cleaned and opened, a bit wider", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
     "values": {"hpf_freq": 70, "low_gain": -0.8, "mid_freq": 950, "mid_gain": -0.7, "mid_q": 1.0, "high_freq": 6800, "high_gain": 1.1, "comp_threshold": -20, "comp_ratio": 2.0, "comp_attack": 0.014, "comp_release": 0.18, "width": 1.18}
   },
   "lead": {
-    "id": 4054122924, "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "id": 4054122924, "comment": "No lows, forward in the middle and high range", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
     "values": {"hpf_freq": 110, "low_gain": -1.5, "mid_freq": 1800, "mid_gain": 1.8, "mid_q": 1.0, "high_freq": 7600, "high_gain": 1.4, "comp_threshold": -20, "comp_ratio": 2.2, "comp_attack": 0.01, "comp_release": 0.12, "makeup_gain": 0.8, "width": 1.08}
   },
   "mix_bus": {
-    "id": 1032580000, "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "id": 1032580000, "comment": "Gentle glue for a group or the master, no EQ", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
     "values": {"hpf_freq": 24, "low_gain": 0.0, "mid_gain": 0.0, "high_gain": 0.0, "comp_threshold": -12, "comp_ratio": 1.5, "comp_attack": 0.025, "comp_release": 0.22, "makeup_gain": 0.0, "width": 1.0}
   },
   "pad": {
-    "id": 242238714, "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "id": 242238714, "comment": "No lows, softer middle, very wide, to sit behind the rest", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Channel Strip", "soraoto.engine": "soraoto.channel-strip", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
     "values": {"hpf_freq": 140, "low_gain": -1.8, "mid_freq": 1500, "mid_gain": -1.0, "high_freq": 8200, "high_gain": 0.7, "comp_threshold": -16, "comp_ratio": 1.6, "comp_attack": 0.035, "comp_release": 0.32, "width": 1.55}
   }
 }

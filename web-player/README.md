@@ -68,7 +68,7 @@ GOOGLE_CLIENT_ID=発行されたID npm run build
 
 ### AIエージェントから使う(WebMCP)
 
-対応するブラウザでは、AIエージェントが、曲を読む、作る、直す、鳴らすツールを使える。動作は[仕様](docs/specs/agent-behavior.md)にある。
+対応するブラウザでは、AIエージェントが、曲を読む、作る、直す、鳴らすツールと、音源やエフェクトの説明を読んで使うツールを使える。動作は[仕様](docs/specs/agent-behavior.md)にある。
 
 手元のChromeで試すには、`chrome://flags/#enable-webmcp-testing`を有効にする。公開した場所で、フラグなしで使えるようにするには、公開する人が次を行う。
 

@@ -1,0 +1,61 @@
+# SuperSynth
+
+Start from the preset that is closest to the sound you want, then change a few parameters. The comment of each preset tells what it is for.
+
+```soraoto
+track Pad { sound: SuperSynth.warm_pad { filter_cutoff: 2400hz  amp_attack: 400ms } }
+track Bass { sound: SuperSynth.round_bass }
+track Lead { sound: SuperSynth.mono_lead { portamento: 40ms  lfo1_pitch: 8cent } }
+```
+
+## Engine models
+
+`engine_model` decides how the sound is made. The parameters of a model begin with its prefix and do nothing in the others. A preset has already set the model, so it is seldom needed in a song.
+
+| Model | Sound | Its parameters |
+|---|---|---|
+| `wavetable` | synthesizer: basses, leads, pads, effects | `osc_`, `unison_`, `sub_`, `noise_`, `fm_`, `ring_mix`, `hard_sync`, `phase_distortion`, `pulse_width` |
+| `pluck` | guitar, plucked bass, harp | `pluck_` |
+| `tine` | electric piano, bell | `tine_` |
+| `bowed` | strings | `bow_` |
+| `flute` | flute | `flute_` |
+| `reed` | saxophone, clarinet | `reed_` |
+| `brass` | trumpet, brass section | `brass_` |
+| `vocal` | sung vowels | `vocal_` |
+| `concert_grand` | grand piano | `piano_` |
+
+Envelopes, filter, LFOs, pan, chorus and saturation work for every model but `concert_grand`. The piano takes `piano_`, `chorus_`, `saturation`, `output_width` and `master_gain`.
+
+## Which parameter for which wish
+
+| Wish | Change |
+|---|---|
+| darker, softer | lower `filter_cutoff` |
+| brighter | raise `filter_cutoff`; for `wavetable` also `osc_a_position` towards 0.29 |
+| shorter, plucked | short `amp_decay`, low `amp_sustain`, short `amp_release` |
+| swells in | longer `amp_attack` |
+| rings on | longer `amp_release` |
+| fatter, wider | `unison_voices` 3 to 7 with `unison_detune` 8 to 25, `stereo_spread`, `chorus_mix` |
+| more weight | `sub_level` |
+| alive, moving | `lfo2_position` 0.03, `voice_drift` 3, `voice_age_motion` |
+| vibrato | `lfo1_pitch` 5cent to 15cent at `lfo1_rate` 5hz |
+| a snap or squelch at the start | low `filter_cutoff`, `filter_env_amount` 0.4 to 0.8, short `filter_decay`; more `filter_resonance` squelches |
+| glide between notes | `voice_mode: legato` with `portamento` 20 to 80 ms |
+| dirt | `saturation`, `filter_drive` |
+
+## Waveforms of `wavetable`
+
+`osc_a_position` and `osc_b_position` go through eight waves and blend between them: 0 sine, 0.14 triangle, 0.29 saw, 0.43 square, 0.57 thin pulse, 0.71 vowel-like, 0.86 metallic, 1 bright and hollow.
+
+## Routes
+
+Four routes connect a source to a destination: `mod1_source`, `mod1_destination`, `mod1_amount`, and so on to `mod4_`. This opens the filter while a note is held:
+
+```soraoto
+track Swell { sound: SuperSynth.dark_pad { mod1_source: note_age  mod1_destination: filter_cutoff  mod1_amount: 0.3 } }
+```
+
+## Balance and cost
+
+- Set the balance of a mix with `gain` and `pan` of the track, not with `master_gain`.
+- Many unison voices, `oversample: x4` and long releases cost the most time.
