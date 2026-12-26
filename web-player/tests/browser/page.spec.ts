@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Page, expect, test } from "@playwright/test";
 import { createServer } from "vite";
+import { openOffline } from "./offline.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const opened = async (page: Page, id = "jazz-blue-lantern") => { await page.goto("./"); await page.locator(`#samples [data-sample=${id}]`).click(); await expect(page.locator("[data-clip]").first()).toBeVisible(); };
@@ -237,4 +238,27 @@ for (const [width, height] of [[375, 812], [320, 568]]) test(`a narrow screen, $
   }
   await page.locator("#sourceBtn").click();
   expect(await page.locator(".cm-scroller").evaluate((e) => { e.scrollTop = 1e6; return e.scrollTop > 0; })).toBe(true);
+});
+
+test.describe("as an app", () => {
+  test("it can be installed", async ({ page, request }) => {
+    await page.goto("./");
+    const manifest = await (await request.get((await page.locator("link[rel=manifest]").getAttribute("href"))!)).json();
+    expect([manifest.display, manifest.start_url]).toEqual(["standalone", "./"]);
+    for (const { src, sizes } of [...manifest.icons, { src: await page.locator("link[rel=apple-touch-icon]").getAttribute("href"), sizes: "180x180" }]) {
+      const size = await page.evaluate(async (url) => { const image = new Image(); image.src = url; await image.decode(); return `${image.naturalWidth}x${image.naturalHeight}`; }, src);
+      expect(size, src).toBe(sizes);
+    }
+  });
+
+  test("it opens a published song and edits it without a network", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "Playwright takes the network from a service worker only in Chromium.");
+    await openOffline(page);
+    await page.locator("#samples [data-sample=jazz-blue-lantern]").click();
+    await expect(page.locator("[data-clip]").first()).toBeVisible();
+    await page.locator("#tempo").fill("90"); await page.keyboard.press("Enter");
+    await expect(editor(page)).toContainText("tempo: 90");
+    // Signing in is left to the browser, which has no network.
+    expect(await page.evaluate(() => fetch("signin.html").then(() => "answered", () => "no network"))).toBe("no network");
+  });
 });

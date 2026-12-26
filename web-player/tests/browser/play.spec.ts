@@ -1,6 +1,7 @@
 // Plays songs in a real browser at volume 0, and edits one while it plays. It checks that they sound and that nothing
 // fails, but not whether the computer is fast enough.
 import { type Page, expect, test } from "@playwright/test";
+import { openOffline } from "./offline.ts";
 
 const SONGS = ["jazz-blue-lantern", "techno-neon-relay", "anime-starforge-opening", "chopin-waltz-a-minor-b150"], SECONDS = process.env.CI ? 15 : 4;
 const mode = (page: Page, value: string) => expect(page.locator("#appRoot")).toHaveAttribute("data-mode", value, { timeout: 40_000 });
@@ -86,4 +87,15 @@ test("a short song plays to its end, also after a bar of counting, and a note so
   await page.waitForTimeout(1500);
   expect((await events(page)).filter((e) => /failed/.test(e.event))).toEqual([]);
   expect(problems).toEqual([]);
+});
+
+test.describe("without a network", () => {
+  test("a song plays", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "Playwright takes the network from a service worker only in Chromium.");
+    await openOffline(page);
+    await page.locator(`#samples [data-sample=${SONGS[0]}]`).click();
+    await page.locator("#playBtn").click();
+    await mode(page, "playing");
+    await heard(page);
+  });
 });
