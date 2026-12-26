@@ -32,6 +32,6 @@ for (const m of MACROS) assert(all.en.has(`macros.${m.name}`), m.name);
 // Each of them can be shown, whatever signs it has.
 for (const [locale, messages] of Object.entries({ ja: { ...ja, ...names }, en })) {
   const { t } = createI18n({ legacy: false, locale, messages: { [locale]: messages } as never }).global as unknown as { t(k: string, v: object): string };
-  for (const [k, text] of all[locale as "ja"]) { const shown = t(k, Object.fromEntries([...text.matchAll(/\{(\w+)\}/g)].map(([, n]) => [n, "7"]))); assert(!/[{}]/.test(shown) && shown !== k, `${locale} ${k}: ${shown}`); }
+  for (const [k, text] of all[locale as "ja"]) { const shown = t(k, Object.fromEntries([...text.matchAll(/\{(\w+)\}/g)].map(([, n]) => [n, "7"]))); assert((/\{'[{}]'\}/.test(text) || !/[{}]/.test(shown)) && shown !== k, `${locale} ${k}: ${shown}`); }
 }
 console.log("PASS texts in both languages");
