@@ -453,4 +453,52 @@ mod tests {
         assert!(modes <= 11000 + 4 * 222 && resonating <= 4000, "{modes} {resonating}");
         assert!(p.sweep == 0 && p.tune_next >= TUNE_STEPS);
     }
+
+    /// The sharpest corner of each millisecond.
+    fn corners(x: &[f32]) -> Vec<f32> {
+        let corner = |w: &[f32]| (w[0] + w[6] - 6.0 * (w[1] + w[5]) + 15.0 * (w[2] + w[4]) - 20.0 * w[3]) / 64.0;
+        x.windows(7).map(corner).collect::<Vec<_>>().chunks(48).map(peak).collect()
+    }
+    /// The sharpest corner against those of the 10 ms before it. A click is far above 1.
+    fn click(x: &[f32]) -> f32 {
+        // Corners below -155 dB are rounding.
+        corners(x).windows(11).map(|w| w[10] / peak(&w[..10]).max(1.6e-8)).fold(0.0, f32::max)
+    }
+
+    /// Strings lose modes when a note ends and when the budget is short.
+    #[test]
+    fn modes_go_without_a_click() {
+        let mut p = piano(48000.0, false);
+        p.set(NOMINAL);
+        let all = (1 << KEYS) - 1;
+        for i in 0..16 {
+            p.strike((28 + 2 * i) as f32, 0.6, 0.37);
+            run(&mut p, 0.05, all);
+        }
+        run(&mut p, 0.05, all);
+        let [pedal, _] = run(&mut p, 2.0, all);
+        assert!(p.cut_free < p.limit && click(&pedal) < 4.0, "{}", click(&pedal));
+        // What fades out does not pile up.
+        let moving: usize = p.strands.iter().map(|s| 4 * s.live).sum();
+        assert!(moving < 11000 + 4 * 222, "{moving}");
+        run(&mut p, 0.1, 0);
+        let [end, _] = run(&mut p, 4.0, 0);
+        assert!(click(&end) < 4.0, "{}", click(&end));
+    }
+
+    /// The pedal gives all strings their modes back while the bridge moves.
+    #[test]
+    fn modes_come_without_a_click() {
+        for low in [24, 33] {
+            let mut p = piano(48000.0, false);
+            p.set(NOMINAL);
+            // Low, soft notes have few high partials to hide a click.
+            let keys = [low, low + 7, low + 12];
+            keys.iter().for_each(|k| p.strike(*k as f32, 0.15, 0.0));
+            run(&mut p, 0.45, keys.iter().fold(0, |all, k| all | bit(*k)));
+            let [x, _] = run(&mut p, 0.1, (1 << KEYS) - 1);
+            let level = 20.0 * peak(&corners(&x)).log10();
+            assert!(level < -125.0, "{low}: {level} dB");
+        }
+    }
 }

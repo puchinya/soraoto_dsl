@@ -25,6 +25,11 @@ pub const TUNE_STEPS: usize = 2 * KEYS;
 pub const FREE: usize = SLOTS;
 /// Levels at which modes are taken for silent.
 const INAUDIBLE: f32 = 1e-10;
+/// The same for modes that are to go, since taking away louder ones is heard as a click. The second value applies relative
+/// to all strings, whose sound hides them.
+const GONE: [f32; 2] = [1e-16, 1e-12];
+/// Seconds in which modes that are to go fade by 60 dB.
+const LEAVE_S: f64 = 0.06;
 
 /// Four modes: state and coefficients side by side, so that a string is one stream in memory. The velocity follows
 /// from e = c1 v - c2 q. While a hammer touches the key, e holds the velocity itself. `h` is half the static response.
@@ -44,6 +49,8 @@ pub struct Strand {
     capacity: usize,
     pub partials: usize,
     pub live: usize,
+    /// Groups it should have. Those in motion above them are fading out.
+    wanted: usize,
     /// Modal mass times the rate.
     pub mass: f32,
     detune: f64,
@@ -67,6 +74,8 @@ pub struct Key {
     /// It resonated without a hammer, and its damper is now silencing it.
     fading: bool,
     dirty: bool,
+    /// Some of its modes are fading out to be removed.
+    leaving: bool,
     /// How far its damper has settled, and when it last moved.
     ease: usize,
     since: u32,
@@ -178,6 +187,7 @@ impl GrandPiano {
                 struck: false,
                 fading: false,
                 dirty: true,
+                leaving: false,
                 ease: 0,
                 since: 0,
                 slot: FREE,
@@ -213,7 +223,7 @@ impl GrandPiano {
                 let (sin, cos) = sin_cos_any(edge);
                 let wanted = count(f1 * 0.97, 0.0, self.limit).div_ceil(4);
                 let capacity = if side { wanted.min(SIDE_GROUPS) } else { wanted }.min(GROUPS - group);
-                self.strands[next] = Strand { first: group, capacity, partials: 0, live: 0, mass: (modal * self.rate) as f32, detune, hz: f1 };
+                self.strands[next] = Strand { first: group, capacity, partials: 0, live: 0, wanted: 0, mass: (modal * self.rate) as f32, detune, hz: f1 };
                 (group, next) = (group + capacity, next + 1);
                 if !side {
                     key.lift_k += (tension / length / self.rate) as f32;
@@ -251,7 +261,8 @@ impl GrandPiano {
         }
     }
 
-    /// Computes the coefficients of a key again. Every mode keeps its energy; removed modes are cleared.
+    /// Computes the coefficients of a key again. Every mode keeps its energy. Modes it should no longer have fade out first
+    /// and are cleared once they are silent.
     pub(crate) fn rebuild(&mut self, i: usize, fresh: bool) {
         let key = &mut self.keys[i];
         key.dirty = false;
@@ -260,18 +271,21 @@ impl GrandPiano {
         }
         let key = *key;
         let (mut slope, mut force) = (0.0, 0.0);
+        let leave = splat((2.0 * 6.907755 / LEAVE_S / self.rate) as f32);
+        self.keys[i].leaving = false;
+        // A mode that joins moves along with the bridge, as if it had always been there. At rest it would be plucked.
+        let bridge = if fresh { 0.0 } else { self.bridge_at(i) };
         for l in key.first..=key.first + key.strings {
             let side = l == key.first + key.strings;
             let hz = key.hz(self.strands[l].detune);
             let law = self.law(i, side, hz);
-            let strand = &mut self.strands[l];
-            strand.hz = hz;
+            self.strands[l].hz = hz;
             let b = law.stiffness as f64;
             self.keys[i].stiffness = b;
             let raised = hz * (1.0 + law.bend.max(0.0) as f64);
             let all = count(raised, b, self.limit);
             let top = count(raised, b, key.cut(self.cut_struck, self.cut_free)).min(all);
-            let all = all.min(4 * strand.capacity);
+            let all = all.min(4 * self.strands[l].capacity);
             // Sideways only the strings of played keys move.
             let live = if !key.struck && (side || self.settings.sympathetic <= 0.0) {
                 0
@@ -280,7 +294,11 @@ impl GrandPiano {
             } else {
                 1
             };
-            let live = live.min(all.div_ceil(4));
+            let wanted = live.min(all.div_ceil(4));
+            let live = if fresh { wanted } else { wanted.max(self.sounding(i, l, wanted)) };
+            let strand = &mut self.strands[l];
+            strand.wanted = wanted;
+            self.keys[i].leaving |= live > wanted;
             let (mut sum, mut slopes) = (splat(0.0), splat(0.0));
             for (g, mode) in self.groups[strand.first..][..strand.capacity].iter_mut().enumerate() {
                 if g >= live {
@@ -297,7 +315,8 @@ impl GrandPiano {
                 let (sin, cos) = (sin4(x), cos4(x));
                 let t = sin / cos;
                 let kappa = splat(4.0) * t * t;
-                let alpha = splat(2.0) + law.loss_of(&p) / (cos * cos) + kappa * splat(0.5);
+                let loss = if g < wanted { law.loss_of(&p) } else { law.loss_of(&p) + leave };
+                let alpha = splat(2.0) + loss / (cos * cos) + kappa * splat(0.5);
                 let r = p.port * splat(core::f32::consts::FRAC_2_PI) / p.n * x / sin;
                 let z = r * kappa;
                 let (mut q, mut v) = (zero, zero);
@@ -311,6 +330,9 @@ impl GrandPiano {
                     q = on(only(mode.c1, mode.q * m * (old / kappa).sqrt()), zero);
                 }
                 let (c1, c2, h) = (on(splat(2.0) / alpha, zero), on(kappa * splat(0.5) / alpha, zero), on(z * r, zero));
+                if !fresh {
+                    v = mode.c1.select_gt(zero, v, h * splat(bridge));
+                }
                 let e = c1 * v - c2 * q;
                 *mode = Group { q, e, h, c1, c2 };
                 slopes = slopes + h - h * c2;
@@ -325,6 +347,24 @@ impl GrandPiano {
         key.end = key.first + key.strings + (self.strands[key.first + key.strings].live > 0) as usize;
         self.force[i] = force;
         self.matrix_dirty = true;
+    }
+
+    /// Velocity of the bridge at a key.
+    fn bridge_at(&self, i: usize) -> f32 {
+        crate::dot(&self.keys[i].zones, &self.speed)
+    }
+
+    /// How many groups of a string reach to its last one that is not silent, or 0 if all from group `from` up are. A mode
+    /// that only follows the bridge is silent.
+    fn sounding(&self, i: usize, l: usize, from: usize) -> usize {
+        let strand = &self.strands[l];
+        let (weight, bridge) = (splat(strand.mass * strand.mass), splat(self.bridge_at(i)));
+        let all = self.force.iter().fold(0.0, |sum, f| sum + f * f);
+        let loud = |m: &Group| {
+            let v = velocity(m) - m.h * bridge;
+            (only(m.c1, v * v + m.q * m.q * m.c2) * weight).sum() > GONE[0] + GONE[1] * all
+        };
+        self.groups[strand.first..][..strand.live].iter().skip(from).rposition(loud).map_or(0, |g| from + g + 1)
     }
 
     /// Free modes with these cutoffs: all, and those of strings that only resonate.
@@ -699,6 +739,10 @@ impl GrandPiano {
         let key = self.keys[i];
         if key.dirty {
             return;
+        }
+        if key.leaving && key.slot == FREE && (key.first..=key.first + key.strings).all(|l| self.sounding(i, l, self.strands[l].wanted) == 0) {
+            self.keys[i].dirty = true;
+            self.sweep = self.sweep.max(1);
         }
         if key.fading && self.silent_above(i, 1, 0.0) {
             (self.keys[i].fading, self.keys[i].dirty) = (false, true);
