@@ -44,7 +44,7 @@ export class Drive implements Remote {
   }
   async #json<T>(url: string, init?: RequestInit) { return await (await this.#ask(url, init))!.json() as T; }
 
-  async account() { return (await this.#json<{ user: { permissionId: string } }>(`${API}/about?fields=user(permissionId)`)).user.permissionId; }
+  async account() { const { user } = await this.#json<{ user: { permissionId: string; emailAddress?: string } }>(`${API}/about?fields=user(permissionId,emailAddress)`); return { id: user.permissionId, mail: user.emailAddress ?? "" }; }
   async #all(space: "drive" | "appDataFolder") {
     const out: DriveFile[] = [];
     for (let next = ""; ;) {

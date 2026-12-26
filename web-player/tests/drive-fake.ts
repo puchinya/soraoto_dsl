@@ -3,6 +3,8 @@ interface File { id: string; name: string; mimeType: string; parents: string[]; 
 export class FakeDrive {
   files = new Map<string, File>();
   account = "person-1";
+  /** Whether Google knows the user without asking. */
+  signedIn = true;
   keys = new Set(["key"]);
   /** Every request, without its key. */
   asked: string[] = [];
@@ -25,7 +27,7 @@ export class FakeDrive {
     if (!this.keys.has(headers.get("Authorization")?.replace("Bearer ", "") ?? "")) return fail(401, "authError");
     const say = (f: File) => ({ id: f.id, name: f.name, mimeType: f.mimeType, version: String(f.version), headRevisionId: f.revisions.at(-1)?.id, trashed: f.trashed, createdTime: f.createdTime, modifiedTime: f.modifiedTime, appProperties: { ...f.appProperties } });
     const upload = url.pathname.startsWith("/upload"), path = url.pathname.replace(/^(\/upload)?\/drive\/v3\//, "").split("/");
-    if (path[0] === "about") return Response.json({ user: { permissionId: this.account } });
+    if (path[0] === "about") return Response.json({ user: { permissionId: this.account, emailAddress: `${this.account}@example.com` } });
     let about: Partial<File> & { appProperties?: Record<string, string | null> } = {}, text: string | undefined;
     if (upload) {
       const line = /boundary=(.*)$/.exec(headers.get("Content-Type")!)![1], parts = String(init.body).split(`--${line}`).slice(1, -1).map((p) => p.slice(p.indexOf("\r\n\r\n") + 4, -2));

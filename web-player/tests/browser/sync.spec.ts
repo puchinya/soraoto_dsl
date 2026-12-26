@@ -6,9 +6,17 @@ test.use({ actionTimeout: 8000 });
 
 const GOOGLE = `globalThis.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({ access_token: "key", expires_in: globalThis.SECONDS ?? 3600, scope: o.scope }), 50) }), hasGrantedAllScopes: () => true } } };`;
 async function google(context: BrowserContext, drive: FakeDrive, seen: string[]) {
-  context.on("request", (r) => { const u = new URL(r.url()); if (u.hostname !== "localhost" && u.protocol !== "blob:" && u.protocol !== "data:") seen.push(`${new URL(r.frame().url()).pathname} ${u.origin}${u.pathname}`); });
+  context.on("request", (r) => { const u = new URL(r.url()); if (u.hostname !== "localhost" && u.protocol.startsWith("http")) seen.push(`${r.isNavigationRequest() ? "" : new URL(r.frame().url()).pathname} ${u.origin}${u.pathname}`); });
   await context.route(/^http:\/\/localhost:\d+\/(signin\.html)?$/, async (route) => { const response = await route.fetch(), body = await response.text(); await route.fulfill({ response, body: body.replace(/(name="google-client-id" content=")"/, '$1test-client"') }); });
+  // Also in the page: the Service Worker may answer in the place of the server.
+  await context.addInitScript(() => document.addEventListener("readystatechange", () => document.querySelector('meta[name="google-client-id"]')?.setAttribute("content", "test-client"), { once: true }));
   await context.route("https://accounts.google.com/gsi/client", (route) => route.fulfill({ contentType: "text/javascript", body: GOOGLE }));
+  // The page that answers at once, and comes back.
+  await context.route("https://accounts.google.com/o/oauth2/v2/auth?**", (route) => {
+    const q = new URL(route.request().url()).searchParams, known = drive.signedIn && q.get("prompt") === "none" && q.get("login_hint") === `${drive.account}@example.com`;
+    const answer = new URLSearchParams({ state: q.get("state")!, ...(known ? { access_token: "key", token_type: "Bearer", expires_in: "3600", scope: q.get("scope")! } : { error: "interaction_required" }) });
+    return route.fulfill({ contentType: "text/html", body: `<script>location.replace(${JSON.stringify(`${q.get("redirect_uri")}#${answer}`)})</script>` });
+  });
   await context.route("https://www.googleapis.com/**", async (route) => {
     const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*, authorization", "Access-Control-Allow-Methods": "*" }, r = route.request();
     if (r.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
@@ -17,13 +25,15 @@ async function google(context: BrowserContext, drive: FakeDrive, seen: string[])
   });
 }
 const main = (page: Page) => page.locator("button.sync"), mode = (page: Page, value: string) => expect(main(page)).toHaveAttribute("data-sync", value, { timeout: 15_000 });
-async function connect(page: Page) {
-  // A new device has the welcome screen in front.
-  if (await page.locator(".welcome").count()) await page.locator("#welcomeSync").click(); else await main(page).click();
-  const [window] = await Promise.all([page.waitForEvent("popup"), page.locator("#connect").click()]);
+async function signIn(page: Page, button: string) {
+  const [window] = await Promise.all([page.waitForEvent("popup"), page.locator(button).click()]);
   const closed = window.waitForEvent("close");
   await window.getByRole("button", { name: "Continue with Google" }).click();
   await closed;
+}
+async function connect(page: Page) {
+  await main(page).click();
+  await signIn(page, "#connect");
   await expect(page.locator("#disconnect")).toBeVisible();
   await page.keyboard.press("Escape");
 }
@@ -41,7 +51,10 @@ test("two browsers with one Google Drive", async ({ browser, baseURL }) => {
   await expect(a.locator("[data-song] .state")).toHaveAttribute("data-sync", "synced");
   expect(drive.of("song").length).toBe(1);
 
-  await b.goto("./"); await expect(b.locator(".welcome")).toBeVisible(); await connect(b); await mode(b, "synced");
+  await b.goto("./"); await expect(b.locator(".welcome")).toBeVisible();
+  // The welcome screen signs in at once, and then tells the state.
+  await signIn(b, "#welcomeSync"); await mode(b, "synced"); await expect(b.locator("#welcomeSync")).toContainText("Google Drive: Synced");
+  await b.locator("#welcomeSync").click(); await expect(b.locator("#disconnect")).toBeVisible(); await b.keyboard.press("Escape");
   await b.locator(".card", { hasText: "Untitled" }).click();
   await expect(b.locator("#tempo")).toHaveValue("91");
   // An open song follows the other browser.
@@ -74,16 +87,42 @@ test("the key ends, another tab has one, and disconnecting", async ({ page, cont
   const other = await context.newPage(); await other.goto("./"); await mode(other, "synced");
   drive.keys.clear(); await tempo(page, "91"); await mode(page, "again");
   await expect(main(page)).toContainText("Not sent: 1");
-  drive.keys.add("key"); await connect(page); await mode(page, "synced"); await mode(other, "synced");
+  const bar = page.locator("#driveState"); await expect(bar).toHaveText("Google Drive: Connect again");
+  drive.keys.add("key"); await signIn(page, "#driveState"); await mode(page, "synced"); await mode(other, "synced"); await expect(bar).toHaveText("Google Drive: Synced");
   expect(drive.text(drive.of("song")[0])).toContain("tempo: 91");
-  await main(page).click(); await page.locator("#disconnect").click(); await mode(page, "off"); await mode(other, "off");
+  await main(page).click(); await page.locator("#disconnect").click(); await mode(page, "off"); await mode(other, "off"); await expect(bar).toHaveText("Google Drive: Not connected");
   await page.waitForTimeout(300); seen.length = 0; await page.keyboard.press("Escape"); await tempo(page, "95"); await page.waitForTimeout(2500);
   expect(seen).toEqual([]);
+  // A narrow screen has room for the state alone.
+  await page.setViewportSize({ width: 360, height: 700 }); await expect(bar).toBeVisible(); await expect(bar.locator(".wide")).toBeHidden();
+  expect(await page.evaluate(() => document.querySelector(".bottom")!.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("the next start connects by itself", async ({ context }) => {
+  const drive = new FakeDrive(), seen: string[] = [], asked = () => seen.filter((s) => s.includes("/o/oauth2/")).length;
+  await google(context, drive, seen);
+  const open = async () => { const p = await context.newPage(); await p.goto("./"); await expect(p.locator("#welcomeSync")).toBeVisible({ timeout: 15_000 }); return p; }, state = (p: Page, value: string) => expect(p.locator("#welcomeSync")).toHaveAttribute("data-sync", value, { timeout: 15_000 });
+  let page = await open(); await signIn(page, "#welcomeSync"); await state(page, "synced"); expect(asked()).toBe(0);
+  // A second tab gets the key from the first.
+  const other = await open(); await state(other, "synced"); expect(asked()).toBe(0);
+  await other.close(); await page.close();
+  page = await open(); await state(page, "synced"); expect(asked()).toBe(1);
+  expect(await page.evaluate(() => [location.hash, crossOriginIsolated, JSON.stringify({ ...sessionStorage })])).toEqual(["", true, "{}"]);
+  // Without Google, the page opens as always.
+  await page.close(); await context.route("https://www.googleapis.com/**", (route) => route.abort());
+  page = await open(); await state(page, "again"); expect(asked()).toBe(1);
+  await context.unroute("https://www.googleapis.com/**"); await google(context, drive, []);
+  // Google wants to ask the user. The page does not go there again and again.
+  drive.signedIn = false; await page.close(); page = await open(); await state(page, "again"); expect(asked()).toBe(2);
+  await page.reload(); await state(page, "again"); expect(asked()).toBe(2);
+  // After disconnecting, nobody is asked.
+  drive.signedIn = true; await signIn(page, "#welcomeSync"); await state(page, "synced"); await page.locator("#welcomeSync").click(); await page.locator("#disconnect").click(); await state(page, "off");
+  await page.close(); page = await open(); await state(page, "off"); expect(asked()).toBe(2);
 });
 
 test("a page without an id at Google says so", async ({ page }) => {
   await page.goto("./"); await expect(page.locator("#newSong")).toBeVisible(); await expect(page.locator("#welcomeSync")).toHaveCount(0);
-  await page.locator("#newSong").click(); await main(page).click();
+  await page.locator("#newSong").click(); await expect(page.locator("#driveState")).toHaveCount(0); await main(page).click();
   await expect(page.getByText("not set up for Google Drive")).toBeVisible();
   await expect(page.locator("#connect")).toHaveCount(0);
 });

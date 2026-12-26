@@ -1,7 +1,7 @@
 // The key to Google Drive. It lives in the memory of the open tabs only: it is never kept, and no log has it.
 import type { Channel } from "../library.ts";
 
-interface Held { token: string; until: number }
+export interface Held { token: string; until: number }
 export class Key {
   #held: Held | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -25,6 +25,8 @@ export class Key {
     this.changed("came");
   }
   #drop() { this.#held = null; clearTimeout(this.#timer); }
+  /** A key that this page got itself, also for the other tabs. */
+  give(held: Held) { this.#channel.postMessage({ key: held }); this.#take(held); }
   /** Another tab may have one. */
   ask() { this.#channel.postMessage({ ask: true }); }
   /** Google takes it no longer. */

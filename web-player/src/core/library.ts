@@ -15,9 +15,9 @@ export interface VersionRow extends Row { song: string; text: string; at: number
 /** They go to other devices, too. */
 export interface Settings { start: "welcome" | "last"; view: "sections" | "mixer" | "definitions" | "song"; size: string; names: boolean; follow: boolean; details: boolean; length: string; cell: string; jump: boolean; scale: boolean; others: boolean; strength: boolean; tones: boolean; theme: "dark" | "light" | "system" }
 /** They stay on this device. */
-export interface Device { last?: string; explorer: boolean; source: boolean; top: number; code: number; listen: boolean; click: boolean; countIn: boolean; volume: number; /** Where and how it is heard. */ sink: string; latency: "interactive" | "balanced" | "playback"; limit: number; /** The keyboard: its id, `all`, or nothing. */ midi: string; sync: boolean; syncSongs: boolean; syncSounds: boolean; syncSettings: boolean; synced: number }
+export interface Device { last?: string; explorer: boolean; source: boolean; top: number; code: number; listen: boolean; click: boolean; countIn: boolean; volume: number; /** Where and how it is heard. */ sink: string; latency: "interactive" | "balanced" | "playback"; limit: number; /** The keyboard: its id, `all`, or nothing. */ midi: string; sync: boolean; /** The address of the connected account. */ mail: string; syncSongs: boolean; syncSounds: boolean; syncSettings: boolean; synced: number }
 export const FIRST: Settings = { start: "welcome", view: "sections", size: "13", names: true, follow: true, details: true, length: "1/8", cell: "x", jump: true, scale: true, others: false, strength: true, tones: true, theme: "dark" };
-const DEVICE: Device = { explorer: true, source: true, top: 46, code: 380, listen: true, click: false, countIn: false, volume: 0.6, sink: "", latency: "balanced", limit: 0, midi: "", sync: false, syncSongs: true, syncSounds: true, syncSettings: true, synced: 0 };
+const DEVICE: Device = { explorer: true, source: true, top: 46, code: 380, listen: true, click: false, countIn: false, volume: 0.6, sink: "", latency: "balanced", limit: 0, midi: "", sync: false, mail: "", syncSongs: true, syncSounds: true, syncSettings: true, synced: 0 };
 interface SettingsRow<T> extends Row { values: T; changed: number }
 
 /** Earlier texts of one song that have no name: the newest ones, and before them the last one of each day. */
