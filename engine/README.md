@@ -141,6 +141,8 @@ const midi = buildMidi(song); // Uint8Array
 
 パラメータは各crateの`descriptor.json`、プリセットは隣の`presets.json`にある(ないものは置かない)。版はcrateの`version`から入るため、書くとビルドエラーになる。画面は`archive/ui/main.soraotoui`に書く。エフェクトを足すには、`crates/effects/`にcrateを作り、`soraoto-engine-wasm`の`Cargo.toml`と`builtin.rs`に1行ずつ加える。
 
+`plugin.wasm`になるプラグインの`descriptor.json`には、`license`と`third_party`([§24.3](../docs/specs/soraotoDSL/spec/03-plugin-model.md))が要る。全文は、`text`や`file`でなく、ファイルの場所を`source`に書く。短い文はdescriptorへ、4 KiBを超える文はアーカイブの`docs/licenses/`へ入る。Rustの標準ライブラリの分は自動で入る。外部のcrateを使うときは、crateの名前で`third_party`に足す。エンジンに内蔵のエフェクトは`generate_builtin`を使い、ライセンスを書かない。
+
 ## plan
 
 エンジンが受け取る曲。項目と形は[再生エンジン仕様の§3.1](../docs/specs/engine/playback-engine-spec.md#31-plan)が定める。
