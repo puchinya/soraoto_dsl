@@ -12,7 +12,7 @@ import type { Session } from "../session.ts";
 import { type Made, SONG } from "../song.ts";
 import type { Resource, Shelf } from "./bodies.ts";
 import { Editor, type FileOf, type Thread } from "./editor.ts";
-import { type Package, packageOf } from "./packages.ts";
+import { GUIDE, type Package, packageOf } from "./packages.ts";
 import { type Given, Panel } from "./panel.ts";
 import { type Opened, homeOf } from "./plugins.ts";
 
@@ -44,6 +44,8 @@ export class AgentPlugins {
     }
     return [...own.filter((k) => !others.some((o) => o.name === k.name)), ...others];
   }
+  /** The guide of a bundled plugin is in the catalog, so nothing has to be fetched for it. */
+  async guide(entry: CatalogEntry) { return entry.texts ? entry.texts[GUIDE] : (await this.package(entry)).guide; }
   package(entry: CatalogEntry): Promise<Package> { return packageOf(entry, () => this.#on.open(entry.module)); }
   /** Files of the user that a plugin may use, by `slot/name`. */
   async files(entry: CatalogEntry): Promise<Resource[]> { return (await Promise.all((entry.slots ?? []).map((s) => this.#on.shelf(homeOf(entry)).resources(homeOf(entry), s.id)))).flat(); }

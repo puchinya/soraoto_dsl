@@ -2807,6 +2807,16 @@ pizzicato
 tremolo
 harmonic
 mute
+hammer
+pull
+slide
+gliss
+bend
+vibrato
+palm_mute
+dead_note
+brush
+let_ring
 ```
 
 独自の意味のキー:
@@ -2823,7 +2833,16 @@ Performance/Event IR articulation semantic_id
     -> numeric ArticulationDescriptor.id
 ```
 
-exact match が無く、External Plugin Adapterも無い場合は compile/binding error。
+1つの音の番号は、次の順に`semantic_id`と完全一致で探し、最初に見つかったものとする。
+
+1. 音の`technique`(`normal`を除く)
+2. 音の`articulation`
+
+どちらも無いときは`0`とし、音は普通に鳴る。Pluginの知らない`technique`が書かれているときは、トラックと名前の組ごとに1回警告する。次のものは警告しない。
+
+- `articulation`。強さと長さには、番号が無くても反映される([`01-language.md`](01-language.md))
+- `technique: bend`。音高は`bend_curve`が動かす
+- トラックの`default_technique`
 display `name` を identity として使用してはならない。
 
 ## 26.5 KeySwitchDescriptor

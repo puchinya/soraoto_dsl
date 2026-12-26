@@ -202,15 +202,17 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
     port: any;
     constructor(_, name, { processorOptions, outputChannelCount: [n] }) {
       const sink = new registered[name]({ processorOptions });
+      // As the thread itself knows it: what one thread computed comes as messages, and then the song hears of it later.
+      const missed = () => sink.misses ?? s?.status().underruns ?? 0;
       this.port = { postMessage: (m) => sink.port.onmessage({ data: m }) };
       sink.port.postMessage = (m) => this.port.onmessage?.({ data: m });
       timer = setInterval(() => {
         for (let i = 0; i < 8; i++) {
           const out = Array.from({ length: n }, () => new Float32Array(128));
-          const before = CI && s?.status().underruns;
+          const before = missed();
           if (!sink.process([], [out], {})) { clearInterval(timer); return; }
           frames += 128;
-          if (!CI || s?.status().underruns === before) heard.push(out[0]);
+          if (!CI || missed() <= before) heard.push(out[0]);
         }
       }, 1);
     }

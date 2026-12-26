@@ -807,6 +807,14 @@ pub mod raw {
         b.asset_requests_count = 0;
         b.host_requests_count = 0;
         b.data_exchange_packets_count = 0;
+        if b.context_ptr != 0 {
+            /// Bit 3 of the valid flags.
+            const TEMPO: u32 = 1 << 3;
+            let context = &array::<SoraotoProcessContextV1>(b.context_ptr, 1)?[0];
+            if context.valid_flags & TEMPO != 0 && context.tempo_bpm.is_finite() && context.tempo_bpm > 0.0 {
+                i.plugin().tempo(context.tempo_bpm as f32);
+            }
+        }
         let text: &[u8] = array(b.input_blob_ptr, b.input_blob_size)?;
         segments(i, frames, Buses::Abi(inputs), Buses::Abi(outputs), events, points, text)?;
 

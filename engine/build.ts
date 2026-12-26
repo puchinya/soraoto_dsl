@@ -1,6 +1,7 @@
 // Builds the engine, the relay and the plugins into build/engine/, and the catalog of the compiler. The settings run in parallel.
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { makeCatalog } from "./build-catalog.ts";
+import { deflateRawSync } from "node:zlib";
 import { cargo, flags } from "./build-lib.ts";
 import { crc32, pack } from "./ui/archive.ts";
 
@@ -13,10 +14,15 @@ const results = await Promise.allSettled([
   cargo({ name: "plugins", out: "engine", flags: flags.plugin, crates: ["soraoto-example-tone", "soraoto-example-echo", "soraoto-example-sketch", "soraoto-example-faults", "soraoto-example-singer", "soraoto-drum-machine", "soraoto-super-synth", "soraoto-remote"] }),
 ]);
 for (const r of results) if (r.status === "rejected") { console.error(r.reason.message); process.exitCode = 1; }
-if (!process.exitCode) await writeFile(new URL("catalog.json", out), JSON.stringify(makeCatalog(out)));
-// The package of the example with a renderer (spec §22.1). It is not in the catalog.
+/** Makes the package of a plugin (spec §22.1) from its module and the files of its renderer. */
+async function packaged(name: string, renderer?: URL) {
+  const names = renderer ? (await readdir(renderer)).sort() : [];
+  const code = await readFile(new URL(`${name}.wasm`, out)), files = await Promise.all(names.map(async (n) => [`renderer/${n}`, await readFile(new URL(n, renderer))] as const));
+  // Servers compress a module on the way, but not a package, so the module in it is compressed here.
+  await writeFile(new URL(`${name}.soraotoplug`, out), Buffer.from(await pack([{ path: "plugin.wasm", body: new Blob([deflateRawSync(code, { level: 9 })]), crc: crc32(code), size: code.length }, ...files.map(([path, body]) => ({ path, body: new Blob([body]), crc: crc32(body) }))]).arrayBuffer()));
+}
 if (!process.exitCode) {
-  const from = new URL("examples/singer/renderer/", import.meta.url), names = (await readdir(from)).sort();
-  const files = [["plugin.wasm", await readFile(new URL("singer.wasm", out))] as const, ...await Promise.all(names.map(async (n) => [`renderer/${n}`, await readFile(new URL(n, from))] as const))];
-  await writeFile(new URL("singer.soraotoplug", out), Buffer.from(await pack(files.map(([path, body]) => ({ path, body: new Blob([body]), crc: crc32(body) }))).arrayBuffer()));
+  // The singer is an example, which is not in the catalog.
+  await Promise.all([packaged("super-synth"), packaged("singer", new URL("examples/singer/renderer/", import.meta.url))]);
+  await writeFile(new URL("catalog.json", out), JSON.stringify(makeCatalog(out)));
 }

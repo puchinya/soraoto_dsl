@@ -1,7 +1,7 @@
 # 物理モデル音源 数理仕様書(ピアノ以外)
 
 - 製品: SuperSynth
-- 対象: 音源モデル1〜7(`pluck`、`tine`、`bowed`、`flute`、`reed`、`brass`、`vocal`)。8の`concert_grand`は[グランドピアノ仕様](grand-piano-spec.md)が定める
+- 対象: 音源モデル1〜7(`pluck`、`tine`、`bowed`、`flute`、`reed`、`brass`、`vocal`)。8の`concert_grand`は[グランドピアノ仕様](grand-piano-spec.md)、9の`acoustic_guitar`は[アコースティックギター仕様](acoustic-guitar-spec.md)が定める
 - 関連: [製品仕様](super-synth-spec.md) / [音源モデル仕様](super-synth-engine-models-spec.md) / [実装設計](../../../../design/plugins/dsp/super-synth/physical-model-design.md)
 
 各モデルの物理構造、信号の流れ、数式、パラメータの作用を定める。離散化の方法、近似、メモリ、SIMD、ソースの配置は[実装設計](../../../../design/plugins/dsp/super-synth/physical-model-design.md)に書く。パラメータの宣言(ID、範囲、既定値)は[`descriptor.json`](../../../../../wasm/plugins/dsp/super-synth/descriptor.json)が定める。

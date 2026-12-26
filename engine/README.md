@@ -10,6 +10,7 @@
 | `crates/soraoto-dsp` | SIMDの数学関数、遅延線、雑音、無音の判定 |
 | `crates/soraoto-physical` | 楽器の物理モデル(撥弦、エレピ、擦弦、フルート、リード、ブラス、声)。SuperSynthが使う |
 | `crates/soraoto-grand-piano` | コンサートグランド。88鍵の弦、響板、ハンマー。SuperSynthが使う。物理データは`grand-piano.json`、録音との比較は`recordings/`、録音を測ったデータと道具は`salamander/` |
+| `crates/soraoto-acoustic-guitar` | アコースティックギター。弦と胴の計算はcargoのgit指定で`guitar-phys-core`を使い、演奏を担当する。SuperSynthが使う。使うタグは[設計](../docs/design/plugins/dsp/super-synth/acoustic-guitar-design.md)に記録する |
 | `crates/effects/` | エンジンに内蔵する標準エフェクト。1個1crate |
 | `crates/soraoto-engine-core` | エンジン本体。グラフ、スケジューラ、ミックス、音符、オートメーション、トランスポート。環境に依存する処理は`Platform` traitの先に分ける |
 | `crates/soraoto-engine-wasm` | エンジンのWASM。共有メモリ、プラグインの呼び出し、内蔵エフェクトの登録(`builtin.rs`) |
@@ -19,7 +20,7 @@
 | `host/` | ブラウザとNode用のTypeScript。モジュールの読み込み、プラグインの作成、Workerの起動、AudioWorkletへの出力(`sink.ts`) |
 | `tools/piano-fit/` | コンサートグランドの物理データを録音に合わせる道具。使い方は[README](tools/piano-fit/README.md) |
 | `../wasm/plugins/dsp/drum-machine/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
-| `../wasm/plugins/dsp/super-synth/` | 同梱音源。`build/engine/super-synth.wasm`になる |
+| `../wasm/plugins/dsp/super-synth/` | 同梱音源。`build/engine/super-synth.soraotoplug`になる |
 | `examples/tone`、`examples/echo` | 最小の音源とエフェクト |
 | `examples/sketch` | ステート、ファイル、コマンド、独自の描画、専用の画面を使う音源 |
 | `examples/singer` | 合成器(仕様§31.16)を持つ音源。`renderer/`と合わせて`build/engine/singer.soraotoplug`になる。サイトには載せない |
@@ -44,7 +45,9 @@ PYTHON=$PWD/build/abi-venv/bin/python node engine/test.ts
 
 `host/render.test.ts`は、合成器を持つ音源を使い、フレーズの切り出し、編集のときの要求の数、失敗の扱い、待ち方を調べる。
 
-この2つと`host/test.ts`は、`--alone`を付けると、1つのスレッドで計算する方式([仕様の§10.1](../docs/specs/engine/playback-engine-spec.md#101-計算の方式))を調べる。`engine/test.ts`は、両方の方式で動かす。
+`host/remote.test.ts`は、音源サーバーの音源で曲を描画し、WASMの同じ音源と同じ音になること、分けて送ること、止まったときの扱いを調べる。隣のフォルダに`soraoto_sound_server`があり、ビルドしてあるときだけ動く。場所は環境変数`SOUND_SERVER`で変えられる。
+
+`host/update.test.ts`、`host/render.test.ts`、`host/test.ts`は、`--alone`を付けると、1つのスレッドで計算する方式([仕様の§10.1](../docs/specs/engine/playback-engine-spec.md#101-計算の方式))を調べる。`engine/test.ts`は、両方の方式で動かす。
 
 `host/sounds.test.ts`は、全プリセットの音が`host/sounds.json`の記録と一致するかを調べる。意図して音を変えたときは、聴いて確かめてから`node engine/host/sounds.test.ts --update`で記録し直す。
 

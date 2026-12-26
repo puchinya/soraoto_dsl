@@ -12,6 +12,7 @@
 | SuperSynthの音源モデル | [`plugins/dsp/super-synth/super-synth-engine-models-design.md`](plugins/dsp/super-synth/super-synth-engine-models-design.md) |
 | 物理モデル音源(ピアノ以外) | [`plugins/dsp/super-synth/physical-model-design.md`](plugins/dsp/super-synth/physical-model-design.md) |
 | 物理モデル音源(グランドピアノ) | [`plugins/dsp/super-synth/grand-piano-design.md`](plugins/dsp/super-synth/grand-piano-design.md) |
+| アコースティックギターの音源と取り込み元の記録 | [`plugins/dsp/super-synth/acoustic-guitar-design.md`](plugins/dsp/super-synth/acoustic-guitar-design.md) |
 | ドラムマシン | [`plugins/dsp/drum-machine/drum-machine-design.md`](plugins/dsp/drum-machine/drum-machine-design.md) |
 | 標準エフェクト | [`plugins/effects/standard-effects-design.md`](plugins/effects/standard-effects-design.md) |
 

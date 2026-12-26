@@ -1,5 +1,6 @@
 //! SuperSynth: a polyphonic instrument. Its voices are two morphing wavetable oscillators with a sub-oscillator and noise,
-//! one of the physical models of `soraoto-physical`, or the hammers of the concert grand of `soraoto-grand-piano`.
+//! one of the physical models of `soraoto-physical`, or the hammers of the concert grand of `soraoto-grand-piano`. The guitar of
+//! `soraoto-acoustic-guitar` has strings of its own instead of voices.
 #![cfg_attr(not(test), no_std)]
 mod output;
 mod patch;
@@ -9,6 +10,7 @@ mod voice;
 use index as p;
 use output::{guard, Chorus, ChorusSettings, Decimator};
 use patch::{Patch, Source, Values as Plain};
+use soraoto_acoustic_guitar::{AcousticGuitar, PARAMS as GUITAR_PARAMS};
 use soraoto_dsp::{math::sine_turns_x4, rng::Noise, simd::F32x4};
 use soraoto_grand_piano::{key_of, GrandPiano, Settings, KEYS};
 use soraoto_physical::Pluck;
@@ -41,6 +43,9 @@ struct Synth {
     /// The concert grand, a single one. Building it takes many milliseconds, so that waits until it is selected.
     piano: Buffer<GrandPiano>,
     piano_built: bool,
+    /// The acoustic guitar, a single one. It is built when it is selected.
+    guitar: Buffer<AcousticGuitar>,
+    guitar_built: bool,
     offline: bool,
     /// One bit per sounding voice.
     active: u32,
@@ -64,6 +69,8 @@ struct SuperSynth {
 
 /// The value of `engine_model` for the concert grand.
 const PIANO: f32 = 8.0;
+/// The one for the acoustic guitar.
+const GUITAR: f32 = 9.0;
 
 /// Long enough for the highest oversampling.
 fn string_len(config: &Config) -> usize {
@@ -81,6 +88,16 @@ fn bits(mut mask: u32) -> impl Iterator<Item = usize> {
         mask &= mask.wrapping_sub(1);
         (i < 32).then_some(i as usize)
     })
+}
+
+/// Bends loud sounds, and leaves quiet ones alone.
+#[inline(always)]
+fn saturate(x: F32x4, amount: f32) -> F32x4 {
+    if amount <= 0.0001 {
+        return x;
+    }
+    let drive = F32x4::splat(1.0 + amount * 5.0);
+    x + (soften(x * drive) / drive - x) * F32x4::splat(amount)
 }
 
 impl Synth {
@@ -145,6 +162,41 @@ impl Synth {
     fn build_piano(&mut self) {
         self.piano[0].init(self.rate as f64, self.offline);
         self.piano_built = true;
+    }
+
+    /// The guitar takes over from the voices, or they from it.
+    fn change_model(&mut self, model: f32) {
+        if model == GUITAR {
+            (self.active, self.held_count) = (0, 0);
+            self.decimators = [Decimator::new(), Decimator::new()];
+            if !self.guitar_built {
+                self.guitar[0].init(self.rate);
+                self.guitar_built = true;
+            }
+        } else if self.guitar_built && !self.guitar[0].silent() {
+            self.guitar[0].reset();
+        }
+        if model == PIANO && !self.piano_built {
+            self.build_piano();
+        }
+    }
+
+    /// The settings of the guitar stand in one row, in the order it wants them.
+    fn set_guitar(&mut self, v: &Plain) {
+        if let Some(settings) = v[p::GUITAR_MODEL..].first_chunk::<GUITAR_PARAMS>() {
+            self.guitar[0].set(settings);
+        }
+    }
+
+    /// The guitar for a stretch of samples, up to the chorus.
+    fn play_guitar(&mut self, v: &Plain, left: &mut [f32], right: &mut [f32]) {
+        self.set_guitar(v);
+        self.guitar[0].process(left, right);
+        for (l, r) in left.iter_mut().zip(right) {
+            let [_, gain] = self.follow(v);
+            let [x, y, ..] = saturate(F32x4::new([*l, *r, 0.0, 0.0]), v[p::SATURATION]).to_array();
+            [*l, *r] = self.finish([x, y], v, gain);
+        }
     }
 
     fn set_piano(&mut self, v: &Plain) {
@@ -250,6 +302,9 @@ impl Synth {
         if self.piano_built {
             self.build_piano();
         }
+        if self.guitar_built {
+            self.guitar[0].reset();
+        }
     }
 
     /// The strings and the board of the piano.
@@ -284,12 +339,25 @@ impl Synth {
         if let Source::Piano = patch.source {
             sum = sum + self.board(v);
         }
-        let saturation = v[p::SATURATION];
-        if saturation > 0.0001 {
-            let drive = F32x4::splat(1.0 + saturation * 5.0);
-            sum = sum + (soften(sum * drive) / drive - sum) * F32x4::splat(saturation);
-        }
-        sum
+        saturate(sum, v[p::SATURATION])
+    }
+
+    /// The smoothed cutoff and output level, one step further.
+    #[inline(always)]
+    fn follow(&mut self, v: &Plain) -> [f32; 2] {
+        let smooth = self.smooth.get_or_insert([v[p::FILTER_CUTOFF], v[p::MASTER_GAIN]]);
+        smooth[0] += (v[p::FILTER_CUTOFF] - smooth[0]) * 0.012;
+        smooth[1] += (v[p::MASTER_GAIN] - smooth[1]) * 0.008;
+        *smooth
+    }
+
+    /// Chorus, width and level.
+    #[inline(always)]
+    fn finish(&mut self, x: [f32; 2], v: &Plain, gain: f32) -> [f32; 2] {
+        let chorus = ChorusSettings { mix: v[p::CHORUS_MIX], rate: v[p::CHORUS_RATE], depth: v[p::CHORUS_DEPTH], feedback: v[p::CHORUS_FEEDBACK] };
+        let [l, r] = self.chorus.next(x, &chorus);
+        let (mid, side) = ((l + r) * 0.5, (l - r) * 0.5 * v[p::OUTPUT_WIDTH]);
+        [mid + side, mid - side].map(|x| guard(x * gain))
     }
 
     #[inline(always)]
@@ -300,10 +368,7 @@ impl Synth {
             Some(known) if known.rate == rate => known,
             _ => patch.insert(Patch::new(v, rate)),
         };
-        let smooth = self.smooth.get_or_insert([v[p::FILTER_CUTOFF], v[p::MASTER_GAIN]]);
-        smooth[0] += (v[p::FILTER_CUTOFF] - smooth[0]) * 0.012;
-        smooth[1] += (v[p::MASTER_GAIN] - smooth[1]) * 0.008;
-        let [cutoff, gain] = *smooth;
+        let [cutoff, gain] = self.follow(v);
         let mut out = self.voices(v, patch, cutoff);
         if oversampling > 0 {
             self.decimators[0].push(out);
@@ -322,15 +387,12 @@ impl Synth {
             }
         }
         let [l, r, ..] = out.to_array();
-        let chorus = ChorusSettings { mix: v[p::CHORUS_MIX], rate: v[p::CHORUS_RATE], depth: v[p::CHORUS_DEPTH], feedback: v[p::CHORUS_FEEDBACK] };
-        let [l, r] = self.chorus.next([l, r], &chorus);
-        let (mid, side) = ((l + r) * 0.5, (l - r) * 0.5 * v[p::OUTPUT_WIDTH]);
-        [mid + side, mid - side].map(|x| guard(x * gain))
+        self.finish([l, r], v, gain)
     }
 
     fn silent(&self, v: &Plain) -> bool {
         let near = |i: usize, index: usize| self.smooth.is_none_or(|s| (s[i] - v[index]).abs() <= 0.0001 * v[index]);
-        self.active == 0 && (v[p::ENGINE_MODEL] != PIANO || self.piano[0].silent()) && self.chorus.silent() && self.decimators.iter().take(v[p::OVERSAMPLE] as usize).all(Decimator::silent) && near(0, p::FILTER_CUTOFF) && near(1, p::MASTER_GAIN)
+        self.active == 0 && (v[p::ENGINE_MODEL] != PIANO || self.piano[0].silent()) && (v[p::ENGINE_MODEL] != GUITAR || self.guitar[0].silent()) && self.chorus.silent() && self.decimators.iter().take(v[p::OVERSAMPLE] as usize).all(Decimator::silent) && near(0, p::FILTER_CUTOFF) && near(1, p::MASTER_GAIN)
     }
 }
 
@@ -338,7 +400,7 @@ impl Plugin for SuperSynth {
     const METADATA: &'static Metadata = &METADATA;
 
     fn heap_bytes(config: &Config) -> usize {
-        Tables::heap_bytes() + Heap::bytes::<f32>(VOICES * string_len(config)) + Heap::bytes::<GrandPiano>(1) + Chorus::heap_bytes(config)
+        Tables::heap_bytes() + Heap::bytes::<f32>(VOICES * string_len(config)) + Heap::bytes::<GrandPiano>(1) + Heap::bytes::<AcousticGuitar>(1) + Chorus::heap_bytes(config)
     }
 
     fn new(config: &Config, heap: &mut Heap) -> Self {
@@ -350,6 +412,8 @@ impl Plugin for SuperSynth {
             string_len: string_len(config),
             piano: heap.take(1),
             piano_built: false,
+            guitar: heap.take(1),
+            guitar_built: false,
             offline: config.offline,
             active: 0,
             held: [Held { id: 0, pitch: 0.0, velocity: 0.0 }; VOICES],
@@ -370,7 +434,7 @@ impl Plugin for SuperSynth {
         self.patch = None;
         let (is, v) = (on(change.value), self.values.get());
         match index {
-            p::ENGINE_MODEL if change.value == PIANO && !self.synth.piano_built => self.synth.build_piano(),
+            p::ENGINE_MODEL => self.synth.change_model(change.value),
             p::SUSTAIN_PEDAL if was != is => self.synth.sustain(is),
             p::SOSTENUTO_PEDAL if was != is => self.synth.sostenuto(is, on(v[p::SUSTAIN_PEDAL])),
             _ => {}
@@ -379,6 +443,15 @@ impl Plugin for SuperSynth {
 
     fn event(&mut self, event: Event) {
         let v = self.values.get();
+        if v[p::ENGINE_MODEL] == GUITAR {
+            let guitar = &mut self.synth.guitar[0];
+            return match event {
+                Event::NoteOn { id, pitch, velocity, articulation, length, .. } => guitar.note_on(id, pitch, velocity, articulation, length),
+                Event::NoteOff { id, velocity } => guitar.note_off(id, velocity),
+                Event::Expression { id, expression, value } => guitar.express(id, expression, value as f32),
+                Event::Controller { .. } => {}
+            };
+        }
         match event {
             Event::NoteOn { id, pitch, velocity, .. } => self.synth.note_on(Held { id, pitch, velocity }, v),
             Event::NoteOff { id, .. } => self.synth.note_off(id, v),
@@ -393,11 +466,21 @@ impl Plugin for SuperSynth {
         }
     }
 
+    /// Only the guitar follows it, so there is nothing to keep while another model is selected.
+    fn tempo(&mut self, bpm: f32) {
+        if self.synth.guitar_built {
+            self.synth.guitar[0].tempo(bpm);
+        }
+    }
+
     fn process(&mut self, audio: &mut Audio) {
         let frames = audio.frames();
         let Some([left, right]) = audio.stereo_output(OUT) else { return };
         let (synth, patch) = (&mut self.synth, &mut self.patch);
         self.values.each(frames, |range, v| {
+            if v[p::ENGINE_MODEL] == GUITAR {
+                return synth.play_guitar(v, &mut left[range.clone()], &mut right[range]);
+            }
             let ramp = range.len() < frames;
             synth.prepare_piano(range.len(), v);
             for i in range {
@@ -524,15 +607,57 @@ mod tests {
 
     #[test]
     fn plays_the_same_again_after_a_reset() {
-        let mut rig = Synth::new(RATE);
-        let play = |rig: &mut Synth| {
-            [48.0, 60.0, 67.0].into_iter().for_each(|k| on(rig, k));
-            run(rig, 9600)
+        for model in [0.0, GUITAR] {
+            let mut rig = synth(&[(p::ENGINE_MODEL, model)]);
+            let play = |rig: &mut Synth| {
+                [48.0, 60.0, 67.0].into_iter().for_each(|k| on(rig, k));
+                run(rig, 9600)
+            };
+            let first = play(&mut rig);
+            rig.plugin.reset();
+            assert!(rig.plugin.can_sleep());
+            assert!(first == play(&mut rig));
+        }
+    }
+
+    #[test]
+    fn the_guitar_plays_its_articulations_without_pedals() {
+        let play = |articulation: u32, pedal: f32| {
+            let mut rig = synth(&[(p::ENGINE_MODEL, GUITAR), (p::SUSTAIN_PEDAL, pedal)]);
+            rig.plugin.event(Event::NoteOn { id: 1, pitch: 52.0, velocity: 0.8, channel: 0xffff, articulation, length: 0 });
+            let mut out = run(&mut rig, 9600)[0].clone();
+            off(&mut rig, 1.0);
+            out.extend(&run(&mut rig, 24000)[0]);
+            out
         };
-        let first = play(&mut rig);
-        rig.plugin.reset();
+        assert!(play(0, 0.0) == play(0, 1.0));
+        assert!(play(0, 0.0) != play(9, 0.0));
+        assert!(peak(&play(13, 0.0)[24000..]) > 2.0 * peak(&play(0, 0.0)[24000..]));
+    }
+
+    #[test]
+    fn a_change_of_the_model_leaves_nothing_behind() {
+        let mut rig = synth(&[(p::ENGINE_MODEL, GUITAR), (p::CHORUS_MIX, 0.0)]);
+        on(&mut rig, 57.0);
+        run(&mut rig, 4800);
+        set(&mut rig, p::ENGINE_MODEL, 0.0);
+        run(&mut rig, 48000);
         assert!(rig.plugin.can_sleep());
-        assert!(first == play(&mut rig));
+        on(&mut rig, 57.0);
+        run(&mut rig, 4800);
+        set(&mut rig, p::ENGINE_MODEL, GUITAR);
+        run(&mut rig, 48000);
+        assert!(rig.plugin.can_sleep());
+        on(&mut rig, 60.0);
+        assert!(peak(&run(&mut rig, 4800)[0]) > 0.01);
+    }
+
+    /// The guitar gets its settings as one row, so their order matters.
+    #[test]
+    fn the_settings_of_the_guitar_stand_in_a_row() {
+        let names = METADATA.params[p::GUITAR_MODEL..].iter().map(|x| x.id).collect::<Vec<_>>();
+        assert_eq!(names, (158..158 + GUITAR_PARAMS as u32).collect::<Vec<_>>());
+        assert_eq!([p::GUITAR_CAPO, p::GUITAR_STRUM_SPEED, p::GUITAR_GAIN, p::GUITAR_VIBRATO_DEPTH].map(|i| i - p::GUITAR_MODEL), [15, 23, 34, 36]);
     }
 
     #[test]

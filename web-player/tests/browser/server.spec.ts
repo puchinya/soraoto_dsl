@@ -148,6 +148,12 @@ test("VOICEVOX: terms, files, a voice in its screen, and a song", async ({ page 
     await chooser.setFiles(path.join(voices, file));
   }
   for (const f of ["models/s0.vvm", "runtime/libvoicevox_onnxruntime.dylib"]) await expect(folder(page).locator(`[data-file="${f}"]`)).toBeVisible({ timeout: 30_000 });
+  // Without the network, the terms can still be read.
+  await page.context().setOffline(true);
+  await screen.locator(".ui-files", { hasText: "音声モデル" }).getByRole("button", { name: "Read the terms" }).click();
+  await expect(ask.locator("pre")).toContainText("利用規約");
+  await ask.locator("button").last().click();
+  await page.context().setOffline(false);
   await shot(page, "files");
   await screen.getByRole("tab", { name: "Singing" }).click();
   const canvas = screen.locator(".ui-canvas canvas").first();

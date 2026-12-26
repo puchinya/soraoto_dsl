@@ -76,6 +76,8 @@ pub trait Plugin: Sized {
     /// `index` is the position in the descriptor's parameter list.
     fn set_param(&mut self, index: usize, change: Change);
     fn event(&mut self, _event: Event) {}
+    /// The tempo at the start of a block, in beats per minute, when the Host tells it.
+    fn tempo(&mut self, _bpm: f32) {}
     fn lyric(&mut self, _lyric: &Lyric) {}
     /// Renders one segment. No parameter point or event falls inside it.
     fn process(&mut self, audio: &mut Audio);

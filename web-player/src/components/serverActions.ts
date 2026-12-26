@@ -17,15 +17,25 @@ export const fails = (name: string) => (e: unknown) => { session.say("error", "s
 /** A plugin of the server with its parameters and its files. */
 export async function servedEntry(id: string): Promise<CatalogEntry> { return catalogEntry(descriptorOf((await openPlugin(`server:${id}`)).module), `server:${id}`); }
 
+async function termsOf(entry: CatalogEntry, d: Download) {
+  const { files } = await packageOf(entry, () => openPlugin(entry.module)), terms = d.terms.map((x) => ({ title: x.title, lines: [], url: x.url, text: new TextDecoder().decode(files.get(x.file)) }));
+  if (terms.some((x) => !x.text.trim())) throw new Error("its terms are not there");
+  return terms;
+}
+const credit = (credits: string[]) => (credits.length ? [t("server.credit", { credit: credits.join(", ") })] : []);
 /** Shows the terms and gets the file when the user agrees to them. */
 export async function getFile(entry: CatalogEntry, slot: string, d: Download) {
   const desk = useDesk(), name = entry.about?.name ?? entry.id;
   try {
-    const { files } = await packageOf(entry, () => openPlugin(entry.module)), terms = d.terms.map((x) => ({ title: x.title, lines: [], url: x.url, text: new TextDecoder().decode(files.get(x.file)) }));
-    if (terms.some((x) => !x.text.trim())) throw new Error("its terms are not there");
-    const got = await desk.ask({ title: t("server.getTitle", { name: d.title }), text: [d.description, `${d.name} · ${megabytes(d.size)}`, t("server.from", { host: new URL(d.url).host }), ...(d.credits.length ? [t("server.credit", { credit: d.credits.join(", ") })] : [])].filter(Boolean).join("\n"), ok: t("server.agree"), terms, fields: [] });
+    const terms = await termsOf(entry, d);
+    const got = await desk.ask({ title: t("server.getTitle", { name: d.title }), text: [d.description, `${d.name} · ${megabytes(d.size)}`, t("server.from", { host: new URL(d.url).host }), ...credit(d.credits)].filter(Boolean).join("\n"), ok: t("server.agree"), terms, fields: [] });
     if (got) await server.download(entry.id, slot, d.name);
   } catch (e) { fails(name)(e); }
+}
+/** The terms of a file that the user brought, when it is one that the plugin knows. */
+export async function showKnown(entry: CatalogEntry, d: Download) {
+  try { await useDesk().ask({ title: d.title, text: credit(d.credits).join("\n"), ok: t("screen.close"), tells: true, terms: await termsOf(entry, d), fields: [] }); }
+  catch (e) { fails(entry.about?.name ?? entry.id)(e); }
 }
 /** The terms that the user has agreed to, as they were then. */
 export const showTerms = (f: ServerFile) => useDesk().ask({ title: f.path.split("/").at(-1)!, text: t("server.agreedAt", { date: new Date(f.consent!.at).toLocaleString() }) + (f.consent!.credits.length ? `\n${t("server.credit", { credit: f.consent!.credits.join(", ") })}` : ""), ok: t("screen.close"), tells: true, terms: f.consent!.terms.map((x) => ({ title: x.title, lines: [], url: x.url, text: x.text })), fields: [] });

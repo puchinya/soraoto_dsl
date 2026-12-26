@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-import { catalogEntry } from "../../engine/compiler/catalog.ts";
+import { type CatalogEntry, catalogEntry } from "../../engine/compiler/catalog.ts";
 import { parse } from "../../engine/compiler/parser.ts";
 import { stateOf } from "../../engine/compiler/state.ts";
 import { Encoded, Float, decode } from "../../engine/host/cbor.ts";
@@ -242,4 +242,10 @@ test("a song with files goes into a ZIP and comes out again", async () => {
   const list = [{ path: "S.soraoto", body: new Blob(["song"]) }, { path: "S.soraoto.files/声.bin", body: new Blob([new Uint8Array(70_000).fill(7)]) }];
   const zip = pack(await Promise.all(list.map(async (l) => ({ ...l, crc: await crcOf(l.body) })))), out = await filesIn(zip);
   assert.deepEqual(out.map((o) => o.path), list.map((l) => l.path)); assert.deepEqual(await out[1].body.bytes(), await list[1].body.bytes()); await assert.rejects(filesIn(new Blob(["no"])), /cannot be read/);
+});
+
+test("a bundled plugin with pictures is opened again after it could not be fetched", async () => {
+  const known: CatalogEntry = { ...entry, module: "sketch", texts: { "docs/guide.md": "x" }, pictures: ["ui/a.png"] };
+  assert.match((await packageOf(known, async () => { throw new Error("offline"); })).problem!, /offline/);
+  assert.equal((await packageOf(known, async () => ({ module }))).problem, undefined);
 });

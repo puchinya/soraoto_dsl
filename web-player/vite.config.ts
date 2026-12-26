@@ -8,7 +8,7 @@ import { LEGAL, cloudflareRedirects, legalPages } from "./scripts/legal.ts";
 
 /** The list that Vite makes of the libraries. A page takes its place. */
 const LICENSES = "bundled-licenses.md";
-const types: Record<string, string> = { ".wasm": "application/wasm", ".json": "application/json; charset=utf-8" };
+const types: Record<string, string> = { ".wasm": "application/wasm", ".soraotoplug": "application/zip", ".json": "application/json; charset=utf-8" };
 
 /** Sends every response but one with the headers that shared memory needs. */
 const isolated: Connect.NextHandleFunction = (request, response, next) => {

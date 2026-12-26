@@ -46,7 +46,7 @@ export const ja = {
     about: "このPCで動く音源(VOICEVOXなど)を使います。", port: "ポート", connect: "接続", again: "再接続", disconnect: "切断", install: "サーバーの入れ方", stop: "やめる",
     compare: "開いたサーバーの画面で、同じ番号か確かめて「許可する」を押してください。", openPage: "許可の画面を開く", tracks: "{n}トラックで使用中", unused: "この曲では使っていません", making: "声を作っています", phrases: "フレーズ {ready} / {total}",
     stopped: "止まりました", restart: "再起動", unusable: "{name}は使えません: {reason}", empty: "使える音源がありません", agreed: "規約に同意済み", agreedAt: "{date}に同意した規約です。", where: "このPCの音源サーバーで動きます。",
-    getTitle: "{name}をダウンロード", from: "配布元: {host}", credit: "作品に載せるクレジット: {credit}", agree: "規約に同意してダウンロード", terms: "規約", showTerms: "同意した規約を見る", get: "ダウンロード", offline: "音源サーバーに接続していません",
+    getTitle: "{name}をダウンロード", from: "配布元: {host}", credit: "作品に載せるクレジット: {credit}", agree: "規約に同意してダウンロード", terms: "規約", showTerms: "同意した規約を見る", readTerms: "規約を見る", get: "ダウンロード", offline: "音源サーバーに接続していません",
     portNote: "サーバー側のconfig.yamlと同じ番号にします。変えると接続し直します", auto: "Web Playerを開いたら自動で接続", autoNote: "一度許可したサーバーだけ", sites: "許可したサイト", thisSite: "このサイト", allowedAt: "{date}に許可", revoke: "取り消す",
     places: "保存場所", config: "設定", data: "データ", dataNote: "声、プリセット、作った音 · ファイル {size}", copy: "コピー", copied: "コピーしました",
   },

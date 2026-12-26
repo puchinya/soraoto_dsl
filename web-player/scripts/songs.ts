@@ -3,15 +3,20 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Catalog } from "../../engine/compiler/index.ts";
 import { type Song, type Source, descriptorOf, engineHere } from "../../engine/host/engine.ts";
+import { openPackage } from "../../engine/ui/archive.ts";
 import { errorsOf, songCompiler } from "../src/core/song.ts";
 import { built } from "./files.ts";
 
 export const RATE = 48000;
 export const catalog: Catalog = JSON.parse(readFileSync(built.get("wasm/catalog.json")!, "utf8"));
-const compiled = Object.fromEntries([...built].filter(([served]) => served.endsWith(".wasm")).map(([served, file]) => [served, new WebAssembly.Module(readFileSync(file))]));
-export const engineWith = (workers: number) => engineHere({ engine: compiled["wasm/engine.wasm"], relay: compiled["wasm/relay.wasm"], sampleRate: RATE, workers });
+/** The modules by the path of their file from the page, without its extension. */
+const compiled = Object.fromEntries(await Promise.all([...built].filter(([served]) => /\.(?:wasm|soraotoplug)$/.test(served)).map(async ([served, file]) => {
+  const body = readFileSync(file);
+  return [served.replace(/\.\w+$/, ""), new WebAssembly.Module(served.endsWith(".wasm") ? body : await (await openPackage(new Blob([body]))).code.arrayBuffer())] as const;
+})));
+export const engineWith = (workers: number) => engineHere({ engine: compiled["wasm/engine"], relay: compiled["wasm/relay"], sampleRate: RATE, workers });
 export const engine = await engineWith(4);
-const moduleOf = (name: string) => compiled[name.endsWith(".wasm") ? name : `wasm/plugins/dsp/${name}/plugin.wasm`];
+const moduleOf = (name: string) => compiled[name.replace(/\.(?:wasm|soraotoplug)$/, "")] ?? compiled[`wasm/plugins/dsp/${name}/plugin`];
 
 /** The song with its plan and diagnostics, as in the page. */
 export const compileSong = songCompiler({ catalog, describe: async (uri) => descriptorOf(moduleOf(uri)) });

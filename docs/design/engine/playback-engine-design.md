@@ -46,6 +46,7 @@ engine/                         web-playerに依存しない
     soraoto-dsp/                SIMDの数学関数、フィルタ、遅延線、コンプレッサー
     soraoto-physical/           楽器の物理モデル。音源が内部で使うライブラリ(§5.4)
     soraoto-grand-piano/        コンサートグランド。同じく音源が内部で使うライブラリ(§5.4)
+    soraoto-acoustic-guitar/    アコースティックギター。同じく音源が内部で使うライブラリ(§5.4)
     soraoto-engine-core/        グラフ、スケジューラ、ミキサー(ネイティブでも試験可能)
     soraoto-engine-wasm/        export、atomics、メモリ管理
     effects/                    標準エフェクト。1個1crate(rlib)(§5.2)
@@ -377,13 +378,15 @@ soraoto-dsp ← soraoto-plugin-sdk ← soraoto-fx-reverb など(rlib) ← soraot
 | 波形方式 | 波形方式の音源と共通部分: 発音の管理、ペダル、エンベロープ、フィルタ、変調、オーバーサンプリング、コーラス |
 | 物理モデル | 7種(撥弦、エレピ、擦弦、フルート、リード、ブラス、声) |
 | コンサートグランド | 88鍵の弦と響板 |
+| アコースティックギター | 6本の弦、胴、マイク、部屋 |
 
-物理モデルは、プラグインに依存しないライブラリcrate`soraoto-physical`と`soraoto-grand-piano`に分ける。WASMは`super-synth`の1つのままとする
+物理モデルは、プラグインに依存しないライブラリcrate`soraoto-physical`、`soraoto-grand-piano`、`soraoto-acoustic-guitar`に分ける。WASMは`super-synth`の1つのままとする
 (2026-12-25に所有者が決定)。
 
 ```text
-soraoto-dsp ← soraoto-physical    ← soraoto-super-synth(cdylib) → super-synth.wasm
+soraoto-dsp ← soraoto-physical    ← soraoto-super-synth(cdylib) → super-synth.wasm → super-synth.soraotoplug
             ← soraoto-grand-piano ←
+            ← soraoto-acoustic-guitar ←
 ```
 
 `soraoto-physical`の約束:
@@ -403,7 +406,7 @@ soraoto-dsp ← soraoto-physical    ← soraoto-super-synth(cdylib) → super-sy
 撥弦、管、声などの物理モデルの計算方法は[物理モデル音源の設計](../plugins/dsp/super-synth/physical-model-design.md)にある。
 
 コンサートグランドは、弦が音ではなく鍵に属するため、ほかのモデルと形が違う。方程式と調整の根拠は
-[グランドピアノ設計](../plugins/dsp/super-synth/grand-piano-design.md)にある。
+[グランドピアノ設計](../plugins/dsp/super-synth/grand-piano-design.md)にある。アコースティックギターも弦が楽器に属する。[その設計](../plugins/dsp/super-synth/acoustic-guitar-design.md)に、取り込み元の記録とともに書く。
 
 - 楽器全体を1つの構造体`GrandPiano`に置き、音源1台が1つ持つ。メモリは約2 MBで、ほかの音色を使うときも確保する。
 - 音源は、ダンパーが上がっている鍵と鳴っている音が使う鍵を`hold`で、打鍵を`strike`で伝える。1音ごとの発音が

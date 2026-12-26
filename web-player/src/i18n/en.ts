@@ -48,7 +48,7 @@ export const en: Messages = {
     about: "Use instruments that run on this computer, such as VOICEVOX.", port: "Port", connect: "Connect", again: "Reconnect", disconnect: "Disconnect", install: "How to install the server", stop: "Stop",
     compare: "On the page of the server, check that the number is the same and press Allow.", openPage: "Open the page to allow it", tracks: "used by {n} track(s)", unused: "not used in this song", making: "Making the voice", phrases: "phrase {ready} / {total}",
     stopped: "It stopped", restart: "Restart", unusable: "{name} cannot be used: {reason}", empty: "It has no instruments", agreed: "terms accepted", agreedAt: "You accepted these terms on {date}.", where: "Runs in the sound server of this computer.",
-    getTitle: "Download {name}", from: "From: {host}", credit: "Credit for your work: {credit}", agree: "Accept the terms and download", terms: "Terms", showTerms: "Show the accepted terms", get: "Download", offline: "The sound server is not connected",
+    getTitle: "Download {name}", from: "From: {host}", credit: "Credit for your work: {credit}", agree: "Accept the terms and download", terms: "Terms", showTerms: "Show the accepted terms", readTerms: "Read the terms", get: "Download", offline: "The sound server is not connected",
     portNote: "The same number as in the config.yaml of the server. A change connects again", auto: "Connect when the Web Player opens", autoNote: "Only to a server that you have allowed once", sites: "Allowed sites", thisSite: "this site", allowedAt: "allowed on {date}", revoke: "Revoke",
     places: "Where it is kept", config: "Settings", data: "Data", dataNote: "Voices, presets, made sound · files {size}", copy: "Copy", copied: "Copied",
   },

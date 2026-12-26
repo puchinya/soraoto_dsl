@@ -31,6 +31,13 @@ const THEME = ["accent", "background", "surface", "text"];
 /** A color of a screen: `#rrggbb` or a name of the theme. */
 export const colorOf = (v: unknown) => (typeof v !== "string" ? undefined : THEME.includes(v) ? `var(--ui-${v})` : v);
 const length = (v: unknown) => (typeof v === "number" ? `${v}px` : typeof v === "string" ? v : undefined);
+/** The colors of the player that follow from those of a screen with a background of its own, so that its words can be read on a light page, too. */
+export function paletteOf(theme: Settings): Record<string, string> {
+  const color = (v: unknown, other: string) => (typeof v === "string" && v.startsWith("#") ? v.slice(0, 7) : other), back = theme.background;
+  if (typeof back !== "string" || !back.startsWith("#")) return {};
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(back.slice(i, i + 2), 16)), dark = r * 0.3 + g * 0.59 + b * 0.11 < 128, ground = color(back, ""), ink = color(theme.text, dark ? "#f3f3f0" : "#1d2023"), surface = color(theme.surface, `color-mix(in srgb, ${ink} 8%, ${ground})`), mixed = (n: number, on = ground) => `color-mix(in srgb, ${ink} ${n}%, ${on})`;
+  return { colorScheme: dark ? "dark" : "light", color: ink, "--ink": ink, "--on": ground, "--high": ink, "--dim": mixed(68), "--p1": ground, "--p2": surface, "--p3": mixed(14, surface), "--line": dark ? `color-mix(in srgb, #000 35%, ${ground})` : `color-mix(in srgb, #fff 60%, ${ground})`, "--e-bg": dark ? `color-mix(in srgb, #000 35%, ${ground})` : `color-mix(in srgb, #fff 60%, ${ground})`, "--k-bg": mixed(dark ? 6 : 24), "--k-face": dark ? mixed(28) : "#fff" };
+}
 /** The place and the look that every part can have. */
 export function styleOf(s: Settings, picture: (path: string) => string | undefined, layered = false): Record<string, string> {
   const image = typeof s.image === "string" ? picture(s.image) : undefined, all: Record<string, string | undefined> = {
@@ -39,5 +46,5 @@ export function styleOf(s: Settings, picture: (path: string) => string | undefin
   };
   return Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== undefined));
 }
-/** One of the pictures that stand under each other, for a value between 0 and 1. */
-export const frameOf = (url: string, frames: number, at: number) => ({ backgroundImage: `url("${url}")`, backgroundSize: `100% ${frames * 100}%`, backgroundPosition: `0 ${frames > 1 ? (Math.round(at * (frames - 1)) / (frames - 1)) * 100 : 0}%` });
+/** One of the pictures that stand under each other, for a value between 0 and 1. The color of a round knob shows where the picture is cut out. */
+export const frameOf = (url: string, frames: number, at: number, color?: string) => ({ ...(color && { backgroundColor: color, borderRadius: "50%" }), backgroundImage: `url("${url}")`, backgroundSize: `100% ${frames * 100}%`, backgroundPosition: `0 ${frames > 1 ? (Math.round(at * (frames - 1)) / (frames - 1)) * 100 : 0}%` });

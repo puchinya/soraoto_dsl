@@ -6,11 +6,12 @@
 - 製品仕様: [`super-synth-spec.md`](../../../../specs/plugins/dsp/super-synth/super-synth-spec.md)
 - グランドピアノの設計: [`grand-piano-design.md`](grand-piano-design.md)
 - 全音源モデルの設計: [`super-synth-engine-models-design.md`](super-synth-engine-models-design.md)
+- アコースティックギターの設計: [`acoustic-guitar-design.md`](acoustic-guitar-design.md)
 - 物理モデルの設計: [`physical-model-design.md`](physical-model-design.md)
 
 ## 1. 範囲と決定
 
-SuperSynthのデータの担当、実行時の境界、録音に基づくグランドピアノの調整を扱う。DSPは`wasm/plugins/dsp/super-synth/src/`と、`engine/crates/`の`soraoto-physical`、`soraoto-grand-piano`にあり、Web Playerは音源を選ぶだけでDSPを持たない。ピアノは`concert_grand`を使う。
+SuperSynthのデータの担当、実行時の境界、録音に基づくグランドピアノの調整を扱う。DSPは`wasm/plugins/dsp/super-synth/src/`と、`engine/crates/`の`soraoto-physical`、`soraoto-grand-piano`、`soraoto-acoustic-guitar`にあり、Web Playerは音源を選ぶだけでDSPを持たない。ピアノは`concert_grand`を使う。
 
 保存する設定は、プロジェクトのDSLが共通の`PluginConfigurationV1`で持つ。再読み込みでは、DSLの設定を読み、Pluginを作るか再利用し、factory presetと公開パラメータを適用し、一時的なキャッシュとDSPの状態を作り直す。発音、弦、響板の状態は一時的なもので、Pluginが持つ永続的な状態はない。
 
@@ -24,8 +25,13 @@ crateの分け方と計算の方法は、[再生エンジンの設計](../../../
 | factory preset | `presets.json` |
 | グランドピアノの物理データ | `engine/crates/soraoto-grand-piano/grand-piano.json` |
 | メタデータと値の表の生成 | `soraoto-plugin-build`(ビルドスクリプトから呼ぶ) |
+| 専用画面 | `archive/ui/main.soraotoui`。つまみの画像`knob.webp`は`art/knob.py`で描く |
 | 発音、フィルタ、変調、出力 | `src/lib.rs`、`voice.rs`、`patch.rs`、`tables.rs`、`output.rs` |
 | 実行時のdescriptor | 埋め込んだ`soraoto.plugin.v1` |
+
+専用画面は、`when engine_model == …`だけで種類を分ける。Playerに、SuperSynthだけの処理を置かない。つまみの画像は値までの弧を切り抜いてあり、そこに部品の`color`が見えるので、1枚で全種類の色に使える。
+
+`engine/build.ts`は、`plugin.wasm`を入れた`build/engine/super-synth.soraotoplug`を作る。画面と案内は、`plugin.wasm`の中のアーカイブにある。
 
 生成物は`build/`とcargoの出力に置き、バイナリをコミットしない。
 

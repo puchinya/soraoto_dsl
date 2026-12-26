@@ -19,12 +19,12 @@ const { t } = useI18n(), s = inject(SHOWN)!, { panel, view, params } = s;
 const set = computed(() => (part.kind === "part" ? part.settings : {})), kids = computed(() => (part.kind === "part" ? part.children.filter((c) => !(c.kind === "part" && ["menu", "band"].includes(c.name))) : []));
 const target = computed(() => (part.kind === "part" ? part.targets[0] : undefined));
 const q = computed(() => (target.value !== undefined && part.kind === "part" && !["files", "progress", "graph", "canvas", "label", "note", "image", "link"].includes(part.name) ? s.parameter(target.value) : undefined));
-const style = computed(() => styleOf(part.kind === "part" && ["knob", "slider", "toggle", "meter"].includes(part.name) ? { ...set.value, image: "" } : set.value, s.picture, layered));
+const style = computed(() => styleOf(part.kind === "part" && ["knob", "slider", "toggle", "meter", "envelope"].includes(part.name) ? { ...set.value, image: "", ...(part.name === "envelope" && { height: "auto" }) } : set.value, s.picture, layered));
 const label = computed(() => { const l = set.value.label; return l === undefined || l === false ? undefined : s.say(l as Said); }), bare = computed(() => set.value.label === false), hint = computed(() => (set.value.hint === undefined ? undefined : s.say(set.value.hint as Said)));
 const off = computed(() => typeof set.value.enabled === "string" && !params.value[set.value.enabled]), then = computed(() => part.kind === "when" && (view.value, params.value, panel).holds(part.test, s.width.value, s.height.value));
 const shown = (path: string) => { const p = s.parameter(path), v = params.value[path]; return typeof v === "number" ? human(v, p.type === "int" ? "int" : p.unit) : typeof v === "string" ? valueLabel(v) : t(v ? "field.on" : "field.off"); };
 const place = (path: string) => { const p = s.parameter(path), v = params.value[path]; return typeof v === "number" ? scaleOf({ min: p.min, max: p.max, unit: p.unit }).to(v) : v === true ? 1 : 0; };
-const sprite = computed(() => { const url = typeof set.value.image === "string" ? s.picture(set.value.image) : undefined; return url && q.value ? { style: frameOf(url, Number(set.value.frames) || 1, place(q.value.path)) } : undefined; });
+const sprite = computed(() => { const url = typeof set.value.image === "string" ? s.picture(set.value.image) : undefined; return url && q.value ? { style: frameOf(url, Number(set.value.frames) || 1, place(q.value.path), part.kind === "part" && part.name === "knob" ? colorOf(set.value.color) : undefined) } : undefined; });
 const steps = (list: unknown) => void panel.run(list as Step[]);
 const menu = (e: MouseEvent) => {
   if (part.kind !== "part") return;
@@ -63,7 +63,7 @@ onErrorCaptured(() => true);
     <XyPad v-else-if="part.name === 'xy'" :x="part.targets[0]" :y="part.targets[1]" :label="label" :off="off" :height="Number(set.height) || 160" />
     <ParameterControl v-else-if="q" :parameter="q" :value="params[q.path]" :text="s.text(q.path)" :echo="set.tempo === true" :color="colorOf(set.color) ?? s.color.value" :name="label ?? s.label(q)" :bare="bare" :off="off" :shape="part.name" :upright="set.orientation === 'vertical'" :sprite="sprite?.style"
       @put="s.put({ [q!.path]: $event })" @number="s.put({ [q!.path]: $event })" @move="s.move({ [q!.path]: $event })" @calm="s.calm()" />
-    <EnvelopePart v-else-if="part.name === 'envelope'" :stages="set as Record<string, string>" :height="Number(set.height) || 120" />
+    <EnvelopePart v-else-if="part.name === 'envelope'" :stages="set as Record<string, string>" :height="Number(set.height) || 120" :color="colorOf(set.color)" :image="typeof set.image === 'string' ? s.picture(set.image) : undefined" :frames="Number(set.frames) || 1" />
     <FilterCurve v-else-if="part.name === 'filter_curve'" :bands="part.children.flatMap((c) => (c.kind === 'part' && c.name === 'band' ? [c.settings as Record<string, string>] : []))" :height="Number(set.height) || 220" />
     <PresetPicker v-else-if="part.name === 'presets'" :save="set.save !== false" />
     <FilesPart v-else-if="part.name === 'files'" :slot-id="target!" :label="label" :off="off" />

@@ -25,11 +25,20 @@ SuperSynth固有の動作を定める。Pluginの識別、ライフサイクル�
 | [`descriptor.json`](../../../../../wasm/plugins/dsp/super-synth/descriptor.json) | パラメータの宣言、`engine_model`の列挙値、Pluginのメタデータ |
 | [`presets.json`](../../../../../wasm/plugins/dsp/super-synth/presets.json) | factory presetの値と識別 |
 
+配布の形は`.soraotoplug`とする。
+
+### 3.1 専用画面
+
+- 音源の種類の選択、プリセット、音量をいつも出す。
+- その下には、選んだ種類で効くパラメータだけを出す。ほかの種類に固有のものと、効かないものは出さない。
+- 種類を替えても、隠れたパラメータの値は変わらない。
+- 表示の文言は日本語と英語をそろえる。楽器の絵は置かない。
+
 この仕様に、すべてのパラメータの宣言やプリセットの値を写さない。実行時のdescriptorは、この2つと一致する。
 
 ## 4. 音源モデル
 
-`engine_model`で9種類から1つを選ぶ。既定は`wavetable`とする。一覧と役割は[音源モデル仕様](super-synth-engine-models-spec.md)、物理モデルの数式は[物理モデル音源 数理仕様書](physical-model-spec.md)と[グランドピアノ仕様](grand-piano-spec.md)が定める。
+`engine_model`で10種類から1つを選ぶ。既定は`wavetable`とする。一覧と役割は[音源モデル仕様](super-synth-engine-models-spec.md)、物理モデルの数式は[物理モデル音源 数理仕様書](physical-model-spec.md)、[グランドピアノ仕様](grand-piano-spec.md)、[アコースティックギター仕様](acoustic-guitar-spec.md)が定める。
 
 名前は音源の種類を表し、実際の楽器と同じ波形を約束しない。値を追加、削除、転用するには、要件と設計のレビューを要する。
 
@@ -80,6 +89,8 @@ SuperSynth固有の動作を定める。Pluginの識別、ライフサイクル�
 - 識別、列挙値、プリセットと設定の選択が、`descriptor.json`と`presets.json`に一致する。
 - 全プリセットが鳴り、離鍵後に消えて休止する。音程、ペダル、発音の再利用、resetが正しく働く。
 - エンジンの中で、メモリの種類とWorker数によらず同じ出力になる。
+- 専用画面が種類ごとに出すパラメータが§3.1に合う。
+- アコースティックギターは、[その仕様](acoustic-guitar-spec.md)を満たす。
 - グランドピアノは、§6と[グランドピアノ仕様](grand-piano-spec.md)を満たす。
 
 適合は、再現できる試験で示す。ビルドの成功やWeb Playerの起動は、音の動作の証拠ではない。試験の結果と手動の試聴は分けて報告する。SIMDやCPUの速度の目標は参考の診断値で、これらの要件の代わりにも妨げにもならない。測定の証拠と設計のレビューなしに、グランドピアノの閾値を緩めない。

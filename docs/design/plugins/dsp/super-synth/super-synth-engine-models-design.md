@@ -19,6 +19,7 @@
 | 6 | `brass` | 同`Brass`: 圧力で動く唇とマウスピース、管の部分音、胴 |
 | 7 | `vocal` | 同`Vocal`: 声門の音源、母音で動くフォルマント、鼻腔と胸 |
 | 8 | `concert_grand` | `soraoto-grand-piano`: 鍵が弦を持つモーダルピアノ。詳細は[グランドピアノ設計](grand-piano-design.md) |
+| 9 | `acoustic_guitar` | `soraoto-acoustic-guitar`: 弦6本と胴を持つ1本のギター。詳細は[その設計](acoustic-guitar-design.md) |
 
 列挙値と呼び分けを一致させる。値の順序を変えない。モデル名から新しいPlugin IDを作らない。
 
@@ -28,7 +29,7 @@
 
 `pluck`は、発音の開始時と、レガートで鍵を替えたときに弦をはじき直す。`bowed`、`flute`、`reed`、`brass`は連続的に鳴るモデルで、音高が連続的に変わる間も共鳴の状態を保つ。
 
-`concert_grand`は、発音ごとにハンマーだけを持ち、88鍵の弦と響板を実体で1組共有する。ほかのモデルは、発音ごとに共鳴器を持つ。
+`concert_grand`は、発音ごとにハンマーだけを持ち、88鍵の弦と響板を実体で1組共有する。`acoustic_guitar`も、弦と胴を実体で1組持ち、音符を直接受け取る。ほかのモデルは、発音ごとに共鳴器を持つ。
 
 ## 4. 音源の選択とメタデータ
 
@@ -43,6 +44,8 @@
 | 各モデルの音程と発音 | `soraoto-physical`と`soraoto-super-synth`の単体試験 |
 | 全プリセットの音と音量 | `engine/host/sounds.test.ts` |
 | 楽器の指定とプリセットの対応 | `web-player/tests/instruments.test.js` |
+| 種類ごとに画面へ出るパラメータ | `engine/ui/bundled.test.ts` |
+| ギター | `soraoto-acoustic-guitar`の単体試験 |
 | ピアノ | `soraoto-grand-piano`の単体試験と`recordings/recordings.test.ts` |
 
 モデルの動作を変えるときは、合格条件と、それに合う試験を加える。

@@ -2,11 +2,11 @@
 import { computed, inject, ref } from "vue";
 import ParameterControl from "../ParameterControl.vue";
 import { scaleOf } from "../parameters.ts";
-import { SHOWN } from "./context.ts";
+import { SHOWN, frameOf } from "./context.ts";
 
 /** The times of an envelope as a line with a point for each of them, and a knob for each, too. */
-const { stages, height } = defineProps<{ stages: Record<string, string>; height: number }>();
-const s = inject(SHOWN)!, box = ref<SVGSVGElement>(), moving = ref<Record<string, number>>({}), WIDTH = 1000, HOLD = 160;
+const { stages, height, color, image, frames = 1 } = defineProps<{ stages: Record<string, string>; height: number; color?: string; /** A picture for its knobs. */ image?: string; frames?: number }>();
+const s = inject(SHOWN)!, paint = computed(() => color ?? s.color.value), sprite = (path: string) => { const q = s.parameter(path); return image ? frameOf(image, frames, scaleOf({ min: q.min, max: q.max, unit: q.unit }).to(moving.value[path] ?? Number(s.params.value[path])), paint.value) : undefined; }, box = ref<SVGSVGElement>(), moving = ref<Record<string, number>>({}), WIDTH = 1000, HOLD = 160;
 const TIMES = ["delay", "attack", "hold", "decay", "release"], paths = computed(() => [...TIMES.slice(0, 4), "sustain", "release"].filter((k) => stages[k]).map((k) => stages[k]));
 const value = (k: string) => moving.value[stages[k]] ?? Number(s.params.value[stages[k]]), scale = (k: string) => { const q = s.parameter(stages[k]); return scaleOf({ min: q.min, max: q.max, unit: q.unit }); };
 const share = computed(() => (WIDTH - HOLD - 20) / TIMES.filter((k) => stages[k]).length), top = 14, foot = computed(() => height - 14);
@@ -29,8 +29,8 @@ function grab(k: string, e: PointerEvent) {
 
 <template>
   <svg ref="box" :viewBox="`0 0 ${WIDTH} ${height}`" preserveAspectRatio="none" class="ui-curve" :style="{ height: `${height}px` }" aria-hidden="true">
-    <rect :width="WIDTH" :height="height" fill="var(--e-bg)" /><path :d="`${line}V${foot}H10z`" :fill="s.color.value" opacity=".18" /><path :d="line" fill="none" :stroke="s.color.value" stroke-width="2.5" vector-effect="non-scaling-stroke" />
-    <g v-for="p in points.out" :key="p.key" class="ui-point" :data-stage="p.key" @pointerdown="grab(p.key, $event)"><rect :x="p.x - 16" :y="p.y - 14" width="32" height="28" fill="transparent" /><path :d="`M${p.x} ${p.y}h0`" :stroke="s.color.value" /></g>
+    <rect :width="WIDTH" :height="height" fill="var(--e-bg)" /><path :d="`${line}V${foot}H10z`" :fill="paint" opacity=".18" /><path :d="line" fill="none" :stroke="paint" stroke-width="2.5" vector-effect="non-scaling-stroke" />
+    <g v-for="p in points.out" :key="p.key" class="ui-point" :data-stage="p.key" @pointerdown="grab(p.key, $event)"><rect :x="p.x - 16" :y="p.y - 14" width="32" height="28" fill="transparent" /><path :d="`M${p.x} ${p.y}h0`" :stroke="paint" /></g>
   </svg>
-  <div class="ks"><ParameterControl v-for="path in paths" :key="path" :parameter="s.parameter(path)" :name="s.label(s.parameter(path))" :value="moving[path] ?? s.params.value[path]" :color="s.color.value" @put="s.put({ [path]: $event })" @number="s.put({ [path]: $event })" @move="s.move({ [path]: $event })" @calm="s.calm()" @contextmenu.stop.prevent="s.menu($event, path)" /></div>
+  <div class="ks"><ParameterControl v-for="path in paths" :key="path" :parameter="s.parameter(path)" :name="s.label(s.parameter(path))" :value="moving[path] ?? s.params.value[path]" :color="paint" :sprite="sprite(path)" @put="s.put({ [path]: $event })" @number="s.put({ [path]: $event })" @move="s.move({ [path]: $event })" @calm="s.calm()" @contextmenu.stop.prevent="s.menu($event, path)" /></div>
 </template>
