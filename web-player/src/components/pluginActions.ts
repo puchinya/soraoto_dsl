@@ -5,7 +5,7 @@ import { descriptorOf } from "../../../engine/host/descriptor.ts";
 import { bodies, library, plugins, session } from "../core/page.ts";
 import { PRESETS, type Resource, addToSlot, nameOfPreset, presetPath } from "../core/plugin/bodies.ts";
 import { type PluginRow, importPath } from "../core/plugin/plugins.ts";
-import { packageOf } from "../core/plugin/packages.ts";
+import { packageOf, textsOf } from "../core/plugin/packages.ts";
 import { readPreset } from "../core/plugin/presets.ts";
 import { inTurn } from "../edit/check.ts";
 import { importPlugin } from "../edit/definitions.ts";
@@ -85,7 +85,7 @@ export function usePluginActions() {
     let licenses: LicenseShown[] | undefined, missing = "";
     try {
       const opened = entry ? undefined : await plugins.installed(p.plugin, true), known = entry ?? catalogEntry(descriptorOf(opened!.module), "");
-      licenses = licensesOf(known, (await packageOf(known, async () => opened!)).files, p.name);
+      licenses = licensesOf(known, opened ? (await packageOf(known, async () => opened)).files : textsOf(known), p.name);
     } catch (e) { missing = t("licenses.missing", { reason: reason(e) }); }
     return desk.ask({ title: `${p.name} ${p.version}`, text: [t("folder.vendor", { vendor: p.vendor }), `ID: ${p.plugin}`, `${p.form === "wasm" ? ".wasm" : ".soraotoplug"} · ${sizeText(p.size)}`, p.origin === "standard" ? t("folder.standardHint") : t("modules.users", { n: library.usersOf(p.plugin).length }), `SHA-256: ${p.sha256}`, ...(missing ? ["", missing] : [])].join("\n"), ok: t("screen.close"), tells: true, licenses, fields: [] });
   };

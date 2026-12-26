@@ -1,52 +1,296 @@
 ui SuperSynth {
   use plugin
-  size { min_width: 320  width: 760 }
-  state page: [main, waves, filter, motion, space]
+  size { min_width: 320  width: 860 }
+  theme { background: "#17191d"  surface: "#212429"  text: "#e9ecf0"  accent: "#e8b04a" }
+  // The color of the knobs says which type it is on the page of its sound, and what they do on the other pages.
+  style wave { image: "knob.webp"  frames: 61  color: "#4cc2ff" }
+  style plucked { image: "knob.webp"  frames: 61  color: "#f2b13c" }
+  style struck { image: "knob.webp"  frames: 61  color: "#ff8a5c" }
+  style bowed { image: "knob.webp"  frames: 61  color: "#e0685a" }
+  style flute { image: "knob.webp"  frames: 61  color: "#7fd6c2" }
+  style reed { image: "knob.webp"  frames: 61  color: "#d3b04a" }
+  style brass { image: "knob.webp"  frames: 61  color: "#ffd45e" }
+  style vocal { image: "knob.webp"  frames: 61  color: "#ef86bd" }
+  style grand { image: "knob.webp"  frames: 61  color: "#dfe4ec" }
+  style guitar { image: "knob.webp"  frames: 61  color: "#f0a63a" }
+  style bright { image: "knob.webp"  frames: 61  color: "#5ab4f0" }
+  style moving { image: "knob.webp"  frames: 61  color: "#ab8ff6" }
+  style wide { image: "knob.webp"  frames: 61  color: "#62cf9d" }
+  state page: [source, filter, motion, space]
+  state part: [play, stroke, body, mic]
   text {
-    ja { main: "主な設定" waves: "音の元" filter: "明るさ" motion: "動き" space: "広がりと音量" a: "音A" b: "音B" more: "加える音" voices: "重ねる音" loudness: "音量の形" bright: "明るさの形" first: "ゆれ1" second: "ゆれ2" chorus: "コーラス" play: "弾き方" }
-    en { main: "Main" waves: "Sources" filter: "Filter" motion: "Motion" space: "Space and level" a: "Oscillator A" b: "Oscillator B" more: "More sources" voices: "Unison" loudness: "Loudness" bright: "Filter envelope" first: "LFO 1" second: "LFO 2" chorus: "Chorus" play: "Playing" }
+    ja {
+      type: "音源タイプ" volume: "音量"
+      source: "音の元" filter: "明るさ" motion: "動き" space: "広がり" play: "弾き方" stroke: "ストローク" body: "胴と弦" mic: "マイクと音"
+      osc_a: "オシレーターA" osc_b: "オシレーターB" more: "加える音" cross: "かけ合わせ" unison: "ユニゾン"
+      position: "波形" level: "音量" warp: "変形" semitones: "音程" detune: "ずれ" sub: "低い音" octave: "オクターブ" noise: "ノイズ" color: "ノイズの色" pulse: "パルス幅" fm: "FM" fm_from: "FMの元" ring: "リング" sync: "シンク" ratio: "シンク比" bend: "位相の曲げ" voices: "本数" spread: "左右の幅" phase: "位相のばらつき"
+      string: "弦" bow: "弓" breath: "息" pipe: "管" lips: "くちびる" throat: "声帯" mouth: "口の形" resonance: "胴の響き" hammer: "ハンマー" pickup: "ピックアップ" board: "響板" pedals: "ペダル"
+      pick: "弾く位置" hardness: "硬さ" damping: "減り方" stiff: "弦のかたさ" size: "大きさ" mix: "混ぜる量" sympathetic: "共鳴" loss: "駒の減衰" decay: "長さ" drive: "ひずみ" bell: "鐘の音" knock: "胴の音"
+      pressure: "圧力" speed: "速さ" place: "位置" friction: "まさつ" rosin: "松やに"
+      jet: "息の届き" mouthpiece: "歌口" air: "息の音" bore: "管の減衰" end: "管の端" reed: "リードのかたさ" gap: "すき間" cone: "管の広がり" bells: "ベルの減衰" tension: "張り" mass: "重さ" cup: "マウスピース" flare: "朝顔"
+      open: "開き具合" breathy: "息まじり" vowel: "母音" shift: "声の太さ" width: "幅" third: "第3の響き" fourth: "第4の響き" chest: "胸の響き" nose: "鼻の響き"
+      noises: "打つ音" strings: "弦のうなり" harmonic: "倍音のずれ" stereo: "左右の幅" sustain: "サステイン" sostenuto: "ソステヌート"
+      cutoff: "明るさ" kind: "種類" peak: "くせ" follow: "鍵盤に合わせる" by_velocity: "強さで明るく" by_pressure: "押して明るく" amount: "動く量" both: "左右別に" shape: "明るさの形"
+      loudness: "音量の形" first: "ゆれ1" second: "ゆれ2" rate: "速さ" to_pitch: "音の高さへ" to_bright: "明るさへ" to_wave: "波形へ" to_position: "音色で波形を" chance: "音ごとの違い" drift: "音程のゆらぎ" own: "ゆれの違い" ageing: "時間の変化" timbres: "音色の違い" places: "左右の違い"
+      routes: "つなぎ" from: "元" to: "先" playing: "鳴らし方" mode: "鳴らし方" priority: "優先する音" glide: "音のつなぎ" again: "揺れを毎回始める" attack_again: "つないでも立ち上げる" most: "最大の音数"
+      chorus: "コーラス" depth: "深さ" back: "戻り" output: "出力" dirt: "ひずみ" pan: "左右" gain: "音の強さ" total: "全体の幅" quality: "音質と負荷" over: "きめ細かさ" adapt: "負荷で下げる" fewer: "負荷で音を減らす" budget: "使ってよい負荷"
+      model: "ギター" wood: "胴の材" metal: "弦の材" tuning: "チューニング" capo: "カポ"
+      hand: "右手" left: "左手とノイズ" finger: "指とピック" mute: "ミュートの深さ" buzz: "フレットの鳴り" squeak: "指のきしみ" vibrato: "ビブラート" pick_noise: "ピックの音"
+      swing: "振る速さ" tempo: "テンポに合わせる" by_strength: "強く弾くと速く" curve: "加速" up: "上げで弾く本数" human: "人らしさ" change: "コードの切れ目"
+      wooden: "胴" air_boom: "胴の低い響き" shine: "胴の明るさ" when_full: "弦が足りないとき" glide_in: "出だしの音程" out_of_tune: "音程のずれ" sway: "ゆれの混ざり"
+      mics: "マイク" near: "穴からネックへ" room: "部屋の響き" room_size: "部屋の大きさ" press: "音の詰まり"
+      say_strum: "3つ以上の音を同時に書くと、ストロークになります。低い音から書くと下げ、高い音から書くと上げです。"
+    }
+    en {
+      type: "Type" volume: "Volume"
+      source: "Source" filter: "Filter" motion: "Motion" space: "Space" play: "Playing" stroke: "Strum" body: "Body & strings" mic: "Mics & output"
+      osc_a: "Oscillator A" osc_b: "Oscillator B" more: "More sources" cross: "Cross modulation" unison: "Unison"
+      position: "Wave" level: "Level" warp: "Warp" semitones: "Semitones" detune: "Detune" sub: "Sub" octave: "Octave" noise: "Noise" color: "Noise color" pulse: "Pulse width" fm: "FM" fm_from: "FM from" ring: "Ring" sync: "Sync" ratio: "Sync ratio" bend: "Phase bend" voices: "Voices" spread: "Spread" phase: "Phase"
+      string: "String" bow: "Bow" breath: "Breath" pipe: "Pipe" lips: "Lips" throat: "Vocal folds" mouth: "Mouth" resonance: "Body" hammer: "Hammer" pickup: "Pickup" board: "Soundboard" pedals: "Pedals"
+      pick: "Pick position" hardness: "Hardness" damping: "Damping" stiff: "Stiffness" size: "Size" mix: "Mix" sympathetic: "Sympathetic" loss: "Bridge loss" decay: "Decay" drive: "Drive" bell: "Bell" knock: "Body"
+      pressure: "Pressure" speed: "Speed" place: "Position" friction: "Friction" rosin: "Rosin"
+      jet: "Jet" mouthpiece: "Embouchure" air: "Air noise" bore: "Bore loss" end: "End" reed: "Stiffness" gap: "Opening" cone: "Cone" bells: "Bell loss" tension: "Tension" mass: "Mass" cup: "Mouthpiece" flare: "Flare"
+      open: "Open" breathy: "Breathy" vowel: "Vowel" shift: "Formants" width: "Width" third: "Formant 3" fourth: "Formant 4" chest: "Chest" nose: "Nose"
+      noises: "Knock" strings: "Unison" harmonic: "Inharmonic" stereo: "Width" sustain: "Sustain" sostenuto: "Sostenuto"
+      cutoff: "Cutoff" kind: "Type" peak: "Resonance" follow: "Keytrack" by_velocity: "Velocity" by_pressure: "Pressure" amount: "Amount" both: "Stereo" shape: "Filter envelope"
+      loudness: "Loudness" first: "LFO 1" second: "LFO 2" rate: "Rate" to_pitch: "To pitch" to_bright: "To cutoff" to_wave: "To wave" to_position: "Timbre to wave" chance: "Voice variation" drift: "Drift" own: "Own LFO" ageing: "Ageing" timbres: "Timbre" places: "Panning"
+      routes: "Routing" from: "From" to: "To" playing: "Playing" mode: "Voices" priority: "Priority" glide: "Glide" again: "Restart LFOs" attack_again: "Attack when tied" most: "Most notes"
+      chorus: "Chorus" depth: "Depth" back: "Feedback" output: "Output" dirt: "Saturation" pan: "Pan" gain: "Voice gain" total: "Width" quality: "Quality & load" over: "Oversampling" adapt: "Adapt to load" fewer: "Fewer notes" budget: "Load budget"
+      model: "Guitar" wood: "Body wood" metal: "String metal" tuning: "Tuning" capo: "Capo"
+      hand: "Right hand" left: "Left hand & noises" finger: "Pick to finger" mute: "Mute depth" buzz: "Fret buzz" squeak: "Squeak" vibrato: "Vibrato" pick_noise: "Pick noise"
+      swing: "Speed" tempo: "Follow tempo" by_strength: "Faster if hard" curve: "Curve" up: "Up strings" human: "Humanize" change: "Chord gap"
+      wooden: "Body" air_boom: "Air boom" shine: "Brightness" when_full: "When strings run out" glide_in: "Pitch glide" out_of_tune: "Tuning drift" sway: "Coupling"
+      mics: "Microphones" near: "Hole to neck" room: "Room" room_size: "Room size" press: "Drive"
+      say_strum: "Three or more notes at once are a strum: down when the lowest is written first, up when the highest is."
+    }
   }
-  tabs $page {
-    main {
-      title: @main  gap: 12
-      row { gap: 8  knob filter_cutoff  knob filter_resonance  knob saturation  knob chorus_mix  knob output_width  knob master_gain }
+  column {
+    padding: 14  gap: 12
+    row {
+      gap: 14
+      select engine_model { label: @type }
+      presets
+      spacer
+      knob master_gain { style: wide  label: @volume }
+    }
+    when engine_model == acoustic_guitar {
       group {
-        title: @loudness
-        envelope { height: 120  attack: amp_attack  decay: amp_decay  sustain: amp_sustain  release: amp_release }
+        row {
+          gap: 14
+          select guitar_model { label: @model }
+          select guitar_body_wood { label: @wood }
+          select guitar_string_material { label: @metal }
+          select guitar_tuning_preset { label: @tuning }
+          number guitar_capo { label: @capo }
+        }
       }
-    }
-    waves {
-      title: @waves  gap: 12
-      select engine_model
+      tabs $part {
+        play {
+          title: @play  gap: 12
+          group {
+            title: @hand
+            row {
+              gap: 10
+              knob guitar_pick_position { style: guitar  size: large  label: @pick }
+              knob guitar_pick_hardness { style: guitar  size: large  label: @hardness }
+              knob guitar_finger_mix { style: guitar  label: @finger }
+              knob guitar_pick_noise { style: guitar  label: @pick_noise }
+              knob guitar_palm_mute_depth { style: guitar  label: @mute }
+            }
+          }
+          row {
+            gap: 12  align: stretch
+            group { title: @left  grow: 1  row { knob guitar_fret_buzz { style: guitar  label: @buzz } knob guitar_squeak_level { style: guitar  label: @squeak } } }
+            group { title: @vibrato  grow: 1  row { knob guitar_vibrato_rate { style: moving  label: @rate } knob guitar_vibrato_depth { style: moving  label: @depth } } }
+          }
+        }
+        stroke {
+          title: @stroke  gap: 12
+          group {
+            title: @stroke
+            row {
+              gap: 10
+              knob guitar_strum_speed { style: guitar  size: large  label: @swing }
+              knob guitar_strum_tempo_sync { style: guitar  label: @tempo }
+              knob guitar_strum_vel_speed { style: guitar  label: @by_strength }
+              knob guitar_strum_curve { style: guitar  label: @curve }
+              knob guitar_strum_humanize { style: guitar  label: @human }
+              knob guitar_chord_change_gap { style: guitar  label: @change }
+              number guitar_strum_up_strings { label: @up }
+            }
+            note @say_strum
+          }
+        }
+        body {
+          title: @body  gap: 12
+          group {
+            title: @wooden
+            row {
+              gap: 10
+              knob guitar_body_size { style: guitar  label: @size }
+              knob guitar_body_mix { style: guitar  label: @mix }
+              knob guitar_body_air_resonance { style: guitar  label: @air_boom }
+              knob guitar_body_brightness { style: guitar  label: @shine }
+            }
+          }
+          group {
+            title: @string
+            row {
+              gap: 10
+              knob guitar_string_damping { style: guitar  label: @damping }
+              knob guitar_inharmonicity { style: guitar  label: @stiff }
+              knob guitar_sympathetic_level { style: guitar  label: @sympathetic }
+              knob guitar_polarization_coupling { style: guitar  label: @sway }
+              knob guitar_pitch_glide { style: guitar  label: @glide_in }
+              knob guitar_tuning_drift { style: guitar  label: @out_of_tune }
+              select guitar_string_mode { label: @when_full }
+            }
+          }
+        }
+        mic {
+          title: @mic  gap: 12
+          group {
+            title: @mics
+            row {
+              gap: 10
+              knob guitar_mic_blend { style: guitar  label: @near }
+              knob guitar_stereo_width { style: guitar  label: @stereo }
+              knob guitar_room_mix { style: guitar  label: @room }
+              knob guitar_room_size { style: guitar  label: @room_size }
+              knob guitar_gain { style: guitar  label: @press }
+            }
+          }
+          row {
+            gap: 12  align: stretch
+            group { title: @chorus  grow: 1  row { knob chorus_mix { style: wide  label: @mix } knob chorus_rate { style: wide  label: @rate } knob chorus_depth { style: wide  label: @depth } knob chorus_feedback { style: wide  label: @back } } }
+            group { title: @output  grow: 1  row { knob saturation { style: wide  label: @dirt } knob output_width { style: wide  label: @total } } }
+          }
+        }
+      }
+    } else when engine_model == concert_grand {
       row {
-        gap: 12  align: start
-        group { title: @a  row { gap: 8  knob osc_a_position  knob osc_a_level  knob osc_a_warp } }
-        group { title: @b  row { gap: 8  knob osc_b_position  knob osc_b_level  knob osc_b_warp  knob osc_b_semitones  knob osc_b_detune } }
+        gap: 12  align: stretch
+        group { title: @hammer  grow: 1  row { knob piano_hammer_hardness { style: grand  label: @hardness } knob piano_hammer_noise { style: grand  label: @noises } } }
+        group { title: @string  grow: 2  row { knob piano_string_damping { style: grand  label: @damping } knob piano_string_unison { style: grand  label: @strings } knob piano_inharmonicity { style: grand  label: @harmonic } knob piano_sympathetic { style: grand  label: @sympathetic } } }
       }
-      group { title: @more  row { gap: 8  knob sub_level  number sub_octave  knob noise_level  knob noise_color  knob fm_amount  knob ring_mix  knob pulse_width } }
-      group { title: @voices  row { gap: 8  number unison_voices  knob unison_detune  knob stereo_spread  knob phase_random } }
-    }
-    filter {
-      title: @filter  gap: 12
-      row { gap: 8  select filter_mode  knob filter_cutoff  knob filter_resonance  knob filter_drive  knob filter_env_amount  knob keytrack  knob velocity_to_filter }
-      group {
-        title: @bright
-        envelope { height: 120  attack: filter_attack  decay: filter_decay  sustain: filter_sustain  release: filter_release }
-      }
-    }
-    motion {
-      title: @motion  gap: 12
       row {
-        gap: 12  align: start
-        group { title: @first  row { gap: 8  knob lfo1_rate  knob lfo1_pitch  knob lfo1_cutoff } }
-        group { title: @second  row { gap: 8  knob lfo2_rate  knob lfo2_position } }
+        gap: 12  align: stretch
+        group { title: @board  grow: 2  row { knob piano_soundboard_size { style: grand  label: @size } knob piano_soundboard_mix { style: grand  label: @mix } knob piano_stereo_width { style: grand  label: @stereo } } }
+        group { title: @pedals  grow: 1  row { toggle sustain_pedal { label: @sustain } toggle sostenuto_pedal { label: @sostenuto } } }
       }
-      group { title: @play  row { gap: 8  select voice_mode  knob portamento  toggle retrigger  toggle legato_retrigger  number polyphony_limit } }
-    }
-    space {
-      title: @space  gap: 12
-      group { title: @chorus  row { gap: 8  knob chorus_mix  knob chorus_rate  knob chorus_depth  knob chorus_feedback } }
-      row { gap: 8  knob saturation  knob pan  knob output_width  knob voice_gain  knob master_gain }
+      row {
+        gap: 12  align: stretch
+        group { title: @chorus  grow: 1  row { knob chorus_mix { style: wide  label: @mix } knob chorus_rate { style: wide  label: @rate } knob chorus_depth { style: wide  label: @depth } knob chorus_feedback { style: wide  label: @back } } }
+        group { title: @output  grow: 1  row { knob saturation { style: wide  label: @dirt } knob output_width { style: wide  label: @total } } }
+      }
+    } else {
+      tabs $page {
+        source {
+          title: @source  gap: 12
+          when engine_model == wavetable {
+            row {
+              gap: 12  align: stretch
+              group { title: @osc_a  grow: 1  row { knob osc_a_position { style: wave  size: large  label: @position } knob osc_a_level { style: wave  label: @level } knob osc_a_warp { style: wave  label: @warp } } }
+              group { title: @osc_b  grow: 1  row { knob osc_b_position { style: wave  size: large  label: @position } knob osc_b_level { style: wave  label: @level } knob osc_b_warp { style: wave  label: @warp } knob osc_b_semitones { style: wave  label: @semitones } knob osc_b_detune { style: wave  label: @detune } } }
+            }
+            row {
+              gap: 12  align: stretch
+              group { title: @more  grow: 1  row { knob sub_level { style: wave  label: @sub } number sub_octave { label: @octave } knob noise_level { style: wave  label: @noise } knob noise_color { style: wave  label: @color } knob pulse_width { style: wave  label: @pulse } } }
+              group { title: @unison  grow: 1  row { number unison_voices { label: @voices } knob unison_detune { style: wave  label: @detune } knob stereo_spread { style: wave  label: @spread } knob phase_random { style: wave  label: @phase } } }
+            }
+            group { title: @cross  row { knob fm_amount { style: wave  label: @fm } select fm_source { label: @fm_from } knob ring_mix { style: wave  label: @ring } knob hard_sync { style: wave  label: @sync } knob sync_ratio { style: wave  label: @ratio } knob phase_distortion { style: wave  label: @bend } } }
+          } else when engine_model == pluck {
+            group { title: @string  row { gap: 10  knob pluck_pick_position { style: plucked  size: large  label: @pick } knob pluck_hardness { style: plucked  size: large  label: @hardness } knob pluck_damping { style: plucked  label: @damping } knob pluck_dispersion { style: plucked  label: @stiff } knob pluck_bridge_loss { style: plucked  label: @loss } } }
+            group { title: @resonance  row { gap: 10  knob pluck_body_size { style: plucked  label: @size } knob pluck_body_mix { style: plucked  label: @mix } knob pluck_sympathetic { style: plucked  label: @sympathetic } } }
+          } else when engine_model == tine {
+            group { title: @hammer  row { gap: 10  knob tine_hammer_hardness { style: struck  size: large  label: @hardness } knob tine_decay { style: struck  label: @decay } knob tine_stiffness { style: struck  label: @harmonic } } }
+            row {
+              gap: 12  align: stretch
+              group { title: @pickup  grow: 1  row { knob tine_pickup_position { style: struck  label: @place } knob tine_pickup_drive { style: struck  label: @drive } } }
+              group { title: @resonance  grow: 1  row { knob tine_body { style: struck  label: @knock } knob tine_bell_mix { style: struck  label: @bell } } }
+            }
+          } else when engine_model == bowed {
+            group { title: @bow  row { gap: 10  knob bow_pressure { style: bowed  size: large  label: @pressure } knob bow_velocity { style: bowed  size: large  label: @speed } knob bow_position { style: bowed  label: @place } knob bow_friction { style: bowed  label: @friction } knob bow_rosin_noise { style: bowed  label: @rosin } } }
+            row {
+              gap: 12  align: stretch
+              group { title: @string  grow: 1  row { knob bow_string_damping { style: bowed  label: @damping } knob bow_string_stiffness { style: bowed  label: @stiff } } }
+              group { title: @resonance  grow: 1  row { knob bow_body_size { style: bowed  label: @size } knob bow_body_mix { style: bowed  label: @mix } knob bow_sympathetic { style: bowed  label: @sympathetic } } }
+            }
+          } else when engine_model == flute {
+            group { title: @breath  row { gap: 10  knob flute_breath_pressure { style: flute  size: large  label: @pressure } knob flute_jet_ratio { style: flute  label: @jet } knob flute_embouchure { style: flute  label: @mouthpiece } knob flute_air_noise { style: flute  label: @air } } }
+            group { title: @pipe  row { gap: 10  knob flute_bore_loss { style: flute  label: @bore } knob flute_end_reflection { style: flute  label: @end } knob flute_body_size { style: flute  label: @size } knob flute_body_mix { style: flute  label: @mix } } }
+          } else when engine_model == reed {
+            group { title: @breath  row { gap: 10  knob reed_breath_pressure { style: reed  size: large  label: @pressure } knob reed_stiffness { style: reed  label: @reed } knob reed_aperture { style: reed  label: @gap } knob reed_damping { style: reed  label: @damping } knob reed_noise { style: reed  label: @air } } }
+            group { title: @pipe  row { gap: 10  knob reed_bore_conicity { style: reed  label: @cone } knob reed_bell_loss { style: reed  label: @bells } knob reed_body_mix { style: reed  label: @mix } } }
+          } else when engine_model == brass {
+            group { title: @lips  row { gap: 10  knob brass_breath_pressure { style: brass  size: large  label: @pressure } knob brass_lip_tension { style: brass  label: @tension } knob brass_lip_mass { style: brass  label: @mass } knob brass_lip_damping { style: brass  label: @damping } knob brass_air_noise { style: brass  label: @air } } }
+            group { title: @pipe  row { gap: 10  knob brass_mouthpiece { style: brass  label: @cup } knob brass_bore_flare { style: brass  label: @flare } knob brass_bell_loss { style: brass  label: @bells } knob brass_body_mix { style: brass  label: @mix } } }
+          } else {
+            group { title: @mouth  row { gap: 10  knob vocal_vowel_morph { style: vocal  size: large  label: @vowel } knob vocal_formant_shift { style: vocal  size: large  label: @shift } knob vocal_formant_bandwidth { style: vocal  label: @width } knob vocal_formant_3 { style: vocal  label: @third } knob vocal_formant_4 { style: vocal  label: @fourth } } }
+            row {
+              gap: 12  align: stretch
+              group { title: @throat  grow: 1  row { knob vocal_glottal_tension { style: vocal  label: @tension } knob vocal_open_quotient { style: vocal  label: @open } knob vocal_breathiness { style: vocal  label: @breathy } } }
+              group { title: @resonance  grow: 1  row { knob vocal_chest { style: vocal  label: @chest } knob vocal_nasality { style: vocal  label: @nose } } }
+            }
+          }
+          group { title: @loudness  envelope { style: moving  height: 90  attack: amp_attack  decay: amp_decay  sustain: amp_sustain  release: amp_release } }
+        }
+        filter {
+          title: @filter  gap: 12
+          group {
+            title: @filter
+            row {
+              gap: 10
+              select filter_mode { label: @kind }
+              knob filter_cutoff { style: bright  size: large  label: @cutoff }
+              knob filter_resonance { style: bright  size: large  label: @peak }
+              knob filter_drive { style: bright  label: @drive }
+              knob keytrack { style: bright  label: @follow }
+              knob velocity_to_filter { style: bright  label: @by_velocity }
+              knob pressure_to_filter { style: bright  label: @by_pressure }
+              toggle stereo_filter { label: @both }
+            }
+          }
+          group {
+            title: @shape
+            envelope { style: bright  height: 90  attack: filter_attack  decay: filter_decay  sustain: filter_sustain  release: filter_release }
+            row { knob filter_env_amount { style: bright  label: @amount } }
+          }
+        }
+        motion {
+          title: @motion  gap: 12
+          row {
+            gap: 12  align: stretch
+            group { title: @first  grow: 1  row { knob lfo1_rate { style: moving  label: @rate } knob lfo1_pitch { style: moving  label: @to_pitch } knob lfo1_cutoff { style: moving  label: @to_bright } } }
+            group { title: @second  grow: 1  row { knob lfo2_rate { style: moving  label: @rate } when engine_model == wavetable { knob lfo2_position { style: moving  label: @to_wave } knob timbre_to_position { style: moving  label: @to_position } } } }
+          }
+          group {
+            title: @routes
+            row {
+              gap: 14
+              repeat n in 1..4 {
+                row {
+                  gap: 6
+                  select "mod{n}_source" { label: @from }
+                  select "mod{n}_destination" { label: @to }
+                  knob "mod{n}_amount" { style: moving  size: small  label: @amount }
+                }
+              }
+            }
+          }
+          group { title: @chance  row { gap: 10  knob voice_drift { style: moving  label: @drift } knob voice_lfo_spread { style: moving  label: @own } knob voice_age_motion { style: moving  label: @ageing } knob voice_pan_spread { style: moving  label: @places } when engine_model == wavetable { knob voice_timbre_spread { style: moving  label: @timbres } } } }
+          group { title: @playing  row { gap: 10  select voice_mode { label: @mode } select note_priority { label: @priority } number polyphony_limit { label: @most } knob portamento { style: moving  label: @glide } toggle retrigger { label: @again } toggle legato_retrigger { label: @attack_again } toggle sustain_pedal { label: @sustain } toggle sostenuto_pedal { label: @sostenuto } } }
+        }
+        space {
+          title: @space  gap: 12
+          row {
+            gap: 12  align: stretch
+            group { title: @chorus  grow: 1  row { knob chorus_mix { style: wide  label: @mix } knob chorus_rate { style: wide  label: @rate } knob chorus_depth { style: wide  label: @depth } knob chorus_feedback { style: wide  label: @back } } }
+            group { title: @output  grow: 1  row { knob saturation { style: wide  label: @dirt } knob pan { style: wide  label: @pan } knob output_width { style: wide  label: @total } knob voice_gain { style: wide  label: @gain } } }
+          }
+          group { title: @quality  row { gap: 10  select oversample { label: @over } toggle adaptive_quality { label: @adapt } toggle dynamic_voice_limit { label: @fewer } knob cpu_budget { style: wide  label: @budget } } }
+        }
+      }
     }
   }
 }

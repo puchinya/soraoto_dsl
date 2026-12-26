@@ -49,6 +49,8 @@ export interface CatalogEntry {
   schema?: NonNullable<Descriptor["state_schema"]>;
   /** The texts of the archive of a bundled plugin by path. The others carry their own. */
   texts?: Record<string, string>;
+  /** The pictures in it, which only the plugin itself has. */
+  pictures?: string[];
   /** Numbers of the ways to play a note that it knows, by the name that a song uses (spec §26.4). */
   articulations?: Record<string, number>;
   /** SHA-256 and size of the file of a bundled plugin, which is a module or a package. */

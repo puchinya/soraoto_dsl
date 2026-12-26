@@ -17,6 +17,8 @@ const VERSION = /^version = "(.+)"/m.exec(readFileSync(new URL("Cargo.toml", imp
 /** The texts in the archive of a plugin: its screen and its guide. */
 const textsOf = (folder: URL): Record<string, string> => existsSync(folder) ? Object.fromEntries(readdirSync(folder, { recursive: true }).map(String).filter((f) => /\.(?:soraotoui|md)$/.test(f)).sort().map((f) => [f.replaceAll("\\", "/"), readFileSync(new URL(f, folder), "utf8")])) : {};
 
+const picturesOf = (folder: URL) => existsSync(folder) ? readdirSync(folder, { recursive: true }).map(String).filter((f) => /\.(?:png|webp)$/.test(f)).sort().map((f) => f.replaceAll("\\", "/")) : [];
+
 /** Puts the texts of the licenses where `soraoto-plugin-build` puts them: a long one is a file of the archive. */
 function licensed(d: any, folder: URL, texts: Record<string, string>) {
   const place = ({ source, ...l }: any) => {
@@ -37,6 +39,8 @@ export function makeCatalog(out?: URL): Catalog {
     const presets = existsSync(file("presets.json")) ? read("presets.json") : {};
     const texts = textsOf(file("archive/")), d = module.startsWith("builtin:") ? read("descriptor.json") : licensed(read("descriptor.json"), file(""), texts);
     catalog[name] = catalogEntry({ version: VERSION, ...d }, module, Object.fromEntries(Object.keys(presets).sort().map((n) => [n, presets[n].values])), texts);
+    const pictures = picturesOf(file("archive/"));
+    if (pictures.length) catalog[name].pictures = pictures;
     if (Object.keys(presets).length) catalog[name].presets_about = Object.fromEntries(Object.keys(presets).sort().map((n) => [n, presets[n].comment]));
     if (out && !module.startsWith("builtin:")) { const body = readFileSync(new URL(`${module}.${form ?? "wasm"}`, out)); catalog[name].file = { sha256: createHash("sha256").update(body).digest("hex"), size: body.length, ...(form && { form }) }; }
   }

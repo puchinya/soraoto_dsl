@@ -114,7 +114,7 @@ test("the plugins of the player come once for a version, and are what the catalo
   const hash = catalog.SuperSynth.file!.sha256; await s.db.put("bodies", { id: hash, body: blob(SKETCH), added: 0 } as never);
   const broken = again(); await broken.plugins.standard("super-synth"); assert.deepEqual(broken.downloads, ["super-synth"]); assert.equal(await hashOf((await broken.bodies.get(hash))!), hash);
   // Another version takes the place of the old one, and a wrong file is not used.
-  const next = blob(await variant({ version: "2.0.0" }, files["super-synth"]).bytes()), list = { SuperSynth: { ...catalog.SuperSynth, file: { sha256: await hashOf(next), size: next.size } } }, newer = setUp({ db: s.db, files: { "super-synth": await next.bytes() }, list });
+  const next = blob(await variant({ version: "2.0.0" }, wasm("super-synth")).bytes()), list = { SuperSynth: { ...catalog.SuperSynth, file: { sha256: await hashOf(next), size: next.size } } }, newer = setUp({ db: s.db, files: { "super-synth": await next.bytes() }, list });
   await newer.plugins.stock(); assert.deepEqual((await newer.plugins.all()).map((p) => [p.plugin, p.sha256]), [[catalog.SuperSynth.id, list.SuperSynth.file.sha256]]);
   await assert.rejects(setUp({ files, list }).plugins.standard("super-synth"), /not the file/);
   // Without a place to keep it, it is used as it came.

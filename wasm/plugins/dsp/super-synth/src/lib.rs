@@ -608,15 +608,15 @@ mod tests {
     #[test]
     fn plays_the_same_again_after_a_reset() {
         for model in [0.0, GUITAR] {
-        let mut rig = synth(&[(p::ENGINE_MODEL, model)]);
-        let play = |rig: &mut Synth| {
-            [48.0, 60.0, 67.0].into_iter().for_each(|k| on(rig, k));
-            run(rig, 9600)
-        };
-        let first = play(&mut rig);
-        rig.plugin.reset();
-        assert!(rig.plugin.can_sleep());
-        assert!(first == play(&mut rig));
+            let mut rig = synth(&[(p::ENGINE_MODEL, model)]);
+            let play = |rig: &mut Synth| {
+                [48.0, 60.0, 67.0].into_iter().for_each(|k| on(rig, k));
+                run(rig, 9600)
+            };
+            let first = play(&mut rig);
+            rig.plugin.reset();
+            assert!(rig.plugin.can_sleep());
+            assert!(first == play(&mut rig));
         }
     }
 

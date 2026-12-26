@@ -2,11 +2,12 @@
 
 現在の証拠だけを記録する。規範ではなく、要件は製品仕様、決定は承認済みの設計が定める。過去の経緯はGitの履歴とIssueに残る。
 
-## 現在の状態(2026-12-25)
+## 現在の状態(2026-12-26)
 
 - `concert_grand`は、鍵が弦を持つモーダルピアノで動く。所有者の判断により、現状のまま[PR #8](https://github.com/puchinya/soraoto_dsl/pull/8)でマージ済みである。
 - 音の改善は[Issue #13](https://github.com/puchinya/soraoto_dsl/issues/13)で続ける。所有者による音の最終判定は未了である。
 - Plugin ID、表示名、ファイル名から版番号を除いた([Issue #17](https://github.com/puchinya/soraoto_dsl/issues/17))。
+- 10番目の音源モデル`acoustic_guitar`、種類ごとの専用画面、`.soraotoplug`での配布を加えた([Issue #82](https://github.com/puchinya/soraoto_dsl/issues/82))。所有者による試聴は未実施である。
 
 ## 検証
 

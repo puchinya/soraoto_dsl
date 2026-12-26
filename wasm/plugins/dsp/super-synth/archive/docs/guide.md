@@ -15,7 +15,7 @@ track Lead { sound: SuperSynth.mono_lead { portamento: 40ms  lfo1_pitch: 8cent }
 | Model | Sound | Its parameters |
 |---|---|---|
 | `wavetable` | synthesizer: basses, leads, pads, effects | `osc_`, `unison_`, `sub_`, `noise_`, `fm_`, `ring_mix`, `hard_sync`, `phase_distortion`, `pulse_width` |
-| `pluck` | guitar, plucked bass, harp | `pluck_` |
+| `pluck` | electric guitar, plucked bass, harp | `pluck_` |
 | `tine` | electric piano, bell | `tine_` |
 | `bowed` | strings | `bow_` |
 | `flute` | flute | `flute_` |
@@ -23,8 +23,18 @@ track Lead { sound: SuperSynth.mono_lead { portamento: 40ms  lfo1_pitch: 8cent }
 | `brass` | trumpet, brass section | `brass_` |
 | `vocal` | sung vowels | `vocal_` |
 | `concert_grand` | grand piano | `piano_` |
+| `acoustic_guitar` | acoustic guitar with steel or nylon strings | `guitar_` |
 
-Envelopes, filter, LFOs, pan, chorus and saturation work for every model but `concert_grand`. The piano takes `piano_`, `chorus_`, `saturation`, `output_width` and `master_gain`.
+Envelopes, filter, LFOs, pan, chorus and saturation work for every model but `concert_grand` and `acoustic_guitar`. These two take their own parameters, `chorus_`, `saturation`, `output_width` and `master_gain`.
+
+## Acoustic guitar
+
+Presets: `acoustic_guitar`, `acoustic_guitar_fingerstyle`, `acoustic_guitar_bright`, `nylon_guitar`. One track is one guitar with six strings; it chooses strings and frets by itself.
+
+- Three or more notes that start together are a stroke. Write the lowest first for a down stroke and the highest first for an up stroke. An up stroke reaches only the upper `guitar_strum_up_strings` strings.
+- `technique` of a note is played: `hammer`, `pull`, `slide`, `gliss`, `bend`, `vibrato`, `mute`, `palm_mute`, `harmonic`, `dead_note`, `brush`. So are `articulation: "let_ring"`, `"staccato"` and `"accent"`.
+- It has no pedals. Use `let_ring` to keep strings sounding.
+- `guitar_capo` and `guitar_tuning_preset` change which strings are used, not the pitch of the song.
 
 ## Which parameter for which wish
 

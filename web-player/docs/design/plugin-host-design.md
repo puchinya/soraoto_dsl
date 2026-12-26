@@ -8,7 +8,9 @@
 
 `.soraotoplug`の`/resources/`のファイルは、`Blob`のまま渡す。プラグインが求めた部分だけを、読むためのWorkerがメモリに載せる。
 
-合成器を持つ標準プラグインは、`.soraotoplug`として配る。一覧(`catalog.json`)の`file.form`がその形式を示す。`src/core/plugin/plugins.ts`は、SHA-256を確かめた標準プラグインにだけ`renderer`を付けてエンジンへ渡し、ほかの経路では拒否する。
+標準プラグインは、`.wasm`か`.soraotoplug`として配る。合成器を持つものは必ず`.soraotoplug`になり、合成器を持たないものもこの形にできる(SuperSynth)。一覧(`catalog.json`)の`file.form`がその形式を示す。`src/core/plugin/plugins.ts`は、SHA-256を確かめた標準プラグインにだけ`renderer`を付けてエンジンへ渡し、ほかの経路では拒否する。
+
+画面と案内の文章は一覧(`catalog.json`)の`texts`から出すので、プラグインの取得を待たない。画面が画像を使うもの(一覧の`pictures`)だけは、プラグイン本体のアーカイブを開いて画面を出す。
 
 URLには識別子を付ける。識別子はエンジンのファイルの内容から作るため、変更したモジュールは必ず取得し直される。
 

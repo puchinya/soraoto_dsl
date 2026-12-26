@@ -181,7 +181,7 @@ test("a note follows its chord, and the ruler opens the chord", async ({ page })
 
 test("sound, effects, connections and automation", async ({ page }) => {
   await tab(page, "sound");
-  await page.locator("[data-effect=sound] select").selectOption("ep_keys");
+  await page.locator("[data-effect=sound] header select").selectOption("ep_keys");
   await has(page, "SuperSynth.ep_keys");
   // A knob turns with the keys and takes a number.
   const knob = page.locator("[data-effect=sound] [role=slider]").first();
