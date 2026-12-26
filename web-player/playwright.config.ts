@@ -5,31 +5,28 @@ const PORT = 5391;
 const chromium = { ...devices["Desktop Chrome"], launchOptions: { args: ["--mute-audio"] } };
 const firefox = { ...devices["Desktop Firefox"], launchOptions: { firefoxUserPrefs: { "media.volume_scale": "0.0", "media.autoplay.default": 0 } } };
 
-/** The browser of the user on CI, and that of Playwright elsewhere. */
+/** The browser of the user on CI. Elsewhere it is the Chromium of Playwright, which the other projects have already, so only the songs play in it. */
 const chrome = { ...chromium, channel: process.env.CI ? "chrome" : undefined };
 
 export default defineConfig({
   testDir: "tests/browser",
   outputDir: "node_modules/.cache/playwright",
   timeout: 60_000,
-  workers: 2,
+  workers: process.env.CI ? 2 : 4,
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: { baseURL: `http://localhost:${PORT}/`, locale: "en-US" },
   webServer: { command: `npx vite preview --port ${PORT} --strictPort`, url: `http://localhost:${PORT}/`, reuseExistingServer: false },
   projects: [
+    ...(process.env.CI ? ["page", "edit", "plugin", "sync"].map((name) => ({ name: `${name}-chrome`, testMatch: `${name}.spec.ts`, use: chrome })) : []),
     { name: "page", testMatch: "page.spec.ts", use: chromium },
     { name: "page-webkit", testMatch: "page.spec.ts", use: devices["Desktop Safari"] },
-    { name: "page-chrome", testMatch: "page.spec.ts", use: chrome },
     { name: "page-firefox", testMatch: "page.spec.ts", use: firefox },
     { name: "edit", testMatch: "edit.spec.ts", use: chromium },
-    { name: "edit-chrome", testMatch: "edit.spec.ts", use: chrome },
     { name: "edit-firefox", testMatch: "edit.spec.ts", use: firefox },
     { name: "plugin", testMatch: "plugin.spec.ts", use: chromium },
     { name: "plugin-webkit", testMatch: "plugin.spec.ts", use: devices["Desktop Safari"] },
-    { name: "plugin-chrome", testMatch: "plugin.spec.ts", use: chrome },
     { name: "plugin-firefox", testMatch: "plugin.spec.ts", use: firefox },
-    { name: "sync-chrome", testMatch: "sync.spec.ts", use: chrome },
     { name: "sync", testMatch: "sync.spec.ts", use: chromium },
     { name: "sync-webkit", testMatch: "sync.spec.ts", use: devices["Desktop Safari"] },
     { name: "sync-firefox", testMatch: "sync.spec.ts", use: firefox },

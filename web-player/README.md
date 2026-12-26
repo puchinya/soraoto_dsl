@@ -101,11 +101,15 @@ npm run check
 npm test
 ```
 
+`npm test`は約90秒かかり、その大部分は収録曲を描画する2つの試験である。音に関わらない変更の途中では、描画を除いた`npm run test:quick`で足りる。描画だけは`npm run test:sound`で行う。CIは両方を行う。
+
 実際のブラウザでの試験は、`npm run build`で作った`dist/`を使う。初めに`npx playwright install`でブラウザを入れる。画面の試験は音を鳴らさない:
 
 ```bash
-npm run test:browser -- --project=page --project=edit --project=plugin --project=sync
+npm run test:screen
 ```
+
+これはChromiumだけで行う。`npm run test:browser`は、再生も含めて、手元の全ブラウザで行う。Chromeそのものでの画面の試験は、GitHub Actionsだけで行う。
 
 再生の試験は、音量を0にして曲を鳴らし、鳴らしたまま編集する。`play-firefox`もある:
 
