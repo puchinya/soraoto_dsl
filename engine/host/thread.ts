@@ -1,7 +1,7 @@
 // What every thread does: instantiate the engine and the plugins on the shared memories.
 // All threads must add the same functions to the engine's table in the same order.
-import { type Services, hostFunctions } from "./services.ts";
-import type { Begin, Change, EngineExports, Setup, Unit } from "./types.ts";
+import { type Asset, type Services, assetOf, bytesAsset, hostFunctions } from "./services.ts";
+import type { Begin, Calls, Change, EngineExports, Setup, Unit } from "./types.ts";
 
 export interface Loaded { exports: Record<string, any>; at: number; stack: { sp: WebAssembly.Global; top: number } | null; functions: number[] }
 
@@ -66,6 +66,17 @@ export function instantiate(setup: Setup, thread: number, services?: Services) {
 }
 /** Entries of a unit in the engine's table, besides those of a shared module itself. */
 export const FUNCTIONS = 6;
+
+/** Calls functions of one plugin one after the other, and gives the status of the last one, which is negative after a mistake. */
+export async function callAll({ setup, thread, key, calls, assets: given }: Calls): Promise<[name: string, status: number]> {
+  const assets = new Map<string, Asset>();
+  // Node has no way to wait for a part of a Blob.
+  for (const [uri, body] of given) assets.set(uri, body instanceof Blob && !("FileReaderSync" in globalThis) ? bytesAsset(new Uint8Array(await body.arrayBuffer())) : assetOf(body));
+  const { exports } = instantiate(setup, thread, { asset: (uri) => assets.get(uri) }).units.get(key)!;
+  let last: [string, number] = ["", 0];
+  for (const [name, ...args] of calls) if ((last = [name, exports[`soraoto_plugin_${name}`](...args)])[1] < 0) break;
+  return last;
+}
 
 /** Body of a worker thread. Each message `{ add, remove }` changes the plugins and lets it work again. */
 export function enter({ setup, engine: pointer, worker }: Begin) {

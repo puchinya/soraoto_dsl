@@ -20,6 +20,8 @@ const POINTS: usize = 32;
 const TAKE: &str = "take.bin";
 /// Bytes of a recording: one second of the wave at 48 kHz.
 const TAKE_BYTES: u64 = 48_000 * 4;
+/// The place for files of the user. A wave is in the last bytes of one, so that a large file shows that only this part is read.
+const MODELS: &str = "models";
 const SHAPES: [(&str, &str); 3] = [("sine", "Sine"), ("saw", "Saw"), ("square", "Square")];
 
 #[derive(Copy, Clone)]
@@ -54,6 +56,28 @@ enum Answer {
     Shapes,
 }
 
+/// A file of the user that the song names.
+#[derive(Copy, Clone)]
+struct Model {
+    name: [u8; 255],
+    length: usize,
+    size: u64,
+    wave: [f32; POINTS],
+}
+impl Model {
+    fn read(name: &str, size: u64, uri: &str) -> Result<Self, i32> {
+        let mut bytes = [0u8; POINTS];
+        let at = size.checked_sub(POINTS as u64).filter(|_| name.len() <= 255).ok_or(E_INVALID_ARGUMENT)?;
+        Asset::open(uri)?.read(at, &mut bytes)?;
+        let mut own = [0; 255];
+        own[..name.len()].copy_from_slice(name.as_bytes());
+        Ok(Self { name: own, length: name.len(), size, wave: bytes.map(|b| (b as f32 - 128.0) / 128.0) })
+    }
+    fn name(&self) -> &str {
+        core::str::from_utf8(&self.name[..self.length]).unwrap_or_default()
+    }
+}
+
 struct Sketch {
     sample_rate: f32,
     level: Change,
@@ -63,6 +87,7 @@ struct Sketch {
     /// The wave as it was recorded, and how often it was.
     take: Option<[f32; POINTS]>,
     revision: u32,
+    model: Option<Model>,
     zoom: f64,
     size: [f64; 2],
     drag: bool,
@@ -98,12 +123,12 @@ fn wave_of(mut r: Reader) -> Option<[f32; POINTS]> {
 
 impl Sketch {
     fn sound(&self) -> &[f32; POINTS] {
-        self.take.as_ref().unwrap_or(&self.wave)
+        self.take.as_ref().or(self.model.as_ref().map(|m| &m.wave)).unwrap_or(&self.wave)
     }
     fn draw_at(&mut self, x: f64, y: f64) {
         let at = (x / self.size[0].max(1.0) * POINTS as f64) as usize;
         self.wave[at.min(POINTS - 1)] = (1.0 - 2.0 * y / self.size[1].max(1.0)).clamp(-1.0, 1.0) as f32;
-        self.take = None;
+        (self.take, self.model) = (None, None);
     }
     fn drawing(&self, w: &mut Writer) {
         let [width, height] = self.size;
@@ -188,6 +213,7 @@ impl Plugin for Sketch {
             wave: sine(),
             take: None,
             revision: 0,
+            model: None,
             zoom: 1.0,
             size: [1.0, 1.0],
             drag: false,
@@ -269,6 +295,11 @@ impl Plugin for Sketch {
                     say("take", "is \"take.bin\"");
                 }
             }
+            (Target::Song, "model") => {
+                if r.text().is_none_or(|t| t.is_empty() || t.len() > 255) {
+                    say("model", "is the name of a file");
+                }
+            }
             (Target::User, "zoom") => {
                 if r.f64().is_none_or(|z| !(1.0..=4.0).contains(&z)) {
                     say("zoom", "is a number from 1.0 to 4.0");
@@ -287,14 +318,22 @@ impl Plugin for Sketch {
             each(state, |_, mut r| self.zoom = r.f64().unwrap_or(1.0));
             return Ok(());
         }
-        let (mut wave, mut named) = (sine(), false);
-        each(state, |key, r| if key == "wave" { wave = wave_of(r).unwrap_or(wave) } else { named = true });
-        if named && self.take.is_none() {
+        let (mut wave, mut named, mut model) = (sine(), false, None);
+        each(state, |key, mut r| match key {
+            "wave" => wave = wave_of(r).unwrap_or(wave),
+            "model" => model = r.text(),
+            _ => named = true,
+        });
+        let there = model.is_none_or(|name| self.model.is_some_and(|m| m.name().as_bytes() == name));
+        if (named && self.take.is_none()) || !there {
             return Err(E_ASSET_UNAVAILABLE);
         }
         self.wave = wave;
         if !named {
             self.take = None;
+        }
+        if model.is_none() {
+            self.model = None;
         }
         Ok(())
     }
@@ -305,7 +344,11 @@ impl Plugin for Sketch {
             w.text("zoom");
             return w.f64(self.zoom);
         }
-        w.map(1 + self.take.is_some() as usize);
+        w.map(1 + self.take.is_some() as usize + self.model.is_some() as usize);
+        if let Some(m) = &self.model {
+            w.text("model");
+            w.text(m.name());
+        }
         if self.take.is_some() {
             w.text("take");
             w.text(TAKE);
@@ -332,6 +375,18 @@ impl Plugin for Sketch {
             each(TAKE, TAKE_BYTES, self.revision as u64);
         }
     }
+    fn set_slot_file(&mut self, slot: &str, name: &str, size: u64, uri: &str) -> Result<(), i32> {
+        if slot != MODELS {
+            return Err(E_INVALID_ARGUMENT);
+        }
+        self.model = Some(Model::read(name, size, uri)?);
+        Ok(())
+    }
+    fn slot_files(&self, each: &mut impl FnMut(&str, &str, u64)) {
+        if let Some(m) = &self.model {
+            each(MODELS, m.name(), m.size);
+        }
+    }
     fn read_file(&self, _: &str, offset: u64, into: &mut [u8]) {
         let Some(take) = &self.take else { return };
         for (i, b) in into.iter_mut().enumerate() {
@@ -353,6 +408,7 @@ impl Plugin for Sketch {
                     _ => return Err(E_INVALID_ARGUMENT),
                 };
                 self.take = None;
+                self.model = None;
                 (self.output.song, self.output.draw) = (true, true);
             }
             "read_model" => {
@@ -366,10 +422,26 @@ impl Plugin for Sketch {
                 Asset::open(uri.ok_or(E_INVALID_ARGUMENT)?)?.read(0, &mut bytes)?;
                 self.wave = bytes.map(|b| (b as f32 - 128.0) / 128.0);
                 self.take = None;
+                self.model = None;
                 (self.output.song, self.output.draw, self.output.result) = (true, true, Answer::Number(count as u32));
             }
+            "play_model" => {
+                let (mut name, mut size, mut uri) = ("", 0, "");
+                if arguments.array().unwrap_or(0) > 0 {
+                    each(arguments.item().unwrap_or(&[]), |key, mut r| match key {
+                        "name" => name = r.text().and_then(|t| core::str::from_utf8(t).ok()).unwrap_or_default(),
+                        "uri" => uri = r.text().and_then(|t| core::str::from_utf8(t).ok()).unwrap_or_default(),
+                        "size" => size = r.u64().unwrap_or(0),
+                        _ => {}
+                    });
+                }
+                self.model = Some(Model::read(name, size, uri)?);
+                self.take = None;
+                (self.output.song, self.output.draw) = (true, true);
+            }
             "record" => {
-                self.take = Some(self.wave);
+                self.take = Some(*self.sound());
+                self.model = None;
                 self.revision += 1;
                 (self.output.song, self.output.result) = (true, Answer::File);
             }
@@ -437,7 +509,7 @@ impl Plugin for Sketch {
                 }
                 "region_set" if region == "first" => {
                     self.wave[0] = (value * 2.0 - 1.0) as f32;
-                    self.take = None;
+                    (self.take, self.model) = (None, None);
                     self.output.song = true;
                 }
                 "region_set" if region == "level" => self.output.release = Some(value as f32),

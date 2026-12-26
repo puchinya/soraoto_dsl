@@ -18,7 +18,7 @@ const test = async (name: string, f: () => unknown) => { try { await f(); consol
 const module = new WebAssembly.Module(readFileSync(new URL("../../build/engine/sketch.wasm", import.meta.url))), d = descriptorOf(module);
 const wave = Array.from({ length: 32 }, (_, i) => new Float(i / 32)), drawn = stateBytes({ wave }), assets = new Map([["asset://m", bytesAsset(new Uint8Array(32).fill(192))], ["asset://t", bytesAsset(new Uint8Array(new Float32Array(32).fill(0.5).buffer))]]);
 let shares: number[] = [], stopAt = 2;
-const make = (state = {}, files: { name: string; size: number; uri: string }[] = []) => new EditorInstance(module, { sampleRate: 48000, params: { level: 0.5 }, state, files }, { asset: (uri) => assets.get(uri), progress: (share) => { shares.push(share); return share < stopAt; } });
+const make = (state = {}, files: { name: string; size: number; uri: string; slot?: string }[] = []) => new EditorInstance(module, { sampleRate: 48000, params: { level: 0.5 }, state, files }, { asset: (uri) => assets.get(uri), progress: (share) => { shares.push(share); return share < stopAt; } });
 const status = (n: number) => (e: any) => e.status === n;
 
 await test("states go in and come back", () => {
@@ -31,9 +31,9 @@ await test("states go in and come back", () => {
 await test("commands answer, take files and make files", () => {
   const e = make();
   assert.deepEqual(e.run("shapes", []).result, [{ label: "Sine", value: "sine" }, { label: "Saw", value: "saw" }, { label: "Square", value: "square" }]);
-  const read = e.run("read_model", [[{ name: "m.bin", size: 32, uri: "asset://m" }]]);
+  const read = e.run("read_model", [[{ name: "m.bin", size: 32, slot: "models", uri: "asset://m" }]]);
   assert.equal(read.result, 1); assert.deepEqual(read.actions, [{ kind: "state_changed", target: "song" }]); assert.deepEqual((stateOf(e.state("song")).wave as Float[])[0], new Float(0.5));
-  assert.throws(() => e.run("read_model", [[{ name: "x", size: 1, uri: "asset://x" }]]), status(-8)); assert.throws(() => e.run("shape", ["moon"]), status(-1));
+  assert.throws(() => e.run("read_model", [[{ name: "x", size: 1, slot: "models", uri: "asset://x" }]]), status(-8)); assert.throws(() => e.run("shape", ["moon"]), status(-1));
   assert.equal(e.run("record", []).result, "take.bin");
   const [file] = e.files(), parts = [...e.body(file)];
   assert.deepEqual([file.name, file.size, file.revision], ["take.bin", 192_000, 1]); assert.equal(parts.reduce((n, p) => n + p.length, 0), 192_000); assert.equal(new Float32Array(parts[0].slice(0, 4).buffer)[0], 0.5);
@@ -42,6 +42,15 @@ await test("a file comes before the state that names it", () => {
   const state = stateBytes({ wave, take: "take.bin" }), e = make({ song: state }, [{ name: "take.bin", size: 128, uri: "asset://t" }]);
   assert.deepEqual(stateOf(e.state("song")), stateOf(state)); assert.throws(() => make({ song: state }), status(-8));
   e.setState("song", drawn); assert.deepEqual(e.files(), []);
+});
+await test("the song names a file of the user, and it outlives an instance", () => {
+  const e = make(), arg = [[{ name: "m.bin", size: 32, slot: "models", uri: "asset://m" }]], kept = { wave: stateOf(drawn).wave };
+  e.setState("song", drawn); e.run("play_model", arg);
+  assert.deepEqual(e.files(), [{ name: "m.bin", size: 32, revision: 0, slot: "models" }]); assert.deepEqual(stateOf(e.state("song")), { ...kept, model: "m.bin" });
+  const before = e.state("song");
+  assert.equal(e.run("grow", [1 << 20]).result, 1 << 20); assert.deepEqual(e.state("song"), before); assert.equal(e.files().length, 1);
+  assert.throws(() => make({ song: before }), status(-8)); assert.deepEqual(make({ song: before }, [{ name: "m.bin", size: 32, slot: "models", uri: "asset://m" }]).state("song"), before);
+  assert.throws(() => make({ song: before }, [{ name: "m.bin", size: 32, slot: "other", uri: "asset://m" }]), status(-1));
 });
 await test("a long command tells how far it is, and a cancelled one changes nothing", () => {
   const e = make({ song: drawn });

@@ -3,8 +3,8 @@ ui Sketch {
   size { min_width: 320  width: 560 }
   state page: [draw, more]
   text {
-    ja { draw: "波形" more: "そのほか" wave: "波形を描く" reset: "音量を戻す" models: "モデル" run: "読み込む" record: "録音する" wait: "待つ" stop: "止まる" crash: "落ちる" note: "モデルを追加すると読み込めます" shape: "形" }
-    en { draw: "Wave" more: "More" wave: "Draw the wave" reset: "Reset the level" models: "Models" run: "Read" record: "Record" wait: "Wait" stop: "Hang" crash: "Crash" note: "Add a model to read it" shape: "Shape" }
+    ja { draw: "波形" more: "そのほか" wave: "波形を描く" reset: "音量を戻す" models: "モデル" run: "読み込む" play: "このモデルで鳴らす" record: "録音する" wait: "待つ" stop: "止まる" crash: "落ちる" note: "モデルを追加すると読み込めます" shape: "形" }
+    en { draw: "Wave" more: "More" wave: "Draw the wave" reset: "Reset the level" models: "Models" run: "Read" play: "Play this model" record: "Record" wait: "Wait" stop: "Hang" crash: "Crash" note: "Add a model to read it" shape: "Shape" }
   }
   column {
     gap: 12  padding: 12
@@ -19,7 +19,7 @@ ui Sketch {
       more {
         title: @more
         files models
-        when empty(models) { note @note } else { button { label: @run  run: read_model(models) } }
+        when empty(models) { note @note } else { row { button { label: @run  run: read_model(models) } button { label: @play  run: play_model(models) } } }
         row {
           gap: 8  wrap: true
           button { label: @wait  run: wait() }

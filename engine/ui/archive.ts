@@ -80,13 +80,13 @@ export function pack(files: Iterable<{ path: string; body: Blob; crc: number }>)
   return new Blob([...parts, ...list, Uint8Array.from([...u32(0x06054b50), ...u16(0, 0, count, count), ...u32(size, at), ...u16(0)])], { type: "application/zip" });
 }
 
-const PART = 4 << 20;
-/** The number that `pack` needs, read in parts. */
-export async function crcOf(body: Blob) { let c = 0; for (let at = 0; at < body.size; at += PART) c = crc32(new Uint8Array(await body.slice(at, at + PART).arrayBuffer()), c); return c; }
-/** The files of a ZIP that the user gives. Their content stays where it is until someone reads it. */
-export async function filesIn(zip: Blob): Promise<{ path: string; body: Blob }[]> {
+const PART = 4 << 20, MOST_CODE = 256 << 20;
+/** An entry in the list of a ZIP. */
+interface Listed { path: string; flags: number; method: number; crc: number; packed: number; size: number; mode: number; raw(): Promise<Blob> }
+/** The list of a ZIP that the user gives. Nothing else of it is read. */
+async function listOf(zip: Blob): Promise<Listed[]> {
   const wrong = (): never => { throw new TypeError("the ZIP cannot be read"); }, bytes = async (from: number, to: number) => new DataView(await zip.slice(from, to).arrayBuffer());
-  const start = Math.max(0, zip.size - 65_557), tail = await bytes(start, zip.size), out: { path: string; body: Blob }[] = [];
+  const start = Math.max(0, zip.size - 65_557), tail = await bytes(start, zip.size), out: Listed[] = [];
   let end = tail.byteLength - 22;
   while (end >= 0 && tail.getUint32(end, true) !== 0x06054b50) end--;
   if (end < 0) wrong();
@@ -94,14 +94,67 @@ export async function filesIn(zip: Blob): Promise<{ path: string; body: Blob }[]
   try {
     for (let i = 0, at = 0; i < count; i++) {
       if (list.getUint32(at, true) !== 0x02014b50) wrong();
-      const method = list.getUint16(at + 10, true), packed = list.getUint32(at + 20, true), length = list.getUint32(at + 24, true), [name, extra, comment] = [28, 30, 32].map((n) => list.getUint16(at + n, true)), head = list.getUint32(at + 42, true);
-      const path = new TextDecoder().decode(new Uint8Array(list.buffer, at + 46, name)), own = await bytes(head, head + 30), body = head + 30 + own.getUint16(26, true) + own.getUint16(28, true), raw = zip.slice(body, body + packed);
+      const [flags, method] = [8, 10].map((n) => list.getUint16(at + n, true)), [crc, packed, length] = [16, 20, 24].map((n) => list.getUint32(at + n, true)), [name, extra, comment] = [28, 30, 32].map((n) => list.getUint16(at + n, true)), head = list.getUint32(at + 42, true);
+      const path = new TextDecoder().decode(new Uint8Array(list.buffer, at + 46, name));
+      out.push({ path, flags, method, crc, packed, size: length, mode: list.getUint16(at + 40, true), async raw() {
+        const own = await bytes(head, head + 30);
+        if (own.byteLength < 30 || own.getUint32(0, true) !== 0x04034b50) wrong();
+        const body = head + 30 + own.getUint16(26, true) + own.getUint16(28, true);
+        if (body + packed > zip.size) wrong();
+        return zip.slice(body, body + packed);
+      } });
       at += 46 + name + extra + comment;
-      if (path.endsWith("/")) continue;
-      if (method !== 0 && method !== 8) wrong();
-      out.push({ path, body: method ? await new Response(raw.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob() : raw });
-      if (out.at(-1)!.body.size !== length) wrong();
     }
   } catch (e) { if (e instanceof RangeError) wrong(); throw e; }
+  return out;
+}
+/** Never makes more than `size` bytes. */
+const inflated = (raw: Blob, size: number) => { let sum = 0; return new Response(raw.stream().pipeThrough(new DecompressionStream("deflate-raw")).pipeThrough(new TransformStream<Uint8Array, Uint8Array<ArrayBuffer>>({ transform(part, c) { if ((sum += part.length) > size) throw new TypeError("a file is larger than it says"); c.enqueue(part as Uint8Array<ArrayBuffer>); } }))).blob(); };
+
+/** `resources` has the files of `/resources/` by their path in it. */
+export interface PluginPackage { code: Blob; resources: Map<string, Blob> }
+/** Opens a `.soraotoplug` (spec §22.1). Its files stay where they are until someone reads them. */
+export async function openPackage(zip: Blob): Promise<PluginPackage> {
+  const wrong = (what: string): never => { throw new TypeError(`the package cannot be used: ${what}`); }, list = await listOf(zip), seen = new Set<string>(), resources = new Map<string, Blob>();
+  let code: Blob | undefined;
+  if (list.length > MOST_FILES) wrong(`more than ${MOST_FILES} files`);
+  for (const f of list) {
+    const parts = f.path.replace(/\/$/, "").split("/"), key = f.path.normalize("NFC");
+    if (f.path.includes("\ufffd") || /[\\:\p{Cc}]/u.test(f.path) || parts.some((p) => !p || p === "." || p === "..")) wrong(`${JSON.stringify(f.path)} is not a good path`);
+    if (parts[0] === "renderer") wrong("a plugin with /renderer/ is not supported yet");
+    if (f.path === "bundle.cbor") wrong("a bundle of plugins is not supported");
+    if (seen.has(key)) wrong(`${f.path} is there twice`);
+    seen.add(key);
+    if ((f.mode & 0xf000) === 0xa000) wrong(`${f.path} is a link`);
+    if (f.path.endsWith("/")) { if (f.size) wrong(`${f.path} is a folder with content`); continue; }
+    if (f.path !== "plugin.wasm" && (parts[0] !== "resources" || parts.length < 2)) wrong(`${f.path} does not belong in it`);
+    if (f.flags & 1 || (f.method !== 0 && f.method !== 8)) wrong(`${f.path} is packed in another way`);
+    if (f.method ? f.size > MOST_RATIO * Math.max(1, f.packed) : f.size !== f.packed) wrong(`${f.path} has the wrong size`);
+    if (f.path === "plugin.wasm" && f.size > MOST_CODE) wrong("the plugin is too large");
+    const raw = await f.raw().catch(() => wrong(`${f.path} is cut off`)), body = f.method ? await inflated(raw, f.size).catch(() => wrong(`${f.path} is broken`)) : raw;
+    if (body.size !== f.size) wrong(`${f.path} is broken`);
+    if (f.path === "plugin.wasm") code = body; else resources.set(f.path.slice(10), body);
+  }
+  return { code: code ?? wrong("there is no plugin.wasm"), resources };
+}
+/** Reads everything once and compares it with the sums. Gives the same package without compression, so that each file can be read in parts. */
+export async function plainPackage(zip: Blob): Promise<Blob> {
+  const sums = new Map((await listOf(zip)).map((f) => [f.path, f])), { code, resources } = await openPackage(zip), all = [{ path: "plugin.wasm", body: code }, ...[...resources].map(([path, body]) => ({ path: `resources/${path}`, body }))], out: { path: string; body: Blob; crc: number }[] = [];
+  for (const { path, body } of all) { const crc = await crcOf(body); if (crc !== sums.get(path)!.crc) throw new TypeError(`the package cannot be used: ${path} is broken`); out.push({ path, body, crc }); }
+  return [...sums.values()].some((f) => f.method) ? pack(out) : zip;
+}
+
+/** The number that `pack` needs, read in parts. */
+export async function crcOf(body: Blob) { let c = 0; for (let at = 0; at < body.size; at += PART) c = crc32(new Uint8Array(await body.slice(at, at + PART).arrayBuffer()), c); return c; }
+/** The files of a ZIP that the user gives. Their content stays where it is until someone reads it. */
+export async function filesIn(zip: Blob): Promise<{ path: string; body: Blob }[]> {
+  const out: { path: string; body: Blob }[] = [], wrong = (): never => { throw new TypeError("the ZIP cannot be read"); };
+  for (const f of await listOf(zip)) {
+    if (f.path.endsWith("/")) continue;
+    if (f.method !== 0 && f.method !== 8) wrong();
+    const raw = await f.raw(), body = f.method ? await inflated(raw, f.size).catch(wrong) : raw;
+    if (body.size !== f.size) wrong();
+    out.push({ path: f.path, body });
+  }
   return out;
 }

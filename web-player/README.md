@@ -81,7 +81,7 @@ GOOGLE_CLIENT_ID=発行されたID npm run build
 
 再生中もソースを編集できる。画面の操作はすぐに、入力は0.3秒止まるか`Ctrl`+`Enter`(macOSは`Command`+`Enter`)で、鳴らしたまま反映する。誤りがあれば位置と内容を画面の下に示し、誤りのない部分を鳴らし続ける。
 
-曲、共有モジュール、自分の音色、設定、履歴は、ブラウザのIndexedDB(`soraoto`)に入れる。選んだ画面の言語だけは`localStorage`(`soraotoDSL.language`)に入れる。コンパイルした曲、グラフ、Pluginの状態は、保存も復元もしない。詳しくは[保存と同期の仕様](docs/specs/storage-sync-behavior.md)にある。
+曲、共有モジュール、`Plugins`フォルダの中身、設定、履歴は、ブラウザのIndexedDB(`soraoto`)に入れる。選んだ画面の言語だけは`localStorage`(`soraotoDSL.language`)に入れる。コンパイルした曲、グラフ、Pluginの状態は、保存も復元もしない。詳しくは[保存と同期の仕様](docs/specs/storage-sync-behavior.md)にある。
 
 ## 文書
 

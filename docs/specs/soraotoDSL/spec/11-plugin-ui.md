@@ -76,7 +76,7 @@ CanvasV1 {
 
 IDは種類ごとに一意とする。コマンドのIDに、§69.6と§69.9の動作の名前は使えない。
 
-`choices`は`List<{ value: String  label: String }>`、`files`は`List<{ name: String  size: UInt64  uri: String }>`とする。`file`は戻り値だけに使い、`LIST_FILES`にあるファイルの名前を返す。§69.6の`save`は、このファイルを枠へ保存する。
+`choices`は`List<{ value: String  label: String }>`、`files`は`List<{ name: String  size: UInt64  slot: String  uri: String }>`とする。`slot`は枠のIDである。`file`は戻り値だけに使い、`LIST_FILES`にあるファイルの名前を返す。§69.6の`save`は、このファイルを枠へ保存する。
 
 ## 70.3 GUI用の実体
 
@@ -87,7 +87,7 @@ IDは種類ごとに一意とする。コマンドのIDに、§69.6と§69.9の�
 ```text
 role: processor | editor
 state_bytes: UInt32          渡すステートのCBORの大きさ
-files: List<{ name: String  size: UInt64 }>
+files: List<{ name: String  size: UInt64  slot: String? }>
 spare_bytes: UInt32          追加で使える作業領域
 ```
 
@@ -116,9 +116,9 @@ spare_bytes: UInt32          追加で使える作業領域
 | 36 | `GET_STATE` | 問い合わせ | `{ target }` | `{ state: Map }` |
 | 37 | `SET_STATE` | 変更 | `{ target, state: Map }` | |
 | 38 | `CHECK_STATE` | 問い合わせ | `{ target, state: Map }` | `{ problems: List<{ path: String  message: String }> }` |
-| 39 | `LIST_FILES` | 問い合わせ | `null` | `{ files: List<{ name: String  size: UInt64  revision: UInt64 }> }` |
+| 39 | `LIST_FILES` | 問い合わせ | `null` | `{ files: List<{ name: String  size: UInt64  revision: UInt64  slot: String? }> }` |
 | 40 | `GET_FILE` | 問い合わせ | `{ name, offset: UInt64, length: UInt32 }` | `{ data: Bytes }` |
-| 41 | `SET_FILE` | 変更 | `{ name, size: UInt64, uri: String }` | |
+| 41 | `SET_FILE` | 変更 | `{ name, size: UInt64, uri: String, slot: String? }` | |
 | 42 | `RUN_COMMAND` | 変更 | `{ id: String, arguments: List }` | |
 | 43 | `UI_EVENTS` | 変更 | `{ events: List<UiEventV1> }` | |
 | 44 | `GET_UI_OUTPUT` | 問い合わせ | `null` | `UiOutputV1` |
@@ -199,6 +199,32 @@ track Vocal {
 - 本体がないかハッシュが違うときは、そのPluginの`song`のステート全体を適用せず、既定値で鳴らし、足りないファイルを示す。ソースは変えない。
 
 複数の曲で使うファイルは、ファイルの枠(§70.2)に置き、曲のファイルにしない。
+
+### 枠のファイル
+
+枠のファイルは、Hostがプラグインごとのディレクトリに保存し、すべての曲で共有する。
+
+- ディレクトリは、Pluginの入手元と`id`の組で区別する。入手元は、標準、インストール済み(§51.6)、URLのどれかとする。同じ`id`を名乗る入手元の違うPluginに、中身を見せない。
+- Pluginは、自分のディレクトリのファイルだけを受け取る。ほかの場所を指定する方法はない。
+- 追加するとき、Hostは、画面のどこから追加しても、枠の`extensions`、`max_count`、`max_bytes`を同じように検査する。
+- 大きなファイルでも、全体をメモリに載せずに保存し、Pluginが`asset_read`で求めた部分だけを読む。
+
+曲が使う枠のファイルは、Pluginが決める。Pluginは、コマンドの`files`の引数で候補を受け取り、選んだものの名前を`song`のステートに持ち、`LIST_FILES`で`slot`を付けて返す。Hostは、これを`GET_FILE`で読まずに、名前と保存済みのSHA-256を曲へ書く。
+
+```soraoto
+track Vocal {
+  sound: Singer {
+    state { voice: "a.bin" }
+    slots { models { "a.bin": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" } }
+  }
+}
+```
+
+- 枠のIDは、そのPluginが宣言したものとする。同じ枠や同じ名前を2回書くと誤りとする。
+- 実体を作るとき、Hostは、曲のファイルと同じく`SET_FILE`で渡し、`slot`を付ける。`slot`のない`SET_FILE`は曲のファイルとする。
+- Hostは内容をSHA-256で探す。枠の中で名前を変えたり、同じ名前で別の内容を追加したりしても、曲は書いてある内容で鳴る。
+- その内容がないときは、`song`のステート全体を適用せず、既定値で鳴らし、Plugin、枠、ファイル名を示す。同じ名前で内容の違うファイルが枠にあれば、そのことも示す。別のファイルで代用しない。
+- 曲を外へ出すとき、枠のファイルは含めない。
 
 ## 70.7 適用と保存の流れ
 

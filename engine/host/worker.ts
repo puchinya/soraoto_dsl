@@ -1,11 +1,12 @@
 // Worker entry for browsers and Node.
-import { enter } from "./thread.ts";
-import type { Begin, Change } from "./types.ts";
+import { callAll, enter } from "./thread.ts";
+import type { Begin, Calls, Change } from "./types.ts";
 
 const node = typeof process !== "undefined" && process.versions?.node;
 const port: any = node ? (await import("node:worker_threads")).parentPort : globalThis;
 let thread: ReturnType<typeof enter>;
-const run = (data: Begin | Change) => {
+const run = (data: Begin | Change | Calls) => {
+  if ("calls" in data) { callAll(data).then((called) => port.postMessage({ called }), (e) => port.postMessage({ error: String(e?.message ?? e) })); return; }
   let traps: string[];
   try {
     if ("setup" in data) thread = enter(data); else thread.change(data);

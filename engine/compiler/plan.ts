@@ -8,13 +8,13 @@ import { random } from "./ids.ts";
 import { MASTER } from "./mix.ts";
 import type { Ratio } from "./ratio.ts";
 import type { Channel, Control, Device, Level, Performance, Segment, Song, Track } from "./song.ts";
-import { stateBytes } from "./state.ts";
+import { type SlotFiles, stateBytes } from "./state.ts";
 
 /** Something the engine cannot play as written. An error is left out of the plan, and the rest plays. */
 export type Problem = Omit<Diagnostic, "line" | "column">;
 /** A plugin of the plan. `module` is a `builtin:` effect or the module of the catalog. */
-/** `state` is CBOR, and `files` has the SHA-256 of each file of it. */
-export interface PlanSource { id: string; module: string; params: Record<string, Value>; state?: Uint8Array; files?: Record<string, string> }
+/** `state` is CBOR, `files` has the SHA-256 of each file of it, and `slots` those of the files of the user. */
+export interface PlanSource { id: string; module: string; params: Record<string, Value>; state?: Uint8Array; files?: Record<string, string>; slots?: SlotFiles }
 export interface Built {
   plan: Plan;
   sources: PlanSource[];
@@ -125,7 +125,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
       const v = typeof level === "object" ? secondsOf(level.beats.value) : level;
       if (typeof v === "object") automation[path] = { curves: [v] }; else params[path] = v;
     }
-    sources.push({ id, module: device.module, params, ...(device.state && { state: stateBytes(device.state) }), ...(device.files && { files: device.files }) });
+    sources.push({ id, module: device.module, params, ...(device.state && { state: stateBytes(device.state) }), ...(device.files && { files: device.files }), ...(device.slots && { slots: device.slots }) });
     plan.plugins.push({ ...more, ...(Object.keys(automation).length && { automation }) });
     return sources.length - 1;
   };

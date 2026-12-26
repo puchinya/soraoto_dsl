@@ -5,7 +5,7 @@ import { FRAMES, type Range, bus, configuration, descriptorOf, normalize, numeri
 import { NAMES, bytesAsset } from "./services.ts";
 export { FRAMES, descriptorOf };
 import { dylink, instantiate } from "./thread.ts";
-import type { AudioBus, Automation, Begin, Change, Descriptor, EngineExports, Loop, Mode, Parameter, Plan, Setup, SongFile, Source, Status, Unit, Value } from "./types.ts";
+import type { AudioBus, Automation, Begin, Calls, Change, Descriptor, EngineExports, Loop, Mode, Parameter, Plan, Setup, SongFile, Source, Status, Unit, Value } from "./types.ts";
 
 export type * from "./types.ts";
 
@@ -16,6 +16,13 @@ const OP = { CONFIGURE: 2, SET_PARAMETER_VALUES: 9, LOAD_FACTORY_PRESET: 10, SET
 const ERRORS: Record<string, string> = { "-1": "the plan is not valid", "-2": "the routing feeds back into itself", "-3": "the loop is too short" };
 /** Imports a plugin may have. */
 const PLUGIN_IMPORTS = new Set([...NAMES.map((n) => `soraoto_host_v1.${n}`), "env.memory", "env.__indirect_function_table", "env.__memory_base", "env.__table_base", "env.__stack_pointer"]);
+
+/** The descriptor of a module that this engine can use. It runs nothing of the module. */
+export function checkedDescriptor(module: WebAssembly.Module): Descriptor {
+  const descriptor = descriptorOf(module), unknown = WebAssembly.Module.imports(module).map((x) => `${x.module}.${x.name}`).filter((n) => !PLUGIN_IMPORTS.has(n));
+  if (unknown.length) throw new TypeError(`${descriptor.name} needs ${unknown.join(", ")}, which this engine does not provide`);
+  return descriptor;
+}
 
 const compile = async (source: WebAssembly.Module | BufferSource) => source instanceof WebAssembly.Module ? source : WebAssembly.compile(source);
 const RING = 96;
@@ -65,6 +72,29 @@ async function spawn(workerUrl?: string | URL) {
     terminate: () => worker.terminate(),
   };
   return thread;
+}
+
+/** Milliseconds that a plugin may take to read its files. */
+const READS = 120_000;
+/** A thread that prepares plugins with files, because only a thread can read a part of a file at once. */
+class Reader {
+  #url?: string | URL; #worker: any;
+  constructor(url?: string | URL) { this.#url = url; }
+  async call(message: Calls): Promise<[name: string, status: number]> {
+    const Worker: any = globalThis.Worker ?? (await import("node:worker_threads")).Worker;
+    const worker = this.#worker ??= new Worker(this.#url ?? new URL("./worker.ts", import.meta.url), { type: "module" });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await new Promise((resolve, reject) => {
+        const answer = (m: any) => (m.called ? resolve(m.called) : reject(new Error(m.error))), failed = (e: any) => reject(new Error(e.message || "the thread did not start"));
+        if (worker.on) { worker.removeAllListeners(); worker.on("message", answer); worker.on("error", failed); }
+        else { worker.onmessage = (e: MessageEvent) => answer(e.data); worker.onerror = failed; }
+        timer = setTimeout(() => reject(new Error(`no answer in ${READS / 1000} s`)), READS);
+        worker.postMessage(message);
+      });
+    } catch (e) { this.end(); throw e; } finally { clearTimeout(timer); }
+  }
+  end() { this.#worker?.terminate(); this.#worker = undefined; }
 }
 
 /**
@@ -170,8 +200,6 @@ interface Part {
 interface Item extends Part { /** When an instance that was replaced has ended for sure. */ until?: number; lanes: Set<string>; unit: Unit | null; blocks: [at: number, size: number, align: number][]; slot: number[] }
 /** What `#make` made for a plan: addresses in the memory of the engine, and instances. */
 interface Made { song: number; slots: number; reuse: number; items: Item[]; ringing: Item[]; fresh: Item[]; units: Unit[]; bytes: number }
-/** An instance needs files that are not loaded yet. */
-class Missing extends Error { part: Part; constructor(part: Part) { super("files are missing"); this.part = part; } }
 interface Engine {
   modules: Setup["modules"]; builtins: Map<string, Builtin>; pools: { song: Pool; plugin: Pool };
   sampleRate: number; workers: number; workerUrl?: string | URL; sinkUrl?: string | URL;
@@ -213,8 +241,8 @@ class Song {
     this.#mode = mode;
     const parts = await this.#resolve(plan, sources);
     const memory = this.#memory = engine.pools.song.take();
-    // After the workers come the control thread and the audio thread.
-    const boot = new WebAssembly.Instance(modules.engine, { env: { memory } }).exports as unknown as EngineExports, stack = boot.engine_alloc(STACK * (workers + 2), 16) >>> 0;
+    // After the workers come the control thread, the audio thread and the one that reads files.
+    const boot = new WebAssembly.Instance(modules.engine, { env: { memory } }).exports as unknown as EngineExports, stack = boot.engine_alloc(STACK * (workers + 3), 16) >>> 0;
     this.#audioStack = stack + STACK * (workers + 2);
     this.#setup = { modules, memory, stackSize: STACK, stack, units: [] };
     this.#control = instantiate(this.#setup, workers, { asset: (uri) => { const bytes = this.#files.get(uri); return bytes && bytesAsset(bytes); } });
@@ -251,36 +279,25 @@ class Song {
       const linked = typeof source === "string" ? builtins.get(source) : null;
       if (linked === undefined) throw new RangeError(`the engine has no effect ${source}`);
       if (linked && memory === "isolated") throw new TypeError(`${source} is part of the engine and cannot be isolated`);
-      const module = typeof source === "string" ? source : await compile(source), descriptor = linked?.descriptor ?? descriptorOf(module as WebAssembly.Module);
-      const unknown = linked ? [] : WebAssembly.Module.imports(module as WebAssembly.Module).map((x) => `${x.module}.${x.name}`).filter((n) => !PLUGIN_IMPORTS.has(n));
-      if (unknown.length) throw new TypeError(`${descriptor.name} needs ${unknown.join(", ")}, which this engine does not provide`);
+      const module = typeof source === "string" ? source : await compile(source), descriptor = linked?.descriptor ?? checkedDescriptor(module as WebAssembly.Module);
       return {
         id: id ?? String(i), module, linked, descriptor, preset, params, isolated: !linked && (memory ?? "isolated") === "isolated",
         merge: !!plan.plugins[i]?.merge, buses: activeBuses(plan, descriptor, i).map((b) => b.bus_id).join(),
-        state, files, resources, kept: state || files.length ? JSON.stringify([state && Array.from(state, (b) => String.fromCharCode(b)).join(""), files.map((f) => [f.name, f.sha256])]) : "",
+        state, files, resources, kept: state || files.length ? JSON.stringify([state && Array.from(state, (b) => String.fromCharCode(b)).join(""), files.map((f) => [f.slot, f.name, f.sha256])]) : "",
       };
     }));
   }
 
-  /** `#make`, with the files that new instances read while they are made. They are let go of again. */
+  /** `#make`, with what new instances read while they are made. It is let go of again. */
   async #made(plan: Plan, parts: Part[], old: Item[]): Promise<Made> {
-    try {
-      for (;;) {
-        try { return this.#make(plan, parts, old); }
-        catch (e) {
-          if (!(e instanceof Missing)) throw e;
-          const { files, resources, descriptor } = e.part;
-          await Promise.all(files.map(async (f) => { this.#files.set(`asset://${f.sha256}`, await f.load()); }));
-          for (const [path, bytes] of (await resources?.()) ?? []) this.#files.set(`plugin://${descriptor.id}/${path}`, bytes);
-          this.#loaded.add(e.part);
-        }
-      }
-    } finally { this.#files.clear(); this.#loaded.clear(); }
+    this.#reader = new Reader(this.#engine.workerUrl);
+    try { return await this.#make(plan, parts, old); }
+    finally { this.#files.clear(); this.#reader.end(); }
   }
-  #loaded = new Set<Part>();
+  #reader!: Reader;
 
   /** Prepares the song, reuses `old` instances where that is possible, and creates the others. */
-  #make(plan: Plan, parts: Part[], old: Item[]): Made {
+  async #make(plan: Plan, parts: Part[], old: Item[]): Promise<Made> {
     const x = this.#x, descriptors = parts.map((p) => p.descriptor), byId = new Map(old.map((item, i) => [item.id, i]));
     const lanes = parts.map((part, i) => (byId.has(part.id) ? continued(old[byId.get(part.id)!], part, plan.plugins[i].automation) : null));
     const encoded = () => {
@@ -312,13 +329,13 @@ class Song {
       made.slots = this.#alloc(bytes, 4);
       made.reuse = made.slots + parts.length * 40;
       new Int32Array(this.#memory.buffer).set([pairs.length, ...pairs.flat()], made.reuse / 4 + parts.length);
-      parts.forEach((part, i) => {
+      for (const [i, part] of parts.entries()) {
         const at = lanes[i] ? byId.get(part.id)! : -1, moved = new Set(Object.keys({ ...plan.plugins[i].automation, ...lanes[i]?.constant }));
-        const item = lanes[i] ? { ...old[at], params: part.params, lanes: moved } : this.#create(plan, part, i, made, moved);
+        const item = lanes[i] ? { ...old[at], params: part.params, lanes: moved } : await this.#create(plan, part, i, made, moved);
         new Int32Array(this.#memory.buffer)[made.reuse / 4 + i] = at;
         if (!lanes[i]) new Uint32Array(this.#memory.buffer).set(item.slot, made.slots / 4 + i * 10);
         made.items.push(item);
-      });
+      }
       return made;
     } catch (e) {
       x.engine_song_free(song);
@@ -328,8 +345,10 @@ class Song {
   }
 
   /** Creates the plugin `i`. Whatever it allocates is recorded first, for `#discard`. */
-  #create(plan: Plan, part: Part, i: number, made: Made, lanes: Set<string>): Item {
-    if ((part.files.length || part.resources) && !this.#loaded.has(part)) throw new Missing(part);
+  async #create(plan: Plan, part: Part, i: number, made: Made, lanes: Set<string>): Promise<Item> {
+    const resources = [...((await part.resources?.()) ?? [])].map(([path, body]) => [`plugin://${part.descriptor.id}/${path}`, body] as const);
+    const assets = new Map<string, Uint8Array | Blob>([...resources, ...await Promise.all(part.files.map(async (f) => [`asset://${f.sha256}`, await f.body()] as const))]), waits = [...assets.values()].some((b) => b instanceof Blob);
+    this.#files = waits ? new Map() : assets as Map<string, Uint8Array>;
     const x = this.#x, { linked, descriptor: d } = part, memory = this.#memory;
     const { linked: _, ...kept } = part, item: Item = { ...kept, lanes, unit: null, blocks: [], slot: [] };
     made.fresh.push(item);
@@ -337,16 +356,16 @@ class Song {
     const own = part.isolated ? new Own(this.#engine.pools.plugin.take()) : null, m = own?.memory ?? memory, alloc = own ? (size: number, align: number) => own.alloc(size, align) : shared;
     if (!linked) item.unit = this.#unit(part.module as WebAssembly.Module, own, made);
     const { exports, functions } = item.unit ? this.#control.units.get(item.unit.key)! : { exports: {} as Record<string, any>, functions: [0, 0, 0, 0, 0, 0] };
-    const call = (name: string, ...args: number[]): number => {
-      const status = linked ? (x as Record<string, any>)[`builtin_${name}`](linked.number, ...args) : exports[`soraoto_plugin_${name}`](...args);
-      if (status < 0) throw new Error(`${d.name}: ${name} failed (${status})`);
-      return status;
-    };
+    /** Calls that wait for the thread which can read the files. */
+    const later: Calls["calls"] | null = waits ? [] : null;
+    const good = (name: string, status: number) => { if (status < 0) throw new Error(`${d.name}: ${name} failed (${status})`); return status; };
+    const now = (name: string, ...args: number[]) => good(name, linked ? (x as Record<string, any>)[`builtin_${name}`](linked.number, ...args) : exports[`soraoto_plugin_${name}`](...args));
+    const call = (name: string, ...args: number[]) => { if (later) later.push([name, ...args]); else now(name, ...args); };
     const put = (bytes: Uint8Array) => { const p = alloc(Math.max(1, bytes.length), 16); new Uint8Array(m.buffer).set(bytes, p); return p; };
     const [events, points] = [0, 1].map((k) => x.engine_capacity(made.song, i, k)), mode = this.#mode;
     const config = encode(configuration(part.descriptor, activeBuses(plan, part.descriptor, i), part.state, part.files, { sampleRate: this.#engine.sampleRate, mode: d.process_modes.includes(mode) ? mode : d.process_modes[0], events, points }));
     const c = put(config), layout = alloc(8, 4);
-    call("layout", c, config.length, layout);
+    now("layout", c, config.length, layout);
     const [size, align] = new Uint32Array(m.buffer, layout, 2), inst = alloc(size, align);
     const send = (op: number, body: Uint8Array) => call("control", inst, op, put(body), body.length, 0, 0);
     call("create", inst, c, config.length);
@@ -356,7 +375,7 @@ class Song {
       if (!preset) throw new RangeError(`${d.name} has no preset ${part.preset}`);
       send(OP.LOAD_FACTORY_PRESET, encode({ preset_id: preset.id }));
     }
-    for (const { name, size, sha256 } of part.files) send(OP.SET_FILE, encode({ name, size, uri: `asset://${sha256}` }));
+    for (const { name, size, sha256, slot } of part.files) send(OP.SET_FILE, encode({ name, size, uri: `asset://${sha256}`, ...(slot && { slot }) }));
     if (part.state) send(OP.SET_STATE, encode({ target: "song", state: new Encoded(part.state) }));
     const values = Object.entries(part.params).map(([path, value]) => {
       const q = parameter(d, path);
@@ -365,8 +384,9 @@ class Song {
     if (values.length) send(OP.SET_PARAMETER_VALUES, encode({ values }));
     call("activate", inst);
     call("start_processing", inst);
+    if (later) good(...await this.#reader.call({ setup: { ...this.#setup, units: [item.unit!] }, thread: this.#engine.workers + 2, key: item.unit!.key, calls: later, assets }));
     const far = own ? own.alloc(x.engine_capacity(made.song, i, 2), 64) : 0;
-    item.slot = [inst, call("latency_samples", inst), ...functions, far, linked ? linked.number + 1 : 0];
+    item.slot = [inst, now("latency_samples", inst), ...functions, far, linked ? linked.number + 1 : 0];
     return item;
   }
 
@@ -376,7 +396,7 @@ class Song {
     if (known) return known;
     const { size, align } = dylink(module), alloc = own ? (n: number, k: number) => own.alloc(n, k) : (n: number, k: number) => this.#alloc(n, k);
     const at = own && this.#holes.length ? this.#holes.pop()! : this.#x.__indirect_function_table.length;
-    const unit: Unit = { key: this.#key++, module, memory: own?.memory ?? null, base: alloc(Math.max(1, size), Math.max(16, align)), stack: own ? own.alloc(STACK * (this.#engine.workers + 1), 16) : 0, at };
+    const unit: Unit = { key: this.#key++, module, memory: own?.memory ?? null, base: alloc(Math.max(1, size), Math.max(16, align)), stack: own ? own.alloc(STACK * (this.#engine.workers + 3), 16) : 0, at };
     this.#control.add(unit);
     // A shared module stays for good, as other songs of the same session will use it again.
     if (!own) this.#units.set(module, unit);

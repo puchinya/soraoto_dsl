@@ -215,11 +215,17 @@ jobs.push((async () => {
     const a = await rendered(drawn({ state: state(square) }), memory), b = await rendered(drawn({ state: state(quiet) }), memory), none = await rendered(drawn({}), memory);
     check(`${memory}: a state changes the sound`, peak(a) > 0.1 && a.every((v, i) => Math.abs(v - 2 * b[i]) < 1e-6) && none.some((v, i) => Math.abs(v - a[i]) > 0.01));
     let loads = 0;
-    const bytes = new Uint8Array(new Float32Array(square).buffer), file = { name: "take.bin", size: bytes.length, sha256: "0".repeat(64), load: async () => { loads++; return bytes; } };
+    const bytes = new Uint8Array(new Float32Array(square).buffer), file = { name: "take.bin", size: bytes.length, sha256: "0".repeat(64), body: async () => { loads++; return new Blob([bytes]); } };
     const c = await rendered(drawn({ state: state(quiet, { take: "take.bin" }), files: [file] }), memory);
     check(`${memory}: a plugin reads its file`, loads === 1 && c.every((v, i) => v === a[i]));
+    // The last 32 bytes of the file of a user are the wave, as whole numbers around 128.
+    const model = { name: "m.bin", slot: "models", size: 40, sha256: "1".repeat(64), body: async () => new Blob([Uint8Array.from([...Array(8).fill(9), ...square.map((v) => 128 + v * 128)])]) };
+    const m = await rendered(drawn({ state: state(quiet, { model: "m.bin" }), files: [model] }), memory);
+    check(`${memory}: a plugin reads a file of the user`, m.every((v, i) => v === a[i]));
+    const elsewhere = await rendered(drawn({ state: state(quiet, { model: "m.bin" }), files: [{ ...model, slot: "others" }] }), memory).then(() => "", (error) => error.message);
+    check(`${memory}: a place that the plugin does not have is refused`, /control failed \(-1\)/.test(elsewhere), elsewhere);
     const failure = async (more: object) => rendered(drawn(more), memory).then(() => "", (error) => error.message);
-    const missing = await failure({ state: state(quiet, { take: "take.bin" }) }), wrong = await failure({ state: encode({ wave: [] }) }), lost = await failure({ state: state(quiet), files: [{ ...file, load: async () => { throw new Error("no such file"); } }] });
+    const missing = await failure({ state: state(quiet, { take: "take.bin" }) }), wrong = await failure({ state: encode({ wave: [] }) }), lost = await failure({ state: state(quiet), files: [{ ...file, body: async () => { throw new Error("no such file"); } }] });
     check(`${memory}: a state without its file, a wrong state and a lost file are refused`, !!missing && !!wrong && lost === "no such file", [missing, wrong, lost].join("; "));
   }
 })());

@@ -1353,6 +1353,9 @@ def group_services(box, d, section):
     if own_files:
         listed = cbor_decode(editor.query(LIST_FILES))
         for f in listed["files"]:
+            # A file of the user is only named.
+            if "slot" in f:
+                continue
             part = cbor_decode(editor.query(GET_FILE, {"name": f["name"], "offset": 0, "length": 1000}))
             if len(part["data"]) != min(1000, f["size"]):
                 yield f"GET_FILE {f['name']}: {len(part['data'])} bytes of {f['size']}"

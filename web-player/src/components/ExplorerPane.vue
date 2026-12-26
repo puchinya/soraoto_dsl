@@ -7,6 +7,7 @@ import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
+import PluginsFolder from "./PluginsFolder.vue";
 import SyncState from "./SyncState.vue";
 import { keysText, useActions } from "./actions.ts";
 import { ago } from "./words.ts";
@@ -46,6 +47,7 @@ const shareText = () => t("modules.hint");
         <IconButton small icon="more" :label="t('menu.of', { name: m.row.name })" @click="actions.moduleMenu(m.row, $event.currentTarget as HTMLElement)" />
       </div>
       <p v-if="!modules.length" class="none">{{ t(find ? "explorer.nothing" : "modules.hint") }}</p>
+      <PluginsFolder :find="find" />
       <h3><span>{{ t("explorer.samples") }}</span></h3>
       <template v-for="[kind, list] in kinds" :key="kind">
         <h4>{{ kind }}</h4>

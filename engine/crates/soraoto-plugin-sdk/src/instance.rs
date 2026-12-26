@@ -373,13 +373,13 @@ fn argument(r: &mut Reader, kind: &str) -> Option<()> {
                 let mut seen = 0;
                 while let Some(key) = r.next_key(&mut map)? {
                     match key {
-                        b"name" | b"uri" => drop(r.text()?),
+                        b"name" | b"slot" | b"uri" => drop(r.text()?),
                         b"size" => drop(r.u64()?),
                         _ => return None,
                     }
                     seen += 1;
                 }
-                (seen == 3).then_some(())?;
+                (seen == 4).then_some(())?;
             }
         }
         _ => return None,
@@ -415,8 +415,8 @@ impl<P: Plugin> Instance<P> {
             return E_BAD_STATE;
         }
 
-        let mut fields: [Option<&[u8]>; 7] = [None; 7];
-        const NAMES: [&[u8]; 7] = [b"target", b"state", b"name", b"size", b"uri", b"offset", b"length"];
+        let mut fields: [Option<&[u8]>; 8] = [None; 8];
+        const NAMES: [&[u8]; 8] = [b"target", b"state", b"name", b"size", b"uri", b"offset", b"length", b"slot"];
         const EVENTS: [&[u8]; 3] = [b"id", b"arguments", b"events"];
         let mut more: [Option<&[u8]>; 3] = [None; 3];
         let wanted: (&[usize], &[usize]) = match op {
@@ -437,7 +437,7 @@ impl<P: Plugin> Instance<P> {
             let read = (|| {
                 let mut map = r.map()?;
                 while let Some(key) = r.next_key(&mut map)? {
-                    let at = NAMES.iter().position(|n| *n == key).filter(|i| wanted.0.contains(i));
+                    let at = NAMES.iter().position(|n| *n == key).filter(|i| wanted.0.contains(i) || (op == SET_FILE && *i == 7));
                     let other = EVENTS.iter().position(|n| *n == key).filter(|i| wanted.1.contains(i));
                     let value = r.item()?;
                     match (at, other) {
@@ -458,7 +458,7 @@ impl<P: Plugin> Instance<P> {
         // SAFETY: the request outlives this call, and nothing keeps the parts of it.
         let longer = |v: Option<&[u8]>| unsafe { core::mem::transmute::<Option<&[u8]>, Option<&'static [u8]>>(v) };
         let number = |v: Option<&[u8]>| Reader::new(v?).u64();
-        let [target, value, name, size, uri, offset, length] = fields;
+        let [target, value, name, size, uri, offset, length, slot] = fields;
         let done = |r: Result<(), i32>| r.err().unwrap_or(OK);
 
         match op {
@@ -504,6 +504,7 @@ impl<P: Plugin> Instance<P> {
             LIST_FILES => {
                 let mut count = 0;
                 self.plugin().files(&mut |_, _, _| count += 1);
+                self.plugin().slot_files(&mut |_, _, _| count += 1);
                 answer(res, capacity, |w| {
                     w.map(1);
                     w.text("files");
@@ -516,6 +517,17 @@ impl<P: Plugin> Instance<P> {
                         w.u64(revision);
                         w.text("size");
                         w.u64(size);
+                    });
+                    self.plugin().slot_files(&mut |slot, name, size| {
+                        w.map(4);
+                        w.text("name");
+                        w.text(name);
+                        w.text("revision");
+                        w.u64(0);
+                        w.text("size");
+                        w.u64(size);
+                        w.text("slot");
+                        w.text(slot);
                     });
                 })
             }
@@ -533,7 +545,10 @@ impl<P: Plugin> Instance<P> {
             }
             SET_FILE => {
                 let (Some(name), Some(size), Some(uri)) = (text(longer(name)), number(size), text(longer(uri))) else { return E_INVALID_ARGUMENT };
-                done(self.plugin().set_file(name, size, uri))
+                match slot {
+                    None => done(self.plugin().set_file(name, size, uri)),
+                    slot => text(longer(slot)).map_or(E_INVALID_ARGUMENT, |slot| done(self.plugin().set_slot_file(slot, name, size, uri))),
+                }
             }
             RUN_COMMAND => {
                 let [id, arguments, _] = more;

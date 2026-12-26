@@ -12,13 +12,17 @@ export class FakeDrive {
   before: (method: string, url: URL) => void | Response | Promise<void | Response> = () => {};
   #n = 0;
   #places = new Map<string, Partial<File>>();
+  /** Bytes that the user has, or no limit. */
+  limit: number | undefined;
+  /** How much of a content each place has. */
+  parts = new Map<string, Blob>();
   /** When a content of a file came. */
   now = Date.now();
 
   /** A person or another program changes the file. */
   write(file: File, text: string) { file.revisions.push({ id: `r${++this.#n}`, text }); this.touch(file); }
   touch(file: File, change: Partial<File> = {}) { Object.assign(file, change); file.version = ++this.#n; file.modifiedTime = new Date().toISOString(); }
-  text(file: File) { return file.revisions.at(-1)!.text; }
+  text(file: File) { return file.revisions.at(-1)?.text ?? ""; }
   of(kind: string) { return [...this.files.values()].filter((f) => f.appProperties.kind === kind); }
 
   fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
@@ -28,11 +32,19 @@ export class FakeDrive {
     if (early) return early;
     const fail = (status: number, reason: string) => Response.json({ error: { code: status, errors: [{ reason }] } }, { status });
     if (!this.keys.has(headers.get("Authorization")?.replace("Bearer ", "") ?? "")) return fail(401, "authError");
-    const say = (f: File) => ({ id: f.id, name: f.name, mimeType: f.mimeType, version: String(f.version), headRevisionId: f.revisions.at(-1)?.id, trashed: f.trashed, createdTime: f.createdTime, modifiedTime: f.modifiedTime, appProperties: { ...f.appProperties } });
+    const say = (f: File) => ({ id: f.id, name: f.name, mimeType: f.mimeType, version: String(f.version), headRevisionId: f.revisions.at(-1)?.id, trashed: f.trashed, createdTime: f.createdTime, modifiedTime: f.modifiedTime, size: String(f.body?.size ?? this.text(f)?.length ?? 0), appProperties: { ...f.appProperties } });
     const upload = url.pathname.startsWith("/upload"), path = url.pathname.replace(/^(\/upload)?\/drive\/v3\//, "").split("/");
-    if (path[0] === "about") return Response.json({ user: { permissionId: this.account, emailAddress: `${this.account}@example.com` } });
+    if (path[0] === "about") return Response.json({ storageQuota: { ...(this.limit !== undefined && { limit: String(this.limit) }), usage: String([...this.files.values()].reduce((n, f) => n + (f.body?.size ?? 0), 0)) }, user: { permissionId: this.account, emailAddress: `${this.account}@example.com` } });
     if (upload && method === "POST" && url.searchParams.get("uploadType") === "resumable") { const id = `u${++this.#n}`; this.#places.set(id, JSON.parse(String(init.body))); return new Response(null, { headers: { Location: `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=${id}` } }); }
     const place = this.#places.get(url.searchParams.get("upload_id") ?? "");
+    if (place) {
+      const id = url.searchParams.get("upload_id")!, [, from, size] = /^bytes (\*|\d+)(?:-\d+)?\/(\d+)$/.exec(headers.get("Content-Range") ?? "") ?? [, "0", "0"], old = this.parts.get(id) ?? new Blob([]);
+      if (from !== "*" && Number(from) !== old.size) return fail(400, "badRange");
+      const have = from === "*" ? old : new Blob([old, ...(init.body ? [init.body as Blob] : [])]);
+      this.parts.set(id, have);
+      if (have.size < Number(size)) return new Response(null, { status: 308, headers: have.size ? { Range: `bytes=0-${have.size - 1}` } : {} });
+      init = { ...init, body: have };
+    }
     if (place) { const at = new Date(this.now).toISOString(), f: File = { id: `f${++this.#n}`, trashed: false, createdTime: at, modifiedTime: at, version: this.#n, revisions: [], name: "", mimeType: "", parents: [], appProperties: {}, ...place, body: init.body as Blob }; this.files.set(f.id, f); return Response.json({ id: f.id }); }
     let about: Partial<File> & { appProperties?: Record<string, string | null> } = {}, text: string | undefined;
     if (upload) {
@@ -54,6 +66,8 @@ export class FakeDrive {
     }
     if (method === "DELETE") { this.files.delete(file.id); return new Response(null, { status: 204 }); }
     if (method === "PATCH") return file.parents.includes("appDataFolder") && about.trashed !== undefined ? fail(403, "notSupportedForAppDataFolderFiles") : put(file);
+    const range = /^bytes=(\d+)-(\d+)$/.exec(headers.get("Range") ?? "");
+    if (range && file.body) return new Response(file.body.slice(Number(range[1]), Number(range[2]) + 1), { status: 206 });
     return url.searchParams.get("alt") === "media" ? new Response(file.body ?? this.text(file)) : Response.json(say(file));
   };
 }

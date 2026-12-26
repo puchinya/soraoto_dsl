@@ -1,6 +1,6 @@
-// What the browser keeps: songs, shared modules, sounds, settings and earlier texts of songs.
+// What the browser keeps: songs, shared modules, settings and earlier texts of songs.
 import { parse } from "../../../engine/compiler/parser.ts";
-import { importsOf, renameImport } from "../edit/definitions.ts";
+import { importsOf, pluginIn, renameImport } from "../edit/definitions.ts";
 import { putSong } from "../edit/settings.ts";
 import { patch } from "../edit/text.ts";
 import { songSetting } from "../edit/tree.ts";
@@ -10,14 +10,13 @@ import type { Database, Row, Table } from "./database.ts";
 export interface Kept extends Row { text: string; made: number; changed: number; rev: number; /** When it went to the trash. */ gone?: number }
 export type SongRow = Kept;
 export interface ModuleRow extends Kept { /** The path of the import: `riffs.soraoto`. */ name: string }
-export interface SoundRow extends Row { name: string; plugin: string; text: string; changed: number }
 export interface VersionRow extends Row { song: string; text: string; at: number; name?: string }
 /** They go to other devices, too. */
 export interface Settings { start: "welcome" | "last"; view: "sections" | "mixer" | "definitions" | "song"; size: string; names: boolean; follow: boolean; details: boolean; length: string; cell: string; jump: boolean; scale: boolean; others: boolean; strength: boolean; tones: boolean; theme: "dark" | "light" | "system" }
 /** They stay on this device. */
-export interface Device { last?: string; explorer: boolean; source: boolean; top: number; code: number; listen: boolean; click: boolean; countIn: boolean; volume: number; /** Where and how it is heard. */ sink: string; latency: "interactive" | "balanced" | "playback"; limit: number; /** The keyboard: its id, `all`, or nothing. */ midi: string; sync: boolean; /** The address of the connected account. */ mail: string; syncSongs: boolean; syncSounds: boolean; syncSettings: boolean; synced: number }
+export interface Device { last?: string; explorer: boolean; source: boolean; top: number; code: number; listen: boolean; click: boolean; countIn: boolean; volume: number; /** Where and how it is heard. */ sink: string; latency: "interactive" | "balanced" | "playback"; limit: number; /** The keyboard: its id, `all`, or nothing. */ midi: string; sync: boolean; /** The address of the connected account. */ mail: string; syncSongs: boolean; /** What the user added to `Plugins`. */ syncPlugins: boolean; syncSettings: boolean; synced: number }
 export const FIRST: Settings = { start: "welcome", view: "sections", size: "13", names: true, follow: true, details: true, length: "1/8", cell: "x", jump: true, scale: true, others: false, strength: true, tones: true, theme: "dark" };
-const DEVICE: Device = { explorer: true, source: true, top: 46, code: 380, listen: true, click: false, countIn: false, volume: 0.6, sink: "", latency: "balanced", limit: 0, midi: "", sync: false, mail: "", syncSongs: true, syncSounds: true, syncSettings: true, synced: 0 };
+const DEVICE: Device = { explorer: true, source: true, top: 46, code: 380, listen: true, click: false, countIn: false, volume: 0.6, sink: "", latency: "balanced", limit: 0, midi: "", sync: false, mail: "", syncSongs: true, syncPlugins: false, syncSettings: true, synced: 0 };
 interface SettingsRow<T> extends Row { values: T; changed: number }
 
 /** Earlier texts of one song that have no name: the newest ones, and before them the last one of each day. */
@@ -35,8 +34,8 @@ export const retitled = (text: string, title: string) => patch(text, putSong(tex
 export function unused(name: string, taken: Iterable<string>, join = (name: string, n: number) => `${name} ${n}`) { const all = new Set([...taken].map((t) => t.normalize("NFC").toLowerCase())); let next = name, n = 2; while (all.has(next.normalize("NFC").toLowerCase())) next = join(name, n++); return next; }
 const numbered = (name: string, n: number) => name.replace(/(\.soraoto)?$/, `-${n}$1`);
 
-export interface Shelf { songs: readonly SongRow[]; modules: readonly ModuleRow[]; sounds: readonly SoundRow[]; settings: Settings; device: Device; /** False when this browser keeps nothing. */ safe: boolean }
-export type What = "songs" | "modules" | "sounds" | "settings";
+export interface Shelf { songs: readonly SongRow[]; modules: readonly ModuleRow[]; settings: Settings; device: Device; /** False when this browser keeps nothing. */ safe: boolean }
+export type What = "songs" | "modules" | "settings";
 export interface Channel { postMessage(message: unknown): void; onmessage: ((event: { data: any }) => void) | null }
 
 export class Library {
@@ -48,7 +47,7 @@ export class Library {
   constructor(db: Database, { safe = true, channel }: { safe?: boolean; channel?: Channel } = {}) {
     this.#db = db;
     this.#channel = channel;
-    this.#shelf = { songs: [], modules: [], sounds: [], settings: FIRST, device: DEVICE, safe };
+    this.#shelf = { songs: [], modules: [], settings: FIRST, device: DEVICE, safe };
     if (channel) channel.onmessage = ({ data }) => void this.#reload(data.table, data.id);
   }
   get shelf() { return this.#shelf; }
@@ -59,16 +58,16 @@ export class Library {
   #tell(table: Table, id: string) { this.#channel?.postMessage({ table, id }); }
 
   async open() {
-    const db = this.#db, [songs, modules, sounds, shared, device] = await Promise.all([db.all<SongRow>("songs"), db.all<ModuleRow>("modules"), db.all<SoundRow>("sounds"), db.get<SettingsRow<Settings>>("settings", "shared"), db.get<SettingsRow<Device>>("settings", "device")]);
-    this.#set({ songs, modules, sounds, settings: { ...FIRST, ...shared?.values }, device: { ...DEVICE, ...device?.values } });
+    const db = this.#db, [songs, modules, shared, device] = await Promise.all([db.all<SongRow>("songs"), db.all<ModuleRow>("modules"), db.get<SettingsRow<Settings>>("settings", "shared"), db.get<SettingsRow<Device>>("settings", "device")]);
+    this.#set({ songs, modules, settings: { ...FIRST, ...shared?.values }, device: { ...DEVICE, ...device?.values } });
   }
   async #reload(table: Table, id: string) {
     if (table === "settings") { const row = await this.#db.get<SettingsRow<Settings>>("settings", "shared"); if (row) this.#set({ settings: { ...FIRST, ...row.values } }, "settings", undefined, true); return; }
-    if (table !== "songs" && table !== "modules" && table !== "sounds") return;
+    if (table !== "songs" && table !== "modules") return;
     this.#place(table, id, await this.#db.get(table, id), true);
   }
   /** Shows a row as it is kept now, or without it. */
-  #place(table: "songs" | "modules" | "sounds", id: string, row: Row | undefined, far = false) {
+  #place(table: "songs" | "modules", id: string, row: Row | undefined, far = false) {
     const list = this.#shelf[table] as readonly Row[], at = list.findIndex((r) => r.id === id), next = row ? (at < 0 ? [...list, row] : list.map((r) => (r.id === id ? row : r))) : list.filter((r) => r.id !== id);
     this.#set({ [table]: next } as Partial<Shelf>, table, id, far);
   }
@@ -114,6 +113,8 @@ export class Library {
 
   /** The songs that import a module. */
   users(name: string) { return this.#shelf.songs.filter((s) => !s.gone && importsOf(parse(s.text).file).some((i) => i.file.value === name)); }
+  /** The songs that import an installed plugin. */
+  usersOf(plugin: string, songs: readonly SongRow[] = this.#shelf.songs) { return songs.filter((s) => !s.gone && s.text.includes(plugin) && parse(s.text).file.items.some((i) => i.kind === "import" && pluginIn(i) === plugin)); }
   /** Another name for a module, in the imports of all songs and modules, too. The page itself writes the ones that `open` tells. */
   async renameModule(row: ModuleRow, name: string, open: (id: string) => boolean = () => false) {
     const from = row.name, to = this.freeModule(name, row.id);
@@ -125,9 +126,7 @@ export class Library {
     for (const table of ["songs", "modules"] as const) for (const r of this.#shelf[table]) { if (open(r.id)) continue; const changes = renameImport(parse(r.text).file, from, to); if (changes.length) await this.write(table, r, patch(r.text, changes)); }
   }
 
-  // Sounds and settings
-  async keepSound(sound: Omit<SoundRow, "id" | "changed"> & { id?: string }) { const row: SoundRow = { ...sound, id: sound.id ?? newId(), changed: Date.now() }; await this.#db.put("sounds", row); this.#place("sounds", row.id, row); this.#tell("sounds", row.id); return row; }
-  async dropSound(id: string) { await this.#db.delete("sounds", id); this.#place("sounds", id, undefined); this.#tell("sounds", id); }
+  // Settings
   async set(change: Partial<Settings>) { const values = { ...this.#shelf.settings, ...change }; this.#set({ settings: values }, "settings"); await this.#db.put("settings", { id: "shared", values, changed: Date.now() } as SettingsRow<Settings>); this.#tell("settings", "shared"); }
   async setDevice(change: Partial<Device>) { const values = { ...this.#shelf.device, ...change }; this.#set({ device: values }); await this.#db.put("settings", { id: "device", values, changed: Date.now() } as SettingsRow<Device>); }
   settingsRow() { return this.#db.get<SettingsRow<Settings>>("settings", "shared"); }
@@ -144,9 +143,7 @@ export class Library {
   dropVersion(id: string) { return this.#db.delete("versions", id); }
 
   // What another device wrote
-  async take(table: "sounds", row: Row) { await this.#db.put(table, row); this.#place(table, row.id, row, true); this.#tell(table, row.id); }
   /** False when the row is not the one that `rev` tells any more. */
   async swap(table: "songs" | "modules", row: Kept, rev: number | undefined) { if (!await this.#db.swap(table, row, rev)) { await this.#reload(table, row.id); return false; } this.#place(table, row.id, row, true); this.#tell(table, row.id); return true; }
-  async forget(table: "sounds", id: string) { await this.#db.delete(table, id); this.#place(table, id, undefined, true); this.#tell(table, id); }
   async takeSettings(row: { values: Settings; changed: number }) { await this.#db.put("settings", { id: "shared", ...row } as SettingsRow<Settings>); this.#set({ settings: { ...FIRST, ...row.values } }, "settings", undefined, true); this.#tell("settings", "shared"); }
 }

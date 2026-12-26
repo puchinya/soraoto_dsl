@@ -2139,6 +2139,24 @@ import plugin SuiteSynth from "./Suite.soraotobundle#net.vendor.super-synth"
 
 順に、資源を持つPlugin、単独のバイナリ、Bundleである。パッケージの形式とdigestは§22.1とする。
 
+### インストール済みのPlugin
+
+Hostは、利用者が取り込んだPluginを`Plugins`フォルダで管理できる。形式は、`.wasm`と、`/renderer/`のない`.soraotoplug`とする。曲からは、`./Plugins/`に続けてPluginの`id`と拡張子を書く。
+
+```soraoto
+import plugin Singer from "./Plugins/net.vendor.singer.soraotoplug"
+```
+
+- Hostは`id`で探す。拡張子は`.wasm`か`.soraotoplug`とし、取り込んだものと違っていてもよい。
+- 1つの`id`には、1つのPluginだけをインストールできる。更新すると、使っている曲は新しい版で鳴る。
+- ないか、利用者が無効にしているときは、そのことを示す誤りとする。別のPluginで代用しない。
+- Hostは、取り込むとき、コードを動かさずに、記述子、import、パッケージ(§22.1)を検査する。
+- インストール済みのPluginは、専用のメモリ(§22.2.1の`isolated`)で動かす。
+
+Hostに付属する標準のPluginは、`import`なしで名前で使う。Hostは、これを`Plugins`フォルダへ自動でダウンロードし、保存したものを使ってよい。そのときは、Hostの一覧にあるSHA-256との一致を、使う前に確かめる。
+
+Hostは、`Plugins`の中を「標準」と「ユーザー」に分けて示す。「標準」には自動でダウンロードしたPluginだけを入れ、いつでも取り直せるため、ほかの端末やクラウドへのバックアップに含めない。利用者が取り込んだPlugin、枠のファイル、ユーザープリセットは「ユーザー」に入れ、バックアップの対象とする。標準のPluginに利用者が追加したファイルとプリセットも「ユーザー」に入れる。曲に書く場所は、この分け方で変わらない。
+
 ---
 
 # 52. 描画 / 書き出し
@@ -2578,7 +2596,7 @@ Performance IR / Timeline / Graph IR
 | ドラムの打点 | そのレーンの、その小節 |
 | コード | `chords`のその小節 |
 | つまみ、フェーダー | その項目の値。なければ1項目を加える |
-| Pluginのステート | そのPluginの設定の`state`と`files` |
+| Pluginのステート | そのPluginの設定の`state`、`files`、`slots` |
 | オートメーションの点 | その曲線の、その小節 |
 | 区間の並べ替え | `arrangement`。なければ加える |
 

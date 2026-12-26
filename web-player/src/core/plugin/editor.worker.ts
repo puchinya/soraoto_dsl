@@ -1,17 +1,15 @@
 // Runs the instance of a plugin that works for its screen. It may hang or trap; the page then ends this thread.
 import { Encoded } from "../../../../engine/host/cbor.ts";
 import { EditorInstance, type Given } from "../../../../engine/host/editor.ts";
-import { STATUS, type Asset, bytesAsset } from "../../../../engine/host/services.ts";
+import { STATUS, assetOf } from "../../../../engine/host/services.ts";
 
-export interface Begin { module: WebAssembly.Module; given: Given; blobs: Record<string, Blob>; resources: Map<string, Uint8Array>; /** Is not 0 when the user no longer wants the command. */ cancel: SharedArrayBuffer }
+export interface Begin { module: WebAssembly.Module; given: Given; blobs: Record<string, Blob>; resources: Map<string, Uint8Array | Blob>; /** Is not 0 when the user no longer wants the command. */ cancel: SharedArrayBuffer }
 export type Ask = { id: number; do: string; args: unknown[]; blobs?: Record<string, Blob> };
 export type Answer = { id: number; value?: unknown; error?: string; status?: number; broken?: boolean } | { share: number; title: string };
 
 const thread = self as unknown as { postMessage(m: Answer): void; onmessage: (e: MessageEvent) => void };
-const files = new Map<string, Blob>(), reader = new (self as any).FileReaderSync() as { readAsArrayBuffer(b: Blob): ArrayBuffer };
+const files = new Map<string, Blob>();
 let editor: EditorInstance, told = 0;
-/** Reads only the parts that the plugin asks for. */
-const assetOf = (blob: Blob): Asset => ({ size: blob.size, read(offset, into) { const part = new Uint8Array(reader.readAsArrayBuffer(blob.slice(offset, offset + into.length))); into.set(part); return part.length; } });
 const take = (blobs: Record<string, Blob> = {}) => { for (const [uri, blob] of Object.entries(blobs)) files.set(uri, blob); };
 
 const calls: Record<string, (...args: any[]) => unknown> = {
@@ -27,7 +25,7 @@ thread.onmessage = ({ data }: MessageEvent<Ask & { begin?: Begin }>) => {
       const { module, given, blobs, resources, cancel } = data.begin, stop = new Int32Array(cancel);
       take(blobs);
       editor = new EditorInstance(module, given, {
-        asset: (uri) => { const blob = files.get(uri), own = resources.get(uri); return blob ? assetOf(blob) : own && bytesAsset(own); },
+        asset: (uri) => { const body = files.get(uri) ?? resources.get(uri); return body && assetOf(body); },
         progress(share, title) { const now = performance.now(); if (now - told > 60 || share === 0) { told = now; thread.postMessage({ share, title }); } return !Atomics.load(stop, 0); },
       });
       thread.postMessage({ id });

@@ -164,6 +164,7 @@ is("wrong values", errors(`track Lead { sound: SuperSynth.ep_kez gain: 3 pan: 2 
   is("an imported fragment and macro", [diagnostics.filter((d) => d.severity === "error"), track(s, "Lead").events.map(note)], [[], ["C5 0 1 0.65", "D5 1 1 0.65", "E5 2 1 0.65", "F5 3 1 0.65"]]);
   is("a file that is not there", errors(song.replace("riffs", "rifs"), { read }).length > 0, true);
   is("a plugin that is not there", errors(`import plugin Echo from "x.wasm"\n${LEAD.replace("}", "effects { Echo } }")}section A 1 { Lead { c4:4 | } }`), ["Echo: There is no plugin x.wasm"]);
+  is("a plugin that cannot be used, and why", compile(`import plugin Echo from "x.wasm"\n${LEAD.replace("}", "effects { Echo } }")}section A 1 { Lead { c4:4 | } }`, { catalog, plugin: () => "x is switched off" }).diagnostics.map((d) => d.message), ["x is switched off"]);
 }
 
 // Songs that want to grow without end stop with one message.

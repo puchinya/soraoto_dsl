@@ -5,7 +5,7 @@ import { Float, encode } from "../host/cbor.ts";
 import type { Catalog } from "./catalog.ts";
 import { compile } from "./index.ts";
 import { parseUser } from "./parser.ts";
-import { type StateMap, type StateValue, readRecord, stateBytes, stateOf, writeFiles, writeState } from "./state.ts";
+import { type StateMap, type StateValue, readRecord, stateBytes, stateOf, writeFiles, writeSlots, writeState } from "./state.ts";
 
 let failures = 0, seed = Number(process.argv[2] ?? 1);
 const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296, pick = <T>(a: T[]) => a[Math.floor(random() * a.length)];
@@ -13,7 +13,7 @@ const check = (label: string, ok: boolean, detail: unknown = "") => { if (!ok) f
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex"), throws = (f: () => unknown) => { try { f(); return false; } catch { return true; } };
 
 const HASH = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
-const catalog: Catalog = Object.fromEntries([["Singer", true], ["Plain", false]].map(([name, state]) => [name, { id: `net.example.${name}`, module: `${name}`, kind: "instrument", parameters: [], presets: {}, ...(state && { state: true }) }])) as never;
+const catalog: Catalog = Object.fromEntries([["Singer", true], ["Plain", false]].map(([name, state]) => [name, { id: `net.example.${name}`, module: `${name}`, kind: "instrument", parameters: [], presets: {}, ...(state && { state: true, slots: [{ id: "models" }, { id: "takes" }] }) }])) as never;
 const song = (body: string, name = "Singer") => { const r = compile(`track Vocal {\n  sound: ${name} {${body}}\n}\nsection A 1 { }\n`, { catalog }); return { device: r.song.channels.find((c) => c.name === "Vocal")?.sound, errors: r.diagnostics.filter((d) => d.severity === "error").map((d) => `${d.line}:${d.column} ${d.message}`) }; };
 
 // Values ----------------------------------------------------------------------------------------------------------
@@ -45,11 +45,14 @@ for (const [label, bytes] of [["a tag", "a16161c001"], ["the same key twice", "a
 for (const [body, message] of [
   [" state { a: 1  a: 2 } ", /2:33 There is another a/], [" state { a: 99999999999999999999 } ", /too large/], [" state { a: bytes(\"abc\") } ", /Base64/], [" state { a: bytes(\"YQ=\") } ", /Base64/], [" state { a: bytes(\"YR==\") } ", /Base64/], [" state { a: 3db } ", /3 does not fit/],
   [" state { a: 1.0e999 } ", /too large/], [" state { } state { } ", /another state/], [" inside { state { } } ", /not inside/], [` files { "../a": "sha256:${HASH}" } `, /name of a file/], [" files { \"a\": \"sha256:12\" } ", /64/], [` files { "a": "sha256:${HASH}"  "a": "sha256:${HASH}" } `, /another file/],
+  [" slots { others { } } ", /no place others/], [` slots { models { "a": "sha256:${HASH}" } models { } } `, /another models/], [" slots { } slots { } ", /another slots/], [` slots { models { "a/b": "sha256:${HASH}" } } `, /name of a file/],
 ] as const) { const { errors } = song(body); check(`mistake in${body}`, errors.length === 1 && message.test(errors[0]), JSON.stringify(errors)); }
 check("a plugin without a state has none", /keeps no state/.test(song(" state { } ", "Plain").errors[0]), song(" state { } ", "Plain").errors);
 check("only a plugin has a state", /belongs to an instrument/.test(compile("track A { humanize { state { } } }", { catalog }).diagnostics[0]?.message));
 {
   const files = { "take-1.bin": HASH, "歌 2": HASH }, { device, errors } = song(` files ${writeFiles(files, "    ")} `);
+  const slots = { models: { "a \"1\".bin": HASH, "歌": HASH }, takes: { "a": HASH } }, kept = song(` slots ${writeSlots(slots, "    ")} files { "a": "sha256:${HASH}" } `);
+  check("files of the user keep their places, names and hashes", !kept.errors.length && JSON.stringify(kept.device!.slots) === JSON.stringify(slots) && JSON.stringify(kept.device!.files) === JSON.stringify({ a: HASH }), kept.errors);
   check("files keep their names and hashes", !errors.length && JSON.stringify(device!.files) === JSON.stringify(files), errors);
 }
 

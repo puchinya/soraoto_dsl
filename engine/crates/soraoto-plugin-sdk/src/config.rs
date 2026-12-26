@@ -88,7 +88,7 @@ impl<'a> Config<'a> {
     }
 }
 
-/// `{ name, size }`
+/// `{ name, size, slot? }`
 fn file<'a>(r: &mut Reader<'a>) -> Option<(&'a str, u64)> {
     let (mut name, mut size) = (None, None);
     let mut map = r.map()?;
@@ -96,6 +96,7 @@ fn file<'a>(r: &mut Reader<'a>) -> Option<(&'a str, u64)> {
         match key {
             b"name" => name = core::str::from_utf8(r.text()?).ok(),
             b"size" => size = Some(r.u64()?),
+            b"slot" => drop(r.text()?),
             _ => return None,
         }
     }

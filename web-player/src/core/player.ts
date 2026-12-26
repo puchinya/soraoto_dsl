@@ -1,12 +1,14 @@
 // The engine: loads songs for playing and renders them to audio data.
-import { type Source, createEngine, unsupported } from "../../../engine/host/engine.ts";
+import { type Source, createEngine, descriptorOf, unsupported } from "../../../engine/host/engine.ts";
 import sinkUrl from "../../../engine/host/sink.ts?worker&url";
 import workerUrl from "../../../engine/host/worker.ts?worker&url";
 import { filesOf } from "../../../engine/ui/archive.ts";
 import { outOf } from "./audio.ts";
 import { type Levels, type LoudnessMeter, loudnessMeter } from "./loudness.ts";
 import { fetchModule } from "./modules.ts";
+import type { Missing } from "./plugin/bodies.ts";
 import { resourcesOf } from "./plugin/packages.ts";
+import { type Opened, homeOf } from "./plugin/plugins.ts";
 import type { Made } from "./song.ts";
 
 export { unsupported };
@@ -15,7 +17,7 @@ export type Audible = (track: string) => boolean;
 /** The part of an AudioBuffer that the exports read. */
 export type Sound = Pick<AudioBuffer, "sampleRate" | "length" | "numberOfChannels" | "getChannelData">;
 
-const BUNDLED = new URL("wasm/", document.baseURI).href, engines = new Map<number, ReturnType<typeof createEngine>>();
+const engines = new Map<number, ReturnType<typeof createEngine>>();
 
 function engineAt(sampleRate: number) {
   let starting = engines.get(sampleRate);
@@ -37,25 +39,29 @@ function tailOf({ song }: Made) {
   return tail;
 }
 
-/** The file of a plugin that is not inside the engine. */
-export const pathOf = (module: string) => (module.endsWith(".wasm") ? module : `wasm/plugins/dsp/${module}/plugin.wasm`);
-/** Where the player gets the files of a song, and whom it tells that one is missing. The page sets them. */
-export const files = { body: async (_sha256: string): Promise<Blob | undefined> => undefined, missing(_plugin: string, _names: string[]) {} };
+/** Where the player gets the plugins and the files of a song, and whom it tells that files are missing. The page sets them. */
+export const files = {
+  open: async (_module: string): Promise<Opened> => { throw new Error("there are no plugins"); },
+  body: async (_sha256: string): Promise<Blob | undefined> => undefined,
+  absent: async (_home: string, _source: Pick<Made["sources"][number], "files" | "slots">): Promise<Missing[]> => [],
+  missing(_plugin: string, _files: Missing[]) {},
+};
 /** The state and the files of a plugin. Without all of its files it sounds as without a state (spec §70.6). */
-async function keptOf({ id, state, files: names }: Made["sources"][number]): Promise<Pick<Source, "state" | "files">> {
-  const list = await Promise.all(Object.entries(names ?? {}).map(async ([name, sha256]) => ({ name, sha256, body: await files.body(sha256) }))), gone = list.filter((f) => !f.body).map((f) => f.name);
+async function keptOf({ id, module, state, files: own, slots }: Made["sources"][number], plugin: string): Promise<Pick<Source, "state" | "files">> {
+  const gone = own || slots ? await files.absent(homeOf({ id: plugin, module }), { files: own, slots }) : [];
   if (gone.length) { files.missing(id, gone); return {}; }
-  return { ...(state && { state }), ...(list.length && { files: list.map(({ name, sha256, body }) => ({ name, sha256, size: body!.size, load: async () => new Uint8Array(await body!.arrayBuffer()) })) }) };
+  const named = [...Object.entries(own ?? {}).map(([name, sha256]) => ({ name, sha256 })), ...Object.entries(slots ?? {}).flatMap(([slot, f]) => Object.entries(f).map(([name, sha256]) => ({ slot, name, sha256 })))];
+  const list = await Promise.all(named.map(async (f) => { const body = (await files.body(f.sha256))!; return { ...f, size: body.size, body: async () => body }; }));
+  return { ...(state && { state }), ...(list.length && { files: list }) };
 }
 
 /** The plugins of a plan with their modules. The catalog names the instruments of the player, and a song its own files. */
 const sourcesOf = (made: Made) => Promise.all(made.sources.map(async (source): Promise<Source> => {
-  const { files: _, state: __, ...plain } = source;
+  const { files: _, state: __, slots: ___, ...plain } = source;
   if (source.module.startsWith("builtin:")) return plain;
-  const path = pathOf(source.module);
+  const { module, resources, shared } = await files.open(source.module), reads = WebAssembly.Module.imports(module).some((i) => i.name === "asset_open");
   // Plugins of the player share the memory of the engine. Others could damage it.
-  const module = await fetchModule(path), reads = WebAssembly.Module.imports(module).some((i) => i.name === "asset_open");
-  return { ...plain, ...await keptOf(source), ...(reads && { resources: async () => resourcesOf(await filesOf(module)) }), module, memory: new URL(path, document.baseURI).href.startsWith(BUNDLED) ? "shared" : "isolated" };
+  return { ...plain, ...await keptOf(source, descriptorOf(module).id), ...(reads && { resources: async () => new Map<string, Uint8Array | Blob>([...resourcesOf(await filesOf(module)), ...resources]) }), module, memory: shared ? "shared" : "isolated" };
 }));
 
 async function open(made: Made, sampleRate: number, mode: "realtime" | "offline") {

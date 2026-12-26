@@ -83,7 +83,7 @@ duplicate normalized path禁止
 
 `plugin.wasm`の中のアーカイブ(§70.1)も、同じURIで読む。
 
-`asset://<sha256>` は package 外の Project Asset Registry。
+`asset://<sha256>` は package 外の Project Asset Registry と、枠のファイル(§70.6)。
 
 Package digest は ZIP metadata に依存させない。
 

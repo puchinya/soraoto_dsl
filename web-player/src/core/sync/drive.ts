@@ -1,12 +1,14 @@
-// Google Drive: songs and shared modules as files in a folder of the user, sounds and settings in the place of the app.
-import { type Far, type FarBody, type Item, type Kind, type Remote, RemoteError, type Trouble } from "./remote.ts";
+// Google Drive: songs and shared modules as files in a folder of the user, and the rest in the place of the app.
+import { type Far, type FarBody, type Item, type Kind, type Reading, type Remote, RemoteError, type Sending, type Trouble } from "./remote.ts";
 
 const API = "https://www.googleapis.com/drive/v3", UPLOAD = "https://www.googleapis.com/upload/drive/v3", FOLDER = "application/vnd.google-apps.folder";
 /** Only files that this app made, and its own place. */
 export const SCOPES = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata";
-const FIELDS = "id,name,mimeType,version,headRevisionId,trashed,createdTime,modifiedTime,appProperties";
-interface DriveFile { id: string; name: string; mimeType: string; version: string; headRevisionId?: string; trashed?: boolean; createdTime: string; modifiedTime: string; appProperties?: Record<string, string> }
-const hidden = (kind: Kind) => kind === "sound" || kind === "settings", KINDS = new Set<string>(["song", "module", "sound", "settings"]);
+const FIELDS = "id,name,mimeType,version,headRevisionId,trashed,createdTime,modifiedTime,size,appProperties";
+interface DriveFile { id: string; name: string; mimeType: string; version: string; headRevisionId?: string; trashed?: boolean; createdTime: string; modifiedTime: string; size?: string; appProperties?: Record<string, string> }
+const hidden = (kind: Kind) => kind !== "song" && kind !== "module", KINDS = new Set<string>(["song", "module", "plugin", "resource", "settings"]);
+/** A content goes in parts of this size. */
+const PART = 8 << 20;
 
 /** A property of a file has at most 124 bytes, so a long name takes several. */
 function nameProps(name: string) { const signs = [...name], out: Record<string, string> = {}; for (let i = 0; i * 30 < signs.length; i++) out[`n${i}`] = signs.slice(i * 30, i * 30 + 30).join(""); return out; }
@@ -33,14 +35,14 @@ export class Drive implements Remote {
   bodies: FarBody[] = [];
   constructor(key: () => string | null, fetcher: typeof fetch = (...a) => fetch(...a)) { this.#key = key; this.#fetch = fetcher; }
 
-  async #ask(url: string, init: RequestInit = {}, absent = false, seconds = 60) {
+  async #ask(url: string, init: RequestInit = {}, absent = false, seconds = 60, also = 0) {
     const key = this.#key();
     if (!key) throw new RemoteError("key", "no key");
     let response: Response;
     try { response = await this.#fetch(url, { ...init, headers: { ...init.headers as Record<string, string>, Authorization: `Bearer ${key}` }, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(seconds * 1000) }); }
     catch (e) { throw new RemoteError((e as Error).name === "TimeoutError" ? "busy" : "offline", `Google Drive: ${(e as Error).name}`); }
     if (absent && response.status === 404) return null;
-    if (!response.ok) throw new RemoteError(await troubleOf(response), `Google Drive: HTTP ${response.status}`);
+    if (!response.ok && response.status !== also) throw new RemoteError(await troubleOf(response), `Google Drive: HTTP ${response.status}`);
     return response;
   }
   async #json<T>(url: string, init?: RequestInit) { return await (await this.#ask(url, init))!.json() as T; }
@@ -57,7 +59,7 @@ export class Drive implements Remote {
   }
   async list(kinds: ReadonlySet<Kind>) {
     const [seen, own] = await Promise.all([kinds.has("song") || kinds.has("module") ? this.#all("drive") : [], kinds.size ? this.#all("appDataFolder") : []]);
-    this.bodies = own.filter((f) => f.appProperties?.kind === "body" && f.appProperties.sha256).map((f) => ({ file: f.id, sha256: f.appProperties!.sha256, created: f.createdTime }));
+    this.bodies = own.filter((f) => f.appProperties?.kind === "body" && f.appProperties.sha256).map((f) => ({ file: f.id, sha256: f.appProperties!.sha256, size: Number(f.size) || 0, created: f.createdTime, plugins: !!f.appProperties!.plugins }));
     this.#folder = seen.filter((f) => f.mimeType === FOLDER && f.appProperties?.kind === "folder" && !f.trashed).sort((a, b) => (a.createdTime + a.id < b.createdTime + b.id ? -1 : 1))[0]?.id ?? null;
     return [...seen, ...own].map(farOf).filter((f): f is Far => !!f && kinds.has(f.kind));
   }
@@ -73,15 +75,45 @@ export class Drive implements Remote {
     }
   }
 
-  // The contents of files. A large one takes its time.
-  async readBody(file: string) { return (await this.#ask(`${API}/files/${encodeURIComponent(file)}?alt=media`, {}, false, 1800))!.blob(); }
-  async sendBody(sha256: string, body: Blob) {
-    // What is larger than 5 MB needs this way: first the place for it, then the content.
-    const about = { name: sha256, mimeType: "application/octet-stream", parents: ["appDataFolder"], appProperties: { kind: "body", sha256 } };
-    const to = (await this.#ask(`${UPLOAD}/files?uploadType=resumable&fields=id`, { method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8" }, body: JSON.stringify(about) }))!.headers.get("Location");
+  async space() { const { storageQuota: q } = await this.#json<{ storageQuota?: { limit?: string; usage?: string } }>(`${API}/about?fields=storageQuota(limit,usage)`); return q?.limit === undefined ? Infinity : Number(q.limit) - Number(q.usage ?? 0); }
+
+  // The contents of files, in parts. After a break they go on where they were.
+  async readBody({ file, size }: FarBody, before: Reading) {
+    const parts: Blob[] = [], url = `${API}/files/${encodeURIComponent(file)}?alt=media`;
+    if (size <= PART) return (await this.#ask(url, {}, false, 600))!.blob();
+    for (let n = 0; n * PART < size; n++) {
+      const from = n * PART, to = Math.min(size, from + PART);
+      let part = await before.part(n);
+      if (part?.size !== to - from) {
+        part = await (await this.#ask(url, { headers: { Range: `bytes=${from}-${to - 1}` } }, false, 600))!.blob();
+        if (part.size !== to - from) throw new RemoteError("other", "Google Drive: a part has the wrong size");
+        await before.keep(n, part);
+      }
+      parts.push(part);
+    }
+    return new Blob(parts);
+  }
+  async sendBody(sha256: string, body: Blob, plugins: boolean, before: Sending) {
+    const { size } = body, put = (to: string, range: string, part?: Blob) => this.#ask(to, { method: "PUT", headers: { "Content-Range": `bytes ${range}/${size}` }, ...(part && { body: part }) }, true, 600, 308);
+    /** How much is there. Everything, when Google does not want more. */
+    const there = (r: Response) => (r.status === 308 ? Number(/-(\d+)$/.exec(r.headers.get("Range") ?? "")?.[1] ?? -1) + 1 : Infinity);
     // The key goes to Google only.
-    if (!to?.startsWith(`${UPLOAD}/`)) throw new RemoteError("other", "Google Drive: no place for the file");
-    await this.#ask(to, { method: "PUT", body }, false, 1800);
+    const good = (to: string | null | undefined): to is string => !!to?.startsWith(`${UPLOAD}/`);
+    let to = good(before.place) ? before.place : undefined, at = 0;
+    // A place is good for a week.
+    if (to) { const answer = await put(to, "*"); if (answer) at = there(answer); else to = undefined; }
+    if (!to) {
+      const about = { name: sha256, mimeType: "application/octet-stream", parents: ["appDataFolder"], appProperties: { kind: "body", sha256, ...(plugins && { plugins: "1" }) } };
+      const place = (await this.#ask(`${UPLOAD}/files?uploadType=resumable&fields=id`, { method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8" }, body: JSON.stringify(about) }))!.headers.get("Location");
+      if (!good(place)) throw new RemoteError("other", "Google Drive: no place for the file");
+      if (size > PART) await before.keep(to = place); else to = place;
+    }
+    if (!size) { await this.#ask(to, { method: "PUT", body }); return; }
+    while (at < size) {
+      const end = Math.min(size, at + PART), answer = await put(to, `${at}-${end - 1}`, body.slice(at, end)), next = answer ? there(answer) : -1;
+      if (next <= at) throw new RemoteError("other", "Google Drive: the file does not go on");
+      at = next;
+    }
   }
   async removeBody(file: string) { await this.#ask(`${API}/files/${encodeURIComponent(file)}`, { method: "DELETE" }, true); }
 

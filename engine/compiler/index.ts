@@ -27,8 +27,8 @@ export interface Options {
   uri?: string;
   /** Text of an imported file, or undefined when there is none. */
   read?: (uri: string) => string | undefined;
-  /** What an imported plugin has. */
-  plugin?: (uri: string) => CatalogEntry | undefined;
+  /** What an imported plugin has, or why it cannot be used. */
+  plugin?: (uri: string) => CatalogEntry | string | undefined;
 }
 
 type Setting = number | string | boolean;
@@ -64,7 +64,7 @@ export function compile(source: string, options: Options): { song: Song; diagnos
     }, undefined);
   }
 
-  const plugin = (name: string, at: A.Span): CatalogEntry | undefined => { const { uri } = scope.module.plugins.get(name)!; return options.plugin?.(uri) ?? fail(scope, at, "asset", `There is no plugin ${uri}`); };
+  const plugin = (name: string, at: A.Span): CatalogEntry | undefined => { const { uri } = scope.module.plugins.get(name)!; const found = options.plugin?.(uri); return typeof found === "object" ? found : fail(scope, at, "asset", found ?? `There is no plugin ${uri}`); };
   const mixer = new Mixer(scope, context, options.catalog, plugin), mix = mixer.build(file);
   // Lyrics make a track sing when it does not say how it plays.
   const sung = new Set([...sections.values()].flatMap((s) => s.words.map((w) => w.target.text)));

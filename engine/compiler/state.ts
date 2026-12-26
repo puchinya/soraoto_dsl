@@ -85,6 +85,21 @@ export function readFiles(files: A.Files, report: Report): Record<string, string
   return Object.fromEntries(out);
 }
 
+/** SHA-256 of files by their name, for each place of the plugin. */
+export type SlotFiles = Record<string, Record<string, string>>;
+/** `known` are the places that the plugin has. */
+export function readSlots(slots: A.Slots, known: readonly string[], report: Report): SlotFiles {
+  const out: SlotFiles = {};
+  for (const s of slots.items) {
+    if (s.kind === "bad") continue;
+    const { text, from, to } = s.name;
+    if (!known.includes(text)) report.add("unknown", `The plugin has no place ${text} for files`, from, to);
+    else if (Object.hasOwn(out, text)) report.add("twice", `There is another ${text}`, from, to);
+    else out[text] = readFiles(s.files, report);
+  }
+  return out;
+}
+
 // To the text -----------------------------------------------------------------------------------------------------
 
 const WIDTH = 100;
@@ -115,6 +130,7 @@ export function writeState(v: StateValue, indent = ""): string {
   return `[\n${lines.map((l) => `${inner}${l}\n`).join("")}${indent}]`;
 }
 export const writeFiles = (files: Record<string, string>, indent = "") => `{\n${Object.entries(files).map(([name, hash]) => `${indent}  ${quoted(name)}: "sha256:${hash}"\n`).join("")}${indent}}`;
+export const writeSlots = (slots: SlotFiles, indent = "") => `{\n${Object.entries(slots).filter(([, f]) => Object.keys(f).length).map(([slot, f]) => `${indent}  ${slot} ${writeFiles(f, `${indent}  `)}\n`).join("")}${indent}}`;
 
 function fromBase64(text: string): Uint8Array {
   if (text.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) throw new TypeError("not Base64");

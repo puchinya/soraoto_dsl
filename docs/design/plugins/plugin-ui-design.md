@@ -11,7 +11,7 @@
 | `engine/crates/soraoto-plugin-sdk` | ステート、ファイル、コマンド、描画の命令を作る補助。使わないPluginのコードを増やさない |
 | `engine/crates/soraoto-plugin-build` | アーカイブを作り、`soraoto.archive`へ入れる。`strip.ts`はこのsectionを残す |
 | `engine/crates/soraoto-engine-core`、`-wasm` | 実体の入れ替え、`message`、試し弾き |
-| `engine/compiler/` | `state`と`files`の構文、planへの受け渡し |
+| `engine/compiler/` | `state`、`files`、`slots`の構文、planへの受け渡し |
 | `engine/ui/` | `.soraotoui`、`.soraoto.user`、ステートの読み書きと検査、アーカイブの展開。画面の要素を参照しない |
 | `web-player/src/core/plugin/` | GUI用の実体のWorker、コマンド、時間の監視、ファイルとプリセットの保存 |
 | `web-player/src/components/plugin/` | 宣言した画面と`canvas`の描画 |
@@ -47,7 +47,9 @@ Workerへの要求には番号を付け、画面側で時間を測る。時間�
 | 同期 | 相手にないハッシュだけを送る |
 | ZIPの書き出し | なし。`Blob`を並べた1つの`Blob`にする |
 
-本体の書き込みは1つのトランザクションで行い、終わってから、その名前を曲に書く。途中で止まっても、前に保存した曲は変わらない。使われていない本体は、曲、履歴、共有モジュール、自分の音色、Resources、ユーザープリセットのどれからも指されていないことを確かめて消す。開いているタブの「元に戻す」のために、書き込みから7日間は消さない。
+本体の書き込みは1つのトランザクションで行い、終わってから、その名前を曲に書く。途中で止まっても、前に保存した曲は変わらない。使われていない本体は、曲、履歴、共有モジュール、`Plugins`のプラグイン、Resources、ユーザープリセットのどれからも指されていないことを確かめて消す。開いているタブの「元に戻す」のために、書き込みから7日間は消さない。
+
+枠のファイルを使う曲は、`slots`に名前とハッシュだけを持つ。ハッシュは、入れるときに計算して`resources`に置いたものを使い、コマンドのたびに計算し直さない。
 
 ## ユーザープリセット
 

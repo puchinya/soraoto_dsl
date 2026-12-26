@@ -3,11 +3,14 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { SCALE_NAMES } from "../../../engine/compiler/chords.ts";
 import type * as A from "../../../engine/compiler/ast.ts";
+import { type PluginRow, importPath } from "../core/plugin/plugins.ts";
+import { importPlugin, pluginIn } from "../edit/definitions.ts";
 import { putIn, putSong } from "../edit/settings.ts";
 import { type Step, steps } from "../edit/structure.ts";
 import { insert, strike, textOf } from "../edit/text.ts";
 import { songSetting, textIn } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
+import { useLibrary } from "../stores/library.ts";
 import FormField from "./FormField.vue";
 import IconButton from "./IconButton.vue";
 import { said, useActions } from "./actions.ts";
@@ -28,6 +31,8 @@ const renders = computed(() => desk.file.items.filter((i) => i.kind === "render"
 const inside = (settings: A.Settings, name: string) => { const s = settings.items.find((i) => i.kind === "setting" && i.name.text === name); return s?.kind === "setting" ? textOf(desk.source, s.value) : ""; }, putInside = (settings: A.Settings, name: string) => (v: string | null) => desk.edit((s) => putIn(s, settings, name, v));
 const end = (what: string) => desk.edit((s) => insert(s.trimEnd().length, `\n\n${what}`));
 function newRender() { const names = new Set(renders.value.map((r) => r.name.text)); let name = "Main", n = 2; while (names.has(name)) name = `Main${n++}`; void end(`render ${name} {\n  format: wav\n}`); }
+const files = useLibrary(), installed = computed(() => files.plugins.filter((p) => p.origin === "user" && !p.gone && !p.off)), known = (id: string | undefined) => installed.value.find((p) => p.plugin === id)?.name;
+const addInstalled = (p: PluginRow) => desk.edit((s, f) => importPlugin(s, f, { plugin: p.plugin, name: p.name, path: importPath(p) }, Object.keys(files.catalog)).changes);
 const plugin = ref(""), place = ref("");
 async function addPlugin() { if (await desk.edit(() => insert(0, `import plugin ${plugin.value.trim()} from ${JSON.stringify(place.value.trim())}\n`))) plugin.value = place.value = ""; }
 </script>
@@ -53,7 +58,8 @@ async function addPlugin() { if (await desk.edit(() => insert(0, `import plugin 
       <button v-else type="button" @click="end('export midi {\n  ppq: 960\n}')">＋ {{ t("song.newMidi") }}</button>
     </section>
     <section class="card"><h3>{{ t("modules.title") }}</h3><p class="dim">{{ t("modules.hint") }}</p><div v-for="m in modules" :key="m.from" class="da"><code>{{ m.file.value }}</code><span class="sp" /><button type="button" @click="desk.edit((s) => strike(s, m))">{{ t("fragment.remove") }}</button></div></section>
-    <section class="card"><h3>{{ t("song.plugins") }}</h3><p class="dim">{{ t("song.pluginsHint") }}</p><div v-for="p in plugins" :key="p.from" class="da"><b>{{ p.plugin!.text }}</b><code>{{ p.file.value }}</code><span class="sp" /><button type="button" @click="desk.edit((s) => strike(s, p))">{{ t("fragment.remove") }}</button></div>
+    <section class="card"><h3>{{ t("song.plugins") }}</h3><p class="dim">{{ t("song.pluginsHint") }}</p><div v-for="p in plugins" :key="p.from" class="da"><b>{{ p.plugin!.text }}</b><span v-if="known(pluginIn(p))">{{ known(pluginIn(p)) }}</span><code v-else>{{ p.file.value }}</code><span class="sp" /><button type="button" @click="desk.edit((s) => strike(s, p))">{{ t("fragment.remove") }}</button></div>
+      <div v-if="installed.some((p) => !plugins.some((i) => pluginIn(i) === p.plugin))" class="da"><button v-for="p in installed.filter((p) => !plugins.some((i) => pluginIn(i) === p.plugin))" :key="p.id" type="button" @click="addInstalled(p)">＋ {{ p.name }}</button></div>
       <form class="da" @submit.prevent="addPlugin"><input v-model="plugin" :placeholder="t('song.pluginName')" :aria-label="t('song.pluginName')" /><input v-model="place" placeholder="./plugins/x.wasm" :aria-label="t('song.pluginPlace')" /><button :disabled="!plugin.trim() || !place.trim()">{{ t("ask.add") }}</button></form></section>
   </div>
 </template>

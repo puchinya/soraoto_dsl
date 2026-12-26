@@ -6,6 +6,12 @@ export const STATUS = { invalidArgument: -1, badState: -2, unsupported: -3, asse
 export interface Asset { size: number; read(offset: number, into: Uint8Array): number }
 /** An asset whose bytes are there already. */
 export const bytesAsset = (bytes: Uint8Array): Asset => ({ size: bytes.length, read(offset, into) { const part = bytes.subarray(offset, offset + into.length); into.set(part); return part.length; } });
+/** Reads only the parts that somebody asks for. It works on a thread of a browser that may wait. */
+export function blobAsset(blob: Blob): Asset {
+  const reader = new (globalThis as any).FileReaderSync() as { readAsArrayBuffer(b: Blob): ArrayBuffer };
+  return { size: blob.size, read(offset, into) { const part = new Uint8Array(reader.readAsArrayBuffer(blob.slice(offset, offset + into.length))); into.set(part); return part.length; } };
+}
+export const assetOf = (body: Uint8Array | Blob) => (body instanceof Blob ? blobAsset(body) : bytesAsset(body));
 
 export interface Services {
   /** The file behind `asset://…` or `plugin://…`. */

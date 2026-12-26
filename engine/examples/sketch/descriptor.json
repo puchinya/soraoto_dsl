@@ -182,6 +182,15 @@
     "max": null,
     "values": null,
     "required": false
+   },
+   {
+    "path": "model",
+    "type": "file",
+    "description": "A file of the place models that replaces the wave.",
+    "min": null,
+    "max": null,
+    "values": null,
+    "required": false
    }
   ],
   "user": [
@@ -229,6 +238,19 @@
     }
    ],
    "result": "int",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "play_model",
+   "name": "Play a model",
+   "description": "Plays the last bytes of the first file of the user as the wave. The song names the file.",
+   "parameters": [
+    {
+     "name": "models",
+     "type": "files"
+    }
+   ],
+   "result": "none",
    "timeout_ms": 1000
   },
   {
@@ -281,12 +303,12 @@
   {
    "id": "models",
    "name": "Models",
-   "description": "Any file. Its first bytes become the wave.",
+   "description": "Any file. Its last 32 bytes can play as the wave.",
    "extensions": [
     "bin"
    ],
    "max_count": 4,
-   "max_bytes": 1048576,
+   "max_bytes": 1073741824,
    "required": false,
    "terms_url": null
   }
