@@ -1,5 +1,5 @@
 // Turns a compiled song into the plan of the engine and the plugins it needs. engine/README.md describes the plan.
-import type { Automation, Channel as PlanChannel, Curve, Key, Note, Plan, PlanPlugin, Value } from "../host/types.ts";
+import type { Automation, Channel as PlanChannel, Curve, Key, Note, Plan, PlanPlugin, Value, Words } from "../host/types.ts";
 import { between } from "./automation.ts";
 import type { CatalogEntry } from "./catalog.ts";
 import { CODES, type Diagnostic, hint } from "./diagnostics.ts";
@@ -7,7 +7,7 @@ import type { Ease, Source } from "./events.ts";
 import { random } from "./ids.ts";
 import { MASTER } from "./mix.ts";
 import type { Ratio } from "./ratio.ts";
-import type { Channel, Control, Device, Level, Performance, Segment, Song, Track } from "./song.ts";
+import type { Channel, Control, Device, Level, Lyric, Performance, Segment, Song, Track } from "./song.ts";
 import { type SlotFiles, stateBytes } from "./state.ts";
 
 /** Something the engine cannot play as written. An error is left out of the plan, and the rest plays. */
@@ -248,6 +248,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     const keys = changes.map(({ beat, down }, i): Key => [down ? beat + Math.min((0.05 * bpmAt(beat)) / 60, (changes[i + 1].beat - beat) / 2) : beat, Number(down), STEP]);
     return keys[0][0] > 0 ? [[0, 0, STEP], ...keys] : keys;
   };
+  let syllables = 0;
   const tuned = 12 * Math.log2(song.tuning / 440);
   /** The notes of a track on its instrument, or those of one lane. */
   const part = (track: Track, id: string, instrument: number, device: Device, events: Performance[]) => {
@@ -263,7 +264,12 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     if (silentControl) say(silentControl.sources[0], `${device.name} does not hear ${silentControl.target}`, "warning");
     /** Without a pedal, notes last until it would come up. */
     const held = (end: number) => { const i = sustain.findLastIndex((c) => c.beat <= end); return i >= 0 && sustain[i].down ? sustain[i + 1].beat : end; };
-    const notes: Note[] = [];
+    const notes: Note[] = [], groups = new Map<string, number>();
+    const wordsOf = ({ unit, index, count, wordAfter, phraseStart, phraseEnd, surface, reading, language }: Lyric): Words => {
+      const key = unit.text, last = index === count - 1;
+      if (!groups.has(key)) groups.set(key, ++syllables);
+      return [groups.get(key)!, index, count, (wordAfter && last ? 1 : 0) | (phraseStart && !index ? 2 : 0) | (phraseEnd && last ? 4 : 0), surface, reading, language];
+    };
     for (const e of events) {
       const beat = beatOf(e.start), drum = e.type === "Drum", pitch = drum ? drumKey(e) : e.pitch! + tuned;
       if (pitch === undefined) { say(e.sources[0], `There is no key for the drum sound ${e.drum}${hint(e.drum!, Object.keys(DRUMS))}`); continue; }
@@ -273,7 +279,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
         const next = e.curve![i + 1], span = next ? (next.at - k.at) * own : 0, parts = next && k.ease !== "step" && next.value !== k.value ? Math.min(1024, Math.ceil(span * 64)) : 1;
         for (let n = 0; n < parts; n++) expressions.push([(k.at * own) + (span * n) / parts, PITCH, parts === 1 ? k.value : between(k.value, next.value, n / parts, k.ease)]);
       });
-      notes.push([beat, drum ? own : held(beat + own) - beat, pitch, clamp(e.velocity, 0, 1), 0xffff, 0, expressions]);
+      notes.push([beat, drum ? own : held(beat + own) - beat, pitch, clamp(e.velocity, 0, 1), 0xffff, 0, expressions, ...(e.lyric ? [wordsOf(e.lyric)] : [])]);
     }
     tracks.push(track.name);
     plan.tracks.push({ id, instrument, ...(channels.has(id) && { channel: channels.get(id)! }), bend: 0, notes });

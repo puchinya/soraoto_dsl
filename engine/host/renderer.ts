@@ -1,0 +1,134 @@
+// The renderers of plugins (spec §31.4): one thread for each, which makes one phrase after the other, and the sound that was made.
+import type { Files, FromRenderer, ToRenderer } from "./renderer.worker.ts";
+import type { RenderRequest, Rendered } from "./types.ts";
+
+/** Milliseconds that a renderer may take to begin, as when it reads a model. */
+const BEGINS = 120_000;
+/** Milliseconds that a thread without songs stays, as an edit or an export may need it again. */
+const LINGERS = 10_000;
+const MOST_KEPT = 256 << 20;
+
+/** What someone waits for. The one with the smallest `place` comes first. */
+export interface Want { place(): number; done(sound: Rendered): void; failed(reason: string): void; progress?(share: number): void }
+interface Job { key: string; request: RenderRequest; wants: Set<Want> }
+
+/** The sound of phrases by what they were made from. What was not used for the longest time goes first. */
+export class Kept {
+  #all = new Map<string, Rendered>(); #bytes = 0; #most: number;
+  constructor(most = MOST_KEPT) { this.#most = most; }
+  static size = (s: Rendered) => s.audio.reduce((n, c) => n + c.byteLength, 0);
+  get bytes() { return this.#bytes; }
+  get(key: string) { const s = this.#all.get(key); if (s) { this.#all.delete(key); this.#all.set(key, s); } return s; }
+  set(key: string, sound: Rendered) {
+    if (this.#all.has(key)) return;
+    this.#all.set(key, sound);
+    this.#bytes += Kept.size(sound);
+    for (const [k, s] of this.#all) { if (this.#bytes <= this.#most) break; this.#all.delete(k); this.#bytes -= Kept.size(s); }
+  }
+}
+
+export class Renderer {
+  /** Why it does not work any more, until `again`. */
+  stopped: string | null = null;
+  /** Requests that went to the thread. */
+  requests = 0;
+  #name: string; #files: () => Promise<Files>; #timeout: number; #kept: Kept; #url?: string | URL; #ended: () => void;
+  #jobs = new Map<string, Job>(); #worker: any; #ready: Promise<void> | null = null; #running: { id: number; job: Job; over(): void; timer?: ReturnType<typeof setTimeout> } | null = null;
+  #begins?: ReturnType<typeof setTimeout>; #id = 0; #crashes = 0; #users = 0; #linger?: ReturnType<typeof setTimeout>;
+  constructor({ name, files, timeout, kept, url, ended }: { name: string; files(): Promise<Files>; timeout: number; kept: Kept; url?: string | URL; ended(): void }) { [this.#name, this.#files, this.#timeout, this.#kept, this.#url, this.#ended] = [name, files, timeout, kept, url, ended]; }
+
+  /** Each user calls the answer once, when it does not need it any more. */
+  use() {
+    clearTimeout(this.#linger);
+    this.#users++;
+    let used = true;
+    return () => {
+      if (!used) return;
+      used = false;
+      if (--this.#users) return;
+      this.#linger = setTimeout(() => { this.#end(); this.#ended(); }, LINGERS);
+      (this.#linger as any).unref?.();
+    };
+  }
+
+  /** Asks for a phrase. The answer takes it back. */
+  want(key: string, request: RenderRequest, want: Want) {
+    let job = this.#jobs.get(key);
+    if (!job) this.#jobs.set(key, (job = { key, request, wants: new Set() }));
+    job.wants.add(want);
+    if (this.stopped) queueMicrotask(() => { if (this.stopped && job.wants.has(want)) want.failed(this.stopped); });
+    else queueMicrotask(() => void this.#next());
+    return () => {
+      job.wants.delete(want);
+      if (job.wants.size) return;
+      if (this.#jobs.get(key) === job) this.#jobs.delete(key);
+      if (this.#running?.job === job) this.#send({ cancel: this.#running.id });
+    };
+  }
+  /** Works again after it was stopped. */
+  again() { if (!this.stopped) return; this.stopped = null; this.#crashes = 0; void this.#next(); }
+
+  #send(m: ToRenderer) { this.#worker?.postMessage(m); }
+  #end() { clearTimeout(this.#running?.timer); clearTimeout(this.#begins); this.#running = null; this.#worker?.terminate(); this.#worker = undefined; this.#ready = null; }
+
+  async #start() {
+    const files = await this.#files(), Worker: any = globalThis.Worker ?? (await import("node:worker_threads")).Worker;
+    const worker = this.#worker = new Worker(this.#url ?? new URL("./renderer.worker.ts", import.meta.url), { type: "module" });
+    await new Promise<void>((resolve, reject) => {
+      const timer = this.#begins = setTimeout(() => failed("it did not begin"), BEGINS);
+      let begun = false;
+      const failed = (reason: string) => { clearTimeout(timer); if (worker !== this.#worker) return; if (begun) this.#crashed(reason); else reject(new Error(reason)); };
+      const take = (m: FromRenderer) => { if ("ready" in m) { clearTimeout(timer); begun = true; resolve(); } else if ("broken" in m) failed(m.broken); else if (worker === this.#worker) this.#take(m); };
+      if (worker.on) { worker.on("message", take); worker.on("error", (e: Error) => failed(e.message)); }
+      else { worker.onmessage = (e: MessageEvent) => take(e.data); worker.onerror = (e: ErrorEvent) => { e.preventDefault?.(); failed(e.message || "its thread did not start"); }; }
+      worker.postMessage({ files } satisfies ToRenderer);
+    });
+  }
+  async #next() {
+    if (this.#running || this.stopped || !this.#jobs.size) { if (!this.#jobs.size) this.#worker?.unref?.(); return; }
+    if (!this.#ready) this.#ready = this.#start();
+    this.#worker?.ref?.();
+    const ready = this.#ready;
+    try { await ready; } catch (e) { if (this.#ready === ready) this.#crashed(String((e as Error).message)); return; }
+    if (this.#ready !== ready || this.#running || this.stopped || !this.#jobs.size) return;
+    const near = (j: Job) => Math.min(...[...j.wants].map((w) => w.place())), job = [...this.#jobs.values()].reduce((a, b) => (near(b) < near(a) ? b : a));
+    this.#running = { id: ++this.#id, job, over: () => this.#crashed(`it gave no answer for ${this.#timeout / 1000} s`) };
+    this.requests++;
+    this.#wait();
+    this.#send({ id: this.#id, request: job.request });
+  }
+  #wait() { const r = this.#running!; clearTimeout(r.timer); r.timer = setTimeout(r.over, this.#timeout); }
+
+  #take(m: Exclude<FromRenderer, { ready: true } | { broken: string }>) {
+    const running = this.#running;
+    if (!running || m.id !== running.id) return;
+    const { job } = running;
+    if ("share" in m) { this.#wait(); job.wants.forEach((w) => w.progress?.(Math.min(1, Math.max(0, m.share)))); return; }
+    clearTimeout(running.timer);
+    this.#running = null;
+    if ("done" in m) this.#kept.set(job.key, m.done);
+    // Nobody hears of a phrase that was taken back, but one that was asked for again after that is made again.
+    if (this.#jobs.get(job.key) === job) { this.#jobs.delete(job.key); for (const w of [...job.wants]) if ("done" in m) w.done(m.done); else w.failed(m.failed); }
+    void this.#next();
+  }
+  /** Tries once more with a new thread, and then stops. */
+  #crashed(reason: string) {
+    this.#end();
+    if (this.#crashes++ === 0) { void this.#next(); return; }
+    this.stopped = `${this.#name}: ${reason}`;
+    for (const job of [...this.#jobs.values()]) for (const w of [...job.wants]) w.failed(this.stopped);
+  }
+}
+
+/** The renderers of all songs. Songs that need the same one share it. */
+export class Renderers {
+  kept: Kept; #all = new Map<string, Renderer>(); #url?: string | URL;
+  constructor(url?: string | URL, most?: number) { this.kept = new Kept(most); this.#url = url; }
+  get(id: string, make: { name: string; files(): Promise<Files>; timeout: number }) {
+    let r = this.#all.get(id);
+    if (!r) this.#all.set(id, (r = new Renderer({ ...make, kept: this.kept, url: this.#url, ended: () => { this.#all.delete(id); } })));
+    return r;
+  }
+  /** Requests of all renderers that are there, for tests. */
+  get requests() { return [...this.#all.values()].reduce((n, r) => n + r.requests, 0); }
+}

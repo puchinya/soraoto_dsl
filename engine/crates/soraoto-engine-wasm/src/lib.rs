@@ -22,6 +22,7 @@ use soraoto_engine_core::{
     engine::{Call, Engine, Frame, Next, Platform, PluginInfo, Song, FRAMES},
     graph::Error,
     plan::Plan,
+    rendered::{Part, Parts},
 };
 use soraoto_plugin_abi::abi::*;
 use soraoto_plugin_sdk::StereoBus;
@@ -62,7 +63,7 @@ pub struct Slot {
 const MAX_BUSES: usize = 4;
 const AUDIO: u32 = (FRAMES * 4) as u32;
 
-/// The arguments of one process call. In an isolated plugin's memory, the events, the points and the audio follow it.
+/// The arguments of one process call. In an isolated plugin's memory, the events, the points, the audio and the text follow it.
 #[repr(C, align(64))]
 struct Arguments {
     block: SoraotoProcessBlockV1,
@@ -80,15 +81,17 @@ struct Far {
     audio: u32,
     events: u32,
     points: u32,
+    text: u32,
     size: u32,
 }
 
 impl Far {
-    fn new((events, points): (usize, usize)) -> Self {
+    fn new([events, points, text]: [usize; 3]) -> Self {
         let audio = ARGUMENTS;
         let list = audio + (MAX_BUSES as u32 + 1) * 2 * AUDIO;
         let after = list + (events * size_of::<SoraotoRealtimeEventV1>()).next_multiple_of(128) as u32;
-        Self { audio, events: list, points: after, size: after + (points * size_of::<SoraotoParameterPointV1>()).next_multiple_of(128) as u32 }
+        let last = after + (points * size_of::<SoraotoParameterPointV1>()).next_multiple_of(128) as u32;
+        Self { audio, events: list, points: after, text: last, size: last + text.next_multiple_of(128) as u32 }
     }
 }
 
@@ -178,6 +181,8 @@ impl Platform for Thread {
         b.input_events_count = call.events.len() as u32;
         b.input_params_ptr = list(call.params.is_empty(), call.params.as_ptr() as u32, far.points);
         b.input_params_count = call.params.len() as u32;
+        b.input_blob_ptr = list(call.text.is_empty(), call.text.as_ptr() as u32, far.text);
+        b.input_blob_size = call.text.len() as u32;
         b.context_ptr = base + core::mem::offset_of!(Arguments, context) as u32;
         b.process_status_flags = 0;
 
@@ -192,6 +197,7 @@ impl Platform for Thread {
             push(store, slot.far, (&raw const *a).cast(), size_of::<Arguments>());
             push(store, slot.far + far.events, call.events.as_ptr().cast(), core::mem::size_of_val(call.events));
             push(store, slot.far + far.points, call.params.as_ptr().cast(), core::mem::size_of_val(call.params));
+            push(store, slot.far + far.text, call.text.as_ptr(), call.text.len());
             let bytes = call.frames as usize * 4;
             for (i, (_, frame)) in call.inputs.iter().enumerate() {
                 for (c, samples) in (**frame).channels.iter().enumerate() {
@@ -328,13 +334,41 @@ pub unsafe extern "C" fn engine_song_free(song: *mut Song) {
     drop(Box::from_raw(song));
 }
 
-/// `kind`: 0 events, 1 parameter points, 2 bytes the plugin needs behind `Slot::far` when isolated.
+/// Sample of a beat in a song that does not play yet, without rounding.
+#[no_mangle]
+pub unsafe extern "C" fn engine_song_sample(song: *const Song, beat: f64) -> f64 {
+    (*song).sample(beat)
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_song_beat(song: *const Song, sample: f64) -> f64 {
+    (*song).beat(sample as i64)
+}
+
+/// A list of sound that the host has made before, from `count` parts of 24 bytes: the project sample as `i64`, the
+/// length, and the addresses of the left and the right samples.
+#[no_mangle]
+pub unsafe extern "C" fn engine_parts(parts: *const Part, count: u32) -> *mut Parts {
+    let parts = if count == 0 { Vec::new() } else { core::slice::from_raw_parts(parts, count as usize).to_vec() };
+    Box::into_raw(Box::new(Parts::new(parts)))
+}
+#[no_mangle]
+pub unsafe extern "C" fn engine_parts_free(list: *mut Parts) {
+    drop(Box::from_raw(list));
+}
+/// Gives a list to a plugin of a song that does not play yet.
+#[no_mangle]
+pub unsafe extern "C" fn engine_song_rendered(song: *mut Song, plugin: u32, list: *const Parts) {
+    (*song).set_rendered(plugin as usize, list);
+}
+
+/// `kind`: 0 events, 1 parameter points, 2 bytes the plugin needs behind `Slot::far` when isolated, 3 bytes of text.
 #[no_mangle]
 pub unsafe extern "C" fn engine_capacity(song: *const Song, plugin: u32, kind: u32) -> u32 {
     let c = (*song).capacity(plugin as usize);
     match kind {
-        0 => c.0 as u32,
-        1 => c.1 as u32,
+        0 => c[0] as u32,
+        1 => c[1] as u32,
+        3 => c[2] as u32,
         _ => Far::new(c).size,
     }
 }
@@ -427,6 +461,16 @@ pub unsafe extern "C" fn engine_sample(h: *const Host, beat: f64) -> f64 {
 pub unsafe extern "C" fn engine_beat(h: *const Host, sample: f64) -> f64 {
     (*h).engine.beat(sample as i64)
 }
+/// Lets a plugin hear another list, as `Engine::set_rendered` describes.
+#[no_mangle]
+pub unsafe extern "C" fn engine_rendered(h: *const Host, plugin: u32, list: *const Parts) {
+    (*h).engine.set_rendered(plugin as usize, list);
+}
+/// The only list that a plugin still hears, or 0.
+#[no_mangle]
+pub unsafe extern "C" fn engine_heard(h: *const Host, plugin: u32) -> *const Parts {
+    (*h).engine.heard(plugin as usize)
+}
 /// A negative `cycle_end` means no loop.
 #[no_mangle]
 pub unsafe extern "C" fn engine_start(h: *const Host, at: f64, cycle_start: f64, cycle_end: f64, blocks: u32) -> i32 {
@@ -510,4 +554,5 @@ pub unsafe extern "C" fn engine_store8(p: *mut v128, a: v128, b: v128, c: v128, 
     }
 }
 
+const _: () = assert!(size_of::<Part>() == 24);
 const _: () = assert!(size_of::<Frame>() % 64 == 0 && core::mem::offset_of!(Frame, channels) == 0);

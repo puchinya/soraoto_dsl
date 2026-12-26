@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks that a WASM module follows soraotoDSL Plugin ABI 1.0.
+"""Checks that a WASM module, alone or in a .soraotoplug, follows soraotoDSL Plugin ABI 1.0.
 
 This single file is all that is needed: copy it into any plugin repository.
 
@@ -541,7 +541,7 @@ def check_descriptor(d):
     for b in d["audio_buses"]:
         where = f"audio bus {b['id']}"
         need(b.get("direction") in ("input", "output"), f"{where}: direction")
-        need(b.get("role") in ("main", "aux", "sidechain", "analysis", "control", "custom"), f"{where}: role")
+        need(b.get("role") in ("main", "aux", "sidechain", "analysis", "control", "custom", "rendered"), f"{where}: role")
         need(b.get("sample_semantics") in ("audio", "control_voltage"), f"{where}: sample_semantics")
         need(isinstance(b.get("default_active"), bool) and isinstance(b.get("required"), bool), f"{where}: default_active / required")
         layouts = b.get("supported_layouts")
@@ -720,6 +720,7 @@ def check_services(d: dict):
     if lists["state_targets"] and not (isinstance(schema, dict) and all(isinstance(schema.get(t), list) for t in ("song", "user"))):
         yield "state_targets needs a state_schema with song and user"
     parameters = {p["id"] for p in d["parameters"]}
+    yield from check_renderer(d)
     for c in lists["commands"]:
         where = f"command {c['id']}"
         if c["id"] in ACTIONS:
@@ -733,6 +734,26 @@ def check_services(d: dict):
     for c in lists["canvases"]:
         if not set(c.get("parameters") or []) <= parameters:
             yield f"canvas {c['id']}: unknown parameter"
+
+
+def check_renderer(d: dict):
+    """The program that makes sound ahead of time, and the bus where the plugin gets it."""
+    buses, r = [b for b in d["audio_buses"] if b["role"] == "rendered"], d.get("renderer")
+    if r is None:
+        if buses:
+            yield "a rendered bus needs a renderer"
+        return
+    if not isinstance(r, dict):
+        yield "renderer must be a map"
+        return
+    if len(buses) != 1 or buses[0]["direction"] != "input" or buses[0]["id"] != r.get("bus_id"):
+        yield "renderer: bus_id must be the one input bus with the role rendered"
+    known = {p["id"] for p in d["parameters"] if p["type"] != "string"}
+    if not isinstance(r.get("parameters"), list) or not all(uint(p) and p in known for p in r["parameters"]):
+        yield "renderer: unknown parameter"
+    for key, most in (("control_hz", 1000), ("timeout_ms", 600_000)):
+        if not (uint(r.get(key)) and 1 <= r[key] <= most):
+            yield f"renderer: {key} must be from 1 to {most}"
 
 
 MOST_BYTES, MOST_FILES, MOST_RATIO = 64 << 20, 4096, 200
@@ -1105,7 +1126,7 @@ def automatable(d):
 
 def performance(d: dict, seed: int, blocks=24):
     """A repeatable list of blocks: varying lengths, notes and automation."""
-    bus = next((b for b in d["event_buses"] if b["direction"] == "input" and dialect(b) == "soraoto-note-v1"), None)
+    bus = next((b for b in d["event_buses"] if b["direction"] == "input" and dialect(b) in ("soraoto-note-v1", "soraoto-vocal-v1")), None)
     moving = automatable(d)[:12]
     for n in range(blocks):
         frames = (128, 1, 256, 77, 128)[n % 5]
@@ -1412,13 +1433,62 @@ def dynamic_checks(wasmtime, data: bytes, parsed, report: Report, seconds: float
         report.rule(name, problems)
 
 
+# ---------------------------------------------------------------- packages
+
+MOST_CODE = 256 << 20
+
+
+def open_package(data: bytes) -> tuple[bytes, set[str]]:
+    """The module and the paths of a .soraotoplug. Raises Malformed."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+        files = z.infolist()
+        if len(files) > MOST_FILES:
+            raise Malformed(f"more than {MOST_FILES} files")
+        paths = {f.filename for f in files}
+        if len(paths) != len(files):
+            raise Malformed("the same path twice")
+        for f in files:
+            path = f.orig_filename
+            if "\\" in path or "\0" in path or any(p in ("", ".", "..") for p in path.rstrip("/").split("/")):
+                raise Malformed(f"{path!r} is not a path inside the package")
+            if path != "plugin.wasm" and path.split("/")[0] not in ("resources", "renderer"):
+                raise Malformed(f"{path}: only plugin.wasm, resources and renderer are allowed")
+        if "plugin.wasm" not in paths:
+            raise Malformed("there is no plugin.wasm")
+        if z.getinfo("plugin.wasm").file_size > MOST_CODE:
+            raise Malformed("plugin.wasm is too large")
+        if broken := z.testzip():
+            raise Malformed(f"{broken} is broken")
+        return z.read("plugin.wasm"), {p for p in paths if not p.endswith("/")}
+    except (zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError, EOFError, ValueError) as e:
+        raise Malformed(f"not a package: {e}") from e
+
+
+def check_package(paths: set[str], d: dict):
+    """The descriptor and the files must agree about the renderer. A bare module has no files."""
+    main = "renderer/main.js" in paths
+    if d.get("renderer") and not main:
+        yield "the plugin needs a package with renderer/main.js"
+    if not d.get("renderer") and any(p.startswith("renderer/") for p in paths):
+        yield "the package has a renderer that the descriptor does not name"
+
+
 # ---------------------------------------------------------------- command line
 
 
 def check(data: bytes, static_only=False, seconds=120.0) -> tuple[Report, str]:
     """Returns the report and "pass", "fail" or "incomplete"."""
-    report = Report()
+    report, paths = Report(), set()
+    if data[:4] == b"PK\3\4":
+        try:
+            data, paths = open_package(data)
+        except Malformed as e:
+            report.rule("package", [e])
+            return report, "fail"
     parsed = static_checks(data, report)
+    if parsed:
+        report.rule("package", check_package(paths, parsed[2]))
     if not static_only and parsed:
         try:
             import wasmtime
@@ -1430,7 +1500,7 @@ def check(data: bytes, static_only=False, seconds=120.0) -> tuple[Report, str]:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("modules", nargs="+", metavar="plugin.wasm")
+    parser.add_argument("modules", nargs="+", metavar="plugin.wasm or plugin.soraotoplug")
     parser.add_argument("--static-only", action="store_true", help="skip the checks that run the plugin")
     parser.add_argument("--json", metavar="FILE", help="write the results as JSON")
     parser.add_argument("--timeout", type=float, default=120.0, metavar="SECONDS", help="limit for each group of dynamic checks")

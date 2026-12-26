@@ -35,6 +35,24 @@ pub enum Event {
     Controller { id: u32, channel: u16, value: f64 },
 }
 
+/// The words of the note `note`, right after it began (§29.6). A plugin gets them when its event bus has the dialect
+/// `soraoto-vocal-v1`.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Lyric<'a> {
+    pub note: u64,
+    /// The same for all notes of one syllable.
+    pub group: u64,
+    pub surface: &'a str,
+    pub reading: &'a str,
+    pub language: &'a str,
+    /// Place of the note in the group, and their count.
+    pub index: u16,
+    pub count: u16,
+    pub word_after: bool,
+    pub phrase_start: bool,
+    pub phrase_end: bool,
+}
+
 /// Where a state is kept (§70.5).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -58,6 +76,7 @@ pub trait Plugin: Sized {
     /// `index` is the position in the descriptor's parameter list.
     fn set_param(&mut self, index: usize, change: Change);
     fn event(&mut self, _event: Event) {}
+    fn lyric(&mut self, _lyric: &Lyric) {}
     /// Renders one segment. No parameter point or event falls inside it.
     fn process(&mut self, audio: &mut Audio);
     /// Clears voices, delay lines and envelopes but keeps parameter values.

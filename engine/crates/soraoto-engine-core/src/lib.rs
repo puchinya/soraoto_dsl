@@ -8,4 +8,5 @@ pub mod engine;
 pub mod graph;
 mod notes;
 pub mod plan;
+pub mod rendered;
 pub mod time;

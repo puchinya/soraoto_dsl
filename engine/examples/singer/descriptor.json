@@ -1,0 +1,255 @@
+{
+ "abi_major": 1,
+ "abi_minor": 0,
+ "id": "soraoto.example.singer",
+ "vendor": "soraotoDSL",
+ "name": "Example Singer",
+ "kinds": [
+  "instrument"
+ ],
+ "max_instances": null,
+ "compatible_plugin_ids": [],
+ "required_wasm_features": [
+  "simd128",
+  "shared-memory"
+ ],
+ "required_host_features": [],
+ "optional_host_features": [],
+ "process_context_requirements": [],
+ "supports_f64": false,
+ "supports_in_place": false,
+ "deterministic_dsp": true,
+ "distributable": true,
+ "process_modes": [
+  "realtime",
+  "offline"
+ ],
+ "io_modes": [
+  "simple",
+  "advanced",
+  "offline"
+ ],
+ "units": [
+  {
+   "id": 0,
+   "parent_id": null,
+   "name": "Root",
+   "program_list_id": null
+  }
+ ],
+ "audio_buses": [
+  {
+   "id": 2,
+   "name": "Main Out",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Voice",
+   "unit_id": 0,
+   "direction": "input",
+   "role": "rendered",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  }
+ ],
+ "event_buses": [
+  {
+   "id": 1,
+   "name": "Notes",
+   "direction": "input",
+   "unit_id": 0,
+   "channel_count": 1,
+   "channel_unit_overrides": [],
+   "dialects": [
+    "soraoto-vocal-v1"
+   ]
+  }
+ ],
+ "routing_hints": [],
+ "parameters": [
+  {
+   "id": 1,
+   "path": "level",
+   "name": "Level",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "norm",
+   "default": 1.0,
+   "min": 0.0,
+   "max": 1.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null,
+   "description": "How loud the voice is. It works at once."
+  },
+  {
+   "id": 2,
+   "path": "tension",
+   "name": "Tension",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "norm",
+   "default": 0.5,
+   "min": 0.0,
+   "max": 1.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null,
+   "description": "How bright the voice is. The renderer uses it, so a change makes the phrase again."
+  },
+  {
+   "id": 3,
+   "path": "marks",
+   "name": "Marks",
+   "unit_id": 0,
+   "type": "bool",
+   "unit": "none",
+   "default": false,
+   "min": null,
+   "max": null,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null,
+   "description": "A click for each word, whose size is the number of its letters. For the tests of a Host."
+  }
+ ],
+ "controllers": [],
+ "note_expressions": [],
+ "articulations": [],
+ "key_switches": [],
+ "physical_ui_mappings": [],
+ "orchestral_articulations": [],
+ "controller_mappings": [],
+ "remote_representations": [],
+ "data_exchange_queues": [],
+ "parameter_aliases": [],
+ "prefetch_support": "never",
+ "max_event_output_per_block": 0,
+ "max_host_requests_per_block": 0,
+ "max_asset_requests_per_block": 0,
+ "max_data_exchange_packets_per_block": 0,
+ "renderer": {
+  "bus_id": 3,
+  "parameters": [
+   2
+  ],
+  "control_hz": 50,
+  "timeout_ms": 2000
+ },
+ "state_targets": [
+  "song"
+ ],
+ "state_schema": {
+  "song": [
+   {
+    "path": "voice",
+    "type": "file",
+    "description": "A file of the place voices. Its first byte tunes the voice.",
+    "min": null,
+    "max": null,
+    "values": null,
+    "required": false
+   }
+  ],
+  "user": []
+ },
+ "file_slots": [
+  {
+   "id": "voices",
+   "name": "Voices",
+   "description": "Any file. Its first byte raises the voice by as many cents.",
+   "extensions": [
+    "voice"
+   ],
+   "max_count": 4,
+   "max_bytes": 1048576,
+   "required": false,
+   "terms_url": null
+  }
+ ],
+ "commands": [
+  {
+   "id": "choose",
+   "name": "Choose a voice",
+   "description": "Sings with the first file of the place voices.",
+   "parameters": [
+    {
+     "name": "voices",
+     "type": "files"
+    }
+   ],
+   "result": "none",
+   "timeout_ms": 1000
+  }
+ ]
+}

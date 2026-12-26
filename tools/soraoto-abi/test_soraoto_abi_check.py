@@ -245,6 +245,40 @@ class Static(unittest.TestCase):
                 self.expect("descriptor", text, self.described(lambda d: d.update(fields)))
         self.assertEqual(failures(self.described(lambda d: d.update(commands=[command], state_targets=[])), static_only=True), {})
 
+    def test_renderer(self):
+        def descriptor(change=lambda d: None):
+            data = (MODULES / "singer.wasm").read_bytes()
+            s, d = Sections(data), abi.cbor_decode(next(b for n, b in abi.Module(data).customs if n == "soraoto.plugin.v1"))
+            change(d)
+            s.custom("soraoto.plugin.v1")[1] = named("soraoto.plugin.v1", abi.cbor_encode(d))
+            return s.bytes()
+
+        def packed(module, *paths):
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as z:
+                for path, body in (("plugin.wasm", module), *((p, b"x") for p in paths)):
+                    z.writestr(path, body)
+            return out.getvalue()
+
+        self.assertEqual(abi.check(packed(descriptor(), "renderer/main.js", "resources/a"), static_only=True)[1], "pass")
+        tone = (MODULES / "tone.wasm").read_bytes()
+        for rule, text, data in (
+            ("package", "needs a package", descriptor()),
+            ("package", "needs a package", packed(descriptor(), "renderer/other.js")),
+            ("package", "does not name", packed(tone, "renderer/main.js")),
+            ("package", "only plugin.wasm", packed(tone, "ui/main.soraotoui")),
+            ("package", "not a path", packed(tone, "resources/../a")),
+            ("package", "not a package", packed(tone)[:-30]),
+            ("descriptor", "needs a renderer", descriptor(lambda d: d.pop("renderer"))),
+            ("descriptor", "bus_id", descriptor(lambda d: d["renderer"].update(bus_id=2))),
+            ("descriptor", "unknown parameter", descriptor(lambda d: d["renderer"].update(parameters=[99]))),
+            ("descriptor", "control_hz", descriptor(lambda d: d["renderer"].update(control_hz=0))),
+            ("descriptor", "timeout_ms", descriptor(lambda d: d["renderer"].update(timeout_ms=600_001))),
+        ):
+            with self.subTest(text):
+                report, _ = abi.check(data, static_only=True)
+                self.assertIn(text, str(next((f["problems"] for f in report.failures if f["rule"] == rule), report.failures)))
+
     def test_archive(self):
         def packed(files, **options):
             out = io.BytesIO()
@@ -332,6 +366,10 @@ class Dynamic(unittest.TestCase):
             plugin = abi.Plugin(abi.Sandbox(wasmtime, data, m, link), d)
             plugin.run_to_processing()
             self.assertTrue(any(any(b) for out in abi.render([plugin], [1], d)[0] for b in out.values()), f"{name} is silent")
+
+    def test_a_package_with_a_renderer_conforms(self):
+        # The modules that this file needs are all built by engine/build.ts.
+        self.assertEqual(failures((MODULES / "singer.soraotoplug").read_bytes()), {})
 
     def test_services_are_run(self):
         data = (MODULES / "sketch.wasm").read_bytes()

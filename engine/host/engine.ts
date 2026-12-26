@@ -1,7 +1,9 @@
 // Browser and Node host of the engine: loads modules, creates the plugins, starts the threads.
 // Has no dependency on web-player. engine/README.md describes the plan.
 import { Encoded, Float, decode, encode } from "./cbor.ts";
-import { FRAMES, type Range, bus, configuration, descriptorOf, normalize, numeric, parameter, stereo } from "./descriptor.ts";
+import { FRAMES, type Range, bus, configuration, descriptorOf, normalize, numeric, parameter, stereo, vocal } from "./descriptor.ts";
+import { type Prepared, Rendered } from "./rendered.ts";
+import { Renderers } from "./renderer.ts";
 import { NAMES, bytesAsset } from "./services.ts";
 export { FRAMES, descriptorOf };
 import { dylink, instantiate } from "./thread.ts";
@@ -143,7 +145,7 @@ function describe(plan: Plan, descriptors: Descriptor[], lanes: (Lanes | null)[]
       const { id, min, max, scale, p: { type } } = parameter(d, path);
       return { step: type !== "float" || undefined, from: lanes[i]?.from[path], id, min, max, log: scale.kind === "log" || undefined, power: scale.kind === "power" ? scale.exponent : undefined, curves: a.curves, lfo: a.lfo };
     });
-    return { events: d.event_buses.find((b) => b.direction === "input")?.id ?? 0, input: input?.id, output: output.id, merge: !!p.merge, params };
+    return { events: d.event_buses.find((b) => b.direction === "input")?.id ?? 0, input: input?.id, rendered: d.renderer?.bus_id, output: output.id, merge: !!p.merge, vocal: vocal(d) || undefined, params };
   });
   return { ...plan, plugins };
 }
@@ -151,7 +153,7 @@ function describe(plan: Plan, descriptors: Descriptor[], lanes: (Lanes | null)[]
 /** Audio buses the song uses: the main ones and connected sidechains. */
 function activeBuses(plan: Plan, d: Descriptor, index: number) {
   const keyed = new Set(plan.edges.filter((e) => e.sidechain?.[0] === index).map((e) => e.sidechain![1]));
-  const buses = d.audio_buses.filter((b) => b.role === "main" || b.required || keyed.has(b.id));
+  const buses = d.audio_buses.filter((b) => b.role === "main" || b.role === "rendered" || b.required || keyed.has(b.id));
   return buses.map((b) => {
     const layout = stereo(b);
     if (!layout) throw new TypeError(`${d.name}: bus ${b.name} has no stereo layout`);
@@ -193,16 +195,16 @@ function continued(old: Item, part: Part, automation: Record<string, Automation>
 interface Part {
   id: string; module: WebAssembly.Module | string; linked?: Builtin | null; descriptor: Descriptor; preset?: string | number; params: Record<string, Value>;
   isolated: boolean; merge: boolean; buses: string;
-  state?: Uint8Array; files: SongFile[]; resources?: Source["resources"];
+  state?: Uint8Array; files: SongFile[]; resources?: Source["resources"]; renderer?: Source["renderer"];
   /** Tells two states with their files apart. */
   kept: string;
 }
 interface Item extends Part { /** When an instance that was replaced has ended for sure. */ until?: number; lanes: Set<string>; unit: Unit | null; blocks: [at: number, size: number, align: number][]; slot: number[] }
 /** What `#make` made for a plan: addresses in the memory of the engine, and instances. */
-interface Made { song: number; slots: number; reuse: number; items: Item[]; ringing: Item[]; fresh: Item[]; units: Unit[]; bytes: number }
+interface Made { song: number; slots: number; reuse: number; items: Item[]; ringing: Item[]; fresh: Item[]; units: Unit[]; bytes: number; sung: Prepared }
 interface Engine {
   modules: Setup["modules"]; builtins: Map<string, Builtin>; pools: { song: Pool; plugin: Pool };
-  sampleRate: number; workers: number; workerUrl?: string | URL; sinkUrl?: string | URL;
+  renderers: Renderers; sampleRate: number; workers: number; workerUrl?: string | URL; sinkUrl?: string | URL;
 }
 
 /** Memory of one isolated plugin. Nothing is returned, as in the engine's memory. */
@@ -230,6 +232,7 @@ class Song {
   #engine!: Engine; #threads: Thread[] = []; #x!: EngineExports; #h = 0; #control!: ReturnType<typeof instantiate>; #setup!: Setup; #memory!: WebAssembly.Memory; #mode!: Mode; #traps: string[] = [];
   /** The plugins in the order of the plan, and the units their code lives in. */
   #items: Item[] = []; /** Instances that were replaced and still sound. */ #ringing: Item[] = []; #files = new Map<string, Uint8Array>(); #units = new Map<WebAssembly.Module, Unit>(); #key = 0; #holes: number[] = [];
+  #rendered!: Rendered; /** Ends the waiting for rendered sound. */ #waits: AbortController | null = null;
   #scratch = 0; #scratchSize = 0; #tracks = 0;
   #audioStack = 0; #context?: BaseAudioContext; #node?: AudioWorkletNode; #last: Promise<unknown> = Promise.resolve();
   #lead = RING; #underruns = 0; #metered = 0; #playing: { loop: Loop } | null = null; #failed = false;
@@ -247,9 +250,11 @@ class Song {
     this.#setup = { modules, memory, stackSize: STACK, stack, units: [] };
     this.#control = instantiate(this.#setup, workers, { asset: (uri) => { const bytes = this.#files.get(uri); return bytes && bytesAsset(bytes); } });
     this.#x = this.#control.engine;
+    this.#rendered = new Rendered({ x: this.#x, memory, rate: engine.sampleRate, renderers: engine.renderers, position: () => this.#position(), playing: () => !!this.#playing });
     const made = await this.#made(plan, parts, []);
-    this.#h = this.#checked(this.#x.engine_new(made.song, made.slots, workers));
+    this.#h = this.#rendered.engine = this.#checked(this.#x.engine_new(made.song, made.slots, workers));
     this.#adopt(plan, made);
+    this.#rendered.adopt(made.sung);
     await this.#spawn();
   }
 
@@ -275,15 +280,16 @@ class Song {
   /** Module and descriptor of each source. */
   async #resolve(plan: Plan, sources: Source[]): Promise<Part[]> {
     const { builtins } = this.#engine;
-    return Promise.all(sources.map(async ({ id, module: source, memory, preset, params = {}, state, files = [], resources }, i) => {
+    return Promise.all(sources.map(async ({ id, module: source, memory, preset, params = {}, state, files = [], resources, renderer }, i) => {
       const linked = typeof source === "string" ? builtins.get(source) : null;
       if (linked === undefined) throw new RangeError(`the engine has no effect ${source}`);
       if (linked && memory === "isolated") throw new TypeError(`${source} is part of the engine and cannot be isolated`);
       const module = typeof source === "string" ? source : await compile(source), descriptor = linked?.descriptor ?? checkedDescriptor(module as WebAssembly.Module);
+      Rendered.check({ descriptor, renderer, preset });
       return {
         id: id ?? String(i), module, linked, descriptor, preset, params, isolated: !linked && (memory ?? "isolated") === "isolated",
         merge: !!plan.plugins[i]?.merge, buses: activeBuses(plan, descriptor, i).map((b) => b.bus_id).join(),
-        state, files, resources, kept: state || files.length ? JSON.stringify([state && Array.from(state, (b) => String.fromCharCode(b)).join(""), files.map((f) => [f.slot, f.name, f.sha256])]) : "",
+        state, files, resources, renderer, kept: state || files.length ? JSON.stringify([state && Array.from(state, (b) => String.fromCharCode(b)).join(""), files.map((f) => [f.slot, f.name, f.sha256])]) : "",
       };
     }));
   }
@@ -324,8 +330,9 @@ class Song {
       if (!lanes[i] && was.kept !== part.kept) { pairs.push([i, at!]); ringing.push({ ...was, until: now + RINGS }); }
       this.#ringing.map((r, k) => [r, k] as const).filter(([r]) => r.id === part.id && r.until! > now).slice(-3).forEach(([r, k]) => { pairs.push([i, old.length + k]); ringing.push(r); });
     });
-    const bytes = parts.length * 44 + 4 + pairs.length * 8, made: Made = { song, slots: 0, reuse: 0, items: [], ringing, fresh: [], units: [], bytes };
+    const bytes = parts.length * 44 + 4 + pairs.length * 8, made: Made = { song, slots: 0, reuse: 0, items: [], ringing, fresh: [], units: [], bytes, sung: { voices: [] } };
     try {
+      made.sung = await this.#rendered.prepare(song, plan, parts);
       made.slots = this.#alloc(bytes, 4);
       made.reuse = made.slots + parts.length * 40;
       new Int32Array(this.#memory.buffer).set([pairs.length, ...pairs.flat()], made.reuse / 4 + parts.length);
@@ -362,8 +369,8 @@ class Song {
     const now = (name: string, ...args: number[]) => good(name, linked ? (x as Record<string, any>)[`builtin_${name}`](linked.number, ...args) : exports[`soraoto_plugin_${name}`](...args));
     const call = (name: string, ...args: number[]) => { if (later) later.push([name, ...args]); else now(name, ...args); };
     const put = (bytes: Uint8Array) => { const p = alloc(Math.max(1, bytes.length), 16); new Uint8Array(m.buffer).set(bytes, p); return p; };
-    const [events, points] = [0, 1].map((k) => x.engine_capacity(made.song, i, k)), mode = this.#mode;
-    const config = encode(configuration(part.descriptor, activeBuses(plan, part.descriptor, i), part.state, part.files, { sampleRate: this.#engine.sampleRate, mode: d.process_modes.includes(mode) ? mode : d.process_modes[0], events, points }));
+    const [events, points, text] = [0, 1, 3].map((k) => x.engine_capacity(made.song, i, k)), mode = this.#mode;
+    const config = encode(configuration(part.descriptor, activeBuses(plan, part.descriptor, i), part.state, part.files, { sampleRate: this.#engine.sampleRate, mode: d.process_modes.includes(mode) ? mode : d.process_modes[0], events, points, text }));
     const c = put(config), layout = alloc(8, 4);
     now("layout", c, config.length, layout);
     const [size, align] = new Uint32Array(m.buffer, layout, 2), inst = alloc(size, align);
@@ -418,6 +425,7 @@ class Song {
   #discard(made: Made) {
     made.fresh.forEach((item) => { this.#free(item); if (item.unit?.memory) this.#engine.pools.plugin.give(item.unit.memory); });
     this.#unseen.push(...made.units.filter((u) => !u.memory));
+    this.#rendered.discard(made.sung);
     if (made.slots) this.#x.engine_free(made.slots, made.bytes, 4);
   }
   #unseen: Unit[] = [];
@@ -446,8 +454,11 @@ class Song {
     if (this.#over) return this.#over;
     this.#x.engine_status(this.#h, this.#scratch);
     const [position, finished, underruns, faults, plugin, broken] = new Float64Array(this.#memory.buffer, this.#scratch, 6);
-    return { position, finished: !!finished, underruns, faults, faulty: plugin < 0 ? null : this.#items[plugin]?.descriptor.name, broken: !!broken || this.#failed };
+    return { position, finished: !!finished, underruns, faults, faulty: plugin < 0 ? null : this.#items[plugin]?.descriptor.name, broken: !!broken || this.#failed, rendering: this.#rendered.status(!!this.#waits) };
   }
+  #position() { if (!this.#scratch) return 0; this.#x.engine_status(this.#h, this.#scratch); return new Float64Array(this.#memory.buffer, this.#scratch, 1)[0]; }
+  /** Asks again for the phrases that failed. */
+  renderAgain() { if (!this.#over) this.#rendered.again(); }
   /** Highest sample of each side over the last `blocks` blocks that were heard, at most 96. */
   meter(channel: number, blocks = 1) {
     this.#x.engine_meter(this.#h, channel, blocks, this.#scratch);
@@ -491,7 +502,29 @@ class Song {
    * With `from`, a time of the AudioContext, the song waits for it. The song is ready long before, so it begins exactly then.
    */
   async play({ at = 0, loop = null, frames = this.length - at, from = 0 }: { at?: number; loop?: Loop; frames?: number; from?: number } = {}) {
-    return this.#queue(async () => { await this.#halt(); await this.#hold(from); this.#start(at, loop, loop ? 0xffffffff : Math.ceil(frames / FRAMES)); });
+    const { signal } = this.#wait(), x = this.#x, beats = [at, ...(loop ?? [])].map((s) => this.beatAt(s)), rest = frames - (this.length - at);
+    const begin = async ([at, ...ends]: number[], frames: number) => { await this.#hold(from); this.#start(at, loop && [ends[0], ends[1]], loop ? 0xffffffff : Math.ceil(frames / FRAMES)); this.#waits = null; };
+    const missing = await this.#queue(async () => {
+      await this.#halt();
+      if (signal.aborted) return false;
+      if (this.#rendered.near(at, loop)) return true;
+      await begin([at, ...(loop ?? [])], frames);
+      return false;
+    });
+    if (!missing) return;
+    // An edit may come meanwhile. Then the beats stay.
+    const places = () => beats.map((b) => x.engine_sample(this.#h, b));
+    await this.#rendered.ready(() => { const [at, ...ends] = places(); return [at, loop && [ends[0], ends[1]]]; }, signal);
+    if (!signal.aborted) await this.#queue(async () => { if (!signal.aborted) { const now = places(); await begin(now, this.length - now[0] + rest); } });
+  }
+  /** Ends the waiting for rendered sound, and begins another one. */
+  #wait() { this.#waits?.abort(); return this.#waits = new AbortController(); }
+  /** Waits until the rendered sound near `at` is there, as `play` does. False when another call to play, stop or end the song came. */
+  async ready({ at = 0, loop = null }: { at?: number; loop?: Loop } = {}) {
+    const waits = this.#wait();
+    await this.#rendered.ready(() => [at, loop], waits.signal);
+    if (this.#waits === waits) this.#waits = null;
+    return !waits.signal.aborted;
   }
   /** Lets the output wait until a time. The answer tells that it does. */
   async #hold(from: number) {
@@ -503,7 +536,7 @@ class Song {
     await Promise.race([answered, pause(500)]);
   }
   /** Fades out in 10 ms. */
-  stop() { return this.#queue(() => this.#halt()); }
+  stop() { this.#waits?.abort(); this.#waits = null; return this.#queue(() => this.#halt()); }
 
   /**
    * Puts an edited song in place of this one, also while it plays: the sound goes on, and what did not change is not
@@ -573,6 +606,7 @@ class Song {
     const change = { add: [...this.#unseen.splice(0), ...made.units], remove: gone.filter((i) => i.unit?.memory && !kept.has(i.unit)).map((i) => i.unit!.key) };
     const ready = this.#threads.map((t) => t.begin(change));
     this.#adopt(plan, made);
+    this.#rendered.adopt(made.sung);
     gone.forEach((item) => this.#free(item));
     await Promise.all(ready);
     gone.forEach(({ unit }) => { if (unit?.memory && !kept.has(unit)) this.#engine.pools.plugin.give(unit.memory); });
@@ -591,11 +625,16 @@ class Song {
     return !!x.engine_reached(h);
   }
 
-  /** Renders `frames` samples from `at` as fast as the threads allow. `onBlock(left, right)` gets views that it must copy. */
-  async render({ at = 0, loop = null, frames = this.length - at, onBlock }: { at?: number; loop?: Loop; frames?: number; onBlock(left: Float32Array, right: Float32Array): void }) {
+  /** Renders `frames` samples from `at` as fast as the threads allow. `onBlock(left, right)` gets views that it must copy.
+   *  The rendered sound of the whole song comes first, and `onRendered` hears how much of it is there. */
+  async render({ at = 0, loop = null, frames = this.length - at, onBlock, onRendered }: { onRendered?(share: number): void; at?: number; loop?: Loop; frames?: number; onBlock(left: Float32Array, right: Float32Array): void }) {
     if (this.#node) throw new Error("a song with an output cannot be rendered");
     const x = this.#x, h = this.#h;
     await this.#halt();
+    const { signal } = this.#wait();
+    await this.#rendered.all(signal, onRendered);
+    if (signal.aborted) throw new Error("the song has ended");
+    this.#waits = null;
     const blocks = Math.ceil(frames / FRAMES);
     this.#start(at, loop, blocks);
     for (let i = 0; i < blocks;) {
@@ -611,6 +650,7 @@ class Song {
     await this.stop().catch(() => {});
     if (this.#over) return [];
     this.#over = this.status();
+    this.#rendered.end();
     const node = this.#node, silent = node && new Promise<unknown>((resolve) => { node.port.onmessage = resolve; });
     node?.port.postMessage(null);
     node?.disconnect();
@@ -629,23 +669,25 @@ class Song {
     // A call that comes too late must not reach the next song.
     this.#x = this.#control = this.#setup = this.#memory = null as never;
   }
-  terminate() { this.#threads.forEach((t) => t.terminate()); this.#threads = []; }
+  terminate() { this.#rendered?.end(); this.#threads.forEach((t) => t.terminate()); this.#threads = []; }
 }
 
 /** Threads that leave room for the page and the audio output. */
 const threads = () => Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 3) - 2));
 
 /** `engine` and `relay` are modules or their bytes. A song uses at most one of the `workers` per plugin.
- *  A bundler moves files, so it tells where `worker.ts` and `sink.ts` are. */
-export async function createEngine({ engine, relay, sampleRate = 48000, workers = threads(), workerUrl, sinkUrl }: { engine: WebAssembly.Module | BufferSource; relay: WebAssembly.Module | BufferSource; sampleRate?: number; workers?: number; workerUrl?: string | URL; sinkUrl?: string | URL }) {
+ *  A bundler moves files, so it tells where `worker.ts`, `sink.ts` and `renderer.worker.ts` are. */
+export async function createEngine({ engine, relay, sampleRate = 48000, workers = threads(), workerUrl, sinkUrl, rendererUrl }: { rendererUrl?: string | URL; engine: WebAssembly.Module | BufferSource; relay: WebAssembly.Module | BufferSource; sampleRate?: number; workers?: number; workerUrl?: string | URL; sinkUrl?: string | URL }) {
   const modules = { engine: await compile(engine), relay: await compile(relay) };
   // 512 MiB for a song and 256 MiB for an isolated plugin. The largest of the published songs uses 42 MiB.
   const pools = { song: new Pool(128, 8192), plugin: new Pool(1, 4096) }, builtins = builtinsOf(modules.engine, pools.song);
+  const renderers = new Renderers(rendererUrl);
   return {
+    renderers,
     /** Descriptors of the effects in the engine, by identifier. */
     builtins: new Map([...builtins].map(([name, { descriptor }]) => [name, descriptor])),
     /** `plugins[i]` belongs to `plan.plugins[i]`: { module, memory: "shared" | "isolated", preset, params, id }.
      *  `module` is a module, its bytes, or the identifier of an effect in the engine. `Song.update` uses `id`. */
-    load: (plan: Plan, plugins: Source[], { mode = "offline" }: { mode?: Mode } = {}) => Song.load({ modules, builtins, pools, sampleRate, workers, workerUrl, sinkUrl }, plan, plugins, mode),
+    load: (plan: Plan, plugins: Source[], { mode = "offline" }: { mode?: Mode } = {}) => Song.load({ modules, builtins, pools, renderers, sampleRate, workers, workerUrl, sinkUrl }, plan, plugins, mode),
   };
 }

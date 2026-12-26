@@ -39,6 +39,7 @@ pub mod event_kind {
     pub const NOTE_EXPRESSION: u16 = 3;
     pub const CONTROLLER: u16 = 4;
     pub const PROGRAM_CHANGE: u16 = 5;
+    pub const VOCAL_LYRIC: u16 = 17;
 }
 
 /// `SoraotoHostRequestV1.kind`: the plugin asks for its screen.

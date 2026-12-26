@@ -1,0 +1,14 @@
+ui Singer {
+  use plugin
+  size { min_width: 320  width: 480 }
+  text {
+    ja { voices: "声のファイル" choose: "この声で歌う" }
+    en { voices: "Voices" choose: "Sing with this voice" }
+  }
+  column {
+    gap: 12  padding: 12
+    row { gap: 12  knob level  knob tension }
+    files voices
+    when not empty(voices) { button { label: @choose  run: choose(voices) } }
+  }
+}

@@ -122,6 +122,18 @@ fn check_services(d: &Value) {
             assert!(p["name"].is_string() && known(&p["type"]) && !["none", "choices", "file"].contains(&p["type"].as_str().unwrap()), "command {id}: a parameter needs a name and a type");
         }
     }
+    // §31.4
+    let buses: Vec<_> = some("audio_buses").iter().filter(|b| b["role"] == "rendered").collect();
+    let r = &d["renderer"];
+    if r.is_null() {
+        assert!(buses.is_empty(), "descriptor: a rendered bus needs a renderer");
+    } else {
+        assert!(buses.len() == 1 && buses[0]["direction"] == "input" && buses[0]["id"] == r["bus_id"], "descriptor: renderer.bus_id is the one input bus with the role rendered");
+        let known = |id: &Value| some("parameters").iter().any(|p| p["id"] == *id && p["type"] != "string");
+        assert!(list(r, "parameters").iter().all(known), "descriptor: renderer.parameters has an unknown parameter");
+        assert!(r["control_hz"].as_u64().is_some_and(|n| (1..=1000).contains(&n)), "descriptor: renderer.control_hz is from 1 to 1000");
+        assert!(r["timeout_ms"].as_u64().is_some_and(|n| (1..=600_000).contains(&n)), "descriptor: renderer.timeout_ms is from 1 to 600000");
+    }
     let targets = some("state_targets");
     assert!(targets.iter().all(|t| t == "song" || t == "user"), "descriptor: state_targets has song and user");
     let schema = &d["state_schema"];

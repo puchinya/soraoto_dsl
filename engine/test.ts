@@ -21,7 +21,7 @@ const run = (label: string, command: string, args: string[], cwd = root) => new 
   });
 });
 const crates = ["plugin-abi", "plugin-sdk", "plugin-build", "dsp", "physical", "grand-piano", "engine-core", "drum-machine", "super-synth"].map((c) => `soraoto-${c}`).concat(readdirSync(path.join(engine, "crates", "effects")).map((e) => `soraoto-fx-${e}`)).concat("piano-fit").flatMap((c) => ["-p", c]);
-const modules = ["tone", "echo", "sketch", "drum-machine", "super-synth"].map((n) => path.join(root, "build", "engine", `${n}.wasm`));
+const modules = ["tone", "echo", "sketch", "drum-machine", "super-synth"].map((n) => path.join(root, "build", "engine", `${n}.wasm`)).concat(path.join(root, "build", "engine", "singer.soraotoplug"));
 const abi = path.join(root, "tools", "soraoto-abi");
 
 const compiler = [...["parser", "state", "compile", "plan", "midi"].map((n) => run(`DSL compiler, ${n}`, process.execPath, [path.join(engine, "compiler", `${n}.test.ts`)])), run("screens of plugins", process.execPath, [path.join(engine, "ui", "screen.test.ts")]), run("catalog", process.execPath, [path.join(engine, "build-catalog.test.ts")])];
@@ -29,8 +29,8 @@ const native = run("native crate tests", "cargo", ["test", ...crates], engine);
 const built = await run("module build", process.execPath, [path.join(engine, "build.ts")]);
 await native;
 const results = [built, native, ...compiler];
-// The first two tests play in real time, so nothing else runs beside them.
-if (built) results.push(await run("songs through the WebAssembly engine", process.execPath, [path.join(engine, "host", "test.ts")]), await run("edits while playing", process.execPath, [path.join(engine, "host", "update.test.ts")]), ...["shared", "isolated"].map((m) => run(`sounds of all presets, ${m}`, process.execPath, [path.join(engine, "host", "sounds.test.ts"), `--${m}`])),
+// The first three tests play in real time, so nothing else runs beside them.
+if (built) results.push(await run("songs through the WebAssembly engine", process.execPath, [path.join(engine, "host", "test.ts")]), await run("edits while playing", process.execPath, [path.join(engine, "host", "update.test.ts")]), await run("voices of a renderer", process.execPath, [path.join(engine, "host", "render.test.ts")]), ...["shared", "isolated"].map((m) => run(`sounds of all presets, ${m}`, process.execPath, [path.join(engine, "host", "sounds.test.ts"), `--${m}`])),
   run("piano against recordings", process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "recordings", "recordings.test.ts")]), ...["reference", "salamander-metrics"].map((n) => run(`recordings, ${n}`, process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "salamander", `${n}.test.ts`)])),
   run("screens of the bundled plugins", process.execPath, [path.join(engine, "ui", "bundled.test.ts")]), run("instances behind screens", process.execPath, [path.join(engine, "host", "editor.test.ts")]),
   run("ABI check of the plugins", python, [path.join(abi, "soraoto_abi_check.py"), ...modules]), run("ABI checker tests", python, [path.join(abi, "test_soraoto_abi_check.py"), path.join(root, "build", "engine")]));

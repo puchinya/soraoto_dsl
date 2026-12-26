@@ -9,7 +9,9 @@ export interface Automation {
   /** Wave, beats of a period, amount, and whether the amount is a share of the value. */
   lfo?: [wave: number, beats: number, amount: number, relative: boolean];
 }
-/** Start and length in beats, key, velocity, release, channel and `[offset, id, value]` of expressions. */
+/** What a note sings: group, place in it, notes of it, flags of spec §29.6, surface, reading and language. */
+export type Words = [group: number, index: number, count: number, flags: number, surface: string, reading: string, language: string];
+/** Start and length in beats, key, velocity, channel, articulation, `[offset, id, value]` of expressions, and the words. */
 export type Note = [beat: number, length: number, pitch: number, velocity: number, ...rest: any[]];
 export interface Channel { id?: string; source?: number; inserts?: number[]; gain?: Curve; balance?: Curve; width?: Curve }
 export interface Edge { id?: string; from: number; to?: number; pre?: boolean; gain?: Curve; sidechain?: [plugin: number, bus: number] }
@@ -40,7 +42,24 @@ export interface Source {
   files?: SongFile[];
   /** Files of the plugin itself, by their path in `/resources/`. Of a Blob, only the parts come into the memory that the plugin reads. */
   resources?: () => Promise<Map<string, Uint8Array | Blob>>;
+  /** The renderer of the package (spec §31.4). It runs with the rights of the page, so only the caller can decide that it may.
+   *  `id` names its content, and `files` are those of `/renderer/` and `/resources/` by their path in the package. */
+  renderer?: { id: string; files: ReadonlyMap<string, Blob> };
 }
+
+/** What a renderer gets (spec §31.4). Times are samples from the start of the phrase. */
+export interface RenderNote {
+  start: number; end: number; pitch: number; velocity: number;
+  lyric?: { surface: string; reading: string; language: string; index: number; count: number; word_after: boolean; phrase_start: boolean; phrase_end: boolean };
+  phonemes: never[];
+  /** Expressions of spec §29.6 by their number. */
+  curves: { expression: number; points: [at: number, value: number][] }[];
+}
+export interface RenderRequest { sample_rate: number; length: number; notes: RenderNote[]; parameters: { id: number; control_hz: number; values: number[] }[]; state: unknown }
+/** One or two channels, whose first `lead` samples sound before the phrase starts. */
+export interface Rendered { audio: Float32Array<ArrayBuffer>[]; lead: number }
+/** How far the phrases of a song are. `waiting`: the song begins when those near it are there. `late`: one is missing where the song plays now. `share` is that of the phrase in work. */
+export interface Rendering { waiting: boolean; total: number; ready: number; share: number; late: boolean; failed: { id: string; plugin: string; reason: string; stopped: boolean }[] }
 /** `sha256` is the content, and `body` gets it. It is only called when an instance needs the file, and only what the instance reads comes into the memory.
  *  A file of the user has the `slot` of the plugin that it is from. */
 export interface SongFile { name: string; size: number; sha256: string; slot?: string; body(): Promise<Blob> }
@@ -70,7 +89,8 @@ export interface Descriptor {
   parameters: Parameter[];
   state_schema?: Record<"song" | "user", { path: string; type: string; description: string; min?: number | null; max?: number | null; values?: string[] | null; required: boolean }[]> | null;
   audio_buses: AudioBus[];
-  event_buses: { id: number; direction: "input" | "output" }[];
+  event_buses: { id: number; direction: "input" | "output"; dialects?: string[] }[];
+  renderer?: { bus_id: number; parameters: number[]; control_hz: number; timeout_ms: number } | null;
   factory_presets: { id: number; meta: { name: string } }[];
   io_modes: string[];
   process_modes: string[];
@@ -83,7 +103,7 @@ export interface Descriptor {
   required_host_features?: string[];
 }
 
-export interface Status { position: number; finished: boolean; underruns: number; faults: number; faulty: string | null; broken: boolean }
+export interface Status { position: number; finished: boolean; underruns: number; faults: number; faulty: string | null; broken: boolean; rendering: Rendering | null }
 export type Loop = [start: number, end: number] | null;
 export type Mode = "offline" | "realtime";
 
@@ -91,6 +111,7 @@ type Call = (...args: number[]) => number;
 /** Functions of the engine module, all on numbers. */
 export type EngineExports = Record<
   | "engine_alloc" | "engine_free" | "engine_used" | "engine_new" | "engine_check" | "engine_song" | "engine_song_free" | "engine_fits" | "engine_capacity"
+  | "engine_song_sample" | "engine_song_beat" | "engine_song_rendered" | "engine_parts" | "engine_parts_free" | "engine_rendered" | "engine_heard"
   | "engine_length" | "engine_sample" | "engine_beat" | "engine_status" | "engine_meter" | "engine_set_audible" | "engine_set_lead"
   | "engine_start" | "engine_stop" | "engine_pull" | "engine_park" | "engine_parked" | "engine_fade_out" | "engine_faded" | "engine_assume_faded"
   | "engine_prepare" | "engine_swap" | "engine_cut" | "engine_reached" | "engine_work" | "engine_recover" | "engine_store8" | "builtin_describe", Call
