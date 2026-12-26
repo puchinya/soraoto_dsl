@@ -42,7 +42,7 @@ export const ja = {
     former: "{name} (前の提供元)", addFile: "ファイルを追加", noSlots: "このプラグインは、ファイルを受け取りません", away: "ほかの端末にあります", coming: "取得中", fetch: "この端末に取得する", presetGone: "元に戻せません。使っている曲は変わりません。", fileGone: "元に戻せません。このファイルを使う曲は、標準の設定で鳴ります。",
   },
   server: {
-    title: "音源サーバー", settings: "音源サーバーの設定", off: "未接続", connecting: "接続しています", waiting: "許可を待っています", on: "接続中", lost: "サーバーが見つかりません", here: "このPC", version: "版 {version}",
+    title: "音源サーバー", settings: "音源サーバーの設定", off: "未接続", connecting: "接続しています", waiting: "許可を待っています", asking: "ブラウザの許可を待っています", askingHelp: "ブラウザが、このPCのほかのアプリやサービスへの接続について尋ねていたら、許可してください。", on: "接続中", lost: "サーバーが見つかりません", here: "このPC", version: "版 {version}",
     about: "このPCで動く音源(VOICEVOXなど)を使います。", port: "ポート", connect: "接続", again: "再接続", disconnect: "切断", install: "サーバーの入れ方", stop: "やめる",
     compare: "開いたサーバーの画面で、同じ番号か確かめて「許可する」を押してください。", openPage: "許可の画面を開く", tracks: "{n}トラックで使用中", unused: "この曲では使っていません", making: "声を作っています", phrases: "フレーズ {ready} / {total}",
     stopped: "止まりました", restart: "再起動", unusable: "{name}は使えません: {reason}", empty: "使える音源がありません", agreed: "規約に同意済み", agreedAt: "{date}に同意した規約です。", where: "このPCの音源サーバーで動きます。",

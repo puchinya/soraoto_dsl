@@ -19,7 +19,7 @@ export type Mode = "off" | "connecting" | "waiting" | "on" | "lost";
 /** Why there is no connection. `blocked`: this browser lets no page speak with this computer. */
 export type Trouble = "absent" | "blocked" | "permission" | "refused" | "busy" | "version";
 export interface ServerState {
-  mode: Mode; trouble: Trouble | null; /** The number to compare, and the page of the server with the same one. */ waiting: { code: string; url: string } | null;
+  mode: Mode; trouble: Trouble | null; /** The number to compare, and the page of the server with the same one. */ waiting: { code: string; url: string } | null; /** The browser probably asks the user whether the page may speak with this computer. */ asking: boolean;
   port: number; auto: boolean; /** The user has allowed this page there once. */ allowed: boolean;
   server: Server | null; plugins: readonly Served[]; /** Programs that the server cannot use. */ broken: readonly { name: string; reason: string }[]; files: readonly ServerFile[]; free: number | null;
   /** Instruments that make sound now. */
@@ -39,7 +39,7 @@ const stub = (size: number) => ({ size, type: "" }) as Blob;
 
 export class SoundServer {
   #db: Database; #local: Bodies; #out: Outside; #line: Line | null = null; #settings: Settings = { id: "server", port: PORT, auto: true, keys: {} }; #seen: Seen = { id: "served", plugins: [], files: [] };
-  #state: ServerState = { mode: "off", trouble: null, waiting: null, port: PORT, auto: true, allowed: false, server: null, plugins: [], broken: [], files: [], free: null, busy: new Set(), coming: {} };
+  #state: ServerState = { mode: "off", trouble: null, waiting: null, asking: false, port: PORT, auto: true, allowed: false, server: null, plugins: [], broken: [], files: [], free: null, busy: new Set(), coming: {} };
   #listeners = new Set<(s: ServerState) => void>(); #told = new Set<(what: Told) => void>(); #opened = new Map<string, Promise<Opened>>();
   #timer?: ReturnType<typeof setTimeout>; #tries = 0; #stop: AbortController | null = null; #loads = 0;
   /** The user ended the work of these. It goes on when the user says so. */
@@ -81,9 +81,9 @@ export class SoundServer {
     this.#tries = 0;
     await this.#open(true);
   }
-  async disconnect() { this.#halt(); this.#set({ mode: "off", trouble: null, waiting: null, server: null }); }
+  async disconnect() { this.#halt(); this.#set({ mode: "off", trouble: null, waiting: null, asking: false, server: null }); }
   /** Tries at once, when it may have come back. */
-  look() { if (this.#state.mode === "lost") void this.#open(false); }
+  look() { if (this.#state.mode === "lost" && !this.#state.asking) void this.#open(false); }
   async setAuto(auto: boolean) { await this.#keep({ auto }); }
   #halt() {
     clearTimeout(this.#timer);
@@ -96,15 +96,16 @@ export class SoundServer {
   async #open(asked: boolean) {
     this.#halt();
     const stop = this.#stop = new AbortController(), { signal } = stop;
-    if (asked) this.#set({ mode: "connecting", trouble: null, waiting: null });
+    if (asked) this.#set({ mode: "connecting", trouble: null, waiting: null, asking: false });
     // Another tab may have got the key.
     const kept = await this.#db.get<Settings>("settings", "server").catch(() => undefined);
     if (signal.aborted) return;
     if (kept) this.#settings = { ...kept, port: this.#settings.port };
     const { port, keys } = this.#settings, key = keys[port];
     try {
-      const line = await Line.open(`ws://127.0.0.1:${port}/v1`, { ...(key && { key }), ...((asked || this.#asked) && { waiting: (code, url) => this.#set({ mode: "waiting", waiting: { code, url: ours(url, port) } }) }), signal, said: { files: (p) => void this.#files(p).catch(() => {}), plugins: () => void this.#list().catch(() => {}), ended: (reason) => this.#lost(reason) } });
+      const line = await Line.open(`ws://127.0.0.1:${port}/v1`, { ...(key && { key }), ...((asked || this.#asked) && { waiting: (code, url) => this.#set({ mode: "waiting", waiting: { code, url: ours(url, port) } }) }), asks: () => this.#set({ asking: true }), signal, said: { files: (p) => void this.#files(p).catch(() => {}), plugins: () => void this.#list().catch(() => {}), ended: (reason) => this.#lost(reason) } });
       if (signal.aborted) { line.end(); return; }
+      this.#set({ asking: false });
       this.#line = line;
       this.#tries = 0;
       this.#asked = false;
@@ -116,6 +117,7 @@ export class SoundServer {
       this.#out.back();
     } catch (e) {
       if (signal.aborted) return;
+      this.#set({ asking: false });
       const { status } = e as RemoteError;
       if (this.#line) { this.#lost(message(e)); return; }
       const trouble: Trouble = status === STATUS.cancelled ? "refused" : status === STATUS.badState ? "busy" : status === STATUS.unsupported ? "version" : await this.#out.why?.().catch(() => undefined) ?? "absent";
