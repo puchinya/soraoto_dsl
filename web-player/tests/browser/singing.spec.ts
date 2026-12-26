@@ -71,6 +71,8 @@ test("pitch is drawn, wiped out and taken back", async ({ page }) => {
   await drag(page, [[0.1, 60], [0.4, 62], [1.4, 62], [1.9, 60]]);
   const curves = /c4:2 ?\{ pitch_curve: curve \{[^}]*2[.\d]*st[^}]*\} \} _:2 c:2 ?\{ pitch_curve: curve \{[^}]*2[.\d]*st/;
   await has(page, curves);
+  // Nothing else reaches the notes while pitch is drawn.
+  const kept = await text(page); await page.keyboard.press("ControlOrMeta+a"); for (const k of ["Delete", "ArrowUp", "ArrowRight", "ControlOrMeta+d", "ControlOrMeta+x"]) await page.keyboard.press(k); await page.waitForTimeout(300); expect(await text(page)).toBe(kept);
   await page.keyboard.press("5");
   await drag(page, [[0.02, 60], [2, 60]]);
   await expect.poll(() => text(page)).not.toMatch(/pitch_curve/);

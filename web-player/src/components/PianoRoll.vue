@@ -291,6 +291,7 @@ function key(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (by) {
     e.preventDefault(); e.stopPropagation();
+    if (pitched.value) return;
     if (!picks.value.length) {
       keyed.value = true;
       const at = cursor.value.at.plus(step.value.times(ratio(by[0] * (e.shiftKey ? 4 : 1)))), end = bars.value * size.value;
@@ -306,17 +307,20 @@ function key(e: KeyboardEvent) {
   } else if (e.key === "Enter") {
     e.preventDefault(); e.stopPropagation();
     if (sings.value && picks.value.length) { type(); return; }
+    if (pitched.value) return;
     if (picks.value.length) { cursor.value = { at: picks.value[0].at, pitch: picks.value[0].pitch }; choose([]); keyed.value = true; return; }
     const c = cursor.value, there = notes.value.find((n) => n.pitch === c.pitch && n.x <= c.at.value + 1e-6 && n.x + n.w > c.at.value + 1e-6);
     if (there) choose([{ at: there.note.at, pitch: there.pitch }]); else void put(c.at, c.pitch, noteLength(length.value));
   }
 }
-const shift = (steps: number) => { const was = picks.value; void change((n) => n.move(wordless(was), ZERO, steps), was.map((p) => ({ at: p.at, pitch: p.pitch + steps }))); };
+const shift = (steps: number) => { const was = picks.value; if (!pitched.value) void change((n) => n.move(wordless(was), ZERO, steps), was.map((p) => ({ at: p.at, pitch: p.pitch + steps }))); };
 interface Kept { at: Ratio; length: Ratio; pitch: number; strength: string; /** The word goes along. */ word?: string }
 let kept: Kept[] = [];
-const erase = () => { const was = wordless(picks.value); if (was.length) void change((n) => n.remove(was), []); };
+/** The tools of pitch keep the notes from any other change. */
+const erase = () => { const was = wordless(picks.value); if (was.length && !pitched.value) void change((n) => n.remove(was), []); };
 function copy() { const all = chosenNotes.value, first = all.map((n) => n.note.at).sort((a, b) => a.compare(b))[0]; const words = singing.words.value.notes; kept = all.map((n) => { const w = words[written.value.list.indexOf(n.note)]; return { at: n.note.at.minus(first), length: n.note.length, pitch: n.pitch, strength: n.note.strength, ...(w && w.kind !== "hold" && { word: w.text }) }; }); if (kept.length) session.say("ok", "said.notesCopied", { n: kept.length }); }
 function paste(at?: Ratio) {
+  if (pitched.value) return true;
   if (!kept.length) return false;
   const last = chosenNotes.value.map((n) => n.note.at.plus(n.note.length)).sort((a, b) => b.compare(a))[0], to = at ?? last ?? cursor.value.at;
   void change((n) => { for (const k of kept) n.add(to.plus(k.at), k.length, k.pitch, k.strength, k.word); return n; }, kept.map((k) => ({ at: to.plus(k.at), pitch: k.pitch })));
@@ -347,14 +351,14 @@ function menu(e: MouseEvent) {
   const s = roll.value!.spot(e), n = s.area === "rows" ? hit(s.x, s.y) : undefined, band = roll.value!.bandAt(e);
   if (band) { desk.openMenu(e, blocks.menu(band.mark, voice.value)); return; }
   if (n && !isPicked(n)) choose([{ at: n.note.at, pitch: n.pitch }]);
-  const at = timeAt(s.x), bar = Math.floor(s.x / zoom.value / size.value), any = !picks.value.length;
+  const at = timeAt(s.x), bar = Math.floor(s.x / zoom.value / size.value), any = !picks.value.length, still = any || pitched.value;
   desk.openMenu(e, [
-    { label: t("menu.copy"), keys: "Mod+C", off: any, run: copy }, { label: t("menu.cut"), keys: "Mod+X", off: any, run: mine.cut }, { label: t("menu.paste"), keys: "Mod+V", off: !kept.length, run: () => paste(at) }, { label: t("menu.twice"), keys: "Mod+D", off: any, run: mine.twice }, { label: t("menu.all"), keys: "Mod+A", run: mine.all }, null,
+    { label: t("menu.copy"), keys: "Mod+C", off: any, run: copy }, { label: t("menu.cut"), keys: "Mod+X", off: still, run: mine.cut }, { label: t("menu.paste"), keys: "Mod+V", off: !kept.length || pitched.value, run: () => paste(at) }, { label: t("menu.twice"), keys: "Mod+D", off: still, run: mine.twice }, { label: t("menu.all"), keys: "Mod+A", run: mine.all }, null,
     ...(sings.value ? [{ label: t("singing.type"), keys: "Enter", off: any || !singing.words.value.known, run: () => type() }, { label: t("singing.many"), off: !singing.words.value.known, run: manyWords }, { label: t("singing.later"), keys: "Shift+Z", off: any || !singing.words.value.known, run: () => shiftWords(true) }, { label: t("singing.earlier"), keys: "Shift+A", off: any || !singing.words.value.known, run: () => shiftWords(false) }, { label: t("singing.plain"), off: !chosenNotes.value.some((c) => singing.bent(c.note)), run: straighten }, null] : []),
-    { label: t("menu.octaveUp"), keys: "Shift+↑", off: any, run: () => shift(12) }, { label: t("menu.octaveDown"), keys: "Shift+↓", off: any, run: () => shift(-12) }, null,
+    { label: t("menu.octaveUp"), keys: "Shift+↑", off: still, run: () => shift(12) }, { label: t("menu.octaveDown"), keys: "Shift+↓", off: still, run: () => shift(-12) }, null,
     ...(n?.note.fragment || (n?.note.shared ?? 0) > 1 ? [...origin.entries(n!.note.bar, n!.note.fragment, voice.value), null] : bar >= 0 && bar < bars.value && written.value.reason ? [...origin.entries(bar, undefined, voice.value), null] : []),
     ...(bar >= 0 && bar < bars.value ? [...blocks.entries(bar, voice.value), null] : []),
-    { label: t("notes.erase"), keys: "Delete", red: true, off: any, run: erase },
+    { label: t("notes.erase"), keys: "Delete", red: true, off: still, run: erase },
   ]);
 }
 const spoken = computed(() => { const l = chosenNotes.value; if (l.length > 1) return t("notes.many", { n: l.length }); const n = l[0] ?? (keyed.value ? { pitch: cursor.value.pitch, x: cursor.value.at.value } : null); return n ? t("notes.spoken", { name: nameOf(n.pitch), bar: Math.floor(n.x / size.value) + 1, beat: +((n.x % size.value) + 1).toFixed(2) }) : ""; });
@@ -375,7 +379,7 @@ const noClip = computed(() => !written.value.list.length && !events.value.length
     <BarTools :bar="chosenNotes[0]?.note.bar ?? Math.floor(cursor.at.value / size)" :voice="voice" /><IconButton v-if="files.device.midi" small icon="keys" :label="t('notes.stepping')" :pressed="stepping" @click="stepping = !stepping" />
     <span class="bar" /><IconButton small icon="less" :label="t('notes.narrow')" @click="zoom = Math.max(14, zoom / 1.3)" /><IconButton small icon="add" :label="t('notes.wide')" @click="zoom = Math.min(400, zoom * 1.3)" />
     <IconButton small icon="scale" :label="t('notes.scale')" :pressed="files.settings.scale" @click="desk.setting({ scale: !files.settings.scale })" /><button type="button" class="key" :title="t('notes.key')" @click="askKey">{{ keyParts.note ? `${keyParts.note} ${t(`scales.${keyParts.scale as 'major'}`)}` : t("notes.noKey") }}</button><IconButton small icon="chords" :label="t('notes.tones')" :pressed="files.settings.tones" @click="desk.setting({ tones: !files.settings.tones })" /><IconButton small icon="strength" :label="t('notes.strengthOf')" :pressed="files.settings.strength" @click="desk.setting({ strength: !files.settings.strength })" /><IconButton small icon="others" :label="t('notes.others')" :pressed="files.settings.others" @click="desk.setting({ others: !files.settings.others })" />
-    <span class="sp" /><span v-if="picks.length" class="dim">{{ t("notes.many", { n: picks.length }) }}</span><IconButton v-if="picks.length" small icon="trash" :label="t('notes.erase')" hint="Delete" @click="erase" />
+    <span class="sp" /><span v-if="picks.length" class="dim">{{ t("notes.many", { n: picks.length }) }}</span><IconButton v-if="picks.length && !pitched" small icon="trash" :label="t('notes.erase')" hint="Delete" @click="erase" />
     <IconButton small icon="inspector" :label="t('notes.details')" :pressed="files.settings.details" @click="desk.setting({ details: !files.settings.details })" />
   </div>
   <div class="roll-row">
