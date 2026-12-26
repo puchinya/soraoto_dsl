@@ -395,7 +395,8 @@ export class Session {
         this.#frame = this.#services.frame(tick);
         return;
       }
-      if (waiting) { waiting = false; this.say("ok", "status.playing", { title: this.#title }); }
+      // What failed before the wait is told again, as the waiting took its place.
+      if (waiting) { waiting = false; told.clear(); this.say("ok", "status.playing", { title: this.#title }); }
       const failed = s.rendering?.failed ?? [], known = told;
       told = new Set(failed.map((f) => f.id + f.reason));
       for (const f of failed) if (!known.has(f.id + f.reason)) { this.log.add("render.failed", { plugin: f.plugin, reason: f.reason, stopped: f.stopped }); this.say("error", "status.voiceFailed", { plugin: f.plugin, detail: f.reason }); }
