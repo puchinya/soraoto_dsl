@@ -1,260 +1,365 @@
-//! Instruments that sound as long as the player gives them energy. An exciter works against what the string or the
-//! air column sends back.
-use crate::{effort, lerp, resonator::damping, sine, soften, Play, State, Tuning};
-use soraoto_dsp::{rng::Noise, simd::F32x4};
+//! Instruments that sound as long as the player gives them energy. The exciter gives the wave that the string or the air
+//! column of the real instrument settles into, with all of its overtones. What the player does shapes it.
+use crate::{effort, lerp, resonator::{damping, Body}, saw, share, sines, Play, State, Tuning};
+use soraoto_dsp::{math::exp2, rng::Noise, simd::F32x4};
 
-/// Partials 1 to 4, stretched.
 #[inline(always)]
-fn partials(hz: f32, stretch: [f32; 4]) -> F32x4 {
-    F32x4::splat(hz) * F32x4::new([1.0, 2.0, 3.0, 4.0]) * F32x4::new(stretch)
-}
-#[inline(always)]
-fn mix(x: [f32; 4], levels: [f32; 4]) -> f32 {
-    x[0] * levels[0] + x[1] * levels[1] + x[2] * levels[2] + x[3] * levels[3]
-}
-/// With no pressure, the rest of the sound fades.
-#[inline(always)]
-fn rest(s: &mut State, share: f32) -> f32 {
-    s.back *= share;
-    s.back
+fn splat(x: f32) -> F32x4 {
+    F32x4::splat(x)
 }
 
+/// How a player starts, holds and moves a note.
+#[derive(Copy, Clone)]
+struct Player {
+    rate: f32,
+    /// Shares per sample: how fast the breath or the bow builds up, how fast the noise of the beginning fades, and how
+    /// slowly the player wavers.
+    build: f32,
+    fade: f32,
+    waver: f32,
+    /// Brings the wavering to about -1..1, whatever the rate.
+    size: f32,
+}
+
+/// What the player gives at this instant.
+struct Force {
+    /// The setting with the pressure and the velocity of the note, built up so far.
+    now: f32,
+    /// Whether anything is given at all: 0 without pressure, near 1 for usual ones.
+    level: f32,
+    onset: f32,
+    unrest: f32,
+}
+
+impl Player {
+    fn new(build: f32, onset: f32, rate: f32) -> Self {
+        let waver = share(9.0 / rate);
+        Self { rate, build: 1.0 / (1.0 + build * rate), fade: 1.0 / (1.0 + onset * rate), waver, size: 1.1 / F32x4::splat(waver).sqrt().to_array()[0] }
+    }
+    #[inline(always)]
+    fn next(&self, setting: f32, s: &mut State, play: &Play, noise: f32) -> Force {
+        let pressure = effort(setting, play) * (1.0 + 0.14 * play.sway);
+        let target = pressure / (pressure + 0.06) * 1.12;
+        s.level += self.build * (target - s.level);
+        s.onset -= self.fade * s.onset;
+        s.unrest += self.waver * (noise * self.size - s.unrest);
+        Force { now: pressure * s.level.min(1.0) * (0.21 + 1.18 * play.velocity * play.velocity) * (0.5 + play.timbre) * (1.0 + 0.07 * s.unrest), level: s.level * (1.0 + 0.04 * s.unrest), onset: s.onset, unrest: s.unrest }
+    }
+}
+
+/// Two low-passes in a row.
+#[inline(always)]
+fn round(state: &mut [F32x4], x: F32x4, share: f32) -> F32x4 {
+    state[0] = state[0] + (x - state[0]) * splat(share);
+    state[1] = state[1] + (state[0] - state[1]) * splat(share);
+    state[1]
+}
+/// What is above a low-pass.
+#[inline(always)]
+fn above(state: &mut F32x4, x: F32x4, share: f32) -> F32x4 {
+    *state = *state + (x - *state) * splat(share);
+    x - *state
+}
+
+/// A bowed string sticks to the bow and slips once in each period: at the bridge that is a saw whose corner the pressure
+/// sharpens.
 #[derive(Copy, Clone)]
 pub struct Bowed {
-    rate: f32,
+    player: Player,
     pressure: f32,
     speed: f32,
-    friction: f32,
+    position: f32,
+    bright: f32,
+    scratch: f32,
     rosin: f32,
-    stretch: [f32; 4],
-    damping: F32x4,
-    levels: [f32; 4],
-    /// Two resonances of the body, and the size of the third, sympathetic one.
-    body: [f32; 2],
-    widths: F32x4,
+    body: Body,
     body_mix: f32,
+    strings: Tuning,
     sympathetic: f32,
 }
 
 impl Bowed {
     /// Pressure, speed, position, friction, rosin noise, damping, stiffness, body size, body mix, sympathetic resonance.
     pub fn new([pressure, speed, position, friction, rosin, loss, stiffness, size, body_mix, sympathetic]: [f32; 10], rate: f32) -> Self {
-        let q = (105.0 + (1.0 - loss) * 560.0) * (0.95 + 0.12 * size);
-        let node = |turns: f32| sine(position * turns).abs();
+        /// The air in the box, its wood, and the hill of the bridge.
+        const MODES: [[f32; 3]; 8] = [[275.0, 13.0, 1.0], [455.0, 20.0, 0.8], [545.0, 22.0, 1.2], [720.0, 12.0, 0.7], [1180.0, 8.0, 0.8], [1750.0, 6.0, 0.75], [2650.0, 3.2, 1.5], [4100.0, 3.5, 0.7]];
         Self {
-            rate,
+            player: Player::new(lerp(0.09, 0.012, friction), 0.05, rate),
             pressure,
-            speed: 0.035 + 0.34 * speed,
-            friction: 2.8 + 15.0 * friction,
+            speed: 0.45 + 0.75 * speed,
+            position,
+            bright: 9500.0 * (1.0 - 0.5 * loss) * (1.0 - 0.45 * stiffness),
+            scratch: 0.1 + 0.5 * friction,
             rosin,
-            stretch: [1.0, 1.0 + stiffness * 0.0014, 1.0 + stiffness * 0.0032, 1.0 + stiffness * 0.0058],
-            damping: damping([q, q * 0.56, q * 0.4, q * 0.3]),
-            levels: [0.82 + 0.18 * node(0.5), 0.11 + 0.24 * node(1.0), 0.04 + 0.15 * node(1.5), 0.015 + 0.09 * node(2.0)],
-            body: [lerp(140.0, 255.0, size), lerp(380.0, 650.0, size)],
-            widths: damping([4.0 + size * 7.0, 5.0 + size * 9.0, 30.0 + sympathetic * 130.0, 1.0]),
+            body: Body::new(MODES, lerp(0.7, 1.16, size), rate),
             body_mix,
+            strings: Tuning::fixed([196.0, 293.66, 440.0, 659.26], [180.0 + 260.0 * sympathetic; 4], rate),
             sympathetic,
         }
     }
 
     #[inline(always)]
-    pub(crate) fn next(&self, s: &mut State, play: &Play, noise: &mut Noise) -> f32 {
-        let pressure = effort(self.pressure, play);
-        if pressure <= 0.000_001 {
-            return rest(s, 0.995);
-        }
-        let slip = (self.speed * (0.7 + 0.3 * play.velocity) - s.back) * (self.friction + 7.0 * pressure);
-        let grip = slip / (1.0 + slip * slip * (0.5 + 2.8 * pressure));
-        let drive = (grip * (0.014 + 0.075 * pressure) + noise.next() * self.rosin * pressure * 0.0045) * (0.55 + 0.45 * play.velocity);
-        let string = mix(s.tone.next(drive, &Tuning::new(partials(play.hz, self.stretch), self.damping, self.rate)), self.levels);
-        s.back = string.clamp(-0.38, 0.38);
-        let body = Tuning::new(F32x4::new([self.body[0], self.body[1], play.hz * 1.5006, 0.0]), self.widths, self.rate);
-        let [low, high, ring, _] = s.body.next(string, &body);
-        string * (0.9 - 0.16 * self.body_mix) + (low * 0.22 + high * 0.12) * self.body_mix + ring * self.sympathetic * 0.14
+    pub(crate) fn next(&self, s: &mut State, play: &Play, noise: &mut Noise) -> [f32; 2] {
+        let white = noise.next();
+        let force = self.player.next(self.pressure, s, play, white);
+        let rosin = white * (self.rosin * 0.5 + self.scratch * force.onset * 0.35);
+        let shift = splat(self.position);
+        // The bow stops the waves that have a node under it, but not completely. Its noise comes while the string slips.
+        let string = play.ensemble.sum(|g| {
+            let wave = saw(play.phase[g], play.step[g]) - saw(play.phase[g] + shift, play.step[g]) * splat(0.35);
+            wave * splat(0.36) + shift.select_gt(play.phase[g], splat(rosin), splat(rosin * 0.3))
+        });
+        let cutoff = (700.0 + self.bright * force.now) / self.player.rate;
+        let string = round(&mut s.smooth[..2], string * splat(force.level * self.speed), share(cutoff * 1.6));
+        let mix = self.body_mix;
+        play.ensemble.sides(string, &mut s.banks, |[low, high, strings], x| {
+            let wood = self.body.next(low, high, x);
+            let ring = if self.sympathetic > 0.0 { strings.next(x, &self.strings).sum() * self.sympathetic * 0.0016 } else { 0.0 };
+            x * (0.8 - 0.55 * mix) + wood * mix * 0.85 + ring
+        })
     }
 }
 
+/// A flute: a jet of air that swings into the pipe and out of it, and the breath around it.
 #[derive(Copy, Clone)]
 pub struct Flute {
-    rate: f32,
+    player: Player,
     pressure: f32,
-    embouchure: f32,
+    drive: f32,
+    offset: f32,
+    bright: f32,
     air: f32,
-    /// How fast the jet and its slow part follow.
-    jet: f32,
-    slow: f32,
+    tone: f32,
     damping: F32x4,
-    levels: [f32; 4],
-    body: Tuning,
+    body: Body,
     body_mix: f32,
 }
 
 impl Flute {
     /// Breath pressure, jet ratio, embouchure, air noise, loss of the bore, reflection at its end, body size, body mix.
     pub fn new([pressure, ratio, embouchure, air, loss, reflection, size, body_mix]: [f32; 8], rate: f32) -> Self {
-        let q = (105.0 + (1.0 - loss) * 430.0) * (0.86 + 0.32 * reflection);
+        const MODES: [[f32; 3]; 8] = [[620.0, 2.0, 0.9], [1250.0, 2.5, 0.6], [2100.0, 3.0, 0.5], [3300.0, 3.0, 0.5], [4700.0, 3.0, 0.4], [6400.0, 3.0, 0.3], [8800.0, 3.0, 0.2], [380.0, 2.0, 0.3]];
+        let q = (14.0 + 30.0 * reflection) * (1.0 - 0.6 * loss);
         Self {
-            rate,
+            player: Player::new(lerp(0.012, 0.06, ratio), 0.035, rate),
             pressure,
-            embouchure,
-            air: 0.01 + 0.06 * air,
-            jet: 0.01 + 0.06 * (1.0 - ratio),
-            slow: 0.006 + 0.01 * ratio,
-            damping: damping([q, q * 0.44, q * 0.28, 1.0]),
-            levels: [1.0, 0.05 + 0.2 * embouchure, 0.012 + 0.075 * embouchure, 0.0],
-            body: Tuning::fixed([lerp(560.0, 1160.0, size), 0.0, 0.0, 0.0], [3.0 + size * 5.0, 1.0, 1.0, 1.0], rate),
+            drive: 0.35 + 3.4 * embouchure,
+            offset: 0.15 + 0.5 * embouchure,
+            bright: lerp(11000.0, 2500.0, ratio),
+            air: air * (1.0 + 0.8 * loss),
+            tone: (1.0 - 0.45 * loss) * (0.75 + 0.25 * reflection),
+            damping: damping([q, q * 1.2, q * 1.3, q * 1.4]),
+            body: Body::new(MODES, lerp(0.8, 1.35, size), rate),
             body_mix,
         }
     }
 
-    /// The jet makes broad noise and the bore selects the pitch.
     #[inline(always)]
-    pub(crate) fn next(&self, s: &mut State, play: &Play, noise: &mut Noise) -> f32 {
-        let pressure = effort(self.pressure, play);
-        if pressure <= 0.000_001 {
-            return rest(s, 0.992);
-        }
-        let turbulence = noise.next() * pressure * self.air;
-        let target = pressure * (0.16 + 0.42 * play.velocity) + turbulence - s.back * (0.055 + 0.085 * self.embouchure);
-        s.jet[0] += self.jet * (target - s.jet[0]);
-        s.jet[1] += self.jet * (s.jet[0] - s.jet[1]);
-        let jet = s.jet[1];
-        let bent = jet * (1.0 - (jet * jet * (0.7 + 1.05 * self.embouchure)).clamp(0.0, 0.94));
-        s.slow += self.slow * (bent - s.slow);
-        let edge = (bent - s.slow) * 0.015 + turbulence * (0.95 + 0.75 * pressure);
-        let tuning = Tuning::new(F32x4::splat(play.hz) * F32x4::new([1.0, 2.001, 3.003, 0.0]), self.damping, self.rate);
-        let bore = mix(s.tone.next(edge, &tuning), self.levels) * 5.0 + turbulence * 0.018;
-        s.back = bore.clamp(-0.38, 0.38);
-        bore + s.body.next(bore, &self.body)[0] * self.body_mix * 0.14
+    pub(crate) fn next(&self, s: &mut State, play: &Play, noise: &mut Noise) -> [f32; 2] {
+        let white = noise.next();
+        let force = self.player.next(self.pressure, s, play, white);
+        // The harder it blows, the further the jet leaves the edge on both sides: that adds the overtones.
+        let (drive, offset) = (splat(0.25 + self.drive * force.now), splat(self.offset));
+        let level = splat(0.62 * self.tone) / (splat(0.45) + drive);
+        let tone = play.ensemble.sum(|g| {
+            let x = drive * (sines(play.phase[g]) + offset);
+            // Together with the octave, which speaks first.
+            (x / (splat(1.0) + x * x).sqrt()) * level * splat(1.6) + sines(play.phase[g] + play.phase[g]) * splat(0.22 * force.onset)
+        });
+        let tone = round(&mut s.smooth[..2], tone, share((1200.0 + self.bright * force.now * 1.6) / self.player.rate));
+        let tone = above(&mut s.smooth[2], tone, share(60.0 / self.player.rate));
+        // The pipe colours the breath with its own pitches; the rest of it hisses past.
+        let breath = white * force.level * (self.air * (0.25 + force.now) + 0.10 * force.onset);
+        let pipe = Tuning::new(splat(play.hz) * F32x4::new([1.0, 2.0, 3.0, 4.0]), self.damping, self.player.rate);
+        let [bank, ..] = &mut s.banks[0];
+        let colour = (bank.next(breath, &pipe) * F32x4::new([0.09, 0.07, 0.05, 0.035])).sum();
+        play.ensemble.sides(tone * splat(force.level) + splat(colour), &mut s.banks, |[_, low, high], x| {
+            let near = self.body.next(low, high, x * 0.5 + breath * 0.22);
+            x + near * (0.25 + self.body_mix)
+        })
     }
 }
 
-/// The four partials of a bore that is not quite harmonic.
-#[inline(always)]
-fn bore(hz: f32) -> F32x4 {
-    F32x4::splat(hz) * F32x4::new([1.0, 2.002, 3.006, 4.012])
-}
-
-/// A bore that rings shorter fills faster, and more of the flow drives it: together, notes start in time.
-const REED_WIDTH: f32 = 0.25;
-const REED_GAIN: f32 = 4.0;
-/// Brings the reed to the level of the other wind instruments.
-const REED_LEVEL: f32 = 0.115;
-
+/// A reed opens and shuts the pipe: a pulse, half as long as the period in a cylinder and shorter in a cone.
 #[derive(Copy, Clone)]
 pub struct Reed {
-    rate: f32,
+    player: Player,
     pressure: f32,
-    stiffness: f32,
-    aperture: f32,
-    loss: f32,
+    shut: f32,
+    bright: f32,
+    level: f32,
     noise: f32,
-    back: f32,
-    damping: F32x4,
-    levels: [f32; 4],
-    body: Tuning,
+    even: f32,
+    body: Body,
     body_mix: f32,
 }
 
 impl Reed {
     /// Breath pressure, stiffness, aperture, damping, noise, conicity of the bore, loss at the bell, body mix.
     pub fn new([pressure, stiffness, aperture, loss, noise, conicity, bell, body_mix]: [f32; 8], rate: f32) -> Self {
-        let q = (95.0 + (1.0 - bell) * 340.0) * (0.88 + 0.18 * conicity) * REED_WIDTH;
+        const MODES: [[f32; 3]; 8] = [[420.0, 3.0, 0.7], [760.0, 4.0, 1.0], [1350.0, 5.0, 1.0], [2050.0, 5.0, 0.6], [2900.0, 5.0, 0.8], [4200.0, 4.0, 0.5], [6200.0, 3.0, 0.3], [240.0, 2.0, 0.3]];
+        let q = lerp(1.25, 0.6, bell);
         Self {
-            rate,
+            player: Player::new(lerp(0.012, 0.03, loss), 0.03, rate),
             pressure,
-            stiffness,
-            aperture,
-            loss,
-            noise,
-            back: 0.62 + 0.2 * conicity,
-            damping: damping([q, q * 0.6, q * 0.44, q * 0.33]),
-            levels: [1.0, 0.06 + 0.34 * conicity, 0.12 + 0.1 * (1.0 - conicity), 0.03 + 0.08 * conicity],
-            body: Tuning::fixed([lerp(480.0, 980.0, conicity), 0.0, 0.0, 0.0], [4.0 + body_mix * 6.0, 1.0, 1.0, 1.0], rate),
+            shut: 0.5 - 0.33 * conicity,
+            bright: 7200.0 * (1.0 - 0.55 * loss) * (1.25 - 0.5 * stiffness) * (0.6 + 0.8 * aperture),
+            level: aperture / (aperture + 0.25) * (1.3 - 0.35 * stiffness),
+            noise: noise * (0.8 + bell),
+            even: 0.3 * conicity,
+            body: Body::new(MODES.map(|[hz, width, gain]| [hz, width * q, gain]), lerp(1.12, 0.96, conicity), rate),
             body_mix,
         }
     }
 
     #[inline(always)]
-    pub(crate) fn next(&self, s: &mut State, play: &Play, noise: &mut Noise) -> f32 {
-        let pressure = effort(self.pressure, play);
-        if pressure <= 0.000_001 {
-            return rest(s, 0.992);
-        }
-        // A reed sounds from the pressure that closes it halfway up to the one that shuts it.
-        let shut = self.aperture / (0.36 + 1.1 * self.stiffness);
-        let breath = shut * (0.62 + 0.3 * pressure * (0.3 + 0.7 * play.velocity));
-        let difference = breath - s.back * self.back;
-        let opening = (self.aperture - difference * (0.36 + 1.1 * self.stiffness)).clamp(0.0, 1.0);
-        let flow = soften(difference * (1.8 + 2.0 * self.stiffness)) * opening / (1.0 + self.loss * difference.abs() * 3.0);
-        let flow = flow + noise.next() * self.noise * pressure * opening * 0.014;
-        // Far below the note, or the bore would be driven out of phase and low notes would not start.
-        let share = play.hz * (0.4 + 1.0 * (1.0 - self.loss)) / self.rate;
-        s.slow += share * (flow - s.slow);
-        let drive = (flow - s.slow) * (0.075 + 0.08 * pressure) * REED_GAIN;
-        let out = mix(s.tone.next(drive, &Tuning::new(bore(play.hz), self.damping, self.rate)), self.levels);
-        s.back = out.clamp(-0.36, 0.36);
-        (out + s.body.next(out, &self.body)[0] * self.body_mix * 0.14) * REED_LEVEL
+    pub(crate) fn next(&self, s: &mut State, play: &Play, noise: &mut Noise) -> [f32; 2] {
+        let white = noise.next();
+        let force = self.player.next(self.pressure, s, play, white);
+        let breath = white * (self.noise * (0.12 + 0.3 * force.now) + 0.12 * force.onset);
+        let shut = splat(self.shut);
+        let reed = play.ensemble.sum(|g| {
+            let (phase, step) = (play.phase[g], play.step[g]);
+            let wave = saw(phase, step);
+            let pulse = wave - saw(phase + shut, step);
+            // Air passes only while the reed is open.
+            pulse * splat(0.3) + wave * splat(self.even * 0.4) + shut.select_gt(phase, splat(breath * 0.25), splat(breath))
+        });
+        let cutoff = (420.0 + self.bright * force.now + 0.6 * play.hz) / self.player.rate;
+        let reed = round(&mut s.smooth[..2], reed * splat(force.level * self.level), share(cutoff));
+        let reed = above(&mut s.smooth[2], reed, share(110.0 / self.player.rate));
+        let mix = self.body_mix;
+        play.ensemble.sides(reed, &mut s.banks, |[low, high, _], x| {
+            let tube = self.body.next(low, high, x);
+            x * (0.75 - 0.4 * mix) + tube * mix
+        })
     }
 }
 
+/// Lips that buzz into a cup. The air steepens on its way through the tube, so loud notes are much brighter than soft
+/// ones, and the brightness swells with the breath.
 #[derive(Copy, Clone)]
 pub struct Brass {
-    rate: f32,
+    player: Player,
     pressure: f32,
-    tension: f32,
-    loss: f32,
+    bright: f32,
     air: f32,
-    flare: f32,
-    /// Pitch of the lips relative to the note, and their width.
-    lips: f32,
-    lip_damping: F32x4,
-    cup: Tuning,
-    damping: F32x4,
-    body: Tuning,
+    scoop: f32,
+    bell: f32,
+    body: Body,
     body_mix: f32,
 }
 
 impl Brass {
     /// Breath pressure, tension, mass and damping of the lips, mouthpiece, flare, loss at the bell, air noise, body mix.
     pub fn new([pressure, tension, mass, loss, mouthpiece, flare, bell, air, body_mix]: [f32; 9], rate: f32) -> Self {
-        let q = (120.0 + (1.0 - bell) * 430.0) * (0.92 + 0.18 * flare);
+        let cup = lerp(620.0, 1500.0, mouthpiece);
+        let (q, warm) = (lerp(1.2, 0.7, bell), lerp(260.0, 520.0, flare));
         Self {
-            rate,
+            player: Player::new(lerp(0.016, 0.06, mass), 0.045, rate),
             pressure,
-            tension,
-            loss,
-            air: 0.0035 + 0.03 * air,
-            flare,
-            // The bore sets the pitch. The lips only move within the range in which it can hold them.
-            lips: 1.0 + (tension - 0.5) * 0.01 - (mass - 0.5) * 0.008,
-            lip_damping: damping([lerp(42.0, 12.0, loss) * (0.88 + 0.22 * tension); 4]),
-            cup: Tuning::fixed([lerp(380.0, 1050.0, mouthpiece), 0.0, 0.0, 0.0], [4.0 + mouthpiece * 9.0, 1.0, 1.0, 1.0], rate),
-            damping: damping([q, q * 0.6, q * 0.45, q * 0.34]),
-            body: Tuning::fixed([lerp(240.0, 620.0, flare), 0.0, 0.0, 0.0], [3.5 + body_mix * 5.0, 1.0, 1.0, 1.0], rate),
+            bright: 13500.0 * (0.55 + 0.8 * tension) * (0.6 + 0.6 * flare) * (1.0 - 0.6 * loss),
+            air,
+            scoop: 0.1 + 0.2 * mass,
+            bell: lerp(420.0, 180.0, flare),
+            body: Body::new([[cup, 2.2 * q, 1.1], [cup * 1.95, 3.0 * q, 0.7], [cup * 3.1, 3.0 * q, 0.5], [cup * 4.6, 3.0 * q, 0.35], [warm, 2.0 * q, 0.7], [warm * 1.7, 2.5 * q, 0.5], [7800.0, 2.0, 0.2], [150.0, 1.5, 0.3]], 1.0, rate),
             body_mix,
         }
     }
 
     #[inline(always)]
-    pub(crate) fn next(&self, s: &mut State, play: &Play, noise: &mut Noise) -> f32 {
-        let pressure = effort(self.pressure, play);
-        if pressure <= 0.000_001 {
-            return rest(s, 0.992);
-        }
-        let air = noise.next() * pressure * self.air;
-        let [lip, ..] = s.lips.next(air, &Tuning::new(F32x4::splat(play.hz * self.lips), self.lip_damping, self.rate));
-        let difference = pressure * (0.3 + 0.62 * play.velocity) - s.back * (0.5 + 0.18 * self.flare);
-        let opening = (0.34 + lip * (3.0 + 2.2 * self.tension) - difference * (0.035 + 0.08 * self.loss)).clamp(0.0, 0.92);
-        let flow = opening * soften(difference * (1.65 + 1.45 * self.tension));
-        s.slow += (0.01 + 0.014 * self.loss) * (flow - s.slow);
-        let flow = flow - s.slow;
-        let [cup, ..] = s.cup.next(flow + lip * 0.3, &self.cup);
-        let drive = (lip * (0.7 + 0.4 * pressure) + flow * 0.24 + cup * 0.1) * (0.42 + 0.38 * pressure);
-        let bright = (0.1 + pressure * 0.56 + self.flare * 0.34).clamp(0.0, 1.0);
-        let levels = [1.0, 0.08 + 0.34 * bright, 0.025 + 0.22 * bright, 0.008 + 0.11 * bright];
-        let out = mix(s.tone.next(drive, &Tuning::new(bore(play.hz), self.damping, self.rate)), levels) * 3.0;
-        s.back = out.clamp(-0.42, 0.42);
-        out + cup * 0.06 + s.body.next(out, &self.body)[0] * self.body_mix * 0.12
+    pub(crate) fn next(&self, s: &mut State, play: &Play, noise: &mut Noise) -> [f32; 2] {
+        let white = noise.next();
+        let force = self.player.next(self.pressure, s, play, white);
+        // The lips find their pitch from below, and never repeat a period exactly.
+        let late = splat(self.scoop * force.onset + force.unrest * (0.004 + 0.03 * self.air));
+        let breath = white * (self.air * 0.4 * (0.2 + force.now) + 0.05 * force.onset);
+        let lips = play.ensemble.sum(|g| {
+            let phase = play.phase[g] + late;
+            (saw(phase, play.step[g]) - saw(phase + splat(0.12), play.step[g]) * splat(0.3)) * splat(0.42) + splat(breath)
+        });
+        let cutoff = (260.0 + self.bright * force.now * force.now + 0.7 * play.hz) / self.player.rate;
+        let tube = round(&mut s.smooth[..2], lips * splat(force.level), share(cutoff));
+        // The bell sends high partials out and low ones back.
+        let tube = tube - (tube - above(&mut s.smooth[2], tube, share(self.bell / self.player.rate))) * splat(0.6);
+        let mix = self.body_mix;
+        play.ensemble.sides(tube, &mut s.banks, |[low, high, _], x| {
+            let horn = self.body.next(low, high, x);
+            x * (0.95 - 0.35 * mix) + horn * (0.25 + 0.6 * mix)
+        })
     }
 }
+
+/// The voice: folds that open and close, breath that passes while they are open, and five formants.
+#[derive(Copy, Clone)]
+pub struct Vocal {
+    player: Player,
+    tilt: f32,
+    open: f32,
+    breath: f32,
+    vowel: f32,
+    shift: f32,
+    damping: F32x4,
+    levels: F32x4,
+    chest: f32,
+    nasal: f32,
+    chest_hz: f32,
+    widths: F32x4,
+}
+
+impl Vocal {
+    /// Tension, open quotient, breathiness, vowel, formant shift in octaves, formant width, levels of formants 3 and 4,
+    /// chest, nasality.
+    pub fn new([tension, open, breath, vowel, shift, width, third, fourth, chest, nasal]: [f32; 10], rate: f32) -> Self {
+        let q = [[13.0, 5.0], [17.0, 7.0], [24.0, 10.0], [26.0, 11.0]].map(|[narrow, wide]| lerp(narrow, wide, width));
+        let gain = [1.0, -0.62, 0.2 + 0.55 * third, -(0.12 + 0.5 * fourth)];
+        Self {
+            player: Player::new(0.02, 0.05, rate),
+            tilt: 500.0 + 3600.0 * tension,
+            open: lerp(0.32, 0.8, open),
+            breath,
+            vowel,
+            shift,
+            damping: damping(q),
+            levels: F32x4::new([0, 1, 2, 3].map(|i| gain[i] / q[i])),
+            chest,
+            nasal,
+            chest_hz: lerp(130.0, 260.0, chest),
+            widths: damping([12.0, 4.0, 2.0 + 2.0 * chest, 1.0]),
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn next(&self, s: &mut State, play: &Play, noise: &mut Noise) -> [f32; 2] {
+        let rate = self.player.rate;
+        let white = noise.next();
+        let force = self.player.next(1.0, s, &Play { pressure: 1.0, timbre: 0.5, ..*play }, white);
+        let breath = white * self.breath * (0.5 + 0.8 * force.onset);
+        let (open, round_part) = (splat(self.open), splat(0.55 * self.open));
+        let folds = play.ensemble.sum(|g| {
+            let phase = play.phase[g];
+            let phase = phase - phase.floor();
+            // The flow stops at once when the folds close: that excites the formants. A longer opening is rounder.
+            saw(phase, play.step[g]) * splat(0.5) + sines(phase) * round_part + open.select_gt(phase, splat(breath), splat(breath * 0.25))
+        });
+        let folds = round(&mut s.smooth[..2], folds * splat(force.level), share((self.tilt * (0.45 + 0.9 * force.now) + play.hz) / rate));
+        let folds = above(&mut s.smooth[2], folds, share(90.0 / rate));
+        let vowel = (self.vowel + (play.timbre - 0.5) * 0.3 + play.formant * 0.28).clamp(0.0, 1.0);
+        let size = exp2(self.shift + play.formant * 0.45);
+        // From an open vowel to a closed one.
+        let (from, to) = (F32x4::new([730.0, 1090.0, 2440.0, 3400.0]), F32x4::new([270.0, 2290.0, 3010.0, 3700.0]));
+        // A singer opens the mouth so that the first formant stays above the note.
+        let lowest = F32x4::new([play.hz * 1.04, 0.0, 0.0, 0.0]);
+        let mouth = Tuning::new(((from + (to - from) * splat(vowel)) * splat(size)).max(lowest), self.damping, rate);
+        let head = Tuning::new(F32x4::new([4500.0 * size, lerp(240.0, 315.0, vowel), self.chest_hz, 0.0]), self.widths, rate);
+        let weights = F32x4::new([0.3 / 12.0, self.nasal * 0.25, self.chest * 0.2, 0.0]);
+        play.ensemble.sides(folds, &mut s.banks, |[throat, rest, _], x| x * 0.06 + ((throat.next(x, &mouth) * self.levels).sum() + (rest.next(x, &head) * weights).sum()) * 1.6)
+    }
+}
+
+#[cfg(test)]
+macro_rules! stop {
+    ($($model:ident)*) => { $(impl $model { pub(crate) fn stop(&mut self) { self.pressure = 0.0; } })* };
+}
+#[cfg(test)]
+stop!(Bowed Flute Reed Brass);

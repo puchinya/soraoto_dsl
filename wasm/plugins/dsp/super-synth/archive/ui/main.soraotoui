@@ -22,7 +22,7 @@ ui SuperSynth {
     ja {
       type: "音源タイプ" volume: "音量"
       source: "音の元" filter: "明るさ" motion: "動き" space: "広がり" play: "弾き方" stroke: "ストローク" body: "胴と弦" mic: "マイクと音"
-      osc_a: "オシレーターA" osc_b: "オシレーターB" more: "加える音" cross: "かけ合わせ" unison: "ユニゾン"
+      osc_a: "オシレーターA" osc_b: "オシレーターB" more: "加える音" cross: "かけ合わせ" unison: "ユニゾン" players: "人数"
       position: "波形" level: "音量" warp: "変形" semitones: "音程" detune: "ずれ" sub: "低い音" octave: "オクターブ" noise: "ノイズ" color: "ノイズの色" pulse: "パルス幅" fm: "FM" fm_from: "FMの元" ring: "リング" sync: "シンク" ratio: "シンク比" bend: "位相の曲げ" voices: "本数" spread: "左右の幅" phase: "位相のばらつき"
       string: "弦" bow: "弓" breath: "息" pipe: "管" lips: "くちびる" throat: "声帯" mouth: "口の形" resonance: "胴の響き" hammer: "ハンマー" pickup: "ピックアップ" board: "響板" pedals: "ペダル"
       pick: "弾く位置" hardness: "硬さ" damping: "減り方" stiff: "弦のかたさ" size: "大きさ" mix: "混ぜる量" sympathetic: "共鳴" loss: "駒の減衰" decay: "長さ" drive: "ひずみ" bell: "鐘の音" knock: "胴の音"
@@ -44,7 +44,7 @@ ui SuperSynth {
     en {
       type: "Type" volume: "Volume"
       source: "Source" filter: "Filter" motion: "Motion" space: "Space" play: "Playing" stroke: "Strum" body: "Body & strings" mic: "Mics & output"
-      osc_a: "Oscillator A" osc_b: "Oscillator B" more: "More sources" cross: "Cross modulation" unison: "Unison"
+      osc_a: "Oscillator A" osc_b: "Oscillator B" more: "More sources" cross: "Cross modulation" unison: "Unison" players: "Players"
       position: "Wave" level: "Level" warp: "Warp" semitones: "Semitones" detune: "Detune" sub: "Sub" octave: "Octave" noise: "Noise" color: "Noise color" pulse: "Pulse width" fm: "FM" fm_from: "FM from" ring: "Ring" sync: "Sync" ratio: "Sync ratio" bend: "Phase bend" voices: "Voices" spread: "Spread" phase: "Phase"
       string: "String" bow: "Bow" breath: "Breath" pipe: "Pipe" lips: "Lips" throat: "Vocal folds" mouth: "Mouth" resonance: "Body" hammer: "Hammer" pickup: "Pickup" board: "Soundboard" pedals: "Pedals"
       pick: "Pick position" hardness: "Hardness" damping: "Damping" stiff: "Stiffness" size: "Size" mix: "Mix" sympathetic: "Sympathetic" loss: "Bridge loss" decay: "Decay" drive: "Drive" bell: "Bell" knock: "Body"
@@ -216,15 +216,19 @@ ui SuperSynth {
               group { title: @string  grow: 1  row { knob bow_string_damping { style: bowed  label: @damping } knob bow_string_stiffness { style: bowed  label: @stiff } } }
               group { title: @resonance  grow: 1  row { knob bow_body_size { style: bowed  label: @size } knob bow_body_mix { style: bowed  label: @mix } knob bow_sympathetic { style: bowed  label: @sympathetic } } }
             }
+            group { title: @players  row { gap: 10  number unison_voices { label: @players } knob unison_detune { style: bowed  label: @detune } knob stereo_spread { style: bowed  label: @spread } } }
           } else when engine_model == flute {
             group { title: @breath  row { gap: 10  knob flute_breath_pressure { style: flute  size: large  label: @pressure } knob flute_jet_ratio { style: flute  label: @jet } knob flute_embouchure { style: flute  label: @mouthpiece } knob flute_air_noise { style: flute  label: @air } } }
             group { title: @pipe  row { gap: 10  knob flute_bore_loss { style: flute  label: @bore } knob flute_end_reflection { style: flute  label: @end } knob flute_body_size { style: flute  label: @size } knob flute_body_mix { style: flute  label: @mix } } }
+            group { title: @players  row { gap: 10  number unison_voices { label: @players } knob unison_detune { style: flute  label: @detune } knob stereo_spread { style: flute  label: @spread } } }
           } else when engine_model == reed {
             group { title: @breath  row { gap: 10  knob reed_breath_pressure { style: reed  size: large  label: @pressure } knob reed_stiffness { style: reed  label: @reed } knob reed_aperture { style: reed  label: @gap } knob reed_damping { style: reed  label: @damping } knob reed_noise { style: reed  label: @air } } }
             group { title: @pipe  row { gap: 10  knob reed_bore_conicity { style: reed  label: @cone } knob reed_bell_loss { style: reed  label: @bells } knob reed_body_mix { style: reed  label: @mix } } }
+            group { title: @players  row { gap: 10  number unison_voices { label: @players } knob unison_detune { style: reed  label: @detune } knob stereo_spread { style: reed  label: @spread } } }
           } else when engine_model == brass {
             group { title: @lips  row { gap: 10  knob brass_breath_pressure { style: brass  size: large  label: @pressure } knob brass_lip_tension { style: brass  label: @tension } knob brass_lip_mass { style: brass  label: @mass } knob brass_lip_damping { style: brass  label: @damping } knob brass_air_noise { style: brass  label: @air } } }
             group { title: @pipe  row { gap: 10  knob brass_mouthpiece { style: brass  label: @cup } knob brass_bore_flare { style: brass  label: @flare } knob brass_bell_loss { style: brass  label: @bells } knob brass_body_mix { style: brass  label: @mix } } }
+            group { title: @players  row { gap: 10  number unison_voices { label: @players } knob unison_detune { style: brass  label: @detune } knob stereo_spread { style: brass  label: @spread } } }
           } else {
             group { title: @mouth  row { gap: 10  knob vocal_vowel_morph { style: vocal  size: large  label: @vowel } knob vocal_formant_shift { style: vocal  size: large  label: @shift } knob vocal_formant_bandwidth { style: vocal  label: @width } knob vocal_formant_3 { style: vocal  label: @third } knob vocal_formant_4 { style: vocal  label: @fourth } } }
             row {
@@ -232,6 +236,7 @@ ui SuperSynth {
               group { title: @throat  grow: 1  row { knob vocal_glottal_tension { style: vocal  label: @tension } knob vocal_open_quotient { style: vocal  label: @open } knob vocal_breathiness { style: vocal  label: @breathy } } }
               group { title: @resonance  grow: 1  row { knob vocal_chest { style: vocal  label: @chest } knob vocal_nasality { style: vocal  label: @nose } } }
             }
+            group { title: @players  row { gap: 10  number unison_voices { label: @players } knob unison_detune { style: vocal  label: @detune } knob stereo_spread { style: vocal  label: @spread } } }
           }
           group { title: @loudness  envelope { style: moving  height: 90  attack: amp_attack  decay: amp_decay  sustain: amp_sustain  release: amp_release } }
         }

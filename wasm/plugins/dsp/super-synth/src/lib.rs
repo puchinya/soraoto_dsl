@@ -404,11 +404,13 @@ impl Plugin for SuperSynth {
     }
 
     fn new(config: &Config, heap: &mut Heap) -> Self {
+        // A pluck fills the whole line of its string, so what the tables leave there does not matter.
+        let mut strings = heap.take::<f32>(VOICES * string_len(config));
         let synth = Synth {
             rate: config.sample_rate,
-            tables: Tables::new(config, heap),
+            tables: Tables::new(config, heap, &mut strings[..Tables::WORK]),
             voices: [Voice::idle(); VOICES],
-            strings: heap.take(VOICES * string_len(config)),
+            strings,
             string_len: string_len(config),
             piano: heap.take(1),
             piano_built: false,
@@ -561,7 +563,6 @@ mod tests {
             on(&mut rig, 57.0);
             assert!(!rig.plugin.can_sleep());
             let [l, r] = run(&mut rig, 48000);
-            // sax_warm is by far the quietest, as it was in C.
             assert!((0.001..1.0).contains(&peak(&l)) && (0.001..1.0).contains(&peak(&r)), "preset {id}: {}", peak(&l));
             off(&mut rig, 57.0);
             let seconds = (0..20).find(|_| {
@@ -764,5 +765,41 @@ mod tests {
         let [square, middle, thin] = [0.43, 0.5, 0.57].map(change);
         assert!(square > 0.01 && middle > 0.01 && thin > 0.01, "{square} {middle} {thin}");
         assert_eq!([0.28, 0.5, 0.72].map(|x| tables::Morph::new(x).pulse), [0.0, 1.0, 0.0]);
+    }
+
+    /// Strength of a sine wave in `x`.
+    fn level(x: &[f32], hz: f64) -> f64 {
+        let part = |f: fn(f64) -> f64| x.iter().enumerate().map(|(i, x)| *x as f64 * f(std::f64::consts::TAU * hz / RATE as f64 * i as f64)).sum::<f64>();
+        part(f64::sin).hypot(part(f64::cos)) / x.len() as f64
+    }
+
+    #[test]
+    fn a_low_saw_has_its_high_partials() {
+        let mut rig = synth(&PURE);
+        [(p::OSC_A_POSITION, 2.0 / 7.0), (p::KEYTRACK, 0.0), (p::FILTER_ENV_AMOUNT, 0.0)].into_iter().for_each(|(i, v)| set(&mut rig, i, v));
+        on(&mut rig, 33.0);
+        run(&mut rig, 4800);
+        let [l, _] = run(&mut rig, 48000);
+        let partial = |n: usize| level(&l, 55.0 * n as f64);
+        for n in [40, 80, 160] {
+            assert!(partial(n) > 0.2 * partial(1) / n as f64, "{n}: {} {}", partial(n), partial(1));
+        }
+    }
+
+    /// Both arrive at their time, and are past the middle long before.
+    #[test]
+    fn decay_and_release_slow_down_towards_their_end() {
+        let mut rig = synth(&PURE);
+        [(p::FILTER_ENV_AMOUNT, 0.0), (p::AMP_ATTACK, 0.001), (p::AMP_DECAY, 1.0), (p::AMP_SUSTAIN, 0.2), (p::AMP_RELEASE, 1.0)].into_iter().for_each(|(i, v)| set(&mut rig, i, v));
+        on(&mut rig, 69.0);
+        let loud = |rig: &mut Synth, frames: usize| peak(&run(rig, frames)[0][frames - 480..]);
+        let start = loud(&mut rig, 960);
+        let [middle, end, later] = [23040, 24960, 24000].map(|n| loud(&mut rig, n) / start);
+        assert!((0.24..0.36).contains(&middle) && (0.19..0.23).contains(&end) && (end / later - 1.0).abs() < 0.03, "{middle} {end} {later}");
+        off(&mut rig, 69.0);
+        let middle = loud(&mut rig, 24000) / start;
+        assert!((0.005..0.05).contains(&middle), "{middle}");
+        run(&mut rig, 25000);
+        assert!(peak(&run(&mut rig, 480)[0]) < 1e-6);
     }
 }
