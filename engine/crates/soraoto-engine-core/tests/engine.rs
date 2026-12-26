@@ -677,6 +677,12 @@ fn edit(old: &Song, new: &Song, reuse: &[Option<usize>], workers: usize, cycle: 
 /// As `edit`. `ringing` has pairs of a new plugin and the old one that rings on beside it.
 #[allow(clippy::too_many_arguments)]
 fn replace(old: &Song, new: &Song, reuse: &[Option<usize>], ringing: &[(usize, usize)], workers: usize, cycle: Option<(i64, i64)>, at: u32, blocks: u32) -> (Pcm, Host) {
+    let (out, host, _) = watched(old, new, reuse, ringing, workers, cycle, at, blocks);
+    (out, host)
+}
+/// As `replace`. Also returns the position before each block that is taken after the edit, and the number of the first one.
+#[allow(clippy::too_many_arguments)]
+fn watched(old: &Song, new: &Song, reuse: &[Option<usize>], ringing: &[(usize, usize)], workers: usize, cycle: Option<(i64, i64)>, at: u32, blocks: u32) -> (Pcm, Host, (usize, Vec<i64>)) {
     let (engine, mut host) = old.engine(workers);
     let work = |host: &mut Host, f: &mut dyn FnMut(&mut Host)| {
         std::thread::scope(|scope| {
@@ -714,9 +720,15 @@ fn replace(old: &Song, new: &Song, reuse: &[Option<usize>], ringing: &[(usize, u
     plugins.extend(ringing.iter().map(|(_, o)| boxes[*o].take().unwrap()));
     host = Host { plugins: Arc::new(plugins), signal: Default::default(), log: host.log };
     engine.swap(next.unwrap(), 2 * blocks as i64 * FRAMES as i64);
-    work(&mut host, &mut |host| out.extend(pull(&engine, host, blocks - (out.len() / FRAMES) as u32)));
+    let (first, mut places) = (out.len() / FRAMES, vec![]);
+    work(&mut host, &mut |host| {
+        for _ in first..blocks as usize {
+            places.push(engine.status().position);
+            out.extend(pull(&engine, host, 1));
+        }
+    });
     assert_eq!(engine.status().faults, 0);
-    (out, host)
+    (out, host, (first, places))
 }
 fn all_kept(song: &Song) -> Vec<Option<usize>> {
     (0..song.plan.plugins.len()).map(Some).collect()
@@ -825,6 +837,52 @@ fn a_replaced_plugin_rings_on() {
     let forever = |level: f32| levels(move || vec![Box::new(Level(level)), Box::new(Level(0.1)), Box::new(Factor(1.0)), Box::new(Factor(1.0))]);
     let (out, _) = replace(&forever(0.2), &forever(0.0), &[None, Some(1), Some(2), Some(3)], &[(0, 0)], 2, None, 40, 4200);
     assert!((out[400_000][0] - 0.3).abs() < 1e-6 && (out.last().unwrap()[0] - 0.1).abs() < 1e-6 && step(&out) < 0.21 / 1024.0);
+}
+
+#[test]
+fn a_new_tempo_keeps_the_place_in_a_loop() {
+    // One beat is 24000 samples before the edit and 48000 after it.
+    const LOOP: i64 = 60_000;
+    for from in [0, 30_000] {
+        for latency in [0, 700] {
+            let song = |bpm: f64| {
+                let beat = |sample: i64| (from + sample) as f64 / 24_000.0;
+                let notes = vec![note(beat(3_000), 0.1, 60.0, 1.0), note(beat(57_000), 0.1, 64.0, 1.0)];
+                let mut s = Song::new(vec![channel("a", Some(0), &[1]), channel("master", None, &[])], vec![edge("a", 0, 1)], vec![track("a", 0, notes)], move || vec![Box::<Synth>::default(), Echo::new(latency, 3000, 0.3)]);
+                (s.plan.tempo[0].bpm, s.plan.tempo[0].end_bpm) = (bpm, bpm);
+                s
+            };
+            let (old, new) = (song(120.0), song(60.0));
+            // The first lap has as many blocks. The edit takes effect behind what is computed by then: in the first lap,
+            // around its end, and in the second one.
+            let lap = ((from + LOOP) / FRAMES as i64) as u32;
+            for at in [lap - 300, lap - 110, lap - 100, lap - 90, lap - 40] {
+                let (_, host, (first, places)) = watched(&old, &new, &all_kept(&new), &[], 2, Some((from, from + LOOP)), at, 2600);
+                let name = format!("loop from {from}, latency {latency}, edit at {at}");
+                let turn = |place: i64, from: i64, length: i64| if place < from + length { place } else { from + (place - from) % length };
+                // Places in the old and in the new song, by the samples since the start. `cut` is where the edit takes effect.
+                let before = |sample: i64| turn(sample, from, LOOP);
+                let after = |sample: i64, cut: i64| {
+                    let place = 2 * before(cut) + sample - cut;
+                    turn(if cut >= from + LOOP && place < 2 * from { place + 2 * LOOP } else { place }, 2 * from, 2 * LOOP)
+                };
+                // The instrument plays ahead of what is heard, by the latency. The first note tells how its samples count.
+                let log: Vec<_> = host.log.lock().unwrap().iter().filter(|e| e.0 == 1).map(|e| (e.1, e.2)).collect();
+                let start = log[0].0 - log[0].1;
+                assert!(log.len() >= 5, "{name}: {log:?}");
+                let block = |k: usize| k as i64 * FRAMES as i64;
+                let fits = |k: &usize| {
+                    let cut = block(*k) + latency as i64;
+                    log.iter().map(|&(sample, place)| (sample - start, place)).all(|(sample, place)| place == if sample < cut { before(sample) } else { after(sample, cut) })
+                };
+                let cut = (first..first + 200).find(fits).unwrap_or_else(|| panic!("{name}: the notes are not where they belong: {log:?}"));
+                for (k, place) in (first..).zip(places) {
+                    let expected = if k < cut { 2 * before(block(k)) } else { after(block(k), block(cut) + latency as i64) };
+                    assert_eq!(place, expected, "{name}: block {k}, cut at {cut}");
+                }
+            }
+        }
+    }
 }
 
 #[test]

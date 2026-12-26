@@ -103,14 +103,26 @@ for (const memory of ["shared", "isolated"]) jobs.push((async () => {
 })());
 
 jobs.push((async () => {
-  const { s, heard, until } = await playing(base, "shared", { at: 12000, loop: [0, 60000] });
+  // The end of the lap lies in what is computed before the edit, and with one thread in the part that the output does not have yet.
+  const { s, heard, context } = await playing(base, "shared", { at: ALONE ? 18000 : 40000, loop: [0, 60000] });
   const slow = song(names, ({ plan }) => { plan.tempo = [[0, null, 60, 60, 0]]; });
-  const beat = () => s.beatAt(s.status().position);
-  await s.update(slow.plan, placed(slow, "shared"));
-  const beats = [];
-  for (let i = 0; i < 40; i++) { await until(0); beats.push(beat()); await new Promise((r) => setTimeout(r, 50)); }
-  // The position of blocks computed before the edit is told in the new tempo, so it is off by the look-ahead at most.
-  check("a new tempo keeps the place and the loop", Math.min(...beats) < 1 && Math.min(...beats) > -0.01 && Math.max(...beats) > 2 && Math.max(...beats) < 2.55 && steady(s) && Math.max(...heard.slice(-20000)) > 0.02, `beats ${Math.min(...beats).toFixed(2)} to ${Math.max(...beats).toFixed(2)}, ${s.status().underruns} underruns, peak ${Math.max(...heard.slice(-20000)).toFixed(3)}`);
+  // Every return to the start that is seen from the edit on, until two laps have ended after it.
+  const returns: { from: number; to: number; missed: number }[] = [];
+  let edited = false, left = 2, last = { beat: s.beatAt(s.status().position), time: context.currentTime }, lowest = last.beat, highest = last.beat;
+  const update = s.update(slow.plan, placed(slow, "shared")).then(() => { edited = true; });
+  await wait(() => {
+    const beat = s.beatAt(s.status().position), time = context.currentTime;
+    [lowest, highest] = [Math.min(lowest, beat), Math.max(highest, beat)];
+    if (beat < last.beat - 1) {
+      // The beats of the loop that nobody saw, less those that were played since the last look, at two per second at most.
+      returns.push({ from: last.beat, to: beat, missed: 2.5 - last.beat + beat - (time - last.time) * 2 });
+      if (edited) left--;
+    }
+    if (beat !== last.beat) last = { beat, time };
+    return !left;
+  });
+  await update;
+  check("a new tempo keeps the place and the loop", returns.every((r) => r.missed < 0.1) && lowest > -0.01 && highest < 2.51 && steady(s) && Math.max(...heard.slice(-20000)) > 0.02, `returns ${returns.map((r) => `${r.from.toFixed(2)} to ${r.to.toFixed(2)}`).join(", ")}, beats ${lowest.toFixed(2)} to ${highest.toFixed(2)}, ${s.status().underruns} underruns, peak ${Math.max(...heard.slice(-20000)).toFixed(3)}`);
   await s.dispose();
 })());
 
