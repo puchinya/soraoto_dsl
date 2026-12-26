@@ -20,26 +20,26 @@ ui SuperSynth {
   state part: [play, stroke, body, mic]
   text {
     ja {
-      type: "音源タイプ" volume: "音量"
-      source: "音の元" filter: "明るさ" motion: "動き" space: "広がり" play: "弾き方" stroke: "ストローク" body: "胴と弦" mic: "マイクと音"
-      osc_a: "オシレーターA" osc_b: "オシレーターB" more: "加える音" cross: "かけ合わせ" unison: "ユニゾン" players: "人数"
-      position: "波形" level: "音量" warp: "変形" semitones: "音程" detune: "ずれ" sub: "低い音" octave: "オクターブ" noise: "ノイズ" color: "ノイズの色" pulse: "パルス幅" fm: "FM" fm_from: "FMの元" ring: "リング" sync: "シンク" ratio: "シンク比" bend: "位相の曲げ" voices: "本数" spread: "左右の幅" phase: "位相のばらつき"
-      string: "弦" bow: "弓" breath: "息" pipe: "管" lips: "くちびる" throat: "声帯" mouth: "口の形" resonance: "胴の響き" hammer: "ハンマー" pickup: "ピックアップ" board: "響板" pedals: "ペダル"
-      pick: "弾く位置" hardness: "硬さ" damping: "減り方" stiff: "弦のかたさ" size: "大きさ" mix: "混ぜる量" sympathetic: "共鳴" loss: "駒の減衰" decay: "長さ" drive: "ひずみ" bell: "鐘の音" knock: "胴の音"
-      pressure: "圧力" speed: "速さ" place: "位置" friction: "まさつ" rosin: "松やに"
-      jet: "息の届き" mouthpiece: "歌口" air: "息の音" bore: "管の減衰" end: "管の端" reed: "リードのかたさ" gap: "すき間" cone: "管の広がり" bells: "ベルの減衰" tension: "張り" mass: "重さ" cup: "マウスピース" flare: "朝顔"
-      open: "開き具合" breathy: "息まじり" vowel: "母音" shift: "声の太さ" width: "幅" third: "第3の響き" fourth: "第4の響き" chest: "胸の響き" nose: "鼻の響き"
-      noises: "打つ音" strings: "弦のうなり" harmonic: "倍音のずれ" stereo: "左右の幅" sustain: "サステイン" sostenuto: "ソステヌート"
-      cutoff: "明るさ" kind: "種類" peak: "くせ" follow: "鍵盤に合わせる" by_velocity: "強さで明るく" by_pressure: "押して明るく" amount: "動く量" both: "左右別に" shape: "明るさの形"
-      loudness: "音量の形" first: "ゆれ1" second: "ゆれ2" rate: "速さ" to_pitch: "音の高さへ" to_bright: "明るさへ" to_wave: "波形へ" to_position: "音色で波形を" chance: "音ごとの違い" drift: "音程のゆらぎ" own: "ゆれの違い" ageing: "時間の変化" timbres: "音色の違い" places: "左右の違い"
-      routes: "つなぎ" from: "元" to: "先" playing: "鳴らし方" mode: "鳴らし方" priority: "優先する音" glide: "音のつなぎ" again: "揺れを毎回始める" attack_again: "つないでも立ち上げる" most: "最大の音数"
-      chorus: "コーラス" depth: "深さ" back: "戻り" output: "出力" dirt: "ひずみ" pan: "左右" gain: "音の強さ" total: "全体の幅" quality: "音質と負荷" over: "きめ細かさ" adapt: "負荷で下げる" fewer: "負荷で音を減らす" budget: "使ってよい負荷"
-      model: "ギター" wood: "胴の材" metal: "弦の材" tuning: "チューニング" capo: "カポ"
-      hand: "右手" left: "左手とノイズ" finger: "指とピック" mute: "ミュートの深さ" buzz: "フレットの鳴り" squeak: "指のきしみ" vibrato: "ビブラート" pick_noise: "ピックの音"
-      swing: "振る速さ" tempo: "テンポに合わせる" by_strength: "強く弾くと速く" curve: "加速" up: "上げで弾く本数" human: "人らしさ" change: "コードの切れ目"
-      wooden: "胴" air_boom: "胴の低い響き" shine: "胴の明るさ" when_full: "弦が足りないとき" glide_in: "出だしの音程" out_of_tune: "音程のずれ" sway: "ゆれの混ざり"
-      mics: "マイク" near: "穴からネックへ" room: "部屋の響き" room_size: "部屋の大きさ" press: "音の詰まり"
-      say_strum: "3つ以上の音を同時に書くと、ストロークになります。低い音から書くと下げ、高い音から書くと上げです。"
+      type: "エンジン" volume: "ボリューム"
+      source: "サウンド" filter: "フィルター" motion: "モジュレーション" space: "エフェクト" play: "演奏" stroke: "ストラム" body: "ボディ / 弦" mic: "マイク / 出力"
+      osc_a: "オシレーター A" osc_b: "オシレーター B" more: "サブ / ノイズ" cross: "クロスモジュレーション" unison: "ユニゾン" players: "アンサンブル"
+      position: "ウェーブ" level: "レベル" warp: "ワープ" semitones: "セミトーン" detune: "デチューン" sub: "サブ" octave: "オクターブ" noise: "ノイズ" color: "ノイズカラー" pulse: "パルス幅" fm: "FM" fm_from: "FMソース" ring: "リング" sync: "シンク" ratio: "シンクレシオ" bend: "フェイズ歪み" voices: "ボイス数" spread: "ステレオ幅" phase: "ランダム位相"
+      string: "ストリング" bow: "ボウ" breath: "ブレス" pipe: "ボア" lips: "リップ" throat: "声帯" mouth: "フォルマント" resonance: "ボディ" hammer: "ハンマー" pickup: "ピックアップ" board: "響板" pedals: "ペダル"
+      pick: "ピック位置" hardness: "ハードネス" damping: "ダンピング" stiff: "スティフネス" size: "サイズ" mix: "ミックス" sympathetic: "共鳴弦" loss: "ブリッジロス" decay: "ディケイ" drive: "ドライブ" bell: "ベル" knock: "ボディ"
+      pressure: "プレッシャー" speed: "スピード" place: "ポジション" friction: "フリクション" rosin: "ロジンノイズ"
+      jet: "ジェット" mouthpiece: "アンブシュア" air: "ブレスノイズ" bore: "ボアロス" end: "管端反射" reed: "リードの硬さ" gap: "リード開度" cone: "ボア形状" bells: "ベルロス" tension: "テンション" mass: "マス" cup: "マウスピース" flare: "ベルフレア"
+      open: "声門開度" breathy: "ブレス" vowel: "母音" shift: "シフト" width: "バンド幅" third: "フォルマント 3" fourth: "フォルマント 4" chest: "チェスト" nose: "ネイザル"
+      noises: "ハンマーノイズ" strings: "ユニゾン弦" harmonic: "非調和度" stereo: "ステレオ幅" sustain: "サステイン" sostenuto: "ソステヌート"
+      cutoff: "カットオフ" kind: "タイプ" peak: "レゾナンス" follow: "キートラック" by_velocity: "ベロシティ" by_pressure: "プレッシャー" amount: "アマウント" both: "ステレオ" shape: "フィルターエンベロープ"
+      loudness: "アンプエンベロープ" first: "LFO 1" second: "LFO 2" rate: "レート" to_pitch: "ピッチ" to_bright: "カットオフ" to_wave: "ウェーブ" to_position: "ティンバー" chance: "ボイスバリエーション" drift: "ドリフト" own: "LFOスプレッド" ageing: "経時変化" timbres: "ティンバー" places: "パン"
+      routes: "モジュレーションマトリクス" from: "ソース" to: "デスティネーション" playing: "ボイス" mode: "ボイスモード" priority: "ノートプライオリティ" glide: "ポルタメント" again: "LFOリトリガー" attack_again: "レガートリトリガー" most: "最大発音数"
+      chorus: "コーラス" depth: "デプス" back: "フィードバック" output: "アウトプット" dirt: "サチュレート" pan: "パン" gain: "ボイスゲイン" total: "ステレオ幅" quality: "クオリティ" over: "オーバーサンプリング" adapt: "自動クオリティ" fewer: "自動ボイス制限" budget: "CPUバジェット"
+      model: "ギターモデル" wood: "ボディ材" metal: "弦の材質" tuning: "チューニング" capo: "カポ"
+      hand: "ピッキング" left: "フィンガリング / ノイズ" finger: "ピック / 指" mute: "ミュートの深さ" buzz: "フレットバズ" squeak: "指ノイズ" vibrato: "ビブラート" pick_noise: "ピックノイズ"
+      swing: "スピード" tempo: "テンポシンク" by_strength: "ベロシティ" curve: "ストラムカーブ" up: "アップストローク弦数" human: "ヒューマナイズ" change: "コード間隔"
+      wooden: "ボディ" air_boom: "エアレゾナンス" shine: "ブライトネス" when_full: "弦の割り当て" glide_in: "ピッチグライド" out_of_tune: "ドリフト" sway: "カップリング"
+      mics: "マイク" near: "マイク位置" room: "ルーム" room_size: "ルームサイズ" press: "ドライブ"
+      say_strum: "3音以上を同時に鳴らすとストラムになります。低い音から書くとダウン、高い音から書くとアップです。"
     }
     en {
       type: "Type" volume: "Volume"
@@ -69,7 +69,6 @@ ui SuperSynth {
     row {
       gap: 14
       select engine_model { label: @type }
-      presets
       spacer
       knob master_gain { style: wide  label: @volume }
     }
