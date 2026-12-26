@@ -9,6 +9,7 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
+soraoto-acoustic-guitar = { path = "../../../../engine/crates/soraoto-acoustic-guitar" }
 soraoto-dsp = { path = "../../../../engine/crates/soraoto-dsp" }
 soraoto-grand-piano = { path = "../../../../engine/crates/soraoto-grand-piano" }
 soraoto-physical = { path = "../../../../engine/crates/soraoto-physical" }

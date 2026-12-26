@@ -113,6 +113,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "soraoto-acoustic-guitar"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+]
+
+[[package]]
 name = "soraoto-drum-machine"
 version = "0.1.0"
 dependencies = [
@@ -327,6 +334,7 @@ version = "0.1.0"
 name = "soraoto-super-synth"
 version = "0.1.0"
 dependencies = [
+ "soraoto-acoustic-guitar",
  "soraoto-dsp",
  "soraoto-grand-piano",
  "soraoto-physical",
