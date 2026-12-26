@@ -8,6 +8,21 @@ track Bass { sound: SuperSynth.round_bass }
 track Lead { sound: SuperSynth.mono_lead { portamento: 40ms  lfo1_pitch: 8cent } }
 ```
 
+## Instruments by name
+
+| Family | Presets |
+|---|---|
+| Strings | `violin` `viola` `cello` `contrabass`, sections `strings_wide` `tremolo_strings` `pizzicato_strings` |
+| Brass | `trumpet` `trombone` `french_horn` `tuba`, section `brass_pop` |
+| Winds | `concert_flute` `piccolo` `recorder` `pan_flute` `shakuhachi` `clarinet` `oboe` `bassoon` `alto_sax` `tenor_sax` `harmonica` |
+| Keys | `concert_grand` `ep_bell` `clavinet` `harpsichord` `church_organ` `celesta` `accordion` |
+| Mallets | `vibraphone` `marimba` `xylophone` `glockenspiel` `music_box` `kalimba` |
+| Plucked | `acoustic_guitar` `nylon_guitar` `clean_guitar` `jazz_guitar` `ukulele` `banjo` `mandolin` `koto` `shamisen` `sitar` `harp_glass` |
+| Bass | `finger_bass` `picked_bass` `slap_bass` `fretless_bass` `upright_bass` |
+| Voices | `choir_aah` `choir_ooh` `vocal_ah` |
+
+Write notes in the range that the real instrument has; far outside it the sound loses its character.
+
 ## Engine models
 
 `engine_model` decides how the sound is made. The parameters of a model begin with its prefix and do nothing in the others. A preset has already set the model, so it is seldom needed in a song.
@@ -15,12 +30,12 @@ track Lead { sound: SuperSynth.mono_lead { portamento: 40ms  lfo1_pitch: 8cent }
 | Model | Sound | Its parameters |
 |---|---|---|
 | `wavetable` | synthesizer: basses, leads, pads, effects | `osc_`, `unison_`, `sub_`, `noise_`, `fm_`, `ring_mix`, `hard_sync`, `phase_distortion`, `pulse_width` |
-| `pluck` | electric guitar, plucked bass, harp | `pluck_` |
-| `tine` | electric piano, bell | `tine_` |
+| `pluck` | electric guitar, bass, harp, harpsichord, banjo, koto | `pluck_` |
+| `tine` | electric piano, celesta, music box | `tine_` |
 | `bowed` | strings | `bow_` |
 | `flute` | flute | `flute_` |
-| `reed` | saxophone, clarinet | `reed_` |
-| `brass` | trumpet, brass section | `brass_` |
+| `reed` | saxophone, clarinet, oboe, bassoon | `reed_` |
+| `brass` | trumpet, trombone, horn, tuba, brass section | `brass_` |
 | `vocal` | sung vowels | `vocal_` |
 | `concert_grand` | grand piano | `piano_` |
 | `acoustic_guitar` | acoustic guitar with steel or nylon strings | `guitar_` |

@@ -81,7 +81,8 @@ pub struct Bowed {
 impl Bowed {
     /// Pressure, speed, position, friction, rosin noise, damping, stiffness, body size, body mix, sympathetic resonance.
     pub fn new([pressure, speed, position, friction, rosin, loss, stiffness, size, body_mix, sympathetic]: [f32; 10], rate: f32) -> Self {
-        /// The air in the box, its wood, and the hill of the bridge.
+        /// The air in the box, its wood, and the hill of the bridge, of a violin at a size of 0.65. Below a half they go
+        /// down faster, to a double bass at 0.
         const MODES: [[f32; 3]; 8] = [[275.0, 13.0, 1.0], [455.0, 20.0, 0.8], [545.0, 22.0, 1.2], [720.0, 12.0, 0.7], [1180.0, 8.0, 0.8], [1750.0, 6.0, 0.75], [2650.0, 3.2, 1.5], [4100.0, 3.5, 0.7]];
         Self {
             player: Player::new(lerp(0.09, 0.012, friction), 0.05, rate),
@@ -91,7 +92,7 @@ impl Bowed {
             bright: 9500.0 * (1.0 - 0.5 * loss) * (1.0 - 0.45 * stiffness),
             scratch: 0.1 + 0.5 * friction,
             rosin,
-            body: Body::new(MODES, lerp(0.7, 1.16, size), rate),
+            body: Body::new(MODES, if size < 0.5 { lerp(0.24, 0.93, size * 2.0) } else { lerp(0.7, 1.16, size) }, rate),
             body_mix,
             strings: Tuning::fixed([196.0, 293.66, 440.0, 659.26], [180.0 + 260.0 * sympathetic; 4], rate),
             sympathetic,
