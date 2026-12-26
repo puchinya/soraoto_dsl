@@ -18,8 +18,9 @@ export type View = (typeof VIEWS)[number];
 export interface Entry { label: string; keys?: string; icon?: Icon; off?: boolean; red?: boolean; run(): void }
 export interface Menu { x: number; y: number; items: (Entry | null)[] }
 export interface Field { name: string; label: string; value: string; kind?: "text" | "number" | "lines"; min?: number; max?: number; options?: { value: string; label: string }[]; groups?: { label: string; options: { value: string; label: string }[] }[] }
-/** A question with a few answers. `check` gives the reason why they are not good. */
-export interface Ask { title: string; text?: string; fields: Field[]; ok: string; red?: boolean; check?(values: Record<string, string>): string | null | Promise<string | null>; done(values: Record<string, string> | null): void }
+/** A question with a few answers. `check` gives the reason why they are not good.
+ *  With `tells` there is nothing to choose, and it only has the button that closes it. */
+export interface Ask { title: string; text?: string; fields: Field[]; ok: string; red?: boolean; tells?: boolean; check?(values: Record<string, string>): string | null | Promise<string | null>; done(values: Record<string, string> | null): void }
 
 const HUES = ["#ff8a6b", "#f2b84b", "#7cc6ff", "#8bd17c", "#e58ad0", "#b9a2ff", "#5fd0c0", "#f0776f", "#c9c26a", "#9ab4d8"], PLAIN = "#d8d8d2";
 
