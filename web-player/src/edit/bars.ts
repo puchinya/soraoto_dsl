@@ -91,6 +91,12 @@ export interface Cell {
   closed?: true;
   /** Name of a fragment without bars. */
   fragment?: string;
+  /** Which note of the text it is. It keeps this wherever it goes, so that its word can follow it. */
+  id?: string;
+  /** For a new note: the one that it is a copy of, that it goes on with the word before it, or its word. */
+  like?: string;
+  held?: true;
+  born?: string;
 }
 const letters: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 export const pitchOf = ({ name, octave }: Word) => 12 * (octave + 1) + letters[name[0]] + [...name.slice(1)].reduce((n, x) => n + (x === "#" ? 1 : -1), 0);
@@ -137,7 +143,7 @@ export function cellsOf(source: string, file: Song, slot: Slot, size: Ratio): Ce
       if (inner) { one = reach(file, frame.sections, inner); inside = sound.name; } else if (!found || found.parameters) one = undefined;
     }
     for (let copy = 0; copy < i.times; copy++) {
-      out.push({ kind: "note", at, length: one ?? ZERO, node: i, copy, ...(words && sound.kind !== "tone" ? { words } : { ...(words && { words }), sound: textOf(source, sound) }), ...tail, ...(one ? {} : { closed: true }), ...(inside && { fragment: inside }) });
+      out.push({ kind: "note", id: `${i.from} ${copy}`, at, length: one ?? ZERO, node: i, copy, ...(words && sound.kind !== "tone" ? { words } : { ...(words && { words }), sound: textOf(source, sound) }), ...tail, ...(one ? {} : { closed: true }), ...(inside && { fragment: inside }) });
       if (one) at = at.plus(one);
     }
   }

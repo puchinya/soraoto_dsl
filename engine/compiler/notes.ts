@@ -36,7 +36,7 @@ export interface Attributes { gate?: number; articulation?: string; grace?: numb
 export interface PartContext extends Playing {
   part: string;
   /** Reads `{ technique: hammer }` for the performance of the track. */
-  attributes: (settings: A.Settings, scope: Scope) => Attributes;
+  attributes: (settings: A.Attributes, scope: Scope) => Attributes;
   /** The strength that `dynamics` sets at a time, if the section has it. */
   dynamics?: (at: Ratio) => number;
 }

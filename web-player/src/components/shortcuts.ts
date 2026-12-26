@@ -10,6 +10,7 @@ import { nextSection, repeatSection } from "./transport.ts";
 export const KEYS: { group: string; keys: [keys: string, what: string][] }[] = [
   { group: "play", keys: [["Space", "toggle"], ["Esc", "stop"], ["Home", "first"], ["[ ]", "sections"], ["L", "loop"], ["K", "click"], ["Shift+↔", "range"]] },
   { group: "notes", keys: [["Enter", "put"], ["Drag", "frame"], ["↑ ↓ ← →", "move"], ["Shift+↑ ↓", "octave"], ["Alt+Drag", "copyDrag"], ["Delete", "erase"], ["Mod+A", "all"], ["Mod+D", "twice"]] },
+  { group: "singing", keys: [["1 – 5", "tools"], ["Enter", "word"], ["Double-click", "word"], ["Tab", "nextWord"], ["Shift+Tab", "lastWord"], ["Shift+Z", "wordsLater"], ["Shift+A", "wordsEarlier"]] },
   { group: "edit", keys: [["Mod+Z", "undo"], ["Shift+Mod+Z", "redo"], ["Mod+C", "copy"], ["Mod+X", "cut"], ["Mod+V", "paste"], ["Shift+Click", "clips"], ["Mod+Enter", "apply"]] },
   { group: "screen", keys: [["Mod+S", "keep"], ["Shift+Mod+S", "save"], ["Mod+B", "explorer"], ["Mod+,", "settings"], ["?", "keys"], ["Shift+Drag", "fine"], ["Double-click", "number"]] },
 ];
@@ -39,6 +40,7 @@ export function useShortcuts() {
       return;
     }
     if (e.altKey) return;
+    if (desk.tab === "notes" && !at.closest("[data-clip]") && hands.now?.key?.(e)) return e.preventDefault();
     // A button that the keyboard chose keeps its own keys.
     if (key === " ") { if (!at.matches("button:focus-visible,summary,input,[role=slider]")) run(() => session.toggle()); return; }
     if (key === "Escape") { if (hands.now?.clear() || desk.clips.size) return run(() => { desk.clips = new Set(); }); return run(() => session.stop()); }

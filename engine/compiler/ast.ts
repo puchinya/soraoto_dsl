@@ -33,8 +33,10 @@ export type Stage = Span & { name: Word; args?: Argument[]; parameters?: Word[];
 export type Value = Expr | Component;
 
 // Settings and mixing
-export type Setting = Span & { kind: "setting"; name: Word; value: Value | Settings };
-export type Settings = Span & { kind: "settings"; items: (Setting | State | Files | Slots | Bad)[] };
+export type Setting<More = never> = Span & { kind: "setting"; name: Word; value: Value | Settings | More };
+export type Settings<More = never> = Span & { kind: "settings"; items: (Setting<More> | State | Files | Slots | Bad)[] };
+/** What stands in braces after a note. A curve may stand there as it is. */
+export type Attributes = Settings<Curve>;
 /** What a plugin keeps in the song beside its parameters (spec §70.5). state.ts reads the values. */
 export type State = Span & { kind: "state"; record: Record };
 export type Files = Span & { kind: "files"; items: (Span & { kind: "file"; name: Text; hash: Text } | Bad)[] };
@@ -80,7 +82,7 @@ export type Pitch = Word & { kind: "pitch" };
 export type Stack = Span & { kind: "stack"; pitches: Pitch[] };
 export type Note = Span & {
   kind: "note"; sound: Pitch | Word & { kind: "tone" | "chord" } | Stack | Ref;
-  duration?: Word; mark?: Word; strength?: Word; attributes?: Settings; times: number;
+  duration?: Word; mark?: Word; strength?: Word; attributes?: Attributes; times: number;
 };
 export type Hold = Span & { kind: "rest"; duration?: Word } | Span & { kind: "tie"; duration?: Word };
 export type NoteItem = Note | Hold | Unit;
@@ -93,7 +95,7 @@ export type Common =
   | Span & { kind: "voicing"; value: Expr }
   | Span & { kind: "free"; items: (FreeNote | Bad)[] }
   | Span & { kind: "audio"; items: (Clip | Bad)[] };
-export type FreeNote = Span & { kind: "free_note"; at: Atom; sound: Pitch | Stack | Word & { kind: "lane" }; length: Atom; strength?: Word; attributes?: Settings };
+export type FreeNote = Span & { kind: "free_note"; at: Atom; sound: Pitch | Stack | Word & { kind: "lane" }; length: Atom; strength?: Word; attributes?: Attributes };
 export type Clip = Span & { kind: "clip"; at: Atom; file: Text; settings?: Settings };
 export type Cells = Word & { kind: "cells" } | Hold;
 export type Lane = Span & { kind: "lane"; name: Word; bars: (Bar<Cells> | Repeat<Cells>)[] };

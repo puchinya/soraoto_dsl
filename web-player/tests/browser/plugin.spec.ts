@@ -196,7 +196,7 @@ test("a plugin writes into its own folder, and another song reads it", async ({ 
 
 test("the plugins of the player come once, and the next visit uses what is there", async ({ page }) => {
   const asked: string[] = []; page.on("request", (r) => { if (/(super-synth|drum-machine)\/plugin\.wasm/.test(r.url())) asked.push(r.url()); });
-  await page.goto("./"); await page.locator("#newSong").click(); await plugins(page); const standard = page.locator("[data-folder=standard]"); await expect(standard.locator("[data-plugin-id]")).not.toHaveCount(0, { timeout: 20_000 }); const n = await standard.locator("[data-plugin-id]").count();
+  await page.goto("./"); await page.locator("#newSong").click(); await plugins(page); const standard = page.locator("[data-folder=standard]"); /* One for each track of the new song. They come one after the other. */ const n = 2; await expect(standard.locator("[data-plugin-id]")).toHaveCount(n, { timeout: 20_000 });
   await page.waitForTimeout(500); expect(asked.length).toBe(new Set(asked).size); const first = asked.length; expect(first).toBeGreaterThan(0);
   await expect.poll(() => page.locator("#saved").getAttribute("data-saved")).toBe("kept"); await page.reload(); await expect(standard.locator("[data-plugin-id]")).toHaveCount(n); await page.waitForTimeout(2500); expect(asked.length).toBe(first);
   await page.getByRole("dialog").locator(".card").first().click(); await button(standard, /^Menu of/).first().click(); await expect(page.getByRole("menuitem")).toHaveText(["About"]);

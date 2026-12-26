@@ -11,7 +11,7 @@
     "test": "node --test --test-concurrency=2 \"tests/*.test.ts\"",
     "test:quick": "node --test --test-concurrency=4 $(ls tests/*.test.ts | grep -v -e songs-sound -e live-edit)",
     "test:sound": "node --test --test-concurrency=2 tests/songs-sound.test.ts tests/live-edit.test.ts",
-    "test:screen": "playwright test --project=page --project=edit --project=plugin --project=sync --project=agent",
+    "test:screen": "playwright test --project=page --project=edit --project=singing --project=plugin --project=sync --project=agent",
     "test:browser": "playwright test"
   },
   "dependencies": {

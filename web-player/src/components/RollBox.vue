@@ -11,7 +11,7 @@ import { look } from "./theme.ts";
 /** What is in view: `x` and `y` are the place of the contents at the corner between the names and the ruler. */
 export interface Seen { x: number; y: number; width: number; height: number; /** Height of the ruler. */ top: number }
 /** The bars of a section over rows. Only what is in view is drawn, on one canvas. */
-const { bars, size, zoom, height, left, paint, label, bands } = defineProps<{ bars: number; /** Quarter notes in a bar. */ size: number; /** Pixels of a quarter note. */ zoom: number; /** Of all rows. */ height: number; /** Width of the names. */ left: number; paint(c: CanvasRenderingContext2D, seen: Seen): void; label: string; /** Repeats and variables, under the ruler. */ bands: readonly Band[] }>();
+const { bars, size, zoom, height, left, paint, label, pens, bands } = defineProps<{ bars: number; /** Quarter notes in a bar. */ size: number; /** Pixels of a quarter note. */ zoom: number; /** Of all rows. */ height: number; /** Width of the names. */ left: number; paint(c: CanvasRenderingContext2D, seen: Seen): void; label: string; /** One finger draws, and two scroll. */ pens?: boolean; /** Repeats and variables, under the ruler. */ bands: readonly Band[] }>();
 const emit = defineEmits<{ down: [e: PointerEvent]; turn: [zoom: number]; band: [e: PointerEvent, band: Band] }>();
 const BANDS = 34, LINE = 16, top = computed(() => BANDS + LINE * Math.max(0, ...bands.map((b) => b.row + 1))), desk = useDesk(), files = useLibrary(), store = useSession(), box = ref<HTMLElement>(), canvas = ref<HTMLCanvasElement>(), head = ref<HTMLElement>();
 const width = computed(() => bars * size * zoom), range = ref<{ from: number; to: number } | null>(null);
@@ -57,6 +57,8 @@ function ruler(c: CanvasRenderingContext2D, seen: Seen, w: number) {
 /** Where the pointer is in the contents. `area` is where it began. */
 function spot(e: { clientX: number; clientY: number }) { const b = box.value!, r = b.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return { x: x - left + b.scrollLeft, y: y - top.value + b.scrollTop, line: y, area: y < top.value ? "ruler" as const : x < left ? "names" as const : "rows" as const }; }
 /** Calls back while the pointer moves, and once at the end. */
+/** Ends a drag that a second finger has turned into scrolling. */
+let drop: (() => void) | null = null;
 function drag(e: PointerEvent, move: (m: PointerEvent) => void, end: (m: PointerEvent, done: boolean) => void) {
   const b = box.value!;
   let last = e, turning = 0;
@@ -64,10 +66,19 @@ function drag(e: PointerEvent, move: (m: PointerEvent) => void, end: (m: Pointer
   // The rows go on when the pointer is at the edge.
   const turn = () => { const r = b.getBoundingClientRect(), dx = last.clientX > r.right - 14 ? 10 : last.clientX < r.left + left && b.scrollLeft > 0 ? -10 : 0, dy = last.clientY > r.bottom - 10 ? 6 : last.clientY < r.top + top.value && b.scrollTop > 0 ? -6 : 0; if (moved && (dx || dy)) { b.scrollBy(dx, dy); move(last); } turning = requestAnimationFrame(turn); };
   let moved = false;
-  const go = (m: PointerEvent) => { last = m; moved = true; move(m); }, stop = (m: PointerEvent) => { cancelAnimationFrame(turning); b.removeEventListener("pointermove", go); b.removeEventListener("pointerup", stop); b.removeEventListener("pointercancel", stop); end(m, m.type === "pointerup"); };
+  const go = (m: PointerEvent) => { if (m.pointerId !== e.pointerId) return; last = m; moved = true; move(m); }, stop = (m: PointerEvent) => { if (m.pointerId !== e.pointerId) return; drop = null; cancelAnimationFrame(turning); b.removeEventListener("pointermove", go); b.removeEventListener("pointerup", stop); b.removeEventListener("pointercancel", stop); end(m, m.type === "pointerup"); };
   b.addEventListener("pointermove", go); b.addEventListener("pointerup", stop); b.addEventListener("pointercancel", stop);
+  drop = () => { const last = new PointerEvent("pointercancel", { pointerId: e.pointerId }); stop(last); };
   turning = requestAnimationFrame(turn);
 }
+const fingers = new Map<number, { x: number; y: number }>();
+function pan(e: PointerEvent) {
+  const b = box.value, was = fingers.get(e.pointerId);
+  if (!was || !b) return;
+  if (fingers.size > 1) b.scrollBy((was.x - e.clientX) / fingers.size, (was.y - e.clientY) / fingers.size);
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+}
+const lift = (e: PointerEvent) => { fingers.delete(e.pointerId); };
 /** The bar of the chord under the pointer, or null. */
 function chordAt(e: PointerEvent) { const s = spot(e), p = desk.played(), at = p ? p.start.value + s.x / zoom : 0; return p && s.area === "ruler" && s.line >= 17 && s.line < BANDS && s.x >= 0 && desk.song!.chords.some((h) => h.at.value <= at && h.at.value + h.duration.value > at) ? Math.min(bars - 1, Math.floor(s.x / zoom / size)) : null; }
 /** The band under the pointer. */
@@ -75,6 +86,7 @@ function bandAt(e: { clientX: number; clientY: number }) { const s = spot(e), ro
 function over(e: PointerEvent) { if (!e.buttons) box.value!.style.cursor = chordAt(e) === null && !bandAt(e) ? "" : "pointer"; }
 function down(e: PointerEvent) {
   const b = box.value!, r = b.getBoundingClientRect();
+  if (pens && e.pointerType === "touch") { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size > 1) { drop?.(); return; } }
   if (e.clientX > r.left + b.clientWidth || e.clientY > r.top + b.clientHeight) return;
   b.focus({ preventScroll: true });
   const s = spot(e);
@@ -111,17 +123,18 @@ onMounted(() => {
     head.value.style.visibility = on || (here && x >= b.scrollLeft - 1) ? "visible" : "hidden";
     head.value.style.transform = `translateX(${left + x}px)`;
   };
-  stops = [() => seen.disconnect(), session.listenPlace(place)];
+  addEventListener("pointermove", pan); addEventListener("pointerup", lift); addEventListener("pointercancel", lift);
+  stops = [() => { removeEventListener("pointermove", pan); removeEventListener("pointerup", lift); removeEventListener("pointercancel", lift); }, () => seen.disconnect(), session.listenPlace(place)];
   place(session.place);
   draw();
 });
 onUnmounted(() => { cancelAnimationFrame(waiting); stops.forEach((f) => f()); });
 watch(() => [bars, size, zoom, height, desk.song, desk.section, desk.step, store.state.loop, bands, look.value], draw, { flush: "post" });
-defineExpose({ draw, spot, drag, bandAt, reveal, focus: () => box.value?.focus({ preventScroll: true }), top: () => box.value?.scrollTop ?? 0 });
+defineExpose({ draw, spot, drag, bandAt, reveal, focus: () => box.value?.focus({ preventScroll: true }), top: () => box.value?.scrollTop ?? 0, scrollTo: (y: number) => { if (box.value) box.value.scrollTop = y; } });
 </script>
 
 <template>
-  <div ref="box" class="roll" tabindex="0" role="application" :aria-label="label" @scroll.passive="draw" @wheel="wheel" @pointerdown="down" @pointermove="over">
-    <div class="roll-all" :style="{ width: `${left + width}px`, height: `${top + height}px` }"><canvas ref="canvas" /><i ref="head" class="roll-head" /></div>
+  <div ref="box" class="roll" :class="{ pens }" tabindex="0" role="application" :aria-label="label" @scroll.passive="draw" @wheel="wheel" @pointerdown="down" @pointermove="over">
+    <div class="roll-all" :style="{ width: `${left + width}px`, height: `${top + height}px` }"><canvas ref="canvas" /><i ref="head" class="roll-head" /><div v-if="$slots.default" class="roll-over" :style="{ top: `${top}px` }"><slot /></div></div>
   </div>
 </template>

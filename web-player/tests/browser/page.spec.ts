@@ -43,7 +43,9 @@ test("the development server gives the page and the engine, and nothing else of 
 
 test("the welcome screen, a sample that becomes a song, and the next visit", async ({ page }) => {
   const problems: string[] = [], asked = new Set<string>();
-  page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") problems.push(m.text()); }); page.on("request", (r) => asked.add(new URL(r.url()).origin));
+  // WebKit reports each file that the old page was still reading when it goes. In the page that stays it is a mistake.
+  let leaving = false;
+  page.on("pageerror", (e) => { if (!leaving || !e.message.endsWith("due to access control checks.")) problems.push(e.message); }); page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") problems.push(m.text()); }); page.on("request", (r) => asked.add(new URL(r.url()).origin));
   await opened(page);
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   await expect(page.locator("#tempo")).toHaveValue("124");
@@ -53,7 +55,7 @@ test("the welcome screen, a sample that becomes a song, and the next visit", asy
   await page.locator("#tempo").fill("90"); await page.keyboard.press("Enter");
   await expect(page.locator("[data-song]")).toHaveCount(1);
   await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
-  await page.reload();
+  leaving = true; await page.reload(); leaving = false;
   await page.locator(".card", { hasText: "Blue Lantern" }).first().click();
   await expect(page.locator("#tempo")).toHaveValue("90");
   // Nothing goes to another place, and only the language is kept outside the database.

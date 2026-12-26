@@ -724,6 +724,15 @@ tenuto
 accent
 ```
 
+`NoteCurve`の属性には、`curve { ... }`か、`let`で名前を付けた曲線を書く。どちらも意味は同じである。
+
+```soraoto
+let up = curve { 0st -> 2st }
+section A 1 { Vocal { @2 c4{ pitch_curve: $up } d4{ pitch_curve: curve { 0st -> 0.6st:3 0.6st -> 0st } } | } }
+```
+
+曲線は音符の長さ全体(§63.2)に当てはめ、`:N`の比で分ける。小節がないので、`|`と`@`は使えない。`curve { ... }`を、`NoteCurve`でない属性に書くとコンパイルエラーとする。
+
 楽器に固有の属性は、選んだPerformanceの系統(§35–39)が定義し、§63へ変換する。未知の属性はコンパイルエラーとし、黙ってPluginへ渡してはならない。
 
 アーティキュレーションの対応先は、Instrument Performance Compiler、WASM Pluginの意味によるアーティキュレーション、External Plugin Adapterのいずれかとする。Core DSLに固定のMIDIキースイッチを書かない。
@@ -2740,7 +2749,7 @@ again = "%" [ TIMES ] ;
 element = ( PITCH_REL | TONE | "chord" | stack | ref ) [ DURATION ] [ MARK ] [ ~STRENGTH ] [ attributes ] [ TIMES ]
     | ( "_" | "~" ) [ DURATION ] ;
 stack = "[" PITCH_REL { PITCH_REL } "]" ;
-attributes = ~"{" { setting } "}" ;
+attributes = ~"{" { KEY_NAME ":" "curve" "{" curve_run "}" | setting } "}" ;
 lanes = [ ref ] lane { lane | common } ;
 lane = LANE ":" ( cell_bar | cell_repeat ) { cell_bar | cell_repeat } ;
 cell_bar = ( CELLS { CELLS } | "_" | again ) "|" ;
