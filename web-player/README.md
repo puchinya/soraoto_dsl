@@ -66,6 +66,15 @@ Cross-Origin-Embedder-Policy: require-corp
 GOOGLE_CLIENT_ID=発行されたID npm run build
 ```
 
+### AIエージェントから使う(WebMCP)
+
+対応するブラウザでは、AIエージェントが、曲を読む、作る、直す、鳴らすツールを使える。動作は[仕様](docs/specs/agent-behavior.md)にある。
+
+手元のChromeで試すには、`chrome://flags/#enable-webmcp-testing`を有効にする。公開した場所で、フラグなしで使えるようにするには、公開する人が次を行う。
+
+1. [Chromeのオリジントライアル](https://developer.chrome.com/origintrials/#/register_trial/4163014905550602241)に、公開する場所ごとに登録する。
+2. 受け取ったトークンを、空白で区切って環境変数`ORIGIN_TRIAL_TOKENS`に入れ、ビルドする。GitHub Actionsでは、同じ名前のリポジトリ変数に入れる。トークンはページに載るもので、秘密ではない。期限が来たら取り直す。
+
 ## ソースと実行時のデータ
 
 コンパイラ([`../engine/compiler/`](../engine/README.md))がブラウザの中で動き、DSLのソースからコンパイル済みの曲と、エンジンへ渡す`plan`をメモリ上に作る。どちらも一時的な実行時のデータで、保存形式ではない。ソースを読み直すと作り直す。再生は[`../engine/`](../engine/README.md)の再生エンジンが行う。

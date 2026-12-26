@@ -32,6 +32,7 @@ jobs:
         working-directory: web-player
         env:
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          ORIGIN_TRIAL_TOKENS: ${{ vars.ORIGIN_TRIAL_TOKENS }}
       - run: npx --yes "$WRANGLER" deploy --env "$PLACE"
         working-directory: web-player
         env: &cloudflare

@@ -1,0 +1,27 @@
+# Tracks and mix
+
+```soraoto
+track Lead {
+  sound: SuperSynth.mono_lead { portamento: 25ms }
+  gain: -8db  pan: -0.1
+  effects { ChannelStrip { hpf_freq: 110hz  comp_ratio: 3 } }
+  send { Room: -13db }
+}
+track LeadDouble = Lead { pan: 0.3 }
+track Drums { sound: DrumMachine.pop }
+track Bass {
+  sound: SuperSynth.picked_bass
+  duck { Drums.Kick: -6db { attack: 3ms  release: 190ms } }
+}
+bus Room { effects { Reverb.room { mix: 1.0 } } }
+master { effects { Limiter { ceiling: -1db } } }
+
+section A 1 { Lead { @1 c4 | }  LeadDouble = Lead  Bass { @1 c2 | }  Drums { Kick: x...x...x...x... | } }
+```
+
+- A sound or effect is `Name`, `Name.preset`, or either with `{ parameter: value }`. Look the names up.
+- Units: `-6db 2khz 25ms 0.4s 12st`. `pan` is -1 to 1.
+- Effects run in the order written. On a bus for sends, set `mix: 1.0`.
+- `group Band { track A { ... } track B { ... }  gain: -2db }` mixes tracks together.
+- `instrument Grand { sound: ... }` with `sound: Grand` in two tracks shares one sound, as for two hands.
+- Leave room: tracks at -4 to -12 db, and a `Limiter` on the master.

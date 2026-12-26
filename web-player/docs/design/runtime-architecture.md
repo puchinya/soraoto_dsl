@@ -38,6 +38,7 @@
 | `src/core/wav.ts`、`opus.ts` | 描画した音の符号化 |
 | `src/core/highlight.ts` | 編集欄の語の種類。コンパイラの`lexer.ts`の定義を使う |
 | `src/core/log.ts` | 動作の記録 |
+| `src/core/agent.ts` | AIエージェントに出すツールと、WebMCPへの登録 |
 | `src/core/page.ts` | 上の処理を、実際のブラウザとエンジンにつなぐ |
 | `src/sw.ts` | Service Worker。アプリのファイルを入れておき、通信できないときに返す |
 | `src/signin.ts` | Googleへのサインインの窓 |
@@ -46,6 +47,7 @@
 | `src/i18n/` | 日本語と英語の文言 |
 | `vite.config.ts` | 開発用サーバー、ビルド、応答のヘッダー、エンジンのファイルの配布 |
 | `legal/`、`scripts/legal.ts` | ライセンス、規約、プライバシーのページの文章と、HTMLへの変換 |
+| `public/skills/soraoto-dsl/` | エージェント向けのsoraotoDSLのスキル |
 | `public/icons/icon.svg`、`scripts/icons.ts` | アイコンの元の絵と、端末に入れるときのPNGへの変換。紹介ページの`site/public/icon.svg`は同じファイル |
 | `scripts/files.ts` | 配るエンジンのファイルの一覧と、応答のヘッダー |
 
@@ -60,6 +62,14 @@ Viteはファイルを1つにまとめ、名前と場所を変える。エンジ
 Service Worker(`dist/sw.js`)は名前を変えない。ビルドの最後に、必要なファイルの一覧と、その内容から作った版を先頭に書き足す。このため、どれか1つでも変わると、ブラウザが新しい版に気づく。`assets/`のファイルと、`?v=`の付いたエンジンのファイルは、アドレスが内容から決まるので、入れたものをそのまま使う。画面と曲は先に通信し、できないときに入れたものを使う。新しい版は、前の版の画面がすべて閉じるまで待つ。開いている画面が、後から読むファイルを失わないためである。入れた応答は元のヘッダーを持つので、共有メモリもそのまま使える。
 
 `vue-tsc`はTypeScript 7で動かないため、`web-player/`の型の検査には6.0を使う。
+
+## WebMCP
+
+ツールの中身は1つとし、`offer`がブラウザの持つ形に合わせて登録する。形は2つある。Chrome 159にある`document.modelContext`と、仕様の草案(2026-12-24)の`window.toolManager`である。Chromeは後者へ移る途中なので、両方あれば後者だけに登録する。`window.toolManager`を持つブラウザはまだなく、こちらは試験の代役でだけ確かめている。
+
+WebMCPには、文書やスキルを公開する仕組みがない。このため、スキルは読むだけのツールで出す。
+
+`edit_song`は、画面の操作と同じ`Session.edit`を通る。履歴、誤りの検査、再生中の反映は、画面の操作と同じになる。
 
 ## 再生の状態
 

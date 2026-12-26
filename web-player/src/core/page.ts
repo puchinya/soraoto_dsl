@@ -1,6 +1,7 @@
 // The files and the session with the real browser and engine.
 import type { Catalog } from "../../../engine/compiler/index.ts";
 import { descriptorOf } from "../../../engine/host/engine.ts";
+import { agentTools, offer } from "./agent.ts";
 import { memoryDatabase, openDatabase } from "./database.ts";
 import { type Channel, Library } from "./library.ts";
 import { MidiKeys } from "./midi.ts";
@@ -66,6 +67,18 @@ export const studio: Studio = new Studio(session, library, {
     return response.text();
   },
 });
+
+/** Lets the AI agent of the browser use the app. */
+export const offerTools = (shown: () => void) => offer(agentTools({
+  studio, catalog, shown,
+  compile: async (text) => (await prepare())(text, (name) => studio.textOfModule(name)),
+  async skill(file) {
+    const response = await fetch(new URL(`skills/soraoto-dsl/${file}`, document.baseURI));
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.text();
+  },
+  maySound: () => navigator.userActivation?.hasBeenActive ?? true,
+}), { document: document as never, window: window as never });
 
 export const midi = new MidiKeys();
 
