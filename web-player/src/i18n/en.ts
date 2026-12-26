@@ -44,7 +44,7 @@ export const en: Messages = {
     former: "{name} (earlier vendor)", addFile: "Add a file", noSlots: "This plugin takes no files", away: "On another device", coming: "On its way", fetch: "Get it on this device", presetGone: "This cannot be undone. Songs that used it do not change.", fileGone: "This cannot be undone. Songs that use this file will have the default sound.",
   },
   server: {
-    title: "Sound server", settings: "Settings of the sound server", off: "Not connected", connecting: "Connecting", waiting: "Waiting for permission", on: "Connected", lost: "Server not found", here: "this computer", version: "version {version}",
+    title: "Sound server", settings: "Settings of the sound server", off: "Not connected", connecting: "Connecting", waiting: "Waiting for permission", asking: "Waiting for the browser", askingHelp: "If the browser asks whether this site may connect to other apps and services on this computer, allow it.", on: "Connected", lost: "Server not found", here: "this computer", version: "version {version}",
     about: "Use instruments that run on this computer, such as VOICEVOX.", port: "Port", connect: "Connect", again: "Reconnect", disconnect: "Disconnect", install: "How to install the server", stop: "Stop",
     compare: "On the page of the server, check that the number is the same and press Allow.", openPage: "Open the page to allow it", tracks: "used by {n} track(s)", unused: "not used in this song", making: "Making the voice", phrases: "phrase {ready} / {total}",
     stopped: "It stopped", restart: "Restart", unusable: "{name} cannot be used: {reason}", empty: "It has no instruments", agreed: "terms accepted", agreedAt: "You accepted these terms on {date}.", where: "Runs in the sound server of this computer.",

@@ -54,6 +54,23 @@ test("a browser that forbids it is not asked again", async () => {
   assert.deepEqual([opened, server.state.mode, server.state.trouble, server.state.port], [["ws://127.0.0.1:5000/v1"], "off", "blocked", 5000]);
 });
 
+test("while the browser asks the user, the page waits and says so", async () => {
+  class Asking { onopen?: () => void; onclose?: () => void; onerror?: () => void; readyState = 0; binaryType = ""; constructor(url: string) { opened.push(url); } close() {} send() {} }
+  (globalThis as any).WebSocket = Asking;
+  try {
+    const { server } = await setUp(); void server.connect(5000); await wait(1700);
+    assert.deepEqual([opened.length, server.state.mode, server.state.asking], [1, "connecting", true]);
+    await server.disconnect(); assert.deepEqual([server.state.mode, server.state.asking], ["off", false]);
+  } finally { (globalThis as any).WebSocket = Nobody; }
+});
+
+test("Safari only says that something is wrong, and never closes", async () => {
+  class Blocked { onclose?: () => void; onerror?: () => void; readyState = 0; binaryType = ""; constructor() { setTimeout(() => this.onerror?.(), 1); } close() {} send() {} }
+  (globalThis as any).WebSocket = Blocked;
+  try { const { server } = await setUp({ why: "blocked" }); await server.connect(5000); assert.deepEqual([server.state.mode, server.state.trouble], ["off", "blocked"]); }
+  finally { (globalThis as any).WebSocket = Nobody; }
+});
+
 test("without the server a song still opens, and says what is missing", async () => {
   const { server } = await setUp({ seen: true }), shelf = server.shelf, home = "server:tone";
   assert.deepEqual([(await shelf.resources(home, "voices")).map((r) => r.path), await shelf.resources(home, PRESETS)], [["voices/a.bin"], []]);

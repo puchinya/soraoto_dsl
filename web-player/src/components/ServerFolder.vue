@@ -23,7 +23,7 @@ watch(() => state.value.port, (p) => { port.value = p; });
 const wanted = (...words: string[]) => words.join(" ").toLowerCase().includes(find.trim().toLowerCase());
 const rows = computed(() => state.value.plugins.map((p) => { const files = state.value.files.filter((f) => f.home === `server:${p.plugin}`), folders = [...new Set(files.map((f) => f.path.split("/")[0]))].sort((a, b) => Number(a === PRESETS) - Number(b === PRESETS)); return { p, folders: folders.map((name) => ({ name, list: files.filter((f) => f.path.startsWith(`${name}/`)) })), tracks: tracksOf(p), coming: Object.entries(state.value.coming).filter(([k]) => k.startsWith(`${p.plugin} `)).map(([k, share]) => ({ path: k.slice(p.plugin.length + 1), share })) }; }).filter((r) => wanted(r.p.name, ...r.folders.flatMap((f) => f.list.map((x) => x.path)))));
 const tracksOf = (p: Served) => (desk.song?.channels ?? []).filter((c) => c.sound?.module === `server:${p.plugin}`).map((c) => c.name);
-const headline = computed(() => (state.value.mode === "on" ? `${t("server.on")} · ${t("server.here")} · ${state.value.server?.server ?? ""}` : state.value.mode === "off" && state.value.trouble ? t(`serverTrouble.${state.value.trouble}`) : t(`server.${state.value.mode}`)));
+const headline = computed(() => (state.value.asking ? t("server.asking") : state.value.mode === "on" ? `${t("server.on")} · ${t("server.here")} · ${state.value.server?.server ?? ""}` : state.value.mode === "off" && state.value.trouble ? t(`serverTrouble.${state.value.trouble}`) : t(`server.${state.value.mode}`)));
 const fine = computed(() => Number.isInteger(port.value) && port.value > 0 && port.value < 65536), connect = () => { if (fine.value) void server.connect(port.value); };
 /** Its screen where the song has it. Else what can be done with it. */
 function open(p: Served, at: HTMLElement) { const [channel] = tracksOf(p); if (channel) desk.show({ channel, tab: "sound" }); else menu(p, at); }
@@ -44,9 +44,9 @@ const making = computed(() => store.state.rendering), about = (f: ServerFile) =>
       <div class="da"><a class="button" :href="state.waiting?.url" target="_blank" rel="noopener noreferrer">{{ t("server.openPage") }}</a><button type="button" class="link" @click="server.disconnect()">{{ t("server.stop") }}</button></div>
     </div>
     <form v-else-if="state.mode !== 'on'" class="join" @submit.prevent="connect">
-      <p>{{ t(state.trouble ? `serverHelp.${state.trouble}` : "server.about") }}</p>
+      <p>{{ t(state.asking ? "server.askingHelp" : state.trouble ? `serverHelp.${state.trouble}` : "server.about") }}</p>
       <label><span>{{ t("server.port") }}</span><input v-model.number="port" type="number" min="1" max="65535" required /></label>
-      <div class="da"><button class="go" :disabled="!fine || state.mode === 'connecting'">{{ t(state.mode === "lost" ? "server.again" : "server.connect") }}</button><a class="link" :href="HELP" target="_blank" rel="noopener noreferrer">{{ t("server.install") }}</a></div>
+      <div class="da"><button v-if="state.asking" type="button" @click="server.disconnect()">{{ t("server.stop") }}</button><button v-else class="go" :disabled="!fine || state.mode === 'connecting'">{{ t(state.mode === "lost" ? "server.again" : "server.connect") }}</button><a class="link" :href="HELP" target="_blank" rel="noopener noreferrer">{{ t("server.install") }}</a></div>
     </form>
     <template v-for="r in rows" :key="r.p.plugin">
       <div v-if="state.mode === 'on' && (r.p.state === 'stopped' || r.p.state === 'broken')" class="stopped" :data-served="r.p.plugin"><AppIcon name="plugins" /><span><b>{{ r.p.name }}</b><small :title="r.p.reason ?? ''"><AppIcon name="warning" />{{ t("server.stopped") }}</small></span><button type="button" @click="restart(r.p)">{{ t("server.restart") }}</button></div>

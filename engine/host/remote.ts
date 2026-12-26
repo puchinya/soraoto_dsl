@@ -43,6 +43,9 @@ export interface Asked { signal?: AbortSignal; progress?(share: number, title: s
 interface Waiting extends Asked { done(body: Uint8Array): void; failed(e: Error): void; parts: Uint8Array[]; size: number; status: number }
 interface Queue { list: { m: Message; sent: number }[]; credit: number }
 
+/** Milliseconds: until the browser probably asks, that the user may take to decide, and that a server may take for its first answer. */
+const ASKS = 1500, DECIDES = 120_000, ANSWERS = 10_000;
+
 /** A line to the server. It opens once, and after its end somebody has to open another one. */
 export class Line {
   server!: Server;
@@ -52,19 +55,29 @@ export class Line {
   #hello: ((m: Message) => void) | null = null;
   private constructor(socket: WebSocket, said: Said) { this.#socket = socket; this.#said = said; }
 
-  /** `waiting` tells the number that the user has to compare. Without it, a site that the server does not know is refused at once. */
-  static open(url: string, { key, waiting, signal, said = {} }: { key?: string; waiting?(code: string, url: string): void; signal?: AbortSignal; said?: Said }): Promise<Line> {
+  /**
+   * `waiting` tells the number that the user has to compare. Without it, a site that the server does not know is refused at once.
+   * `asks` tells that the browser probably asks the user first, as this computer itself answers at once.
+   */
+  static open(url: string, { key, waiting, asks, signal, said = {} }: { key?: string; waiting?(code: string, url: string): void; asks?(): void; signal?: AbortSignal; said?: Said }): Promise<Line> {
     return new Promise((done, failed) => {
       let socket: WebSocket;
       try { socket = new WebSocket(url); } catch (e) { failed(new RemoteError(String((e as Error).message), 0, true)); return; }
-      const line = new Line(socket, said), stop = (e: Error) => { signal?.removeEventListener("abort", left); line.end(e.message); line.#hello = null; failed(e); }, left = () => stop(new RemoteError("cancelled", STATUS.cancelled, true));
-      // A computer that throws the first message away would let the page wait for ever.
-      const timer = setTimeout(() => stop(new RemoteError("no answer", 0, true)), 10_000);
+      const line = new Line(socket, said), stop = (e: Error) => { signal?.removeEventListener("abort", left); clearTimeout(timer); clearTimeout(asking); line.end(e.message); line.#hello = null; failed(e); }, left = () => stop(new RemoteError("cancelled", STATUS.cancelled, true));
+      const none = () => stop(new RemoteError("no answer", 0, true)), asking = setTimeout(() => asks?.(), ASKS);
+      let timer = setTimeout(none, DECIDES);
       signal?.addEventListener("abort", left);
-      if (signal?.aborted) { clearTimeout(timer); left(); return; }
+      if (signal?.aborted) { left(); return; }
       socket.binaryType = "arraybuffer";
-      socket.onopen = () => socket.send(write({ kind: KIND.CALL, flags: LAST, fn: DO.HELLO, instance: 0, call: 1, status: 0, body: encode({ version: VERSION, ...(key && { key }) }) }));
+      socket.onopen = () => {
+        clearTimeout(asking); clearTimeout(timer);
+        // A program that throws the first message away would let the page wait for ever.
+        timer = setTimeout(none, ANSWERS);
+        socket.send(write({ kind: KIND.CALL, flags: LAST, fn: DO.HELLO, instance: 0, call: 1, status: 0, body: encode({ version: VERSION, ...(key && { key }) }) }));
+      };
       socket.onclose = () => { clearTimeout(timer); if (line.#hello) stop(new RemoteError("there is no server", 0, true)); else line.end("the server is gone"); };
+      // Safari does not close what it blocks.
+      socket.onerror = () => { if (line.#hello) stop(new RemoteError("there is no server", 0, true)); };
       socket.onmessage = ({ data }) => { try { line.#hear(read(data)); } catch (e) { line.end(String((e as Error).message)); } };
       line.#hello = (m) => {
         clearTimeout(timer);
