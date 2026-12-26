@@ -380,6 +380,16 @@ fn output_does_not_depend_on_workers_or_look_ahead() {
     assert!(bits(&song.render(1, 0, cycle, 1500)) == bits(&song.render(4, 0, cycle, 1500)));
 }
 
+/// A host learns that a thread is there before the thread is in `work`.
+#[test]
+fn a_song_can_start_while_workers_arrive() {
+    let song = Song::new(vec![channel("t", Some(0), &[]), channel("master", None, &[])], vec![edge("a", 0, 1)], vec![], || vec![Box::new(Counter(0))]);
+    let reference = song.render(1, 0, None, 4);
+    for _ in 0..2000 {
+        assert!(bits(&song.render(4, 0, None, 4)) == bits(&reference));
+    }
+}
+
 #[test]
 fn one_thread_can_control_and_compute() {
     let song = large();
