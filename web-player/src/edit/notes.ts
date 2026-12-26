@@ -4,6 +4,7 @@ import { type Ratio, ZERO, least, ratio } from "../../../engine/compiler/ratio.t
 import { type Cell, type NoteBar, type Slot, type Word, cellsOf, partSlots, pitchOf, wordOf, writeCells } from "./bars.ts";
 import { type Change, refuse } from "./text.ts";
 import { type Song, barLength } from "./tree.ts";
+import { type Around, wordsFollow } from "./words.ts";
 
 /** A note as it is written, before macros and the performance. */
 export interface WrittenNote {
@@ -39,11 +40,13 @@ export class Notes {
   #file: Song;
   #cells = new Map<NoteBar, Cell[]>();
   #flats: boolean;
+  #around: Around | undefined;
 
-  constructor(source: string, file: Song, where: { section: string; track: string; bars: number; voice?: string; flats?: boolean }) {
+  constructor(source: string, file: Song, where: { section: string; track: string; bars: number; voice?: string; flats?: boolean; /** With it, the words follow their notes. */ around?: Around }) {
     this.#source = source;
     this.#file = file;
     this.#flats = where.flats ?? false;
+    this.#around = where.around;
     this.size = barLength(file, where.section);
     this.slots = partSlots(file, where.section, where.track, where.bars, where.voice);
     // What each `~` goes on with.
@@ -142,13 +145,13 @@ export class Notes {
   }
   /** Takes a sound out, with every `~` that goes on with it. */
   #take(place: Place) {
-    const { cell } = place, rest = (c: Cell) => { Object.assign(c, { kind: "rest", mark: "", strength: "", attributes: "" }); delete c.node; delete c.words; delete c.sound; delete c.of; };
+    const { cell } = place, rest = (c: Cell) => { Object.assign(c, { kind: "rest", mark: "", strength: "", attributes: "" }); delete c.node; delete c.words; delete c.sound; delete c.of; delete c.id; delete c.like; delete c.held; delete c.born; };
     for (const cells of this.#cells.values()) for (const c of cells) if (c.kind === "tie" && c.of?.has(cell)) rest(c);
     rest(cell);
   }
 
   /** A new note. At the start of another one it joins it, and the two make a chord. */
-  add(at: Ratio, length: Ratio, pitch: number, strength = "") {
+  add(at: Ratio, length: Ratio, pitch: number, strength = "", born?: string) {
     if (pitch < 0 || pitch > 127) refuse("outside");
     const slot = this.#bar(at), rest = at.minus(this.size.times(ratio(slot))), there = this.#open(slot).find((c) => c.kind === "note" && c.at.compare(rest) === 0);
     if (there?.words && there.sound === undefined) {
@@ -157,18 +160,18 @@ export class Notes {
       return this;
     }
     if (there) refuse("tone");
-    this.#put(at, length, { words: [wordOf(pitch, this.#flats)], mark: "", strength, attributes: "" });
+    this.#put(at, length, { words: [wordOf(pitch, this.#flats)], mark: "", strength, attributes: "", ...(born && { born }) });
     return this;
   }
   /** Notes out of their chords, or whole sounds when the pick has no pitch. */
   remove(picks: readonly Pick[]) { for (const p of picks) this.#lift(p); return this; }
   #lift(pick: Pick): { at: Ratio; length: Ratio; sound: Sounding } {
-    const place = this.#find(pick.at), { cell } = place, length = this.#length(place), { mark, strength, attributes } = cell;
+    const place = this.#find(pick.at), { cell } = place, length = this.#length(place), { mark, strength, attributes } = cell, own = keepsake(cell);
     if (pick.pitch !== undefined && cell.sound === undefined) {
       const word = cell.words!.find((w) => pitchOf(w) === pick.pitch) ?? refuse("gone");
-      if (cell.words!.length > 1) { cell.words = cell.words!.filter((w) => w !== word); return { at: pick.at, length, sound: { words: [word], mark, strength, attributes } }; }
+      if (cell.words!.length > 1) { cell.words = cell.words!.filter((w) => w !== word); return { at: pick.at, length, sound: { words: [word], mark, strength, attributes, ...copied(cell) } }; }
     }
-    const sound = { ...(cell.words && { words: cell.words }), ...(cell.sound !== undefined && { sound: cell.sound }), mark, strength, attributes };
+    const sound = { ...(cell.words && { words: cell.words }), ...(cell.sound !== undefined && { sound: cell.sound }), mark, strength, attributes, ...own };
     this.#take(place);
     return { at: pick.at, length, sound };
   }
@@ -185,15 +188,15 @@ export class Notes {
       return this;
     }
     // Everything leaves its place before anything arrives, so that a line can move by less than its length.
-    const taken = copy ? picks.map((p) => { const place = this.#find(p.at), { cell } = place, words = cell.words?.filter((w) => p.pitch === undefined || cell.sound !== undefined || pitchOf(w) === p.pitch); return { at: p.at, length: this.#length(place), sound: { ...cell, ...(words && { words }) } }; }) : picks.map((p) => this.#lift(p));
+    const taken = copy ? picks.map((p) => { const place = this.#find(p.at), { cell } = place, words = cell.words?.filter((w) => p.pitch === undefined || cell.sound !== undefined || pitchOf(w) === p.pitch); return { at: p.at, length: this.#length(place), sound: { ...cell, id: undefined, ...copied(cell), ...(words && { words }) } as Sounding }; }) : picks.map((p) => this.#lift(p));
     const joined: typeof taken = [];
     for (const t of taken.sort((a, b) => a.at.compare(b.at))) {
       const one = joined.find((j) => j.at.compare(t.at) === 0);
-      if (one?.sound.words && t.sound.words && one.sound.sound === undefined) one.sound = { ...one.sound, words: [...one.sound.words, ...t.sound.words].sort((a, b) => pitchOf(a) - pitchOf(b)) }; else joined.push(t);
+      if (one?.sound.words && t.sound.words && one.sound.sound === undefined) one.sound = { ...one.sound, ...keepsake(t.sound), words: [...one.sound.words, ...t.sound.words].sort((a, b) => pitchOf(a) - pitchOf(b)) }; else joined.push(t);
     }
     for (const { at, length, sound } of joined) {
       if (steps && sound.sound !== undefined) refuse("tone");
-      const { words, mark, strength, attributes } = sound, next = steps ? words!.map((w) => this.#word(pitchOf(w) + steps, w, steps)) : words, to = at.plus(by);
+      const { words, mark, strength, attributes } = sound, own = keepsake(sound), next = steps ? words!.map((w) => this.#word(pitchOf(w) + steps, w, steps)) : words, to = at.plus(by);
       if (to.n < 0) refuse("outside");
       // It joins what begins at the same time.
       const slot = this.#bar(to), rest = to.minus(this.size.times(ratio(slot))), there = this.#open(slot).find((c) => c.kind === "note" && c.at.compare(rest) === 0);
@@ -201,7 +204,7 @@ export class Notes {
         const all = [...there.words, ...next].sort((a, b) => pitchOf(a) - pitchOf(b));
         if (new Set(all.map(pitchOf)).size < all.length) refuse("taken");
         there.words = all;
-      } else this.#put(to, length, { ...(next && { words: next }), ...(sound.sound !== undefined && { sound: sound.sound }), mark, strength, attributes });
+      } else this.#put(to, length, { ...(next && { words: next }), ...(sound.sound !== undefined && { sound: sound.sound }), mark, strength, attributes, ...own });
     }
     return this;
   }
@@ -221,6 +224,15 @@ export class Notes {
     }
     return this;
   }
+  /** Cuts a sound in two. The second one holds the word of the first one. `attributes` are the ones of both. */
+  split(at: Ratio, cut: Ratio, attributes: readonly [string, string]) {
+    const { length } = this.lengthAt(at), rest = at.plus(length).minus(cut);
+    if (cut.compare(at) <= 0 || rest.n <= 0) refuse("cannot");
+    const { sound } = this.#lift({ at }), { id: _id, like: _like, born: _born, ...plain } = sound;
+    this.#put(at, cut.minus(at), { ...sound, attributes: attributes[0] });
+    this.#put(cut, rest, { ...plain, mark: "", attributes: attributes[1], held: true });
+    return this;
+  }
   lengthAt(at: Ratio) { const place = this.#find(at); return { length: this.#length(place) }; }
   /** Sets the mark, the strength or the attributes of whole sounds, as they are written: `>`, `!mf`, `{ gate: 0.8 }`. */
   mark(times: readonly Ratio[], what: Partial<Record<"mark" | "strength" | "attributes", string>>) { for (const at of times) Object.assign(this.#find(at).cell, what); return this; }
@@ -235,7 +247,7 @@ export class Notes {
 
   changes(): Change[] {
     this.#mend();
-    const out: Change[] = [];
+    const out: Change[] = this.#around ? wordsFollow(this.#source, this.#file, this.#cells, this.#around) : [];
     for (const slot of this.slots) {
       const cells = slot.bar && this.#cells.get(slot.bar);
       if (!cells) continue;
@@ -256,5 +268,8 @@ export class Notes {
     }
   }
 }
+/** What tells which word a sound has. */
+const keepsake = ({ id, like, held, born }: Partial<Cell>) => ({ ...(id !== undefined && { id }), ...(like !== undefined && { like }), ...(held && { held }), ...(born && { born }) });
+const copied = ({ id, like, held, born }: Cell) => { const from = id ?? like; return from !== undefined ? { like: from } : { ...(held && { held }), ...(born && { born }) }; };
 /** What a cell sounds like, without its place. */
 type Sounding = Omit<Cell, "kind" | "at" | "length" | "copy" | "node" | "of">;

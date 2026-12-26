@@ -12,10 +12,11 @@ interface Read { units: Unit[]; language?: string; voice?: A.Atom; prefix: boole
 const SMALL = new Set("ぁぃぅぇぉゃゅょゎァィゥェォャュョヮ"), KANA = /[\p{sc=Hiragana}\p{sc=Katakana}ー]/u, KANJI = /\p{sc=Han}/u, SIGN = /[\p{P}\p{S}]/u;
 
 /** Letters of one word, cut into what one note sings. `{` and `}` are doubled when they are letters. */
-function cut(word: string, bad: () => never): { surface: string; reading: string }[] {
-  const out: { surface: string; reading: string; kind: "kana" | "kanji" | "other" | "sign" | "read" }[] = [];
-  const chars = [...word];
+function cut(word: string, bad: () => never): { surface: string; reading: string; from: number; to: number }[] {
+  const out: { surface: string; reading: string; kind: "kana" | "kanji" | "other" | "sign" | "read"; from: number; to: number }[] = [];
+  const chars = [...word], place = (n: number) => chars.slice(0, n).join("").length;
   for (let i = 0; i < chars.length; i++) {
+    const start = i;
     let c = chars[i];
     if ((c === "{" || c === "}") && chars[i + 1] === c) i++;
     else if (c === "}") return bad();
@@ -26,17 +27,31 @@ function cut(word: string, bad: () => never): { surface: string; reading: string
         if (c === undefined) return bad();
         if ((c === "{" || c === "}") && chars[i + 1] === c) { reading += c; i++; } else if (c === "}") break; else if (c === "{") return bad(); else reading += c;
       }
-      let surface = "", last = out.at(-1);
+      let surface = "", last = out.at(-1), from = place(start);
       // The reading belongs to all the kanji before it, or to the last unit.
-      if (last?.kind === "kanji") while (last?.kind === "kanji") { surface = last.surface + surface; out.pop(); last = out.at(-1); } else if (last && last.kind !== "read") { surface = last.surface; out.pop(); }
+      if (last?.kind === "kanji") while (last?.kind === "kanji") { surface = last.surface + surface; from = last.from; out.pop(); last = out.at(-1); } else if (last && last.kind !== "read") { surface = last.surface; from = last.from; out.pop(); }
       if (!reading) return bad();
-      out.push({ surface, reading, kind: "read" });
+      out.push({ surface, reading, kind: "read", from, to: place(i + 1) });
       continue;
     }
     const last = out.at(-1), kind = KANA.test(c) ? "kana" : KANJI.test(c) ? "kanji" : SIGN.test(c) ? "sign" : "other";
-    if (last && (kind === "sign" || SMALL.has(c) || (kind === "other" && last.kind === "other"))) { if (last.kind !== "read") last.reading += c; last.surface += c; } else if (last?.kind === "sign") { last.surface += c; last.reading += c; last.kind = kind; } else out.push({ surface: c, reading: c, kind });
+    if (last && (kind === "sign" || SMALL.has(c) || (kind === "other" && last.kind === "other"))) { if (last.kind !== "read") last.reading += c; last.surface += c; last.to = place(i + 1); } else if (last?.kind === "sign") { last.surface += c; last.reading += c; last.kind = kind; last.to = place(i + 1); } else out.push({ surface: c, reading: c, kind, from: place(start), to: place(i + 1) });
   }
-  return out.map(({ surface, reading }) => ({ surface, reading }));
+  return out.map(({ surface, reading, from, to }) => ({ surface, reading, from, to }));
+}
+
+/** A part of the words that one note sings, `_`, a single `.`, or one of the marks `/` and `|`. `from` and `to` are places in the text. */
+export interface Syllable { kind: "unit" | "hold" | "skip" | "word" | "phrase"; surface: string; reading: string; from: number; to: number }
+const MARKS: Record<string, Syllable["kind"]> = { "/": "word", "|": "phrase", _: "hold", ".": "skip" };
+/** Cuts a text into what its notes sing (spec §39.8.3). The text is in the form NFC. */
+export function syllables(text: string, bad: () => never): Syllable[] {
+  const out: Syllable[] = [];
+  for (const { 0: word, index } of text.matchAll(/[^ \t\n\r\f\v]+/g)) for (const { 0: piece, index: at } of word.matchAll(/[/|_]|[^/|_]+/g)) {
+    const from = index + at, kind = Object.hasOwn(MARKS, piece) ? MARKS[piece] : undefined;
+    if (kind) out.push({ kind, surface: "", reading: "", from, to: from + 1 });
+    else for (const u of cut(piece, bad)) out.push({ kind: "unit", surface: u.surface, reading: u.reading, from: from + u.from, to: from + u.to });
+  }
+  return out;
 }
 
 function read(lyrics: A.Lyrics, scope: Scope, context: Context, out: Read = { units: [], prefix: false, phrase: true }): Read {
@@ -58,20 +73,16 @@ function read(lyrics: A.Lyrics, scope: Scope, context: Context, out: Read = { un
       continue;
     }
     const { units } = out, say = (message: string) => fail(scope, item, "lyrics", message);
-    for (const word of item.value.normalize("NFC").split(/[ \t\n\r\f\v]+/).filter(Boolean)) for (const piece of word.split(/([/|_])/).filter(Boolean)) {
-      const last = units.at(-1);
-      if (piece === "/") {
+    for (const { kind, surface, reading } of syllables(item.value.normalize("NFC"), () => say("{ and } stand around a reading, like 今日{きょう}. Write {{ or }} for the letter"))) {
+      const last = units.at(-1), plain = { surface, reading, at: item, wordAfter: false, phraseStart: false, phraseEnd: false };
+      if (kind === "word") {
         if (!last) return say("/ stands between two words");
         if (last.wordAfter) return say("/ cannot follow another /");
         last.wordAfter = true;
-      } else if (piece === "|") { if (last) last.phraseEnd = true; out.phrase = true; } else if (piece === "_") {
+      } else if (kind === "phrase") { if (last) last.phraseEnd = true; out.phrase = true; } else if (kind === "hold") {
         if (!last || last.kind === "skip") return say("_ goes on with the word before it, and there is none");
-        units.push({ kind: "hold", surface: "", reading: "", at: item, wordAfter: false, phraseStart: false, phraseEnd: false });
-      } else if (piece === ".") units.push({ kind: "skip", surface: "", reading: "", at: item, wordAfter: false, phraseStart: false, phraseEnd: false });
-      else for (const u of cut(piece, () => say("{ and } stand around a reading, like 今日{きょう}. Write {{ or }} for the letter"))) {
-        units.push({ kind: "unit", ...u, at: item, wordAfter: false, phraseStart: out.phrase, phraseEnd: false });
-        out.phrase = false;
-      }
+        units.push({ kind, ...plain });
+      } else { units.push({ kind, ...plain, phraseStart: kind === "unit" && out.phrase }); if (kind === "unit") out.phrase = false; }
     }
   }
   return out;
