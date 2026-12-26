@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { type Connect, type Plugin, defineConfig } from "vite";
-import { SIGN_IN, built, isolationHeaders, missing } from "./scripts/files.ts";
+import { SIGN_IN, built, cloudflareHeaders, isolationHeaders, missing } from "./scripts/files.ts";
 
 const types: Record<string, string> = { ".wasm": "application/wasm", ".json": "application/json; charset=utf-8" };
 
@@ -31,6 +31,9 @@ function engineFiles(): Plugin {
     transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }]; },
     generateBundle() {
       for (const [fileName, file] of built) this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
+      this.emitFile({ type: "asset", fileName: "_headers", source: cloudflareHeaders });
+      // Cloudflare is told to leave the names of pages alone, so it needs to hear which one is first.
+      this.emitFile({ type: "asset", fileName: "_redirects", source: "/ /index.html 200\n" });
     },
   };
 }

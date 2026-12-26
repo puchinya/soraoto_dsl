@@ -47,6 +47,8 @@ Cross-Origin-Embedder-Policy: require-corp
 
 足りないときは、画面の下に理由を示し、再生と音声の書き出しを使えなくする。編集とMIDIの書き出しは使える。ヘッダーを設定できない配布先(GitHub Pagesなど)では再生できない。`npm run dev`と`npm run preview`のサーバーは、このヘッダーを付ける。
 
+`dist/_headers`は、同じヘッダーをCloudflareで付ける設定である。`soraoto.app`への公開は[`../site/README.md`](../site/README.md)にある。
+
 ### Google Driveとの同期
 
 使うには、公開する人が次を準備する。準備しなくても、ほかの機能は使える。

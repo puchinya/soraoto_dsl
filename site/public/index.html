@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="theme-color" content="#1f2124" />
+<meta name="description" content="soraotoは、文字で書いた曲をブラウザで鳴らし、編集できるアプリです。" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231f2124'/%3E%3Cpath d='M5 4v8l7-4z' fill='%23ff6b4a'/%3E%3C/svg%3E" />
+<title>soraoto</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:20px;padding:24px;box-sizing:border-box;background:#1f2124;color:#f1f1ef;font:16px/1.8 system-ui,sans-serif;text-align:center}
+h1{font-size:40px;line-height:1.2;margin:0} p{margin:0;max-width:32em;color:#b9bbbf}
+a{font-weight:600;padding:10px 24px;border-radius:8px;background:#ff6b4a;color:#1b1c1e;text-decoration:none} a:focus-visible{outline:2px solid #f1f1ef;outline-offset:3px}
+</style>
+</head>
+<body>
+<h1>soraoto</h1>
+<p>文字で書いた曲を、ブラウザで鳴らし、編集できるアプリです。</p>
+<a id="open" href="https://soraoto.app/">アプリを開く</a>
+<p>紹介ページは準備中です。</p>
+<script>
+// The page for development opens the app for development.
+if (location.hostname === "wwwdev.soraoto.app") document.getElementById("open").href = "https://dev.soraoto.app/";
+</script>
+</body>
+</html>
