@@ -105,7 +105,8 @@ impl Plugin for Reverb {
             let delay = ((pre_delay * rate) as usize).max(1);
             let lens = COMBS.map(|c| comb_len(c, room, rate));
             let feedback = 0.52 + ((decay - 0.2) / 11.8).clamp(0.0, 1.0) * 0.435;
-            let damping = 0.04 + damping * 0.86;
+            // How far the loss in the combs is open for the highs.
+            let open = 0.04 + (1.0 - damping) * 0.86;
             let (first, second) = (allpass_len(0, rate), allpass_len(1, rate));
             // A long decay stores more energy. The trim keeps the level of a send independent of it.
             let trim = 0.72 - 0.18 * ((decay - 0.7) / 4.1).clamp(0.0, 1.0);
@@ -122,7 +123,7 @@ impl Plugin for Reverb {
                     let comb = |s: &mut Channel, x: f32| {
                         let damped = &mut s.damped[c];
                         s.combs[c].exchange(len, |old| {
-                            *damped += damping * (old - *damped);
+                            *damped += open * (old - *damped);
                             x + *damped * feedback
                         })
                     };
@@ -220,6 +221,22 @@ mod tests {
             let mut rig = Rig::<Reverb>::new(rate).with(&[(4, 0.2), (7, 1.0)]);
             let [l, _] = rig.run(&[(IN, &[vec![0.1; 100000], vec![0.1; 100000]])], OUT);
             assert!(peak(&l) < 1.0);
+        }
+    }
+
+    /// Share of the highs in the tail of a click, early and late.
+    #[test]
+    fn more_damping_ends_the_highs_sooner() {
+        let bright = |damping: f32| {
+            let mut rig = Rig::<Reverb>::new(48000.0).with(&[(1, 1.0), (2, 3.0), (3, damping), (6, 1.0)]);
+            let mut click = [vec![0.0; 28800], vec![0.0; 28800]];
+            click[0][0] = 0.5;
+            let [l, _] = rig.run(&[(IN, &click)], OUT);
+            [&l[4800..9600], &l[19200..24000]].map(|x| x.windows(2).map(|w| (w[1] - w[0]) * (w[1] - w[0])).sum::<f32>() / x.iter().map(|v| v * v).sum::<f32>())
+        };
+        let all = [0.0, 0.25, 0.5, 0.75, 1.0].map(bright);
+        for w in all.windows(2) {
+            assert!(w[1][0] < w[0][0] && w[1][1] < w[0][1], "{all:?}");
         }
     }
 }

@@ -1,22 +1,22 @@
 {
   "ambience": {
     "id": 2669170258, "comment": "Very short and close, to give a dry part some air", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Reverb", "soraoto.engine": "soraoto.reverb", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
-    "values": {"mix": 0.13, "decay": 0.72, "damping": 0.32, "predelay": 0.004, "width": 1.28, "early_late": 0.24, "room_size": 0.3}
+    "values": {"mix": 0.13, "decay": 0.72, "damping": 0.68, "predelay": 0.004, "width": 1.28, "early_late": 0.24, "room_size": 0.3}
   },
   "chamber": {
     "id": 3637719952, "comment": "Medium, dense room for voices and strings", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Reverb", "soraoto.engine": "soraoto.reverb", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
-    "values": {"mix": 0.2, "decay": 2.7, "damping": 0.45, "predelay": 0.014, "width": 1.05, "early_late": 0.62, "room_size": 0.58}
+    "values": {"mix": 0.2, "decay": 2.7, "damping": 0.55, "predelay": 0.014, "width": 1.05, "early_late": 0.62, "room_size": 0.58}
   },
   "hall": {
     "id": 166379850, "comment": "Large, long hall for pads, orchestras and ballads", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Reverb", "soraoto.engine": "soraoto.reverb", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
-    "values": {"mix": 0.25, "decay": 4.8, "damping": 0.52, "predelay": 0.032, "width": 1.42, "early_late": 0.82, "room_size": 0.9}
+    "values": {"mix": 0.25, "decay": 4.8, "damping": 0.48, "predelay": 0.032, "width": 1.42, "early_late": 0.82, "room_size": 0.9}
   },
   "plate": {
     "id": 1430931772, "comment": "Smooth, medium plate for voices and snares", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Reverb", "soraoto.engine": "soraoto.reverb", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
-    "values": {"mix": 0.22, "decay": 2.15, "damping": 0.28, "predelay": 0.018, "width": 1.18, "early_late": 0.78, "room_size": 0.66}
+    "values": {"mix": 0.22, "decay": 2.15, "damping": 0.72, "predelay": 0.018, "width": 1.18, "early_late": 0.78, "room_size": 0.66}
   },
   "room": {
     "id": 1984097968, "comment": "Small, short room for drums and guitars", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Reverb", "soraoto.engine": "soraoto.reverb", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
-    "values": {"mix": 0.17, "decay": 1.15, "damping": 0.42, "predelay": 0.009, "width": 0.88, "early_late": 0.42, "room_size": 0.42}
+    "values": {"mix": 0.17, "decay": 1.15, "damping": 0.58, "predelay": 0.009, "width": 0.88, "early_late": 0.42, "room_size": 0.42}
   }
 }

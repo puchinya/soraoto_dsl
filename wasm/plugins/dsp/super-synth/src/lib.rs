@@ -617,4 +617,27 @@ mod tests {
         run(&mut rig, 4800);
         assert!(peak(&run(&mut rig, 128)[0]) < 1e-5);
     }
+
+    /// The pulse width shapes the waves between the saw and the vowel, and leaves the others alone.
+    #[test]
+    fn the_pulse_width_works_around_the_square_and_the_thin_pulse() {
+        let play = |position: f32, width: f32| {
+            let still = [p::TIMBRE_TO_POSITION, p::VOICE_TIMBRE_SPREAD, p::LFO2_POSITION].map(|i| (i, 0.0));
+            let mut rig = synth(&still);
+            [(p::OSC_A_POSITION, position), (p::OSC_B_POSITION, position), (p::PULSE_WIDTH, width)].iter().for_each(|(i, v)| set(&mut rig, *i, *v));
+            on(&mut rig, 48.0);
+            run(&mut rig, 9600)[0].clone()
+        };
+        let change = |position| {
+            let (even, thin) = (play(position, 0.5), play(position, 0.2));
+            let power = |x: &mut dyn Iterator<Item = f32>| x.map(|v| v * v).sum::<f32>();
+            power(&mut even.iter().zip(&thin).map(|(a, b)| a - b)) / power(&mut even.iter().copied())
+        };
+        for position in [0.0, 0.14, 0.23, 0.78, 1.0] {
+            assert_eq!(change(position), 0.0, "position {position}");
+        }
+        let [square, middle, thin] = [0.43, 0.5, 0.57].map(change);
+        assert!(square > 0.01 && middle > 0.01 && thin > 0.01, "{square} {middle} {thin}");
+        assert_eq!([0.28, 0.5, 0.72].map(|x| tables::Morph::new(x).pulse), [0.0, 1.0, 0.0]);
+    }
 }
