@@ -29,6 +29,8 @@ export default defineConfig({
     { name: "sync", testMatch: "sync.spec.ts", use: chromium },
     { name: "sync-webkit", testMatch: "sync.spec.ts", use: devices["Desktop Safari"] },
     { name: "sync-firefox", testMatch: "sync.spec.ts", use: firefox },
+    // WebMCP is behind a switch as long as Chrome only tries it out.
+    { name: "agent", testMatch: "agent.spec.ts", use: { ...chromium, launchOptions: { args: ["--mute-audio", "--enable-features=WebMCP"] } } },
     { name: "play-chrome", testMatch: "play.spec.ts", use: chrome },
     { name: "play-firefox", testMatch: "play.spec.ts", use: firefox },
   ],

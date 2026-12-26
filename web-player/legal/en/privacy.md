@@ -32,6 +32,10 @@ To tell accounts apart, the app obtains the identifier that Google assigns and y
 
 Information received from Google is used only for this sync. It is not sold, used for advertising or AI training, or passed on. The use of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
+## AI agents of the browser (optional)
+
+In browsers that support it, an AI agent that you use can call functions of this app. It can read the list of songs and the song that is open, and it can make and change songs. It cannot delete songs or use Google Drive. What the agent does with what it reads follows the terms of its provider. The app sends nothing to an agent that did not ask.
+
 ## Network records
 
 This site is delivered by Cloudflare. As with any website, Cloudflare may process technical information such as IP addresses under its own terms. Communication with Google is subject to the terms and privacy policy of Google.

@@ -13,7 +13,7 @@ export const ja = {
     copied: "ほかの所の内容を使っているので、ここでは直せません。元の所を直すか、展開してから直してください", taken: "{detail} はもう使われています", name: "「{detail}」は名前に使えません。文字で始め、空白や記号を入れないでください", meter: "途中で拍子が変わるセクションは、ソースで直してください", repeat: "繰り返しの小節の中では、始まりと続きを重ねられません", silent: "選んだ小節に、音がありません", cannot: "ここではできません {detail}", failed: "できませんでした: {detail}",
   },
   said: { repeated: "くり返しを変えました", named: "変数 {name} を作りました", varPut: "変数 {name} を入れました", saved: "保存しました",
-    imported: "{name}を、この曲で使えるようにしました", unimported: "{name}を、この曲から外しました", shared: "{name}を{module}へ移しました", moduleTaken: "共有モジュール {name} を取り込みました", versionKept: "「{name}」として履歴に残しました", wentBack: "選んだときの内容に戻しました",
+    imported: "{name}を、この曲で使えるようにしました", unimported: "{name}を、この曲から外しました", shared: "{name}を{module}へ移しました", agentMade: "AIエージェントが、この曲を作りました", agentEdited: "AIエージェントが曲を変えました。「元に戻す」で戻せます", moduleTaken: "共有モジュール {name} を取り込みました", versionKept: "「{name}」として履歴に残しました", wentBack: "選んだときの内容に戻しました",
     renamed: "{name}を {next} に変えました", removed: "{name}を削除しました。元に戻せます", copied: "{name}を {next} として複製しました", trackAdded: "トラック {name} を追加しました", busAdded: "バス {name} を追加しました", sectionAdded: "セクション {name} を追加しました", appended: "{name}をアレンジの最後に足しました",
     noClip: "コピーするクリップがありません", clipsCopied: "クリップを{n}個コピーしました", clipsRemoved: "クリップを{n}個消しました", clipsPasted: "クリップを{n}個貼り付けました", clipsMoved: "クリップを{n}個動かしました", clipOutside: "表の外には置けません", clipKind: "{track}は、音符とドラムの種類が違うので置けません", clipFrom: "{from}から作るクリップにしました",
     orderMoved: "{n}番目へ動かしました", orderDropped: "アレンジから{name}を1回分外しました", ownBar: "{n}小節目を、ここだけで直せるようにしました", writtenOut: "実際の音符として書き出しました", notesCopied: "音符を{n}個コピーしました", chordsCopied: "前の4小節をコピーしました", notChord: "{name}はコードとして読めません",
