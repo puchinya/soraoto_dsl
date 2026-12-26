@@ -111,6 +111,20 @@ test("a command waits for its files, fails with a reason, and can be cancelled",
   assert.equal(s.threads[0].asked.filter((a) => a === "run shapes").length, 1);
 });
 
+test("without shared memory a cancelled command ends its instance, and the next one is another", async () => {
+  Object.defineProperty(globalThis, "crossOriginIsolated", { value: false, configurable: true });
+  try {
+    const s = await setUp({}, ["wait"]);
+    s.open(); await until(() => s.panel.view.drawings.wave);
+    const run = s.panel.run([{ kind: "run", command: "wait", args: [] }, { kind: "set", parameter: "level", value: 0.1 }]);
+    await until(() => s.threads[0].asked.includes("run wait")); s.panel.cancel(); await run;
+    assert.deepEqual([s.threads[0].ended, s.panel.view.running, s.panel.view.broken, s.said, s.edits.length], [true, null, null, [], 0]); assert.ok(!s.panel.holds({ kind: "failed", name: "wait" }, 0, 0));
+    await until(() => s.panel.view.drawings.wave);
+    await s.panel.run([{ kind: "run", command: "shape", args: [{ kind: "value", value: "sine" }] }]);
+    assert.deepEqual([s.edits.length, s.threads.length, s.threads[1].ended], [1, 2, false]);
+  } finally { delete (globalThis as any).crossOriginIsolated; }
+});
+
 test("a song names the files of the user that a plugin uses, and has their sound without them again", async () => {
   const s = await setUp(), bin = (n: number) => new File([new Uint8Array(64).fill(n)], "a.bin"), hash = (n: number) => createHash("sha256").update(new Uint8Array(64).fill(n)).digest("hex"), play = () => s.panel.run([{ kind: "run", command: "play_model", args: [{ kind: "slot", name: "models" }] }]);
   await s.panel.import("models", [bin(200)]); await play();

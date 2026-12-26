@@ -169,8 +169,8 @@ test("earlier versions, copies and the trash", async ({ page }) => {
   await expect(page.locator("[data-song]")).toHaveCount(2);
 });
 
-test("without shared memory the page says why, and still edits", async ({ page }) => {
-  await page.addInitScript(() => { Object.defineProperty(globalThis, "crossOriginIsolated", { value: false }); });
+test("where nothing can play the page says why, and still edits", async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(globalThis, "isSecureContext", { value: false }); });
   await opened(page);
   await expect(page.locator("#status")).toContainText("This page cannot play");
   await expect(page.locator("#playBtn")).toBeDisabled();

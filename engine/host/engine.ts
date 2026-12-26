@@ -2,11 +2,14 @@
 // Has no dependency on web-player. engine/README.md describes the plan.
 import { Encoded, Float, decode, encode } from "./cbor.ts";
 import { FRAMES, type Range, bus, configuration, descriptorOf, normalize, numeric, parameter, stereo, vocal } from "./descriptor.ts";
+import { FULL, FeedOutput, type Output, SharedOutput, type Taken, breath, pause, until } from "./output.ts";
 import { type Prepared, Rendered } from "./rendered.ts";
 import { Renderers } from "./renderer.ts";
-import { NAMES, bytesAsset } from "./services.ts";
+import { NAMES, bytesAsset, threaded } from "./services.ts";
 export { FRAMES, descriptorOf };
-import { dylink, instantiate } from "./thread.ts";
+import { type FarEngine, farEngine } from "./far.ts";
+export type { AnySong as Song } from "./far.ts";
+import { callAll, dylink, instantiate } from "./thread.ts";
 import type { AudioBus, Automation, Begin, Calls, Change, Descriptor, EngineExports, Loop, Mode, Parameter, Plan, Setup, SongFile, Source, Status, Unit, Value } from "./types.ts";
 
 export type * from "./types.ts";
@@ -28,23 +31,13 @@ export function checkedDescriptor(module: WebAssembly.Module): Descriptor {
 
 const compile = async (source: WebAssembly.Module | BufferSource) => source instanceof WebAssembly.Module ? source : WebAssembly.compile(source);
 const RING = 96;
-/** Lets other work run. Browsers slow the timers of a hidden page down, but not its messages. */
-const pause = (ms = 0) => new Promise<void>((resolve) => {
-  if (ms || !globalThis.document?.hidden) { setTimeout(resolve, ms); return; }
-  const { port1, port2 } = new MessageChannel();
-  port1.onmessage = () => { port1.close(); resolve(); };
-  port2.postMessage(0);
-});
-async function until(done: () => unknown, ms: number, message: string) {
-  for (const end = performance.now() + ms; !done(); await pause(2)) if (performance.now() > end) throw new Error(message);
-}
-
+/** Milliseconds that a thread computes before it looks at its messages, when it computes alone. */
+const TURN = 8;
 /** Why this environment cannot run the engine, or null. */
 export function unsupported() {
   if (globalThis.isSecureContext === false) return "the page needs HTTPS";
-  if (globalThis.crossOriginIsolated === false) return "the server does not send the headers Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy";
   // A shared memory and a SIMD instruction.
-  if (typeof SharedArrayBuffer === "undefined" || !WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 5, 4, 1, 3, 1, 1, 10, 9, 1, 7, 0, 65, 0, 253, 15, 26, 11]))) return "this browser has no WebAssembly SIMD or shared memory";
+  if (!WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 5, 4, 1, 3, 1, 1, 10, 9, 1, 7, 0, 65, 0, 253, 15, 26, 11]))) return "this browser has no WebAssembly SIMD or shared memory";
   return null;
 }
 
@@ -118,9 +111,12 @@ class Pool {
   give(memory: WebAssembly.Memory) { this.#free.push(memory); }
 }
 
+/** Memories for songs, of 512 MiB at most. The largest of the published songs uses 42 MiB. */
+export const songPool = () => new Pool(128, 8192);
+
 /** The effects linked into the engine: identifier, number and descriptor. */
 interface Builtin { number: number; descriptor: Descriptor }
-function builtinsOf(engine: WebAssembly.Module, pool: Pool) {
+export function builtinsOf(engine: WebAssembly.Module, pool: Pool) {
   const memory = pool.take();
   const x = new WebAssembly.Instance(engine, { env: { memory } }).exports as unknown as EngineExports, out = x.engine_alloc(16, 4), found = new Map<string, Builtin>();
   const read = (at: number, length: number) => new Uint8Array(memory.buffer, at, length).slice();
@@ -205,6 +201,8 @@ interface Made { song: number; slots: number; reuse: number; items: Item[]; ring
 interface Engine {
   modules: Setup["modules"]; builtins: Map<string, Builtin>; pools: { song: Pool; plugin: Pool };
   renderers: Renderers; sampleRate: number; workers: number; workerUrl?: string | URL; sinkUrl?: string | URL;
+  /** Whether this thread computes the songs itself. */
+  alone: boolean;
 }
 
 /** Memory of one isolated plugin. Nothing is returned, as in the engine's memory. */
@@ -221,7 +219,6 @@ class Own {
 }
 
 /** A song on its own memory and threads. */
-export type { Song };
 class Song {
   static async load(engine: Engine, plan: Plan, sources: Source[], mode: Mode) {
     const song = new Song();
@@ -233,8 +230,8 @@ class Song {
   /** The plugins in the order of the plan, and the units their code lives in. */
   #items: Item[] = []; /** Instances that were replaced and still sound. */ #ringing: Item[] = []; #files = new Map<string, Uint8Array>(); #units = new Map<WebAssembly.Module, Unit>(); #key = 0; #holes: number[] = [];
   #rendered!: Rendered; /** Ends the waiting for rendered sound. */ #waits: AbortController | null = null;
-  #scratch = 0; #scratchSize = 0; #tracks = 0;
-  #audioStack = 0; #context?: BaseAudioContext; #node?: AudioWorkletNode; #last: Promise<unknown> = Promise.resolve();
+  #scratch = 0; #scratchSize = 0; #tracks = 0; #channels = 0;
+  #audioStack = 0; #output: Output | null = null; #feed: FeedOutput | null = null; #working = false; #last: Promise<unknown> = Promise.resolve();
   #lead = RING; #underruns = 0; #metered = 0; #playing: { loop: Loop } | null = null; #failed = false;
   /** Whether threads got the memory, and the last status of a song that ended. */
   #threaded = false; #over: Status | null = null;
@@ -258,9 +255,27 @@ class Song {
     await this.#spawn();
   }
 
+  /** Computes on this thread, if there are no others, until enough lies ready. Messages come in meanwhile. */
+  async #work() {
+    if (!this.#engine.alone || this.#working) return;
+    this.#working = true;
+    try { while (!this.#over && this.#turn()) await breath(); } finally { this.#working = false; }
+  }
+  /** Computes for a few milliseconds. Returns false when there is nothing more to do. */
+  #turn() {
+    for (const end = performance.now() + TURN; performance.now() < end;) {
+      let done = 0;
+      try { done = this.#x.engine_step(this.#h, 0); }
+      catch (e) { this.#traps.push(String((e as Error)?.message ?? e)); this.#control.reset(); this.#x.engine_recover(this.#h, 0); done = 1; }
+      if (!this.#feed?.fill() && !done) return false;
+    }
+    return true;
+  }
+
   /** Starts the missing threads. A song uses at most one per plugin. */
   async #spawn() {
-    const { workers, workerUrl } = this.#engine, first = this.#threads.length;
+    const { workers, workerUrl, alone } = this.#engine, first = this.#threads.length;
+    if (alone) return;
     this.#threaded = true;
     const added = await Promise.all(Array.from({ length: Math.max(1, Math.min(workers, this.#items.length)) - first }, () => spawn(workerUrl)));
     this.#threads.push(...added);
@@ -296,11 +311,12 @@ class Song {
 
   /** `#make`, with what new instances read while they are made. It is let go of again. */
   async #made(plan: Plan, parts: Part[], old: Item[]): Promise<Made> {
-    this.#reader = new Reader(this.#engine.workerUrl);
+    // A thread that computes alone can also read a part of a file at once.
+    this.#reader = this.#engine.alone ? { call: callAll, end() {} } : new Reader(this.#engine.workerUrl);
     try { return await this.#make(plan, parts, old); }
     finally { this.#files.clear(); this.#reader.end(); }
   }
-  #reader!: Reader;
+  #reader!: Pick<Reader, "call" | "end">;
 
   /** Prepares the song, reuses `old` instances where that is possible, and creates the others. */
   async #make(plan: Plan, parts: Part[], old: Item[]): Promise<Made> {
@@ -433,7 +449,7 @@ class Song {
   /** Takes over what `#make` made, once the engine has it. */
   #adopt(plan: Plan, made: Made) {
     [this.#items, this.#ringing] = [made.items, made.ringing];
-    this.#tracks = plan.tracks.length;
+    [this.#tracks, this.#channels] = [plan.tracks.length, plan.channels.length];
     this.#x.engine_free(made.slots, made.bytes, 4);
     const size = Math.max(48, this.#tracks);
     if (size <= this.#scratchSize) return;
@@ -454,9 +470,13 @@ class Song {
     if (this.#over) return this.#over;
     this.#x.engine_status(this.#h, this.#scratch);
     const [position, finished, underruns, faults, plugin, broken] = new Float64Array(this.#memory.buffer, this.#scratch, 6);
-    return { position, finished: !!finished, underruns, faults, faulty: plugin < 0 ? null : this.#items[plugin]?.descriptor.name, broken: !!broken || this.#failed, rendering: this.#rendered.status(!!this.#waits) };
+    // What went to the audio thread as a message is not heard yet.
+    const heard = this.#feed && { ...(this.#feed.place ? { position: this.#feed.place.position, finished: this.#feed.place.finished } : { position: this.#begun, finished: false }), underruns: this.#feed.misses };
+    return { position, finished: !!finished, underruns, ...heard, faults, faulty: plugin < 0 ? null : this.#items[plugin]?.descriptor.name, broken: !!broken || this.#failed, rendering: this.#rendered.status(!!this.#waits) };
   }
-  #position() { if (!this.#scratch) return 0; this.#x.engine_status(this.#h, this.#scratch); return new Float64Array(this.#memory.buffer, this.#scratch, 1)[0]; }
+  /** Where the song began to play. */
+  #begun = 0;
+  #position() { if (!this.#scratch) return 0; if (this.#feed) return this.#feed.place?.position ?? this.#begun; this.#x.engine_status(this.#h, this.#scratch); return new Float64Array(this.#memory.buffer, this.#scratch, 1)[0]; }
   /** Asks again for the phrases that failed. */
   renderAgain() { if (!this.#over) this.#rendered.again(); }
   /** Highest sample of each side over the last `blocks` blocks that were heard, at most 96. */
@@ -474,7 +494,11 @@ class Song {
     new Uint8Array(this.#memory.buffer, this.#scratch, this.#tracks).set(audible.map(Number));
     this.#x.engine_set_audible(this.#h, this.#scratch);
   }
-  setLead(blocks: number) { this.#x.engine_set_lead(this.#h, blocks); }
+  setLead(blocks: number) {
+    this.#x.engine_set_lead(this.#h, blocks);
+    if (this.#feed) this.#feed.target = blocks >= RING ? FULL : Math.min(FULL, 2 * blocks);
+    void this.#work();
+  }
   /** Computes less in advance while the mixer is used, so that changes are heard sooner. */
   setInteractive(on: boolean) {
     this.#underruns = this.status().underruns;
@@ -494,16 +518,28 @@ class Song {
   async connect(context: BaseAudioContext) {
     if (context.sampleRate !== this.#engine.sampleRate) throw new RangeError(`the engine runs at ${this.#engine.sampleRate} Hz, the output at ${context.sampleRate} Hz`);
     await context.audioWorklet.addModule(this.#engine.sinkUrl ?? new URL("./sink.ts", import.meta.url));
-    this.#context = context;
-    return this.#node = new AudioWorkletNode(context, "soraoto-sink", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module: this.#engine.modules.engine, memory: this.#memory, stack: this.#audioStack, engine: this.#h } });
+    const node = new AudioWorkletNode(context, "soraoto-sink", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { module: this.#engine.modules.engine, memory: this.#memory, stack: this.#audioStack, engine: this.#h } });
+    this.#output = new SharedOutput(node, context, this.#x, this.#h);
+    return node;
   }
+  /** Sends the sound through `port` to an audio thread that cannot have the memory. `heard` is called after some blocks. */
+  feed(port: MessagePort, heard: (peaks: number[]) => void) {
+    const taken = (blocks: number): Taken => {
+      this.#x.engine_status(this.#h, this.#scratch);
+      const [position, finished] = new Float64Array(this.#memory.buffer, this.#scratch, 2);
+      return { position, finished: !!finished, peaks: Array.from({ length: this.#channels }, (_, i) => Math.max(...this.meter(i, blocks))) };
+    };
+    return this.#output = this.#feed = new FeedOutput({ port, rate: this.#engine.sampleRate, x: this.#x, h: this.#h, memory: this.#memory, taken, heard: (peaks) => { void this.#work(); heard(peaks); } });
+  }
+  /** What a page needs to know where the song is between two messages. */
+  get place() { return { frame: this.#feed?.place?.frame ?? null, loop: this.#playing?.loop ?? null }; }
   /**
    * Plays from sample `at`, also while already playing. `loop` is `[start, end]`. `frames` limits a song without a loop.
    * With `from`, a time of the AudioContext, the song waits for it. The song is ready long before, so it begins exactly then.
    */
   async play({ at = 0, loop = null, frames = this.length - at, from = 0 }: { at?: number; loop?: Loop; frames?: number; from?: number } = {}) {
     const { signal } = this.#wait(), x = this.#x, beats = [at, ...(loop ?? [])].map((s) => this.beatAt(s)), rest = frames - (this.length - at);
-    const begin = async ([at, ...ends]: number[], frames: number) => { await this.#hold(from); this.#start(at, loop && [ends[0], ends[1]], loop ? 0xffffffff : Math.ceil(frames / FRAMES)); this.#waits = null; };
+    const begin = async ([at, ...ends]: number[], frames: number) => { await this.#output?.hold(from); this.#start(at, loop && [ends[0], ends[1]], loop ? 0xffffffff : Math.ceil(frames / FRAMES)); this.#waits = null; };
     const missing = await this.#queue(async () => {
       await this.#halt();
       if (signal.aborted) return false;
@@ -528,15 +564,6 @@ class Song {
     if (this.#waits === waits) this.#waits = null;
     return !waits.signal.aborted;
   }
-  /** Lets the output wait until a time. The answer tells that it does. */
-  async #hold(from: number) {
-    const node = this.#node, context = this.#context;
-    if (!node || !context || (!from && !this.#held)) return;
-    this.#held = from;
-    const answered = new Promise((resolve) => { node.port.onmessage = resolve; });
-    node.port.postMessage(from * context.sampleRate);
-    await Promise.race([answered, pause(500)]);
-  }
   /** Fades out in 10 ms. */
   stop() { this.#waits?.abort(); this.#waits = null; return this.#queue(() => this.#halt()); }
 
@@ -556,17 +583,10 @@ class Song {
     const { broken, faulty } = this.status();
     if (broken) throw new Error(`${faulty ?? "an edit"} stopped the engine`);
   }
-  /** When the output begins to play, in seconds of its clock. */
-  #held = 0;
-  #heard() { return this.#node && this.#context?.state === "running"; }
+  #heard() { return !!this.#output?.running; }
   async #halt() {
     const x = this.#x, h = this.#h;
-    // Before the time that a song waits for, there is nothing to fade out.
-    if (this.#heard() && this.#context!.currentTime < this.#held) await this.#hold(Infinity);
-    else if (this.#heard()) {
-      x.engine_fade_out(h);
-      await until(() => x.engine_faded(h) || !this.#heard(), 1000, "the audio output does not respond");
-    }
+    await this.#output?.stop();
     x.engine_assume_faded(h);
     x.engine_park(h);
     await until(() => x.engine_parked(h), 3000, "the engine does not respond");
@@ -576,15 +596,22 @@ class Song {
     this.#check();
     this.#checked(this.#x.engine_start(this.#h, at, loop?.[0] ?? 0, loop?.[1] ?? -1, blocks));
     this.#playing = { loop };
+    this.#begun = at;
+    this.#feed?.open();
+    void this.#work();
   }
 
   async #update(plan: Plan, sources: Source[], tail: number) {
     const x = this.#x, h = this.#h, old = this.#items;
     this.#check();
-    const made = await this.#made(plan, await this.#resolve(plan, sources), old);
-    let edit: number;
-    try { edit = this.#checked(x.engine_prepare(h, made.song, made.slots, made.reuse)); }
-    catch (e) { this.#discard(made); throw e; }
+    const parts = await this.#resolve(plan, sources), feed = this.#playing && this.#heard() && !this.status().finished ? this.#feed : null;
+    // The thread that computes makes the instances too. What lies ready at the output plays meanwhile.
+    if (feed) { this.setLead(RING); await until(() => feed.waiting >= FULL || !this.#heard(), 400, "").catch(() => {}); }
+    let made: Made, edit: number;
+    try {
+      made = await this.#made(plan, parts, old);
+      try { edit = this.#checked(x.engine_prepare(h, made.song, made.slots, made.reuse)); } catch (e) { this.#discard(made); throw e; }
+    } catch (e) { this.setLead(this.#lead); throw e; }
 
     const playing = this.status().finished ? null : this.#playing, going = playing && this.#heard() && await this.#cut(edit);
     const beats = [this.status().position, ...(playing?.loop ?? [])].map((s) => x.engine_beat(h, s));
@@ -603,7 +630,10 @@ class Song {
     const traps = await Promise.race([Promise.all(this.#threads.map((t) => t.done!)), pause(3000).then(() => null)]);
     if (!traps) throw new Error("the engine does not respond");
     this.#traps.push(...traps.flat());
+    const places = new Map<number, number>();
+    this.#feed?.move((p) => { places.set(p, x.engine_beat(h, p)); return p; });
     x.engine_swap(h, edit, tail);
+    this.#feed?.move((p) => x.engine_sample(h, places.get(p)!));
     const all = [...made.items, ...made.ringing], kept = new Set(all.map((item) => item.unit)), gone = old.filter((item) => !all.some((n) => n.slot === item.slot));
     const change = { add: [...this.#unseen.splice(0), ...made.units], remove: gone.filter((i) => i.unit?.memory && !kept.has(i.unit)).map((i) => i.unit!.key) };
     const ready = this.#threads.map((t) => t.begin(change));
@@ -622,6 +652,7 @@ class Song {
       x.engine_park(h);
       await until(() => x.engine_parked(h), 3000, "the engine does not respond");
       if (!x.engine_cut(h, edit)) return false;
+      void this.#work();
       await until(() => x.engine_reached(h) || !this.#heard(), 2000, "the audio output does not respond");
     } catch { return false; }
     return !!x.engine_reached(h);
@@ -630,7 +661,7 @@ class Song {
   /** Renders `frames` samples from `at` as fast as the threads allow. `onBlock(left, right)` gets views that it must copy.
    *  The rendered sound of the whole song comes first, and `onRendered` hears how much of it is there. */
   async render({ at = 0, loop = null, frames = this.length - at, onBlock, onRendered }: { onRendered?(share: number): void; at?: number; loop?: Loop; frames?: number; onBlock(left: Float32Array, right: Float32Array): void }) {
-    if (this.#node) throw new Error("a song with an output cannot be rendered");
+    if (this.#output) throw new Error("a song with an output cannot be rendered");
     const x = this.#x, h = this.#h;
     await this.#halt();
     const { signal } = this.#wait();
@@ -643,7 +674,7 @@ class Song {
       const p = x.engine_pull(h) >>> 0;
       if (p) { onBlock(new Float32Array(this.#memory.buffer, p, FRAMES), new Float32Array(this.#memory.buffer, p + FRAMES * 4, FRAMES)); i++; continue; }
       this.#check();
-      await pause();
+      if (this.#engine.alone) { this.#turn(); await breath(); } else await pause();
     }
   }
 
@@ -653,9 +684,7 @@ class Song {
     if (this.#over) return [];
     this.#over = this.status();
     this.#rendered.end();
-    const node = this.#node, silent = node && new Promise<unknown>((resolve) => { node.port.onmessage = resolve; });
-    node?.port.postMessage(null);
-    node?.disconnect();
+    const silent = this.#output?.end();
     this.#x.engine_stop(this.#h);
     const traps = await Promise.race([Promise.all(this.#threads.map((t) => t.done!)), pause(3000).then(() => null)]);
     this.terminate();
@@ -677,19 +706,34 @@ class Song {
 /** Threads that leave room for the page and the audio output. */
 const threads = () => Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency ?? 3) - 2));
 
-/** `engine` and `relay` are modules or their bytes. A song uses at most one of the `workers` per plugin.
- *  A bundler moves files, so it tells where `worker.ts`, `sink.ts` and `renderer.worker.ts` are. */
-export async function createEngine({ engine, relay, sampleRate = 48000, workers = threads(), workerUrl, sinkUrl, rendererUrl }: { rendererUrl?: string | URL; engine: WebAssembly.Module | BufferSource; relay: WebAssembly.Module | BufferSource; sampleRate?: number; workers?: number; workerUrl?: string | URL; sinkUrl?: string | URL }) {
+export interface EngineOptions {
+  engine: WebAssembly.Module | BufferSource; relay: WebAssembly.Module | BufferSource; sampleRate?: number;
+  /** A song uses at most one of them per plugin. */
+  workers?: number;
+  /** A bundler moves files, so it tells where `worker.ts`, `sink.ts`, `renderer.worker.ts` and `far.worker.ts` are. */
+  workerUrl?: string | URL; sinkUrl?: string | URL; rendererUrl?: string | URL; farUrl?: string | URL;
+  /** One thread computes everything, and no memory goes to another one. Without a value, only where the page cannot share memory. */
+  alone?: boolean;
+}
+
+/** An engine whose songs the calling thread controls. With `alone` it also computes them, which takes a thread that has nothing else to do. */
+export async function engineHere({ engine, relay, sampleRate = 48000, workers = threads(), workerUrl, sinkUrl, rendererUrl, alone = false }: EngineOptions) {
   const modules = { engine: await compile(engine), relay: await compile(relay) };
-  // 512 MiB for a song and 256 MiB for an isolated plugin. The largest of the published songs uses 42 MiB.
-  const pools = { song: new Pool(128, 8192), plugin: new Pool(1, 4096) }, builtins = builtinsOf(modules.engine, pools.song);
+  // 256 MiB for an isolated plugin.
+  const pools = { song: songPool(), plugin: new Pool(1, 4096) }, builtins = builtinsOf(modules.engine, pools.song);
   const renderers = new Renderers(rendererUrl);
   return {
-    renderers,
+    renderers: renderers as Pick<Renderers, "requests">,
     /** Descriptors of the effects in the engine, by identifier. */
     builtins: new Map([...builtins].map(([name, { descriptor }]) => [name, descriptor])),
     /** `plugins[i]` belongs to `plan.plugins[i]`: { module, memory: "shared" | "isolated", preset, params, id }.
      *  `module` is a module, its bytes, or the identifier of an effect in the engine. `Song.update` uses `id`. */
-    load: (plan: Plan, plugins: Source[], { mode = "offline" }: { mode?: Mode } = {}) => Song.load({ modules, builtins, pools, renderers, sampleRate, workers, workerUrl, sinkUrl }, plan, plugins, mode),
+    load: (plan: Plan, plugins: Source[], { mode = "offline" }: { mode?: Mode } = {}) => Song.load({ modules, builtins, pools, renderers, sampleRate, workers: alone ? 1 : workers, workerUrl, sinkUrl, alone }, plan, plugins, mode),
   };
+}
+
+/** The engine for a page. Its songs sound the same whether threads can share memory or not. */
+export async function createEngine(options: EngineOptions): Promise<FarEngine> {
+  if (!(options.alone ?? !threaded())) return engineHere(options);
+  return farEngine({ ...options, engine: await compile(options.engine), relay: await compile(options.relay) });
 }

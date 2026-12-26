@@ -540,7 +540,18 @@ pub unsafe extern "C" fn engine_pull(h: *const Host) -> *const f32 {
 pub unsafe extern "C" fn engine_work(h: *const Host, worker: u32) {
     (*h).engine.work((*h).thread(worker as usize), worker as usize)
 }
-/// After `engine_work` trapped. Returns 1 when the thread may call it again.
+/// Instead of `engine_work`, for a page whose threads cannot share memory: computes a little on the control thread, as
+/// worker `worker`, and returns 0 when there is nothing to do. Never waits.
+#[no_mangle]
+pub unsafe extern "C" fn engine_step(h: *const Host, worker: u32) -> u32 {
+    (*h).engine.step((*h).thread(worker as usize), worker as usize) as u32
+}
+/// Blocks that `engine_pull` can take now, for the thread that calls it.
+#[no_mangle]
+pub unsafe extern "C" fn engine_available(h: *const Host) -> u32 {
+    (*h).engine.available()
+}
+/// After `engine_work` or `engine_step` trapped. Returns 1 when the thread may call it again.
 #[no_mangle]
 pub unsafe extern "C" fn engine_recover(h: *const Host, worker: u32) -> u32 {
     (*h).engine.recover((*h).thread(worker as usize), worker as usize) as u32

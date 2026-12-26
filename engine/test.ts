@@ -29,8 +29,9 @@ const native = run("native crate tests", "cargo", ["test", ...crates], engine);
 const built = await run("module build", process.execPath, [path.join(engine, "build.ts")]);
 await native;
 const results = [built, native, ...compiler];
-// The first three tests play in real time, so nothing else runs beside them.
-if (built) results.push(await run("songs through the WebAssembly engine", process.execPath, [path.join(engine, "host", "test.ts")]), await run("edits while playing", process.execPath, [path.join(engine, "host", "update.test.ts")]), await run("voices of a renderer", process.execPath, [path.join(engine, "host", "render.test.ts")]), ...["shared", "isolated"].map((m) => run(`sounds of all presets, ${m}`, process.execPath, [path.join(engine, "host", "sounds.test.ts"), `--${m}`])),
+// These tests play in real time, so nothing else runs beside them. The second time one thread computes everything.
+if (built) for (const way of [[], ["--alone"]]) for (const [label, file] of [["songs through the WebAssembly engine", "test"], ["edits while playing", "update.test"], ["voices of a renderer", "render.test"]]) results.push(await run(`${label}${way.length ? ", one thread" : ""}`, process.execPath, [path.join(engine, "host", `${file}.ts`), ...way]));
+if (built) results.push(...["shared", "isolated"].map((m) => run(`sounds of all presets, ${m}`, process.execPath, [path.join(engine, "host", "sounds.test.ts"), `--${m}`])),
   run("piano against recordings", process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "recordings", "recordings.test.ts")]), ...["reference", "salamander-metrics"].map((n) => run(`recordings, ${n}`, process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "salamander", `${n}.test.ts`)])),
   run("screens of the bundled plugins", process.execPath, [path.join(engine, "ui", "bundled.test.ts")]), run("instances behind screens", process.execPath, [path.join(engine, "host", "editor.test.ts")]),
   run("ABI check of the plugins", python, [path.join(abi, "soraoto_abi_check.py"), ...modules]), run("ABI checker tests", python, [path.join(abi, "test_soraoto_abi_check.py"), path.join(root, "build", "engine")]));

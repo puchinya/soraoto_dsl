@@ -21,7 +21,7 @@ export function threads(silent: string[] = []) {
           const { id, begin, do: what, args, blobs } = message as any, answer = (data: object) => { if (!me.ended) thread.onmessage?.({ data: { id, ...data } } as MessageEvent); };
           for (const [uri, blob] of Object.entries((begin?.blobs ?? blobs ?? {}) as Record<string, Blob>)) files.set(uri, bytesAsset(new Uint8Array(await blob.arrayBuffer())));
           try {
-            if (begin) { editor = new EditorInstance(begin.module, begin.given, { asset: (uri) => files.get(uri), progress: () => !Atomics.load(new Int32Array(begin.cancel), 0) }); return answer({}); }
+            if (begin) { editor = new EditorInstance(begin.module, begin.given, { asset: (uri) => files.get(uri), progress: () => !begin.cancel || !Atomics.load(new Int32Array(begin.cancel), 0) }); return answer({}); }
             me.asked.push(what === "events" ? decode(args[0]).map((e: any) => e.kind).join("+") : what === "run" ? `run ${args[0]}` : what);
             if (silent.includes(args[0])) return;
             const e = editor as any;

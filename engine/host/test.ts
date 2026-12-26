@@ -1,7 +1,9 @@
 // Renders songs through the WebAssembly engine in Node. Plays nothing.
 import { readFileSync } from "node:fs";
-import { createEngine, type Loop, type Plan, type Source } from "./engine.ts";
+import { createEngine as create, type EngineOptions, type Loop, type Plan, type Source } from "./engine.ts";
 
+/** With `--alone` one thread computes everything, as on a page that cannot share memory. */
+const alone = process.argv.includes("--alone"), createEngine = (o: EngineOptions) => create({ ...o, alone });
 const dir = new URL("../../build/engine/", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
 const [engine, relay, tone, echo, drum, synth] = ["engine-wasm", "relay", "tone", "echo", "drum-machine", "super-synth"].map(module);
@@ -34,10 +36,10 @@ function song(): { plan: Plan; sources: Source[] } {
 }
 
 type Place = "shared" | "isolated";
-interface Options { workers?: number; memory?: Place | ((i: number) => Place); loop?: Loop; at?: number; frames?: number }
-async function render(made: { plan: any; sources: any[] }, { workers = 1, memory = "shared", ...options }: Options = {}) {
+interface Options { workers?: number; on?: boolean; memory?: Place | ((i: number) => Place); loop?: Loop; at?: number; frames?: number }
+async function render(made: { plan: any; sources: any[] }, { workers = 1, on = alone, memory = "shared", ...options }: Options = {}) {
   const place = (x, i) => (typeof x.module === "string" ? {} : { memory: typeof memory === "function" ? memory(i) : memory });
-  const e = await createEngine({ engine, relay, workers });
+  const e = await create({ engine, relay, workers, alone: on });
   const s = await e.load(made.plan, made.sources.map((x, i) => ({ ...place(x, i), ...x })));
   const before = String(s.memoryUse), started = performance.now();
   let hash = 2166136261, peak = 0, finite = true;
@@ -100,9 +102,9 @@ const broken = (code, memory) => ({
     tracks: [{ id: "good", instrument: 0, notes: [[0, 3, 60, 0.8, 0xffff, 0, []]] }, { id: "bad", instrument: 1, notes: [[0, 3, 64, 0.8, 0xffff, 0, []]] }] },
   sources: [{ module: tone }, { module: tone }, { module: faulty(code), memory }],
 });
-const alone = broken(0, "isolated");
-alone.plan.tracks[1].notes = [];
-const good = await render(alone);
+const single = broken(0, "isolated");
+single.plan.tracks[1].notes = [];
+const good = await render(single);
 for (const [name, code] of [["trap", 5], ["NaN", 2]]) {
   const r = await render(broken(code, "isolated"), { workers: 2 });
   check(`isolated ${name}: the rest of the song is unchanged`, r.hash === good.hash && r.status.faults > 0 && r.status.faulty === "Fault Fixture" && r.traps.length === (code === 5 ? 1 : 0), `${r.status.faulty}, ${r.status.faults} faults, ${r.traps.length} traps`);
@@ -162,6 +164,19 @@ const chord = await render(synths);
 check("ten synthesizers render", chord.peak > 0.05 && chord.finite && chord.steady && !chord.status.faults, `peak ${chord.peak.toFixed(3)}, ${chord.ms.toFixed(0)} ms`);
 for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]] as [string, Options][]) check(`identical samples: synthesizers, ${name}`, (await render(synths, options)).hash === chord.hash);
 
+if (alone) {
+  for (const [name, made] of [["a song", big], ["built-in effects", effects], ["drum machines", kits], ["synthesizers", synths]] as const) check(`threads give the same samples: ${name}`, (await render(made, { on: false, workers: 4 })).hash === (await render(made, { memory: "isolated" })).hash);
+  // A plugin that never ends takes the thread with it. The page goes on, and the next song gets another thread.
+  const e = await createEngine({ engine, relay }), hung = broken(8, "isolated") as { plan: any; sources: any[] }, ends = await e.load(hung.plan, hung.sources), beside = await e.load(big.plan, big.sources);
+  const why = await ends.render({ onBlock() {} }).then(() => "", (x) => x.message);
+  check("a plugin that never ends is stopped", /does not respond/.test(why) && ends.status().broken && beside.status().broken, why);
+  check("its song can be let go", (await ends.dispose()).length === 0 && await ends.play().then(() => false, () => true));
+  const next = await e.load(big.plan, big.sources);
+  await next.render({ frames: 48000, onBlock() {} });
+  check("and the next song plays", next.status().finished && !next.status().broken);
+  await next.dispose();
+}
+
 const wrong = async (source) => { const s = song(); s.sources[1] = source; return render(s).then(() => null, (e) => e.message); };
 check("an unknown built-in effect is refused", /no effect builtin:soraoto\/flanger/.test(await wrong(fx("flanger"))));
 check("a built-in effect cannot be isolated", /cannot be isolated/.test(await wrong(fx("gain", {}, { memory: "isolated" }))));
@@ -172,19 +187,21 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
 
 // Playing, with a stand-in for the audio thread. It pulls from another instance of the engine, as the worklet does.
 {
-  let registered, frames = 0;
+  const registered = {};
+  let frames = 0;
   browser.AudioWorkletProcessor = class { port = { postMessage() {} }; };
-  browser.registerProcessor = (_, c) => { registered = c; };
+  browser.registerProcessor = (name, c) => { registered[name] = c; };
+  browser.sampleRate = 48000;
   await import("./sink.ts" as string);
   Object.defineProperty(browser, "currentFrame", { get: () => frames, configurable: true });
-  const context = { sampleRate: 48000, state: "running", get currentTime() { return frames / 48000; }, audioWorklet: { addModule: async () => {} } };
+  const context = { sampleRate: 48000, state: "running", get currentTime() { return frames / 48000; }, audioWorklet: { addModule: async () => {} }, addEventListener() {}, removeEventListener() {} };
   // A computer of a CI service may be too slow for real time, so underruns are neither checked nor kept there.
   const CI = !!process.env.CI, heard = [];
   let timer, s;
   browser.AudioWorkletNode = class {
     port: any;
     constructor(_, name, { processorOptions, outputChannelCount: [n] }) {
-      const sink = new registered({ processorOptions });
+      const sink = new registered[name]({ processorOptions });
       this.port = { postMessage: (m) => sink.port.onmessage({ data: m }) };
       sink.port.postMessage = (m) => this.port.onmessage?.({ data: m });
       timer = setInterval(() => {
@@ -216,6 +233,8 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
   const [played, expected] = [flat(heard.slice(start, start + 700)), flat(reference.slice(first, first + 700))];
   check("playing gives the samples of the rendered song", played.every((v, i) => v === expected[i]) && (CI || s.status().underruns === 0), `${s.status().underruns} underruns`);
   check("meters follow the playing song", peaks.length === 8 && peaks.every((p) => p > 0 && p < 4));
+  const faded = heard.length;
+  await wait(() => heard.length > faded + 8);
   const end = flat(heard.slice(-8)), quiet = heard.length;
   check("stopping fades out", end.every((v) => v === 0));
   await wait(() => heard.length > quiet + 20);

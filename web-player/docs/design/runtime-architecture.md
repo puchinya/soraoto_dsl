@@ -56,7 +56,7 @@
 
 ## ビルド
 
-Viteはファイルを1つにまとめ、名前と場所を変える。エンジンが`import.meta.url`から探すWorkerとAudioWorkletは、そのままでは見つからない。このため、`player.ts`が2つをそれぞれ1つのファイルにまとめさせ(`?worker&url`)、その場所を`createEngine`へ渡す。
+Viteはファイルを1つにまとめ、名前と場所を変える。エンジンが`import.meta.url`から探すWorkerとAudioWorkletは、そのままでは見つからない。このため、`player.ts`がそれぞれを1つのファイルにまとめさせ(`?worker&url`)、その場所を`createEngine`へ渡す。
 
 `.wasm`と`catalog.json`は、`vite.config.ts`のプラグインが`wasm/`の下へ配る。曲の`import plugin`がこの場所を使うため、名前を変えない。代わりに、内容から作った識別子をURLに付ける。
 

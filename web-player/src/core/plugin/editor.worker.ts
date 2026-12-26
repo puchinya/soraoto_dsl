@@ -3,7 +3,7 @@ import { Encoded } from "../../../../engine/host/cbor.ts";
 import { EditorInstance, type Given } from "../../../../engine/host/editor.ts";
 import { STATUS, assetOf } from "../../../../engine/host/services.ts";
 
-export interface Begin { module: WebAssembly.Module; given: Given; blobs: Record<string, Blob>; resources: Map<string, Uint8Array | Blob>; /** Is not 0 when the user no longer wants the command. */ cancel: SharedArrayBuffer }
+export interface Begin { module: WebAssembly.Module; given: Given; blobs: Record<string, Blob>; resources: Map<string, Uint8Array | Blob>; /** Is not 0 when the user no longer wants the command. */ cancel: SharedArrayBuffer | null }
 export type Ask = { id: number; do: string; args: unknown[]; blobs?: Record<string, Blob> };
 export type Answer = { id: number; value?: unknown; error?: string; status?: number; broken?: boolean } | { share: number; title: string };
 
@@ -23,11 +23,11 @@ thread.onmessage = ({ data }: MessageEvent<Ask & { begin?: Begin }>) => {
   const { id } = data;
   try {
     if (data.begin) {
-      const { module, given, blobs, resources, cancel } = data.begin, stop = new Int32Array(cancel);
+      const { module, given, blobs, resources, cancel } = data.begin, stop = cancel && new Int32Array(cancel);
       take(blobs);
       editor = new EditorInstance(module, given, {
         asset: (uri) => { const body = files.get(uri) ?? resources.get(uri); return body && assetOf(body); },
-        progress(share, title) { const now = performance.now(); if (now - told > 60 || share === 0) { told = now; thread.postMessage({ share, title }); } return !Atomics.load(stop, 0); },
+        progress(share, title) { const now = performance.now(); if (now - told > 60 || share === 0) { told = now; thread.postMessage({ share, title }); } return !stop || !Atomics.load(stop, 0); },
       });
       thread.postMessage({ id });
       return;

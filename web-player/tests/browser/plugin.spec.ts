@@ -116,7 +116,7 @@ test("a slow command can be cancelled, and one that never ends costs only the sc
 });
 
 test("a song plays on while its plugin changes, hangs and crashes on the screen", async ({ page }, { project }) => {
-  test.skip(project.name === "plugin-webkit" || (project.name === "plugin" && !!process.env.CI), "it cannot be silenced, or has no output for sound");
+  test.skip(project.name.endsWith("webkit") || (project.name === "plugin" && !!process.env.CI), "it cannot be silenced, or has no output for sound");
   await open(page); await show(page, "Lead");
   const dev = device(page, "Sketch"), beat = async () => { const [bar, b] = (await page.locator(".lcd output").first().textContent())!.split(".").map(Number); return bar * 4 + b; };
   const heard = () => expect.poll(() => page.locator(".vu i").evaluateAll((all) => all.some((m) => parseFloat(getComputedStyle(m).getPropertyValue("--l")) > 5)), { timeout: 20_000 }).toBe(true);

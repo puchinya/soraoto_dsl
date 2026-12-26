@@ -4,7 +4,8 @@ import { type Page, expect } from "@playwright/test";
 export async function openOffline(page: Page) {
   await page.goto("./");
   await page.evaluate(() => navigator.serviceWorker.ready);
+  const shared = await page.evaluate(() => crossOriginIsolated);
   await page.context().setOffline(true);
   await page.reload();
-  expect(await page.evaluate(() => [navigator.onLine, !!navigator.serviceWorker.controller, crossOriginIsolated])).toEqual([false, true, true]);
+  expect(await page.evaluate(() => [navigator.onLine, !!navigator.serviceWorker.controller, crossOriginIsolated])).toEqual([false, true, shared]);
 }

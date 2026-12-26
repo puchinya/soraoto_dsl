@@ -30,7 +30,8 @@ function engineFiles(): Plugin {
         response.end(readFileSync(file));
       });
     },
-    configurePreviewServer({ middlewares }) { middlewares.use(isolated); },
+    // The tests also open the page as a server without the headers gives it.
+    configurePreviewServer({ middlewares }) { if (!process.env.NO_ISOLATION) middlewares.use(isolated); },
     transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "origin-trial-tokens", content: process.env.ORIGIN_TRIAL_TOKENS ?? "" }, injectTo: "head" }]; },
     generateBundle() {
       for (const [fileName, file] of built) this.emitFile({ type: "asset", fileName, source: readFileSync(file) });

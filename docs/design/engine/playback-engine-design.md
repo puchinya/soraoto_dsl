@@ -67,7 +67,7 @@ web-playerのグローバル変数を参照しない。
 
 ```text
 unsupported()                          -> 動かせない理由 または null
-createEngine({ engine, relay, sampleRate, workers }) -> Promise<Engine>
+createEngine({ engine, relay, sampleRate, workers, alone }) -> Promise<Engine>   // aloneを省くと、環境で決まる(§4.13)
 engine.builtins                        // 内蔵エフェクトの識別子 → descriptor
 engine.load(plan, [{ module, memory, preset, params }], { mode }) -> Promise<Song>   // memoryはshared / isolated(§6.4)
 song.connect(audioContext)             -> Promise<AudioNode>
@@ -244,6 +244,43 @@ AudioWorklet   sink_pull(128) → outputs[0].set()     ここだけがブラウ�
 - 使い終わったことは`engine_heard`で分かる。それが新しい一覧を返すまで、前の一覧と音を解放しない。
 - 編集で変わったフレーズの場所には、できるまで前の音を一覧に残す。
 - 合成器は、エンジンのメモリを受け取らない。結果は、長さ、チャンネル数、有限の値かを確かめてから写す。
+
+### 4.13 1つのスレッドでの計算
+
+ヘッダーのないページで制限されるのは、共有メモリをスレッドの間で**渡す**ことだけで、1つのWorkerの中で作って使うことはできる。そこで、同じ`engine.wasm`とプラグインを、1つのWorkerで動かす。`createEngine`が`threaded()`の答えで方式を選ぶ。
+
+```text
+main thread    far.ts      曲の代理。操作を送り、状態、メーター、位置を受け取る
+   │ メッセージ
+Worker         far.worker.ts → engine.tsの同じSong   engine_stepで計算し、engine_pullで取り出す
+   │ MessagePort(4ブロックずつ)
+AudioWorklet   sink.tsのsoraoto-feed    並べて鳴らし、鳴らした数を返す
+```
+
+- **計算:** `engine_step`は、`engine_work`と同じ順でノードを1つ選び、最大4ブロックを計算して戻る。待たない。Workerは、約8 ms計算するたびに、届いたメッセージを処理する。順番待ちに`setTimeout`を使うと1回に4 msを失うため、`MessageChannel`を使う。
+- **編集:** 実体を作る間は計算が止まる。先に音声スレッドの列を500 msまで満たしてから作る。
+- **出口:** `output.ts`の`Output`が、2つの渡し方の違いを受け持つ。停止では、音声スレッドが10 msで消し、残りを捨てる。止めた回数を番号として付け、遅れて届いた答えを見分ける。
+- **位置:** 音声スレッドは、鳴らした数とそのときのフレームを返す。ページは、次の答えまでの間を`currentTime`で補う。メーターは、鳴らしたブロックの値だけを使う。
+- **拍とサンプル:** 画面はすぐに答えが要るため、ページの側でも`engine.wasm`の同じ関数で計算する。編集でテンポが変わるときは、Workerの曲が入れ替わったという知らせと同時に切り替える。
+- **ファイルとモジュール:** ファイルはページに残し、Workerが要るときに求める。モジュールは、渡すたびに別の物になる。編集で同じ実体を使い続けるため、1度だけ渡し、後は番号で指す。
+- **故障:** ページは1秒ごとに合図を送る。5回続けて答えがなければ(読み込みと編集の間は120回)、Workerを終わらせる。時刻でなく回数を数えるのは、端末のスリープを数えないためである。
+- **合成器:** Workerの中から、合成器のスレッドを起動する。
+
+### 4.14 1つのスレッドの処理量
+
+`engine/tools/webview/`の道具で、VSCode 1.151.1(Chromium 150)のWebviewで測った(2026-12-26、Apple M1)。同梱の全22曲を、曲の40 %の位置から5秒描画した速さである。1.0が実時間にあたる。
+
+| 速さ | 曲 |
+|---|---|
+| 1.5 | `game-crimson-phase`、`jpop-blue-hour-signal` |
+| 1.8〜2.4 | `anime-last-scene-spark`、`anime-starforge-opening`、`anime-skybound-promise`、`techno-chrome-rain`、`techno-neon-relay`、`game-break-the-core` |
+| 2.8〜3.4 | `anime-soft-comet-ending`、`field-ruins-under-glass`、`field-wind-over-lumeria`、`jpop-after-rain-5pm`、`jpop-zero-gravity-heart`、`chopin-prelude-op28-no7` |
+| 4.4以上 | ほかの8曲(最大9.5) |
+
+- 最も遅い`game-crimson-phase`を音量0で4秒再生し、編集を反映し、曲の半ばへ移って4秒再生した。音切れは0回だった。移動では、直前の2秒を計算し直すため、鳴り始めるまで約1.3秒かかった。
+- 描画では、Pluginが処理量の制限を外すことがある。再生の負荷とは一致しない。
+- この速さは端末で変わる。余裕の少ない曲は、遅い端末では音切れになる。
+- VSCodeのWebviewは、利用者がクリックするまで音声の出力を始めない。
 
 ## 5. ミックスとイベント処理
 

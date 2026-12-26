@@ -44,6 +44,8 @@ PYTHON=$PWD/build/abi-venv/bin/python node engine/test.ts
 
 `host/render.test.ts`は、合成器を持つ音源を使い、フレーズの切り出し、編集のときの要求の数、失敗の扱い、待ち方を調べる。
 
+この2つと`host/test.ts`は、`--alone`を付けると、1つのスレッドで計算する方式([仕様の§10.1](../docs/specs/engine/playback-engine-spec.md#101-計算の方式))を調べる。`engine/test.ts`は、両方の方式で動かす。
+
 `host/sounds.test.ts`は、全プリセットの音が`host/sounds.json`の記録と一致するかを調べる。意図して音を変えたときは、聴いて確かめてから`node engine/host/sounds.test.ts --update`で記録し直す。
 
 コードはTypeScriptで、Nodeがそのまま実行する。型は次で検査する。`typescript`は検査だけに使い、実行とビルドには要らない。
@@ -52,9 +54,19 @@ PYTHON=$PWD/build/abi-venv/bin/python node engine/test.ts
 cd engine && npm ci && npm run check
 ```
 
-実行のときに消せない書き方(`enum`など)は使わない。`gate/`のページには、`strip.ts`が型を消した`.js`を渡す。ブラウザ用にまとめるときは、`host/worker.ts`、`host/sink.ts`、`host/renderer.worker.ts`をそれぞれ1つのファイルにし、その場所を`createEngine`の`workerUrl`、`sinkUrl`、`rendererUrl`へ渡す。
+実行のときに消せない書き方(`enum`など)は使わない。`gate/`のページには、`strip.ts`が型を消した`.js`を渡す。ブラウザ用にまとめるときは、`host/worker.ts`、`host/sink.ts`、`host/renderer.worker.ts`、`host/far.worker.ts`をそれぞれ1つのファイルにし、その場所を`createEngine`の`workerUrl`、`sinkUrl`、`rendererUrl`、`farUrl`へ渡す。
 
 `node engine/build.ts`は、モジュールと、音源とエフェクトの情報(`catalog.json`)を`build/engine/`に作るだけである。
+
+### VSCodeのWebview
+
+VSCodeのWebviewでは、共有メモリをスレッドの間で渡せない。次の道具は、専用のプロファイルでVSCodeの窓を開き、同梱の全曲の計算の速さを測り、最も遅い曲を音量0で再生して、結果を表示する。約1分かかり、窓は自分で閉じる。先に`node engine/build.ts`と、`web-player/`での`npm ci`が必要である。
+
+```bash
+node engine/tools/webview/run.ts
+```
+
+VSCodeがいつもの場所にないときは、環境変数`CODE`に実行ファイルの場所を書く。
 
 ## 使い方
 
@@ -72,7 +84,7 @@ await song.dispose();
 - 合成器を持つPluginには、`renderer: { id, files }`を渡す。合成器はページと同じ権限で動くため、渡してよいかは呼び出し側が決める。`play`は始まりのフレーズを待ち、`render`はすべてを待つ。様子は`status().rendering`が返し、失敗したものは`renderAgain()`で作り直す。
 - `render`は`at`(開始サンプル)、`loop`(`[始点, 終点]`)、`frames`(長さ)も受け取る。
 - `workers`を省略すると、CPUのコア数から2を引いた数(1〜4)になる。曲のプラグインの数より多くは使わない。
-- ブラウザでは、ページを[仕様の§10](../docs/specs/engine/playback-engine-spec.md#10-動作環境)のヘッダー付きで配信する必要がある。`unsupported()`が、動かせない理由か`null`を返す。
+- ブラウザでは、ページを[仕様の§10](../docs/specs/engine/playback-engine-spec.md#10-動作環境)のヘッダー付きで配信すると、複数のスレッドで計算する。ヘッダーがなければ、1つのスレッドで計算する。`createEngine`が選び、使い方は変わらない。`alone`に真偽を渡すと、方式を指定できる(試験用)。`unsupported()`が、動かせない理由か`null`を返す。
 
 ブラウザでの再生:
 

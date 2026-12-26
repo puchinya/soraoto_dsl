@@ -31,6 +31,7 @@ for (const id of SONGS) test(id, async ({ page }, info) => {
     await page.locator("#tempo").fill("100"); await page.keyboard.press("Enter");
     await expect(page.locator(".cm-content")).toContainText("tempo: 100");
     await page.locator("[data-step='2']").click();
+    // The place is one of the song with the new tempo, also when the edit is still going in.
     await expect.poll(() => place(page)).toBeGreaterThan(20);
     await page.locator("#loopBtn").click();
     await expect(page.locator("#loopBtn")).toHaveAttribute("aria-pressed", "true");
@@ -49,6 +50,11 @@ for (const id of SONGS) test(id, async ({ page }, info) => {
   await page.locator("#playBtn").click();
   await mode(page, "idle");
   await page.locator("#stopBtn").click();
+});
+
+test("the page has the memory that its server allows", async ({ page }, { project }) => {
+  await page.goto("./");
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(!project.name.startsWith("unshared"));
 });
 
 test("a short song plays to its end, also after a bar of counting, and a note sounds alone", async ({ page }) => {

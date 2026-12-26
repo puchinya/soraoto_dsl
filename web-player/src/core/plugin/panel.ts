@@ -238,10 +238,10 @@ export class Panel {
     // It draws again with what it has now.
     for (const event of this.#canvases.values()) this.send({ ...event, kind: "resize" });
   }
-  #restart() {
+  #restart(cancelled = false) {
     const editor = this.#alive;
     this.#drop();
-    editor?.close();
+    editor?.close(cancelled);
     this.#set({ drawings: {} });
     for (const event of this.#canvases.values()) this.send(event);
   }
@@ -420,7 +420,7 @@ export class Panel {
       return out.result;
     });
   }
-  cancel() { this.#alive?.cancel(); }
+  cancel() { if (this.#view.running && this.#alive && !this.#alive.cancel()) this.#restart(true); }
   /** What a parameter has without a word in the song. */
   usual(path: string): Value { return (this.#now.preset !== undefined ? this.entry.presets[this.#now.preset]?.[path] : undefined) ?? this.entry.parameters.find((p) => p.path === path)!.default; }
 

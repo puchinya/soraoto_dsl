@@ -12,6 +12,6 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["*.ts", "ui/*.ts", "host/*.ts", "compiler/*.ts", "../tools/soraoto-grammar/*.ts"],
+  "include": ["*.ts", "ui/*.ts", "host/*.ts", "compiler/*.ts", "tools/webview/page.ts", "../tools/soraoto-grammar/*.ts"],
   "exclude": ["**/*.test.ts", "host/test.ts"]
 }
