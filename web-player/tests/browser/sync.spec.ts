@@ -41,7 +41,7 @@ test("two browsers with one Google Drive", async ({ browser, baseURL }) => {
   await expect(a.locator("[data-song] .state")).toHaveAttribute("data-sync", "synced");
   expect(drive.of("song").length).toBe(1);
 
-  await b.goto("./"); await connect(b); await mode(b, "synced");
+  await b.goto("./"); await expect(b.locator(".welcome")).toBeVisible(); await connect(b); await mode(b, "synced");
   await b.locator(".card", { hasText: "Untitled" }).click();
   await expect(b.locator("#tempo")).toHaveValue("91");
   // An open song follows the other browser.
