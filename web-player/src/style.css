@@ -64,10 +64,12 @@ main.code{grid-template-columns:min(var(--code),100% - 320px) minmax(0,1fr)} mai
 .top .side{flex:1 1 0;display:flex;gap:4px;align-items:center;min-width:max-content} .top .right{justify-content:flex-end} .top .group{display:flex;gap:2px;flex:none}
 .transport{display:flex;gap:2px;background:var(--line);border-radius:10px;padding:3px;flex:none} .transport .ic{height:40px;width:40px;color:var(--ink)} .transport .ic:hover:not(:disabled){background:var(--p3)}
 .transport .play{width:56px;background:var(--p2)} .transport .play .icon{width:26px;height:26px} .transport .play.on{background:var(--lit);color:#14251a} .transport .ic[aria-pressed=true]{background:var(--glow);color:var(--dark)}
+/* Each cell keeps its width, whatever it shows. */
 .lcd{display:flex;align-items:stretch;background:var(--line);border-radius:10px;height:46px;overflow:hidden;flex:none} .lcd>*{padding:4px 11px;text-align:center;border:0;border-left:1px solid var(--p1);border-radius:0;display:block;background:transparent} .lcd>:first-child{border:0}
-.lcd output,.lcd input{display:block;font:500 16px/22px var(--mono)!important;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis} .lcd small{display:block;line-height:15px;color:var(--dim);white-space:nowrap} .lcd .big{min-width:78px;padding:4px 11px;border:0} .lcd .big output{font-size:20px!important}
-.lcd input{width:56px;background:transparent!important;border:0!important;padding:0!important;text-align:center;appearance:textfield;-moz-appearance:textfield} .lcd input::-webkit-inner-spin-button{display:none} .lcd label:hover{background:var(--p2)}
-.loops{color:var(--warn);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px}
+.lcd output,.lcd input{display:block;font:500 16px/22px var(--mono)!important;white-space:nowrap;width:var(--w);overflow:hidden;text-overflow:ellipsis} .lcd small{display:block;line-height:15px;color:var(--dim);white-space:nowrap} .lcd .big{padding:4px 8px;border:0} .lcd .big output{font-size:20px!important}
+.lcd input{background:transparent!important;border:0!important;padding:0!important;text-align:center;appearance:textfield;-moz-appearance:textfield} .lcd input::-webkit-inner-spin-button{display:none} .lcd label:hover{background:var(--p2)}
+/* It only takes what is free, so that nothing moves when a loop begins. */
+.loops{flex:1 1 0;width:0;min-width:0;text-align:right;color:var(--warn);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* The list of songs */
 .explorer{grid-column:1;grid-row:1/-1;display:flex;flex-direction:column;background:var(--side);border-right:1px solid var(--line);min-height:0}
@@ -181,8 +183,9 @@ kbd{font:500 12px var(--mono);color:var(--dim)}
 .kinds{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px} .kinds button{padding:5px 12px;font-size:13px} .next{display:flex;gap:9px;align-items:center;margin-top:28px;color:var(--dim);font-size:13px;cursor:pointer} .next input{width:17px;height:17px;accent-color:var(--acc)}
 .busy{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:#0009} .busy>div{display:flex;gap:13px;align-items:center;padding:18px 20px;border-radius:12px;background:var(--p2);font-weight:700} .spinner{width:21px;height:21px;border:3px solid var(--p3);border-top-color:var(--acc);border-radius:50%;animation:spin .75s linear infinite} @keyframes spin{to{transform:rotate(360deg)}}
 
-@media(max-width:1330px){.app.side .top .narrowless,.app.side .lcd>:nth-child(n+5){display:none}}
-@media(max-width:1200px){.panel.two{grid-template-columns:minmax(0,1fr)} .top .narrowless,.lcd>:nth-child(n+5){display:none} .app.side .lcd>:nth-child(3){display:none}}
+@media(max-width:1435px){.app.side .top .narrowless,.app.side .lcd>:nth-child(n+5){display:none}}
+@media(max-width:1250px){.top .narrowless,.lcd>:nth-child(n+5),.app.side .lcd>:nth-child(3){display:none}}
+@media(max-width:1200px){.panel.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1080px){.lcd>:nth-child(3){display:none} .transport .ic{width:36px}}
 /* With the list open less room is left. The buttons at both ends stay. */
 @media(max-width:1150px){.app.side .transport .ic{width:36px}}
