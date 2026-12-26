@@ -18,3 +18,5 @@ if (start === "last" && last && library.song(last) && !library.song(last)!.gone)
 desk.welcome = !session.document;
 void session.check();
 startSync();
+// Without it the app works the same, but only with a network.
+if (import.meta.env.PROD) navigator.serviceWorker?.register("sw.js").catch(() => {});

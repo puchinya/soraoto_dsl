@@ -49,6 +49,10 @@ Cross-Origin-Embedder-Policy: require-corp
 
 `dist/_headers`は、同じヘッダーをCloudflareで付ける設定である。`soraoto.app`への公開は[`../site/README.md`](../site/README.md)にある。
 
+### アプリとして入れる
+
+`dist/`はPWAで、対応するブラウザから端末に入れられる。通信できないときの動作と更新は[仕様](docs/specs/app-behavior.md)にある。`npm run dev`ではService Workerを使わない。
+
 ### Google Driveとの同期
 
 使うには、公開する人が次を準備する。準備しなくても、ほかの機能は使える。

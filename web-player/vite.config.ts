@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { type Connect, type Plugin, defineConfig } from "vite";
@@ -38,6 +38,27 @@ function engineFiles(): Plugin {
   };
 }
 
+/** Tells the service worker which files the page needs. It runs last, because it names the contents of them all. */
+function appFiles(): Plugin {
+  return {
+    name: "soraoto-app-files",
+    apply: "build",
+    writeBundle: {
+      order: "post",
+      sequential: true,
+      handler({ dir }) {
+        const all = readdirSync(dir!, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir!, path.join(e.parentPath, e.name)).replaceAll(path.sep, "/"));
+        const needed = all.filter((file) => !/^(_|\.|sw\.js$|signin\.html$|licenses\.md$)/.test(file)).sort();
+        const hash = createHash("sha256");
+        for (const file of needed) hash.update(file).update(readFileSync(path.join(dir!, file)));
+        const addresses = needed.map((file) => file === "index.html" ? "./" : file.startsWith("wasm/") ? `${file}?v=${engineId()}` : file);
+        const worker = path.join(dir!, "sw.js");
+        writeFileSync(worker, `const __APP_FILES__=${JSON.stringify(addresses)},__APP_VERSION__="${hash.digest("hex").slice(0, 12)}";\n${readFileSync(worker, "utf8")}`);
+      },
+    },
+  };
+}
+
 /** Names the contents of the engine files, so that a cache never gives the page those of another version. */
 function engineId() {
   const absent = missing();
@@ -52,9 +73,13 @@ export default defineConfig({
   // An unknown path is an error, not the page.
   appType: "mpa",
   define: { __ENGINE_ID__: JSON.stringify(engineId()) },
-  plugins: [engineFiles(), vue()],
+  plugins: [engineFiles(), vue(), appFiles()],
   worker: { format: "es" },
-  build: { rolldownOptions: { input: ["index.html", "signin.html"] }, license: { fileName: "licenses.md" }, chunkSizeWarningLimit: 1000 },
+  build: { rolldownOptions: {
+    input: { index: "index.html", signin: "signin.html", sw: "src/sw.ts" },
+    // A service worker keeps its address, or the browser never finds the next version.
+    output: { entryFileNames: ({ name }) => name === "sw" ? "sw.js" : "assets/[name]-[hash].js" },
+  }, license: { fileName: "licenses.md" }, chunkSizeWarningLimit: 1000 },
   server: { host: "127.0.0.1", fs: { allow: [".", "../engine"] } },
   preview: { host: "127.0.0.1" },
 });
