@@ -4,6 +4,12 @@
  "id": "soraoto.drum-machine",
  "vendor": "soraotoDSL",
  "name": "Soraoto Drum Machine",
+ "license": {
+  "copyright": "Copyright (c) 2026 puchinya",
+  "license": "MIT",
+  "source": "../../../../LICENSE"
+ },
+ "third_party": [],
  "description": "A drum kit that is synthesized, not sampled, with the keys of General MIDI. Write its notes with the names of the drums, such as Kick, Snare and Hat.",
  "categories": [],
  "tags": [],

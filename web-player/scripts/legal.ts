@@ -65,7 +65,7 @@ export function legalPages(bundled: string) {
   const pages = new Map<string, string>(), pre = (text: string) => `<pre>${escape(text.trim())}</pre>`;
   const added: Partial<Record<Page, string>> = {
     licenses: `<h2>MIT License</h2>\n${pre(read("../LICENSE"))}`,
-    "third-party-licenses": [...libraries(bundled), ...libraries(read("legal/rust.md"))].map(({ name, text }) => `<h3>${escape(name)}</h3>\n${pre(text)}`).join("\n"),
+    "third-party-licenses": [...libraries(bundled), { name: "Rust standard library (MIT)", text: read("../engine/crates/soraoto-plugin-build/licenses/rust.txt") }, ...libraries(read("legal/rust.md"))].map(({ name, text }) => `<h3>${escape(name)}</h3>\n${pre(text)}`).join("\n"),
   };
   for (const name of LEGAL) {
     for (const language of ["ja", "en"] as const) pages.set(`${name}/${language}/index.html`, page(name, language, `${markdown(read(`legal/${language}/${name}.md`))}\n${added[name] ?? ""}`));

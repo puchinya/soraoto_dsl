@@ -1,7 +1,11 @@
 // Every value of the catalog must fit its parameter, and everything in it must say what it does (spec §70.12).
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { makeCatalog } from "./build-catalog.ts";
 import type { CatalogEntry } from "./compiler/catalog.ts";
 import { compile } from "./compiler/index.ts";
+import { checkLicenses } from "./host/licenses.ts";
 
 let failed = 0, values = 0, texts = 0, examples = 0;
 const fail = (what: string) => { failed++; console.log(`FAIL ${what}`); }, catalog = makeCatalog();
@@ -36,6 +40,22 @@ for (const [name, entry] of Object.entries(catalog)) {
     for (const d of diagnostics) fail(`${name}, guide: ${d.line}:${d.column} ${d.message}`);
   }
 }
+// Every plugin with a file of its own has its licenses (spec §24.3), and names every crate from elsewhere that is in it.
+for (const [name, entry] of Object.entries(catalog)) {
+  const { licenses, module, texts } = entry;
+  if (module.startsWith("builtin:")) { if (licenses) fail(`${name}: it has the license of the engine`); continue; }
+  try { checkLicenses({ name, license: licenses?.[0], third_party: licenses?.slice(1) }, new Map(Object.entries(texts ?? {}).map(([path, t]) => [path, Buffer.byteLength(t)]))); } catch (e) { fail((e as Error).message); }
+}
+const { packages, resolve: { nodes } } = JSON.parse(execFileSync("cargo", ["metadata", "--format-version", "1", "--filter-platform", "wasm32-unknown-unknown"], { cwd: import.meta.dirname, maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).toString());
+let plugins = 0;
+for (const p of packages) {
+  const file = path.join(path.dirname(p.manifest_path), "descriptor.json"), all = new Set<string>(), visit = (id: string) => { if (all.has(id)) return; all.add(id); for (const d of nodes.find((n: any) => n.id === id).deps) if (d.dep_kinds.some((k: any) => k.kind === null)) visit(d.pkg); };
+  if (p.source || !existsSync(file)) continue;
+  plugins++; visit(p.id);
+  const named = (JSON.parse(readFileSync(file, "utf8")).third_party ?? []).map((l: any) => l.name);
+  for (const c of packages) if (all.has(c.id) && c.source && !named.includes(c.name)) fail(`${p.name}: ${c.name} is in it, and its license is not in third_party`);
+}
+if (plugins < 16) fail(`only ${plugins} plugins were looked at`);
 // The check itself finds what is missing.
 const { Gain } = catalog, [gain] = Gain.parameters;
 for (const [what, bad] of Object.entries({ none: undefined, blank: " ", "the name": "Gain.", "too long": "x".repeat(MOST + 1) })) if (untold({ ...Gain, parameters: [{ ...gain, description: bad }] })[0] !== "gain") fail(`a description that is ${what} is not found`);

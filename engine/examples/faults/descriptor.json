@@ -4,6 +4,12 @@
  "id": "soraoto.example.faults",
  "vendor": "soraotoDSL",
  "name": "Fault Fixture",
+ "license": {
+  "copyright": "Copyright (c) 2026 puchinya",
+  "license": "MIT",
+  "source": "../../../LICENSE"
+ },
+ "third_party": [],
  "kinds": [
   "effect"
  ],
