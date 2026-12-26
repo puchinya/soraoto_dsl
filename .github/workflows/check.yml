@@ -43,6 +43,15 @@ jobs:
         working-directory: engine
       - run: node engine/build.ts
       - run: node engine/test.ts
+  # So that the player does not wait for the tests of the engine.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node engine/build.ts
       - uses: actions/upload-artifact@v4
         with:
           name: modules
@@ -52,7 +61,7 @@ jobs:
             build/engine/catalog.json
           retention-days: 3
   web-player:
-    needs: engine
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
