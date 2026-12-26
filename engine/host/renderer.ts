@@ -1,4 +1,4 @@
-// The renderers of plugins (spec §31.4): one thread for each, which makes one phrase after the other, and the sound that was made.
+// The renderers of plugins (spec §31.16): one thread for each, which makes one phrase after the other, and the sound that was made.
 import type { Files, FromRenderer, ToRenderer } from "./renderer.worker.ts";
 import type { RenderRequest, Rendered } from "./types.ts";
 
@@ -32,10 +32,10 @@ export class Renderer {
   stopped: string | null = null;
   /** Requests that went to the thread. */
   requests = 0;
-  #name: string; #files: () => Promise<Files>; #timeout: number; #kept: Kept; #url?: string | URL; #ended: () => void;
+  #files: () => Promise<Files>; #timeout: number; #kept: Kept; #url?: string | URL; #ended: () => void;
   #jobs = new Map<string, Job>(); #worker: any; #ready: Promise<void> | null = null; #running: { id: number; job: Job; over(): void; timer?: ReturnType<typeof setTimeout> } | null = null;
   #begins?: ReturnType<typeof setTimeout>; #id = 0; #crashes = 0; #users = 0; #linger?: ReturnType<typeof setTimeout>;
-  constructor({ name, files, timeout, kept, url, ended }: { name: string; files(): Promise<Files>; timeout: number; kept: Kept; url?: string | URL; ended(): void }) { [this.#name, this.#files, this.#timeout, this.#kept, this.#url, this.#ended] = [name, files, timeout, kept, url, ended]; }
+  constructor({ files, timeout, kept, url, ended }: { files(): Promise<Files>; timeout: number; kept: Kept; url?: string | URL; ended(): void }) { [this.#files, this.#timeout, this.#kept, this.#url, this.#ended] = [files, timeout, kept, url, ended]; }
 
   /** Each user calls the answer once, when it does not need it any more. */
   use() {
@@ -115,7 +115,7 @@ export class Renderer {
   #crashed(reason: string) {
     this.#end();
     if (this.#crashes++ === 0) { void this.#next(); return; }
-    this.stopped = `${this.#name}: ${reason}`;
+    this.stopped = reason;
     for (const job of [...this.#jobs.values()]) for (const w of [...job.wants]) w.failed(this.stopped);
   }
 }
@@ -124,7 +124,7 @@ export class Renderer {
 export class Renderers {
   kept: Kept; #all = new Map<string, Renderer>(); #url?: string | URL;
   constructor(url?: string | URL, most?: number) { this.kept = new Kept(most); this.#url = url; }
-  get(id: string, make: { name: string; files(): Promise<Files>; timeout: number }) {
+  get(id: string, make: { files(): Promise<Files>; timeout: number }) {
     let r = this.#all.get(id);
     if (!r) this.#all.set(id, (r = new Renderer({ ...make, kept: this.kept, url: this.#url, ended: () => { this.#all.delete(id); } })));
     return r;

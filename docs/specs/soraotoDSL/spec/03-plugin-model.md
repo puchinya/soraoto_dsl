@@ -61,6 +61,14 @@ Foo.soraotoplug
 /resources/
 ```
 
+合成器(§31.16)の最上位:
+
+```text
+/renderer/
+```
+
+`/renderer/`があるときは、`/renderer/main.js`が必須である。descriptorの`renderer`(§24.3)と`/renderer/main.js`は、両方あるか、両方ないかのどちらかとする。片方だけのパッケージは検査の誤りとする。`/renderer/`は`.soraotoplug`だけが持てる。そのため、`renderer`を持つPluginを`.wasm`だけで配ることはできない。
+
 パッケージの制約:
 
 ```text
@@ -91,7 +99,8 @@ Package digest は ZIP metadata に依存させない。
 entries =
     [
       ["/plugin.wasm", SHA256(uncompressed plugin.wasm)],
-      ... all /resources files ...
+      ... all /resources files ...,
+      ... all /renderer files ...
     ]
 
 sort entries by UTF-8 path byte order
@@ -1421,7 +1430,7 @@ PluginDescriptorV1 {
 }
 ```
 
-専用の画面、ステート、ファイル、コマンドのフィールドは§70.2、説明のフィールドは§70.12が加える。
+専用の画面、ステート、ファイル、コマンドのフィールドは§70.2、説明のフィールドは§70.12、合成器のフィールド`renderer`は§31.16が加える。
 
 Plugin `id` は reverse-DNS ASCII。
 
@@ -2057,7 +2066,7 @@ AudioBusDescriptor {
         input | output
 
     role:
-        main | aux | sidechain | analysis | control | custom
+        main | aux | sidechain | analysis | control | custom | rendered
 
     sample_semantics:
         audio | control_voltage
@@ -2068,6 +2077,8 @@ AudioBusDescriptor {
     supported_layouts: List<ChannelLayout>
 }
 ```
+
+`rendered`は、合成器が先に作った音(§31.16)を受け取る入力である。曲からは接続できない。`renderer`を持つdescriptorは、`rendered`のbusをちょうど1つ持ち、持たないdescriptorは`rendered`のbusを持たない。Hostは、`rendered`のbusを常に有効にし、音がないところは無音にする。
 
 ## 25.2 ChannelLayout
 

@@ -122,7 +122,7 @@ fn check_services(d: &Value) {
             assert!(p["name"].is_string() && known(&p["type"]) && !["none", "choices", "file"].contains(&p["type"].as_str().unwrap()), "command {id}: a parameter needs a name and a type");
         }
     }
-    // §31.4
+    // §31.16
     let buses: Vec<_> = some("audio_buses").iter().filter(|b| b["role"] == "rendered").collect();
     let r = &d["renderer"];
     if r.is_null() {

@@ -1,4 +1,4 @@
-//! Sound that the host has made before it is needed, and that a plugin gets as an audio input (spec §31.4).
+//! Sound that the host has made before it is needed, and that a plugin gets as an audio input (spec §31.16).
 use crate::engine::{Frame, FRAMES};
 use alloc::{boxed::Box, vec::Vec};
 use core::ptr::null;

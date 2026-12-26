@@ -45,7 +45,7 @@ export const usualBuses = (d: Descriptor) => d.audio_buses.filter((b) => b.requi
 
 /** The words that a bus understands, if it can. */
 export const vocal = (d: Descriptor) => !!d.event_buses.find((b) => b.direction === "input")?.dialects?.includes("soraoto-vocal-v1");
-/** Throws when the renderer of a descriptor cannot be used, or when a package has none for it (spec §31.4). */
+/** Throws when the renderer of a descriptor cannot be used, or when a package has none for it (spec §31.16). */
 export function checkRenderer(d: Descriptor, files: Pick<ReadonlyMap<string, unknown>, "has"> | undefined) {
   const r = d.renderer, buses = d.audio_buses.filter((b) => b.role === "rendered"), whole = (v: unknown, most: number) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= most;
   if (!r) {

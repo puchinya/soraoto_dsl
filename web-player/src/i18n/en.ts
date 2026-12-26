@@ -9,6 +9,7 @@ export const en: Messages = {
     keepsLast: "{errors} error(s) · the last version keeps playing", notApplied: "Edit not applied · the last version keeps playing", undone: "Undone", redone: "Redone",
     exported: "Exported {name}", exportFailed: "Export failed: {message}", rendering: "Rendering {rate} Hz / {detail}…", rendered: "Rendered {name} · {size} MB", renderFailed: "Render failed: {message}",
     filesMissing: "{plugin} has no {names}, so it plays without them", filesOther: "{plugin} only has files with other contents for {names}, so it plays without them", plugin: "{plugin}: {detail}",
+    voices: "Making the voices… {percent}%", voiceFailed: "{plugin} could not make its sound: {detail}", making: "Making {ready}/{total}", again: "Some sound could not be made. Try again",
     notKept: "Not saved: {message}", twoTabs: "Another tab changed this song, too. What you wrote here is now “{title}”", arrived: "Replaced by what was changed elsewhere",
   },
   refused: {

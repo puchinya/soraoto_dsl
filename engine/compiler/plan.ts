@@ -268,7 +268,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     const wordsOf = ({ unit, index, count, wordAfter, phraseStart, phraseEnd, surface, reading, language }: Lyric): Words => {
       const key = unit.text, last = index === count - 1;
       if (!groups.has(key)) groups.set(key, ++syllables);
-      return [groups.get(key)!, index, count, (wordAfter && last ? 1 : 0) | (phraseStart && !index ? 2 : 0) | (phraseEnd && last ? 4 : 0), surface, reading, language];
+      return [groups.get(key)!, index, count, (wordAfter && last ? 1 : 0) | (phraseStart && !index ? 2 : 0) | (phraseEnd && last ? 4 : 0), surface.normalize("NFC"), reading.normalize("NFC"), language];
     };
     for (const e of events) {
       const beat = beatOf(e.start), drum = e.type === "Drum", pitch = drum ? drumKey(e) : e.pitch! + tuned;

@@ -1,4 +1,4 @@
-//! Example instrument whose voice a renderer makes before it is heard (spec §31.4). `renderer/main.js` sings, and this
+//! Example instrument whose voice a renderer makes before it is heard (spec §31.16). `renderer/main.js` sings, and this
 //! part only sets the level. `marks` shows that the words arrive.
 #![no_std]
 use soraoto_plugin_sdk::{

@@ -1,4 +1,4 @@
-// The thread of a renderer (spec §31.4). It loads `renderer/main.js` of the package and answers one request at a time.
+// The thread of a renderer (spec §31.16). It loads `renderer/main.js` of the package and answers one request at a time.
 // The module gets files and requests. It never gets the memory of the engine.
 import type { RenderRequest, Rendered } from "./types.ts";
 

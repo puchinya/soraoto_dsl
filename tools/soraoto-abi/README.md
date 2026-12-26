@@ -4,6 +4,7 @@
 
 ```bash
 python3 soraoto_abi_check.py plugin.wasm
+python3 soraoto_abi_check.py plugin.soraotoplug
 ```
 
 | オプション | 効果 |

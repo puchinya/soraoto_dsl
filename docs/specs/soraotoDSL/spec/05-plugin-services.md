@@ -856,6 +856,112 @@ externally observable plug-in behavior
 
 ---
 
+## 31.16 合成器(先に音を作るPlugin)
+
+歌声の合成のように、処理期限の中では作れない音は、**合成器**が先に作る。合成器は、パッケージ(§22.1)の`/renderer/`にあるJavaScriptのモジュールで、Hostが専用のWorkerで動かす。音のthreadでは動かない。できた音は、Hostがエンジンのメモリへ置き、`rendered`の入力bus(§25.1)から`plugin.wasm`へ渡す。その後のエフェクトとミキサーは、ほかのPluginと変わらない。`SoraotoProcessBlockV1`に新しいフィールドはない。
+
+### descriptor
+
+`PluginDescriptorV1`に、次の任意のフィールドを加える。
+
+```text
+renderer: RendererDescriptorV1?
+
+RendererDescriptorV1 {
+    bus_id: UInt32              roleがrenderedの、ただ1つの入力bus
+    parameters: List<UInt32>    合成器が使うパラメータのid。Stringは不可
+    control_hz: UInt32          パラメータの値を渡す細かさ。1..1000
+    timeout_ms: UInt32          進み具合の知らせがないまま待つ上限。1..600000
+}
+```
+
+### モジュール
+
+`/renderer/main.js`は、`import`を持たない1つのESモジュールで、合成器を作る関数を`default`でexportする。
+
+```text
+export default async function create(host) {
+    return { async render(request, { signal, progress }) { ... return { audio, lead } } }
+}
+
+host.read(path)          -> Promise<Uint8Array>   /renderer/と/resources/のファイル。pathは"renderer/voice.json"の形
+host.file(slot, name)    -> Promise<Blob>         曲が使う、枠(§70.6)のファイル
+signal                   -> AbortSignal           結果が要らなくなったことの知らせ
+progress(share)                                   0..1の進み具合。timeout_msを数え直す
+audio                    -> List<Float32Array>    1つか2つのチャンネル。長さは同じ
+lead                     -> UInt32                フレーズの始まりより前に鳴るサンプル数
+```
+
+- `render`は、1度に1つだけ呼ぶ。
+- 外部と通信してはならない(MUST NOT)。
+- 同じ要求には、同じ音を返さなければならない(MUST)。乱数の種は、要求の内容から決める。Hostは、できた音を使い回す。
+- 音のサンプルレートは`request.sample_rate`とする。`lead`は10秒まで、音の長さは`lead + request.length`に30秒を足した長さまでとし、すべて有限の値とする。違反は、そのフレーズの失敗とする。
+- エンジンのメモリ、ほかのPlugin、曲の本文は渡さない。
+
+### 要求
+
+```text
+request {
+    sample_rate: Float64
+    length: UInt32                       最後の音符の終わりまで
+    notes: List<{
+        start, end: UInt32
+        pitch: Float64                   MIDIの音高。小数は半音より細かい高さ
+        velocity: Float64                0..1
+        lyric: {
+            surface, reading, language: String
+            index, count: UInt32         メリスマの中の位置と数
+            word_after, phrase_start, phrase_end: Bool
+        }?
+        phonemes: List                   予約。空とする
+        curves: List<{ expression: UInt32, points: List<[at, value]> }>   §29.6の表情の番号
+    }>
+    parameters: List<{ id: UInt32, control_hz: UInt32, values: List<Float64> }>
+    state: 曲に残すステート(§70.5)を読んだ値 | null
+}
+```
+
+時刻はすべて、フレーズの始まりから数えたサンプルとする。要求は、曲の中での位置を含まない。そのため、フレーズを動かしても、要求は変わらない。
+
+### フレーズ
+
+Hostは、trackの音符を時刻の順に見て、次の所で切る。
+
+```text
+歌詞のフレーズの終わり(PHRASE_END)を持つ単位の、最後の音符の後
+前の音がすべて終わってから、次の音符までが0.2秒以上あるところ
+```
+
+同時に始まる音符の間では切らない。
+
+### 使い回しと編集
+
+音の鍵は、要求の内容、合成器のファイル、曲が使う枠のファイルから作るハッシュとする。Hostは、鍵が同じ音を作り直してはならない(MUST NOT)。
+
+編集したときは、鍵が変わったフレーズだけを作り直す。新しい音ができるまでは、その場所で前の音を鳴らし続け、できたら約10ミリ秒で滑らかに入れ替える。前の音がないところと、合成に失敗したフレーズは無音とする。ほかのフレーズと、ほかのtrackの音は変わらない。
+
+消したフレーズの音はすぐに外し、要らなくなった要求は取り消す。取り消した後に届いた音は、曲に入れない。
+
+### 再生と書き出し
+
+- 再生と移動は、始める位置から1秒の間に鳴るフレーズができるまで待つ。Hostは、待っていることと進み具合を示す。停止で待ちは終わる。
+- 再生中は、これから鳴る位置に近いフレーズから作る。間に合わないフレーズは無音とし、Hostはそれを示す。
+- 書き出しは、すべてのフレーズを待つ。1つでも失敗すれば、Pluginの名前と理由を示して誤りとする。
+
+### 失敗
+
+| 起きたこと | Hostがすること |
+|---|---|
+| `render`が失敗した、または誤った音を返した | そのフレーズを無音とし、理由を示す |
+| 異常終了した、`timeout_ms`の間に応答がない、または始められない | Workerを止め、1度だけ作り直す |
+| 作り直した後に、また起きた | 合成器を止め、残りのフレーズを無音とする。利用者が求めれば、もう一度試す |
+
+どの場合も、エンジンとほかのtrackは鳴り続ける。
+
+### 信頼
+
+`/renderer/`のコードは、Hostのアプリと同じ権限で動く。そのため、Hostは、自分が配るPluginのうち、内容のハッシュが自分の一覧と一致するものの合成器だけを動かす(MUST)。利用者が加えたPluginと、URLで読むPluginが合成器を持つときは、加えるときと読み込むときの両方で、理由を示して拒否する。
+
 # 49. MIDI / MPE / 汎用のイベント
 
 soraotoDSL内部のcanonical modelはMIDIではない。

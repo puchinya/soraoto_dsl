@@ -42,12 +42,12 @@ export interface Source {
   files?: SongFile[];
   /** Files of the plugin itself, by their path in `/resources/`. Of a Blob, only the parts come into the memory that the plugin reads. */
   resources?: () => Promise<Map<string, Uint8Array | Blob>>;
-  /** The renderer of the package (spec §31.4). It runs with the rights of the page, so only the caller can decide that it may.
+  /** The renderer of the package (spec §31.16). It runs with the rights of the page, so only the caller can decide that it may.
    *  `id` names its content, and `files` are those of `/renderer/` and `/resources/` by their path in the package. */
   renderer?: { id: string; files: ReadonlyMap<string, Blob> };
 }
 
-/** What a renderer gets (spec §31.4). Times are samples from the start of the phrase. */
+/** What a renderer gets (spec §31.16). Times are samples from the start of the phrase. */
 export interface RenderNote {
   start: number; end: number; pitch: number; velocity: number;
   lyric?: { surface: string; reading: string; language: string; index: number; count: number; word_after: boolean; phrase_start: boolean; phrase_end: boolean };

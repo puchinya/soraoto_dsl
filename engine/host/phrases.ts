@@ -1,4 +1,4 @@
-// Cuts what a voice sings into phrases, and says what the renderer needs for each (spec §31.4).
+// Cuts what a voice sings into phrases, and says what the renderer needs for each (spec §31.16).
 import { decode } from "./cbor.ts";
 import { numeric, parameter } from "./descriptor.ts";
 import type { Automation, Curve, Descriptor, Plan, RenderNote, RenderRequest, Value } from "./types.ts";
@@ -7,8 +7,8 @@ import type { Automation, Curve, Descriptor, Plan, RenderNote, RenderRequest, Va
 export const REST = 0.2;
 /** Flags of the words in the plan (spec §29.6). */
 export const WORDS = { wordAfter: 1, phraseStart: 2, phraseEnd: 4 };
-/** `at` is the project sample where the first note begins. */
-export interface Phrase { at: number; request: RenderRequest }
+/** `at` is the project sample where the first note begins, and `beat` its beat. */
+export interface Phrase { track: number; beat: number; at: number; request: RenderRequest }
 /** Places of the song that will play. `sample` is not rounded. */
 export interface Clock { sampleRate: number; sample(beat: number): number; beat(sample: number): number }
 
@@ -40,7 +40,7 @@ function lane(d: Descriptor, path: string, constant: Value | undefined, automati
 export function phrasesOf(plan: Plan, index: number, d: Descriptor, { params, state }: { params: Record<string, Value>; state?: Uint8Array }, clock: Clock): Phrase[] {
   const r = d.renderer!, out: Phrase[] = [], kept = state ? decode(state) : null, { sampleRate } = clock;
   const lanes = r.parameters.map((id) => { const { path } = d.parameters.find((p) => p.id === id)!; return { id, at: lane(d, path, params[path], plan.plugins[index].automation?.[path], clock) }; });
-  for (const track of plan.tracks) {
+  for (const [number, track] of plan.tracks.entries()) {
     if (track.instrument !== index) continue;
     let group: { from: number; to: number; note: Plan["tracks"][number]["notes"][number] }[] = [];
     const end = () => {
@@ -57,7 +57,7 @@ export function phrasesOf(plan: Plan, index: number, d: Descriptor, { params, st
         };
       });
       const steps = Math.floor(length / sampleRate * r.control_hz) + 1;
-      out.push({ at: Math.round(start), request: {
+      out.push({ track: number, beat: group[0].note[0], at: Math.round(start), request: {
         sample_rate: sampleRate, length, notes, state: kept,
         parameters: lanes.map(({ id, at }) => ({ id, control_hz: r.control_hz, values: Array.from({ length: steps }, (_, i) => even(at(Math.round(start + i * sampleRate / r.control_hz)))) })),
       } });

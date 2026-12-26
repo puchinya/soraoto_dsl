@@ -19,8 +19,8 @@ import { songSetting } from "../src/edit/tree.ts";
 /** A session on stand-ins that note what happens in `calls`. */
 function setUp({ state = "suspended", unsupported = null as string | null, modules = {} as Record<string, string> } = {}) {
   const calls: string[] = [], loaded: Made[] = [], saved: { name: string; bytes: Uint8Array }[] = [], pictures: ((now: number) => void)[] = [];
-  const status = { position: 0, beat: 0, tail: false, finished: false, underruns: 0, faults: 0, faulty: null as string | null, broken: false };
-  const answers = { load: null as Error | null, stop: null as Error | null, update: null as Error | null, slow: 0 };
+  const status = { position: 0, beat: 0, tail: false, finished: false, underruns: 0, faults: 0, faulty: null as string | null, broken: false, rendering: null as ReturnType<Playing["status"]>["rendering"] };
+  const answers = { waits: false, ready: async () => true, load: null as Error | null, stop: null as Error | null, update: null as Error | null, slow: 0 };
   const node = (name: string) => ({ connect() {}, disconnect() {}, start: () => calls.push(`${name} starts`), stop: () => calls.push(`${name} stops`), frequency: { value: 0 }, gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime: (v: number) => calls.push(`limit ${v.toFixed(3)}`) } });
   class Context {
     state = state;
@@ -42,6 +42,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
     mix() { calls.push("mix"); },
     beat: () => status.beat,
     timeOf: (beat) => beat / 2,
+    waits: () => answers.waits, async ready() { calls.push("ready"); return answers.ready(); }, renderAgain() { calls.push("again"); },
     async measure() { calls.push("measure"); },
     status: () => ({ ...status }),
     meters: () => ({ Bass: 0.5 }),
@@ -83,6 +84,25 @@ for (const state of ["suspended", "interrupted"]) test(`Play makes and resumes t
   assert.strictEqual(session.state.mode, "playing");
   assert.deepStrictEqual(calls.slice(3), ["load", "mix", "play 0"]);
   await session.stop();
+});
+
+test("while the voices are made, the song waits, and can be stopped or moved", async () => {
+  const { session, calls, answers, status, picture } = await opened(), rendering = { waiting: true, total: 4, ready: 1, share: 0.5, late: false, failed: [] };
+  let go = (_: boolean) => {};
+  Object.assign(answers, { waits: true, ready: () => new Promise<boolean>((r) => { go = r; }) }); Object.assign(status, { rendering, finished: true });
+  const playing = session.play();
+  await wait(20); picture(100);
+  assert.deepStrictEqual([session.state.mode, keyOf(session), session.state.status.values?.percent], ["playing", "status.voices", 38]);
+  assert(!calls.some((c) => c.startsWith("play")));
+  go(true); await playing; assert.strictEqual(calls.at(-1), "play 0");
+  Object.assign(status, { rendering: { ...rendering, waiting: false, failed: [{ id: "a", plugin: "Singer", reason: "no", stopped: true }] }, finished: false });
+  picture(200); picture(300);
+  assert.strictEqual(keyOf(session), "status.voiceFailed"); assert.strictEqual(session.state.rendering?.failed.length, 1);
+  await session.stop(); assert.strictEqual(session.state.rendering?.failed.length, 1, "it still tells after the end");
+  session.renderAgain(); assert.strictEqual(session.state.rendering, null); assert.strictEqual(calls.at(-1), "again");
+  status.rendering = rendering;
+  const stopped = session.play(); await wait(20); await session.stop(); go(false); await stopped;
+  assert.strictEqual(session.state.mode, "idle"); assert.strictEqual(calls.filter((c) => c.startsWith("play")).length, 1);
 });
 
 test("the output is used again, and replaced when it was closed", async () => {

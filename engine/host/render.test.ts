@@ -1,6 +1,6 @@
-// Songs whose voice a renderer makes before it is heard (spec §31.4). Plays nothing.
+// Songs whose voice a renderer makes before it is heard (spec §31.16). Plays nothing.
 import { readFileSync } from "node:fs";
-import { openPackage } from "../ui/archive.ts";
+import { crcOf, filesOf, openPackage, pack } from "../ui/archive.ts";
 import { encode } from "./cbor.ts";
 import { type Loop, type Plan, type Source, type Words, createEngine, descriptorOf } from "./engine.ts";
 import { CI, output } from "./heard.ts";
@@ -96,6 +96,29 @@ await Promise.all([
   edited("another file of the user", song(four, { more: { state: encode({ voice: "a.voice" }), files: [{ slot: "voices", name: "a.voice", size: 1, sha256: "a", body: async () => new Blob([new Uint8Array([100])]) }] } }), 4),
 ]);
 {
+  // The old sound stays until the new one is there.
+  const on = await createEngine({ engine, relay, workers: 2 }), from = song([[0, ["la", "la"]], [2, ["la", "la"]], [8, ["la", "la"]]], { level: 0 }), to = song([[0, ["la", "la"]], [2, ["slow", "la"]]], { level: 0 });
+  from.plan.tracks[0].notes[0][7]![3] = to.plan.tracks[0].notes[0][7]![3] = 6;
+  const s = await on.load(from.plan, from.sources, { mode: "realtime" }), node: any = await s.connect(output());
+  await s.play();
+  await wait(() => s.status().rendering!.ready === s.status().rendering!.total, "the phrases");
+  await s.play({ at: 48_000 });
+  await wait(() => s.status().position > 52_000);
+  await s.update(to.plan, to.sources);
+  const state = s.status().rendering!, begun = node.heard.length;
+  await wait(() => node.heard.length > begun + 4_000);
+  const during = s.status().rendering!, loud = peak(node.heard.slice(begun + 2_000, begun + 4_000));
+  check("the old sound stays until the new one is there", state.ready === state.total - 1 && during.ready === during.total - 1 && !during.late && loud > 0.05, `${during.ready} of ${during.total}, ${loud.toFixed(3)}`);
+  await wait(() => s.status().rendering!.ready === s.status().rendering!.total, "the new phrase");
+  await wait(() => s.status().position > 100_000);
+  const jump = Math.max(...node.heard.slice(1).map((v: number, i: number) => Math.abs(v - node.heard[i])));
+  check("the new sound takes its place without a click", CI || jump < 0.15, jump.toFixed(3));
+  const failing = song([[0, ["la", "la"]], [2, ["fail", "la"]]], { level: 0 });
+  await s.update(failing.plan, failing.sources);
+  await wait(() => s.status().rendering!.failed.length === 1, "the failure");
+  await s.dispose();
+}
+{
   // A semitone higher through the file, as the renderer reads it.
   const tuned = await rendered(song([[0, ["la", "la"]]], { level: 0, more: { state: encode({ voice: "a.voice" }), files: [{ slot: "voices", name: "a.voice", size: 1, sha256: "a", body: async () => new Blob([new Uint8Array([100])]) }] } }));
   let turns = 0;
@@ -128,8 +151,10 @@ await Promise.all([
   await wait(() => s.status().rendering!.ready === 2, "the renderer");
   check("a stopped renderer works again when it is asked to", still === 0 && on.renderers.requests === asked + 2 && !s.status().rendering!.failed.length);
   await Promise.all(stopping.map((f) => f.s.dispose()));
-  const messages = await Promise.all(["fail", "crash"].map((w) => rendered(song([[8, [w, "a"]]])).then(() => "", (x) => String(x.message))));
-  check("an export with a phrase that failed is an error", /Example Singer.*cannot be sung/.test(messages[0]) && /Example Singer/.test(messages[1]), messages.join("; "));
+  const messages: string[] = [];
+  for (const w of ["fail", "crash"]) messages.push(await rendered(song([[8, [w, "a"]]])).then(() => "", (x) => String(x.message)));
+  check("an export with a phrase that failed is an error", /Example Singer: this word cannot be sung/.test(messages[0]) && /Example Singer: \w/.test(messages[1]), messages.join("; "));
+  check("the next export tries again", peak((await rendered(song([[0, ["la", "a"]]], { level: 0 })))[0]) > 0.1);
 }
 {
   // Waiting for the first phrase.
@@ -168,6 +193,12 @@ await Promise.all([
   }
   check("edits do not fill the memory", memory.memoryUse[0] - used! < 2_000_000, memory.memoryUse[0] - used!);
   await memory.dispose();
+}
+{
+  // A module sounds and looks the same alone and in a package.
+  const alone = new Blob([read("sketch.wasm")]), packed = await openPackage(await pack([{ path: "plugin.wasm", body: alone, crc: await crcOf(alone) }])), forms = await Promise.all([alone, packed.code].map(async (b) => new WebAssembly.Module(await b.arrayBuffer())));
+  const [a, b] = await Promise.all(forms.map(async (module) => { const made = song([[0, ["la", "la"]]], { level: 0 }); made.sources[0] = { id: "voice", module }; return { sound: await rendered(made), screen: String((await filesOf(module)).get("ui/main.soraotoui")) }; }));
+  check("a module sounds and looks the same alone and in a package", same(a.sound, b.sound) && peak(a.sound[0]) > 0.01 && a.screen === b.screen && a.screen.length > 100);
 }
 {
   // Nothing runs that was not allowed, and broken packages are refused.

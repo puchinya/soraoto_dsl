@@ -519,6 +519,8 @@ class Song {
   }
   /** Ends the waiting for rendered sound, and begins another one. */
   #wait() { this.#waits?.abort(); return this.#waits = new AbortController(); }
+  /** Whether `play` would wait for rendered sound. */
+  waits({ at = 0, loop = null }: { at?: number; loop?: Loop } = {}) { return !this.#over && this.#rendered.near(at, loop); }
   /** Waits until the rendered sound near `at` is there, as `play` does. False when another call to play, stop or end the song came. */
   async ready({ at = 0, loop = null }: { at?: number; loop?: Loop } = {}) {
     const waits = this.#wait();

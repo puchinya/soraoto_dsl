@@ -2,7 +2,7 @@
 // `user` has what the user added. Only that goes to other devices.
 import { type Catalog, type CatalogEntry, catalogEntry } from "../../../../engine/compiler/catalog.ts";
 import { checkedDescriptor } from "../../../../engine/host/engine.ts";
-import type { Descriptor } from "../../../../engine/host/types.ts";
+import type { Descriptor, Source } from "../../../../engine/host/types.ts";
 import { filesOf, openPackage, plainPackage } from "../../../../engine/ui/archive.ts";
 import type { Database, Row } from "../database.ts";
 import { type Bodies, hashOf } from "./bodies.ts";
@@ -11,8 +11,8 @@ import { type Bodies, hashOf } from "./bodies.ts";
 export interface PluginRow extends Row { plugin: string; origin: "standard" | "user"; name: string; vendor: string; version: string; kind: CatalogEntry["kind"]; form: "wasm" | "soraotoplug"; sha256: string; size: number; off?: boolean; gone?: boolean; changed: number }
 /** A file that can be installed. `same` has the plugin with this ID that is there, or was. */
 export interface Checked { body: Blob; row: PluginRow; same?: PluginRow }
-/** `resources` are the files of the package beside the module. */
-export interface Opened { module: WebAssembly.Module; resources: ReadonlyMap<string, Blob>; shared: boolean }
+/** `resources` are the files of the package beside the module. Only plugins of the player have a renderer (spec §31.16). */
+export interface Opened { module: WebAssembly.Module; resources: ReadonlyMap<string, Blob>; shared: boolean; renderer?: Source["renderer"] }
 
 const INSTALLED = /^songs\/Plugins\/(.+)\.(?:wasm|soraotoplug)$/;
 /** The ID of an installed plugin that a song imports. */
@@ -25,8 +25,13 @@ export const goodId = (id: unknown): id is string => typeof id === "string" && /
 
 const WASM = 0x6d736100, ZIP = 0x04034b50, MOST = 256 << 20, NONE: ReadonlyMap<string, Blob> = new Map();
 const compiled = async (code: Blob) => { if (code.size > MOST) throw new TypeError("the plugin is too large"); return WebAssembly.compile(await code.arrayBuffer()); };
+/** A renderer runs with the rights of the page, so it may only come with the player. */
+export function withoutRenderer<T extends Pick<Descriptor, "name" | "renderer">>(d: T, files?: ReadonlyMap<string, Blob>): T {
+  if (d.renderer || files?.size) throw new TypeError(`${d.name} has a program that makes its sound, and only plugins of the player may run one`);
+  return d;
+}
 /** Refuses what a song could not use. Nothing of the plugin runs. */
-function described(module: WebAssembly.Module): Descriptor {
+function described(module: WebAssembly.Module, renderer?: ReadonlyMap<string, Blob>): Descriptor {
   if (WebAssembly.Module.customSections(module, "soraoto.plugin.v1").length !== 1) throw new TypeError("this is not a plugin");
   const d = checkedDescriptor(module), text = (v: unknown) => typeof v === "string" && !!v.trim() && v.length <= 200;
   if (!goodId(d.id)) throw new TypeError("the plugin has no good id");
@@ -35,20 +40,20 @@ function described(module: WebAssembly.Module): Descriptor {
   const has = new Set(WebAssembly.Module.exports(module).map((x) => x.name)), absent = ["layout", "create", "control", "activate", "start_processing", "process"].filter((n) => !has.has(`soraoto_plugin_${n}`));
   if (absent.length) throw new TypeError(`the plugin has no ${absent.join(", ")}`);
   if (!Array.isArray(d.parameters) || !Array.isArray(d.audio_buses)) throw new TypeError("the descriptor is broken");
-  return d;
+  return withoutRenderer(d, renderer);
 }
 
 export class Plugins {
-  #db: Database; #bodies: Bodies; #catalog: () => Promise<Catalog>; #download: (path: string) => Promise<Blob>;
-  /** By the SHA-256 of what was opened. */
+  #db: Database; #bodies: Bodies; #catalog: () => Promise<Catalog>; #download: (module: string, form: PluginRow["form"]) => Promise<Blob>;
+  /** By the origin and the SHA-256 of what was opened. */
   #open = new Map<string, Promise<Opened>>();
-  constructor(db: Database, bodies: Bodies, { catalog, download }: { catalog(): Promise<Catalog>; download(path: string): Promise<Blob> }) { [this.#db, this.#bodies, this.#catalog, this.#download] = [db, bodies, catalog, download]; }
+  constructor(db: Database, bodies: Bodies, { catalog, download }: { catalog(): Promise<Catalog>; download(module: string, form: PluginRow["form"]): Promise<Blob> }) { [this.#db, this.#bodies, this.#catalog, this.#download] = [db, bodies, catalog, download]; }
 
   async all() { return (await this.#db.all<PluginRow>("plugins")).sort((a, b) => a.name.localeCompare(b.name)); }
   #user(id: string) { return this.#db.get<PluginRow>("plugins", `user/${id}`); }
-  #once(sha256: string, open: () => Promise<Opened>) {
-    let made = this.#open.get(sha256);
-    if (!made) { this.#open.set(sha256, (made = open())); made.catch(() => this.#open.delete(sha256)); }
+  #once(key: string, open: () => Promise<Opened>) {
+    let made = this.#open.get(key);
+    if (!made) { this.#open.set(key, (made = open())); made.catch(() => this.#open.delete(key)); }
     return made;
   }
 
@@ -58,20 +63,23 @@ export class Plugins {
   async standard(module: string): Promise<Opened> {
     const entry = Object.values(await this.#catalog()).find((e) => e.module === module), file = entry?.file;
     if (!file) throw new Error(`the player has no plugin ${module}`);
-    return this.#once(file.sha256, async () => {
+    const { form = "wasm", ...whole } = file;
+    return this.#once(`standard:${file.sha256}`, async () => {
       const kept = await this.#bodies.get(file.sha256).catch(() => undefined);
       let body = kept && await hashOf(kept).catch(() => "") === file.sha256 ? kept : undefined;
       if (!body) {
-        body = await this.#download(module);
+        body = await this.#download(module, form);
         if (await hashOf(body) !== file.sha256) throw new Error(`${module} is not the file that this version of the player needs`);
         // What cannot be kept is used as it is.
         try { if (kept) await this.#bodies.forget(file.sha256); await this.#bodies.put(body); } catch { /* the next page gets it again */ }
       }
       const id = `standard/${entry.id}`, { name, vendor, version } = entry.about!;
       try {
-        if ((await this.#db.get<PluginRow>("plugins", id))?.sha256 !== file.sha256) { await this.#db.put("plugins", { id, plugin: entry.id, origin: "standard", name, vendor, version, kind: entry.kind, form: "wasm", ...file, changed: Date.now() } as PluginRow); this.#bodies.tell("standard"); }
+        if ((await this.#db.get<PluginRow>("plugins", id))?.sha256 !== file.sha256) { await this.#db.put("plugins", { id, plugin: entry.id, origin: "standard", name, vendor, version, kind: entry.kind, form, ...whole, changed: Date.now() } as PluginRow); this.#bodies.tell("standard"); }
       } catch { /* the same */ }
-      return { module: await compiled(body), resources: NONE, shared: true };
+      if (form === "wasm") return { module: await compiled(body), resources: NONE, shared: true };
+      const { code, resources, renderer } = await openPackage(body), files = new Map(Object.entries({ renderer, resources }).flatMap(([folder, all]) => [...all].map(([path, b]) => [`${folder}/${path}`, b] as const)));
+      return { module: await compiled(code), resources, shared: true, ...(renderer.size && { renderer: { id: file.sha256, files } }) };
     });
   }
   /** Gets all of them, each once for a version. */
@@ -87,7 +95,7 @@ export class Plugins {
   async check(file: Blob): Promise<Checked> {
     const head = file.size < 4 ? 0 : new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0, true);
     if (head !== WASM && head !== ZIP) throw new TypeError("this is neither a .wasm nor a .soraotoplug");
-    const body = head === ZIP ? await plainPackage(file) : file, { code, resources } = head === ZIP ? await openPackage(body) : { code: file, resources: NONE }, module = await compiled(code), d = described(module);
+    const body = head === ZIP ? await plainPackage(file) : file, { code, resources, renderer } = head === ZIP ? await openPackage(body) : { code: file, resources: NONE, renderer: NONE }, module = await compiled(code), d = described(module, renderer);
     const entry = catalogEntry(d, ""), own = await filesOf(module), twice = [...resources.keys()].find((path) => own.has(`resources/${path}`));
     if (twice) throw new TypeError(`resources/${twice} is there twice`);
     const row: PluginRow = { id: `user/${d.id}`, plugin: d.id, origin: "user", name: entry.about!.name, vendor: entry.about!.vendor, version: entry.about!.version, kind: entry.kind, form: head === ZIP ? "soraotoplug" : "wasm", sha256: await hashOf(body), size: body.size, changed: 0 }, same = await this.#user(d.id);
@@ -119,9 +127,9 @@ export class Plugins {
     if (row.off) throw new Error(`The plugin ${id} is switched off`);
     const body = await this.#bodies.need(row.sha256);
     if (!body) throw new Error(`The plugin ${id} is still on another device`);
-    return this.#once(row.sha256, async () => {
-      const { code, resources } = row.form === "soraotoplug" ? await openPackage(body) : { code: body, resources: NONE }, module = await compiled(code);
-      if (described(module).id !== id) throw new Error(`The file of the plugin ${id} is another plugin`);
+    return this.#once(`user:${row.sha256}`, async () => {
+      const { code, resources, renderer } = row.form === "soraotoplug" ? await openPackage(body) : { code: body, resources: NONE, renderer: NONE }, module = await compiled(code);
+      if (described(module, renderer).id !== id) throw new Error(`The file of the plugin ${id} is another plugin`);
       return { module, resources, shared: false };
     });
   }

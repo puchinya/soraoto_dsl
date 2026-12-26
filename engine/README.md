@@ -22,6 +22,7 @@
 | `../wasm/plugins/dsp/super-synth/` | 同梱音源。`build/engine/super-synth.wasm`になる |
 | `examples/tone`、`examples/echo` | 最小の音源とエフェクト |
 | `examples/sketch` | ステート、ファイル、コマンド、独自の描画、専用の画面を使う音源 |
+| `examples/singer` | 合成器(仕様§31.16)を持つ音源。`renderer/`と合わせて`build/engine/singer.soraotoplug`になる。サイトには載せない |
 | `examples/faults` | 指定したABIの規則を1つ破る、検査スクリプトの試験用プラグイン |
 | `gate/` | [段階0の検証](gate/README.md) |
 
@@ -41,6 +42,8 @@ PYTHON=$PWD/build/abi-venv/bin/python node engine/test.ts
 
 `host/update.test.ts`は、音を出さずに実時間で再生しながら曲を編集し、音切れ、雑音、メモリの増加がないことを調べる。
 
+`host/render.test.ts`は、合成器を持つ音源を使い、フレーズの切り出し、編集のときの要求の数、失敗の扱い、待ち方を調べる。
+
 `host/sounds.test.ts`は、全プリセットの音が`host/sounds.json`の記録と一致するかを調べる。意図して音を変えたときは、聴いて確かめてから`node engine/host/sounds.test.ts --update`で記録し直す。
 
 コードはTypeScriptで、Nodeがそのまま実行する。型は次で検査する。`typescript`は検査だけに使い、実行とビルドには要らない。
@@ -49,7 +52,7 @@ PYTHON=$PWD/build/abi-venv/bin/python node engine/test.ts
 cd engine && npm ci && npm run check
 ```
 
-実行のときに消せない書き方(`enum`など)は使わない。`gate/`のページには、`strip.ts`が型を消した`.js`を渡す。ブラウザ用にまとめるときは、`host/worker.ts`と`host/sink.ts`をそれぞれ1つのファイルにし、その場所を`createEngine`の`workerUrl`と`sinkUrl`へ渡す。
+実行のときに消せない書き方(`enum`など)は使わない。`gate/`のページには、`strip.ts`が型を消した`.js`を渡す。ブラウザ用にまとめるときは、`host/worker.ts`、`host/sink.ts`、`host/renderer.worker.ts`をそれぞれ1つのファイルにし、その場所を`createEngine`の`workerUrl`、`sinkUrl`、`rendererUrl`へ渡す。
 
 `node engine/build.ts`は、モジュールと、音源とエフェクトの情報(`catalog.json`)を`build/engine/`に作るだけである。
 
@@ -66,6 +69,7 @@ await song.dispose();
 
 - `module`には、モジュールの代わりに内蔵エフェクトの識別子を書ける: `{ module: "builtin:soraoto/reverb", preset: "hall" }`。`engine.builtins`が、識別子からdescriptorへの`Map`を返す。
 - `memory`は`shared`か`isolated`。省略すると`isolated`になる。内蔵エフェクトは常に`shared`で、指定は要らない。
+- 合成器を持つPluginには、`renderer: { id, files }`を渡す。合成器はページと同じ権限で動くため、渡してよいかは呼び出し側が決める。`play`は始まりのフレーズを待ち、`render`はすべてを待つ。様子は`status().rendering`が返し、失敗したものは`renderAgain()`で作り直す。
 - `render`は`at`(開始サンプル)、`loop`(`[始点, 終点]`)、`frames`(長さ)も受け取る。
 - `workers`を省略すると、CPUのコア数から2を引いた数(1〜4)になる。曲のプラグインの数より多くは使わない。
 - ブラウザでは、ページを[仕様の§10](../docs/specs/engine/playback-engine-spec.md#10-動作環境)のヘッダー付きで配信する必要がある。`unsupported()`が、動かせない理由か`null`を返す。
