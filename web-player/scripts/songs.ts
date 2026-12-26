@@ -17,7 +17,7 @@ const moduleOf = (name: string) => compiled[name.endsWith(".wasm") ? name : `was
 export const compileSong = songCompiler({ catalog, describe: async (uri) => descriptorOf(moduleOf(uri)) });
 
 /** The sources for `engine.load(plan, sources)`. */
-export const sourcesOf = (sources: Awaited<ReturnType<typeof compileSong>>["sources"]) => sources.map(({ files: _, ...s }): Source => (s.module.startsWith("builtin:") ? s : { ...s, module: moduleOf(s.module), memory: "shared" }));
+export const sourcesOf = (sources: Awaited<ReturnType<typeof compileSong>>["sources"]) => sources.map(({ files: _, slots: __, ...s }): Source => (s.module.startsWith("builtin:") ? s : { ...s, module: moduleOf(s.module), memory: "shared" }));
 /** Compiles a file for `engine.load(plan, sources)`. A song with an error is refused. */
 export async function read(file: string) {
   const made = await compileSong(readFileSync(file, "utf8")), [wrong] = errorsOf(made);

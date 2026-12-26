@@ -2,7 +2,7 @@
 import type * as A from "../../../engine/compiler/ast.ts";
 import { type NameKind, checkName } from "./structure.ts";
 import { type Change, insert, refuse, replace, strike, textOf } from "./text.ts";
-import { type Song, sectionOf, walk } from "./tree.ts";
+import { type Song, channelsOf, nameOf, sectionOf, walk } from "./tree.ts";
 
 export type Sort = "notes" | "drums" | "chords" | "lyrics" | "curve" | "effects" | "device" | "function" | "value" | "macro";
 export interface Use extends A.Span { section?: string; track?: string; inside?: string }
@@ -64,6 +64,20 @@ export function addImport(source: string, file: Song, name: string): Change[] {
   if (all.some((i) => !i.plugin && i.file.value === name)) return [];
   const last = all.at(-1), first = file.items.find((i) => i.kind !== "song_setting" && i.kind !== "import"), setting = file.items.findLast((i) => i.kind === "song_setting");
   return last ? insert(last.to, `\nimport ${path}`) : setting ? insert(setting.to, `\n\nimport ${path}`) : insert(first?.from ?? source.length, `import ${path}\n${first ? "\n" : ""}`);
+}
+const INSTALLED = /^(?:\.\/)?Plugins\/(.+)\.(?:wasm|soraotoplug)$/;
+/** The ID of an installed plugin that an import names. */
+export const pluginIn = (i: Extract<A.Top, { kind: "import" }>) => (i.plugin ? INSTALLED.exec(i.file.value)?.[1] : undefined);
+/** The import of an installed plugin and its name in this song. A song that has it already stays as it is. */
+export function importPlugin(source: string, file: Song, { plugin, name, path }: { plugin: string; name: string; path: string }, known: Iterable<string>): { changes: Change[]; name: string } {
+  const all = file.items.filter((i) => i.kind === "import"), here = all.find((i) => pluginIn(i) === plugin);
+  if (here) return { changes: [], name: here.plugin!.text };
+  const taken = new Set([...known, ...all.flatMap((i) => i.plugin?.text ?? []), ...channelsOf(file).map(nameOf), ...file.items.flatMap((i) => (i.kind === "let" || i.kind === "macro" ? i.name.text : []))]);
+  const base = name.normalize("NFKD").split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("").replace(/^\d+/, "") || "Plugin";
+  let fresh = base, n = 2;
+  while (taken.has(fresh)) fresh = `${base}${n++}`;
+  const last = all.at(-1), setting = file.items.findLast((i) => i.kind === "song_setting"), text = `import plugin ${fresh} from ${JSON.stringify(path)}`;
+  return { changes: last ? insert(last.to, `\n${text}`) : setting ? insert(setting.to, `\n\n${text}`) : insert(0, `${text}\n\n`), name: fresh };
 }
 export const importsOf = (file: Song) => file.items.filter((i): i is Extract<A.Top, { kind: "import" }> => i.kind === "import" && !i.plugin);
 export function removeImport(source: string, file: Song, name: string): Change[] { return importsOf(file).filter((i) => i.file.value === name).flatMap((i) => strike(source, i)); }

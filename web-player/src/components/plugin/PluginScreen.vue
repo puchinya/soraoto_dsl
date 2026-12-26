@@ -17,7 +17,7 @@ const follows = JSON.stringify(screen.parts).includes('"name":"progress"');
 
 <template>
   <div class="ui-scroll">
-    <p v-if="view.missing.length" class="ui-note warning" role="alert">{{ t("screen.missing", { names: view.missing.join(", ") }) }}</p>
+    <p v-if="view.missing.length" class="ui-note warning" role="alert">{{ t("screen.missing", { names: view.missing.map((m) => (m.slot ? `${m.slot}/${m.name}` : m.name)).join(", ") }) }}<template v-if="view.missing.some((m) => m.other)"> {{ t("screen.other") }}</template></p>
     <div ref="box" class="ui-screen ui-column" :style="style as Record<string, string>"><PluginPart v-for="(p, i) in screen.parts" :key="i" :part="p" /></div>
     <div v-if="view.running && !follows" class="ui-progress late"><progress :value="view.running.share ?? undefined" max="1" :aria-label="view.running.title || view.running.id" /><button type="button" @click="panel.cancel()">{{ t("screen.cancel") }}</button></div>
   </div>

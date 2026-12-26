@@ -38,11 +38,12 @@ export interface Source {
   state?: Uint8Array;
   /** Files that the state names (spec §70.6). */
   files?: SongFile[];
-  /** Files in the archive of the plugin, by their path in `/resources/`. */
-  resources?: () => Promise<Map<string, Uint8Array>>;
+  /** Files of the plugin itself, by their path in `/resources/`. Of a Blob, only the parts come into the memory that the plugin reads. */
+  resources?: () => Promise<Map<string, Uint8Array | Blob>>;
 }
-/** `sha256` is the content, and `load` gets it. It is only called when an instance needs the file. */
-export interface SongFile { name: string; size: number; sha256: string; load(): Promise<Uint8Array> }
+/** `sha256` is the content, and `body` gets it. It is only called when an instance needs the file, and only what the instance reads comes into the memory.
+ *  A file of the user has the `slot` of the plugin that it is from. */
+export interface SongFile { name: string; size: number; sha256: string; slot?: string; body(): Promise<Blob> }
 
 export interface Parameter {
   id: number;
@@ -75,7 +76,7 @@ export interface Descriptor {
   process_modes: string[];
   archive?: boolean;
   state_targets?: ("song" | "user")[];
-  file_slots?: { id: string; name: string; description?: string | null; extensions: string[]; max_count: number; max_bytes: number; required: boolean; terms_url?: string | null }[];
+  file_slots?: { id: string; name: string; description?: string | null; extensions: string[]; max_count: number; max_bytes: number; required: boolean; writable?: boolean | null; terms_url?: string | null }[];
   commands?: { id: string; name: string; description?: string | null; parameters: { name: string; type: string }[]; result: string; timeout_ms: number }[];
   canvases?: { id: string; description: string; parameters: number[]; queues: number[] }[];
   data_exchange_queues?: { id: number; name?: string }[];
@@ -106,4 +107,6 @@ export interface Setup {
 }
 /** The first message to a worker, and the later ones. */
 export interface Begin { setup: Setup; engine: number; worker: number }
+/** Another message to a worker: it calls functions of a plugin that reads files, and then ends. */
+export interface Calls { setup: Setup; thread: number; key: number; calls: [name: string, ...args: number[]][]; assets: Map<string, Uint8Array | Blob> }
 export interface Change { add: Unit[]; remove: number[] }

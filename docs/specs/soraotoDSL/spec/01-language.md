@@ -2680,7 +2680,8 @@ export = "export" "midi" settings ;
 (* 設定 *)
 settings = "{" { setting | kept } "}" ;
 setting = KEY_NAME ":" value | KEY_NAME settings ;
-kept = "state" record | "files" "{" { STRING ":" STRING } "}" ;
+kept = "state" record | "files" file_names | "slots" "{" { WORD file_names } "}" ;
+file_names = "{" { STRING ":" STRING } "}" ;
 record = "{" { ( WORD | STRING ) ":" data } "}" ;
 data = DATA_NUMBER | STRING | "true" | "false" | "null" | record | "bytes" ~"(" STRING ")"
     | "[" [ data { "," data } ] "]" ;
@@ -2795,7 +2796,7 @@ DIGITS = \d+(?:_\d+)*
 UNIT_NAME = khz|hz|db|ms|s|st|cent|bpm|bit|bars?|beats?|%
 STRING = "(?:[^"\\\x00-\x1f]|\\(?:["\\nrt]|u\{[0-9A-Fa-f]{1,6}\}))*"
 NAME = (?!{RESERVED})(?!{LETTER}-?\d+{BOUNDARY}){IDENT}
-KEY_NAME = (?!(?:apply|state|files){BOUNDARY}){IDENT}
+KEY_NAME = (?!(?:apply|state|files|slots){BOUNDARY}){IDENT}
 WORD = {IDENT}
 LANE = (?!{LETTER}{BOUNDARY}){NAME}
 PATH = {NAME}(?:\.{IDENT})*

@@ -1,20 +1,21 @@
 // What stands behind the screen of one plugin in a song: its values, its instance, its files and what the user keeps.
 // Nothing here reaches the instance that sounds. Every change goes through an edit of the song (spec §70.7).
 import type { CatalogEntry } from "../../../../engine/compiler/catalog.ts";
-import { type StateMap, stateBytes, stateOf, writeState } from "../../../../engine/compiler/state.ts";
+import { type SlotFiles, type StateMap, stateBytes, stateOf, writeState } from "../../../../engine/compiler/state.ts";
 import { Float } from "../../../../engine/host/cbor.ts";
 import { descriptorOf, normalizedOf } from "../../../../engine/host/descriptor.ts";
 import type { Descriptor, Value } from "../../../../engine/host/types.ts";
 import type { Argument, Condition, Step } from "../../../../engine/ui/screen.ts";
-import { type Bodies, type Resource } from "./bodies.ts";
+import type { Kept } from "../../edit/state.ts";
+import { type Bodies, MOST_WRITTEN, type Missing, PRESETS, type Resource, addToSlot, presetPath } from "./bodies.ts";
 import { wrongIn } from "./drawing.ts";
-import { type Drawing, Editor, type FileOf, type Target, type Thread, type UiOutput } from "./editor.ts";
-import { type Package, resourcesOf } from "./packages.ts";
-import { type PresetFile, type Settled, type Used, readPreset, writePreset } from "./presets.ts";
+import { type Drawing, Editor, type FileOf, type Listed, type Target, type Thread, type UiOutput } from "./editor.ts";
+import type { Package } from "./packages.ts";
+import { homeOf } from "./plugins.ts";
+import { type PresetFile, type Used, readPreset, writePreset } from "./presets.ts";
 
-export interface Kept { state: StateMap | null; files: Record<string, string> | null }
 /** What the song says about the plugin now. */
-export interface Now { params: Record<string, Value>; preset?: string; state?: StateMap; files?: Record<string, string> }
+export interface Now { params: Record<string, Value>; preset?: string; state?: StateMap; files?: Record<string, string>; slots?: SlotFiles }
 /** One step for the undo of the song. Null takes a setting out. `whole` replaces every setting. */
 export interface Edit { values: Record<string, Value | null>; preset?: string | null; kept?: Kept; whole?: boolean }
 export interface Choice { value: string; label: string }
@@ -32,7 +33,7 @@ export interface View {
   /** Why the instance ended. Then the usual screen takes over. */
   broken: string | null;
   /** Files of the song whose content is not here. */
-  missing: string[];
+  missing: Missing[];
 }
 export interface Port {
   /** False when the song could not be changed. */
@@ -57,7 +58,11 @@ export interface Backing {
   user: { read(): Promise<{ view?: StateMap; state?: StateMap } | undefined>; write(change: { view?: StateMap; state?: StateMap }): Promise<void> };
 }
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const keyOf = (state?: StateMap | null, files?: Record<string, string> | null) => `${state ? writeState(state) : ""}/${JSON.stringify(Object.entries(files ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)))}`;
+/** Files of the plugin and those of the user can have the same name. */
+const placeOf = (f: { slot?: string; name: string }) => `${f.slot ?? ""}/${f.name}`;
+type Held = { state?: StateMap | null; files?: Record<string, string> | null; slots?: SlotFiles | null };
+const named = ({ files, slots }: Held) => [...Object.entries(files ?? {}).map(([name, sha256]): { name: string; slot?: string; sha256: string } => ({ name, sha256 })), ...Object.entries(slots ?? {}).flatMap(([slot, f]) => Object.entries(f).map(([name, sha256]) => ({ name, slot, sha256 })))];
+const keyOf = (h: Held) => `${h.state ? writeState(h.state) : ""}/${JSON.stringify(named(h).map((f) => [placeOf(f), f.sha256]).sort(([a], [b]) => (a < b ? -1 : 1)))}`;
 
 export class Panel {
   readonly entry: CatalogEntry; readonly package: Package;
@@ -70,6 +75,10 @@ export class Panel {
   #same = ""; #params = "";
   /** Files that the instance has: their revision and hash. */
   #known = new Map<string, { revision: number; sha256: string }>();
+  /** The content of each file that the instance was given, by its slot and name. */
+  #given = new Map<string, string>();
+  /** What the instance knows of the places that it writes itself: hashes by path. */
+  #told = new Map<string, string>();
   #open = 0; #pending: { values: Record<string, Value>; song?: boolean; user?: boolean; preset?: string } = { values: {} };
   #events: any[] = []; #sending = false; #canvases = new Map<string, object>(); #timers = new Map<string, ReturnType<typeof setTimeout>>();
   #asked = new Set<string>(); #last: Promise<unknown> = Promise.resolve(); #sounding = false; #closed = false; #unlisten: () => void;
@@ -77,25 +86,74 @@ export class Panel {
   constructor(entry: CatalogEntry, pack: Package, now: Now, port: Port, backing: Backing) {
     [this.entry, this.package, this.#now, this.#port, this.#backing] = [entry, pack, now, port, backing];
     this.#view = { states: Object.fromEntries(Object.entries(pack.screen?.states ?? {}).map(([n, all]) => [n, all[0]])), running: null, failed: {}, choices: {}, drawings: {}, slots: {}, presets: [], broken: null, missing: [] };
-    this.#unlisten = backing.bodies.listen(() => { void this.#shelves(); void this.#arrived(); });
+    this.#unlisten = backing.bodies.listen((what) => { if (what === "resources") void this.#shelves(); else if (what === "bodies") void this.#arrived(); });
     void this.#shelves();
     if (pack.screen && Object.keys(pack.screen.states).length) void backing.user.read().then((u) => { const kept = Object.entries(u?.view ?? {}).filter(([n, v]) => pack.screen!.states[n]?.includes(v as string)); if (kept.length) this.#set({ states: { ...this.#view.states, ...Object.fromEntries(kept) as Record<string, string> } }); }, () => {});
   }
+  /** Its folder with the files of the user. */
+  get home() { return homeOf(this.entry); }
+  /** What the instance has, when it is what the song names. */
+  #list(files: Listed[], now: Now) { const hash = new Map(named(now).map((f) => [placeOf(f), f.sha256])); return files.map((f) => [placeOf(f), { revision: f.revision, sha256: hash.get(placeOf(f))! }] as const); }
   get view(): Readonly<View> { return this.#view; }
   get now() { return this.#now; }
   listen(f: () => void) { this.#listeners.add(f); return () => { this.#listeners.delete(f); }; }
   #set(change: Partial<View>) { if (this.#closed) return; this.#view = { ...this.#view, ...change }; this.#listeners.forEach((f) => f()); }
   async #shelves() {
     const { bodies } = this.#backing, slots: View["slots"] = {};
-    for (const { id } of this.entry.slots ?? []) slots[id] = await bodies.resources(this.entry.id, id);
-    this.#set({ slots, presets: await bodies.resources(this.entry.id, "presets") });
+    for (const { id } of this.entry.slots ?? []) slots[id] = await bodies.resources(this.home, id);
+    this.#set({ slots, presets: await bodies.resources(this.home, PRESETS) });
+    if (this.#alive && this.#writable.size) void this.#queue(async () => { if (this.#alive) await this.#notice(this.#alive); }).catch(() => {});
+  }
+  get #writable() { return new Set((this.entry.slots ?? []).filter((s) => s.writable).map((s) => s.id)); }
+  /** Tells the instance what its own places have, when somebody else changed them. */
+  async #notice(editor: Editor) {
+    const { bodies } = this.#backing, files: FileOf[] = [], blobs: Record<string, Blob> = {}, next = new Map<string, string>();
+    for (const slot of this.#writable) for (const r of await bodies.resources(this.home, slot)) {
+      const body = await bodies.need(r.sha256), uri = `asset://${r.sha256}`;
+      if (!body) continue;
+      next.set(r.path, r.sha256);
+      blobs[uri] = body;
+      files.push({ name: r.path.slice(slot.length + 1), slot, size: r.size, uri });
+    }
+    if (next.size === this.#told.size && [...next].every(([path, sha256]) => this.#told.get(path) === sha256)) return;
+    this.#told = next;
+    // It may draw, but an answer that writes could go back and forth between two screens without end.
+    const { drawings } = await editor.shelf(files, blobs);
+    await this.#take(editor, { actions: [], drawings, next_timer_ms: null });
+  }
+  /** The place that an action of the plugin names, when it may write there. */
+  #placeFor(a: { kind: string; slot?: unknown; name?: unknown }) {
+    const slot = this.entry.slots?.find((s) => s.id === a.slot && s.writable);
+    if (slot && typeof a.name === "string") return slot;
+    this.#port.log("plugin.screen", { plugin: this.entry.id, reason: `${a.kind} is not possible in ${String(a.slot)}` });
+  }
+  async #write(editor: Editor, a: { kind: string; slot?: unknown; name?: unknown; size?: unknown }) {
+    const slot = this.#placeFor(a), { bodies } = this.#backing;
+    if (!slot) return;
+    const name = a.name as string, size = Number(a.size), path = `${slot.id}/${name}`;
+    try {
+      // Before anything of it is read.
+      if (!(size >= 0) || size > slot.max_bytes) throw new Error(`more than ${slot.max_bytes} bytes`);
+      const others = (await bodies.all()).filter((r) => r.home === this.home && r.path !== path && this.#writable.has(r.path.split("/")[0])).reduce((n, r) => n + r.size, 0);
+      if (others + size > MOST_WRITTEN) throw new Error(`its own files would have more than ${MOST_WRITTEN >> 20} MB`);
+      const body = await editor.body({ name, size, slot: slot.id });
+      if (body.size !== size) throw new Error(`${body.size} of ${size} bytes`);
+      const { sha256 } = await addToSlot(bodies, this.home, slot, name, body);
+      this.#told.set(path, sha256);
+      this.#given.set(path, sha256);
+      await editor.placed({ name, size, slot: slot.id, uri: `asset://${sha256}` }, body);
+    } catch (e) { if (editor.over !== null) throw e; this.#port.say(`${this.entry.about?.name ?? this.entry.id}: ${name}: ${message(e)}`); }
+  }
+  async #delete(a: { kind: string; slot?: unknown; name?: unknown }) {
+    const slot = this.#placeFor(a), { bodies } = this.#backing, row = slot && (await bodies.resources(this.home, slot.id)).find((r) => r.path === `${slot.id}/${a.name}`);
+    if (row) { this.#told.delete(row.path); await bodies.drop(row); }
   }
 
   /** Begins again when the files that were missing are here. */
   async #arrived() {
-    const { missing } = this.#view, files = this.#now.files ?? {};
+    const { missing } = this.#view;
     if (!missing.length || !this.#alive) return;
-    if ((await Promise.all(missing.map((n) => (files[n] ? this.#backing.bodies.get(files[n]) : undefined)))).every(Boolean) && this.#view.missing === missing) this.#restart();
+    if ((await Promise.all(missing.map((m) => this.#backing.bodies.get(m.sha256)))).every(Boolean) && this.#view.missing === missing) this.#restart();
   }
 
   // The instance
@@ -105,20 +163,23 @@ export class Panel {
   #start(): Promise<Editor> {
     return (this.#editor ??= (async () => {
       const { bodies } = this.#backing, now = this.#now, [module, user] = await Promise.all([this.#backing.module(), this.#backing.user.read().catch(() => undefined)]), descriptor = descriptorOf(module);
-      const blobs: Record<string, Blob> = {}, files: FileOf[] = [], missing: string[] = [];
-      for (const [name, sha256] of Object.entries(now.files ?? {})) { const body = await bodies.get(sha256); if (!body) { missing.push(name); continue; } const uri = `asset://${sha256}`; blobs[uri] = body; files.push({ name, size: body.size, uri }); }
+      const blobs: Record<string, Blob> = {}, files: FileOf[] = [], missing = await bodies.missing(this.home, now.files, now.slots);
+      if (!missing.length) for (const { sha256, ...f } of named(now)) { const body = (await bodies.get(sha256))!, uri = `asset://${sha256}`; blobs[uri] = body; files.push({ ...f, size: body.size, uri }); }
       this.#set({ missing });
       const targets = descriptor.state_targets ?? [], whole = !missing.length && targets.includes("song");
       const state = { ...(whole && now.state && { song: stateBytes(now.state) }), ...(targets.includes("user") && user?.state && { user: stateBytes(user.state) }) };
-      const resources = new Map([...resourcesOf(this.package.files)].map(([path, bytes]) => [`plugin://${this.entry.id}/${path}`, bytes]));
+      const resources = new Map([...this.package.resources].map(([path, body]) => [`plugin://${this.entry.id}/${path}`, body]));
       const editor = new Editor(descriptor, { module, given: { sampleRate: 48000, params: now.params, state, files: whole ? files : [] }, blobs, resources }, this.#backing.thread());
       if (this.#closed) { editor.close(); throw new Error("closed"); }
       this.#alive = editor;
-      this.#same = keyOf(now.state, now.files);
+      this.#same = keyOf(now);
+      this.#given = new Map(named(now).map((f) => [placeOf(f), f.sha256]));
       this.#params = JSON.stringify(now.params);
       editor.progress = (share, title) => { if (this.#view.running) this.#set({ running: { ...this.#view.running, share, title } }); };
       editor.ended = (reason) => { this.#port.log("plugin.screen", { plugin: this.entry.id, reason }); this.#drop(); this.#set({ broken: reason, running: null, drawings: {} }); };
-      this.#known = new Map(whole && files.length ? (await editor.files()).map((f) => [f.name, { revision: f.revision, sha256: now.files![f.name] }]) : []);
+      this.#known = new Map(whole && files.length ? this.#list(await editor.files(), now) : []);
+      this.#told = new Map();
+      if (this.#writable.size) await this.#notice(editor);
       return editor;
     })().catch((e) => { this.#editor = null; if (!this.#closed && !this.#view.broken) this.#set({ broken: message(e) }); throw e; }));
   }
@@ -153,20 +214,22 @@ export class Panel {
   async #follow() {
     const editor = this.#alive, now = this.#now;
     if (!editor || this.#open) return;
-    const same = keyOf(now.state, now.files), params = JSON.stringify(now.params);
+    const same = keyOf(now), params = JSON.stringify(now.params);
     if (same !== this.#same) {
-      const { bodies } = this.#backing, missing: string[] = [];
+      const { bodies } = this.#backing;
       // Without a state the plugin has its own. Only a new instance knows that.
       if (!now.state) { this.#restart(); return; }
-      for (const [name, sha256] of Object.entries(now.files ?? {})) {
-        if (this.#known.get(name)?.sha256 === sha256) continue;
-        const body = await bodies.get(sha256);
-        if (body) await editor.setFile({ name, size: body.size, uri: `asset://${sha256}` }, body); else missing.push(name);
-      }
+      const missing = await bodies.missing(this.home, now.files, now.slots);
       this.#set({ missing });
       if (missing.length) { this.#restart(); return; }
+      for (const { sha256, ...f } of named(now)) {
+        this.#given.set(placeOf(f), sha256);
+        if (this.#known.get(placeOf(f))?.sha256 === sha256) continue;
+        const body = (await bodies.get(sha256))!;
+        await editor.setFile({ ...f, size: body.size, uri: `asset://${sha256}` }, body);
+      }
       await editor.setState("song", stateBytes(now.state));
-      this.#known = new Map((await editor.files()).map((f) => [f.name, { revision: f.revision, sha256: now.files![f.name] }]));
+      this.#known = new Map(this.#list(await editor.files(), now));
       this.#same = same;
     }
     if (params !== this.#params) { await editor.parameters(now.params); this.#params = params; this.#parameters(editor.descriptor, now.params); }
@@ -196,6 +259,8 @@ export class Panel {
         if (this.#open) this.#port.preview({ ...this.#pending.values });
         break;
       }
+      case "write_file": await this.#write(editor, a); break;
+      case "delete_file": await this.#delete(a); break;
       case "state_changed": this.#pending[a.target as Target] = true; break;
       case "note_on": this.#sounding = true; this.#port.note(a.pitch as number, a.velocity as number); break;
       case "note_off": this.#sounding = false; this.#port.hush(); break;
@@ -222,16 +287,24 @@ export class Panel {
     if (user && editor) { const state = stateOf(await editor.state("user")); await this.#backing.user.write({ state }).catch((e) => this.#port.say(message(e))); }
     let kept: Kept | undefined;
     if (song && editor) {
-      const files: Record<string, string> = {}, known = new Map<string, { revision: number; sha256: string }>();
+      const files: Record<string, string> = {}, slots: SlotFiles = {}, known = new Map<string, { revision: number; sha256: string }>();
       for (const f of await editor.files()) {
-        const was = this.#known.get(f.name), sha256 = was?.revision === f.revision ? was.sha256 : (await this.#backing.bodies.put(await editor.body(f))).sha256;
+        if (f.slot) {
+          // The user gave it, so its content is known already.
+          const sha256 = this.#given.get(placeOf(f));
+          if (!sha256) { this.#port.log("plugin.screen", { plugin: this.entry.id, reason: `it never got ${f.slot}/${f.name}` }); continue; }
+          (slots[f.slot] ??= {})[f.name] = sha256;
+          known.set(placeOf(f), { revision: f.revision, sha256 });
+          continue;
+        }
+        const was = this.#known.get(placeOf(f)), sha256 = was?.revision === f.revision ? was.sha256 : (await this.#backing.bodies.put(await editor.body(f))).sha256;
         files[f.name] = sha256;
-        known.set(f.name, { revision: f.revision, sha256 });
+        known.set(placeOf(f), { revision: f.revision, sha256 });
       }
-      kept = { state: stateOf(await editor.state("song")), files: Object.keys(files).length ? files : null };
+      kept = { state: stateOf(await editor.state("song")), files: Object.keys(files).length ? files : null, slots: Object.keys(slots).length ? slots : null };
       this.#known = known;
       // The song will come back with exactly this.
-      this.#same = keyOf(kept.state, kept.files);
+      this.#same = keyOf(kept);
     }
     if (!kept && preset === undefined && !Object.keys(values).length) return;
     if (!await this.#port.edit({ values, ...(kept && { kept }), ...(preset !== undefined && { preset }) }) && kept) { this.#same = "refused"; void this.#queue(() => this.#follow()).catch(() => {}); }
@@ -269,13 +342,13 @@ export class Panel {
   }
   #arguments(args: Argument[], blobs: Record<string, Blob>, bodies: Map<string, Blob>) {
     return args.map((a) => {
-      if (a.kind === "slot") return (this.#view.slots[a.name] ?? []).map((r) => { const uri = `asset://${r.sha256}`; blobs[uri] = bodies.get(r.sha256)!; return { name: r.path.slice(a.name.length + 1), size: r.size, uri }; });
+      if (a.kind === "slot") return (this.#view.slots[a.name] ?? []).map((r) => { const uri = `asset://${r.sha256}`; const f = { name: r.path.slice(a.name.length + 1), slot: a.name }; blobs[uri] = bodies.get(r.sha256)!; this.#given.set(placeOf(f), r.sha256); return { ...f, size: r.size, uri }; });
       return "value" in a ? a.value : this.#now.params[a.name];
     });
   }
   async #call(id: string, args: Argument[]) {
     const editor = await this.#start(), blobs: Record<string, Blob> = {}, bodies = new Map<string, Blob>(), types = this.entry.commands!.find((c) => c.id === id)!.parameters;
-    for (const a of args) if (a.kind === "slot") for (const r of this.#view.slots[a.name] ?? []) { const body = await this.#backing.bodies.get(r.sha256); if (!body) throw new Error(`${r.path}: the file is missing`); bodies.set(r.sha256, body); }
+    for (const a of args) if (a.kind === "slot") for (const r of this.#view.slots[a.name] ?? []) { const body = await this.#backing.bodies.need(r.sha256); if (!body) throw new Error(`${r.path}: the file is still on another device`); bodies.set(r.sha256, body); }
     const list = this.#arguments(args, blobs, bodies).map((v, i) => (types[i].type === "float" ? new Float(Number(v)) : v));
     return { editor, out: await editor.run(id, list, blobs) };
   }
@@ -351,11 +424,7 @@ export class Panel {
   // Files of the user and presets
 
   async #keep(slot: string, name: string, body: Blob) {
-    const s = this.entry.slots!.find((x) => x.id === slot)!, have = this.#view.slots[slot] ?? [];
-    if (!s.extensions.includes(name.split(".").at(-1)!.toLowerCase())) throw new Error(`${name}: only ${s.extensions.map((e) => `.${e}`).join(", ")}`);
-    if (body.size > s.max_bytes) throw new Error(`${name}: more than ${s.max_bytes} bytes`);
-    if (!have.some((r) => r.path === `${slot}/${name}`) && have.length >= s.max_count) throw new Error(`${s.name}: at most ${s.max_count}`);
-    await this.#backing.bodies.keep(this.entry.id, `${slot}/${name}`, body);
+    await addToSlot(this.#backing.bodies, this.home, this.entry.slots!.find((x) => x.id === slot)!, name, body);
     await this.#shelves();
   }
   async import(slot: string, files?: File[]): Promise<boolean> {
@@ -369,33 +438,32 @@ export class Panel {
     const chosen = name ?? await this.#port.name(this.#now.preset ?? "");
     if (!chosen) return;
     try {
-      const { bodies } = this.#backing, { params, state, files } = this.#now, path = `presets/${chosen.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_")}.soraotopreset`;
+      const { bodies } = this.#backing, { params, state, files, slots } = this.#now;
       const used: Used[] = Object.entries(this.#view.slots).flatMap(([slot, list]) => list.map((r) => ({ slot, name: r.path.slice(slot.length + 1), sha256: r.sha256 })));
-      await bodies.keep(this.entry.id, path, new Blob([writePreset(this.entry, chosen, params, { state, files }, used)]));
+      await bodies.keep(this.home, presetPath(chosen), new Blob([writePreset(this.entry, chosen, params, { state, files, slots }, used)]));
     } catch (e) { this.#port.say(message(e)); }
   }
   async #read(row: Resource): Promise<PresetFile> { return readPreset(this.entry, await this.#backing.bodies.bytes(row.sha256)); }
   async usePreset(row: Resource) {
     try {
-      const { preset, values, state, files, used } = await this.#read(row) as PresetFile & Settled, gone: string[] = [];
-      for (const [name, sha256] of Object.entries(files ?? {})) if (!await this.#backing.bodies.get(sha256)) gone.push(name);
-      for (const u of used) if (!this.#view.slots[u.slot]?.some((r) => r.sha256 === u.sha256)) gone.push(u.name);
-      await this.#port.edit({ whole: true, preset: preset ?? null, values, kept: { state: state ?? null, files: files ?? null } });
+      const { preset, values, state, files, slots, used } = await this.#read(row), gone = (await this.#backing.bodies.missing(this.home, files, slots)).map((m) => m.name);
+      for (const u of used) if (!gone.includes(u.name) && !this.#view.slots[u.slot]?.some((r) => r.sha256 === u.sha256)) gone.push(u.name);
+      await this.#port.edit({ whole: true, preset: preset ?? null, values, kept: { state: state ?? null, files: files ?? null, slots: slots ?? null } });
       if (gone.length) this.#port.say(`${row.path.slice(8)}: ${gone.join(", ")}`);
     } catch (e) { this.#port.say(message(e)); }
   }
   async renamePreset(row: Resource, name: string) {
     try {
       const { bodies } = this.#backing, p = await this.#read(row), base = p.preset === undefined ? {} : this.entry.presets[p.preset];
-      const all = Object.fromEntries(this.entry.parameters.map((q) => [q.path, p.values[q.path] ?? base[q.path] ?? q.default])), path = `presets/${name.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_")}.soraotopreset`;
-      await bodies.keep(this.entry.id, path, new Blob([writePreset(this.entry, name, all, p, p.used)]));
+      const all = Object.fromEntries(this.entry.parameters.map((q) => [q.path, p.values[q.path] ?? base[q.path] ?? q.default])), path = presetPath(name);
+      await bodies.keep(this.home, path, new Blob([writePreset(this.entry, name, all, p, p.used)]));
       if (path !== row.path) await bodies.drop(row);
     } catch (e) { this.#port.say(message(e)); }
   }
   /** A preset from a file. One for another plugin is refused. */
   async importPresets() {
     try {
-      for (const f of await this.#port.pick(["soraotopreset"], true)) { const { name } = readPreset(this.entry, new Uint8Array(await f.arrayBuffer())); await this.#backing.bodies.keep(this.entry.id, `presets/${name.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_")}.soraotopreset`, f); }
+      for (const f of await this.#port.pick(["soraotopreset"], true)) { const { name } = readPreset(this.entry, new Uint8Array(await f.arrayBuffer())); await this.#backing.bodies.keep(this.home, presetPath(name), f); }
     } catch (e) { this.#port.say(message(e)); }
   }
   presetFile(row: Resource) { return this.#backing.bodies.get(row.sha256); }

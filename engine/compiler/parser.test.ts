@@ -15,6 +15,7 @@ check("tokens are those of the specification", TERMINALS === terminals);
 
 /** The rule inside a whole song. */
 const WRAP: Record<string, (s: string) => string> = {
+  kept: (s) => `track Lead { sound: Synth {\n${s}\n} }`,
   file: (s) => s, section: (s) => s, let: (s) => s, track: (s) => s, macro: (s) => s, group: (s) => s, arrangement: (s) => s, pattern: (s) => `let x = ${s}`, chords: (s) => `let x = chords ${s}`,
   curve: (s) => `let x = curve ${s}`, lyrics: (s) => `let x = lyrics ${s}`, expr: (s) => `let x = (${s}\n)`, block: (s) => `let x = $a |> f |$b| ${s}`,
 };

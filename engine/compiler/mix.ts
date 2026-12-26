@@ -7,7 +7,7 @@ import type { Source } from "./events.ts";
 import { family } from "./performance.ts";
 import type { Channel, Device, Family, Level, Song, Target } from "./song.ts";
 import { attempt, type Context, describe, evaluate, fail, plain, reference, type Scope, type Value, valued } from "./values.ts";
-import { readFiles, readRecord } from "./state.ts";
+import { readFiles, readRecord, readSlots } from "./state.ts";
 import type { Stages } from "./notes.ts";
 
 export interface MixTrack {
@@ -185,7 +185,7 @@ export class Mixer {
           if (prefix) return fail(scope, word, "place", `${i.kind} is not inside another setting`);
           if (!entry.state) return fail(scope, word, "unknown", `${name} keeps no ${i.kind} in the song`);
           if (device[i.kind]) return fail(scope, word, "twice", `There is another ${i.kind}`);
-          if (i.kind === "state") device.state = readRecord(i.record, scope.module.report); else device.files = readFiles(i, scope.module.report);
+          if (i.kind === "state") device.state = readRecord(i.record, scope.module.report); else if (i.kind === "files") device.files = readFiles(i, scope.module.report); else device.slots = readSlots(i, (entry.slots ?? []).map((s) => s.id), scope.module.report);
           return;
         }
         const path = prefix + i.name.text;

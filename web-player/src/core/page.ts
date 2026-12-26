@@ -1,15 +1,16 @@
 // The files and the session with the real browser and engine.
 import type { Catalog } from "../../../engine/compiler/index.ts";
-import { descriptorOf } from "../../../engine/host/engine.ts";
+import { checkedDescriptor } from "../../../engine/host/engine.ts";
 import { agentTools, offer } from "./agent.ts";
 import { memoryDatabase, openDatabase } from "./database.ts";
 import { type Channel, Library } from "./library.ts";
 import { MidiKeys } from "./midi.ts";
-import { fetchModule, urlOf } from "./modules.ts";
+import { fetchFile, fetchModule, urlOf } from "./modules.ts";
 import { encodeOpus } from "./opus.ts";
 import * as player from "./player.ts";
 import { Bodies } from "./plugin/bodies.ts";
 import type { Thread } from "./plugin/editor.ts";
+import { type Opened, Plugins, installedId } from "./plugin/plugins.ts";
 import { Users } from "./plugin/users.ts";
 import { Session } from "./session.ts";
 import { type Compiler, songCompiler } from "./song.ts";
@@ -30,7 +31,7 @@ export const catalog = () => {
 };
 export function prepare() {
   compiler ??= catalog().then((catalog) => {
-    return songCompiler({ catalog, describe: async (uri) => descriptorOf(await fetchModule(uri)) });
+    return songCompiler({ catalog, describe: async (uri) => checkedDescriptor((await openPlugin(uri)).module) });
   });
   // A failed download may succeed the next time.
   compiler.catch(() => { compiler = undefined; });
@@ -44,12 +45,26 @@ export const library = await (async () => {
 })();
 
 /** The bodies of files, and what the screens of the plugins keep. */
-export const bodies = new Bodies(library.database), users = new Users(library.database);
+export const users = new Users(library.database), bodies = new Bodies(library.database, {
+  room: async () => { const e = await navigator.storage?.estimate?.().catch(() => undefined); return e?.quota === undefined ? Infinity : e.quota - (e.usage ?? 0); },
+  channel: new BroadcastChannel("soraoto-files") as unknown as Channel,
+});
+/** The folder `Plugins`. */
+export const plugins = new Plugins(library.database, bodies, { catalog, download: (module) => fetchFile(`wasm/plugins/dsp/${module}/plugin.wasm`) });
+/** A plugin by what the catalog or an import of a song names. */
+export async function openPlugin(module: string): Promise<Opened> {
+  const id = installedId(module);
+  if (id !== undefined) return plugins.installed(id);
+  return module.endsWith(".wasm") ? { module: await fetchModule(module), resources: new Map(), shared: false } : plugins.standard(module);
+}
+player.files.open = openPlugin;
 player.files.body = (sha256) => bodies.get(sha256);
-player.files.missing = (plugin, names) => session.say("error", "status.filesMissing", { plugin, names: names.join(", ") });
+player.files.absent = (home, { files, slots }) => bodies.missing(home, files, slots);
+player.files.missing = (plugin, list) => session.say("error", list.some((m) => m.other) ? "status.filesOther" : "status.filesMissing", { plugin, names: list.map((m) => (m.slot ? `${m.slot}/${m.name}` : m.name)).join(", ") });
+// Songs may use what was installed, switched off or removed, and a file that came makes a song sound as it says.
+bodies.listen((what) => { if (what === "plugins" || what === "bodies") { compiler = undefined; session.moduleChanged(); } });
 /** A thread for the instance behind a screen. */
 export const editorThread = () => new Worker(new URL("./plugin/editor.worker.ts", import.meta.url), { type: "module" }) as unknown as Thread;
-export const moduleAt = (module: string) => fetchModule(player.pathOf(module));
 /** Lets go of files and screens that nothing names any more. */
 export const tidy = async () => { await bodies.clean(); await users.clean(new Set(library.shelf.songs.map((s) => s.id))); };
 
@@ -105,7 +120,7 @@ export function offerTools(shown: () => void) {
 export const midi = new MidiKeys();
 
 const key = new Key(new BroadcastChannel(KEYS) as unknown as Channel);
-export const sync = new Sync(library, bodies, new Drive(() => key.token), {
+export const sync = new Sync(library, bodies, plugins, new Drive(() => key.token), {
   flush: () => studio.flush(),
   renamed: (from, to) => studio.moduleRenamed(from, to),
   both: (title) => session.say("error", "status.bothKept", { title }),

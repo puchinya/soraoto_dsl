@@ -5,14 +5,13 @@ import type { CatalogEntry, CatalogParameter } from "../../../../engine/compiler
 import type { Device, Level } from "../../../../engine/compiler/song.ts";
 import type { Value } from "../../../../engine/host/types.ts";
 import type { Said } from "../../../../engine/ui/screen.ts";
-import { writeFiles, writeState } from "../../../../engine/compiler/state.ts";
-import { bodies, editorThread, moduleAt, session, studio, users } from "../../core/page.ts";
+import { bodies, editorThread, openPlugin, session, studio, users } from "../../core/page.ts";
 import { packageOf } from "../../core/plugin/packages.ts";
 import { type Edit, type Now, Panel, type View } from "../../core/plugin/panel.ts";
 import type { Operation } from "../../core/session.ts";
 import { inTurn } from "../../edit/check.ts";
 import { exactText, numberText, parameterOf, putParameter } from "../../edit/settings.ts";
-import { putKept } from "../../edit/state.ts";
+import { deviceText, putKept } from "../../edit/state.ts";
 import { type Change, indent, replace, textOf } from "../../edit/text.ts";
 import type { Song } from "../../edit/tree.ts";
 import { textIn } from "../../edit/tree.ts";
@@ -33,7 +32,7 @@ export function usePanel(where: ComputedRef<Where>) {
   const written = (path: string) => { const { node } = where.value; return node && node.kind !== "ref" ? parameterOf(node, path).setting : undefined; };
   const plain = (v: Level | undefined): Value | undefined => (typeof v === "object" ? (v.beats.value * 60) / Number(desk.song?.tempo[0]?.a ?? 120) : v);
   const params = computed(() => Object.fromEntries((where.value.entry?.parameters ?? []).map((p) => [p.path, plain(where.value.device.values[p.path]) ?? p.default])));
-  const now = computed<Now>(() => { const { device } = where.value; return { params: params.value, preset: device.preset, state: device.state, files: device.files }; });
+  const now = computed<Now>(() => { const { device } = where.value; return { params: params.value, preset: device.preset, state: device.state, files: device.files, slots: device.slots }; });
 
   const setting = (source: string, node: DeviceNode, path: string, v: string | number | null) => { const q = parameter(path), was = node.kind === "ref" ? undefined : parameterOf(node, path).setting; return putParameter(source, node, path, v === null || typeof v === "string" ? v : q.type === "int" ? String(Math.round(v)) : numberText(v, q.unit, was && textOf(source, was.value))); };
   const each = (values: Record<string, string | number | null>) => Object.entries(values).map(([path, v]) => (s: string, f: Song): readonly Change[] => setting(s, where.value.find(f)!, path, v));
@@ -41,10 +40,8 @@ export function usePanel(where: ComputedRef<Where>) {
   const name = (preset: string | null | undefined) => `${where.value.device.name}${preset ? `.${preset}` : ""}`;
   /** Everything of a preset in place of what the song has. */
   const wholly = ({ values, preset, kept }: Edit) => (s: string, f: Song) => {
-    const node = where.value.find(f)!, pad = `${indent(s, node.from)}  `, lines = Object.entries(values).map(([path, v]) => `${path}: ${exactText(v!, parameter(path).unit, parameter(path).type)}`);
-    if (kept?.state) lines.push(`state ${writeState(kept.state, pad)}`);
-    if (kept?.files) lines.push(`files ${writeFiles(kept.files, pad)}`);
-    return replace(node, `${name(preset)}${lines.length ? ` {\n${lines.map((l) => `${pad}${l}\n`).join("")}${pad.slice(2)}}` : ""}`);
+    const node = where.value.find(f)!;
+    return replace(node, deviceText(name(preset), where.value.entry!, values as Record<string, Value>, kept, indent(s, node.from)));
   };
   const operation = (e: Edit): Operation => (source) => inTurn(source, e.whole ? [wholly(e)] : [
     ...(e.preset === undefined ? [] : [(_: string, f: Song) => { const n = where.value.find(f)!; return replace(n.kind === "component" ? n.path : n, name(e.preset)); }]),
@@ -63,7 +60,7 @@ export function usePanel(where: ComputedRef<Where>) {
     const mine = ++turn;
     end();
     if (!entry) return;
-    const song = studio.desk.song?.id ?? "", at = place(), plugin = where.value.device.name, made = await packageOf(entry, () => moduleAt(entry.module));
+    const song = studio.desk.song?.id ?? "", at = place(), plugin = where.value.device.name, made = await packageOf(entry, () => openPlugin(entry.module));
     if (mine !== turn) return;
     const next = new Panel(entry, made, now.value, {
       edit: (e) => desk.edit(operation(e)), preview: (values) => session.preview((source) => inTurn(source, each(texts(values)))), calm: () => session.calm(),
@@ -71,7 +68,7 @@ export function usePanel(where: ComputedRef<Where>) {
       menu(items, chosen) { const box = document.activeElement instanceof HTMLElement ? document.activeElement : document.body; desk.openMenu(box, items.map((i) => ({ label: `${i.checked ? "✓ " : ""}${i.label}`, off: i.enabled === false, run: () => chosen(i.id) }))); },
       pick, name: async (was) => (await actions.askName(i18n.global.t("screen.savePreset"), was)) ?? null, say: (detail) => session.say("error", "status.plugin", { plugin, detail }), log: (what, values) => session.log.add(what, values),
     }, {
-      bodies, module: () => moduleAt(entry.module), thread: editorThread,
+      bodies, module: async () => (await openPlugin(entry.module)).module, thread: editorThread,
       user: { read: async () => (at ? users.at(song, at, plugin) : undefined), write: async (change) => { if (at) await users.put(song, { place: at, plugin, ...change }); } },
     });
     next.listen(() => { view.value = next.view; });

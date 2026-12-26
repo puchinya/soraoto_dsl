@@ -1,16 +1,19 @@
-// Keeps the songs, modules, sounds and settings of several devices the same. Nothing that a person wrote is lost.
+// Keeps the songs, modules and settings of several devices the same, and what the user added to `Plugins`. Nothing that a person wrote is lost.
 import { parse } from "../../../../engine/compiler/parser.ts";
 import { renameImport } from "../../edit/definitions.ts";
+import { SLOTS } from "../../edit/state.ts";
 import { patch } from "../../edit/text.ts";
 import type { Row } from "../database.ts";
-import type { Bodies } from "../plugin/bodies.ts";
-import { FIRST, type Kept, type Library, type ModuleRow, type Settings, type SoundRow, retitled, titleOf } from "../library.ts";
-import { type Far, type Item, type Kind, type Remote, RemoteError, type Trouble } from "./remote.ts";
+import { type Bodies, PRESETS, type Resource } from "../plugin/bodies.ts";
+import { type PluginRow, type Plugins, goodId } from "../plugin/plugins.ts";
+import { filesOfPreset } from "../plugin/presets.ts";
+import { FIRST, type Kept, type Library, type ModuleRow, type Settings, retitled, titleOf } from "../library.ts";
+import { type Far, type FarBody, type Item, type Kind, type Remote, RemoteError, type Trouble } from "./remote.ts";
 
 /** What was the same on both sides the last time. */
 interface Base extends Row { mark: string; file: string; version: string; /** The name that this app gave the file there, or empty after the user gave another. */ shown: string; /** Contents between these two may be from another device. */ check?: { known: string; ours: string } }
 export type Mode = "off" | "again" | "syncing" | "offline" | "failed" | "waiting" | "synced";
-export interface SyncState { mode: Mode; /** Keys like `song:id` that this device has to send. */ pending: ReadonlySet<string>; failed: ReadonlySet<string>; trouble: Trouble | null; at: number }
+export interface SyncState { mode: Mode; /** Keys like `song:id` that this device has to send. */ pending: ReadonlySet<string>; failed: ReadonlySet<string>; trouble: Trouble | null; at: number; /** Contents that come from another device now, by their SHA-256. */ coming: ReadonlySet<string> }
 export interface Hooks {
   /** Writes what the editor has. */
   flush(): Promise<unknown>;
@@ -28,10 +31,14 @@ const REST = 30 * 86_400_000;
 /** Somebody changed the item while it was looked at. */
 class Moved extends Error {}
 
-const keyOf = (i: { kind: Kind; id: string }) => `${i.kind}:${i.id}`, ORDER: Kind[] = ["module", "song", "sound", "settings"];
+const keyOf = (i: { kind: Kind; id: string }) => `${i.kind}:${i.id}`, ORDER: Kind[] = ["module", "song", "plugin", "resource", "settings"];
+const text = (i: { kind: Kind }) => i.kind === "song" || i.kind === "module";
 const hash = async (text: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const markOf = (i: Item) => hash(JSON.stringify([i.text, i.name, i.gone]));
 const shownOf = (i: Item) => (i.kind === "song" ? `${titleOf(i as unknown as Kept) || "Untitled"}.soraoto` : i.kind === "module" ? i.name : `${keyOf(i)}.json`);
+/** A path can be longer than what Google Drive takes for an ID. */
+const idOf = async (path: string) => (await hash(path)).slice(0, 32);
+const hashesIn = (t: string) => [...t.matchAll(/sha256:([0-9a-f]{64})/g)].map((m) => m[1]);
 /** The known settings with values of the right type, in one order. */
 const clean = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(FIRST).map(([k, v]) => [k, typeof values?.[k] === typeof v ? values[k] : v])) as unknown as Settings;
 
@@ -39,8 +46,13 @@ export class Sync {
   #library: Library;
   #remote: Remote;
   #bodies: Bodies;
+  #plugins: Plugins;
+  /** Contents that somebody asked for here. The others wait on the other side. */
+  #wanted = new Set<string>();
+  /** The files that each preset names, by the hash of the preset. */
+  #presets = new Map<string, string[]>();
   #hooks: Hooks;
-  #state: SyncState = { mode: "off", pending: new Set(), failed: new Set(), trouble: null, at: 0 };
+  #state: SyncState = { mode: "off", pending: new Set(), failed: new Set(), trouble: null, at: 0, coming: this.#wanted };
   #listeners = new Set<(state: SyncState) => void>();
   #key = false;
   #running: Promise<void> | null = null;
@@ -53,29 +65,35 @@ export class Sync {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #looking: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(library: Library, bodies: Bodies, remote: Remote, hooks: Hooks) {
+  constructor(library: Library, bodies: Bodies, plugins: Plugins, remote: Remote, hooks: Hooks) {
     this.#library = library;
     this.#remote = remote;
     this.#bodies = bodies;
+    this.#plugins = plugins;
     this.#hooks = hooks;
-    library.listen((_, what) => {
-      if (!what || !this.on) return;
+    const changed = () => {
+      if (!this.on) return;
       clearTimeout(this.#looking);
       this.#looking = setTimeout(() => void this.look(), 200);
       if (!this.#running) this.#plan(2000);
-    });
+    };
+    library.listen((_, what) => { if (what) changed(); });
+    bodies.listen((what) => { if (what === "plugins" || what === "resources") changed(); });
+    bodies.far = (sha256) => { if (!this.on || !this.#kinds.has("resource") || this.#wanted.has(sha256)) return; this.#wanted = new Set([...this.#wanted, sha256]); this.#show(); this.#soon(); };
   }
+  /** Goes on at once, or right after the round that runs. */
+  #soon() { if (this.#running) void this.#running.then(() => this.#plan(0)); else this.#plan(0); }
   get state() { return this.#state; }
   listen(f: (state: SyncState) => void) { this.#listeners.add(f); return () => { this.#listeners.delete(f); }; }
   get on() { return this.#library.shelf.device.sync; }
   /** Whether there is a key now. */
   set key(has: boolean) { if (has && !this.#key) { this.#trouble = null; this.#waits = 0; this.#account = false; } this.#key = has; if (!has) clearTimeout(this.#timer); void this.look(); if (has && this.on) void this.run(); }
-  get #kinds() { const d = this.#library.shelf.device, out = new Set<Kind>(); if (d.syncSongs) { out.add("song"); out.add("module"); } if (d.syncSounds) out.add("sound"); if (d.syncSettings) out.add("settings"); return out; }
+  get #kinds() { const d = this.#library.shelf.device, out = new Set<Kind>(); if (d.syncSongs) { out.add("song"); out.add("module"); } if (d.syncPlugins) { out.add("plugin"); out.add("resource"); } if (d.syncSettings) out.add("settings"); return out; }
   #plan(ms: number) { clearTimeout(this.#timer); if (this.on && this.#key) { this.#timer = setTimeout(() => void this.run(), ms); (this.#timer as { unref?(): void }).unref?.(); } }
 
   #show(pending: ReadonlySet<string> = this.#state.pending) {
     const mode: Mode = !this.on ? "off" : !this.#hooks.online() ? "offline" : !this.#key ? "again" : this.#running ? "syncing" : this.#trouble === "offline" ? "offline" : this.#trouble || this.#failed.size ? "failed" : pending.size ? "waiting" : "synced";
-    this.#state = { mode, pending, failed: new Set(this.#failed), trouble: this.#trouble, at: this.#library.shelf.device.synced };
+    this.#state = { mode, pending, failed: new Set(this.#failed), trouble: this.#trouble, at: this.#library.shelf.device.synced, coming: this.#wanted };
     this.#listeners.forEach((f) => f(this.#state));
   }
   /** Finds out what is not sent yet. */
@@ -92,10 +110,12 @@ export class Sync {
 
   async #bases() { return new Map((await this.#library.database.all<Base>("synced")).filter((b) => b.file).map((b) => [b.id, b])); }
   async #items(): Promise<Item[]> {
-    const kinds = this.#kinds, { songs, modules, sounds } = this.#library.shelf, out: Item[] = [];
+    const kinds = this.#kinds, { songs, modules } = this.#library.shelf, out: Item[] = [];
     if (kinds.has("module")) for (const m of modules) out.push({ kind: "module", id: m.id, name: m.name, text: m.text, made: m.made, changed: m.changed, gone: !!m.gone });
     if (kinds.has("song")) for (const s of songs) out.push({ kind: "song", id: s.id, name: "", text: s.text, made: s.made, changed: s.changed, gone: !!s.gone });
-    if (kinds.has("sound")) for (const s of sounds) out.push({ kind: "sound", id: s.id, name: "", text: JSON.stringify([s.name, s.plugin, s.text]), made: s.changed, changed: s.changed, gone: false });
+    // The plugins of the player come from its site, so they stay out of this.
+    if (kinds.has("plugin")) for (const p of await this.#plugins.all()) if (p.origin === "user") out.push({ kind: "plugin", id: await idOf(p.plugin), name: "", text: JSON.stringify([p.plugin, p.name, p.vendor, p.version, p.kind, p.form, p.size, `sha256:${p.sha256}`, !!p.off, !!p.gone]), made: p.changed, changed: p.changed, gone: false });
+    if (kinds.has("resource")) for (const r of await this.#bodies.all()) out.push({ kind: "resource", id: await idOf(r.id), name: "", text: JSON.stringify([r.home, r.path, r.size, `sha256:${r.sha256}`]), made: r.changed, changed: r.changed, gone: false });
     if (kinds.has("settings")) { const row = await this.#library.settingsRow(); if (row) out.push({ kind: "settings", id: "shared", name: "", text: JSON.stringify(clean(row.values as never)), made: row.changed, changed: row.changed, gone: false }); }
     return out;
   }
@@ -106,10 +126,16 @@ export class Sync {
   async #take(f: Item, here?: Item) {
     const library = this.#library;
     if (f.kind === "settings") { await library.takeSettings({ values: clean(JSON.parse(f.text)), changed: f.changed }); return; }
-    if (f.kind === "sound") {
-      const [name, plugin, text] = JSON.parse(f.text) as string[];
-      if (![name, plugin, text].every((v) => typeof v === "string")) throw new Error("not a sound");
-      await library.take("sounds", { id: f.id, name, plugin, text, changed: f.changed } as SoundRow);
+    if (f.kind === "plugin") {
+      const [plugin, name, vendor, version, kind, form, size, sum, off, gone] = JSON.parse(f.text) as unknown[], sha256 = hashesIn(String(sum))[0];
+      if (!goodId(plugin) || ![name, vendor, version].every((v) => typeof v === "string") || !["instrument", "effect"].includes(kind as string) || !["wasm", "soraotoplug"].includes(form as string) || typeof size !== "number" || !sha256) throw new Error("not a plugin");
+      await this.#plugins.take({ id: `user/${plugin}`, plugin, origin: "user", name, vendor, version, kind, form, size, sha256, ...(off === true && { off }), ...(gone === true && { gone }), changed: f.changed } as PluginRow);
+      return;
+    }
+    if (f.kind === "resource") {
+      const [home, path, size, sum] = JSON.parse(f.text) as unknown[], sha256 = hashesIn(String(sum))[0];
+      if (typeof home !== "string" || !/^(?:standard|user|url|former):[\w.:-]{1,200}$/.test(home) || typeof path !== "string" || !/^[\w-]+\/[^\\/:\p{Cc}]+$/u.test(path) || typeof size !== "number" || !sha256) throw new Error("not a file of a plugin");
+      await this.#bodies.take({ home, path, size, sha256, changed: f.changed });
       return;
     }
     const old = here && this.#row(here), row: Kept = { id: f.id, text: f.text, made: f.made, changed: f.changed, rev: (old?.rev ?? 0) + 1, ...(f.gone && { gone: old?.gone ?? f.changed }) };
@@ -179,7 +205,7 @@ export class Sync {
     const kinds = this.#kinds, far = new Map<string, Far[]>();
     for (const f of await remote.list(kinds)) far.set(keyOf(f), [...(far.get(keyOf(f)) ?? []), f]);
     // The files of a song go before it, so that another device never waits for them.
-    let trouble = await this.#sendBodies(kinds);
+    let trouble = await this.#sendBodies();
     const failed = new Set<string>(), keys = new Set([...(await this.#items()).map(keyOf), ...far.keys(), ...(await this.#bases()).keys()]);
     const kindOf = (k: string) => k.split(":")[0] as Kind;
     for (const key of [...keys].filter((k) => kinds.has(kindOf(k))).sort((a, b) => ORDER.indexOf(kindOf(a)) - ORDER.indexOf(kindOf(b)))) {
@@ -198,14 +224,28 @@ export class Sync {
       }
     }
     this.#failed = failed;
-    trouble = await this.#takeBodies(kinds, !failed.size) ?? trouble;
+    trouble = await this.#takeBodies(!failed.size) ?? trouble;
     // Everything else is done by now.
     if (trouble) throw trouble;
   }
 
-  // The files of songs, each once under the hash of its content
+  // The contents of files, each once under its hash
 
-  async #named(all = false) { const out = new Set<string>(); for (const i of await this.#items()) if ((all || !i.gone) && i.kind !== "settings") for (const [, h] of i.text.matchAll(/sha256:([0-9a-f]{64})/g)) out.add(h); return out; }
+  /** What the items name. `now`: what every device gets. `later`: what comes when it is used. `songs`: what the texts of songs need. */
+  async #named(all = false) {
+    const now = new Set<string>(), later = new Set<string>(), songs = new Set<string>(), files = this.#kinds.has("resource");
+    for (const i of await this.#items()) {
+      if (i.kind === "settings" || (i.gone && !all)) continue;
+      if (text(i)) { for (const h of hashesIn(i.text.replace(SLOTS, ""))) { now.add(h); songs.add(h); } if (files) for (const t of i.text.match(SLOTS) ?? []) for (const h of hashesIn(t)) later.add(h); continue; }
+      const [h] = hashesIn(i.text);
+      if (i.kind !== "resource" || !(JSON.parse(i.text) as string[])[1].startsWith(`${PRESETS}/`)) { if (all || !(JSON.parse(i.text) as unknown[])[9]) later.add(h); continue; }
+      now.add(h);
+      let inside = this.#presets.get(h);
+      if (!inside) { const preset = await this.#bodies.get(h); if (preset) this.#presets.set(h, (inside = filesOfPreset(new Uint8Array(await preset.arrayBuffer())))); }
+      for (const x of inside ?? []) now.add(x);
+    }
+    return { now, later, songs };
+  }
   /** Does the work for each and gives the first reason why one failed. Without a network it ends. */
   async #each<T>(list: Iterable<T>, work: (one: T) => Promise<unknown>) {
     let trouble: RemoteError | undefined;
@@ -216,36 +256,56 @@ export class Sync {
     }
     return trouble;
   }
-  async #sendBodies(kinds: ReadonlySet<Kind>) {
-    if (!kinds.has("song")) return;
-    const there = new Set(this.#remote.bodies.map((b) => b.sha256));
-    return this.#each([...await this.#named()].filter((h) => !there.has(h)), async (h) => { const body = await this.#bodies.get(h); if (body) await this.#remote.sendBody(h, body); });
+  async #sendBodies() {
+    const { now, later, songs } = await this.#named(), there = new Set(this.#remote.bodies.map((b) => b.sha256)), db = this.#library.database, list = [...new Set([...now, ...later])].filter((h) => !there.has(h));
+    let space: number | undefined;
+    return this.#each(list, async (h) => {
+      const body = await this.#bodies.get(h), id = `up:${h}`;
+      if (!body) return;
+      // A file that does not fit holds the smaller ones not up.
+      if (body.size > (space ??= await this.#remote.space())) throw new RemoteError("full", `no space for ${body.size} bytes`);
+      await this.#remote.sendBody(h, body, !songs.has(h), { place: (await db.get<Row & { place: string }>("synced", id))?.place, keep: (place) => db.put("synced", { id, place } as Row) });
+      await db.delete("synced", id);
+      space -= body.size;
+    });
   }
-  /** `whole`: every song of both sides is known here, so a file that none of them names can go. */
-  async #takeBodies(kinds: ReadonlySet<Kind>, whole: boolean) {
-    if (!kinds.has("song")) return;
-    const named = await this.#named(), kept = await this.#named(true), seen = new Set<string>(), list = this.#remote.bodies.toSorted((a, b) => (a.created + a.file < b.created + b.file ? -1 : 1));
-    return this.#each(list, async (f) => {
+  /** `whole`: every item of both sides is known here, so a content that none of them names can go. */
+  async #takeBodies(whole: boolean) {
+    const kinds = this.#kinds, kept = await this.#named(true), named = await this.#named(), seen = new Set<string>(), list = this.#remote.bodies.toSorted((a, b) => (a.created + a.file < b.created + b.file ? -1 : 1)), db = this.#library.database;
+    const known = (f: FarBody) => kinds.has("song") && (!f.plugins || kinds.has("resource"));
+    const each = async (f: FarBody, { now, later }: { now: Set<string>; later: Set<string> }) => {
+      if (!now.has(f.sha256) && !(later.has(f.sha256) && this.#wanted.has(f.sha256))) return false;
+      if (await this.#bodies.get(f.sha256)) return true;
+      // The parts and the whole are both here for a moment.
+      await this.#bodies.fits(2 * f.size);
+      const part = (n: number) => `part:${f.sha256}:${n}`;
+      const { sha256 } = await this.#bodies.put(await this.#remote.readBody(f, { part: (n) => this.#bodies.get(part(n)), keep: (n, body) => db.put("bodies", { id: part(n), body, added: Date.now() } as Row) }));
+      for (let n = 0; await db.get("bodies", part(n)); n++) await db.delete("bodies", part(n));
+      if (sha256 !== f.sha256) { await this.#remote.removeBody(f.file); await this.#bodies.forget(sha256); throw new Error(`the file ${f.sha256} came with another content`); }
+      this.#wanted = new Set([...this.#wanted].filter((h) => h !== f.sha256));
+      this.#bodies.came();
+      return true;
+    };
+    let trouble = await this.#each(list, async (f) => {
       if (seen.has(f.sha256)) { await this.#remote.removeBody(f.file); return; }
       seen.add(f.sha256);
-      if (named.has(f.sha256)) {
-        if (await this.#bodies.get(f.sha256)) return;
-        const { sha256 } = await this.#bodies.put(await this.#remote.readBody(f.file));
-        if (sha256 !== f.sha256) { await this.#remote.removeBody(f.file); throw new Error(`the file ${f.sha256} came with another content`); }
-        this.#bodies.came();
       // Another device sends it again when it still needs it.
-      } else if (whole && !kept.has(f.sha256) && Date.now() - Date.parse(f.created) > REST) await this.#remote.removeBody(f.file);
+      if (!await each(f, named) && whole && known(f) && !kept.now.has(f.sha256) && !kept.later.has(f.sha256) && Date.now() - Date.parse(f.created) > REST) await this.#remote.removeBody(f.file);
     });
+    // A preset that came may name files itself.
+    const now = await this.#named();
+    trouble = await this.#each(list.filter((f) => now.now.has(f.sha256)), (f) => each(f, now)) ?? trouble;
+    return trouble;
   }
   /** Two devices can have made the same file at the same time. */
   async #single(files: Far[]): Promise<Far | undefined> {
     if (files.length < 2) return files[0];
-    const newest = files[0].kind === "sound" || files[0].kind === "settings";
+    const newest = !text(files[0]);
     const [first, ...rest] = files.toSorted((a, b) => (newest ? b.changed - a.changed : Number(a.gone) - Number(b.gone)) || (a.created + a.file < b.created + b.file ? -1 : 1));
-    const text = newest ? "" : await this.#remote.read(first.file);
+    const content = newest ? "" : await this.#remote.read(first.file);
     for (const f of rest) {
       if (f.gone) continue;
-      if (!newest) { const other = await this.#remote.read(f.file); if (other !== text) await this.#keep(f.kind, other, f.name); }
+      if (!newest) { const other = await this.#remote.read(f.file); if (other !== content) await this.#keep(f.kind, other, f.name); }
       await this.#remote.remove(f);
     }
     return first;
@@ -262,7 +322,8 @@ export class Sync {
         const still = await this.#remote.find(b.file);
         if (still) { await this.#one(key, still); return; }
         if (l.kind === "settings") { await this.#send(l); return; }
-        if (l.kind === "sound") await this.#library.forget("sounds", l.id);
+        if (l.kind === "plugin") await this.#plugins.drop(`user/${(JSON.parse(l.text) as string[])[0]}`);
+        else if (l.kind === "resource") { const [home, path] = JSON.parse(l.text) as string[]; await this.#bodies.drop({ id: `${home}/${path}` }); }
         else { const row = this.#row(l)!; if (!await this.#library.swap(l.kind === "song" ? "songs" : "modules", { ...row, rev: row.rev + 1, gone: Date.now() }, row.rev)) throw new Moved(); }
         await this.#remember(key, null);
       } else if (l && !l.gone) await this.#send(l);
@@ -278,7 +339,7 @@ export class Sync {
     if (b && !edited) { await take(); return; }
     // Both sides changed. What was edited wins over what was thrown away.
     const newer = l.changed >= f.changed;
-    if (l.kind === "sound" || l.kind === "settings" || l.text === there.text || (l.gone && f.gone)) { if (newer) await this.#send(l, f, { id: key, ...same }); else await take(); return; }
+    if (!text(l) || l.text === there.text || (l.gone && f.gone)) { if (newer) await this.#send(l, f, { id: key, ...same }); else await take(); return; }
     if (l.gone) { await take(); return; }
     if (!f.gone) { await this.#keep(l.kind, there.text, f.name); await this.#remember(key, same); }
     await this.#send(l, f, { id: key, ...same });
@@ -296,7 +357,7 @@ export class Sync {
     const seen = await remote.find(f.file);
     if (!seen || seen.version !== f.version) throw new Moved();
     const own = !b || b.shown === f.shown, now = await remote.update(f, l, own ? shown : f.shown), base = { mark, file: now.file, version: now.version, shown: own ? now.shown : "" };
-    const check = l.kind === "song" || l.kind === "module" ? { known: f.revision, ours: now.revision } : undefined;
+    const check = text(l) ? { known: f.revision, ours: now.revision } : undefined;
     await this.#remember(key, { ...base, check });
     // … and right after.
     if (check) { await this.#rescue(l.kind, now, check, l.name, l.text); await this.#remember(key, base); }

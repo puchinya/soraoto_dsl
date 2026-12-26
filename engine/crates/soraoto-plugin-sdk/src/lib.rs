@@ -91,8 +91,21 @@ pub trait Plugin: Sized {
     }
     /// Name, size and revision of each file that the state uses.
     fn files(&self, _each: &mut impl FnMut(&str, u64, u64)) {}
+    /// Takes over a file of the user from the place `slot`. The song only names it, so it is never written.
+    fn set_slot_file(&mut self, _slot: &str, _name: &str, _size: u64, _uri: &str) -> Result<(), i32> {
+        Err(abi::abi::E_UNSUPPORTED)
+    }
+    /// Slot, name and size of each file of the user that the state uses.
+    fn slot_files(&self, _each: &mut impl FnMut(&str, &str, u64)) {}
     /// Fills `into` with the bytes from `offset`, which lie inside the file.
     fn read_file(&self, _name: &str, _offset: u64, _into: &mut [u8]) {}
+
+    /// Size of a file that the last output wants to write into the place `slot`.
+    fn written_size(&self, _slot: &str, _name: &str) -> Option<u64> {
+        None
+    }
+    /// Fills `into` with the bytes of such a file from `offset`, which lie inside it.
+    fn read_written(&self, _slot: &str, _name: &str, _offset: u64, _into: &mut [u8]) {}
 
     /// Runs a command. The types of `arguments`, an encoded list, are right. An error must leave everything as it was.
     fn command(&mut self, _index: usize, _arguments: abi::cbor::Reader) -> Result<(), i32> {

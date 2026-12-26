@@ -1,5 +1,5 @@
 // The tables of the browser that keep songs. The same interface over the memory serves tests and browsers without a database.
-export const TABLES = ["songs", "modules", "sounds", "settings", "versions", "synced", "bodies", "resources", "users"] as const;
+export const TABLES = ["songs", "modules", "settings", "versions", "synced", "bodies", "resources", "plugins", "users"] as const;
 export type Table = (typeof TABLES)[number];
 export interface Row { id: string }
 export interface Database {
@@ -14,9 +14,11 @@ export interface Database {
 const done = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
 
 export async function openDatabase(factory: IDBFactory, name = "soraoto"): Promise<Database> {
-  const request = factory.open(name, 2);
+  const request = factory.open(name, 3);
   request.onupgradeneeded = () => { for (const t of TABLES) if (!request.result.objectStoreNames.contains(t)) request.result.createObjectStore(t, { keyPath: "id" }); };
   const db = await done(request);
+  // A tab with the next version of the page waits for this.
+  db.onversionchange = () => db.close();
   /** Resolves when the browser has written, and not before. */
   const write = <T>(table: Table, f: (store: IDBObjectStore) => Promise<T>) => new Promise<T>((resolve, reject) => {
     const tr = db.transaction(table, "readwrite", { durability: "strict" });

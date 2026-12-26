@@ -34,10 +34,12 @@ export type Value = Expr | Component;
 
 // Settings and mixing
 export type Setting = Span & { kind: "setting"; name: Word; value: Value | Settings };
-export type Settings = Span & { kind: "settings"; items: (Setting | State | Files | Bad)[] };
+export type Settings = Span & { kind: "settings"; items: (Setting | State | Files | Slots | Bad)[] };
 /** What a plugin keeps in the song beside its parameters (spec §70.5). state.ts reads the values. */
 export type State = Span & { kind: "state"; record: Record };
 export type Files = Span & { kind: "files"; items: (Span & { kind: "file"; name: Text; hash: Text } | Bad)[] };
+/** Files of the user that the plugin shares between songs (spec §70.6). */
+export type Slots = Span & { kind: "slots"; items: (Span & { kind: "slot"; name: Word; files: Files } | Bad)[] };
 export type Record = Span & { kind: "record"; items: (Span & { kind: "entry"; key: Word | Text; value: Data } | Bad)[] };
 export type Data = Text | Record | Word & { kind: "data_number" | "constant" } | Span & { kind: "data_list"; items: Data[] } | Span & { kind: "bytes"; of: Text };
 /** One place of a `.soraoto.user` file (spec §70.11). */

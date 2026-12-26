@@ -1,5 +1,5 @@
 // A compiled song: every name, chord, repeat and macro is resolved, and times are exact beats from bar 1.
-import type { StateMap } from "./state.ts";
+import type { SlotFiles, StateMap } from "./state.ts";
 import type { Ease, KeyContext, NoteCurve, Source, Step } from "./events.ts";
 import type { EventId } from "./ids.ts";
 import type { Ratio } from "./ratio.ts";
@@ -94,6 +94,8 @@ export interface Device {
   state?: StateMap;
   /** SHA-256 of its files by name. */
   files?: Record<string, string>;
+  /** Files of the user that it uses, by the place in the plugin. */
+  slots?: SlotFiles;
   sources: Source[];
 }
 export interface Channel {

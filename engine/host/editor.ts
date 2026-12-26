@@ -6,8 +6,9 @@ import { dylink } from "./thread.ts";
 import type { Descriptor, Value } from "./types.ts";
 
 export type Target = "song" | "user";
-export interface FileOf { name: string; size: number; uri: string }
-export interface Listed { name: string; size: number; revision: number }
+/** `slot` is the place of a file of the user, and a file of the song has none. */
+export interface FileOf { name: string; size: number; uri: string; slot?: string }
+export interface Listed { name: string; size: number; revision: number; slot?: string }
 /** What the instance has to know from the start. */
 export interface Given { sampleRate: number; params: Record<string, Value>; state: Partial<Record<Target, Uint8Array>>; files: FileOf[] }
 export class PluginError extends Error { status: number; constructor(what: string, status: number) { super(`${what} failed (${status})`); this.status = status; } }
@@ -87,7 +88,9 @@ export class EditorInstance {
     const values = this.descriptor.parameters.filter((p) => !p.read_only && Object.hasOwn(params, p.path)).map((p) => ({ parameter_id: p.id, value: { kind: "numeric", normalized: new Float(normalizedOf(this.descriptor, p.path, params[p.path])) } }));
     if (values.length) this.change(OP.SET_PARAMETER_VALUES, encode({ values }));
   }
-  setFile({ name, size, uri }: FileOf) { this.change(OP.SET_FILE, encode({ name, size, uri })); }
+  /** Where the files of the user are, for an instance that comes after this one. */
+  #uris = new Map<string, string>();
+  setFile({ name, size, uri, slot }: FileOf) { if (slot) this.#uris.set(`${slot}/${name}`, uri); this.change(OP.SET_FILE, encode({ name, size, uri, ...(slot && { slot }) })); }
   setState(target: Target, state: Uint8Array) { this.change(OP.SET_STATE, encode({ target, state: new Encoded(state) })); }
   /** The state as CBOR. */
   state(target: Target): Uint8Array {
@@ -99,9 +102,9 @@ export class EditorInstance {
   check(target: Target, state: Uint8Array): { path: string; message: string }[] { return decode(this.#query(OP.CHECK_STATE, { target, state: new Encoded(state) })).problems; }
   files(): Listed[] { return this.descriptor.state_schema?.song.some((f) => f.type === "file") ? decode(this.#query(OP.LIST_FILES, null)).files : []; }
   /** The body of a file, part by part. */
-  *body({ name, size }: Listed): Generator<Uint8Array<ArrayBuffer>> {
+  *body({ name, size, slot }: Pick<Listed, "name" | "size" | "slot">): Generator<Uint8Array<ArrayBuffer>> {
     for (let offset = 0; offset < size;) {
-      const { data } = decode(this.#query(OP.GET_FILE, { name, offset, length: PART })) as { data: Uint8Array<ArrayBuffer> };
+      const { data } = decode(this.#query(OP.GET_FILE, { name, offset, length: PART, ...(slot && { slot }) })) as { data: Uint8Array<ArrayBuffer> };
       if (!data.length || offset + data.length > size) throw new Error(`the plugin gave ${offset + data.length} of ${size} bytes of ${name}`);
       yield data.slice();
       offset += data.length;
@@ -111,17 +114,22 @@ export class EditorInstance {
   /** Runs a command. After it ran out of memory, a new instance with more of it tries once more. */
   run(id: string, args: unknown[] | Encoded) {
     const body = encode({ id, arguments: args });
+    for (const a of (args instanceof Encoded ? decode(args.bytes) : args) as unknown[]) if (Array.isArray(a)) for (const f of a as Partial<FileOf>[]) if (f?.slot && f.uri) this.#uris.set(`${f.slot}/${f.name}`, f.uri);
     try { this.change(OP.RUN_COMMAND, body); }
     catch (e) {
       if (!(e instanceof PluginError) || e.status !== OUT_OF_MEMORY) throw e;
-      const { asset } = this.#services, own = new Map(this.files().map((f) => [f.name, { ...f, uri: `asset://kept/${f.name}`, bytes: join([...this.body(f)]) }]));
-      this.#given = { ...this.#given, files: [...own.values()].map(({ name, size, uri }) => ({ name, size, uri })), state: Object.fromEntries((this.descriptor.state_targets ?? []).map((t) => [t, this.state(t)])) };
+      const { asset } = this.#services, listed = this.files(), own = new Map(listed.filter((f) => !f.slot).map((f) => [f.name, { ...f, uri: `asset://kept/${f.name}`, bytes: join([...this.body(f)]) }]));
+      this.#given = { ...this.#given, files: [...[...own.values()].map(({ name, size, uri }) => ({ name, size, uri })), ...listed.filter((f) => f.slot).map(({ name, size, slot }) => ({ name, size, slot, uri: this.#uris.get(`${slot}/${name}`)! }))], state: Object.fromEntries((this.descriptor.state_targets ?? []).map((t) => [t, this.state(t)])) };
       this.#services.asset = (uri) => { const kept = [...own.values()].find((f) => f.uri === uri); return kept ? { size: kept.size, read(offset, into) { const part = kept.bytes.subarray(offset, offset + into.length); into.set(part); return part.length; } } : asset?.(uri); };
       try { this.#start(64 << 20); } finally { this.#services.asset = asset; }
       this.change(OP.RUN_COMMAND, body);
     }
     return this.#output();
   }
+  /** Tells what the places that the plugin writes itself have now. */
+  shelf(files: FileOf[]) { for (const f of files) this.placed(f); return this.events([{ canvas: null, kind: "files", time_ms: new Float(0), files: files.map(({ name, size, slot, uri }) => ({ name, size, slot, uri })) }]); }
+  /** Where a file is that the plugin has written. */
+  placed({ slot, name, uri }: FileOf) { this.#uris.set(`${slot}/${name}`, uri); }
   events(events: object[] | Encoded) { this.change(OP.UI_EVENTS, encode({ events })); return this.#output(); }
   #output(): UiOutput {
     const out = decode(this.#query(OP.GET_UI_OUTPUT, null)) as UiOutput;

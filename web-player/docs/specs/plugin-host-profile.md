@@ -7,7 +7,8 @@
 ## 発見とメタデータ
 
 - 標準のエフェクトは再生エンジンに内蔵している。曲が`import plugin`したプラグインと同梱の音源(`SuperSynth`、`DrumMachine`)は、`.wasm`ファイルとして読み込む。
-- プラグインのパスは、公開した曲のフォルダ(`songs/`)からの相対とし、ページのフォルダの外は指せない。
+- `./Plugins/`で始まるパスは、[`Plugins`フォルダ](storage-sync-behavior.md#pluginsフォルダ)にあるプラグインを`id`で探す。
+- ほかのプラグインのパスは、公開した曲のフォルダ(`songs/`)からの相対とし、ページのフォルダの外は指せない。
 - 読み込みには、必須のcustom section `soraoto.plugin.v1`にある`PluginDescriptorV1`を使う。外部の`*.manifest.json`は取得しない。
 - Plugin ABI 1.0の形式でないモジュールは、変換せずに拒否する。
 
@@ -21,6 +22,7 @@
 
 - ステレオの配置を持たないもの
 - Host機能(`soraoto_host_v1`)を必要とするもの
+- `/renderer/`を持つ`.soraotoplug`と、`.soraotobundle`
 
 ## プリセットとパラメータの順序
 

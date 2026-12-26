@@ -4,13 +4,15 @@
 
 ## 取得
 
-`src/core/modules.ts`が、モジュールを取得してコンパイルする。同梱の音源は名前から、曲が`import plugin`したものは`songs/`からの相対のパスから場所が決まる。曲をコンパイルして初めて、どのPluginの情報が要るかが分かるため、足りないものを取得してから、もう一度コンパイルする(`src/core/song.ts`)。同じモジュールは1回だけコンパイルし、曲を替えても使い回す。取得に失敗した項目は、次の読み込みを妨げないように取り除く。
+`src/core/modules.ts`が、モジュールを取得してコンパイルする。同梱の音源は名前から、曲が`import plugin`したものは`songs/`からの相対のパスから場所が決まる。同梱の音源と`Plugins/`のものは、[`Plugins`フォルダ](storage-sync-design.md#pluginsフォルダ)に保存した内容から作る。曲をコンパイルして初めて、どのPluginの情報が要るかが分かるため、足りないものを取得してから、もう一度コンパイルする(`src/core/song.ts`)。同じモジュールは1回だけコンパイルし、曲を替えても使い回す。取得に失敗した項目は、次の読み込みを妨げないように取り除く。
+
+`.soraotoplug`の`/resources/`のファイルは、`Blob`のまま渡す。プラグインが求めた部分だけを、読むためのWorkerがメモリに載せる。
 
 URLには識別子を付ける。識別子はエンジンのファイルの内容から作るため、変更したモジュールは必ず取得し直される。
 
 ## メモリの種類
 
-`wasm/`の下にある同梱の音源は`shared`、ほかは`isolated`とする。理由は[`../specs/plugin-host-profile.md`](../specs/plugin-host-profile.md)にある。
+同梱の音源は`shared`、ほかは`isolated`とする。`Plugins`から読んでも変わらない。理由は[`../specs/plugin-host-profile.md`](../specs/plugin-host-profile.md)にある。
 
 ## エンジンの使い回し
 

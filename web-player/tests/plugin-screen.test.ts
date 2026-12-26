@@ -22,7 +22,7 @@ import { type Edit, type Now, Panel } from "../src/core/plugin/panel.ts";
 import { readPreset, writePreset } from "../src/core/plugin/presets.ts";
 import { Sha256 } from "../src/core/plugin/sha256.ts";
 import { Users } from "../src/core/plugin/users.ts";
-import { putKept } from "../src/edit/state.ts";
+import { SLOTS, putKept } from "../src/edit/state.ts";
 import { patch } from "../src/edit/text.ts";
 import { exactText } from "../src/edit/settings.ts";
 import { channelOf } from "../src/edit/tree.ts";
@@ -62,8 +62,8 @@ function threads(silent: string[] = []) {
 async function setUp(now: Partial<Now> = {}, silent: string[] = []) {
   const db = memoryDatabase(), bodies = new Bodies(db), users = new Users(db), t = threads(silent), edits: Edit[] = [], notes: string[] = [], said: string[] = [], logged: unknown[] = [];
   let song: Now = { params: { level: 0.8, release: 0.3 }, ...now }, taken = true, name: string | null = "Mine";
-  const panel: Panel = new Panel(entry, await packageOf(entry, async () => module), song, {
-    async edit(e) { edits.push(e); if (!taken) return false; song = { ...song, params: { ...song.params, ...e.values as object }, ...(e.kept && { state: e.kept.state ?? undefined, files: e.kept.files ?? undefined }) }; panel.update(song); return true; },
+  const panel: Panel = new Panel(entry, await packageOf(entry, async () => ({ module })), song, {
+    async edit(e) { edits.push(e); if (!taken) return false; song = { ...song, params: { ...song.params, ...e.values as object }, ...(e.kept && { state: e.kept.state ?? undefined, files: e.kept.files ?? undefined, slots: e.kept.slots ?? undefined }) }; panel.update(song); return true; },
     preview() {}, calm: () => notes.push("calm"), note: (p) => notes.push(`on ${p}`), hush: () => notes.push("off"), menu() {}, pick: async () => [], name: async () => name, say: (p) => said.push(p), log: (_, v) => logged.push(v),
   }, { bodies, module: async () => module, thread: t.make, user: { read: () => users.at("s", "A.sound", "Sketch"), write: (c) => users.put("s", { place: "A.sound", plugin: "Sketch", ...c }) } });
   const open = () => panel.canvas("wave", { width: f(320), height: f(160), scale: f(1), language: "en", theme: {}, knob_mode: "linear" });
@@ -138,6 +138,34 @@ test("a command waits for its files, fails with a reason, and can be cancelled",
   assert.equal(s.threads[0].asked.filter((a) => a === "run shapes").length, 1);
 });
 
+test("a song names the files of the user that a plugin uses, and has their sound without them again", async () => {
+  const s = await setUp(), bin = (n: number) => new File([new Uint8Array(64).fill(n)], "a.bin"), hash = (n: number) => createHash("sha256").update(new Uint8Array(64).fill(n)).digest("hex"), play = () => s.panel.run([{ kind: "run", command: "play_model", args: [{ kind: "slot", name: "models" }] }]);
+  await s.panel.import("models", [bin(200)]); await play();
+  assert.deepEqual(s.song.slots, { models: { "a.bin": hash(200) } }); assert.ok(!s.song.files); assert.ok(!s.threads[0].asked.includes("body"), "its content is known");
+  // The same name with another content does not change the song.
+  await s.panel.import("models", [bin(90)]); assert.equal(s.edits.length, 1); assert.deepEqual(s.song.slots, { models: { "a.bin": hash(200) } });
+  await play(); assert.deepEqual(s.song.slots, { models: { "a.bin": hash(90) } });
+  await s.panel.savePreset(); await until(() => s.panel.view.presets.length); await s.panel.usePreset(s.panel.view.presets[0]); assert.deepEqual(s.edits.at(-1)!.kept!.slots, { models: { "a.bin": hash(90) } });
+  const other = await setUp({ state: s.song.state, slots: s.song.slots }); await other.panel.import("models", [bin(1)]); other.open(); await until(() => other.panel.view.missing.length);
+  assert.deepEqual(other.panel.view.missing, [{ slot: "models", name: "a.bin", sha256: hash(90), other: true }]); assert.equal(other.edits.length, 0);
+});
+
+test("a plugin writes into its own folder, where every song finds it", async () => {
+  const s = await setUp({ state: { wave: Array.from({ length: 32 }, () => f(0.5)) } as any }), run = (command: string, args: any[] = [], p = s.panel) => p.run([{ kind: "run", command, args }]), rows = () => s.bodies.all(), at = [{ kind: "slot", name: "waves" }], asked = (p = 0) => s.threads[p].asked;
+  await run("store"); const [row] = await rows(); assert.deepEqual([row.path, row.size, row.home], ["waves/last.wave", 128, s.panel.home]); assert.equal(new Float32Array(await (await s.bodies.get(row.sha256))!.arrayBuffer())[7], 0.5); assert.equal(s.edits.length, 0, "the song stays");
+  // The same content again is no change, and its own file is no news to it.
+  await wait(5); await run("store"); assert.deepEqual(await rows(), [row]); await s.panel.run([]); assert.deepEqual(asked().filter((a) => a === "shelf"), []);
+  await until(() => s.panel.view.slots.waves?.length); await run("shape", [{ kind: "value", value: "saw" }]); await run("recall", at); assert.deepEqual((s.song.state as any).wave[0], f(0.5));
+  // Where it may not write, nothing is written.
+  await run("overstep"); assert.equal((await rows()).length, 1); assert.match(JSON.stringify(s.logged.at(-1)), /write_file is not possible in models/);
+  // Another change of the folder reaches it once, and it can delete.
+  await s.bodies.keep(s.panel.home, "waves/b.wave", new Blob([new Uint8Array(128)])); await until(() => asked().includes("shelf")); assert.equal(asked().filter((a) => a === "shelf").length, 1);
+  await run("forget"); assert.deepEqual((await rows()).map((r) => r.path), ["waves/b.wave"]);
+  // Too much is refused, with a word to the user.
+  await s.bodies.take({ home: s.panel.home, path: "waves/c.wave", size: 512 << 20, sha256: "0".repeat(64), changed: 1 }); await run("store"); assert.match(s.said.at(-1)!, /last\.wave: its own files would have more than 512 MB/); assert.equal((await rows()).length, 2);
+  await s.bodies.keep(s.panel.home, "waves/c.wave", new Blob(["c"])); for (const n of ["d", "e"]) await s.bodies.keep(s.panel.home, `waves/${n}.wave`, new Blob([n])); await run("store"); assert.match(s.said.at(-1)!, /at most 4/);
+});
+
 test("all steps of a button are one edit", async () => {
   const s = await setUp();
   await s.panel.run([{ kind: "set", parameter: "level", value: 0.1 }, { kind: "reset", parameter: "release" }, { kind: "run", command: "shape", args: [{ kind: "value", value: "saw" }] }]);
@@ -166,7 +194,7 @@ test("an edit that the song refuses leaves the instance with what the song says"
 
 test("without the content of a file the state is not used, and the song stays", async () => {
   const s = await setUp({ state: { wave: Array.from({ length: 32 }, () => f(0)), take: "take.bin" }, files: { "take.bin": createHash("sha256").update(new Uint8Array(192_000)).digest("hex") } });
-  s.open(); await until(() => s.panel.view.drawings.wave); assert.deepEqual(s.panel.view.missing, ["take.bin"]); assert.equal(s.edits.length, 0); assert.equal(s.panel.view.broken, null);
+  s.open(); await until(() => s.panel.view.drawings.wave); assert.deepEqual(s.panel.view.missing.map((m) => m.name), ["take.bin"]); assert.equal(s.edits.length, 0); assert.equal(s.panel.view.broken, null);
   // It comes from another device.
   await s.bodies.put(new Blob([new Uint8Array(192_000)])); s.bodies.came(); await until(() => !s.panel.view.missing.length && s.panel.view.drawings.wave && s.threads.length === 2);
 });
@@ -207,10 +235,10 @@ test("the content of a file stays as long as something names it", async () => {
 test("a state goes into the text of the song and out of it", () => {
   const H = "a".repeat(64), base = `track A { sound: Sketch.soft }\ntrack B {\n  sound: Sketch {\n    level: 0.5\n    // mine\n    release: 1s\n  }\n}\ntrack C { sound: Sketch { level: 0.5 } }\n`, state = { wave: [f(0.5), f(1)], name: "x" };
   for (const name of ["A", "B", "C"]) {
-    const put = (s: string, state: any, files: any) => { const next = patch(s, putKept(s, soundOf(channelOf(parse(s).file, name)) as any, { state, files })); assert.deepEqual(parse(next).diagnostics, [], next); return next; };
+    const put = (s: string, state: any, files: any, slots: any = null) => { const next = patch(s, putKept(s, soundOf(channelOf(parse(s).file, name)) as any, { state, files, slots })); assert.deepEqual(parse(next).diagnostics, [], next); return next; };
     const one = put(base, state, { "a.bin": H }), kinds = (s: string) => ((soundOf(channelOf(parse(s).file, name)) as any).settings?.items ?? []).map((i: any) => i.kind).filter((k: string) => k !== "setting").join();
     assert.equal(kinds(one), "state,files"); assert.equal(put(one, state, { "a.bin": H }), one, "nothing changes");
-    assert.equal(kinds(put(one, { ...state, name: "y" }, null)), "state"); assert.equal(kinds(put(one, null, null)), ""); if (name === "B") { assert.ok(one.includes("// mine")); assert.equal(put(one, null, null), base); }
+    assert.equal(kinds(put(one, { ...state, name: "y" }, null)), "state"); assert.equal(kinds(put(one, null, null)), ""); if (name === "B") { assert.ok(one.includes("// mine")); const all = put(one, state, { "a.bin": H }, { models: { "m.bin": H } }); assert.equal(kinds(all), "state,files,slots"); assert.equal(all.replace(SLOTS, "").split(H).length, 2, "only the file of the plugin is left"); assert.equal(put(all, state, { "a.bin": H }), one); assert.equal(put(one, null, null), base); }
   }
   assert.deepEqual(stateOf(new Uint8Array([0xa0])), {});
 });

@@ -8,15 +8,17 @@ export function urlOf(path: string) {
   return url;
 }
 
+export async function fetchFile(path: string) {
+  const url = urlOf(path), response = await fetch(url);
+  if (!response.ok) throw new Error(`${url.pathname}: HTTP ${response.status}`);
+  return response.blob();
+}
+
 export function fetchModule(path: string) {
-  const url = urlOf(path), { href } = url;
+  const { href } = urlOf(path);
   let loading = modules.get(href);
   if (!loading) {
-    loading = (async () => {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`${url.pathname}: HTTP ${response.status}`);
-      return WebAssembly.compile(await response.arrayBuffer());
-    })();
+    loading = fetchFile(path).then(async (body) => WebAssembly.compile(await body.arrayBuffer()));
     modules.set(href, loading);
     // A failed download may succeed the next time.
     loading.catch(() => modules.delete(href));

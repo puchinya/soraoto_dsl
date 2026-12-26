@@ -7,8 +7,10 @@ import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
+import PluginsFolder from "./PluginsFolder.vue";
 import SyncState from "./SyncState.vue";
 import { keysText, useActions } from "./actions.ts";
+import { addPlugins } from "./pluginActions.ts";
 import { ago } from "./words.ts";
 
 const { t, locale } = useI18n(), desk = useDesk(), files = useLibrary(), actions = useActions(), find = ref(""), byName = ref(false);
@@ -24,16 +26,21 @@ const leave = () => { if (matchMedia("(max-width:900px)").matches) void desk.dev
 const sort = (at: HTMLElement) => desk.openMenu(at, [{ label: t("explorer.byTime"), icon: byName.value ? undefined : "check", run: () => { byName.value = false; } }, { label: t("explorer.byName"), icon: byName.value ? "check" : undefined, run: () => { byName.value = true; } }]);
 const synced = computed(() => files.sync.mode !== "off" && files.device.syncSongs);
 const shareText = () => t("modules.hint");
+const TABS = [["project", "song"], ["plugins", "plugins"]] as const;
+function keys(e: KeyboardEvent) { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; e.preventDefault(); e.stopPropagation(); const i = files.device.shows === "project" ? 1 : 0; void desk.device({ shows: TABS[i][0] }); (e.currentTarget as HTMLElement).querySelectorAll("button")[i].focus(); }
 </script>
 
 <template>
   <aside class="explorer" :aria-label="t('explorer.title')">
     <div class="brand"><IconButton icon="panel" :label="t('explorer.hide')" :hint="keysText('Mod+B')" @click="desk.device({ explorer: false })" /><button type="button" class="home" :title="t('welcome.open')" @click="desk.welcome = true; leave()"><img src="/icons/icon.svg" alt="" width="24" height="24" />soraoto</button></div>
-    <button type="button" class="line" @click="actions.newSong(); leave()"><AppIcon name="add" />{{ t("song.new") }}</button>
-    <button type="button" class="line" @click="actions.pickFile()"><AppIcon name="import" />{{ t("welcome.file") }}</button>
+    <template v-if="files.device.shows === 'project'"><button type="button" class="line" @click="actions.newSong(); leave()"><AppIcon name="add" />{{ t("song.new") }}</button>
+    <button type="button" class="line" @click="actions.pickFile()"><AppIcon name="import" />{{ t("welcome.file") }}</button></template>
+    <button v-else id="addPlugin" type="button" class="line" title=".wasm .soraotoplug" @click="addPlugins()"><AppIcon name="add" />{{ t("folder.add") }}</button>
     <div class="find"><input v-model="find" type="search" :placeholder="t('explorer.find')" :aria-label="t('explorer.find')" /></div>
-    <div class="list">
+    <div class="list" role="tabpanel" :aria-label="t(`explorer.${files.device.shows}`)">
       <p v-if="!files.shelf.safe" class="note" role="alert">{{ t("explorer.unsafe") }}</p>
+      <PluginsFolder v-if="files.device.shows === 'plugins'" :find="find" />
+      <template v-else>
       <h3><span>{{ t("explorer.songs") }}</span><IconButton small icon="more" :label="t('explorer.sort')" @click="sort($event.currentTarget as HTMLElement)" /></h3>
       <div v-for="s in songs" :key="s.row.id" class="item" :class="{ on: isOpen(s.row.id) }" :data-song="s.row.id" @contextmenu.prevent="actions.songMenu(s.row, $event)">
         <button type="button" :aria-current="isOpen(s.row.id)" :title="s.title" @click="choose(s.row.id)"><AppIcon name="song" /><span><b>{{ s.title }}</b><small>{{ ago(s.row.changed) }}</small></span><SyncState v-if="synced" :of="`song:${s.row.id}`" /></button>
@@ -54,7 +61,9 @@ const shareText = () => t("modules.hint");
       <details v-if="gone.length" class="bin"><summary>{{ t("explorer.bin", { n: gone.length }) }}</summary>
         <div v-for="g in gone" :key="g.row.id" class="item"><button type="button" @click="(g.table === 'songs' ? actions.songMenu : actions.moduleMenu)(g.row as never, $event.currentTarget as HTMLElement)"><AppIcon :name="g.table === 'songs' ? 'song' : 'module'" /><span><b>{{ g.title }}</b><small>{{ ago(g.row.gone!) }}</small></span></button></div>
       </details>
+      </template>
     </div>
+    <div class="seg shows" role="tablist" :aria-label="t('explorer.title')" @keydown="keys"><IconButton v-for="[id, icon] in TABS" :key="id" :icon="icon" :label="t(`explorer.${id}`)" role="tab" :aria-selected="files.device.shows === id" :tabindex="files.device.shows === id ? 0 : -1" :pressed="files.device.shows === id" :data-shows="id" @click="desk.device({ shows: id })" /></div>
     <div class="end"><SyncState @click="desk.settings = 'sync'" /><IconButton icon="settings" :label="t('settings.title')" :hint="keysText('Mod+,')" @click="desk.settings = 'start'" /></div>
   </aside>
 </template>

@@ -64,7 +64,11 @@ export class Editor {
   setFile(file: FileOf, body: Blob): Promise<void> { return this.#ask({ do: "file", args: [file], blobs: { [file.uri]: body } }); }
   files(): Promise<Listed[]> { return this.#ask({ do: "files", args: [] }); }
   /** A large file takes longer than one answer. */
-  body(file: Listed): Promise<Blob> { return this.#ask({ do: "body", args: [file] }, USUAL + file.size / 5000); }
+  body(file: Pick<Listed, "name" | "size" | "slot">): Promise<Blob> { return this.#ask({ do: "body", args: [file] }, USUAL + file.size / 5000); }
+  /** Tells what the places that the plugin writes itself have now. */
+  shelf(files: FileOf[], blobs: Record<string, Blob>): Promise<UiOutput> { return this.#ask({ do: "shelf", args: [files], blobs }); }
+  /** Where a file is now that the plugin has written. */
+  placed(file: FileOf, body: Blob): Promise<void> { return this.#ask({ do: "placed", args: [file], blobs: { [file.uri]: body } }); }
   events(events: object[]): Promise<UiOutput> { return this.#ask({ do: "events", args: [encode(events)] }); }
   /** `blobs` has the bodies behind the files among the arguments. */
   async run(id: string, args: unknown[], blobs: Record<string, Blob> = {}): Promise<UiOutput> {

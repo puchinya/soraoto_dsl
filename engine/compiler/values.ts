@@ -69,7 +69,7 @@ export function attempt<T, U>(scope: Scope, at: A.Span, f: () => T, other: U): T
 }
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-/** The settings that have a value. `state` and `files` belong to a plugin and are a mistake anywhere else. */
+/** The settings that have a value. `state`, `files` and `slots` belong to a plugin and are a mistake anywhere else. */
 export function* valued(settings: A.Settings, scope: Scope): Generator<A.Setting> {
   for (const i of settings.items) {
     if (i.kind === "setting") yield i;

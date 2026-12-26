@@ -293,13 +293,19 @@ class Parser {
     return { kind: "setting", name, value, from: name.from, to: this.p };
   }
   /** kept */
-  kept(): A.State | A.Files | undefined {
+  kept(): A.State | A.Files | A.Slots | undefined {
     const from = this.next();
     if (this.sign("state")) return { kind: "state", record: this.record(), from, to: this.p };
-    if (this.sign("files")) {
-      const { items, to } = this.block(() => { const name = this.string(); this.must(":"); return { kind: "file" as const, name, hash: this.string(), from: name.from, to: this.p }; }, (p) => this.s[p] === '"' && this.first(p));
-      return { kind: "files", items, from, to };
+    if (this.sign("files")) return this.fileNames(from);
+    if (this.sign("slots")) {
+      const { items, to } = this.block(() => { const name = this.need("WORD"); return { kind: "slot" as const, name, files: this.fileNames(this.next()), from: name.from, to: this.p }; }, this.settingAt);
+      return { kind: "slots", items, from, to };
     }
+  }
+  /** file_names */
+  fileNames(from: number): A.Files {
+    const { items, to } = this.block(() => { const name = this.string(); this.must(":"); return { kind: "file" as const, name, hash: this.string(), from: name.from, to: this.p }; }, (p) => this.s[p] === '"' && this.first(p));
+    return { kind: "files", items, from, to };
   }
   /** record */
   record(): A.Record {

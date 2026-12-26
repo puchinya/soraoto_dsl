@@ -1,7 +1,7 @@
 import { createPinia } from "pinia";
 import { createApp } from "vue";
 import App from "./App.vue";
-import { library, offerTools, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
+import { library, offerTools, plugins, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
 import { i18n } from "./i18n/index.ts";
 import { useDesk } from "./stores/desk.ts";
 import { startTheme } from "./components/theme.ts";
@@ -10,6 +10,8 @@ import "./style.css";
 const pinia = createPinia(), app = createApp(App).use(pinia).use(i18n);
 await studio.start();
 setTimeout(() => void tidy().catch(() => {}), 10_000);
+// The plugins of the player go into `Plugins` by themselves, after the page is there.
+setTimeout(() => void plugins.stock().catch((e) => session.log.add("plugins.standard", { reason: String(e) })), 1500);
 // Before the page is there, so that nobody loses what they do in it.
 if (await signInAgain()) await new Promise(() => {});
 startTheme();

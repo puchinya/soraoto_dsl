@@ -27,6 +27,7 @@ PluginConfigurationV1 {
 
     state: Map?
     files: Map<String, String>?
+    slots: Map<String, Map<String, String>>?
 
     assets: List<AssetRef>
 }
@@ -42,7 +43,7 @@ Hostは、これらのDSLのフィールドとPluginのdescriptorの既定値だ
 
 `parameter_values`は、DSLに書かれた型付きのCBORの値の一覧で、安定したパラメータIDをキーとし、unitのパラメータでは`unit_id`も使う。動作中のPluginの状態の控えではない。ない値は、選んだfactory/programの設定、次にdescriptorの既定値から取る。パラメータを加えるときは、安定したIDの項目を末尾に加え、既存の版番号は変えない。
 
-`state`は`song`のステート、`files`はファイルの名前とSHA-256で、§70.5と§70.6が定める。実行時の音声のメモリは一時的なもので、保存しない。
+`state`は`song`のステート、`files`は曲のファイルの名前とSHA-256、`slots`は枠ごとの、使っているファイルの名前とSHA-256で、§70.5と§70.6が定める。実行時の音声のメモリは一時的なもので、保存しない。
 
 ## 30.4 PresetMetaV1
 
@@ -432,7 +433,7 @@ plugin://<plugin-id>/<path>
 
 任意 `file://` / absolute path / network URL は禁止。
 
-Host は Project Asset Registry と Plugin package resource だけを解決する。
+Host は Project Asset Registry、その実体に渡した枠のファイル(§70.6)、Plugin package resource だけを解決する。
 
 ## 31.8 障害の状態
 

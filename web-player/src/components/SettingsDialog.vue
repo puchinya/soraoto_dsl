@@ -98,7 +98,7 @@ const words = (keys: string) => keysText(keys).split("+").map((k) => ({ Space: t
                 <span class="da"><button v-if="files.sync.mode === 'off' || files.sync.mode === 'again'" id="connect" type="button" class="go" @click="connect">{{ t(files.sync.mode === "off" ? "sync.connect" : "sync.again") }}</button><button v-else id="syncNow" type="button" :disabled="files.sync.mode === 'syncing'" @click="sync.run()">{{ t("sync.now") }}</button><button v-if="files.sync.mode !== 'off'" id="disconnect" type="button" @click="disconnect">{{ t("sync.leave") }}</button></span>
               </SettingRow>
               <SettingRow :label="t('sync.songs')" :note="t('sync.songsNote')" :on="files.device.syncSongs" @toggle="choose({ syncSongs: $event })" />
-              <SettingRow :label="t('sync.sounds')" :note="t('sync.newer')" :on="files.device.syncSounds" @toggle="choose({ syncSounds: $event })" />
+              <SettingRow :label="t('sync.plugins')" :note="t('sync.pluginsNote')" :on="files.device.syncPlugins" @toggle="choose({ syncPlugins: $event })" />
               <SettingRow :label="t('sync.settings')" :note="t('sync.settingsNote')" :on="files.device.syncSettings" @toggle="choose({ syncSettings: $event })" />
             </template>
           </template>

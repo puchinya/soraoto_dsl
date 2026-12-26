@@ -44,13 +44,13 @@ export const normalizedOf = (d: Descriptor, path: string, value: Value) => norma
 export const usualBuses = (d: Descriptor) => d.audio_buses.filter((b) => b.required || b.default_active).map((b) => ({ bus_id: b.id, layout: stereo(b) ?? b.supported_layouts[0], presentation_latency_samples: 0 }));
 
 /** `PluginConfigV1` of an instance that sounds. */
-export function configuration(d: Descriptor, buses: object[], state: Uint8Array | undefined, files: readonly { name: string; size: number }[], { sampleRate, mode, events, points }: { sampleRate: number; mode: string; events: number; points: number }) {
+export function configuration(d: Descriptor, buses: object[], state: Uint8Array | undefined, files: readonly { name: string; size: number; slot?: string }[], { sampleRate, mode, events, points }: { sampleRate: number; mode: string; events: number; points: number }) {
   return {
     abi: 1, sample_rate: new Float(sampleRate), sample_format: "f32", max_frames: FRAMES, process_mode: mode,
     io_mode: ["advanced", "simple", "offline"].find((m) => d.io_modes.includes(m)), automation_state: "read",
     host_info: { id: "net.puchinya.soraotodsl.engine", name: "soraoto engine", vendor: "soraotoDSL", version: "0.1.0" },
     host_capabilities: [], control_quantum_samples: 32,
-    role: "processor", state_bytes: state?.length ?? 0, files: files.map(({ name, size }) => ({ name, size })), spare_bytes: 0,
+    role: "processor", state_bytes: state?.length ?? 0, files: files.map(({ name, size, slot }) => ({ name, size, ...(slot && { slot }) })), spare_bytes: 0,
     active_audio_buses: buses,
     active_event_buses: d.event_buses.filter((b) => b.direction === "input").map((b) => ({ bus_id: b.id, dialect: "soraoto-note-v1" })),
     data_exchange_queues: [],

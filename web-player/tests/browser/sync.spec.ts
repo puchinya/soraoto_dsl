@@ -1,4 +1,5 @@
 // Google Drive in the real page. The tests answer in the place of Google.
+import { readFileSync } from "node:fs";
 import { type BrowserContext, type Page, expect, test } from "@playwright/test";
 import { FakeDrive } from "../drive-fake.ts";
 
@@ -18,10 +19,10 @@ async function google(context: BrowserContext, drive: FakeDrive, seen: string[])
     return route.fulfill({ contentType: "text/html", body: `<script>location.replace(${JSON.stringify(`${q.get("redirect_uri")}#${answer}`)})</script>` });
   });
   await context.route("https://www.googleapis.com/**", async (route) => {
-    const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*, authorization", "Access-Control-Allow-Methods": "*" }, r = route.request();
+    const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*, authorization", "Access-Control-Allow-Methods": "*", "Access-Control-Expose-Headers": "Location, Range" }, r = route.request();
     if (r.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-    const answer = await drive.fetch(r.url(), { method: r.method(), headers: await r.allHeaders(), body: r.postData() ?? undefined });
-    await route.fulfill({ status: answer.status, headers: { ...cors, "Content-Type": answer.headers.get("Content-Type") ?? "text/plain" }, body: Buffer.from(await answer.arrayBuffer()) });
+    const answer = await drive.fetch(r.url(), { method: r.method(), headers: await r.allHeaders(), body: r.method() === "PUT" && r.postDataBuffer() ? new Blob([new Uint8Array(r.postDataBuffer()!)]) : r.postData() ?? undefined });
+    await route.fulfill({ status: answer.status, headers: { ...cors, "Content-Type": answer.headers.get("Content-Type") ?? "text/plain", ...Object.fromEntries(["Location", "Range"].flatMap((h) => (answer.headers.get(h) ? [[h, answer.headers.get(h)!]] : []))) }, body: Buffer.from(await answer.arrayBuffer()) });
   });
 }
 const main = (page: Page) => page.locator("button.sync"), mode = (page: Page, value: string) => expect(main(page)).toHaveAttribute("data-sync", value, { timeout: 15_000 });
@@ -77,6 +78,18 @@ test("two browsers with one Google Drive", async ({ browser, baseURL }) => {
   expect([...new Set(seen.filter((s) => s.includes("accounts.google.com")))]).toEqual(["/signin.html https://accounts.google.com/gsi/client"]);
   expect([...new Set(seen.map((s) => new URL(s.split(" ")[1]).origin))].sort()).toEqual(["https://accounts.google.com", "https://www.googleapis.com"]);
   expect(problems).toEqual([]);
+  await Promise.all(contexts.map((c) => c.close()));
+});
+
+test("the folder of the user in Plugins goes to another browser, and the plugins of the player do not", async ({ browser, baseURL }, { project }) => {
+  test.skip(project.name === "sync-webkit", "the WebKit of Playwright does not show the content of a Blob that the page sends");
+  const drive = new FakeDrive(), contexts = await Promise.all([1, 2].map(() => browser.newContext({ baseURL, locale: "en-US" }))), [a, b] = await Promise.all(contexts.map(async (c) => { await google(c, drive, []); return c.newPage(); })), sketch = readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url));
+  const on = async (p: Page) => { await main(p).click(); await p.getByRole("switch", { name: /Plugins and files/ }).or(p.getByLabel(/Plugins and files/)).first().click(); await p.keyboard.press("Escape"); };
+  await a.goto("./"); await a.locator("#newSong").click(); await a.locator("[data-shows=plugins]").click(); await expect(a.locator("[data-folder=standard] [data-plugin-id]")).not.toHaveCount(0, { timeout: 20_000 });
+  const [chooser] = await Promise.all([a.waitForEvent("filechooser"), a.locator("#addPlugin").click()]); await chooser.setFiles({ name: "s.wasm", mimeType: "application/wasm", buffer: sketch }); await expect(a.locator("[data-folder=user] .plug")).toHaveCount(1);
+  await connect(a); await mode(a, "synced"); expect(drive.of("plugin").length).toBe(0); await on(a); await expect.poll(() => drive.of("body").length, { timeout: 15_000 }).toBe(1);
+  await expect(a.locator("[data-folder=user]")).toContainText("Backed up to Google Drive"); expect([drive.of("plugin").length, drive.of("body")[0].body!.size]).toEqual([1, sketch.length]);
+  await b.goto("./"); await b.locator("#newSong").click(); await connect(b); await on(b); await b.locator("[data-shows=plugins]").click(); const plug = b.locator("[data-folder=user] .plug"); await expect(plug).toHaveCount(1, { timeout: 15_000 }); await expect(plug).toContainText("Sketch");
   await Promise.all(contexts.map((c) => c.close()));
 });
 

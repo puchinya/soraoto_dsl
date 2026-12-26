@@ -182,6 +182,15 @@
     "max": null,
     "values": null,
     "required": false
+   },
+   {
+    "path": "model",
+    "type": "file",
+    "description": "A file of the place models that replaces the wave.",
+    "min": null,
+    "max": null,
+    "values": null,
+    "required": false
    }
   ],
   "user": [
@@ -232,6 +241,19 @@
    "timeout_ms": 1000
   },
   {
+   "id": "play_model",
+   "name": "Play a model",
+   "description": "Plays the last bytes of the first file of the user as the wave. The song names the file.",
+   "parameters": [
+    {
+     "name": "models",
+     "type": "files"
+    }
+   ],
+   "result": "none",
+   "timeout_ms": 1000
+  },
+  {
    "id": "record",
    "name": "Record",
    "description": "Keeps the current wave as a file of the song, one second long.",
@@ -275,19 +297,77 @@
    ],
    "result": "int",
    "timeout_ms": 1000
+  },
+  {
+   "id": "store",
+   "name": "Store the wave",
+   "description": "Writes the wave into the place waves, for every song.",
+   "parameters": [],
+   "result": "none",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "recall",
+   "name": "Recall the wave",
+   "description": "Takes the wave that store wrote.",
+   "parameters": [
+    {
+     "name": "waves",
+     "type": "files"
+    }
+   ],
+   "result": "none",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "forget",
+   "name": "Forget the wave",
+   "description": "Deletes the wave that store wrote.",
+   "parameters": [],
+   "result": "none",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "stored",
+   "name": "Count the stored waves",
+   "description": "Tells how many files the place waves had when the Host last told.",
+   "parameters": [],
+   "result": "int",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "overstep",
+   "name": "Overstep",
+   "description": "Writes where it may not. For the tests of a Host.",
+   "parameters": [],
+   "result": "none",
+   "timeout_ms": 1000
   }
  ],
  "file_slots": [
   {
    "id": "models",
    "name": "Models",
-   "description": "Any file. Its first bytes become the wave.",
+   "description": "Any file. Its last 32 bytes can play as the wave.",
    "extensions": [
     "bin"
    ],
    "max_count": 4,
-   "max_bytes": 1048576,
+   "max_bytes": 1073741824,
    "required": false,
+   "terms_url": null
+  },
+  {
+   "id": "waves",
+   "name": "Stored waves",
+   "description": "Waves that the plugin wrote itself, as 32-bit floats.",
+   "extensions": [
+    "wave"
+   ],
+   "max_count": 4,
+   "max_bytes": 128,
+   "required": false,
+   "writable": true,
    "terms_url": null
   }
  ],

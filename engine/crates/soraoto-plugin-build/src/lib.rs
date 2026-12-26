@@ -299,7 +299,8 @@ fn tables(d: &Value, values: &Map<String, Value>) -> String {
     let some = |v: &Value| v.as_array().is_some_and(|a| !a.is_empty());
     let target = |t: &str| d["state_targets"].as_array().is_some_and(|a| a.iter().any(|x| x == t));
     let own_files = d["state_schema"]["song"].as_array().is_some_and(|a| a.iter().any(|f| f["type"] == "file"));
-    writeln!(s, "state: [{}, {}],\nfiles: {},\ncanvases: {},\ncommands: &[", target("song"), target("user"), own_files || some(&d["file_slots"]), some(&d["canvases"])).unwrap();
+    let writes = d["file_slots"].as_array().is_some_and(|a| a.iter().any(|f| f["writable"] == true));
+    writeln!(s, "state: [{}, {}],\nfiles: {},\nwrites: {},\ncanvases: {},\ncommands: &[", target("song"), target("user"), own_files || some(&d["file_slots"]), writes, some(&d["canvases"])).unwrap();
     for c in d["commands"].as_array().into_iter().flatten() {
         let types: Vec<_> = list(c, "parameters").iter().map(|p| p["type"].as_str().unwrap()).collect();
         writeln!(s, "({:?}, &{types:?}),", c["id"].as_str().unwrap()).unwrap();

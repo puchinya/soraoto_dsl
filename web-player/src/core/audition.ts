@@ -30,8 +30,8 @@ export function drumTrial(source: string, file: File, track: string, lanes: read
   const v = voice(source, file, track), at = lanes.indexOf(lane);
   return v && at >= 0 ? { source: song(v, `\n    @4\n${lanes.map((l, i) => `    ${l}: ${i ? `( _ | )*${2 * i} ` : ""}x... |`).join("\n")}\n  `), beat: at * APART, seconds: 0.8 } : null;
 }
-/** A sound or an effect of the list, with a short phrase. */
-export function deviceTrial(text: string, kind: "instrument" | "effect", drums: boolean): Trial {
-  const track = `track Try {\n  sound: ${kind === "instrument" ? text : "SuperSynth.concert_grand"}\n${kind === "effect" ? `  effects { ${text} }\n` : ""}}\n`;
+/** A sound or an effect of the list, with a short phrase. `imports` is the line that a plugin of the user needs. */
+export function deviceTrial(text: string, kind: "instrument" | "effect", drums: boolean, imports = ""): Trial {
+  const track = `${imports}track Try {\n  sound: ${kind === "instrument" ? text : "SuperSynth.concert_grand"}\n${kind === "effect" ? `  effects { ${text} }\n` : ""}}\n`;
   return { source: song(track, kind === "instrument" && drums ? "\n    @16\n    Kick:  x...x...x...x... |\n    Snare: ....X.......X... |\n    Hat:   x.x.x.x.x.x.x.x. |\n  " : "@8 c4 e g c5:3 _:2 |"), beat: 0, seconds: 2.4 };
 }

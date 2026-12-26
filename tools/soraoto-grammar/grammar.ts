@@ -170,6 +170,7 @@ export const exampleTexts = () => documents.flatMap((file) => [...readFileSync(f
 
 // Spellings that the examples do not show.
 export const cases: [rule: string, valid: string[], invalid: string[]][] = [
+  ["kept", ["slots { }", 'slots { models { } takes { "a": "b" "c": "d" } }', "files { }"], ["slots { models }", 'slots { "a": "b" }', "slots models { }"]],
   ["pattern", [
     "{ c4:2{gate:0.8} e:2 | }", "{ @8 e4{technique: hammer} f5:2>!0.8{grace: e5}*2 bb4 b [c4 e g]:2*8 root2 fifth chord:2 | }", "{ voicing:close(c4) @4 chord:2 e:2 | }", "{ voicing: open(@8 | c4 | )*2 }", "{ voicing: $x(@8 | c4 | )*2 }", "{ voicing: c4..$x(c4 | )*2 }",
     "{ Kick:x... | }", "{ $groove Snare: ....X..g.r.f.... | %*3 | bar 4 { @16 Snare: xxxx.... ....xxxx | } }", "{ @8 c4/* a /* b */ c */ d // e\n | }",
