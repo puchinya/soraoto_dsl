@@ -1,4 +1,5 @@
 // What the host, the engine and the callers exchange. engine/README.md describes the plan.
+import type { License } from "./licenses.ts";
 
 /** `[beat, value, shape]`. Shapes: 0 step, 1 linear, 2 ease in, 3 ease out, 4 ease in and out. */
 export type Key = [beat: number, value: number | string, shape: number];
@@ -86,6 +87,8 @@ export interface Descriptor {
   vendor: string;
   homepage?: string | null;
   description?: string | null;
+  license: License;
+  third_party: License[];
   parameters: Parameter[];
   state_schema?: Record<"song" | "user", { path: string; type: string; description: string; min?: number | null; max?: number | null; values?: string[] | null; required: boolean }[]> | null;
   audio_buses: AudioBus[];

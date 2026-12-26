@@ -5,6 +5,7 @@ import { descriptorOf } from "../../../engine/host/descriptor.ts";
 import { bodies, library, plugins, session } from "../core/page.ts";
 import { PRESETS, type Resource, addToSlot, nameOfPreset, presetPath } from "../core/plugin/bodies.ts";
 import { type PluginRow, importPath } from "../core/plugin/plugins.ts";
+import { packageOf } from "../core/plugin/packages.ts";
 import { readPreset } from "../core/plugin/presets.ts";
 import { inTurn } from "../edit/check.ts";
 import { importPlugin } from "../edit/definitions.ts";
@@ -13,6 +14,7 @@ import type { Change } from "../edit/text.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { i18n } from "../i18n/index.ts";
+import { type LicenseShown, licensesOf } from "./licenses.ts";
 
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.global.t(key, values), reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : n < 1 << 30 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${(n / (1 << 30)).toFixed(2)} GB`);
@@ -78,7 +80,15 @@ export async function addPlugins(list?: readonly File[]) {
 export function usePluginActions() {
   const desk = useDesk(), files = useLibrary();
   /** What the plugin says about itself. Nobody has checked it. */
-  const about = (p: PluginRow) => desk.ask({ title: `${p.name} ${p.version}`, text: [t("folder.vendor", { vendor: p.vendor }), `ID: ${p.plugin}`, `${p.form === "wasm" ? ".wasm" : ".soraotoplug"} · ${sizeText(p.size)}`, p.origin === "standard" ? t("folder.standardHint") : t("modules.users", { n: library.usersOf(p.plugin).length }), `SHA-256: ${p.sha256}`].join("\n"), ok: t("screen.close"), tells: true, fields: [] });
+  const about = async (p: PluginRow) => {
+    const entry = p.origin === "standard" ? Object.values(files.catalog).find((e) => e.id === p.plugin) : undefined;
+    let licenses: LicenseShown[] | undefined, missing = "";
+    try {
+      const opened = entry ? undefined : await plugins.installed(p.plugin, true), known = entry ?? catalogEntry(descriptorOf(opened!.module), "");
+      licenses = licensesOf(known, (await packageOf(known, async () => opened!)).files, p.name);
+    } catch (e) { missing = t("licenses.missing", { reason: reason(e) }); }
+    return desk.ask({ title: `${p.name} ${p.version}`, text: [t("folder.vendor", { vendor: p.vendor }), `ID: ${p.plugin}`, `${p.form === "wasm" ? ".wasm" : ".soraotoplug"} · ${sizeText(p.size)}`, p.origin === "standard" ? t("folder.standardHint") : t("modules.users", { n: library.usersOf(p.plugin).length }), `SHA-256: ${p.sha256}`, ...(missing ? ["", missing] : [])].join("\n"), ok: t("screen.close"), tells: true, licenses, fields: [] });
+  };
   async function remove(p: PluginRow) {
     const users = library.usersOf(p.plugin), own = files.resources.filter((r) => r.home === `user:${p.plugin}`), { titleOf } = await import("../core/library.ts");
     const got = await desk.ask({

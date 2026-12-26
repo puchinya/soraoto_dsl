@@ -184,6 +184,25 @@ test("a plugin and its files go into Plugins, into a song, and out again", async
   await choose(page, page.locator("#addPlugin"), wasm(Buffer.from("nothing"))); await expect(page.getByText(/neither/).first()).toBeVisible(); await expect(user(page).locator(".plug")).toHaveCount(1);
 });
 
+test("what a plugin is and its licenses can be read without the network", async ({ page, context }) => {
+  // The plugin puts HTML into its license.
+  const bad = Buffer.from(SKETCH), was = "Permission is hereby granted, free of charge"; let at = -1; while ((at = bad.indexOf(was, at + 1)) >= 0) bad.write("<img src=x onerror=document.title='broken'> ", at);
+  await page.goto("./"); await page.locator("#newSong").click(); await plugins(page); await choose(page, page.locator("#addPlugin"), wasm(bad)); const plug = user(page).locator(`[data-home="user:${ID}"]`), menu = button(plug, "Menu of Example Sketch"), about = page.locator("dialog.ask"), parts = about.locator(".licenses details");
+  await expect(plug).toBeVisible(); await expect(page.locator("[data-folder=standard] [data-plugin-id]")).toHaveCount(2, { timeout: 20_000 });
+  await menu.click(); await page.getByRole("menuitem", { name: "Switch off" }).click();
+  await context.setOffline(true);
+  await menu.click(); await page.getByRole("menuitem", { name: "About" }).click(); await expect(parts).toHaveCount(2); await expect(parts.first()).toContainText("Example Sketch (MIT)"); await expect(parts.nth(1)).toContainText("Rust standard library (MIT)");
+  await parts.first().locator("summary").click(); await expect(parts.first().locator("pre")).toContainText("<img src=x onerror="); await expect(about.locator("img")).toHaveCount(0); expect(await page.title()).not.toBe("broken"); await button(about, "Close").click();
+  // A long text comes from the archive.
+  await page.locator('[data-plugin-id="net.puchinya.soraotodsl.super-synth"] > button').first().click(); await expect(parts).toHaveCount(3); await parts.nth(1).locator("summary").focus(); await page.keyboard.press("Enter");
+  await expect(parts.nth(1)).toContainText("Alexander Holm"); await expect(parts.nth(1).locator("pre")).toContainText("Attribution 3.0 Unported");
+  await page.setViewportSize({ width: 390, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); await button(about, "Close").click();
+});
+
+test("an effect inside the player has the license of the player", async ({ page }) => {
+  await open(page); await show(page, "Keys"); await button(device(page, "Delay"), "About Delay").click(); await expect(page.locator("dialog.ask .licenses")).toContainText("license of the app"); await expect(page.locator("dialog.ask details")).toHaveCount(0);
+});
+
 test("a plugin writes into its own folder, and another song reads it", async ({ page }) => {
   await page.goto("./"); await page.locator("#newSong").click(); await plugins(page); await choose(page, page.locator("#addPlugin"), wasm()); const plug = user(page).locator(`[data-home="user:${ID}"]`), dev = device(page, "ExampleSketch");
   const use = async () => { await button(plug, "Menu of Example Sketch").click(); await page.getByRole("menuitem", { name: "Use in a new track" }).click(); await page.locator("dialog.ask .go").click(); await page.locator("[data-tab=sound]").click(); await dev.getByRole("tab", { name: "More" }).click(); };

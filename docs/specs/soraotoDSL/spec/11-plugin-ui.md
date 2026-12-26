@@ -21,6 +21,7 @@ GUIファイルと資源を、`plugin.wasm`のcustom section `soraoto.archive`�
 /ui/...                GUIの画像
 /resources/...         プラグインが読むファイル
 /docs/guide.md         人とAI向けの使い方(§70.12)
+/docs/licenses/...     ライセンスの全文(§24.3)
 ```
 
 - パスの制約は§22.1のZIPと同じとする。圧縮は無圧縮とDeflateだけとする。
@@ -30,7 +31,7 @@ GUIファイルと資源を、`plugin.wasm`のcustom section `soraoto.archive`�
 - アーカイブの有無はdescriptorの`archive`に書く。sectionの有無と違えば検査の誤りとする。
 - Hostは、アーカイブを展開せずにPluginを一覧にできる。音を出すスレッドには渡さない。
 
-アーカイブやGUIファイルに誤りがあるときは、汎用の画面と理由を示す。音は影響を受けない。
+アーカイブやGUIファイルに誤りがあるときは、汎用の画面と理由を示す。音は影響を受けない。ただし、descriptorが指すライセンスの全文がないときは、読み込まない(§24.3)。
 
 ## 70.2 descriptorのフィールド
 

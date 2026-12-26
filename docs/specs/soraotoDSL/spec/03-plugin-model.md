@@ -1375,6 +1375,9 @@ PluginDescriptorV1 {
     tags: List<String>?
     homepage: String?
 
+    license: LicenseV1
+    third_party: List<LicenseV1>
+
     kinds: List<PluginKind>
 
     max_instances: UInt32 | null
@@ -1429,6 +1432,30 @@ PluginDescriptorV1 {
     max_data_exchange_packets_per_block: UInt32
 }
 ```
+
+### ライセンス
+
+どのPluginも、自分のライセンスと、含んでいるほかの人のソフトウェアや素材のライセンスを持つ。Hostのエンジンに内蔵のエフェクトは、自分の`plugin.wasm`を持たないので、ここに書かず、Hostのライセンスに従う。
+
+```text
+LicenseV1 {
+    name: String?          third_partyでは必須
+    version: String?
+    copyright: String?
+    license: String        SPDXの式
+    url: String?           https
+    note: String?          変更の有無や、何に使ったか
+    text: String?          全文。UTF-8で4,096バイトまで
+    file: String?          全文のファイル。"docs/licenses/..."の形
+}
+```
+
+- `license`はPlugin自身のもの、`third_party`は含んでいるものの一覧で、どちらも必須とする(MUST)。何も含まないときは空の一覧とする。
+- `license`は、SPDXの識別子を`AND`、`OR`、`WITH`、括弧でつないだ式とする。SPDXにない条件は、`LicenseRef-`で始まる識別子で書く。
+- 全文は、`text`と`file`のどちらか1つだけに書く(MUST)。長い文は`file`とし、同じ`plugin.wasm`のアーカイブ(§70.1)に置く。1ファイルは1 MiBまでのUTF-8とする。
+- `.soraotoplug`の`/renderer/`と`/resources/`に含むものも、`plugin.wasm`のdescriptorに書く。
+- Hostは、実体を作る前に、必須の項目、式の形、`file`がアーカイブにあることを調べ、誤りがあれば理由を示して読み込まない(MUST)。識別子がSPDXの一覧にあるかと、書いてあることが正しいかは調べない。
+- Hostは、Pluginを動かさずに、ライセンスの名前と全文を利用者に見せる。どの文も、書式やHTMLとして扱わない(MUST NOT)。
 
 専用の画面、ステート、ファイル、コマンドのフィールドは§70.2、説明のフィールドは§70.12、合成器のフィールド`renderer`は§31.16が加える。
 

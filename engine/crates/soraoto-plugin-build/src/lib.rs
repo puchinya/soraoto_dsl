@@ -2,13 +2,25 @@
 //! Presets are in `presets.json` next to it, by name. The descriptor's `factory_presets` and `program_lists` come from there.
 //! Writes `plugin_metadata.rs` to `OUT_DIR`; include it with `soraoto_plugin_sdk::include_metadata!()`.
 //! The plugin's version is the version of its crate.
+//! `license` and `third_party` (§24.3) name the file of each text as `source`, a path from the descriptor. A short text goes
+//! into the descriptor and a long one into the archive. The Rust standard library, which is in every plugin, is added.
 //! The folder `archive` beside the descriptor has the screen, the resources and the guide of the plugin (§70.1).
 use serde_json::{json, Map, Value};
 use std::{env, fmt::Write, fs, path::Path};
 
 mod archive;
+mod licenses;
 
 pub fn generate(descriptor: &str) {
+    write(descriptor, true);
+}
+
+/// For an effect inside the engine. It has no file of its own, so the license of the engine is enough.
+pub fn generate_builtin(descriptor: &str) {
+    write(descriptor, false);
+}
+
+fn write(descriptor: &str, licensed: bool) {
     println!("cargo:rerun-if-changed={descriptor}");
     let text = fs::read_to_string(descriptor).unwrap_or_else(|e| panic!("{descriptor}: {e}"));
     let mut json: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{descriptor}: {e}"));
@@ -22,14 +34,25 @@ pub fn generate(descriptor: &str) {
     };
     set_presets(&mut json, &presets);
     let folder = file.with_file_name("archive");
-    let files = if folder.is_dir() {
+    let mut files = if folder.is_dir() {
         println!("cargo:rerun-if-changed={}", folder.display());
         archive::read(&folder)
     } else {
         Vec::new()
     };
+    let mut read = |source: &str| {
+        let file = Path::new(descriptor).with_file_name(source);
+        println!("cargo:rerun-if-changed={}", file.display());
+        fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+    };
+    let texts = if licensed { licenses::set(&mut json, &mut read) } else { Vec::new() };
+    for (path, text) in texts {
+        assert!(files.iter().all(|f| f.0 != path), "archive: {path} is there twice");
+        files.push((path, text.into_bytes()));
+    }
+    files.sort();
     let old = json.as_object_mut().unwrap().insert("archive".into(), (!files.is_empty()).into());
-    assert!(old.is_none(), "descriptor: remove \"archive\"; it tells whether the folder is there");
+    assert!(old.is_none(), "descriptor: remove \"archive\"; it tells whether the plugin has files");
     check_services(&json);
     let bare = |key: &str| json[key].as_array().into_iter().flatten().filter(|p| p["hidden"] != true && p["description"].is_null()).count();
     let (parameters, commands) = (bare("parameters"), bare("commands"));

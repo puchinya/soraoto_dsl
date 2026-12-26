@@ -58,6 +58,18 @@ test("only a plugin of the player may have a renderer", async () => {
   const other = setUp({ list, files: { singer: Uint8Array.from([...body, 0]) } }); await assert.rejects(other.plugins.standard("singer"), /not the file/);
 });
 
+test("a plugin without its licenses does not go in", async () => {
+  const s = setUp(), mit = { license: "MIT", text: "x" }, refuse = async (change: Record<string, unknown>, why: RegExp) => assert.rejects(async () => s.plugins.check(variant(change)), why);
+  await refuse({ license: undefined }, /no license/); await refuse({ license: null }, /no license/); await refuse({ third_party: null }, /what of others/); await refuse({ license: "MIT" }, /broken|SPDX/);
+  for (const license of ["", "MIT or so", "MIT/Apache-2.0", "(MIT", "MIT WITH"]) await refuse({ license: { ...mit, license } }, /SPDX/);
+  await refuse({ license: { license: "MIT" } }, /no text/); await refuse({ license: { ...mit, file: "docs/licenses/a" } }, /two texts/); await refuse({ license: { ...mit, text: "x".repeat(4097) } }, /too long/); await refuse({ license: { ...mit, url: "javascript:alert(1)" } }, /https/);
+  await refuse({ third_party: [mit] }, /no name/); await refuse({ third_party: [{ ...mit, name: 1 }] }, /no name/);
+  for (const file of ["docs/licenses/none.txt", "docs/guide.md", "ui/main.soraotoui"]) await refuse({ third_party: [{ name: "A", license: "MIT", file }] }, /not in its archive/);
+  assert.deepEqual(await s.plugins.all(), []);
+  await s.plugins.check(variant({ license: { ...mit, license: "(MIT OR Apache-2.0 WITH LLVM-exception) AND LicenseRef-own" }, third_party: [] }));
+  await s.plugins.check(variant({ third_party: [{ name: "A", license: "CC-BY-3.0", file: "docs/licenses/CC-BY-3.0.txt" }] }, wasm("super-synth")));
+});
+
 test("only a good plugin goes in, and nothing is kept of another", async () => {
   const s = setUp(), refuse = async (file: Blob | Promise<Blob>, why: RegExp) => assert.rejects(async () => s.plugins.check(await file), why);
   await refuse(blob(new Uint8Array(100)), /neither/); await refuse(new Blob([]), /neither/); await refuse(blob(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])), /not a plugin/); await refuse(blob(SKETCH.subarray(0, 5000)), /./);
