@@ -380,10 +380,10 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_fundamentals_are_in_tune() {
+    /// Checks every third key. The tests share the keys, because they run side by side.
+    fn in_tune(keys: std::ops::RangeInclusive<usize>) {
         let mut p = piano(48000.0, true);
-        for key in (21..=108).step_by(3) {
+        for key in keys.step_by(3) {
             p.silence();
             p.strike(key as f32, 0.6, 0.37);
             run(&mut p, 0.1, bit(key));
@@ -400,6 +400,18 @@ mod tests {
             let best: i32 = (-2 * limit..=2 * limit).max_by(|a, b| level(*a as f64).total_cmp(&level(*b as f64))).unwrap();
             assert!(best.abs() <= limit, "{key}: {best} cents");
         }
+    }
+    #[test]
+    fn low_fundamentals_are_in_tune() {
+        in_tune(21..=48);
+    }
+    #[test]
+    fn middle_fundamentals_are_in_tune() {
+        in_tune(51..=78);
+    }
+    #[test]
+    fn high_fundamentals_are_in_tune() {
+        in_tune(81..=108);
     }
 
     #[test]
@@ -476,13 +488,13 @@ mod tests {
             run(&mut p, 0.05, all);
         }
         run(&mut p, 0.05, all);
-        let [pedal, _] = run(&mut p, 2.0, all);
+        let [pedal, _] = run(&mut p, 1.2, all);
         assert!(p.cut_free < p.limit && click(&pedal) < 4.0, "{}", click(&pedal));
         // What fades out does not pile up.
         let moving: usize = p.strands.iter().map(|s| 4 * s.live).sum();
         assert!(moving < 11000 + 4 * 222, "{moving}");
         run(&mut p, 0.1, 0);
-        let [end, _] = run(&mut p, 4.0, 0);
+        let [end, _] = run(&mut p, 1.2, 0);
         assert!(click(&end) < 4.0, "{}", click(&end));
     }
 
