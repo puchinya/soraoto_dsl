@@ -1,0 +1,117 @@
+// The plugins of the open song for an AI agent: what they are, whether their states are right, and their commands (spec §70.3, §70.12).
+// It works with instances of its own, as the screens do. Nothing here reaches the instance that sounds.
+import { type CatalogEntry, catalogEntry } from "../../../../engine/compiler/catalog.ts";
+import type { Catalog } from "../../../../engine/compiler/index.ts";
+import { resolve } from "../../../../engine/compiler/names.ts";
+import type { Device } from "../../../../engine/compiler/song.ts";
+import { type SlotFiles, stateBytes, writeState } from "../../../../engine/compiler/state.ts";
+import { descriptorOf } from "../../../../engine/host/descriptor.ts";
+import { editDevice, nodeOf, valuesOf } from "../../edit/device.ts";
+import type { Song } from "../../edit/tree.ts";
+import type { Session } from "../session.ts";
+import { type Made, SONG } from "../song.ts";
+import type { Bodies, Resource } from "./bodies.ts";
+import { Editor, type FileOf, type Thread } from "./editor.ts";
+import { type Package, packageOf } from "./packages.ts";
+import { type Given, Panel } from "./panel.ts";
+import { type Opened, homeOf } from "./plugins.ts";
+
+export interface Plugins { session: Session; bodies: Bodies; catalog(): Promise<Catalog>; open(module: string): Promise<Opened>; thread(): Thread }
+/** A name that a song can use. `external`: somebody else wrote it and its texts. */
+export interface Known { name: string; entry: CatalogEntry; external: boolean }
+export interface Placed extends Known { place: string; channel: string; device: Device; index: number | null }
+export interface StateError { place: string; key: string; reason: string; external: boolean }
+export interface Checked { errors: StateError[]; /** Places whose plugin could not tell, and why. */ unchecked: { place: string; reason: string }[] }
+
+/** For all checks of one text together. */
+const PATIENCE = 10_000;
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export class AgentPlugins {
+  #on: Plugins;
+  /** What a plugin said about a state, by the plugin and all that it was given. */
+  #said = new Map<string, { path: string; message: string }[]>();
+  constructor(on: Plugins) { this.#on = on; }
+
+  /** Everything that the open song can use: what comes with the player and what it imports. */
+  async known(): Promise<Known[]> {
+    const { file, made } = this.#on.session.state, own = Object.entries(await this.#on.catalog()).map(([name, entry]) => ({ name, entry, external: false }));
+    const imports = file.items.flatMap((i) => (i.kind === "import" && i.plugin ? [{ name: i.plugin.text, module: resolve(i.file.value, SONG) }] : [])), others: Known[] = [];
+    for (const { name, module } of imports) {
+      if (module === undefined) continue;
+      // One that no track uses yet was not looked at by the compiler.
+      try { others.push({ name, entry: made?.plugins?.get(module) ?? catalogEntry(descriptorOf((await this.#on.open(module)).module), module), external: true }); } catch { /* The song says what is wrong with it. */ }
+    }
+    return [...own.filter((k) => !others.some((o) => o.name === k.name)), ...others];
+  }
+  package(entry: CatalogEntry): Promise<Package> { return packageOf(entry, () => this.#on.open(entry.module)); }
+  /** Files of the user that a plugin may use, by `slot/name`. */
+  async files(entry: CatalogEntry): Promise<Resource[]> { return (await Promise.all((entry.slots ?? []).map((s) => this.#on.bodies.resources(homeOf(entry), s.id)))).flat(); }
+
+  /** Every sound and effect of a song. Effects with the same name have their number behind it. */
+  async devices(made: Made): Promise<Placed[]> {
+    const catalog = await this.#on.catalog(), out: Placed[] = [];
+    for (const c of made.song.channels) for (const [index, device] of [[null, c.sound] as const, ...c.effects.map((e, i) => [i, e] as const)]) {
+      if (!device) continue;
+      const own = catalog[device.name]?.module === device.module, entry = own ? catalog[device.name] : made.plugins?.get(device.module);
+      if (!entry) continue;
+      const alike = c.effects.flatMap((e, i) => (e.name === device.name ? [i] : []));
+      out.push({ name: device.name, entry, external: !own, channel: c.name, device, index, place: index === null ? `${c.name}.sound` : `${c.name}.effects.${device.name}${alike.length > 1 ? `[${alike.indexOf(index) + 1}]` : ""}` });
+    }
+    return out;
+  }
+
+  /** Asks each plugin whether its state in the song is right. */
+  async check(made: Made): Promise<Checked> {
+    const out: Checked = { errors: [], unchecked: [] }, until = Date.now() + PATIENCE;
+    for (const { place, entry, device, external } of await this.devices(made)) {
+      if (!device.state) continue;
+      const key = `${entry.id} ${entry.module} ${writeState(device.state)} ${JSON.stringify([device.files, device.slots])}`;
+      try {
+        let said = this.#said.get(key);
+        if (!said) {
+          if (Date.now() > until) throw new Error("there was no time to ask the plugin");
+          said = await this.#ask(entry, device);
+          if (this.#said.size > 200) this.#said.clear();
+          this.#said.set(key, said);
+        }
+        out.errors.push(...said.map((p) => ({ place, key: String(p.path), reason: String(p.message), external })));
+      } catch (e) { out.unchecked.push({ place, reason: message(e) }); }
+    }
+    return out;
+  }
+  async #ask(entry: CatalogEntry, { state, files, slots }: Device) {
+    const { bodies } = this.#on, blobs: Record<string, Blob> = {}, given: FileOf[] = [];
+    for (const { sha256, ...f } of filesIn(files, slots)) {
+      const body = await bodies.get(sha256), uri = `asset://${sha256}`;
+      if (!body) throw new Error(`the file ${f.name} is not on this device`);
+      blobs[uri] = body;
+      given.push({ ...f, size: body.size, uri });
+    }
+    const { module } = await this.#on.open(entry.module), { resources } = await this.package(entry);
+    // The state itself stays out, because an instance may refuse to begin with a wrong one.
+    const editor = new Editor(descriptorOf(module), { module, given: { sampleRate: 48000, params: {}, state: {}, files: given }, blobs, resources: new Map([...resources].map(([path, body]) => [`plugin://${entry.id}/${path}`, body])) }, this.#on.thread());
+    try { return await editor.check("song", stateBytes(state!)); } finally { editor.close(); }
+  }
+
+  /** Runs a command of a device in the open song. All its changes are one step of the undo. */
+  async run({ entry, device, channel, index, name }: Placed, made: Made, command: string, args: Given[]): Promise<{ result: unknown; changed: boolean }> {
+    const { session, bodies } = this.#on, at = { name, entry, find: (file: Song) => nodeOf(file, channel, index) };
+    let trouble = "", changed = false;
+    const panel = new Panel(entry, await this.package(entry), { params: valuesOf(entry, device, Number(made.song.tempo[0]?.a ?? 120)), preset: device.preset, state: device.state, files: device.files, slots: device.slots }, {
+      async edit(e) {
+        // Somebody may have changed the song while the command ran. Then its answer is about another one.
+        const refused = await session.edit((source, _, was) => { if (was !== made) { trouble = "the song changed while the command ran"; return []; } const all = editDevice(source, at, e); changed = all.length > 0; return all; }, { said: { key: "said.agentEdited" } });
+        if (refused) { changed = false; trouble = `the song could not take the change: ${refused.values?.detail ?? refused.key}`; }
+        return !trouble;
+      },
+      preview() {}, calm() {}, note() {}, hush() {}, menu() {}, pick: async () => [], name: async () => null, say() {}, log: (what, values) => session.log.add(what, values),
+    }, { bodies, module: async () => (await this.#on.open(entry.module)).module, thread: () => this.#on.thread(), user: { read: async () => undefined, write: async () => {} } });
+    try {
+      const result = await panel.ask(command, args);
+      if (trouble) throw new Error(trouble);
+      return { result, changed };
+    } finally { panel.close(); }
+  }
+}
+const filesIn = (files: Record<string, string> = {}, slots: SlotFiles = {}): { name: string; sha256: string; slot?: string }[] => [...Object.entries(files).map(([name, sha256]) => ({ name, sha256 })), ...Object.entries(slots).flatMap(([slot, all]) => Object.entries(all).map(([name, sha256]) => ({ name, slot, sha256 })))];

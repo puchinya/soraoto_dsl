@@ -1,10 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 5391;
+const PORT = 5391, UNSHARED = PORT + 1;
 /** Without sound: `mute-audio` and `volume_scale` silence the browser. WebKit has no such switch, so it does not play here. */
 const chromium = { ...devices["Desktop Chrome"], launchOptions: { args: ["--mute-audio"] } };
 const firefox = { ...devices["Desktop Firefox"], launchOptions: { firefoxUserPrefs: { "media.volume_scale": "0.0", "media.autoplay.default": 0 } } };
 
+/** The page of a server without the headers for shared memory, so that one thread computes everything. */
+const unshared = { baseURL: `http://localhost:${UNSHARED}/` };
 /** The browser of the user on CI. Elsewhere it is the Chromium of Playwright, which the other projects have already, so only the songs play in it. */
 const chrome = { ...chromium, channel: process.env.CI ? "chrome" : undefined };
 
@@ -16,7 +18,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: { baseURL: `http://localhost:${PORT}/`, locale: "en-US" },
-  webServer: { command: `npx vite preview --port ${PORT} --strictPort`, url: `http://localhost:${PORT}/`, reuseExistingServer: false },
+  webServer: ["", "1"].map((NO_ISOLATION, i) => ({ env: { NO_ISOLATION }, command: `npx vite preview --port ${PORT + i} --strictPort --bypass-lock`, url: `http://localhost:${PORT + i}/`, reuseExistingServer: false })),
   projects: [
     ...(process.env.CI ? ["page", "edit", "singing", "plugin", "voices", "sync"].map((name) => ({ name: `${name}-chrome`, testMatch: `${name}.spec.ts`, use: chrome })) : []),
     { name: "page", testMatch: "page.spec.ts", use: chromium },
@@ -40,5 +42,8 @@ export default defineConfig({
     { name: "agent", testMatch: "agent.spec.ts", use: { ...chromium, launchOptions: { args: ["--mute-audio", "--enable-features=WebMCP"] } } },
     { name: "play-chrome", testMatch: "play.spec.ts", use: chrome },
     { name: "play-firefox", testMatch: "play.spec.ts", use: firefox },
+    { name: "unshared-chrome", testMatch: /(play|plugin|voices)\.spec\.ts/, use: { ...chrome, ...unshared } },
+    { name: "unshared-firefox", testMatch: /(play|plugin|voices)\.spec\.ts/, use: { ...firefox, ...unshared } },
+    { name: "unshared-webkit", testMatch: /(page|plugin|voices)\.spec\.ts/, grep: /export|plugin/, use: { ...devices["Desktop Safari"], ...unshared } },
   ],
 });

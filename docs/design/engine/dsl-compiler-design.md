@@ -29,7 +29,7 @@ DSLの文字列
 | `ast.ts` | 構文木の型。どの節も、元の文字列の範囲を持つ |
 | `parser.ts` | 手書きの再帰下降の解析と、誤りからの回復 |
 | `diagnostics.ts` | 診断のコードと位置、近い名前の候補 |
-| `catalog.ts` | 音源とエフェクトの情報の型。`engine/build-catalog.ts`が`descriptor.json`と`presets.json`から作る |
+| `catalog.ts` | 音源とエフェクトの情報の型。`engine/build-catalog.ts`が`descriptor.json`、`presets.json`、アーカイブの文書から作る。説明が欠けると`build-catalog.test.ts`が失敗する |
 
 - **字句:** 同じ文字が、場所によって音符にもドラムのレーンにもなる。先に字句へ分けず、解析器が期待する終端をその場で読む。
 - **誤り:** 小節、設定、ブロックがそれぞれ自分の誤りを報告し、自分の終わりまで読み飛ばす。最も遠くまで読めた位置を、誤りの位置とする。

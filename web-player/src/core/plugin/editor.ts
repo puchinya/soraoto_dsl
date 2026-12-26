@@ -2,6 +2,7 @@
 import { encode } from "../../../../engine/host/cbor.ts";
 import type { Drawing, FileOf, Given, Listed, Region, Target, UiOutput } from "../../../../engine/host/editor.ts";
 import type { Descriptor, Value } from "../../../../engine/host/types.ts";
+import { threaded } from "../../../../engine/host/services.ts";
 import type { Answer, Begin } from "./editor.worker.ts";
 
 const CANCELLED = -10, USUAL = 2000;
@@ -10,7 +11,7 @@ export interface Thread { postMessage(message: unknown): void; terminate(): void
 
 export class Editor {
   readonly descriptor: Descriptor;
-  #thread: Thread; #stop = new SharedArrayBuffer(4); #next = 0; #over: string | null = null;
+  #thread: Thread; /** Without shared memory a running command cannot hear that it shall end. */ #stop = threaded() ? new SharedArrayBuffer(4) : null; #next = 0; #over: string | null = null;
   #waiting: { id: number; done(value: any): void; failed(e: Error): void; timer: ReturnType<typeof setTimeout> } | null = null;
   #last: Promise<unknown> = Promise.resolve();
   /** Tells once why the instance ended by itself. */
@@ -46,16 +47,16 @@ export class Editor {
     this.#last = next.catch(() => {});
     return next;
   }
-  #end(reason: string) {
+  #end(reason: string, cancelled = false) {
     if (this.#over !== null) return;
     this.#over = reason;
     this.#thread.terminate();
     const w = this.#waiting;
     this.#waiting = null;
-    if (w) { clearTimeout(w.timer); w.failed(new EditorError(reason)); }
+    if (w) { clearTimeout(w.timer); w.failed(new EditorError(reason, cancelled)); }
     this.ended(reason);
   }
-  close() { this.ended = () => {}; this.#end("closed"); }
+  close(cancelled = false) { this.ended = () => {}; this.#end("closed", cancelled); }
 
   parameters(params: Record<string, Value>): Promise<void> { return this.#ask({ do: "parameters", args: [params] }); }
   state(target: Target): Promise<Uint8Array> { return this.#ask({ do: "state", args: [target] }); }
@@ -73,9 +74,9 @@ export class Editor {
   /** `blobs` has the bodies behind the files among the arguments. */
   async run(id: string, args: unknown[], blobs: Record<string, Blob> = {}): Promise<UiOutput> {
     const limit = this.descriptor.commands?.find((c) => c.id === id)?.timeout_ms ?? USUAL;
-    return this.#ask({ do: "run", args: [id, encode(args)], blobs }, limit).finally(() => Atomics.store(new Int32Array(this.#stop), 0, 0));
+    return this.#ask({ do: "run", args: [id, encode(args)], blobs }, limit).finally(() => { if (this.#stop) Atomics.store(new Int32Array(this.#stop), 0, 0); });
   }
-  /** Asks the running command to end. It ends when it tells how far it is, or at its time limit. */
-  cancel() { Atomics.store(new Int32Array(this.#stop), 0, 1); }
+  /** Asks the running command to end. It ends when it tells how far it is, or at its time limit. False when it cannot be asked; then only the end of the instance helps. */
+  cancel() { if (this.#stop) Atomics.store(new Int32Array(this.#stop), 0, 1); return !!this.#stop; }
 }
 export type { Drawing, FileOf, Given, Listed, Region, Target, UiOutput };

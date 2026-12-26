@@ -2,14 +2,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Catalog } from "../../engine/compiler/index.ts";
-import { type Song, type Source, createEngine, descriptorOf } from "../../engine/host/engine.ts";
+import { type Song, type Source, descriptorOf, engineHere } from "../../engine/host/engine.ts";
 import { errorsOf, songCompiler } from "../src/core/song.ts";
 import { built } from "./files.ts";
 
 export const RATE = 48000;
 export const catalog: Catalog = JSON.parse(readFileSync(built.get("wasm/catalog.json")!, "utf8"));
 const compiled = Object.fromEntries([...built].filter(([served]) => served.endsWith(".wasm")).map(([served, file]) => [served, new WebAssembly.Module(readFileSync(file))]));
-export const engineWith = (workers: number) => createEngine({ engine: compiled["wasm/engine.wasm"], relay: compiled["wasm/relay.wasm"], sampleRate: RATE, workers });
+export const engineWith = (workers: number) => engineHere({ engine: compiled["wasm/engine.wasm"], relay: compiled["wasm/relay.wasm"], sampleRate: RATE, workers });
 export const engine = await engineWith(4);
 const moduleOf = (name: string) => compiled[name.endsWith(".wasm") ? name : `wasm/plugins/dsp/${name}/plugin.wasm`];
 
@@ -22,7 +22,7 @@ export const sourcesOf = (sources: Awaited<ReturnType<typeof compileSong>>["sour
 export async function read(file: string) {
   const made = await compileSong(readFileSync(file, "utf8")), [wrong] = errorsOf(made);
   if (wrong) throw new Error(`${path.basename(file)}:${wrong.line}:${wrong.column}: ${wrong.message}`);
-  return { ...made, sources: sourcesOf(made.sources) };
+  return { ...made, named: made.sources, sources: sourcesOf(made.sources) };
 }
 
 /** Both channels of a loaded song, from sample `from`. By default to 3 s after the end. `onBlock` is called after each 128 samples. */

@@ -217,6 +217,10 @@ test("while the voices are made, the song waits, and can be stopped or moved", a
   Object.assign(status, { rendering: { ...rendering, waiting: false, failed: [{ id: "a", plugin: "Singer", reason: "no", stopped: true }] }, finished: false });
   picture(200); picture(300);
   assert.strictEqual(keyOf(session), "status.voiceFailed"); assert.strictEqual(session.state.rendering?.failed.length, 1);
+  // Another phrase is waited for after one failed. The failure is still there when the song goes on.
+  const { failed } = status.rendering!;
+  status.rendering = { ...rendering, failed }; picture(400); assert.strictEqual(keyOf(session), "status.voices");
+  status.rendering = { ...rendering, waiting: false, failed }; picture(500); assert.strictEqual(keyOf(session), "status.voiceFailed");
   await session.stop(); assert.strictEqual(session.state.rendering?.failed.length, 1, "it still tells after the end");
   session.renderAgain(); assert.strictEqual(session.state.rendering, null); assert.strictEqual(calls.at(-1), "again");
   status.rendering = rendering;

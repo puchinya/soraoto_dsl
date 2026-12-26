@@ -2,6 +2,8 @@
 
 /** Status codes of the plugin ABI (spec §23.1). */
 export const STATUS = { invalidArgument: -1, badState: -2, unsupported: -3, assetUnavailable: -8, cancelled: -10 } as const;
+/** Whether a thread can get the memory of another one. A page without the headers for cross-origin isolation cannot give it. */
+export const threaded = () => globalThis.crossOriginIsolated !== false && typeof SharedArrayBuffer !== "undefined";
 /** Reads a part of a file at once. */
 export interface Asset { size: number; read(offset: number, into: Uint8Array): number }
 /** An asset whose bytes are there already. */

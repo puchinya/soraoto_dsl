@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { Float, encode } from "./cbor.ts";
 import { createEngine } from "./engine.ts";
-import { CI, output } from "./heard.ts";
+import { ALONE, CI, output } from "./heard.ts";
 
 const dir = new URL("../../build/engine/", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
@@ -29,7 +29,7 @@ function song(names: string[], change: (made: Made) => void = () => {}): Made {
   return made;
 }
 const placed = (made, memory) => made.sources.map((x) => (typeof x.module === "string" ? x : { memory, ...x }));
-const e = await createEngine({ engine, relay, workers: 4 });
+const e = await createEngine({ alone: ALONE, engine, relay, workers: 4 });
 const wait = async (done) => { for (const end = performance.now() + 15000; !done(); await new Promise((r) => setTimeout(r, 2))) if (performance.now() > end) throw new Error("the song did not play on"); };
 async function rendered(made, memory = "shared", options = {}) {
   const s = await e.load(made.plan, placed(made, memory)), out = [];

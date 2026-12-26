@@ -35,7 +35,7 @@
 | `src/core/player.ts` | 曲の読み込み、再生の操作、音声の描画 |
 | `src/core/audition.ts`、`clicks.ts`、`loudness.ts` | 試聴、メトロノームと数え、ラウドネス |
 | `src/core/modules.ts` | WASMの取得 |
-| `src/core/plugin/` | プラグインの画面の後ろにある処理。画面用の実体、ファイル、プリセット、`.soraoto.user`、`Plugins`フォルダ(`plugins.ts`) |
+| `src/core/plugin/` | プラグインの画面の後ろにある処理。画面用の実体、ファイル、プリセット、`.soraoto.user`、`Plugins`フォルダ(`plugins.ts`)、AIエージェント向けの確認とコマンド(`agent.ts`) |
 | `src/core/wav.ts`、`opus.ts` | 描画した音の符号化 |
 | `src/core/highlight.ts` | 編集欄の語の種類。コンパイラの`lexer.ts`の定義を使う |
 | `src/core/log.ts` | 動作の記録 |
@@ -56,7 +56,7 @@
 
 ## ビルド
 
-Viteはファイルを1つにまとめ、名前と場所を変える。エンジンが`import.meta.url`から探すWorkerとAudioWorkletは、そのままでは見つからない。このため、`player.ts`が2つをそれぞれ1つのファイルにまとめさせ(`?worker&url`)、その場所を`createEngine`へ渡す。
+Viteはファイルを1つにまとめ、名前と場所を変える。エンジンが`import.meta.url`から探すWorkerとAudioWorkletは、そのままでは見つからない。このため、`player.ts`がそれぞれを1つのファイルにまとめさせ(`?worker&url`)、その場所を`createEngine`へ渡す。
 
 `.wasm`と`catalog.json`は、`vite.config.ts`のプラグインが`wasm/`の下へ配る。曲の`import plugin`がこの場所を使うため、名前を変えない。代わりに、内容から作った識別子をURLに付ける。
 
@@ -73,6 +73,10 @@ WebMCPには、文書やスキルを公開する仕組みがない。このた�
 公開サイトでは、Chromeのオリジントライアルのトークンが要る。第三者用に発行されたトークンは、HTMLに書いても効かず、スクリプトから加えたときだけ効く。このため、ビルドはトークンを`<meta name="origin-trial-tokens">`に置き、登録の直前にスクリプトが加える。
 
 `edit_song`は、画面の操作と同じ`Session.edit`を通る。履歴、誤りの検査、再生中の反映は、画面の操作と同じになる。
+
+プラグインに尋ねる処理は、`src/core/plugin/agent.ts`に置く。`run_plugin_command`は、画面の後ろと同じ`Panel`を、画面なしで1回だけ作り、`ask`で動かす。Workerの中の実体、時間の上限、曲への書き込みは画面と同じになり、鳴っている実体には触れない。終わるか失敗したら、Workerごと捨てる。`CHECK_STATE`も、確認のためだけの実体に尋ねる。誤ったステートで実体を始めないよう、ステートは渡さず、ファイルだけを渡す。答えは、プラグイン、ステート、ファイルの組ごとに覚えておき、同じ内容を2度尋ねない。
+
+音源とエフェクトを書き換える処理(`src/edit/device.ts`)は、画面の部品とエージェントが同じものを使う。
 
 ## 再生の状態
 

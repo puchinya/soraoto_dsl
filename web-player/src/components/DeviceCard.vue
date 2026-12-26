@@ -4,8 +4,9 @@ import { useI18n } from "vue-i18n";
 import type { File } from "../../../engine/compiler/ast.ts";
 import type { Device } from "../../../engine/compiler/song.ts";
 import { session } from "../core/page.ts";
-import { effectsOf, moveEffect, removeEffect, soundOf } from "../edit/mix.ts";
-import { channelOf, textIn } from "../edit/tree.ts";
+import { nodeOf } from "../edit/device.ts";
+import { effectsOf, moveEffect, removeEffect } from "../edit/mix.ts";
+import { type Song, channelOf, textIn } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import IconButton from "./IconButton.vue";
@@ -14,12 +15,12 @@ import { said } from "./actions.ts";
 import { hear } from "./listen.ts";
 import PluginScreen from "./plugin/PluginScreen.vue";
 import PresetPicker from "./plugin/PresetPicker.vue";
-import { type DeviceNode, usePanel } from "./plugin/usePanel.ts";
+import { usePanel } from "./plugin/usePanel.ts";
 
 /** A sound, or an effect with its place in the row. */
 const { channel, device, index = null, count = 0 } = defineProps<{ channel: string; device: Device; index?: number | null; count?: number }>();
 const { t } = useI18n(), desk = useDesk(), files = useLibrary(), plain = ref(false), all = ref(false), large = ref(false), zoom = ref(1);
-const find = (file: File): DeviceNode | undefined => { const c = channelOf(file, channel); return (index === null ? soundOf(c) : effectsOf(c)[index]) as DeviceNode | undefined; };
+const find = (file: Song) => nodeOf(file, channel, index);
 const node = computed(() => { try { return find(desk.file); } catch { return undefined; } }), entry = computed(() => { const known = files.catalog[device.name]; return known?.module === device.module ? known : desk.song && session.state.made?.plugins?.get(device.module) || undefined; });
 const { panel, view, params, shown, preset } = usePanel(computed(() => ({ channel, device, index, entry: entry.value, node: node.value, find, color: desk.color(channel) })));
 /** Its own screen, or the usual one with every parameter. */

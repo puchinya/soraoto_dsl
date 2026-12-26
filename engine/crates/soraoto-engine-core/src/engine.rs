@@ -941,6 +941,20 @@ impl Engine {
 
     // Output.
 
+    /// Blocks after the first `read` ones that `pull` can take. The first blocks take the longest to compute, so the
+    /// sound starts when some more lie ready.
+    fn waiting(&self, s: &Session, read: u32) -> u32 {
+        let least = if read == 0 { PREFILL.min(self.lead.load(Relaxed)).min(s.total.saturating_sub(s.discard)).max(1) } else { 1 };
+        let ready = self.made.load(Acquire).saturating_sub(s.discard + read);
+        if ready >= least { ready } else { 0 }
+    }
+    /// Blocks that `pull` can take now. For the thread that pulls.
+    pub fn available(&self) -> u32 {
+        // SAFETY: as in `status`.
+        let s = unsafe { *self.session.0.get() };
+        if self.faded.load(Acquire) { 0 } else { self.waiting(&s, self.read.load(Relaxed)) }
+    }
+
     /// Takes the next audible block without waiting. Returns false and writes silence when there is none.
     pub fn pull<P: Platform>(&self, platform: &mut P, out: &mut [[f32; FRAMES]; 2]) -> bool {
         *out = [[0.0; FRAMES]; 2];
@@ -955,9 +969,7 @@ impl Engine {
         }
         let fading = self.fading.load(Acquire);
         let read = self.read.load(Relaxed);
-        // The first blocks take the longest, so the sound starts when some more lie ready.
-        let ahead = if read == 0 { PREFILL.min(self.lead.load(Relaxed)).min(s.total.saturating_sub(s.discard)).max(1) } else { 1 };
-        let ready = self.made.load(Acquire) >= s.discard + read + ahead;
+        let ready = self.waiting(&s, read) > 0;
         if ready {
             // SAFETY: the master wrote this slot before it published `done`, and writes it again only after `read` moves.
             let frame = unsafe { &*self.ring[(read % RING) as usize].0.get() };
@@ -1020,7 +1032,21 @@ impl Engine {
         self.workers.fetch_sub(1, SeqCst);
     }
 
-    /// After `work` was left by a trap. Returns whether the thread may call `work` again.
+    /// Computes a few blocks of one node, for a thread that also controls the engine. Returns whether there was something
+    /// to do. It never waits, and no thread may be in `work` meanwhile.
+    pub fn step<P: Platform>(&self, platform: &mut P, worker: usize) -> bool {
+        if self.mode.load(SeqCst) != RUN {
+            return false;
+        }
+        let Some(n) = self.pick() else { return false };
+        // Counts as in `work`, because `recover` takes the thread away after a trap.
+        self.workers.fetch_add(1, SeqCst);
+        self.run(platform, worker, n);
+        self.workers.fetch_sub(1, SeqCst);
+        true
+    }
+
+    /// After `work` or `step` was left by a trap. Returns whether the thread may call `work` again.
     pub fn recover<P: Platform>(&self, platform: &mut P, worker: usize) -> bool {
         let node = self.current[worker].swap(0, AcqRel);
         let plugin = (node as usize).checked_sub(1).and_then(|n| match self.net().nodes[n].kind {

@@ -24,6 +24,7 @@ export function makeCatalog(out?: URL): Catalog {
     const file = (n: string) => new URL(`../${folder}/${n}`, import.meta.url), read = (n: string) => JSON.parse(readFileSync(file(n), "utf8"));
     const presets = existsSync(file("presets.json")) ? read("presets.json") : {};
     catalog[name] = catalogEntry({ version: VERSION, ...read("descriptor.json") }, module, Object.fromEntries(Object.keys(presets).sort().map((n) => [n, presets[n].values])), textsOf(file("archive/")));
+    if (Object.keys(presets).length) catalog[name].presets_about = Object.fromEntries(Object.keys(presets).sort().map((n) => [n, presets[n].comment]));
     if (out && !module.startsWith("builtin:")) { const body = readFileSync(new URL(`${module}.wasm`, out)); catalog[name].file = { sha256: createHash("sha256").update(body).digest("hex"), size: body.length }; }
   }
   return catalog;

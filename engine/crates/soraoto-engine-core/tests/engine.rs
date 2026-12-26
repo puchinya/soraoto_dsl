@@ -381,6 +381,27 @@ fn output_does_not_depend_on_workers_or_look_ahead() {
 }
 
 #[test]
+fn one_thread_can_control_and_compute() {
+    let song = large();
+    let reference = song.render(2, 0, None, 1500);
+    let (engine, mut host) = song.engine(1);
+    engine.start(&mut host, 0, None, 1500).unwrap();
+    let mut out = Vec::new();
+    while out.len() < 1500 * FRAMES {
+        while engine.step(&mut host, 0) {}
+        assert!(engine.available() > 0);
+        while engine.available() > 0 {
+            let mut block = [[0.0; FRAMES]; 2];
+            assert!(engine.pull(&mut host, &mut block));
+            out.extend((0..FRAMES).map(|i| [block[0][i], block[1][i]]));
+        }
+    }
+    assert!(bits(&out) == bits(&reference) && engine.status().underruns == 0);
+    engine.park(&mut host);
+    assert!(engine.parked() && !engine.step(&mut host, 0));
+}
+
+#[test]
 fn unity_gain_passes_the_signal_unchanged() {
     let song = Song::new(vec![channel("t", Some(0), &[]), channel("bus", None, &[]), channel("master", None, &[])], vec![edge("a", 0, 1), edge("b", 1, 2)], vec![], || vec![Box::new(Counter(0))]);
     let pcm = song.render(2, 0, None, 100);

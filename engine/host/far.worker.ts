@@ -1,0 +1,69 @@
+// The thread that computes every song of an engine, for a page whose threads cannot share memory.
+import { type EngineOptions, engineHere } from "./engine.ts";
+import type { SentSource, Told } from "./far.ts";
+import type { Mode, Plan, Source } from "./types.ts";
+
+export type Ask = { ping: true } | { got: number; value?: unknown; error?: string } | { id?: number; song?: number; do: string; args: unknown[] };
+export type Said = { pong: true } | { want: number; body: string } | { id: number; part: { audio?: Float32Array; share?: number } } | { id: number; value?: unknown; error?: string; name?: string } | { song: number; told: Told; peaks?: number[]; requests: number };
+
+type Song = Awaited<ReturnType<Awaited<ReturnType<typeof engineHere>>["load"]>>;
+const node = typeof process !== "undefined" && process.versions?.node, port: any = node ? (await import("node:worker_threads")).parentPort : globalThis;
+const say = (m: Said, transfer: Transferable[] = []) => port.postMessage(m, transfer);
+/** Blocks of an export that go in one message. */
+const PART = 96 * 256;
+
+let engine: Awaited<ReturnType<typeof engineHere>>, wants = 0;
+const waiting = new Map<number, { done(v: any): void; failed(e: Error): void }>();
+/** Gets a file from the page. */
+const fetched = <T>(body: string) => new Promise<T>((done, failed) => { waiting.set(++wants, { done, failed }); say({ want: wants, body }); });
+const modules = new Map<number, WebAssembly.Module | BufferSource>();
+const sourcesOf = (list: SentSource[]) => list.map(({ resources, files, module, ...plain }): Source => ({ ...plain, module: typeof module === "number" ? modules.get(module)! : module, ...(resources && { resources: () => fetched(resources) }), ...(files && { files: files.map((f) => ({ ...f, body: () => fetched<Blob>(f.body) })) }) }));
+
+/** A song with what the page knows about it. */
+class Kept {
+  song: Song; id: number; version = 0; output: ReturnType<Song["feed"]> | null = null;
+  #last = ""; #timer: ReturnType<typeof setInterval>;
+  constructor(id: number, song: Song) { [this.id, this.song] = [id, song]; this.#timer = setInterval(() => this.tell(), 50); this.tell(); }
+  tell(peaks?: number[]) {
+    const { frame, loop } = this.song.place, told: Told = { status: this.song.status(), length: this.song.length, use: this.song.memoryUse, version: this.version, frame, loop }, text = JSON.stringify(told) + engine.renderers.requests;
+    if (!peaks && text === this.#last) return;
+    this.#last = text;
+    say({ song: this.id, told, requests: engine.renderers.requests, ...(peaks && { peaks }) });
+  }
+  end() { clearInterval(this.#timer); }
+}
+const songs = new Map<number, Kept>();
+
+async function answer(id: number | undefined, song: number | undefined, name: string, args: any[]): Promise<unknown> {
+  if (name === "start") { engine = await engineHere({ ...(args[0] as EngineOptions), alone: true }); return; }
+  if (name === "module") { modules.set(args[0], args[1]); return; }
+  if (name === "load") { const [plan, sources, mode] = args as [Plan, SentSource[], Mode]; songs.set(song!, new Kept(song!, await engine.load(plan, sourcesOf(sources), { mode }))); return; }
+  const kept = songs.get(song!);
+  if (!kept) throw new Error("the song has ended");
+  const s = kept.song;
+  switch (name) {
+    case "connect": kept.output = s.feed(args[0], (peaks) => { if (songs.has(song!)) kept.tell(peaks); }); return;
+    case "running": if (kept.output) kept.output.running = args[0]; return;
+    case "update": await s.update(args[0], sourcesOf(args[1]), args[2]); kept.version++; return;
+    case "render": {
+      let part = new Float32Array(PART), at = 0;
+      const send = () => { if (at) { const audio = part.slice(0, at); say({ id: id!, part: { audio } }, [audio.buffer]); at = 0; } };
+      await s.render({ ...args[0], onRendered: (share) => say({ id: id!, part: { share } }), onBlock(...block) { for (const c of block) { part.set(c, at); at += c.length; } if (at === PART) send(); } });
+      send();
+      return;
+    }
+    case "dispose": { kept.end(); const traps = await s.dispose(); songs.delete(song!); return traps; }
+    case "play": case "stop": case "ready": case "renderAgain": case "setAudible": case "setInteractive": case "steady": return (s[name] as (...a: any[]) => unknown)(...args);
+    default: throw new Error(`no ${name}`);
+  }
+}
+const receive = (m: Ask) => {
+  if ("ping" in m) say({ pong: true });
+  else if ("got" in m) { const w = waiting.get(m.got)!; waiting.delete(m.got); if (m.error === undefined) w.done(m.value); else w.failed(new Error(m.error)); }
+  else {
+    const { id, song } = m;
+    // The page knows the state after a call before it hears that the call is over.
+    answer(id, song, m.do, m.args).then((value) => { if (m.do !== "dispose") songs.get(song!)?.tell(); if (id !== undefined) say({ id, value }); }, (e) => { if (id !== undefined) say({ id, error: String(e?.message ?? e), name: e?.name }); else console.error(e); });
+  }
+};
+if (node) port.on("message", receive); else port.onmessage = (e: MessageEvent) => receive(e.data);

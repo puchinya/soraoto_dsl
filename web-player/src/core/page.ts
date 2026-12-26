@@ -8,6 +8,7 @@ import { MidiKeys } from "./midi.ts";
 import { fetchFile, fetchModule, urlOf } from "./modules.ts";
 import { encodeOpus } from "./opus.ts";
 import * as player from "./player.ts";
+import { AgentPlugins } from "./plugin/agent.ts";
 import { Bodies } from "./plugin/bodies.ts";
 import type { Thread } from "./plugin/editor.ts";
 import { type Opened, Plugins, installedId, withoutRenderer } from "./plugin/plugins.ts";
@@ -109,7 +110,7 @@ export function offerTools(shown: () => void) {
     document.head.append(meta);
   }
   return offer(agentTools({
-    studio, catalog, shown,
+    studio, shown, plugins: new AgentPlugins({ session, bodies, catalog, open: openPlugin, thread: editorThread }),
     compile: async (text) => (await prepare())(text, (name) => studio.textOfModule(name)),
     async skill(file) {
       const response = await fetch(new URL(`skills/soraoto-dsl/${file}`, document.baseURI));

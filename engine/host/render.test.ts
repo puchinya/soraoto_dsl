@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { crcOf, filesOf, openPackage, pack } from "../ui/archive.ts";
 import { encode } from "./cbor.ts";
 import { type Loop, type Plan, type Source, type Words, createEngine, descriptorOf } from "./engine.ts";
-import { CI, output } from "./heard.ts";
+import { ALONE, CI, output } from "./heard.ts";
 import { phrasesOf } from "./phrases.ts";
 import { Kept } from "./renderer.ts";
 
@@ -29,7 +29,7 @@ function song(phrases: [beat: number, said: [string, string]][], { params = {}, 
 }
 const four: [number, [string, string]][] = [[0, ["sa", "ku"]], [4, ["ra", "ku"]], [8, ["so", "ra"]], [12, ["ne", "ko"]]];
 
-const e = await createEngine({ engine, relay, workers: 4 });
+const e = await createEngine({ alone: ALONE, engine, relay, workers: 4 });
 async function rendered(made: Made, { memory = "shared", on = e, ...options }: { memory?: "shared" | "isolated"; on?: typeof e; at?: number; loop?: Loop; frames?: number } = {}) {
   const s = await on.load(made.plan, made.sources.map((x) => ({ memory, ...x }))), out = [new Float32Array(1 << 20), new Float32Array(1 << 20)];
   let at = 0;
@@ -46,7 +46,7 @@ const base = song(four), silent = song(four, { level: 0 }), whole = await render
   check("the voice lies under its notes", peak(voice, 0, 24000) > 0.1 && peak(voice, 50000, 93500) === 0 && peak(voice, 96100, 143000) > 0.1, peak(voice));
   check("what sounds before the note begins earlier", peak(voice, 192000 - 2400, 192000) > 0.03 && peak(voice, 192000 - 9000, 192000 - 2401) === 0);
   for (const workers of [1, 2, 4]) for (const memory of ["shared", "isolated"] as const) {
-    const on = await createEngine({ engine, relay, workers });
+    const on = await createEngine({ alone: ALONE, engine, relay, workers });
     check(`identical samples: ${workers} workers, ${memory}`, same(whole, await rendered(base, { memory, on })));
   }
   const loop: Loop = [90_000, 200_000], [one, two] = [await rendered(base, { at: 80_000, loop, frames: 400_000 }), await rendered(base, { at: 80_000, loop, frames: 400_000, memory: "isolated" })];
@@ -77,7 +77,7 @@ const base = song(four), silent = song(four, { level: 0 }), whole = await render
 }
 /** The sum of the parts, to see what an edit asks for. */
 async function edited(name: string, next: Made, count: number, memory: "shared" | "isolated" = "shared") {
-  const on = await createEngine({ engine, relay, workers: 2 }), s = await on.load(base.plan, base.sources.map((x) => ({ memory, ...x })), { mode: "realtime" }), node: any = await s.connect(output());
+  const on = await createEngine({ alone: ALONE, engine, relay, workers: 2 }), s = await on.load(base.plan, base.sources.map((x) => ({ memory, ...x })), { mode: "realtime" }), node: any = await s.connect(output());
   await s.play();
   await wait(() => s.status().rendering!.ready === 4, "the phrases");
   const before = on.renderers.requests;
@@ -97,7 +97,7 @@ await Promise.all([
 ]);
 {
   // The old sound stays until the new one is there.
-  const on = await createEngine({ engine, relay, workers: 2 }), from = song([[0, ["la", "la"]], [2, ["la", "la"]], [8, ["la", "la"]]], { level: 0 }), to = song([[0, ["la", "la"]], [2, ["slow", "la"]]], { level: 0 });
+  const on = await createEngine({ alone: ALONE, engine, relay, workers: 2 }), from = song([[0, ["la", "la"]], [2, ["la", "la"]], [8, ["la", "la"]]], { level: 0 }), to = song([[0, ["la", "la"]], [2, ["slow", "la"]]], { level: 0 });
   from.plan.tracks[0].notes[0][7]![3] = to.plan.tracks[0].notes[0][7]![3] = 6;
   const s = await on.load(from.plan, from.sources, { mode: "realtime" }), node: any = await s.connect(output());
   await s.play();
@@ -129,7 +129,7 @@ await Promise.all([
   // What fails is silent, and nothing else changes.
   const only = song([]), tones = await rendered(only);
   const failure = async (word: string) => {
-    const on = await createEngine({ engine, relay, workers: 2 }), made = song([[0, [word, "a"]], [4, ["ra", "ku"]]]), s = await on.load(made.plan, made.sources.map((x) => ({ memory: "isolated" as const, ...x })), { mode: "realtime" }), node: any = await s.connect(output());
+    const on = await createEngine({ alone: ALONE, engine, relay, workers: 2 }), made = song([[0, [word, "a"]], [4, ["ra", "ku"]]]), s = await on.load(made.plan, made.sources.map((x) => ({ memory: "isolated" as const, ...x })), { mode: "realtime" }), node: any = await s.connect(output());
     await s.play();
     const { rendering } = s.status();
     await wait(() => s.status().position > 30_000);
@@ -158,7 +158,7 @@ await Promise.all([
 }
 {
   // Waiting for the first phrase.
-  const on = await createEngine({ engine, relay, workers: 2 }), made = song([[0, ["slow", "a"]], [4, ["ra", "ku"]]]), s = await on.load(made.plan, made.sources, { mode: "realtime" });
+  const on = await createEngine({ alone: ALONE, engine, relay, workers: 2 }), made = song([[0, ["slow", "a"]], [4, ["ra", "ku"]]]), s = await on.load(made.plan, made.sources, { mode: "realtime" });
   await s.connect(output());
   const played = s.play();
   await wait(() => s.status().rendering!.waiting && s.status().rendering!.share > 0, "the waiting");

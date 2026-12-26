@@ -1,5 +1,6 @@
 // The engine: loads songs for playing and renders them to audio data.
 import { type Source, createEngine, descriptorOf, unsupported } from "../../../engine/host/engine.ts";
+import farUrl from "../../../engine/host/far.worker.ts?worker&url";
 import rendererUrl from "../../../engine/host/renderer.worker.ts?worker&url";
 import sinkUrl from "../../../engine/host/sink.ts?worker&url";
 import workerUrl from "../../../engine/host/worker.ts?worker&url";
@@ -23,7 +24,7 @@ const engines = new Map<number, ReturnType<typeof createEngine>>();
 function engineAt(sampleRate: number) {
   let starting = engines.get(sampleRate);
   if (!starting) {
-    starting = Promise.all(["engine", "relay"].map((n) => fetchModule(`wasm/${n}.wasm`))).then(([engine, relay]) => createEngine({ engine, relay, sampleRate, workerUrl: new URL(workerUrl, document.baseURI), sinkUrl: new URL(sinkUrl, document.baseURI), rendererUrl: new URL(rendererUrl, document.baseURI) }));
+    starting = Promise.all(["engine", "relay"].map((n) => fetchModule(`wasm/${n}.wasm`))).then(([engine, relay]) => createEngine({ engine, relay, sampleRate, workerUrl: new URL(workerUrl, document.baseURI), sinkUrl: new URL(sinkUrl, document.baseURI), rendererUrl: new URL(rendererUrl, document.baseURI), farUrl: new URL(farUrl, document.baseURI) }));
     engines.set(sampleRate, starting);
     starting.catch(() => engines.delete(sampleRate));
   }
@@ -82,12 +83,14 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
   const mix = () => song.setAudible(made.tracks.map(audible));
   let mixing: ReturnType<typeof setTimeout> | undefined;
   mix();
+  /** The edit that goes in. A beat means a place in the song after it, so what starts or stops waits for it, in the order of the calls. */
+  let changed: Promise<void> = Promise.resolve();
   return {
     /** Plays from a beat, also while already playing. With a loop it goes on until it is stopped. With `from` it waits for that time of the context. */
-    play(beat = 0, loop: { from: number; to: number } | null = null, from = 0) {
+    play: (beat = 0, loop: { from: number; to: number } | null = null, from = 0) => changed.then(() => {
       const at = song.sampleAt(beat);
       return loop ? song.play({ at, loop: [song.sampleAt(loop.from), song.sampleAt(loop.to)], from }) : song.play({ at, frames: song.length + tail - at, from });
-    },
+    }),
     /** Whether sound that is made ahead of time is not there yet (spec §31.16). `ready` waits for it, and is false when something else came. */
     waits: (beat: number, loop: { from: number; to: number } | null) => song.waits({ at: song.sampleAt(beat), loop: loop && [song.sampleAt(loop.from), song.sampleAt(loop.to)] }),
     ready: (beat: number, loop: { from: number; to: number } | null) => song.ready({ at: song.sampleAt(beat), loop: loop && [song.sampleAt(loop.from), song.sampleAt(loop.to)] }),
@@ -100,13 +103,17 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
     /** Measures what is played from now on. */
     async measure(listener: (levels: Levels) => void) { meter ??= await loudnessMeter(context, node); meter.start(listener); },
     /** Puts an edited song in place of this one. What did not change plays on. Keeps this one when the new one has an error. */
-    async update(next: Made) {
-      const rest = Math.ceil(tailOf(next) * context.sampleRate);
-      await song.update(next.plan, await sourcesOf(next), { tail: rest });
-      [made, tail] = [next, rest];
-      mix();
+    update(next: Made) {
+      const taking = changed.then(async () => {
+        const rest = Math.ceil(tailOf(next) * context.sampleRate);
+        await song.update(next.plan, await sourcesOf(next), { tail: rest });
+        [made, tail] = [next, rest];
+        mix();
+      });
+      changed = taking.catch(() => {});
+      return taking;
     },
-    stop: () => song.stop(),
+    stop: () => changed.then(() => song.stop()),
     /** Applies the mute and solo buttons. */
     mix() {
       mix();

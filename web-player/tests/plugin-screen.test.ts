@@ -24,6 +24,7 @@ import { Sha256 } from "../src/core/plugin/sha256.ts";
 import { Users } from "../src/core/plugin/users.ts";
 import { SLOTS, putKept } from "../src/edit/state.ts";
 import { patch } from "../src/edit/text.ts";
+import { threads } from "./editor-thread.ts";
 import { exactText } from "../src/edit/settings.ts";
 import { channelOf } from "../src/edit/tree.ts";
 import { soundOf } from "../src/edit/mix.ts";
@@ -31,34 +32,6 @@ import { soundOf } from "../src/edit/mix.ts";
 const module = new WebAssembly.Module(readFileSync(new URL("../../build/engine/sketch.wasm", import.meta.url))), entry = catalogEntry(descriptorOf(module), "sketch.wasm");
 const f = (v: number) => new Float(v), until = async (what: () => unknown) => { for (let i = 0; i < 400; i++) { if (what()) return; await wait(5); } assert.fail(`waited for ${what}`); };
 
-/** The instance on this thread. `silent` never answers these calls. */
-function threads(silent: string[] = []) {
-  const made: { asked: string[]; ended: boolean }[] = [];
-  return { made, make(): Thread {
-    const me = { asked: [] as string[], ended: false }, files = new Map<string, ReturnType<typeof bytesAsset>>();
-    let editor: EditorInstance, last = Promise.resolve();
-    made.push(me);
-    const thread: Thread = {
-      onmessage: null, onerror: null, terminate() { me.ended = true; },
-      postMessage(sent: unknown) {
-        // The code and the flag to cancel go to a thread without a copy, which this Node call does not do.
-        const { begin: b, ...rest } = sent as any, message = { ...structuredClone(rest), begin: b && { ...structuredClone({ given: b.given, resources: b.resources }), module: b.module, blobs: b.blobs, cancel: b.cancel } };
-        last = last.then(async () => {
-          const { id, begin, do: what, args, blobs } = message as any, answer = (data: object) => { if (!me.ended) thread.onmessage?.({ data: { id, ...data } } as MessageEvent); };
-          for (const [uri, blob] of Object.entries((begin?.blobs ?? blobs ?? {}) as Record<string, Blob>)) files.set(uri, bytesAsset(new Uint8Array(await blob.arrayBuffer())));
-          try {
-            if (begin) { editor = new EditorInstance(begin.module, begin.given, { asset: (uri) => files.get(uri), progress: () => !Atomics.load(new Int32Array(begin.cancel), 0) }); return answer({}); }
-            me.asked.push(what === "events" ? decode(args[0]).map((e: any) => e.kind).join("+") : what === "run" ? `run ${args[0]}` : what);
-            if (silent.includes(args[0])) return;
-            const e = editor as any;
-            answer({ value: what === "parameters" ? e.setParameters(args[0]) : what === "file" ? e.setFile(args[0]) : what === "body" ? new Blob([...e.body(args[0])]) : what === "run" ? e.run(args[0], new Encoded(args[1])) : what === "events" ? e.events(new Encoded(args[0])) : e[what](...args) });
-          } catch (e: any) { answer({ error: e.message, status: e.status, broken: e.status === undefined }); }
-        });
-      },
-    };
-    return thread;
-  } };
-}
 async function setUp(now: Partial<Now> = {}, silent: string[] = []) {
   const db = memoryDatabase(), bodies = new Bodies(db), users = new Users(db), t = threads(silent), edits: Edit[] = [], notes: string[] = [], said: string[] = [], logged: unknown[] = [];
   let song: Now = { params: { level: 0.8, release: 0.3 }, ...now }, taken = true, name: string | null = "Mine";
@@ -136,6 +109,20 @@ test("a command waits for its files, fails with a reason, and can be cancelled",
   assert.equal(s.panel.view.running, null); assert.ok(!s.panel.holds({ kind: "failed", name: "wait" }, 0, 0)); assert.equal(s.panel.view.broken, null);
   assert.equal(s.panel.choices("shapes", []), undefined); await until(() => s.panel.choices("shapes", [])); s.panel.choices("shapes", []);
   assert.equal(s.threads[0].asked.filter((a) => a === "run shapes").length, 1);
+});
+
+test("without shared memory a cancelled command ends its instance, and the next one is another", async () => {
+  Object.defineProperty(globalThis, "crossOriginIsolated", { value: false, configurable: true });
+  try {
+    const s = await setUp({}, ["wait"]);
+    s.open(); await until(() => s.panel.view.drawings.wave);
+    const run = s.panel.run([{ kind: "run", command: "wait", args: [] }, { kind: "set", parameter: "level", value: 0.1 }]);
+    await until(() => s.threads[0].asked.includes("run wait")); s.panel.cancel(); await run;
+    assert.deepEqual([s.threads[0].ended, s.panel.view.running, s.panel.view.broken, s.said, s.edits.length], [true, null, null, [], 0]); assert.ok(!s.panel.holds({ kind: "failed", name: "wait" }, 0, 0));
+    await until(() => s.panel.view.drawings.wave);
+    await s.panel.run([{ kind: "run", command: "shape", args: [{ kind: "value", value: "sine" }] }]);
+    assert.deepEqual([s.edits.length, s.threads.length, s.threads[1].ended], [1, 2, false]);
+  } finally { delete (globalThis as any).crossOriginIsolated; }
 });
 
 test("a song names the files of the user that a plugin uses, and has their sound without them again", async () => {

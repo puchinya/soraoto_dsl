@@ -36,7 +36,7 @@ npm run preview
 
 ### 配布先の条件
 
-再生と音声の書き出しは、複数のスレッドで共有メモリを使う。そのため、HTTPS(または`localhost`)と、**すべての応答**への次のヘッダーが必要である。
+再生と音声の書き出しには、HTTPS(または`localhost`)が必要である。複数のスレッドで計算するために、**すべての応答**に次のヘッダーを付ける。
 
 ```text
 Cross-Origin-Opener-Policy: same-origin
@@ -45,7 +45,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ただし`signin.html`には、この2つを**付けない**。Googleのサインインの窓とやり取りするためである。
 
-足りないときは、画面の下に理由を示し、再生と音声の書き出しを使えなくする。編集とMIDIの書き出しは使える。ヘッダーを設定できない配布先(GitHub Pagesなど)では再生できない。`npm run dev`と`npm run preview`のサーバーは、このヘッダーを付ける。
+ヘッダーを設定できない配布先(GitHub Pagesなど)では、1つのスレッドで計算する。機能は同じだが、同時に鳴らせる音の量が少なく、操作の反応が遅い。HTTPSでないときと、ブラウザに必要な機能がないときは、画面の下に理由を示し、再生と音声の書き出しを使えなくする。編集とMIDIの書き出しは使える。`npm run dev`と`npm run preview`のサーバーは、このヘッダーを付ける。
 
 `dist/_headers`は、同じヘッダーをCloudflareで付ける設定である。`soraoto.app`への公開は[`../site/README.md`](../site/README.md)にある。
 
@@ -68,7 +68,7 @@ GOOGLE_CLIENT_ID=発行されたID npm run build
 
 ### AIエージェントから使う(WebMCP)
 
-対応するブラウザでは、AIエージェントが、曲を読む、作る、直す、鳴らすツールを使える。動作は[仕様](docs/specs/agent-behavior.md)にある。
+対応するブラウザでは、AIエージェントが、曲を読む、作る、直す、鳴らすツールと、音源やエフェクトの説明を読んで使うツールを使える。動作は[仕様](docs/specs/agent-behavior.md)にある。
 
 手元のChromeで試すには、`chrome://flags/#enable-webmcp-testing`を有効にする。公開した場所で、フラグなしで使えるようにするには、公開する人が次を行う。
 
