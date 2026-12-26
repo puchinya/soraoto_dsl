@@ -270,6 +270,14 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
       if (!groups.has(key)) groups.set(key, ++syllables);
       return [groups.get(key)!, index, count, (wordAfter && last ? 1 : 0) | (phraseStart && !index ? 2 : 0) | (phraseEnd && last ? 4 : 0), surface.normalize("NFC"), reading.normalize("NFC"), language];
     };
+    const known = entryOf(device).articulations ?? {}, unknown = new Set<string>();
+    /** How the instrument plays a note. The technique says more than the accent, which is in the velocity already. 0 is nothing special. */
+    const articulationOf = (e: Performance) => {
+      const technique = e.values.technique as string | undefined, name = [technique, e.articulation].find((n) => n !== undefined && Object.hasOwn(known, n) && n !== "normal");
+      // The usual way of the track needs no name, and the pitch curve of the note bends it.
+      if (technique !== undefined && !Object.hasOwn(known, technique) && !["normal", "bend", track.options.default_technique].includes(technique) && !unknown.has(technique)) { unknown.add(technique); say(e.sources[0], `${device.name} does not know the technique ${technique}, so the note sounds as usual`, "warning"); }
+      return name === undefined ? 0 : known[name];
+    };
     for (const e of events) {
       const beat = beatOf(e.start), drum = e.type === "Drum", pitch = drum ? drumKey(e) : e.pitch! + tuned;
       if (pitch === undefined) { say(e.sources[0], `There is no key for the drum sound ${e.drum}${hint(e.drum!, Object.keys(DRUMS))}`); continue; }
@@ -279,7 +287,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
         const next = e.curve![i + 1], span = next ? (next.at - k.at) * own : 0, parts = next && k.ease !== "step" && next.value !== k.value ? Math.min(1024, Math.ceil(span * 64)) : 1;
         for (let n = 0; n < parts; n++) expressions.push([(k.at * own) + (span * n) / parts, PITCH, parts === 1 ? k.value : between(k.value, next.value, n / parts, k.ease)]);
       });
-      notes.push([beat, drum ? own : held(beat + own) - beat, pitch, clamp(e.velocity, 0, 1), 0xffff, 0, expressions, ...(e.lyric ? [wordsOf(e.lyric)] : [])]);
+      notes.push([beat, drum ? own : held(beat + own) - beat, pitch, clamp(e.velocity, 0, 1), 0xffff, articulationOf(e), expressions, ...(e.lyric ? [wordsOf(e.lyric)] : [])]);
     }
     tracks.push(track.name);
     plan.tracks.push({ id, instrument, ...(channels.has(id) && { channel: channels.get(id)! }), bend: 0, notes });

@@ -107,14 +107,14 @@ test("an update keeps the files, and another vendor does not get them", async ()
 });
 
 test("the plugins of the player come once for a version, and are what the catalog says", async () => {
-  const files = { "super-synth": wasm("super-synth"), "drum-machine": wasm("drum-machine") }, s = setUp({ files, list: catalog });
+  const files = { "super-synth": readFileSync(new URL("../../build/engine/super-synth.soraotoplug", import.meta.url)), "drum-machine": wasm("drum-machine") }, s = setUp({ files, list: catalog });
   await s.plugins.stock(); await s.plugins.stock(); assert.deepEqual(s.downloads.sort(), ["drum-machine", "super-synth"]); assert.deepEqual((await s.plugins.all()).map((p) => p.origin), ["standard", "standard"]);
   const again = () => setUp({ db: s.db, files, list: catalog }), later = again(); assert.equal((await later.plugins.standard("super-synth")).shared, true); assert.deepEqual(later.downloads, [], "the next page uses what is kept");
   // What is broken comes again.
   const hash = catalog.SuperSynth.file!.sha256; await s.db.put("bodies", { id: hash, body: blob(SKETCH), added: 0 } as never);
   const broken = again(); await broken.plugins.standard("super-synth"); assert.deepEqual(broken.downloads, ["super-synth"]); assert.equal(await hashOf((await broken.bodies.get(hash))!), hash);
   // Another version takes the place of the old one, and a wrong file is not used.
-  const next = blob(await variant({ version: "2.0.0" }, files["super-synth"]).bytes()), list = { SuperSynth: { ...catalog.SuperSynth, file: { sha256: await hashOf(next), size: next.size } } }, newer = setUp({ db: s.db, files: { "super-synth": await next.bytes() }, list });
+  const next = blob(await variant({ version: "2.0.0" }, wasm("super-synth")).bytes()), list = { SuperSynth: { ...catalog.SuperSynth, file: { sha256: await hashOf(next), size: next.size } } }, newer = setUp({ db: s.db, files: { "super-synth": await next.bytes() }, list });
   await newer.plugins.stock(); assert.deepEqual((await newer.plugins.all()).map((p) => [p.plugin, p.sha256]), [[catalog.SuperSynth.id, list.SuperSynth.file.sha256]]);
   await assert.rejects(setUp({ files, list }).plugins.standard("super-synth"), /not the file/);
   // Without a place to keep it, it is used as it came.

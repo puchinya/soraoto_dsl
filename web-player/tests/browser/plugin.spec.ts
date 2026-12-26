@@ -66,6 +66,26 @@ test("the screen of an external plugin changes the song, and undo goes back", as
   await expect.poll(() => text(page)).toMatch(/level: /);
 });
 
+test("the synthesizer shows the settings of its type, and keeps those of the others", async ({ page }) => {
+  await open(page); await show(page, "Keys");
+  const dev = device(page, "SuperSynth"), type = dev.getByRole("combobox", { name: "Type", exact: true }), knob = (name: string) => dev.getByRole("slider", { name, exact: true });
+  await expect(type).toHaveValue("wavetable"); await expect(dev.getByText("Oscillator A")).toBeVisible();
+  await type.selectOption("tine"); await expect(dev.getByText("Oscillator A")).toHaveCount(0); await knob("Bell").press("ArrowUp");
+  await expect.poll(() => text(page)).toMatch(/tine_bell_mix: /);
+  await type.selectOption("acoustic_guitar");
+  await expect(knob("Pick position")).toBeVisible(); await expect(knob("Bell")).toHaveCount(0); await expect(dev.getByText("Pedals")).toHaveCount(0);
+  await dev.getByRole("tab", { name: "Strum", exact: true }).click(); await knob("Speed").press("ArrowUp");
+  await expect.poll(() => text(page)).toMatch(/guitar_strum_speed: /);
+  // The knobs are pictures, which only the package of the plugin has. A cut in them shows the color of the type.
+  await expect(knob("Speed").locator(".ui-sprite")).toHaveCSS("background-color", "rgb(240, 166, 58)");
+  // Its words can be read whatever the theme of the page is.
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  const light = await knob("Speed").locator("span").evaluate((el) => { const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!; g.fillStyle = getComputedStyle(el).color; g.fillRect(0, 0, 1, 1); return g.getImageData(0, 0, 1, 1).data[1]; });
+  expect(light).toBeGreaterThan(130);
+  await type.selectOption("tine");
+  await expect(knob("Bell")).toBeVisible(); expect(await text(page)).toMatch(/tine_bell_mix: [^]*guitar_strum_speed: |guitar_strum_speed: [^]*tine_bell_mix: /);
+});
+
 test("the text of the state is what the screen shows", async ({ page }) => {
   await open(page); await show(page, "Lead");
   const canvas = device(page, "Sketch").locator("canvas"); await expect(page.locator("[data-region]").first()).toBeAttached(); await canvas.scrollIntoViewIfNeeded();
@@ -141,6 +161,8 @@ test("a broken screen gives the usual one and the reason", async ({ page }) => {
 test("the bundled screens work with the pointer, the keyboard, and a narrow page", async ({ page }) => {
   await open(page); await show(page, "Keys");
   const eq = device(page, "EQ"), delay = device(page, "Delay"), synth = device(page, "SuperSynth");
+  // Its pictures come with the plugin, and then the cards below it move.
+  await expect(synth.locator(".ui-screen")).toBeVisible();
   const band = eq.getByRole("button", { name: /^Band 3/ });
   await band.scrollIntoViewIfNeeded();
   const b = (await band.locator("circle").boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
@@ -194,8 +216,8 @@ test("what a plugin is and its licenses can be read without the network", async 
   await menu.click(); await page.getByRole("menuitem", { name: "About" }).click(); await expect(parts).toHaveCount(2); await expect(parts.first()).toContainText("Example Sketch (MIT)"); await expect(parts.nth(1)).toContainText("Rust standard library (MIT)");
   await parts.first().locator("summary").click(); await expect(parts.first().locator("pre")).toContainText("<img src=x onerror="); await expect(about.locator("img")).toHaveCount(0); expect(await page.title()).not.toBe("broken"); await button(about, "Close").click();
   // A long text comes from the archive.
-  await page.locator('[data-plugin-id="net.puchinya.soraotodsl.super-synth"] > button').first().click(); await expect(parts).toHaveCount(3); await parts.nth(1).locator("summary").focus(); await page.keyboard.press("Enter");
-  await expect(parts.nth(1)).toContainText("Alexander Holm"); await expect(parts.nth(1).locator("pre")).toContainText("Attribution 3.0 Unported");
+  await page.locator('[data-plugin-id="net.puchinya.soraotodsl.super-synth"] > button').first().click(); await expect(parts).toHaveCount(4); await parts.nth(1).locator("summary").focus(); await page.keyboard.press("Enter");
+  await expect(parts.nth(1)).toContainText("Alexander Holm"); await expect(parts.nth(1).locator("pre")).toContainText("Attribution 3.0 Unported"); await expect(parts.nth(2)).toContainText("guitar-phys-core 1.0.1 (MIT)");
   await page.setViewportSize({ width: 390, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); await button(about, "Close").click();
 });
 

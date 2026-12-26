@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Page, expect, test } from "@playwright/test";
 import { createServer } from "vite";
+import { complains } from "./complaints.ts";
 import { openOffline } from "./offline.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -16,7 +17,7 @@ const SHORT = 'title: "Short"\ntempo: 240\ntrack A { sound: SuperSynth.ep_keys }
 test("every file comes with the headers for shared memory", async ({ request }) => {
   const files = readdirSync(path.join(root, "dist"), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(path.join(root, "dist"), path.join(e.parentPath, e.name)));
   expect(files.length).toBeGreaterThan(30);
-  expect(files).toEqual(expect.arrayContaining(["licenses/ja/index.html", "privacy/en/index.html", "wasm/engine.wasm", "wasm/plugins/dsp/super-synth/plugin.wasm", "songs/index.json"]));
+  expect(files).toEqual(expect.arrayContaining(["licenses/ja/index.html", "privacy/en/index.html", "wasm/engine.wasm", "wasm/plugins/dsp/super-synth/plugin.soraotoplug", "songs/index.json"]));
   for (const file of ["", ...files, "no/such/file.js"]) {
     const response = await request.get(file), headers = response.headers();
     expect(response.status(), file).toBe(file.startsWith("no/") ? 404 : 200);
@@ -45,7 +46,7 @@ test("the welcome screen, a sample that becomes a song, and the next visit", asy
   const problems: string[] = [], asked = new Set<string>();
   // WebKit reports each file that the old page was still reading when it goes. In the page that stays it is a mistake.
   let leaving = false;
-  page.on("pageerror", (e) => { if (!leaving || !e.message.endsWith("due to access control checks.")) problems.push(e.message); }); page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") problems.push(m.text()); }); page.on("request", (r) => asked.add(new URL(r.url()).origin));
+  page.on("pageerror", (e) => { if (!leaving || !e.message.endsWith("due to access control checks.")) problems.push(e.message); }); page.on("console", (m) => { if (complains(m)) problems.push(m.text()); }); page.on("request", (r) => asked.add(new URL(r.url()).origin));
   await opened(page);
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   await expect(page.locator("#tempo")).toHaveValue("124");

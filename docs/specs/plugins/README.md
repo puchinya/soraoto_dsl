@@ -8,6 +8,7 @@
 | SuperSynthの音源モデル | [`dsp/super-synth/super-synth-engine-models-spec.md`](dsp/super-synth/super-synth-engine-models-spec.md) |
 | 物理モデル音源の数理仕様(ピアノ以外) | [`dsp/super-synth/physical-model-spec.md`](dsp/super-synth/physical-model-spec.md) |
 | 物理モデル音源の数理仕様(グランドピアノ) | [`dsp/super-synth/grand-piano-spec.md`](dsp/super-synth/grand-piano-spec.md) |
+| アコースティックギター | [`dsp/super-synth/acoustic-guitar-spec.md`](dsp/super-synth/acoustic-guitar-spec.md) |
 | ドラムマシン | [`dsp/drum-machine/drum-machine-spec.md`](dsp/drum-machine/drum-machine-spec.md) |
 | 標準エフェクト9個(再生エンジンに内蔵) | [`effects/standard-effects-spec.md`](effects/standard-effects-spec.md) |
 

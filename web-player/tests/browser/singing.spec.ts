@@ -1,5 +1,6 @@
 // Words and pitch on the piano roll, as a user writes them.
 import { type Page, expect, test } from "@playwright/test";
+import { complains } from "./complaints.ts";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 /** The text of the song, as the page shows it beside the notes. */
@@ -21,7 +22,7 @@ test.describe.configure({ mode: "parallel" });
 test.use({ viewport: { width: 1280, height: 1000 } });
 test.beforeEach(async ({ page }) => {
   const problems: string[] = [];
-  page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !m.text().includes("scroll-linked positioning effect")) problems.push(m.text()); });
+  page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (complains(m)) problems.push(m.text()); });
   (page as unknown as { problems: string[] }).problems = problems;
   await page.goto("./");
   await page.locator("#newSong").click();

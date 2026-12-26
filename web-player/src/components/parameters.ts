@@ -12,7 +12,7 @@ export const valueLabel = (value: string) => (i18n.global.te(`parameterValues.${
 /** A name of the language as a word, such as `voice_leading`. */
 export const wordFor = (group: "arguments" | "options" | "attributes", name: string) => (i18n.global.te(`${group}.${name}`) ? t(`${group}.${name}`) : name.replaceAll("_", " "));
 /** A value for the eye. */
-export const human = (v: number, unit: string) => (unit === "seconds" ? (v < 1 ? `${+(v * 1000).toFixed(v < 0.01 ? 1 : 0)} ms` : `${v.toFixed(2)} s`) : unit === "hz" ? (v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`) : unit === "db" ? `${v.toFixed(1)} dB` : unit === "int" ? String(Math.round(v)) : v.toFixed(2));
+export const human = (v: number, unit: string) => (unit === "seconds" ? (v < 1 ? `${+(v * 1000).toFixed(v < 0.01 ? 1 : 0)} ms` : `${v.toFixed(2)} s`) : unit === "hz" ? (v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : v < 10 ? `${+v.toFixed(2)} Hz` : `${Math.round(v)} Hz`) : unit === "db" ? `${v.toFixed(1)} dB` : unit === "int" ? String(Math.round(v)) : v.toFixed(2));
 export interface Scale { min: number; max: number; unit: string }
 /** Between 0 and 1, so that each step sounds as large as the last one. */
 export function scaleOf({ min, max, unit }: Scale) {

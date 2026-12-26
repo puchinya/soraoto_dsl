@@ -84,12 +84,12 @@ export function crc32(bytes: Uint8Array, before = 0) {
   return ~c >>> 0;
 }
 
-/** Makes a ZIP of files as they are. `crc` is known for a body that was read before. */
-export function pack(files: Iterable<{ path: string; body: Blob; crc: number }>): Blob {
+/** Makes a ZIP of files as they are. `crc` is known for a body that was read before. A body with a `size` is compressed already, and that is its length before. */
+export function pack(files: Iterable<{ path: string; body: Blob; crc: number; size?: number }>): Blob {
   const parts: (Blob | Uint8Array<ArrayBuffer>)[] = [], list: Uint8Array<ArrayBuffer>[] = [], u16 = (...v: number[]) => v.flatMap((n) => [n & 255, n >>> 8]), u32 = (...v: number[]) => v.flatMap((n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24]);
   let at = 0, count = 0;
-  for (const { path, body, crc } of files) {
-    const name = new TextEncoder().encode(path), head = [...u16(20, 0x800, 0, 0, 0x21), ...u32(crc, body.size, body.size), ...u16(name.length, 0)];
+  for (const { path, body, crc, size } of files) {
+    const name = new TextEncoder().encode(path), head = [...u16(20, 0x800, size === undefined ? 0 : 8, 0, 0x21), ...u32(crc, body.size, size ?? body.size), ...u16(name.length, 0)];
     parts.push(Uint8Array.from([...u32(0x04034b50), ...head]), name, body);
     list.push(Uint8Array.from([...u32(0x02014b50), ...u16(20), ...head, ...u16(0, 0, 0), ...u32(0, at)]), name);
     at += 30 + name.length + body.size;

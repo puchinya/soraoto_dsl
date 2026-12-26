@@ -4,7 +4,7 @@ export const STARTERS: { key: string; names: string[] }[] = [
   { key: "drums", names: "pop rock studio edm lofi".split(" ").map((n) => `DrumMachine.${n}`) },
   { key: "bass", names: synth("picked_bass round_bass pluck_bass synth_bass sub_bass acid_bass reese_bass") },
   { key: "keys", names: synth("concert_grand ep_keys soft_keys lofi_keys ep_bell organ_keys organ_drawbar") },
-  { key: "guitar", names: synth("clean_guitar driven_guitar") },
+  { key: "guitar", names: synth("acoustic_guitar acoustic_guitar_fingerstyle acoustic_guitar_bright nylon_guitar clean_guitar driven_guitar") },
   { key: "lead", names: synth("mono_lead soft_lead supersaw_lead octave_lead pulse_lead vintage_lead") },
   { key: "strings", names: synth("strings_wide synth_strings string_pad choir_pad vocal_ah") },
   { key: "wind", names: synth("brass_pop pop_brass warm_brass chord_stab sax_warm flute_air") },

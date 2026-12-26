@@ -40,7 +40,7 @@ const LAYOUT: Record<string, Kind> = { ...PLACED, gap: "number", padding: "numbe
 const PARTS: Record<string, { settings: Record<string, Kind>; children?: readonly string[]; needs?: readonly string[] }> = {
   column: { settings: LAYOUT }, row: { settings: { ...LAYOUT, wrap: "bool" } }, grid: { settings: { ...LAYOUT, columns: "count" } }, group: { settings: { ...LAYOUT, title: "words" } }, layer: { settings: LAYOUT },
   button: { settings: { ...PLACED, run: "steps" }, children: [], needs: ["run", "label"] }, menu: { settings: {}, children: ["item"] }, item: { settings: { label: "words", enabled: "parameter", run: "steps" }, children: [], needs: ["label", "run"] },
-  envelope: { settings: { ...PLACED, delay: "parameter", attack: "parameter", hold: "parameter", decay: "parameter", sustain: "parameter", release: "parameter" }, children: ["menu"] },
+  envelope: { settings: { ...PLACED, ...DRAWN, delay: "parameter", attack: "parameter", hold: "parameter", decay: "parameter", sustain: "parameter", release: "parameter" }, children: ["menu"] },
   filter_curve: { settings: PLACED, children: ["band", "menu"] }, band: { settings: { label: "words", enabled: "parameter", frequency: "parameter", gain: "parameter", q: "parameter", kind: "parameter", slope: "parameter" }, children: [], needs: ["frequency"] },
   spacer: { settings: {} }, divider: { settings: {} }, presets: { settings: { ...PLACED, save: "bool" }, children: ["menu"] },
   knob: { settings: { ...PLACED, ...DRAWN, tempo: "bool" }, children: ["menu"] }, slider: { settings: { ...PLACED, ...DRAWN, orientation: ["horizontal", "vertical"], tempo: "bool" }, children: ["menu"] }, toggle: { settings: { ...PLACED, ...DRAWN }, children: ["menu"] },

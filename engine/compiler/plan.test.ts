@@ -138,4 +138,15 @@ const NOTES = "@1 c4 | c4 |";
   const ids = (more: string, level: number) => make(`${more} track P { sound: SuperSynth.ep_keys effects { Reverb { mix: ${level} } EQ { } EQ { } } }\nsection A 1 { P { @1 c4 | } }`).sources.map((s) => s.id), before = ids("", 0.2), after = ids("track N { sound: SuperSynth.ep_keys }", 0.4);
   assert.equal(new Set(before).size, before.length); assert.deepEqual(after.filter((id) => !id.startsWith("N/")), before);
 }
+{ // The instrument is told how a note is played, by the number in its descriptor.
+  const song = (sound: string, performance: string, notes: string) => make(`track P { sound: ${sound} performance: ${performance} }\nsection A 1 { P { @4 ${notes} | } }`), numbers = (m: ReturnType<typeof make>) => m.track("P").notes.map((n) => n[5]), warned = (m: ReturnType<typeof make>) => m.problems.map((p) => p.message);
+  const known = catalog.SuperSynth.articulations!, guitar = song("SuperSynth.acoustic_guitar", "guitar", 'e4 e4{ technique: hammer } e4{ technique: palm_mute articulation: accent } e4{ articulation: "let_ring" }');
+  assert.deepEqual([numbers(guitar), warned(guitar)], [[0, known.hammer, known.palm_mute, known.let_ring], []]);
+  assert.equal(guitar.track("P").notes[3][3], guitar.track("P").notes[0][3], "an articulation leaves the velocity alone");
+  // Without a number the note sounds as usual, and the first one says so.
+  const drums = song("DrumMachine", "guitar", "e4{ technique: bend } e4{ technique: slide } e4{ technique: slide } e4>");
+  assert.deepEqual(numbers(drums), [0, 0, 0, 0]);
+  assert.deepEqual(warned(drums).filter((m) => m.includes("technique")), ["DrumMachine does not know the technique slide, so the note sounds as usual"]);
+  assert.deepEqual(warned(song("DrumMachine", "bass", "e2 e2 e2 e2")), [], "the usual way of a bass is no surprise");
+}
 console.log("PASS plan of compiled songs");

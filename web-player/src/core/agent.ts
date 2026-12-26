@@ -22,7 +22,7 @@ export interface AgentTool {
 }
 export interface Around {
   studio: Studio;
-  plugins: Pick<AgentPlugins, "known" | "package" | "files" | "devices" | "check" | "run">;
+  plugins: Pick<AgentPlugins, "known" | "guide" | "package" | "files" | "devices" | "check" | "run">;
   /** Compiles a text as if it were the open song. */
   compile(text: string): Promise<Made>;
   /** Reads a file of the skill. */
@@ -172,7 +172,7 @@ export function agentTools({ studio, plugins, compile, skill, maySound, shown }:
       if ("error" in known) return known;
       const { entry, external } = known, has = { state: entry.schema?.song.length, commands: entry.commands?.length || entry.slots?.length }, others = [...(has.state ? ["state"] : []), ...(has.commands ? ["commands"] : [])];
       if (topic === "guide") {
-        const { guide } = await plugins.package(entry);
+        const guide = await plugins.guide(entry);
         if (!guide) return marked(external, { about: cut(entry.about?.description ?? "No description.", 600), hint: `It has no guide. list_sounds with its name shows its parameters.${others.length ? ` Topics: ${others.join(", ")}.` : ""}` });
         // Long lines are cut into pieces, so that nothing of them is lost.
         const pieces = guide.replace(/\r\n?/g, "\n").split("\n").flatMap((l) => l.match(/.{1,400}/gsu) ?? [""]), out = page("lines", pieces, from, external ? 900 : ROOM);

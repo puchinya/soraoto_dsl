@@ -20,8 +20,8 @@ const run = (label: string, command: string, args: string[], cwd = root) => new 
     resolve(code === 0);
   });
 });
-const crates = ["plugin-abi", "plugin-sdk", "plugin-build", "dsp", "physical", "grand-piano", "engine-core", "drum-machine", "super-synth"].map((c) => `soraoto-${c}`).concat(readdirSync(path.join(engine, "crates", "effects")).map((e) => `soraoto-fx-${e}`)).concat("piano-fit").flatMap((c) => ["-p", c]);
-const modules = ["tone", "echo", "sketch", "drum-machine", "super-synth"].map((n) => path.join(root, "build", "engine", `${n}.wasm`)).concat(path.join(root, "build", "engine", "singer.soraotoplug"));
+const crates = ["plugin-abi", "plugin-sdk", "plugin-build", "dsp", "physical", "grand-piano", "acoustic-guitar", "engine-core", "drum-machine", "super-synth"].map((c) => `soraoto-${c}`).concat(readdirSync(path.join(engine, "crates", "effects")).map((e) => `soraoto-fx-${e}`)).concat("piano-fit").flatMap((c) => ["-p", c]);
+const modules = ["tone", "echo", "sketch", "drum-machine"].map((n) => `${n}.wasm`).concat("super-synth.soraotoplug", "singer.soraotoplug").map((n) => path.join(root, "build", "engine", n));
 const abi = path.join(root, "tools", "soraoto-abi");
 
 const compiler = [...["parser", "state", "compile", "plan", "midi"].map((n) => run(`DSL compiler, ${n}`, process.execPath, [path.join(engine, "compiler", `${n}.test.ts`)])), run("screens of plugins", process.execPath, [path.join(engine, "ui", "screen.test.ts")]), run("catalog", process.execPath, [path.join(engine, "build-catalog.test.ts")])];
