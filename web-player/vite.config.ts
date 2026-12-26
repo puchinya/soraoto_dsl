@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { type Connect, type Plugin, defineConfig } from "vite";
 import { SIGN_IN, built, cloudflareHeaders, isolationHeaders, missing } from "./scripts/files.ts";
+import { LEGAL, cloudflareRedirects, legalPages } from "./scripts/legal.ts";
 
+/** The list that Vite makes of the libraries. A page takes its place. */
+const LICENSES = "bundled-licenses.md";
 const types: Record<string, string> = { ".wasm": "application/wasm", ".json": "application/json; charset=utf-8" };
 
 /** Sends every response but one with the headers that shared memory needs. */
@@ -32,13 +35,12 @@ function engineFiles(): Plugin {
     generateBundle() {
       for (const [fileName, file] of built) this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
       this.emitFile({ type: "asset", fileName: "_headers", source: cloudflareHeaders });
-      // Cloudflare is told to leave the names of pages alone, so it needs to hear which one is first.
-      this.emitFile({ type: "asset", fileName: "_redirects", source: "/ /index.html 200\n" });
+      this.emitFile({ type: "asset", fileName: "_redirects", source: cloudflareRedirects });
     },
   };
 }
 
-/** Tells the service worker which files the page needs. It runs last, because it names the contents of them all. */
+/** Makes the pages about licenses, terms and privacy, and tells the service worker which files the page needs. It runs last, because it names the contents of them all. */
 function appFiles(): Plugin {
   return {
     name: "soraoto-app-files",
@@ -47,8 +49,11 @@ function appFiles(): Plugin {
       order: "post",
       sequential: true,
       handler({ dir }) {
+        const list = path.join(dir!, LICENSES);
+        for (const [file, html] of legalPages(readFileSync(list, "utf8"))) { mkdirSync(path.dirname(path.join(dir!, file)), { recursive: true }); writeFileSync(path.join(dir!, file), html); }
+        rmSync(list);
         const all = readdirSync(dir!, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir!, path.join(e.parentPath, e.name)).replaceAll(path.sep, "/"));
-        const needed = all.filter((file) => !/^(_|\.|sw\.js$|signin\.html$|licenses\.md$)/.test(file)).sort();
+        const needed = all.filter((file) => !/^(_|\.|sw\.js$|signin\.html$)/.test(file) && !LEGAL.some((page) => file.startsWith(`${page}/`))).sort();
         const hash = createHash("sha256");
         for (const file of needed) hash.update(file).update(readFileSync(path.join(dir!, file)));
         const addresses = needed.map((file) => file === "index.html" ? "./" : file.startsWith("wasm/") ? `${file}?v=${engineId()}` : file);
@@ -79,7 +84,7 @@ export default defineConfig({
     input: { index: "index.html", signin: "signin.html", sw: "src/sw.ts" },
     // A service worker keeps its address, or the browser never finds the next version.
     output: { entryFileNames: ({ name }) => name === "sw" ? "sw.js" : "assets/[name]-[hash].js" },
-  }, license: { fileName: "licenses.md" }, chunkSizeWarningLimit: 1000 },
+  }, license: { fileName: LICENSES }, chunkSizeWarningLimit: 1000 },
   server: { host: "127.0.0.1", fs: { allow: [".", "../engine"] } },
   preview: { host: "127.0.0.1" },
 });

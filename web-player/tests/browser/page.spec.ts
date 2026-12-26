@@ -16,7 +16,7 @@ const SHORT = 'title: "Short"\ntempo: 240\ntrack A { sound: SuperSynth.ep_keys }
 test("every file comes with the headers for shared memory", async ({ request }) => {
   const files = readdirSync(path.join(root, "dist"), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(path.join(root, "dist"), path.join(e.parentPath, e.name)));
   expect(files.length).toBeGreaterThan(30);
-  expect(files).toEqual(expect.arrayContaining(["licenses.md", "wasm/engine.wasm", "wasm/plugins/dsp/super-synth/plugin.wasm", "songs/index.json"]));
+  expect(files).toEqual(expect.arrayContaining(["licenses/ja/index.html", "privacy/en/index.html", "wasm/engine.wasm", "wasm/plugins/dsp/super-synth/plugin.wasm", "songs/index.json"]));
   for (const file of ["", ...files, "no/such/file.js"]) {
     const response = await request.get(file), headers = response.headers();
     expect(response.status(), file).toBe(file.startsWith("no/") ? 404 : 200);
@@ -238,6 +238,29 @@ for (const [width, height] of [[375, 812], [320, 568]]) test(`a narrow screen, $
   }
   await page.locator("#sourceBtn").click();
   expect(await page.locator(".cm-scroller").evaluate((e) => { e.scrollTop = 1e6; return e.scrollTop > 0; })).toBe(true);
+});
+
+test("the pages about licenses, terms and privacy", async ({ page, context }) => {
+  await page.goto("./");
+  await expect(page.locator(".welcome .links a")).toHaveText(["License", "Third-party licenses", "Terms of Service", "Privacy Policy", "Source code (GitHub)"]);
+  await page.locator("#newSong").click(); await page.locator(".explorer .end .ic").click(); await page0(page, "app");
+  for (const [name, title] of [["License", "License"], ["Third-party licenses", "Third-party licenses"], ["Terms of Service", "Terms of Service"], ["Privacy Policy", "Privacy Policy"]]) {
+    const opening = context.waitForEvent("page");
+    await page.locator(".settings .links").getByRole("link", { name, exact: true }).click();
+    const tab = await opening;
+    await expect(tab.locator("h1")).toHaveText(title);
+    await tab.getByRole("link", { name: "日本語" }).click();
+    await expect(tab.locator("html")).toHaveAttribute("lang", "ja");
+    await tab.close();
+  }
+  // Everything of others that the app has is named with its license.
+  await page.goto("third-party-licenses/");
+  await expect(page).toHaveURL(/\/en\/$/);
+  const { dependencies } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+  const names = await page.locator("h3").allTextContents();
+  for (const name of [...Object.keys(dependencies).filter((n) => n !== "vue"), "@vue/runtime-dom", "Rust standard library"]) expect(names.some((n) => n.startsWith(`${name} `)), name).toBe(true);
+  expect(await page.locator("pre").count()).toBe(names.length);
+  await expect(page.locator("article")).toContainText("Salamander Grand Piano V3, Alexander Holm, FreePats");
 });
 
 test.describe("as an app", () => {
