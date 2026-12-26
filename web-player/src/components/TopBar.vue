@@ -27,7 +27,8 @@ function show(at = session.place) {
   if (next === shown) return;
   shown = next;
   place.value.textContent = next;
-  where.value!.textContent = song.sections[sectionAt(song, at)]?.name ?? "–";
+  // A long name is cut, and the pointer shows all of it.
+  where.value!.textContent = where.value!.title = song.sections[sectionAt(song, at)]?.name ?? "–";
   beat.value = at;
 }
 let stops: (() => void)[] = [];
@@ -41,6 +42,7 @@ async function setTempo(e: Event) {
   if (value >= 10 && value <= 999 && value !== tempo.value) await desk.edit((s, f) => putSong(s, f, "tempo", String(+value.toFixed(2))));
   input.value = String(tempo.value);
 }
+const loops = computed(() => (store.state.loop && desk.song ? barsText(desk.song, store.state.loop) : ""));
 const on = computed(() => store.playing || store.state.mode === "starting");
 </script>
 
@@ -65,15 +67,15 @@ const on = computed(() => store.playing || store.state.mode === "starting");
       <IconButton class="wide" icon="countIn" :label="t('transport.countIn')" :pressed="files.device.countIn" @click="desk.device({ countIn: !files.device.countIn })" />
     </div>
     <div class="lcd">
-      <div class="big"><output ref="place" class="num">1.1</output><small>{{ t("lcd.place") }}</small></div>
-      <div><output ref="clock" class="num">0:00</output><small>{{ total }}</small></div>
-      <div class="wide"><output ref="where">–</output><small>{{ t("lcd.section") }}</small></div>
-      <label :title="written ? '' : t('lcd.formula')"><input id="tempo" class="num" type="number" min="10" max="999" step="1" inputmode="decimal" :value="tempo" :disabled="!written || !store.document" @change="setTempo" @keydown.enter="($event.target as HTMLInputElement).blur()" /><small>{{ t("lcd.tempo") }}</small></label>
-      <button type="button" class="wide" :title="t('views.song')" @click="desk.view = 'song'"><output class="num">{{ meter }}</output><small>{{ t("lcd.meter") }}</small></button>
-      <button type="button" class="wide" :title="t('views.song')" @click="desk.view = 'song'"><output>{{ keyText }}</output><small>{{ t("lcd.key") }}</small></button>
+      <div class="big" style="--w: 6ch"><output ref="place" class="num">1.1</output><small>{{ t("lcd.place") }}</small></div>
+      <div style="--w: 5ch"><output ref="clock" class="num">0:00</output><small>{{ total }}</small></div>
+      <div class="wide" style="--w: 9ch"><output ref="where">–</output><small>{{ t("lcd.section") }}</small></div>
+      <label style="--w: 56px" :title="written ? '' : t('lcd.formula')"><input id="tempo" class="num" type="number" min="10" max="999" step="1" inputmode="decimal" :value="tempo" :disabled="!written || !store.document" @change="setTempo" @keydown.enter="($event.target as HTMLInputElement).blur()" /><small>{{ t("lcd.tempo") }}</small></label>
+      <button type="button" class="wide" style="--w: 5ch" :title="t('views.song')" @click="desk.view = 'song'"><output class="num">{{ meter }}</output><small>{{ t("lcd.meter") }}</small></button>
+      <button type="button" class="wide" style="--w: 9ch" :title="t('views.song')" @click="desk.view = 'song'"><output :title="keyText">{{ keyText }}</output><small>{{ t("lcd.key") }}</small></button>
     </div>
     <div class="side right">
-      <span class="wide narrowless loops">{{ store.state.loop && desk.song ? barsText(desk.song, store.state.loop) : "" }}</span>
+      <span class="wide narrowless loops" :title="loops">{{ loops }}</span>
       <IconButton icon="export" :label="t('tools.files')" @click="actions.fileMenu($event.currentTarget as HTMLElement)" />
       <IconButton icon="settings" :label="t('settings.title')" :hint="keysText('Mod+,')" @click="desk.settings = 'start'" />
       <IconButton id="pluginsBtn" icon="plugins" :label="t('plugins.title')" :pressed="plugins" @click="emit('toggle', 'plugins')" />

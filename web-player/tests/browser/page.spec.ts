@@ -102,6 +102,21 @@ test("every published song opens without a mistake", async ({ page }) => {
   }
 });
 
+test("the display above the song keeps its width, whatever it shows", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await opened(page);
+  const song = (tempo: string, meter: string, key: string, name: string) => `title: "T"\ntempo: ${tempo}\nmeter: ${meter}\nkey: ${key}\ntrack A { sound: SuperSynth }\nsection ${name} 1 { A { c4 | } }\narrangement { ${name} }\n`;
+  const cells = () => page.locator(".lcd > *").evaluateAll((all) => all.map((e) => { const { x, width } = e.getBoundingClientRect(); return [Math.round(x), Math.round(width)]; }));
+  await write(page, song("90", "4/4", "C.major", "A"));
+  await expect(page.locator("#tempo")).toHaveValue("90"); await expect(page.locator(".lcd")).toContainText("4/4");
+  const short = await cells();
+  await write(page, song("102.5", "12/8", "C.mixolydian", "TheLastChorusOfTheSong"));
+  await expect(page.locator("#tempo")).toHaveValue("102.5"); await expect(page.locator(".lcd")).toContainText("12/8"); await expect(page.locator(".lcd")).toContainText("TheLastChorusOfTheSong");
+  expect(await cells()).toEqual(short);
+  await page.locator("#loopBtn").click(); await expect(page.locator("#loopBtn")).toHaveAttribute("aria-pressed", "true");
+  expect(await cells()).toEqual(short); await expect(page.locator("#pluginsBtn")).toBeInViewport({ ratio: 1 });
+});
+
 test("exports", async ({ page }) => {
   await opened(page);
   await write(page, SHORT);
