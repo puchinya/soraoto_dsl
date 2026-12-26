@@ -34,6 +34,7 @@ Semantic ownershipは§60.0に従う。
 | `spec/09-conformance.md` | 検査器 / 相互運用 / 完全性の一覧 | §67–68 |
 | `spec/10-ui.md` | GUIの宣言言語 | §69 |
 | `spec/11-plugin-ui.md` | Pluginの専用GUI / ステート / ファイル / コマンド | §70 |
+| `spec/12-sound-server.md` | 音源サーバー / WebSocketの通信 | §71 |
 | `examples/soraotoDSL-example.md` | 例 / 早見表 / 役割ごとの案内 | §56–58 |
 
 ## 保守

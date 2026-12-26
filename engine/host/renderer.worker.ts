@@ -3,7 +3,10 @@
 import type { RenderRequest, Rendered } from "./types.ts";
 
 export interface Files { package: Map<string, Blob>; own: Map<string, Blob> }
-export type ToRenderer = { files: Files } | { id: number; request: RenderRequest } | { cancel: number };
+/** A file that a renderer behind a port gets by itself. */
+export interface Named { slot: string; name: string; size: number; sha256: string }
+/** Only one behind a port hears `begin` and `end`. */
+export type ToRenderer = { files: Files } | { begin: { files: Named[]; sampleRate: number } } | { end: true } | { id: number; request: RenderRequest } | { cancel: number };
 export type FromRenderer = { ready: true } | { broken: string } | { id: number; done: Rendered } | { id: number; failed: string } | { id: number; share: number };
 
 const node = typeof process !== "undefined" && process.versions?.node, port: any = node ? (await import("node:worker_threads")).parentPort : globalThis;
@@ -43,6 +46,6 @@ async function render(id: number, request: RenderRequest) {
 const receive = (m: ToRenderer) => {
   if ("files" in m) begin(m.files).then(() => send({ ready: true }), (e) => send({ broken: text(e) }));
   else if ("cancel" in m) running.get(m.cancel)?.abort(new Error("not needed any more"));
-  else void render(m.id, m.request);
+  else if ("request" in m) void render(m.id, m.request);
 };
 if (node) port.on("message", receive); else port.onmessage = (e: MessageEvent) => receive(e.data);

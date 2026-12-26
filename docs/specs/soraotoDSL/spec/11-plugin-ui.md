@@ -54,6 +54,20 @@ FileSlotV1 {
     required: Bool
     writable: Bool?             Pluginが自分で書き込める
     terms_url: String?          https
+    downloads: List<DownloadV1>?    音源サーバー(§71.6)だけが使う
+}
+
+DownloadV1 {
+    name: String                枠での名前
+    title: String
+    description: String?
+    url: String                 https
+    size: UInt64
+    sha256: String              urlの内容
+    entry: String?              tgzの中から取り出すパス。省くとurlの内容そのもの
+    terms: List<{ title: String  file: String  url: String }>    fileはアーカイブの/docs/terms/の中の全文
+    credits: List<String>
+    unavailable: String?        このコンピューターで使えない理由
 }
 
 CommandV1 {

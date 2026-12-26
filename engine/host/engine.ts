@@ -372,8 +372,9 @@ class Song {
 
   /** Creates the plugin `i`. Whatever it allocates is recorded first, for `#discard`. */
   async #create(plan: Plan, part: Part, i: number, made: Made, lanes: Set<string>): Promise<Item> {
+    // The files of a renderer that is far away stay where it is.
     const resources = [...((await part.resources?.()) ?? [])].map(([path, body]) => [`plugin://${part.descriptor.id}/${path}`, body] as const);
-    const assets = new Map<string, Uint8Array | Blob>([...resources, ...await Promise.all(part.files.map(async (f) => [`asset://${f.sha256}`, await f.body()] as const))]), waits = [...assets.values()].some((b) => b instanceof Blob);
+    const assets = new Map<string, Uint8Array | Blob>([...resources, ...await Promise.all((part.renderer && "port" in part.renderer ? [] : part.files).map(async (f) => [`asset://${f.sha256}`, await f.body()] as const))]), waits = [...assets.values()].some((b) => b instanceof Blob);
     this.#files = waits ? new Map() : assets as Map<string, Uint8Array>;
     const x = this.#x, { linked, descriptor: d } = part, memory = this.#memory;
     const { linked: _, ...kept } = part, item: Item = { ...kept, lanes, unit: null, blocks: [], slot: [] };
@@ -660,6 +661,9 @@ class Song {
     } catch { return false; }
     return !!x.engine_reached(h);
   }
+
+  /** Makes the rendered sound of the whole song and plays nothing. The sound is kept for songs that come later. Ends early with `dispose`. */
+  async ahead() { const { signal } = this.#wait(); await this.#rendered.all(signal); }
 
   /** Renders `frames` samples from `at` as fast as the threads allow. `onBlock(left, right)` gets views that it must copy.
    *  The rendered sound of the whole song comes first, and `onRendered` hears how much of it is there. */

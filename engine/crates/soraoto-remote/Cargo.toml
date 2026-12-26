@@ -1,0 +1,12 @@
+[package]
+name = "soraoto-remote"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+
+[dependencies]
+soraoto-plugin-abi = { path = "../soraoto-plugin-abi" }

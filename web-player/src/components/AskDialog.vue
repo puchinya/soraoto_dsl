@@ -26,6 +26,9 @@ const text = (value: string | number) => String(value);
     <form v-if="desk.question" @submit.prevent="send">
       <h2 id="askTitle">{{ desk.question.title }}</h2>
       <p v-if="desk.question.text">{{ desk.question.text }}</p>
+      <section v-if="desk.question.terms" class="licenses terms"><h3>{{ t("server.terms") }}</h3>
+        <details v-for="(l, i) in desk.question.terms" :key="i" open><summary>{{ l.title }}</summary><p v-if="l.url"><a :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.url }}</a></p><pre tabindex="0" :aria-label="l.title">{{ l.text }}</pre></details>
+      </section>
       <section v-if="desk.question.licenses" class="licenses"><h3>{{ t("licenses.title") }}</h3>
         <p v-if="!desk.question.licenses.length">{{ t("licenses.app") }}</p>
         <details v-for="(l, i) in desk.question.licenses" :key="i"><summary>{{ l.title }}</summary>

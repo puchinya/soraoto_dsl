@@ -52,7 +52,7 @@ const role = (r: Region) => ({ slider: "slider", button: "button", checkbox: "ch
 </script>
 
 <template>
-  <div ref="box" class="ui-canvas" role="group" :aria-label="label ?? about.description" :style="{ height: `${height}px` }">
+  <div ref="box" class="ui-canvas" :data-canvas="id" role="group" :aria-label="label ?? about.description" :style="{ height: `${height}px` }">
     <canvas ref="el" aria-hidden="true" :style="{ cursor: CURSORS[drawing?.cursor ?? ''] ?? drawing?.cursor }" @pointerdown="down" @pointermove="pointer('pointer_move', $event)" @pointerup="$event.button === 2 || pointer('pointer_up', $event)" @pointercancel="pointer('pointer_cancel', $event)" @wheel.prevent="send('wheel', { ...spot($event), dx: f($event.deltaX), dy: f($event.deltaY) })" @contextmenu="menu($event)" />
     <span v-for="r in drawing?.regions" :key="r.id" :data-region="r.id" :role="role(r)" :tabindex="r.role === 'image' ? undefined : 0" :aria-label="r.label" :aria-valuemin="r.role === 'slider' ? 0 : undefined" :aria-valuemax="r.role === 'slider' ? 1 : undefined" :aria-valuenow="r.role === 'slider' ? r.value ?? 0 : undefined" :aria-valuetext="r.role === 'slider' ? r.value_text ?? undefined : undefined" :aria-checked="r.role === 'checkbox' || r.role === 'option' ? !!r.value : undefined"
       :style="{ left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` }" @focus="send('focus')" @blur="send('blur')" @keydown="key('key_down', $event, r)" @keyup="key('key_up', $event, r)" />

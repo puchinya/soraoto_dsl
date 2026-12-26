@@ -18,9 +18,11 @@ const INSTALLED = /^songs\/Plugins\/(.+)\.(?:wasm|soraotoplug)$/;
 /** The ID of an installed plugin that a song imports. */
 export const installedId = (module: string) => INSTALLED.exec(module)?.[1];
 /** How a song imports it. */
-export const importPath = (p: Pick<PluginRow, "plugin" | "form">) => `./Plugins/${p.plugin}.${p.form}`;
+export const importPath = (p: { plugin: string; form: PluginRow["form"] | "server" }) => (p.form === "server" ? `server:${p.plugin}` : `./Plugins/${p.plugin}.${p.form}`);
+/** What a song names for it. */
+export const moduleOf = (p: Parameters<typeof importPath>[0]) => importPath(p).replace(/^\./, "songs");
 /** The folder with the files of the user for a plugin. Another origin with the same ID never sees them. */
-export const homeOf = ({ id, module }: Pick<CatalogEntry, "id" | "module">) => `${installedId(module) !== undefined ? "user" : /\.(?:wasm|soraotoplug)$/.test(module) ? "url" : "standard"}:${id}`;
+export const homeOf = ({ id, module }: Pick<CatalogEntry, "id" | "module">) => `${module.startsWith("server:") ? "server" : installedId(module) !== undefined ? "user" : /\.(?:wasm|soraotoplug)$/.test(module) ? "url" : "standard"}:${id}`;
 export const goodId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9][\w.-]{0,149}$/.test(id) && !id.includes("..");
 
 const WASM = 0x6d736100, ZIP = 0x04034b50, MOST = 256 << 20, NONE: ReadonlyMap<string, Blob> = new Map();
@@ -30,16 +32,27 @@ export function withoutRenderer<T extends Pick<Descriptor, "name" | "renderer">>
   if (d.renderer || files?.size) throw new TypeError(`${d.name} has a program that makes its sound, and only plugins of the player may run one`);
   return d;
 }
-/** Refuses what a song could not use. Nothing of the plugin runs. */
-function described(module: WebAssembly.Module, renderer?: ReadonlyMap<string, Blob>): Descriptor {
-  if (WebAssembly.Module.customSections(module, "soraoto.plugin.v1").length !== 1) throw new TypeError("this is not a plugin");
-  const d = checkedDescriptor(module), text = (v: unknown) => typeof v === "string" && !!v.trim() && v.length <= 200;
+/** Refuses a descriptor that a song could not use. */
+function good(d: Descriptor): Descriptor {
+  const text = (v: unknown) => typeof v === "string" && !!v.trim() && v.length <= 200;
   if (!goodId(d.id)) throw new TypeError("the plugin has no good id");
   if (!text(d.name) || !text((d as any).vendor) || !text((d as any).version)) throw new TypeError("the plugin has no name, vendor or version");
   if (!["instrument", "effect"].includes((d as any).kinds?.[0])) throw new TypeError("it is no instrument and no effect");
+  if (!Array.isArray(d.parameters) || !Array.isArray(d.audio_buses)) throw new TypeError("the descriptor is broken");
+  return d;
+}
+/** The same for an instrument of a sound server. Its program is not in the page. */
+export function checkedServed(d: Descriptor): Descriptor {
+  good(d);
+  if (!d.renderer) throw new TypeError(`${d.name} makes its sound while the song plays, which this version cannot use yet`);
+  return d;
+}
+/** Refuses what a song could not use. Nothing of the plugin runs. */
+function described(module: WebAssembly.Module, renderer?: ReadonlyMap<string, Blob>): Descriptor {
+  if (WebAssembly.Module.customSections(module, "soraoto.plugin.v1").length !== 1) throw new TypeError("this is not a plugin");
+  const d = good(checkedDescriptor(module));
   const has = new Set(WebAssembly.Module.exports(module).map((x) => x.name)), absent = ["layout", "create", "control", "activate", "start_processing", "process"].filter((n) => !has.has(`soraoto_plugin_${n}`));
   if (absent.length) throw new TypeError(`the plugin has no ${absent.join(", ")}`);
-  if (!Array.isArray(d.parameters) || !Array.isArray(d.audio_buses)) throw new TypeError("the descriptor is broken");
   return withoutRenderer(d, renderer);
 }
 

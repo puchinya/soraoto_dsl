@@ -8,6 +8,11 @@ const SONG = `title: "Sketches"\ntempo: 120\nimport plugin Sketch from "./sketch
 test.use({ serviceWorkers: "block" });
 
 const button = (page: Page | Locator, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" }), source = (page: Page) => page.locator(".cm-content");
+/** Adds the track of the open question and shows its sound. The page shows the notes of a new track once the song has it, so that must come first. */
+async function added(page: Page) {
+  const ask = page.locator("dialog.ask"), name = await ask.locator("input").first().inputValue();
+  await ask.locator(".go").click(); await expect(page.locator(".dock .head")).toContainText(`› ${name}`); await page.locator("[data-tab=sound]").click();
+}
 /** The wasm with another text in its archive, which is stored as it is. */
 function changed(from: string, to: string) {
   const out = Buffer.from(SKETCH), at = out.lastIndexOf(from);
@@ -189,9 +194,9 @@ test("a plugin and its files go into Plugins, into a song, and out again", async
   await plugins(page); await choose(page, page.locator("#addPlugin"), wasm()); const plug = user(page).locator(`[data-home="user:${ID}"]`), menu = button(plug, "Menu of Example Sketch"); await expect(plug).toContainText("Not used");
   await expect(user(page)).toContainText("Only on this device");
   const facts = page.locator("dialog.ask"); await page.locator("[data-folder=standard] [data-plugin-id] > button").first().click(); await expect(facts).toContainText("SHA-256"); await expect(facts.getByRole("button")).toHaveText(["Close"]); await button(facts, "Close").click(); await expect(facts).toBeHidden();
-  await menu.click(); await page.getByRole("menuitem", { name: "Use in a new track" }).click(); await page.locator("dialog.ask input").first().fill("Drawn"); await page.locator("dialog.ask .go").click();
+  await menu.click(); await page.getByRole("menuitem", { name: "Use in a new track" }).click(); await page.locator("dialog.ask input").first().fill("Drawn"); await added(page);
   await expect.poll(() => text(page)).toContain(`import plugin ExampleSketch from "./Plugins/${ID}.wasm"`); expect(await text(page)).toMatch(/track Drawn \{\s*sound: ExampleSketch/); await expect(plug).toContainText("Used by 1 song");
-  await page.locator("[data-tab=sound]").click(); const dev = device(page, "ExampleSketch"); await dev.getByRole("tab", { name: "More" }).click();
+  const dev = device(page, "ExampleSketch"); await dev.getByRole("tab", { name: "More" }).click();
   await choose(page, button(dev, /^Add a file/), { name: "m.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(64, 200) }); await button(dev, "Play this model").click();
   await expect.poll(async () => (await page.locator(".cm-content").textContent())).toMatch(/slots \{\s*models \{\s*"m\.bin": "sha256:/);
   // What leaves the page does not name the files of the user.
@@ -227,7 +232,7 @@ test("an effect inside the player has the license of the player", async ({ page 
 
 test("a plugin writes into its own folder, and another song reads it", async ({ page }) => {
   await page.goto("./"); await page.locator("#newSong").click(); await plugins(page); await choose(page, page.locator("#addPlugin"), wasm()); const plug = user(page).locator(`[data-home="user:${ID}"]`), dev = device(page, "ExampleSketch");
-  const use = async () => { await button(plug, "Menu of Example Sketch").click(); await page.getByRole("menuitem", { name: "Use in a new track" }).click(); await page.locator("dialog.ask .go").click(); await page.locator("[data-tab=sound]").click(); await dev.getByRole("tab", { name: "More" }).click(); };
+  const use = async () => { await button(plug, "Menu of Example Sketch").click(); await page.getByRole("menuitem", { name: "Use in a new track" }).click(); await added(page); await dev.getByRole("tab", { name: "More" }).click(); };
   await use(); await button(dev, "Store the wave").click(); await expect(button(dev, "Stored wave")).toBeVisible(); await expect(page.locator("dialog.ask")).toBeHidden();
   await plug.locator("summary").first().click(); await expect(plug.locator('[data-file="waves/last.wave"]')).toContainText("128 B");
   await page.locator("[data-shows=project]").click(); await expect(user(page)).toHaveCount(0); await page.locator(".explorer > .line").first().click(); await expect.poll(() => text(page)).not.toContain("ExampleSketch"); await page.locator("[data-shows=project]").press("ArrowRight"); await expect(page.locator("[data-shows=plugins]")).toBeFocused();
@@ -246,7 +251,7 @@ test("the plugins of the player come once, and the next visit uses what is there
 test("a file of 100 MB is kept once and read in parts", async ({ page }) => {
   const path = test.info().outputPath("big.bin"), bytes = Buffer.alloc(100 << 20, 128); bytes.fill(228, bytes.length - 32); writeFileSync(path, bytes);
   await page.goto("./"); await page.locator("#newSong").click(); await plugins(page); await choose(page, page.locator("#addPlugin"), wasm()); const plug = user(page).locator(`[data-home="user:${ID}"]`);
-  await button(plug, "Menu of Example Sketch").click(); await page.getByRole("menuitem", { name: "Use in a new track" }).click(); await page.locator("dialog.ask .go").click(); await page.locator("[data-tab=sound]").click();
+  await button(plug, "Menu of Example Sketch").click(); await page.getByRole("menuitem", { name: "Use in a new track" }).click(); await added(page);
   const dev = device(page, "ExampleSketch"); await dev.getByRole("tab", { name: "More" }).click(); await choose(page, button(dev, /^Add a file/), path); await expect(dev.getByText("100.0 MB")).toBeVisible({ timeout: 30_000 });
   await button(dev, "Play this model").click(); await expect.poll(() => page.locator(".cm-content").textContent(), { timeout: 20_000 }).toContain('"big.bin": "sha256:');
   const kept = await page.evaluate(async () => { const db = await new Promise<IDBDatabase>((r) => { const q = indexedDB.open("soraoto"); q.onsuccess = () => r(q.result); }); const all = await new Promise<{ body: Blob }[]>((r) => { const q = db.transaction("bodies").objectStore("bodies").getAll(); q.onsuccess = () => r(q.result); }); db.close(); return all.filter((b) => (b.body.size ?? (b.body as unknown as ArrayBuffer).byteLength) > 9e7).length; }); expect(kept).toBe(1);

@@ -117,6 +117,14 @@ npm run test:screen
 npm run test:browser -- --project=play-chrome
 ```
 
+音源サーバー([仕様の§71](../docs/specs/soraotoDSL/spec/12-sound-server.md))の試験は、隣のフォルダに[`soraoto_sound_server`](https://github.com/puchinya/soraoto_sound_server)があり、`cargo build`と`cargo build --release`を済ませているときだけ動く。音は鳴らさない。`server-firefox`もある:
+
+```bash
+npm run test:browser -- --project=server
+```
+
+試験は5391番のポートを使う。ほかの作業と重なるときは、環境変数`PLAYER_TEST_PORT`で変える。
+
 収録曲のミックスは、音を鳴らさずに測れる。曲とセクションごとのラウドネス、ピーク、左右の広がり、帯域の割合を表示する。`--tracks`はトラックごとの音量を加え、`--wav=フォルダ`はWAVを書き出す。`--edits`は、編集してからコンパイルが終わるまでの時間だけを測る:
 
 ```bash

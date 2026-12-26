@@ -44,16 +44,16 @@ function tailOf({ song }: Made) {
 /** Where the player gets the plugins and the files of a song, and whom it tells that files are missing. The page sets them. */
 export const files = {
   open: async (_module: string): Promise<Opened> => { throw new Error("there are no plugins"); },
-  body: async (_sha256: string): Promise<Blob | undefined> => undefined,
+  body: async (_sha256: string, _home: string): Promise<Blob | undefined> => undefined,
   absent: async (_home: string, _source: Pick<Made["sources"][number], "files" | "slots">): Promise<Missing[]> => [],
   missing(_plugin: string, _files: Missing[]) {},
 };
 /** The state and the files of a plugin. Without all of its files it sounds as without a state (spec §70.6). */
 async function keptOf({ id, module, state, files: own, slots }: Made["sources"][number], plugin: string): Promise<Pick<Source, "state" | "files">> {
-  const gone = own || slots ? await files.absent(homeOf({ id: plugin, module }), { files: own, slots }) : [];
+  const home = homeOf({ id: plugin, module }), gone = own || slots ? await files.absent(home, { files: own, slots }) : [];
   if (gone.length) { files.missing(id, gone); return {}; }
   const named = [...Object.entries(own ?? {}).map(([name, sha256]) => ({ name, sha256 })), ...Object.entries(slots ?? {}).flatMap(([slot, f]) => Object.entries(f).map(([name, sha256]) => ({ slot, name, sha256 })))];
-  const list = await Promise.all(named.map(async (f) => { const body = (await files.body(f.sha256))!; return { ...f, size: body.size, body: async () => body }; }));
+  const list = await Promise.all(named.map(async (f) => { const body = (await files.body(f.sha256, home))!; return { ...f, size: body.size, body: async () => body }; }));
   return { ...(state && { state }), ...(list.length && { files: list }) };
 }
 
@@ -133,6 +133,17 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
 }
 
 export type Playing = Awaited<ReturnType<typeof load>>;
+
+/**
+ * Makes the voices of a song before someone plays it, so that Play need not wait for them. Null for a song without any.
+ * `done` never fails: Play tells what is wrong. `sampleRate` is only asked when it is needed.
+ */
+export async function ahead(made: Made, sampleRate: () => number): Promise<{ done: Promise<void>; dispose(): Promise<unknown> } | null> {
+  const opened = await Promise.all(made.sources.filter((s) => !s.module.startsWith("builtin:")).map((s) => files.open(s.module)));
+  if (unsupported() || !opened.some((o) => o.renderer)) return null;
+  const { song } = await open(made, sampleRate(), "offline");
+  return { done: song.ahead().catch(() => {}), dispose: () => song.dispose() };
+}
 
 /** The whole song. Uses the threads as fast as they go. */
 export async function render(made: Made, sampleRate: number, audible: Audible, onProgress: (share: number) => void = () => {}): Promise<Sound> {

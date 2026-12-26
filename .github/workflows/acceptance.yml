@@ -49,6 +49,8 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chrome, firefox]
+        # Two halves that take about as long. Within one, the tests run one after another: songs that play at once stutter.
+        projects: [play plugin sync page, unshared edit singing voices]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,5 +71,5 @@ jobs:
       # Builds the engine as well.
       - run: npm run build
         working-directory: web-player
-      - run: npm run test:browser -- --project=page-${{ matrix.browser }} --project=edit-${{ matrix.browser }} --project=singing-${{ matrix.browser }} --project=plugin-${{ matrix.browser }} --project=voices-${{ matrix.browser }} --project=sync-${{ matrix.browser }} --project=play-${{ matrix.browser }} --project=unshared-${{ matrix.browser }} --workers=1
+      - run: npm run test:browser -- $(printf -- '--project=%s-${{ matrix.browser }} ' ${{ matrix.projects }}) --workers=1
         working-directory: web-player

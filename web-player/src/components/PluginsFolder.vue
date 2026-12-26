@@ -9,6 +9,7 @@ import { useLibrary } from "../stores/library.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
 import { useActions } from "./actions.ts";
+import ServerFolder from "./ServerFolder.vue";
 import { addPlugins, sizeText, soundFrom, usePluginActions } from "./pluginActions.ts";
 
 /** `Plugins` in the list: what comes from the site, and what the user added. Only the second folder goes to Google Drive. */
@@ -55,5 +56,6 @@ const dropped = (e: DragEvent) => { over.value = false; const list = [...e.dataT
       </details>
       <p v-if="!folders.length" class="none">{{ t(find ? "explorer.nothing" : "folder.empty") }}</p>
     </details>
+    <ServerFolder :find="find" />
   </section>
 </template>

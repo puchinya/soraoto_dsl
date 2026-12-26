@@ -27,8 +27,9 @@ type Part = Extract<A.SectionItem, { kind: "part" }>;
 /** `over` replaces single bars of `node`, the last one on top. */
 export interface PartModel { node: Part; over: Part[] }
 
-/** `patterns/../bass.soraoto` next to the module `from`, or undefined outside the project. */
+/** `patterns/../bass.soraoto` next to the module `from`, or undefined outside the project. An instrument of the sound server keeps its name (spec §51.6). */
 export function resolve(path: string, from: string): string | undefined {
+  if (/^server:[A-Za-z0-9][\w.-]{0,149}$/.test(path)) return path;
   const parts = from.split("/").slice(0, -1);
   for (const p of path.normalize("NFC").replaceAll("\\", "/").split("/")) { if (p === "..") { if (!parts.length) return; parts.pop(); } else if (p && p !== ".") parts.push(p); }
   return path.startsWith("/") || /^[a-z]+:/i.test(path) ? undefined : parts.join("/");
