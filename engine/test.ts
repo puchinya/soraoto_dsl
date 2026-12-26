@@ -31,6 +31,7 @@ await native;
 const results = [built, native, ...compiler];
 // These tests play in real time, so nothing else runs beside them. The second time one thread computes everything.
 if (built) for (const way of [[], ["--alone"]]) for (const [label, file] of [["songs through the WebAssembly engine", "test"], ["edits while playing", "update.test"], ["voices of a renderer", "render.test"]]) results.push(await run(`${label}${way.length ? ", one thread" : ""}`, process.execPath, [path.join(engine, "host", `${file}.ts`), ...way]));
+if (built) results.push(await run("instruments of a sound server", process.execPath, [path.join(engine, "host", "remote.test.ts")]));
 if (built) results.push(...["shared", "isolated"].map((m) => run(`sounds of all presets, ${m}`, process.execPath, [path.join(engine, "host", "sounds.test.ts"), `--${m}`])),
   run("piano against recordings", process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "recordings", "recordings.test.ts")]), ...["reference", "salamander-metrics"].map((n) => run(`recordings, ${n}`, process.execPath, [path.join(engine, "crates", "soraoto-grand-piano", "salamander", `${n}.test.ts`)])),
   run("screens of the bundled plugins", process.execPath, [path.join(engine, "ui", "bundled.test.ts")]), run("instances behind screens", process.execPath, [path.join(engine, "host", "editor.test.ts")]),

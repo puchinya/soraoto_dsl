@@ -17,6 +17,7 @@ soraotoDSLの言語、Project/DAWモデル、コンパイル時のComponent、�
 | 検査、適合、完全性 | [`spec/09-conformance.md`](spec/09-conformance.md) |
 | GUIの宣言言語 | [`spec/10-ui.md`](spec/10-ui.md) |
 | Pluginの専用GUI、ステート、ファイル、コマンド | [`spec/11-plugin-ui.md`](spec/11-plugin-ui.md) |
+| このコンピューターの音源サーバーとの通信 | [`spec/12-sound-server.md`](spec/12-sound-server.md) |
 
 ## Pluginの仕様
 

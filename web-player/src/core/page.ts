@@ -9,9 +9,10 @@ import { fetchFile, fetchModule, urlOf } from "./modules.ts";
 import { encodeOpus } from "./opus.ts";
 import * as player from "./player.ts";
 import { AgentPlugins } from "./plugin/agent.ts";
-import { Bodies } from "./plugin/bodies.ts";
+import { Bodies, type Shelf } from "./plugin/bodies.ts";
 import type { Thread } from "./plugin/editor.ts";
 import { type Opened, Plugins, installedId, withoutRenderer } from "./plugin/plugins.ts";
+import { SoundServer, type Trouble, servedId } from "./plugin/server.ts";
 import { Users } from "./plugin/users.ts";
 import { Session } from "./session.ts";
 import { type Compiler, songCompiler } from "./song.ts";
@@ -52,9 +53,25 @@ export const users = new Users(library.database), bodies = new Bodies(library.da
 });
 /** The folder `Plugins`. */
 export const plugins = new Plugins(library.database, bodies, { catalog, download: (module, form) => fetchFile(`wasm/plugins/dsp/${module}/plugin.${form}`) });
+/** The sound server of this computer (spec §71). */
+export const server = new SoundServer(library.database, bodies, {
+  remote: async () => new Uint8Array(await (await fetchFile("wasm/remote.wasm")).arrayBuffer()),
+  changed() { compiler = undefined; session.moduleChanged(); }, back: () => session.renderAgain(), log: (what, values) => session.log.add(what, values),
+  async why(): Promise<Trouble> {
+    // Safari lets no page of a site speak with this computer. Chrome asks the user.
+    if (location.protocol === "https:" && /AppleWebKit/.test(navigator.userAgent) && !/Chrom/.test(navigator.userAgent)) return "blocked";
+    for (const name of ["loopback-network", "local-network-access"]) if ((await navigator.permissions?.query({ name: name as PermissionName }).catch(() => undefined))?.state === "denied") return "permission";
+    return "absent";
+  },
+});
+/** Tries again to make what failed, also what the user had stopped. */
+export const renderAgain = () => { server.resume(); session.renderAgain(); };
+/** Where the files of a plugin are, by its folder. */
+export const shelfOf = (home: string): Shelf => (home.startsWith("server:") ? server.shelf : bodies);
 /** A plugin by what the catalog or an import of a song names. */
 export async function openPlugin(module: string): Promise<Opened> {
-  const id = installedId(module);
+  const id = installedId(module), served = servedId(module);
+  if (served !== undefined) return server.open(served);
   if (id !== undefined) return plugins.installed(id);
   if (!module.endsWith(".wasm")) return plugins.standard(module);
   const code = await fetchModule(module);
@@ -62,13 +79,13 @@ export async function openPlugin(module: string): Promise<Opened> {
   return { module: code, resources: new Map(), shared: false };
 }
 player.files.open = openPlugin;
-player.files.body = (sha256) => bodies.get(sha256);
-player.files.absent = (home, { files, slots }) => bodies.missing(home, files, slots);
+player.files.body = (sha256, home) => shelfOf(home).get(sha256);
+player.files.absent = (home, { files, slots }) => shelfOf(home).missing(home, files, slots);
 player.files.missing = (plugin, list) => session.say("error", list.some((m) => m.other) ? "status.filesOther" : "status.filesMissing", { plugin, names: list.map((m) => (m.slot ? `${m.slot}/${m.name}` : m.name)).join(", ") });
 // Songs may use what was installed, switched off or removed, and a file that came makes a song sound as it says.
 bodies.listen((what) => { if (what === "plugins" || what === "bodies") { compiler = undefined; session.moduleChanged(); } });
 /** A thread for the instance behind a screen. */
-export const editorThread = () => new Worker(new URL("./plugin/editor.worker.ts", import.meta.url), { type: "module" }) as unknown as Thread;
+export const editorThread = (module: string) => { const id = servedId(module); return id !== undefined ? server.thread(id) : new Worker(new URL("./plugin/editor.worker.ts", import.meta.url), { type: "module" }) as unknown as Thread; };
 /** Lets go of files and screens that nothing names any more. */
 export const tidy = async () => { await bodies.clean(); await users.clean(new Set(library.shelf.songs.map((s) => s.id))); };
 
@@ -110,7 +127,7 @@ export function offerTools(shown: () => void) {
     document.head.append(meta);
   }
   return offer(agentTools({
-    studio, shown, plugins: new AgentPlugins({ session, bodies, catalog, open: openPlugin, thread: editorThread }),
+    studio, shown, plugins: new AgentPlugins({ session, shelf: shelfOf, catalog, open: openPlugin, thread: editorThread }),
     compile: async (text) => (await prepare())(text, (name) => studio.textOfModule(name)),
     async skill(file) {
       const response = await fetch(new URL(`skills/soraoto-dsl/${file}`, document.baseURI));
@@ -154,8 +171,8 @@ export async function signInAgain() {
   return !key.token && await leaveForKey(CLIENT, library.shelf.device.mail);
 }
 export const startSync = () => { if (came) key.give(came); came = null; void sync.look(); };
-for (const event of ["online", "offline"]) window.addEventListener(event, () => { void sync.look(); void sync.run(); });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void sync.run(); });
+for (const event of ["online", "offline"]) window.addEventListener(event, () => { void sync.look(); void sync.run(); server.look(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { void sync.run(); server.look(); } });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { session.hidden(); void studio.flush(); } });
 window.addEventListener("pagehide", () => { void studio.flush(); session.close(); });
 // The page may come back from the cache of the browser. Then the next Play makes another output.

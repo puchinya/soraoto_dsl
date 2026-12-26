@@ -26,7 +26,7 @@ async function setUp({ maySound = true, silent = [] as string[] } = {}) {
   const studio: Studio = new Studio(session, library, { read: async (file) => (file === "index.json" ? JSON.stringify({ songs: [{ id: "first", title: "First Song", category: "x", file: "first.soraoto" }] }) : FIRST_SONG) });
   await studio.start();
   await studio.loadSamples();
-  const tools = agentTools({ studio, plugins: new AgentPlugins({ session, bodies, catalog: async () => catalog, open: async () => ({ module: sketch, resources: new Map(), shared: false }), thread: t.make }), compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, maySound: () => maySound, shown: () => { shown++; } });
+  const tools = agentTools({ studio, plugins: new AgentPlugins({ session, shelf: () => bodies, catalog: async () => catalog, open: async () => ({ module: sketch, resources: new Map(), shared: false }), thread: t.make }), compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, maySound: () => maySound, shown: () => { shown++; } });
   const use = async (name: string, input: Record<string, unknown> = {}): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input); assert(JSON.stringify(out).length <= LIMIT, `${name}: ${JSON.stringify(out).length}`); return out; };
   return { tools, use, studio, session, library, bodies, threads: t.made, asked, shown: () => shown };
 }

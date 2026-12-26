@@ -8,7 +8,7 @@ import type { Descriptor, Value } from "../../../../engine/host/types.ts";
 import type { Argument, Condition, Step } from "../../../../engine/ui/screen.ts";
 import type { DeviceEdit } from "../../edit/device.ts";
 import type { Kept } from "../../edit/state.ts";
-import { type Bodies, MOST_WRITTEN, type Missing, PRESETS, type Resource, addToSlot, presetPath } from "./bodies.ts";
+import { MOST_WRITTEN, type Missing, PRESETS, type Resource, type Shelf, addToSlot, presetPath } from "./bodies.ts";
 import { wrongIn } from "./drawing.ts";
 import { type Drawing, Editor, type FileOf, type Listed, type Target, type Thread, type UiOutput } from "./editor.ts";
 import type { Package } from "./packages.ts";
@@ -40,9 +40,10 @@ export interface Port {
   edit(edit: Edit): Promise<boolean>;
   preview(values: Record<string, Value>): void;
   calm(): void;
+  copy(text: string): Promise<void>;
   note(pitch: number, velocity: number): void;
   hush(): void;
-  menu(items: { id: number; label: string; checked?: boolean | null; enabled?: boolean | null }[], chosen: (id: number | null) => void): void;
+  menu(items: { id: number; label: string; checked?: boolean | null; enabled?: boolean | null }[], chosen: (id: number | null) => void, canvas?: string): void;
   /** Files that the user chooses. */
   pick(extensions: string[], many: boolean): Promise<File[]>;
   /** A name that the user gives, or null. */
@@ -51,7 +52,7 @@ export interface Port {
   log(what: string, values?: Record<string, unknown>): void;
 }
 export interface Backing {
-  bodies: Bodies;
+  bodies: Shelf;
   module(): Promise<WebAssembly.Module>;
   thread(): Thread;
   /** What `.soraoto.user` has for this place, and where it goes. */
@@ -266,7 +267,7 @@ export class Panel {
       case "state_changed": this.#pending[a.target as Target] = true; break;
       case "note_on": this.#sounding = true; this.#port.note(a.pitch as number, a.velocity as number); break;
       case "note_off": this.#sounding = false; this.#port.hush(); break;
-      case "show_menu": this.#port.menu(a.items as { id: number; label: string }[], (id) => this.send({ canvas: canvas ?? null, kind: "menu", id })); break;
+      case "show_menu": this.#port.menu(a.items as { id: number; label: string }[], (id) => this.send({ canvas: canvas ?? null, kind: "menu", id }), canvas); break;
       case "show_view": this.show(a.state as string, a.value as string); break;
       default: this.#port.log("plugin.screen", { plugin: this.entry.id, reason: `${a.kind} is not possible here` });
     }
@@ -292,8 +293,8 @@ export class Panel {
       const files: Record<string, string> = {}, slots: SlotFiles = {}, known = new Map<string, { revision: number; sha256: string }>();
       for (const f of await editor.files()) {
         if (f.slot) {
-          // The user gave it, so its content is known already.
-          const sha256 = this.#given.get(placeOf(f));
+          // It was given to the plugin, or it is one of those in the slot, which a canvas can show and choose.
+          const sha256 = this.#given.get(placeOf(f)) ?? this.#view.slots[f.slot]?.find((r) => r.path === placeOf(f))?.sha256;
           if (!sha256) { this.#port.log("plugin.screen", { plugin: this.entry.id, reason: `it never got ${f.slot}/${f.name}` }); continue; }
           (slots[f.slot] ??= {})[f.name] = sha256;
           known.set(placeOf(f), { revision: f.revision, sha256 });
@@ -386,10 +387,10 @@ export class Panel {
     else if (s.kind === "reset") this.#pending.values[s.parameter] = this.usual(s.parameter);
     else if (s.kind === "show") this.show(s.state, s.value);
     else if (s.kind === "preset") this.#pending.preset = s.name;
-    else if (s.kind === "run" || s.kind === "save") return this.#command(s.command, s.args, s.kind === "save" ? s.slot : undefined);
+    else if (s.kind === "run" || s.kind === "save" || s.kind === "copy") return this.#command(s.command, s.args, s.kind === "save" ? s.slot : undefined, s.kind === "copy");
     return true;
   }
-  async #command(id: string, args: Argument[], slot?: string): Promise<boolean> {
+  async #command(id: string, args: Argument[], slot?: string, copy = false): Promise<boolean> {
     const { [id]: _, ...failed } = this.#view.failed;
     this.#set({ running: { id, share: null, title: "" }, failed });
     try {
@@ -399,6 +400,7 @@ export class Panel {
         if (!file) throw new Error(`${id} gave no file`);
         await this.#keep(slot, file.name, await editor.body(file));
       }
+      if (copy) await this.#port.copy(String(out.result ?? ""));
       await this.#take(editor, out);
       return true;
     } catch (e) {

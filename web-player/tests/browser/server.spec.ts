@@ -1,0 +1,166 @@
+// The sound server of this computer (spec §71) with the page: the real programs of the repository soraoto_sound_server. Nothing is heard.
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { type Page, expect, test } from "@playwright/test";
+
+const root = new URL("../../../../soraoto_sound_server/", import.meta.url).pathname, release = path.join(root, "target/release"), tone = path.join(root, "target/debug/tone"), voices = path.join(root, "local");
+test.skip(!existsSync(path.join(release, "soraoto-sound-server")) || !existsSync(tone), "there is no sound server beside this repository");
+const SHOTS = process.env.SHOTS, shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
+
+test.use({ actionTimeout: 8000, serviceWorkers: "block" });
+
+let home = "", port = 0, server: ChildProcess | undefined;
+async function start(more: string[] = []) {
+  server = spawn(path.join(release, "soraoto-sound-server"), ["--port", String(port), "--home", home, "--plugin", tone, "--plugin", path.join(release, "soraoto-voicevox"), ...more], { stdio: ["ignore", "pipe", "ignore"] });
+  const line = await new Promise<string>((done) => server!.stdout!.once("data", (d) => done(String(d))));
+  port = Number(/:(\d+)\//.exec(line)![1]);
+}
+const stop = async () => { if (server?.exitCode === null) { const over = new Promise((r) => server!.once("exit", r)); server.kill(); await over; } };
+test.beforeEach(async () => { home = mkdtempSync(path.join(tmpdir(), "sound-server-")); port = 0; await start(); });
+test.afterEach(async () => { await stop(); rmSync(home, { recursive: true, force: true }); });
+
+const folder = (page: Page) => page.locator('[data-folder="server"]'), mode = (page: Page) => page.locator('[data-folder="server"] [data-server]');
+async function connected(page: Page, text = "title: \"Empty\"\ntempo: 120\ntrack A { sound: SuperSynth }\nsection A 1 { A { c4 | } }\narrangement { A }\n") {
+  await page.goto("./");
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".starts button").nth(1).click()]);
+  await chooser.setFiles({ name: "s.soraoto", mimeType: "text/plain", buffer: Buffer.from(text) });
+  await page.locator("[data-clip]").first().waitFor();
+  await page.locator('[data-shows="plugins"]').click();
+  await folder(page).locator("input[type=number]").fill(String(port));
+  await folder(page).locator("button.go").click();
+  await expect(mode(page)).toHaveAttribute("data-server", "waiting");
+  const code = await folder(page).locator(".code").innerText(), [allow] = await Promise.all([page.context().waitForEvent("page"), folder(page).locator("a.button").click()]);
+  await expect(allow.getByText(code)).toBeVisible();
+  await shot(page, "waiting");
+  await allow.locator("button").first().click();
+  await expect(mode(page)).toHaveAttribute("data-server", "on");
+  await allow.close();
+}
+
+test("connects after the user allows it, and by itself from then on", async ({ page }) => {
+  await connected(page);
+  await expect(folder(page).locator('[data-served="voicevox"]')).toBeVisible();
+  await shot(page, "on");
+  await page.reload();
+  await expect(mode(page)).toHaveAttribute("data-server", "on");
+  await expect(page.locator("#serverState")).toHaveAttribute("data-server", "on");
+  await stop();
+  await expect(mode(page)).toHaveAttribute("data-server", "lost");
+  await shot(page, "lost");
+  await start();
+  await expect(mode(page)).toHaveAttribute("data-server", "on", { timeout: 20_000 });
+});
+
+test("the dialog tells the places, and a revoked page has to ask again", async ({ page }) => {
+  await connected(page);
+  await page.locator("#serverState").click();
+  const box = page.locator(".server-box");
+  await expect(box.getByText("config.yaml", { exact: false }).last()).toBeVisible();
+  await expect(box.getByText(/resources$/)).toBeVisible();
+  await shot(page, "dialog");
+  await box.getByRole("button", { name: "Revoke" }).click();
+  await expect(page.locator("#serverState")).toBeHidden();
+  await page.reload();
+  await expect(mode(page)).toHaveAttribute("data-server", "off");
+});
+
+const song = (plugin: string, id: string, words: string, state = "") => `title: "Served"\ntempo: 120\nimport plugin ${plugin} from "server:${id}"\ntrack Voice { sound: ${plugin}${state}  performance: vocal { language: "ja" } }\nsection A 2 {\n  Voice { @2 c4 d | e4 f | }\n  Voice.lyrics { "${words}" }\n}\narrangement { A }\n`;
+const status = (page: Page) => page.locator("#status"), says = (page: Page, key: string) => expect(status(page)).toHaveAttribute("data-status", key, { timeout: 25_000 });
+async function peakOf(page: Page) {
+  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 20_000 }).catch(async () => { throw new Error(`no download: ${await status(page).innerText()}`); }), (async () => { await page.getByRole("button", { name: "Save and export" }).click(); await page.getByRole("menuitem", { name: /WAV/ }).click(); })()]), wav = readFileSync(await download.path());
+  let peak = 0;
+  for (let at = 44; at + 3 <= wav.length; at += 3) peak = Math.max(peak, Math.abs(wav.readIntLE(at, 3)));
+  return peak / 2 ** 23;
+}
+
+test("a song sings through the server, can be edited without it, and goes on when it is back", async ({ page }) => {
+  await connected(page, song("Tone", "tone", "ら ら ら ら"));
+  await expect(page.locator("#problemsBtn")).toHaveText(/No errors/);
+  expect(await peakOf(page)).toBeGreaterThan(0.05);
+  await stop();
+  await expect(mode(page)).toHaveAttribute("data-server", "lost");
+  await page.reload();
+  await page.locator(".welcome").getByRole("button", { name: /^Served/ }).click();
+  await expect(page.locator('[data-clip="A/Voice"]')).toBeVisible();
+  await expect(page.locator("#problemsBtn")).toHaveText(/No errors/);
+  await page.locator("#playBtn").click();
+  await says(page, "status.voiceFailed");
+  await expect(status(page)).toContainText("not connected");
+  await start();
+  await expect(page.locator("#serverState")).toHaveAttribute("data-server", "on", { timeout: 20_000 });
+  await says(page, "status.finished");
+  expect(await peakOf(page)).toBeGreaterThan(0.05);
+});
+
+test("an instrument that ends is made again, and one that ends twice can be restarted", async ({ page }) => {
+  await connected(page, song("Tone", "tone", "crash crash crash crash"));
+  await page.locator("#playBtn").click();
+  await says(page, "status.voiceFailed");
+  await expect(folder(page).locator('.stopped[data-served="tone"]')).toBeVisible();
+  await shot(page, "stopped");
+  await expect(page.locator("#serverState")).toHaveAttribute("data-server", "on");
+  // The song still ends it, so another one first.
+  await page.locator("#stopBtn").click();
+  await page.locator(".cm-content").fill(song("Tone", "tone", "ら ら ら ら"));
+  await page.locator(".cm-content").press("ControlOrMeta+Enter");
+  await expect(page.locator("#problemsBtn")).toHaveText(/No errors/);
+  await folder(page).locator(".stopped button").click();
+  await expect(folder(page).locator('.plug[data-served="tone"]')).toBeVisible();
+});
+
+test("the browser of plugins has them, and a track can use one", async ({ page }) => {
+  await connected(page, song("Tone", "tone", "ら ら ら ら"));
+  await page.locator("#pluginsBtn, [aria-controls=plugins]").first().click();
+  const list = page.locator("aside.browser");
+  await expect(list.locator('[data-group="server"]')).toBeVisible();
+  await list.locator('[data-plugin="+server:voicevox"]').click();
+  await shot(page, "browser");
+  await list.getByRole("button", { name: "Use in a new track" }).click();
+  await page.locator("dialog.ask button.go").click();
+  await expect(folder(page).locator('[data-served="voicevox"]')).toContainText("used by 1");
+});
+
+test("VOICEVOX: terms, files, a voice in its screen, and a song", async ({ page }) => {
+  test.skip(!existsSync(path.join(voices, "voices/s0.vvm")), "the voice is not here");
+  await connected(page, song("Voicevox", "voicevox", "ど れ み ふぁ"));
+  await folder(page).locator('[data-served="voicevox"] summary button').first().click();
+  const screen = page.locator(".dock");
+  // Without a voice the page says what to do, and leads there.
+  await page.locator('.dock .head [role="tab"]').first().click();
+  await page.locator("#playBtn").click();
+  await expect(page.locator("#failed")).toContainText("まだ声がありません", { timeout: 20_000 });
+  await page.locator("#stopBtn").click();
+  await page.locator("#failed").click();
+  await expect(page.locator(".dock").getByRole("tab", { name: "Voices and terms" })).toBeVisible();
+  await shot(page, "first");
+  await screen.getByRole("tab", { name: "Voices and terms" }).click();
+  await screen.locator('[data-offer="s0.vvm"] button').click();
+  const ask = page.locator("dialog.ask");
+  await expect(ask.locator("pre")).toContainText("利用規約");
+  await shot(page, "terms");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  if (process.env.REAL_DOWNLOAD) { await screen.locator('[data-offer="libvoicevox_onnxruntime.dylib"] button').click(); await ask.locator("button.go").click(); }
+  for (const [slot, file] of [["歌を作る部品", "runtime/lib/libvoicevox_onnxruntime.dylib"], ["音声モデル", "voices/s0.vvm"]] as const) {
+    if (process.env.REAL_DOWNLOAD && slot === "歌を作る部品") continue;
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), screen.locator(".ui-files", { hasText: slot }).getByRole("button", { name: /Add/ }).first().click()]);
+    await chooser.setFiles(path.join(voices, file));
+  }
+  for (const f of ["models/s0.vvm", "runtime/libvoicevox_onnxruntime.dylib"]) await expect(folder(page).locator(`[data-file="${f}"]`)).toBeVisible({ timeout: 30_000 });
+  await shot(page, "files");
+  await screen.getByRole("tab", { name: "Singing" }).click();
+  const canvas = screen.locator(".ui-canvas canvas").first();
+  await expect(canvas).toBeVisible();
+  await page.waitForTimeout(600);
+  await canvas.click({ position: { x: 60, y: 30 } });
+  await expect(page.locator(".menu")).toBeVisible();
+  await shot(page, "menu");
+  await page.locator(".menu button").nth(3).click();
+  await expect(page.locator(".cm-content")).toContainText("s0.vvm");
+  await expect(page.locator(".cm-content")).toContainText(/slots|models/);
+  await shot(page, "chosen");
+  await page.locator("#playBtn").click();
+  await says(page, "status.finished");
+  expect(await peakOf(page)).toBeGreaterThan(0.05);
+});

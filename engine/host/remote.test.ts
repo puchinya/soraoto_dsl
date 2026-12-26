@@ -1,0 +1,145 @@
+// Songs whose voice a sound server makes (spec §71). Needs the programs of the repository soraoto_sound_server, and plays nothing.
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { decode, encode } from "./cbor.ts";
+import { type Plan, type Source, type Words, createEngine } from "./engine.ts";
+import { DO, Line, Remote, type RemotePlugin, moduleFor, serveRenderer } from "./remote.ts";
+import { configuration, descriptorOf, usualBuses } from "./descriptor.ts";
+import { dylink } from "./thread.ts";
+import type { Descriptor } from "./types.ts";
+
+const programs = process.env.SOUND_SERVER ?? new URL("../../../soraoto_sound_server/target/release", import.meta.url).pathname, tone = path.join(programs, "../debug/tone");
+if (!existsSync(path.join(programs, "soraoto-sound-server")) || !existsSync(tone)) { console.log("NOT RUN: there is no sound server beside this repository"); process.exit(0); }
+let failed = 0;
+const check = (name: string, pass: unknown, detail: unknown = "") => { if (!pass) failed++; console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail !== "" ? ` (${detail})` : ""}`); };
+/** Two seconds of blocks with chords, their ends and moving parameters. The level stays, as only the modules make it smooth. The pointers count from `base` (spec §29.12). */
+function blocks(base = 0) {
+  const FRAMES = 128, SIZE = 176 + 32 + 16 + 4 * 64 + 2 * 24 + 2 * FRAMES * 4, list: { bytes: Uint8Array; sound: number }[] = [];
+  for (let n = 0; n < 750; n++) {
+    const bytes = new Uint8Array(SIZE), v = new DataView(bytes.buffer), bus = 176, table = bus + 32, events = table + 16, points = events + 4 * 64, sound = points + 2 * 24, u = (at: number, value: number) => v.setUint32(at, value, true);
+    const said = [...(n % 40 === 0 ? [[1, 10, n + 1, 60 + n % 7, 0.8], [1, 100, n + 2, 64.5, 0.4]] : []), ...(n % 40 === 20 ? [[2, 33, n - 19], [2, 127, n - 18]] : [])], moved = n % 25 === 5 ? [[2, 0, (n % 100) / 100], [3, 64, n % 2]] : [];
+    u(0, 176); u(4, 1 << 16); u(8, FRAMES); u(24, base + bus); u(28, 1); u(32, base + events); u(36, said.length); u(56, base + points); u(60, moved.length);
+    u(bus, 2); u(bus + 4, 2); u(bus + 8, base + table); u(table, base + sound); u(table + 4, base + sound + FRAMES * 4);
+    said.forEach(([kind, frame, id, pitch, velocity], i) => { const at = events + i * 64; v.setUint16(at, kind, true); u(at + 4, 64); u(at + 8, 1); u(at + 12, frame); v.setBigUint64(at + 16, BigInt(id), true); if (kind === 1) { v.setFloat64(at + 24, pitch, true); v.setFloat32(at + 32, velocity, true); } });
+    moved.forEach(([id, frame, value], i) => { const at = points + i * 24; u(at, id); u(at + 4, frame); v.setFloat64(at + 8, value, true); });
+    list.push({ bytes, sound });
+  }
+  return { list, FRAMES };
+}
+/** The same blocks through the module of Example Tone. */
+function inModule(module: WebAssembly.Module): Float32Array {
+  const memory = new WebAssembly.Memory({ initial: 64, maximum: 16384, shared: true }), { size, align, table } = dylink(module), d = descriptorOf(module), word = (value: number, mutable = false) => new WebAssembly.Global({ value: "i32", mutable }, value);
+  let top = 1024;
+  const alloc = (n: number, k = 16) => { const at = Math.ceil(top / k) * k; top = at + n; return at; }, base = alloc(size, Math.max(16, align)), stack = alloc(1 << 18) + (1 << 18);
+  const x = new WebAssembly.Instance(module, { env: { memory, __memory_base: word(base), __table_base: word(1), __stack_pointer: word(stack, true), __indirect_function_table: new WebAssembly.Table({ element: "anyfunc", initial: 1 + table }) } }).exports as Record<string, any>;
+  x.__wasm_apply_data_relocs?.(); x.__wasm_call_ctors?.();
+  const config = encode(configuration(d, usualBuses(d), undefined, [], { sampleRate: 48000, mode: d.process_modes[0], events: 64, points: 64 })), at = alloc(config.length), out = alloc(8), bytes = new Uint8Array(memory.buffer);
+  bytes.set(config, at);
+  const good = (status: number) => { if (status < 0) throw new Error(`Example Tone answered ${status}`); };
+  good(x.soraoto_plugin_layout(at, config.length, out));
+  const [need, unit] = new Uint32Array(memory.buffer, out, 2), it = alloc(need, unit), room = alloc(8192);
+  good(x.soraoto_plugin_create(it, at, config.length)); good(x.soraoto_plugin_control(it, 2, at, config.length, 0, 0)); good(x.soraoto_plugin_activate(it)); good(x.soraoto_plugin_start_processing(it));
+  const { list, FRAMES } = blocks(room), all = new Float32Array(list.length * FRAMES * 2);
+  list.forEach((b, n) => { bytes.set(b.bytes, room); good(x.soraoto_plugin_process(it, room)); all.set(new Float32Array(memory.buffer, room + b.sound, FRAMES * 2), n * FRAMES * 2); });
+  return all;
+}
+// A browser names the site by itself.
+const SITE = "https://soraoto.app", Socket = globalThis.WebSocket as any;
+globalThis.WebSocket = class extends Socket { constructor(url: string) { super(url, { headers: { origin: SITE } }); } } as any;
+
+const home = mkdtempSync(path.join(tmpdir(), "sound-server-")), server = spawn(path.join(programs, "soraoto-sound-server"), ["--port", "0", "--home", home, "--plugin", tone, "--plugin", path.join(programs, "soraoto-voicevox")], { stdio: ["ignore", "pipe", "inherit"] });
+const url = await new Promise<string>((done) => server.stdout.once("data", (d) => done(String(d).trim())));
+try {
+  check("a site that nobody allowed is refused", await Line.open(url, {}).then(() => false, (e) => /allow/.test(e.message)));
+  const line = await Line.open(url, { async waiting(code, page) {
+    const text = await (await fetch(page)).text(), nonce = /name="nonce" value="([^"]+)"/.exec(text)![1];
+    check("the page of the server shows the same number", text.includes(code));
+    await fetch(page, { method: "POST", headers: { origin: new URL(page).origin, "content-type": "application/x-www-form-urlencoded" }, body: `nonce=${encodeURIComponent(nonce)}&answer=yes` });
+  } });
+  check("the server says where it keeps everything", line.server.settings.endsWith("config.yaml") && line.server.resources.endsWith("resources"));
+  const again = await Line.open(url, { key: line.server.key! });
+  check("with its key the site comes in at once", !again.server.key);
+  again.end();
+
+  const { plugins } = await line.ask(DO.LIST_PLUGINS) as { plugins: RemotePlugin[] }, remote = readFileSync(new URL("../../build/engine/remote.wasm", import.meta.url));
+  const [engine, relay] = ["engine-wasm", "relay"].map((n) => new WebAssembly.Module(readFileSync(new URL(`../../build/engine/${n}.wasm`, import.meta.url))));
+  const words = (text: string, i: number, flags = 0): Words => [i + 1, 0, 1, flags, text, text, "ja"];
+  const made = async (id: string, said: string[], more: Partial<Source> = {}, params = {}) => {
+    const p = plugins.find((x) => x.id === id)!, d = decode(p.descriptor) as Descriptor, archive = await line.call(0, DO.GET_ARCHIVE, encode({ plugin: id }));
+    check(`the archive of ${p.name} came whole`, createHash("sha256").update(archive).digest("hex") === p.archive_sha256, `${archive.length} bytes`);
+    const module = new WebAssembly.Module(moduleFor(remote, p.descriptor, archive));
+    const plan = { tempo: [[0, null, 120, 120, 0]], length: said.length, master: 1, channels: [{ id: "voice", source: 0 }, { id: "master" }], edges: [{ id: "a", from: 0, to: 1 }], plugins: [{}],
+      tracks: [{ id: "voice", instrument: 0, channel: 0, notes: said.map((t, i) => [i, 1, 60 + [0, 2, 4, 5, 7, 9, 11, 12][i % 8], 0.8, 0xffff, 0, [], words(t, i, i ? 0 : 2)]) }] } as unknown as Plan;
+    const source: Source = { id: "voice", module, memory: "shared", params, renderer: { id: `server:${id}`, async port() { const { port1, port2 } = new MessageChannel(); serveRenderer(port1, id, d, () => line); (port1 as any).unref?.(); return port2; } }, ...more };
+    return { plan, source };
+  };
+  const sing = async (alone: boolean, { plan, source }: Awaited<ReturnType<typeof made>>) => {
+    const e = await createEngine({ alone, engine, relay, workers: 2 }), s = await e.load(plan, [source]), out: number[] = [];
+    try { await s.render({ onBlock: (l) => { for (const v of l) out.push(v); } }); return out; } finally { await s.dispose(); }
+  };
+  const peak = (c: number[], from = 0, to = c.length) => { let m = 0; for (let i = from; i < to; i++) m = Math.max(m, Math.abs(c[i])); return m; };
+  const simple = await made("tone", ["la", "la", "la", "la"]), one = await sing(false, simple), two = await sing(true, simple);
+  check("a song sings through the server", peak(one) > 0.15, peak(one));
+  check("the same without shared memory", one.length === two.length && one.every((v, i) => v === two[i]));
+  check("the reason of a phrase that failed arrives", await sing(false, await made("tone", ["fail"])).then(() => false, (e) => /cannot be sung/.test(e.message)));
+
+  {
+    const own = inModule(new WebAssembly.Module(readFileSync(new URL("../../build/engine/tone.wasm", import.meta.url)))), d = decode(plugins.find((p) => p.id === "tone")!.descriptor) as Descriptor, it = await Remote.make(line, "tone", d, [], { sampleRate: 48000, role: "processor" }), { list, FRAMES } = blocks();
+    const body = new Uint8Array(list.reduce((n, b) => n + 16 + b.bytes.length, 0)), all = new Float32Array(own.length);
+    let at = 0;
+    for (const { bytes } of list) { new DataView(body.buffer).setUint32(at, bytes.length, true); body.set(bytes, at + 16); at += 16 + bytes.length; }
+    // `render` needs neither of these, so `Remote.make` leaves them out.
+    await line.call(it.id, 33);
+    await line.call(it.id, 35);
+    const answer = await line.call(it.id, 37, body);
+    at = 0;
+    list.forEach((b, n) => { all.set(new Float32Array(answer.slice(at + 16 + b.sound, at + 16 + b.sound + FRAMES * 8).buffer), n * FRAMES * 2); at += 16 + b.bytes.length; });
+    const most = own.reduce((m, v) => Math.max(m, Math.abs(v)), 0), away = own.reduce((m, v, i) => Math.max(m, Math.abs(v - all[i])), 0);
+    check("`process` sounds as the same instrument in WebAssembly", most > 0.1 && away <= 1e-6, `peak ${most.toFixed(3)}, at most ${away.toExponential(1)} away`);
+    it.end();
+  }
+
+  const voices = new URL("../../../soraoto_sound_server/local/", import.meta.url).pathname, model = path.join(voices, "voices/s0.vvm"), runtime = path.join(voices, "runtime/lib/libvoicevox_onnxruntime.dylib");
+  if (!existsSync(model) || !existsSync(runtime)) console.log("NOT RUN VOICEVOX: its voice and its engine are not here");
+  else {
+    const put = async (file: string, to: string) => { const all = readFileSync(file); for (let at = 0; at < all.length; at += 1 << 20) await line.ask(DO.WRITE_FILE, { plugin: "voicevox", path: to, offset: at, size: all.length, data: new Uint8Array(all.subarray(at, at + (1 << 20))) }); };
+    let t = performance.now();
+    await put(runtime, "runtime/libvoicevox_onnxruntime.dylib");
+    await put(model, "models/s0.vvm");
+    console.log(`     ${((performance.now() - t) / 1000).toFixed(1)} s for 145 MB to the server`);
+    const { files } = await line.ask(DO.LIST_FILES, { plugin: "voicevox" }), f = files.find((x: any) => x.path === "models/s0.vvm"), kept = { slot: "models", name: "s0.vvm", size: f.size, sha256: f.sha256, body: async () => { throw new Error("nobody needs the content"); } };
+    const state = (style: number) => encode({ model: "s0.vvm", style, teacher: 6000 }), song = await made("voicevox", ["ど", "れ", "み", "ふぁ", "そ", "ら", "し", "ど"], { state: state(3003), files: [kept] });
+    t = performance.now();
+    const first = await sing(false, song), took = (performance.now() - t) / 1000;
+    check("VOICEVOX sings", peak(first) > 0.05 && first.every(Number.isFinite), `peak ${peak(first).toFixed(3)}, ${(first.length / 48000).toFixed(1)} s in ${took.toFixed(1)} s with the start of the engine`);
+    t = performance.now();
+    const second = await sing(false, song);
+    check("the same again is there at once", first.every((v, i) => v === second[i]), `${(performance.now() - t).toFixed(0)} ms`);
+    // The pitch of the middle of each note.
+    const pitch = (from: number) => { const part = first.slice(from, from + 6000); let best = 0, lag = 0; for (let l = 60; l < 600; l++) { let c = 0, a = 0, b = 0; for (let i = 0; i + l < part.length; i++) { c += part[i] * part[i + l]; a += part[i] ** 2; b += part[i + l] ** 2; } c /= Math.sqrt(a * b) || 1; if (c > best + 0.02) { best = c; lag = l; } } return 12 * Math.log2(48000 / lag / 440) + 69; };
+    const heard = [0, 2, 4, 7].map((i) => pitch(i * 24000 + 11000)), wanted = [60, 64, 67, 72];
+    check("in the pitch of the song", heard.every((h, i) => Math.abs(h - wanted[i]) < 0.7), heard.map((h) => h.toFixed(2)).join(" "));
+    t = performance.now();
+    const quiet = await sing(false, { plan: song.plan, source: { ...song.source, params: { volume: -12 } } });
+    check("another volume does not sing again", performance.now() - t < 1000 && Math.abs(peak(quiet) / peak(first) - 0.251) < 0.01, `${(performance.now() - t).toFixed(0)} ms, ${(peak(quiet) / peak(first)).toFixed(3)}`);
+    writeFileSync(path.join(tmpdir(), "voicevox-check.f32"), new Uint8Array(Float32Array.from(first).buffer));
+
+    // Its screen, as the browser asks for it.
+    const d = decode(plugins.find((p) => p.id === "voicevox")!.descriptor) as Descriptor, editor = await Remote.make(line, "voicevox", d, [], { sampleRate: 48000, role: "editor" }), out = async () => decode(await editor.control(44, null)), slot = [{ slot: "models", name: "s0.vvm", size: f.size, uri: `asset://${f.sha256}` }];
+    await editor.control(42, { id: "voices", arguments: [slot] });
+    check("the screen lists the voices", (await out()).result.length > 40, (await out()).result.length);
+    await editor.control(42, { id: "choose", arguments: [slot, 3003, 6000] });
+    const said = await out();
+    check("a chosen voice goes into the song", said.actions[0]?.kind === "state_changed" && decode(await editor.control(36, { target: "song" })).state.style === 3003);
+    await editor.control(43, { events: [{ canvas: "voice", kind: "open", width: 560, height: 64, theme: {}, language: "ja", time_ms: 0 }, { canvas: "voice", kind: "pointer_up", x: 10, y: 30, time_ms: 1 }] });
+    check("a press on the voice opens a menu", (await out()).actions[0]?.kind === "show_menu");
+    editor.end();
+  }
+  server.kill();
+  check("the end of the server is told", await line.call(0, DO.PING).then(() => new Promise<boolean>((r) => setTimeout(() => r(line.over !== null), 500)), () => true));
+} finally { server.kill(); rmSync(home, { recursive: true, force: true }); }
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

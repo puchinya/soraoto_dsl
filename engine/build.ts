@@ -10,7 +10,7 @@ await mkdir(out, { recursive: true });
 const results = await Promise.allSettled([
   cargo({ name: "engine", out: "engine", flags: flags.host(2 ** 32), crates: ["soraoto-engine-wasm"], std: "core,alloc" }),
   cargo({ name: "relay", out: "engine", flags: flags.host(2 ** 32), crates: ["soraoto-relay"] }),
-  cargo({ name: "plugins", out: "engine", flags: flags.plugin, crates: ["soraoto-example-tone", "soraoto-example-echo", "soraoto-example-sketch", "soraoto-example-faults", "soraoto-example-singer", "soraoto-drum-machine", "soraoto-super-synth"] }),
+  cargo({ name: "plugins", out: "engine", flags: flags.plugin, crates: ["soraoto-example-tone", "soraoto-example-echo", "soraoto-example-sketch", "soraoto-example-faults", "soraoto-example-singer", "soraoto-drum-machine", "soraoto-super-synth", "soraoto-remote"] }),
 ]);
 for (const r of results) if (r.status === "rejected") { console.error(r.reason.message); process.exitCode = 1; }
 if (!process.exitCode) await writeFile(new URL("catalog.json", out), JSON.stringify(makeCatalog(out)));

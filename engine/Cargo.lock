@@ -324,6 +324,13 @@ name = "soraoto-relay"
 version = "0.1.0"
 
 [[package]]
+name = "soraoto-remote"
+version = "0.1.0"
+dependencies = [
+ "soraoto-plugin-abi",
+]
+
+[[package]]
 name = "soraoto-super-synth"
 version = "0.1.0"
 dependencies = [

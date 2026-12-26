@@ -60,13 +60,14 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
     meters: () => ({ Bass: 0.5 }),
     async dispose() { calls.push("dispose"); return []; },
   };
-  const contexts: Context[] = [];
+  const contexts: Context[] = [], early: string[] = [];
   const services: Services = {
     compile: (text, read) => { calls.push("compile"); return compileSong(text, read); },
     module: (name) => modules[name],
     player: {
       unsupported: () => unsupported,
       async load(made) { calls.push("load"); if (answers.load) throw answers.load; loaded.push(made); return song; },
+      async ahead(made, sampleRate) { early.push(`${made.song.title} ${sampleRate()}`); await wait(5); return { done: wait(5), async dispose() { early.push("ends"); } }; },
       async render(_made, sampleRate, audible, progress) {
         calls.push(`render ${sampleRate} ${["Bass", "Piano", "Drums"].filter(audible)}`); progress(0.5);
         return { sampleRate, length: 4, numberOfChannels: 2, getChannelData: () => new Float32Array(4) };
@@ -80,7 +81,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   };
   const session = new Session(services);
   session.check();
-  return { session, services, calls, loaded, saved, status, answers, contexts, outputs, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
+  return { session, services, early, calls, loaded, saved, status, answers, contexts, outputs, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
 }
 async function opened(text = FIRST_SONG, options: Parameters<typeof setUp>[0] = {}) { const all = setUp(options), document = new Document(text); await all.session.open(document); all.calls.length = 0; return { ...all, document }; }
 const started = async (session: Session) => { while (session.state.mode === "starting") await wait(2); };
@@ -534,4 +535,16 @@ test("earlier texts: at most fifty without a name, and the way back", async () =
   assert.strictEqual(session.document!.text, list[5].text);
   session.undo();
   assert.strictEqual(session.document!.text, FIRST_SONG);
+});
+
+test("the voices are made before Play, once the edits pause", async () => {
+  const { session, early, calls } = await opened();
+  await session.edit(tempo(90)); await session.edit(tempo(91));
+  await wait(700);
+  const { title } = session.state.made!.song;
+  assert.deepStrictEqual(early, [`${title} 48000`, "ends"], "one time for both edits, and nothing stays");
+  assert.ok(!calls.includes("load") && !calls.includes("resume"));
+  await session.edit(tempo(92)); await session.open(null);
+  await wait(700);
+  assert.strictEqual(early.length, 2, "a song that is closed needs none");
 });

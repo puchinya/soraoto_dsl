@@ -50,7 +50,7 @@ test("a .wasm and a .soraotoplug go in, and a song finds either by its ID", asyn
 test("only a plugin of the player may have a renderer", async () => {
   const body = readFileSync(new URL("../../build/engine/singer.soraotoplug", import.meta.url)), sha256 = await hashOf(blob(body)), about = { name: "Example Singer", vendor: "s", version: "1" };
   const list = { Singer: { id: "soraoto.example.singer", module: "singer", kind: "instrument", parameters: [], presets: {}, about, file: { sha256, size: body.length, form: "soraotoplug" } } } as Catalog, s = setUp({ list, files: { singer: body } });
-  const opened = await s.plugins.standard("singer"); assert.deepEqual([opened.renderer?.id, opened.shared, opened.renderer?.files.has("renderer/main.js")], [sha256, true, true]); assert.equal((await s.plugins.all())[0].form, "soraotoplug");
+  const opened = await s.plugins.standard("singer"); assert.deepEqual([opened.renderer?.id, opened.shared, opened.renderer && "files" in opened.renderer && opened.renderer.files.has("renderer/main.js")], [sha256, true, true]); assert.equal((await s.plugins.all())[0].form, "soraotoplug");
   await assert.rejects(s.plugins.check(blob(body)), /only plugins of the player/); await assert.rejects(s.plugins.check(blob(wasm("singer"))), /only plugins of the player/); await assert.rejects(async () => s.plugins.check(await plugged({ "renderer/main.js": new Blob(["a"]) })), /only plugins of the player/);
   // A row may come from another device with an older look at it.
   const row: PluginRow = { id: "user/soraoto.example.singer", plugin: "soraoto.example.singer", origin: "user", ...about, kind: "instrument", form: "soraotoplug", sha256, size: body.length, changed: 1 };

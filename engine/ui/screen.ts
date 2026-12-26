@@ -22,7 +22,7 @@ export type Said = string | Record<string, string>;
 export type Argument = { kind: "parameter" | "slot"; name: string } | { kind: "value"; value: string | number | boolean };
 export type Step =
   | { kind: "set"; parameter: string; value: string | number | boolean } | { kind: "reset"; parameter: string } | { kind: "show"; state: string; value: string }
-  | { kind: "import"; slot: string } | { kind: "save"; slot: string; command: string; args: Argument[] } | { kind: "run"; command: string; args: Argument[] } | { kind: "preset"; name: string } | { kind: "save_preset" };
+  | { kind: "import"; slot: string } | { kind: "save"; slot: string; command: string; args: Argument[] } | { kind: "copy"; command: string; args: Argument[] } | { kind: "run"; command: string; args: Argument[] } | { kind: "preset"; name: string } | { kind: "save_preset" };
 export type Condition =
   | { kind: "and" | "or"; of: Condition[] } | { kind: "not"; of: Condition }
   | { kind: "parameter" | "state" | "view"; name: string; compare?: string; value?: string | number | boolean } | { kind: "empty" | "missing" | "running" | "failed"; name: string };
@@ -53,7 +53,7 @@ const PARTS: Record<string, { settings: Record<string, Kind>; children?: readonl
 const FITS: Record<string, readonly Parameter["type"][]> = { knob: ["float", "int"], slider: ["float", "int"], number: ["float", "int"], xy: ["float", "int"], toggle: ["bool"], select: ["enum", "string"], segments: ["enum", "string"], text_field: ["string"], meter: ["float", "int"] };
 const THEME: Record<string, Kind> = { accent: "color", background: "color", surface: "color", text: "color", font_size: "number" }, SIZES = ["width", "height", "min_width", "min_height", "max_width", "max_height"], SIZE: Record<string, Kind> = Object.fromEntries(SIZES.map((k) => [k, "number"]));
 /** Names that a command cannot have (spec §69.6, §69.9). */
-export const STEPS: ReadonlySet<string> = new Set(["set", "reset", "show", "import", "save", "preset", "save_preset"]);
+export const STEPS: ReadonlySet<string> = new Set(["set", "reset", "show", "import", "save", "copy", "preset", "save_preset"]);
 
 export function readScreen(source: string, profile: Profile, name?: string): { screen?: Screen; diagnostics: Diagnostic[] } {
   const { file, diagnostics, report } = parseScreen(source, name);
@@ -256,6 +256,12 @@ class Checker {
         const id = slot(args[0]), run = args[1].kind === "call" ? this.command(args[1], around) : this.say("type", "save needs a command that gives a file", args[1]);
         if (id === undefined || !run) return;
         return this.profile.command(run.command)!.result === "file" ? { kind: "save", slot: id, ...run } : this.say("type", `${run.command} does not give a file`, args[1]);
+      }
+      case "copy": {
+        if (!count(1)) return;
+        const run = args[0].kind === "call" ? this.command(args[0], around) : this.say("type", "copy needs a command that gives a text", args[0]);
+        if (!run) return;
+        return this.profile.command(run.command)!.result === "string" ? { kind: "copy", ...run } : this.say("type", `${run.command} does not give a text`, args[0]);
       }
       case "preset": { if (!count(1)) return; const v = args[0]; return v.kind !== "string" ? this.say("type", "preset needs a text", v) : this.profile.preset(v.value) ? { kind: "preset", name: v.value } : this.say("unknown", `There is no preset ${v.value}`, v); }
       case "save_preset": return count(0) ? { kind: "save_preset" } : undefined;

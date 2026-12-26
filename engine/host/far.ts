@@ -3,12 +3,12 @@ import { encode } from "./cbor.ts";
 import { type EngineOptions, builtinsOf, songPool } from "./engine.ts";
 import type { engineHere } from "./engine.ts";
 import type { Ask, Said } from "./far.worker.ts";
-import type { Descriptor, EngineExports, Mode, Plan, Source, Status } from "./types.ts";
+import type { Descriptor, EngineExports, FarRenderer, Mode, Plan, Source, Status } from "./types.ts";
 
 type Here = Awaited<ReturnType<typeof engineHere>>;
 type Whole = Awaited<ReturnType<Here["load"]>>;
 /** What a page can do with a song, wherever it is computed. */
-export type AnySong = Pick<Whole, "length" | "sampleAt" | "beatAt" | "memoryUse" | "status" | "renderAgain" | "meters" | "setAudible" | "setInteractive" | "steady" | "connect" | "play" | "stop" | "waits" | "ready" | "update" | "render" | "dispose">;
+export type AnySong = Pick<Whole, "length" | "sampleAt" | "beatAt" | "memoryUse" | "status" | "renderAgain" | "meters" | "setAudible" | "setInteractive" | "steady" | "connect" | "play" | "stop" | "waits" | "ready" | "ahead" | "update" | "render" | "dispose">;
 export interface FarEngine extends Pick<Here, "renderers"> { builtins: Map<string, Descriptor>; load(plan: Plan, plugins: Source[], options?: { mode?: Mode }): Promise<AnySong> }
 type Played = Parameters<Whole["play"]>[0];
 
@@ -78,7 +78,7 @@ class Link {
     this.#quiet = 0;
     if ("told" in m) { this.requests = m.requests; this.songs.get(m.song)?.hear(m.told, m.peaks); }
     else if ("want" in m) {
-      const body = this.bodies.get(m.body), answer = (a: { value?: unknown; error?: string }) => this.#post({ got: m.want, ...a });
+      const body = this.bodies.get(m.body), answer = (a: { value?: unknown; error?: string }) => this.#post({ got: m.want, ...a }, a.value instanceof MessagePort ? [a.value] : []);
       Promise.resolve().then(() => { if (!body) throw new Error(`${m.body} is not there any more`); return body(); }).then((value) => answer({ value }), (e) => answer({ error: String(e?.message ?? e) }));
     } else if ("part" in m) { const c = this.#calls.get(m.id); try { c?.part?.(m.part); } catch (e) { this.#settle(m.id)?.failed(e as Error); } }
     else if ("id" in m) {
@@ -99,17 +99,18 @@ class Link {
 
 /** The files and the resources of the sources stay here, and the thread asks for what it needs. */
 function sent(link: Link, song: number, sources: Source[]) {
-  return sources.map(({ resources, files, module: given, ...plain }, i) => {
+  return sources.map(({ resources, files, module: given, renderer, ...plain }, i) => {
     let module: Source["module"] | number = given;
     if (typeof given === "object") {
       const known = link.modules.get(given), number = known ?? link.modules.size;
       if (known === undefined) { link.modules.set(given, number); link.tell(song, "module", number, given); }
       module = number;
     }
-    const own = `resources/${song}/${plain.id ?? i}`;
+    const own = `resources/${song}/${plain.id ?? i}`, far = renderer && "port" in renderer ? { id: renderer.id, port: `renderer/${song}/${plain.id ?? i}` } : null;
+    if (far) link.bodies.set(far.port, () => (renderer as FarRenderer).port());
     if (resources) link.bodies.set(own, resources);
     files?.forEach((f) => link.bodies.set(`file/${f.sha256}`, () => f.body()));
-    return { ...plain, module, ...(resources && { resources: own }), ...(files && { files: files.map(({ body: _, ...f }) => ({ ...f, body: `file/${f.sha256}` })) }) };
+    return { ...plain, module, ...(renderer && { renderer: far ?? renderer as Exclude<Source["renderer"], FarRenderer> }), ...(resources && { resources: own }), ...(files && { files: files.map(({ body: _, ...f }) => ({ ...f, body: `file/${f.sha256}` })) }) };
   });
 }
 /** Sources as they go to the thread. */
@@ -163,6 +164,7 @@ class Song implements AnySong {
     return Array.from({ length: channels }, (_, i) => this.#old[i] ?? 0);
   }
   renderAgain() { this.#tell("renderAgain"); }
+  async ahead() { await this.#call("ahead", [], { long: true }); }
   setAudible(audible: (boolean | number)[]) { this.#tell("setAudible", audible); }
   setInteractive(on: boolean) { this.#tell("setInteractive", on); }
   steady() { this.#tell("steady"); }

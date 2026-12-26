@@ -68,6 +68,7 @@ export interface Services {
   player: {
     unsupported(): string | null;
     load(made: Made, context: AudioContext, audible: Audible): Promise<Playing>;
+    ahead(made: Made, sampleRate: () => number): Promise<{ done: Promise<void>; dispose(): Promise<unknown> } | null>;
     render(made: Made, sampleRate: number, audible: Audible, onProgress: (share: number) => void): Promise<Sound>;
   };
   encodeWav(sound: Sound, bitDepth: 16 | 24, normalize: boolean): Uint8Array<ArrayBuffer>;
@@ -81,13 +82,15 @@ export interface Services {
   cancelFrame(id: number): void;
 }
 
-/** Milliseconds: a pause in typing before the text counts, between two sounds of a turning knob, and between two pictures of the place and of the meters. */
-const TYPING = 300, TURNING = 150, PLACE = 33, METERS = 66;
+/** Milliseconds: a pause in typing before the text counts, one in editing before the voices are made, between two sounds of a turning knob, and between two pictures of the place and of the meters. */
+const TYPING = 300, AHEAD = 500, TURNING = 150, PLACE = 33, METERS = 66;
 /** Milliseconds in which the clock of the output may stand still, and the most that one picture counts, as a device that slept shows none. */
 const STILL = 1000, PICTURE = 100;
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const toggled = (set: ReadonlySet<string>, name: string) => { const next = new Set(set); if (!next.delete(name)) next.add(name); return next; };
 const empty = parse("").file;
+
+interface Early { made: Made; song: Awaited<ReturnType<Services["player"]["ahead"]>> }
 
 export class Session {
   readonly log = new Log();
@@ -177,6 +180,7 @@ export class Session {
   /** Takes another file. `alone` is a shared module to look at without a song. */
   async open(document: Document | null, alone = "") {
     await this.stop();
+    this.#noAhead();
     clearTimeout(this.#typing);
     this.#unlisten();
     this.#loads++;
@@ -234,7 +238,7 @@ export class Session {
     const next = loop && this.#fit(loop);
     if (next?.from !== loop?.from || next?.to !== loop?.to) this.#set({ loop: next });
     if (this.#place > this.#length) this.#move(0);
-    if (this.#state.mode === "playing") void this.#follow();
+    if (this.#state.mode === "playing") void this.#follow(); else this.#ahead();
     if (errors) this.say("error", "status.mistakes", { errors, warnings: made.diagnostics.length - errors });
     else if (this.#state.status.key === "status.mistakes") this.say("ok", "status.ready");
   }
@@ -298,6 +302,38 @@ export class Session {
 
   undo() { if (this.#document?.undo()) this.say("", "status.undone"); }
   redo() { if (this.#document?.redo()) this.say("", "status.redone"); }
+
+  // Voices that are made before Play
+
+  #soon: ReturnType<typeof setTimeout> | undefined;
+  #early: Early | null = null;
+  #rate = 0;
+  /** A new AudioContext tells the rate without a sound. */
+  #sampleRate = () => {
+    if (this.#audio.context) return this.#audio.context.sampleRate;
+    if (!this.#rate) { const c = this.#services.createContext("balanced"); this.#rate = c.sampleRate; c.close().catch(() => {}); }
+    return this.#rate;
+  };
+  /** Makes the voices of the song as it is now, once the edits pause. A song that plays makes its own. */
+  #ahead() {
+    clearTimeout(this.#soon);
+    this.#soon = setTimeout(async () => {
+      const { made, mode, cannotPlay } = this.#state, before = this.#early;
+      if (!made || mode !== "idle" || cannotPlay !== null || before?.made === made || errorsOf(made).length || !made.plan.length) return;
+      const now: Early = this.#early = { made, song: null };
+      try {
+        now.song = await this.#services.player.ahead(made, this.#sampleRate);
+        // What both songs need goes on, as the older one ends only now.
+        void before?.song?.dispose();
+        if (this.#early !== now) { void now.song?.dispose(); return; }
+        await now.song?.done;
+      } catch (e) { void before?.song?.dispose(); this.log.add("ahead.failed", { message: messageOf(e) }); }
+      const { song } = now;
+      now.song = null;
+      void song?.dispose();
+    }, AHEAD);
+  }
+  #noAhead() { clearTimeout(this.#soon); const song = this.#early?.song; this.#early = null; void song?.dispose(); }
 
   // Playing
 
@@ -424,7 +460,13 @@ export class Session {
     this.#set({ rendering: open });
   }
   /** Tries again to make the sound that failed. */
-  renderAgain() { this.#song?.renderAgain(); const { rendering } = this.#state; if (rendering) this.#set({ rendering: this.#state.mode === "playing" ? { ...rendering, failed: [] } : null }); }
+  renderAgain() {
+    // A song that waits, but was edited since, would ask for what is not in it any more.
+    if (this.#state.mode === "idle" && this.#song && (this.#song.made !== this.#state.made || this.#text !== this.#state.source)) void this.#release().catch(() => {});
+    else this.#song?.renderAgain();
+    if (this.#state.mode === "idle") { this.#noAhead(); this.#ahead(); }
+    const { rendering } = this.#state; if (rendering) this.#set({ rendering: this.#state.mode === "playing" ? { ...rendering, failed: [] } : null });
+  }
 
   /** Stops where the song is. The next `play` goes on there. */
   pause() { return this.#state.mode === "playing" ? this.#end("", "status.paused") : Promise.resolve(); }
@@ -596,6 +638,7 @@ export class Session {
   }
   /** The page goes away. It may come back as it was, and then the next `play` goes on where the song is. */
   close() {
+    this.#noAhead();
     this.#services.cancelFrame(this.#frame);
     if (this.#state.mode === "playing") {
       if (this.#song) this.#move(this.#beat(this.#song));

@@ -17,7 +17,7 @@ const waiting = new Map<number, { done(v: any): void; failed(e: Error): void }>(
 /** Gets a file from the page. */
 const fetched = <T>(body: string) => new Promise<T>((done, failed) => { waiting.set(++wants, { done, failed }); say({ want: wants, body }); });
 const modules = new Map<number, WebAssembly.Module | BufferSource>();
-const sourcesOf = (list: SentSource[]) => list.map(({ resources, files, module, ...plain }): Source => ({ ...plain, module: typeof module === "number" ? modules.get(module)! : module, ...(resources && { resources: () => fetched(resources) }), ...(files && { files: files.map((f) => ({ ...f, body: () => fetched<Blob>(f.body) })) }) }));
+const sourcesOf = (list: SentSource[]) => list.map(({ resources, files, module, renderer, ...plain }): Source => ({ ...plain, ...(renderer && { renderer: "port" in renderer ? { id: renderer.id, port: () => fetched<MessagePort>(renderer.port) } : renderer }), module: typeof module === "number" ? modules.get(module)! : module, ...(resources && { resources: () => fetched(resources) }), ...(files && { files: files.map((f) => ({ ...f, body: () => fetched<Blob>(f.body) })) }) }));
 
 /** A song with what the page knows about it. */
 class Kept {
@@ -53,7 +53,7 @@ async function answer(id: number | undefined, song: number | undefined, name: st
       return;
     }
     case "dispose": { kept.end(); const traps = await s.dispose(); songs.delete(song!); return traps; }
-    case "play": case "stop": case "ready": case "renderAgain": case "setAudible": case "setInteractive": case "steady": return (s[name] as (...a: any[]) => unknown)(...args);
+    case "play": case "stop": case "ready": case "ahead": case "renderAgain": case "setAudible": case "setInteractive": case "steady": return (s[name] as (...a: any[]) => unknown)(...args);
     default: throw new Error(`no ${name}`);
   }
 }

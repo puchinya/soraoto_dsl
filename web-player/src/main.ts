@@ -1,7 +1,7 @@
 import { createPinia } from "pinia";
 import { createApp } from "vue";
 import App from "./App.vue";
-import { library, offerTools, plugins, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
+import { library, offerTools, plugins, server, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
 import { i18n } from "./i18n/index.ts";
 import { useDesk } from "./stores/desk.ts";
 import { startTheme } from "./components/theme.ts";
@@ -23,6 +23,7 @@ if (start === "last" && last && library.song(last) && !library.song(last)!.gone)
 desk.welcome = !session.document;
 void session.check();
 startSync();
+void server.start();
 void offerTools(() => { desk.welcome = false; }).catch((e) => session.log.add("agent.failed", { message: String(e) }));
 // Without it the app works the same, but only with a network.
 if (import.meta.env.PROD) navigator.serviceWorker?.register("sw.js").catch(() => {});
