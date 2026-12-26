@@ -2,7 +2,9 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { File, Span } from "../../../engine/compiler/ast.ts";
-import { keyOf } from "../../../engine/compiler/chords.ts";
+import { keyOf, parseChord } from "../../../engine/compiler/chords.ts";
+import { toneOf } from "../../../engine/compiler/events.ts";
+import { LEVELS } from "../../../engine/compiler/notes.ts";
 import { type Ratio, ZERO, noteLength, ratio } from "../../../engine/compiler/ratio.ts";
 import { session } from "../core/page.ts";
 import { eventsIn } from "../core/timing.ts";
@@ -15,6 +17,7 @@ import { useSession } from "../stores/session.ts";
 import IconButton from "./IconButton.vue";
 import NoteInspector from "./NoteInspector.vue";
 import RollBox, { type Seen } from "./RollBox.vue";
+import StrengthLane, { type Hit } from "./StrengthLane.vue";
 import { useActions } from "./actions.ts";
 import { hear } from "./listen.ts";
 import { type Hands, hands, useOrigin } from "./origin.ts";
@@ -43,8 +46,16 @@ const NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B�
 
 // What is drawn while something is dragged
 const carried = shallowRef<{ by: Ratio; steps: number; longer: Ratio; copy: boolean } | null>(null), frame = shallowRef<{ x: number; y: number; x2: number; y2: number } | null>(null), drawn = shallowRef<{ at: Ratio; length: Ratio; pitch: number } | null>(null);
-const STRENGTH: Record<string, number> = { "!pp": 0.45, "!p": 0.55, "!mp": 0.7, "!mf": 0.85, "!f": 0.95, "!ff": 1 };
+/** From 0 to 1: what the note says, or else what the song plays there. */
+const levelOf = (n: WrittenNote) => { const own = n.strength.slice(1); return own ? LEVELS[own] ?? Number(own) : events.value.find((e) => Math.abs(e.at - n.at.value) < 0.13)?.strength ?? LEVELS.mf; };
+const hits = computed<Hit[]>(() => written.value.list.map((n) => ({ at: n.at.value, value: levelOf(n), chosen: picks.value.some((p) => p.at.compare(n.at) === 0), own: !!n.strength })));
+const lane = ref<InstanceType<typeof StrengthLane>>();
+function setStrength(values: Map<number, number>, e: PointerEvent) {
+  const list = written.value.list, text = (v: number) => `!${Object.keys(LEVELS).find((k) => LEVELS[k] === v) ?? v}`;
+  void change((n) => { for (const [i, v] of values) n.mark([list[i].at], { strength: text(v) }); return n; }, picks.value, e);
+}
 function paint(c: CanvasRenderingContext2D, s: Seen) {
+  lane.value?.scroll(s.x);
   const z = zoom.value, y = (p: number) => (127 - p) * ROW, first = Math.max(0, 127 - Math.ceil((s.y + s.height) / ROW)), last = Math.min(127, 127 - Math.floor(s.y / ROW)), far = Math.min(bars.value * size.value * z, s.x + s.width), hue = desk.color(desk.channel), seen = (x: number, w: number, p: number) => x < s.x + s.width && x + w > s.x && p >= first - 1 && p <= last + 1;
   for (let p = first; p <= last; p++) { const inside = mask.value ? mask.value(p) : !black(p); c.fillStyle = inside ? "#2a2d31" : "#212427"; c.fillRect(s.x, y(p), far - s.x, ROW - 1); if (p % 12 === 0) { c.fillStyle = "#4a4e54"; c.fillRect(s.x, y(p) + ROW - 1, far - s.x, 1); } }
   const g = step.value.value * z < 5 ? 1 : step.value.value;
@@ -56,7 +67,7 @@ function paint(c: CanvasRenderingContext2D, s: Seen) {
   for (const n of notes.value) {
     const on = isPicked(n), d = on ? carried.value : null, x = n.x * z, w = n.w * z;
     if (d && !d.copy) { one(x, w, n.pitch, false, 0.25, false); continue; }
-    if (seen(x, w, n.pitch)) one(x, w, n.pitch, on, STRENGTH[n.note.strength] ?? 0.85, !!n.note.fragment || n.note.shared > 1 || !!n.note.sound, files.settings.names ? nameOf(n.pitch) : "");
+    if (seen(x, w, n.pitch)) one(x, w, n.pitch, on, 0.4 + 0.6 * levelOf(n.note), !!n.note.fragment || n.note.shared > 1 || !!n.note.sound, files.settings.names ? nameOf(n.pitch) : "");
   }
   if (carried.value) for (const n of chosenNotes.value) { const d = carried.value; one((n.x + d.by.value) * z, Math.max(3, (n.w + d.longer.value) * z), n.pitch + d.steps, true, 1, false, nameOf(Math.max(0, n.pitch + d.steps))); }
   if (drawn.value) { const d = drawn.value; one(d.at.value * z, d.length.value * z, d.pitch, true, 0.8, false, nameOf(d.pitch)); }
@@ -154,6 +165,32 @@ async function put(at: Ratio, pitch: number, one: Ratio, e?: PointerEvent) {
   const end = ratio(bars.value).times(read(desk.source, desk.file).size), next = notes.value.filter((n) => n.note.at.compare(at) > 0).map((n) => n.note.at).sort((a, b) => a.compare(b))[0] ?? end, long = at.plus(one).compare(next) > 0 ? next.minus(at) : one;
   if (await change((n) => n.add(at, long, pitch), [{ at, pitch }], e)) void hear.pitch(desk.channel, pitch);
 }
+/** Makes the chosen notes as long as the next ones will be. */
+const lengthShown = computed(() => { const all = chosenNotes.value; if (!all.length) return length.value; const one = all[0].note.length; return all.every((n) => n.note.length.compare(one) === 0) ? LENGTHS.find((l) => noteLength(l).compare(one) === 0) ?? "" : ""; });
+function setLength(e: Event) {
+  const next = (e.target as HTMLSelectElement).value;
+  length.value = next;
+  if (picks.value.length) void change((n) => { for (const x of new Set(chosenNotes.value.map((c) => c.note))) n.resize([x.at], noteLength(next).minus(x.length)); return n; }, picks.value);
+}
+/** The notes of the chord under the one chosen note, each at the octave nearest to it. */
+const TONES = { root: 0, third: 3, fifth: 5, seventh: 7, ninth: 9, bass: 0 };
+const tones = computed(() => {
+  const [n, more] = chosenNotes.value, p = desk.played(), now = /^(root|third|fifth|seventh|ninth|bass)-?\d*$/.exec(n?.note.sound ?? "")?.[1] ?? "";
+  if (!n || more || !p || n.note.fragment || (n.note.sound !== undefined && !now)) return undefined;
+  const at = p.start.value + n.note.at.value + 1e-6, symbol = desk.song!.chords.find((h) => h.at.value <= at && h.at.value + h.duration.value > at)?.symbol, chord = symbol ? parseChord(symbol, keyOf(textIn(desk.source, songSetting(desk.file, "key")?.value))) : null;
+  const all = new Map<string, { octave: number; pitch: number }>();
+  if (chord && typeof chord !== "string") for (const [name, degree] of Object.entries(TONES)) {
+    const steps = degree ? toneOf(chord, degree) : name === "bass" ? -((chord.root - chord.bass + 12) % 12) : 0;
+    if (typeof steps === "string") continue;
+    const octave = Math.round((n.pitch - chord.root - steps) / 12) - 1, pitch = 12 * (octave + 1) + chord.root + steps;
+    if (pitch >= 0 && pitch < 128) all.set(name, { octave, pitch });
+  }
+  return all.size || now ? { now, all: [...all.keys()], places: all } : undefined;
+});
+function setTone(name: string | null) {
+  const n = chosenNotes.value[0], to = name ? tones.value?.places.get(name) : { octave: n.pitch, pitch: n.pitch };
+  if (to) void change((x) => x.follow(n.note.at, name, to.octave), [{ at: n.note.at, pitch: to.pitch }]);
+}
 const create = () => actions.newClip(desk.section, desk.channel, false);
 
 // The keys
@@ -181,6 +218,7 @@ function key(e: KeyboardEvent) {
     if (there) choose([{ at: there.note.at, pitch: there.pitch }]); else void put(c.at, c.pitch, noteLength(length.value));
   }
 }
+const shift = (steps: number) => { const was = picks.value; void change((n) => n.move(wordless(was), ZERO, steps), was.map((p) => ({ at: p.at, pitch: p.pitch + steps }))); };
 interface Kept { at: Ratio; length: Ratio; pitch: number; strength: string }
 let kept: Kept[] = [];
 const erase = () => { const was = wordless(picks.value); if (was.length) void change((n) => n.remove(was), []); };
@@ -201,6 +239,7 @@ function menu(e: MouseEvent) {
   const at = timeAt(s.x), bar = Math.floor(s.x / zoom.value / size.value), any = !picks.value.length;
   desk.openMenu(e, [
     { label: t("menu.copy"), keys: "Mod+C", off: any, run: copy }, { label: t("menu.cut"), keys: "Mod+X", off: any, run: mine.cut }, { label: t("menu.paste"), keys: "Mod+V", off: !kept.length, run: () => paste(at) }, { label: t("menu.twice"), keys: "Mod+D", off: any, run: mine.twice }, { label: t("menu.all"), keys: "Mod+A", run: mine.all }, null,
+    { label: t("menu.octaveUp"), keys: "Shift+↑", off: any, run: () => shift(12) }, { label: t("menu.octaveDown"), keys: "Shift+↓", off: any, run: () => shift(-12) }, null,
     ...(n?.note.fragment || (n?.note.shared ?? 0) > 1 ? [...origin.entries(n!.note.bar, n!.note.fragment, voice.value), null] : bar >= 0 && bar < bars.value && written.value.reason ? [...origin.entries(bar, undefined, voice.value), null] : []),
     { label: t("notes.erase"), keys: "Delete", red: true, off: any, run: erase },
   ]);
@@ -215,11 +254,11 @@ const noClip = computed(() => !written.value.list.length && !events.value.length
 
 <template>
   <div class="tools">
-    <label>{{ t("notes.length") }} <select v-model="length"><option v-for="l in LENGTHS" :key="l">{{ l }}</option></select></label>
+    <label>{{ t("notes.length") }} <select :value="lengthShown" @change="setLength"><option v-if="!lengthShown" value="" disabled>–</option><option v-for="l in LENGTHS" :key="l">{{ l }}</option></select></label>
     <label>{{ t("notes.grid") }} <select v-model="grid"><option v-for="g in GRIDS" :key="g">{{ g }}</option></select></label>
     <label v-if="voices.length">{{ t("notes.voice") }} <select v-model="voice"><option v-for="v in voices" :key="v">{{ v }}</option></select></label>
     <span class="bar" /><IconButton small icon="less" :label="t('notes.narrow')" @click="zoom = Math.max(14, zoom / 1.3)" /><IconButton small icon="add" :label="t('notes.wide')" @click="zoom = Math.min(400, zoom * 1.3)" />
-    <IconButton small icon="scale" :label="t('notes.scale')" :pressed="files.settings.scale" @click="desk.setting({ scale: !files.settings.scale })" /><IconButton small icon="others" :label="t('notes.others')" :pressed="files.settings.others" @click="desk.setting({ others: !files.settings.others })" />
+    <IconButton small icon="scale" :label="t('notes.scale')" :pressed="files.settings.scale" @click="desk.setting({ scale: !files.settings.scale })" /><IconButton small icon="strength" :label="t('notes.strengthOf')" :pressed="files.settings.strength" @click="desk.setting({ strength: !files.settings.strength })" /><IconButton small icon="others" :label="t('notes.others')" :pressed="files.settings.others" @click="desk.setting({ others: !files.settings.others })" />
     <span class="sp" /><span v-if="picks.length" class="dim">{{ t("notes.many", { n: picks.length }) }}</span><IconButton v-if="picks.length" small icon="trash" :label="t('notes.erase')" hint="Delete" @click="erase" />
     <IconButton small icon="inspector" :label="t('notes.details')" :pressed="files.settings.details" @click="desk.setting({ details: !files.settings.details })" />
   </div>
@@ -229,8 +268,9 @@ const noClip = computed(() => !written.value.list.length && !events.value.length
       <div class="roll-side">
         <div v-if="written.reason" class="note"><span>{{ t("notes.played", { track: desk.channel }) }}</span><button type="button" @click="desk.tab = 'clip'">{{ t("notes.howMade") }}</button></div>
         <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :height="128 * ROW" :left="LEFT" :paint="paint" :label="t('notes.roll')" @down="down" @turn="zoom = $event" @contextmenu.prevent="menu" @keydown="key" />
+        <StrengthLane v-if="files.settings.strength" ref="lane" :hits="hits" :zoom="zoom" :left="LEFT" :color="desk.color(desk.channel)" @change="setStrength" />
       </div>
-      <NoteInspector v-if="files.settings.details" :notes="chosenNotes.map((n) => n.note)" :change="(edit) => change(edit, picks)" />
+      <NoteInspector v-if="files.settings.details" :notes="chosenNotes.map((n) => n.note)" :change="(edit) => change(edit, picks)" :tone="tones" @tone="setTone" />
     </template>
   </div>
   <span class="sr" aria-live="polite">{{ spoken }}</span>

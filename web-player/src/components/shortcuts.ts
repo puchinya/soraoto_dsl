@@ -1,5 +1,5 @@
 // What the keys of the whole screen do.
-import { session } from "../core/page.ts";
+import { session, studio } from "../core/page.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useActions } from "./actions.ts";
@@ -11,7 +11,7 @@ export const KEYS: { group: string; keys: [keys: string, what: string][] }[] = [
   { group: "play", keys: [["Space", "toggle"], ["Esc", "stop"], ["Home", "first"], ["[ ]", "sections"], ["L", "loop"], ["K", "click"], ["Shift+↔", "range"]] },
   { group: "notes", keys: [["Enter", "put"], ["Drag", "frame"], ["↑ ↓ ← →", "move"], ["Shift+↑ ↓", "octave"], ["Alt+Drag", "copyDrag"], ["Delete", "erase"], ["Mod+A", "all"], ["Mod+D", "twice"]] },
   { group: "edit", keys: [["Mod+Z", "undo"], ["Shift+Mod+Z", "redo"], ["Mod+C", "copy"], ["Mod+X", "cut"], ["Mod+V", "paste"], ["Shift+Click", "clips"], ["Mod+Enter", "apply"]] },
-  { group: "screen", keys: [["Mod+S", "save"], ["Mod+B", "explorer"], ["Mod+,", "settings"], ["?", "keys"], ["Shift+Drag", "fine"], ["Double-click", "number"]] },
+  { group: "screen", keys: [["Mod+S", "keep"], ["Shift+Mod+S", "save"], ["Mod+B", "explorer"], ["Mod+,", "settings"], ["?", "keys"], ["Shift+Drag", "fine"], ["Double-click", "number"]] },
 ];
 const WRITING = "input:not([type=range]):not([type=checkbox]),textarea,select,[contenteditable=true]";
 
@@ -22,7 +22,7 @@ export function useShortcuts() {
     const at = e.target instanceof HTMLElement ? e.target : document.body, mod = e.metaKey || e.ctrlKey, key = e.key.length === 1 ? e.key.toLowerCase() : e.key, writing = at.matches(WRITING) || !!at.closest("[contenteditable=true]"), open = !!document.querySelector("dialog[open]");
     const run = (f: () => unknown) => { e.preventDefault(); void f(); };
     if (mod && !open) {
-      if (key === "s") return run(() => { if (files.open.song) actions.saveSong(desk.source, desk.title); });
+      if (key === "s") return run(() => { if (files.open.song) { if (e.shiftKey) actions.saveSong(desk.source, desk.title); else void studio.save(); } });
       if (key === "b") return run(() => desk.device({ explorer: !files.device.explorer }));
       if (key === ",") return run(() => { desk.settings = "start"; });
     }

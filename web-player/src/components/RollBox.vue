@@ -57,6 +57,9 @@ function drag(e: PointerEvent, move: (m: PointerEvent) => void, end: (m: Pointer
   b.addEventListener("pointermove", go); b.addEventListener("pointerup", stop); b.addEventListener("pointercancel", stop);
   turning = requestAnimationFrame(turn);
 }
+/** The bar of the chord under the pointer, or null. */
+function chordAt(e: PointerEvent) { const s = spot(e), p = desk.played(), at = p ? p.start.value + s.x / zoom : 0; return p && s.area === "ruler" && s.y >= 17 - TOP + box.value!.scrollTop && s.x >= 0 && desk.song!.chords.some((h) => h.at.value <= at && h.at.value + h.duration.value > at) ? Math.min(bars - 1, Math.floor(s.x / zoom / size)) : null; }
+function over(e: PointerEvent) { if (!e.buttons) box.value!.style.cursor = chordAt(e) === null ? "" : "pointer"; }
 function down(e: PointerEvent) {
   const b = box.value!, r = b.getBoundingClientRect();
   if (e.clientX > r.left + b.clientWidth || e.clientY > r.top + b.clientHeight) return;
@@ -65,11 +68,11 @@ function down(e: PointerEvent) {
   if (s.area !== "ruler" || e.button) { emit("down", e); return; }
   const p = desk.played();
   if (!p || s.x < 0) return;
-  const beat = size / Math.max(1, Math.round(size)), snap = (x: number) => Math.max(0, Math.min(bars * size, x)), from = snap(Math.floor(s.x / zoom / beat) * beat);
+  const beat = size / Math.max(1, Math.round(size)), snap = (x: number) => Math.max(0, Math.min(bars * size, x)), from = snap(Math.floor(s.x / zoom / beat) * beat), chord = chordAt(e);
   drag(e, (m) => { const to = spot(m).x / zoom; if (!range.value && Math.abs(to * zoom - s.x) < 5) return; const a = Math.min(from, Math.floor(to / beat) * beat), z = Math.max(from + beat, Math.ceil(to / beat) * beat); range.value = { from: snap(a), to: snap(z) }; draw(); }, (_, done) => {
     const next = range.value;
     range.value = null;
-    if (done && next) void session.setLoop({ from: p.from + next.from, to: p.from + next.to }); else if (done) void session.seek(p.from + from);
+    if (done && next) void session.setLoop({ from: p.from + next.from, to: p.from + next.to }); else if (done && chord !== null) { desk.bar = chord; desk.show({ tab: "chords" }); } else if (done) void session.seek(p.from + from);
     draw();
   });
 }
@@ -104,7 +107,7 @@ defineExpose({ draw, spot, drag, reveal, focus: () => box.value?.focus({ prevent
 </script>
 
 <template>
-  <div ref="box" class="roll" tabindex="0" role="application" :aria-label="label" @scroll.passive="draw" @wheel="wheel" @pointerdown="down">
+  <div ref="box" class="roll" tabindex="0" role="application" :aria-label="label" @scroll.passive="draw" @wheel="wheel" @pointerdown="down" @pointermove="over">
     <div class="roll-all" :style="{ width: `${left + width}px`, height: `${TOP + height}px` }"><canvas ref="canvas" /><i ref="head" class="roll-head" /></div>
   </div>
 </template>

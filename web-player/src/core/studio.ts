@@ -197,6 +197,13 @@ export class Studio {
     await this.library.keepVersion(this.#song.row.id, this.#song.document.text, undefined);
     this.#song.document.replace(text);
   }
+  /** What the reader asks for: writes now, and keeps this text in the history. A sample becomes a song. */
+  async save() {
+    const { sample } = this.#desk;
+    if (sample !== null && this.#song?.document.text === this.#song?.row.text) { await this.addSong(this.#song!.document.text); return; }
+    await this.flush();
+    if (this.#song && this.#desk.saved === "kept") { await this.library.keepVersion(this.#song.row.id, this.#song.document.text); this.session.say("ok", "said.saved"); }
+  }
   async nameVersion(name: string) { if (this.#song) { await this.flush(); await this.library.keepVersion(this.#song.row.id, this.#song.document.text, name); } }
 
   // Shared modules

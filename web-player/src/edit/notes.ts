@@ -222,6 +222,14 @@ export class Notes {
   /** Sets the mark, the strength or the attributes of whole sounds, as they are written: `>`, `!mf`, `{ gate: 0.8 }`. */
   mark(times: readonly Ratio[], what: Partial<Record<"mark" | "strength" | "attributes", string>>) { for (const at of times) Object.assign(this.#find(at).cell, what); return this; }
 
+  /** Lets a note follow the chords, as `root`, `fifth` and so on, or gives it a pitch of its own again. */
+  follow(at: Ratio, tone: string | null, value: number) {
+    const { cell } = this.#find(at);
+    if (cell.words?.length !== 1) refuse("tone");
+    if (tone) { cell.words = [{ name: tone, octave: value }]; cell.sound = `${tone}${value}`; } else { cell.words = [wordOf(value, this.#flats)]; delete cell.sound; }
+    return this;
+  }
+
   changes(): Change[] {
     this.#mend();
     const out: Change[] = [];

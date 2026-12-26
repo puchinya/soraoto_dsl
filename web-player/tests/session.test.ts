@@ -144,6 +144,9 @@ test("pause goes on, and stop goes back to where it began", async () => {
   status.beat = 11; picture(performance.now() + 2000);
   await session.stop();
   assert.strictEqual(session.place, 9, "where it began the last time");
+  await session.setLoop({ from: 8, to: 12, section: 0 });
+  await session.stop();
+  assert.deepStrictEqual([session.place, session.state.loop], [0, null], "the start of the song");
 });
 
 test("a loop repeats a part and follows its section", async () => {
@@ -249,6 +252,9 @@ test("mute and solo", async () => {
   session.toggleSolo("Bass"); await session.render("opus");
   session.toggleSolo("Bass"); session.toggleMute("Bass"); await session.render("wav");
   assert.deepStrictEqual(calls.filter((c) => c.startsWith("render")), ["render 48000 Piano,Drums", "render 48000 Bass", "render 48000 Bass,Piano,Drums"]);
+  session.toggleSolo("Bass"); session.toggleSolo("Piano"); assert.deepStrictEqual([...session.state.solo], ["Piano"]);
+  session.toggleSolo("Bass", true); assert.deepStrictEqual([...session.state.solo], ["Piano", "Bass"]);
+  session.toggleSolo("Bass"); session.toggleSolo("Bass"); assert.strictEqual(session.state.solo.size, 0);
   await session.play(); session.toggleMute("Piano");
   assert.strictEqual(calls.at(-1), "mix");
   await session.stop();
@@ -360,6 +366,11 @@ test("earlier texts: at most fifty without a name, and the way back", async () =
   for (let i = 0; i < 60; i++) await library.keepVersion(id, retitled(FIRST_SONG, `n${i}`));
   const list = await library.versions(id);
   assert.deepStrictEqual([list.length, list.filter((v) => v.name).length], [51, 1]);
+  // Later on, one text of each day is left from before the newest fifty, for thirty days.
+  const other = "another song", day = 86_400_000, now = new Date(2026, 0, 1, 12).getTime();
+  for (let d = 0; d < 40; d++) for (let i = 0; i < 4; i++) await library.keepVersion(other, `${d} ${i}`, undefined, now + d * day + i * 60_000);
+  const kept = (await library.versions(other)).map((v) => v.text);
+  assert.deepStrictEqual([kept.length, kept[0], kept[49], kept[50], kept.at(-1)], [68, "39 3", "27 2", "26 3", "9 3"]);
   await studio.goBack(list[5].text); await session.settle();
   assert.strictEqual(session.document!.text, list[5].text);
   session.undo();

@@ -72,7 +72,7 @@ export function useActions() {
     { label: t("tools.midi"), off: !session.state.made, run: () => void session.exportMidi() }, { label: t("tools.garageBand"), run: () => void session.exportMidi(true) },
     { label: t("tools.wav"), run: () => void session.render("wav") }, { label: t("tools.opus"), run: () => void session.render("opus") },
   ];
-  const fileMenu = (at: HTMLElement) => desk.openMenu(at, [{ label: t("menu.saveFile"), keys: "Mod+S", run: () => saveSong(desk.source, desk.title) }, null, ...exportMenu()]);
+  const fileMenu = (at: HTMLElement) => desk.openMenu(at, [{ label: t("menu.keep"), keys: "Mod+S", run: () => void studio.save() }, { label: t("menu.saveFile"), keys: "Shift+Mod+S", run: () => saveSong(desk.source, desk.title) }, null, ...exportMenu()]);
   async function openSong(id: string) { await session.stop(); await studio.openSong(id); desk.welcome = false; }
   async function openSample(id: string) { await session.stop(); await studio.openSample(id); desk.welcome = false; }
 
@@ -110,8 +110,12 @@ export function useActions() {
   }
   /** `Track`, or `Track2` when it is taken. */
   const freshOr = (name: string, kind: NameKind = "channel") => ((kind === "section" ? desk.sections : desk.channels.map((c) => c.name)).includes(name) ? freshName(desk.file, name, kind) : name);
-  async function newBus(effect?: string) {
-    const name = await askName(t("route.addBus"), freshOr("Room"), tried((n) => addBus(desk.source, desk.file, n, effect)));
+  /** Lets one choose what a new bus does first. */
+  function busMenu(at: HTMLElement, made?: (name: string) => void) {
+    desk.openMenu(at, ([["room", "Room", "Reverb.room { mix: 1.0 }"], ["plate", "Plate", "Reverb.plate { mix: 1.0 }"], ["hall", "Hall", "Reverb.hall { mix: 1.0 }"], ["echo", "Echo", "StereoDelay { time: 1/8d mix: 1.0 }"], ["empty", "Bus", undefined]] as const).map(([key, base, effect]): Entry => ({ label: t(`buses.${key}`), async run() { const name = await newBus(effect, base); if (name) made?.(name); } })));
+  }
+  async function newBus(effect?: string, base = "Room") {
+    const name = await askName(t("route.addBus"), freshOr(base), tried((n) => addBus(desk.source, desk.file, n, effect)));
     if (name && await desk.edit((source, file) => addBus(source, file, name, effect), said("busAdded", { name }))) { desk.show({ channel: name, tab: "sound" }); return name; }
   }
   function channelMenu(name: string, at: MouseEvent | HTMLElement) {
@@ -211,5 +215,5 @@ export function useActions() {
     ]);
   }
   const addMasterStrip = () => desk.edit((s, f) => addMaster(s, f));
-  return { newSong, pickFile, takeFiles, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, channelMenu, newSection, order, sectionMenu, playSection, repeats, copyClips, dropClips, pasteClips, carryClips, newClip, clipMenu, soundText, soundWord, addMasterStrip };
+  return { newSong, pickFile, takeFiles, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, busMenu, channelMenu, newSection, order, sectionMenu, playSection, repeats, copyClips, dropClips, pasteClips, carryClips, newClip, clipMenu, soundText, soundWord, addMasterStrip };
 }

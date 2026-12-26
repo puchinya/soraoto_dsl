@@ -5,7 +5,10 @@ import { type Locator, type Page, expect, test } from "@playwright/test";
 const button = (page: Page | Locator, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
 const sound = (page: Page) => expect(page.locator("#problemsBtn")).not.toHaveText(/Errors/);
 /** The text of the song, as it is saved to a file. */
-async function text(page: Page) { const [file] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("ControlOrMeta+s")]); return readFileSync(await file.path(), "utf8"); }
+async function text(page: Page) {
+  // Chromium drops a download after ten in a second.
+  for (;;) { const [file] = await Promise.all([page.waitForEvent("download", { timeout: 1100 }).catch(() => null), page.keyboard.press("ControlOrMeta+Shift+s")]); if (file) return readFileSync(await file.path(), "utf8"); }
+}
 const has = async (page: Page, ...all: (string | RegExp)[]) => { for (const one of all) await expect.poll(() => text(page), { timeout: 5000 }).toMatch(one instanceof RegExp ? one : new RegExp(one.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))); await sound(page); };
 const tab = (page: Page, name: string) => page.locator(`[data-tab=${name}]`).click(), view = (page: Page, name: string) => page.locator(`[data-view=${name}]`).click();
 const clip = (page: Page, name: string) => page.locator(`[data-clip="${name}"]`);
@@ -51,6 +54,14 @@ test("notes: place, choose, move, stretch, copy, erase, and back", async ({ page
   // Strength and more of the chosen note
   await field(page.locator(".inspector"), "Strength", "!f");
   await has(page, "!f");
+  // The bar under the note
+  const lane = page.locator("canvas.strength"), low = (await lane.boundingBox())!, foot = low.y + low.height - 5, high = low.height - 11;
+  await page.mouse.move(low.x + 46 + 3, foot - high * 0.85); await page.mouse.down(); await page.mouse.move(low.x + 46 + 3, foot - high * 0.4, { steps: 3 }); await page.mouse.up();
+  await has(page, /[a-g][#b]?\d[^ |]*!0\.(3[89]|4\d?)/);
+  await page.locator("#undoBtn").click();
+  await has(page, /[a-g][#b]?\d[^ |]*!f/);
+  await button(page, "Strength of the notes").click();
+  await expect(lane).toHaveCount(0);
 });
 
 test("drums: hits, how they sound, and lanes", async ({ page }) => {
@@ -117,9 +128,55 @@ test("chords: several in a bar, by hand and by button", async ({ page }) => {
   await has(page, /C +Am/);
   await button(page, "Dm").click();
   await has(page, /Dm/);
+  // One beat more for the first of two, a chord out, and a chord that goes on.
+  await page.locator("[data-bar='1']").click(); await page.locator(".chord-edit input").fill("C Am"); await page.locator(".chord-edit input").blur();
+  await has(page, /\| C Am/);
+  await button(page, "C one beat longer").click();
+  await has(page, /C:3 Am:1/);
+  await button(page, "Delete Am").click();
+  await has(page, /\| C \|/);
+  await button(page, "Go on with the chord before").click();
+  await has(page, /\| ~/);
   await page.locator(".chord-edit input").fill("Xy"); await page.keyboard.press("Enter");
   await expect(page.locator("#status")).toHaveClass(/error/);
   await sound(page);
+});
+
+test("a note follows its chord, and the ruler opens the chord", async ({ page }) => {
+  await tab(page, "chords");
+  await page.locator("[data-bar='0']").click(); await page.locator(".chord-edit input").fill("C"); await page.keyboard.press("Enter");
+  await has(page, /chords \{\s*C /);
+  await tab(page, "notes"); await button(page, "With notes").click();
+  const roll = page.getByRole("application", { name: "Piano roll" }), inspector = page.locator(".inspector");
+  await roll.focus(); await page.keyboard.press("Enter");
+  await has(page, /Keys \{[^}]*c4/);
+  await field(inspector, "Follow the chord", "fifth");
+  await has(page, /Keys \{[^}]*fifth3/);
+  await expect(inspector.getByLabel("Follow the chord")).toHaveValue("fifth");
+  await field(inspector, "Follow the chord", "");
+  await has(page, /Keys \{[^}]*g3/);
+  // The length of the chosen note, and an octave from the menu.
+  await page.locator(".tools").getByLabel("Length").selectOption("1/4");
+  await has(page, /g3:4 _:12/);
+  await expect(page.locator(".tools").getByLabel("Length")).toHaveValue("1/4");
+  const box = (await roll.boundingBox())!;
+  await roll.click({ button: "right", position: { x: 300, y: 60 } });
+  await page.getByRole("menuitem", { name: "Up an octave" }).click();
+  await has(page, /Keys \{[^}]*g4/);
+  await page.mouse.click(box.x + 60, box.y + 26);
+  await expect(page.locator("[data-bar='0']")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".chords")).toContainText("No track of this section");
+  await tab(page, "notes"); await roll.focus(); await page.keyboard.press("ControlOrMeta+a");
+  await field(inspector, "Follow the chord", "root");
+  await has(page, /Keys \{[^}]*root\d/);
+  await tab(page, "chords");
+  await expect(page.locator(".chords")).toContainText("from these chords: Keys");
+  // The key keeps the song in the browser, and does not download it.
+  let files = 0;
+  page.on("download", () => files++);
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.locator("#status")).toHaveText("Saved");
+  expect(files).toBe(0);
 });
 
 test("sound, effects, connections and automation", async ({ page }) => {
@@ -175,6 +232,12 @@ test("the mixer", async ({ page }) => {
   await expect(button(page, "Mute Keys").first()).toHaveCSS("background-color", "rgb(255, 210, 63)");
   await button(page, "Solo Keys").first().click();
   await expect(button(page, "Solo Keys").first()).toHaveCSS("background-color", "rgb(255, 77, 79)");
+  // A second solo takes the place of the first one. With Shift it joins it.
+  const solo = (name: string) => button(page, `Solo ${name}`).first();
+  await solo("Drums").click();
+  await expect(solo("Keys")).toHaveAttribute("aria-pressed", "false"); await expect(solo("Drums")).toHaveAttribute("aria-pressed", "true");
+  await solo("Keys").click({ modifiers: ["Shift"] });
+  await expect(solo("Keys")).toHaveAttribute("aria-pressed", "true"); await expect(solo("Drums")).toHaveAttribute("aria-pressed", "true");
   expect(await text(page)).not.toContain("mute");
   // What is cut off has its whole name under the pointer.
   await page.locator(".ch .plus").first().click();
@@ -190,7 +253,7 @@ test("the mixer", async ({ page }) => {
   await page.locator(".browser input[type=search]").fill("ChannelStrip");
   await page.locator(".browser .pi", { hasText: /^Channel ?Strip$/ }).first().dblclick();
   await expect(page.locator(".ch").first().locator(".ins button").first()).toHaveAttribute("title", "ChannelStrip");
-  await button(page, "＋ Bus").click(); await answer(page, ["Room"], "OK");
+  await button(page, "＋ Bus").click(); await item(page, "Hall"); await answer(page, ["Room"], "OK");
   await has(page, /bus \w+ \{[^]*bus \w+ \{/);
 });
 

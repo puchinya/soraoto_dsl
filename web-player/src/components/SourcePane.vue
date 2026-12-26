@@ -11,6 +11,7 @@ import { inJapanese } from "../i18n/problems.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
+import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
 import { extensions, marksOf, phrases } from "./editor.ts";
 import { pointedAt } from "./link.ts";
@@ -74,8 +75,8 @@ onUnmounted(() => open(null));
 <template>
   <section class="source-pane" :aria-label="t('source.title')">
     <div class="head files">
-      <button v-if="store.document" type="button" :aria-pressed="!isModule" @click="desk.front = 'song'">{{ desk.title || t("song.untitled") }}</button>
-      <span v-if="files.open.module" class="tab-file" :class="{ on: isModule }"><button id="moduleTab" type="button" :aria-pressed="isModule" @click="desk.front = 'module'">{{ files.open.module.name }}</button><IconButton small icon="close" :label="t('menu.close')" @click="studio.closeModule(); desk.front = 'song'" /></span>
+      <button v-if="store.document" type="button" :aria-pressed="!isModule" :title="t('explorer.songs')" @click="desk.front = 'song'"><AppIcon name="song" /><span>{{ desk.title || t("song.untitled") }}</span></button>
+      <span v-if="files.open.module" class="tab-file" :class="{ on: isModule }"><button id="moduleTab" type="button" :aria-pressed="isModule" :title="t('modules.title')" @click="desk.front = 'module'"><AppIcon name="module" /><span>{{ files.open.module.name.replace(/\.soraoto$/, "") }}</span></button><IconButton small icon="close" :label="t('menu.close')" @click="studio.closeModule(); desk.front = 'song'" /></span>
       <span v-if="isModule" class="dim hint">{{ t("modules.editing") }}</span>
     </div>
     <div id="source" ref="host" class="source-editor" />

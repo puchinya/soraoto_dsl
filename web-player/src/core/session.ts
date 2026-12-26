@@ -385,8 +385,8 @@ export class Session {
 
   /** Stops where the song is. The next `play` goes on there. */
   pause() { return this.#state.mode === "playing" ? this.#end("", "status.paused") : Promise.resolve(); }
-  /** Stops and goes back to where it began. */
-  async stop() { await this.pause(); this.#move(this.#begun); }
+  /** Stops and goes back to where it began. When nothing plays, it goes to the start of the song, and a repeated section ends. */
+  async stop() { if (this.#state.mode === "idle") { this.#begun = 0; if (this.#state.loop?.section !== undefined) this.#set({ loop: null }); } else await this.pause(); this.#move(this.#begun); }
   toggle() { return this.#state.mode === "playing" ? this.pause() : this.play(); }
   async #end(tone: Status["tone"], key: MessageKey, values?: Message["values"]) {
     this.#set({ mode: "stopping" });
@@ -450,7 +450,8 @@ export class Session {
   async #endTrial() { const t = this.#trial; this.#trial = null; if (t) { clearTimeout(t.timer); await t.song.dispose().catch(() => []); } }
 
   toggleMute(track: string) { this.#set({ muted: toggled(this.#state.muted, track) }); this.#song?.mix(); }
-  toggleSolo(track: string) { this.#set({ solo: toggled(this.#state.solo, track) }); this.#song?.mix(); }
+  /** One track alone, or with `more` next to the others. */
+  toggleSolo(track: string, more = false) { const { solo } = this.#state; this.#set({ solo: more ? toggled(solo, track) : solo.size === 1 && solo.has(track) ? new Set() : new Set([track]) }); this.#song?.mix(); }
 
   /** Lets the playing song go on with the edits. What has an error is silent, and the rest plays on. */
   #follow() { return (this.#following ??= this.#catchUp().finally(() => { this.#following = null; })); }

@@ -32,7 +32,7 @@ const amount = (bus: string, pre: boolean) => (v: number): Operation => (s, f) =
 const connect = async (from: string, to: string) => { if (await desk.edit((s, f) => setSend(s, channelOf(f, from), to, "-15db"), said("connected", { from, to }))) desk.channel = from; };
 const drop = (bus: string) => desk.edit((s, f) => setSend(s, channelOf(f, desk.channel), bus, null), said("disconnected", { to: bus }));
 const swap = (bus: string, pre: boolean) => desk.edit((s, f) => { const c = channelOf(f, desk.channel), at = sendsOf(c).find((x) => x.target.text === bus)!; return setSend(s, c, bus, textOf(s, at.amount), pre); });
-async function newBus() { const from = desk.channel, name = await actions.newBus("Reverb.hall { mix: 1.0 }"); if (name) { await connect(from, name); desk.show({ channel: from, tab: "route" }); } }
+function newBus(at: HTMLElement) { const from = desk.channel; actions.busMenu(at, async (name) => { await connect(from, name); desk.show({ channel: from, tab: "route" }); }); }
 const depth = (from: string) => (v: number): Operation => (s, f) => { const d = ducksOf(channelOf(f, desk.channel)).find((x) => x.source.text === from)!; return replace(d.amount, numberText(v, "db", textOf(s, d.amount))); };
 const timing = (from: string, key: string) => (v: number): Operation => (s, f) => { const d = ducksOf(channelOf(f, desk.channel)).find((x) => x.source.text === from)!, text = numberText(v, "seconds"); return d.settings ? putIn(s, d.settings, key, text) : insert(d.to, ` { ${key}: ${text} }`); };
 /** What it does now, from the compiled song. */
@@ -50,7 +50,7 @@ async function duck(e: Event) { const s = e.target as HTMLSelectElement, from = 
           <KnobControl :label="s.to" :value="s.gain" :min="-60" :max="6" unit="db" :color="desk.color(desk.channel)" @move="session.preview(amount(s.to, s.pre)($event))" @change="desk.edit(amount(s.to, s.pre)($event))" @calm="session.calm()" />
           <button type="button" :title="t('route.preHint')" @click="swap(s.to, !s.pre)">{{ t(s.pre ? "route.pre" : "route.post") }}</button><IconButton small icon="close" :label="t('route.stop', { name: s.to })" @click="drop(s.to)" />
         </div></div>
-        <div class="add"><template v-for="b in buses" :key="b.name"><button v-if="b.name !== desk.channel && !sends.some((s) => s.target.text === b.name)" type="button" @click="connect(desk.channel, b.name)">＋ {{ t("route.to", { name: b.name }) }}</button></template><button type="button" @click="newBus">＋ {{ t("route.addBus") }}</button></div>
+        <div class="add"><template v-for="b in buses" :key="b.name"><button v-if="b.name !== desk.channel && !sends.some((s) => s.target.text === b.name)" type="button" @click="connect(desk.channel, b.name)">＋ {{ t("route.to", { name: b.name }) }}</button></template><button type="button" @click="newBus($event.currentTarget as HTMLElement)">＋ {{ t("route.addBus") }}</button></div>
       </section>
       <section v-if="mixed" class="dev"><header><h3>{{ t("route.duck") }}</h3></header>
         <div class="ks"><div v-for="(d, i) in ducks" :key="d.from" class="snd"><b>{{ d.source.text }}</b>
