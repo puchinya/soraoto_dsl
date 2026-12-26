@@ -653,15 +653,24 @@ class Song {
     if (this.#over) return [];
     this.#over = this.status();
     this.#rendered.end();
-    const node = this.#node, silent = node && new Promise<unknown>((resolve) => { node.port.onmessage = resolve; });
+    const node = this.#node, silent = node && this.#silent(node, this.#context!);
     node?.port.postMessage(null);
     node?.disconnect();
     this.#x.engine_stop(this.#h);
     const traps = await Promise.race([Promise.all(this.#threads.map((t) => t.done!)), pause(3000).then(() => null)]);
     this.terminate();
-    // The audio thread may answer late, or never when its context is closed. Then the memory is not used again.
+    // The audio thread may answer late, or never when its context stands still. Then the memory is not used again.
     if (traps) { if (silent) silent.then(() => this.#recycle()); else this.#recycle(); }
     return [...this.#traps, ...(traps?.flat() ?? ["a thread did not end"])];
+  }
+  /** Resolves when the audio thread does not touch the memory any more: it says so, or its context is closed. */
+  #silent(node: AudioWorkletNode, context: BaseAudioContext) {
+    return new Promise<void>((resolve) => {
+      const look = () => { if (context.state === "closed") done(); }, done = () => { context.removeEventListener("statechange", look); resolve(); };
+      node.port.onmessage = done;
+      context.addEventListener("statechange", look);
+      look();
+    });
   }
   /** Gives the memories back. No thread may use them any more. */
   #recycle() {

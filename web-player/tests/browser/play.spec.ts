@@ -51,6 +51,36 @@ for (const id of SONGS) test(id, async ({ page }, info) => {
   await page.locator("#stopBtn").click();
 });
 
+test("one press plays on after the system took the output away", async ({ page }) => {
+  await page.addInitScript(() => {
+    const outputs: AudioContext[] = [];
+    Object.assign(window, { outputs, AudioContext: class extends AudioContext { constructor(options?: AudioContextOptions) { super(options); outputs.push(this); } } });
+  });
+  const outputs = () => page.evaluate(() => (window as unknown as { outputs: AudioContext[] }).outputs.map((c) => c.state));
+  /** Without `back`, `resume` never answers. */
+  const lose = (back: boolean) => page.evaluate(async (back) => { const c = (window as unknown as { outputs: AudioContext[] }).outputs[0]; if (!back) c.resume = () => new Promise(() => {}); await c.suspend(); }, back);
+  await page.goto("./");
+  await page.locator(`#samples [data-sample=${SONGS[0]}]`).click();
+  await page.locator("#playBtn").click();
+  await mode(page, "playing"); await heard(page);
+  for (const back of [true, false]) {
+    await expect.poll(() => place(page)).toBeGreaterThan(back ? 1 : 2);
+    await lose(back);
+    await mode(page, "idle"); await status(page, "status.paused");
+    const at = await place(page);
+    await page.waitForTimeout(300);
+    expect(await place(page)).toBe(at);
+    await page.locator("#playBtn").click();
+    await mode(page, "playing"); await heard(page);
+    expect(await place(page)).toBeGreaterThanOrEqual(at);
+    await expect.poll(() => place(page)).toBeGreaterThan(at);
+    // The spare one of the first time is closed, and that of the second time plays.
+    await expect.poll(outputs).toEqual(back ? ["running", "closed"] : ["closed", "closed", "running"]);
+  }
+  await page.locator("#playBtn").click();
+  await mode(page, "idle");
+});
+
 test("a short song plays to its end, also after a bar of counting, and a note sounds alone", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(e.message));

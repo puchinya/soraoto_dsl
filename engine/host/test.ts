@@ -177,7 +177,7 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
   browser.registerProcessor = (_, c) => { registered = c; };
   await import("./sink.ts" as string);
   Object.defineProperty(browser, "currentFrame", { get: () => frames, configurable: true });
-  const context = { sampleRate: 48000, state: "running", get currentTime() { return frames / 48000; }, audioWorklet: { addModule: async () => {} } };
+  const context = { sampleRate: 48000, state: "running", get currentTime() { return frames / 48000; }, audioWorklet: { addModule: async () => {} }, addEventListener() {}, removeEventListener() {} };
   // A computer of a CI service may be too slow for real time, so underruns are neither checked nor kept there.
   const CI = !!process.env.CI, heard = [];
   let timer, s;
@@ -243,6 +243,18 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
   check("the next one does not wait", true);
   check("no trap after playing", (await s.dispose()).length === 0);
   clearInterval(timer);
+
+  // An output that was taken away never answers. Its memory is used again only when it is closed.
+  const memories: WebAssembly.Memory[] = [];
+  browser.AudioWorkletNode = class { port = { postMessage() {} }; constructor(_, name, { processorOptions }) { memories.push(processorOptions.memory); } disconnect() {} };
+  const lost = Object.assign(new EventTarget(), { sampleRate: 48000, state: "interrupted", currentTime: 0, audioWorklet: { addModule: async () => {} } }) as any;
+  const used = async () => { const s = await e.load(big.plan, sources, { mode: "realtime" }); await s.connect(lost); await s.dispose(); };
+  await used(); await used();
+  check("an output that stands still keeps its memory", memories[0] !== memories[1]);
+  lost.state = "closed"; lost.dispatchEvent(new Event("statechange"));
+  await new Promise((r) => setTimeout(r, 0));
+  await used();
+  check("a closed output gives it back", memories.slice(0, 2).includes(memories[2]));
 }
 // Not process.exit(): Node 26 can then wait forever for a background compilation that waits for this thread.
 process.exitCode = failed ? 1 : 0;
