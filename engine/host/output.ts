@@ -48,10 +48,16 @@ export class SharedOutput implements Output {
     this.#x.engine_fade_out(this.#h);
     await until(() => this.#x.engine_faded(this.#h) || !this.running, 1000, "the audio output does not respond");
   }
+  /** The audio thread says that it ended, or its context is closed. One that stands still does neither. */
   end() {
-    const silent = new Promise((resolve) => { this.#node.port.onmessage = resolve; });
-    this.#node.port.postMessage(null);
-    this.#node.disconnect();
+    const node = this.#node, context = this.#context, silent = new Promise<void>((resolve) => {
+      const look = () => { if (context.state === "closed") done(); }, done = () => { context.removeEventListener("statechange", look); resolve(); };
+      node.port.onmessage = done;
+      context.addEventListener("statechange", look);
+      look();
+    });
+    node.port.postMessage(null);
+    node.disconnect();
     return silent;
   }
 }

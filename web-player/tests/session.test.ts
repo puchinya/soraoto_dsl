@@ -22,17 +22,29 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   const status = { position: 0, beat: 0, tail: false, finished: false, underruns: 0, faults: 0, faulty: null as string | null, broken: false, rendering: null as ReturnType<Playing["status"]>["rendering"] };
   const answers = { waits: false, ready: async () => true, load: null as Error | null, stop: null as Error | null, update: null as Error | null, slow: 0 };
   const node = (name: string) => ({ connect() {}, disconnect() {}, start: () => calls.push(`${name} starts`), stop: () => calls.push(`${name} stops`), frequency: { value: 0 }, gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime: (v: number) => calls.push(`limit ${v.toFixed(3)}`) } });
+  /** What the outputs that are made from now on do: `resume` may never answer or be refused, and the clock may stand still. */
+  const outputs = { resume: "answers" as "answers" | "waits" | "refuses", still: false };
   class Context {
     state = state;
     sampleRate = 48000;
-    currentTime = 0;
+    onstatechange: (() => void) | null = null;
+    does = { ...outputs };
+    get currentTime() { return this.state === "running" && !this.does.still ? performance.now() / 1000 : 0; }
+    /** The system changes the output by itself. */
+    turns(next: string) { this.state = next; this.onstatechange?.(); }
     destination = {};
     createWaveShaper = () => node("shaper");
     latency: string;
     constructor(latency = "") { this.latency = latency; calls.push("context"); }
     createOscillator() { return node("oscillator"); }
     createGain() { return node("gain"); }
-    async resume() { calls.push("resume"); await null; this.state = "running"; }
+    async resume() {
+      calls.push("resume");
+      if (this.does.resume === "waits") await new Promise(() => {});
+      await null;
+      if (this.does.resume === "refuses") throw new Error("not now");
+      this.state = "running";
+    }
     async close() { calls.push("close"); this.state = "closed"; }
   }
   const song: Playing = {
@@ -68,9 +80,10 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   };
   const session = new Session(services);
   session.check();
-  return { session, services, calls, loaded, saved, status, answers, contexts, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
+  return { session, services, calls, loaded, saved, status, answers, contexts, outputs, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
 }
 async function opened(text = FIRST_SONG, options: Parameters<typeof setUp>[0] = {}) { const all = setUp(options), document = new Document(text); await all.session.open(document); all.calls.length = 0; return { ...all, document }; }
+const started = async (session: Session) => { while (session.state.mode === "starting") await wait(2); };
 const keyOf = (session: Session) => session.state.status.key;
 const tempo = (bpm: number) => (source: string, file: Session["state"]["file"]) => putSong(source, file, "tempo", String(bpm));
 
@@ -86,12 +99,118 @@ for (const state of ["suspended", "interrupted"]) test(`Play makes and resumes t
   await session.stop();
 });
 
+/** Ways in which the system takes the sound away, and what is left of the output. */
+const LOST: [string, (c: Awaited<ReturnType<typeof opened>>["contexts"][number]) => void][] = [
+  ["interrupted, and resume never answers", (c) => { c.does.resume = "waits"; c.turns("interrupted"); }],
+  ["suspended, and resume is refused", (c) => { c.does.resume = "refuses"; c.turns("suspended"); }],
+  ["running again without a clock", (c) => { c.does.still = true; c.turns("interrupted"); c.turns("running"); }],
+  ["closed", (c) => c.turns("closed")],
+];
+for (const [name, lose] of LOST) test(`one press plays on from the same place after an output that is ${name}`, async () => {
+  const { session, contexts, calls, status } = await opened();
+  await session.setLoop({ from: 0, to: 12 }); await session.play();
+  status.beat = 9; lose(contexts[0]);
+  await wait(5);
+  assert.deepStrictEqual([session.state.mode, keyOf(session), session.place, contexts.length], ["idle", "status.paused", 9, 1], "it waits, and nothing plays by itself");
+  assert.strictEqual(await session.edit(tempo(90)), null);
+  calls.length = 0;
+  const playing = session.play();
+  assert.strictEqual(contexts.length, 2, "another output is made within the gesture");
+  assert.strictEqual(calls.at(-1), "resume", "and resumed there");
+  await playing;
+  assert.deepStrictEqual([session.state.mode, calls.at(-1), contexts[0].state], ["playing", "play 9 0-12", "closed"]);
+  assert(calls.includes("dispose") && calls.includes("load"));
+  assert.strictEqual(session.state.made!.song.tempo[0].a, 90);
+  await session.stop();
+});
+
+test("an output that comes back is kept with its song", async () => {
+  const { session, contexts, calls, status } = await opened();
+  await session.play();
+  for (const state of ["interrupted", "suspended"]) {
+    status.beat += 3; contexts[0].turns(state); await wait(5);
+    calls.length = 0;
+    await session.play();
+    assert.deepStrictEqual([session.state.mode, calls.at(-1), calls.includes("load"), contexts[0].state, contexts.at(-1)!.state], ["playing", `play ${status.beat}`, false, "running", "closed"]);
+  }
+  await session.stop();
+});
+
+test("when no output works, the page tells why and can be asked again", async () => {
+  const { session, contexts, outputs } = await opened();
+  outputs.resume = "refuses";
+  await session.play();
+  assert.deepStrictEqual([session.state.mode, keyOf(session), session.state.status.values], ["idle", "status.blocked", { message: "not now" }]);
+  await session.play();
+  assert.deepStrictEqual([session.state.mode, contexts.map((c) => c.state)], ["idle", ["suspended", "closed"]]);
+  outputs.resume = "answers";
+  await session.play();
+  assert.deepStrictEqual([session.state.mode, contexts.length], ["playing", 3]);
+  await session.stop();
+});
+
+test("a clock that stands still pauses the song, and a device that slept does not count as that", async () => {
+  const { session, contexts, picture } = await opened();
+  await session.play();
+  const start = performance.now();
+  contexts[0].does.still = true;
+  picture(start + 100); picture(start + 3_600_000);
+  assert.strictEqual(session.state.mode, "playing");
+  for (let i = 1; i < 12; i++) picture(start + 3_600_000 + i * 100);
+  await wait(5);
+  assert.deepStrictEqual([session.state.mode, keyOf(session)], ["idle", "status.paused"]);
+  await session.play();
+  assert.deepStrictEqual([session.state.mode, contexts.length], ["playing", 2]);
+  await session.stop();
+});
+
+test("the song plays on out of sight, and the next Play looks whether the output still works", async () => {
+  const { session, contexts } = await opened();
+  await session.play(); session.hidden();
+  assert.strictEqual(session.state.mode, "playing");
+  await session.pause(); contexts[0].does.still = true;
+  await session.play();
+  assert.deepStrictEqual([session.state.mode, contexts.length, contexts[0].state], ["playing", 2, "closed"]);
+  await session.stop();
+});
+
+test("an output that changes its device stops for a moment, and the song goes on", async () => {
+  const { session, contexts } = await opened();
+  await session.play();
+  let done = () => {};
+  Object.assign(contexts[0], { setSinkId: () => new Promise<void>((r) => { done = r; }) });
+  await session.setOutput({ sink: "headphones", latency: "balanced", limit: 0 });
+  contexts[0].turns("suspended"); contexts[0].turns("running"); done(); await wait(5);
+  assert.strictEqual(session.state.mode, "playing");
+  await session.setOutput({ sink: "", latency: "balanced", limit: 0 });
+  contexts[0].turns("suspended"); done(); await wait(5);
+  assert.strictEqual(session.state.mode, "idle", "it did not come back");
+});
+
+test("a page that comes back from the cache of the browser plays on from its place", async () => {
+  const { session, contexts, calls, status } = await opened();
+  await session.play(); status.beat = 7; session.close();
+  assert.deepStrictEqual([session.state.mode, keyOf(session), session.place], ["idle", "status.paused", 7]);
+  await session.play();
+  assert.deepStrictEqual([session.state.mode, calls.at(-1), contexts.length], ["playing", "play 7", 2]);
+  await session.stop();
+});
+
+test("a note that is tried sounds on the output that took the place of the lost one", async () => {
+  const { session, contexts, calls } = await opened(), trial = { source: FIRST_SONG, beat: 4, seconds: 0.01 };
+  await session.audition(trial); await wait(20);
+  contexts[0].does.resume = "waits"; contexts[0].turns("interrupted"); calls.length = 0;
+  await session.audition(trial);
+  assert.deepStrictEqual([calls.filter((c) => /^(load|dispose|play)/.test(c)), contexts.length], [["dispose", "load", "play 4"], 2]);
+  await wait(20);
+});
+
 test("while the voices are made, the song waits, and can be stopped or moved", async () => {
   const { session, calls, answers, status, picture } = await opened(), rendering = { waiting: true, total: 4, ready: 1, share: 0.5, late: false, failed: [] };
   let go = (_: boolean) => {};
   Object.assign(answers, { waits: true, ready: () => new Promise<boolean>((r) => { go = r; }) }); Object.assign(status, { rendering, finished: true });
   const playing = session.play();
-  await wait(20); picture(100);
+  await started(session); picture(100);
   assert.deepStrictEqual([session.state.mode, keyOf(session), session.state.status.values?.percent], ["playing", "status.voices", 38]);
   assert(!calls.some((c) => c.startsWith("play")));
   go(true); await playing; assert.strictEqual(calls.at(-1), "play 0");
@@ -101,7 +220,7 @@ test("while the voices are made, the song waits, and can be stopped or moved", a
   await session.stop(); assert.strictEqual(session.state.rendering?.failed.length, 1, "it still tells after the end");
   session.renderAgain(); assert.strictEqual(session.state.rendering, null); assert.strictEqual(calls.at(-1), "again");
   status.rendering = rendering;
-  const stopped = session.play(); await wait(20); await session.stop(); go(false); await stopped;
+  const stopped = session.play(); await started(session); await session.stop(); go(false); await stopped;
   assert.strictEqual(session.state.mode, "idle"); assert.strictEqual(calls.filter((c) => c.startsWith("play")).length, 1);
 });
 

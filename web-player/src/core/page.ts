@@ -156,6 +156,6 @@ export async function signInAgain() {
 export const startSync = () => { if (came) key.give(came); came = null; void sync.look(); };
 for (const event of ["online", "offline"]) window.addEventListener(event, () => { void sync.look(); void sync.run(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void sync.run(); });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") void studio.flush(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { session.hidden(); void studio.flush(); } });
 window.addEventListener("pagehide", () => { void studio.flush(); session.close(); });
 // The page may come back from the cache of the browser. Then the next Play makes another output.

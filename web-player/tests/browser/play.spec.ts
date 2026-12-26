@@ -57,6 +57,39 @@ test("the page has the memory that its server allows", async ({ page }, { projec
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(!project.name.startsWith("unshared"));
 });
 
+test("one press plays on after the system took the output away", async ({ page }) => {
+  await page.addInitScript(() => {
+    const outputs: AudioContext[] = [];
+    Object.assign(window, { outputs, AudioContext: class extends AudioContext { constructor(options?: AudioContextOptions) { super(options); outputs.push(this); } } });
+  });
+  const outputs = () => page.evaluate(() => (window as unknown as { outputs: AudioContext[] }).outputs.map((c) => c.state));
+  /** Without `back`, `resume` never answers. */
+  const lose = (back: boolean) => page.evaluate(async (back) => { const c = (window as unknown as { outputs: AudioContext[] }).outputs.find((x) => x.state === "running")!; if (!back) c.resume = () => new Promise(() => {}); await c.suspend(); }, back);
+  /** Beats from the start of a song in 4/4. */
+  const beats = async () => { const [bar, beat] = (await page.locator(".lcd output").first().textContent())!.split(".").map(Number); return bar * 4 + beat; };
+  await page.goto("./");
+  await page.locator(`#samples [data-sample=${SONGS[0]}]`).click();
+  await page.locator("#playBtn").click();
+  await mode(page, "playing"); await heard(page);
+  for (const back of [true, false]) {
+    await expect.poll(() => place(page)).toBeGreaterThan(back ? 1 : 2);
+    await lose(back);
+    await mode(page, "idle"); await status(page, "status.paused");
+    const at = await beats();
+    await page.waitForTimeout(300);
+    expect(await beats()).toBe(at);
+    await page.locator("#playBtn").click();
+    await mode(page, "playing"); await heard(page);
+    // The place is what is heard, so it begins earlier by the delay of the output, which is less than a beat.
+    expect(await beats()).toBeGreaterThanOrEqual(at - 1);
+    await expect.poll(beats).toBeGreaterThan(at + 1);
+    // One output is left. A slow computer may need the spare one also where the first would come back.
+    await expect.poll(async () => (await outputs()).sort()).toEqual(back ? ["closed", "running"] : ["closed", "closed", "running"]);
+  }
+  await page.locator("#playBtn").click();
+  await mode(page, "idle");
+});
+
 test("a short song plays to its end, also after a bar of counting, and a note sounds alone", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(e.message));

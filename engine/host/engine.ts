@@ -688,7 +688,7 @@ class Song {
     this.#x.engine_stop(this.#h);
     const traps = await Promise.race([Promise.all(this.#threads.map((t) => t.done!)), pause(3000).then(() => null)]);
     this.terminate();
-    // The audio thread may answer late, or never when its context is closed. Then the memory is not used again.
+    // The audio thread may answer late, or never when its context stands still. Then the memory is not used again.
     if (traps) { if (silent) silent.then(() => this.#recycle()); else this.#recycle(); }
     return [...this.#traps, ...(traps?.flat() ?? ["a thread did not end"])];
   }
