@@ -58,7 +58,9 @@ test("one press plays on after the system took the output away", async ({ page }
   });
   const outputs = () => page.evaluate(() => (window as unknown as { outputs: AudioContext[] }).outputs.map((c) => c.state));
   /** Without `back`, `resume` never answers. */
-  const lose = (back: boolean) => page.evaluate(async (back) => { const c = (window as unknown as { outputs: AudioContext[] }).outputs[0]; if (!back) c.resume = () => new Promise(() => {}); await c.suspend(); }, back);
+  const lose = (back: boolean) => page.evaluate(async (back) => { const c = (window as unknown as { outputs: AudioContext[] }).outputs.find((x) => x.state === "running")!; if (!back) c.resume = () => new Promise(() => {}); await c.suspend(); }, back);
+  /** Beats from the start of a song in 4/4. */
+  const beats = async () => { const [bar, beat] = (await page.locator(".lcd output").first().textContent())!.split(".").map(Number); return bar * 4 + beat; };
   await page.goto("./");
   await page.locator(`#samples [data-sample=${SONGS[0]}]`).click();
   await page.locator("#playBtn").click();
@@ -67,15 +69,16 @@ test("one press plays on after the system took the output away", async ({ page }
     await expect.poll(() => place(page)).toBeGreaterThan(back ? 1 : 2);
     await lose(back);
     await mode(page, "idle"); await status(page, "status.paused");
-    const at = await place(page);
+    const at = await beats();
     await page.waitForTimeout(300);
-    expect(await place(page)).toBe(at);
+    expect(await beats()).toBe(at);
     await page.locator("#playBtn").click();
     await mode(page, "playing"); await heard(page);
-    expect(await place(page)).toBeGreaterThanOrEqual(at);
-    await expect.poll(() => place(page)).toBeGreaterThan(at);
-    // The spare one of the first time is closed, and that of the second time plays.
-    await expect.poll(outputs).toEqual(back ? ["running", "closed"] : ["closed", "closed", "running"]);
+    // The place is what is heard, so it begins earlier by the delay of the output, which is less than a beat.
+    expect(await beats()).toBeGreaterThanOrEqual(at - 1);
+    await expect.poll(beats).toBeGreaterThan(at + 1);
+    // One output is left. A slow computer may need the spare one also where the first would come back.
+    await expect.poll(async () => (await outputs()).sort()).toEqual(back ? ["closed", "running"] : ["closed", "closed", "running"]);
   }
   await page.locator("#playBtn").click();
   await mode(page, "idle");

@@ -7,16 +7,20 @@ export const choosesSink = () => typeof AudioContext !== "undefined" && "setSink
 
 /** Milliseconds: how long an output that sounded before may take to go on, and how long a new one may take to begin. */
 const AGAIN = 1000, FIRST = 5000;
+/** The most that one look counts, as a busy page or a device that sleeps looks late. */
+const LOOK = 100;
 /** Waits until the clock moves. A context may say that it runs while nothing comes out, and `resume` may never answer. */
 async function runs(context: AudioContext, limit: number) {
-  let refused: { e: unknown } | undefined, time = context.currentTime, moves = 0;
+  let refused: { e: unknown } | undefined, time = context.currentTime, moves = 0, waited = 0;
   try { context.resume().catch((e) => { refused = { e }; }); }
   catch (e) { refused = { e }; }
-  for (const end = performance.now() + limit; moves < 2;) {
+  while (moves < 2) {
+    const last = performance.now();
     await new Promise((r) => setTimeout(r, 10));
+    waited += Math.min(performance.now() - last, LOOK);
     if (refused) throw refused.e;
     if (context.state === "running" && context.currentTime !== time) { time = context.currentTime; moves++; }
-    else if (context.state === "closed" || performance.now() > end) throw new Error(`AudioContext is ${context.state}`);
+    else if (context.state === "closed" || waited > limit) throw new Error(`AudioContext is ${context.state}`);
   }
 }
 
