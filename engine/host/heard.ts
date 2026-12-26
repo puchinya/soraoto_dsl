@@ -30,4 +30,4 @@ browser.AudioWorkletNode = class {
   disconnect() {}
 };
 /** What `Song.connect` needs. */
-export const output = () => ({ sampleRate: 48000, state: "running", audioWorklet: { addModule: async () => {} } }) as any;
+export const output = () => ({ sampleRate: 48000, state: "running", audioWorklet: { addModule: async () => {} }, addEventListener() {}, removeEventListener() {} }) as any;

@@ -83,6 +83,8 @@ export interface Services {
 
 /** Milliseconds: a pause in typing before the text counts, between two sounds of a turning knob, and between two pictures of the place and of the meters. */
 const TYPING = 300, TURNING = 150, PLACE = 33, METERS = 66;
+/** Milliseconds in which the clock of the output may stand still, and the most that one picture counts, as a device that slept shows none. */
+const STILL = 1000, PICTURE = 100;
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const toggled = (set: ReadonlySet<string>, name: string) => { const next = new Set(set); if (!next.delete(name)) next.add(name); return next; };
 const empty = parse("").file;
@@ -100,7 +102,7 @@ export class Session {
   /** What helps to play along. No export has it. */
   aids: { click: boolean; countIn: boolean; volume: number } = { click: false, countIn: false, volume: 0.6 };
   /** A small song to hear one thing. */
-  #trial: { song: Playing; source: string; timer?: ReturnType<typeof setTimeout> } | null = null;
+  #trial: { song: Playing; source: string; context: AudioContext; timer?: ReturnType<typeof setTimeout> } | null = null;
   #trying = 0;
   #document: Document | null = null;
   #unlisten = () => {};
@@ -127,6 +129,7 @@ export class Session {
     this.#services = services;
     this.#audio = new AudioOutput((latency) => services.createContext(latency));
     this.#audio.failed = (e) => { this.log.add("output.failed", { message: messageOf(e) }); this.say("error", "status.noOutput"); };
+    this.#audio.stopped = () => void this.#cut();
     this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, rendering: null, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
     this.log.context = () => { const time = this.#audio.context?.currentTime; return { audioTime: time === undefined ? null : +time.toFixed(6), load: this.#loads, play: this.#plays }; };
   }
@@ -312,7 +315,7 @@ export class Session {
     const { mode, cannotPlay, made: shown } = this.#state;
     if (mode === "playing") return this.seek(from);
     if (mode !== "idle" || cannotPlay !== null || !shown) return;
-    const { context, resumed } = this.#audio.unlock();
+    const opening = this.#audio.unlock();
     this.#trying++;
     this.#plays++;
     this.log.add("play.request", { engine: typeof __ENGINE_ID__ === "undefined" ? null : __ENGINE_ID__ });
@@ -329,10 +332,9 @@ export class Session {
       if (errors) this.say("error", "status.mistakes", { errors, warnings: made!.diagnostics.length - errors }); else if (made) this.say("", "status.nothing");
       return;
     }
-    try {
-      await resumed;
-      if (context.state !== "running") await context.resume();
-    } catch (e) { return failed("status.blocked", e); }
+    let context: AudioContext;
+    try { context = await opening; }
+    catch (e) { return failed("status.blocked", e); }
     let waited = false;
     try {
       await this.#endTrial();
@@ -340,9 +342,7 @@ export class Session {
       // A song that is loaded already takes over the edits since then.
       if (this.#song && this.#song.made !== made) await this.#song.update(made).then(() => { this.#song!.made = made; }, () => this.#release());
       this.#song ??= Object.assign(await this.#services.player.load(made, context, this.#audible), { made, context });
-      // WebKit may have suspended the context while the song was loading.
-      if (context.state !== "running") await context.resume();
-      if ((context.state as string) !== "running") throw new Error(`AudioContext is ${context.state}`);
+      await this.#audio.again(context);
       const { loop } = this.#state;
       let beat = from >= this.#length ? 0 : from;
       if (loop && (beat < loop.from || beat >= loop.to)) beat = loop.from;
@@ -379,9 +379,13 @@ export class Session {
   /** Follows the playing song, once per picture. */
   #watch(song: Playing & { made: Made; context: AudioContext }) {
     let { underruns, faults } = song.status(), place = -Infinity, meters = -Infinity;
-    let waiting = false, told = new Set<string>();
+    let waiting = false, told = new Set<string>(), last = performance.now(), clock = -1, still = 0;
     const tick = (now: number) => {
       if (this.#state.mode !== "playing") return;
+      const { currentTime, state } = song.context;
+      still = currentTime === clock ? still + Math.min(now - last, PICTURE) : 0;
+      [last, clock] = [now, currentTime];
+      if (!this.#audio.switching && (state !== "running" || still >= STILL)) { this.#audio.doubt(); void this.#cut(); return; }
       const s = song.status();
       this.#rendering(s.rendering);
       if (s.rendering?.waiting) {
@@ -423,6 +427,15 @@ export class Session {
 
   /** Stops where the song is. The next `play` goes on there. */
   pause() { return this.#state.mode === "playing" ? this.#end("", "status.paused") : Promise.resolve(); }
+  /** The output stopped by itself. The song waits where it was heard last, for the user to go on. */
+  #cut() {
+    if (this.#state.mode !== "playing") return Promise.resolve();
+    this.log.add("output.stopped", { state: this.#audio.context?.state ?? null });
+    if (this.#song) this.#move(this.#beat(this.#song));
+    return this.pause();
+  }
+  /** The page went out of sight. What sounds there goes on. */
+  hidden() { this.#audio.doubt(); }
   /** Stops and goes back to where it began. When nothing plays, it goes to the start of the song, and a repeated section ends. */
   async stop() { if (this.#state.mode === "idle") { this.#begun = 0; if (this.#state.loop?.section !== undefined) this.#set({ loop: null }); } else await this.pause(); this.#move(this.#begun); }
   toggle() { return this.#state.mode === "playing" ? this.pause() : this.play(); }
@@ -470,16 +483,17 @@ export class Session {
   /** Lets one thing be heard while nothing plays. Must be called from within a click or key press. */
   async audition({ source, beat, seconds }: Trial) {
     if (this.#state.mode !== "idle" || this.#state.cannotPlay !== null) return;
-    const { context, resumed } = this.#audio.unlock(), turn = ++this.#trying, late = () => turn !== this.#trying || this.#state.mode !== "idle";
+    const opening = this.#audio.unlock(), turn = ++this.#trying, late = () => turn !== this.#trying || this.#state.mode !== "idle";
     try {
-      await resumed;
-      if (this.#trial?.source !== source) {
+      const context = await opening;
+      if (late()) return;
+      if (this.#trial?.source !== source || this.#trial.context !== context) {
         const made = await this.#services.compile(source, this.#services.module);
         if (late() || errorsOf(made).length) return;
         await this.#endTrial();
         const song = await this.#services.player.load(made, context, () => true);
         if (late()) { await song.dispose(); return; }
-        this.#trial = { song, source };
+        this.#trial = { song, source, context };
       }
       const trial = this.#trial!;
       clearTimeout(trial.timer);
@@ -571,7 +585,6 @@ export class Session {
     } finally { this.#set({ mode: "idle" }); }
   }
 
-  /** The page goes away. */
   /** Another output of this device. Only another latency ends what plays. */
   async setOutput(output: Output) {
     if (!this.#audio.set(output)) return;
@@ -580,8 +593,16 @@ export class Session {
     await this.#release().catch(() => {});
     this.#audio.close();
   }
+  /** The page goes away. It may come back as it was, and then the next `play` goes on where the song is. */
   close() {
     this.#services.cancelFrame(this.#frame);
+    if (this.#state.mode === "playing") {
+      if (this.#song) this.#move(this.#beat(this.#song));
+      this.#set({ mode: "idle", tail: false });
+      this.#still();
+      this.#meters.forEach((f) => f(null));
+      this.say("", "status.paused");
+    }
     void this.#release().catch(() => {});
     void this.#endTrial();
     this.#audio.close();
