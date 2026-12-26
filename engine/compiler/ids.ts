@@ -63,8 +63,22 @@ export class EventId {
 export type Key = boolean | number | string | EventId | Key[] | { tuple: Key[] };
 const wire = (k: Key): unknown => typeof k === "boolean" ? { t: "bool", v: k } : typeof k === "number" ? { t: "int", v: k } : typeof k === "string" ? { t: "string", v: k }
   : k instanceof EventId ? { t: "event_id", v: k.bytes } : Array.isArray(k) ? { t: "list", v: k.map(wire) } : { t: "tuple", v: k.tuple.map(wire) };
+/** The same text means the same key. */
+const textOf = (k: Key): string => typeof k === "string" ? `s${k.length}:${k}` : typeof k === "number" ? `n${k};` : typeof k === "boolean" ? `b${k};` : k instanceof EventId ? `e${k.text.length}:${k.text}` : Array.isArray(k) ? `[${k.map(textOf).join("")}]` : `(${k.tuple.map(textOf).join("")})`;
+/** While a song is edited, nearly all numbers are those of the time before. Two halves, so that what is not used goes away. */
+let known = new Map<string, number>(), older = new Map<string, number>();
+const KNOWN = 60_000;
 /** A number in 0..1, without 1. The same seed and key always give the same number. */
 export function random(seed: number, key: Key): number {
+  const text = `${seed}\x00${textOf(key)}`;
+  let v = known.get(text);
+  if (v === undefined) {
+    if (known.size >= KNOWN) { older = known; known = new Map(); }
+    known.set(text, (v = older.get(text) ?? drawn(seed, key)));
+  }
+  return v;
+}
+function drawn(seed: number, key: Key): number {
   const v = new DataView(sha256(encode(["soraoto-rand-v1", seed, wire(key)])).buffer);
   return Number(v.getBigUint64(0) >> 11n) / 2 ** 53;
 }

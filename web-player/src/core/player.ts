@@ -2,6 +2,8 @@
 import { type Source, createEngine, unsupported } from "../../../engine/host/engine.ts";
 import sinkUrl from "../../../engine/host/sink.ts?worker&url";
 import workerUrl from "../../../engine/host/worker.ts?worker&url";
+import { outOf } from "./audio.ts";
+import { type Levels, type LoudnessMeter, loudnessMeter } from "./loudness.ts";
 import { fetchModule } from "./modules.ts";
 import type { Made } from "./song.ts";
 
@@ -52,14 +54,24 @@ async function open(made: Made, sampleRate: number, mode: "realtime" | "offline"
 export async function load(made: Made, context: AudioContext, audible: Audible) {
   const opened = await open(made, context.sampleRate, "realtime"), { song } = opened;
   let { tail } = opened;
-  try { (await song.connect(context)).connect(context.destination); }
+  let meter: LoudnessMeter | undefined, node: AudioWorkletNode;
+  try { (node = await song.connect(context)).connect(outOf(context)); }
   catch (e) { await song.dispose(); throw e; }
   const mix = () => song.setAudible(made.tracks.map(audible));
   let mixing: ReturnType<typeof setTimeout> | undefined;
   mix();
   return {
-    /** Plays from a beat, also while already playing. */
-    play: (beat = 0) => { const at = song.sampleAt(beat); return song.play({ at, frames: song.length + tail - at }); },
+    /** Plays from a beat, also while already playing. With a loop it goes on until it is stopped. With `from` it waits for that time of the context. */
+    play(beat = 0, loop: { from: number; to: number } | null = null, from = 0) {
+      const at = song.sampleAt(beat);
+      return loop ? song.play({ at, loop: [song.sampleAt(loop.from), song.sampleAt(loop.to)], from }) : song.play({ at, frames: song.length + tail - at, from });
+    },
+    /** The beat that leaves the engine now. */
+    beat: () => song.beatAt(song.status().position),
+    /** The time of the context when a beat that comes soon leaves the engine. */
+    timeOf: (beat: number) => context.currentTime + (song.sampleAt(beat) - song.status().position) / context.sampleRate,
+    /** Measures what is played from now on. */
+    async measure(listener: (levels: Levels) => void) { meter ??= await loudnessMeter(context, node); meter.start(listener); },
     /** Puts an edited song in place of this one. What did not change plays on. Keeps this one when the new one has an error. */
     async update(next: Made) {
       const rest = Math.ceil(tailOf(next) * context.sampleRate);
@@ -82,7 +94,7 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
     },
     /** Highest sample of each channel since the last call. */
     meters: (): Record<string, number> => Object.fromEntries(song.meters(made.plan.channels.length).map((peak, i) => [made.plan.channels[i].id!, peak])),
-    dispose: () => { clearTimeout(mixing); return song.dispose(); },
+    dispose: () => { clearTimeout(mixing); meter?.close(); return song.dispose(); },
   };
 }
 

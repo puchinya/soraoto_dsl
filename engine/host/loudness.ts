@@ -1,4 +1,4 @@
-// Loudness after ITU-R BS.1770 of audio at 48 kHz, for tests and measurements.
+// Loudness after ITU-R BS.1770.
 const RATE = 48000;
 export const db = (power: number) => (power > 0 ? 10 * Math.log10(power) : -Infinity);
 const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
@@ -12,7 +12,17 @@ export function filter(x: Float32Array, [b0, b1, b2, a1, a2]: number[]) {
   }
   return y;
 }
-const weigh = (x: Float32Array) => filter(filter(x, [1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585]), [1, -2, 1, -1.99004745483398, 0.99007225036621]);
+/** The two filters that weigh a sound like the ear does, as b0, b1, b2, a1 and a2. */
+export function weights(rate = RATE): [number[], number[]] {
+  const shelf = Math.tan((Math.PI * 1681.974450955533) / rate), Q = 0.7071752369554196, high = 10 ** (3.999843853973347 / 20), mid = high ** 0.4996667741545416, a = 1 + shelf / Q + shelf * shelf;
+  const pass = Math.tan((Math.PI * 38.13547087602444) / rate), P = 0.5003270373238773, b = 1 + pass / P + pass * pass;
+  return [
+    [(high + (mid * shelf) / Q + shelf * shelf) / a, (2 * (shelf * shelf - high)) / a, (high - (mid * shelf) / Q + shelf * shelf) / a, (2 * (shelf * shelf - 1)) / a, (1 - shelf / Q + shelf * shelf) / a],
+    [1, -2, 1, (2 * (pass * pass - 1)) / b, (1 - pass / P + pass * pass) / b],
+  ];
+}
+const [SHELF, PASS] = weights();
+const weigh = (x: Float32Array) => filter(filter(x, SHELF), PASS);
 
 /** Weighted power of 400 ms blocks, one every 100 ms. */
 export function blocks(channels: Float32Array[]) {

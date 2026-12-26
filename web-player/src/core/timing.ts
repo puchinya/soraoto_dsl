@@ -1,0 +1,51 @@
+// Where a beat is in a song: its bar, its section and its second. Beats count from the first sound.
+import { between } from "../../../engine/compiler/automation.ts";
+import type { PlayedSection, Song } from "../../../engine/compiler/song.ts";
+
+export const lengthOf = (song: Song) => song.end.minus(song.start).value;
+/** First beat of a section, and the one after its end. */
+export const spanOf = (song: Song, s: PlayedSection) => ({ from: s.start.minus(song.start).value, to: s.end.minus(song.start).value });
+const TINY = 1e-6;
+export function sectionAt(song: Song, beat: number): number {
+  const at = beat + song.start.value + TINY;
+  return song.sections.findIndex((s) => at >= s.start.value && at < s.end.value);
+}
+export const meterAt = (song: Song, beat: number) => song.meters.findLast((m) => m.at.value <= beat + song.start.value + TINY) ?? song.meters[0] ?? { bar: 1, at: { value: 0 }, numerator: 4, denominator: 4 };
+/** `bar` and `beat` count from 1. A pickup is in bar 0. */
+export function placeAt(song: Song, beat: number) {
+  const m = meterAt(song, beat), one = 4 / m.denominator, passed = (beat + song.start.value - m.at.value) / one + TINY, bar = Math.floor(passed / m.numerator);
+  return { bar: m.bar + bar, beat: Math.floor(passed - bar * m.numerator) + 1 };
+}
+export const tempoAt = (song: Song, beat: number) => { const at = beat + song.start.value + TINY, s = song.tempo.findLast((t) => t.from.value <= at) ?? song.tempo[0]; return s ? between(s.a, s.b, Math.min(1, (at - s.from.value) / Math.max(TINY, s.to.value - s.from.value)), s.ease) : 120; };
+
+const clocks = new WeakMap<Song, (beat: number) => number>();
+/** Seconds from the first sound. */
+export function secondsAt(song: Song, beat: number): number {
+  let clock = clocks.get(song);
+  if (!clock) {
+    // Knots along the tempo. A ramp has 32 of them.
+    const beats = [0], seconds = [0], end = lengthOf(song), stops = new Set<number>([0, end]);
+    for (const s of song.tempo) { const a = s.from.value - song.start.value, b = s.to.value - song.start.value; for (let i = 0, n = s.a === s.b || s.ease === "step" ? 1 : 32; i <= n; i++) stops.add(a + ((b - a) * i) / n); }
+    for (const b of [...stops].filter((b) => b > 0 && b <= end).sort((a, b) => a - b)) { const from = beats.at(-1)!; seconds.push(seconds.at(-1)! + ((b - from) * 60) / tempoAt(song, (from + b) / 2)); beats.push(b); }
+    clock = (beat) => { let i = beats.findLastIndex((b) => b <= beat); i = Math.max(0, Math.min(i, beats.length - 2)); const [a, b] = [beats[i], beats[i + 1]]; return b === undefined ? (beat * 60) / tempoAt(song, 0) : seconds[i] + ((beat - a) / (b - a)) * (seconds[i + 1] - seconds[i]); };
+    clocks.set(song, clock);
+  }
+  return clock(beat);
+}
+export const clockText = (seconds: number) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, "0")}`;
+
+const events = new WeakMap<Song, Map<string, Song["tracks"][number]["events"][]>>();
+/** What a track plays in each played section. */
+export function eventsIn(song: Song, track: string, section: number) {
+  let all = events.get(song);
+  if (!all) {
+    all = new Map();
+    for (const t of song.tracks) {
+      const lists: typeof t.events[] = song.sections.map(() => []);
+      for (const e of t.events) { let i = song.sections.findIndex((s) => e.start.value < s.end.value - TINY); if (i < 0) i = lists.length - 1; lists[i]?.push(e); }
+      all.set(t.name, lists);
+    }
+    events.set(song, all);
+  }
+  return all.get(track)?.[section] ?? [];
+}

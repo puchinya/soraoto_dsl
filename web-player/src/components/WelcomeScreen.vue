@@ -1,0 +1,47 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { studio } from "../core/page.ts";
+import { titleOf } from "../core/library.ts";
+import { CLIENT } from "../core/sync/client.ts";
+import { useDesk } from "../stores/desk.ts";
+import { useLibrary } from "../stores/library.ts";
+import AppIcon from "./AppIcon.vue";
+import IconButton from "./IconButton.vue";
+import ShapePicture from "./ShapePicture.vue";
+import { useActions } from "./actions.ts";
+import { ago } from "./words.ts";
+
+const { t } = useI18n(), desk = useDesk(), files = useLibrary(), actions = useActions(), all = ref(false), category = ref(""), first = ref<HTMLButtonElement>();
+const songs = computed(() => files.shelf.songs.filter((s) => !s.gone).sort((a, b) => b.changed - a.changed)), samples = computed(() => files.open.samples ?? []), categories = computed(() => [...new Set(samples.value.map((s) => s.category))]);
+onMounted(() => first.value?.focus({ preventScroll: true }));
+async function fresh() { await actions.newSong(); desk.welcome = false; }
+</script>
+
+<template>
+  <div class="welcome" role="dialog" aria-modal="true" :aria-label="t('welcome.title')" @keydown.esc="files.open.song && (desk.welcome = false)">
+    <IconButton v-if="files.open.song" small icon="close" class="corner" :label="t('menu.close')" hint="Esc" @click="desk.welcome = false" />
+    <div class="inner">
+      <h1>soraoto</h1><p class="dim">{{ t("welcome.title") }}</p>
+      <p v-if="!files.shelf.safe" class="note" role="alert">{{ t("explorer.unsafe") }}</p>
+      <div class="starts">
+        <button id="newSong" ref="first" type="button" class="go" @click="fresh"><AppIcon name="add" /><span><b>{{ t("song.new") }}</b><small>{{ t("welcome.newText") }}</small></span></button>
+        <button type="button" @click="actions.pickFile()"><AppIcon name="import" /><span><b>{{ t("welcome.file") }}</b><small>{{ t("welcome.fileText") }}</small></span></button>
+        <button v-if="CLIENT" id="welcomeSync" type="button" :data-sync="files.sync.mode" @click="desk.settings = 'sync'"><AppIcon name="cloud" /><span aria-live="polite"><b>{{ files.sync.mode === "off" ? t("sync.connect") : `${t("sync.drive")}: ${t(`syncMode.${files.sync.mode}`)}` }}</b><small>{{ t("welcome.syncText") }}</small></span></button>
+      </div>
+      <template v-if="songs.length">
+        <h2>{{ t("welcome.recent") }}</h2>
+        <div class="cards">
+          <button v-for="s in all ? songs : songs.slice(0, 6)" :key="s.id" type="button" class="card" @click="actions.openSong(s.id)"><ShapePicture :text="() => s.text" /><b>{{ titleOf(s) || t("song.untitled") }}</b><small>{{ ago(s.changed) }}</small></button>
+        </div>
+        <button v-if="!all && songs.length > 6" type="button" @click="all = true">{{ t("welcome.all", { n: songs.length }) }}</button>
+      </template>
+      <h2>{{ t("welcome.samples", { n: samples.length }) }}</h2>
+      <div class="kinds" role="group" :aria-label="t('welcome.kinds')"><button v-for="c in ['', ...categories]" :key="c" type="button" :aria-pressed="category === c" @click="category = c">{{ c || t("plugins.all") }}</button></div>
+      <div id="samples" class="cards">
+        <button v-for="s in samples.filter((x) => !category || x.category === category)" :key="s.id" type="button" class="card" :data-sample="s.id" @click="actions.openSample(s.id)"><ShapePicture :text="() => studio.sampleText(s.id)" /><b>{{ s.title }}</b><small>{{ [s.category, s.style, s.tempo && `${s.tempo} BPM`].filter(Boolean).join(" · ") }}</small></button>
+      </div>
+      <label class="next"><input type="checkbox" :checked="files.settings.start === 'last'" @change="desk.setting({ start: ($event.target as HTMLInputElement).checked ? 'last' : 'welcome' })" />{{ t("welcome.skip") }}</label>
+    </div>
+  </div>
+</template>

@@ -16,11 +16,13 @@ const moduleOf = (name: string) => compiled[name.endsWith(".wasm") ? name : `was
 /** The song with its plan and diagnostics, as in the page. */
 export const compileSong = songCompiler({ catalog, describe: async (uri) => descriptorOf(moduleOf(uri)) });
 
+/** The sources for `engine.load(plan, sources)`. */
+export const sourcesOf = (sources: Awaited<ReturnType<typeof compileSong>>["sources"]) => sources.map((s): Source => (s.module.startsWith("builtin:") ? s : { ...s, module: moduleOf(s.module), memory: "shared" }));
 /** Compiles a file for `engine.load(plan, sources)`. A song with an error is refused. */
 export async function read(file: string) {
   const made = await compileSong(readFileSync(file, "utf8")), [wrong] = errorsOf(made);
   if (wrong) throw new Error(`${path.basename(file)}:${wrong.line}:${wrong.column}: ${wrong.message}`);
-  return { ...made, sources: made.sources.map((s): Source => (s.module.startsWith("builtin:") ? s : { ...s, module: moduleOf(s.module), memory: "shared" })) };
+  return { ...made, sources: sourcesOf(made.sources) };
 }
 
 /** Both channels of a loaded song, from sample `from`. By default to 3 s after the end. `onBlock` is called after each 128 samples. */

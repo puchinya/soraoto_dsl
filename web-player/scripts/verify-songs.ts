@@ -3,10 +3,10 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import type { PublishedSong } from "../src/core/session.ts";
+import type { Sample } from "../src/core/studio.ts";
 import { RATE, engineWith, read } from "./songs.ts";
 
-const folder = new URL("../public/songs/", import.meta.url), { songs }: { songs: PublishedSong[] } = JSON.parse(readFileSync(new URL("index.json", folder), "utf8"));
+const folder = new URL("../public/songs/", import.meta.url), { songs }: { songs: Sample[] } = JSON.parse(readFileSync(new URL("index.json", folder), "utf8"));
 const wanted = process.argv.slice(2), chosen = songs.filter((s) => !wanted.length || wanted.includes(s.id));
 if (!chosen.length || wanted.some((id) => !songs.some((s) => s.id === id))) throw new RangeError("there is no such song");
 const engines = new Map([[1, await engineWith(1)], [2, await engineWith(2)], [4, await engineWith(4)]]);

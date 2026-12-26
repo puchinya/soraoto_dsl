@@ -1,0 +1,191 @@
+// Several devices that share one place in Google Drive.
+import assert from "node:assert";
+import { test } from "node:test";
+import { memoryDatabase } from "../src/core/database.ts";
+import { type Channel, Library, titleOf } from "../src/core/library.ts";
+import { Drive } from "../src/core/sync/drive.ts";
+import { Key } from "../src/core/sync/key.ts";
+import { Sync } from "../src/core/sync/sync.ts";
+import { FakeDrive } from "./drive-fake.ts";
+
+const song = (title: string, more = "") => `title: "${title}"\ntempo: 120\n${more}`;
+async function device(drive: FakeDrive, { key = "key" as string | null, on = true } = {}) {
+  const library = new Library(memoryDatabase()), both: string[] = [], logs: string[] = [], net = { online: true, key };
+  await library.open();
+  const sync = new Sync(library, new Drive(() => net.key, drive.fetch as typeof fetch), { flush: async () => {}, renamed: (a, b) => library.renameImports(a, b), both: (t) => { both.push(t); }, alone: async (f) => { await f(); return true; }, online: () => net.online, log: (e, v) => { logs.push(`${e} ${JSON.stringify(v)}`); } });
+  if (on) await library.setDevice({ sync: true });
+  const live = () => library.shelf.songs.filter((s) => !s.gone);
+  const run = async () => { if (key && !started) { started = true; sync.key = true; } await sync.run(); await sync.look(); };
+  let started = false;
+  return { library, sync, both, logs, net, run, live, titles: () => live().map(titleOf).sort(), one: (title: string) => live().find((s) => titleOf(s) === title)!, mode: () => sync.state.mode, edit: async (title: string, text: string) => { const row = live().find((s) => titleOf(s) === title)!; await library.write("songs", row, text); } };
+}
+type Device = Awaited<ReturnType<typeof device>>;
+/** Until nobody has anything to say. */
+async function settle(drive: FakeDrive, ...devices: Device[]) {
+  for (let i = 0; i < 8; i++) { const was = JSON.stringify([...drive.files.values()]); for (const d of devices) await d.run(); if (was === JSON.stringify([...drive.files.values()]) && i) { for (const d of devices) assert.deepStrictEqual([d.mode(), d.logs], ["synced", []]); return; } }
+  assert.fail("the devices never come to rest");
+}
+const same = (...devices: Device[]) => { const all = devices.map((d) => { const { songs, modules, sounds, settings } = d.library.shelf; return { songs: songs.map((s) => [s.id, s.text, !!s.gone]).sort(), modules: modules.map((m) => [m.id, m.name, m.text, !!m.gone]).sort(), sounds: sounds.map((s) => [s.id, s.name, s.text]).sort(), settings }; }); for (const other of all.slice(1)) assert.deepStrictEqual(other, all[0]); };
+
+test("songs, modules, sounds and settings come to another device", async () => {
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive);
+  await a.library.addSong(song("One")); await a.library.addSong(song("青い空")); await a.library.addModule(`${"長い名前🎹".repeat(20)}.soraoto`, "let x = !p\n");
+  await a.library.keepSound({ name: "Mine", plugin: "SuperSynth", text: "{ }" }); await a.library.set({ size: "15" });
+  await a.sync.look();
+  assert.deepStrictEqual([a.mode(), a.sync.state.pending.size], ["again", 5]);
+  await settle(drive, a, b);
+  same(a, b);
+  assert.deepStrictEqual(b.titles(), ["One", "青い空"]);
+  assert.strictEqual(b.library.shelf.settings.size, "15");
+  // People see songs in a folder of their own. The rest is out of sight.
+  const folder = drive.of("folder"); assert.strictEqual(folder.length, 1);
+  assert.deepStrictEqual(drive.of("song").map((f) => [f.name, f.mimeType, f.parents[0] === folder[0].id]).sort(), [["One.soraoto", "text/plain", true], ["青い空.soraoto", "text/plain", true]]);
+  assert.deepStrictEqual([...drive.of("sound"), ...drive.of("settings")].map((f) => f.parents), [["appDataFolder"], ["appDataFolder"]]);
+  // With nothing new, only lists are read.
+  drive.asked = []; await a.run();
+  assert(drive.asked.every((r) => r === "GET /drive/v3/files"), drive.asked.join());
+});
+
+test("a change, a title, the trash and back", async () => {
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive);
+  await a.library.addSong(song("One")); await settle(drive, a, b);
+  await a.edit("One", song("Uno", "key: C.major\n")); await settle(drive, a, b); same(a, b);
+  assert.deepStrictEqual([b.titles(), drive.of("song")[0].name], [["Uno"], "Uno.soraoto"]);
+  await b.library.trash("songs", b.one("Uno")); await settle(drive, b, a); same(a, b);
+  assert.deepStrictEqual([a.live().length, drive.of("song")[0].trashed], [0, true]);
+  await a.library.restore("songs", a.library.shelf.songs[0]); await settle(drive, a, b); same(a, b);
+  assert.deepStrictEqual([b.titles(), drive.of("song")[0].trashed], [["Uno"], false]);
+  await b.library.erase("songs", b.one("Uno")); await settle(drive, b, a);
+  assert.deepStrictEqual([a.live().length, drive.of("song")[0].trashed], [0, true]);
+});
+
+test("both devices changed a song: both texts stay", async () => {
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive);
+  await a.library.addSong(song("One")); await settle(drive, a, b);
+  const id = a.one("One").id;
+  await a.edit("One", song("One", "// from a\n")); await b.edit("One", song("One", "// from b\n"));
+  await a.run(); await b.run();
+  // The device that comes second keeps its own under the old name.
+  assert.match(b.library.song(id)!.text, /from b/); assert.match(b.one("One 2").text, /from a/); assert.deepStrictEqual(b.both, ["One 2"]);
+  await settle(drive, a, b); same(a, b);
+  assert.deepStrictEqual(a.titles(), ["One", "One 2"]);
+  // The same change twice is one change.
+  await a.edit("One", song("One", "// same\n")); await b.edit("One", song("One", "// same\n")); await settle(drive, a, b);
+  assert.deepStrictEqual(a.titles(), ["One", "One 2"]);
+});
+
+test("an edit wins over the trash, on both sides", async () => {
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive);
+  await a.library.addSong(song("One")); await a.library.addSong(song("Two")); await settle(drive, a, b);
+  await a.library.trash("songs", a.one("One")); await b.edit("One", song("One", "// alive\n"));
+  await b.library.erase("songs", b.one("Two")); await a.edit("Two", song("Two", "// alive\n"));
+  await settle(drive, a, b); same(a, b);
+  assert.deepStrictEqual(a.live().map((s) => /alive/.test(s.text)), [true, true]);
+});
+
+test("settings and sounds: the newer one", async () => {
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive);
+  const sound = await a.library.keepSound({ name: "Mine", plugin: "SuperSynth", text: "{ }" }); await a.library.set({ size: "12" }); await settle(drive, a, b);
+  await a.library.set({ size: "14" }); await a.library.keepSound({ ...sound, text: "{ a }" }); await new Promise((r) => setTimeout(r, 5));
+  await b.library.set({ size: "17" }); await b.library.keepSound({ ...sound, text: "{ b }" });
+  await settle(drive, b, a); same(a, b);
+  assert.deepStrictEqual([a.library.shelf.settings.size, a.library.shelf.sounds[0].text], ["17", "{ b }"]);
+  await a.library.dropSound(sound.id); await settle(drive, a, b);
+  assert.deepStrictEqual([b.library.shelf.sounds, drive.of("sound")], [[], []]);
+  // Both devices begin at the same time, with files of their own.
+  const other = new FakeDrive(), c = await device(other), d = await device(other); await c.library.set({ size: "12" }); await d.library.set({ size: "13" });
+  await Promise.all([c.run(), d.run()]); await settle(other, c, d); same(c, d); assert.strictEqual(other.of("settings").length, 1);
+});
+
+test("what comes between the look and the write is kept", async () => {
+  for (const moment of ["before the look", "after the look"]) {
+    const drive = new FakeDrive(), a = await device(drive), b = await device(drive);
+    await a.library.addSong(song("One")); await settle(drive, a, b);
+    await a.edit("One", song("One", "// from a\n"));
+    let looks = 0;
+    drive.before = (method, url) => { const now = moment === "before the look" ? method === "GET" && /\/files\/\w+$/.test(url.pathname) : method === "PATCH" && url.pathname.startsWith("/upload"); if (now && !looks++) drive.write(drive.of("song")[0], song("One", "// from elsewhere\n")); };
+    await a.run(); drive.before = () => {};
+    assert.strictEqual(looks > 0, true);
+    await settle(drive, a, b); same(a, b);
+    assert.deepStrictEqual(a.live().map((s) => /from \w+/.exec(s.text)?.[0]).sort(), ["from a", "from elsewhere"], moment);
+  }
+});
+
+test("a lost answer, an ended key, no space and no network", async () => {
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive);
+  await a.library.addSong(song("One")); await settle(drive, a, b);
+  // The write arrives, and its answer does not.
+  await a.edit("One", song("One", "// more\n"));
+  const real = drive.fetch; let lost = 0;
+  const fragile = new Drive(() => "key", (async (u: string, i?: RequestInit) => { const r = await real(u, i); if (i?.method === "PATCH" && !lost++) throw new TypeError("network"); return r; }) as typeof fetch);
+  const c = new Sync(a.library, fragile, { flush: async () => {}, renamed: async () => {}, both: () => assert.fail("no conflict"), alone: async (f) => { await f(); return true; }, online: () => true, log: () => {} });
+  c.key = true; await c.run(); assert.strictEqual(c.state.mode, "offline"); await c.run(); assert.strictEqual(c.state.mode, "synced"); await settle(drive, a, b); same(a, b);
+  for (const [status, reason, mode, trouble] of [[401, "authError", "again", "key"], [403, "storageQuotaExceeded", "failed", "full"], [403, "userRateLimitExceeded", "failed", "busy"], [503, "backendError", "failed", "busy"]] as const) {
+    const d = await device(drive); await d.library.addSong(song(reason));
+    drive.before = () => Response.json({ error: { errors: [{ reason }] } }, { status });
+    await d.run(); drive.before = () => {};
+    assert.deepStrictEqual([d.sync.state.mode, d.sync.state.trouble], [mode, trouble], reason); assert(!JSON.stringify(d.logs).includes('"key"') || trouble === "key");
+    assert(d.sync.state.pending.size >= 1);
+    d.sync.key = false; d.sync.key = true; await d.sync.run(); await d.sync.look(); assert.strictEqual(d.mode(), "synced", reason);
+  }
+  a.net.online = false; await a.edit("One", song("One", "// offline\n")); await a.sync.look();
+  assert.deepStrictEqual([a.mode(), a.sync.state.pending.size], ["offline", 1]);
+});
+
+test("shared modules: another name, and one name twice", async () => {
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive), use = (n: string) => song("Song", `import "${n}"\n`);
+  await a.library.addModule("riffs.soraoto", "let a = !p\n"); await a.library.addSong(use("riffs.soraoto").replace("Song", "A"));
+  await b.library.addModule("riffs.soraoto", "let b = !f\n"); await b.library.addSong(use("riffs.soraoto").replace("Song", "B"));
+  await settle(drive, a, b); same(a, b);
+  const reads = (d: Device, title: string) => { const name = /import "(.*)"/.exec(d.one(title).text)![1]; return d.library.module(name)!.text; };
+  for (const d of [a, b]) assert.deepStrictEqual([reads(d, "A"), reads(d, "B")], ["let a = !p\n", "let b = !f\n"]);
+  await a.library.renameModule(a.library.module("riffs.soraoto")!, "licks.soraoto"); await settle(drive, a, b); same(a, b);
+  for (const d of [a, b]) assert.deepStrictEqual([reads(d, "A"), reads(d, "B")], ["let a = !p\n", "let b = !f\n"]);
+});
+
+test("the user works in Google Drive, too", async () => {
+  const drive = new FakeDrive(), a = await device(drive);
+  await a.library.addSong(song("One")); await settle(drive, a);
+  const file = drive.of("song")[0];
+  drive.touch(file, { name: "My name.soraoto", parents: ["elsewhere"] }); await settle(drive, a); await a.edit("One", song("Two")); await settle(drive, a);
+  assert.deepStrictEqual([file.name, a.titles(), drive.of("song").length], ["My name.soraoto", ["Two"], 1]);
+  drive.write(file, song("Three")); await settle(drive, a); assert.deepStrictEqual(a.titles(), ["Three"]);
+  drive.files.delete(file.id); await settle(drive, a); assert.deepStrictEqual([a.titles(), a.library.shelf.songs.length], [[], 1]);
+});
+
+test("nothing is asked without sync, and only the chosen kinds go", async () => {
+  const drive = new FakeDrive(), off = await device(drive, { on: false }); await off.library.addSong(song("One")); await off.run();
+  assert.deepStrictEqual([drive.asked, off.mode()], [[], "off"]);
+  const a = await device(drive); await a.library.setDevice({ syncSongs: false }); await a.library.addSong(song("One")); await a.library.set({ size: "17" }); await settle(drive, a);
+  assert.deepStrictEqual([...drive.files.values()].map((f) => f.appProperties.kind), ["settings"]);
+});
+
+test("another account begins from nothing, and loses nothing", async () => {
+  const drive = new FakeDrive(), a = await device(drive); await a.library.addSong(song("One")); await settle(drive, a);
+  drive.files.clear(); drive.account = "person-2"; a.sync.key = false; a.sync.key = true; await settle(drive, a);
+  assert.deepStrictEqual([a.titles(), drive.of("song").length], [["One"], 1]);
+});
+
+test("many edits by three devices in any order", async () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    let n = seed * 7919; const pick = (k: number) => (n = (n * 48271) % 2147483647) % k, drive = new FakeDrive(), all = [await device(drive), await device(drive), await device(drive)], lines = new Set<string>();
+    for (let i = 0; i < 25; i++) {
+      const d = all[pick(3)], live = d.live(), what = pick(6), line = `// ${seed}-${i}\n`;
+      if (what === 0 || !live.length) { await d.library.addSong(song(`S${i}`, line)); lines.add(line); }
+      else if (what < 4) { const row = live[pick(live.length)]; await d.library.write("songs", row, row.text + line); lines.add(line); }
+      else await d.run();
+    }
+    await settle(drive, ...all); same(...all);
+    // Every line that anybody wrote is still in some song.
+    const text = all[0].live().map((s) => s.text).join("\n"); for (const line of lines) assert(text.includes(line), `seed ${seed}: ${line}`);
+  }
+});
+
+test("the key passes between tabs and ends", async () => {
+  const tabs: Channel[] = [], tab = () => { const c: Channel = { onmessage: null, postMessage(data) { for (const t of tabs) if (t !== c) t.onmessage?.({ data: structuredClone(data) }); } }; tabs.push(c); return c; };
+  const window = tab(), a = new Key(tab()), said: string[] = []; a.changed = (w) => said.push(w);
+  window.postMessage({ key: { token: "secret", until: Date.now() + 60 } }); assert.strictEqual(a.token, "secret");
+  const b = new Key(tab()); b.ask(); assert.strictEqual(b.token, "secret");
+  b.leave(); assert.deepStrictEqual([a.token, b.token, said], [null, null, ["came", "left"]]);
+  window.postMessage({ key: { token: "secret", until: Date.now() + 30 } }); await new Promise((r) => setTimeout(r, 60)); assert.deepStrictEqual([a.token, said.at(-1)], [null, "ended"]);
+});

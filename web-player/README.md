@@ -43,15 +43,30 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 
+ただし`signin.html`には、この2つを**付けない**。Googleのサインインの窓とやり取りするためである。
+
 足りないときは、画面の下に理由を示し、再生と音声の書き出しを使えなくする。編集とMIDIの書き出しは使える。ヘッダーを設定できない配布先(GitHub Pagesなど)では再生できない。`npm run dev`と`npm run preview`のサーバーは、このヘッダーを付ける。
+
+### Google Driveとの同期
+
+使うには、公開する人が次を準備する。準備しなくても、ほかの機能は使える。
+
+1. Google Cloudでプロジェクトを作り、Google Drive APIを有効にする。
+2. OAuthの同意画面に、`drive.file`と`drive.appdata`の権限を登録する。
+3. 「ウェブ アプリケーション」のクライアントIDを作り、承認済みのJavaScript生成元に、公開する場所(手元で試すなら`http://localhost:5173`など)を加える。
+4. クライアントIDを渡してビルドする。IDは秘密ではない。クライアントシークレットは使わない。
+
+```bash
+GOOGLE_CLIENT_ID=発行されたID npm run build
+```
 
 ## ソースと実行時のデータ
 
 コンパイラ([`../engine/compiler/`](../engine/README.md))がブラウザの中で動き、DSLのソースからコンパイル済みの曲と、エンジンへ渡す`plan`をメモリ上に作る。どちらも一時的な実行時のデータで、保存形式ではない。ソースを読み直すと作り直す。再生は[`../engine/`](../engine/README.md)の再生エンジンが行う。
 
-再生中もソースを編集できる。入力が0.4秒止まると、または`Compile`か`Ctrl`+`Enter`(macOSは`Command`+`Enter`)で、鳴らしたまま反映する。誤りがあれば位置と内容を画面の下に示し、誤りのない部分を鳴らし続ける。
+再生中もソースを編集できる。画面の操作はすぐに、入力は0.3秒止まるか`Ctrl`+`Enter`(macOSは`Command`+`Enter`)で、鳴らしたまま反映する。誤りがあれば位置と内容を画面の下に示し、誤りのない部分を鳴らし続ける。
 
-`localStorage`には、簡易保存用のエディターのソース(`soraotoDSL.source`)と、選んだ画面の言語(`soraotoDSL.language`)だけを入れる。書いたプリセットの選択とパラメータの値は、そのソースに残る。コンパイルした曲、グラフ、Pluginの状態、実行時のパラメータの控えは、別に保存も復元もしない。
+曲、共有モジュール、自分の音色、設定、履歴は、ブラウザのIndexedDB(`soraoto`)に入れる。選んだ画面の言語だけは`localStorage`(`soraotoDSL.language`)に入れる。コンパイルした曲、グラフ、Pluginの状態は、保存も復元もしない。詳しくは[保存と同期の仕様](docs/specs/storage-sync-behavior.md)にある。
 
 ## 文書
 
@@ -74,7 +89,7 @@ npm test
 実際のブラウザでの試験は、`npm run build`で作った`dist/`を使う。初めに`npx playwright install`でブラウザを入れる。画面の試験は音を鳴らさない:
 
 ```bash
-npm run test:browser -- --project=page
+npm run test:browser -- --project=page --project=edit --project=sync
 ```
 
 再生の試験は、音量を0にして曲を鳴らし、鳴らしたまま編集する。`play-firefox`もある:
@@ -83,7 +98,7 @@ npm run test:browser -- --project=page
 npm run test:browser -- --project=play-chrome
 ```
 
-収録曲のミックスは、音を鳴らさずに測れる。曲と区間ごとのラウドネス、ピーク、左右の広がり、帯域の割合を表示する。`--tracks`はトラックごとの音量を加え、`--wav=フォルダ`はWAVを書き出す:
+収録曲のミックスは、音を鳴らさずに測れる。曲とセクションごとのラウドネス、ピーク、左右の広がり、帯域の割合を表示する。`--tracks`はトラックごとの音量を加え、`--wav=フォルダ`はWAVを書き出す。`--edits`は、編集してからコンパイルが終わるまでの時間だけを測る:
 
 ```bash
 node scripts/measure.ts --tracks public/songs/jpop-blue-hour-signal.soraoto

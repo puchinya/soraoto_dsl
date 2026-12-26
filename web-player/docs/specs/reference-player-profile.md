@@ -19,7 +19,7 @@
 | 歌詞の割り当て | 対応。音素への変換はしない |
 | 共有音源、`group`、`bus`、センド、`duck` | 対応 |
 | 区間の曲線と、LFOによる`modulate` | 対応 |
-| `import`(ほかの曲のファイル) | 非対応。エラーにする |
+| `import`(ほかのファイル) | [共有モジュール](player-behavior.md#共有モジュール)を、名前で読み込める。URLやフォルダーのファイルは読み込まない |
 | `import plugin` | [`plugin-host-profile.md`](plugin-host-profile.md)の範囲で対応 |
 | Component、LFO以外のモジュレーション、独自の奏法の系統 | 非対応。エラーにする |
 | 音声クリップ | 非対応。エラーにする |

@@ -23,7 +23,7 @@ export interface Built {
 
 const EASES: Ease[] = ["step", "linear", "ease_in", "ease_out", "ease_in_out"], STEP = 0, LINEAR = 1;
 /** Keys of the drum sounds: spec §40.7 with a closed `Hat`, and two more that DrumMachine has. */
-const DRUMS: Record<string, number> = { Kick: 36, Snare: 38, Hat: 42, LowTom: 45, MidTom: 47, HighTom: 50, Crash: 49, Ride: 51, Rim: 37, Clap: 39, Cowbell: 56, Tambourine: 54, Shaker: 82, OpenHat: 46, FloorTom: 43, PedalHat: 44 };
+export const DRUMS: Record<string, number> = { Kick: 36, Snare: 38, Hat: 42, LowTom: 45, MidTom: 47, HighTom: 50, Crash: 49, Ride: 51, Rim: 37, Clap: 39, Cowbell: 56, Tambourine: 54, Shaker: 82, OpenHat: 46, FloorTom: 43, PedalHat: 44 };
 /** The General MIDI key of a drum hit, or undefined for a sound of its own. */
 export const drumKey = (e: Performance): number | undefined => (e.drum === "Hat" && e.articulation === "open" ? 46 : Object.hasOwn(DRUMS, e.drum!) ? DRUMS[e.drum!] : undefined);
 /** Pedals and the switch of an instrument that has them. */

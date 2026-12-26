@@ -13,7 +13,9 @@ export const built = new Map(Object.entries({
 
 export const missing = () => [...built.values()].filter((file) => !existsSync(file));
 
-/** Every response needs these, or the browser gives the page no shared memory. */
+/** This page signs in to Google in a window of its own, which the headers below would cut off. */
+export const SIGN_IN = "/signin.html";
+/** Every other response needs these, or the browser gives the page no shared memory. */
 export const isolationHeaders = {
   "Cross-Origin-Opener-Policy": "same-origin",
   "Cross-Origin-Embedder-Policy": "require-corp",

@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { type Connect, type Plugin, defineConfig } from "vite";
-import { built, isolationHeaders, missing } from "./scripts/files.ts";
+import { SIGN_IN, built, isolationHeaders, missing } from "./scripts/files.ts";
 
 const types: Record<string, string> = { ".wasm": "application/wasm", ".json": "application/json; charset=utf-8" };
 
-/** Sends every response with the headers that shared memory needs. */
-const isolated: Connect.NextHandleFunction = (_request, response, next) => {
-  for (const [name, value] of Object.entries(isolationHeaders)) response.setHeader(name, value);
+/** Sends every response but one with the headers that shared memory needs. */
+const isolated: Connect.NextHandleFunction = (request, response, next) => {
+  if (new URL(request.url ?? "/", "http://localhost").pathname !== SIGN_IN) for (const [name, value] of Object.entries(isolationHeaders)) response.setHeader(name, value);
   next();
 };
 
@@ -28,6 +28,7 @@ function engineFiles(): Plugin {
       });
     },
     configurePreviewServer({ middlewares }) { middlewares.use(isolated); },
+    transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }]; },
     generateBundle() {
       for (const [fileName, file] of built) this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
     },
@@ -50,7 +51,7 @@ export default defineConfig({
   define: { __ENGINE_ID__: JSON.stringify(engineId()) },
   plugins: [engineFiles(), vue()],
   worker: { format: "es" },
-  build: { license: { fileName: "licenses.md" }, chunkSizeWarningLimit: 1000 },
+  build: { rolldownOptions: { input: ["index.html", "signin.html"] }, license: { fileName: "licenses.md" }, chunkSizeWarningLimit: 1000 },
   server: { host: "127.0.0.1", fs: { allow: [".", "../engine"] } },
   preview: { host: "127.0.0.1" },
 });

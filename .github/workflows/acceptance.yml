@@ -4,7 +4,7 @@ name: acceptance
 on:
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/acceptance.yml, web-player/playwright.config.ts, web-player/tests/browser/play.spec.ts, web-player/scripts/verify-songs.ts]
+    paths: [.github/workflows/acceptance.yml, web-player/playwright.config.ts, "web-player/tests/browser/**", web-player/scripts/verify-songs.ts]
 permissions:
   contents: read
 concurrency:
@@ -68,5 +68,5 @@ jobs:
       # Builds the engine as well.
       - run: npm run build
         working-directory: web-player
-      - run: npm run test:browser -- --project=page-${{ matrix.browser }} --project=play-${{ matrix.browser }} --workers=1
+      - run: npm run test:browser -- --project=page-${{ matrix.browser }} --project=edit-${{ matrix.browser }} --project=sync-${{ matrix.browser }} --project=play-${{ matrix.browser }} --workers=1
         working-directory: web-player

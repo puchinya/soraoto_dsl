@@ -71,7 +71,7 @@ createEngine({ engine, relay, sampleRate, workers }) -> Promise<Engine>
 engine.builtins                        // 内蔵エフェクトの識別子 → descriptor
 engine.load(plan, [{ module, memory, preset, params }], { mode }) -> Promise<Song>   // memoryはshared / isolated(§6.4)
 song.connect(audioContext)             -> Promise<AudioNode>
-song.play({ at, loop, frames }) / stop() -> Promise      // 再生中のplayはシークになる
+song.play({ at, loop, frames, from }) / stop() -> Promise   // 再生中のplayはシークになる。fromはAudioContextの時刻で、それまで無音で待つ
 song.setAudible([トラックごとの真偽])   // ミュートとソロ
 song.setInteractive(on) / steady()     // 先読み量の切り替え(§4.6)
 song.render({ at, loop, frames, onBlock }) -> Promise    // オフライン
@@ -232,6 +232,7 @@ AudioWorklet   sink_pull(128) → outputs[0].set()     ここだけがブラウ�
 - 再生、停止、シークは、フェードアウト(10ms)→ Workerの停止 → 開始、の順に1つずつ処理する。音声出力が
   止まっているときは、フェードを待たない。Workerが3秒以内に応答しなければエラーにし、呼び出し側が曲を破棄する。
 - 開始とシークの直後は計算に最も時間がかかるため、32ブロック(約85ms)が揃ってから鳴らす。
+- `play`に`from`を渡すと、AudioWorkletがその時刻まで無音を返し、曲を進めない。待っている間の停止は、フェードせずに行う。
 - 位置とメーターは、計算した位置ではなく、音声スレッドが取り出した位置から求める。
 - `engine/compiler/plan.ts`が、コンパイル済みの曲をplanに変える。再生できない要素は除いて報告し、残りを鳴らす。
 
@@ -603,7 +604,7 @@ SuperSynthの波形方式は、既定音色で1音47、4音135、8音268、16音
 | 音の維持 | 全プリセットの音を、記録したハッシュ(`engine/host/sounds.json`)と比べる。意図して音を変えたら`--update`で記録し直す |
 | 音色の音量 | SuperSynthの全プリセットが-27±1.5 LUFS |
 | ピアノ | 録音から求めた数値と、音量、減衰、部分音、離鍵、打音を比べる(`soraoto-grand-piano/recordings/`) |
-| 収録曲 | 全曲の3か所を描画し、障害がないこと、ピーク、ラウドネスを確かめる(`web-player/tests/songs-sound.test.js`) |
+| 収録曲 | 全曲の3か所を描画し、障害がないこと、ピーク、ラウドネスを確かめる(`web-player/tests/songs-sound.test.ts`) |
 | JSを通らないこと | `worker_run`中にimportされたJS関数が0回。`shared`と`isolated`の両方 |
 | 処理中の確保なし | `memory.grow`とallocatorの呼び出しを検出したら失敗 |
 | 障害 | trap、NaN、停止したWorker、リングの枯渇を注入 |

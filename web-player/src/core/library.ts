@@ -1,0 +1,152 @@
+// What the browser keeps: songs, shared modules, sounds, settings and earlier texts of songs.
+import { parse } from "../../../engine/compiler/parser.ts";
+import { importsOf, renameImport } from "../edit/definitions.ts";
+import { putSong } from "../edit/settings.ts";
+import { patch } from "../edit/text.ts";
+import { songSetting } from "../edit/tree.ts";
+import type { Database, Row, Table } from "./database.ts";
+
+/** A song or a shared module. `rev` counts what was written, so that two tabs do not overwrite each other. */
+export interface Kept extends Row { text: string; made: number; changed: number; rev: number; /** When it went to the trash. */ gone?: number }
+export type SongRow = Kept;
+export interface ModuleRow extends Kept { /** The path of the import: `riffs.soraoto`. */ name: string }
+export interface SoundRow extends Row { name: string; plugin: string; text: string; changed: number }
+export interface VersionRow extends Row { song: string; text: string; at: number; name?: string }
+/** They go to other devices, too. */
+export interface Settings { start: "welcome" | "last"; view: "sections" | "mixer" | "definitions" | "song"; size: string; names: boolean; follow: boolean; details: boolean; length: string; cell: string; jump: boolean; scale: boolean; others: boolean; strength: boolean; tones: boolean; theme: "dark" | "light" | "system" }
+/** They stay on this device. */
+export interface Device { last?: string; explorer: boolean; source: boolean; top: number; code: number; listen: boolean; click: boolean; countIn: boolean; volume: number; /** Where and how it is heard. */ sink: string; latency: "interactive" | "balanced" | "playback"; limit: number; /** The keyboard: its id, `all`, or nothing. */ midi: string; sync: boolean; syncSongs: boolean; syncSounds: boolean; syncSettings: boolean; synced: number }
+export const FIRST: Settings = { start: "welcome", view: "sections", size: "13", names: true, follow: true, details: true, length: "1/8", cell: "x", jump: true, scale: true, others: false, strength: true, tones: true, theme: "dark" };
+const DEVICE: Device = { explorer: true, source: true, top: 46, code: 380, listen: true, click: false, countIn: false, volume: 0.6, sink: "", latency: "balanced", limit: 0, midi: "", sync: false, syncSongs: true, syncSounds: true, syncSettings: true, synced: 0 };
+interface SettingsRow<T> extends Row { values: T; changed: number }
+
+/** Earlier texts of one song that have no name: the newest ones, and before them the last one of each day. */
+const VERSIONS = 50, DAYS = 30;
+const newId = () => crypto.randomUUID();
+const titles = new WeakMap<Kept, { text: string; title: string }>();
+/** The title that the text has. */
+export function titleOf(row: Kept): string {
+  let known = titles.get(row);
+  if (known?.text !== row.text) { const v = songSetting(parse(row.text).file, "title")?.value; titles.set(row, (known = { text: row.text, title: v?.kind === "string" ? v.value : "" })); }
+  return known!.title;
+}
+export const retitled = (text: string, title: string) => patch(text, putSong(text, parse(text).file, "title", JSON.stringify(title)));
+/** The first free one of `Name`, `Name 2`, `Name 3` … */
+export function unused(name: string, taken: Iterable<string>, join = (name: string, n: number) => `${name} ${n}`) { const all = new Set([...taken].map((t) => t.normalize("NFC").toLowerCase())); let next = name, n = 2; while (all.has(next.normalize("NFC").toLowerCase())) next = join(name, n++); return next; }
+const numbered = (name: string, n: number) => name.replace(/(\.soraoto)?$/, `-${n}$1`);
+
+export interface Shelf { songs: readonly SongRow[]; modules: readonly ModuleRow[]; sounds: readonly SoundRow[]; settings: Settings; device: Device; /** False when this browser keeps nothing. */ safe: boolean }
+export type What = "songs" | "modules" | "sounds" | "settings";
+export interface Channel { postMessage(message: unknown): void; onmessage: ((event: { data: any }) => void) | null }
+
+export class Library {
+  #db: Database;
+  #channel: Channel | undefined;
+  #listeners = new Set<(shelf: Shelf, what?: What, id?: string, far?: boolean) => void>();
+  #shelf: Shelf;
+  /** `channel` joins the tabs of this browser. */
+  constructor(db: Database, { safe = true, channel }: { safe?: boolean; channel?: Channel } = {}) {
+    this.#db = db;
+    this.#channel = channel;
+    this.#shelf = { songs: [], modules: [], sounds: [], settings: FIRST, device: DEVICE, safe };
+    if (channel) channel.onmessage = ({ data }) => void this.#reload(data.table, data.id);
+  }
+  get shelf() { return this.#shelf; }
+  get database() { return this.#db; }
+  /** `far` says that another tab or another device made the change. */
+  listen(listener: (shelf: Shelf, what?: What, id?: string, far?: boolean) => void) { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
+  #set(change: Partial<Shelf>, what?: What, id?: string, far = false) { this.#shelf = { ...this.#shelf, ...change }; this.#listeners.forEach((f) => f(this.#shelf, what, id, far)); }
+  #tell(table: Table, id: string) { this.#channel?.postMessage({ table, id }); }
+
+  async open() {
+    const db = this.#db, [songs, modules, sounds, shared, device] = await Promise.all([db.all<SongRow>("songs"), db.all<ModuleRow>("modules"), db.all<SoundRow>("sounds"), db.get<SettingsRow<Settings>>("settings", "shared"), db.get<SettingsRow<Device>>("settings", "device")]);
+    this.#set({ songs, modules, sounds, settings: { ...FIRST, ...shared?.values }, device: { ...DEVICE, ...device?.values } });
+  }
+  async #reload(table: Table, id: string) {
+    if (table === "settings") { const row = await this.#db.get<SettingsRow<Settings>>("settings", "shared"); if (row) this.#set({ settings: { ...FIRST, ...row.values } }, "settings", undefined, true); return; }
+    if (table !== "songs" && table !== "modules" && table !== "sounds") return;
+    this.#place(table, id, await this.#db.get(table, id), true);
+  }
+  /** Shows a row as it is kept now, or without it. */
+  #place(table: "songs" | "modules" | "sounds", id: string, row: Row | undefined, far = false) {
+    const list = this.#shelf[table] as readonly Row[], at = list.findIndex((r) => r.id === id), next = row ? (at < 0 ? [...list, row] : list.map((r) => (r.id === id ? row : r))) : list.filter((r) => r.id !== id);
+    this.#set({ [table]: next } as Partial<Shelf>, table, id, far);
+  }
+
+  song(id: string) { return this.#shelf.songs.find((s) => s.id === id); }
+  module(name: string) { return this.#shelf.modules.find((m) => m.name === name && !m.gone); }
+
+  /** Keeps a new text. When another tab wrote in between, this text becomes another file, which comes back. */
+  async write<T extends Kept>(table: "songs" | "modules", row: T, text = row.text): Promise<T> {
+    const next = { ...row, text, changed: Date.now(), rev: row.rev + 1 };
+    if (await this.#db.swap(table, next, row.rev || undefined)) { this.#place(table, next.id, next); this.#tell(table, next.id); return next; }
+    const other = await this.#db.get<T>(table, row.id);
+    if (other?.text === text) { this.#place(table, row.id, other); return other; }
+    this.#place(table, row.id, other);
+    return table === "songs" ? await this.addSong(retitled(text, this.freeTitle(titleOf(next))), next.made) as T : await this.addModule((next as unknown as ModuleRow).name, text) as unknown as T;
+  }
+  freeTitle(title: string, not?: string) { return unused(title, this.#shelf.songs.filter((s) => !s.gone && s.id !== not).map(titleOf)); }
+  freeModule(name: string, not?: string) { return unused(/\.soraoto$/.test(name) ? name : `${name}.soraoto`, this.#shelf.modules.filter((m) => m.id !== not).map((m) => m.name), numbered); }
+  /** A row that is not kept yet. `write` keeps it. */
+  draft(text: string, made = Date.now()): SongRow { return { id: newId(), text, made, changed: made, rev: 0 }; }
+  addSong(text: string, made?: number) { return this.write("songs", this.draft(text, made)); }
+  addModule(name: string, text = "") { return this.write<ModuleRow>("modules", { ...this.draft(text), name: this.freeModule(name) }); }
+
+  async #mark<T extends Kept>(table: "songs" | "modules", row: T, change: Partial<T>) {
+    const next = { ...row, ...change, changed: Date.now(), rev: row.rev + 1 };
+    if (next.gone === undefined) delete next.gone;
+    if (!await this.#db.swap(table, next, row.rev)) { await this.#reload(table, row.id); return; }
+    this.#place(table, row.id, next);
+    this.#tell(table, row.id);
+  }
+  trash(table: "songs" | "modules", row: Kept) { return this.#mark(table, row, { gone: Date.now() }); }
+  async restore(table: "songs" | "modules", row: Kept) {
+    // Another module may have the name now.
+    await this.#mark<Kept>(table, row, { gone: undefined, ...(table === "modules" && { name: this.freeModule((row as ModuleRow).name, row.id) }) });
+  }
+  /** For good. */
+  async erase(table: "songs" | "modules", row: Kept) {
+    await this.#db.delete(table, row.id);
+    for (const v of await this.versions(row.id)) await this.#db.delete("versions", v.id);
+    this.#place(table, row.id, undefined);
+    this.#tell(table, row.id);
+  }
+
+  /** The songs that import a module. */
+  users(name: string) { return this.#shelf.songs.filter((s) => !s.gone && importsOf(parse(s.text).file).some((i) => i.file.value === name)); }
+  /** Another name for a module, in the imports of all songs and modules, too. The page itself writes the ones that `open` tells. */
+  async renameModule(row: ModuleRow, name: string, open: (id: string) => boolean = () => false) {
+    const from = row.name, to = this.freeModule(name, row.id);
+    await this.#mark("modules", row, { name: to });
+    await this.renameImports(from, to, open);
+    return to;
+  }
+  async renameImports(from: string, to: string, open: (id: string) => boolean = () => false) {
+    for (const table of ["songs", "modules"] as const) for (const r of this.#shelf[table]) { if (open(r.id)) continue; const changes = renameImport(parse(r.text).file, from, to); if (changes.length) await this.write(table, r, patch(r.text, changes)); }
+  }
+
+  // Sounds and settings
+  async keepSound(sound: Omit<SoundRow, "id" | "changed"> & { id?: string }) { const row: SoundRow = { ...sound, id: sound.id ?? newId(), changed: Date.now() }; await this.#db.put("sounds", row); this.#place("sounds", row.id, row); this.#tell("sounds", row.id); return row; }
+  async dropSound(id: string) { await this.#db.delete("sounds", id); this.#place("sounds", id, undefined); this.#tell("sounds", id); }
+  async set(change: Partial<Settings>) { const values = { ...this.#shelf.settings, ...change }; this.#set({ settings: values }, "settings"); await this.#db.put("settings", { id: "shared", values, changed: Date.now() } as SettingsRow<Settings>); this.#tell("settings", "shared"); }
+  async setDevice(change: Partial<Device>) { const values = { ...this.#shelf.device, ...change }; this.#set({ device: values }); await this.#db.put("settings", { id: "device", values, changed: Date.now() } as SettingsRow<Device>); }
+  settingsRow() { return this.#db.get<SettingsRow<Settings>>("settings", "shared"); }
+
+  // Earlier texts
+  async versions(song: string) { return (await this.#db.all<VersionRow>("versions")).filter((v) => v.song === song).sort((a, b) => b.at - a.at); }
+  async keepVersion(song: string, text: string, name?: string, now = Date.now()) {
+    const list = await this.versions(song);
+    if (!name && list[0]?.text === text) return;
+    await this.#db.put("versions", { id: newId(), song, text, at: now, ...(name && { name }) } as VersionRow);
+    const auto = list.filter((v) => !v.name), recent = VERSIONS - (name ? 0 : 1), day = (v: VersionRow) => new Date(v.at).toDateString();
+    for (const [i, v] of auto.entries()) if (i >= recent && (day(auto[i - 1]) === day(v) || now - v.at > DAYS * 86_400_000)) await this.#db.delete("versions", v.id);
+  }
+  dropVersion(id: string) { return this.#db.delete("versions", id); }
+
+  // What another device wrote
+  async take(table: "sounds", row: Row) { await this.#db.put(table, row); this.#place(table, row.id, row, true); this.#tell(table, row.id); }
+  /** False when the row is not the one that `rev` tells any more. */
+  async swap(table: "songs" | "modules", row: Kept, rev: number | undefined) { if (!await this.#db.swap(table, row, rev)) { await this.#reload(table, row.id); return false; } this.#place(table, row.id, row, true); this.#tell(table, row.id); return true; }
+  async forget(table: "sounds", id: string) { await this.#db.delete(table, id); this.#place(table, id, undefined, true); this.#tell(table, id); }
+  async takeSettings(row: { values: Settings; changed: number }) { await this.#db.put("settings", { id: "shared", ...row } as SettingsRow<Settings>); this.#set({ settings: { ...FIRST, ...row.values } }, "settings", undefined, true); this.#tell("settings", "shared"); }
+}

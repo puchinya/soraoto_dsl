@@ -3,13 +3,13 @@ import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { blocks, loudness } from "../../engine/host/loudness.ts";
-import type { PublishedSong } from "../src/core/session.ts";
+import type { Sample } from "../src/core/studio.ts";
 import { RATE, engine, read, render } from "../scripts/songs.ts";
 
-const folder = new URL("../public/songs/", import.meta.url), { songs }: { songs: PublishedSong[] } = JSON.parse(readFileSync(new URL("index.json", folder), "utf8"));
+const folder = new URL("../public/songs/", import.meta.url), { songs }: { songs: Sample[] } = JSON.parse(readFileSync(new URL("index.json", folder), "utf8"));
 const FRAMES = Math.ceil(3 * RATE / 128) * 128, report: Record<string, number> = {}, left = [...songs];
 
-async function check({ id, file, category }: PublishedSong) {
+async function check({ id, file, category }: Sample) {
   const { plan, sources } = await read(fileURLToPath(new URL(file, folder))), { channels } = plan;
   const song = await engine.load(plan, sources), power: number[] = [], tops = channels.map(() => 0);
   let peak = 0;

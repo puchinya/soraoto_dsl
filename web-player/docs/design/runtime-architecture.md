@@ -17,23 +17,31 @@
 
 ```text
 部品(src/components/) → store(src/stores/) → 処理(src/core/) → engine/
+                                               └→ 書き換え(src/edit/) → engine/compiler/
 ```
 
-依存はこの一方向だけとする。`src/core/`は、Vue、Pinia、画面の要素を参照しない。ブラウザとエンジンに触れるものは、`Session`を作るときに外から渡す。Nodeの試験は、ここに代わりのものを渡す。
+依存はこの一方向だけとする。`src/core/`は、Vue、Pinia、画面の要素を参照しない。`src/edit/`は、さらに`src/core/`も参照しない純粋な処理である。ブラウザとエンジンに触れるものは、`Session`、`Library`、`Sync`を作るときに外から渡す。Nodeの試験は、ここに代わりのものを渡す。
 
 | ファイル | 担当 |
 |---|---|
-| `src/core/session.ts` | 画面の状態と、コンパイル、再生、編集の反映、書き出しの操作 |
-| `src/core/audio.ts` | `AudioContext`の作成、再開、維持 |
-| `src/core/song.ts` | 曲のコンパイルとplanの作成、画面に示す内容の取り出し。Nodeの試験と測定も使う |
+| `src/edit/` | 操作からソースの変更を作る。音符、ドラム、コード、設定、ミックス、構成、定義 |
+| `src/core/document.ts` | 1つのファイルのソース、選択、履歴 |
+| `src/core/session.ts` | コンパイル、編集の確認、再生、反映、書き出し |
+| `src/core/studio.ts` | 開いている曲と共有モジュール、保存と履歴の時機 |
+| `src/core/library.ts`、`database.ts` | 曲などの保存 |
+| `src/core/sync/` | 同期の手順、Google Drive、鍵 |
+| `src/core/song.ts` | 曲のコンパイルとplanの作成。Nodeの試験と測定も使う |
+| `src/core/timing.ts`、`shape.ts` | 位置と時刻の計算、クリップの絵の元 |
 | `src/core/player.ts` | 曲の読み込み、再生の操作、音声の描画 |
+| `src/core/audition.ts`、`clicks.ts`、`loudness.ts` | 試聴、メトロノームと数え、ラウドネス |
 | `src/core/modules.ts` | WASMの取得 |
-| `src/core/wav.ts`、`src/core/opus.ts` | 描画した音の符号化 |
+| `src/core/wav.ts`、`opus.ts` | 描画した音の符号化 |
 | `src/core/highlight.ts` | 編集欄の語の種類。コンパイラの`lexer.ts`の定義を使う |
 | `src/core/log.ts` | 動作の記録 |
-| `src/core/page.ts` | 実際のブラウザとエンジンをつないだ`Session` |
-| `src/stores/session.ts` | `Session`の状態を部品へ渡す |
-| `src/components/` | 画面の部品。編集欄の設定は`editor.ts`、タイムラインの絵は`timeline.ts` |
+| `src/core/page.ts` | 上の処理を、実際のブラウザとエンジンにつなぐ |
+| `src/signin.ts` | Googleへのサインインの窓 |
+| `src/stores/` | 処理の状態を部品へ渡す。`desk.ts`は画面の選択 |
+| `src/components/` | 画面の部品 |
 | `src/i18n/` | 日本語と英語の文言 |
 | `vite.config.ts` | 開発用サーバー、ビルド、応答のヘッダー、エンジンのファイルの配布 |
 | `scripts/files.ts` | 配るエンジンのファイルの一覧と、応答のヘッダー |

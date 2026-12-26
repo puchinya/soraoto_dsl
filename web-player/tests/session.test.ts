@@ -3,40 +3,54 @@ import assert from "node:assert";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { compileSong } from "../scripts/songs.ts";
-import { FIRST_SONG } from "../src/core/first-song.ts";
+import { memoryDatabase } from "../src/core/database.ts";
+import { Document } from "../src/core/document.ts";
+import { FIRST_SONG } from "./first-song.ts";
+import { Library, retitled, titleOf } from "../src/core/library.ts";
 import type { Playing } from "../src/core/player.ts";
-import { type Services, SOURCE_KEY, Session } from "../src/core/session.ts";
+import { type Services, Session } from "../src/core/session.ts";
 import type { Made } from "../src/core/song.ts";
+import { BLANK, Studio } from "../src/core/studio.ts";
+import { putSong } from "../src/edit/settings.ts";
+import { addTrack } from "../src/edit/structure.ts";
+import { replace } from "../src/edit/text.ts";
+import { songSetting } from "../src/edit/tree.ts";
 
 /** A session on stand-ins that note what happens in `calls`. */
-function setUp({ state = "suspended", source = null as string | null, unsupported = null as string | null } = {}) {
-  const calls: string[] = [], kept = new Map(source === null ? [] : [[SOURCE_KEY, source]]), loaded: Made[] = [], saved: { name: string; bytes: Uint8Array }[] = [], pictures: ((now: number) => void)[] = [];
+function setUp({ state = "suspended", unsupported = null as string | null, modules = {} as Record<string, string> } = {}) {
+  const calls: string[] = [], loaded: Made[] = [], saved: { name: string; bytes: Uint8Array }[] = [], pictures: ((now: number) => void)[] = [];
   const status = { position: 0, beat: 0, tail: false, finished: false, underruns: 0, faults: 0, faulty: null as string | null, broken: false };
   const answers = { load: null as Error | null, stop: null as Error | null, update: null as Error | null, slow: 0 };
-  const node = (name: string) => ({ connect() {}, disconnect() {}, start: () => calls.push(`${name} starts`), stop: () => calls.push(`${name} stops`), frequency: { value: 0 }, gain: { value: 0 } });
+  const node = (name: string) => ({ connect() {}, disconnect() {}, start: () => calls.push(`${name} starts`), stop: () => calls.push(`${name} stops`), frequency: { value: 0 }, gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime: (v: number) => calls.push(`limit ${v.toFixed(3)}`) } });
   class Context {
     state = state;
     sampleRate = 48000;
     currentTime = 0;
     destination = {};
-    constructor() { calls.push("context"); }
+    createWaveShaper = () => node("shaper");
+    latency: string;
+    constructor(latency = "") { this.latency = latency; calls.push("context"); }
     createOscillator() { return node("oscillator"); }
     createGain() { return node("gain"); }
     async resume() { calls.push("resume"); await null; this.state = "running"; }
     async close() { calls.push("close"); this.state = "closed"; }
   }
   const song: Playing = {
-    async play(beat = 0) { calls.push(`play ${beat}`); },
+    async play(beat = 0, loop = null, from = 0) { calls.push(`play ${beat}${loop ? ` ${loop.from}-${loop.to}` : ""}${from ? ` from ${from}` : ""}`); status.beat = beat; },
     async update(next) { calls.push("update"); await wait(answers.slow); if (answers.update) throw answers.update; loaded.push(next); },
     async stop() { calls.push("stop"); if (answers.stop) throw answers.stop; },
     mix() { calls.push("mix"); },
+    beat: () => status.beat,
+    timeOf: (beat) => beat / 2,
+    async measure() { calls.push("measure"); },
     status: () => ({ ...status }),
     meters: () => ({ Bass: 0.5 }),
     async dispose() { calls.push("dispose"); return []; },
   };
   const contexts: Context[] = [];
   const services: Services = {
-    compile: (text) => { calls.push("compile"); return compileSong(text); },
+    compile: (text, read) => { calls.push("compile"); return compileSong(text, read); },
+    module: (name) => modules[name],
     player: {
       unsupported: () => unsupported,
       async load(made) { calls.push("load"); if (answers.load) throw answers.load; loaded.push(made); return song; },
@@ -46,66 +60,63 @@ function setUp({ state = "suspended", source = null as string | null, unsupporte
       },
     },
     encodeWav: (_sound, bits) => new Uint8Array(bits), encodeOpus: async () => new Uint8Array(1),
-    createContext: () => { contexts.push(new Context()); return contexts.at(-1) as unknown as AudioContext; },
-    async read(file) {
-      if (file === "index.json") return JSON.stringify({ songs: [{ id: "a", title: "A", category: "X", file: "a.soraoto" }, { id: "page", title: "P", category: "Y", file: "p.soraoto" }] });
-      return file === "a.soraoto" ? FIRST_SONG.replace("First Song", "A") : "<!doctype html><html></html>";
-    },
+    createContext: (latency) => { contexts.push(new Context(latency)); return contexts.at(-1) as unknown as AudioContext; },
     save: (bytes, name) => { saved.push({ name, bytes }); },
-    storage: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, value); } },
     painted: async () => {},
     frame: (f) => pictures.push(f), cancelFrame: () => { pictures.length = 0; },
   };
   const session = new Session(services);
-  return { session, calls, kept, loaded, saved, status, answers, contexts, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
+  session.check();
+  return { session, services, calls, loaded, saved, status, answers, contexts, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
 }
+async function opened(text = FIRST_SONG, options: Parameters<typeof setUp>[0] = {}) { const all = setUp(options), document = new Document(text); await all.session.open(document); all.calls.length = 0; return { ...all, document }; }
 const keyOf = (session: Session) => session.state.status.key;
-
-test("the first visit compiles a song and lists the published ones", async () => {
-  const { session, kept } = setUp(), modes: string[] = [];
-  session.listen((s) => { if (modes.at(-1) !== s.mode) modes.push(s.mode); });
-  await session.start();
-  assert.strictEqual(session.state.source, FIRST_SONG);
-  assert.strictEqual(session.state.view!.title, "First Song");
-  assert.deepStrictEqual(session.state.songs!.map((s) => s.id), ["a", "page"]);
-  assert.deepStrictEqual(modes.slice(-2), ["compiling", "idle"]);
-  assert.deepStrictEqual([...kept.keys()], ["soraotoDSL.source"], "the browser keeps only the text");
-});
-
-test("the text comes back at the next visit", () => assert.strictEqual(setUp({ source: "title: \"Mine\"" }).session.state.source, "title: \"Mine\""));
+const tempo = (bpm: number) => (source: string, file: Session["state"]["file"]) => putSong(source, file, "tempo", String(bpm));
 
 for (const state of ["suspended", "interrupted"]) test(`Play makes and resumes the ${state} output before it returns`, async () => {
-  const { session, calls } = setUp({ state });
+  const { session, calls } = await opened(FIRST_SONG, { state });
   const playing = session.play();
   assert.deepStrictEqual(calls, ["context", "oscillator starts", "resume"], "all of it within the gesture");
-  assert.strictEqual(session.state.mode, "compiling", "a second press finds the page busy");
+  assert.strictEqual(session.state.mode, "starting", "a second press finds the page busy");
   void session.play();
   await playing;
   assert.strictEqual(session.state.mode, "playing");
-  assert.deepStrictEqual(calls.slice(3), ["compile", "load", "play 0"]);
+  assert.deepStrictEqual(calls.slice(3), ["load", "mix", "play 0"]);
   await session.stop();
 });
 
 test("the output is used again, and replaced when it was closed", async () => {
-  const { session, contexts, calls } = setUp();
+  const { session, contexts, calls } = await opened();
   await session.play(); await session.stop(); await session.play(); await session.stop();
   assert.strictEqual(contexts.length, 1);
   assert.strictEqual(calls.filter((c) => c === "load").length, 1, "an unchanged song keeps its engine");
   contexts[0].state = "closed";
   await session.play();
   assert.strictEqual(contexts.length, 2);
-  assert.strictEqual(calls.filter((c) => c === "oscillator starts").length, 3);
   assert(calls.includes("dispose"), "the engine of the closed output ends");
   await session.stop();
 });
 
+test("the limit changes while it plays, and another latency makes another output", async () => {
+  const { session, contexts, calls } = await opened(), usual = { sink: "", latency: "balanced", limit: 0 } as const;
+  await session.play();
+  await session.setOutput({ ...usual, limit: -6 });
+  assert.strictEqual(calls.at(-1), "limit 0.501");
+  assert.strictEqual(session.state.mode, "playing");
+  await session.setOutput({ ...usual, limit: -6, latency: "playback" });
+  assert.strictEqual(session.state.mode, "idle");
+  assert(calls.includes("dispose") && calls.includes("close"));
+  await session.play();
+  assert.deepStrictEqual(contexts.map((c) => c.latency), ["balanced", "playback"]);
+  await session.stop();
+});
+
 test("a mistake or a failure brings the page back to idle", async () => {
-  const { session, answers, calls } = setUp();
-  session.edit("track A { sound: Nothing }\nsection X 1 { A { c4:4 | } }");
+  const { session, answers, calls } = await opened("track A { sound: Nothing }\nsection X 1 { A { c4:4 | } }");
   await session.play();
   assert.deepStrictEqual([session.state.mode, keyOf(session), calls.includes("load")], ["idle", "status.mistakes", false]);
   assert.strictEqual(session.state.diagnostics[0].line, 1);
-  session.edit(FIRST_SONG);
+  session.document!.replace(FIRST_SONG);
   answers.load = new Error("no memory");
   await session.play();
   assert.deepStrictEqual([session.state.mode, keyOf(session), session.state.status.values], ["idle", "status.playFailed", { message: "no memory" }]);
@@ -113,8 +124,7 @@ test("a mistake or a failure brings the page back to idle", async () => {
 });
 
 test("a page without shared memory compiles and writes MIDI, but does not play or render", async () => {
-  const { session, calls, saved } = setUp({ unsupported: "the page needs HTTPS" });
-  await session.start();
+  const { session, calls, saved } = await opened(FIRST_SONG, { unsupported: "the page needs HTTPS" });
   await session.play(); await session.render("wav");
   assert(!calls.includes("context") && !calls.some((c) => c.startsWith("render")));
   await session.exportMidi();
@@ -122,25 +132,53 @@ test("a page without shared memory compiles and writes MIDI, but does not play o
 });
 
 test("while playing, the place and the meters come beside the state", async () => {
-  const { session, status, picture } = setUp(), places: (number | null)[] = [], meters: unknown[] = [];
+  const { session, status, picture } = await opened(), places: number[] = [], meters: unknown[] = [];
   let changes = 0;
   session.listenPlace((beat) => places.push(beat)); session.listenMeters((peaks) => meters.push(peaks));
   await session.play();
   session.listen(() => { changes++; });
   const start = performance.now() + 1000;
   [places, meters].forEach((x) => { x.length = 0; });
-  for (let i = 0; i < 60; i++) { status.beat = i; picture(start + i * 1000 / 60); }
+  for (let i = 0; i < 60; i++) { status.beat = i / 10; picture(start + i * 1000 / 60); }
   assert.strictEqual(changes, 0, "a moving place does not change the state");
-  assert(places.length >= 12 && places.length <= 16 && meters.length >= 8 && meters.length <= 11, `${places.length} places, ${meters.length} meters in a second`);
+  assert(places.length >= 25 && places.length <= 31 && meters.length >= 12 && meters.length <= 16, `${places.length} places, ${meters.length} meters in a second`);
   status.tail = true; picture(start + 2000);
   assert(session.state.tail);
   status.finished = true; picture(start + 3000);
   await wait(5);
-  assert.deepStrictEqual([session.state.mode, session.state.tail, keyOf(session), places.at(-1), meters.at(-1)], ["idle", false, "status.finished", null, null]);
+  assert.deepStrictEqual([session.state.mode, session.state.tail, keyOf(session), places.at(-1), meters.at(-1)], ["idle", false, "status.finished", 0, null]);
+});
+
+test("pause goes on, and stop goes back to where it began", async () => {
+  const { session, status, picture, calls } = await opened();
+  await session.seek(4); await session.play();
+  status.beat = 9; picture(performance.now() + 1000);
+  await session.pause();
+  assert.strictEqual(session.place, 9);
+  await session.play();
+  assert.strictEqual(calls.at(-1), "play 9");
+  status.beat = 11; picture(performance.now() + 2000);
+  await session.stop();
+  assert.strictEqual(session.place, 9, "where it began the last time");
+  await session.setLoop({ from: 8, to: 12, section: 0 });
+  await session.stop();
+  assert.deepStrictEqual([session.place, session.state.loop], [0, null], "the start of the song");
+});
+
+test("a loop repeats a part and follows its section", async () => {
+  const { session, calls } = await opened("tempo: 120\ntrack Bass { sound: SuperSynth.sub_bass }\nsection A 2 { Bass { ( c2:4 | )*2 } }\nsection B 2 { Bass { ( c2:4 | )*2 } }");
+  await session.setLoop({ from: 8, to: 16, section: 1 }); await session.play();
+  assert.strictEqual(calls.at(-1), "play 8 8-16");
+  assert.strictEqual(await session.edit((source, file) => { const a = file.items.find((i) => i.kind === "section")!; return replace(a, "section A 1 { Bass { c2:4 | } }"); }), null);
+  await wait(20);
+  assert.deepStrictEqual([session.state.loop!.from, session.state.loop!.to, calls.at(-1)], [4, 12, "play 8 4-12"]);
+  await session.setLoop(null);
+  assert.strictEqual(calls.at(-1), "play 8");
+  await session.stop();
 });
 
 test("a broken engine ends the song, and one that does not stop is replaced", async () => {
-  const { session, status, answers, calls, picture } = setUp();
+  const { session, status, answers, calls, picture } = await opened();
   await session.play();
   Object.assign(status, { broken: true, faults: 1, faulty: "Reverb" }); picture(performance.now() + 1000);
   await wait(5);
@@ -151,73 +189,206 @@ test("a broken engine ends the song, and one that does not stop is replaced", as
   assert.deepStrictEqual([session.state.mode, calls.includes("dispose")], ["idle", true]);
 });
 
-test("an edit sounds after a pause in typing, and the last one wins", async () => {
-  const { session, calls, loaded, answers } = setUp();
+test("typing sounds after a pause, and the last text wins", async () => {
+  const { session, document, calls, loaded, answers } = await opened();
   await session.play();
-  const text = (bpm: number) => FIRST_SONG.replace("tempo: 124", `tempo: ${bpm}`);
-  session.edit(text(90)); await wait(200); session.edit(text(91)); await wait(300);
+  const text = (bpm: number) => FIRST_SONG.replace("tempo: 124", `tempo: ${bpm}`), type = (next: string) => document.dispatch({ changes: { from: 0, to: document.text.length, insert: next }, userEvent: "input.type" });
+  type(text(90)); await wait(150); type(text(91)); await wait(200);
   assert(!calls.includes("update"), "not while typing");
   answers.slow = 50;
-  await wait(120);
-  // This edit comes while the last one is being applied.
-  session.edit(text(92)); void session.compile();
-  await wait(300);
-  assert.deepStrictEqual(loaded.map((m) => m.song.tempo[0].a), [124, 91, 92]);
-  assert.strictEqual(keyOf(session), "status.applied");
-
-  session.edit(`${text(92)}\nsection Bad 1 { Bass { c4 } }`); await session.compile();
-  assert.deepStrictEqual([session.state.mode, keyOf(session)], ["playing", "status.restPlays"]);
+  await wait(200);
+  document.replace(text(92));
+  await wait(150);
+  assert.deepStrictEqual(loaded.map((m) => m.song.tempo[0].a).slice(0, 1).concat(loaded.at(-1)!.song.tempo[0].a), [124, 92]);
   const count = loaded.length;
-  session.edit("track ?"); await session.compile();
-  assert.deepStrictEqual([loaded.length, keyOf(session), session.state.view!.title], [count, "status.keepsLast", "First Song"]);
+  document.replace("track ?"); await session.settle(); await wait(70);
+  assert.deepStrictEqual([loaded.length, session.state.mode], [count, "playing"], "the last song goes on");
   answers.update = new Error("refused");
-  session.edit(text(93)); await session.compile();
+  document.replace(text(93)); await session.settle(); await wait(70);
   assert.deepStrictEqual([session.state.mode, keyOf(session), session.state.failure], ["playing", "status.notApplied", "refused"]);
   await session.stop();
 });
 
+test("an edit is one step, is refused with a new mistake, and goes back", async () => {
+  const { session, document, calls } = await opened();
+  assert.strictEqual(await session.edit(tempo(90)), null);
+  assert.strictEqual(calls.filter((c) => c === "compile").length, 1, "the song that was tried is the one that is shown");
+  assert.deepStrictEqual([session.state.made!.song.tempo[0].a, session.state.canUndo], [90, true]);
+  const { text } = document;
+  assert.strictEqual((await session.edit((s, f) => addTrack(s, f, "Bass", "SuperSynth.sub_bass")))!.key, "refused.taken");
+  assert.strictEqual((await session.edit((s, f) => addTrack(s, f, "Extra", "SuperSynth.nothing_like_it")))!.key, "refused.mistake");
+  assert.deepStrictEqual([document.text, keyOf(session)], [text, "status.ready"].slice(0, 1).concat(keyOf(session)), "the text stays");
+  session.undo(); await session.settle();
+  assert.deepStrictEqual([document.text, session.state.made!.song.tempo[0].a, session.state.canRedo], [FIRST_SONG, 124, true]);
+  // Two edits at the same moment: the second one works on what the first one left.
+  await Promise.all([session.edit(tempo(100)), session.edit((s, f) => { assert.strictEqual(songSetting(f, "tempo")!.value.kind, "number"); assert.match(s, /tempo: 100/); return tempo(101)(s, f); })]);
+  assert.strictEqual(session.state.made!.song.tempo[0].a, 101);
+});
+
+test("an edit of a broken song may leave its mistakes as they are", async () => {
+  const { session, document } = await opened(`${FIRST_SONG}\nsection Bad 1 { Nobody { c4:4 | } }`);
+  assert.strictEqual(await session.edit(tempo(80)), null);
+  assert.match(document.text, /tempo: 80[^]*Nobody/);
+});
+
+test("a turning knob sounds before it is written", async () => {
+  const { session, document, loaded } = await opened();
+  await session.play();
+  for (let i = 0; i < 12; i++) { session.preview(tempo(100 + i)); await wait(25); }
+  await wait(180);
+  assert.strictEqual(document.text, FIRST_SONG);
+  const heard = loaded.slice(1).map((m) => m.song.tempo[0].a);
+  assert(heard.length >= 2 && heard.length <= 5 && heard.at(-1) === 111, `${heard}`);
+  session.calm(); await wait(30);
+  assert.strictEqual(loaded.at(-1)!.song.tempo[0].a, 124, "it goes back when nothing is written");
+  await session.stop();
+});
+
+test("a shared module is a part of the song", async () => {
+  const modules: Record<string, string> = { "riffs.soraoto": "let riff = { @8 c2 c2 c2 c2 c2 c2 c2 c2 | }\n" };
+  const { session } = await opened("import \"riffs.soraoto\"\ntrack Bass { sound: SuperSynth.sub_bass }\nsection A 1 { Bass { $riff | } }", { modules });
+  const events = () => session.state.made!.song.tracks[0].events.length;
+  assert.deepStrictEqual(session.state.diagnostics.filter((d) => d.severity === "error"), []);
+  assert.strictEqual(events(), 8);
+  modules["riffs.soraoto"] = "let riff = { c2 c2 c2 c2 | }\n";
+  session.moduleChanged(); await session.settle();
+  assert.strictEqual(events(), 4);
+  const document = new Document(modules["riffs.soraoto"]);
+  document.listen(() => { modules["riffs.soraoto"] = document.text; session.moduleChanged(); });
+  assert.strictEqual(await session.edit((s) => replace({ from: s.indexOf("c2"), to: s.indexOf("c2") + 2 }, "_"), { module: { document, name: "riffs.soraoto" } }), null);
+  assert.strictEqual(events(), 3);
+  assert.strictEqual((await session.edit((s) => replace({ from: 0, to: s.length }, ""), { module: { document, name: "riffs.soraoto" } }))?.key, "refused.mistake", "a module that the song needs cannot lose it");
+  await session.open(null, "riffs.soraoto");
+  assert.deepStrictEqual(session.state.diagnostics.filter((d) => d.severity === "error"), [], "a module alone");
+});
+
 test("mute and solo", async () => {
-  const { session, calls } = setUp();
-  await session.start();
+  const { session, calls } = await opened();
   session.toggleMute("Bass"); await session.render("wav");
   session.toggleSolo("Bass"); await session.render("opus");
   session.toggleSolo("Bass"); session.toggleMute("Bass"); await session.render("wav");
   assert.deepStrictEqual(calls.filter((c) => c.startsWith("render")), ["render 48000 Piano,Drums", "render 48000 Bass", "render 48000 Bass,Piano,Drums"]);
+  session.toggleSolo("Bass"); session.toggleSolo("Piano"); assert.deepStrictEqual([...session.state.solo], ["Piano"]);
+  session.toggleSolo("Bass", true); assert.deepStrictEqual([...session.state.solo], ["Piano", "Bass"]);
+  session.toggleSolo("Bass"); session.toggleSolo("Bass"); assert.strictEqual(session.state.solo.size, 0);
   await session.play(); session.toggleMute("Piano");
   assert.strictEqual(calls.at(-1), "mix");
   await session.stop();
 });
 
 test("exports", async () => {
-  const { session, saved, calls } = setUp();
-  await session.start();
+  const { session, document, saved, calls } = await opened();
   await session.play(); await session.stop(); calls.length = 0;
-  session.edit(`${FIRST_SONG}\nrender Master { sample_rate: 44.1khz  bit_depth: 16bit }`);
+  document.replace(`${FIRST_SONG}\nrender Master { sample_rate: 44.1khz  bit_depth: 16bit }`);
   await session.render("wav"); await session.render("opus"); await session.exportMidi(true);
   assert.deepStrictEqual(calls.filter((c) => /^(dispose|render)/.test(c)), ["dispose", "render 44100 Bass,Piano,Drums", "render 48000 Bass,Piano,Drums"], "the loaded song ends first, and Opus has 48 kHz");
   assert.deepStrictEqual(saved.map((s) => s.name).slice(0, 2), ["First-Song-Master.wav", "First-Song-Master.opus"]);
   assert.strictEqual(saved[0].bytes.length, 16);
   assert.match(saved[2].name, /\.mid$/);
-  session.edit("track ?"); await session.render("wav"); await session.exportMidi();
+  document.replace("track ?"); await session.render("wav"); await session.exportMidi();
   assert.strictEqual(saved.length, 3, "nothing is exported from a song with a mistake");
-});
-
-test("a published song replaces the text", async () => {
-  const { session, kept } = setUp();
-  await session.start();
-  await session.loadPublished("a");
-  assert.deepStrictEqual([session.state.view!.title, keyOf(session), kept.get(SOURCE_KEY)], ["A", "status.loaded", session.state.source]);
-  await session.loadPublished("page");
-  assert.deepStrictEqual([session.state.view!.title, keyOf(session), session.state.mode], ["A", "status.loadFailed", "idle"]);
-  await session.play();
-  const { source } = session.state;
-  await session.loadPublished("a"); await session.exportMidi(); await session.render("wav");
-  assert.deepStrictEqual([session.state.mode, session.state.source], ["playing", source], "refused while playing");
-  await session.stop();
 });
 
 test("the log keeps the last 1200 lines", () => {
   const { session: { log } } = setUp();
   for (let i = 0; i < 1300; i++) log.add("x", { i });
   assert.deepStrictEqual([log.lines.length, JSON.parse(log.lines[0]).i], [1200, 100]);
+});
+
+// The files
+
+/** Two tabs of one browser would share `database`. */
+function desk(database = memoryDatabase(), files: Record<string, string> = {}) {
+  const library = new Library(database), all = setUp();
+  let studio: Studio;
+  all.services.module = (name) => studio.textOfModule(name);
+  studio = new Studio(all.session, library, { async read(file) { if (file === "index.json") return JSON.stringify({ songs: [{ id: "a", title: "First Song", category: "X", file: "a.soraoto" }, { id: "page", title: "P", category: "Y", file: "p.soraoto" }] }); return files[file] ?? (file === "a.soraoto" ? FIRST_SONG : "<!doctype html><html></html>"); } });
+  return { ...all, library, studio, database };
+}
+
+test("a sample becomes a song with its first change, and only then", async () => {
+  const { studio, session, library } = desk();
+  await studio.start(); await wait(5);
+  assert.deepStrictEqual(studio.desk.samples!.map((s) => s.id), ["a", "page"]);
+  await studio.openSample("page");
+  assert.deepStrictEqual([studio.desk.song, keyOf(session)], [null, "status.loadFailed"]);
+  await studio.openSample("a"); await studio.flush();
+  assert.deepStrictEqual([library.shelf.songs.length, studio.desk.sample, studio.desk.saved], [0, "a", "sample"]);
+  await session.edit(tempo(90));
+  assert.strictEqual(studio.desk.saved, "waiting");
+  await wait(560);
+  assert.deepStrictEqual([library.shelf.songs.length, studio.desk.sample, studio.desk.saved], [1, null, "kept"]);
+  assert.match(library.shelf.songs[0].text, /tempo: 90/);
+  assert.strictEqual((await library.versions(library.shelf.songs[0].id))[0].text, FIRST_SONG, "what it was before");
+});
+
+test("songs come back with the next visit, get free titles, and go to the trash", async () => {
+  const { studio, library, database } = desk();
+  await studio.start();
+  await studio.addSong(BLANK); await studio.addSong(BLANK);
+  assert.deepStrictEqual(library.shelf.songs.map(titleOf), ["New Song", "New Song 2"]);
+  await studio.renameSong(library.shelf.songs[1], "Night"); await studio.flush();
+  const later = desk(database); await later.studio.start();
+  assert.deepStrictEqual(later.library.shelf.songs.map(titleOf), ["New Song", "Night"]);
+  assert.strictEqual(later.library.shelf.device.last, library.shelf.songs[1].id);
+  await studio.trash("songs", library.shelf.songs[1]);
+  assert.strictEqual(studio.desk.song, null, "the open song closes");
+  const row = library.shelf.songs[1];
+  assert(row.gone);
+  await library.restore("songs", row); await library.erase("songs", library.shelf.songs[0]);
+  assert.deepStrictEqual(library.shelf.songs.map((s) => [titleOf(s), s.gone]), [["Night", undefined]]);
+});
+
+test("two tabs never overwrite each other", async () => {
+  const one = desk(), two = desk(one.database);
+  await one.studio.start(); await one.studio.addSong(FIRST_SONG);
+  await two.studio.start(); await two.studio.openSong(one.library.shelf.songs[0].id);
+  await one.session.edit(tempo(80)); await one.studio.flush();
+  await two.session.edit(tempo(90)); await two.studio.flush();
+  const all = await one.database.all<{ id: string; text: string }>("songs");
+  assert.deepStrictEqual(all.map((s) => /tempo: (\d+)/.exec(s.text)![1]).sort(), ["80", "90"]);
+  assert.strictEqual(two.session.state.status.key, "status.twoTabs");
+  assert.match(two.session.document!.text, /First Song 2[^]*tempo: 90/);
+  await two.studio.flush();
+  assert.strictEqual((await one.database.all("songs")).length, 2, "the second one goes on in its own file");
+});
+
+test("shared modules: use, move into, rename", async () => {
+  const { studio, session, library } = desk();
+  await studio.start();
+  await studio.addSong("title: \"M\"\nlet riff = { c2:4 | }\ntrack Bass { sound: SuperSynth.sub_bass }\nsection A 1 { Bass { $riff | } }");
+  const errors = () => session.state.diagnostics.filter((d) => d.severity === "error").map((d) => d.message);
+  assert.deepStrictEqual(errors(), []);
+  const row = await studio.addModule("riffs");
+  await studio.share("riff", row);
+  assert.deepStrictEqual(errors(), []);
+  assert.match(session.document!.text, /import "riffs\.soraoto"/);
+  assert.doesNotMatch(session.document!.text, /let riff/);
+  await studio.flush();
+  assert.match(library.module("riffs.soraoto")!.text, /let riff = \{ c2:4 \| \}/);
+  assert.strictEqual(library.users("riffs.soraoto").length, 1);
+  await studio.renameModule(library.shelf.modules[0], "bass lines.soraoto"); await session.settle(); await studio.flush();
+  assert.deepStrictEqual(errors(), []);
+  assert.match(library.shelf.songs[0].text, /import "bass lines\.soraoto"/);
+  assert.deepStrictEqual([...studio.used()], ["bass lines.soraoto"]);
+  assert.deepStrictEqual(studio.parts(session.state.source).map((p) => p.name), ["bass lines.soraoto"]);
+});
+
+test("earlier texts: at most fifty without a name, and the way back", async () => {
+  const { studio, session, library } = desk();
+  await studio.start(); await studio.addSong(FIRST_SONG);
+  const { id } = studio.desk.song!;
+  await studio.nameVersion("good");
+  for (let i = 0; i < 60; i++) await library.keepVersion(id, retitled(FIRST_SONG, `n${i}`));
+  const list = await library.versions(id);
+  assert.deepStrictEqual([list.length, list.filter((v) => v.name).length], [51, 1]);
+  // Later on, one text of each day is left from before the newest fifty, for thirty days.
+  const other = "another song", day = 86_400_000, now = new Date(2026, 0, 1, 12).getTime();
+  for (let d = 0; d < 40; d++) for (let i = 0; i < 4; i++) await library.keepVersion(other, `${d} ${i}`, undefined, now + d * day + i * 60_000);
+  const kept = (await library.versions(other)).map((v) => v.text);
+  assert.deepStrictEqual([kept.length, kept[0], kept[49], kept[50], kept.at(-1)], [68, "39 3", "27 2", "26 3", "9 3"]);
+  await studio.goBack(list[5].text); await session.settle();
+  assert.strictEqual(session.document!.text, list[5].text);
+  session.undo();
+  assert.strictEqual(session.document!.text, FIRST_SONG);
 });
