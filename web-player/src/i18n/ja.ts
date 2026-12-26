@@ -23,7 +23,7 @@ export const ja = {
   ask: { ok: "決める", add: "追加する", cancel: "やめる", name: "名前", empty: "名前を入れてください", rename: "{name}の名前を変える", erase: "{name}を完全に消しますか？", eraseText: "元に戻せません。履歴も消えます。", eraseOk: "完全に消す", trashModule: "{name}をゴミ箱へ入れますか？", trashModuleText: "{n}曲が使っています。入れると、それらの曲は誤りになります。ゴミ箱から戻せます。" },
   menu: { open: "開く", close: "閉じる", of: "{name}のメニュー", rename: "名前を変える", duplicate: "複製", remove: "{name}を削除", copy: "コピー", cut: "切り取り", paste: "貼り付け", twice: "次の小節へ複製", all: "すべて選ぶ", up: "上へ", down: "下へ", left: "左へ", right: "右へ", saveFile: "ファイルに保存", history: "履歴を開く", nameVersion: "名前を付けて履歴に残す", trash: "ゴミ箱へ入れる", restore: "元に戻す", erase: "完全に消す" },
   edit: { history: "編集の取り消し", undo: "元に戻す", redo: "やり直す" },
-  areas: { label: "表示する欄", work: "編集", source: "ソース", plugins: "プラグイン", sourceWidth: "ソース欄の幅", height: "表と編集欄の境目" },
+  areas: { sourceWidth: "ソース欄の幅", height: "表と編集欄の境目" },
   field: { usual: "標準", none: "なし", on: "入", off: "切", gone: "消すと外れます" },
   song: {
     untitled: "無題", new: "新しい曲", rename: "曲の名前を変える", copyOf: "{title}のコピー", label: "曲の設定", title: "曲名", tempo: "テンポ", meter: "拍子", key: "調", scale: "音階", tuning: "A4の高さ", rate: "サンプルレート", depth: "ビット深度", wav: "WAVの書き出し", newWav: "書き出しの設定を足す", normalize: "音量をそろえる", tail: "残響の長さの上限",
@@ -41,12 +41,12 @@ export const ja = {
   tabs: { label: "編集の種類", notes: "音符", clip: "クリップ", sound: "音源とエフェクト", route: "接続", automation: "オートメーション", track: "トラックの設定", section: "セクションの設定", chords: "コード" },
   kinds: { track: "トラック", instrument: "共有の音源", group: "グループ", bus: "バス", master: "マスター" },
   order: { title: "アレンジ", hint: "押すとそこへ移動。左右に運ぶと並べ替え、Shiftを押しながらでその範囲を繰り返し", again: "もう一度", drop: "外す", about: "曲が鳴る順番です。同じセクションを何度でも並べられます。", nth: "{n}番目", key: "移調(半音)", lyrics: "歌詞の番" },
-  section: { add: "セクションを追加", bars: "小節数", count: "{n}小節", repeat: "このセクションを繰り返し再生", repeatOf: "{name}を繰り返し再生", append: "アレンジの最後に足す", unplayed: "未使用", settings: "{name}の設定", asLong: "中身に合わせる({n})", base: "元にするセクション", asSong: "曲と同じ {value}", same: "変えない", tempoEnd: "終わりのテンポ", lyrics: "歌詞", lyricsHint: "トラックの音符に、順番に言葉を付けます。", addLyrics: "歌詞を足すトラック" },
+  section: { add: "セクションを追加", bars: "小節数", count: "{n}小節", repeat: "このセクションを繰り返し再生", repeatOf: "{name}を繰り返し再生", stop: "再生を止める", stopOf: "{name}の再生を止める", append: "アレンジの最後に足す", unplayed: "未使用", settings: "{name}の設定", asLong: "中身に合わせる({n})", base: "元にするセクション", asSong: "曲と同じ {value}", same: "変えない", tempoEnd: "終わりのテンポ", lyrics: "歌詞", lyricsHint: "トラックの音符に、順番に言葉を付けます。", addLyrics: "歌詞を足すトラック" },
   track: {
     add: "トラックを追加", sound: "音源", hint: "押すと音源とエフェクト、右クリックでメニュー", plays: "{name}を鳴らす", newGroup: "新しいグループ", base: "元にするトラック", sharedSound: "鳴らす音源", ownSound: "このトラックの音源", share: "音源を共有にする", sameKey: "同じ高さが重なるとき", merge: "1つの鍵盤として扱う", independent: "別々に鳴らす",
     performance: "演奏のしかた", performanceHint: "楽器の種類を選ぶと、弦や奏法などを音符ごとに指定できます。", family: "楽器の種類", human: "人の演奏らしさ", macroHint: "このトラックのすべてのクリップに、上から順に掛けます。", modulation: "自動の揺れ", modulationHint: "つまみを、一定の周期や音の始まりに合わせて動かします。", modulate: "揺らすつまみ", amount: "揺れの幅", wave: "波の形",
   },
-  mixer: { level: "音量", volume: "音量", pan: "左右", volumeOf: "{name}の音量", panOf: "{name}の左右", balance: "左右のバランス", width: "広がり", muteWord: "ミュート", mute: "{track}をミュート", solo: "{track}をソロ", muteHint: "再生中だけ消します。曲には書きません", soloHint: "再生中だけ、これを鳴らします。曲には書きません", zero: "ダブルクリックで0 dB", middle: "中央", left: "左", right: "右", addEffect: "{name}にエフェクトを足す", instrument: "音源" },
+  mixer: { volume: "音量", pan: "左右", decibels: "音量(dB)。数値を入力できます", decibelsOf: "{name}の音量の数値(dB)", volumeOf: "{name}の音量", panOf: "{name}の左右", balance: "左右のバランス", width: "広がり", muteWord: "ミュート", mute: "{track}をミュート", solo: "{track}をソロ", muteHint: "再生中だけ消します。曲には書きません", soloHint: "再生中だけ、これを鳴らします。曲には書きません", zero: "ダブルクリックで0 dB", middle: "中央", left: "左", right: "右", addEffect: "{name}にエフェクトを足す", instrument: "音源" },
   clip: {
     open: "{section}の{track}を開く", add: "{section}の{track}にクリップを作る", remove: "クリップを消す", make: "クリップを作る", other: "ほかの作り方", asNotes: "音符で作る", asDrums: "ドラムで作る", copying: "{n}個をコピー", moving: "{n}個を移動", none: "{section}の{track}には、まだクリップがありません", howTo: "{section}の{track}を、どちらで作りますか？", noTrack: "トラックを選ぶと、ここで編集できます",
     of: "{section}の{track}", makeFor: "{section}の{track}を作る", above: "今は、元にしている {section} のクリップが鳴ります。ここで作ると、置き換わります。", like: "{section}と同じにする", fromChords: "コードから作る", strength: "基本の強さ", source: "元にする内容", openSource: "元を開く", empty: "空から作り直す", macros: "掛けるMacro", macrosHint: "このクリップの音符に、上から順に掛けます。", beside: "小節の並び以外の内容", addPiece: "内容を足す", asText: "ソースのまま直す", barsOf: "{from}〜{to}小節", voiceOf: "声部 {name}",

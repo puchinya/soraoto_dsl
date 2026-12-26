@@ -64,6 +64,8 @@ function keys(e: KeyboardEvent) {
   if (next) { e.preventDefault(); next.focus(); }
 }
 watch(() => [desk.section, desk.view], () => nextTick(() => { const row = box.value?.querySelector<HTMLElement>(".row.on"), b = box.value; if (!row || !b) return; const top = row.offsetTop - 50, low = row.offsetTop + row.offsetHeight - b.clientHeight + 90; if (b.scrollTop > top) b.scrollTop = top; else if (b.scrollTop < low) b.scrollTop = low; }));
+/** The section that plays over and over. The state is what makes it new. */
+const repeating = computed(() => (store.playing && store.state.loop ? desk.sections.find((s) => actions.repeats(s)) : undefined));
 let silence = () => {};
 onMounted(() => {
   silence = session.listenPlace((beat) => {
@@ -78,12 +80,12 @@ onUnmounted(() => silence());
   <div ref="box" class="grid" role="grid" :aria-label="t('views.sections')" :style="{ '--n': desk.tracks.length + others.length }" @keydown="keys">
     <div class="corner dim">{{ t("views.sections") }}</div>
     <button type="button" class="column" :class="{ on: desk.tab === 'chords' }" :style="{ '--c': desk.PLAIN }" @click="desk.show({ tab: 'chords' })"><b>{{ t("tabs.chords") }}</b><small>{{ t("chords.all") }}</small></button>
-    <button v-for="name in [...desk.tracks, ...others.map((o) => o.name)]" :key="name" type="button" class="column" :class="{ on: name === desk.channel && !['chords', 'section'].includes(desk.tab) }" :style="{ '--c': desk.color(name) }" :data-channel="name" :title="t('track.hint')" @click="desk.show({ channel: name, tab: desk.tab === 'route' || desk.tab === 'track' ? desk.tab : 'sound' })" @contextmenu.prevent="actions.channelMenu(name, $event)"><b>{{ name === "master" ? t("kinds.master") : name }}</b><small>{{ about(name) }}</small></button>
+    <button v-for="name in [...desk.tracks, ...others.map((o) => o.name)]" :key="name" type="button" class="column" :class="{ on: name === desk.channel && !['chords', 'section'].includes(desk.tab) }" :style="{ '--c': desk.color(name) }" :data-channel="name" :title="`${name === 'master' ? t('kinds.master') : name}\n${t('track.hint')}`" @click="desk.show({ channel: name, tab: desk.tab === 'route' || desk.tab === 'track' ? desk.tab : 'sound' })" @contextmenu.prevent="actions.channelMenu(name, $event)"><b>{{ name === "master" ? t("kinds.master") : name }}</b><small>{{ about(name) }}</small></button>
     <button id="addTrack" type="button" class="add-track" :aria-label="t('track.add')" :title="t('track.add')" :disabled="!store.document" @click="actions.newTrack()"><AppIcon name="add" /></button>
 
     <template v-for="(name, r) in desk.sections" :key="name">
       <div class="row" :class="{ on: name === desk.section }" @contextmenu.prevent="actions.sectionMenu(name, $event)">
-        <button type="button" class="repeat" :class="{ on: store.playing && store.state.loop?.section !== undefined && desk.plays.get(name)?.includes(store.state.loop.section) }" :disabled="!desk.plays.has(name) || (!store.canPlay && !store.playing)" :aria-label="t('section.repeatOf', { name })" :title="t('section.repeat')" @click="actions.playSection(name)"><AppIcon name="play" /></button>
+        <button type="button" class="repeat" :class="{ on: repeating === name }" :data-play="name" :disabled="!desk.plays.has(name) || (!store.canPlay && !store.playing)" :aria-label="t(repeating === name ? 'section.stopOf' : 'section.repeatOf', { name })" :title="t(repeating === name ? 'section.stop' : 'section.repeat')" @click="actions.playSection(name)"><AppIcon :name="repeating === name ? 'stop' : 'play'" /></button>
         <button type="button" class="name" @click="desk.show({ section: name })"><b>{{ name }}</b><small>{{ t("section.count", { n: desk.barsOf(name) }) }}{{ desk.plays.has(name) ? (desk.plays.get(name)!.length > 1 ? ` ×${desk.plays.get(name)!.length}` : "") : ` ${t("section.unplayed")}` }}</small></button>
         <button type="button" class="more" :aria-label="t('menu.of', { name })" @click="actions.sectionMenu(name, $event.currentTarget as HTMLElement)">⋯</button>
       </div>
@@ -96,7 +98,7 @@ onUnmounted(() => silence());
       <div class="gap" :style="{ gridColumn: `span ${others.length + 1}` }" />
     </template>
     <button id="addSection" type="button" class="add-section" :aria-label="t('section.add')" :title="t('section.add')" :disabled="!store.document" @click="actions.newSection()"><AppIcon name="add" /></button><div class="gap" style="grid-column: 2 / -1" />
-    <div class="strip-head dim">{{ t("mixer.level") }}</div><div class="strip" />
+    <div class="strip-head" /><div class="strip" />
     <ChannelStrip v-for="name in [...desk.tracks, ...others.map((o) => o.name)]" :key="name" :channel="name" />
     <div class="strip" />
     <div v-if="ghost" class="ghost" :style="{ transform: `translate(${ghost.x + 12}px, ${ghost.y + 12}px)` }">{{ t(ghost.copy ? "clip.copying" : "clip.moving", { n: ghost.n }) }}</div>

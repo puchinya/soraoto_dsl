@@ -16,9 +16,9 @@ watch(() => [desk.effect, desk.channel], async () => { if (desk.effect === null)
     <div v-else-if="!mixed && desk.channel === 'master'" class="empty"><button type="button" class="go" @click="actions.addMasterStrip()">{{ t("sound.addMaster") }}</button></div>
     <template v-else-if="mixed">
       <DeviceCard v-if="mixed.sound" :channel="desk.channel" :device="mixed.sound" />
-      <div v-else-if="mixed.kind === 'track' || mixed.kind === 'instrument'" class="empty"><p>{{ t("sound.none") }}</p><button type="button" class="go" @click="desk.plugins = true">{{ t("sound.choose") }}</button></div>
+      <div v-else-if="mixed.kind === 'track' || mixed.kind === 'instrument'" class="empty"><p>{{ t("sound.none") }}</p><button type="button" class="go" @click="desk.browse('instrument')">{{ t("sound.choose") }}</button></div>
       <DeviceCard v-for="(e, i) in mixed.effects" :key="`${i}/${e.name}`" :channel="desk.channel" :device="e" :index="i" :count="mixed.effects.length" />
-      <button type="button" class="big" @click="desk.plugins = true">＋ {{ t("sound.addEffect") }}</button>
+      <button type="button" class="big" @click="desk.browse('effect')">＋ {{ t("sound.addEffect") }}</button>
       <ChannelLevels :channel="desk.channel" />
     </template>
   </div>

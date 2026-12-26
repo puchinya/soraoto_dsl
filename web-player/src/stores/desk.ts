@@ -26,7 +26,7 @@ const HUES = ["#ff8a6b", "#f2b84b", "#7cc6ff", "#8bd17c", "#e58ad0", "#b9a2ff", 
 export const useDesk = defineStore("desk", () => {
   const files = useLibrary(), store = useSession();
   const section = ref(""), step = ref<number | null>(null), channel = ref(""), tab = ref<Tab>("notes"), view = ref<View>("sections"), front = ref<"song" | "module">("song"), narrow = ref<"work" | "source" | "plugins">("work");
-  const plugins = ref(false), welcome = ref(false), settings = ref<string | null>(null), history = ref(false), problems = ref(false), effect = ref<number | null>(null), definition = ref(""), clips = shallowRef<ReadonlySet<string>>(new Set()), menu = shallowRef<Menu | null>(null), question = shallowRef<Ask | null>(null);
+  const plugins = ref(false), offered = ref<{ kind: "" | "instrument" | "effect" }>({ kind: "" }), welcome = ref(false), settings = ref<string | null>(null), history = ref(false), problems = ref(false), effect = ref<number | null>(null), definition = ref(""), clips = shallowRef<ReadonlySet<string>>(new Set()), menu = shallowRef<Menu | null>(null), question = shallowRef<Ask | null>(null);
   const file = computed(() => store.state.file), source = computed(() => store.state.source), song = computed(() => store.song);
   const sections = computed(() => sectionsOf(file.value).map((s) => s.name.text)), tracks = computed(() => song.value?.tracks.map((t) => t.name) ?? []), channels = computed(() => channelsOf(file.value).map((c) => ({ name: nameOf(c), kind: c.kind })));
   const hues = computed(() => new Map(tracks.value.map((t, i) => [t, HUES[i % HUES.length]]))), color = (name: string) => hues.value.get(name) ?? "#b9bdc4";
@@ -59,7 +59,9 @@ export const useDesk = defineStore("desk", () => {
     if (what.tab) tab.value = what.tab;
     narrow.value = "work";
   }
+  /** Opens the list of plugins with one kind, or all. */
+  function browse(kind: "" | "instrument" | "effect") { offered.value = { kind }; plugins.value = true; }
   const setting = (change: Parameters<typeof library.set>[0]) => library.set(change).catch((e) => session.say("error", "status.notKept", { message: String(e) }));
   const device = (change: Parameters<typeof library.setDevice>[0]) => library.setDevice(change).catch(() => {});
-  return { section, step, channel, tab, view, front, narrow, plugins, welcome, settings, history, problems, effect, definition, clips, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, title, color: (name: string) => color(name), PLAIN, edit, ask, openMenu, show, setting, device };
+  return { section, step, channel, tab, view, front, narrow, plugins, offered, browse, welcome, settings, history, problems, effect, definition, clips, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, title, color: (name: string) => color(name), PLAIN, edit, ask, openMenu, show, setting, device };
 });

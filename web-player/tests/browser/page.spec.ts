@@ -200,17 +200,33 @@ test("the borders of the areas, and what stays visible", async ({ page }) => {
   expect(await box(".grid .corner")).toEqual(corner);
 });
 
+test("the icons at both ends stay at every width", async ({ page }) => {
+  await opened(page);
+  for (const width of [1440, 1200, 1151, 1100, 1091, 1000, 901, 900, 720, 600, 400]) {
+    await page.setViewportSize({ width, height: 800 });
+    const box = (await page.locator("#pluginsBtn").boundingBox())!;
+    expect(width - box.x - box.width, `${width}`).toBeGreaterThanOrEqual(0);
+    expect(width - box.x - box.width, `${width}`).toBeLessThan(20);
+    await expect(page.locator("#sourceBtn"), `${width}`).toBeInViewport({ ratio: 1 });
+    expect(await page.locator(".top").evaluate((e) => e.scrollWidth - e.clientWidth), `${width}`).toBe(0);
+  }
+});
+
 for (const [width, height] of [[375, 812], [320, 568]]) test(`a narrow screen, ${width} × ${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await opened(page);
   const parts = { work: ".work", source: ".source-pane", plugins: ".browser" };
   for (const area of ["source", "plugins", "work"] as const) {
-    await page.locator(`[data-area=${area}]`).click();
+    // The icons are where a wide screen has them. The same one leads back.
+    if (area === "work") await page.locator("#pluginsBtn").click(); else await page.locator(`#${area}Btn`).click();
+    for (const name of ["source", "plugins"]) await expect(page.locator(`#${name}Btn`)).toHaveAttribute("aria-pressed", String(name === area));
+    const left = (await page.locator("#sourceBtn").boundingBox())!, right = (await page.locator("#pluginsBtn").boundingBox())!;
+    expect([left.x < 60, left.y < 20, right.x + right.width > width - 20, right.y < 20], area).toEqual([true, true, true, true]);
     for (const [name, s] of Object.entries(parts)) await expect(page.locator(s).first(), `${name} in ${area}`).toBeVisible({ visible: name === area });
     // The page itself never scrolls, and what is always needed stays in place.
     expect(await page.evaluate(() => [document.documentElement, document.body].every((e) => e.scrollWidth <= innerWidth && e.scrollHeight <= innerHeight)), area).toBe(true);
     for (const s of ["#tempo", "#playBtn", "#stopBtn", "#undoBtn"]) await expect(page.locator(s), `${s} in ${area}`).toBeInViewport({ ratio: 1 });
   }
-  await page.locator("[data-area=source]").click();
+  await page.locator("#sourceBtn").click();
   expect(await page.locator(".cm-scroller").evaluate((e) => { e.scrollTop = 1e6; return e.scrollTop > 0; })).toBe(true);
 });

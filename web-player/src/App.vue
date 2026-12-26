@@ -28,7 +28,14 @@ const { t } = useI18n(), store = useSession(), desk = useDesk(), files = useLibr
 const work = ref<HTMLElement>(), source = ref<InstanceType<typeof SourcePane>>(), VIEWS = { sections: GridView, mixer: MixerView, definitions: DefinitionsView, song: SongSettings };
 /** A narrow screen shows one area at a time. */
 const media = matchMedia("(max-width:900px)"), small = ref(media.matches), measured = () => { small.value = media.matches; }, showSource = computed(() => (small.value ? desk.narrow === "source" : files.device.source)), showWork = computed(() => !small.value || desk.narrow === "work"), showPlugins = computed(() => (small.value ? desk.narrow === "plugins" : desk.plugins));
-watch(() => desk.plugins, (on) => { if (small.value) desk.narrow = on ? "plugins" : "work"; });
+watch(() => desk.plugins, (on) => { if (small.value && on !== (desk.narrow === "plugins")) desk.narrow = on ? "plugins" : "work"; });
+watch([() => desk.narrow, small], () => { if (small.value) desk.plugins = desk.narrow === "plugins"; });
+/** The same buttons at the same places: a wide screen opens the area beside the others, a narrow one in place of them. */
+function toggle(area: "source" | "plugins") {
+  if (small.value) { if (area === "plugins" && desk.narrow !== area) desk.browse(""); else desk.narrow = desk.narrow === area ? "work" : area; }
+  else if (area === "plugins") { if (desk.plugins) desk.plugins = false; else desk.browse(""); }
+  else void desk.device({ source: !files.device.source });
+}
 watch(small, (now) => { if (now && files.device.explorer) void desk.device({ explorer: false }); }, { immediate: true });
 // The borders. Only the end of a move is kept.
 const top = ref<number | null>(null), code = ref<number | null>(null), between = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), height = computed(() => top.value ?? files.device.top), width = computed(() => code.value ?? files.device.code);
@@ -43,8 +50,7 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
 <template>
   <div id="appRoot" class="app" :class="{ side: files.device.explorer }" :aria-busy="store.busy" :data-mode="state.mode" :data-tail="state.tail">
     <ExplorerPane v-if="files.device.explorer" /><div v-if="files.device.explorer" class="shade" @click="desk.device({ explorer: false })" />
-    <TopBar />
-    <nav v-if="small" class="areas" :aria-label="t('areas.label')"><button v-for="a in (['work', 'source', 'plugins'] as const)" :key="a" type="button" :aria-pressed="desk.narrow === a" :data-area="a" @click="desk.narrow = a">{{ t(`areas.${a}`) }}</button></nav>
+    <TopBar :source="showSource" :plugins="showPlugins" @toggle="toggle" />
     <main :style="{ '--code': `${width}px`, '--top': `calc((100% - 48px) * ${height / 100})`, '--part': height / 100 }" :class="{ code: showSource && !small, browser: showPlugins && !small }">
       <div v-if="showSource" class="source-box"><SourcePane ref="source" /><SplitBar v-if="!small" upright :label="t('areas.sourceWidth')" :value="width" @move="moveCode" @step="code = between(width + $event * 20, 200, 1200)" @end="keep" @reset="desk.device({ code: 380 })" /></div>
       <section v-show="showWork" ref="work" class="work">

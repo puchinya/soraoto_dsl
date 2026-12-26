@@ -119,7 +119,7 @@ export function useActions() {
     desk.channel = name;
     const move = (by: 1 | -1): Entry => ({ label: t(by < 0 ? "menu.left" : "menu.right"), off: by < 0 ? !i : i === desk.tracks.length - 1, run: () => void desk.edit((s, f) => moveBy(s, f, "track", name, by)) });
     desk.openMenu(at, [
-      ...(["sound", "route", "track"] as const).map((tab): Entry => ({ label: t(`tabs.${tab}`), run: () => desk.show({ tab }) })), { label: t("sound.addEffect"), run: () => { desk.show({ tab: "sound" }); desk.plugins = true; } },
+      ...(["sound", "route", "track"] as const).map((tab): Entry => ({ label: t(`tabs.${tab}`), run: () => desk.show({ tab }) })), { label: t("sound.addEffect"), run: () => { desk.show({ tab: "sound" }); desk.browse("effect"); } },
       ...(kind === "master" ? [] : [null, { label: t("menu.rename"), run: () => void askRename("channel", name) },
         ...(kind === "track" ? [{ label: t("menu.duplicate"), async run() { const next = freshName(desk.file, name, "channel"); if (await desk.edit((s, f) => copyTrack(s, f, name, next), said("copied", { name, next }))) desk.channel = next; } }, move(-1), move(1)] : []), null,
         { label: t("menu.remove", { name }), red: true, run: () => void desk.edit((s, f) => removeChannel(s, f, name), said("removed", { name })) }]),
@@ -136,18 +136,20 @@ export function useActions() {
     const i = desk.sections.indexOf(name), played = desk.plays.has(name);
     const move = (by: 1 | -1): Entry => ({ label: t(by < 0 ? "menu.up" : "menu.down"), off: by < 0 ? !i : i === desk.sections.length - 1, run: () => void desk.edit((s, f) => moveBy(s, f, "section", name, by)) });
     desk.openMenu(at, [
-      { label: t("tabs.section"), run: () => desk.show({ section: name, tab: "section" }) }, { label: t("section.repeat"), off: !played, run: () => void playSection(name) }, null,
+      { label: t("tabs.section"), run: () => desk.show({ section: name, tab: "section" }) }, { label: t(repeats(name) ? "section.stop" : "section.repeat"), off: !played, run: () => void playSection(name) }, null,
       { label: t("menu.rename"), run: () => void askRename("section", name) },
       { label: t("menu.duplicate"), async run() { const next = freshName(desk.file, name, "section"); if (await desk.edit((s, f) => copySection(s, f, name, next), said("copied", { name, next }))) desk.show({ section: next }); } },
       { label: t("section.append"), run: () => void order((l) => [...l, { name }], said("appended", { name })) }, move(-1), move(1), null,
       { label: t("menu.remove", { name }), red: true, off: desk.sections.length < 2, run: () => void desk.edit((s, f) => removeSection(s, f, name), said("removed", { name })) },
     ]);
   }
-  /** Repeats a section. The button of the one that repeats ends that. */
+  /** Whether a section plays by itself, over and over. */
+  const repeats = (name: string) => { const { mode, loop } = session.state; return mode === "playing" && loop?.section !== undefined && !!desk.plays.get(name)?.includes(loop.section); };
+  /** Plays a section over and over. The button of the one that plays stops it. */
   async function playSection(name: string) {
-    const p = desk.played(name), { loop } = session.state;
+    if (repeats(name)) { await session.stop(); await session.setLoop(null); return; }
+    const p = desk.played(name);
     if (!p) return;
-    if (loop?.section === p.index && session.state.mode === "playing") { await session.setLoop(null); return; }
     const playing = session.state.mode === "playing", setting = session.setLoop({ from: p.from, to: p.to, section: p.index });
     desk.show({ section: name });
     // The sound has to begin within the click.
@@ -209,5 +211,5 @@ export function useActions() {
     ]);
   }
   const addMasterStrip = () => desk.edit((s, f) => addMaster(s, f));
-  return { newSong, pickFile, takeFiles, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, channelMenu, newSection, order, sectionMenu, playSection, copyClips, dropClips, pasteClips, carryClips, newClip, clipMenu, soundText, soundWord, addMasterStrip };
+  return { newSong, pickFile, takeFiles, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, channelMenu, newSection, order, sectionMenu, playSection, repeats, copyClips, dropClips, pasteClips, carryClips, newClip, clipMenu, soundText, soundWord, addMasterStrip };
 }

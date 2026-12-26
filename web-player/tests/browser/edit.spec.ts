@@ -154,11 +154,42 @@ test("the mixer", async ({ page }) => {
   await volume.focus(); await page.keyboard.press("ArrowDown");
   await has(page, /gain: -0\.1db/);
   await volume.dblclick();
+  // The number is typed as well, here and under the table. It never goes higher than the fader.
+  const number = page.locator(".ch").first().getByLabel("Decibels of Keys");
+  await number.fill("-3.5"); await page.keyboard.press("Enter");
+  await has(page, /gain: -3\.5db/);
+  await number.fill("100"); await page.keyboard.press("Enter");
+  await has(page, /gain: 12db/);
+  await expect(number).toHaveValue("12.0");
+  await view(page, "sections");
+  const small = page.locator(".strip").getByLabel("Decibels of Keys");
+  await small.fill("-24"); await page.keyboard.press("Enter");
+  await has(page, /gain: -24db/);
+  await expect(page.locator(".strip").getByLabel("Volume of Keys")).toHaveValue("-24");
+  await view(page, "mixer");
   await pan.focus(); await page.keyboard.press("ArrowLeft");
   await has(page, /pan: -0\.01/);
   await button(page, "Mute Keys").first().click();
   await expect(button(page, "Mute Keys").first()).toHaveAttribute("aria-pressed", "true");
+  // Yellow and red, also while the pointer is still there.
+  await expect(button(page, "Mute Keys").first()).toHaveCSS("background-color", "rgb(255, 210, 63)");
+  await button(page, "Solo Keys").first().click();
+  await expect(button(page, "Solo Keys").first()).toHaveCSS("background-color", "rgb(255, 77, 79)");
   expect(await text(page)).not.toContain("mute");
+  // What is cut off has its whole name under the pointer.
+  await page.locator(".ch .plus").first().click();
+  // Only effects are offered here, and everything from the icon.
+  const kinds = page.locator("aside.browser .seg button");
+  await expect(kinds.nth(2)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".browser .fo")).toHaveCount(0);
+  await page.locator("#pluginsBtn").click(); await page.locator("#pluginsBtn").click();
+  await expect(kinds.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".browser .fo").first()).toBeVisible();
+  await page.locator(".ch .plus").first().click();
+  await expect(page.locator(".browser .fo")).toHaveCount(0);
+  await page.locator(".browser input[type=search]").fill("ChannelStrip");
+  await page.locator(".browser .pi", { hasText: /^Channel ?Strip$/ }).first().dblclick();
+  await expect(page.locator(".ch").first().locator(".ins button").first()).toHaveAttribute("title", "ChannelStrip");
   await button(page, "＋ Bus").click(); await answer(page, ["Room"], "OK");
   await has(page, /bus \w+ \{[^]*bus \w+ \{/);
 });

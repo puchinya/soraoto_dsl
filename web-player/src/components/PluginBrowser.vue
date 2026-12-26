@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { library } from "../core/page.ts";
 import { addEntry, effectsOf, setSound } from "../edit/mix.ts";
@@ -12,8 +12,10 @@ import { hear } from "./listen.ts";
 import { STARTERS, soundLabel } from "./sounds.ts";
 
 interface Item { key: string; label: string; plugin: string; text: string; own?: string; under?: boolean }
-const { t, te } = useI18n(), desk = useDesk(), files = useLibrary(), actions = useActions(), kind = ref<"" | "instrument" | "effect">(""), find = ref(""), chosen = ref(""), open = ref(new Set<string>()), ghost = ref<{ x: number; y: number; label: string } | null>(null);
+const { t, te } = useI18n(), desk = useDesk(), files = useLibrary(), actions = useActions(), kind = computed({ get: () => desk.offered.kind, set: (to) => { desk.offered.kind = to; } }), find = ref(""), chosen = ref(""), open = ref(new Set<string>()), ghost = ref<{ x: number; y: number; label: string } | null>(null);
 const GROUPS: Record<string, string> = { EQ: "tone", ChannelStrip: "tone", Gain: "level", Compressor: "level", Limiter: "level", Sidechain: "level", Reverb: "space", Delay: "space", StereoDelay: "space" }, FIRST: Record<string, string> = { StereoDelay: "StereoDelay { time: 1/8d }", Delay: "Delay { time: 1/8 }" };
+// Who opens it for one kind does not want the words of the last search.
+watch(() => desk.offered, () => { find.value = ""; });
 const hit = (...words: string[]) => words.join(" ").toLowerCase().includes(find.value.trim().toLowerCase()), kindOf = (plugin: string) => files.catalog[plugin]?.kind;
 const mine = computed<Item[]>(() => files.shelf.sounds.filter((s) => (!kind.value || kindOf(s.plugin) === kind.value) && hit(s.name, s.plugin)).map((s) => ({ key: `@${s.id}`, label: s.name, plugin: s.plugin, text: s.text, own: s.id })));
 /** The sounds in the groups of a new track, and what is in none of them. */

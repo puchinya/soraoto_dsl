@@ -64,6 +64,23 @@ test("a short song plays to its end, also after a bar of counting, and a note so
     if (!i) await page.locator('button[aria-label^="Count"]').click();
     await page.locator(".cm-content").click();
   }
+  // The button of a section stops what it started, and only shows that while it plays.
+  const section = page.locator('[data-play="X"]');
+  await expect(section).toHaveAccessibleName("Repeat X");
+  await page.locator("[data-tab=notes]").click();
+  await section.click();
+  await mode(page, "playing");
+  await expect(section).toHaveAccessibleName("Stop X");
+  // A line runs over the notes, only while the song plays.
+  const line = page.locator(".roll-head"), at = async () => (await line.boundingBox())?.x ?? 0;
+  await expect(line).toBeVisible();
+  const from = await at();
+  await expect.poll(at).not.toBe(from);
+  await section.click();
+  await mode(page, "idle");
+  await expect(section).toHaveAccessibleName("Repeat X");
+  await expect(line).toBeHidden();
+  await expect(page.locator("#loopBtn")).toHaveAttribute("aria-pressed", "false");
   await page.locator("[data-tab=sound]").click();
   await page.getByRole("button", { name: "Listen" }).click();
   await page.waitForTimeout(1500);

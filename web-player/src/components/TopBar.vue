@@ -13,6 +13,8 @@ import IconButton from "./IconButton.vue";
 import { keysText, said, useActions } from "./actions.ts";
 import { barsText, nextSection, repeatSection } from "./transport.ts";
 
+defineProps<{ source: boolean; plugins: boolean }>();
+const emit = defineEmits<{ toggle: [area: "source" | "plugins"] }>();
 const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions();
 const place = ref<HTMLOutputElement>(), clock = ref<HTMLOutputElement>(), where = ref<HTMLOutputElement>(), beat = ref(0);
 // It moves many times a second, so it writes to the page itself.
@@ -46,18 +48,18 @@ const on = computed(() => store.playing || store.state.mode === "starting");
   <header class="top">
     <div class="side">
       <IconButton v-if="!files.device.explorer" icon="panel" :label="t('explorer.show')" :hint="keysText('Mod+B')" @click="desk.device({ explorer: true })" />
-      <IconButton icon="source" :label="t('source.title')" :pressed="files.device.source" class="wide" @click="desk.device({ source: !files.device.source })" />
+      <IconButton id="sourceBtn" icon="source" :label="t('source.title')" :pressed="source" @click="emit('toggle', 'source')" />
     </div>
     <div class="group" role="group" :aria-label="t('edit.history')">
       <IconButton id="undoBtn" icon="undo" :label="t('edit.undo')" :hint="keysText('Mod+Z')" :disabled="!store.state.canUndo" @click="session.undo()" />
       <IconButton id="redoBtn" icon="redo" :label="t('edit.redo')" :hint="keysText('Shift+Mod+Z')" :disabled="!store.state.canRedo" @click="session.redo()" />
     </div>
     <div class="transport" role="group" :aria-label="t('transport.play')">
-      <IconButton class="wide" icon="first" :label="t('transport.first')" hint="Home" @click="session.seek(0)" />
-      <IconButton class="wide" icon="previous" :label="t('transport.previous')" hint="[" @click="nextSection(-1)" />
+      <IconButton class="wide jump" icon="first" :label="t('transport.first')" hint="Home" @click="session.seek(0)" />
+      <IconButton class="wide jump" icon="previous" :label="t('transport.previous')" hint="[" @click="nextSection(-1)" />
       <button id="playBtn" type="button" class="ic play" :class="{ on }" :disabled="!on && !store.canPlay" :aria-label="t(on ? 'transport.pause' : 'transport.play')" :title="`${t(on ? 'transport.pause' : 'transport.play')} (${t('keys.space')})`" @click="session.toggle()"><AppIcon :name="on ? 'pause' : 'play'" /></button>
       <IconButton id="stopBtn" icon="stop" :label="t('transport.stop')" hint="Esc" @click="session.stop()" />
-      <IconButton class="wide" icon="next" :label="t('transport.next')" hint="]" @click="nextSection(1)" />
+      <IconButton class="wide jump" icon="next" :label="t('transport.next')" hint="]" @click="nextSection(1)" />
       <IconButton id="loopBtn" icon="loop" :label="t('transport.loop')" hint="L" :pressed="!!store.state.loop" @click="repeatSection()" />
       <IconButton class="wide" icon="metronome" :label="t('transport.metronome')" hint="K" :pressed="files.device.click" @click="desk.device({ click: !files.device.click })" />
       <IconButton class="wide" icon="countIn" :label="t('transport.countIn')" :pressed="files.device.countIn" @click="desk.device({ countIn: !files.device.countIn })" />
@@ -74,7 +76,7 @@ const on = computed(() => store.playing || store.state.mode === "starting");
       <span class="wide narrowless loops">{{ store.state.loop && desk.song ? barsText(desk.song, store.state.loop) : "" }}</span>
       <IconButton icon="export" :label="t('tools.files')" @click="actions.fileMenu($event.currentTarget as HTMLElement)" />
       <IconButton icon="settings" :label="t('settings.title')" :hint="keysText('Mod+,')" @click="desk.settings = 'start'" />
-      <IconButton icon="plugins" :label="t('plugins.title')" :pressed="desk.plugins" class="wide" @click="desk.plugins = !desk.plugins" />
+      <IconButton id="pluginsBtn" icon="plugins" :label="t('plugins.title')" :pressed="plugins" @click="emit('toggle', 'plugins')" />
     </div>
   </header>
 </template>

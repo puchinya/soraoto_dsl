@@ -51,7 +51,7 @@ const remove = () => desk.edit((s, f) => removeEffect(s, f, channel, index!), sa
       <button v-if="entry && device.name !== 'EQ' && entry.parameters.length > parameters.length || all" type="button" @click="all = !all">{{ all ? t("sound.main") : t("sound.all", { n: entry!.parameters.length }) }}</button>
       <IconButton small icon="listen" :label="t('plugins.listen')" @click="hear.device(textIn(desk.source, node), device.name)" /><IconButton small icon="add" :label="t('sound.keep')" @click="keep" />
       <template v-if="index !== null"><IconButton small icon="up" :label="t('sound.before')" :disabled="!index" @click="shift(-1)" /><IconButton small icon="down" :label="t('sound.after')" :disabled="index === count - 1" @click="shift(1)" /><IconButton small icon="trash" :label="t('menu.remove', { name: device.name })" @click="remove" /></template>
-      <button v-else type="button" @click="desk.plugins = true">{{ t("sound.other") }}</button>
+      <button v-else type="button" @click="desk.browse('instrument')">{{ t("sound.other") }}</button>
     </header>
     <p v-if="!entry" class="dim">{{ t("sound.outside") }}</p>
     <EqCurve v-else-if="device.name === 'EQ'" :values="device.values" :parameters="entry.parameters" :color="color" @put="put" @move="move" @calm="session.calm()" />
