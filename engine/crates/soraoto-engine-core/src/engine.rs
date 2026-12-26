@@ -329,6 +329,8 @@ struct Sink {
 const RUN: u32 = 0;
 const PARK: u32 = 1;
 const STOP: u32 = 2;
+/// Above the modes in `Engine::state`.
+const BUSY: u32 = 4;
 
 pub struct Status {
     /// Project sample that is heard next.
@@ -396,9 +398,10 @@ pub struct Engine {
     barrier: AtomicU32,
 
     epoch: AtomicU32,
-    mode: AtomicU32,
+    /// The mode, plus `BUSY` for each worker that computes. In one number, so that no worker begins once the mode is not `RUN`.
+    state: AtomicU32,
+    /// Threads in `work` or `step`.
     workers: AtomicU32,
-    parked: AtomicU32,
     sleepers: AtomicU32,
     /// Audible blocks taken by the sink.
     read: AtomicU32,
@@ -564,9 +567,8 @@ impl Engine {
             made: AtomicU32::new(0),
             barrier: AtomicU32::new(u32::MAX),
             epoch: AtomicU32::new(0),
-            mode: AtomicU32::new(PARK),
+            state: AtomicU32::new(PARK),
             workers: AtomicU32::new(0),
-            parked: AtomicU32::new(0),
             sleepers: AtomicU32::new(0),
             read: AtomicU32::new(0),
             lead: AtomicU32::new(RING),
@@ -662,8 +664,21 @@ impl Engine {
         Ok(())
     }
 
+    fn mode(&self) -> u32 {
+        self.state.load(SeqCst) % BUSY
+    }
+    fn change(&self, mode: u32) {
+        let _ = self.state.try_update(SeqCst, SeqCst, |s| Some(s - s % BUSY + mode));
+    }
+    /// Counts the calling worker as computing. Returns false, and changes nothing, when the mode is not `RUN`.
+    fn begin(&self) -> bool {
+        self.state.try_update(SeqCst, SeqCst, |s| (s % BUSY == RUN).then_some(s + BUSY)).is_ok()
+    }
+    fn end(&self) {
+        self.state.fetch_sub(BUSY, SeqCst);
+    }
     fn set_mode<P: Platform>(&self, platform: &mut P, mode: u32) {
-        self.mode.store(mode, SeqCst);
+        self.change(mode);
         self.epoch.fetch_add(1, SeqCst);
         platform.wake(&self.epoch);
     }
@@ -674,9 +689,11 @@ impl Engine {
     pub fn stop<P: Platform>(&self, platform: &mut P) {
         self.set_mode(platform, STOP);
     }
-    /// True when `start` was never called or every worker has stopped working.
+    /// True when `start` was never called or every worker has stopped working. Then it stays true until the engine runs
+    /// again, also while threads enter `work`.
     pub fn parked(&self) -> bool {
-        self.mode.load(SeqCst) != RUN && self.parked.load(SeqCst) == self.workers.load(SeqCst)
+        let state = self.state.load(SeqCst);
+        state != RUN && state < BUSY
     }
     /// The sink fades out in 10 ms and then stops reading.
     pub fn fade_out(&self) {
@@ -968,7 +985,7 @@ impl Engine {
             s.total = ((frames + block - 1).div_euclid(block)).clamp(q as i64, u32::MAX as i64) as u32;
         }
         self.faulty.store(0, Relaxed);
-        self.mode.store(if playing { RUN } else { PARK }, SeqCst);
+        self.change(if playing { RUN } else { PARK });
         *old = net;
     }
 
@@ -1045,38 +1062,47 @@ impl Engine {
         self.workers.fetch_add(1, SeqCst);
         loop {
             let seen = self.epoch.load(SeqCst);
-            match self.mode.load(SeqCst) {
-                STOP => break,
-                PARK => {
-                    self.parked.fetch_add(1, SeqCst);
-                    let mut seen = seen;
-                    while self.mode.load(SeqCst) == PARK {
-                        self.sleep(platform, seen);
-                        seen = self.epoch.load(SeqCst);
-                    }
-                    self.parked.fetch_sub(1, SeqCst);
-                }
-                _ => match self.pick() {
-                    Some(n) => self.run(platform, worker, n),
-                    None => self.sleep(platform, seen),
-                },
+            if self.begin() {
+                self.compute(platform, worker);
+                self.end();
+            } else if self.mode() == STOP {
+                break;
+            } else {
+                self.sleep(platform, seen);
             }
         }
         self.workers.fetch_sub(1, SeqCst);
     }
 
+    /// Computes until the mode is not `RUN`.
+    fn compute<P: Platform>(&self, platform: &mut P, worker: usize) {
+        loop {
+            let seen = self.epoch.load(SeqCst);
+            if self.mode() != RUN {
+                return;
+            }
+            match self.pick() {
+                Some(n) => self.run(platform, worker, n),
+                None => self.sleep(platform, seen),
+            }
+        }
+    }
+
     /// Computes a few blocks of one node, for a thread that also controls the engine. Returns whether there was something
     /// to do. It never waits, and no thread may be in `work` meanwhile.
     pub fn step<P: Platform>(&self, platform: &mut P, worker: usize) -> bool {
-        if self.mode.load(SeqCst) != RUN {
+        if !self.begin() {
             return false;
         }
-        let Some(n) = self.pick() else { return false };
         // Counts as in `work`, because `recover` takes the thread away after a trap.
         self.workers.fetch_add(1, SeqCst);
-        self.run(platform, worker, n);
+        let node = self.pick();
+        if let Some(n) = node {
+            self.run(platform, worker, n);
+        }
+        self.end();
         self.workers.fetch_sub(1, SeqCst);
-        true
+        node.is_some()
     }
 
     /// After `work` or `step` was left by a trap. Returns whether the thread may call `work` again.
@@ -1110,7 +1136,8 @@ impl Engine {
                 false
             }
         };
-        // Last: until here `parked` must not report that this worker is done.
+        // Last: until here `parked` must not report that this worker is done. A trap comes from computing only.
+        self.end();
         self.workers.fetch_sub(1, SeqCst);
         again
     }
@@ -1159,7 +1186,7 @@ impl Engine {
         self.current[worker].store(index as u32 + 1, Release);
         for _ in 0..BATCH {
             let q = n.done.load(Relaxed);
-            if !self.ready(s, n, q) || self.mode.load(Relaxed) != RUN {
+            if !self.ready(s, n, q) || self.mode() != RUN {
                 break;
             }
             // SAFETY: this worker holds `busy`. No consumer reads the slot: all have finished block `q - DEPTH`.
