@@ -277,6 +277,14 @@ struct Session {
     fade_in: bool,
 }
 
+/// Where the blocks belong that were computed before an edit. Only the thread that controls the engine uses it.
+struct Ahead {
+    /// Audible block at which the edit takes effect.
+    until: u32,
+    /// Project sample of the edited song by block, modulo `RING`.
+    places: [i64; RING as usize],
+}
+
 struct Span {
     project: i64,
     left: i64,
@@ -378,6 +386,7 @@ pub struct Engine {
     net: Guarded<Net>,
     sample_rate: f64,
     session: Guarded<Session>,
+    ahead: Guarded<Ahead>,
     sink: Guarded<Sink>,
     /// Slot `(q - discard) % RING` is written with the master's block `q` and read by the sink before `read` passes it.
     ring: Box<[Guarded<Frame>]>,
@@ -549,6 +558,7 @@ impl Engine {
             sample_rate: song.sample_rate,
             net: Guarded::new(Net::new(song, plugins)?),
             session: Guarded::new(Session { origin: 0, cycle: None, discard: 0, total: 0, epoch: 0, continuous: 0, fade_in: false }),
+            ahead: Guarded::new(Ahead { until: 0, places: [0; RING as usize] }),
             sink: Guarded::new(Sink { serial: 0, gain: 0.0 }),
             ring: all(RING as usize, || Guarded::new(Frame::ZERO)),
             made: AtomicU32::new(0),
@@ -616,6 +626,8 @@ impl Engine {
             continuous: session.continuous + rendered,
             fade_in: at != 0,
         };
+        // SAFETY: as above.
+        unsafe { &mut *self.ahead.0.get() }.until = 0;
         for n in &net.nodes {
             // SAFETY: as above.
             let s = unsafe { &mut *n.state.0.get() };
@@ -712,13 +724,22 @@ impl Engine {
         self.rendered(plugin).map_or(null_mut(), |r| r.heard.load(Acquire))
     }
 
+    /// Project sample at which audible block `block` begins. For the thread that controls the engine.
+    fn place(&self, block: u32) -> i64 {
+        // SAFETY: only `start` and `swap` write, and they run on the thread that calls this.
+        let (s, ahead) = unsafe { (&*self.session.0.get(), &*self.ahead.0.get()) };
+        if block < ahead.until {
+            return ahead.places[(block % RING) as usize];
+        }
+        s.at((s.discard + block) as i64 * FRAMES as i64 - self.net().latency).project
+    }
+
     pub fn status(&self) -> Status {
-        // SAFETY: only `start` writes, and it runs on the thread that calls this.
+        // SAFETY: only `start` and `swap` write, and they run on the thread that calls this.
         let s = unsafe { *self.session.0.get() };
         let read = self.read.load(Acquire);
-        let stream = (s.discard + read) as i64 * FRAMES as i64 - self.net().latency;
         Status {
-            position: s.at(stream).project,
+            position: self.place(read),
             finished: s.discard.saturating_add(read) >= s.total,
             underruns: self.underruns.load(Relaxed),
             faults: self.faults.load(Relaxed),
@@ -828,21 +849,32 @@ impl Engine {
         let block = FRAMES as i64;
         let barrier = self.barrier.swap(u32::MAX, AcqRel);
         let playing = barrier != u32::MAX && self.net().nodes.iter().all(|n| n.done.load(Acquire) >= barrier);
-        // SAFETY: no worker runs, and this is the thread that controls the engine.
-        let (old, s) = unsafe { (&mut *self.net.0.get(), &mut *self.session.0.get()) };
         let q = if playing { barrier } else { self.made.load(Acquire) };
+        // At most `RING` blocks were computed and not heard yet.
+        // SAFETY: no worker runs, and this is the thread that controls the engine.
+        let discard = unsafe { &*self.session.0.get() }.discard;
+        let until = if playing { q.saturating_sub(discard) } else { 0 };
+        let heard = self.read.load(Acquire).min(until);
+        let mut places = [0; RING as usize];
+        (heard..until).for_each(|b| places[(b % RING) as usize] = self.place(b));
+        // SAFETY: no worker runs, and this is the thread that controls the engine.
+        let (old, s, ahead) = unsafe { (&mut *self.net.0.get(), &mut *self.session.0.get(), &mut *self.ahead.0.get()) };
         let (same, before) = (net.time.same_tempo(&old.time), *s);
         let tracks = net.names.clone();
-        let here = s.at(q as i64 * block);
-        let now = if same { here.project } else { net.time.sample(old.time.musical(here.project).beat) };
-        let shift = now - here.project;
         if playing && !same {
-            // The beat stays, so the samples move. Loops are counted anew from here.
+            // The beat stays, so the samples move.
             let at = |p: i64| net.time.sample(old.time.musical(p).beat);
+            places.iter_mut().for_each(|p| *p = at(*p));
+            let here = s.at(q as i64 * block);
+            s.origin = at(here.project) - q as i64 * block;
             s.cycle = s.cycle.map(|(a, b)| (at(a), at(b).max(at(a) + MIN_LOOP)));
-            s.origin = now - q as i64 * block;
-            s.epoch = s.epoch.wrapping_add(here.wraps);
+            // Laps are counted anew. The last one that ended stays, because nodes with latency are still in it.
+            if let Some((a, b)) = s.cycle.filter(|_| here.wraps > 0) {
+                s.origin += b - a;
+                s.epoch = s.epoch.wrapping_add(here.wraps - 1);
+            }
         }
+        *ahead = Ahead { until, places };
         for (i, n) in net.nodes.iter_mut().enumerate() {
             n.done.store(q, Relaxed);
             let Some(o) = from[i] else { continue };
@@ -863,7 +895,7 @@ impl Engine {
                 continue;
             }
             (new.started, new.asleep, new.open) = (state.started, state.asleep && !replaced, state.open);
-            new.wraps = if same { state.wraps } else { 0 };
+            new.wraps = if same { state.wraps } else { s.at(q as i64 * block - latency).wraps };
             n.dead.store(was.dead.load(Relaxed) && !replaced, Relaxed);
             let mut gains: Vec<Option<Gain>> = Vec::with_capacity(n.inputs.len());
             for (k, input) in n.inputs.iter().enumerate() {
@@ -899,6 +931,7 @@ impl Engine {
                 }
             }
             let place = s.at(q as i64 * block - latency).project;
+            let shift = place - before.at(q as i64 * block - latency).project;
             if let Some(r) = n.rendered.as_ref().filter(|_| !replaced) {
                 new.voice.follow(&state.voice, r.next.load(Acquire), place, shift);
             }
