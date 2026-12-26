@@ -10,6 +10,8 @@ const SIZE: usize = 1024;
 /// so that interpolation needs no wrap.
 const STRIDE: usize = 2 * (SIZE + 1);
 const PAIRS: usize = FRAMES - 1;
+/// Between the square and the thin pulse, among the basic waves, and how far from there the pulse width applies.
+const PULSE: (f32, f32) = (3.5, 1.5);
 
 pub struct Tables {
     samples: Buffer<f32>,
@@ -23,16 +25,17 @@ pub struct Morph {
     /// Where the tables of the pair begin.
     base: f32,
     part: F32x4,
-    /// How strongly the pulse width applies: only around the square.
+    /// How strongly the pulse width applies: only around the square and the thin pulse.
     pub pulse: f32,
 }
 
 impl Morph {
     #[inline(always)]
     pub fn new(position: f32) -> Self {
-        let p = position.clamp(0.0, 1.0) * (FRAMES - 1) as f32;
+        let position = position.clamp(0.0, 1.0);
+        let (p, wave) = (position * (FRAMES - 1) as f32, position * (BASIC - 1) as f32);
         let from = (p as usize).min(PAIRS - 1);
-        Self { base: (from * MIPS * STRIDE) as f32, part: F32x4::splat(p - from as f32), pulse: 1.0 - ((p - 3.5).abs() / 1.5).clamp(0.0, 1.0) }
+        Self { base: (from * MIPS * STRIDE) as f32, part: F32x4::splat(p - from as f32), pulse: 1.0 - ((wave - PULSE.0).abs() / PULSE.1).clamp(0.0, 1.0) }
     }
 }
 
