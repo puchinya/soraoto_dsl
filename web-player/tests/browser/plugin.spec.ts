@@ -166,6 +166,7 @@ test("a plugin and its files go into Plugins, into a song, and out again", async
   await page.goto("./"); await page.locator("#newSong").click(); await expect(page.locator(".welcome")).toHaveCount(0);
   await plugins(page); await choose(page, page.locator("#addPlugin"), wasm()); const plug = user(page).locator(`[data-home="user:${ID}"]`), menu = button(plug, "Menu of Example Sketch"); await expect(plug).toContainText("Not used");
   await expect(user(page)).toContainText("Only on this device");
+  const facts = page.locator("dialog.ask"); await page.locator("[data-folder=standard] [data-plugin-id] > button").first().click(); await expect(facts).toContainText("SHA-256"); await expect(facts.getByRole("button")).toHaveText(["Close"]); await button(facts, "Close").click(); await expect(facts).toBeHidden();
   await menu.click(); await page.getByRole("menuitem", { name: "Use in a new track" }).click(); await page.locator("dialog.ask input").first().fill("Drawn"); await page.locator("dialog.ask .go").click();
   await expect.poll(() => text(page)).toContain(`import plugin ExampleSketch from "./Plugins/${ID}.wasm"`); expect(await text(page)).toMatch(/track Drawn \{\s*sound: ExampleSketch/); await expect(plug).toContainText("Used by 1 song");
   await page.locator("[data-tab=sound]").click(); const dev = device(page, "ExampleSketch"); await dev.getByRole("tab", { name: "More" }).click();

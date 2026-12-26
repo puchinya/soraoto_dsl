@@ -2,7 +2,7 @@ use crate::{
     audio::{Buses, StereoBus},
     config::Config,
     params::{clamp01, constant, Automation, Track},
-    Audio, Event, Metadata, Plugin, Target,
+    Audio, Event, Lyric, Metadata, Plugin, Target,
 };
 use core::{
     mem::{align_of, size_of},
@@ -339,6 +339,27 @@ fn decode(e: &SoraotoRealtimeEventV1) -> Option<Event> {
         event_kind::NOTE_EXPRESSION => Event::Expression { id: e.event_id, expression: e.u32_at(24), value: e.f64_at(32) },
         event_kind::CONTROLLER => Event::Controller { id: e.u32_at(24), channel: e.u16_at(28), value: e.f64_at(32) },
         _ => return None,
+    })
+}
+
+/// The letters of a lyric lie in `text`. `None` when they do not.
+fn lyric<'a>(e: &SoraotoRealtimeEventV1, text: &'a [u8]) -> Option<Lyric<'a>> {
+    let part = |at: usize| {
+        let (from, len) = (e.u32_at(at) as usize, e.u32_at(at + 4) as usize);
+        core::str::from_utf8(text.get(from..from.checked_add(len)?)?).ok()
+    };
+    let flags = e.u32_at(60);
+    Some(Lyric {
+        note: e.event_id,
+        group: e.u32_at(24) as u64 | (e.u32_at(28) as u64) << 32,
+        surface: part(32)?,
+        reading: part(40)?,
+        language: part(48)?,
+        index: e.u16_at(56),
+        count: e.u16_at(58),
+        word_after: flags & 1 != 0,
+        phrase_start: flags & 2 != 0,
+        phrase_end: flags & 4 != 0,
     })
 }
 
@@ -735,13 +756,13 @@ pub mod raw {
     /// Returns whether the plugin stays silent until it receives something.
     pub unsafe fn process_linked<P: Plugin>(inst: *mut u8, frames: u32, inputs: &[StereoBus], output: StereoBus, events: &[SoraotoRealtimeEventV1], points: &[SoraotoParameterPointV1]) -> Result<bool, i32> {
         let mut i = Instance::<P>::open(inst).filter(|i| (*i.base.cast::<Header>()).state == State::Processing).ok_or(E_BAD_STATE)?;
-        segments(&mut i, frames, Buses::Stereo(inputs), Buses::Stereo(&[output]), events, points)?;
+        segments(&mut i, frames, Buses::Stereo(inputs), Buses::Stereo(&[output]), events, points, &[])?;
         let silent = output.channels.iter().all(|c| soraoto_dsp::simd::is_silent(core::slice::from_raw_parts(*c, frames as usize)));
         Ok(silent && i.plugin().can_sleep())
     }
 
     /// Splits the call at events and parameter points.
-    unsafe fn segments<P: Plugin>(i: &mut Instance<P>, frames: u32, inputs: Buses, outputs: Buses, events: &[SoraotoRealtimeEventV1], points: &[SoraotoParameterPointV1]) -> Result<(), i32> {
+    unsafe fn segments<P: Plugin>(i: &mut Instance<P>, frames: u32, inputs: Buses, outputs: Buses, events: &[SoraotoRealtimeEventV1], points: &[SoraotoParameterPointV1], text: &[u8]) -> Result<(), i32> {
         // Offset 0 is the only one a zero-frame flush can carry.
         let last = frames.max(1);
         if !in_order(events.iter().map(|e| e.sample_offset), last) || !in_order(points.iter().map(|p| p.sample_offset), last) {
@@ -755,7 +776,9 @@ pub mod raw {
             let end = pending.clone().map(|e| e.sample_offset).find(|o| *o > start).unwrap_or(frames);
             let end = automation.begin_segment(plugin, start, end);
             while let Some(e) = pending.next_if(|e| e.sample_offset <= start) {
-                if let Some(event) = decode(e) {
+                if e.kind == event_kind::VOCAL_LYRIC {
+                    plugin.lyric(&lyric(e, text).ok_or(E_INVALID_ARGUMENT)?);
+                } else if let Some(event) = decode(e) {
                     plugin.event(event);
                 }
             }
@@ -784,7 +807,8 @@ pub mod raw {
         b.asset_requests_count = 0;
         b.host_requests_count = 0;
         b.data_exchange_packets_count = 0;
-        segments(i, frames, Buses::Abi(inputs), Buses::Abi(outputs), events, points)?;
+        let text: &[u8] = array(b.input_blob_ptr, b.input_blob_size)?;
+        segments(i, frames, Buses::Abi(inputs), Buses::Abi(outputs), events, points, text)?;
 
         let mut silent = true;
         for bus in outputs {

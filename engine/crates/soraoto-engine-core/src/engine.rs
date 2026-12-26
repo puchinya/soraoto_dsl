@@ -4,12 +4,14 @@ use crate::{
     graph::{from_db, Error, Fader, Gain, Graph, Input, Kind, Role},
     notes::{Player, Score},
     plan::Plan,
+    rendered::{Parts, Voice},
     time::TimeMap,
 };
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::{
     cell::UnsafeCell,
-    sync::atomic::{AtomicBool, AtomicU32, Ordering::*},
+    ptr::{null, null_mut},
+    sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering::*},
 };
 use soraoto_plugin_abi::abi::{SoraotoParameterPointV1 as Point, SoraotoProcessContextV1 as Context, SoraotoRealtimeEventV1 as Event};
 
@@ -43,9 +45,9 @@ pub struct Frame {
 }
 
 impl Frame {
-    const ZERO: Self = Self { channels: [[0.0; FRAMES]; 2], silent: true };
+    pub(crate) const ZERO: Self = Self { channels: [[0.0; FRAMES]; 2], silent: true };
 
-    fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         if !self.silent {
             *self = Self::ZERO;
         }
@@ -61,6 +63,8 @@ pub struct Call<'a> {
     pub output: (u32, *mut Frame),
     pub events: &'a [Event],
     pub params: &'a [Point],
+    /// Letters that events point to.
+    pub text: &'a [u8],
     pub context: &'a Context,
 }
 
@@ -130,6 +134,7 @@ struct Instrument {
     lanes: Vec<(Lane, f64)>,
     events: Vec<Event>,
     points: Vec<Point>,
+    text: Vec<u8>,
     output_bus: u32,
 }
 
@@ -140,6 +145,7 @@ struct Ringing {
     instrument: Instrument,
     inputs: Vec<(u32, *const Frame)>,
     silence: Box<Frame>,
+    voice: Voice,
     out: Box<Frame>,
     /// Project sample, which goes on without loops.
     at: i64,
@@ -153,6 +159,7 @@ struct State {
     plugin: Option<Instrument>,
     /// Buffers of the current call, by input.
     calls: Vec<(u32, *const Frame)>,
+    voice: Voice,
     started: bool,
     wraps: u32,
     asleep: bool,
@@ -224,9 +231,17 @@ impl Past<'_> {
         });
     }
 }
-// SAFETY: the pointers in `calls` are only used during the block that wrote them, and those in `Ringing::inputs` point
-// to its own `silence`.
+// SAFETY: the pointers in `calls` are only used during the block that wrote them, those in `Ringing::inputs` point to
+// its own frames, and those in `Voice` to lists that `Engine::set_rendered` keeps valid.
 unsafe impl Send for State {}
+
+/// Sound that the host makes before it is needed.
+struct Rendered {
+    bus: u32,
+    /// The list that the host has given last, and the only one that is heard, or null as long as another one is too.
+    next: AtomicPtr<Parts>,
+    heard: AtomicPtr<Parts>,
+}
 
 #[repr(align(64))]
 struct Node {
@@ -238,6 +253,7 @@ struct Node {
     ringing: AtomicBool,
     kind: Kind,
     inputs: Vec<Input>,
+    rendered: Option<Rendered>,
     consumers: Vec<usize>,
     latency: i64,
     rank: u32,
@@ -400,6 +416,7 @@ pub struct Song {
     time: TimeMap,
     sample_rate: f64,
     instruments: Vec<Instrument>,
+    rendered: Vec<*const Parts>,
 }
 
 impl Song {
@@ -410,24 +427,38 @@ impl Song {
             let mut lanes: Vec<_> = p.params.iter().map(|p| (Lane::new(p, &time), f64::NAN)).collect();
             lanes.sort_by_key(|(l, _)| l.id);
             let points: usize = lanes.iter().map(|(l, _)| l.capacity(FRAMES as i64)).sum();
-            Instrument { player: Player::new(&score), events: Vec::with_capacity(score.capacity()), points: Vec::with_capacity(points.max(256)), score, lanes, output_bus: p.output_bus }
+            Instrument { player: Player::new(&score), events: Vec::with_capacity(score.capacity()), points: Vec::with_capacity(points.max(256)), text: Vec::with_capacity(score.text_capacity()), score, lanes, output_bus: p.output_bus }
         });
-        Ok(Self { instruments: instruments.collect(), plan, time, sample_rate })
+        Ok(Self { instruments: instruments.collect(), rendered: alloc::vec![null(); plan.plugins.len()], plan, time, sample_rate })
     }
 
     pub fn plugins(&self) -> usize {
         self.instruments.len()
     }
-    /// Most events and parameter points in one call of a plugin, with room for edits.
-    pub fn capacity(&self, plugin: usize) -> (usize, usize) {
+    /// Most events, parameter points and bytes of text in one call of a plugin, with room for edits.
+    pub fn capacity(&self, plugin: usize) -> [usize; 3] {
         let i = &self.instruments[plugin];
-        (i.events.capacity(), i.points.capacity())
+        [i.events.capacity(), i.points.capacity(), i.text.capacity()]
+    }
+    /// Sample of a beat, without rounding.
+    pub fn sample(&self, beat: f64) -> f64 {
+        self.time.exact(beat)
+    }
+    pub fn beat(&self, sample: i64) -> f64 {
+        self.time.musical(sample).beat
+    }
+    /// The sound that a plugin gets from the start.
+    ///
+    /// # Safety
+    /// As for `Engine::set_rendered`.
+    pub unsafe fn set_rendered(&mut self, plugin: usize, list: *const Parts) {
+        self.rendered[plugin] = list;
     }
 }
 
 impl Net {
     fn new(song: Song, plugins: &[PluginInfo]) -> Result<Self, Error> {
-        let Song { plan, time, instruments, .. } = song;
+        let Song { plan, time, instruments, rendered, .. } = song;
         let latencies: Vec<u32> = plugins.iter().take(plan.plugins.len()).map(|p| p.latency).collect();
         let graph = Graph::new(&plan, &latencies, &time)?;
         let mut instruments: Vec<_> = instruments.into_iter().map(Some).collect();
@@ -436,10 +467,15 @@ impl Net {
                 Kind::Plugin { plugin, .. } => instruments[*plugin].take(),
                 Kind::Mix(_) => None,
             };
+            let sound = match &n.kind {
+                Kind::Plugin { plugin, .. } => plan.plugins[*plugin].rendered_bus.map(|bus| Rendered { bus, next: AtomicPtr::new(rendered[*plugin].cast_mut()), heard: AtomicPtr::new(null_mut()) }),
+                Kind::Mix(_) => None,
+            };
             let state = State {
                 delays: n.inputs.iter().map(|i| (i.delay > 0).then(|| Delay::new(i.delay))).collect(),
                 plugin,
-                calls: Vec::with_capacity(n.inputs.len()),
+                calls: Vec::with_capacity(n.inputs.len() + 1),
+                voice: Voice::new(),
                 started: false,
                 wraps: 0,
                 asleep: false,
@@ -456,6 +492,7 @@ impl Net {
                 ringing: AtomicBool::new(false),
                 kind: n.kind,
                 inputs: n.inputs,
+                rendered: sound,
                 consumers: n.consumers,
                 latency: n.latency as i64,
                 rank: n.rank,
@@ -585,6 +622,11 @@ impl Engine {
             s.delays.iter_mut().flatten().for_each(Delay::reset);
             (s.started, s.wraps, s.asleep, s.before) = (false, 0, false, None);
             s.ringing.clear();
+            if let Some(r) = &n.rendered {
+                let list = r.next.load(Acquire);
+                s.voice.begin(list);
+                r.heard.store(list, Release);
+            }
             s.ramps.iter_mut().for_each(|r| *r = None);
             s.plugin.iter_mut().flat_map(|p| &p.lanes).for_each(|(l, _)| l.settle());
             if let Kind::Mix(Some(f)) = &n.kind {
@@ -652,6 +694,24 @@ impl Engine {
         }
     }
 
+    fn rendered(&self, plugin: usize) -> Option<&Rendered> {
+        self.net().nodes.iter().find(|n| n.role == Role::Plugin(plugin))?.rendered.as_ref()
+    }
+    /// Lets a plugin hear another list from the next block that is not computed yet. What differs passes over.
+    ///
+    /// # Safety
+    /// The list and its samples stay valid and unchanged until another one is given and `heard` returns that one, or
+    /// until the song is stopped.
+    pub unsafe fn set_rendered(&self, plugin: usize, list: *const Parts) {
+        if let Some(r) = self.rendered(plugin) {
+            r.next.store(list.cast_mut(), Release);
+        }
+    }
+    /// The only list that a plugin still hears. After a change it is the earlier one until that has ended.
+    pub fn heard(&self, plugin: usize) -> *const Parts {
+        self.rendered(plugin).map_or(null_mut(), |r| r.heard.load(Acquire))
+    }
+
     pub fn status(&self) -> Status {
         // SAFETY: only `start` writes, and it runs on the thread that calls this.
         let s = unsafe { *self.session.0.get() };
@@ -688,7 +748,7 @@ impl Engine {
         self.net().nodes.iter().find(|n| n.role == Role::Plugin(old) && !n.dead.load(Acquire)).is_some_and(|n| {
             // SAFETY: a worker writes only the player, the lanes' last values and the contents of the buffers.
             let i = unsafe { &*n.state.0.get() }.plugin.as_ref();
-            i.is_some_and(|i| song.instruments[plugin].score.fits(&i.score, i.events.capacity()) && points <= i.points.capacity())
+            i.is_some_and(|i| song.instruments[plugin].score.fits(&i.score, i.events.capacity(), i.text.capacity()) && points <= i.points.capacity())
         })
     }
 
@@ -797,7 +857,7 @@ impl Engine {
                 }
             } else if let (Some(p), Some(o)) = (&mut new.plugin, &mut state.plugin) {
                 // The instance was made for buffers of this size.
-                (p.events, p.points) = (core::mem::take(&mut o.events), core::mem::take(&mut o.points));
+                (p.events, p.points, p.text) = (core::mem::take(&mut o.events), core::mem::take(&mut o.points), core::mem::take(&mut o.text));
             }
             if !playing {
                 continue;
@@ -829,15 +889,20 @@ impl Engine {
                             p.player.enter(&p.score, if same { at } else { net.time.sample(old.time.musical(at).beat) });
                         }
                         let silence = Box::new(Frame::ZERO);
+                        let voice = core::mem::replace(&mut state.voice, Voice::new());
                         let Kind::Plugin { buses, .. } = &was.kind else { continue };
-                        let inputs = buses.iter().map(|b| (*b, &raw const *silence)).collect();
+                        let own = was.rendered.as_ref().map(|r| (r.bus, voice.frame()));
+                        let inputs = buses.iter().map(|b| (*b, &raw const *silence)).chain(own).collect();
                         let left = if state.started && !was.dead.load(Relaxed) { (RINGING_SECONDS * self.sample_rate) as i64 } else { 0 };
-                        new.ringing.push(Ringing { plugin: number, instrument: i, inputs, silence, out: Box::new(Frame::ZERO), at, left });
+                        new.ringing.push(Ringing { plugin: number, instrument: i, inputs, silence, voice, out: Box::new(Frame::ZERO), at, left });
                     }
                 }
             }
+            let place = s.at(q as i64 * block - latency).project;
+            if let Some(r) = n.rendered.as_ref().filter(|_| !replaced) {
+                new.voice.follow(&state.voice, r.next.load(Acquire), place, shift);
+            }
             if let (Some(p), Some(o)) = (&mut new.plugin, state.plugin.take()) {
-                let place = s.at(q as i64 * block - latency).project;
                 p.player.take(&mut p.score, &o.player, &o.score, place - shift, place);
                 for (lane, last) in &mut p.lanes {
                     let held = o.lanes.iter().find(|(l, _)| l.id == lane.id).map_or(f64::NAN, |l| l.1);
@@ -1076,6 +1141,21 @@ impl Engine {
                 if n.dead.load(Relaxed) {
                     return out.clear();
                 }
+                if let Some(r) = &n.rendered {
+                    let v = &mut state.voice;
+                    v.clear();
+                    v.turn(r.next.load(Acquire), s.at(stream).project);
+                    let mut at = 0;
+                    while at < FRAMES {
+                        let span = s.at(stream + at as i64);
+                        let count = span.left.min((FRAMES - at) as i64) as usize;
+                        // SAFETY: `set_rendered` keeps the lists valid until they are not heard any more.
+                        unsafe { v.add(at, span.project, count) };
+                        at += count;
+                    }
+                    v.pass();
+                    state.calls.push((r.bus, v.frame()));
+                }
                 match self.plugin(platform, s, *plugin, state, stream, out) {
                     Ok(()) if valid(out) => {}
                     _ => {
@@ -1095,6 +1175,12 @@ impl Engine {
                             self.fault(*plugin);
                             r.left = 0;
                         }
+                    }
+                }
+                if let Some(r) = &n.rendered {
+                    let ended = state.ringing.iter().all(|r| r.left <= 0 || r.voice.settled() == Some(null()));
+                    if let Some(list) = state.voice.settled().filter(|_| ended) {
+                        r.heard.store(list.cast_mut(), Release);
                     }
                 }
             }
@@ -1175,10 +1261,11 @@ impl Engine {
             }
             i.events.clear();
             i.points.clear();
+            i.text.clear();
             let mut to = end;
             if live {
                 if !i.score.is_empty() {
-                    to = i.player.events(&i.score, span.project, end, &muted, &mut i.events);
+                    to = i.player.events(&i.score, span.project, end, &muted, &mut i.events, &mut i.text);
                 }
                 for (lane, last) in &mut i.lanes {
                     lane.points(&net.time, span.project, to, last, &mut i.points);
@@ -1202,7 +1289,7 @@ impl Engine {
                     rendered = true;
                 }
                 let context = self.context(s, &span, stream + at, discontinuity);
-                let call = Call { frames: frames as u32, offset: at as u32, inputs: calls, output: (i.output_bus, bus), events: &i.events, params: &i.points, context: &context };
+                let call = Call { frames: frames as u32, offset: at as u32, inputs: calls, output: (i.output_bus, bus), events: &i.events, params: &i.points, text: &i.text, context: &context };
                 *asleep = platform.process(index, &call)?;
             }
             at += frames as i64;
@@ -1221,13 +1308,19 @@ impl Engine {
         let muted = |t: usize| net.muted.get(t).is_some_and(|m| m.load(Relaxed));
         let (end, bus, i) = (r.at + FRAMES as i64, &raw mut *r.out, &mut r.instrument);
         r.silence.silent = true;
+        r.voice.clear();
+        r.voice.turn(null(), r.at);
+        // SAFETY: as in `block`.
+        unsafe { r.voice.add(0, r.at, FRAMES) };
+        r.voice.pass();
         let mut at = 0;
         let mut asleep = false;
         while at < FRAMES as i64 {
             let from = r.at + at;
             i.events.clear();
             i.points.clear();
-            let to = if i.score.is_empty() { end } else { i.player.events(&i.score, from, end, &muted, &mut i.events) };
+            i.text.clear();
+            let to = if i.score.is_empty() { end } else { i.player.events(&i.score, from, end, &muted, &mut i.events, &mut i.text) };
             for (lane, last) in &mut i.lanes {
                 lane.points(&net.time, from, to, last, &mut i.points);
             }
@@ -1235,7 +1328,7 @@ impl Engine {
                 i.points.sort_unstable_by_key(|p| (p.sample_offset, p.parameter_id));
             }
             let context = self.context(s, &Span { project: from, left: i64::MAX, wraps: 0 }, stream + at, false);
-            let call = Call { frames: (to - from) as u32, offset: at as u32, inputs: &r.inputs, output: (i.output_bus, bus), events: &i.events, params: &i.points, context: &context };
+            let call = Call { frames: (to - from) as u32, offset: at as u32, inputs: &r.inputs, output: (i.output_bus, bus), events: &i.events, params: &i.points, text: &i.text, context: &context };
             asleep = platform.process(r.plugin, &call)?;
             at += to - from;
         }

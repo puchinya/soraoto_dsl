@@ -48,6 +48,7 @@ jobs:
           name: modules
           path: |
             build/engine/*.wasm
+            build/engine/*.soraotoplug
             build/engine/catalog.json
           retention-days: 3
   web-player:

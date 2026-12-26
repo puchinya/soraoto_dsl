@@ -112,9 +112,13 @@ pub struct Param {
 pub struct Plugin {
     pub event_bus: u32,
     pub input_bus: Option<u32>,
+    /// Bus with the sound that the host has made before.
+    pub rendered_bus: Option<u32>,
     pub output_bus: u32,
     /// Notes of the same pitch share one physical key.
     pub merge: bool,
+    /// Gets the words under its notes.
+    pub vocal: bool,
     pub params: Vec<Param>,
 }
 
@@ -124,6 +128,19 @@ pub struct Expression {
     pub offset: f64,
     pub id: u32,
     pub value: f64,
+}
+
+/// What one note sings (spec §29.6).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lyric {
+    /// The same for all notes of one syllable, and never 0.
+    pub group: u32,
+    /// Place of the note in the group, and their count.
+    pub index: u16,
+    pub count: u16,
+    pub flags: u32,
+    /// Surface, reading and language.
+    pub texts: [String; 3],
 }
 
 #[derive(Clone, Debug)]
@@ -136,6 +153,7 @@ pub struct Note {
     pub channel: u16,
     pub articulation: u32,
     pub expressions: Vec<Expression>,
+    pub lyric: Option<Lyric>,
 }
 
 #[derive(Clone, Debug)]
@@ -265,8 +283,10 @@ fn plugin(r: &mut Reader) -> Option<Plugin> {
         match key {
             b"events" => p.event_bus = r.u32()?,
             b"input" => p.input_bus = Some(r.u32()?),
+            b"rendered" => p.rendered_bus = Some(r.u32()?),
             b"output" => p.output_bus = r.u32()?,
             b"merge" => p.merge = r.bool()?,
+            b"vocal" => p.vocal = r.bool()?,
             b"params" => p.params = list(r, param)?,
             _ => return None,
         }
@@ -275,9 +295,17 @@ fn plugin(r: &mut Reader) -> Option<Plugin> {
     Some(p)
 }
 
-/// `[beat, length, pitch, velocity, channel, articulation, [[offset, id, value], …]]`
-fn note(r: &mut Reader) -> Option<Note> {
+/// `[group, index, count, flags, surface, reading, language]`
+fn lyric(r: &mut Reader) -> Option<Lyric> {
     (r.array()? == 7).then_some(())?;
+    let group = r.u32().filter(|g| *g != 0)?;
+    let (index, count) = (r.u32()?.try_into().ok()?, r.u32()?.try_into().ok()?);
+    Some(Lyric { group, index, count, flags: r.u32()?, texts: [text(r)?, text(r)?, text(r)?] })
+}
+
+/// `[beat, length, pitch, velocity, channel, articulation, [[offset, id, value], …]]`, and the words when there are any
+fn note(r: &mut Reader) -> Option<Note> {
+    let items = r.array().filter(|n| (7..=8).contains(n))?;
     let n = Note {
         beat: r.number()?,
         length: r.number().filter(|l| *l >= 0.0)?,
@@ -286,6 +314,7 @@ fn note(r: &mut Reader) -> Option<Note> {
         channel: r.u32()?.try_into().ok()?,
         articulation: r.u32()?,
         expressions: list(r, |r| (r.array()? == 3).then_some(Expression { offset: r.number()?, id: r.u32()?, value: r.number()? }))?,
+        lyric: if items == 8 { Some(lyric(r)?) } else { None },
     };
     n.expressions.windows(2).all(|e| e[0].offset <= e[1].offset).then_some(n)
 }

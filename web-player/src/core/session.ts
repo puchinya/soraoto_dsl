@@ -1,4 +1,5 @@
 // The open song: compiling, editing and playing it. It knows nothing of the screen: a listener gets the state.
+import type { Rendering } from "../../../engine/host/types.ts";
 import type { File, Span } from "../../../engine/compiler/ast.ts";
 import type { Diagnostic } from "../../../engine/compiler/index.ts";
 import { ExportError, buildMidi, midiFilename } from "../../../engine/compiler/midi.ts";
@@ -29,6 +30,8 @@ export interface State {
   doing: Message;
   /** The song has ended, and its reverb still sounds. */
   tail: boolean;
+  /** The sound that plugins make ahead of time: how much is there, and what failed. Null when there is none to tell of. */
+  rendering: Rendering | null;
   status: Status;
   /** The text that the screen shows, with its syntax tree and what the compiler made of it. The editor may be ahead for a moment. */
   source: string;
@@ -124,7 +127,7 @@ export class Session {
     this.#services = services;
     this.#audio = new AudioOutput((latency) => services.createContext(latency));
     this.#audio.failed = (e) => { this.log.add("output.failed", { message: messageOf(e) }); this.say("error", "status.noOutput"); };
-    this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
+    this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, rendering: null, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
     this.log.context = () => { const time = this.#audio.context?.currentTime; return { audioTime: time === undefined ? null : +time.toFixed(6), load: this.#loads, play: this.#plays }; };
   }
 
@@ -299,6 +302,7 @@ export class Session {
   async #release() {
     const song = this.#song;
     this.#song = null;
+    if (this.#state.rendering) this.#set({ rendering: null });
     if (song) this.log.add("song.release", { problems: await song.dispose() });
   }
   #move(beat: number) { this.#place = beat; this.#places.forEach((f) => f(beat)); }
@@ -329,6 +333,7 @@ export class Session {
       await resumed;
       if (context.state !== "running") await context.resume();
     } catch (e) { return failed("status.blocked", e); }
+    let waited = false;
     try {
       await this.#endTrial();
       if (this.#song && this.#song.context !== context) await this.#release();
@@ -343,6 +348,15 @@ export class Session {
       if (loop && (beat < loop.from || beat >= loop.to)) beat = loop.from;
       this.#move(this.#begun = beat);
       this.#song.mix();
+      if (this.#song.waits(beat, loop)) {
+        // The song can be stopped, moved and edited meanwhile, as while it plays.
+        const song = this.#song, ready = song.ready(beat, loop);
+        waited = true;
+        this.#set({ mode: "playing", tail: false });
+        this.#watch(song);
+        void this.#follow();
+        if (!await ready) return;
+      }
       const song = made.song, before = this.aids.countIn && beat === from ? countIn(song, beat) : null, start = before ? context.currentTime + 0.15 : 0;
       this.#metronome.reset();
       await this.#song.play(beat, (this.#looped = loop), before ? start + before.seconds : 0);
@@ -350,10 +364,12 @@ export class Session {
       if (this.#levels.size) void this.#song.measure((l) => this.#levels.forEach((f) => f(l))).catch((e) => this.log.add("loudness.failed", { message: messageOf(e) }));
     } catch (e) {
       console.error(e);
+      this.#services.cancelFrame(this.#frame);
       await this.#release().catch(() => {});
       return failed("status.playFailed", e);
     }
     this.log.add("play.start", { sampleRate: context.sampleRate, baseLatency: context.baseLatency, outputLatency: context.outputLatency });
+    if (waited) return;
     this.#set({ mode: "playing", tail: false });
     this.say("ok", "status.playing", { title: this.#title });
     this.#watch(this.#song);
@@ -363,9 +379,22 @@ export class Session {
   /** Follows the playing song, once per picture. */
   #watch(song: Playing & { made: Made; context: AudioContext }) {
     let { underruns, faults } = song.status(), place = -Infinity, meters = -Infinity;
+    let waiting = false, told = new Set<string>();
     const tick = (now: number) => {
       if (this.#state.mode !== "playing") return;
       const s = song.status();
+      this.#rendering(s.rendering);
+      if (s.rendering?.waiting) {
+        const { ready, share, total } = s.rendering, percent = Math.round((ready + share) / total * 100);
+        if (!waiting || this.#state.status.key !== "status.voices" || this.#state.status.values?.percent !== percent) this.say("", "status.voices", { percent });
+        waiting = true;
+        this.#frame = this.#services.frame(tick);
+        return;
+      }
+      if (waiting) { waiting = false; this.say("ok", "status.playing", { title: this.#title }); }
+      const failed = s.rendering?.failed ?? [], known = told;
+      told = new Set(failed.map((f) => f.id + f.reason));
+      for (const f of failed) if (!known.has(f.id + f.reason)) { this.log.add("render.failed", { plugin: f.plugin, reason: f.reason, stopped: f.stopped }); this.say("error", "status.voiceFailed", { plugin: f.plugin, detail: f.reason }); }
       if (now - place >= PLACE) { place = now; this.#move(s.beat); }
       if (now - meters >= METERS) {
         meters = now;
@@ -384,6 +413,14 @@ export class Session {
     tick(performance.now());
   }
 
+  #rendering(next: Rendering | null) {
+    const was = this.#state.rendering, open = next && (next.failed.length || next.ready < next.total) ? next : null;
+    if (JSON.stringify(was) === JSON.stringify(open)) return;
+    this.#set({ rendering: open });
+  }
+  /** Tries again to make the sound that failed. */
+  renderAgain() { this.#song?.renderAgain(); const { rendering } = this.#state; if (rendering) this.#set({ rendering: this.#state.mode === "playing" ? { ...rendering, failed: [] } : null }); }
+
   /** Stops where the song is. The next `play` goes on there. */
   pause() { return this.#state.mode === "playing" ? this.#end("", "status.paused") : Promise.resolve(); }
   /** Stops and goes back to where it began. When nothing plays, it goes to the start of the song, and a repeated section ends. */
@@ -401,10 +438,13 @@ export class Session {
     }
     this.#audio.rest();
     this.#meters.forEach((f) => f(null));
-    this.#set({ mode: "idle", tail: false });
+    const { rendering } = this.#state;
+    this.#set({ mode: "idle", tail: false, rendering: rendering?.failed.length ? rendering : null });
     this.say(tone, key, values);
   }
 
+  /** Where the song is, or where it begins when the sound for that is there. */
+  #beat(song: Playing) { const s = song.status(); return s.rendering?.waiting ? this.#place : s.beat; }
   /** Moves the place, also while playing. */
   async seek(beat: number) {
     const { mode, loop } = this.#state;
@@ -423,7 +463,7 @@ export class Session {
     const next = loop && this.#fit(loop);
     this.#set({ loop: next });
     if (this.#state.mode !== "playing") { if (next && (this.#place < next.from || this.#place >= next.to)) this.#move(this.#begun = next.from); return; }
-    const at = this.#song!.status().beat;
+    const at = this.#beat(this.#song!);
     await this.seek(next && (at < next.from || at >= next.to) ? next.from : at);
   }
 
@@ -472,7 +512,7 @@ export class Session {
         song.made = made;
         this.log.add("edit.sound", { ms: Math.round(performance.now() - started), errors });
         const now = this.#state.loop, was = this.#looped;
-        if (now && was && (now.from !== was.from || now.to !== was.to) && (this.#state.mode as Mode) === "playing") { const { beat } = song.status(); await song.play(beat >= now.from && beat < now.to ? beat : now.from, (this.#looped = now)); }
+        if (now && was && (now.from !== was.from || now.to !== was.to) && (this.#state.mode as Mode) === "playing") { const beat = this.#beat(song); await song.play(beat >= now.from && beat < now.to ? beat : now.from, (this.#looped = now)); }
       } catch (e) {
         refused = made;
         this.log.add("edit.failed", { message: messageOf(e) });

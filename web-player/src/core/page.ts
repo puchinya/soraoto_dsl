@@ -10,7 +10,7 @@ import { encodeOpus } from "./opus.ts";
 import * as player from "./player.ts";
 import { Bodies } from "./plugin/bodies.ts";
 import type { Thread } from "./plugin/editor.ts";
-import { type Opened, Plugins, installedId } from "./plugin/plugins.ts";
+import { type Opened, Plugins, installedId, withoutRenderer } from "./plugin/plugins.ts";
 import { Users } from "./plugin/users.ts";
 import { Session } from "./session.ts";
 import { type Compiler, songCompiler } from "./song.ts";
@@ -50,12 +50,15 @@ export const users = new Users(library.database), bodies = new Bodies(library.da
   channel: new BroadcastChannel("soraoto-files") as unknown as Channel,
 });
 /** The folder `Plugins`. */
-export const plugins = new Plugins(library.database, bodies, { catalog, download: (module) => fetchFile(`wasm/plugins/dsp/${module}/plugin.wasm`) });
+export const plugins = new Plugins(library.database, bodies, { catalog, download: (module, form) => fetchFile(`wasm/plugins/dsp/${module}/plugin.${form}`) });
 /** A plugin by what the catalog or an import of a song names. */
 export async function openPlugin(module: string): Promise<Opened> {
   const id = installedId(module);
   if (id !== undefined) return plugins.installed(id);
-  return module.endsWith(".wasm") ? { module: await fetchModule(module), resources: new Map(), shared: false } : plugins.standard(module);
+  if (!module.endsWith(".wasm")) return plugins.standard(module);
+  const code = await fetchModule(module);
+  withoutRenderer(checkedDescriptor(code));
+  return { module: code, resources: new Map(), shared: false };
 }
 player.files.open = openPlugin;
 player.files.body = (sha256) => bodies.get(sha256);

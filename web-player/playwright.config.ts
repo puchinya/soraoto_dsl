@@ -18,7 +18,7 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${PORT}/`, locale: "en-US" },
   webServer: { command: `npx vite preview --port ${PORT} --strictPort`, url: `http://localhost:${PORT}/`, reuseExistingServer: false },
   projects: [
-    ...(process.env.CI ? ["page", "edit", "plugin", "sync"].map((name) => ({ name: `${name}-chrome`, testMatch: `${name}.spec.ts`, use: chrome })) : []),
+    ...(process.env.CI ? ["page", "edit", "plugin", "voices", "sync"].map((name) => ({ name: `${name}-chrome`, testMatch: `${name}.spec.ts`, use: chrome })) : []),
     { name: "page", testMatch: "page.spec.ts", use: chromium },
     { name: "page-webkit", testMatch: "page.spec.ts", use: devices["Desktop Safari"] },
     { name: "page-firefox", testMatch: "page.spec.ts", use: firefox },
@@ -27,6 +27,9 @@ export default defineConfig({
     { name: "plugin", testMatch: "plugin.spec.ts", use: chromium },
     { name: "plugin-webkit", testMatch: "plugin.spec.ts", use: devices["Desktop Safari"] },
     { name: "plugin-firefox", testMatch: "plugin.spec.ts", use: firefox },
+    { name: "voices", testMatch: "voices.spec.ts", use: chromium },
+    { name: "voices-webkit", testMatch: "voices.spec.ts", grepInvert: /plays/, use: devices["Desktop Safari"] },
+    { name: "voices-firefox", testMatch: "voices.spec.ts", use: firefox },
     { name: "sync", testMatch: "sync.spec.ts", use: chromium },
     { name: "sync-webkit", testMatch: "sync.spec.ts", use: devices["Desktop Safari"] },
     { name: "sync-firefox", testMatch: "sync.spec.ts", use: firefox },

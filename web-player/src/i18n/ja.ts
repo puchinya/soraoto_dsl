@@ -7,6 +7,7 @@ export const ja = {
     keepsLast: "誤り{errors}件 · 前の内容を鳴らし続けます", notApplied: "編集を反映できません · 前の内容を鳴らし続けます", undone: "元に戻しました", redone: "やり直しました",
     exported: "{name}を書き出しました", exportFailed: "書き出しに失敗しました: {message}", rendering: "{rate} Hz / {detail}を書き出しています…", rendered: "{name}を書き出しました · {size} MB", renderFailed: "書き出しに失敗しました: {message}",
     filesMissing: "{plugin}のファイル{names}がないので、使わずに鳴らします", filesOther: "{plugin}のファイル{names}は、曲が使う内容と違うものしかないので、使わずに鳴らします", plugin: "{plugin}: {detail}",
+    voices: "歌声などを合成しています… {percent}%", voiceFailed: "{plugin}の音を合成できませんでした: {detail}", making: "合成中 {ready}/{total}", again: "合成できなかった音があります。もう一度",
     notKept: "保存できません: {message}", twoTabs: "別のタブでも変えていたので、ここの内容は「{title}」として残しました", arrived: "ほかで変えた内容に入れ替わりました",
   },
   refused: {

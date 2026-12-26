@@ -145,9 +145,14 @@ impl TimeMap {
     }
 
     pub fn sample(&self, beat: f64) -> i64 {
+        round(self.exact(beat))
+    }
+
+    /// Without rounding, for lengths that do not depend on the place.
+    pub fn exact(&self, beat: f64) -> f64 {
         let i = self.tempo.partition_point(|(_, t)| t.beat <= beat).max(1) - 1;
         let (start, t) = &self.tempo[i];
-        round((start + t.seconds(beat)) * self.sample_rate)
+        (start + t.seconds(beat)) * self.sample_rate
     }
 
     pub fn musical(&self, sample: i64) -> Musical {

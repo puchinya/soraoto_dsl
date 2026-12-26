@@ -1,6 +1,7 @@
 // What the compiler says, in Japanese. A message without a rule stays in English.
 const RULES: [RegExp, string][] = [
   [/^(\S+) has no preset ([^\s.]+)(?:\. Did you mean (.+)\?)?/, "$1 に $2 という音色はありません"],
+  [/^(.+) has a program that makes its sound, and only plugins of the player may run one/, "$1は、音を先に作るプログラムを含みます。これを動かせるのは標準プラグインだけです"],
   [/^Nothing uses (\$\S+)/, "変数 $1 は、どこでも使っていません"],
   [/^Nothing plays (\S+)/, "セクション $1 は、アレンジに入っていません"],
   [/^(\S+) has (\d+) of the (\d+) bars\. The rest is silent/, "$1 は$3小節のうち$2小節だけです。残りは鳴りません"],

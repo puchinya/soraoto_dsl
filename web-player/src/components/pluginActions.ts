@@ -78,7 +78,7 @@ export async function addPlugins(list?: readonly File[]) {
 export function usePluginActions() {
   const desk = useDesk(), files = useLibrary();
   /** What the plugin says about itself. Nobody has checked it. */
-  const about = (p: PluginRow) => desk.ask({ title: `${p.name} ${p.version}`, text: [t("folder.vendor", { vendor: p.vendor }), `ID: ${p.plugin}`, `${p.form === "wasm" ? ".wasm" : ".soraotoplug"} · ${sizeText(p.size)}`, p.origin === "standard" ? t("folder.standardHint") : t("modules.users", { n: library.usersOf(p.plugin).length }), `SHA-256: ${p.sha256}`].join("\n"), ok: t("screen.close"), fields: [] });
+  const about = (p: PluginRow) => desk.ask({ title: `${p.name} ${p.version}`, text: [t("folder.vendor", { vendor: p.vendor }), `ID: ${p.plugin}`, `${p.form === "wasm" ? ".wasm" : ".soraotoplug"} · ${sizeText(p.size)}`, p.origin === "standard" ? t("folder.standardHint") : t("modules.users", { n: library.usersOf(p.plugin).length }), `SHA-256: ${p.sha256}`].join("\n"), ok: t("screen.close"), tells: true, fields: [] });
   async function remove(p: PluginRow) {
     const users = library.usersOf(p.plugin), own = files.resources.filter((r) => r.home === `user:${p.plugin}`), { titleOf } = await import("../core/library.ts");
     const got = await desk.ask({

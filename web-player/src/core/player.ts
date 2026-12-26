@@ -1,5 +1,6 @@
 // The engine: loads songs for playing and renders them to audio data.
 import { type Source, createEngine, descriptorOf, unsupported } from "../../../engine/host/engine.ts";
+import rendererUrl from "../../../engine/host/renderer.worker.ts?worker&url";
 import sinkUrl from "../../../engine/host/sink.ts?worker&url";
 import workerUrl from "../../../engine/host/worker.ts?worker&url";
 import { filesOf } from "../../../engine/ui/archive.ts";
@@ -22,7 +23,7 @@ const engines = new Map<number, ReturnType<typeof createEngine>>();
 function engineAt(sampleRate: number) {
   let starting = engines.get(sampleRate);
   if (!starting) {
-    starting = Promise.all(["engine", "relay"].map((n) => fetchModule(`wasm/${n}.wasm`))).then(([engine, relay]) => createEngine({ engine, relay, sampleRate, workerUrl: new URL(workerUrl, document.baseURI), sinkUrl: new URL(sinkUrl, document.baseURI) }));
+    starting = Promise.all(["engine", "relay"].map((n) => fetchModule(`wasm/${n}.wasm`))).then(([engine, relay]) => createEngine({ engine, relay, sampleRate, workerUrl: new URL(workerUrl, document.baseURI), sinkUrl: new URL(sinkUrl, document.baseURI), rendererUrl: new URL(rendererUrl, document.baseURI) }));
     engines.set(sampleRate, starting);
     starting.catch(() => engines.delete(sampleRate));
   }
@@ -59,9 +60,9 @@ async function keptOf({ id, module, state, files: own, slots }: Made["sources"][
 const sourcesOf = (made: Made) => Promise.all(made.sources.map(async (source): Promise<Source> => {
   const { files: _, state: __, slots: ___, ...plain } = source;
   if (source.module.startsWith("builtin:")) return plain;
-  const { module, resources, shared } = await files.open(source.module), reads = WebAssembly.Module.imports(module).some((i) => i.name === "asset_open");
+  const { module, resources, shared, renderer } = await files.open(source.module), reads = WebAssembly.Module.imports(module).some((i) => i.name === "asset_open");
   // Plugins of the player share the memory of the engine. Others could damage it.
-  return { ...plain, ...await keptOf(source, descriptorOf(module).id), ...(reads && { resources: async () => new Map<string, Uint8Array | Blob>([...resourcesOf(await filesOf(module)), ...resources]) }), module, memory: shared ? "shared" : "isolated" };
+  return { ...plain, ...await keptOf(source, descriptorOf(module).id), ...(reads && { resources: async () => new Map<string, Uint8Array | Blob>([...resourcesOf(await filesOf(module)), ...resources]) }), ...(renderer && { renderer }), module, memory: shared ? "shared" : "isolated" };
 }));
 
 async function open(made: Made, sampleRate: number, mode: "realtime" | "offline") {
@@ -87,6 +88,11 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
       const at = song.sampleAt(beat);
       return loop ? song.play({ at, loop: [song.sampleAt(loop.from), song.sampleAt(loop.to)], from }) : song.play({ at, frames: song.length + tail - at, from });
     },
+    /** Whether sound that is made ahead of time is not there yet (spec §31.16). `ready` waits for it, and is false when something else came. */
+    waits: (beat: number, loop: { from: number; to: number } | null) => song.waits({ at: song.sampleAt(beat), loop: loop && [song.sampleAt(loop.from), song.sampleAt(loop.to)] }),
+    ready: (beat: number, loop: { from: number; to: number } | null) => song.ready({ at: song.sampleAt(beat), loop: loop && [song.sampleAt(loop.from), song.sampleAt(loop.to)] }),
+    /** Tries again to make what failed. */
+    renderAgain: () => song.renderAgain(),
     /** The beat that leaves the engine now. */
     beat: () => song.beatAt(song.status().position),
     /** The time of the context when a beat that comes soon leaves the engine. */
@@ -126,9 +132,10 @@ export async function render(made: Made, sampleRate: number, audible: Audible, o
   const { song, tail } = await open(made, sampleRate, "offline"), frames = song.length + tail;
   try {
     const channels = [0, 1].map(() => new Float32Array(Math.ceil(frames / 128) * 128));
-    let at = 0;
+    let at = 0, first = 0;
     song.setAudible(made.tracks.map(audible));
-    await song.render({ frames, onBlock(...block) { block.forEach((b, c) => channels[c].set(b, at)); at += 128; if (at % 48000 < 128) onProgress(at / frames); } });
+    // Making the sound of a voice takes longer than all the rest.
+    await song.render({ frames, onRendered: (share) => { first = 0.9; onProgress(share * first); }, onBlock(...block) { block.forEach((b, c) => channels[c].set(b, at)); at += 128; if (at % 48000 < 128) onProgress(first + (1 - first) * at / frames); } });
     const { faults, faulty } = song.status();
     if (faults) throw new Error(`${faulty} failed while rendering`);
     return { sampleRate, length: frames, numberOfChannels: 2, getChannelData: (c: number) => channels[c].subarray(0, frames) };

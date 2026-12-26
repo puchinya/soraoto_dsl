@@ -38,7 +38,7 @@ const text = (value: string | number) => String(value);
           </div>
         </template>
       </div>
-      <div class="end"><span role="alert">{{ wrong }}</span><button type="button" @click="desk.question.done(null)">{{ t("ask.cancel") }}</button><button class="go" :class="{ red: desk.question.red }">{{ desk.question.ok }}</button></div>
+      <div class="end"><span role="alert">{{ wrong }}</span><button v-if="!desk.question.tells" type="button" @click="desk.question.done(null)">{{ t("ask.cancel") }}</button><button class="go" :class="{ red: desk.question.red }">{{ desk.question.ok }}</button></div>
     </form>
   </dialog>
 </template>

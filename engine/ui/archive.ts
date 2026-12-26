@@ -111,35 +111,35 @@ async function listOf(zip: Blob): Promise<Listed[]> {
 /** Never makes more than `size` bytes. */
 const inflated = (raw: Blob, size: number) => { let sum = 0; return new Response(raw.stream().pipeThrough(new DecompressionStream("deflate-raw")).pipeThrough(new TransformStream<Uint8Array, Uint8Array<ArrayBuffer>>({ transform(part, c) { if ((sum += part.length) > size) throw new TypeError("a file is larger than it says"); c.enqueue(part as Uint8Array<ArrayBuffer>); } }))).blob(); };
 
-/** `resources` has the files of `/resources/` by their path in it. */
-export interface PluginPackage { code: Blob; resources: Map<string, Blob> }
+/** `resources` and `renderer` have the files of these folders by their path in them. */
+export interface PluginPackage { code: Blob; resources: Map<string, Blob>; renderer: Map<string, Blob> }
 /** Opens a `.soraotoplug` (spec §22.1). Its files stay where they are until someone reads them. */
 export async function openPackage(zip: Blob): Promise<PluginPackage> {
-  const wrong = (what: string): never => { throw new TypeError(`the package cannot be used: ${what}`); }, list = await listOf(zip), seen = new Set<string>(), resources = new Map<string, Blob>();
+  const wrong = (what: string): never => { throw new TypeError(`the package cannot be used: ${what}`); }, list = await listOf(zip), seen = new Set<string>(), resources = new Map<string, Blob>(), renderer = new Map<string, Blob>(), folders: Record<string, Map<string, Blob>> = { resources, renderer };
   let code: Blob | undefined;
   if (list.length > MOST_FILES) wrong(`more than ${MOST_FILES} files`);
   for (const f of list) {
     const parts = f.path.replace(/\/$/, "").split("/"), key = f.path.normalize("NFC");
     if (f.path.includes("\ufffd") || /[\\:\p{Cc}]/u.test(f.path) || parts.some((p) => !p || p === "." || p === "..")) wrong(`${JSON.stringify(f.path)} is not a good path`);
-    if (parts[0] === "renderer") wrong("a plugin with /renderer/ is not supported yet");
     if (f.path === "bundle.cbor") wrong("a bundle of plugins is not supported");
     if (seen.has(key)) wrong(`${f.path} is there twice`);
     seen.add(key);
     if ((f.mode & 0xf000) === 0xa000) wrong(`${f.path} is a link`);
     if (f.path.endsWith("/")) { if (f.size) wrong(`${f.path} is a folder with content`); continue; }
-    if (f.path !== "plugin.wasm" && (parts[0] !== "resources" || parts.length < 2)) wrong(`${f.path} does not belong in it`);
+    if (f.path !== "plugin.wasm" && (!Object.hasOwn(folders, parts[0]) || parts.length < 2)) wrong(`${f.path} does not belong in it`);
     if (f.flags & 1 || (f.method !== 0 && f.method !== 8)) wrong(`${f.path} is packed in another way`);
     if (f.method ? f.size > MOST_RATIO * Math.max(1, f.packed) : f.size !== f.packed) wrong(`${f.path} has the wrong size`);
     if (f.path === "plugin.wasm" && f.size > MOST_CODE) wrong("the plugin is too large");
     const raw = await f.raw().catch(() => wrong(`${f.path} is cut off`)), body = f.method ? await inflated(raw, f.size).catch(() => wrong(`${f.path} is broken`)) : raw;
     if (body.size !== f.size) wrong(`${f.path} is broken`);
-    if (f.path === "plugin.wasm") code = body; else resources.set(f.path.slice(10), body);
+    if (f.path === "plugin.wasm") code = body; else folders[parts[0]].set(f.path.slice(parts[0].length + 1), body);
   }
-  return { code: code ?? wrong("there is no plugin.wasm"), resources };
+  if (renderer.size && !renderer.has("main.js")) wrong("there is no renderer/main.js");
+  return { code: code ?? wrong("there is no plugin.wasm"), resources, renderer };
 }
 /** Reads everything once and compares it with the sums. Gives the same package without compression, so that each file can be read in parts. */
 export async function plainPackage(zip: Blob): Promise<Blob> {
-  const sums = new Map((await listOf(zip)).map((f) => [f.path, f])), { code, resources } = await openPackage(zip), all = [{ path: "plugin.wasm", body: code }, ...[...resources].map(([path, body]) => ({ path: `resources/${path}`, body }))], out: { path: string; body: Blob; crc: number }[] = [];
+  const sums = new Map((await listOf(zip)).map((f) => [f.path, f])), { code, ...folders } = await openPackage(zip), all = [{ path: "plugin.wasm", body: code }, ...Object.entries(folders).flatMap(([folder, files]) => [...files].map(([path, body]) => ({ path: `${folder}/${path}`, body })))], out: { path: string; body: Blob; crc: number }[] = [];
   for (const { path, body } of all) { const crc = await crcOf(body); if (crc !== sums.get(path)!.crc) throw new TypeError(`the package cannot be used: ${path} is broken`); out.push({ path, body, crc }); }
   return [...sums.values()].some((f) => f.method) ? pack(out) : zip;
 }

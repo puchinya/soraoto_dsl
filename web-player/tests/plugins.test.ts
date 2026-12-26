@@ -47,12 +47,23 @@ test("a .wasm and a .soraotoplug go in, and a song finds either by its ID", asyn
   await s.plugins.remove(row, false); assert.match((await wrong())[0], /not installed/); assert.deepEqual(await s.plugins.all(), []);
 });
 
+test("only a plugin of the player may have a renderer", async () => {
+  const body = readFileSync(new URL("../../build/engine/singer.soraotoplug", import.meta.url)), sha256 = await hashOf(blob(body)), about = { name: "Example Singer", vendor: "s", version: "1" };
+  const list = { Singer: { id: "soraoto.example.singer", module: "singer", kind: "instrument", parameters: [], presets: {}, about, file: { sha256, size: body.length, form: "soraotoplug" } } } as Catalog, s = setUp({ list, files: { singer: body } });
+  const opened = await s.plugins.standard("singer"); assert.deepEqual([opened.renderer?.id, opened.shared, opened.renderer?.files.has("renderer/main.js")], [sha256, true, true]); assert.equal((await s.plugins.all())[0].form, "soraotoplug");
+  await assert.rejects(s.plugins.check(blob(body)), /only plugins of the player/); await assert.rejects(s.plugins.check(blob(wasm("singer"))), /only plugins of the player/); await assert.rejects(async () => s.plugins.check(await plugged({ "renderer/main.js": new Blob(["a"]) })), /only plugins of the player/);
+  // A row may come from another device with an older look at it.
+  const row: PluginRow = { id: "user/soraoto.example.singer", plugin: "soraoto.example.singer", origin: "user", ...about, kind: "instrument", form: "soraotoplug", sha256, size: body.length, changed: 1 };
+  await s.plugins.take(row); await assert.rejects(s.plugins.installed(row.plugin), /only plugins of the player/);
+  const other = setUp({ list, files: { singer: Uint8Array.from([...body, 0]) } }); await assert.rejects(other.plugins.standard("singer"), /not the file/);
+});
+
 test("only a good plugin goes in, and nothing is kept of another", async () => {
   const s = setUp(), refuse = async (file: Blob | Promise<Blob>, why: RegExp) => assert.rejects(async () => s.plugins.check(await file), why);
   await refuse(blob(new Uint8Array(100)), /neither/); await refuse(new Blob([]), /neither/); await refuse(blob(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])), /not a plugin/); await refuse(blob(SKETCH.subarray(0, 5000)), /./);
   await refuse(blob(readFileSync(new URL("../../build/engine/engine-wasm.wasm", import.meta.url))), /not a plugin/);
   await refuse(variant({ id: "../up" }), /good id/); await refuse(variant({ id: "a/b" }), /good id/); await refuse(variant({ vendor: "" }), /vendor/); await refuse(variant({ kinds: ["analyzer"] }), /no instrument/);
-  await refuse(zip({ "resources/a": new Blob(["a"]) }), /no plugin\.wasm/); await refuse(plugged({ "renderer/worker.js": new Blob(["a"]) }), /renderer.*not supported yet/); await refuse(zip({ "bundle.cbor": new Blob(["a"]) }), /bundle/);
+  await refuse(zip({ "resources/a": new Blob(["a"]) }), /no plugin\.wasm/); await refuse(plugged({ "renderer/worker.js": new Blob(["a"]) }), /no renderer\/main\.js/); await refuse(zip({ "bundle.cbor": new Blob(["a"]) }), /bundle/);
   for (const path of ["resources/../../x", "/plugin.wasm", "resources\\x", "resources//x", "c:/x", "resources/./x"]) await refuse(plugged({ [path]: new Blob(["a"]) }), /not a good path/);
   await refuse(plugged({ "ui/main.soraotoui": new Blob(["a"]) }), /does not belong/);
   const body = new Blob(["same"]), crc = await crcOf(body), code = { path: "plugin.wasm", body: blob(SKETCH), crc: await crcOf(blob(SKETCH)) };

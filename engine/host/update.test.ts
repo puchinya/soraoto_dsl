@@ -2,43 +2,14 @@
 import { readFileSync } from "node:fs";
 import { Float, encode } from "./cbor.ts";
 import { createEngine } from "./engine.ts";
+import { CI, output } from "./heard.ts";
 
 const dir = new URL("../../build/engine/", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
 const [engine, relay, tone, echo, drum, synth, sketch] = ["engine-wasm", "relay", "tone", "echo", "drum-machine", "super-synth", "sketch"].map(module);
-// A computer of a CI service may be too slow for real time, so underruns are neither checked nor kept there.
-const CI = !!process.env.CI;
 const steady = (s) => CI || s.status().underruns === 0;
 let failed = 0;
 const check = (name, pass, detail = "") => { if (!pass) failed++; console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`); };
-
-let registered;
-/** The parts of a browser that the output needs. */
-const browser = globalThis as any;
-browser.AudioWorkletProcessor = class { port = { postMessage() {} }; };
-browser.registerProcessor = (_, c) => { registered = c; };
-browser.currentFrame = 0;
-await import("./sink.ts" as string);
-browser.AudioWorkletNode = class {
-  port: any; song: any;
-  heard = [];
-  constructor(context, _, { processorOptions }) {
-    const sink = new registered({ processorOptions }), start = performance.now();
-    this.port = { postMessage: (m) => sink.port.onmessage({ data: m }) };
-    sink.port.postMessage = (m) => this.port.onmessage?.({ data: m });
-    let pulled = 0;
-    const timer = setInterval(() => {
-      for (const due = (performance.now() - start) * 0.375; pulled < due; pulled++) {
-        if (context.state !== "running") continue;
-        const out = [new Float32Array(128), new Float32Array(128)];
-        const before = CI && this.song?.status().underruns;
-        if (!sink.process([], [out], {})) { clearInterval(timer); return; }
-        if (!CI || this.song?.status().underruns === before) this.heard.push(...out[0]);
-      }
-    }, 3);
-  }
-  disconnect() {}
-};
 
 /** `names` are tracks with a tone and an echo each. */
 interface Made { plan: any; sources: any[]; add?(id: string, module: any, params: object, more?: object): number }
@@ -67,8 +38,8 @@ async function rendered(made, memory = "shared", options = {}) {
   return out;
 }
 async function playing(made: Made, memory: string, options?: { at?: number; loop?: [number, number] | null; frames?: number }) {
-  const s = await e.load(made.plan, placed(made, memory), { mode: "realtime" }), context = { sampleRate: 48000, state: "running", audioWorklet: { addModule: async () => {} } };
-  const node: any = await s.connect(context as any), { heard } = node;
+  const s = await e.load(made.plan, placed(made, memory), { mode: "realtime" }), context = output();
+  const node: any = await s.connect(context), { heard } = node;
   node.song = s;
   await s.play(options);
   const until = (sample) => wait(() => s.status().position >= sample);

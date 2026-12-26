@@ -43,8 +43,23 @@ export const normalizedOf = (d: Descriptor, path: string, value: Value) => norma
 /** The buses that an instance has without a song. */
 export const usualBuses = (d: Descriptor) => d.audio_buses.filter((b) => b.required || b.default_active).map((b) => ({ bus_id: b.id, layout: stereo(b) ?? b.supported_layouts[0], presentation_latency_samples: 0 }));
 
+/** The words that a bus understands, if it can. */
+export const vocal = (d: Descriptor) => !!d.event_buses.find((b) => b.direction === "input")?.dialects?.includes("soraoto-vocal-v1");
+/** Throws when the renderer of a descriptor cannot be used, or when a package has none for it (spec §31.16). */
+export function checkRenderer(d: Descriptor, files: Pick<ReadonlyMap<string, unknown>, "has"> | undefined) {
+  const r = d.renderer, buses = d.audio_buses.filter((b) => b.role === "rendered"), whole = (v: unknown, most: number) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= most;
+  if (!r) {
+    if (buses.length) throw new TypeError(`${d.name} has a rendered bus without a renderer`);
+    if (files?.has("renderer/main.js")) throw new TypeError(`${d.name} has a renderer that its descriptor does not name`);
+    return;
+  }
+  if (!files?.has("renderer/main.js")) throw new TypeError(`${d.name} needs a renderer, and there is no renderer/main.js`);
+  const known = Array.isArray(r.parameters) && r.parameters.every((id) => d.parameters.some((p) => p.id === id));
+  if (buses.length !== 1 || buses[0].id !== r.bus_id || buses[0].direction !== "input" || !known || !whole(r.control_hz, 1000) || !whole(r.timeout_ms, 600_000)) throw new TypeError(`the renderer of ${d.name} is not described well`);
+}
+
 /** `PluginConfigV1` of an instance that sounds. */
-export function configuration(d: Descriptor, buses: object[], state: Uint8Array | undefined, files: readonly { name: string; size: number; slot?: string }[], { sampleRate, mode, events, points }: { sampleRate: number; mode: string; events: number; points: number }) {
+export function configuration(d: Descriptor, buses: object[], state: Uint8Array | undefined, files: readonly { name: string; size: number; slot?: string }[], { sampleRate, mode, events, points, text = 0 }: { sampleRate: number; mode: string; events: number; points: number; text?: number }) {
   return {
     abi: 1, sample_rate: new Float(sampleRate), sample_format: "f32", max_frames: FRAMES, process_mode: mode,
     io_mode: ["advanced", "simple", "offline"].find((m) => d.io_modes.includes(m)), automation_state: "read",
@@ -52,9 +67,9 @@ export function configuration(d: Descriptor, buses: object[], state: Uint8Array 
     host_capabilities: [], control_quantum_samples: 32,
     role: "processor", state_bytes: state?.length ?? 0, files: files.map(({ name, size, slot }) => ({ name, size, ...(slot && { slot }) })), spare_bytes: 0,
     active_audio_buses: buses,
-    active_event_buses: d.event_buses.filter((b) => b.direction === "input").map((b) => ({ bus_id: b.id, dialect: "soraoto-note-v1" })),
+    active_event_buses: d.event_buses.filter((b) => b.direction === "input").map((b) => ({ bus_id: b.id, dialect: b.dialects?.includes("soraoto-vocal-v1") ? "soraoto-vocal-v1" : "soraoto-note-v1" })),
     data_exchange_queues: [],
-    capacities: { input_events: events, output_events: 0, input_parameter_points: points, output_parameter_points: 0, modulation_buffers: 0, host_requests: 0, asset_requests: 0, asset_completions: 0, data_exchange_packets: 0, input_blob_bytes: 0, output_blob_bytes: 0 },
+    capacities: { input_events: events, output_events: 0, input_parameter_points: points, output_parameter_points: 0, modulation_buffers: 0, host_requests: 0, asset_requests: 0, asset_completions: 0, data_exchange_packets: 0, input_blob_bytes: text, output_blob_bytes: 0 },
   };
 }
 

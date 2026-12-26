@@ -240,7 +240,7 @@ fn edge(id: &str, from: usize, to: usize) -> Edge {
     Edge { id: id.into(), from, to: Target::Channel(to), pre: false, gain: Curve::constant(0.0) }
 }
 fn note(beat: f64, length: f64, pitch: f64, velocity: f32) -> Note {
-    Note { beat, length, pitch, velocity, channel: 0xffff, articulation: 0, expressions: vec![] }
+    Note { beat, length, pitch, velocity, channel: 0xffff, articulation: 0, expressions: vec![], lyric: None }
 }
 fn track(id: &str, instrument: usize, notes: Vec<Note>) -> Track {
     Track { id: id.into(), instrument, channel: None, bend: Curve::constant(0.0), notes }
@@ -255,7 +255,7 @@ fn pedal(curves: Vec<Curve>) -> Param {
 impl Song {
     /// 120 bpm, so one beat is 24000 samples. Every plugin has input bus 1, sidechain bus 2 and output bus 3.
     fn new(channels: Vec<Channel>, edges: Vec<Edge>, tracks: Vec<Track>, make: impl Fn() -> Vec<Box<dyn Processor>> + 'static) -> Self {
-        let plugins = make().iter().map(|_| Plugin { event_bus: 0, input_bus: Some(1), output_bus: 3, merge: true, params: vec![] }).collect();
+        let plugins = make().iter().map(|_| Plugin { event_bus: 0, input_bus: Some(1), rendered_bus: None, output_bus: 3, merge: true, vocal: false, params: vec![] }).collect();
         let tempo = vec![Tempo { beat: 0.0, end_beat: f64::INFINITY, bpm: 120.0, end_bpm: 120.0, shape: Shape::Step }];
         let master = channels.len() - 1;
         Self { plan: Plan { tempo, meter: vec![], length: 8.0, channels, master, edges, plugins, tracks }, make: Box::new(make) }

@@ -2141,7 +2141,7 @@ import plugin SuiteSynth from "./Suite.soraotobundle#net.vendor.super-synth"
 
 ### インストール済みのPlugin
 
-Hostは、利用者が取り込んだPluginを`Plugins`フォルダで管理できる。形式は、`.wasm`と、`/renderer/`のない`.soraotoplug`とする。曲からは、`./Plugins/`に続けてPluginの`id`と拡張子を書く。
+Hostは、利用者が取り込んだPluginを`Plugins`フォルダで管理できる。形式は、`.wasm`と`.soraotoplug`とする。合成器を持つPluginは取り込めない(§31.16)。曲からは、`./Plugins/`に続けてPluginの`id`と拡張子を書く。
 
 ```soraoto
 import plugin Singer from "./Plugins/net.vendor.singer.soraotoplug"

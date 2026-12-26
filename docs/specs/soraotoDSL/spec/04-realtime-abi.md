@@ -2266,6 +2266,7 @@ commands
 canvases
 description
 state_schema
+renderer
 ```
 
 missing required field は load error。
