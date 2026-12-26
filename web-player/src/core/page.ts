@@ -3,6 +3,7 @@ import type { Catalog } from "../../../engine/compiler/index.ts";
 import { descriptorOf } from "../../../engine/host/engine.ts";
 import { memoryDatabase, openDatabase } from "./database.ts";
 import { type Channel, Library } from "./library.ts";
+import { MidiKeys } from "./midi.ts";
 import { fetchModule, urlOf } from "./modules.ts";
 import { encodeOpus } from "./opus.ts";
 import * as player from "./player.ts";
@@ -42,7 +43,7 @@ export const session: Session = new Session({
   module: (name) => studio.textOfModule(name),
   player, encodeWav, encodeOpus,
   // The engine computes far ahead by itself, so the output needs no deep buffer.
-  createContext: () => new AudioContext({ latencyHint: "balanced" }),
+  createContext: (latencyHint) => new AudioContext({ latencyHint }),
   save(bytes, name, type) {
     const url = URL.createObjectURL(new Blob([bytes], { type })), link = document.createElement("a");
     link.href = url;
@@ -64,6 +65,8 @@ export const studio: Studio = new Studio(session, library, {
     return response.text();
   },
 });
+
+export const midi = new MidiKeys();
 
 const key = new Key(new BroadcastChannel(KEYS) as unknown as Channel);
 export const sync = new Sync(library, new Drive(() => key.token), {

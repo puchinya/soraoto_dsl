@@ -1,5 +1,6 @@
 // The metronome. It goes to the output beside the song, so no export and no meter has it.
 import type { Song } from "../../../engine/compiler/song.ts";
+import { outOf } from "./audio.ts";
 import { meterAt, tempoAt } from "./timing.ts";
 
 const AHEAD = 0.1;
@@ -9,7 +10,7 @@ export function click(context: AudioContext, at: number, strong: boolean, volume
   gain.gain.setValueAtTime(volume * (strong ? 0.5 : 0.3), at);
   gain.gain.exponentialRampToValueAtTime(1e-4, at + 0.05);
   osc.connect(gain);
-  gain.connect(context.destination);
+  gain.connect(outOf(context));
   osc.start(at);
   osc.stop(at + 0.06);
   osc.onended = () => { osc.disconnect(); gain.disconnect(); };

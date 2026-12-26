@@ -29,7 +29,7 @@ function key(e: KeyboardEvent) {
 
 <template>
   <div class="kn" role="slider" :tabindex="off ? -1 : 0" :aria-label="label" :aria-valuemin="min" :aria-valuemax="max" :aria-valuenow="+now.toFixed(3)" :aria-valuetext="human(now, unit)" :aria-disabled="off" :title="`${label}: ${t('knob.hint')}`" @pointerdown="off || down($event)" @dblclick="off || type()" @keydown="off || key($event)">
-    <svg viewBox="0 0 52 52" aria-hidden="true"><path :d="arc(1)" stroke="#17181a" stroke-width="5" fill="none" /><path :d="arc(Math.max(0.002, place))" :stroke="color" stroke-width="5" fill="none" /><circle cx="26" cy="26" r="15" fill="#4b4e53" /><path :d="`M${on(6, place)}L${on(13, place)}`" stroke="#fff" stroke-width="2.5" stroke-linecap="round" /></svg>
+    <svg viewBox="0 0 52 52" aria-hidden="true"><path :d="arc(1)" stroke="var(--k-bg)" stroke-width="5" fill="none" /><path :d="arc(Math.max(0.002, place))" :stroke="color" stroke-width="5" fill="none" /><circle cx="26" cy="26" r="15" fill="var(--k-face)" /><path :d="`M${on(6, place)}L${on(13, place)}`" stroke="var(--high)" stroke-width="2.5" stroke-linecap="round" /></svg>
     <span>{{ label }}</span>
     <div v-if="typing === null">{{ human(now, unit) }}</div><div v-else><input ref="field" v-model="typing" :aria-label="t('knob.value', { name: label })" @keydown.enter.stop="typed(true)" @keydown.esc.stop="typed(false)" @keydown.stop @blur="typed(true)" />{{ suffix }}</div>
   </div>

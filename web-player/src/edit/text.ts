@@ -3,7 +3,7 @@ import type { Span } from "../../../engine/compiler/ast.ts";
 
 export interface Change { from: number; to: number; text: string }
 /** Why something cannot be done. The screen has the words for it. */
-export type Reason = "gone" | "mistake" | "fragment" | "tone" | "full" | "outside" | "copied" | "taken" | "name" | "meter" | "repeat" | "cannot";
+export type Reason = "gone" | "mistake" | "fragment" | "tone" | "full" | "outside" | "copied" | "taken" | "name" | "meter" | "repeat" | "silent" | "cannot";
 export class Refused extends Error {
   readonly reason: Reason;
   readonly detail: string;

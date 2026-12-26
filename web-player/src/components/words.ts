@@ -15,3 +15,4 @@ export const moment = (at: number) => new Date(at).toLocaleString(i18n.global.lo
 /** What an edit answered, in the language of the screen. */
 export const sayMessage = (m: Message) => t(m.key, m.values && "detail" in m.values && i18n.global.locale.value === "ja" ? { ...m.values, detail: inJapanese(String(m.values.detail)) } : m.values ?? {});
 export const STRENGTHS = ["!pp", "!p", "!mp", "!mf", "!f", "!ff"];
+export const NOTES = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"];

@@ -2,6 +2,7 @@
 import { type Source, createEngine, unsupported } from "../../../engine/host/engine.ts";
 import sinkUrl from "../../../engine/host/sink.ts?worker&url";
 import workerUrl from "../../../engine/host/worker.ts?worker&url";
+import { outOf } from "./audio.ts";
 import { type Levels, type LoudnessMeter, loudnessMeter } from "./loudness.ts";
 import { fetchModule } from "./modules.ts";
 import type { Made } from "./song.ts";
@@ -54,7 +55,7 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
   const opened = await open(made, context.sampleRate, "realtime"), { song } = opened;
   let { tail } = opened;
   let meter: LoudnessMeter | undefined, node: AudioWorkletNode;
-  try { (node = await song.connect(context)).connect(context.destination); }
+  try { (node = await song.connect(context)).connect(outOf(context)); }
   catch (e) { await song.dispose(); throw e; }
   const mix = () => song.setAudible(made.tracks.map(audible));
   let mixing: ReturnType<typeof setTimeout> | undefined;

@@ -5,7 +5,9 @@ import { type Change, refuse, textOf } from "./text.ts";
 import { type Song, letOf, sectionOf, writtenPart } from "./tree.ts";
 
 export type NoteBar = A.Bar<A.NoteItem> | A.Tail<A.NoteItem>;
-interface Frame { unit?: string; strength?: string; sections: A.Section[]; fragment?: string }
+/** What brings bars more than once, or from a definition. `size` is the number of bars of one time. */
+export interface Block { kind: "repeat" | "loop" | "again" | "fragment"; node: A.Span; times: number; size: number; name?: string }
+export interface Frame { unit?: string; strength?: string; sections: A.Section[]; fragment?: string; /** From the outside to the inside, but not what a fragment has inside. */ made?: readonly Block[] }
 /** One bar of a section. A bar that repeats has the same `bar` each time. */
 export interface Slot<B = NoteBar> { bar?: B; frame: Frame; /** Nothing can be tied into it. */ start: boolean; /** It stands in the part itself, and not in a fragment or a loop. */ plain: boolean }
 
@@ -17,33 +19,48 @@ function headOf(p: A.Pattern, frame: Frame): Frame {
   const last = (kind: "unit" | "strength") => p.items.findLast((i) => i.kind === kind) as A.Word | undefined;
   return { ...frame, unit: last("unit")?.text ?? frame.unit, strength: last("strength")?.text ?? frame.strength };
 }
-const wholeBars = (p: A.Pattern) => p.lanes || p.items.some((i) => i.kind === "bar" || i.kind === "repeat" || i.kind === "loop");
+export const wholeBars = (p: A.Pattern) => p.lanes || p.items.some((i) => i.kind === "bar" || i.kind === "repeat" || i.kind === "loop");
 /** The pattern behind `$name`, when this file has it as it is. */
 export function fragment(file: Song, sections: readonly A.Section[], ref: A.Ref): A.Pattern | undefined {
   const found = ref.args ? undefined : letOf(file, sections, ref.name);
   return found && !found.parameters && found.value.kind === "piped" && found.value.of.kind === "pattern" ? found.value.of : undefined;
 }
-type Items = readonly (A.PatternItem | A.Bar<unknown> | A.Repeat<unknown> | A.Tail<unknown> | { kind: "loop"; chords: A.Chords } & A.Span)[];
+export type Items = readonly (A.PatternItem | A.Bar<unknown> | A.Repeat<unknown> | A.Tail<unknown> | { kind: "loop"; chords: A.Chords } & A.Span)[];
+
+/** The frame of what a block has inside. */
+export const within = (frame: Frame, block: Block): Frame => (frame.fragment === undefined ? { ...frame, made: [...frame.made ?? [], block] } : frame);
 
 /** Bars in the order in which they play, as the compiler reads them. */
 export function lay<B extends A.Span & { items: unknown[]; again?: number }>(file: Song, items: Items, frame: Frame, limit: number, out: Slot<B>[] = [], plain = true, first = true): Slot<B>[] {
   const begin = out.length;
   for (const i of items) {
     if (out.length >= limit) break;
-    const start = first && out.length === begin;
+    const start = first && out.length === begin, at = out.length;
     if (i.kind === "bad") out.push({ frame, start, plain });
     else if (i.kind === "bar" || i.kind === "tail") {
       const bar = i as unknown as B & { bad?: true };
       if (bar.bad) { out.push({ frame, start, plain }); continue; }
-      if (bar.again) { for (let n = 0; n < bar.again && out.length && out.length < limit; n++) out.push({ ...out.at(-1)!, start: false, plain: false }); continue; }
+      if (bar.again) {
+        const last = out.at(-1);
+        if (!last) continue;
+        const own = frame.made ?? [], known = last.frame.made?.at(-1), same = known?.kind === "again" && last.frame.made!.length === own.length + 1, block: Block = same ? known : { kind: "again", node: i, times: 1, size: 1 }, next = same ? last.frame : { ...last.frame, made: [...own, block] };
+        block.times += bar.again;
+        // The bar that it repeats belongs to it, unless that one has a block of its own.
+        if (!same && (last.frame.made?.length ?? 0) === own.length) out[out.length - 1] = { ...last, frame: next };
+        for (let n = 0; n < bar.again && out.length < limit; n++) out.push({ ...last, frame: next, start: false, plain: false });
+        continue;
+      }
       const only = bar.items.length === 1 ? bar.items[0] as A.NoteItem : undefined, ref = only?.kind === "note" && only.sound.kind === "ref" ? only.sound : undefined, inner = ref && fragment(file, frame.sections, ref);
       if (inner && wholeBars(inner) && only?.kind === "note") {
-        for (let n = 0; n < only.times; n++) lay(file, inner.items, headOf(inner, { sections: frame.sections, fragment: ref.name }), limit, out, false);
+        const block: Block = { kind: "fragment", node: only, times: only.times, size: 0, name: ref.name }, { made } = within(frame, block);
+        for (let n = 0; n < only.times; n++) { lay(file, inner.items, headOf(inner, { sections: frame.sections, fragment: ref.name, ...(made && { made }) }), limit, out, false); block.size ||= out.length - at; }
       } else if (i.kind === "bar") out.push({ bar, frame, start, plain });
-    } else if (i.kind === "repeat") for (let n = 0; n < i.times; n++) lay(file, i.bars as Items, frame, limit, out, plain && i.times === 1, start && !n);
-    else if (i.kind === "loop") {
-      const inner = "chords" in i ? i.chords.items as Items : i.pattern.items;
-      while (out.length < limit) { const at = out.length; lay(file, inner, "chords" in i ? frame : headOf(i.pattern, frame), limit, out, false); if (out.length === at) break; }
+    } else if (i.kind === "repeat") {
+      const block: Block = { kind: "repeat", node: i, times: i.times, size: 0 }, inner = i.times > 1 ? within(frame, block) : frame;
+      for (let n = 0; n < i.times; n++) { lay(file, i.bars as Items, inner, limit, out, plain && i.times === 1, start && !n); block.size ||= out.length - at; }
+    } else if (i.kind === "loop") {
+      const inner = "chords" in i ? i.chords.items as Items : i.pattern.items, block: Block = { kind: "loop", node: i, times: 0, size: 0 }, own = within(frame, block);
+      while (out.length < limit) { const from = out.length; lay(file, inner, "chords" in i ? own : headOf(i.pattern, own), limit, out, false); if (out.length === from) break; block.size ||= out.length - from; }
     }
   }
   if (out.length > limit) out.length = limit;
@@ -198,10 +215,30 @@ export function writeCells(source: string, slot: Slot, cells: readonly Cell[], s
   return out;
 }
 
+/** Whether a pattern is drums: it has lanes, or it plays a variable that has them. */
+export function isDrums(file: Song, sections: readonly A.Section[], p: A.Pattern, depth = 0): boolean {
+  if (p.lanes) return true;
+  const first = (items: readonly unknown[]): boolean => { for (const i of items as Any[]) { if (i.kind === "loop") return isDrums(file, sections, i.pattern!, depth + 1); if (i.kind === "repeat") return first(i.bars!); if (i.kind === "bar" || i.kind === "tail") { const inner = depth < 8 && soleRef(i.items!), found = inner && fragment(file, sections, inner); return !!found && isDrums(file, sections, found, depth + 1); } } return false; };
+  return first(p.items);
+}
+type Any = { kind: string; pattern?: A.Pattern; bars?: unknown[]; items?: readonly unknown[] };
+/** The variable that stands alone in a bar. */
+export const soleRef = (items: readonly unknown[]): A.Ref | undefined => { const only = items.length === 1 ? items[0] as A.NoteItem | A.Ref : undefined; return only?.kind === "ref" ? only : only?.kind === "note" && only.sound.kind === "ref" ? only.sound : undefined; };
+/** Text that can begin a block. A unit at the start would count for all bars, so its bar gets braces of its own. */
+export const guarded = (text: string) => (text.startsWith("@") ? `( ${text.slice(0, text.indexOf("|") + 1)} )${text.slice(text.indexOf("|") + 1)}` : text);
+
+/** A bar as text of its own, for a place with this unit and strength. */
+export function barText(source: string, slot: Slot<{ items: unknown[] }> | undefined, unit: string | undefined, strength: string | undefined): string {
+  if (!slot?.bar) return "_ |";
+  if ((slot.frame.strength ?? "") !== (strength ?? "")) return refuse("cannot");
+  const items = slot.bar.items as (A.Span & { kind?: string })[], own = slot.frame.unit;
+  return `${own && own !== unit && items[0].kind !== "unit" ? `${own} ` : ""}${source.slice(items[0].from, items.at(-1)!.to)} |`;
+}
+
 /** The bars of a part, or of one voice in it, with the bars that replace others in their place. */
 export function partSlots(file: Song, section: string, track: string, bars: number, voice = ""): Slot[] {
   const w = writtenPart(file, section, track) ?? refuse("copied"), out: Slot[] = [], own = { sections: [w.section] as A.Section[] };
-  if (w.pattern.lanes) return refuse("cannot");
+  if (isDrums(file, [w.section], w.pattern)) return refuse("cannot");
   // Names mean what they mean in the section that plays.
   own.sections = [sectionOf(file, section), w.section];
   const voiceIn = (p: A.Pattern) => (voice ? p.items.find((i) => i.kind === "voice" && i.name.text === voice) as Extract<A.Common, { kind: "voice" }> | undefined : undefined);

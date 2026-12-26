@@ -315,3 +315,73 @@ test("shared modules", async ({ page }) => {
   await has(page, /import "[^"]*mine/);
   await expect(page.locator("[data-module]")).toContainText("Used by 1 song");
 });
+
+/** Puts a song in place of the open one. */
+const write = async (page: Page, song: string) => { await page.locator(".cm-content").first().click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.insertText(song); await expect.poll(() => text(page)).toBe(song); /* The screen follows after a short rest. */ await page.waitForTimeout(600); await sound(page); };
+const SONG = 'title: "R"\ntempo: 120\nkey: C.major\ntrack Keys { sound: SuperSynth.concert_grand }\ntrack Drums { sound: DrumMachine.pop }\nsection A 8 {\n  Keys { @4 c4:4 | d4:4 | e4:4 | f4:4 | g4:4 | a4:4 | b4:4 | c5:4 | }\n  Drums { @16\n    Kick: x............... | %*7 |\n    Snare: ....x........... | %*7 |\n  }\n}\narrangement { A }\n';
+const band = async (page: Page, x: number) => { const box = (await page.locator(".roll").boundingBox())!; await page.mouse.click(box.x + x, box.y + 41); };
+
+test("bars repeat and get a name, in the piano roll and with drums", async ({ page }) => {
+  await write(page, SONG);
+  await clip(page, "A/Keys").click();
+  await button(page, "Repeat bars").click();
+  await page.locator("dialog.ask select").selectOption("3"); await answer(page, ["2", "2"], "Repeat");
+  await has(page, "c4:4 | ( d4:4 | )*3 g4:4 |");
+  // The band over the bars. The first bar has 4 quarter notes of 44 pixels.
+  await band(page, 46 + 176 + 20); await item(page, /^Change how often/);
+  await page.locator("dialog.ask select").selectOption("2"); await answer(page, [], "Change");
+  await has(page, "( d4:4 | )*2 _ | g4:4 |");
+  await band(page, 46 + 176 + 20); await item(page, "Turn back into plain bars");
+  await has(page, "c4:4 | d4:4 | d4:4 | _ | g4:4 |");
+  // What does not fit is not taken.
+  await button(page, "Repeat bars").click(); await page.locator("dialog.ask select").selectOption("4");
+  await page.locator("dialog.ask input").nth(0).fill("5"); await page.locator("dialog.ask input").nth(1).fill("6"); await button(page.locator("dialog.ask"), "Repeat").click();
+  await expect(page.locator("dialog.ask [role=alert]")).toContainText("fit 2 times"); await button(page, "Cancel").click();
+  await button(page, "Variables").click(); await item(page, /^Make bars/); await answer(page, ["riff", "1", "2"], "Make a variable");
+  await has(page, /let riff = \{\s+@4 c4:4 \| d4:4 \|\s+\}/, "Keys { @4 $riff | d4:4 |");
+  await button(page, "Variables").click(); await item(page, /^Put in/); await answer(page, ["7"], "Put in");
+  await has(page, "a4:4 | $riff | }");
+  await band(page, 46 + 20); await item(page, "Open the variable riff");
+  await expect(page.locator("[data-view=definitions]")).toHaveAttribute("aria-pressed", "true");
+  // Drums
+  await view(page, "sections"); await clip(page, "A/Drums").click();
+  await button(page, "Variables").click(); await item(page, /^Make bars/); await answer(page, ["beat", "1", "2"], "Make a variable");
+  await has(page, /let beat = drums \{\s+@16\s+Kick: x\.{15} \| % \|\s+Snare: /, "bar 1..2 { $beat }");
+  const grid = (await page.locator(".roll").boundingBox())!;
+  await page.mouse.click(grid.x + 96 + 5, grid.y + 41); await item(page, /^Turn the variable/);
+  await expect.poll(() => text(page)).not.toContain("$beat");
+  await write(page, SONG); await clip(page, "A/Drums").click();
+  await page.locator(".roll").click({ button: "right", position: { x: 96 + 250, y: 90 } }); await item(page, "Change only bar 2");
+  await has(page, /bar 2 \{ @16 Kick: /);
+});
+
+test("the key of the song in the piano roll", async ({ page }) => {
+  await write(page, SONG); await clip(page, "A/Keys").click();
+  await button(page, "C Major").click();
+  await page.locator("dialog.ask select").nth(0).selectOption("D"); await page.locator("dialog.ask select").nth(1).selectOption("minor"); await answer(page, [], "Set");
+  await has(page, "key: D.minor");
+  await expect(button(page, "D Minor")).toBeVisible();
+});
+
+test("a connected keyboard writes notes and hits", async ({ page }) => {
+  // A keyboard that the test plays.
+  await page.addInitScript(() => {
+    const input = { id: "k1", name: "Small keys", state: "connected", onmidimessage: null as ((e: { data: number[] }) => void) | null };
+    Object.defineProperty(navigator, "requestMIDIAccess", { configurable: true, value: async () => ({ inputs: new Map([["k1", input]]), onstatechange: null }) });
+    (window as unknown as { press(...data: number[]): void }).press = (...data) => input.onmidimessage?.({ data });
+  });
+  await page.reload(); await page.locator("#newSong").click();
+  const press = (...data: number[]) => page.evaluate((d) => (window as unknown as { press(...data: number[]): void }).press(...d), data);
+  await page.keyboard.press("ControlOrMeta+,"); await page.locator("[data-page=audio]").click();
+  await page.getByLabel("MIDI keyboard").selectOption("all");
+  await expect(page.getByLabel("MIDI keyboard").locator("option")).toHaveText(["None", "All that are connected", "Small keys"]);
+  await page.keyboard.press("Escape");
+  await button(page, "With notes").click();
+  await button(page, "Enter notes by keyboard").click();
+  // Two keys at once are a chord, and the next key comes after it.
+  await press(0x90, 60, 82); await press(0x90, 64, 82); await press(0x80, 60, 0); await press(0x90, 64, 0); await press(0x90, 67, 122); await press(0x80, 67, 0);
+  await has(page, /\[c4 e4?\](:2)?(!mf)? g4?(:2)?!ff/);
+  await clip(page, "A/Drums").click(); await button(page, "With drums").click(); await button(page, "Enter notes by keyboard").click();
+  await press(0x90, 36, 120); await press(0x80, 36, 0); await press(0x90, 38, 64); await press(0x80, 38, 0);
+  await has(page, /Kick: X\.{15}/, /Snare: \.x\.{14}/);
+});

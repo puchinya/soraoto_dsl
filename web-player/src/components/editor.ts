@@ -27,9 +27,9 @@ const language = StreamLanguage.define<Depth>({
   languageData: { commentTokens: { line: "//", block: { open: "/*", close: "*/" } } },
 });
 const colors = HighlightStyle.define([
-  { tag: TAGS.comment, color: "#7587a3" }, { tag: TAGS.string, color: "#a8d8a0" }, { tag: TAGS.keyword, color: "#c9a6ff" }, { tag: TAGS.variable, color: "#ffb58a" },
-  { tag: TAGS.note, color: "#8ed1fa" }, { tag: TAGS.chord, color: "#e6c67a" }, { tag: TAGS.number, color: "#f0a8b8" }, { tag: TAGS.mark, color: "#9fb4d4" },
-  { tag: TAGS.property, color: "#7fd3c4" },
+  { tag: TAGS.comment, color: "var(--s-comment)" }, { tag: TAGS.string, color: "var(--s-string)" }, { tag: TAGS.keyword, color: "var(--s-keyword)" }, { tag: TAGS.variable, color: "var(--s-variable)" },
+  { tag: TAGS.note, color: "var(--s-note)" }, { tag: TAGS.chord, color: "var(--s-chord)" }, { tag: TAGS.number, color: "var(--s-number)" }, { tag: TAGS.mark, color: "var(--s-mark)" },
+  { tag: TAGS.property, color: "var(--s-property)" },
 ]);
 
 const JAPANESE = {

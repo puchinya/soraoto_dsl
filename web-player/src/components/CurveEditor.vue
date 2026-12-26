@@ -79,8 +79,8 @@ const setEase = (name: string) => desk.edit(() => parts.value!.flatMap(({ point 
     </header>
     <FragmentEditor v-if="asText || !spots" :at="node" :label="node.target.text" :source="desk.source" />
     <svg v-if="spots" ref="drawing" :viewBox="`0 0 1000 ${H}`" preserveAspectRatio="none" tabindex="0" role="slider" :aria-label="label" :aria-valuenow="values[chosen]" :aria-valuetext="words" @pointerdown="grab" @keydown="key">
-      <rect width="1000" :height="H" fill="#1f2123" /><path v-for="b in desk.barsOf(section) - 1" :key="b" :d="`M${X(b / desk.barsOf(section))} 0V${H}`" stroke="#383c41" vector-effect="non-scaling-stroke" />
-      <polyline :points="line" fill="none" :stroke="desk.color(node.target.text.split('.')[0])" stroke-width="3" vector-effect="non-scaling-stroke" /><path v-for="(s, i) in spots" :key="i" :d="`M${X(s.x)} ${Y(values[i])}h0`" :stroke="i === chosen ? '#ff6b4a' : '#fff'" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+      <rect width="1000" :height="H" fill="var(--e-bg)" /><path v-for="b in desk.barsOf(section) - 1" :key="b" :d="`M${X(b / desk.barsOf(section))} 0V${H}`" stroke="var(--e-line)" vector-effect="non-scaling-stroke" />
+      <polyline :points="line" fill="none" :stroke="desk.color(node.target.text.split('.')[0])" stroke-width="3" vector-effect="non-scaling-stroke" /><path v-for="(s, i) in spots" :key="i" :d="`M${X(s.x)} ${Y(values[i])}h0`" :stroke="i === chosen ? 'var(--acc)' : 'var(--high)'" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke" />
     </svg>
   </section>
 </template>

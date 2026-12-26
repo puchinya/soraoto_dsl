@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { look } from "./theme.ts";
 
 /** How hard each note is played, as a bar under it. Notes that sound at once share one. */
 export interface Hit { at: number; value: number; chosen: boolean; own: boolean }
@@ -19,21 +20,21 @@ function now() {
   const w = k.clientWidth, h = k.clientHeight, dpr = devicePixelRatio || 1, high = h - TOP - BOTTOM, c = k.getContext("2d")!;
   if (k.width !== Math.round(w * dpr) || k.height !== Math.round(h * dpr)) { k.width = Math.round(w * dpr); k.height = Math.round(h * dpr); }
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  c.fillStyle = "#17191b"; c.fillRect(0, 0, w, h);
-  c.fillStyle = "#2a2d31"; for (const v of [0.5, 1]) c.fillRect(left, h - BOTTOM - v * high, w - left, 1);
+  c.fillStyle = look.value.roll; c.fillRect(0, 0, w, h);
+  c.fillStyle = look.value.grid; for (const v of [0.5, 1]) c.fillRect(left, h - BOTTOM - v * high, w - left, 1);
   c.save(); c.beginPath(); c.rect(left, 0, w - left, h); c.clip(); c.translate(left - offset, 0);
   hits.forEach((n, i) => {
     const x = n.at * zoom + 1, v = drawn.value.get(i) ?? n.value, y = h - BOTTOM - v * high;
     if (x < offset - 8 || x > offset + w) return;
-    c.fillStyle = n.chosen || drawn.value.has(i) ? "#fff" : color;
+    c.fillStyle = n.chosen || drawn.value.has(i) ? look.value.high : color;
     // What the song decides, not the note, is fainter.
     c.globalAlpha = n.own || n.chosen || drawn.value.has(i) ? 1 : 0.55;
     c.fillRect(x, y, 3, h - BOTTOM - y); c.beginPath(); c.arc(x + 1.5, y, 3.5, 0, 7); c.fill();
   });
   c.globalAlpha = 1;
   c.restore();
-  c.fillStyle = "#26292d"; c.fillRect(0, 0, left - 1, h); c.font = "11px system-ui, sans-serif"; c.textBaseline = "middle";
-  c.fillStyle = "#b9bdc4"; c.fillText(t("notes.strength"), 5, h / 2, left - 8);
+  c.fillStyle = look.value.ruler; c.fillRect(0, 0, left - 1, h); c.font = "11px system-ui, sans-serif"; c.textBaseline = "middle";
+  c.fillStyle = look.value.soft; c.fillText(t("notes.strength"), 5, h / 2, left - 8);
   if (label.value) { const text = `${Math.round(label.value.value * 100)}%`, x = Math.min(w - 40, label.value.x + 10); c.fillStyle = "#000c"; c.fillRect(x, 4, 38, 17); c.fillStyle = "#fff"; c.fillText(text, x + 5, 13); }
 }
 function down(e: PointerEvent) {
@@ -64,7 +65,7 @@ function down(e: PointerEvent) {
 let silence = () => {};
 onMounted(() => { const seen = new ResizeObserver(draw); seen.observe(canvas.value!); silence = () => seen.disconnect(); draw(); });
 onUnmounted(() => { cancelAnimationFrame(waiting); silence(); });
-watch(() => [hits, zoom, color, drawn.value, label.value, t("notes.strength")], draw);
+watch(() => [hits, zoom, color, drawn.value, label.value, look.value, t("notes.strength")], draw);
 defineExpose({ scroll });
 </script>
 

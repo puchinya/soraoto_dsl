@@ -125,6 +125,13 @@ test("Japanese and English, and settings that stay", async ({ page }) => {
   await page0(page, "start");
   await page.getByRole("combobox", { name: "Language" }).selectOption("ja");
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+  await page0(page, "display");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("combobox", { name: "配色" }).selectOption("light");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page0(page, "audio");
+  await page.getByRole("combobox", { name: "最大音量" }).selectOption("-6");
+  await page.getByRole("combobox", { name: "音の遅れ" }).selectOption("playback");
   await page0(page, "editing");
   await page.getByRole("switch", { name: "音符の詳細を出す" }).uncheck();
   await page.keyboard.press("Escape");
@@ -133,6 +140,7 @@ test("Japanese and English, and settings that stay", async ({ page }) => {
   await page.waitForTimeout(300);
   await page.reload();
   await expect(page.locator("#newSong")).toContainText("新しい曲");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.locator("#samples [data-sample=jazz-blue-lantern]").click();
   await page.locator('[data-clip="Head/Lead"]').click();
   await expect(page.locator(".inspector")).toHaveCount(0);

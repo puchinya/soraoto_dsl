@@ -6,7 +6,7 @@ import { parse } from "../../../engine/compiler/parser.ts";
 import { applied, fresh } from "../edit/check.ts";
 import { type Change, Refused } from "../edit/text.ts";
 import type { MessageKey } from "../i18n/ja.ts";
-import { AudioOutput } from "./audio.ts";
+import { AudioOutput, type Output } from "./audio.ts";
 import type { Trial } from "./audition.ts";
 import { Metronome, click, countIn } from "./clicks.ts";
 import type { Levels } from "./loudness.ts";
@@ -69,7 +69,7 @@ export interface Services {
   };
   encodeWav(sound: Sound, bitDepth: 16 | 24, normalize: boolean): Uint8Array<ArrayBuffer>;
   encodeOpus(sound: Sound, options: { normalize: boolean; title: string }): Promise<Uint8Array<ArrayBuffer>>;
-  createContext(): AudioContext;
+  createContext(latency: Output["latency"]): AudioContext;
   save(bytes: Uint8Array<ArrayBuffer>, name: string, type: string): void;
   /** Resolves when the screen has shown the state. */
   painted(): Promise<void>;
@@ -122,7 +122,8 @@ export class Session {
 
   constructor(services: Services) {
     this.#services = services;
-    this.#audio = new AudioOutput(() => services.createContext());
+    this.#audio = new AudioOutput((latency) => services.createContext(latency));
+    this.#audio.failed = (e) => { this.log.add("output.failed", { message: messageOf(e) }); this.say("error", "status.noOutput"); };
     this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
     this.log.context = () => { const time = this.#audio.context?.currentTime; return { audioTime: time === undefined ? null : +time.toFixed(6), load: this.#loads, play: this.#plays }; };
   }
@@ -529,6 +530,14 @@ export class Session {
   }
 
   /** The page goes away. */
+  /** Another output of this device. Only another latency ends what plays. */
+  async setOutput(output: Output) {
+    if (!this.#audio.set(output)) return;
+    if (this.#state.mode === "playing") await this.pause();
+    await this.#endTrial();
+    await this.#release().catch(() => {});
+    this.#audio.close();
+  }
   close() {
     this.#services.cancelFrame(this.#frame);
     void this.#release().catch(() => {});

@@ -21,13 +21,15 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   const calls: string[] = [], loaded: Made[] = [], saved: { name: string; bytes: Uint8Array }[] = [], pictures: ((now: number) => void)[] = [];
   const status = { position: 0, beat: 0, tail: false, finished: false, underruns: 0, faults: 0, faulty: null as string | null, broken: false };
   const answers = { load: null as Error | null, stop: null as Error | null, update: null as Error | null, slow: 0 };
-  const node = (name: string) => ({ connect() {}, disconnect() {}, start: () => calls.push(`${name} starts`), stop: () => calls.push(`${name} stops`), frequency: { value: 0 }, gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} } });
+  const node = (name: string) => ({ connect() {}, disconnect() {}, start: () => calls.push(`${name} starts`), stop: () => calls.push(`${name} stops`), frequency: { value: 0 }, gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime: (v: number) => calls.push(`limit ${v.toFixed(3)}`) } });
   class Context {
     state = state;
     sampleRate = 48000;
     currentTime = 0;
     destination = {};
-    constructor() { calls.push("context"); }
+    createWaveShaper = () => node("shaper");
+    latency: string;
+    constructor(latency = "") { this.latency = latency; calls.push("context"); }
     createOscillator() { return node("oscillator"); }
     createGain() { return node("gain"); }
     async resume() { calls.push("resume"); await null; this.state = "running"; }
@@ -58,7 +60,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
       },
     },
     encodeWav: (_sound, bits) => new Uint8Array(bits), encodeOpus: async () => new Uint8Array(1),
-    createContext: () => { contexts.push(new Context()); return contexts.at(-1) as unknown as AudioContext; },
+    createContext: (latency) => { contexts.push(new Context(latency)); return contexts.at(-1) as unknown as AudioContext; },
     save: (bytes, name) => { saved.push({ name, bytes }); },
     painted: async () => {},
     frame: (f) => pictures.push(f), cancelFrame: () => { pictures.length = 0; },
@@ -92,6 +94,20 @@ test("the output is used again, and replaced when it was closed", async () => {
   await session.play();
   assert.strictEqual(contexts.length, 2);
   assert(calls.includes("dispose"), "the engine of the closed output ends");
+  await session.stop();
+});
+
+test("the limit changes while it plays, and another latency makes another output", async () => {
+  const { session, contexts, calls } = await opened(), usual = { sink: "", latency: "balanced", limit: 0 } as const;
+  await session.play();
+  await session.setOutput({ ...usual, limit: -6 });
+  assert.strictEqual(calls.at(-1), "limit 0.501");
+  assert.strictEqual(session.state.mode, "playing");
+  await session.setOutput({ ...usual, limit: -6, latency: "playback" });
+  assert.strictEqual(session.state.mode, "idle");
+  assert(calls.includes("dispose") && calls.includes("close"));
+  await session.play();
+  assert.deepStrictEqual(contexts.map((c) => c.latency), ["balanced", "playback"]);
   await session.stop();
 });
 

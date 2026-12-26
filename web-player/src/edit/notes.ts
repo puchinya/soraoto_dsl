@@ -23,6 +23,8 @@ export interface WrittenNote {
   to: number;
   /** Bars of the section that this bar sounds in. */
   shared: number;
+  /** An earlier bar has it already, and this one repeats it. */
+  again?: true;
   /** Name of the fragment that has the bar, or the notes themselves. */
   fragment?: string;
 }
@@ -61,20 +63,21 @@ export class Notes {
   }
 
   list(): WrittenNote[] {
-    const out: WrittenNote[] = [], uses = new Map<NoteBar, number>();
+    const out: WrittenNote[] = [], uses = new Map<NoteBar, number>(), met = new Set<NoteBar>();
     for (const { bar } of this.slots) if (bar) uses.set(bar, (uses.get(bar) ?? 0) + 1);
     let last: WrittenNote | undefined;
     this.slots.forEach((slot, bar) => {
       if (slot.start) last = undefined;
       if (!slot.bar) { last = undefined; return; }
-      const start = this.size.times(ratio(bar));
+      const start = this.size.times(ratio(bar)), again = met.has(slot.bar);
+      met.add(slot.bar);
       for (const c of this.#read(slot)) {
         if (c.kind === "tie") { if (last) last.length = last.length.plus(c.length); } else if (c.kind === "rest") last = undefined;
         else if (c.kind === "note") {
           const pitched = c.words && c.sound === undefined;
           last = {
             at: start.plus(c.at), length: c.length, pitches: pitched ? c.words!.map(pitchOf) : [], ...(!pitched && { sound: c.sound }), mark: c.mark, strength: c.strength, attributes: c.attributes,
-            bar, from: c.node?.from ?? 0, to: c.node?.to ?? 0, shared: uses.get(slot.bar!)!, ...((c.fragment ?? slot.frame.fragment) !== undefined && { fragment: c.fragment ?? slot.frame.fragment }),
+            bar, from: c.node?.from ?? 0, to: c.node?.to ?? 0, shared: uses.get(slot.bar!)!, ...(again && { again }), ...((c.fragment ?? slot.frame.fragment) !== undefined && { fragment: c.fragment ?? slot.frame.fragment }),
           };
           out.push(last);
           if (c.closed || c.fragment) last = undefined;

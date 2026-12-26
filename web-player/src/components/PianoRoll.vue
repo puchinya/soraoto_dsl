@@ -2,29 +2,35 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { File, Span } from "../../../engine/compiler/ast.ts";
-import { keyOf, parseChord } from "../../../engine/compiler/chords.ts";
+import { SCALE_NAMES, keyOf, parseChord } from "../../../engine/compiler/chords.ts";
 import { toneOf } from "../../../engine/compiler/events.ts";
 import { LEVELS } from "../../../engine/compiler/notes.ts";
 import { type Ratio, ZERO, noteLength, ratio } from "../../../engine/compiler/ratio.ts";
 import { session } from "../core/page.ts";
 import { eventsIn } from "../core/timing.ts";
 import { Notes, type Pick, type WrittenNote } from "../edit/notes.ts";
+import { type Mark, marksOf } from "../edit/repeats.ts";
+import { putSong } from "../edit/settings.ts";
 import { Refused } from "../edit/text.ts";
 import { songSetting, textIn, writtenPart } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
+import BarTools from "./BarTools.vue";
 import IconButton from "./IconButton.vue";
 import NoteInspector from "./NoteInspector.vue";
 import RollBox, { type Seen } from "./RollBox.vue";
 import StrengthLane, { type Hit } from "./StrengthLane.vue";
 import { useActions } from "./actions.ts";
+import { useBlocks } from "./blocks.ts";
 import { hear } from "./listen.ts";
 import { type Hands, hands, useOrigin } from "./origin.ts";
+import { look } from "./theme.ts";
+import { NOTES } from "./words.ts";
 
 type Chosen = Pick & { pitch: number };
 interface Shown { note: WrittenNote; pitch: number; x: number; w: number }
-const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions(), origin = useOrigin();
+const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions(), origin = useOrigin(), blocks = useBlocks();
 const roll = ref<InstanceType<typeof RollBox>>(), ROW = 13, LEFT = 46, LENGTHS = ["1/1", "1/2d", "1/2", "1/4d", "1/4", "1/4t", "1/8d", "1/8", "1/8t", "1/16", "1/16t", "1/32"], GRIDS = ["1/4", "1/8", "1/8t", "1/16", "1/16t", "1/32"];
 const length = ref(files.settings.length), grid = ref("1/16"), zoom = ref(44), voice = ref<string>(), picks = shallowRef<Chosen[]>([]), cursor = ref<{ at: Ratio; pitch: number }>({ at: ZERO, pitch: 60 });
 const bars = computed(() => desk.barsOf(desk.section)), size = computed(() => desk.barSize()), step = computed(() => noteLength(grid.value));
@@ -40,7 +46,18 @@ const events = computed(() => { const p = desk.played(); return p && desk.song ?
 const notes = computed<Shown[]>(() => written.value.list.flatMap((note) => { const at = note.at.value; return (note.pitches.length ? note.pitches : [...new Set(events.value.filter((e) => Math.abs(e.at - at) < 0.13).map((e) => e.pitch))]).map((pitch) => ({ note, pitch, x: at, w: note.length.value })); }));
 const ghosts = computed(() => events.value.filter((e) => !notes.value.some((n) => n.pitch === Math.round(e.pitch) && Math.abs(n.x - e.at) < 0.13)));
 const others = computed(() => { const p = desk.played(), { song } = desk; if (!files.settings.others || !p || !song) return []; return song.tracks.filter((tr) => tr.name !== desk.channel).flatMap((tr) => eventsIn(song, tr.name, p.index).filter((e) => e.pitch !== undefined).map((e) => ({ at: e.start.value - p.start.value, length: e.duration.value, pitch: e.pitch!, color: desk.color(tr.name) }))); });
-const mask = computed(() => { const key = files.settings.scale ? keyOf(textIn(desk.source, songSetting(desk.file, "key")?.value)) : undefined; return key ? (p: number) => !!((key.mask >> (p % 12)) & 1) : null; });
+const mask = computed(() => { const key = files.settings.scale ? keyOf(textIn(desk.source, songSetting(desk.file, "key")?.value)) : undefined; return key ? { has: (p: number) => !!((key.mask >> (p % 12)) & 1), tonic: (p: number) => p % 12 === key.tonic } : null; });
+const harmony = computed(() => { const p = desk.played(), key = keyOf(textIn(desk.source, songSetting(desk.file, "key")?.value)); return p && desk.song && files.settings.tones ? desk.song.chords.flatMap((h) => { const at = h.at.value - p.start.value, chord = at > -1e-6 && at < bars.value * size.value ? parseChord(h.symbol, key) : ""; return chord && typeof chord !== "string" ? [{ at, length: h.duration.value, mask: chord.mask }] : []; }) : []; });
+/** The key of the song, which the light rows follow. */
+const keyParts = computed(() => { const [note = "", scale = "major"] = textIn(desk.source, songSetting(desk.file, "key")?.value).split("."); return { note, scale }; });
+async function askKey() {
+  const v = await desk.ask({ title: t("notes.key"), text: t("notes.keyNote"), ok: t("notes.keyDo"), fields: [{ name: "note", label: t("song.key"), value: keyParts.value.note, options: [{ value: "", label: t("field.none") }, ...NOTES.map((n) => ({ value: n, label: n }))] }, { name: "scale", label: t("song.scale"), value: keyParts.value.scale, options: SCALE_NAMES.map((n) => ({ value: n, label: t(`scales.${n}`) })) }] });
+  if (v && await desk.edit((s, f) => putSong(s, f, "key", v.note ? `${v.note}.${v.scale}` : null)) && v.note && !files.settings.scale) void desk.setting({ scale: true });
+}
+const marks = computed(() => {
+  const at = size.value, inline = written.value.list.filter((n) => n.fragment !== undefined && n.sound === `$${n.fragment}`).map((n): Mark => ({ kind: "fragment", node: n, times: 1, size: 1, name: n.fragment, from: n.at.value / at, to: (n.at.value + n.length.value) / at, depth: 0 }));
+  try { return [...marksOf(read(desk.source, desk.file).slots), ...inline]; } catch { return []; }
+}), bands = computed(() => blocks.bands(marks.value, size.value));
 const same = (p: Pick, n: Shown) => p.at.compare(n.note.at) === 0 && p.pitch === n.pitch, isPicked = (n: Shown) => picks.value.some((p) => same(p, n)), chosenNotes = computed(() => notes.value.filter(isPicked));
 const NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"], nameOf = (p: number) => `${NAMES[p % 12]}${Math.floor(p / 12) - 1}`, black = (p: number) => [1, 3, 6, 8, 10].includes(p % 12);
 
@@ -56,29 +73,31 @@ function setStrength(values: Map<number, number>, e: PointerEvent) {
 }
 function paint(c: CanvasRenderingContext2D, s: Seen) {
   lane.value?.scroll(s.x);
-  const z = zoom.value, y = (p: number) => (127 - p) * ROW, first = Math.max(0, 127 - Math.ceil((s.y + s.height) / ROW)), last = Math.min(127, 127 - Math.floor(s.y / ROW)), far = Math.min(bars.value * size.value * z, s.x + s.width), hue = desk.color(desk.channel), seen = (x: number, w: number, p: number) => x < s.x + s.width && x + w > s.x && p >= first - 1 && p <= last + 1;
-  for (let p = first; p <= last; p++) { const inside = mask.value ? mask.value(p) : !black(p); c.fillStyle = inside ? "#2a2d31" : "#212427"; c.fillRect(s.x, y(p), far - s.x, ROW - 1); if (p % 12 === 0) { c.fillStyle = "#4a4e54"; c.fillRect(s.x, y(p) + ROW - 1, far - s.x, 1); } }
+  const l = look.value, z = zoom.value, y = (p: number) => (127 - p) * ROW, first = Math.max(0, 127 - Math.ceil((s.y + s.height) / ROW)), last = Math.min(127, 127 - Math.floor(s.y / ROW)), far = Math.min(bars.value * size.value * z, s.x + s.width), hue = desk.color(desk.channel), seen = (x: number, w: number, p: number) => x < s.x + s.width && x + w > s.x && p >= first - 1 && p <= last + 1;
+  for (let p = first; p <= last; p++) { const inside = mask.value ? mask.value.has(p) : !black(p); c.fillStyle = mask.value?.tonic(p) ? l.tonic : inside ? l.row : l.shut; c.fillRect(s.x, y(p), far - s.x, ROW - 1); if (p % 12 === 0) { c.fillStyle = l.line; c.fillRect(s.x, y(p) + ROW - 1, far - s.x, 1); } }
+  // The notes of the chord that sounds there
+  if (files.settings.tones) { c.fillStyle = l.tone; c.globalAlpha = 0.17; for (const h of harmony.value) if (h.at * z < s.x + s.width && (h.at + h.length) * z > s.x) for (let p = first; p <= last; p++) if ((h.mask >> (p % 12)) & 1) c.fillRect(h.at * z, y(p), h.length * z, ROW - 1); c.globalAlpha = 1; }
   const g = step.value.value * z < 5 ? 1 : step.value.value;
-  for (let i = Math.floor(s.x / z / g); i * g * z < far; i++) { const b = i * g, bar = Math.abs(b / size.value - Math.round(b / size.value)) < 1e-6, beat = Math.abs(b - Math.round(b)) < 1e-6; c.fillStyle = bar ? "#5c6168" : beat ? "#3c4045" : "#313439"; c.fillRect(b * z, s.y, 1, s.height); }
+  for (let i = Math.floor(s.x / z / g); i * g * z < far; i++) { const b = i * g, bar = Math.abs(b / size.value - Math.round(b / size.value)) < 1e-6, beat = Math.abs(b - Math.round(b)) < 1e-6; c.fillStyle = bar ? l.bar : beat ? l.beat : l.grid; c.fillRect(b * z, s.y, 1, s.height); }
   for (const o of others.value) if (seen(o.at * z, o.length * z, o.pitch)) { c.globalAlpha = 0.28; c.fillStyle = o.color; c.fillRect(o.at * z, y(o.pitch) + 2, Math.max(2, o.length * z - 1), ROW - 5); }
   for (const o of ghosts.value) if (seen(o.at * z, o.length * z, o.pitch)) { c.globalAlpha = 0.35; c.fillStyle = hue; c.fillRect(o.at * z, y(o.pitch) + 1, Math.max(2, o.length * z - 1), ROW - 3); }
   c.globalAlpha = 1;
-  const one = (x: number, w: number, p: number, on: boolean, faint: number, from: boolean, text = "") => { c.globalAlpha = faint; c.beginPath(); c.roundRect(x + 0.5, y(p) + 0.5, Math.max(3, w - 1), ROW - 2, 3); c.fillStyle = on ? "#fff" : hue; if (from) { c.globalAlpha = faint * 0.5; c.fill(); c.globalAlpha = faint; c.strokeStyle = hue; c.setLineDash([3, 2]); c.stroke(); c.setLineDash([]); } else c.fill(); c.globalAlpha = 1; if (text && w > 26) { c.fillStyle = "#17191b"; c.font = "600 9.5px system-ui, sans-serif"; c.fillText(text, x + 4, y(p) + ROW / 2); } };
+  const one = (x: number, w: number, p: number, on: boolean, faint: number, from: boolean, text = "") => { c.globalAlpha = faint; c.beginPath(); c.roundRect(x + 0.5, y(p) + 0.5, Math.max(3, w - 1), ROW - 2, 3); c.fillStyle = on ? l.high : hue; if (from) { c.globalAlpha = faint * 0.5; c.fill(); c.globalAlpha = faint; c.strokeStyle = hue; c.setLineDash([3, 2]); c.stroke(); c.setLineDash([]); } else c.fill(); c.globalAlpha = 1; if (text && w > 26) { c.fillStyle = on && look.value.high !== "#fff" ? "#fff" : from ? l.ink : l.on; c.font = "600 9.5px system-ui, sans-serif"; c.fillText(text, x + 4, y(p) + ROW / 2); } };
   for (const n of notes.value) {
     const on = isPicked(n), d = on ? carried.value : null, x = n.x * z, w = n.w * z;
     if (d && !d.copy) { one(x, w, n.pitch, false, 0.25, false); continue; }
-    if (seen(x, w, n.pitch)) one(x, w, n.pitch, on, 0.4 + 0.6 * levelOf(n.note), !!n.note.fragment || n.note.shared > 1 || !!n.note.sound, files.settings.names ? nameOf(n.pitch) : "");
+    if (seen(x, w, n.pitch)) one(x, w, n.pitch, on, 0.4 + 0.6 * levelOf(n.note), !!n.note.fragment || !!n.note.again, files.settings.names ? nameOf(n.pitch) : "");
   }
   if (carried.value) for (const n of chosenNotes.value) { const d = carried.value; one((n.x + d.by.value) * z, Math.max(3, (n.w + d.longer.value) * z), n.pitch + d.steps, true, 1, false, nameOf(Math.max(0, n.pitch + d.steps))); }
   if (drawn.value) { const d = drawn.value; one(d.at.value * z, d.length.value * z, d.pitch, true, 0.8, false, nameOf(d.pitch)); }
-  if (frame.value) { const f = frame.value; c.fillStyle = "#ffffff18"; c.strokeStyle = "#fff"; c.fillRect(f.x, f.y, f.x2 - f.x, f.y2 - f.y); c.strokeRect(f.x + 0.5, f.y + 0.5, f.x2 - f.x, f.y2 - f.y); }
-  if (keyed.value && !picks.value.length) { c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.strokeRect(cursor.value.at.value * z + 1, y(cursor.value.pitch) + 1, Math.max(6, noteLength(length.value).value * z - 2), ROW - 3); c.lineWidth = 1; }
+  if (frame.value) { const f = frame.value; c.fillStyle = l.veil; c.strokeStyle = l.high; c.fillRect(f.x, f.y, f.x2 - f.x, f.y2 - f.y); c.strokeRect(f.x + 0.5, f.y + 0.5, f.x2 - f.x, f.y2 - f.y); }
+  if (keyed.value && !picks.value.length) { c.strokeStyle = l.high; c.lineWidth = 1.5; c.strokeRect(cursor.value.at.value * z + 1, y(cursor.value.pitch) + 1, Math.max(6, noteLength(length.value).value * z - 2), ROW - 3); c.lineWidth = 1; }
   // The keys, over what has scrolled under them
-  c.restore(); c.save(); c.beginPath(); c.rect(0, 34, LEFT, s.height); c.clip(); c.translate(0, 34 - s.y);
-  for (let p = first; p <= last; p++) { c.fillStyle = black(p) ? "#1b1d1f" : "#d9d9d4"; c.fillRect(0, y(p), LEFT - 1, ROW - 1); if (p % 12 === 0) { c.fillStyle = "#17191b"; c.font = "600 10px system-ui, sans-serif"; c.fillText(`C${p / 12 - 1}`, 22, y(p) + ROW / 2); } }
+  c.restore(); c.save(); c.beginPath(); c.rect(0, s.top, LEFT, s.height); c.clip(); c.translate(0, s.top - s.y);
+  for (let p = first; p <= last; p++) { c.fillStyle = black(p) ? l.keyDown : l.keyUp; c.fillRect(0, y(p), LEFT - 1, ROW - 1); if (p % 12 === 0) { c.fillStyle = l.on; c.font = "600 10px system-ui, sans-serif"; c.fillText(`C${p / 12 - 1}`, 22, y(p) + ROW / 2); } }
 }
 const redraw = () => roll.value?.draw(), keyed = ref(false);
-watch([notes, ghosts, others, mask, picks, carried, frame, drawn, cursor, keyed, zoom, grid, () => files.settings.names], redraw, { flush: "post" });
+watch([notes, ghosts, others, mask, picks, carried, frame, drawn, cursor, keyed, zoom, grid, harmony, look, () => files.settings.names], redraw, { flush: "post" });
 
 // The chosen notes and the text
 const spansOf = (list: readonly WrittenNote[], what: readonly Pick[]): Span[] => { const out = new Map<number, Span>(); for (const p of what) { const n = list.find((x) => x.at.compare(p.at) === 0); if (n) out.set(n.from, { from: n.from, to: n.to }); } return [...out.values()]; };
@@ -161,9 +180,9 @@ function tap(e: PointerEvent, s: { x: number; y: number }, at: Ratio, pitch: num
   const end = (m: PointerEvent) => { removeEventListener("pointerup", end); removeEventListener("pointercancel", end); if (m.type === "pointerup" && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 8) { if (picks.value.length) choose([]); else if (s.x < bars.value * size.value * zoom.value) void put(at, pitch, one, m); } };
   addEventListener("pointerup", end); addEventListener("pointercancel", end);
 }
-async function put(at: Ratio, pitch: number, one: Ratio, e?: PointerEvent) {
+async function put(at: Ratio, pitch: number, one: Ratio, e?: PointerEvent, strength?: string) {
   const end = ratio(bars.value).times(read(desk.source, desk.file).size), next = notes.value.filter((n) => n.note.at.compare(at) > 0).map((n) => n.note.at).sort((a, b) => a.compare(b))[0] ?? end, long = at.plus(one).compare(next) > 0 ? next.minus(at) : one;
-  if (await change((n) => n.add(at, long, pitch), [{ at, pitch }], e)) void hear.pitch(desk.channel, pitch);
+  if (await change((n) => n.add(at, long, pitch, strength), [{ at, pitch }], e) && strength === undefined) void hear.pitch(desk.channel, pitch);
 }
 /** Makes the chosen notes as long as the next ones will be. */
 const lengthShown = computed(() => { const all = chosenNotes.value; if (!all.length) return length.value; const one = all[0].note.length; return all.every((n) => n.note.length.compare(one) === 0) ? LENGTHS.find((l) => noteLength(l).compare(one) === 0) ?? "" : ""; });
@@ -229,18 +248,37 @@ function paste(at?: Ratio) {
   void change((n) => { for (const k of kept) n.add(to.plus(k.at), k.length, k.pitch, k.strength); return n; }, kept.map((k) => ({ at: to.plus(k.at), pitch: k.pitch })));
   return true;
 }
-const mine: Hands = { chosen: () => picks.value.length, copy, cut() { copy(); erase(); }, paste: () => paste(), all: () => choose(notes.value.map((n) => ({ at: n.note.at, pitch: n.pitch }))), twice() {
+// Notes of a connected keyboard. They stand at the cursor, and what is held at once is one chord.
+const stepping = ref(false), held = new Set<number>();
+let turn: Promise<unknown> = Promise.resolve(), stands: Ratio | null = null;
+function play(pitch: number, strength: number) {
+  if (strength) {
+    void hear.pitch(desk.channel, pitch);
+    if (!stepping.value) return;
+    if (!held.size) stands = cursor.value.at;
+    held.add(pitch);
+    const at = stands!, level = ["pp", "p", "mp", "mf", "f", "ff"].reduce((a, b) => (Math.abs(LEVELS[b] - strength) < Math.abs(LEVELS[a] - strength) ? b : a));
+    turn = turn.then(() => put(at, pitch, noteLength(length.value), undefined, level === "mf" ? "" : `!${level}`));
+  } else if (held.delete(pitch) && !held.size && stands) {
+    const next = stands.plus(noteLength(length.value));
+    cursor.value = { at: next.value < bars.value * size.value ? next : ZERO, pitch };
+    turn = turn.then(() => { choose([]); keyed.value = true; roll.value?.reveal(cursor.value.at.value * zoom.value, (127 - pitch) * ROW); });
+  }
+}
+const mine: Hands = { play, chosen: () => picks.value.length, copy, cut() { copy(); erase(); }, paste: () => paste(), all: () => choose(notes.value.map((n) => ({ at: n.note.at, pitch: n.pitch }))), twice() {
   const at = chosenNotes.value.map((n) => n.note.at.value), end = Math.max(...chosenNotes.value.map((n) => n.note.at.plus(n.note.length).value)), first = chosenNotes.value.find((n) => n.note.at.value === Math.min(...at))?.note.at;
   if (first) { copy(); paste(first.plus(ratio(Math.ceil(end / size.value - 1e-6) - Math.floor(first.value / size.value + 1e-6)).times(read(desk.source, desk.file).size))); }
 }, erase, clear() { if (!picks.value.length) return false; choose([]); return true; } };
 function menu(e: MouseEvent) {
-  const s = roll.value!.spot(e), n = s.area === "rows" ? hit(s.x, s.y) : undefined;
+  const s = roll.value!.spot(e), n = s.area === "rows" ? hit(s.x, s.y) : undefined, band = roll.value!.bandAt(e);
+  if (band) { desk.openMenu(e, blocks.menu(band.mark, voice.value)); return; }
   if (n && !isPicked(n)) choose([{ at: n.note.at, pitch: n.pitch }]);
   const at = timeAt(s.x), bar = Math.floor(s.x / zoom.value / size.value), any = !picks.value.length;
   desk.openMenu(e, [
     { label: t("menu.copy"), keys: "Mod+C", off: any, run: copy }, { label: t("menu.cut"), keys: "Mod+X", off: any, run: mine.cut }, { label: t("menu.paste"), keys: "Mod+V", off: !kept.length, run: () => paste(at) }, { label: t("menu.twice"), keys: "Mod+D", off: any, run: mine.twice }, { label: t("menu.all"), keys: "Mod+A", run: mine.all }, null,
     { label: t("menu.octaveUp"), keys: "Shift+↑", off: any, run: () => shift(12) }, { label: t("menu.octaveDown"), keys: "Shift+↓", off: any, run: () => shift(-12) }, null,
     ...(n?.note.fragment || (n?.note.shared ?? 0) > 1 ? [...origin.entries(n!.note.bar, n!.note.fragment, voice.value), null] : bar >= 0 && bar < bars.value && written.value.reason ? [...origin.entries(bar, undefined, voice.value), null] : []),
+    ...(bar >= 0 && bar < bars.value ? [...blocks.entries(bar, voice.value), null] : []),
     { label: t("notes.erase"), keys: "Delete", red: true, off: any, run: erase },
   ]);
 }
@@ -257,8 +295,9 @@ const noClip = computed(() => !written.value.list.length && !events.value.length
     <label>{{ t("notes.length") }} <select :value="lengthShown" @change="setLength"><option v-if="!lengthShown" value="" disabled>–</option><option v-for="l in LENGTHS" :key="l">{{ l }}</option></select></label>
     <label>{{ t("notes.grid") }} <select v-model="grid"><option v-for="g in GRIDS" :key="g">{{ g }}</option></select></label>
     <label v-if="voices.length">{{ t("notes.voice") }} <select v-model="voice"><option v-for="v in voices" :key="v">{{ v }}</option></select></label>
+    <BarTools :bar="chosenNotes[0]?.note.bar ?? Math.floor(cursor.at.value / size)" :voice="voice" /><IconButton v-if="files.device.midi" small icon="keys" :label="t('notes.stepping')" :pressed="stepping" @click="stepping = !stepping" />
     <span class="bar" /><IconButton small icon="less" :label="t('notes.narrow')" @click="zoom = Math.max(14, zoom / 1.3)" /><IconButton small icon="add" :label="t('notes.wide')" @click="zoom = Math.min(400, zoom * 1.3)" />
-    <IconButton small icon="scale" :label="t('notes.scale')" :pressed="files.settings.scale" @click="desk.setting({ scale: !files.settings.scale })" /><IconButton small icon="strength" :label="t('notes.strengthOf')" :pressed="files.settings.strength" @click="desk.setting({ strength: !files.settings.strength })" /><IconButton small icon="others" :label="t('notes.others')" :pressed="files.settings.others" @click="desk.setting({ others: !files.settings.others })" />
+    <IconButton small icon="scale" :label="t('notes.scale')" :pressed="files.settings.scale" @click="desk.setting({ scale: !files.settings.scale })" /><button type="button" class="key" :title="t('notes.key')" @click="askKey">{{ keyParts.note ? `${keyParts.note} ${t(`scales.${keyParts.scale as 'major'}`)}` : t("notes.noKey") }}</button><IconButton small icon="chords" :label="t('notes.tones')" :pressed="files.settings.tones" @click="desk.setting({ tones: !files.settings.tones })" /><IconButton small icon="strength" :label="t('notes.strengthOf')" :pressed="files.settings.strength" @click="desk.setting({ strength: !files.settings.strength })" /><IconButton small icon="others" :label="t('notes.others')" :pressed="files.settings.others" @click="desk.setting({ others: !files.settings.others })" />
     <span class="sp" /><span v-if="picks.length" class="dim">{{ t("notes.many", { n: picks.length }) }}</span><IconButton v-if="picks.length" small icon="trash" :label="t('notes.erase')" hint="Delete" @click="erase" />
     <IconButton small icon="inspector" :label="t('notes.details')" :pressed="files.settings.details" @click="desk.setting({ details: !files.settings.details })" />
   </div>
@@ -267,7 +306,7 @@ const noClip = computed(() => !written.value.list.length && !events.value.length
     <template v-else>
       <div class="roll-side">
         <div v-if="written.reason" class="note"><span>{{ t("notes.played", { track: desk.channel }) }}</span><button type="button" @click="desk.tab = 'clip'">{{ t("notes.howMade") }}</button></div>
-        <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :height="128 * ROW" :left="LEFT" :paint="paint" :label="t('notes.roll')" @down="down" @turn="zoom = $event" @contextmenu.prevent="menu" @keydown="key" />
+        <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :bands="bands" :height="128 * ROW" :left="LEFT" :paint="paint" :label="t('notes.roll')" @down="down" @turn="zoom = $event" @band="(e, b) => desk.openMenu(e, blocks.menu(b.mark, voice))" @contextmenu.prevent="menu" @keydown="key" />
         <StrengthLane v-if="files.settings.strength" ref="lane" :hits="hits" :zoom="zoom" :left="LEFT" :color="desk.color(desk.channel)" @change="setStrength" />
       </div>
       <NoteInspector v-if="files.settings.details" :notes="chosenNotes.map((n) => n.note)" :change="(edit) => change(edit, picks)" :tone="tones" @tone="setTone" />

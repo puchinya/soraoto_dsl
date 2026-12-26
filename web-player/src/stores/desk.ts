@@ -5,6 +5,7 @@ import type { Message } from "../core/session.ts";
 import { library, session } from "../core/page.ts";
 import { titleOf } from "../core/library.ts";
 import { spanOf } from "../core/timing.ts";
+import { isDrums } from "../edit/bars.ts";
 import { barLength, chain, channelsOf, nameOf, partIn, sectionsOf, writtenPart } from "../edit/tree.ts";
 import type { Icon } from "../components/icons.ts";
 import { useLibrary } from "./library.ts";
@@ -38,7 +39,7 @@ export const useDesk = defineStore("desk", () => {
   /** Quarter notes of a bar, or 4 when the meter changes inside the section. */
   const barSize = (name = section.value) => { try { return barLength(file.value, name).value; } catch { return 4; } };
   /** Whether clips of a track have lanes. A track without a clip does not say. */
-  const laned = computed(() => { const out = new Map<string, boolean>(); for (const t of tracks.value) for (const s of sectionsOf(file.value)) { const v = partIn(s, t)?.value; if (v?.kind === "pattern") { out.set(t, v.lanes); break; } } return out; });
+  const laned = computed(() => { const out = new Map<string, boolean>(); for (const t of tracks.value) for (const s of sectionsOf(file.value)) { const v = partIn(s, t)?.value; if (v?.kind === "pattern") { out.set(t, isDrums(file.value, [s], v)); break; } } return out; });
   const title = computed(() => files.open.song ? titleOf({ ...files.open.song, text: source.value || files.open.song.text }) : "");
 
   // What is gone cannot stay chosen.

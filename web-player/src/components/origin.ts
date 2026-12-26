@@ -7,7 +7,7 @@ import { type Entry, useDesk } from "../stores/desk.ts";
 import { t, useActions } from "./actions.ts";
 
 /** What the keys do in the open editor of notes. */
-export interface Hands { chosen(): number; copy(): void; cut(): void; paste(): boolean; all(): void; twice(): void; erase(): void; clear(): boolean }
+export interface Hands { chosen(): number; copy(): void; cut(): void; paste(): boolean; all(): void; twice(): void; erase(): void; clear(): boolean; /** A key of a connected keyboard. Its strength is 0 when it goes up. */ play(pitch: number, strength: number): void }
 export const hands: { now: Hands | null } = { now: null };
 
 export function useOrigin() {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { session } from "./core/page.ts";
+import { midi, session } from "./core/page.ts";
 import AskDialog from "./components/AskDialog.vue";
 import DefinitionsView from "./components/DefinitionsView.vue";
 import DockPane from "./components/DockPane.vue";
@@ -19,6 +19,8 @@ import SplitBar from "./components/SplitBar.vue";
 import StatusBar from "./components/StatusBar.vue";
 import TopBar from "./components/TopBar.vue";
 import WelcomeScreen from "./components/WelcomeScreen.vue";
+import { hear } from "./components/listen.ts";
+import { hands } from "./components/origin.ts";
 import { useShortcuts } from "./components/shortcuts.ts";
 import { useDesk } from "./stores/desk.ts";
 import { useLibrary } from "./stores/library.ts";
@@ -43,7 +45,7 @@ function moveTop(e: PointerEvent) { const r = work.value!.getBoundingClientRect(
 function moveCode(e: PointerEvent) { const r = work.value!.getBoundingClientRect(), left = work.value!.parentElement!.getBoundingClientRect().left; code.value = between(e.clientX - left, 200, Math.max(200, r.right - left - 320)); }
 function keep() { void desk.device({ top: Math.round(height.value * 10) / 10, code: Math.round(width.value) }); top.value = code.value = null; }
 let silence = () => {};
-onMounted(() => { addEventListener("keydown", keys); media.addEventListener("change", measured); silence = watch(() => files.device, (d) => { session.aids = { click: d.click, countIn: d.countIn, volume: d.volume }; }, { immediate: true }); });
+onMounted(() => { addEventListener("keydown", keys); media.addEventListener("change", measured); silence = watch(() => files.device, (d) => { session.aids = { click: d.click, countIn: d.countIn, volume: d.volume }; void session.setOutput({ sink: d.sink, latency: d.latency, limit: d.limit }); midi.choose(d.midi); }, { immediate: true }); midi.listen((pitch, strength) => { if (hands.now) hands.now.play(pitch, strength); else if (strength) hear.pitch(desk.channel, pitch); }); if (files.device.midi) void midi.open(true).catch(() => {}); });
 onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListener("change", measured); silence(); });
 </script>
 

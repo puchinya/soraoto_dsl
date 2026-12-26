@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { choosesSink } from "../core/audio.ts";
 import { type Device, FIRST } from "../core/library.ts";
-import { connect, disconnect, sync } from "../core/page.ts";
+import { type Keyboard, MidiKeys } from "../core/midi.ts";
+import { connect, disconnect, midi, sync } from "../core/page.ts";
 import { CLIENT } from "../core/sync/client.ts";
 import { LANGUAGES, type Language, setLanguage } from "../i18n/index.ts";
 import { VIEWS, useDesk } from "../stores/desk.ts";
@@ -21,6 +23,22 @@ const PAGES: [page: string, icon: Icon][] = [["start", "settings"], ["display", 
 const LENGTHS = ["1/1", "1/2", "1/4", "1/8", "1/16"];
 watch(() => desk.settings, async (page) => { if (!page) { box.value?.close(); return; } await nextTick(); if (!box.value!.open) box.value!.showModal(); }, { flush: "post" });
 const syncNote = computed(() => { const s = files.sync, n = s.pending.size; return [s.mode === "failed" ? t(`trouble.${s.trouble ?? "other"}`) : s.mode === "again" ? t("sync.againNote") : "", n && s.mode !== "off" ? t("sync.pending", { n }) : "", s.at && s.mode !== "off" ? t("sync.last", { when: ago(s.at) }) : ""].filter(Boolean).join(" · "); });
+// Where the sound goes. A browser tells the names only to a page that may use the microphone.
+const sinks = shallowRef<{ value: string; label: string }[]>([]), refused = ref("");
+const outputs = computed(() => { const { sink } = files.device; return [{ value: "", label: t("output.usual") }, ...sinks.value, ...(sink && !sinks.value.some((s) => s.value === sink) ? [{ value: sink, label: t("output.chosen") }] : [])]; });
+async function listSinks(ask: boolean) {
+  refused.value = "";
+  const list = async () => { sinks.value = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audiooutput" && d.label && d.deviceId && d.deviceId !== "default").map((d) => ({ value: d.deviceId, label: d.label })); };
+  try { await list(); if (ask && !sinks.value.length) { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((track) => track.stop()); await list(); } } catch { refused.value = t("output.refused"); }
+}
+// Keyboards
+const keyboards = shallowRef<Keyboard[]>([]), noKeys = ref(""), keyboardList = computed(() => { const { midi: id } = files.device; return [{ value: "", label: t("midi.none") }, { value: "all", label: t("midi.all") }, ...keyboards.value.map((k) => ({ value: k.id, label: k.name })), ...(id && id !== "all" && !keyboards.value.some((k) => k.id === id) ? [{ value: id, label: t("midi.away") }] : [])]; });
+midi.changed = () => { keyboards.value = midi.list; };
+async function chooseKeys(id: string) {
+  noKeys.value = "";
+  try { if (id) await midi.open(); keyboards.value = midi.list; await desk.device({ midi: id }); } catch { noKeys.value = t("midi.refused"); await desk.device({ midi: "" }); }
+}
+watch(() => desk.settings, (page) => { if (page !== "audio") return; if (choosesSink()) void listSinks(false); keyboards.value = midi.list; });
 async function choose(change: Partial<Device>) { await desk.device(change); await sync.look(); void sync.run(); }
 async function measure() { const e = await navigator.storage?.estimate?.().catch(() => null); used.value = e?.usage === undefined || e === null ? t("settings.unknown") : `${(e.usage / 1e6).toFixed(1)} MB`; }
 const words = (keys: string) => keysText(keys).split("+").map((k) => ({ Space: t("keys.space"), Drag: t("keys.drag"), Click: t("keys.press"), "Double-click": t("keys.double") })[k] ?? k).join(" + ");
@@ -41,9 +59,11 @@ const words = (keys: string) => keysText(keys).split("+").map((k) => ({ Space: t
           </template>
           <template v-else-if="desk.settings === 'display'">
             <SettingRow :label="t('settings.size')" :value="files.settings.size" :options="['12', '13', '14', '15', '17'].map((v) => ({ value: v, label: `${v} px` }))" @choose="desk.setting({ size: $event })" />
+            <SettingRow :label="t('theme.title')" :value="files.settings.theme" :options="(['dark', 'light', 'system'] as const).map((v) => ({ value: v, label: t(`theme.${v}`) }))" @choose="desk.setting({ theme: $event as 'dark' })" />
             <SettingRow :label="t('settings.names')" :note="t('settings.namesNote')" :on="files.settings.names" @toggle="desk.setting({ names: $event })" />
             <SettingRow :label="t('settings.follow')" :on="files.settings.follow" @toggle="desk.setting({ follow: $event })" />
             <SettingRow :label="t('notes.scale')" :on="files.settings.scale" @toggle="desk.setting({ scale: $event })" />
+            <SettingRow :label="t('notes.tones')" :on="files.settings.tones" @toggle="desk.setting({ tones: $event })" />
             <SettingRow :label="t('notes.others')" :on="files.settings.others" @toggle="desk.setting({ others: $event })" />
             <SettingRow :label="t('settings.areas')" :note="t('settings.deviceOnly')"><button type="button" @click="desk.device({ top: 46, code: 380 })">{{ t("settings.areasDo") }}</button></SettingRow>
           </template>
@@ -55,6 +75,12 @@ const words = (keys: string) => keysText(keys).split("+").map((k) => ({ Space: t
           </template>
           <template v-else-if="desk.settings === 'audio'">
             <p class="later">{{ t("settings.audioNote") }}</p>
+            <SettingRow v-if="choosesSink()" :label="t('output.title')" :note="refused || (sinks.length ? '' : t('output.note'))"><span class="da"><select :value="files.device.sink" :aria-label="t('output.title')" @change="desk.device({ sink: ($event.target as HTMLSelectElement).value })"><option v-for="o in outputs" :key="o.value" :value="o.value">{{ o.label }}</option></select><button v-if="!sinks.length" type="button" @click="listSinks(true)">{{ t("output.list") }}</button></span></SettingRow>
+            <SettingRow v-else :label="t('output.title')" :note="t('output.cannot')"><span class="dim">{{ t("output.usual") }}</span></SettingRow>
+            <SettingRow :label="t('output.latency')" :note="t('output.latencyNote')" :value="files.device.latency" :options="(['interactive', 'balanced', 'playback'] as const).map((v) => ({ value: v, label: t(`latency.${v}`) }))" @choose="desk.device({ latency: $event as 'balanced' })" />
+            <SettingRow :label="t('output.limit')" :note="t('output.limitNote')" :value="String(files.device.limit)" :options="[0, -3, -6, -9, -12, -18, -24].map((v) => ({ value: String(v), label: v ? `${v} dB` : t('output.full') }))" @choose="desk.device({ limit: Number($event) })" />
+            <SettingRow v-if="MidiKeys.there" :label="t('midi.title')" :note="noKeys || t('midi.note')" :value="files.device.midi" :options="keyboardList" @choose="chooseKeys" />
+            <SettingRow v-else :label="t('midi.title')" :note="t('midi.cannot')"><span class="dim">{{ t("midi.none") }}</span></SettingRow>
             <SettingRow :label="t('settings.listen')" :note="t('settings.listenNote')" :on="files.device.listen" @toggle="desk.device({ listen: $event })" />
             <SettingRow :label="t('transport.metronome')" :on="files.device.click" @toggle="desk.device({ click: $event })" />
             <SettingRow :label="t('transport.countIn')" :on="files.device.countIn" @toggle="desk.device({ countIn: $event })" />

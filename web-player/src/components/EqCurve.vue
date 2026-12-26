@@ -42,11 +42,11 @@ const shown = computed(() => ["enabled", "type", "frequency", "gain", "q", "slop
 
 <template>
   <svg ref="drawing" viewBox="0 0 1000 220" class="eq" role="group" :aria-label="t('sound.eq')">
-    <rect width="1000" height="220" fill="#1a1b1d" />
-    <g v-for="f in [50, 100, 200, 500, 1000, 2000, 5000, 10000]" :key="f"><path :d="`M${X(f)} 0V220`" stroke="#303337" /><text :x="X(f) + 5" y="213" fill="#a9acb0" font-size="15">{{ f >= 1000 ? `${f / 1000}k` : f }}</text></g>
-    <g v-for="d in [-12, 0, 12]" :key="d"><path :d="`M0 ${Y(d)}H1000`" :stroke="d ? '#303337' : '#55595f'" /><text x="5" :y="Y(d) - 5" fill="#a9acb0" font-size="15">{{ d }} dB</text></g>
+    <rect width="1000" height="220" fill="var(--e-bg)" />
+    <g v-for="f in [50, 100, 200, 500, 1000, 2000, 5000, 10000]" :key="f"><path :d="`M${X(f)} 0V220`" stroke="var(--e-line)" /><text :x="X(f) + 5" y="213" fill="var(--e-text)" font-size="15">{{ f >= 1000 ? `${f / 1000}k` : f }}</text></g>
+    <g v-for="d in [-12, 0, 12]" :key="d"><path :d="`M0 ${Y(d)}H1000`" :stroke="d ? 'var(--e-line)' : 'var(--e-zero)'" /><text x="5" :y="Y(d) - 5" fill="var(--e-text)" font-size="15">{{ d }} dB</text></g>
     <path :d="curve" fill="none" :stroke="color" stroke-width="3" />
-    <g v-for="b in bands" :key="b.b" class="band" tabindex="0" role="button" :aria-label="`${t('sound.band', { n: b.b })}, ${human(b.f, 'hz')}, ${human(b.d, 'db')}`" :aria-pressed="band === b.b" :transform="`translate(${limit(X(b.f), 14, 986)} ${limit(flat(b) ? 110 : Y(b.d), 14, 206)})`" @pointerdown="grab(b, $event)" @keydown="key(b, $event)"><circle r="14" :fill="b.on ? (band === b.b ? '#fff' : color) : '#1a1b1d'" :stroke="band === b.b ? '#fff' : '#8a8d91'" stroke-width="2" /><text :fill="b.on ? '#1b1c1e' : '#f1f1ee'" font-size="16" text-anchor="middle" dy="6">{{ b.b }}</text></g>
+    <g v-for="b in bands" :key="b.b" class="band" tabindex="0" role="button" :aria-label="`${t('sound.band', { n: b.b })}, ${human(b.f, 'hz')}, ${human(b.d, 'db')}`" :aria-pressed="band === b.b" :transform="`translate(${limit(X(b.f), 14, 986)} ${limit(flat(b) ? 110 : Y(b.d), 14, 206)})`" @pointerdown="grab(b, $event)" @keydown="key(b, $event)"><circle r="14" :fill="b.on ? (band === b.b ? 'var(--high)' : color) : 'var(--e-bg)'" :stroke="band === b.b ? 'var(--high)' : '#8a8d91'" stroke-width="2" /><text :fill="b.on ? (band === b.b ? 'var(--on)' : '#1b1c1e') : 'var(--ink)'" font-size="16" text-anchor="middle" dy="6">{{ b.b }}</text></g>
   </svg>
   <div class="ks"><b>{{ t("sound.band", { n: band }) }}</b><ParameterControl v-for="q in shown" :key="q.path" :parameter="q" :value="values[q.path] ?? q.default" :color="color" @put="emit('put', { [q.path]: $event })" @number="emit('put', { [q.path]: $event })" @move="emit('move', { [q.path]: $event })" @calm="emit('calm')" /></div>
 </template>

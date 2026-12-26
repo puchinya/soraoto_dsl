@@ -1,8 +1,9 @@
 // Changes tracks, sections, clips and the order of a song.
 import type * as A from "../../../engine/compiler/ast.ts";
-import { type Slot, partSlots } from "./bars.ts";
+import { type Slot, barText, guarded, isDrums, partSlots } from "./bars.ts";
+import { Drums } from "./drums.ts";
 import { type Change, append, indent, insert, patch, refuse, replace, strike, textOf } from "./text.ts";
-import { type Automation, type Song, channelOf, channelsOf, harmonyIn, nameOf, partIn, sectionOf, sectionsOf, walk } from "./tree.ts";
+import { type Automation, type Song, channelOf, channelsOf, harmonyIn, nameOf, partIn, sectionOf, sectionsOf, walk, writtenPart } from "./tree.ts";
 
 const NAME = /^[\p{XID_Start}_]\p{XID_Continue}*$/u;
 export type NameKind = "channel" | "section" | "definition";
@@ -163,27 +164,38 @@ export function emptyClip(bars: number, drums: boolean): string {
   return drums ? ` {\n  @16\n  Kick: ${rests}\n  Snare: ${rests}\n  Hat: ${rests}\n}` : ` {\n  @16\n  ${rests}\n}`;
 }
 
-const headed = (source: string, slot: Slot, strength: boolean) => {
-  const { items } = slot.bar!, unit = slot.frame.unit;
-  return `${unit && items[0].kind !== "unit" ? `${unit} ` : ""}${strength && slot.frame.strength ? `${slot.frame.strength} ` : ""}${source.slice(items[0].from, items.at(-1)!.to)} |`;
-};
+interface Where { section: string; track: string; bars: number; voice?: string }
+/** The lanes of a clip with drums, or nothing for one with notes. */
+function drumsIn(source: string, file: Song, where: Where) { const w = writtenPart(file, where.section, where.track); return w && isDrums(file, [w.section], w.pattern) ? new Drums(source, file, where) : undefined; }
 /** Gives one bar of a clip notes of its own, so that the bars it came from stay as they are when it changes. */
-export function ownBar(source: string, file: Song, where: { section: string; track: string; bars: number; voice?: string }, bar: number): Change[] {
-  const slots = partSlots(file, where.section, where.track, where.bars, where.voice), slot = slots[bar], s = sectionOf(file, where.section), own = partIn(s, where.track);
-  if (!slot?.bar) return refuse("outside");
-  const line = `bar ${bar + 1} { ${headed(source, slot, true)} }`, text = where.voice ? `voice ${where.voice} { ${line} }` : line;
+export function ownBar(source: string, file: Song, where: Where, bar: number): Change[] {
+  const s = sectionOf(file, where.section), own = partIn(s, where.track), drums = drumsIn(source, file, where);
+  let body: string;
+  if (drums) {
+    const all = drums.lanes.map((l) => ({ name: l.name, slot: drums.slots(l.name)[bar] })).filter((l) => l.slot?.bar), { frame } = all[0]?.slot ?? refuse("outside");
+    body = [frame.unit, frame.strength, ...all.map((l) => `${l.name}: ${barText(source, l.slot, frame.unit, frame.strength)}`)].filter(Boolean).join(" ");
+  } else {
+    const slot = partSlots(file, where.section, where.track, where.bars, where.voice)[bar];
+    if (!slot?.bar) return refuse("outside");
+    const { unit, strength } = slot.frame;
+    body = [slot.bar.items[0].kind === "unit" ? "" : unit, strength, barText(source, slot, unit, strength)].filter(Boolean).join(" ");
+  }
+  const line = `bar ${bar + 1} { ${body} }`, text = where.voice ? `voice ${where.voice} { ${line} }` : line;
   if (!own) return append(source, s, `${where.track} {\n  ${text}\n}`);
   if (own.value.kind !== "pattern") return refuse("copied");
   const voice = where.voice ? own.value.items.find((i) => i.kind === "voice" && i.name.text === where.voice) as Extract<A.Common, { kind: "voice" }> | undefined : undefined;
   return voice ? append(source, voice.pattern, line) : append(source, own.value, where.voice ? text : line);
 }
 /** Writes a clip with all its bars, one after another, instead of loops, repeats and fragments. */
-export function writeOut(source: string, file: Song, where: { section: string; track: string; bars: number; voice?: string }): Change[] {
-  const s = sectionOf(file, where.section), own = partIn(s, where.track), slots = partSlots(file, where.section, where.track, where.bars, where.voice);
+export function writeOut(source: string, file: Song, where: Where): Change[] {
+  const s = sectionOf(file, where.section), own = partIn(s, where.track), drums = drumsIn(source, file, where);
   if (own && own.value.kind !== "pattern") return refuse("copied");
   const line = own && (where.voice ? (own.value as A.Pattern).items.find((i) => i.kind === "voice" && i.name.text === where.voice) as Extract<A.Common, { kind: "voice" }> | undefined : undefined)?.pattern, pattern = (line ?? own?.value) as A.Pattern | undefined;
-  if (new Set(slots.map((x) => x.frame.strength ?? "")).size > 1) return refuse("cannot");
-  const strength = slots[0]?.frame.strength, unit = slots[0]?.frame.unit, bars = slots.map((x) => (x.bar ? `${x.frame.unit !== unit && x.frame.unit && x.bar.items[0].kind !== "unit" ? `${x.frame.unit} ` : ""}${source.slice(x.bar.items[0].from, x.bar.items.at(-1)!.to)} |` : "_ |"));
+  const rows = drums ? drums.lanes.map((l) => ({ name: `${l.name}: `, slots: drums.slots(l.name) as readonly Slot<{ items: unknown[] }>[] })) : [{ name: "", slots: partSlots(file, where.section, where.track, where.bars, where.voice) as readonly Slot<{ items: unknown[] }>[] }];
+  const { unit, strength } = rows.flatMap((r) => r.slots).find((x) => x.bar)?.frame ?? {}, texts = rows.map((r) => r.slots.map((x) => barText(source, x, unit, strength)));
+  // The bars of a lane share one unit.
+  if (drums && texts.some((r) => r.some((b) => b.startsWith("@")))) return refuse("cannot");
+  const bars = drums ? texts.map((r, i) => rows[i].name + r.join(" ")) : texts[0].map((b, i) => (i ? b : guarded(b)));
   const head = [unit, strength].filter(Boolean).join(" "), kept = pattern?.items.filter((i) => i.kind === "voicing" || i.kind === "pickup" || i.kind === "free").map((i) => textOf(source, i)) ?? [], pad = `${indent(source, (own ?? s).from)}${own ? "  " : "    "}`;
   const body = `{\n${[...(head ? [head] : []), ...kept, ...bars].map((l) => `${pad}${l}`).join("\n")}\n${pad.slice(2)}}`;
   if (pattern) return replace(pattern, body);

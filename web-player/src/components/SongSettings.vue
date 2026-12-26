@@ -11,9 +11,10 @@ import { useDesk } from "../stores/desk.ts";
 import FormField from "./FormField.vue";
 import IconButton from "./IconButton.vue";
 import { said, useActions } from "./actions.ts";
+import { NOTES } from "./words.ts";
 
 /** What stands outside of tracks and sections. */
-const { t } = useI18n(), desk = useDesk(), actions = useActions(), NOTES = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"];
+const { t } = useI18n(), desk = useDesk(), actions = useActions();
 const value = (name: string) => songSetting(desk.file, name)?.value, text = (name: string) => textIn(desk.source, value(name)), put = (name: string) => (v: string | null) => desk.edit((s, f) => putSong(s, f, name, v));
 const title = computed(() => { const v = value("title"); return v?.kind === "string" ? v.value : ""; }), key = computed(() => { const [note = "", scale = "major"] = text("key").split("."); return { note, scale }; });
 const onOff = computed(() => [{ value: "", label: t("field.usual") }, { value: "true", label: t("field.on") }, { value: "false", label: t("field.off") }]), RATES = ["44.1khz", "48khz", "88.2khz", "96khz"], DEPTHS = ["16bit", "24bit", "32bit"], usual = (list: string[]) => [{ value: "", label: t("field.usual") }, ...list];
