@@ -20,15 +20,15 @@ const run = (label: string, command: string, args: string[], cwd = root) => new 
     resolve(code === 0);
   });
 });
-const crates = ["plugin-abi", "plugin-sdk", "plugin-build", "dsp", "physical", "grand-piano", "acoustic-guitar", "engine-core", "drum-machine", "super-synth"].map((c) => `soraoto-${c}`).concat(readdirSync(path.join(engine, "crates", "effects")).map((e) => `soraoto-fx-${e}`)).concat("piano-fit").flatMap((c) => ["-p", c]);
+const crates = ["plugin-abi", "plugin-sdk", "plugin-build", "dsp", "physical", "grand-piano", "acoustic-guitar", "engine-core", "drum-machine", "super-synth"].map((c) => `soraoto-${c}`).concat(readdirSync(path.join(engine, "crates", "effects")).map((e) => `soraoto-fx-${e}`)).concat("piano-fit");
 const modules = ["tone", "echo", "sketch", "drum-machine"].map((n) => `${n}.wasm`).concat("super-synth.soraotoplug", "singer.soraotoplug").map((n) => path.join(root, "build", "engine", n));
 const abi = path.join(root, "tools", "soraoto-abi");
 
 const compiler = [...["parser", "state", "compile", "plan", "midi"].map((n) => run(`DSL compiler, ${n}`, process.execPath, [path.join(engine, "compiler", `${n}.test.ts`)])), run("screens of plugins", process.execPath, [path.join(engine, "ui", "screen.test.ts")]), run("catalog", process.execPath, [path.join(engine, "build-catalog.test.ts")])];
-const native = run("native crate tests", "cargo", ["test", ...crates], engine);
+// The synthesizer plays all its presets, so it has a time limit of its own.
+const synth = "soraoto-super-synth", native = run("native crate tests", "cargo", ["test", ...crates.filter((c) => c !== synth).flatMap((c) => ["-p", c])], engine).then(async (ok) => [ok, await run("native tests of the synthesizer", "cargo", ["test", "-p", synth], engine)]);
 const built = await run("module build", process.execPath, [path.join(engine, "build.ts")]);
-await native;
-const results = [built, native, ...compiler];
+const results = [built, ...await native, ...compiler];
 // These tests play in real time, so nothing else runs beside them. The second time one thread computes everything.
 if (built) for (const way of [[], ["--alone"]]) for (const [label, file] of [["songs through the WebAssembly engine", "test"], ["edits while playing", "update.test"], ["voices of a renderer", "render.test"]]) results.push(await run(`${label}${way.length ? ", one thread" : ""}`, process.execPath, [path.join(engine, "host", `${file}.ts`), ...way]));
 if (built) results.push(await run("instruments of a sound server", process.execPath, [path.join(engine, "host", "remote.test.ts")]));

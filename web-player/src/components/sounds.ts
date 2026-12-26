@@ -2,14 +2,14 @@
 const synth = (names: string) => names.split(" ").map((n) => `SuperSynth.${n}`);
 export const STARTERS: { key: string; names: string[] }[] = [
   { key: "drums", names: "pop rock studio edm lofi".split(" ").map((n) => `DrumMachine.${n}`) },
-  { key: "bass", names: synth("picked_bass round_bass pluck_bass synth_bass sub_bass acid_bass reese_bass") },
-  { key: "keys", names: synth("concert_grand ep_keys soft_keys lofi_keys ep_bell organ_keys organ_drawbar") },
-  { key: "guitar", names: synth("acoustic_guitar acoustic_guitar_fingerstyle acoustic_guitar_bright nylon_guitar clean_guitar driven_guitar") },
+  { key: "bass", names: synth("picked_bass round_bass pluck_bass synth_bass sub_bass acid_bass reese_bass finger_bass slap_bass fretless_bass upright_bass") },
+  { key: "keys", names: synth("concert_grand ep_keys soft_keys lofi_keys ep_bell organ_keys organ_drawbar harpsichord clavinet church_organ celesta accordion") },
+  { key: "guitar", names: synth("acoustic_guitar acoustic_guitar_fingerstyle acoustic_guitar_bright nylon_guitar clean_guitar driven_guitar jazz_guitar ukulele banjo mandolin koto shamisen sitar") },
   { key: "lead", names: synth("mono_lead soft_lead supersaw_lead octave_lead pulse_lead vintage_lead") },
-  { key: "strings", names: synth("strings_wide synth_strings string_pad choir_pad vocal_ah") },
-  { key: "wind", names: synth("brass_pop pop_brass warm_brass chord_stab sax_warm flute_air") },
+  { key: "strings", names: synth("strings_wide synth_strings string_pad choir_pad vocal_ah violin viola cello contrabass pizzicato_strings tremolo_strings choir_aah choir_ooh") },
+  { key: "wind", names: synth("brass_pop pop_brass warm_brass chord_stab sax_warm flute_air trumpet trombone french_horn tuba concert_flute piccolo recorder pan_flute shakuhachi clarinet oboe bassoon alto_sax tenor_sax harmonica") },
   { key: "pad", names: synth("warm_pad analog_pad airy_pad dark_pad dream_pad") },
-  { key: "pluck", names: synth("bright_pluck soft_pluck muted_pluck glass_pluck harp_glass mallet digital_bell arp_sparkle") },
+  { key: "pluck", names: synth("bright_pluck soft_pluck muted_pluck glass_pluck harp_glass mallet digital_bell arp_sparkle vibraphone marimba xylophone glockenspiel music_box kalimba") },
   { key: "effect", names: synth("filter_motion pulse_motion ring_texture noise_riser") },
 ];
 export const soundWord = (name: string) => name.split(".").at(-1)!;
