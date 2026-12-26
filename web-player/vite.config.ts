@@ -31,7 +31,7 @@ function engineFiles(): Plugin {
       });
     },
     configurePreviewServer({ middlewares }) { middlewares.use(isolated); },
-    transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }, ...(process.env.ORIGIN_TRIAL_TOKENS ?? "").split(/\s+/).filter(Boolean).map((content) => ({ tag: "meta", attrs: { "http-equiv": "origin-trial", content }, injectTo: "head-prepend" as const }))]; },
+    transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "origin-trial-tokens", content: process.env.ORIGIN_TRIAL_TOKENS ?? "" }, injectTo: "head" }]; },
     generateBundle() {
       for (const [fileName, file] of built) this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
       this.emitFile({ type: "asset", fileName: "_headers", source: cloudflareHeaders });

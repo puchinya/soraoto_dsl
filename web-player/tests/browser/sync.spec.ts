@@ -102,22 +102,24 @@ test("the next start connects by itself", async ({ context }) => {
   const drive = new FakeDrive(), seen: string[] = [], asked = () => seen.filter((s) => s.includes("/o/oauth2/")).length;
   await google(context, drive, seen);
   const open = async () => { const p = await context.newPage(); await p.goto("./"); await expect(p.locator("#welcomeSync")).toBeVisible({ timeout: 15_000 }); return p; }, state = (p: Page, value: string) => expect(p.locator("#welcomeSync")).toHaveAttribute("data-sync", value, { timeout: 15_000 });
+  // A page that is only closed may live a little longer, and give its key to the next one.
+  const leave = async (p: Page) => { await p.goto("about:blank"); await p.close(); };
   let page = await open(); await signIn(page, "#welcomeSync"); await state(page, "synced"); expect(asked()).toBe(0);
   // A second tab gets the key from the first.
   const other = await open(); await state(other, "synced"); expect(asked()).toBe(0);
-  await other.close(); await page.close();
+  await leave(other); await leave(page);
   page = await open(); await state(page, "synced"); expect(asked()).toBe(1);
   expect(await page.evaluate(() => [location.hash, crossOriginIsolated, JSON.stringify({ ...sessionStorage })])).toEqual(["", true, "{}"]);
   // Without Google, the page opens as always.
-  await page.close(); await context.route("https://www.googleapis.com/**", (route) => route.abort());
+  await leave(page); await context.route("https://www.googleapis.com/**", (route) => route.abort());
   page = await open(); await state(page, "again"); expect(asked()).toBe(1);
   await context.unroute("https://www.googleapis.com/**"); await google(context, drive, []);
   // Google wants to ask the user. The page does not go there again and again.
-  drive.signedIn = false; await page.close(); page = await open(); await state(page, "again"); expect(asked()).toBe(2);
+  drive.signedIn = false; await leave(page); page = await open(); await state(page, "again"); expect(asked()).toBe(2);
   await page.reload(); await state(page, "again"); expect(asked()).toBe(2);
   // After disconnecting, nobody is asked.
   drive.signedIn = true; await signIn(page, "#welcomeSync"); await state(page, "synced"); await page.locator("#welcomeSync").click(); await page.locator("#disconnect").click(); await state(page, "off");
-  await page.close(); page = await open(); await state(page, "off"); expect(asked()).toBe(2);
+  await leave(page); page = await open(); await state(page, "off"); expect(asked()).toBe(2);
 });
 
 test("a page without an id at Google says so", async ({ page }) => {

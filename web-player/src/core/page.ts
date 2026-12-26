@@ -69,16 +69,25 @@ export const studio: Studio = new Studio(session, library, {
 });
 
 /** Lets the AI agent of the browser use the app. */
-export const offerTools = (shown: () => void) => offer(agentTools({
-  studio, catalog, shown,
-  compile: async (text) => (await prepare())(text, (name) => studio.textOfModule(name)),
-  async skill(file) {
-    const response = await fetch(new URL(`skills/soraoto-dsl/${file}`, document.baseURI));
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.text();
-  },
-  maySound: () => navigator.userActivation?.hasBeenActive ?? true,
-}), { document: document as never, window: window as never });
+export function offerTools(shown: () => void) {
+  // Chrome only tries WebMCP out, and wants a token. One for third parties counts only when a script adds it.
+  for (const token of document.querySelector<HTMLMetaElement>('meta[name="origin-trial-tokens"]')?.content.split(/\s+/).filter(Boolean) ?? []) {
+    const meta = document.createElement("meta");
+    meta.httpEquiv = "origin-trial";
+    meta.content = token;
+    document.head.append(meta);
+  }
+  return offer(agentTools({
+    studio, catalog, shown,
+    compile: async (text) => (await prepare())(text, (name) => studio.textOfModule(name)),
+    async skill(file) {
+      const response = await fetch(new URL(`skills/soraoto-dsl/${file}`, document.baseURI));
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.text();
+    },
+    maySound: () => navigator.userActivation?.hasBeenActive ?? true,
+  }), { document: document as never, window: window as never });
+}
 
 export const midi = new MidiKeys();
 
