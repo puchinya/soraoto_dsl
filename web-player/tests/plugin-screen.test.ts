@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { type CatalogEntry, catalogEntry } from "../../engine/compiler/catalog.ts";
+import { compile } from "../../engine/compiler/index.ts";
 import { parse } from "../../engine/compiler/parser.ts";
 import { stateOf } from "../../engine/compiler/state.ts";
 import { Encoded, Float, decode } from "../../engine/host/cbor.ts";
@@ -22,11 +23,12 @@ import { type Edit, type Now, Panel } from "../src/core/plugin/panel.ts";
 import { readPreset, writePreset } from "../src/core/plugin/presets.ts";
 import { Sha256 } from "../src/core/plugin/sha256.ts";
 import { Users } from "../src/core/plugin/users.ts";
+import { type DeviceEdit, editDevice, nodeOf } from "../src/edit/device.ts";
 import { SLOTS, putKept } from "../src/edit/state.ts";
 import { patch } from "../src/edit/text.ts";
 import { threads } from "./editor-thread.ts";
 import { exactText } from "../src/edit/settings.ts";
-import { channelOf } from "../src/edit/tree.ts";
+import { type Song, channelOf } from "../src/edit/tree.ts";
 import { soundOf } from "../src/edit/mix.ts";
 
 const module = new WebAssembly.Module(readFileSync(new URL("../../build/engine/sketch.wasm", import.meta.url))), entry = catalogEntry(descriptorOf(module), "sketch.wasm");
@@ -192,6 +194,20 @@ test("what the user keeps never touches the song", async () => {
   assert.match(await s.users.text("s"), /^A\.sound: Sketch \{\n  view \{\s*page: "more"/); assert.equal(s.edits.length, 0);
   await s.users.rename("s", "A", "B"); assert.equal((await s.users.at("s", "B.sound", "Sketch"))?.view?.page, "more"); assert.equal(await s.users.at("s", "B.sound", "Other"), undefined);
   await s.users.clean(new Set()); assert.equal(await s.users.text("s"), "");
+});
+
+test("a preset takes the place of the values that the song writes, and of nothing else", () => {
+  const at = { name: "SuperSynth", entry: catalog.SuperSynth, find: (file: Song) => nodeOf(file, "Lead", null) }, song = (sound: string) => `tempo: 120\ntrack Lead { sound: ${sound} }\nsection A 1 { Lead { c4 | } }\n`;
+  const to = (sound: string, e: Partial<DeviceEdit>) => { const s = song(sound); return patch(s, editDevice(s, at, { values: {}, ...e })); };
+  for (const written of ["SuperSynth", "SuperSynth.airy_pad", "SuperSynth { engine_model: pluck }", "SuperSynth.airy_pad {\n  engine_model: pluck\n  master_gain: 0.5\n}"]) {
+    const now = to(written, { preset: "concert_grand" }), made = compile(now, { catalog });
+    assert.equal(now, song("SuperSynth.concert_grand")); assert.deepEqual(made.diagnostics.filter((d) => d.severity === "error"), []);
+    assert.equal(made.song.channels.find((c) => c.name === "Lead")!.sound!.values.engine_model, "concert_grand");
+    assert.equal(to(written, { preset: null }), song("SuperSynth"));
+  }
+  assert.equal(to("SuperSynth.airy_pad { engine_model: pluck  master_gain: 0.5 }", { preset: "concert_grand", values: { master_gain: 0.7 } }), song("SuperSynth.concert_grand { master_gain: 0.7 }"));
+  // What the plugin keeps is no parameter.
+  assert.equal(to('SuperSynth.airy_pad { engine_model: pluck  state { a: 1 } }', { preset: "concert_grand" }), song("SuperSynth.concert_grand { state { a: 1 } }"));
 });
 
 test("a preset of the user has everything of the sound and nothing else", async () => {

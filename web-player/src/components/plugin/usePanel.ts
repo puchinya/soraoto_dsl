@@ -71,7 +71,7 @@ export function usePanel(where: ComputedRef<Where>) {
   const picture = (path: string) => { const bytes = panel.value?.package.files.get(`ui/${path}`); if (!bytes) return undefined; let url = pictures.get(path); if (!url) pictures.set(path, (url = URL.createObjectURL(new Blob([bytes], { type: /\.webp$/i.test(path) ? "image/webp" : "image/png" })))); return url; };
   const label = (q: CatalogParameter) => paramLabel(q.path, q.name);
   const shown = {
-    get panel() { return panel.value!; }, get entry() { return where.value.entry!; }, view, params, width: ref(1000), height: ref(1000), color: computed(() => where.value.color), parameter, label, say, picture, put, move, calm: () => session.calm(),
+    get panel() { return panel.value!; }, get entry() { return where.value.entry!; }, view, params, width: ref(1000), height: ref(1000), color: computed(() => where.value.color), parameter, label, say, picture, put, move, chosen: computed(() => now.value.preset ?? ""), preset: (name) => void desk.edit(operation({ values: {}, preset: name || null })), calm: () => session.calm(),
     text: (path) => textIn(desk.source, written(path)?.value),
     menu(at, path, more = []) {
       const q = path === null ? null : parameter(path);
@@ -82,5 +82,5 @@ export function usePanel(where: ComputedRef<Where>) {
     },
   } satisfies Shown as Shown;
   provide(SHOWN, shown);
-  return { panel, view: view as Readonly<Ref<View>>, params, shown, preset: (p: string) => desk.edit(operation({ values: {}, preset: p || null })) };
+  return { panel, view: view as Readonly<Ref<View>>, params, shown };
 }

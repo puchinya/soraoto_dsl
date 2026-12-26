@@ -126,6 +126,19 @@ test("files, presets and the page of the screen come back, and a song with files
   await other.context().close();
 });
 
+test("both lists of presets change the type of the sound, also after the user chose a type", async ({ page }) => {
+  await open(page); await show(page, "Keys");
+  const dev = device(page, "SuperSynth"), type = dev.getByRole("combobox", { name: "Type", exact: true }), lists = dev.getByRole("combobox", { name: /presets?/i });
+  await expect(lists).toHaveCount(2);
+  for (const [at, preset, model] of [[1, "concert_grand", "concert_grand"], [0, "airy_pad", "wavetable"]] as const) {
+    await type.selectOption("pluck"); await expect.poll(() => text(page)).toContain("engine_model: pluck");
+    const before = await text(page);
+    await lists.nth(at).selectOption(preset); await expect(type).toHaveValue(model); await expect(lists.nth(1 - at)).toHaveValue(preset);
+    expect(await text(page)).toMatch(new RegExp(`sound: SuperSynth\\.${preset}\\n`));
+    await page.keyboard.press("ControlOrMeta+z"); await expect(type).toHaveValue("pluck"); expect(await text(page)).toBe(before);
+  }
+});
+
 test("a slow command can be cancelled, and one that never ends costs only the screen", async ({ page }) => {
   await open(page); await show(page, "Lead");
   const dev = device(page, "Sketch");

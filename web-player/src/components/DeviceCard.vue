@@ -23,7 +23,7 @@ const { channel, device, index = null, count = 0 } = defineProps<{ channel: stri
 const { t } = useI18n(), desk = useDesk(), files = useLibrary(), plain = ref(false), all = ref(false), large = ref(false), zoom = ref(1);
 const find = (file: Song) => nodeOf(file, channel, index);
 const node = computed(() => { try { return find(desk.file); } catch { return undefined; } }), entry = computed(() => { const known = files.catalog[device.name]; return known?.module === device.module ? known : desk.song && session.state.made?.plugins?.get(device.module) || undefined; });
-const { panel, view, params, shown, preset } = usePanel(computed(() => ({ channel, device, index, entry: entry.value, node: node.value, find, color: desk.color(channel) })));
+const { panel, view, params, shown } = usePanel(computed(() => ({ channel, device, index, entry: entry.value, node: node.value, find, color: desk.color(channel) })));
 /** Its own screen, or the usual one with every parameter. */
 const own = computed(() => !!panel.value?.package.screen && !view.value.broken), reason = computed(() => view.value.broken ?? panel.value?.package.problem);
 const MOST = 12, usable = computed(() => entry.value?.parameters.filter((p) => !p.hidden) ?? []), parameters = computed(() => (all.value || own.value ? usable.value : usable.value.filter((p, i) => i < MOST || shown.text(p.path))));
@@ -34,7 +34,7 @@ const remove = () => desk.edit((s, f) => removeEffect(s, f, channel, index!), sa
 <template>
   <section class="dev" :class="{ found: index !== null && desk.effect === index, large }" :style="{ '--ui-solid': desk.color(channel) }" @keydown.esc="large = false" :data-effect="index ?? 'sound'" :aria-label="device.name">
     <header><span v-if="index !== null" class="num">{{ index + 1 }}</span><h3>{{ device.name }}</h3>
-      <PresetPicker v-if="panel" @preset="preset" />
+      <PresetPicker v-if="panel" />
       <span class="sp" />
       <button v-if="own" type="button" :aria-pressed="plain" @click="plain = !plain">{{ t("screen.usual") }}</button>
       <button v-else-if="usable.length > MOST" type="button" @click="all = !all">{{ all ? t("sound.main") : t("sound.all", { n: usable.length }) }}</button>

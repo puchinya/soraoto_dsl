@@ -20,6 +20,10 @@ export interface Shown {
   say(said: Said): string;
   picture(path: string): string | undefined;
   put(values: Written): void;
+  /** The preset that the song names, or an empty text. */
+  chosen: ComputedRef<string>;
+  /** Takes a preset of the plugin, or none for an empty name. */
+  preset(name: string): void;
   move(values: Written): void;
   calm(): void;
   /** The usual menu of a parameter, after the entries of the screen. */
