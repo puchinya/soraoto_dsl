@@ -172,9 +172,9 @@ export const exampleTexts = () => documents.flatMap((file) => [...readFileSync(f
 export const cases: [rule: string, valid: string[], invalid: string[]][] = [
   ["kept", ["slots { }", 'slots { models { } takes { "a": "b" "c": "d" } }', "files { }"], ["slots { models }", 'slots { "a": "b" }', "slots models { }"]],
   ["pattern", [
-    "{ c4:2{gate:0.8} e:2 | }", "{ @8 e4{technique: hammer} f5:2>!0.8{grace: e5}*2 bb4 b [c4 e g]:2*8 root2 fifth chord:2 | }", "{ voicing:close(c4) @4 chord:2 e:2 | }", "{ voicing: open(@8 | c4 | )*2 }", "{ voicing: $x(@8 | c4 | )*2 }", "{ voicing: c4..$x(c4 | )*2 }",
+    "{ c4:2{gate:0.8} e:2 | }", "{ @8 e4{technique: hammer} f5:2>!0.8{grace: e5}*2 bb4 b [c4 e g]:2*8 root2 fifth chord:2 | }", "{ voicing:close(c4) @4 chord:2 e:2 | }", "{ voicing: open(@8 | c4 | )*2 }", "{ voicing: $x(@8 | c4 | )*2 }", "{ voicing: c4..$x(c4 | )*2 }", "{ c4{ pitch_curve: curve { 0st -> 2st:3 ~ 1st } gate: 0.5 }*2 d{pitch_curve:$up} | }",
     "{ Kick:x... | }", "{ $groove Snare: ....X..g.r.f.... | %*3 | bar 4 { @16 Snare: xxxx.... ....xxxx | } }", "{ @8 c4/* a /* b */ c */ d // e\n | }",
-  ], ["{ @8 c4 d", "{ Kick:2 | }", "{ gate:2 | }", "{ c4/* */:2 | }"]],
+  ], ["{ @8 c4 d", "{ Kick:2 | }", "{ gate:2 | }", "{ c4/* */:2 | }", "{ c4{ pitch_curve: curve { 0st | } } | }", "{ c4{ curve { 0st } } | }"]],
   ["chords", ["{ A | F#m7 | E7:3 E7/G# | N.C. | C7sus4 | C6/9 | CM7 | AmM7 | Bbmaj7 | Bb9 | C#dim7 | Cm7b5 | C7b9#9 | % | }", "{ 1:3 5 | 6m b7 | V/vi | bVII7 | }"], ["{ Hm7 | }", "{ Bb5 | }", "{ Cfoo | }", "{ Cmajmaj | }"]],
   ["section", ["section V 2 { Piano.sustain { 0 | @8 1:3 0:5 | } Lead.sound.filter_cutoff { 1.2khz -> 4.5khz ease_in | ~ | } Vocal.lyrics 2 { \"a\" } tempo { 126 -> 80 | } meter: 3/4 Lead.gain:-2db }"],
     ["section V 4 { Lead { tab { @8 6f0 | } } }", "section V 4 { Guitar { strum { d u } } }", "section { c4 | }"]],

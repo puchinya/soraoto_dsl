@@ -6,6 +6,7 @@ import type { NoteCurve, NoteItem } from "./events.ts";
 import { EventId } from "./ids.ts";
 import { language } from "./lyrics.ts";
 import type { Attributes } from "./notes.ts";
+import { NO_BARS } from "./parser.ts";
 import { decimal, greatest, least, ONE, type Ratio, ratio, ZERO } from "./ratio.ts";
 import type { Family, Lyric, Performance } from "./song.ts";
 import { type Context, describe, evaluate, fail, plain, type Scope, type Value, valued } from "./values.ts";
@@ -69,9 +70,10 @@ export function family(value: A.Value, scope: Scope, context: Context): { family
   return { family: text as Family, options };
 }
 
-function take(kind: Kind, name: string, value: A.Value | A.Settings, scope: Scope, context: Context): unknown {
+function take(kind: Kind, name: string, value: A.Value | A.Settings | A.Curve, scope: Scope, context: Context): unknown {
   if (value.kind === "settings" || value.kind === "component") return fail(scope, value, "type", `${name} takes a value and not a block`);
   if (kind === "curve") return noteCurve(value, scope, context);
+  if (value.kind === "curve") return fail(scope, value, "type", `${name} takes one value and not a curve`);
   return checked(kind, name, evaluate(value, scope, context), scope, value);
 }
 export function checked(kind: Kind, name: string, v: Value, scope: Scope, at: A.Span): unknown {
@@ -88,18 +90,21 @@ export function checked(kind: Kind, name: string, v: Value, scope: Scope, at: A.
     default: return v.t === "range" && v.low.t === "pitch" && v.high.t === "pitch" ? [v.low.v, v.high.v] : no("a range like c1..g7");
   }
 }
-/** Semitones over the length of a note: `$bend` with `let bend = curve { 0st -> 2st }`. */
-function noteCurve(value: A.Expr, scope: Scope, context: Context): NoteCurve {
+/** Semitones over the length of a note: `curve { 0st -> 2st }`, or the name of one. */
+function noteCurve(value: A.Expr | A.Curve, scope: Scope, context: Context): NoteCurve {
+  // The parser has said so already when the curve stands on the note.
+  const v = value.kind === "curve" ? undefined : evaluate(value, scope, context), bar = v?.t === "content" && v.v.sort === "curve" ? (v.v.node as A.Curve).items.find((i) => i.kind !== "tail") : undefined;
+  if (bar) return fail(scope, value, "place", NO_BARS);
   const list = pieces(value, scope, 1, ONE, context, true, (v, s, at) => (v.t === "unit" && v.unit === "st" ? v.v : fail(s, at, "type", `This needs semitones like 2st, not ${describe(v)}`)));
   const points = list.flatMap((p) => { const a = p.a ?? 0; return [{ at: p.from.value, value: a, ease: p.b === undefined ? "step" as const : p.ease }, ...(p.b === undefined ? [] : [{ at: p.to.value, value: p.b, ease: "step" as const }])]; });
   return points.filter((p, n) => points[n + 1]?.at !== p.at);
 }
 
 /** Reads `{ … }` after a note. */
-export function attributes(settings: A.Settings, name: Family, scope: Scope, context: Context): Attributes {
+export function attributes(settings: A.Attributes, name: Family, scope: Scope, context: Context): Attributes {
   const out: Attributes = { values: {} }, spec = FAMILIES[name], seen = new Set<string>();
   for (const item of valued(settings, scope)) {
-    const key = item.name.text, { value } = item, value_ = () => (value.kind === "settings" || value.kind === "component" ? fail(scope, value, "type", `${key} takes a value and not a block`) : evaluate(value, scope, context));
+    const key = item.name.text, { value } = item, value_ = () => (value.kind === "settings" || value.kind === "component" || value.kind === "curve" ? fail(scope, value, "type", `${key} takes one value and not a ${value.kind === "curve" ? "curve" : "block"}`) : evaluate(value, scope, context));
     if (seen.has(key)) return fail(scope, item.name, "twice", `This note has ${key} already`);
     seen.add(key);
     if (key === "gate") {

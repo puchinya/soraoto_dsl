@@ -131,6 +131,12 @@ section A 1 { let b = curve { 0st -> 2st } G { @8 e4 g a{ string: 3 } b{ techniq
   is("families have no error", diagnostics, []);
   is("guitar strings and frets", of("G", "string", "fret"), [[1, 0], [1, 3], [3, 14], [2, 12], [6, 0], [5, 2], [4, 2], [3, 1], [2, 0], [1, 0]]);
   is("a bend over the note", track(song, "G").events[3].curve, [{ at: 0, value: 0, ease: "linear" }, { at: 1, value: 2, ease: "step" }]);
+  {
+    const bent = (more: string, value: string, name = "pitch_curve") => build(`${LEAD}${more}\nsection A 1 { Lead { @2 c4{ ${name}: ${value} } d | } }`), curve = "{ 0st -> 0.5st:3 1st -> 0st }", own = bent("", `curve ${curve}`);
+    is("a curve on the note itself", [own.diagnostics, track(own.song, "Lead").events.map((e) => e.curve)], [[], [[{ at: 0, value: 0, ease: "linear" }, { at: 0.75, value: 1, ease: "linear" }, { at: 1, value: 0, ease: "step" }], undefined]]);
+    is("a curve with a name is the same", track(bent(`let up = curve ${curve}`, "$up").song, "Lead").events[0].curve, track(own.song, "Lead").events[0].curve);
+    for (const [label, more, value, name] of [["one value", "", "curve { 0 -> 1 }", "expression"], ["a gate", "", "curve { 0 -> 1 }", "gate"], ["bars", "let up = curve { 0st -> 2st | }", "$up", "pitch_curve"], ["units", "", "curve { @8 0st }", "pitch_curve"]]) is(`a curve does not fit: ${label}`, bent(more, value, name).diagnostics.map((d) => d.severity), ["error"]);
+  }
   is("bowed strings stay on a string", of("V", "string", "position", "finger"), [[4, 1, 0], [2, 1, 0], [2, 1, 4]]);
   is("a note's own breath wins over the curve", of("W", "breath"), [[0.2], [0.625]]);
   is("organ, pedal steel and harp take their controls", [of("O", "stops"), of("S", "active_pedals"), of("H", "pedals")], [[[["Flute"]]], [[["A"]]], [[[{ pitch_class: 5, accidental: "sharp" }]]]]);

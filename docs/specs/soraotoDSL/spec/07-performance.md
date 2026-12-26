@@ -1361,6 +1361,8 @@ at = 1:
 
 曲線があるとき、空の`NoteCurve`は不正とする。
 
+書き方は§11で定める。
+
 ## 63.3 NotePerformance
 
 ```text

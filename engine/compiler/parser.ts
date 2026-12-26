@@ -21,6 +21,7 @@ export function parseUser(source: string, name = "song.soraoto.user"): { places:
 const failed = Symbol("syntax error");
 /** Nested brackets and `else if`. More would overflow the stack of a browser. */
 const DEPTH = 200;
+export const NO_BARS = "A curve of a note has no |. It shares the note by :N";
 
 /** How the tokens are called in a message. */
 const NAMES: Partial<Record<Terminal, string>> = {
@@ -283,13 +284,13 @@ class Parser {
 
   /** settings */
   settings(): A.Settings {
-    const from = this.next(), { items, to } = this.block(() => this.kept() ?? this.setting(), this.settingAt);
+    const from = this.next(), { items, to } = this.block(() => this.kept() ?? this.setting(() => this.value()), this.settingAt);
     return { kind: "settings", items, from, to };
   }
   /** setting */
-  setting(): A.Setting {
+  setting<More = never>(read: () => A.Value | More): A.Setting<More> {
     if (this.isWall(this.next())) { this.miss(this.next(), "}"); this.fail(); }
-    const name = this.need("KEY_NAME"), value = this.sign(":") ? this.value() : this.at("{") ? this.settings() : (this.miss(this.next(), "{"), this.fail());
+    const name = this.need("KEY_NAME"), value = this.sign(":") ? read() : this.at("{") ? this.settings() : (this.miss(this.next(), "{"), this.fail());
     return { kind: "setting", name, value, from: name.from, to: this.p };
   }
   /** kept */
@@ -856,7 +857,11 @@ class Parser {
     return { kind: "note", sound, ...(duration && { duration }), ...(mark && { mark }), ...(strength && { strength }), ...(attributes && { attributes }), times: this.times(), from, to: this.p };
   }
   /** `{ … }` right after a note */
-  attributes() { return this.s[this.p] === "{" ? this.settings() : undefined; }
+  attributes(): A.Attributes | undefined {
+    if (this.s[this.p] !== "{") return;
+    const from = this.next(), { items, to } = this.block(() => this.kept() ?? this.setting<A.Curve>(() => (this.sign("curve") ? this.noteCurve() : this.value())), this.settingAt);
+    return { kind: "settings", items, from, to };
+  }
   /** stack */
   stack(): A.Stack | undefined {
     const from = this.next(), pitches: A.Pitch[] = [];
@@ -918,12 +923,18 @@ class Parser {
     this.close(from);
     return { kind: "curve", items, from, to: this.p };
   }
+  /** The curve of one note has no bars. */
+  noteCurve(): A.Curve {
+    const curve = this.curve(), bar = curve.items.find((i) => i.kind !== "tail");
+    if (bar) this.report.add("place", NO_BARS, bar.from, bar.to);
+    return curve;
+  }
   /** lyrics */
   lyrics(): A.Lyrics {
     const from = this.next(), { items, to } = this.block((): A.Text | A.Ref | A.Setting => {
       const c = this.s[this.next()];
       this.miss(this.next(), "STRING");
-      return c === '"' ? this.string() : c === "$" ? this.ref() : this.setting();
+      return c === '"' ? this.string() : c === "$" ? this.ref() : this.setting(() => this.value());
     }, (p) => this.settingAt(p) || this.test(LYRIC, p));
     return { kind: "lyrics", items, from, to };
   }
