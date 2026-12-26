@@ -11,6 +11,7 @@ import { VIEWS, useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
+import LegalLinks from "./LegalLinks.vue";
 import LogView from "./LogView.vue";
 import SettingRow from "./SettingRow.vue";
 import { keysText } from "./actions.ts";
@@ -19,7 +20,7 @@ import { KEYS } from "./shortcuts.ts";
 import { ago } from "./words.ts";
 
 const { t, locale } = useI18n(), desk = useDesk(), files = useLibrary(), box = ref<HTMLDialogElement>(), used = ref("");
-const PAGES: [page: string, icon: Icon][] = [["start", "settings"], ["display", "display"], ["editing", "editing"], ["audio", "sound"], ["keys", "keys"], ["sync", "sync"], ["log", "history"]];
+const PAGES: [page: string, icon: Icon][] = [["start", "settings"], ["display", "display"], ["editing", "editing"], ["audio", "sound"], ["keys", "keys"], ["sync", "sync"], ["log", "history"], ["app", "info"]];
 const LENGTHS = ["1/1", "1/2", "1/4", "1/8", "1/16"];
 watch(() => desk.settings, async (page) => { if (!page) { box.value?.close(); return; } await nextTick(); if (!box.value!.open) box.value!.showModal(); }, { flush: "post" });
 const syncNote = computed(() => { const s = files.sync, n = s.pending.size; return [s.mode === "failed" ? t(`trouble.${s.trouble ?? "other"}`) : s.mode === "again" ? t("sync.againNote") : "", n && s.mode !== "off" ? t("sync.pending", { n }) : "", s.at && s.mode !== "off" ? t("sync.last", { when: ago(s.at) }) : ""].filter(Boolean).join(" · "); });
@@ -102,6 +103,7 @@ const words = (keys: string) => keysText(keys).split("+").map((k) => ({ Space: t
             </template>
           </template>
           <LogView v-else-if="desk.settings === 'log'" />
+          <LegalLinks v-else-if="desk.settings === 'app'" />
         </div>
       </div>
     </template>

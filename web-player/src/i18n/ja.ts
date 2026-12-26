@@ -86,7 +86,7 @@ export const ja = {
   fragment: { apply: "反映", remove: "削除", drop: "{name}を削除", hint: "{keys} で反映" },
   history: { title: "{title}の履歴", none: "まだありません。編集している間、5分ごとに自動で残ります。", auto: "自動", good: "良い状態", back: "この内容に戻す", copy: "別の曲として開く", copyOf: "{title} ({time})", differs: "今の内容と比べて 減った行 {gone}、増えた行 {fresh}" },
   settings: {
-    title: "アプリの設定", about: "曲のファイルには入りません", kinds: "設定の種類", start: "全般", display: "画面", editing: "編集", audio: "音", keys: "キー操作", sync: "保存と同期", log: "動作の記録", deviceOnly: "この端末だけの設定です", unknown: "分かりません",
+    title: "アプリの設定", about: "曲のファイルには入りません", kinds: "設定の種類", start: "全般", display: "画面", editing: "編集", audio: "音", keys: "キー操作", sync: "保存と同期", log: "動作の記録", app: "このアプリについて", deviceOnly: "この端末だけの設定です", unknown: "分かりません",
     begin: "起動したとき", beginNote: "ようこそ画面では、新しい曲、保存した曲、サンプル曲から選べます", beginWelcome: "ようこそ画面を出す", beginLast: "前回の曲を開く", view: "最初に出す画面", language: "言語", reset: "設定を最初の状態に戻す", resetNote: "曲は変わりません", resetDo: "最初に戻す",
     size: "ソースの文字の大きさ", names: "音符に音名を書く", namesNote: "ピアノロールの長い音符に、c4などを書きます", follow: "再生に合わせて画面を動かす", areas: "欄の広さを最初に戻す", areasDo: "広さを戻す", length: "最初に選ぶ音符の長さ", lengthNote: "ピアノロールを押して置く音符の長さです", cell: "最初に選ぶドラムの強さ", details: "音符の詳細を出す", jump: "編集した所へソースを動かす", jumpNote: "切ると、ソースの表示位置を保ちます",
     audioNote: "音の設定は、この端末だけのものです。書き出す音声には入りません。", listen: "選んだ音を鳴らす", listenNote: "音符を置いたとき、鍵盤や行の名前を押したときに鳴らします。再生中は鳴らしません", volume: "メトロノームの音量", kept: "この端末での保存", keptNote: "{n}曲を、ブラウザの中に自動で保存しています。ブラウザのデータを消すと、曲も消えます", measure: "使っている容量を調べる",
@@ -103,6 +103,7 @@ export const ja = {
   signin: { title: "Google Driveにつなぐ", about: "Googleの画面でアカウントを選び、許可してください。パスワードがsoraotoに渡ることはありません。", go: "Googleで続ける", done: "つなぎました。この窓は閉じてかまいません。", failed: "つなげませんでした。もう一度押してください。", scopes: "許可が足りません。もう一度押し、すべての項目を選んでください。", popup: "Googleの窓を開けません。ポップアップを許可してください。", noScript: "Googleにつながりません。通信を確かめて、開き直してください。" },
   saved: { kept: "保存済み", waiting: "保存待ち", sample: "サンプル曲(変えると保存します)", failed: "保存できません", unsafe: "保存できません。ファイルに保存してください" },
   tools: { files: "保存と書き出し", midi: "MIDIを書き出す", garageBand: "GarageBand用のMIDIを書き出す", wav: "WAVを書き出す", opus: "Opusを書き出す(小さいファイル)" },
+  legal: { licenses: "ライセンス", "third-party-licenses": "サードパーティライセンス", terms: "利用規約", privacy: "プライバシーポリシー", source: "ソースコード(GitHub)" },
   log: { about: "動きがおかしいときに役立つ記録です。外へは送りません。", clear: "消す", copy: "コピー" },
   source: { title: "ソース" },
   problems: { title: "誤りと警告", hint: "押すと、その行へ移ります", line: "{line}行目", errors: "誤り{n}件", warnings: "警告{n}件", none: "誤りなし", cannotPlay: "このページでは再生できません: {reason}" },

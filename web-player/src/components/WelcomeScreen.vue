@@ -8,6 +8,7 @@ import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
+import LegalLinks from "./LegalLinks.vue";
 import ShapePicture from "./ShapePicture.vue";
 import { useActions } from "./actions.ts";
 import { ago } from "./words.ts";
@@ -42,6 +43,7 @@ async function fresh() { await actions.newSong(); desk.welcome = false; }
         <button v-for="s in samples.filter((x) => !category || x.category === category)" :key="s.id" type="button" class="card" :data-sample="s.id" @click="actions.openSample(s.id)"><ShapePicture :text="() => studio.sampleText(s.id)" /><b>{{ s.title }}</b><small>{{ [s.category, s.style, s.tempo && `${s.tempo} BPM`].filter(Boolean).join(" · ") }}</small></button>
       </div>
       <label class="next"><input type="checkbox" :checked="files.settings.start === 'last'" @change="desk.setting({ start: ($event.target as HTMLInputElement).checked ? 'last' : 'welcome' })" />{{ t("welcome.skip") }}</label>
+      <LegalLinks />
     </div>
   </div>
 </template>
