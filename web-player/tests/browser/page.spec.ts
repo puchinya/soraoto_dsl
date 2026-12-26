@@ -67,7 +67,9 @@ test("a second tab never overwrites the first", async ({ page, context }) => {
   await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
   const other = await context.newPage();
   await other.goto("./"); await other.locator(".card", { hasText: "Untitled" }).first().click();
-  for (const [p, bpm] of [[page, "91"], [other, "92"]] as const) { await p.locator("#tempo").fill(bpm); await p.keyboard.press("Enter"); }
+  for (const [p, bpm] of [[page, "91"], [other, "92"]] as const) await p.locator("#tempo").fill(bpm);
+  // Both at once, before one tab hears of the other.
+  await Promise.all([page.keyboard.press("Enter"), other.keyboard.press("Enter")]);
   await expect(page.locator("[data-song]")).toHaveCount(2);
   await expect(other.locator("[data-song]")).toHaveCount(2);
 });
