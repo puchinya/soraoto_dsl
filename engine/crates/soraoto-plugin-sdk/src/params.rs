@@ -37,6 +37,8 @@ pub struct Metadata {
     pub state: [bool; 2],
     /// Whether it has files of its own in the song, or places for files of the user.
     pub files: bool,
+    /// Whether it writes into one of the places for files of the user.
+    pub writes: bool,
     /// ID of each command, and the types of its arguments.
     pub commands: &'static [(&'static str, &'static [&'static str])],
     pub canvases: bool,
@@ -200,7 +202,7 @@ mod tests {
 
     #[derive(Default)]
     struct Probe(Vec<(usize, Change)>);
-    static META: Metadata = Metadata { state: [false; 2], files: false, commands: &[], canvases: false,
+    static META: Metadata = Metadata { state: [false; 2], files: false, writes: false, commands: &[], canvases: false,
         descriptor: &[],
         params: &[
             ParamDef { id: 9, min: 0.0, max: 10.0, default: 0.0, scale: Scale::Linear, linear: true, read_only: false },

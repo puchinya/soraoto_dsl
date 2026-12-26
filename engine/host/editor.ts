@@ -102,9 +102,9 @@ export class EditorInstance {
   check(target: Target, state: Uint8Array): { path: string; message: string }[] { return decode(this.#query(OP.CHECK_STATE, { target, state: new Encoded(state) })).problems; }
   files(): Listed[] { return this.descriptor.state_schema?.song.some((f) => f.type === "file") ? decode(this.#query(OP.LIST_FILES, null)).files : []; }
   /** The body of a file, part by part. */
-  *body({ name, size }: Listed): Generator<Uint8Array<ArrayBuffer>> {
+  *body({ name, size, slot }: Pick<Listed, "name" | "size" | "slot">): Generator<Uint8Array<ArrayBuffer>> {
     for (let offset = 0; offset < size;) {
-      const { data } = decode(this.#query(OP.GET_FILE, { name, offset, length: PART })) as { data: Uint8Array<ArrayBuffer> };
+      const { data } = decode(this.#query(OP.GET_FILE, { name, offset, length: PART, ...(slot && { slot }) })) as { data: Uint8Array<ArrayBuffer> };
       if (!data.length || offset + data.length > size) throw new Error(`the plugin gave ${offset + data.length} of ${size} bytes of ${name}`);
       yield data.slice();
       offset += data.length;
@@ -126,6 +126,10 @@ export class EditorInstance {
     }
     return this.#output();
   }
+  /** Tells what the places that the plugin writes itself have now. */
+  shelf(files: FileOf[]) { for (const f of files) this.placed(f); return this.events([{ canvas: null, kind: "files", time_ms: new Float(0), files: files.map(({ name, size, slot, uri }) => ({ name, size, slot, uri })) }]); }
+  /** Where a file is that the plugin has written. */
+  placed({ slot, name, uri }: FileOf) { this.#uris.set(`${slot}/${name}`, uri); }
   events(events: object[] | Encoded) { this.change(OP.UI_EVENTS, encode({ events })); return this.#output(); }
   #output(): UiOutput {
     const out = decode(this.#query(OP.GET_UI_OUTPUT, null)) as UiOutput;

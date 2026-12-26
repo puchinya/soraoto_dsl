@@ -16,6 +16,7 @@ const calls: Record<string, (...args: any[]) => unknown> = {
   parameters: (p) => editor.setParameters(p), file: (f) => editor.setFile(f), setState: (t, s) => editor.setState(t, s), state: (t) => editor.state(t), check: (t, s) => editor.check(t, s), files: () => editor.files(),
   /** As a Blob, so that the page gets it without another copy. */
   body: (f) => new Blob([...editor.body(f)]), /** They come as CBOR, because a message to a thread does not tell 1 from 1.0. */
+  shelf: (f) => editor.shelf(f), placed: (f) => editor.placed(f),
   run: (id, args) => editor.run(id, new Encoded(args)), events: (list) => editor.events(new Encoded(list)),
 };
 thread.onmessage = ({ data }: MessageEvent<Ask & { begin?: Begin }>) => {

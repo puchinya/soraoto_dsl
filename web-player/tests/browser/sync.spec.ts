@@ -85,11 +85,11 @@ test("the folder of the user in Plugins goes to another browser, and the plugins
   test.skip(project.name === "sync-webkit", "the WebKit of Playwright does not show the content of a Blob that the page sends");
   const drive = new FakeDrive(), contexts = await Promise.all([1, 2].map(() => browser.newContext({ baseURL, locale: "en-US" }))), [a, b] = await Promise.all(contexts.map(async (c) => { await google(c, drive, []); return c.newPage(); })), sketch = readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url));
   const on = async (p: Page) => { await main(p).click(); await p.getByRole("switch", { name: /Plugins and files/ }).or(p.getByLabel(/Plugins and files/)).first().click(); await p.keyboard.press("Escape"); };
-  await a.goto("./"); await a.locator("#newSong").click(); await expect(a.locator("[data-folder=standard] [data-plugin-id]")).not.toHaveCount(0, { timeout: 20_000 });
+  await a.goto("./"); await a.locator("#newSong").click(); await a.locator("[data-shows=plugins]").click(); await expect(a.locator("[data-folder=standard] [data-plugin-id]")).not.toHaveCount(0, { timeout: 20_000 });
   const [chooser] = await Promise.all([a.waitForEvent("filechooser"), a.locator("#addPlugin").click()]); await chooser.setFiles({ name: "s.wasm", mimeType: "application/wasm", buffer: sketch }); await expect(a.locator("[data-folder=user] .plug")).toHaveCount(1);
   await connect(a); await mode(a, "synced"); expect(drive.of("plugin").length).toBe(0); await on(a); await expect.poll(() => drive.of("body").length, { timeout: 15_000 }).toBe(1);
   await expect(a.locator("[data-folder=user]")).toContainText("Backed up to Google Drive"); expect([drive.of("plugin").length, drive.of("body")[0].body!.size]).toEqual([1, sketch.length]);
-  await b.goto("./"); await b.locator("#newSong").click(); await connect(b); await on(b); const plug = b.locator("[data-folder=user] .plug"); await expect(plug).toHaveCount(1, { timeout: 15_000 }); await expect(plug).toContainText("Sketch");
+  await b.goto("./"); await b.locator("#newSong").click(); await connect(b); await on(b); await b.locator("[data-shows=plugins]").click(); const plug = b.locator("[data-folder=user] .plug"); await expect(plug).toHaveCount(1, { timeout: 15_000 }); await expect(plug).toContainText("Sketch");
   await Promise.all(contexts.map((c) => c.close()));
 });
 

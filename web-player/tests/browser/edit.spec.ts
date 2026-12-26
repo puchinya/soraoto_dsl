@@ -187,7 +187,7 @@ test("sound, effects, connections and automation", async ({ page }) => {
   const knob = page.locator("[data-effect=sound] [role=slider]").first();
   await knob.focus(); await page.keyboard.press("ArrowUp");
   await has(page, /SuperSynth\.ep_keys \{ *\w+: /);
-  await page.locator('button[aria-label="Plugins"]').click();
+  await page.locator('#pluginsBtn').click();
   await page.locator(".browser input[type=search]").fill("Delay");
   await page.locator(".browser .pi", { hasText: /^Delay$/ }).dblclick();
   await has(page, /track Keys \{[^]*effects \{[^]*Delay/);

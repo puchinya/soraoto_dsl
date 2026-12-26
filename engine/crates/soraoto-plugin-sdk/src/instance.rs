@@ -398,8 +398,8 @@ impl<P: Plugin> Instance<P> {
             GET_STATE | SET_STATE | CHECK_STATE => m.state[0] || m.state[1],
             LIST_FILES | GET_FILE | SET_FILE => m.files,
             RUN_COMMAND => !m.commands.is_empty(),
-            UI_EVENTS => m.canvases,
-            _ => m.canvases || !m.commands.is_empty(),
+            UI_EVENTS => m.canvases || m.writes,
+            _ => m.canvases || m.writes || !m.commands.is_empty(),
         };
         if !has {
             return E_UNSUPPORTED;
@@ -437,7 +437,7 @@ impl<P: Plugin> Instance<P> {
             let read = (|| {
                 let mut map = r.map()?;
                 while let Some(key) = r.next_key(&mut map)? {
-                    let at = NAMES.iter().position(|n| *n == key).filter(|i| wanted.0.contains(i) || (op == SET_FILE && *i == 7));
+                    let at = NAMES.iter().position(|n| *n == key).filter(|i| wanted.0.contains(i) || (matches!(op, SET_FILE | GET_FILE) && *i == 7));
                     let other = EVENTS.iter().position(|n| *n == key).filter(|i| wanted.1.contains(i));
                     let value = r.item()?;
                     match (at, other) {
@@ -533,14 +533,28 @@ impl<P: Plugin> Instance<P> {
             }
             GET_FILE => {
                 let (Some(name), Some(offset), Some(length)) = (text(longer(name)), number(offset), number(length).filter(|n| *n <= MEBIBYTE as u64)) else { return E_INVALID_ARGUMENT };
+                // Without a place it is a file of the song.
+                let place = match slot {
+                    None => None,
+                    slot => match text(longer(slot)) {
+                        None => return E_INVALID_ARGUMENT,
+                        place => place,
+                    },
+                };
                 let mut size = None;
-                self.plugin().files(&mut |n, s, _| size = if n == name { Some(s) } else { size });
+                match place {
+                    Some(slot) => size = self.plugin().written_size(slot, name),
+                    None => self.plugin().files(&mut |n, s, _| size = if n == name { Some(s) } else { size }),
+                }
                 let Some(size) = size else { return E_INVALID_ARGUMENT };
                 let bytes = size.saturating_sub(offset).min(length) as usize;
                 answer(res, capacity, |w| {
                     w.map(1);
                     w.text("data");
-                    w.bytes_with(bytes, |into| self.plugin().read_file(name, offset, into));
+                    w.bytes_with(bytes, |into| match place {
+                        Some(slot) => self.plugin().read_written(slot, name, offset, into),
+                        None => self.plugin().read_file(name, offset, into),
+                    });
                 })
             }
             SET_FILE => {

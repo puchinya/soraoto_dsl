@@ -7,7 +7,7 @@ import { descriptorOf, normalizedOf } from "../../../../engine/host/descriptor.t
 import type { Descriptor, Value } from "../../../../engine/host/types.ts";
 import type { Argument, Condition, Step } from "../../../../engine/ui/screen.ts";
 import type { Kept } from "../../edit/state.ts";
-import { type Bodies, type Missing, PRESETS, type Resource, addToSlot, presetPath } from "./bodies.ts";
+import { type Bodies, MOST_WRITTEN, type Missing, PRESETS, type Resource, addToSlot, presetPath } from "./bodies.ts";
 import { wrongIn } from "./drawing.ts";
 import { type Drawing, Editor, type FileOf, type Listed, type Target, type Thread, type UiOutput } from "./editor.ts";
 import type { Package } from "./packages.ts";
@@ -77,6 +77,8 @@ export class Panel {
   #known = new Map<string, { revision: number; sha256: string }>();
   /** The content of each file that the instance was given, by its slot and name. */
   #given = new Map<string, string>();
+  /** What the instance knows of the places that it writes itself: hashes by path. */
+  #told = new Map<string, string>();
   #open = 0; #pending: { values: Record<string, Value>; song?: boolean; user?: boolean; preset?: string } = { values: {} };
   #events: any[] = []; #sending = false; #canvases = new Map<string, object>(); #timers = new Map<string, ReturnType<typeof setTimeout>>();
   #asked = new Set<string>(); #last: Promise<unknown> = Promise.resolve(); #sounding = false; #closed = false; #unlisten: () => void;
@@ -100,6 +102,51 @@ export class Panel {
     const { bodies } = this.#backing, slots: View["slots"] = {};
     for (const { id } of this.entry.slots ?? []) slots[id] = await bodies.resources(this.home, id);
     this.#set({ slots, presets: await bodies.resources(this.home, PRESETS) });
+    if (this.#alive && this.#writable.size) void this.#queue(async () => { if (this.#alive) await this.#notice(this.#alive); }).catch(() => {});
+  }
+  get #writable() { return new Set((this.entry.slots ?? []).filter((s) => s.writable).map((s) => s.id)); }
+  /** Tells the instance what its own places have, when somebody else changed them. */
+  async #notice(editor: Editor) {
+    const { bodies } = this.#backing, files: FileOf[] = [], blobs: Record<string, Blob> = {}, next = new Map<string, string>();
+    for (const slot of this.#writable) for (const r of await bodies.resources(this.home, slot)) {
+      const body = await bodies.need(r.sha256), uri = `asset://${r.sha256}`;
+      if (!body) continue;
+      next.set(r.path, r.sha256);
+      blobs[uri] = body;
+      files.push({ name: r.path.slice(slot.length + 1), slot, size: r.size, uri });
+    }
+    if (next.size === this.#told.size && [...next].every(([path, sha256]) => this.#told.get(path) === sha256)) return;
+    this.#told = next;
+    // It may draw, but an answer that writes could go back and forth between two screens without end.
+    const { drawings } = await editor.shelf(files, blobs);
+    await this.#take(editor, { actions: [], drawings, next_timer_ms: null });
+  }
+  /** The place that an action of the plugin names, when it may write there. */
+  #placeFor(a: { kind: string; slot?: unknown; name?: unknown }) {
+    const slot = this.entry.slots?.find((s) => s.id === a.slot && s.writable);
+    if (slot && typeof a.name === "string") return slot;
+    this.#port.log("plugin.screen", { plugin: this.entry.id, reason: `${a.kind} is not possible in ${String(a.slot)}` });
+  }
+  async #write(editor: Editor, a: { kind: string; slot?: unknown; name?: unknown; size?: unknown }) {
+    const slot = this.#placeFor(a), { bodies } = this.#backing;
+    if (!slot) return;
+    const name = a.name as string, size = Number(a.size), path = `${slot.id}/${name}`;
+    try {
+      // Before anything of it is read.
+      if (!(size >= 0) || size > slot.max_bytes) throw new Error(`more than ${slot.max_bytes} bytes`);
+      const others = (await bodies.all()).filter((r) => r.home === this.home && r.path !== path && this.#writable.has(r.path.split("/")[0])).reduce((n, r) => n + r.size, 0);
+      if (others + size > MOST_WRITTEN) throw new Error(`its own files would have more than ${MOST_WRITTEN >> 20} MB`);
+      const body = await editor.body({ name, size, slot: slot.id });
+      if (body.size !== size) throw new Error(`${body.size} of ${size} bytes`);
+      const { sha256 } = await addToSlot(bodies, this.home, slot, name, body);
+      this.#told.set(path, sha256);
+      this.#given.set(path, sha256);
+      await editor.placed({ name, size, slot: slot.id, uri: `asset://${sha256}` }, body);
+    } catch (e) { if (editor.over !== null) throw e; this.#port.say(`${this.entry.about?.name ?? this.entry.id}: ${name}: ${message(e)}`); }
+  }
+  async #delete(a: { kind: string; slot?: unknown; name?: unknown }) {
+    const slot = this.#placeFor(a), { bodies } = this.#backing, row = slot && (await bodies.resources(this.home, slot.id)).find((r) => r.path === `${slot.id}/${a.name}`);
+    if (row) { this.#told.delete(row.path); await bodies.drop(row); }
   }
 
   /** Begins again when the files that were missing are here. */
@@ -131,6 +178,8 @@ export class Panel {
       editor.progress = (share, title) => { if (this.#view.running) this.#set({ running: { ...this.#view.running, share, title } }); };
       editor.ended = (reason) => { this.#port.log("plugin.screen", { plugin: this.entry.id, reason }); this.#drop(); this.#set({ broken: reason, running: null, drawings: {} }); };
       this.#known = new Map(whole && files.length ? this.#list(await editor.files(), now) : []);
+      this.#told = new Map();
+      if (this.#writable.size) await this.#notice(editor);
       return editor;
     })().catch((e) => { this.#editor = null; if (!this.#closed && !this.#view.broken) this.#set({ broken: message(e) }); throw e; }));
   }
@@ -210,6 +259,8 @@ export class Panel {
         if (this.#open) this.#port.preview({ ...this.#pending.values });
         break;
       }
+      case "write_file": await this.#write(editor, a); break;
+      case "delete_file": await this.#delete(a); break;
       case "state_changed": this.#pending[a.target as Target] = true; break;
       case "note_on": this.#sounding = true; this.#port.note(a.pitch as number, a.velocity as number); break;
       case "note_off": this.#sounding = false; this.#port.hush(); break;

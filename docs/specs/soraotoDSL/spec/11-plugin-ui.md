@@ -51,6 +51,7 @@ FileSlotV1 {
     max_count: UInt32
     max_bytes: UInt64           1ファイルの上限
     required: Bool
+    writable: Bool?             Pluginが自分で書き込める
     terms_url: String?          https
 }
 
@@ -117,7 +118,7 @@ spare_bytes: UInt32          追加で使える作業領域
 | 37 | `SET_STATE` | 変更 | `{ target, state: Map }` | |
 | 38 | `CHECK_STATE` | 問い合わせ | `{ target, state: Map }` | `{ problems: List<{ path: String  message: String }> }` |
 | 39 | `LIST_FILES` | 問い合わせ | `null` | `{ files: List<{ name: String  size: UInt64  revision: UInt64  slot: String? }> }` |
-| 40 | `GET_FILE` | 問い合わせ | `{ name, offset: UInt64, length: UInt32 }` | `{ data: Bytes }` |
+| 40 | `GET_FILE` | 問い合わせ | `{ name, offset: UInt64, length: UInt32, slot: String? }` | `{ data: Bytes }` |
 | 41 | `SET_FILE` | 変更 | `{ name, size: UInt64, uri: String, slot: String? }` | |
 | 42 | `RUN_COMMAND` | 変更 | `{ id: String, arguments: List }` | |
 | 43 | `UI_EVENTS` | 変更 | `{ events: List<UiEventV1> }` | |
@@ -226,6 +227,20 @@ track Vocal {
 - その内容がないときは、`song`のステート全体を適用せず、既定値で鳴らし、Plugin、枠、ファイル名を示す。同じ名前で内容の違うファイルが枠にあれば、そのことも示す。別のファイルで代用しない。
 - 曲を外へ出すとき、枠のファイルは含めない。
 
+### Pluginによる書き込み
+
+Pluginは、`writable: true`の枠へ、利用者の操作なしで自分でファイルを書き、消せる。変換したデータの使い回しや、すべての曲に共通の設定に使う。
+
+- 書けるのは`editor`だけとし、`write_file`と`delete_file`の動作(§70.8)で行う。`processor`は書けない。
+- `write_file`を受けたHostは、すぐに`slot`を付けた`GET_FILE`で内容を読み、保存する。Pluginは、次の`RUN_COMMAND`か`UI_EVENTS`まで、その内容を返せるようにする。
+- 枠の検査は、利用者が追加するときと同じとする。Hostは、1つのPluginが`writable`の枠で使える合計にも上限を設ける。
+- 同じ名前のファイルは置き換える。内容が同じなら何もしない。置き換える前の内容を曲が使っているときは、その本体を残す。
+- 宣言していない枠と、`writable`でない枠への動作は、行わずに記録する。上限を超えたときと保存できないときは、書かずに理由を利用者に示す。
+- `writable`の枠のファイルも、利用者は見て、追加し、消せる。消されても動くように作る。
+- 書き込みは「元に戻す」の対象にしない。
+
+Hostは、`editor`を作ったときと、`writable`の枠の中身がほかから変わったときに、`files`のイベント(§70.9)で一覧を渡す。Pluginは、共通の設定をここで読む。このイベントに対する動作は行わない。
+
 ## 70.7 適用と保存の流れ
 
 §30.5の順序の中で、`LOAD_PROGRAM`と`SELECT_UNIT`の後、`SET_PARAMETER_VALUES`の前に、`SET_FILE`と`SET_STATE(song)`を行う。
@@ -281,6 +296,8 @@ UiOutputV1 {
 | `state_changed` | `target` | ステートが変わった |
 | `note_on` | `id: UInt32` `pitch: Float64` `velocity: Float64` | 試し弾き |
 | `note_off` | `id: UInt32` | |
+| `write_file` | `slot: String` `name: String` `size: UInt64` | 枠へファイルを書く(§70.6) |
+| `delete_file` | `slot: String` `name: String` | 枠のファイルを消す(§70.6) |
 | `message` | `data_type_id: UInt32` `data: Bytes` | 音を出す実体へ、`DATA`イベント(§29.6)で届ける。保存しない |
 | `show_menu` | `items: List<{ id: UInt32  label: String  checked: Bool?  enabled: Bool? }>` | メニューを開く。選択は`menu`のイベントで返る |
 | `show_view` | `state: String` `value: String` | §69の画面の状態を変える |
@@ -313,6 +330,7 @@ UiEventV1 {
 | `parameters` | `values: List<ParameterSnapshotEntryV1>` |
 | `data` | `queue_id: UInt32` `dropped: UInt64` `data: Bytes` |
 | `menu` | `id: UInt32?` |
+| `files` | `files`。`writable`の枠のファイルの一覧(§70.2の`files`の型)。`canvas`はnull。`canvas`を持たないPluginにも送る |
 
 型を書いていない数値はFloat64とする。`modifiers`は、Shiftが1、Ctrlが2、Altが4、Metaが8の和とする。`key`はW3C UI Eventsの`key`の値とする。
 

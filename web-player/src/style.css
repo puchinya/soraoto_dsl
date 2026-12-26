@@ -70,11 +70,11 @@ main.code{grid-template-columns:min(var(--code),100% - 320px) minmax(0,1fr)} mai
 .loops{color:var(--warn);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px}
 
 /* The list of songs */
-.explorer{grid-column:1;grid-row:1/-1;display:grid;grid-template-rows:auto auto auto auto minmax(0,1fr) auto;background:var(--side);border-right:1px solid var(--line);min-height:0}
+.explorer{grid-column:1;grid-row:1/-1;display:flex;flex-direction:column;background:var(--side);border-right:1px solid var(--line);min-height:0}
 .explorer .brand{display:flex;gap:6px;align-items:center;padding:8px 10px;height:55px} .home{display:flex;gap:8px;align-items:center;background:transparent;font-size:16px;font-weight:700;padding:6px 8px}
 .explorer .line{display:flex;gap:10px;align-items:center;background:transparent;text-align:left;margin:0 8px;padding:7px 8px;font-weight:500} .explorer .line:hover{background:var(--p2)}
 .explorer .find{padding:8px 10px} .explorer .find input{width:100%}
-.explorer .list{overflow:auto;padding:0 6px 12px} .explorer h3{display:flex;align-items:center;justify-content:space-between;min-height:30px;padding:0 0 0 8px;margin-top:10px;color:var(--dim);font-size:13px;font-weight:500} .explorer h4{margin:8px 0 2px;padding:0 8px;font-size:12px;font-weight:500;color:var(--dim)}
+.explorer>*{flex:none} .explorer .shows{margin:6px 10px} .explorer .shows .ic{flex:1} .explorer .list{flex:1 1 0;min-height:0;overflow:auto;padding:0 6px 12px} .explorer h3{display:flex;align-items:center;justify-content:space-between;min-height:30px;padding:0 0 0 8px;margin-top:10px;color:var(--dim);font-size:13px;font-weight:500} .explorer h4{margin:8px 0 2px;padding:0 8px;font-size:12px;font-weight:500;color:var(--dim)}
 .item{display:grid;grid-template-columns:minmax(0,1fr) 30px;align-items:center;border-radius:7px} .item.one{grid-template-columns:minmax(0,1fr)} .item:hover{background:var(--p2)} .item.on{background:var(--p3)}
 .item>button:first-child{background:transparent!important;display:flex;gap:10px;align-items:center;text-align:left;padding:6px 8px} .item.one>button:first-child{padding:5px 8px 5px 14px} .item span{flex:1;overflow:hidden} .item b,.item small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .item b{font-weight:600} .item.one b{font-weight:400} .item small,.item .icon{color:var(--dim)} .item .icon{width:18px;height:18px}
 .explorer .none{padding:4px 8px;color:var(--dim);font-size:13px} .bin{margin-top:12px;border-top:1px solid var(--p2);padding-top:6px} .bin summary{color:var(--dim);font-size:13px;padding:6px 8px;cursor:pointer}

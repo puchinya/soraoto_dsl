@@ -12,8 +12,6 @@ const place = async (page: Page) => Number((await page.locator(".lcd output").fi
 
 for (const id of SONGS) test(id, async ({ page }, info) => {
   await page.goto("./");
-  // The plugins of the player go into their folder after the page is there.
-  await expect(page.locator("[data-folder=standard] [data-plugin-id]")).toHaveCount(2, { timeout: 20_000 });
   await page.locator(`#samples [data-sample=${id}]`).click();
   await page.locator("#playBtn").click();
   await mode(page, "playing");

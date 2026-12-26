@@ -76,7 +76,7 @@ export interface Descriptor {
   process_modes: string[];
   archive?: boolean;
   state_targets?: ("song" | "user")[];
-  file_slots?: { id: string; name: string; description?: string | null; extensions: string[]; max_count: number; max_bytes: number; required: boolean; terms_url?: string | null }[];
+  file_slots?: { id: string; name: string; description?: string | null; extensions: string[]; max_count: number; max_bytes: number; required: boolean; writable?: boolean | null; terms_url?: string | null }[];
   commands?: { id: string; name: string; description?: string | null; parameters: { name: string; type: string }[]; result: string; timeout_ms: number }[];
   canvases?: { id: string; description: string; parameters: number[]; queues: number[] }[];
   data_exchange_queues?: { id: number; name?: string }[];

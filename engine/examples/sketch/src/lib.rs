@@ -22,6 +22,9 @@ const TAKE: &str = "take.bin";
 const TAKE_BYTES: u64 = 48_000 * 4;
 /// The place for files of the user. A wave is in the last bytes of one, so that a large file shows that only this part is read.
 const MODELS: &str = "models";
+/// The place that this plugin writes itself.
+const WAVES: &str = "waves";
+const STORED: &str = "last.wave";
 const SHAPES: [(&str, &str); 3] = [("sine", "Sine"), ("saw", "Saw"), ("square", "Square")];
 
 #[derive(Copy, Clone)]
@@ -45,6 +48,9 @@ struct Output {
     end: bool,
     note: Option<bool>,
     release: Option<f32>,
+    /// The place and size of a file to write, and whether the stored wave goes.
+    write: Option<(&'static str, u64)>,
+    delete: bool,
     draw: bool,
 }
 #[derive(Copy, Clone, Default)]
@@ -88,6 +94,8 @@ struct Sketch {
     take: Option<[f32; POINTS]>,
     revision: u32,
     model: Option<Model>,
+    /// How many files the place `waves` had when the Host last told.
+    stored: u32,
     zoom: f64,
     size: [f64; 2],
     drag: bool,
@@ -214,6 +222,7 @@ impl Plugin for Sketch {
             take: None,
             revision: 0,
             model: None,
+            stored: 0,
             zoom: 1.0,
             size: [1.0, 1.0],
             drag: false,
@@ -395,6 +404,16 @@ impl Plugin for Sketch {
         }
     }
 
+    fn written_size(&self, slot: &str, name: &str) -> Option<u64> {
+        self.output.write.filter(|w| w.0 == slot && name == STORED).map(|w| w.1)
+    }
+    fn read_written(&self, _: &str, _: &str, offset: u64, into: &mut [u8]) {
+        for (i, b) in into.iter_mut().enumerate() {
+            let at = offset as usize + i;
+            *b = self.sound()[at / 4 % POINTS].to_le_bytes()[at % 4];
+        }
+    }
+
     fn command(&mut self, index: usize, mut arguments: Reader) -> Result<(), i32> {
         self.output = Output::default();
         arguments.array();
@@ -445,6 +464,30 @@ impl Plugin for Sketch {
                 self.revision += 1;
                 (self.output.song, self.output.result) = (true, Answer::File);
             }
+            "store" => self.output.write = Some((WAVES, POINTS as u64 * 4)),
+            "overstep" => self.output.write = Some((MODELS, POINTS as u64 * 4)),
+            "forget" => self.output.delete = true,
+            "stored" => self.output.result = Answer::Number(self.stored),
+            "recall" => {
+                let mut uri = None;
+                for _ in 0..arguments.array().unwrap_or(0) {
+                    let mut own = false;
+                    let mut at = None;
+                    each(arguments.item().unwrap_or(&[]), |key, mut r| match key {
+                        "name" => own = r.text() == Some(STORED.as_bytes()),
+                        "uri" => at = r.text().and_then(|t| core::str::from_utf8(t).ok()),
+                        _ => {}
+                    });
+                    uri = if own { at } else { uri };
+                }
+                let mut bytes = [0; POINTS * 4];
+                if Asset::open(uri.ok_or(E_INVALID_ARGUMENT)?)?.read(0, &mut bytes)? != bytes.len() {
+                    return Err(E_INVALID_ARGUMENT);
+                }
+                self.wave = core::array::from_fn(|i| f32::from_le_bytes(core::array::from_fn(|k| bytes[i * 4 + k])).clamp(-1.0, 1.0));
+                (self.take, self.model) = (None, None);
+                (self.output.song, self.output.draw) = (true, true);
+            }
             "wait" => {
                 let progress = Progress::begin("Waiting");
                 let mut x = 1.0f32;
@@ -479,6 +522,7 @@ impl Plugin for Sketch {
             let (mut kind, mut x, mut y, mut value, mut region) = ("", 0.0, 0.0, 0.0, "");
             let mut size = self.size;
             each(events.item().ok_or(E_INVALID_ARGUMENT)?, |key, mut r| match key {
+                "files" => self.stored = r.array().unwrap_or(0) as u32,
                 "kind" => kind = r.text().and_then(|t| core::str::from_utf8(t).ok()).unwrap_or_default(),
                 "region" => region = r.text().and_then(|t| core::str::from_utf8(t).ok()).unwrap_or_default(),
                 "x" => x = r.f64().unwrap_or(0.0),
@@ -525,7 +569,7 @@ impl Plugin for Sketch {
         let named = !matches!(o.result, Answer::None);
         w.map(3 + named as usize);
         w.text("actions");
-        w.array(o.begin as usize + o.note.is_some() as usize + o.song as usize + o.user as usize + o.release.is_some() as usize + o.end as usize);
+        w.array(o.begin as usize + o.note.is_some() as usize + o.song as usize + o.user as usize + o.release.is_some() as usize + o.end as usize + o.write.is_some() as usize + o.delete as usize);
         let kind = |w: &mut Writer, n: usize, kind: &str| {
             w.map(n);
             w.text("kind");
@@ -570,6 +614,22 @@ impl Plugin for Sketch {
         }
         if o.end {
             kind(w, 1, "end_edit");
+        }
+        if let Some((slot, size)) = o.write {
+            kind(w, 4, "write_file");
+            w.text("name");
+            w.text(STORED);
+            w.text("size");
+            w.u64(size);
+            w.text("slot");
+            w.text(slot);
+        }
+        if o.delete {
+            kind(w, 3, "delete_file");
+            w.text("name");
+            w.text(STORED);
+            w.text("slot");
+            w.text(WAVES);
         }
         w.text("drawings");
         w.array(o.draw as usize);

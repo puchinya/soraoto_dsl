@@ -150,6 +150,22 @@ test("a song names the files of the user that a plugin uses, and has their sound
   assert.deepEqual(other.panel.view.missing, [{ slot: "models", name: "a.bin", sha256: hash(90), other: true }]); assert.equal(other.edits.length, 0);
 });
 
+test("a plugin writes into its own folder, where every song finds it", async () => {
+  const s = await setUp({ state: { wave: Array.from({ length: 32 }, () => f(0.5)) } as any }), run = (command: string, args: any[] = [], p = s.panel) => p.run([{ kind: "run", command, args }]), rows = () => s.bodies.all(), at = [{ kind: "slot", name: "waves" }], asked = (p = 0) => s.threads[p].asked;
+  await run("store"); const [row] = await rows(); assert.deepEqual([row.path, row.size, row.home], ["waves/last.wave", 128, s.panel.home]); assert.equal(new Float32Array(await (await s.bodies.get(row.sha256))!.arrayBuffer())[7], 0.5); assert.equal(s.edits.length, 0, "the song stays");
+  // The same content again is no change, and its own file is no news to it.
+  await wait(5); await run("store"); assert.deepEqual(await rows(), [row]); await s.panel.run([]); assert.deepEqual(asked().filter((a) => a === "shelf"), []);
+  await until(() => s.panel.view.slots.waves?.length); await run("shape", [{ kind: "value", value: "saw" }]); await run("recall", at); assert.deepEqual((s.song.state as any).wave[0], f(0.5));
+  // Where it may not write, nothing is written.
+  await run("overstep"); assert.equal((await rows()).length, 1); assert.match(JSON.stringify(s.logged.at(-1)), /write_file is not possible in models/);
+  // Another change of the folder reaches it once, and it can delete.
+  await s.bodies.keep(s.panel.home, "waves/b.wave", new Blob([new Uint8Array(128)])); await until(() => asked().includes("shelf")); assert.equal(asked().filter((a) => a === "shelf").length, 1);
+  await run("forget"); assert.deepEqual((await rows()).map((r) => r.path), ["waves/b.wave"]);
+  // Too much is refused, with a word to the user.
+  await s.bodies.take({ home: s.panel.home, path: "waves/c.wave", size: 512 << 20, sha256: "0".repeat(64), changed: 1 }); await run("store"); assert.match(s.said.at(-1)!, /last\.wave: its own files would have more than 512 MB/); assert.equal((await rows()).length, 2);
+  await s.bodies.keep(s.panel.home, "waves/c.wave", new Blob(["c"])); for (const n of ["d", "e"]) await s.bodies.keep(s.panel.home, `waves/${n}.wave`, new Blob([n])); await run("store"); assert.match(s.said.at(-1)!, /at most 4/);
+});
+
 test("all steps of a button are one edit", async () => {
   const s = await setUp();
   await s.panel.run([{ kind: "set", parameter: "level", value: 0.1 }, { kind: "reset", parameter: "release" }, { kind: "run", command: "shape", args: [{ kind: "value", value: "saw" }] }]);

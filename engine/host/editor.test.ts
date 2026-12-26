@@ -74,6 +74,15 @@ await test("a drawing answers the pointer", () => {
   assert.deepEqual(e.events([{ ...down, kind: "pointer_up" }]).actions.map((a) => a.kind), ["note_off", "end_edit"]);
   assert.deepEqual(e.events([{ ...at, kind: "region_set", region: "level", value: new Float(0.25) }]).actions, [{ kind: "set_parameters", values: [{ parameter_id: 1, value: { kind: "numeric", normalized: 0.25 } }], paths: { level: 0.25 } }]);
 });
+await test("a plugin writes its own files, and tells nothing of others", () => {
+  const e = make({ song: drawn }); assert.deepEqual(e.run("store", []).actions, [{ kind: "write_file", name: "last.wave", size: 128, slot: "waves" }]);
+  const file = { name: "last.wave", size: 128, slot: "waves" }, [bytes] = [...e.body(file)]; assert.equal(new Float32Array(bytes.buffer)[1], 1 / 32);
+  assert.throws(() => [...e.body({ ...file, name: "other" })], status(-1)); assert.throws(() => [...e.body({ ...file, slot: "models" })], status(-1)); assert.throws(() => [...e.body({ name: "last.wave", size: 128 })], status(-1));
+  assert.equal(e.run("stored", []).result, 0); assert.throws(() => [...e.body(file)], status(-1), "only until the next command");
+  assets.set("asset://w", bytesAsset(bytes)); assert.deepEqual(e.shelf([{ ...file, uri: "asset://w" }]).actions, []); assert.equal(e.run("stored", []).result, 1);
+  e.run("shape", ["saw"]); e.run("recall", [[{ ...file, uri: "asset://w" }]]); assert.deepEqual(stateOf(e.state("song")), stateOf(drawn));
+  assert.deepEqual(e.run("forget", []).actions, [{ kind: "delete_file", name: "last.wave", slot: "waves" }]);
+});
 await test("a trap comes out as an error", () => { assert.throws(() => make().run("crash", []), WebAssembly.RuntimeError); });
 
 await test("the archive has a screen that fits the plugin", async () => {

@@ -710,6 +710,8 @@ def check_services(d: dict):
         url = slot.get("terms_url")
         if url is not None and not (isinstance(url, str) and re.match(r"https://[^/\s]", url)):
             yield f"file_slots: {slot['id']} needs an https address as terms_url"
+        if not isinstance(slot.get("writable", False), (bool, type(None))):
+            yield f"file_slots: writable of {slot['id']} must be a Bool"
     if d.get("archive") not in (None, True, False):
         yield "archive must be a Bool"
     if not set(map(str, lists["state_targets"])) <= {"song", "user"}:
@@ -1360,6 +1362,11 @@ def group_services(box, d, section):
             if len(part["data"]) != min(1000, f["size"]):
                 yield f"GET_FILE {f['name']}: {len(part['data'])} bytes of {f['size']}"
         editor.expect("GET_FILE of an unknown file", editor.control(GET_FILE, cbor_encode({"name": "zz", "offset": 0, "length": 1}))[0], INVALID)
+    writable = [s["id"] for s in d.get("file_slots") or [] if s.get("writable")]
+    if writable:
+        event = {"canvas": None, "kind": "files", "time_ms": 0.0, "files": []}
+        editor.expect("UI_EVENTS files", editor.control(UI_EVENTS, cbor_encode({"events": [event]}))[0], OK)
+        editor.expect("GET_FILE of a file that it does not write", editor.control(GET_FILE, cbor_encode({"name": "zz", "offset": 0, "length": 1, "slot": writable[0]}))[0], INVALID)
     if commands:
         # What a command does is not known here, so none is run.
         call = lambda ident, arguments: cbor_encode({"id": ident, "arguments": arguments})

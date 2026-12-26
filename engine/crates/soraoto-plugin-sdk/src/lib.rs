@@ -100,6 +100,13 @@ pub trait Plugin: Sized {
     /// Fills `into` with the bytes from `offset`, which lie inside the file.
     fn read_file(&self, _name: &str, _offset: u64, _into: &mut [u8]) {}
 
+    /// Size of a file that the last output wants to write into the place `slot`.
+    fn written_size(&self, _slot: &str, _name: &str) -> Option<u64> {
+        None
+    }
+    /// Fills `into` with the bytes of such a file from `offset`, which lie inside it.
+    fn read_written(&self, _slot: &str, _name: &str, _offset: u64, _into: &mut [u8]) {}
+
     /// Runs a command. The types of `arguments`, an encoded list, are right. An error must leave everything as it was.
     fn command(&mut self, _index: usize, _arguments: abi::cbor::Reader) -> Result<(), i32> {
         Err(abi::abi::E_UNSUPPORTED)

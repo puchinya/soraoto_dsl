@@ -33,8 +33,7 @@ const dropped = (e: DragEvent) => { over.value = false; const list = [...e.dataT
 
 <template>
   <section class="plugs" :class="{ over }" :aria-label="t('folder.title')" @dragover.prevent="over = true" @dragleave="over = false" @drop="dropped">
-    <h3><span>{{ t("folder.title") }}</span><IconButton id="addPlugin" small icon="add" :label="t('folder.add')" @click="addPlugins()" /></h3>
-    <details class="folder" data-folder="standard"><summary>{{ t("folder.standard") }}<small>{{ t("folder.standardHint") }}</small></summary>
+    <details class="folder" data-folder="standard" open><summary>{{ t("folder.standard") }}<small>{{ t("folder.standardHint") }}</small></summary>
       <div v-for="p in standard" :key="p.id" class="item" :data-plugin-id="p.plugin" @contextmenu.prevent="own.pluginMenu(p, $event, () => {})">
         <button type="button" :title="p.vendor" @click="own.about(p)"><AppIcon name="plugins" /><span><b>{{ p.name }}</b><small>{{ p.version }} · {{ sizeText(p.size) }}</small></span></button>
         <IconButton small icon="more" :label="t('menu.of', { name: p.name })" @click="own.pluginMenu(p, $event.currentTarget as HTMLElement, () => {})" />

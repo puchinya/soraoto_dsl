@@ -297,6 +297,51 @@
    ],
    "result": "int",
    "timeout_ms": 1000
+  },
+  {
+   "id": "store",
+   "name": "Store the wave",
+   "description": "Writes the wave into the place waves, for every song.",
+   "parameters": [],
+   "result": "none",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "recall",
+   "name": "Recall the wave",
+   "description": "Takes the wave that store wrote.",
+   "parameters": [
+    {
+     "name": "waves",
+     "type": "files"
+    }
+   ],
+   "result": "none",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "forget",
+   "name": "Forget the wave",
+   "description": "Deletes the wave that store wrote.",
+   "parameters": [],
+   "result": "none",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "stored",
+   "name": "Count the stored waves",
+   "description": "Tells how many files the place waves had when the Host last told.",
+   "parameters": [],
+   "result": "int",
+   "timeout_ms": 1000
+  },
+  {
+   "id": "overstep",
+   "name": "Overstep",
+   "description": "Writes where it may not. For the tests of a Host.",
+   "parameters": [],
+   "result": "none",
+   "timeout_ms": 1000
   }
  ],
  "file_slots": [
@@ -310,6 +355,19 @@
    "max_count": 4,
    "max_bytes": 1073741824,
    "required": false,
+   "terms_url": null
+  },
+  {
+   "id": "waves",
+   "name": "Stored waves",
+   "description": "Waves that the plugin wrote itself, as 32-bit floats.",
+   "extensions": [
+    "wave"
+   ],
+   "max_count": 4,
+   "max_bytes": 128,
+   "required": false,
+   "writable": true,
    "terms_url": null
   }
  ],

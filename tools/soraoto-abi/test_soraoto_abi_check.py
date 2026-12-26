@@ -236,6 +236,7 @@ class Static(unittest.TestCase):
             ("name of its own", {"commands": [command, command]}),
             ("name of its own", {"file_slots": [{"id": "a b"}]}),
             ("https address", {"file_slots": [{"id": "a", "terms_url": "javascript:alert(1)"}]}),
+            ("must be a Bool", {"file_slots": [{"id": "a", "writable": 1}]}),
             ("unknown parameter", {"canvases": [{"id": "wave", "parameters": [99]}]}),
             ("state_schema", {"state_targets": ["song"]}),
             ("unknown value", {"state_targets": ["disk"], "state_schema": {"song": [], "user": []}}),

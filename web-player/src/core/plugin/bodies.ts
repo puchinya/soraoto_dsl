@@ -16,6 +16,8 @@ export type Told = "plugins" | "standard" | "resources" | "bodies";
 const REST = 7 * 86_400_000, PART = 4 << 20;
 /** Left free when a file is added, so that songs can still be kept. */
 const SPARE = 32 << 20;
+/** What a plugin may keep without a question in the places that it writes itself. */
+export const MOST_WRITTEN = 512 << 20;
 export const PRESETS = "presets";
 export const presetPath = (name: string) => `${PRESETS}/${name.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_")}.soraotopreset`;
 export const nameOfPreset = (r: Resource) => r.path.slice(PRESETS.length + 1).replace(/\.soraotopreset$/, "");
@@ -88,7 +90,11 @@ export class Bodies {
   async all() { return (await this.#db.all<Resource>("resources")).sort((a, b) => a.id.localeCompare(b.id)); }
   async resources(home: string, folder: string) { return (await this.all()).filter((r) => r.home === home && r.path.startsWith(`${folder}/`)); }
   /** A file with the same path is replaced. */
-  async keep(home: string, path: string, file: Blob): Promise<Resource> { return this.take({ home, path, ...await this.put(file), changed: Date.now() }); }
+  async keep(home: string, path: string, file: Blob): Promise<Resource> {
+    const body = await this.put(file), was = await this.#db.get<Resource>("resources", `${home}/${path}`);
+    // The same file again is no change, and nothing goes to other devices.
+    return was?.sha256 === body.sha256 ? was : this.take({ home, path, ...body, changed: Date.now() });
+  }
   /** Writes a row alone. Its content may still be on another device. */
   async take(row: Omit<Resource, "id">): Promise<Resource> { const full = { ...row, id: `${row.home}/${row.path}` }; await this.#db.put("resources", full); this.tell("resources"); return full; }
   /** The content stays as it is. */
