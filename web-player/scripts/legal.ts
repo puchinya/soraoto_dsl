@@ -32,7 +32,7 @@ export function libraries(list: string) {
   });
 }
 
-const css = `:root{color-scheme:light dark;--bg:#f7f7f5;--ink:#1f2124;--dim:#5c6066;--line:#d9dadc;--box:#ececea;--link:#b8361a}@media(prefers-color-scheme:dark){:root{--bg:#1f2124;--ink:#f1f1ef;--dim:#b9bbbf;--line:#3c3f44;--box:#2a2c30;--link:#ff8f76}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 system-ui,sans-serif}main{max-width:820px;margin:0 auto;padding:24px 20px 48px}header,footer,nav{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px}footer{border-top:1px solid var(--line);margin-top:40px;padding-top:16px;color:var(--dim);font-size:14px}a{color:var(--link);text-underline-offset:3px;overflow-wrap:anywhere}header>a{font-weight:700;color:inherit;text-decoration:none}h1{font-size:28px;line-height:1.3;margin:32px 0 16px}h2{font-size:20px;margin:36px 0 8px}h3{font-size:16px;margin:28px 0 8px;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--box);border-radius:8px;padding:14px;font:13px/1.6 ui-monospace,monospace}code{overflow-wrap:anywhere;font-size:.9em}`;
+const css = `:root{color-scheme:light dark;--bg:#f7f7f5;--ink:#1f2124;--dim:#5c6066;--line:#d9dadc;--box:#ececea;--link:#b8361a}@media(prefers-color-scheme:dark){:root{--bg:#1f2124;--ink:#f1f1ef;--dim:#b9bbbf;--line:#3c3f44;--box:#2a2c30;--link:#ff8f76}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 system-ui,sans-serif}main{max-width:820px;margin:0 auto;padding:24px 20px 48px}header,footer,nav{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px}footer{border-top:1px solid var(--line);margin-top:40px;padding-top:16px;color:var(--dim);font-size:14px}a{color:var(--link);text-underline-offset:3px;overflow-wrap:anywhere}header>a{display:flex;gap:8px;align-items:center;font-weight:700;color:inherit;text-decoration:none}h1{font-size:28px;line-height:1.3;margin:32px 0 16px}h2{font-size:20px;margin:36px 0 8px}h3{font-size:16px;margin:28px 0 8px;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--box);border-radius:8px;padding:14px;font:13px/1.6 ui-monospace,monospace}code{overflow-wrap:anywhere;font-size:.9em}`;
 
 function page(name: Page, language: Language, body: string, move = false) {
   const own = names[language], script = `const l=(navigator.languages?.[0]??navigator.language??"").toLowerCase();location.replace("/${name}/"+(/^ja\\b/.test(l)?"ja":"en")+"/")`;
@@ -41,7 +41,8 @@ function page(name: Page, language: Language, body: string, move = false) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src ${move ? "'unsafe-inline'" : "'none'"}; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src ${move ? "'unsafe-inline'" : "'none'"}; img-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <title>${own[name]} - soraoto</title>
 <link rel="canonical" href="${SITE}/${name}/${move ? "" : `${language}/`}">
 ${Object.keys(LANGUAGES).map((l) => `<link rel="alternate" hreflang="${l}" href="${SITE}/${name}/${l}/">`).join("\n")}
@@ -49,7 +50,7 @@ ${Object.keys(LANGUAGES).map((l) => `<link rel="alternate" hreflang="${l}" href=
 <style>${css}</style>${move ? `\n<script>${script}</script>` : ""}
 </head>
 <body><main>
-<header><a href="/">soraoto</a><nav aria-label="${own.language}">${Object.entries(LANGUAGES).map(([l, label]) => `<a href="/${name}/${l}/" lang="${l}"${l === language && !move ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav></header>
+<header><a href="/"><img src="/icons/icon.svg" alt="" width="24" height="24">soraoto</a><nav aria-label="${own.language}">${Object.entries(LANGUAGES).map(([l, label]) => `<a href="/${name}/${l}/" lang="${l}"${l === language && !move ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav></header>
 <article>
 ${body}
 </article>

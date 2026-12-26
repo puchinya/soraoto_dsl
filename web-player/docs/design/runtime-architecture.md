@@ -46,6 +46,7 @@
 | `src/i18n/` | 日本語と英語の文言 |
 | `vite.config.ts` | 開発用サーバー、ビルド、応答のヘッダー、エンジンのファイルの配布 |
 | `legal/`、`scripts/legal.ts` | ライセンス、規約、プライバシーのページの文章と、HTMLへの変換 |
+| `public/icons/icon.svg`、`scripts/icons.ts` | アイコンの元の絵と、端末に入れるときのPNGへの変換。紹介ページの`site/public/icon.svg`は同じファイル |
 | `scripts/files.ts` | 配るエンジンのファイルの一覧と、応答のヘッダー |
 
 エンジンの型は`engine/`から直接使い、写しを作らない。
