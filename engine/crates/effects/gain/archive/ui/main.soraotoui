@@ -1,0 +1,7 @@
+ui Gain {
+  use plugin
+  row {
+    gap: 8
+    knob gain
+  }
+}

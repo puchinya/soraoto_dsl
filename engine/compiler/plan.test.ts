@@ -128,6 +128,12 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual(problems.map((p) => [p.severity, source.slice(p.from, p.to)]), [["error", "x"]]);
   assert.equal(plan.tracks[0].notes.length, 1);
 }
+{ // The state reaches the plugin as CBOR, and its files with their contents.
+  const keeps = { ...catalog, SuperSynth: { ...catalog.SuperSynth, state: true } }, source = `track P { sound: SuperSynth.ep_keys { state { a: 1 } files { \"a.bin\": \"sha256:${"0".repeat(64)}\" } } }\nsection A 1 { P { @1 c4 | } }`, { song, diagnostics } = compile(source, { catalog: keeps });
+  assert.deepEqual(diagnostics, []);
+  const { problems, sources } = buildPlan(song, Object.values(keeps));
+  assert.deepEqual(problems, []); assert.deepEqual([...sources[0].state!], [0xa1, 0x61, 0x61, 1]); assert.deepEqual(sources[0].files, { "a.bin": "0".repeat(64) });
+}
 { // The name of a plugin stays when other parts of the song change, so that an edit does not replace it.
   const ids = (more: string, level: number) => make(`${more} track P { sound: SuperSynth.ep_keys effects { Reverb { mix: ${level} } EQ { } EQ { } } }\nsection A 1 { P { @1 c4 | } }`).sources.map((s) => s.id), before = ids("", 0.2), after = ids("track N { sound: SuperSynth.ep_keys }", 0.4);
   assert.equal(new Set(before).size, before.length); assert.deepEqual(after.filter((id) => !id.startsWith("N/")), before);

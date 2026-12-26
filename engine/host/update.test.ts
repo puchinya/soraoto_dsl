@@ -1,10 +1,11 @@
 // Edits songs while a stand-in for the audio thread plays them in real time. Plays nothing.
 import { readFileSync } from "node:fs";
+import { Float, encode } from "./cbor.ts";
 import { createEngine } from "./engine.ts";
 
 const dir = new URL("../../build/engine/", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
-const [engine, relay, tone, echo, drum, synth] = ["engine-wasm", "relay", "tone", "echo", "drum-machine", "super-synth"].map(module);
+const [engine, relay, tone, echo, drum, synth, sketch] = ["engine-wasm", "relay", "tone", "echo", "drum-machine", "super-synth", "sketch"].map(module);
 // A computer of a CI service may be too slow for real time, so underruns are neither checked nor kept there.
 const CI = !!process.env.CI;
 const steady = (s) => CI || s.status().underruns === 0;
@@ -172,12 +173,12 @@ jobs.push((async () => {
 
 jobs.push((async () => {
   const s = await e.load(base.plan, placed(base, "isolated")), uses = [];
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 180; i++) {
     const x = [song([...names, "e"], ({ sources }) => { sources[0].params.wave = i % 4 ? 0 : 1; }), song(["a", "b"]), base][i % 3];
     await s.update(x.plan, placed(x, i % 2 ? "isolated" : "shared"));
     uses.push(s.memoryUse[0]);
   }
-  check("memory does not grow with the number of edits", Math.max(...uses.slice(20)) <= Math.max(...uses.slice(0, 20)), `${(uses[0] / 1e6).toFixed(1)} to ${(uses.at(-1) / 1e6).toFixed(1)} MB`);
+  check("memory does not grow with the number of edits", Math.max(...uses.slice(90)) <= Math.max(...uses.slice(0, 90)), `${(uses[0] / 1e6).toFixed(1)} to ${(uses.at(-1) / 1e6).toFixed(1)} MB`);
   const out = [];
   await s.render({ onBlock: (l) => out.push(...l) });
   check("an edited song renders the same samples", out.every((v, i) => v === whole[i]));
@@ -196,6 +197,42 @@ jobs.push((async () => {
     const expected = await rendered(next), first = heard.findIndex((v) => v !== 0), from = expected.findIndex((v) => v !== 0);
     const most = heard.slice(first).reduce((m, v, i) => Math.max(m, Math.abs(v - expected[from + i])), 0);
     check(`playing again after an edit${next === base ? "" : " of notes and an effect"}`, first >= 0 && most < 1e-3, `differs by ${most}`);
+    await s.dispose();
+  }
+})());
+// The state and the files of a plugin (spec §70.5 to §70.7).
+const POINTS = 32, square = Array.from({ length: POINTS }, (_, i) => (i < POINTS / 2 ? 0.5 : -0.5)), quiet = square.map((v) => v / 2);
+const state = (wave: number[], more = {}) => encode({ wave: wave.map((v) => new Float(v)), ...more });
+/** One long note, and with `second` another one. */
+const drawn = (more: object, second = true) => {
+  const made: Made = { plan: { tempo: [[0, null, 120, 120, 0]], length: 12, channels: [{ id: "a", source: 0 }, { id: "master" }], master: 1, edges: [{ id: "a", from: 0, to: 1 }], plugins: [{}], tracks: [] }, sources: [{ id: "a/instrument", module: sketch, params: { level: 0.5, release: 0.05 }, ...more }] };
+  made.plan.tracks.push({ id: "a", instrument: 0, channel: 0, notes: [[0, 4, 45, 1, 0xffff, 0, []], ...(second ? [[6, 4, 45, 1, 0xffff, 0, []]] : [])] });
+  return made;
+};
+const peak = (samples: number[]) => samples.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+jobs.push((async () => {
+  for (const memory of ["shared", "isolated"]) {
+    const a = await rendered(drawn({ state: state(square) }), memory), b = await rendered(drawn({ state: state(quiet) }), memory), none = await rendered(drawn({}), memory);
+    check(`${memory}: a state changes the sound`, peak(a) > 0.1 && a.every((v, i) => Math.abs(v - 2 * b[i]) < 1e-6) && none.some((v, i) => Math.abs(v - a[i]) > 0.01));
+    let loads = 0;
+    const bytes = new Uint8Array(new Float32Array(square).buffer), file = { name: "take.bin", size: bytes.length, sha256: "0".repeat(64), load: async () => { loads++; return bytes; } };
+    const c = await rendered(drawn({ state: state(quiet, { take: "take.bin" }), files: [file] }), memory);
+    check(`${memory}: a plugin reads its file`, loads === 1 && c.every((v, i) => v === a[i]));
+    const failure = async (more: object) => rendered(drawn(more), memory).then(() => "", (error) => error.message);
+    const missing = await failure({ state: state(quiet, { take: "take.bin" }) }), wrong = await failure({ state: encode({ wave: [] }) }), lost = await failure({ state: state(quiet), files: [{ ...file, load: async () => { throw new Error("no such file"); } }] });
+    check(`${memory}: a state without its file, a wrong state and a lost file are refused`, !!missing && !!wrong && lost === "no such file", [missing, wrong, lost].join("; "));
+  }
+})());
+jobs.push((async () => {
+  for (const memory of ["shared", "isolated"]) {
+    const first = drawn({ state: state(square) }), next = drawn({ state: state(quiet) }), { s, heard, until } = await playing(first, memory);
+    await until(24000);
+    await s.update(next.plan, placed(next, memory));
+    const at = s.status().position;
+    await until(190000);
+    const loud = await rendered(first, memory), from = heard.findIndex((v) => v !== 0) - loud.findIndex((v) => v !== 0), song = heard.slice(from);
+    const same = song.slice(0, 94000).every((v, i) => Math.abs(v - loud[i]) < 1e-6), later = peak(song.slice(150000, 180000)) / peak(loud.slice(150000, 180000));
+    check(`${memory}: a note rings on with the old state and the next one has the new state`, at < 90000 && same && Math.abs(later - 0.5) < 0.01 && steady(s), `edited before ${at}, then ${later.toFixed(2)} of the level`);
     await s.dispose();
   }
 })());

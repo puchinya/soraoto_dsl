@@ -68,5 +68,5 @@ jobs:
       # Builds the engine as well.
       - run: npm run build
         working-directory: web-player
-      - run: npm run test:browser -- --project=page-${{ matrix.browser }} --project=edit-${{ matrix.browser }} --project=sync-${{ matrix.browser }} --project=play-${{ matrix.browser }} --workers=1
+      - run: npm run test:browser -- --project=page-${{ matrix.browser }} --project=edit-${{ matrix.browser }} --project=plugin-${{ matrix.browser }} --project=sync-${{ matrix.browser }} --project=play-${{ matrix.browser }} --workers=1
         working-directory: web-player

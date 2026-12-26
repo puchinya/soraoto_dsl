@@ -18,7 +18,7 @@ pub struct Rig<P: Plugin> {
 impl<P: Plugin> Rig<P> {
     /// Every parameter has its default.
     pub fn new(sample_rate: f32) -> Self {
-        let config = Config { sample_rate, max_frames: FRAMES as u32, offline: true, fixed: [&[]; 7] };
+        let config = Config { sample_rate, max_frames: FRAMES as u32, offline: true, editor: false, state_bytes: 0, spare_bytes: 0, fixed: [&[]; 11] };
         let bytes = P::heap_bytes(&config);
         let mut heap = vec![0u128; bytes.div_ceil(16)];
         let mut plugin = P::new(&config, &mut Heap { at: heap.as_mut_ptr().cast(), left: bytes });

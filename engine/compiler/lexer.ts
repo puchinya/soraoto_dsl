@@ -11,7 +11,7 @@ DIGITS = \d+(?:_\d+)*
 UNIT_NAME = khz|hz|db|ms|s|st|cent|bpm|bit|bars?|beats?|%
 STRING = "(?:[^"\\\x00-\x1f]|\\(?:["\\nrt]|u\{[0-9A-Fa-f]{1,6}\}))*"
 NAME = (?!{RESERVED})(?!{LETTER}-?\d+{BOUNDARY}){IDENT}
-KEY_NAME = (?!apply{BOUNDARY}){IDENT}
+KEY_NAME = (?!(?:apply|state|files){BOUNDARY}){IDENT}
 WORD = {IDENT}
 LANE = (?!{LETTER}{BOUNDARY}){NAME}
 PATH = {NAME}(?:\.{IDENT})*
@@ -42,11 +42,12 @@ LEVEL_NAME = (?!{EASING}){NAME}
 EASE = {EASING}
 COMPARE = ==|!=|<=|>=|<|>
 FIELD ~= \.(?!\.){IDENT}
+DATA_NUMBER = -?\d+(?:\.\d+(?:e-?\d+)?)?{BOUNDARY}
 `;
 
 export type Terminal =
   | "STRING" | "NAME" | "KEY_NAME" | "WORD" | "LANE" | "PATH" | "TARGET" | "LYRICS_OF" | "REF" | "NUMBER" | "SIGNED" | "FRACTION" | "INT" | "BAR_RANGE" | "POSITION" | "KEY"
-  | "PITCH" | "PITCH_REL" | "TONE" | "CHORD" | "UNIT" | "STRENGTH" | "DURATION" | "MARK" | "TIMES" | "CELLS" | "LEVEL_NAME" | "EASE" | "COMPARE" | "FIELD";
+  | "PITCH" | "PITCH_REL" | "TONE" | "CHORD" | "UNIT" | "STRENGTH" | "DURATION" | "MARK" | "TIMES" | "CELLS" | "LEVEL_NAME" | "EASE" | "COMPARE" | "FIELD" | "DATA_NUMBER";
 interface Token { name: string; re: RegExp; touches: boolean }
 
 const sources: Record<string, string> = {}, tokens: Record<string, Token> = {};

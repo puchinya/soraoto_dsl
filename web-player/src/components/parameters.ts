@@ -6,7 +6,8 @@ import type { Catalog } from "../../../engine/compiler/index.ts";
 import { i18n } from "../i18n/index.ts";
 import { t } from "./actions.ts";
 
-export const paramLabel = (path: string) => { const band = /^band(\d)_(\w+)$/.exec(path), key = band ? `band.${band[2]}` : `parameters.${path}`; return i18n.global.te(key) ? `${band ? `${band[1]} ` : ""}${t(key)}` : path.replaceAll("_", " ").replaceAll(".", " "); };
+/** `name` is what the plugin itself calls it. */
+export const paramLabel = (path: string, name?: string) => { const band = /^band(\d)_(\w+)$/.exec(path), key = band ? `band.${band[2]}` : `parameters.${path}`; return i18n.global.te(key) ? `${band ? `${band[1]} ` : ""}${t(key)}` : name && name !== path ? name : path.replaceAll("_", " ").replaceAll(".", " "); };
 export const valueLabel = (value: string) => (i18n.global.te(`parameterValues.${value}`) ? t(`parameterValues.${value}`) : value.replaceAll("_", " "));
 /** A name of the language as a word, such as `voice_leading`. */
 export const wordFor = (group: "arguments" | "options" | "attributes", name: string) => (i18n.global.te(`${group}.${name}`) ? t(`${group}.${name}`) : name.replaceAll("_", " "));
@@ -21,11 +22,6 @@ export function scaleOf({ min, max, unit }: Scale) {
     back: (x: number) => (log ? low * (max / low) ** x : low + (cubic ? x ** 3 : x) * span),
   };
 }
-/** The parameters that the user sees first. */
-export const MAIN: Record<string, string[]> = {
-  SuperSynth: ["filter_cutoff", "filter_resonance", "amp_attack", "amp_release", "saturation", "chorus_mix", "output_width"], DrumMachine: ["tone", "punch", "room", "output_gain"], ChannelStrip: ["hpf_freq", "low_gain", "mid_freq", "mid_gain", "high_gain", "comp_threshold", "comp_ratio", "width"],
-  Reverb: ["mix", "decay", "room_size", "damping", "predelay", "width"], Compressor: ["threshold", "ratio", "attack", "release", "makeup", "mix"], Limiter: ["ceiling", "input_gain", "release", "true_peak"], Delay: ["time", "feedback", "mix"], StereoDelay: ["time", "feedback", "mix", "ping_pong", "feedback_high_pass", "feedback_low_pass"], Sidechain: ["amount", "attack", "release"], Gain: ["gain"], EQ: [],
-};
 export const NOTE_LENGTHS = ["1/32", "1/16t", "1/16", "1/16d", "1/8t", "1/8", "1/8d", "1/4t", "1/4", "1/4d", "1/2", "1/1"];
 
 /** Something of a channel that can change with the time. `fixed` is a value for what has nothing in between. */

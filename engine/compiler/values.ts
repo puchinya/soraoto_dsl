@@ -69,6 +69,14 @@ export function attempt<T, U>(scope: Scope, at: A.Span, f: () => T, other: U): T
 }
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
+/** The settings that have a value. `state` and `files` belong to a plugin and are a mistake anywhere else. */
+export function* valued(settings: A.Settings, scope: Scope): Generator<A.Setting> {
+  for (const i of settings.items) {
+    if (i.kind === "setting") yield i;
+    else if (i.kind !== "bad") scope.module.report.add("place", `${i.kind} belongs to an instrument or an effect`, i.from, i.from + i.kind.length);
+  }
+}
+
 const NULL: Value = { t: "null" };
 export const bool = (v: boolean): Value => ({ t: "bool", v });
 export const int = (v: number): Value => ({ t: "int", v });

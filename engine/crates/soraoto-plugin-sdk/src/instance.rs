@@ -2,7 +2,7 @@ use crate::{
     audio::{Buses, StereoBus},
     config::Config,
     params::{clamp01, constant, Automation, Track},
-    Audio, Event, Metadata, Plugin,
+    Audio, Event, Metadata, Plugin, Target,
 };
 use core::{
     mem::{align_of, size_of},
@@ -49,6 +49,11 @@ impl Heap {
     /// Bytes `take::<T>(len)` uses. Add these up in `Plugin::heap_bytes`.
     pub const fn bytes<T>(len: usize) -> usize {
         (len * size_of::<T>()).next_multiple_of(16)
+    }
+
+    /// Bytes that are left. An editor has `Config::spare_bytes` more than the plugin declared.
+    pub fn rest(&self) -> usize {
+        self.left
     }
 
     /// Zeroed, 16-byte aligned buffer. Panics when the plugin declared too few bytes.
@@ -104,6 +109,10 @@ impl Parts {
         let size = up(heap.checked_add(heap_bytes)?)?;
         (size <= i32::MAX as usize).then_some(Self { plugin, config, tracks, heap, size })
     }
+}
+
+fn heap_bytes<P: Plugin>(config: &Config) -> usize {
+    P::heap_bytes(config).saturating_add(config.spare_bytes as usize)
 }
 
 /// Room for a later CONFIGURE that names more buses or a longer host name.
@@ -166,7 +175,7 @@ impl<P: Plugin> Instance<P> {
             Ok(c) => c,
             Err(e) => return e,
         };
-        let heap_bytes = P::heap_bytes(&config);
+        let heap_bytes = heap_bytes::<P>(&config);
         let fits = Parts::new::<P>(self.header().config_capacity as usize, heap_bytes).is_some_and(|p| p.size <= self.header().size as usize);
         if request.len() > self.header().config_capacity as usize || !fits {
             return E_INCOMPATIBLE_LAYOUT;
@@ -333,6 +342,220 @@ fn decode(e: &SoraotoRealtimeEventV1) -> Option<Event> {
     })
 }
 
+/// Writes an answer, or only returns its size when it does not fit. `write` runs twice.
+unsafe fn answer(res: *mut u8, capacity: u32, mut write: impl FnMut(&mut Writer)) -> i32 {
+    let mut count = Writer::new(None);
+    write(&mut count);
+    let need = count.len();
+    if need > i32::MAX as usize {
+        return E_OUT_OF_MEMORY;
+    }
+    if need <= capacity as usize {
+        write(&mut Writer::new(Some(core::slice::from_raw_parts_mut(res, need))));
+    }
+    need as i32
+}
+
+/// Largest state, and the most that `GET_FILE` gives at once.
+const MEBIBYTE: usize = 1 << 20;
+
+/// Whether an argument of a command has its declared type.
+fn argument(r: &mut Reader, kind: &str) -> Option<()> {
+    match kind {
+        "bool" => drop(r.bool()?),
+        "int" if !r.is_float() => drop(r.number()?),
+        "float" => drop(r.f64()?),
+        "string" => drop(r.text()?),
+        "bytes" => drop(r.bytes()?),
+        "files" => {
+            for _ in 0..r.array()? {
+                let mut map = r.map()?;
+                let mut seen = 0;
+                while let Some(key) = r.next_key(&mut map)? {
+                    match key {
+                        b"name" | b"uri" => drop(r.text()?),
+                        b"size" => drop(r.u64()?),
+                        _ => return None,
+                    }
+                    seen += 1;
+                }
+                (seen == 3).then_some(())?;
+            }
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+impl<P: Plugin> Instance<P> {
+    /// The operations of §70.4.
+    unsafe fn extra(&mut self, op: i32, req: &[u8], res: *mut u8, capacity: u32) -> i32 {
+        use opcode::*;
+        let m: &'static Metadata = P::METADATA;
+        let state = self.state();
+        let query = matches!(op, GET_STATE | CHECK_STATE | LIST_FILES | GET_FILE | GET_UI_OUTPUT);
+        let has = match op {
+            GET_STATE | SET_STATE | CHECK_STATE => m.state[0] || m.state[1],
+            LIST_FILES | GET_FILE | SET_FILE => m.files,
+            RUN_COMMAND => !m.commands.is_empty(),
+            UI_EVENTS => m.canvases,
+            _ => m.canvases || !m.commands.is_empty(),
+        };
+        if !has {
+            return E_UNSUPPORTED;
+        }
+        if state < State::Configured && op != CHECK_STATE {
+            return E_BAD_STATE;
+        }
+        if res.is_null() != (capacity == 0) || (!query && capacity != 0) || capacity > i32::MAX as u32 {
+            return E_INVALID_ARGUMENT;
+        }
+        let editor = state >= State::Configured && Config::parse(self.config()).is_ok_and(|c| c.editor);
+        if matches!(op, RUN_COMMAND | UI_EVENTS | GET_UI_OUTPUT) && !editor {
+            return E_BAD_STATE;
+        }
+
+        let mut fields: [Option<&[u8]>; 7] = [None; 7];
+        const NAMES: [&[u8]; 7] = [b"target", b"state", b"name", b"size", b"uri", b"offset", b"length"];
+        const EVENTS: [&[u8]; 3] = [b"id", b"arguments", b"events"];
+        let mut more: [Option<&[u8]>; 3] = [None; 3];
+        let wanted: (&[usize], &[usize]) = match op {
+            GET_STATE => (&[0], &[]),
+            SET_STATE | CHECK_STATE => (&[0, 1], &[]),
+            GET_FILE => (&[2, 5, 6], &[]),
+            SET_FILE => (&[2, 3, 4], &[]),
+            RUN_COMMAND => (&[], &[0, 1]),
+            UI_EVENTS => (&[], &[2]),
+            _ => (&[], &[]),
+        };
+        if wanted.0.is_empty() && wanted.1.is_empty() {
+            if req != [0xf6] {
+                return E_INVALID_ARGUMENT;
+            }
+        } else {
+            let mut r = Reader::new(req);
+            let read = (|| {
+                let mut map = r.map()?;
+                while let Some(key) = r.next_key(&mut map)? {
+                    let at = NAMES.iter().position(|n| *n == key).filter(|i| wanted.0.contains(i));
+                    let other = EVENTS.iter().position(|n| *n == key).filter(|i| wanted.1.contains(i));
+                    let value = r.item()?;
+                    match (at, other) {
+                        (Some(i), _) => fields[i] = Some(value),
+                        (_, Some(i)) => more[i] = Some(value),
+                        _ if key.starts_with(b"x-") => {}
+                        _ => return None,
+                    }
+                }
+                let all = wanted.0.iter().all(|i| fields[*i].is_some()) && wanted.1.iter().all(|i| more[*i].is_some());
+                (all && r.at_end()).then_some(())
+            })();
+            if read.is_none() {
+                return E_INVALID_ARGUMENT;
+            }
+        }
+        let text = |v: Option<&'static [u8]>| core::str::from_utf8(Reader::new(v?).text()?).ok();
+        // SAFETY: the request outlives this call, and nothing keeps the parts of it.
+        let longer = |v: Option<&[u8]>| unsafe { core::mem::transmute::<Option<&[u8]>, Option<&'static [u8]>>(v) };
+        let number = |v: Option<&[u8]>| Reader::new(v?).u64();
+        let [target, value, name, size, uri, offset, length] = fields;
+        let done = |r: Result<(), i32>| r.err().unwrap_or(OK);
+
+        match op {
+            GET_STATE | SET_STATE | CHECK_STATE => {
+                let target = match text(longer(target)) {
+                    Some("song") if m.state[0] => Target::Song,
+                    Some("user") if m.state[1] => Target::User,
+                    Some("song" | "user") => return E_UNSUPPORTED,
+                    _ => return E_INVALID_ARGUMENT,
+                };
+                if target == Target::User && !editor && op != CHECK_STATE {
+                    return E_BAD_STATE;
+                }
+                if op == GET_STATE {
+                    return answer(res, capacity, |w| {
+                        w.map(1);
+                        w.text("state");
+                        self.plugin().write_state(target, w);
+                    });
+                }
+                let value = value.unwrap_or(&[]);
+                if value.len() > MEBIBYTE || Reader::new(value).map().is_none() {
+                    return E_INVALID_ARGUMENT;
+                }
+                let mut problems = 0;
+                P::check_state(target, value, &mut |_, _| problems += 1);
+                if op == SET_STATE {
+                    return if problems > 0 { E_INVALID_ARGUMENT } else { done(self.plugin().set_state(target, value)) };
+                }
+                answer(res, capacity, |w| {
+                    w.map(1);
+                    w.text("problems");
+                    w.array(problems);
+                    P::check_state(target, value, &mut |path, message| {
+                        w.map(2);
+                        w.text("message");
+                        w.text(message);
+                        w.text("path");
+                        w.text(path);
+                    });
+                })
+            }
+            LIST_FILES => {
+                let mut count = 0;
+                self.plugin().files(&mut |_, _, _| count += 1);
+                answer(res, capacity, |w| {
+                    w.map(1);
+                    w.text("files");
+                    w.array(count);
+                    self.plugin().files(&mut |name, size, revision| {
+                        w.map(3);
+                        w.text("name");
+                        w.text(name);
+                        w.text("revision");
+                        w.u64(revision);
+                        w.text("size");
+                        w.u64(size);
+                    });
+                })
+            }
+            GET_FILE => {
+                let (Some(name), Some(offset), Some(length)) = (text(longer(name)), number(offset), number(length).filter(|n| *n <= MEBIBYTE as u64)) else { return E_INVALID_ARGUMENT };
+                let mut size = None;
+                self.plugin().files(&mut |n, s, _| size = if n == name { Some(s) } else { size });
+                let Some(size) = size else { return E_INVALID_ARGUMENT };
+                let bytes = size.saturating_sub(offset).min(length) as usize;
+                answer(res, capacity, |w| {
+                    w.map(1);
+                    w.text("data");
+                    w.bytes_with(bytes, |into| self.plugin().read_file(name, offset, into));
+                })
+            }
+            SET_FILE => {
+                let (Some(name), Some(size), Some(uri)) = (text(longer(name)), number(size), text(longer(uri))) else { return E_INVALID_ARGUMENT };
+                done(self.plugin().set_file(name, size, uri))
+            }
+            RUN_COMMAND => {
+                let [id, arguments, _] = more;
+                let Some(index) = text(longer(id)).and_then(|id| m.commands.iter().position(|c| c.0 == id)) else { return E_INVALID_ARGUMENT };
+                let types = m.commands[index].1;
+                let arguments = Reader::new(arguments.unwrap_or(&[]));
+                let mut r = arguments.clone();
+                let right = r.array() == Some(types.len() as u64) && types.iter().all(|t| argument(&mut r, t).is_some());
+                if right { done(self.plugin().command(index, arguments)) } else { E_INVALID_ARGUMENT }
+            }
+            UI_EVENTS => {
+                let events = Reader::new(more[2].unwrap_or(&[]));
+                if events.clone().array().is_none() {
+                    return E_INVALID_ARGUMENT;
+                }
+                done(self.plugin().ui_events(events))
+            }
+            _ => answer(res, capacity, |w| self.plugin().write_ui_output(w)),
+        }
+    }
+}
+
 /// The bodies of the ABI exports. Use them through `export_plugin!`.
 #[allow(clippy::missing_safety_doc)]
 pub mod raw {
@@ -348,7 +571,7 @@ pub mod raw {
 
     unsafe fn parts<P: Plugin>(config: &[u8]) -> Result<Parts, i32> {
         let parsed = Config::parse(config)?;
-        Parts::new::<P>(config_capacity(config.len()), P::heap_bytes(&parsed)).ok_or(E_OUT_OF_MEMORY)
+        Parts::new::<P>(config_capacity(config.len()), heap_bytes::<P>(&parsed)).ok_or(E_OUT_OF_MEMORY)
     }
 
     pub unsafe fn layout<P: Plugin>(config: *const u8, len: u32, out: *mut SoraotoInstanceLayoutV1) -> i32 {
@@ -394,6 +617,9 @@ pub mod raw {
         }
         let m: &'static Metadata = P::METADATA;
         let req = request(req, req_len);
+        if (opcode::GET_STATE..=opcode::GET_UI_OUTPUT).contains(&op) {
+            return i.extra(op, req, res, capacity);
+        }
         let query = matches!(op, opcode::GET_DESCRIPTOR | opcode::GET_ACTIVE_CONFIG | opcode::GET_PARAMETER_SNAPSHOT | opcode::GET_PROGRAM_INFO);
         let needs_configured = !matches!(op, opcode::GET_DESCRIPTOR | opcode::CONFIGURE | opcode::GET_PARAMETER_SNAPSHOT | opcode::GET_PROGRAM_INFO);
         let known = query || matches!(op, opcode::CONFIGURE | opcode::SET_PARAMETER_VALUES | opcode::LOAD_FACTORY_PRESET | opcode::LOAD_PROGRAM);
@@ -431,19 +657,16 @@ pub mod raw {
             opcode::GET_PROGRAM_INFO => w.raw(program),
             _ => i.write_snapshot(w),
         };
-        let mut count = Writer::new(None);
-        write(&mut i, &mut count);
-        let need = count.len();
-        if need <= capacity as usize {
-            write(&mut i, &mut Writer::new(Some(core::slice::from_raw_parts_mut(res, need))));
-        }
-        need as i32
+        answer(res, capacity, |w| write(&mut i, w))
     }
 
     unsafe fn step<P: Plugin>(inst: *mut u8, from: State, to: State) -> i32 {
         Instance::<P>::open(inst).map_or(E_BAD_STATE, |mut i| i.step(from, to))
     }
     pub unsafe fn activate<P: Plugin>(inst: *mut u8) -> i32 {
+        if configured::<P>(inst).is_some_and(|mut i| Config::parse(i.config()).is_ok_and(|c| c.editor)) {
+            return E_BAD_STATE;
+        }
         step::<P>(inst, State::Configured, State::Active)
     }
     pub unsafe fn deactivate<P: Plugin>(inst: *mut u8) {

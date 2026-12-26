@@ -34,7 +34,14 @@ export type Value = Expr | Component;
 
 // Settings and mixing
 export type Setting = Span & { kind: "setting"; name: Word; value: Value | Settings };
-export type Settings = Span & { kind: "settings"; items: (Setting | Bad)[] };
+export type Settings = Span & { kind: "settings"; items: (Setting | State | Files | Bad)[] };
+/** What a plugin keeps in the song beside its parameters (spec §70.5). state.ts reads the values. */
+export type State = Span & { kind: "state"; record: Record };
+export type Files = Span & { kind: "files"; items: (Span & { kind: "file"; name: Text; hash: Text } | Bad)[] };
+export type Record = Span & { kind: "record"; items: (Span & { kind: "entry"; key: Word | Text; value: Data } | Bad)[] };
+export type Data = Text | Record | Word & { kind: "data_number" | "constant" } | Span & { kind: "data_list"; items: Data[] } | Span & { kind: "bytes"; of: Text };
+/** One place of a `.soraoto.user` file (spec §70.11). */
+export type Place = Span & { kind: "place"; name: Word; plugin: Word; view?: Record; state?: Record };
 export type Effects = Span & { kind: "effects"; items: (Component | Atom | Ref | Bad)[] };
 export type Send = Span & { kind: "send"; target: Word; amount: Expr; pre: boolean };
 export type Duck = Span & { kind: "duck"; source: Atom; amount: Expr; settings?: Settings };

@@ -1,0 +1,9 @@
+ui Delay {
+  use plugin
+  row {
+    gap: 8
+    knob time { tempo: true }
+    knob feedback
+    knob mix
+  }
+}

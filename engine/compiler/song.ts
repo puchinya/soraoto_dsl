@@ -1,4 +1,5 @@
 // A compiled song: every name, chord, repeat and macro is resolved, and times are exact beats from bar 1.
+import type { StateMap } from "./state.ts";
 import type { Ease, KeyContext, NoteCurve, Source, Step } from "./events.ts";
 import type { EventId } from "./ids.ts";
 import type { Ratio } from "./ratio.ts";
@@ -89,6 +90,10 @@ export interface Device {
   preset?: string;
   /** Of the preset and of the song, by path. */
   values: Record<string, Level>;
+  /** What the plugin keeps in the song beside its parameters. */
+  state?: StateMap;
+  /** SHA-256 of its files by name. */
+  files?: Record<string, string>;
   sources: Source[];
 }
 export interface Channel {

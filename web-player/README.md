@@ -104,7 +104,7 @@ npm test
 実際のブラウザでの試験は、`npm run build`で作った`dist/`を使う。初めに`npx playwright install`でブラウザを入れる。画面の試験は音を鳴らさない:
 
 ```bash
-npm run test:browser -- --project=page --project=edit --project=sync
+npm run test:browser -- --project=page --project=edit --project=plugin --project=sync
 ```
 
 再生の試験は、音量を0にして曲を鳴らし、鳴らしたまま編集する。`play-firefox`もある:

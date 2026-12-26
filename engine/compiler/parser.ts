@@ -12,6 +12,12 @@ export function parse(source: string, name = "song.soraoto"): { file: A.File; di
   return { file, diagnostics: report.list };
 }
 
+/** Reads a `.soraoto.user` file (spec §70.11). */
+export function parseUser(source: string, name = "song.soraoto.user"): { places: A.Place[]; report: Report } {
+  const report = new Report(name, source), places = new Parser(source, report).places();
+  return { places, report };
+}
+
 const failed = Symbol("syntax error");
 /** Nested brackets and `else if`. More would overflow the stack of a browser. */
 const DEPTH = 200;
@@ -20,7 +26,7 @@ const DEPTH = 200;
 const NAMES: Partial<Record<Terminal, string>> = {
   STRING: "a text", NAME: "a name", KEY_NAME: "a setting", WORD: "a name", LANE: "a drum lane", PATH: "a name", TARGET: "a target like Lead.gain", LYRICS_OF: "lyrics like Vocal.lyrics", REF: "a $name", NUMBER: "a number", SIGNED: "a number",
   FRACTION: "a length like 1/8", INT: "a whole number", BAR_RANGE: "a bar number", POSITION: "a position like 2.3", KEY: "a key like C.major", PITCH: "a pitch like c4", PITCH_REL: "a note", TONE: "a chord tone",
-  CHORD: "a chord", UNIT: "a note length like @8", STRENGTH: "a strength like !0.8", DURATION: "a duration like :2", TIMES: "a repeat like *2", CELLS: "drum cells like x...", LEVEL_NAME: "a level",
+  DATA_NUMBER: "a number", CHORD: "a chord", UNIT: "a note length like @8", STRENGTH: "a strength like !0.8", DURATION: "a duration like :2", TIMES: "a repeat like *2", CELLS: "drum cells like x...", LEVEL_NAME: "a level",
 };
 /** Optional details. They are only named when nothing else is possible. */
 const DETAILS = new Set(["DURATION", "MARK", "TIMES", "STRENGTH", "FIELD", "EASE", "COMPARE", "with", "[", "..", "->", "|>", "||", "&&", "+", "-", "*", "/", "%", "!", "<"]);
@@ -33,6 +39,7 @@ const WALL = /(?:track|group|bus|master|instrument|section|arrangement|macro|imp
 const SETTING = /[\p{XID_Start}_][\p{XID_Continue}.]*[ \t]*:/uy;
 const ENTRY = /[\p{XID_Start}_][\p{XID_Continue}.]*(?:[ \t]+\p{XID_Continue}+)?[ \t]*[{=]/uy;
 const FREE = terminal.POSITION.re, NAME = terminal.NAME.re;
+const PLACE = /[\p{XID_Start}_]\p{XID_Continue}*(?:\.[\p{XID_Start}_]\p{XID_Continue}*)+/uy;
 const LYRIC = /["$]/y;
 
 class Parser {
@@ -276,7 +283,7 @@ class Parser {
 
   /** settings */
   settings(): A.Settings {
-    const from = this.next(), { items, to } = this.block(() => this.setting(), this.settingAt);
+    const from = this.next(), { items, to } = this.block(() => this.kept() ?? this.setting(), this.settingAt);
     return { kind: "settings", items, from, to };
   }
   /** setting */
@@ -284,6 +291,62 @@ class Parser {
     if (this.isWall(this.next())) { this.miss(this.next(), "}"); this.fail(); }
     const name = this.need("KEY_NAME"), value = this.sign(":") ? this.value() : this.at("{") ? this.settings() : (this.miss(this.next(), "{"), this.fail());
     return { kind: "setting", name, value, from: name.from, to: this.p };
+  }
+  /** kept */
+  kept(): A.State | A.Files | undefined {
+    const from = this.next();
+    if (this.sign("state")) return { kind: "state", record: this.record(), from, to: this.p };
+    if (this.sign("files")) {
+      const { items, to } = this.block(() => { const name = this.string(); this.must(":"); return { kind: "file" as const, name, hash: this.string(), from: name.from, to: this.p }; }, (p) => this.s[p] === '"' && this.first(p));
+      return { kind: "files", items, from, to };
+    }
+  }
+  /** record */
+  record(): A.Record {
+    const from = this.next(), { items, to } = this.block(() => {
+      const key = this.s[this.next()] === '"' ? this.string() : this.need("WORD");
+      this.must(":");
+      return { kind: "entry" as const, key, value: this.data(), from: key.from, to: this.p };
+    }, this.settingAt);
+    return { kind: "record", items, from, to };
+  }
+  /** data */
+  data(): A.Data {
+    const from = this.next(), c = this.s[from];
+    if (c === "{") return this.record();
+    if (c === '"') return this.string();
+    if (c === "[") {
+      const items: A.Data[] = [];
+      this.must("[");
+      this.enter(from);
+      if (!this.sign("]")) { do items.push(this.data()); while (this.sign(",")); this.must("]"); }
+      this.depth--;
+      return { kind: "data_list", items, from, to: this.p };
+    }
+    for (const word of ["true", "false", "null"]) if (this.sign(word)) return { kind: "constant", text: word, from, to: this.p };
+    if (this.sign("bytes")) { this.must("(", true); const of = this.string(); this.must(")"); return { kind: "bytes", of, from, to: this.p }; }
+    return { kind: "data_number", ...this.need("DATA_NUMBER") };
+  }
+  /** file of a `.soraoto.user` */
+  places(): A.Place[] {
+    const places: A.Place[] = [];
+    while (this.next() < this.s.length && !this.over) {
+      const start = this.next(), found = this.tried(() => {
+        PLACE.lastIndex = start;
+        const text = PLACE.exec(this.s)?.[0];
+        if (!text) { this.miss(start, "a place like Lead.sound"); this.fail(); }
+        this.p = start + text!.length;
+        const name = { text: text!, from: start, to: this.p };
+        this.must(":");
+        const plugin = this.need("PATH");
+        this.must("{");
+        const view = this.sign("view") ? this.record() : undefined, state = this.sign("state") ? this.record() : undefined;
+        this.must("}");
+        return { kind: "place" as const, name, plugin, ...(view && { view }), ...(state && { state }), from: start, to: this.p };
+      });
+      if (found) places.push(found); else { this.skip(start, (p) => this.first(p) && this.test(PLACE, p), ""); if (this.p <= start) this.p = start + 1; }
+    }
+    return places;
   }
   /** value */
   value(): A.Value {

@@ -8,6 +8,9 @@ import { MidiKeys } from "./midi.ts";
 import { fetchModule, urlOf } from "./modules.ts";
 import { encodeOpus } from "./opus.ts";
 import * as player from "./player.ts";
+import { Bodies } from "./plugin/bodies.ts";
+import type { Thread } from "./plugin/editor.ts";
+import { Users } from "./plugin/users.ts";
 import { Session } from "./session.ts";
 import { type Compiler, songCompiler } from "./song.ts";
 import { Studio } from "./studio.ts";
@@ -39,6 +42,16 @@ export const library = await (async () => {
   // A browser may forbid it, as in some private windows.
   catch (e) { console.error(e); return new Library(memoryDatabase(), { safe: false }); }
 })();
+
+/** The bodies of files, and what the screens of the plugins keep. */
+export const bodies = new Bodies(library.database), users = new Users(library.database);
+player.files.body = (sha256) => bodies.get(sha256);
+player.files.missing = (plugin, names) => session.say("error", "status.filesMissing", { plugin, names: names.join(", ") });
+/** A thread for the instance behind a screen. */
+export const editorThread = () => new Worker(new URL("./plugin/editor.worker.ts", import.meta.url), { type: "module" }) as unknown as Thread;
+export const moduleAt = (module: string) => fetchModule(player.pathOf(module));
+/** Lets go of files and screens that nothing names any more. */
+export const tidy = async () => { await bodies.clean(); await users.clean(new Set(library.shelf.songs.map((s) => s.id))); };
 
 export const session: Session = new Session({
   compile: async (source, read) => (await prepare())(source, read),
@@ -92,7 +105,7 @@ export function offerTools(shown: () => void) {
 export const midi = new MidiKeys();
 
 const key = new Key(new BroadcastChannel(KEYS) as unknown as Channel);
-export const sync = new Sync(library, new Drive(() => key.token), {
+export const sync = new Sync(library, bodies, new Drive(() => key.token), {
   flush: () => studio.flush(),
   renamed: (from, to) => studio.moduleRenamed(from, to),
   both: (title) => session.say("error", "status.bothKept", { title }),

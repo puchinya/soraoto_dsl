@@ -1,5 +1,5 @@
 // Google Drive as far as this app uses it, in memory, at the level of HTTP.
-interface File { id: string; name: string; mimeType: string; parents: string[]; trashed: boolean; createdTime: string; modifiedTime: string; version: number; appProperties: Record<string, string>; revisions: { id: string; text: string }[] }
+interface File { id: string; name: string; mimeType: string; parents: string[]; trashed: boolean; createdTime: string; modifiedTime: string; version: number; appProperties: Record<string, string>; revisions: { id: string; text: string }[]; body?: Blob }
 export class FakeDrive {
   files = new Map<string, File>();
   account = "person-1";
@@ -11,6 +11,9 @@ export class FakeDrive {
   /** Runs before a request is answered. A test lets another device write here, or makes the network fail. */
   before: (method: string, url: URL) => void | Response | Promise<void | Response> = () => {};
   #n = 0;
+  #places = new Map<string, Partial<File>>();
+  /** When a content of a file came. */
+  now = Date.now();
 
   /** A person or another program changes the file. */
   write(file: File, text: string) { file.revisions.push({ id: `r${++this.#n}`, text }); this.touch(file); }
@@ -28,6 +31,9 @@ export class FakeDrive {
     const say = (f: File) => ({ id: f.id, name: f.name, mimeType: f.mimeType, version: String(f.version), headRevisionId: f.revisions.at(-1)?.id, trashed: f.trashed, createdTime: f.createdTime, modifiedTime: f.modifiedTime, appProperties: { ...f.appProperties } });
     const upload = url.pathname.startsWith("/upload"), path = url.pathname.replace(/^(\/upload)?\/drive\/v3\//, "").split("/");
     if (path[0] === "about") return Response.json({ user: { permissionId: this.account, emailAddress: `${this.account}@example.com` } });
+    if (upload && method === "POST" && url.searchParams.get("uploadType") === "resumable") { const id = `u${++this.#n}`; this.#places.set(id, JSON.parse(String(init.body))); return new Response(null, { headers: { Location: `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=${id}` } }); }
+    const place = this.#places.get(url.searchParams.get("upload_id") ?? "");
+    if (place) { const at = new Date(this.now).toISOString(), f: File = { id: `f${++this.#n}`, trashed: false, createdTime: at, modifiedTime: at, version: this.#n, revisions: [], name: "", mimeType: "", parents: [], appProperties: {}, ...place, body: init.body as Blob }; this.files.set(f.id, f); return Response.json({ id: f.id }); }
     let about: Partial<File> & { appProperties?: Record<string, string | null> } = {}, text: string | undefined;
     if (upload) {
       const line = /boundary=(.*)$/.exec(headers.get("Content-Type")!)![1], parts = String(init.body).split(`--${line}`).slice(1, -1).map((p) => p.slice(p.indexOf("\r\n\r\n") + 4, -2));
@@ -48,6 +54,6 @@ export class FakeDrive {
     }
     if (method === "DELETE") { this.files.delete(file.id); return new Response(null, { status: 204 }); }
     if (method === "PATCH") return file.parents.includes("appDataFolder") && about.trashed !== undefined ? fail(403, "notSupportedForAppDataFolderFiles") : put(file);
-    return url.searchParams.get("alt") === "media" ? new Response(this.text(file)) : Response.json(say(file));
+    return url.searchParams.get("alt") === "media" ? new Response(file.body ?? this.text(file)) : Response.json(say(file));
   };
 }

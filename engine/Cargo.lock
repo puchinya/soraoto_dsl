@@ -170,6 +170,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soraoto-example-sketch"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
 name = "soraoto-example-tone"
 version = "0.1.0"
 dependencies = [

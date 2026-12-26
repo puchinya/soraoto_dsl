@@ -1,0 +1,12 @@
+ui StereoDelay {
+  use plugin
+  row {
+    gap: 8
+    knob time { tempo: true }
+    knob feedback
+    knob mix
+    toggle ping_pong
+    knob feedback_high_pass
+    knob feedback_low_pass
+  }
+}

@@ -6,7 +6,8 @@ import { type Code, hint } from "./diagnostics.ts";
 import type { Source } from "./events.ts";
 import { family } from "./performance.ts";
 import type { Channel, Device, Family, Level, Song, Target } from "./song.ts";
-import { attempt, type Context, describe, evaluate, fail, plain, reference, type Scope, type Value } from "./values.ts";
+import { attempt, type Context, describe, evaluate, fail, plain, reference, type Scope, type Value, valued } from "./values.ts";
+import { readFiles, readRecord } from "./state.ts";
 import type { Stages } from "./notes.ts";
 
 export interface MixTrack {
@@ -179,6 +180,14 @@ export class Mixer {
     const device: Device = { name, id: entry.id, module: entry.module, ...(preset && { preset }), values: { ...SPOKEN[entry.module]?.defaults, ...(preset ? entry.presets[preset] : {}) }, sources: this.source(at) }, seen = new Set<string>();
     const put = (items: A.Settings["items"], prefix: string) => {
       for (const i of items) if (i.kind !== "bad") attempt(scope, i, () => {
+        if (i.kind !== "setting") {
+          const word = { from: i.from, to: i.from + i.kind.length };
+          if (prefix) return fail(scope, word, "place", `${i.kind} is not inside another setting`);
+          if (!entry.state) return fail(scope, word, "unknown", `${name} keeps no ${i.kind} in the song`);
+          if (device[i.kind]) return fail(scope, word, "twice", `There is another ${i.kind}`);
+          if (i.kind === "state") device.state = readRecord(i.record, scope.module.report); else device.files = readFiles(i, scope.module.report);
+          return;
+        }
         const path = prefix + i.name.text;
         if (i.value.kind === "settings") { put(i.value.items, `${path}.`); return; }
         if (seen.has(path)) return fail(scope, i.name, "twice", `There is another ${path}`);
@@ -219,8 +228,7 @@ export class Mixer {
     if (target.kind !== "sound" && target.kind !== "effect") return fail(scope, i.target, "unsupported", "This version can only modulate instruments and effects");
     if (!smooth(p)) return fail(scope, i.target, "type", `${p.path} has no values in between`);
     const amount = evaluate(i.amount, scope, context), values = new Map<string, A.Setting>();
-    for (const s of i.settings.items) {
-      if (s.kind === "bad") continue;
+    for (const s of valued(i.settings, scope)) {
       if (s.name.text === "envelope") return fail(scope, s, "unsupported", "This version can only modulate with an LFO");
       if (!["lfo", "rate", "phase", "seed"].includes(s.name.text)) return fail(scope, s.name, "unknown", `An LFO has lfo, rate, phase and seed, not ${s.name.text}`);
       if (values.has(s.name.text)) return fail(scope, s.name, "twice", `There is another ${s.name.text}`);
@@ -267,8 +275,7 @@ export class Mixer {
 
   humanize(settings: A.Settings): NonNullable<MixTrack["humanize"]> {
     const { scope } = this, out: NonNullable<MixTrack["humanize"]> = { timing: { t: "unit", unit: "s", v: 0 }, velocity: 0, seed: 0 };
-    for (const i of settings.items) {
-      if (i.kind === "bad") continue;
+    for (const i of valued(settings, scope)) {
       const v = this.value(i.value, i.name.text), n = plain(v);
       if (i.name.text === "timing") out.timing = (v.t === "unit" && v.unit === "s" && v.v >= 0) || (v.t === "beats" && v.v.n >= 0) ? v : fail(scope, i.value, "type", `timing needs a time like 3ms, not ${describe(v)}`);
       else if (i.name.text === "velocity") out.velocity = n !== undefined && n >= 0 && n <= 1 ? n : fail(scope, i.value, "type", "velocity is from 0 to 1");
@@ -299,7 +306,7 @@ export function outputs(file: A.File, mix: Mix, scope: Scope, context: Context, 
   const names = new Set<string>();
   const settings = (s: A.Settings, read: Record<string, (v: Value, at: A.Span) => void>) => {
     const seen = new Set<string>();
-    for (const i of s.items) if (i.kind !== "bad") attempt(scope, i, () => {
+    for (const i of valued(s, scope)) attempt(scope, i, () => {
       const key = i.name.text;
       if (!Object.hasOwn(read, key)) return fail(scope, i.name, "unknown", `There is no setting ${key}${hint(key, Object.keys(read))}`);
       if (seen.has(key)) return fail(scope, i.name, "twice", `There is another ${key}`);

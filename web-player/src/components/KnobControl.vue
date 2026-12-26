@@ -3,7 +3,7 @@ import { computed, nextTick, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { human, scaleOf } from "./parameters.ts";
 
-const { value, min, max, unit = "none", label, color = "var(--acc)" } = defineProps<{ label: string; value: number; min: number; max: number; unit?: string; color?: string; off?: boolean }>();
+const { value, min, max, unit = "none", label, color = "var(--acc)" } = defineProps<{ label: string; value: number; min: number; max: number; unit?: string; color?: string; off?: boolean; bare?: boolean; sprite?: Record<string, string> }>();
 /** `move` comes while it turns, and `change` once at the end. */
 const emit = defineEmits<{ move: [value: number]; change: [value: number]; calm: [] }>();
 const { t } = useI18n(), scale = computed(() => scaleOf({ min, max, unit })), turning = ref<number | null>(null), typing = ref<string | null>(null), field = ref<HTMLInputElement>();
@@ -29,8 +29,9 @@ function key(e: KeyboardEvent) {
 
 <template>
   <div class="kn" role="slider" :tabindex="off ? -1 : 0" :aria-label="label" :aria-valuemin="min" :aria-valuemax="max" :aria-valuenow="+now.toFixed(3)" :aria-valuetext="human(now, unit)" :aria-disabled="off" :title="`${label}: ${t('knob.hint')}`" @pointerdown="off || down($event)" @dblclick="off || type()" @keydown="off || key($event)">
-    <svg viewBox="0 0 52 52" aria-hidden="true"><path :d="arc(1)" stroke="var(--k-bg)" stroke-width="5" fill="none" /><path :d="arc(Math.max(0.002, place))" :stroke="color" stroke-width="5" fill="none" /><circle cx="26" cy="26" r="15" fill="var(--k-face)" /><path :d="`M${on(6, place)}L${on(13, place)}`" stroke="var(--high)" stroke-width="2.5" stroke-linecap="round" /></svg>
-    <span>{{ label }}</span>
+    <i v-if="sprite" class="ui-sprite" :style="sprite" />
+    <svg v-else viewBox="0 0 52 52" aria-hidden="true"><path :d="arc(1)" stroke="var(--k-bg)" stroke-width="5" fill="none" /><path :d="arc(Math.max(0.002, place))" :stroke="color" stroke-width="5" fill="none" /><circle cx="26" cy="26" r="15" fill="var(--k-face)" /><path :d="`M${on(6, place)}L${on(13, place)}`" stroke="var(--high)" stroke-width="2.5" stroke-linecap="round" /></svg>
+    <span v-if="!bare">{{ label }}</span>
     <div v-if="typing === null">{{ human(now, unit) }}</div><div v-else><input ref="field" v-model="typing" :aria-label="t('knob.value', { name: label })" @keydown.enter.stop="typed(true)" @keydown.esc.stop="typed(false)" @keydown.stop @blur="typed(true)" />{{ suffix }}</div>
   </div>
 </template>

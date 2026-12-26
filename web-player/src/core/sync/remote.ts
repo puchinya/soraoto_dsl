@@ -11,6 +11,8 @@ export interface Far extends Omit<Item, "text"> {
   shown: string;
   created: string;
 }
+/** The content of a file that songs name by its SHA-256. It never changes. */
+export interface FarBody { file: string; sha256: string; created: string }
 export interface Remote {
   /** Whose place it is. The address, where it is known, finds the account again at the next start. */
   account(): Promise<{ id: string; mail: string }>;
@@ -21,6 +23,11 @@ export interface Remote {
   update(far: Far, item: Item, shown: string): Promise<Far>;
   /** To the trash, where there is one. */
   remove(far: Far): Promise<void>;
+  /** The contents over there, as the last `list` with songs found them. */
+  readonly bodies: readonly FarBody[];
+  readBody(file: string): Promise<Blob>;
+  sendBody(sha256: string, body: Blob): Promise<void>;
+  removeBody(file: string): Promise<void>;
   /** All contents that a file had, the oldest first. */
   revisions(file: string): Promise<string[]>;
 }

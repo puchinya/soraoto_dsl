@@ -1375,6 +1375,7 @@ Host:
 32  BUS_INFO_CHANGED
 33  ROUTING_INFO_CHANGED
 34  RELOAD_INSTANCE
+35  OPEN_EDITOR
 ```
 
 引数の意味:
@@ -1394,6 +1395,7 @@ PARAMETER_INFO_CHANGED:
 BUS_INFO_CHANGED:
 ROUTING_INFO_CHANGED:
 RELOAD_INSTANCE:
+OPEN_EDITOR:
     arg0..2 = 0
 
 TRANSPORT_START:
@@ -1442,6 +1444,7 @@ Host は process return 後に request を処理する。
 ```text
 host-only:
     UNIT_SELECTION_CHANGED
+    OPEN_EDITOR
     TRANSPORT_START
     TRANSPORT_STOP
     TRANSPORT_LOCATE_SAMPLE
@@ -2256,6 +2259,13 @@ categories
 tags
 homepage
 prefetch_support_current
+archive
+state_targets
+file_slots
+commands
+canvases
+description
+state_schema
 ```
 
 missing required field は load error。
@@ -2277,6 +2287,10 @@ active_audio_buses
 active_event_buses
 data_exchange_queues
 capacities
+role
+state_bytes
+files
+spare_bytes
 ```
 
 任意:

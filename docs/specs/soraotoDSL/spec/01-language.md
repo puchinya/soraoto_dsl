@@ -2678,8 +2678,12 @@ render = "render" NAME settings ;
 export = "export" "midi" settings ;
 
 (* 設定 *)
-settings = "{" { setting } "}" ;
+settings = "{" { setting | kept } "}" ;
 setting = KEY_NAME ":" value | KEY_NAME settings ;
+kept = "state" record | "files" "{" { STRING ":" STRING } "}" ;
+record = "{" { ( WORD | STRING ) ":" data } "}" ;
+data = DATA_NUMBER | STRING | "true" | "false" | "null" | record | "bytes" ~"(" STRING ")"
+    | "[" [ data { "," data } ] "]" ;
 value = component | simple ;
 component = PATH settings ;
 simple = atom [ ".." atom ] ;
@@ -2791,7 +2795,7 @@ DIGITS = \d+(?:_\d+)*
 UNIT_NAME = khz|hz|db|ms|s|st|cent|bpm|bit|bars?|beats?|%
 STRING = "(?:[^"\\\x00-\x1f]|\\(?:["\\nrt]|u\{[0-9A-Fa-f]{1,6}\}))*"
 NAME = (?!{RESERVED})(?!{LETTER}-?\d+{BOUNDARY}){IDENT}
-KEY_NAME = (?!apply{BOUNDARY}){IDENT}
+KEY_NAME = (?!(?:apply|state|files){BOUNDARY}){IDENT}
 WORD = {IDENT}
 LANE = (?!{LETTER}{BOUNDARY}){NAME}
 PATH = {NAME}(?:\.{IDENT})*
@@ -2822,6 +2826,7 @@ LEVEL_NAME = (?!{EASING}){NAME}
 EASE = {EASING}
 COMPARE = ==|!=|<=|>=|<|>
 FIELD ~= \.(?!\.){IDENT}
+DATA_NUMBER = -?\d+(?:\.\d+(?:e-?\d+)?)?{BOUNDARY}
 ```
 
 `RESERVED`の語と、`c4`のような番号付きの音名は、名前に使えない。ドラムのレーンの名前には、`c`や`bb`のような番号のない音名も使えない。`tab`と`strum`と`component`は、後の版のために予約する。使うとコンパイルエラーとする。

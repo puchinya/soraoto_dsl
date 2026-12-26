@@ -1,0 +1,230 @@
+// What stands behind the screen of a plugin: its values, its files, its presets and what its user keeps.
+import assert from "node:assert";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
+import { catalogEntry } from "../../engine/compiler/catalog.ts";
+import { parse } from "../../engine/compiler/parser.ts";
+import { stateOf } from "../../engine/compiler/state.ts";
+import { Encoded, Float, decode } from "../../engine/host/cbor.ts";
+import { descriptorOf } from "../../engine/host/descriptor.ts";
+import { EditorInstance } from "../../engine/host/editor.ts";
+import { bytesAsset } from "../../engine/host/services.ts";
+import { crcOf, filesIn, pack } from "../../engine/ui/archive.ts";
+import { catalog } from "../scripts/songs.ts";
+import { memoryDatabase } from "../src/core/database.ts";
+import { Bodies } from "../src/core/plugin/bodies.ts";
+import { wrongIn } from "../src/core/plugin/drawing.ts";
+import type { Thread } from "../src/core/plugin/editor.ts";
+import { packageOf } from "../src/core/plugin/packages.ts";
+import { type Edit, type Now, Panel } from "../src/core/plugin/panel.ts";
+import { readPreset, writePreset } from "../src/core/plugin/presets.ts";
+import { Sha256 } from "../src/core/plugin/sha256.ts";
+import { Users } from "../src/core/plugin/users.ts";
+import { putKept } from "../src/edit/state.ts";
+import { patch } from "../src/edit/text.ts";
+import { exactText } from "../src/edit/settings.ts";
+import { channelOf } from "../src/edit/tree.ts";
+import { soundOf } from "../src/edit/mix.ts";
+
+const module = new WebAssembly.Module(readFileSync(new URL("../../build/engine/sketch.wasm", import.meta.url))), entry = catalogEntry(descriptorOf(module), "sketch.wasm");
+const f = (v: number) => new Float(v), until = async (what: () => unknown) => { for (let i = 0; i < 400; i++) { if (what()) return; await wait(5); } assert.fail(`waited for ${what}`); };
+
+/** The instance on this thread. `silent` never answers these calls. */
+function threads(silent: string[] = []) {
+  const made: { asked: string[]; ended: boolean }[] = [];
+  return { made, make(): Thread {
+    const me = { asked: [] as string[], ended: false }, files = new Map<string, ReturnType<typeof bytesAsset>>();
+    let editor: EditorInstance, last = Promise.resolve();
+    made.push(me);
+    const thread: Thread = {
+      onmessage: null, onerror: null, terminate() { me.ended = true; },
+      postMessage(sent: unknown) {
+        // The code and the flag to cancel go to a thread without a copy, which this Node call does not do.
+        const { begin: b, ...rest } = sent as any, message = { ...structuredClone(rest), begin: b && { ...structuredClone({ given: b.given, resources: b.resources }), module: b.module, blobs: b.blobs, cancel: b.cancel } };
+        last = last.then(async () => {
+          const { id, begin, do: what, args, blobs } = message as any, answer = (data: object) => { if (!me.ended) thread.onmessage?.({ data: { id, ...data } } as MessageEvent); };
+          for (const [uri, blob] of Object.entries((begin?.blobs ?? blobs ?? {}) as Record<string, Blob>)) files.set(uri, bytesAsset(new Uint8Array(await blob.arrayBuffer())));
+          try {
+            if (begin) { editor = new EditorInstance(begin.module, begin.given, { asset: (uri) => files.get(uri), progress: () => !Atomics.load(new Int32Array(begin.cancel), 0) }); return answer({}); }
+            me.asked.push(what === "events" ? decode(args[0]).map((e: any) => e.kind).join("+") : what === "run" ? `run ${args[0]}` : what);
+            if (silent.includes(args[0])) return;
+            const e = editor as any;
+            answer({ value: what === "parameters" ? e.setParameters(args[0]) : what === "file" ? e.setFile(args[0]) : what === "body" ? new Blob([...e.body(args[0])]) : what === "run" ? e.run(args[0], new Encoded(args[1])) : what === "events" ? e.events(new Encoded(args[0])) : e[what](...args) });
+          } catch (e: any) { answer({ error: e.message, status: e.status, broken: e.status === undefined }); }
+        });
+      },
+    };
+    return thread;
+  } };
+}
+async function setUp(now: Partial<Now> = {}, silent: string[] = []) {
+  const db = memoryDatabase(), bodies = new Bodies(db), users = new Users(db), t = threads(silent), edits: Edit[] = [], notes: string[] = [], said: string[] = [], logged: unknown[] = [];
+  let song: Now = { params: { level: 0.8, release: 0.3 }, ...now }, taken = true, name: string | null = "Mine";
+  const panel: Panel = new Panel(entry, await packageOf(entry, async () => module), song, {
+    async edit(e) { edits.push(e); if (!taken) return false; song = { ...song, params: { ...song.params, ...e.values as object }, ...(e.kept && { state: e.kept.state ?? undefined, files: e.kept.files ?? undefined }) }; panel.update(song); return true; },
+    preview() {}, calm: () => notes.push("calm"), note: (p) => notes.push(`on ${p}`), hush: () => notes.push("off"), menu() {}, pick: async () => [], name: async () => name, say: (p) => said.push(p), log: (_, v) => logged.push(v),
+  }, { bodies, module: async () => module, thread: t.make, user: { read: () => users.at("s", "A.sound", "Sketch"), write: (c) => users.put("s", { place: "A.sound", plugin: "Sketch", ...c }) } });
+  const open = () => panel.canvas("wave", { width: f(320), height: f(160), scale: f(1), language: "en", theme: {}, knob_mode: "linear" });
+  const pointer = (kind: string, x: number, y: number) => panel.send({ canvas: "wave", kind, id: 1, x: f(x), y: f(y), button: 0, modifiers: 0, clicks: 1, pressure: f(1) });
+  return { db, bodies, users, panel, edits, notes, said, logged, threads: t.made, open, pointer, get song() { return song; }, set song(v) { song = v; }, refuse() { taken = false; }, unnamed() { name = null; } };
+}
+
+test("the hash of parts is the hash of the whole", () => {
+  for (const size of [0, 1, 55, 56, 63, 64, 65, 119, 120, 1000, 100_003]) {
+    const bytes = Uint8Array.from({ length: size }, (_, i) => (i * 31 + (i >> 7)) & 255), hash = new Sha256();
+    for (let at = 0; at < size; at += 37) hash.add(bytes.subarray(at, at + 37));
+    assert.equal(hash.hex(), createHash("sha256").update(bytes).digest("hex"), `${size} bytes`);
+  }
+});
+
+test("a plugin can only link to https", () => {
+  const d = descriptorOf(module), slot = (terms_url: string) => catalogEntry({ ...d, file_slots: [{ ...d.file_slots![0], terms_url }] }, "x").slots![0].terms_url;
+  assert.equal(slot("https://example.com/terms"), "https://example.com/terms");
+  for (const bad of ["javascript:alert(1)", "http://example.com", " javascript:alert(1)//https:", "data:text/html,x", "https:"]) assert.equal(slot(bad), undefined, bad);
+});
+
+test("one gesture on a canvas is one edit of the song, and it does not come back as a change", async () => {
+  const s = await setUp();
+  s.open(); await until(() => s.panel.view.drawings.wave);
+  s.pointer("pointer_down", 1, 0); s.pointer("pointer_move", 40, 10); s.pointer("pointer_move", 80, 20);
+  await until(() => s.notes.length === 1); assert.equal(s.edits.length, 0, "nothing is written while it goes on");
+  s.pointer("pointer_up", 80, 20); await until(() => s.edits.length);
+  await wait(50);
+  assert.equal(s.edits.length, 1); assert.ok(s.edits[0].kept?.state?.wave); assert.equal(s.edits[0].kept?.files, null);
+  assert.ok(!s.threads[0].asked.includes("setState"), "the instance has it already"); assert.match(s.notes.join(), /^on [\d.]+,off$/);
+});
+
+test("a step back in the song reaches the instance, with its files first", async () => {
+  const s = await setUp();
+  s.open(); await until(() => s.panel.view.drawings.wave);
+  await s.panel.run([{ kind: "run", command: "shape", args: [{ kind: "value", value: "square" }] }]);
+  const square = s.song;
+  await s.panel.run([{ kind: "run", command: "record", args: [] }]);
+  const recorded = s.song, asked = s.threads[0].asked;
+  assert.deepEqual(Object.keys(recorded.files!), ["take.bin"]); assert.equal((await s.bodies.get(recorded.files!["take.bin"]))!.size, 192_000); assert.equal(recorded.state!.take, "take.bin");
+  asked.length = 0;
+  s.panel.update(square); await until(() => asked.includes("setState")); assert.ok(!asked.includes("file"));
+  asked.length = 0;
+  s.panel.update(recorded); await until(() => asked.includes("setState")); assert.ok(asked.indexOf("file") >= 0 && asked.indexOf("file") < asked.indexOf("setState"));
+  const writes = s.bodies.writes;
+  await s.panel.run([{ kind: "run", command: "shape", args: [{ kind: "value", value: "saw" }] }]);
+  assert.ok(!asked.includes("body"), "a file that did not change is not read again"); assert.equal(s.bodies.writes, writes);
+});
+
+test("a step back to no state at all begins again", async () => {
+  const s = await setUp(), before = s.song;
+  s.open(); await until(() => s.panel.view.drawings.wave);
+  const line = () => Buffer.from((s.panel.view.drawings.wave?.commands.find((c) => c[0] === "line")?.[1] ?? []) as Uint8Array).toString("hex"), first = line();
+  s.pointer("pointer_down", 1, 0); s.pointer("pointer_move", 300, 150); s.pointer("pointer_up", 300, 150); await until(() => s.edits.length); await until(() => line() !== first);
+  s.panel.update(before); await until(() => line() === first); assert.ok(s.threads[0].ended);
+});
+
+test("a command waits for its files, fails with a reason, and can be cancelled", async () => {
+  const s = await setUp();
+  assert.ok(s.panel.holds({ kind: "empty", name: "models" }, 0, 0));
+  assert.equal(await s.panel.import("models", [new File([new Uint8Array(40)], "a.txt")]), false); assert.match(s.said[0], /only \.bin/);
+  assert.equal(await s.panel.import("models", [new File([new Uint8Array(40).fill(200)], "a.bin")]), true);
+  await s.panel.run([{ kind: "run", command: "read_model", args: [{ kind: "slot", name: "models" }] }]); assert.ok(s.edits.at(-1)?.kept?.state);
+  const n = s.edits.length;
+  await s.panel.run([{ kind: "run", command: "shape", args: [{ kind: "value", value: "moon" }] }, { kind: "set", parameter: "level", value: 0.1 }]);
+  assert.ok(s.panel.holds({ kind: "failed", name: "shape" }, 0, 0)); assert.equal(s.edits.length, n, "the steps after it are not done");
+  let ran = false;
+  s.panel.listen(() => { if (s.panel.view.running?.id === "wait") { ran = true; s.panel.cancel(); } });
+  await s.panel.run([{ kind: "run", command: "wait", args: [] }]); assert.ok(ran);
+  assert.equal(s.panel.view.running, null); assert.ok(!s.panel.holds({ kind: "failed", name: "wait" }, 0, 0)); assert.equal(s.panel.view.broken, null);
+  assert.equal(s.panel.choices("shapes", []), undefined); await until(() => s.panel.choices("shapes", [])); s.panel.choices("shapes", []);
+  assert.equal(s.threads[0].asked.filter((a) => a === "run shapes").length, 1);
+});
+
+test("all steps of a button are one edit", async () => {
+  const s = await setUp();
+  await s.panel.run([{ kind: "set", parameter: "level", value: 0.1 }, { kind: "reset", parameter: "release" }, { kind: "run", command: "shape", args: [{ kind: "value", value: "saw" }] }]);
+  assert.equal(s.edits.length, 1); assert.equal(s.edits[0].values.level, 0.1); assert.ok("release" in s.edits[0].values && s.edits[0].kept);
+});
+
+test("an instance that traps or hangs ends, and nothing of it stays", async () => {
+  for (const [command, silent] of [["crash", []], ["hang", ["hang"]]] as [string, string[]][]) {
+    const s = await setUp({}, silent);
+    s.open(); await until(() => s.panel.view.drawings.wave);
+    s.pointer("pointer_down", 1, 0); await until(() => s.notes.length === 1);
+    await s.panel.run([{ kind: "run", command, args: [] }]); await until(() => s.panel.view.broken);
+    assert.ok(s.threads[0].ended); assert.deepEqual(s.notes.slice(1), ["off", "calm"]); assert.equal(s.edits.length, 0);
+    s.panel.retry(); assert.equal(s.panel.view.broken, null); s.open(); await until(() => s.panel.view.drawings.wave); assert.equal(s.threads.length, 2);
+    s.panel.close(); assert.ok(s.threads[1].ended);
+  }
+});
+
+test("an edit that the song refuses leaves the instance with what the song says", async () => {
+  const s = await setUp();
+  await s.panel.run([{ kind: "run", command: "shape", args: [{ kind: "value", value: "saw" }] }]);
+  s.refuse(); s.threads[0].asked.length = 0;
+  await s.panel.run([{ kind: "run", command: "shape", args: [{ kind: "value", value: "square" }] }]);
+  await until(() => s.threads[0].asked.includes("setState"));
+});
+
+test("without the content of a file the state is not used, and the song stays", async () => {
+  const s = await setUp({ state: { wave: Array.from({ length: 32 }, () => f(0)), take: "take.bin" }, files: { "take.bin": createHash("sha256").update(new Uint8Array(192_000)).digest("hex") } });
+  s.open(); await until(() => s.panel.view.drawings.wave); assert.deepEqual(s.panel.view.missing, ["take.bin"]); assert.equal(s.edits.length, 0); assert.equal(s.panel.view.broken, null);
+  // It comes from another device.
+  await s.bodies.put(new Blob([new Uint8Array(192_000)])); s.bodies.came(); await until(() => !s.panel.view.missing.length && s.panel.view.drawings.wave && s.threads.length === 2);
+});
+
+test("what the user keeps never touches the song", async () => {
+  const s = await setUp();
+  s.panel.show("page", "more"); s.panel.show("page", "nowhere"); await until(() => s.panel.view.states.page === "more"); await wait(10);
+  assert.match(await s.users.text("s"), /^A\.sound: Sketch \{\n  view \{\s*page: "more"/); assert.equal(s.edits.length, 0);
+  await s.users.rename("s", "A", "B"); assert.equal((await s.users.at("s", "B.sound", "Sketch"))?.view?.page, "more"); assert.equal(await s.users.at("s", "B.sound", "Other"), undefined);
+  await s.users.clean(new Set()); assert.equal(await s.users.text("s"), "");
+});
+
+test("a preset of the user has everything of the sound and nothing else", async () => {
+  const s = await setUp({ state: { wave: Array.from({ length: 32 }, () => f(0.5)) } });
+  await s.panel.savePreset(); await until(() => s.panel.view.presets.length); assert.equal(s.panel.view.presets[0].path, "presets/Mine.soraotopreset");
+  await s.panel.renamePreset(s.panel.view.presets[0], "Yours"); await until(() => s.panel.view.presets[0]?.path.includes("Yours")); assert.equal(s.panel.view.presets.length, 1);
+  await s.panel.usePreset(s.panel.view.presets[0]);
+  const e = s.edits.at(-1)!; assert.equal(e.whole, true); assert.deepEqual(e.kept!.state, { wave: Array.from({ length: 32 }, () => f(0.5)) }); assert.equal(e.kept!.files, null);
+  s.unnamed(); await s.panel.savePreset(); assert.equal(s.panel.view.presets.length, 1);
+  assert.throws(() => readPreset(catalog.EQ, writePreset(catalog.Gain, "x", { gain: 1 }, {})), /is for/); assert.throws(() => readPreset(catalog.EQ, new Uint8Array(3)), /not a preset/);
+  // A sound that began with a factory preset is that preset and its differences again.
+  for (const [plugin, name] of [["SuperSynth", "ep_keys"], ["Reverb", "hall"], ["DrumMachine", "rock"]] as const) {
+    const c = catalog[plugin], all = Object.fromEntries(c.parameters.map((p) => [p.path, c.presets[name][p.path] ?? p.default])), q = c.parameters.find((p) => p.type === "float")!, now = { ...all, [q.path]: (q.min + q.max) / 3 }, back = readPreset(c, writePreset(c, "x", now, {}));
+    assert.equal(back.preset, name); assert.deepEqual(Object.keys(back.values), [q.path]); assert.ok(Math.abs(Number(back.values[q.path]) - Number(now[q.path])) < 1e-9);
+  }
+  for (const [v, unit, text] of [[1 / 3, "none", "0.3333333"], [0.00001234, "seconds", "0.00001234s"], [-6, "db", "-6db"], [12345.678, "hz", "12345.68hz"], [0, "none", "0"]] as const) assert.equal(exactText(v, unit, "float"), text);
+});
+
+test("the content of a file stays as long as something names it", async () => {
+  const db = memoryDatabase(), bodies = new Bodies(db), late = Date.now() + 30 * 86_400_000, put = async (text: string) => (await bodies.put(new Blob([text]))).sha256;
+  const [song, old, own, gone] = [await put("song"), await put("old"), await put("own"), await put("gone")];
+  await db.put("songs", { id: "1", text: `files { "a": "sha256:${song}" }` } as never); await db.put("versions", { id: "2", text: `"sha256:${old}"` } as never); await bodies.keep("p", "models/x.bin", new Blob(["own"]));
+  assert.equal(await bodies.clean(), 0, "it may belong to an open tab"); assert.equal(await bodies.clean(late), 1);
+  for (const h of [song, old, own]) assert.ok(await bodies.get(h)); assert.equal(await bodies.get(gone), undefined);
+  const n = bodies.writes; await put("song"); assert.equal(bodies.writes, n, "the same content is not written twice");
+});
+
+test("a state goes into the text of the song and out of it", () => {
+  const H = "a".repeat(64), base = `track A { sound: Sketch.soft }\ntrack B {\n  sound: Sketch {\n    level: 0.5\n    // mine\n    release: 1s\n  }\n}\ntrack C { sound: Sketch { level: 0.5 } }\n`, state = { wave: [f(0.5), f(1)], name: "x" };
+  for (const name of ["A", "B", "C"]) {
+    const put = (s: string, state: any, files: any) => { const next = patch(s, putKept(s, soundOf(channelOf(parse(s).file, name)) as any, { state, files })); assert.deepEqual(parse(next).diagnostics, [], next); return next; };
+    const one = put(base, state, { "a.bin": H }), kinds = (s: string) => ((soundOf(channelOf(parse(s).file, name)) as any).settings?.items ?? []).map((i: any) => i.kind).filter((k: string) => k !== "setting").join();
+    assert.equal(kinds(one), "state,files"); assert.equal(put(one, state, { "a.bin": H }), one, "nothing changes");
+    assert.equal(kinds(put(one, { ...state, name: "y" }, null)), "state"); assert.equal(kinds(put(one, null, null)), ""); if (name === "B") { assert.ok(one.includes("// mine")); assert.equal(put(one, null, null), base); }
+  }
+  assert.deepEqual(stateOf(new Uint8Array([0xa0])), {});
+});
+
+test("a drawing with a mistake is not shown", () => {
+  const good = { canvas: "c", commands: [["save"], ["fill", 0xff0000ff], ["rect", 0, 0, 1, 1, 0, "fill"], ["line", new Uint8Array(16), false, "stroke"], ["restore"]], regions: [], cursor: "default" };
+  assert.equal(wrongIn(good, () => false), null);
+  for (const [c, why] of [[["blur", 1], /blur/], [["fill", -1], /fill/], [["rect", 0, 0, NaN, 1, 0, "fill"], /rect/], [["restore"], /restores/], [["line", new Uint8Array(7), false, "fill"], /line/], [["image", "x.png", 0, 0, 1, 1], /picture/], [["ellipse", 0, 0, -1, 1, "fill"], /negative/], [["constructor"], /constructor/]] as [unknown[], RegExp][]) assert.match(wrongIn({ ...good, commands: [c] }, () => false)!, why);
+  assert.match(wrongIn({ ...good, commands: Array(20_001).fill(["save"]) }, () => false)!, /too many/); assert.match(wrongIn({ ...good, commands: Array(33).fill(["save"]) }, () => false)!, /too often/);
+  assert.match(wrongIn({ ...good, commands: [["line", new Uint8Array(200_001 * 8), false, "fill"]] }, () => false)!, /line/); assert.match(wrongIn({ ...good, regions: [{}] as never }, () => false)!, /region/);
+});
+
+test("a song with files goes into a ZIP and comes out again", async () => {
+  const list = [{ path: "S.soraoto", body: new Blob(["song"]) }, { path: "S.soraoto.files/声.bin", body: new Blob([new Uint8Array(70_000).fill(7)]) }];
+  const zip = pack(await Promise.all(list.map(async (l) => ({ ...l, crc: await crcOf(l.body) })))), out = await filesIn(zip);
+  assert.deepEqual(out.map((o) => o.path), list.map((l) => l.path)); assert.deepEqual(await out[1].body.bytes(), await list[1].body.bytes()); await assert.rejects(filesIn(new Blob(["no"])), /cannot be read/);
+});

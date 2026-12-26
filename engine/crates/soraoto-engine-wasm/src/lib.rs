@@ -377,14 +377,18 @@ pub struct Prepared {
 }
 
 /// Consumes the song. `reuse` holds for each plugin the one of the playing song that goes on, or -1.
-/// The slots of those are not read. Returns the edit, or a negative error.
+/// The slots of those are not read. Behind them come a count and as many pairs of a plugin and an instance that rings on
+/// beside it, as `Engine::prepare` describes. Returns the edit, or a negative error.
 #[no_mangle]
 pub unsafe extern "C" fn engine_prepare(h: *const Host, song: *mut Song, slots: *const Slot, reuse: *const i32) -> i32 {
     let song = Box::from_raw(song);
+    let pairs = reuse.add(song.plugins());
+    let ringing: Vec<(usize, usize)> = core::slice::from_raw_parts(pairs.add(1).cast::<[i32; 2]>(), *pairs as usize).iter().map(|p| (p[0] as usize, p[1] as usize)).collect();
     let reuse: Vec<Option<usize>> = core::slice::from_raw_parts(reuse, song.plugins()).iter().map(|r| usize::try_from(*r).ok()).collect();
     let old = &*(*h).slots.get();
-    let slots: Slots = reuse.iter().enumerate().map(|(i, r)| r.map_or_else(|| (*slots.add(i), Far::new(song.capacity(i))), |r| old[r])).collect();
-    match (*h).engine.prepare(*song, &info(&slots), &reuse) {
+    let own = reuse.iter().enumerate().map(|(i, r)| r.map_or_else(|| (*slots.add(i), Far::new(song.capacity(i))), |r| old[r]));
+    let slots: Slots = own.chain(ringing.iter().map(|(_, r)| old[*r])).collect();
+    match (*h).engine.prepare(*song, &info(&slots), &reuse, &ringing) {
         Ok(next) => Box::into_raw(Box::new(Prepared { next, slots })) as i32,
         Err(e) => code(e),
     }

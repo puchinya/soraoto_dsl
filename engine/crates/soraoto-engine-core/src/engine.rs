@@ -32,6 +32,8 @@ const RESERVE: u32 = 64;
 /// Shortest loop, in samples.
 pub const MIN_LOOP: i64 = 1024;
 const LIMIT: f32 = 64.0;
+/// Longest time that a replaced instance rings on.
+const RINGING_SECONDS: f64 = 10.0;
 
 /// One block of stereo audio.
 #[repr(C, align(64))]
@@ -131,6 +133,20 @@ struct Instrument {
     output_bus: u32,
 }
 
+/// An instance that another one has taken the place of. It gets no new input, and rings on beside it.
+struct Ringing {
+    /// Its number for the platform.
+    plugin: usize,
+    instrument: Instrument,
+    inputs: Vec<(u32, *const Frame)>,
+    silence: Box<Frame>,
+    out: Box<Frame>,
+    /// Project sample, which goes on without loops.
+    at: i64,
+    /// Samples until it is cut off. The last ones fade out.
+    left: i64,
+}
+
 /// Belongs to the worker that holds `Node::busy`.
 struct State {
     delays: Vec<Option<Delay>>,
@@ -145,6 +161,7 @@ struct State {
     /// Inputs that an edit connects or disconnects.
     ramps: Vec<Option<Ramp>>,
     before: Option<Before>,
+    ringing: Vec<Ringing>,
 }
 
 /// Fades one input. Stays until the next edit, as workers free no memory.
@@ -207,7 +224,8 @@ impl Past<'_> {
         });
     }
 }
-// SAFETY: the pointers in `calls` are only used during the block that wrote them.
+// SAFETY: the pointers in `calls` are only used during the block that wrote them, and those in `Ringing::inputs` point
+// to its own `silence`.
 unsafe impl Send for State {}
 
 #[repr(align(64))]
@@ -216,6 +234,8 @@ struct Node {
     done: AtomicU32,
     busy: AtomicBool,
     dead: AtomicBool,
+    /// A worker is in an instance of `State::ringing`.
+    ringing: AtomicBool,
     kind: Kind,
     inputs: Vec<Input>,
     consumers: Vec<usize>,
@@ -325,6 +345,10 @@ pub struct Next {
     inputs: Vec<Vec<Option<usize>>>,
     /// Nodes that go on, with inputs that do not.
     closing: Vec<(usize, usize)>,
+    /// For each instance that rings on, the plugin of the new song it belongs to, and its number so far.
+    ringing: Vec<(usize, usize)>,
+    /// Number of the plugins of the new song, after which come those that ring.
+    count: usize,
 }
 
 impl Next {
@@ -404,7 +428,7 @@ impl Song {
 impl Net {
     fn new(song: Song, plugins: &[PluginInfo]) -> Result<Self, Error> {
         let Song { plan, time, instruments, .. } = song;
-        let latencies: Vec<u32> = plugins.iter().map(|p| p.latency).collect();
+        let latencies: Vec<u32> = plugins.iter().take(plan.plugins.len()).map(|p| p.latency).collect();
         let graph = Graph::new(&plan, &latencies, &time)?;
         let mut instruments: Vec<_> = instruments.into_iter().map(Some).collect();
         let nodes = graph.nodes.into_iter().map(|n| {
@@ -422,12 +446,14 @@ impl Net {
                 open: 1.0,
                 ramps: n.inputs.iter().map(|_| None).collect(),
                 before: None,
+                ringing: Vec::new(),
             };
             Node {
                 role: n.role,
                 done: AtomicU32::new(0),
                 busy: AtomicBool::new(false),
                 dead: AtomicBool::new(false),
+                ringing: AtomicBool::new(false),
                 kind: n.kind,
                 inputs: n.inputs,
                 consumers: n.consumers,
@@ -456,6 +482,26 @@ impl Net {
     fn meter_slot(&self, block: u32, channel: usize) -> Option<&[AtomicU32]> {
         let at = ((block % METERS) as usize * self.closed.len() + channel) * 2;
         self.meters.get(at..at + 2)
+    }
+}
+
+impl Net {
+    fn is_plugin(&self, number: usize) -> bool {
+        self.nodes.iter().any(|n| n.role == Role::Plugin(number))
+    }
+}
+
+impl Ringing {
+    /// Adds the block to `out` and counts it.
+    fn fade(&mut self, out: &mut Frame) {
+        let left = if self.left < 0 { i64::MAX } else { self.left };
+        for (o, x) in out.channels.iter_mut().zip(&self.out.channels) {
+            for i in 0..FRAMES {
+                o[i] += x[i] * ((left - i as i64) as f32 / GLIDE as f32).clamp(0.0, 1.0);
+            }
+        }
+        out.silent = false;
+        self.left = (self.left - FRAMES as i64).max(0);
     }
 }
 
@@ -538,6 +584,7 @@ impl Engine {
             let s = unsafe { &mut *n.state.0.get() };
             s.delays.iter_mut().flatten().for_each(Delay::reset);
             (s.started, s.wraps, s.asleep, s.before) = (false, 0, false, None);
+            s.ringing.clear();
             s.ramps.iter_mut().for_each(|r| *r = None);
             s.plugin.iter_mut().flat_map(|p| &p.lanes).for_each(|(l, _)| l.settle());
             if let Kind::Mix(Some(f)) = &n.kind {
@@ -646,8 +693,14 @@ impl Engine {
     }
 
     /// `reuse` names for each plugin the instance of the playing song that goes on. The song plays meanwhile.
-    pub fn prepare(&self, song: Song, plugins: &[PluginInfo], reuse: &[Option<usize>]) -> Result<Next, Error> {
-        let (old, net) = (self.net(), Net::new(song, plugins)?);
+    /// `ringing` has pairs of a plugin of `song` and an instance that it takes the place of, or that rings since an
+    /// earlier edit. Such an instance gets no new input. For the platform it has the number after the plugins of the
+    /// song, in this order, also in `plugins`.
+    pub fn prepare(&self, song: Song, plugins: &[PluginInfo], reuse: &[Option<usize>], ringing: &[(usize, usize)]) -> Result<Next, Error> {
+        let (old, count) = (self.net(), song.plugins());
+        let net = Net::new(song, plugins)?;
+        // A plugin that takes the place of another has the same connections.
+        let reuse: Vec<_> = (0..count).map(|p| reuse[p].or_else(|| ringing.iter().find(|r| r.0 == p && old.is_plugin(r.1)).map(|r| r.1))).collect();
         let channel = |c: usize| old.channels.iter().position(|id| *id == net.channels[c]);
         let role = |r: Role| match r {
             Role::Plugin(p) => reuse[p].map(Role::Plugin),
@@ -671,7 +724,7 @@ impl Engine {
             found
         });
         let inputs = inputs.collect();
-        Ok(Next { inputs, from, closing, net })
+        Ok(Next { inputs, from, closing, net, ringing: ringing.to_vec(), count })
     }
 
     /// Lets all nodes run up to one block, and fades out until then what `next` removes. Every worker must be parked.
@@ -692,6 +745,12 @@ impl Engine {
             let state = unsafe { &mut *nodes[*n].state.0.get() };
             state.ramps[*input] = Ramp::new((barrier - FADE) as i64 * FRAMES as i64, false);
         }
+        for n in nodes {
+            let left = barrier.saturating_sub(n.done.load(Acquire)) as i64 * FRAMES as i64;
+            // SAFETY: as above.
+            let state = unsafe { &mut *n.state.0.get() };
+            state.ringing.iter_mut().filter(|r| !next.ringing.iter().any(|(_, o)| *o == r.plugin)).for_each(|r| r.left = r.left.min(left));
+        }
         self.barrier.store(barrier, Release);
         self.set_mode(platform, RUN);
         true
@@ -705,14 +764,15 @@ impl Engine {
     /// stopped. `end` is the sample of the new song at which the output ends.
     pub fn swap(&self, next: Next, end: i64) {
         assert!(self.workers.load(SeqCst) == 0);
-        let Next { mut net, from, inputs, .. } = next;
+        let Next { mut net, from, inputs, ringing, count, .. } = next;
         let block = FRAMES as i64;
         let barrier = self.barrier.swap(u32::MAX, AcqRel);
         let playing = barrier != u32::MAX && self.net().nodes.iter().all(|n| n.done.load(Acquire) >= barrier);
         // SAFETY: no worker runs, and this is the thread that controls the engine.
         let (old, s) = unsafe { (&mut *self.net.0.get(), &mut *self.session.0.get()) };
         let q = if playing { barrier } else { self.made.load(Acquire) };
-        let same = net.time.same_tempo(&old.time);
+        let (same, before) = (net.time.same_tempo(&old.time), *s);
+        let tracks = net.names.clone();
         let here = s.at(q as i64 * block);
         let now = if same { here.project } else { net.time.sample(old.time.musical(here.project).beat) };
         let shift = now - here.project;
@@ -729,16 +789,22 @@ impl Engine {
             let latency = n.latency;
             let was = &mut old.nodes[o];
             let (new, state) = (n.state.0.get_mut(), was.state.0.get_mut());
-            if let (Some(p), Some(o)) = (&mut new.plugin, &mut state.plugin) {
+            let plugin = |r: Role| if let Role::Plugin(p) = r { Some(p) } else { None };
+            let replaced = plugin(n.role).is_some_and(|p| ringing.iter().any(|(new, old)| *new == p && Some(*old) == plugin(was.role)));
+            if replaced {
+                if !playing {
+                    continue;
+                }
+            } else if let (Some(p), Some(o)) = (&mut new.plugin, &mut state.plugin) {
                 // The instance was made for buffers of this size.
                 (p.events, p.points) = (core::mem::take(&mut o.events), core::mem::take(&mut o.points));
             }
             if !playing {
                 continue;
             }
-            (new.started, new.asleep, new.open) = (state.started, state.asleep, state.open);
+            (new.started, new.asleep, new.open) = (state.started, state.asleep && !replaced, state.open);
             new.wraps = if same { state.wraps } else { 0 };
-            n.dead.store(was.dead.load(Relaxed), Relaxed);
+            n.dead.store(was.dead.load(Relaxed) && !replaced, Relaxed);
             let mut gains: Vec<Option<Gain>> = Vec::with_capacity(n.inputs.len());
             for (k, input) in n.inputs.iter().enumerate() {
                 let kept = inputs[i][k];
@@ -746,6 +812,28 @@ impl Engine {
                 match kept {
                     Some(o) => new.delays[k] = state.delays[o].take(),
                     None => new.ramps[k] = Ramp::new(q as i64 * block + net.latency, true),
+                }
+            }
+            if let Some(p) = plugin(n.role) {
+                new.ringing.reserve(ringing.len());
+                for (k, (_, past)) in ringing.iter().enumerate().filter(|(_, r)| r.0 == p) {
+                    let number = count + k;
+                    if let Some(at) = state.ringing.iter().position(|r| r.plugin == *past) {
+                        let r = state.ringing.swap_remove(at);
+                        new.ringing.push(Ringing { plugin: number, ..r });
+                    } else if let Some(mut i) = state.plugin.take_if(|_| replaced && plugin(was.role) == Some(*past)) {
+                        i.player.leave(&mut i.score, |id| tracks.iter().position(|t| t == id));
+                        // Its notes ended here. The new instance begins with the next one, whatever its latency is.
+                        let at = before.at(q as i64 * block - was.latency).project;
+                        if let Some(p) = &mut new.plugin {
+                            p.player.enter(&p.score, if same { at } else { net.time.sample(old.time.musical(at).beat) });
+                        }
+                        let silence = Box::new(Frame::ZERO);
+                        let Kind::Plugin { buses, .. } = &was.kind else { continue };
+                        let inputs = buses.iter().map(|b| (*b, &raw const *silence)).collect();
+                        let left = if state.started && !was.dead.load(Relaxed) { (RINGING_SECONDS * self.sample_rate) as i64 } else { 0 };
+                        new.ringing.push(Ringing { plugin: number, instrument: i, inputs, silence, out: Box::new(Frame::ZERO), at, left });
+                    }
                 }
             }
             if let (Some(p), Some(o)) = (&mut new.plugin, state.plugin.take()) {
@@ -877,8 +965,15 @@ impl Engine {
         let again = match plugin {
             Some((n, p)) if self.net().isolated[p] => {
                 self.fault(p);
-                self.net().nodes[n].dead.store(true, Release);
-                self.net().nodes[n].busy.store(false, Release);
+                let node = &self.net().nodes[n];
+                if node.ringing.swap(false, Relaxed) {
+                    // Only an instance that was replaced has failed. The block is computed again without it.
+                    // SAFETY: this worker still holds `busy`.
+                    unsafe { &mut *node.state.0.get() }.ringing.iter_mut().for_each(|r| r.left = 0);
+                } else {
+                    node.dead.store(true, Release);
+                }
+                node.busy.store(false, Release);
                 self.bump(platform);
                 true
             }
@@ -988,6 +1083,18 @@ impl Engine {
                         out.silent = false;
                         out.clear();
                         platform.reset(*plugin);
+                    }
+                }
+                for r in state.ringing.iter_mut().filter(|r| r.left > 0) {
+                    n.ringing.store(true, Relaxed);
+                    let done = self.ring(platform, s, r, stream);
+                    n.ringing.store(false, Relaxed);
+                    match done {
+                        Ok(()) if valid(&r.out) => r.fade(out),
+                        _ => {
+                            self.fault(*plugin);
+                            r.left = 0;
+                        }
                     }
                 }
             }
@@ -1104,6 +1211,38 @@ impl Engine {
             out.silent = false;
         } else {
             out.clear();
+        }
+        Ok(())
+    }
+
+    /// One block of an instance that was replaced.
+    fn ring<P: Platform>(&self, platform: &mut P, s: &Session, r: &mut Ringing, stream: i64) -> Result<(), i32> {
+        let net = self.net();
+        let muted = |t: usize| net.muted.get(t).is_some_and(|m| m.load(Relaxed));
+        let (end, bus, i) = (r.at + FRAMES as i64, &raw mut *r.out, &mut r.instrument);
+        r.silence.silent = true;
+        let mut at = 0;
+        let mut asleep = false;
+        while at < FRAMES as i64 {
+            let from = r.at + at;
+            i.events.clear();
+            i.points.clear();
+            let to = if i.score.is_empty() { end } else { i.player.events(&i.score, from, end, &muted, &mut i.events) };
+            for (lane, last) in &mut i.lanes {
+                lane.points(&net.time, from, to, last, &mut i.points);
+            }
+            if i.lanes.len() > 1 {
+                i.points.sort_unstable_by_key(|p| (p.sample_offset, p.parameter_id));
+            }
+            let context = self.context(s, &Span { project: from, left: i64::MAX, wraps: 0 }, stream + at, false);
+            let call = Call { frames: (to - from) as u32, offset: at as u32, inputs: &r.inputs, output: (i.output_bus, bus), events: &i.events, params: &i.points, context: &context };
+            asleep = platform.process(r.plugin, &call)?;
+            at += to - from;
+        }
+        r.at = end;
+        if asleep && i.player.is_idle() {
+            // This block is the last one.
+            r.left = r.left.min(-1);
         }
         Ok(())
     }

@@ -1,7 +1,7 @@
 import { createPinia } from "pinia";
 import { createApp } from "vue";
 import App from "./App.vue";
-import { library, offerTools, session, signInAgain, startSync, studio } from "./core/page.ts";
+import { library, offerTools, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
 import { i18n } from "./i18n/index.ts";
 import { useDesk } from "./stores/desk.ts";
 import { startTheme } from "./components/theme.ts";
@@ -9,6 +9,7 @@ import "./style.css";
 
 const pinia = createPinia(), app = createApp(App).use(pinia).use(i18n);
 await studio.start();
+setTimeout(() => void tidy().catch(() => {}), 10_000);
 // Before the page is there, so that nobody loses what they do in it.
 if (await signInAgain()) await new Promise(() => {});
 startTheme();

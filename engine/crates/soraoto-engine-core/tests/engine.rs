@@ -651,6 +651,11 @@ fn wait(done: impl Fn() -> bool) {
 
 /// Plays `old` for `at` blocks, then changes to `new` while the sound goes on.
 fn edit(old: &Song, new: &Song, reuse: &[Option<usize>], workers: usize, cycle: Option<(i64, i64)>, at: u32, blocks: u32) -> (Pcm, Host) {
+    replace(old, new, reuse, &[], workers, cycle, at, blocks)
+}
+/// As `edit`. `ringing` has pairs of a new plugin and the old one that rings on beside it.
+#[allow(clippy::too_many_arguments)]
+fn replace(old: &Song, new: &Song, reuse: &[Option<usize>], ringing: &[(usize, usize)], workers: usize, cycle: Option<(i64, i64)>, at: u32, blocks: u32) -> (Pcm, Host) {
     let (engine, mut host) = old.engine(workers);
     let work = |host: &mut Host, f: &mut dyn FnMut(&mut Host)| {
         std::thread::scope(|scope| {
@@ -665,13 +670,14 @@ fn edit(old: &Song, new: &Song, reuse: &[Option<usize>], workers: usize, cycle: 
     };
     let (mut out, mut next) = (vec![], None);
     let fresh = (new.make)();
-    let infos: Vec<_> = fresh.iter().map(|p| PluginInfo { latency: p.latency(), isolated: true }).collect();
+    let mut infos: Vec<_> = fresh.iter().map(|p| PluginInfo { latency: p.latency(), isolated: true }).collect();
+    infos.extend(ringing.iter().map(|_| PluginInfo { latency: 0, isolated: true }));
     work(&mut host, &mut |host| {
         engine.start(host, 0, cycle, blocks).unwrap();
         out = pull(&engine, host, at);
         let song = Prepared::new(new.plan.clone(), RATE).unwrap();
         assert!(reuse.iter().enumerate().all(|(i, o)| o.is_none_or(|o| engine.fits(o, &song, i))));
-        let n = engine.prepare(song, &infos, reuse).unwrap();
+        let n = engine.prepare(song, &infos, reuse, ringing).unwrap();
         engine.park(host);
         wait(|| engine.parked());
         assert!(engine.cut(host, &n));
@@ -683,7 +689,9 @@ fn edit(old: &Song, new: &Song, reuse: &[Option<usize>], workers: usize, cycle: 
     });
     let mut boxes: Vec<_> = Arc::into_inner(host.plugins).unwrap().into_iter().map(Some).collect();
     let plugins = fresh.into_iter().zip(reuse).map(|(p, o)| o.map_or(Mutex::new(p), |o| boxes[o].take().unwrap()));
-    host = Host { plugins: Arc::new(plugins.collect()), signal: Default::default(), log: host.log };
+    let mut plugins: Vec<_> = plugins.collect();
+    plugins.extend(ringing.iter().map(|(_, o)| boxes[*o].take().unwrap()));
+    host = Host { plugins: Arc::new(plugins), signal: Default::default(), log: host.log };
     engine.swap(next.unwrap(), 2 * blocks as i64 * FRAMES as i64);
     work(&mut host, &mut |host| out.extend(pull(&engine, host, blocks - (out.len() / FRAMES) as u32)));
     assert_eq!(engine.status().faults, 0);
@@ -769,6 +777,33 @@ fn edits_of_the_mix_do_not_click() {
     new.plan.channels[1].inserts.push(1);
     // Its input and its output fade at once.
     within("a moved effect", &run(&new, &[Some(1), Some(3), None]), 0.35, 2.0);
+}
+
+#[test]
+fn a_replaced_plugin_rings_on() {
+    // The new instance is like the old one, so the sum is what plays without an edit.
+    let song = piano(vec![track("a", 0, (0..12).map(|i| note(i as f64 * 0.37, 0.9, 50.0 + i as f64, 0.8)).collect())], vec![]);
+    let strikes = |h: &Host| h.log.lock().unwrap().iter().filter(|e| e.0 == 1).count();
+    for cycle in [None, Some((20_000, 60_000))] {
+        for at in [60, 190] {
+            let whole = song.render(1, 0, cycle, 1200);
+            let (out, host) = replace(&song, &song, &[None, Some(1)], &[(0, 0)], 3, cycle, at, 1200);
+            assert!(difference(&out, &whole) < if cycle.is_some() { 0.25 } else { 2e-6 }, "{cycle:?} {at}: {}", difference(&out, &whole));
+            assert!(step(&out) < 0.1 && loudest(&out) > 0.05);
+            if cycle.is_none() {
+                assert_eq!(strikes(&host), 12);
+            }
+        }
+    }
+    // An effect keeps its echoes, and new sound goes to the new one only.
+    let echoes = |feedback: f32| levels(move || vec![Box::new(Level(0.2)), Box::new(Level(0.1)), Echo::new(0, 9_000, feedback), Box::new(Factor(1.0))]);
+    let (old, kept) = (echoes(0.5), [Some(0), Some(1), None, Some(3)]);
+    let (out, _) = replace(&old, &old, &kept, &[(2, 2)], 2, None, 300, 1200);
+    assert!(difference(&out, &old.render(1, 0, None, 1200)) < 1e-6);
+    // One that never ends is cut off after ten seconds, without a click.
+    let forever = |level: f32| levels(move || vec![Box::new(Level(level)), Box::new(Level(0.1)), Box::new(Factor(1.0)), Box::new(Factor(1.0))]);
+    let (out, _) = replace(&forever(0.2), &forever(0.0), &[None, Some(1), Some(2), Some(3)], &[(0, 0)], 2, None, 40, 4200);
+    assert!((out[400_000][0] - 0.3).abs() < 1e-6 && (out.last().unwrap()[0] - 0.1).abs() < 1e-6 && step(&out) < 0.21 / 1024.0);
 }
 
 #[test]
