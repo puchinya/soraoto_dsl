@@ -5,6 +5,8 @@ import { type Page, expect, test } from "@playwright/test";
 const SONG = 'title: "By Agent"\ntempo: 240\ntrack Lead { sound: SuperSynth.ep_keys }\nsection X 2 { Lead { @4 c4 d e f | g4:4 | } }\n';
 interface Tools { getTools(): Promise<{ name: string }[]>; executeTool(tool: object, input: object): Promise<string> }
 const names = (page: Page) => page.evaluate(async () => (await (document as unknown as { modelContext: Tools }).modelContext.getTools()).map((t) => t.name).sort());
+/** The page adds its tools one after the other. */
+const ready = (page: Page) => expect.poll(() => names(page)).toEqual(["check_song", "create_song", "edit_song", "list_songs", "list_sounds", "open_song", "play_song", "read_plugin_guide", "read_song", "read_soraoto_skill", "run_plugin_command", "stop_song"]);
 /** A text comes back as it is, and anything else as JSON. */
 const read = (answer: string) => (answer.startsWith("{") ? JSON.parse(answer) : answer);
 const use = async (page: Page, name: string, input: object = {}) => read(await page.evaluate(async ([name, input]) => {
@@ -14,7 +16,7 @@ const use = async (page: Page, name: string, input: object = {}) => read(await p
 
 test("an agent reads the skill, makes a song, changes it and plays it", async ({ page }) => {
   await page.goto("./");
-  await expect.poll(() => names(page)).toEqual(["check_song", "create_song", "edit_song", "list_songs", "list_sounds", "open_song", "play_song", "read_plugin_guide", "read_song", "read_soraoto_skill", "run_plugin_command", "stop_song"]);
+  await ready(page);
   expect(await use(page, "read_soraoto_skill")).toContain("# soraotoDSL");
   expect(await use(page, "read_soraoto_skill", { topic: "drums" })).toContain("# Drums");
   expect((await use(page, "list_songs", { find: "Blue Lantern" })).songs).toEqual([{ id: "jazz-blue-lantern", title: "Blue Lantern", kind: "sample" }]);
@@ -35,7 +37,7 @@ test("an agent understands an external plugin, sets its state and runs a command
   const body = readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url)), wave = (first: string) => `[${[first, ...Array.from({ length: 31 }, () => "0.5")].join(", ")}]`;
   await page.route("**/sketch.wasm*", (r) => r.fulfill({ body, contentType: "application/wasm", headers: { "Cross-Origin-Resource-Policy": "same-origin" } }));
   await page.goto("./");
-  await expect.poll(async () => (await names(page)).length).toBeGreaterThan(0);
+  await ready(page);
   const song = (first: string) => `import plugin Sketch from "./sketch.wasm"\ntitle: "Drawn"\ntrack Lead { sound: Sketch { state { wave: ${wave(first)} } } }\nsection A 1 { Lead { c4:4 | } }\n`;
   const wrong = await use(page, "create_song", { text: song("7.0") });
   expect(wrong).toMatchObject({ created: false, ok: false, source: "external", state_errors: [{ place: "Lead.sound" }] });
