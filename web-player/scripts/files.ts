@@ -21,3 +21,10 @@ export const isolationHeaders = {
   "Cross-Origin-Embedder-Policy": "require-corp",
   "Cross-Origin-Resource-Policy": "same-origin",
 };
+
+/** The `_headers` file of Cloudflare: the headers above for every file but the sign-in page, and no search results for development. */
+export const cloudflareHeaders = [
+  "/*", ...Object.entries(isolationHeaders).map(([name, value]) => `  ${name}: ${value}`),
+  SIGN_IN, ...Object.keys(isolationHeaders).map((name) => `  ! ${name}`),
+  "https://dev.soraoto.app/*", "  X-Robots-Tag: noindex", "",
+].join("\n");
