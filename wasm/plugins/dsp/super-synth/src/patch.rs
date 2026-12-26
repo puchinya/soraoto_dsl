@@ -1,11 +1,31 @@
 //! What all voices derive from the parameters, computed once while they stand still.
 use crate::index as p;
 use soraoto_dsp::simd::F32x4;
-use soraoto_physical::{Bowed, Brass, Flute, Model, Pluck, Reed, Tine, Vocal};
+use soraoto_physical::{Bowed, Brass, Ensemble, Flute, Model, Pluck, Reed, Tine, Vocal};
 
-pub use soraoto_dsp::math::{exp2, exp2x4};
+pub use soraoto_dsp::math::{exp, exp2, exp2x4};
 
 pub type Values = [f32; p::COUNT];
+
+/// How strongly the fall of a sound slows down: it reaches a half after 17% of the time and a tenth after 54%.
+const CURVE: f32 = 4.0;
+
+/// Way to a target that lies a little beyond the end, so that the end is reached in time: share per sample, and how far
+/// beyond, relative to the whole way.
+#[derive(Copy, Clone)]
+struct Fall {
+    share: f32,
+    beyond: f32,
+}
+
+impl Fall {
+    fn new(samples: f32) -> Self {
+        // 1 - exp(-x), exact for the small x of long times.
+        let x = CURVE / samples.max(CURVE);
+        let share = x * (1.0 - x * (0.5 - x * (1.0 / 6.0 - x / 24.0)));
+        Self { share, beyond: 1.0 / (exp(CURVE) - 1.0) }
+    }
+}
 
 #[derive(Copy, Clone, Default)]
 pub struct Envelope {
@@ -14,6 +34,8 @@ pub struct Envelope {
     decay: f32,
     sustain: f32,
     release: f32,
+    /// None for the hammer of the piano, which was fitted with straight lines.
+    curve: Option<[Fall; 2]>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -25,9 +47,10 @@ pub enum Stage {
 }
 
 impl Envelope {
-    fn new([attack, decay, sustain, release]: [f32; 4], rate: f32) -> Self {
+    fn new([attack, decay, sustain, release]: [f32; 4], rate: f32, straight: bool) -> Self {
         let sustain = sustain.clamp(0.0, 1.0);
-        Self { attack: 1.0 / (attack.max(0.0005) * rate), decay: (1.0 - sustain) / (decay.max(0.001) * rate), sustain, release: release.max(0.002) * rate }
+        let curve = (!straight).then(|| [decay.max(0.001), release.max(0.002)].map(|seconds| Fall::new(seconds * rate)));
+        Self { curve, attack: 1.0 / (attack.max(0.0005) * rate), decay: (1.0 - sustain) / (decay.max(0.001) * rate), sustain, release: release.max(0.002) * rate }
     }
 
     #[inline(always)]
@@ -38,14 +61,23 @@ impl Envelope {
                 1.0
             }
             Stage::Attack => level + self.attack,
-            Stage::Decay if level - self.decay <= self.sustain => {
-                *stage = Stage::Sustain;
-                self.sustain
+            Stage::Decay => {
+                let next = match &self.curve {
+                    None => level - self.decay,
+                    Some([fall, _]) => level + (self.sustain - fall.beyond * (1.0 - self.sustain) - level) * fall.share,
+                };
+                if next <= self.sustain {
+                    *stage = Stage::Sustain;
+                    return self.sustain;
+                }
+                next
             }
-            Stage::Decay => level - self.decay,
             Stage::Sustain => self.sustain,
             Stage::Release => {
-                let level = level - (release_from + 0.0001) / self.release;
+                let level = match &self.curve {
+                    None => level - (release_from + 0.0001) / self.release,
+                    Some([_, fall]) => level - (level + fall.beyond * (release_from + 0.0001)) * fall.share,
+                };
                 if level <= 0.000_02 {
                     0.0
                 } else {
@@ -120,6 +152,10 @@ pub struct Patch {
     detune: Detune,
     pub groups: usize,
     pub unison: f32,
+    /// The players of a physical model, whether there are several, and how far each strays in semitones.
+    pub ensemble: Ensemble,
+    pub players: bool,
+    pub stray: f32,
     pub sub_ratio: f32,
     pub noise_smoothing: f32,
     pub routes: [Route; 4],
@@ -140,12 +176,23 @@ impl Patch {
                 route_count += 1;
             }
         }
+        let source = Source::new(v, rate);
+        // One hammer strikes a tine, and one string is plucked. Breath, bow and voice can be many.
+        let count = match source {
+            Source::Model(Model::Tine(_)) => 1,
+            Source::Model(_) => v[p::UNISON_VOICES] as usize,
+            _ => 1,
+        };
+        let straight = matches!(source, Source::Piano);
         Self {
-            source: Source::new(v, rate),
+            source,
+            ensemble: Ensemble::new(count, v[p::STEREO_SPREAD]),
+            players: count > 1,
+            stray: v[p::UNISON_DETUNE] * 0.005,
             rate,
             period: 1.0 / rate,
-            amp: Envelope::new([p::AMP_ATTACK, p::AMP_DECAY, p::AMP_SUSTAIN, p::AMP_RELEASE].map(|i| v[i]), rate),
-            filter: Envelope::new([p::FILTER_ATTACK, p::FILTER_DECAY, p::FILTER_SUSTAIN, p::FILTER_RELEASE].map(|i| v[i]), rate),
+            amp: Envelope::new([p::AMP_ATTACK, p::AMP_DECAY, p::AMP_SUSTAIN, p::AMP_RELEASE].map(|i| v[i]), rate, straight),
+            filter: Envelope::new([p::FILTER_ATTACK, p::FILTER_DECAY, p::FILTER_SUSTAIN, p::FILTER_RELEASE].map(|i| v[i]), rate, straight),
             expression: share(0.004),
             glide: if v[p::PORTAMENTO] > 0.0001 { share(v[p::PORTAMENTO]) } else { 1.0 },
             lfo_steps: [v[p::LFO1_RATE], v[p::LFO2_RATE]],

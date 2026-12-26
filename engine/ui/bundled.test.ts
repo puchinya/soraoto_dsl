@@ -25,7 +25,8 @@ function shownWith(screen: Screen, path: string, value: string): Set<string> {
 { // The synthesizer shows what the chosen type listens to: its own settings, and nothing that is only for another one.
   const entry = makeCatalog().SuperSynth, { screen } = readScreen(entry.texts!["ui/main.soraotoui"], profileOf(entry, new Set(entry.pictures))), all = entry.parameters.filter((p) => !p.hidden && !p.readOnly).map((p) => p.path);
   const WAVES = /^(?:osc_|sub_|noise_|unison_|fm_|ring_|pulse_|hard_|sync_|phase_|stereo_spread|timbre_to_position|lfo2_position|voice_timbre_spread)/;
-  const own: Record<string, RegExp> = { wavetable: WAVES, pluck: /^pluck_/, tine: /^tine_/, bowed: /^bow_/, flute: /^flute_/, reed: /^reed_/, brass: /^brass_/, vocal: /^vocal_/, concert_grand: /^(?:piano_|(?:sustain|sostenuto)_pedal)/, acoustic_guitar: /^guitar_/ };
+  const PLAYERS = "unison_voices|unison_detune|stereo_spread";
+  const own: Record<string, RegExp> = { wavetable: WAVES, pluck: /^pluck_/, tine: /^tine_/, bowed: new RegExp(`^(?:bow_|${PLAYERS})`), flute: new RegExp(`^(?:flute_|${PLAYERS})`), reed: new RegExp(`^(?:reed_|${PLAYERS})`), brass: new RegExp(`^(?:brass_|${PLAYERS})`), vocal: new RegExp(`^(?:vocal_|${PLAYERS})`), concert_grand: /^(?:piano_|(?:sustain|sostenuto)_pedal)/, acoustic_guitar: /^guitar_/ };
   const always = ["engine_model", "master_gain", "chorus_mix", "chorus_rate", "chorus_depth", "chorus_feedback", "saturation", "output_width"], whole = ["concert_grand", "acoustic_guitar"];
   for (const model of entry.parameters.find((p) => p.path === "engine_model")!.values!) {
     const shown = shownWith(screen!, "engine_model", model), wanted = all.filter((p) => always.includes(p) || own[model].test(p) || (!whole.includes(model) && !Object.entries(own).some(([m, r]) => m !== model && r.test(p) && !(m === "concert_grand" && /_pedal$/.test(p)))));

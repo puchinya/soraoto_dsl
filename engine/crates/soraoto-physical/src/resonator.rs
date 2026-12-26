@@ -54,12 +54,39 @@ impl Bank {
     pub fn silent() -> Self {
         Self { state: [splat(0.0); 2] }
     }
+    /// The band-pass outputs. At its centre a resonator has the gain Q.
     #[inline(always)]
-    pub fn next(&mut self, x: f32, t: &Tuning) -> [f32; 4] {
+    pub fn next(&mut self, x: f32, t: &Tuning) -> F32x4 {
+        self.motion(x, t).0
+    }
+    /// Speed and place of what swings: the band-pass outputs and the low-pass outputs, a quarter of a turn behind.
+    #[inline(always)]
+    pub fn motion(&mut self, x: f32, t: &Tuning) -> (F32x4, F32x4) {
         let [s1, s2] = self.state;
         let band = (s1 + t.g * (splat(x) - s2)) * t.scale;
         let low = s2 + t.g * band;
         self.state = [band + band - s1, low + low - s2];
-        band.to_array()
+        (band, low)
+    }
+}
+
+/// Eight fixed resonances of a body, for the left and the right side.
+#[derive(Copy, Clone)]
+pub struct Body {
+    tunings: [Tuning; 2],
+    levels: [F32x4; 2],
+}
+
+impl Body {
+    /// Frequency, Q and gain at the centre of each resonance.
+    pub fn new(modes: [[f32; 3]; 8], scale: f32, rate: f32) -> Self {
+        let half = |from: usize| [0, 1, 2, 3].map(|i| modes[from + i]);
+        let tuning = |m: [[f32; 3]; 4]| Tuning::fixed(m.map(|m| m[0] * scale), m.map(|m| m[1]), rate);
+        let level = |m: [[f32; 3]; 4]| F32x4::new(m.map(|m| m[2] / m[1]));
+        Self { tunings: [half(0), half(4)].map(tuning), levels: [half(0), half(4)].map(level) }
+    }
+    #[inline(always)]
+    pub fn next(&self, low: &mut Bank, high: &mut Bank, x: f32) -> f32 {
+        (low.next(x, &self.tunings[0]) * self.levels[0] + high.next(x, &self.tunings[1]) * self.levels[1]).sum()
     }
 }

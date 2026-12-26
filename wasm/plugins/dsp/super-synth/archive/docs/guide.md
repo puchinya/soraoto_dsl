@@ -27,6 +27,13 @@ track Lead { sound: SuperSynth.mono_lead { portamento: 40ms  lfo1_pitch: 8cent }
 
 Envelopes, filter, LFOs, pan, chorus and saturation work for every model but `concert_grand` and `acoustic_guitar`. These two take their own parameters, `chorus_`, `saturation`, `output_width` and `master_gain`.
 
+In `bowed`, `flute`, `reed`, `brass` and `vocal`:
+
+- `unison_voices` is the number of players or singers: 1 is a soloist, 5 to 8 a section or a choir. Each has a vibrato of its own.
+- `unison_detune` and `stereo_spread` set how far apart they are.
+- Hard notes are brighter, not only louder.
+- The pressure of a note changes brightness and loudness, except in `vocal`. The timbre of a note changes the brightness, and in `vocal` the vowel.
+
 ## Acoustic guitar
 
 Presets: `acoustic_guitar`, `acoustic_guitar_fingerstyle`, `acoustic_guitar_bright`, `nylon_guitar`. One track is one guitar with six strings; it chooses strings and frets by itself.
@@ -49,6 +56,8 @@ Presets: `acoustic_guitar`, `acoustic_guitar_fingerstyle`, `acoustic_guitar_brig
 | more weight | `sub_level` |
 | alive, moving | `lfo2_position` 0.03, `voice_drift` 3, `voice_age_motion` |
 | vibrato | `lfo1_pitch` 5cent to 15cent at `lfo1_rate` 5hz |
+| vibrato that grows while the note is held | `mod1_source: note_age  mod1_destination: vibrato  mod1_amount: 0.25` |
+| a section instead of a soloist | `unison_voices` 5 to 8, `unison_detune` 7 to 14, `stereo_spread` 0.8 |
 | a snap or squelch at the start | low `filter_cutoff`, `filter_env_amount` 0.4 to 0.8, short `filter_decay`; more `filter_resonance` squelches |
 | glide between notes | `voice_mode: legato` with `portamento` 20 to 80 ms |
 | dirt | `saturation`, `filter_drive` |
