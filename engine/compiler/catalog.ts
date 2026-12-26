@@ -1,5 +1,6 @@
 // What the compiler knows about instruments and effects. `engine/build-catalog.ts` makes the file of the built-in ones.
 
+import type { License } from "../host/licenses.ts";
 import type { Descriptor } from "../host/types.ts";
 
 export interface CatalogParameter {
@@ -38,6 +39,8 @@ export interface CatalogEntry {
   /** Whether it keeps a state in the song. */
   state?: boolean;
   about?: { name: string; version: string; vendor: string; homepage?: string; description?: string };
+  /** That of the plugin itself, and those of what is in it (spec §24.3). An effect inside the engine has none of its own. */
+  licenses?: License[];
   slots?: NonNullable<Descriptor["file_slots"]>;
   commands?: NonNullable<Descriptor["commands"]>;
   canvases?: NonNullable<Descriptor["canvases"]>;
@@ -63,6 +66,7 @@ export function catalogEntry(d: any, module: string, presets: CatalogEntry["pres
   const told = (d.factory_presets ?? []).flatMap((p: any) => (p.meta?.comment ? [[p.meta.name, p.meta.comment]] : [])), key = d.audio_buses.find((b: any) => b.direction === "input" && b.role === "sidechain");
   return { id: d.id, module, kind: d.kinds[0], parameters, presets, ...(told.length && { presets_about: Object.fromEntries(told) }), ...(key && { sidechain: key.id }), ...(d.state_targets?.includes("song") && { state: true }),
     about: { name: d.name, version: d.version, vendor: d.vendor, ...(d.homepage && { homepage: d.homepage }), ...(d.description && { description: d.description }) },
+    ...(d.license && { licenses: [d.license, ...(d.third_party ?? [])] }),
     ...(d.file_slots?.length && { slots: d.file_slots.map(({ terms_url: to, ...s }: any) => ({ ...s, ...(/^https:/i.test(to ?? "") && URL.canParse(to) && { terms_url: to }) })) }), ...(d.commands?.length && { commands: d.commands }), ...(d.canvases?.length && { canvases: d.canvases }), ...(d.data_exchange_queues?.length && { queues: d.data_exchange_queues.map((q: any) => q.name) }),
     ...(d.state_schema && { schema: d.state_schema }), ...(texts && Object.keys(texts).length && { texts }),
   };

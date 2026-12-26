@@ -12,6 +12,7 @@ import { useLibrary } from "../stores/library.ts";
 import IconButton from "./IconButton.vue";
 import ParameterControl from "./ParameterControl.vue";
 import { said } from "./actions.ts";
+import { licensesOf } from "./licenses.ts";
 import { hear } from "./listen.ts";
 import PluginScreen from "./plugin/PluginScreen.vue";
 import PresetPicker from "./plugin/PresetPicker.vue";
@@ -26,7 +27,7 @@ const { panel, view, params, shown, preset } = usePanel(computed(() => ({ channe
 /** Its own screen, or the usual one with every parameter. */
 const own = computed(() => !!panel.value?.package.screen && !view.value.broken), reason = computed(() => view.value.broken ?? panel.value?.package.problem);
 const MOST = 12, usable = computed(() => entry.value?.parameters.filter((p) => !p.hidden) ?? []), parameters = computed(() => (all.value || own.value ? usable.value : usable.value.filter((p, i) => i < MOST || shown.text(p.path))));
-function about() { const a = entry.value!.about!, guide = panel.value?.package.guide; void desk.ask({ title: `${a.name} ${a.version}`, text: [a.vendor, a.description, a.homepage, guide].filter(Boolean).join("\n\n"), ok: t("screen.close"), tells: true, fields: [] }); }
+function about() { const a = entry.value!.about!, guide = panel.value?.package.guide; void desk.ask({ title: `${a.name} ${a.version}`, text: [a.vendor, a.description, a.homepage, guide].filter(Boolean).join("\n\n"), ok: t("screen.close"), tells: true, licenses: licensesOf(entry.value!, panel.value?.package.files ?? new Map(), a.name), fields: [] }); }
 const remove = () => desk.edit((s, f) => removeEffect(s, f, channel, index!), said("removed", { name: device.name })), shift = (by: number) => desk.edit((s, f) => moveEffect(s, channelOf(f, channel), index!, index! + by));
 </script>
 

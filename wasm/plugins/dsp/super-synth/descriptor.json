@@ -4,6 +4,16 @@
 "id": "net.puchinya.soraotodsl.super-synth",
 "vendor": "soraotoDSL",
 "name": "SuperSynth",
+"license": { "copyright": "Copyright (c) 2026 puchinya", "license": "MIT", "source": "../../../../LICENSE" },
+"third_party": [{
+ "name": "Salamander Grand Piano",
+ "version": "3",
+ "copyright": "Alexander Holm, FreePats",
+ "license": "CC-BY-3.0",
+ "url": "https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html",
+ "note": "Some numbers of the grand piano were fitted to an analysis of these recordings. The recordings are not included. This does not mean that their creators endorse this plugin.",
+ "source": "licenses/CC-BY-3.0.txt"
+}],
 "description": "A synthesizer with ten ways to make a sound: a wavetable engine, models of plucked, struck, bowed, blown and sung sounds, a grand piano and an acoustic guitar. Start from a preset and change a few parameters.",
 "kinds": ["instrument"],
 "max_instances": 64,

@@ -120,11 +120,11 @@ export class Plugins {
   }
   async drop(id: string) { await this.#db.delete("plugins", id); this.#bodies.tell("plugins"); }
 
-  /** The installed plugin that a song imports, or a reason why there is none. No other plugin takes its place. */
-  async installed(id: string): Promise<Opened> {
+  /** The installed plugin that a song imports, or a reason why there is none. No other plugin takes its place. `evenOff` is only for looking at it. */
+  async installed(id: string, evenOff = false): Promise<Opened> {
     const row = await this.#user(id);
     if (!row || row.gone) throw new Error(`The plugin ${id} is not installed`);
-    if (row.off) throw new Error(`The plugin ${id} is switched off`);
+    if (row.off && !evenOff) throw new Error(`The plugin ${id} is switched off`);
     const body = await this.#bodies.need(row.sha256);
     if (!body) throw new Error(`The plugin ${id} is still on another device`);
     return this.#once(`user:${row.sha256}`, async () => {

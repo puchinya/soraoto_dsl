@@ -10,17 +10,37 @@ export async function filesOf(module: WebAssembly.Module): Promise<Files> {
   return sections.length ? unpack(new Uint8Array(sections[0])) : new Map();
 }
 
+/** The size of each file in the archive, without unpacking it. */
+export function sizesOf(module: WebAssembly.Module): Map<string, number> {
+  const [section] = WebAssembly.Module.customSections(module, "soraoto.archive"), out = new Map<string, number>();
+  if (!section) return out;
+  const zip = new Uint8Array(section), view = new DataView(section);
+  try {
+    let { at, count } = listAt(zip, view);
+    for (; count > 0 && view.getUint32(at, true) === 0x02014b50; count--) {
+      const [name, extra, comment] = [28, 30, 32].map((n) => view.getUint16(at + n, true));
+      out.set(new TextDecoder().decode(zip.subarray(at + 46, at + 46 + name)), view.getUint32(at + 24, true));
+      at += 46 + name + extra + comment;
+    }
+  } catch { /* What comes after a broken place is not there. */ }
+  return out;
+}
+/** Where the list of a ZIP begins, and how many files are in it. */
+function listAt(zip: Uint8Array, view: DataView) {
+  let end = zip.length - 22;
+  while (end >= 0 && !(view.getUint32(end, true) === 0x06054b50 && end + 22 + view.getUint16(end + 20, true) === zip.length)) end--;
+  if (end < 0) throw new TypeError("the archive cannot be read: it is not a ZIP");
+  return { count: view.getUint16(end + 10, true), at: view.getUint32(end + 16, true) };
+}
+
 const FOLDERS = ["ui", "resources", "docs"];
 /** Reads the archive of a plugin. */
 export async function unpack(zip: Uint8Array<ArrayBuffer>): Promise<Files> {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength), wrong = (what: string): never => { throw new TypeError(`the archive cannot be read: ${what}`); };
   try {
-    let end = zip.length - 22;
-    while (end >= 0 && !(view.getUint32(end, true) === 0x06054b50 && end + 22 + view.getUint16(end + 20, true) === zip.length)) end--;
-    if (end < 0) wrong("it is not a ZIP");
-    const count = view.getUint16(end + 10, true), out: Files = new Map();
+    const { count, at: first } = listAt(zip, view), out: Files = new Map();
     if (count > MOST_FILES) wrong(`more than ${MOST_FILES} files`);
-    let at = view.getUint32(end + 16, true), sum = 0;
+    let at = first, sum = 0;
     for (let i = 0; i < count; i++) {
       if (view.getUint32(at, true) !== 0x02014b50) wrong("its list is broken");
       const [flags, method] = [8, 10].map((n) => view.getUint16(at + n, true)), [crc, packed, size] = [16, 20, 24].map((n) => view.getUint32(at + n, true)), [name, extra, comment] = [28, 30, 32].map((n) => view.getUint16(at + n, true)), head = view.getUint32(at + 42, true);

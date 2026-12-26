@@ -759,6 +759,60 @@ def check_renderer(d: dict):
 MOST_BYTES, MOST_FILES, MOST_RATIO = 64 << 20, 4096, 200
 
 
+def spdx(expression: str) -> bool:
+    """Whether it has the form of an SPDX expression. Names are not looked up."""
+    depth, name, exception = 0, True, False
+    for word in re.sub(r"([()])", r" \1 ", expression).split():
+        if word == "(" and name and not exception:
+            depth += 1
+        elif word == ")" and not name and depth:
+            depth -= 1
+        elif word in ("AND", "OR") and not name:
+            name, exception = True, False
+        elif word == "WITH" and not name and not exception:
+            name = exception = True
+        elif name and word not in ("(", ")", "AND", "OR", "WITH") and re.fullmatch(r"[A-Za-z0-9.:-]+" + ("" if exception else r"\+?"), word):
+            name = False
+        else:
+            return False
+    return not name and not depth
+
+
+def check_licenses(d: dict, files: dict):
+    """§24.3. `files` has the sizes of the files in the archive."""
+    own, others = d.get("license"), d.get("third_party")
+    if not isinstance(own, dict):
+        yield "license is missing"
+    if not isinstance(others, list):
+        yield "third_party is missing"
+    for i, l in enumerate([own if isinstance(own, dict) else None, *(others if isinstance(others, list) else [])]):
+        if l is None and not i:
+            continue
+        where = "license" if not i else f"third_party[{i - 1}]"
+        if not isinstance(l, dict) or any(not isinstance(l.get(k), (str, type(None))) for k in ("name", "version", "copyright", "license", "url", "note", "text", "file")):
+            yield f"{where} must have texts"
+            continue
+        if i and not (l.get("name") or "").strip():
+            yield f"{where} needs a name"
+        if not spdx(l.get("license") or ""):
+            yield f"{where}: license is not an SPDX expression"
+        if l.get("url") and not l["url"].startswith("https://"):
+            yield f"{where}: url must begin with https://"
+        if bool((l.get("text") or "").strip()) == bool(l.get("file")):
+            yield f"{where} needs either text or file"
+        if len((l.get("text") or "").encode()) > 4096:
+            yield f"{where}: text has more than 4096 bytes"
+        if l.get("file") and not (l["file"].startswith("docs/licenses/") and 0 < files.get(l["file"], 0) <= 1 << 20):
+            yield f"{where}: the archive has no {l['file']} of at most 1 MiB"
+
+
+def archived(sections: list) -> dict:
+    try:
+        return {f.orig_filename: f.file_size for f in zipfile.ZipFile(io.BytesIO(sections[0])).infolist()} if sections else {}
+    except (zipfile.BadZipFile, ValueError, UnicodeDecodeError):
+        return {}
+
+
 def check_archive(sections: list, d: dict):
     if len(sections) > 1:
         yield "more than one soraoto.archive section"
@@ -834,6 +888,7 @@ def static_checks(data: bytes, report: Report):
     described = report.rule("descriptor", problems)
     if described:
         report.rule("archive", check_archive(sections["soraoto.archive"], descriptor))
+        report.rule("licenses", check_licenses(descriptor, archived(sections["soraoto.archive"])))
     interface = sections["soraoto.interface"]
     if described and interface:
         report.rule("interface", check_interface(interface[0], descriptor) if len(interface) == 1 else ["more than one soraoto.interface section"])

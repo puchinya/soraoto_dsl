@@ -1,5 +1,7 @@
 // Browser and Node host of the engine: loads modules, creates the plugins, starts the threads.
 // Has no dependency on web-player. engine/README.md describes the plan.
+import { sizesOf } from "../ui/archive.ts";
+import { checkLicenses } from "./licenses.ts";
 import { Encoded, Float, decode, encode } from "./cbor.ts";
 import { FRAMES, type Range, bus, configuration, descriptorOf, normalize, numeric, parameter, stereo, vocal } from "./descriptor.ts";
 import { FULL, FeedOutput, type Output, SharedOutput, type Taken, breath, pause, until } from "./output.ts";
@@ -26,6 +28,7 @@ const PLUGIN_IMPORTS = new Set([...NAMES.map((n) => `soraoto_host_v1.${n}`), "en
 export function checkedDescriptor(module: WebAssembly.Module): Descriptor {
   const descriptor = descriptorOf(module), unknown = WebAssembly.Module.imports(module).map((x) => `${x.module}.${x.name}`).filter((n) => !PLUGIN_IMPORTS.has(n));
   if (unknown.length) throw new TypeError(`${descriptor.name} needs ${unknown.join(", ")}, which this engine does not provide`);
+  checkLicenses(descriptor, sizesOf(module));
   return descriptor;
 }
 

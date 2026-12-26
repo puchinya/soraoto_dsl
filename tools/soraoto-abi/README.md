@@ -21,6 +21,6 @@ python3 soraoto_abi_check.py plugin.soraotoplug
 | 1 | 不適合 |
 | 2 | 未完了。使い方の誤り、または`--static-only`なしでwasmtimeがない |
 
-動的な検査は、ステート、ファイル、コマンド、GUIの出力([§70](../../docs/specs/soraotoDSL/spec/11-plugin-ui.md))も、descriptorが宣言したものについて行う。静的な検査は、`soraoto.archive`の形と大きさも調べる。
+動的な検査は、ステート、ファイル、コマンド、GUIの出力([§70](../../docs/specs/soraotoDSL/spec/11-plugin-ui.md))も、descriptorが宣言したものについて行う。静的な検査は、`soraoto.archive`の形と大きさ、ライセンス([§24.3](../../docs/specs/soraotoDSL/spec/03-plugin-model.md))も調べる。
 
 対象外: 1つのモジュールを複数のスレッドで動かす場合、`f64`のサンプル、モジュレーションのバッファ、assetの読み取り、Hostがプラグインの読み込みと設定に使わないdescriptorの項目。`test_soraoto_abi_check.py`は、各規則が違反を検出することを確かめる。

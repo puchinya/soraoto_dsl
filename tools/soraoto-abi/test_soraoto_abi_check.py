@@ -311,6 +311,35 @@ class Static(unittest.TestCase):
             with self.subTest(text):
                 self.expect("archive", text, module)
 
+    def test_licenses(self):
+        own, part = {"license": "MIT", "text": "x"}, {"name": "A", "license": "MIT OR Apache-2.0", "file": "docs/licenses/a.txt"}
+
+        def having(license=own, parts=(), files=()):
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as z:
+                for path in files:
+                    z.writestr(path, "x")
+            s = Sections(self.described(lambda d: d.update(license=license, third_party=parts if parts is None else list(parts), archive=bool(files))))
+            if files:
+                s.items.append([0, named("soraoto.archive", out.getvalue())])
+            return s.bytes()
+
+        self.assertEqual(failures(having(parts=[part], files=["docs/licenses/a.txt"]), static_only=True), {})
+        for text, module in (
+            ("license is missing", having(None)),
+            ("third_party is missing", having(parts=None)),
+            ("not an SPDX expression", having({**own, "license": "MIT or so"})),
+            ("either text or file", having({"license": "MIT"})),
+            ("either text or file", having({**own, "file": "docs/licenses/a.txt"}, files=["docs/licenses/a.txt"])),
+            ("more than 4096", having({**own, "text": "x" * 4097})),
+            ("https", having({**own, "url": "javascript:a"})),
+            ("needs a name", having(parts=[own])),
+            ("the archive has no", having(parts=[part], files=["docs/licenses/b.txt"])),
+            ("the archive has no", having(parts=[{**part, "file": "docs/guide.md"}], files=["docs/guide.md"])),
+        ):
+            with self.subTest(text):
+                self.expect("licenses", text, module)
+
     def test_interface(self):
         def with_source(text):
             data = text.encode() if isinstance(text, str) else text

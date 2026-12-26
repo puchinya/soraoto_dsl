@@ -26,6 +26,13 @@ const text = (value: string | number) => String(value);
     <form v-if="desk.question" @submit.prevent="send">
       <h2 id="askTitle">{{ desk.question.title }}</h2>
       <p v-if="desk.question.text">{{ desk.question.text }}</p>
+      <section v-if="desk.question.licenses" class="licenses"><h3>{{ t("licenses.title") }}</h3>
+        <p v-if="!desk.question.licenses.length">{{ t("licenses.app") }}</p>
+        <details v-for="(l, i) in desk.question.licenses" :key="i"><summary>{{ l.title }}</summary>
+          <p v-for="line in l.lines" :key="line">{{ line }}</p><p v-if="l.url"><a :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.url }}</a></p>
+          <pre tabindex="0" :aria-label="l.title">{{ l.text }}</pre>
+        </details>
+      </section>
       <div class="fields">
         <template v-for="f in desk.question.fields" :key="f.name">
           <label v-if="!f.groups" :class="{ wide: f.kind === 'lines' }"><span>{{ f.label }}</span>
