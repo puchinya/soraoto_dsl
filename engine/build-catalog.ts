@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { type Catalog, catalogEntry } from "./compiler/catalog.ts";
 
-/** Name in a song (docs/specs/plugins/effects/standard-effects-spec.md): module, folder from the root. */
-const SOURCES: Record<string, [module: string, folder: string]> = {
-  SuperSynth: ["super-synth", "wasm/plugins/dsp/super-synth"],
+/** Name in a song (docs/specs/plugins/effects/standard-effects-spec.md): module, folder from the root, and the form of its file when it is not a bare module. */
+const SOURCES: Record<string, [module: string, folder: string, form?: "soraotoplug"]> = {
+  SuperSynth: ["super-synth", "wasm/plugins/dsp/super-synth", "soraotoplug"],
   DrumMachine: ["drum-machine", "wasm/plugins/dsp/drum-machine"],
   ...Object.fromEntries(Object.entries({
     Gain: "gain", EQ: "eq", Compressor: "compressor", Limiter: "master-limiter", Delay: "delay", StereoDelay: "stereo-delay", Sidechain: "sidechain", Reverb: "reverb", ChannelStrip: "channel-strip",
@@ -29,16 +29,16 @@ function licensed(d: any, folder: URL, texts: Record<string, string>) {
   return { ...d, license: place(d.license), third_party: [...d.third_party.map(place), { name: "Rust standard library", copyright: "Copyright (c) The Rust Project Contributors", license: "MIT", url: "https://github.com/rust-lang/rust", text: readFileSync(new URL("crates/soraoto-plugin-build/licenses/rust.txt", import.meta.url), "utf8") }] };
 }
 
-/** `out` has the modules, whose content the catalog then names. */
+/** `out` has the files of the plugins, whose content the catalog then names. */
 export function makeCatalog(out?: URL): Catalog {
   const catalog: Catalog = {};
-  for (const [name, [module, folder]] of Object.entries(SOURCES)) {
+  for (const [name, [module, folder, form]] of Object.entries(SOURCES)) {
     const file = (n: string) => new URL(`../${folder}/${n}`, import.meta.url), read = (n: string) => JSON.parse(readFileSync(file(n), "utf8"));
     const presets = existsSync(file("presets.json")) ? read("presets.json") : {};
     const texts = textsOf(file("archive/")), d = module.startsWith("builtin:") ? read("descriptor.json") : licensed(read("descriptor.json"), file(""), texts);
     catalog[name] = catalogEntry({ version: VERSION, ...d }, module, Object.fromEntries(Object.keys(presets).sort().map((n) => [n, presets[n].values])), texts);
     if (Object.keys(presets).length) catalog[name].presets_about = Object.fromEntries(Object.keys(presets).sort().map((n) => [n, presets[n].comment]));
-    if (out && !module.startsWith("builtin:")) { const body = readFileSync(new URL(`${module}.wasm`, out)); catalog[name].file = { sha256: createHash("sha256").update(body).digest("hex"), size: body.length }; }
+    if (out && !module.startsWith("builtin:")) { const body = readFileSync(new URL(`${module}.${form ?? "wasm"}`, out)); catalog[name].file = { sha256: createHash("sha256").update(body).digest("hex"), size: body.length, ...(form && { form }) }; }
   }
   return catalog;
 }

@@ -107,7 +107,7 @@ test("an update keeps the files, and another vendor does not get them", async ()
 });
 
 test("the plugins of the player come once for a version, and are what the catalog says", async () => {
-  const files = { "super-synth": wasm("super-synth"), "drum-machine": wasm("drum-machine") }, s = setUp({ files, list: catalog });
+  const files = { "super-synth": readFileSync(new URL("../../build/engine/super-synth.soraotoplug", import.meta.url)), "drum-machine": wasm("drum-machine") }, s = setUp({ files, list: catalog });
   await s.plugins.stock(); await s.plugins.stock(); assert.deepEqual(s.downloads.sort(), ["drum-machine", "super-synth"]); assert.deepEqual((await s.plugins.all()).map((p) => p.origin), ["standard", "standard"]);
   const again = () => setUp({ db: s.db, files, list: catalog }), later = again(); assert.equal((await later.plugins.standard("super-synth")).shared, true); assert.deepEqual(later.downloads, [], "the next page uses what is kept");
   // What is broken comes again.

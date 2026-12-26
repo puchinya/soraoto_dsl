@@ -49,7 +49,9 @@ export interface CatalogEntry {
   schema?: NonNullable<Descriptor["state_schema"]>;
   /** The texts of the archive of a bundled plugin by path. The others carry their own. */
   texts?: Record<string, string>;
-  /** SHA-256 and size of the file of a bundled plugin, which is a package when it has a renderer. */
+  /** Numbers of the ways to play a note that it knows, by the name that a song uses (spec §26.4). */
+  articulations?: Record<string, number>;
+  /** SHA-256 and size of the file of a bundled plugin, which is a module or a package. */
   file?: { sha256: string; size: number; form?: "soraotoplug" };
 }
 
@@ -67,7 +69,7 @@ export function catalogEntry(d: any, module: string, presets: CatalogEntry["pres
   return { id: d.id, module, kind: d.kinds[0], parameters, presets, ...(told.length && { presets_about: Object.fromEntries(told) }), ...(key && { sidechain: key.id }), ...(d.state_targets?.includes("song") && { state: true }),
     about: { name: d.name, version: d.version, vendor: d.vendor, ...(d.homepage && { homepage: d.homepage }), ...(d.description && { description: d.description }) },
     ...(d.license && { licenses: [d.license, ...(d.third_party ?? [])] }),
-    ...(d.file_slots?.length && { slots: d.file_slots.map(({ terms_url: to, ...s }: any) => ({ ...s, ...(/^https:/i.test(to ?? "") && URL.canParse(to) && { terms_url: to }) })) }), ...(d.commands?.length && { commands: d.commands }), ...(d.canvases?.length && { canvases: d.canvases }), ...(d.data_exchange_queues?.length && { queues: d.data_exchange_queues.map((q: any) => q.name) }),
+    ...(d.file_slots?.length && { slots: d.file_slots.map(({ terms_url: to, ...s }: any) => ({ ...s, ...(/^https:/i.test(to ?? "") && URL.canParse(to) && { terms_url: to }) })) }), ...(d.commands?.length && { commands: d.commands }), ...(d.canvases?.length && { canvases: d.canvases }), ...(d.articulations?.some((a: any) => a.semantic_id) && { articulations: Object.fromEntries(d.articulations.flatMap((a: any) => (a.semantic_id ? [[a.semantic_id, a.id]] : []))) }), ...(d.data_exchange_queues?.length && { queues: d.data_exchange_queues.map((q: any) => q.name) }),
     ...(d.state_schema && { schema: d.state_schema }), ...(texts && Object.keys(texts).length && { texts }),
   };
 }

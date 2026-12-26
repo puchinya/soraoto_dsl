@@ -188,12 +188,6 @@ pub mod simd {
         f32x4_mul(r, p)
     }
 
-    /// Branchless 4-lane `cos(x)` via `sin_f32x4(x + pi/2)`.
-    #[inline]
-    pub fn cos_f32x4(x: v128) -> v128 {
-        sin_f32x4(f32x4_add(x, f32x4_splat(PI * 0.5)))
-    }
-
     /// Branchless 4-lane `exp2(x)` using hardware `f32x4_floor` + 6th-order minimax polynomial
     /// (error < 2e-7 across audio ranges; matches scalar `exp2_f32`).
     #[inline]
@@ -214,11 +208,6 @@ pub mod simd {
         f32x4_mul(p, pow2)
     }
 
-    /// Branchless 4-lane `exp(x)` via `exp2_f32x4(x * log2(e))`.
-    #[inline]
-    pub fn exp_f32x4(x: v128) -> v128 {
-        exp2_f32x4(f32x4_mul(x, f32x4_splat(1.4426950408889634)))
-    }
 }
 
 /// Deterministic PRNG (Xorshift64*) for pick noise, squeak, and micro-drift.

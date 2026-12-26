@@ -16,7 +16,7 @@ const SHORT = 'title: "Short"\ntempo: 240\ntrack A { sound: SuperSynth.ep_keys }
 test("every file comes with the headers for shared memory", async ({ request }) => {
   const files = readdirSync(path.join(root, "dist"), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(path.join(root, "dist"), path.join(e.parentPath, e.name)));
   expect(files.length).toBeGreaterThan(30);
-  expect(files).toEqual(expect.arrayContaining(["licenses/ja/index.html", "privacy/en/index.html", "wasm/engine.wasm", "wasm/plugins/dsp/super-synth/plugin.wasm", "songs/index.json"]));
+  expect(files).toEqual(expect.arrayContaining(["licenses/ja/index.html", "privacy/en/index.html", "wasm/engine.wasm", "wasm/plugins/dsp/super-synth/plugin.soraotoplug", "songs/index.json"]));
   for (const file of ["", ...files, "no/such/file.js"]) {
     const response = await request.get(file), headers = response.headers();
     expect(response.status(), file).toBe(file.startsWith("no/") ? 404 : 200);

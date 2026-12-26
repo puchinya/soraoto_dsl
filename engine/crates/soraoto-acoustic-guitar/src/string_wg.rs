@@ -1299,6 +1299,7 @@ impl PhysicalString {
         c0 * y0 + c1 * y1 + c2 * y2 + c3 * y3
     }
 
+    #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
     /// Process one audio sample for this string.
     /// Returns `(bridge_force_to_body, bridge_x_parallel, body_tap_transient)`.
     #[inline]
