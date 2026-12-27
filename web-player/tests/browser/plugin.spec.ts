@@ -197,6 +197,25 @@ test("the bundled screens work with the pointer, the keyboard, and a narrow page
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test("the drums are struck on their picture, on a wide and a narrow page", async ({ page }) => {
+  await open(page, SKETCH, `${SONG.replace("section A", "track Beat { sound: DrumMachine }\nsection A").trimEnd().replace(/\}$/, "Beat { @4 Kick: x... | } }")}\n`); await show(page, "Beat");
+  const drums = device(page, "DrumMachine"), spot = (name: string) => drums.getByRole("button", { name, exact: true }), panel = (name: string) => drums.getByRole("group", { name, exact: true }), before = await text(page);
+  await expect(spot("Snare")).toHaveAttribute("aria-pressed", "true"); await expect(panel("Snare / Rim / Clap")).toBeVisible();
+  for (const width of [1400, 390]) {
+    await page.setViewportSize({ width, height: 900 }); await spot("Kick").scrollIntoViewIfNeeded();
+    // Where the picture shows the drum is where it can be pressed.
+    const picture = drums.locator(".ui-layer"), area = (await picture.boundingBox())!;
+    const press = async (x: number, y: number) => { await picture.evaluate((e, y) => { const s = e.getBoundingClientRect(), box = document.querySelector(".dock")!.getBoundingClientRect(); let p = e.parentElement; while (p && !(p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement; p?.scrollBy(0, s.top + s.height * y - (box.top + box.height * 0.6)); }, y); const now = (await picture.boundingBox())!; await page.mouse.click(now.x + now.width * x, now.y + now.height * y); };
+    expect(area.width / area.height).toBeCloseTo(2, 1);
+    await press(0.52, 0.85); await expect(spot("Kick")).toHaveAttribute("aria-pressed", "true"); await expect(panel("Kick")).toBeVisible(); await expect(spot("Snare")).toHaveAttribute("aria-pressed", "false");
+    await press(0.28, 0.13); await expect(spot("Ride")).toHaveAttribute("aria-pressed", "true"); await expect(panel("Cymbals")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await button(drums, "More").click(); await spot("Triangle").press("Enter"); await expect(panel("Percussion")).toBeVisible();
+  expect(await text(page), "striking changes nothing in the song").toBe(before);
+  await page.setViewportSize({ width: 1400, height: 900 }); await panel("Percussion").getByRole("slider", { name: "Tune" }).press("ArrowUp"); await expect.poll(() => text(page)).toMatch(/DrumMachine \{ perc_tune: /);
+});
+
 const plugins = (page: Page) => page.locator("[data-shows=plugins]").click();
 const user = (page: Page) => page.locator("[data-folder=user]"), ID = "soraoto.example.sketch";
 const choose = async (page: Page, what: Locator, files: Parameters<import("@playwright/test").FileChooser["setFiles"]>[0]) => { const [chooser] = await Promise.all([page.waitForEvent("filechooser"), what.click()]); await chooser.setFiles(files); };

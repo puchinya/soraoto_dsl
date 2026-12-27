@@ -45,7 +45,7 @@ export function paletteOf(theme: Settings): Record<string, string> {
 /** The place and the look that every part can have. */
 export function styleOf(s: Settings, picture: (path: string) => string | undefined, layered = false): Record<string, string> {
   const image = typeof s.image === "string" ? picture(s.image) : undefined, all: Record<string, string | undefined> = {
-    width: length(s.width), height: length(s.height), flexGrow: s.grow === undefined ? undefined : String(s.grow), gap: length(s.gap), padding: length(s.padding), alignItems: s.align === undefined ? undefined : ({ start: "flex-start", end: "flex-end" } as Record<string, string>)[s.align as string] ?? String(s.align),
+    width: length(s.width), height: length(s.height), aspectRatio: s.aspect === undefined ? undefined : String(s.aspect), flexGrow: s.grow === undefined ? undefined : String(s.grow), gap: length(s.gap), padding: length(s.padding), alignItems: s.align === undefined ? undefined : ({ start: "flex-start", end: "flex-end" } as Record<string, string>)[s.align as string] ?? String(s.align),
     background: colorOf(s.background), "--c": colorOf(s.color), ...(image && { backgroundImage: `url("${image}")`, backgroundSize: "100% 100%" }), ...(layered && { position: "absolute", left: length(s.x) ?? "0", top: length(s.y) ?? "0" }),
   };
   return Object.fromEntries(Object.entries(all).filter((e): e is [string, string] => e[1] !== undefined));

@@ -29,6 +29,8 @@ test("one note sounds with the sound of its track, at its own pitch", async () =
   for (const pitch of [48, 60, 72]) { const t = pitchTrial(SONG, file, "Keys", pitch)!, x = await hear(t.source, t.beat, t.seconds); assert(loud(x) > -50, `${pitch} sounds`); heard.push(crossings(x[0])); }
   assert(heard[0] < heard[1] && heard[1] < heard[2], heard.join());
   assert.deepStrictEqual([pitchTrial(SONG, file, "Keys", 8), pitchTrial(SONG, file, "Room", 60)], [null, null]);
+  // The screen of the drums plays them by their keys.
+  for (const key of [36, 52, 82]) { const t = pitchTrial(SONG, file, "Drums", key)!; assert(loud(await hear(t.source, t.beat, t.seconds)) > -60, `drum ${key} sounds`); }
 });
 test("one drum and one device sound", async () => {
   const drum = drumTrial(SONG, file, "Drums", ["Kick", "Snare", "Hat"], "Hat")!; assert(loud(await hear(drum.source, drum.beat, drum.seconds)) > -60);

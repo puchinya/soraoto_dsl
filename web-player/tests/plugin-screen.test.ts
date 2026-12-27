@@ -71,6 +71,14 @@ test("one gesture on a canvas is one edit of the song, and it does not come back
   assert.ok(!s.threads[0].asked.includes("setState"), "the instance has it already"); assert.match(s.notes.join(), /^on [\d.]+,off$/);
 });
 
+test("a button plays at once, and does not touch the song or wait for the plugin", async () => {
+  const s = await setUp(), page = Object.keys(s.panel.package.screen!.states)[0], value = s.panel.package.screen!.states[page].at(-1)!;
+  const run = s.panel.run([{ kind: "show", state: page, value }, { kind: "play", pitch: 36 }]);
+  assert.deepEqual([s.notes, s.panel.view.states[page]], [["on 36"], value], "before anything else could happen"); await run;
+  assert.deepEqual([s.edits.length, s.threads.length], [0, 0]);
+  await s.panel.run([{ kind: "set", parameter: "level", value: 0.1 }, { kind: "play", pitch: 38 }]); assert.deepEqual([s.notes.at(-1), s.edits.length], ["on 38", 1]);
+});
+
 test("a step back in the song reaches the instance, with its files first", async () => {
   const s = await setUp();
   s.open(); await until(() => s.panel.view.drawings.wave);

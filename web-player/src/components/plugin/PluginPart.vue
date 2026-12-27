@@ -39,6 +39,8 @@ watchEffect(() => { if (options.value) panel.choices(options.value.command, opti
 const choices = computed(() => (options.value ? (view.value.choices, params.value, panel.choices(options.value.command, options.value.args)) : undefined));
 const host = computed(() => new URL(String(set.value.to)).host), kind = computed(() => String(set.value.kind ?? "")), way = computed(() => String(set.value.orientation ?? ""));
 const busy = computed(() => { const list = set.value.run as Step[] | undefined; return !!view.value.running && !!list?.some((x) => "command" in x); });
+/** A button that changes what the screen shows is down while that is shown. */
+const down = computed(() => { const shows = part.kind === "part" && part.name === "button" ? (set.value.run as Step[]).flatMap((x) => (x.kind === "show" ? [x] : [])) : []; return shows.length ? shows.every((x) => view.value.states[x.state] === x.value) : undefined; });
 onErrorCaptured(() => true);
 </script>
 
@@ -52,7 +54,7 @@ onErrorCaptured(() => true);
   <fieldset v-else-if="part.name === 'group'" class="ui-group" :style="style"><legend v-if="set.title !== undefined">{{ s.say(set.title as Said) }}</legend><PluginPart v-for="(c, i) in kids" :key="i" :part="c" /></fieldset>
   <span v-else-if="part.name === 'spacer'" class="ui-spacer" />
   <hr v-else-if="part.name === 'divider'">
-  <div v-else class="ui-part" :class="[`ui-${part.name}`, set.size && `ui-${set.size}`]" :style="style" :title="hint" @contextmenu="menu">
+  <div v-else class="ui-part" :class="[`ui-${part.name}`, set.size && `ui-${set.size}`, set.look && `ui-look-${set.look}`]" :style="style" :title="hint" @contextmenu="menu">
     <template v-if="q && options">
       <label class="pc"><select :aria-label="label ?? s.label(q)" :disabled="off || !choices" :value="String(params[q.path])" @change="s.put({ [q.path]: ($event.target as HTMLSelectElement).value })"><option v-if="!choices?.some((c) => c.value === params[q!.path])" :value="String(params[q.path])">{{ params[q.path] }}</option><option v-for="c in choices" :key="c.value" :value="c.value">{{ c.label }}</option></select><span v-if="!bare">{{ label ?? s.label(q) }}</span></label>
       <span v-if="view.failed[options.command]" class="ui-note error">{{ view.failed[options.command] }}</span>
@@ -68,7 +70,7 @@ onErrorCaptured(() => true);
     <PresetPicker v-else-if="part.name === 'presets'" :save="set.save !== false" />
     <FilesPart v-else-if="part.name === 'files'" :slot-id="target!" :label="label" :off="off" />
     <PluginCanvas v-else-if="part.name === 'canvas'" :id="target!" :height="Number(set.height) || 160" :label="label" />
-    <button v-else-if="part.name === 'button'" type="button" :disabled="off || busy" @click="steps(set.run)"><img v-if="typeof set.image === 'string'" :src="s.picture(set.image)" alt="">{{ label }}</button>
+    <button v-else-if="part.name === 'button'" type="button" :disabled="off || busy" :aria-pressed="down" @click="steps(set.run)"><span>{{ label }}</span></button>
     <div v-else-if="part.name === 'progress'" class="ui-progress"><template v-if="view.running?.id === target"><progress :value="view.running!.share ?? undefined" max="1" :aria-label="view.running!.title || label || target" /><button type="button" @click="panel.cancel()">{{ t("screen.cancel") }}</button></template></div>
     <p v-else-if="part.name === 'graph'" class="ui-note">{{ t("screen.noStream") }}</p>
     <span v-else-if="part.name === 'label'">{{ s.say(set.text as Said) }}</span>
