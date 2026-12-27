@@ -17,7 +17,7 @@ track Lead {
 
 track Arp {
   sound: SuperSynth.arp_sparkle
-  gain: -3.4db  pan: -0.2
+  gain: -3.8db  pan: -0.2
   effects {
     ChannelStrip { hpf_freq: 200hz  width: 1.4 }
   }
@@ -27,7 +27,7 @@ track Arp {
 
 track Chords {
   sound: SuperSynth.analog_pad
-  gain: 1.1db
+  gain: 0.8db
   effects {
     ChannelStrip { hpf_freq: 160hz  width: 1.6 }
   }
@@ -37,7 +37,7 @@ track Chords {
 
 track Stabs {
   sound: SuperSynth.chord_stab
-  gain: -2.7db  pan: 0.3
+  gain: -2.1db  pan: 0.3
   effects {
     ChannelStrip { hpf_freq: 300hz }
   }
@@ -47,7 +47,7 @@ track Stabs {
 
 track Bass {
   sound: SuperSynth.synth_bass
-  gain: 4.6db
+  gain: 5.2db
   effects {
     ChannelStrip { hpf_freq: 34hz  comp_threshold: -24db  comp_ratio: 4 }
   }
@@ -56,7 +56,7 @@ track Bass {
 
 track Riser {
   sound: SuperSynth.noise_riser
-  gain: 3.9db
+  gain: 3.5db
   effects {
     ChannelStrip { hpf_freq: 300hz  width: 1.6 }
   }
@@ -65,7 +65,7 @@ track Riser {
 
 track Kick {
   sound: DrumMachine.edm
-  gain: 9.9db
+  gain: 6.4db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
     ChannelStrip { hpf_freq: 30hz  low_freq: 65hz  low_gain: 2db  mid_freq: 380hz  mid_gain: -3db }
@@ -74,10 +74,10 @@ track Kick {
 
 track Drums {
   sound: DrumMachine.edm
-  gain: 4.7db
+  gain: -1db
   humanize { timing: 2ms  velocity: 0.05 }
   effects {
-    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms }
+    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms  mid_freq: 3.5khz  mid_gain: 3db  mid_q: 0.6 }
   }
   send { Room: -17db }
 }

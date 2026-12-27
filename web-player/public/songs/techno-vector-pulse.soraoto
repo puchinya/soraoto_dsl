@@ -17,7 +17,7 @@ track Lead {
 
 track Rumble {
   sound: SuperSynth.sub_bass
-  gain: 5.3db
+  gain: 5.6db
   effects {
     ChannelStrip { hpf_freq: 28hz }
   }
@@ -27,7 +27,7 @@ track Rumble {
 
 track Bass {
   sound: SuperSynth.reese_bass
-  gain: 5.8db
+  gain: 6.7db
   effects {
     ChannelStrip { hpf_freq: 90hz  comp_threshold: -22db  comp_ratio: 3 }
   }
@@ -37,7 +37,7 @@ track Bass {
 
 track Stabs {
   sound: SuperSynth.chord_stab
-  gain: -5.2db  pan: 0.25
+  gain: -4.6db  pan: 0.25
   effects {
     ChannelStrip { hpf_freq: 260hz  width: 1.5 }
   }
@@ -47,7 +47,7 @@ track Stabs {
 
 track Drone {
   sound: SuperSynth.ring_texture
-  gain: 8.7db  pan: -0.3
+  gain: 8.1db  pan: -0.3
   effects {
     ChannelStrip { hpf_freq: 180hz  width: 1.6 }
   }
@@ -66,7 +66,7 @@ track Pad {
 
 track Riser {
   sound: SuperSynth.noise_riser
-  gain: 4.9db
+  gain: 4.5db
   effects {
     ChannelStrip { hpf_freq: 300hz  width: 1.6 }
   }
@@ -75,7 +75,7 @@ track Riser {
 
 track Kick {
   sound: DrumMachine.edm
-  gain: 9.4db
+  gain: 5.9db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
     ChannelStrip { hpf_freq: 30hz  low_freq: 65hz  low_gain: 2db  mid_freq: 380hz  mid_gain: -3db }
@@ -84,10 +84,10 @@ track Kick {
 
 track Drums {
   sound: DrumMachine.edm
-  gain: 3.1db
+  gain: -0.2db
   humanize { timing: 1ms  velocity: 0.05 }
   effects {
-    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms }
+    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms  mid_freq: 3.5khz  mid_gain: 3db  mid_q: 0.6 }
   }
   send { Room: -17db }
 }
