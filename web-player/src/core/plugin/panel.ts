@@ -373,6 +373,11 @@ export class Panel {
 
   /** Does the steps of a button in order, and the rest not when one fails. All changes are one step back. */
   async run(steps: Step[]) {
+    // What needs nothing from the plugin comes at once, as a sound may only begin while the user presses.
+    const from = steps.findIndex((s) => s.kind !== "show" && s.kind !== "play");
+    for (const s of from < 0 ? steps : steps.slice(0, from)) void this.#step(s);
+    if (from < 0) return;
+    steps = steps.slice(from);
     for (const s of steps) if (s.kind === "import") { if (!await this.import(s.slot)) return; }
     await this.#queue(async () => {
       this.#open++;
@@ -386,6 +391,7 @@ export class Panel {
     if (s.kind === "set") this.#pending.values[s.parameter] = s.value;
     else if (s.kind === "reset") this.#pending.values[s.parameter] = this.usual(s.parameter);
     else if (s.kind === "show") this.show(s.state, s.value);
+    else if (s.kind === "play") this.#port.note(s.pitch, 0.8);
     else if (s.kind === "preset") this.#pending.preset = s.name;
     else if (s.kind === "run" || s.kind === "save" || s.kind === "copy") return this.#command(s.command, s.args, s.kind === "save" ? s.slot : undefined, s.kind === "copy");
     return true;

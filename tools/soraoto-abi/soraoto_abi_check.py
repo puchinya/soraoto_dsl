@@ -689,7 +689,7 @@ def check_interface(data: bytes, d: dict):
 
 
 # Operations that a command must not be named like, as a screen has them already.
-ACTIONS = {"set", "reset", "show", "import", "save", "preset", "save_preset"}
+ACTIONS = {"set", "reset", "show", "import", "save", "copy", "preset", "save_preset", "play"}
 TYPES = {"none", "bool", "int", "float", "string", "bytes", "files", "choices", "file"}
 
 

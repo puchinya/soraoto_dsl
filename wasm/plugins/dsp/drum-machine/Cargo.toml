@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 soraoto-dsp = { path = "../../../../engine/crates/soraoto-dsp" }
+soraoto-physical = { path = "../../../../engine/crates/soraoto-physical" }
 soraoto-plugin-sdk = { path = "../../../../engine/crates/soraoto-plugin-sdk" }
 
 [dev-dependencies]

@@ -1,11 +1,19 @@
 {
+  "analog": {
+    "id": 1720934466, "comment": "Early drum machine with a long pure kick and snappy snare, for hip-hop and electro", "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},
+    "values": {"kit": "analog", "tone": 0.55, "punch": 0.62, "room": 0.02, "humanize": 0, "output_gain": 0.3}
+  },
   "edm": {
     "id": 13735902, "comment": "Hard, bright and short, for dance music", "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},
-    "values": {"kit": "edm", "tone": 0.68, "punch": 0.88, "room": 0.025, "humanize": 0.035, "output_gain": 0.28}
+    "values": {"kit": "edm", "tone": 0.68, "punch": 0.88, "room": 0.025, "humanize": 0.035, "drive": 0.12, "output_gain": 0.28}
+  },
+  "jazz": {
+    "id": 2901147385, "comment": "Small open kit with a ringing kick and long, dark cymbals, for jazz and ballads", "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},
+    "values": {"kit": "jazz", "tone": 0.45, "punch": 0.4, "room": 0.14, "humanize": 0.14, "output_gain": 0.33}
   },
   "lofi": {
     "id": 785833910, "comment": "Dull and soft with uneven hits, for lo-fi and hip-hop", "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},
-    "values": {"kit": "lofi", "tone": 0.24, "punch": 0.44, "room": 0.08, "humanize": 0.15, "output_gain": 0.3}
+    "values": {"kit": "lofi", "tone": 0.24, "punch": 0.44, "room": 0.08, "humanize": 0.15, "drive": 0.2, "output_gain": 0.3}
   },
   "pop": {
     "id": 165504932, "comment": "Bright and tight, for pop", "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},
@@ -13,7 +21,7 @@
   },
   "rock": {
     "id": 1136515732, "comment": "Low and long with a hard hit, for rock", "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},
-    "values": {"kit": "rock", "tone": 0.54, "punch": 0.76, "room": 0.07, "humanize": 0.1, "output_gain": 0.31}
+    "values": {"kit": "rock", "tone": 0.54, "punch": 0.76, "room": 0.07, "humanize": 0.1, "drive": 0.08, "output_gain": 0.31}
   },
   "studio": {
     "id": 2250118190, "comment": "Neutral kit that fits most songs", "tags": ["factory", "instrument"], "attributes": {"soraoto.family": "Soraoto Drum Machine", "soraoto.engine": "soraoto.drum-machine", "soraoto.polyphony": "48", "soraoto.cpu_class": "low"},

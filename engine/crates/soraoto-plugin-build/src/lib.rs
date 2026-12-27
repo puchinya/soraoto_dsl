@@ -118,7 +118,7 @@ fn set_presets(descriptor: &mut Value, presets: &Map<String, Value>) {
 }
 
 /// Actions of a screen, whose names a command cannot have (§69.6, §69.9).
-const ACTIONS: [&str; 7] = ["set", "reset", "show", "import", "save", "preset", "save_preset"];
+const ACTIONS: [&str; 9] = ["set", "reset", "show", "import", "save", "copy", "preset", "save_preset", "play"];
 const TYPES: [&str; 9] = ["none", "bool", "int", "float", "string", "bytes", "files", "choices", "file"];
 
 /// The optional fields of §70.2 and §70.12.

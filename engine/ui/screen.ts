@@ -22,7 +22,7 @@ export type Said = string | Record<string, string>;
 export type Argument = { kind: "parameter" | "slot"; name: string } | { kind: "value"; value: string | number | boolean };
 export type Step =
   | { kind: "set"; parameter: string; value: string | number | boolean } | { kind: "reset"; parameter: string } | { kind: "show"; state: string; value: string }
-  | { kind: "import"; slot: string } | { kind: "save"; slot: string; command: string; args: Argument[] } | { kind: "copy"; command: string; args: Argument[] } | { kind: "run"; command: string; args: Argument[] } | { kind: "preset"; name: string } | { kind: "save_preset" };
+  | { kind: "import"; slot: string } | { kind: "save"; slot: string; command: string; args: Argument[] } | { kind: "copy"; command: string; args: Argument[] } | { kind: "run"; command: string; args: Argument[] } | { kind: "preset"; name: string } | { kind: "save_preset" } | { kind: "play"; pitch: number };
 export type Condition =
   | { kind: "and" | "or"; of: Condition[] } | { kind: "not"; of: Condition }
   | { kind: "parameter" | "state" | "view"; name: string; compare?: string; value?: string | number | boolean } | { kind: "empty" | "missing" | "running" | "failed"; name: string };
@@ -34,12 +34,12 @@ export type Part =
 export interface Screen { name: string; size: Settings; theme: Settings; languages: string[]; states: Record<string, string[]>; parts: Part[] }
 
 type Kind = "number" | "count" | "length" | "bool" | "words" | "label" | "color" | "picture" | "parameter" | "parameters" | "queues" | "steps" | "options" | "https" | "style" | readonly string[];
-const PLACED: Record<string, Kind> = { width: "length", height: "length", grow: "number", x: "number", y: "number", style: "style", hint: "words", enabled: "parameter", color: "color", size: ["small", "medium", "large"], label: "label" };
+const PLACED: Record<string, Kind> = { width: "length", height: "length", grow: "number", x: "length", y: "length", style: "style", hint: "words", enabled: "parameter", color: "color", size: ["small", "medium", "large"], label: "label" };
 const LAYOUT: Record<string, Kind> = { ...PLACED, gap: "number", padding: "number", align: ["start", "center", "end", "stretch"], background: "color", image: "picture" }, DRAWN: Record<string, Kind> = { image: "picture", frames: "count" };
 /** The settings of each part beside the common ones, and the children it may have when it is not a box for everything. */
 const PARTS: Record<string, { settings: Record<string, Kind>; children?: readonly string[]; needs?: readonly string[] }> = {
-  column: { settings: LAYOUT }, row: { settings: { ...LAYOUT, wrap: "bool" } }, grid: { settings: { ...LAYOUT, columns: "count" } }, group: { settings: { ...LAYOUT, title: "words" } }, layer: { settings: LAYOUT },
-  button: { settings: { ...PLACED, run: "steps" }, children: [], needs: ["run", "label"] }, menu: { settings: {}, children: ["item"] }, item: { settings: { label: "words", enabled: "parameter", run: "steps" }, children: [], needs: ["label", "run"] },
+  column: { settings: LAYOUT }, row: { settings: { ...LAYOUT, wrap: "bool" } }, grid: { settings: { ...LAYOUT, columns: "count" } }, group: { settings: { ...LAYOUT, title: "words" } }, layer: { settings: { ...LAYOUT, aspect: "number" } },
+  button: { settings: { ...PLACED, run: "steps", look: ["plain", "pad", "spot"] }, children: [], needs: ["run", "label"] }, menu: { settings: {}, children: ["item"] }, item: { settings: { label: "words", enabled: "parameter", run: "steps" }, children: [], needs: ["label", "run"] },
   envelope: { settings: { ...PLACED, ...DRAWN, delay: "parameter", attack: "parameter", hold: "parameter", decay: "parameter", sustain: "parameter", release: "parameter" }, children: ["menu"] },
   filter_curve: { settings: PLACED, children: ["band", "menu"] }, band: { settings: { label: "words", enabled: "parameter", frequency: "parameter", gain: "parameter", q: "parameter", kind: "parameter", slope: "parameter" }, children: [], needs: ["frequency"] },
   spacer: { settings: {} }, divider: { settings: {} }, presets: { settings: { ...PLACED, save: "bool" }, children: ["menu"] },
@@ -53,7 +53,7 @@ const PARTS: Record<string, { settings: Record<string, Kind>; children?: readonl
 const FITS: Record<string, readonly Parameter["type"][]> = { knob: ["float", "int"], slider: ["float", "int"], number: ["float", "int"], xy: ["float", "int"], toggle: ["bool"], select: ["enum", "string"], segments: ["enum", "string"], text_field: ["string"], meter: ["float", "int"] };
 const THEME: Record<string, Kind> = { accent: "color", background: "color", surface: "color", text: "color", font_size: "number" }, SIZES = ["width", "height", "min_width", "min_height", "max_width", "max_height"], SIZE: Record<string, Kind> = Object.fromEntries(SIZES.map((k) => [k, "number"]));
 /** Names that a command cannot have (spec §69.6, §69.9). */
-export const STEPS: ReadonlySet<string> = new Set(["set", "reset", "show", "import", "save", "copy", "preset", "save_preset"]);
+export const STEPS: ReadonlySet<string> = new Set(["set", "reset", "show", "import", "save", "copy", "preset", "save_preset", "play"]);
 
 export function readScreen(source: string, profile: Profile, name?: string): { screen?: Screen; diagnostics: Diagnostic[] } {
   const { file, diagnostics, report } = parseScreen(source, name);
@@ -192,9 +192,9 @@ class Checker {
     const wrong = (what: string) => this.say("type", `${key} takes ${what}`, v), n = this.number(v);
     if (typeof kind === "object") return v.kind === "path" && kind.includes(v.text) ? v.text : wrong(`one of ${kind.join(", ")}`);
     switch (kind) {
-      case "number": return n !== undefined && (n >= 0 || key === "x" || key === "y") ? n : wrong("a number");
+      case "number": return n !== undefined && n >= 0 && !(key === "aspect" && !n) ? n : wrong("a number");
       case "count": return n !== undefined && Number.isInteger(n) && n > 0 && n <= 1000 ? n : wrong("a whole number above 0");
-      case "length": return n !== undefined && n >= 0 ? n : v.kind === "number" && /^\d+(?:\.\d+)?%$/.test(v.text) ? v.text : wrong("a number or a part like 50%");
+      case "length": return n !== undefined && (n >= 0 || key === "x" || key === "y") ? n : v.kind === "number" && /^\d+(?:\.\d+)?%$/.test(v.text) ? v.text : wrong("a number or a part like 50%");
       case "bool": return v.kind === "constant" ? v.text === "true" : wrong("true or false");
       case "label": if (v.kind === "constant" && v.text === "false") return false; return this.words(v, around);
       case "words": return this.words(v, around);
@@ -264,6 +264,7 @@ class Checker {
         return this.profile.command(run.command)!.result === "string" ? { kind: "copy", ...run } : this.say("type", `${run.command} does not give a text`, args[0]);
       }
       case "preset": { if (!count(1)) return; const v = args[0]; return v.kind !== "string" ? this.say("type", "preset needs a text", v) : this.profile.preset(v.value) ? { kind: "preset", name: v.value } : this.say("unknown", `There is no preset ${v.value}`, v); }
+      case "play": { if (!count(1)) return; const n = this.plain(args[0], around), pitch = typeof n === "string" && /^\d+$/.test(n) ? Number(n) : n; return typeof pitch === "number" && Number.isInteger(pitch) && pitch >= 0 && pitch <= 127 ? { kind: "play", pitch } : this.say("type", "play needs a key from 0 to 127", args[0]); }
       case "save_preset": return count(0) ? { kind: "save_preset" } : undefined;
       default: { const run = this.command(c, around); return run && { kind: "run", ...run }; }
     }
