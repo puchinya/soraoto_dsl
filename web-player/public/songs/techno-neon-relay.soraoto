@@ -17,7 +17,7 @@ track Lead {
 
 track Saws {
   sound: SuperSynth.supersaw_lead { filter_cutoff: 4khz }
-  gain: -8.2db
+  gain: -7.3db
   effects {
     ChannelStrip { hpf_freq: 240hz  width: 1.7 }
   }
@@ -27,9 +27,9 @@ track Saws {
 
 track Arp {
   sound: SuperSynth.bright_pluck
-  gain: -2.7db  pan: 0.3
+  gain: -5.5db  pan: 0.3
   effects {
-    ChannelStrip { hpf_freq: 350hz }
+    ChannelStrip { hpf_freq: 350hz  low_freq: 450hz  low_gain: -6db  high_freq: 5khz  high_gain: 5db }
   }
   duck { Kick: -5db { attack: 3ms  release: 174ms } }
   send { Room: -11db  Echo: -11db }
@@ -63,7 +63,7 @@ track Pad {
 
 track Bass {
   sound: SuperSynth.synth_bass
-  gain: 4.8db
+  gain: 5.4db
   effects {
     ChannelStrip { hpf_freq: 34hz  comp_threshold: -24db  comp_ratio: 4 }
   }
@@ -72,7 +72,7 @@ track Bass {
 
 track Riser {
   sound: SuperSynth.noise_riser
-  gain: 3.9db
+  gain: 3.5db
   effects {
     ChannelStrip { hpf_freq: 300hz  width: 1.6 }
   }
@@ -81,7 +81,7 @@ track Riser {
 
 track Kick {
   sound: DrumMachine.edm
-  gain: 9.4db
+  gain: 5.8db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
     ChannelStrip { hpf_freq: 30hz  low_freq: 65hz  low_gain: 2db  mid_freq: 380hz  mid_gain: -3db }
@@ -90,10 +90,10 @@ track Kick {
 
 track Drums {
   sound: DrumMachine.edm
-  gain: 5.1db
+  gain: 1db
   humanize { timing: 1ms  velocity: 0.05 }
   effects {
-    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms }
+    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms  mid_freq: 3.5khz  mid_gain: 3db  mid_q: 0.6 }
   }
   send { Room: -17db }
 }
@@ -154,7 +154,7 @@ section Intro 8 {
   }
   Lead.sound.filter_cutoff { 2310hz -> 3222hz }
   Saws.sound.filter_cutoff { 989hz -> 1567hz }
-  Arp.sound.filter_cutoff { 1249hz -> 1933hz }
+  Arp.sound.filter_cutoff { 1980hz -> 3060hz }
   Saws.width { 1.14 -> 1.31 }
   Lead.send.Echo { -9.6db -> -10.4db }
   Drums.effects.ChannelStrip.high_gain { -0.4db -> 0.4db }
@@ -233,7 +233,7 @@ section A 16 {
   }
   Lead.sound.filter_cutoff { 3222hz -> 2728hz }
   Saws.sound.filter_cutoff { 1567hz -> 1245hz }
-  Arp.sound.filter_cutoff { 1933hz -> 1554hz }
+  Arp.sound.filter_cutoff { 3060hz -> 2460hz }
   Saws.width { 1.31 -> 1.23 }
   Lead.send.Echo { -10.4db -> -10.0db }
   Drums.effects.ChannelStrip.high_gain { 0.4db -> 0.0db }
@@ -329,7 +329,7 @@ section B 16 {
   }
   Lead.sound.filter_cutoff { 2728hz -> 7402hz }
   Saws.sound.filter_cutoff { 1245hz -> 4956hz }
-  Arp.sound.filter_cutoff { 1554hz -> 5765hz }
+  Arp.sound.filter_cutoff { 2460hz -> 9130hz }
   Saws.width { 1.23 -> 1.76 }
   Lead.send.Echo { -10.0db -> -12.4db }
   Drums.effects.ChannelStrip.high_gain { 0.0db -> 2.4db }
@@ -412,7 +412,7 @@ section Hook 16 {
   }
   Lead.sound.filter_cutoff { 7402hz -> 4135hz }
   Saws.sound.filter_cutoff { 4956hz -> 2214hz }
-  Arp.sound.filter_cutoff { 5765hz -> 2683hz }
+  Arp.sound.filter_cutoff { 9130hz -> 4250hz }
   Saws.width { 1.76 -> 1.45 }
   Lead.send.Echo { -12.4db -> -11.0db }
   Drums.effects.ChannelStrip.high_gain { 2.4db -> 1.0db }
@@ -476,7 +476,7 @@ section Break 8 {
   }
   Lead.sound.filter_cutoff { 4135hz -> 9500hz }
   Saws.sound.filter_cutoff { 2214hz -> 7000hz }
-  Arp.sound.filter_cutoff { 2683hz -> 8000hz }
+  Arp.sound.filter_cutoff { 4250hz -> 12670hz }
   Saws.width { 1.45 -> 1.9 }
   Lead.send.Echo { -11.0db -> -13db }
   Drums.effects.ChannelStrip.high_gain { 1.0db -> 3db }
@@ -575,7 +575,7 @@ section Final 16 {
   }
   Lead.sound.filter_cutoff { 9500hz -> 3501hz }
   Saws.sound.filter_cutoff { 7000hz -> 1758hz }
-  Arp.sound.filter_cutoff { 8000hz -> 2157hz }
+  Arp.sound.filter_cutoff { 12670hz -> 3420hz }
   Saws.width { 1.9 -> 1.36 }
   Lead.send.Echo { -13db -> -10.6db }
   Drums.effects.ChannelStrip.high_gain { 3db -> 0.6db }

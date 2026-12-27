@@ -7,7 +7,7 @@ key: A.minor
 
 track Lead {
   sound: SuperSynth.glass_pluck { amp_release: 1.2s }
-  gain: 6.8db
+  gain: 7.1db
   effects {
     ChannelStrip { hpf_freq: 200hz  high_gain: 2db }
   }
@@ -15,8 +15,8 @@ track Lead {
 }
 
 track Voice {
-  sound: SuperSynth.flute_air
-  gain: -0.1db  pan: 0.15
+  sound: SuperSynth.vocal_ah
+  gain: -0.9db  pan: 0.15
   effects {
     ChannelStrip { hpf_freq: 250hz }
   }
@@ -24,7 +24,7 @@ track Voice {
 }
 
 track Choir {
-  sound: SuperSynth.choir_pad
+  sound: SuperSynth.choir_ooh
   gain: -4.1db
   effects {
     ChannelStrip { hpf_freq: 160hz  width: 1.6 }
@@ -34,7 +34,7 @@ track Choir {
 
 track Pad {
   sound: SuperSynth.dark_pad
-  gain: 5.3db  pan: -0.1
+  gain: 4.9db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 70hz  width: 1.5 }
   }
@@ -61,7 +61,7 @@ track Piano {
 
 track Bass {
   sound: SuperSynth.sub_bass
-  gain: 3.9db
+  gain: 3.6db
   effects {
     ChannelStrip { hpf_freq: 28hz }
   }
@@ -69,7 +69,7 @@ track Bass {
 
 track Kick {
   sound: DrumMachine.studio
-  gain: 12db
+  gain: 10.3db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
     ChannelStrip { hpf_freq: 30hz  low_freq: 65hz  low_gain: 2db  mid_freq: 380hz  mid_gain: -3db }
@@ -78,7 +78,7 @@ track Kick {
 
 track Drums {
   sound: DrumMachine.studio
-  gain: 5.2db
+  gain: 6.6db
   humanize { timing: 6ms  velocity: 0.1 }
   effects {
     ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms }

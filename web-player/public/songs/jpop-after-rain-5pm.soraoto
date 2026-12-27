@@ -15,7 +15,7 @@ track Lead {
 }
 
 track Sax {
-  sound: SuperSynth.sax_warm
+  sound: SuperSynth.alto_sax
   gain: 6.7db
   effects {
     ChannelStrip { hpf_freq: 160hz  comp_threshold: -22db  comp_ratio: 3 }
@@ -25,7 +25,7 @@ track Sax {
 
 track Keys {
   sound: SuperSynth.ep_bell
-  gain: -1.9db  pan: 0.12
+  gain: -2.3db  pan: 0.12
   effects {
     ChannelStrip { hpf_freq: 120hz  high_gain: 1.5db }
   }
@@ -43,16 +43,16 @@ track Piano {
 
 track Guitar {
   sound: SuperSynth.clean_guitar
-  gain: -0.7db  pan: -0.45
+  gain: 1db  pan: -0.45
   effects {
-    ChannelStrip { hpf_freq: 250hz  high_gain: 3db }
+    ChannelStrip { hpf_freq: 250hz  high_gain: 5db  low_freq: 350hz  low_gain: -3db  high_freq: 3.5khz }
   }
   send { Room: -14db  Echo: -15db }
 }
 
 track Strings {
   sound: SuperSynth.strings_wide
-  gain: 2.4db  pan: -0.1
+  gain: 1.2db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 220hz }
   }
@@ -71,7 +71,7 @@ track Pad {
 
 track Bass {
   sound: SuperSynth.round_bass
-  gain: 6.4db
+  gain: 6.2db
   effects {
     ChannelStrip { hpf_freq: 30hz  mid_freq: 700hz  mid_gain: 4db  comp_threshold: -24db  comp_ratio: 4 }
   }
@@ -80,7 +80,7 @@ track Bass {
 
 track Kick {
   sound: DrumMachine.lofi
-  gain: 10.8db
+  gain: 5.7db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
     ChannelStrip { hpf_freq: 30hz  low_freq: 65hz  low_gain: 2db  mid_freq: 380hz  mid_gain: -3db }
@@ -89,10 +89,10 @@ track Kick {
 
 track Drums {
   sound: DrumMachine.lofi
-  gain: 6.6db
+  gain: 4.6db
   humanize { timing: 9ms  velocity: 0.09 }
   effects {
-    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms }
+    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms  mid_freq: 3.5khz  mid_gain: 3db  mid_q: 0.6 }
   }
   send { Room: -17db }
 }

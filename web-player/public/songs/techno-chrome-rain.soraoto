@@ -16,7 +16,7 @@ track Lead {
 
 track DubChord {
   sound: SuperSynth.ep_bell
-  gain: 8.2db  pan: -0.1
+  gain: 9.5db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 200hz  lpf_freq: 7khz  width: 1.5 }
   }
@@ -36,7 +36,7 @@ track Pad {
 
 track Bass {
   sound: SuperSynth.round_bass
-  gain: 7.7db
+  gain: 8.3db
   effects {
     ChannelStrip { hpf_freq: 32hz  mid_freq: 700hz  mid_gain: 3db  comp_threshold: -24db  comp_ratio: 4 }
   }
@@ -45,7 +45,7 @@ track Bass {
 
 track Rain {
   sound: SuperSynth.digital_bell
-  gain: -6.7db  pan: -0.45
+  gain: -5.7db  pan: -0.45
   effects {
     ChannelStrip { hpf_freq: 900hz }
   }
@@ -54,8 +54,8 @@ track Rain {
 }
 
 track Kick {
-  sound: DrumMachine.studio
-  gain: 10.5db
+  sound: DrumMachine.analog
+  gain: 6.5db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
     ChannelStrip { hpf_freq: 30hz  low_freq: 65hz  low_gain: 2db  mid_freq: 380hz  mid_gain: -3db }
@@ -63,11 +63,11 @@ track Kick {
 }
 
 track Drums {
-  sound: DrumMachine.studio
-  gain: 3.8db
+  sound: DrumMachine.analog
+  gain: 2.5db
   humanize { timing: 4ms  velocity: 0.08 }
   effects {
-    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms }
+    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms  mid_freq: 3.5khz  mid_gain: 3db  mid_q: 0.6 }
   }
   send { Room: -13db }
 }

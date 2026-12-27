@@ -14,7 +14,7 @@ let mute_a = { @8 [a2 e3]!mp{ gate: 0.66 technique: palm_mute } }
 
 track Lead {
   sound: SuperSynth.synth_strings
-  gain: 1.8db
+  gain: 2.2db
   effects {
     ChannelStrip { hpf_freq: 180hz  mid_freq: 2.6khz  mid_gain: 2db  comp_threshold: -22db  comp_ratio: 3 }
   }
@@ -22,8 +22,8 @@ track Lead {
 }
 
 track LeadBrass {
-  sound: SuperSynth.pop_brass
-  gain: 2.1db  pan: 0.1
+  sound: SuperSynth.brass_pop
+  gain: 1.1db  pan: 0.1
   effects {
     ChannelStrip { hpf_freq: 140hz }
   }
@@ -31,8 +31,8 @@ track LeadBrass {
 }
 
 track Ostinato {
-  sound: SuperSynth.strings_wide
-  gain: 1.1db  pan: -0.25
+  sound: SuperSynth.strings_wide { amp_attack: 20ms  amp_release: 250ms }
+  gain: 2.7db  pan: -0.25
   effects {
     ChannelStrip { hpf_freq: 200hz  high_gain: 3db }
   }
@@ -40,8 +40,8 @@ track Ostinato {
 }
 
 track LowBrass {
-  sound: SuperSynth.warm_brass
-  gain: -1.3db  pan: 0.25
+  sound: SuperSynth.trombone { unison_voices: 3 }
+  gain: -2.1db  pan: 0.25
   effects {
     ChannelStrip { hpf_freq: 70hz }
   }
@@ -49,8 +49,8 @@ track LowBrass {
 }
 
 track Choir {
-  sound: SuperSynth.choir_pad
-  gain: -7.3db
+  sound: SuperSynth.choir_aah
+  gain: -9.3db
   effects {
     ChannelStrip { hpf_freq: 220hz  width: 1.6 }
   }
@@ -60,15 +60,17 @@ track Choir {
 track GuitarLeft {
   sound: SuperSynth.driven_guitar
   performance: guitar
-  gain: -3.6db  pan: -0.75
+  gain: -1.4db  pan: -0.75
   effects {
     ChannelStrip {
       hpf_freq: 110hz
-      low_freq: 300hz
-      low_gain: -2db
+      low_freq: 240hz
+      low_gain: -5db
       mid_freq: 1.8khz
       mid_gain: 1.5db
       lpf_freq: 9khz
+      high_freq: 3khz
+      high_gain: 5db
     }
   }
   send { Room: -20db }
@@ -77,15 +79,17 @@ track GuitarLeft {
 track GuitarRight {
   sound: SuperSynth.driven_guitar { pluck_pick_position: 0.31  pluck_body_size: 0.6 }
   performance: guitar
-  gain: -3.7db  pan: 0.75
+  gain: -1.8db  pan: 0.75
   effects {
     ChannelStrip {
       hpf_freq: 110hz
-      low_freq: 300hz
-      low_gain: -2db
+      low_freq: 240hz
+      low_gain: -5db
       mid_freq: 1.8khz
       mid_gain: 1.5db
       lpf_freq: 9khz
+      high_freq: 3khz
+      high_gain: 5db
     }
   }
   send { Room: -20db }
@@ -102,7 +106,7 @@ track Bass {
 
 track Kick {
   sound: DrumMachine.rock
-  gain: 4.2db
+  gain: 0.6db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
     ChannelStrip { hpf_freq: 30hz  low_freq: 65hz  low_gain: 2db  mid_freq: 380hz  mid_gain: -3db }
@@ -111,10 +115,10 @@ track Kick {
 
 track Drums {
   sound: DrumMachine.rock
-  gain: 7.7db
+  gain: 3.4db
   humanize { timing: 3ms  velocity: 0.06 }
   effects {
-    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms }
+    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms  mid_freq: 3.5khz  mid_gain: 3db  mid_q: 0.6 }
   }
   send { Room: -14db }
 }
@@ -219,11 +223,11 @@ section Intro 8 {
     MidTom:   _ | %*6 | ....x..x........ |
     Crash:    ( X............... | _ | %*2 | )*2
   }
-  Lead.sound.filter_cutoff { 5604hz -> 4100hz }
+  Lead.sound.filter_cutoff { 8470hz -> 6200hz }
   Lead.send.Room { -10.4db -> -9.2db }
   Choir.width { 1.48 -> 1.24 }
   Drums.effects.ChannelStrip.high_gain { 1.8db -> 0.9db }
-  LowBrass.sound.filter_cutoff { 1927hz -> 1317hz }
+  LowBrass.sound.filter_cutoff { 7630hz -> 5210hz }
   GuitarLeft.effects.ChannelStrip.mid_gain { 1.5db -> 0.75db }
   GuitarRight.effects.ChannelStrip.mid_gain { 1.5db -> 0.75db }
 }
@@ -315,11 +319,11 @@ section A 16 {
     Hat:      x.x.x.x.x.x.x.x. | %*14 | _ |
     Crash:    ( X............... | _ | %*6 | )*2
   }
-  Lead.sound.filter_cutoff { 4100hz -> 5050hz }
+  Lead.sound.filter_cutoff { 6200hz -> 7630hz }
   Lead.send.Room { -9.2db -> -10.0db }
   Choir.width { 1.24 -> 1.4 }
   Drums.effects.ChannelStrip.high_gain { 0.9db -> 1.5db }
-  LowBrass.sound.filter_cutoff { 1317hz -> 1697hz }
+  LowBrass.sound.filter_cutoff { 5210hz -> 6720hz }
   GuitarLeft.effects.ChannelStrip.mid_gain { 0.75db -> 1.25db }
   GuitarRight.effects.ChannelStrip.mid_gain { 0.75db -> 1.25db }
 }
@@ -418,11 +422,11 @@ section B 8 {
     Hat:      _ | %*3 | x.x.x.x.x.x.x.x. | %*2 | _ |
     Crash:    X............... | _ | %*6 |
   }
-  Lead.sound.filter_cutoff { 5050hz -> 7271hz }
+  Lead.sound.filter_cutoff { 7630hz -> 10990hz }
   Lead.send.Room { -10.0db -> -11.4db }
   Choir.width { 1.4 -> 1.68 }
   Drums.effects.ChannelStrip.high_gain { 1.5db -> 2.55db }
-  LowBrass.sound.filter_cutoff { 1697hz -> 2646hz }
+  LowBrass.sound.filter_cutoff { 6720hz -> 10470hz }
   GuitarLeft.effects.ChannelStrip.mid_gain { 1.25db -> 2.12db }
   GuitarRight.effects.ChannelStrip.mid_gain { 1.25db -> 2.12db }
 }
@@ -598,11 +602,11 @@ section Hook 16 {
     OpenHat:  x...x...x...x... | %*14 | _ |
     Crash:    ( X............... | _ | %*6 | )*2
   }
-  Lead.sound.filter_cutoff { 7271hz -> 3695hz }
+  Lead.sound.filter_cutoff { 10990hz -> 5590hz }
   Lead.send.Room { -11.4db -> -8.8db }
   Choir.width { 1.68 -> 1.16 }
   Drums.effects.ChannelStrip.high_gain { 2.55db -> 0.6db }
-  LowBrass.sound.filter_cutoff { 2646hz -> 1160hz }
+  LowBrass.sound.filter_cutoff { 10470hz -> 4590hz }
   GuitarLeft.effects.ChannelStrip.mid_gain { 2.12db -> 0.5db }
   GuitarRight.effects.ChannelStrip.mid_gain { 2.12db -> 0.5db }
 }
@@ -682,11 +686,11 @@ section Break 8 {
     Snare:    _ | %*6 | xxxxxxxxXXXX.... |
     Crash:    X............... | _ | %*6 |
   }
-  Lead.sound.filter_cutoff { 3695hz -> 8500hz }
+  Lead.sound.filter_cutoff { 5590hz -> 12850hz }
   Lead.send.Room { -8.8db -> -12db }
   Choir.width { 1.16 -> 1.8 }
   Drums.effects.ChannelStrip.high_gain { 0.6db -> 3db }
-  LowBrass.sound.filter_cutoff { 1160hz -> 3200hz }
+  LowBrass.sound.filter_cutoff { 4590hz -> 12670hz }
   GuitarLeft.effects.ChannelStrip.mid_gain { 0.5db -> 2.5db }
   GuitarRight.effects.ChannelStrip.mid_gain { 0.5db -> 2.5db }
 }
@@ -859,11 +863,11 @@ section Final 16 {
     OpenHat:  x...x...x...x... | %*14 | _ |
     Crash:    ( X............... | _ | %*2 | )*4
   }
-  Lead.sound.filter_cutoff { 8500hz -> 7659hz }
+  Lead.sound.filter_cutoff { 12850hz -> 11580hz }
   Lead.send.Room { -12db -> -11.6db }
   Choir.width { 1.8 -> 1.72 }
   Drums.effects.ChannelStrip.high_gain { 3db -> 2.7db }
-  LowBrass.sound.filter_cutoff { 3200hz -> 2819hz }
+  LowBrass.sound.filter_cutoff { 12670hz -> 11160hz }
   GuitarLeft.effects.ChannelStrip.mid_gain { 2.5db -> 2.25db }
   GuitarRight.effects.ChannelStrip.mid_gain { 2.5db -> 2.25db }
 }

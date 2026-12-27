@@ -14,7 +14,7 @@ let mute_g = { @8 [g2 d3]!mp{ gate: 0.66 technique: palm_mute } }
 
 track Lead {
   sound: SuperSynth.pulse_lead { filter_cutoff: 6khz }
-  gain: 2.7db
+  gain: 3.4db
   effects {
     ChannelStrip { hpf_freq: 180hz  mid_freq: 2.6khz  mid_gain: 2db  comp_threshold: -22db  comp_ratio: 3 }
   }
@@ -23,7 +23,7 @@ track Lead {
 
 track Acid {
   sound: SuperSynth.acid_bass
-  gain: -3.7db  pan: -0.15
+  gain: -3.3db  pan: -0.15
   effects {
     ChannelStrip { hpf_freq: 90hz  mid_gain: 2db }
   }
@@ -34,15 +34,17 @@ track Acid {
 track GuitarLeft {
   sound: SuperSynth.driven_guitar
   performance: guitar
-  gain: -2.1db  pan: -0.75
+  gain: 0.2db  pan: -0.75
   effects {
     ChannelStrip {
       hpf_freq: 110hz
-      low_freq: 300hz
-      low_gain: -2db
+      low_freq: 240hz
+      low_gain: -5db
       mid_freq: 1.8khz
       mid_gain: 1.5db
       lpf_freq: 9khz
+      high_freq: 3khz
+      high_gain: 5db
     }
   }
   send { Room: -20db }
@@ -50,15 +52,17 @@ track GuitarLeft {
 
 track GuitarRight {
   sound: SuperSynth.driven_guitar { pluck_pick_position: 0.31  pluck_body_size: 0.6 }
-  gain: -2.4db  pan: 0.75
+  gain: 0.5db  pan: 0.75
   effects {
     ChannelStrip {
       hpf_freq: 110hz
-      low_freq: 300hz
-      low_gain: -2db
+      low_freq: 240hz
+      low_gain: -5db
       mid_freq: 1.8khz
       mid_gain: 1.5db
       lpf_freq: 9khz
+      high_freq: 3khz
+      high_gain: 5db
     }
   }
   send { Room: -20db }
@@ -66,7 +70,7 @@ track GuitarRight {
 
 track Stabs {
   sound: SuperSynth.chord_stab
-  gain: -8.3db  pan: 0.3
+  gain: -7.6db  pan: 0.3
   effects {
     ChannelStrip { hpf_freq: 260hz  width: 1.5 }
   }
@@ -95,7 +99,7 @@ track Bass {
 
 track Kick {
   sound: DrumMachine.edm
-  gain: 7.3db
+  gain: 3.8db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
     ChannelStrip { hpf_freq: 30hz  low_freq: 65hz  low_gain: 2db  mid_freq: 380hz  mid_gain: -3db }
@@ -104,10 +108,10 @@ track Kick {
 
 track Drums {
   sound: DrumMachine.edm
-  gain: 8.1db
+  gain: 1.2db
   humanize { timing: 3ms  velocity: 0.06 }
   effects {
-    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms }
+    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms  mid_freq: 3.5khz  mid_gain: 3db  mid_q: 0.6 }
   }
   send { Room: -17db }
 }

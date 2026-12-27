@@ -32,7 +32,7 @@ track Piano {
 
 track Strings {
   sound: SuperSynth.strings_wide
-  gain: -2.5db  pan: 0.12
+  gain: -3.6db  pan: 0.12
   effects {
     ChannelStrip { hpf_freq: 220hz  high_gain: 2db }
   }
@@ -40,8 +40,8 @@ track Strings {
 }
 
 track Violas {
-  sound: SuperSynth.string_pad
-  gain: -2db  pan: -0.2
+  sound: SuperSynth.viola { unison_voices: 4 }
+  gain: -4.7db  pan: -0.2
   effects {
     ChannelStrip { hpf_freq: 180hz  width: 1.4 }
   }
@@ -49,8 +49,8 @@ track Violas {
 }
 
 track Glock {
-  sound: SuperSynth.digital_bell
-  gain: 1.6db  pan: 0.35
+  sound: SuperSynth.glockenspiel
+  gain: 3.2db  pan: 0.35
   effects {
     ChannelStrip { hpf_freq: 500hz }
   }
@@ -58,8 +58,8 @@ track Glock {
 }
 
 track Bass {
-  sound: SuperSynth.round_bass
-  gain: 6db
+  sound: SuperSynth.finger_bass
+  gain: 5.2db
   effects {
     ChannelStrip { hpf_freq: 35hz  mid_freq: 900hz  mid_gain: 3db  comp_threshold: -24db  comp_ratio: 4 }
   }
@@ -67,7 +67,7 @@ track Bass {
 
 track Kick {
   sound: DrumMachine.studio
-  gain: 11.3db
+  gain: 9.6db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
     ChannelStrip { hpf_freq: 30hz  low_freq: 65hz  low_gain: 2db  mid_freq: 380hz  mid_gain: -3db }
@@ -76,10 +76,10 @@ track Kick {
 
 track Drums {
   sound: DrumMachine.studio
-  gain: 4.3db
+  gain: 6.7db
   humanize { timing: 3ms  velocity: 0.06 }
   effects {
-    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms }
+    ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms  mid_freq: 3.5khz  mid_gain: 3db  mid_q: 0.6 }
   }
   send { Room: -14db }
 }
@@ -131,7 +131,7 @@ section Intro 4 {
   Lead.send.Room { -8.4db -> -8.6db }
   Lead.send.Echo { -15.4db -> -15.6db }
   Violas.width { 1.07 -> 1.1 }
-  Violas.sound.filter_cutoff { 2001hz -> 2110hz }
+  Violas.sound.filter_cutoff { 5430hz -> 5730hz }
   Piano.effects.ChannelStrip.high_gain { 0.4db -> 0.6db }
   Strings.send.Room { -6.4db -> -6.6db }
 }
@@ -167,7 +167,7 @@ section A 8 {
   Lead.send.Room { -8.6db -> -9.4db }
   Lead.send.Echo { -15.6db -> -16.4db }
   Violas.width { 1.1 -> 1.24 }
-  Violas.sound.filter_cutoff { 2110hz -> 2609hz }
+  Violas.sound.filter_cutoff { 5730hz -> 7080hz }
   Piano.effects.ChannelStrip.high_gain { 0.6db -> 1.4db }
   Strings.send.Room { -6.6db -> -7.4db }
 }
@@ -225,7 +225,7 @@ section B 4 {
   Lead.send.Room { -9.4db -> -10.8db }
   Lead.send.Echo { -16.4db -> -17.8db }
   Violas.width { 1.24 -> 1.49 }
-  Violas.sound.filter_cutoff { 2609hz -> 3783hz }
+  Violas.sound.filter_cutoff { 7080hz -> 10270hz }
   Piano.effects.ChannelStrip.high_gain { 1.4db -> 2.8db }
   Strings.send.Room { -7.4db -> -8.8db }
 }
@@ -316,7 +316,7 @@ section Hook 8 {
   Lead.send.Room { -10.8db -> -10.0db }
   Lead.send.Echo { -17.8db -> -17.0db }
   Violas.width { 1.49 -> 1.35 }
-  Violas.sound.filter_cutoff { 3783hz -> 3059hz }
+  Violas.sound.filter_cutoff { 10270hz -> 8300hz }
   Piano.effects.ChannelStrip.high_gain { 2.8db -> 2.0db }
   Strings.send.Room { -8.8db -> -8.0db }
 }
@@ -375,7 +375,7 @@ section Break 4 {
   Lead.send.Room { -10.0db -> -12db }
   Lead.send.Echo { -17.0db -> -19db }
   Violas.width { 1.35 -> 1.7 }
-  Violas.sound.filter_cutoff { 3059hz -> 5200hz }
+  Violas.sound.filter_cutoff { 8300hz -> 14110hz }
   Piano.effects.ChannelStrip.high_gain { 2.0db -> 4db }
   Strings.send.Room { -8.0db -> -10db }
 }
@@ -516,7 +516,7 @@ section Final 16 {
   Lead.send.Room { -12db -> -8.8db }
   Lead.send.Echo { -19db -> -15.8db }
   Violas.width { 1.7 -> 1.14 }
-  Violas.sound.filter_cutoff { 5200hz -> 2225hz }
+  Violas.sound.filter_cutoff { 14110hz -> 6040hz }
   Piano.effects.ChannelStrip.high_gain { 4db -> 0.8db }
   Strings.send.Room { -10db -> -6.8db }
 }

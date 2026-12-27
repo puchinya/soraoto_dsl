@@ -1,4 +1,4 @@
-// A walk through open fields in D major: flute, harp, nylon-like guitar, strings and light hand percussion.
+// A walk through open fields in D major: flute, harp, nylon guitar, strings and light hand percussion.
 
 title: "Wind over Lumeria"
 tempo: 92
@@ -6,8 +6,8 @@ meter: 4/4
 key: D.major
 
 track Lead {
-  sound: SuperSynth.flute_air
-  gain: 1db
+  sound: SuperSynth.concert_flute
+  gain: 3.1db
   effects {
     ChannelStrip { hpf_freq: 200hz  comp_threshold: -22db  comp_ratio: 2.5 }
   }
@@ -15,8 +15,8 @@ track Lead {
 }
 
 track Cello {
-  sound: SuperSynth.sax_warm
-  gain: 5.9db  pan: -0.1
+  sound: SuperSynth.cello
+  gain: 5db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 120hz  lpf_freq: 7khz }
   }
@@ -25,25 +25,25 @@ track Cello {
 
 track Harp {
   sound: SuperSynth.harp_glass
-  gain: 4.2db  pan: -0.35
+  gain: 5db  pan: -0.35
   effects {
-    ChannelStrip { hpf_freq: 130hz  high_gain: 2db }
+    ChannelStrip { hpf_freq: 130hz  high_gain: 2db  low_freq: 250hz  low_gain: -3db  high_freq: 5khz }
   }
   send { Room: -9db }
 }
 
 track Guitar {
-  sound: SuperSynth.clean_guitar
-  gain: -3.3db  pan: 0.4
+  sound: SuperSynth.nylon_guitar
+  gain: 4.9db  pan: 0.4
   effects {
-    ChannelStrip { hpf_freq: 140hz  high_gain: 3db }
+    ChannelStrip { hpf_freq: 140hz  high_gain: 6db  low_freq: 250hz  low_gain: -3db  high_freq: 3khz }
   }
   send { Room: -13db }
 }
 
 track Strings {
   sound: SuperSynth.strings_wide
-  gain: 1.9db  pan: -0.1
+  gain: 0.7db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 220hz  high_gain: 2db }
   }
@@ -52,7 +52,7 @@ track Strings {
 
 track Pad {
   sound: SuperSynth.airy_pad
-  gain: -5.4db
+  gain: -5.7db
   effects {
     ChannelStrip { hpf_freq: 200hz  width: 1.4 }
   }
@@ -60,8 +60,8 @@ track Pad {
 }
 
 track Marimba {
-  sound: SuperSynth.mallet
-  gain: 0.3db  pan: 0.2
+  sound: SuperSynth.marimba
+  gain: -0.6db  pan: 0.2
   effects {
     ChannelStrip { hpf_freq: 300hz }
   }
@@ -69,8 +69,8 @@ track Marimba {
 }
 
 track Bass {
-  sound: SuperSynth.round_bass
-  gain: 5.9db
+  sound: SuperSynth.contrabass { unison_voices: 3 }
+  gain: 3.6db
   effects {
     ChannelStrip { hpf_freq: 35hz  mid_freq: 900hz  mid_gain: 3db  comp_threshold: -24db  comp_ratio: 4 }
   }
@@ -78,7 +78,7 @@ track Bass {
 
 track Kick {
   sound: DrumMachine.studio
-  gain: 10.3db
+  gain: 8.2db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
     ChannelStrip { hpf_freq: 30hz  low_freq: 65hz  low_gain: 2db  mid_freq: 380hz  mid_gain: -3db }
@@ -87,7 +87,7 @@ track Kick {
 
 track Drums {
   sound: DrumMachine.studio
-  gain: 5.4db
+  gain: 4.7db
   humanize { timing: 8ms  velocity: 0.1 }
   effects {
     ChannelStrip { hpf_freq: 90hz  comp_threshold: -16db  comp_ratio: 3  comp_attack: 15ms }
@@ -144,7 +144,7 @@ section Intro 4 {
     [b3 d4 g] |
     [a3 d4 f#] |
   }
-  Lead.sound.filter_cutoff { 3962hz -> 4304hz }
+  Lead.sound.filter_cutoff { 8310hz -> 9020hz }
   Lead.send.Room { -7.45db -> -7.75db }
   Pad.width { 1.12 -> 1.2 }
   Strings.send.Room { -5.6db -> -6.0db }
@@ -215,7 +215,7 @@ section A 8 {
     @16
     Shaker: x.gxx.gxx.gxx.gx | %*7 |
   }
-  Lead.sound.filter_cutoff { 4304hz -> 5292hz }
+  Lead.sound.filter_cutoff { 9020hz -> 11100hz }
   Lead.send.Room { -7.75db -> -8.5db }
   Pad.width { 1.2 -> 1.4 }
   Strings.send.Room { -6.0db -> -7.0db }
@@ -316,7 +316,7 @@ section B 8 {
     MidTom: ( _ | %*2 | ..........x.xx.. | )*2
     LowTom: x.....x...x..... | %*7 |
   }
-  Lead.sound.filter_cutoff { 5292hz -> 6506hz }
+  Lead.sound.filter_cutoff { 11100hz -> 13640hz }
   Lead.send.Room { -8.5db -> -9.25db }
   Pad.width { 1.4 -> 1.6 }
   Strings.send.Room { -7.0db -> -8.0db }
@@ -418,7 +418,7 @@ section Hook 8 {
     Shaker:     xgxgxgxgxgxgxgxg | %*7 |
     Crash:      X............... | _ | %*6 |
   }
-  Lead.sound.filter_cutoff { 6506hz -> 4674hz }
+  Lead.sound.filter_cutoff { 13640hz -> 9800hz }
   Lead.send.Room { -9.25db -> -8.05db }
   Pad.width { 1.6 -> 1.28 }
   Strings.send.Room { -8.0db -> -6.4db }
@@ -492,7 +492,7 @@ section Break 8 {
     Shaker: x...g...x...g... | %*7 |
     Crash:  X............... | _ | %*6 |
   }
-  Lead.sound.filter_cutoff { 4674hz -> 8000hz }
+  Lead.sound.filter_cutoff { 9800hz -> 16770hz }
   Lead.send.Room { -8.05db -> -10db }
   Pad.width { 1.28 -> 1.8 }
   Strings.send.Room { -6.4db -> -9db }
@@ -649,7 +649,7 @@ section Final 16 {
     Shaker:     xgxgxgxgxgxgxgxg | %*15 |
     Crash:      ( X............... | _ | %*6 | )*2
   }
-  Lead.sound.filter_cutoff { 8000hz -> 4129hz }
+  Lead.sound.filter_cutoff { 16770hz -> 8660hz }
   Lead.send.Room { -10db -> -7.6db }
   Pad.width { 1.8 -> 1.16 }
   Strings.send.Room { -9db -> -5.8db }
