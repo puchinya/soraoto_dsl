@@ -43,7 +43,8 @@ section A 2 {
 
 - `render`は、違う名前でいくつも書けます。アプリの**WAVを書き出す**は、最初の1つを使います。
 - アプリが書き出せるのは、16ビットか24ビットで、8〜192 kHzの、曲全体のWAVです。`32bit`や`tracks`を書くと、書き出せません。
-- `tail_limit`、`dither_seed`、`deterministic_dsp`は、書いても、アプリの書き出しは変わりません。
+- `tail_limit`は上限です。響きが先に消える曲では、長くしてもファイルは長くなりません。
+- `dither_seed`と`deterministic_dsp`は、書いても、アプリの書き出しは変わりません。
 - `sample_rate`などを画面で決める方法は、[音声に書き出す](export-audio.md)にあります。
 
 ## `export midi` {#midi}
