@@ -146,7 +146,7 @@ is("places on the strings that cannot be", [["guitar", "c2:4"], ["guitar", "e4:4
 // Channels
 const BAND = `instrument Piano { sound: SuperSynth.concert_grand gain: -2db }\ngroup Band { gain: -1db effects { Compressor } apply: Transpose(12st)\n track R { sound: Piano }\n track L { sound: Piano }\n track Bass { sound: SuperSynth.ep_keys duck { Drums.Kick: -8db { attack: 5ms } } modulate { sound.filter_cutoff: 100hz { lfo: sine rate: 1/4 } } } }\ntrack Drums { sound: DrumMachine send { FX: -6db } }\ntrack More = Drums { gain: -2db }\nbus FX { effects { StereoDelay { time: 1/8d mode: ping_pong feedback_filter { high_pass: 200hz } } } }\n`, PLAY = "section A 1 { R { c4:4 | } L { c3:4 | } L.sustain: 1 Bass { c2:4 | } Drums { Kick: x...x...x...x... | } }\n";
 {
-  const { song, diagnostics } = build(`${BAND}${PLAY}render Main { format: wav tail_limit: 3s deterministic_dsp: true tracks: [Piano, Bass] }\nexport midi { tracks: [R, L] ppq: 480 }`), bass = channel(song, "Bass");
+  const { song, diagnostics } = build(`${BAND}${PLAY}render Main { format: wav tail_limit: 3s deterministic_dsp: true normalize: overload_only dither: none tracks: [Piano, Bass] }\nexport midi { tracks: [R, L] ppq: 480 }`), bass = channel(song, "Bass");
   is("channels have no error", diagnostics, []);
   is("where channels go", song.channels.map((c) => `${c.name} ${c.kind} ${c.to}`), ["Piano instrument master", "Band group master", "Bass track Band", "Drums track master", "More track master", "FX bus master", "master master undefined"]);
   is("two tracks play one instrument", song.tracks.slice(0, 2).map((t) => [t.channel, t.shared, t.events.map(note)]), [["Piano", true, ["C5 0 4 0.65"]], ["Piano", true, ["C4 0 4 0.65"]]]);
@@ -156,7 +156,7 @@ const BAND = `instrument Piano { sound: SuperSynth.concert_grand gain: -2db }\ng
   is("a track that begins with another", [channel(song, "More").gain, channel(song, "More").sends.map((s) => [s.to, s.gain])], [-2, [["FX", -6]]]);
   const echo = channel(song, "FX").effects[0].values;
   is("an echo in the tempo", [(echo.time as { beats: { value: number } }).beats.value, echo.ping_pong, echo.mix, echo.feedback_high_pass], [0.75, true, 0.25, 200]);
-  is("render and export", [song.renders, song.midi], [[{ name: "Main", sampleRate: 48000, bitDepth: 24, normalize: false, deterministic: true, ditherSeed: 0, tailLimit: 3, channels: ["Piano", "Bass"] }], { ppq: 480, mpe: "auto", tracks: ["R", "L"] }]);
+  is("render and export", [song.renders, song.midi], [[{ name: "Main", sampleRate: 48000, bitDepth: 24, normalize: "overload_only", dither: "none", deterministic: true, ditherSeed: 0, tailLimit: 3, channels: ["Piano", "Bass"] }], { ppq: 480, mpe: "auto", tracks: ["R", "L"] }]);
 }
 is("what a shared instrument takes from its tracks", errors(BAND.replace("track L { sound: Piano }", "track L { sound: Piano gain: 1db }") + PLAY.replace("L.sustain: 1", "L.pan: 0.5")), ["gain: 1db: L plays the shared instrument Piano. Write gain there", "L.pan: L plays the shared instrument Piano. Write Piano.pan"]);
 is("a sound cannot come back to itself", errors(`bus A { send { B: 0db } }\nbus B { send { A: 0db } }\n${LEAD}section S 1 { Lead { c4:4 | } }`), ["A: 0db: The sound of B would come back to itself through A"]);

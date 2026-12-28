@@ -252,14 +252,15 @@ test("exports", async ({ page }) => {
   expect([midi.name, midi.bytes.toString("latin1", 0, 4)]).toEqual(["Short.mid", "MThd"]);
   expect([wav.name, wav.bytes.toString("latin1", 0, 4)]).toEqual(["Short-Main.wav", "RIFF"]);
   expect([text.name, text.bytes.toString()]).toEqual(["Short.soraoto", SHORT]);
-  let peak = 0;
-  for (let at = 44; at + 3 <= wav.bytes.length; at += 3) peak = Math.max(peak, Math.abs(wav.bytes.readIntLE(at, 3)));
-  expect(peak / 2 ** 23).toBeGreaterThan(0.01);
+  const peak = (bytes: Buffer) => { let top = 0; for (let at = 44; at + 3 <= bytes.length; at += 3) top = Math.max(top, Math.abs(bytes.readIntLE(at, 3))); return top / 2 ** 23; };
+  expect(peak(wav.bytes)).toBeGreaterThan(0.01);
   // The song lasts a second. What sounds after it is as long as the player waits, or as `tail_limit` says.
   const seconds = (bytes: Buffer) => (bytes.length - 44) / 6 / 48000;
   expect(seconds(wav.bytes)).toBeCloseTo(1 + 1.9, 3);
   await write(page, `${SHORT}\nrender Main { tail_limit: 500ms }`); await expect(page.locator(".cm-content")).toContainText("tail_limit");
   expect(seconds((await saved(/WAV/)).bytes)).toBeCloseTo(1.5, 3);
+  await write(page, `${SHORT}\nrender Main { normalize: on  deterministic_dsp: true }`); await expect(page.locator(".cm-content")).toContainText("normalize");
+  const loud = (await saved(/WAV/)).bytes; expect(peak(loud)).toBeCloseTo(10 ** (-1 / 20), 4); expect((await saved(/WAV/)).bytes.equals(loud)).toBe(true);
 });
 
 test("a file comes in as a song", async ({ page }) => {

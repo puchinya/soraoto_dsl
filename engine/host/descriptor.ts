@@ -12,6 +12,9 @@ export function descriptorOf(module: WebAssembly.Module): Descriptor {
   return decode(new Uint8Array(section));
 }
 
+/** What `deterministic_dsp` of a `render` asks of a plugin (spec §60.3), and of its renderer (spec §31.16). */
+export const sameEachTime = (d: Pick<Descriptor, "deterministic_dsp" | "renderer">) => !!d.deterministic_dsp && d.renderer?.repeatable !== false;
+
 export interface Range { id: number; p: Parameter; min: number; max: number; scale: Parameter["scale"] }
 export function parameter(d: Descriptor, path: string): Range {
   const p = d.parameters.find((p) => p.path === path);

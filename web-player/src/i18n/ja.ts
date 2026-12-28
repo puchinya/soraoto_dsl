@@ -28,7 +28,7 @@ export const ja = {
   areas: { hideDock: "編集欄を閉じる", showDock: "編集欄を開く", sourceWidth: "ソース欄の幅", height: "表と編集欄の境目" },
   field: { usual: "標準", none: "なし", on: "オン", off: "オフ", gone: "消すと外れます" },
   song: {
-    untitled: "無題", new: "新しい曲", rename: "曲の名前を変える", copyOf: "{title}のコピー", label: "曲の設定", title: "曲名", tempo: "テンポ", meter: "拍子", key: "キー", scale: "スケール", tuning: "チューニング(A4)", rate: "サンプルレート", depth: "ビット深度", wav: "WAVの書き出し", newWav: "書き出しの設定を足す", normalize: "ノーマライズ", tail: "オーディオテールの上限",
+    untitled: "無題", new: "新しい曲", rename: "曲の名前を変える", copyOf: "{title}のコピー", label: "曲の設定", title: "曲名", tempo: "テンポ", meter: "拍子", key: "キー", scale: "スケール", tuning: "チューニング(A4)", rate: "サンプルレート", depth: "ビット深度", wav: "WAVの書き出し", newWav: "書き出しの設定を足す", normalize: "ノーマライズ", normalizeOff: "オフ", normalizeOverload: "オーバーロード保護のみ", normalizeOn: "オン", dither: "ディザリング", ditherTpdf: "TPDF", ditherNone: "なし", tail: "オーディオテールの上限",
     midi: "MIDIの書き出し", newMidi: "MIDIの設定を足す", noMidi: "設定を消す", midiTracks: "書き出すトラック", midiAll: "すべて", plugins: "外部プラグイン", pluginsHint: "Pluginsに追加した音源とエフェクトを選びます。ファイルの場所を書いて読み込むこともできます。", pluginName: "使う名前", pluginPlace: "ファイルの場所",
   },
   explorer: { project: "プロジェクト", plugins: "プラグイン", choose: "左の一覧か、ようこそ画面から曲を選んでください", title: "曲、モジュール、プラグインの一覧", show: "一覧を開く", hide: "一覧を閉じる", find: "名前で探す", songs: "プロジェクト", samples: "サンプル曲", sort: "並べ替え", byTime: "更新した順", byName: "名前順", noSongs: "まだありません。サンプル曲は、変えた時点でここに入ります", nothing: "見つかりません", bin: "ゴミ箱 ({n})", unsafe: "このブラウザでは曲を保存できません。閉じる前に、ファイルに保存してください" },

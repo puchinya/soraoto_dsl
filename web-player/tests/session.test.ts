@@ -68,12 +68,12 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
       unsupported: () => unsupported,
       async load(made) { calls.push("load"); if (answers.load) throw answers.load; loaded.push(made); return song; },
       async ahead(made, sampleRate) { early.push(`${made.song.title} ${sampleRate()}`); await wait(5); return { done: wait(5), async dispose() { early.push("ends"); } }; },
-      async render(_made, sampleRate, tailLimit, audible, progress) {
-        calls.push(`render ${sampleRate} ${tailLimit === 10 ? "" : `tail ${tailLimit} `}${["Bass", "Piano", "Drums"].filter(audible)}`); progress(0.5);
+      async render(_made, { sampleRate, tailLimit, deterministic }, audible, progress) {
+        calls.push(`render ${sampleRate} ${tailLimit === 10 ? "" : `tail ${tailLimit} `}${deterministic ? "same " : ""}${["Bass", "Piano", "Drums"].filter(audible)}`); progress(0.5);
         return { sampleRate, length: 4, numberOfChannels: 2, getChannelData: () => new Float32Array(4) };
       },
     },
-    encodeWav: (_sound, bits) => new Uint8Array(bits), encodeOpus: async () => new Uint8Array(1),
+    encodeWav: (_sound, { bitDepth }) => new Uint8Array(bitDepth), encodeOpus: async () => new Uint8Array(1),
     createContext: (latency) => { contexts.push(new Context(latency)); return contexts.at(-1) as unknown as AudioContext; },
     save: (bytes, name) => { saved.push({ name, bytes }); },
     painted: async () => {},
@@ -428,9 +428,9 @@ test("mute and solo", async () => {
 test("exports", async () => {
   const { session, document, saved, calls } = await opened();
   await session.play(); await session.stop(); calls.length = 0;
-  document.replace(`${FIRST_SONG}\nrender Master { sample_rate: 44.1khz  bit_depth: 16bit  tail_limit: 1.5s }`);
+  document.replace(`${FIRST_SONG}\nrender Master { sample_rate: 44.1khz  bit_depth: 16bit  tail_limit: 1.5s  deterministic_dsp: true }`);
   await session.render("wav"); await session.render("opus"); await session.exportMidi(true);
-  assert.deepStrictEqual(calls.filter((c) => /^(dispose|render)/.test(c)), ["dispose", "render 44100 tail 1.5 Bass,Piano,Drums", "render 48000 tail 1.5 Bass,Piano,Drums"], "the loaded song ends first, and Opus has 48 kHz");
+  assert.deepStrictEqual(calls.filter((c) => /^(dispose|render)/.test(c)), ["dispose", "render 44100 tail 1.5 same Bass,Piano,Drums", "render 48000 tail 1.5 same Bass,Piano,Drums"], "the loaded song ends first, and Opus has 48 kHz");
   assert.deepStrictEqual(saved.map((s) => s.name).slice(0, 2), ["First-Song-Master.wav", "First-Song-Master.opus"]);
   assert.strictEqual(saved[0].bytes.length, 16);
   assert.match(saved[2].name, /\.mid$/);

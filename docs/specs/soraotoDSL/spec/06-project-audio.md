@@ -2179,7 +2179,7 @@ render Main {
   format: wav
   sample_rate: 48khz
   bit_depth: 24bit
-  normalize: false
+  normalize: off
 }
 ```
 
@@ -2194,8 +2194,19 @@ RenderWavV1 {
     sample_rate: Hz
     bit_depth: BitDepth
 
-    normalize: Bool = false
+    normalize:
+        off
+        overload_only
+        on
+        = off
+
+    dither:
+        none
+        tpdf
+        = tpdf
     dither_seed: UInt64 = 0
+
+    deterministic_dsp: Bool = false
 
     tail_limit: Time = 10s
 }
@@ -2252,12 +2263,20 @@ RF64 automatically when it does not
 ## 52.3 正規化
 
 ```text
-normalize: false
+normalize: off
     no gain normalization
 
-normalize: true
-    sample-peak normalize so max absolute sample = -1.0 dBFS
+normalize: overload_only
+    if max absolute sample > 1.0 (0 dBFS):
+        gain so max absolute sample = 1.0
+    else:
+        no gain normalization
+
+normalize: on
+    gain so max absolute sample = -1.0 dBFS
 ```
+
+`on`は、小さい音を上げ、大きい音を下げる。`overload_only`は、下げるだけで、上げない。
 
 無音は無音のままとし、gainを掛けない。
 
@@ -2265,22 +2284,35 @@ normalize: true
 
 ## 52.4 整数の量子化 / ディザー
 
-16/24ビットの出力では、決定的なTPDFディザーを使う。
+16/24ビットの出力では、`dither: tpdf`のとき、決定的なTPDFディザーを使う。`dither: none`では、ディザーを足さずに丸める。圧縮形式へ書き出すときは、ディザーを足す前の音から符号化する。
 
-`(channel, sample_index)`ごとに次とする。
+乱数は、サンプルごとに計算できる軽いものとし、§19.6の`rand`は使わない。`(channel, sample_index)`ごとに次とする。`channel`は0から始める。整数の計算は、すべて2^32を法とする。
 
 ```text
-u1 = rand(dither_seed, ("wav-dither", channel, sample_index, 0))
-u2 = rand(dither_seed, ("wav-dither", channel, sample_index, 1))
+mix(x):
+    x = x xor (x >> 16)
+    x = x * 0x85ebca6b
+    x = x xor (x >> 13)
+    x = x * 0xc2b2ae35
+    x = x xor (x >> 16)
+
+key = mix(mix(mix(dither_seed mod 2^32) + floor(dither_seed / 2^32)) + channel)
+
+noise(n) = mix(mix(n) + key) / 2^32
+
+u1 = noise(2 * sample_index)
+u2 = noise(2 * sample_index + 1)
 
 tpdf = u1 - u2
 ```
 
-1 LSBのピークツーピークの大きさ:
+ディザーの幅は±1 LSBとする。
 
 ```text
+one_lsb = 1 / 2^(bit_depth - 1)
+
 quantized_input =
-    sample + tpdf * one_lsb
+    (sample + tpdf * one_lsb) * 2^(bit_depth - 1)
 ```
 
 丸め:

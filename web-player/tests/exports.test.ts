@@ -1,26 +1,58 @@
 // The files of the audio exports.
 import assert from "node:assert";
 import { test } from "node:test";
+import { sameEachTime } from "../../engine/host/descriptor.ts";
 import { crc, mux } from "../src/core/opus.ts";
 import type { Sound } from "../src/core/player.ts";
-import { encodeWav } from "../src/core/wav.ts";
+import { type WavOptions, ditherOf, encodeWav, gainOf } from "../src/core/wav.ts";
 
 const text = (bytes: Uint8Array, from: number, to: number) => Buffer.from(bytes.slice(from, to)).toString();
+
+const PLAIN: WavOptions = { bitDepth: 16, normalize: "off", dither: "none", ditherSeed: 0 };
 
 test("WAV", () => {
   const channels = [new Float32Array([0, 0.5, -0.5, 1]), new Float32Array([0, -0.5, 0.5, -1])];
   const sound: Sound = { numberOfChannels: 2, length: 4, sampleRate: 48000, getChannelData: (c) => channels[c] };
   for (const bits of [16, 24] as const) {
-    const file = encodeWav(sound, bits), v = new DataView(file.buffer), bytes = bits / 8;
+    const file = encodeWav(sound, { ...PLAIN, bitDepth: bits }), v = new DataView(file.buffer), bytes = bits / 8;
     assert.deepStrictEqual([text(file, 0, 4), text(file, 8, 16), text(file, 36, 40)], ["RIFF", "WAVEfmt ", "data"]);
     assert.deepStrictEqual([file.length, v.getUint32(4, true), v.getUint32(40, true)], [44 + 8 * bytes, 36 + 8 * bytes, 8 * bytes]);
     assert.deepStrictEqual([v.getUint16(20, true), v.getUint16(22, true), v.getUint32(24, true), v.getUint32(28, true), v.getUint16(32, true), v.getUint16(34, true)], [1, 2, 48000, 96000 * bytes, 2 * bytes, bits]);
     const full = 2 ** (bits - 1), at = (i: number) => (bits === 16 ? v.getInt16(44 + 2 * i, true) : (v.getInt8(46 + 3 * i) << 16) | v.getUint16(44 + 3 * i, true));
     assert.deepStrictEqual(Array.from({ length: 8 }, (_, i) => at(i)), [0, 0, full / 2, -full / 2, -full / 2, full / 2, full - 1, -full]);
   }
-  const loud: Sound = { ...sound, getChannelData: (c) => channels[c].map((x) => 2 * x) }, v = new DataView(encodeWav(loud, 16, true).buffer);
-  assert.strictEqual(v.getInt16(44 + 12, true), Math.round(0.999 * 32767), "normalize brings the peak below full scale");
-  assert.strictEqual(new DataView(encodeWav(loud, 16).buffer).getInt16(44 + 4, true), 32767, "without it, what is too loud is cut");
+  const loud: Sound = { ...sound, getChannelData: (c) => channels[c].map((x) => 2 * x) }, last = (s: Sound, normalize: WavOptions["normalize"]) => new DataView(encodeWav(s, { ...PLAIN, normalize }).buffer).getInt16(44 + 14, true);
+  assert.strictEqual(new DataView(encodeWav(loud, PLAIN).buffer).getInt16(44 + 4, true), 32767, "without normalize, what is too loud is cut");
+  assert.deepStrictEqual([last(loud, "overload_only"), last(loud, "on")], [-32768, -Math.round(10 ** (-1 / 20) * 32768)]);
+});
+
+test("normalize", () => {
+  const gain = (peak: number, normalize: WavOptions["normalize"]) => +gainOf([new Float32Array([0, peak / 2]), new Float32Array([-peak, 0])], normalize).toFixed(6), top = 10 ** (-1 / 20);
+  assert.deepStrictEqual([0.25, 1, 4].map((p) => gain(p, "off")), [1, 1, 1]);
+  assert.deepStrictEqual([0.25, 1, 4].map((p) => gain(p, "overload_only")), [1, 1, 0.25], "it only turns down");
+  assert.deepStrictEqual([0.25, 1, 4].map((p) => gain(p, "on")), [4 * top, top, top / 4].map((x) => +x.toFixed(6)), "every peak comes to -1 dBFS");
+  assert.strictEqual(gain(0, "on"), 1, "silence stays silence");
+});
+
+test("plugins for deterministic_dsp", () => {
+  const renderer = { bus_id: 0, parameters: [], control_hz: 100, timeout_ms: 1000 };
+  assert.deepStrictEqual([{}, { deterministic_dsp: false }, { deterministic_dsp: true }, { deterministic_dsp: true, renderer }, { deterministic_dsp: true, renderer: { ...renderer, repeatable: false } }].map(sameEachTime), [false, false, true, true, false]);
+});
+
+test("dither", () => {
+  const n = 1 << 18, take = (seed: number, channel: number) => Float64Array.from({ length: n }, (_, i) => ditherOf(seed, channel)(i)), mean = (f: (i: number) => number) => { let s = 0; for (let i = 0; i < n; i++) s += f(i); return s / n; };
+  const all = [take(0, 0), take(0, 1), take(1, 0), take(2 ** 32, 0)];
+  // A triangle from -1 to 1 LSB has the variance 1/6. No sample tells anything of the next, or of another channel or seed.
+  for (const a of all) {
+    assert(Math.abs(mean((i) => a[i])) < 0.004 && Math.abs(mean((i) => a[i] ** 2) - 1 / 6) < 0.002 && a.every((x) => x > -1 && x < 1));
+    for (const lag of [1, 2, 3, 64]) assert(Math.abs(mean((i) => a[i] * a[(i + lag) % n])) < 0.002, `lag ${lag}`);
+    for (const b of all) if (a !== b) assert(Math.abs(mean((i) => a[i] * b[i])) < 0.002);
+  }
+  // What is quieter than a step is still there on average.
+  const quiet: Sound = { numberOfChannels: 1, length: n, sampleRate: 48000, getChannelData: () => new Float32Array(n).fill(0.3 / 32768) }, read = (o: Partial<WavOptions>) => { const v = new DataView(encodeWav(quiet, { ...PLAIN, ...o }).buffer); return (i: number) => v.getInt16(44 + 2 * i, true); };
+  assert(Math.abs(mean(read({ dither: "tpdf" })) - 0.3) < 0.006); assert.strictEqual(mean(read({})), 0);
+  const file = (ditherSeed: number) => encodeWav(quiet, { ...PLAIN, dither: "tpdf", ditherSeed });
+  assert.deepStrictEqual(file(7), file(7), "the same song and seed give the same file"); assert.notDeepStrictEqual(file(7), file(8));
 });
 
 function pages(file: Uint8Array) {

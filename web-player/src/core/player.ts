@@ -1,9 +1,11 @@
 // The engine: loads songs for playing and renders them to audio data.
 import { type Source, createEngine, descriptorOf, unsupported } from "../../../engine/host/engine.ts";
+import type { Render } from "../../../engine/compiler/song.ts";
 import farUrl from "../../../engine/host/far.worker.ts?worker&url";
 import rendererUrl from "../../../engine/host/renderer.worker.ts?worker&url";
 import sinkUrl from "../../../engine/host/sink.ts?worker&url";
 import workerUrl from "../../../engine/host/worker.ts?worker&url";
+import { sameEachTime } from "../../../engine/host/descriptor.ts";
 import { filesOf } from "../../../engine/ui/archive.ts";
 import { outOf } from "./audio.ts";
 import { type Levels, type LoudnessMeter, loudnessMeter } from "./loudness.ts";
@@ -145,8 +147,14 @@ export async function ahead(made: Made, sampleRate: () => number): Promise<{ don
   return { done: song.ahead().catch(() => {}), dispose: () => song.dispose() };
 }
 
+/** `deterministic_dsp` allows only plugins that make the same bits each time. The effects of the engine do. */
+async function onlySame(made: Made) {
+  for (const { id, module } of made.sources) if (!module.startsWith("builtin:") && !sameEachTime(descriptorOf((await files.open(module)).module))) throw new Error(`${id} cannot make the same sound each time, which deterministic_dsp asks for`);
+}
+
 /** The whole song, and at most `tailLimit` seconds of what sounds after it (spec §52.1). Uses the threads as fast as they go. */
-export async function render(made: Made, sampleRate: number, tailLimit: number, audible: Audible, onProgress: (share: number) => void = () => {}): Promise<Sound> {
+export async function render(made: Made, { sampleRate, tailLimit, deterministic }: Pick<Render, "sampleRate" | "tailLimit" | "deterministic">, audible: Audible, onProgress: (share: number) => void = () => {}): Promise<Sound> {
+  if (deterministic) await onlySame(made);
   const { song, tail } = await open(made, sampleRate, "offline"), frames = song.length + Math.min(tail, Math.ceil(tailLimit * sampleRate));
   try {
     const channels = [0, 1].map(() => new Float32Array(Math.ceil(frames / 128) * 128));

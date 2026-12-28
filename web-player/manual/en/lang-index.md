@@ -95,7 +95,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `staccato`, `legato`, `tenuto`, `accent` | Names of ways to play | [Items of a note](lang-attributes.md#common) |
 | `root`, `third`, `fifth`, `seventh`, `ninth`, `bass` | Notes from the chords | [Chords](lang-chords.md#tones) |
 | `language`, `alignment`, `phoneme_alphabet` | Items of lyrics | [Lyrics](lang-lyrics.md#settings) |
-| `format`, `normalize`, `tail_limit`, `tracks`, `dither_seed`, `deterministic_dsp` | Items for WAV export | [Settings for export](lang-output.md#render) |
+| `format`, `normalize`, `dither`, `tail_limit`, `tracks`, `dither_seed`, `deterministic_dsp` | Items for WAV export | [Settings for export](lang-output.md#render) |
 | `ppq`, `mpe` | Items for MIDI export | [Settings for export](lang-output.md#midi) |
 | `state`, `files`, `slots` | The state of a plugin | [Bring in other files](lang-import.md#state) |
 

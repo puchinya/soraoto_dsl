@@ -1,5 +1,7 @@
 // Ogg Opus (RFC 7845, RFC 3533): a royalty-free lossy format. The browser encodes the packets, this file writes the container.
+import type { Render } from "../../../engine/compiler/song.ts";
 import type { Sound } from "./player.ts";
+import { channelsOf, gainOf } from "./wav.ts";
 
 const RATE = 48000, CHUNK = RATE / 10;
 const CRC = new Uint32Array(256);
@@ -54,14 +56,11 @@ export function mux(packets: Packet[], { channels, preSkip, frames, title = "", 
   return join(pages);
 }
 
-export async function encodeOpus(sound: Sound, { normalize = false, bitrate = 160000, title = "" } = {}) {
+export async function encodeOpus(sound: Sound, { normalize = "off", bitrate = 160000, title = "" }: { normalize?: Render["normalize"]; bitrate?: number; title?: string } = {}) {
   if (sound.sampleRate !== RATE) throw new Error(`Opus export needs ${RATE} Hz audio`);
   const channels = Math.min(2, sound.numberOfChannels || 1), frames = sound.length, config = { codec: "opus", sampleRate: RATE, numberOfChannels: channels, bitrate };
   if (typeof AudioEncoder === "undefined" || !(await AudioEncoder.isConfigSupported(config)).supported) throw new Error("This browser cannot encode Opus; use Render WAV");
-  const source = Array.from({ length: channels }, (_, c) => sound.getChannelData(c));
-  let peak = 0;
-  if (normalize) for (const d of source) for (const x of d) peak = Math.max(peak, Math.abs(x));
-  const scale = normalize && peak > 1e-9 ? Math.min(1, 0.999 / peak) : 1, packets: Packet[] = [];
+  const source = channelsOf(sound), gain = gainOf(source, normalize), packets: Packet[] = [];
   let head: Uint8Array | undefined, failure: Error | undefined;
   const check = () => { if (failure) throw failure; };
   const encoder = new AudioEncoder({
@@ -79,7 +78,7 @@ export async function encodeOpus(sound: Sound, { normalize = false, bitrate = 16
     // The padding pushes the encoder delay and the last partial packet out.
     for (let at = 0; at < frames + CHUNK; at += CHUNK) {
       const data = new Float32Array(CHUNK * channels);
-      source.forEach((x, c) => x.subarray(Math.min(at, frames), Math.min(at + CHUNK, frames)).forEach((v, i) => { data[c * CHUNK + i] = Math.max(-1, Math.min(1, v * scale)); }));
+      source.forEach((x, c) => x.subarray(Math.min(at, frames), Math.min(at + CHUNK, frames)).forEach((v, i) => { data[c * CHUNK + i] = Math.max(-1, Math.min(1, v * gain)); }));
       const audio = new AudioData({ format: "f32-planar", sampleRate: RATE, numberOfFrames: CHUNK, numberOfChannels: channels, timestamp: Math.round(at / RATE * 1e6), data });
       encoder.encode(audio); audio.close();
       if (encoder.encodeQueueSize > 50) await new Promise((r) => encoder.addEventListener("dequeue", r, { once: true }));
