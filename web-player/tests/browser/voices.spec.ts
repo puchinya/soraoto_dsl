@@ -39,7 +39,7 @@ test("a song plays without a voice that fails, which can be tried again", async 
   await page.locator("#stopBtn").click();
 });
 
-const exported = async (page: Page) => { await page.getByRole("button", { name: "Save and export" }).click(); await page.getByRole("menuitem", { name: /WAV/ }).click(); };
+const exported = async (page: Page) => { await page.getByRole("button", { name: "Save and export" }).click(); await page.getByRole("menuitem", { name: "Export WAV", exact: true }).click(); };
 test("an export has the voices", async ({ page }) => {
   await open(page, "la");
   const [download] = await Promise.all([page.waitForEvent("download"), exported(page)]), wav = readFileSync(await download.path());

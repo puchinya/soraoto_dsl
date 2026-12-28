@@ -7,6 +7,7 @@ import sinkUrl from "../../../engine/host/sink.ts?worker&url";
 import workerUrl from "../../../engine/host/worker.ts?worker&url";
 import { sameEachTime } from "../../../engine/host/descriptor.ts";
 import { filesOf } from "../../../engine/ui/archive.ts";
+import { withTaps } from "../../../engine/compiler/plan.ts";
 import { outOf } from "./audio.ts";
 import { type Levels, type LoudnessMeter, loudnessMeter } from "./loudness.ts";
 import { fetchModule } from "./modules.ts";
@@ -14,6 +15,7 @@ import type { Missing } from "./plugin/bodies.ts";
 import { resourcesOf } from "./plugin/packages.ts";
 import { type Opened, homeOf } from "./plugin/plugins.ts";
 import type { Made } from "./song.ts";
+import type { StemSource } from "./stems.ts";
 
 export { unsupported };
 /** Tells whether a track is heard. */
@@ -167,3 +169,30 @@ export async function render(made: Made, { sampleRate, tailLimit, deterministic 
     return { sampleRate, length: frames, numberOfChannels: 2, getChannelData: (c: number) => channels[c].subarray(0, frames) };
   } finally { await song.dispose(); }
 }
+
+/** Frames of a stem that are given on at once. */
+const PIECE = 1 << 16;
+/** Renders channels of the song one by one, but all in one go (spec §52.5). The mute and solo buttons are not heard. */
+export const stems = (made: Made, { sampleRate, tailLimit, deterministic, channels, tap }: Pick<Render, "sampleRate" | "tailLimit" | "deterministic" | "tap"> & { channels: string[] }): StemSource => async ({ begin, block, progress }) => {
+  if (deterministic) await onlySame(made);
+  const { song, tail } = await open({ ...made, plan: withTaps(made, channels, tap) }, sampleRate, "offline"), frames = song.length + Math.min(tail, Math.ceil(tailLimit * sampleRate));
+  try {
+    begin(frames);
+    const pieces = channels.map(() => [0, 1].map(() => new Float32Array(PIECE)));
+    let at = 0, first = 0;
+    await song.render({
+      frames, onRendered: (share) => { first = 0.9; progress(share * first); },
+      onTap(stem, ...sound) { sound.forEach((x, c) => pieces[stem][c].set(x, at % PIECE)); },
+      onBlock() {
+        const from = at - at % PIECE;
+        at += 128;
+        if (at % PIECE && at < frames) return;
+        const length = Math.min(at, frames) - from;
+        pieces.forEach((p, stem) => block(stem, p.map((x) => x.subarray(0, length)), from));
+        progress(first + (1 - first) * Math.min(1, at / frames));
+      },
+    });
+    const { faults, faulty } = song.status();
+    if (faults) throw new Error(`${faulty} failed while rendering`);
+  } finally { await song.dispose(); }
+};

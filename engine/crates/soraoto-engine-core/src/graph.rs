@@ -1,7 +1,7 @@
 //! Builds the node graph of a plan and aligns the latency of its paths (spec §42, §46.1).
 use crate::{
     curve::Curve,
-    plan::{Edge, Plan, Target},
+    plan::{Edge, Place, Plan, Target},
     time::TimeMap,
 };
 use alloc::{vec, vec::Vec};
@@ -77,6 +77,8 @@ pub enum Role {
     Sum(usize),
     /// Sum in front of a sidechain bus of a plugin.
     Key(usize, u32),
+    /// A tap of the plan. Its sound is as late as that of the master.
+    Tap(usize),
 }
 
 pub struct Node {
@@ -134,6 +136,9 @@ impl Graph {
         if plan.tracks.iter().any(|t| t.instrument >= n || t.channel.is_some_and(|c| c >= channels)) {
             return Err(Error::Plan("track"));
         }
+        if plan.taps.iter().any(|t| t.from >= channels) {
+            return Err(Error::Plan("tap"));
+        }
         let mut edges: Vec<&Edge> = plan.edges.iter().collect();
         edges.sort_by(|a, b| a.id.as_bytes().cmp(b.id.as_bytes()));
         for e in &edges {
@@ -164,7 +169,7 @@ impl Graph {
         let mut pre = vec![None; channels];
         for (i, c) in plan.channels.iter().enumerate() {
             let fed = edges.iter().any(|e| e.to == Target::Channel(i));
-            let tapped = edges.iter().any(|e| e.from == i && e.pre);
+            let tapped = edges.iter().any(|e| e.from == i && e.pre) || plan.taps.iter().any(|t| t.from == i && t.at != Place::PostFader);
             if (!c.inserts.is_empty() && (fed || c.source.is_none())) || (c.inserts.is_empty() && fed && tapped) || (c.inserts.is_empty() && c.source.is_none() && tapped) {
                 mixes[i] = Some(b.add(Role::Sum(i), Kind::Mix(None), Vec::new()));
             }
@@ -216,6 +221,14 @@ impl Graph {
                 buses.push(bus);
             }
         }
+        for (i, t) in plan.taps.iter().enumerate() {
+            let node = match t.at {
+                Place::PreEffects => mixes[t.from].or(plan.channels[t.from].source).expect("a tapped channel has a first node"),
+                Place::PreFader => pre[t.from].expect("a tapped channel has a node before its fader"),
+                Place::PostFader => post(t.from),
+            };
+            b.add(Role::Tap(i), Kind::Mix(None), vec![Input { node, delay: 0, gain: Gain::new(&t.gain, time) }]);
+        }
         Self::order(b.nodes, latencies, post(plan.master))
     }
 
@@ -249,6 +262,12 @@ impl Graph {
             node.latency = latency;
             node.inputs.iter_mut().for_each(|x| x.delay = latency - out[x.node]);
             out[*i] = latency + if let Kind::Plugin { plugin, .. } = node.kind { latencies[plugin] as usize } else { 0 };
+        }
+        for n in nodes.iter_mut().filter(|n| matches!(n.role, Role::Tap(_))) {
+            // Every channel sounds in the master, so none is later.
+            let input = &mut n.inputs[0];
+            input.delay = out[master].checked_sub(out[input.node]).ok_or(Error::Plan("tap"))?;
+            n.latency = out[master];
         }
         for i in order.iter().rev() {
             let own = match &nodes[*i].kind {

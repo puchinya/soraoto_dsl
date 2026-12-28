@@ -4,7 +4,7 @@ import type { SentSource, Told } from "./far.ts";
 import type { Mode, Plan, Source } from "./types.ts";
 
 export type Ask = { ping: true } | { got: number; value?: unknown; error?: string } | { id?: number; song?: number; do: string; args: unknown[] };
-export type Said = { pong: true } | { want: number; body: string } | { id: number; part: { audio?: Float32Array; share?: number } } | { id: number; value?: unknown; error?: string; name?: string } | { song: number; told: Told; peaks?: number[]; requests: number };
+export type Said = { pong: true } | { want: number; body: string } | { id: number; part: { audio?: Float32Array; share?: number; taps?: number } } | { id: number; value?: unknown; error?: string; name?: string } | { song: number; told: Told; peaks?: number[]; requests: number };
 
 type Song = Awaited<ReturnType<Awaited<ReturnType<typeof engineHere>>["load"]>>;
 const node = typeof process !== "undefined" && process.versions?.node, port: any = node ? (await import("node:worker_threads")).parentPort : globalThis;
@@ -21,9 +21,9 @@ const sourcesOf = (list: SentSource[]) => list.map(({ resources, files, module, 
 
 /** A song with what the page knows about it. */
 class Kept {
-  song: Song; id: number; version = 0; output: ReturnType<Song["feed"]> | null = null;
+  song: Song; id: number; version = 0; /** Taps of the plan. */ taps: number; output: ReturnType<Song["feed"]> | null = null;
   #last = ""; #timer: ReturnType<typeof setInterval>;
-  constructor(id: number, song: Song) { [this.id, this.song] = [id, song]; this.#timer = setInterval(() => this.tell(), 50); this.tell(); }
+  constructor(id: number, song: Song, taps = 0) { [this.id, this.song, this.taps] = [id, song, taps]; this.#timer = setInterval(() => this.tell(), 50); this.tell(); }
   tell(peaks?: number[]) {
     const { frame, loop } = this.song.place, told: Told = { status: this.song.status(), length: this.song.length, use: this.song.memoryUse, version: this.version, frame, loop }, text = JSON.stringify(told) + engine.renderers.requests;
     if (!peaks && text === this.#last) return;
@@ -37,7 +37,7 @@ const songs = new Map<number, Kept>();
 async function answer(id: number | undefined, song: number | undefined, name: string, args: any[]): Promise<unknown> {
   if (name === "start") { engine = await engineHere({ ...(args[0] as EngineOptions), alone: true }); return; }
   if (name === "module") { modules.set(args[0], args[1]); return; }
-  if (name === "load") { const [plan, sources, mode] = args as [Plan, SentSource[], Mode]; songs.set(song!, new Kept(song!, await engine.load(plan, sourcesOf(sources), { mode }))); return; }
+  if (name === "load") { const [plan, sources, mode] = args as [Plan, SentSource[], Mode]; songs.set(song!, new Kept(song!, await engine.load(plan, sourcesOf(sources), { mode }), plan.taps?.length)); return; }
   const kept = songs.get(song!);
   if (!kept) throw new Error("the song has ended");
   const s = kept.song;
@@ -46,9 +46,12 @@ async function answer(id: number | undefined, song: number | undefined, name: st
     case "running": if (kept.output) kept.output.running = args[0]; return;
     case "update": await s.update(args[0], sourcesOf(args[1]), args[2]); kept.version++; return;
     case "render": {
-      let part = new Float32Array(PART), at = 0;
-      const send = () => { if (at) { const audio = part.slice(0, at); say({ id: id!, part: { audio } }, [audio.buffer]); at = 0; } };
-      await s.render({ ...args[0], onRendered: (share) => say({ id: id!, part: { share } }), onBlock(...block) { for (const c of block) { part.set(c, at); at += c.length; } if (at === PART) send(); } });
+      // The blocks of the taps lie before that of the song.
+      const taps = args[1] ? kept.taps : 0, part = new Float32Array(Math.ceil(PART / 256 / (taps + 1)) * 256 * (taps + 1));
+      let at = 0;
+      const add = (block: Float32Array[]) => { for (const c of block) { part.set(c, at); at += c.length; } };
+      const send = () => { if (at) { const audio = part.slice(0, at); say({ id: id!, part: { audio, taps } }, [audio.buffer]); at = 0; } };
+      await s.render({ ...args[0], onRendered: (share) => say({ id: id!, part: { share } }), ...(taps && { onTap: (_: number, ...block: Float32Array[]) => add(block) }), onBlock(...block) { add(block); if (at === part.length) send(); } });
       send();
       return;
     }

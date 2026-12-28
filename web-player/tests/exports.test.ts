@@ -3,7 +3,9 @@ import assert from "node:assert";
 import { test } from "node:test";
 import { sameEachTime } from "../../engine/host/descriptor.ts";
 import { crc, mux } from "../src/core/opus.ts";
+import { filesIn } from "../../engine/ui/archive.ts";
 import type { Sound } from "../src/core/player.ts";
+import { type StemSource, stemFiles, writeStems } from "../src/core/stems.ts";
 import { type WavOptions, ditherOf, encodeWav, gainOf } from "../src/core/wav.ts";
 
 const text = (bytes: Uint8Array, from: number, to: number) => Buffer.from(bytes.slice(from, to)).toString();
@@ -24,6 +26,26 @@ test("WAV", () => {
   const loud: Sound = { ...sound, getChannelData: (c) => channels[c].map((x) => 2 * x) }, last = (s: Sound, normalize: WavOptions["normalize"]) => new DataView(encodeWav(s, { ...PLAIN, normalize }).buffer).getInt16(44 + 14, true);
   assert.strictEqual(new DataView(encodeWav(loud, PLAIN).buffer).getInt16(44 + 4, true), 32767, "without normalize, what is too loud is cut");
   assert.deepStrictEqual([last(loud, "overload_only"), last(loud, "on")], [-32768, -Math.round(10 ** (-1 / 20) * 32768)]);
+});
+
+test("WAV with 32 bits", () => {
+  const channels = [new Float32Array([0.1, 2]), new Float32Array([-0.1, -3])], file = encodeWav({ numberOfChannels: 2, length: 2, sampleRate: 96000, getChannelData: (c) => channels[c] }, { ...PLAIN, dither: "tpdf", bitDepth: 32 }), v = new DataView(file.buffer);
+  assert.deepStrictEqual([text(file, 0, 4), v.getUint32(4, true), text(file, 8, 16), v.getUint32(16, true), v.getUint16(20, true), v.getUint16(34, true), text(file, 38, 42), v.getUint32(46, true), text(file, 50, 54), v.getUint32(54, true)], ["RIFF", 66, "WAVEfmt ", 18, 3, 32, "fact", 2, "data", 16]);
+  assert.deepStrictEqual([0, 4, 8, 12].map((at) => v.getFloat32(58 + at, true)), [0.1, -0.1, 2, -3].map(Math.fround), "nothing is cut, and there is no noise");
+});
+
+test("stems", async () => {
+  assert.deepStrictEqual(stemFiles("Song-Stems", ["Lead", "lead", "ベース"]), ["Song-Stems-Lead.wav", "Song-Stems-lead-2.wav", "Song-Stems-ベース.wav"]);
+  // Two channels in pieces of 3 and 2 samples. The second is twice as loud.
+  const sound = Float32Array.from([0.1, -0.2, 0.3, 0.4, 2]), source: StemSource = async ({ begin, block }) => { begin(5); const buffer = new Float32Array(3); for (const [from, to] of [[0, 3], [3, 5]]) for (const stem of [0, 1]) { const part = buffer.subarray(0, to - from); part.set(sound.slice(from, to).map((x) => x * (stem + 1) / 2)); block(stem, [part, part], from); } };
+  const read = async (o: Partial<WavOptions>) => Promise.all((await filesIn(await writeStems(["a.wav", "b.wav"], { ...PLAIN, bitDepth: 32, sampleRate: 48000, ...o }, source))).map(async (f) => new Uint8Array(await f.body.arrayBuffer())));
+  const left = (file: Uint8Array) => { const v = new DataView(file.buffer); return Array.from({ length: (file.length - 58) / 8 }, (_, i) => v.getFloat32(58 + 8 * i, true)); }, near = (a: number[], gain: number) => a.length === 5 && a.every((x, i) => Math.abs(x - sound[i] * gain) < 1e-6);
+  const plain = await read({}), safe = await read({ normalize: "overload_only" }), full = await read({ normalize: "on" }), top = 10 ** (-1 / 20) / 2;
+  assert(near(left(plain[0]), 0.5) && near(left(plain[1]), 1)); assert(near(left(safe[0]), 0.25) && near(left(safe[1]), 0.5), "one gain for all"); assert(near(left(full[0]), top / 2) && near(left(full[1]), top));
+  const alone = encodeWav({ numberOfChannels: 2, length: 5, sampleRate: 48000, getChannelData: () => sound.map((x) => x / 2) }, { ...PLAIN, dither: "tpdf" });
+  const noisy = await read({ bitDepth: 16, dither: "tpdf" }); assert.deepStrictEqual(noisy[0], alone, "pieces make the same file as the whole");
+  const big: StemSource = async ({ begin }) => { begin(2 ** 28); };
+  await assert.rejects(writeStems(["a.wav", "b.wav"], { ...PLAIN, bitDepth: 32, sampleRate: 48000 }, big), /4 GB/);
 });
 
 test("normalize", () => {

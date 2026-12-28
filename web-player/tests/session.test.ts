@@ -2,6 +2,7 @@
 import assert from "node:assert";
 import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
+import { filesIn } from "../../engine/ui/archive.ts";
 import { compileSong } from "../scripts/songs.ts";
 import { memoryDatabase } from "../src/core/database.ts";
 import { Document } from "../src/core/document.ts";
@@ -10,6 +11,7 @@ import { Library, retitled, titleOf } from "../src/core/library.ts";
 import type { Playing } from "../src/core/player.ts";
 import { type Services, Session } from "../src/core/session.ts";
 import type { Made } from "../src/core/song.ts";
+import { stemSettings } from "../src/core/stems.ts";
 import { BLANK, Studio } from "../src/core/studio.ts";
 import { putSong } from "../src/edit/settings.ts";
 import { addTrack } from "../src/edit/structure.ts";
@@ -20,7 +22,7 @@ import { songSetting } from "../src/edit/tree.ts";
 function setUp({ state = "suspended", unsupported = null as string | null, modules = {} as Record<string, string> } = {}) {
   const calls: string[] = [], loaded: Made[] = [], saved: { name: string; bytes: Uint8Array }[] = [], pictures: ((now: number) => void)[] = [];
   const status = { position: 0, beat: 0, tail: false, finished: false, underruns: 0, faults: 0, faulty: null as string | null, broken: false, rendering: null as ReturnType<Playing["status"]>["rendering"] };
-  const answers = { waits: false, ready: async () => true, load: null as Error | null, stop: null as Error | null, update: null as Error | null, slow: 0 };
+  const answers = { waits: false, ready: async () => true, load: null as Error | null, stop: null as Error | null, update: null as Error | null, stems: null as Error | null, slow: 0 };
   const node = (name: string) => ({ connect() {}, disconnect() {}, start: () => calls.push(`${name} starts`), stop: () => calls.push(`${name} stops`), frequency: { value: 0 }, gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime: (v: number) => calls.push(`limit ${v.toFixed(3)}`) } });
   /** What the outputs that are made from now on do: `resume` may never answer or be refused, and the clock may stand still. */
   const outputs = { resume: "answers" as "answers" | "waits" | "refuses", still: false };
@@ -60,7 +62,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
     meters: () => ({ Bass: 0.5 }),
     async dispose() { calls.push("dispose"); return []; },
   };
-  const contexts: Context[] = [], early: string[] = [];
+  const contexts: Context[] = [], early: string[] = [], blobs: { name: string; body: Blob }[] = [];
   const services: Services = {
     compile: (text, read) => { calls.push("compile"); return compileSong(text, read); },
     module: (name) => modules[name],
@@ -72,16 +74,21 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
         calls.push(`render ${sampleRate} ${tailLimit === 10 ? "" : `tail ${tailLimit} `}${deterministic ? "same " : ""}${["Bass", "Piano", "Drums"].filter(audible)}`); progress(0.5);
         return { sampleRate, length: 4, numberOfChannels: 2, getChannelData: () => new Float32Array(4) };
       },
+      stems: (_made, { sampleRate, channels, tap }) => async ({ begin, block, progress }) => {
+        calls.push(`stems ${sampleRate} ${tap} ${channels}`); begin(2);
+        if (answers.stems) throw answers.stems;
+        channels.forEach((_, i) => block(i, [new Float32Array(2), new Float32Array(2)], 0)); progress(1);
+      },
     },
     encodeWav: (_sound, { bitDepth }) => new Uint8Array(bitDepth), encodeOpus: async () => new Uint8Array(1),
     createContext: (latency) => { contexts.push(new Context(latency)); return contexts.at(-1) as unknown as AudioContext; },
-    save: (bytes, name) => { saved.push({ name, bytes }); },
+    save: (bytes, name) => { if (bytes instanceof Blob) blobs.push({ name, body: bytes }); else saved.push({ name, bytes }); },
     painted: async () => {},
     frame: (f) => pictures.push(f), cancelFrame: () => { pictures.length = 0; },
   };
   const session = new Session(services);
   session.check();
-  return { session, services, early, buffers, calls, loaded, saved, status, answers, contexts, outputs, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
+  return { session, services, early, buffers, calls, loaded, saved, blobs, status, answers, contexts, outputs, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
 }
 async function opened(text = FIRST_SONG, options: Parameters<typeof setUp>[0] = {}) { const all = setUp(options), document = new Document(text); await all.session.open(document); all.calls.length = 0; return { ...all, document }; }
 const started = async (session: Session) => { while (session.state.mode === "starting") await wait(2); };
@@ -434,6 +441,19 @@ test("mute and solo", async () => {
   await session.play(); session.toggleMute("Piano");
   assert.strictEqual(calls.at(-1), "mix");
   await session.stop();
+});
+
+test("stems", async () => {
+  const { session, document, blobs, calls, answers } = await opened(), choice = { tap: "pre_fader" as const, sampleRate: 44100, bitDepth: 16, normalize: "off" as const };
+  document.replace(`${FIRST_SONG}\nrender Main { }\nrender Parts { tracks: [Drums, Bass]  tap: pre_effects }`); await session.settle();
+  assert.deepStrictEqual([stemSettings(session.state.made!).channels, stemSettings(session.state.made!).tap], [["Bass", "Drums"], "pre_effects"], "as the song says, in its order");
+  session.toggleMute("Bass");
+  await session.renderStems({ ...choice, channels: ["Bass", "Drums"] });
+  assert.deepStrictEqual([calls.at(-1), blobs.map((b) => b.name), keyOf(session)], ["stems 44100 pre_fader Bass,Drums", ["First-Song-Parts.zip"], "status.rendered"]);
+  assert.deepStrictEqual((await filesIn(blobs[0].body)).map((f) => [f.path, f.body.size]), [["First-Song-Parts-Bass.wav", 52], ["First-Song-Parts-Drums.wav", 52]]);
+  await session.render("wav"); assert.match(calls.at(-1)!, /^render 48000/, "the whole song has its own settings");
+  answers.stems = new Error("Bass failed"); await session.renderStems({ ...choice, channels: ["Bass"] });
+  assert.deepStrictEqual([blobs.length, keyOf(session), session.state.mode], [1, "status.renderFailed", "idle"], "nothing is saved of a failure");
 });
 
 test("exports", async () => {

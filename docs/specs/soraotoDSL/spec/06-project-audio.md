@@ -2209,8 +2209,17 @@ RenderWavV1 {
     deterministic_dsp: Bool = false
 
     tail_limit: Time = 10s
+
+    tracks: List<Name>?          // 書くと、ステムの描画(§52.5)になる
+    tap:
+        post_fader
+        pre_fader
+        pre_effects
+        = post_fader
 }
 ```
+
+`tracks`のない`render`は、曲全体を1つのファイルにする。`tap`は`tracks`と一緒にだけ書け、`tracks`がなければコンパイルエラーとする。
 
 描画の区間:
 
@@ -2341,24 +2350,19 @@ NaN/Infは、Plugin Hostの規則によって、すでに取り除かれてい�
 render Stems { tracks: [Drums, Bass, Lead, Vocal]  format: wav }
 ```
 
-`tracks`には、track、group、bus、共有音源の名前を書く。
+`tracks`には、track、group、bus、共有音源の名前を書く。書いた1つごとに、1つのファイルを作る。
 
-ステムを取り出す既定の位置:
+ステムを取り出す位置は、`tap`で決める(§46.1)。
 
-```text
-post_fader
-pre_main-routing
-```
+| `tap` | 位置 | 含むもの |
+|---|---|---|
+| `post_fader`(既定) | faderの後、main outputの前 | 音源(groupとbusでは、入ってくる音の和)、insert effects、gain、pan/balance/width |
+| `pre_fader` | insert effectsの後 | 音源、insert effects |
+| `pre_effects` | insert effectsの前 | 音源 |
 
-したがって、各Trackのステムは次を含む。
+どの位置でも、曲に書いた`mute`とそのオートメーションに従う。演奏する画面のミュートとソロには従わない。
 
-```text
-source/instrument
-track inserts
-track gain/pan
-```
-
-次は含まない。
+どの位置でも、次は含まない。
 
 ```text
 shared downstream Bus effects
@@ -2370,7 +2374,17 @@ other Track signals
 
 処理後のBusのステムを描画するには、そのBusを明示的に挙げる。
 
-各ステムのファイルは同じ開始と終了のサンプルの範囲を使い、サンプル単位で揃う。
+groupと、その中のtrackを両方挙げると、同じ音が両方のファイルに入る。
+
+各ステムのファイルは同じ開始と終了のサンプルの範囲を使い、Pluginの遅延を補償して、サンプル単位で揃う。
+
+正規化(§52.3)のgainは、すべてのステムを通した最大の絶対値から1つだけ求め、すべてのファイルに同じ値を掛ける。したがって、ステムの間の音量の比は変わらない。
+
+groupを使わない曲で、Masterへ直接入るすべてのchannelの`post_fader`のステムを、正規化とディザーなしの32ビットで描画して足すと、丸めの誤差の範囲で、Masterのinsert effectsへの入力と一致する。
+
+ディザー(§52.4)の`channel`は、`tracks`の順に、すべてのステムのチャンネルを通して0から数える。ステムを足し合わせたときに、同じノイズが重ならないようにするためである。
+
+ファイル名は、`曲名-renderの名前-channelの名前.wav`とする。1つのファイルにまとめて渡す場合は、ZIPとしてよい。1つでも描画に失敗したら、どのファイルも出力しない。
 
 ## 52.6 MIDIの書き出し
 

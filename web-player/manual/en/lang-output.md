@@ -18,6 +18,7 @@ track Lead { sound: SuperSynth.soft_lead }
 track Bass { sound: SuperSynth.finger_bass }
 
 render Main { format: wav  sample_rate: 44.1khz  bit_depth: 16bit  normalize: overload_only  tail_limit: 5s }
+render Stems { tracks: [Lead, Bass]  tap: pre_fader  bit_depth: 32bit }
 export midi { tracks: [Lead]  ppq: 480  mpe: off }
 
 section A 2 {
@@ -38,12 +39,15 @@ What you hear: the sound is the same. Only the exported files change.
 | `normalize` | `off` changes nothing. `overload_only` turns the whole song down only if it would distort. `on` turns it up or down until the loudest point is at −1 dBFS | `off` |
 | `dither` | `tpdf` hides the distortion of a lower bit depth under a very quiet noise. `none` adds nothing | `tpdf` |
 | `tail_limit` | How long to wait for the last sounds to fade, such as `5s` | `10s` |
-| `tracks` | A list of tracks to write, such as `[Lead, Bass]`. `group`, `bus` and `instrument` work, too | The whole song |
+| `tracks` | A list of tracks to write one by one, such as `[Lead, Bass]`. `group`, `bus` and `instrument` work, too | The whole song in one file |
+| `tap` | Where the sound of `tracks` is taken. `post_fader` is behind volume and pan, `pre_fader` behind the effects, and `pre_effects` before them. It needs `tracks` | `post_fader` |
 | `dither_seed` | A number that decides the noise of the dithering. The same number always gives the same noise. A whole number from 0 | `0` |
 | `deterministic_dsp` | `true` allows only plugins that always make the same sound | `false` |
 
-- A song can have several `render` with different names. **Export WAV** in the app uses the first one.
-- The app writes a WAV of the whole song with 16 or 24 bits and 8 to 192 kHz. With `32bit` or `tracks`, it cannot export.
+- A song can have several `render` with different names. **Export WAV** in the app uses the first one without `tracks`.
+- The first one with `tracks` decides what is selected when you open **Export tracks as WAV**. See [Export the tracks one by one](export-audio.md#stems).
+- `32bit` is floating point. It does not cut what is over 0 dBFS, and has no dithering.
+- The app writes WAV with 8 to 192 kHz.
 - `tail_limit` is a limit. A longer one does not make the file longer when the sounds have faded before.
 - `dither` works only for WAV. Opus gets no noise.
 - A song with `deterministic_dsp: true` cannot be exported if it uses a plugin that may sound different each time. All instruments and effects that come with soraoto work.

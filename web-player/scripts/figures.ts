@@ -147,6 +147,8 @@ try {
     await shot("send", { crop: { x: 0, y: 55, width: 1280, height: 660 }, marks: [[1, column("Lead"), "right"], [2, tab(t.tabs.route), "top"], [3, page.getByRole("row", { name: /^Lead / }).getByRole("cell").first().locator("button, input").first(), "left"]] });
     await clip("Keys").click(); await button(t.tools.files).click();
     await shot("export", { crop: { x: 820, y: 0, width: 460, height: 300 }, marks: [[1, button(t.tools.files), "left"], [2, page.getByRole("menuitem", { name: t.tools.wav, exact: true }), "left"]] });
+    await page.getByRole("menuitem", { name: t.tools.stems, exact: true }).click(); await page.waitForTimeout(300);
+    await shot("stems", { crop: page.locator("dialog.stems"), around: 10, marks: [[3, page.locator("dialog.stems .list label").first(), "left"], [4, page.getByLabel(t.stems.tap), "left"]] });
     await page.keyboard.press("Escape");
     await list(true); await source(true); await clip("Lead").click(); await tab(t.tabs.notes).click(); await page.setViewportSize({ width: 1440, height: 900 });
     await shot("screen", { crop: { x: 0, y: 0, width: 1440, height: 900 }, marks: [[1, page.locator(".explorer"), "low"], [2, page.locator(".source-box"), "low"], [3, page.locator(".transport").first(), "bottom"], [4, page.locator(".lcd"), "bottom"], [5, page.locator(".grid"), "low"], [6, dock, "low"]] });

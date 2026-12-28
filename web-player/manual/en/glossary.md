@@ -55,6 +55,7 @@ Short explanations of the words in the manual and on the screen.
 | Sample rate | How many values per second audio has |
 | Send | Giving a part of a sound to a bus. The amount is the send level |
 | Sidechain | Letting another sound control an effect |
+| Stem | An audio file of a single track or bus |
 | Stereo width | How far a sound spreads between left and right |
 
 ## soraoto {#soraoto}

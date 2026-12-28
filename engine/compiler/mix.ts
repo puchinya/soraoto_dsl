@@ -327,13 +327,15 @@ export function outputs(file: A.File, mix: Mix, scope: Scope, context: Context, 
     if (item.kind === "render") {
       if (names.has(item.name.text)) { scope.module.report.add("twice", `There is another render ${item.name.text}`, item.name.from, item.name.to); continue; }
       names.add(item.name.text);
-      const r: Song["renders"][number] = { name: item.name.text, sampleRate: song.sampleRate, bitDepth: song.bitDepth, normalize: "off", dither: "tpdf", deterministic: false, ditherSeed: 0, tailLimit: 10 };
+      const r: Song["renders"][number] = { name: item.name.text, sampleRate: song.sampleRate, bitDepth: song.bitDepth, normalize: "off", dither: "tpdf", deterministic: false, ditherSeed: 0, tailLimit: 10, tap: "post_fader" };
+      let tap: A.Span | undefined;
       settings(item.settings, {
         format: (v, at) => { word(v, at, ["wav"]); }, sample_rate: (v, at) => { r.sampleRate = hertz(v, scope, at); }, bit_depth: (v, at) => { r.bitDepth = bits(v, scope, at); },
         normalize: (v, at) => { r.normalize = word(v, at, ["off", "overload_only", "on"]) as "on"; }, dither: (v, at) => { r.dither = word(v, at, ["none", "tpdf"]) as "tpdf"; }, deterministic_dsp: (v, at) => { r.deterministic = yes(v, at); }, dither_seed: (v, at) => { r.ditherSeed = count(v, at, 0, Infinity); },
         tail_limit: (v, at) => { r.tailLimit = v.t === "unit" && v.unit === "s" && v.v >= 0 ? v.v : fail(scope, at, "type", "tail_limit needs a time like 10s"); },
-        tracks: (v, at) => { r.channels = list(v, at, [...mix.channels.keys()].filter((n) => n !== MASTER), "track"); },
+        tracks: (v, at) => { r.channels = list(v, at, [...mix.channels.keys()].filter((n) => n !== MASTER), "track"); }, tap: (v, at) => { r.tap = word(v, at, ["post_fader", "pre_fader", "pre_effects"]) as "pre_fader"; tap = at; },
       });
+      if (tap && !r.channels) scope.module.report.add("type", "tap needs tracks, such as tracks: [Lead]", (tap as A.Span).from, (tap as A.Span).to);
       song.renders.push(r);
     } else if (item.kind === "export") {
       if (song.midi) { scope.module.report.add("twice", "There is another export midi", item.from, item.to); continue; }
