@@ -43,6 +43,8 @@ None of these change exported audio.
 |---|---|---|
 | **Output** | **The usual one of the device**, connected devices | Where the sound plays. Some browsers cannot choose |
 | **Latency** | **Short**, **Usual**, **Long** | Short answers faster, long is safer against gaps |
+| **Voices to have before playing** | **Automatic**, 1 to 60 s | [How much of the voices is made before a song plays](sound-server.md#buffer) |
+| **Measure the line to the sound server** | **Measure** | Shown when you use the sound server. Tells the speed of the line and suggests a time |
 | **Loudest level** | **No limit**, -3 to -24 dB | Protects your ears by limiting what you hear |
 | **MIDI keyboard** | **None**, **All that are connected**, names of devices | The keyboard to play and enter notes with |
 | **Play what you choose** | On, off | Sounds when you place a note or click a key |

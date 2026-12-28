@@ -7,7 +7,7 @@ export const ja = {
     keepsLast: "エラー{errors}件 · 前の内容を鳴らし続けます", notApplied: "編集を反映できません · 前の内容を鳴らし続けます", undone: "取り消しました", redone: "やり直しました",
     exported: "{name}を書き出しました", exportFailed: "書き出しに失敗しました: {message}", rendering: "{rate} Hz / {detail}を書き出しています…", rendered: "{name}を書き出しました · {size} MB", renderFailed: "書き出しに失敗しました: {message}",
     filesMissing: "{plugin}のファイル{names}がないので、使わずに鳴らします", filesOther: "{plugin}のファイル{names}は、曲が使う内容と違うものしかないので、使わずに鳴らします", plugin: "{plugin}: {detail}",
-    voices: "歌声などを合成しています… {percent}%", voiceFailed: "{plugin}の音を合成できませんでした: {detail}", making: "合成中 {ready}/{total}", again: "もう一度作る",
+    voices: "歌声などを合成しています… {percent}%", voiceFailed: "{plugin}の音を合成できませんでした: {detail}", making: "合成中 {ready}/{total}", left: "あと約{n}秒", again: "もう一度作る",
     notKept: "保存できません: {message}", twoTabs: "別のタブでも変えていたので、ここの内容は「{title}」として残しました", arrived: "ほかで変えた内容に入れ替わりました",
   },
   refused: {
@@ -41,9 +41,15 @@ export const ja = {
     removeTitle: "{name}を削除しますか？", removeUsed: "次の{n}曲が使っています。削除すると、エラーになります。\n{songs}", removeUnused: "使っている曲はありません。", ownFiles: "ファイルとプリセット ({n}個、{size})", keep: "残す", dropToo: "いっしょに消す",
     former: "{name} (前の提供元)", addFile: "ファイルを追加", noSlots: "このプラグインは、ファイルを受け取りません", away: "ほかの端末にあります", coming: "取得中", fetch: "この端末に取得する", presetGone: "元に戻せません。使っている曲は変わりません。", fileGone: "元に戻せません。このファイルを使う曲は、標準の設定で鳴ります。",
   },
+  buffer: {
+    title: "再生前にためる長さ", auto: "自動", seconds: "{n}秒", note: "歌声などを、この長さだけ作ってから再生を始めます。「自動」では、最後まで途切れない見込みになったら始めます。", pace: "最近の歌を作る速さは、再生の約{n}倍でした。",
+    measure: "音源サーバーとの回線を測る", do: "測る", again: "もう一度測る", stop: "やめる", use: "{time}にする", cost: "1回に最大{most}の通信をします。", measuring: "測っています… 通信量 {used}(最大{most})",
+    found: "往復 {trip} ミリ秒 · 受信 {speed} Mbps · 使った通信量 {used}。", advice: "すすめる長さは{time}です。", slow: "歌の再生に回線が追いつかないので、「自動」をすすめます。", unknown: "速さは分かりませんでした。", ended: "途中でやめました。使った通信量 {used}。", failed: "測れませんでした。使った通信量 {used}。",
+  },
   server: {
     title: "音源サーバー", settings: "音源サーバーの設定", off: "未接続", connecting: "接続しています", waiting: "許可を待っています", asking: "ブラウザの許可を待っています", askingHelp: "ブラウザが、このPCのほかのアプリやサービスへの接続について尋ねていたら、許可してください。", on: "接続中", lost: "サーバーが見つかりません", here: "このPC", version: "版 {version}",
     about: "このPCで動く音源(VOICEVOXなど)を使います。", computerOnly: "パソコン専用です。スマートフォンやタブレットでは使えません。", port: "ポート", connect: "接続", again: "再接続", disconnect: "切断", install: "サーバーの入れ方", stop: "やめる",
+    traffic: "通信量", trafficNote: "このページを開いてから", trafficIs: "受信 {received} · 送信 {sent}",
     compare: "開いたサーバーの画面で、同じ番号か確かめて「許可する」を押してください。", openPage: "許可の画面を開く", tracks: "{n}トラックで使用中", unused: "この曲では使っていません", making: "声を作っています", phrases: "フレーズ {ready} / {total}",
     stopped: "止まりました", restart: "再起動", unusable: "{name}は使えません: {reason}", empty: "使える音源がありません", agreed: "規約に同意済み", agreedAt: "{date}に同意した規約です。", where: "このPCの音源サーバーで動きます。",
     getTitle: "{name}をダウンロード", from: "配布元: {host}", credit: "作品に載せるクレジット: {credit}", agree: "規約に同意してダウンロード", terms: "規約", showTerms: "同意した規約を見る", readTerms: "規約を見る", get: "ダウンロード", offline: "音源サーバーに接続していません",

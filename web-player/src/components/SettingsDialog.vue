@@ -10,6 +10,7 @@ import { LANGUAGES, type Language, setLanguage } from "../i18n/index.ts";
 import { VIEWS, useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import AppIcon from "./AppIcon.vue";
+import BufferSettings from "./BufferSettings.vue";
 import IconButton from "./IconButton.vue";
 import LegalLinks from "./LegalLinks.vue";
 import LogView from "./LogView.vue";
@@ -79,6 +80,7 @@ const words = (keys: string) => keysIn(keysText(keys), { space: t("keys.space"),
             <SettingRow v-if="choosesSink()" :label="t('output.title')" :note="refused || (sinks.length ? '' : t('output.note'))"><span class="da"><select :value="files.device.sink" :aria-label="t('output.title')" @change="desk.device({ sink: ($event.target as HTMLSelectElement).value })"><option v-for="o in outputs" :key="o.value" :value="o.value">{{ o.label }}</option></select><button v-if="!sinks.length" type="button" @click="listSinks(true)">{{ t("output.list") }}</button></span></SettingRow>
             <SettingRow v-else :label="t('output.title')" :note="t('output.cannot')"><span class="dim">{{ t("output.usual") }}</span></SettingRow>
             <SettingRow :label="t('output.latency')" :note="t('output.latencyNote')" :value="files.device.latency" :options="(['interactive', 'balanced', 'playback'] as const).map((v) => ({ value: v, label: t(`latency.${v}`) }))" @choose="desk.device({ latency: $event as 'balanced' })" />
+            <BufferSettings />
             <SettingRow :label="t('output.limit')" :note="t('output.limitNote')" :value="String(files.device.limit)" :options="[0, -3, -6, -9, -12, -18, -24].map((v) => ({ value: String(v), label: v ? `${v} dB` : t('output.full') }))" @choose="desk.device({ limit: Number($event) })" />
             <SettingRow v-if="MidiKeys.there" :label="t('midi.title')" :note="noKeys || t('midi.note')" :value="files.device.midi" :options="keyboardList" @choose="chooseKeys" />
             <SettingRow v-else :label="t('midi.title')" :note="t('midi.cannot')"><span class="dim">{{ t("midi.none") }}</span></SettingRow>

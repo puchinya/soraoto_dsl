@@ -15,6 +15,9 @@ watch(() => it.open, async (open) => { if (!open) { box.value?.close(); return; 
 watch(on, () => { if (it.open) void look(); });
 const revoke = (s: Grant) => void server.revoke(s.id).then(look).catch(fails(t("server.title")));
 const change = (e: Event) => { const port = Number((e.target as HTMLInputElement).value); if (Number.isInteger(port) && port > 0 && port < 65536 && port !== state.value.port) void server.connect(port); };
+// The amount moves while the dialog is open.
+const traffic = shallowRef(server.traffic);
+watch(() => it.open, (open, _, over) => { if (!open) return; const look = () => { traffic.value = server.traffic; }, timer = setInterval(look, 1000); look(); over(() => clearInterval(timer)); });
 const day = (at: number) => new Date(at).toLocaleDateString(locale.value);
 const places = computed(() => (state.value.server ? [{ name: t("server.config"), path: state.value.server.settings, note: "" }, { name: t("server.data"), path: state.value.server.resources, note: t("server.dataNote", { size: megabytes(state.value.files.reduce((n, f) => n + f.size, 0)) }) }] : []));
 const copy = async (path: string) => { await navigator.clipboard.writeText(path).then(() => { copied.value = path; }, () => {}); };
@@ -27,6 +30,7 @@ const copy = async (path: string) => { await navigator.clipboard.writeText(path)
       <div class="so"><span>{{ t("server.connect") }}<small><i class="dot" :class="it.tone" />{{ t(`server.${state.mode}`) }}<template v-if="on"> · {{ t("server.version", { version: state.server!.server }) }}</template></small></span><button v-if="state.mode === 'off'" type="button" @click="server.connect()">{{ t("server.connect") }}</button><button v-else type="button" @click="server.disconnect()">{{ t("server.disconnect") }}</button></div>
       <label class="so"><span>{{ t("server.port") }}<small>{{ t("server.portNote") }}</small></span><input type="number" min="1" max="65535" :value="state.port" @change="change" /></label>
       <SettingRow :label="t('server.auto')" :note="t('server.autoNote')" :on="state.auto" @toggle="server.setAuto($event)" />
+      <div v-if="traffic.sent" id="traffic" class="so"><span>{{ t("server.traffic") }}<small>{{ t("server.trafficNote") }}</small></span><span class="dim">{{ t("server.trafficIs", { received: megabytes(traffic.received), sent: megabytes(traffic.sent) }) }}</span></div>
       <template v-if="on"><h3>{{ t("server.sites") }}</h3>
         <div v-for="s in sites" :key="s.id" class="so"><span>{{ s.name.replace(/^https?:\/\//, "") }}<small>{{ [s.own && t("server.thisSite"), t("server.allowedAt", { date: day(s.added) }), t("server.usedAt", { date: day(s.used) })].filter(Boolean).join(" · ") }}</small></span><button type="button" @click="revoke(s)">{{ t("server.revoke") }}</button></div>
         <h3>{{ t("server.places") }}</h3>

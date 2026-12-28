@@ -66,7 +66,7 @@ export interface RenderRequest { sample_rate: number; length: number; notes: Ren
 /** One or two channels, whose first `lead` samples sound before the phrase starts. */
 export interface Rendered { audio: Float32Array<ArrayBuffer>[]; lead: number }
 /** How far the phrases of a song are. `waiting`: the song begins when those near it are there. `late`: one is missing where the song plays now. `share` is that of the phrase in work. */
-export interface Rendering { waiting: boolean; total: number; ready: number; share: number; late: boolean; failed: { id: string; plugin: string; reason: string; stopped: boolean }[] }
+export interface Rendering { waiting: boolean; total: number; ready: number; share: number; late: boolean; /** Seconds until a song that waits probably begins. */ left: number | null; /** Seconds of sound that the slowest renderer makes in one second. */ speed: number | null; failed: { id: string; plugin: string; reason: string; stopped: boolean }[] }
 /** `sha256` is the content, and `body` gets it. It is only called when an instance needs the file, and only what the instance reads comes into the memory.
  *  A file of the user has the `slot` of the plugin that it is from. */
 export interface SongFile { name: string; size: number; sha256: string; slot?: string; body(): Promise<Blob> }

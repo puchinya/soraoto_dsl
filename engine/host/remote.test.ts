@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { decode, encode } from "./cbor.ts";
 import { type Plan, type Source, type Words, createEngine } from "./engine.ts";
-import { DO, Line, Remote, type RemotePlugin, moduleFor, serveRenderer } from "./remote.ts";
+import { BUFFERS, DO, LEAST_MEASURED, Line, MOST_MEASURED, Remote, type RemotePlugin, bufferFor, measure, moduleFor, serveRenderer } from "./remote.ts";
 import { configuration, descriptorOf, usualBuses } from "./descriptor.ts";
 import { dylink } from "./thread.ts";
 import type { Descriptor } from "./types.ts";
@@ -67,6 +67,26 @@ try {
   again.end();
   const small = await Line.open(url, { key: line.server.key!, compress: true }), { grants } = await small.ask(DO.LIST_GRANTS);
   check("the server knows its computer and who may use it", line.server.name && grants.length === 1 && grants[0].name === SITE && grants[0].kind === "site" && grants[0].own === true && grants[0].used >= grants[0].added);
+  {
+    const went = () => small.sent + small.received, tells: number[] = [];
+    const at = went();
+    const m = await measure(small, { used: (n) => tells.push(n) }), real = went() - at;
+    check("the line is measured with what it says", m.trip > 0 && m.speed! > 1e6 && m.used <= MOST_MEASURED && m.used >= LEAST_MEASURED && Math.abs(real - m.used) <= 200 && tells.at(-1) === m.used, `${m.trip.toFixed(2)} ms, ${(m.speed! / 1e6).toFixed(0)} MB/s, says ${m.used}, was ${real} bytes`);
+    // A line that is too fast to stop early, and one where every answer comes late.
+    const slowly = (ms: number, each: number) => { let free = 0; return { async call(_: number, fn: number) { const now = performance.now(); if (fn === DO.PING) { await new Promise((r) => setTimeout(r, ms)); return new Uint8Array(0); } free = Math.max(free, now + ms) + each; await new Promise((r) => setTimeout(r, free - now)); return new Uint8Array(16 << 10); } } as unknown as Line; };
+    const [phone, weak, dead] = await Promise.all([measure(slowly(40, 12)), measure(slowly(200, 300)), measure(slowly(1000, 2500))]);
+    check("a slower line tells its speed with less", Math.abs(phone.speed! / 1.36e6 - 1) < 0.35 && phone.used <= MOST_MEASURED && Math.abs(phone.trip - 41) < 12, `${(phone.speed! / 1e6).toFixed(2)} MB/s, ${phone.used} bytes`);
+    check("a weak one ends in time", weak.speed! < 7e4 && weak.used <= LEAST_MEASURED * 1.02 && dead.speed === null, `${(weak.speed! / 1e3).toFixed(0)} KB/s, ${weak.used} bytes`);
+    const stop = new AbortController(), t = performance.now();
+    setTimeout(() => stop.abort(), 300);
+    const early = await measure(slowly(20, 50), { signal: stop.signal });
+    check("the user can end it", performance.now() - t < 600 && early.used > 16 << 10 && early.used < LEAST_MEASURED * 1.02, `${early.used} bytes`);
+    const hung = { call: () => new Promise(() => {}) } as unknown as Line, leave = new AbortController(), from = performance.now();
+    setTimeout(() => leave.abort(), 100);
+    const [left, none] = await Promise.all([measure(hung, { signal: leave.signal }).then(() => performance.now() - from), measure(hung).then((m) => ({ ...m, took: performance.now() - from }))]);
+    check("a line that hangs ends in time", left < 400 && none.took < 3400 && none.speed === null && none.used === 32, `${left.toFixed(0)} and ${none.took.toFixed(0)} ms`);
+    check("a slower line asks for more", bufferFor(phone)! >= 2 && bufferFor(phone)! <= 5 && bufferFor(weak) === null && bufferFor({ trip: 50, speed: 2e5 })! >= 10 && BUFFERS.includes(bufferFor(m)!), [m, phone, { trip: 50, speed: 2e5 }].map(bufferFor).join());
+  }
   let via = line;
 
   const { plugins } = await line.ask(DO.LIST_PLUGINS) as { plugins: RemotePlugin[] }, remote = readFileSync(new URL("../../build/engine/remote.wasm", import.meta.url));

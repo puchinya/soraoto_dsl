@@ -35,6 +35,8 @@ export interface State {
   tail: boolean;
   /** The sound that plugins make ahead of time: how much is there, and what failed. Null when there is none to tell of. */
   rendering: Rendering | null;
+  /** Seconds of sound that the voices of the last song make in one second. */
+  speed: number | null;
   status: Status;
   /** The text that the screen shows, with its syntax tree and what the compiler made of it. The editor may be ahead for a moment. */
   source: string;
@@ -90,6 +92,8 @@ export interface Services {
 const TYPING = 300, AHEAD = 500, TURNING = 150, PLACE = 33, METERS = 66;
 /** Milliseconds in which the clock of the output may stand still, and the most that one picture counts, as a device that slept shows none. */
 const STILL = 1000, PICTURE = 100;
+/** Seconds of the voices that a song has in any case. After the waiting nothing more is asked for. */
+const LEAST = 1;
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const toggled = (set: ReadonlySet<string>, name: string) => { const next = new Set(set); if (!next.delete(name)) next.add(name); return next; };
 const empty = parse("").file;
@@ -107,7 +111,8 @@ export class Session {
   #levels = new Set<(levels: Levels) => void>();
   #metronome = new Metronome();
   /** What helps to play along. No export has it. */
-  aids: { click: boolean; countIn: boolean; volume: number } = { click: false, countIn: false, volume: 0.6 };
+  aids: { click: boolean; countIn: boolean; volume: number; /** Seconds of the voices to have before the song plays. 0: as the engine finds good. */ buffer: number } = { click: false, countIn: false, volume: 0.6, buffer: 0 };
+  get #buffer() { return this.aids.buffer || undefined; }
   /** A small song to hear one thing. */
   #trial: { song: Playing; source: string; context: AudioContext; timer?: ReturnType<typeof setTimeout> } | null = null;
   #trying = 0;
@@ -136,7 +141,7 @@ export class Session {
     this.#audio = new AudioOutput((latency) => services.createContext(latency));
     this.#audio.failed = (e) => { this.log.add("output.failed", { message: messageOf(e) }); this.say("error", "status.noOutput"); };
     this.#audio.stopped = () => void this.#cut();
-    this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, rendering: null, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
+    this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, rendering: null, speed: null, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
     this.log.context = () => { const time = this.#audio.context?.currentTime; return { audioTime: time === undefined ? null : +time.toFixed(6), load: this.#loads, play: this.#plays }; };
   }
 
@@ -390,9 +395,9 @@ export class Session {
       if (loop && (beat < loop.from || beat >= loop.to)) beat = loop.from;
       this.#move(beat);
       this.#song.mix();
-      if (this.#song.waits(beat, loop)) {
+      if (this.#song.waits(beat, loop, this.#buffer)) {
         // The song can be stopped, moved and edited meanwhile, as while it plays.
-        const song = this.#song, ready = song.ready(beat, loop);
+        const song = this.#song, ready = song.ready(beat, loop, this.#buffer);
         waited = true;
         this.#set({ mode: "playing", tail: false });
         this.#watch(song);
@@ -401,7 +406,7 @@ export class Session {
       }
       const song = made.song, before = this.aids.countIn && beat === from ? countIn(song, beat) : null, start = before ? context.currentTime + 0.15 : 0;
       this.#metronome.reset();
-      await this.#song.play(beat, (this.#looped = loop), before ? start + before.seconds : 0);
+      await this.#song.play(beat, (this.#looped = loop), before ? start + before.seconds : 0, waited ? LEAST : this.#buffer);
       before?.clicks.forEach((c) => click(context, start + c.at, c.strong, this.aids.volume));
       if (this.#levels.size) void this.#song.measure((l) => this.#levels.forEach((f) => f(l))).catch((e) => this.log.add("loudness.failed", { message: messageOf(e) }));
     } catch (e) {
@@ -461,6 +466,7 @@ export class Session {
   }
 
   #rendering(next: Rendering | null) {
+    if (next?.speed && next.speed !== this.#state.speed) this.#set({ speed: next.speed });
     const was = this.#state.rendering, open = next && (next.failed.length || next.ready < next.total) ? next : null;
     if (JSON.stringify(was) === JSON.stringify(open)) return;
     this.#set({ rendering: open });
@@ -518,7 +524,7 @@ export class Session {
       this.#metronome.reset();
       const aim = this.#aim = { beat, until: Infinity };
       // What is heard comes a little after what is computed.
-      try { await this.#song.play(beat, (this.#looped = loop && beat < loop.to ? loop : null)); }
+      try { await this.#song.play(beat, (this.#looped = loop && beat < loop.to ? loop : null), 0, this.#buffer); }
       catch (e) { await this.#end("error", "status.seekFailed", { message: messageOf(e) }); }
       aim.until = performance.now() + 500;
     }
@@ -579,7 +585,7 @@ export class Session {
         song.made = made;
         this.log.add("edit.sound", { ms: Math.round(performance.now() - started), errors });
         const now = this.#state.loop, was = this.#looped;
-        if (now && was && (now.from !== was.from || now.to !== was.to) && (this.#state.mode as Mode) === "playing") { const beat = this.#beat(song); await song.play(beat >= now.from && beat < now.to ? beat : now.from, (this.#looped = now)); }
+        if (now && was && (now.from !== was.from || now.to !== was.to) && (this.#state.mode as Mode) === "playing") { const beat = this.#beat(song); await song.play(beat >= now.from && beat < now.to ? beat : now.from, (this.#looped = now), 0, this.#buffer); }
       } catch (e) {
         refused = made;
         this.log.add("edit.failed", { message: messageOf(e) });
