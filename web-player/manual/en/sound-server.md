@@ -43,6 +43,13 @@ The voice is made before it plays. The progress is at the bottom of the screen.
 > [!CAUTION]
 > Before you publish a work, check the terms of each voice and the credit that it needs. The credit is shown when you download the voice.
 
+## Change the settings {#settings}
+
+When it is connected, click **Connected** at the bottom of the screen. The settings of the sound server open.
+
+- **Compress sound and data** makes what goes to and from the server smaller. The sound stays the same. **Automatic** does not compress inside one computer, and you can usually leave it there.
+- **Allowed sites** lists the browsers that may use this server. Click **Revoke** for one that you no longer use, and it cannot connect any more.
+
 ## When it does not connect {#trouble}
 
 | Message | What to do |

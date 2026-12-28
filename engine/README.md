@@ -45,6 +45,8 @@ PYTHON=$PWD/build/abi-venv/bin/python node engine/test.ts
 
 `host/render.test.ts`は、合成器を持つ音源を使い、フレーズの切り出し、編集のときの要求の数、失敗の扱い、待ち方を調べる。
 
+`host/sound.test.ts`は、音源サーバーの音の形、サンプルレートの変換、圧縮を、サーバーなしで調べる。
+
 `host/remote.test.ts`は、音源サーバーの音源で曲を描画し、WASMの同じ音源と同じ音になること、分けて送ること、止まったときの扱いを調べる。隣のフォルダに`soraoto_sound_server`があり、ビルドしてあるときだけ動く。場所は環境変数`SOUND_SERVER`で変えられる。
 
 `host/update.test.ts`、`host/render.test.ts`、`host/test.ts`は、`--alone`を付けると、1つのスレッドで計算する方式([仕様の§10.1](../docs/specs/engine/playback-engine-spec.md#101-計算の方式))を調べる。`engine/test.ts`は、両方の方式で動かす。

@@ -18,16 +18,19 @@ export interface ServerFile extends Resource { consent: Consent | null }
 export type Mode = "off" | "connecting" | "waiting" | "on" | "lost";
 /** Why there is no connection. `blocked`: this browser lets no page speak with this computer. */
 export type Trouble = "absent" | "blocked" | "permission" | "refused" | "busy" | "version";
+/** Whether what goes over the line is packed. `auto`: not inside one computer, where it would only take time. */
+export type Compress = "auto" | "on" | "off";
 export interface ServerState {
   mode: Mode; trouble: Trouble | null; /** The number to compare, and the page of the server with the same one. */ waiting: { code: string; url: string } | null; /** The browser probably asks the user whether the page may speak with this computer. */ asking: boolean;
-  port: number; auto: boolean; /** The user has allowed this page there once. */ allowed: boolean;
+  port: number; auto: boolean; compress: Compress; /** The user has allowed this page there once. */ allowed: boolean;
   server: Server | null; plugins: readonly Served[]; /** Programs that the server cannot use. */ broken: readonly { name: string; reason: string }[]; files: readonly ServerFile[]; free: number | null;
   /** Instruments that make sound now. */
   busy: ReadonlySet<string>; /** Files on their way to the server, by the plugin and the path. */ coming: Readonly<Record<string, number>>;
 }
-interface Settings extends Row { port: number; auto: boolean; keys: Record<string, string> }
+interface Settings extends Row { port: number; auto: boolean; compress: Compress; keys: Record<string, string> }
 interface Seen extends Row { plugins: { id: string; name: string; descriptor: Uint8Array; archive: Uint8Array; archive_sha256: string }[]; files: ServerFile[] }
-export interface Grant { origin: string; added: number; own: boolean }
+/** Who may use the server. `name` is the site, and `own` is this browser. */
+export interface Grant { id: string; kind: "site" | "device"; name: string; added: number; used: number; own: boolean }
 interface Outside { remote(): Promise<Uint8Array>; /** A song can use other instruments than before. */ changed(): void; /** What waited for the server can go on. */ back(): void; log(what: string, values?: Record<string, unknown>): void; /** A reason that the browser gives. */ why?(): Promise<Trouble> }
 
 const SERVER = /^server:([A-Za-z0-9][\w.-]{0,149})$/, PART = 1 << 20, STEPS = [1, 2, 4, 8, 15, 30];
@@ -38,8 +41,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const stub = (size: number) => ({ size, type: "" }) as Blob;
 
 export class SoundServer {
-  #db: Database; #local: Bodies; #out: Outside; #line: Line | null = null; #settings: Settings = { id: "server", port: PORT, auto: true, keys: {} }; #seen: Seen = { id: "served", plugins: [], files: [] };
-  #state: ServerState = { mode: "off", trouble: null, waiting: null, asking: false, port: PORT, auto: true, allowed: false, server: null, plugins: [], broken: [], files: [], free: null, busy: new Set(), coming: {} };
+  #db: Database; #local: Bodies; #out: Outside; #line: Line | null = null; #settings: Settings = { id: "server", port: PORT, auto: true, compress: "auto", keys: {} }; #seen: Seen = { id: "served", plugins: [], files: [] };
+  #state: ServerState = { mode: "off", trouble: null, waiting: null, asking: false, port: PORT, auto: true, compress: "auto", allowed: false, server: null, plugins: [], broken: [], files: [], free: null, busy: new Set(), coming: {} };
   #listeners = new Set<(s: ServerState) => void>(); #told = new Set<(what: Told) => void>(); #opened = new Map<string, Promise<Opened>>();
   #timer?: ReturnType<typeof setTimeout>; #tries = 0; #stop: AbortController | null = null; #loads = 0;
   /** The user ended the work of these. It goes on when the user says so. */
@@ -59,11 +62,11 @@ export class SoundServer {
 
   async #load() {
     const [settings, seen] = await Promise.all([this.#db.get<Settings>("settings", "server"), this.#db.get<Seen>("settings", "served")]);
-    if (settings) this.#settings = settings;
+    if (settings) this.#settings = { ...this.#settings, ...settings };
     if (seen && !this.#line) { this.#seen = seen; this.#set({ files: seen.files, plugins: seen.plugins.flatMap((p) => this.#row(p, "ready", null) ?? []) }); }
     this.#show();
   }
-  #show() { const { port, auto, keys } = this.#settings; this.#set({ port, auto, allowed: !!keys[port] }); }
+  #show() { const { port, auto, compress, keys } = this.#settings; this.#set({ port, auto, compress, allowed: !!keys[port] }); }
   async #keep(change: Partial<Settings>) { this.#settings = { ...this.#settings, ...change }; this.#show(); await this.#db.put("settings", this.#settings).catch((e) => this.#out.log("server.settings", { reason: message(e) })); }
   #row(p: Pick<RemotePlugin, "name" | "descriptor" | "archive_sha256">, state: Served["state"], reason: string | null): Served | undefined {
     try { const d = checkedServed(decode(p.descriptor)) as Descriptor & { vendor: string; version: string; kinds: Served["kind"][] }; return { plugin: d.id, origin: "server", form: "server", name: d.name, vendor: d.vendor, version: d.version, kind: d.kinds[0], state, reason, sha256: p.archive_sha256 }; }
@@ -85,6 +88,8 @@ export class SoundServer {
   /** Tries at once, when it may have come back. */
   look() { if (this.#state.mode === "lost" && !this.#state.asking) void this.#open(false); }
   async setAuto(auto: boolean) { await this.#keep({ auto }); }
+  /** Both sides agree on it when the line opens. */
+  async setCompress(compress: Compress) { await this.#keep({ compress }); if (this.#line) await this.connect(); }
   #halt() {
     clearTimeout(this.#timer);
     this.#stop?.abort();
@@ -100,10 +105,10 @@ export class SoundServer {
     // Another tab may have got the key.
     const kept = await this.#db.get<Settings>("settings", "server").catch(() => undefined);
     if (signal.aborted) return;
-    if (kept) this.#settings = { ...kept, port: this.#settings.port };
-    const { port, keys } = this.#settings, key = keys[port];
+    if (kept) this.#settings = { ...this.#settings, ...kept, port: this.#settings.port };
+    const { port, keys, compress } = this.#settings, key = keys[port];
     try {
-      const line = await Line.open(`ws://127.0.0.1:${port}/v1`, { ...(key && { key }), ...((asked || this.#asked) && { waiting: (code, url) => this.#set({ mode: "waiting", waiting: { code, url: ours(url, port) } }) }), asks: () => this.#set({ asking: true }), signal, said: { files: (p) => void this.#files(p).catch(() => {}), plugins: () => void this.#list().catch(() => {}), ended: (reason) => this.#lost(reason) } });
+      const line = await Line.open(`ws://127.0.0.1:${port}/v1`, { ...(key && { key }), compress: compress === "on", ...((asked || this.#asked) && { waiting: (code, url) => this.#set({ mode: "waiting", waiting: { code, url: ours(url, port) } }) }), asks: () => this.#set({ asking: true }), signal, said: { files: (p) => void this.#files(p).catch(() => {}), plugins: () => void this.#list().catch(() => {}), ended: (reason) => this.#lost(reason) } });
       if (signal.aborted) { line.end(); return; }
       this.#set({ asking: false });
       this.#line = line;
@@ -177,8 +182,8 @@ export class SoundServer {
   #tell() { this.#told.forEach((f) => f("resources")); this.#told.forEach((f) => f("bodies")); }
   async restart(plugin: string) { await this.#now().ask(DO.RESTART, { plugin }); await this.#list(); this.#out.back(); }
   async rescan() { await this.#now().ask(DO.RESCAN); await this.#list(); }
-  async grants(): Promise<Grant[]> { return (await this.#now().ask(DO.LIST_GRANTS)).sites; }
-  async revoke(origin: string) { await this.#now().ask(DO.REVOKE_GRANT, { origin }); }
+  async grants(): Promise<Grant[]> { return (await this.#now().ask(DO.LIST_GRANTS)).grants; }
+  async revoke(id: string) { await this.#now().ask(DO.REVOKE_GRANT, { id }); }
 
   // Instruments
 

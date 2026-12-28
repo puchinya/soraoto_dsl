@@ -24,7 +24,7 @@ const crates = ["plugin-abi", "plugin-sdk", "plugin-build", "dsp", "physical", "
 const modules = ["tone", "echo", "sketch", "drum-machine"].map((n) => `${n}.wasm`).concat("super-synth.soraotoplug", "singer.soraotoplug").map((n) => path.join(root, "build", "engine", n));
 const abi = path.join(root, "tools", "soraoto-abi");
 
-const compiler = [...["parser", "state", "compile", "plan", "midi"].map((n) => run(`DSL compiler, ${n}`, process.execPath, [path.join(engine, "compiler", `${n}.test.ts`)])), run("screens of plugins", process.execPath, [path.join(engine, "ui", "screen.test.ts")]), run("catalog", process.execPath, [path.join(engine, "build-catalog.test.ts")])];
+const compiler = [...["parser", "state", "compile", "plan", "midi"].map((n) => run(`DSL compiler, ${n}`, process.execPath, [path.join(engine, "compiler", `${n}.test.ts`)])), run("screens of plugins", process.execPath, [path.join(engine, "ui", "screen.test.ts")]), run("catalog", process.execPath, [path.join(engine, "build-catalog.test.ts")]), run("sound and packing of a sound server", process.execPath, [path.join(engine, "host", "sound.test.ts")])];
 // The synthesizer plays all its presets, so it has a time limit of its own.
 const synth = "soraoto-super-synth", native = run("native crate tests", "cargo", ["test", ...crates.filter((c) => c !== synth).flatMap((c) => ["-p", c])], engine).then(async (ok) => [ok, await run("native tests of the synthesizer", "cargo", ["test", "-p", synth], engine)]);
 const built = await run("module build", process.execPath, [path.join(engine, "build.ts")]);

@@ -48,7 +48,9 @@ function inModule(module: WebAssembly.Module): Float32Array {
 }
 // A browser names the site by itself.
 const SITE = "https://soraoto.app", Socket = globalThis.WebSocket as any;
-globalThis.WebSocket = class extends Socket { constructor(url: string) { super(url, { headers: { origin: SITE } }); } } as any;
+/** Bytes that came from the server. */
+let came = 0;
+globalThis.WebSocket = class extends Socket { constructor(url: string) { super(url, { headers: { origin: SITE } }); (this as any).addEventListener("message", (e: any) => (came += e.data.byteLength)); } } as any;
 
 const home = mkdtempSync(path.join(tmpdir(), "sound-server-")), server = spawn(path.join(programs, "soraoto-sound-server"), ["--port", "0", "--home", home, "--plugin", tone, "--plugin", path.join(programs, "soraoto-voicevox")], { stdio: ["ignore", "pipe", "inherit"] });
 const url = await new Promise<string>((done) => server.stdout.once("data", (d) => done(String(d).trim())));
@@ -63,6 +65,9 @@ try {
   const again = await Line.open(url, { key: line.server.key! });
   check("with its key the site comes in at once", !again.server.key);
   again.end();
+  const small = await Line.open(url, { key: line.server.key!, compress: true }), { grants } = await small.ask(DO.LIST_GRANTS);
+  check("the server knows its computer and who may use it", line.server.name && grants.length === 1 && grants[0].name === SITE && grants[0].kind === "site" && grants[0].own === true && grants[0].used >= grants[0].added);
+  let via = line;
 
   const { plugins } = await line.ask(DO.LIST_PLUGINS) as { plugins: RemotePlugin[] }, remote = readFileSync(new URL("../../build/engine/remote.wasm", import.meta.url));
   const [engine, relay] = ["engine-wasm", "relay"].map((n) => new WebAssembly.Module(readFileSync(new URL(`../../build/engine/${n}.wasm`, import.meta.url))));
@@ -73,7 +78,7 @@ try {
     const module = new WebAssembly.Module(moduleFor(remote, p.descriptor, archive));
     const plan = { tempo: [[0, null, 120, 120, 0]], length: said.length, master: 1, channels: [{ id: "voice", source: 0 }, { id: "master" }], edges: [{ id: "a", from: 0, to: 1 }], plugins: [{}],
       tracks: [{ id: "voice", instrument: 0, channel: 0, notes: said.map((t, i) => [i, 1, 60 + [0, 2, 4, 5, 7, 9, 11, 12][i % 8], 0.8, 0xffff, 0, [], words(t, i, i ? 0 : 2)]) }] } as unknown as Plan;
-    const source: Source = { id: "voice", module, memory: "shared", params, renderer: { id: `server:${id}`, async port() { const { port1, port2 } = new MessageChannel(); serveRenderer(port1, id, d, () => line); (port1 as any).unref?.(); return port2; } }, ...more };
+    const source: Source = { id: "voice", module, memory: "shared", params, renderer: { id: `server:${id}`, async port() { const { port1, port2 } = new MessageChannel(); serveRenderer(port1, id, d, () => via); (port1 as any).unref?.(); return port2; } }, ...more };
     return { plan, source };
   };
   const sing = async (alone: boolean, { plan, source }: Awaited<ReturnType<typeof made>>) => {
@@ -84,6 +89,13 @@ try {
   const simple = await made("tone", ["la", "la", "la", "la"]), one = await sing(false, simple), two = await sing(true, simple);
   check("a song sings through the server", peak(one) > 0.15, peak(one));
   check("the same without shared memory", one.length === two.length && one.every((v, i) => v === two[i]));
+  for (const [word, about] of [["small", "16 bits at 24 kHz"], ["fine", "24 bits"], ["la", "f32"]]) {
+    const song = await made("tone", [word]), at = came, a = await sing(false, song), plain = came - at;
+    via = small;
+    const b = await sing(false, song), packed = came - at - plain;
+    via = line;
+    check(`${about} sounds the same with packing`, peak(a) > 0.02 && a.every((v, i) => v === b[i]) && packed < plain, `${packed} of ${plain} bytes`);
+  }
   check("the reason of a phrase that failed arrives", await sing(false, await made("tone", ["fail"])).then(() => false, (e) => /cannot be sung/.test(e.message)));
 
   {
@@ -118,6 +130,17 @@ try {
     t = performance.now();
     const second = await sing(false, song);
     check("the same again is there at once", first.every((v, i) => v === second[i]), `${(performance.now() - t).toFixed(0)} ms`);
+    {
+      let at = came;
+      await sing(false, song);
+      const plain = came - at;
+      via = small;
+      at = came;
+      t = performance.now();
+      const third = await sing(false, song), packed = came - at;
+      via = line;
+      check("the same with packing", first.every((v, i) => v === third[i]) && packed < plain, `${packed} of ${plain} bytes, ${(performance.now() - t).toFixed(0)} ms`);
+    }
     // The pitch of the middle of each note.
     const pitch = (from: number) => { const part = first.slice(from, from + 6000); let best = 0, lag = 0; for (let l = 60; l < 600; l++) { let c = 0, a = 0, b = 0; for (let i = 0; i + l < part.length; i++) { c += part[i] * part[i + l]; a += part[i] ** 2; b += part[i + l] ** 2; } c /= Math.sqrt(a * b) || 1; if (c > best + 0.02) { best = c; lag = l; } } return 12 * Math.log2(48000 / lag / 440) + 69; };
     const heard = [0, 2, 4, 7].map((i) => pitch(i * 24000 + 11000)), wanted = [60, 64, 67, 72];
