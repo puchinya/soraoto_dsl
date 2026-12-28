@@ -47,8 +47,7 @@ The voice is made before it plays. The progress is at the bottom of the screen.
 
 When it is connected, click **Connected** at the bottom of the screen. The settings of the sound server open.
 
-- **Compress sound and data** makes what goes to and from the server smaller. The sound stays the same. It is off at first, and inside one computer you can usually leave it off.
-- **Allowed sites** lists the browsers that may use this server. Click **Revoke** for one that you no longer use, and it cannot connect any more.
+**Allowed sites** lists the browsers that may use this server. Click **Revoke** for one that you no longer use, and it cannot connect any more.
 
 ## When it does not connect {#trouble}
 

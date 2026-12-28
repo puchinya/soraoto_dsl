@@ -79,7 +79,7 @@ i32 status       RETURNの結果。ほかでは0
 
 ### 圧縮
 
-`HELLO`の`compress`が`true`の回線では、どちらの側も、`CALL`と`RETURN`の内容を圧縮してよい。`false`の回線では圧縮してはならない(MUST NOT)。圧縮の決まりは、WebSocketでもWebRTCでも同じとする。Hostは、圧縮するかどうかを、WebSocketとWebRTCで別々に利用者に選ばせる。初めの値は、WebSocketではしない、WebRTCではするとする。
+`HELLO`の`compress`が`true`の回線では、どちらの側も、`CALL`と`RETURN`の内容を圧縮してよい。`false`の回線では圧縮してはならない(MUST NOT)。Hostは、WebSocketでは`compress`を`false`とする(MUST)。同じPCの中では、圧縮の手間だけが増えるためである。WebRTCでは、初めは圧縮し、利用者がやめられるようにする。
 
 圧縮した内容は次の形とし、最初のメッセージに`PACKED`を付ける。分割は、圧縮した後に行う。
 

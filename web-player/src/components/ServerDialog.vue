@@ -27,7 +27,6 @@ const copy = async (path: string) => { await navigator.clipboard.writeText(path)
       <div class="so"><span>{{ t("server.connect") }}<small><i class="dot" :class="it.tone" />{{ t(`server.${state.mode}`) }}<template v-if="on"> · {{ t("server.version", { version: state.server!.server }) }}</template></small></span><button v-if="state.mode === 'off'" type="button" @click="server.connect()">{{ t("server.connect") }}</button><button v-else type="button" @click="server.disconnect()">{{ t("server.disconnect") }}</button></div>
       <label class="so"><span>{{ t("server.port") }}<small>{{ t("server.portNote") }}</small></span><input type="number" min="1" max="65535" :value="state.port" @change="change" /></label>
       <SettingRow :label="t('server.auto')" :note="t('server.autoNote')" :on="state.auto" @toggle="server.setAuto($event)" />
-      <SettingRow :label="t('server.compress')" :note="t('server.compressNote')" :on="state.compress" @toggle="server.setCompress($event)" />
       <template v-if="on"><h3>{{ t("server.sites") }}</h3>
         <div v-for="s in sites" :key="s.id" class="so"><span>{{ s.name.replace(/^https?:\/\//, "") }}<small>{{ [s.own && t("server.thisSite"), t("server.allowedAt", { date: day(s.added) }), t("server.usedAt", { date: day(s.used) })].filter(Boolean).join(" · ") }}</small></span><button type="button" @click="revoke(s)">{{ t("server.revoke") }}</button></div>
         <h3>{{ t("server.places") }}</h3>
