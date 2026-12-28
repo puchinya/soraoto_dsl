@@ -106,6 +106,19 @@ function macroTable(macro: string, rows: string[][], language: Language) {
     return [rows[i][0], !v ? w.needed : v.t === "null" ? w.nothing : `<code>${escape(valueText(v))}</code>`, about];
   }));
 }
+/** The groups of the grammar in the specification, by the comment before each. */
+const GRAMMAR: Record<string, string> = { file: "", settings: "設定", mix: "ミックス", reuse: "再利用", sections: "区間", notes: "音符とドラム", chords: "コード、曲線、歌詞", expressions: "Macroと式" };
+/** The rules of the language by group, and `tokens`. They are those of the specification, so the manual cannot differ from it. */
+export function grammar(): Record<string, string> {
+  const spec = readFileSync(new URL("../../docs/specs/soraotoDSL/spec/01-language.md", import.meta.url), "utf8"), fence = (name: string) => new RegExp(`^\`\`\`${name}\\n([\\s\\S]*?)^\`\`\``, "m").exec(spec)![1].trim();
+  const [first, ...rest] = fence("ebnf song").split(/^\(\* (.+) \*\)$/m), out: Record<string, string> = { file: first.trim(), tokens: fence("terminals") };
+  for (let i = 0; i < rest.length; i += 2) {
+    const group = Object.keys(GRAMMAR).find((g) => GRAMMAR[g] === rest[i]);
+    if (!group) throw new Error(`the grammar has an unknown group ${rest[i]}`);
+    out[group] = rest[i + 1].trim();
+  }
+  return out;
+}
 /** A default as a song has it. */
 function valueText(v: Value): string {
   if (v.t === "list") return `[${v.v.map(valueText).join(", ")}]`;
@@ -116,11 +129,11 @@ function valueText(v: Value): string {
   throw new Error(`there is no text for ${v.t}`);
 }
 /** Everything that the pages of one language say about the app: tests compare it with the app. */
-export interface Used { labels: { page: string; text: string }[]; keys: { page: string; keys: string }[]; figures: Set<string>; /** The pictures that the app keeps to show them without a network. */ kept: Set<string>; snippets: { page: string; text: string }[]; /** What stands inside `macro … { }`. */ bodies: { page: string; text: string }[]; /** `EQ.band1_gain`, and `EQ.warm` for a preset, as often as a table has it. */ parameters: string[]; presets: string[]; macros: string[] }
+export interface Used { labels: { page: string; text: string }[]; keys: { page: string; keys: string }[]; figures: Set<string>; /** The pictures that the app keeps to show them without a network. */ kept: Set<string>; snippets: { page: string; text: string }[]; /** What stands inside `macro … { }`. */ bodies: { page: string; text: string }[]; /** Groups of the grammar. */ grammar: string[]; /** `EQ.band1_gain`, and `EQ.warm` for a preset, as often as a table has it. */ parameters: string[]; presets: string[]; macros: string[] }
 
 export function manualOf(language: Language): Manual & { used: Used } {
   const { parts, series } = contents(), ids = parts.flatMap((p) => p.pages.map((x) => x.id)), pages: Record<string, ManualPage> = {}, examples: Record<string, string> = {}, links: { page: string; to: string; section?: string }[] = [];
-  const used: Used = { labels: [], keys: [], figures: new Set(), kept: new Set(), snippets: [], bodies: [], parameters: [], presets: [], macros: [] };
+  const used: Used = { labels: [], keys: [], figures: new Set(), kept: new Set(), snippets: [], bodies: [], grammar: [], parameters: [], presets: [], macros: [] };
   for (const file of readdirSync(new URL(`${language}/`, folder))) if (!ids.includes(file.replace(/\.md$/, ""))) throw new Error(`manual/${language}/${file} is not in contents.json`);
   for (const part of parts) for (const { id, words: others } of part.pages) {
     try {
@@ -156,6 +169,7 @@ export function manualOf(language: Language): Manual & { used: Used } {
           const [name, device, ...wanted] = text.split(" ");
           if (name === "macro" && Object.hasOwn(STANDARD, device)) { used.macros.push(device); return macroTable(device, rows, language); }
           if (rows.length) throw new Error(`${text} takes no rows`);
+          if (name === "grammar") { const rules = grammar()[device]; if (!rules) throw new Error(`the grammar has no ${device}`); used.grammar.push(device); return `<pre class="syntax">${escape(rules)}</pre>`; }
           if (text === "keys") return keyTables(language);
           if (!["parameters", "presets"].includes(name) || !Object.hasOwn(devices(), device)) throw new Error(`unknown block ${text}`);
           return (name === "parameters" ? parameterTable : presetTable)(device, wanted, language, used);

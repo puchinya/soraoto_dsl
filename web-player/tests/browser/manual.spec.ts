@@ -65,7 +65,7 @@ test("the information of an instrument and an effect leads to its chapter", asyn
   // A narrow screen shows the wide tables inside their own frame.
   await page.locator("#stopBtn").click(); await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Help" }).click();
-  for (const id of ["supersynth-controls", "standard-macros", "settings", "dsl-notes", "eq", "lang-functions", "lang-macro"]) { await help(page).locator(`[data-help=${id}]`).click(); expect(await fits(page), id).toBe(true); await help(page).getByRole("button", { name: "Back", exact: true }).click(); }
+  for (const id of ["supersynth-controls", "standard-macros", "settings", "dsl-notes", "eq", "lang-functions", "lang-macro", "lang-channels", "lang-performance", "lang-grammar", "lang-index"]) { await help(page).locator(`[data-help=${id}]`).click(); expect(await fits(page), id).toBe(true); await help(page).getByRole("button", { name: "Back", exact: true }).click(); }
 });
 
 test("the list of plugins leads to how to install the sound server", async ({ page }) => {

@@ -66,3 +66,7 @@ Capital letters matter.
 
 - Two rows for the same drum in one `{ }` are an error.
 - A part cannot have both notes and rows of drums.
+
+## All the rules {#reference}
+
+- [Drums](lang-drums.md)

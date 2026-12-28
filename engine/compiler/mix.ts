@@ -29,7 +29,7 @@ type Setting = number | string | boolean;
 
 /** What may be written where. */
 const EVERYWHERE = ["gain", "mute", "pan", "balance", "width", "effects", "duck", "modulate"];
-const ALLOWED: Record<Channel["kind"], string[]> = {
+export const ALLOWED: Record<Channel["kind"], string[]> = {
   track: ["sound", "performance", ...EVERYWHERE, "send", "apply", "humanize"], group: [...EVERYWHERE, "send", "apply"], bus: [...EVERYWHERE, "send"], instrument: ["sound", ...EVERYWHERE, "send", "same_key"], master: EVERYWHERE,
 };
 const KEYS: Record<string, string> = { effects: "effects", sends: "send", ducks: "duck", modulations: "modulate", apply: "apply", humanize: "humanize" };

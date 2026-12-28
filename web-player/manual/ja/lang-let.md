@@ -42,7 +42,7 @@ section A 4 {
 | `drums { … }` | ドラムの断片 | ドラムのパートの`{ }`の中 |
 | `chords { … }` | コードの断片 | `chords { }`の中 |
 | `lyrics { … }` | 歌詞の断片 | `Lead.lyrics { }`の中 |
-| `curve { … }` | 値の動き | オートメーションの`{ }`の中 |
+| `curve { … }` | 値の動き | オートメーションの`Lead.gain: $名前`、音符の`pitch_curve` |
 | `effects { … }` | エフェクトの並び | `effects { }`の中 |
 | `SuperSynth.ep_keys { … }` | つまみを決めた音源やエフェクト | `sound:`、`effects { }`の中 |
 | それ以外 | 値か計算 | 設定、引数、式の中 |
