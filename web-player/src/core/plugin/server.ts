@@ -27,7 +27,8 @@ export interface ServerState {
 }
 interface Settings extends Row { port: number; auto: boolean; keys: Record<string, string> }
 interface Seen extends Row { plugins: { id: string; name: string; descriptor: Uint8Array; archive: Uint8Array; archive_sha256: string }[]; files: ServerFile[] }
-export interface Grant { origin: string; added: number; own: boolean }
+/** Who may use the server. `name` is the site, and `own` is this browser. */
+export interface Grant { id: string; kind: "site" | "device"; name: string; added: number; used: number; own: boolean }
 interface Outside { remote(): Promise<Uint8Array>; /** A song can use other instruments than before. */ changed(): void; /** What waited for the server can go on. */ back(): void; log(what: string, values?: Record<string, unknown>): void; /** A reason that the browser gives. */ why?(): Promise<Trouble> }
 
 const SERVER = /^server:([A-Za-z0-9][\w.-]{0,149})$/, PART = 1 << 20, STEPS = [1, 2, 4, 8, 15, 30];
@@ -59,7 +60,7 @@ export class SoundServer {
 
   async #load() {
     const [settings, seen] = await Promise.all([this.#db.get<Settings>("settings", "server"), this.#db.get<Seen>("settings", "served")]);
-    if (settings) this.#settings = settings;
+    if (settings) this.#settings = { ...this.#settings, ...settings };
     if (seen && !this.#line) { this.#seen = seen; this.#set({ files: seen.files, plugins: seen.plugins.flatMap((p) => this.#row(p, "ready", null) ?? []) }); }
     this.#show();
   }
@@ -100,7 +101,7 @@ export class SoundServer {
     // Another tab may have got the key.
     const kept = await this.#db.get<Settings>("settings", "server").catch(() => undefined);
     if (signal.aborted) return;
-    if (kept) this.#settings = { ...kept, port: this.#settings.port };
+    if (kept) this.#settings = { ...this.#settings, ...kept, port: this.#settings.port };
     const { port, keys } = this.#settings, key = keys[port];
     try {
       const line = await Line.open(`ws://127.0.0.1:${port}/v1`, { ...(key && { key }), ...((asked || this.#asked) && { waiting: (code, url) => this.#set({ mode: "waiting", waiting: { code, url: ours(url, port) } }) }), asks: () => this.#set({ asking: true }), signal, said: { files: (p) => void this.#files(p).catch(() => {}), plugins: () => void this.#list().catch(() => {}), ended: (reason) => this.#lost(reason) } });
@@ -177,8 +178,8 @@ export class SoundServer {
   #tell() { this.#told.forEach((f) => f("resources")); this.#told.forEach((f) => f("bodies")); }
   async restart(plugin: string) { await this.#now().ask(DO.RESTART, { plugin }); await this.#list(); this.#out.back(); }
   async rescan() { await this.#now().ask(DO.RESCAN); await this.#list(); }
-  async grants(): Promise<Grant[]> { return (await this.#now().ask(DO.LIST_GRANTS)).sites; }
-  async revoke(origin: string) { await this.#now().ask(DO.REVOKE_GRANT, { origin }); }
+  async grants(): Promise<Grant[]> { return (await this.#now().ask(DO.LIST_GRANTS)).grants; }
+  async revoke(id: string) { await this.#now().ask(DO.REVOKE_GRANT, { id }); }
 
   // Instruments
 

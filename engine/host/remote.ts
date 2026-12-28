@@ -2,10 +2,11 @@
 import { Encoded, Float, decode, encode } from "./cbor.ts";
 import { configuration, usualBuses } from "./descriptor.ts";
 import type { FromRenderer, Named, ToRenderer } from "./renderer.worker.ts";
+import { soundOf } from "./sound.ts";
 import type { Descriptor, RenderRequest, Rendered } from "./types.ts";
 
 export const VERSION = 1, PORT = 47810;
-const HEAD = 16, PART = 64 << 10, WINDOW = 1 << 20, LAST = 1, MOST = 512 << 20;
+const HEAD = 16, PART = 16 << 10, WINDOW = 1 << 20, LAST = 1, PACKED = 2, MOST = 512 << 20;
 const KIND = { CALL: 1, RETURN: 2, PART: 3, CANCEL: 4, CREDIT: 5, EVENT: 6 };
 /** Functions of the server itself, and from 32 on those of an instance. */
 export const DO = {
@@ -33,37 +34,64 @@ function read(bytes: ArrayBuffer): Message {
 /** Why a call did not work. `lost`: the line is gone, or the program of the instance. */
 export class RemoteError extends Error { status: number; lost: boolean; constructor(message: string, status: number, lost = false) { super(message); this.status = status; this.lost = lost; } }
 /** What the server says about itself. `settings` and `resources` are places on its computer, for people. */
-export interface Server { version: number; abi: number; server: string; key?: string | null; settings: string; resources: string }
+export interface Server { version: number; abi: number; server: string; /** The computer. */ name: string; key?: string | null; settings: string; resources: string }
 export interface RemotePlugin { id: string; name: string; state: "ready" | "running" | "stopped" | "broken"; reason: string | null; descriptor: Uint8Array; archive_sha256: string }
 export interface Consent { at: number; url: string; sha256: string; terms: { title: string; url: string; text: string }[]; credits: string[] }
 export interface RemoteFile { path: string; size: number; sha256: string; consent: Consent | null }
 export interface Said { files?(plugin: string): void; plugins?(): void; ended?(reason: string): void }
 export interface Asked { signal?: AbortSignal; progress?(share: number, title: string): void }
 
-interface Waiting extends Asked { done(body: Uint8Array): void; failed(e: Error): void; parts: Uint8Array[]; size: number; status: number }
-interface Queue { list: { m: Message; sent: number }[]; credit: number }
+interface Waiting extends Asked { done(body: Uint8Array): void; failed(e: Error): void; parts: Uint8Array[]; size: number; status: number; packed: boolean }
+/** A call that goes out. It keeps its place while its content is not `ready`. */
+interface Going { m: Message; sent: number; ready: boolean }
+interface Queue { list: Going[]; credit: number }
 
 /** Milliseconds: until the browser probably asks, that the user may take to decide, and that a server may take for its first answer. */
 const ASKS = 1500, DECIDES = 120_000, ANSWERS = 10_000;
+
+/** What is packed is deflate after the size. A small content is not worth it, and one that does not get smaller goes as it is. */
+const LEAST = 1 << 10;
+async function pack(body: Uint8Array): Promise<Uint8Array | null> {
+  const parts = await through(body, new CompressionStream("deflate-raw"), body.length - 5);
+  if (!parts) return null;
+  const size = new Uint8Array(4);
+  new DataView(size.buffer).setUint32(0, body.length, true);
+  return join([size, ...parts], parts.reduce((n, p) => n + p.length, 4));
+}
+async function unpack(body: Uint8Array): Promise<Uint8Array> {
+  const size = body.length < 4 ? Infinity : new DataView(body.buffer, body.byteOffset).getUint32(0, true), parts = size <= MOST && await through(body.subarray(4), new DecompressionStream("deflate-raw"), size).catch(() => null);
+  if (!parts || parts.reduce((n, p) => n + p.length, 0) !== size) throw new RemoteError("the server sent a broken content", 0);
+  return join(parts, size);
+}
+/** Null when more than `most` bytes come out. */
+async function through(body: Uint8Array, stream: GenericTransformStream, most: number): Promise<Uint8Array[] | null> {
+  const parts: Uint8Array[] = [], from = (new Blob([body as Uint8Array<ArrayBuffer>]).stream().pipeThrough(stream) as ReadableStream<Uint8Array>).getReader();
+  for (let n = 0; ;) {
+    const { done, value } = await from.read();
+    if (done) return parts;
+    if ((n += value.length) > most) { void from.cancel().catch(() => {}); return null; }
+    parts.push(value);
+  }
+}
 
 /** A line to the server. It opens once, and after its end somebody has to open another one. */
 export class Line {
   server!: Server;
   over: string | null = null;
-  #socket: WebSocket; #said: Said; #call = 0; #waiting = new Map<number, Waiting>(); #ping?: ReturnType<typeof setInterval>;
+  #socket: WebSocket; #said: Said; #compress: boolean; #call = 0; #waiting = new Map<number, Waiting>(); #ping?: ReturnType<typeof setInterval>;
   #queues = new Map<number, Queue>(); #turns: number[] = []; #owed = new Map<number, number>();
   #hello: ((m: Message) => void) | null = null;
-  private constructor(socket: WebSocket, said: Said) { this.#socket = socket; this.#said = said; }
+  private constructor(socket: WebSocket, said: Said, compress: boolean) { this.#socket = socket; this.#said = said; this.#compress = compress; }
 
   /**
    * `waiting` tells the number that the user has to compare. Without it, a site that the server does not know is refused at once.
-   * `asks` tells that the browser probably asks the user first, as this computer itself answers at once.
+   * `compress` lets both sides pack what they send. `asks` tells that the browser probably asks the user first, as this computer itself answers at once.
    */
-  static open(url: string, { key, waiting, asks, signal, said = {} }: { key?: string; waiting?(code: string, url: string): void; asks?(): void; signal?: AbortSignal; said?: Said }): Promise<Line> {
+  static open(url: string, { key, compress = false, waiting, asks, signal, said = {} }: { key?: string; compress?: boolean; waiting?(code: string, url: string): void; asks?(): void; signal?: AbortSignal; said?: Said }): Promise<Line> {
     return new Promise((done, failed) => {
       let socket: WebSocket;
       try { socket = new WebSocket(url); } catch (e) { failed(new RemoteError(String((e as Error).message), 0, true)); return; }
-      const line = new Line(socket, said), stop = (e: Error) => { signal?.removeEventListener("abort", left); clearTimeout(timer); clearTimeout(asking); line.end(e.message); line.#hello = null; failed(e); }, left = () => stop(new RemoteError("cancelled", STATUS.cancelled, true));
+      const line = new Line(socket, said, compress), stop = (e: Error) => { signal?.removeEventListener("abort", left); clearTimeout(timer); clearTimeout(asking); line.end(e.message); line.#hello = null; failed(e); }, left = () => stop(new RemoteError("cancelled", STATUS.cancelled, true));
       const none = () => stop(new RemoteError("no answer", 0, true)), asking = setTimeout(() => asks?.(), ASKS);
       let timer = setTimeout(none, DECIDES);
       signal?.addEventListener("abort", left);
@@ -73,7 +101,7 @@ export class Line {
         clearTimeout(asking); clearTimeout(timer);
         // A program that throws the first message away would let the page wait for ever.
         timer = setTimeout(none, ANSWERS);
-        socket.send(write({ kind: KIND.CALL, flags: LAST, fn: DO.HELLO, instance: 0, call: 1, status: 0, body: encode({ version: VERSION, ...(key && { key }) }) }));
+        socket.send(write({ kind: KIND.CALL, flags: LAST, fn: DO.HELLO, instance: 0, call: 1, status: 0, body: encode({ version: VERSION, compress, ...(key && { key }) }) }));
       };
       socket.onclose = () => { clearTimeout(timer); if (line.#hello) stop(new RemoteError("there is no server", 0, true)); else line.end("the server is gone"); };
       // Safari does not close what it blocks.
@@ -84,10 +112,13 @@ export class Line {
         if (m.kind === KIND.EVENT && m.fn === EVENT.WAITING) { const w = decode(m.body); if (waiting) waiting(w.code, w.url); else stop(new RemoteError("the user has to allow this site", STATUS.cancelled)); return; }
         if (m.kind !== KIND.RETURN) return;
         if (m.status < 0) { stop(new RemoteError(new TextDecoder().decode(m.body), m.status)); return; }
+        const server = decode(m.body);
+        // A server from before its first complete version.
+        if (typeof server.name !== "string") { stop(new RemoteError("the server is too old", STATUS.unsupported)); return; }
         signal?.removeEventListener("abort", left);
         line.#hello = null;
         line.#call = 1;
-        line.server = decode(m.body);
+        line.server = server;
         line.#ping = setInterval(() => void line.#alive(), 15_000);
         (line.#ping as any).unref?.();
         done(line);
@@ -113,11 +144,21 @@ export class Line {
     if (this.over !== null) return Promise.reject(new RemoteError(this.over, 0, true));
     const call = this.#call = (this.#call + 1) >>> 0;
     return new Promise<Uint8Array>((done, failed) => {
-      const left = () => this.#send({ kind: KIND.CANCEL, flags: LAST, fn: 0, instance, call, status: 0, body: NONE }), over = () => signal?.removeEventListener("abort", left);
-      this.#waiting.set(call, { progress, parts: [], size: 0, status: 0, done: (b) => { over(); done(b); }, failed: (e) => { over(); failed(e); } });
+      const going: Going = { m: { kind: KIND.CALL, flags: 0, fn, instance, call, status: 0, body }, sent: 0, ready: true };
+      const left = () => {
+        const list = this.#queues.get(instance)?.list ?? [], at = list.indexOf(going);
+        // The server has not heard of it yet.
+        if (at >= 0 && !going.sent) { list.splice(at, 1); const w = this.#waiting.get(call); this.#waiting.delete(call); w?.failed(new RemoteError("cancelled", STATUS.cancelled)); this.#flow(); return; }
+        this.#send({ kind: KIND.CANCEL, flags: LAST, fn: 0, instance, call, status: 0, body: NONE });
+      }, over = () => signal?.removeEventListener("abort", left);
+      this.#waiting.set(call, { progress, parts: [], size: 0, status: 0, packed: false, done: (b) => { over(); done(b); }, failed: (e) => { over(); failed(e); } });
       const q = this.#queue(instance);
       if (!q.list.length) this.#turns.push(instance);
-      q.list.push({ m: { kind: KIND.CALL, flags: 0, fn, instance, call, status: 0, body }, sent: 0 });
+      q.list.push(going);
+      if (this.#compress && body.length >= LEAST) {
+        going.ready = false;
+        void pack(body).catch(() => null).then((packed) => { if (packed) going.m = { ...going.m, flags: PACKED, body: packed }; going.ready = true; this.#flow(); });
+      }
       this.#flow();
       signal?.addEventListener("abort", left);
       if (signal?.aborted) left();
@@ -134,11 +175,11 @@ export class Line {
       const instance = this.#turns.shift()!, q = this.#queues.get(instance), first = q?.list[0];
       if (!q || !first) continue;
       const { m } = first, n = Math.min(PART, m.body.length - first.sent, q.credit);
-      if (!n && m.body.length > first.sent) { this.#turns.push(instance); idle++; continue; }
+      if (!first.ready || (!n && m.body.length > first.sent)) { this.#turns.push(instance); idle++; continue; }
       idle = 0;
       q.credit -= n;
       const last = first.sent + n === m.body.length;
-      this.#send({ ...m, ...(first.sent && { kind: KIND.PART, fn: 0 }), flags: last ? LAST : 0, body: m.body.subarray(first.sent, first.sent + n) });
+      this.#send({ ...m, ...(first.sent && { kind: KIND.PART, fn: 0 }), flags: (last ? LAST : 0) | (first.sent ? 0 : m.flags), body: m.body.subarray(first.sent, first.sent + n) });
       first.sent += n;
       if (last) q.list.shift();
       if (q.list.length) this.#turns.push(instance);
@@ -157,14 +198,17 @@ export class Line {
     if (m.body.length) this.#owe(m.instance, m.body.length);
     const w = this.#waiting.get(m.call);
     if (!w) return;
-    if (m.kind === KIND.RETURN) w.status = m.status;
+    if (m.kind === KIND.RETURN) { w.status = m.status; w.packed = !!(m.flags & PACKED); }
     w.parts.push(m.body);
     w.size += m.body.length;
     if (w.size > MOST) throw new RangeError("the server sent too much");
     if (!(m.flags & LAST)) return;
     this.#waiting.delete(m.call);
     const body = w.parts.length === 1 ? m.body : join(w.parts, w.size);
-    if (w.status < 0) w.failed(new RemoteError(new TextDecoder().decode(body) || `the server says ${w.status}`, w.status, w.status === STATUS.badState)); else w.done(body);
+    if (w.status < 0) w.failed(new RemoteError(new TextDecoder().decode(body) || `the server says ${w.status}`, w.status, w.status === STATUS.badState));
+    else if (!w.packed) w.done(body);
+    else if (this.#compress) unpack(body).then(w.done, w.failed);
+    else w.failed(new RemoteError("the server packs what nobody asked it to pack", 0));
   }
   #owe(instance: number, bytes: number) {
     const n = (this.#owed.get(instance) ?? 0) + bytes;
@@ -202,14 +246,7 @@ export class Remote {
   }
   /** Makes the sound of a phrase (spec §31.16). */
   async render(request: RenderRequest, asked?: Asked): Promise<Rendered> {
-    const body = await this.line.call(this.id, DO.RENDER, encode(exact(request)), asked), v = new DataView(body.buffer, body.byteOffset, body.length);
-    if (body.length < 16) throw new TypeError("the server gave no audio");
-    const [lead, channels, length] = [0, 4, 8].map((at) => v.getUint32(at, true)), { sample_rate: rate } = request;
-    if (![1, 2].includes(channels) || body.length !== 16 + channels * length * 4) throw new TypeError("the server gave no audio of one or two channels");
-    if (length > lead + request.length + 30 * rate || lead > 10 * rate) throw new RangeError("the server gave too much audio");
-    const audio = Array.from({ length: channels }, (_, c) => new Float32Array(body.slice(16 + c * length * 4, 16 + (c + 1) * length * 4).buffer));
-    if (!audio.every((c) => c.every(Number.isFinite))) throw new RangeError("the server gave a sample that is not a number");
-    return { audio, lead };
+    return soundOf(await this.line.call(this.id, DO.RENDER, encode(exact(request)), asked), request.sample_rate, request.length + 30 * request.sample_rate);
   }
   end() { if (this.line.over === null) { void this.line.ask(DO.DESTROY, { instance: this.id }).catch(() => {}); this.line.forget(this.id); } }
 }

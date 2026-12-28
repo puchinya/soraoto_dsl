@@ -1,0 +1,124 @@
+// The form of the sound of a sound server (spec §71.5), its conversion, and how contents are packed on the line (§71.3). Needs no server.
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { decode, encode } from "./cbor.ts";
+import { DO, Line } from "./remote.ts";
+import { soundOf } from "./sound.ts";
+
+let failed = 0;
+const check = (name: string, pass: unknown, detail: unknown = "") => { if (!pass) failed++; console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail !== "" ? ` (${detail})` : ""}`); };
+const throws = (f: () => unknown) => { try { f(); return false; } catch { return true; } };
+
+interface Form { lead?: number; format: 1 | 2 | 3; rate: number; hz?: number; gain?: number[]; channels: number[][]; filter?: boolean }
+/** As the server writes it. The arranged form is made as the specification says it, with whole numbers of any size. */
+function write({ lead = 0, format, rate, hz = 0, gain = [], channels, filter }: Form) {
+  const width = format + 1, length = channels[0].length, at = 32 + gain.length * 4, out = new Uint8Array(at + channels.length * length * width), v = new DataView(out.buffer), bits = BigInt(8 * width), one = new DataView(new ArrayBuffer(4));
+  v.setUint32(0, lead, true); v.setUint32(4, channels.length, true); v.setUint32(8, length, true); out[12] = format; out[13] = filter ? 1 : 0; v.setFloat64(16, rate, true); v.setFloat32(24, hz, true); v.setUint32(28, gain.length, true);
+  gain.forEach((g, i) => v.setFloat32(32 + i * 4, g, true));
+  channels.forEach((c, n) => c.forEach((x, i) => {
+    let z: bigint;
+    if (format === 3) { one.setFloat32(0, x); z = BigInt(one.getUint32(0)); }
+    else if (filter) { const d = BigInt.asIntN(Number(bits), BigInt(x) - 2n * BigInt(c[i - 1] ?? 0) + BigInt(c[i - 2] ?? 0)); z = d >= 0n ? 2n * d : -2n * d - 1n; }
+    else z = BigInt.asUintN(Number(bits), BigInt(x));
+    for (let b = 0; b < width; b++) out[at + n * length * width + (filter ? b * length + i : i * width + b)] = Number((z >> BigInt(8 * b)) & 255n);
+  }));
+  return out;
+}
+/** The words of the specification, without any shortcut. */
+function plain({ format, rate: from, hz = 0, gain = [], channels }: Form, to: number) {
+  const step = from / to, cut = Math.min(1, to / from) * 0.97, wide = Math.ceil(16 / cut), whole = [0, 32768, 8388608, 1][format];
+  return channels.map((c) => {
+    const x = c.map((s) => s / whole), n = Math.floor(c.length / step);
+    return Array.from({ length: n }, (_, j) => {
+      let y = 0;
+      const at = j * step;
+      if (from === to) y = x[j]; else for (let k = Math.floor(at) - wide + 1; k <= Math.floor(at) + wide; k++) if (k >= 0 && k < x.length) { const d = at - k; y += x[k] * (d === 0 ? cut : Math.sin(Math.PI * d * cut) / (Math.PI * d)) * (0.5 + 0.5 * Math.cos((Math.PI * d) / wide)); }
+      if (!gain.length) return Math.fround(y);
+      const g = (j / to) * hz, i = Math.floor(g), db = i >= gain.length - 1 ? gain[gain.length - 1] : gain[i] + (gain[i + 1] - gain[i]) * (g - i);
+      return Math.fround(y * 10 ** (db / 20));
+    });
+  });
+}
+const wave = (n: number, most: number, up: number) => Array.from({ length: n }, (_, i) => Math.round(most * 0.9 * Math.sin(i * up) * Math.sin(i / 300)));
+const s16 = wave(4800, 32767, 0.11), s24 = wave(4410, 8388607, 0.07), wild = Array.from({ length: 1200 }, (_, i) => [32767, -32768, 0, (i * 7919) % 32767, -((i * 104729) % 32767)][i % 5]), fine = wild.map((x) => (x === 32767 ? 8388607 : x === -32768 ? -8388608 : x * 201));
+const forms: [string, Form, number][] = [
+  ["16 bits, 24 to 48 kHz, two channels, a volume", { format: 1, rate: 24000, hz: 20, gain: [-6, 0, -12, 3], channels: [s16, s16.map((x) => -x >> 1)], lead: 77 }, 48000],
+  ["16 bits, 24 to 44.1 kHz", { format: 1, rate: 24000, channels: [s16] }, 44100],
+  ["24 bits, 44.1 to 48 kHz", { format: 2, rate: 44100, channels: [s24] }, 48000],
+  ["24 bits, 96 to 44.1 kHz", { format: 2, rate: 96000, channels: [s24] }, 44100],
+  ["a rate that is no whole number", { format: 1, rate: 22050.5, channels: [s16] }, 48000],
+  ["the largest steps, 16 bits", { format: 1, rate: 48000, channels: [wild] }, 48000],
+  ["the largest steps, 24 bits", { format: 2, rate: 48000, channels: [fine] }, 48000],
+  ["f32", { format: 3, rate: 48000, channels: [s16.map((x) => Math.fround(x / 40000))] }, 48000],
+];
+for (const [name, form, to] of forms) {
+  const wanted = plain(form, to), [a, b] = [false, true].map((filter) => soundOf(write({ ...form, filter }), to, to * 30));
+  let most = 0;
+  wanted.forEach((c, n) => c.forEach((x, i) => (most = Math.max(most, Math.abs(x - a.audio[n][i])))));
+  check(name, a.audio.length === wanted.length && a.audio.every((c, n) => c.length === wanted[n].length && c.every((x, i) => x === b.audio[n][i])) && a.lead === (form.lead ?? 0) && most < 2e-7, `at most ${most.toExponential(1)} away`);
+}
+{
+  const good = write({ format: 1, rate: 24000, channels: [s16] }), bad = (at: number, value: number) => { const b = good.slice(); b[at] = value; return throws(() => soundOf(b, 48000, 1e6)); }, far = good.slice();
+  new DataView(far.buffer).setFloat64(16, NaN, true);
+  check("a sound that breaks the rules is refused", [bad(4, 3), bad(4, 0), bad(8, 1), bad(12, 0), bad(12, 4), bad(13, 2), bad(28, 1), throws(() => soundOf(far, 48000, 1e6)), throws(() => soundOf(good.slice(0, 31), 48000, 1e6)), throws(() => soundOf(good, 48000, 9599)), throws(() => soundOf(write({ format: 3, rate: 48000, channels: [[0, Infinity]] }), 48000, 1e6)), throws(() => soundOf(write({ format: 1, rate: 48000, lead: 480001, channels: [[0]] }), 48000, 1e6))].every(Boolean));
+  check("the longest that is allowed", soundOf(good, 48000, 9600).audio[0].length === 9600);
+  const long = { format: 1 as const, rate: 24000, hz: 50, gain: Array.from({ length: 500 }, (_, i) => -i / 50), channels: [wave(240000, 32767, 0.11)], filter: true }, bytes = write(long);
+  // Against the words of the specification on the same computer, as a time alone would depend on what else it does. The best of some turns counts.
+  const best = (f: () => void) => Math.min(...Array.from({ length: 5 }, () => { const t = performance.now(); f(); return performance.now() - t; })), quick = best(() => soundOf(bytes, 48000, 1e6)), slow = best(() => plain(long, 48000));
+  check("the filters of a rate are made only once", quick < slow / 2, `${quick.toFixed(0)} ms for ten seconds, ${slow.toFixed(0)} ms without that`);
+}
+
+// A server of our own, which says what we want.
+type Said = { kind: number; flags: number; fn: number; call: number; body: Uint8Array };
+let hear: (m: Said, say: (m: Partial<Said>) => void) => void = () => {}, name: unknown = "PC", said: Said[] = [];
+class Socket {
+  readyState = 1; binaryType = ""; onopen?: () => void; onmessage?: (e: { data: ArrayBuffer }) => void; onclose?: () => void;
+  constructor() { setTimeout(() => this.onopen?.(), 0); }
+  close() {}
+  send(b: Uint8Array) {
+    const v = new DataView(b.buffer, b.byteOffset), m = { kind: b[0], flags: b[1], fn: v.getUint16(2, true), call: v.getUint32(8, true), body: b.slice(16) };
+    const say = ({ kind = 2, flags = 1, fn = 0, call = m.call, body = new Uint8Array() }: Partial<Said>) => { const o = new Uint8Array(16 + body.length), w = new DataView(o.buffer); o[0] = kind; o[1] = flags; w.setUint16(2, fn, true); w.setUint32(8, call, true); o.set(body, 16); setTimeout(() => this.onmessage?.({ data: o.buffer }), 0); };
+    if (m.fn === DO.HELLO && m.kind === 1) { said = []; hello = decode(m.body); say({ body: encode({ version: 1, abi: 1, server: "0", name, settings: "", resources: "" }) }); return; }
+    said.push(m); hear(m, say);
+  }
+}
+let hello: any;
+(globalThis as any).WebSocket = Socket;
+const packed = (b: Uint8Array, size = b.length) => { const d = deflateRawSync(b), o = new Uint8Array(4 + d.length); new DataView(o.buffer).setUint32(0, size, true); o.set(d, 4); return o; };
+const text = new TextEncoder().encode("again and again ".repeat(9000)), noise = new Uint8Array(40000);
+crypto.getRandomValues(noise);
+const refused = (p: Promise<unknown>) => p.then(() => false, (e) => e.lost === false);
+{
+  const line = await Line.open("ws://x", { compress: true });
+  check("the page asks for packing", hello.compress === true);
+  hear = (m, say) => { if (m.flags & 1) say({ body: new Uint8Array([m.call]) }); };
+  const calls = [line.call(5, 32, text), line.call(5, 32, new Uint8Array([1])), line.call(5, 32, noise), line.call(5, 32, text.slice(0, 1023))];
+  await Promise.all(calls);
+  const [a, b, c1, c2, c3, d] = said;
+  check("what gets smaller is packed", a.flags === 3 && new DataView(a.body.buffer).getUint32(0, true) === text.length && Buffer.from(inflateRawSync(a.body.subarray(4))).equals(Buffer.from(text)), `${a.body.length} of ${text.length} bytes`);
+  check("the calls of an instance keep their order", said.length === 6 && b.body.length === 1 && b.flags === 1 && d.body.length === 1023 && d.flags === 1);
+  check("what does not get smaller goes as it is, in pieces of 16 KiB", c1.flags === 0 && c1.body.length === 16384 && c2.kind === 3 && c2.flags === 0 && c3.flags === 1 && Buffer.concat([c1.body, c2.body, c3.body]).equals(Buffer.from(noise)));
+  const get = (body: Uint8Array, flags = 3) => { hear = (_, say) => say({ body, flags }); return line.call(0, 2); };
+  check("a packed answer comes back", Buffer.from(await get(packed(text))).equals(Buffer.from(text)));
+  const good = packed(text), broken = [packed(text, text.length + 1), packed(text, text.length - 1), good.slice(0, -1), Uint8Array.from([...good, 0]), new Uint8Array(3), packed(text, 0xffffffff)];
+  for (const [i, b] of broken.entries()) check(`a broken answer only fails its call, ${i + 1}`, await refused(get(b)));
+  hear = (_, say) => say({});
+  check("the line goes on", (await line.call(0, DO.PING)).length === 0);
+  said = [];
+  const stop = new AbortController(), left = line.call(7, 41, text, { signal: stop.signal });
+  stop.abort();
+  check("a call that has not gone yet never goes", await left.then(() => false, (e) => e.status === -10) && (await new Promise((r) => setTimeout(r, 50)), said.length === 0));
+  line.end();
+}
+{
+  const line = await Line.open("ws://x", {});
+  hear = (_, say) => say({});
+  await line.call(0, 2, text);
+  check("without packing nothing is packed", hello.compress === false && said.length === 9 && said.every((m) => !(m.flags & 2)));
+  hear = (_, say) => say({ flags: 3, body: packed(text) });
+  check("nor taken", await refused(line.call(0, 2)));
+  line.end();
+  name = undefined;
+  check("a server that is too old is told apart", await Line.open("ws://x", {}).then(() => false, (e) => e.status === -3));
+}
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

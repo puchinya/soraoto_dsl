@@ -13,8 +13,9 @@ const { t, locale } = useI18n(), it = useServer(), state = computed(() => it.sta
 const on = computed(() => state.value.mode === "on"), look = async () => { sites.value = on.value ? await server.grants().catch(() => []) : []; };
 watch(() => it.open, async (open) => { if (!open) { box.value?.close(); return; } copied.value = ""; await nextTick(); if (!box.value!.open) box.value!.showModal(); void look(); }, { flush: "post" });
 watch(on, () => { if (it.open) void look(); });
-const revoke = (s: Grant) => void server.revoke(s.origin).then(look).catch(fails(t("server.title")));
+const revoke = (s: Grant) => void server.revoke(s.id).then(look).catch(fails(t("server.title")));
 const change = (e: Event) => { const port = Number((e.target as HTMLInputElement).value); if (Number.isInteger(port) && port > 0 && port < 65536 && port !== state.value.port) void server.connect(port); };
+const day = (at: number) => new Date(at).toLocaleDateString(locale.value);
 const places = computed(() => (state.value.server ? [{ name: t("server.config"), path: state.value.server.settings, note: "" }, { name: t("server.data"), path: state.value.server.resources, note: t("server.dataNote", { size: megabytes(state.value.files.reduce((n, f) => n + f.size, 0)) }) }] : []));
 const copy = async (path: string) => { await navigator.clipboard.writeText(path).then(() => { copied.value = path; }, () => {}); };
 </script>
@@ -27,7 +28,7 @@ const copy = async (path: string) => { await navigator.clipboard.writeText(path)
       <label class="so"><span>{{ t("server.port") }}<small>{{ t("server.portNote") }}</small></span><input type="number" min="1" max="65535" :value="state.port" @change="change" /></label>
       <SettingRow :label="t('server.auto')" :note="t('server.autoNote')" :on="state.auto" @toggle="server.setAuto($event)" />
       <template v-if="on"><h3>{{ t("server.sites") }}</h3>
-        <div v-for="s in sites" :key="s.origin" class="so"><span>{{ s.origin.replace(/^https?:\/\//, "") }}<small>{{ [s.own && t("server.thisSite"), t("server.allowedAt", { date: new Date(s.added).toLocaleDateString(locale) })].filter(Boolean).join(" · ") }}</small></span><button type="button" @click="revoke(s)">{{ t("server.revoke") }}</button></div>
+        <div v-for="s in sites" :key="s.id" class="so"><span>{{ s.name.replace(/^https?:\/\//, "") }}<small>{{ [s.own && t("server.thisSite"), t("server.allowedAt", { date: day(s.added) }), t("server.usedAt", { date: day(s.used) })].filter(Boolean).join(" · ") }}</small></span><button type="button" @click="revoke(s)">{{ t("server.revoke") }}</button></div>
         <h3>{{ t("server.places") }}</h3>
         <div v-for="p in places" :key="p.path" class="so"><span>{{ p.name }}<small>{{ p.path }}</small><small v-if="p.note">{{ p.note }}</small></span><button type="button" @click="copy(p.path)">{{ t(copied === p.path ? "server.copied" : "server.copy") }}</button></div>
       </template>
