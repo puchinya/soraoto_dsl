@@ -165,7 +165,7 @@ test("the public pages", async ({ page, request, browserName }) => {
   for (const l of ["ja", "en"]) for (const id of ids) expect((await request.get(`manual/${l}/${id}/`)).status(), `${l}/${id}`).toBe(200);
   await page.goto("manual/en/first-drums/");
   // Safari goes past links.
-  if (browserName !== "webkit") { await page.keyboard.press("Tab"); await expect(page.locator(".brand")).toBeFocused(); } await page.keyboard.press("Tab"); await expect(page.getByRole("searchbox")).toBeFocused();
+  await page.getByRole("button", { name: "Contents", exact: true }).focus(); if (browserName !== "webkit") { await page.keyboard.press("Tab"); await expect(page.locator(".brand")).toBeFocused(); } await page.keyboard.press("Tab"); await expect(page.getByRole("searchbox")).toBeFocused();
   await page.keyboard.type("no sound"); await expect(page.locator("#found a").first()).toHaveAttribute("href", /\/manual\/en\/no-sound\//);
   await page.keyboard.press("Enter"); await expect(page.locator("#found a").first()).toBeFocused(); await page.keyboard.press("Enter");
   await expect(page.locator("h1")).toHaveText("There is no sound"); expect(page.url()).not.toContain("?");
@@ -177,11 +177,31 @@ test("the public pages", async ({ page, request, browserName }) => {
   expect(problems).toEqual([]);
 });
 
+test("the contents of the public pages open and close at the left", async ({ page }) => {
+  const side = page.locator("#contents"), toggle = page.getByRole("button", { name: "Contents", exact: true }), close = page.getByRole("button", { name: "Close the contents" }), now = side.locator("[aria-current]");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const at of ["", "reverb/"]) { await page.goto(`manual/en/${at}`); await expect(side).toBeVisible(); await expect(toggle).toHaveAttribute("aria-expanded", "true"); await expect(side.locator("li a")).toHaveCount(ids.length); }
+  // The page that is read is in sight, far down the list.
+  await expect(now).toHaveText("Reverb"); await expect(now).toBeInViewport(); expect(await page.evaluate(() => scrollY)).toBe(0);
+  await toggle.click(); await expect(side).toBeHidden(); await expect(toggle).toHaveAttribute("aria-expanded", "false"); await expect(toggle).toBeFocused();
+  // The choice goes on to the next page.
+  await page.goto("manual/en/eq/"); await expect(toggle).toHaveAttribute("aria-expanded", "false"); await expect(side).toBeHidden(); await toggle.click(); await expect(side).toBeVisible();
+  // On a narrow window it lies over the text, and begins closed.
+  await page.setViewportSize({ width: 390, height: 800 }); await expect(side).toBeHidden();
+  await page.goto("manual/en/eq/"); await expect(side).toBeHidden(); await toggle.click(); await expect(now).toBeFocused(); await expect(now).toBeInViewport(); expect(await page.locator("main").evaluate((m: HTMLElement) => m.inert)).toBe(true);
+  await page.keyboard.press("Escape"); await expect(side).toBeHidden(); await expect(toggle).toBeFocused();
+  await toggle.click(); await close.click(); await expect(side).toBeHidden(); await toggle.click(); await page.locator(".veil").click({ position: { x: 370, y: 400 } }); await expect(side).toBeHidden();
+  await toggle.click(); await side.getByRole("link", { name: "Reverb", exact: true }).click(); await expect(page.locator("h1")).toHaveText("Reverb"); await expect(side).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 800 }); await expect(side).toBeVisible(); expect(await page.locator("main").evaluate((m: HTMLElement) => m.inert)).toBe(false);
+});
 test("the public pages can be read without scripts", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL }), page = await context.newPage();
   await page.goto("manual/en/quick-start/");
   await expect(page.locator("h1")).toHaveText("Hear something in 5 minutes"); await expect(page.locator("#find")).toBeHidden();
   await page.locator(".beside .after").click(); await expect(page.locator("h1")).toHaveText("Your first song 1: Drums");
+  // The contents open by a link where they have no room of their own.
+  const side = page.locator("#contents"); await expect(side).toBeVisible(); await page.setViewportSize({ width: 390, height: 800 }); await expect(side).toBeHidden();
+  await page.locator("a.menu").click(); await expect(side).toBeVisible(); await page.locator("a.shut").click(); await expect(side).toBeHidden();
   await context.close();
 });
 

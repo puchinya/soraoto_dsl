@@ -1,4 +1,5 @@
-// The search of the public pages of the manual. Everything stays in the browser.
+// The public pages of the manual: the contents and the search. Everything stays in the browser.
+import "./contents.ts";
 import { type Manual, type PackedManual, search, unpacked } from "./core/manual.ts";
 
 const form = document.querySelector<HTMLFormElement>("#find")!, field = form.querySelector("input")!, list = document.querySelector<HTMLElement>("#found")!, language = document.documentElement.lang;
