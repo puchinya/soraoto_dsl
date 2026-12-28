@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, shallowRef } from "vue";
-import { bodies, catalog as loadCatalog, library, plugins as folder, studio, sync } from "../core/page.ts";
+import { bodies, catalog as loadCatalog, library, materials, plugins as folder, studio, sync } from "../core/page.ts";
 import type { Resource } from "../core/plugin/bodies.ts";
 import type { PluginRow } from "../core/plugin/plugins.ts";
 import type { Catalog } from "../../../engine/compiler/index.ts";
@@ -22,5 +22,8 @@ export const useLibrary = defineStore("library", () => {
   };
   bodies.listen(() => void look().catch(() => {}));
   void look().catch(() => {});
-  return { plugins, resources, away, shelf, open, catalog, sync: synced, settings: computed(() => shelf.value.settings), device: computed(() => shelf.value.device) };
+  /** Contents of audio files that are not in this browser. */
+  const gone = shallowRef(materials.away);
+  materials.listen(() => { gone.value = materials.away; });
+  return { gone, assetsOf: (song: string) => library.assetsOf(song), plugins, resources, away, shelf, open, catalog, sync: synced, settings: computed(() => shelf.value.settings), device: computed(() => shelf.value.device) };
 });

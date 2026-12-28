@@ -2,7 +2,7 @@
 import { i18n } from "../i18n/index.ts";
 import type { Messages } from "../i18n/ja.ts";
 import { crcOf, filesIn, pack } from "../../../engine/ui/archive.ts";
-import { bodies, library, session, studio, users } from "../core/page.ts";
+import { bodies, library, materials, session, studio, users } from "../core/page.ts";
 import { type Kept, type ModuleRow, type SongRow, retitled, titleOf } from "../core/library.ts";
 import { BLANK } from "../core/studio.ts";
 import { inTurn } from "../edit/check.ts";
@@ -13,6 +13,8 @@ import type { Song } from "../edit/tree.ts";
 import { type Entry, useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
+import { AUDIO, FOLDER } from "../core/material/materials.ts";
+import { isAudio, nameOfAsset, useAudio } from "./audioActions.ts";
 import { type Placed, addPlugins, mySounds, soundFrom, withSound } from "./pluginActions.ts";
 import { keysOn } from "./keys.ts";
 import { STARTERS, soundLabel, soundWord } from "./sounds.ts";
@@ -31,40 +33,58 @@ export const cell = (section: string, track: string | null) => `${section}/${tra
 const clipAt = (key: string): [string, string | null] => { const at = key.indexOf("/"); return [key.slice(0, at), key.slice(at + 1) || null]; };
 
 export function useActions() {
-  const desk = useDesk(), files = useLibrary(), store = useSession();
+  const desk = useDesk(), files = useLibrary(), store = useSession(), audio = useAudio();
 
   // Songs
   const newSong = () => studio.addSong(retitled(BLANK, t("song.untitled")));
   function pickFile() {
     const input = document.createElement("input");
-    input.type = "file"; input.multiple = true; input.accept = ".soraoto,.txt,.zip,.wasm,.soraotoplug,text/plain";
+    input.type = "file"; input.multiple = true; input.accept = ".soraoto,.txt,.zip,.wasm,.soraotoplug,.wav,.wave,.flac,.wv,text/plain";
     input.onchange = () => void takeFiles([...input.files ?? []]);
     input.click();
   }
   /** Songs become songs. A file without a section is a shared module. */
   async function takeFiles(list: File[]) {
-    const all: File[] = [];
+    const all: { file: File; audio?: { path: string; body: Blob }[] }[] = [], sounds = list.filter(isAudio);
+    if (sounds.length) await audio.take(sounds);
     // The files of a song go first, so that they are there when it opens.
     for (const f of list) {
+      if (isAudio(f)) continue;
       if (/\.(wasm|soraotoplug)$/i.test(f.name)) { await addPlugins([f]); continue; }
-      if (!/\.zip$/i.test(f.name)) { all.push(f); continue; }
-      try { for (const { path, body } of await filesIn(f)) if (path.includes("/")) await bodies.put(body); else all.push(new File([body], path)); }
+      if (!/\.zip$/i.test(f.name)) { all.push({ file: f }); continue; }
+      try { all.push(...await unpacked(f)); }
       catch (e) { session.say("error", "status.loadFailed", { message: e instanceof Error ? e.message : String(e) }); }
     }
-    for (const f of all) {
+    for (const { file: f, audio: with_ = [] } of all) {
       const text = await f.text();
-      if (/^\s*section\s/m.test(text)) { await studio.addSong(text, titleOf({ text } as Kept) || f.name.replace(/\.\w+$/, "")); desk.welcome = false; }
+      if (/^\s*section\s/m.test(text)) { await studio.addSong(text, titleOf({ text } as Kept) || f.name.replace(/\.\w+$/, ""), with_.length ? (song) => bring(song, with_) : undefined); desk.welcome = false; }
       else { const row = await library.addModule(f.name.replace(/(\.soraoto)?(\.txt)?$/, ".soraoto"), text); session.say("ok", "said.moduleTaken", { name: row.name }); }
     }
   }
+  /** The songs and modules of a ZIP, each with the audio files beside it. A ZIP that Google Drive makes of a folder has everything in that folder. Files of plugins go to the others of their kind. */
+  async function unpacked(zip: File) {
+    const inside = (await filesIn(zip)).map((f) => ({ ...f, path: f.path.normalize("NFC") })).filter((f) => !/(^|\/)(__MACOSX\/|\.[^/]*$)/.test(f.path)), out: { file: File; audio: { path: string; body: Blob }[] }[] = [];
+    const texts = inside.filter((f) => !f.path.includes("/") ? !AUDIO.test(f.path) : /\.soraoto$/.test(f.path) && !f.path.includes(".soraoto.files/")), used = new Set(texts);
+    for (const { path, body } of texts) {
+      const home = path.slice(0, path.lastIndexOf("/") + 1), audio = inside.filter((f) => f.path.startsWith(home + FOLDER) && !f.path.slice(home.length + FOLDER.length).includes("/"));
+      for (const f of audio) used.add(f);
+      out.push({ file: new File([body], path.slice(home.length)), audio: audio.map((f) => ({ path: f.path.slice(home.length), body: f.body })) });
+    }
+    for (const f of inside) if (!used.has(f)) await bodies.put(f.body);
+    return out;
+  }
+  /** Audio files that cannot be read are left out. The song then says which ones it misses. */
+  async function bring(song: string, list: readonly { path: string; body: Blob }[]) { for (const { path, body } of list) await materials.restore(song, path, body).catch(() => {}); }
   const saveText = (name: string, text: string) => saveBlob(name, new Blob([text], { type: "text/plain" }));
   function saveBlob(name: string, body: Blob) { const url = URL.createObjectURL(body), a = document.createElement("a"); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500); }
-  /** With the shared modules beside it. A song that names files goes into a ZIP with all of them (spec §70.6). */
-  async function saveSong(text: string, title: string) {
+  /** With the shared modules beside it. A song with audio files, or one that names files of plugins, goes into a ZIP with all of them (spec §70.6). */
+  async function saveSong(text: string, title: string, song?: string) {
     const name = plain(title || t("song.untitled")), parts = studio.parts(text), files = new Map([text, ...parts.map((p) => p.text)].flatMap((x) => [...x.replace(SLOTS, "").matchAll(/("(?:[^"\\]|\\.)*"):\s*"sha256:([0-9a-f]{64})"/g)].map(([, file, sha256]) => [sha256, JSON.parse(file) as string] as const)));
-    if (!files.size) { saveText(`${name}.soraoto`, text); parts.forEach((p, i) => setTimeout(() => saveText(plain(p.name), p.text), 300 * (i + 1))); return; }
+    const sounds = song === undefined ? [] : library.assetsOf(song);
+    if (!files.size && !sounds.length) { saveText(`${name}.soraoto`, text); parts.forEach((p, i) => setTimeout(() => saveText(plain(p.name), p.text), 300 * (i + 1))); return; }
     const list: { path: string; body: Blob }[] = [{ path: `${name}.soraoto`, body: new Blob([text]) }, ...parts.map((p) => ({ path: plain(p.name), body: new Blob([p.text]) }))], gone: string[] = [];
     for (const [sha256, file] of files) { const body = await bodies.get(sha256), folder = `${name}.soraoto.files/`; if (!body) gone.push(file); else list.push({ path: list.some((l) => l.path === folder + file) ? `${folder}${sha256.slice(0, 8)}/${file}` : folder + file, body }); }
+    for (const a of sounds) { const body = await materials.body(a); if (body) list.push({ path: a.path, body }); else gone.push(nameOfAsset(a)); }
     saveBlob(`${name}.soraoto.zip`, pack(await Promise.all(list.map(async (l) => ({ ...l, crc: await crcOf(l.body) })))));
     if (gone.length) session.say("error", "status.filesMissing", { plugin: title, names: gone.join(", ") });
   }
@@ -81,8 +101,8 @@ export function useActions() {
     if (row.gone) return desk.openMenu(at, goneMenu("songs", row, title));
     desk.openMenu(at, [
       { label: t("menu.open"), off: open, run: () => void openSong(row.id) }, { label: t("song.rename"), run: () => void renameSong(row, title) },
-      { label: t("menu.duplicate"), run: () => void studio.addSong(textOfSong(row), t("song.copyOf", { title })) }, null,
-      { label: t("menu.saveFile"), run: () => void saveSong(textOfSong(row), title) },
+      { label: t("menu.duplicate"), run: () => void studio.addSong(textOfSong(row), t("song.copyOf", { title }), row.id) }, null,
+      { label: t("menu.saveFile"), run: () => void saveSong(textOfSong(row), title, row.id) },
       ...(open ? exportMenu() : []),
       ...(open ? [null, { label: t("menu.history"), run: () => { desk.history = true; } }, { label: t("menu.nameVersion"), run: () => void nameVersion() }] : []), null,
       { label: t("menu.trash"), red: true, run: () => void studio.trash("songs", row) },
@@ -95,7 +115,7 @@ export function useActions() {
     const audio = (label: string, what: "song" | "stems"): Entry => ({ label, get off() { return !store.canPlay || !store.state.made; }, run: () => { desk.exporting = what; } });
     return [audio(t("tools.audio"), "song"), audio(t("tools.stems"), "stems"), midi(t("tools.midi")), midi(t("tools.garageBand"), true)];
   };
-  const fileMenu = (at: HTMLElement) => desk.openMenu(at, [{ label: t("menu.keep"), keys: "Mod+S", run: () => void studio.save() }, { label: t("menu.saveFile"), keys: "Shift+Mod+S", run: () => void saveSong(desk.source, desk.title) }, null, ...exportMenu()]);
+  const fileMenu = (at: HTMLElement) => desk.openMenu(at, [{ label: t("menu.keep"), keys: "Mod+S", run: () => void studio.save() }, { label: t("menu.saveFile"), keys: "Shift+Mod+S", run: () => void saveSong(desk.source, desk.title, files.open.song?.id) }, null, ...exportMenu()]);
   async function openSong(id: string) { await session.stop(); await studio.openSong(id); desk.welcome = false; }
   async function openSample(id: string) { await session.stop(); await studio.openSample(id); desk.welcome = false; }
 
@@ -127,12 +147,12 @@ export function useActions() {
   }
   /** `value` is a sound of the list. `@…` is a preset of the user, and `+…` an installed plugin. */
   async function newTrack(value = "SuperSynth.concert_grand") {
-    const own = mySounds().filter((m) => m.kind === "instrument"), chosen = async (v: string) => (/^[@+]/.test(v) ? soundFrom(v) : { kind: "instrument" as const, text: () => v });
-    const got = await desk.ask({ title: t("track.add"), ok: t("ask.add"), fields: [{ name: "name", label: t("ask.name"), value: freshOr("Track") }, { name: "sound", label: t("track.sound"), value, groups: [...(own.length ? [{ label: t("plugins.mine"), options: own.map((m) => ({ value: m.value, label: m.label })) }] : []), ...STARTERS.map((g) => ({ label: t(`sounds.${g.key}`), options: g.names.map((n) => ({ value: n, label: soundLabel(n) })) }))] }],
-      check: async ({ name, sound }) => { try { const d = await chosen(sound); return tried((n) => withSound(d, (s, f, text) => addTrack(s, f, n, text))(desk.source, desk.file))(name.trim()); } catch (e) { return e instanceof Error ? e.message : String(e); } } });
+    const own = mySounds().filter((m) => m.kind === "instrument"), chosen = async (v: string) => (/^[@+]/.test(v) ? soundFrom(v) : { kind: "instrument" as const, text: () => v }), silent = "-", make = (d: Placed | null) => (n: string) => (d ? withSound(d, (s, f, text) => addTrack(s, f, n, text)) : (_: string, f: Song) => addTrack(_, f, n));
+    const got = await desk.ask({ title: t("track.add"), ok: t("ask.add"), fields: [{ name: "name", label: t("ask.name"), value: freshOr("Track") }, { name: "sound", label: t("track.sound"), value, groups: [{ label: t("audio.title"), options: [{ value: silent, label: t("audio.track") }] }, ...(own.length ? [{ label: t("plugins.mine"), options: own.map((m) => ({ value: m.value, label: m.label })) }] : []), ...STARTERS.map((g) => ({ label: t(`sounds.${g.key}`), options: g.names.map((n) => ({ value: n, label: soundLabel(n) })) }))] }],
+      check: async ({ name, sound }) => { try { const d = sound === silent ? null : await chosen(sound); return tried((n) => make(d)(n)(desk.source, desk.file))(name.trim()); } catch (e) { return e instanceof Error ? e.message : String(e); } } });
     if (!got) return;
-    const d = await chosen(got.sound);
-    if (await desk.edit(withSound(d, (source, file, text) => addTrack(source, file, got.name.trim(), text)), said("trackAdded", { name: got.name }))) desk.show({ channel: got.name.trim(), tab: "notes" });
+    const d = got.sound === silent ? null : await chosen(got.sound);
+    if (await desk.edit(make(d)(got.name.trim()), said("trackAdded", { name: got.name }))) desk.show({ channel: got.name.trim(), tab: "notes" });
   }
   /** `Track`, or `Track2` when it is taken. */
   const freshOr = (name: string, kind: NameKind = "channel") => ((kind === "section" ? desk.sections : desk.channels.map((c) => c.name)).includes(name) ? freshName(desk.file, name, kind) : name);
@@ -228,7 +248,7 @@ export function useActions() {
   }
   async function newClip(section: string, track: string, lanes = desk.laned.get(track), at?: MouseEvent | HTMLElement) {
     desk.show({ section, channel: track, tab: "notes" });
-    if (lanes === undefined && at) { desk.openMenu(at, [{ label: t("clip.asNotes"), icon: "notes", run: () => void newClip(section, track, false) }, { label: t("clip.asDrums"), icon: "sections", run: () => void newClip(section, track, true) }]); return; }
+    if (lanes === undefined && at) { desk.openMenu(at, [{ label: t("clip.asNotes"), icon: "notes", run: () => void newClip(section, track, false) }, { label: t("clip.asDrums"), icon: "sections", run: () => void newClip(section, track, true) }, { label: t("audio.add"), icon: "audio", run: () => audio.choose({ section, track }) }]); return; }
     await desk.edit((source, file) => setClip(source, file, section, track, emptyClip(desk.barsOf(section), lanes ?? false)));
   }
   function clipMenu(section: string, track: string | null, at: MouseEvent) {
@@ -238,6 +258,7 @@ export function useActions() {
     desk.openMenu(at, [
       { label: t("menu.copy"), keys: "Mod+C", off: !there, run: () => void copyClips(keys) }, { label: t("menu.cut"), keys: "Mod+X", off: !there, run: () => { if (copyClips(keys)) void dropClips(keys); } }, { label: t("menu.paste"), keys: "Mod+V", off: !copied, run: () => void pasteClips(section, track) }, null,
       ...(track !== null && !many ? [{ label: t("tabs.clip"), off: !there, run: () => desk.show({ tab: "clip" as const }) }] : []),
+      ...(track !== null && !many ? [{ label: t("audio.add"), run: () => audio.choose({ section, track }) }] : []),
       { label: t("clip.remove"), keys: "Delete", red: true, off: !there, run: () => void dropClips(keys) },
     ]);
   }

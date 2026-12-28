@@ -46,10 +46,11 @@ What you hear: in A, the right hand repeats one figure and changes only in bar 4
 | `pickup { … }` | Plays [right before](lang-parts.md#pickup) the section |
 | `voice Name { … }` | Splits the part into [voices](lang-parts.md#voice) that move on their own |
 | `free { … }` | Places [notes off the grid](lang-parts.md#free) |
+| `audio { … }` | Plays [audio files](lang-audio.md) |
 | `voicing: close(c4)` | Sets [how `chord` is laid out](lang-chords.md#voicing) |
 | `$name` | Puts in a [fragment](lang-let.md) |
 
-Bars and `loop` line up from the start of the section, in the order written. `bar`, `pickup`, `voice` and `free` work the same wherever they stand. Bars of notes and rows of drums cannot share one `{ }`.
+Bars and `loop` line up from the start of the section, in the order written. `bar`, `pickup`, `voice`, `free` and `audio` work the same wherever they stand. Bars of notes and rows of drums cannot share one `{ }`.
 
 ## loop {#loop}
 

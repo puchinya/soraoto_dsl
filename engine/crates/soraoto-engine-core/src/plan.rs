@@ -159,6 +159,7 @@ pub struct Note {
 #[derive(Clone, Debug)]
 pub struct Track {
     pub id: String,
+    /// `usize::MAX` for a track that has only clips.
     pub instrument: usize,
     /// Channel that belongs to this track alone, so muting the track silences it.
     pub channel: Option<usize>,
@@ -183,6 +184,35 @@ pub struct Tap {
     pub gain: Curve,
 }
 
+/// Seconds of the file. `count` has the first pass in it, and 0 goes on without end.
+#[derive(Copy, Clone, Debug)]
+pub struct Turns {
+    pub from: f64,
+    pub to: f64,
+    pub count: u32,
+    pub crossfade: f64,
+}
+
+/// A part of an audio file on a channel (spec §64).
+#[derive(Clone, Debug)]
+pub struct Clip {
+    pub channel: usize,
+    /// Number of the file for the host.
+    pub audio: usize,
+    /// Beats.
+    pub at: f64,
+    pub length: Option<f64>,
+    /// Seconds of the file.
+    pub from: f64,
+    pub to: f64,
+    /// Decibels.
+    pub gain: f64,
+    pub reverse: bool,
+    pub turns: Option<Turns>,
+    /// In and out: seconds and the number of the shape.
+    pub fades: [Option<(f64, u32)>; 2],
+}
+
 #[derive(Clone, Debug)]
 pub struct Plan {
     pub tempo: Vec<Tempo>,
@@ -194,6 +224,7 @@ pub struct Plan {
     pub edges: Vec<Edge>,
     pub plugins: Vec<Plugin>,
     pub tracks: Vec<Track>,
+    pub clips: Vec<Clip>,
     pub taps: Vec<Tap>,
 }
 
@@ -374,10 +405,34 @@ fn tempo(r: &mut Reader) -> Option<Tempo> {
     Some(Tempo { beat, end_beat, bpm: r.number()?, end_bpm: r.number()?, shape: shape(r)? })
 }
 
+/// `null`, or what `item` reads.
+fn maybe<T>(r: &mut Reader, item: impl FnOnce(&mut Reader) -> Option<T>) -> Option<Option<T>> {
+    if r.major()? == 7 && r.clone().null().is_some() { r.null().map(|_| None) } else { item(r).map(Some) }
+}
+
+/// `[channel, audio, beat, beats or null, from, to, gain, reverse, [from, to, count, crossfade] or null, [seconds, shape] or null, the same]`
+fn clip(r: &mut Reader) -> Option<Clip> {
+    (r.array()? == 11).then_some(())?;
+    let positive = |r: &mut Reader| r.number().filter(|x| *x >= 0.0);
+    let fade = |r: &mut Reader| maybe(r, |r| (r.array()? == 2).then_some((positive(r)?, r.u32().filter(|s| *s < 4)?)));
+    Some(Clip {
+        channel: index(r)?,
+        audio: index(r)?,
+        at: positive(r)?,
+        length: maybe(r, positive)?,
+        from: positive(r)?,
+        to: positive(r)?,
+        gain: r.number()?,
+        reverse: r.bool()?,
+        turns: maybe(r, |r| (r.array()? == 4).then_some(Turns { from: positive(r)?, to: positive(r)?, count: r.u32()?, crossfade: positive(r)? }))?,
+        fades: [fade(r)?, fade(r)?],
+    })
+}
+
 impl Plan {
     /// On failure returns the byte position of the first item that was not understood.
     pub fn decode(bytes: &[u8]) -> Result<Self, usize> {
-        let mut p = Self { tempo: Vec::new(), meter: Vec::new(), length: 0.0, channels: Vec::new(), master: usize::MAX, edges: Vec::new(), plugins: Vec::new(), tracks: Vec::new(), taps: Vec::new() };
+        let mut p = Self { tempo: Vec::new(), meter: Vec::new(), length: 0.0, channels: Vec::new(), master: usize::MAX, edges: Vec::new(), plugins: Vec::new(), tracks: Vec::new(), clips: Vec::new(), taps: Vec::new() };
         let mut r = Reader::new(bytes);
         let done = fields(&mut r, |key, r| {
             match key {
@@ -389,6 +444,7 @@ impl Plan {
                 b"edges" => p.edges = list(r, edge)?,
                 b"plugins" => p.plugins = list(r, plugin)?,
                 b"tracks" => p.tracks = list(r, track)?,
+                b"clips" => p.clips = list(r, clip)?,
                 b"taps" => p.taps = list(r, tap)?,
                 _ => return None,
             }

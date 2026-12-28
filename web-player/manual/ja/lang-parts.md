@@ -46,10 +46,11 @@ section B 2 {
 | `pickup { … }` | セクションの[直前に鳴らす](lang-parts.md#pickup) |
 | `voice 名前 { … }` | [別々に動く声部](lang-parts.md#voice)に分ける |
 | `free { … }` | [拍に合わない音](lang-parts.md#free)を置く |
+| `audio { … }` | [オーディオファイル](lang-audio.md)を鳴らす |
 | `voicing: close(c4)` | [`chord`の並べ方](lang-chords.md#voicing)を決める |
 | `$名前` | [断片](lang-let.md)を置く |
 
-小節と`loop`は、書いた順に、セクションの先頭から並びます。`bar`、`pickup`、`voice`、`free`は、書いた場所に関係なく働きます。ノートの小節とドラムの行は、同じ`{ }`に混ぜられません。
+小節と`loop`は、書いた順に、セクションの先頭から並びます。`bar`、`pickup`、`voice`、`free`、`audio`は、書いた場所に関係なく働きます。ノートの小節とドラムの行は、同じ`{ }`に混ぜられません。
 
 ## loop {#loop}
 

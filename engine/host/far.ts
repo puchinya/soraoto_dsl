@@ -3,13 +3,13 @@ import { encode } from "./cbor.ts";
 import { type EngineOptions, builtinsOf, songPool } from "./engine.ts";
 import type { engineHere } from "./engine.ts";
 import type { Ask, Said } from "./far.worker.ts";
-import type { Descriptor, EngineExports, FarRenderer, Mode, Plan, Source, Status } from "./types.ts";
+import type { AudioFile, Descriptor, EngineExports, FarRenderer, Mode, Plan, Source, Status } from "./types.ts";
 
 type Here = Awaited<ReturnType<typeof engineHere>>;
 type Whole = Awaited<ReturnType<Here["load"]>>;
 /** What a page can do with a song, wherever it is computed. */
 export type AnySong = Pick<Whole, "length" | "sampleAt" | "beatAt" | "memoryUse" | "status" | "renderAgain" | "meters" | "setAudible" | "setInteractive" | "steady" | "connect" | "play" | "stop" | "waits" | "ready" | "ahead" | "update" | "render" | "dispose">;
-export interface FarEngine extends Pick<Here, "renderers"> { builtins: Map<string, Descriptor>; load(plan: Plan, plugins: Source[], options?: { mode?: Mode }): Promise<AnySong> }
+export interface FarEngine extends Pick<Here, "renderers"> { builtins: Map<string, Descriptor>; load(plan: Plan, plugins: Source[], options?: { mode?: Mode; audio?: AudioFile[] }): Promise<AnySong> }
 type Played = Parameters<Whole["play"]>[0];
 
 /** Seconds without a sign of the thread after which it counts as stuck: while it makes instances and reads files, and else. */
@@ -113,6 +113,11 @@ function sent(link: Link, song: number, sources: Source[]) {
     return { ...plain, module, ...(renderer && { renderer: far ?? renderer as Exclude<Source["renderer"], FarRenderer> }), ...(resources && { resources: own }), ...(files && { files: files.map(({ body: _, ...f }) => ({ ...f, body: `file/${f.sha256}` })) }) };
   });
 }
+/** The decoded audio files stay here too. */
+function sounds(link: Link, audio: AudioFile[]) {
+  return audio.map(({ body, ...a }) => { link.bodies.set(`audio/${a.id}`, body); return { ...a, body: `audio/${a.id}` }; });
+}
+export type SentAudio = ReturnType<typeof sounds>[number];
 /** Sources as they go to the thread. */
 export type SentSource = ReturnType<typeof sent>[number];
 
@@ -123,10 +128,10 @@ class Song implements AnySong {
   #peaks: number[] = []; #old: number[] = [];
   #context: BaseAudioContext | null = null; #node: AudioWorkletNode | null = null; #running = false;
   constructor(link: Link, id: number, clocks: Clocks, rate: number, sinkUrl?: string | URL) { [this.#link, this.#id, this.#clocks, this.#rate, this.#sinkUrl] = [link, id, clocks, rate, sinkUrl]; }
-  async load(plan: Plan, sources: Source[], mode: Mode) {
+  async load(plan: Plan, sources: Source[], mode: Mode, audio: AudioFile[]) {
     const clock = this.#clocks.make(plan);
     this.#link.songs.set(this.#id, this);
-    try { await this.#link.call({ song: this.#id, do: "load", args: [plan, sent(this.#link, this.#id, sources), mode] }, { long: true }); }
+    try { await this.#link.call({ song: this.#id, do: "load", args: [plan, sent(this.#link, this.#id, sources), mode, sounds(this.#link, audio)] }, { long: true }); }
     catch (e) { this.#forget(); clock?.free(); throw e; }
     this.#clock = clock!;
   }
@@ -199,7 +204,7 @@ class Song implements AnySong {
       await before.catch(() => {});
       const clock = this.#clocks.make(plan);
       if (clock) this.#next = { version: this.#told.version + 1, clock };
-      try { await this.#call("update", [plan, sent(this.#link, this.#id, sources), options], { long: true }); }
+      try { await this.#call("update", [plan, sent(this.#link, this.#id, sources), { ...options, audio: sounds(this.#link, options.audio ?? []) }], { long: true }); }
       finally { if (clock && this.#next?.clock === clock) { this.#next = null; clock.free(); } }
     };
     return this.#updating = run();
@@ -232,11 +237,11 @@ export async function farEngine(options: EngineOptions & { engine: WebAssembly.M
   return {
     renderers: { get requests() { return now?.requests ?? 0; } },
     builtins: new Map([...builtins].map(([name, { descriptor }]) => [name, descriptor])),
-    async load(plan, plugins, { mode = "offline" }: { mode?: Mode } = {}) {
+    async load(plan, plugins, { mode = "offline", audio = [] }: { mode?: Mode; audio?: AudioFile[] } = {}) {
       if (now?.over) link = null;
       now = await (link ??= Link.open({ ...options, sampleRate }).catch((e) => { link = null; throw e; }));
       const song = new Song(now, ++songs, clocks, sampleRate, options.sinkUrl);
-      await song.load(plan, plugins, mode);
+      await song.load(plan, plugins, mode, audio);
       return song;
     },
   };

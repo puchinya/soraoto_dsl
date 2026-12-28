@@ -65,6 +65,8 @@ pub enum Kind {
     Mix(Option<Fader>),
     /// Reads input `i` as audio bus `buses[i]`.
     Plugin { plugin: usize, buses: Vec<u32> },
+    /// The audio clips of a channel.
+    Clips(usize),
 }
 
 /// What a node stands for in the plan.
@@ -75,6 +77,8 @@ pub enum Role {
     Fader(usize),
     /// Sum before the inserts of a channel.
     Sum(usize),
+    /// Audio clips of a channel.
+    Clips(usize),
     /// Sum in front of a sidechain bus of a plugin.
     Key(usize, u32),
     /// A tap of the plan. Its sound is as late as that of the master.
@@ -133,8 +137,11 @@ impl Graph {
         if used.iter().any(|u| *u != 1) {
             return Err(Error::Plan("each plugin belongs to one channel"));
         }
-        if plan.tracks.iter().any(|t| t.instrument >= n || t.channel.is_some_and(|c| c >= channels)) {
+        if plan.tracks.iter().any(|t| (t.instrument >= n && (t.instrument != usize::MAX || !t.notes.is_empty())) || t.channel.is_some_and(|c| c >= channels)) {
             return Err(Error::Plan("track"));
+        }
+        if plan.clips.iter().any(|c| c.channel >= channels) {
+            return Err(Error::Plan("clip"));
         }
         if plan.taps.iter().any(|t| t.from >= channels) {
             return Err(Error::Plan("tap"));
@@ -164,28 +171,31 @@ impl Graph {
             let fader = Fader { channel: i, gain: Gain::new(&c.gain, time), balance: Curve::new(&c.balance, time), width: Curve::new(&c.width, time) };
             b.add(Role::Fader(i), Kind::Mix(Some(fader)), Vec::new());
         }
+        // What sounds in a channel itself: its instrument, its clips or both.
+        let own: Vec<Vec<usize>> = (0..channels).map(|i| plan.channels[i].source.into_iter().chain(plan.clips.iter().any(|c| c.channel == i).then(|| b.add(Role::Clips(i), Kind::Clips(i), Vec::new()))).collect()).collect();
+        let single = |i: usize| if let [one] = own[i][..] { Some(one) } else { None };
         // Tap before each fader. `None` when the fader itself sums the inputs.
         let mut mixes = vec![None; channels];
         let mut pre = vec![None; channels];
         for (i, c) in plan.channels.iter().enumerate() {
-            let fed = edges.iter().any(|e| e.to == Target::Channel(i));
+            let fed = own[i].len() > 1 || edges.iter().any(|e| e.to == Target::Channel(i));
             let tapped = edges.iter().any(|e| e.from == i && e.pre) || plan.taps.iter().any(|t| t.from == i && t.at != Place::PostFader);
-            if (!c.inserts.is_empty() && (fed || c.source.is_none())) || (c.inserts.is_empty() && fed && tapped) || (c.inserts.is_empty() && c.source.is_none() && tapped) {
+            if (!c.inserts.is_empty() && (fed || single(i).is_none())) || (c.inserts.is_empty() && fed && tapped) || (c.inserts.is_empty() && single(i).is_none() && tapped) {
                 mixes[i] = Some(b.add(Role::Sum(i), Kind::Mix(None), Vec::new()));
             }
-            pre[i] = c.inserts.last().copied().or(mixes[i]).or(if fed { None } else { c.source });
+            pre[i] = c.inserts.last().copied().or(mixes[i]).or(if fed { None } else { single(i) });
         }
         let tap = |e: &Edge| if e.pre { pre[e.from].unwrap_or(post(e.from)) } else { post(e.from) };
         for (i, c) in plan.channels.iter().enumerate() {
             let sum = |b: &Builder| {
-                let own = c.source.map(Builder::direct);
+                let own = own[i].iter().copied().map(Builder::direct);
                 let routed = edges.iter().filter(|e| e.to == Target::Channel(i));
-                own.into_iter().chain(routed.map(|e| Input { node: tap(e), delay: 0, gain: Gain::new(&e.gain, b.time) })).collect::<Vec<_>>()
+                own.chain(routed.map(|e| Input { node: tap(e), delay: 0, gain: Gain::new(&e.gain, b.time) })).collect::<Vec<_>>()
             };
             if let Some(m) = mixes[i] {
                 b.nodes[m].inputs = sum(&b);
             }
-            let mut last = mixes[i].or(if c.inserts.is_empty() { None } else { c.source });
+            let mut last = mixes[i].or(if c.inserts.is_empty() { None } else { single(i) });
             for p in &c.inserts {
                 let input = last.expect("a chain always has a first node");
                 b.nodes[*p].inputs.push(Builder::direct(input));
@@ -223,7 +233,7 @@ impl Graph {
         }
         for (i, t) in plan.taps.iter().enumerate() {
             let node = match t.at {
-                Place::PreEffects => mixes[t.from].or(plan.channels[t.from].source).expect("a tapped channel has a first node"),
+                Place::PreEffects => mixes[t.from].or(single(t.from)).expect("a tapped channel has a first node"),
                 Place::PreFader => pre[t.from].expect("a tapped channel has a node before its fader"),
                 Place::PostFader => post(t.from),
             };
@@ -272,6 +282,7 @@ impl Graph {
         for i in order.iter().rev() {
             let own = match &nodes[*i].kind {
                 Kind::Mix(_) => 1,
+                Kind::Clips(_) => 2,
                 // Instruments cost several times as much as effects (design §9).
                 Kind::Plugin { .. } if nodes[*i].inputs.is_empty() => 40,
                 Kind::Plugin { .. } => 8,

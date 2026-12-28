@@ -23,6 +23,10 @@ export class FakeDrive {
   write(file: File, text: string) { file.revisions.push({ id: `r${++this.#n}`, text }); this.touch(file); }
   touch(file: File, change: Partial<File> = {}) { Object.assign(file, change); file.version = ++this.#n; file.modifiedTime = new Date().toISOString(); }
   text(file: File) { return file.revisions.at(-1)?.text ?? ""; }
+  /** What lies in a folder in the trash is there, too. */
+  trashed(file: File): boolean { return file.trashed || file.parents.some((p) => { const f = this.files.get(p); return !!f && this.trashed(f); }); }
+  /** Where a person sees a file. */
+  path(file: File): string { const p = this.files.get(file.parents[0]); return p ? `${this.path(p)}/${file.name}` : file.name; }
   of(kind: string) { return [...this.files.values()].filter((f) => f.appProperties.kind === kind); }
 
   fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
@@ -32,7 +36,7 @@ export class FakeDrive {
     if (early) return early;
     const fail = (status: number, reason: string) => Response.json({ error: { code: status, errors: [{ reason }] } }, { status });
     if (!this.keys.has(headers.get("Authorization")?.replace("Bearer ", "") ?? "")) return fail(401, "authError");
-    const say = (f: File) => ({ id: f.id, name: f.name, mimeType: f.mimeType, version: String(f.version), headRevisionId: f.revisions.at(-1)?.id, trashed: f.trashed, createdTime: f.createdTime, modifiedTime: f.modifiedTime, size: String(f.body?.size ?? this.text(f)?.length ?? 0), appProperties: { ...f.appProperties } });
+    const say = (f: File) => ({ id: f.id, name: f.name, mimeType: f.mimeType, version: String(f.version), headRevisionId: f.revisions.at(-1)?.id, trashed: this.trashed(f), parents: f.parents, createdTime: f.createdTime, modifiedTime: f.modifiedTime, size: String(f.body?.size ?? this.text(f)?.length ?? 0), appProperties: { ...f.appProperties } });
     const upload = url.pathname.startsWith("/upload"), path = url.pathname.replace(/^(\/upload)?\/drive\/v3\//, "").split("/");
     if (path[0] === "about") return Response.json({ storageQuota: { ...(this.limit !== undefined && { limit: String(this.limit) }), usage: String([...this.files.values()].reduce((n, f) => n + (f.body?.size ?? 0), 0)) }, user: { permissionId: this.account, emailAddress: `${this.account}@example.com` } });
     if (upload && method === "POST" && url.searchParams.get("uploadType") === "resumable") { const id = `u${++this.#n}`; this.#places.set(id, JSON.parse(String(init.body))); return new Response(null, { headers: { Location: `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=${id}` } }); }
@@ -52,7 +56,7 @@ export class FakeDrive {
       [about, text] = [JSON.parse(parts[0]), parts[1]];
     } else if (init.body) about = JSON.parse(String(init.body));
     const properties = (old: Record<string, string>) => { const out = { ...old }; for (const [k, v] of Object.entries(about.appProperties ?? {})) { if (v === null) delete out[k]; else { if (new TextEncoder().encode(k + v).length > 124) throw new Error("a property is too long"); out[k] = v; } } return out; };
-    const put = (f: File) => { const { appProperties: _, ...rest } = about; const appProperties = properties(f.appProperties); this.touch(f, { ...rest as object, appProperties }); if (text !== undefined && text !== f.revisions.at(-1)?.text) f.revisions.push({ id: `r${++this.#n}`, text }); return Response.json(say(f)); };
+    const put = (f: File) => { const { appProperties: _, ...rest } = about; const appProperties = properties(f.appProperties); this.touch(f, { ...rest as object, appProperties, parents: [...(rest.parents ?? f.parents).filter((p) => p !== url.searchParams.get("removeParents")), ...(url.searchParams.get("addParents") ? [url.searchParams.get("addParents")!] : [])] }); if (text !== undefined && text !== f.revisions.at(-1)?.text) f.revisions.push({ id: `r${++this.#n}`, text }); return Response.json(say(f)); };
     if (path[1] === undefined) {
       if (method === "POST") { const f: File = { id: `f${++this.#n}`, name: "", mimeType: "", parents: [], trashed: false, createdTime: new Date(1.7e12 + this.#n * 1000).toISOString(), modifiedTime: "", version: 0, appProperties: {}, revisions: [] }; this.files.set(f.id, f); return put(f); }
       const own = url.searchParams.get("spaces") === "appDataFolder", all = [...this.files.values()].filter((f) => f.parents.includes("appDataFolder") === own), from = Number(url.searchParams.get("pageToken") ?? 0), size = 2;

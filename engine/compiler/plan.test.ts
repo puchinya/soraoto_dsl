@@ -165,4 +165,18 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual(warned(drums).filter((m) => m.includes("technique")), ["DrumMachine does not know the technique slide, so the note sounds as usual"]);
   assert.deepEqual(warned(song("DrumMachine", "bass", "e2 e2 e2 e2")), [], "the usual way of a bass is no surprise");
 }
+{ // Clips keep their times in beats and in seconds, and each content is there once.
+  const audio = (path: string) => ({ sha256: path.endsWith("b.wav") ? "b" : "a", sampleRate: 44100, channels: 1, frames: 441000 });
+  const built = (body: string) => { const { song, diagnostics } = compile(`tempo: 60 track V { gain: -3db } track P { sound: SuperSynth.ep_keys }
+    section A 2 { P { pickup { @4 c4 } @1 c4 | c4 | } V { audio { ${body} } } }`, { catalog, audio }); assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []); return buildPlan(song, Object.values(catalog)); };
+  const { plan, audio: files, tracks, problems } = built(`1.1 "a.wav" 1.2 "b.wav" { length: 2beats gain: 1db reverse: true loop { source_end: 1s repeat: infinite } fade_out { duration: 1s curve: ease_out } } 2.1 "same.wav" { loop { source_start: 1s source_end: 2s repeat: 2 crossfade: 0.1s } }`);
+  assert.deepEqual(problems, []);
+  const v = plan.channels.findIndex((c) => c.id === "V");
+  assert.deepEqual(plan.clips, [[v, 0, 1, null, 0, 10, 0, false, null, null, null], [v, 1, 2, 2, 0, 10, 1, true, [0, 1, 0, 0], null, [1, 3]], [v, 0, 5, null, 0, 10, 0, false, [1, 2, 2, 0.1], null, null]]);
+  assert.deepEqual(files.map((f) => [f.path, f.sha256]), [["a.wav", "a"], ["b.wav", "b"]]);
+  assert.deepEqual(plan.tracks[tracks.indexOf("V")], { id: "V", channel: v, bend: 0, notes: [] });
+  near(built('2.1 "a.wav"').rest, 6);
+  const long = built('1.1 "a.wav" { length: 1beat fade_in { duration: 2s } }');
+  assert.deepEqual([long.problems.map((p) => p.message), long.plan.clips], [["This fade is longer than the clip, which sounds for 1s"], undefined]);
+}
 console.log("PASS plan of compiled songs");

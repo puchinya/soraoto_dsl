@@ -1,5 +1,6 @@
 // Renders songs through the WebAssembly engine in Node. Plays nothing.
 import { readFileSync } from "node:fs";
+import { Pieces } from "./pcm.ts";
 import { createEngine as create, type EngineOptions, type Loop, type Plan, type Source } from "./engine.ts";
 
 /** With `--alone` one thread computes everything, as on a page that cannot share memory. */
@@ -63,6 +64,43 @@ async function render(made: { plan: any; sources: any[] }, { workers = 1, on = a
   await s.dispose();
   const worst = Math.max(...out.map((c, i) => c.reduce((m, v, k) => Math.max(m, Math.abs(v - sums[i][k])), 0)));
   check("stems add up to the master", at >= 96000 && worst < 1e-6 && out[0].some((v) => Math.abs(v) > 0.05), `differ by ${worst}`);
+}
+
+// Audio clips (spec §64): the samples of the file, also from a mono one and beside plugins, for every way to compute them.
+{
+  const files = [[0.031, 0.047], [0.013]].map((waves, i) => {
+    const frames = 150_000 + i, channels = waves.map((w) => Float32Array.from({ length: frames }, (_, k) => 0.4 * Math.sin(k * w))), pieces = new Pieces(channels.length);
+    for (let at = 0; at < frames; at += 4096) pieces.add(channels.map((c) => c.subarray(at, at + 4096)));
+    return { id: `file ${i}`, channels: channels.length as 1 | 2, frames, body: async () => pieces.end(), samples: channels };
+  }), audio = files.map((f) => { const whole = f.body(); return { ...f, body: () => whole }; });
+  const only: Plan = { tempo: [[0, null, 120, 120, 0]], length: 9, channels: [{ id: "a" }, { id: "master" }], master: 1, edges: [{ id: "a", from: 0, to: 1 }], plugins: [], tracks: [{ id: "a", channel: 0, notes: [] }],
+    clips: [[0, 0, 1, null, 0, files[0].frames / 48000, 0, false, null, null, null], [0, 1, 8, null, 0, 1, 0, false, null, null, null]] };
+  const e = await createEngine({ engine, relay, workers: 2 }), s = await e.load(only, [], { audio });
+  let at = 0, wrong = -1;
+  await s.render({ frames: 240_000, onBlock(...block) { block.forEach((x, c) => x.forEach((v, k) => {
+    const n = at + k, want = (files[0].samples[c][n - 24_000] ?? 0) + (n >= 192_000 ? files[1].samples[0][n - 192_000] : 0);
+    if (Math.abs(v - want) > (n < 192_000 ? 0 : 1e-7) && wrong < 0) wrong = n;
+  })); at += 128; } });
+  // The same files stay where they are, others take the place of those that are gone.
+  const uses: number[] = [];
+  for (let i = 0; i < 8; i++) { await s.update({ ...only, clips: [only.clips![i % 2]].map((c) => [c[0], 0, ...c.slice(2)] as typeof c) }, [], { audio: [audio[i % 2]] }); uses.push(s.memoryUse[0]); }
+  check("clips are the samples of their files", at >= 240_000 && wrong < 0, `differ at ${wrong}`);
+  check("audio files give their memory back", uses[7] === uses[3], uses.join(", "));
+  const refused = await s.update({ ...only }, [], { audio: [] }).then(() => "", (x) => x.message);
+  check("a clip without its file is refused", /no audio file/.test(refused), refused);
+  await s.dispose();
+  const made = song();
+  made.plan.clips = [[2, 0, 0.5, 6, 0.1, 3, -6, true, [0.5, 1.5, 0, 0.1], [0.1, 1], [0.5, 2]], [6, 1, 1, null, 0, 2, 0, false, null, null, null]];
+  const results = [];
+  for (const [workers, on] of [[1, false], [2, false], [4, false], [1, true]] as const) {
+    const e = await create({ engine, relay, workers, alone: on }), s = await e.load(made.plan, made.sources, { audio });
+    let hash = 2166136261;
+    const steady = String(s.memoryUse);
+    await s.render({ onBlock(...block) { for (const x of block) for (const v of new Uint32Array(x.buffer, x.byteOffset, x.length)) hash = Math.imul(hash ^ v, 16777619) >>> 0; } });
+    results.push(steady === String(s.memoryUse) && hash);
+    await s.dispose();
+  }
+  check("clips beside plugins: identical samples with 1, 2 and 4 workers and one thread", results.every((h) => h && h === results[0]), results.join(", "));
 }
 
 // Safari limits the memories of a page and keeps unused ones, so songs one after the other must share theirs.

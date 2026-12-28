@@ -14,7 +14,7 @@ A new song begins with one empty section of 8 bars. If you do not see the list, 
 ## Open a song {#open}
 
 - One of your songs: choose it under **Projects** on the left. If there are many, type a part of the title into **Find by name**.
-- A file: click **Open a file** and choose a `.soraoto` file. You can also drop the file onto the screen.
+- A file: click **Open a file** and choose a `.soraoto` file or a ZIP file that you saved. You can also drop the file onto the screen.
 - A sample: choose it under **Samples**. It is saved as a song of yours as soon as you change it.
 
 The song that was open before stays saved.
@@ -28,7 +28,7 @@ To keep a song in another place or to give it to somebody, save it to a file.
 1. In the top bar, click :icon-export: **Save and export**.
 2. Choose **Save to a file**.
 
-A song that uses files of a plugin becomes one ZIP file with all of them. Open that file to get everything back.
+A song with [audio files](audio-clips.md) or files of a plugin becomes one ZIP file with all of them. Open that file to get everything back.
 
 ## Duplicate or remove a song {#copy}
 

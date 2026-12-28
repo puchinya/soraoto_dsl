@@ -36,7 +36,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `apply` | Macros for all performances of a track | [Definition of a macro](lang-macro.md#places) |
 | `arrangement` | The order to play | [Arrangement](lang-arrangement.md) |
 | `artist` | Artist | [Settings of the song](lang-song.md) |
-| `audio` | Audio files. Does not work yet | |
+| `audio` | Plays audio files | [Audio clips](lang-audio.md) |
 | `bar` | Replaces given bars | [How a part is built](lang-parts.md#bar) |
 | `bit_depth` | How fine the values are | [Settings of the song](lang-song.md) |
 | `bus` | A channel that takes sound from sends | [Tracks and channels](lang-channels.md) |
@@ -100,6 +100,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `staccato`, `legato`, `tenuto`, `accent` | Names of ways to play | [Items of a note](lang-attributes.md#common) |
 | `root`, `third`, `fifth`, `seventh`, `ninth`, `bass` | Notes from the chords | [Chords](lang-chords.md#tones) |
 | `language`, `alignment`, `phoneme_alphabet` | Items of lyrics | [Lyrics](lang-lyrics.md#settings) |
+| `source_start`, `source_end`, `length`, `reverse`, `fade_in`, `fade_out`, `repeat`, `crossfade`, `duration`, `curve` | Settings of audio clips | [Audio clips](lang-audio.md#settings) |
 | `format`, `normalize`, `dither`, `tail_limit`, `tracks`, `tap`, `dither_seed`, `deterministic_dsp` | Items for audio export | [Settings for export](lang-output.md#render) |
 | `ppq`, `mpe` | Items for MIDI export | [Settings for export](lang-output.md#midi) |
 | `state`, `files`, `slots` | The state of a plugin | [Bring in other files](lang-import.md#state) |
