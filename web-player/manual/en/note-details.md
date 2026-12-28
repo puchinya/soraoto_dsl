@@ -1,0 +1,36 @@
+# Change the strength and touch of notes
+
+The same notes sound different with another strength and touch. Change them one by one or many at once.
+
+## Change the strength {#strength}
+
+![The bars for the strength of each note, below the piano roll](../figures/en/strength.webp)
+
+1. Look at the bars below the piano roll, one for each note. If they are not there, click :icon-strength: **Strength of the notes** above it.
+2. Drag a bar up or down. Higher is louder.
+
+Choose several notes first to change them together. Draw across the bars to change one after another.
+
+## Choose the touch {#mark}
+
+1. Choose a note.
+2. Under **Note details** on the right, choose **Strength** or **Mark**. If you do not see them, click :icon-inspector: **Note details**.
+
+| Mark | Sound |
+|---|---|
+| **Accent** | Only this note is louder |
+| **Staccato** | Short |
+
+## Use the techniques of an instrument {#technique}
+
+Slides and hammer-ons of a guitar, the direction of a bow and more can be set for each note.
+
+1. Right-click the head of the track and choose **Track settings**.
+2. Under **Playing**, choose “Guitar” or another family as **Instrument**.
+3. Choose a note in the piano roll. **Note details** now has the techniques, too.
+
+How much you hear depends on the instrument.
+
+## Let a note follow the chord {#tone}
+
+In a section with chords, you can choose “Root”, “Third” and so on as **Follow the chord** under **Note details**. When you change the chord, the pitch follows. Choose “Fixed pitch” to keep the pitch as it is.

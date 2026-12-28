@@ -1,0 +1,32 @@
+# Add plugins
+
+Besides the standard instruments and effects, you can add plugins made for soraoto.
+
+## Add a plugin {#add}
+
+![Plugins in the list on the left](../figures/en/plugin-folder.webp)
+
+1. Click :icon-plugins: **Plugins** at the bottom of the list on the left.
+2. Click **Add a plugin** and choose a `.wasm` or `.soraotoplug` file.
+
+It appears under **User**. Use it like the standard ones, as an [instrument](sounds.md) or an [effect](effects.md).
+
+> [!CAUTION]
+> Only plugins made for soraoto work here. VST and Audio Units cannot be added. Use only plugins from a source that you know.
+
+## Give a file to a plugin {#files}
+
+If a plugin takes files of its own, open it under **User** and click **Add a file**.
+
+## Update, switch off or delete {#manage}
+
+Choose from ⋯ of the plugin.
+
+| Entry | What it does |
+|---|---|
+| **About** | Shows the vendor, the version and how many songs use it |
+| **Update** | Replaces it with a newer file |
+| **Switch off** | Keeps it but does not use it |
+| Delete | Removes the plugin. You can keep its files and presets |
+
+Songs that use a plugin have errors while it is off or deleted. When it is back, they play again.

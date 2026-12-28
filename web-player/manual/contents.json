@@ -216,6 +216,739 @@
       ]
     },
     {
+      "id": "guide",
+      "title": {
+        "ja": "操作ガイド",
+        "en": "Guide"
+      },
+      "away": true,
+      "pages": [
+        {
+          "id": "song-files",
+          "chapter": {
+            "ja": "曲とファイル",
+            "en": "Songs and files"
+          },
+          "words": {
+            "ja": [
+              "取り込む",
+              "新規",
+              "保存",
+              "開く",
+              "ファイル",
+              "取り込み",
+              "複製",
+              "名前"
+            ],
+            "en": [
+              "new",
+              "save",
+              "open",
+              "file",
+              "import",
+              "duplicate",
+              "rename"
+            ]
+          }
+        },
+        {
+          "id": "history",
+          "words": {
+            "ja": [
+              "取り消し",
+              "アンドゥ",
+              "履歴",
+              "バージョン",
+              "復元",
+              "ゴミ箱"
+            ],
+            "en": [
+              "undo",
+              "redo",
+              "version",
+              "restore",
+              "trash",
+              "backup"
+            ]
+          }
+        },
+        {
+          "id": "modules",
+          "words": {
+            "ja": [
+              "共有",
+              "モジュール",
+              "インポート",
+              "使い回し",
+              "ライブラリ"
+            ],
+            "en": [
+              "shared",
+              "import",
+              "library",
+              "reuse"
+            ]
+          }
+        },
+        {
+          "id": "playing",
+          "chapter": {
+            "ja": "再生",
+            "en": "Playback"
+          },
+          "words": {
+            "ja": [
+              "停止",
+              "ループ",
+              "繰り返し",
+              "メトロノーム",
+              "カウントイン",
+              "位置"
+            ],
+            "en": [
+              "stop",
+              "loop",
+              "repeat",
+              "metronome",
+              "count-in",
+              "seek"
+            ]
+          }
+        },
+        {
+          "id": "sections",
+          "chapter": {
+            "ja": "曲の組み立て",
+            "en": "Arrangement"
+          },
+          "words": {
+            "ja": [
+              "曲の構成",
+              "構成",
+              "サビ",
+              "Aメロ",
+              "アレンジ",
+              "並べ替え",
+              "小節数"
+            ],
+            "en": [
+              "structure",
+              "chorus",
+              "verse",
+              "arrange",
+              "order",
+              "bars"
+            ]
+          }
+        },
+        {
+          "id": "clips",
+          "words": {
+            "ja": [
+              "パターン",
+              "リージョン",
+              "コピー",
+              "貼り付け",
+              "切り取り"
+            ],
+            "en": [
+              "pattern",
+              "region",
+              "copy",
+              "paste",
+              "cut"
+            ]
+          }
+        },
+        {
+          "id": "tracks",
+          "words": {
+            "ja": [
+              "楽器",
+              "追加",
+              "グループ",
+              "並べ替え",
+              "名前",
+              "フォルダ"
+            ],
+            "en": [
+              "instrument",
+              "group",
+              "order",
+              "rename",
+              "folder"
+            ]
+          }
+        },
+        {
+          "id": "song-settings",
+          "words": {
+            "ja": [
+              "転調",
+              "BPM",
+              "速さ",
+              "移調",
+              "キー",
+              "変拍子",
+              "チューニング"
+            ],
+            "en": [
+              "modulation",
+              "bpm",
+              "speed",
+              "transpose",
+              "key",
+              "signature",
+              "tuning"
+            ]
+          }
+        },
+        {
+          "id": "notes",
+          "chapter": {
+            "ja": "音符",
+            "en": "Notes"
+          },
+          "words": {
+            "ja": [
+              "ピアノロール",
+              "メロディ",
+              "入力",
+              "ノート",
+              "編集",
+              "和音"
+            ],
+            "en": [
+              "piano",
+              "roll",
+              "melody",
+              "enter",
+              "edit",
+              "draw",
+              "chord"
+            ]
+          }
+        },
+        {
+          "id": "note-details",
+          "words": {
+            "ja": [
+              "ベロシティ",
+              "強弱",
+              "アクセント",
+              "スタッカート",
+              "奏法",
+              "チョーキング"
+            ],
+            "en": [
+              "velocity",
+              "dynamics",
+              "accent",
+              "staccato",
+              "articulation",
+              "bend"
+            ]
+          }
+        },
+        {
+          "id": "repeats",
+          "words": {
+            "ja": [
+              "ループ",
+              "繰り返し",
+              "反復",
+              "リピート",
+              "帯"
+            ],
+            "en": [
+              "loop",
+              "repeat",
+              "copy",
+              "band"
+            ]
+          }
+        },
+        {
+          "id": "midi-keyboard",
+          "words": {
+            "ja": [
+              "鍵盤",
+              "キーボード",
+              "録音",
+              "ステップ入力",
+              "コントローラー"
+            ],
+            "en": [
+              "controller",
+              "step",
+              "input",
+              "record",
+              "keys"
+            ]
+          }
+        },
+        {
+          "id": "drums",
+          "chapter": {
+            "ja": "ドラム",
+            "en": "Drums"
+          },
+          "words": {
+            "ja": [
+              "リズム",
+              "ビート",
+              "キック",
+              "スネア",
+              "フィル",
+              "ハイハット",
+              "升目"
+            ],
+            "en": [
+              "rhythm",
+              "beat",
+              "kick",
+              "snare",
+              "fill",
+              "hi-hat",
+              "grid"
+            ]
+          }
+        },
+        {
+          "id": "chords",
+          "chapter": {
+            "ja": "コード",
+            "en": "Chords"
+          },
+          "words": {
+            "ja": [
+              "和音",
+              "コード進行",
+              "伴奏",
+              "アルペジオ",
+              "ベース",
+              "ボイシング"
+            ],
+            "en": [
+              "harmony",
+              "progression",
+              "backing",
+              "arpeggio",
+              "bass",
+              "voicing"
+            ]
+          }
+        },
+        {
+          "id": "lyrics",
+          "chapter": {
+            "ja": "歌",
+            "en": "Singing"
+          },
+          "words": {
+            "ja": [
+              "ボーカル",
+              "歌声",
+              "VOICEVOX",
+              "2番",
+              "ひらがな",
+              "発音"
+            ],
+            "en": [
+              "vocal",
+              "voice",
+              "words",
+              "verse",
+              "syllable",
+              "voicevox"
+            ]
+          }
+        },
+        {
+          "id": "singing-pitch",
+          "words": {
+            "ja": [
+              "ピッチ",
+              "ビブラート",
+              "しゃくり",
+              "ピッチベンド",
+              "チョーキング"
+            ],
+            "en": [
+              "vibrato",
+              "bend",
+              "scoop",
+              "pitch",
+              "curve",
+              "tuning"
+            ]
+          }
+        },
+        {
+          "id": "sounds",
+          "chapter": {
+            "ja": "音作り",
+            "en": "Sound design"
+          },
+          "words": {
+            "ja": [
+              "楽器",
+              "音色",
+              "シンセ",
+              "つまみ",
+              "音源",
+              "ピアノ"
+            ],
+            "en": [
+              "instrument",
+              "synth",
+              "knob",
+              "tone",
+              "preset",
+              "piano"
+            ]
+          }
+        },
+        {
+          "id": "effects",
+          "words": {
+            "ja": [
+              "EQ",
+              "コンプレッサー",
+              "リバーブ",
+              "ディレイ",
+              "リミッター"
+            ],
+            "en": [
+              "eq",
+              "compressor",
+              "reverb",
+              "delay",
+              "limiter",
+              "fx"
+            ]
+          }
+        },
+        {
+          "id": "presets",
+          "words": {
+            "ja": [
+              "音色",
+              "保存",
+              "ユーザープリセット",
+              "読み込み"
+            ],
+            "en": [
+              "save",
+              "tone",
+              "patch",
+              "import"
+            ]
+          }
+        },
+        {
+          "id": "mix",
+          "chapter": {
+            "ja": "ミックス",
+            "en": "Mixing"
+          },
+          "words": {
+            "ja": [
+              "ミキサー",
+              "フェーダー",
+              "パン",
+              "ミュート",
+              "ソロ",
+              "定位",
+              "バランス"
+            ],
+            "en": [
+              "mixer",
+              "fader",
+              "pan",
+              "mute",
+              "solo",
+              "level",
+              "balance"
+            ]
+          }
+        },
+        {
+          "id": "sends",
+          "words": {
+            "ja": [
+              "リバーブ",
+              "バス",
+              "センド",
+              "ダッキング",
+              "サイドチェイン",
+              "接続"
+            ],
+            "en": [
+              "reverb",
+              "bus",
+              "send",
+              "ducking",
+              "sidechain",
+              "routing"
+            ]
+          }
+        },
+        {
+          "id": "loudness",
+          "words": {
+            "ja": [
+              "ラウドネス",
+              "音の大きさ",
+              "LUFS",
+              "音割れ",
+              "マスタリング",
+              "リミッター",
+              "クリップ",
+              "音圧"
+            ],
+            "en": [
+              "volume of the song",
+              "lufs",
+              "clipping",
+              "mastering",
+              "limiter",
+              "distortion"
+            ]
+          }
+        },
+        {
+          "id": "automation",
+          "chapter": {
+            "ja": "オートメーション",
+            "en": "Automation"
+          },
+          "words": {
+            "ja": [
+              "曲線",
+              "オートメーション",
+              "フェードイン",
+              "フェードアウト",
+              "自動",
+              "カーブ",
+              "変化"
+            ],
+            "en": [
+              "automation",
+              "fade",
+              "in",
+              "fade",
+              "out",
+              "curve",
+              "sweep",
+              "filter"
+            ]
+          }
+        },
+        {
+          "id": "variables",
+          "chapter": {
+            "ja": "変数とMacro",
+            "en": "Variables and macros"
+          },
+          "words": {
+            "ja": [
+              "変数",
+              "let",
+              "使い回し",
+              "定義",
+              "フレーズ",
+              "名前"
+            ],
+            "en": [
+              "variable",
+              "let",
+              "reuse",
+              "definition",
+              "phrase",
+              "name"
+            ]
+          }
+        },
+        {
+          "id": "macros",
+          "words": {
+            "ja": [
+              "スウィング",
+              "ヒューマナイズ",
+              "ストローク",
+              "アルペジオ",
+              "揺らぎ",
+              "クオンタイズ"
+            ],
+            "en": [
+              "strumming",
+              "swing",
+              "humanize",
+              "strum",
+              "arpeggio",
+              "quantize",
+              "groove"
+            ]
+          }
+        },
+        {
+          "id": "export-audio",
+          "chapter": {
+            "ja": "書き出し",
+            "en": "Export"
+          },
+          "words": {
+            "ja": [
+              "WAV",
+              "Opus",
+              "MP3",
+              "音声",
+              "ファイル",
+              "配信",
+              "ダウンロード"
+            ],
+            "en": [
+              "wav",
+              "opus",
+              "mp3",
+              "render",
+              "bounce",
+              "download"
+            ]
+          }
+        },
+        {
+          "id": "export-midi",
+          "words": {
+            "ja": [
+              "MIDI",
+              "GarageBand",
+              "DAW",
+              "楽譜",
+              "SMF"
+            ],
+            "en": [
+              "midi",
+              "garageband",
+              "daw",
+              "notation",
+              "smf"
+            ]
+          }
+        },
+        {
+          "id": "storage",
+          "chapter": {
+            "ja": "保存と同期",
+            "en": "Storage and sync"
+          },
+          "words": {
+            "ja": [
+              "バックアップ",
+              "消える",
+              "ブラウザ",
+              "容量",
+              "保存先"
+            ],
+            "en": [
+              "backup",
+              "lost",
+              "browser",
+              "space",
+              "where"
+            ]
+          }
+        },
+        {
+          "id": "sync",
+          "words": {
+            "ja": [
+              "Google",
+              "Drive",
+              "バックアップ",
+              "別の端末",
+              "スマートフォン",
+              "共有"
+            ],
+            "en": [
+              "google",
+              "drive",
+              "backup",
+              "other",
+              "device",
+              "phone",
+              "cloud"
+            ]
+          }
+        },
+        {
+          "id": "plugins",
+          "chapter": {
+            "ja": "広げる",
+            "en": "Extend soraoto"
+          },
+          "words": {
+            "ja": [
+              "VST",
+              "Audio",
+              "Units",
+              "wasm",
+              "追加",
+              "拡張",
+              "ファイル"
+            ],
+            "en": [
+              "vst",
+              "audio",
+              "units",
+              "wasm",
+              "add",
+              "extension"
+            ]
+          }
+        },
+        {
+          "id": "sound-server",
+          "words": {
+            "ja": [
+              "VOICEVOX",
+              "歌声合成",
+              "接続",
+              "ローカル",
+              "ポート"
+            ],
+            "en": [
+              "voicevox",
+              "singing",
+              "local",
+              "connect",
+              "port"
+            ]
+          }
+        },
+        {
+          "id": "ai-agents",
+          "words": {
+            "ja": [
+              "WebMCP",
+              "ChatGPT",
+              "Claude",
+              "自動作曲",
+              "エージェント"
+            ],
+            "en": [
+              "webmcp",
+              "chatgpt",
+              "claude",
+              "assistant",
+              "compose"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "trouble",
       "title": {
         "ja": "困ったとき",
@@ -312,6 +1045,7 @@
           "id": "not-synced",
           "words": {
             "ja": [
+              "同期できない",
               "Google",
               "Drive",
               "同期",
@@ -320,6 +1054,7 @@
               "別の端末"
             ],
             "en": [
+              "cannot sync",
               "google drive",
               "sync",
               "cloud",
@@ -346,6 +1081,27 @@
               "opus",
               "download",
               "render"
+            ]
+          }
+        },
+        {
+          "id": "mistakes",
+          "words": {
+            "ja": [
+              "エラー",
+              "誤り",
+              "警告",
+              "赤い線",
+              "文法",
+              "コンパイル"
+            ],
+            "en": [
+              "error",
+              "warning",
+              "syntax",
+              "red line",
+              "compile",
+              "bug"
             ]
           }
         }

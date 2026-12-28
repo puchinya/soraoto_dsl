@@ -11,6 +11,7 @@ import { useServer } from "../stores/server.ts";
 import { useSession } from "../stores/session.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
+import { fixOf } from "./about.ts";
 import LoudnessMeter from "./LoudnessMeter.vue";
 
 const emit = defineEmits<{ go: [from: number, to: number] }>();
@@ -33,7 +34,7 @@ async function go(d: (typeof list.value)[number]) {
   <footer class="bottom">
     <div v-if="desk.problems && (list.length || store.state.failure)" id="problems" class="problems">
       <div class="head"><b>{{ t("problems.title") }}</b><span class="dim">{{ t("problems.hint") }}</span><span class="sp" /><IconButton small icon="close" :label="t('menu.close')" @click="desk.problems = false" /></div>
-      <div class="lines"><p v-if="store.state.failure" class="error">{{ store.state.failure }}</p><button v-for="(d, i) in list" :key="i" type="button" :class="d.severity" @click="go(d)"><small>{{ moduleOf(d.file) ?? "" }} {{ t("problems.line", { line: d.line }) }}</small><span>{{ say(d.message) }}</span></button></div>
+      <div class="lines"><p v-if="store.state.failure" class="error">{{ store.state.failure }}</p><div v-for="(d, i) in list" :key="i" class="one"><button type="button" :class="d.severity" @click="go(d)"><small>{{ moduleOf(d.file) ?? "" }} {{ t("problems.line", { line: d.line }) }}</small><span>{{ say(d.message) }}</span></button><button v-if="fixOf(d.message)" type="button" class="fix" :aria-label="`${t('help.fix')}: ${say(d.message)}`" :data-fix="fixOf(d.message)" @click="desk.showHelp(fixOf(d.message)!)">{{ t("help.fix") }}</button></div></div>
     </div>
     <button id="problemsBtn" type="button" class="count" :class="store.errors ? 'error' : warnings ? 'warning' : ''" :disabled="!list.length && !store.state.failure" :aria-expanded="desk.problems" aria-controls="problems" @click="desk.problems = !desk.problems">
       <template v-if="store.errors"><AppIcon name="error" />{{ t("problems.errors", { n: store.errors }) }}</template><template v-if="warnings"><AppIcon name="warning" />{{ t("problems.warnings", { n: warnings }) }}</template><template v-if="!list.length"><AppIcon name="check" />{{ t("problems.none") }}</template>

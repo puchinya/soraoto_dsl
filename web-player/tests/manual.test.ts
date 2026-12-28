@@ -1,12 +1,13 @@
 // The manual says what the app does: its examples compile, its words and keys are those of the screen, and both languages have the same pages.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ABOUT, fixOf } from "../src/components/about.ts";
 import { KEYS } from "../src/components/keys.ts";
 import { exampleIn, folded, search } from "../src/core/manual.ts";
 import { errorsOf } from "../src/core/song.ts";
 import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
-import { type Language, inApp, manualFiles, manualFolders, manualOf } from "../scripts/manual.ts";
+import { type Language, manualInApp, manualFiles, manualFolders, manualOf } from "../scripts/manual.ts";
 import { markdown } from "../scripts/markdown.ts";
 import { compileSong } from "../scripts/songs.ts";
 
@@ -19,7 +20,7 @@ test("both languages have the same pages, headings, figures and examples", () =>
     figures: [...manuals[l].used.figures].map((f) => f.replace(`/${l}/`, "/")), keys: manuals[l].used.keys,
   });
   assert.deepEqual(shape("en"), shape("ja"));
-  assert.equal(Object.keys(manuals.ja.pages).length, 16);
+  assert.equal(Object.keys(manuals.ja.pages).length, 49);
   for (const l of languages) for (const p of Object.values(manuals[l].pages)) assert(p.words.length > 2 && p.title && p.lead, `${l}/${p.id}`);
 });
 
@@ -56,10 +57,26 @@ test("a text with unknown signs is refused", () => {
   assert.equal(markdown("# A & B {#a}\n\n- one\n- `<x>` [two](https://a.b/?c&d)").html, '<h1 id="a">A &amp; B</h1>\n<ul><li>one</li><li><code>&lt;x&gt;</code> <a href="https://a.b/?c&amp;d">two</a></li></ul>');
 });
 
+test("the screen leads to pages and headings that are there", async () => {
+  const there = (to: string) => { const [page, heading] = to.split("#"); return !!manuals.ja.pages[page] && (!heading || manuals.ja.pages[page].sections.some((s) => s.id === heading)); };
+  for (const to of Object.values(ABOUT)) assert(there(to), to);
+  // What the compiler really says about each kind of mistake.
+  const song = (lead: string, more = "", track = "sound: SuperSynth.soft_lead") => `key: C.major\ntrack Lead { ${track} }\n${more}\nsection A 2 {\n  chords { C | G | }\n  ${lead}\n}\n`, notes = "Lead { @4 c4 d4 e4 f4 | _ | }";
+  for (const [kind, text] of Object.entries({
+    beats: song("Lead { @4 c4 d4 e4 | _ | }"), bars: song("Lead { @4 c4 d4 e4 f4 | }"), twice: song(notes, "track Lead { sound: SuperSynth.soft_lead }"), unknown: song("Lead { $nothing | _ | }"),
+    octave: song("Lead { @4 c d e f | _ | }"), chords: song("Lead = chords"), unused: song(notes, "let riff = { @4 c4 d4 e4 f4 | }"), words: song(`${notes}\n  Lead.lyrics { "la" }`), open: song("Lead { @4 c4 d4 e4 f4 | _ |"),
+  })) {
+    const said = (await compileSong(text)).diagnostics.map((d) => d.message);
+    assert(said.some((m) => fixOf(m) === `mistakes#${kind}`), `${kind}: ${said.join(" / ")}`); assert(there(`mistakes#${kind}`), kind);
+  }
+  assert(there("mistakes#plugins")); assert.equal(fixOf("Something new"), undefined);
+});
+
 test("the search finds pages by the words of people", () => {
   const first = (l: Language, query: string) => search(manuals[l], query)[0]?.page;
   assert.equal(first("ja", "音が出ない"), "no-sound"); assert.equal(first("ja", "鳴らない"), "no-sound"); assert.equal(first("ja", "プツプツ"), "dropouts"); assert.equal(first("ja", "ぷつぷつ"), "dropouts");
-  assert.equal(first("ja", "ショートカット"), "keys"); assert.equal(first("ja", "GOOGLE drive"), "not-synced"); assert.equal(first("ja", "ドラム 打ち込む"), "first-drums");
+  assert.equal(first("ja", "ショートカット"), "keys"); assert.equal(first("ja", "GOOGLE drive"), "sync"); assert.equal(first("ja", "同期できない"), "not-synced"); assert.equal(first("ja", "ビブラート"), "singing-pitch"); assert.equal(first("en", "sidechain"), "sends");
+  for (const [word, page] of [["転調", "song-settings"], ["ラウドネス", "loudness"], ["曲線", "automation"]]) assert.equal(first("ja", word), page); assert.equal(first("ja", "ドラム 打ち込む"), "first-drums");
   assert.equal(first("en", "no sound"), "no-sound"); assert.equal(first("en", "latency"), "delay"); assert.equal(first("en", "SHORTCUTS"), "keys");
   assert.deepEqual(search(manuals.ja, "  "), []); assert.deepEqual(search(manuals.ja, "ドラム ありえない言葉"), []);
   const [hit] = search(manuals.en, "Bluetooth earphones");
@@ -73,13 +90,15 @@ test("an address asks only for a name", () => {
 });
 
 test("the public pages, and what the app keeps", () => {
-  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 17);
+  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 50);
   assert.deepEqual(manualFolders().map((f) => `${f.slice(1)}/index.html`).sort(), [...files.keys()].filter((f) => f.endsWith("index.html")).sort());
   for (const [file, body] of files) {
     if (file.endsWith(".html")) for (const [, to] of String(body).matchAll(/(?:href|src)="\/(manual\/[^"#]*)/g)) assert(files.has(to.endsWith("/") ? `${to}index.html` : to), `${file} → ${to}`);
     if (file.endsWith(".webp")) assert(body.length <= 150_000, `${file} is ${body.length} bytes`);
   }
-  const kept = [...files].filter(([f]) => inApp(f));
+  const own = manualInApp(), kept = [...files].filter(([f]) => own.has(f));
   assert(kept.reduce((n, [, b]) => n + b.length, 0) <= 3_000_000);
   assert(kept.every(([f]) => /\.(json|webp)$/.test(f)) && kept.some(([f]) => f === "manual/en.json"));
+  // The texts of the guide are kept, and its pictures are not.
+  assert(manuals.ja.pages.mix && own.has("manual/figures/ja/drums.webp") && !own.has("manual/figures/ja/mixer.webp") && files.has("manual/figures/ja/mixer.webp"));
 });

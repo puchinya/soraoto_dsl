@@ -1,0 +1,56 @@
+# Macroで演奏を変える
+
+Macroは、音符を書き換えずに、ノリや弾き方を変える処理です。強さを変えたり、いつでも外したりできます。
+
+## クリップに掛ける {#clip}
+
+![掛けるMacroに、Swingを足したところ](../figures/ja/macro-stages.webp)
+
+1. クリップを選び、:icon-clip: **クリップ**を開きます。
+2. **掛けるMacro**の**Macroを足す**から選びます。
+3. 出てきた項目の値を変えます。空の項目は、標準の値になります。
+
+いくつか足すと、上から順に掛かります。:icon-trash: で外すと、元の音に戻ります。トラックのすべてのクリップに掛けるときは、**トラックの設定**のMacroに足します。
+
+## 目的から選ぶ {#purpose}
+
+| したいこと | Macro |
+|---|---|
+| 跳ねたリズムにする | Swing |
+| 機械らしさを減らす | Humanize |
+| ずれた音符を拍にそろえる | Quantize |
+| 決めた数ごとに強く弾く | Accent |
+| 高さを動かす | Transpose |
+| ギターをかき鳴らす | GuitarStrum |
+
+## コードから演奏を作る {#chords}
+
+ArpeggioやBassRootのように、コードから音を作るMacroもあります。[コードから音を作る](chords.md#make)を見てください。
+
+次の曲は、コードからギターのストロークと、跳ねたアルペジオを作っています。
+
+```soraoto example=strum-and-arpeggio
+title: "ストロークとアルペジオ"
+tempo: 96
+key: G.major
+
+track Guitar { sound: SuperSynth.acoustic_guitar  performance: guitar  gain: -6db }
+track Bell { sound: SuperSynth.kalimba  gain: -10db }
+master { effects { Limiter { ceiling: -1db } } }
+
+section A 4 {
+  chords { G | D | Em | C | }
+  Guitar = chords |> GuitarVoicing(style: open) |> GuitarStrum(style: pop8)
+  Bell = chords |> Arpeggio(rate: 1/8, order: up_down, octave: 5) |> Swing(amount: 0.4)
+}
+```
+
+ギターの形で弾かせるには、**トラックの設定**の**楽器の種類**を「ギター」にします。
+
+## 自作のMacroを使う {#own}
+
+:icon-definitions: **変数とMacro**の**作る**から「Macro」を選ぶと、いくつかの処理をまとめて名前を付けられます。作ったものは、**Macroを足す**の一覧に出ます。
+
+## 実際の音符にする {#write}
+
+Macroの結果を1音ずつ直したいときは、:icon-clip: **クリップ**の**実際の音符に展開する**を押します。

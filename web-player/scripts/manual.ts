@@ -17,7 +17,7 @@ const words: Record<Language, Record<"title" | "about" | "find" | "contents" | "
   en: { title: "Manual", about: "How to make songs with soraoto, and what to do when something goes wrong.", find: "Search the manual", contents: "Contents", app: "Open the app", language: "Language", tip: "Tip", caution: "Caution", open: "Open this example in the app", before: "Previous", after: "Next", first: "Make your first song", some: "{n} found", none: "Nothing found. Try a shorter word.", failed: "The search does not work. Check the connection.", here: "On this page", key: "Key", does: "What it does" },
 };
 /** The order of the pages, their parts, and other words to find them. */
-interface Contents { series: string[]; parts: { id: string; title: Record<Language, string>; pages: { id: string; words: Record<Language, string[]> }[] }[] }
+interface Contents { series: string[]; parts: { id: string; title: Record<Language, string>; /** Its pictures need a network. */ away?: boolean; pages: { id: string; /** The chapter that begins with this page. */ chapter?: Record<Language, string>; words: Record<Language, string[]> }[] }[] }
 const contents = (): Contents => JSON.parse(read("contents.json"));
 
 /** The size of a WebP picture. */
@@ -50,11 +50,11 @@ function colored(text: string) {
 const textOf = (html: string) => html.replace(/<(?:pre|figcaption|svg)[^>]*>[\s\S]*?<\/(?:pre|figcaption|svg)>/g, " ").replace(/<p>|<\/(?:p|li|td|th|h\d)>/g, " ").replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&amp;", "&").replace(/\s+/g, " ").trim();
 
 /** Everything that the pages of one language say about the app: tests compare it with the app. */
-export interface Used { labels: { page: string; text: string }[]; keys: { page: string; keys: string }[]; figures: Set<string>; snippets: { page: string; text: string }[] }
+export interface Used { labels: { page: string; text: string }[]; keys: { page: string; keys: string }[]; figures: Set<string>; /** The pictures that the app keeps to show them without a network. */ kept: Set<string>; snippets: { page: string; text: string }[] }
 
 export function manualOf(language: Language): Manual & { used: Used } {
   const { parts, series } = contents(), ids = parts.flatMap((p) => p.pages.map((x) => x.id)), pages: Record<string, ManualPage> = {}, examples: Record<string, string> = {}, links: { page: string; to: string; section?: string }[] = [];
-  const used: Used = { labels: [], keys: [], figures: new Set(), snippets: [] };
+  const used: Used = { labels: [], keys: [], figures: new Set(), kept: new Set(), snippets: [] };
   for (const file of readdirSync(new URL(`${language}/`, folder))) if (!ids.includes(file.replace(/\.md$/, ""))) throw new Error(`manual/${language}/${file} is not in contents.json`);
   for (const part of parts) for (const { id, words: others } of part.pages) {
     try {
@@ -71,7 +71,7 @@ export function manualOf(language: Language): Manual & { used: Used } {
         figure(shows, address) {
           const file = new RegExp(`^\\.\\./(figures/${language}/[a-z0-9-]+\\.webp)$`).exec(address)?.[1];
           if (!file) throw new Error(`unknown figure ${address}`);
-          used.figures.add(file);
+          used.figures.add(file); if (!part.away) used.kept.add(file);
           const [width, height] = webpSize(readFileSync(new URL(file, folder)));
           return `<figure><a href="/manual/${file}" target="_blank" rel="noopener"><img src="/manual/${file}" alt="${escape(shows)}" width="${width / 2}" height="${height / 2}" loading="lazy"></a></figure>`;
         },
@@ -102,11 +102,11 @@ export function manualOf(language: Language): Manual & { used: Used } {
   }
   for (const { page, to, section } of links) if (!pages[to] || (section && !pages[to].sections.some((s) => s.id === section))) throw new Error(`manual/${language}/${page}.md: there is no ${to}${section ? `#${section}` : ""}`);
   for (const id of series) if (!pages[id]) throw new Error(`contents.json: there is no page ${id}`);
-  return { parts: parts.map((p) => ({ id: p.id, title: p.title[language], pages: p.pages.map((x) => x.id) })), series, pages, examples, used };
+  return { parts: parts.map((p) => ({ id: p.id, title: p.title[language], pages: p.pages.map((x) => x.id), chapters: Object.fromEntries(p.pages.flatMap((x) => (x.chapter ? [[x.id, x.chapter[language]]] : []))) })), series, pages, examples, used };
 }
 
 function shell(language: Language, page: string | null, title: string, about: string, body: string, manual: Manual) {
-  const w = words[language], own = page ? `${page}/` : "", list = manual.parts.map((p) => `<h2>${escape(p.title)}</h2><ul>${p.pages.map((id) => `<li><a href="/manual/${language}/${id}/"${id === page ? ' aria-current="page"' : ""}>${escape(manual.pages[id].title)}</a></li>`).join("")}</ul>`).join("");
+  const w = words[language], own = page ? `${page}/` : "", list = manual.parts.map((p) => `<h2>${escape(p.title)}</h2><ul>${p.pages.map((id) => `${p.chapters[id] ? `<li class="chapter">${escape(p.chapters[id])}</li>` : ""}<li><a href="/manual/${language}/${id}/"${id === page ? ' aria-current="page"' : ""}>${escape(manual.pages[id].title)}</a></li>`).join("")}</ul>`).join("");
   return `<!doctype html>
 <html lang="${language}">
 <head>
@@ -149,7 +149,7 @@ function home(manual: Manual, language: Language) {
   const w = words[language], link = (id: string) => `/manual/${language}/${id}/`;
   return `<div class="hero"><h1>${w.title}</h1><p>${w.about}</p></div>
 <section><h2>${w.first}</h2><ol class="series">${manual.series.map((id) => `<li><a href="${link(id)}"><b>${escape(manual.pages[id].title.replace(/^.*?[::]\s*/, ""))}</b><span>${escape(manual.pages[id].lead)}</span></a></li>`).join("")}</ol></section>
-${manual.parts.map((p) => `<section><h2>${escape(p.title)}</h2><ul class="cards">${p.pages.filter((id) => !manual.series.includes(id)).map((id) => `<li><a href="${link(id)}"><b>${escape(manual.pages[id].title)}</b><span>${escape(manual.pages[id].lead)}</span></a></li>`).join("")}</ul></section>`).join("\n")}`;
+${manual.parts.map((p) => `<section><h2>${escape(p.title)}</h2><ul class="cards">${p.pages.filter((id) => !manual.series.includes(id)).map((id) => `${p.chapters[id] ? `<li class="chapter">${escape(p.chapters[id])}</li>` : ""}<li><a href="${link(id)}"><b>${escape(manual.pages[id].title)}</b><span>${escape(manual.pages[id].lead)}</span></a></li>`).join("")}</ul></section>`).join("\n")}`;
 }
 
 /** Every file of the manual by its path from the page, without the script of the public pages. */
@@ -180,7 +180,7 @@ export function manualFiles() {
 `);
   return files;
 }
-/** Whether the app keeps a file of `manual/` to show it without a network. */
-export const inApp = (file: string) => /^manual\/(?:\w+\.json|figures\/.+)$/.test(file);
+/** The files of `manual/` that the app keeps to show them without a network. */
+export const manualInApp = () => new Set(all.flatMap((l) => [`manual/${l}.json`, ...[...manualOf(l).used.kept].map((f) => `manual/${f}`)]));
 /** The folders that show a page. */
 export const manualFolders = () => ["/manual", ...all.flatMap((l) => [`/manual/${l}`, ...contents().parts.flatMap((p) => p.pages.map((x) => `/manual/${l}/${x.id}`))])];
