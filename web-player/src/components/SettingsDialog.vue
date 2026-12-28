@@ -16,7 +16,7 @@ import LogView from "./LogView.vue";
 import SettingRow from "./SettingRow.vue";
 import { keysText } from "./actions.ts";
 import type { Icon } from "./icons.ts";
-import { KEYS } from "./shortcuts.ts";
+import { KEYS, keysIn } from "./keys.ts";
 import { ago } from "./words.ts";
 
 const { t, locale } = useI18n(), desk = useDesk(), files = useLibrary(), box = ref<HTMLDialogElement>(), used = ref("");
@@ -42,7 +42,7 @@ async function chooseKeys(id: string) {
 watch(() => desk.settings, (page) => { if (page !== "audio") return; if (choosesSink()) void listSinks(false); keyboards.value = midi.list; });
 async function choose(change: Partial<Device>) { await desk.device(change); await sync.look(); void sync.run(); }
 async function measure() { const e = await navigator.storage?.estimate?.().catch(() => null); used.value = e?.usage === undefined || e === null ? t("settings.unknown") : `${(e.usage / 1e6).toFixed(1)} MB`; }
-const words = (keys: string) => keysText(keys).split("+").map((k) => ({ Space: t("keys.space"), Drag: t("keys.drag"), Click: t("keys.press"), "Double-click": t("keys.double") })[k] ?? k).join(" + ");
+const words = (keys: string) => keysIn(keysText(keys), { space: t("keys.space"), press: t("keys.press"), drag: t("keys.drag"), double: t("keys.double") });
 </script>
 
 <template>
@@ -87,7 +87,7 @@ const words = (keys: string) => keysText(keys).split("+").map((k) => ({ Space: t
             <SettingRow :label="t('transport.countIn')" :on="files.device.countIn" @toggle="desk.device({ countIn: $event })" />
             <SettingRow :label="t('settings.volume')"><input type="range" min="0" max="1" step="0.05" :value="files.device.volume" :aria-label="t('settings.volume')" @change="desk.device({ volume: Number(($event.target as HTMLInputElement).value) })" /></SettingRow>
           </template>
-          <div v-else-if="desk.settings === 'keys'" class="hk"><div v-for="g in KEYS" :key="g.group"><h3>{{ t(`keys.${g.group}`) }}</h3><p v-for="[k, what] in g.keys" :key="what"><kbd>{{ words(k) }}</kbd>{{ t(`keyDoes.${what}`) }}</p></div></div>
+          <div v-else-if="desk.settings === 'keys'" class="hk"><p class="all"><button type="button" @click="desk.settings = null; desk.help = 'keys'">{{ t("help.keys") }}</button></p><div v-for="g in KEYS" :key="g.group"><h3>{{ t(`keys.${g.group}`) }}</h3><p v-for="[k, what] in g.keys" :key="what"><kbd>{{ words(k) }}</kbd>{{ t(`keyDoes.${what}`) }}</p></div></div>
           <template v-else-if="desk.settings === 'sync'">
             <SettingRow :label="t('settings.kept')" :note="files.shelf.safe ? t('settings.keptNote', { n: files.shelf.songs.filter((s) => !s.gone).length }) : t('explorer.unsafe')"><button type="button" @click="used ? (used = '') : measure()">{{ used || t("settings.measure") }}</button></SettingRow>
             <h3>{{ t("sync.drive") }}</h3>

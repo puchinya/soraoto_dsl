@@ -78,6 +78,7 @@ const on = computed(() => store.playing || store.state.mode === "starting");
       <span class="wide narrowless loops" :title="loops">{{ loops }}</span>
       <IconButton icon="export" :label="t('tools.files')" @click="actions.fileMenu($event.currentTarget as HTMLElement)" />
       <IconButton icon="settings" :label="t('settings.title')" :hint="keysText('Mod+,')" @click="desk.settings = 'start'" />
+      <IconButton id="helpBtn" icon="help" :label="t('help.title')" :pressed="desk.help !== null" @click="desk.help = desk.help === null ? '' : null" />
       <IconButton id="pluginsBtn" icon="plugins" :label="t('plugins.title')" :pressed="plugins" @click="emit('toggle', 'plugins')" />
     </div>
   </header>

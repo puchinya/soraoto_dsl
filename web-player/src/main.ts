@@ -2,6 +2,8 @@ import { createPinia } from "pinia";
 import { createApp } from "vue";
 import App from "./App.vue";
 import { library, offerTools, plugins, server, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
+import { exampleIn } from "./core/manual.ts";
+import { openExample } from "./components/help.ts";
 import { i18n } from "./i18n/index.ts";
 import { useDesk } from "./stores/desk.ts";
 import { startTheme } from "./components/theme.ts";
@@ -21,6 +23,8 @@ app.mount("#root");
 const { last } = library.shelf.device;
 if (start === "last" && last && library.song(last) && !library.song(last)!.gone) await studio.openSong(last);
 desk.welcome = !session.document;
+const example = exampleIn(location.hash);
+if (example) { history.replaceState(null, "", location.pathname + location.search); await openExample(example, () => { desk.welcome = false; }); }
 void session.check();
 startSync();
 void server.start();

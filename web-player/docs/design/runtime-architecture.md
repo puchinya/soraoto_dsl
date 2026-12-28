@@ -47,6 +47,7 @@
 | `src/components/` | 画面の部品 |
 | `src/i18n/` | 日本語と英語の文言 |
 | `vite.config.ts` | 開発用サーバー、ビルド、応答のヘッダー、エンジンのファイルの配布 |
+| `manual/`、`scripts/manual.ts` | [マニュアル](manual-design.md)の原稿と、公開ページ、アプリが読むデータへの変換 |
 | `legal/`、`scripts/legal.ts` | ライセンス、規約、プライバシーのページの文章と、HTMLへの変換 |
 | `public/skills/soraoto-dsl/` | エージェント向けのsoraotoDSLのスキル |
 | `public/icons/icon.svg`、`scripts/icons.ts` | アイコンの元の絵と、端末に入れるときのPNGへの変換。紹介ページの`site/public/icon.svg`は同じファイル |

@@ -29,3 +29,6 @@ export const cloudflareHeaders = [
   SIGN_IN, ...Object.keys(isolationHeaders).map((name) => `  ! ${name}`),
   "https://dev.soraoto.app/*", "  X-Robots-Tag: noindex", "",
 ].join("\n");
+
+/** The `_redirects` file of Cloudflare. It is told to leave the names of pages alone, so it needs to hear what a folder shows. */
+export const cloudflareRedirects = (folders: string[]) => ["/ /index.html 200", ...folders.flatMap((f) => [`${f} ${f}/ 301`, `${f}/ ${f}/index.html 200`]), ""].join("\n");

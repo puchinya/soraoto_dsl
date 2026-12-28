@@ -1,0 +1,30 @@
+# Export does not work
+
+What to do when an item in :icon-export: **Save and export** is gray, or when no file appears.
+
+## An item is gray {#disabled}
+
+| Item | When it is off |
+|---|---|
+| **Export MIDI** | The song plays, or it has errors. Stop it and correct the errors |
+| **Export WAV** | The song has errors, or this browser cannot play |
+
+The bottom left of the screen shows the number of errors. Click it for a list. To see why a browser cannot play, read [There is no sound](no-sound.md#cannot-play).
+
+## The file is not there {#file}
+
+1. Open the list of downloads in your browser.
+2. Look near the address for a sign that the browser blocked the download.
+3. Check the free space of the device. WAV needs about 17 MB for each minute.
+
+## The file sounds different {#different}
+
+- Something is missing: check **M** and **S** of the tracks. They also affect exported audio.
+- The level differs: check **Normalize** under **WAV export** in the **Song settings**.
+- The end of the reverb is cut: raise **Longest tail** in the same place.
+
+Settings of the app, such as **Loudest level** and the **Metronome**, are not in exported audio.
+
+## The MIDI file sounds different in another app {#midi}
+
+A MIDI file has notes, not sound. The other app plays them with its own instruments. For GarageBand, choose **Export MIDI for GarageBand**.

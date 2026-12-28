@@ -38,6 +38,19 @@ Start documentation lookup at [`docs/README.md`](docs/README.md), then the relev
 - The product is unreleased: write no compatibility code, aliases, or migration steps.
 - Write Markdown documents in Japanese. Files for AI agents (`AGENTS.md`, `CLAUDE.md`, `docs/agent-workflow/`) stay in English.
 
+## User manual
+
+The user manual in `web-player/manual/` is part of the product. A change that a user can see or hear is complete only when the manual describes it, in the same PR.
+
+- **Triggers:** adding, changing, or removing a screen, control, label, key, setting, message, instrument, effect, preset, parameter (name, range, default, or effect), soraotoDSL syntax or standard Macro, export, sync, plugin or sound-server behavior, supported browser, or limitation. A bug fix triggers it when a page describes the old behavior or a workaround.
+- **Find every affected page:** search both `web-player/manual/ja/` and `web-player/manual/en/` for the old and new names, labels, and keys, then check the procedures, examples, figures, troubleshooting entries, search synonyms, and links that depend on them. Remove what no longer exists.
+- **Both languages:** update Japanese and English together, with the same pages, heading IDs, figures, and examples. Quote labels exactly as `web-player/src/i18n/` shows them.
+- **Derived content:** never edit generated tables by hand; change their source. Retake a figure with `rtk npm run figures` when the screen it shows has changed. The syntax of the pages is in `web-player/docs/design/manual-design.md`.
+- **Verify:** follow each changed procedure in the running app and run the manual checks. Reading the code is not proof that a procedure works.
+- **No impact:** state `Manual: N/A` with a specific reason in the PR. Internal refactoring, tests, CI, and performance work with no visible effect qualify. If the affected chapter is not written yet, name it and its owning Issue instead.
+
+The manual explains behavior; it never defines it. When it disagrees with a specification, the specification wins: fix the manual, or the implementation if that is what is wrong.
+
 ## Working rules
 
 - Stay within the approved Issue scope. Do not combine unrelated cleanup or silently decide a material change to DSL semantics, plugin ABI, compatibility, architecture, or supported behavior.

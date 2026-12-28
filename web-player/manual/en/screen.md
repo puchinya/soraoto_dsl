@@ -1,0 +1,52 @@
+# Find your way around the screen
+
+The screen has a bar at the top, a list on the left, a table in the middle and an editor below. Choose a place in the middle, and change its content below.
+
+![The whole screen of soraoto with numbers](../figures/en/screen.webp)
+
+1. List: opens songs, samples and shared modules.
+2. Source: the song as text. :icon-source: shows or hides it.
+3. Playing: play, stop, repeat and the metronome.
+4. Display: the position, tempo, meter and key. You can change the tempo here.
+5. Main view: a table with a row for each section and a column for each track.
+6. Editor: changes the content of what you chose in the main view.
+
+## The right end of the top bar {#top}
+
+| Button | What it does |
+|---|---|
+| :icon-export: **Save and export** | Saves to a file, and exports WAV, Opus and MIDI |
+| :icon-settings: **Settings** | Language, display, audio, keys and sync |
+| :icon-help: **Help** | Opens this manual beside the song |
+| :icon-plugins: **Plugins** | Finds instruments and effects to use |
+
+## Switch the main view {#views}
+
+| View | What you do there |
+|---|---|
+| :icon-sections: **Sections** | Build the form of the song and open clips |
+| :icon-mixer: **Mixer** | Set volume, pan and effects side by side |
+| :icon-definitions: **Variables and macros** | Name phrases and processing that you use often |
+| :icon-song: **Song settings** | Set tempo, meter, key and exports |
+
+Beside these buttons, **Arrangement** shows the order in which the sections play. Drag a section to move it.
+
+## Switch the editor {#editors}
+
+| Editor | What you do there |
+|---|---|
+| :icon-notes: **Notes** | Place notes in the piano roll or the drum grid |
+| :icon-clip: **Clip** | Make sound from the chords and apply macros |
+| :icon-sound: **Sound and effects** | Choose a preset and shape the sound |
+| :icon-route: **Connections** | Decide where sound goes, such as to a reverb bus |
+| :icon-automation: **Automation** | Change a value over time |
+| :icon-track: **Track settings** | Set the family of instruments and how it plays |
+| :icon-section: **Section settings** | Set the bars, tempo and more of a section |
+| :icon-chords: **Chords** | Enter the chords |
+
+## Narrow screens {#narrow}
+
+On a narrow screen, the list, the source, the plugins and the help each take the whole screen. Click the same button again, or the button that closes it, to go back to the song.
+
+> [!TIP]
+> Hold the pointer over a button to see its name and key.

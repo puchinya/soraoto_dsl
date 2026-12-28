@@ -7,6 +7,7 @@ import DefinitionsView from "./components/DefinitionsView.vue";
 import DockPane from "./components/DockPane.vue";
 import ExplorerPane from "./components/ExplorerPane.vue";
 import GridView from "./components/GridView.vue";
+import HelpPane from "./components/HelpPane.vue";
 import HistoryDialog from "./components/HistoryDialog.vue";
 import MenuPopup from "./components/MenuPopup.vue";
 import MixerView from "./components/MixerView.vue";
@@ -51,7 +52,7 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
 </script>
 
 <template>
-  <div id="appRoot" class="app" :class="{ side: files.device.explorer }" :aria-busy="store.busy" :data-mode="state.mode" :data-tail="state.tail">
+  <div id="appRoot" class="app" :class="{ side: files.device.explorer, helped: desk.help !== null }" :inert="small && desk.help !== null" :aria-busy="store.busy" :data-mode="state.mode" :data-tail="state.tail">
     <ExplorerPane v-if="files.device.explorer" /><div v-if="files.device.explorer" class="shade" @click="desk.device({ explorer: false })" />
     <TopBar :source="showSource" :plugins="showPlugins" @toggle="toggle" />
     <main :style="{ '--code': `${width}px`, '--top': `calc((100% - 48px) * ${height / 100})`, '--part': height / 100 }" :class="{ code: showSource && !small, browser: showPlugins && !small }">
@@ -69,4 +70,5 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
     <div v-if="store.busy" id="busyOverlay" class="busy" role="status"><div><span class="spinner" />{{ t(state.doing.key, state.doing.values ?? {}) }}</div></div>
     <SettingsDialog /><ServerDialog /><HistoryDialog /><AskDialog /><MenuPopup />
   </div>
+  <HelpPane v-if="desk.help !== null" />
 </template>
