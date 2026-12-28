@@ -5,6 +5,7 @@ import { session } from "../core/page.ts";
 import { sectionAt, spanOf } from "../core/timing.ts";
 import { VIEWS, useDesk } from "../stores/desk.ts";
 import { useSession } from "../stores/session.ts";
+import HelpButton from "./HelpButton.vue";
 import IconButton from "./IconButton.vue";
 import { said, useActions } from "./actions.ts";
 import type { Icon } from "./icons.ts";
@@ -51,7 +52,7 @@ onUnmounted(() => silence());
 
 <template>
   <div class="order">
-    <div class="seg" role="group" :aria-label="t('views.label')"><IconButton v-for="v in VIEWS" :key="v" :icon="icons[v]" :label="t(`views.${v}`)" :pressed="desk.view === v" :data-view="v" @click="desk.view = v" /></div>
+    <div class="seg" role="group" :aria-label="t('views.label')"><IconButton v-for="v in VIEWS" :key="v" :icon="icons[v]" :label="t(`views.${v}`)" :pressed="desk.view === v" :data-view="v" @click="desk.view = v" /></div><HelpButton :of="desk.view" :name="t(`views.${desk.view}`)" />
     <span class="dim">{{ t("order.title") }}</span>
     <div ref="box" class="chips">
       <button v-for="(s, i) in list" :key="i" type="button" class="chip" :class="{ drop: over === i, range: inLoop(i) }" :aria-pressed="desk.step === i" :data-step="i" :title="t('order.hint')" @pointerdown="grab(i, $event)" @click="choose(i, $event)" @keydown="keys(i, $event)">{{ s.name }}</button>

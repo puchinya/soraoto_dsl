@@ -10,7 +10,7 @@ export interface ManualPage {
   sections: ManualSection[];
 }
 export interface Manual {
-  parts: { id: string; title: string; pages: string[] }[];
+  parts: { id: string; title: string; pages: string[]; /** The chapters by the page that each begins with. */ chapters: Record<string, string> }[];
   /** The pages that make one song, in order. */
   series: string[];
   pages: Record<string, ManualPage>;

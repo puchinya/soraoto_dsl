@@ -164,6 +164,18 @@ test("nothing is asked without sync, and only the chosen kinds go", async () => 
   assert.deepStrictEqual([...drive.files.values()].map((f) => f.appProperties.kind), ["settings"]);
 });
 
+test("a kind that is chosen during a round comes right after it", async () => {
+  const drive = new FakeDrive(), a = await device(drive); await a.library.addSong(song("One")); await settle(drive, a);
+  // The answers wait until the kind is chosen.
+  const answer = drive.fetch; let waits: Promise<void> | undefined, go = () => {}, asked = () => {};
+  drive.fetch = async (...of) => { const got = await answer(...of); asked(); await waits; return got; };
+  const b = await device(drive); await b.library.setDevice({ syncSongs: false }); await b.run();
+  waits = new Promise((r) => { go = r; }); const first = new Promise<void>((r) => { asked = r; }), round = b.sync.run(); await first;
+  await b.library.setDevice({ syncSongs: true }); b.sync.soon(); go(); await round;
+  for (let i = 0; i < 100 && !b.titles().length; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.deepStrictEqual(b.titles(), ["One"]);
+});
+
 test("another account begins from nothing, and loses nothing", async () => {
   const drive = new FakeDrive(), a = await device(drive); await a.library.addSong(song("One")); await settle(drive, a);
   drive.files.clear(); drive.account = "person-2"; a.sync.key = false; a.sync.key = true; await settle(drive, a);

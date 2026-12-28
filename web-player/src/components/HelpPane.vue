@@ -19,6 +19,8 @@ const before = document.activeElement;
 watch(locale, async (language) => { failed.value = false; try { const got = await manualIn(language as Language); if (language === locale.value) manual.value = got; } catch { failed.value = true; } }, { immediate: true });
 // The page may also change from outside, such as by the button of the welcome screen.
 let own = false;
+/** Goes to the heading that the page was opened for. */
+watch(() => [desk.helpAt, page.value] as const, async ([at, shown]) => { if (!at || !shown) return; await nextTick(); await nextTick(); desk.helpAt = undefined; box.value?.querySelector(`#${CSS.escape(at)}`)?.scrollIntoView(); }, { immediate: true, flush: "post" });
 watch(() => desk.help, (now, was) => { if (!own && was !== null && now !== null) past.value.push({ page: was, top: 0 }); own = false; query.value = ""; void nextTick(() => { if (box.value) box.value.scrollTop = 0; }); });
 
 async function go(to: string, section?: string) {
@@ -45,6 +47,8 @@ function follow(e: MouseEvent) {
   if (example) { e.preventDefault(); void openExample(example, () => { desk.welcome = false; }); }
   else if (to) { e.preventDefault(); void go(to, section); }
 }
+/** A picture that needs a network leaves its text. */
+function withoutPicture(e: Event) { const img = e.target; if (!(img instanceof HTMLImageElement)) return; const p = document.createElement("p"); p.className = "gone"; p.textContent = t("help.noFigure", { about: img.alt }); img.closest("figure")?.replaceChildren(p); }
 const close = () => { desk.help = null; };
 function keys(e: KeyboardEvent) {
   if (e.key === "Escape" && !e.isComposing) { e.preventDefault(); if (query.value) query.value = ""; else close(); }
@@ -77,11 +81,11 @@ onUnmounted(() => { // Safari gives a clicked button no focus.
       <template v-else-if="page">
         <p class="place"><button type="button" @click="go('')">{{ t("help.contents") }}</button> › {{ part?.title }}</p>
         <!-- The build makes this from the texts of `manual/`, with every sign of them escaped. -->
-        <article class="manual" @click="follow"><h1>{{ page.title }}</h1><div v-html="html" /></article>
+        <article class="manual" @click="follow" @error.capture="withoutPicture"><h1>{{ page.title }}</h1><div v-html="html" /></article>
         <nav class="beside"><button v-if="next.before" type="button" class="before" @click="go(next.before)"><small>{{ t("help.before") }}</small>{{ manual.pages[next.before].title }}</button><button v-if="next.after" type="button" class="after" @click="go(next.after)"><small>{{ t("help.after") }}</small>{{ manual.pages[next.after].title }}</button></nav>
       </template>
       <template v-else>
-        <template v-for="p in manual.parts" :key="p.id"><h2 class="part">{{ p.title }}</h2><button v-for="id in p.pages" :key="id" type="button" class="to" :data-help="id" @click="go(id)">{{ manual.pages[id].title }}</button></template>
+        <template v-for="p in manual.parts" :key="p.id"><h2 class="part">{{ p.title }}</h2><template v-for="id in p.pages" :key="id"><h3 v-if="p.chapters[id]" class="chapter">{{ p.chapters[id] }}</h3><button type="button" class="to" :data-help="id" @click="go(id)">{{ manual.pages[id].title }}</button></template></template>
       </template>
     </div>
   </aside>

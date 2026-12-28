@@ -8,6 +8,40 @@ import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), only = process.argv.slice(2);
+const GUIDE = "explorer history transport sections section-settings clip-menu track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
+/** The song of the guide: something of everything that its pictures show. */
+const GUIDE_SONG = (title: string, language: string, words: string) => `title: "${title}"
+tempo: 108
+meter: 4/4
+key: C.major
+
+let hook = { @8 c5 e5 g5 e5 d5 c5 a4 c5 | }
+
+track Lead { sound: SuperSynth.vocal_ah  gain: -8db  performance: vocal { language: "${language}" }  effects { ChannelStrip { hpf_freq: 110hz }  Compressor { ratio: 3 } }  send { Hall: -14db } }
+track Keys { sound: SuperSynth.ep_keys  gain: -10db  pan: -0.2  send { Hall: -18db } }
+track Bass { sound: SuperSynth.round_bass  gain: -7db  duck { Drums.Kick: -5db { attack: 3ms  release: 160ms } } }
+track Drums { sound: DrumMachine.pop  gain: -5db }
+bus Hall { effects { Reverb.hall { mix: 1.0 } } }
+master { effects { Limiter { ceiling: -1db } } }
+
+section Verse 8 {
+  chords { C | G | Am | F | C | G | F:2 G:2 | C | }
+  Lead { @4 c5 c5 g4 g4 | a4 a4 g4:2 | _ | _ | $hook | _ | e5 d5 b4 g4 | c5:4 | } |> Humanize(timing: 6ms, velocity: 0.05, seed: 1) |> Swing(amount: 0.3)
+  Lead.lyrics { alignment: prefix ${words} }
+  Keys = chords |> PianoVoicing(range: c3..c5)
+  Bass { loop { @8 c2 c2 c3 c2 g2 g2 c3 c2 | } }
+  Drums { @16 loop { Kick: x.......x.x..... |  Snare: ....X.......X..g |  Hat: x.x.x.x.x.x.x.o. | } }
+  Lead.gain { -20db -> -8db ease_out }
+}
+section Chorus 8 {
+  chords { F | G | Em | Am | F | G | C | C | }
+  Lead { $hook | $hook | @4 e5:2 d5:2 | c5:4 | $hook | $hook | @4 e5 d5 c5:2 | ~:4 | }
+  Keys = chords |> PianoVoicing(range: c3..c5)
+  Bass = chords |> BassRoot(octave: 2)
+  Drums = Verse.Drums
+}
+arrangement { Verse Chorus Verse Chorus Chorus }
+`;
 interface Box { x: number; y: number; width: number; height: number }
 /** What a mark points at: something on the page, several things at once, or a place inside one. */
 type Target = Locator | Locator[] | Box;
@@ -21,11 +55,14 @@ async function boxOf(target: Target): Promise<Box> {
   return { x, y, width: Math.max(...all.map((b) => b.x + b.width)) - x, height: Math.max(...all.map((b) => b.y + b.height)) - y };
 }
 
+// The way to Google Drive is on the screen only with an ID. Nothing signs in here.
+process.env.GOOGLE_CLIENT_ID ??= "figures";
 const server = await createServer({ root, configFile: `${root}vite.config.ts`, logLevel: "error", server: { port: 5418, strictPort: true } });
 await server.listen();
 const browser = await chromium.launch({ args: ["--mute-audio"] });
 try {
-  await Promise.all((["ja", "en"] as const).map(async (language) => {
+  const wanted = [false, true].filter((guide) => !only.length || only.some((n) => GUIDE.includes(n) === guide));
+  await Promise.all((["ja", "en"] as const).flatMap((language) => wanted.map(async (guide) => {
     const t = { ja, en }[language], folder = new URL(`../manual/figures/${language}/`, import.meta.url);
     mkdirSync(folder, { recursive: true });
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, locale: language === "ja" ? "ja-JP" : "en-US", reducedMotion: "reduce" });
@@ -46,7 +83,8 @@ try {
           const cx = keep(m.side === "left" ? m.x - R - 5 : m.side === "right" ? m.x + m.width + R + 5 : m.side === "inside" ? m.x + R + 6 : m.x + m.width / 2, clipped.x, clipped.width), cy = keep(m.side === "top" ? m.y - R - 5 : m.side === "bottom" ? m.y + m.height + R + 5 : m.side === "inside" ? m.y + R + 6 : m.side === "low" ? m.y + m.height * 0.7 : m.y + m.height / 2, clipped.y, clipped.height);
           layer.insertAdjacentHTML("beforeend", `<i style="position:absolute;left:${m.x - 3}px;top:${m.y - 3}px;width:${m.width + 6}px;height:${m.height + 6}px;border:2.5px solid #ff6b4a;border-radius:8px;box-shadow:0 0 0 1.5px #0008,inset 0 0 0 1.5px #0008"></i><b style="position:absolute;left:${cx - R}px;top:${cy - R}px;width:${2 * R}px;height:${2 * R}px;border-radius:50%;background:#ff6b4a;color:#17181a;font:700 15px/26px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0009">${m.step}</b>`);
         }
-        document.body.append(layer);
+        // An open dialog is over everything else.
+        (document.querySelector("dialog[open]") ?? document.body).append(layer);
       }, { drawn, clipped });
       const png = await page.screenshot({ clip: clipped });
       await page.evaluate(() => document.querySelector("#marks")!.remove());
@@ -70,8 +108,12 @@ try {
     const source = async (on: boolean) => { if (await page.locator(".cm-content").isVisible() !== on) await page.locator("#sourceBtn").click(); }, list = async (on: boolean) => { if (await page.locator(".explorer").isVisible() !== on) await page.keyboard.press("ControlOrMeta+b"); };
 
     await page.goto("http://localhost:5418/");
-    const cards = page.locator("#samples .card");
+    const cards = page.locator("#samples .card"), roll = page.locator(".roll");
     await cards.first().waitFor(); await page.waitForTimeout(1500);
+    if (guide) await ofGuide(); else await ofLessons();
+    await page.close();
+
+    async function ofLessons() {
     await shot("app", { crop: { x: 0, y: 0, width: 1280, height: 720 } });
     await shot("quick-welcome", { crop: [page.locator(".starts"), cards.nth(7)], around: 14, marks: [[1, cards.nth(1), "inside"]] });
     await cards.nth(1).click(); await page.locator("[data-clip]").first().waitFor(); await list(false); await source(false);
@@ -84,7 +126,6 @@ try {
     const HEAD = 34, ROW = { drum: 26, note: 13 };
     await list(true); await button(t.song.new).first().click(); await page.waitForTimeout(800); await list(false);
     await song(without(whole, keys, bass, lead, chords, newer).replace(/loop \{\n([\s\S]*?)\n {4}\}/, "$1").replace(/(Kick|Snare|Hat): *(\S+) \|/g, "$1: $2 | _ | _ | _ | _ | _ | _ | _ |")); await source(false); await clip("Drums").click();
-    const roll = page.locator(".roll");
     const row = async (n: number): Promise<Box> => { const b = await boxOf(roll); return { x: b.x + 2, y: b.y + HEAD + n * ROW.drum, width: 96 + 16 * 14, height: ROW.drum }; };
     await roll.waitFor();
     await shot("drums", { crop: { x: 0, y: 55, width: 900, height: 560 }, marks: [[1, clip("Drums"), "right"], [3, await row(0), "right"], [4, await row(1), "right"], [5, await row(2), "right"]] });
@@ -114,6 +155,79 @@ try {
     await button(t.settings.title).click(); await page.locator("[data-page=audio]").click();
     const line = (label: string) => page.locator("dialog[open] .so", { hasText: label }).first();
     await shot("audio", { crop: page.locator("dialog[open]"), marks: [[3, line(t.output.title), "left"], [4, line(t.output.limit), "left"]] });
-    await page.close();
-  }));
+    }
+    async function ofGuide() {
+    // The guide. Its pictures show one song with something of everything.
+    await page.setViewportSize({ width: 1280, height: 960 });
+    await cards.nth(1).click(); await page.locator("[data-clip]").first().waitFor(); await list(true); await button(t.song.new).first().click(); await page.locator(".cm-content, .grid").first().waitFor(); await page.waitForTimeout(800); await list(false);
+    const words = language === "ja" ? '"きらきらひかる"' : '"Twin kle / twin kle / lit tle / star"';
+    await song(GUIDE_SONG(language === "ja" ? "夜明けの歌" : "Song at dawn", language === "ja" ? "ja-JP" : "en-US", words)); await source(false);
+        const more = page.locator(`[data-song] button[aria-label^="${t.menu.of.replace("{name}", "").trim()}"], [data-song] .sm`).last();
+    const lift = (of: Locator) => of.evaluate((e) => { e.scrollIntoView({ block: "nearest" }); }), low = () => boxOf(dock), upper = async (width = 960) => ({ x: 0, y: 55, width, height: (await low()).y - 55 });
+    await list(true);
+    await shot("explorer", { crop: { x: 0, y: 0, width: 267, height: 420 }, marks: [[1, button(t.song.new).first(), "right"], [2, more, "left"]] });
+    await more.click(); await page.getByRole("menuitem", { name: t.menu.nameVersion }).click(); await page.locator("dialog[open] input").first().fill(language === "ja" ? "サビを直す前" : "Before the new chorus"); await page.locator("dialog[open]").getByRole("button", { name: t.ask.ok, exact: true }).click(); await page.waitForTimeout(400);
+    await page.locator("#tempo").fill("112"); await page.keyboard.press("Enter"); await page.waitForTimeout(900);
+    await more.click(); await page.getByRole("menuitem", { name: t.menu.history }).click(); await page.locator("dialog.history .item button").first().click();
+    await shot("history", { crop: page.locator("dialog.history"), marks: [[2, page.locator("dialog.history .item").first(), "right"], [3, button(t.history.back), "left"]] });
+    await page.keyboard.press("Escape"); await list(false);
+    await shot("transport", { crop: { x: 0, y: 0, width: 1280, height: 110 }, marks: [[1, page.locator("#playBtn"), "bottom"], [3, page.locator("#stopBtn"), "bottom"]] });
+    await shot("sections", { crop: { x: 0, y: 55, width: 960, height: 290 }, marks: [[1, page.locator("[data-view=sections]"), "right"], [2, button(t.section.add), "right"]] });
+    const clipIn = (section: string, track: string) => page.locator(`[data-clip="${section}/${track}"]`);
+    await clipIn("Verse", "Keys").click(); await tab(t.tabs.section).click();
+    await shot("section-settings", { crop: { ...(await low()), width: 960 } });
+    await tab(t.tabs.notes).click(); await clipIn("Chorus", "Lead").click({ button: "right" });
+    await shot("clip-menu", { crop: { x: 0, y: 55, width: 960, height: 420 } });
+    await page.keyboard.press("Escape"); await column("Bass").first().click({ button: "right" });
+    await shot("track-menu", { crop: { x: 0, y: 55, width: 960, height: 460 } });
+    await page.keyboard.press("Escape"); await page.locator("[data-view=song]").click();
+    await shot("song-settings", { crop: await upper(1000) });
+    const wav = page.locator(".card", { hasText: t.song.wav }).first(); await wav.getByRole("button", { name: t.song.newWav }).click(); await page.waitForTimeout(600); await wav.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await shot("render", { crop: wav, around: 10, marks: [[3, [wav.getByLabel(t.song.rate).first(), wav.getByLabel(t.song.depth).first()], "left"]] });
+    await page.locator("[data-view=sections]").click(); await clipIn("Verse", "Lead").click();
+    const icon = (name: string) => dock.getByRole("button", { name, exact: true });
+    await shot("piano-roll", { crop: { ...(await low()), width: 960 }, marks: [[2, page.getByRole("combobox", { name: t.notes.length, exact: true }), "bottom"], [3, page.getByRole("combobox", { name: t.notes.grid, exact: true }), "bottom"]] });
+    await shot("strength", { crop: { ...(await low()), width: 960 }, marks: [[1, icon(t.notes.strengthOf), "bottom"], [2, dock.locator(".strengths, .strength, canvas").last(), "inside"]] });
+    await clipIn("Verse", "Bass").click();
+    await shot("repeats", { crop: { ...(await low()), width: 960 }, marks: [[3, icon(t.blocks.repeatBars), "bottom"]] });
+    await clipIn("Verse", "Drums").click();
+    await shot("drum-grid", { crop: { ...(await low()), width: 960 } });
+    await page.locator(".chord-cell").first().click(); await page.locator('[data-bar="2"]').click();
+    await shot("chord-panel", { crop: { ...(await low()), width: 960 }, marks: [[2, page.locator('[data-bar="2"]'), "top"], [3, dock.locator(".seg.words").first().locator("button").first(), "top"]] });
+    await clipIn("Verse", "Lead").click(); await page.locator('[data-singing="true"]').click(); await page.waitForTimeout(500);
+    await shot("singing", { crop: { ...(await low()), width: 960 }, marks: [[2, page.locator('[data-singing="true"]'), "bottom"]] });
+    await page.locator("[data-tool=pitch]").first().click(); await page.waitForTimeout(200);
+    // Over the second note, a C5: from below, and then with vibrato.
+    const place = await roll.evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x + 46 - e.scrollLeft, y: r.y + parseFloat((e.querySelector(".roll-over") as HTMLElement).style.top) - e.scrollTop + (127 - 72 + 0.5) * 20 }; });
+    const at = (i: number): [number, number] => [place.x + 48 + i * 1.4, place.y + (i < 9 ? 26 - i * 2.9 : Math.sin((i - 9) * 0.9) * 7)];
+    await page.mouse.move(...at(0)); await page.mouse.down(); for (let i = 1; i <= 26; i++) await page.mouse.move(...at(i)); await page.mouse.up(); await page.waitForTimeout(500);
+    await shot("pitch", { crop: { ...(await low()), width: 960 } });
+    await page.locator("[data-tool=arrow]").first().click(); await page.locator('[data-singing="false"]').click();
+    await column("Lead").first().click(); await page.waitForTimeout(400); await tab(t.tabs.sound).click();
+    await button(t.sound.other).click(); await page.waitForTimeout(400); await page.locator("aside.browser .fo").nth(1).click(); await page.locator("aside.browser .pi.sub").nth(1).click();
+    await shot("browser", { crop: { x: 0, y: 55, width: 1280, height: 870 }, marks: [[1, column("Lead").first(), "bottom"], [2, button(t.sound.other), "bottom"], [3, page.locator("aside.browser .listen"), "left"], [4, page.locator("aside.browser .bd .go"), "left"]] });
+    await page.locator("#pluginsBtn").click();
+    await dock.locator(".ui-presets button").first().click();
+    await shot("preset-menu", { crop: { ...(await low()), width: 760, height: 300 }, marks: [[1, dock.locator(".ui-presets button").first(), "right"], [2, page.getByRole("menuitem", { name: t.screen.savePreset }), "right"]] });
+    await dock.locator(".head b.about").click(); await page.waitForTimeout(200); await lift(button(`＋ ${t.sound.addEffect}`));
+    await shot("effects", { crop: { ...(await low()), width: 960 }, marks: [[2, button(`＋ ${t.sound.addEffect}`), "right"]] });
+    await tab(t.tabs.route).click();
+    await shot("routing", { crop: { ...(await low()), width: 1100 }, marks: [[1, tab(t.tabs.route), "bottom"], [2, dock.getByRole("row", { name: /^Bass / }).locator("button").last(), "right"], [3, dock.locator(".knob, [role=slider]").first(), "left"]] });
+    await clipIn("Verse", "Lead").click(); await tab(t.tabs.automation).click();
+    await shot("automation", { crop: { ...(await low()), width: 960 }, marks: [[2, tab(t.tabs.automation), "bottom"], [3, page.getByLabel(t.automation.add), "bottom"]] });
+    await tab(t.tabs.clip).click(); await lift(page.getByLabel(t.macro.add));
+    await shot("macro-stages", { crop: { ...(await low()), width: 1280 }, marks: [[1, tab(t.tabs.clip), "bottom"], [2, page.getByLabel(t.macro.add), "right"]] });
+    await page.locator("[data-view=mixer]").click(); await page.waitForTimeout(400);
+    await shot("mixer", { crop: await upper() });
+    await page.locator("[data-view=definitions]").click(); await page.getByRole("button", { name: /hook/ }).first().click();
+    await shot("definitions", { crop: await upper(1280) });
+    await page.locator("[data-view=sections]").click();
+    await button(t.settings.title).click(); await page.locator("[data-page=sync]").click();
+    await shot("sync-settings", { crop: page.locator("dialog[open]"), marks: [[2, page.locator("#connect"), "left"]] });
+    await page.keyboard.press("Escape"); await list(true); await page.locator("[data-shows=plugins]").click(); await page.waitForTimeout(400);
+    await shot("plugin-folder", { crop: { x: 0, y: 0, width: 267, height: 480 }, marks: [[2, page.locator("#addPlugin"), "right"]] });
+    const served = page.locator("[data-folder=server]"); await served.evaluate((e) => e.scrollIntoView({ block: "end" }));
+    await shot("server", { crop: served, around: 30, marks: [[2, served.locator("button.go"), "left"]] });
+    }
+  })));
 } finally { await browser.close(); await server.close(); }

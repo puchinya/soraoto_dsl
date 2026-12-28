@@ -1,0 +1,33 @@
+# Add effects
+
+Process the sound after the instrument: even out its level, shape its tone, or place it in a room.
+
+## Add an effect {#add}
+
+![Cards of effects below the instrument](../figures/en/effects.webp)
+
+1. Click the head of the track and open :icon-sound: **Sound and effects**.
+2. Click **Add an effect**.
+3. Choose one in the list on the right and click “Add to …”.
+
+The sound goes through the cards from the top down. Change the order with :icon-up: **Move earlier** and :icon-down: **Move later**, and remove a card with :icon-trash:.
+
+## Choose by purpose {#purpose}
+
+| What you want | Effect |
+|---|---|
+| Cut the lows or make it brighter | EQ |
+| Low cut, EQ and compression in one | ChannelStrip |
+| Even out the level | Compressor |
+| Stop the sound from getting too loud | Limiter |
+| Add the sound of a room or hall | Reverb |
+| Add an echo | Delay, StereoDelay |
+| Turn the level up or down | Gain |
+
+To turn one sound down while another plays, use [ducking](sends.md#ducking) instead of an effect.
+
+## On one track or shared {#where}
+
+- Only one track: add it to that track. This is usual for EQ and compressors.
+- Shared by several tracks: add it to a [bus](sends.md). This is usual for reverb and echo.
+- The whole song: add it to the **Master**. This is usual for a limiter.

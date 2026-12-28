@@ -18,13 +18,6 @@ test("the help opens, finds and closes without touching the song", async ({ page
   const source = await editor(page).innerText(), asked = sent.length;
   await page.locator("#helpBtn").click();
   await expect(field(page)).toBeFocused();
-  for (const id of ids) {
-    await help(page).locator(`[data-help=${id}]`).click();
-    await expect(help(page).locator("h1")).not.toBeEmpty();
-    await expect.poll(() => help(page).locator("article img").evaluateAll((all) => all.every((i) => i.getAttribute("alt")))).toBe(true);
-    expect(await fits(page), id).toBe(true);
-    await help(page).getByRole("button", { name: "Back", exact: true }).click();
-  }
   await field(page).fill("bluetooth crackle");
   await help(page).locator("[data-found]").first().click();
   await expect(help(page).locator("h1")).toHaveText("The sound breaks up");
@@ -42,6 +35,18 @@ test("the help opens, finds and closes without touching the song", async ({ page
   await page.keyboard.press("ControlOrMeta+,"); await page.locator("[data-page=log]").click();
   await expect(page.locator("dialog[open]")).not.toContainText("crackle"); await page.keyboard.press("Escape");
   expect(problems).toEqual([]);
+});
+
+test("every page of the help can be read", async ({ page }) => {
+  test.slow();
+  await sample(page); await page.locator("#helpBtn").click();
+  for (const id of ids) {
+    await help(page).locator(`[data-help=${id}]`).click();
+    await expect(help(page).locator("h1")).not.toBeEmpty();
+    await expect.poll(() => help(page).locator("article img").evaluateAll((all) => all.every((i) => i.getAttribute("alt")))).toBe(true);
+    expect(await fits(page), id).toBe(true);
+    await help(page).getByRole("button", { name: "Back", exact: true }).click();
+  }
 });
 
 test("the help beside, over and in place of the song", async ({ page }) => {
@@ -168,6 +173,33 @@ test("the help works without a network", async ({ page, browserName }) => {
   await page.locator("#helpBtn").click(); await help(page).locator("[data-help=first-drums]").click();
   await expect(help(page).locator("h1")).toHaveText("Your first song 1: Drums");
   await expect.poll(() => help(page).locator("article img").first().evaluate((i: HTMLImageElement) => { i.scrollIntoView(); return i.naturalWidth; })).toBeGreaterThan(0);
+});
+
+test("each area and each mistake has a way to its page", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await sample(page);
+  const heading = help(page).locator("h1"), about = async (name: string, to: string) => { const area = page.locator(`[data-about="${name}"]`); await area.click(); await expect(heading, name).toHaveText(to); await page.getByRole("button", { name: "Close the help" }).click(); await expect(area).toBeFocused(); };
+  const source = await editor(page).innerText();
+  await page.locator('[data-clip$="/Bass"]').first().click();
+  for (const [tab, name, to] of [["Notes", "notes", "Write and edit notes"], ["Clip", "clip", "Make and copy clips"], ["Sound and effects", "sound", "Choose an instrument and shape its sound"], ["Connections", "route", "Share reverb and echo with a bus"], ["Automation", "automation", "Change a sound over time"], ["Track settings", "track", "Add and organize tracks"], ["Section settings", "section", "Build a song from sections"], ["Chords", "chords", "Enter chords and build a backing"]]) { await page.getByRole("tab", { name: tab, exact: true }).click(); await about(name, to); }
+  for (const [view, to] of [["sections", "Build a song from sections"], ["mixer", "Balance volume and pan"], ["definitions", "Reuse phrases with variables"], ["song", "Set the tempo, meter and key"]]) { await page.locator(`[data-view=${view}]`).click(); await about(view, to); }
+  expect(await editor(page).innerText()).toBe(source); await expect(page.locator("#undoBtn")).toBeDisabled(); await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "idle"); await expect(page.locator("[data-song]")).toHaveCount(0);
+  // A mistake leads to its own part of the page, and its line still leads to the source.
+  await editor(page).click(); await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("track Lead { sound: SuperSynth.soft_lead }\nsection A 1 { Lead { @4 c4 d4 e4 | } }\n");
+  await page.locator("#problemsBtn").click(); await page.locator('[data-fix="mistakes#beats"]').click();
+  await expect(heading).toHaveText("Correct errors and warnings"); await expect(help(page).locator("#beats")).toBeInViewport();
+});
+
+test("a picture that is not kept says so without a network", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright takes the network from a service worker only in Chromium.");
+  await openOffline(page);
+  if (await page.locator(".welcome").isVisible()) await page.locator("#samples .card").first().click();
+  await page.locator("#helpBtn").click(); await help(page).locator("[data-help=mix]").click();
+  await expect(help(page).locator("h1")).toHaveText("Balance volume and pan"); await expect(help(page).locator("article")).toContainText("Find the balance");
+  // The heading above the picture stays, while the picture may go at any moment.
+  await help(page).locator("article h2").first().scrollIntoViewIfNeeded();
+  await expect(help(page).locator("article .gone")).toContainText("The mixer with tracks"); await expect(help(page).locator("article img")).toHaveCount(0);
 });
 
 test("every figure is there in both languages", () => {
