@@ -1,13 +1,16 @@
 // The manual says what the app does: its examples compile, its words and keys are those of the screen, and both languages have the same pages.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ABOUT, fixOf } from "../src/components/about.ts";
+import { STANDARD } from "../../engine/compiler/library.ts";
+import { SPOKEN } from "../../engine/compiler/mix.ts";
+import { ABOUT, DEVICES, fixOf } from "../src/components/about.ts";
 import { KEYS } from "../src/components/keys.ts";
-import { exampleIn, folded, search } from "../src/core/manual.ts";
+import { type PackedManual, exampleIn, folded, search, unpacked } from "../src/core/manual.ts";
 import { errorsOf } from "../src/core/song.ts";
 import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
-import { type Language, manualInApp, manualFiles, manualFolders, manualOf } from "../scripts/manual.ts";
+import { type Language, manualInApp, manualFiles, descriptions, devices, firstOf, manualFolders, manualOf } from "../scripts/manual.ts";
 import { markdown } from "../scripts/markdown.ts";
 import { compileSong } from "../scripts/songs.ts";
 
@@ -16,11 +19,11 @@ const manuals = { ja: manualOf("ja"), en: manualOf("en") }, languages = ["ja", "
 test("both languages have the same pages, headings, figures and examples", () => {
   const shape = (l: Language) => ({
     parts: manuals[l].parts.map((p) => [p.id, p.pages]), examples: Object.keys(manuals[l].examples),
-    pages: Object.values(manuals[l].pages).map((p) => [p.id, p.sections.map((s) => s.id), [...p.html.matchAll(/<(img|ol|ul|table|aside|pre|li)\b/g)].map((m) => m[1]).join(" "), [...p.html.matchAll(/data-page="([^"]+)"/g)].map((m) => m[1])]),
+    pages: Object.values(manuals[l].pages).map((p) => [p.id, p.sections.map((s) => s.id), [...p.html.matchAll(/<(img|ol|ul|table|aside|pre|li)\b/g)].map((m) => m[1]).join(" "), [...p.html.matchAll(/data-page="([^"]+)"/g)].map((m) => m[1]).sort()]),
     figures: [...manuals[l].used.figures].map((f) => f.replace(`/${l}/`, "/")), keys: manuals[l].used.keys,
   });
   assert.deepEqual(shape("en"), shape("ja"));
-  assert.equal(Object.keys(manuals.ja.pages).length, 49);
+  assert.equal(Object.keys(manuals.ja.pages).length, 75);
   for (const l of languages) for (const p of Object.values(manuals[l].pages)) assert(p.words.length > 2 && p.title && p.lead, `${l}/${p.id}`);
 });
 
@@ -72,10 +75,56 @@ test("the screen leads to pages and headings that are there", async () => {
   assert(there("mistakes#plugins")); assert.equal(fixOf("Something new"), undefined);
 });
 
+test("the reference has every control, preset, macro and setting of the app once", () => {
+  const catalog = Object.entries(devices()), once = (got: string[], wanted: string[]) => assert.deepEqual([...got].sort(), [...new Set(wanted)].sort());
+  assert.deepEqual(Object.keys(DEVICES).sort(), catalog.map(([n]) => n).sort());
+  for (const l of languages) {
+    const { used, pages } = manuals[l];
+    once(used.parameters, catalog.flatMap(([n, e]) => e.parameters.map((p) => `${n}.${firstOf(p.path)}`)));
+    once(used.presets, catalog.flatMap(([n, e]) => Object.keys(e.presets).map((p) => `${n}.${p}`)));
+    once(used.macros, Object.keys(STANDARD));
+    for (const [name, page] of Object.entries(DEVICES)) assert.equal(pages[page]?.title, name, `${l}/${page}`);
+  }
+  const dialog = readFileSync(new URL("../src/components/SettingsDialog.vue", import.meta.url), "utf8"), keys = [...dialog.matchAll(/<SettingRow[^>]*? :label="t\('([^']+)'\)"/g)].map((m) => m[1]);
+  assert(keys.length > 25, String(keys.length));
+  for (const [l, tree] of [["ja", ja], ["en", en]] as const) for (const k of keys) {
+    const [group, name] = k.split("."), text = (tree as unknown as Record<string, Record<string, string>>)[group][name];
+    assert(manuals[l].used.labels.some((u) => u.page === "settings" && u.text === text), `${l}: ${text}`);
+  }
+});
+
+test("the Japanese descriptions are those of the catalog, with the same numbers", () => {
+  const own = descriptions(), numbers = (text: string) => new Set(text.replaceAll(/(\d),(\d{3})/g, "$1$2").match(/\d+(?:\.\d+)?/g));
+  assert.deepEqual(Object.keys(own).sort(), Object.keys(devices()).sort());
+  for (const [name, { parameters, presets }] of Object.entries(devices())) {
+    const first = parameters.filter((p) => firstOf(p.path) === p.path);
+    // Those that differ only in their number do the same in English, too.
+    for (const p of parameters) { const f = first.find((x) => x.path === firstOf(p.path))!; assert.deepEqual([p.type, p.min, p.max, p.unit, p.values], [f.type, f.min, f.max, f.unit, f.values], `${name}.${p.path}`); }
+    assert.deepEqual(Object.keys(own[name].parameters).sort(), first.map((p) => p.path).sort(), name);
+    assert.deepEqual(Object.keys(own[name].presets ?? {}).sort(), Object.keys(presets).sort(), name);
+    for (const p of first) {
+      assert.deepEqual(Object.keys(own[name].choices?.[p.path] ?? {}).sort(), [...(p.values ?? [])].sort(), `${name}.${p.path}`);
+      const said = numbers(`${own[name].parameters[p.path]} ${Object.values(own[name].choices?.[p.path] ?? {}).join(" ")}`);
+      for (const n of numbers(p.description.replace(/^Only for \w+\. /, "").replace(/ of band 1\b|band 1\b/g, ""))) assert(said.has(n), `${name}.${p.path}: ${n}`);
+    }
+  }
+});
+
+test("a default is the one that a song gets", async () => {
+  const row = (page: string, path: string) => new RegExp(`<code>${path}</code></th><td><small>.*?Default (.*?)</small>`).exec(manuals.en.pages[page].html.replaceAll("<wbr>", ""))![1];
+  assert.equal(row("stereo-delay", "ping_pong"), "<code>false</code>"); assert.equal(row("stereo-delay", "mix"), "0.25"); assert.equal(row("eq", "band1_enabled"), "<code>false</code>");
+  for (const module of Object.keys(SPOKEN)) assert(Object.values(devices()).some((d) => d.module === module), module);
+});
+
+test("a table about something unknown is refused", () => {
+  assert.throws(() => markdown("::macro Swing\n| `grid` | text |\n", { block: (_, rows) => { assert.deepEqual(rows, [["<code>grid</code>", "text"]]); throw new Error("rows"); } }), /rows/);
+  assert.equal(markdown("| a | b |\n|---|---|\n| `x |> y` | z |").html.match(/<t[dh]\b/g)!.length, 4);
+});
+
 test("the search finds pages by the words of people", () => {
   const first = (l: Language, query: string) => search(manuals[l], query)[0]?.page;
   assert.equal(first("ja", "音が出ない"), "no-sound"); assert.equal(first("ja", "鳴らない"), "no-sound"); assert.equal(first("ja", "プツプツ"), "dropouts"); assert.equal(first("ja", "ぷつぷつ"), "dropouts");
-  assert.equal(first("ja", "ショートカット"), "keys"); assert.equal(first("ja", "GOOGLE drive"), "sync"); assert.equal(first("ja", "同期できない"), "not-synced"); assert.equal(first("ja", "ビブラート"), "singing-pitch"); assert.equal(first("en", "sidechain"), "sends");
+  assert.equal(first("ja", "ショートカット"), "keys"); assert.equal(first("ja", "GOOGLE drive"), "sync"); assert.equal(first("ja", "同期できない"), "not-synced"); assert.equal(first("ja", "ビブラート"), "singing-pitch"); assert.equal(first("en", "sidechain"), "sidechain");
   for (const [word, page] of [["転調", "song-settings"], ["ラウドネス", "loudness"], ["曲線", "automation"]]) assert.equal(first("ja", word), page); assert.equal(first("ja", "ドラム 打ち込む"), "first-drums");
   assert.equal(first("en", "no sound"), "no-sound"); assert.equal(first("en", "latency"), "delay"); assert.equal(first("en", "SHORTCUTS"), "keys");
   assert.deepEqual(search(manuals.ja, "  "), []); assert.deepEqual(search(manuals.ja, "ドラム ありえない言葉"), []);
@@ -90,7 +139,7 @@ test("an address asks only for a name", () => {
 });
 
 test("the public pages, and what the app keeps", () => {
-  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 50);
+  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 76);
   assert.deepEqual(manualFolders().map((f) => `${f.slice(1)}/index.html`).sort(), [...files.keys()].filter((f) => f.endsWith("index.html")).sort());
   for (const [file, body] of files) {
     if (file.endsWith(".html")) for (const [, to] of String(body).matchAll(/(?:href|src)="\/(manual\/[^"#]*)/g)) assert(files.has(to.endsWith("/") ? `${to}index.html` : to), `${file} → ${to}`);
@@ -99,6 +148,8 @@ test("the public pages, and what the app keeps", () => {
   const own = manualInApp(), kept = [...files].filter(([f]) => own.has(f));
   assert(kept.reduce((n, [, b]) => n + b.length, 0) <= 3_000_000);
   assert(kept.every(([f]) => /\.(json|webp)$/.test(f)) && kept.some(([f]) => f === "manual/en.json"));
+  // The file has no text twice, and what is read from it is the whole manual.
+  for (const l of languages) { const { used: _, ...whole } = manuals[l]; assert.deepEqual(unpacked(JSON.parse(String(files.get(`manual/${l}.json`))) as PackedManual), whole); }
   // The texts of the guide are kept, and its pictures are not.
   assert(manuals.ja.pages.mix && own.has("manual/figures/ja/drums.webp") && !own.has("manual/figures/ja/mixer.webp") && files.has("manual/figures/ja/mixer.webp"));
 });

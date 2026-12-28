@@ -1,7 +1,7 @@
 // The manual inside the app.
 import { i18n, type Language } from "../i18n/index.ts";
 import { session, studio } from "../core/page.ts";
-import type { Manual } from "../core/manual.ts";
+import { type Manual, type PackedManual, unpacked } from "../core/manual.ts";
 import { keysText } from "./actions.ts";
 import { keysIn } from "./keys.ts";
 
@@ -10,7 +10,7 @@ const loaded = new Map<Language, Promise<Manual>>();
 export function manualIn(language: Language) {
   let manual = loaded.get(language);
   if (!manual) {
-    manual = fetch(new URL(`manual/${language}.json`, document.baseURI)).then((r) => { if (!r.ok) throw new Error(`manual/${language}.json: HTTP ${r.status}`); return r.json() as Promise<Manual>; });
+    manual = fetch(new URL(`manual/${language}.json`, document.baseURI)).then((r) => { if (!r.ok) throw new Error(`manual/${language}.json: HTTP ${r.status}`); return r.json() as Promise<PackedManual>; }).then(unpacked);
     loaded.set(language, manual);
     // A failed download may succeed the next time.
     manual.catch(() => loaded.delete(language));

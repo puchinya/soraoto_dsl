@@ -1,0 +1,61 @@
+# DrumMachine
+
+The standard instrument for drums and percussion. It works out each sound instead of playing a recording, so you can change pitch and length freely.
+
+![The card of DrumMachine](../figures/en/device-drummachine.webp)
+
+## Choose a kit {#kits}
+
+::presets DrumMachine *
+
+```soraoto example=drummachine
+title: "DrumMachine example"
+tempo: 112
+meter: 4/4
+
+track Drums { sound: DrumMachine.pop { punch: 0.8  snare_tune: 2st } }
+master { effects { Limiter { ceiling: -1db } } }
+
+section A 4 {
+  Drums {
+    @16
+    Kick:  x...x...x...x... | %*3 |
+    Snare: ....X.......X..g | %*2 | ....X...x.x.xXXX |
+    Hat:   x.x.x.x.x.x.x.o. | %*3 |
+    Crash: x............... | _ | _ | _ |
+  }
+}
+```
+
+See [How to write drums](dsl-drums.md) for the patterns in the source.
+
+## Families {#families}
+
+The controls for pitch, length and volume each work on one family.
+
+| Controls begin with | Drums |
+|---|---|
+| `kick_` | Kick |
+| `snare_` | Snare, Rim, Clap |
+| `hat_` | Hat, OpenHat, PedalHat |
+| `tom_` | HighTom, MidTom, LowTom, FloorTom |
+| `cymbal_` | Crash, Ride, RideBell, Splash, China |
+| `perc_` | Everything else, such as cowbell, shaker and congas |
+
+## Controls of the whole kit {#whole}
+
+The defaults are for DrumMachine without a preset.
+
+::parameters DrumMachine kit tone punch room humanize drive output_gain
+
+## Controls of each family {#each}
+
+::parameters DrumMachine kick_* snare_* hat_* tom_* cymbal_* perc_*
+
+## Good to know {#notes}
+
+- Every sound rings to its end. The length of the note does not matter.
+- A closed hi-hat or the pedal stops an open hi-hat.
+- Loud hits are brighter, not only louder. Accents give a more natural groove than `humanize`.
+- To change the kit within a song, use two tracks.
+- To process only the kick, give it a track of its own.

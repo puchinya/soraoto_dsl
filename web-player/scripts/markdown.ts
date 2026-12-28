@@ -17,7 +17,8 @@ export interface Parts {
   /** Text between lines of three backticks, and what stands after the first. */
   code?(text: string, about: string): string;
   /** `::name` on a line of its own. */
-  block?(name: string): string;
+  /** `rows` are those of a table right below it. */
+  block?(name: string, rows: string[][]): string;
   /** `> [!TIP]` and `> [!CAUTION]` */
   note?(kind: "tip" | "caution", html: string): string;
 }
@@ -50,6 +51,8 @@ export function markdown(source: string, parts: Parts = {}): { html: string; hea
   }
   /** The lines from here on that fit, without what `match` takes away. */
   const run = (match: RegExp) => { const got: string[] = []; while (at < lines.length && match.test(lines[at])) got.push(lines[at++].replace(match, "")); return got; };
+  /** The cells of a row. In code, `|` is no border. */
+  const cells = (row: string) => (row.trim().slice(1, -1).match(/(?:`[^`]*`|[^|`])*(?:\||$)/g) ?? []).slice(0, -1).map((c) => inline(c.replace(/\|$/, "").trim()));
   const paragraph = (text: string[]) => text.map(inline).join("\n").replaceAll("  \n", "<br>\n");
 
   while (at < lines.length) {
@@ -66,12 +69,16 @@ export function markdown(source: string, parts: Parts = {}): { html: string; hea
     } else if (line.startsWith("![")) {
       const [, shows, address] = /^!\[([^\]]+)\]\(([^)\s]+)\)$/.exec(line) ?? wrong("a figure needs what it shows, and a line of its own");
       out.push(use("figure")(shows, address)); at++;
-    } else if (line.startsWith("::")) { out.push(use("block")(line.slice(2))); at++; }
+    } else if (line.startsWith("::")) {
+      const from = at++, rows: string[][] = [];
+      while (lines[at]?.startsWith("|")) rows.push(cells(lines[at++]));
+      out.push(use("block")(lines[from].slice(2), rows));
+    }
     else if (line.startsWith(">")) {
       const [, kind] = /^> \[!(TIP|CAUTION)\]$/.exec(line) ?? wrong("unknown note");
       at++; out.push(use("note")(kind.toLowerCase() as "tip" | "caution", paragraph(run(/^> /))));
     } else if (line.startsWith("|")) {
-      const cells = (row: string) => row.trim().slice(1, -1).split("|").map((c) => inline(c.trim())), head = cells(line);
+      const head = cells(line);
       at++; if (!/^\|(?:-+\|)+$/.test(lines[at] ?? "")) wrong("a table needs a line under its head");
       at++;
       const rows: string[] = [];

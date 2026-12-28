@@ -49,6 +49,25 @@ test("every page of the help can be read", async ({ page }) => {
   }
 });
 
+test("the information of an instrument and an effect leads to its chapter", async ({ page }) => {
+  await sample(page);
+  const source = await editor(page).innerText();
+  await page.locator("[data-channel].column, .column").first().click(); await page.getByRole("tab", { name: "Sound and effects", exact: true }).click();
+  const card = page.locator(".dock .dev").first(), name = (await card.getAttribute("aria-label"))!;
+  await page.locator("#playBtn").click(); await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing");
+  await card.locator("header button[aria-label^='About']").click();
+  await page.locator("dialog[open] .read").click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(help(page).locator("h1")).toHaveText(name);
+  expect(await help(page).evaluate((e) => e.contains(document.activeElement))).toBe(true);
+  await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing"); await expect(page.locator("#undoBtn")).toBeDisabled();
+  await page.keyboard.press("Escape"); expect(await editor(page).innerText()).toBe(source);
+  // A narrow screen shows the wide tables inside their own frame.
+  await page.locator("#stopBtn").click(); await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#helpBtn").click();
+  for (const id of ["supersynth-controls", "standard-macros", "settings", "dsl-notes", "eq"]) { await help(page).locator(`[data-help=${id}]`).click(); expect(await fits(page), id).toBe(true); await help(page).getByRole("button", { name: "Back", exact: true }).click(); }
+});
+
 test("the help beside, over and in place of the song", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await sample(page);

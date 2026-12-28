@@ -1110,6 +1110,46 @@
               "bug"
             ]
           }
+        },
+        {
+          "id": "faq",
+          "words": {
+            "ja": [
+              "FAQ",
+              "料金",
+              "無料",
+              "著作権",
+              "商用利用",
+              "オフライン",
+              "プライバシー"
+            ],
+            "en": [
+              "questions",
+              "price",
+              "free",
+              "copyright",
+              "commercial use",
+              "offline",
+              "privacy"
+            ]
+          }
+        },
+        {
+          "id": "glossary",
+          "words": {
+            "ja": [
+              "用語",
+              "意味",
+              "辞書",
+              "言葉"
+            ],
+            "en": [
+              "terms",
+              "meaning",
+              "dictionary",
+              "words"
+            ]
+          }
         }
       ]
     },
@@ -1120,6 +1160,27 @@
         "en": "Reference"
       },
       "pages": [
+        {
+          "id": "menus",
+          "words": {
+            "ja": [
+              "右クリック",
+              "ボタン",
+              "メニュー",
+              "上の帯",
+              "下の帯",
+              "ツールバー"
+            ],
+            "en": [
+              "right click",
+              "button",
+              "menu",
+              "toolbar",
+              "status bar",
+              "context menu"
+            ]
+          }
+        },
         {
           "id": "keys",
           "words": {
@@ -1135,9 +1196,487 @@
               "hotkeys",
               "key bindings"
             ]
+          },
+          "chapter": {
+            "ja": "画面と設定",
+            "en": "Screen and settings"
+          }
+        },
+        {
+          "id": "settings",
+          "words": {
+            "ja": [
+              "環境設定",
+              "オプション",
+              "初期化",
+              "配色",
+              "テーマ",
+              "言語",
+              "文字の大きさ"
+            ],
+            "en": [
+              "preferences",
+              "options",
+              "reset",
+              "theme",
+              "dark mode",
+              "language",
+              "font size"
+            ]
+          }
+        },
+        {
+          "id": "supersynth",
+          "chapter": {
+            "ja": "音源",
+            "en": "Instruments"
+          },
+          "words": {
+            "ja": [
+              "シンセサイザー",
+              "音源",
+              "ピアノ",
+              "ギター",
+              "モデル",
+              "wavetable"
+            ],
+            "en": [
+              "synthesizer",
+              "instrument",
+              "piano",
+              "guitar",
+              "engine",
+              "model"
+            ]
+          }
+        },
+        {
+          "id": "supersynth-presets",
+          "words": {
+            "ja": [
+              "音色一覧",
+              "楽器一覧",
+              "ピアノ",
+              "ギター",
+              "ベース",
+              "バイオリン",
+              "笛"
+            ],
+            "en": [
+              "sound list",
+              "instruments",
+              "piano",
+              "guitar",
+              "bass",
+              "violin",
+              "flute"
+            ]
+          }
+        },
+        {
+          "id": "supersynth-controls",
+          "words": {
+            "ja": [
+              "パラメータ",
+              "エンベロープ",
+              "フィルター",
+              "LFO",
+              "ユニゾン",
+              "グライド"
+            ],
+            "en": [
+              "parameters",
+              "envelope",
+              "filter",
+              "lfo",
+              "vibrato",
+              "unison",
+              "glide",
+              "modulation"
+            ]
+          }
+        },
+        {
+          "id": "supersynth-models",
+          "words": {
+            "ja": [
+              "パラメータ",
+              "オシレーター",
+              "波形",
+              "FM",
+              "弦",
+              "管楽器",
+              "声"
+            ],
+            "en": [
+              "parameters",
+              "oscillator",
+              "waveform",
+              "fm",
+              "strings",
+              "winds",
+              "voice"
+            ]
+          }
+        },
+        {
+          "id": "supersynth-piano-guitar",
+          "words": {
+            "ja": [
+              "パラメータ",
+              "ペダル",
+              "調弦",
+              "カポ",
+              "ストローク",
+              "弦"
+            ],
+            "en": [
+              "parameters",
+              "pedal",
+              "tuning",
+              "capo",
+              "strum",
+              "strings"
+            ]
+          }
+        },
+        {
+          "id": "drummachine",
+          "words": {
+            "ja": [
+              "ドラム",
+              "キック",
+              "スネア",
+              "ハイハット",
+              "キット",
+              "リズムマシン"
+            ],
+            "en": [
+              "drums",
+              "kick",
+              "snare",
+              "hi-hat",
+              "kit",
+              "drum machine"
+            ]
+          }
+        },
+        {
+          "id": "eq",
+          "chapter": {
+            "ja": "エフェクト",
+            "en": "Effects"
+          },
+          "words": {
+            "ja": [
+              "イコライザー",
+              "こもり",
+              "低音",
+              "高音",
+              "周波数"
+            ],
+            "en": [
+              "equalizer",
+              "muddy",
+              "bass",
+              "treble",
+              "frequency"
+            ]
+          }
+        },
+        {
+          "id": "channel-strip",
+          "words": {
+            "ja": [
+              "チャンネルストリップ",
+              "音作り",
+              "低音カット"
+            ],
+            "en": [
+              "channel strip",
+              "tone",
+              "low cut",
+              "mixing"
+            ]
+          }
+        },
+        {
+          "id": "compressor",
+          "words": {
+            "ja": [
+              "コンプレッサー",
+              "圧縮",
+              "音圧",
+              "レシオ"
+            ],
+            "en": [
+              "compression",
+              "dynamics",
+              "ratio",
+              "threshold"
+            ]
+          }
+        },
+        {
+          "id": "limiter",
+          "words": {
+            "ja": [
+              "リミッター",
+              "音割れ",
+              "音圧",
+              "マスター"
+            ],
+            "en": [
+              "clipping",
+              "loudness",
+              "ceiling",
+              "master"
+            ]
+          }
+        },
+        {
+          "id": "gain",
+          "words": {
+            "ja": [
+              "ゲイン",
+              "音量",
+              "ボリューム"
+            ],
+            "en": [
+              "volume",
+              "level",
+              "loudness"
+            ]
+          }
+        },
+        {
+          "id": "reverb",
+          "words": {
+            "ja": [
+              "リバーブ",
+              "残響",
+              "ホール",
+              "エコー"
+            ],
+            "en": [
+              "room",
+              "hall",
+              "echo",
+              "ambience"
+            ]
+          }
+        },
+        {
+          "id": "delay-effect",
+          "words": {
+            "ja": [
+              "ディレイ",
+              "エコー",
+              "こだま",
+              "やまびこ"
+            ],
+            "en": [
+              "echo",
+              "repeats",
+              "feedback"
+            ]
+          }
+        },
+        {
+          "id": "stereo-delay",
+          "words": {
+            "ja": [
+              "ステレオディレイ",
+              "ピンポン",
+              "エコー",
+              "広がり"
+            ],
+            "en": [
+              "ping pong",
+              "echo",
+              "wide"
+            ]
+          }
+        },
+        {
+          "id": "sidechain",
+          "words": {
+            "ja": [
+              "サイドチェイン",
+              "ダッキング",
+              "ポンピング",
+              "duck"
+            ],
+            "en": [
+              "ducking",
+              "pumping",
+              "duck"
+            ]
+          }
+        },
+        {
+          "id": "dsl-song",
+          "chapter": {
+            "ja": "soraotoDSL",
+            "en": "soraotoDSL"
+          },
+          "words": {
+            "ja": [
+              "構文",
+              "文法",
+              "title",
+              "tempo",
+              "section",
+              "arrangement"
+            ],
+            "en": [
+              "syntax",
+              "grammar",
+              "title",
+              "tempo",
+              "section",
+              "arrangement"
+            ]
+          }
+        },
+        {
+          "id": "dsl-notes",
+          "words": {
+            "ja": [
+              "構文",
+              "文法",
+              "音符",
+              "休符",
+              "三連符",
+              "強弱",
+              "voice"
+            ],
+            "en": [
+              "syntax",
+              "grammar",
+              "notes",
+              "rests",
+              "triplet",
+              "velocity",
+              "voice"
+            ]
+          }
+        },
+        {
+          "id": "dsl-drums",
+          "words": {
+            "ja": [
+              "構文",
+              "文法",
+              "ドラム",
+              "ロール",
+              "フラム",
+              "ゴーストノート"
+            ],
+            "en": [
+              "syntax",
+              "grammar",
+              "drums",
+              "roll",
+              "flam",
+              "ghost note"
+            ]
+          }
+        },
+        {
+          "id": "dsl-chords",
+          "words": {
+            "ja": [
+              "構文",
+              "文法",
+              "コード記号",
+              "ローマ数字",
+              "voicing",
+              "root"
+            ],
+            "en": [
+              "syntax",
+              "grammar",
+              "chord symbols",
+              "roman numerals",
+              "voicing",
+              "root"
+            ]
+          }
+        },
+        {
+          "id": "dsl-reuse",
+          "words": {
+            "ja": [
+              "構文",
+              "文法",
+              "let",
+              "loop",
+              "macro",
+              "repeat",
+              "変数"
+            ],
+            "en": [
+              "syntax",
+              "grammar",
+              "let",
+              "loop",
+              "macro",
+              "repeat",
+              "variable"
+            ]
+          }
+        },
+        {
+          "id": "dsl-mix",
+          "words": {
+            "ja": [
+              "構文",
+              "文法",
+              "track",
+              "bus",
+              "group",
+              "master",
+              "curve",
+              "単位"
+            ],
+            "en": [
+              "syntax",
+              "grammar",
+              "track",
+              "bus",
+              "group",
+              "master",
+              "curve",
+              "units"
+            ]
+          }
+        },
+        {
+          "id": "standard-macros",
+          "words": {
+            "ja": [
+              "Humanize",
+              "Swing",
+              "Arpeggio",
+              "BassRoot",
+              "PianoVoicing",
+              "GuitarStrum",
+              "引数"
+            ],
+            "en": [
+              "humanize",
+              "swing",
+              "arpeggio",
+              "bassroot",
+              "pianovoicing",
+              "guitarstrum",
+              "arguments"
+            ]
           }
         }
-      ]
+      ],
+      "away": true
     }
   ]
 }

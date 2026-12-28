@@ -31,3 +31,5 @@ To turn one sound down while another plays, use [ducking](sends.md#ducking) inst
 - Only one track: add it to that track. This is usual for EQ and compressors.
 - Shared by several tracks: add it to a [bus](sends.md). This is usual for reverb and echo.
 - The whole song: add it to the **Master**. This is usual for a limiter.
+
+The reference explains when to use each effect and what its controls do, starting with [EQ](eq.md). You can also click :icon-info: on the card and choose **Read in the manual**.

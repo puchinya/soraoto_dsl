@@ -1,9 +1,9 @@
 // The search of the public pages of the manual. Everything stays in the browser.
-import { type Manual, search } from "./core/manual.ts";
+import { type Manual, type PackedManual, search, unpacked } from "./core/manual.ts";
 
 const form = document.querySelector<HTMLFormElement>("#find")!, field = form.querySelector("input")!, list = document.querySelector<HTMLElement>("#found")!, language = document.documentElement.lang;
 let manual: Promise<Manual> | undefined;
-const load = () => (manual ??= fetch(`/manual/${language}.json`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<Manual>; }).catch((e) => { manual = undefined; throw e; }));
+const load = () => (manual ??= fetch(`/manual/${language}.json`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json() as Promise<PackedManual>; }).then(unpacked).catch((e) => { manual = undefined; throw e; }));
 function make<Name extends keyof HTMLElementTagNameMap>(name: Name, text = "", ...inside: Node[]) { const e = document.createElement(name); e.textContent = text; e.append(...inside); return e; }
 
 async function show() {

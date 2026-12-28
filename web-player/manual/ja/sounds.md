@@ -40,3 +40,5 @@
 | レゾナンス | カットオフの付近を強め、くせを付ける |
 
 :icon-listen: **試聴**を押すと、今の音を1回だけ鳴らします。
+
+音色の一覧は[SuperSynthのプリセット](supersynth-presets.md)に、つまみの働きは[SuperSynth](supersynth.md)と[DrumMachine](drummachine.md)にあります。

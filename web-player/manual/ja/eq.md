@@ -1,0 +1,44 @@
+# EQ
+
+高さごとの音量を整えるエフェクトです。8つの帯域を、それぞれ別の働きにできます。
+
+![EQのカード](../figures/ja/device-eq.webp)
+
+## 使い所 {#use}
+
+- こもりを取る: 200〜400 Hzを2〜4 dB下げます。
+- 声やリードを前に出す: 2000〜4000 Hzを少し上げます。
+- 要らない低音を切る: ベースとキック以外に、80〜120 Hzの`high_pass`を掛けます。
+
+```soraoto example=eq
+title: "EQの例"
+tempo: 96
+
+track Keys {
+  sound: SuperSynth.ep_keys
+  effects {
+    EQ {
+      band1_enabled: true  band1_type: high_pass  band1_frequency: 100hz
+      band2_enabled: true  band2_type: peak  band2_frequency: 300hz  band2_gain: -3db  band2_q: 1.2
+      band3_enabled: true  band3_type: high_shelf  band3_frequency: 6khz  band3_gain: 2db
+    }
+  }
+}
+master { effects { Limiter { ceiling: -1db } } }
+
+section A 4 {
+  chords { Cmaj7 | Am7 | Dm7 | G7 | }
+  Keys = chords |> PianoVoicing(range: c3..c5)
+}
+```
+
+> [!TIP]
+> 物足りないときは、上げる前に、じゃまな帯域を下げてみます。音量が上がらないので、良くなったかを比べやすくなります。
+
+## つまみ {#controls}
+
+8つの帯域は、`band1_`から`band8_`まで、どれも同じつまみを持ちます。ソースで書くときは、`band1_enabled: true`も要ります。
+
+::parameters EQ band1_*
+
+低音カット、3つの帯域、圧縮をまとめて使うなら、[ChannelStrip](channel-strip.md)が手軽です。

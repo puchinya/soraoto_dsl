@@ -23,6 +23,8 @@ Macroは、音符を書き換えずに、ノリや弾き方を変える処理で
 | 高さを動かす | Transpose |
 | ギターをかき鳴らす | GuitarStrum |
 
+全部のMacroの引数と例は、[標準のMacro](standard-macros.md)にあります。
+
 ## コードから演奏を作る {#chords}
 
 ArpeggioやBassRootのように、コードから音を作るMacroもあります。[コードから音を作る](chords.md#make)を見てください。

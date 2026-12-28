@@ -17,6 +17,18 @@ export interface Manual {
   /** Whole songs by their name. */
   examples: Record<string, string>;
 }
+/** As a file: the texts to search are those of `html`, so they are made when it is read. */
+export type PackedManual = Omit<Manual, "pages"> & { pages: Record<string, Omit<ManualPage, "sections">> };
+export const unpacked = (packed: PackedManual): Manual => ({ ...packed, pages: Object.fromEntries(Object.entries(packed.pages).map(([id, page]) => [id, { ...page, sections: sectionsOf(page.html) }])) });
+
+/** What a reader sees of a piece of HTML that the manual made. */
+export const textOf = (html: string) => html.replace(/<(pre|figcaption|svg)\b[^>]*>[\s\S]*?<\/\1>/g, " ").replace(/<p>|<br>|<\/(?:p|li|td|th|h\d)>/g, " ").replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&amp;", "&").replace(/\s+/g, " ").trim();
+/** The text before the first heading, and that of each heading. */
+export const sectionsOf = (html: string): ManualSection[] => html.split(/(?=<h[23] id=")/).map((piece) => {
+  const head = /^<h[23] id="([^"]+)">([\s\S]*?)<\/h[23]>/.exec(piece);
+  return { id: head?.[1] ?? "", title: head ? textOf(head[2]) : "", text: textOf(head ? piece.slice(head[0].length) : piece) };
+});
+
 export interface Found { page: string; title: string; section?: string; heading?: string; /** Some text around the first word. The pieces that were looked for are marked. */ text: { text: string; hit: boolean }[] }
 
 /** Wide, narrow, large and small letters, hiragana and katakana are the same. */

@@ -72,3 +72,5 @@ A red line marks the place, and the bottom left of the screen counts the errors,
 
 > [!TIP]
 > Work on the screen and watch which part of the source changes. It is the quickest way to learn how to write it.
+
+For everything you can write, start with [How to write the form of a song](dsl-song.md) in the reference.

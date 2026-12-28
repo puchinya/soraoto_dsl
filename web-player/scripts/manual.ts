@@ -1,20 +1,26 @@
 // The manual: its texts are in `manual/`, and the build makes the public pages and what the app shows from them.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { STANDARD } from "../../engine/compiler/library.ts";
+import { SPOKEN } from "../../engine/compiler/mix.ts";
+import { ratio } from "../../engine/compiler/ratio.ts";
+import type { Value } from "../../engine/compiler/values.ts";
 import { ICONS } from "../src/components/icons.ts";
 import { KEYS, keysIn, keysOn } from "../src/components/keys.ts";
 import { pieceAt } from "../src/core/highlight.ts";
-import { type Manual, type ManualPage, type ManualSection, besides } from "../src/core/manual.ts";
+import { type Manual, type ManualPage, type PackedManual, besides, sectionsOf, textOf } from "../src/core/manual.ts";
 import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
+import { names } from "../src/i18n/names.ts";
+import { built } from "./files.ts";
 import { escape, markdown } from "./markdown.ts";
 
 export const LANGUAGES = { ja: "日本語", en: "English" };
 export type Language = keyof typeof LANGUAGES;
 const SITE = "https://soraoto.app", folder = new URL("../manual/", import.meta.url), all = Object.keys(LANGUAGES) as Language[];
 const read = (path: string) => readFileSync(new URL(path, folder), "utf8");
-const words: Record<Language, Record<"title" | "about" | "find" | "contents" | "app" | "language" | "tip" | "caution" | "open" | "before" | "after" | "first" | "some" | "none" | "failed" | "here" | "key" | "does", string>> = {
-  ja: { title: "マニュアル", about: "soraotoで曲を作る手順と、困ったときの対処を調べられます。", find: "マニュアルを検索", contents: "目次", app: "アプリを開く", language: "言語", tip: "ヒント", caution: "注意", open: "この例をアプリで開く", before: "前へ", after: "次へ", first: "はじめて1曲作る", some: "{n}件見つかりました", none: "見つかりませんでした。短い言葉で試してください。", failed: "検索を使えません。通信を確かめてください。", here: "このページの内容", key: "キー", does: "動作" },
-  en: { title: "Manual", about: "How to make songs with soraoto, and what to do when something goes wrong.", find: "Search the manual", contents: "Contents", app: "Open the app", language: "Language", tip: "Tip", caution: "Caution", open: "Open this example in the app", before: "Previous", after: "Next", first: "Make your first song", some: "{n} found", none: "Nothing found. Try a shorter word.", failed: "The search does not work. Check the connection.", here: "On this page", key: "Key", does: "What it does" },
+const words: Record<Language, Record<"title" | "find" | "contents" | "app" | "language" | "tip" | "caution" | "open" | "before" | "after" | "first" | "some" | "none" | "failed" | "here" | "key" | "does" | "control" | "about" | "until" | "usual" | "choices" | "effect" | "still" | "preset" | "sound" | "argument" | "needed" | "nothing", string>> = {
+  ja: { title: "マニュアル", about: "soraotoで曲を作る手順と、困ったときの対処を調べられます。", find: "マニュアルを検索", contents: "目次", app: "アプリを開く", language: "言語", tip: "ヒント", caution: "注意", open: "この例をアプリで開く", before: "前へ", after: "次へ", first: "はじめて1曲作る", some: "{n}件見つかりました", none: "見つかりませんでした。短い言葉で試してください。", failed: "検索を使えません。通信を確かめてください。", here: "このページの内容", key: "キー", does: "動作", control: "つまみ", effect: "働き", until: "〜", usual: "既定値", choices: "{n}種類", still: "オートメーションでは動かせない。", preset: "プリセット", sound: "音", argument: "引数", needed: "必ず書く", nothing: "なし" },
+  en: { title: "Manual", about: "How to make songs with soraoto, and what to do when something goes wrong.", find: "Search the manual", contents: "Contents", app: "Open the app", language: "Language", tip: "Tip", caution: "Caution", open: "Open this example in the app", before: "Previous", after: "Next", first: "Make your first song", some: "{n} found", none: "Nothing found. Try a shorter word.", failed: "The search does not work. Check the connection.", here: "On this page", key: "Key", does: "What it does", control: "Control", effect: "What it does", until: " to ", usual: "Default", choices: "One of {n}", still: "It cannot be automated.", preset: "Preset", sound: "Sound", argument: "Argument", needed: "Required", nothing: "None" },
 };
 /** The order of the pages, their parts, and other words to find them. */
 interface Contents { series: string[]; parts: { id: string; title: Record<Language, string>; /** Its pictures need a network. */ away?: boolean; pages: { id: string; /** The chapter that begins with this page. */ chapter?: Record<Language, string>; words: Record<Language, string[]> }[] }[] }
@@ -46,15 +52,75 @@ function colored(text: string) {
   const state = { depth: 0 };
   return text.split("\n").map((line) => { let html = ""; for (let at = 0; at < line.length;) { const { end, kind } = pieceAt(line, at, state), piece = escape(line.slice(at, end)); html += kind ? `<span class="s-${kind}">${piece}</span>` : piece; at = end; } return html; }).join("\n");
 }
-/** What a reader sees of a piece of HTML. */
-const textOf = (html: string) => html.replace(/<(?:pre|figcaption|svg)[^>]*>[\s\S]*?<\/(?:pre|figcaption|svg)>/g, " ").replace(/<p>|<\/(?:p|li|td|th|h\d)>/g, " ").replace(/<[^>]+>/g, "").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", '"').replaceAll("&amp;", "&").replace(/\s+/g, " ").trim();
-
+// The instruments and effects. Names, ranges, choices and presets come from the catalog of the app, so that the manual has those of the app.
+interface Control { path: string; name: string; type: string; min?: number; max?: number; unit: string; default: unknown; description: string; automation: string; values?: string[]; values_about?: string[] }
+interface Listed { module: string; parameters: Control[]; presets: Record<string, unknown>; presets_about?: Record<string, string> }
+/** The catalog is in English. These are the same descriptions in another language. */
+type Said = Record<string, { parameters: Record<string, string>; choices?: Record<string, Record<string, string>>; presets?: Record<string, string> }>;
+export const devices = (): Record<string, Listed> => JSON.parse(readFileSync(built.get("wasm/catalog.json")!, "utf8"));
+export const descriptions = (): Said => JSON.parse(read("devices.ja.json"));
+/** The first of parameters that differ only in their number: all bands of the EQ and all routes of SuperSynth do the same. */
+export const firstOf = (path: string) => path.replace(/^(band|mod)\d_/, "$11_");
+const UNITS: Record<string, Record<Language, string>> = { hz: { ja: " Hz", en: " Hz" }, db: { ja: " dB", en: " dB" }, seconds: { ja: "秒", en: " s" }, cent: { ja: "セント", en: " cents" }, semitone: { ja: "半音", en: " semitones" } };
+const table = (head: string[], rows: string[][]) => `<div class="table"><table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.map(([first, ...rest]) => `<tr><th scope="row">${first}</th>${rest.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+/** A long name breaks only after a `_`. */
+const codeOf = (name: string) => `<code>${escape(name).replaceAll("_", "_<wbr>")}</code>`;
+/** The names that `osc_*` or a whole name stand for, in the order of the catalog. */
+function chosen(all: string[], wanted: string[], device: string) {
+  const fits = (name: string, w: string) => (w.endsWith("*") ? name.startsWith(w.slice(0, -1)) : name === w), idle = wanted.find((w) => !all.some((name) => fits(name, w)));
+  if (idle || !wanted.length) throw new Error(`${device} has no ${idle ?? "name here"}`);
+  return all.filter((name) => wanted.some((w) => fits(name, w)));
+}
+/** `::parameters EQ band1_*` */
+function parameterTable(device: string, wanted: string[], language: Language, used: Used) {
+  const w = words[language], { parameters, module } = devices()[device], spoken = SPOKEN[module]?.defaults ?? {}, own = descriptions()[device], paths = chosen(parameters.map((p) => p.path), wanted, device), rows = paths.map((path) => parameters.find((p) => p.path === path)!);
+  const missing = (what: string): never => { throw new Error(`devices.ja.json has no ${device} ${what}`); };
+  // The heading of the table has said it when all of them begin with it.
+  const lead = /^Only for \w+\. /.exec(rows[0].description)?.[0] ?? "", same = rows.every((p) => p.description.startsWith(lead)) ? lead.length : 0;
+  // The Japanese app has Japanese names for most controls and choices (`src/i18n/names.ts`).
+  const shown = names as unknown as Record<"band" | "parameters" | "parameterValues", Record<string, string>>, band = /^band(\d)_(\w+)$/;
+  const nameOf = (p: Control) => { const [, n, what] = band.exec(p.path) ?? []; return language === "en" ? p.name : shown.band[what] ? `${n} ${shown.band[what]}` : shown.parameters[p.path] ?? p.name; }, choiceOf = (v: string) => (language === "ja" && shown.parameterValues[v] && shown.parameterValues[v].toLowerCase() !== v ? ` (${escape(shown.parameterValues[v])})` : "");
+  const number = (v: unknown) => String(typeof v === "number" ? Number(v.toPrecision(4)) : v);
+  used.parameters.push(...paths.map((p) => `${device}.${p}`));
+  return table([w.control, w.effect], rows.map((p) => {
+    const unit = UNITS[p.unit]?.[language] ?? "", usual = spoken[p.path] ?? p.default, about = language === "en" ? p.description.slice(same) : own?.parameters[p.path] ?? missing(p.path);
+    const range = p.type === "bool" ? "<code>true</code>, <code>false</code>" : p.values ? w.choices.replace("{n}", String(p.values.length)) : `${number(p.min)}${w.until}${number(p.max)}${unit}`;
+    const choices = p.values ? `<ul>${p.values.map((v, i) => `<li><code>${escape(v)}</code>${choiceOf(v)}: ${escape(language === "en" ? p.values_about?.[i] ?? "" : own?.choices?.[p.path]?.[v] ?? missing(`${p.path}.${v}`))}</li>`).join("")}</ul>` : "";
+    const first = typeof usual === "number" ? `${number(usual)}${unit}` : `<code>${escape(number(usual))}</code>`;
+    return [`${escape(nameOf(p))}<br>${codeOf(p.path)}`, `<small>${range} · ${w.usual} ${first}</small><br>${escape(about)}${p.automation === "none" && !/ automated/.test(about) ? `${language === "ja" ? "" : " "}${w.still}` : ""}${choices}`];
+  }));
+}
+/** `::presets SuperSynth violin viola` */
+function presetTable(device: string, wanted: string[], language: Language, used: Used) {
+  const w = words[language], about = language === "en" ? devices()[device].presets_about : descriptions()[device]?.presets, names = chosen(Object.keys(devices()[device].presets), wanted, device);
+  used.presets.push(...names.map((n) => `${device}.${n}`));
+  return table([w.preset, w.sound], names.map((n) => { if (!about?.[n]) throw new Error(`nothing says what ${device}.${n} is`); return [codeOf(n), escape(about[n].replace(/\.$/, ""))]; }));
+}
+/** `::macro Swing`, and below it a row for each argument with what it does. The names and defaults are those of the compiler. */
+function macroTable(macro: string, rows: string[][], language: Language) {
+  const w = words[language], { parameters } = STANDARD[macro], named = rows.map(([n]) => n).join(" "), wanted = parameters.map((p) => `<code>${p.name}</code>`).join(" ");
+  if (named !== wanted) throw new Error(`${macro} has ${wanted}, not ${named}`);
+  return table([w.argument, w.usual, w.effect], parameters.map(({ name, type, default: v }, i) => {
+    const about = rows[i][1], silent = Array.isArray(type) && type.find((t) => !about.includes(`<code>${t}</code>`));
+    if (silent) throw new Error(`nothing says what ${silent} of ${macro} is`);
+    return [rows[i][0], !v ? w.needed : v.t === "null" ? w.nothing : `<code>${escape(valueText(v))}</code>`, about];
+  }));
+}
+/** A default as a song has it. */
+function valueText(v: Value): string {
+  if (v.t === "list") return `[${v.v.map(valueText).join(", ")}]`;
+  if (v.t === "beats") { const { n, d } = v.v.over(ratio(4)); return n ? `${n}/${d}` : "0"; }
+  if (v.t === "pitch") return `${["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"][v.v % 12]}${Math.floor(v.v / 12) - 1}`;
+  if (v.t === "name") return v.v;
+  if (v.t === "int" || v.t === "float") return String(v.v);
+  throw new Error(`there is no text for ${v.t}`);
+}
 /** Everything that the pages of one language say about the app: tests compare it with the app. */
-export interface Used { labels: { page: string; text: string }[]; keys: { page: string; keys: string }[]; figures: Set<string>; /** The pictures that the app keeps to show them without a network. */ kept: Set<string>; snippets: { page: string; text: string }[] }
+export interface Used { labels: { page: string; text: string }[]; keys: { page: string; keys: string }[]; figures: Set<string>; /** The pictures that the app keeps to show them without a network. */ kept: Set<string>; snippets: { page: string; text: string }[]; /** `EQ.band1_gain`, and `EQ.warm` for a preset, as often as a table has it. */ parameters: string[]; presets: string[]; macros: string[] }
 
 export function manualOf(language: Language): Manual & { used: Used } {
   const { parts, series } = contents(), ids = parts.flatMap((p) => p.pages.map((x) => x.id)), pages: Record<string, ManualPage> = {}, examples: Record<string, string> = {}, links: { page: string; to: string; section?: string }[] = [];
-  const used: Used = { labels: [], keys: [], figures: new Set(), kept: new Set(), snippets: [] };
+  const used: Used = { labels: [], keys: [], figures: new Set(), kept: new Set(), snippets: [], parameters: [], presets: [], macros: [] };
   for (const file of readdirSync(new URL(`${language}/`, folder))) if (!ids.includes(file.replace(/\.md$/, ""))) throw new Error(`manual/${language}/${file} is not in contents.json`);
   for (const part of parts) for (const { id, words: others } of part.pages) {
     try {
@@ -83,20 +149,22 @@ export function manualOf(language: Language): Manual & { used: Used } {
           examples[name[1]] = `${text}\n`;
           return `<div class="example"><pre>${colored(text)}</pre><a href="/#example=${name[1]}" target="_blank" rel="noopener" data-example="${name[1]}">${icon("play")}${words[language].open}</a></div>`;
         },
-        block(name) { if (name !== "keys") throw new Error(`unknown block ${name}`); return keyTables(language); },
+        block(text, rows) {
+          const [name, device, ...wanted] = text.split(" ");
+          if (name === "macro" && Object.hasOwn(STANDARD, device)) { used.macros.push(device); return macroTable(device, rows, language); }
+          if (rows.length) throw new Error(`${text} takes no rows`);
+          if (text === "keys") return keyTables(language);
+          if (!["parameters", "presets"].includes(name) || !Object.hasOwn(devices(), device)) throw new Error(`unknown block ${text}`);
+          return (name === "parameters" ? parameterTable : presetTable)(device, wanted, language, used);
+        },
         note: (kind, html) => `<aside class="note ${kind}"><b>${words[language][kind]}</b><p>${html}</p></aside>`,
       });
       const [first, ...others2] = headings;
       if (first?.level !== 1 || others2.some((h) => h.level === 1 || !h.id)) throw new Error("a page has one title, and a name such as {#name} for every other heading");
       const body = html.slice(html.indexOf("</h1>") + 5).trim(), lead = /^<p>([\s\S]*?)<\/p>/.exec(body)?.[1];
       if (!lead) throw new Error("a page begins with a sentence about it");
-      const sections: ManualSection[] = [], names = new Set<string>();
-      for (const piece of body.split(/(?=<h[23] id=")/)) {
-        const head = /^<h[23] id="([^"]+)">([\s\S]*?)<\/h[23]>/.exec(piece);
-        if (head && names.has(head[1])) throw new Error(`there are two headings ${head[1]}`);
-        if (head) names.add(head[1]);
-        sections.push({ id: head?.[1] ?? "", title: head ? textOf(head[2]) : "", text: textOf(head ? piece.slice(head[0].length) : piece) });
-      }
+      const sections = sectionsOf(body), names = sections.map((s) => s.id), twice = names.find((n, i) => names.indexOf(n) !== i);
+      if (twice) throw new Error(`there are two headings ${twice}`);
       pages[id] = { id, title: first.text, lead: textOf(lead), html: body, words: others[language], sections };
     } catch (e) { throw new Error(`manual/${language}/${id}.md: ${e instanceof Error ? e.message : e}`, { cause: e }); }
   }
@@ -157,7 +225,7 @@ export function manualFiles() {
   const files = new Map<string, string | Buffer>();
   for (const language of all) {
     const { used, ...manual } = manualOf(language), w = words[language];
-    files.set(`manual/${language}.json`, JSON.stringify(manual));
+    files.set(`manual/${language}.json`, JSON.stringify({ ...manual, pages: Object.fromEntries(Object.entries(manual.pages).map(([id, { sections: _, ...page }]) => [id, page])) } satisfies PackedManual));
     files.set(`manual/${language}/index.html`, shell(language, null, w.title, w.about, home(manual, language), manual));
     for (const page of Object.values(manual.pages)) files.set(`manual/${language}/${page.id}/index.html`, shell(language, page.id, page.title, page.lead, article(manual, language, page), manual));
     for (const file of used.figures) files.set(`manual/${file}`, readFileSync(new URL(file, folder)));

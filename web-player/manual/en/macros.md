@@ -23,6 +23,8 @@ Several macros work from the top down. Remove one with :icon-trash:, and the sou
 | Move the pitch | Transpose |
 | Strum a guitar | GuitarStrum |
 
+For the arguments of all macros, with examples, see [Standard macros](standard-macros.md).
+
 ## Make a performance from chords {#chords}
 
 Some macros, such as Arpeggio and BassRoot, make notes from chords. See [Make sound from the chords](chords.md#make).
