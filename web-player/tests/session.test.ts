@@ -304,6 +304,8 @@ test("stop stays where the song is, and a second one goes to the start", async (
   status.beat = 11; picture(performance.now() + 2000);
   await session.again();
   assert.deepStrictEqual([session.state.mode, calls.at(-1), session.place], ["playing", "play 0", 0], "it begins again without a stop");
+  await session.seek(8); status.beat = 7.9; picture(performance.now() + 3000);
+  assert.deepStrictEqual([session.place, session.aim], [7.9, 8], "the next move starts from the end of this one, before it is heard");
   await session.setLoop({ from: 8, to: 12 }); await session.seek(10); await session.again();
   assert.strictEqual(calls.at(-1), "play 8 8-12", "what repeats has its own start");
   await session.setLoop(null); await session.stop();

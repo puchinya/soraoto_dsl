@@ -16,7 +16,7 @@ How to move to the part you want to hear and repeat it while you edit.
 
 - Click the name of a section in the **Arrangement** above the table of sections. The one where the song is now is green.
 - Click :icon-previous: **Back one bar** or :icon-next: **Forward one bar**. The [keys](keys.md) that move by sections are in the list of keys.
-- Drag the numbers at **Bar** and **Beat** in the top bar up or down, or click them and type.
+- Drag the numbers at **Bar** and **Beat** in the top bar up or right for more, down or left for less, or click them and type.
 - Click the bar ruler above the piano roll.
 - Click :icon-first: **To the start**, or press [[Home]].
 

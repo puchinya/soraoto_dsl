@@ -149,7 +149,7 @@ try {
     await shot("export", { crop: { x: 820, y: 0, width: 460, height: 300 }, marks: [[1, button(t.tools.files), "left"], [2, page.getByRole("menuitem", { name: t.tools.wav, exact: true }), "left"]] });
     await page.keyboard.press("Escape");
     await list(true); await source(true); await clip("Lead").click(); await tab(t.tabs.notes).click(); await page.setViewportSize({ width: 1440, height: 900 });
-    await shot("screen", { crop: { x: 0, y: 0, width: 1440, height: 900 }, marks: [[1, page.locator(".explorer"), "low"], [2, page.locator(".source-box"), "low"], [3, page.locator(".transport"), "bottom"], [4, page.locator(".lcd"), "bottom"], [5, page.locator(".grid"), "low"], [6, dock, "low"]] });
+    await shot("screen", { crop: { x: 0, y: 0, width: 1440, height: 900 }, marks: [[1, page.locator(".explorer"), "low"], [2, page.locator(".source-box"), "low"], [3, page.locator(".transport").first(), "bottom"], [4, page.locator(".lcd"), "bottom"], [5, page.locator(".grid"), "low"], [6, dock, "low"]] });
     await page.setViewportSize({ width: 1280, height: 800 }); await list(false);
     await song(written("source", "first-beat"));
     await clip("Lead").click();

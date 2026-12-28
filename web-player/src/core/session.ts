@@ -120,7 +120,7 @@ export class Session {
   #loads = 0;
   #plays = 0;
   #frame = 0;
-  #place = 0;
+  #place = 0; #aim: { beat: number; until: number } | null = null;
   /** What the engine repeats. */
   #looped: Loop | null = null;
   #typing: ReturnType<typeof setTimeout> | undefined;
@@ -141,6 +141,8 @@ export class Session {
   listen(listener: (state: State) => void) { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
   /** Beats from the first sound. While playing it comes so often that it is not part of the state. */
   get place() { return this.#place; }
+  /** Where the next move starts: the place, or the end of a move that is not heard yet. */
+  get aim() { return this.#state.mode === "playing" && this.#aim && performance.now() < this.#aim.until ? this.#aim.beat : this.#place; }
   listenPlace(listener: (beat: number) => void) { this.#places.add(listener); return () => { this.#places.delete(listener); }; }
   /** The highest sample of each channel since the last call, and null at the end. */
   listenMeters(listener: (peaks: Record<string, number> | null) => void) { this.#meters.add(listener); return () => { this.#meters.delete(listener); }; }
@@ -355,6 +357,7 @@ export class Session {
     this.#plays++;
     this.log.add("play.request", { engine: typeof __ENGINE_ID__ === "undefined" ? null : __ENGINE_ID__ });
     const failed = (key: MessageKey, e: unknown) => { this.#audio.rest(); this.say("error", key, { message: messageOf(e) }); this.#set({ mode: "idle" }); };
+    this.#aim = null;
     this.#set({ mode: "starting" });
     this.say("", "status.preparing");
     await this.#services.painted();
@@ -509,8 +512,11 @@ export class Session {
     if (mode === "playing" && this.#song) {
       this.log.add("seek", { beat: +beat.toFixed(3) });
       this.#metronome.reset();
+      const aim = this.#aim = { beat, until: Infinity };
+      // What is heard comes a little after what is computed.
       try { await this.#song.play(beat, (this.#looped = loop && beat < loop.to ? loop : null)); }
       catch (e) { await this.#end("error", "status.seekFailed", { message: messageOf(e) }); }
+      aim.until = performance.now() + 500;
     }
     this.#move(beat);
   }

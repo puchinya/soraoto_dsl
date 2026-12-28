@@ -121,7 +121,7 @@ test("the display changes the place, the tempo, the meter and the key", async ({
   await opened(page);
   const song = `title: "T"\ntempo: 90\nmeter: 4/4\ntrack A { sound: SuperSynth }\nsection X 4 { A { _ | _ | _ | _ | } }\nsection Y 2 { tempo: 70  A { _ | _ | } }\narrangement { X  Y }\n`;
   await write(page, song); await expect(page.locator("#tempo")).toHaveValue("90");
-  const at = async () => `${await page.locator("#bar").inputValue()}.${await page.locator("#beat").inputValue()}`, now = page.locator(".chip[aria-current=step]"), drag = async (id: string, up: number) => { const b = (await page.locator(id).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - up, { steps: 5 }); await page.mouse.up(); };
+  const at = async () => `${await page.locator("#bar").inputValue()}.${await page.locator("#beat").inputValue()}`, now = page.locator(".chip[aria-current=step]"), drag = async (id: string, up: number, right = 0) => { const b = (await page.locator(id).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + right, y - up, { steps: 5 }); await page.mouse.up(); };
   await page.locator("#stopBtn").click(); expect(await at()).toBe("1.1"); await expect(now).toHaveText("X");
   // By one bar, first to the start of the one it is in, and not out of the song.
   await page.locator("#onBtn").click(); expect(await at()).toBe("2.1");
@@ -132,9 +132,9 @@ test("the display changes the place, the tempo, the meter and the key", async ({
   await page.locator("#onBtn").click(); expect(await at()).toBe("6.1");
   // The tempo of a section stays its own. One drag is one step back.
   await expect(now).toHaveText("Y"); await expect(page.locator("#tempo")).toHaveValue("70");
-  await drag("#tempo", 30); await expect(editor(page)).toContainText("section Y 2 { tempo: 80"); await expect(editor(page)).toContainText("tempo: 90");
+  await drag("#tempo", 0, 30); await expect(editor(page)).toContainText("section Y 2 { tempo: 80"); await expect(editor(page)).toContainText("tempo: 90");
   await page.locator("#undoBtn").click(); await expect(page.locator("#tempo")).toHaveValue("70");
-  await drag("#bar", 32); await drag("#bar", -200); expect(await at()).toBe("1.1"); await expect(page.locator("#tempo")).toHaveValue("90");
+  await drag("#bar", 16); await drag("#bar", -200); expect(await at()).toBe("1.1"); await expect(page.locator("#tempo")).toHaveValue("90");
   await page.locator("#tempo").focus(); await page.keyboard.press("ArrowUp"); await expect(editor(page)).toContainText("tempo: 91"); await page.keyboard.press("Escape");
   // The meters and keys are in groups, and any other meter can be entered.
   expect(await page.locator("#meter").evaluate((e) => [...e.children].map((c) => (c.tagName === "HR" ? "-" : c.textContent)))).toEqual(["3/4", "4/4", "5/4", "6/8", "7/8", "12/8", "-", "2/2", "-", "Custom…"]);

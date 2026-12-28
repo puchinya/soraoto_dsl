@@ -58,7 +58,7 @@ export const ja = {
   welcome: { tagline: "思いついた曲を、ブラウザですぐ形に。", syncText: "曲を自動でバックアップし、ほかの端末と同期します", title: "曲を選んで始めます", open: "ようこそ画面を開く", newText: "8小節の空の曲から始めます", file: "ファイルから取り込む", fileText: ".soraoto のファイルを選びます", recent: "プロジェクト", all: "{n}曲をすべて出す", samples: "サンプル曲 ({n})", kinds: "ジャンル", skip: "次からは、前回の曲を開く" },
   time: { now: "たった今", minutes: "{n}分前", hours: "{n}時間前" },
   transport: { play: "再生", again: "最初から再生", stop: "停止", first: "曲の先頭へ", back: "1小節戻る", on: "1小節進む", loop: "このセクションを繰り返す", metronome: "メトロノーム", countIn: "再生の前に1小節数える" },
-  lcd: { bar: "小節", beat: "拍", hint: "上下に動かすか、押して入力", aids: "拍の音", ofSection: "セクション「{name}」に書いた値", noKey: "調なし", custom: "カスタム…", customTitle: "拍子を決める", beats: "拍数", unit: "音価", tempo: "テンポ", meter: "拍子", key: "調", formula: "式で書かれているので、ソースで直します" },
+  lcd: { bar: "小節", beat: "拍", hint: "上か右に動かすと増える。押して入力もできる", aids: "拍の音", ofSection: "セクション「{name}」に書いた値", noKey: "調なし", custom: "カスタム…", customTitle: "拍子を決める", beats: "拍数", unit: "音価", tempo: "テンポ", meter: "拍子", key: "調", formula: "式で書かれているので、ソースで直します" },
   loop: { section: "{name}を繰り返し", bars: "{from}〜{to}小節を繰り返し" },
   loudness: { now: "今", whole: "全体", peak: "最大", hint: "音の大きさ。今は直前の3秒、全体は再生を始めてからの平均、最大は波形の頂点です" },
   views: { label: "中央の画面", sections: "セクション", mixer: "ミキサー", definitions: "変数とMacro", song: "曲の設定" },

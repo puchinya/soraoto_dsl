@@ -20,7 +20,7 @@ A new key does not move the notes that are there. To move them, [transpose](song
 
 ## Change them in the top bar {#display}
 
-- **Tempo**: drag the number up or down, or click it and type.
+- **Tempo**: drag the number up or right for faster, down or left for slower, or click it and type.
 - **Meter**: click it and choose. For any other meter, choose **Custom…** and set **Beats in a bar** and **Length of a beat**.
 - **Key**: click it and choose. Scales other than major and minor are in **Song settings**.
 

@@ -2,7 +2,7 @@
 import { ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
-/** A number of the display. It is dragged up and down, typed over, or changed with the arrow keys. */
+/** A number of the display. It is dragged up and down or right and left, typed over, or changed with the arrow keys. */
 defineOptions({ inheritAttrs: false });
 const { value, min, max, step = 8, digits = 0, fraction = 0 } = defineProps<{ label: string; value: number; min: number; max: number; /** Pixels of a drag for 1. */ step?: number; /** It fills up to this many digits with pale zeros. */ digits?: number; fraction?: number; hint?: string; off?: boolean }>();
 /** `move` comes while it is dragged, and `change` once at the end. `calm` ends a drag without a change. */
@@ -23,13 +23,14 @@ function down(e: PointerEvent) {
   // The field gets the keys only after a press without a drag.
   e.preventDefault();
   (document.activeElement as HTMLElement | null)?.blur();
-  const y = e.clientY, from = now;
+  // Right counts as up: there is little room above the display.
+  const start = e.clientX - e.clientY, from = now, way = (m: PointerEvent) => m.clientX - m.clientY - start;
   let to = from, dragged = false;
   box.value!.setPointerCapture(e.pointerId);
   const move = (m: PointerEvent) => {
-    if (!dragged && Math.abs(y - m.clientY) < 4) return;
+    if (!dragged && Math.abs(way(m)) < 4) return;
     dragged = held = true;
-    const next = fit(from + Math.round((y - m.clientY) / step));
+    const next = fit(from + Math.round(way(m) / step));
     if (next !== to) { to = next; write(to); emit("move", to); }
   };
   const end = (m: PointerEvent) => {

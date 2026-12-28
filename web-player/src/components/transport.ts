@@ -17,7 +17,7 @@ export function nextSection(by: 1 | -1) {
 export function nextBar(by: 1 | -1) {
   const song = session.state.made?.song;
   if (!song) return;
-  const { bar } = placeAt(song, session.place), start = beatAt(song, bar), inside = session.place > start + (session.state.mode === "playing" ? 0.5 : 1e-3), next = by > 0 ? beatAt(song, bar + 1) : inside ? start : beatAt(song, bar - 1);
+  const at = session.aim, { bar } = placeAt(song, at), start = beatAt(song, bar), inside = at > start + (session.state.mode === "playing" ? 0.5 : 1e-3), next = by > 0 ? beatAt(song, bar + 1) : inside ? start : beatAt(song, bar - 1);
   if (by < 0 || placeAt(song, lengthOf(song) - 1e-3).bar > bar) void session.seek(next);
 }
 /** Repeats the section where the song is, or goes on. */
