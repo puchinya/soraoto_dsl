@@ -48,7 +48,7 @@ export function useAudio() {
     const silent = desk.song?.tracks.filter((tr) => !tr.channel).map((tr) => tr.name) ?? [], first = silent.includes(desk.channel) ? desk.channel : silent[0] ?? NEW;
     const got = await desk.ask({ title: t("audio.placeOf", { name: nameOfAsset(row) }), ok: t("audio.placeDo"), fields: [
       { name: "section", label: t("audio.section"), value: desk.section, options: desk.sections.map((s) => ({ value: s, label: s })) },
-      { name: "track", label: t("audio.track"), value: first, options: [{ value: NEW, label: t("audio.newTrack") }, ...desk.tracks.map((x) => ({ value: x, label: x }))] },
+      { name: "track", label: t("audio.onTrack"), value: first, options: [{ value: NEW, label: t("audio.newTrack") }, ...desk.tracks.map((x) => ({ value: x, label: x }))] },
       { name: "at", label: t("audio.at"), value: "1.1" }],
       check: ({ at }) => (/^[1-9]\d*\.[1-9]\d*(?:[+-]\d+\/\d+[dt]?)?$/.test(at.trim()) ? null : t("audio.atWrong")) });
     if (!got) return;

@@ -1,6 +1,6 @@
 # soraoto 再生エンジン
 
-[再生エンジン仕様](../docs/specs/engine/playback-engine-spec.md)を、[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づいて実装したRustのエンジン。`web-player/`には依存しない。ブラウザでの再生と、曲全体のオフライン描画ができる。音声クリップはまだ再生できない。
+[再生エンジン仕様](../docs/specs/engine/playback-engine-spec.md)を、[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づいて実装したRustのエンジン。`web-player/`には依存しない。ブラウザでの再生と、曲全体のオフライン描画ができる。
 
 | 場所 | 内容 |
 |---|---|
@@ -87,6 +87,7 @@ await song.dispose();
 ```
 
 - `module`には、モジュールの代わりに内蔵エフェクトの識別子を書ける: `{ module: "builtin:soraoto/reverb", preset: "hall" }`。`engine.builtins`が、識別子からdescriptorへの`Map`を返す。
+- 音声クリップのある曲では、`load`の`audio`に、`buildPlan`が返す`audio`と同じ順で`{ id, channels, frames, body() }`を渡す。`body()`は、エンジンのサンプルレートの32-bit floatの音を返す(形は[types.ts](host/types.ts)の`AudioFile`)。`id`が同じ音は、`update`でも読み直さない。
 - `memory`は`shared`か`isolated`。省略すると`isolated`になる。内蔵エフェクトは常に`shared`で、指定は要らない。
 - 合成器を持つPluginには、`renderer: { id, files }`を渡す。合成器はページと同じ権限で動くため、渡してよいかは呼び出し側が決める。`play`は始まりのフレーズを待ち、`render`はすべてを待つ。様子は`status().rendering`が返し、失敗したものは`renderAgain()`で作り直す。
 - `render`は`at`(開始サンプル)、`loop`(`[始点, 終点]`)、`frames`(長さ)も受け取る。

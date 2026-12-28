@@ -263,7 +263,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 次は、黙って無視せず、準備の時点でエラーにする。
 
-- 音声クリップの再生([Issue #34](https://github.com/puchinya/soraoto_dsl/issues/34)、planを作る時点でエラーになる)
+- 音声クリップの伸縮、移調、フォルマント(DSLのコンパイラがエラーにする)
 - ステレオの配置を持たないPlugin
 - Host機能(`soraoto_host_v1`)を必要とするPlugin
 

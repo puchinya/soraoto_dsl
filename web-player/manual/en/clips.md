@@ -14,6 +14,8 @@ For other ways to make it, click :icon-clip: **Clip**. If there is an empty clip
 - A button such as “Same as A”: uses the content of another section. A change there changes this clip, too.
 - **From the chords**: makes an accompaniment or a bass from the [chords](chords.md).
 
+To put in a recording, see [Use audio files](audio-clips.md).
+
 ## Copy and move {#copy}
 
 ![A chosen clip with its right-click menu open](../figures/en/clip-menu.webp)

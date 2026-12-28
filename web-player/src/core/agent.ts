@@ -215,15 +215,16 @@ export function agentTools({ studio, plugins, compile, skill, maySound, shown }:
     },
   }, {
     name: "read_song", title: "Read the open song", reads: true, foreign: true,
-    description: "Reads the text of the open song. Without from_line, gives the title, the mistakes and an outline with line numbers. With from_line, gives the text from there and the line to go on with.",
+    description: "Reads the text of the open song. Without from_line, gives the title, the mistakes, the audio files of the song and an outline with line numbers. With from_line, gives the text from there and the line to go on with.",
     input: object({ from_line: whole("The first line to read, from 1.") }),
     async run({ from_line }) {
       const source = await open(), { made } = session.state;
       if (source === null) return none;
       const lines = source.split("\n");
       if (from_line === undefined) {
+        const audio = some(library.assetsOf(studio.desk.song!.id).map((a) => `${cut(a.path, 120)} ${(a.frames / a.sampleRate).toFixed(2)}s`), 300);
         const parts = lines.flatMap((line, i) => { const at = /^\s*(let|track|group|bus|master|instrument|section|arrangement|macro)\b\s*([^\s={(]*)/.exec(line); return at ? [`${i + 1} ${at[1]} ${at[2]}`.trim()] : []; }), { shown: outline, more } = some(parts, 700);
-        return { title: cut(title(), 80), lines: lines.length, playing: session.state.mode === "playing", outline, ...(more && { more_in_outline: more }), ...(made && some(report(made).errors ?? [], 400).shown.length && { errors: some(report(made).errors!, 400).shown }) };
+        return { title: cut(title(), 80), lines: lines.length, playing: session.state.mode === "playing", outline, ...(more && { more_in_outline: more }), ...(audio.shown.length && { audio_files: audio.shown, ...(audio.more && { more_audio_files: audio.more }) }), ...(made && some(report(made).errors ?? [], 400).shown.length && { errors: some(report(made).errors!, 400).shown }) };
       }
       const first = Number(from_line);
       if (!(first >= 1 && first <= lines.length)) return { error: `The song has the lines 1 to ${lines.length}.` };

@@ -53,7 +53,7 @@ Export it as [MIDI](export-midi.md) or [WAV](export-audio.md). MIDI has the note
 
 ## Can I use my own recordings? {#recording}
 
-You cannot record in soraoto.
+Yes. You can [put WAV, FLAC and WavPack files on a track](audio-clips.md). You cannot record in soraoto.
 
 ## Can I add plugins? {#plugins}
 

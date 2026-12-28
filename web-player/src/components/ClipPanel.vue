@@ -19,6 +19,8 @@ import { STRENGTHS } from "./words.ts";
 const { t } = useI18n(), desk = useDesk(), actions = useActions(), audio = useAudio(), PIECES = ["loop", "pickup", "at", "voice", "voicing", "free"];
 const section = computed(() => { try { return sectionOf(desk.file, desk.section); } catch { return null; } }), part = computed(() => section.value && partIn(section.value, desk.channel)), above = computed(() => chain(desk.file, desk.section).slice(1).find((s) => partIn(s, desk.channel))?.name.text);
 const others = computed(() => desk.sections.filter((s) => s !== desk.section && desk.barsOf(s) <= desk.barsOf(desk.section) && partIn(sectionOf(desk.file, s), desk.channel))), pattern = computed(() => (part.value?.value.kind === "pattern" ? part.value.value : null)), lanes = computed(() => pattern.value?.lanes || (desk.laned.get(desk.channel) ?? false));
+/** Whether there is nothing but audio. */
+const alone = computed(() => audio.alone(desk.section, desk.channel));
 const isTrack = computed(() => desk.tracks.includes(desk.channel)), here = () => ({ section: desk.section, track: desk.channel });
 const same = async (from: string) => { if (await desk.edit((s, f) => setClip(s, f, desk.section, desk.channel, ` = ${from}`), said("clipFrom", { from }))) desk.tab = "clip"; };
 async function chords(e: Event) { const s = e.target as HTMLSelectElement, text = s.value; s.value = ""; if (text) await desk.edit((a, f) => setClip(a, f, desk.section, desk.channel, ` = chords |> ${text}`), said("clipFrom", { from: text.split("(")[0] })); }
@@ -56,12 +58,12 @@ async function addPiece(e: Event) {
     </section>
     <template v-else>
       <section class="card"><h3>{{ t("clip.of", { section: desk.section, track: desk.channel }) }}</h3>
-        <FormField v-if="pattern" :label="t('clip.strength')" :value="textOf(desk.source, strength ?? { from: 0, to: 0 })" :options="[{ value: '', label: t('field.usual') }, ...STRENGTHS.map((s) => ({ value: s, label: t(`strength.${s.slice(1)}`) }))]" @change="setStrength" />
-        <template v-else><FormField :label="t('clip.source')" :value="source" :options="sources" @change="$event && desk.edit(() => replace(part!.value, $event!))" /><button type="button" @click="openSource">{{ t("clip.openSource") }}</button></template>
-        <div class="da"><button v-if="!lanes" type="button" @click="desk.edit((s, f) => writeOut(s, f, { ...here(), bars: desk.barsOf(desk.section) }), said('writtenOut'))">{{ t("origin.write") }}</button><button v-if="!pattern" type="button" @click="desk.edit((s, f) => setClip(s, f, desk.section, desk.channel, emptyClip(desk.barsOf(desk.section), lanes)))">{{ t("clip.empty") }}</button><button type="button" class="red" @click="actions.dropClips([`${desk.section}/${desk.channel}`])">{{ t("clip.remove") }}</button></div>
+        <FormField v-if="pattern && !alone" :label="t('clip.strength')" :value="textOf(desk.source, strength ?? { from: 0, to: 0 })" :options="[{ value: '', label: t('field.usual') }, ...STRENGTHS.map((s) => ({ value: s, label: t(`strength.${s.slice(1)}`) }))]" @change="setStrength" />
+        <template v-if="!pattern"><FormField :label="t('clip.source')" :value="source" :options="sources" @change="$event && desk.edit(() => replace(part!.value, $event!))" /><button type="button" @click="openSource">{{ t("clip.openSource") }}</button></template>
+        <div class="da"><button v-if="!lanes && !alone" type="button" @click="desk.edit((s, f) => writeOut(s, f, { ...here(), bars: desk.barsOf(desk.section) }), said('writtenOut'))">{{ t("origin.write") }}</button><button v-if="!pattern" type="button" @click="desk.edit((s, f) => setClip(s, f, desk.section, desk.channel, emptyClip(desk.barsOf(desk.section), lanes)))">{{ t("clip.empty") }}</button><button type="button" class="red" @click="actions.dropClips([`${desk.section}/${desk.channel}`])">{{ t("clip.remove") }}</button></div>
       </section>
       <AudioClips v-if="pattern" />
-      <section v-if="!audio.alone(desk.section, desk.channel)" class="card"><h3>{{ t("clip.macros") }}</h3><p class="dim">{{ t("clip.macrosHint") }}</p><MacroStages :calls="part.stages" :add="(text) => (_, f) => addStage(partIn(sectionOf(f, desk.section), desk.channel)!, text)" /></section>
+      <section v-if="!alone" class="card"><h3>{{ t("clip.macros") }}</h3><p class="dim">{{ t("clip.macrosHint") }}</p><MacroStages :calls="part.stages" :add="(text) => (_, f) => addStage(partIn(sectionOf(f, desk.section), desk.channel)!, text)" /></section>
       <section v-if="pattern" class="card"><h3>{{ t("clip.beside") }}</h3>
         <FragmentEditor v-for="i in pieces" :key="i.from" :at="i" :label="pieceLabel(i)" :source="desk.source" drop />
         <select :aria-label="t('clip.addPiece')" @change="addPiece"><option value="">＋ {{ t("clip.addPiece") }}</option><option v-for="k in ['pickup', 'at', 'free', 'voice', 'loop', ...(lanes ? [] : ['voicing'])]" :key="k" :value="k">{{ t(`pieces.${k}`) }}</option></select>

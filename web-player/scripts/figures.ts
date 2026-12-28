@@ -4,11 +4,12 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type Locator, type Page, chromium } from "@playwright/test";
 import { createServer } from "vite";
+import { waveOf } from "../tests/wave.ts";
 import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), only = process.argv.slice(2);
-const GUIDE = "explorer history transport sections section-settings clip-menu track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
+const GUIDE = "explorer history transport sections section-settings clip-menu audio-clip track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
 /** The cards of the instruments and effects, in the songs of their pages: the example, and the channel and the place in it. */
 const DEVICES: Record<string, [example: string, channel: string, device: string]> = { supersynth: ["supersynth", "Lead", "SuperSynth"], drummachine: ["drummachine", "Drums", "DrumMachine"], eq: ["eq", "Keys", "EQ"], "channel-strip": ["channel-strip", "Keys", "ChannelStrip"], compressor: ["compressor", "Bass", "Compressor"], limiter: ["limiter", "master", "Limiter"], gain: ["gain", "Pad", "Gain"], reverb: ["reverb", "Hall", "Reverb"], delay: ["delay", "Pluck", "Delay"], "stereo-delay": ["stereo-delay", "Echo", "StereoDelay"] };
 /** The song of the guide: something of everything that its pictures show. */
@@ -249,6 +250,12 @@ try {
     await shot("plugin-folder", { crop: { x: 0, y: 0, width: 267, height: 480 }, marks: [[2, page.locator("#addPlugin"), "right"]] });
     const served = page.locator("[data-folder=server]"); await served.evaluate((e) => e.scrollIntoView({ block: "end" }));
     await shot("server", { crop: served, around: 30, marks: [[2, served.locator("button.go"), "left"]] });
+    // A file that is computed here, so its sound belongs to nobody.
+    await page.locator("[data-shows=project]").click(); await clipIn("Chorus", "Lead").click({ button: "right" });
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("menuitem", { name: t.audio.add }).click()]);
+    await chooser.setFiles({ name: language === "ja" ? "コーラス.wav" : "backing.wav", mimeType: "audio/wav", buffer: Buffer.from(await waveOf({ kind: "s16", channels: 2, frames: 48000 * 9, sampleRate: 48000, value: (i) => Math.sin(i / 20) / 2 }).arrayBuffer()) });
+    await page.locator(".audio-clip").waitFor(); await list(false); await lift(page.locator(".audio-clips"));
+    await shot("audio-clip", { crop: { x: 0, y: 55, width: 960, height: 870 } });
     }
   })));
 } finally { await browser.close(); await server.close(); }

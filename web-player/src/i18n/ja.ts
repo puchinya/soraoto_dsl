@@ -61,7 +61,7 @@ export const ja = {
     absent: "このPCで音源サーバーを起動してから、接続し直してください。ポートがサーバーの設定と同じかも確かめてください。", blocked: "SafariはサイトからこのPCへの接続を止めます。ChromeかFirefoxで開いてください。", permission: "ブラウザのサイトの設定で「ローカルネットワークへのアクセス」を許可してから、接続し直してください。",
     refused: "使うには、もう一度接続して、サーバーの画面で許可してください。", busy: "先にサーバーの画面で、ほかのサイトの許可に答えてください。", version: "Web Playerと音源サーバーを、どちらも新しい版にしてください。",
   },
-  welcome: { tagline: "思いついた曲を、ブラウザですぐ形に。", syncText: "曲を自動でバックアップし、ほかの端末と同期します", title: "曲を選んで始めます", open: "ようこそ画面を開く", newText: "8小節の空の曲から始めます", file: "ファイルから取り込む", fileText: ".soraoto のファイルを選びます", recent: "プロジェクト", all: "{n}曲をすべて出す", samples: "サンプル曲 ({n})", kinds: "ジャンル", skip: "次からは、前回の曲を開く" },
+  welcome: { tagline: "思いついた曲を、ブラウザですぐ形に。", syncText: "曲を自動でバックアップし、ほかの端末と同期します", title: "曲を選んで始めます", open: "ようこそ画面を開く", newText: "8小節の空の曲から始めます", file: "ファイルから取り込む", fileText: ".soraoto か、保存した ZIP を選びます", recent: "プロジェクト", all: "{n}曲をすべて出す", samples: "サンプル曲 ({n})", kinds: "ジャンル", skip: "次からは、前回の曲を開く" },
   time: { now: "たった今", minutes: "{n}分前", hours: "{n}時間前" },
   transport: { play: "再生", again: "最初から再生", stop: "停止", first: "曲の先頭へ", back: "1小節戻る", on: "1小節進む", loop: "このセクションをサイクル再生", metronome: "メトロノーム", countIn: "1小節のカウントイン" },
   lcd: { bar: "小節", beat: "拍", hint: "上か右に動かすと増える。押して入力もできる", aids: "拍の音", ofSection: "セクション「{name}」に書いた値", noKey: "キーなし", custom: "カスタム…", customTitle: "拍子を決める", beats: "拍数", unit: "音価", tempo: "テンポ", meter: "拍子", key: "キー", formula: "式で書かれているので、ソースで直します" },
@@ -83,7 +83,7 @@ export const ja = {
     of: "{section}の{track}", makeFor: "{section}の{track}を作る", above: "今は、元にしている {section} のクリップが鳴ります。ここで作ると、置き換わります。", like: "{section}と同じにする", fromChords: "コードから作る", strength: "基本のベロシティ", source: "元にする内容", openSource: "元を開く", empty: "空から作り直す", macros: "掛けるMacro", macrosHint: "このクリップのノートに、上から順に掛けます。", beside: "小節の並び以外の内容", addPiece: "内容を足す", asText: "ソースのまま直す", barsOf: "{from}〜{to}小節", voiceOf: "声部 {name}",
   },
   audio: {
-    title: "オーディオ", track: "オーディオトラック", newTrack: "新しいオーディオトラック", section: "セクション", add: "オーディオファイルを追加", count: "{n}個のファイル", missing: "ファイルがありません", mend: "同じファイルを選び直す", place: "トラックに置く", placeOf: "{name}を置く", placeDo: "置く", at: "位置(小節.拍)", atWrong: "1.1 や 2.3 のように、小節と拍を書きます",
+    title: "オーディオ", track: "オーディオトラック", onTrack: "トラック", newTrack: "新しいオーディオトラック", section: "セクション", add: "オーディオファイルを追加", count: "{n}個のファイル", missing: "ファイルがありません", mend: "同じファイルを選び直す", place: "トラックに置く", placeOf: "{name}を置く", placeDo: "置く", at: "位置(小節.拍)", atWrong: "1.1 や 2.3 のように、小節と拍を書きます",
     erase: "曲から削除", eraseTitle: "{name}を曲から削除しますか？", eraseText: "元に戻せません。", eraseUsed: "{n}か所で使っています。削除すると、そこがエラーになります。元に戻せません。", drop: "外す", dropOf: "{name}をクリップから外す",
     gain: "ゲイン", from: "開始位置(ファイル内)", to: "終了位置(ファイル内)", fadeIn: "フェードイン", fadeInCurve: "フェードインのカーブ", fadeOut: "フェードアウト", fadeOutCurve: "フェードアウトのカーブ", reverse: "リバース", loop: "ループ", endless: "長さいっぱいまで", loopFrom: "ループの開始", loopTo: "ループの終了", crossfade: "ループのクロスフェード", length: "長さ", lengthHint: "4bars、1/2 など",
     alone: "{section}の{track}には、オーディオだけが入っています。", openClip: "オーディオを編集", withNotes: "ノートも入れる", withDrums: "ドラムも入れる",

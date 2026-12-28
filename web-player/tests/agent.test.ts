@@ -56,7 +56,10 @@ test("reading: an outline, then every line", async () => {
   assert.match((await use("edit_song", { edits: [{ old_text: "a", new_text: "b" }] })).error, /No song is open/);
   assert.match((await use("open_song", { id: "no" })).error, /No song/);
   assert.deepEqual([await use("open_song", { id: "first" }), shown()], [{ opened: "First Song" }, 1]);
-  const { outline, lines } = await use("read_song");
+  const { outline, lines, audio_files } = await use("read_song");
+  assert.equal(audio_files, undefined);
+  await studio.library.putAsset({ song: studio.desk.song!.id, path: "audio/声.wv", sha256: "0".repeat(64), size: 9, sampleRate: 48000, channels: 1, frames: 72000, changed: 1 });
+  assert.deepEqual((await use("read_song")).audio_files, ["audio/声.wv 1.50s"]);
   assert(outline.includes("6 track Bass") && outline.includes("16 section Chorus"), outline);
   let from: number | undefined = 1, text = "";
   while (from) { const part = await use("read_song", { from_line: from }); text += `${text && "\n"}${part.text}`; from = part.next_line; }

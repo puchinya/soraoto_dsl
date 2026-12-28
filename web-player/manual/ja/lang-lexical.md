@@ -52,7 +52,7 @@
 | 式 | `if` `else` `match` `with` `return` `_` |
 | まだ使えない | `tab` `strum` `component` |
 
-`tab`、`strum`、`component`と、音声を鳴らす`audio`は、今の版では使えません。使うとエラーになります。
+`tab`、`strum`、`component`は、今の版では使えません。使うとエラーになります。
 
 ## 数 {#numbers}
 
