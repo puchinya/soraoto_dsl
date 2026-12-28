@@ -9,7 +9,7 @@ export const en: Messages = {
     keepsLast: "{errors} error(s) · the last version keeps playing", notApplied: "Edit not applied · the last version keeps playing", undone: "Undone", redone: "Redone",
     exported: "Exported {name}", exportFailed: "Export failed: {message}", rendering: "Rendering {rate} Hz / {detail}…", rendered: "Rendered {name} · {size} MB", renderFailed: "Render failed: {message}",
     filesMissing: "{plugin} has no {names}, so it plays without them", filesOther: "{plugin} only has files with other contents for {names}, so it plays without them", plugin: "{plugin}: {detail}",
-    voices: "Making the voices… {percent}%", voiceFailed: "{plugin} could not make its sound: {detail}", making: "Making {ready}/{total}", again: "Try again",
+    voices: "Making the voices… {percent}%", voiceFailed: "{plugin} could not make its sound: {detail}", making: "Making {ready}/{total}", left: "about {n} s left", again: "Try again",
     notKept: "Not saved: {message}", twoTabs: "Another tab changed this song, too. What you wrote here is now “{title}”", arrived: "Replaced by what was changed elsewhere",
   },
   refused: {
@@ -43,9 +43,15 @@ export const en: Messages = {
     removeTitle: "Delete {name}?", removeUsed: "{n} song(s) use it and will have errors:\n{songs}", removeUnused: "No song uses it.", ownFiles: "Files and presets ({n}, {size})", keep: "Keep", dropToo: "Delete them, too",
     former: "{name} (earlier vendor)", addFile: "Add a file", noSlots: "This plugin takes no files", away: "On another device", coming: "On its way", fetch: "Get it on this device", presetGone: "This cannot be undone. Songs that used it do not change.", fileGone: "This cannot be undone. Songs that use this file will have the default sound.",
   },
+  buffer: {
+    title: "Voices to have before playing", auto: "Automatic", seconds: "{n} s", note: "A song starts when this much of its voices is made. “Automatic” starts when it will probably play to its end without a gap.", pace: "The last voices were made at about {n} times the speed of playing.",
+    measure: "Measure the line to the sound server", do: "Measure", again: "Measure again", stop: "Stop", use: "Use {time}", cost: "It uses up to {most} of data each time.", measuring: "Measuring… {used} of data used (at most {most})",
+    found: "Round trip {trip} ms · {speed} Mbps down · {used} of data used.", advice: "We suggest {time}.", slow: "The line is slower than the voices play, so we suggest “Automatic”.", unknown: "The speed is not known.", ended: "You stopped it. {used} of data used.", failed: "It could not be measured. {used} of data used.",
+  },
   server: {
     title: "Sound server", settings: "Settings of the sound server", off: "Not connected", connecting: "Connecting", waiting: "Waiting for permission", asking: "Waiting for the browser", askingHelp: "If the browser asks whether this site may connect to other apps and services on this computer, allow it.", on: "Connected", lost: "Server not found", here: "this computer", version: "version {version}",
     about: "Use instruments that run on this computer, such as VOICEVOX.", computerOnly: "For computers only. It does not work on phones and tablets.", port: "Port", connect: "Connect", again: "Reconnect", disconnect: "Disconnect", install: "How to install the server", stop: "Stop",
+    traffic: "Data used", trafficNote: "Since you opened this page", trafficIs: "{received} received · {sent} sent",
     compare: "On the page of the server, check that the number is the same and press Allow.", openPage: "Open the page to allow it", tracks: "used by {n} track(s)", unused: "not used in this song", making: "Making the voice", phrases: "phrase {ready} / {total}",
     stopped: "It stopped", restart: "Restart", unusable: "{name} cannot be used: {reason}", empty: "It has no instruments", agreed: "terms accepted", agreedAt: "You accepted these terms on {date}.", where: "Runs in the sound server of this computer.",
     getTitle: "Download {name}", from: "From: {host}", credit: "Credit for your work: {credit}", agree: "Accept the terms and download", terms: "Terms", showTerms: "Show the accepted terms", readTerms: "Read the terms", get: "Download", offline: "The sound server is not connected",

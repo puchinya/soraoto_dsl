@@ -47,14 +47,14 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
     }
     async close() { calls.push("close"); this.state = "closed"; }
   }
-  const song: Playing = {
-    async play(beat = 0, loop = null, from = 0) { calls.push(`play ${beat}${loop ? ` ${loop.from}-${loop.to}` : ""}${from ? ` from ${from}` : ""}`); status.beat = beat; },
+  const buffers: (number | undefined)[] = [], song: Playing = {
+    async play(beat = 0, loop = null, from = 0, buffer) { buffers.push(buffer); calls.push(`play ${beat}${loop ? ` ${loop.from}-${loop.to}` : ""}${from ? ` from ${from}` : ""}`); status.beat = beat; },
     async update(next) { calls.push("update"); await wait(answers.slow); if (answers.update) throw answers.update; loaded.push(next); },
     async stop() { calls.push("stop"); if (answers.stop) throw answers.stop; },
     mix() { calls.push("mix"); },
     beat: () => status.beat,
     timeOf: (beat) => beat / 2,
-    waits: () => answers.waits, async ready() { calls.push("ready"); return answers.ready(); }, renderAgain() { calls.push("again"); },
+    waits: (_beat, _loop, buffer) => { buffers.push(buffer); return answers.waits; }, async ready(_beat, _loop, buffer) { buffers.push(buffer); calls.push("ready"); return answers.ready(); }, renderAgain() { calls.push("again"); },
     async measure() { calls.push("measure"); },
     status: () => ({ ...status }),
     meters: () => ({ Bass: 0.5 }),
@@ -81,7 +81,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   };
   const session = new Session(services);
   session.check();
-  return { session, services, early, calls, loaded, saved, status, answers, contexts, outputs, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
+  return { session, services, early, buffers, calls, loaded, saved, status, answers, contexts, outputs, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
 }
 async function opened(text = FIRST_SONG, options: Parameters<typeof setUp>[0] = {}) { const all = setUp(options), document = new Document(text); await all.session.open(document); all.calls.length = 0; return { ...all, document }; }
 const started = async (session: Session) => { while (session.state.mode === "starting") await wait(2); };
@@ -206,8 +206,19 @@ test("a note that is tried sounds on the output that took the place of the lost 
   await wait(20);
 });
 
+test("the song asks for as much of its voices as the user wants", async () => {
+  const { session, answers, buffers, status, picture } = await opened();
+  await session.play(); await session.seek(2); await session.pause();
+  assert.deepStrictEqual(buffers.splice(0), [undefined, undefined, undefined], "the engine decides");
+  session.aids.buffer = 10; Object.assign(answers, { waits: true, ready: async () => true });
+  Object.assign(status, { rendering: { waiting: false, total: 4, ready: 4, share: 0, late: false, left: null, speed: 2.5, failed: [] } });
+  await session.play(); picture(100); await session.seek(2);
+  assert.deepStrictEqual([buffers, session.state.speed, session.state.rendering], [[10, 10, 1, 10], 2.5, null]);
+  await session.pause();
+});
+
 test("while the voices are made, the song waits, and can be stopped or moved", async () => {
-  const { session, calls, answers, status, picture } = await opened(), rendering = { waiting: true, total: 4, ready: 1, share: 0.5, late: false, failed: [] };
+  const { session, calls, answers, status, picture } = await opened(), rendering = { waiting: true, total: 4, ready: 1, share: 0.5, late: false, left: 3, speed: 2.5, failed: [] };
   let go = (_: boolean) => {};
   Object.assign(answers, { waits: true, ready: () => new Promise<boolean>((r) => { go = r; }) }); Object.assign(status, { rendering, finished: true });
   const playing = session.play();

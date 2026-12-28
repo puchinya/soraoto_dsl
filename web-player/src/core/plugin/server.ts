@@ -2,7 +2,7 @@
 // What it had the last time is kept, so that a song opens and can be edited without it.
 import { Encoded, Float, decode, encode } from "../../../../engine/host/cbor.ts";
 import { type FileOf, parameterValues, withPaths } from "../../../../engine/host/editor.ts";
-import { type Consent, DO, Line, PORT, Remote, RemoteError, type RemoteFile, type RemotePlugin, STATUS, type Server, moduleFor, serveRenderer } from "../../../../engine/host/remote.ts";
+import { type Consent, DO, Line, PORT, Remote, RemoteError, type RemoteFile, type RemotePlugin, STATUS, type Server, measure, moduleFor, serveRenderer } from "../../../../engine/host/remote.ts";
 import { descriptorOf } from "../../../../engine/host/descriptor.ts";
 import type { Descriptor } from "../../../../engine/host/types.ts";
 import type { Database, Row } from "../database.ts";
@@ -92,7 +92,7 @@ export class SoundServer {
     this.#stop = null;
     const line = this.#line;
     this.#line = null;
-    line?.end();
+    if (line) { this.#count(line); line.end(); }
   }
   async #open(asked: boolean) {
     this.#halt();
@@ -134,11 +134,19 @@ export class SoundServer {
   #again() { clearTimeout(this.#timer); this.#timer = setTimeout(() => void this.#open(false), STEPS[Math.min(this.#tries++, STEPS.length - 1)] * 1000); }
   #lost(reason: string) {
     if (!this.#line) return;
+    this.#count(this.#line);
     this.#line = null;
     this.#out.log("server.lost", { reason });
     this.#set({ mode: "lost", trouble: "absent", server: null, busy: new Set(), coming: {} });
     this.#again();
   }
+  /** Bytes of the lines that ended. */
+  #before = { sent: 0, received: 0 };
+  #count(line: Line) { this.#before = { sent: this.#before.sent + line.sent, received: this.#before.received + line.received }; }
+  /** Bytes that went to the server and came from it since the page was opened. */
+  get traffic() { const { sent, received } = this.#before; return { sent: sent + (this.#line?.sent ?? 0), received: received + (this.#line?.received ?? 0) }; }
+  /** Measures the line. Only the user begins this, as it costs up to `MOST_MEASURED` bytes. */
+  measure(asked: Parameters<typeof measure>[1]) { return measure(this.#now(), asked); }
   #now(): Line { if (!this.#line) throw new RemoteError("the sound server is not connected", 0, true); return this.#line; }
 
   // What it has

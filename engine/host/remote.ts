@@ -10,7 +10,7 @@ const HEAD = 16, PART = 16 << 10, WINDOW = 1 << 20, LAST = 1, PACKED = 2, MOST =
 const KIND = { CALL: 1, RETURN: 2, PART: 3, CANCEL: 4, CREDIT: 5, EVENT: 6 };
 /** Functions of the server itself, and from 32 on those of an instance. */
 export const DO = {
-  HELLO: 1, LIST_PLUGINS: 2, GET_ARCHIVE: 3, RESTART: 4, LIST_FILES: 5, READ_FILE: 6, WRITE_FILE: 7, RENAME_FILE: 8, REMOVE_FILE: 9, DOWNLOAD: 10, LIST_GRANTS: 11, REVOKE_GRANT: 12, CREATE: 13, DESTROY: 14, PING: 15, RESCAN: 16,
+  HELLO: 1, LIST_PLUGINS: 2, GET_ARCHIVE: 3, RESTART: 4, LIST_FILES: 5, READ_FILE: 6, WRITE_FILE: 7, RENAME_FILE: 8, REMOVE_FILE: 9, DOWNLOAD: 10, LIST_GRANTS: 11, REVOKE_GRANT: 12, CREATE: 13, DESTROY: 14, PING: 15, RESCAN: 16, MEASURE: 20,
   CONTROL: 32, ACTIVATE: 33, DEACTIVATE: 34, START_PROCESSING: 35, STOP_PROCESSING: 36, PROCESS: 37, RESET: 38, LATENCY: 39, TAIL: 40, RENDER: 41,
 };
 const EVENT = { PROGRESS: 1, FILES: 2, PLUGINS: 3, WAITING: 4 };
@@ -78,6 +78,8 @@ async function through(body: Uint8Array, stream: GenericTransformStream, most: n
 export class Line {
   server!: Server;
   over: string | null = null;
+  /** Bytes of the messages of this line. */
+  sent = 0; received = 0;
   #socket: WebSocket; #said: Said; #compress: boolean; #call = 0; #waiting = new Map<number, Waiting>(); #ping?: ReturnType<typeof setInterval>;
   #queues = new Map<number, Queue>(); #turns: number[] = []; #owed = new Map<number, number>();
   #hello: ((m: Message) => void) | null = null;
@@ -101,12 +103,12 @@ export class Line {
         clearTimeout(asking); clearTimeout(timer);
         // A program that throws the first message away would let the page wait for ever.
         timer = setTimeout(none, ANSWERS);
-        socket.send(write({ kind: KIND.CALL, flags: LAST, fn: DO.HELLO, instance: 0, call: 1, status: 0, body: encode({ version: VERSION, compress, ...(key && { key }) }) }));
+        line.#send({ kind: KIND.CALL, flags: LAST, fn: DO.HELLO, instance: 0, call: 1, status: 0, body: encode({ version: VERSION, compress, ...(key && { key }) }) });
       };
       socket.onclose = () => { clearTimeout(timer); if (line.#hello) stop(new RemoteError("there is no server", 0, true)); else line.end("the server is gone"); };
       // Safari does not close what it blocks.
       socket.onerror = () => { if (line.#hello) stop(new RemoteError("there is no server", 0, true)); };
-      socket.onmessage = ({ data }) => { try { line.#hear(read(data)); } catch (e) { line.end(String((e as Error).message)); } };
+      socket.onmessage = ({ data }) => { line.received += data.byteLength; try { line.#hear(read(data)); } catch (e) { line.end(String((e as Error).message)); } };
       line.#hello = (m) => {
         clearTimeout(timer);
         if (m.kind === KIND.EVENT && m.fn === EVENT.WAITING) { const w = decode(m.body); if (waiting) waiting(w.code, w.url); else stop(new RemoteError("the user has to allow this site", STATUS.cancelled)); return; }
@@ -168,7 +170,7 @@ export class Line {
   async ask(fn: number, request: object = {}, asked?: Asked): Promise<any> { const body = await this.call(0, fn, encode(request), asked); return body.length ? decode(body) : null; }
 
   #queue(instance: number) { let q = this.#queues.get(instance); if (!q) this.#queues.set(instance, (q = { list: [], credit: WINDOW })); return q; }
-  #send(m: Message) { if (this.over === null && this.#socket.readyState === 1) this.#socket.send(write(m) as Uint8Array<ArrayBuffer>); }
+  #send(m: Message) { if (this.over !== null || this.#socket.readyState !== 1) return; const bytes = write(m) as Uint8Array<ArrayBuffer>; this.sent += bytes.length; this.#socket.send(bytes); }
   /** Sends what the credit lets through, one message of each instance in turn. */
   #flow() {
     for (let idle = 0; idle < this.#turns.length;) {
@@ -221,6 +223,58 @@ export class Line {
   forget(instance: number) { this.#queues.delete(instance); this.#owed.delete(instance); this.#turns = this.#turns.filter((i) => i !== instance); }
 }
 const join = (parts: Uint8Array[], size: number) => { const out = new Uint8Array(size); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out; };
+
+/** What a measuring of the line may send and receive (spec §71.4), and what it takes at least. */
+export const MOST_MEASURED = 2_000_000, LEAST_MEASURED = 256 << 10;
+/** Bytes of one answer, the most answers on their way, milliseconds of the whole and of a time that tells the speed, and bytes per second that nobody needs to know better. */
+const NOISE = 16 << 10, ALONG = 16, TAKES = 3000, TELLS = 500, FAST = 2_500_000;
+/** Times are in milliseconds and `speed` in bytes per second, null when too little came. `used` counts both ways, with what was asked for and may still come. */
+export interface Measured { trip: number; speed: number | null; used: number }
+/** Measures the line. `signal` ends it early; what was found until then is the answer. */
+export async function measure(line: Line, { signal, used: tell }: { signal?: AbortSignal; used?(bytes: number): void } = {}): Promise<Measured> {
+  const begin = performance.now(), request = encode({ size: NOISE }), one = 2 * HEAD + request.length + NOISE;
+  let used = 0;
+  const over = () => signal?.aborted || performance.now() - begin >= TAKES, uses = (n: number) => { used += n; tell?.(used); };
+  let first = 0, last = 0, came = 0, asked = 0, along = 0, most = 4;
+  const speed = () => (came > NOISE && last > first ? (came - NOISE) / (last - first) * 1000 : null), known = () => came >= LEAST_MEASURED && (last - first >= TELLS || (speed() ?? Infinity) >= FAST);
+  // A line that hangs ends as any other.
+  let end = () => {};
+  const ended = new Promise<void>((done) => { end = done; }), timer = setTimeout(end, TAKES), trips: number[] = [];
+  signal?.addEventListener("abort", end);
+  try {
+    while (trips.length < 5 && !over()) { const t = performance.now(); uses(2 * HEAD); if (await Promise.race([line.call(0, DO.PING), ended])) trips.push(performance.now() - t); }
+    await Promise.race([ended, new Promise<void>((done, failed) => {
+      const more = () => {
+        if (over() || known() || (!along && used + one + CREDITS > MOST_MEASURED)) { done(); return; }
+        while (along < most && used + one + CREDITS <= MOST_MEASURED) {
+          // What comes first tells no speed, and until enough came the rest is not asked for.
+          if (asked >= LEAST_MEASURED && came < LEAST_MEASURED) break;
+          along++; asked += NOISE; uses(one);
+          line.call(0, DO.MEASURE, request).then((body) => {
+            along--; last = performance.now(); first ||= last; came += body.length; most = Math.min(ALONG, most + 1);
+            more();
+          }, failed);
+        }
+      };
+      more();
+    })]);
+  } finally { clearTimeout(timer); signal?.removeEventListener("abort", end); }
+  trips.sort((a, b) => a - b);
+  return { trip: trips[trips.length >> 1] ?? 0, speed: speed(), used };
+}
+/** All credits that one measuring can send. */
+const CREDITS = Math.ceil(MOST_MEASURED / (WINDOW / 2)) * (HEAD + 4);
+
+/** Seconds of sound to have before a song plays that a user can choose. */
+export const BUFFERS = [1, 2, 3, 5, 10, 15, 20, 30, 60];
+/** A long phrase in seconds, and the bytes that a second of sound takes at most. */
+const PHRASE = 8, SOUND = 100_000;
+/** What to choose on a line like this: enough for two long phrases on their way. Null when sound comes slower than it is heard, so that no fixed time suffices. */
+export function bufferFor({ trip, speed }: Pick<Measured, "trip" | "speed">): number | null {
+  if (speed === null || speed <= SOUND) return null;
+  const needs = 1 + 2 * (trip / 1000 + PHRASE * SOUND / speed);
+  return BUFFERS.find((b) => b >= needs) ?? BUFFERS.at(-1)!;
+}
 
 const OP = { CONFIGURE: 2, SET_FILE: 41 };
 export const fileOf = ({ slot, name, size, sha256 }: Named) => ({ slot, name, size, uri: `asset://${sha256}` });

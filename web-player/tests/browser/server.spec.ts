@@ -68,6 +68,28 @@ test("the dialog tells the places, and a revoked page has to ask again", async (
   await expect(mode(page)).toHaveAttribute("data-server", "off");
 });
 
+test("the user measures the line, sees what it costs, and takes the advice", async ({ page }) => {
+  await connected(page);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Settings", exact: true }).first().click();
+  const box = page.locator("dialog.settings"), row = box.locator(".so", { has: page.locator("#measure") });
+  await box.locator('[data-page="audio"]').click();
+  await expect(row).toContainText("It uses up to 2 MB of data each time.");
+  await shot(page, "measure");
+  await row.getByRole("button", { name: "Measure" }).click();
+  await expect(row).toContainText(/Round trip .* ms · .* Mbps down · \d+ KB of data used\. We suggest \d+ s\./);
+  const used = Number(await row.locator("#measure").getAttribute("data-used"));
+  expect(used).toBeGreaterThan(256 << 10); expect(used).toBeLessThanOrEqual(2_000_000);
+  await shot(page, "measured");
+  const use = row.getByRole("button", { name: /^Use / }), n = /\d+/.exec(await use.innerText())![0];
+  await use.click();
+  await expect(box.locator(".so", { hasText: "Voices to have before playing" }).locator("select")).toHaveValue(n);
+  await box.locator(".head button").click();
+  await page.locator("#serverState").click();
+  await expect(page.locator("#traffic")).toContainText(/\d+ [KM]B received · \d+ KB sent/);
+  await shot(page, "traffic");
+});
+
 const song = (plugin: string, id: string, words: string, state = "") => `title: "Served"\ntempo: 120\nimport plugin ${plugin} from "server:${id}"\ntrack Voice { sound: ${plugin}${state}  performance: vocal { language: "ja" } }\nsection A 2 {\n  Voice { @2 c4 d | e4 f | }\n  Voice.lyrics { "${words}" }\n}\narrangement { A }\n`;
 const status = (page: Page) => page.locator("#status"), says = (page: Page, key: string) => expect(status(page)).toHaveAttribute("data-status", key, { timeout: 25_000 });
 async function peakOf(page: Page) {

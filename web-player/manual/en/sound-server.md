@@ -38,14 +38,27 @@ When it says **Connected**, you can use it. From then on, a server that you have
 2. Choose VOICEVOX as the instrument of a [track with lyrics](lyrics.md).
 3. Click :icon-play: **Play**.
 
-The voice is made before it plays. The progress is at the bottom of the screen.
+The voice is made before it plays. The progress, and about how long it will take, is at the bottom of the screen.
 
 > [!CAUTION]
 > Before you publish a work, check the terms of each voice and the credit that it needs. The credit is shown when you download the voice.
 
+## Change how much is made before playing {#buffer}
+
+**Automatic** suits most songs. It starts when the song will probably play to its end without a gap. Choose a time yourself if you want to start sooner, or if the voice drops out.
+
+1. Open **Audio** in :icon-settings: **Settings**.
+2. Choose the seconds in **Voices to have before playing**. More is safer against gaps, less starts sooner.
+
+If you are not sure, click **Measure** in **Measure the line to the sound server**. When it suggests a time, the button beside it sets that time.
+
+Measuring uses up to 2 MB of data each time. The amount is shown while it measures and when it is done. Click **Stop** to end it early. It never starts by itself.
+
 ## Change the settings {#settings}
 
 When it is connected, click **Connected** at the bottom of the screen. The settings of the sound server open.
+
+**Data used** is what went to the sound server and came from it since you opened this page.
 
 **Allowed sites** lists the browsers that may use this server. Click **Revoke** for one that you no longer use, and it cannot connect any more.
 

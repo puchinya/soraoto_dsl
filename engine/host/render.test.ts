@@ -75,6 +75,25 @@ const base = song(four), silent = song(four, { level: 0 }), whole = await render
   kept.set("a", sound(40)); kept.set("b", sound(40)); kept.get("a"); kept.set("c", sound(40));
   check("the sound that was used last is kept", kept.bytes === 80 && kept.get("a") && !kept.get("b") && kept.get("c"));
 }
+{
+  // Phrases of a quarter of a second, each half a second after the other, that take 0.6 s: slower than they are heard.
+  const quick = (tag: string) => { const made = song(Array.from({ length: 10 }, (_, k): [number, [string, string]] => [k * 4, ["slow", `${tag}${k}`]])); Object.assign(made.plan, { tempo: [[0, null, 480, 480, 0]], length: 40 }); return made; };
+  const played = async (name: string, buffer?: number, at = 0) => {
+    const on = await createEngine({ alone: ALONE, engine, relay, workers: 2 }), { plan, sources } = quick(name), s = await on.load(plan, sources, { mode: "realtime" });
+    await s.connect(output());
+    let began = -1, late = false, told = false;
+    const playing = s.play({ at, buffer });
+    await wait(() => { const r = s.status().rendering!; if (r.waiting && r.left! > 0) told = true; if (r.waiting || (began < 0 && s.status().position <= at)) return false; if (began < 0) began = r.ready; late ||= r.late; return r.ready === r.total && s.status().position > at + 48_000; });
+    await playing;
+    const { speed } = s.status().rendering!;
+    await s.dispose();
+    return { began, late, told, speed };
+  };
+  const [auto, one, three] = await Promise.all([played("a"), played("b", 1), played("c", 3)]);
+  check("a song with a slow voice waits until nothing will be missing", auto.began >= 3 && auto.began < 10 && !auto.late && auto.told, `began with ${auto.began} of 10`);
+  check("the user can choose how much is there first", one.began >= 2 && one.began < auto.began + 1 && three.began >= 6 && three.began < 10, `${one.began} and ${three.began} of 10`);
+  check("the pace of the voice is known", auto.speed! > 0.2 && auto.speed! < 0.45, auto.speed);
+}
 /** The sum of the parts, to see what an edit asks for. */
 async function edited(name: string, next: Made, count: number, memory: "shared" | "isolated" = "shared") {
   const on = await createEngine({ alone: ALONE, engine, relay, workers: 2 }), s = await on.load(base.plan, base.sources.map((x) => ({ memory, ...x })), { mode: "realtime" }), node: any = await s.connect(output());

@@ -250,7 +250,7 @@ class Song {
     this.#setup = { modules, memory, stackSize: STACK, stack, units: [] };
     this.#control = instantiate(this.#setup, workers, { asset: (uri) => { const bytes = this.#files.get(uri); return bytes && bytesAsset(bytes); } });
     this.#x = this.#control.engine;
-    this.#rendered = new Rendered({ x: this.#x, memory, rate: engine.sampleRate, renderers: engine.renderers, position: () => this.#position(), playing: () => !!this.#playing });
+    this.#rendered = new Rendered({ x: this.#x, memory, rate: engine.sampleRate, renderers: engine.renderers, position: () => this.#position(), playing: () => this.#playing });
     const made = await this.#made(plan, parts, []);
     this.#h = this.#rendered.engine = this.#checked(this.#x.engine_new(made.song, made.slots, workers));
     this.#adopt(plan, made);
@@ -540,31 +540,32 @@ class Song {
   /**
    * Plays from sample `at`, also while already playing. `loop` is `[start, end]`. `frames` limits a song without a loop.
    * With `from`, a time of the AudioContext, the song waits for it. The song is ready long before, so it begins exactly then.
+   * `buffer` are the seconds of rendered sound that must be there first. Without it, the engine decides from the pace of the renderers.
    */
-  async play({ at = 0, loop = null, frames = this.length - at, from = 0 }: { at?: number; loop?: Loop; frames?: number; from?: number } = {}) {
+  async play({ at = 0, loop = null, frames = this.length - at, from = 0, buffer }: { at?: number; loop?: Loop; frames?: number; from?: number; buffer?: number } = {}) {
     const { signal } = this.#wait(), x = this.#x, beats = [at, ...(loop ?? [])].map((s) => this.beatAt(s)), rest = frames - (this.length - at);
     const begin = async ([at, ...ends]: number[], frames: number) => { await this.#output?.hold(from); this.#start(at, loop && [ends[0], ends[1]], loop ? 0xffffffff : Math.ceil(frames / FRAMES)); this.#waits = null; };
     const missing = await this.#queue(async () => {
       await this.#halt();
       if (signal.aborted) return false;
-      if (this.#rendered.near(at, loop)) return true;
+      if (this.#rendered.near(at, loop, buffer)) return true;
       await begin([at, ...(loop ?? [])], frames);
       return false;
     });
     if (!missing) return;
     // An edit may come meanwhile. Then the beats stay.
     const places = () => beats.map((b) => x.engine_sample(this.#h, b));
-    await this.#rendered.ready(() => { const [at, ...ends] = places(); return [at, loop && [ends[0], ends[1]]]; }, signal);
+    await this.#rendered.ready(() => { const [at, ...ends] = places(); return [at, loop && [ends[0], ends[1]]]; }, signal, buffer);
     if (!signal.aborted) await this.#queue(async () => { if (!signal.aborted) { const now = places(); await begin(now, this.length - now[0] + rest); } });
   }
   /** Ends the waiting for rendered sound, and begins another one. */
   #wait() { this.#waits?.abort(); return this.#waits = new AbortController(); }
   /** Whether `play` would wait for rendered sound. */
-  waits({ at = 0, loop = null }: { at?: number; loop?: Loop } = {}) { return !this.#over && this.#rendered.near(at, loop); }
+  waits({ at = 0, loop = null, buffer }: { at?: number; loop?: Loop; buffer?: number } = {}) { return !this.#over && this.#rendered.near(at, loop, buffer); }
   /** Waits until the rendered sound near `at` is there, as `play` does. False when another call to play, stop or end the song came. */
-  async ready({ at = 0, loop = null }: { at?: number; loop?: Loop } = {}) {
+  async ready({ at = 0, loop = null, buffer }: { at?: number; loop?: Loop; buffer?: number } = {}) {
     const waits = this.#wait();
-    await this.#rendered.ready(() => [at, loop], waits.signal);
+    await this.#rendered.ready(() => [at, loop], waits.signal, buffer);
     if (this.#waits === waits) this.#waits = null;
     return !waits.signal.aborted;
   }

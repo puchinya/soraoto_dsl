@@ -88,14 +88,14 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
   /** The edit that goes in. A beat means a place in the song after it, so what starts or stops waits for it, in the order of the calls. */
   let changed: Promise<void> = Promise.resolve();
   return {
-    /** Plays from a beat, also while already playing. With a loop it goes on until it is stopped. With `from` it waits for that time of the context. */
-    play: (beat = 0, loop: { from: number; to: number } | null = null, from = 0) => changed.then(() => {
+    /** Plays from a beat, also while already playing. With a loop it goes on until it is stopped. With `from` it waits for that time of the context. `buffer`: seconds of made sound to have first; else the engine decides. */
+    play: (beat = 0, loop: { from: number; to: number } | null = null, from = 0, buffer?: number) => changed.then(() => {
       const at = song.sampleAt(beat);
-      return loop ? song.play({ at, loop: [song.sampleAt(loop.from), song.sampleAt(loop.to)], from }) : song.play({ at, frames: song.length + tail - at, from });
+      return loop ? song.play({ at, loop: [song.sampleAt(loop.from), song.sampleAt(loop.to)], from, buffer }) : song.play({ at, frames: song.length + tail - at, from, buffer });
     }),
     /** Whether sound that is made ahead of time is not there yet (spec §31.16). `ready` waits for it, and is false when something else came. */
-    waits: (beat: number, loop: { from: number; to: number } | null) => song.waits({ at: song.sampleAt(beat), loop: loop && [song.sampleAt(loop.from), song.sampleAt(loop.to)] }),
-    ready: (beat: number, loop: { from: number; to: number } | null) => song.ready({ at: song.sampleAt(beat), loop: loop && [song.sampleAt(loop.from), song.sampleAt(loop.to)] }),
+    waits: (beat: number, loop: { from: number; to: number } | null, buffer?: number) => song.waits({ at: song.sampleAt(beat), loop: loop && [song.sampleAt(loop.from), song.sampleAt(loop.to)], buffer }),
+    ready: (beat: number, loop: { from: number; to: number } | null, buffer?: number) => song.ready({ at: song.sampleAt(beat), loop: loop && [song.sampleAt(loop.from), song.sampleAt(loop.to)], buffer }),
     /** Tries again to make what failed. */
     renderAgain: () => song.renderAgain(),
     /** The beat that leaves the engine now. */

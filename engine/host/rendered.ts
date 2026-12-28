@@ -6,8 +6,14 @@ import type { Descriptor, EngineExports, Loop, Plan, Rendered as Sound, Renderin
 
 /** Bytes of a part in a list for the engine. */
 const PART = 24;
-/** Seconds after the start that must be ready before a song plays. */
-const AHEAD = 1;
+/** Seconds after the start that must be ready before a song plays, and those that a phrase should come early. */
+const LEAST = 1, SPARE = 0.5;
+/** How soon a phrase is heard by a song that is at `at`, in samples. */
+function due(p: Phrase, at: number, loop: Loop) {
+  const end = p.at + p.request.length, inside = loop && at < loop[1] ? loop : null;
+  if (end > at && !(inside && p.at >= inside[1])) return Math.max(0, p.at - at);
+  return inside && p.at < inside[1] && end > inside[0] ? inside[1] - at + Math.max(0, p.at - inside[0]) : Infinity;
+}
 
 interface Singer { id: string; name: string; d: Descriptor; renderer: Renderer; params: Record<string, Value>; state?: Uint8Array; files: SongFile[]; source: string; leave(): void }
 interface Placed extends Phrase { key: string }
@@ -24,12 +30,14 @@ const hash = async (text: string) => Array.from(new Uint8Array(await crypto.subt
 export type Part = { id: string; descriptor: Descriptor; preset?: string | number; params: Record<string, Value>; state?: Uint8Array; files: SongFile[]; renderer?: Source["renderer"] };
 
 export class Rendered {
-  #x: EngineExports; #memory: WebAssembly.Memory; #rate: number; #renderers: Renderers; #position: () => number; #playing: () => boolean;
+  #x: EngineExports; #memory: WebAssembly.Memory; #rate: number; #renderers: Renderers; #position: () => number; #playing: () => { loop: Loop } | null;
   /** Set once the engine is there. */
   engine = 0;
   #voices: (Voice | undefined)[] = []; #sounds = new Map<string, Stored>(); #lists = new Map<number, string[]>(); #old: { list: number; id: string }[] = [];
   #wants = new Map<string, () => void>(); #failed = new Map<string, string>(); #share = 0; #waiting = new Set<() => void>(); #over = false;
-  constructor({ x, memory, rate, renderers, position, playing }: { x: EngineExports; memory: WebAssembly.Memory; rate: number; renderers: Renderers; position(): number; playing(): boolean }) { [this.#x, this.#memory, this.#rate, this.#renderers, this.#position, this.#playing] = [x, memory, rate, renderers, position, playing]; }
+  /** What a song that waits needs, and where it will begin. */
+  #aim: (() => { waits: boolean; left: number | null }) | null = null; #from: (() => [at: number, loop: Loop]) | null = null;
+  constructor({ x, memory, rate, renderers, position, playing }: { x: EngineExports; memory: WebAssembly.Memory; rate: number; renderers: Renderers; position(): number; playing(): { loop: Loop } | null }) { [this.#x, this.#memory, this.#rate, this.#renderers, this.#position, this.#playing] = [x, memory, rate, renderers, position, playing]; }
 
   /** Checks a plugin and what the caller lets it run. */
   static check({ descriptor: d, renderer, preset }: Pick<Part, "descriptor" | "renderer" | "preset">) {
@@ -99,9 +107,9 @@ export class Rendered {
   }
   /** How soon a phrase is heard, in samples. What lies behind comes last. */
   #place(key: string) {
-    const now = this.#position();
+    const [now, loop] = this.#from?.() ?? [this.#position(), this.#playing()?.loop ?? null];
     let best = Infinity;
-    for (const v of this.#voices) for (const p of v?.phrases ?? []) if (p.key === key) best = Math.min(best, p.at + p.request.length > now ? Math.max(0, p.at - now) : 1e12 + p.at);
+    for (const v of this.#voices) for (const p of v?.phrases ?? []) if (p.key === key) best = Math.min(best, Math.min(due(p, now, loop), 1e12 + p.at));
     return best;
   }
 
@@ -169,13 +177,43 @@ export class Rendered {
     for (const v of this.#voices) for (const p of v?.phrases ?? []) if (!this.#sounds.has(p.key) && !this.#failed.has(p.key) && among(p)) n++;
     return n;
   }
-  /** Whether a song that begins at `at` misses phrases of its first second. Phrases that failed count as silence. */
-  near(at: number, loop: Loop) {
-    const near = (from: number) => (p: Phrase) => p.at < from + AHEAD * this.#rate && p.at + p.request.length > from, parts = [near(at), ...(loop && loop[1] - at < AHEAD * this.#rate ? [near(loop[0])] : [])];
-    return this.#missing((p) => parts.some((f) => f(p))) > 0;
+  /**
+   * Whether a song that begins at `at` has to wait, and for how many seconds. With `buffer`, until that many seconds of sound are there.
+   * Without it, until every later phrase will probably be there in time. Phrases that failed count as silence.
+   */
+  #wait(at: number, loop: Loop, buffer?: number): { waits: boolean; left: number | null } {
+    const least = Math.max(LEAST, buffer ?? 0) * this.#rate, all = new Map<Renderer, { key: string; due: number; sound: number }[]>();
+    for (const v of this.#voices) for (const p of v?.phrases ?? []) if (!this.#sounds.has(p.key) && !this.#failed.has(p.key)) { const list = all.get(v!.singer.renderer) ?? []; all.set(v!.singer.renderer, list); list.push({ key: p.key, due: due(p, at, loop), sound: p.request.length / this.#rate }); }
+    let waits = false, left: number | null = 0;
+    for (const [renderer, list] of all) {
+      const { running, pace } = renderer, cost = pace.careful;
+      // They are made in this order, one after the other. A phrase that comes twice is made once.
+      list.sort((a, b) => Number(b.key === running?.key) - Number(a.key === running?.key) || (a.due === b.due ? 0 : a.due - b.due));
+      let time = 0;
+      const seen = new Set<string>(), ends = list.map((p) => { if (!seen.has(p.key)) { seen.add(p.key); time += p.sound * cost; } return time; });
+      // The song may begin after the first ones when the rest comes in time from there.
+      let first = list.length, latest = 0;
+      for (; first > 0; first--) {
+        const p = list[first - 1], from = first > 1 ? ends[first - 2] : 0;
+        if (p.due < least) break;
+        if (buffer === undefined) latest = Math.max(latest, ends[first - 1] + SPARE - p.due / this.#rate);
+        if (from < latest) break;
+      }
+      if (!first) continue;
+      waits = true;
+      if (left !== null) left = pace.mean === null ? null : Math.max(left, ends[first - 1] - (running?.seconds ?? 0), 1);
+    }
+    return { waits, left: waits && left !== null ? Math.ceil(left) : null };
   }
+  /** Whether a song that begins at `at` has to wait. */
+  near(at: number, loop: Loop, buffer?: number) { return this.#wait(at, loop, buffer).waits; }
   /** Waits until a song can begin, or until `signal`. */
-  ready(places: () => [at: number, loop: Loop], signal: AbortSignal) { return this.#until(() => !this.near(...places()), signal); }
+  async ready(places: () => [at: number, loop: Loop], signal: AbortSignal, buffer?: number) {
+    const aim = this.#aim = () => this.#wait(...places(), buffer), from = this.#from = places;
+    await this.#until(() => !aim().waits, signal);
+    if (this.#aim === aim) this.#aim = null;
+    if (this.#from === from) this.#from = null;
+  }
   /** Waits for every phrase. A failed one is an error, after another try with what failed before. */
   async all(signal: AbortSignal, onProgress: (share: number) => void = () => {}) {
     const total = this.#voices.reduce((n, v) => n + (v?.phrases.length ?? 0), 0);
@@ -208,7 +246,8 @@ export class Rendered {
       }
       if (reason) failed.push({ id: v.singer.id, plugin: v.singer.name, reason, stopped: !!v.singer.renderer.stopped });
     }
-    return total ? { waiting, total, ready, share: this.#share, late, failed } : null;
+    const paces = this.#voices.flatMap((v) => v?.singer.renderer.pace.mean ?? []);
+    return total ? { waiting, total, ready, share: this.#share, late, left: waiting ? this.#aim?.().left ?? null : null, speed: paces.length ? Number((1 / Math.max(...paces, 0.001)).toPrecision(2)) : null, failed } : null;
   }
   /** Tries again what failed. */
   again() {
