@@ -55,7 +55,7 @@ export const ja = {
     absent: "このPCで音源サーバーを起動してから、接続し直してください。ポートがサーバーの設定と同じかも確かめてください。", blocked: "SafariはサイトからこのPCへの接続を止めます。ChromeかFirefoxで開いてください。", permission: "ブラウザのサイトの設定で「ローカルネットワークへのアクセス」を許可してから、接続し直してください。",
     refused: "使うには、もう一度接続して、サーバーの画面で許可してください。", busy: "先にサーバーの画面で、ほかのサイトの許可に答えてください。", version: "Web Playerと音源サーバーを、どちらも新しい版にしてください。",
   },
-  welcome: { syncText: "ほかの端末の曲を取り込みます", title: "曲を選んで始めます", open: "ようこそ画面を開く", newText: "8小節の空の曲から始めます", file: "ファイルから取り込む", fileText: ".soraoto のファイルを選びます", recent: "プロジェクト", all: "{n}曲をすべて出す", samples: "サンプル曲 ({n})", kinds: "ジャンル", skip: "次からは、前回の曲を開く" },
+  welcome: { tagline: "思いついた曲を、ブラウザですぐ形に。", syncText: "曲を自動でバックアップし、ほかの端末と同期します", title: "曲を選んで始めます", open: "ようこそ画面を開く", newText: "8小節の空の曲から始めます", file: "ファイルから取り込む", fileText: ".soraoto のファイルを選びます", recent: "プロジェクト", all: "{n}曲をすべて出す", samples: "サンプル曲 ({n})", kinds: "ジャンル", skip: "次からは、前回の曲を開く" },
   time: { now: "たった今", minutes: "{n}分前", hours: "{n}時間前" },
   transport: { play: "再生", pause: "一時停止", stop: "止めて、始めた所へ戻る。もう一度押すと曲の先頭へ", first: "曲の先頭へ", previous: "前のセクションへ", next: "次のセクションへ", loop: "このセクションを繰り返す", metronome: "メトロノーム", countIn: "再生の前に1小節数える" },
   lcd: { place: "小節.拍", section: "セクション", tempo: "テンポ", meter: "拍子", key: "調", formula: "式で書かれているので、ソースで直します" },
