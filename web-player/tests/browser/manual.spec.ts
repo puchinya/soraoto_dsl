@@ -197,7 +197,8 @@ test("a picture that is not kept says so without a network", async ({ page, brow
   if (await page.locator(".welcome").isVisible()) await page.locator("#samples .card").first().click();
   await page.locator("#helpBtn").click(); await help(page).locator("[data-help=mix]").click();
   await expect(help(page).locator("h1")).toHaveText("Balance volume and pan"); await expect(help(page).locator("article")).toContainText("Find the balance");
-  await help(page).locator("article .gone, article img").first().scrollIntoViewIfNeeded();
+  // The heading above the picture stays, while the picture may go at any moment.
+  await help(page).locator("article h2").first().scrollIntoViewIfNeeded();
   await expect(help(page).locator("article .gone")).toContainText("The mixer with tracks"); await expect(help(page).locator("article img")).toHaveCount(0);
 });
 
