@@ -167,6 +167,22 @@ pub struct Track {
     pub notes: Vec<Note>,
 }
 
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Place {
+    PreEffects,
+    PreFader,
+    PostFader,
+}
+
+/// A place where the sound of one channel is also given to the host (spec §52.5).
+#[derive(Clone, Debug)]
+pub struct Tap {
+    pub from: usize,
+    pub at: Place,
+    /// Decibels.
+    pub gain: Curve,
+}
+
 #[derive(Clone, Debug)]
 pub struct Plan {
     pub tempo: Vec<Tempo>,
@@ -178,6 +194,7 @@ pub struct Plan {
     pub edges: Vec<Edge>,
     pub plugins: Vec<Plugin>,
     pub tracks: Vec<Track>,
+    pub taps: Vec<Tap>,
 }
 
 fn list<T>(r: &mut Reader, mut item: impl FnMut(&mut Reader) -> Option<T>) -> Option<Vec<T>> {
@@ -251,6 +268,20 @@ fn edge(r: &mut Reader) -> Option<Edge> {
         Some(())
     })?;
     Some(Edge { id, from: from?, to: to?, pre, gain })
+}
+
+fn tap(r: &mut Reader) -> Option<Tap> {
+    let (mut from, mut at, mut gain) = (None, None, Curve::constant(0.0));
+    fields(r, |key, r| {
+        match key {
+            b"from" => from = Some(index(r)?),
+            b"at" => at = Some(*[Place::PreEffects, Place::PreFader, Place::PostFader].get(index(r)?)?),
+            b"gain" => gain = curve(r)?,
+            _ => return None,
+        }
+        Some(())
+    })?;
+    Some(Tap { from: from?, at: at?, gain })
 }
 
 fn param(r: &mut Reader) -> Option<Param> {
@@ -346,7 +377,7 @@ fn tempo(r: &mut Reader) -> Option<Tempo> {
 impl Plan {
     /// On failure returns the byte position of the first item that was not understood.
     pub fn decode(bytes: &[u8]) -> Result<Self, usize> {
-        let mut p = Self { tempo: Vec::new(), meter: Vec::new(), length: 0.0, channels: Vec::new(), master: usize::MAX, edges: Vec::new(), plugins: Vec::new(), tracks: Vec::new() };
+        let mut p = Self { tempo: Vec::new(), meter: Vec::new(), length: 0.0, channels: Vec::new(), master: usize::MAX, edges: Vec::new(), plugins: Vec::new(), tracks: Vec::new(), taps: Vec::new() };
         let mut r = Reader::new(bytes);
         let done = fields(&mut r, |key, r| {
             match key {
@@ -358,6 +389,7 @@ impl Plan {
                 b"edges" => p.edges = list(r, edge)?,
                 b"plugins" => p.plugins = list(r, plugin)?,
                 b"tracks" => p.tracks = list(r, track)?,
+                b"taps" => p.taps = list(r, tap)?,
                 _ => return None,
             }
             Some(())

@@ -19,7 +19,7 @@ The bottom left of the screen shows the number of errors. Click it for a list. T
 
 ## The file sounds different {#different}
 
-- Something is missing: check **M** and **S** of the tracks. They also affect exported audio.
+- Something is missing: check **M** and **S** of the tracks. They also affect exported audio, but not **Export tracks as WAV**.
 - The level differs: check **Normalize** under **WAV export** in the **Song settings**.
 - The end of the reverb is cut: raise **Longest audio tail** in the same place.
 

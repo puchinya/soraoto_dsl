@@ -233,7 +233,7 @@ class Song {
   /** The plugins in the order of the plan, and the units their code lives in. */
   #items: Item[] = []; /** Instances that were replaced and still sound. */ #ringing: Item[] = []; #files = new Map<string, Uint8Array>(); #units = new Map<WebAssembly.Module, Unit>(); #key = 0; #holes: number[] = [];
   #rendered!: Rendered; /** Ends the waiting for rendered sound. */ #waits: AbortController | null = null;
-  #scratch = 0; #scratchSize = 0; #tracks = 0; #channels = 0;
+  #scratch = 0; #scratchSize = 0; #tracks = 0; #channels = 0; #taps = 0;
   #audioStack = 0; #output: Output | null = null; #feed: FeedOutput | null = null; #working = false; #last: Promise<unknown> = Promise.resolve();
   #lead = RING; #underruns = 0; #metered = 0; #playing: { loop: Loop } | null = null; #failed = false;
   /** Whether threads got the memory, and the last status of a song that ended. */
@@ -453,7 +453,7 @@ class Song {
   /** Takes over what `#make` made, once the engine has it. */
   #adopt(plan: Plan, made: Made) {
     [this.#items, this.#ringing] = [made.items, made.ringing];
-    [this.#tracks, this.#channels] = [plan.tracks.length, plan.channels.length];
+    [this.#tracks, this.#channels, this.#taps] = [plan.tracks.length, plan.channels.length, plan.taps?.length ?? 0];
     this.#x.engine_free(made.slots, made.bytes, 4);
     const size = Math.max(48, this.#tracks);
     if (size <= this.#scratchSize) return;
@@ -667,7 +667,7 @@ class Song {
 
   /** Renders `frames` samples from `at` as fast as the threads allow. `onBlock(left, right)` gets views that it must copy.
    *  The rendered sound of the whole song comes first, and `onRendered` hears how much of it is there. */
-  async render({ at = 0, loop = null, frames = this.length - at, onBlock, onRendered }: { onRendered?(share: number): void; at?: number; loop?: Loop; frames?: number; onBlock(left: Float32Array, right: Float32Array): void }) {
+  async render({ at = 0, loop = null, frames = this.length - at, onBlock, onRendered, onTap }: { onRendered?(share: number): void; /** Gets the block of each tap of the plan before `onBlock` gets that of the master. */ onTap?(tap: number, left: Float32Array, right: Float32Array): void; at?: number; loop?: Loop; frames?: number; onBlock(left: Float32Array, right: Float32Array): void }) {
     if (this.#output) throw new Error("a song with an output cannot be rendered");
     const x = this.#x, h = this.#h;
     await this.#halt();
@@ -677,9 +677,12 @@ class Song {
     this.#waits = null;
     const blocks = Math.ceil(frames / FRAMES);
     this.#start(at, loop, blocks);
+    const block = (p: number) => [new Float32Array(this.#memory.buffer, p, FRAMES), new Float32Array(this.#memory.buffer, p + FRAMES * 4, FRAMES)] as const, all = Array.from({ length: onTap ? this.#taps : 0 }, (_, t) => t);
     for (let i = 0; i < blocks;) {
-      const p = x.engine_pull(h) >>> 0;
-      if (p) { onBlock(new Float32Array(this.#memory.buffer, p, FRAMES), new Float32Array(this.#memory.buffer, p + FRAMES * 4, FRAMES)); i++; continue; }
+      const taps = all.map((t) => x.engine_tap(h, t) >>> 0), ready = taps.every(Boolean);
+      if (ready) taps.forEach((p, t) => onTap!(t, ...block(p)));
+      const p = ready && x.engine_pull(h) >>> 0;
+      if (p) { onBlock(...block(p)); i++; continue; }
       this.#check();
       if (this.#engine.alone) { this.#turn(); await breath(); } else await pause();
     }

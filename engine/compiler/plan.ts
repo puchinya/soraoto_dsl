@@ -7,7 +7,7 @@ import type { Ease, Source } from "./events.ts";
 import { random } from "./ids.ts";
 import { MASTER } from "./mix.ts";
 import type { Ratio } from "./ratio.ts";
-import type { Channel, Control, Device, Level, Lyric, Performance, Segment, Song, Track } from "./song.ts";
+import type { Channel, Control, Device, Level, Lyric, Performance, Segment, Song, Tap, Track } from "./song.ts";
 import { type SlotFiles, stateBytes } from "./state.ts";
 
 /** Something the engine cannot play as written. An error is left out of the plan, and the rest plays. */
@@ -20,6 +20,8 @@ export interface Built {
   sources: PlanSource[];
   /** Name of the track behind each of `plan.tracks`. A lane that only ducks has the name of its track. */
   tracks: string[];
+  /** When each channel of the song is muted. */
+  mutes: ReadonlyMap<string, Curve>;
   problems: Problem[];
 }
 
@@ -116,7 +118,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
   const meter: NonNullable<Plan["meter"]> = song.meters.map((m) => [beatOf(m.at), m.numerator, m.denominator]);
   // The pickup is a short bar.
   if (lead > 0 && meter.length) meter.unshift([0, meter[0][1], meter[0][2]]);
-  const plan: Plan = { tempo, meter, length, channels: [], master: -1, edges: [], plugins: [], tracks: [] }, sources: PlanSource[] = [], tracks: string[] = [];
+  const plan: Plan = { tempo, meter, length, channels: [], master: -1, edges: [], plugins: [], tracks: [] }, sources: PlanSource[] = [], tracks: string[] = [], mutes = new Map<string, Curve>();
 
   /** `id` stays the same when other parts of the song are edited. */
   const add = (id: string, device: Device, more: PlanPlugin = {}): number => {
@@ -156,6 +158,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
       return a ? curveOf(a.segments, rest) : rest;
     };
     const mute = curve("mute", Number(c.mute)), silenced = (gain: Curve) => loud(gain, mute);
+    mutes.set(id, mute);
     out.gain = silenced(curve("gain", c.gain));
     out.balance = placed(curve("pan", c.pan), curve("balance", c.balance ?? 0));
     out.width = curve("width", c.width ?? 1);
@@ -297,5 +300,12 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     const track = song.tracks.find((t) => t.name === name)!;
     part(track, id, instruments.get(id)!, named.get(name)!.sound!, track.events.filter((e) => e.drum === lane));
   }
-  return { plan, sources, tracks, problems };
+  return { plan, sources, tracks, mutes, problems };
+}
+
+const TAPS: Tap[] = ["pre_effects", "pre_fader", "post_fader"];
+/** The plan with taps at some channels of the song, in this order (spec §52.5). */
+export function withTaps({ plan, mutes }: Pick<Built, "plan" | "mutes">, channels: string[], tap: Tap): Plan {
+  // The fader follows the mute already.
+  return { ...plan, taps: channels.map((name) => ({ from: plan.channels.findIndex((c) => c.id === name), at: TAPS.indexOf(tap), gain: tap === "post_fader" ? 0 : loud(0, mutes.get(name) ?? 0) })) };
 }

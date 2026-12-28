@@ -27,6 +27,8 @@ export interface Plan {
   edges: Edge[];
   plugins: PlanPlugin[];
   tracks: PlanTrack[];
+  /** Channels that `render` also gives one by one: 0 before the inserts, 1 before the fader, 2 behind it. */
+  taps?: { from: number; at: number; gain: Curve }[];
 }
 
 export type Value = number | string | boolean;
@@ -122,7 +124,7 @@ export type EngineExports = Record<
   | "engine_alloc" | "engine_free" | "engine_used" | "engine_new" | "engine_check" | "engine_song" | "engine_song_free" | "engine_fits" | "engine_capacity"
   | "engine_song_sample" | "engine_song_beat" | "engine_song_rendered" | "engine_parts" | "engine_parts_free" | "engine_rendered" | "engine_heard"
   | "engine_length" | "engine_sample" | "engine_beat" | "engine_status" | "engine_meter" | "engine_set_audible" | "engine_set_lead"
-  | "engine_start" | "engine_stop" | "engine_pull" | "engine_park" | "engine_parked" | "engine_fade_out" | "engine_faded" | "engine_assume_faded"
+  | "engine_start" | "engine_stop" | "engine_pull" | "engine_tap" | "engine_park" | "engine_parked" | "engine_fade_out" | "engine_faded" | "engine_assume_faded"
   | "engine_prepare" | "engine_swap" | "engine_cut" | "engine_reached" | "engine_work" | "engine_step" | "engine_available" | "engine_recover" | "engine_store8" | "builtin_describe", Call
 > & { __stack_pointer: WebAssembly.Global; __indirect_function_table: WebAssembly.Table };
 

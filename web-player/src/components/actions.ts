@@ -93,7 +93,7 @@ export function useActions() {
   const exportMenu = (): (Entry | null)[] => {
     const midi = (label: string, garageBand = false): Entry => ({ label, get off() { return !store.idle || !store.state.made; }, run: () => void session.exportMidi(garageBand) });
     const sound = (label: string, format: "wav" | "opus"): Entry => ({ label, get off() { return !store.canPlay || !store.state.made; }, run: () => void session.render(format) });
-    return [midi(t("tools.midi")), midi(t("tools.garageBand"), true), sound(t("tools.wav"), "wav"), sound(t("tools.opus"), "opus")];
+    return [midi(t("tools.midi")), midi(t("tools.garageBand"), true), sound(t("tools.wav"), "wav"), { label: t("tools.stems"), get off() { return !store.canPlay || !store.state.made; }, run: () => { desk.stems = true; } }, sound(t("tools.opus"), "opus")];
   };
   const fileMenu = (at: HTMLElement) => desk.openMenu(at, [{ label: t("menu.keep"), keys: "Mod+S", run: () => void studio.save() }, { label: t("menu.saveFile"), keys: "Shift+Mod+S", run: () => void saveSong(desk.source, desk.title) }, null, ...exportMenu()]);
   async function openSong(id: string) { await session.stop(); await studio.openSong(id); desk.welcome = false; }

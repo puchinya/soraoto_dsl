@@ -361,6 +361,8 @@ struct Net {
     muted: Vec<AtomicBool>,
     closed: Vec<AtomicBool>,
     meters: Box<[AtomicU32]>,
+    /// For each tap its node, and a ring like that of the output.
+    taps: Vec<(usize, Box<[Guarded<Frame>]>)>,
 }
 
 /// An edited song that is ready to take the place of the playing one.
@@ -512,8 +514,12 @@ impl Net {
                 out: all(DEPTH as usize, || Guarded::new(Frame::ZERO)),
             }
         });
+        let nodes: Vec<Node> = nodes.collect();
+        // The nodes of the taps are in the order of the plan.
+        let taps = nodes.iter().enumerate().filter(|(_, n)| matches!(n.role, Role::Tap(_)));
         Ok(Self {
-            nodes: nodes.collect(),
+            taps: taps.map(|(i, _)| (i, all(RING as usize, || Guarded::new(Frame::ZERO)))).collect(),
+            nodes,
             master: graph.master,
             latency: graph.latency as i64,
             length: time.sample(plan.length),
@@ -805,6 +811,7 @@ impl Engine {
             Role::Fader(c) => channel(c).map(Role::Fader),
             Role::Sum(c) => channel(c).map(Role::Sum),
             Role::Key(p, bus) => reuse[p].map(|p| Role::Key(p, bus)),
+            Role::Tap(_) => None,
         };
         let from: Vec<_> = net.nodes.iter().map(|n| role(n.role).and_then(|r| old.nodes.iter().position(|o| o.role == r))).collect();
         let mut closing = Vec::new();
@@ -1005,6 +1012,20 @@ impl Engine {
         if self.faded.load(Acquire) { 0 } else { self.waiting(&s, self.read.load(Relaxed)) }
     }
 
+    /// The block of a tap that belongs to the next block of `pull`, once both are there. It stays until that call.
+    /// Only for the thread that controls the engine, when it pulls too.
+    pub fn tap(&self, index: usize) -> Option<&[[f32; FRAMES]; 2]> {
+        let (node, ring) = self.net().taps.get(index)?;
+        // SAFETY: as in `status`.
+        let s = unsafe { *self.session.0.get() };
+        let read = self.read.load(Relaxed);
+        if self.available() == 0 || self.net().nodes[*node].done.load(Acquire) <= s.discard + read {
+            return None;
+        }
+        // SAFETY: the node wrote this slot before it published `done`, and writes it again only after `read` moves.
+        Some(unsafe { &(*ring[(read % RING) as usize].0.get()).channels })
+    }
+
     /// Takes the next audible block without waiting. Returns false and writes silence when there is none.
     pub fn pull<P: Platform>(&self, platform: &mut P, out: &mut [[f32; FRAMES]; 2]) -> bool {
         *out = [[0.0; FRAMES]; 2];
@@ -1196,6 +1217,11 @@ impl Engine {
             if last && q >= s.discard {
                 // SAFETY: `ready` keeps `q` within RING blocks of what the sink has read.
                 let slot = unsafe { &mut *self.ring[((q - s.discard) % RING) as usize].0.get() };
+                slot.channels = out.channels;
+            }
+            if let (Role::Tap(i), true) = (n.role, q >= s.discard) {
+                // SAFETY: as for the ring of the output. `tap` reads the slot after `done`.
+                let slot = unsafe { &mut *self.net().taps[i].1[((q - s.discard) % RING) as usize].0.get() };
                 slot.channels = out.channels;
             }
             n.done.store(q + 1, Release);

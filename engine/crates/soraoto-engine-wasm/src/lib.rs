@@ -533,6 +533,13 @@ pub unsafe extern "C" fn engine_pull(h: *const Host) -> *const f32 {
     }
 }
 
+/// Instead of an audio thread, before `engine_pull`: the block of a tap that belongs to the next one, or 0 when it is not
+/// ready. It is valid until that call.
+#[no_mangle]
+pub unsafe extern "C" fn engine_tap(h: *const Host, tap: u32) -> *const f32 {
+    (*h).engine.tap(tap as usize).map_or(core::ptr::null(), |b| b.as_ptr().cast())
+}
+
 // Worker threads.
 
 /// Returns after `engine_stop`. Never calls JavaScript.

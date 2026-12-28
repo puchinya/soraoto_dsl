@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Curve, Key } from "../host/types.ts";
 import { makeCatalog } from "../build-catalog.ts";
 import { compile } from "./index.ts";
-import { buildPlan } from "./plan.ts";
+import { buildPlan, withTaps } from "./plan.ts";
 
 const catalog = makeCatalog();
 const read = (source: string) => {
@@ -39,6 +39,12 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual(sources[0].params, catalog.SuperSynth.presets.ep_keys);
   assert.ok(plan.channels.every((c) => !c.inserts!.length));
   assert.deepEqual(plan.tempo, [[0, null, 60, 60, 0]]); assert.equal(plan.length, 8);
+}
+{ // Stems follow the mutes of the song wherever they are taken.
+  const made = make(`track P { sound: SuperSynth.ep_keys } bus Echo { mute: true gain: -3db }
+    section A 1 { P { @1 c4 | } } section B 1 { P { @1 c4 | } P.mute { true } } arrangement { A B }`), before = withTaps(made, ["Echo", "P"], "pre_fader").taps!, after = withTaps(made, ["P"], "post_fader").taps!;
+  assert.deepEqual([before[0], before[1].from, before[1].at, keys(before[1].gain).at(0), keys(before[1].gain).some(([b, v]) => b === 4 && v === -200)], [{ from: made.at("Echo"), at: 1, gain: -200 }, made.at("P"), 1, [0, 0], true]);
+  assert.deepEqual(after, [{ from: made.at("P"), at: 2, gain: 0 }]); assert.equal(made.plan.taps, undefined);
 }
 { // Groups carry their members, and the effects keep their order.
   const { channel, edge, sources } = make(`group Band { gain: -2db effects { EQ { band1_enabled: true } Compressor { } EQ { } }

@@ -34,6 +34,7 @@ On a narrow screen, the buttons you need least are hidden first. You can still d
 | **Export MIDI** | Makes a MIDI file for other music software |
 | **Export MIDI for GarageBand** | Makes a MIDI file that suits GarageBand |
 | **Export WAV** | Makes an audio file |
+| **Export tracks as WAV** | Makes a WAV file of each track or bus that you choose. [How to use it](export-audio.md#stems) |
 | **Export Opus (small file)** | Makes a small audio file |
 
 You can export only while the song is stopped.

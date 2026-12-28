@@ -180,8 +180,9 @@ const BAND = `instrument Piano { sound: SuperSynth.concert_grand gain: -2db }\ng
   is("a track that begins with another", [channel(song, "More").gain, channel(song, "More").sends.map((s) => [s.to, s.gain])], [-2, [["FX", -6]]]);
   const echo = channel(song, "FX").effects[0].values;
   is("an echo in the tempo", [(echo.time as { beats: { value: number } }).beats.value, echo.ping_pong, echo.mix, echo.feedback_high_pass], [0.75, true, 0.25, 200]);
-  is("render and export", [song.renders, song.midi], [[{ name: "Main", sampleRate: 48000, bitDepth: 24, normalize: "overload_only", dither: "none", deterministic: true, ditherSeed: 0, tailLimit: 3, channels: ["Piano", "Bass"] }], { ppq: 480, mpe: "auto", tracks: ["R", "L"] }]);
+  is("render and export", [song.renders, song.midi], [[{ name: "Main", sampleRate: 48000, bitDepth: 24, normalize: "overload_only", dither: "none", deterministic: true, ditherSeed: 0, tailLimit: 3, tap: "post_fader", channels: ["Piano", "Bass"] }], { ppq: 480, mpe: "auto", tracks: ["R", "L"] }]);
 }
+is("where stems are taken", [build(`${BAND}${PLAY}render S { tracks: [Drums] tap: pre_effects }`).song.renders[0].tap, errors(`${BAND}${PLAY}render S { tap: pre_fader }`), errors(`${BAND}${PLAY}render S { tracks: [R] tap: post }`).length], ["pre_effects", ["pre_fader: tap needs tracks, such as tracks: [Lead]"], 2]);
 is("what a shared instrument takes from its tracks", errors(BAND.replace("track L { sound: Piano }", "track L { sound: Piano gain: 1db }") + PLAY.replace("L.sustain: 1", "L.pan: 0.5")), ["gain: 1db: L plays the shared instrument Piano. Write gain there", "L.pan: L plays the shared instrument Piano. Write Piano.pan"]);
 is("a sound cannot come back to itself", errors(`bus A { send { B: 0db } }\nbus B { send { A: 0db } }\n${LEAD}section S 1 { Lead { c4:4 | } }`), ["A: 0db: The sound of B would come back to itself through A"]);
 is("wrong values", errors(`track Lead { sound: SuperSynth.ep_kez gain: 3 pan: 2 effects { EQ.warm Reverb { decay: 3hz sise: 1 } } send { Rom: 0db } }\nbus Room { }\nsection S 1 { Lead { c4:4 | } Lead.gian: 0db Lead.mute { false -> true } }`), [

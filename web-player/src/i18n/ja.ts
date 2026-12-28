@@ -29,7 +29,7 @@ export const ja = {
   field: { usual: "標準", none: "なし", on: "オン", off: "オフ", gone: "消すと外れます" },
   song: {
     untitled: "無題", new: "新しい曲", rename: "曲の名前を変える", copyOf: "{title}のコピー", label: "曲の設定", title: "曲名", tempo: "テンポ", meter: "拍子", key: "キー", scale: "スケール", tuning: "チューニング(A4)", rate: "サンプルレート", depth: "ビット深度", wav: "WAVの書き出し", newWav: "書き出しの設定を足す", normalize: "ノーマライズ", normalizeOff: "オフ", normalizeOverload: "オーバーロード保護のみ", normalizeOn: "オン", dither: "ディザリング", ditherTpdf: "TPDF", ditherNone: "なし", tail: "オーディオテールの上限",
-    midi: "MIDIの書き出し", newMidi: "MIDIの設定を足す", noMidi: "設定を消す", midiTracks: "書き出すトラック", midiAll: "すべて", plugins: "外部プラグイン", pluginsHint: "Pluginsに追加した音源とエフェクトを選びます。ファイルの場所を書いて読み込むこともできます。", pluginName: "使う名前", pluginPlace: "ファイルの場所",
+    midi: "MIDIの書き出し", newMidi: "MIDIの設定を足す", noMidi: "設定を消す", midiTracks: "書き出すトラック", midiAll: "すべて", stems: "ステムにするトラック", stemsNone: "なし(曲全体)", plugins: "外部プラグイン", pluginsHint: "Pluginsに追加した音源とエフェクトを選びます。ファイルの場所を書いて読み込むこともできます。", pluginName: "使う名前", pluginPlace: "ファイルの場所",
   },
   explorer: { project: "プロジェクト", plugins: "プラグイン", choose: "左の一覧か、ようこそ画面から曲を選んでください", title: "曲、モジュール、プラグインの一覧", show: "一覧を開く", hide: "一覧を閉じる", find: "名前で探す", songs: "プロジェクト", samples: "サンプル曲", sort: "並べ替え", byTime: "更新した順", byName: "名前順", noSongs: "まだありません。サンプル曲は、変えた時点でここに入ります", nothing: "見つかりません", bin: "ゴミ箱 ({n})", unsafe: "このブラウザでは曲を保存できません。閉じる前に、ファイルに保存してください" },
   modules: { title: "共有モジュール", add: "共有モジュールを作る", hint: "変数やMacroを、いくつもの曲で使えます", use: "この曲で使う", unuse: "この曲から外す", users: "{n}曲で使用", unused: "未使用", editing: "ここの変更は、使っている全部の曲に効きます", share: "共有モジュールへ移す", openToEdit: "モジュールを開いて直す" },
@@ -130,7 +130,8 @@ export const ja = {
   trouble: { key: "つなぎ直しが必要です", offline: "通信できません", busy: "Google Driveが混み合っています。あとで自動でやり直します", full: "Google Driveの空きがありません", denied: "Google Driveが許可しませんでした。つなぎ直して、求められた許可をすべて選んでください", other: "同期できないファイルがあります。設定の「動作の記録」で確かめてください" },
   signin: { title: "Google Driveにつなぐ", about: "Googleの画面でアカウントを選び、許可してください。パスワードがsoraotoに渡ることはありません。", go: "Googleで続ける", done: "つなぎました。この窓は閉じてかまいません。", failed: "つなげませんでした。もう一度押してください。", scopes: "許可が足りません。もう一度押し、すべての項目を選んでください。", popup: "Googleの窓を開けません。ポップアップを許可してください。", noScript: "Googleにつながりません。通信を確かめて、開き直してください。" },
   saved: { kept: "保存済み", waiting: "保存待ち", sample: "サンプル曲(変えると保存します)", failed: "保存できません", unsafe: "保存できません。ファイルに保存してください" },
-  tools: { more: "ほかの操作", full: "全画面にする", unfull: "全画面をやめる", files: "保存と書き出し", midi: "MIDIを書き出す", garageBand: "GarageBand用のMIDIを書き出す", wav: "WAVを書き出す", opus: "Opusを書き出す(小さいファイル)" },
+  tools: { more: "ほかの操作", full: "全画面にする", unfull: "全画面をやめる", files: "保存と書き出し", midi: "MIDIを書き出す", garageBand: "GarageBand用のMIDIを書き出す", wav: "WAVを書き出す", stems: "トラックをWAVで書き出す", opus: "Opusを書き出す(小さいファイル)" },
+  stems: { about: "選んだものを1つずつWAVにし、1つのZIPにまとめます。どのファイルも同じ長さなので、ほかのソフトで先頭をそろえて並べられます。画面のミュートとソロは効きません。", tracks: "書き出すもの", all: "すべて選ぶ", none: "すべて外す", instrument: "共有の音源", group: "グループ", bus: "バス", tap: "取り出す位置", post: "ポストフェーダー(エフェクト、音量、パンを含む)", pre: "プリフェーダー(エフェクトを含む)", source: "エフェクトの前(音源だけ)", count: "{n}個を選んでいます", go: "書き出す" },
   legal: { licenses: "ライセンス", "third-party-licenses": "サードパーティライセンス", terms: "利用規約", privacy: "プライバシーポリシー", source: "ソースコード(GitHub)" },
   log: { about: "動きがおかしいときに役立つ記録です。外へは送りません。", clear: "消す", copy: "コピー" },
   source: { title: "ソース" },
