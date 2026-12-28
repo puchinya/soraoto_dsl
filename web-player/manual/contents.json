@@ -1513,13 +1513,19 @@
               "duck"
             ]
           }
-        },
+        }
+      ],
+      "away": true
+    },
+    {
+      "id": "dsl",
+      "title": {
+        "ja": "soraotoDSL入門",
+        "en": "soraotoDSL basics"
+      },
+      "pages": [
         {
           "id": "dsl-song",
-          "chapter": {
-            "ja": "soraotoDSL",
-            "en": "soraotoDSL"
-          },
           "words": {
             "ja": [
               "構文",
@@ -1649,6 +1655,221 @@
               "master",
               "curve",
               "units"
+            ]
+          }
+        }
+      ],
+      "away": true
+    },
+    {
+      "id": "language",
+      "title": {
+        "ja": "soraotoDSLリファレンス",
+        "en": "soraotoDSL reference"
+      },
+      "pages": [
+        {
+          "id": "lang-types",
+          "chapter": {
+            "ja": "言語の基本",
+            "en": "Basics of the language"
+          },
+          "words": {
+            "ja": [
+              "型",
+              "単位",
+              "引数の型",
+              "Notes",
+              "Norm",
+              "Pitch",
+              "BeatDuration",
+              "型変換"
+            ],
+            "en": [
+              "types",
+              "units",
+              "conversion",
+              "notes",
+              "norm",
+              "pitch",
+              "beatduration"
+            ]
+          }
+        },
+        {
+          "id": "lang-let",
+          "chapter": {
+            "ja": "計算とMacro",
+            "en": "Calculations and macros"
+          },
+          "words": {
+            "ja": [
+              "let",
+              "変数",
+              "断片",
+              "フラグメント",
+              "スコープ",
+              "名前の範囲",
+              "引数"
+            ],
+            "en": [
+              "let",
+              "variable",
+              "fragment",
+              "scope",
+              "argument"
+            ]
+          }
+        },
+        {
+          "id": "lang-expressions",
+          "words": {
+            "ja": [
+              "式",
+              "演算子",
+              "if",
+              "match",
+              "with",
+              "計算",
+              "条件分岐",
+              "比較"
+            ],
+            "en": [
+              "expression",
+              "operator",
+              "if",
+              "match",
+              "with",
+              "calculation",
+              "condition"
+            ]
+          }
+        },
+        {
+          "id": "lang-functions",
+          "words": {
+            "ja": [
+              "関数",
+              "clamp",
+              "lerp",
+              "rand",
+              "乱数",
+              "min",
+              "max",
+              "ease_in",
+              "root"
+            ],
+            "en": [
+              "function",
+              "clamp",
+              "lerp",
+              "rand",
+              "random",
+              "min",
+              "max",
+              "ease_in",
+              "root"
+            ]
+          }
+        },
+        {
+          "id": "make-macro",
+          "words": {
+            "ja": [
+              "マクロ",
+              "自作",
+              "Macroの作り方",
+              "オリジナル",
+              "カスタム",
+              "チュートリアル"
+            ],
+            "en": [
+              "macro",
+              "custom",
+              "own macro",
+              "create a macro",
+              "tutorial"
+            ]
+          }
+        },
+        {
+          "id": "lang-macro",
+          "words": {
+            "ja": [
+              "macro",
+              "マクロ",
+              "定義",
+              "return",
+              "引数",
+              "apply"
+            ],
+            "en": [
+              "macro",
+              "definition",
+              "return",
+              "argument",
+              "apply"
+            ]
+          }
+        },
+        {
+          "id": "lang-streams",
+          "words": {
+            "ja": [
+              "map",
+              "filter",
+              "flat_map",
+              "enumerate",
+              "take",
+              "drop",
+              "merge",
+              "shift",
+              "window",
+              "group_by_time",
+              "fold",
+              "scan",
+              "sort_within_time",
+              "ストリーム"
+            ],
+            "en": [
+              "map",
+              "filter",
+              "flat_map",
+              "enumerate",
+              "take",
+              "drop",
+              "merge",
+              "shift",
+              "window",
+              "group_by_time",
+              "fold",
+              "scan",
+              "sort_within_time",
+              "stream"
+            ]
+          }
+        },
+        {
+          "id": "lang-events",
+          "words": {
+            "ja": [
+              "velocity",
+              "duration",
+              "articulation",
+              "lane",
+              "voice",
+              "音符の項目",
+              "フィールド",
+              "イベント"
+            ],
+            "en": [
+              "velocity",
+              "duration",
+              "articulation",
+              "lane",
+              "voice",
+              "field",
+              "event"
             ]
           }
         },

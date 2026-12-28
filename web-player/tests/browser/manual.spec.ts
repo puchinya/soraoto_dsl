@@ -65,7 +65,20 @@ test("the information of an instrument and an effect leads to its chapter", asyn
   // A narrow screen shows the wide tables inside their own frame.
   await page.locator("#stopBtn").click(); await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Help" }).click();
-  for (const id of ["supersynth-controls", "standard-macros", "settings", "dsl-notes", "eq"]) { await help(page).locator(`[data-help=${id}]`).click(); expect(await fits(page), id).toBe(true); await help(page).getByRole("button", { name: "Back", exact: true }).click(); }
+  for (const id of ["supersynth-controls", "standard-macros", "settings", "dsl-notes", "eq", "lang-functions", "lang-macro"]) { await help(page).locator(`[data-help=${id}]`).click(); expect(await fits(page), id).toBe(true); await help(page).getByRole("button", { name: "Back", exact: true }).click(); }
+});
+
+test("the list of plugins leads to how to install the sound server", async ({ page }) => {
+  for (const size of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size); await sample(page);
+    if (size.width < 901) await page.getByRole("button", { name: "Show the list" }).click();
+    await page.locator(".explorer").getByRole("tab", { name: "Plugins" }).click();
+    await page.locator("[data-folder=server]").getByRole("button", { name: "How to install the server" }).click();
+    await expect(help(page).locator("h1")).toHaveText("Connect the sound server"); await expect(help(page).locator("#install")).toBeInViewport();
+    expect(page.context().pages()).toHaveLength(1); expect(await fits(page)).toBe(true);
+    await page.getByRole("button", { name: "Close the help" }).click(); await expect(page.locator("[data-folder=server]")).toBeInViewport();
+    await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "idle"); await expect(page.locator("[data-song]")).toHaveCount(0);
+  }
 });
 
 test("the help beside, over and in place of the song", async ({ page }) => {
@@ -236,8 +249,8 @@ test("each area and each mistake has a way to its page", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await sample(page);
   const heading = help(page).locator("h1"), about = async (name: string, to: string) => { const area = page.locator(`[data-about="${name}"]`); await area.click(); await expect(heading, name).toHaveText(to); await page.getByRole("button", { name: "Close the help" }).click(); await expect(area).toBeFocused(); };
-  const source = await editor(page).innerText();
   await page.locator('[data-clip$="/Bass"]').first().click();
+  const source = await editor(page).innerText();
   for (const [tab, name, to] of [["Notes", "notes", "Write and edit notes"], ["Clip", "clip", "Make and copy clips"], ["Sound and effects", "sound", "Choose an instrument and shape its sound"], ["Connections", "route", "Share reverb and echo with a bus"], ["Automation", "automation", "Change a sound over time"], ["Track settings", "track", "Add and organize tracks"], ["Section settings", "section", "Build a song from sections"], ["Chords", "chords", "Enter chords and build a backing"]]) { await page.getByRole("tab", { name: tab, exact: true }).click(); await about(name, to); }
   for (const [view, to] of [["sections", "Build a song from sections"], ["mixer", "Balance volume and pan"], ["definitions", "Reuse phrases with variables"], ["song", "Set the tempo, meter and key"]]) { await page.locator(`[data-view=${view}]`).click(); await about(view, to); }
   expect(await editor(page).innerText()).toBe(source); await expect(page.locator("#undoBtn")).toBeDisabled(); await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "idle"); await expect(page.locator("[data-song]")).toHaveCount(0);

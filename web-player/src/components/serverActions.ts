@@ -11,7 +11,6 @@ import { useDesk } from "../stores/desk.ts";
 import { licensesOf } from "./licenses.ts";
 
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.global.t(key, values), reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
-export const HELP = "https://github.com/puchinya/soraoto_sound_server#readme";
 export const megabytes = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`);
 export const fails = (name: string) => (e: unknown) => { session.say("error", "status.plugin", { plugin: name, detail: reason(e) }); };
 /** A plugin of the server with its parameters and its files. */

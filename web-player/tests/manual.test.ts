@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { STANDARD } from "../../engine/compiler/library.ts";
+import { OPERATORS } from "../../engine/compiler/macros.ts";
 import { SPOKEN } from "../../engine/compiler/mix.ts";
-import { ABOUT, DEVICES, fixOf } from "../src/components/about.ts";
+import { FUNCTIONS, TYPES } from "../../engine/compiler/values.ts";
+import { ABOUT, DEVICES, INSTALL, fixOf } from "../src/components/about.ts";
 import { KEYS } from "../src/components/keys.ts";
 import { type PackedManual, exampleIn, folded, search, unpacked } from "../src/core/manual.ts";
 import { errorsOf } from "../src/core/song.ts";
@@ -23,7 +25,7 @@ test("both languages have the same pages, headings, figures and examples", () =>
     figures: [...manuals[l].used.figures].map((f) => f.replace(`/${l}/`, "/")), keys: manuals[l].used.keys,
   });
   assert.deepEqual(shape("en"), shape("ja"));
-  assert.equal(Object.keys(manuals.ja.pages).length, 75);
+  assert.equal(Object.keys(manuals.ja.pages).length, 83);
   for (const l of languages) for (const p of Object.values(manuals[l].pages)) assert(p.words.length > 2 && p.title && p.lead, `${l}/${p.id}`);
 });
 
@@ -37,6 +39,28 @@ test("every example is a song without a mistake, and what the text shows of it i
       assert(made.plan.length > 0, name);
     }
     for (const { page, text } of used.snippets) for (const line of text.split("\n")) assert(Object.entries(examples).some(([name, song]) => pages[page].html.includes(`data-example="${name}"`) && song.includes(line.trim())), `${l}/${page}: ${line}`);
+  }
+});
+
+test("what stands inside a macro of the reference compiles", async () => {
+  for (const l of languages) {
+    assert(manuals[l].used.bodies.length > 12);
+    for (const { page, text } of manuals[l].used.bodies) {
+      const made = await compileSong(`key: C.major\ntrack Lead { sound: SuperSynth.ep_keys }\nmacro Try($input: Notes) -> Notes {\n${text}\n}\nsection A 4 { Lead { @8 loop { [c4 e]!f g3 a4 g b3 c5 [c4 g] e | } } |> Try() }`);
+      assert.deepEqual(errorsOf(made).map((e) => e.message), [], `${l}/${page}: ${text}`); assert(made.plan.length > 0);
+    }
+  }
+});
+
+test("the reference of the language has every type, function and operator of the compiler", () => {
+  const codes = (html: string) => [...html.matchAll(/<code>(.*?)<\/code>/g)].map((m) => m[1]), sorted = (all: Iterable<string>) => [...new Set(all)].sort();
+  for (const l of languages) {
+    const { pages } = manuals[l], rows = (page: string) => [...pages[page].html.matchAll(/<th scope="row">(.*?)<\/th>/g)].flatMap((m) => codes(m[1]));
+    assert.deepEqual(sorted(rows("lang-types").map((c) => c.replace(/&lt;.*/, "")).filter((c) => /^[A-Z]/.test(c))), sorted(TYPES), l);
+    // `clamp(x, lo, hi)`: the arguments are those of the compiler, too.
+    assert.deepEqual(sorted(rows("lang-functions").filter((c) => c.endsWith(")"))), sorted(Object.entries(FUNCTIONS).map(([name, args]) => `${name}(${args.join(", ")})`)), l);
+    assert.deepEqual(sorted([...pages["lang-streams"].html.matchAll(/<h2 id="[^"]+">(<code>.*?)<\/h2>/g)].flatMap((m) => codes(m[1]))), sorted(Object.keys(OPERATORS)), l);
+    for (const { args } of Object.values(OPERATORS)) for (const a of args) assert(pages["lang-streams"].html.includes(`<code>${a}</code>`), `${l}: ${a}`);
   }
 });
 
@@ -62,7 +86,7 @@ test("a text with unknown signs is refused", () => {
 
 test("the screen leads to pages and headings that are there", async () => {
   const there = (to: string) => { const [page, heading] = to.split("#"); return !!manuals.ja.pages[page] && (!heading || manuals.ja.pages[page].sections.some((s) => s.id === heading)); };
-  for (const to of Object.values(ABOUT)) assert(there(to), to);
+  for (const to of [...Object.values(ABOUT), INSTALL]) assert(there(to), to);
   // What the compiler really says about each kind of mistake.
   const song = (lead: string, more = "", track = "sound: SuperSynth.soft_lead") => `key: C.major\ntrack Lead { ${track} }\n${more}\nsection A 2 {\n  chords { C | G | }\n  ${lead}\n}\n`, notes = "Lead { @4 c4 d4 e4 f4 | _ | }";
   for (const [kind, text] of Object.entries({
@@ -126,6 +150,7 @@ test("the search finds pages by the words of people", () => {
   assert.equal(first("ja", "音が出ない"), "no-sound"); assert.equal(first("ja", "鳴らない"), "no-sound"); assert.equal(first("ja", "プツプツ"), "dropouts"); assert.equal(first("ja", "ぷつぷつ"), "dropouts");
   assert.equal(first("ja", "ショートカット"), "keys"); assert.equal(first("ja", "GOOGLE drive"), "sync"); assert.equal(first("ja", "同期できない"), "not-synced"); assert.equal(first("ja", "ビブラート"), "singing-pitch"); assert.equal(first("en", "sidechain"), "sidechain");
   for (const [word, page] of [["転調", "song-settings"], ["ラウドネス", "loudness"], ["曲線", "automation"]]) assert.equal(first("ja", word), page); assert.equal(first("ja", "ドラム 打ち込む"), "first-drums");
+  for (const [word, page] of [["マクロ 自作", "make-macro"], ["flat_map", "lang-streams"], ["clamp", "lang-functions"], ["match", "lang-expressions"]]) assert.equal(first("ja", word), page); assert.equal(first("en", "create a macro"), "make-macro");
   assert.equal(first("en", "no sound"), "no-sound"); assert.equal(first("en", "latency"), "delay"); assert.equal(first("en", "SHORTCUTS"), "keys");
   assert.deepEqual(search(manuals.ja, "  "), []); assert.deepEqual(search(manuals.ja, "ドラム ありえない言葉"), []);
   const [hit] = search(manuals.en, "Bluetooth earphones");
@@ -139,7 +164,7 @@ test("an address asks only for a name", () => {
 });
 
 test("the public pages, and what the app keeps", () => {
-  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 76);
+  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 84);
   assert.deepEqual(manualFolders().map((f) => `${f.slice(1)}/index.html`).sort(), [...files.keys()].filter((f) => f.endsWith("index.html")).sort());
   for (const [file, body] of files) {
     if (file.endsWith(".html")) for (const [, to] of String(body).matchAll(/(?:href|src)="\/(manual\/[^"#]*)/g)) assert(files.has(to.endsWith("/") ? `${to}index.html` : to), `${file} → ${to}`);
