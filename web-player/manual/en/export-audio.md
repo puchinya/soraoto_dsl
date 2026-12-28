@@ -1,51 +1,71 @@
 # Export an audio file
 
-Turn the finished song into a WAV or Opus file. This happens on your device, and the song is not sent anywhere.
+Turn the finished song into a WAV, FLAC, WavPack or Opus file. This happens on your device, and the song is not sent anywhere.
 
 ## Export {#export}
 
 1. Stop the song.
 2. Check that **M** and **S** are off. They also change what is exported.
-3. In the top bar, click :icon-export: **Save and export** and choose a format.
+3. In the top bar, click :icon-export: **Save and export** and choose **Export audio**.
+4. Set **Format** and the rest, and click **Export**.
 
-| Choose | Good for |
-|---|---|
-| **Export WAV** | Music services, or finishing the song in other software |
-| **Export Opus (small file)** | Sending the song to somebody |
-| **Export tracks as WAV** | Mixing in other software. See [Export the tracks one by one](export-audio.md#stems) |
+![The screen that exports audio](../figures/en/export-song.webp)
 
 The file goes from the start of the song until the last sound has faded. A cycle and the metronome are not in it.
 
+For a file of each track, see [Export the tracks one by one](export-audio.md#stems).
+
+## Choose the format {#format}
+
+| Format | Sound | Good for |
+|---|---|---|
+| **WAV (not compressed)** | As it is | Music services, or finishing the song in other software |
+| **FLAC (lossless)** | The same as WAV | Keeping the exact sound in a smaller file |
+| **WavPack (lossless)** | The same as WAV | Making 32-bit audio smaller without changing it |
+| **Opus (small file)** | Slightly different | Sending the song to somebody |
+
+- Lossless means that opening the file gives exactly the sound of the WAV.
+- If you do not know whether the other software opens FLAC or WavPack, choose WAV.
+- With WAV, you can also choose **Compress as ZIP**. It puts the WAV into a ZIP that is easier to send. If you only want a smaller file, FLAC is smaller.
+- MP3 and AAC are not supported.
+
 ## Choose the quality {#quality}
-
-![WAV export in the settings of the song](../figures/en/render.webp)
-
-A WAV file has 48 kHz and 24 bits unless you choose otherwise. To change it, add settings.
-
-1. Open :icon-song: **Song settings**.
-2. Under **WAV export**, click **Add export settings**.
-3. Choose **Sample rate** and **Bit depth**.
 
 | Setting | What it does |
 |---|---|
-| **Sample rate** | From 8 to 192 kHz. For the same as a CD, 44.1 kHz |
-| **Bit depth** | 16, 24 or 32 bits. 32 bits are floating point, and do not cut what is over 0 dBFS |
+| **Sample rate** | 44.1 kHz for the same as a CD, 48 kHz for video |
+| **Bit depth** | 16, 24 or 32 bits. 32 bits are floating point, and do not cut what is over 0 dBFS. FLAC has only 16 and 24 |
 | **Normalize** | **Off** changes nothing. **Overload protection only** turns the whole song down only if it would distort. **On** turns it up or down until the loudest point is at −1 dBFS |
-| **Dithering** | **TPDF** hides the distortion of a lower bit depth under a very quiet noise. Choose **None** if another app will dither the file again |
-| **Longest audio tail** | The most time to wait for the last sound after the end of the song. Without it, 10 seconds. Write it like `3s` |
 
-Opus always has 48 kHz and about 160 kbit/s. **Normalize** and **Longest audio tail** work for Opus, too.
+Opus always has 48 kHz and about 160 kbit/s. **Normalize** works for Opus, too.
+
+## Keep your settings in the song {#settings}
+
+![Audio export in the settings of the song](../figures/en/render.webp)
+
+What you choose on the export screen is not kept in the song. To decide what is selected at first, add settings to the song. Without them, it is WAV with 48 kHz and 24 bits.
+
+1. Open :icon-song: **Song settings**.
+2. Under **Audio export**, click **Add export settings**.
+3. Choose **Format**, **Sample rate**, **Bit depth** and others.
+
+Some settings are only here.
+
+| Setting | What it does |
+|---|---|
+| **Dithering** | **TPDF** hides the distortion of a lower bit depth under a very quiet noise. Choose **None** if another app will dither the file again. Opus has no dithering |
+| **Longest audio tail** | The most time to wait for the last sound after the end of the song. Without it, 10 seconds. Write it like `3s` |
 
 ## Export the tracks one by one {#stems}
 
-Each track and bus becomes a WAV file of its own. Such files are called stems. All of them begin at the start of the song and have the same length, so they fit when you line up their beginnings in other software.
+Each track and bus becomes a file of its own. Such files are called stems. All of them begin at the start of the song and have the same length, so they fit when you line up their beginnings in other software.
 
 1. Stop the song.
-2. Click :icon-export: **Save and export** and choose **Export tracks as WAV**.
+2. Click :icon-export: **Save and export** and choose **Export tracks as audio**.
 3. Choose what to export. At first, everything but the groups is selected.
-4. Set **Take the sound** and the rest, and click **Export**. You get one ZIP file.
+4. Set **Format** (WAV, FLAC or WavPack), **Take the sound** and the rest, and click **Export**. You get one ZIP file.
 
-![The screen that exports tracks as WAV](../figures/en/stems.webp)
+![The screen that exports tracks as audio](../figures/en/stems.webp)
 
 | Take the sound | What is in it | Good for |
 |---|---|---|
@@ -58,9 +78,9 @@ Each track and bus becomes a WAV file of its own. Such files are called stems. A
 - A group becomes one file with all of its tracks. If you select these tracks as well, their sound is in two files.
 - **M** and **S** do not count. A `mute` in the song does.
 - **Normalize** changes all files by the same amount, so the balance between the tracks stays.
-- A ZIP holds up to 4 GB. For more, choose fewer tracks or a lower bit depth.
+- A ZIP holds up to 4 GB. For more, choose fewer tracks, a lower bit depth or FLAC.
 
-What you choose here is not kept in the song. To decide what is selected at first, add settings under **WAV export** in the **Song settings**, and write a list such as `[Drums, Bass]` in **Tracks for stems**.
+What you choose here is not kept in the song. To decide what is selected at first, add settings under **Audio export** in the **Song settings**, and write a list such as `[Drums, Bass]` in **Tracks for stems**.
 
 ## When it does not work {#trouble}
 

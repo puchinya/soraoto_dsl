@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
 import { complains } from "./complaints.ts";
+import { exported } from "./export.ts";
 import { openOffline } from "./offline.ts";
 
 const help = (page: Page) => page.locator("#help"), field = (page: Page) => page.getByRole("searchbox", { name: "Search the help" }), editor = (page: Page) => page.locator(".cm-content");
@@ -160,10 +161,8 @@ test("the steps of the first song lead to a WAV file", async ({ page }) => {
   await expect(page.locator("#problemsBtn")).toHaveText("No errors");
   // WAV
   await page.locator("[data-song]").first().getByRole("button", { name: /^Menu of/ }).click(); await page.getByRole("menuitem", { name: "Rename the song" }).click(); await dialog.getByLabel("Name").fill("My song"); await page.keyboard.press("Enter"); await expect(dialog).toHaveCount(0);
-  await button("Save and export").click();
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Export WAV", exact: true }).click()]);
-  expect(download.suggestedFilename()).toBe("My-song-Main.wav");
-  const wav = readFileSync(await download.path());
+  const { name, bytes: wav } = await exported(page);
+  expect(name).toBe("My-song-Main.wav");
   let peak = 0;
   for (let i = 44; i + 3 <= wav.length; i += 3) peak = Math.max(peak, Math.abs(wav.readIntLE(i, 3)));
   expect(wav.toString("latin1", 0, 4)).toBe("RIFF"); expect(peak / 2 ** 23).toBeGreaterThan(0.05);

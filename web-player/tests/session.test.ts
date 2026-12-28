@@ -9,9 +9,10 @@ import { Document } from "../src/core/document.ts";
 import { FIRST_SONG } from "./first-song.ts";
 import { Library, retitled, titleOf } from "../src/core/library.ts";
 import type { Playing } from "../src/core/player.ts";
-import { type Services, Session } from "../src/core/session.ts";
+import { type Services, Session, renderSettings } from "../src/core/session.ts";
 import type { Made } from "../src/core/song.ts";
 import { stemSettings } from "../src/core/stems.ts";
+import { wavWriter } from "../src/core/wav.ts";
 import { BLANK, Studio } from "../src/core/studio.ts";
 import { putSong } from "../src/edit/settings.ts";
 import { addTrack } from "../src/edit/structure.ts";
@@ -62,7 +63,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
     meters: () => ({ Bass: 0.5 }),
     async dispose() { calls.push("dispose"); return []; },
   };
-  const contexts: Context[] = [], early: string[] = [], blobs: { name: string; body: Blob }[] = [];
+  const contexts: Context[] = [], early: string[] = [], opens: string[] = [], blobs: { name: string; body: Blob }[] = [];
   const services: Services = {
     compile: (text, read) => { calls.push("compile"); return compileSong(text, read); },
     module: (name) => modules[name],
@@ -80,7 +81,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
         channels.forEach((_, i) => block(i, [new Float32Array(2), new Float32Array(2)], 0)); progress(1);
       },
     },
-    encodeWav: (_sound, { bitDepth }) => new Uint8Array(bitDepth), encodeOpus: async () => new Uint8Array(1),
+    writers: () => ({ open(format, options) { opens.push(`${format} ${options.sampleRate} ${options.bitDepth}`); return format === "wav" ? wavWriter(options) : { write() {}, end: async () => new Blob(["x"]) }; }, close() { opens.push("close"); } }),
     createContext: (latency) => { contexts.push(new Context(latency)); return contexts.at(-1) as unknown as AudioContext; },
     save: (bytes, name) => { if (bytes instanceof Blob) blobs.push({ name, body: bytes }); else saved.push({ name, bytes }); },
     painted: async () => {},
@@ -88,9 +89,10 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   };
   const session = new Session(services);
   session.check();
-  return { session, services, early, buffers, calls, loaded, saved, blobs, status, answers, contexts, outputs, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
+  return { session, services, early, opens, buffers, calls, loaded, saved, blobs, status, answers, contexts, outputs, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
 }
 async function opened(text = FIRST_SONG, options: Parameters<typeof setUp>[0] = {}) { const all = setUp(options), document = new Document(text); await all.session.open(document); all.calls.length = 0; return { ...all, document }; }
+const WAV = { format: "wav" as const, sampleRate: 48000, bitDepth: 24, normalize: "off" as const, zip: false };
 const started = async (session: Session) => { while (session.state.mode === "starting") await wait(2); };
 const keyOf = (session: Session) => session.state.status.key;
 const tempo = (bpm: number) => (source: string, file: Session["state"]["file"]) => putSong(source, file, "tempo", String(bpm));
@@ -287,7 +289,7 @@ test("a mistake or a failure brings the page back to idle", async () => {
 
 test("a page without shared memory compiles and writes MIDI, but does not play or render", async () => {
   const { session, calls, saved } = await opened(FIRST_SONG, { unsupported: "the page needs HTTPS" });
-  await session.play(); await session.render("wav");
+  await session.play(); await session.render(WAV);
   assert(!calls.includes("context") && !calls.some((c) => c.startsWith("render")));
   await session.exportMidi();
   assert.strictEqual(Buffer.from(saved[0].bytes.slice(0, 4)).toString(), "MThd");
@@ -431,9 +433,9 @@ test("a shared module is a part of the song", async () => {
 
 test("mute and solo", async () => {
   const { session, calls } = await opened();
-  session.toggleMute("Bass"); await session.render("wav");
-  session.toggleSolo("Bass"); await session.render("opus");
-  session.toggleSolo("Bass"); session.toggleMute("Bass"); await session.render("wav");
+  session.toggleMute("Bass"); await session.render(WAV);
+  session.toggleSolo("Bass"); await session.render({ ...WAV, format: "opus" });
+  session.toggleSolo("Bass"); session.toggleMute("Bass"); await session.render(WAV);
   assert.deepStrictEqual(calls.filter((c) => c.startsWith("render")), ["render 48000 Piano,Drums", "render 48000 Bass", "render 48000 Bass,Piano,Drums"]);
   session.toggleSolo("Bass"); session.toggleSolo("Piano"); assert.deepStrictEqual([...session.state.solo], ["Piano"]);
   session.toggleSolo("Bass", true); assert.deepStrictEqual([...session.state.solo], ["Piano", "Bass"]);
@@ -444,29 +446,32 @@ test("mute and solo", async () => {
 });
 
 test("stems", async () => {
-  const { session, document, blobs, calls, answers } = await opened(), choice = { tap: "pre_fader" as const, sampleRate: 44100, bitDepth: 16, normalize: "off" as const };
+  const { session, document, blobs, calls, answers } = await opened(), choice = { format: "wav" as const, tap: "pre_fader" as const, sampleRate: 44100, bitDepth: 16, normalize: "off" as const };
   document.replace(`${FIRST_SONG}\nrender Main { }\nrender Parts { tracks: [Drums, Bass]  tap: pre_effects }`); await session.settle();
   assert.deepStrictEqual([stemSettings(session.state.made!).channels, stemSettings(session.state.made!).tap], [["Bass", "Drums"], "pre_effects"], "as the song says, in its order");
   session.toggleMute("Bass");
   await session.renderStems({ ...choice, channels: ["Bass", "Drums"] });
   assert.deepStrictEqual([calls.at(-1), blobs.map((b) => b.name), keyOf(session)], ["stems 44100 pre_fader Bass,Drums", ["First-Song-Parts.zip"], "status.rendered"]);
   assert.deepStrictEqual((await filesIn(blobs[0].body)).map((f) => [f.path, f.body.size]), [["First-Song-Parts-Bass.wav", 52], ["First-Song-Parts-Drums.wav", 52]]);
-  await session.render("wav"); assert.match(calls.at(-1)!, /^render 48000/, "the whole song has its own settings");
+  await session.render(WAV); assert.match(calls.at(-1)!, /^render 48000/, "the whole song has its own settings");
   answers.stems = new Error("Bass failed"); await session.renderStems({ ...choice, channels: ["Bass"] });
-  assert.deepStrictEqual([blobs.length, keyOf(session), session.state.mode], [1, "status.renderFailed", "idle"], "nothing is saved of a failure");
+  assert.deepStrictEqual([blobs.length, keyOf(session), session.state.mode], [2, "status.renderFailed", "idle"], "nothing is saved of a failure");
 });
 
 test("exports", async () => {
-  const { session, document, saved, calls } = await opened();
+  const { session, document, saved, blobs, opens, calls } = await opened();
   await session.play(); await session.stop(); calls.length = 0;
   document.replace(`${FIRST_SONG}\nrender Master { sample_rate: 44.1khz  bit_depth: 16bit  tail_limit: 1.5s  deterministic_dsp: true }`);
-  await session.render("wav"); await session.render("opus"); await session.exportMidi(true);
-  assert.deepStrictEqual(calls.filter((c) => /^(dispose|render)/.test(c)), ["dispose", "render 44100 tail 1.5 same Bass,Piano,Drums", "render 48000 tail 1.5 same Bass,Piano,Drums"], "the loaded song ends first, and Opus has 48 kHz");
-  assert.deepStrictEqual(saved.map((s) => s.name).slice(0, 2), ["First-Song-Master.wav", "First-Song-Master.opus"]);
-  assert.strictEqual(saved[0].bytes.length, 16);
-  assert.match(saved[2].name, /\.mid$/);
-  document.replace("track ?"); await session.render("wav"); await session.exportMidi();
-  assert.strictEqual(saved.length, 3, "nothing is exported from a song with a mistake");
+  const first = renderSettings(session.state.made!); assert.deepStrictEqual([first.name, first.format, first.sampleRate, first.bitDepth], ["Main", "wav", 48000, 24]);
+  await session.settle(); const said = renderSettings(session.state.made!), choice = { format: said.format, sampleRate: said.sampleRate, bitDepth: said.bitDepth, normalize: said.normalize, zip: false };
+  await session.render(choice); await session.render({ ...choice, format: "opus" }); await session.render({ ...choice, zip: true }); await session.exportMidi(true);
+  assert.deepStrictEqual(opens, ["wav 44100 16", "close", "opus 48000 32", "close", "wav 44100 16", "close"]);
+  assert.deepStrictEqual(calls.filter((c) => /^(dispose|render)/.test(c)), ["dispose", "render 44100 tail 1.5 same Bass,Piano,Drums", "render 48000 tail 1.5 same Bass,Piano,Drums", "render 44100 tail 1.5 same Bass,Piano,Drums"], "the loaded song ends first, and Opus has 48 kHz");
+  assert.deepStrictEqual(blobs.map((s) => s.name), ["First-Song-Master.wav", "First-Song-Master.opus", "First-Song-Master.zip"]);
+  assert.strictEqual(blobs[0].body.size, 44 + 4 * 4); assert.deepStrictEqual((await filesIn(blobs[2].body)).map((f) => [f.path, f.body.size]), [["First-Song-Master.wav", 60]]);
+  assert.match(saved[0].name, /\.mid$/);
+  document.replace("track ?"); await session.render(WAV); await session.exportMidi();
+  assert.deepStrictEqual([saved.length, blobs.length], [1, 3], "nothing is exported from a song with a mistake");
 });
 
 test("the log keeps the last 1200 lines", () => {

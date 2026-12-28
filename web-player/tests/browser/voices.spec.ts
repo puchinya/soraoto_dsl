@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
+import { exportButton, exported, openExport } from "./export.ts";
 import { catalogEntry } from "../../../engine/compiler/catalog.ts";
 import { descriptorOf } from "../../../engine/host/descriptor.ts";
 
@@ -39,17 +40,16 @@ test("a song plays without a voice that fails, which can be tried again", async 
   await page.locator("#stopBtn").click();
 });
 
-const exported = async (page: Page) => { await page.getByRole("button", { name: "Save and export" }).click(); await page.getByRole("menuitem", { name: "Export WAV", exact: true }).click(); };
 test("an export has the voices", async ({ page }) => {
   await open(page, "la");
-  const [download] = await Promise.all([page.waitForEvent("download"), exported(page)]), wav = readFileSync(await download.path());
+  const { bytes: wav } = await exported(page);
   let peak = 0;
   for (let at = 44; at + 3 <= wav.length; at += 3) peak = Math.max(peak, Math.abs(wav.readIntLE(at, 3)));
   expect(peak / 2 ** 23).toBeGreaterThan(0.03);
 });
 
 test("an export with a voice that fails says why", async ({ page }) => {
-  await open(page, "fail"); await exported(page); await says(page, "status.renderFailed"); await expect(status(page)).toContainText("this word cannot be sung");
+  await open(page, "fail"); await openExport(page); await exportButton(page).click(); await says(page, "status.renderFailed"); await expect(status(page)).toContainText("this word cannot be sung");
 });
 
 test("a package with a renderer cannot be added", async ({ page }) => {

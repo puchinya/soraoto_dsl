@@ -77,7 +77,7 @@ arrangement { Verse Chorus*2 Verse Chorus(key: +2) }
 
 ## 音声の書き出し {#render}
 
-`render Main { sample_rate: 44.1khz  bit_depth: 16bit }`と書くと、曲の値とは別に、WAVの細かさを決められます。
+`render Main { sample_rate: 44.1khz  bit_depth: 16bit }`と書くと、曲の値とは別に、書き出すファイルの細かさを決められます。
 
 ## コメントと空白 {#comments}
 

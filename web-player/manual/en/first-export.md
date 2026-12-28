@@ -12,10 +12,11 @@ Name your song and export a WAV file that other apps can play.
 ![The menu “Save and export”](../figures/en/export.webp)
 
 1. Click :icon-export: **Save and export**.
-2. Choose **Export WAV**.
-3. When it is done, the WAV file is where your browser puts downloads.
+2. Choose **Export audio**.
+3. Check that **Format** is **WAV (not compressed)**, and click **Export**.
+4. When it is done, the WAV file is where your browser puts downloads.
 
-For a smaller file, choose **Export Opus (small file)**.
+For a smaller file, choose **Opus (small file)** as the **Format**.
 
 > [!CAUTION]
 > **M** and **S** of the tracks also affect exported audio. Before you export, check that none of them is still on.

@@ -6,7 +6,6 @@ import { memoryDatabase, openDatabase } from "./database.ts";
 import { type Channel, Library } from "./library.ts";
 import { MidiKeys } from "./midi.ts";
 import { fetchFile, fetchModule, urlOf } from "./modules.ts";
-import { encodeOpus } from "./opus.ts";
 import * as player from "./player.ts";
 import { AgentPlugins } from "./plugin/agent.ts";
 import { Bodies, type Shelf } from "./plugin/bodies.ts";
@@ -22,7 +21,7 @@ import { Drive } from "./sync/drive.ts";
 import { type Held, Key } from "./sync/key.ts";
 import { leaveForKey, takeAnswer } from "./sync/login.ts";
 import { Sync } from "./sync/sync.ts";
-import { encodeWav } from "./wav.ts";
+import { writers } from "./writers.ts";
 
 let built: Promise<Catalog> | undefined, compiler: Promise<Compiler> | undefined;
 /** The sounds and effects of the player. */
@@ -92,7 +91,7 @@ export const tidy = async () => { await bodies.clean(); await users.clean(new Se
 export const session: Session = new Session({
   compile: async (source, read) => (await prepare())(source, read),
   module: (name) => studio.textOfModule(name),
-  player, encodeWav, encodeOpus,
+  player, writers,
   // The engine computes far ahead by itself, so the output needs no deep buffer.
   createContext: (latencyHint) => new AudioContext({ latencyHint }),
   save(bytes, name, type) {

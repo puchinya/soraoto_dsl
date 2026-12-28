@@ -1,6 +1,6 @@
 # Settings for export
 
-`render` has the settings for a WAV file, and `export midi` those for a MIDI file. Both are optional.
+`render` has the settings for audio files, and `export midi` those for a MIDI file. Both are optional.
 
 ```syntax
 render Name { item: value … }
@@ -18,7 +18,7 @@ track Lead { sound: SuperSynth.soft_lead }
 track Bass { sound: SuperSynth.finger_bass }
 
 render Main { format: wav  sample_rate: 44.1khz  bit_depth: 16bit  normalize: overload_only  tail_limit: 5s }
-render Stems { tracks: [Lead, Bass]  tap: pre_fader  bit_depth: 32bit }
+render Stems { tracks: [Lead, Bass]  format: flac  tap: pre_fader }
 export midi { tracks: [Lead]  ppq: 480  mpe: off }
 
 section A 2 {
@@ -33,9 +33,9 @@ What you hear: the sound is the same. Only the exported files change.
 
 | Item | Value | Without it |
 |---|---|---|
-| `format` | Only `wav` | `wav` |
+| `format` | The kind of file: `wav`, `flac` or `wavpack`. All sound the same, and `flac` and `wavpack` are smaller | `wav` |
 | `sample_rate` | Such as `44.1khz` | That of [the song](lang-song.md) |
-| `bit_depth` | `16bit`, `24bit` or `32bit` | That of the song |
+| `bit_depth` | `16bit`, `24bit` or `32bit`. With `flac`, `16bit` or `24bit` | That of the song |
 | `normalize` | `off` changes nothing. `overload_only` turns the whole song down only if it would distort. `on` turns it up or down until the loudest point is at −1 dBFS | `off` |
 | `dither` | `tpdf` hides the distortion of a lower bit depth under a very quiet noise. `none` adds nothing | `tpdf` |
 | `tail_limit` | How long to wait for the last sounds to fade, such as `5s` | `10s` |
@@ -44,12 +44,13 @@ What you hear: the sound is the same. Only the exported files change.
 | `dither_seed` | A number that decides the noise of the dithering. The same number always gives the same noise. A whole number from 0 | `0` |
 | `deterministic_dsp` | `true` allows only plugins that always make the same sound | `false` |
 
-- A song can have several `render` with different names. **Export WAV** in the app uses the first one without `tracks`.
-- The first one with `tracks` decides what is selected when you open **Export tracks as WAV**. See [Export the tracks one by one](export-audio.md#stems).
-- `32bit` is floating point. It does not cut what is over 0 dBFS, and has no dithering.
-- The app writes WAV with 8 to 192 kHz.
+- A song can have several `render` with different names. The first one without `tracks` decides what is selected when you open **Export audio** in the app.
+- The first one with `tracks` decides what is selected when you open **Export tracks as audio**. See [Export the tracks one by one](export-audio.md#stems).
+- `32bit` is floating point. It does not cut what is over 0 dBFS, and has no dithering. `format: flac` with `bit_depth: 32bit` is an error, also when the `32bit` comes from the song.
+- The app writes 8 to 192 kHz.
+- `format` cannot be Opus. Choose it on the export screen.
 - `tail_limit` is a limit. A longer one does not make the file longer when the sounds have faded before.
-- `dither` works only for WAV. Opus gets no noise.
+- `dither` does nothing when you export Opus.
 - A song with `deterministic_dsp: true` cannot be exported if it uses a plugin that may sound different each time. All instruments and effects that come with soraoto work.
 - How to set the rate and others on the screen is in [Export an audio file](export-audio.md).
 

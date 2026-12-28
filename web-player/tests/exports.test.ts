@@ -1,51 +1,84 @@
 // The files of the audio exports.
 import assert from "node:assert";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { sameEachTime } from "../../engine/host/descriptor.ts";
 import { crc, mux } from "../src/core/opus.ts";
 import { filesIn } from "../../engine/ui/archive.ts";
 import type { Sound } from "../src/core/player.ts";
 import { type StemSource, stemFiles, writeStems } from "../src/core/stems.ts";
-import { type WavOptions, ditherOf, encodeWav, gainOf } from "../src/core/wav.ts";
+import { CODECS, Decoder, Encoder } from "soraoto-wasm-codecs";
+import { type OpenWriter, type SoundOptions, writeSong, zipped } from "../src/core/formats.ts";
+import { ditherOf, gainOf, wavWriter } from "../src/core/wav.ts";
 
 const text = (bytes: Uint8Array, from: number, to: number) => Buffer.from(bytes.slice(from, to)).toString();
 
+type WavOptions = Omit<SoundOptions, "format">;
 const PLAIN: WavOptions = { bitDepth: 16, normalize: "off", dither: "none", ditherSeed: 0 };
+const moduleOf = (format: "flac" | "wavpack") => new WebAssembly.Module(readFileSync(new URL(import.meta.resolve(`soraoto-wasm-codecs/${format}.wasm`))));
+/** As the worker does it, but here. */
+const open: OpenWriter = (format, options) => {
+  if (format === "wav") return wavWriter(options);
+  if (format === "opus") throw new Error("Opus needs a browser");
+  let file = new Uint8Array(0);
+  const encoder = new Encoder(moduleOf(format), { ...options, bitDepth: options.bitDepth as 16 }, (bytes, at) => { if (at + bytes.length > file.length) { const longer = new Uint8Array(at + bytes.length); longer.set(file); file = longer; } file.set(bytes, at); });
+  return { write: (samples) => encoder.encode(samples), async end() { encoder.end(); return new Blob([file]); } };
+};
+const bytesOf = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
+const encodeWav = async (sound: Sound, options: WavOptions) => bytesOf(await writeSong(sound, { ...options, format: "wav", title: "" }, open));
 
-test("WAV", () => {
+test("WAV", async () => {
   const channels = [new Float32Array([0, 0.5, -0.5, 1]), new Float32Array([0, -0.5, 0.5, -1])];
   const sound: Sound = { numberOfChannels: 2, length: 4, sampleRate: 48000, getChannelData: (c) => channels[c] };
   for (const bits of [16, 24] as const) {
-    const file = encodeWav(sound, { ...PLAIN, bitDepth: bits }), v = new DataView(file.buffer), bytes = bits / 8;
+    const file = await encodeWav(sound, { ...PLAIN, bitDepth: bits }), v = new DataView(file.buffer), bytes = bits / 8;
     assert.deepStrictEqual([text(file, 0, 4), text(file, 8, 16), text(file, 36, 40)], ["RIFF", "WAVEfmt ", "data"]);
     assert.deepStrictEqual([file.length, v.getUint32(4, true), v.getUint32(40, true)], [44 + 8 * bytes, 36 + 8 * bytes, 8 * bytes]);
     assert.deepStrictEqual([v.getUint16(20, true), v.getUint16(22, true), v.getUint32(24, true), v.getUint32(28, true), v.getUint16(32, true), v.getUint16(34, true)], [1, 2, 48000, 96000 * bytes, 2 * bytes, bits]);
     const full = 2 ** (bits - 1), at = (i: number) => (bits === 16 ? v.getInt16(44 + 2 * i, true) : (v.getInt8(46 + 3 * i) << 16) | v.getUint16(44 + 3 * i, true));
     assert.deepStrictEqual(Array.from({ length: 8 }, (_, i) => at(i)), [0, 0, full / 2, -full / 2, -full / 2, full / 2, full - 1, -full]);
   }
-  const loud: Sound = { ...sound, getChannelData: (c) => channels[c].map((x) => 2 * x) }, last = (s: Sound, normalize: WavOptions["normalize"]) => new DataView(encodeWav(s, { ...PLAIN, normalize }).buffer).getInt16(44 + 14, true);
-  assert.strictEqual(new DataView(encodeWav(loud, PLAIN).buffer).getInt16(44 + 4, true), 32767, "without normalize, what is too loud is cut");
-  assert.deepStrictEqual([last(loud, "overload_only"), last(loud, "on")], [-32768, -Math.round(10 ** (-1 / 20) * 32768)]);
+  const loud: Sound = { ...sound, getChannelData: (c) => channels[c].map((x) => 2 * x) }, last = async (s: Sound, normalize: WavOptions["normalize"]) => new DataView((await encodeWav(s, { ...PLAIN, normalize })).buffer).getInt16(44 + 14, true);
+  assert.strictEqual(new DataView((await encodeWav(loud, PLAIN)).buffer).getInt16(44 + 4, true), 32767, "without normalize, what is too loud is cut");
+  assert.deepStrictEqual([await last(loud, "overload_only"), await last(loud, "on")], [-32768, -Math.round(10 ** (-1 / 20) * 32768)]);
 });
 
-test("WAV with 32 bits", () => {
-  const channels = [new Float32Array([0.1, 2]), new Float32Array([-0.1, -3])], file = encodeWav({ numberOfChannels: 2, length: 2, sampleRate: 96000, getChannelData: (c) => channels[c] }, { ...PLAIN, dither: "tpdf", bitDepth: 32 }), v = new DataView(file.buffer);
+test("WAV with 32 bits", async () => {
+  const channels = [new Float32Array([0.1, 2]), new Float32Array([-0.1, -3])], file = await encodeWav({ numberOfChannels: 2, length: 2, sampleRate: 96000, getChannelData: (c) => channels[c] }, { ...PLAIN, dither: "tpdf", bitDepth: 32 }), v = new DataView(file.buffer);
   assert.deepStrictEqual([text(file, 0, 4), v.getUint32(4, true), text(file, 8, 16), v.getUint32(16, true), v.getUint16(20, true), v.getUint16(34, true), text(file, 38, 42), v.getUint32(46, true), text(file, 50, 54), v.getUint32(54, true)], ["RIFF", 66, "WAVEfmt ", 18, 3, 32, "fact", 2, "data", 16]);
   assert.deepStrictEqual([0, 4, 8, 12].map((at) => v.getFloat32(58 + at, true)), [0.1, -0.1, 2, -3].map(Math.fround), "nothing is cut, and there is no noise");
 });
 
 test("stems", async () => {
-  assert.deepStrictEqual(stemFiles("Song-Stems", ["Lead", "lead", "ベース"]), ["Song-Stems-Lead.wav", "Song-Stems-lead-2.wav", "Song-Stems-ベース.wav"]);
+  assert.deepStrictEqual(stemFiles("Song-Stems", ["Lead", "lead", "ベース"], "wav"), ["Song-Stems-Lead.wav", "Song-Stems-lead-2.wav", "Song-Stems-ベース.wav"]);
   // Two channels in pieces of 3 and 2 samples. The second is twice as loud.
   const sound = Float32Array.from([0.1, -0.2, 0.3, 0.4, 2]), source: StemSource = async ({ begin, block }) => { begin(5); const buffer = new Float32Array(3); for (const [from, to] of [[0, 3], [3, 5]]) for (const stem of [0, 1]) { const part = buffer.subarray(0, to - from); part.set(sound.slice(from, to).map((x) => x * (stem + 1) / 2)); block(stem, [part, part], from); } };
-  const read = async (o: Partial<WavOptions>) => Promise.all((await filesIn(await writeStems(["a.wav", "b.wav"], { ...PLAIN, bitDepth: 32, sampleRate: 48000, ...o }, source))).map(async (f) => new Uint8Array(await f.body.arrayBuffer())));
+  const read = async (o: Partial<WavOptions>) => Promise.all((await filesIn(await writeStems(["a.wav", "b.wav"], { ...PLAIN, bitDepth: 32, sampleRate: 48000, format: "wav", title: "", ...o }, source, open))).map(async (f) => new Uint8Array(await f.body.arrayBuffer())));
   const left = (file: Uint8Array) => { const v = new DataView(file.buffer); return Array.from({ length: (file.length - 58) / 8 }, (_, i) => v.getFloat32(58 + 8 * i, true)); }, near = (a: number[], gain: number) => a.length === 5 && a.every((x, i) => Math.abs(x - sound[i] * gain) < 1e-6);
   const plain = await read({}), safe = await read({ normalize: "overload_only" }), full = await read({ normalize: "on" }), top = 10 ** (-1 / 20) / 2;
   assert(near(left(plain[0]), 0.5) && near(left(plain[1]), 1)); assert(near(left(safe[0]), 0.25) && near(left(safe[1]), 0.5), "one gain for all"); assert(near(left(full[0]), top / 2) && near(left(full[1]), top));
-  const alone = encodeWav({ numberOfChannels: 2, length: 5, sampleRate: 48000, getChannelData: () => sound.map((x) => x / 2) }, { ...PLAIN, dither: "tpdf" });
+  const alone = await encodeWav({ numberOfChannels: 2, length: 5, sampleRate: 48000, getChannelData: () => sound.map((x) => x / 2) }, { ...PLAIN, dither: "tpdf" });
   const noisy = await read({ bitDepth: 16, dither: "tpdf" }); assert.deepStrictEqual(noisy[0], alone, "pieces make the same file as the whole");
   const big: StemSource = async ({ begin }) => { begin(2 ** 28); };
-  await assert.rejects(writeStems(["a.wav", "b.wav"], { ...PLAIN, bitDepth: 32, sampleRate: 48000 }, big), /4 GB/);
+  await assert.rejects(writeStems(["a.wav", "b.wav"], { ...PLAIN, bitDepth: 32, sampleRate: 48000, format: "wav", title: "" }, big, open), /4 GB/);
+});
+
+test("FLAC and WavPack have the samples of the WAV", async () => {
+  const n = 70_000, channels = [1, 2].map((k) => Float32Array.from({ length: n }, (_, i) => 1.2 * Math.sin(i * k / 50))), sound: Sound = { numberOfChannels: 2, length: n, sampleRate: 44100, getChannelData: (c) => channels[c] };
+  for (const format of ["flac", "wavpack"] as const) for (const bitDepth of CODECS[format].bitDepths) {
+    const options = { ...PLAIN, bitDepth, dither: "tpdf" as const }, wav = await encodeWav(sound, options), decoder = new Decoder(moduleOf(format), await bytesOf(await writeSong(sound, { ...options, format, title: "曲" }, open))), back = wavWriter({ sampleRate: 44100, channels: 2, bitDepth, frames: n, title: "" });
+    for (let part; (part = decoder.read());) void back.write(part);
+    assert.deepStrictEqual(await bytesOf(await back.end()), wav, `${format} ${bitDepth}`);
+  }
+  // Every stem is a file of the format, with the same samples as alone.
+  const source: StemSource = async ({ begin, block }) => { begin(n); for (const stem of [0, 1]) for (let at = 0; at < n; at += 65536) block(stem, channels.map((c) => c.subarray(at, at + 65536)), at); };
+  const files = await filesIn(await writeStems(["a.flac", "b.flac"], { ...PLAIN, format: "flac", sampleRate: 44100, title: "" }, source, open));
+  for (const f of files) assert.deepStrictEqual([f.path.endsWith(".flac"), new Decoder(moduleOf("flac"), await bytesOf(f.body)).info.frames], [true, n]);
+});
+
+test("a WAV in a ZIP", async () => {
+  const wav = new Blob([new Uint8Array(100_000)]), zip = await zipped("a.wav", wav), [file] = await filesIn(zip);
+  assert(zip.size < 1000); assert.strictEqual(file.path, "a.wav"); assert.deepStrictEqual(await bytesOf(file.body), await bytesOf(wav));
 });
 
 test("normalize", () => {
@@ -61,7 +94,7 @@ test("plugins for deterministic_dsp", () => {
   assert.deepStrictEqual([{}, { deterministic_dsp: false }, { deterministic_dsp: true }, { deterministic_dsp: true, renderer }, { deterministic_dsp: true, renderer: { ...renderer, repeatable: false } }].map(sameEachTime), [false, false, true, true, false]);
 });
 
-test("dither", () => {
+test("dither", async () => {
   const n = 1 << 18, take = (seed: number, channel: number) => Float64Array.from({ length: n }, (_, i) => ditherOf(seed, channel)(i)), mean = (f: (i: number) => number) => { let s = 0; for (let i = 0; i < n; i++) s += f(i); return s / n; };
   const all = [take(0, 0), take(0, 1), take(1, 0), take(2 ** 32, 0)];
   // A triangle from -1 to 1 LSB has the variance 1/6. No sample tells anything of the next, or of another channel or seed.
@@ -71,10 +104,10 @@ test("dither", () => {
     for (const b of all) if (a !== b) assert(Math.abs(mean((i) => a[i] * b[i])) < 0.002);
   }
   // What is quieter than a step is still there on average.
-  const quiet: Sound = { numberOfChannels: 1, length: n, sampleRate: 48000, getChannelData: () => new Float32Array(n).fill(0.3 / 32768) }, read = (o: Partial<WavOptions>) => { const v = new DataView(encodeWav(quiet, { ...PLAIN, ...o }).buffer); return (i: number) => v.getInt16(44 + 2 * i, true); };
-  assert(Math.abs(mean(read({ dither: "tpdf" })) - 0.3) < 0.006); assert.strictEqual(mean(read({})), 0);
+  const quiet: Sound = { numberOfChannels: 1, length: n, sampleRate: 48000, getChannelData: () => new Float32Array(n).fill(0.3 / 32768) }, read = async (o: Partial<WavOptions>) => { const v = new DataView((await encodeWav(quiet, { ...PLAIN, ...o })).buffer); return (i: number) => v.getInt16(44 + 2 * i, true); };
+  assert(Math.abs(mean(await read({ dither: "tpdf" })) - 0.3) < 0.006); assert.strictEqual(mean(await read({})), 0);
   const file = (ditherSeed: number) => encodeWav(quiet, { ...PLAIN, dither: "tpdf", ditherSeed });
-  assert.deepStrictEqual(file(7), file(7), "the same song and seed give the same file"); assert.notDeepStrictEqual(file(7), file(8));
+  assert.deepStrictEqual(await file(7), await file(7), "the same song and seed give the same file"); assert.notDeepStrictEqual(await file(7), await file(8));
 });
 
 function pages(file: Uint8Array) {

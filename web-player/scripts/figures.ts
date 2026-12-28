@@ -146,9 +146,12 @@ try {
     await column("Lead").click(); await tab(t.tabs.route).click();
     await shot("send", { crop: { x: 0, y: 55, width: 1280, height: 660 }, marks: [[1, column("Lead"), "right"], [2, tab(t.tabs.route), "top"], [3, page.getByRole("row", { name: /^Lead / }).getByRole("cell").first().locator("button, input").first(), "left"]] });
     await clip("Keys").click(); await button(t.tools.files).click();
-    await shot("export", { crop: { x: 820, y: 0, width: 460, height: 300 }, marks: [[1, button(t.tools.files), "left"], [2, page.getByRole("menuitem", { name: t.tools.wav, exact: true }), "left"]] });
+    await shot("export", { crop: { x: 820, y: 0, width: 460, height: 300 }, marks: [[1, button(t.tools.files), "left"], [2, page.getByRole("menuitem", { name: t.tools.audio, exact: true }), "left"]] });
+    await page.getByRole("menuitem", { name: t.tools.audio, exact: true }).click(); await page.waitForTimeout(300);
+    await shot("export-song", { crop: page.locator("dialog.export"), around: 10, marks: [[4, page.getByLabel(t.export.format), "left"]] });
+    await page.keyboard.press("Escape"); await button(t.tools.files).click();
     await page.getByRole("menuitem", { name: t.tools.stems, exact: true }).click(); await page.waitForTimeout(300);
-    await shot("stems", { crop: page.locator("dialog.stems"), around: 10, marks: [[3, page.locator("dialog.stems .list label").first(), "left"], [4, page.getByLabel(t.stems.tap), "left"]] });
+    await shot("stems", { crop: page.locator("dialog.export"), around: 10, marks: [[3, page.locator("dialog.export .list label").first(), "left"], [4, page.getByLabel(t.export.format), "left"]] });
     await page.keyboard.press("Escape");
     await list(true); await source(true); await clip("Lead").click(); await tab(t.tabs.notes).click(); await page.setViewportSize({ width: 1440, height: 900 });
     await shot("screen", { crop: { x: 0, y: 0, width: 1440, height: 900 }, marks: [[1, page.locator(".explorer"), "low"], [2, page.locator(".source-box"), "low"], [3, page.locator(".transport").first(), "bottom"], [4, page.locator(".lcd"), "bottom"], [5, page.locator(".grid"), "low"], [6, dock, "low"]] });
@@ -200,8 +203,8 @@ try {
     await shot("track-menu", { crop: { x: 0, y: 55, width: 960, height: 460 } });
     await page.keyboard.press("Escape"); await page.locator("[data-view=song]").click();
     await shot("song-settings", { crop: await upper(1000) });
-    const wav = page.locator(".card", { hasText: t.song.wav }).first(); await wav.getByRole("button", { name: t.song.newWav }).click(); await page.waitForTimeout(600); await wav.evaluate((e) => e.scrollIntoView({ block: "center" }));
-    await shot("render", { crop: wav, around: 10, marks: [[3, [wav.getByLabel(t.song.rate).first(), wav.getByLabel(t.song.depth).first()], "left"]] });
+    const wav = page.locator(".card", { hasText: t.song.audio }).first(); await wav.getByRole("button", { name: t.song.newRender }).click(); await page.waitForTimeout(600); await wav.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await shot("render", { crop: wav, around: 10, marks: [[2, wav.getByRole("button", { name: t.song.newRender }), "left"], [3, wav.getByLabel(t.export.format).first(), "left"]] });
     await page.locator("[data-view=sections]").click(); await clipIn("Verse", "Lead").click();
     const icon = (name: string) => dock.getByRole("button", { name, exact: true });
     await shot("piano-roll", { crop: { ...(await low()), width: 960 }, marks: [[2, page.getByRole("combobox", { name: t.notes.length, exact: true }), "bottom"], [3, page.getByRole("combobox", { name: t.notes.grid, exact: true }), "bottom"]] });
