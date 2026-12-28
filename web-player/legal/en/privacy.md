@@ -1,15 +1,15 @@
 # Privacy Policy
 
 Effective date: 2026-12-26  
-Last revised: 2026-12-26
+Last revised: 2026-12-28
 
 ## Summary
 
-soraoto does not send your songs or settings to a server of the operator, or keep them there. They stay on your device and, if you connect it, in your own Google Drive. There is no advertising and nothing that analyzes how you use the app.
+soraoto does not send your songs or settings in a form that the operator could read, or keep them on a server of the operator. They stay on your device and, if you connect them, in your own Google Drive and on the computer with your sound server. There is no advertising and nothing that analyzes how you use the app.
 
 ## Storage on your device
 
-Songs and their history, shared modules, settings, plugins that you added with their files and presets, and the state of the sync are kept in IndexedDB in your browser. The chosen language is kept in localStorage. The files of the app are kept in the browser too, so that it works without a network.
+Songs and their history, shared modules, settings, plugins that you added with their files and presets, the state of the sync, and the names and keys of sound servers that you connected to are kept in IndexedDB in your browser. The chosen language is kept in localStorage. The files of the app are kept in the browser too, so that it works without a network.
 
 Removing the data of this site from the browser deletes all of this. Keep backups of the songs you need, for example by saving them to files.
 
@@ -26,11 +26,24 @@ The log of what the app does is kept only in the memory of your device and is no
 The app connects to Google Drive only when you choose to. Your browser talks to Google directly, not through a server of the operator. The app asks for these two permissions, and not for access to your whole Drive.
 
 - `https://www.googleapis.com/auth/drive.file`: to read and write files that this app made. Songs and shared modules are stored in the folder "soraotoDSL" in My Drive.
-- `https://www.googleapis.com/auth/drive.appdata`: to read and write a place only for this app. Settings and the files of your songs are stored there. If you choose to sync “Plugins and files”, the plugins that you added, their files and presets are stored there, too.
+- `https://www.googleapis.com/auth/drive.appdata`: to read and write a place only for this app. Settings and the files of your songs are stored there. If you sync “Sound servers”, the names of the computers and the keys with which your other devices register there are stored, too. If you choose to sync “Plugins and files”, the plugins that you added, their files and presets are stored there, too.
 
 To tell accounts apart, the app obtains the identifier that Google assigns and your email address, and keeps them on your device. The email address is sent only to Google, to connect the same account by itself the next time you open the app. It is removed from your device when you disconnect. The app does not obtain your name. The access key is kept only in memory and is never stored.
 
 Information received from Google is used only for this sync. It is not sold, used for advertising or AI training, or passed on. The use of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+
+## Connecting to a sound server (optional)
+
+Only when you choose to connect, the notes and lyrics of a song go to the sound server on your computer, and the sound comes back. Within the same computer, nothing leaves it.
+
+From another device, the app finds the computer through a "broker" that the operator runs on Cloudflare.
+
+- What the device and the sound server say to each other is encrypted from end to end. Neither the operator nor Cloudflare can read it.
+- The broker handles a random number that stands for the computer, IP addresses and the times of connections, to connect the two and to prevent misuse. It does not receive the names of devices, songs or the keys of the encryption.
+- To connect directly, the device and the sound server learn each other's IP address. They may contact a STUN server of Cloudflare for this.
+- When there is no direct way, the encrypted data goes through a relay (TURN) of Cloudflare. This happens only if an access code issued by the operator was entered in the sound server.
+- For an access code, the operator records information that tells whom it was issued to, the date of issue, its end, its limit and the amount of data relayed. The amounts per day are kept for up to 12 months and are used only to prevent misuse and to manage the cost.
+- The sound server records the names of connected devices and the amount of data of each connection on your computer. They are not sent to the operator.
 
 ## AI agents of the browser (optional)
 
@@ -44,6 +57,7 @@ This site is delivered by Cloudflare. As with any website, Cloudflare may proces
 
 - Data on your device is deleted when you remove the data of this site in your browser.
 - You can delete the files in your Drive yourself. The place only for this app can be deleted under "Manage apps" in the settings of Google Drive.
+- You can remove a sound server with "Forget" in the app and with "Revoke" in the sound server. To have the record of an access code deleted, write to the contact below.
 - You can disconnect in the settings of the app or of your Google account. Files in Drive remain.
 
 ## Changes

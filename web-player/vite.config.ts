@@ -33,7 +33,7 @@ function engineFiles(): Plugin {
     },
     // The tests also open the page as a server without the headers gives it.
     configurePreviewServer({ middlewares }) { if (!process.env.NO_ISOLATION) middlewares.use(isolated); },
-    transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "origin-trial-tokens", content: process.env.ORIGIN_TRIAL_TOKENS ?? "" }, injectTo: "head" }]; },
+    transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "link-broker", content: process.env.LINK_BROKER ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "origin-trial-tokens", content: process.env.ORIGIN_TRIAL_TOKENS ?? "" }, injectTo: "head" }]; },
     generateBundle() {
       for (const [fileName, file] of built) this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
       this.emitFile({ type: "asset", fileName: "_headers", source: cloudflareHeaders });

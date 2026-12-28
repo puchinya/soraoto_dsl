@@ -3,19 +3,25 @@ import { createApp } from "vue";
 import App from "./App.vue";
 import { library, offerTools, plugins, server, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
 import { exampleIn } from "./core/manual.ts";
+import { pairIn } from "../../engine/host/link.ts";
+import { pair } from "./components/serverActions.ts";
 import { openExample } from "./components/help.ts";
 import { i18n } from "./i18n/index.ts";
 import { useDesk } from "./stores/desk.ts";
 import { startTheme } from "./components/theme.ts";
 import "./style.css";
 
+// The secret of a QR code must not stay in the address, nor in the history.
+const found = pairIn(location.hash);
+if (location.hash.startsWith("#pair=")) history.replaceState(null, "", location.pathname + location.search);
 const pinia = createPinia(), app = createApp(App).use(pinia).use(i18n);
 await studio.start();
 setTimeout(() => void tidy().catch(() => {}), 10_000);
 // The plugins of the player go into `Plugins` by themselves, after the page is there.
 setTimeout(() => void plugins.stock().catch((e) => session.log.add("plugins.standard", { reason: String(e) })), 1500);
 // Before the page is there, so that nobody loses what they do in it.
-if (await signInAgain()) await new Promise(() => {});
+// Google would send the page back without the secret.
+if (!found && await signInAgain()) await new Promise(() => {});
 startTheme();
 const desk = useDesk(pinia), { start, view } = library.shelf.settings;
 desk.view = view;
@@ -27,7 +33,7 @@ const example = exampleIn(location.hash);
 if (example) { history.replaceState(null, "", location.pathname + location.search); await openExample(example, () => { desk.welcome = false; }); }
 void session.check();
 startSync();
-void server.start();
+void (async () => { if (!found || !await pair(found)) void server.start(); })();
 void offerTools(() => { desk.welcome = false; }).catch((e) => session.log.add("agent.failed", { message: String(e) }));
 // Without it the app works the same, but only with a network.
 if (import.meta.env.PROD) navigator.serviceWorker?.register("sw.js").catch(() => {});

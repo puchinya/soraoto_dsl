@@ -29,7 +29,7 @@ let later = 0;
 watch(() => store.state.status, (s) => { clearTimeout(later); read.value = false; if (s.tone !== "error") later = window.setTimeout(() => { read.value = true; }, 6000); }, { immediate: true });
 onUnmounted(() => clearTimeout(later));
 /** A phone held upright has the row only when there is something to tell. What it says is still read aloud. */
-const quiet = computed(() => desk.upright && !list.value.length && !store.state.failure && !store.state.cannotPlay && !store.state.rendering && (read.value || ROUTINE.includes(store.state.status.key)) && files.sync.mode !== "again" && !(it.shown && it.state.mode === "lost"));
+const quiet = computed(() => desk.upright && !list.value.length && !store.state.failure && !store.state.cannotPlay && !store.state.rendering && (read.value || ROUTINE.includes(store.state.status.key)) && files.sync.mode !== "again" && !(it.shown && it.tone === "bad"));
 async function go(d: (typeof list.value)[number]) {
   const name = moduleOf(d.file);
   if (name) { const row = files.shelf.modules.find((m) => m.name === name && !m.gone); if (row) await studio.openModule(row.id); desk.front = "module"; } else desk.front = "song";
@@ -53,7 +53,7 @@ async function go(d: (typeof list.value)[number]) {
     <button v-if="store.state.rendering?.failed.length" id="renderAgain" type="button" class="count error" :title="store.state.rendering.failed.map((f) => `${f.plugin}: ${say(f.reason)}`).join('\n')" @click="renderAgain()">{{ t("status.again") }}</button>
     <span v-else-if="store.state.rendering" id="rendering" class="dim" :data-late="store.state.rendering.late">{{ t("status.making", { ready: store.state.rendering.ready, total: store.state.rendering.total }) }}{{ store.state.rendering.left ? ` · ${t("status.left", { n: store.state.rendering.left })}` : "" }}</span>
     <LoudnessMeter class="wide" />
-    <button v-if="it.shown && !quiet" id="serverState" type="button" class="drive" :data-server="it.state.mode" :title="t(it.state.mode === 'lost' ? 'server.again' : 'server.settings')" @click="it.state.mode === 'lost' ? server.connect() : (it.open = true)"><i class="dot" :class="it.tone" /><AppIcon name="server" /><span class="wide">{{ t(`server.${it.state.mode}`) }}</span></button>
+    <button v-if="it.shown && !quiet" id="serverState" type="button" class="drive" :data-server="it.state.mode" :title="t(it.state.mode === 'lost' ? 'server.again' : 'server.settings')" @click="it.state.mode === 'lost' ? server.again() : (it.open = true)"><i class="dot" :class="it.tone" /><AppIcon name="server" /><span class="wide">{{ t(`server.${it.state.mode}`) }}</span></button>
     <button v-if="CLIENT && !quiet" id="driveState" type="button" class="drive" :data-sync="files.sync.mode" :title="t(files.sync.mode === 'again' ? 'sync.again' : 'sync.open')" @click="files.sync.mode === 'again' ? connect() : (desk.settings = 'sync')"><AppIcon name="cloud" /><span><span class="wide">{{ t("sync.drive") }}: </span>{{ t(`syncMode.${files.sync.mode}`) }}</span></button>
     <span id="saved" class="dim wide" :data-saved="files.open.saved">{{ files.open.song ? t(files.shelf.safe ? `saved.${files.open.saved}` : "saved.unsafe") : "" }}</span>
   </footer>

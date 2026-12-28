@@ -133,6 +133,14 @@ npm run test:browser -- --project=play-chrome
 npm run test:browser -- --project=server
 ```
 
+スマートフォンからの接続の試験は、さらに`link/`で`npm ci`を済ませておく。仲介サーバーもこのPCで動かすので、外とは通信しない。`phone-firefox`と`phone-webkit`もある:
+
+```bash
+npm run test:browser -- --project=phone
+```
+
+ページが使う仲介サーバーは、ビルドのときの環境変数`LINK_BROKER`で変える。なければ本番の`wss://link.soraoto.app`を使う。開発用のサイトは、公開のときに開発用のものを入れる。
+
 試験は5391番のポートを使う。ほかの作業と重なるときは、環境変数`PLAYER_TEST_PORT`で変える。
 
 収録曲のミックスは、音を鳴らさずに測れる。曲とセクションごとのラウドネス、ピーク、左右の広がり、帯域の割合を表示する。`--tracks`はトラックごとの音量を加え、`--wav=フォルダ`はWAVを書き出す。`--edits`は、編集してからコンパイルが終わるまでの時間だけを測る:

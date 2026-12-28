@@ -5,9 +5,8 @@ With the soraoto sound server on your computer, you can use instruments that can
 ## Before you begin {#before}
 
 - You need a Mac with Apple silicon and macOS 13 or later. There is no version for Windows yet.
-- Use Chrome or Firefox. Safari cannot connect.
-- The connection stays inside your computer. Notes and lyrics are not sent outside.
-- It does not work on phones and tablets. They cannot run the server, and they cannot connect to one on your computer. To hear a song with these instruments on a phone, [export it as audio](export-audio.md) on the computer.
+- To connect inside the same computer, use Chrome or Firefox. Safari cannot connect. Notes and lyrics are not sent outside.
+- Phones and tablets cannot run the server. They can use the one on your computer when you [connect from outside](sound-server.md#phone). That works in Safari, too.
 
 ## Install the server {#install}
 
@@ -31,6 +30,37 @@ More about the server and its source code are on the [page of the sound server](
 3. In the window of the server, check that the number is the same as in soraoto, and click “許可する” (allow). If you do not see the window, click **Open the page to allow it**.
 
 When it says **Connected**, you can use it. From then on, a server that you have allowed connects by itself.
+
+## Connect from a phone {#phone}
+
+A phone or tablet can use the instruments of the computer that runs the server, also away from home.
+
+1. On the computer, click the icon of the server in the menu bar, open “スマホとつなぐ” (connect a phone), and click “QRコードを表示” (show the QR code).
+2. Scan the QR code with the camera of the phone and open the link.
+3. When it asks **Connect to this computer?**, tap **Connect**.
+
+When it says **Connected**, you can use it. From then on it connects by itself, without a QR code.
+
+- A QR code works for 5 minutes and for one device.
+- Up to 5 devices can be connected at once. A device that is not used for 180 days is removed.
+- A computer that sleeps cannot be reached. Turn on “起動中はスリープしない” (stay awake) in the server.
+- On an iPhone or iPad, we suggest [adding the app to the Home Screen](screen.md#phone). Safari may delete the data of sites that you do not open for a while.
+- To connect an app on the Home Screen, scan the QR code and copy its link without opening it. Then use **Paste the link of a QR code** under **Sound server** in the app.
+- If you [sync with Google Drive](sync.md), the computer also appears under **Other computers** on your other devices. There you tap **Connect** without a QR code.
+- Only one tab of a browser can be connected at a time.
+
+> [!CAUTION]
+> Do not connect with a QR code or link from someone you do not know. Your notes and lyrics would go to their computer.
+
+### Data and the relay {#relay}
+
+The phone and the computer connect directly whenever they can. Notes, lyrics and sound are encrypted, and neither the operator nor a server on the way can read them.
+
+Some networks allow no direct way and need a relay. To use it, enter an access code from the distributor in “スマホとつなぐ” of the server. Direct connections work without a code.
+
+The amount per month is limited. **Relay** in the settings of the sound server shows the use of this month and the limit. Counting takes a while, so the use is an estimate. Some time after the limit is reached the relay stops, and it works again in the next month.
+
+**Compress data** uses less data when you are connected to another computer. The sound stays the same.
 
 ## Let it sing {#sing}
 
@@ -60,7 +90,20 @@ When it is connected, click **Connected** at the bottom of the screen. The setti
 
 **Data used** is what went to the sound server and came from it since you opened this page.
 
-**Allowed sites** lists the browsers that may use this server. Click **Revoke** for one that you no longer use, and it cannot connect any more.
+**Route** is the way to another computer.
+
+| Route | Meaning |
+|---|---|
+| **same network** | Both are in the same network, such as at home |
+| **direct** | They are connected without the relay. This also appears in the same network when the browser cannot tell |
+| **relay** | The data goes through the relay and counts for the access code |
+
+**Allowed sites and devices** lists the browsers that may use this server. Click **Revoke** for one that you no longer use, and it cannot connect any more.
+
+> [!CAUTION]
+> If you lost a device, also sign it out of the Google account that you sync with. As long as it can sync, it can add itself again.
+
+**Forget** under **Other computers** removes a computer from this device. The computer still knows the device, so revoke it in the server as well.
 
 ## When it does not connect {#trouble}
 
@@ -71,3 +114,10 @@ When it is connected, click **Connected** at the bottom of the screen. The setti
 | **Not allowed** | Connect again and allow it on the page of the server |
 | **Not possible in this browser** | Open soraoto in Chrome or Firefox |
 | **The versions do not fit** | Update the server and reload this page |
+| **Computer not found** | Check that the computer is on and that the server runs. A computer that sleeps cannot be reached |
+| **This device was revoked** | Scan a new QR code on the computer |
+| **The QR code does not work** | It has ended or was used already. Show a new one |
+| **Too many devices** | Disconnect another device. Up to 5 can be connected at once |
+| **No way to the computer** | Try another network, or enter an [access code](sound-server.md#relay) to use the relay |
+| **The broker cannot be reached** | Check your connection. The app tries again by itself |
+| **In use in another tab** | Close that tab, or click **Connect** in this one |

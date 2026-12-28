@@ -7,7 +7,7 @@ Give each note of a melody its word or syllable.
 | Instrument | How it sings |
 |---|---|
 | “vocal ah” of SuperSynth | A long “ah”. It does not speak the words |
-| A singing instrument | Sings the words. [Connect the sound server](sound-server.md) to use VOICEVOX (computers only) |
+| A singing instrument | Sings the words. [Connect the sound server](sound-server.md) to use VOICEVOX |
 
 You can add lyrics to the notes of any track. You can also write the melody and lyrics first and choose a singing instrument later.
 
