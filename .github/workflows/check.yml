@@ -28,6 +28,17 @@ jobs:
         working-directory: engine
       - run: npm run check
         working-directory: engine
+  link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: link } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
   engine:
     runs-on: ubuntu-latest
     timeout-minutes: 45

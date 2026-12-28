@@ -1,4 +1,4 @@
-# Publishes the Web Player and the introduction page to Cloudflare.
+# Publishes the Web Player, the introduction page and the broker to Cloudflare.
 # A push to main publishes for development. Production is only ever started by hand, from main.
 name: publish
 on:
@@ -40,4 +40,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       - run: npx --yes "$WRANGLER" deploy --env "$PLACE"
         working-directory: site
+        env: *cloudflare
+      - run: npm ci
+        working-directory: link
+      # The tables come first: the new Worker may need what the last one did not.
+      - run: npx wrangler d1 migrations apply DB --remote --env "$PLACE" && npx wrangler deploy --env "$PLACE"
+        working-directory: link
         env: *cloudflare
