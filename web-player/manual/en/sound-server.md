@@ -47,7 +47,7 @@ The voice is made before it plays. The progress is at the bottom of the screen.
 
 When it is connected, click **Connected** at the bottom of the screen. The settings of the sound server open.
 
-- **Compress sound and data** makes what goes to and from the server smaller. The sound stays the same. **Automatic** does not compress inside one computer, and you can usually leave it there.
+- **Compress sound and data** makes what goes to and from the server smaller. It is on at first, and the sound is the same without it. You can usually leave it on.
 - **Allowed sites** lists the browsers that may use this server. Click **Revoke** for one that you no longer use, and it cannot connect any more.
 
 ## When it does not connect {#trouble}

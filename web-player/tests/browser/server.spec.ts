@@ -60,7 +60,10 @@ test("the dialog tells the places, and a revoked page has to ask again", async (
   await expect(box.getByText("config.yaml", { exact: false }).last()).toBeVisible();
   await expect(box.getByText(/resources$/)).toBeVisible();
   await expect(box.getByText("this browser", { exact: false })).toBeVisible();
-  await box.getByLabel("Compress sound and data").selectOption("on");
+  const compress = box.getByLabel("Compress sound and data");
+  await expect(compress).toBeChecked();
+  await compress.click();
+  await expect(compress).not.toBeChecked();
   await expect(mode(page)).toHaveAttribute("data-server", "on");
   await expect(box.getByRole("button", { name: "Revoke" })).toHaveCount(1);
   await shot(page, "dialog");
