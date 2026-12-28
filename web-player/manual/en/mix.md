@@ -36,4 +36,4 @@ If everything goes up, the song distorts in the end. When in doubt, turn the oth
 
 Sounds of a similar pitch, such as guitar and keys, are easier to tell apart when they sit a little to each side. Low sounds and the lead are steady in the middle.
 
-The width of a stereo sound is **Width** in **Track settings**. With 0 both sides are the same, and 1 is the original width.
+The width of a stereo sound is **Stereo width** in **Track settings**. With 0 both sides are the same, and 1 is the original width.

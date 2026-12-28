@@ -62,13 +62,13 @@ With several `|>`, they work from left to right. The performance for `$input` co
 
 1. Repeats and fragments become actual notes.
 2. `Chorus(key: +2)` of the arrangement moves the pitches.
-3. `!mf`, `>` and the like decide the strengths and lengths.
+3. `!mf`, `>` and the like decide the velocities and lengths.
 4. The `|>` of the clip work, from the left.
 5. The `apply:` of the track works, then that of the group.
 6. `r` and `f` of the drums and the `grace` of notes become actual notes.
 7. `humanize { }` works.
 
-So `$n.velocity` inside a macro is the strength after all marks. An `r` of the drums is still one note there.
+So `$n.velocity` inside a macro is the velocity after all marks. An `r` of the drums is still one note there.
 
 ## Before and after the section {#edges}
 

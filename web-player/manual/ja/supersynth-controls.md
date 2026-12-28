@@ -1,6 +1,6 @@
-# SuperSynthの共通のつまみ
+# SuperSynthの共通のパラメータ
 
-多くのモデルで使う、音量の変化、フィルター、揺れ、広がりのつまみです。
+多くのモデルで使う、音量の変化、フィルタ、揺れ、広がりのパラメータです。
 
 `concert_grand`と`acoustic_guitar`では、このうち`master_gain`、`saturation`、`output_width`とコーラスだけが効きます。ピアノのペダルは`concert_grand`でも効きます。
 
@@ -14,13 +14,13 @@
 
 ::parameters SuperSynth amp_* retrigger
 
-## フィルター {#filter}
+## フィルタ {#filter}
 
-高い音や低い音を削って、明るさを決めます。フィルターにも、音量とは別のエンベロープがあります。
+高い音や低い音を削って、明るさを決めます。フィルタにも、音量とは別のエンベロープがあります。
 
 ::parameters SuperSynth filter_* keytrack velocity_to_filter pressure_to_filter stereo_filter
 
-## 周期的な揺れ {#lfo}
+## モジュレーション {#lfo}
 
 LFOは、値を一定の速さで揺らします。1はビブラートやワウに、2は波形の動きに使います。
 
@@ -46,7 +46,7 @@ LFOは、値を一定の速さで揺らします。1はビブラートやワウ�
 
 ## 経路 {#routes}
 
-「何で」「何を」「どれだけ」動かすかを、4組まで決められます。`mod2_`、`mod3_`、`mod4_`のつまみも、`mod1_`と同じ働きです。行き先の既定値だけが違い、順に`filter_cutoff`、`amplitude`、`pan`です。
+「何で」「何を」「どれだけ」動かすかを、4組まで決められます。`mod2_`、`mod3_`、`mod4_`のパラメータも、`mod1_`と同じ働きです。行き先の既定値だけが違い、順に`filter_cutoff`、`amplitude`、`pan`です。
 
 ::parameters SuperSynth mod1_*
 
@@ -66,6 +66,6 @@ section A 4 { Swell { @1 [c3 g c4 e] | ~ | [f3 a c4 f] | ~ | } }
 
 ## 処理の重さ {#load}
 
-音が途切れるときは、重ねる音を減らすか、このつまみを下げます。
+音が途切れるときは、重ねる音を減らすか、このパラメータを下げます。
 
 ::parameters SuperSynth oversample polyphony_limit dynamic_voice_limit adaptive_quality cpu_budget

@@ -33,7 +33,7 @@ section Ending 2 {
 }
 ```
 
-聞こえ方: Chorusでは、2小節目の旋律と、伴奏の高さが変わります。Endingでは、和音を伸ばしながら遅くなります。
+聞こえ方: Chorusでは、2小節目の旋律と、伴奏のピッチが変わります。Endingでは、和音を伸ばしながら遅くなります。
 
 ## 中に書けるもの {#items}
 
@@ -54,7 +54,7 @@ section Ending 2 {
 `section Verse 8 { }`のように書きます。省くと、パート、コード進行、値の動きのうち、一番長いものに合わせます。`loop`は長さが決まらないので、数えません。
 
 - パートが小節数より短いと、残りは鳴らず、警告が出ます。
-- 小節数より長いと、誤りになります。
+- 小節数より長いと、エラーになります。
 
 ## テンポと拍子 {#time}
 
@@ -89,11 +89,11 @@ tempo { 116 -> 70 | % | }
 | `Lead = Verse.Lead` | 別のセクションの演奏 |
 | `Double = Lead` | 同じセクションの、別のトラックの演奏 |
 | `chords = Verse.chords` | 別のセクションのコード進行 |
-| `Keys = chords |> PianoVoicing(range: c3..c5)` | コード進行。音符を作る[Macro](standard-macros.md#from-chords)が要る |
+| `Keys = chords |> PianoVoicing(range: c3..c5)` | コード進行。ノートを作る[Macro](standard-macros.md#from-chords)が要る |
 
 - 元のパートに`|>`で掛けたMacroも、一緒に写します。
 - 元のトラックの`apply:`と`humanize`は写しません。写した先のトラックのものが掛かります。
-- `root`や`chord`は、写した先のコードで高さが決まります。
+- `root`や`chord`は、写した先のコードでピッチが決まります。
 - 後ろに`|>`を続けて、変えることができます。
 
 ## 関連するページ {#related}

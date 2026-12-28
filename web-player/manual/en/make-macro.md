@@ -78,7 +78,7 @@ What you hear: every other note is softer.
 
 - `|$n, $i|` names the note and its number. Numbers start at 0.
 - `$i % 2 == 0` is the condition “the number can be divided by 2”.
-- `$n with { velocity: … }` makes a note that differs only in its strength. The pitch is `pitch`, the length `duration`, and the start `time`.
+- `$n with { velocity: … }` makes a note that differs only in its velocity. The pitch is `pitch`, the length `duration`, and the start `time`.
 - An `if` always needs an `else`. To leave a note as it is, return `$n`.
 
 ## 4. Add and remove notes {#more}

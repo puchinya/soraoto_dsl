@@ -35,7 +35,7 @@ What you hear: the notes from G4 up are short, and a little to the right. The ba
 | `duration` | The length | Yes |
 | `end` | The end: `time` plus `duration` | |
 | `pitch` | The pitch. `null` for drums | Yes |
-| `velocity` | The strength, 0 to 1 | Yes |
+| `velocity` | The velocity, 0 to 1 | Yes |
 | `articulation` | The name of the articulation. `'` is `staccato`, `>` is `accent`. `null` without one | Yes |
 | `gate` | How much of the written length sounds. Above 0, up to 2 | Yes |
 | `expression` | Expression, 0 to 1 | Yes |
@@ -50,7 +50,7 @@ What you hear: the notes from G4 up are short, and a little to the right. The ba
 - The fields from `gate` on are `null` when the note does not have them. Find out with `$n.gate == null`. For `lane`, `voice` and `id`, see the table.
 - Compare names as they are, as in `$n.lane == Hat`.
 - `expression`, `pressure` and `timbre` change the sound only if the instrument knows them.
-- `'` and `>` have changed the length and the strength before the macro gets the note. Changing `articulation` later leaves both as they are.
+- `'` and `>` have changed the length and the velocity before the macro gets the note. Changing `articulation` later leaves both as they are.
 
 ## Chords {#chord}
 

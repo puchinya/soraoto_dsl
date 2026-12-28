@@ -4,7 +4,7 @@
 
 ## 使い所 {#use}
 
-普段は、エフェクトとして足さずに、**接続**の**ダッキング**で使います。手順は[ほかの音に合わせて下げる](sends.md#ducking)にあります。ソースでは`duck`と書きます。
+普段は、エフェクトとして足さずに、**ルーティング**の**ダッキング**で使います。手順は[ほかの音に合わせて下げる](sends.md#ducking)にあります。ソースでは`duck`と書きます。
 
 ```soraoto example=sidechain
 title: "ダッキングの例"
@@ -31,8 +31,8 @@ duck { Drums.Kick: -12db { attack: 5ms  release: 200ms } }
 
 `Drums.Kick`は、Drumsのトラックのキックだけを、きっかけにします。`Drums`と書くと、ドラム全体がきっかけになります。
 
-## つまみ {#controls}
+## パラメータ {#controls}
 
-`duck`の値が`amount`に、`attack`と`release`が同じ名前のつまみになります。
+`duck`の値が`amount`に、`attack`と`release`が同じ名前のパラメータになります。
 
 ::parameters Sidechain *

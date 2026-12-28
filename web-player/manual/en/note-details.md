@@ -1,12 +1,12 @@
-# Change the strength and touch of notes
+# Change the velocity and touch of notes
 
-The same notes sound different with another strength and touch. Change them one by one or many at once.
+The same notes sound different with another velocity and touch. Change them one by one or many at once.
 
-## Change the strength {#strength}
+## Change the velocity {#strength}
 
-![The bars for the strength of each note, below the piano roll](../figures/en/strength.webp)
+![The bars for the velocity of each note, below the piano roll](../figures/en/strength.webp)
 
-1. Look at the bars below the piano roll, one for each note. If they are not there, click :icon-strength: **Strength of the notes** above it.
+1. Look at the bars below the piano roll, one for each note. If they are not there, click :icon-strength: **Velocity of the notes** above it.
 2. Drag a bar up or down. Higher is louder.
 
 Choose several notes first to change them together. Draw across the bars to change one after another.
@@ -14,7 +14,7 @@ Choose several notes first to change them together. Draw across the bars to chan
 ## Choose the touch {#mark}
 
 1. Choose a note.
-2. Under **Note details** on the right, choose **Strength** or **Mark**. If you do not see them, click :icon-inspector: **Note details**.
+2. Under **Note details** on the right, choose **Velocity** or **Articulation**. If you do not see them, click :icon-inspector: **Note details**.
 
 | Mark | Sound |
 |---|---|

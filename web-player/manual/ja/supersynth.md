@@ -1,15 +1,15 @@
 # SuperSynth
 
-シンセサイザーから生楽器まで、高さのある音を1つで受け持つ、標準の音源です。
+シンセサイザーから生楽器まで、ピッチのある音を1つで受け持つ、標準の音源です。
 
 ![SuperSynthのカード](../figures/ja/device-supersynth.webp)
 
 ## 使い方 {#use}
 
 1. 出したい音に一番近い[プリセット](supersynth-presets.md)を選びます。
-2. 音を聴きながら、つまみを2つか3つ変えます。
+2. 音を聴きながら、パラメータを2つか3つ変えます。
 
-ソースでは、プリセットの名前と、変えるつまみだけを書きます。
+ソースでは、プリセットの名前と、変えるパラメータだけを書きます。
 
 ```soraoto example=supersynth
 title: "SuperSynthの例"
@@ -33,11 +33,11 @@ section A 4 {
 track Lead { sound: SuperSynth.mono_lead { portamento: 40ms  lfo1_pitch: 8cent }  gain: -10db }
 ```
 
-`SuperSynth`の後の`.`に続けてプリセットを、`{ }`の中につまみを書きます。書かないつまみは、プリセットの値のままです。
+`SuperSynth`の後の`.`に続けてプリセットを、`{ }`の中にパラメータを書きます。書かないパラメータは、プリセットの値のままです。
 
 ## したいことから選ぶ {#wishes}
 
-| したいこと | 変えるつまみ |
+| したいこと | 変えるパラメータ |
 |---|---|
 | 暗く、柔らかくする | `filter_cutoff`を下げる |
 | 明るくする | `filter_cutoff`を上げる。wavetableなら`osc_a_position`を0.29に近づける |
@@ -55,9 +55,9 @@ track Lead { sound: SuperSynth.mono_lead { portamento: 40ms  lfo1_pitch: 8cent }
 
 ## 10のモデル {#models}
 
-音の作り方を「モデル」と呼びます。プリセットが合うモデルを選ぶので、普通は意識しなくて構いません。つまみの名前の頭が、どのモデルで効くかを表します。
+音の作り方を「モデル」と呼びます。プリセットが合うモデルを選ぶので、普通は意識しなくて構いません。パラメータの名前の頭が、どのモデルで効くかを表します。
 
-| モデル | 向いている音 | つまみの頭 |
+| モデル | 向いている音 | パラメータの頭 |
 |---|---|---|
 | `wavetable` | ベース、リード、パッドなど電子的な音 | `osc_`、`sub_`、`noise_`、`fm_` |
 | `pluck` | エレキギター、ベース、ハープ | `pluck_` |
@@ -70,13 +70,13 @@ track Lead { sound: SuperSynth.mono_lead { portamento: 40ms  lfo1_pitch: 8cent }
 | `concert_grand` | グランドピアノ | `piano_` |
 | `acoustic_guitar` | アコースティックギター | `guitar_` |
 
-## つまみの説明 {#controls}
+## パラメータの説明 {#controls}
 
 表の既定値は、プリセットを選ばないときの値です。プリセットを選ぶと、その音に合う値に変わります。
 
-- [共通のつまみ](supersynth-controls.md): 音量の変化、フィルター、揺れ、広がり、発音のしかた
-- [モデルごとのつまみ](supersynth-models.md): 波形と、楽器ごとの音色
-- [ピアノとギターのつまみ](supersynth-piano-guitar.md): グランドピアノとアコースティックギター
+- [共通のパラメータ](supersynth-controls.md): 音量の変化、フィルタ、揺れ、広がり、発音のしかた
+- [モデルごとのパラメータ](supersynth-models.md): 波形と、楽器ごとの音色
+- [ピアノとギターのパラメータ](supersynth-piano-guitar.md): グランドピアノとアコースティックギター
 
 > [!TIP]
 > ミックスの音量は、`master_gain`ではなく、トラックの音量で決めます。音色が変わらず、後から直しやすくなります。

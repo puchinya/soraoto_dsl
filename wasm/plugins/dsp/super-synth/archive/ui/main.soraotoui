@@ -21,8 +21,8 @@ ui SuperSynth {
   text {
     ja {
       type: "エンジン" volume: "ボリューム"
-      source: "サウンド" filter: "フィルター" motion: "モジュレーション" space: "エフェクト" play: "演奏" stroke: "ストラム" body: "ボディ / 弦" mic: "マイク / 出力"
-      osc_a: "オシレーター A" osc_b: "オシレーター B" more: "サブ / ノイズ" cross: "クロスモジュレーション" unison: "ユニゾン" players: "アンサンブル"
+      source: "サウンド" filter: "フィルタ" motion: "モジュレーション" space: "エフェクト" play: "演奏" stroke: "ストラム" body: "ボディ / 弦" mic: "マイク / 出力"
+      osc_a: "オシレータ A" osc_b: "オシレータ B" more: "サブ / ノイズ" cross: "クロスモジュレーション" unison: "ユニゾン" players: "アンサンブル"
       position: "ウェーブ" level: "レベル" warp: "ワープ" semitones: "セミトーン" detune: "デチューン" sub: "サブ" octave: "オクターブ" noise: "ノイズ" color: "ノイズカラー" pulse: "パルス幅" fm: "FM" fm_from: "FMソース" ring: "リング" sync: "シンク" ratio: "シンクレシオ" bend: "フェイズ歪み" voices: "ボイス数" spread: "ステレオ幅" phase: "ランダム位相"
       string: "ストリング" bow: "ボウ" breath: "ブレス" pipe: "ボア" lips: "リップ" throat: "声帯" mouth: "フォルマント" resonance: "ボディ" hammer: "ハンマー" pickup: "ピックアップ" board: "響板" pedals: "ペダル"
       pick: "ピック位置" hardness: "ハードネス" damping: "ダンピング" stiff: "スティフネス" size: "サイズ" mix: "ミックス" sympathetic: "共鳴弦" loss: "ブリッジロス" decay: "ディケイ" drive: "ドライブ" bell: "ベル" knock: "ボディ"
@@ -30,7 +30,7 @@ ui SuperSynth {
       jet: "ジェット" mouthpiece: "アンブシュア" air: "ブレスノイズ" bore: "ボアロス" end: "管端反射" reed: "リードの硬さ" gap: "リード開度" cone: "ボア形状" bells: "ベルロス" tension: "テンション" mass: "マス" cup: "マウスピース" flare: "ベルフレア"
       open: "声門開度" breathy: "ブレス" vowel: "母音" shift: "シフト" width: "バンド幅" third: "フォルマント 3" fourth: "フォルマント 4" chest: "チェスト" nose: "ネイザル"
       noises: "ハンマーノイズ" strings: "ユニゾン弦" harmonic: "非調和度" stereo: "ステレオ幅" sustain: "サステイン" sostenuto: "ソステヌート"
-      cutoff: "カットオフ" kind: "タイプ" peak: "レゾナンス" follow: "キートラック" by_velocity: "ベロシティ" by_pressure: "プレッシャー" amount: "アマウント" both: "ステレオ" shape: "フィルターエンベロープ"
+      cutoff: "カットオフ" kind: "タイプ" peak: "レゾナンス" follow: "キートラック" by_velocity: "ベロシティ" by_pressure: "プレッシャー" amount: "アマウント" both: "ステレオ" shape: "フィルタエンベロープ"
       loudness: "アンプエンベロープ" first: "LFO 1" second: "LFO 2" rate: "レート" to_pitch: "ピッチ" to_bright: "カットオフ" to_wave: "ウェーブ" to_position: "ティンバー" chance: "ボイスバリエーション" drift: "ドリフト" own: "LFOスプレッド" ageing: "経時変化" timbres: "ティンバー" places: "パン"
       routes: "モジュレーションマトリクス" from: "ソース" to: "デスティネーション" playing: "ボイス" mode: "ボイスモード" priority: "ノートプライオリティ" glide: "ポルタメント" again: "LFOリトリガー" attack_again: "レガートリトリガー" most: "最大発音数"
       chorus: "コーラス" depth: "デプス" back: "フィードバック" output: "アウトプット" dirt: "サチュレート" pan: "パン" gain: "ボイスゲイン" total: "ステレオ幅" quality: "クオリティ" over: "オーバーサンプリング" adapt: "自動クオリティ" fewer: "自動ボイス制限" budget: "CPUバジェット"

@@ -1,16 +1,16 @@
-# Play a song and repeat a part
+# Play a song and cycle a part
 
-How to move to the part you want to hear and repeat it while you edit.
+How to move to the part you want to hear and cycle it while you edit.
 
 ## Play and stop {#play}
 
-![The buttons to play and repeat in the top bar, the place in the song, and the metronome](../figures/en/transport.webp)
+![The buttons to play and cycle in the top bar, the place in the song, and the metronome](../figures/en/transport.webp)
 
 1. Click :icon-play: **Play**, or press [[Space]].
 2. Click :icon-stop: **Stop**, or press [[Space]], to stop right there. The next time, the song goes on from that place.
 3. While the song is stopped, the same button is :icon-first: **To the start**. Click it to go to the start.
 
-**Play** is green while the song plays. Click it again to play from the start, or from the start of the part that repeats.
+**Play** is green while the song plays. Click it again to play from the start, or from the start of the cycle.
 
 ## Move to the part you want to hear {#move}
 
@@ -22,11 +22,11 @@ How to move to the part you want to hear and repeat it while you edit.
 
 If the song is playing, it goes on from the new place.
 
-## Repeat a part {#loop}
+## Cycle a part {#loop}
 
-| What to repeat | What to do |
+| What to cycle | What to do |
 |---|---|
-| The section where the song is | Click :icon-loop: **Repeat this section** |
+| The section where the song is | Click :icon-loop: **Cycle this section** |
 | Any section | Click :icon-play: next to its name in the table of sections |
 | Several sections in a row | Click the first one in the **Arrangement**, then hold Shift and click the last one |
 | Any bars | Drag along the bar ruler above the piano roll |
@@ -35,7 +35,7 @@ To end it, click :icon-loop: again.
 
 ## Play along with the beat {#click}
 
-:icon-metronome: **Metronome** sounds the beat while the song plays. With :icon-countIn: **Count one bar before playing**, you hear one bar of counting first. Neither is part of exported audio. To change how loud it is, use **Metronome volume** under :icon-settings: **Settings**, **Audio**.
+:icon-metronome: **Metronome** sounds the beat while the song plays. With :icon-countIn: **Count-in of one bar**, you hear one bar of counting first. Neither is part of exported audio. To change how loud it is, use **Metronome volume** under :icon-settings: **Settings**, **Audio**.
 
 ## Edit while the song plays {#edit}
 

@@ -10,7 +10,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `|>` | Hands the performance on the left to the macro on the right | [Definition of a macro](lang-macro.md#places) |
 | `|$n|` | Names of the values that a block gets | [Stream operators](lang-streams.md) |
 | `||`, `&&`, `!` | Or, and, not | [Expressions and operators](lang-expressions.md) |
-| `!mf`, `!0.8` | Strength | [Notes](lang-notes.md#strength) |
+| `!mf`, `!0.8` | Velocity | [Notes](lang-notes.md#strength) |
 | `@8` | Unit of length | [Notes](lang-notes.md#unit) |
 | `:2` | Length, share | [Notes](lang-notes.md#duration) |
 | `_` | Rest. In lyrics, holds. In `match`, anything else | [Notes](lang-notes.md#rest), [Lyrics](lang-lyrics.md#signs) |
@@ -45,7 +45,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `curve` | A fragment with the movement of a value | [Items of a note](lang-attributes.md#curve) |
 | `drums` | A fragment with drums | [let and fragments](lang-let.md#kinds) |
 | `duck` | Lowers the volume with another sound | [Sends and ducking](lang-routing.md#duck) |
-| `dynamics` | Movement of the strength | [Automation](lang-automation.md#dynamics) |
+| `dynamics` | Movement of the velocity | [Automation](lang-automation.md#dynamics) |
 | `effects` | A row of effects | [Instruments and effects](lang-devices.md#effects) |
 | `else`, `if` | Choose by a condition | [Expressions and operators](lang-expressions.md) |
 | `export` | MIDI export: `export midi` | [Settings for export](lang-output.md#midi) |

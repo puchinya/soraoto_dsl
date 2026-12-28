@@ -4,15 +4,15 @@
 
 `|>`の後ろに書きます。引数は`名前: 値`で渡し、既定値のあるものは省けます。
 
-## 音符を変えるMacro {#from-notes}
+## ノートを変えるMacro {#from-notes}
 
 ### Humanize {#humanize}
 
-始まりと強さを、少しずつばらつかせます。同じ`seed`なら、いつも同じばらつきになります。
+始まりとベロシティを、少しずつばらつかせます。同じ`seed`なら、いつも同じばらつきになります。
 
 ::macro Humanize
 | `timing` | 始まりをずらす幅。`10ms`や`1/64`のように書く |
-| `velocity` | 強さを変える幅。0〜1 |
+| `velocity` | ベロシティを変える幅。0〜1 |
 | `seed` | ばらつきを決める番号。ほかの2つのどちらかを使うときは必要 |
 
 ```soraoto example=macro-humanize
@@ -27,7 +27,7 @@ section A 4 { Keys { @8 loop { [c4 e g]*8 | } } |> Humanize(timing: 12ms, veloci
 音の始まりを、近い格子へ寄せます。音の長さは変わりません。
 
 ::macro Quantize
-| `grid` | 格子の細かさ。`1/16`など |
+| `grid` | グリッド。`1/16`など |
 | `strength` | 寄せる強さ。1でぴったり、0.5で半分だけ |
 
 ```soraoto example=macro-quantize
@@ -42,7 +42,7 @@ section A 1 { Lead { free { 1.1+1/64 c4 1/8  1.2-1/64 e4 1/8  1.3+1/48 g4 1/8  1
 裏拍を後ろへずらし、跳ねたリズムにします。
 
 ::macro Swing
-| `grid` | 跳ねさせる音符。`1/8`か`1/16`をよく使う |
+| `grid` | 跳ねさせるノート。`1/8`か`1/16`をよく使う |
 | `amount` | 跳ね方。0でまっすぐ、1で三連符と同じ |
 
 ```soraoto example=macro-swing
@@ -54,7 +54,7 @@ section A 2 { Drums { loop { @8 Kick: x...x... |  Snare: ..X...X. |  Hat: xxxxxx
 
 ### Transpose {#transpose}
 
-高さを動かします。調に合わせず、全部の音を同じだけ動かします。
+ピッチを動かします。キーに合わせず、全部の音を同じだけ動かします。
 
 ::macro Transpose
 | `by` | 半音の数。`12st`で1オクターブ上、`-5st`で5つ下 |
@@ -76,7 +76,7 @@ section A 2 {
 
 ::macro Accent
 | `every` | 何音ごとに強くするか |
-| `amount` | 強さに掛ける数。1より小さいと弱くなる |
+| `amount` | ベロシティに掛ける数。1より小さいと弱くなる |
 | `offset` | 何番目の音から数えるか。0が最初の音 |
 
 ```soraoto example=macro-accent
@@ -112,7 +112,7 @@ section A 4 { chords { C | Am | F | G | }  Arp = chords |> Arpeggio(rate: 1/16, 
 コード1つにつき、低い音を1つ伸ばします。
 
 ::macro BassRoot
-| `octave` | 根音のオクターブ。ベースなら2か1 |
+| `octave` | ルートのオクターブ。ベースなら2か1 |
 | `mode` | `chord_bass`は`G/B`でBを、`root`はGを弾く |
 
 ```soraoto example=macro-bass-root
@@ -124,7 +124,7 @@ section A 4 { chords { C | G/B | Am | F | }  Bass = chords |> BassRoot(octave: 2
 
 ### WalkingBass {#walking-bass}
 
-根音、3度、5度、次のコードへつなぐ音の順に歩く、ジャズのベースを作ります。
+ルート、3度、5度、次のコードへつなぐ音の順に歩く、ジャズのベースを作ります。
 
 ::macro WalkingBass
 | `octave` | 中心になるオクターブ |
@@ -142,7 +142,7 @@ section A 4 { chords { Dm7 | G7 | Cmaj7 | A7 | }  Bass = chords |> WalkingBass(o
 前の和音から指があまり動かないように、和音の並びを選びます。
 
 ::macro PianoVoicing
-| `range` | 使う高さの範囲。`c3..c5`のように書く |
+| `range` | 使う音域。`c3..c5`のように書く |
 | `voices` | 同時に鳴らす音の数 |
 | `voice_leading` | 和音のつなぎ方。`nearest`も`smooth`も、今は同じ結果になる |
 
@@ -158,7 +158,7 @@ section A 4 { chords { Cmaj7 | Am7 | Dm7 | G7 | }  Piano = chords |> PianoVoicin
 PianoVoicingと同じ並びを、少し弱く鳴らします。長く伸ばすパッドに向きます。
 
 ::macro PadVoicing
-| `range` | 使う高さの範囲 |
+| `range` | 使う音域 |
 | `voices` | 同時に鳴らす音の数 |
 | `voice_leading` | 和音のつなぎ方。`smooth`も`nearest`も、今は同じ結果になる |
 
@@ -175,7 +175,7 @@ section A 4 { chords { Am | F | C | G | }  Pad = chords |> PadVoicing(range: c3.
 
 ::macro GuitarVoicing
 | `style` | `open`は低い位置で開放弦を使う形。`compact`は予約した名前で、まだ使えない |
-| `tuning` | 弦の高さ。1弦(細い弦)から順に並べる |
+| `tuning` | 弦のピッチ。1弦(細い弦)から順に並べる |
 | `frets` | 使えるフレットの数 |
 | `max_fret_span` | 押さえる指を広げられるフレットの数 |
 | `voice_leading` | 形のつなぎ方。`nearest`も`smooth`も、今は同じ結果になる |

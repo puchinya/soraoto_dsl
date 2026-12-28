@@ -1,6 +1,6 @@
 # ChannelStrip
 
-トラックの音作りでよく使う処理を、1つにまとめたエフェクトです。低音カット、3つの帯域のEQ、圧縮、広がり、左右の順に通ります。
+トラックの音作りでよく使う処理を、1つにまとめたエフェクトです。低音カット、3つのバンドのEQ、圧縮、ステレオ幅、パンの順に通ります。
 
 ![ChannelStripのカード](../figures/ja/device-channel-strip.webp)
 
@@ -27,7 +27,7 @@ section A 4 {
 }
 ```
 
-## フィルターとEQ {#eq}
+## フィルタとEQ {#eq}
 
 ::parameters ChannelStrip hpf_freq low_* mid_* high_* lpf_freq
 
@@ -35,6 +35,6 @@ section A 4 {
 
 ::parameters ChannelStrip comp_* makeup_gain
 
-## 広がりと左右 {#stereo}
+## ステレオ幅とパン {#stereo}
 
 ::parameters ChannelStrip width balance mix

@@ -1,6 +1,6 @@
 # 楽器ごとの奏法
 
-`performance`で楽器の種類(系統)を決めると、弦、弓、息などの項目を、音符に書けるようになります。
+`performance`で楽器の種類(系統)を決めると、弦、弓、息などの項目を、ノートに書けるようになります。
 
 ```syntax
 track 名前 { sound: 音源  performance: 系統 { 項目: 値 } }
@@ -31,14 +31,14 @@ section A 4 {
 
 - `performance`を省くと、歌詞のあるトラックは`vocal`、ほかは`note`になります。音源の名前から決まることはありません。
 - `note`のトラックで使えるのは、[どの楽器でも使える項目](lang-attributes.md#common)だけです。
-- 「途中で変える」にある項目は、セクションに`トラック名.項目 { … }`と書きます。書き方は[値の動き](lang-automation.md#curves)と同じです。音符に同じ項目があれば、音符の値を使います。
+- 「途中で変える」にある項目は、セクションに`トラック名.項目 { … }`と書きます。書き方は[値の動き](lang-automation.md#curves)と同じです。ノートに同じ項目があれば、ノートの値を使います。
 - 音が変わるのは、音源が対応している項目だけです。標準の音源の対応は、[鳴り方が変わるもの](lang-performance.md#sound)にあります。
 
 ## 鳴り方が変わるもの {#sound}
 
 | 音源 | 音が変わるもの |
 |---|---|
-| SuperSynth | ギターとベースの`technique`、`articulation`、高さの動き、`sustain`と`sostenuto`のペダル |
+| SuperSynth | ギターとベースの`technique`、`articulation`、ピッチの動き、`sustain`と`sostenuto`のペダル |
 | DrumMachine | `Hat`などの開閉 |
 
 ほかの項目も、値の種類と範囲は調べます。標準の音源が対応していない奏法を書くと、警告が出ることがあります。[追加したプラグイン](plugins.md)では、もっと多くの項目が使えることもあります。
@@ -58,36 +58,36 @@ section A 4 {
 
 | 設定 | 値 | 書かないとき |
 |---|---|---|
-| `tuning` | 1弦(一番高い弦)からの、開放弦の高さ | `[e4, b3, g3, d3, a2, e2]` |
+| `tuning` | 1弦(一番高い弦)からの、開放弦のピッチ | `[e4, b3, g3, d3, a2, e2]` |
 | `frets` | フレットの数。1以上 | `24` |
 
-| 音符の項目 | 値 |
+| ノートの項目 | 値 |
 |---|---|
 | `string` | 弦の番号。一番高い弦が1 |
 | `fret` | フレットの番号。開放弦が0 |
 | `technique` | `normal`、`hammer`、`pull`、`slide`、`bend`、`vibrato`、`mute`、`palm_mute`、`harmonic`、`dead_note` |
-| `bend_curve` | 高さの動き。`curve { 0st -> 2st }` |
+| `bend_curve` | ピッチの動き。`curve { 0st -> 2st }` |
 
-`string`と`fret`は、省くと自動で決まります。両方を書いたときは、書いた高さと合わないと誤りになります。どの弦でも弾けない高さも、誤りになります。
+`string`と`fret`は、省くと自動で決まります。両方を書いたときは、書いたピッチと合わないとエラーになります。どの弦でも弾けないピッチも、エラーになります。
 
 ## ベース `bass` {#bass}
 
 | 設定 | 値 | 書かないとき |
 |---|---|---|
-| `tuning` | 1弦からの、開放弦の高さ | `[g2, d2, a1, e1]` |
+| `tuning` | 1弦からの、開放弦のピッチ | `[g2, d2, a1, e1]` |
 | `frets` | フレットの数 | `24` |
 | `default_technique` | いつもの弾き方。`finger`、`pick`、`slap`、`pop` | `finger` |
 
-音符の項目は、`string`、`fret`、`technique`です。`technique`には、`finger`、`pick`、`slap`、`pop`、`mute`、`harmonic`、`slide`を書けます。
+ノートの項目は、`string`、`fret`、`technique`です。`technique`には、`finger`、`pick`、`slap`、`pop`、`mute`、`harmonic`、`slide`を書けます。
 
 ## 弓で弾く弦楽器 `bowed_string` {#bowed}
 
 | 設定 | 値 | 書かないとき |
 |---|---|---|
-| `tuning` | 1弦からの、開放弦の高さ | 省けない |
+| `tuning` | 1弦からの、開放弦のピッチ | 省けない |
 | `max_position` | 一番高いポジション | `12` |
 
-| 音符の項目 | 値 | 途中で変える |
+| ノートの項目 | 値 | 途中で変える |
 |---|---|---|
 | `string`、`position` | 弦とポジションの番号 | |
 | `finger` | 指の番号。0〜4 | |
@@ -97,7 +97,7 @@ section A 4 {
 
 ## 管楽器 `wind` {#wind}
 
-| 音符の項目 | 値 | 途中で変える |
+| ノートの項目 | 値 | 途中で変える |
 |---|---|---|
 | `breath` | 息の量。0〜1 | できる |
 | `growl`、`flutter` | うなる音、舌を震わせる音の量。0〜1 | できる |
@@ -105,7 +105,7 @@ section A 4 {
 
 ## ピアノ `piano` {#piano}
 
-音符の項目は、`finger`(指の番号。1〜5)と、[ペダル](lang-performance.md#pedals)と同じ名前の4つです。ペダルを音符に書くと、その音符だけに記録されます。音を伸ばすには、`Piano.sustain`を使います。
+ノートの項目は、`finger`(指の番号。1〜5)と、[ペダル](lang-performance.md#pedals)と同じ名前の4つです。ペダルをノートに書くと、そのノートだけに記録されます。音を伸ばすには、`Piano.sustain`を使います。
 
 ## 歌 `vocal` {#vocal}
 
@@ -115,9 +115,9 @@ section A 4 {
 | `phoneme_alphabet` | 発音の記号の種類 | なし |
 | `phoneme_generation` | 発音を作る元。`none`、`text`、`reading` | `none` |
 
-| 音符の項目 | 値 | 途中で変える |
+| ノートの項目 | 値 | 途中で変える |
 |---|---|---|
-| `lyric` | その音符の歌詞の文字列 | |
+| `lyric` | そのノートの歌詞の文字列 | |
 | `reading` | 読みの文字列 | |
 | `breath` | 息の量。0〜1 | できる |
 | `vibrato` | ビブラートの深さ。0〜1 | できる |
@@ -126,7 +126,7 @@ section A 4 {
 
 ## オルガン `organ` {#organ}
 
-| 音符の項目 | 値 | 途中で変える |
+| ノートの項目 | 値 | 途中で変える |
 |---|---|---|
 | `manual` | 鍵盤の名前の文字列 | できる |
 | `stops` | 使うストップの名前。`["8", "4"]` | |
@@ -135,7 +135,7 @@ section A 4 {
 
 ## アコーディオン `accordion` {#accordion}
 
-| 音符の項目 | 値 | 途中で変える |
+| ノートの項目 | 値 | 途中で変える |
 |---|---|---|
 | `manual` | `right`、`left_bass`、`left_chord` | |
 | `bellows_direction` | `push`、`pull`、`unspecified` | できる |
@@ -143,9 +143,9 @@ section A 4 {
 
 ## ハープ `harp` {#harp}
 
-設定は、`range`(弾ける高さの範囲。`c1..g7`)です。
+設定は、`range`(弾ける音域。`c1..g7`)です。
 
-| 音符の項目 | 値 |
+| ノートの項目 | 値 |
 |---|---|
 | `string_index` | 弦の番号 |
 | `technique` | `normal`、`harmonic`、`pres_de_la_table`、`etouffe`、`gliss` |
@@ -156,7 +156,7 @@ section A 4 {
 
 設定は、`tuning`(省けない)、`pedals`、`knee_levers`(どちらも名前の並び)です。
 
-| 音符の項目 | 値 |
+| ノートの項目 | 値 |
 |---|---|
 | `string`、`fret` | 弦とフレットの番号 |
 | `active_pedals`、`active_knee_levers` | 使っているペダルとレバーの名前。`["A", "B"]` |
@@ -165,5 +165,5 @@ section A 4 {
 
 ## 関連するページ {#related}
 
-- [音符の項目](lang-attributes.md): どの楽器でも使えるもの
+- [ノートの項目](lang-attributes.md): どの楽器でも使えるもの
 - [オートメーション](lang-automation.md): 値の動きの書き方

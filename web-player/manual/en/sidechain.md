@@ -4,7 +4,7 @@ An effect that turns a sound down while another one plays. Use it to make room f
 
 ## When to use it {#use}
 
-You normally do not add this effect yourself. Use **Ducking** under **Connections**, as in [Turn a sound down while another plays](sends.md#ducking). In the source, write `duck`.
+You normally do not add this effect yourself. Use **Ducking** under **Routing**, as in [Turn a sound down while another plays](sends.md#ducking). In the source, write `duck`.
 
 ```soraoto example=sidechain
 title: "Ducking example"

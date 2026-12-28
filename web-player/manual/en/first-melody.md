@@ -32,11 +32,11 @@ The lighter rows are the notes of the key. If you are not sure, choose one of th
 - Move: drag the note. [[↑ ↓ ← →]] moves it, too.
 - Change its length: drag its right edge.
 - Delete: choose the note and press [[Delete]].
-- Change its strength: drag the bar below it, under **Strength of the notes**, up or down.
+- Change its velocity: drag the bar below it, under **Velocity of the notes**, up or down.
 
 ## Play it from bar 5 as well {#repeat}
 
-1. Click :icon-loop: **Repeat bars**.
-2. Set **First bar** to 1, **Last bar** to 4 and **How often** to **To the end of the section**, then click **Repeat**.
+1. Click :icon-loop: **Loop bars**.
+2. Set **First bar** to 1, **Last bar** to 4 and **How often** to **To the end of the section**, then click **Loop**.
 
 Go on with [Balance the sound](first-sound.md).

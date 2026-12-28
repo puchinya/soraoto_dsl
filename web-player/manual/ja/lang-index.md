@@ -6,21 +6,21 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 
 | 記号 | 意味 | ページ |
 |---|---|---|
-| `|` | 小節の終わり | [音符](lang-notes.md#bars) |
+| `|` | 小節の終わり | [ノート](lang-notes.md#bars) |
 | `|>` | 左の演奏を、右のMacroに渡す | [macroの定義](lang-macro.md#places) |
 | `|$n|` | ブロックが受け取る値の名前 | [Streamの演算](lang-streams.md) |
 | `||`、`&&`、`!` | または、かつ、ではない | [式と演算子](lang-expressions.md) |
-| `!mf`、`!0.8` | 強さ | [音符](lang-notes.md#strength) |
-| `@8` | 長さの単位 | [音符](lang-notes.md#unit) |
-| `:2` | 長さ、割合 | [音符](lang-notes.md#duration) |
-| `_` | 休み。歌詞では延ばす。`match`では「その他」 | [音符](lang-notes.md#rest)、[歌詞](lang-lyrics.md#signs) |
-| `~` | 延ばす。値の動きでは、前の値のまま | [音符](lang-notes.md#rest) |
-| `%` | 直前の小節と同じ。式では割り算の余り。数の後では百分率 | [音符](lang-notes.md#bars) |
-| `*4` | 回数。式では掛け算 | [音符](lang-notes.md#times) |
-| `>`、`'` | アクセント、スタッカート | [音符](lang-notes.md#marks) |
-| `#`、`b` | 半音上、半音下 | [音符](lang-notes.md#pitch) |
-| `[ ]` | 和音。値では並び | [音符](lang-notes.md#stack)、[型と単位](lang-types.md#literals) |
-| `( … | )*4` | 小節のくり返し | [音符](lang-notes.md#bars) |
+| `!mf`、`!0.8` | ベロシティ | [ノート](lang-notes.md#strength) |
+| `@8` | 長さの単位 | [ノート](lang-notes.md#unit) |
+| `:2` | 長さ、割合 | [ノート](lang-notes.md#duration) |
+| `_` | 休み。歌詞では延ばす。`match`では「その他」 | [ノート](lang-notes.md#rest)、[歌詞](lang-lyrics.md#signs) |
+| `~` | 延ばす。値の動きでは、前の値のまま | [ノート](lang-notes.md#rest) |
+| `%` | 直前の小節と同じ。式では割り算の余り。数の後では百分率 | [ノート](lang-notes.md#bars) |
+| `*4` | 回数。式では掛け算 | [ノート](lang-notes.md#times) |
+| `>`、`'` | アクセント、スタッカート | [ノート](lang-notes.md#marks) |
+| `#`、`b` | 半音上、半音下 | [ノート](lang-notes.md#pitch) |
+| `[ ]` | 和音。値では並び | [ノート](lang-notes.md#stack)、[型と単位](lang-types.md#literals) |
+| `( … | )*4` | 小節のくり返し | [ノート](lang-notes.md#bars) |
 | `$名前` | `let`、引数 | [名前の範囲](lang-names.md#dollar) |
 | `->` | 値の動き。Macroでは結果の型 | [オートメーション](lang-automation.md#curves) |
 | `=>` | `match`の分かれ道 | [式と演算子](lang-expressions.md) |
@@ -42,10 +42,10 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `chord` | コードの全部の音 | [コード進行](lang-chords.md#tones) |
 | `chords` | コード進行 | [コード進行](lang-chords.md) |
 | `component` | 予約だけ。まだ使えない | |
-| `curve` | 値の動きの断片 | [音符の項目](lang-attributes.md#curve) |
+| `curve` | 値の動きの断片 | [ノートの項目](lang-attributes.md#curve) |
 | `drums` | ドラムの断片 | [letと断片](lang-let.md#kinds) |
 | `duck` | ほかの音に合わせて下げる | [センドとダッキング](lang-routing.md#duck) |
-| `dynamics` | 音の強さの動き | [オートメーション](lang-automation.md#dynamics) |
+| `dynamics` | ノートのベロシティの動き | [オートメーション](lang-automation.md#dynamics) |
 | `effects` | エフェクトの並び | [音源とエフェクトの指定](lang-devices.md#effects) |
 | `else`、`if` | 条件で分ける | [式と演算子](lang-expressions.md) |
 | `export` | MIDIの書き出し。`export midi` | [書き出しの設定](lang-output.md#midi) |
@@ -54,7 +54,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `group` | トラックをまとめる | [トラックとチャンネル](lang-channels.md) |
 | `humanize` | トラックの揺らぎ | [トラックとチャンネル](lang-channels.md#humanize) |
 | `instrument` | 分け合う音源 | [トラックとチャンネル](lang-channels.md#shared) |
-| `key` | 調。アレンジでは移調 | [曲の設定](lang-song.md#keys)、[アレンジ](lang-arrangement.md) |
+| `key` | キー。アレンジではトランスポーズ | [曲の設定](lang-song.md#keys)、[アレンジ](lang-arrangement.md) |
 | `let` | 名前を付ける | [letと断片](lang-let.md) |
 | `loop` | 終わりまでくり返す | [パートの構成](lang-parts.md#loop) |
 | `lyrics` | 歌詞 | [歌詞](lang-lyrics.md) |
@@ -63,7 +63,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `match` | 値で分ける | [式と演算子](lang-expressions.md) |
 | `meter` | 拍子 | [曲の設定](lang-song.md)、[セクション](lang-section.md#time) |
 | `modulate` | 周期的に揺らす | [モジュレーション](lang-modulation.md) |
-| `notes` | 音符の断片 | [letと断片](lang-let.md#kinds) |
+| `notes` | ノートの断片 | [letと断片](lang-let.md#kinds) |
 | `pickup` | セクションの直前に鳴らす | [パートの構成](lang-parts.md#pickup) |
 | `render` | WAVの書き出し | [書き出しの設定](lang-output.md#render) |
 | `return` | Macroの結果 | [macroの定義](lang-macro.md) |
@@ -74,25 +74,25 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `tempo` | テンポ | [曲の設定](lang-song.md)、[セクション](lang-section.md#time) |
 | `title` | 曲名 | [曲の設定](lang-song.md) |
 | `track` | トラック | [トラックとチャンネル](lang-channels.md) |
-| `tuning` | A4の高さ。ギターなどでは弦の高さ | [曲の設定](lang-song.md)、[楽器ごとの奏法](lang-performance.md#guitar) |
+| `tuning` | A4のピッチ。ギターなどでは弦のピッチ | [曲の設定](lang-song.md)、[楽器ごとの奏法](lang-performance.md#guitar) |
 | `voice` | 声部 | [パートの構成](lang-parts.md#voice) |
 | `voicing` | `chord`の並べ方。`close`、`open` | [コード進行](lang-chords.md#voicing) |
-| `with` | 音符の項目を変える | [式と演算子](lang-expressions.md#with) |
+| `with` | ノートの項目を変える | [式と演算子](lang-expressions.md#with) |
 
 ## 設定と項目 {#settings}
 
 | 言葉 | 意味 | ページ |
 |---|---|---|
 | `sound`、`performance`、`same_key` | 音源、楽器の種類、同じ鍵の扱い | [トラックとチャンネル](lang-channels.md#items) |
-| `gain`、`mute`、`pan`、`balance`、`width` | 音量、消音、位置と広がり | [トラックとチャンネル](lang-channels.md#items) |
+| `gain`、`mute`、`pan`、`balance`、`width` | ボリューム、ミュート、パンとステレオ幅 | [トラックとチャンネル](lang-channels.md#items) |
 | `pre` | 音量を変える前の音を送る | [センドとダッキング](lang-routing.md#send) |
 | `attack`、`release` | ダッキングの速さ | [センドとダッキング](lang-routing.md#duck) |
 | `lfo`、`rate`、`phase`、`seed` | 揺らし方 | [モジュレーション](lang-modulation.md#lfo) |
 | `sine`、`triangle`、`saw`、`square`、`sample_hold` | 波の形 | [モジュレーション](lang-modulation.md#shapes) |
-| `linear`、`ease_in`、`ease_out`、`ease_in_out`、`step` | 変わり方 | [オートメーション](lang-automation.md#easing) |
+| `linear`、`ease_in`、`ease_out`、`ease_in_out`、`step` | カーブ | [オートメーション](lang-automation.md#easing) |
 | `timing`、`velocity` | 揺らぎの幅 | [トラックとチャンネル](lang-channels.md#humanize) |
-| `gate`、`articulation`、`grace`、`pitch_curve`、`expression`、`pressure`、`timbre` | 音符の項目 | [音符の項目](lang-attributes.md#common) |
-| `staccato`、`legato`、`tenuto`、`accent` | 奏法の名前 | [音符の項目](lang-attributes.md#common) |
+| `gate`、`articulation`、`grace`、`pitch_curve`、`expression`、`pressure`、`timbre` | ノートの項目 | [ノートの項目](lang-attributes.md#common) |
+| `staccato`、`legato`、`tenuto`、`accent` | 奏法の名前 | [ノートの項目](lang-attributes.md#common) |
 | `root`、`third`、`fifth`、`seventh`、`ninth`、`bass` | コードに合わせる音 | [コード進行](lang-chords.md#tones) |
 | `language`、`alignment`、`phoneme_alphabet` | 歌詞の項目 | [歌詞](lang-lyrics.md#settings) |
 | `format`、`normalize`、`tail_limit`、`tracks`、`dither_seed`、`deterministic_dsp` | WAVの書き出しの項目 | [書き出しの設定](lang-output.md#render) |
@@ -124,7 +124,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | [Streamの演算](lang-streams.md) | `map`、`filter`、`flat_map`、`enumerate`、`take`、`drop`、`merge`、`shift`、`window`、`group_by_time`、`fold`、`scan`、`sort_within_time` |
 | [標準のMacro](standard-macros.md) | `Humanize`、`Quantize`、`Swing`、`Transpose`、`Accent`、`Arpeggio`、`BassRoot`、`WalkingBass`、`PianoVoicing`、`PadVoicing`、`GuitarVoicing`、`GuitarStrum` |
 | [型](lang-types.md) | `UInt8`、`UInt16`、`UInt32`、`UInt64`、`Int8`、`Int16`、`Int32`、`Int`、`Int64`、`Norm`、`Velocity`、`Expression`、`Pan`、`Balance`、`Width`、`Float`、`Db`、`Hz`、`Time`、`Bpm`、`Semitone`、`Interval`、`Cent`、`BitDepth`、`BeatDuration`、`MusicalTime`、`MusicalDuration`、`Duration`、`Beat`、`Bool`、`String`、`Pitch`、`PitchClass`、`Chord`、`Notes`、`Performance`、`Chords`、`Stream`、`Range`、`List` |
-| [音階](lang-song.md#keys) | `major`、`minor`、`natural_minor`、`harmonic_minor`、`melodic_minor`、`dorian`、`phrygian`、`lydian`、`mixolydian`、`locrian`、`major_pentatonic`、`minor_pentatonic`、`chromatic` |
+| [スケール](lang-song.md#keys) | `major`、`minor`、`natural_minor`、`harmonic_minor`、`melodic_minor`、`dorian`、`phrygian`、`lydian`、`mixolydian`、`locrian`、`major_pentatonic`、`minor_pentatonic`、`chromatic` |
 | [単位](lang-types.md#units) | `db`、`hz`、`khz`、`s`、`ms`、`st`、`cent`、`bpm`、`bit`、`beat`、`bar` |
 
-つまみの名前は、[音源](supersynth-controls.md)と[エフェクト](eq.md)のそれぞれのページにあります。打楽器の名前は、[ドラムの書き方](dsl-drums.md#lanes)にあります。
+パラメータの名前は、[音源](supersynth-controls.md)と[エフェクト](eq.md)のそれぞれのページにあります。打楽器の名前は、[ドラムの書き方](dsl-drums.md#lanes)にあります。

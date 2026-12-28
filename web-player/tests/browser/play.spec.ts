@@ -138,7 +138,7 @@ test("a short song plays to its end, also after a bar of counting, and a note so
   }
   // The button of a section stops what it started, and only shows that while it plays.
   const section = page.locator('[data-play="X"]');
-  await expect(section).toHaveAccessibleName("Repeat X");
+  await expect(section).toHaveAccessibleName("Cycle X");
   await page.locator("[data-tab=notes]").click();
   await section.click();
   await mode(page, "playing");
@@ -150,7 +150,7 @@ test("a short song plays to its end, also after a bar of counting, and a note so
   await expect.poll(at).not.toBe(from);
   await section.click();
   await mode(page, "idle");
-  await expect(section).toHaveAccessibleName("Repeat X");
+  await expect(section).toHaveAccessibleName("Cycle X");
   await expect(line).toBeHidden();
   await expect(page.locator("#loopBtn")).toHaveAttribute("aria-pressed", "false");
   await page.locator("[data-tab=sound]").click();

@@ -31,7 +31,7 @@ Click other pitches at the same time to make a chord. Click a key on the left to
 | Move by an octave | Drag the note up or down | [[Shift+↑ ↓]] |
 | Copy and move | Hold Alt while you drag | [[Mod+C]], [[Mod+V]] |
 | Change the length | Drag the right edge of the note | |
-| Repeat in the next bar | Right-click and choose **Repeat in the next bar** | [[Mod+D]] |
+| Duplicate to the next bar | Right-click and choose **Duplicate to the next bar** | [[Mod+D]] |
 | Delete | Right-click and choose **Delete the chosen notes** | [[Delete]] |
 
 ## See more clearly {#view}
@@ -45,6 +45,6 @@ These buttons show or hide something each time you click them.
 
 ## When a note cannot be changed {#fixed}
 
-Notes with a dashed line come from a [repeat](repeats.md) or a [variable](variables.md). A change to them reaches every place with the same content. To change only one place, right-click and choose “Change only bar …”.
+Notes with a dashed line come from a [loop](repeats.md) or a [variable](variables.md). A change to them reaches every place with the same content. To change only one place, right-click and choose “Change only bar …”.
 
 If you read that the notes are made from something else, [change how the clip is made](clips.md#remake).

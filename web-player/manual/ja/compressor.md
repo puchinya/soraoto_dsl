@@ -30,7 +30,7 @@ master { effects { Limiter { ceiling: -1db } } }
 section A 2 { Bass { @8 e2!0.9 e2!0.4 g2!0.7 a2 _ a2!0.5 b2 d3 | e2:2!f _ e3!p d3 b2 a2 g2 | } }
 ```
 
-## つまみ {#controls}
+## パラメータ {#controls}
 
 ::parameters Compressor *
 

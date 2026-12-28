@@ -45,8 +45,8 @@ section A 4 {
 |---|---|
 | `sound: SuperSynth.ep_keys` | 音源とプリセット |
 | `gain: -8db` | 音量 |
-| `pan: -0.1` | 左右。-1が左、1が右 |
-| `width: 1.2` | 広がり |
+| `pan: -0.1` | パン。-1が左、1が右 |
+| `width: 1.2` | ステレオ幅 |
 | `mute: true` | 鳴らさない |
 | `effects { … }` | エフェクト。書いた順に通る |
 | `send { Room: -13db }` | バスへ送る量。後ろに`pre`と書くと、音量を変える前の音を送る |
@@ -87,11 +87,11 @@ Lead.sound.filter_cutoff { 900hz -> 5khz ease_in | ~ | 5khz -> 1.5khz | ~ | }
 |---|---|
 | `Lead.gain: -2db` | そのセクションの間、ずっとその値 |
 | `-12db -> -6db` | まっすぐに変わる |
-| `-12db -> -6db ease_in` | 変わり方を決める。ほかに`ease_out`、`ease_in_out`、`step` |
+| `-12db -> -6db ease_in` | カーブを決める。ほかに`ease_out`、`ease_in_out`、`step` |
 | `~` | 直前の値のまま |
-| `Lead.effects.Delay.mix` | エフェクトのつまみ |
+| `Lead.effects.Delay.mix` | エフェクトのパラメータ |
 | `Lead.send.Room` | 送る量 |
-| `Lead.dynamics { p -> f }` | 音の強さ |
+| `Lead.dynamics { p -> f }` | ノートのベロシティ |
 | `Piano.sustain { 1 }` | ペダル |
 
 セクションが終わると、トラックに書いた値に戻ります。縦の線を1つも書かないと、セクション全体を使って変わります。

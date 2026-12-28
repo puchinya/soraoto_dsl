@@ -21,6 +21,6 @@ master { effects { Limiter { ceiling: -1db } } }
 section A 4 { Lead { @4 e5 g5 a5:2 | g5:3 _ | d5 e5 g5:2 | e5:3 _ | } }
 ```
 
-## つまみ {#controls}
+## パラメータ {#controls}
 
 ::parameters StereoDelay *

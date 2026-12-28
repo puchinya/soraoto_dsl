@@ -1,9 +1,9 @@
 # Notes
 
-All rules for writing the pitch, length, strength and marks of a note.
+All rules for writing the pitch, length, velocity and marks of a note.
 
 ```syntax
-pitch:length mark !strength { item: value } *times
+pitch:length mark !velocity { item: value } *times
 ```
 
 In a song, they follow each other in this order without blanks, as in `c4:2>!0.9{ gate: 0.5 }*2`. Everything but the pitch is optional.
@@ -54,7 +54,7 @@ In the place of a pitch, you can also write a word such as `root2` or `chord`, w
 
 ## Stacks {#stack}
 
-`[c4 e g]` plays its notes together. The length, mark, strength and `{ }` come once, after the `]`, and hold for all notes. A pitch cannot be in it twice.
+`[c4 e g]` plays its notes together. The length, mark, velocity and `{ }` come once, after the `]`, and hold for all notes. A pitch cannot be in it twice.
 
 ## Rests and held notes {#rest}
 
@@ -98,7 +98,7 @@ A `|` ends a bar. The time signature of the place sets how long the bar is.
 
 When `%` or `( )*4` repeats `root` or `chord`, the pitches follow the chords of the new place.
 
-## Strength {#strength}
+## Velocity {#strength}
 
 After a `!`, write a number from 0 to 1 or one of these signs.
 
@@ -111,14 +111,14 @@ After a `!`, write a number from 0 to 1 or one of these signs.
 | `f` | 0.85 |
 | `ff` | 1 |
 
-The strength of a note is the first one found in this order.
+The velocity of a note is the first one found in this order.
 
 1. The `!` of the note
 2. [`Lead.dynamics`](lang-automation.md#dynamics)
 3. The `!` before the first bar
 4. `mf`
 
-This is the strength at the start of the note. Unlike the volume in `gain`, it can change the color of the sound as well.
+This is the velocity at the start of the note. Unlike the volume in `gain`, it can change the color of the sound as well.
 
 ## Marks {#marks}
 

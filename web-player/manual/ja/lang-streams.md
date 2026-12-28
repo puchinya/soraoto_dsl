@@ -1,6 +1,6 @@
 # Streamの演算
 
-音符やコードの並び(Stream)を変える処理です。Macroの中で、`|>`の後ろに書きます。
+ノートやコードの並び(Stream)を変える処理です。Macroの中で、`|>`の後ろに書きます。
 
 ```syntax
 並び |> 演算(引数) |$名前, $名前| { 式 }
@@ -108,7 +108,7 @@ return $low |> Transpose(-12st) |> merge($high)
 引数`other`の並びを、時刻を変えずに重ねます。
 
 > [!CAUTION]
-> `$input |> merge($input |> Transpose(12st))`のように、同じ音符から作った2つを重ねると、誤りになります。写しを加えるには、`flat_map`を使います。
+> `$input |> merge($input |> Transpose(12st))`のように、同じノートから作った2つを重ねると、エラーになります。写しを加えるには、`flat_map`を使います。
 
 ## `shift` {#shift}
 
@@ -157,7 +157,7 @@ let count = $input |> fold(0) |$sum, $n, $i| { $sum + 1 }
 return $input |> map |$n, $i| { $n with { velocity: lerp(0.3, 0.9, $i / $count) } }
 ```
 
-引数`start`の値から始め、`{ }`が返した値を次へ渡します。並びではなく、最後の値を返します。例では、音符の数を数えています。
+引数`start`の値から始め、`{ }`が返した値を次へ渡します。並びではなく、最後の値を返します。例では、ノートの数を数えています。
 
 ## `scan` {#scan}
 
@@ -177,7 +177,7 @@ return $input |> sort_within_time |$n| { $n.pitch } |> group_by_time |> flat_map
 
 同時に始まるものを、`{ }`の値が小さい順に並べます。時刻の順は変えません。例では、和音の一番低い音だけを残しています。
 
-## 誤りになる場合 {#mistakes}
+## エラーになる場合 {#mistakes}
 
 | 書いたもの | 直し方 |
 |---|---|
@@ -187,5 +187,5 @@ return $input |> sort_within_time |$n| { $n.pitch } |> group_by_time |> flat_map
 
 ## 関連するページ {#related}
 
-- [音符とコードの項目](lang-events.md): `$n.`の後に書けるもの
+- [ノートとコードの項目](lang-events.md): `$n.`の後に書けるもの
 - [標準のMacro](standard-macros.md): 同じように`|>`の後ろに書ける

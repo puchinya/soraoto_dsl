@@ -31,8 +31,8 @@ Settings are not part of a song file. Settings marked **Only on this device**, a
 | Setting | Choices | What it does |
 |---|---|---|
 | **First note length** | Note lengths | Length of a note that you place in the piano roll |
-| **First drum hit** | **Medium**, **Loud**, **Soft** | Strength of a hit that you place in the drum table |
-| **Show note details** | On, off | Shows the strength and more of the chosen note |
+| **First drum hit** | **Medium**, **Loud**, **Soft** | Velocity of a hit that you place in the drum table |
+| **Show note details** | On, off | Shows the velocity and more of the chosen note |
 | **Move the source to what you edit** | On, off | When off, the source stays where it is |
 
 ## Audio {#audio}
@@ -42,12 +42,12 @@ None of these change exported audio.
 | Setting | Choices | What it does |
 |---|---|---|
 | **Output** | **The usual one of the device**, connected devices | Where the sound plays. Some browsers cannot choose |
-| **Delay** | **Short**, **Usual**, **Long** | Short answers faster, long is safer against gaps |
+| **Latency** | **Short**, **Usual**, **Long** | Short answers faster, long is safer against gaps |
 | **Loudest level** | **No limit**, -3 to -24 dB | Protects your ears by limiting what you hear |
 | **MIDI keyboard** | **None**, **All that are connected**, names of devices | The keyboard to play and enter notes with |
 | **Play what you choose** | On, off | Sounds when you place a note or click a key |
 | **Metronome** | On, off | Clicks on the beat |
-| **Count one bar before playing** | On, off | Starts after a bar of clicks |
+| **Count-in of one bar** | On, off | Starts after a bar of clicks |
 | **Metronome volume** | Soft to loud | Volume of the metronome only |
 
 ## Keys {#keys}

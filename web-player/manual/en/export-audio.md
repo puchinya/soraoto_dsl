@@ -13,7 +13,7 @@ Turn the finished song into a WAV or Opus file. This happens on your device, and
 | **Export WAV** | Music services, or finishing the song in other software |
 | **Export Opus (small file)** | Sending the song to somebody |
 
-The file goes from the start of the song until the last sound has faded. Repeats that you set while listening and the metronome are not in it.
+The file goes from the start of the song until the last sound has faded. A cycle and the metronome are not in it.
 
 ## Choose the quality {#quality}
 
@@ -29,8 +29,8 @@ A WAV file has 48 kHz and 24 bits unless you choose otherwise. To change it, add
 |---|---|
 | **Sample rate** | From 8 to 192 kHz. For the same as a CD, 44.1 kHz |
 | **Bit depth** | 16 or 24 bits |
-| **Normalize** | Turns the whole song down only if it would distort. It never turns a soft song up |
-| **Longest tail** | How long to wait for the last sound. In this version, it does not change the length of the file |
+| **Normalize** | Overload protection only: turns the whole song down only if it would distort. It never turns a soft song up |
+| **Longest audio tail** | How long to wait for the last sound. In this version, it does not change the length of the file |
 
 Opus always has 48 kHz and about 160 kbit/s.
 

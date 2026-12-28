@@ -278,9 +278,9 @@ test("Japanese and English, and settings that stay", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page0(page, "audio");
   await page.getByRole("combobox", { name: "最大音量" }).selectOption("-6");
-  await page.getByRole("combobox", { name: "音の遅れ" }).selectOption("playback");
+  await page.getByRole("combobox", { name: "レイテンシー" }).selectOption("playback");
   await page0(page, "editing");
-  await page.getByRole("switch", { name: "音符の詳細を出す" }).uncheck();
+  await page.getByRole("switch", { name: "ノートの詳細を出す" }).uncheck();
   await page.keyboard.press("Escape");
   await expect(page.locator("#playBtn")).toHaveAttribute("aria-label", "再生");
   // What was just changed is still being written.

@@ -1,11 +1,11 @@
-# Repeats and reuse
+# Loops and reuse
 
 Ways to avoid writing the same thing again and again. When something changes, you change it in one place.
 
 ## Example {#example}
 
 ```soraoto example=dsl-reuse
-title: "Repeats and reuse"
+title: "Loops and reuse"
 tempo: 118
 key: A.minor
 

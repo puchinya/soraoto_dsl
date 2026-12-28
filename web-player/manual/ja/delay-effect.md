@@ -20,6 +20,6 @@ section A 2 { Pluck { @8 a4:2 c5:2 e5:2 d5:2 | c5:4 _:4 | } }
 
 左右に広げたいときや、くり返しをこもらせたいときは、[StereoDelay](stereo-delay.md)を使います。
 
-## つまみ {#controls}
+## パラメータ {#controls}
 
 ::parameters Delay *

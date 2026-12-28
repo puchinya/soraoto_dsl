@@ -1,11 +1,11 @@
-# 音符とコードの項目
+# ノートとコードの項目
 
 Macroの中で、`$n.pitch`のように取り出せる項目です。「変更」が「できる」のものは、`with`で変えられます。
 
 ## 例 {#example}
 
 ```soraoto example=lang-events
-title: "音符とコードの項目"
+title: "ノートとコードの項目"
 tempo: 100
 key: G.major
 
@@ -27,30 +27,30 @@ section A 4 {
 
 聞こえ方: G4から上の音は、短く、少し右から鳴ります。ベースは、コードが変わる所だけで鳴ります。
 
-## 音符 {#note}
+## ノート {#note}
 
 | 項目 | 中身 | 変更 |
 |---|---|---|
 | `time` | 始まり。セクションの先頭からの長さ | できる |
 | `duration` | 長さ | できる |
 | `end` | 終わり。`time`と`duration`の和 | |
-| `pitch` | 高さ。ドラムでは`null` | できる |
-| `velocity` | 強さ。0〜1 | できる |
+| `pitch` | ピッチ。ドラムでは`null` | できる |
+| `velocity` | ベロシティ。0〜1 | できる |
 | `articulation` | 奏法の名前。`'`は`staccato`、`>`は`accent`。なければ`null` | できる |
 | `gate` | 書いた長さのうち、鳴らす割合。0より大きく2まで | できる |
-| `expression` | 表情。0〜1 | できる |
-| `pressure` | 押す力。0〜1 | できる |
+| `expression` | エクスプレッション。0〜1 | できる |
+| `pressure` | プレッシャー。0〜1 | できる |
 | `timbre` | 音色。0〜1 | できる |
-| `pan` | 左右。−1が左、1が右 | できる |
+| `pan` | パン。−1が左、1が右 | できる |
 | `lane` | ドラムの種類。`Kick`など。ドラムでなければ`null` | |
 | `voice` | 声部の名前。なければ`""` | |
-| `string`、`fret`、`technique` | ギターなどの、弦、フレット、弾き方 | |
-| `id` | 音符を見分ける値。[`rand`の`key`](lang-functions.md#random)に使う | |
+| `string`、`fret`、`technique` | ギターなどの、弦、フレット、奏法 | |
+| `id` | ノートを見分ける値。[`rand`の`key`](lang-functions.md#random)に使う | |
 
-- `gate`から後の項目は、音符に書いていなければ`null`です。`$n.gate == null`で調べられます。ただし、`lane`、`voice`、`id`は表のとおりです。
+- `gate`から後の項目は、ノートに書いていなければ`null`です。`$n.gate == null`で調べられます。ただし、`lane`、`voice`、`id`は表のとおりです。
 - 名前は、`$n.lane == Hat`のように、そのまま書いて比べます。
 - `expression`、`pressure`、`timbre`は、音源が対応しているときだけ、音が変わります。
-- `'`と`>`は、Macroに渡る前に、長さと強さに反映しています。`articulation`を後から変えても、長さと強さは変わりません。
+- `'`と`>`は、Macroに渡る前に、長さとベロシティに反映しています。`articulation`を後から変えても、長さとベロシティは変わりません。
 
 ## コード {#chord}
 
@@ -61,7 +61,7 @@ section A 4 {
 | `end` | 終わり | |
 | `chord` | コードそのもの | |
 | `symbol` | 書いた記号。`"Am7"`など | |
-| `root`、`bass` | 根音と、一番低い音 | |
+| `root`、`bass` | ルートと、一番低い音 | |
 | `pitch_class_mask` | どの音が入っているかを、1つの整数で表したもの | |
 | `previous`、`next` | 前と次のコード。なければ`null` | |
 | `index` | 進行の中の番号。0から数える | |

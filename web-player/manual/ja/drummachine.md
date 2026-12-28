@@ -1,6 +1,6 @@
 # DrumMachine
 
-キックやスネアなど、打楽器を受け持つ標準の音源です。録音ではなく、その場で計算した音なので、高さや長さを自由に変えられます。
+キックやスネアなど、打楽器を受け持つ標準の音源です。録音ではなく、その場で計算した音なので、ピッチや長さを自由に変えられます。
 
 ![DrumMachineのカード](../figures/ja/device-drummachine.webp)
 
@@ -31,9 +31,9 @@ section A 4 {
 
 ## 打楽器の仲間 {#families}
 
-高さ、長さ、音量のつまみは、次の仲間ごとに効きます。
+ピッチ、長さ、音量のパラメータは、次の仲間ごとに効きます。
 
-| つまみの頭 | 打楽器 |
+| パラメータの頭 | 打楽器 |
 |---|---|
 | `kick_` | Kick |
 | `snare_` | Snare、Rim、Clap |
@@ -42,19 +42,19 @@ section A 4 {
 | `cymbal_` | Crash、Ride、RideBell、Splash、China |
 | `perc_` | カウベル、シェイカー、コンガなど、そのほか全部 |
 
-## 全体のつまみ {#whole}
+## 全体のパラメータ {#whole}
 
 既定値は、プリセットを選ばないときの値です。
 
 ::parameters DrumMachine kit tone punch room humanize drive output_gain
 
-## 打楽器ごとのつまみ {#each}
+## 打楽器ごとのパラメータ {#each}
 
 ::parameters DrumMachine kick_* snare_* hat_* tom_* cymbal_* perc_*
 
 ## 知っておくとよいこと {#notes}
 
-- どの音も最後まで響きます。音符の長さは関係ありません。
+- どの音も最後まで響きます。ノートの長さは関係ありません。
 - 閉じたハイハットとペダルは、開いたハイハットの響きを止めます。
 - 強い音は、大きいだけでなく明るくなります。ノリは、`humanize`より強弱で作るほうが自然です。
 - 途中でキットを変えるには、トラックを2つに分けます。

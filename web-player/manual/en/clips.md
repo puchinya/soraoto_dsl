@@ -26,9 +26,9 @@ For other ways to make it, click :icon-clip: **Clip**. If there is an empty clip
 
 The right-click menu does the same. A clip with notes cannot go to a drum track.
 
-## Change the strength of a whole clip {#strength}
+## Change the velocity of a whole clip {#strength}
 
-Choose **Usual strength** under :icon-clip: **Clip**. It changes all notes that have no strength of their own.
+Choose **Usual velocity** under :icon-clip: **Clip**. It changes all notes that have no velocity of their own.
 
 ## Change how a clip is made {#remake}
 
