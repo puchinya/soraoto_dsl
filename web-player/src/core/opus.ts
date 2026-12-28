@@ -28,14 +28,14 @@ function opusHead(channels: number, preSkip: number) {
   h.set(text("OpusHead")); h[8] = 1; h[9] = channels; v.setUint16(10, preSkip, true); v.setUint32(12, RATE, true);
   return h;
 }
-function opusTags(title: string) {
-  const vendor = text("soraotoDSL"), comments = title ? [text(`TITLE=${title}`)] : [], size = (n: number) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); return b; };
+function opusTags(tags: Record<string, string>) {
+  const vendor = text("soraotoDSL"), comments = Object.entries(tags).map(([name, value]) => text(`${name}=${value}`)), size = (n: number) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); return b; };
   return join([text("OpusTags"), size(vendor.length), vendor, size(comments.length), ...comments.flatMap((c) => [size(c.length), c])]);
 }
 
 /** `frames` is the length of the source, so that the padding is trimmed. */
-export function mux(packets: Packet[], { channels, preSkip, frames, title = "", serial = 1 }: { channels: number; preSkip: number; frames: number; title?: string; serial?: number }) {
-  const pages = [page([opusHead(channels, preSkip)], { granule: 0, sequence: 0, serial, first: true }), page([opusTags(title)], { granule: 0, sequence: 1, serial })];
+export function mux(packets: Packet[], { channels, preSkip, frames, tags = {}, serial = 1 }: { channels: number; preSkip: number; frames: number; tags?: Record<string, string>; serial?: number }) {
+  const pages = [page([opusHead(channels, preSkip)], { granule: 0, sequence: 0, serial, first: true }), page([opusTags(tags)], { granule: 0, sequence: 1, serial })];
   const total = preSkip + frames;
   let at = 0, sequence = 2;
   for (let i = 0; i < packets.length && at < total;) {
@@ -59,7 +59,7 @@ const configOf = (channels: number) => ({ codec: "opus", sampleRate: RATE, numbe
 export const canEncodeOpus = async (channels: number) => typeof AudioEncoder !== "undefined" && !!(await AudioEncoder.isConfigSupported(configOf(channels)).catch(() => null))?.supported;
 
 /** Encodes with the browser. */
-export function opusWriter({ channels, frames, title }: WriterOptions): Writer {
+export function opusWriter({ channels, frames, tags }: WriterOptions): Writer {
   const packets: Packet[] = [];
   let head: Uint8Array | undefined, failure: Error | undefined, data = new Float32Array(CHUNK * channels), held = 0, sent = 0;
   const encoder = new AudioEncoder({
@@ -95,7 +95,7 @@ export function opusWriter({ channels, frames, title }: WriterOptions): Writer {
         if (failure) throw failure;
       } finally { if (encoder.state !== "closed") encoder.close(); }
       const known = head && head.length >= 19 && new TextDecoder().decode(head.subarray(0, 8)) === "OpusHead";
-      return new Blob([mux(packets, { channels, preSkip: known ? head![10] | head![11] << 8 : 312, frames, title })]);
+      return new Blob([mux(packets, { channels, preSkip: known ? head![10] | head![11] << 8 : 312, frames, tags })]);
     },
   };
 }

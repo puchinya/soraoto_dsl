@@ -14,6 +14,7 @@
 
 ```soraoto
 title: "My Song"
+artist: "My Name"
 tempo: 124
 meter: 4/4
 key: C.major
@@ -33,6 +34,11 @@ sample_rate: 48khz
 ProjectConfigV1 {
     version: UInt32 = 1
     title: String = ""
+    artist: String = ""
+    composer: String = ""
+    genre: String = ""
+    copyright: String = ""
+    comment: String = ""
 
     sample_rate: Hz = 48000hz
     bit_depth: BitDepth = 24bit
@@ -54,6 +60,19 @@ sample_rate > 0
 tuning > 0
 tempo > 0
 ```
+
+曲の情報は、次の6つの文字列とする。音には影響しない。空の文字列は、書かないのと同じとする。
+
+| 設定 | 意味 |
+|---|---|
+| `title` | 曲名 |
+| `artist` | アーティスト |
+| `composer` | 作曲者 |
+| `genre` | ジャンル |
+| `copyright` | 著作権の表示 |
+| `comment` | コメント |
+
+どれも、UTF-8で8,000バイトまでとし、U+0000を含めない。守らないとコンパイルエラーとする。
 
 同じ設定を2回書くとコンパイルエラーとする。`version`と`allow_plugin_transport_control`は曲に書けない。後者は、曲を開く実行環境が決める。
 
@@ -2263,6 +2282,19 @@ Audio/Event/Automation/Sidechain/PDCの意味は、リアルタイムのグラ�
 | `flac` | FLAC(RFC 9639) | 16、24 | `.flac` |
 | `wavpack` | WavPack(バージョン4と5の形式、可逆) | 16、24、32 | `.wv` |
 
+曲の情報(§32)は、FLACではVorbis Comment、WavPackではAPEv2のタグとして入れる。空の情報は入れない。`comment`などを入れるかは、書き出す側が選んでよい。WAVには入れない。
+
+| 曲の情報 | Vorbis Comment | APEv2 |
+|---|---|---|
+| `title` | `TITLE` | `Title` |
+| `artist` | `ARTIST` | `Artist` |
+| `composer` | `COMPOSER` | `Composer` |
+| `genre` | `GENRE` | `Genre` |
+| `copyright` | `COPYRIGHT` | `Copyright` |
+| `comment` | `COMMENT` | `Comment` |
+
+ステム(§52.5)の`title`は、`曲名 - channelの名前`とする。曲名がなければ、channelの名前だけとする。情報の有無で、サンプルを変えてはならない。
+
 FLACとWavPackを復号したサンプルは、同じ設定のWAVのサンプルと、すべてのビットが等しい。WavPackの32ビットは浮動小数点とし、最大値を超えた値も保つ。圧縮の強さは、サンプルを変えないため、定めない。
 
 WAVのサンプル:
@@ -2484,6 +2516,8 @@ same_key = independent, or the track has pitch bend:
 
 ```text
 track 0:
+    Copyright Notice meta event when `copyright` is not empty. It is the first event
+    Sequence/Track Name meta event with `title`
     Set Tempo meta events
     Time Signature meta events
     Key Signature meta events when representable
@@ -2494,6 +2528,8 @@ track 0:
 ```text
 <= 0.5 ms
 ```
+
+曲の情報(§32)のうち、MIDIに入れるのは`copyright`と`title`だけとする。文字コードはUTF-8とする。
 
 書かれた各テンポの区間の境界には、少なくとも1つのテンポのイベントを置く。
 

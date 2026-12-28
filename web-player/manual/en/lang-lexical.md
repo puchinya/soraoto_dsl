@@ -44,7 +44,7 @@ These words have a meaning of their own, so they cannot be names.
 
 | Kind | Words |
 |---|---|
-| Settings of the song | `title` `tempo` `meter` `key` `tuning` `sample_rate` `bit_depth` |
+| Settings of the song | `title` `artist` `composer` `genre` `copyright` `comment` `tempo` `meter` `key` `tuning` `sample_rate` `bit_depth` |
 | Pieces of a song | `track` `group` `bus` `master` `instrument` `section` `arrangement` `macro` `let` `import` `plugin` `from` `render` `export` |
 | Fragments | `notes` `drums` `chords` `lyrics` `curve` `effects` |
 | Inside a part | `loop` `bar` `pickup` `voice` `voicing` `free` `audio` `chord` |

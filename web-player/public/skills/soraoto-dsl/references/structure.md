@@ -19,6 +19,7 @@ arrangement { Verse Chorus*2 Bridge LastChorus(key: +2) }
 - `section New = Old { ... }` copies all and replaces what you write. An empty part is silent.
 - `Lead = Verse.Lead` copies a part.
 - `arrangement` lists what plays. `*2` plays twice, `(key: +2)` goes up by semitones. Without it, each section plays once.
+- About the song, each a text and none needed: `title`, `artist`, `composer`, `genre`, `copyright`, `comment`.
 - `key` of the song: `C.major`, `F#.minor`, `D.dorian`.
 - In a section, `tempo: 90`, a curve `tempo { 126 -> 80 | % | }` or `meter: 3/4` count for that section only.
 - `//` starts a comment.

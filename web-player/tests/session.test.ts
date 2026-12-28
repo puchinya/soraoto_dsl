@@ -92,7 +92,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   return { session, services, early, opens, buffers, calls, loaded, saved, blobs, status, answers, contexts, outputs, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
 }
 async function opened(text = FIRST_SONG, options: Parameters<typeof setUp>[0] = {}) { const all = setUp(options), document = new Document(text); await all.session.open(document); all.calls.length = 0; return { ...all, document }; }
-const WAV = { format: "wav" as const, sampleRate: 48000, bitDepth: 24, normalize: "off" as const, zip: false };
+const WAV = { format: "wav" as const, sampleRate: 48000, bitDepth: 24, normalize: "off" as const, tags: [], zip: false };
 const started = async (session: Session) => { while (session.state.mode === "starting") await wait(2); };
 const keyOf = (session: Session) => session.state.status.key;
 const tempo = (bpm: number) => (source: string, file: Session["state"]["file"]) => putSong(source, file, "tempo", String(bpm));
@@ -446,7 +446,7 @@ test("mute and solo", async () => {
 });
 
 test("stems", async () => {
-  const { session, document, blobs, calls, answers } = await opened(), choice = { format: "wav" as const, tap: "pre_fader" as const, sampleRate: 44100, bitDepth: 16, normalize: "off" as const };
+  const { session, document, blobs, calls, answers } = await opened(), choice = { format: "wav" as const, tap: "pre_fader" as const, sampleRate: 44100, bitDepth: 16, normalize: "off" as const, tags: [] };
   document.replace(`${FIRST_SONG}\nrender Main { }\nrender Parts { tracks: [Drums, Bass]  tap: pre_effects }`); await session.settle();
   assert.deepStrictEqual([stemSettings(session.state.made!).channels, stemSettings(session.state.made!).tap], [["Bass", "Drums"], "pre_effects"], "as the song says, in its order");
   session.toggleMute("Bass");
@@ -463,7 +463,7 @@ test("exports", async () => {
   await session.play(); await session.stop(); calls.length = 0;
   document.replace(`${FIRST_SONG}\nrender Master { sample_rate: 44.1khz  bit_depth: 16bit  tail_limit: 1.5s  deterministic_dsp: true }`);
   const first = renderSettings(session.state.made!); assert.deepStrictEqual([first.name, first.format, first.sampleRate, first.bitDepth], ["Main", "wav", 48000, 24]);
-  await session.settle(); const said = renderSettings(session.state.made!), choice = { format: said.format, sampleRate: said.sampleRate, bitDepth: said.bitDepth, normalize: said.normalize, zip: false };
+  await session.settle(); const said = renderSettings(session.state.made!), choice = { format: said.format, sampleRate: said.sampleRate, bitDepth: said.bitDepth, normalize: said.normalize, tags: [], zip: false };
   await session.render(choice); await session.render({ ...choice, format: "opus" }); await session.render({ ...choice, zip: true }); await session.exportMidi(true);
   assert.deepStrictEqual(opens, ["wav 44100 16", "close", "opus 48000 32", "close", "wav 44100 16", "close"]);
   assert.deepStrictEqual(calls.filter((c) => /^(dispose|render)/.test(c)), ["dispose", "render 44100 tail 1.5 same Bass,Piano,Drums", "render 48000 tail 1.5 same Bass,Piano,Drums", "render 44100 tail 1.5 same Bass,Piano,Drums"], "the loaded song ends first, and Opus has 48 kHz");

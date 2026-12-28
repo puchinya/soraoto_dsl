@@ -1,9 +1,14 @@
 # 曲の設定
 
-曲全体に効く、7つの設定です。曲の一番外側に、1つずつ書きます。
+曲全体に効く、12の設定です。曲の一番外側に、1つずつ書きます。
 
 ```syntax
 title: "曲名"
+artist: "アーティスト"
+composer: "作曲者"
+genre: "ジャンル"
+copyright: "著作権の表示"
+comment: "コメント"
 tempo: 数
 meter: 分子/分母
 key: 音の名前.スケール
@@ -16,6 +21,7 @@ bit_depth: ビット数
 
 ```soraoto example=lang-song
 title: "曲の設定"
+composer: "名前"
 tempo: 88
 meter: 6/8
 key: D.dorian
@@ -36,6 +42,7 @@ section A 4 {
 | 設定 | 値 | 書かないとき |
 |---|---|---|
 | `title` | 曲名の文字列 | なし |
+| `artist`、`composer`、`genre`、`copyright`、`comment` | アーティスト、作曲者、ジャンル、著作権、コメントの文字列 | なし |
 | `tempo` | 1分間の4分音符の数。0より大きい数 | `120` |
 | `meter` | 拍子。分母は1、2、4、8、16、32、64のどれか | `4/4` |
 | `key` | キーとスケール | なし |
@@ -43,6 +50,7 @@ section A 4 {
 | `sample_rate` | 書き出す音声の、1秒間の値の数 | `48khz` |
 | `bit_depth` | 書き出す音声の、1つの値の細かさ。`16bit`、`24bit`、`32bit` | `24bit` |
 
+- `title`から`comment`までは、音を変えません。[FLAC、WavPack、Opusのファイル](export-audio.md#info)に入れられます。MIDIに入るのは、`title`と`copyright`だけです。1つの長さは、UTF-8で8,000バイトまでです。
 - `tempo`は、`tempo: 88bpm`とも書けます。拍子が6/8でも、4分音符の数です。
 - `tempo`と`meter`は、[セクションごと](lang-section.md#time)に変えられます。
 - `key`は1曲に1つです。途中でトランスポーズするには、[アレンジ](lang-arrangement.md)で`Chorus(key: +2)`と書きます。

@@ -44,6 +44,11 @@ const cc = (list: Message[], number: number) => pick(list, "cc").filter((m) => m
   assert.deepEqual(cc(p, 7), [[0, 64], [3840, 0]]); assert.deepEqual(cc(p, 10), [[0, 0]]);
   assert.ok(!p.some((m) => m.type === "undefined"), "no guess of a program");
 }
+{ // The copyright comes first, and nothing else about the song is there.
+  const about = 'title: "T" artist: "A" composer: "C" genre: "G" comment: "N"\ntrack P { sound: SuperSynth.ep_keys }\nsection A 1 { P { c4 | } }', [first] = write(`copyright: "© 作者" ${about}`).tracks;
+  assert.deepEqual([first[0].type, text(first[0].data), first[1].type, text(first[1].data)], ["meta2", "© 作者", "meta3", "T"]);
+  assert.deepEqual(write(about).tracks[0], first.slice(1));
+}
 { // Half of a tick goes to the even one, a note is never empty, and the file may say its resolution and tracks.
   const { ppq, tracks } = write("export midi { ppq: 97 tracks: [B] }\ntrack A { sound: SuperSynth.ep_keys } track B { sound: SuperSynth.ep_keys }\nsection S 1 { A { c4 | } B { @8 _ c4 _ c4 _:4 | } }");
   assert.deepEqual([ppq, tracks.length], [97, 2]); assert.deepEqual(pick(tracks[1], "on").map((n) => n[0]), [48, 146]);

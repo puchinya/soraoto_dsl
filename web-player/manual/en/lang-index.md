@@ -35,13 +35,17 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 |---|---|---|
 | `apply` | Macros for all performances of a track | [Definition of a macro](lang-macro.md#places) |
 | `arrangement` | The order to play | [Arrangement](lang-arrangement.md) |
+| `artist` | Artist | [Settings of the song](lang-song.md) |
 | `audio` | Audio files. Does not work yet | |
 | `bar` | Replaces given bars | [How a part is built](lang-parts.md#bar) |
 | `bit_depth` | How fine the values are | [Settings of the song](lang-song.md) |
 | `bus` | A channel that takes sound from sends | [Tracks and channels](lang-channels.md) |
 | `chord` | All notes of the chord | [Chords](lang-chords.md#tones) |
 | `chords` | The chords of a section | [Chords](lang-chords.md) |
+| `comment` | Comment | [Settings of the song](lang-song.md) |
 | `component` | Only reserved. Does not work yet | |
+| `composer` | Composer | [Settings of the song](lang-song.md) |
+| `copyright` | Copyright | [Settings of the song](lang-song.md) |
 | `curve` | A fragment with the movement of a value | [Items of a note](lang-attributes.md#curve) |
 | `drums` | A fragment with drums | [let and fragments](lang-let.md#kinds) |
 | `duck` | Lowers the volume with another sound | [Sends and ducking](lang-routing.md#duck) |
@@ -51,6 +55,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `export` | MIDI export: `export midi` | [Settings for export](lang-output.md#midi) |
 | `free` | Notes off the grid | [How a part is built](lang-parts.md#free) |
 | `from`, `import`, `plugin` | Bring in other files | [Bring in other files](lang-import.md) |
+| `genre` | Genre | [Settings of the song](lang-song.md) |
 | `group` | Brings tracks together | [Tracks and channels](lang-channels.md) |
 | `humanize` | Small deviations of a track | [Tracks and channels](lang-channels.md#humanize) |
 | `instrument` | An instrument to share | [Tracks and channels](lang-channels.md#shared) |

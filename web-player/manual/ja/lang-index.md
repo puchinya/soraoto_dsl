@@ -35,13 +35,17 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 |---|---|---|
 | `apply` | トラックの全部の演奏に掛けるMacro | [macroの定義](lang-macro.md#places) |
 | `arrangement` | 演奏する順番 | [アレンジ](lang-arrangement.md) |
+| `artist` | アーティスト | [曲の設定](lang-song.md) |
 | `audio` | 音声のファイル。まだ使えない | |
 | `bar` | 決めた小節を置き換える | [パートの構成](lang-parts.md#bar) |
 | `bit_depth` | 値の細かさ | [曲の設定](lang-song.md) |
 | `bus` | 送った音を受けるチャンネル | [トラックとチャンネル](lang-channels.md) |
 | `chord` | コードの全部の音 | [コード進行](lang-chords.md#tones) |
 | `chords` | コード進行 | [コード進行](lang-chords.md) |
+| `comment` | コメント | [曲の設定](lang-song.md) |
 | `component` | 予約だけ。まだ使えない | |
+| `composer` | 作曲者 | [曲の設定](lang-song.md) |
+| `copyright` | 著作権の表示 | [曲の設定](lang-song.md) |
 | `curve` | 値の動きの断片 | [ノートの項目](lang-attributes.md#curve) |
 | `drums` | ドラムの断片 | [letと断片](lang-let.md#kinds) |
 | `duck` | ほかの音に合わせて下げる | [センドとダッキング](lang-routing.md#duck) |
@@ -51,6 +55,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `export` | MIDIの書き出し。`export midi` | [書き出しの設定](lang-output.md#midi) |
 | `free` | 拍に合わない音 | [パートの構成](lang-parts.md#free) |
 | `from`、`import`、`plugin` | ほかのファイルの読み込み | [ほかのファイルを読み込む](lang-import.md) |
+| `genre` | ジャンル | [曲の設定](lang-song.md) |
 | `group` | トラックをまとめる | [トラックとチャンネル](lang-channels.md) |
 | `humanize` | トラックの揺らぎ | [トラックとチャンネル](lang-channels.md#humanize) |
 | `instrument` | 分け合う音源 | [トラックとチャンネル](lang-channels.md#shared) |

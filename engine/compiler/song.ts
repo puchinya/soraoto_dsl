@@ -4,8 +4,15 @@ import type { Ease, KeyContext, NoteCurve, Source, Step } from "./events.ts";
 import type { EventId } from "./ids.ts";
 import type { Ratio } from "./ratio.ts";
 
+export const INFO = ["artist", "composer", "genre", "copyright", "comment"] as const;
+export type SongInfo = Partial<Record<(typeof INFO)[number], string>>;
+/** The longest title or other text about a song, in bytes of UTF-8. */
+export const INFO_BYTES = 8000;
+
 export interface Song {
   title: string;
+  /** What the song says of itself. Empty texts are left out. */
+  info: SongInfo;
   /** Hertz, bits and the pitch of a4 in hertz. */
   sampleRate: number;
   bitDepth: number;

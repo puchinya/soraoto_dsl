@@ -16,7 +16,7 @@ import type { Document } from "./document.ts";
 import { Log } from "./log.ts";
 import type { Audible, Playing, Sound } from "./player.ts";
 import { type StemChoice, type StemSource, stemFiles, stemSettings, writeStems } from "./stems.ts";
-import { FORMATS, type FileChoice, OPUS_RATE, type OpenWriter, writeSong, zipped } from "./formats.ts";
+import { FORMATS, type FileChoice, OPUS_RATE, type OpenWriter, tagsOf, writeSong, zipped } from "./formats.ts";
 import { type Compiler, type Made, SONG, errorsOf, placeOf } from "./song.ts";
 
 /** Exactly one of these holds. */
@@ -650,7 +650,7 @@ export class Session {
       const progress = percent(detail);
       // The loaded song would share the processor with the rendering.
       await this.#release();
-      const sound = await this.#services.player.render(made, settings, this.#audible, progress), body = await writeSong(sound, { ...settings, title: this.#title }, open), end = `${settings.name}.${extension}`;
+      const sound = await this.#services.player.render(made, settings, this.#audible, progress), body = await writeSong(sound, { ...settings, tags: tagsOf(made.song, choice.tags) }, open), end = `${settings.name}.${extension}`;
       return choice.zip ? { body: await zipped(`${this.#file}-${end}`, body), end: `${settings.name}.zip`, type: "application/zip" } : { body, end, type };
     });
   }
@@ -660,7 +660,7 @@ export class Session {
       const settings = checked({ ...stemSettings(made), ...choice }), files = stemFiles(`${this.#file}-${settings.name}`, settings.channels, FORMATS[settings.format].extension), progress = percent(`${files.length} × ${detailOf(settings)}`);
       if (!files.length) throw new Error("no track is chosen");
       await this.#release();
-      return { body: await writeStems(files, { ...settings, title: this.#title }, this.#services.player.stems(made, settings), open, progress), end: `${settings.name}.zip`, type: "application/zip" };
+      return { body: await writeStems(files, { ...settings, tags: settings.channels.map((name) => tagsOf(made.song, choice.tags, name)) }, this.#services.player.stems(made, settings), open, progress), end: `${settings.name}.zip`, type: "application/zip" };
     });
   }
 

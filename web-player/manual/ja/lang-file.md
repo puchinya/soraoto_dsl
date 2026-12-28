@@ -8,7 +8,7 @@ soraotoDSLの曲に書けるものの全体と、このリファレンスでの�
 
 | 書くもの | 内容 | 数 |
 |---|---|---|
-| `title`、`tempo`、`meter`、`key`、`tuning`、`sample_rate`、`bit_depth` | [曲の設定](lang-song.md) | それぞれ1つ |
+| `title`、`artist`、`composer`、`genre`、`copyright`、`comment`、`tempo`、`meter`、`key`、`tuning`、`sample_rate`、`bit_depth` | [曲の設定](lang-song.md) | それぞれ1つ |
 | `track`、`group`、`bus`、`instrument` | [チャンネル](lang-channels.md) | いくつでも |
 | `master` | [曲全体のチャンネル](lang-channels.md) | 1つ |
 | `section` | [セクション](lang-section.md) | 1つ以上 |

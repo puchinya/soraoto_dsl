@@ -394,6 +394,10 @@
           "id": "song-settings",
           "words": {
             "ja": [
+              "アーティスト",
+              "作曲者",
+              "ジャンル",
+              "著作権",
               "転調",
               "BPM",
               "速さ",
@@ -407,6 +411,10 @@
               "A4の高さ"
             ],
             "en": [
+              "artist",
+              "composer",
+              "genre",
+              "copyright",
               "modulation",
               "bpm",
               "speed",
@@ -845,6 +853,9 @@
           },
           "words": {
             "ja": [
+              "タグ",
+              "メタデータ",
+              "アーティスト",
               "WAV",
               "FLAC",
               "WavPack",
@@ -867,6 +878,9 @@
               "オーディオテール"
             ],
             "en": [
+              "tags",
+              "metadata",
+              "artist",
               "wav",
               "flac",
               "wavpack",
@@ -1858,6 +1872,11 @@
           "words": {
             "ja": [
               "title",
+              "artist",
+              "composer",
+              "genre",
+              "copyright",
+              "comment",
               "tempo",
               "meter",
               "key",
@@ -1871,6 +1890,11 @@
             ],
             "en": [
               "title",
+              "artist",
+              "composer",
+              "genre",
+              "copyright",
+              "comment",
               "tempo",
               "meter",
               "key",

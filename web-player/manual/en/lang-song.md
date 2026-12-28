@@ -1,9 +1,14 @@
 # Settings of the song
 
-Seven settings that hold for the whole song. Write each of them once, outside everything else.
+Twelve settings that hold for the whole song. Write each of them once, outside everything else.
 
 ```syntax
 title: "Name of the song"
+artist: "text"
+composer: "text"
+genre: "text"
+copyright: "text"
+comment: "text"
 tempo: number
 meter: number/number
 key: Note.scale
@@ -16,6 +21,7 @@ bit_depth: bits
 
 ```soraoto example=lang-song
 title: "Settings of the song"
+composer: "Name"
 tempo: 88
 meter: 6/8
 key: D.dorian
@@ -36,6 +42,7 @@ What you hear: gentle broken chords in 6/8. Everything is a little higher than u
 | Setting | Value | Without it |
 |---|---|---|
 | `title` | The name of the song, as a text | None |
+| `artist`, `composer`, `genre`, `copyright`, `comment` | Texts about the song | None |
 | `tempo` | Quarter notes per minute. More than 0 | `120` |
 | `meter` | The time signature. The lower number is 1, 2, 4, 8, 16, 32 or 64 | `4/4` |
 | `key` | The key and its scale | None |
@@ -43,6 +50,7 @@ What you hear: gentle broken chords in 6/8. Everything is a little higher than u
 | `sample_rate` | Values per second in exported audio | `48khz` |
 | `bit_depth` | How fine each value in exported audio is: `16bit`, `24bit` or `32bit` | `24bit` |
 
+- The settings from `title` to `comment` do not change the sound. [FLAC, WavPack and Opus files](export-audio.md#info) can carry them. A MIDI file has only `title` and `copyright`. Each holds up to 8,000 bytes of UTF-8.
 - `tempo` can also be written `tempo: 88bpm`. It counts quarter notes in 6/8, too.
 - `tempo` and `meter` can change [in a section](lang-section.md#time).
 - A song has one `key`. To move to another key, write `Chorus(key: +2)` in the [arrangement](lang-arrangement.md).

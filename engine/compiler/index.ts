@@ -13,6 +13,7 @@ import { load, type PartModel, type SectionModel } from "./names.ts";
 import { BARS, chordBars, EVENTS, expand, type Expanded, harmony, length, LEVELS, linked, type Playing } from "./notes.ts";
 import { attributes, checked, clipped, control, ornaments, perform, type Player, usual } from "./performance.ts";
 import { least, type Ratio, ratio, ZERO } from "./ratio.ts";
+import { INFO, INFO_BYTES } from "./song.ts";
 import type { Channel, Control, Family, Lyric, PlayedSection, Segment, Song, Track } from "./song.ts";
 import { attempt, type Context, describe, evaluate, fail, plain, type Place, type Scope, type Value } from "./values.ts";
 
@@ -42,7 +43,7 @@ export function compile(source: string, options: Options): { song: Song; diagnos
   const program = load(source, options.uri ?? "song.soraoto", options.read), { entry, file, sections, used } = program, { scope, report } = entry;
   const context: Context = { pipe, made: 0, group: 0 }, reports = new Map(program.reports.map((r) => [r.file, r]));
   const span = (at: A.Span) => ({ file: entry.uri, from: at.from, to: at.to }), say = (code: Parameters<typeof report.add>[0], message: string, at: A.Span, severity?: "warning") => report.add(code, message, at.from, at.to, severity);
-  const song: Song = { title: "", sampleRate: 48000, bitDepth: 24, tuning: 440, start: ZERO, end: ZERO, sections: [], tempo: [], meters: [], keys: [], chords: [], tracks: [], channels: [], renders: [] };
+  const song: Song = { title: "", info: {}, sampleRate: 48000, bitDepth: 24, tuning: 440, start: ZERO, end: ZERO, sections: [], tempo: [], meters: [], keys: [], chords: [], tracks: [], channels: [], renders: [] };
 
   // Settings of the whole song
   let tempo = 120, meter: [number, number] = [4, 4], key: KeyContext | undefined;
@@ -55,7 +56,14 @@ export function compile(source: string, options: Options): { song: Song; diagnos
     attempt(scope, i.value, () => {
       if (i.value.kind === "key") { key = keyOf(i.value.text) ?? fail(scope, i.value, "unknown", `There is no scale ${i.value.text.split(".")[1]}${hint(i.value.text.split(".")[1], SCALE_NAMES)}`); return; }
       const v = evaluate(i.value, scope, context);
-      if (name === "title") song.title = v.t === "string" ? v.v : fail(scope, i.value, "type", "title needs a text");
+      const about = INFO.find((n) => n === name);
+      if (about || name === "title") {
+        const text = v.t === "string" ? v.v : fail(scope, i.value, "type", `${name} needs a text`);
+        // Files with these texts cannot hold more.
+        if (new TextEncoder().encode(text).length > INFO_BYTES) fail(scope, i.value, "range", `${name} has more than ${INFO_BYTES} bytes`);
+        if (text.includes("\0")) fail(scope, i.value, "range", `${name} cannot have U+0000`);
+        if (!about) song.title = text; else if (text) song.info[about] = text;
+      }
       else if (name === "tempo") tempo = bpmOf(v, scope, i.value);
       else if (name === "meter") meter = meterOf(v, scope, i.value);
       else if (name === "tuning") song.tuning = hertz(v, scope, i.value);

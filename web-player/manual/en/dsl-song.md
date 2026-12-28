@@ -38,6 +38,7 @@ The order in the source is up to you. You may use a track or a section and defin
 | How to write it | Meaning | If left out |
 |---|---|---|
 | `title: "My song"` | Title | None |
+| `artist: "Name"` | The artist. `composer`, `genre`, `copyright` and `comment` are written in the same way | None |
 | `tempo: 112` | Beats per minute | 120 |
 | `meter: 6/8` | Meter | `4/4` |
 | `key: G.major` | Key and scale | None |

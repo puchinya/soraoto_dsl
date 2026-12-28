@@ -24,7 +24,8 @@ export function stemFiles(first: string, channels: string[], extension: string) 
   });
 }
 
-export async function writeStems(files: string[], { sampleRate, format, title, ...options }: SoundOptions & { sampleRate: number; title: string }, source: StemSource, open: OpenWriter, onProgress: (share: number) => void = () => {}): Promise<Blob> {
+/** `tags` has those of each file. */
+export async function writeStems(files: string[], { sampleRate, format, tags, ...options }: SoundOptions & { sampleRate: number; tags: Record<string, string>[] }, source: StemSource, open: OpenWriter, onProgress: (share: number) => void = () => {}): Promise<Blob> {
   const { normalize } = options, direct = normalize === "off", share = direct ? 1 : 0.8;
   /** Sound that waits for the gain, which only the last sample decides. It lies outside of the memory of the page where the browser can do that. */
   const waiting: { stem: number; at: number; body: Blob }[] = [];
@@ -36,7 +37,7 @@ export async function writeStems(files: string[], { sampleRate, format, title, .
       const size = files.length * (headerSize(options.bitDepth) + frames * 2 * options.bitDepth / 8);
       // How small the other formats get is known only at the end.
       if (format === "wav" && size > MOST) throw new RangeError(`the files would have ${(size / 2 ** 30).toFixed(1)} GB, and a ZIP holds 4 GB. Choose fewer tracks, a lower bit depth or FLAC`);
-      writers = files.map(() => open(format, { sampleRate, channels: 2, bitDepth: options.bitDepth, frames, title }));
+      writers = files.map((_, i) => open(format, { sampleRate, channels: 2, bitDepth: options.bitDepth, frames, tags: tags[i] }));
     },
     block(stem, channels, at) {
       if (direct) { void write(stem, channels, at, 1); return; }
