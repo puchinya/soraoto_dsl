@@ -6,6 +6,21 @@ WebMCPに対応するブラウザでは、使っているAIエージェントに
 
 WebMCPは、ページの機能をAIエージェントに渡す新しい仕組みです。対応するブラウザと、そのブラウザで動くAIエージェントが要ります。対応していなければ、soraotoの使い方は何も変わりません。soraotoにAIは入っていません。
 
+## 対応するブラウザ {#browsers}
+
+2026年12月時点の状況です。新しい仕組みなので、変わることがあります。
+
+| ブラウザ | 状況 |
+|---|---|
+| Chrome 149以降 | 試験中の機能として使える。公開されているsoraotoでは、設定は要らない |
+| ChatGPTのデスクトップアプリの中のブラウザ | 対応している。ChatGPTでは「サイトツール」と呼び、使えるかはアカウントによる |
+| Edge 150以降 | 試験中。soraotoで使えるかは確かめていない |
+| Firefox、Safari | 対応していない |
+
+Chromeでは、ブラウザのほかに、WebMCPのツールを使えるAIエージェントが要ります。ChatGPTのアプリでは、ChatGPTがその役をします。soraotoで試したのは、Chromeからツールを呼び出せることまでです。
+
+最新の状況は、[Chromeの説明](https://developer.chrome.com/docs/ai/webmcp)(英語)と[ChatGPTの説明](https://help.openai.com/en/articles/20001423-using-site-tools-in-the-chatgpt-desktop-app)(英語)で確かめられます。
+
 ## 頼む {#ask}
 
 1. 曲を開きます。

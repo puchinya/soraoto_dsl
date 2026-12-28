@@ -227,7 +227,7 @@ try {
     await page.keyboard.press("Escape"); await list(true); await page.locator("[data-shows=plugins]").click(); await page.waitForTimeout(400);
     await shot("plugin-folder", { crop: { x: 0, y: 0, width: 267, height: 480 }, marks: [[2, page.locator("#addPlugin"), "right"]] });
     const served = page.locator("[data-folder=server]"); await served.evaluate((e) => e.scrollIntoView({ block: "end" }));
-    await shot("server", { crop: served, around: 30, marks: [[2, served.getByRole("link", { name: t.server.install }), "bottom"], [3, served.locator("button.go"), "left"]] });
+    await shot("server", { crop: served, around: 30, marks: [[2, served.locator("button.go"), "left"]] });
     }
   })));
 } finally { await browser.close(); await server.close(); }

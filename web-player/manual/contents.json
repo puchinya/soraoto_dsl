@@ -912,6 +912,9 @@
           "id": "sound-server",
           "words": {
             "ja": [
+              "インストール",
+              "ダウンロード",
+              "入手",
               "VOICEVOX",
               "歌声合成",
               "接続",
@@ -919,6 +922,9 @@
               "ポート"
             ],
             "en": [
+              "install",
+              "download",
+              "setup",
               "voicevox",
               "singing",
               "local",

@@ -4,18 +4,30 @@ With the soraoto sound server on your computer, you can use instruments that can
 
 ## Before you begin {#before}
 
-- The server has only been tested on Macs with Apple silicon.
+- You need a Mac with Apple silicon and macOS 13 or later. There is no version for Windows yet.
 - Use Chrome or Firefox. Safari cannot connect.
 - The connection stays inside your computer. Notes and lyrics are not sent outside.
+
+## Install the server {#install}
+
+The server is free and comes from GitHub.
+
+1. Open the [download page of the sound server](https://github.com/puchinya/soraoto_sound_server/releases/latest).
+2. Under “Assets”, click “SoraotoSoundServer-macos.zip” to download it.
+3. Open the downloaded file and move “SoraotoSoundServer” to the “Applications” folder.
+4. Open “SoraotoSoundServer”. If macOS says that the app comes from the internet, click “Open”.
+
+No window opens. When its icon is in the menu bar at the top of the screen, the server is running. Click the icon to see its state or to let it start at login. The server app itself is in Japanese.
+
+More about the server and its source code are on the [page of the sound server](https://github.com/puchinya/soraoto_sound_server).
 
 ## Connect {#connect}
 
 ![The sound server in the list on the left](../figures/en/server.webp)
 
 1. Click :icon-plugins: **Plugins** at the bottom of the list on the left.
-2. Under **Sound server**, open **How to install the server**, follow the steps there, and start the server.
-3. Click **Connect**. If the browser asks for permission, allow it.
-4. Click **Open the page to allow it**, check that the number is the same, and allow the connection.
+2. Under **Sound server**, click **Connect**. If the browser asks for permission, allow it.
+3. In the window of the server, check that the number is the same as in soraoto, and click “許可する” (allow). If you do not see the window, click **Open the page to allow it**.
 
 When it says **Connected**, you can use it. From then on, a server that you have allowed connects by itself.
 
@@ -34,7 +46,7 @@ The voice is made before it plays. The progress is at the bottom of the screen.
 
 | Message | What to do |
 |---|---|
-| **Server not found** | Start the server, then click **Reconnect**. Check also that the **Port** is the one of the server |
+| **Server not found** | [Start the server](sound-server.md#install), then click **Reconnect**. Check also that the **Port** is the one of the server |
 | **The browser blocks it** | Allow access to the local network in the site settings of the browser |
 | **Not allowed** | Connect again and allow it on the page of the server |
 | **Not possible in this browser** | Open soraoto in Chrome or Firefox |
