@@ -369,6 +369,34 @@
           }
         },
         {
+          "id": "audio-clips",
+          "words": {
+            "ja": [
+              "オーディオ",
+              "音声",
+              "録音",
+              "WAV",
+              "FLAC",
+              "WavPack",
+              "MP3",
+              "素材",
+              "フェード",
+              "サンプル"
+            ],
+            "en": [
+              "audio",
+              "recording",
+              "WAV",
+              "FLAC",
+              "WavPack",
+              "MP3",
+              "fade",
+              "sample",
+              "import"
+            ]
+          }
+        },
+        {
           "id": "tracks",
           "words": {
             "ja": [
@@ -2108,6 +2136,31 @@
               "melisma",
               "reading",
               "alignment"
+            ]
+          }
+        },
+        {
+          "id": "lang-audio",
+          "words": {
+            "ja": [
+              "audio",
+              "オーディオ",
+              "音声",
+              "source_start",
+              "source_end",
+              "fade_in",
+              "fade_out",
+              "reverse",
+              "crossfade"
+            ],
+            "en": [
+              "audio",
+              "source_start",
+              "source_end",
+              "fade_in",
+              "fade_out",
+              "reverse",
+              "crossfade"
             ]
           }
         },

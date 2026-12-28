@@ -1,5 +1,6 @@
 //! Runs whole songs on native threads. This `Platform` has no shared code with the WebAssembly one.
 use soraoto_engine_core::{
+    clips::Sound,
     engine::{Call, Engine, Platform, PluginInfo, Song as Prepared, FRAMES},
     graph::Error,
     plan::*,
@@ -230,6 +231,8 @@ type Pcm = Vec<[f32; 2]>;
 
 struct Song {
     plan: Plan,
+    /// The left and the right side of the files of the clips.
+    sounds: Vec<[Vec<f32>; 2]>,
     make: Box<dyn Fn() -> Vec<Box<dyn Processor>>>,
 }
 
@@ -258,14 +261,23 @@ impl Song {
         let plugins = make().iter().map(|_| Plugin { event_bus: 0, input_bus: Some(1), rendered_bus: None, output_bus: 3, merge: true, vocal: false, params: vec![] }).collect();
         let tempo = vec![Tempo { beat: 0.0, end_beat: f64::INFINITY, bpm: 120.0, end_bpm: 120.0, shape: Shape::Step }];
         let master = channels.len() - 1;
-        Self { plan: Plan { tempo, meter: vec![], length: 8.0, channels, master, edges, plugins, tracks, taps: vec![] }, make: Box::new(make) }
+        Self { plan: Plan { tempo, meter: vec![], length: 8.0, channels, master, edges, plugins, tracks, clips: vec![], taps: vec![] }, sounds: vec![], make: Box::new(make) }
+    }
+
+    fn prepared(&self) -> Prepared {
+        let mut song = Prepared::new(self.plan.clone(), RATE).unwrap();
+        for (i, sides) in self.sounds.iter().enumerate() {
+            // SAFETY: the songs of a test outlive its engine.
+            unsafe { song.set_sound(i, Sound { channels: [0, 1].map(|c| sides[c].as_ptr()), frames: sides[0].len() as u32 }) };
+        }
+        song
     }
 
     fn engine(&self, workers: usize) -> (Engine, Host) {
         let plugins = (self.make)();
         let infos: Vec<_> = plugins.iter().map(|p| PluginInfo { latency: p.latency(), isolated: true }).collect();
         let host = Host { plugins: Arc::new(plugins.into_iter().map(Mutex::new).collect()), signal: Default::default(), log: Default::default() };
-        (Engine::new(Prepared::new(self.plan.clone(), RATE).unwrap(), &infos, workers).unwrap(), host)
+        (Engine::new(self.prepared(), &infos, workers).unwrap(), host)
     }
 
     /// Runs `f` while the workers are running.
@@ -319,7 +331,7 @@ fn relocate(e: &Engine, h: &mut Host, at: i64, cycle: Option<(i64, i64)>, blocks
     e.start(h, at, cycle, blocks).unwrap();
 }
 
-fn bits(p: &Pcm) -> Vec<[u32; 2]> {
+fn bits(p: &[[f32; 2]]) -> Vec<[u32; 2]> {
     p.iter().map(|x| x.map(f32::to_bits)).collect()
 }
 fn loudest(p: &[[f32; 2]]) -> f32 {
@@ -373,7 +385,7 @@ fn output_does_not_depend_on_workers_or_look_ahead() {
     }
     let varying = song.run(4, |e, h| {
         e.start(h, 0, None, 1500).unwrap();
-        (0..15).flat_map(|i| { e.set_lead(h, [96, 8, 1, 30, 2][i % 5]); pull(e, h, 100) }).collect()
+        (0..15).flat_map(|i| { e.set_lead(h, [96, 8, 1, 30, 2][i % 5]); pull(e, h, 100) }).collect::<Pcm>()
     });
     assert!(bits(&varying) == bits(&reference));
     let cycle = Some((30_000, 77_777));
@@ -785,7 +797,7 @@ fn watched(old: &Song, new: &Song, reuse: &[Option<usize>], ringing: &[(usize, u
     work(&mut host, &mut |host| {
         engine.start(host, 0, cycle, blocks).unwrap();
         out = pull(&engine, host, at);
-        let song = Prepared::new(new.plan.clone(), RATE).unwrap();
+        let song = new.prepared();
         assert!(reuse.iter().enumerate().all(|(i, o)| o.is_none_or(|o| engine.fits(o, &song, i))));
         let n = engine.prepare(song, &infos, reuse, ringing).unwrap();
         engine.park(host);
@@ -995,4 +1007,84 @@ fn held_notes_survive_an_edit() {
     let cut = 192_000 - log[2].1;
     assert!(cut > 12_800 && cut < 30_000 && cut % 128 == 0, "{log:?}");
     assert_eq!(log, [(1, 0), (1, 0), (2, 192_000 - cut), (2, 192_000 - cut), (1, 288_000 - cut), (2, 336_000 - cut)]);
+}
+
+/// Two seconds of a file whose sides differ.
+fn file(seed: f32) -> [Vec<f32>; 2] {
+    [0.031, 0.047].map(|w| (0..96_000).map(|i| 0.3 * (i as f32 * w * seed).sin()).collect())
+}
+fn clip(channel: usize, audio: usize, at: f64) -> Clip {
+    Clip { channel, audio, at, length: None, from: 0.0, to: 2.0, gain: 0.0, reverse: false, turns: None, fades: [None; 2] }
+}
+/// A track with only clips, one with an instrument and clips, and the master.
+fn recorded(clips: Vec<Clip>) -> Song {
+    let mut song = Song::new(vec![channel("audio", None, &[]), channel("both", Some(0), &[1]), channel("master", None, &[])], vec![edge("a", 0, 2), edge("b", 1, 2)], vec![track("audio", usize::MAX, vec![]), track("both", 0, vec![note(0.5, 1.0, 60.0, 0.5)])], || {
+        vec![Box::<Synth>::default(), Echo::new(400, 3000, 0.3)]
+    });
+    (song.plan.tracks[0].channel, song.plan.tracks[1].channel) = (Some(0), Some(1));
+    (song.plan.clips, song.sounds) = (clips, vec![file(1.0), file(1.7)]);
+    song
+}
+
+#[test]
+fn clips_play_the_samples_of_their_file() {
+    let song = Song { sounds: vec![file(1.0)], ..Song::new(vec![channel("audio", None, &[]), channel("master", None, &[])], vec![edge("a", 0, 1)], vec![], Vec::new) };
+    let song = Song { plan: Plan { clips: vec![clip(0, 0, 1.0)], ..song.plan.clone() }, ..song };
+    let out = song.render(2, 0, None, 1000);
+    for (i, x) in out.iter().enumerate() {
+        let want = [0, 1].map(|c| i.checked_sub(24_000).and_then(|i| song.sounds[0][c].get(i)).copied().unwrap_or(0.0));
+        // A start of the song fades in, where this clip is not yet.
+        assert_eq!(*x, want, "{i}");
+    }
+}
+
+#[test]
+fn clips_sound_the_same_wherever_and_by_whomever_they_are_computed() {
+    let turns = Some(Turns { from: 0.3, to: 0.7, count: 5, crossfade: 0.05 });
+    let song = recorded(vec![clip(0, 0, 1.0), Clip { reverse: true, gain: -3.0, fades: [Some((0.2, 1)), Some((0.5, 3))], ..clip(0, 1, 1.7) }, Clip { turns, length: Some(6.0), ..clip(1, 1, 0.3) }]);
+    let whole = song.render(1, 0, None, 1500);
+    assert!(loudest(&whole) > 0.3);
+    for workers in [2, 4] {
+        assert!(bits(&song.render(workers, 0, None, 1500)) == bits(&whole), "{workers} workers");
+    }
+    // The echo needs a while until it has the past, so only the channel without one is compared here.
+    let mut dry = recorded(song.plan.clips[..2].to_vec());
+    dry.plan.tracks[1].notes.clear();
+    let (whole, at) = (dry.render(1, 0, None, 1500), 60_037);
+    let there = dry.render(3, at, None, 900);
+    assert!(bits(&there[480..]) == bits(&whole[at as usize + 480..][..there.len() - 480]));
+    // A cycle plays its part again, with the place exact to the sample.
+    let (a, b) = (30_000, 30_000 + 40_001);
+    let round = dry.render(2, a, Some((a, b)), 900);
+    let turn = (b - a) as usize;
+    assert!(bits(&round[480..turn]) == bits(&whole[a as usize + 480..b as usize]));
+    assert!(bits(&round[turn..2 * turn]) == bits(&whole[a as usize..b as usize]));
+}
+
+#[test]
+fn muting_and_edits_of_clips_do_not_click() {
+    let song = recorded(vec![clip(0, 0, 0.0), clip(1, 1, 0.0), clip(1, 0, 6.0)]);
+    song.run(2, |e, h| {
+        e.start(h, 0, None, 700).unwrap();
+        pull(e, h, 100);
+        e.set_audible(|_| false);
+        let out = pull(e, h, 300);
+        assert!(step(&out) < 0.06, "{}", step(&out));
+        assert_eq!(e.meter(0, 1), [0.0; 2]);
+    });
+    // An edit elsewhere leaves the clips alone.
+    let (out, _) = edit(&song, &song, &all_kept(&song), 2, None, 200, 1700);
+    assert!(bits(&out) == bits(&song.render(1, 0, None, 1700)));
+    // One goes, one comes later, one is louder from here on.
+    let louder = |c: &Clip| Clip { gain: 3.0, ..c.clone() };
+    let new = recorded(vec![louder(&song.plan.clips[1]), clip(0, 1, 5.0), song.plan.clips[2].clone()]);
+    for (workers, cycle) in [(1, None), (4, None), (4, Some((20_000, 60_000)))] {
+        let (out, _) = edit(&song, &new, &all_kept(&song), workers, cycle, 200, 1700);
+        // The end of a cycle cuts a clip, and comes at 60000.
+        assert!(step(&out[..59_000]) < 0.08, "{}", step(&out[..59_000]));
+        if cycle.is_none() {
+            let want = new.render(1, 0, None, 1700);
+            assert!(difference(&out[70_000..], &want[70_000..]) < 1e-4);
+        }
+    }
 }

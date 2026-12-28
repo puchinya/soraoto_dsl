@@ -23,6 +23,8 @@ The app reads and writes only files that it made. It cannot see your other files
 | **Sound servers** | The names of [computers that you connect to](sound-server.md#phone) and the key to register with them. The key of this device alone is not sent | On |
 | **Settings** | Settings for editing and display, without language, sizes of the areas and audio | On |
 
+A song with [audio files](audio-clips.md) gets a folder with its name inside “soraotoDSL”. The song and the folder “audio” are in it. The app cannot see files that you put into “audio” in Drive yourself.
+
 The history of a song stays on each device.
 
 ## See the state {#state}

@@ -25,12 +25,15 @@ import TopBar from "./components/TopBar.vue";
 import WelcomeScreen from "./components/WelcomeScreen.vue";
 import { hear } from "./components/listen.ts";
 import { hands } from "./components/origin.ts";
+import { useActions } from "./components/actions.ts";
 import { useShortcuts } from "./components/shortcuts.ts";
 import { useDesk } from "./stores/desk.ts";
 import { useLibrary } from "./stores/library.ts";
 import { useSession } from "./stores/session.ts";
 
-const { t } = useI18n(), store = useSession(), desk = useDesk(), files = useLibrary(), state = computed(() => store.state), keys = useShortcuts();
+const { t } = useI18n(), store = useSession(), desk = useDesk(), files = useLibrary(), state = computed(() => store.state), keys = useShortcuts(), actions = useActions();
+/** Files from outside that no part of the screen has taken. */
+const dropped = (e: DragEvent) => { if (e.defaultPrevented || !e.dataTransfer?.files.length) return; e.preventDefault(); void actions.takeFiles([...e.dataTransfer.files]); }, hovering = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
 const work = ref<HTMLElement>(), source = ref<InstanceType<typeof SourcePane>>(), VIEWS = { sections: GridView, mixer: MixerView, definitions: DefinitionsView, song: SongSettings };
 /** A narrow screen shows one area at a time. */
 const media = matchMedia("(max-width:900px)"), small = ref(media.matches), measured = () => { small.value = media.matches; }, showSource = computed(() => (small.value ? desk.narrow === "source" : files.device.source)), showWork = computed(() => !small.value || desk.narrow === "work"), showPlugins = computed(() => (small.value ? desk.narrow === "plugins" : desk.plugins));
@@ -56,7 +59,7 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
 </script>
 
 <template>
-  <div id="appRoot" class="app" :class="{ upright: desk.upright, side: files.device.explorer, helped: desk.help !== null }" :inert="small && desk.help !== null" :aria-busy="store.busy" :data-mode="state.mode" :data-tail="state.tail">
+  <div id="appRoot" class="app" :class="{ upright: desk.upright, side: files.device.explorer, helped: desk.help !== null }" :inert="small && desk.help !== null" :aria-busy="store.busy" :data-mode="state.mode" :data-tail="state.tail" @dragover="hovering" @drop="dropped">
     <ExplorerPane v-if="files.device.explorer" /><div v-if="files.device.explorer" class="shade" @click="desk.device({ explorer: false })" />
     <TopBar :source="showSource" :plugins="showPlugins" @toggle="toggle" />
     <main :style="{ '--code': `${width}px`, '--top': `calc((100% - 48px) * ${height / 100})`, '--part': height / 100 }" :class="{ code: showSource && !small, browser: showPlugins && !small }">

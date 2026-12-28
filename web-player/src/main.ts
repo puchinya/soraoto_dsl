@@ -1,7 +1,7 @@
 import { createPinia } from "pinia";
 import { createApp } from "vue";
 import App from "./App.vue";
-import { library, offerTools, plugins, server, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
+import { materials, library, offerTools, plugins, server, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
 import { exampleIn } from "./core/manual.ts";
 import { pairIn } from "../../engine/host/link.ts";
 import { pair } from "./components/serverActions.ts";
@@ -16,6 +16,7 @@ const found = pairIn(location.hash);
 if (location.hash.startsWith("#pair=")) history.replaceState(null, "", location.pathname + location.search);
 const pinia = createPinia(), app = createApp(App).use(pinia).use(i18n);
 await studio.start();
+await materials.look().catch(() => {});
 setTimeout(() => void tidy().catch(() => {}), 10_000);
 // The plugins of the player go into `Plugins` by themselves, after the page is there.
 setTimeout(() => void plugins.stock().catch((e) => session.log.add("plugins.standard", { reason: String(e) })), 1500);

@@ -1,5 +1,5 @@
 // The engine: loads songs for playing and renders them to audio data.
-import { type Source, createEngine, descriptorOf, unsupported } from "../../../engine/host/engine.ts";
+import { type AudioFile, type Source, createEngine, descriptorOf, unsupported } from "../../../engine/host/engine.ts";
 import type { Render } from "../../../engine/compiler/song.ts";
 import farUrl from "../../../engine/host/far.worker.ts?worker&url";
 import rendererUrl from "../../../engine/host/renderer.worker.ts?worker&url";
@@ -36,13 +36,15 @@ function engineAt(sampleRate: number) {
 }
 
 /** Seconds that reverbs, delays and releases may sound after the last beat. */
-function tailOf({ song }: Made) {
+function tailOf(made: Made) {
+  const { song } = made;
   let tail = 1.9;
   for (const { name, values } of song.channels.flatMap((c) => c.effects)) {
     if (/delay/i.test(name)) tail = Math.max(tail, 2.8);
     if (/reverb/i.test(name)) tail = Math.max(tail, (Number(values.decay) || 2.2) * 1.6 + 0.5);
   }
-  return tail;
+  // What a clip has left when the song is over still sounds.
+  return tail + made.rest;
 }
 
 /** Where the player gets the plugins and the files of a song, and whom it tells that files are missing. The page sets them. */
@@ -50,6 +52,7 @@ export const files = {
   open: async (_module: string): Promise<Opened> => { throw new Error("there are no plugins"); },
   body: async (_sha256: string, _home: string): Promise<Blob | undefined> => undefined,
   absent: async (_home: string, _source: Pick<Made["sources"][number], "files" | "slots">): Promise<Missing[]> => [],
+  sounds: (_audio: Made["audio"], _rate: number): AudioFile[] => { throw new Error("there are no audio files"); },
   missing(_plugin: string, _files: Missing[]) {},
 };
 /** The state and the files of a plugin. Without all of its files it sounds as without a state (spec §70.6). */
@@ -70,11 +73,21 @@ const sourcesOf = (made: Made) => Promise.all(made.sources.map(async (source): P
   return { ...plain, ...await keptOf(source, descriptorOf(module).id), ...(reads && { resources: async () => new Map<string, Uint8Array | Blob>([...resourcesOf(await filesOf(module)), ...resources]) }), ...(renderer && { renderer }), module, memory: shared ? "shared" : "isolated" };
 }));
 
+/** Bytes of decoded audio that one song may have in the memory of the engine. */
+export const MOST_SOUND = 384 << 20;
+/** The audio files of the clips. */
+function audioOf(made: Made, sampleRate: number): AudioFile[] {
+  if (!made.audio.length) return [];
+  const list = files.sounds(made.audio, sampleRate), size = list.reduce((n, a) => n + a.channels * a.frames * 4, 0);
+  if (size > MOST_SOUND) throw new Error(`The audio files of this song need ${Math.ceil(size / 2 ** 20)} MiB of memory, and ${MOST_SOUND / 2 ** 20} MiB is the most`);
+  return list;
+}
+
 async function open(made: Made, sampleRate: number, mode: "realtime" | "offline") {
   const reason = unsupported();
   if (reason) throw new Error(`This page cannot play: ${reason}`);
   const [engine, sources] = await Promise.all([engineAt(sampleRate), sourcesOf(made)]);
-  return { song: await engine.load(made.plan, sources, { mode }), tail: Math.ceil(tailOf(made) * sampleRate) };
+  return { song: await engine.load(made.plan, sources, { mode, audio: audioOf(made, sampleRate) }), tail: Math.ceil(tailOf(made) * sampleRate) };
 }
 
 /** A compiled song that plays through `context`. */
@@ -110,7 +123,7 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
     update(next: Made) {
       const taking = changed.then(async () => {
         const rest = Math.ceil(tailOf(next) * context.sampleRate);
-        await song.update(next.plan, await sourcesOf(next), { tail: rest });
+        await song.update(next.plan, await sourcesOf(next), { tail: rest, audio: audioOf(next, context.sampleRate) });
         [made, tail] = [next, rest];
         mix();
       });

@@ -11,9 +11,10 @@ import AppIcon from "./AppIcon.vue";
 import ChannelStrip from "./ChannelStrip.vue";
 import ClipPicture from "./ClipPicture.vue";
 import { cell, useActions } from "./actions.ts";
+import { isAudio, useAudio } from "./audioActions.ts";
 import { soundLabel } from "./sounds.ts";
 
-const { t } = useI18n(), desk = useDesk(), store = useSession(), actions = useActions(), box = ref<HTMLElement>(), over = ref<string | null>(null), ghost = ref<{ x: number; y: number; copy: boolean; n: number } | null>(null);
+const { t } = useI18n(), desk = useDesk(), store = useSession(), actions = useActions(), audio = useAudio(), box = ref<HTMLElement>(), over = ref<string | null>(null), ghost = ref<{ x: number; y: number; copy: boolean; n: number } | null>(null);
 const others = computed(() => desk.channels.filter((c) => c.kind !== "track"));
 const about = (name: string) => { const c = desk.song?.channels.find((x) => x.name === name), tr = desk.song?.tracks.find((x) => x.name === name); if (c && c.kind !== "track") return t(`kinds.${c.kind}`); return tr?.shared ? t("track.plays", { name: tr.channel ?? "" }) : c?.sound ? soundLabel(c.sound.preset ?? c.sound.name) : ""; };
 /** A clip that the section has itself (true), that comes with another section (false), or none. */
@@ -37,7 +38,13 @@ function choose(s: string, tr: string, e: MouseEvent) {
     return;
   }
   desk.clips = new Set();
-  if (clips.value.has(key)) desk.show({ section: s, channel: tr, tab: desk.tab === "clip" || desk.tab === "automation" ? desk.tab : "notes" }); else void actions.newClip(s, tr, desk.laned.get(tr), e.currentTarget as HTMLElement);
+  if (clips.value.has(key)) desk.show({ section: s, channel: tr, tab: desk.tab === "clip" || desk.tab === "automation" ? desk.tab : audio.alone(s, tr) ? "clip" : "notes" }); else void actions.newClip(s, tr, desk.laned.get(tr), e.currentTarget as HTMLElement);
+}
+/** Audio files from outside of the browser. */
+function dropped(s: string, tr: string, e: DragEvent) {
+  over.value = null;
+  const list = [...e.dataTransfer?.files ?? []].filter(isAudio);
+  if (list.length) { e.preventDefault(); e.stopPropagation(); void audio.take(list, { section: s, track: tr }); }
 }
 let carried = false;
 function grab(s: string, tr: string, e: PointerEvent) {
@@ -92,7 +99,7 @@ onUnmounted(() => silence());
       <button type="button" class="chord-cell" :class="{ none: !chords.get(name)?.length, on: opened(name, null) }" :aria-label="t('chords.of', { name })" :title="chords.get(name)?.join(' | ')" :data-row="r" data-column="0" @click="desk.show({ section: name, tab: 'chords' })" @contextmenu.prevent="actions.clipMenu(name, null, $event)">
         <template v-if="chords.get(name)?.length"><span v-for="(c, i) in chords.get(name)!.slice(0, 8)" :key="i">{{ c }}</span></template><template v-else>{{ chords.get(name) ? "＋" : "≡" }}</template>
       </button>
-      <button v-for="(track, c) in desk.tracks" :key="track" type="button" class="clip" :class="{ none: !clips.has(cell(name, track)), from: clips.get(cell(name, track)) === false, on: opened(name, track), chosen: desk.clips.size > 1 && desk.clips.has(cell(name, track)), over: over === cell(name, track) }" :style="{ '--c': desk.color(track) }" :aria-label="t(clips.has(cell(name, track)) ? 'clip.open' : 'clip.add', { section: name, track })" :data-clip="cell(name, track)" :data-section="name" :data-row="r" :data-column="c + 1" @pointerdown="grab(name, track, $event)" @click="choose(name, track, $event)" @contextmenu.prevent="actions.clipMenu(name, track, $event)">
+      <button v-for="(track, c) in desk.tracks" :key="track" type="button" class="clip" :class="{ none: !clips.has(cell(name, track)), from: clips.get(cell(name, track)) === false, on: opened(name, track), chosen: desk.clips.size > 1 && desk.clips.has(cell(name, track)), over: over === cell(name, track) }" :style="{ '--c': desk.color(track) }" :aria-label="t(clips.has(cell(name, track)) ? 'clip.open' : 'clip.add', { section: name, track })" :data-clip="cell(name, track)" :data-section="name" :data-row="r" :data-column="c + 1" @dragover.prevent="over = cell(name, track)" @dragleave="over = null" @drop="dropped(name, track, $event)" @pointerdown="grab(name, track, $event)" @click="choose(name, track, $event)" @contextmenu.prevent="actions.clipMenu(name, track, $event)">
         <ClipPicture v-if="clips.has(cell(name, track))" :section="name" :track="track" /><template v-else>＋</template><i class="head-line" />
       </button>
       <div class="gap" :style="{ gridColumn: `span ${others.length + 1}` }" />

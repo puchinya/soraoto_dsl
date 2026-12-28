@@ -1,5 +1,6 @@
 // The compiler: a song as text becomes a song with every note in its place (spec §32, §33, §19).
 import type * as A from "./ast.ts";
+import { clipOf, type FindAudio } from "./audio.ts";
 import { between, curveBars, type Piece, pieces, placed, valueAt } from "./automation.ts";
 import type { Catalog, CatalogEntry } from "./catalog.ts";
 import { keyOf, moved, movedChord, SCALE_NAMES } from "./chords.ts";
@@ -30,6 +31,8 @@ export interface Options {
   read?: (uri: string) => string | undefined;
   /** What an imported plugin has, or why it cannot be used. */
   plugin?: (uri: string) => CatalogEntry | string | undefined;
+  /** What an audio file has, or why it cannot be used. */
+  audio?: FindAudio;
 }
 
 type Setting = number | string | boolean;
@@ -183,12 +186,12 @@ export function compile(source: string, options: Options): { song: Song; diagnos
     for (const part of p.model.parts.values()) {
       const { text: name } = part.node.name, track = mix.tracks.get(name);
       if (!track) { say("unknown", mix.channels.has(name) ? `${name} is not a track, so it has no notes` : `There is no track ${name}${hint(name, mix.tracks.keys())}`, part.node.name); continue; }
-      if (!track.sounds) { say("place", `${name} has no sound:, so it cannot play notes`, part.node.name); continue; }
       const { family } = player(track), dynamics = curve(p, `${name}.dynamics`, true, strength);
       const expanded = attempt(scope, part.node, () => expand(part, {
         ...p, part: name, attributes: (settings, s) => attributes(settings, family, s, context), ...(dynamics && { dynamics: (t: Ratio) => (valueAt(dynamics, t) as number | undefined) ?? LEVELS.mf }),
       }), undefined);
-      if (expanded && room(p.node, expanded.items.length + expanded.stages.length)) p.parts.push({ part, track, expanded });
+      if (expanded && !track.sounds && (expanded.items.length || !expanded.audio)) { say("place", `${name} has no sound:, so it cannot play notes`, part.node.name); expanded.items = []; }
+      if (expanded && room(p.node, expanded.items.length + expanded.stages.length + expanded.clips.length)) p.parts.push({ part, track, expanded });
     }
     // Words belong to the notes as they are written, before any macro.
     const words = new Map<string, Map<number, Lyric>>();
@@ -213,13 +216,19 @@ export function compile(source: string, options: Options): { song: Song; diagnos
   const tracks = new Map<string, Track & { tails: Set<string>; voices: Map<string, number>; player: Pick<Player, "family" | "options" | "hands"> }>(), lanes = new Map<string, Set<string>>();
   for (const t of mix.tracks.values()) {
     const { family, options } = player(t), channel = t.shared ?? (t.channel?.sound ? t.name : undefined);
-    tracks.set(t.name, { name: t.name, ...(channel && { channel }), shared: !!t.shared, family, options, events: [], controls: [], sources: [span(t.node)], tails: new Set(), voices: new Map(), player: { family, options, hands: new Map() } });
+    tracks.set(t.name, { name: t.name, ...(channel && { channel }), shared: !!t.shared, family, options, events: [], controls: [], clips: [], sources: [span(t.node)], tails: new Set(), voices: new Map(), player: { family, options, hands: new Map() } });
   }
   for (const p of [...all, ...checks]) {
     const { transpose } = p;
     context.place = place(p, p.check ? lead(p) : song.start, key && moved(key, transpose));
     for (const { part, track, expanded } of p.parts) attempt(scope, part.node, () => {
       const t = tracks.get(track.name)!, controls: Player["controls"] = new Map();
+      for (const placed of expanded.clips) attempt(placed.scope, placed.clip, () => {
+        if (track.shared) return fail(placed.scope, placed.clip, "place", `${track.name} plays the shared instrument ${track.shared}, so it cannot play audio. Give the audio a track of its own`);
+        const clip = clipOf(placed, p.start.plus(placed.at), options.audio ?? (() => undefined), context);
+        if (!p.check) t.clips.push(clip);
+      }, undefined);
+      if (!track.sounds) return;
       for (const name of p.model.curves.keys()) {
         const o = owner(name);
         if (o?.track !== track) continue;
@@ -290,6 +299,7 @@ export function compile(source: string, options: Options): { song: Song; diagnos
       const next = t.events.slice(n + 1).find((x) => x.pitch === e.pitch && x.start.compare(e.start) > 0);
       if (next && next.start.compare(e.start.plus(e.duration)) < 0) e.duration = next.start.minus(e.start);
     });
+    t.clips = t.clips.map((c, n) => ({ c, n })).sort((a, b) => a.c.start.compare(b.c.start) || a.n - b.n).map((x) => x.c);
     t.controls = ordered(t.controls);
     song.tracks.push(t);
   }

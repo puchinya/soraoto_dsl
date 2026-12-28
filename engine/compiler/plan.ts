@@ -7,7 +7,7 @@ import type { Ease, Source } from "./events.ts";
 import { random } from "./ids.ts";
 import { MASTER } from "./mix.ts";
 import type { Ratio } from "./ratio.ts";
-import type { Channel, Control, Device, Level, Lyric, Performance, Segment, Song, Tap, Track } from "./song.ts";
+import type { AudioInfo, Channel, Clip, Control, Device, Fade, Level, Lyric, Performance, Segment, Song, Tap, Track } from "./song.ts";
 import { type SlotFiles, stateBytes } from "./state.ts";
 
 /** Something the engine cannot play as written. An error is left out of the plan, and the rest plays. */
@@ -20,11 +20,18 @@ export interface Built {
   sources: PlanSource[];
   /** Name of the track behind each of `plan.tracks`. A lane that only ducks has the name of its track. */
   tracks: string[];
+  /** The files that `plan.clips` count, each content once. */
+  audio: (AudioInfo & { path: string })[];
+  /** Seconds that clips go on after the end of the song. */
+  rest: number;
   /** When each channel of the song is muted. */
   mutes: ReadonlyMap<string, Curve>;
   problems: Problem[];
 }
 
+const FADES: Fade["curve"][] = ["linear", "equal_power", "ease_in", "ease_out"];
+/** Seconds of sound that a clip has before `length` cuts it. */
+export const soundOf = ({ from, to, loop }: Clip) => to - from + (loop ? (loop.count - 1) * (loop.to - loop.from) : 0);
 const EASES: Ease[] = ["step", "linear", "ease_in", "ease_out", "ease_in_out"], STEP = 0, LINEAR = 1;
 /** Keys of the drum sounds: spec §40.7 with a closed `Hat`, and two more that DrumMachine has. */
 export const DRUMS: Record<string, number> = { Kick: 36, Snare: 38, Hat: 42, LowTom: 45, MidTom: 47, HighTom: 50, Crash: 49, Ride: 51, Rim: 37, Clap: 39, Cowbell: 56, Tambourine: 54, Shaker: 82, OpenHat: 46, FloorTom: 43, PedalHat: 44, Splash: 55, China: 52, RideBell: 53, HighBongo: 60, LowBongo: 61, MuteConga: 62, HighConga: 63, LowConga: 64, HighTimbale: 65, LowTimbale: 66, HighAgogo: 67, LowAgogo: 68, Cabasa: 69, Maracas: 70, Guiro: 74, Claves: 75, HighBlock: 76, LowBlock: 77, MuteTriangle: 80, Triangle: 81 };
@@ -96,9 +103,9 @@ export function joined(segments: Segment[], rest: Curve, song: Song): Curve {
 /** The plan of a song. `entries` has every instrument and effect that the song uses. */
 export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
   const known = new Map([...entries].map((e) => [e.id, e])), problems: Problem[] = [];
-  const say = (at: Source | undefined, message: string, severity: Problem["severity"] = "error") => {
+  const say = (at: Source | undefined, message: string, severity: Problem["severity"] = "error", code: keyof typeof CODES = "unsupported") => {
     const { file, from, to } = at ?? { file: "", from: 0, to: 0 };
-    if (!problems.some((p) => p.from === from && p.to === to && p.file === file && p.message === message)) problems.push({ code: CODES.unsupported, severity, message, file, from, to });
+    if (!problems.some((p) => p.from === from && p.to === to && p.file === file && p.message === message)) problems.push({ code: CODES[code], severity, message, file, from, to });
   };
   /** Beats of the engine begin with the pickup. */
   const beatOf = (r: Ratio) => r.minus(song.start).value, length = beatOf(song.end), lead = -song.start.value;
@@ -300,7 +307,23 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     const track = song.tracks.find((t) => t.name === name)!;
     part(track, id, instruments.get(id)!, named.get(name)!.sound!, track.events.filter((e) => e.drum === lane));
   }
-  return { plan, sources, tracks, mutes, problems };
+  let rest = 0;
+  const audio: Built["audio"] = [], clips: NonNullable<Plan["clips"]> = [];
+  for (const track of song.tracks) for (const c of track.clips) {
+    const at = beatOf(c.start), beats = c.length?.value ?? null, seconds = Math.min(soundOf(c), beats === null ? Infinity : clock(at + beats, 0) - clock(at, 0));
+    const long = [c.fadeIn, c.fadeOut].filter((f): f is Fade => !!f && f.seconds > seconds + 1e-6);
+    for (const f of long) say(f.source, `This fade is longer than the clip, which sounds for ${Number(seconds.toFixed(3))}s`, "error", "range");
+    if (long.length) continue;
+    rest = Math.max(rest, clock(at, 0) + seconds - clock(length, 0));
+    let index = audio.findIndex((a) => a.sha256 === c.audio.sha256);
+    if (index < 0) index = audio.push({ ...c.audio, path: c.path }) - 1;
+    const fade = (f?: Fade): [number, number] | null => (f?.seconds ? [f.seconds, FADES.indexOf(f.curve)] : null);
+    clips.push([channels.get(track.name)!, index, at, beats, c.from, c.to, c.gain, c.reverse, c.loop ? [c.loop.from, c.loop.to, c.loop.count === Infinity ? 0 : c.loop.count, c.loop.crossfade] : null, fade(c.fadeIn), fade(c.fadeOut)]);
+  }
+  // Without notes of its own, a track with clips is still one that can be muted.
+  for (const track of song.tracks) if (track.clips.length && !plan.tracks.some((t) => t.id === track.name)) { tracks.push(track.name); plan.tracks.push({ id: track.name, channel: channels.get(track.name)!, bend: 0, notes: [] }); }
+  if (clips.length) plan.clips = clips;
+  return { plan, sources, tracks, audio, rest, mutes, problems };
 }
 
 const TAPS: Tap[] = ["pre_effects", "pre_fader", "post_fader"];

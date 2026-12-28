@@ -120,6 +120,8 @@ test("the limits of a room", async () => {
 });
 
 test("one address may not connect without end", async () => {
+  // The limiter counts by the minutes of the clock, so all of this has to be in one of them.
+  const left = 60_000 - Date.now() % 60_000; if (left < 5000) await new Promise((r) => setTimeout(r, left + 50));
   const id = newRoom().id, ends = [];
   for (let i = 0; i < 31; i++) ends.push(await (await b.line(id, `2001:db8::${i.toString(16)}`)).end());
   assert.deepEqual([ends[0], ends[30]], [4404, 4429]);

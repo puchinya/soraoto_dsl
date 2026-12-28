@@ -52,7 +52,7 @@ These words have a meaning of their own, so they cannot be names.
 | Expressions | `if` `else` `match` `with` `return` `_` |
 | Not available yet | `tab` `strum` `component` |
 
-`tab`, `strum`, `component`, and `audio`, which is for audio files, do not work in this version. Using one is an error.
+`tab`, `strum` and `component` do not work in this version. Using one is an error.
 
 ## Numbers {#numbers}
 

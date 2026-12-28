@@ -1,0 +1,94 @@
+// Audio clips of a part (spec §41, §64).
+import type * as A from "./ast.ts";
+import { hint } from "./diagnostics.ts";
+import { Ratio, ratio, ZERO, noteLength } from "./ratio.ts";
+import type { AudioInfo, Clip, Fade } from "./song.ts";
+import { type Context, describe, evaluate, fail, inBeats, type Scope, type Value, valued } from "./values.ts";
+
+/** What a file has, why it cannot be used, or undefined when there is none. */
+export type FindAudio = (path: string) => AudioInfo | string | undefined;
+/** A clip as it is written, with its place in the section. */
+export interface PlacedClip { at: Ratio; clip: A.Clip; scope: Scope }
+
+const KEYS = ["length", "source_start", "source_end", "gain", "reverse", "loop", "fade_in", "fade_out"], LATER = ["stretch", "transpose", "formant"], ELSEWHERE = ["warp_markers", "slices"];
+const CURVES = ["linear", "equal_power", "ease_in", "ease_out"] as const;
+/** A time may miss the end of a file by less than a sample. */
+const NEAR = 1e-6;
+
+/** The place of `bar.beat` in a section, or undefined outside of it. */
+export function positionOf(text: string, bar: Ratio, beat: Ratio, bars: number): Ratio | undefined {
+  const [, b, step, sign, more] = text.match(/^(\d+)\.(\d+)(?:([+-])(.+))?$/)!, moved = more ? noteLength(more) : ZERO, inside = beat.times(ratio(Number(step) - 1));
+  const start = bar.times(ratio(Number(b) - 1)).plus(inside).plus(sign === "-" ? new Ratio(-moved.n, moved.d) : moved);
+  return !Number(b) || !Number(step) || inside.compare(bar) >= 0 || start.n < 0 || start.compare(bar.times(ratio(bars))) >= 0 ? undefined : start;
+}
+
+/** The clip with its file. `start` is its place in the song. */
+export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudio, context: Context): Clip {
+  const path = clip.file.value, parts = path.split("/");
+  if (/[\\:\p{Cc}]/u.test(path) || parts.some((p) => !p || p === "." || p === "..")) return fail(scope, clip.file, "asset", "This needs the path of a file beside the song, like \"audio/verse.wav\"");
+  const info = find(path);
+  if (typeof info !== "object") return fail(scope, clip.file, "asset", info ?? `There is no audio file ${path}`);
+  const seconds = info.frames / info.sampleRate;
+
+  type Read = Record<string, (v: Value, at: A.Span) => void>;
+  const settings = (s: A.Settings, read: Read, blocks: Record<string, (s: A.Settings) => void> = {}) => {
+    const seen = new Set<string>();
+    for (const i of valued(s, scope)) {
+      const key = i.name.text, known = [...Object.keys(read), ...Object.keys(blocks)];
+      if (LATER.includes(key)) fail(scope, i.name, "unsupported", `This version cannot change the ${key === "stretch" ? "length" : key === "formant" ? "formants" : "pitch"} of audio yet`);
+      if (ELSEWHERE.includes(key)) fail(scope, i.name, "unsupported", `A song cannot write ${key}`);
+      if (!known.includes(key)) fail(scope, i.name, "unknown", `There is no setting ${key}${hint(key, known)}`);
+      if (seen.has(key)) fail(scope, i.name, "twice", `There is another ${key}`);
+      seen.add(key);
+      if (i.value.kind === "settings") { if (blocks[key]) blocks[key](i.value); else fail(scope, i.value, "type", `${key} takes a value and not a block`); continue; }
+      if (!read[key]) fail(scope, i.value, "type", `${key} takes a block`);
+      read[key](evaluate(i.value, scope, context), i.value);
+    }
+  };
+  const time = (v: Value, at: A.Span) => (v.t !== "unit" || v.unit !== "s" ? fail(scope, at, "type", `This needs a time like 1.5s, not ${describe(v)}`) : v.v < 0 ? fail(scope, at, "range", "A time is at least 0s") : v.v);
+  const said = (n: number) => `${Number(n.toFixed(3))}s`;
+
+  let length: Ratio | undefined, from = 0, to = seconds, end: A.Span = clip.file, gain = 0, reverse = false;
+  let loop: { from?: number; to?: number; count?: number; crossfade: number; node: A.Settings } | undefined;
+  const fades: { fade_in?: Fade; fade_out?: Fade } = {};
+  const fade = (key: keyof typeof fades) => (s: A.Settings) => {
+    let duration: number | undefined, curve: Fade["curve"] = "linear";
+    settings(s, {
+      duration: (v, at) => { duration = time(v, at); },
+      curve: (v, at) => { curve = v.t === "name" ? CURVES.find((c) => c === v.v) ?? fail(scope, at, "type", `This is one of ${CURVES.join(", ")}`) : fail(scope, at, "type", `This is one of ${CURVES.join(", ")}`); },
+    });
+    if (duration === undefined) return fail(scope, s, "arguments", `${key} needs a duration, like duration: 5ms`);
+    fades[key] = { seconds: duration, curve, source: { file: scope.module.uri, from: s.from, to: s.to } };
+  };
+  if (clip.settings) settings(clip.settings, {
+    length: (v, at) => { const beats = inBeats(v, context); length = !beats ? fail(scope, at, "type", `length needs a length like 4bars or 1/2, not ${describe(v)}`) : beats.n <= 0 ? fail(scope, at, "range", "A length is more than 0") : beats; },
+    source_start: (v, at) => { from = time(v, at); end = at; },
+    source_end: (v, at) => { to = time(v, at); end = at; },
+    gain: (v, at) => { gain = v.t === "unit" && v.unit === "db" ? v.v : fail(scope, at, "type", `gain needs decibels like -2db, not ${describe(v)}`); },
+    reverse: (v, at) => { reverse = v.t === "bool" ? v.v : fail(scope, at, "type", "This is true or false"); },
+  }, {
+    loop: (node) => {
+      const l: NonNullable<typeof loop> = loop = { crossfade: 0, node };
+      settings(node, {
+        source_start: (v, at) => { l.from = time(v, at); }, source_end: (v, at) => { l.to = time(v, at); }, crossfade: (v, at) => { l.crossfade = time(v, at); },
+        repeat: (v, at) => { l.count = v.t === "name" && v.v === "infinite" ? Infinity : v.t === "int" && v.v >= 1 && v.v < 2 ** 32 ? v.v : fail(scope, at, "range", "repeat is a whole number from 1, or infinite"); },
+      });
+    },
+    fade_in: fade("fade_in"), fade_out: fade("fade_out"),
+  });
+  if (to > seconds + NEAR) fail(scope, end, "range", `${path} has only ${said(seconds)}`);
+  to = Math.min(to, seconds);
+  if (to <= from) fail(scope, end, "range", from >= seconds ? `${path} has only ${said(seconds)}` : "source_end is after source_start");
+  let turns: Clip["loop"];
+  if (loop) {
+    const { node, crossfade, count } = loop, a = loop.from ?? from, b = loop.to ?? to;
+    if (count === undefined) return fail(scope, node, "arguments", "loop needs repeat, like repeat: 4");
+    if (a < from - NEAR || b > to + NEAR) return fail(scope, node, "range", `The loop is outside of the part from ${said(from)} to ${said(to)} that the clip plays`);
+    if (b <= a) return fail(scope, node, "range", "source_end of the loop is after its source_start");
+    if (crossfade > (b - a) / 2) return fail(scope, node, "range", `crossfade is at most half of the loop, ${said((b - a) / 2)}`);
+    if (count === Infinity && !length) return fail(scope, node, "arguments", "A loop with repeat: infinite needs the length of the clip");
+    turns = { from: Math.max(a, from), to: Math.min(b, to), count, crossfade };
+  }
+  return { start, ...(length && { length }), path, audio: info, from, to, gain, reverse, ...(turns && { loop: turns }), ...(fades.fade_in && { fadeIn: fades.fade_in }), ...(fades.fade_out && { fadeOut: fades.fade_out }), sources: [{ file: scope.module.uri, from: clip.from, to: clip.to }] };
+}
+export { KEYS as CLIP_KEYS };

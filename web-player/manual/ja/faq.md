@@ -53,7 +53,7 @@
 
 ## 録音した音を使えますか {#recording}
 
-soraotoの中では録音できません。
+使えます。WAV、FLAC、WavPackのファイルを[トラックに入れられます](audio-clips.md)。soraotoの中では録音できません。
 
 ## プラグインを増やせますか {#plugins}
 

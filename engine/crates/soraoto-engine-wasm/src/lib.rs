@@ -19,6 +19,7 @@ use core::{
     sync::atomic::AtomicU32,
 };
 use soraoto_engine_core::{
+    clips::Sound,
     engine::{Call, Engine, Frame, Next, Platform, PluginInfo, Song, FRAMES},
     graph::Error,
     plan::Plan,
@@ -359,6 +360,13 @@ pub unsafe extern "C" fn engine_parts_free(list: *mut Parts) {
 #[no_mangle]
 pub unsafe extern "C" fn engine_song_rendered(song: *mut Song, plugin: u32, list: *const Parts) {
     (*song).set_rendered(plugin as usize, list);
+}
+
+/// Gives a song that does not play yet the samples of the file with this number in its clips, at the rate of the engine.
+/// Both sides of a mono file have the same address.
+#[no_mangle]
+pub unsafe extern "C" fn engine_song_sound(song: *mut Song, number: u32, left: *const f32, right: *const f32, frames: u32) {
+    (*song).set_sound(number as usize, Sound { channels: [left, right], frames });
 }
 
 /// `kind`: 0 events, 1 parameter points, 2 bytes the plugin needs behind `Slot::far` when isolated, 3 bytes of text.

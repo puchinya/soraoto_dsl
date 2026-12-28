@@ -17,7 +17,10 @@ export type Note = [beat: number, length: number, pitch: number, velocity: numbe
 export interface Channel { id?: string; source?: number; inserts?: number[]; gain?: Curve; balance?: Curve; width?: Curve }
 export interface Edge { id?: string; from: number; to?: number; pre?: boolean; gain?: Curve; sidechain?: [plugin: number, bus: number] }
 export interface PlanPlugin { automation?: Record<string, Automation>; merge?: boolean }
-export interface PlanTrack { id?: string; instrument: number; channel?: number; bend?: Curve; notes: Note[] }
+export interface PlanTrack { id?: string; /** Missing for a track that has only clips. */ instrument?: number; channel?: number; bend?: Curve; notes: Note[] }
+/** Channel, number of the file, beat, beats after which it is cut or null, the part of the file in seconds, decibels, backwards, a loop
+ *  with its times, passes (0 without end) and crossfade, and the fades: seconds and shape (0 linear, 1 equal power, 2 ease in, 3 ease out). */
+export type PlanClip = [channel: number, audio: number, at: number, length: number | null, from: number, to: number, gain: number, reverse: boolean, loop: [from: number, to: number, count: number, crossfade: number] | null, fadeIn: [seconds: number, shape: number] | null, fadeOut: [seconds: number, shape: number] | null];
 export interface Plan {
   tempo: [from: number, to: number | null, bpm: number, end: number, shape: number][];
   meter?: [beat: number, beats: number, unit: number][];
@@ -27,6 +30,7 @@ export interface Plan {
   edges: Edge[];
   plugins: PlanPlugin[];
   tracks: PlanTrack[];
+  clips?: PlanClip[];
   /** Channels that `render` also gives one by one: 0 before the inserts, 1 before the fader, 2 behind it. */
   taps?: { from: number; at: number; gain: Curve }[];
 }
@@ -67,6 +71,9 @@ export interface RenderRequest { sample_rate: number; length: number; notes: Ren
 export interface Rendered { audio: Float32Array<ArrayBuffer>[]; lead: number }
 /** How far the phrases of a song are. `waiting`: the song begins when those near it are there. `late`: one is missing where the song plays now. `share` is that of the phrase in work. */
 export interface Rendering { waiting: boolean; total: number; ready: number; share: number; late: boolean; /** Seconds until a song that waits probably begins. */ left: number | null; /** Seconds of sound that the slowest renderer makes in one second. */ speed: number | null; failed: { id: string; plugin: string; reason: string; stopped: boolean }[] }
+/** A decoded audio file for the clips of a plan, at the rate of the engine. `id` names the samples, so the same ones are read once.
+ *  `body` has 32-bit floats in the pieces of `pcm.ts`. */
+export interface AudioFile { id: string; channels: 1 | 2; frames: number; body(): Promise<Blob> }
 /** `sha256` is the content, and `body` gets it. It is only called when an instance needs the file, and only what the instance reads comes into the memory.
  *  A file of the user has the `slot` of the plugin that it is from. */
 export interface SongFile { name: string; size: number; sha256: string; slot?: string; body(): Promise<Blob> }
@@ -121,7 +128,7 @@ export type Mode = "offline" | "realtime";
 type Call = (...args: number[]) => number;
 /** Functions of the engine module, all on numbers. */
 export type EngineExports = Record<
-  | "engine_alloc" | "engine_free" | "engine_used" | "engine_new" | "engine_check" | "engine_song" | "engine_song_free" | "engine_fits" | "engine_capacity"
+  | "engine_alloc" | "engine_free" | "engine_used" | "engine_new" | "engine_check" | "engine_song" | "engine_song_free" | "engine_song_sound" | "engine_fits" | "engine_capacity"
   | "engine_song_sample" | "engine_song_beat" | "engine_song_rendered" | "engine_parts" | "engine_parts_free" | "engine_rendered" | "engine_heard"
   | "engine_length" | "engine_sample" | "engine_beat" | "engine_status" | "engine_meter" | "engine_set_audible" | "engine_set_lead"
   | "engine_start" | "engine_stop" | "engine_pull" | "engine_tap" | "engine_park" | "engine_parked" | "engine_fade_out" | "engine_faded" | "engine_assume_faded"

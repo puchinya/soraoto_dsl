@@ -18,9 +18,10 @@ export function freshName(file: Song, name: string, kind: NameKind): string {
   for (let n = 2; ; n++) { try { checkName(file, `${base}${n}`, kind); return `${base}${n}`; } catch { /* taken */ } }
 }
 
-export function addTrack(source: string, file: Song, name: string, sound: string): Change[] {
+/** Without a sound it is a track for audio files. */
+export function addTrack(source: string, file: Song, name: string, sound?: string): Change[] {
   checkName(file, name, "channel");
-  const last = file.items.findLast((i) => i.kind === "track" || i.kind === "group" || i.kind === "instrument") ?? file.items.findLast((i) => i.kind === "song_setting" || i.kind === "import"), text = `track ${name} {\n  sound: ${sound}\n}`;
+  const last = file.items.findLast((i) => i.kind === "track" || i.kind === "group" || i.kind === "instrument") ?? file.items.findLast((i) => i.kind === "song_setting" || i.kind === "import"), text = `track ${name} {\n${sound ? `  sound: ${sound}\n` : ""}}`;
   return last ? insert(last.to, `\n\n${text}`) : insert(0, `${text}\n\n`);
 }
 export function addBus(source: string, file: Song, name: string, effect?: string): Change[] {
@@ -196,7 +197,9 @@ export function writeOut(source: string, file: Song, where: Where): Change[] {
   // The bars of a lane share one unit.
   if (drums && texts.some((r) => r.some((b) => b.startsWith("@")))) return refuse("cannot");
   const bars = drums ? texts.map((r, i) => rows[i].name + r.join(" ")) : texts[0].map((b, i) => (i ? b : guarded(b)));
-  const head = [unit, strength].filter(Boolean).join(" "), kept = pattern?.items.filter((i) => i.kind === "voicing" || i.kind === "pickup" || i.kind === "free").map((i) => textOf(source, i)) ?? [], pad = `${indent(source, (own ?? s).from)}${own ? "  " : "    "}`;
+  const head = [unit, strength].filter(Boolean).join(" "), from = where.voice ? undefined : writtenPart(file, where.section, where.track)?.pattern;
+  // What stands beside the bars comes along, also from the section that has them.
+  const kept = [...(from && from !== pattern ? from.items : []), ...(pattern?.items ?? [])].filter((i) => i.kind === "voicing" || i.kind === "pickup" || i.kind === "free" || i.kind === "audio").map((i) => textOf(source, i)), pad = `${indent(source, (own ?? s).from)}${own ? "  " : "    "}`;
   const body = `{\n${[...(head ? [head] : []), ...kept, ...bars].map((l) => `${pad}${l}`).join("\n")}\n${pad.slice(2)}}`;
   if (pattern) return replace(pattern, body);
   return where.voice ? refuse("copied") : append(source, s, `${where.track} ${body.split("\n").map((l, n) => (n ? l.slice(pad.length - 2) : l)).join("\n")}`);

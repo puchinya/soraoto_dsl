@@ -1,6 +1,7 @@
 // The written bars of a part as events (spec §5 to §18, §40). Repeats, replaced bars and fragments are laid out first,
 // then each bar is played where it ends up.
 import type * as A from "./ast.ts";
+import { type PlacedClip, positionOf } from "./audio.ts";
 import { parseChord, voiced } from "./chords.ts";
 import { type Chord, type ChordItem, type Item, type KeyContext, type NoteItem, type Source, type Step, toneOf } from "./events.ts";
 import { EventId } from "./ids.ts";
@@ -40,7 +41,7 @@ export interface PartContext extends Playing {
   /** The strength that `dynamics` sets at a time, if the section has it. */
   dynamics?: (at: Ratio) => number;
 }
-export interface Expanded { items: Item[]; stages: Stages; /** How long before the section the pickup begins. */ lead: Ratio; voices: string[] }
+export interface Expanded { items: Item[]; stages: Stages; /** How long before the section the pickup begins. */ lead: Ratio; voices: string[]; /** Audio at its place in the section. */ clips: PlacedClip[]; /** Whether audio is written, also with errors. */ audio: boolean }
 export type Stages = { stage: A.Stage | A.Call; scope: Scope }[];
 
 /** What the bars of a pattern share. */
@@ -555,9 +556,10 @@ export function chordBars(p: Playing): number {
 /** Step 1 of a part: everything written, as events. Macros that belong to the part come back as stages. */
 export function expand(part: PartModel, c: PartContext): Expanded {
   const w = written(part, c.model, c);
-  if (w.chords) return { items: linked(w.chords.items), stages: [...w.chords.stages, ...w.stages], lead: ZERO, voices: [""] };
+  if (w.chords) return { items: linked(w.chords.items), stages: [...w.chords.stages, ...w.stages], lead: ZERO, voices: [""], clips: [], audio: false };
   const { pattern, model } = w.bars!, { scope } = model, { report } = scope.module, outer = head(pattern, { scope, home: {}, made: made(c.model) }, c.context);
-  const voices = pattern.items.filter((i) => i.kind === "voice"), items: Item[] = [], names: string[] = [];
+  const voices = pattern.items.filter((i) => i.kind === "voice"), items: Item[] = [], names: string[] = [], clips: PlacedClip[] = [];
+  let audio = false;
   let lead = ZERO, count = 0;
 
   const line = (name: string, p: A.Pattern, frame: Frame, over: { pattern: A.Pattern; frame: Frame }[]) => {
@@ -578,7 +580,10 @@ export function expand(part: PartModel, c: PartContext): Expanded {
     if (pickups.length > 1) report.add("bars", "A part has only one pickup", pickups[1].from, pickups[1].to);
     if (pickups.length) { const at = pickup(l, pickups[0], frame); if (at.compare(lead) > 0) lead = at; }
     for (const i of p.items) if (i.kind === "free") free(l, i.items, frame);
-    for (const i of p.items) if (i.kind === "audio") report.add("unsupported", "This version cannot play audio files yet", i.from, i.to);
+    for (const i of p.items) if (i.kind === "audio" && (audio = true)) for (const clip of i.items) if (clip.kind === "clip") attempt(frame.scope, clip, () => {
+      const at = positionOf(clip.at.text, c.bar, c.context.place!.beat, c.bars) ?? fail(frame.scope, clip.at, "bars", `${clip.at.text} is outside ${c.model.name}`);
+      clips.push({ at, clip, scope: frame.scope });
+    }, undefined);
     items.push(...l.finish());
   };
   const overs = (name: string) => w.over.flatMap(({ pattern: o, model }) => {
@@ -598,13 +603,13 @@ export function expand(part: PartModel, c: PartContext): Expanded {
       if (i.kind === "at") report.add("place", "This part has voices. Write bar inside one of them", i.from, i.to);
       if (i.kind === "voice" && !seen.has(i.name.text)) report.add("unknown", `There is no voice ${i.name.text}`, i.name.from, i.name.to);
     }
-    // Loose notes belong to the part and not to a voice.
-    const loose = pattern.items.filter((i) => i.kind === "free");
+    // Loose notes and audio belong to the part and not to a voice.
+    const loose = pattern.items.filter((i) => i.kind === "free" || i.kind === "audio");
     if (loose.length) line("", { ...pattern, items: loose }, outer, []);
   } else line("", pattern, outer, overs(""));
   const own = pattern.items.some((i) => ["bar", "repeat", "loop", "lane", "tail", "voice", "at", "ref"].includes(i.kind));
   if (own && count < c.bars) report.add("short", `${part.node.name.text} has ${count} of the ${c.bars} bars. The rest is silent`, part.node.name.from, part.node.name.to, "warning");
-  return { items: inTime(items), stages: w.stages, lead, voices: names };
+  return { items: inTime(items), stages: w.stages, lead, voices: names, clips, audio };
 }
 /** Voices one after another, but in time. */
 const inTime = (items: Item[]) => items.map((item, n) => ({ item, n })).sort((a, b) => a.item.at.compare(b.item.at) || a.n - b.n).map((x) => x.item);
@@ -631,16 +636,15 @@ function pickup(line: Line, item: Extract<A.PatternItem, { kind: "pickup" }>, fr
 
 /** Notes at their own places. */
 function free(line: Line, items: (A.FreeNote | A.Bad)[], frame: Frame) {
-  const { c } = line, { scope } = frame, total = c.bar.times(ratio(c.bars)), beat = c.context.place!.beat;
+  const { c } = line, { scope } = frame, total = c.bar.times(ratio(c.bars));
   line.region = "free";
   let index = 0;
   for (const item of items) {
     if (item.kind === "bad") continue;
     const n = index++;
     line.whole(scope, item, () => {
-      const [, bar, step, sign, more] = item.at.text.match(/^(\d+)\.(\d+)(?:([+-])(.+))?$/)!, moved = more ? noteLength(more) : ZERO;
-      const start = c.bar.times(ratio(Number(bar) - 1)).plus(beat.times(ratio(Number(step) - 1))).plus(sign === "-" ? new Ratio(-moved.n, moved.d) : moved);
-      if (!Number(bar) || !Number(step) || beat.times(ratio(Number(step) - 1)).compare(c.bar) >= 0 || start.n < 0 || start.compare(total) >= 0) return fail(scope, item.at, "bars", `${item.at.text} is outside ${c.model.name}`);
+      const start = positionOf(item.at.text, c.bar, c.context.place!.beat, c.bars);
+      if (!start) return fail(scope, item.at, "bars", `${item.at.text} is outside ${c.model.name}`);
       const duration = noteLength(item.length.text), end = start.plus(duration);
       if (end.compare(total) > 0) return fail(scope, item.length, "long", `This goes past the end of ${c.model.name}`);
       if (duration.n <= 0) return fail(scope, item.length, "range", "A length is more than 0");

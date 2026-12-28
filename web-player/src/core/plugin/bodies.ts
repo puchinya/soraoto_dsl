@@ -122,7 +122,7 @@ export class Bodies {
   async clean(now = Date.now()) {
     const old = (await this.#db.all<BodyRow>("bodies")).filter((b) => now - b.added > REST);
     if (!old.length) return 0;
-    const all = await this.all(), named = new Set([...all, ...(await this.#db.all<Row & { sha256: string; gone?: boolean }>("plugins")).filter((p) => !p.gone)].map((r) => r.sha256));
+    const all = await this.all(), named = new Set([...all, ...await this.#db.all<Row & { sha256: string }>("assets"), ...(await this.#db.all<Row & { sha256: string; gone?: boolean }>("plugins")).filter((p) => !p.gone)].map((r) => r.sha256));
     for (const table of ["songs", "modules", "versions"] as const) for (const { text } of await this.#db.all<Row & { text: string }>(table)) for (const [, hash] of text.matchAll(/sha256:([0-9a-f]{64})/g)) named.add(hash);
     for (const r of all) if (r.path.startsWith(`${PRESETS}/`)) for (const hash of namedBy(new Uint8Array(await (await this.get(r.sha256))?.arrayBuffer() ?? []))) named.add(hash);
     const gone = old.filter((b) => !named.has(b.id));

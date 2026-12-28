@@ -4,6 +4,8 @@ import { checkedDescriptor } from "../../../engine/host/engine.ts";
 import { agentTools, offer } from "./agent.ts";
 import { memoryDatabase, openDatabase } from "./database.ts";
 import { type Channel, Library } from "./library.ts";
+import { coder } from "./material/client.ts";
+import { Materials } from "./material/materials.ts";
 import { MidiKeys } from "./midi.ts";
 import { fetchFile, fetchModule, urlOf } from "./modules.ts";
 import * as player from "./player.ts";
@@ -50,6 +52,8 @@ export const users = new Users(library.database), bodies = new Bodies(library.da
   room: async () => { const e = await navigator.storage?.estimate?.().catch(() => undefined); return e?.quota === undefined ? Infinity : e.quota - (e.usage ?? 0); },
   channel: new BroadcastChannel("soraoto-files") as unknown as Channel,
 });
+/** The audio files of the songs. */
+export const materials = new Materials(library, bodies, coder(), () => session.moduleChanged());
 /** The folder `Plugins`. */
 export const plugins = new Plugins(library.database, bodies, { catalog, download: (module, form) => fetchFile(`wasm/plugins/dsp/${module}/plugin.${form}`) });
 /** The sound server of this computer (spec §71). */
@@ -86,6 +90,7 @@ export async function openPlugin(module: string): Promise<Opened> {
   withoutRenderer(checkedDescriptor(code));
   return { module: code, resources: new Map(), shared: false };
 }
+player.files.sounds = (audio, rate) => materials.sounds(audio, rate);
 player.files.open = openPlugin;
 player.files.body = (sha256, home) => shelfOf(home).get(sha256);
 player.files.absent = (home, { files, slots }) => shelfOf(home).missing(home, files, slots);
@@ -98,7 +103,7 @@ export const editorThread = (module: string) => { const id = servedId(module); r
 export const tidy = async () => { await bodies.clean(); await users.clean(new Set(library.shelf.songs.map((s) => s.id))); };
 
 export const session: Session = new Session({
-  compile: async (source, read) => (await prepare())(source, read),
+  compile: async (source, read) => (await prepare())(source, read, materials.finder(studio.desk.song?.id)),
   module: (name) => studio.textOfModule(name),
   player, writers,
   // The engine computes far ahead by itself, so the output needs no deep buffer.
@@ -136,7 +141,7 @@ export function offerTools(shown: () => void) {
   }
   return offer(agentTools({
     studio, shown, plugins: new AgentPlugins({ session, shelf: shelfOf, catalog, open: openPlugin, thread: editorThread }),
-    compile: async (text) => (await prepare())(text, (name) => studio.textOfModule(name)),
+    compile: async (text) => (await prepare())(text, (name) => studio.textOfModule(name), materials.finder(studio.desk.song?.id)),
     async skill(file) {
       const response = await fetch(new URL(`skills/soraoto-dsl/${file}`, document.baseURI));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

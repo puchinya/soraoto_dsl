@@ -1,5 +1,6 @@
 //! Runs a prepared song: dataflow scheduling over worker threads, mixing, transport and the output ring.
 use crate::{
+    clips::{self, Clips, Leaving, Sound},
     curve::{Curve, Lane, GLIDE},
     graph::{from_db, Error, Fader, Gain, Graph, Input, Kind, Role},
     notes::{Player, Score},
@@ -169,6 +170,7 @@ struct State {
     ramps: Vec<Option<Ramp>>,
     before: Option<Before>,
     ringing: Vec<Ringing>,
+    leaving: Option<Leaving>,
 }
 
 /// Fades one input. Stays until the next edit, as workers free no memory.
@@ -254,6 +256,7 @@ struct Node {
     kind: Kind,
     inputs: Vec<Input>,
     rendered: Option<Rendered>,
+    clips: Clips,
     consumers: Vec<usize>,
     latency: i64,
     rank: u32,
@@ -431,6 +434,8 @@ pub struct Song {
     sample_rate: f64,
     instruments: Vec<Instrument>,
     rendered: Vec<*const Parts>,
+    /// By the number that the clips have.
+    sounds: Vec<Sound>,
 }
 
 impl Song {
@@ -443,7 +448,7 @@ impl Song {
             let points: usize = lanes.iter().map(|(l, _)| l.capacity(FRAMES as i64)).sum();
             Instrument { player: Player::new(&score), events: Vec::with_capacity(score.capacity()), points: Vec::with_capacity(points.max(256)), text: Vec::with_capacity(score.text_capacity()), score, lanes, output_bus: p.output_bus }
         });
-        Ok(Self { instruments: instruments.collect(), rendered: alloc::vec![null(); plan.plugins.len()], plan, time, sample_rate })
+        Ok(Self { instruments: instruments.collect(), rendered: alloc::vec![null(); plan.plugins.len()], sounds: alloc::vec![Sound { channels: [null(); 2], frames: 0 }; plan.clips.iter().map(|c| c.audio + 1).max().unwrap_or(0)], plan, time, sample_rate })
     }
 
     pub fn plugins(&self) -> usize {
@@ -468,22 +473,35 @@ impl Song {
     pub unsafe fn set_rendered(&mut self, plugin: usize, list: *const Parts) {
         self.rendered[plugin] = list;
     }
+    /// The samples of a file that clips use.
+    ///
+    /// # Safety
+    /// They stay valid and unchanged as long as this song plays, and `PASSING` samples more after an edit.
+    pub unsafe fn set_sound(&mut self, number: usize, sound: Sound) {
+        if let Some(s) = self.sounds.get_mut(number) {
+            *s = sound;
+        }
+    }
 }
 
 impl Net {
     fn new(song: Song, plugins: &[PluginInfo]) -> Result<Self, Error> {
-        let Song { plan, time, instruments, rendered, .. } = song;
+        let Song { plan, time, instruments, rendered, sounds, sample_rate } = song;
         let latencies: Vec<u32> = plugins.iter().take(plan.plugins.len()).map(|p| p.latency).collect();
         let graph = Graph::new(&plan, &latencies, &time)?;
         let mut instruments: Vec<_> = instruments.into_iter().map(Some).collect();
         let nodes = graph.nodes.into_iter().map(|n| {
             let plugin = match &n.kind {
                 Kind::Plugin { plugin, .. } => instruments[*plugin].take(),
-                Kind::Mix(_) => None,
+                _ => None,
             };
             let sound = match &n.kind {
                 Kind::Plugin { plugin, .. } => plan.plugins[*plugin].rendered_bus.map(|bus| Rendered { bus, next: AtomicPtr::new(rendered[*plugin].cast_mut()), heard: AtomicPtr::new(null_mut()) }),
-                Kind::Mix(_) => None,
+                _ => None,
+            };
+            let clips = match n.kind {
+                Kind::Clips(c) => Clips::new(plan.clips.iter().filter(|x| x.channel == c), &sounds, &time, sample_rate),
+                _ => Clips::default(),
             };
             let state = State {
                 delays: n.inputs.iter().map(|i| (i.delay > 0).then(|| Delay::new(i.delay))).collect(),
@@ -497,6 +515,7 @@ impl Net {
                 ramps: n.inputs.iter().map(|_| None).collect(),
                 before: None,
                 ringing: Vec::new(),
+                leaving: None,
             };
             Node {
                 role: n.role,
@@ -507,6 +526,7 @@ impl Net {
                 kind: n.kind,
                 inputs: n.inputs,
                 rendered: sound,
+                clips,
                 consumers: n.consumers,
                 latency: n.latency as i64,
                 rank: n.rank,
@@ -640,7 +660,7 @@ impl Engine {
             // SAFETY: as above.
             let s = unsafe { &mut *n.state.0.get() };
             s.delays.iter_mut().flatten().for_each(Delay::reset);
-            (s.started, s.wraps, s.asleep, s.before) = (false, 0, false, None);
+            (s.started, s.wraps, s.asleep, s.before, s.leaving) = (false, 0, false, None, None);
             s.ringing.clear();
             if let Some(r) = &n.rendered {
                 let list = r.next.load(Acquire);
@@ -649,8 +669,8 @@ impl Engine {
             }
             s.ramps.iter_mut().for_each(|r| *r = None);
             s.plugin.iter_mut().flat_map(|p| &p.lanes).for_each(|(l, _)| l.settle());
-            if let Kind::Mix(Some(f)) = &n.kind {
-                s.open = if net.closed[f.channel].load(Relaxed) { 0.0 } else { 1.0 };
+            if let Kind::Mix(Some(Fader { channel, .. })) | Kind::Clips(channel) = &n.kind {
+                s.open = if net.closed[*channel].load(Relaxed) { 0.0 } else { 1.0 };
             }
             if let Kind::Plugin { plugin, .. } = n.kind {
                 if rendered > 0 && !n.dead.load(Relaxed) {
@@ -810,6 +830,7 @@ impl Engine {
             Role::Plugin(p) => reuse[p].map(Role::Plugin),
             Role::Fader(c) => channel(c).map(Role::Fader),
             Role::Sum(c) => channel(c).map(Role::Sum),
+            Role::Clips(c) => channel(c).map(Role::Clips),
             Role::Key(p, bus) => reuse[p].map(|p| Role::Key(p, bus)),
             Role::Tap(_) => None,
         };
@@ -958,6 +979,9 @@ impl Engine {
             let shift = place - before.at(q as i64 * block - latency).project;
             if let Some(r) = n.rendered.as_ref().filter(|_| !replaced) {
                 new.voice.follow(&state.voice, r.next.load(Acquire), place, shift);
+            }
+            if let Kind::Clips(_) = n.kind {
+                new.leaving = Some(Leaving::new(core::mem::take(&mut was.clips), place, shift));
             }
             if let (Some(p), Some(o)) = (&mut new.plugin, state.plugin.take()) {
                 p.player.take(&mut p.score, &o.player, &o.score, place - shift, place);
@@ -1296,6 +1320,25 @@ impl Engine {
                     }
                 }
             }
+            Kind::Clips(channel) => {
+                out.clear();
+                let mut at = 0;
+                while at < FRAMES {
+                    let span = s.at(stream + at as i64);
+                    let count = span.left.min((FRAMES - at) as i64) as usize;
+                    // SAFETY: `Song::set_sound` keeps the samples valid.
+                    unsafe { clips::add(&n.clips, state.leaving.as_ref(), out, at, span.project, count) };
+                    at += count;
+                }
+                if let Some(l) = &mut state.leaving {
+                    l.pass();
+                }
+                // A muted track is silent before its fader too, like the notes of an instrument.
+                self.shut(self.net().closed[*channel].load(Relaxed), &mut state.open, |i, open| {
+                    out.channels[0][i] *= open;
+                    out.channels[1][i] *= open;
+                });
+            }
             Kind::Mix(fader) => {
                 let fader = fader.as_ref();
                 let closed = fader.is_some_and(|f| self.net().closed[f.channel].load(Relaxed));
@@ -1319,15 +1362,10 @@ impl Engine {
                 if let Some(f) = fader {
                     f.apply(s, stream, &mut sum, past);
                 }
-                let target = if closed { 0.0 } else { 1.0 };
-                if state.open != target || closed {
-                    let step = 1.0 / (0.005 * self.sample_rate as f32);
-                    for i in 0..FRAMES {
-                        state.open = if closed { (state.open - step).max(0.0) } else { (state.open + step).min(1.0) };
-                        sum[0][i] *= state.open as f64;
-                        sum[1][i] *= state.open as f64;
-                    }
-                }
+                self.shut(closed, &mut state.open, |i, open| {
+                    sum[0][i] *= open as f64;
+                    sum[1][i] *= open as f64;
+                });
                 for (o, s) in out.channels.iter_mut().zip(&sum) {
                     for i in 0..FRAMES {
                         o[i] = s[i] as f32;
@@ -1336,6 +1374,18 @@ impl Engine {
                 out.silent = false;
                 self.measure(fader, q, out);
             }
+        }
+    }
+
+    /// Moves the gain of a mute in 5 ms, and gives it to `f` for each sample unless it stands at 1.
+    fn shut(&self, closed: bool, open: &mut f32, mut f: impl FnMut(usize, f32)) {
+        if *open == 1.0 && !closed {
+            return;
+        }
+        let step = 1.0 / (0.005 * self.sample_rate as f32);
+        for i in 0..FRAMES {
+            *open = if closed { (*open - step).max(0.0) } else { (*open + step).min(1.0) };
+            f(i, *open);
         }
     }
 

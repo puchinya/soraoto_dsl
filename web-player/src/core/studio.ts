@@ -167,9 +167,9 @@ export class Studio {
     catch (e) { this.session.say("error", "status.loadFailed", { message: messageOf(e) }); }
   }
   /** Keeps a text as a new song and opens it. */
-  async addSong(text: string, title = titleOf(this.library.draft(text))) {
+  async addSong(text: string, title = titleOf(this.library.draft(text)), like?: Parameters<Library["addSong"]>[2]) {
     if (this.session.busy) return;
-    try { const free = this.library.freeTitle(title || "New Song"); await this.#open(await this.library.addSong(free === title ? text : retitled(text, free)), null); }
+    try { const free = this.library.freeTitle(title || "New Song"); await this.#open(await this.library.addSong(free === title ? text : retitled(text, free), undefined, like), null); }
     catch (e) { this.session.say("error", "status.notKept", { message: messageOf(e) }); }
   }
   async closeSong() {
@@ -203,6 +203,12 @@ export class Studio {
     if (sample !== null && this.#song?.document.text === this.#song?.row.text) { await this.addSong(this.#song!.document.text); return; }
     await this.flush();
     if (this.#song && this.#desk.saved === "kept") { await this.library.keepVersion(this.#song.row.id, this.#song.document.text); this.session.say("ok", "said.saved"); }
+  }
+  /** The open song as one that the browser keeps. A sample becomes one. */
+  async own(): Promise<SongRow | null> {
+    await this.flush();
+    if (this.#song && this.#desk.sample !== null) await this.addSong(this.#song.document.text);
+    return this.#desk.sample === null ? this.#song?.row ?? null : null;
   }
   async nameVersion(name: string) { if (this.#song) { await this.flush(); await this.library.keepVersion(this.#song.row.id, this.#song.document.text, name); } }
 

@@ -1,7 +1,7 @@
 // The thread that computes every song of an engine, for a page whose threads cannot share memory.
 import { type EngineOptions, engineHere } from "./engine.ts";
-import type { SentSource, Told } from "./far.ts";
-import type { Mode, Plan, Source } from "./types.ts";
+import type { SentAudio, SentSource, Told } from "./far.ts";
+import type { AudioFile, Mode, Plan, Source } from "./types.ts";
 
 export type Ask = { ping: true } | { got: number; value?: unknown; error?: string } | { id?: number; song?: number; do: string; args: unknown[] };
 export type Said = { pong: true } | { want: number; body: string } | { id: number; part: { audio?: Float32Array; share?: number; taps?: number } } | { id: number; value?: unknown; error?: string; name?: string } | { song: number; told: Told; peaks?: number[]; requests: number };
@@ -18,6 +18,7 @@ const waiting = new Map<number, { done(v: any): void; failed(e: Error): void }>(
 const fetched = <T>(body: string) => new Promise<T>((done, failed) => { waiting.set(++wants, { done, failed }); say({ want: wants, body }); });
 const modules = new Map<number, WebAssembly.Module | BufferSource>();
 const sourcesOf = (list: SentSource[]) => list.map(({ resources, files, module, renderer, ...plain }): Source => ({ ...plain, ...(renderer && { renderer: "port" in renderer ? { id: renderer.id, port: () => fetched<MessagePort>(renderer.port) } : renderer }), module: typeof module === "number" ? modules.get(module)! : module, ...(resources && { resources: () => fetched(resources) }), ...(files && { files: files.map((f) => ({ ...f, body: () => fetched<Blob>(f.body) })) }) }));
+const audioOf = (list: SentAudio[]) => list.map((a): AudioFile => ({ ...a, body: () => fetched<Blob>(a.body) }));
 
 /** A song with what the page knows about it. */
 class Kept {
@@ -37,14 +38,14 @@ const songs = new Map<number, Kept>();
 async function answer(id: number | undefined, song: number | undefined, name: string, args: any[]): Promise<unknown> {
   if (name === "start") { engine = await engineHere({ ...(args[0] as EngineOptions), alone: true }); return; }
   if (name === "module") { modules.set(args[0], args[1]); return; }
-  if (name === "load") { const [plan, sources, mode] = args as [Plan, SentSource[], Mode]; songs.set(song!, new Kept(song!, await engine.load(plan, sourcesOf(sources), { mode }), plan.taps?.length)); return; }
+  if (name === "load") { const [plan, sources, mode, audio] = args as [Plan, SentSource[], Mode, SentAudio[]]; songs.set(song!, new Kept(song!, await engine.load(plan, sourcesOf(sources), { mode, audio: audioOf(audio) }), plan.taps?.length)); return; }
   const kept = songs.get(song!);
   if (!kept) throw new Error("the song has ended");
   const s = kept.song;
   switch (name) {
     case "connect": kept.output = s.feed(args[0], (peaks) => { if (songs.has(song!)) kept.tell(peaks); }); return;
     case "running": if (kept.output) kept.output.running = args[0]; return;
-    case "update": await s.update(args[0], sourcesOf(args[1]), args[2]); kept.version++; return;
+    case "update": await s.update(args[0], sourcesOf(args[1]), { ...args[2], audio: audioOf(args[2].audio) }); kept.version++; return;
     case "render": {
       // The blocks of the taps lie before that of the song.
       const taps = args[1] ? kept.taps : 0, part = new Float32Array(Math.ceil(PART / 256 / (taps + 1)) * 256 * (taps + 1));

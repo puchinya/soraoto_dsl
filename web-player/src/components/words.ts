@@ -13,7 +13,7 @@ export function ago(at: number) {
 }
 export const moment = (at: number) => new Date(at).toLocaleString(i18n.global.locale.value, { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 /** What an edit answered, in the language of the screen. */
-export const sayMessage = (m: Message) => t(m.key, m.values && "detail" in m.values && i18n.global.locale.value === "ja" ? { ...m.values, detail: inJapanese(String(m.values.detail)) } : m.values ?? {});
+export const sayMessage = (m: Message) => t(m.key, i18n.global.locale.value === "ja" ? Object.fromEntries(Object.entries(m.values ?? {}).map(([k, v]) => [k, k === "detail" || k === "message" ? inJapanese(String(v)) : v])) : m.values ?? {});
 export const STRENGTHS = ["!pp", "!p", "!mp", "!mf", "!f", "!ff"];
 export const NOTES = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"];
 /** The keys with up to 7 signs, from sharps to flats. */
