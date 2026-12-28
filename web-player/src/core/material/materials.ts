@@ -1,0 +1,87 @@
+// The audio files of the songs: their folder `audio`, and their samples for the engine.
+import type { FindAudio } from "../../../../engine/compiler/audio.ts";
+import type { AudioInfo } from "../../../../engine/compiler/song.ts";
+import type { AudioFile } from "../../../../engine/host/types.ts";
+import type { AssetRow, Library } from "../library.ts";
+import { unused } from "../library.ts";
+import type { Bodies } from "../plugin/bodies.ts";
+import type { Coder } from "./client.ts";
+import { Resampler } from "./resample.ts";
+
+export const FOLDER = "audio/";
+/** Endings that the choice of files shows. What a file is, its content says. */
+export const AUDIO = /\.(wav|wave|flac|wv)$/i;
+/** Another content than the one that is missing. */
+export class Another extends Error {}
+
+export class Materials {
+  #library: Library; #bodies: Bodies; #coder: Coder; #changed: () => void;
+  /** Contents that a song names and that are not in this browser. */
+  #away: ReadonlySet<string> = new Set();
+  /** Samples that the last song asked for, by content and rate. */
+  #sounds = new Map<string, Promise<Blob>>();
+  /** `changed` tells that a song may sound another way now. */
+  constructor(library: Library, bodies: Bodies, coder: Coder, changed: () => void) {
+    [this.#library, this.#bodies, this.#coder, this.#changed] = [library, bodies, coder, changed];
+    library.listen((_, what) => { if (what === "assets") void this.look(true); });
+    bodies.listen((what) => { if (what === "bodies") void this.look(); });
+  }
+  get away() { return this.#away; }
+  /** Finds out what is missing. */
+  async look(anyway = false) {
+    const away = new Set<string>();
+    for (const sha256 of new Set(this.#library.shelf.assets.map((a) => a.sha256))) if (!await this.#bodies.get(sha256)) away.add(sha256);
+    const same = away.size === this.#away.size && [...away].every((h) => this.#away.has(h));
+    this.#away = away;
+    if (anyway || !same) this.#changed();
+  }
+
+  /** What the compiler asks for. */
+  finder(song: string | undefined): FindAudio {
+    return (path) => {
+      const row = song === undefined ? undefined : this.#library.asset(song, path);
+      return !row ? undefined : this.#away.has(row.sha256) ? `The content of ${path} is not here` : row;
+    };
+  }
+
+  /** Puts a file into the folder of a song. Null when the same content is there already; then `row` tells where. */
+  async add(song: string, file: Blob, name: string): Promise<{ row: AssetRow; added: boolean }> {
+    const { body, extension, sampleRate, channels, frames } = await this.#coder.take(file), { sha256, size } = await this.#bodies.put(body), there = this.#library.assetsOf(song), same = there.find((a) => a.sha256 === sha256);
+    if (same) { await this.look(); return { row: same, added: false }; }
+    const stem = [...name.replace(/^.*\//, "").replace(/\.\w+$/, "").normalize("NFC").replace(/[\\/:*?"<>|\p{Cc}]/gu, "_").trim()].slice(0, 120).join("") || "audio";
+    const path = unused(`${FOLDER}${stem}.${extension}`, there.map((a) => a.path), (p, n) => p.replace(/(\.\w+)$/, ` ${n}$1`));
+    return { row: await this.#library.putAsset({ song, path, sha256, size, sampleRate, channels, frames, changed: Date.now() }), added: true };
+  }
+  /** Puts a file as a ZIP has it, under its path. */
+  async restore(song: string, path: string, file: Blob) {
+    const taken = await this.#coder.take(file);
+    // A WAV of another program keeps its name, as the song has it.
+    const { sha256, size } = await this.#bodies.put(taken.body), { sampleRate, channels, frames } = taken;
+    await this.#library.putAsset({ song, path: path.normalize("NFC"), sha256, size, sampleRate, channels, frames, changed: Date.now() });
+  }
+  /** Brings a missing content back, when the file has the same one. */
+  async mend(row: AssetRow, file: Blob) {
+    const { body } = await this.#coder.take(file), { sha256 } = await this.#bodies.put(body);
+    if (sha256 !== row.sha256) throw new Another(row.path);
+    this.#bodies.came();
+  }
+  drop(row: AssetRow) { return this.#library.dropAsset(row); }
+  body(row: Pick<AssetRow, "sha256">) { return this.#bodies.get(row.sha256); }
+
+  /** The files of a song for the engine. They are decoded when the engine reads them. */
+  sounds(audio: readonly (AudioInfo & { path: string })[], rate: number): AudioFile[] {
+    const keyOf = (a: AudioInfo) => `${a.sha256}@${rate}`, now = new Set(audio.map(keyOf));
+    for (const k of this.#sounds.keys()) if (!now.has(k)) this.#sounds.delete(k);
+    return audio.map((a) => ({
+      id: a.sha256, channels: a.channels as 1 | 2, frames: Resampler.length(a.frames, a.sampleRate, rate),
+      body: () => {
+        const key = keyOf(a), known = this.#sounds.get(key);
+        if (known) return known;
+        const made = (async () => { const body = await this.#bodies.get(a.sha256); if (!body) throw new Error(`The content of ${a.path} is not here`); return (await this.#coder.decode(body, rate)).body; })();
+        this.#sounds.set(key, made);
+        made.catch(() => this.#sounds.delete(key));
+        return made;
+      },
+    }));
+  }
+}

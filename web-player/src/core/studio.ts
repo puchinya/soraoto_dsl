@@ -167,9 +167,9 @@ export class Studio {
     catch (e) { this.session.say("error", "status.loadFailed", { message: messageOf(e) }); }
   }
   /** Keeps a text as a new song and opens it. */
-  async addSong(text: string, title = titleOf(this.library.draft(text))) {
+  async addSong(text: string, title = titleOf(this.library.draft(text)), like?: string) {
     if (this.session.busy) return;
-    try { const free = this.library.freeTitle(title || "New Song"); await this.#open(await this.library.addSong(free === title ? text : retitled(text, free)), null); }
+    try { const free = this.library.freeTitle(title || "New Song"); await this.#open(await this.library.addSong(free === title ? text : retitled(text, free), undefined, like), null); }
     catch (e) { this.session.say("error", "status.notKept", { message: messageOf(e) }); }
   }
   async closeSong() {

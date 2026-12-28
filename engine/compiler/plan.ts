@@ -22,6 +22,8 @@ export interface Built {
   tracks: string[];
   /** The files that `plan.clips` count, each content once. */
   audio: (AudioInfo & { path: string })[];
+  /** Seconds that clips go on after the end of the song. */
+  rest: number;
   /** When each channel of the song is muted. */
   mutes: ReadonlyMap<string, Curve>;
   problems: Problem[];
@@ -305,12 +307,14 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     const track = song.tracks.find((t) => t.name === name)!;
     part(track, id, instruments.get(id)!, named.get(name)!.sound!, track.events.filter((e) => e.drum === lane));
   }
+  let rest = 0;
   const audio: Built["audio"] = [], clips: NonNullable<Plan["clips"]> = [];
   for (const track of song.tracks) for (const c of track.clips) {
     const at = beatOf(c.start), beats = c.length?.value ?? null, seconds = Math.min(soundOf(c), beats === null ? Infinity : clock(at + beats, 0) - clock(at, 0));
     const long = [c.fadeIn, c.fadeOut].filter((f): f is Fade => !!f && f.seconds > seconds + 1e-6);
     for (const f of long) say(f.source, `This fade is longer than the clip, which sounds for ${Number(seconds.toFixed(3))}s`, "error", "range");
     if (long.length) continue;
+    rest = Math.max(rest, clock(at, 0) + seconds - clock(length, 0));
     let index = audio.findIndex((a) => a.sha256 === c.audio.sha256);
     if (index < 0) index = audio.push({ ...c.audio, path: c.path }) - 1;
     const fade = (f?: Fade): [number, number] | null => (f?.seconds ? [f.seconds, FADES.indexOf(f.curve)] : null);
@@ -319,7 +323,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
   // Without notes of its own, a track with clips is still one that can be muted.
   for (const track of song.tracks) if (track.clips.length && !plan.tracks.some((t) => t.id === track.name)) { tracks.push(track.name); plan.tracks.push({ id: track.name, channel: channels.get(track.name)!, bend: 0, notes: [] }); }
   if (clips.length) plan.clips = clips;
-  return { plan, sources, tracks, audio, mutes, problems };
+  return { plan, sources, tracks, audio, rest, mutes, problems };
 }
 
 const TAPS: Tap[] = ["pre_effects", "pre_fader", "post_fader"];

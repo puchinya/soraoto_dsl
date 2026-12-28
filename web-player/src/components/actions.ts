@@ -81,7 +81,7 @@ export function useActions() {
     if (row.gone) return desk.openMenu(at, goneMenu("songs", row, title));
     desk.openMenu(at, [
       { label: t("menu.open"), off: open, run: () => void openSong(row.id) }, { label: t("song.rename"), run: () => void renameSong(row, title) },
-      { label: t("menu.duplicate"), run: () => void studio.addSong(textOfSong(row), t("song.copyOf", { title })) }, null,
+      { label: t("menu.duplicate"), run: () => void studio.addSong(textOfSong(row), t("song.copyOf", { title }), row.id) }, null,
       { label: t("menu.saveFile"), run: () => void saveSong(textOfSong(row), title) },
       ...(open ? exportMenu() : []),
       ...(open ? [null, { label: t("menu.history"), run: () => { desk.history = true; } }, { label: t("menu.nameVersion"), run: () => void nameVersion() }] : []), null,

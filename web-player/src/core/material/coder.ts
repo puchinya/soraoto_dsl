@@ -1,0 +1,81 @@
+// Takes audio files into a song and decodes them for the engine. It runs in a worker, and in tests without one.
+import { type Codec, Decoder, Encoder, type Samples } from "soraoto-wasm-codecs";
+import { Pieces } from "../../../../engine/host/pcm.ts";
+import { Resampler } from "./resample.ts";
+import { openWave } from "./wave.ts";
+
+/** Bytes of one file, after a WAV became a WavPack. */
+export const MOST_FILE = 50_000_000;
+/** What is wrong with a file. The screen has a text for each. */
+export type Fault = "format" | "broken" | "empty" | "channels" | "rate" | "size";
+export class Refusal extends Error {
+  readonly fault: Fault; readonly values: Record<string, number>;
+  constructor(fault: Fault, values: Record<string, number> = {}) { super(fault); this.fault = fault; this.values = values; }
+}
+export type Coded = "flac" | "wavpack";
+export type CodecOf = (name: Coded) => Promise<Codec>;
+export interface Info { sampleRate: number; channels: number; frames: number }
+export interface Taken extends Info { body: Blob; extension: "wv" | "flac" }
+
+interface Opened { info: { sampleRate: number; channels: number; bitDepth: number }; read(): Samples | null; close(): void }
+async function openCoded(file: Blob, codecOf: CodecOf): Promise<(Opened & { extension: Taken["extension"] }) | null> {
+  const start = new TextDecoder("latin1").decode(await file.slice(0, 4).arrayBuffer()), name: Coded | null = start === "fLaC" ? "flac" : start === "wvpk" ? "wavpack" : null;
+  if (!name) return null;
+  if (file.size > MOST_FILE) throw new Refusal("size", { size: file.size, most: MOST_FILE });
+  const codec = await codecOf(name);
+  try { const d = new Decoder(codec, new Uint8Array(await file.arrayBuffer())); return { info: d.info, read: () => d.read(), close: () => d.close(), extension: name === "flac" ? "flac" : "wv" }; }
+  catch { throw new Refusal("broken"); }
+}
+const checked = ({ sampleRate, channels }: Omit<Info, "frames">) => {
+  if (channels < 1 || channels > 2) throw new Refusal("channels", { channels });
+  if (!(sampleRate >= 8000 && sampleRate <= 192000)) throw new Refusal("rate", { rate: sampleRate });
+};
+
+/** A WAV becomes a WavPack with the same samples. FLAC and WavPack stay as they are, and are read once to see that they are whole. */
+export async function take(file: Blob, codecOf: CodecOf): Promise<Taken> {
+  const coded = await openCoded(file, codecOf);
+  if (coded) {
+    try {
+      const { sampleRate, channels } = coded.info;
+      checked(coded.info);
+      let frames = 0;
+      try { for (let x; (x = coded.read());) frames += x.length / channels; } catch { throw new Refusal("broken"); }
+      if (!frames) throw new Refusal("empty");
+      return { body: file, extension: coded.extension, sampleRate, channels, frames };
+    } finally { coded.close(); }
+  }
+  const wave = await openWave(file);
+  if (!wave) throw new Refusal("format");
+  checked(wave);
+  const { sampleRate, channels, bitDepth, frames } = wave, parts: Uint8Array<ArrayBuffer>[] = [];
+  if (!frames) throw new Refusal("empty");
+  let size = 0;
+  const encoder = new Encoder(await codecOf("wavpack"), { sampleRate, channels, bitDepth, frames }, (bytes, at) => {
+    if (at !== size) throw new Error("the codec does not write in order");
+    size += bytes.length;
+    // What is too large is only counted, to tell its size.
+    if (size > MOST_FILE) parts.length = 0; else parts.push(bytes);
+  });
+  try { for (let x; (x = await wave.read());) encoder.encode(x); encoder.end(); } finally { encoder.close(); }
+  if (size > MOST_FILE) throw new Refusal("size", { size, most: MOST_FILE });
+  return { body: new Blob(parts), extension: "wv", sampleRate, channels, frames };
+}
+
+/** The samples of a file of a song at the rate of the engine, as `AudioFile` has them. */
+export async function decode(file: Blob, rate: number, codecOf: CodecOf): Promise<{ body: Blob; channels: 1 | 2; frames: number }> {
+  const coded = await openCoded(file, codecOf);
+  if (!coded) throw new Refusal("format");
+  try {
+    checked(coded.info);
+    const { sampleRate, channels, bitDepth } = coded.info, pieces = new Pieces(channels), change = sampleRate === rate ? null : new Resampler(channels, sampleRate, rate);
+    for (let x; (x = coded.read());) {
+      const count = x.length / channels, float = x instanceof Float32Array, unit = float ? 1 : 2 ** (1 - bitDepth), block = Array.from({ length: channels }, () => new Float32Array(count));
+      // A value that is no number would never leave the engine again.
+      for (let c = 0; c < channels; c++) for (let i = 0; i < count; i++) { const v = x[i * channels + c] * unit; block[c][i] = float && !Number.isFinite(v) ? 0 : v; }
+      pieces.add(change ? change.add(block) : block);
+    }
+    if (change) pieces.add(change.end());
+    const body = pieces.end();
+    return { body, channels: channels as 1 | 2, frames: pieces.frames };
+  } catch (e) { throw e instanceof Refusal ? e : new Refusal("broken"); } finally { coded.close(); }
+}

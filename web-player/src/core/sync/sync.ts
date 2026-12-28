@@ -7,8 +7,8 @@ import type { Row } from "../database.ts";
 import { type Bodies, PRESETS, type Resource } from "../plugin/bodies.ts";
 import { type PluginRow, type Plugins, goodId } from "../plugin/plugins.ts";
 import { filesOfPreset } from "../plugin/presets.ts";
-import { FIRST, type Kept, type Library, type ModuleRow, type Settings, retitled, titleOf } from "../library.ts";
-import { type Far, type FarBody, type Item, type Kind, type Remote, RemoteError, type Trouble } from "./remote.ts";
+import { FIRST, type Kept, type Library, type AssetRow, type ModuleRow, type Settings, assetId, retitled, titleOf } from "../library.ts";
+import { type Far, type FarAsset, type FarBody, type Item, type Kind, type Remote, RemoteError, type Trouble } from "./remote.ts";
 
 /** What was the same on both sides the last time. */
 interface Base extends Row { mark: string; file: string; version: string; /** The name that this app gave the file there, or empty after the user gave another. */ shown: string; /** Contents between these two may be from another device. */ check?: { known: string; ours: string } }
@@ -31,6 +31,8 @@ const REST = 30 * 86_400_000;
 /** Somebody changed the item while it was looked at. */
 class Moved extends Error {}
 
+/** Audio files have entries of their own among what was the same the last time. */
+const ASSET = "asset:";
 const keyOf = (i: { kind: Kind; id: string }) => `${i.kind}:${i.id}`, ORDER: Kind[] = ["module", "song", "plugin", "resource", "settings"];
 const text = (i: { kind: Kind }) => i.kind === "song" || i.kind === "module";
 const hash = async (text: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -103,10 +105,15 @@ export class Sync {
     for (const item of await this.#items()) { const b = bases.get(keyOf(item)); if (b ? b.mark !== await markOf(item) : !item.gone) pending.add(keyOf(item)); }
     const kinds = this.#kinds, here = new Set((await this.#items()).map(keyOf));
     for (const k of bases.keys()) if (kinds.has(k.split(":")[0] as Kind) && !here.has(k)) pending.add(k);
+    // A song is there when its audio files are, too.
+    if (kinds.has("song")) { const known = await this.#knownAssets(); for (const a of this.#library.shelf.assets) if (!known.has(a.id) && this.#live(a.song) && await this.#bodies.get(a.sha256)) pending.add(`song:${a.song}`); }
     this.#show(pending);
   }
 
   // This device
+  #live(song: string) { const row = this.#library.song(song); return !!row && !row.gone; }
+  /** The audio files that were the same on both sides, by their ID, with the file over there. */
+  async #knownAssets() { return new Map((await this.#library.database.all<Row & { asset?: string }>("synced")).filter((b) => b.id.startsWith(ASSET)).map((b) => [b.id.slice(ASSET.length), b.asset!])); }
 
   async #bases() { return new Map((await this.#library.database.all<Base>("synced")).filter((b) => b.file).map((b) => [b.id, b])); }
   async #items(): Promise<Item[]> {
@@ -159,11 +166,11 @@ export class Sync {
     else if (!was && name !== f.name && !f.gone) this.#names.set(f.name, name);
   }
   /** Keeps a text of another device beside the one of this device. */
-  async #keep(kind: Kind, text: string, name: string) {
+  async #keep(kind: Kind, text: string, name: string, like?: string) {
     const library = this.#library;
     if (kind === "module") { this.#hooks.both((await library.addModule(name, text)).name); return; }
     const title = library.freeTitle(titleOf({ text } as Kept) || "Untitled");
-    await library.addSong(retitled(text, title));
+    await library.addSong(retitled(text, title), undefined, like, true);
     this.#hooks.both(title);
   }
 
@@ -206,6 +213,7 @@ export class Sync {
     for (const f of await remote.list(kinds)) far.set(keyOf(f), [...(far.get(keyOf(f)) ?? []), f]);
     // The files of a song go before it, so that another device never waits for them.
     let trouble = await this.#sendBodies();
+    if (kinds.has("song")) trouble = await this.#syncAssets(far) ?? trouble;
     const failed = new Set<string>(), keys = new Set([...(await this.#items()).map(keyOf), ...far.keys(), ...(await this.#bases()).keys()]);
     const kindOf = (k: string) => k.split(":")[0] as Kind;
     for (const key of [...keys].filter((k) => kinds.has(kindOf(k))).sort((a, b) => ORDER.indexOf(kindOf(a)) - ORDER.indexOf(kindOf(b)))) {
@@ -224,6 +232,7 @@ export class Sync {
       }
     }
     this.#failed = failed;
+    if (kinds.has("song")) trouble = await this.#settle() ?? trouble;
     trouble = await this.#takeBodies(!failed.size) ?? trouble;
     // Everything else is done by now.
     if (trouble) throw trouble;
@@ -269,19 +278,77 @@ export class Sync {
       space -= body.size;
     });
   }
+  /** Audio files never change, so each is here, there or gone. */
+  async #syncAssets(far: Map<string, Far[]>) {
+    const library = this.#library, db = library.database, remote = this.#remote, known = await this.#knownAssets(), bases = await this.#bases(), here = new Map(library.shelf.assets.map((a) => [a.id, a])), there = new Map<string, FarAsset[]>();
+    for (const f of remote.assets) there.set(assetId(f), [...(there.get(assetId(f)) ?? []), f]);
+    const remember = (id: string, asset: string) => db.put("synced", { id: ASSET + id, asset } as Row), forget = (id: string) => db.delete("synced", ASSET + id);
+    let space: number | undefined;
+    return this.#each(new Set([...here.keys(), ...there.keys(), ...known.keys()]), async (id) => {
+      const mine = here.get(id), all = there.get(id) ?? [], [live, ...more] = all.filter((f) => !f.gone).sort((a, b) => (a.created + a.file < b.created + b.file ? -1 : 1)), song = mine?.song ?? all[0]?.song ?? id.slice(0, id.indexOf("/")), files = far.get(`song:${song}`) ?? [], row = library.song(song);
+      // In the trash, a song and its files rest together. One that is gone for good takes its files along.
+      if (!row && bases.has(`song:${song}`)) { await forget(id); return; }
+      if (row?.gone || (files.length ? files.every((f) => f.gone) : bases.has(`song:${song}`))) return;
+      if (!row && !files.length) return;
+      // Two devices have sent the same one.
+      for (const f of more) await remote.removeAsset(f.file);
+      if (live) {
+        if (!mine && known.has(id)) { await remote.removeAsset(live.file); await forget(id); return; }
+        const { file, created, gone: _, dropped: __, ...a } = live, at = Date.parse(created) || 0;
+        if (mine?.at !== at) await library.putAsset({ changed: at, ...mine, ...a, at }, true);
+        if (known.get(id) !== file) await remember(id, file);
+        return;
+      }
+      if (!mine) { if (known.has(id)) await forget(id); return; }
+      if (!row) return;
+      const was = all.find((f) => f.file === known.get(id));
+      // Without a word of the app, a person removed the file over there. What the song still uses goes there again.
+      if (was && (was.dropped || !row.text.includes(JSON.stringify(mine.path).slice(1, -1)))) { await library.dropAsset(mine, true); await forget(id); return; }
+      const body = await this.#bodies.get(mine.sha256), up = `up:${id}`;
+      if (!body) return;
+      if (body.size > (space ??= await remote.space())) throw new RemoteError("full", `no space for ${body.size} bytes`);
+      const sent = await remote.sendAsset(mine, body, shownOf({ kind: "song", text: row.text } as Item), { place: (await db.get<Row & { place: string }>("synced", up))?.place, keep: (place) => db.put("synced", { id: up, place } as Row) });
+      await db.delete("synced", up);
+      space -= body.size;
+      await remember(id, sent.file);
+      const { id: _, ...now } = mine;
+      await library.putAsset({ ...now, at: Date.parse(sent.created) || 0 }, true);
+    });
+  }
+  /** Puts songs with audio files into their folders. */
+  async #settle() {
+    const songs = new Set(this.#remote.assets.map((a) => a.song)), bases = await this.#bases();
+    for (const id of (await this.#knownAssets()).keys()) songs.add(id.slice(0, id.indexOf("/")));
+    return this.#each(songs, async (id) => {
+      const key = `song:${id}`, base = bases.get(key);
+      if (!base || this.#settled.has(base.file) || !this.#live(id)) return;
+      const file = await this.#remote.find(base.file);
+      // Another device has just written it. The next round looks again.
+      if (!file || file.version !== base.version) return;
+      const moved = await this.#remote.settle(file);
+      if (moved) await this.#remember(key, { ...base, version: moved.version });
+      this.#settled.add(base.file);
+    });
+  }
+  /** Files of songs that lie where they belong, as was seen since the start of the page. */
+  #settled = new Set<string>();
   /** `whole`: every item of both sides is known here, so a content that none of them names can go. */
   async #takeBodies(whole: boolean) {
     const kinds = this.#kinds, kept = await this.#named(true), named = await this.#named(), seen = new Set<string>(), list = this.#remote.bodies.toSorted((a, b) => (a.created + a.file < b.created + b.file ? -1 : 1)), db = this.#library.database;
     const known = (f: FarBody) => kinds.has("song") && (!f.plugins || kinds.has("resource"));
     const each = async (f: FarBody, { now, later }: { now: Set<string>; later: Set<string> }) => {
       if (!now.has(f.sha256) && !(later.has(f.sha256) && this.#wanted.has(f.sha256))) return false;
+      return fetched(f);
+    };
+    const fetched = async (f: Pick<FarBody, "file" | "sha256" | "size">) => {
+      if (this.#wrong.has(f.file)) return false;
       if (await this.#bodies.get(f.sha256)) return true;
       // The parts and the whole are both here for a moment.
       await this.#bodies.fits(2 * f.size);
       const part = (n: number) => `part:${f.sha256}:${n}`;
       const { sha256 } = await this.#bodies.put(await this.#remote.readBody(f, { part: (n) => this.#bodies.get(part(n)), keep: (n, body) => db.put("bodies", { id: part(n), body, added: Date.now() } as Row) }));
       for (let n = 0; await db.get("bodies", part(n)); n++) await db.delete("bodies", part(n));
-      if (sha256 !== f.sha256) { await this.#remote.removeBody(f.file); await this.#bodies.forget(sha256); throw new Error(`the file ${f.sha256} came with another content`); }
+      if (sha256 !== f.sha256) { if (this.#remote.bodies.some((b) => b.file === f.file)) await this.#remote.removeBody(f.file); else this.#wrong.add(f.file); await this.#bodies.forget(sha256); throw new Error(`the file ${f.sha256} came with another content`); }
       this.#wanted = new Set([...this.#wanted].filter((h) => h !== f.sha256));
       this.#bodies.came();
       return true;
@@ -295,8 +362,12 @@ export class Sync {
     // A preset that came may name files itself.
     const now = await this.#named();
     trouble = await this.#each(list.filter((f) => now.now.has(f.sha256)), (f) => each(f, now)) ?? trouble;
-    return trouble;
+    // The audio files of the songs come from their folders.
+    const assets = this.#remote.assets.filter((a) => !a.gone && kinds.has("song") && this.#live(a.song));
+    return await this.#each(assets, (a) => fetched(a)) ?? trouble;
   }
+  /** Audio files that a person changed over there. They are not read again and again. */
+  #wrong = new Set<string>();
   /** Two devices can have made the same file at the same time. */
   async #single(files: Far[]): Promise<Far | undefined> {
     if (files.length < 2) return files[0];
@@ -305,7 +376,7 @@ export class Sync {
     const content = newest ? "" : await this.#remote.read(first.file);
     for (const f of rest) {
       if (f.gone) continue;
-      if (!newest) { const other = await this.#remote.read(f.file); if (other !== content) await this.#keep(f.kind, other, f.name); }
+      if (!newest) { const other = await this.#remote.read(f.file); if (other !== content) await this.#keep(f.kind, other, f.name, f.id); }
       await this.#remote.remove(f);
     }
     return first;
@@ -341,7 +412,7 @@ export class Sync {
     const newer = l.changed >= f.changed;
     if (!text(l) || l.text === there.text || (l.gone && f.gone)) { if (newer) await this.#send(l, f, { id: key, ...same }); else await take(); return; }
     if (l.gone) { await take(); return; }
-    if (!f.gone) { await this.#keep(l.kind, there.text, f.name); await this.#remember(key, same); }
+    if (!f.gone) { await this.#keep(l.kind, there.text, f.name, f.id); await this.#remember(key, same); }
     await this.#send(l, f, { id: key, ...same });
   }
   async #drop(key: string, f: Far) {
@@ -366,6 +437,6 @@ export class Sync {
   async #rescue(kind: Kind, f: Far, { known, ours }: { known: string; ours: string }, name: string, text?: string) {
     if (known === ours) return;
     const all = await this.#remote.revisions(f.file), end = all.includes(ours) ? all.indexOf(ours) : all.length, start = all.includes(known) ? all.indexOf(known) + 1 : Math.max(0, end - 1);
-    for (const r of all.slice(start, end)) { const other = await this.#remote.read(f.file, r); if (other !== text) await this.#keep(kind, other, name); }
+    for (const r of all.slice(start, end)) { const other = await this.#remote.read(f.file, r); if (other !== text) await this.#keep(kind, other, name, f.id); }
   }
 }

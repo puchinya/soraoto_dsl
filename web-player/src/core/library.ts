@@ -11,6 +11,9 @@ import type { Database, Row, Table } from "./database.ts";
 export interface Kept extends Row { text: string; made: number; changed: number; rev: number; /** When it went to the trash. */ gone?: number }
 export type SongRow = Kept;
 export interface ModuleRow extends Kept { /** The path of the import: `riffs.soraoto`. */ name: string }
+/** An audio file in the folder of a song. `path` is what the song writes: `audio/verse.wv`. */
+export interface AssetRow extends Row { song: string; path: string; sha256: string; size: number; sampleRate: number; channels: number; frames: number; changed: number; /** When it came to the other devices. Missing while only this one has it. */ at?: number }
+export const assetId = ({ song, path, sha256 }: Pick<AssetRow, "song" | "path" | "sha256">) => `${song}/${path}/${sha256}`;
 export interface VersionRow extends Row { song: string; text: string; at: number; name?: string }
 /** They go to other devices, too. */
 export interface Settings { start: "welcome" | "last"; view: "sections" | "mixer" | "definitions" | "song"; size: string; names: boolean; follow: boolean; details: boolean; length: string; cell: string; jump: boolean; scale: boolean; others: boolean; strength: boolean; tones: boolean; theme: "dark" | "light" | "system" }
@@ -37,8 +40,8 @@ export const retitled = (text: string, title: string) => patch(text, putSong(tex
 export function unused(name: string, taken: Iterable<string>, join = (name: string, n: number) => `${name} ${n}`) { const all = new Set([...taken].map((t) => t.normalize("NFC").toLowerCase())); let next = name, n = 2; while (all.has(next.normalize("NFC").toLowerCase())) next = join(name, n++); return next; }
 const numbered = (name: string, n: number) => name.replace(/(\.soraoto)?$/, `-${n}$1`);
 
-export interface Shelf { songs: readonly SongRow[]; modules: readonly ModuleRow[]; settings: Settings; device: Device; /** False when this browser keeps nothing. */ safe: boolean }
-export type What = "songs" | "modules" | "settings";
+export interface Shelf { songs: readonly SongRow[]; modules: readonly ModuleRow[]; assets: readonly AssetRow[]; settings: Settings; device: Device; /** False when this browser keeps nothing. */ safe: boolean }
+export type What = "songs" | "modules" | "assets" | "settings";
 export interface Channel { postMessage(message: unknown): void; onmessage: ((event: { data: any }) => void) | null }
 
 export class Library {
@@ -50,7 +53,7 @@ export class Library {
   constructor(db: Database, { safe = true, channel }: { safe?: boolean; channel?: Channel } = {}) {
     this.#db = db;
     this.#channel = channel;
-    this.#shelf = { songs: [], modules: [], settings: FIRST, device: DEVICE, safe };
+    this.#shelf = { songs: [], modules: [], assets: [], settings: FIRST, device: DEVICE, safe };
     if (channel) channel.onmessage = ({ data }) => void this.#reload(data.table, data.id);
   }
   get shelf() { return this.#shelf; }
@@ -61,16 +64,16 @@ export class Library {
   #tell(table: Table, id: string) { this.#channel?.postMessage({ table, id }); }
 
   async open() {
-    const db = this.#db, [songs, modules, shared, device] = await Promise.all([db.all<SongRow>("songs"), db.all<ModuleRow>("modules"), db.get<SettingsRow<Settings>>("settings", "shared"), db.get<SettingsRow<Device>>("settings", "device")]);
-    this.#set({ songs, modules, settings: { ...FIRST, ...shared?.values }, device: { ...DEVICE, ...device?.values } });
+    const db = this.#db, [songs, modules, assets, shared, device] = await Promise.all([db.all<SongRow>("songs"), db.all<ModuleRow>("modules"), db.all<AssetRow>("assets"), db.get<SettingsRow<Settings>>("settings", "shared"), db.get<SettingsRow<Device>>("settings", "device")]);
+    this.#set({ songs, modules, assets, settings: { ...FIRST, ...shared?.values }, device: { ...DEVICE, ...device?.values } });
   }
   async #reload(table: Table, id: string) {
     if (table === "settings") { const row = await this.#db.get<SettingsRow<Settings>>("settings", "shared"); if (row) this.#set({ settings: { ...FIRST, ...row.values } }, "settings", undefined, true); return; }
-    if (table !== "songs" && table !== "modules") return;
+    if (table !== "songs" && table !== "modules" && table !== "assets") return;
     this.#place(table, id, await this.#db.get(table, id), true);
   }
   /** Shows a row as it is kept now, or without it. */
-  #place(table: "songs" | "modules", id: string, row: Row | undefined, far = false) {
+  #place(table: "songs" | "modules" | "assets", id: string, row: Row | undefined, far = false) {
     const list = this.#shelf[table] as readonly Row[], at = list.findIndex((r) => r.id === id), next = row ? (at < 0 ? [...list, row] : list.map((r) => (r.id === id ? row : r))) : list.filter((r) => r.id !== id);
     this.#set({ [table]: next } as Partial<Shelf>, table, id, far);
   }
@@ -85,13 +88,18 @@ export class Library {
     const other = await this.#db.get<T>(table, row.id);
     if (other?.text === text) { this.#place(table, row.id, other); return other; }
     this.#place(table, row.id, other);
-    return table === "songs" ? await this.addSong(retitled(text, this.freeTitle(titleOf(next))), next.made) as T : await this.addModule((next as unknown as ModuleRow).name, text) as unknown as T;
+    return table === "songs" ? await this.addSong(retitled(text, this.freeTitle(titleOf(next))), next.made, next.id) as T : await this.addModule((next as unknown as ModuleRow).name, text) as unknown as T;
   }
   freeTitle(title: string, not?: string) { return unused(title, this.#shelf.songs.filter((s) => !s.gone && s.id !== not).map(titleOf)); }
   freeModule(name: string, not?: string) { return unused(/\.soraoto$/.test(name) ? name : `${name}.soraoto`, this.#shelf.modules.filter((m) => m.id !== not).map((m) => m.name), numbered); }
   /** A row that is not kept yet. `write` keeps it. */
   draft(text: string, made = Date.now()): SongRow { return { id: newId(), text, made, changed: made, rev: 0 }; }
-  addSong(text: string, made?: number) { return this.write("songs", this.draft(text, made)); }
+  /** `like` is a song whose audio files the new one has too. With `older` they are those before another device brought its own. */
+  async addSong(text: string, made?: number, like?: string, older = false) {
+    const row = this.draft(text, made), files = like === undefined ? [] : this.assetsOf(like, older);
+    for (const { id: _, at: __, ...a } of files) await this.putAsset({ ...a, song: row.id });
+    return this.write("songs", row);
+  }
   addModule(name: string, text = "") { return this.write<ModuleRow>("modules", { ...this.draft(text), name: this.freeModule(name) }); }
 
   async #mark<T extends Kept>(table: "songs" | "modules", row: T, change: Partial<T>) {
@@ -106,10 +114,22 @@ export class Library {
     // Another module may have the name now.
     await this.#mark<Kept>(table, row, { gone: undefined, ...(table === "modules" && { name: this.freeModule((row as ModuleRow).name, row.id) }) });
   }
+
+  // Audio files
+  /** Two devices may have brought other contents under one path. Every device then takes the one that came last. */
+  assetsOf(song: string, older = false): AssetRow[] {
+    const out = new Map<string, AssetRow>(), time = (a: AssetRow) => a.at ?? Infinity;
+    for (const a of this.#shelf.assets) if (a.song === song) { const other = out.get(a.path); if (!other || (time(a) - time(other) || (a.id < other.id ? -1 : 1)) > 0 !== older) out.set(a.path, a); }
+    return [...out.values()].sort((a, b) => a.path.localeCompare(b.path));
+  }
+  asset(song: string, path: string) { const p = path.normalize("NFC"); return this.assetsOf(song).find((a) => a.path === p); }
+  async putAsset(a: Omit<AssetRow, "id">, far = false): Promise<AssetRow> { const row = { ...a, id: assetId(a) }; await this.#db.put("assets", row); this.#place("assets", row.id, row, far); this.#tell("assets", row.id); return row; }
+  async dropAsset(row: Row, far = false) { await this.#db.delete("assets", row.id); this.#place("assets", row.id, undefined, far); this.#tell("assets", row.id); }
   /** For good. */
   async erase(table: "songs" | "modules", row: Kept) {
     await this.#db.delete(table, row.id);
     for (const v of await this.versions(row.id)) await this.#db.delete("versions", v.id);
+    for (const a of this.#shelf.assets.filter((a) => a.song === row.id)) await this.dropAsset(a);
     this.#place(table, row.id, undefined);
     this.#tell(table, row.id);
   }

@@ -175,6 +175,7 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual(plan.clips, [[v, 0, 1, null, 0, 10, 0, false, null, null, null], [v, 1, 2, 2, 0, 10, 1, true, [0, 1, 0, 0], null, [1, 3]], [v, 0, 5, null, 0, 10, 0, false, [1, 2, 2, 0.1], null, null]]);
   assert.deepEqual(files.map((f) => [f.path, f.sha256]), [["a.wav", "a"], ["b.wav", "b"]]);
   assert.deepEqual(plan.tracks[tracks.indexOf("V")], { id: "V", channel: v, bend: 0, notes: [] });
+  near(built('2.1 "a.wav"').rest, 6);
   const long = built('1.1 "a.wav" { length: 1beat fade_in { duration: 2s } }');
   assert.deepEqual([long.problems.map((p) => p.message), long.plan.clips], [["This fade is longer than the clip, which sounds for 1s"], undefined]);
 }
