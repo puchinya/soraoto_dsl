@@ -606,7 +606,7 @@ export class Session {
       if (!made || errorsOf(made).length) return;
       const name = midiFilename(this.#title, garageBand);
       this.#services.save(buildMidi(made.song, { garageBand }), name, "audio/midi");
-      this.say("ok", "status.exported", { name });
+      this.say("ok", made.song.tracks.some((t) => t.clips.length) ? "status.exportedNoAudio" : "status.exported", { name });
     } catch (e) {
       if (e instanceof ExportError) {
         const { source } = this.#state, messages = e.message.split("\n");

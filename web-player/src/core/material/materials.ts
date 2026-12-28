@@ -27,12 +27,15 @@ export class Materials {
     bodies.listen((what) => { if (what === "bodies") void this.look(); });
   }
   get away() { return this.#away; }
+  #listeners = new Set<() => void>();
+  listen(listener: () => void) { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
   /** Finds out what is missing. */
   async look(anyway = false) {
     const away = new Set<string>();
     for (const sha256 of new Set(this.#library.shelf.assets.map((a) => a.sha256))) if (!await this.#bodies.get(sha256)) away.add(sha256);
     const same = away.size === this.#away.size && [...away].every((h) => this.#away.has(h));
     this.#away = away;
+    if (!same) this.#listeners.forEach((f) => f());
     if (anyway || !same) this.#changed();
   }
 

@@ -15,7 +15,7 @@ export function useShortcuts() {
     const at = e.target instanceof HTMLElement ? e.target : document.body, mod = e.metaKey || e.ctrlKey, key = e.key.length === 1 ? e.key.toLowerCase() : e.key, writing = at.matches(WRITING) || !!at.closest("[contenteditable=true]"), open = !!document.querySelector("dialog[open]");
     const run = (f: () => unknown) => { e.preventDefault(); void f(); };
     if (mod && !open) {
-      if (key === "s") return run(() => { if (files.open.song) { if (e.shiftKey) actions.saveSong(desk.source, desk.title); else void studio.save(); } });
+      if (key === "s") return run(() => { if (files.open.song) { if (e.shiftKey) actions.saveSong(desk.source, desk.title, files.open.song.id); else void studio.save(); } });
       if (key === "b") return run(() => desk.device({ explorer: !files.device.explorer }));
       if (key === ",") return run(() => { desk.settings = "start"; });
     }

@@ -5,6 +5,7 @@ import { library } from "../core/page.ts";
 import { titleOf } from "../core/library.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
+import AudioFolder from "./AudioFolder.vue";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
 import PluginsFolder from "./PluginsFolder.vue";
@@ -43,10 +44,10 @@ const version = __PLAYER_VERSION__;
       <PluginsFolder v-if="files.device.shows === 'plugins'" :find="find" />
       <template v-else>
       <h3><span>{{ t("explorer.songs") }}</span><IconButton small icon="more" :label="t('explorer.sort')" @click="sort($event.currentTarget as HTMLElement)" /></h3>
-      <div v-for="s in songs" :key="s.row.id" class="item" :class="{ on: isOpen(s.row.id) }" :data-song="s.row.id" @contextmenu.prevent="actions.songMenu(s.row, $event)">
+      <template v-for="s in songs" :key="s.row.id"><div class="item" :class="{ on: isOpen(s.row.id) }" :data-song="s.row.id" @contextmenu.prevent="actions.songMenu(s.row, $event)">
         <button type="button" :aria-current="isOpen(s.row.id)" :title="s.title" @click="choose(s.row.id)"><AppIcon name="song" /><span><b>{{ s.title }}</b><small>{{ ago(s.row.changed) }}</small></span><SyncState v-if="synced" :of="`song:${s.row.id}`" /></button>
         <IconButton small icon="more" :label="t('menu.of', { name: s.title })" @click="actions.songMenu(s.row, $event.currentTarget as HTMLElement)" />
-      </div>
+      </div><AudioFolder v-if="isOpen(s.row.id)" :song="s.row.id" /></template>
       <p v-if="!songs.length" class="none">{{ t(find ? "explorer.nothing" : "explorer.noSongs") }}</p>
       <h3 :title="shareText()"><span>{{ t("modules.title") }}</span><IconButton id="newModule" small icon="add" :label="t('modules.add')" @click="actions.newModule()" /></h3>
       <div v-for="m in modules" :key="m.row.id" class="item" :class="{ on: files.open.module?.id === m.row.id }" :data-module="m.row.name" @contextmenu.prevent="actions.moduleMenu(m.row, $event)">

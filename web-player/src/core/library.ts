@@ -94,9 +94,10 @@ export class Library {
   freeModule(name: string, not?: string) { return unused(/\.soraoto$/.test(name) ? name : `${name}.soraoto`, this.#shelf.modules.filter((m) => m.id !== not).map((m) => m.name), numbered); }
   /** A row that is not kept yet. `write` keeps it. */
   draft(text: string, made = Date.now()): SongRow { return { id: newId(), text, made, changed: made, rev: 0 }; }
-  /** `like` is a song whose audio files the new one has too. With `older` they are those before another device brought its own. */
-  async addSong(text: string, made?: number, like?: string, older = false) {
-    const row = this.draft(text, made), files = like === undefined ? [] : this.assetsOf(like, older);
+  /** `like` brings the audio files of the new song, or is a song whose audio files the new one has too. With `older` they are those before another device brought its own. */
+  async addSong(text: string, made?: number, like?: string | ((song: string) => Promise<void>), older = false) {
+    const row = this.draft(text, made), files = typeof like !== "string" ? [] : this.assetsOf(like, older);
+    if (typeof like === "function") await like(row.id);
     for (const { id: _, at: __, ...a } of files) await this.putAsset({ ...a, song: row.id });
     return this.write("songs", row);
   }
