@@ -20,7 +20,7 @@ export type Mode = "off" | "connecting" | "waiting" | "on" | "lost";
 export type Trouble = "absent" | "blocked" | "permission" | "refused" | "busy" | "version";
 export interface ServerState {
   mode: Mode; trouble: Trouble | null; /** The number to compare, and the page of the server with the same one. */ waiting: { code: string; url: string } | null; /** The browser probably asks the user whether the page may speak with this computer. */ asking: boolean;
-  port: number; auto: boolean; /** What goes over the line is packed. */ compress: boolean; /** The user has allowed this page there once. */ allowed: boolean;
+  port: number; auto: boolean; /** What goes over the WebSocket is packed. Inside one computer that mostly takes time. */ compress: boolean; /** The user has allowed this page there once. */ allowed: boolean;
   server: Server | null; plugins: readonly Served[]; /** Programs that the server cannot use. */ broken: readonly { name: string; reason: string }[]; files: readonly ServerFile[]; free: number | null;
   /** Instruments that make sound now. */
   busy: ReadonlySet<string>; /** Files on their way to the server, by the plugin and the path. */ coming: Readonly<Record<string, number>>;
@@ -39,8 +39,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const stub = (size: number) => ({ size, type: "" }) as Blob;
 
 export class SoundServer {
-  #db: Database; #local: Bodies; #out: Outside; #line: Line | null = null; #settings: Settings = { id: "server", port: PORT, auto: true, compress: true, keys: {} }; #seen: Seen = { id: "served", plugins: [], files: [] };
-  #state: ServerState = { mode: "off", trouble: null, waiting: null, asking: false, port: PORT, auto: true, compress: true, allowed: false, server: null, plugins: [], broken: [], files: [], free: null, busy: new Set(), coming: {} };
+  #db: Database; #local: Bodies; #out: Outside; #line: Line | null = null; #settings: Settings = { id: "server", port: PORT, auto: true, compress: false, keys: {} }; #seen: Seen = { id: "served", plugins: [], files: [] };
+  #state: ServerState = { mode: "off", trouble: null, waiting: null, asking: false, port: PORT, auto: true, compress: false, allowed: false, server: null, plugins: [], broken: [], files: [], free: null, busy: new Set(), coming: {} };
   #listeners = new Set<(s: ServerState) => void>(); #told = new Set<(what: Told) => void>(); #opened = new Map<string, Promise<Opened>>();
   #timer?: ReturnType<typeof setTimeout>; #tries = 0; #stop: AbortController | null = null; #loads = 0;
   /** The user ended the work of these. It goes on when the user says so. */
