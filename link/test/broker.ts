@@ -53,7 +53,7 @@ export async function start(vars: Record<string, string> = {}) {
   const said: string[] = [];
   const mf = new Miniflare(convert({
     workers: [{ ...o, modules: [{ type: "ESModule", path: join(dir, "index.js") }], modulesRoot: dir, routes: undefined, name: "link",
-    bindings: { ...(o.bindings as object), ...SECRETS, TURN_API: `${cloudUrl}/turn`, USAGE_API: `${cloudUrl}/usage`, ...vars } }],
+    bindings: { ...(o.bindings as object), ...SECRETS, PERIOD_DAY: "1", TURN_API: `${cloudUrl}/turn`, USAGE_API: `${cloudUrl}/usage`, ...vars } }],
     handleRuntimeStdio: (out: NodeJS.ReadableStream, err: NodeJS.ReadableStream) => { for (const s of [out, err]) s.on("data", d => said.push(String(d))); },
   } as unknown as Parameters<typeof convert>[0]));
   const url = (await mf.ready).href.replace("http", "ws"), db = await mf.getD1Database("DB");

@@ -1,4 +1,6 @@
 // The operator's command, on a database of its own.
+import { unstable_readConfig as readConfig } from "wrangler";
+import { day as asDay, periodStart } from "../src/period.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -30,7 +32,9 @@ test("a code from its making to its end", async () => {
 });
 
 test("the usage by month and code", () => {
-  const now = new Date(), day = (back: number, d: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, d)).toISOString().slice(0, 10);
+  // Day `d` of a period, which begins on the day that the configuration says.
+  const from = Number(readConfig({ config: fileURLToPath(new URL("../wrangler.jsonc", import.meta.url)), env: "dev" }).vars.PERIOD_DAY), now = Date.now();
+  const day = (back: number, d: number) => asDay(Date.parse(periodStart(now, from, back)) + (d - 1) * 86_400_000);
   sql("INSERT INTO codes (id, hash, tag, name, created, expires, cap) VALUES (8, 'h8', 't8', 'eight', 1, 1, 1)");
   sql(`INSERT INTO usage (code, day, bytes) VALUES (8, '${day(0, 1)}', 1000000000), (8, '${day(1, 1)}', 2000000000), (8, '${day(1, 28)}', 250000000), (8, '${day(11, 1)}', 7000000000), (8, '${day(12, 28)}', 9000000000), (0, '${day(1, 1)}', 6000000000)`);
   const rows = (o: string) => o.split("\n").filter(l => /\d{4}-\d\d/.test(l)).map(l => l.split("│").slice(2, -1).map(c => c.trim().replaceAll("'", "")));

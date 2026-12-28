@@ -22,7 +22,7 @@
         { "name": "CODES", "namespace_id": "13002", "simple": { "limit": 10, "period": 60 } },
         { "name": "ISSUES", "namespace_id": "13003", "simple": { "limit": 10, "period": 60 } }
       ],
-      "vars": { "PERIOD_DAY": "1", "DEVICE_SECONDS": "60", "SILENT_SECONDS": "90", "TURN_API": "https://rtc.live.cloudflare.com/v1/turn/keys", "USAGE_API": "https://api.cloudflare.com/client/v4/graphql" }
+      "vars": { "PERIOD_DAY": "28", "DEVICE_SECONDS": "60", "SILENT_SECONDS": "90", "TURN_API": "https://rtc.live.cloudflare.com/v1/turn/keys", "USAGE_API": "https://api.cloudflare.com/client/v4/graphql" }
     },
     "production": {
       "name": "soraoto-link",
@@ -35,7 +35,7 @@
         { "name": "CODES", "namespace_id": "13012", "simple": { "limit": 10, "period": 60 } },
         { "name": "ISSUES", "namespace_id": "13013", "simple": { "limit": 10, "period": 60 } }
       ],
-      "vars": { "PERIOD_DAY": "1", "DEVICE_SECONDS": "60", "SILENT_SECONDS": "90", "TURN_API": "https://rtc.live.cloudflare.com/v1/turn/keys", "USAGE_API": "https://api.cloudflare.com/client/v4/graphql" }
+      "vars": { "PERIOD_DAY": "28", "DEVICE_SECONDS": "60", "SILENT_SECONDS": "90", "TURN_API": "https://rtc.live.cloudflare.com/v1/turn/keys", "USAGE_API": "https://api.cloudflare.com/client/v4/graphql" }
     }
   }
 }

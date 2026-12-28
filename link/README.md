@@ -129,7 +129,9 @@ GitHubからの公開に使う[`CLOUDFLARE_API_TOKEN`](../site/README.md#初め�
 
 ### 6. 請求期間
 
-Cloudflareの請求の画面で、期間の始まりの日を確かめる。1日でなければ`wrangler.jsonc`の`PERIOD_DAY`(1〜28、UTC)を直す。
+TURNの無料枠の期間は、Realtimeの更新日に合わせる。Cloudflareの「請求」→「サブスクリプション」で「Realtime」の更新日を見て、その日を`wrangler.jsonc`の`PERIOD_DAY`(1〜28、UTC)に書く。今は毎月28日なので`28`にしている。Realtimeを契約し直したときは、確かめ直す。
+
+Cloudflareの「支出上限」は、WorkersとDurable Objectsだけが対象で、TURNは止まらない(2026年12月に確認)。
 
 ### 7. Secretの登録
 
