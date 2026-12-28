@@ -34,4 +34,4 @@ When two tracks play one instrument, such as the right and left hand of a piano,
 
 ## Make a track sound more human {#human}
 
-Under **Humanize** in **Track settings**, enter values such as `5ms` for the timing and `0.05` for the strength. Notes then vary a little in time and loudness. The same song always varies in the same way.
+Under **Humanize** in **Track settings**, enter values such as `5ms` for the timing and `0.05` for the velocity. Notes then vary a little in time and loudness. The same song always varies in the same way.

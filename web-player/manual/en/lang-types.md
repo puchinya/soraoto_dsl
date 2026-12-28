@@ -60,7 +60,7 @@ The `_` only separates the digits of a large number. It does not change the valu
 | `Pan`, `Balance` | Numbers from −1 to 1 |
 | `Width` | Numbers from 0 to 2 |
 
-If you are not sure, use `Int` to count or number things, and `Norm` for shares and strengths.
+If you are not sure, use `Int` to count or number things, and `Norm` for shares and velocities.
 
 ## Types with a unit {#measures}
 

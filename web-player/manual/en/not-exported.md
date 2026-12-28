@@ -21,7 +21,7 @@ The bottom left of the screen shows the number of errors. Click it for a list. T
 
 - Something is missing: check **M** and **S** of the tracks. They also affect exported audio.
 - The level differs: check **Normalize** under **WAV export** in the **Song settings**.
-- The end of the reverb is cut: raise **Longest tail** in the same place.
+- The end of the reverb is cut: raise **Longest audio tail** in the same place.
 
 Settings of the app, such as **Loudest level** and the **Metronome**, are not in exported audio.
 

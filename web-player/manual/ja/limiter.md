@@ -21,6 +21,6 @@ section A 2 { Drums { @16 loop { Kick: x...x...x...x... |  Clap: ....x.......x..
 
 音量の目安は、[曲全体の音量を整える](loudness.md)にあります。
 
-## つまみ {#controls}
+## パラメータ {#controls}
 
 ::parameters Limiter *

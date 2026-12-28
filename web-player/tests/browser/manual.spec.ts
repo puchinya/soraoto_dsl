@@ -129,7 +129,7 @@ test("an example becomes a song of its own", async ({ page }) => {
 
 test("the steps of the first song lead to a WAV file", async ({ page }) => {
   const button = (name: string) => page.getByRole("button", { name, exact: true }), tab = (name: string) => page.getByRole("tab", { name, exact: true }).click(), clip = (track: string) => page.locator(`[data-clip="A/${track}"]`), dialog = page.locator("dialog[open]");
-  const repeat = async (to: string) => { await button("Repeat bars").click(); await dialog.getByLabel("First bar").fill("1"); await dialog.getByLabel("Last bar").fill(to); await dialog.getByLabel("How often").selectOption({ label: "To the end of the section" }); await dialog.getByRole("button", { name: "Repeat", exact: true }).click(); await expect(dialog).toHaveCount(0); };
+  const repeat = async (to: string) => { await button("Loop bars").click(); await dialog.getByLabel("First bar").fill("1"); await dialog.getByLabel("Last bar").fill(to); await dialog.getByLabel("How often").selectOption({ label: "To the end of the section" }); await dialog.getByRole("button", { name: "Loop", exact: true }).click(); await expect(dialog).toHaveCount(0); };
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("./"); await button("New song Begin with eight empty bars").click();
   await page.getByLabel("Tempo").fill("100"); await page.keyboard.press("Enter");
@@ -142,7 +142,7 @@ test("the steps of the first song lead to a WAV file", async ({ page }) => {
   // Chords and bass
   await button("Chords of A").click();
   for (const [bar, chord] of ["C", "G", "Am", "F"].entries()) { await page.locator(`[data-bar="${bar}"]`).click(); await page.locator(".words", { hasText: "In the key" }).getByRole("button", { name: chord, exact: true }).click(); }
-  await page.locator('[data-bar="4"]').click(); await button("Repeat the four bars before").click();
+  await page.locator('[data-bar="4"]').click(); await button("Loop the four bars before").click();
   await expect(editor(page)).toContainText("C | G | Am | F | C | G | Am | F |");
   const add = async (name: string, sound: string) => { await button("Add a track").click(); await dialog.getByLabel("Name").fill(name); await dialog.getByRole("radio", { name: sound, exact: true }).click(); await dialog.getByRole("button", { name: "Add", exact: true }).click(); await expect(clip(name)).toBeVisible(); };
   const fromChords = async (track: string, macro: string) => { await clip(track).click(); await tab("Clip"); const list = page.getByLabel("From the chords"); await list.selectOption({ label: (await list.locator("option", { hasText: macro }).textContent())! }); await expect(editor(page)).toContainText(new RegExp(`${track} = chords \\|> ${macro}`)); };
@@ -155,7 +155,7 @@ test("the steps of the first song lead to a WAV file", async ({ page }) => {
   await repeat("4");
   // Sound
   for (const [name, level] of [["Keys", "-6"], ["Bass", "-3"], ["Lead", "-4"]]) { const db = page.getByRole("spinbutton", { name: `Decibels of ${name}` }); await db.fill(level); await db.press("Enter"); }
-  await page.locator('.column[data-channel="Lead"]').click(); await tab("Connections"); await button("Connect Lead to Hall").click();
+  await page.locator('.column[data-channel="Lead"]').click(); await tab("Routing"); await button("Connect Lead to Hall").click();
   await expect(editor(page)).toContainText(/send \{ Hall: /);
   await expect(page.locator("#problemsBtn")).toHaveText("No errors");
   // WAV
@@ -251,7 +251,7 @@ test("each area and each mistake has a way to its page", async ({ page }) => {
   const heading = help(page).locator("h1"), about = async (name: string, to: string) => { const area = page.locator(`[data-about="${name}"]`); await area.click(); await expect(heading, name).toHaveText(to); await page.getByRole("button", { name: "Close the help" }).click(); await expect(area).toBeFocused(); };
   await page.locator('[data-clip$="/Bass"]').first().click();
   const source = await editor(page).innerText();
-  for (const [tab, name, to] of [["Notes", "notes", "Write and edit notes"], ["Clip", "clip", "Make and copy clips"], ["Sound and effects", "sound", "Choose an instrument and shape its sound"], ["Connections", "route", "Share reverb and echo with a bus"], ["Automation", "automation", "Change a sound over time"], ["Track settings", "track", "Add and organize tracks"], ["Section settings", "section", "Build a song from sections"], ["Chords", "chords", "Enter chords and build a backing"]]) { await page.getByRole("tab", { name: tab, exact: true }).click(); await about(name, to); }
+  for (const [tab, name, to] of [["Notes", "notes", "Write and edit notes"], ["Clip", "clip", "Make and copy clips"], ["Sound and effects", "sound", "Choose an instrument and shape its sound"], ["Routing", "route", "Share reverb and echo with a bus"], ["Automation", "automation", "Change a sound over time"], ["Track settings", "track", "Add and organize tracks"], ["Section settings", "section", "Build a song from sections"], ["Chords", "chords", "Enter chords and build a backing"]]) { await page.getByRole("tab", { name: tab, exact: true }).click(); await about(name, to); }
   for (const [view, to] of [["sections", "Build a song from sections"], ["mixer", "Balance volume and pan"], ["definitions", "Reuse phrases with variables"], ["song", "Set the tempo, meter and key"]]) { await page.locator(`[data-view=${view}]`).click(); await about(view, to); }
   expect(await editor(page).innerText()).toBe(source); await expect(page.locator("#undoBtn")).toBeDisabled(); await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "idle"); await expect(page.locator("[data-song]")).toHaveCount(0);
   // A mistake leads to its own part of the page, and its line still leads to the source.

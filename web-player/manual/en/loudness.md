@@ -8,11 +8,11 @@ While the song plays, its loudness is at the bottom of the screen.
 
 | Number | Meaning |
 |---|---|
-| **Now** | The last 3 seconds (LUFS) |
-| **All** | The average since playing began (LUFS) |
+| **S** | Short-term: the last 3 seconds (LUFS) |
+| **I** | Integrated: The average since playing began (LUFS) |
 | **Peak** | The highest peak (dB). It turns red near 0 dB |
 
-For the loudness of the song, play it from start to end and read **All**. Many video and music services play songs at around -14 LUFS.
+For the loudness of the song, play it from start to end and read **I**. Many video and music services play songs at around -14 LUFS.
 
 ## Prevent distortion {#limiter}
 

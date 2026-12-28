@@ -24,6 +24,6 @@ section A 4 {
 
 トラック全体の音量は、[ミキサー](mix.md)のフェーダーで決めます。
 
-## つまみ {#controls}
+## パラメータ {#controls}
 
 ::parameters Gain *

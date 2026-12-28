@@ -6,7 +6,7 @@
 title: "曲名"
 tempo: 数
 meter: 分子/分母
-key: 音の名前.音階
+key: 音の名前.スケール
 tuning: 周波数
 sample_rate: 周波数
 bit_depth: ビット数
@@ -29,7 +29,7 @@ section A 4 {
 }
 ```
 
-聞こえ方: 8分の6拍子の、ゆったりした分散和音です。全体の高さが、ふつうよりわずかに高くなります。
+聞こえ方: 8分の6拍子の、ゆったりした分散和音です。全体のピッチが、ふつうよりわずかに高くなります。
 
 ## 設定の一覧 {#settings}
 
@@ -38,21 +38,21 @@ section A 4 {
 | `title` | 曲名の文字列 | なし |
 | `tempo` | 1分間の4分音符の数。0より大きい数 | `120` |
 | `meter` | 拍子。分母は1、2、4、8、16、32、64のどれか | `4/4` |
-| `key` | 調と音階 | なし |
+| `key` | キーとスケール | なし |
 | `tuning` | A4の周波数 | `440hz` |
 | `sample_rate` | 書き出す音声の、1秒間の値の数 | `48khz` |
 | `bit_depth` | 書き出す音声の、1つの値の細かさ。`16bit`、`24bit`、`32bit` | `24bit` |
 
 - `tempo`は、`tempo: 88bpm`とも書けます。拍子が6/8でも、4分音符の数です。
 - `tempo`と`meter`は、[セクションごと](lang-section.md#time)に変えられます。
-- `key`は1曲に1つです。途中で移調するには、[アレンジ](lang-arrangement.md)で`Chorus(key: +2)`と書きます。
+- `key`は1曲に1つです。途中でトランスポーズするには、[アレンジ](lang-arrangement.md)で`Chorus(key: +2)`と書きます。
 - 音声を書き出すときの値は、[`render`](lang-output.md)で別に決められます。
 
-## 調と音階 {#keys}
+## キーとスケール {#keys}
 
 `key`の音の名前は大文字で、`C.major`、`F#.minor`、`Bb.dorian`のように書きます。
 
-| 音階 | 根音からの半音の数 |
+| スケール | ルートからの半音の数 |
 |---|---|
 | `major` | 0 2 4 5 7 9 11 |
 | `minor`、`natural_minor` | 0 2 3 5 7 8 10 |
@@ -67,13 +67,13 @@ section A 4 {
 | `minor_pentatonic` | 0 3 5 7 10 |
 | `chromatic` | 12の音の全部 |
 
-調は、音符の高さを変えません。`c4`は、どの調でもC4です。次のときに使います。
+キーは、ノートのピッチを変えません。`c4`は、どのキーでもC4です。次のときに使います。
 
 - [度数のコード](lang-chords.md#degrees)の`V`や`5`を、実際のコードにする
-- 関数の[`degree`](lang-functions.md#chords)で、音階の音を求める
-- ピアノロールで、音階の音を見分ける
+- 関数の[`degree`](lang-functions.md#chords)で、スケールの音を求める
+- ピアノロールで、スケールの音を見分ける
 
 ## 関連するページ {#related}
 
-- [テンポ、拍子、調を決める](song-settings.md): 画面での変え方
+- [テンポ、拍子、キーを決める](song-settings.md): 画面での変え方
 - [セクション](lang-section.md): 途中で変える

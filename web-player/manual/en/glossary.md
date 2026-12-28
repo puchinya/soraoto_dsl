@@ -26,26 +26,34 @@ Short explanations of the words in the manual and on the screen.
 | Word | Meaning |
 |---|---|
 | Attack, release | How long a sound takes to rise, and to fade after the key goes up |
-| Automation | Moving a control during the song |
+| Automation | Moving a parameter during the song |
 | Compressor | Holds back loud parts, so that the volume varies less |
 | Cutoff | Where a filter starts to take sound away |
+| Cycle | Playing a range over and over. The song itself stays as it is |
 | dB (decibel) | The unit of volume. 0 dB is the reference, and -6 dB is about half the amplitude |
 | Delay | An echo |
 | Ducking | Turning a sound down only while another plays |
 | Envelope | How a value moves from the start of a sound to its end |
-| EQ | Changes the volume of each range of pitch |
+| EQ | Changes the volume of each range of frequencies |
 | Filter | Takes highs or lows away |
+| Gate | The part of the length of a note that sounds |
+| Latency | The delay between an action and its sound |
 | Limiter | Keeps the sound below a level |
 | LFO | Moves a value slowly up and down |
+| Loudness | How loud people hear a sound. Short-term covers the last 3 seconds, integrated the average since the start |
 | LUFS | A unit of loudness as people hear it |
 | Mix | Putting the tracks together into one sound |
 | Oscillator | The part of a synthesizer that makes the first wave |
 | Overtones | Finer waves above the pitch of a note. They make its tone |
 | Pan | The place between left and right |
+| Pre-fader, post-fader | Whether a send takes the sound before or after the fader |
+| Quantize | Moving notes onto the grid |
 | Reverb | The sound of a room or hall |
+| Routing | Where each sound goes |
 | Sample rate | How many values per second audio has |
-| Send | Giving a part of a sound to a bus |
+| Send | Giving a part of a sound to a bus. The amount is the send level |
 | Sidechain | Letting another sound control an effect |
+| Stereo width | How far a sound spreads between left and right |
 
 ## soraoto {#soraoto}
 
@@ -55,8 +63,10 @@ Short explanations of the words in the manual and on the screen.
 | Bus | Takes the sound that several tracks send | [Share reverb and echo](sends.md) |
 | Clip | What one track plays in one section | [Make and copy clips](clips.md) |
 | Instrument | Turns notes into sound, such as SuperSynth | [Choose an instrument](sounds.md) |
+| Loop | Bars that repeat a set number of times, as a part of the song | [Loop bars](repeats.md) |
 | Macro | Changes a performance, or makes one from chords | [Standard macros](standard-macros.md) |
 | Master | Where all sounds come together at the end | [Loudness](loudness.md) |
+| Note | One sound with a pitch, a length and a velocity | [Write notes](notes.md) |
 | Plugin | An instrument or an effect | [Add plugins](plugins.md) |
 | Preset | A named set of values for the controls | [Save your own presets](presets.md) |
 | Section | A part of a song, such as an intro or a chorus | [Build a song from sections](sections.md) |

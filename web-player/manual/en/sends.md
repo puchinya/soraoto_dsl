@@ -10,10 +10,10 @@ Put a reverb or an echo on one bus and send several tracks to it. They then soun
 
 ## Send a track to it {#send}
 
-![The connections, with the level of the send and the table of all connections](../figures/en/routing.webp)
+![The routing, with the level of the send and the table of all routing](../figures/en/routing.webp)
 
-1. Click the head of the track and open :icon-route: **Connections**.
-2. Under **All connections**, click ＋ in the column of the bus.
+1. Click the head of the track and open :icon-route: **Routing**.
+2. Under **All routing**, click ＋ in the column of the bus.
 3. Under **Sends**, set the level with the knob. Higher is deeper.
 
 When in doubt, begin near -15 dB and stop where you only just notice it. That sounds natural.
@@ -30,7 +30,7 @@ When in doubt, begin near -15 dB and stop where you only just notice it. That so
 
 If the bass goes down for the moment of each kick, the two do not clash, and the lows are clear. This is called ducking.
 
-1. Click the head of the track to turn down, such as the bass, and open :icon-route: **Connections**.
+1. Click the head of the track to turn down, such as the bass, and open :icon-route: **Routing**.
 2. Under **Ducking**, choose the sound that triggers it from **Go down while this plays**. For drums, you can choose only the kick.
 3. Set the **Amount**. Try about -3 to -6 dB first.
 

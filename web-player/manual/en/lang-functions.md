@@ -27,7 +27,7 @@ section A 4 {
 }
 ```
 
-What you hear: over 4 bars it grows louder, slowly at first and faster later. The strength varies a little from note to note.
+What you hear: over 4 bars it grows louder, slowly at first and faster later. The velocity varies a little from note to note.
 
 ## Numbers {#numbers}
 

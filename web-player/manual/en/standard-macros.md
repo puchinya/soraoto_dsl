@@ -8,11 +8,11 @@ Write them after `|>`. Give arguments as `name: value`. You may leave out those 
 
 ### Humanize {#humanize}
 
-Varies the start and the strength of notes a little. The same `seed` always gives the same result.
+Varies the start and the velocity of notes a little. The same `seed` always gives the same result.
 
 ::macro Humanize
 | `timing` | How far the start may move, such as `10ms` or `1/64` |
-| `velocity` | How much the strength may change, from 0 to 1 |
+| `velocity` | How much the velocity may change, from 0 to 1 |
 | `seed` | A number that decides the result. Needed when you use one of the other two |
 
 ```soraoto example=macro-humanize
@@ -76,7 +76,7 @@ Plays every n-th note louder.
 
 ::macro Accent
 | `every` | One in how many notes |
-| `amount` | What to multiply the strength by. Below 1, the note gets softer |
+| `amount` | What to multiply the velocity by. Below 1, the note gets softer |
 | `offset` | Which note comes first. 0 is the first note |
 
 ```soraoto example=macro-accent

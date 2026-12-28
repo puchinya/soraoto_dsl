@@ -55,10 +55,10 @@ The manual explains behavior; it never defines it. When it disagrees with a spec
 
 Use the terms that DAWs commonly use, in the screen, the messages, and the user manual. People who know another DAW must recognize them without an explanation.
 
-- **Choose:** take the term that established DAWs (such as Logic Pro, Cubase, Ableton Live, and Studio One) use in that language. In Japanese this is usually the katakana term: センド, パン, ベロシティ, クオンタイズ. If they differ, take the one most of them share.
+- **Choose:** Logic Pro comes first. Use the term of its official user guide in that language (<https://support.apple.com/ja-jp/guide/logicpro/welcome/mac> for Japanese), including its spelling. Only when Logic Pro has no such term, take the one that most other established DAWs (such as Cubase, Ableton Live, and Studio One) share. Check the guide instead of relying on memory.
 - **Do not paraphrase:** do not replace a common term with a plain description or a word of our own, such as 送り for センド or 左右 for パン. If beginners may not know it, keep the term and explain it in the glossary or a hint.
 - **One term for one thing:** use the same term in `web-player/src/i18n/`, the descriptions of instruments and effects, and both languages of the manual. Before adding a term, search for the one already in use.
-- **Exceptions:** names in soraotoDSL stay as the specification defines them. Concepts that only soraoto has, such as shared modules, may have their own names, listed in the glossary.
+- **Exceptions:** names in soraotoDSL stay as the specification defines them. Concepts that only soraoto has, such as shared modules, may have their own names, listed in the glossary. What a track plays in one section stays クリップ (clip), not リージョン (region).
 
 ## Working rules
 

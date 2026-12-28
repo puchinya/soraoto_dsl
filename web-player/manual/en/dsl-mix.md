@@ -46,7 +46,7 @@ What you hear: the bass goes down with each kick. The lead slowly gets brighter,
 | `sound: SuperSynth.ep_keys` | Instrument and preset |
 | `gain: -8db` | Volume |
 | `pan: -0.1` | Left and right. -1 is left, 1 is right |
-| `width: 1.2` | Width |
+| `width: 1.2` | Stereo width |
 | `mute: true` | Silent |
 | `effects { … }` | Effects, in the order you write them |
 | `send { Room: -13db }` | How much goes to a bus. With `pre` after it, the sound before the volume |
@@ -91,7 +91,7 @@ Lead.sound.filter_cutoff { 900hz -> 5khz ease_in | ~ | 5khz -> 1.5khz | ~ | }
 | `~` | Stays at the value before |
 | `Lead.effects.Delay.mix` | A control of an effect |
 | `Lead.send.Room` | How much is sent |
-| `Lead.dynamics { p -> f }` | The strength of the notes |
+| `Lead.dynamics { p -> f }` | The velocity of the notes |
 | `Piano.sustain { 1 }` | The pedal |
 
 After the section, the value of the track is back. Without any bar line, the movement takes the whole section.

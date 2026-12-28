@@ -20,7 +20,7 @@ The filter takes away highs or lows to set the brightness. It has an envelope of
 
 ::parameters SuperSynth filter_* keytrack velocity_to_filter pressure_to_filter stereo_filter
 
-## Repeating movement {#lfo}
+## Modulation {#lfo}
 
 An LFO moves a value up and down at a steady speed. Use the first for vibrato and wah, and the second to move the waveform.
 

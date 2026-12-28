@@ -3,7 +3,7 @@
 A drum part is a stack of rows (lanes), one for each drum. Each character is one step.
 
 ```syntax
-TrackName { @unit !strength Lane: steps | steps |  Lane: steps | }
+TrackName { @unit !velocity Lane: steps | steps |  Lane: steps | }
 ```
 
 ## Example {#example}
@@ -43,7 +43,7 @@ What you hear: a rhythm that takes all but the hi-hat from a fragment. In bar 4,
 
 ## Steps {#cells}
 
-| Character | Hit | Strength |
+| Character | Hit | Velocity |
 |---|---|---|
 | `.` | None | |
 | `x` | Normal | 0.8 |
@@ -57,9 +57,9 @@ What you hear: a rhythm that takes all but the hi-hat from a fragment. In bar 4,
 - For `Hat`, `x`, `X` and `g` are closed. `o` makes it open.
 - The one before an `f` comes earlier by a quarter of a step or 20 milliseconds, whichever is shorter.
 
-## Strength {#strength}
+## Velocity {#strength}
 
-With a `!` or [`Drums.dynamics`](lang-automation.md#dynamics) for the part, the strengths in the table are multiplied by that strength ÷ 0.65, up to 1. With `!mf`, they stay as in the table. For a single step, use `free`, `X` or `g`.
+With a `!` or [`Drums.dynamics`](lang-automation.md#dynamics) for the part, the velocities in the table are multiplied by that velocity ÷ 0.65, up to 1. With `!mf`, they stay as in the table. For a single step, use `free`, `X` or `g`.
 
 ## Repeat and replace {#repeat}
 

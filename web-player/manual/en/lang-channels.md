@@ -101,7 +101,7 @@ Gives all notes of the track small deviations. It works last, after all macros.
 | Item | Value | Without it |
 |---|---|---|
 | `timing` | How far notes may move, such as `5ms` or `1/64` | `0` |
-| `velocity` | How much the strength may change, 0 to 1 | `0` |
+| `velocity` | How much the velocity may change, 0 to 1 | `0` |
 | `seed` | A number that chooses the deviations. A whole number from 0 | `0` |
 
 ## Related pages {#related}

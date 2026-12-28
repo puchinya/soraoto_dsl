@@ -1,6 +1,6 @@
 # How to write notes
 
-Pitch, length, strength and the way of playing are short signs.
+Pitch, length, velocity and the way of playing are short signs.
 
 ## Example {#example}
 
@@ -57,7 +57,7 @@ f4:3 e d:2!f _:2 |
 
 An `@` before the first bar is for all bars. Inside a bar, it lasts until the end of that bar. Without any, the unit is `@4`.
 
-## Strength {#strength}
+## Velocity {#strength}
 
 After `!`, write a sign or a number from 0 to 1. `d4!f` is for that note only, and `!mf` before the first bar is for all notes.
 
@@ -84,7 +84,7 @@ Notes in `[ ]` sound together. For melodies that move on their own, write each i
 | `c4{ grace: d4 }` | A short note right before it |
 | `c4{ pitch_curve: curve { 0st -> 2st } }` | Rises by two semitones while it lasts |
 
-To combine them, write the length, the sign, the strength, the `{ }` and the number of times in this order, without spaces.
+To combine them, write the length, the sign, the velocity, the `{ }` and the number of times in this order, without spaces.
 
 ## Notes off the beat {#free}
 

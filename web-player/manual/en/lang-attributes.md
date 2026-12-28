@@ -47,7 +47,7 @@ What you hear: two short notes, then a long one that sways. Bar 2 begins with qu
 
 ## Ornaments {#grace}
 
-The notes in `grace` sound right before the main note, which keeps its place and length. Each lasts a thirty-second note or a quarter of the main note, whichever is shorter. Its strength is 0.8 times that of the main note.
+The notes in `grace` sound right before the main note, which keeps its place and length. Each lasts a thirty-second note or a quarter of the main note, whichever is shorter. Its velocity is 0.8 times that of the main note.
 
 ## Movement of the pitch {#curve}
 

@@ -49,7 +49,7 @@
 
 ## ほかの音楽ソフトに持っていけますか {#other-apps}
 
-[MIDI](export-midi.md)か[WAV](export-audio.md)で書き出します。MIDIには音符が、WAVには音色やエフェクトも入ります。
+[MIDI](export-midi.md)か[WAV](export-audio.md)で書き出します。MIDIにはノートが、WAVには音色やエフェクトも入ります。
 
 ## 録音した音を使えますか {#recording}
 

@@ -1,9 +1,9 @@
 # モジュレーション
 
-`modulate`は、音源のつまみを、LFOという周期的な波で揺らします。
+`modulate`は、音源のパラメータを、LFOという周期的な波で揺らします。
 
 ```syntax
-modulate { sound.つまみ: 量 { lfo: 波形  rate: 速さ  phase: 位置  seed: 番号 } }
+modulate { sound.パラメータ: 量 { lfo: 波形  rate: 速さ  phase: 位置  seed: 番号 } }
 ```
 
 ## 例 {#example}
@@ -34,9 +34,9 @@ section A 4 {
 
 ## 量 {#amount}
 
-量は、元の値から上下に揺れる幅です。つまみと同じ単位で書きます。元の値が1.2 kHzで量が`800hz`なら、400 Hzから2 kHzの間を動きます。つまみの範囲は越えません。
+量は、元の値から上下に揺れる幅です。パラメータと同じ単位で書きます。元の値が1.2 kHzで量が`800hz`なら、400 Hzから2 kHzの間を動きます。パラメータの範囲は越えません。
 
-元の値は、`sound`に書いた値か、[オートメーション](lang-automation.md)の値です。1つのつまみに、`modulate`をいくつも書くと、揺れを足します。
+元の値は、`sound`に書いた値か、[オートメーション](lang-automation.md)の値です。1つのパラメータに、`modulate`をいくつも書くと、揺れを足します。
 
 ## LFOの項目 {#lfo}
 
@@ -61,11 +61,11 @@ section A 4 {
 
 ## 使えるもの {#limits}
 
-- 揺らせるのは、途中の値を持つつまみだけです。`true`と`false`や、選択肢のつまみは揺らせません。
-- 音量や左右の位置は、`modulate`では揺らせません。[オートメーション](lang-automation.md)でくり返すか、音源のLFOのつまみを使います。
+- 揺らせるのは、途中の値を持つパラメータだけです。`true`と`false`や、選択肢のパラメータは揺らせません。
+- ボリュームやパンは、`modulate`では揺らせません。[オートメーション](lang-automation.md)でくり返すか、音源のLFOのパラメータを使います。
 - 揺らす元は、LFOだけです。
 
 ## 関連するページ {#related}
 
-- [SuperSynthのつまみ](supersynth-controls.md): 音源の中のLFOとエンベロープ
-- [音源とエフェクトの指定](lang-devices.md): つまみの名前
+- [SuperSynthのパラメータ](supersynth-controls.md): 音源の中のLFOとエンベロープ
+- [音源とエフェクトの指定](lang-devices.md): パラメータの名前

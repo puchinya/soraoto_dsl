@@ -26,7 +26,7 @@ What you hear: a basic rock beat. In the second half of bar 4, the snare builds 
 
 ## The characters {#cells}
 
-| Character | Meaning | Strength |
+| Character | Meaning | Velocity |
 |---|---|---|
 | `.` | Rest | |
 | `x` | Normal hit | 0.8 |

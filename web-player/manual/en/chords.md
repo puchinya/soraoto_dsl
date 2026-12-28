@@ -22,7 +22,7 @@ Chords that you choose one after another share the bar equally. To change their 
 |---|---|
 | **Clear** | Removes the chords of the bar |
 | **Go on with the chord before** | Holds the chord of the bar before |
-| **Repeat the four bars before** | Copies four bars, at bars 5, 9, 13 and so on |
+| **Loop the four bars before** | Copies four bars, at bars 5, 9, 13 and so on |
 
 ## Make sound from the chords {#make}
 

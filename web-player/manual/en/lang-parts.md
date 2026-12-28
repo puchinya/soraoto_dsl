@@ -3,7 +3,7 @@
 A part is what one track plays in one section. Its `{ }` holds bars and the forms below.
 
 ```syntax
-TrackName { @unit !strength bar | bar | … }
+TrackName { @unit !velocity bar | bar | … }
 ```
 
 ## Example {#example}
@@ -90,7 +90,7 @@ Bars and `loop` line up from the start of the section, in the order written. `ba
 free { 1.3+1/32 e5 1/8 !0.4  2.1 c5 1/4 !0.3 }
 ```
 
-Each note has its place, pitch and length, in this order. A strength and `{ }` can follow.
+Each note has its place, pitch and length, in this order. A velocity and `{ }` can follow.
 
 | Piece | How to write it |
 |---|---|

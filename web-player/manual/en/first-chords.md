@@ -9,7 +9,7 @@ Choose four chords, and let soraoto make a piano part and a bass from them.
 1. In the table of sections, click the ＋ in the row “A” and the column **Chords**.
 2. In the editor below, click bar 1, then click “C” next to **In the key**.
 3. In the same way, put “G” in bar 2, “Am” in bar 3 and “F” in bar 4.
-4. Click bar 5, then **Repeat the four bars before**.
+4. Click bar 5, then **Loop the four bars before**.
 
 Chords alone make no sound. The next steps make sound from them.
 

@@ -47,7 +47,7 @@ What you hear: in A, the sound goes left and right while it gets louder and brig
 | `Lead.send.Room` | The amount sent to a bus |
 | `Lead.sound.control` | A control of the instrument |
 | `Lead.effects.Delay.control` | A control of an effect |
-| `Lead.dynamics` | [The strength of the notes](lang-automation.md#dynamics) |
+| `Lead.dynamics` | [The velocity of the notes](lang-automation.md#dynamics) |
 | `Piano.sustain` and others | [Pedals](lang-performance.md#pedals) and ways to play an instrument |
 | `tempo` | [The tempo](lang-section.md#time) |
 
@@ -91,7 +91,7 @@ The way you write it decides the lengths.
 | `ease_in_out` | Slow at the start and end |
 | `step` | Keeps the first value, then changes at once at the end |
 
-## The strength of the notes {#dynamics}
+## The velocity of the notes {#dynamics}
 
 `Lead.dynamics` takes signs such as `p` and `f`, or numbers from 0 to 1. Each note uses the value at its start and does not change while it sounds. Only a `track` can have it. If a note has a `!`, that counts.
 

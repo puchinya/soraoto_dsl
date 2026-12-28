@@ -21,7 +21,7 @@ You can also right-click a knob and choose **Change it over time** to come here.
 
 ## Choose the shape {#shape}
 
-| **Shape** | Movement |
+| **Curve** | Movement |
 |---|---|
 | **Straight** | Changes at the same speed |
 | **Slow start** | Changes most near the end. Good for a build-up |

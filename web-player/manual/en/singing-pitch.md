@@ -29,6 +29,6 @@ To remove it, choose the note, right-click it, and choose **Reset the pitch**.
 > [!TIP]
 > This is not only for voices. Use it for string bends of a guitar or slides of a synth, too.
 
-## Draw inside a repeat {#repeats}
+## Draw inside a loop {#repeats}
 
 A line in a repeated bar is heard every time. To have it only once, first [make that bar its own](repeats.md#once).

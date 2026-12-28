@@ -53,7 +53,7 @@ test("notes: place, choose, move, stretch, copy, erase, and back", async ({ page
   await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 2, y - 30, { steps: 4 }); await page.mouse.move(x + 2, y - 39, { steps: 4 }); await page.mouse.up();
   await expect.poll(async () => (await text(page)).split("section A")[1].match(/[a-g][#b]?\d/)![0]).not.toBe(first);
   // Strength and more of the chosen note
-  await field(page.locator(".inspector"), "Strength", "!f");
+  await field(page.locator(".inspector"), "Velocity", "!f");
   await has(page, "!f");
   // The bar under the note
   const lane = page.locator("canvas.strength"), low = (await lane.boundingBox())!, foot = low.y + low.height - 5, high = low.height - 11;
@@ -61,7 +61,7 @@ test("notes: place, choose, move, stretch, copy, erase, and back", async ({ page
   await has(page, /[a-g][#b]?\d[^ |]*!0\.(3[89]|4\d?)/);
   await page.locator("#undoBtn").click();
   await has(page, /[a-g][#b]?\d[^ |]*!f/);
-  await button(page, "Strength of the notes").click();
+  await button(page, "Velocity of the notes").click();
   await expect(lane).toHaveCount(0);
 });
 
@@ -325,8 +325,8 @@ const band = async (page: Page, x: number) => { const box = (await page.locator(
 test("bars repeat and get a name, in the piano roll and with drums", async ({ page }) => {
   await write(page, SONG);
   await clip(page, "A/Keys").click();
-  await button(page, "Repeat bars").click();
-  await page.locator("dialog.ask select").selectOption("3"); await answer(page, ["2", "2"], "Repeat");
+  await button(page, "Loop bars").click();
+  await page.locator("dialog.ask select").selectOption("3"); await answer(page, ["2", "2"], "Loop");
   await has(page, "c4:4 | ( d4:4 | )*3 g4:4 |");
   // The band over the bars. The first bar has 4 quarter notes of 44 pixels.
   await band(page, 46 + 176 + 20); await item(page, /^Change how often/);
@@ -335,8 +335,8 @@ test("bars repeat and get a name, in the piano roll and with drums", async ({ pa
   await band(page, 46 + 176 + 20); await item(page, "Turn back into plain bars");
   await has(page, "c4:4 | d4:4 | d4:4 | _ | g4:4 |");
   // What does not fit is not taken.
-  await button(page, "Repeat bars").click(); await page.locator("dialog.ask select").selectOption("4");
-  await page.locator("dialog.ask input").nth(0).fill("5"); await page.locator("dialog.ask input").nth(1).fill("6"); await button(page.locator("dialog.ask"), "Repeat").click();
+  await button(page, "Loop bars").click(); await page.locator("dialog.ask select").selectOption("4");
+  await page.locator("dialog.ask input").nth(0).fill("5"); await page.locator("dialog.ask input").nth(1).fill("6"); await button(page.locator("dialog.ask"), "Loop").click();
   await expect(page.locator("dialog.ask [role=alert]")).toContainText("fit 2 times"); await button(page, "Cancel").click();
   await button(page, "Variables").click(); await item(page, /^Make bars/); await answer(page, ["riff", "1", "2"], "Make a variable");
   await has(page, /let riff = \{\s+@4 c4:4 \| d4:4 \|\s+\}/, "Keys { @4 $riff | d4:4 |");
@@ -378,11 +378,11 @@ test("a connected keyboard writes notes and hits", async ({ page }) => {
   await expect(page.getByLabel("MIDI keyboard").locator("option")).toHaveText(["None", "All that are connected", "Small keys"]);
   await page.keyboard.press("Escape");
   await button(page, "With notes").click();
-  await button(page, "Enter notes by keyboard").click();
+  await button(page, "Step input").click();
   // Two keys at once are a chord, and the next key comes after it.
   await press(0x90, 60, 82); await press(0x90, 64, 82); await press(0x80, 60, 0); await press(0x90, 64, 0); await press(0x90, 67, 122); await press(0x80, 67, 0);
   await has(page, /\[c4 e4?\](:2)?(!mf)? g4?(:2)?!ff/);
-  await clip(page, "A/Drums").click(); await button(page, "With drums").click(); await button(page, "Enter notes by keyboard").click();
+  await clip(page, "A/Drums").click(); await button(page, "With drums").click(); await button(page, "Step input").click();
   await press(0x90, 36, 120); await press(0x80, 36, 0); await press(0x90, 38, 64); await press(0x80, 38, 0);
   await has(page, /Kick: X\.{15}/, /Snare: \.x\.{14}/);
 });

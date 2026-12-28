@@ -4,7 +4,7 @@ What to do when there is a gap between a key and its sound, or when the sound do
 
 ## Shorten the delay {#shorter}
 
-1. Open **Audio** in :icon-settings: **Settings**, and set **Delay** to **Short**.
+1. Open **Audio** in :icon-settings: **Settings**, and set **Latency** to **Short**.
 2. If the sound begins to break up, go back to **Usual**.
 
 ## Check the devices {#devices}

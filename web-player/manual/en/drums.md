@@ -19,7 +19,7 @@ Choose it under **Hit to place** above the grid, then click a cell. To change a 
 
 | Hit | Sound | Letter in the source |
 |---|---|---|
-| **Medium** | The usual strength | `x` |
+| **Medium** | The usual velocity | `x` |
 | **Loud** | An accent | `X` |
 | **Soft** | A light ghost note | `g` |
 | **Open** | An open hi-hat | `o` |
@@ -34,9 +34,9 @@ Choose it under **Hit to place** above the grid, then click a cell. To change a 
 
 ## Make a fill {#fill}
 
-If the rhythm is a [repeat](repeats.md), you can change only the last bar of it.
+If the rhythm is a [loop](repeats.md), you can change only the last bar of it.
 
-1. Make the rhythm in the first bar, and use :icon-loop: **Repeat bars** to take it to the end of the section.
+1. Make the rhythm in the first bar, and use :icon-loop: **Loop bars** to take it to the end of the section.
 2. Right-click a cell in the bar for the fill and choose “Change only bar …”.
 3. Place the snare and toms.
 

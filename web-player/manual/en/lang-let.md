@@ -61,7 +61,7 @@ A fragment of notes, drums or chords can go through a macro first, as in `|> Tra
 A fragment follows the length of the bar, the chords and the key where you use it. These do not pass between the inside and the outside. Write what you need inside.
 
 - The unit of length, such as `@8`
-- The strength, such as `!mf`
+- The velocity, such as `!mf`
 - The octave of a note without one
 - A note that `~` holds
 
@@ -91,6 +91,6 @@ If names are the same, the inner one counts. The same place cannot have two of t
 
 ## Related pages {#related}
 
-- [Repeats and reuse](dsl-reuse.md): what to use it for
+- [Loops and reuse](dsl-reuse.md): what to use it for
 - [Expressions and operators](lang-expressions.md): the calculations that can stand after the `=`
 - [Shared modules](modules.md): use it in other songs, too

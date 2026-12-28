@@ -13,10 +13,10 @@ All buttons on the screen, and the menus that open with a right click. For a map
 | :icon-previous: **Back one bar**, :icon-next: **Forward one bar** | Moves to the start of a bar |
 | :icon-first: **To the start**, :icon-stop: **Stop** | Goes to the start of the song, or stops right there while it plays |
 | :icon-play: **Play** | Plays from where you are. While the song plays, it begins again from the start |
-| :icon-loop: **Repeat this section** | Plays only the open section, again and again |
+| :icon-loop: **Cycle this section** | Plays only the open section, again and again |
 | The display | Bar, beat, time, tempo, meter and key. All but the time [can be changed there](song-settings.md#display) |
 | :icon-metronome: **Metronome** | Clicks on the beat |
-| :icon-countIn: **Count one bar before playing** | Starts after one bar of clicks |
+| :icon-countIn: **Count-in of one bar** | Starts after one bar of clicks |
 | :icon-export: **Save and export** | Opens the menu below |
 | :icon-settings: **Settings** | Opens the [settings](settings.md) |
 | :icon-full: **Full screen** | Hides the bars of the browser. Only on [devices that can](screen.md#phone) |
@@ -63,7 +63,7 @@ Right-click the name of a section.
 | Entry | What it does |
 |---|---|
 | **Section settings** | Opens the number of bars, the tempo, the meter and more |
-| **Repeat this section** | Plays only that section, again and again |
+| **Cycle this section** | Plays only that section, again and again |
 | **Rename** | Changes the name everywhere it is used |
 | **Duplicate** | Makes another section with the same content |
 | **Add to the end of the arrangement** | Plays it once more at the end of the song |
@@ -76,7 +76,7 @@ Right-click the head of a track. Buses and the master have the menu, too.
 
 | Entry | What it does |
 |---|---|
-| **Sound and effects**, **Connections**, **Track settings** | Opens that editor |
+| **Sound and effects**, **Routing**, **Track settings** | Opens that editor |
 | **Add an effect** | Opens the list of effects |
 | **Rename** | Changes the name everywhere it is used |
 | **Duplicate** | Makes a track with the same sound, effects and volume |
@@ -102,17 +102,17 @@ Right-click in the piano roll.
 | Entry | What it does |
 |---|---|
 | **Copy**, **Cut**, **Paste** | Copies or moves the chosen notes |
-| **Repeat in the next bar** | Puts the chosen notes into the next bar as well |
+| **Duplicate to the next bar** | Puts the chosen notes into the next bar as well |
 | **Select all** | Chooses all notes of the clip |
 | **Up an octave**, **Down an octave** | Moves the chosen notes |
-| **Repeat bars** | Repeats the chosen bars as often as you say |
+| **Loop bars** | Repeats the chosen bars as often as you say |
 | **Make bars a variable** | Gives the chosen bars a name, to use them again |
 | **Put in a variable** | Puts a variable at that bar |
 | **Delete the chosen notes** | Deletes the chosen notes |
 
 While you edit singing, there are also **Enter the word**, **Enter many words**, **Move the words one note later**, **Move the words one note earlier** and **Reset the pitch**.
 
-Right-click the band of a repeat or a variable for **Turn back into plain bars** and **Empty these bars**.
+Right-click the band of a loop or a variable for **Turn back into plain bars** and **Empty these bars**.
 
 ## The menu of a control {#knob}
 
@@ -132,4 +132,4 @@ Right-click a control of an instrument or effect.
 | The text in the middle | What happened last |
 | :icon-server: Sound server | Whether it is connected. Shown only while you use it |
 | :icon-cloud: Google Drive | The state of the sync. Click it for the settings |
-| Loudness | **Now**, **All** and **Peak** |
+| Loudness | **S**, **I** and **Peak** |

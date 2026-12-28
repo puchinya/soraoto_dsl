@@ -24,8 +24,8 @@ Click a hit again to remove it. To place a louder or softer hit, choose **Loud**
 
 ## Repeat it for eight bars {#repeat}
 
-1. Click :icon-loop: **Repeat bars** above the grid.
-2. Set **First bar** and **Last bar** to 1, set **How often** to **To the end of the section**, and click **Repeat**.
+1. Click :icon-loop: **Loop bars** above the grid.
+2. Set **First bar** and **Last bar** to 1, set **How often** to **To the end of the section**, and click **Loop**.
 3. Click :icon-play: **Play** and listen.
 
 > [!TIP]

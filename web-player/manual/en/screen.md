@@ -6,7 +6,7 @@ The screen has a bar at the top, a list on the left, a table in the middle and a
 
 1. List: opens songs, samples and shared modules.
 2. Source: the song as text. :icon-source: shows or hides it.
-3. Playing: move by bars, stop, play and repeat.
+3. Playing: move by bars, stop, play and cycle.
 4. Display: the position, tempo, meter and key. You can change them here. The metronome is next to it.
 5. Main view: a table with a row for each section and a column for each track.
 6. Editor: changes the content of what you chose in the main view.
@@ -38,7 +38,7 @@ Beside these buttons, **Arrangement** shows the order in which the sections play
 | :icon-notes: **Notes** | Place notes in the piano roll or the drum grid |
 | :icon-clip: **Clip** | Make sound from the chords and apply macros |
 | :icon-sound: **Sound and effects** | Choose a preset and shape the sound |
-| :icon-route: **Connections** | Decide where sound goes, such as to a reverb bus |
+| :icon-route: **Routing** | Decide where sound goes, such as to a reverb bus |
 | :icon-automation: **Automation** | Change a value over time |
 | :icon-track: **Track settings** | Set the family of instruments and how it plays |
 | :icon-section: **Section settings** | Set the bars, tempo and more of a section |
