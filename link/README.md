@@ -69,30 +69,99 @@ npm run codes -- production issue --name "自宅のMac" --memo "居間" --field 
 
 ## 初めの準備
 
-開発用と本番用のそれぞれに行う。キーとトークンは、所有者がCloudflareの画面で作る。
+開発用と本番用のそれぞれに行う。TURNのキーとトークンは、所有者がCloudflareの画面で作る。値を、Gitのファイル、Issue、チャットに書かない。
 
-1. D1のデータベース`soraoto-link-dev`と`soraoto-link`を作り、そのIDを[`wrangler.jsonc`](wrangler.jsonc)の`database_id`に書く。IDは秘密ではない。
-2. [公開用のトークン](../site/README.md#初めの準備)に、D1の編集の権限を加える。
-3. TURNのキーを、開発用と本番用に分けて作る。
-4. アカウントの分析(Account Analytics)を読むだけのトークンを作る。
-5. Cloudflareの請求の画面で期間の始まりの日を確かめ、1日でなければ`wrangler.jsonc`の`PERIOD_DAY`(1〜28、UTC)を直す。
-6. Secretを登録する。値は、コマンドが尋ねたときに貼る。画面には出さず、使えることを確かめてから登録する。Workerがまだなければ、中身のないWorkerが作られる。
+Cloudflareの画面の名前は、2026年12月のもの。
+
+### 1. ログイン
+
+`link/`で動かす。ブラウザが開くので、wranglerのアクセスを許可する。
+
+```bash
+npm ci
+```
 
 ```bash
 npx wrangler login
 ```
 
+### 2. D1のデータベース
+
+開発用の`soraoto-link-dev`と本番用の`soraoto-link`は作成済みで、IDは[`wrangler.jsonc`](wrangler.jsonc)の`database_id`にある。IDは秘密ではない。作り直すときは、次のコマンドで空のデータベースを作り、表示されたIDに書き換える。
+
+```bash
+npx wrangler d1 create soraoto-link-dev --location apac
+```
+
+```bash
+npx wrangler d1 create soraoto-link --location apac
+```
+
+表は、公開するときに[`migrations/`](migrations)から自動で作られる。
+
+### 3. 公開用のトークン
+
+GitHubからの公開に使う[`CLOUDFLARE_API_TOKEN`](../site/README.md#初めの準備)に、D1の権限を加える。
+
+1. Cloudflareの「マイプロフィール」→「APIトークン」で、公開に使っているトークンの「編集」を開く。
+2. アクセス許可に「アカウント」→「D1」→「編集」を加えて保存する。
+
+トークンの値は変わらないので、GitHubへ登録し直さなくてよい。
+
+### 4. TURNのキー
+
+1. Cloudflareの「Realtime」→「TURN」で、キーを作る。開発用と本番用は、別のキーにする。
+2. 「Token ID」と「APIトークン」を控える。APIトークンは、作ったときに1回だけ示される。
+
+### 5. 使用量を読むトークン
+
+中継した量を、登録コードごとに調べるために使う。量は、認証情報に付けた`customIdentifier`で分けて読む。このトークンがないか、期限が切れると、使用量が分からないので認証情報を発行しない。
+
+1. Cloudflareの「マイプロフィール」→「APIトークン」→「トークンを作成する」→「カスタムトークンを作成する」を開く。
+2. 次のように入れて作る。トークンは、作ったときに1回だけ示される。
+
+| 項目 | 値 |
+|---|---|
+| トークン名 | `soraoto-link-dev usage`など、分かる名前 |
+| アクセス許可 | 「アカウント」→「Account Analytics」→「読み取り」だけ |
+| アカウント リソース | 「含める」→ 使うアカウント |
+| IPアドレスの制限、有効期限 | 空のまま |
+
+### 6. 請求期間
+
+Cloudflareの請求の画面で、期間の始まりの日を確かめる。1日でなければ`wrangler.jsonc`の`PERIOD_DAY`(1〜28、UTC)を直す。
+
+### 7. Secretの登録
+
+端末で動かし、尋ねられた順に値を貼る。本番用は`dev`を`production`に変える。
+
 ```bash
 npm run secrets -- dev
 ```
 
-| Secret | 内容 |
+| 尋ねられるもの | Secret |
 |---|---|
-| `TURN_KEY_ID`、`TURN_KEY_SECRET` | TURNのキーのIDと秘密 |
-| `ACCOUNT_ID` | CloudflareのアカウントID |
-| `USAGE_TOKEN` | 分析を読むトークン |
+| CloudflareのアカウントID。環境変数`CLOUDFLARE_ACCOUNT_ID`があれば尋ねない | `ACCOUNT_ID` |
+| TURNのキーのID(Token ID) | `TURN_KEY_ID` |
+| TURNのキーのAPIトークン | `TURN_KEY_SECRET` |
+| 使用量を読むトークン | `USAGE_TOKEN` |
+
+- キーのIDのほかのトークンは、貼っても画面に出ない。このコンピュータのファイルにも残さない。
+- 登録する前に、本物のCloudflareで使えることを確かめる。使えないときは理由を示し、何も登録しない。
+- Workerがまだなければ、中身のないWorkerが作られる。仲介サーバーは公開されない。
+- 「登録した。」と出たら終わりである。登録した名前は、次のコマンドで見られる。値は見られない。
+
+```bash
+npx wrangler secret list --env dev
+```
+
+キーやトークンを取り替えるときも、同じコマンドで4つを登録し直す。
 
 Secretがそろうまでは、受け渡しだけが動き、認証情報は発行しない。
+
+### 8. 公開
+
+開発用は、`main`へmergeすると自動で公開される。本番用の公開は[公開用サイトの説明](../site/README.md)による。
 
 ## 試験
 
