@@ -103,7 +103,7 @@ export const ja = {
   macros: { Humanize: "タイミングと強さを少しばらつかせる", Quantize: "音符の位置を、決めた細かさにそろえる", Swing: "裏拍を後ろへずらし、跳ねたリズムにする", Transpose: "高さを動かす。12stで1オクターブ", Accent: "決めた数ごとに音を強くする", GuitarStrum: "弦を順に鳴らすストロークにする", Arpeggio: "コードを1音ずつ順に鳴らす", BassRoot: "コードの根音のベースを作る", WalkingBass: "コードをつないで歩くベースを作る", PianoVoicing: "ピアノで弾きやすい和音にする", PadVoicing: "なめらかにつながる和音にする", GuitarVoicing: "ギターで押さえられる和音にする" },
   origin: { open: "変数 {name} を開いて直す", openModule: "共有モジュールの {name} を開いて直す", own: "{n}小節目だけを直す", write: "実際の音符に展開する" },
   strength: { pp: "とても弱く", p: "弱く", mp: "少し弱く", mf: "ふつう", f: "強く", ff: "とても強く" },
-  cells: { x: "ふつう", X: "強く", g: "弱く", o: "開く", c: "閉じる", r: "リム", f: "フラム", none: "なし" },
+  cells: { x: "ふつう", X: "強く", g: "弱く", o: "開く", c: "閉じる", r: "ロール", f: "フラム", none: "なし" },
   families: { note: "指定なし", guitar: "ギター", bass: "ベース", bowed_string: "弓で弾く弦楽器", harp: "ハープ", accordion: "アコーディオン", organ: "オルガン", pedal_steel: "ペダルスチール", wind: "管楽器", piano: "ピアノ", vocal: "歌" },
   waves: { sine: "サイン", triangle: "三角波", saw: "ノコギリ波", square: "矩形波", sample_hold: "サンプル&ホールド" },
   scales: { major: "メジャー", minor: "マイナー", natural_minor: "自然的短音階", harmonic_minor: "和声的短音階", melodic_minor: "旋律的短音階", dorian: "ドリア", phrygian: "フリギア", lydian: "リディア", mixolydian: "ミクソリディア", locrian: "ロクリア", major_pentatonic: "メジャーペンタトニック", minor_pentatonic: "マイナーペンタトニック", chromatic: "半音階" },

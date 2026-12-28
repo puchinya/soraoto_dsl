@@ -105,7 +105,7 @@ export const en: Messages = {
   macros: { Humanize: "Varies timing and strength a little", Quantize: "Moves notes to a grid", Swing: "Delays the offbeats", Transpose: "Changes the pitch. 12st is an octave", Accent: "Plays every n-th note louder", GuitarStrum: "Strums the strings one after another", Arpeggio: "Plays chords note by note", BassRoot: "A bass of the chord roots", WalkingBass: "A bass that walks from chord to chord", PianoVoicing: "Chords that lie well on a piano", PadVoicing: "Chords that join smoothly", GuitarVoicing: "Chords that a guitar can play" },
   origin: { open: "Open the variable {name}", openModule: "Open {name} in its shared module", own: "Change only bar {n}", write: "Write out the notes" },
   strength: { pp: "Very soft", p: "Soft", mp: "A little soft", mf: "Medium", f: "Loud", ff: "Very loud" },
-  cells: { x: "Medium", X: "Loud", g: "Soft", o: "Open", c: "Closed", r: "Rim", f: "Flam", none: "none" },
+  cells: { x: "Medium", X: "Loud", g: "Soft", o: "Open", c: "Closed", r: "Roll", f: "Flam", none: "none" },
   families: { note: "None", guitar: "Guitar", bass: "Bass", bowed_string: "Bowed string", harp: "Harp", accordion: "Accordion", organ: "Organ", pedal_steel: "Pedal steel", wind: "Wind", piano: "Piano", vocal: "Voice" },
   waves: { sine: "Sine", triangle: "Triangle", saw: "Saw", square: "Square", sample_hold: "Random" },
   scales: { major: "Major", minor: "Minor", natural_minor: "Natural minor", harmonic_minor: "Harmonic minor", melodic_minor: "Melodic minor", dorian: "Dorian", phrygian: "Phrygian", lydian: "Lydian", mixolydian: "Mixolydian", locrian: "Locrian", major_pentatonic: "Major pentatonic", minor_pentatonic: "Minor pentatonic", chromatic: "Chromatic" },
