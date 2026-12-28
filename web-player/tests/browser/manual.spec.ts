@@ -190,9 +190,27 @@ test("the contents of the public pages open and close at the left", async ({ pag
   await page.setViewportSize({ width: 390, height: 800 }); await expect(side).toBeHidden();
   await page.goto("manual/en/eq/"); await expect(side).toBeHidden(); await toggle.click(); await expect(now).toBeFocused(); await expect(now).toBeInViewport(); expect(await page.locator("main").evaluate((m: HTMLElement) => m.inert)).toBe(true);
   await page.keyboard.press("Escape"); await expect(side).toBeHidden(); await expect(toggle).toBeFocused();
-  await toggle.click(); await close.click(); await expect(side).toBeHidden(); await toggle.click(); await page.locator(".veil").click({ position: { x: 370, y: 400 } }); await expect(side).toBeHidden();
+  await toggle.click();
+  // Nothing of the list is under the button that closes it.
+  await side.evaluate((s) => { s.scrollTop = 0; }); const x = (await close.boundingBox())!, first = (await side.locator("li a").first().boundingBox())!; expect(first.y).toBeGreaterThanOrEqual(x.y + x.height);
+  await close.click(); await expect(side).toBeHidden(); await toggle.click(); await page.locator(".veil").click({ position: { x: 370, y: 400 } }); await expect(side).toBeHidden();
   await toggle.click(); await side.getByRole("link", { name: "Reverb", exact: true }).click(); await expect(page.locator("h1")).toHaveText("Reverb"); await expect(side).toBeHidden();
   await page.setViewportSize({ width: 1280, height: 800 }); await expect(side).toBeVisible(); expect(await page.locator("main").evaluate((m: HTMLElement) => m.inert)).toBe(false);
+});
+test("the top bar of the public pages stays one row", async ({ page }) => {
+  for (const [language, find, leave] of [["en", "Search the manual", "Close the search"], ["ja", "マニュアルを検索", "検索を閉じる"]]) {
+    await page.goto(`manual/${language}/eq/`); const bar = page.locator(".bar"), seek = page.getByRole("button", { name: find }), field = page.getByRole("searchbox", { name: find });
+    for (const width of [1280, 901, 900, 768, 641, 640, 390, 360, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      const { height, out, over } = await bar.evaluate((b) => { const r = [...b.querySelectorAll<HTMLElement>(":scope>:not(nav),nav a")].map((e) => e.getBoundingClientRect()).filter((x) => x.width).sort((x, y) => x.left - y.left); return { height: b.clientHeight, out: r.at(-1)!.right > innerWidth, over: r.some((x, i) => i > 0 && x.left < r[i - 1].right - 0.5) }; });
+      expect(height, `${language} ${width}`).toBeLessThanOrEqual(64); expect(out || over, `${language} ${width}`).toBe(false);
+      await expect(width > 640 ? field : seek).toBeVisible(); if (width > 640) expect((await field.boundingBox())!.width, `${width}`).toBeGreaterThan(120);
+    }
+    await page.setViewportSize({ width: 390, height: 700 });
+    await expect(field).toBeHidden(); await seek.click(); await expect(field).toBeFocused(); await page.keyboard.type("Reverb"); await expect(page.locator("#found a").first()).toBeVisible(); expect(await fits(page, "main")).toBe(true);
+    await page.keyboard.press("Escape"); await expect(page.locator("#found")).toBeHidden(); await expect(field).toBeFocused(); await page.keyboard.press("Escape"); await expect(field).toBeHidden(); await expect(seek).toBeFocused();
+    await seek.click(); await page.getByRole("button", { name: leave }).click(); await expect(field).toBeHidden();
+  }
 });
 test("the public pages can be read without scripts", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL }), page = await context.newPage();
