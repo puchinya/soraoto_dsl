@@ -2708,7 +2708,7 @@ A4  = 69
 file = { top } ;
 top = top_setting | let | track | group | bus | master | instrument | section
     | arrangement | macro | import | render | export ;
-top_setting = "title" ":" STRING | "tempo" ":" simple | "meter" ":" FRACTION | "key" ":" KEY
+top_setting = ( "title" | "artist" | "composer" | "genre" | "copyright" | "comment" ) ":" STRING | "tempo" ":" simple | "meter" ":" FRACTION | "key" ":" KEY
     | ( "tuning" | "sample_rate" | "bit_depth" ) ":" simple ;
 import = "import" STRING | "import" "plugin" NAME "from" STRING ;
 render = "render" NAME settings ;
@@ -2826,7 +2826,7 @@ arm = ( "_" | NAME | NUMBER | STRING ) [ "if" expr ] "=>" block ;
 ```terminals
 BOUNDARY = (?!\p{XID_Continue})
 IDENT = [\p{XID_Start}_]\p{XID_Continue}*
-RESERVED = (?:title|tempo|meter|key|tuning|sample_rate|bit_depth|import|render|export|track|group|bus|master|instrument|section|arrangement|macro|let|notes|drums|chords|lyrics|curve|effects|tab|strum|voicing|loop|bar|pickup|voice|free|audio|humanize|apply|send|duck|modulate|return|if|else|match|with|chord|component|plugin|from|_){BOUNDARY}
+RESERVED = (?:title|artist|composer|genre|copyright|comment|tempo|meter|key|tuning|sample_rate|bit_depth|import|render|export|track|group|bus|master|instrument|section|arrangement|macro|let|notes|drums|chords|lyrics|curve|effects|tab|strum|voicing|loop|bar|pickup|voice|free|audio|humanize|apply|send|duck|modulate|return|if|else|match|with|chord|component|plugin|from|_){BOUNDARY}
 LETTER = [a-g](?:##?|bb?)?
 EASING = (?:ease_in_out|ease_in|ease_out|linear|step){BOUNDARY}
 DIGITS = \d+(?:_\d+)*

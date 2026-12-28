@@ -182,6 +182,10 @@ const BAND = `instrument Piano { sound: SuperSynth.concert_grand gain: -2db }\ng
   is("an echo in the tempo", [(echo.time as { beats: { value: number } }).beats.value, echo.ping_pong, echo.mix, echo.feedback_high_pass], [0.75, true, 0.25, 200]);
   is("render and export", [song.renders, song.midi], [[{ name: "Main", format: "wav", sampleRate: 48000, bitDepth: 24, normalize: "overload_only", dither: "none", deterministic: true, ditherSeed: 0, tailLimit: 3, tap: "post_fader", channels: ["Piano", "Bass"] }], { ppq: 480, mpe: "auto", tracks: ["R", "L"] }]);
 }
+const about = (text: string) => build(`${text}\n${BAND}${PLAY}`).song;
+is("what the song says of itself", [about('artist: "A" composer: "作曲者" genre: "" copyright: "©" comment: "a\\nb"').info, about("").info], [{ artist: "A", composer: "作曲者", copyright: "©", comment: "a\nb" }, {}]);
+is("the longest text about a song", about(`genre: "${"曲".repeat(2666)}ab"`).info.genre?.length, 2668);
+is("texts about a song that cannot be", [`artist: "${"曲".repeat(2667)}"`, `title: "${"a".repeat(8001)}"`, 'comment: "a\\u{0}"', 'artist: "A" artist: "B"', "genre: jazz"].map((t) => errors(`${t}\n${BAND}${PLAY}`).length), [1, 1, 1, 1, 1]);
 is("formats of a render", ["flac", "wavpack", "wav"].map((f) => build(`${BAND}${PLAY}render M { format: ${f} bit_depth: 24bit }`).song.renders[0].format), ["flac", "wavpack", "wav"]);
 is("formats that a render cannot have", ["format: opus", "format: flac bit_depth: 32bit", "bit_depth: 32bit format: flac"].map((f) => errors(`${BAND}${PLAY}render M { ${f} }`).length), [1, 1, 1]);
 is("where stems are taken", [build(`${BAND}${PLAY}render S { tracks: [Drums] tap: pre_effects }`).song.renders[0].tap, errors(`${BAND}${PLAY}render S { tap: pre_fader }`), errors(`${BAND}${PLAY}render S { tracks: [R] tap: post }`).length], ["pre_effects", ["pre_fader: tap needs tracks, such as tracks: [Lead]"], 2]);

@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { SCALE_NAMES } from "../../../engine/compiler/chords.ts";
 import type * as A from "../../../engine/compiler/ast.ts";
+import { INFO } from "../../../engine/compiler/song.ts";
 import { type PluginRow, importPath } from "../core/plugin/plugins.ts";
 import { importPlugin, pluginIn } from "../edit/definitions.ts";
 import { putIn, putSong } from "../edit/settings.ts";
@@ -19,7 +20,7 @@ import { NOTES } from "./words.ts";
 /** What stands outside of tracks and sections. */
 const { t } = useI18n(), desk = useDesk(), actions = useActions();
 const value = (name: string) => songSetting(desk.file, name)?.value, text = (name: string) => textIn(desk.source, value(name)), put = (name: string) => (v: string | null) => desk.edit((s, f) => putSong(s, f, name, v));
-const title = computed(() => { const v = value("title"); return v?.kind === "string" ? v.value : ""; }), key = computed(() => { const [note = "", scale = "major"] = text("key").split("."); return { note, scale }; });
+const words = (name: string) => { const v = value(name); return v?.kind === "string" ? v.value : ""; }, key = computed(() => { const [note = "", scale = "major"] = text("key").split("."); return { note, scale }; });
 const formats = [{ value: "wav", label: "WAV" }, { value: "flac", label: "FLAC" }, { value: "wavpack", label: "WavPack" }], normalizes = computed(() => [{ value: "off", label: t("song.normalizeOff") }, { value: "overload_only", label: t("song.normalizeOverload") }, { value: "on", label: t("song.normalizeOn") }]), dithers = computed(() => [{ value: "tpdf", label: t("song.ditherTpdf") }, { value: "none", label: t("song.ditherNone") }]), taps = computed(() => [{ value: "post_fader", label: t("export.post") }, { value: "pre_fader", label: t("export.pre") }, { value: "pre_effects", label: t("export.source") }]), RATES = ["44.1khz", "48khz", "88.2khz", "96khz"], DEPTHS = ["16bit", "24bit", "32bit"], usual = (list: string[]) => [{ value: "", label: t("field.usual") }, ...list];
 // The order
 const order = computed(() => steps(desk.source, desk.file)), argument = (s: Step, name: string) => new RegExp(`(?:^|,)\\s*${name}:\\s*([^,]+)`).exec(s.args ?? "")?.[1].trim() ?? "";
@@ -40,9 +41,12 @@ async function addPlugin() { if (await desk.edit(() => insert(0, `import plugin 
 <template>
   <div class="panel cols song">
     <section class="card"><h3>{{ t("song.label") }}</h3>
-      <FormField :label="t('song.title')" :value="title" @change="put('title')($event && JSON.stringify($event))" /><FormField :label="t('song.tempo')" :value="text('tempo')" hint="120" unit="BPM" @change="put('tempo')($event)" /><FormField :label="t('song.meter')" :value="text('meter')" hint="4/4" @change="put('meter')($event)" />
+      <FormField :label="t('song.title')" :value="words('title')" @change="put('title')($event && JSON.stringify($event))" /><FormField :label="t('song.tempo')" :value="text('tempo')" hint="120" unit="BPM" @change="put('tempo')($event)" /><FormField :label="t('song.meter')" :value="text('meter')" hint="4/4" @change="put('meter')($event)" />
       <FormField :label="t('song.key')" :value="key.note" :options="[{ value: '', label: t('field.none') }, ...NOTES]" @change="put('key')($event && `${$event}.${key.scale}`)" /><FormField :label="t('song.scale')" :value="key.scale" :off="!key.note" :options="SCALE_NAMES.map((s) => ({ value: s, label: t(`scales.${s}`) }))" @change="$event && put('key')(`${key.note}.${$event}`)" />
       <FormField :label="t('song.tuning')" :value="text('tuning')" hint="440hz" @change="put('tuning')($event)" /><FormField :label="t('song.rate')" :value="text('sample_rate')" :options="usual(RATES)" @change="put('sample_rate')($event)" /><FormField :label="t('song.depth')" :value="text('bit_depth')" :options="usual(DEPTHS)" @change="put('bit_depth')($event)" />
+    </section>
+    <section class="card"><h3>{{ t("song.info") }}</h3><p class="dim">{{ t("song.infoAbout") }}</p>
+      <FormField v-for="n in INFO" :key="n" :label="t(`song.${n}`)" :value="words(n)" @change="put(n)($event && JSON.stringify($event))" />
     </section>
     <section class="card wide-card"><h3>{{ t("order.title") }}</h3><p class="dim">{{ t("order.about") }}</p>
       <div v-for="(s, i) in order" :key="i" class="ar"><small class="dim">{{ i + 1 }}</small><FormField :label="t('order.nth', { n: i + 1 })" :value="s.name" :options="desk.sections" @change="change(i, $event)" /><FormField :label="t('order.key')" :value="argument(s, 'key')" hint="0" @change="setArgument(i, 'key', $event)" /><FormField :label="t('order.lyrics')" :value="argument(s, 'lyrics')" hint="1" @change="setArgument(i, 'lyrics', $event)" />

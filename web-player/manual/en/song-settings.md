@@ -18,6 +18,10 @@ Open :icon-song: **Song settings** in the middle of the screen. You can also cha
 
 A new key does not move the notes that are there. To move them, [transpose](song-settings.md#transpose).
 
+## Write about the song {#info}
+
+Under **About the song**, enter the **Artist**, **Composer**, **Genre**, **Copyright** and **Comment**. You can leave any of them empty. When you export FLAC, WavPack or Opus, you [choose which of them go into the file](export-audio.md#info).
+
 ## Change them in the top bar {#display}
 
 - **Tempo**: drag the number up or right for faster, down or left for slower, or click it and type.

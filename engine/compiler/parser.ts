@@ -33,7 +33,7 @@ const NAMES: Partial<Record<Terminal, string>> = {
 const DETAILS = new Set(["DURATION", "MARK", "TIMES", "STRENGTH", "FIELD", "EASE", "COMPARE", "with", "[", "..", "->", "|>", "||", "&&", "+", "-", "*", "/", "%", "!", "<"]);
 
 const WORD_END = /(?!\p{XID_Continue})/uy;
-const TOP = /(?:title|tempo|meter|key|tuning|sample_rate|bit_depth|import|render|export|track|group|bus|master|instrument|section|arrangement|macro|let)(?!\p{XID_Continue})/uy;
+const TOP = /(?:title|artist|composer|genre|copyright|comment|tempo|meter|key|tuning|sample_rate|bit_depth|import|render|export|track|group|bus|master|instrument|section|arrangement|macro|let)(?!\p{XID_Continue})/uy;
 /** At the start of a line, these begin something new even inside braces, because a `}` is missing. */
 const WALL = /(?:track|group|bus|master|instrument|section|arrangement|macro|import|render|export)(?!\p{XID_Continue})/uy;
 // Where reading can go on after a mistake.
@@ -240,7 +240,7 @@ class Parser {
     const from = this.next(), word = this.word();
     const setting = (value: () => A.Expr): A.Top => { const name = this.need("WORD"); this.must(":"); return { kind: "song_setting", name, value: value(), from, to: this.p }; };
     switch (word) {
-      case "title": return setting(() => this.string());
+      case "title": case "artist": case "composer": case "genre": case "copyright": case "comment": return setting(() => this.string());
       case "meter": return setting(() => this.atom("fraction", "FRACTION"));
       case "key": return setting(() => this.atom("key", "KEY"));
       case "tempo": case "tuning": case "sample_rate": case "bit_depth": return setting(() => this.simple());

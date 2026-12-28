@@ -7,25 +7,25 @@ import { crc, mux } from "../src/core/opus.ts";
 import { filesIn } from "../../engine/ui/archive.ts";
 import type { Sound } from "../src/core/player.ts";
 import { type StemSource, stemFiles, writeStems } from "../src/core/stems.ts";
-import { CODECS, Decoder, Encoder } from "soraoto-wasm-codecs";
-import { type OpenWriter, type SoundOptions, writeSong, zipped } from "../src/core/formats.ts";
+import { Codec, Decoder, Encoder } from "soraoto-wasm-codecs";
+import { type OpenWriter, FORMATS, type SoundOptions, TAGS, tagsOf, writeSong, zipped } from "../src/core/formats.ts";
 import { ditherOf, gainOf, wavWriter } from "../src/core/wav.ts";
 
 const text = (bytes: Uint8Array, from: number, to: number) => Buffer.from(bytes.slice(from, to)).toString();
 
 type WavOptions = Omit<SoundOptions, "format">;
 const PLAIN: WavOptions = { bitDepth: 16, normalize: "off", dither: "none", ditherSeed: 0 };
-const moduleOf = (format: "flac" | "wavpack") => new WebAssembly.Module(readFileSync(new URL(import.meta.resolve(`soraoto-wasm-codecs/${format}.wasm`))));
+const codecs = Object.fromEntries((["flac", "wavpack", "opus"] as const).map((f) => [f, new Codec(new WebAssembly.Module(readFileSync(new URL(import.meta.resolve(`soraoto-wasm-codecs/${f}.wasm`)))))])) as Record<"flac" | "wavpack" | "opus", Codec>;
 /** As the worker does it, but here. */
 const open: OpenWriter = (format, options) => {
   if (format === "wav") return wavWriter(options);
   if (format === "opus") throw new Error("Opus needs a browser");
   let file = new Uint8Array(0);
-  const encoder = new Encoder(moduleOf(format), { ...options, bitDepth: options.bitDepth as 16 }, (bytes, at) => { if (at + bytes.length > file.length) { const longer = new Uint8Array(at + bytes.length); longer.set(file); file = longer; } file.set(bytes, at); });
-  return { write: (samples) => encoder.encode(samples), async end() { encoder.end(); return new Blob([file]); } };
+  const encoder = new Encoder(codecs[format], { ...options, bitDepth: options.bitDepth as 16 }, (bytes, at) => { if (at + bytes.length > file.length) { const longer = new Uint8Array(at + bytes.length); longer.set(file); file = longer; } file.set(bytes, at); });
+  return { write: (samples) => encoder.encode(samples), async end() { encoder.end(); encoder.close(); return new Blob([file]); } };
 };
 const bytesOf = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
-const encodeWav = async (sound: Sound, options: WavOptions) => bytesOf(await writeSong(sound, { ...options, format: "wav", title: "" }, open));
+const encodeWav = async (sound: Sound, options: WavOptions) => bytesOf(await writeSong(sound, { ...options, format: "wav", tags: { TITLE: "曲" } }, open));
 
 test("WAV", async () => {
   const channels = [new Float32Array([0, 0.5, -0.5, 1]), new Float32Array([0, -0.5, 0.5, -1])];
@@ -53,27 +53,45 @@ test("stems", async () => {
   assert.deepStrictEqual(stemFiles("Song-Stems", ["Lead", "lead", "ベース"], "wav"), ["Song-Stems-Lead.wav", "Song-Stems-lead-2.wav", "Song-Stems-ベース.wav"]);
   // Two channels in pieces of 3 and 2 samples. The second is twice as loud.
   const sound = Float32Array.from([0.1, -0.2, 0.3, 0.4, 2]), source: StemSource = async ({ begin, block }) => { begin(5); const buffer = new Float32Array(3); for (const [from, to] of [[0, 3], [3, 5]]) for (const stem of [0, 1]) { const part = buffer.subarray(0, to - from); part.set(sound.slice(from, to).map((x) => x * (stem + 1) / 2)); block(stem, [part, part], from); } };
-  const read = async (o: Partial<WavOptions>) => Promise.all((await filesIn(await writeStems(["a.wav", "b.wav"], { ...PLAIN, bitDepth: 32, sampleRate: 48000, format: "wav", title: "", ...o }, source, open))).map(async (f) => new Uint8Array(await f.body.arrayBuffer())));
+  const read = async (o: Partial<WavOptions>) => Promise.all((await filesIn(await writeStems(["a.wav", "b.wav"], { ...PLAIN, bitDepth: 32, sampleRate: 48000, format: "wav", tags: [{ TITLE: "a" }, {}], ...o }, source, open))).map(async (f) => new Uint8Array(await f.body.arrayBuffer())));
   const left = (file: Uint8Array) => { const v = new DataView(file.buffer); return Array.from({ length: (file.length - 58) / 8 }, (_, i) => v.getFloat32(58 + 8 * i, true)); }, near = (a: number[], gain: number) => a.length === 5 && a.every((x, i) => Math.abs(x - sound[i] * gain) < 1e-6);
   const plain = await read({}), safe = await read({ normalize: "overload_only" }), full = await read({ normalize: "on" }), top = 10 ** (-1 / 20) / 2;
   assert(near(left(plain[0]), 0.5) && near(left(plain[1]), 1)); assert(near(left(safe[0]), 0.25) && near(left(safe[1]), 0.5), "one gain for all"); assert(near(left(full[0]), top / 2) && near(left(full[1]), top));
   const alone = await encodeWav({ numberOfChannels: 2, length: 5, sampleRate: 48000, getChannelData: () => sound.map((x) => x / 2) }, { ...PLAIN, dither: "tpdf" });
   const noisy = await read({ bitDepth: 16, dither: "tpdf" }); assert.deepStrictEqual(noisy[0], alone, "pieces make the same file as the whole");
   const big: StemSource = async ({ begin }) => { begin(2 ** 28); };
-  await assert.rejects(writeStems(["a.wav", "b.wav"], { ...PLAIN, bitDepth: 32, sampleRate: 48000, format: "wav", title: "" }, big, open), /4 GB/);
+  await assert.rejects(writeStems(["a.wav", "b.wav"], { ...PLAIN, bitDepth: 32, sampleRate: 48000, format: "wav", tags: [{ TITLE: "a" }, {}] }, big, open), /4 GB/);
 });
 
 test("FLAC and WavPack have the samples of the WAV", async () => {
   const n = 70_000, channels = [1, 2].map((k) => Float32Array.from({ length: n }, (_, i) => 1.2 * Math.sin(i * k / 50))), sound: Sound = { numberOfChannels: 2, length: n, sampleRate: 44100, getChannelData: (c) => channels[c] };
-  for (const format of ["flac", "wavpack"] as const) for (const bitDepth of CODECS[format].bitDepths) {
-    const options = { ...PLAIN, bitDepth, dither: "tpdf" as const }, wav = await encodeWav(sound, options), decoder = new Decoder(moduleOf(format), await bytesOf(await writeSong(sound, { ...options, format, title: "曲" }, open))), back = wavWriter({ sampleRate: 44100, channels: 2, bitDepth, frames: n, title: "" });
+  for (const format of ["flac", "wavpack"] as const) for (const bitDepth of codecs[format].info.bitDepths) {
+    const options = { ...PLAIN, bitDepth, dither: "tpdf" as const }, wav = await encodeWav(sound, options), decoder = new Decoder(codecs[format], await bytesOf(await writeSong(sound, { ...options, format, tags: { TITLE: "曲" } }, open))), back = wavWriter({ sampleRate: 44100, channels: 2, bitDepth, frames: n, tags: {} });
     for (let part; (part = decoder.read());) void back.write(part);
     assert.deepStrictEqual(await bytesOf(await back.end()), wav, `${format} ${bitDepth}`);
   }
   // Every stem is a file of the format, with the same samples as alone.
   const source: StemSource = async ({ begin, block }) => { begin(n); for (const stem of [0, 1]) for (let at = 0; at < n; at += 65536) block(stem, channels.map((c) => c.subarray(at, at + 65536)), at); };
-  const files = await filesIn(await writeStems(["a.flac", "b.flac"], { ...PLAIN, format: "flac", sampleRate: 44100, title: "" }, source, open));
-  for (const f of files) assert.deepStrictEqual([f.path.endsWith(".flac"), new Decoder(moduleOf("flac"), await bytesOf(f.body)).info.frames], [true, n]);
+  const files = await filesIn(await writeStems(["a.flac", "b.flac"], { ...PLAIN, format: "flac", sampleRate: 44100, tags: [{}, { TITLE: "b" }] }, source, open));
+  for (const f of files) assert.deepStrictEqual([f.path.endsWith(".flac"), new Decoder(codecs.flac, await bytesOf(f.body)).info.frames], [true, n]);
+});
+
+test("what a file says of the song", async () => {
+  // The app offers what the codecs can do.
+  for (const [f, { info }] of Object.entries(codecs)) { assert.deepStrictEqual([FORMATS[f as "flac"].depths, FORMATS[f as "flac"].extension], [info.bitDepths, info.extension]); assert(TAGS.every((n) => info.tags.includes(n.toUpperCase()))); }
+  const song = { title: "曲", info: { artist: "作者", comment: "a\nb" } };
+  assert.deepStrictEqual(tagsOf(song, TAGS), { TITLE: "曲", ARTIST: "作者", COMMENT: "a\nb" });
+  assert.deepStrictEqual(tagsOf(song, ["comment", "title", "genre"], "Bass"), { TITLE: "曲 - Bass", COMMENT: "a\nb" });
+  assert.deepStrictEqual([tagsOf(song, [], "Bass"), tagsOf({ title: "", info: {} }, TAGS), tagsOf({ title: "", info: {} }, TAGS, "Bass")], [{}, {}, { TITLE: "Bass" }]);
+  const sound: Sound = { numberOfChannels: 2, length: 9000, sampleRate: 48000, getChannelData: () => Float32Array.from({ length: 9000 }, (_, i) => Math.sin(i / 9) / 2) }, make = async (format: "flac" | "wavpack" | "wav", tags: Record<string, string>) => bytesOf(await writeSong(sound, { ...PLAIN, format, tags }, open)), samples = (format: "flac" | "wavpack", file: Uint8Array) => { const d = new Decoder(codecs[format], file), all: number[] = []; for (let p; (p = d.read());) all.push(...p); d.close(); return all; };
+  // The longest texts that a song can have fit into every file.
+  const most = Object.fromEntries(TAGS.map((n) => [n.toUpperCase(), "x".repeat(8000)]));
+  for (const format of ["flac", "wavpack"] as const) {
+    const plain = await make(format, {}), file = await make(format, tagsOf(song, TAGS)); assert(Buffer.from(file).includes("作者") && !Buffer.from(plain).includes("作者"));
+    assert.deepStrictEqual(samples(format, file), samples(format, plain)); assert((await make(format, most)).length > 48000);
+  }
+  assert.deepStrictEqual(await make("wav", tagsOf(song, TAGS)), await make("wav", {}), "a WAV has no tags");
+  assert.strictEqual(pages(mux([{ data: new Uint8Array(9), samples: 960 }], { channels: 2, preSkip: 0, frames: 960, tags: most }))[1].packets.length, 1);
 });
 
 test("a WAV in a ZIP", async () => {
@@ -130,9 +148,9 @@ test("Ogg Opus", () => {
   assert.strictEqual(crc(Buffer.from("123456789")), 0x89a1897f, "CRC-32 without reflection");
   // 3 s plus a partial packet, with packet sizes around the 255-byte lacing limit
   const frames = 48000 * 3 + 123, preSkip = 312, packets = Array.from({ length: 160 }, (_, i) => ({ data: new Uint8Array([0, 254, 255, 256, 510, 900][i % 6]).fill(i), samples: 960 }));
-  const p = pages(mux(packets, { channels: 2, preSkip, frames, title: "曲" })), [head] = p[0].packets, last = p.at(-1)!;
+  const p = pages(mux(packets, { channels: 2, preSkip, frames, tags: { TITLE: "曲", ARTIST: "作者" } })), [head] = p[0].packets, last = p.at(-1)!;
   assert.deepStrictEqual([p[0].flags, text(head, 0, 8), head[9], head[10] + 256 * head[11]], [2, "OpusHead", 2, preSkip]);
-  assert(Buffer.from(p[1].packets[0]).toString().includes("TITLE=曲") && p[1].packets.length === 1, "OpusTags");
+  assert(Buffer.from(p[1].packets[0]).toString().includes("\x0a\0\0\0soraotoDSL\x02\0\0\0\x09\0\0\0TITLE=曲\x0d\0\0\0ARTIST=作者") && p[1].packets.length === 1, "OpusTags");
   assert(p.every((x, i) => x.sequence === i), "page numbers are consecutive");
   assert(last.flags === 4 && p.slice(1, -1).every((x) => x.flags === 0), "the end of the stream is marked once");
   assert.strictEqual(last.granule, preSkip + frames, "the length of the file is that of the audio");

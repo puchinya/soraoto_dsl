@@ -8,7 +8,7 @@ A song is one text made of the following. It needs at least one `section`. Every
 
 | What to write | Contents | How many |
 |---|---|---|
-| `title`, `tempo`, `meter`, `key`, `tuning`, `sample_rate`, `bit_depth` | [Settings of the song](lang-song.md) | One each |
+| `title`, `artist`, `composer`, `genre`, `copyright`, `comment`, `tempo`, `meter`, `key`, `tuning`, `sample_rate`, `bit_depth` | [Settings of the song](lang-song.md) | One each |
 | `track`, `group`, `bus`, `instrument` | [Channels](lang-channels.md) | Any number |
 | `master` | [The channel of the whole song](lang-channels.md) | One |
 | `section` | [Sections](lang-section.md) | One or more |

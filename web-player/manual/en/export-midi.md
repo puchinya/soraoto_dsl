@@ -17,6 +17,7 @@ The file for GarageBand has up to 32 music tracks. A song with more cannot be ex
 | Tempo, meter and key | Recorded audio |
 | Pedals and changes of volume and pan | Buses and sends |
 | Pitch lines and lyrics | Settings of plugins |
+| The title and copyright | Other information about the song |
 
 Notes made from chords or by macros are written as they play. Because sounds are not in the file, choose the instruments again in the other software.
 

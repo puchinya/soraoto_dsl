@@ -38,6 +38,7 @@ arrangement { Verse Chorus*2 Verse Chorus(key: +2) }
 | 書き方 | 意味 | 書かないとき |
 |---|---|---|
 | `title: "曲名"` | 曲名 | なし |
+| `artist: "名前"` | アーティスト。`composer`、`genre`、`copyright`、`comment`も同じように書ける | なし |
 | `tempo: 112` | 1分間の拍の数 | 120 |
 | `meter: 6/8` | 拍子 | `4/4` |
 | `key: G.major` | キーとスケール | なし |

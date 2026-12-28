@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Page, expect, test } from "@playwright/test";
-import { Decoder } from "soraoto-wasm-codecs";
+import { Codec, Decoder } from "soraoto-wasm-codecs";
 import { createServer } from "vite";
 import { filesIn } from "../../../engine/ui/archive.ts";
 import { complains } from "./complaints.ts";
@@ -296,7 +296,7 @@ test("exports", async ({ page }) => {
 test("the whole song in every format", async ({ page }) => {
   await opened(page);
   await write(page, `${SHORT}\nrender Main { sample_rate: 44.1khz  bit_depth: 32bit  tail_limit: 500ms }`); await expect(page.locator(".cm-content")).toContainText("tail_limit");
-  const read = (format: "flac" | "wavpack" | "opus", file: Uint8Array) => { const decoder = new Decoder(new WebAssembly.Module(readFileSync(path.join(root, `node_modules/soraoto-wasm-codecs/dist/${format}.wasm`))), Uint8Array.from(file)), all: number[] = []; for (let part; (part = decoder.read());) for (const v of part) all.push(v); return { ...decoder.info, all }; };
+  const read = (format: "flac" | "wavpack" | "opus", file: Uint8Array) => { const decoder = new Decoder(new Codec(new WebAssembly.Module(readFileSync(path.join(root, `node_modules/soraoto-wasm-codecs/dist/${format}.wasm`)))), Uint8Array.from(file)), all: number[] = []; for (let part; (part = decoder.read());) for (const v of part) all.push(v); return { ...decoder.info, all }; };
   const integers = (wav: Buffer) => Array.from({ length: (wav.length - 44) / 3 }, (_, i) => wav.readIntLE(44 + 3 * i, 3));
   // The song decides what is chosen first, and FLAC has no 32 bits.
   const box = await openExport(page);
@@ -317,6 +317,27 @@ test("the whole song in every format", async ({ page }) => {
   const own = await opus(); expect(own).toBeGreaterThan(0.001);
   await page.evaluate(() => { delete (globalThis as { AudioEncoder?: unknown }).AudioEncoder; });
   expect((await opus()) / own).toBeCloseTo(1, 1);
+});
+
+test("what a file says of the song", async ({ page }) => {
+  await opened(page);
+  await write(page, SHORT); await page.getByRole("button", { name: "Song settings" }).first().click();
+  const field = (name: string) => page.locator(".song").getByLabel(name, { exact: true });
+  for (const [name, text] of [["Artist", "作者"], ["Copyright", "© 2026"], ["Comment", 'a "b"']]) { await field(name).fill(text); await field(name).press("Enter"); }
+  await expect(field("Comment")).toHaveValue('a "b"');
+  const box = await openExport(page), list = box.getByRole("group", { name: "About the song, for the file" });
+  await expect(list).toHaveCount(0); await box.getByLabel("Format").selectOption("flac");
+  await expect(list.getByRole("checkbox")).toHaveCount(4); for (const c of await list.getByRole("checkbox").all()) await expect(c).toBeChecked();
+  await list.getByLabel("Comment").uncheck();
+  const has = (bytes: Buffer, ...texts: string[]) => texts.map((t) => bytes.includes(t)), all = ["Short", "作者", "© 2026", 'a "b"'];
+  const flac = await downloaded(page, () => exportButton(page).click()); expect(has(flac.bytes, ...all, "GENRE")).toEqual([true, true, true, false, false]);
+  // What was left out is there again, and nothing of it is in a WAV.
+  expect(has((await exported(page, { Format: "wavpack" })).bytes, ...all)).toEqual([true, true, true, true]); expect(has((await exported(page)).bytes, ...all)).toEqual([false, false, false, false]);
+  expect(has((await exported(page, { Format: "opus" })).bytes, "TITLE=Short", "ARTIST=作者", 'COMMENT=a "b"')).toEqual([true, true, true]);
+  await page.evaluate(() => { delete (globalThis as { AudioEncoder?: unknown }).AudioEncoder; });
+  expect(has((await exported(page, { Format: "opus" })).bytes, "TITLE=Short", "ARTIST=作者", 'COMMENT=a "b"')).toEqual([true, true, true]);
+  const stems = await openExport(page, "Export tracks as audio"); await stems.getByLabel("Format").selectOption("flac");
+  const [track] = await filesIn(new Blob([(await downloaded(page, () => exportButton(page).click())).bytes])); expect(has(Buffer.from(await track.body.arrayBuffer()), "TITLE=Short - A", "ARTIST=作者")).toEqual([true, true]);
 });
 
 test("a file comes in as a song", async ({ page }) => {

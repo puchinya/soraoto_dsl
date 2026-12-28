@@ -39,6 +39,16 @@ For a file of each track, see [Export the tracks one by one](export-audio.md#ste
 
 Opus always has 48 kHz and about 160 kbit/s. **Normalize** works for Opus, too.
 
+## Put information about the song into the file {#info}
+
+Music players can show the title, artist, composer, genre, copyright and comment of a file.
+
+1. Write them under [About the song](song-settings.md#info) in :icon-song: **Song settings**.
+2. On the export screen, choose FLAC, WavPack or Opus.
+3. Under **About the song, for the file**, clear what you do not want in it. At first, everything that you wrote is selected.
+
+A WAV does not carry them. When you export the tracks one by one, the title is “title - name of the track”.
+
 ## Keep your settings in the song {#settings}
 
 ![Audio export in the settings of the song](../figures/en/render.webp)

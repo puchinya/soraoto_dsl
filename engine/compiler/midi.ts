@@ -167,6 +167,7 @@ export function buildMidi(song: Song, options: { garageBand?: boolean } = {}): U
 
   // Tempo, meter and key
   const first = new Lines();
+  if (song.info.copyright) first.add(0, SETUP, meta(0x02, utf8(song.info.copyright)));
   first.add(0, SETUP, meta(0x03, utf8(song.title)));
   let now = song.tempo[0]?.a ?? 120, said = 0;
   const say = (tick: number, micros: number) => { const n = Math.round(micros); if (n > 0xffffff) reasons.set(`MIDI has no tempo as slow as ${now}`, song.sections[0].sources[0]); if (n !== said) first.add(tick, SETUP, meta(0x51, bytes(n, 3))); said = n; };

@@ -4,7 +4,7 @@
 /** Lines `NAME = regex` of the specification, unchanged: `{NAME}` inserts an earlier line, `~=` touches the previous token. */
 export const TERMINALS = String.raw`BOUNDARY = (?!\p{XID_Continue})
 IDENT = [\p{XID_Start}_]\p{XID_Continue}*
-RESERVED = (?:title|tempo|meter|key|tuning|sample_rate|bit_depth|import|render|export|track|group|bus|master|instrument|section|arrangement|macro|let|notes|drums|chords|lyrics|curve|effects|tab|strum|voicing|loop|bar|pickup|voice|free|audio|humanize|apply|send|duck|modulate|return|if|else|match|with|chord|component|plugin|from|_){BOUNDARY}
+RESERVED = (?:title|artist|composer|genre|copyright|comment|tempo|meter|key|tuning|sample_rate|bit_depth|import|render|export|track|group|bus|master|instrument|section|arrangement|macro|let|notes|drums|chords|lyrics|curve|effects|tab|strum|voicing|loop|bar|pickup|voice|free|audio|humanize|apply|send|duck|modulate|return|if|else|match|with|chord|component|plugin|from|_){BOUNDARY}
 LETTER = [a-g](?:##?|bb?)?
 EASING = (?:ease_in_out|ease_in|ease_out|linear|step){BOUNDARY}
 DIGITS = \d+(?:_\d+)*
