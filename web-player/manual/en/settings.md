@@ -66,6 +66,7 @@ The keys that you can use. [Keys](keys.md) has the same list.
 | **Disconnect** | Stops the sync. The files on Drive stay |
 | **Songs and shared modules** | Whether to sync them |
 | **Plugins and files** | Whether to sync them |
+| **Sound servers** | Whether to sync them |
 | **Settings** | Whether to sync them |
 
 For more, see [Sync with Google Drive](sync.md).

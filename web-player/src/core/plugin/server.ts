@@ -1,12 +1,14 @@
-// The sound server of this computer (spec §71): the connection, its instruments, and their files, which stay there.
+// The sound server of this computer, or of another one of the user (spec §71): the connection, its instruments, and their files, which stay there.
 // What it had the last time is kept, so that a song opens and can be edited without it.
 import { Encoded, Float, decode, encode } from "../../../../engine/host/cbor.ts";
 import { type FileOf, parameterValues, withPaths } from "../../../../engine/host/editor.ts";
-import { type Consent, DO, Line, PORT, Remote, RemoteError, type RemoteFile, type RemotePlugin, STATUS, type Server, measure, moduleFor, serveRenderer } from "../../../../engine/host/remote.ts";
+import { type Consent, DO, Line, PORT, Remote, RemoteError, type RemoteFile, type RemotePlugin, STATUS, type Said, type Server, measure, moduleFor, serveRenderer } from "../../../../engine/host/remote.ts";
 import { descriptorOf } from "../../../../engine/host/descriptor.ts";
 import type { Descriptor } from "../../../../engine/host/types.ts";
+import { LinkError, type RelayStatus, type Route, type Why, dial, keepRelay, routeOf } from "../../../../engine/host/link.ts";
 import type { Database, Row } from "../database.ts";
 import { type Bodies, type Missing, PRESETS, type Resource, type Shelf, type Told } from "./bodies.ts";
+import { Computers } from "./computers.ts";
 import type { Thread } from "./editor.ts";
 import type { Ask, Begin } from "./editor.worker.ts";
 import { type Opened, checkedServed } from "./plugins.ts";
@@ -17,21 +19,28 @@ export interface ServerFile extends Resource { consent: Consent | null }
 /** `lost`: it is not there now, and the page tries again by itself. */
 export type Mode = "off" | "connecting" | "waiting" | "on" | "lost";
 /** Why there is no connection. `blocked`: this browser lets no page speak with this computer. */
-export type Trouble = "absent" | "blocked" | "permission" | "refused" | "busy" | "version";
+export type Trouble = "absent" | "blocked" | "permission" | "refused" | "busy" | "version" | Exclude<Why, "cancelled" | "busy" | "version"> | /** The QR code has ended. */ "code" | /** Another tab uses the computer. */ "tab";
 export interface ServerState {
   mode: Mode; trouble: Trouble | null; /** The number to compare, and the page of the server with the same one. */ waiting: { code: string; url: string } | null; /** The browser probably asks the user whether the page may speak with this computer. */ asking: boolean;
   port: number; auto: boolean; /** The user has allowed this page there once. */ allowed: boolean;
   server: Server | null; plugins: readonly Served[]; /** Programs that the server cannot use. */ broken: readonly { name: string; reason: string }[]; files: readonly ServerFile[]; free: number | null;
+  /** Computers that this browser can reach from elsewhere. `known`: it was there once. */ computers: readonly { room: string; name: string; known: boolean }[];
+  /** The computer that it uses. Null: this one. */ via: string | null; /** Whether what goes to another computer is packed. */ compress: boolean;
+  /** Why the relay cannot be used, and when a connection over it ends. */ relay: string | null; relayEnds: number | null; usage: RelayStatus | null;
   /** Instruments that make sound now. */
   busy: ReadonlySet<string>; /** Files on their way to the server, by the plugin and the path. */ coming: Readonly<Record<string, number>>;
 }
-interface Settings extends Row { port: number; auto: boolean; keys: Record<string, string> }
+interface Settings extends Row { port: number; auto: boolean; keys: Record<string, string>; via: string | null; compress: boolean }
 interface Seen extends Row { plugins: { id: string; name: string; descriptor: Uint8Array; archive: Uint8Array; archive_sha256: string }[]; files: ServerFile[] }
 /** Who may use the server. `name` is the site, and `own` is this browser. */
 export interface Grant { id: string; kind: "site" | "device"; name: string; added: number; used: number; own: boolean }
-interface Outside { remote(): Promise<Uint8Array>; /** A song can use other instruments than before. */ changed(): void; /** What waited for the server can go on. */ back(): void; log(what: string, values?: Record<string, unknown>): void; /** A reason that the browser gives. */ why?(): Promise<Trouble> }
+interface Outside { remote(): Promise<Uint8Array>; /** A song can use other instruments than before. */ changed(): void; /** What waited for the server can go on. */ back(): void; log(what: string, values?: Record<string, unknown>): void; /** A reason that the browser gives. */ why?(): Promise<Trouble>;
+  /** The address of the broker, and how this device is called. */ broker?: string; device?: string;
+  /** Only one tab has a line to another computer. Null when another one has it. `lost`: it was taken away. */ alone?(name: string, take: boolean, lost: () => void): Promise<(() => void) | null> }
 
-const SERVER = /^server:([A-Za-z0-9][\w.-]{0,149})$/, PART = 1 << 20, STEPS = [1, 2, 4, 8, 15, 30];
+const SERVER = /^server:([A-Za-z0-9][\w.-]{0,149})$/, PART = 1 << 20, STEPS = [1, 2, 4, 8, 15, 30, 60];
+/** These may go away by themselves. */
+const PASSES = new Set<Trouble>(["absent", "away", "many", "broker", "broken"]);
 /** The instrument of the server that a song imports. */
 export const servedId = (module: string) => SERVER.exec(module)?.[1];
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -39,19 +48,24 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const stub = (size: number) => ({ size, type: "" }) as Blob;
 
 export class SoundServer {
-  #db: Database; #local: Bodies; #out: Outside; #line: Line | null = null; #settings: Settings = { id: "server", port: PORT, auto: true, keys: {} }; #seen: Seen = { id: "served", plugins: [], files: [] };
-  #state: ServerState = { mode: "off", trouble: null, waiting: null, asking: false, port: PORT, auto: true, allowed: false, server: null, plugins: [], broken: [], files: [], free: null, busy: new Set(), coming: {} };
+  #db: Database; #local: Bodies; #out: Outside; #line: Line | null = null; #settings: Settings = { id: "server", port: PORT, auto: true, keys: {}, via: null, compress: true }; #seen: Seen = { id: "served", plugins: [], files: [] };
+  #state: ServerState = { mode: "off", trouble: null, waiting: null, asking: false, port: PORT, auto: true, allowed: false, server: null, plugins: [], broken: [], files: [], free: null, computers: [], via: null, compress: true, relay: null, relayEnds: null, usage: null, busy: new Set(), coming: {} };
   #listeners = new Set<(s: ServerState) => void>(); #told = new Set<(what: Told) => void>(); #opened = new Map<string, Promise<Opened>>();
   #timer?: ReturnType<typeof setTimeout>; #tries = 0; #stop: AbortController | null = null; #loads = 0;
   /** The user ended the work of these. It goes on when the user says so. */
   #ended = new Set<string>(); #work = new Map<string, Set<() => void>>(); #coming = new Map<string, AbortController>();
+  /** What belongs to the line to another computer. */
+  #far: { pc: RTCPeerConnection; room: string; stop(): void } | null = null;
   readonly shelf: Shelf;
+  readonly computers: Computers;
   /** Resolves when what was kept is known. */
   readonly ready: Promise<void>;
 
   constructor(db: Database, local: Bodies, out: Outside) {
     [this.#db, this.#local, this.#out] = [db, local, out];
     this.shelf = this.#shelf();
+    this.computers = new Computers(db);
+    this.computers.listen(() => void this.#look().catch(() => {}));
     this.ready = this.#load().catch(() => {});
   }
   get state() { return this.#state; }
@@ -62,9 +76,10 @@ export class SoundServer {
     const [settings, seen] = await Promise.all([this.#db.get<Settings>("settings", "server"), this.#db.get<Seen>("settings", "served")]);
     if (settings) this.#settings = { ...this.#settings, ...settings };
     if (seen && !this.#line) { this.#seen = seen; this.#set({ files: seen.files, plugins: seen.plugins.flatMap((p) => this.#row(p, "ready", null) ?? []) }); }
-    this.#show();
+    await this.#look();
   }
-  #show() { const { port, auto, keys } = this.#settings; this.#set({ port, auto, allowed: !!keys[port] }); }
+  async #look() { this.#set({ computers: (await this.computers.all()).map(({ room, name, grant }) => ({ room, name, known: !!grant })) }); this.#show(); }
+  #show() { const { port, auto, keys, via, compress } = this.#settings; this.#set({ port, auto, via, compress, allowed: via ? this.#state.computers.some((c) => c.room === via && c.known) : !!keys[port] }); }
   async #keep(change: Partial<Settings>) { this.#settings = { ...this.#settings, ...change }; this.#show(); await this.#db.put("settings", this.#settings).catch((e) => this.#out.log("server.settings", { reason: message(e) })); }
   #row(p: Pick<RemotePlugin, "name" | "descriptor" | "archive_sha256">, state: Served["state"], reason: string | null): Served | undefined {
     try { const d = checkedServed(decode(p.descriptor)) as Descriptor & { vendor: string; version: string; kinds: Served["kind"][] }; return { plugin: d.id, origin: "server", form: "server", name: d.name, vendor: d.vendor, version: d.version, kind: d.kinds[0], state, reason, sha256: p.archive_sha256 }; }
@@ -78,13 +93,31 @@ export class SoundServer {
   /** By a click. Only this may ask the server for a permission. */
   async connect(port = this.#settings.port) {
     await this.ready;
-    if (port !== this.#settings.port) await this.#keep({ port });
+    if (port !== this.#settings.port || this.#settings.via) await this.#keep({ port, via: null });
     this.#tries = 0;
     await this.#open(true);
   }
+  /** The one that was used the last time. */
+  async again() { const { via } = this.#settings; await (via ? this.reach(via) : this.connect()); }
+  /** Another computer. With the secret of a QR code, this browser is a new device there. */
+  async reach(room: string, secret?: Uint8Array) {
+    await this.ready;
+    this.#tries = 0;
+    await this.#open(true, { room, secret });
+  }
+  /** Only here. The computer still knows this browser until somebody revokes it there. */
+  async forget(room: string) { if (this.#settings.via === room) { await this.disconnect(); await this.#keep({ via: null }); } await this.computers.forget(room); }
+  async setCompress(compress: boolean) { await this.#keep({ compress }); if (this.#far) await this.again(); }
+  async route(): Promise<Route | null> { return this.#far ? routeOf(this.#far.pc).catch(() => null) : null; }
+  /** How much of the relay the server has used. It asks the broker, so nobody does this without a reason. */
+  async lookRelay() { const line = this.#now(), usage = await line.ask(DO.RELAY_STATUS) as RelayStatus; if (this.#line === line) this.#set({ usage }); }
   async disconnect() { this.#halt(); this.#set({ mode: "off", trouble: null, waiting: null, asking: false, server: null }); }
   /** Tries at once, when it may have come back. */
-  look() { if (this.#state.mode === "lost" && !this.#state.asking) void this.#open(false); }
+  look() {
+    if (this.#state.mode === "lost" && !this.#state.asking) void this.#open(false);
+    // A phone that slept, or that is in another network now, does not hear that its line is gone.
+    else if (this.#far && this.#state.mode === "on") { if (this.#far.pc.connectionState === "connected") this.#line?.look(); else this.#line?.end("the network has changed"); }
+  }
   async setAuto(auto: boolean) { await this.#keep({ auto }); }
   #halt() {
     clearTimeout(this.#timer);
@@ -93,29 +126,30 @@ export class SoundServer {
     const line = this.#line;
     this.#line = null;
     if (line) { this.#count(line); line.end(); }
+    this.#leave();
   }
-  async #open(asked: boolean) {
+  #leave() { this.#far?.stop(); this.#far = null; this.#set({ relay: null, relayEnds: null, usage: null }); }
+  async #open(asked: boolean, to?: { room: string; secret?: Uint8Array }) {
     this.#halt();
     const stop = this.#stop = new AbortController(), { signal } = stop;
     if (asked) this.#set({ mode: "connecting", trouble: null, waiting: null, asking: false });
     // Another tab may have got the key.
     const kept = await this.#db.get<Settings>("settings", "server").catch(() => undefined);
     if (signal.aborted) return;
-    if (kept) this.#settings = { ...this.#settings, ...kept, port: this.#settings.port };
-    const { port, keys } = this.#settings, key = keys[port];
+    if (kept) this.#settings = { ...this.#settings, ...kept, port: this.#settings.port, via: this.#settings.via };
+    if (to) this.#settings = { ...this.#settings, via: to.room };
+    this.#show();
+    const { port, keys, via } = this.#settings, key = keys[port], said = { files: (p: string) => void this.#files(p).catch(() => {}), plugins: () => void this.#list().catch(() => {}), ended: (reason: string) => this.#lost(reason) };
+    if (via) { await this.#reach(via, to?.secret, asked, signal, said); return; }
     try {
-      const line = await Line.open(`ws://127.0.0.1:${port}/v1`, { ...(key && { key }), ...((asked || this.#asked) && { waiting: (code, url) => this.#set({ mode: "waiting", waiting: { code, url: ours(url, port) } }) }), asks: () => this.#set({ asking: true }), signal, said: { files: (p) => void this.#files(p).catch(() => {}), plugins: () => void this.#list().catch(() => {}), ended: (reason) => this.#lost(reason) } });
+      const line = await Line.open(`ws://127.0.0.1:${port}/v1`, { ...(key && { key }), ...((asked || this.#asked) && { waiting: (code, url) => this.#set({ mode: "waiting", waiting: { code, url: ours(url, port) } }) }), asks: () => this.#set({ asking: true }), signal, said });
       if (signal.aborted) { line.end(); return; }
       this.#set({ asking: false });
       this.#line = line;
       this.#tries = 0;
       this.#asked = false;
       await this.#keep({ keys: { ...this.#settings.keys, [port]: line.server.key ?? key! } });
-      this.#set({ waiting: null, trouble: null, server: line.server });
-      await this.#list();
-      if (this.#line !== line) return;
-      this.#set({ mode: "on" });
-      this.#out.back();
+      await this.#ready(line);
     } catch (e) {
       if (signal.aborted) return;
       this.#set({ asking: false });
@@ -129,15 +163,67 @@ export class SoundServer {
       this.#set({ mode: "off", trouble, waiting: null });
     }
   }
+  async #ready(line: Line) {
+    this.#set({ waiting: null, trouble: null, server: line.server });
+    await this.#list();
+    if (this.#line !== line) return;
+    this.#set({ mode: "on" });
+    this.#out.back();
+  }
+  async #reach(room: string, secret: Uint8Array | undefined, asked: boolean, signal: AbortSignal, said: Said) {
+    let free: (() => void) | null = null, line: Line | undefined;
+    const { compress } = this.#settings, name = this.#out.device ?? "Web Player";
+    try {
+      const was = await this.computers.get(room), failed = (why: Trouble) => { this.#set({ mode: "off", trouble: why, waiting: null }); };
+      if (!was && !secret) { failed("unknown"); return; }
+      free = await this.#out.alone?.(room, asked, () => { if (this.#far?.room === room) { this.#halt(); this.#set({ mode: "off", trouble: "tab", server: null }); } }) ?? null;
+      if (signal.aborted) { free?.(); return; }
+      if (!free && this.#out.alone) { failed("tab"); return; }
+      // Whoever was revoked comes in again only when the user wants it, with what another device got since.
+      const ways = secret ? [{ kind: "pair" as const, key: secret }] : [...(was!.grant ? [{ kind: "device" as const, ...was!.grant }] : []), ...(asked || !was!.grant ? [{ kind: "registration" as const, key: was!.key }] : [])];
+      let made;
+      for (const way of ways) try { made = await dial({ broker: this.#out.broker, room, name, signal, ...way }); break; } catch (e) { if ((e as LinkError).why !== "unknown" || way === ways.at(-1)) throw e; }
+      const { pc, channel, relay } = made!;
+      line = await Line.open(channel, { compress, signal, said, over: () => { pc.close(); free?.(); } });
+      if (signal.aborted) { line.end(); return; }
+      this.#line = line;
+      this.#far = { pc, room, stop: keepRelay(line, made!, (reason, ends) => this.#set({ relay: reason, relayEnds: ends })) };
+      pc.onconnectionstatechange = () => { if (pc.connectionState === "disconnected") line!.look(); else if (pc.connectionState === "failed") line!.end("the way is gone"); };
+      this.#tries = 0;
+      const { grant, registration } = line.server;
+      if (registration) await this.computers.heard(registration, grant);
+      // Only now the server lets this browser in, as it has kept its key.
+      if (grant) try { await line.call(0, DO.CONFIRM); } catch (e) { if (!(e as RemoteError).lost || (e as RemoteError).status) await this.computers.back(room, was); throw e; }
+      await this.#keep({ via: room });
+      this.#set({ relay: relay.reason });
+      await this.#ready(line);
+      void this.lookRelay().catch(() => {});
+    } catch (e) {
+      if (!line) free?.();
+      if (signal.aborted) return;
+      if (this.#line) { const own = this.#line; this.#lost(message(e)); own.end(); return; }
+      if (!(e instanceof LinkError)) { this.#set({ mode: "lost", trouble: "away" }); this.#again(); return; }
+      const trouble = (e.why === "unknown" && secret ? "code" : e.why) as Trouble;
+      this.#out.log("server.link", { reason: e.why, relay: e.relay });
+      // A computer that did not let this browser in is not one of its own.
+      if (!await this.computers.get(room)) { this.#settings = { ...this.#settings, via: null }; this.#show(); }
+      this.#set({ relay: e.relay });
+      // The secret of a QR code is not kept, so the user has to do that again.
+      if (!secret && (PASSES.has(trouble) || trouble === "busy" || (trouble === "noWay" && !asked))) { this.#set({ mode: "lost", trouble, waiting: null }); this.#again(); }
+      else this.#set({ mode: "off", trouble, waiting: null });
+    }
+  }
   /** The user has asked for a connection, and it did not come yet. */
   #asked = false;
   #again() { clearTimeout(this.#timer); this.#timer = setTimeout(() => void this.#open(false), STEPS[Math.min(this.#tries++, STEPS.length - 1)] * 1000); }
   #lost(reason: string) {
     if (!this.#line) return;
     this.#count(this.#line);
+    const far = !!this.#far;
     this.#line = null;
+    this.#leave();
     this.#out.log("server.lost", { reason });
-    this.#set({ mode: "lost", trouble: "absent", server: null, busy: new Set(), coming: {} });
+    this.#set({ mode: "lost", trouble: far ? "away" : "absent", server: null, busy: new Set(), coming: {} });
     this.#again();
   }
   /** Bytes of the lines that ended. */

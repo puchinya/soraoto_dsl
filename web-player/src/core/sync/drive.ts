@@ -6,7 +6,7 @@ const API = "https://www.googleapis.com/drive/v3", UPLOAD = "https://www.googlea
 export const SCOPES = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata";
 const FIELDS = "id,name,mimeType,version,headRevisionId,trashed,createdTime,modifiedTime,size,parents,appProperties";
 interface DriveFile { id: string; name: string; mimeType: string; version: string; headRevisionId?: string; trashed?: boolean; createdTime: string; modifiedTime: string; size?: string; parents?: string[]; appProperties?: Record<string, string> }
-const hidden = (kind: Kind) => kind !== "song" && kind !== "module", KINDS = new Set<string>(["song", "module", "plugin", "resource", "settings"]);
+const hidden = (kind: Kind) => kind !== "song" && kind !== "module", KINDS = new Set<string>(["song", "module", "plugin", "resource", "settings", "server"]);
 /** A content goes in parts of this size. */
 const PART = 8 << 20;
 

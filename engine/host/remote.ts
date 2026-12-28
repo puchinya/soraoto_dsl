@@ -1,4 +1,4 @@
-// Speaks with a sound server on this computer (spec §71): one WebSocket for all of its instruments.
+// Speaks with a sound server (spec §71): one line for all of its instruments.
 import { Encoded, Float, decode, encode } from "./cbor.ts";
 import { configuration, usualBuses } from "./descriptor.ts";
 import type { FromRenderer, Named, ToRenderer } from "./renderer.worker.ts";
@@ -10,7 +10,7 @@ const HEAD = 16, PART = 16 << 10, WINDOW = 1 << 20, LAST = 1, PACKED = 2, MOST =
 const KIND = { CALL: 1, RETURN: 2, PART: 3, CANCEL: 4, CREDIT: 5, EVENT: 6 };
 /** Functions of the server itself, and from 32 on those of an instance. */
 export const DO = {
-  HELLO: 1, LIST_PLUGINS: 2, GET_ARCHIVE: 3, RESTART: 4, LIST_FILES: 5, READ_FILE: 6, WRITE_FILE: 7, RENAME_FILE: 8, REMOVE_FILE: 9, DOWNLOAD: 10, LIST_GRANTS: 11, REVOKE_GRANT: 12, CREATE: 13, DESTROY: 14, PING: 15, RESCAN: 16, MEASURE: 20,
+  HELLO: 1, LIST_PLUGINS: 2, GET_ARCHIVE: 3, RESTART: 4, LIST_FILES: 5, READ_FILE: 6, WRITE_FILE: 7, RENAME_FILE: 8, REMOVE_FILE: 9, DOWNLOAD: 10, LIST_GRANTS: 11, REVOKE_GRANT: 12, CREATE: 13, DESTROY: 14, PING: 15, RESCAN: 16, CONFIRM: 17, RENEW_ICE: 18, RESTART_ICE: 19, MEASURE: 20, RELAY_STATUS: 21,
   CONTROL: 32, ACTIVATE: 33, DEACTIVATE: 34, START_PROCESSING: 35, STOP_PROCESSING: 36, PROCESS: 37, RESET: 38, LATENCY: 39, TAIL: 40, RENDER: 41,
 };
 const EVENT = { PROGRESS: 1, FILES: 2, PLUGINS: 3, WAITING: 4 };
@@ -34,7 +34,7 @@ function read(bytes: ArrayBuffer): Message {
 /** Why a call did not work. `lost`: the line is gone, or the program of the instance. */
 export class RemoteError extends Error { status: number; lost: boolean; constructor(message: string, status: number, lost = false) { super(message); this.status = status; this.lost = lost; } }
 /** What the server says about itself. `settings` and `resources` are places on its computer, for people. */
-export interface Server { version: number; abi: number; server: string; /** The computer. */ name: string; key?: string | null; settings: string; resources: string }
+export interface Server { version: number; abi: number; server: string; /** The computer. */ name: string; key?: string | null; settings: string; resources: string; /** For a new device, and how the other devices of the user come in (spec §71.9). */ grant?: { device: Uint8Array; key: Uint8Array } | null; registration?: { room: Uint8Array; key: Uint8Array; generation: number; name: string } | null }
 export interface RemotePlugin { id: string; name: string; state: "ready" | "running" | "stopped" | "broken"; reason: string | null; descriptor: Uint8Array; archive_sha256: string }
 export interface Consent { at: number; url: string; sha256: string; terms: { title: string; url: string; text: string }[]; credits: string[] }
 export interface RemoteFile { path: string; size: number; sha256: string; consent: Consent | null }
@@ -74,37 +74,47 @@ async function through(body: Uint8Array, stream: GenericTransformStream, most: n
   }
 }
 
+/** What carries the messages: a WebSocket on this computer, or a channel of WebRTC to another one. */
+type Wire = WebSocket | RTCDataChannel;
+/** Bytes that may wait in a channel, so that a cancel does not wait behind them. */
+const ROOM = 256 << 10;
+const far = (w: Wire): w is RTCDataChannel => "bufferedAmountLowThreshold" in w;
+
 /** A line to the server. It opens once, and after its end somebody has to open another one. */
 export class Line {
   server!: Server;
   over: string | null = null;
   /** Bytes of the messages of this line. */
   sent = 0; received = 0;
-  #socket: WebSocket; #said: Said; #compress: boolean; #call = 0; #waiting = new Map<number, Waiting>(); #ping?: ReturnType<typeof setInterval>;
+  #socket: Wire; #over?: () => void; #said: Said; #compress: boolean; #call = 0; #waiting = new Map<number, Waiting>(); #ping?: ReturnType<typeof setInterval>;
   #queues = new Map<number, Queue>(); #turns: number[] = []; #owed = new Map<number, number>();
   #hello: ((m: Message) => void) | null = null;
-  private constructor(socket: WebSocket, said: Said, compress: boolean) { this.#socket = socket; this.#said = said; this.#compress = compress; }
+  private constructor(socket: Wire, said: Said, compress: boolean) { this.#socket = socket; this.#said = said; this.#compress = compress; }
 
   /**
    * `waiting` tells the number that the user has to compare. Without it, a site that the server does not know is refused at once.
+   * `to` is an address, or a channel that is open already. `over` lets go of what belongs to the channel.
    * `compress` lets both sides pack what they send. `asks` tells that the browser probably asks the user first, as this computer itself answers at once.
    */
-  static open(url: string, { key, compress = false, waiting, asks, signal, said = {} }: { key?: string; compress?: boolean; waiting?(code: string, url: string): void; asks?(): void; signal?: AbortSignal; said?: Said }): Promise<Line> {
+  static open(to: string | RTCDataChannel, { key, over, compress = false, waiting, asks, signal, said = {} }: { key?: string; over?(): void; compress?: boolean; waiting?(code: string, url: string): void; asks?(): void; signal?: AbortSignal; said?: Said }): Promise<Line> {
     return new Promise((done, failed) => {
-      let socket: WebSocket;
-      try { socket = new WebSocket(url); } catch (e) { failed(new RemoteError(String((e as Error).message), 0, true)); return; }
-      const line = new Line(socket, said, compress), stop = (e: Error) => { signal?.removeEventListener("abort", left); clearTimeout(timer); clearTimeout(asking); line.end(e.message); line.#hello = null; failed(e); }, left = () => stop(new RemoteError("cancelled", STATUS.cancelled, true));
+      let socket: Wire;
+      try { socket = typeof to === "string" ? new WebSocket(to) : to; } catch (e) { failed(new RemoteError(String((e as Error).message), 0, true)); return; }
+      const line = new Line(socket, said, compress);
+      line.#over = over;
+      const stop = (e: Error) => { signal?.removeEventListener("abort", left); clearTimeout(timer); clearTimeout(asking); line.end(e.message); line.#hello = null; failed(e); }, left = () => stop(new RemoteError("cancelled", STATUS.cancelled, true));
       const none = () => stop(new RemoteError("no answer", 0, true)), asking = setTimeout(() => asks?.(), ASKS);
       let timer = setTimeout(none, DECIDES);
       signal?.addEventListener("abort", left);
       if (signal?.aborted) { left(); return; }
       socket.binaryType = "arraybuffer";
-      socket.onopen = () => {
+      const begin = socket.onopen = () => {
         clearTimeout(asking); clearTimeout(timer);
         // A program that throws the first message away would let the page wait for ever.
         timer = setTimeout(none, ANSWERS);
         line.#send({ kind: KIND.CALL, flags: LAST, fn: DO.HELLO, instance: 0, call: 1, status: 0, body: encode({ version: VERSION, compress, ...(key && { key }) }) });
       };
+      if (far(socket)) { socket.bufferedAmountLowThreshold = ROOM / 4; socket.onbufferedamountlow = () => line.#flow(); }
       socket.onclose = () => { clearTimeout(timer); if (line.#hello) stop(new RemoteError("there is no server", 0, true)); else line.end("the server is gone"); };
       // Safari does not close what it blocks.
       socket.onerror = () => { if (line.#hello) stop(new RemoteError("there is no server", 0, true)); };
@@ -125,16 +135,21 @@ export class Line {
         (line.#ping as any).unref?.();
         done(line);
       };
+      if (far(socket) && socket.readyState === "open") begin();
     });
   }
   /** A line that hangs is as good as none. */
-  async #alive() { const timer = setTimeout(() => this.end("the server does not answer"), 12_000); await this.call(0, DO.PING).catch(() => {}); clearTimeout(timer); }
+  async #alive(ms = 12_000) { const timer = setTimeout(() => this.end("the server does not answer"), ms); await this.call(0, DO.PING).catch(() => {}); clearTimeout(timer); }
+
+  /** Asks at once whether the server is there, when the line may have broken off unseen. */
+  look() { void this.#alive(4000); }
 
   end(reason = "closed") {
     if (this.over !== null) return;
     this.over = reason;
     clearInterval(this.#ping);
     this.#socket.close();
+    this.#over?.();
     for (const w of this.#waiting.values()) w.failed(new RemoteError(reason, 0, true));
     this.#waiting.clear();
     this.#queues.clear();
@@ -170,10 +185,11 @@ export class Line {
   async ask(fn: number, request: object = {}, asked?: Asked): Promise<any> { const body = await this.call(0, fn, encode(request), asked); return body.length ? decode(body) : null; }
 
   #queue(instance: number) { let q = this.#queues.get(instance); if (!q) this.#queues.set(instance, (q = { list: [], credit: WINDOW })); return q; }
-  #send(m: Message) { if (this.over !== null || this.#socket.readyState !== 1) return; const bytes = write(m) as Uint8Array<ArrayBuffer>; this.sent += bytes.length; this.#socket.send(bytes); }
+  #send(m: Message) { if (this.over !== null || (this.#socket.readyState !== 1 && this.#socket.readyState !== "open")) return; const bytes = write(m) as Uint8Array<ArrayBuffer>; this.sent += bytes.length; this.#socket.send(bytes); }
   /** Sends what the credit lets through, one message of each instance in turn. */
   #flow() {
     for (let idle = 0; idle < this.#turns.length;) {
+      if (far(this.#socket) && this.#socket.bufferedAmount > ROOM - PART) return;
       const instance = this.#turns.shift()!, q = this.#queues.get(instance), first = q?.list[0];
       if (!q || !first) continue;
       const { m } = first, n = Math.min(PART, m.body.length - first.sent, q.credit);

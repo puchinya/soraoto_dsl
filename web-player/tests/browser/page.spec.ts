@@ -216,10 +216,10 @@ for (const [width, height] of [[390, 844], [360, 740], [320, 568]]) test(`a phon
   const row = await box(".bottom"); expect(Math.round(row.y + row.height)).toBe(Math.round((await box(".screens")).y));
 });
 
-test("the list tells the version, and that the sound server needs a computer", async ({ page }) => {
+test("the list tells the version, and how a phone reaches the sound server", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await opened(page);
   await page.getByRole("button", { name: "Show the list" }).click(); await expect(page.locator("#version")).toHaveText(JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version);
-  await page.locator("[data-shows=plugins]").click(); await expect(page.locator("[data-folder=server]")).toContainText("does not work on phones and tablets");
+  await page.locator("[data-shows=plugins]").click(); await expect(page.locator("[data-folder=server]")).toContainText("away from home");
 });
 
 test("only the sections of the arrangement scroll", async ({ page }) => {

@@ -66,7 +66,16 @@ export const server = new SoundServer(library.database, bodies, {
     for (const name of ["loopback-network", "local-network-access"]) if ((await navigator.permissions?.query({ name: name as PermissionName }).catch(() => undefined))?.state === "denied") return "permission";
     return "absent";
   },
+  broker: document.querySelector<HTMLMetaElement>('meta[name="link-broker"]')?.content || undefined, device: deviceName(),
+  alone: (name, take, lost) => new Promise((done) => {
+    navigator.locks.request(`soraoto-computer-${name}`, take ? { steal: true } : { ifAvailable: true }, (lock) => (lock ? new Promise<void>((free) => { done(free); }) : done(null))).catch(lost);
+  }),
 });
+/** What the user sees on the computer. A browser tells no more than this. */
+function deviceName() {
+  const a = navigator.userAgent, what = /iPhone/.test(a) ? "iPhone" : /iPad/.test(a) || (/Macintosh/.test(a) && navigator.maxTouchPoints > 1) ? "iPad" : /Android/.test(a) ? "Android" : /Windows/.test(a) ? "Windows" : /Macintosh/.test(a) ? "Mac" : /CrOS/.test(a) ? "Chromebook" : "Linux";
+  return `${what} · ${/Firefox|FxiOS/.test(a) ? "Firefox" : /Edg/.test(a) ? "Edge" : /Chrom|CriOS/.test(a) ? "Chrome" : "Safari"}`;
+}
 /** Tries again to make what failed, also what the user had stopped. */
 export const renderAgain = () => { server.resume(); session.renderAgain(); };
 /** Where the files of a plugin are, by its folder. */
@@ -152,7 +161,7 @@ export const sync = new Sync(library, bodies, plugins, new Drive(() => key.token
   alone: async (work) => { let mine = false; await navigator.locks.request("soraoto-sync", { ifAvailable: true }, async (lock) => { if (lock) { mine = true; await work(); } }); return mine; },
   online: () => navigator.onLine,
   log: (event, values) => session.log.add(event, values),
-});
+}, server.computers);
 key.changed = (what) => {
   if (what === "came" && !sync.on) void library.setDevice({ sync: true }).then(() => { sync.key = true; });
   else if (what === "left") void library.setDevice({ sync: false, mail: "" }).then(() => { sync.key = false; });
