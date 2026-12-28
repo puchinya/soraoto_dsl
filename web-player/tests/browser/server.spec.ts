@@ -102,7 +102,7 @@ test("an instrument that ends is made again, and one that ends twice can be rest
   await shot(page, "stopped");
   await expect(page.locator("#serverState")).toHaveAttribute("data-server", "on");
   // The song still ends it, so another one first.
-  await page.locator("#stopBtn").click();
+  await page.locator("#stopBtn").click(); await page.locator("#stopBtn").click();
   await page.locator(".cm-content").fill(song("Tone", "tone", "ら ら ら ら"));
   await page.locator(".cm-content").press("ControlOrMeta+Enter");
   await expect(page.locator("#problemsBtn")).toHaveText(/No errors/);
@@ -131,7 +131,7 @@ test("VOICEVOX: terms, files, a voice in its screen, and a song", async ({ page 
   await page.locator('.dock .head [role="tab"]').first().click();
   await page.locator("#playBtn").click();
   await expect(page.locator("#failed")).toContainText("まだ声がありません", { timeout: 20_000 });
-  await page.locator("#stopBtn").click();
+  await page.locator("#stopBtn").click(); await page.locator("#stopBtn").click();
   await page.locator("#failed").click();
   await expect(page.locator(".dock").getByRole("tab", { name: "Voices and terms" })).toBeVisible();
   await shot(page, "first");

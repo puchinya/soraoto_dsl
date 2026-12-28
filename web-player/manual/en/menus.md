@@ -10,14 +10,13 @@ All buttons on the screen, and the menus that open with a right click. For a map
 | :icon-source: **Source** | Opens and closes the text of the song |
 | :icon-undo: **Undo** | Takes back the last edit |
 | :icon-redo: **Redo** | Makes an edit again that you took back |
-| :icon-first: **To the start** | Moves to the start of the song |
-| :icon-previous: **Previous section**, :icon-next: **Next section** | Moves by one section |
-| :icon-play: **Play**, :icon-pause: **Pause** | Plays from where you are, and pauses |
-| :icon-stop: Stop | Stops and goes back to where you started. Click again for the start of the song |
+| :icon-previous: **Back one bar**, :icon-next: **Forward one bar** | Moves to the start of a bar |
+| :icon-first: **To the start**, :icon-stop: **Stop** | Goes to the start of the song, or stops right there while it plays |
+| :icon-play: **Play** | Plays from where you are. While the song plays, it begins again from the start |
 | :icon-loop: **Repeat this section** | Plays only the open section, again and again |
+| The display | Bar, beat, time, tempo, meter and key. All but the time [can be changed there](song-settings.md#display) |
 | :icon-metronome: **Metronome** | Clicks on the beat |
 | :icon-countIn: **Count one bar before playing** | Starts after one bar of clicks |
-| The display | Position, tempo, meter and key. You can type a new tempo. Click the meter or key to open **Song settings** |
 | :icon-export: **Save and export** | Opens the menu below |
 | :icon-settings: **Settings** | Opens the [settings](settings.md) |
 | :icon-help: **Help** | Opens and closes this manual |

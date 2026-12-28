@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { session } from "../core/page.ts";
 import { sectionAt, spanOf } from "../core/timing.ts";
@@ -44,10 +44,18 @@ async function shift(from: number, to: number) { if (to < 0 || to >= list.value.
 const again = (i: number) => actions.order((l) => [...l.slice(0, i + 1), l[i], ...l.slice(i + 1)]);
 async function drop(i: number) { if (await actions.order((l) => l.filter((_, n) => n !== i), said("orderDropped", { name: list.value[i].name }))) desk.step = null; }
 const keys = (i: number, e: KeyboardEvent) => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (by && e.altKey) { e.preventDefault(); void shift(i, i + by); } else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (list.value.length > 1) void drop(i); } };
-// The place in the song, straight to the page.
-let silence = () => {};
-onMounted(() => { silence = session.listenPlace((beat) => { const song = session.state.made?.song; if (!song || !box.value) return; const i = sectionAt(song, beat); box.value.querySelectorAll<HTMLElement>("[data-step]").forEach((c, n) => { const now = n === i && session.state.mode === "playing"; c.classList.toggle("now", now); if (now) { const s = spanOf(song, song.sections[i]); c.style.setProperty("--p", `${((beat - s.from) / (s.to - s.from)) * 100}%`); } }); }); });
-onUnmounted(() => silence());
+/** The section at the place, also when nothing plays. How far it is goes straight to the page. */
+const current = ref(-1);
+function mark(beat = session.place) {
+  const song = session.state.made?.song, i = song ? sectionAt(song, beat) : -1, chip = box.value?.querySelector<HTMLElement>(`[data-step="${i}"]`);
+  if (chip) { const s = spanOf(song!, song!.sections[i]); chip.style.setProperty("--p", `${((beat - s.from) / (s.to - s.from)) * 100}%`); }
+  if (i === current.value) return;
+  current.value = i;
+  if (!moved) chip?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+let silence: (() => void)[] = [];
+onMounted(() => { mark(); silence = [session.listenPlace(mark), session.listen(() => void nextTick(mark))]; });
+onUnmounted(() => silence.forEach((f) => f()));
 </script>
 
 <template>
@@ -55,7 +63,7 @@ onUnmounted(() => silence());
     <div class="seg" role="group" :aria-label="t('views.label')"><IconButton v-for="v in VIEWS" :key="v" :icon="icons[v]" :label="t(`views.${v}`)" :pressed="desk.view === v" :data-view="v" @click="desk.view = v" /></div><HelpButton :of="desk.view" :name="t(`views.${desk.view}`)" />
     <span class="dim">{{ t("order.title") }}</span>
     <div ref="box" class="chips">
-      <button v-for="(s, i) in list" :key="i" type="button" class="chip" :class="{ drop: over === i, range: inLoop(i) }" :aria-pressed="desk.step === i" :data-step="i" :title="t('order.hint')" @pointerdown="grab(i, $event)" @click="choose(i, $event)" @keydown="keys(i, $event)">{{ s.name }}</button>
+      <button v-for="(s, i) in list" :key="i" type="button" class="chip" :class="{ now: current === i, drop: over === i, range: inLoop(i) }" :aria-current="current === i ? 'step' : undefined" :aria-pressed="desk.step === i" :data-step="i" :title="t('order.hint')" @pointerdown="grab(i, $event)" @click="choose(i, $event)" @keydown="keys(i, $event)">{{ s.name }}</button>
     </div>
     <template v-if="desk.step !== null && list[desk.step]"><span class="bar" /><button type="button" @click="again(desk.step)">{{ t("order.again") }}</button><button v-if="list.length > 1" type="button" @click="drop(desk.step)">{{ t("order.drop") }}</button></template>
   </div>

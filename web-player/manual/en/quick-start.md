@@ -11,8 +11,8 @@ Play a sample song, change it a little, and keep it as your own.
 ![The bar at the top with play, stop and tempo](../figures/en/quick-play.webp)
 
 1. Click :icon-play: **Play** to hear the song. [[Space]] does the same.
-2. Click :icon-stop: to stop and go back to where playing began. Click it again to go to the start of the song.
-3. Change the number at **Tempo** and press [[Enter]] to change the speed. You can do this while the song plays.
+2. Click :icon-stop: to stop right there. Click it again to go to the start of the song.
+3. Click the number at **Tempo**, change it and press [[Enter]] to change the speed. You can do this while the song plays.
 
 > [!TIP]
 > If you hear nothing, go through [There is no sound](no-sound.md) from the top.

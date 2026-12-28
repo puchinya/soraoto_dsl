@@ -36,7 +36,7 @@ test("a song plays without a voice that fails, which can be tried again", async 
   await page.locator("#playBtn").click(); await says(page, "status.voiceFailed");
   await expect(status(page)).toContainText("this word cannot be sung"); await expect(page.locator("#renderAgain")).toHaveAttribute("title", /Example Singer/);
   await page.locator("#renderAgain").click(); await expect(page.locator("#renderAgain")).toBeVisible();
-  await page.locator("#playBtn").click();
+  await page.locator("#stopBtn").click();
 });
 
 const exported = async (page: Page) => { await page.getByRole("button", { name: "Save and export" }).click(); await page.getByRole("menuitem", { name: /WAV/ }).click(); };

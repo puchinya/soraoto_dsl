@@ -15,7 +15,7 @@ import * as M from "../src/edit/mix.ts";
 import { Notes } from "../src/edit/notes.ts";
 import * as P from "../src/edit/settings.ts";
 import * as S from "../src/edit/structure.ts";
-import { type Change, Refused } from "../src/edit/text.ts";
+import { type Change, Refused, patch } from "../src/edit/text.ts";
 import { type Song, channelOf, channelsOf, nameOf, sectionOf, sectionsOf } from "../src/edit/tree.ts";
 
 const SONG = `// A song for the tests.
@@ -85,6 +85,16 @@ test("drums and chords", () => {
   refused("mistake", (s, f) => new Chords(s, f, "A", 4).set(0, "C | D"));
   assert.throws(() => edit((s, f) => new Chords(s, f, "A", 4).set(0, "Hm7")));
   assert.match(edit((s, f) => new Chords(s, f, "A", 2).set(1, "Am"), SONG.replace("  chords { C | F G | % | C }\n", "").replace("section A 4", "section A 4")), /chords \{\n {4}N\.C\. \| Am \|\n {2}\}/);
+});
+
+test("the tempo and the meter change where the ones that play are written", () => {
+  const song = "tempo: 120\nsection A 1 { tempo: 90 }\nsection B = A { }\nsection C 1 { meter: 3/4 }\nsection D 1 { tempo { 90 -> 60 | } }\n", file = parse(song).file, put = (section: string | undefined, name: "tempo" | "meter", text: string) => patch(song, P.putHeld(song, file, section, name, text));
+  assert.equal(put("A", "tempo", "91"), song.replace("tempo: 90", "tempo: 91"));
+  assert.equal(put("B", "tempo", "91"), song.replace("tempo: 90", "tempo: 91"));
+  for (const s of ["C", undefined]) assert.equal(put(s, "tempo", "91"), song.replace("120", "91"));
+  assert.equal(put("C", "meter", "5/4"), song.replace("3/4", "5/4"));
+  assert.equal(put("A", "meter", "5/4"), song.replace("tempo: 120\n", "tempo: 120\nmeter: 5/4\n"));
+  assert.deepEqual([P.heldBy(file, "D", "tempo")!.value.kind, P.heldBy(file, "B", "tempo")!.section, P.heldBy(file, "A", "meter")], ["curve", "A", undefined]);
 });
 
 test("settings of the song, of tracks and of devices", () => {

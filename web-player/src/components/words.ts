@@ -16,3 +16,7 @@ export const moment = (at: number) => new Date(at).toLocaleString(i18n.global.lo
 export const sayMessage = (m: Message) => t(m.key, m.values && "detail" in m.values && i18n.global.locale.value === "ja" ? { ...m.values, detail: inJapanese(String(m.values.detail)) } : m.values ?? {});
 export const STRENGTHS = ["!pp", "!p", "!mp", "!mf", "!f", "!ff"];
 export const NOTES = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"];
+/** The keys with up to 7 signs, from sharps to flats. */
+export const KEYS_OF = { major: ["C#", "F#", "B", "E", "A", "D", "G", "C", "F", "Bb", "Eb", "Ab", "Db", "Gb", "Cb"], minor: ["A#", "D#", "G#", "C#", "F#", "B", "E", "A", "D", "G", "C", "F", "Bb", "Eb", "Ab"] };
+/** The usual meters, in groups. */
+export const METERS = [["3/4", "4/4", "5/4", "6/8", "7/8", "12/8"], ["2/2"]];

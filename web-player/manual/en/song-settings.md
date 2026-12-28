@@ -6,7 +6,7 @@ Where to change the settings of the whole song, and what each of them does.
 
 ![The view with the settings of the song](../figures/en/song-settings.webp)
 
-Open :icon-song: **Song settings** in the middle of the screen. To change only the tempo, type over the number in the top bar.
+Open :icon-song: **Song settings** in the middle of the screen. You can also change the tempo, meter and key in the [top bar](song-settings.md#display).
 
 | Setting | What it does |
 |---|---|
@@ -17,6 +17,14 @@ Open :icon-song: **Song settings** in the middle of the screen. To change only t
 | **Pitch of A4** | The pitch to tune to, usually 440 Hz |
 
 A new key does not move the notes that are there. To move them, [transpose](song-settings.md#transpose).
+
+## Change them in the top bar {#display}
+
+- **Tempo**: drag the number up or right for faster, down or left for slower, or click it and type.
+- **Meter**: click it and choose. For any other meter, choose **Custom…** and set **Beats in a bar** and **Length of a beat**.
+- **Key**: click it and choose. Scales other than major and minor are in **Song settings**.
+
+If the section where you are has its own tempo or meter, that value changes. A tempo that changes gradually cannot be changed in the top bar.
 
 ## Change the tempo or meter inside a song {#change}
 

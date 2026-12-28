@@ -293,17 +293,22 @@ test("while playing, the place and the meters come beside the state", async () =
   assert.deepStrictEqual([session.state.mode, session.state.tail, keyOf(session), places.at(-1), meters.at(-1)], ["idle", false, "status.finished", 0, null]);
 });
 
-test("pause goes on, and stop goes back to where it began", async () => {
+test("stop stays where the song is, and a second one goes to the start", async () => {
   const { session, status, picture, calls } = await opened();
   await session.seek(4); await session.play();
   status.beat = 9; picture(performance.now() + 1000);
-  await session.pause();
+  await session.stop();
   assert.strictEqual(session.place, 9);
   await session.play();
   assert.strictEqual(calls.at(-1), "play 9");
   status.beat = 11; picture(performance.now() + 2000);
-  await session.stop();
-  assert.strictEqual(session.place, 9, "where it began the last time");
+  await session.again();
+  assert.deepStrictEqual([session.state.mode, calls.at(-1), session.place], ["playing", "play 0", 0], "it begins again without a stop");
+  await session.seek(8); status.beat = 7.9; picture(performance.now() + 3000);
+  assert.deepStrictEqual([session.place, session.aim], [7.9, 8], "the next move starts from the end of this one, before it is heard");
+  await session.setLoop({ from: 8, to: 12 }); await session.seek(10); await session.again();
+  assert.strictEqual(calls.at(-1), "play 8 8-12", "what repeats has its own start");
+  await session.setLoop(null); await session.stop();
   await session.setLoop({ from: 8, to: 12, section: 0 });
   await session.stop();
   assert.deepStrictEqual([session.place, session.state.loop], [0, null], "the start of the song");

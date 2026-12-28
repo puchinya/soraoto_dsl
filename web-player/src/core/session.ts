@@ -120,10 +120,9 @@ export class Session {
   #loads = 0;
   #plays = 0;
   #frame = 0;
-  #place = 0;
+  #place = 0; #aim: { beat: number; until: number } | null = null;
   /** What the engine repeats. */
   #looped: Loop | null = null;
-  #begun = 0;
   #typing: ReturnType<typeof setTimeout> | undefined;
   #following: Promise<void> | null = null;
   #last: Promise<unknown> = Promise.resolve();
@@ -142,6 +141,8 @@ export class Session {
   listen(listener: (state: State) => void) { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; }
   /** Beats from the first sound. While playing it comes so often that it is not part of the state. */
   get place() { return this.#place; }
+  /** Where the next move starts: the place, or the end of a move that is not heard yet. */
+  get aim() { return this.#state.mode === "playing" && this.#aim && performance.now() < this.#aim.until ? this.#aim.beat : this.#place; }
   listenPlace(listener: (beat: number) => void) { this.#places.add(listener); return () => { this.#places.delete(listener); }; }
   /** The highest sample of each channel since the last call, and null at the end. */
   listenMeters(listener: (peaks: Record<string, number> | null) => void) { this.#meters.add(listener); return () => { this.#meters.delete(listener); }; }
@@ -190,7 +191,7 @@ export class Session {
     this.#stale = true;
     this.#unlisten = document?.listen((trs) => { if (trs.some((t) => t.docChanged)) this.#edited(trs.some((t) => t.isUserEvent("input") || t.isUserEvent("delete"))); }) ?? (() => {});
     this.#set({ muted: new Set(), solo: new Set(), loop: null, canUndo: document?.canUndo ?? false, canRedo: document?.canRedo ?? false });
-    this.#move(this.#begun = 0);
+    this.#move(0);
     await Promise.all([this.#release().catch(() => {}), this.settle()]);
   }
   /** A shared module has another text. */
@@ -356,6 +357,7 @@ export class Session {
     this.#plays++;
     this.log.add("play.request", { engine: typeof __ENGINE_ID__ === "undefined" ? null : __ENGINE_ID__ });
     const failed = (key: MessageKey, e: unknown) => { this.#audio.rest(); this.say("error", key, { message: messageOf(e) }); this.#set({ mode: "idle" }); };
+    this.#aim = null;
     this.#set({ mode: "starting" });
     this.say("", "status.preparing");
     await this.#services.painted();
@@ -382,7 +384,7 @@ export class Session {
       const { loop } = this.#state;
       let beat = from >= this.#length ? 0 : from;
       if (loop && (beat < loop.from || beat >= loop.to)) beat = loop.from;
-      this.#move(this.#begun = beat);
+      this.#move(beat);
       this.#song.mix();
       if (this.#song.waits(beat, loop)) {
         // The song can be stopped, moved and edited meanwhile, as while it plays.
@@ -448,7 +450,7 @@ export class Session {
       if (s.faults > faults) { faults = s.faults; this.log.add("plugin.fault", { plugin: s.faulty, total: faults }); this.say("error", "status.pluginFailed", { plugin: s.faulty ?? "" }); }
       if (s.broken) { void this.#release().catch(() => {}).then(() => this.#end("error", "status.engineStopped", { plugin: s.faulty ?? "?" })); return; }
       if (s.tail !== this.#state.tail) this.#set({ tail: s.tail });
-      if (s.finished) { void this.#end("ok", "status.finished").then(() => this.#move(this.#begun = 0)); return; }
+      if (s.finished) { void this.#end("ok", "status.finished").then(() => this.#move(0)); return; }
       this.#frame = this.#services.frame(tick);
     };
     tick(performance.now());
@@ -479,8 +481,10 @@ export class Session {
   }
   /** The page went out of sight. What sounds there goes on. */
   hidden() { this.#audio.doubt(); }
-  /** Stops and goes back to where it began. When nothing plays, it goes to the start of the song, and a repeated section ends. */
-  async stop() { if (this.#state.mode === "idle") { this.#begun = 0; if (this.#state.loop?.section !== undefined) this.#set({ loop: null }); } else await this.pause(); this.#move(this.#begun); }
+  /** Stops where the song is. When nothing plays, it goes to the start of the song, and a repeated section ends. */
+  async stop() { if (this.#state.mode !== "idle") return this.pause(); if (this.#state.loop?.section !== undefined) this.#set({ loop: null }); this.#move(0); }
+  /** Plays from the start of the song, or of what repeats, also while it plays. */
+  again() { return this.play(this.#state.loop?.from ?? 0); }
   toggle() { return this.#state.mode === "playing" ? this.pause() : this.play(); }
   async #end(tone: Status["tone"], key: MessageKey, values?: Message["values"]) {
     this.#set({ mode: "stopping" });
@@ -505,12 +509,14 @@ export class Session {
   async seek(beat: number) {
     const { mode, loop } = this.#state;
     if (beat < 0 || beat >= this.#length || !["idle", "playing"].includes(mode)) return;
-    this.#begun = beat;
     if (mode === "playing" && this.#song) {
       this.log.add("seek", { beat: +beat.toFixed(3) });
       this.#metronome.reset();
+      const aim = this.#aim = { beat, until: Infinity };
+      // What is heard comes a little after what is computed.
       try { await this.#song.play(beat, (this.#looped = loop && beat < loop.to ? loop : null)); }
       catch (e) { await this.#end("error", "status.seekFailed", { message: messageOf(e) }); }
+      aim.until = performance.now() + 500;
     }
     this.#move(beat);
   }
@@ -518,7 +524,7 @@ export class Session {
   async setLoop(loop: Loop | null) {
     const next = loop && this.#fit(loop);
     this.#set({ loop: next });
-    if (this.#state.mode !== "playing") { if (next && (this.#place < next.from || this.#place >= next.to)) this.#move(this.#begun = next.from); return; }
+    if (this.#state.mode !== "playing") { if (next && (this.#place < next.from || this.#place >= next.to)) this.#move(next.from); return; }
     const at = this.#beat(this.#song!);
     await this.seek(next && (at < next.from || at >= next.to) ? next.from : at);
   }
