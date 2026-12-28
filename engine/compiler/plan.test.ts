@@ -123,6 +123,16 @@ const NOTES = "@1 c4 | c4 |";
   const c = lfo("lfo: square rate: 1hz", "tempo { 60 -> 120 }").curves[0] as Key[], turns = c.filter((k, i) => i && k[0] < 4 && k[0] === c[i - 1][0]).map((k) => k[0]);
   assert.ok(turns.length === 5 && turns[1] - turns[0] < turns[4] - turns[3], JSON.stringify(turns));
 }
+{ // An LFO moves an effect as well.
+  const { automation, problems } = make(`tempo: 60\ntrack P { sound: SuperSynth.ep_keys effects { Delay { mix: 0.3 } } modulate { effects.Delay.mix: 0.2 { lfo: sine rate: 1/4 } } }\nsection A 1 { P { @1 c4 | } }`);
+  assert.deepEqual(problems, []); assert.deepEqual(automation("P/Delay#0").mix, { curves: [0.3], lfo: [0, 1, 0.2, false] });
+}
+{ // Windows of bars begin at the bars, also after a rest and in another meter.
+  const accents = (align: string) => make(`track P { sound: SuperSynth.ep_keys }
+    macro First($n: Notes) -> Notes { return $n |> window(time: 1bar, align: ${align}) |> flat_map |$w| { $w.items |> take(1) } }
+    section A 1 { P { @4 c4 d e f | } } section B 2 { meter: 3/4 P { @4 _ c4 d | e4 f g | } |> First() }`).track("P").notes.map((n) => n[0]);
+  assert.deepEqual(accents("bar"), [0, 1, 2, 3, 5, 7]); assert.deepEqual(accents("stream_start"), [0, 1, 2, 3, 5, 8]);
+}
 { // What the engine cannot play is reported where it stands, and the rest plays.
   const { source, problems, plan } = read("track D { sound: DrumMachine.pop }\nsection A 1 { D { @4 Kick: x... | Gong: x... | } }");
   assert.deepEqual(problems.map((p) => [p.severity, source.slice(p.from, p.to)]), [["error", "x"]]);

@@ -15,6 +15,7 @@ KEY_NAME = (?!(?:apply|state|files|slots){BOUNDARY}){IDENT}
 WORD = {IDENT}
 LANE = (?!{LETTER}{BOUNDARY}){NAME}
 PATH = {NAME}(?:\.{IDENT})*
+CONTROL = (?:(?:effects|send)\.)?{PATH}
 TARGET = {NAME}(?!\.lyrics{BOUNDARY})(?:\.{IDENT})+
 LYRICS_OF = {NAME}\.lyrics{BOUNDARY}
 REF = \${IDENT}
@@ -46,7 +47,7 @@ DATA_NUMBER = -?\d+(?:\.\d+(?:e-?\d+)?)?{BOUNDARY}
 `;
 
 export type Terminal =
-  | "STRING" | "NAME" | "KEY_NAME" | "WORD" | "LANE" | "PATH" | "TARGET" | "LYRICS_OF" | "REF" | "NUMBER" | "SIGNED" | "FRACTION" | "INT" | "BAR_RANGE" | "POSITION" | "KEY"
+  | "STRING" | "NAME" | "KEY_NAME" | "WORD" | "LANE" | "PATH" | "CONTROL" | "TARGET" | "LYRICS_OF" | "REF" | "NUMBER" | "SIGNED" | "FRACTION" | "INT" | "BAR_RANGE" | "POSITION" | "KEY"
   | "PITCH" | "PITCH_REL" | "TONE" | "CHORD" | "UNIT" | "STRENGTH" | "DURATION" | "MARK" | "TIMES" | "CELLS" | "LEVEL_NAME" | "EASE" | "COMPARE" | "FIELD" | "DATA_NUMBER";
 interface Token { name: string; re: RegExp; touches: boolean }
 

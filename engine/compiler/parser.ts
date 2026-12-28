@@ -25,7 +25,7 @@ export const NO_BARS = "A curve of a note has no |. It shares the note by :N";
 
 /** How the tokens are called in a message. */
 const NAMES: Partial<Record<Terminal, string>> = {
-  STRING: "a text", NAME: "a name", KEY_NAME: "a setting", WORD: "a name", LANE: "a drum lane", PATH: "a name", TARGET: "a target like Lead.gain", LYRICS_OF: "lyrics like Vocal.lyrics", REF: "a $name", NUMBER: "a number", SIGNED: "a number",
+  STRING: "a text", NAME: "a name", KEY_NAME: "a setting", WORD: "a name", LANE: "a drum lane", PATH: "a name", CONTROL: "a control like sound.filter_cutoff", TARGET: "a target like Lead.gain", LYRICS_OF: "lyrics like Vocal.lyrics", REF: "a $name", NUMBER: "a number", SIGNED: "a number",
   FRACTION: "a length like 1/8", INT: "a whole number", BAR_RANGE: "a bar number", POSITION: "a position like 2.3", KEY: "a key like C.major", PITCH: "a pitch like c4", PITCH_REL: "a note", TONE: "a chord tone",
   DATA_NUMBER: "a number", CHORD: "a chord", UNIT: "a note length like @8", STRENGTH: "a strength like !0.8", DURATION: "a duration like :2", TIMES: "a repeat like *2", CELLS: "drum cells like x...", LEVEL_NAME: "a level",
 };
@@ -402,6 +402,7 @@ class Parser {
   }
   /** ref */
   ref(): A.Ref { const { text, from } = this.need("REF"); return { kind: "ref", name: text.slice(1), ...(this.s[this.p] === "(" && { args: this.args() }), from, to: this.p }; }
+  reserved(text: string): A.Atom { const from = this.next(); this.must(text); return { kind: "path", text, from, to: this.p }; }
   /** `( [args] )`, right after a name */
   args(): A.Argument[] {
     const args: A.Argument[] = [], open = this.p;
@@ -411,7 +412,8 @@ class Parser {
       do {
         const from = this.next(), name = this.followed(":") ? this.token("WORD") : undefined;
         if (name) this.sign(":");
-        const value = this.expr();
+        // `align: bar`. Only here is this word a value.
+        const value = name && this.at("bar") ? this.reserved("bar") : this.expr();
         args.push({ ...(name && { name }), value, from, to: this.p });
       } while (this.sign(","));
       this.must(")");
@@ -475,7 +477,7 @@ class Parser {
       case "modulate": {
         this.sign(word);
         const { items, to } = this.block((): A.Modulation => {
-          const target = this.atom("path", "PATH");
+          const target = this.atom("path", "CONTROL");
           this.must(":");
           return { kind: "modulation", target, amount: this.amount(), settings: this.settings(), from: target.from, to: this.p };
         }, this.settingAt);

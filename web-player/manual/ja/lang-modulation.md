@@ -1,9 +1,10 @@
 # モジュレーション
 
-`modulate`は、音源のパラメータを、LFOという周期的な波で揺らします。
+`modulate`は、音源とエフェクトのパラメータを、LFOという周期的な波で揺らします。
 
 ```syntax
 modulate { sound.パラメータ: 量 { lfo: 波形  rate: 速さ  phase: 位置  seed: 番号 } }
+modulate { effects.エフェクト.パラメータ: 量 { … } }
 ```
 
 ## 例 {#example}
@@ -36,7 +37,7 @@ section A 4 {
 
 量は、元の値から上下に揺れる幅です。パラメータと同じ単位で書きます。元の値が1.2 kHzで量が`800hz`なら、400 Hzから2 kHzの間を動きます。パラメータの範囲は越えません。
 
-元の値は、`sound`に書いた値か、[オートメーション](lang-automation.md)の値です。1つのパラメータに、`modulate`をいくつも書くと、揺れを足します。
+元の値は、`sound`か`effects`に書いた値か、[オートメーション](lang-automation.md)の値です。1つのパラメータに、`modulate`をいくつも書くと、揺れを足します。
 
 ## LFOの項目 {#lfo}
 
@@ -61,6 +62,7 @@ section A 4 {
 
 ## 使えるもの {#limits}
 
+- `effects.`の後には、そのトラックに書いたエフェクトの名前を書きます。`modulate { effects.Delay.mix: 0.2 { lfo: sine  rate: 1/2 } }`のようになります。同じ名前のエフェクトが2つあると、エラーになります。
 - 揺らせるのは、途中の値を持つパラメータだけです。`true`と`false`や、選択肢のパラメータは揺らせません。
 - ボリュームやパンは、`modulate`では揺らせません。[オートメーション](lang-automation.md)でくり返すか、音源のLFOのパラメータを使います。
 - 揺らす元は、LFOだけです。

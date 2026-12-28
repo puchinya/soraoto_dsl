@@ -156,7 +156,7 @@ export function generate(g: Grammar, start: string, random: () => number, depth:
 /** Spellings of each terminal for random texts. */
 export const samples: Record<string, string[]> = {
   STRING: ['"a"', '"x | y"'], NAME: ["Lead", "Room", "x", "f", "Swing", "map", "歌"], KEY_NAME: ["gain", "mode", "tuning", "key"], WORD: ["gain", "mode", "x", "key", "chord"],
-  PATH: ["SuperSynth.ep_keys", "Lead", "close", "Drums.Kick"], TARGET: ["Lead.gain", "Lead.sound.cutoff"], LYRICS_OF: ["Vocal.lyrics"], LANE: ["Kick", "HatOpen", "x"], REF: ["$x", "$riff"],
+  PATH: ["SuperSynth.ep_keys", "Lead", "close", "Drums.Kick"], CONTROL: ["sound.cutoff", "effects.EQ.band1_gain", "send.Hall"], TARGET: ["Lead.gain", "Lead.sound.cutoff"], LYRICS_OF: ["Vocal.lyrics"], LANE: ["Kick", "HatOpen", "x"], REF: ["$x", "$riff"],
   SIGNED: ["1", "-3db", "+2", "0.5", "50%"], NUMBER: ["1", "3db", "0.5", "50%"], FRACTION: ["1/8", "4/4", "1/8d"], INT: ["4"], BAR_RANGE: ["4", "3..4"], POSITION: ["2.3", "1.1+1/32"],
   KEY: ["A.major", "Bb.minor"], PITCH: ["c4", "bb3", "c-1"], PITCH_REL: ["c4", "f#", "bb", "d"], TONE: ["root2", "fifth", "bass"], CHORD: ["A", "F#m7", "N.C.", "E7/G#", "V/vi", "6m", "C6/9"],
   UNIT: ["@8", "@16(5:4)"], STRENGTH: ["!0.8", "!mf"], DURATION: [":2", ":1/3", ":1.5"], MARK: [">", "'"], TIMES: ["*2"], CELLS: ["x...", "X.gf", "x"], LEVEL_NAME: ["mf", "on"], EASE: ["ease_in"], COMPARE: ["==", "<"], FIELD: [".velocity"], ID: ["cutoff", "page", "x", "key", "label", "row"], TEXT: ["@title"], DATA_NUMBER: ["1", "-2.0", "1.5e-7"], PLACE: ["Lead.sound", "master.effects.Room"],
@@ -179,8 +179,9 @@ export const cases: [rule: string, valid: string[], invalid: string[]][] = [
   ["section", ["section V 2 { Piano.sustain { 0 | @8 1:3 0:5 | } Lead.sound.filter_cutoff { 1.2khz -> 4.5khz ease_in | ~ | } Vocal.lyrics 2 { \"a\" } tempo { 126 -> 80 | } meter: 3/4 Lead.gain:-2db }"],
     ["section V 4 { Lead { tab { @8 6f0 | } } }", "section V 4 { Guitar { strum { d u } } }", "section { c4 | }"]],
   ["arrangement", ["arrangement { Verse Chorus*2 LastChorus(key: +2) Verse(lyrics: 2, key: -1) }"], ["arrangement { Verse*2.5 }"]],
-  ["file", ["track Lead { gain: -2db modulate { sound.filter_cutoff: 500hz { lfo: sine rate: 1/8 } } duck { Drums.Kick: -6db { attack: 3ms } } send { Room: -13db pre } }", "render Main { format: wav } export midi { }", "let a1b = 1 / 8"],
-    ["enum Kit { a b }", "project { tempo: 120 }", "pattern Beat() { c4 | }", "voicing C.barre = x35553", "component X { }", "Lead { c4 | }"]],
+  ["file", ["track Lead { gain: -2db modulate { sound.filter_cutoff: 500hz { lfo: sine rate: 1/8 } } duck { Drums.Kick: -6db { attack: 3ms } } send { Room: -13db pre } }", "track Lead { effects { EQ } modulate { effects.EQ.band1_gain: 2db { lfo: sine rate: 1/4 } } }", "render Main { format: wav } export midi { }", "let a1b = 1 / 8"],
+    ["enum Kit { a b }", "project { tempo: 120 }", "pattern Beat() { c4 | }", "voicing C.barre = x35553", "component X { }", "Lead { c4 | }", "track Lead { modulate { master.gain: 2db { lfo: sine rate: 1/4 } } }"]],
   ["macro", ["macro M($n: Notes) -> Notes { let t = $n |> fold(0) |$s, $e, $i| { $s + 1 } return $n |> map |$e, $i| { match $e.articulation { staccato => { $e } _ if $t > 3 => { $e } _ => { $e with { velocity: 0.5 } } } } }"], ["macro M($n: Notes) -> Notes { $n }"]],
+  ["expr", ["$x |> window(time: 1bar, align: bar)"], ["$x |> window(bar)", "bar", "$x |> f(a: bar + 1)", "$x |> f(a: loop)"]],
   ["block", ["{ $x }"], ["{ let a = $x - $y }"]],
 ];
