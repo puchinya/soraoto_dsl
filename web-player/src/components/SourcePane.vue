@@ -42,7 +42,7 @@ function point() {
   const found = pointedAt(store.state.file, view.state.selection.main.head);
   if (!found) return;
   const { narrow } = desk;
-  desk.show(found);
+  desk.show(found, false);
   desk.narrow = narrow;
   pointing = true;
   shown.choose(found.span ? [found.span] : []);

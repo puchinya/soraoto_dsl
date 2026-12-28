@@ -41,7 +41,7 @@ Yes. After you have opened it once, you can write, play and export songs without
 
 ## Can I use a phone or tablet? {#phone}
 
-It opens there, and the screen adapts to the width. Making sound takes a lot of computing, so a computer is better for writing songs.
+It opens there, and the layout adapts to the size of the screen. See [More room on a phone](screen.md#phone) for the full screen. Making sound takes a lot of computing, so a computer is better for writing songs.
 
 ## Can I go on with a song on another device? {#devices}
 

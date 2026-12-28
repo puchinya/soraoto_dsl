@@ -19,6 +19,7 @@ All buttons on the screen, and the menus that open with a right click. For a map
 | :icon-countIn: **Count one bar before playing** | Starts after one bar of clicks |
 | :icon-export: **Save and export** | Opens the menu below |
 | :icon-settings: **Settings** | Opens the [settings](settings.md) |
+| :icon-full: **Full screen** | Hides the bars of the browser. Only on [devices that can](screen.md#phone) |
 | :icon-help: **Help** | Opens and closes this manual |
 | :icon-plugins: **Plugins** | Opens and closes the list of instruments and effects |
 

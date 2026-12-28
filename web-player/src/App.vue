@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { midi, session } from "./core/page.ts";
 import AskDialog from "./components/AskDialog.vue";
@@ -40,6 +40,8 @@ function toggle(area: "source" | "plugins") {
   else if (area === "plugins") { if (desk.plugins) desk.plugins = false; else desk.browse(""); }
   else void desk.device({ source: !files.device.source });
 }
+const covered = computed(() => desk.dock && desk.tight);
+function closeDock() { desk.dock = false; void nextTick(() => document.getElementById("dockBtn")?.focus()); }
 watch(small, (now) => { if (now && files.device.explorer) void desk.device({ explorer: false }); }, { immediate: true });
 // The borders. Only the end of a move is kept.
 const top = ref<number | null>(null), code = ref<number | null>(null), between = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), height = computed(() => top.value ?? files.device.top), width = computed(() => code.value ?? files.device.code);
@@ -57,11 +59,11 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
     <TopBar :source="showSource" :plugins="showPlugins" @toggle="toggle" />
     <main :style="{ '--code': `${width}px`, '--top': `calc((100% - 48px) * ${height / 100})`, '--part': height / 100 }" :class="{ code: showSource && !small, browser: showPlugins && !small }">
       <div v-if="showSource" class="source-box"><SourcePane ref="source" /><SplitBar v-if="!small" upright :label="t('areas.sourceWidth')" :value="width" @move="moveCode" @step="code = between(width + $event * 20, 200, 1200)" @end="keep" @reset="desk.device({ code: 380 })" /></div>
-      <section v-show="showWork" ref="work" class="work">
-        <OrderBar />
-        <component :is="VIEWS[desk.view]" />
-        <SplitBar class="between" :label="t('areas.height')" :value="height" @move="moveTop" @step="top = between(height + $event * 3, 12, 85)" @end="keep" @reset="desk.device({ top: 46 })" />
-        <DockPane />
+      <section v-show="showWork" ref="work" class="work" :class="{ alone: !desk.dock, over: covered }">
+        <OrderBar :inert="covered" />
+        <component :is="VIEWS[desk.view]" :inert="covered" />
+        <SplitBar v-if="desk.dock && !desk.tight" class="between" :label="t('areas.height')" :value="height" @move="moveTop" @step="top = between(height + $event * 3, 12, 85)" @end="keep" @reset="desk.device({ top: 46 })" />
+        <DockPane v-if="desk.dock" @close="closeDock" />
       </section>
       <PluginBrowser v-if="showPlugins" />
     </main>

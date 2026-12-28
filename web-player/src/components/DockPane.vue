@@ -17,6 +17,7 @@ import SoundPanel from "./SoundPanel.vue";
 import TrackPanel from "./TrackPanel.vue";
 import { useActions } from "./actions.ts";
 
+const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n(), desk = useDesk(), store = useSession(), actions = useActions(), PANELS: Record<Exclude<Tab, "notes">, Component> = { clip: ClipPanel, sound: SoundPanel, route: RoutePanel, automation: AutomationPanel, track: TrackPanel, section: SectionPanel, chords: ChordPanel };
 /** Notes, drums and singing have pages of their own. */
 const files = useLibrary(), topic = computed(() => (desk.tab !== "notes" ? desk.tab : desk.laned.get(desk.channel) ? "drums" : files.device.singing ? "singing" : "notes"));
@@ -26,7 +27,7 @@ function keys(e: KeyboardEvent) { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.
 
 <template>
   <section class="dock" :aria-label="t('tabs.label')">
-    <div class="head"><div class="seg" role="tablist" @keydown="keys"><IconButton v-for="x in TABS" :key="x" :icon="x" :label="t(`tabs.${x}`)" role="tab" :aria-selected="desk.tab === x" :tabindex="desk.tab === x ? 0 : -1" :pressed="desk.tab === x" :data-tab="x" @click="desk.tab = x" /></div><b class="about" :style="{ '--c': desk.color(desk.channel) }">{{ t(`tabs.${desk.tab}`) }}</b><span class="dim">{{ about }}</span><HelpButton :of="topic" :name="t(`tabs.${desk.tab}`)" /></div>
+    <div class="head"><div class="seg" role="tablist" @keydown="keys"><IconButton v-for="x in TABS" :key="x" :icon="x" :label="t(`tabs.${x}`)" role="tab" :aria-selected="desk.tab === x" :tabindex="desk.tab === x ? 0 : -1" :pressed="desk.tab === x" :data-tab="x" @click="desk.tab = x" /></div><b class="about" :style="{ '--c': desk.color(desk.channel) }">{{ t(`tabs.${desk.tab}`) }}</b><span class="dim">{{ about }}</span><HelpButton :of="topic" :name="t(`tabs.${desk.tab}`)" /><span class="sp" /><IconButton id="dockClose" small icon="close" :label="t('areas.hideDock')" @click="emit('close')" /></div>
     <div v-if="!store.document" class="empty">{{ t("explorer.choose") }}</div>
     <template v-else-if="desk.tab === 'notes'">
       <div v-if="!isTrack" class="empty">{{ t("clip.noTrack") }}</div>

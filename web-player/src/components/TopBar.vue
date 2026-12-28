@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { session } from "../core/page.ts";
+import { canFull, full, toggleFull } from "./fullscreen.ts";
 import { beatAt, clockText, lengthOf, meterAt, placeAt, sectionAt, secondsAt, tempoAt } from "../core/timing.ts";
 import { heldBy, putHeld, putSong } from "../edit/settings.ts";
 import { songSetting, textIn } from "../edit/tree.ts";
@@ -96,6 +97,7 @@ const on = computed(() => store.playing || store.state.mode === "starting");
       <span class="loops" :title="loops">{{ loops }}</span>
       <IconButton icon="export" :label="t('tools.files')" @click="actions.fileMenu($event.currentTarget as HTMLElement)" />
       <IconButton icon="settings" :label="t('settings.title')" :hint="keysText('Mod+,')" @click="desk.settings = 'start'" />
+      <IconButton v-if="canFull" id="fullBtn" :icon="full ? 'unfull' : 'full'" :label="t(full ? 'tools.unfull' : 'tools.full')" :pressed="full" @click="toggleFull()" />
       <IconButton id="helpBtn" icon="help" :label="t('help.title')" :pressed="desk.help !== null" @click="desk.help = desk.help === null ? '' : null" />
       <IconButton id="pluginsBtn" icon="plugins" :label="t('plugins.title')" :pressed="plugins" @click="emit('toggle', 'plugins')" />
     </div>

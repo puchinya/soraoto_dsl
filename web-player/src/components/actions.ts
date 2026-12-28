@@ -233,7 +233,7 @@ export function useActions() {
   }
   function clipMenu(section: string, track: string | null, at: MouseEvent) {
     const key = cell(section, track), many = desk.clips.has(key) && desk.clips.size > 1 ? [...desk.clips].filter(has) : null, there = has(key);
-    if (!many) { desk.clips = new Set(); desk.show({ section, ...(track !== null && { channel: track }), tab: track === null ? "chords" : "notes" }); }
+    if (!many) { desk.clips = new Set(); desk.show({ section, ...(track !== null && { channel: track }), tab: track === null ? "chords" : "notes" }, false); }
     const keys = many ?? [key];
     desk.openMenu(at, [
       { label: t("menu.copy"), keys: "Mod+C", off: !there, run: () => void copyClips(keys) }, { label: t("menu.cut"), keys: "Mod+X", off: !there, run: () => { if (copyClips(keys)) void dropClips(keys); } }, { label: t("menu.paste"), keys: "Mod+V", off: !copied, run: () => void pasteClips(section, track) }, null,
