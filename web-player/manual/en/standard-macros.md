@@ -144,7 +144,7 @@ Chooses the notes of each chord so that the fingers move little from the one bef
 ::macro PianoVoicing
 | `range` | The pitches to use, such as `c3..c5` |
 | `voices` | How many notes sound together |
-| `voice_leading` | How the chords connect. `nearest` and `smooth` give the same result for now |
+| `voice_leading` | How the chords connect. `smooth` moves as little as possible from the chord before. `fixed` keeps the inversion: the lowest note stays on the same degree as in the first chord |
 
 ```soraoto example=macro-piano-voicing
 title: "PianoVoicing"
@@ -160,7 +160,7 @@ The same notes as PianoVoicing, a little softer. Good for long pads.
 ::macro PadVoicing
 | `range` | The pitches to use |
 | `voices` | How many notes sound together |
-| `voice_leading` | How the chords connect. `smooth` and `nearest` give the same result for now |
+| `voice_leading` | How the chords connect. `smooth` moves as little as possible from the chord before. `fixed` keeps the inversion: the lowest note stays on the same degree as in the first chord |
 
 ```soraoto example=macro-pad-voicing
 title: "PadVoicing"
@@ -174,11 +174,10 @@ section A 4 { chords { Am | F | C | G | }  Pad = chords |> PadVoicing(range: c3.
 Chooses a shape that a guitar can play, with its strings and frets. The track needs `performance: guitar`.
 
 ::macro GuitarVoicing
-| `style` | `open` uses low positions with open strings. `compact` is reserved and does not work yet |
+| `style` | `open` uses low positions with open strings. `compact` uses no open strings, like barre chords: the bass is on the lowest string, and the shape can move along the neck |
 | `tuning` | Pitches of the strings, from the first (thinnest) one |
 | `frets` | How many frets the guitar has |
 | `max_fret_span` | How many frets the hand can stretch over |
-| `voice_leading` | How the shapes connect. `nearest` and `smooth` give the same result for now |
 
 ```soraoto example=macro-guitar-voicing
 title: "GuitarVoicing"

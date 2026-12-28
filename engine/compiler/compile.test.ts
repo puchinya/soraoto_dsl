@@ -47,6 +47,30 @@ const [good, macros] = under("### 67.1.1"), [wrong] = under("### 67.1.3"), [orde
   is("GuitarStrum makes guitar notes", [...new Set(track(song, "H1").events.map((e) => e.type)), track(song, "H1").family], ["Guitar", "note"]);
 }
 {
+  const chords = (progression: string, bars: number, macro: string) => { const s = `${LEAD}section A ${bars} { chords { ${progression} } Lead = chords |> ${macro} }`, r = build(s); return r.diagnostics.length ? r.diagnostics.map((d) => d.message) : Array.from({ length: bars }, (_, i) => track(r.song, "Lead").events.filter((e) => e.start.value === 4 * i)); };
+  const piano = (progression: string, bars: number, more: string) => chords(progression, bars, `PianoVoicing(range: c3..c5, ${more})`).map((x) => (typeof x === "string" ? x : x.map((e) => pitch(e.pitch!)).join(" ")));
+  is("voice_leading: smooth is the default", piano("C | F | G7 | Am |", 4, "voices: 3"), piano("C | F | G7 | Am |", 4, "voices: 3, voice_leading: smooth"));
+  is("voice_leading: smooth", piano("C | F | Dm |", 3, "voices: 3"), ["C4 E4 G4", "C4 F4 A4", "D4 F4 A4"]);
+  is("no tone of a chord is left out", piano("Cmaj7 | Am7 | Dm7 | G7 |", 4, "voices: 4"), ["B3 C4 E4 G4", "A3 C4 E4 G4", "A3 C4 D4 F4", "G3 B3 D4 F4"]);
+  is("voice_leading: fixed keeps the inversion", piano("C | F | Dm |", 3, "voices: 3, voice_leading: fixed"), ["C4 E4 G4", "F3 C4 A4", "D3 F4 A4"]);
+  {
+    // Every chord after every other: root, third and seventh are there, and `fixed` keeps the degree at the bottom, or takes the root.
+    const KINDS: Record<string, number[]> = { "": [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11], sus4: [0, 5, 7] }, ROOTS: [string, number][] = [["C", 0], ["Eb", 3], ["F", 5], ["A", 9]], all = ROOTS.flatMap(([n, root]) => Object.entries(KINDS).map(([k, tones]) => ({ text: n + k, root, tones })));
+    const bad: string[] = [];
+    for (const leading of ["smooth", "fixed"]) for (let i = 0; i < all.length; i++) {
+      const row = all.map((_, k) => all[(i + 7 * k) % all.length]), got = chords(`${row.map((c) => c.text).join(" | ")} |`, row.length, `PianoVoicing(range: c3..c5, voices: 4, voice_leading: ${leading})`).map((x) => (typeof x === "string" ? [] : x.map((e) => e.pitch!)));
+      const at = row[0].tones.indexOf((((got[0]?.[0] ?? 0) - row[0].root) % 12 + 12) % 12);
+      row.forEach((c, k) => { const have = got[k].map((p) => ((p - c.root) % 12 + 12) % 12); if (c.tones.some((t) => !have.includes(t)) || have.some((t) => !c.tones.includes(t)) || (leading === "fixed" && have[0] !== (at === 1 && c.tones[1] === 5 !== (row[0].tones[1] === 5) ? 0 : c.tones[at] ?? 0))) bad.push(`${leading} ${c.text}: ${got[k].map(pitch)}`); });
+    }
+    is("voicings have every tone, and fixed keeps the inversion", bad, []);
+  }
+  is("voice_leading: nearest is gone", piano("C |", 1, "voice_leading: nearest").length, 1);
+  const guitar = (progression: string, bars: number, style: string) => chords(progression, bars, `GuitarVoicing(style: ${style})`).map((x) => (typeof x === "string" ? x : [6, 5, 4, 3, 2, 1].map((n) => x.find((e) => e.values.string === n)?.values.fret ?? "x").join(" ")));
+  is("style: compact", guitar("F | G | C | Am | C/E |", 5, "compact"), ["1 3 3 2 1 1", "3 5 5 4 3 3", "x 3 5 5 5 3", "5 7 7 5 5 5", "x 7 5 5 5 x"]);
+  is("style: compact cannot stretch over nothing", guitar("C |", 1, "compact, max_fret_span: 0").length, 1);
+  is("GuitarVoicing has no voice_leading", guitar("C |", 1, "open, voice_leading: smooth").length, 1);
+}
+{
   const s = `${LEAD}track Bass { sound: SuperSynth.ep_keys }\nsection Verse 1 { Lead { c4:4 | } }\n${wrong}`, found = build(s).diagnostics.filter((d) => d.severity === "error"), lines = s.split("\n");
   const at = (from: number) => s.slice(0, from).split("\n").length - 1;
   is("§67.1.3 has one error in each line", lines.flatMap((l, i) => { const n = found.filter((d) => at(d.from) === i).length; return i > 2 && l && n !== 1 ? [`${n}: ${l}`] : []; }), []);

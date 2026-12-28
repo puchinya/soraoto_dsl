@@ -11,7 +11,7 @@ track Drums { sound: DrumMachine.studio }
 section Verse 4 {
   chords { C | G/B | Am7 | Fmaj7 | }
   Bass = chords |> BassRoot(octave: 2, mode: chord_bass)
-  Piano = chords |> PianoVoicing(range: c3..c5, voice_leading: nearest)
+  Piano = chords |> PianoVoicing(range: c3..c5, voice_leading: smooth)
 }
 
 section Chorus 4 {

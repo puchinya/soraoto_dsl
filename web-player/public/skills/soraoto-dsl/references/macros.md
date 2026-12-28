@@ -6,7 +6,7 @@
 section Verse 4 {
   chords { C | G/B | Am7 | Fmaj7 | }
   Bass = chords |> BassRoot(octave: 2, mode: chord_bass)
-  Keys = chords |> PianoVoicing(range: c3..c5, voice_leading: nearest)
+  Keys = chords |> PianoVoicing(range: c3..c5, voice_leading: smooth)
   Lead = chords |> Arpeggio(rate: 1/16, order: up_down, octave: 4, octaves: 2)
   Arp { @8 c4 e g c5 g4 e c e | %*3 | } |> Swing(amount: 0.6)
 }

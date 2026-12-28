@@ -144,7 +144,7 @@ section A 4 { chords { Dm7 | G7 | Cmaj7 | A7 | }  Bass = chords |> WalkingBass(o
 ::macro PianoVoicing
 | `range` | 使う音域。`c3..c5`のように書く |
 | `voices` | 同時に鳴らす音の数 |
-| `voice_leading` | 和音のつなぎ方。`nearest`も`smooth`も、今は同じ結果になる |
+| `voice_leading` | 和音のつなぎ方。`smooth`は、前の和音から最も動きの少ない形にする。`fixed`は、一番下の音の度数を最初の和音とそろえ、同じ転回形を保つ |
 
 ```soraoto example=macro-piano-voicing
 title: "PianoVoicing"
@@ -160,7 +160,7 @@ PianoVoicingと同じ並びを、少し弱く鳴らします。長く伸ばす�
 ::macro PadVoicing
 | `range` | 使う音域 |
 | `voices` | 同時に鳴らす音の数 |
-| `voice_leading` | 和音のつなぎ方。`smooth`も`nearest`も、今は同じ結果になる |
+| `voice_leading` | 和音のつなぎ方。`smooth`は、前の和音から最も動きの少ない形にする。`fixed`は、一番下の音の度数を最初の和音とそろえ、同じ転回形を保つ |
 
 ```soraoto example=macro-pad-voicing
 title: "PadVoicing"
@@ -174,11 +174,10 @@ section A 4 { chords { Am | F | C | G | }  Pad = chords |> PadVoicing(range: c3.
 ギターで押さえられる形を選び、使う弦とフレットを決めます。トラックには`performance: guitar`を書きます。
 
 ::macro GuitarVoicing
-| `style` | `open`は低い位置で開放弦を使う形。`compact`は予約した名前で、まだ使えない |
+| `style` | `open`は低い位置で開放弦を使う形。`compact`は開放弦を使わない、バレーコードのような形。ベース音が一番低い弦に来て、ずらしても同じ形で弾ける |
 | `tuning` | 弦のピッチ。1弦(細い弦)から順に並べる |
 | `frets` | 使えるフレットの数 |
 | `max_fret_span` | 押さえる指を広げられるフレットの数 |
-| `voice_leading` | 形のつなぎ方。`nearest`も`smooth`も、今は同じ結果になる |
 
 ```soraoto example=macro-guitar-voicing
 title: "GuitarVoicing"
