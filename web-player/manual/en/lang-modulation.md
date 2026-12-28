@@ -1,9 +1,10 @@
 # Modulation
 
-`modulate` moves a control of the instrument with an LFO, a wave that repeats.
+`modulate` moves a control of an instrument or an effect with an LFO, a wave that repeats.
 
 ```syntax
 modulate { sound.control: amount { lfo: shape  rate: speed  phase: position  seed: number } }
+modulate { effects.Effect.control: amount { … } }
 ```
 
 ## Example {#example}
@@ -61,6 +62,7 @@ The wave is counted from the start of the song. The same place always has the sa
 
 ## What it can move {#limits}
 
+- After `effects.` comes the name of an effect on the track, as in `modulate { effects.Delay.mix: 0.2 { lfo: sine  rate: 1/2 } }`. Two effects of the same name are an error.
 - Only controls that have values in between. Those with `true` and `false`, or with choices, cannot be moved.
 - Volume and position cannot be moved with `modulate`. Repeat an [automation](lang-automation.md), or use the LFO controls of the instrument.
 - An LFO is the only source.

@@ -131,13 +131,13 @@ return $input |> window(count: 4) |> flat_map |$w| { $w.items |> take(3) }
 | `count` | 1つの組に入れる個数。`time`とは一緒に使えない |
 | `time` | 1つの組の長さ。`1bar`など |
 | `step` | 次の組までの個数か長さ。書かないと、`count`か`time`と同じで、組は重ならない |
-| `align` | `time`のときの、最初の組の始まり。書かないと`stream_start`で、最初の音から始まる。`project`では、曲の始まりから`step`ごとの場所に合わせる |
+| `align` | `time`のときの、最初の組の始まり。書かないと`stream_start`で、最初の音から始まる。`bar`では、最初の音がある小節の頭から始まる。`project`では、曲の始まりから`step`ごとの場所に合わせる |
 | `partial` | 端の、足りない組の扱い。`keep`(書かないとき)は残し、`drop`は捨てる |
 
-次は、小節の最初の音だけを強くします。曲の途中で拍子が変わらないときに使えます。
+次は、小節の頭にある音だけを強くします。
 
 ```macro
-return $input |> window(time: 1bar, align: project) |> flat_map |$w| {
+return $input |> window(time: 1bar, align: bar) |> flat_map |$w| {
   $w.items |> map |$n| { if $n.time == $w.start { $n with { velocity: 1 } } else { $n } }
 }
 ```

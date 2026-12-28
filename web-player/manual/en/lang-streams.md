@@ -131,13 +131,13 @@ It divides the stream into groups. For what a group has, see [Fields of a group]
 | `count` | How many go into a group. Not together with `time` |
 | `time` | The length of a group, such as `1bar` |
 | `step` | The number or length up to the next group. Without it, the same as `count` or `time`, so that groups do not overlap |
-| `align` | With `time`: where the first group starts. Without it, `stream_start`, at the first note. `project` uses places at every `step` from the start of the song |
+| `align` | With `time`: where the first group starts. Without it, `stream_start`, at the first note. `bar` starts at the beginning of the bar with the first note. `project` uses places at every `step` from the start of the song |
 | `partial` | What to do with an incomplete group at the end. `keep` (without it) keeps the group, and `drop` leaves it out |
 
-The next one makes only the first note of each bar strong. Use it when the meter does not change in the song.
+The next one makes only the notes at the start of a bar strong.
 
 ```macro
-return $input |> window(time: 1bar, align: project) |> flat_map |$w| {
+return $input |> window(time: 1bar, align: bar) |> flat_map |$w| {
   $w.items |> map |$n| { if $n.time == $w.start { $n with { velocity: 1 } } else { $n } }
 }
 ```

@@ -1538,6 +1538,12 @@ bar
 project
 ```
 
+最初の組の始まりを決める。省くと`stream_start`とする。
+
+- `stream_start`: 最初の項目の位置
+- `bar`: 最初の項目がある小節の先頭
+- `project`: 曲の始まりから`step`ごとの位置のうち、最初の項目以前で最も近い位置
+
 ### `group_by_time`
 
 ```text
@@ -2702,7 +2708,7 @@ list = "[" [ simple { "," simple } ] "]" ;
 call = NAME ~"(" [ args ] ")" ;
 ref = REF [ ~"(" [ args ] ")" ] ;
 args = arg { "," arg } ;
-arg = [ WORD ":" ] expr ;
+arg = [ WORD ":" ] expr | WORD ":" "bar" ;
 
 (* ミックス *)
 track = "track" NAME [ "=" NAME ] "{" { mix_item } "}" ;
@@ -2713,7 +2719,7 @@ instrument = "instrument" NAME "{" { mix_item } "}" ;
 mix_item = KEY_NAME ":" value | "humanize" settings | "apply" ":" call { pipe } | "effects" effects
     | "send" "{" { NAME ":" amount [ "pre" ] } "}"
     | "duck" "{" { PATH ":" amount [ settings ] } "}"
-    | "modulate" "{" { PATH ":" amount settings } "}" ;
+    | "modulate" "{" { CONTROL ":" amount settings } "}" ;
 amount = SIGNED | ref | "(" expr ")" ;
 effects = "{" { component | PATH | ref } "}" ;
 pipe = "|>" call ;
@@ -2809,6 +2815,7 @@ KEY_NAME = (?!(?:apply|state|files|slots){BOUNDARY}){IDENT}
 WORD = {IDENT}
 LANE = (?!{LETTER}{BOUNDARY}){NAME}
 PATH = {NAME}(?:\.{IDENT})*
+CONTROL = (?:(?:effects|send)\.)?{PATH}
 TARGET = {NAME}(?!\.lyrics{BOUNDARY})(?:\.{IDENT})+
 LYRICS_OF = {NAME}\.lyrics{BOUNDARY}
 REF = \${IDENT}
@@ -2839,7 +2846,7 @@ FIELD ~= \.(?!\.){IDENT}
 DATA_NUMBER = -?\d+(?:\.\d+(?:e-?\d+)?)?{BOUNDARY}
 ```
 
-`RESERVED`の語と、`c4`のような番号付きの音名は、名前に使えない。ドラムのレーンの名前には、`c`や`bb`のような番号のない音名も使えない。`tab`と`strum`と`component`は、後の版のために予約する。使うとコンパイルエラーとする。
+`RESERVED`の語と、`c4`のような番号付きの音名は、名前に使えない。ただし、`modulate`の対象の`effects.`と`send.`(§48)と、名前を書いた引数の値の`bar`(§19.3)は、文法が別に許す。ドラムのレーンの名前には、`c`や`bb`のような番号のない音名も使えない。`tab`と`strum`と`component`は、後の版のために予約する。使うとコンパイルエラーとする。
 
 次の各行は、文法の誤りである。
 
