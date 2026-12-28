@@ -1,6 +1,6 @@
 export const ja = {
   doing: { preparing: "書き出しを準備しています…", midi: "MIDIを作っています…", garageBand: "GarageBand用のMIDIを作っています…", rendering: "{detail}を書き出しています · {percent}%" },
-  status: { bothKept: "2つの端末で同じものを変えました。ほかの端末の内容を「{title}」として残しました",
+  status: { noFull: "全画面にできませんでした: {message}", bothKept: "2つの端末で同じものを変えました。ほかの端末の内容を「{title}」として残しました",
     ready: "準備完了", songsFailed: "サンプル曲の一覧を読み込めません: {message}", loadFailed: "曲を読み込めません: {message}", compileFailed: "コンパイルに失敗しました: {message}", mistakes: "誤り{errors}件、警告{warnings}件",
     preparing: "再生を準備しています…", blocked: "音を出せません: {message}", playFailed: "再生に失敗しました: {message}", noOutput: "選んだ出力先で鳴らせません。設定で選び直してください", playing: "再生中 · {title}", pluginFailed: "{plugin}が故障しました", engineStopped: "{plugin}のためにエンジンが止まりました",
     finished: "再生が終わりました", paused: "止めました", seekFailed: "移動に失敗しました: {message}", nothing: "鳴らす音がまだありません。クリップに音符を入れてください",
@@ -25,7 +25,7 @@ export const ja = {
   ask: { ok: "決める", add: "追加する", cancel: "やめる", name: "名前", empty: "名前を入れてください", rename: "{name}の名前を変える", erase: "{name}を完全に消しますか？", eraseText: "元に戻せません。履歴も消えます。", eraseOk: "完全に消す", trashModule: "{name}をゴミ箱へ入れますか？", trashModuleText: "{n}曲が使っています。入れると、それらの曲は誤りになります。ゴミ箱から戻せます。" },
   menu: { keep: "保存", octaveUp: "1オクターブ上げる", octaveDown: "1オクターブ下げる", open: "開く", close: "閉じる", of: "{name}のメニュー", rename: "名前を変える", duplicate: "複製", remove: "{name}を削除", copy: "コピー", cut: "切り取り", paste: "貼り付け", twice: "次の小節へ複製", all: "すべて選ぶ", up: "上へ", down: "下へ", left: "左へ", right: "右へ", saveFile: "ファイルに保存", history: "履歴を開く", nameVersion: "名前を付けて履歴に残す", trash: "ゴミ箱へ入れる", restore: "元に戻す", erase: "完全に消す" },
   edit: { history: "編集の取り消し", undo: "元に戻す", redo: "やり直す" },
-  areas: { sourceWidth: "ソース欄の幅", height: "表と編集欄の境目" },
+  areas: { hideDock: "編集欄を閉じる", showDock: "編集欄を開く", sourceWidth: "ソース欄の幅", height: "表と編集欄の境目" },
   field: { usual: "標準", none: "なし", on: "オン", off: "オフ", gone: "消すと外れます" },
   song: {
     untitled: "無題", new: "新しい曲", rename: "曲の名前を変える", copyOf: "{title}のコピー", label: "曲の設定", title: "曲名", tempo: "テンポ", meter: "拍子", key: "調", scale: "音階", tuning: "A4の高さ", rate: "サンプルレート", depth: "ビット深度", wav: "WAVの書き出し", newWav: "書き出しの設定を足す", normalize: "音量をそろえる", tail: "残響の長さの上限",
@@ -129,7 +129,7 @@ export const ja = {
   trouble: { key: "つなぎ直しが必要です", offline: "通信できません", busy: "Google Driveが混み合っています。あとで自動でやり直します", full: "Google Driveの空きがありません", denied: "Google Driveが許可しませんでした。つなぎ直して、求められた許可をすべて選んでください", other: "同期できないファイルがあります。設定の「動作の記録」で確かめてください" },
   signin: { title: "Google Driveにつなぐ", about: "Googleの画面でアカウントを選び、許可してください。パスワードがsoraotoに渡ることはありません。", go: "Googleで続ける", done: "つなぎました。この窓は閉じてかまいません。", failed: "つなげませんでした。もう一度押してください。", scopes: "許可が足りません。もう一度押し、すべての項目を選んでください。", popup: "Googleの窓を開けません。ポップアップを許可してください。", noScript: "Googleにつながりません。通信を確かめて、開き直してください。" },
   saved: { kept: "保存済み", waiting: "保存待ち", sample: "サンプル曲(変えると保存します)", failed: "保存できません", unsafe: "保存できません。ファイルに保存してください" },
-  tools: { files: "保存と書き出し", midi: "MIDIを書き出す", garageBand: "GarageBand用のMIDIを書き出す", wav: "WAVを書き出す", opus: "Opusを書き出す(小さいファイル)" },
+  tools: { full: "全画面にする", unfull: "全画面をやめる", files: "保存と書き出し", midi: "MIDIを書き出す", garageBand: "GarageBand用のMIDIを書き出す", wav: "WAVを書き出す", opus: "Opusを書き出す(小さいファイル)" },
   legal: { licenses: "ライセンス", "third-party-licenses": "サードパーティライセンス", terms: "利用規約", privacy: "プライバシーポリシー", source: "ソースコード(GitHub)" },
   log: { about: "動きがおかしいときに役立つ記録です。外へは送りません。", clear: "消す", copy: "コピー" },
   source: { title: "ソース" },

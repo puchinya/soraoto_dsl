@@ -196,6 +196,8 @@ kbd{font:500 12px var(--mono);color:var(--dim)}
 .hk .all{grid-column:1/-1}
 .busy{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:#0009} .busy>div{display:flex;gap:13px;align-items:center;padding:18px 20px;border-radius:12px;background:var(--p2);font-weight:700} .spinner{width:21px;height:21px;border:3px solid var(--p3);border-top-color:var(--acc);border-radius:50%;animation:spin .75s linear infinite} @keyframes spin{to{transform:rotate(360deg)}}
 
+/* The editors: closed, or above the table on a phone */
+.work.alone,.work.over{grid-template-rows:48px minmax(0,1fr)} .work.over>.dock{position:absolute;inset:0;z-index:20;border-top:0}
 /* The bar follows its own width, which the list and the help take some of. What there is no room for goes into a second row. */
 @container top (max-width:1250px){.top .loops{display:none}}
 @container top (min-width:901px) and (max-width:1040px){.lcd .time{display:none}}
@@ -204,6 +206,7 @@ kbd{font:500 12px var(--mono);color:var(--dim)}
 @container top (max-width:480px){.lcd .time,.top .aids{display:none} .top .lcd{margin-right:auto}}
 @container top (max-width:340px){.transport .ic{width:34px} .transport .play{width:44px}}
 @media(max-width:1200px){.panel.two{grid-template-columns:minmax(0,1fr)}}
+@container(max-width:460px){.dock>.head{gap:2px} .dock>.head .about{display:none} .dock>.head .seg{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none} .dock>.head .seg .ic{width:34px} .dock>.head>:not(.seg,.sp){flex:none}}
 @container(max-width:560px){.dock>.head .dim{display:none} .inspector{display:none}}
 @media(max-width:900px){
   .app.side{grid-template-columns:minmax(0,1fr)} .app.side>.top,.app.side>main,.app.side>.bottom{grid-column:1}
@@ -215,6 +218,14 @@ kbd{font:500 12px var(--mono);color:var(--dim)}
 }
 @media(max-width:610px){.top .side{flex:1 1 calc(50% - 6px)} .top .side:first-child{flex-basis:calc(50% - 26px)} .top .right{order:1;flex-basis:calc(50% + 14px)} .top .group,.top .transport{order:2} .top .lcd,.top .aids{order:3}}
 @media(pointer:coarse){.lcd select{font-size:16px!important} .db{font-size:16px!important} .level .db{width:52px} input,select,textarea,.source-editor .cm-content{font-size:16px!important} button:not(.chip){min-height:34px} .ms button{min-height:30px}}
+@media(max-width:380px){.top .side:first-child{flex-basis:80px}}
+/* A phone on its side: one row above, and the rest for the song */
+@media(max-height:500px){
+  .top{min-height:44px;padding:3px 8px;gap:4px;column-gap:4px} .top .ic,.top button:not(.chip){width:33px;min-width:0;height:34px;min-height:0;padding:0} .top .play{width:46px!important} .top .transport{padding:2px} .top .lcd{height:40px;margin:0 auto} .top .lcd>*{padding-block:1px} .lcd select{height:19px;line-height:19px} .lcd small{line-height:13px} .top .loops,.top .lcd .time,.top .aids{display:none}
+  .work{grid-template-rows:40px minmax(0,var(--top)) minmax(0,1fr)} .work.alone,.work.over{grid-template-rows:40px minmax(0,1fr)} .order{padding:2px 8px}
+  .dock{grid-template-rows:40px auto minmax(0,1fr)} .bottom{min-height:28px;padding:0 8px} .bottom button{min-height:26px}
+}
+@media(max-height:500px) and (min-width:740px){.top{flex-wrap:nowrap} .top .right{order:3!important} .top .lcd{order:2;margin:0 auto}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}}
 /* Screens of plugins */
 .dev{--ui-accent:var(--ui-solid,var(--acc));--ui-background:var(--p1);--ui-surface:var(--p2);--ui-text:var(--ink)}

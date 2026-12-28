@@ -2,7 +2,7 @@ import type { Messages } from "./ja.ts";
 
 export const en: Messages = {
   doing: { preparing: "Preparing the export…", midi: "Preparing MIDI…", garageBand: "Preparing GarageBand MIDI…", rendering: "Rendering {detail} · {percent}%" },
-  status: { bothKept: "Two devices changed the same file. The other text is kept as “{title}”",
+  status: { noFull: "The full screen did not open: {message}", bothKept: "Two devices changed the same file. The other text is kept as “{title}”",
     ready: "Ready", songsFailed: "The list of samples did not load: {message}", loadFailed: "The song did not load: {message}", compileFailed: "Compiling failed: {message}", mistakes: "{errors} error(s), {warnings} warning(s)",
     preparing: "Preparing audio…", blocked: "Audio start was blocked: {message}", playFailed: "Playback failed: {message}", noOutput: "The chosen output does not work. Choose another one in the settings", playing: "Playing · {title}", pluginFailed: "{plugin} failed", engineStopped: "{plugin} stopped the engine",
     finished: "Playback finished", paused: "Stopped", seekFailed: "Seek failed: {message}", nothing: "There is nothing to play yet. Put notes into a clip",
@@ -27,7 +27,7 @@ export const en: Messages = {
   ask: { ok: "OK", add: "Add", cancel: "Cancel", name: "Name", empty: "Enter a name", rename: "Rename {name}", erase: "Delete {name} for good?", eraseText: "This cannot be undone. Its history goes, too.", eraseOk: "Delete for good", trashModule: "Move {name} to the trash?", trashModuleText: "{n} song(s) use it and will have errors. You can take it back from the trash." },
   menu: { keep: "Save", octaveUp: "Up an octave", octaveDown: "Down an octave", open: "Open", close: "Close", of: "Menu of {name}", rename: "Rename", duplicate: "Duplicate", remove: "Delete {name}", copy: "Copy", cut: "Cut", paste: "Paste", twice: "Repeat in the next bar", all: "Select all", up: "Up", down: "Down", left: "Left", right: "Right", saveFile: "Save to a file", history: "Open the history", nameVersion: "Keep a named version", trash: "Move to the trash", restore: "Restore", erase: "Delete for good" },
   edit: { history: "Undo and redo", undo: "Undo", redo: "Redo" },
-  areas: { sourceWidth: "Width of the source", height: "Border between the table and the editor" },
+  areas: { hideDock: "Hide the editor", showDock: "Show the editor", sourceWidth: "Width of the source", height: "Border between the table and the editor" },
   field: { usual: "Default", none: "None", on: "On", off: "Off", gone: "Empty removes it" },
   song: {
     untitled: "Untitled", new: "New song", rename: "Rename the song", copyOf: "Copy of {title}", label: "Song settings", title: "Title", tempo: "Tempo", meter: "Meter", key: "Key", scale: "Scale", tuning: "Pitch of A4", rate: "Sample rate", depth: "Bit depth", wav: "WAV export", newWav: "Add export settings", normalize: "Normalize", tail: "Longest tail",
@@ -131,7 +131,7 @@ export const en: Messages = {
   trouble: { key: "Connect again", offline: "No connection", busy: "Google Drive is busy. This page tries again by itself", full: "Google Drive has no space left", denied: "Google Drive did not allow it. Connect again and choose all permissions", other: "Some files cannot be synced. See the log in the settings" },
   signin: { title: "Connect Google Drive", about: "Choose your account and allow access on the page of Google. soraoto never gets your password.", go: "Continue with Google", done: "Connected. You can close this window.", failed: "Not connected. Try again.", scopes: "A permission is missing. Try again and choose all of them.", popup: "The window of Google cannot open. Allow pop-ups.", noScript: "Google cannot be reached. Check the connection and open this again." },
   saved: { kept: "Saved", waiting: "Saving soon", sample: "Sample (saved once you change it)", failed: "Not saved", unsafe: "Cannot save. Save to a file" },
-  tools: { files: "Save and export", midi: "Export MIDI", garageBand: "Export MIDI for GarageBand", wav: "Export WAV", opus: "Export Opus (small file)" },
+  tools: { full: "Full screen", unfull: "Leave full screen", files: "Save and export", midi: "Export MIDI", garageBand: "Export MIDI for GarageBand", wav: "Export WAV", opus: "Export Opus (small file)" },
   legal: { licenses: "License", "third-party-licenses": "Third-party licenses", terms: "Terms of Service", privacy: "Privacy Policy", source: "Source code (GitHub)" },
   log: { about: "Helps to find out what went wrong. Nothing of it leaves this page.", clear: "Clear", copy: "Copy" },
   source: { title: "Source" },

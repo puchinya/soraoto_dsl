@@ -147,6 +147,49 @@ test("the display changes the place, the tempo, the meter and the key", async ({
   await page.locator("#key").selectOption(""); await expect(editor(page)).not.toContainText("key:");
 });
 
+test("the editors close, and stay closed on the next visit", async ({ page }) => {
+  await opened(page); await write(page, SHORT); await expect(page.locator('[data-clip="X/A"]')).toBeVisible();
+  await expect(page.locator(".dock")).toBeVisible(); const grid = page.locator(".grid"), low = (await grid.boundingBox())!.height;
+  await page.locator("#dockClose").click();
+  await expect(page.locator(".dock")).toHaveCount(0); await expect(page.locator("#dockBtn")).toBeFocused(); await expect(page.locator("#dockBtn")).toHaveAttribute("aria-pressed", "false");
+  expect((await grid.boundingBox())!.height).toBeGreaterThan(low * 1.5);
+  // A click into the source does not bring them back, what needs them does.
+  await editor(page).locator(".cm-line").nth(3).click(); await expect(page.locator(".dock")).toHaveCount(0);
+  await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept"); await page.reload(); await page.locator(".card", { hasText: "Short" }).first().click(); await expect(page.locator("[data-clip]").first()).toBeVisible(); await expect(page.locator(".dock")).toHaveCount(0);
+  await page.locator("[data-clip]").first().click(); await expect(page.locator(".dock")).toBeVisible();
+  await page.locator("#dockBtn").click(); await expect(page.locator(".dock")).toHaveCount(0);
+});
+
+for (const [width, height] of [[844, 390], [667, 375], [390, 844], [320, 568]]) test(`a phone, ${width} × ${height}`, async ({ page }) => {
+  await page.setViewportSize({ width, height }); await opened(page);
+  const box = async (s: string) => (await page.locator(s).boundingBox())!, inside = async (s: string) => { const b = await box(s); expect(b.x, s).toBeGreaterThanOrEqual(0); expect(b.x + b.width, s).toBeLessThanOrEqual(width + 1); expect(b.y + b.height, s).toBeLessThanOrEqual(height + 1); };
+  await expect(page.locator(".dock")).toHaveCount(0);
+  for (const s of ["#playBtn", "#stopBtn", "#bar", "#tempo", "#meter", "#key", "#dockBtn", "#status"]) await inside(s);
+  expect((await box(".grid")).height).toBeGreaterThan(height * 0.4);
+  // The editors cover the table, and the song can still be played.
+  await page.locator("[data-clip]").first().click(); await expect(page.locator(".dock")).toBeVisible();
+  const dock = await box(".dock"), work = await box(".work"); expect([dock.y, dock.height]).toEqual([work.y, work.height]);
+  await inside("#dockClose"); await page.locator("#playBtn").click({ trial: true });
+  expect(await page.locator(".order").evaluate((e) => e.matches("[inert]"))).toBe(true);
+  await page.locator("#dockClose").click(); await expect(page.locator(".dock")).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 }); await expect(page.locator(".dock")).toBeVisible();
+  await page.setViewportSize({ width, height }); await expect(page.locator(".dock")).toBeVisible();
+});
+
+test("the full screen is there for fingers, also when the device does not turn", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium plays a phone here");
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, locale: "en-US" });
+  try {
+    const page = await context.newPage(); await page.addInitScript(() => { (screen.orientation as any).lock = (to: string) => { (window as any).turned = to; return Promise.reject(new DOMException("no", "NotSupportedError")); }; });
+    await opened(page); const button = page.locator("#fullBtn"), full = () => page.evaluate(() => !!document.fullscreenElement);
+    await expect(button).toHaveAccessibleName("Full screen"); await button.tap(); await expect.poll(full).toBe(true);
+    await expect(button).toHaveAccessibleName("Leave full screen"); expect(await page.evaluate(() => (window as any).turned)).toBe("landscape");
+    await button.tap(); await expect.poll(full).toBe(false);
+    // A phone without it has no button.
+    await page.addInitScript(() => Object.defineProperty(document, "fullscreenEnabled", { value: undefined })); await page.reload(); await expect(page.locator("#playBtn")).toBeVisible(); await expect(button).toHaveCount(0);
+  } finally { await context.close(); }
+});
+
 test("exports", async ({ page }) => {
   await opened(page);
   await write(page, SHORT);

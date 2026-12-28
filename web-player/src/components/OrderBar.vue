@@ -60,7 +60,7 @@ onUnmounted(() => silence.forEach((f) => f()));
 
 <template>
   <div class="order">
-    <div class="seg" role="group" :aria-label="t('views.label')"><IconButton v-for="v in VIEWS" :key="v" :icon="icons[v]" :label="t(`views.${v}`)" :pressed="desk.view === v" :data-view="v" @click="desk.view = v" /></div><HelpButton :of="desk.view" :name="t(`views.${desk.view}`)" />
+    <div class="seg" role="group" :aria-label="t('views.label')"><IconButton v-for="v in VIEWS" :key="v" :icon="icons[v]" :label="t(`views.${v}`)" :pressed="desk.view === v" :data-view="v" @click="desk.view = v" /></div><HelpButton :of="desk.view" :name="t(`views.${desk.view}`)" /><IconButton id="dockBtn" icon="dock" :label="t(desk.dock ? 'areas.hideDock' : 'areas.showDock')" :pressed="desk.dock" @click="desk.dock = !desk.dock" />
     <span class="dim">{{ t("order.title") }}</span>
     <div ref="box" class="chips">
       <button v-for="(s, i) in list" :key="i" type="button" class="chip" :class="{ now: current === i, drop: over === i, range: inLoop(i) }" :aria-current="current === i ? 'step' : undefined" :aria-pressed="desk.step === i" :data-step="i" :title="t('order.hint')" @pointerdown="grab(i, $event)" @click="choose(i, $event)" @keydown="keys(i, $event)">{{ s.name }}</button>

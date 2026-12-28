@@ -44,9 +44,18 @@ Beside these buttons, **Arrangement** shows the order in which the sections play
 | :icon-section: **Section settings** | Set the bars, tempo and more of a section |
 | :icon-chords: **Chords** | Enter the chords |
 
+Click :icon-close: **Hide the editor** at the right to close the editor. Click :icon-dock: to the left of **Arrangement**, or a clip, to open it again.
+
 ## Narrow screens {#narrow}
 
 On a narrow screen, the list, the source, the plugins and the help each take the whole screen. Click the same button again, or the button that closes it, to go back to the song.
+
+On a phone, the editor opens on top of the table. Click :icon-close: **Hide the editor** to go back to the table.
+
+## More room on a phone {#phone}
+
+- Devices that can show the full screen: tap :icon-full: **Full screen** in the top bar. The bars of the browser go away and the screen turns on its side. Tap it again to go back.
+- iPhones and others without the button: add soraoto to the Home Screen from the share menu of the browser. Opened from that icon, it has no browser bars. The screen turns when you hold the phone on its side.
 
 > [!TIP]
 > Hold the pointer over a button to see its name and key.
