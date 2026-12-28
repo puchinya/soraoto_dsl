@@ -62,11 +62,9 @@ for (const [name, form, to] of forms) {
   check("a sound that breaks the rules is refused", [bad(4, 3), bad(4, 0), bad(8, 1), bad(12, 0), bad(12, 4), bad(13, 2), bad(28, 1), throws(() => soundOf(far, 48000, 1e6)), throws(() => soundOf(good.slice(0, 31), 48000, 1e6)), throws(() => soundOf(good, 48000, 9599)), throws(() => soundOf(write({ format: 3, rate: 48000, channels: [[0, Infinity]] }), 48000, 1e6)), throws(() => soundOf(write({ format: 1, rate: 48000, lead: 480001, channels: [[0]] }), 48000, 1e6))].every(Boolean));
   check("the longest that is allowed", soundOf(good, 48000, 9600).audio[0].length === 9600);
   const long = { format: 1 as const, rate: 24000, hz: 50, gain: Array.from({ length: 500 }, (_, i) => -i / 50), channels: [wave(240000, 32767, 0.11)], filter: true }, bytes = write(long);
-  soundOf(bytes, 48000, 1e6);
-  const t = performance.now();
-  soundOf(bytes, 48000, 1e6);
-  const took = performance.now() - t;
-  check("ten seconds do not hold up the page", took < 100, `${took.toFixed(0)} ms`);
+  // Against the words of the specification on the same computer, as a time alone would depend on what else it does. The best of some turns counts.
+  const best = (f: () => void) => Math.min(...Array.from({ length: 5 }, () => { const t = performance.now(); f(); return performance.now() - t; })), quick = best(() => soundOf(bytes, 48000, 1e6)), slow = best(() => plain(long, 48000));
+  check("the filters of a rate are made only once", quick < slow / 2, `${quick.toFixed(0)} ms for ten seconds, ${slow.toFixed(0)} ms without that`);
 }
 
 // A server of our own, which says what we want.
