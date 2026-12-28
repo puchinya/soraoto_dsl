@@ -104,16 +104,16 @@ test("a song is saved with its files, and comes back from a ZIP", async ({ page 
 });
 
 test("a song that needs too much memory says so", async ({ page }) => {
-  // 40 minutes with 8000 samples a second become 440 MiB for the engine.
+  // 40 minutes become 440 MiB at 48 kHz, and 404 MiB for an output with 44.1 kHz.
   await cell(page, "A/Voice").click({ button: "right" });
   await choose(page, () => item(page, "Add an audio file"), await file("long.wav", { kind: "u8", channels: 1, sampleRate: 8000, frames: 40 * 60 * 8000, value: () => 0 }));
   await status(page, "Placed long.wv");
   await page.locator("#playBtn").click();
-  await status(page, "The audio files of this song need 440 MiB of memory, and 384 MiB is the most");
+  await status(page, /The audio files of this song need (440|404) MiB of memory, and 384 MiB is the most/);
   await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "idle");
   // The app writes why it could not play to the console, too, and nothing else. Firefox gives only the kind of an error here.
   const { problems } = page as unknown as { problems: string[] }, said = problems.splice(0);
-  expect(said).toHaveLength(1); expect(said[0]).toMatch(/need 440 MiB of memory|^Error$/);
+  expect(said).toHaveLength(1); expect(said[0]).toMatch(/need (440|404) MiB of memory|^Error$/);
 });
 
 test("what cannot be taken says why", async ({ page }) => {
