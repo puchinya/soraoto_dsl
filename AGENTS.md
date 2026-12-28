@@ -51,6 +51,15 @@ The user manual in `web-player/manual/` is part of the product. A change that a 
 
 The manual explains behavior; it never defines it. When it disagrees with a specification, the specification wins: fix the manual, or the implementation if that is what is wrong.
 
+## Terms
+
+Use the terms that DAWs commonly use, in the screen, the messages, and the user manual. People who know another DAW must recognize them without an explanation.
+
+- **Choose:** take the term that established DAWs (such as Logic Pro, Cubase, Ableton Live, and Studio One) use in that language. In Japanese this is usually the katakana term: センド, パン, ベロシティ, クオンタイズ. If they differ, take the one most of them share.
+- **Do not paraphrase:** do not replace a common term with a plain description or a word of our own, such as 送り for センド or 左右 for パン. If beginners may not know it, keep the term and explain it in the glossary or a hint.
+- **One term for one thing:** use the same term in `web-player/src/i18n/`, the descriptions of instruments and effects, and both languages of the manual. Before adding a term, search for the one already in use.
+- **Exceptions:** names in soraotoDSL stay as the specification defines them. Concepts that only soraoto has, such as shared modules, may have their own names, listed in the glossary.
+
 ## Working rules
 
 - Stay within the approved Issue scope. Do not combine unrelated cleanup or silently decide a material change to DSL semantics, plugin ABI, compatibility, architecture, or supported behavior.
