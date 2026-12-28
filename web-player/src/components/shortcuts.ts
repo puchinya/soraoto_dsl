@@ -6,14 +6,6 @@ import { useActions } from "./actions.ts";
 import { hands } from "./origin.ts";
 import { nextSection, repeatSection } from "./transport.ts";
 
-/** The groups of the page that shows them. */
-export const KEYS: { group: string; keys: [keys: string, what: string][] }[] = [
-  { group: "play", keys: [["Space", "toggle"], ["Esc", "stop"], ["Home", "first"], ["[ ]", "sections"], ["L", "loop"], ["K", "click"], ["Shift+↔", "range"]] },
-  { group: "notes", keys: [["Enter", "put"], ["Drag", "frame"], ["↑ ↓ ← →", "move"], ["Shift+↑ ↓", "octave"], ["Alt+Drag", "copyDrag"], ["Delete", "erase"], ["Mod+A", "all"], ["Mod+D", "twice"]] },
-  { group: "singing", keys: [["1 – 5", "tools"], ["Enter", "word"], ["Double-click", "word"], ["Tab", "nextWord"], ["Shift+Tab", "lastWord"], ["Shift+Z", "wordsLater"], ["Shift+A", "wordsEarlier"]] },
-  { group: "edit", keys: [["Mod+Z", "undo"], ["Shift+Mod+Z", "redo"], ["Mod+C", "copy"], ["Mod+X", "cut"], ["Mod+V", "paste"], ["Shift+Click", "clips"], ["Mod+Enter", "apply"]] },
-  { group: "screen", keys: [["Mod+S", "keep"], ["Shift+Mod+S", "save"], ["Mod+B", "explorer"], ["Mod+,", "settings"], ["?", "keys"], ["Shift+Drag", "fine"], ["Double-click", "number"]] },
-];
 const WRITING = "input:not([type=range]):not([type=checkbox]),textarea,select,[contenteditable=true]";
 
 export function useShortcuts() {

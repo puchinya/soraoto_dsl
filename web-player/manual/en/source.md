@@ -1,0 +1,74 @@
+# Write a song as text
+
+Every song in soraoto is text in a language called soraotoDSL. What you do on the screen changes that text, so you can edit whichever way you like.
+
+## Open an example {#example}
+
+![The source and the screen show the same song](../figures/en/source.webp)
+
+Open this song of two bars. The song you have open stays as it is.
+
+```soraoto example=first-beat
+title: "First source"
+tempo: 100
+meter: 4/4
+key: C.major
+
+track Drums { sound: DrumMachine.pop }
+track Lead { sound: SuperSynth.soft_lead }
+
+section A 2 {
+  Drums {
+    @16
+    Kick:  x.......x....... | x.......x.x..... |
+    Snare: ....x.......x... | ....x.......x... |
+  }
+  Lead {
+    @8 e4 g4 a4 g4 _ e4 d4 c4 | @4 d4 e4 c4:2 |
+  }
+}
+```
+
+If you do not see the source, click :icon-source: **Source** in the top bar.
+
+## Tracks and sections {#blocks}
+
+`track` makes an instrument, and `section` makes one part of the song. `section A 2` is a section named “A” with two bars.
+
+```soraoto
+track Lead { sound: SuperSynth.soft_lead }
+```
+
+The sound stands after `sound:`. Change it to `SuperSynth.ep_keys` for an electric piano.
+
+## Notes {#notes}
+
+```soraoto
+@8 e4 g4 a4 g4 _ e4 d4 c4 | @4 d4 e4 c4:2 |
+```
+
+| Text | Meaning |
+|---|---|
+| `e4` | The note E in octave 4. `f#4` is a sharp, `eb4` a flat |
+| `_` | A rest |
+| `~` | Holds the note before |
+| `@8` | From here on, each note is an eighth |
+| `c4:2` | Twice as long |
+| `[c4 e4 g4]` | Several notes at once |
+
+A vertical line ends each bar.
+
+## Drums {#drums}
+
+```soraoto
+Kick:  x.......x....... | x.......x.x..... |
+```
+
+Each letter is a sixteenth. `x` is a medium hit, `X` a loud one, `g` a soft one, and `.` a rest.
+
+## When something is wrong {#mistakes}
+
+A red line marks the place, and the bottom left of the screen counts the errors, such as **Errors: 1**. Click it for a list, and click a line of the list to go there. Until you correct the error, you hear the last content without one.
+
+> [!TIP]
+> Work on the screen and watch which part of the source changes. It is the quickest way to learn how to write it.

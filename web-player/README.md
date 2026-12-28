@@ -83,6 +83,16 @@ GOOGLE_CLIENT_ID=発行されたID npm run build
 
 曲、共有モジュール、`Plugins`フォルダの中身、設定、履歴は、ブラウザのIndexedDB(`soraoto`)に入れる。選んだ画面の言語だけは`localStorage`(`soraotoDSL.language`)に入れる。コンパイルした曲、グラフ、Pluginの状態は、保存も復元もしない。詳しくは[保存と同期の仕様](docs/specs/storage-sync-behavior.md)にある。
 
+## マニュアル
+
+原稿は`manual/ja/`と`manual/en/`にある。書き方と仕組みは[マニュアルの設計](docs/design/manual-design.md)にある。`npm run dev`では`/manual/ja/`で確かめられ、読み込み直すと原稿の変更が反映される。
+
+画面が変わったら、図を撮り直す。エンジンのビルドと、PlaywrightのChromiumが要る。名前を付けると、その図だけを撮る:
+
+```bash
+npm run figures -- drums volume
+```
+
 ## 文書
 
 - Web Playerの外部動作と対応範囲: [`docs/specs/README.md`](docs/specs/README.md)

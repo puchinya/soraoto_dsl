@@ -1,0 +1,176 @@
+// The help beside the song, the public pages of the manual, and the first song made by its own steps.
+import { readFileSync, readdirSync } from "node:fs";
+import { type Page, expect, test } from "@playwright/test";
+import { complains } from "./complaints.ts";
+import { openOffline } from "./offline.ts";
+
+const help = (page: Page) => page.locator("#help"), field = (page: Page) => page.getByRole("searchbox", { name: "Search the help" }), editor = (page: Page) => page.locator(".cm-content");
+const sample = async (page: Page) => { await page.goto("./"); await page.locator("#samples [data-sample=jazz-blue-lantern]").click(); await expect(page.locator("[data-clip]").first()).toBeVisible(); };
+const { parts } = JSON.parse(readFileSync(new URL("../../manual/contents.json", import.meta.url), "utf8")) as { parts: { pages: { id: string }[] }[] }, ids = parts.flatMap((p) => p.pages.map((x) => x.id));
+const kept = (page: Page) => page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage), location.href]);
+/** The page itself never scrolls sideways, and neither does the help. */
+const fits = (page: Page, s = "#help .page") => page.evaluate((s) => [document.documentElement, document.querySelector(s)!].every((e) => e.scrollWidth <= e.clientWidth), s);
+
+test("the help opens, finds and closes without touching the song", async ({ page }) => {
+  const problems: string[] = [], sent: string[] = [];
+  page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (complains(m)) problems.push(m.text()); }); page.on("request", (r) => sent.push(r.url() + (r.postData() ?? "")));
+  await sample(page);
+  const source = await editor(page).innerText(), asked = sent.length;
+  await page.locator("#helpBtn").click();
+  await expect(field(page)).toBeFocused();
+  for (const id of ids) {
+    await help(page).locator(`[data-help=${id}]`).click();
+    await expect(help(page).locator("h1")).not.toBeEmpty();
+    await expect.poll(() => help(page).locator("article img").evaluateAll((all) => all.every((i) => i.getAttribute("alt")))).toBe(true);
+    expect(await fits(page), id).toBe(true);
+    await help(page).getByRole("button", { name: "Back", exact: true }).click();
+  }
+  await field(page).fill("bluetooth crackle");
+  await help(page).locator("[data-found]").first().click();
+  await expect(help(page).locator("h1")).toHaveText("The sound breaks up");
+  // Keys inside the help are not for the song.
+  for (const key of ["l", "Home", "Delete", "ControlOrMeta+z", " "]) await page.keyboard.press(key);
+  await expect(page.locator("#loopBtn")).toHaveAttribute("aria-pressed", "false"); await expect(page.locator("#undoBtn")).toBeDisabled(); await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "idle");
+  await page.keyboard.press("Escape");
+  await expect(help(page)).toHaveCount(0); await expect(page.locator("#helpBtn")).toBeFocused();
+  expect(await editor(page).innerText()).toBe(source);
+  await expect(page.locator("[data-song]")).toHaveCount(0);
+  // Words that somebody looks for stay in the page.
+  expect(sent.slice(asked).filter((u) => /crackle|bluetooth/i.test(u))).toEqual([]);
+  expect(sent.slice(asked).filter((u) => !/^\/(manual|wasm)\//.test(new URL(u).pathname))).toEqual([]);
+  expect((await kept(page)).slice(0, 2)).toEqual([[], []]); expect((await kept(page))[2]).not.toContain("crackle");
+  await page.keyboard.press("ControlOrMeta+,"); await page.locator("[data-page=log]").click();
+  await expect(page.locator("dialog[open]")).not.toContainText("crackle"); await page.keyboard.press("Escape");
+  expect(problems).toEqual([]);
+});
+
+test("the help beside, over and in place of the song", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await sample(page);
+  const width = () => page.locator(".top").evaluate((e) => e.getBoundingClientRect().right), before = await width();
+  await page.locator("#helpBtn").click();
+  expect(await width()).toBe(before - 400);
+  for (const s of ["#playBtn", "#tempo", "#helpBtn", "#pluginsBtn", "#undoBtn"]) await expect(page.locator(s), s).toBeInViewport({ ratio: 1 });
+  const covered = () => page.evaluate(() => { const top = document.querySelector(".top")!, end = top.getBoundingClientRect().right; return [...top.querySelectorAll("button,input")].some((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > end + 0.5; }); });
+  expect(await covered()).toBe(false);
+  await page.setViewportSize({ width: 1300, height: 800 }); expect(await covered()).toBe(false); expect(await width()).toBe(900);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  expect(await width()).toBe(1280); expect((await help(page).boundingBox())!.width).toBe(400);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await help(page).boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  await help(page).locator("[data-help=screen]").click(); expect(await fits(page)).toBe(true);
+  await page.getByRole("button", { name: "Close the help" }).click();
+  await expect(page.locator("#playBtn")).toBeInViewport({ ratio: 1 }); expect(await covered()).toBe(false);
+});
+
+test("the welcome screen and the list of keys lead to the help", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("#welcomeHelp").click();
+  await expect(help(page).locator("h1")).toHaveText("Hear something in 5 minutes");
+  // The welcome screen can still be used below it.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator("#newSong").click(); await expect(page.locator("[data-clip]").first()).toBeVisible(); await expect(help(page)).toBeVisible();
+  await page.getByRole("button", { name: "Close the help" }).click();
+  await page.locator(".corner, .grid").first().click(); await page.keyboard.press("?");
+  await page.getByRole("button", { name: "Open the keys in the manual" }).click();
+  await expect(help(page).locator("h1")).toHaveText("Keys"); await expect(help(page).locator("kbd").filter({ hasText: " / " })).toHaveCount(0);
+});
+
+test("an example becomes a song of its own", async ({ page }) => {
+  await page.goto("./"); await page.locator("#newSong").click(); await expect(page.locator("[data-song]")).toHaveCount(1);
+  await page.locator("#tempo").fill("77"); await page.keyboard.press("Enter"); await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
+  await page.locator("#helpBtn").click(); await help(page).locator("[data-help=source]").click(); await help(page).locator("[data-example=first-beat]").click();
+  await expect(page.locator("[data-song]")).toHaveCount(2); await expect(page.locator("#tempo")).toHaveValue("100"); await expect(page.locator("#problemsBtn")).toHaveText("No errors");
+  await page.locator("[data-song]", { hasText: "Untitled" }).locator("button").first().click(); await expect(page.locator("#tempo")).toHaveValue("77");
+  // From a public page. Loading again makes no other one.
+  await page.goto("about:blank"); await page.goto("./#example=first-song");
+  await expect(page.locator("[data-song]")).toHaveCount(3); await expect(page.locator('[data-clip="A/Lead"]')).toBeVisible(); expect(page.url()).not.toContain("#");
+  await page.reload(); await expect(page.locator(".welcome")).toBeVisible(); await expect(page.locator("[data-song]")).toHaveCount(3);
+  await page.goto("about:blank"); await page.goto("./#example=no-such-song");
+  await expect(page.locator("body")).toContainText("There is no such example"); await expect(page.locator("[data-song]")).toHaveCount(3);
+});
+
+test("the steps of the first song lead to a WAV file", async ({ page }) => {
+  const button = (name: string) => page.getByRole("button", { name, exact: true }), tab = (name: string) => page.getByRole("tab", { name, exact: true }).click(), clip = (track: string) => page.locator(`[data-clip="A/${track}"]`), dialog = page.locator("dialog[open]");
+  const repeat = async (to: string) => { await button("Repeat bars").click(); await dialog.getByLabel("First bar").fill("1"); await dialog.getByLabel("Last bar").fill(to); await dialog.getByLabel("How often").selectOption({ label: "To the end of the section" }); await dialog.getByRole("button", { name: "Repeat", exact: true }).click(); await expect(dialog).toHaveCount(0); };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("./"); await button("New song Begin with eight empty bars").click();
+  await page.getByLabel("Tempo").fill("100"); await page.keyboard.press("Enter");
+  // Drums
+  await clip("Drums").click(); await button("With drums").click();
+  const grid = page.getByRole("application", { name: "Drum grid" }), box = (await grid.boundingBox())!;
+  for (const [row, steps] of [[1, 9], [5, 13], [1, 3, 5, 7, 9, 11, 13, 15]].entries()) for (const step of steps) await page.mouse.click(box.x + 96 + (step - 0.5) * 14, box.y + 34 + (row + 0.5) * 26);
+  await expect(editor(page)).toContainText(/Kick: x\.{7}x\.{7} /); await expect(editor(page)).toContainText(/Snare: \.{4}x\.{7}x\.{3} /); await expect(editor(page)).toContainText(/Hat: (x\.){8} /);
+  await repeat("1");
+  // Chords and bass
+  await button("Chords of A").click();
+  for (const [bar, chord] of ["C", "G", "Am", "F"].entries()) { await page.locator(`[data-bar="${bar}"]`).click(); await page.locator(".words", { hasText: "In the key" }).getByRole("button", { name: chord, exact: true }).click(); }
+  await page.locator('[data-bar="4"]').click(); await button("Repeat the four bars before").click();
+  await expect(editor(page)).toContainText("C | G | Am | F | C | G | Am | F |");
+  const add = async (name: string, sound: string) => { await button("Add a track").click(); await dialog.getByLabel("Name").fill(name); await dialog.getByRole("radio", { name: sound, exact: true }).click(); await dialog.getByRole("button", { name: "Add", exact: true }).click(); await expect(clip(name)).toBeVisible(); };
+  const fromChords = async (track: string, macro: string) => { await clip(track).click(); await tab("Clip"); const list = page.getByLabel("From the chords"); await list.selectOption({ label: (await list.locator("option", { hasText: macro }).textContent())! }); await expect(editor(page)).toContainText(new RegExp(`${track} = chords \\|> ${macro}`)); };
+  await fromChords("Keys", "PianoVoicing"); await add("Bass", "round bass"); await fromChords("Bass", "BassRoot");
+  // Melody
+  await add("Lead", "soft lead"); await clip("Lead").click(); await tab("Notes"); await button("With notes").click();
+  await page.getByRole("combobox", { name: "Length", exact: true }).selectOption("1/2");
+  const roll = page.getByRole("application", { name: "Piano roll" }), key = { c4: 60, d4: 62, e4: 64, f4: 65, g4: 67, a4: 69 }, at = (await roll.boundingBox())!;
+  for (const [i, note] of (["e4", "g4", "d4", "g4", "c4", "e4", "f4", "a4"] as const).entries()) await page.mouse.click(at.x + 46 + i * 88 + 4, at.y + 34 + (127 - key[note] + 0.5) * 13 - await roll.evaluate((e) => e.scrollTop));
+  await repeat("4");
+  // Sound
+  for (const [name, level] of [["Keys", "-6"], ["Bass", "-3"], ["Lead", "-4"]]) { const db = page.getByRole("spinbutton", { name: `Decibels of ${name}` }); await db.fill(level); await db.press("Enter"); }
+  await page.locator('.column[data-channel="Lead"]').click(); await tab("Connections"); await button("Connect Lead to Hall").click();
+  await expect(editor(page)).toContainText(/send \{ Hall: /);
+  await expect(page.locator("#problemsBtn")).toHaveText("No errors");
+  // WAV
+  await page.locator("[data-song]").first().getByRole("button", { name: /^Menu of/ }).click(); await page.getByRole("menuitem", { name: "Rename the song" }).click(); await dialog.getByLabel("Name").fill("My song"); await page.keyboard.press("Enter"); await expect(dialog).toHaveCount(0);
+  await button("Save and export").click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Export WAV", exact: true }).click()]);
+  expect(download.suggestedFilename()).toBe("My-song-Main.wav");
+  const wav = readFileSync(await download.path());
+  let peak = 0;
+  for (let i = 44; i + 3 <= wav.length; i += 3) peak = Math.max(peak, Math.abs(wav.readIntLE(i, 3)));
+  expect(wav.toString("latin1", 0, 4)).toBe("RIFF"); expect(peak / 2 ** 23).toBeGreaterThan(0.05);
+});
+
+test("the public pages", async ({ page, request, browserName }) => {
+  const problems: string[] = [];
+  page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (complains(m)) problems.push(m.text()); });
+  await page.goto("manual/"); await expect(page).toHaveURL(/\/manual\/en\/$/);
+  await expect(page.locator(".series li")).toHaveCount(5);
+  await page.getByRole("link", { name: "日本語" }).click(); await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+  for (const l of ["ja", "en"]) for (const id of ids) expect((await request.get(`manual/${l}/${id}/`)).status(), `${l}/${id}`).toBe(200);
+  await page.goto("manual/en/first-drums/");
+  // Safari goes past links.
+  if (browserName !== "webkit") { await page.keyboard.press("Tab"); await expect(page.locator(".brand")).toBeFocused(); } await page.keyboard.press("Tab"); await expect(page.getByRole("searchbox")).toBeFocused();
+  await page.keyboard.type("no sound"); await expect(page.locator("#found a").first()).toHaveAttribute("href", /\/manual\/en\/no-sound\//);
+  await page.keyboard.press("Enter"); await expect(page.locator("#found a").first()).toBeFocused(); await page.keyboard.press("Enter");
+  await expect(page.locator("h1")).toHaveText("There is no sound"); expect(page.url()).not.toContain("?");
+  await expect.poll(() => page.locator("article img").first().evaluate((i: HTMLImageElement) => { i.scrollIntoView(); return i.naturalWidth; })).toBeGreaterThan(0);
+  const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.emulateMedia({ colorScheme: "light" }); expect(await ground()).toBe("rgb(255, 255, 255)");
+  await page.emulateMedia({ colorScheme: "dark" }); expect(await ground()).toBe("rgb(12, 34, 51)");
+  for (const width of [1280, 390]) { await page.setViewportSize({ width, height: 800 }); for (const at of ["", ...ids.map((id) => `${id}/`)]) { await page.goto(`manual/ja/${at}`); expect(await fits(page, "main"), `${at} at ${width}`).toBe(true); } }
+  expect(problems).toEqual([]);
+});
+
+test("the public pages can be read without scripts", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL }), page = await context.newPage();
+  await page.goto("manual/en/quick-start/");
+  await expect(page.locator("h1")).toHaveText("Hear something in 5 minutes"); await expect(page.locator("#find")).toBeHidden();
+  await page.locator(".beside .after").click(); await expect(page.locator("h1")).toHaveText("Your first song 1: Drums");
+  await context.close();
+});
+
+test("the help works without a network", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright takes the network from a service worker only in Chromium.");
+  await openOffline(page);
+  if (await page.locator(".welcome").isVisible()) await page.locator("#samples .card").first().click();
+  await page.locator("#helpBtn").click(); await help(page).locator("[data-help=first-drums]").click();
+  await expect(help(page).locator("h1")).toHaveText("Your first song 1: Drums");
+  await expect.poll(() => help(page).locator("article img").first().evaluate((i: HTMLImageElement) => { i.scrollIntoView(); return i.naturalWidth; })).toBeGreaterThan(0);
+});
+
+test("every figure is there in both languages", () => {
+  const figures = (l: string) => readdirSync(new URL(`../../manual/figures/${l}/`, import.meta.url)).sort();
+  expect(figures("en")).toEqual(figures("ja")); expect(figures("ja").length).toBeGreaterThan(10);
+});

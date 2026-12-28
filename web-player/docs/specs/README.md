@@ -7,6 +7,7 @@
 | 対応する言語と実行環境の範囲、既知の適合の不足 | [`reference-player-profile.md`](reference-player-profile.md) |
 | 双方向の編集、画面、再生、共有モジュール | [`player-behavior.md`](player-behavior.md) |
 | 端末への保存と、Google Driveとの同期 | [`storage-sync-behavior.md`](storage-sync-behavior.md) |
+| マニュアル、アプリの中のヘルプ、例を開く | [`manual-behavior.md`](manual-behavior.md) |
 | 端末へのインストール、通信できないときの動作、更新 | [`app-behavior.md`](app-behavior.md) |
 | AIエージェント(WebMCP)に出すツールと、文法のスキル | [`agent-behavior.md`](agent-behavior.md) |
 | ブラウザのPluginホストの約束 | [`plugin-host-profile.md`](plugin-host-profile.md) |

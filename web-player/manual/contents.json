@@ -1,0 +1,381 @@
+{
+  "series": [
+    "first-drums",
+    "first-chords",
+    "first-melody",
+    "first-sound",
+    "first-export"
+  ],
+  "parts": [
+    {
+      "id": "start",
+      "title": {
+        "ja": "はじめに",
+        "en": "Getting started"
+      },
+      "pages": [
+        {
+          "id": "can-do",
+          "words": {
+            "ja": [
+              "特徴",
+              "概要",
+              "動作環境",
+              "ブラウザ",
+              "対応",
+              "用語",
+              "料金",
+              "オフライン"
+            ],
+            "en": [
+              "overview",
+              "features",
+              "requirements",
+              "browser",
+              "terms",
+              "glossary",
+              "offline"
+            ]
+          }
+        },
+        {
+          "id": "quick-start",
+          "words": {
+            "ja": [
+              "サンプル",
+              "再生",
+              "試す",
+              "チュートリアル",
+              "入門"
+            ],
+            "en": [
+              "sample",
+              "play",
+              "try",
+              "tutorial",
+              "beginner"
+            ]
+          }
+        },
+        {
+          "id": "first-drums",
+          "words": {
+            "ja": [
+              "ビート",
+              "リズム",
+              "打楽器",
+              "キック",
+              "スネア",
+              "ハイハット",
+              "新しい曲",
+              "打ち込み"
+            ],
+            "en": [
+              "beat",
+              "rhythm",
+              "kick",
+              "snare",
+              "hi-hat",
+              "new song",
+              "percussion"
+            ]
+          }
+        },
+        {
+          "id": "first-chords",
+          "words": {
+            "ja": [
+              "コード進行",
+              "和音",
+              "伴奏",
+              "ベース",
+              "ピアノ",
+              "トラックを足す"
+            ],
+            "en": [
+              "chord progression",
+              "harmony",
+              "accompaniment",
+              "bass",
+              "piano",
+              "add a track"
+            ]
+          }
+        },
+        {
+          "id": "first-melody",
+          "words": {
+            "ja": [
+              "メロディー",
+              "旋律",
+              "ピアノロール",
+              "音符を置く",
+              "打ち込み",
+              "ノート"
+            ],
+            "en": [
+              "tune",
+              "piano roll",
+              "place notes",
+              "write notes"
+            ]
+          }
+        },
+        {
+          "id": "first-sound",
+          "words": {
+            "ja": [
+              "ミックス",
+              "音量",
+              "音作り",
+              "音色",
+              "リバーブ",
+              "響き",
+              "センド",
+              "フェーダー"
+            ],
+            "en": [
+              "mix",
+              "volume",
+              "balance",
+              "preset",
+              "reverb",
+              "send",
+              "fader"
+            ]
+          }
+        },
+        {
+          "id": "first-export",
+          "words": {
+            "ja": [
+              "エクスポート",
+              "書き出し",
+              "音声ファイル",
+              "保存",
+              "MP3",
+              "MIDI",
+              "バックアップ",
+              "共有"
+            ],
+            "en": [
+              "render",
+              "bounce",
+              "audio file",
+              "save",
+              "mp3",
+              "midi",
+              "backup",
+              "share"
+            ]
+          }
+        },
+        {
+          "id": "screen",
+          "words": {
+            "ja": [
+              "画面構成",
+              "名前",
+              "ボタン",
+              "編集欄",
+              "ミキサー",
+              "アイコン"
+            ],
+            "en": [
+              "layout",
+              "interface",
+              "buttons",
+              "editors",
+              "mixer",
+              "icons"
+            ]
+          }
+        },
+        {
+          "id": "source",
+          "words": {
+            "ja": [
+              "文字",
+              "テキスト",
+              "コード",
+              "soraotoDSL",
+              "言語",
+              "文法",
+              "プログラミング"
+            ],
+            "en": [
+              "text",
+              "code",
+              "soraotoDSL",
+              "language",
+              "syntax",
+              "programming"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "trouble",
+      "title": {
+        "ja": "困ったとき",
+        "en": "Troubleshooting"
+      },
+      "pages": [
+        {
+          "id": "no-sound",
+          "words": {
+            "ja": [
+              "鳴らない",
+              "聞こえない",
+              "無音",
+              "再生できない",
+              "ミュート",
+              "音が出ません"
+            ],
+            "en": [
+              "silent",
+              "silence",
+              "mute",
+              "cannot hear",
+              "cannot play",
+              "sound does not work"
+            ]
+          }
+        },
+        {
+          "id": "dropouts",
+          "words": {
+            "ja": [
+              "プツプツ",
+              "ノイズ",
+              "途切れる",
+              "音飛び",
+              "重い",
+              "遅い"
+            ],
+            "en": [
+              "crackle",
+              "noise",
+              "gaps",
+              "stutter",
+              "glitch",
+              "slow",
+              "cpu"
+            ]
+          }
+        },
+        {
+          "id": "delay",
+          "words": {
+            "ja": [
+              "レイテンシー",
+              "遅延",
+              "反応",
+              "もたつく",
+              "Bluetooth",
+              "鍵盤"
+            ],
+            "en": [
+              "latency",
+              "lag",
+              "slow response",
+              "bluetooth",
+              "midi keyboard"
+            ]
+          }
+        },
+        {
+          "id": "not-saved",
+          "words": {
+            "ja": [
+              "消えた",
+              "保存",
+              "なくなった",
+              "復元",
+              "履歴",
+              "ゴミ箱",
+              "バックアップ"
+            ],
+            "en": [
+              "lost",
+              "disappeared",
+              "restore",
+              "recover",
+              "history",
+              "trash",
+              "backup"
+            ]
+          }
+        },
+        {
+          "id": "not-synced",
+          "words": {
+            "ja": [
+              "Google",
+              "Drive",
+              "同期",
+              "クラウド",
+              "つながらない",
+              "別の端末"
+            ],
+            "en": [
+              "google drive",
+              "sync",
+              "cloud",
+              "connect",
+              "other device"
+            ]
+          }
+        },
+        {
+          "id": "not-exported",
+          "words": {
+            "ja": [
+              "エクスポート",
+              "WAV",
+              "MIDI",
+              "Opus",
+              "ダウンロード",
+              "書き出せない"
+            ],
+            "en": [
+              "export",
+              "wav",
+              "midi",
+              "opus",
+              "download",
+              "render"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reference",
+      "title": {
+        "ja": "リファレンス",
+        "en": "Reference"
+      },
+      "pages": [
+        {
+          "id": "keys",
+          "words": {
+            "ja": [
+              "ショートカット",
+              "キーボード",
+              "ホットキー",
+              "キー一覧"
+            ],
+            "en": [
+              "shortcuts",
+              "keyboard",
+              "hotkeys",
+              "key bindings"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

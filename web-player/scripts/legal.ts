@@ -1,6 +1,7 @@
 // The pages about licenses, terms and privacy. Their texts are in `legal/`, and the build makes the pages.
 import { readFileSync } from "node:fs";
 import { LEGAL } from "../src/components/legal.ts";
+import { escape, markdown } from "./markdown.ts";
 
 export { LEGAL };
 type Page = typeof LEGAL[number];
@@ -11,19 +12,6 @@ const names: Record<Language, Record<Page | "app" | "language", string>> = {
   en: { licenses: "License", "third-party-licenses": "Third-party licenses", terms: "Terms of Service", privacy: "Privacy Policy", app: "Open the app", language: "Language" },
 };
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const inline = (text: string) => escape(text).replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>').replace(/`([^`]+)`/g, "<code>$1</code>");
-
-/** Headings, lists, paragraphs, links and code: what the texts in `legal/` use. */
-export function markdown(source: string) {
-  return source.trim().split(/\n{2,}/).map((block) => {
-    const heading = /^(#{1,3}) (.+)$/.exec(block);
-    if (heading) return `<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`;
-    if (block.startsWith("- ")) return `<ul>${block.split("\n").map((line) => `<li>${inline(line.slice(2))}</li>`).join("")}</ul>`;
-    return `<p>${block.split("\n").map(inline).join("\n").replaceAll("  \n", "<br>\n")}</p>`;
-  }).join("\n");
-}
-
 /** Each library of a list like the one that Vite makes: a heading with its name, and then its license as it is. */
 export function libraries(list: string) {
   return list.split(/^## /m).slice(1).map((part) => {
@@ -68,11 +56,11 @@ export function legalPages(bundled: string) {
     "third-party-licenses": [...libraries(bundled), { name: "Rust standard library (MIT)", text: read("../engine/crates/soraoto-plugin-build/licenses/rust.txt") }, ...libraries(read("legal/rust.md"))].map(({ name, text }) => `<h3>${escape(name)}</h3>\n${pre(text)}`).join("\n"),
   };
   for (const name of LEGAL) {
-    for (const language of ["ja", "en"] as const) pages.set(`${name}/${language}/index.html`, page(name, language, `${markdown(read(`legal/${language}/${name}.md`))}\n${added[name] ?? ""}`));
+    for (const language of ["ja", "en"] as const) pages.set(`${name}/${language}/index.html`, page(name, language, `${markdown(read(`legal/${language}/${name}.md`)).html}\n${added[name] ?? ""}`));
     pages.set(`${name}/index.html`, page(name, "en", `<h1>${names.en[name]}</h1>`, true));
   }
   return pages;
 }
 
-/** The `_redirects` file of Cloudflare. It is told to leave the names of pages alone, so it needs to hear what a folder shows. */
-export const cloudflareRedirects = ["/ /index.html 200", ...LEGAL.flatMap((name) => ["", "/ja", "/en"].flatMap((part) => [`/${name}${part} /${name}${part}/ 301`, `/${name}${part}/ /${name}${part}/index.html 200`])), ""].join("\n");
+/** The folders that show a page. */
+export const legalFolders = LEGAL.flatMap((name) => ["", "/ja", "/en"].map((part) => `/${name}${part}`));

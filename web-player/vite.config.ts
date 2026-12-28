@@ -3,12 +3,13 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import path from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { type Connect, type Plugin, defineConfig } from "vite";
-import { SIGN_IN, built, cloudflareHeaders, isolationHeaders, missing } from "./scripts/files.ts";
-import { LEGAL, cloudflareRedirects, legalPages } from "./scripts/legal.ts";
+import { SIGN_IN, built, cloudflareHeaders, cloudflareRedirects, isolationHeaders, missing } from "./scripts/files.ts";
+import { LEGAL, legalFolders, legalPages } from "./scripts/legal.ts";
+import { inApp, manualFiles, manualFolders } from "./scripts/manual.ts";
 
 /** The list that Vite makes of the libraries. A page takes its place. */
 const LICENSES = "bundled-licenses.md";
-const types: Record<string, string> = { ".wasm": "application/wasm", ".soraotoplug": "application/zip", ".json": "application/json; charset=utf-8" };
+const types: Record<string, string> = { ".wasm": "application/wasm", ".soraotoplug": "application/zip", ".json": "application/json; charset=utf-8", ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".webp": "image/webp" };
 
 /** Sends every response but one with the headers that shared memory needs. */
 const isolated: Connect.NextHandleFunction = (request, response, next) => {
@@ -36,8 +37,32 @@ function engineFiles(): Plugin {
     generateBundle() {
       for (const [fileName, file] of built) this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
       this.emitFile({ type: "asset", fileName: "_headers", source: cloudflareHeaders });
-      this.emitFile({ type: "asset", fileName: "_redirects", source: cloudflareRedirects });
+      this.emitFile({ type: "asset", fileName: "_redirects", source: cloudflareRedirects([...legalFolders, ...manualFolders()]) });
     },
+  };
+}
+
+/** Serves and deploys the manual. */
+function manual(): Plugin {
+  return {
+    name: "soraoto-manual",
+    configureServer({ middlewares }) {
+      middlewares.use((request, response, next) => {
+        const { pathname } = new URL(request.url ?? "/", "http://localhost");
+        if (pathname === "/manual.js") { request.url = "/src/manual.ts"; return next(); }
+        // The styles that the app takes from this folder are for Vite.
+        if (!pathname.startsWith("/manual/") || pathname === "/manual/content.css") return next();
+        // The texts are read again each time, so a reload shows a change.
+        let body;
+        const file = pathname.slice(1) + (pathname.endsWith("/") ? "index.html" : "");
+        try { body = manualFiles().get(file); } catch (e) { return next(e); }
+        if (body === undefined) return next();
+        response.setHeader("Content-Type", types[path.extname(file)]);
+        response.setHeader("Cache-Control", "no-store");
+        response.end(body);
+      });
+    },
+    generateBundle() { for (const [fileName, source] of manualFiles()) this.emitFile({ type: "asset", fileName, source }); },
   };
 }
 
@@ -54,7 +79,7 @@ function appFiles(): Plugin {
         for (const [file, html] of legalPages(readFileSync(list, "utf8"))) { mkdirSync(path.dirname(path.join(dir!, file)), { recursive: true }); writeFileSync(path.join(dir!, file), html); }
         rmSync(list);
         const all = readdirSync(dir!, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir!, path.join(e.parentPath, e.name)).replaceAll(path.sep, "/"));
-        const needed = all.filter((file) => !/^(_|\.|sw\.js$|signin\.html$)/.test(file) && !LEGAL.some((page) => file.startsWith(`${page}/`))).sort();
+        const needed = all.filter((file) => !/^(_|\.|sw\.js$|signin\.html$|manual\.js$)/.test(file) && !LEGAL.some((page) => file.startsWith(`${page}/`)) && (!file.startsWith("manual/") || inApp(file))).sort();
         const hash = createHash("sha256");
         for (const file of needed) hash.update(file).update(readFileSync(path.join(dir!, file)));
         const addresses = needed.map((file) => file === "index.html" ? "./" : file.startsWith("wasm/") ? `${file}?v=${engineId()}` : file);
@@ -79,12 +104,12 @@ export default defineConfig({
   // An unknown path is an error, not the page.
   appType: "mpa",
   define: { __ENGINE_ID__: JSON.stringify(engineId()) },
-  plugins: [engineFiles(), vue(), appFiles()],
+  plugins: [engineFiles(), manual(), vue(), appFiles()],
   worker: { format: "es" },
   build: { rolldownOptions: {
-    input: { index: "index.html", signin: "signin.html", sw: "src/sw.ts" },
-    // A service worker keeps its address, or the browser never finds the next version.
-    output: { entryFileNames: ({ name }) => name === "sw" ? "sw.js" : "assets/[name]-[hash].js" },
+    input: { index: "index.html", signin: "signin.html", sw: "src/sw.ts", manual: "src/manual.ts" },
+    // A service worker keeps its address, or the browser never finds the next version. The pages of the manual name their script themselves.
+    output: { entryFileNames: ({ name }) => name === "sw" || name === "manual" ? "[name].js" : "assets/[name]-[hash].js" },
   }, license: { fileName: LICENSES }, chunkSizeWarningLimit: 1000 },
   server: { host: "127.0.0.1", fs: { allow: [".", "../engine"] } },
   preview: { host: "127.0.0.1" },

@@ -1,0 +1,15 @@
+/* The texts of the manual, in the app and on the public pages. Each of them gives the colors that begin with `--m-`. */
+.manual{font-size:var(--m-size,15px);line-height:1.85;overflow-wrap:anywhere}
+.manual h1{font-size:1.6em;line-height:1.35;margin:0 0 .6em} .manual h2{font-size:1.2em;line-height:1.4;margin:2em 0 .5em;scroll-margin-top:80px} .manual h3{font-size:1.03em;margin:1.6em 0 .3em}
+.manual p{margin:.7em 0} .manual a{color:var(--m-link);text-underline-offset:3px}
+.manual ul{margin:.6em 0;padding-left:1.4em} .manual li{margin:.3em 0} .manual li p{margin:.25em 0}
+.manual ol{list-style:none;margin:1em 0;padding:0;counter-reset:step} .manual ol>li{position:relative;counter-increment:step;margin:.8em 0;padding-left:40px;min-height:28px}
+.manual ol>li::before{content:counter(step);position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:50%;background:#ff6b4a;color:#17181a;font:700 14px/26px system-ui,sans-serif;text-align:center}
+.manual figure{margin:1.2em 0} .manual figure a{display:block} .manual img{display:block;max-width:100%;height:auto;border:1px solid var(--m-line);border-radius:10px}
+.manual .note{margin:1.3em 0;padding:12px 16px;border-radius:10px;background:var(--m-tip);color:var(--m-note-ink)} .manual .note.caution{background:var(--m-caution)} .manual .note p{margin:.2em 0 0} .manual .note a{color:inherit}
+.manual .table{overflow-x:auto;margin:1em 0} .manual table{border-collapse:collapse;width:100%;font-size:.95em} .manual :is(th,td){text-align:left;vertical-align:top;padding:8px 14px 8px 0;border-bottom:1px solid var(--m-line);font-weight:400} .manual thead th{font-weight:700} .manual tbody th{min-width:7em}
+.manual pre{margin:1em 0;padding:14px 16px;overflow-x:auto;border-radius:10px;background:var(--code-bg);color:var(--m-code);font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace} .manual code{font:.92em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--m-box);border-radius:4px;padding:1px 5px}
+.manual .example pre{margin-bottom:8px} .manual .example a{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:4px 14px;border-radius:8px;background:var(--m-box);color:inherit;font-weight:700;text-decoration:none}
+.manual kbd{font:600 .86em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:inherit;border:1px solid var(--m-edge);border-radius:5px;padding:1px 6px;white-space:nowrap}
+.manual .icon{display:inline-block;width:1.3em;height:1.3em;vertical-align:-.28em;margin:0 1px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round} .manual .icon.full{fill:currentColor;stroke:none}
+.manual .s-comment{color:var(--s-comment)} .manual .s-string{color:var(--s-string)} .manual .s-keyword{color:var(--s-keyword)} .manual .s-variable{color:var(--s-variable)} .manual .s-note{color:var(--s-note)} .manual .s-chord{color:var(--s-chord)} .manual .s-number{color:var(--s-number)} .manual .s-mark{color:var(--s-mark)} .manual .s-property{color:var(--s-property)}

@@ -55,7 +55,7 @@ export const ja = {
     absent: "このPCで音源サーバーを起動してから、接続し直してください。ポートがサーバーの設定と同じかも確かめてください。", blocked: "SafariはサイトからこのPCへの接続を止めます。ChromeかFirefoxで開いてください。", permission: "ブラウザのサイトの設定で「ローカルネットワークへのアクセス」を許可してから、接続し直してください。",
     refused: "使うには、もう一度接続して、サーバーの画面で許可してください。", busy: "先にサーバーの画面で、ほかのサイトの許可に答えてください。", version: "Web Playerと音源サーバーを、どちらも新しい版にしてください。",
   },
-  welcome: { syncText: "ほかの端末の曲を取り込みます", title: "曲を選んで始めます", open: "ようこそ画面を開く", newText: "8小節の空の曲から始めます", file: "ファイルから取り込む", fileText: ".soraoto のファイルを選びます", recent: "プロジェクト", all: "{n}曲をすべて出す", samples: "サンプル曲 ({n})", kinds: "ジャンル", skip: "次からは、前回の曲を開く" },
+  welcome: { tagline: "思いついた曲を、ブラウザですぐ形に。", syncText: "曲を自動でバックアップし、ほかの端末と同期します", title: "曲を選んで始めます", open: "ようこそ画面を開く", newText: "8小節の空の曲から始めます", file: "ファイルから取り込む", fileText: ".soraoto のファイルを選びます", recent: "プロジェクト", all: "{n}曲をすべて出す", samples: "サンプル曲 ({n})", kinds: "ジャンル", skip: "次からは、前回の曲を開く" },
   time: { now: "たった今", minutes: "{n}分前", hours: "{n}時間前" },
   transport: { play: "再生", pause: "一時停止", stop: "止めて、始めた所へ戻る。もう一度押すと曲の先頭へ", first: "曲の先頭へ", previous: "前のセクションへ", next: "次のセクションへ", loop: "このセクションを繰り返す", metronome: "メトロノーム", countIn: "再生の前に1小節数える" },
   lcd: { place: "小節.拍", section: "セクション", tempo: "テンポ", meter: "拍子", key: "調", formula: "式で書かれているので、ソースで直します" },
@@ -117,6 +117,7 @@ export const ja = {
     size: "ソースの文字の大きさ", names: "音符に音名を書く", namesNote: "ピアノロールの長い音符に、c4などを書きます", follow: "再生に合わせて画面を動かす", areas: "欄の広さを最初に戻す", areasDo: "広さを戻す", length: "最初に選ぶ音符の長さ", lengthNote: "ピアノロールを押して置く音符の長さです", cell: "最初に選ぶドラムの強さ", details: "音符の詳細を出す", jump: "編集した所へソースを動かす", jumpNote: "切ると、ソースの表示位置を保ちます",
     audioNote: "音の設定は、この端末だけのものです。書き出す音声には入りません。", listen: "選んだ音を鳴らす", listenNote: "音符を置いたとき、鍵盤や行の名前を押したときに鳴らします。再生中は鳴らしません", volume: "メトロノームの音量", kept: "この端末での保存", keptNote: "{n}曲を、ブラウザの中に自動で保存しています。ブラウザのデータを消すと、曲も消えます", measure: "使っている容量を調べる",
   },
+  help: { title: "ヘルプ", begin: "はじめての方へ", beginText: "使い方を見ながら始めます", back: "前のページへ", contents: "目次", outside: "新しいタブで開く", close: "ヘルプを閉じる", find: "使い方を検索", found: "{n}件見つかりました", none: "見つかりませんでした。短い言葉で試してください。", loading: "読み込んでいます…", failed: "ヘルプを読み込めません。通信を確かめて、もう一度開いてください。", before: "前へ", after: "次へ", keys: "マニュアルのキー操作を開く", opened: "例を新しい曲として開きました", unknown: "開こうとした例は、ありません" },
   keys: { play: "再生", notes: "音符", singing: "歌の編集", edit: "編集", screen: "つまみと画面", space: "スペース", press: "押す", drag: "運ぶ", double: "ダブルクリック" },
   keyDoes: { tools: "道具を選ぶ", word: "音符に歌詞を入れる", nextWord: "決めて次の音符へ", lastWord: "決めて前の音符へ", wordsLater: "歌詞を1つ後ろへ", wordsEarlier: "歌詞を1つ前へ", keep: "保存", toggle: "再生と一時停止", stop: "止めて始めた所へ。もう一度で先頭へ", first: "曲の先頭へ", sections: "前と次のセクション", loop: "セクションを繰り返す", click: "メトロノーム", range: "小節の目盛りで範囲を広げる", put: "印の所に置く、または消す", frame: "囲んでまとめて選ぶ", move: "動かす", octave: "1オクターブ動かす", copyDrag: "コピーして動かす", erase: "消す", all: "すべて選ぶ", twice: "次の小節へ複製", undo: "元に戻す", redo: "やり直す", copy: "コピー", cut: "切り取り", paste: "貼り付け", clips: "クリップをまとめて選ぶ", apply: "文字で直した内容を反映", save: "ファイルに保存", explorer: "一覧を開け閉めする", settings: "アプリの設定", keys: "この一覧を出す", fine: "つまみを細かく変える", number: "つまみに数値を入れる" },
   sync: {

@@ -14,12 +14,13 @@ import { type Entry, useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
 import { type Placed, addPlugins, mySounds, soundFrom, withSound } from "./pluginActions.ts";
+import { keysOn } from "./keys.ts";
 import { STARTERS, soundLabel, soundWord } from "./sounds.ts";
 
 export const t = (key: string, values: Record<string, unknown> = {}) => i18n.global.t(key, values);
 const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
 /** `Mod+Z` as this computer writes it. */
-export const keysText = (keys: string) => keys.replace("Mod", APPLE ? "⌘" : "Ctrl").replace("Alt", APPLE ? "⌥" : "Alt");
+export const keysText = (keys: string) => keysOn(keys, APPLE);
 const plain = (name: string) => name.replace(/[\\/:*?"<>|]/g, "_");
 export const said = (key: keyof Messages["said"], values?: Record<string, string | number>) => ({ key: `said.${key}` as const, ...(values && { values }) });
 
