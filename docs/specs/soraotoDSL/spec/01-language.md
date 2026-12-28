@@ -1080,7 +1080,7 @@ open(P):
 section Verse 8 {
   chords { C | G/B | Am7 | Fmaj7 | C | G/B | F | G | }
   Bass = chords |> BassRoot(octave: 2, mode: chord_bass)
-  Piano = chords |> PianoVoicing(range: c3..c5, voice_leading: nearest)
+  Piano = chords |> PianoVoicing(range: c3..c5, voice_leading: smooth)
   Guitar = chords |> GuitarVoicing(style: open) |> GuitarStrum(style: pop8)
 }
 ```
@@ -2210,8 +2210,8 @@ PianoVoicing(
     voices: UInt8 = 4,
 
     voice_leading:
-        nearest
-        smooth = nearest
+        smooth
+        fixed = smooth
 ) -> Notes
 ```
 
@@ -2270,6 +2270,11 @@ match voice index low->high
 5. pitch vector lexicographic
 ```
 
+`voice_leading`は、後のコードの候補を決める。最初のコードには影響しない。
+
+- `smooth`: すべての候補から、上の費用で選ぶ。前のコードから最も動きの少ない形になる。
+- `fixed`: 最初のコードと同じ転回形にする。最初のコードの一番低い音の度数を調べ、後のコードでは、一番低い音がその度数である候補だけから、上の費用で選ぶ。その度数が、残した必要な構成音にないコードでは、ルートを一番低い音とする。最初のコードの一番低い音が、コードの構成音でないベース音のときも、ルートとする。
+
 将来の拡張で声部の数が変わるときは、短い方の長さまでの番号を先に比べる。Draft v0.5では`voices`が固定なので、この場合は起こらない。
 
 同時のNoteEventを出力する。
@@ -2293,7 +2298,7 @@ PadVoicing(
 
     voice_leading:
         smooth
-        nearest = smooth
+        fixed = smooth
 ) -> Notes
 ```
 
@@ -2320,11 +2325,7 @@ GuitarVoicing(
 
     frets: UInt16 = 24,
 
-    max_fret_span: UInt8 = 5,
-
-    voice_leading:
-        nearest
-        smooth = nearest
+    max_fret_span: UInt8 = 5
 ) -> Performance<GuitarPerformance>
 ```
 
@@ -2382,6 +2383,27 @@ number of string mute/sound state changes
 ```
 
 その後に、最初のコードの費用の並びを続ける。
+
+`style=compact`は、開放弦を使わず、ずらしても同じ形で弾ける押さえ方にする。候補に、次の条件を加える。
+
+```text
+no open string
+no muted string between sounding strings
+lowest sounding string = chord bass (root when there is no slash bass)
+```
+
+最初のコードの費用は、`style=open`と同じである。後のコードの費用は次とする。
+
+```text
+position = min positive fret
+
+1. abs(position - previous position) + fret span
+2. fret span
+3. number of muted strings
+4. maximum fret
+5. sum fret
+6. string/fret state vector lexicographic
+```
 
 鳴る弦ごとに、1つの`GuitarPerformance`を出力する。
 

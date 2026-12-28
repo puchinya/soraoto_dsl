@@ -46,7 +46,7 @@ master { effects { Compressor { threshold: -10db  ratio: 2 }  Limiter { ceiling:
 section Verse 4 {
   chords { C | G/B | Am7 | Fmaj7 | }
   Bass = chords |> BassRoot(octave: 2, mode: chord_bass)
-  Piano = chords |> PianoVoicing(range: c3..c5, voice_leading: nearest)
+  Piano = chords |> PianoVoicing(range: c3..c5, voice_leading: smooth)
   Drums { loop { $beat } }
   Vocal { @8 c5 b4 a g a:2 g:2 | g4 e d c d:4 | e4:8 | ~ | }
   Vocal.lyrics { "きみのこえが" "きこえてる" "よ" }
