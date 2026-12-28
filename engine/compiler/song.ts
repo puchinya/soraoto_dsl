@@ -47,6 +47,29 @@ export interface Track {
   /** By start, then as written. */
   events: Performance[];
   controls: Control[];
+  /** By start, then as written. They sound in the channel with the name of the track. */
+  clips: Clip[];
+  sources: Source[];
+}
+/** What a decoded audio file has. `sha256` is that of its bytes. */
+export interface AudioInfo { sha256: string; sampleRate: number; channels: number; frames: number }
+export interface Fade { seconds: number; curve: "linear" | "equal_power" | "ease_in" | "ease_out"; source: Source }
+/** A part of an audio file on a track (spec §64). Times are seconds of the file, also when it plays backwards. */
+export interface Clip {
+  start: Ratio;
+  /** Beats after which it is cut off. */
+  length?: Ratio;
+  path: string;
+  audio: AudioInfo;
+  from: number;
+  to: number;
+  /** Decibels. */
+  gain: number;
+  reverse: boolean;
+  /** `count` has the first pass in it, and may be infinite. */
+  loop?: { from: number; to: number; count: number; crossfade: number };
+  fadeIn?: Fade;
+  fadeOut?: Fade;
   sources: Source[];
 }
 /** One note or drum hit (spec §63). `values` has the fields that only its type has. */

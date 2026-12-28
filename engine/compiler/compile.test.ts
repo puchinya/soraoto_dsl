@@ -235,4 +235,32 @@ const texts = [...exampleTexts().filter((e) => e.valid && ["file", "section"].in
   }
   is(`broken songs (${count})`, bad, "");
 }
+// Audio clips (§41, §64)
+{
+  const info = { sha256: "0".repeat(64), sampleRate: 48000, channels: 2, frames: 480000 }, more: Partial<Options> = { audio: (path) => (path === "audio/a.wav" ? info : path === "audio/b.mp3" ? "MP3 cannot be read. Use WAV, FLAC or WavPack" : undefined) };
+  const clips = (body: string, settings = "", top = "tempo: 120", bars = 2) => { const s = `${top}\ntrack V { }\nsection A ${bars} { V { audio { ${body} } } ${settings} }`, r = build(s, more); return r.diagnostics.length ? r.diagnostics.map((d) => `${d.severity} ${s.slice(d.from, d.to)}: ${d.message}`) : track(r.song, "V").clips; };
+  const brief = (l: ReturnType<typeof clips>) => l.map((c) => (typeof c === "string" ? c : `${c.start.value} ${c.length?.value ?? "-"} ${c.from}-${c.to} ${c.gain}${c.reverse ? " back" : ""}${c.loop ? ` loop ${c.loop.from}-${c.loop.to} x${c.loop.count} ${c.loop.crossfade}` : ""}${c.fadeIn ? ` in ${c.fadeIn.seconds} ${c.fadeIn.curve}` : ""}${c.fadeOut ? ` out ${c.fadeOut.seconds} ${c.fadeOut.curve}` : ""}`));
+  const one = (settings: string) => brief(clips(`1.1 "audio/a.wav" { ${settings} }`))[0];
+  is("a clip begins at its bar and beat", brief(clips('2.3+1/16 "audio/a.wav" 1.1 "audio/a.wav"')), ["0 - 0-10 0", "6.25 - 0-10 0"]);
+  is("a clip has its settings", one("length: 3bars source_start: 1s source_end: 2500ms gain: -2db reverse: true fade_in { duration: 5ms } fade_out { duration: 0.5s curve: equal_power }"), "0 12 1-2.5 -2 back in 0.005 linear out 0.5 equal_power");
+  is("a clip loops", one("source_start: 1s loop { source_start: 2s source_end: 4s repeat: 3 crossfade: 10ms }"), "0 - 1-10 0 loop 2-4 x3 0.01");
+  is("a loop has the part of the clip", one("source_start: 1s source_end: 2s length: 1/2 loop { repeat: infinite }"), "0 2 1-2 0 loop 1-2 xInfinity 0");
+  is("clips follow the sections and not the key", brief(track(build('key: C major track V { } section A 1 { V { audio { 1.2 "audio/a.wav" } } } arrangement { A A { transpose: 2 } }', more).song, "V").clips), ["1 - 0-10 0", "5 - 0-10 0"]);
+  is("notes and clips share a track", ((s) => [s.diagnostics.map((d) => d.message), track(s.song, "Lead").events.length, track(s.song, "Lead").clips.length])(build(`${LEAD}section A 1 { Lead { @1 c4 | audio { 1.1 "audio/a.wav" } } }`, more)), [[], 1, 1]);
+  for (const [label, settings, want] of [
+    ["another setting", "speed: 2", "speed: There is no setting speed"], ["a setting twice", "gain: 1db gain: 2db", "gain: There is another gain"],
+    ["stretch", "stretch: 2", "stretch: This version cannot change the length of audio yet"], ["transpose", "transpose: 2", "transpose: This version cannot change the pitch of audio yet"],
+    ["an end behind the file", "source_end: 11s", "11s: audio/a.wav has only 10s"], ["an end before the start", "source_start: 3s source_end: 2s", "2s: source_end is after source_start"],
+    ["a length of 0", "length: 0beats", "0beats: A length is more than 0"], ["a time in beats", "source_start: 1beat", "1beat: This needs a time like 1.5s, not a length"],
+    ["a loop outside of the clip", "source_start: 3s loop { source_start: 1s repeat: 2 }", "{ source_start: 1s repeat: 2 }: The loop is outside of the part from 3s to 10s that the clip plays"],
+    ["a long crossfade", "loop { source_end: 1s repeat: 2 crossfade: 0.6s }", "{ source_end: 1s repeat: 2 crossfade: 0.6s }: crossfade is at most half of the loop, 0.5s"],
+    ["an endless loop", "loop { repeat: infinite }", "{ repeat: infinite }: A loop with repeat: infinite needs the length of the clip"], ["a loop without a number", "loop { crossfade: 1ms }", "{ crossfade: 1ms }: loop needs repeat, like repeat: 4"],
+    ["a fade without its duration", "fade_in { curve: linear }", "{ curve: linear }: fade_in needs a duration, like duration: 5ms"], ["an unknown curve", "fade_in { duration: 1s curve: round }", "round: This is one of linear, equal_power, ease_in, ease_out"],
+  ]) is(`${label} is an error where it stands`, one(settings), `error ${want}`);
+  is("a missing file, one that cannot be read and a bad path are errors", clips('1.1 "audio/c.wav" 1.1 "audio/b.mp3" 1.1 "../a.wav"'), ['error "audio/c.wav": There is no audio file audio/c.wav', 'error "audio/b.mp3": MP3 cannot be read. Use WAV, FLAC or WavPack', 'error "../a.wav": This needs the path of a file beside the song, like "audio/verse.wav"']);
+  is("a clip begins in its section", clips('3.1 "audio/a.wav"'), ["error 3.1: 3.1 is outside A"]);
+  is("a shared instrument plays no audio", errors('instrument I { sound: SuperSynth.ep_keys } track V { sound: I } section A 1 { V { audio { 1.1 "audio/a.wav" } } }', more).map((e) => e.replace(/^.*?: V/s, "V")), ["V plays the shared instrument I, so it cannot play audio. Give the audio a track of its own"]);
+  is("a section that is not played is checked too", errors('track V { } section A 1 { } section B 1 { V { audio { 1.1 "audio/x.wav" } } } arrangement { A }', more), ['"audio/x.wav": There is no audio file audio/x.wav']);
+}
+
 process.exitCode = failures ? 1 : 0;

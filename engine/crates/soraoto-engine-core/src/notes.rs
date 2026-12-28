@@ -441,7 +441,7 @@ mod tests {
             edges: vec![],
             plugins: vec![Plugin { merge, vocal: true, ..Default::default() }],
             tracks: tracks.collect(),
-            taps: vec![],
+            clips: vec![], taps: vec![],
         };
         Score::new(&plan, 0, &time)
     }
