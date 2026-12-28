@@ -3,8 +3,11 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Page, expect, test } from "@playwright/test";
+import { Decoder } from "soraoto-wasm-codecs";
 import { createServer } from "vite";
+import { filesIn } from "../../../engine/ui/archive.ts";
 import { complains } from "./complaints.ts";
+import { downloaded, exportButton, exported, openExport } from "./export.ts";
 import { openOffline } from "./offline.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -203,7 +206,7 @@ for (const [width, height] of [[390, 844], [360, 740], [320, 568]]) test(`a phon
   await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Plugins" }).click(); await expect(page.locator(".browser")).toBeVisible(); await screen("sections").click(); await expect(page.locator(".browser")).toBeHidden();
   const click = page.getByRole("menuitemcheckbox", { name: "Metronome" });
   await page.locator("#moreBtn").click(); await expect(click).toHaveAttribute("aria-checked", "false"); await click.click(); await page.locator("#moreBtn").click(); await expect(click).toHaveAttribute("aria-checked", "true"); await click.click();
-  await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Save and export" }).click(); await expect(page.getByRole("menuitem", { name: "Export WAV" })).toBeVisible(); await page.keyboard.press("Escape");
+  await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Save and export" }).click(); await expect(page.getByRole("menuitem", { name: "Export audio" })).toBeVisible(); await page.keyboard.press("Escape");
   // The row of messages comes only with something to tell.
   await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Save and export" }).click(); await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Export MIDI", exact: true }).click()]); await expect(page.locator("#status")).toBeInViewport({ ratio: 1 });
   await expect(page.locator(".bottom")).toHaveClass(/quiet/, { timeout: 10_000 });
@@ -247,27 +250,27 @@ test("exports of single tracks", async ({ page }) => {
   await opened(page);
   await write(page, `tempo: 240\ntrack A { sound: SuperSynth.ep_keys gain: -6db pan: 0.5 send { Room: -6db } }\ntrack B { sound: SuperSynth.soft_lead }\ngroup G { track C { sound: SuperSynth.finger_bass mute: true } }\nbus Room { effects { StereoDelay { } } }\nmaster { gain: -3db }\nsection S 1 { A { c4:4 | } B { e4:4 | } C { c2:4 | } }\nrender Main { bit_depth: 32bit  tail_limit: 500ms }\nrender Parts { tracks: [A, B, Room]  bit_depth: 32bit  tail_limit: 500ms }`);
   await expect(page.locator(".cm-content")).toContainText("Parts");
-  const menu = async (name: string) => { await page.getByRole("button", { name: "Save and export" }).click(); await page.getByRole("menuitem", { name, exact: true }).click(); }, box = page.getByRole("dialog", { name: "Export tracks as WAV" });
+  const menu = async (name: string) => { await page.getByRole("button", { name: "Save and export" }).click(); await page.getByRole("menuitem", { name, exact: true }).click(); }, box = page.getByRole("dialog", { name: "Export tracks as audio" });
   const taken = async (click: () => Promise<void>) => { const [download] = await Promise.all([page.waitForEvent("download"), click()]); return { name: download.suggestedFilename(), bytes: readFileSync(await download.path()) }; };
   const samples = (b: Buffer) => { expect([b.toString("latin1", 0, 4), b.readUInt16LE(20), b.readUInt16LE(34)]).toEqual(["RIFF", 3, 32]); return new Float32Array(Uint8Array.from(b.subarray(58)).buffer); };
   /** The app compresses nothing, so the files lie in the ZIP one after the other. */
   const files = (zip: Buffer) => { const out = new Map<string, Float32Array>(); for (let at = 0; zip.readUInt32LE(at) === 0x04034b50;) { const size = zip.readUInt32LE(at + 18), from = at + 30 + zip.readUInt16LE(at + 26); out.set(zip.toString("utf8", at + 30, from), samples(zip.subarray(from, from + size))); at = from + size; } return out; };
-  await menu("Export tracks as WAV");
+  await menu("Export tracks as audio");
   await expect(box.getByRole("checkbox")).toHaveCount(5); for (const [name, on] of [["A", true], ["B", true], ["C", false], ["G Group", false], ["Room Bus", true]] as const) await expect(box.getByRole("checkbox", { name, exact: true })).toBeChecked({ checked: on });
-  const mix = await (async () => { await page.keyboard.press("Escape"); await expect(box).toBeHidden(); return samples((await taken(() => menu("Export WAV"))).bytes); })();
-  await menu("Export tracks as WAV"); const post = await taken(() => box.getByRole("button", { name: "Export", exact: true }).click()), stems = files(post.bytes);
+  const mix = await (async () => { await page.keyboard.press("Escape"); await expect(box).toBeHidden(); return samples((await exported(page)).bytes); })();
+  await menu("Export tracks as audio"); const post = await taken(() => box.getByRole("button", { name: "Export", exact: true }).click()), stems = files(post.bytes);
   expect(post.name).toMatch(/-Parts\.zip$/); expect([...stems.keys()].map((n) => n.replace(/^.*-Parts-/, ""))).toEqual(["A.wav", "B.wav", "Room.wav"]);
   const all = [...stems.values()], gain = 10 ** (-3 / 20); let worst = 0, loud = 0;
   expect(new Set([mix.length, ...all.map((s) => s.length)])).toEqual(new Set([2 * 72000]));
   mix.forEach((v, i) => { loud = Math.max(loud, Math.abs(v)); worst = Math.max(worst, Math.abs(v - gain * all.reduce((s, x) => s + x[i], 0))); });
   expect(loud).toBeGreaterThan(0.01); expect(worst).toBeLessThan(1e-5);
   // A muted track is silent wherever its sound is taken.
-  await menu("Export tracks as WAV"); await box.getByRole("button", { name: "Select none" }).click(); await expect(box.getByRole("button", { name: "Export", exact: true })).toBeDisabled();
+  await menu("Export tracks as audio"); await box.getByRole("button", { name: "Select none" }).click(); await expect(box.getByRole("button", { name: "Export", exact: true })).toBeDisabled();
   await box.getByRole("checkbox", { name: "A", exact: true }).check(); await box.getByRole("checkbox", { name: "C", exact: true }).check(); await box.getByLabel("Take the sound").selectOption("pre_effects");
   const [a, c] = files((await taken(() => box.getByRole("button", { name: "Export", exact: true }).click())).bytes).values(), top = (x: Float32Array) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   expect(top(a)).toBeGreaterThan(1.3 * top(all[0])); expect(top(c)).toBe(0);
   // On a phone nothing of the dialog is missing.
-  await page.setViewportSize({ width: 390, height: 780 }); await page.locator("#moreBtn").click(); for (const name of ["Save and export", "Export tracks as WAV"]) await page.getByRole("menuitem", { name, exact: true }).click(); await expect(box.getByLabel("Take the sound")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 780 }); await page.locator("#moreBtn").click(); for (const name of ["Save and export", "Export tracks as audio"]) await page.getByRole("menuitem", { name, exact: true }).click(); await expect(box.getByLabel("Take the sound")).toBeVisible();
 });
 
 test("exports", async ({ page }) => {
@@ -275,7 +278,7 @@ test("exports", async ({ page }) => {
   await write(page, SHORT);
   await expect(page.locator("#tempo")).toHaveValue("240");
   const saved = async (name: RegExp) => { await page.getByRole("button", { name: "Save and export" }).click(); const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name }).click()]); return { name: download.suggestedFilename(), bytes: readFileSync(await download.path()) }; };
-  const midi = await saved(/^Export MIDI$/), wav = await saved(/^Export WAV$/), text = await saved(/^Save to a file/);
+  const midi = await saved(/^Export MIDI$/), wav = await exported(page), text = await saved(/^Save to a file/);
   expect([midi.name, midi.bytes.toString("latin1", 0, 4)]).toEqual(["Short.mid", "MThd"]);
   expect([wav.name, wav.bytes.toString("latin1", 0, 4)]).toEqual(["Short-Main.wav", "RIFF"]);
   expect([text.name, text.bytes.toString()]).toEqual(["Short.soraoto", SHORT]);
@@ -285,9 +288,35 @@ test("exports", async ({ page }) => {
   const seconds = (bytes: Buffer) => (bytes.length - 44) / 6 / 48000;
   expect(seconds(wav.bytes)).toBeCloseTo(1 + 1.9, 3);
   await write(page, `${SHORT}\nrender Main { tail_limit: 500ms }`); await expect(page.locator(".cm-content")).toContainText("tail_limit");
-  expect(seconds((await saved(/^Export WAV$/)).bytes)).toBeCloseTo(1.5, 3);
+  expect(seconds((await exported(page)).bytes)).toBeCloseTo(1.5, 3);
   await write(page, `${SHORT}\nrender Main { normalize: on  deterministic_dsp: true }`); await expect(page.locator(".cm-content")).toContainText("normalize");
-  const loud = (await saved(/^Export WAV$/)).bytes; expect(peak(loud)).toBeCloseTo(10 ** (-1 / 20), 4); expect((await saved(/^Export WAV$/)).bytes.equals(loud)).toBe(true);
+  const loud = (await exported(page)).bytes; expect(peak(loud)).toBeCloseTo(10 ** (-1 / 20), 4); expect((await exported(page)).bytes.equals(loud)).toBe(true);
+});
+
+test("the whole song in every format", async ({ page }) => {
+  await opened(page);
+  await write(page, `${SHORT}\nrender Main { sample_rate: 44.1khz  bit_depth: 32bit  tail_limit: 500ms }`); await expect(page.locator(".cm-content")).toContainText("tail_limit");
+  const read = (format: "flac" | "wavpack" | "opus", file: Uint8Array) => { const decoder = new Decoder(new WebAssembly.Module(readFileSync(path.join(root, `node_modules/soraoto-wasm-codecs/dist/${format}.wasm`))), Uint8Array.from(file)), all: number[] = []; for (let part; (part = decoder.read());) for (const v of part) all.push(v); return { ...decoder.info, all }; };
+  const integers = (wav: Buffer) => Array.from({ length: (wav.length - 44) / 3 }, (_, i) => wav.readIntLE(44 + 3 * i, 3));
+  // The song decides what is chosen first, and FLAC has no 32 bits.
+  const box = await openExport(page);
+  await expect(box.getByLabel("Format")).toHaveValue("wav"); await expect(box.getByLabel("Sample rate")).toHaveValue("44100"); await expect(box.getByLabel("Bit depth")).toHaveValue("32");
+  await box.getByLabel("Format").selectOption("flac"); await expect(box.getByLabel("Bit depth")).toHaveValue("24"); await expect(box.getByLabel("Compress as ZIP")).toHaveCount(0);
+  await box.getByLabel("Format").selectOption("opus"); await expect(box.getByLabel("Sample rate")).toHaveCount(0); await expect(box.getByLabel("Bit depth")).toHaveCount(0);
+  await page.keyboard.press("Escape"); await expect(box).toBeHidden();
+  const wav = integers((await exported(page, { "Bit depth": "24" })).bytes); expect(wav.some((v) => Math.abs(v) > 1000)).toBe(true);
+  for (const [format, end] of [["flac", "flac"], ["wavpack", "wv"]] as const) {
+    const { name, bytes } = await exported(page, { Format: format, "Bit depth": "24" }), { sampleRate, bitDepth, all } = read(format, bytes);
+    expect([name, sampleRate, bitDepth]).toEqual([`Short-Main.${end}`, 44100, 24]); expect(Buffer.from(Int32Array.from(all).buffer).equals(Buffer.from(Int32Array.from(wav).buffer))).toBe(true); expect(bytes.length).toBeLessThan(0.9 * 3 * wav.length);
+  }
+  const zipBox = await openExport(page); await zipBox.getByLabel("Bit depth").selectOption("24"); await zipBox.getByLabel("Compress as ZIP").check();
+  const zip = await downloaded(page, () => exportButton(page).click()), [file, ...others] = await filesIn(new Blob([zip.bytes]));
+  expect([zip.name, file.path, others.length]).toEqual(["Short-Main.zip", "Short-Main.wav", 0]); expect(integers(Buffer.from(await file.body.arrayBuffer()))).toEqual(wav); expect(zip.bytes.length).toBeLessThan(3 * wav.length);
+  // With and without the encoder of the browser.
+  const opus = async () => { const { name, bytes } = await exported(page, { Format: "opus" }), { sampleRate, frames, all } = read("opus", bytes); expect([name, sampleRate, frames]).toEqual(["Short-Main.opus", 48000, 72000]); return Math.sqrt(all.reduce((s, v) => s + v * v, 0) / all.length); };
+  const own = await opus(); expect(own).toBeGreaterThan(0.001);
+  await page.evaluate(() => { delete (globalThis as { AudioEncoder?: unknown }).AudioEncoder; });
+  expect((await opus()) / own).toBeCloseTo(1, 1);
 });
 
 test("a file comes in as a song", async ({ page }) => {

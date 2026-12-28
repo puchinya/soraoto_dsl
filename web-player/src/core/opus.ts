@@ -1,7 +1,5 @@
-// Ogg Opus (RFC 7845, RFC 3533): a royalty-free lossy format. The browser encodes the packets, this file writes the container.
-import type { Render } from "../../../engine/compiler/song.ts";
-import type { Sound } from "./player.ts";
-import { channelsOf, gainOf } from "./wav.ts";
+// Ogg Opus (RFC 7845, RFC 3533): a royalty-free lossy format. Where the browser can encode the packets, this file writes the container.
+import type { Writer, WriterOptions } from "./formats.ts";
 
 const RATE = 48000, CHUNK = RATE / 10;
 const CRC = new Uint32Array(256);
@@ -56,13 +54,14 @@ export function mux(packets: Packet[], { channels, preSkip, frames, title = "", 
   return join(pages);
 }
 
-export async function encodeOpus(sound: Sound, { normalize = "off", bitrate = 160000, title = "" }: { normalize?: Render["normalize"]; bitrate?: number; title?: string } = {}) {
-  if (sound.sampleRate !== RATE) throw new Error(`Opus export needs ${RATE} Hz audio`);
-  const channels = Math.min(2, sound.numberOfChannels || 1), frames = sound.length, config = { codec: "opus", sampleRate: RATE, numberOfChannels: channels, bitrate };
-  if (typeof AudioEncoder === "undefined" || !(await AudioEncoder.isConfigSupported(config)).supported) throw new Error("This browser cannot encode Opus; use Render WAV");
-  const source = channelsOf(sound), gain = gainOf(source, normalize), packets: Packet[] = [];
-  let head: Uint8Array | undefined, failure: Error | undefined;
-  const check = () => { if (failure) throw failure; };
+const configOf = (channels: number) => ({ codec: "opus", sampleRate: RATE, numberOfChannels: channels, bitrate: 160000 });
+/** Not every browser can. */
+export const canEncodeOpus = async (channels: number) => typeof AudioEncoder !== "undefined" && !!(await AudioEncoder.isConfigSupported(configOf(channels)).catch(() => null))?.supported;
+
+/** Encodes with the browser. */
+export function opusWriter({ channels, frames, title }: WriterOptions): Writer {
+  const packets: Packet[] = [];
+  let head: Uint8Array | undefined, failure: Error | undefined, data = new Float32Array(CHUNK * channels), held = 0, sent = 0;
   const encoder = new AudioEncoder({
     error: (e) => { failure = e; },
     output(chunk, meta) {
@@ -73,20 +72,30 @@ export async function encodeOpus(sound: Sound, { normalize = "off", bitrate = 16
       packets.push({ data, samples: Math.round((chunk.duration || 20000) * RATE / 1e6) });
     },
   });
-  try {
-    encoder.configure(config);
-    // The padding pushes the encoder delay and the last partial packet out.
-    for (let at = 0; at < frames + CHUNK; at += CHUNK) {
-      const data = new Float32Array(CHUNK * channels);
-      source.forEach((x, c) => x.subarray(Math.min(at, frames), Math.min(at + CHUNK, frames)).forEach((v, i) => { data[c * CHUNK + i] = Math.max(-1, Math.min(1, v * gain)); }));
-      const audio = new AudioData({ format: "f32-planar", sampleRate: RATE, numberOfFrames: CHUNK, numberOfChannels: channels, timestamp: Math.round(at / RATE * 1e6), data });
-      encoder.encode(audio); audio.close();
-      if (encoder.encodeQueueSize > 50) await new Promise((r) => encoder.addEventListener("dequeue", r, { once: true }));
-      check();
-    }
-    await encoder.flush();
-    check();
-  } finally { if (encoder.state !== "closed") encoder.close(); }
-  const known = head && head.length >= 19 && new TextDecoder().decode(head.subarray(0, 8)) === "OpusHead";
-  return mux(packets, { channels, preSkip: known ? head![10] | head![11] << 8 : 312, frames, title });
+  encoder.configure(configOf(channels));
+  async function send() {
+    if (failure) return;
+    const audio = new AudioData({ format: "f32-planar", sampleRate: RATE, numberOfFrames: CHUNK, numberOfChannels: channels, timestamp: Math.round(sent / RATE * 1e6), data });
+    encoder.encode(audio); audio.close();
+    data = new Float32Array(CHUNK * channels); held = 0; sent += CHUNK;
+    if (encoder.encodeQueueSize > 50) await new Promise((r) => encoder.addEventListener("dequeue", r, { once: true }));
+  }
+  return {
+    async write(samples) {
+      for (let i = 0; i < samples.length; i += channels) {
+        for (let c = 0; c < channels; c++) data[c * CHUNK + held] = samples[i + c];
+        if (++held === CHUNK) await send();
+      }
+    },
+    async end() {
+      try {
+        // The padding pushes the encoder delay and the last partial packet out.
+        while (!failure && sent < frames + CHUNK) await send();
+        if (!failure) await encoder.flush();
+        if (failure) throw failure;
+      } finally { if (encoder.state !== "closed") encoder.close(); }
+      const known = head && head.length >= 19 && new TextDecoder().decode(head.subarray(0, 8)) === "OpusHead";
+      return new Blob([mux(packets, { channels, preSkip: known ? head![10] | head![11] << 8 : 312, frames, title })]);
+    },
+  };
 }

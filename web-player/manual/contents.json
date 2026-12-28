@@ -846,8 +846,14 @@
           "words": {
             "ja": [
               "WAV",
+              "FLAC",
+              "WavPack",
               "Opus",
               "MP3",
+              "AAC",
+              "ZIP",
+              "可逆圧縮",
+              "オーディオ",
               "ステム",
               "パラデータ",
               "トラックごと",
@@ -862,8 +868,13 @@
             ],
             "en": [
               "wav",
+              "flac",
+              "wavpack",
               "opus",
               "mp3",
+              "aac",
+              "zip",
+              "lossless",
               "render",
               "bounce",
               "stems",

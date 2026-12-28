@@ -36,7 +36,7 @@
 | `src/core/audition.ts`、`clicks.ts`、`loudness.ts` | 試聴、メトロノームと数え、ラウドネス |
 | `src/core/modules.ts` | WASMの取得 |
 | `src/core/plugin/` | プラグインの画面の後ろにある処理。画面用の実体、ファイル、プリセット、`.soraoto.user`、`Plugins`フォルダ(`plugins.ts`)、AIエージェント向けの確認とコマンド(`agent.ts`) |
-| `src/core/wav.ts`、`opus.ts` | 描画した音の符号化 |
+| `src/core/formats.ts`、`writers.ts`、`wav.ts`、`opus.ts`、`codec.worker.ts` | 描画した音の符号化 |
 | `src/core/highlight.ts` | 編集欄の語の種類。コンパイラの`lexer.ts`の定義を使う |
 | `src/core/log.ts` | 動作の記録 |
 | `src/core/agent.ts` | AIエージェントに出すツールと、WebMCPへの登録 |

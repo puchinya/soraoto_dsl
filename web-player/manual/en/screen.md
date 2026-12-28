@@ -15,7 +15,7 @@ The screen has a bar at the top, a list on the left, a table in the middle and a
 
 | Button | What it does |
 |---|---|
-| :icon-export: **Save and export** | Saves to a file, and exports WAV, Opus and MIDI |
+| :icon-export: **Save and export** | Saves to a file, and exports audio and MIDI |
 | :icon-settings: **Settings** | Language, display, audio, keys and sync |
 | :icon-help: **Help** | Opens this manual beside the song |
 | :icon-plugins: **Plugins** | Finds instruments and effects to use |

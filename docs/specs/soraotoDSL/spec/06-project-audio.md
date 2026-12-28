@@ -2172,7 +2172,7 @@ import plugin Voicevox from "server:voicevox"
 
 # 52. 描画 / 書き出し
 
-## 52.1 WAVの描画
+## 52.1 音声ファイルの描画
 
 ```soraoto
 render Main {
@@ -2188,8 +2188,14 @@ render Main {
 Schema:
 
 ```text
-RenderWavV1 {
+RenderV1 {
     name: String
+
+    format:
+        wav
+        flac
+        wavpack
+        = wav
 
     sample_rate: Hz
     bit_depth: BitDepth
@@ -2219,6 +2225,10 @@ RenderWavV1 {
 }
 ```
 
+`format`は、ファイルの形式を決める。どれも可逆で、同じサンプルを持つ。非可逆の形式は`format`に書けない。
+
+`format: flac`で、使うビット深度(省いたときは曲の値)が`32bit`なら、コンパイルエラーとする。FLACは浮動小数点を持たないためである。
+
 `tracks`のない`render`は、曲全体を1つのファイルにする。`tap`は`tracks`と一緒にだけ書け、`tracks`がなければコンパイルエラーとする。
 
 描画の区間:
@@ -2245,7 +2255,17 @@ process_mode = offline
 
 Audio/Event/Automation/Sidechain/PDCの意味は、リアルタイムのグラフの意味と同じままとする。
 
-## 52.2 WAVのサンプルの形式
+## 52.2 サンプルの形式
+
+| `format` | 入れ物 | ビット深度 | 拡張子 |
+|---|---|---|---|
+| `wav` | RIFF/WAVE、RF64 | 16、24、32 | `.wav` |
+| `flac` | FLAC(RFC 9639) | 16、24 | `.flac` |
+| `wavpack` | WavPack(バージョン4と5の形式、可逆) | 16、24、32 | `.wv` |
+
+FLACとWavPackを復号したサンプルは、同じ設定のWAVのサンプルと、すべてのビットが等しい。WavPackの32ビットは浮動小数点とし、最大値を超えた値も保つ。圧縮の強さは、サンプルを変えないため、定めない。
+
+WAVのサンプル:
 
 ```text
 16bit:
@@ -2258,7 +2278,7 @@ Audio/Event/Automation/Sidechain/PDCの意味は、リアルタイムのグラ�
     IEEE-754 little-endian float
 ```
 
-入れ物:
+WAVの入れ物:
 
 ```text
 RIFF/WAVE when file fits RIFF 32-bit chunk limits
@@ -2293,7 +2313,7 @@ normalize: on
 
 ## 52.4 整数の量子化 / ディザー
 
-16/24ビットの出力では、`dither: tpdf`のとき、決定的なTPDFディザーを使う。`dither: none`では、ディザーを足さずに丸める。圧縮形式へ書き出すときは、ディザーを足す前の音から符号化する。
+16/24ビットの出力では、`dither: tpdf`のとき、決定的なTPDFディザーを使う。`dither: none`では、ディザーを足さずに丸める。可逆の形式(WAV、FLAC、WavPack)は、どれも同じ量子化の後のサンプルを書く。非可逆の形式へ書き出すときは、ディザーと量子化の前の音から符号化する。
 
 乱数は、サンプルごとに計算できる軽いものとし、§19.6の`rand`は使わない。`(channel, sample_index)`ごとに次とする。`channel`は0から始める。整数の計算は、すべて2^32を法とする。
 
@@ -2384,7 +2404,7 @@ groupを使わない曲で、Masterへ直接入るすべてのchannelの`post_fa
 
 ディザー(§52.4)の`channel`は、`tracks`の順に、すべてのステムのチャンネルを通して0から数える。ステムを足し合わせたときに、同じノイズが重ならないようにするためである。
 
-ファイル名は、`曲名-renderの名前-channelの名前.wav`とする。1つのファイルにまとめて渡す場合は、ZIPとしてよい。1つでも描画に失敗したら、どのファイルも出力しない。
+ファイル名は、`曲名-renderの名前-channelの名前`に、形式の拡張子(§52.2)を付けたものとする。1つのファイルにまとめて渡す場合は、ZIPとしてよい。1つでも描画に失敗したら、どのファイルも出力しない。
 
 ## 52.6 MIDIの書き出し
 

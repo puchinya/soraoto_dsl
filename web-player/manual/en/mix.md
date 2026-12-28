@@ -30,7 +30,7 @@ If everything goes up, the song distorts in the end. When in doubt, turn the oth
 - **M** silences only this track.
 
 > [!CAUTION]
-> The song does not keep mute and solo, but WAV and Opus exports follow them. Check that they are off before you export. For a track that should never play, set **Mute** to on in **Track settings**.
+> The song does not keep mute and solo, but the export of the whole song follows them. Check that they are off before you export. For a track that should never play, set **Mute** to on in **Track settings**.
 
 ## Spread sounds left and right {#pan}
 

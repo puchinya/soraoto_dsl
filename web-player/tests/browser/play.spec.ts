@@ -74,11 +74,11 @@ test("the buttons while the song plays", async ({ page }) => {
 test("nothing is exported while the song plays", async ({ page }) => {
   await page.goto("./");
   await page.locator(`#samples [data-sample=${SONGS[0]}]`).click();
-  const files = page.getByRole("button", { name: "Save and export" }), entries = page.getByRole("menuitem", { name: /MIDI|WAV|Opus/ }), off = (n: number) => expect.poll(() => entries.evaluateAll((all) => [all.length, all.filter((e) => (e as HTMLButtonElement).disabled).length])).toEqual([5, n]);
+  const files = page.getByRole("button", { name: "Save and export" }), entries = page.getByRole("menuitem", { name: /MIDI|audio/ }), off = (n: number) => expect.poll(() => entries.evaluateAll((all) => [all.length, all.filter((e) => (e as HTMLButtonElement).disabled).length])).toEqual([4, n]);
   await expect(page.locator("#playBtn")).toBeEnabled();
   await files.click(); await off(0); await page.keyboard.press("Escape");
   await page.locator("#playBtn").click(); await mode(page, "playing");
-  await files.click(); await off(5);
+  await files.click(); await off(4);
   await expect(page.getByRole("menuitem", { name: /^Save to a file/ })).toBeEnabled();
   await page.keyboard.press("Escape"); await page.locator("#stopBtn").click(); await mode(page, "idle");
   await files.click(); await off(0);

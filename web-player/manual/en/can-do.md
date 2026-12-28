@@ -8,7 +8,7 @@ soraoto makes songs in your browser, plays them, and turns them into audio files
 
 - Write notes, drums and chords on the screen. From the chords alone, soraoto can make a bass and an accompaniment.
 - Shape the sound with the included instruments and effects, and balance it in the mixer.
-- Export WAV, Opus and MIDI.
+- Export WAV, FLAC, WavPack, Opus and MIDI.
 - Edit the same song on the screen or as text. A change on one side shows on the other at once.
 
 ## Browsers {#browsers}

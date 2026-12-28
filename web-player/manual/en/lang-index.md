@@ -65,7 +65,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `modulate` | Moves a control in cycles | [Modulation](lang-modulation.md) |
 | `notes` | A fragment with notes | [let and fragments](lang-let.md#kinds) |
 | `pickup` | Plays right before the section | [How a part is built](lang-parts.md#pickup) |
-| `render` | WAV export | [Settings for export](lang-output.md#render) |
+| `render` | Audio export | [Settings for export](lang-output.md#render) |
 | `return` | The result of a macro | [Definition of a macro](lang-macro.md) |
 | `sample_rate` | Values per second in audio | [Settings of the song](lang-song.md) |
 | `section` | A section | [Sections](lang-section.md) |
@@ -95,7 +95,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `staccato`, `legato`, `tenuto`, `accent` | Names of ways to play | [Items of a note](lang-attributes.md#common) |
 | `root`, `third`, `fifth`, `seventh`, `ninth`, `bass` | Notes from the chords | [Chords](lang-chords.md#tones) |
 | `language`, `alignment`, `phoneme_alphabet` | Items of lyrics | [Lyrics](lang-lyrics.md#settings) |
-| `format`, `normalize`, `dither`, `tail_limit`, `tracks`, `tap`, `dither_seed`, `deterministic_dsp` | Items for WAV export | [Settings for export](lang-output.md#render) |
+| `format`, `normalize`, `dither`, `tail_limit`, `tracks`, `tap`, `dither_seed`, `deterministic_dsp` | Items for audio export | [Settings for export](lang-output.md#render) |
 | `ppq`, `mpe` | Items for MIDI export | [Settings for export](lang-output.md#midi) |
 | `state`, `files`, `slots` | The state of a plugin | [Bring in other files](lang-import.md#state) |
 

@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type Page, expect, test } from "@playwright/test";
+import { exported } from "./export.ts";
 
 const root = new URL("../../../../soraoto_sound_server/", import.meta.url).pathname, release = path.join(root, "target/release"), tone = path.join(root, "target/debug/tone"), voices = path.join(root, "local");
 test.skip(!existsSync(path.join(release, "soraoto-sound-server")) || !existsSync(tone), "there is no sound server beside this repository");
@@ -93,7 +94,7 @@ test("the user measures the line, sees what it costs, and takes the advice", asy
 const song = (plugin: string, id: string, words: string, state = "") => `title: "Served"\ntempo: 120\nimport plugin ${plugin} from "server:${id}"\ntrack Voice { sound: ${plugin}${state}  performance: vocal { language: "ja" } }\nsection A 2 {\n  Voice { @2 c4 d | e4 f | }\n  Voice.lyrics { "${words}" }\n}\narrangement { A }\n`;
 const status = (page: Page) => page.locator("#status"), says = (page: Page, key: string) => expect(status(page)).toHaveAttribute("data-status", key, { timeout: 25_000 });
 async function peakOf(page: Page) {
-  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 20_000 }).catch(async () => { throw new Error(`no download: ${await status(page).innerText()}`); }), (async () => { await page.getByRole("button", { name: "Save and export" }).click(); await page.getByRole("menuitem", { name: "Export WAV", exact: true }).click(); })()]), wav = readFileSync(await download.path());
+  const { bytes: wav } = await exported(page, {}, 20_000).catch(async (e: Error) => { throw new Error(`${e.message}: ${await status(page).innerText()}`); });
   let peak = 0;
   for (let at = 44; at + 3 <= wav.length; at += 3) peak = Math.max(peak, Math.abs(wav.readIntLE(at, 3)));
   return peak / 2 ** 23;

@@ -65,7 +65,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `modulate` | 周期的に揺らす | [モジュレーション](lang-modulation.md) |
 | `notes` | ノートの断片 | [letと断片](lang-let.md#kinds) |
 | `pickup` | セクションの直前に鳴らす | [パートの構成](lang-parts.md#pickup) |
-| `render` | WAVの書き出し | [書き出しの設定](lang-output.md#render) |
+| `render` | オーディオの書き出し | [書き出しの設定](lang-output.md#render) |
 | `return` | Macroの結果 | [macroの定義](lang-macro.md) |
 | `sample_rate` | 音声の細かさ | [曲の設定](lang-song.md) |
 | `section` | セクション | [セクション](lang-section.md) |
@@ -95,7 +95,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `staccato`、`legato`、`tenuto`、`accent` | 奏法の名前 | [ノートの項目](lang-attributes.md#common) |
 | `root`、`third`、`fifth`、`seventh`、`ninth`、`bass` | コードに合わせる音 | [コード進行](lang-chords.md#tones) |
 | `language`、`alignment`、`phoneme_alphabet` | 歌詞の項目 | [歌詞](lang-lyrics.md#settings) |
-| `format`、`normalize`、`dither`、`tail_limit`、`tracks`、`tap`、`dither_seed`、`deterministic_dsp` | WAVの書き出しの項目 | [書き出しの設定](lang-output.md#render) |
+| `format`、`normalize`、`dither`、`tail_limit`、`tracks`、`tap`、`dither_seed`、`deterministic_dsp` | オーディオの書き出しの項目 | [書き出しの設定](lang-output.md#render) |
 | `ppq`、`mpe` | MIDIの書き出しの項目 | [書き出しの設定](lang-output.md#midi) |
 | `state`、`files`、`slots` | プラグインの状態 | [ほかのファイルを読み込む](lang-import.md#state) |
 

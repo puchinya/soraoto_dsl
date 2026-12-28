@@ -1,4 +1,5 @@
 import type { Render } from "../../../engine/compiler/song.ts";
+import type { Samples, Writer, WriterOptions } from "./formats.ts";
 import type { Sound } from "./player.ts";
 
 export const channelsOf = (sound: Sound) => Array.from({ length: Math.min(2, sound.numberOfChannels || 1) }, (_, c) => sound.getChannelData(c));
@@ -24,8 +25,6 @@ export function ditherOf(seed: number, channel: number) {
 /** Half goes to the even number. */
 const even = (x: number) => { const n = Math.round(x); return n - x === 0.5 && n % 2 ? n - 1 : n; };
 
-export type WavOptions = { bitDepth: 16 | 24 | 32 } & Pick<Render, "normalize" | "dither" | "ditherSeed">;
-
 /** A format that is not PCM has two more parts. */
 export const headerSize = (bitDepth: number) => (bitDepth === 32 ? 58 : 44);
 /** What stands before the samples of a RIFF/WAVE. 32 bits are floating point (spec §52.2). */
@@ -39,27 +38,33 @@ export function wavHeader({ sampleRate, channels, frames, bitDepth }: { sampleRa
   text(out.length - 8, "data"); v.setUint32(out.length - 4, size, true);
   return out;
 }
-/** The samples from `from` of the file on. `first` is the number of the first channel for the dither. */
-export function wavSamples(channels: Float32Array[], from: number, { bitDepth, dither, ditherSeed }: Omit<WavOptions, "normalize">, gain: number, first = 0) {
-  const frames = channels[0].length, bytes = bitDepth / 8, out = new Uint8Array(frames * channels.length * bytes), v = new DataView(out.buffer), full = 2 ** (bitDepth - 1);
-  let at = 0;
+/** The samples from `from` of the file on, as every format takes them. `first` is the number of the first channel for the dither. */
+export function quantize(channels: Float32Array[], from: number, { bitDepth, dither, ditherSeed }: Pick<Render, "bitDepth" | "dither" | "ditherSeed">, gain: number, first = 0): Samples {
+  const frames = channels[0].length, count = channels.length, full = 2 ** (bitDepth - 1);
   if (bitDepth === 32) {
-    for (let i = 0; i < frames; i++) for (const c of channels) { v.setFloat32(at, c[i] * gain, true); at += 4; }
+    const out = new Float32Array(frames * count);
+    channels.forEach((x, c) => { for (let i = 0; i < frames; i++) out[i * count + c] = x[i] * gain; });
     return out;
   }
-  const noises = channels.map((_, c) => (dither === "tpdf" ? ditherOf(ditherSeed, first + c) : () => 0));
-  for (let i = 0; i < frames; i++) for (let c = 0; c < channels.length; c++) {
-    const n = Math.max(-full, Math.min(full - 1, even(channels[c][i] * gain * full + noises[c](from + i))));
-    if (bitDepth === 16) v.setInt16(at, n, true);
-    else { out[at] = n; out[at + 1] = n >> 8; out[at + 2] = n >> 16; }
-    at += bytes;
-  }
+  const out = new Int32Array(frames * count);
+  channels.forEach((x, c) => {
+    const noise = dither === "tpdf" ? ditherOf(ditherSeed, first + c) : () => 0;
+    for (let i = 0; i < frames; i++) out[i * count + c] = Math.max(-full, Math.min(full - 1, even(x[i] * gain * full + noise(from + i))));
+  });
   return out;
 }
 
 /** RIFF/WAVE with 16 or 24 bits, or with 32 bits of floating point. */
-export function encodeWav(sound: Sound, options: WavOptions) {
-  const channels = channelsOf(sound), head = wavHeader({ sampleRate: sound.sampleRate, channels: channels.length, frames: sound.length, bitDepth: options.bitDepth }), samples = wavSamples(channels, 0, options, gainOf(channels, options.normalize)), out = new Uint8Array(head.length + samples.length);
-  out.set(head); out.set(samples, head.length);
-  return out;
+export function wavWriter({ sampleRate, channels, bitDepth, frames }: WriterOptions): Writer {
+  const parts: Uint8Array<ArrayBuffer>[] = [wavHeader({ sampleRate, channels, frames, bitDepth })];
+  return {
+    write(samples) {
+      if (bitDepth === 32) { parts.push(new Uint8Array(samples.buffer)); return; }
+      const bytes = bitDepth / 8, out = new Uint8Array(samples.length * bytes);
+      let at = 0;
+      for (const n of samples) { out[at] = n; out[at + 1] = n >> 8; if (bytes === 3) out[at + 2] = n >> 16; at += bytes; }
+      parts.push(out);
+    },
+    end: async () => new Blob(parts),
+  };
 }

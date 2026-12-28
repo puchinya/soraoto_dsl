@@ -77,7 +77,7 @@ Without `arrangement`, each section plays once, in the order you wrote them.
 
 ## Exported audio {#render}
 
-With `render Main { sample_rate: 44.1khz  bit_depth: 16bit }`, a WAV file has values other than those of the song.
+With `render Main { sample_rate: 44.1khz  bit_depth: 16bit }`, an exported file has values other than those of the song.
 
 ## Comments and spaces {#comments}
 
