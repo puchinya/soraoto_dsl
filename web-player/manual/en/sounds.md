@@ -40,3 +40,5 @@ Click “All settings” to see every control, and **Open large** for a larger c
 | Resonance | Stresses the sound around the cutoff |
 
 :icon-listen: **Listen** plays the sound once as it is now.
+
+[SuperSynth presets](supersynth-presets.md) has all sounds. [SuperSynth](supersynth.md) and [DrumMachine](drummachine.md) explain the controls.

@@ -9,6 +9,8 @@ import { ja } from "../src/i18n/ja.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), only = process.argv.slice(2);
 const GUIDE = "explorer history transport sections section-settings clip-menu track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
+/** The cards of the instruments and effects, in the songs of their pages: the example, and the channel and the place in it. */
+const DEVICES: Record<string, [example: string, channel: string, device: string]> = { supersynth: ["supersynth", "Lead", "SuperSynth"], drummachine: ["drummachine", "Drums", "DrumMachine"], eq: ["eq", "Keys", "EQ"], "channel-strip": ["channel-strip", "Keys", "ChannelStrip"], compressor: ["compressor", "Bass", "Compressor"], limiter: ["limiter", "master", "Limiter"], gain: ["gain", "Pad", "Gain"], reverb: ["reverb", "Hall", "Reverb"], delay: ["delay", "Pluck", "Delay"], "stereo-delay": ["stereo-delay", "Echo", "StereoDelay"] };
 /** The song of the guide: something of everything that its pictures show. */
 const GUIDE_SONG = (title: string, language: string, words: string) => `title: "${title}"
 tempo: 108
@@ -61,8 +63,8 @@ const server = await createServer({ root, configFile: `${root}vite.config.ts`, l
 await server.listen();
 const browser = await chromium.launch({ args: ["--mute-audio"] });
 try {
-  const wanted = [false, true].filter((guide) => !only.length || only.some((n) => GUIDE.includes(n) === guide));
-  await Promise.all((["ja", "en"] as const).flatMap((language) => wanted.map(async (guide) => {
+  const groupOf = (name: string) => (GUIDE.includes(name) ? "guide" : name.startsWith("device-") ? "devices" : "lessons"), wanted = (["lessons", "guide", "devices"] as const).filter((g) => !only.length || only.some((n) => groupOf(n) === g));
+  await Promise.all((["ja", "en"] as const).flatMap((language) => wanted.map(async (group) => {
     const t = { ja, en }[language], folder = new URL(`../manual/figures/${language}/`, import.meta.url);
     mkdirSync(folder, { recursive: true });
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, locale: language === "ja" ? "ja-JP" : "en-US", reducedMotion: "reduce" });
@@ -107,10 +109,11 @@ try {
     }
     const source = async (on: boolean) => { if (await page.locator(".cm-content").isVisible() !== on) await page.locator("#sourceBtn").click(); }, list = async (on: boolean) => { if (await page.locator(".explorer").isVisible() !== on) await page.keyboard.press("ControlOrMeta+b"); };
 
+    const written = (of: string, name: string) => new RegExp(`\`\`\`soraoto example=${name}\\n([\\s\\S]*?)\`\`\``).exec(readFileSync(new URL(`../manual/${language}/${of}.md`, import.meta.url), "utf8"))![1];
     await page.goto("http://localhost:5418/");
     const cards = page.locator("#samples .card"), roll = page.locator(".roll");
     await cards.first().waitFor(); await page.waitForTimeout(1500);
-    if (guide) await ofGuide(); else await ofLessons();
+    await { lessons: ofLessons, guide: ofGuide, devices: ofDevices }[group]();
     await page.close();
 
     async function ofLessons() {
@@ -120,7 +123,6 @@ try {
     await shot("quick-play", { crop: { x: 0, y: 0, width: 1280, height: 300 }, marks: [[1, page.locator("#playBtn"), "bottom"], [2, page.locator("#stopBtn"), "bottom"], [3, page.locator(".lcd label"), "bottom"]] });
 
     // The songs of the pages themselves, as far as the lesson has come.
-    const written = (of: string, name: string) => new RegExp(`\`\`\`soraoto example=${name}\\n([\\s\\S]*?)\`\`\``).exec(readFileSync(new URL(`../manual/${language}/${of}.md`, import.meta.url), "utf8"))![1];
     const whole = written("first-sound", "first-song"), without = (text: string, ...lines: RegExp[]) => lines.reduce((s, line) => s.replace(line, ""), text), keys = /^ {2}Keys = .*\n/m, bass = /^ {2}Bass = .*\n/m, lead = /^ {2}Lead \{[\s\S]*?\n {2}\}\n/m, chords = /^ {2}chords .*\n/m, newer = /^track (?:Bass|Lead) .*\n/gm;
     /** Over the rows of a grid are the numbers of the bars, and a line for bars that repeat. */
     const HEAD = 34, ROW = { drum: 26, note: 13 };
@@ -155,6 +157,20 @@ try {
     await button(t.settings.title).click(); await page.locator("[data-page=audio]").click();
     const line = (label: string) => page.locator("dialog[open] .so", { hasText: label }).first();
     await shot("audio", { crop: page.locator("dialog[open]"), marks: [[3, line(t.output.title), "left"], [4, line(t.output.limit), "left"]] });
+    }
+    async function ofDevices() {
+      await page.setViewportSize({ width: 960, height: 1840 });
+      await cards.nth(1).click(); await page.locator("[data-clip]").first().waitFor(); await list(true); await button(t.song.new).first().click(); await page.waitForTimeout(800); await list(false); await source(false);
+      for (const [name, [example, channel, device]] of Object.entries(DEVICES)) {
+        if (only.length && !only.includes(`device-${name}`)) continue;
+        await song(written(name === "delay" ? "delay-effect" : name, example)); await source(false);
+        await column(channel).first().click(); await tab(t.tabs.sound).click(); await page.waitForTimeout(700);
+        const card = dock.locator(`.dev[aria-label="${device}"]`);
+        await card.evaluate((e) => { e.scrollIntoView({ block: "start" }); });
+        // The upper part of a long card is enough to know it.
+        const place = await boxOf(card);
+        await shot(`device-${name}`, { crop: { ...place, height: Math.min(place.height, 838) } });
+      }
     }
     async function ofGuide() {
     // The guide. Its pictures show one song with something of everything.

@@ -16,6 +16,7 @@ import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useServer } from "../stores/server.ts";
 import { i18n } from "../i18n/index.ts";
+import { DEVICES } from "./about.ts";
 import { type LicenseShown, licensesOf } from "./licenses.ts";
 import { getFile, showTerms } from "./serverActions.ts";
 
@@ -85,13 +86,13 @@ export function usePluginActions() {
   const desk = useDesk(), files = useLibrary();
   /** What the plugin says about itself. Nobody has checked it. */
   const about = async (p: PluginRow) => {
-    const entry = p.origin === "standard" ? Object.values(files.catalog).find((e) => e.id === p.plugin) : undefined;
+    const [name, entry] = (p.origin === "standard" && Object.entries(files.catalog).find(([, e]) => e.id === p.plugin)) || [];
     let licenses: LicenseShown[] | undefined, missing = "";
     try {
-      const opened = entry ? undefined : await plugins.installed(p.plugin, true), known = entry ?? catalogEntry(descriptorOf(opened!.module), "");
-      licenses = licensesOf(known, opened ? (await packageOf(known, async () => opened)).files : textsOf(known), p.name);
+      const opened = entry ? undefined : await plugins.installed(p.plugin, true), it = entry ?? catalogEntry(descriptorOf(opened!.module), "");
+      licenses = licensesOf(it, opened ? (await packageOf(it, async () => opened)).files : textsOf(it), p.name);
     } catch (e) { missing = t("licenses.missing", { reason: reason(e) }); }
-    return desk.ask({ title: `${p.name} ${p.version}`, text: [t("folder.vendor", { vendor: p.vendor }), `ID: ${p.plugin}`, `${p.form === "wasm" ? ".wasm" : ".soraotoplug"} · ${sizeText(p.size)}`, p.origin === "standard" ? t("folder.standardHint") : t("modules.users", { n: library.usersOf(p.plugin).length }), `SHA-256: ${p.sha256}`, ...(missing ? ["", missing] : [])].join("\n"), ok: t("screen.close"), tells: true, licenses, fields: [] });
+    return desk.ask({ title: `${p.name} ${p.version}`, text: [t("folder.vendor", { vendor: p.vendor }), `ID: ${p.plugin}`, `${p.form === "wasm" ? ".wasm" : ".soraotoplug"} · ${sizeText(p.size)}`, p.origin === "standard" ? t("folder.standardHint") : t("modules.users", { n: library.usersOf(p.plugin).length }), `SHA-256: ${p.sha256}`, ...(missing ? ["", missing] : [])].join("\n"), ok: t("screen.close"), tells: true, page: name && DEVICES[name], licenses, fields: [] });
   };
   async function remove(p: PluginRow) {
     const users = library.usersOf(p.plugin), own = files.resources.filter((r) => r.home === `user:${p.plugin}`), { titleOf } = await import("../core/library.ts");

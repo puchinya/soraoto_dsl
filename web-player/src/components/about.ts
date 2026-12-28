@@ -4,6 +4,10 @@ export const ABOUT = {
   notes: "notes", drums: "drums", singing: "lyrics", clip: "clips", sound: "sounds", route: "sends", automation: "automation", track: "tracks", section: "sections#settings", chords: "chords",
   sections: "sections", mixer: "mix", definitions: "variables", song: "song-settings",
 } as const;
+/** The page about each instrument and effect of the app. */
+export const DEVICES: Record<string, string> = {
+  SuperSynth: "supersynth", DrumMachine: "drummachine", EQ: "eq", ChannelStrip: "channel-strip", Compressor: "compressor", Limiter: "limiter", Gain: "gain", Reverb: "reverb", Delay: "delay-effect", StereoDelay: "stereo-delay", Sidechain: "sidechain",
+};
 /** What the compiler says, and where the manual tells how to correct it. */
 const FIXES: [RegExp, string][] = [
   [/^This bar is \S+ beats? (?:short|too long)/, "mistakes#beats"], [/^\S+ has \d+ of the \d+ bars|^\S+ has \d+ bars?, and this is bar/, "mistakes#bars"],

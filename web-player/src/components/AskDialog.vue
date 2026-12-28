@@ -18,6 +18,8 @@ async function send() {
   if (reason) { wrong.value = reason; return; }
   question.done(got);
 }
+/** Leaves the question for the manual. */
+function read(page: string) { desk.question!.done(null); desk.showHelp(page); }
 const text = (value: string | number) => String(value);
 </script>
 
@@ -48,7 +50,7 @@ const text = (value: string | number) => String(value);
           </div>
         </template>
       </div>
-      <div class="end"><span role="alert">{{ wrong }}</span><button v-if="!desk.question.tells" type="button" @click="desk.question.done(null)">{{ t("ask.cancel") }}</button><button class="go" :class="{ red: desk.question.red }">{{ desk.question.ok }}</button></div>
+      <div class="end"><span role="alert">{{ wrong }}</span><button v-if="desk.question.page" type="button" class="read" @click="read(desk.question.page)">{{ t("help.read") }}</button><button v-if="!desk.question.tells" type="button" @click="desk.question.done(null)">{{ t("ask.cancel") }}</button><button class="go" :class="{ red: desk.question.red }">{{ desk.question.ok }}</button></div>
     </form>
   </dialog>
 </template>
