@@ -93,6 +93,8 @@ export interface Descriptor {
   description?: string | null;
   license: License;
   third_party: License[];
+  /** The same input makes the same bits each time (spec §60.3). */
+  deterministic_dsp?: boolean;
   parameters: Parameter[];
   state_schema?: Record<"song" | "user", { path: string; type: string; description: string; min?: number | null; max?: number | null; values?: string[] | null; required: boolean }[]> | null;
   audio_buses: AudioBus[];

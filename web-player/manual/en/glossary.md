@@ -32,6 +32,7 @@ Short explanations of the words in the manual and on the screen.
 | Cycle | Playing a range over and over. The song itself stays as it is |
 | dB (decibel) | The unit of volume. 0 dB is the reference, and -6 dB is about half the amplitude |
 | Delay | An echo |
+| Dithering | Adding a very quiet noise that hides the distortion of a lower bit depth |
 | Ducking | Turning a sound down only while another plays |
 | Envelope | How a value moves from the start of a sound to its end |
 | EQ | Changes the volume of each range of frequencies |
@@ -43,6 +44,7 @@ Short explanations of the words in the manual and on the screen.
 | Loudness | How loud people hear a sound. Short-term covers the last 3 seconds, integrated the average since the start |
 | LUFS | A unit of loudness as people hear it |
 | Mix | Putting the tracks together into one sound |
+| Normalize | Changing the volume of the whole song so that its loudest point is at a set level |
 | Oscillator | The part of a synthesizer that makes the first wave |
 | Overtones | Finer waves above the pitch of a note. They make its tone |
 | Pan | The place between left and right |

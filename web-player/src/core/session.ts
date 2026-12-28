@@ -4,6 +4,7 @@ import type { File, Span } from "../../../engine/compiler/ast.ts";
 import type { Diagnostic } from "../../../engine/compiler/index.ts";
 import { ExportError, buildMidi, midiFilename } from "../../../engine/compiler/midi.ts";
 import { parse } from "../../../engine/compiler/parser.ts";
+import type { Render } from "../../../engine/compiler/song.ts";
 import { applied, fresh } from "../edit/check.ts";
 import { type Change, Refused } from "../edit/text.ts";
 import type { MessageKey } from "../i18n/ja.ts";
@@ -14,6 +15,7 @@ import type { Levels } from "./loudness.ts";
 import type { Document } from "./document.ts";
 import { Log } from "./log.ts";
 import type { Audible, Playing, Sound } from "./player.ts";
+import type { WavOptions } from "./wav.ts";
 import { type Compiler, type Made, SONG, errorsOf, placeOf } from "./song.ts";
 
 /** Exactly one of these holds. */
@@ -69,10 +71,10 @@ export interface Services {
     unsupported(): string | null;
     load(made: Made, context: AudioContext, audible: Audible): Promise<Playing>;
     ahead(made: Made, sampleRate: () => number): Promise<{ done: Promise<void>; dispose(): Promise<unknown> } | null>;
-    render(made: Made, sampleRate: number, tailLimit: number, audible: Audible, onProgress: (share: number) => void): Promise<Sound>;
+    render(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic">, audible: Audible, onProgress: (share: number) => void): Promise<Sound>;
   };
-  encodeWav(sound: Sound, bitDepth: 16 | 24, normalize: boolean): Uint8Array<ArrayBuffer>;
-  encodeOpus(sound: Sound, options: { normalize: boolean; title: string }): Promise<Uint8Array<ArrayBuffer>>;
+  encodeWav(sound: Sound, options: WavOptions): Uint8Array<ArrayBuffer>;
+  encodeOpus(sound: Sound, options: { normalize: Render["normalize"]; title: string }): Promise<Uint8Array<ArrayBuffer>>;
   createContext(latency: Output["latency"]): AudioContext;
   save(bytes: Uint8Array<ArrayBuffer>, name: string, type: string): void;
   /** Resolves when the screen has shown the state. */
@@ -619,12 +621,12 @@ export class Session {
       this.#set({ doing: { key: "doing.rendering", values: { detail, percent: 0 } } });
       // The loaded song would share the processor with the rendering.
       await this.#release();
-      const sound = await this.#services.player.render(made, sampleRate, settings.tailLimit, this.#audible, (share) => {
+      const sound = await this.#services.player.render(made, { ...settings, sampleRate }, this.#audible, (share) => {
         const percent = Math.min(100, Math.round(share * 100));
         if (percent !== this.#state.doing.values?.percent) this.#set({ doing: { key: "doing.rendering", values: { detail, percent } } });
       });
-      const { normalize } = settings, title = this.#title;
-      const bytes = opus ? await this.#services.encodeOpus(sound, { normalize, title }) : this.#services.encodeWav(sound, settings.bitDepth, normalize);
+      const title = this.#title;
+      const bytes = opus ? await this.#services.encodeOpus(sound, { normalize: settings.normalize, title }) : this.#services.encodeWav(sound, settings);
       const name = `${title.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "-")}-${settings.name}.${format}`;
       this.#services.save(bytes, name, opus ? "audio/ogg" : "audio/wav");
       this.say("ok", "status.rendered", { name, size: (bytes.byteLength / 1024 / 1024).toFixed(1) });
@@ -660,10 +662,10 @@ export class Session {
 }
 
 /** What this player can write of the first `render` of a song. */
-export function renderSettings({ song }: Pick<Made, "song">): { name: string; sampleRate: number; bitDepth: 16 | 24; normalize: boolean; tailLimit: number } {
-  const { name, sampleRate, bitDepth, normalize, tailLimit, channels } = song.renders[0] ?? { name: "Main", sampleRate: song.sampleRate, bitDepth: song.bitDepth, normalize: false, tailLimit: 10 };
+export function renderSettings({ song }: Pick<Made, "song">): Render & WavOptions {
+  const settings: Render = song.renders[0] ?? { name: "Main", sampleRate: song.sampleRate, bitDepth: song.bitDepth, normalize: "off", dither: "tpdf", ditherSeed: 0, deterministic: false, tailLimit: 10 }, { name, sampleRate, bitDepth, channels } = settings;
   if (channels) throw new Error(`render ${name} asks for single tracks, which this player cannot write`);
   if (bitDepth !== 16 && bitDepth !== 24) throw new Error(`This player writes 16 or 24 bits, not ${bitDepth}`);
   if (sampleRate < 8000 || sampleRate > 192000) throw new Error(`This player writes 8 to 192 kHz, not ${sampleRate / 1000} kHz`);
-  return { name, sampleRate, bitDepth, normalize, tailLimit };
+  return { ...settings, bitDepth };
 }

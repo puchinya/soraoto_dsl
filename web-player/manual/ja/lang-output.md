@@ -17,7 +17,7 @@ key: C.major
 track Lead { sound: SuperSynth.soft_lead }
 track Bass { sound: SuperSynth.finger_bass }
 
-render Main { format: wav  sample_rate: 44.1khz  bit_depth: 16bit  normalize: true  tail_limit: 5s }
+render Main { format: wav  sample_rate: 44.1khz  bit_depth: 16bit  normalize: overload_only  tail_limit: 5s }
 export midi { tracks: [Lead]  ppq: 480  mpe: off }
 
 section A 2 {
@@ -35,16 +35,18 @@ section A 2 {
 | `format` | `wav`だけ | `wav` |
 | `sample_rate` | `44.1khz`など | [曲の設定](lang-song.md) |
 | `bit_depth` | `16bit`、`24bit`、`32bit` | 曲の設定 |
-| `normalize` | `true`で、音割れする大きさのときだけ、全体を下げる。小さい曲は上げない | `false` |
+| `normalize` | `off`は変えない。`overload_only`は、音割れする大きさのときだけ全体を下げる。`on`は、一番大きい所が−1 dBFSになるように、全体を上げるか下げる | `off` |
+| `dither` | `tpdf`は、ビット深度を下げたときのひずみを、ごく小さなノイズで目立たなくする。`none`は何も足さない | `tpdf` |
 | `tail_limit` | 曲が終わった後の余韻を、どこまで待つか。`5s`など | `10s` |
 | `tracks` | `[Lead, Bass]`のような、書き出すトラックの並び。`group`、`bus`、`instrument`も書ける | 曲全体 |
-| `dither_seed` | 細かさを減らすときに足す、ごく小さな音の番号。0以上の整数 | `0` |
-| `deterministic_dsp` | `true`か`false` | `false` |
+| `dither_seed` | ディザリングのノイズの種類を決める番号。同じ番号なら、いつも同じノイズになる。0以上の整数 | `0` |
+| `deterministic_dsp` | `true`で、いつも同じ音を作れるプラグインだけを使えるようにする | `false` |
 
 - `render`は、違う名前でいくつも書けます。アプリの**WAVを書き出す**は、最初の1つを使います。
 - アプリが書き出せるのは、16ビットか24ビットで、8〜192 kHzの、曲全体のWAVです。`32bit`や`tracks`を書くと、書き出せません。
 - `tail_limit`は上限です。響きが先に消える曲では、長くしてもファイルは長くなりません。
-- `dither_seed`と`deterministic_dsp`は、書いても、アプリの書き出しは変わりません。
+- `dither`は、WAVだけに働きます。Opusには足しません。
+- `deterministic_dsp: true`の曲で、いつも同じ音を作れるとは限らないプラグインを使うと、書き出せません。soraotoに入っている音源とエフェクトは、どれも使えます。
 - `sample_rate`などを画面で決める方法は、[音声に書き出す](export-audio.md)にあります。
 
 ## `export midi` {#midi}

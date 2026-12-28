@@ -29,10 +29,11 @@ A WAV file has 48 kHz and 24 bits unless you choose otherwise. To change it, add
 |---|---|
 | **Sample rate** | From 8 to 192 kHz. For the same as a CD, 44.1 kHz |
 | **Bit depth** | 16 or 24 bits |
-| **Normalize** | Overload protection only: turns the whole song down only if it would distort. It never turns a soft song up |
+| **Normalize** | **Off** changes nothing. **Overload protection only** turns the whole song down only if it would distort. **On** turns it up or down until the loudest point is at −1 dBFS |
+| **Dithering** | **TPDF** hides the distortion of a lower bit depth under a very quiet noise. Choose **None** if another app will dither the file again |
 | **Longest audio tail** | The most time to wait for the last sound after the end of the song. Without it, 10 seconds. Write it like `3s` |
 
-Opus always has 48 kHz and about 160 kbit/s.
+Opus always has 48 kHz and about 160 kbit/s. **Normalize** and **Longest audio tail** work for Opus, too.
 
 ## When it does not work {#trouble}
 

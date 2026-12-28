@@ -95,7 +95,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `staccato`、`legato`、`tenuto`、`accent` | 奏法の名前 | [ノートの項目](lang-attributes.md#common) |
 | `root`、`third`、`fifth`、`seventh`、`ninth`、`bass` | コードに合わせる音 | [コード進行](lang-chords.md#tones) |
 | `language`、`alignment`、`phoneme_alphabet` | 歌詞の項目 | [歌詞](lang-lyrics.md#settings) |
-| `format`、`normalize`、`tail_limit`、`tracks`、`dither_seed`、`deterministic_dsp` | WAVの書き出しの項目 | [書き出しの設定](lang-output.md#render) |
+| `format`、`normalize`、`dither`、`tail_limit`、`tracks`、`dither_seed`、`deterministic_dsp` | WAVの書き出しの項目 | [書き出しの設定](lang-output.md#render) |
 | `ppq`、`mpe` | MIDIの書き出しの項目 | [書き出しの設定](lang-output.md#midi) |
 | `state`、`files`、`slots` | プラグインの状態 | [ほかのファイルを読み込む](lang-import.md#state) |
 

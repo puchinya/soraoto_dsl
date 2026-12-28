@@ -2042,7 +2042,7 @@ fixed random seed
 
 を使用する。
 
-Plugin が `deterministic_dsp` capability を満たさない場合 render start 前に error。
+Plugin が `deterministic_dsp` capability を満たさない場合と、合成器(§31.16)が`repeatable: false`の場合は、render start 前に error。
 
 `deterministic_dsp: true` の意味:
 
