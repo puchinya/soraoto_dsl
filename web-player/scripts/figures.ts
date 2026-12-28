@@ -120,7 +120,7 @@ try {
     await shot("app", { crop: { x: 0, y: 0, width: 1280, height: 720 } });
     await shot("quick-welcome", { crop: [page.locator(".starts"), cards.nth(7)], around: 14, marks: [[1, cards.nth(1), "inside"]] });
     await cards.nth(1).click(); await page.locator("[data-clip]").first().waitFor(); await list(false); await source(false);
-    await shot("quick-play", { crop: { x: 0, y: 0, width: 1280, height: 300 }, marks: [[1, page.locator("#playBtn"), "bottom"], [2, page.locator("#stopBtn"), "bottom"], [3, page.locator(".lcd label"), "bottom"]] });
+    await shot("quick-play", { crop: { x: 0, y: 0, width: 1280, height: 300 }, marks: [[1, page.locator("#playBtn"), "bottom"], [2, page.locator("#stopBtn"), "bottom"], [3, page.locator(".lcd .tempo"), "bottom"]] });
 
     // The songs of the pages themselves, as far as the lesson has come.
     const whole = written("first-sound", "first-song"), without = (text: string, ...lines: RegExp[]) => lines.reduce((s, line) => s.replace(line, ""), text), keys = /^ {2}Keys = .*\n/m, bass = /^ {2}Bass = .*\n/m, lead = /^ {2}Lead \{[\s\S]*?\n {2}\}\n/m, chords = /^ {2}chords .*\n/m, newer = /^track (?:Bass|Lead) .*\n/gm;
@@ -187,7 +187,7 @@ try {
     await more.click(); await page.getByRole("menuitem", { name: t.menu.history }).click(); await page.locator("dialog.history .item button").first().click();
     await shot("history", { crop: page.locator("dialog.history"), marks: [[2, page.locator("dialog.history .item").first(), "right"], [3, button(t.history.back), "left"]] });
     await page.keyboard.press("Escape"); await list(false);
-    await shot("transport", { crop: { x: 0, y: 0, width: 1280, height: 110 }, marks: [[1, page.locator("#playBtn"), "bottom"], [3, page.locator("#stopBtn"), "bottom"]] });
+    await shot("transport", { crop: { x: 0, y: 0, width: 1280, height: 110 }, marks: [[1, page.locator("#playBtn"), "bottom"], [2, page.locator("#stopBtn"), "bottom"]] });
     await shot("sections", { crop: { x: 0, y: 55, width: 960, height: 290 }, marks: [[1, page.locator("[data-view=sections]"), "right"], [2, button(t.section.add), "right"]] });
     const clipIn = (section: string, track: string) => page.locator(`[data-clip="${section}/${track}"]`);
     await clipIn("Verse", "Keys").click(); await tab(t.tabs.section).click();

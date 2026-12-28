@@ -1,7 +1,7 @@
 // Changes settings: `name: value` in tracks, sections, components and the song itself.
 import type * as A from "../../../engine/compiler/ast.ts";
 import { type Change, append, before, insert, refuse, replace, strike } from "./text.ts";
-import { type Automation, type Channel, type Song, songSetting } from "./tree.ts";
+import { type Automation, type Channel, type Song, chain, songSetting } from "./tree.ts";
 
 export type Blocks = Channel | A.Section;
 type Item = A.Setting | Automation | Extract<A.MixItem, { kind: "humanize" | "apply" }>;
@@ -35,6 +35,17 @@ export function putSong(source: string, file: Song, name: string, text: string |
   if (i) return replace(i.value, text);
   const last = file.items.findLast((x) => x.kind === "song_setting"), first = file.items[0];
   return last ? insert(last.to, `\n${name}: ${text}`) : insert(first?.from ?? source.length, `${name}: ${text}\n${first ? "\n" : ""}`);
+}
+/** What sets the tempo or the meter of a section: its own value, the one of the section it begins with, or the one of the song. */
+export function heldBy(file: Song, section: string | undefined, name: "tempo" | "meter"): { value: A.Span & { kind: string }; section?: string } | undefined {
+  for (const s of section === undefined ? [] : chain(file, section)) { const i = itemOf(s, name); if (i && "value" in i) return { value: i.value, section: s.name.text }; }
+  const own = songSetting(file, name);
+  return own && { value: own.value };
+}
+/** Changes the tempo or the meter where the one that plays in a section is written. */
+export function putHeld(source: string, file: Song, section: string | undefined, name: "tempo" | "meter", text: string): Change[] {
+  const held = heldBy(file, section, name);
+  return held?.section === undefined ? putSong(source, file, name, text) : replace(held.value, text);
 }
 /** A setting inside braces, or its removal. Braces without a setting go, too, when `whole` says what they belong to. */
 export function putIn(source: string, settings: A.Settings, name: string, text: string | null, whole?: A.Span): Change[] {

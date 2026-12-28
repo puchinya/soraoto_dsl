@@ -3,14 +3,14 @@
   --bg:#141517; --p1:#1f2124; --p2:#292c30; --p3:#383c41; --line:#0c0d0e; --ink:#f3f3f0; --dim:#a6aab0;
   --acc:#ff6b4a; --good:#7fcf9b; --bad:#ff9d85; --warn:#e9c25a; --dark:#17181a; --c:#b9bdc4;
   --sans:system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  --on:#17181a; --high:#fff; --code-bg:#161718; --side:#121314; --master:#26221f; --mix:#141517; --edge:#ffffff0a; --veil:#ffffff08; --mark:#ffffff2e; --lit:#7fcf9b; --glow:#e9c25a;
+  --on:#17181a; --high:#fff; --code-bg:#161718; --side:#121314; --master:#26221f; --mix:#141517; --edge:#ffffff0a; --veil:#ffffff08; --mark:#ffffff2e; --lit:#7fcf9b; --now:#2f5a41; --past:#43845d; --glow:#e9c25a;
   --s-comment:#7587a3; --s-string:#a8d8a0; --s-keyword:#c9a6ff; --s-variable:#ffb58a; --s-note:#8ed1fa; --s-chord:#e6c67a; --s-number:#f0a8b8; --s-mark:#9fb4d4; --s-property:#7fd3c4;
   --e-bg:#1a1b1d; --e-line:#303337; --e-zero:#55595f; --e-text:#a9acb0; --k-bg:#17181a; --k-face:#4b4e53;
 }
 :root[data-theme=light]{
   color-scheme:light;
   --bg:#eef0f2; --p1:#f8f9fa; --p2:#e6e9ec; --p3:#d3d8dc; --line:#fff; --ink:#1d2023; --dim:#555c63;
-  --good:#1f7a45; --bad:#b3321a; --warn:#8a5a00; --c:#8b929a;
+  --now:#2f8a55; --past:#1a6338; --good:#1f7a45; --bad:#b3321a; --warn:#8a5a00; --c:#8b929a;
   --on:#fff; --high:#111315; --code-bg:#fdfdfd; --side:#e9ecef; --master:#f3ebe2; --mix:#fff; --edge:#0000001a; --veil:#00000008; --mark:#2f7de033;
   --s-comment:#66758c; --s-string:#2c7a2c; --s-keyword:#7a3fc0; --s-variable:#b04a10; --s-note:#0b67a3; --s-chord:#855b00; --s-number:#a8324e; --s-mark:#4b6490; --s-property:#0f766a;
   --e-bg:#fff; --e-line:#dfe3e7; --e-zero:#a5abb1; --e-text:#555c63; --k-bg:#c3c9ce; --k-face:#fff;
@@ -60,13 +60,17 @@ main.code{grid-template-columns:min(var(--code),100% - 320px) minmax(0,1fr)} mai
 .shade{display:none}
 
 /* The top */
-.top{container:top/inline-size;display:flex;gap:8px;align-items:center;padding:4px 12px;min-height:55px;background:var(--p1);border-bottom:1px solid var(--line)}
+.top{container:top/inline-size;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:4px 12px;min-height:55px;background:var(--p1);border-bottom:1px solid var(--line)}
 .top .side{flex:1 1 0;display:flex;gap:4px;align-items:center;min-width:max-content} .top .right{justify-content:flex-end} .top .group{display:flex;gap:2px;flex:none}
 .transport{display:flex;gap:2px;background:var(--line);border-radius:10px;padding:3px;flex:none} .transport .ic{height:40px;width:40px;color:var(--ink)} .transport .ic:hover:not(:disabled){background:var(--p3)}
 .transport .play{width:56px;background:var(--p2)} .transport .play .icon{width:26px;height:26px} .transport .play.on{background:var(--lit);color:#14251a} .transport .ic[aria-pressed=true]{background:var(--glow);color:var(--dark)}
 /* Each cell keeps its width, whatever it shows. */
-.lcd{display:flex;align-items:stretch;background:var(--line);border-radius:10px;height:46px;overflow:hidden;flex:none} .lcd>*{padding:4px 11px;text-align:center;border:0;border-left:1px solid var(--p1);border-radius:0;display:block;background:transparent} .lcd>:first-child{border:0}
-.lcd output,.lcd input{display:block;font:500 16px/22px var(--mono)!important;white-space:nowrap;width:var(--w);overflow:hidden;text-overflow:ellipsis} .lcd small{display:block;line-height:15px;color:var(--dim);white-space:nowrap} .lcd .big{padding:4px 8px;border:0} .lcd .big output{font-size:20px!important}
+.lcd{display:flex;align-items:stretch;background:var(--line);border-radius:10px;height:46px;flex:none} .lcd>*{padding:4px 11px;text-align:center;border-left:1px solid var(--p1)} .lcd>:first-child{border:0}
+.lcd output,.lcd input{display:block;font:500 16px/22px var(--mono)!important;white-space:nowrap} .lcd output{width:var(--w);overflow:hidden} .lcd small{display:block;line-height:15px;color:var(--dim);white-space:nowrap}
+.lcd .turn{position:relative;display:block;cursor:ns-resize;touch-action:none;border-radius:5px} .lcd .turn:hover:not(.off),.lcd .turn:focus-within,.lcd select:hover:not(:disabled){background:var(--p2)} .lcd .off{cursor:default}
+.lcd input{width:6ch;background:transparent!important;border:0!important;padding:0!important;text-align:center;cursor:inherit;border-radius:5px} .lcd input:focus{cursor:text}
+.lcd .big{display:flex;gap:6px;padding:2px 9px} .lcd .big input,.lcd .big i{font:500 25px/26px var(--mono)!important} .lcd #bar{width:3ch;text-align:right} .lcd #beat{width:2ch} .lcd .big i{position:absolute;left:0;top:0;opacity:.2;pointer-events:none} .lcd .turn:focus-within i{visibility:hidden}
+.lcd .two{display:grid;padding:2px 4px;align-content:center} .lcd select{appearance:none;width:106px;height:21px;min-height:0;padding:0 4px;border:0;border-radius:5px;background:transparent;font-size:14px!important;line-height:21px;text-align:center;text-align-last:center;text-overflow:ellipsis;cursor:pointer} .lcd select:disabled{cursor:default} .lcd option{background:var(--p1);color:var(--ink)}
 .lcd input{background:transparent!important;border:0!important;padding:0!important;text-align:center;appearance:textfield;-moz-appearance:textfield} .lcd input::-webkit-inner-spin-button{display:none} .lcd label:hover{background:var(--p2)}
 /* It only takes what is free, so that nothing moves when a loop begins. */
 .loops{flex:1 1 0;width:0;min-width:0;text-align:right;color:var(--warn);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -103,7 +107,7 @@ main.code{grid-template-columns:min(var(--code),100% - 320px) minmax(0,1fr)} mai
 
 /* The order and the table */
 .order{display:flex;gap:8px;align-items:center;padding:6px 12px;background:var(--p1);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none} .order>*{flex:none} .chips{display:flex;gap:4px}
-.chip{padding:5px 12px;position:relative;touch-action:pan-x} .chip.now{background-image:linear-gradient(var(--good),var(--good));background-repeat:no-repeat;background-position:0 100%;background-size:max(8px,var(--p,0%)) 4px} .chip.drop{box-shadow:-4px 0 0 var(--acc)} .chip.range{box-shadow:inset 0 3px 0 var(--warn)}
+.chip{padding:5px 12px;position:relative;touch-action:pan-x} .order .chips .chip.now{background:linear-gradient(var(--past),var(--past)) no-repeat 0 0/var(--p,0%) 100% var(--now);color:#fff;font-weight:700} .order .chip.now[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)} .order .chip.now.range{box-shadow:inset 0 3px 0 var(--warn)} .order .chip.now.range[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink),inset 0 6px 0 var(--warn)} .chip.drop{box-shadow:-4px 0 0 var(--acc)} .chip.range{box-shadow:inset 0 3px 0 var(--warn)}
 .grid{overflow:auto;display:grid;grid-template-columns:112px 142px repeat(var(--n),minmax(104px,1fr)) 40px;grid-auto-rows:max-content;align-content:start;gap:3px;padding:0 3px 0 0;user-select:none;-webkit-user-select:none}
 .grid>*{background:var(--p1)} .grid .corner,.grid .column,.grid .row,.grid .strip,.grid .strip-head{position:sticky} .corner{left:0;top:0;z-index:4;padding:8px 10px;box-shadow:3px 0 0 var(--bg)}
 .column{top:0;z-index:3;padding:3px 8px 6px;text-align:left;border-radius:0;border:0;box-shadow:3px 0 0 var(--bg),inset 0 -3px 0 var(--c)} .column b,.column small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .column small{color:var(--dim)} .column.on{background:var(--c)!important;color:#15161a} .column.on small{color:#15161a}
@@ -192,19 +196,14 @@ kbd{font:500 12px var(--mono);color:var(--dim)}
 .hk .all{grid-column:1/-1}
 .busy{position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:#0009} .busy>div{display:flex;gap:13px;align-items:center;padding:18px 20px;border-radius:12px;background:var(--p2);font-weight:700} .spinner{width:21px;height:21px;border:3px solid var(--p3);border-top-color:var(--acc);border-radius:50%;animation:spin .75s linear infinite} @keyframes spin{to{transform:rotate(360deg)}}
 
-/* The bar follows its own width, which the list and the help take some of. */
-@container top (max-width:1209px){.app.side .lcd>*{padding-inline:7px}}
-@container top (max-width:1167px){.app.side .top .narrowless,.app.side .lcd>:nth-child(n+5){display:none}}
-@container top (max-width:1024px){.app.side .lcd>:nth-child(3){display:none}}
-@container top (max-width:1268px){.app:not(.side) .lcd>*{padding-inline:7px}}
-@container top (max-width:1226px){.app:not(.side) .top .narrowless,.app:not(.side) .lcd>:nth-child(n+5){display:none}}
+/* The bar follows its own width, which the list and the help take some of. What there is no room for goes into a second row. */
+@container top (max-width:1250px){.top .loops{display:none}}
+@container top (min-width:901px) and (max-width:1040px){.lcd .time{display:none}}
+@container top (min-width:901px) and (max-width:968px){.top .aids{display:none}}
+@container top (max-width:900px){.top .right{order:1} .top .lcd,.top .aids{order:2} .top .lcd{margin-left:auto} .top .aids{margin-right:auto}}
+@container top (max-width:480px){.lcd .time,.top .aids{display:none} .top .lcd{margin-right:auto}}
+@container top (max-width:340px){.transport .ic{width:34px} .transport .play{width:44px}}
 @media(max-width:1200px){.panel.two{grid-template-columns:minmax(0,1fr)}}
-@container top (max-width:1098px){.app:not(.side) .lcd>:nth-child(3){display:none} .app:not(.side) .transport .ic{width:36px}}
-/* With the list open less room is left. The buttons at both ends stay. */
-@container top (max-width:896px){.app:not(.side) .top .jump{display:none}}
-@container top (max-width:924px){.app.side .transport .ic{width:36px}}
-@container top (max-width:740px){.app.side .transport .wide{display:none}}
-@container top (max-width:864px){.app.side .top .jump,.app.side .lcd>:nth-child(2){display:none}}
 @container(max-width:560px){.dock>.head .dim{display:none} .inspector{display:none}}
 @media(max-width:900px){
   .app.side{grid-template-columns:minmax(0,1fr)} .app.side>.top,.app.side>main,.app.side>.bottom{grid-column:1}
@@ -214,8 +213,8 @@ kbd{font:500 12px var(--mono);color:var(--dim)}
   .settings .two,.history .two{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:calc(100dvh - 130px)} .settings nav{display:flex;overflow-x:auto} .settings nav button{flex:none} .history .list{max-height:180px}
   main>.browser{border-left:0} .ar{grid-template-columns:18px minmax(60px,1fr) 46px 46px 28px 28px 28px}
 }
-@media(max-width:720px){.top{flex-wrap:wrap} .top .side{flex:1 1 calc(50% - 6px)} .top .side:first-child{flex-basis:calc(50% - 26px)} .top .right{order:1;flex-basis:calc(50% + 14px)} .top .group,.top .transport{order:2} .lcd{order:3}}
-@media(pointer:coarse){.db{font-size:16px!important} .level .db{width:52px} input,select,textarea,.source-editor .cm-content{font-size:16px!important} button:not(.chip){min-height:34px} .ms button{min-height:30px}}
+@media(max-width:610px){.top .side{flex:1 1 calc(50% - 6px)} .top .side:first-child{flex-basis:calc(50% - 26px)} .top .right{order:1;flex-basis:calc(50% + 14px)} .top .group,.top .transport{order:2} .top .lcd,.top .aids{order:3}}
+@media(pointer:coarse){.lcd select{font-size:16px!important} .db{font-size:16px!important} .level .db{width:52px} input,select,textarea,.source-editor .cm-content{font-size:16px!important} button:not(.chip){min-height:34px} .ms button{min-height:30px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}}
 /* Screens of plugins */
 .dev{--ui-accent:var(--ui-solid,var(--acc));--ui-background:var(--p1);--ui-surface:var(--p2);--ui-text:var(--ink)}

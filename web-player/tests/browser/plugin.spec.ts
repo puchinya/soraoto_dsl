@@ -156,7 +156,7 @@ test("a slow command can be cancelled, and one that never ends costs only the sc
 test("a song plays on while its plugin changes, hangs and crashes on the screen", async ({ page }, { project }) => {
   test.skip(project.name.endsWith("webkit") || (project.name === "plugin" && !!process.env.CI), "it cannot be silenced, or has no output for sound");
   await open(page); await show(page, "Lead");
-  const dev = device(page, "Sketch"), beat = async () => { const [bar, b] = (await page.locator(".lcd output").first().textContent())!.split(".").map(Number); return bar * 4 + b; };
+  const dev = device(page, "Sketch"), beat = async () => Number(await page.locator("#bar").inputValue()) * 4 + Number(await page.locator("#beat").inputValue());
   const heard = () => expect.poll(() => page.locator(".vu i").evaluateAll((all) => all.some((m) => parseFloat(getComputedStyle(m).getPropertyValue("--l")) > 5)), { timeout: 20_000 }).toBe(true);
   const goesOn = async () => { const at = await beat(); await expect.poll(beat).not.toBe(at); await heard(); await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing"); };
   await page.locator("#loopBtn").click(); await page.locator("#playBtn").click(); await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing", { timeout: 40_000 }); await heard();

@@ -8,7 +8,7 @@ const mode = (page: Page, value: string) => expect(page.locator("#appRoot")).toH
 const status = (page: Page, value: string) => expect(page.locator("#status")).toHaveAttribute("data-status", value, { timeout: 20_000 });
 const heard = (page: Page) => expect.poll(() => page.locator(".vu i").evaluateAll((all) => all.some((m) => parseFloat(getComputedStyle(m).getPropertyValue("--l")) > 5)), { timeout: 20_000 }).toBe(true);
 const events = async (page: Page) => { await page.locator(".explorer .end .ic").click(); await page.locator("[data-page=log]").click(); const text = (await page.locator("#debugLog").textContent())!; await page.keyboard.press("Escape"); return text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as { event: string; total?: number }); };
-const place = async (page: Page) => Number((await page.locator(".lcd output").first().textContent())!.split(".")[0]);
+const place = async (page: Page) => Number(await page.locator("#bar").inputValue());
 
 for (const id of SONGS) test(id, async ({ page }, info) => {
   await page.goto("./");
@@ -47,9 +47,28 @@ for (const id of SONGS) test(id, async ({ page }, info) => {
   expect(log.filter((e) => /plugin\.fault|\.failed/.test(e.event))).toEqual([]);
   info.annotations.push({ type: "underruns", description: String(log.findLast((e) => e.event === "audio.underrun")?.total ?? 0) });
   console.log(`${info.project.name} ${id}: ${info.annotations.at(-1)!.description} underruns`);
-  await page.locator("#playBtn").click();
+  await page.locator("#stopBtn").click();
   await mode(page, "idle");
   await page.locator("#stopBtn").click();
+  // A pickup is in bar 0.
+  expect(await place(page)).toBeLessThan(2);
+});
+
+test("the buttons while the song plays", async ({ page }) => {
+  await page.goto("./");
+  await page.locator(`#samples [data-sample=${SONGS[0]}]`).click();
+  const play = page.locator("#playBtn"), stop = page.locator("#stopBtn"), now = page.locator(".chip[aria-current=step]");
+  await page.locator("[data-step='2']").click(); const from = await place(page);
+  await play.click(); await mode(page, "playing"); await heard(page);
+  await expect(play).toHaveClass(/\bon\b/); await expect(play).toHaveAccessibleName("Play from the start"); await expect(stop).toHaveAccessibleName("Stop"); await expect(now).toHaveAttribute("data-step", "2");
+  // It moves by bars and plays on.
+  for (let i = 0; i < 4; i++) await page.locator("#onBtn").click();
+  await expect.poll(() => place(page)).toBeGreaterThanOrEqual(from + 4); await mode(page, "playing");
+  await play.click(); await expect.poll(() => place(page)).toBeLessThan(4); await mode(page, "playing"); await expect(now).toHaveAttribute("data-step", "0");
+  await expect.poll(() => place(page)).toBeGreaterThan(1);
+  await stop.click(); await mode(page, "idle"); expect(await place(page)).toBeGreaterThan(1);
+  await expect(stop).toHaveAccessibleName("To the start"); await expect(play).not.toHaveClass(/\bon\b/);
+  await stop.click(); expect(await place(page)).toBe(1);
 });
 
 test("nothing is exported while the song plays", async ({ page }) => {
@@ -61,7 +80,7 @@ test("nothing is exported while the song plays", async ({ page }) => {
   await page.locator("#playBtn").click(); await mode(page, "playing");
   await files.click(); await off(4);
   await expect(page.getByRole("menuitem", { name: /^Save to a file/ })).toBeEnabled();
-  await page.keyboard.press("Escape"); await page.locator("#playBtn").click(); await mode(page, "idle");
+  await page.keyboard.press("Escape"); await page.locator("#stopBtn").click(); await mode(page, "idle");
   await files.click(); await off(0);
 });
 
@@ -79,7 +98,7 @@ test("one press plays on after the system took the output away", async ({ page }
   /** Without `back`, `resume` never answers. */
   const lose = (back: boolean) => page.evaluate(async (back) => { const c = (window as unknown as { outputs: AudioContext[] }).outputs.find((x) => x.state === "running")!; if (!back) c.resume = () => new Promise(() => {}); await c.suspend(); }, back);
   /** Beats from the start of a song in 4/4. */
-  const beats = async () => { const [bar, beat] = (await page.locator(".lcd output").first().textContent())!.split(".").map(Number); return bar * 4 + beat; };
+  const beats = async () => Number(await page.locator("#bar").inputValue()) * 4 + Number(await page.locator("#beat").inputValue());
   await page.goto("./");
   await page.locator(`#samples [data-sample=${SONGS[0]}]`).click();
   await page.locator("#playBtn").click();
@@ -99,7 +118,7 @@ test("one press plays on after the system took the output away", async ({ page }
     // One output is left. A slow computer may need the spare one also where the first would come back.
     await expect.poll(async () => (await outputs()).sort()).toEqual(back ? ["closed", "running"] : ["closed", "closed", "running"]);
   }
-  await page.locator("#playBtn").click();
+  await page.locator("#stopBtn").click();
   await mode(page, "idle");
 });
 

@@ -4,16 +4,19 @@ How to move to the part you want to hear and repeat it while you edit.
 
 ## Play and stop {#play}
 
-![The buttons to play, repeat and count in the top bar, with the place in the song](../figures/en/transport.webp)
+![The buttons to play and repeat in the top bar, the place in the song, and the metronome](../figures/en/transport.webp)
 
 1. Click :icon-play: **Play**, or press [[Space]].
-2. Click it again to pause. The next time, the song goes on from there.
-3. Click :icon-stop: to stop and return to where playing began. When the song is stopped, click it again to go to the start.
+2. Click :icon-stop: **Stop**, or press [[Space]], to stop right there. The next time, the song goes on from that place.
+3. While the song is stopped, the same button is :icon-first: **To the start**. Click it to go to the start.
+
+**Play** is green while the song plays. Click it again to play from the start, or from the start of the part that repeats.
 
 ## Move to the part you want to hear {#move}
 
-- Click the name of a section in the **Arrangement** above the table of sections.
-- Click :icon-previous: **Previous section** or :icon-next: **Next section**.
+- Click the name of a section in the **Arrangement** above the table of sections. The one where the song is now is green.
+- Click :icon-previous: **Back one bar** or :icon-next: **Forward one bar**. The [keys](keys.md) that move by sections are in the list of keys.
+- Drag the numbers at **Bar** and **Beat** in the top bar up or down, or click them and type.
 - Click the bar ruler above the piano roll.
 - Click :icon-first: **To the start**, or press [[Home]].
 

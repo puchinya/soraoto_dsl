@@ -16,6 +16,11 @@ export function placeAt(song: Song, beat: number) {
   const m = meterAt(song, beat), one = 4 / m.denominator, passed = (beat + song.start.value - m.at.value) / one + TINY, bar = Math.floor(passed / m.numerator);
   return { bar: m.bar + bar, beat: Math.floor(passed - bar * m.numerator) + 1 };
 }
+/** The beat where a bar and a beat in it are, the other way round from `placeAt`. It stays inside of the song. */
+export function beatAt(song: Song, bar: number, beat = 1): number {
+  const m = song.meters.findLast((m) => m.bar <= bar) ?? meterAt(song, 0), at = m.at.value + ((bar - m.bar) * m.numerator + Math.max(1, Math.min(m.numerator, beat)) - 1) * (4 / m.denominator) - song.start.value;
+  return Math.max(0, Math.min(lengthOf(song) - 1e-3, at));
+}
 export const tempoAt = (song: Song, beat: number) => { const at = beat + song.start.value + TINY, s = song.tempo.findLast((t) => t.from.value <= at) ?? song.tempo[0]; return s ? between(s.a, s.b, Math.min(1, (at - s.from.value) / Math.max(TINY, s.to.value - s.from.value)), s.ease) : 120; };
 
 const clocks = new WeakMap<Song, (beat: number) => number>();

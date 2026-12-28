@@ -2,46 +2,62 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { session } from "../core/page.ts";
-import { clockText, lengthOf, meterAt, placeAt, sectionAt, secondsAt, spanOf, tempoAt } from "../core/timing.ts";
-import { putSong } from "../edit/settings.ts";
-import { songSetting } from "../edit/tree.ts";
+import { beatAt, clockText, lengthOf, meterAt, placeAt, sectionAt, secondsAt, tempoAt } from "../core/timing.ts";
+import { heldBy, putHeld, putSong } from "../edit/settings.ts";
+import { songSetting, textIn } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
-import { keysText, said, useActions } from "./actions.ts";
-import { barsText, nextSection, repeatSection } from "./transport.ts";
+import LcdNumber from "./LcdNumber.vue";
+import { keysText, useActions } from "./actions.ts";
+import { barsText, nextBar, repeatSection } from "./transport.ts";
+import { KEYS_OF, METERS } from "./words.ts";
 
 defineProps<{ source: boolean; plugins: boolean }>();
 const emit = defineEmits<{ toggle: [area: "source" | "plugins"] }>();
-const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions();
-const place = ref<HTMLOutputElement>(), clock = ref<HTMLOutputElement>(), where = ref<HTMLOutputElement>(), beat = ref(0);
+const { t, te } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions();
+const bar = ref<InstanceType<typeof LcdNumber>>(), count = ref<InstanceType<typeof LcdNumber>>(), clock = ref<HTMLOutputElement>(), beat = ref(0);
 // It moves many times a second, so it writes to the page itself.
 let shown = "";
 function show(at = session.place) {
   const song = session.state.made?.song;
-  if (!song || !place.value) return;
+  if (!song || !clock.value) return;
   const p = placeAt(song, at), next = `${p.bar}.${p.beat}`;
-  clock.value!.textContent = clockText(secondsAt(song, at));
+  clock.value.textContent = clockText(secondsAt(song, at));
   if (next === shown) return;
   shown = next;
-  place.value.textContent = next;
-  // A long name is cut, and the pointer shows all of it.
-  where.value!.textContent = where.value!.title = song.sections[sectionAt(song, at)]?.name ?? "–";
+  bar.value?.show(p.bar); count.value?.show(p.beat);
   beat.value = at;
 }
+/** The first and the last bar. */
+const bars = computed(() => (desk.song ? [placeAt(desk.song, 0).bar, placeAt(desk.song, lengthOf(desk.song) - 1e-3).bar] : [1, 1]));
+function goTo(to: { bar?: number; beat?: number }) { const song = desk.song; if (song) { const p = { ...placeAt(song, session.place), ...to }; void session.seek(beatAt(song, p.bar, p.beat)); } }
+/** While the song plays, it moves once, when the drag ends. */
+const glide = (to: { bar?: number; beat?: number }) => { if (!store.playing) goTo(to); };
 let stops: (() => void)[] = [];
 onMounted(() => { show(); stops = [session.listenPlace(show), session.listen(() => { shown = ""; show(); })]; });
 onUnmounted(() => stops.forEach((f) => f()));
-const total = computed(() => (desk.song ? clockText(secondsAt(desk.song, lengthOf(desk.song))) : "")), meter = computed(() => { const m = desk.song && meterAt(desk.song, beat.value); return m ? `${m.numerator}/${m.denominator}` : ""; }), key = computed(() => songSetting(desk.file, "key")?.value), keyText = computed(() => (key.value ? desk.source.slice(key.value.from, key.value.to).replace(".", " ") : "–"));
-/** The tempo as it is written, or the one that plays where a formula or a section sets it. */
-const written = computed(() => { const v = songSetting(desk.file, "tempo")?.value; return v === undefined || v.kind === "number"; }), tempo = computed(() => (desk.song ? +tempoAt(desk.song, beat.value).toFixed(1) : 120));
-async function setTempo(e: Event) {
-  const input = e.target as HTMLInputElement, value = Number(input.value);
-  if (value >= 10 && value <= 999 && value !== tempo.value) await desk.edit((s, f) => putSong(s, f, "tempo", String(+value.toFixed(2))));
-  input.value = String(tempo.value);
+const total = computed(() => (desk.song ? clockText(secondsAt(desk.song, lengthOf(desk.song))) : "")), meter = computed(() => (desk.song ? meterAt(desk.song, beat.value) : { numerator: 4, denominator: 4 })), meterText = computed(() => `${meter.value.numerator}/${meter.value.denominator}`), tempo = computed(() => (desk.song ? +tempoAt(desk.song, beat.value).toFixed(tempoHeld.value.off ? 1 : 2) : 120));
+/** The section at the place sets some values for itself. The others are the ones of the song. */
+const section = computed(() => { const song = desk.song; return song?.sections[sectionAt(song, beat.value)]?.name; });
+const held = (name: "tempo" | "meter", kind: string) => { const h = heldBy(desk.file, section.value, name); return { off: !store.document || (!!h && h.value.kind !== kind), hint: h && h.value.kind !== kind ? t("lcd.formula") : h?.section === undefined ? "" : t("lcd.ofSection", { name: h.section }) }; };
+const tempoHeld = computed(() => held("tempo", "number")), meterHeld = computed(() => held("meter", "fraction"));
+const putTempo = (value: number) => { const at = section.value; return (s: string, f: typeof desk.file) => putHeld(s, f, at, "tempo", String(value)); };
+const setMeter = (text: string) => { const at = section.value; return desk.edit((s, f) => putHeld(s, f, at, "meter", text)); };
+const usual = computed(() => METERS.flat().includes(meterText.value));
+/** What was refused goes back. */
+const picked = (e: Event, now: string) => { const list = e.target as HTMLSelectElement, next = list.value; list.value = now; return next === now ? null : next; };
+async function pickMeter(e: Event) {
+  const next = picked(e, meterText.value);
+  if (next !== "custom") { if (next) await setMeter(next); return; }
+  const v = await desk.ask({ title: t("lcd.customTitle"), ok: t("notes.keyDo"), fields: [{ name: "beats", label: t("lcd.beats"), value: String(meter.value.numerator), kind: "number", min: 1, max: 99 }, { name: "unit", label: t("lcd.unit"), value: String(meter.value.denominator), options: ["1", "2", "4", "8", "16", "32"].map((n) => ({ value: n, label: n })) }] });
+  if (v && `${v.beats}/${v.unit}` !== meterText.value) await setMeter(`${v.beats}/${v.unit}`);
 }
+const key = computed(() => textIn(desk.source, songSetting(desk.file, "key")?.value)), SCALES = ["major", "minor"] as const;
+const keyText = (key: string) => { const [note, scale = "major"] = key.split("."); return `${note} ${te(`scales.${scale}`) ? t(`scales.${scale}`) : scale}`; }, known = computed(() => !key.value || SCALES.some((s) => KEYS_OF[s].some((n) => `${n}.${s}` === key.value)));
+async function pickKey(e: Event) { const next = picked(e, key.value); if (next !== null) await desk.edit((s, f) => putSong(s, f, "key", next || null)); }
 const loops = computed(() => (store.state.loop && desk.song ? barsText(desk.song, store.state.loop) : ""));
 const on = computed(() => store.playing || store.state.mode === "starting");
 </script>
@@ -56,26 +72,28 @@ const on = computed(() => store.playing || store.state.mode === "starting");
       <IconButton id="undoBtn" icon="undo" :label="t('edit.undo')" :hint="keysText('Mod+Z')" :disabled="!store.state.canUndo" @click="session.undo()" />
       <IconButton id="redoBtn" icon="redo" :label="t('edit.redo')" :hint="keysText('Shift+Mod+Z')" :disabled="!store.state.canRedo" @click="session.redo()" />
     </div>
-    <div class="transport" role="group" :aria-label="t('transport.play')">
-      <IconButton class="wide jump" icon="first" :label="t('transport.first')" hint="Home" @click="session.seek(0)" />
-      <IconButton class="wide jump" icon="previous" :label="t('transport.previous')" hint="[" @click="nextSection(-1)" />
-      <button id="playBtn" type="button" class="ic play" :class="{ on }" :disabled="!on && !store.canPlay" :aria-label="t(on ? 'transport.pause' : 'transport.play')" :title="`${t(on ? 'transport.pause' : 'transport.play')} (${t('keys.space')})`" @click="session.toggle()"><AppIcon :name="on ? 'pause' : 'play'" /></button>
-      <IconButton id="stopBtn" icon="stop" :label="t('transport.stop')" hint="Esc" @click="session.stop()" />
-      <IconButton class="wide jump" icon="next" :label="t('transport.next')" hint="]" @click="nextSection(1)" />
+    <div class="transport" role="group" :aria-label="t('keys.play')">
+      <IconButton id="backBtn" icon="previous" :label="t('transport.back')" @click="nextBar(-1)" />
+      <IconButton id="onBtn" icon="next" :label="t('transport.on')" @click="nextBar(1)" />
+      <IconButton id="stopBtn" :icon="on ? 'stop' : 'first'" :label="t(on ? 'transport.stop' : 'transport.first')" :hint="on ? 'Esc' : 'Home'" @click="session.stop()" />
+      <button id="playBtn" type="button" class="ic play" :class="{ on }" :disabled="!on && !store.canPlay" :aria-label="t(on ? 'transport.again' : 'transport.play')" :title="on ? t('transport.again') : `${t('transport.play')} (${t('keys.space')})`" @click="on ? session.again() : session.play()"><AppIcon name="play" /></button>
       <IconButton id="loopBtn" icon="loop" :label="t('transport.loop')" hint="L" :pressed="!!store.state.loop" @click="repeatSection()" />
-      <IconButton class="wide" icon="metronome" :label="t('transport.metronome')" hint="K" :pressed="files.device.click" @click="desk.device({ click: !files.device.click })" />
-      <IconButton class="wide" icon="countIn" :label="t('transport.countIn')" :pressed="files.device.countIn" @click="desk.device({ countIn: !files.device.countIn })" />
     </div>
     <div class="lcd">
-      <div class="big" style="--w: 6ch"><output ref="place" class="num">1.1</output><small>{{ t("lcd.place") }}</small></div>
-      <div style="--w: 5ch"><output ref="clock" class="num">0:00</output><small>{{ total }}</small></div>
-      <div class="wide" style="--w: 9ch"><output ref="where">–</output><small>{{ t("lcd.section") }}</small></div>
-      <label style="--w: 56px" :title="written ? '' : t('lcd.formula')"><input id="tempo" class="num" type="number" min="10" max="999" step="1" inputmode="decimal" :value="tempo" :disabled="!written || !store.document" @change="setTempo" @keydown.enter="($event.target as HTMLInputElement).blur()" /><small>{{ t("lcd.tempo") }}</small></label>
-      <button type="button" class="wide" style="--w: 5ch" :title="t('views.song')" @click="desk.view = 'song'"><output class="num">{{ meter }}</output><small>{{ t("lcd.meter") }}</small></button>
-      <button type="button" class="wide" style="--w: 9ch" :title="t('views.song')" @click="desk.view = 'song'"><output :title="keyText">{{ keyText }}</output><small>{{ t("lcd.key") }}</small></button>
+      <div class="big"><span><LcdNumber id="bar" ref="bar" :label="t('lcd.bar')" :value="1" :min="bars[0]" :max="bars[1]" :digits="3" @move="glide({ bar: $event })" @change="goTo({ bar: $event })" /><small>{{ t("lcd.bar") }}</small></span><span><LcdNumber id="beat" ref="count" :label="t('lcd.beat')" :value="1" :min="1" :max="meter.numerator" @move="glide({ beat: $event })" @change="goTo({ beat: $event })" /><small>{{ t("lcd.beat") }}</small></span></div>
+      <div class="time" style="--w: 5ch"><output ref="clock" class="num">0:00</output><small>{{ total }}</small></div>
+      <div class="tempo"><LcdNumber id="tempo" :label="t('lcd.tempo')" :value="tempo" :min="10" :max="999" :step="3" :fraction="2" :off="tempoHeld.off" :hint="tempoHeld.hint" @move="session.preview(putTempo($event))" @change="desk.edit(putTempo($event))" @calm="session.calm()" /><small>{{ t("lcd.tempo") }}</small></div>
+      <div class="two">
+        <select id="meter" :value="meterText" :aria-label="t('lcd.meter')" :title="meterHeld.hint || t('lcd.meter')" :disabled="meterHeld.off" @change="pickMeter"><template v-for="(group, i) in METERS" :key="i"><option v-for="m in group" :key="m">{{ m }}</option><hr /></template><option v-if="!usual">{{ meterText }}</option><option value="custom">{{ t("lcd.custom") }}</option></select>
+        <select id="key" :value="key" :aria-label="t('lcd.key')" :title="t('lcd.key')" :disabled="!store.document" @change="pickKey"><option value="">{{ t("lcd.noKey") }}</option><option v-if="!known" :value="key">{{ keyText(key) }}</option><template v-for="s in SCALES" :key="s"><hr /><option v-for="n in KEYS_OF[s]" :key="n" :value="`${n}.${s}`">{{ keyText(`${n}.${s}`) }}</option></template></select>
+      </div>
+    </div>
+    <div class="transport aids" role="group" :aria-label="t('lcd.aids')">
+      <IconButton icon="metronome" :label="t('transport.metronome')" hint="K" :pressed="files.device.click" @click="desk.device({ click: !files.device.click })" />
+      <IconButton icon="countIn" :label="t('transport.countIn')" :pressed="files.device.countIn" @click="desk.device({ countIn: !files.device.countIn })" />
     </div>
     <div class="side right">
-      <span class="wide narrowless loops" :title="loops">{{ loops }}</span>
+      <span class="loops" :title="loops">{{ loops }}</span>
       <IconButton icon="export" :label="t('tools.files')" @click="actions.fileMenu($event.currentTarget as HTMLElement)" />
       <IconButton icon="settings" :label="t('settings.title')" :hint="keysText('Mod+,')" @click="desk.settings = 'start'" />
       <IconButton id="helpBtn" icon="help" :label="t('help.title')" :pressed="desk.help !== null" @click="desk.help = desk.help === null ? '' : null" />

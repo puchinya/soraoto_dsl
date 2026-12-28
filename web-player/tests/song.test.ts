@@ -5,7 +5,7 @@ import type { Descriptor } from "../../engine/host/engine.ts";
 import { catalog } from "../scripts/songs.ts";
 import { FIRST_SONG } from "./first-song.ts";
 import { errorsOf, placeOf, songCompiler } from "../src/core/song.ts";
-import { lengthOf, placeAt, spanOf, tempoAt } from "../src/core/timing.ts";
+import { beatAt, lengthOf, placeAt, spanOf, tempoAt } from "../src/core/timing.ts";
 
 const asked: string[] = [], descriptor: Descriptor = JSON.parse(readFileSync(new URL("../../wasm/plugins/dsp/super-synth/descriptor.json", import.meta.url), "utf8"));
 const make = songCompiler({ catalog, async describe(uri) { asked.push(uri); if (!uri.includes("super-synth")) throw new Error("HTTP 404"); return descriptor; } });
@@ -40,6 +40,12 @@ const lost = await make(own("", "lost"));
 assert(errorsOf(lost).length && lost.diagnostics[0].line === 2, JSON.stringify(lost.diagnostics));
 await make(own("", "lost"));
 assert.strictEqual(asked.length, 3, "a failed download is tried again");
+
+// A bar and a beat lead to their place, also after another meter and in the bar before the first.
+const meters = (await make("meter: 4/4\ntrack A { sound: SuperSynth.ep_keys }\nsection X 2 { A { _ | _ | } }\nsection Y 2 { meter: 6/8  A { _ | _ | } }")).song;
+assert.deepStrictEqual([[1, 1], [2, 3], [3, 1], [4, 4]].map(([bar, beat]) => beatAt(meters, bar, beat)), [0, 6, 8, 12.5]);
+for (const at of [0, 5, 8, 9.5, 13.5]) { const p = placeAt(meters, at); assert.strictEqual(beatAt(meters, p.bar, p.beat), at); }
+assert.deepStrictEqual([beatAt(meters, 0, 1), beatAt(meters, 2, 9), beatAt(meters, 99) < lengthOf(meters)], [0, 7, true]);
 
 // A mistake has its place, and the rest plays.
 const text = `track A { sound: SuperSynth.ep_keys }

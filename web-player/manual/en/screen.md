@@ -6,8 +6,8 @@ The screen has a bar at the top, a list on the left, a table in the middle and a
 
 1. List: opens songs, samples and shared modules.
 2. Source: the song as text. :icon-source: shows or hides it.
-3. Playing: play, stop, repeat and the metronome.
-4. Display: the position, tempo, meter and key. You can change the tempo here.
+3. Playing: move by bars, stop, play and repeat.
+4. Display: the position, tempo, meter and key. You can change them here. The metronome is next to it.
 5. Main view: a table with a row for each section and a column for each track.
 6. Editor: changes the content of what you chose in the main view.
 

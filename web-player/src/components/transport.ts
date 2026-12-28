@@ -2,7 +2,7 @@
 import type { Song } from "../../../engine/compiler/song.ts";
 import { session } from "../core/page.ts";
 import type { Loop } from "../core/session.ts";
-import { placeAt, sectionAt, spanOf } from "../core/timing.ts";
+import { beatAt, lengthOf, placeAt, sectionAt, spanOf } from "../core/timing.ts";
 import { t } from "./actions.ts";
 
 export function nextSection(by: 1 | -1) {
@@ -12,6 +12,13 @@ export function nextSection(by: 1 | -1) {
   // Back goes to the start of this section first.
   const next = by < 0 && session.place > from + 0.5 ? at : Math.max(0, at + by);
   if (next < song.sections.length) void session.seek(spanOf(song, song.sections[next]).from);
+}
+/** Goes to the start of a bar. Back goes to the start of this bar first. */
+export function nextBar(by: 1 | -1) {
+  const song = session.state.made?.song;
+  if (!song) return;
+  const { bar } = placeAt(song, session.place), start = beatAt(song, bar), inside = session.place > start + (session.state.mode === "playing" ? 0.5 : 1e-3), next = by > 0 ? beatAt(song, bar + 1) : inside ? start : beatAt(song, bar - 1);
+  if (by < 0 || placeAt(song, lengthOf(song) - 1e-3).bar > bar) void session.seek(next);
 }
 /** Repeats the section where the song is, or goes on. */
 export function repeatSection() {
