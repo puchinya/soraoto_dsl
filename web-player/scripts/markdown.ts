@@ -45,7 +45,7 @@ export function markdown(source: string, parts: Parts = {}): { html: string; hea
       else if (icon) html += use("icon")(icon);
       else if (label) html += use("label")(label);
       else if (text[m.index - 1] === "!") wrong("a figure needs a line of its own");
-      else html += `<a ${parts.link?.(address) ?? `href="${escape(address)}"`}>${plain(shown)}</a>`;
+      else html += `<a ${parts.link?.(address) ?? `href="${escape(address)}"`}>${shown.split(/`([^`]+)`/).map((t, i) => (i % 2 ? `<code>${escape(t)}</code>` : plain(t))).join("")}</a>`;
     }
     return html + plain(text.slice(from));
   }

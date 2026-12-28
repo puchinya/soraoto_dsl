@@ -1,0 +1,179 @@
+# Macroを作る
+
+自分のMacroを、短いものから順に作ります。どの例も、アプリで開いて試せます。
+
+Macroは、演奏を受け取り、変えた演奏を返します。元の音符は残るので、いつでも外せます。
+
+## 1. いくつかの処理をまとめる {#combine}
+
+よく一緒に使うMacroに、1つの名前を付けます。
+
+```soraoto example=make-macro-combine
+title: "Macroを作る 1"
+tempo: 96
+
+macro Groove($input: Notes) -> Notes {
+  return $input |> Swing(amount: 0.5) |> Humanize(timing: 6ms, velocity: 0.05, seed: 1)
+}
+
+track Drums { sound: DrumMachine.pop }
+section A 4 {
+  Drums { loop { Kick: x.....x.x....... |  Snare: ....X.......X... |  Hat: x.x.x.x.x.x.x.x. | } } |> Groove()
+}
+```
+
+聞こえ方: 跳ねたリズムになり、機械らしさが減ります。
+
+- `$input`は、受け取った演奏です。最初の引数に入ります。
+- `Notes`は音符の並びで、`-> Notes`は、返すものも音符であることを示します。
+- `return`の後が、返す演奏です。
+- 使うときは、引数がなくても`Groove()`と`( )`を付けます。
+
+## 2. 引数を付ける {#arguments}
+
+掛けるたびに変えたい値を、引数にします。
+
+```soraoto example=make-macro-arguments
+title: "Macroを作る 2"
+tempo: 96
+
+macro Groove($input: Notes, $swing: Norm = 0.5, $loose: Norm = 0.05) -> Notes {
+  return $input |> Swing(amount: $swing) |> Humanize(timing: 6ms, velocity: $loose, seed: 1)
+}
+
+track Drums { sound: DrumMachine.pop }
+section A 4 {
+  Drums { loop { Kick: x.....x.x....... |  Snare: ....X.......X... |  Hat: x.x.x.x.x.x.x.x. | } } |> Groove(swing: 0.8)
+}
+```
+
+聞こえ方: 1の例より、強く跳ねます。
+
+- `Norm`は、0〜1の数です。ほかの型は、[型と単位](lang-types.md)にあります。
+- `= 0.5`は、省いたときの値です。
+- 渡すときの名前には、`$`を付けません。
+
+## 3. 音符を1つずつ変える {#change}
+
+`map`は、音符を1つずつ取り出して、変えたものを返します。
+
+```soraoto example=make-macro-change
+title: "Macroを作る 3"
+tempo: 100
+key: C.major
+
+macro SoftOffbeats($input: Notes, $level: Norm = 0.5) -> Notes {
+  return $input |> map |$n, $i| {
+    if $i % 2 == 0 { $n } else { $n with { velocity: $n.velocity * $level } }
+  }
+}
+
+track Keys { sound: SuperSynth.ep_keys }
+section A 4 {
+  Keys { @8 loop { c4 e g e a g e g | } } |> SoftOffbeats(0.4)
+}
+```
+
+聞こえ方: 1つおきに、音が弱くなります。
+
+- `|$n, $i|`は、取り出した音符と、その番号の名前です。番号は0から始まります。
+- `$i % 2 == 0`は、「番号が2で割り切れる」という条件です。
+- `$n with { velocity: … }`は、強さだけを変えた音符を作ります。高さは`pitch`、長さは`duration`、始まりは`time`です。
+- `if`には、いつも`else`が要ります。変えないときは、`$n`をそのまま返します。
+
+## 4. 音符を増やす、減らす {#more}
+
+`flat_map`は、1つの音符から、いくつでも返せます。減らすには、`filter`を使います。
+
+```soraoto example=make-macro-more
+title: "Macroを作る 4"
+tempo: 100
+key: A.minor
+
+macro Echo($input: Notes, $delay: BeatDuration = 1/8, $level: Norm = 0.4) -> Notes {
+  return $input |> flat_map |$n| {
+    [$n, $n with { time: $n.time + $delay  velocity: $n.velocity * $level }]
+  }
+}
+macro OnlyHigh($input: Notes, $from: Pitch) -> Notes {
+  return $input |> filter |$n| { $n.pitch >= $from }
+}
+
+track Lead { sound: SuperSynth.soft_pluck }
+track Bell { sound: SuperSynth.kalimba  gain: -8db }
+section A 4 {
+  Lead { @4 loop { a4 c5 e4 g4 | } } |> Echo(delay: 3/16)
+  Bell = Lead |> OnlyHigh(a4) |> Transpose(12st)
+}
+```
+
+聞こえ方: 旋律の後ろに、弱い音が付いてきます。高い2つの音だけに、弱い音も含めて、鐘のような音が重なります。
+
+- `[ … ]`の中の音符が、すべて鳴ります。空の`[]`を返すと、その音符は消えます。
+- `filter`は、条件に合う音符だけを残します。
+- ドラムの音には、高さがありません。種類で選ぶには、`$n.lane == Hat`のように書きます。
+
+## 5. 決まったばらつきを付ける {#random}
+
+`rand`は、音符ごとに違う数を返します。同じ`seed`なら、いつも同じ演奏になります。
+
+```soraoto example=make-macro-random
+title: "Macroを作る 5"
+tempo: 92
+
+macro Sparse($input: Notes, $keep: Norm, $seed: Int = 1) -> Notes {
+  return $input
+    |> filter |$n| { $n.lane != Hat || rand_bool($seed, [$n.id, "keep"], $keep) }
+    |> map |$n| { $n with { time: $n.time + 1/128 * rand($seed, [$n.id, "time"]) } }
+}
+
+track Drums { sound: DrumMachine.lofi }
+section A 4 {
+  Drums { loop { Kick: x.......x.x..... |  Snare: ....X.......X... |  Hat: xxxxxxxxxxxxxxxx | } } |> Sparse(keep: 0.6, seed: 4)
+}
+```
+
+聞こえ方: ハイハットがところどころ抜け、打つたびに、ごくわずかに遅れ方が変わります。
+
+気に入る演奏になるまで、`seed`の数を変えてみてください。
+
+## 6. コードから演奏を作る {#chords}
+
+最初の引数を`Chords`にすると、コード進行を受け取れます。音符にするには、中で標準のMacroを使います。
+
+```soraoto example=make-macro-chords
+title: "Macroを作る 6"
+tempo: 104
+key: C.major
+
+macro Stabs($input: Chords, $length: BeatDuration = 1/8) -> Notes {
+  return $input |> PianoVoicing(range: c3..c5) |> flat_map |$n| {
+    [$n with { duration: $length }, $n with { time: $n.time + 3/8  duration: $length  velocity: 0.5 }]
+  }
+}
+
+track Keys { sound: SuperSynth.ep_keys }
+section A 4 {
+  chords { Cmaj7 | Am7 | Dm7 | G7 | }
+  Keys = chords |> Stabs(1/16)
+}
+```
+
+聞こえ方: 小節の頭と、2拍目の裏に、短い和音が鳴ります。
+
+## うまく動かないとき {#trouble}
+
+| 起きること | 直し方 |
+|---|---|
+| 「Macroがない」という誤り | 名前の大文字と小文字を確かめる。中に別の誤りがあると、Macroが作られないこともある |
+| `velocity`が範囲の外 | `min($x, 1)`か`clamp($x, 0, 1)`で収める |
+| 同じイベントを2回返すという誤り | 音を写すときは`merge`ではなく、`flat_map`で写す |
+| `return`か`else`がないという誤り | どちらも省けない |
+| 最後の音が切れる、鳴らない | セクションの終わりを越えた分は鳴らない。始まりを早めるか、セクションを長くする |
+
+## 関連するページ {#related}
+
+- [macroの定義](lang-macro.md): 書ける場所と、掛かる順番
+- [Streamの演算](lang-streams.md): `map`や`filter`の全部
+- [音符とコードの項目](lang-events.md): `$n.`の後に書けるもの
+- [標準のMacro](standard-macros.md): 組み合わせに使える12種類

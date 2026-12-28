@@ -304,6 +304,9 @@ const SHARES: Record<string, [number, number]> = { Norm: [0, 1], Velocity: [0, 1
 const MEASURES: Record<string, Unit> = { Db: "db", Hz: "hz", Time: "s", Bpm: "bpm", Semitone: "st", Interval: "st", Cent: "st", BitDepth: "bit" };
 const LENGTHS = new Set(["BeatDuration", "MusicalTime", "MusicalDuration", "Duration", "Beat"]);
 
+/** Every type that a parameter may have. */
+export const TYPES = [...Object.keys(SMALL), ...Object.keys(SHARES), ...Object.keys(MEASURES), ...LENGTHS, "Bool", "String", "Pitch", "PitchClass", "Chord", "Notes", "Performance", "Chords", "Stream", "Range", "List"];
+
 /** Whole beats, notes and bars as beats. */
 export function inBeats(v: Value, context: Context): Ratio | undefined { return v.t === "beats" ? v.v : v.t === "bars" && context.place ? v.v.times(context.place.bar) : undefined; }
 
@@ -333,7 +336,7 @@ export function conform(v: Value, type: A.TypeName, scope: Scope, at: A.Span, co
     case "Notes": case "Performance": return v.t === "stream" && !v.v.some((i) => i.kind !== "note") ? v : v.t === "stream" ? no("notes") : no("notes");
     case "Chords": return v.t === "stream" && !v.v.some((i) => i.kind !== "chord") ? v : no("chords");
     case "Stream": return v.t !== "stream" ? no("a stream") : type.of && ["NoteEvent", "ChordEvent"].includes(type.of.name.text) ? conform(v, { ...type, name: { ...type.name, text: type.of.name.text === "NoteEvent" ? "Notes" : "Chords" } }, scope, at, context) : v;
-    default: return fail(scope, type, "unknown", `There is no type ${name}${hint(name, [...Object.keys(SMALL), ...Object.keys(SHARES), ...Object.keys(MEASURES), ...LENGTHS, "Bool", "String", "Pitch", "Notes", "Chords", "Stream", "Range", "List"])}`);
+    default: return fail(scope, type, "unknown", `There is no type ${name}${hint(name, TYPES)}`);
   }
 }
 

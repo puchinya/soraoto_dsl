@@ -9,9 +9,10 @@ import { useServer } from "../stores/server.ts";
 import { useSession } from "../stores/session.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
+import { INSTALL } from "./about.ts";
 import { useActions } from "./actions.ts";
 import { usePluginActions } from "./pluginActions.ts";
-import { HELP, aboutServed, fails, megabytes } from "./serverActions.ts";
+import { aboutServed, fails, megabytes } from "./serverActions.ts";
 
 /** The sound server in the list of plugins: the connection, its instruments and their files. */
 const { find } = defineProps<{ find: string }>();
@@ -47,7 +48,7 @@ const making = computed(() => store.state.rendering), about = (f: ServerFile) =>
       <p>{{ t(state.asking ? "server.askingHelp" : state.trouble ? `serverHelp.${state.trouble}` : "server.about") }}</p>
       <p v-if="!state.asking" class="dim">{{ t("server.computerOnly") }}</p>
       <label><span>{{ t("server.port") }}</span><input v-model.number="port" type="number" min="1" max="65535" required /></label>
-      <div class="da"><button v-if="state.asking" type="button" @click="server.disconnect()">{{ t("server.stop") }}</button><button v-else class="go" :disabled="!fine || state.mode === 'connecting'">{{ t(state.mode === "lost" ? "server.again" : "server.connect") }}</button><a class="link" :href="HELP" target="_blank" rel="noopener noreferrer">{{ t("server.install") }}</a></div>
+      <div class="da"><button v-if="state.asking" type="button" @click="server.disconnect()">{{ t("server.stop") }}</button><button v-else class="go" :disabled="!fine || state.mode === 'connecting'">{{ t(state.mode === "lost" ? "server.again" : "server.connect") }}</button><button type="button" class="link" @click="desk.showHelp(INSTALL)">{{ t("server.install") }}</button></div>
     </form>
     <template v-for="r in rows" :key="r.p.plugin">
       <div v-if="state.mode === 'on' && (r.p.state === 'stopped' || r.p.state === 'broken')" class="stopped" :data-served="r.p.plugin"><AppIcon name="plugins" /><span><b>{{ r.p.name }}</b><small :title="r.p.reason ?? ''"><AppIcon name="warning" />{{ t("server.stopped") }}</small></span><button type="button" @click="restart(r.p)">{{ t("server.restart") }}</button></div>

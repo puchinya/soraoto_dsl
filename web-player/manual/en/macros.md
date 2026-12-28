@@ -51,7 +51,14 @@ For the shapes of a guitar, set **Instrument** in **Track settings** to “Guita
 
 ## Use a macro of your own {#own}
 
-Choose “Macro” from **New** under :icon-definitions: **Variables and macros** to put several steps together under one name. It then appears in the list of **Add a macro**.
+You can put several steps together under one name, or change notes in ways that the standard macros do not.
+
+1. Open :icon-definitions: **Variables and macros** in the middle of the screen.
+2. Choose “Macro” from **New**, and enter a name.
+3. Change its content on the right, and click **Apply**.
+4. Choose your macro from **Add a macro** of a clip.
+
+[Create a macro](make-macro.md) explains what to write, starting with short examples.
 
 ## Turn the result into notes {#write}
 

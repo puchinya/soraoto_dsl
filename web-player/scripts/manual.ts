@@ -116,11 +116,11 @@ function valueText(v: Value): string {
   throw new Error(`there is no text for ${v.t}`);
 }
 /** Everything that the pages of one language say about the app: tests compare it with the app. */
-export interface Used { labels: { page: string; text: string }[]; keys: { page: string; keys: string }[]; figures: Set<string>; /** The pictures that the app keeps to show them without a network. */ kept: Set<string>; snippets: { page: string; text: string }[]; /** `EQ.band1_gain`, and `EQ.warm` for a preset, as often as a table has it. */ parameters: string[]; presets: string[]; macros: string[] }
+export interface Used { labels: { page: string; text: string }[]; keys: { page: string; keys: string }[]; figures: Set<string>; /** The pictures that the app keeps to show them without a network. */ kept: Set<string>; snippets: { page: string; text: string }[]; /** What stands inside `macro … { }`. */ bodies: { page: string; text: string }[]; /** `EQ.band1_gain`, and `EQ.warm` for a preset, as often as a table has it. */ parameters: string[]; presets: string[]; macros: string[] }
 
 export function manualOf(language: Language): Manual & { used: Used } {
   const { parts, series } = contents(), ids = parts.flatMap((p) => p.pages.map((x) => x.id)), pages: Record<string, ManualPage> = {}, examples: Record<string, string> = {}, links: { page: string; to: string; section?: string }[] = [];
-  const used: Used = { labels: [], keys: [], figures: new Set(), kept: new Set(), snippets: [], parameters: [], presets: [], macros: [] };
+  const used: Used = { labels: [], keys: [], figures: new Set(), kept: new Set(), snippets: [], bodies: [], parameters: [], presets: [], macros: [] };
   for (const file of readdirSync(new URL(`${language}/`, folder))) if (!ids.includes(file.replace(/\.md$/, ""))) throw new Error(`manual/${language}/${file} is not in contents.json`);
   for (const part of parts) for (const { id, words: others } of part.pages) {
     try {
@@ -142,6 +142,9 @@ export function manualOf(language: Language): Manual & { used: Used } {
           return `<figure><a href="/manual/${file}" target="_blank" rel="noopener"><img src="/manual/${file}" alt="${escape(shows)}" width="${width / 2}" height="${height / 2}" loading="lazy"></a></figure>`;
         },
         code(text, about) {
+          // A form with `…` is no text that compiles. What stands inside a macro is compiled by a test.
+          if (about === "syntax") return `<pre class="syntax">${colored(text)}</pre>`;
+          if (about === "macro") { used.bodies.push({ page: id, text }); return `<pre>${colored(text)}</pre>`; }
           const name = /^soraoto(?: example=([a-z0-9-]+))?$/.exec(about);
           if (!name) throw new Error(`unknown code ${about}`);
           if (!name[1]) { used.snippets.push({ page: id, text }); return `<pre>${colored(text)}</pre>`; }

@@ -8,6 +8,8 @@ export const ABOUT = {
 export const DEVICES: Record<string, string> = {
   SuperSynth: "supersynth", DrumMachine: "drummachine", EQ: "eq", ChannelStrip: "channel-strip", Compressor: "compressor", Limiter: "limiter", Gain: "gain", Reverb: "reverb", Delay: "delay-effect", StereoDelay: "stereo-delay", Sidechain: "sidechain",
 };
+/** How to install the sound server. */
+export const INSTALL = "sound-server#install";
 /** What the compiler says, and where the manual tells how to correct it. */
 const FIXES: [RegExp, string][] = [
   [/^This bar is \S+ beats? (?:short|too long)/, "mistakes#beats"], [/^\S+ has \d+ of the \d+ bars|^\S+ has \d+ bars?, and this is bar/, "mistakes#bars"],
