@@ -43,7 +43,8 @@ What you hear: the sound is the same. Only the exported files change.
 
 - A song can have several `render` with different names. **Export WAV** in the app uses the first one.
 - The app writes a WAV of the whole song with 16 or 24 bits and 8 to 192 kHz. With `32bit` or `tracks`, it cannot export.
-- `tail_limit`, `dither_seed` and `deterministic_dsp` do not change what the app exports.
+- `tail_limit` is a limit. A longer one does not make the file longer when the sounds have faded before.
+- `dither_seed` and `deterministic_dsp` do not change what the app exports.
 - How to set the rate and others on the screen is in [Export an audio file](export-audio.md).
 
 ## `export midi` {#midi}

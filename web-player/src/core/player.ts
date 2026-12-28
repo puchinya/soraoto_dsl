@@ -145,9 +145,9 @@ export async function ahead(made: Made, sampleRate: () => number): Promise<{ don
   return { done: song.ahead().catch(() => {}), dispose: () => song.dispose() };
 }
 
-/** The whole song. Uses the threads as fast as they go. */
-export async function render(made: Made, sampleRate: number, audible: Audible, onProgress: (share: number) => void = () => {}): Promise<Sound> {
-  const { song, tail } = await open(made, sampleRate, "offline"), frames = song.length + tail;
+/** The whole song, and at most `tailLimit` seconds of what sounds after it (spec §52.1). Uses the threads as fast as they go. */
+export async function render(made: Made, sampleRate: number, tailLimit: number, audible: Audible, onProgress: (share: number) => void = () => {}): Promise<Sound> {
+  const { song, tail } = await open(made, sampleRate, "offline"), frames = song.length + Math.min(tail, Math.ceil(tailLimit * sampleRate));
   try {
     const channels = [0, 1].map(() => new Float32Array(Math.ceil(frames / 128) * 128));
     let at = 0, first = 0;
