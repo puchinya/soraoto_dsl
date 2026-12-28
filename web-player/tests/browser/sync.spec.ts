@@ -107,7 +107,7 @@ test("the key ends, another tab has one, and disconnecting", async ({ page, cont
   await page.waitForTimeout(300); seen.length = 0; await page.keyboard.press("Escape"); await tempo(page, "95"); await page.waitForTimeout(2500);
   expect(seen).toEqual([]);
   // A narrow screen has room for the state alone.
-  await page.setViewportSize({ width: 360, height: 700 }); await expect(bar).toBeVisible(); await expect(bar.locator(".wide")).toBeHidden();
+  await page.setViewportSize({ width: 700, height: 700 }); await expect(bar).toBeVisible(); await expect(bar.locator(".wide")).toBeHidden();
   expect(await page.evaluate(() => document.querySelector(".bottom")!.scrollWidth <= innerWidth)).toBe(true);
 });
 

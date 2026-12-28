@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { type Entry, useDesk } from "../stores/desk.ts";
 import AppIcon from "./AppIcon.vue";
 import { keysText } from "./actions.ts";
 
-const desk = useDesk(), box = ref<HTMLElement>(), place = ref({ left: "0px", top: "0px" });
+const { t } = useI18n(), desk = useDesk(), box = ref<HTMLElement>(), place = ref({ left: "0px", top: "0px" });
 let before: HTMLElement | null = null;
 watch(() => desk.menu, async (menu) => {
   if (!menu) return;
@@ -34,7 +35,7 @@ onUnmounted(() => { removeEventListener("pointerdown", outside, true); removeEve
   <div v-if="desk.menu" ref="box" class="menu" role="menu" :style="place" @keydown="key" @contextmenu.prevent>
     <template v-for="(entry, i) in desk.menu.items" :key="i">
       <hr v-if="!entry" />
-      <button v-else type="button" role="menuitem" :class="{ red: entry.red }" :disabled="entry.off" @click="run(entry)"><AppIcon v-if="entry.icon" :name="entry.icon" /><span>{{ entry.label }}</span><kbd v-if="entry.keys">{{ keysText(entry.keys) }}</kbd></button>
+      <button v-else type="button" :role="entry.on === undefined ? 'menuitem' : 'menuitemcheckbox'" :aria-checked="entry.on" :class="{ red: entry.red }" :disabled="entry.off" @click="run(entry)"><AppIcon v-if="entry.icon" :name="entry.icon" /><span>{{ entry.label }}</span><small v-if="entry.on !== undefined" aria-hidden="true">{{ t(entry.on ? "menu.on" : "menu.off") }}</small><kbd v-if="entry.keys">{{ keysText(entry.keys) }}</kbd></button>
     </template>
   </div>
 </template>

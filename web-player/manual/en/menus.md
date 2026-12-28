@@ -23,7 +23,7 @@ All buttons on the screen, and the menus that open with a right click. For a map
 | :icon-help: **Help** | Opens and closes this manual |
 | :icon-plugins: **Plugins** | Opens and closes the list of instruments and effects |
 
-On a narrow screen, the buttons you need least are hidden first. You can still do most of these things with [keys](keys.md).
+On a narrow screen, the buttons you need least are hidden first. You can still do most of these things with [keys](keys.md). For a phone held upright, see [Narrow screens](screen.md#narrow).
 
 ## The save and export menu {#files}
 

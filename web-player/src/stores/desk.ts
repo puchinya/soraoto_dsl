@@ -16,7 +16,7 @@ export const TABS = ["notes", "clip", "sound", "route", "automation", "track", "
 export type Tab = (typeof TABS)[number];
 export const VIEWS = ["sections", "mixer", "definitions", "song"] as const;
 export type View = (typeof VIEWS)[number];
-export interface Entry { label: string; keys?: string; icon?: Icon; off?: boolean; red?: boolean; run(): void }
+export interface Entry { label: string; keys?: string; icon?: Icon; off?: boolean; /** Something that is on or off. */ on?: boolean; red?: boolean; run(): void }
 export interface Menu { x: number; y: number; items: (Entry | null)[] }
 export interface Field { name: string; label: string; value: string; kind?: "text" | "number" | "lines"; min?: number; max?: number; options?: { value: string; label: string }[]; groups?: { label: string; options: { value: string; label: string }[] }[] }
 /** A question with a few answers. `check` gives the reason why they are not good.
@@ -24,7 +24,7 @@ export interface Field { name: string; label: string; value: string; kind?: "tex
 export interface Ask { title: string; text?: string; fields: Field[]; ok: string; red?: boolean; tells?: boolean; /** Of a plugin. None: it is a part of this app. */ licenses?: LicenseShown[]; /** The page of the manual about it. */ page?: string; /** What the user agrees to, or did. */ terms?: LicenseShown[]; check?(values: Record<string, string>): string | null | Promise<string | null>; done(values: Record<string, string> | null): void }
 
 /** A screen of a phone. The editors cover the table there. */
-const phone = matchMedia("(max-width:640px),(max-height:500px)");
+const phone = matchMedia("(max-width:640px),(max-height:500px)"), slim = matchMedia("(max-width:480px),(max-width:640px) and (min-height:501px)");
 const HUES = ["#ff8a6b", "#f2b84b", "#7cc6ff", "#8bd17c", "#e58ad0", "#b9a2ff", "#5fd0c0", "#f0776f", "#c9c26a", "#9ab4d8"], PLAIN = "#d8d8d2";
 
 /** What the screen shows of the open song, and what is chosen on it. */
@@ -34,10 +34,13 @@ export const useDesk = defineStore("desk", () => {
   /** Opens the manual at `page` or `page#heading`. */
   function showHelp(place: string) { const [page, at] = place.split("#"); help.value = page; helpAt.value = at; }
   const plugins = ref(false), offered = ref<{ kind: "" | "instrument" | "effect" }>({ kind: "" }), welcome = ref(false), settings = ref<string | null>(null), /** The page of the manual that is open, "" for its first page. */ help = ref<string | null>(null), /** The heading that the help opens at. */ helpAt = ref<string>(), history = ref(false), problems = ref(false), effect = ref<number | null>(null), definition = ref(""), clips = shallowRef<ReadonlySet<string>>(new Set()), menu = shallowRef<Menu | null>(null), question = shallowRef<Ask | null>(null);
-  const tight = ref(phone.matches), over = ref(false);
+  const tight = ref(phone.matches), over = ref(false), /** A phone held upright, with two rows above and the screens below. */ upright = ref(slim.matches);
+  slim.addEventListener("change", () => { upright.value = slim.matches; });
   phone.addEventListener("change", () => { if (phone.matches) over.value = files.device.dock; tight.value = phone.matches; });
   /** Whether the editors are open. A phone starts with the table, any other screen as it was left. They stay when the window gets small. */
   const dock = computed({ get: () => (tight.value ? over.value : files.device.dock), set(on) { if (tight.value) over.value = on; else if (on !== files.device.dock) void device({ dock: on }); } });
+  // Another view would be under the editors.
+  watch(view, () => { over.value = false; }, { flush: "sync" });
   const file = computed(() => store.state.file), source = computed(() => store.state.source), song = computed(() => store.song);
   const sections = computed(() => sectionsOf(file.value).map((s) => s.name.text)), tracks = computed(() => song.value?.tracks.map((t) => t.name) ?? []), channels = computed(() => channelsOf(file.value).map((c) => ({ name: nameOf(c), kind: c.kind })));
   const hues = computed(() => new Map(tracks.value.map((t, i) => [t, HUES[i % HUES.length]]))), color = (name: string) => hues.value.get(name) ?? "#b9bdc4";
@@ -75,5 +78,5 @@ export const useDesk = defineStore("desk", () => {
   function browse(kind: "" | "instrument" | "effect") { offered.value = { kind }; plugins.value = true; }
   const setting = (change: Parameters<typeof library.set>[0]) => library.set(change).catch((e) => session.say("error", "status.notKept", { message: String(e) }));
   const device = (change: Parameters<typeof library.setDevice>[0]) => library.setDevice(change).catch(() => {});
-  return { section, step, channel, tab, tight, dock, bar, view, front, narrow, plugins, offered, browse, welcome, settings, help, helpAt, showHelp, history, problems, effect, definition, clips, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, title, color: (name: string) => color(name), PLAIN, edit, ask, openMenu, show, setting, device };
+  return { section, step, channel, tab, tight, upright, dock, bar, view, front, narrow, plugins, offered, browse, welcome, settings, help, helpAt, showHelp, history, problems, effect, definition, clips, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, title, color: (name: string) => color(name), PLAIN, edit, ask, openMenu, show, setting, device };
 });

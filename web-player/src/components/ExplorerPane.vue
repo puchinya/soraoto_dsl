@@ -28,11 +28,12 @@ const synced = computed(() => files.sync.mode !== "off" && files.device.syncSong
 const shareText = () => t("modules.hint");
 const TABS = [["project", "song"], ["plugins", "plugins"]] as const;
 function keys(e: KeyboardEvent) { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; e.preventDefault(); e.stopPropagation(); const i = files.device.shows === "project" ? 1 : 0; void desk.device({ shows: TABS[i][0] }); (e.currentTarget as HTMLElement).querySelectorAll("button")[i].focus(); }
+const version = __PLAYER_VERSION__;
 </script>
 
 <template>
   <aside class="explorer" :aria-label="t('explorer.title')">
-    <div class="brand"><IconButton icon="panel" :label="t('explorer.hide')" :hint="keysText('Mod+B')" @click="desk.device({ explorer: false })" /><button type="button" class="home" :title="t('welcome.open')" @click="desk.welcome = true; leave()"><img src="/icons/icon.svg" alt="" width="24" height="24" />soraoto</button></div>
+    <div class="brand"><IconButton icon="panel" :label="t('explorer.hide')" :hint="keysText('Mod+B')" @click="desk.device({ explorer: false })" /><button type="button" class="home" :title="t('welcome.open')" @click="desk.welcome = true; leave()"><img src="/icons/icon.svg" alt="" width="24" height="24" />soraoto</button><small id="version" class="dim">{{ version }}</small></div>
     <template v-if="files.device.shows === 'project'"><button type="button" class="line" @click="actions.newSong(); leave()"><AppIcon name="add" />{{ t("song.new") }}</button>
     <button type="button" class="line" @click="actions.pickFile()"><AppIcon name="import" />{{ t("welcome.file") }}</button></template>
     <button v-else id="addPlugin" type="button" class="line" title=".wasm .soraotoplug" @click="addPlugins()"><AppIcon name="add" />{{ t("folder.add") }}</button>

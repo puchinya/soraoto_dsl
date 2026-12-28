@@ -43,6 +43,7 @@ function grab(i: number, e: PointerEvent) {
 async function shift(from: number, to: number) { if (to < 0 || to >= list.value.length) return; if (await actions.order((l) => { const n = [...l]; n.splice(to, 0, ...n.splice(from, 1)); return n; }, said("orderMoved", { n: to + 1 }))) desk.step = to; }
 const again = (i: number) => actions.order((l) => [...l.slice(0, i + 1), l[i], ...l.slice(i + 1)]);
 async function drop(i: number) { if (await actions.order((l) => l.filter((_, n) => n !== i), said("orderDropped", { name: list.value[i].name }))) desk.step = null; }
+const menu = (i: number, at: HTMLElement) => desk.openMenu(at, [{ label: t("order.again"), run: () => void again(i) }, { label: t("order.drop"), off: list.value.length < 2, run: () => void drop(i) }]);
 const keys = (i: number, e: KeyboardEvent) => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (by && e.altKey) { e.preventDefault(); void shift(i, i + by); } else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (list.value.length > 1) void drop(i); } };
 /** The section at the place, also when nothing plays. How far it is goes straight to the page. */
 const current = ref(-1);
@@ -60,11 +61,12 @@ onUnmounted(() => silence.forEach((f) => f()));
 
 <template>
   <div class="order">
-    <div class="seg" role="group" :aria-label="t('views.label')"><IconButton v-for="v in VIEWS" :key="v" :icon="icons[v]" :label="t(`views.${v}`)" :pressed="desk.view === v" :data-view="v" @click="desk.view = v" /></div><HelpButton :of="desk.view" :name="t(`views.${desk.view}`)" /><IconButton id="dockBtn" icon="dock" :label="t(desk.dock ? 'areas.hideDock' : 'areas.showDock')" :pressed="desk.dock" @click="desk.dock = !desk.dock" />
-    <span class="dim">{{ t("order.title") }}</span>
-    <div ref="box" class="chips">
+    <template v-if="!desk.upright"><div class="seg" role="group" :aria-label="t('views.label')"><IconButton v-for="v in VIEWS" :key="v" :icon="icons[v]" :label="t(`views.${v}`)" :pressed="desk.view === v" :data-view="v" @click="desk.view = v" /></div><HelpButton :of="desk.view" :name="t(`views.${desk.view}`)" /><IconButton id="dockBtn" icon="dock" :label="t(desk.dock ? 'areas.hideDock' : 'areas.showDock')" :pressed="desk.dock" @click="desk.dock = !desk.dock" />
+    <span class="dim">{{ t("order.title") }}</span></template>
+    <div ref="box" class="chips" role="group" :aria-label="t('order.title')">
       <button v-for="(s, i) in list" :key="i" type="button" class="chip" :class="{ now: current === i, drop: over === i, range: inLoop(i) }" :aria-current="current === i ? 'step' : undefined" :aria-pressed="desk.step === i" :data-step="i" :title="t('order.hint')" @pointerdown="grab(i, $event)" @click="choose(i, $event)" @keydown="keys(i, $event)">{{ s.name }}</button>
     </div>
-    <template v-if="desk.step !== null && list[desk.step]"><span class="bar" /><button type="button" @click="again(desk.step)">{{ t("order.again") }}</button><button v-if="list.length > 1" type="button" @click="drop(desk.step)">{{ t("order.drop") }}</button></template>
+    <IconButton v-if="desk.upright && desk.step !== null && list[desk.step]" id="orderMore" small icon="dots" :label="t('menu.of', { name: list[desk.step].name })" aria-haspopup="menu" @click="menu(desk.step, $event.currentTarget as HTMLElement)" />
+    <template v-else-if="desk.step !== null && list[desk.step]"><span class="bar" /><button type="button" @click="again(desk.step)">{{ t("order.again") }}</button><button v-if="list.length > 1" type="button" @click="drop(desk.step)">{{ t("order.drop") }}</button></template>
   </div>
 </template>
