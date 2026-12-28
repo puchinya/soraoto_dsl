@@ -60,6 +60,12 @@ const key = computed(() => textIn(desk.source, songSetting(desk.file, "key")?.va
 const keyText = (key: string) => { const [note, scale = "major"] = key.split("."); return `${note} ${te(`scales.${scale}`) ? t(`scales.${scale}`) : scale}`; }, known = computed(() => !key.value || SCALES.some((s) => KEYS_OF[s].some((n) => `${n}.${s}` === key.value)));
 async function pickKey(e: Event) { const next = picked(e, key.value); if (next !== null) await desk.edit((s, f) => putSong(s, f, "key", next || null)); }
 const loops = computed(() => (store.state.loop && desk.song ? barsText(desk.song, store.state.loop) : ""));
+/** What a phone held upright has no room for. */
+const more = (at: HTMLElement) => desk.openMenu(at, [
+  { label: t("tools.files"), icon: "export", run: () => actions.fileMenu(at) }, { label: t("plugins.title"), icon: "plugins", run: () => emit("toggle", "plugins") }, null,
+  { label: t("transport.metronome"), icon: "metronome", on: files.device.click, run: () => void desk.device({ click: !files.device.click }) }, { label: t("transport.countIn"), icon: "countIn", on: files.device.countIn, run: () => void desk.device({ countIn: !files.device.countIn }) }, null,
+  ...(canFull.value ? [{ label: t(full.value ? "tools.unfull" : "tools.full"), icon: full.value ? "unfull" : "full", run: () => void toggleFull() } as const] : []), { label: t("settings.title"), icon: "settings", run: () => { desk.settings = "start"; } }, { label: t("help.title"), icon: "help", run: () => { desk.help = ""; } },
+]);
 const on = computed(() => store.playing || store.state.mode === "starting");
 </script>
 
@@ -67,15 +73,15 @@ const on = computed(() => store.playing || store.state.mode === "starting");
   <header class="top">
     <div class="side">
       <IconButton v-if="!files.device.explorer" icon="panel" :label="t('explorer.show')" :hint="keysText('Mod+B')" @click="desk.device({ explorer: true })" />
-      <IconButton id="sourceBtn" icon="source" :label="t('source.title')" :pressed="source" @click="emit('toggle', 'source')" />
+      <IconButton v-if="!desk.upright" id="sourceBtn" icon="source" :label="t('source.title')" :pressed="source" @click="emit('toggle', 'source')" />
     </div>
     <div class="group" role="group" :aria-label="t('edit.history')">
       <IconButton id="undoBtn" icon="undo" :label="t('edit.undo')" :hint="keysText('Mod+Z')" :disabled="!store.state.canUndo" @click="session.undo()" />
       <IconButton id="redoBtn" icon="redo" :label="t('edit.redo')" :hint="keysText('Shift+Mod+Z')" :disabled="!store.state.canRedo" @click="session.redo()" />
     </div>
     <div class="transport" role="group" :aria-label="t('keys.play')">
-      <IconButton id="backBtn" icon="previous" :label="t('transport.back')" @click="nextBar(-1)" />
-      <IconButton id="onBtn" icon="next" :label="t('transport.on')" @click="nextBar(1)" />
+      <IconButton v-if="!desk.upright" id="backBtn" icon="previous" :label="t('transport.back')" @click="nextBar(-1)" />
+      <IconButton v-if="!desk.upright" id="onBtn" icon="next" :label="t('transport.on')" @click="nextBar(1)" />
       <IconButton id="stopBtn" :icon="on ? 'stop' : 'first'" :label="t(on ? 'transport.stop' : 'transport.first')" :hint="on ? 'Esc' : 'Home'" @click="session.stop()" />
       <button id="playBtn" type="button" class="ic play" :class="{ on }" :disabled="!on && !store.canPlay" :aria-label="t(on ? 'transport.again' : 'transport.play')" :title="on ? t('transport.again') : `${t('transport.play')} (${t('keys.space')})`" @click="on ? session.again() : session.play()"><AppIcon name="play" /></button>
       <IconButton id="loopBtn" icon="loop" :label="t('transport.loop')" hint="L" :pressed="!!store.state.loop" @click="repeatSection()" />
@@ -89,11 +95,12 @@ const on = computed(() => store.playing || store.state.mode === "starting");
         <select id="key" :value="key" :aria-label="t('lcd.key')" :title="t('lcd.key')" :disabled="!store.document" @change="pickKey"><option value="">{{ t("lcd.noKey") }}</option><option v-if="!known" :value="key">{{ keyText(key) }}</option><template v-for="s in SCALES" :key="s"><hr /><option v-for="n in KEYS_OF[s]" :key="n" :value="`${n}.${s}`">{{ keyText(`${n}.${s}`) }}</option></template></select>
       </div>
     </div>
-    <div class="transport aids" role="group" :aria-label="t('lcd.aids')">
+    <div v-if="!desk.upright" class="transport aids" role="group" :aria-label="t('lcd.aids')">
       <IconButton icon="metronome" :label="t('transport.metronome')" hint="K" :pressed="files.device.click" @click="desk.device({ click: !files.device.click })" />
       <IconButton icon="countIn" :label="t('transport.countIn')" :pressed="files.device.countIn" @click="desk.device({ countIn: !files.device.countIn })" />
     </div>
-    <div class="side right">
+    <div v-if="desk.upright" class="side right"><IconButton id="moreBtn" icon="dots" :label="t('tools.more')" aria-haspopup="menu" @click="more($event.currentTarget as HTMLElement)" /></div>
+    <div v-else class="side right">
       <span class="loops" :title="loops">{{ loops }}</span>
       <IconButton icon="export" :label="t('tools.files')" @click="actions.fileMenu($event.currentTarget as HTMLElement)" />
       <IconButton icon="settings" :label="t('settings.title')" :hint="keysText('Mod+,')" @click="desk.settings = 'start'" />

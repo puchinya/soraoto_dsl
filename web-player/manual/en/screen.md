@@ -50,12 +50,27 @@ Click :icon-close: **Hide the editor** at the right to close the editor. Click :
 
 On a narrow screen, the list, the source, the plugins and the help each take the whole screen. Click the same button again, or the button that closes it, to go back to the song.
 
-On a phone, the editor opens on top of the table. Click :icon-close: **Hide the editor** to go back to the table.
+When you hold a phone upright, the buttons that switch the screen are at the bottom.
+
+| Button | What it opens |
+|---|---|
+| :icon-sections: **Sections** | The table of sections and tracks |
+| :icon-mixer: **Mixer** | The mixer |
+| :icon-notes: **Edit** | The editor. The buttons for its kinds are just above |
+| :icon-source: **Source** | The text of the song |
+| :icon-definitions: **Variables** | Variables and macros |
+| :icon-song: **Song** | The settings of the song |
+
+Plugins, exports, the metronome, settings and help are together under :icon-dots: **More** at the top right.
+
+Messages, such as mistakes and finished exports, appear just above the buttons that switch the screen, only when there are any. Tap the number of mistakes to open the list.
+
+When you hold it on its side, the editor opens on top of the table. Tap :icon-close: **Hide the editor** to go back to the table.
 
 ## More room on a phone {#phone}
 
-- Devices that can show the full screen: tap :icon-full: **Full screen** in the top bar. The bars of the browser go away and the screen turns on its side. Tap it again to go back.
-- iPhones and others without the button: add soraoto to the Home Screen from the share menu of the browser. Opened from that icon, it has no browser bars. The screen turns when you hold the phone on its side.
+- Devices that can show the full screen: choose :icon-full: **Full screen** under :icon-dots: **More**. When you hold the phone on its side, it is in the top bar. The bars of the browser go away. Choose it again to go back.
+- iPhones and others without the button: add soraoto to the Home Screen from the share menu of the browser. Opened from that icon, it has no browser bars.
 
 > [!TIP]
 > Hold the pointer over a button to see its name and key.

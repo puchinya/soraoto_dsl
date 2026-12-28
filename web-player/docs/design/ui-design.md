@@ -32,7 +32,9 @@
 - ピアノロール、ドラム、曲線、表のクリップは、`RollBox.vue`などのSVGとcanvasに描く。ドラッグの間は仮の形だけを描き、離したときに操作を1回行う。
 - 再生位置とメーターは`state`に入れない。`listenPlace`、`listenMeters`、`listenLevels`で受け取り、Vueの再描画を通さずに描く。1フレームごとにエンジンの状態を読み、位置は33 ms、メーターは66 msごとに描く。
 - 編集欄の開閉は`desk.dock`が持つ。小さい画面では画面の中だけの状態、ほかでは端末の設定`dock`を読み書きする。`desk.show`は、`tab`を渡すと編集欄を開く。開かずに選ぶだけのときは、2つ目の引数に`false`を渡す。
-- 全画面(`fullscreen.ts`)は、機種ではなく`fullscreenEnabled`と`pointer:coarse`で決める。向きの固定の失敗は無視する。
+- 全画面(`fullscreen.ts`)は、機種ではなく`fullscreenEnabled`と`pointer:coarse`で決める。
+- 縦のスマートフォンかどうかは`desk.upright`が持つ。`App.vue`がクラス`upright`を付け、下の`ScreenTabs.vue`を出す。帯の中身は、CSSで隠さず`v-if`で分ける。隠したボタンに、キーと読み上げが届かないようにするためである。
+- `ScreenTabs.vue`の今の画面は、`desk.narrow`、`desk.dock`、`desk.view`から求め、別には持たない。重ねた編集欄は、`desk.view`が変わると閉じる。
 - 上の小節と拍の数字は入力欄で、`LcdNumber.vue`が`show`で直に書く。ドラッグか入力の間は書かない。
 - 再生位置は、エンジンの「聞こえている位置」から、`AudioContext`の出力の遅れを引いて求める。
 

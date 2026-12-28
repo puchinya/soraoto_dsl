@@ -103,7 +103,7 @@ export default defineConfig({
   base: "./",
   // An unknown path is an error, not the page.
   appType: "mpa",
-  define: { __ENGINE_ID__: JSON.stringify(engineId()) },
+  define: { __ENGINE_ID__: JSON.stringify(engineId()), __PLAYER_VERSION__: JSON.stringify(JSON.parse(readFileSync(new URL("package.json", import.meta.url), "utf8")).version) },
   plugins: [engineFiles(), manual(), vue(), appFiles()],
   worker: { format: "es" },
   build: { rolldownOptions: {

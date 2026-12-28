@@ -160,7 +160,7 @@ test("the editors close, and stay closed on the next visit", async ({ page }) =>
   await page.locator("#dockBtn").click(); await expect(page.locator(".dock")).toHaveCount(0);
 });
 
-for (const [width, height] of [[844, 390], [667, 375], [390, 844], [320, 568]]) test(`a phone, ${width} × ${height}`, async ({ page }) => {
+for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) test(`a phone on its side, ${width} × ${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height }); await opened(page);
   const box = async (s: string) => (await page.locator(s).boundingBox())!, inside = async (s: string) => { const b = await box(s); expect(b.x, s).toBeGreaterThanOrEqual(0); expect(b.x + b.width, s).toBeLessThanOrEqual(width + 1); expect(b.y + b.height, s).toBeLessThanOrEqual(height + 1); };
   await expect(page.locator(".dock")).toHaveCount(0);
@@ -176,14 +176,67 @@ for (const [width, height] of [[844, 390], [667, 375], [390, 844], [320, 568]]) 
   await page.setViewportSize({ width, height }); await expect(page.locator(".dock")).toBeVisible();
 });
 
-test("the full screen is there for fingers, also when the device does not turn", async ({ browser, browserName }) => {
+for (const [width, height] of [[390, 844], [360, 740], [320, 568]]) test(`a phone held upright, ${width} × ${height}`, async ({ page }) => {
+  await page.setViewportSize({ width, height }); await opened(page);
+  const box = async (s: string) => (await page.locator(s).boundingBox())!, screen = (name: string) => page.locator(`.screens [data-screen=${name}]`);
+  // One row for what is pressed, in this order, and one for the display.
+  let end = 0;
+  for (const s of [".top .side:first-child", ".top .group", ".top .transport", "#moreBtn"]) { const b = await box(s); expect(b.x, s).toBeGreaterThanOrEqual(end); expect(b.y + b.height, s).toBeLessThan((await box(".lcd")).y); end = b.x + b.width; }
+  expect(end).toBeLessThanOrEqual(width);
+  await expect(page.locator("#backBtn, #onBtn, #dockBtn, #dockClose")).toHaveCount(0);
+  await expect(page.locator(".lcd .time")).toBeVisible({ visible: width > 350 });
+  // Safari makes a field as high as its font wants, which pushed the pale zeros and the names out of place.
+  const zeros = await box(".lcd .big i"), bar = await box("#bar"), lcd = await box(".lcd"), name = await box(".lcd .big span:first-child > small"); expect([zeros.y, zeros.height]).toEqual([bar.y, bar.height]); expect(name.y + name.height).toBeLessThanOrEqual(lcd.y + lcd.height);
+  // Each screen fills the room between the two, and the button of the one that shows is pressed.
+  for (const [name, shows] of [["mixer", ".mix"], ["edit", ".dock"], ["source", ".source-pane"], ["definitions", ".defs"], ["song", ".panel.song"], ["sections", ".grid"]]) {
+    await screen(name).click(); await expect(page.locator(".screens [aria-pressed=true]")).toHaveAttribute("data-screen", name); await expect(page.locator(shows).first(), name).toBeVisible();
+    expect(await page.evaluate(() => [document.documentElement, document.body].every((e) => e.scrollWidth <= innerWidth && e.scrollHeight <= innerHeight)), name).toBe(true);
+    const b = await box(".screens"); expect(Math.round(b.y + b.height), name).toBe(height);
+  }
+  await expect(page.locator(".dock")).toHaveCount(0); expect((await box(".grid")).height).toBeGreaterThan(height * 0.4);
+  // A clip opens the editor, whose own tabs are just above the screens.
+  await page.locator("[data-clip]").first().click(); await expect(screen("edit")).toHaveAttribute("aria-pressed", "true");
+  const tabs = await box(".dock > .head"); expect(Math.round(tabs.y + tabs.height)).toBe(Math.round((await box(".screens")).y));
+  for (const tab of await page.locator(".dock > .head [data-tab]").all()) { await tab.click(); await expect(tab).toHaveAttribute("aria-selected", "true"); const b = (await tab.boundingBox())!; expect(b.x + b.width).toBeLessThanOrEqual(width); }
+  await screen("sections").click(); await expect(page.locator(".dock")).toHaveCount(0);
+  // The rest is in the menu.
+  await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Plugins" }).click(); await expect(page.locator(".browser")).toBeVisible(); await screen("sections").click(); await expect(page.locator(".browser")).toBeHidden();
+  const click = page.getByRole("menuitemcheckbox", { name: "Metronome" });
+  await page.locator("#moreBtn").click(); await expect(click).toHaveAttribute("aria-checked", "false"); await click.click(); await page.locator("#moreBtn").click(); await expect(click).toHaveAttribute("aria-checked", "true"); await click.click();
+  await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Save and export" }).click(); await expect(page.getByRole("menuitem", { name: "Export WAV" })).toBeVisible(); await page.keyboard.press("Escape");
+  // The row of messages comes only with something to tell.
+  await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Save and export" }).click(); await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Export MIDI", exact: true }).click()]); await expect(page.locator("#status")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".bottom")).toHaveClass(/quiet/, { timeout: 10_000 });
+  await expect(page.locator("#problemsBtn")).toHaveCount(0);
+  await screen("source").click(); await write(page, SHORT.replace("tempo", "tempoo")); await screen("sections").click(); await expect(page.locator("#problemsBtn")).toBeVisible();
+  await page.locator("#problemsBtn").click(); await expect(page.locator("#problems")).toBeInViewport({ ratio: 1 }); await page.locator("#problems .lines button").first().click(); await expect(screen("source")).toHaveAttribute("aria-pressed", "true");
+  const row = await box(".bottom"); expect(Math.round(row.y + row.height)).toBe(Math.round((await box(".screens")).y));
+});
+
+test("the list tells the version, and that the sound server needs a computer", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await opened(page);
+  await page.getByRole("button", { name: "Show the list" }).click(); await expect(page.locator("#version")).toHaveText(JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version);
+  await page.locator("[data-shows=plugins]").click(); await expect(page.locator("[data-folder=server]")).toContainText("does not work on phones and tablets");
+});
+
+test("only the sections of the arrangement scroll", async ({ page }) => {
+  await opened(page);
+  for (const width of [1280, 700, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    // The page takes its new shape a moment after the window.
+    await expect.poll(() => page.evaluate(() => { const row = document.querySelector(".order")!, chips = document.querySelector(".order > .chips")!; const at = () => [...row.children].map((e) => Math.round(e.getBoundingClientRect().x)); chips.scrollLeft = 0; const before = at(); row.scrollLeft = 999; chips.scrollLeft = 999; return { row: row.scrollLeft, over: row.scrollWidth - row.clientWidth, same: `${at()}` === `${before}`, moved: chips.scrollLeft > 0 === chips.scrollWidth > chips.clientWidth }; }), `${width}`).toEqual({ row: 0, over: 0, same: true, moved: true });
+    if (width === 390) expect(await page.locator(".order > .chips").evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  }
+});
+
+test("the full screen is there for fingers, and leaves the way the device is held", async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", "only Chromium plays a phone here");
   const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, locale: "en-US" });
   try {
-    const page = await context.newPage(); await page.addInitScript(() => { (screen.orientation as any).lock = (to: string) => { (window as any).turned = to; return Promise.reject(new DOMException("no", "NotSupportedError")); }; });
+    const page = await context.newPage(); await page.addInitScript(() => { (screen.orientation as any).lock = (to: string) => { (window as any).turned = to; return Promise.resolve(); }; });
     await opened(page); const button = page.locator("#fullBtn"), full = () => page.evaluate(() => !!document.fullscreenElement);
     await expect(button).toHaveAccessibleName("Full screen"); await button.tap(); await expect.poll(full).toBe(true);
-    await expect(button).toHaveAccessibleName("Leave full screen"); expect(await page.evaluate(() => (window as any).turned)).toBe("landscape");
+    await expect(button).toHaveAccessibleName("Leave full screen"); expect(await page.evaluate(() => (window as any).turned)).toBeUndefined();
     await button.tap(); await expect.poll(full).toBe(false);
     // A phone without it has no button.
     await page.addInitScript(() => Object.defineProperty(document, "fullscreenEnabled", { value: undefined })); await page.reload(); await expect(page.locator("#playBtn")).toBeVisible(); await expect(button).toHaveCount(0);
@@ -304,7 +357,7 @@ test("the borders of the areas, and what stays visible", async ({ page }) => {
 
 test("the icons at both ends stay at every width", async ({ page }) => {
   await opened(page);
-  for (const width of [1440, 1200, 1151, 1100, 1091, 1000, 901, 900, 720, 600, 400]) {
+  for (const width of [1440, 1200, 1151, 1100, 1091, 1000, 901, 900, 720, 641]) {
     await page.setViewportSize({ width, height: 800 });
     const box = (await page.locator("#pluginsBtn").boundingBox())!;
     expect(width - box.x - box.width, `${width}`).toBeGreaterThanOrEqual(0);
@@ -319,11 +372,7 @@ for (const [width, height] of [[375, 812], [320, 568]]) test(`a narrow screen, $
   await opened(page);
   const parts = { work: ".work", source: ".source-pane", plugins: ".browser" };
   for (const area of ["source", "plugins", "work"] as const) {
-    // The icons are where a wide screen has them. The same one leads back.
-    if (area === "work") await page.locator("#pluginsBtn").click(); else await page.locator(`#${area}Btn`).click();
-    for (const name of ["source", "plugins"]) await expect(page.locator(`#${name}Btn`)).toHaveAttribute("aria-pressed", String(name === area));
-    const left = (await page.locator("#sourceBtn").boundingBox())!, right = (await page.locator("#pluginsBtn").boundingBox())!;
-    expect([left.x < 60, left.y < 20, right.x + right.width > width - 20, right.y < 20], area).toEqual([true, true, true, true]);
+    if (area === "plugins") { await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Plugins" }).click(); } else await page.locator(`[data-screen=${area === "work" ? "sections" : area}]`).click();
     for (const [name, s] of Object.entries(parts)) await expect(page.locator(s).first(), `${name} in ${area}`).toBeVisible({ visible: name === area });
     // The page itself never scrolls, and what is always needed stays in place.
     expect(await page.evaluate(() => [document.documentElement, document.body].every((e) => e.scrollWidth <= innerWidth && e.scrollHeight <= innerHeight)), area).toBe(true);

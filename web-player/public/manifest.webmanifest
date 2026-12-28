@@ -7,7 +7,6 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "landscape",
   "background_color": "#1f2124",
   "theme_color": "#1f2124",
   "categories": ["music"],

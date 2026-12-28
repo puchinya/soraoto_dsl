@@ -7,6 +7,7 @@ With the soraoto sound server on your computer, you can use instruments that can
 - You need a Mac with Apple silicon and macOS 13 or later. There is no version for Windows yet.
 - Use Chrome or Firefox. Safari cannot connect.
 - The connection stays inside your computer. Notes and lyrics are not sent outside.
+- It does not work on phones and tablets. They cannot run the server, and they cannot connect to one on your computer. To hear a song with these instruments on a phone, [export it as audio](export-audio.md) on the computer.
 
 ## Install the server {#install}
 

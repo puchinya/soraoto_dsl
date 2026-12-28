@@ -9,7 +9,5 @@ look(); touch.addEventListener("change", look); document.addEventListener("fulls
 
 export async function toggleFull() {
   if (document.fullscreenElement) return document.exitFullscreen();
-  try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) { session.say("error", "status.noFull", { message: e instanceof Error ? e.message : String(e) }); return; }
-  // It turns only where the device lets a page do so, and turns back at the end by itself.
-  await (screen.orientation as ScreenOrientation & { lock?(to: string): Promise<void> } | undefined)?.lock?.("landscape").catch(() => {});
+  try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) { session.say("error", "status.noFull", { message: e instanceof Error ? e.message : String(e) }); }
 }

@@ -64,7 +64,7 @@ test("the information of an instrument and an effect leads to its chapter", asyn
   await page.keyboard.press("Escape"); expect(await editor(page).innerText()).toBe(source);
   // A narrow screen shows the wide tables inside their own frame.
   await page.locator("#stopBtn").click(); await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator("#helpBtn").click();
+  await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Help" }).click();
   for (const id of ["supersynth-controls", "standard-macros", "settings", "dsl-notes", "eq"]) { await help(page).locator(`[data-help=${id}]`).click(); expect(await fits(page), id).toBe(true); await help(page).getByRole("button", { name: "Back", exact: true }).click(); }
 });
 

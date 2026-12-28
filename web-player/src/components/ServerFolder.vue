@@ -45,6 +45,7 @@ const making = computed(() => store.state.rendering), about = (f: ServerFile) =>
     </div>
     <form v-else-if="state.mode !== 'on'" class="join" @submit.prevent="connect">
       <p>{{ t(state.asking ? "server.askingHelp" : state.trouble ? `serverHelp.${state.trouble}` : "server.about") }}</p>
+      <p v-if="!state.asking" class="dim">{{ t("server.computerOnly") }}</p>
       <label><span>{{ t("server.port") }}</span><input v-model.number="port" type="number" min="1" max="65535" required /></label>
       <div class="da"><button v-if="state.asking" type="button" @click="server.disconnect()">{{ t("server.stop") }}</button><button v-else class="go" :disabled="!fine || state.mode === 'connecting'">{{ t(state.mode === "lost" ? "server.again" : "server.connect") }}</button><a class="link" :href="HELP" target="_blank" rel="noopener noreferrer">{{ t("server.install") }}</a></div>
     </form>

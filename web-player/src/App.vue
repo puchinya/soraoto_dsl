@@ -14,6 +14,7 @@ import MixerView from "./components/MixerView.vue";
 import OrderBar from "./components/OrderBar.vue";
 import PluginBrowser from "./components/PluginBrowser.vue";
 import ServerDialog from "./components/ServerDialog.vue";
+import ScreenTabs from "./components/ScreenTabs.vue";
 import SettingsDialog from "./components/SettingsDialog.vue";
 import SongSettings from "./components/SongSettings.vue";
 import SourcePane from "./components/SourcePane.vue";
@@ -54,7 +55,7 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
 </script>
 
 <template>
-  <div id="appRoot" class="app" :class="{ side: files.device.explorer, helped: desk.help !== null }" :inert="small && desk.help !== null" :aria-busy="store.busy" :data-mode="state.mode" :data-tail="state.tail">
+  <div id="appRoot" class="app" :class="{ upright: desk.upright, side: files.device.explorer, helped: desk.help !== null }" :inert="small && desk.help !== null" :aria-busy="store.busy" :data-mode="state.mode" :data-tail="state.tail">
     <ExplorerPane v-if="files.device.explorer" /><div v-if="files.device.explorer" class="shade" @click="desk.device({ explorer: false })" />
     <TopBar :source="showSource" :plugins="showPlugins" @toggle="toggle" />
     <main :style="{ '--code': `${width}px`, '--top': `calc((100% - 48px) * ${height / 100})`, '--part': height / 100 }" :class="{ code: showSource && !small, browser: showPlugins && !small }">
@@ -68,6 +69,7 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
       <PluginBrowser v-if="showPlugins" />
     </main>
     <StatusBar @go="(from, to) => source?.go(from, to)" />
+    <ScreenTabs v-if="desk.upright" />
     <WelcomeScreen v-if="desk.welcome" />
     <div v-if="store.busy" id="busyOverlay" class="busy" role="status"><div><span class="spinner" />{{ t(state.doing.key, state.doing.values ?? {}) }}</div></div>
     <SettingsDialog /><ServerDialog /><HistoryDialog /><AskDialog /><MenuPopup />
