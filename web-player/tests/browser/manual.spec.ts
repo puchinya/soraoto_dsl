@@ -200,11 +200,11 @@ test("the contents of the public pages open and close at the left", async ({ pag
 test("the top bar of the public pages stays one row", async ({ page }) => {
   for (const [language, find, leave] of [["en", "Search the manual", "Close the search"], ["ja", "マニュアルを検索", "検索を閉じる"]]) {
     await page.goto(`manual/${language}/eq/`); const bar = page.locator(".bar"), seek = page.getByRole("button", { name: find }), field = page.getByRole("searchbox", { name: find });
-    for (const width of [1280, 901, 900, 768, 641, 640, 390, 360, 320]) {
+    for (const width of [1280, 901, 900, 768, 721, 720, 390, 360, 320]) {
       await page.setViewportSize({ width, height: 700 });
       const { height, out, over } = await bar.evaluate((b) => { const r = [...b.querySelectorAll<HTMLElement>(":scope>:not(nav),nav a")].map((e) => e.getBoundingClientRect()).filter((x) => x.width).sort((x, y) => x.left - y.left); return { height: b.clientHeight, out: r.at(-1)!.right > innerWidth, over: r.some((x, i) => i > 0 && x.left < r[i - 1].right - 0.5) }; });
       expect(height, `${language} ${width}`).toBeLessThanOrEqual(64); expect(out || over, `${language} ${width}`).toBe(false);
-      await expect(width > 640 ? field : seek).toBeVisible(); if (width > 640) expect((await field.boundingBox())!.width, `${width}`).toBeGreaterThan(120);
+      await expect(width > 720 ? field : seek).toBeVisible(); if (width > 720) expect((await field.boundingBox())!.width, `${width}`).toBeGreaterThan(120);
     }
     await page.setViewportSize({ width: 390, height: 700 });
     await expect(field).toBeHidden(); await seek.click(); await expect(field).toBeFocused(); await page.keyboard.type("Reverb"); await expect(page.locator("#found a").first()).toBeVisible(); expect(await fits(page, "main")).toBe(true);
