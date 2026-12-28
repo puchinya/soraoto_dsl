@@ -40,7 +40,7 @@ async function chooseKeys(id: string) {
   try { if (id) await midi.open(); keyboards.value = midi.list; await desk.device({ midi: id }); } catch { noKeys.value = t("midi.refused"); await desk.device({ midi: "" }); }
 }
 watch(() => desk.settings, (page) => { if (page !== "audio") return; if (choosesSink()) void listSinks(false); keyboards.value = midi.list; });
-async function choose(change: Partial<Device>) { await desk.device(change); await sync.look(); void sync.run(); }
+async function choose(change: Partial<Device>) { await desk.device(change); await sync.look(); sync.soon(); }
 async function measure() { const e = await navigator.storage?.estimate?.().catch(() => null); used.value = e?.usage === undefined || e === null ? t("settings.unknown") : `${(e.usage / 1e6).toFixed(1)} MB`; }
 const words = (keys: string) => keysIn(keysText(keys), { space: t("keys.space"), press: t("keys.press"), drag: t("keys.drag"), double: t("keys.double") });
 </script>

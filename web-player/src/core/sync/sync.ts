@@ -79,10 +79,10 @@ export class Sync {
     };
     library.listen((_, what) => { if (what) changed(); });
     bodies.listen((what) => { if (what === "plugins" || what === "resources") changed(); });
-    bodies.far = (sha256) => { if (!this.on || !this.#kinds.has("resource") || this.#wanted.has(sha256)) return; this.#wanted = new Set([...this.#wanted, sha256]); this.#show(); this.#soon(); };
+    bodies.far = (sha256) => { if (!this.on || !this.#kinds.has("resource") || this.#wanted.has(sha256)) return; this.#wanted = new Set([...this.#wanted, sha256]); this.#show(); this.soon(); };
   }
   /** Goes on at once, or right after the round that runs. */
-  #soon() { if (this.#running) void this.#running.then(() => this.#plan(0)); else this.#plan(0); }
+  soon() { if (this.#running) void this.#running.then(() => this.#plan(0)); else this.#plan(0); }
   get state() { return this.#state; }
   listen(f: (state: SyncState) => void) { this.#listeners.add(f); return () => { this.#listeners.delete(f); }; }
   get on() { return this.#library.shelf.device.sync; }
