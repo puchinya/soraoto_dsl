@@ -129,5 +129,6 @@ export type Target =
 
 /** How the whole song is turned to a peak (spec §52.3). */
 export type Normalize = "off" | "overload_only" | "on";
-export interface Render { name: string; sampleRate: number; bitDepth: number; normalize: Normalize; /** Noise that hides the steps of the bit depth (spec §52.4). */ dither: "none" | "tpdf"; /** Same bits each time (spec §60.3). */ deterministic: boolean; ditherSeed: number; /** Seconds. */ tailLimit: number; /** Channels to write one by one, or the whole song. */ channels?: string[] }
+export interface Render { name: string; sampleRate: number; bitDepth: number; normalize: Normalize; /** Noise that hides the steps of the bit depth (spec §52.4). */ dither: "none" | "tpdf"; /** Same bits each time (spec §60.3). */ deterministic: boolean; ditherSeed: number; /** Seconds. */ tailLimit: number; /** Channels to write one by one, or the whole song. */ channels?: string[]; /** Where the single channels are taken (spec §52.5). */ tap: Tap }
+export type Tap = "post_fader" | "pre_fader" | "pre_effects";
 export interface MidiExport { tracks?: string[]; ppq: number; mpe: "off" | "on" | "auto" }

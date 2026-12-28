@@ -258,7 +258,7 @@ impl Song {
         let plugins = make().iter().map(|_| Plugin { event_bus: 0, input_bus: Some(1), rendered_bus: None, output_bus: 3, merge: true, vocal: false, params: vec![] }).collect();
         let tempo = vec![Tempo { beat: 0.0, end_beat: f64::INFINITY, bpm: 120.0, end_bpm: 120.0, shape: Shape::Step }];
         let master = channels.len() - 1;
-        Self { plan: Plan { tempo, meter: vec![], length: 8.0, channels, master, edges, plugins, tracks }, make: Box::new(make) }
+        Self { plan: Plan { tempo, meter: vec![], length: 8.0, channels, master, edges, plugins, tracks, taps: vec![] }, make: Box::new(make) }
     }
 
     fn engine(&self, workers: usize) -> (Engine, Host) {
@@ -409,6 +409,79 @@ fn one_thread_can_control_and_compute() {
     assert!(bits(&out) == bits(&reference) && engine.status().underruns == 0);
     engine.park(&mut host);
     assert!(engine.parked() && !engine.step(&mut host, 0));
+}
+
+fn tapped(song: &Song, workers: usize, at: i64, blocks: u32) -> (Pcm, Vec<Pcm>) {
+    song.run(workers, |e, h| {
+        e.start(h, at, None, blocks).unwrap();
+        let mut taps = vec![Pcm::new(); song.plan.taps.len()];
+        let mut out = Pcm::new();
+        for _ in 0..blocks {
+            for (i, t) in taps.iter_mut().enumerate() {
+                let block = loop {
+                    match e.tap(i) {
+                        Some(b) => break b,
+                        None => std::thread::yield_now(),
+                    }
+                };
+                t.extend((0..FRAMES).map(|i| [block[0][i], block[1][i]]));
+            }
+            out.extend(pull(e, h, 1));
+        }
+        (out, taps)
+    })
+}
+
+/// Spec §52.5.
+#[test]
+fn taps_add_up_to_the_master() {
+    let mut song = large();
+    // The buses go to the master, and so do half of the tracks.
+    for (i, at) in [(8, Place::PostFader), (9, Place::PostFader)].into_iter().chain((4..8).map(|i| (i, Place::PostFader))) {
+        song.plan.taps.push(Tap { from: i, at, gain: Curve::constant(0.0) });
+    }
+    let plain = large().render(2, 0, None, 1500);
+    let (out, taps) = tapped(&song, 1, 0, 1500);
+    assert!(bits(&out) == bits(&plain), "taps after the faders change nothing");
+    let sum: Pcm = (0..out.len()).map(|i| [0, 1].map(|c| taps.iter().map(|t| t[i][c] as f64).sum::<f64>() as f32)).collect();
+    assert!(loudest(&out) > 0.1 && difference(&sum, &out) < 1e-6, "{}", difference(&sum, &out));
+    let (again, others) = tapped(&song, 4, 0, 1500);
+    assert!(bits(&again) == bits(&out) && others.iter().zip(&taps).all(|(a, b)| bits(a) == bits(b)));
+}
+
+#[test]
+fn taps_before_the_effects_and_the_fader() {
+    let counted = |inserts: &[usize]| {
+        let mut channels = vec![channel("t", Some(0), inserts), channel("late", Some(2), &[3]), channel("bus", None, &[]), channel("master", None, &[])];
+        channels[0].gain = Curve::constant(-200.0);
+        channels[2].gain = Curve::constant(-6.0);
+        let mut song = Song::new(channels, vec![edge("a", 0, 2), edge("b", 1, 2), edge("c", 2, 3)], vec![], || vec![Box::new(Counter(0)), Echo::new(64, 700, 0.0), Box::new(Counter(0)), Echo::new(333, 1000, 0.0)]);
+        if inserts.is_empty() {
+            // Each plugin belongs to a channel.
+            song.plan.channels[3].inserts.push(1);
+        }
+        song
+    };
+    for inserts in [&[][..], &[1]] {
+        let mut song = counted(inserts);
+        let muted = Curve(vec![Key { beat: 0.0, value: 0.0, shape: Shape::Step }, Key { beat: 0.5, value: -200.0, shape: Shape::Step }]);
+        for (from, at) in [(0, Place::PreEffects), (0, Place::PreFader), (0, Place::PostFader), (1, Place::PreEffects), (2, Place::PreFader)] {
+            song.plan.taps.push(Tap { from, at, gain: Curve::constant(0.0) });
+        }
+        song.plan.taps.push(Tap { from: 0, at: Place::PreEffects, gain: muted });
+        for at in [0, 12_800] {
+            let (_, taps) = tapped(&song, 2, at, 200);
+            // The counters tell the sample. Before the song starts they have counted the latency.
+            let first = taps[0][0][0];
+            assert!(taps[0].windows(2).all(|w| w[1][0] > w[0][0]), "the source as it is");
+            assert!(difference(&taps[0], &taps[3]) == 0.0, "two sources lie on the same sample");
+            assert!((taps[0][1000][0] - first - 1000.0 / 1e6).abs() < 1e-7);
+            assert!(loudest(&taps[2]) == 0.0 && loudest(&taps[1]) > 0.0, "the fader is closed");
+            assert!(loudest(&taps[4]) > 0.0);
+            let end = 12_000 - at.min(12_000) as usize;
+            assert!(difference(&taps[5][..end], &taps[0][..end]) == 0.0 && loudest(&taps[5][end..]) == 0.0, "a mute of the song");
+        }
+    }
 }
 
 #[test]

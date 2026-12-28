@@ -53,6 +53,18 @@ async function render(made: { plan: any; sources: any[] }, { workers = 1, on = a
   return { hash, peak, finite, ms, steady, status, traps: await s.dispose() };
 }
 
+// Stems (spec §52.5): all channels that go to the master add up to it, sample by sample.
+{
+  const made = song(), out = [0, 1].map(() => [] as number[]), sums = [0, 1].map(() => [] as number[]);
+  made.plan.taps = [0, 1, 2, 3, 4, 5, 6].map((from) => ({ from, at: 2, gain: 0 }));
+  const e = await createEngine({ engine, relay, workers: 2 }), s = await e.load(made.plan, made.sources.map((x) => ({ ...(typeof x.module !== "string" && { memory: "shared" as const }), ...x })));
+  let at = 0;
+  await s.render({ frames: 96000, onTap: (_, ...c) => c.forEach((x, i) => x.forEach((v, k) => { sums[i][at + k] = (sums[i][at + k] ?? 0) + v; })), onBlock(...c) { c.forEach((x, i) => x.forEach((v, k) => { out[i][at + k] = v; })); at += 128; } });
+  await s.dispose();
+  const worst = Math.max(...out.map((c, i) => c.reduce((m, v, k) => Math.max(m, Math.abs(v - sums[i][k])), 0)));
+  check("stems add up to the master", at >= 96000 && worst < 1e-6 && out[0].some((v) => Math.abs(v) > 0.05), `differ by ${worst}`);
+}
+
 // Safari limits the memories of a page and keeps unused ones, so songs one after the other must share theirs.
 {
   const Real = WebAssembly.Memory, made = [], hashes = new Set(), errors = [], again = song();

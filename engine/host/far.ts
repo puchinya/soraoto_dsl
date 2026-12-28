@@ -205,10 +205,13 @@ class Song implements AnySong {
     return this.#updating = run();
   }
   #updating: Promise<void> = Promise.resolve();
-  async render({ onBlock, onRendered, ...options }: Parameters<Whole["render"]>[0]) {
-    await this.#call("render", [options], { part({ audio, share }: { audio?: Float32Array; share?: number }) {
+  async render({ onBlock, onRendered, onTap, ...options }: Parameters<Whole["render"]>[0]) {
+    await this.#call("render", [options, !!onTap], { part({ audio, share, taps = 0 }: { audio?: Float32Array; share?: number; taps?: number }) {
       if (share !== undefined) onRendered?.(share);
-      for (let at = 0; audio && at < audio.length; at += 256) onBlock(audio.subarray(at, at + 128), audio.subarray(at + 128, at + 256));
+      for (let at = 0; audio && at < audio.length;) for (let tap = 0; tap <= taps; tap++, at += 256) {
+        const block = [audio.subarray(at, at + 128), audio.subarray(at + 128, at + 256)] as const;
+        if (tap < taps) onTap!(tap, ...block); else onBlock(...block);
+      }
     } });
   }
   async dispose(): Promise<string[]> {

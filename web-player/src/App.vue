@@ -16,6 +16,7 @@ import PluginBrowser from "./components/PluginBrowser.vue";
 import ServerDialog from "./components/ServerDialog.vue";
 import ScreenTabs from "./components/ScreenTabs.vue";
 import SettingsDialog from "./components/SettingsDialog.vue";
+import StemsDialog from "./components/StemsDialog.vue";
 import SongSettings from "./components/SongSettings.vue";
 import SourcePane from "./components/SourcePane.vue";
 import SplitBar from "./components/SplitBar.vue";
@@ -72,7 +73,7 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
     <ScreenTabs v-if="desk.upright" />
     <WelcomeScreen v-if="desk.welcome" />
     <div v-if="store.busy" id="busyOverlay" class="busy" role="status"><div><span class="spinner" />{{ t(state.doing.key, state.doing.values ?? {}) }}</div></div>
-    <SettingsDialog /><ServerDialog /><HistoryDialog /><AskDialog /><MenuPopup />
+    <SettingsDialog /><ServerDialog /><HistoryDialog /><StemsDialog /><AskDialog /><MenuPopup />
   </div>
   <HelpPane v-if="desk.help !== null" />
 </template>

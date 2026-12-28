@@ -79,6 +79,8 @@ import { createEngine } from "./host/engine.ts";
 const engine = await createEngine({ engine: engineWasm, relay: relayWasm, sampleRate: 48000, workers: 4 });
 const song = await engine.load(plan, [{ module: toneWasm, memory: "shared", preset: "sine", params: { level: 0.5 } }]);
 await song.render({ onBlock(left, right) { /* 128サンプルずつ。必要なら写す */ } });
+// planの`taps`に`{ from, at, gain }`を並べると、channelごとの音も同じ描画で取り出せる(§52.5)。`at`は0がエフェクトの前、1がfaderの前、2が後
+await song.render({ onTap(tap, left, right) { /* onBlockの直前に、tapsの順で来る */ }, onBlock() {} });
 await song.dispose();
 ```
 

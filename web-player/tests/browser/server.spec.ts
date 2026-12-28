@@ -69,7 +69,7 @@ test("the dialog tells the places, and a revoked page has to ask again", async (
 const song = (plugin: string, id: string, words: string, state = "") => `title: "Served"\ntempo: 120\nimport plugin ${plugin} from "server:${id}"\ntrack Voice { sound: ${plugin}${state}  performance: vocal { language: "ja" } }\nsection A 2 {\n  Voice { @2 c4 d | e4 f | }\n  Voice.lyrics { "${words}" }\n}\narrangement { A }\n`;
 const status = (page: Page) => page.locator("#status"), says = (page: Page, key: string) => expect(status(page)).toHaveAttribute("data-status", key, { timeout: 25_000 });
 async function peakOf(page: Page) {
-  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 20_000 }).catch(async () => { throw new Error(`no download: ${await status(page).innerText()}`); }), (async () => { await page.getByRole("button", { name: "Save and export" }).click(); await page.getByRole("menuitem", { name: /WAV/ }).click(); })()]), wav = readFileSync(await download.path());
+  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 20_000 }).catch(async () => { throw new Error(`no download: ${await status(page).innerText()}`); }), (async () => { await page.getByRole("button", { name: "Save and export" }).click(); await page.getByRole("menuitem", { name: "Export WAV", exact: true }).click(); })()]), wav = readFileSync(await download.path());
   let peak = 0;
   for (let at = 44; at + 3 <= wav.length; at += 3) peak = Math.max(peak, Math.abs(wav.readIntLE(at, 3)));
   return peak / 2 ** 23;

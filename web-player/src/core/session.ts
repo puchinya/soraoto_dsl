@@ -15,6 +15,7 @@ import type { Levels } from "./loudness.ts";
 import type { Document } from "./document.ts";
 import { Log } from "./log.ts";
 import type { Audible, Playing, Sound } from "./player.ts";
+import { type StemChoice, type StemSource, stemFiles, stemSettings, writeStems } from "./stems.ts";
 import type { WavOptions } from "./wav.ts";
 import { type Compiler, type Made, SONG, errorsOf, placeOf } from "./song.ts";
 
@@ -72,11 +73,12 @@ export interface Services {
     load(made: Made, context: AudioContext, audible: Audible): Promise<Playing>;
     ahead(made: Made, sampleRate: () => number): Promise<{ done: Promise<void>; dispose(): Promise<unknown> } | null>;
     render(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic">, audible: Audible, onProgress: (share: number) => void): Promise<Sound>;
+    stems(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic" | "tap"> & { channels: string[] }): StemSource;
   };
   encodeWav(sound: Sound, options: WavOptions): Uint8Array<ArrayBuffer>;
   encodeOpus(sound: Sound, options: { normalize: Render["normalize"]; title: string }): Promise<Uint8Array<ArrayBuffer>>;
   createContext(latency: Output["latency"]): AudioContext;
-  save(bytes: Uint8Array<ArrayBuffer>, name: string, type: string): void;
+  save(bytes: Uint8Array<ArrayBuffer> | Blob, name: string, type: string): void;
   /** Resolves when the screen has shown the state. */
   painted(): Promise<void>;
   /** Calls back once with the time of the next picture. */
@@ -608,32 +610,52 @@ export class Session {
     } finally { this.#set({ mode: "idle" }); }
   }
 
-  async render(format: "wav" | "opus") {
+  /** Renders what plays to a file. `write` gives its bytes, the end of its name and its type. */
+  async #write(write: (made: Made, percent: (detail: string) => (share: number) => void) => Promise<{ bytes: Uint8Array<ArrayBuffer> | Blob; end: string; type: string }>) {
     if (this.#state.mode !== "idle" || this.#state.cannotPlay !== null) return;
-    const opus = format === "opus";
     await this.#enter("rendering", "doing.preparing");
     try {
       await this.settle();
       const { made } = this.#state;
       if (!made || errorsOf(made).length) return;
-      const settings = renderSettings(made), sampleRate = opus ? 48000 : settings.sampleRate, detail = opus ? "Opus" : `${settings.bitDepth}-bit WAV`;
-      this.say("", "status.rendering", { rate: sampleRate, detail });
-      this.#set({ doing: { key: "doing.rendering", values: { detail, percent: 0 } } });
-      // The loaded song would share the processor with the rendering.
-      await this.#release();
-      const sound = await this.#services.player.render(made, { ...settings, sampleRate }, this.#audible, (share) => {
-        const percent = Math.min(100, Math.round(share * 100));
-        if (percent !== this.#state.doing.values?.percent) this.#set({ doing: { key: "doing.rendering", values: { detail, percent } } });
-      });
-      const title = this.#title;
-      const bytes = opus ? await this.#services.encodeOpus(sound, { normalize: settings.normalize, title }) : this.#services.encodeWav(sound, settings);
-      const name = `${title.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "-")}-${settings.name}.${format}`;
-      this.#services.save(bytes, name, opus ? "audio/ogg" : "audio/wav");
-      this.say("ok", "status.rendered", { name, size: (bytes.byteLength / 1024 / 1024).toFixed(1) });
+      const { bytes, end, type } = await write(made, (detail) => {
+        this.#set({ doing: { key: "doing.rendering", values: { detail, percent: 0 } } });
+        return (share) => {
+          const percent = Math.min(100, Math.round(share * 100));
+          if (percent !== this.#state.doing.values?.percent) this.#set({ doing: { key: "doing.rendering", values: { detail, percent } } });
+        };
+      }), name = `${this.#file}-${end}`;
+      this.#services.save(bytes, name, type);
+      this.say("ok", "status.rendered", { name, size: ((bytes instanceof Blob ? bytes.size : bytes.byteLength) / 1024 / 1024).toFixed(1) });
     } catch (e) {
       console.error(e);
       this.say("error", "status.renderFailed", { message: messageOf(e) });
     } finally { this.#set({ mode: "idle" }); }
+  }
+  /** The title as the beginning of a file name. */
+  get #file() { return this.#title.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "-"); }
+
+  render(format: "wav" | "opus") {
+    const opus = format === "opus";
+    return this.#write(async (made, percent) => {
+      const settings = renderSettings(made), sampleRate = opus ? 48000 : settings.sampleRate, detail = opus ? "Opus" : `${settings.bitDepth}-bit WAV`;
+      this.say("", "status.rendering", { rate: sampleRate, detail });
+      const progress = percent(detail);
+      // The loaded song would share the processor with the rendering.
+      await this.#release();
+      const sound = await this.#services.player.render(made, { ...settings, sampleRate }, this.#audible, progress);
+      const bytes = opus ? await this.#services.encodeOpus(sound, { normalize: settings.normalize, title: this.#title }) : this.#services.encodeWav(sound, settings);
+      return { bytes, end: `${settings.name}.${format}`, type: opus ? "audio/ogg" : "audio/wav" };
+    });
+  }
+  /** Channels of the song one by one. What the reader does not choose is as the song says. */
+  renderStems(choice: StemChoice) {
+    return this.#write(async (made, percent) => {
+      const settings = checked({ ...stemSettings(made), ...choice }), files = stemFiles(`${this.#file}-${settings.name}`, settings.channels), progress = percent(`${files.length} × ${settings.bitDepth}-bit WAV`);
+      if (!files.length) throw new Error("no track is chosen");
+      await this.#release();
+      return { bytes: await writeStems(files, settings, this.#services.player.stems(made, settings), progress), end: `${settings.name}.zip`, type: "application/zip" };
+    });
   }
 
   /** Another output of this device. Only another latency ends what plays. */
@@ -661,11 +683,12 @@ export class Session {
   }
 }
 
-/** What this player can write of the first `render` of a song. */
-export function renderSettings({ song }: Pick<Made, "song">): Render & WavOptions {
-  const settings: Render = song.renders[0] ?? { name: "Main", sampleRate: song.sampleRate, bitDepth: song.bitDepth, normalize: "off", dither: "tpdf", ditherSeed: 0, deterministic: false, tailLimit: 10 }, { name, sampleRate, bitDepth, channels } = settings;
-  if (channels) throw new Error(`render ${name} asks for single tracks, which this player cannot write`);
-  if (bitDepth !== 16 && bitDepth !== 24) throw new Error(`This player writes 16 or 24 bits, not ${bitDepth}`);
+/** What this player can write of the first `render` of a song that has no `tracks`. */
+export const renderSettings = ({ song }: Pick<Made, "song">): Render & WavOptions =>
+  checked(song.renders.find((r) => !r.channels) ?? { name: "Main", sampleRate: song.sampleRate, bitDepth: song.bitDepth, normalize: "off", dither: "tpdf", ditherSeed: 0, deterministic: false, tailLimit: 10, tap: "post_fader" });
+function checked<R extends Render>(settings: R): R & WavOptions {
+  const { bitDepth, sampleRate } = settings;
+  if (bitDepth !== 16 && bitDepth !== 24 && bitDepth !== 32) throw new Error(`This player writes 16, 24 or 32 bits, not ${bitDepth}`);
   if (sampleRate < 8000 || sampleRate > 192000) throw new Error(`This player writes 8 to 192 kHz, not ${sampleRate / 1000} kHz`);
   return { ...settings, bitDepth };
 }
