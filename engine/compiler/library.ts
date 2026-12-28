@@ -194,13 +194,13 @@ function voicing(c: Chord, low: number, high: number, voices: number, previous: 
   // Costs grow with each voice, so a start that is worse already ends there.
   const search = (from: number, sum: number, missing: number) => {
     const n = pick.length;
+    if (missing > voices - n) return;
     if (n === voices) {
       const span = pick[n - 1] - pick[0];
       const costs = previous ? [sum, Math.max(...pick.map((p, i) => Math.abs(p - previous[i]))), span, pick.reduce((a, b) => a + b, 0), ...pick] : [span, pick.reduce((a, p) => a + Math.abs(p - middle), 0), ...pick];
       if (!best || better(costs, cost)) { best = [...pick]; cost = costs; }
       return;
     }
-    if (missing > voices - n) return;
     for (let i = from; i <= pitches.length - (voices - n); i++) {
       const p = pitches[i], next = previous ? sum + Math.abs(p - previous[n]) : n ? p - pick[0] : 0;
       if (best && next > cost[0]) { if (previous && p < previous[n]) continue; break; }
