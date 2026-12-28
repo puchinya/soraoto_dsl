@@ -1,4 +1,5 @@
 // What runs every minute: revoking, and every fifth minute the usage of the relay.
+import { ask, dates, type Row } from "./ask.ts";
 import type { Env } from "./env.ts";
 import { day, KEPT, periodStart } from "./period.ts";
 import { SETTLED } from "./relay.ts";
@@ -35,20 +36,6 @@ async function revoke(env: Env, now: number) {
   return results.length;
 }
 
-type Row = { sum: { egressBytes: number }; dimensions?: { datetimeHour: string } };
-
-/** Only what is sent to a client is paid for. Each code is asked for alone, because the busy ones would blur the others. */
-async function ask(env: Env, filter: string, hourly: boolean): Promise<Row[]> {
-  const query = `{ viewer { accounts(filter: { accountTag: ${JSON.stringify(env.ACCOUNT_ID)} }) { callsTurnUsageAdaptiveGroups(limit: 1000, filter: { ${filter} }${hourly ? ", orderBy: [datetimeHour_ASC]" : ""}) { ${hourly ? "dimensions { datetimeHour } " : ""}sum { egressBytes } } } } }`;
-  const r = await fetch(env.USAGE_API, { method: "POST", headers: { authorization: `Bearer ${env.USAGE_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ query }), signal: AbortSignal.timeout(10_000) });
-  const v = await r.json<{ data?: { viewer: { accounts: { callsTurnUsageAdaptiveGroups: Row[] }[] } }; errors?: unknown[] | null }>();
-  const rows = v.data?.viewer.accounts[0]?.callsTurnUsageAdaptiveGroups;
-  if (!r.ok || v.errors?.length || !rows) throw new Error("usage");
-  return rows;
-}
-
-const dates = (from: string, to: string) => `date_geq: "${from}", date_leq: "${to}"`;
-
 function perDay(env: Env, code: number, rows: Row[]) {
   const days = new Map<string, number>();
   for (const r of rows) { const d = r.dimensions!.datetimeHour.slice(0, 10); days.set(d, (days.get(d) ?? 0) + r.sum.egressBytes); }
@@ -64,6 +51,7 @@ async function count(env: Env, now: number, requests: number) {
   } catch { /* It is unknown soon, and nothing is issued then. */ }
   const { results } = await env.DB.prepare("SELECT id, tag, checked FROM codes WHERE issued IS NOT NULL AND COALESCE(checked, 0) < issued + ? ORDER BY COALESCE(checked, 0) LIMIT ?")
     .bind(SETTLED, Math.min(CODES, requests - 2)).all<{ id: number; tag: string; checked: number | null }>();
+  // Each code is asked for alone, because the busy ones would blur the others.
   await each(results, async c => {
     // From where it was last known, in case the runs in between were missed.
     const from = day(Math.max(now - 30 * DAY, Math.min(now, c.checked ?? now) - DAY));

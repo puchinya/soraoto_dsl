@@ -76,10 +76,14 @@ npm run codes -- production issue --name "自宅のMac" --memo "居間" --field 
 3. TURNのキーを、開発用と本番用に分けて作る。
 4. アカウントの分析(Account Analytics)を読むだけのトークンを作る。
 5. Cloudflareの請求の画面で期間の始まりの日を確かめ、1日でなければ`wrangler.jsonc`の`PERIOD_DAY`(1〜28、UTC)を直す。
-6. 公開した後、Secretを登録する。値は、コマンドが尋ねたときに貼る。
+6. Secretを登録する。値は、コマンドが尋ねたときに貼る。画面には出さず、使えることを確かめてから登録する。Workerがまだなければ、中身のないWorkerが作られる。
 
 ```bash
-npx wrangler secret put TURN_KEY_ID --env dev
+npx wrangler login
+```
+
+```bash
+npm run secrets -- dev
 ```
 
 | Secret | 内容 |

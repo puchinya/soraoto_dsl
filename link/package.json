@@ -6,7 +6,8 @@
   "scripts": {
     "check": "tsc -p . && tsc -p tsconfig.scripts.json",
     "test": "node --test --test-timeout=60000 --test-force-exit test/*.test.ts",
-    "codes": "node scripts/codes.ts"
+    "codes": "node scripts/codes.ts",
+    "secrets": "node scripts/secrets.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
