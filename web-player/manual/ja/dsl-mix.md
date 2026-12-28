@@ -95,3 +95,11 @@ Lead.sound.filter_cutoff { 900hz -> 5khz ease_in | ~ | 5khz -> 1.5khz | ~ | }
 | `Piano.sustain { 1 }` | ペダル |
 
 セクションが終わると、トラックに書いた値に戻ります。縦の線を1つも書かないと、セクション全体を使って変わります。
+
+## 決まりのすべて {#reference}
+
+- [トラックとチャンネル](lang-channels.md)
+- [音源とエフェクトの指定](lang-devices.md)
+- [センドとダッキング](lang-routing.md)
+- [オートメーション](lang-automation.md)
+- [モジュレーション](lang-modulation.md)

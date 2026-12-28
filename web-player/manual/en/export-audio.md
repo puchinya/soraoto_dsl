@@ -30,7 +30,7 @@ A WAV file has 48 kHz and 24 bits unless you choose otherwise. To change it, add
 | **Sample rate** | From 8 to 192 kHz. For the same as a CD, 44.1 kHz |
 | **Bit depth** | 16 or 24 bits |
 | **Normalize** | Turns the whole song down only if it would distort. It never turns a soft song up |
-| **Longest tail** | How long to wait for the last sound |
+| **Longest tail** | How long to wait for the last sound. In this version, it does not change the length of the file |
 
 Opus always has 48 kHz and about 160 kbit/s.
 

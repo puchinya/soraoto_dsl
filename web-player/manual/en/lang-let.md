@@ -42,7 +42,7 @@ The form on the right of the `=` decides the kind.
 | `drums { … }` | A fragment of drums | Inside the `{ }` of a drum part |
 | `chords { … }` | A fragment of chords | Inside `chords { }` |
 | `lyrics { … }` | A fragment of lyrics | Inside `Lead.lyrics { }` |
-| `curve { … }` | A movement of a value | Inside the `{ }` of an automation |
+| `curve { … }` | A movement of a value | An automation, as in `Lead.gain: $name`, and `pitch_curve` of a note |
 | `effects { … }` | A chain of effects | Inside `effects { }` |
 | `SuperSynth.ep_keys { … }` | An instrument or effect with its controls | `sound:`, inside `effects { }` |
 | Anything else | A value or a calculation | Settings, arguments and expressions |

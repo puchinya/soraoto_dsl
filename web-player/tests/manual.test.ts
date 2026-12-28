@@ -2,9 +2,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { SCALE_NAMES } from "../../engine/compiler/chords.ts";
+import { CODES } from "../../engine/compiler/diagnostics.ts";
+import { TERMINALS } from "../../engine/compiler/lexer.ts";
 import { STANDARD } from "../../engine/compiler/library.ts";
 import { OPERATORS } from "../../engine/compiler/macros.ts";
-import { SPOKEN } from "../../engine/compiler/mix.ts";
+import { ALLOWED, SPOKEN } from "../../engine/compiler/mix.ts";
+import { FAMILIES } from "../../engine/compiler/performance.ts";
 import { FUNCTIONS, TYPES } from "../../engine/compiler/values.ts";
 import { ABOUT, DEVICES, INSTALL, fixOf } from "../src/components/about.ts";
 import { KEYS } from "../src/components/keys.ts";
@@ -12,7 +16,7 @@ import { type PackedManual, exampleIn, folded, search, unpacked } from "../src/c
 import { errorsOf } from "../src/core/song.ts";
 import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
-import { type Language, manualInApp, manualFiles, descriptions, devices, firstOf, manualFolders, manualOf } from "../scripts/manual.ts";
+import { type Language, manualInApp, manualFiles, descriptions, devices, firstOf, grammar, manualFolders, manualOf } from "../scripts/manual.ts";
 import { markdown } from "../scripts/markdown.ts";
 import { compileSong } from "../scripts/songs.ts";
 
@@ -25,7 +29,7 @@ test("both languages have the same pages, headings, figures and examples", () =>
     figures: [...manuals[l].used.figures].map((f) => f.replace(`/${l}/`, "/")), keys: manuals[l].used.keys,
   });
   assert.deepEqual(shape("en"), shape("ja"));
-  assert.equal(Object.keys(manuals.ja.pages).length, 83);
+  assert.equal(Object.keys(manuals.ja.pages).length, 106);
   for (const l of languages) for (const p of Object.values(manuals[l].pages)) assert(p.words.length > 2 && p.title && p.lead, `${l}/${p.id}`);
 });
 
@@ -61,6 +65,22 @@ test("the reference of the language has every type, function and operator of the
     assert.deepEqual(sorted(rows("lang-functions").filter((c) => c.endsWith(")"))), sorted(Object.entries(FUNCTIONS).map(([name, args]) => `${name}(${args.join(", ")})`)), l);
     assert.deepEqual(sorted([...pages["lang-streams"].html.matchAll(/<h2 id="[^"]+">(<code>.*?)<\/h2>/g)].flatMap((m) => codes(m[1]))), sorted(Object.keys(OPERATORS)), l);
     for (const { args } of Object.values(OPERATORS)) for (const a of args) assert(pages["lang-streams"].html.includes(`<code>${a}</code>`), `${l}: ${a}`);
+  }
+});
+
+test("the reference of the language leaves out no word, setting, error or rule", () => {
+  const codes = (html: string) => new Set([...html.matchAll(/<code>(.*?)<\/code>/g)].map((m) => m[1]));
+  const reserved = /^RESERVED = \(\?:(.*?)\)/m.exec(TERMINALS)![1].split("|"), families = Object.entries(FAMILIES).flatMap(([name, f]) => [name, ...[f.options, f.attributes, f.controls].flatMap((o) => Object.keys(o))]).map((k) => k.replace(/\.\*$/, ""));
+  assert(reserved.length > 40);
+  for (const l of languages) {
+    const { pages, used } = manuals[l], index = codes(pages["lang-index"].html), lexical = codes(pages["lang-lexical"].html);
+    for (const word of reserved) assert(lexical.has(word) && index.has(word), `${l}: ${word}`);
+    for (const word of [...Object.values(ALLOWED).flat(), ...families, ...Object.keys(FUNCTIONS), ...Object.keys(OPERATORS), ...Object.keys(STANDARD), ...TYPES, ...SCALE_NAMES]) assert(index.has(word), `${l}: ${word}`);
+    for (const [name, f] of Object.entries(FAMILIES)) for (const key of [f.options, f.attributes, f.controls].flatMap((o) => Object.keys(o))) assert(pages["lang-performance"].html.includes(key.replace(/(pedal)\..*|\.\*$/, "$1")), `${l}: ${name}.${key}`);
+    for (const [kind, items] of Object.entries(ALLOWED)) for (const item of items) assert(pages["lang-channels"].html.includes(`<code>${item}`), `${l}: ${kind}.${item}`);
+    for (const name of SCALE_NAMES) assert(codes(pages["lang-song"].html).has(name), `${l}: ${name}`);
+    assert.deepEqual([...pages["lang-errors"].html.matchAll(/<code>([A-Z]+-\d{4})<\/code>/g)].map((m) => m[1]).sort(), [...new Set(Object.values(CODES).map((c) => String(c).replace(/^SORAOTO-/, "")))].sort(), l);
+    assert.deepEqual([...used.grammar].sort(), Object.keys(grammar()).sort(), l);
   }
 });
 
@@ -150,7 +170,7 @@ test("the search finds pages by the words of people", () => {
   assert.equal(first("ja", "音が出ない"), "no-sound"); assert.equal(first("ja", "鳴らない"), "no-sound"); assert.equal(first("ja", "プツプツ"), "dropouts"); assert.equal(first("ja", "ぷつぷつ"), "dropouts");
   assert.equal(first("ja", "ショートカット"), "keys"); assert.equal(first("ja", "GOOGLE drive"), "sync"); assert.equal(first("ja", "同期できない"), "not-synced"); assert.equal(first("ja", "ビブラート"), "singing-pitch"); assert.equal(first("en", "sidechain"), "sidechain");
   for (const [word, page] of [["転調", "song-settings"], ["ラウドネス", "loudness"], ["曲線", "automation"]]) assert.equal(first("ja", word), page); assert.equal(first("ja", "ドラム 打ち込む"), "first-drums");
-  for (const [word, page] of [["マクロ 自作", "make-macro"], ["flat_map", "lang-streams"], ["clamp", "lang-functions"], ["match", "lang-expressions"]]) assert.equal(first("ja", word), page); assert.equal(first("en", "create a macro"), "make-macro");
+  for (const [word, page] of [["マクロ 自作", "make-macro"], ["flat_map", "lang-streams"], ["clamp", "lang-functions"], ["match", "lang-expressions"], ["予約語", "lang-lexical"], ["ダッキング", "lang-routing"], ["EBNF", "lang-grammar"]]) assert.equal(first("ja", word), page); assert.equal(first("en", "create a macro"), "make-macro");
   assert.equal(first("en", "no sound"), "no-sound"); assert.equal(first("en", "latency"), "delay"); assert.equal(first("en", "SHORTCUTS"), "keys");
   assert.deepEqual(search(manuals.ja, "  "), []); assert.deepEqual(search(manuals.ja, "ドラム ありえない言葉"), []);
   const [hit] = search(manuals.en, "Bluetooth earphones");
@@ -164,14 +184,14 @@ test("an address asks only for a name", () => {
 });
 
 test("the public pages, and what the app keeps", () => {
-  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 84);
+  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 107);
   assert.deepEqual(manualFolders().map((f) => `${f.slice(1)}/index.html`).sort(), [...files.keys()].filter((f) => f.endsWith("index.html")).sort());
   for (const [file, body] of files) {
     if (file.endsWith(".html")) for (const [, to] of String(body).matchAll(/(?:href|src)="\/(manual\/[^"#]*)/g)) assert(files.has(to.endsWith("/") ? `${to}index.html` : to), `${file} → ${to}`);
     if (file.endsWith(".webp")) assert(body.length <= 150_000, `${file} is ${body.length} bytes`);
   }
   const own = manualInApp(), kept = [...files].filter(([f]) => own.has(f));
-  assert(kept.reduce((n, [, b]) => n + b.length, 0) <= 3_000_000);
+  assert(kept.reduce((n, [, b]) => n + Buffer.byteLength(b), 0) <= 3_500_000);
   assert(kept.every(([f]) => /\.(json|webp)$/.test(f)) && kept.some(([f]) => f === "manual/en.json"));
   // The file has no text twice, and what is read from it is the whole manual.
   for (const l of languages) { const { used: _, ...whole } = manuals[l]; assert.deepEqual(unpacked(JSON.parse(String(files.get(`manual/${l}.json`))) as PackedManual), whole); }

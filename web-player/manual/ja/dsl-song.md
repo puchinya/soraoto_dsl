@@ -82,3 +82,9 @@ arrangement { Verse Chorus*2 Verse Chorus(key: +2) }
 ## コメントと空白 {#comments}
 
 `//`から行の終わりまでと、`/*`から`*/`までは、鳴らないメモになります。空白と改行は、見やすいように入れて構いません。ただし、`c4:2`のような音符の中には入れられません。
+
+## 決まりのすべて {#reference}
+
+- [曲の設定](lang-song.md)
+- [セクション](lang-section.md)
+- [アレンジ](lang-arrangement.md)

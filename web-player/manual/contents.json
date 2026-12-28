@@ -1669,11 +1669,54 @@
       },
       "pages": [
         {
-          "id": "lang-types",
+          "id": "lang-file",
           "chapter": {
             "ja": "言語の基本",
             "en": "Basics of the language"
           },
+          "words": {
+            "ja": [
+              "読み方",
+              "構文",
+              "全体",
+              "soraotoDSL",
+              "言語仕様"
+            ],
+            "en": [
+              "how to read",
+              "syntax",
+              "overview",
+              "language"
+            ]
+          }
+        },
+        {
+          "id": "lang-lexical",
+          "words": {
+            "ja": [
+              "コメント",
+              "空白",
+              "名前",
+              "識別子",
+              "予約語",
+              "文字列",
+              "エスケープ",
+              "数"
+            ],
+            "en": [
+              "comment",
+              "blank",
+              "name",
+              "identifier",
+              "reserved word",
+              "string",
+              "escape",
+              "number"
+            ]
+          }
+        },
+        {
+          "id": "lang-types",
           "words": {
             "ja": [
               "型",
@@ -1693,6 +1736,410 @@
               "norm",
               "pitch",
               "beatduration"
+            ]
+          }
+        },
+        {
+          "id": "lang-names",
+          "words": {
+            "ja": [
+              "スコープ",
+              "名前空間",
+              "名前解決",
+              "変数の範囲"
+            ],
+            "en": [
+              "scope",
+              "namespace",
+              "name resolution"
+            ]
+          }
+        },
+        {
+          "id": "lang-import",
+          "words": {
+            "ja": [
+              "import",
+              "plugin",
+              "モジュール",
+              "読み込み",
+              "state",
+              "files",
+              "slots"
+            ],
+            "en": [
+              "import",
+              "plugin",
+              "module",
+              "state",
+              "files",
+              "slots"
+            ]
+          }
+        },
+        {
+          "id": "lang-song",
+          "chapter": {
+            "ja": "曲の構造",
+            "en": "Structure of a song"
+          },
+          "words": {
+            "ja": [
+              "title",
+              "tempo",
+              "meter",
+              "key",
+              "tuning",
+              "sample_rate",
+              "bit_depth",
+              "調",
+              "音階",
+              "スケール",
+              "拍子"
+            ],
+            "en": [
+              "title",
+              "tempo",
+              "meter",
+              "key",
+              "tuning",
+              "sample_rate",
+              "bit_depth",
+              "scale"
+            ]
+          }
+        },
+        {
+          "id": "lang-section",
+          "words": {
+            "ja": [
+              "section",
+              "小節数",
+              "派生",
+              "バリエーション",
+              "テンポ変化",
+              "写す"
+            ],
+            "en": [
+              "section",
+              "bars",
+              "variation",
+              "tempo change",
+              "copy"
+            ]
+          }
+        },
+        {
+          "id": "lang-arrangement",
+          "words": {
+            "ja": [
+              "arrangement",
+              "演奏順",
+              "移調",
+              "くり返し"
+            ],
+            "en": [
+              "arrangement",
+              "order",
+              "transpose",
+              "repeat"
+            ]
+          }
+        },
+        {
+          "id": "lang-output",
+          "words": {
+            "ja": [
+              "render",
+              "export",
+              "midi",
+              "ppq",
+              "mpe",
+              "normalize"
+            ],
+            "en": [
+              "render",
+              "export",
+              "midi",
+              "ppq",
+              "mpe",
+              "normalize"
+            ]
+          }
+        },
+        {
+          "id": "lang-notes",
+          "chapter": {
+            "ja": "演奏",
+            "en": "Performance"
+          },
+          "words": {
+            "ja": [
+              "音符",
+              "休符",
+              "和音",
+              "オクターブ",
+              "長さ",
+              "強さ",
+              "三連符",
+              "アクセント",
+              "スタッカート",
+              "タイ"
+            ],
+            "en": [
+              "note",
+              "rest",
+              "octave",
+              "length",
+              "strength",
+              "triplet",
+              "accent",
+              "staccato",
+              "tie"
+            ]
+          }
+        },
+        {
+          "id": "lang-parts",
+          "words": {
+            "ja": [
+              "loop",
+              "bar",
+              "pickup",
+              "voice",
+              "free",
+              "弱起",
+              "アウフタクト",
+              "声部",
+              "パート"
+            ],
+            "en": [
+              "loop",
+              "bar",
+              "pickup",
+              "voice",
+              "free",
+              "upbeat",
+              "part"
+            ]
+          }
+        },
+        {
+          "id": "lang-attributes",
+          "words": {
+            "ja": [
+              "gate",
+              "articulation",
+              "grace",
+              "pitch_curve",
+              "前打音",
+              "ベンド",
+              "属性"
+            ],
+            "en": [
+              "gate",
+              "articulation",
+              "grace",
+              "pitch_curve",
+              "ornament",
+              "bend",
+              "attribute"
+            ]
+          }
+        },
+        {
+          "id": "lang-drums",
+          "words": {
+            "ja": [
+              "レーン",
+              "マス",
+              "ロール",
+              "フラム",
+              "ゴーストノート",
+              "ドラム"
+            ],
+            "en": [
+              "lane",
+              "cell",
+              "roll",
+              "flam",
+              "ghost note",
+              "drums"
+            ]
+          }
+        },
+        {
+          "id": "lang-chords",
+          "words": {
+            "ja": [
+              "コード記号",
+              "ローマ数字",
+              "ナッシュビル",
+              "voicing",
+              "root",
+              "分数コード"
+            ],
+            "en": [
+              "chord symbol",
+              "roman numeral",
+              "nashville",
+              "voicing",
+              "root",
+              "slash chord"
+            ]
+          }
+        },
+        {
+          "id": "lang-lyrics",
+          "words": {
+            "ja": [
+              "lyrics",
+              "歌詞",
+              "メリスマ",
+              "読み",
+              "ふりがな",
+              "alignment"
+            ],
+            "en": [
+              "lyrics",
+              "melisma",
+              "reading",
+              "alignment"
+            ]
+          }
+        },
+        {
+          "id": "lang-performance",
+          "words": {
+            "ja": [
+              "performance",
+              "technique",
+              "ギター",
+              "ベース",
+              "弦",
+              "フレット",
+              "ペダル",
+              "sustain",
+              "管楽器",
+              "オルガン",
+              "ハープ"
+            ],
+            "en": [
+              "performance",
+              "technique",
+              "guitar",
+              "bass",
+              "string",
+              "fret",
+              "pedal",
+              "sustain",
+              "wind",
+              "organ",
+              "harp"
+            ]
+          }
+        },
+        {
+          "id": "lang-channels",
+          "chapter": {
+            "ja": "ミックス",
+            "en": "Mixing"
+          },
+          "words": {
+            "ja": [
+              "track",
+              "group",
+              "bus",
+              "master",
+              "instrument",
+              "gain",
+              "pan",
+              "width",
+              "humanize",
+              "same_key"
+            ],
+            "en": [
+              "track",
+              "group",
+              "bus",
+              "master",
+              "instrument",
+              "gain",
+              "pan",
+              "width",
+              "humanize",
+              "same_key"
+            ]
+          }
+        },
+        {
+          "id": "lang-devices",
+          "words": {
+            "ja": [
+              "sound",
+              "effects",
+              "プリセット",
+              "つまみ",
+              "音源の指定"
+            ],
+            "en": [
+              "sound",
+              "effects",
+              "preset",
+              "control"
+            ]
+          }
+        },
+        {
+          "id": "lang-routing",
+          "words": {
+            "ja": [
+              "send",
+              "duck",
+              "pre",
+              "ダッキング",
+              "信号の流れ"
+            ],
+            "en": [
+              "send",
+              "duck",
+              "pre",
+              "ducking",
+              "signal flow"
+            ]
+          }
+        },
+        {
+          "id": "lang-automation",
+          "words": {
+            "ja": [
+              "オートメーション",
+              "curve",
+              "dynamics",
+              "ease_in",
+              "値の動き"
+            ],
+            "en": [
+              "automation",
+              "curve",
+              "dynamics",
+              "ease_in"
+            ]
+          }
+        },
+        {
+          "id": "lang-modulation",
+          "words": {
+            "ja": [
+              "modulate",
+              "LFO",
+              "sample_hold",
+              "揺らす"
+            ],
+            "en": [
+              "modulate",
+              "LFO",
+              "sample_hold"
             ]
           }
         },
@@ -1893,6 +2340,62 @@
               "pianovoicing",
               "guitarstrum",
               "arguments"
+            ]
+          }
+        },
+        {
+          "id": "lang-grammar",
+          "chapter": {
+            "ja": "付録",
+            "en": "Appendix"
+          },
+          "words": {
+            "ja": [
+              "文法",
+              "EBNF",
+              "構文規則",
+              "正規表現"
+            ],
+            "en": [
+              "grammar",
+              "EBNF",
+              "rules",
+              "regular expression"
+            ]
+          }
+        },
+        {
+          "id": "lang-errors",
+          "words": {
+            "ja": [
+              "エラー",
+              "警告",
+              "診断コード",
+              "SORAOTO-"
+            ],
+            "en": [
+              "error",
+              "warning",
+              "diagnostic code",
+              "SORAOTO-"
+            ]
+          }
+        },
+        {
+          "id": "lang-index",
+          "words": {
+            "ja": [
+              "索引",
+              "用語",
+              "記号",
+              "予約語の一覧",
+              "キーワード"
+            ],
+            "en": [
+              "index",
+              "terms",
+              "signs",
+              "keywords"
             ]
           }
         }

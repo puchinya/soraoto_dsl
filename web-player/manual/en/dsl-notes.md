@@ -92,5 +92,11 @@ To combine them, write the length, the sign, the strength, the `{ }` and the num
 
 ## Notes before and after a section {#pickup}
 
-- `pickup { @8 g4 a b | }` plays right before the section.
+- `pickup { @8 g4 a b }` plays right before the section.
 - `~:2` after the line that ends the last bar holds the last note into the next section.
+
+## All the rules {#reference}
+
+- [Notes](lang-notes.md)
+- [How a part is built](lang-parts.md)
+- [Items of a note](lang-attributes.md)

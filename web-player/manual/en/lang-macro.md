@@ -1,6 +1,6 @@
 # Definition of a macro
 
-`macro` makes a step that takes a performance and returns a new one. If this is your first one, start with [Create a macro](make-macro.md).
+`macro` makes a step that takes a performance and returns a new one. It is a function that changes notes, and not a macro that rewrites the source. If this is your first one, start with [Create a macro](make-macro.md).
 
 ```syntax
 macro Name($input: Notes, $argument: Type = default) -> Notes {

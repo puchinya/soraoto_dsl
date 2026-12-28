@@ -82,3 +82,9 @@ With `render Main { sample_rate: 44.1khz  bit_depth: 16bit }`, a WAV file has va
 ## Comments and spaces {#comments}
 
 Text from `//` to the end of the line, and between `/*` and `*/`, is a note to yourself and makes no sound. Add spaces and new lines as you like, but not inside a note such as `c4:2`.
+
+## All the rules {#reference}
+
+- [Settings of the song](lang-song.md)
+- [Sections](lang-section.md)
+- [Arrangement](lang-arrangement.md)

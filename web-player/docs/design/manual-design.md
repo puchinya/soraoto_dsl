@@ -52,6 +52,7 @@
 | `::keys` | キーの一覧の表 |
 | `::parameters EQ band1_*` | つまみの表。名前をそのまま書くか、`*`で始まりだけを書く。順番はカタログに従う |
 | `::presets Reverb *` | プリセットの表 |
+| `::grammar notes` | 文法の規則。仕様の`01-language.md`の`ebnf song`を注釈ごとに分けたものと、`tokens`(`terminals`)。両言語とも仕様の文字をそのまま示す |
 | `::macro Swing`と、続く行 | 標準のMacroの引数の表。続けて引数ごとに、名前と働きの行を書く |
 
 つまみ、プリセット、Macroの表は、`wasm/catalog.json`とコンパイラーの定義(`library.ts`の`STANDARD`)から作る。範囲と既定値を原稿に書くと、実装を変えたときにずれるためである。言語がカタログと違う既定値を持つつまみ(`mix.ts`の`SPOKEN`)は、言語の値を示す。つまみを足したときは、`devices.ja.json`にも説明を足す。
@@ -70,9 +71,9 @@
 
 ## 通信がないとき
 
-Service Workerの一覧には、JSONと図だけを入れ、公開ページのHTMLは入れない。全体で3 MBまでとし、`contents.json`で`away`にした部の図は入れない。入っていない図は、通信があるときに読み込む。読み込めなければ、`HelpPane.vue`が説明の文に置き換える。
+Service Workerの一覧には、JSONと図だけを入れ、公開ページのHTMLは入れない。全体で3.5 MBまでとし、`contents.json`で`away`にした部の図は入れない。入っていない図は、通信があるときに読み込む。読み込めなければ、`HelpPane.vue`が説明の文に置き換える。
 
 ## 検証
 
-- `tests/manual.test.ts`: 両言語の構成、例のコンパイル、文言、キー、書き方の検査、検索、リンク、図の大きさ、画面からの行き先、つまみとプリセットとMacroと設定の過不足、型と組み込みの関数とStreamの演算の過不足(`values.ts`の`TYPES`と`FUNCTIONS`、`macros.ts`の`OPERATORS`と比べる)、日本語の説明の数字、既定値
+- `tests/manual.test.ts`: 両言語の構成、例のコンパイル、文言、キー、書き方の検査、検索、リンク、図の大きさ、画面からの行き先、つまみとプリセットとMacroと設定の過不足、型と組み込みの関数とStreamの演算の過不足(`values.ts`の`TYPES`と`FUNCTIONS`、`macros.ts`の`OPERATORS`と比べる)、予約語とチャンネルの設定と楽器の種類の項目と音階と誤りの番号と文法の過不足(`lexer.ts`、`mix.ts`の`ALLOWED`、`performance.ts`の`FAMILIES`、`chords.ts`、`diagnostics.ts`の`CODES`と比べる)、日本語の説明の数字、既定値
 - `tests/browser/manual.spec.ts`: ヘルプの操作、3つの幅、例を開く、「最初の曲」の手順からWAVまで、公開ページとその目次、画面の「?」、「直し方」、「情報」と「サーバーの入れ方」からの行き先、通信がないとき

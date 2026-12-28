@@ -95,3 +95,11 @@ Lead.sound.filter_cutoff { 900hz -> 5khz ease_in | ~ | 5khz -> 1.5khz | ~ | }
 | `Piano.sustain { 1 }` | The pedal |
 
 After the section, the value of the track is back. Without any bar line, the movement takes the whole section.
+
+## All the rules {#reference}
+
+- [Tracks and channels](lang-channels.md)
+- [Instruments and effects](lang-devices.md)
+- [Sends and ducking](lang-routing.md)
+- [Automation](lang-automation.md)
+- [Modulation](lang-modulation.md)

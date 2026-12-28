@@ -86,3 +86,9 @@ let riff($top) = { @8 a2 a2 c3 a2 $top:2 g2:2 | }
 - トラックの`apply:`: そのトラックの全部の演奏に掛けます。
 
 上の「Push」のように`macro`で名前を付けると、いくつかの処理を1つにまとめられます。音符を1つずつ変えるMacroの書き方は、[Macroを作る](make-macro.md)にあります。用意してあるものは、[標準のMacro](standard-macros.md)にあります。
+
+## 決まりのすべて {#reference}
+
+- [letと断片](lang-let.md)
+- [パートの構成](lang-parts.md)
+- [macroの定義](lang-macro.md)

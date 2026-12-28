@@ -60,3 +60,7 @@ The lyrics need as many units as there are notes. In the source, `_` holds the w
 - A plugin: [add it or switch it on](plugins.md).
 - An instrument of the sound server: [connect the server](sound-server.md).
 - A shared module: [check that it is not in the trash](modules.md#manage).
+
+## Errors that are not here {#others}
+
+All kinds are in the [List of errors](lang-errors.md).
