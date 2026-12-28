@@ -10,7 +10,8 @@ export const FORMATS: Record<FileFormat, { name: string; extension: string; type
   wav: { name: "WAV", extension: "wav", type: "audio/wav", depths: [16, 24, 32] },
   flac: { name: "FLAC", extension: "flac", type: "audio/flac", depths: [16, 24] },
   wavpack: { name: "WavPack", extension: "wv", type: "audio/x-wavpack", depths: [16, 24, 32] },
-  opus: { name: "Opus", extension: "opus", type: "audio/ogg", depths: [32] },
+  // Firefox on Linux renames an `audio/ogg` file to `.ogx`.
+  opus: { name: "Opus", extension: "opus", type: "application/octet-stream", depths: [32] },
 };
 /** The one sample rate of Opus. */
 export const OPUS_RATE = 48000;
