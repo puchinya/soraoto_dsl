@@ -142,6 +142,7 @@ export class Session {
     this.#services = services;
     this.#audio = new AudioOutput((latency) => services.createContext(latency));
     this.#audio.failed = (e) => { this.log.add("output.failed", { message: messageOf(e) }); this.say("error", "status.noOutput"); };
+    this.#audio.restarted = () => this.log.add("output.restarted", {});
     this.#audio.stopped = () => void this.#cut();
     this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, rendering: null, speed: null, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
     this.log.context = () => { const time = this.#audio.context?.currentTime; return { audioTime: time === undefined ? null : +time.toFixed(6), load: this.#loads, play: this.#plays }; };
