@@ -65,6 +65,12 @@ Use the terms that DAWs commonly use, in the screen, the messages, and the user 
 - Stay within the approved Issue scope. Do not combine unrelated cleanup or silently decide a material change to DSL semantics, plugin ABI, compatibility, architecture, or supported behavior.
 - A public syntax, semantic, interchange, or ABI change must update its owning split normative specification and relevant conformance coverage.
 - Keep the working set small: owning Issue/PR, active phase document, relevant spec sections, affected source/tests, and the task diff. Keep large logs and temporary screenshots out of committed source.
+- After every branch change in a checkout (`git switch`, `git checkout <branch>`, `gh pr checkout`), delete its cargo output before building or testing. Plain `cargo clean` removes only the native output, so run this from the repository root. Never do it while a build or test is running in that checkout:
+
+  ```bash
+  (cd engine && for d in $(ls -d ../build/*/target-* 2>/dev/null); do cargo clean --target-dir "$d"; done)
+  ```
+
 - Run focused verification that covers the acceptance criteria. Report each check as PASS, FAIL, NOT RUN, or BLOCKED with the command and relevant result. Do not describe a build or page launch as proof of browser interaction or audio behavior.
 
 ## Delivery
