@@ -28,8 +28,8 @@ async function setUp({ maySound = true, silent = [] as string[], evaluate = {} a
   const studio: Studio = new Studio(session, library, { read: async (file) => (file === "index.json" ? JSON.stringify({ songs: [{ id: "first", title: "First Song", category: "x", file: "first.soraoto" }] }) : FIRST_SONG) });
   await studio.start();
   await studio.loadSamples();
-  const { renders, hands, writers, ...rest } = rendersFor({ studio, compile: compileSong }, evaluate);
-  const tools = agentTools({ studio, renders, hands, writers, plugins: new AgentPlugins({ session, shelf: () => bodies, catalog: async () => catalog, open: async () => ({ module: sketch, resources: new Map(), shared: false }), thread: t.make }), compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, maySound: () => maySound, shown: () => { shown++; } });
+  const { renders, asks, hands, writers, ...rest } = rendersFor({ studio, compile: compileSong }, evaluate);
+  const tools = agentTools({ studio, renders, asks, hands, writers, plugins: new AgentPlugins({ session, shelf: () => bodies, catalog: async () => catalog, open: async () => ({ module: sketch, resources: new Map(), shared: false }), thread: t.make }), compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, maySound: () => maySound, shown: () => { shown++; } });
   const use = async (name: string, input: Record<string, unknown> = {}, signal?: AbortSignal): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input, signal); const said = JSON.stringify((out as { content?: object[] }).content?.[0] ?? out); assert(said.length <= LIMIT, `${name}: ${said.length}`); return out; };
   return { ...rest, renders, tools, use, studio, session, library, bodies, threads: t.made, asked, shown: () => shown };
 }
@@ -41,7 +41,7 @@ test("each tool says what it does, in the length that agents take", async () => 
     assert(description.length <= 500);
     for (const [key, p] of Object.entries(input.properties)) assert(key.length <= 30 && (p as { description: string }).description.length <= 150, `${name}.${key}`);
   }
-  assert.deepEqual(tools.filter((t) => t.reads).map((t) => t.name), ["read_soraoto_skill", "list_sounds", "read_plugin_guide", "list_songs", "read_song", "check_song", "render_song", "measure_song", "listen_to_song", "compare_renders", "read_notes", "audition_sound"]);
+  assert.deepEqual(tools.filter((t) => t.reads).map((t) => t.name), ["read_soraoto_skill", "list_sounds", "read_plugin_guide", "list_songs", "read_song", "check_song", "render_song", "measure_song", "listen_to_song", "compare_renders", "read_notes", "audition_sound", "ask_user"]);
 });
 
 test("the skill, the sounds and the songs", async () => {

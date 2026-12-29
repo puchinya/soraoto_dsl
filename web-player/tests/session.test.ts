@@ -686,3 +686,17 @@ test("the voices are made before Play, once the edits pause", async () => {
   await wait(700);
   assert.strictEqual(early.length, 2, "a song that is closed needs none");
 });
+
+test("a sound beside the song: one at a time, with the song waiting where it was", async () => {
+  const { session, status, contexts, calls } = await opened(); let ended = 0;
+  await session.play(); status.beat = 3;
+  const first = await session.beside(() => { ended++; });
+  assert(first); assert.deepStrictEqual([session.state.mode, contexts.length, ended], ["idle", 1, 0]); assert.strictEqual(first.context, contexts[0] as unknown);
+  // The song takes the output back, and then what ended before changes nothing.
+  await session.play(); assert.deepStrictEqual([session.state.mode, ended], ["playing", 1]); first.end(); assert.strictEqual(session.state.mode, "playing"); await session.pause();
+  const place = session.place; assert(await session.beside(() => { ended++; })); await session.stop(); assert.deepStrictEqual([ended, session.place], [2, place], "Stop ends only the other sound");
+  assert(await session.beside(() => { ended++; })); await session.exportMidi(); assert.strictEqual(ended, 3);
+  assert(await session.beside(() => { ended++; })); contexts[0].turns("interrupted"); assert.strictEqual(ended, 4, "the system took the output away");
+  const late = session.beside(() => { ended++; }), playing = session.play(); assert.strictEqual(await late, null); await playing; assert.deepStrictEqual([session.state.mode, ended], ["playing", 5]);
+  await session.stop(); calls.length = 0;
+});

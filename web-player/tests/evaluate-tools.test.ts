@@ -23,8 +23,8 @@ async function setUp(more: Partial<Services> = {}, source = SONG) {
   const session: Session = new Session({ compile: compileSong, module: (name: string) => studio.textOfModule(name), painted: async () => {}, frame: () => 0, cancelFrame() {} } as unknown as SessionServices);
   const library = new Library(memoryDatabase()), studio: Studio = new Studio(session, library, { read: async () => JSON.stringify({ songs: [] }) });
   await studio.start();
-  const { hands, writers, renders, ...rest } = rendersFor({ studio, compile: compileSong }, more);
-  const tools = agentTools({ studio, renders, hands, writers, plugins: { known: async () => Object.entries(catalog).map(([name, entry]) => ({ name, entry, external: false })), check: async () => ({ errors: [], unchecked: [] }) } as never, compile: compileSong, skill: async () => "", maySound: () => true, shown() {} });
+  const { hands, writers, renders, asks, ...rest } = rendersFor({ studio, compile: compileSong }, more);
+  const tools = agentTools({ studio, renders, asks, hands, writers, plugins: { known: async () => Object.entries(catalog).map(([name, entry]) => ({ name, entry, external: false })), check: async () => ({ errors: [], unchecked: [] }) } as never, compile: compileSong, skill: async () => "", maySound: () => true, shown() {} });
   const use = async (name: string, input: object = {}, signal?: AbortSignal): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input as never, signal) as any; const said = out.content ? out.content[0].text : JSON.stringify(out); assert(said.length <= LIMIT, `${name}: ${said.length} ${said}`); return out; };
   if (source) await studio.addSong(source);
   return { use, session, studio, renders, ...rest };

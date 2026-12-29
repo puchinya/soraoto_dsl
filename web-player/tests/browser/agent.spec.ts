@@ -1,12 +1,13 @@
 // The page with the WebMCP of the browser. An agent is played by `getTools` and `executeTool`.
 import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
 import { type Page, expect, test } from "@playwright/test";
 
 const SONG = 'title: "By Agent"\ntempo: 240\ntrack Lead { sound: SuperSynth.ep_keys }\nsection X 2 { Lead { @4 c4 d e f | g4:4 | } }\n';
 interface Tools { getTools(): Promise<{ name: string }[]>; executeTool(tool: object, input: object): Promise<string> }
 const names = (page: Page) => page.evaluate(async () => (await (document as unknown as { modelContext: Tools }).modelContext.getTools()).map((t) => t.name).sort());
 /** The page adds its tools one after the other. */
-const ready = (page: Page) => expect.poll(() => names(page)).toEqual(["audition_sound", "check_song", "compare_renders", "create_song", "edit_song", "list_songs", "list_sounds", "listen_to_song", "measure_song", "open_song", "play_song", "read_notes", "read_plugin_guide", "read_song", "read_soraoto_skill", "render_song", "restore_render", "run_plugin_command", "stop_song"]);
+const ready = (page: Page) => expect.poll(() => names(page)).toEqual(["ask_user", "audition_sound", "check_song", "compare_renders", "create_song", "edit_song", "list_songs", "list_sounds", "listen_to_song", "measure_song", "open_song", "play_song", "read_notes", "read_plugin_guide", "read_song", "read_soraoto_skill", "render_song", "restore_render", "run_plugin_command", "stop_song"]);
 /** A text comes back as it is, and anything else as JSON. */
 const read = (answer: string) => (answer.startsWith("{") ? JSON.parse(answer) : answer);
 const use = async (page: Page, name: string, input: object = {}) => read(await page.evaluate(async ([name, input]) => {
@@ -117,4 +118,69 @@ test("two tabs keep their own sound, a closed one leaves none, and a full browse
 
 test("the skill is there as files, too", async ({ request }) => {
   expect(await (await request.get("skills/soraoto-dsl/SKILL.md")).text()).toMatch(/^---\nname: soraoto-dsl\ndescription: /);
+});
+
+const PAIR = { question: "Which <b>ending</b>?", renders: ["r1", "r2"], from_bar: 1, to_bar: 2 };
+/** A song with two renders. The second is different in its second bar. */
+async function rendered(page: Page) {
+  await page.goto("./"); await ready(page); await use(page, "create_song", { text: LONG }); await done(page, "render_song");
+  await use(page, "edit_song", { edits: [{ old_text: "g4:4", new_text: "a4:4" }] }); await done(page, "render_song");
+}
+
+test("the user compares two renders and answers, while the song goes on being there", async ({ page }) => {
+  await rendered(page);
+  const editor = page.locator(".cm-content"), panel = page.locator("#agentAsk"), play = page.locator("#agentAskPlay"), send = page.locator("#agentAskSend"), side = (s: string) => panel.locator(`[data-side=${s}]`), place = async () => Number(await page.locator("#agentAskPlace").inputValue());
+  await editor.click(); await page.keyboard.press("ControlOrMeta+End");
+  const answer = use(page, "ask_user", PAIR); await expect(panel).toBeVisible();
+  // It takes no key from the user, sounds not by itself, and shows what the agent wrote as text.
+  await page.keyboard.type("// mine"); await expect(editor).toContainText("// mine"); await expect(play).toHaveAttribute("aria-label", "Play"); await expect(panel.locator(".says")).toHaveText("Which <b>ending</b>?"); await expect(panel).toContainText("X · Bars 1–2 · Master"); await expect(send).toBeDisabled();
+  await side("B").click(); await expect(play).toHaveAttribute("aria-label", "Stop"); await expect.poll(place).toBeGreaterThan(0.3); await side("A").click(); await expect(side("A")).toHaveAttribute("aria-pressed", "true"); expect(await place()).toBeGreaterThan(0.3);
+  // To hear a sound is no answer.
+  await expect(send).toBeDisabled();
+  // The song and the question never sound together.
+  await page.locator("#playBtn").click(); await expect(play).toHaveAttribute("aria-label", "Play"); await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing");
+  await play.click(); await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "idle"); await expect(play).toHaveAttribute("aria-label", "Stop");
+  await page.locator("#agentAskComment").fill("softer end"); await page.locator("#agentAskFold").click(); await expect(panel).toBeHidden(); await page.locator("#agentAskFolded button").click();
+  await expect(page.locator("#agentAskComment")).toHaveValue("softer end"); await expect(play).toHaveAttribute("aria-label", "Play");
+  await panel.getByRole("radio", { name: "B", exact: true }).check(); await send.click(); await expect(panel).toBeHidden();
+  let out = await answer; if (out.waiting) { await expect(page.locator("#status")).toHaveAttribute("data-status", "said.agentKept"); out = await use(page, "ask_user", PAIR); }
+  expect(out).toMatchObject({ answered: true, chose: "B", render: "r2", comment: "softer end", listened: ["A", "B"], outdated: true });
+});
+
+test("a question fits every screen, and the keyboard is enough for it", async ({ page }) => {
+  await rendered(page); const first = use(page, "ask_user", PAIR); const panel = page.locator("#agentAsk"); await expect(panel).toBeVisible();
+  for (const [width, height] of [[1280, 800], [800, 700], [390, 844], [320, 568], [844, 390], [667, 375]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.evaluate(() => {
+      const box = document.querySelector("#agentAsk")!.getBoundingClientRect(), top = document.querySelector(".top")!.getBoundingClientRect(), below = [...document.querySelectorAll(".bottom:not(.quiet),.screens")].map((e) => e.getBoundingClientRect().top), form = document.querySelector("#agentAsk form")!;
+      return { inside: box.left >= 0 && box.right <= innerWidth && box.top >= top.bottom - 1 && box.bottom <= Math.min(innerHeight, ...below) + 1, tall: box.height <= innerHeight * 0.6 + 1, wide: form.scrollWidth <= form.clientWidth };
+    }), `${width}x${height}`).toEqual({ inside: true, tall: true, wide: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator("#agentAskFold").focus(); const press = async (...keys: string[]) => { for (const k of keys) await page.keyboard.press(k); };
+  await press("Tab", "Tab"); await expect(page.locator("#agentAskPlay")).toBeFocused(); await press("Space"); await expect(page.locator("#agentAskPlay")).toHaveAttribute("aria-label", "Stop"); await press("Escape"); await expect(page.locator("#agentAskPlay")).toHaveAttribute("aria-label", "Play");
+  await press("Tab", "ArrowRight"); expect(Number(await page.locator("#agentAskPlace").inputValue())).toBeGreaterThan(0); await press("Tab", "Tab", "Tab", "Space", "Tab"); await page.keyboard.type("ok"); await press("Tab", "Tab", "Enter");
+  await expect(panel).toBeHidden();
+  let out = await first; if (out.waiting) out = await use(page, "ask_user", PAIR); expect(out).toMatchObject({ answered: true, chose: "A", comment: "ok" });
+  // A question without a sound, which the user closes.
+  const closed = use(page, "ask_user", { question: "Bright or calm?", choices: ["Bright", "Calm"] }); await expect(panel).toBeVisible(); await expect(page.locator("#agentAskPlay")).toHaveCount(0); await page.locator("#agentAskClose").click(); out = await closed; expect(out.answered).toBe(false); expect(out.reason).toContain("user closed");
+});
+
+test("two sounds change places without a step, and repeat without a click", async ({ page }) => {
+  await page.goto("./");
+  const code = stripTypeScriptTypes(readFileSync(new URL("../../src/core/evaluate/pair.ts", import.meta.url), "utf8"));
+  const out = await page.evaluate(async (code) => {
+    const { Pair } = await import(URL.createObjectURL(new Blob([code], { type: "text/javascript" }))), rate = 48000, n = rate / 2;
+    // The same slow wave twice, once at half its height, with nothing at both ends as `trimmed` leaves it.
+    const wave = (g: number) => { const x = Float32Array.from({ length: n }, (_, i) => g * Math.sin(2 * Math.PI * 100 * i / rate) * Math.min(1, i / 240, (n - 1 - i) / 240)); return [x, x.slice()]; };
+    const context = new OfflineAudioContext(2, 2 * rate, rate), pair = new Pair([wave(0.8), wave(0.4)], rate), places: number[] = [], at = (t: number, f: () => void) => void context.suspend(t).then(() => { f(); return context.resume(); });
+    pair.play(context, context.destination);
+    at(0.704, () => { places.push(pair.place); pair.choose(1); places.push(pair.place); }); at(1.504, () => { pair.stop(); places.push(pair.place); });
+    const x = (await context.startRendering()).getChannelData(0), top = (a: number, b: number) => x.slice(a * rate, b * rate).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    let step = 0; for (let i = 1; i < x.length; i++) step = Math.max(step, Math.abs(x[i] - x[i - 1]));
+    return { step, places, first: top(0.55, 0.7), second: top(0.73, 0.95), end: top(1.6, 2) };
+  }, code);
+  // The wave itself goes up by 0.0105 from one sample to the next.
+  expect(out.step).toBeLessThan(0.0125); expect(out.first).toBeCloseTo(0.8, 2); expect(out.second).toBeCloseTo(0.4, 2); expect(out.end).toBe(0);
+  expect(out.places[0]).toBeCloseTo(0.204, 1); expect(out.places[1]).toBe(out.places[0]); expect(out.places[2]).toBeCloseTo(0.004, 1);
 });

@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { midi, session } from "./core/page.ts";
+import AgentQuestion from "./components/AgentQuestion.vue";
 import AskDialog from "./components/AskDialog.vue";
 import DefinitionsView from "./components/DefinitionsView.vue";
 import DockPane from "./components/DockPane.vue";
@@ -74,6 +75,7 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
       <PluginBrowser v-if="showPlugins" />
     </main>
     <NewsBanner :source="showSource" />
+    <AgentQuestion />
     <StatusBar @go="(from, to) => source?.go(from, to)" />
     <ScreenTabs v-if="desk.upright" />
     <WelcomeScreen v-if="desk.welcome" />

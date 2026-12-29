@@ -31,7 +31,7 @@ onUnmounted(() => clearTimeout(later));
 const share = ref<number | null>(null);
 onUnmounted(renders.listen((s) => { share.value = s === null ? null : Math.floor(100 * s); }));
 /** A phone held upright has the row only when there is something to tell. What it says is still read aloud. */
-const quiet = computed(() => desk.upright && share.value === null && !warnings.value && !(desk.problems && (list.value.length || store.state.failure)) && (!store.state.rendering || !!failed.value) && (read.value || store.state.status.tone === "error" || ROUTINE.includes(store.state.status.key)) && !(it.shown && it.tone === "bad"));
+const quiet = computed(() => desk.upright && share.value === null && !(desk.agentAsks && desk.agentFolded) && !warnings.value && !(desk.problems && (list.value.length || store.state.failure)) && (!store.state.rendering || !!failed.value) && (read.value || store.state.status.tone === "error" || ROUTINE.includes(store.state.status.key)) && !(it.shown && it.tone === "bad"));
 async function go(d: (typeof list.value)[number]) {
   const name = moduleOf(d.file);
   if (name) { const row = files.shelf.modules.find((m) => m.name === name && !m.gone); if (row) await studio.openModule(row.id); desk.front = "module"; } else desk.front = "song";
@@ -52,6 +52,7 @@ async function go(d: (typeof list.value)[number]) {
     </button>
     <span id="status" aria-live="polite" :class="store.state.status.tone" :data-status="store.state.status.key">{{ text }}</span>
     <span v-if="share !== null" id="agentRender" class="agent dim">{{ t("status.agentRenders", { percent: share }) }}<button type="button" class="stop" @click="renders.stop('The user stopped it.')">{{ t("status.stopRender") }}</button></span>
+    <span v-if="desk.agentAsks && desk.agentFolded" id="agentAskFolded" class="agent">{{ t("agentAsk.title") }}<button type="button" class="stop" @click="desk.agentFolded = false">{{ t("agentAsk.unfold") }}</button></span>
     <span v-if="store.state.rendering && !failed" id="rendering" class="dim" :data-late="store.state.rendering.late">{{ t("status.making", { ready: store.state.rendering.ready, total: store.state.rendering.total }) }}{{ store.state.rendering.left ? ` · ${t("status.left", { n: store.state.rendering.left })}` : "" }}</span>
     <LoudnessMeter class="wide" />
     <button v-if="it.shown && !quiet" id="serverState" type="button" class="drive" :data-server="it.state.mode" :title="t(it.state.mode === 'lost' ? 'server.again' : 'server.settings')" @click="it.state.mode === 'lost' ? server.again() : (it.open = true)"><i class="dot" :class="it.tone" /><AppIcon name="server" /><span class="wide">{{ t(`server.${it.state.mode}`) }}</span></button>

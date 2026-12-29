@@ -4,7 +4,8 @@
 2. `render_song` once, whole. Then `loudness`, `balance`, `spectrum`, `masking`, `faults`. Use `worst: 5`.
 3. If you can hear, `listen_to_song`: one bar first, then the places that the numbers name.
 4. Change one thing. Render those bars, then `compare_renders`. Worse? `restore_render`.
-5. At the end render the whole song again.
+5. A matter of taste? `ask_user` with both renders.
+6. At the end render the whole song again.
 
 | Found | Try |
 |---|---|

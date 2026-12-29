@@ -54,6 +54,11 @@ h1,h2,h3,h4,h5,p{margin:0} small{font-size:12px} code,pre{font-family:var(--mono
 .top{grid-row:1} main{grid-row:2} .bottom{grid-row:3}
 /* The banners lie over main. Without a column for each of them, the grid would get a second one. */
 .app>.top,.app>main,.app>.bottom{grid-column:1}
+/* A question of an AI agent lies over a corner of main, also over the welcome screen. */
+.agent-ask{grid-row:2;grid-column:1;align-self:end;justify-self:end;z-index:48;margin:8px;width:min(400px,100% - 16px);max-height:min(60dvh,100% - 16px);display:grid;grid-template-rows:minmax(0,1fr);pointer-events:none} .app.side>.agent-ask{grid-column:2}
+.agent-ask section{pointer-events:auto;display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;border:1px solid var(--p3);border-radius:10px;background:var(--p1);box-shadow:0 10px 30px #000a} .agent-ask header{display:flex;gap:8px;align-items:center;padding:6px 6px 6px 12px;border-bottom:1px solid var(--line)} .agent-ask h2{flex:1;font-size:14px}
+.agent-ask form{overflow:auto;padding:10px 12px 12px;display:grid;grid-auto-rows:max-content;gap:8px;overflow-wrap:anywhere} .agent-ask form p{font-size:13px} .agent-ask form .says{font-size:15px;white-space:pre-line} .agent-ask .place{display:flex;gap:8px;align-items:center;font-size:13px} .agent-ask .place input{flex:1} .agent-ask .sides{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.agent-ask fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px 16px} .agent-ask legend{padding:0;margin-bottom:4px} .agent-ask label{display:flex;gap:6px;align-items:center} .agent-ask textarea{width:100%;resize:vertical} .agent-ask .does{display:flex;gap:8px;justify-content:flex-end}
 .banners{grid-row:2;grid-column:1;align-self:start;justify-self:center;z-index:50;margin:8px;width:min(560px,100% - 16px);min-width:0;pointer-events:none} .banner{pointer-events:auto;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 8px 8px 12px;border:1px solid var(--bad);border-radius:10px;background:var(--p2);box-shadow:0 10px 30px #000a;font-size:14px;line-height:1.45} .banner>.icon{color:var(--bad);width:20px;height:20px} .banner p{margin:0;max-height:30dvh;overflow:auto;overflow-wrap:anywhere} .banner .does{grid-column:2/4;display:flex;flex-wrap:wrap;gap:8px} .banner .does button{background:var(--p3);padding:4px 12px} .banner{margin-bottom:8px} .banner small{display:block;color:var(--dim)} .banner.calm{border-color:var(--p3)} .banner.calm>.icon{color:var(--ink)}
 main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0}
 main.code{grid-template-columns:min(var(--code),100% - 320px) minmax(0,1fr)} main.browser{grid-template-columns:minmax(0,1fr) 264px} main.code.browser{grid-template-columns:min(var(--code),100% - 584px) minmax(0,1fr) 264px}
@@ -212,7 +217,7 @@ kbd{font:500 12px var(--mono);color:var(--dim)}
 @container(max-width:460px){.dock>.head{gap:2px} .dock>.head .about{display:none} .dock>.head .seg{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none} .dock>.head .seg .ic{width:34px} .dock>.head>:not(.seg,.sp){flex:none}}
 @container(max-width:560px){.dock>.head .dim{display:none} .inspector{display:none}}
 @media(max-width:900px){
-  .app.side{grid-template-columns:minmax(0,1fr)} .app.side>.top,.app.side>main,.app.side>.banners,.app.side>.bottom{grid-column:1}
+  .app.side{grid-template-columns:minmax(0,1fr)} .app.side>.top,.app.side>main,.app.side>:is(.banners,.agent-ask,.bottom){grid-column:1}
   .explorer{position:fixed;inset:0 auto 0 0;width:min(290px,84vw);z-index:40;box-shadow:0 0 40px #000c} .shade{display:block;position:fixed;inset:0;z-index:39;background:#0009}
   .wide:not(label){display:none!important} .top{gap:6px;padding:6px 8px}
   .defs{display:block;overflow:auto} .dd{border-left:0;border-top:1px solid var(--line)} .dl,.dd{overflow:visible}
@@ -228,14 +233,14 @@ kbd{font:500 12px var(--mono);color:var(--dim)}
 .upright .dock{grid-template-rows:auto minmax(0,1fr) 48px} .upright .dock>.head{grid-row:3;padding:0 6px;border-top:1px solid var(--line);background:var(--p1)} .upright .dock>.head .seg{flex:1 1 0} .upright .dock>.head .seg .ic{flex:1 1 0;width:auto;min-width:0} .upright .dock>.head .sp{display:none} .upright .dock>.tools{grid-row:1;grid-column:1} .upright .dock>:is(.panel,.empty,.roll-row){grid-row:1/3} .upright .dock>.tools+.roll-row{grid-row:2}
 .upright .bottom{min-height:30px;padding:2px 8px} .upright .bottom.quiet{position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%)}
 .screens{grid-row:4;display:flex;padding:4px 4px 6px;background:var(--p1);border-top:1px solid var(--line)} .screens button{flex:1 1 0;min-width:0;display:grid;justify-items:center;gap:2px;padding:5px 0;background:transparent;color:var(--dim);font-size:11px;line-height:14px;white-space:nowrap;border-radius:9px} .screens button[aria-pressed=true],.screens button[aria-pressed=true]:hover:not(:disabled,.ic,.sm){background:var(--p3);color:var(--ink)} .screens .icon{width:22px;height:22px}
-.upright .menu button{padding:11px 10px}
+.upright .agent-ask{width:calc(100% - 16px)} .upright .menu button{padding:11px 10px}
 @media(max-width:380px){.upright .top .ic{width:34px} .upright .top .play{width:48px}}
 @media(max-width:350px){.upright .top .ic{width:32px} .upright .top .play{width:42px} .upright .lcd .time{display:none} .screens button{font-size:9.5px;letter-spacing:-.03em}}
 /* A phone on its side: one row above, and the rest for the song */
 @media(max-height:500px){
   .top{min-height:44px;padding:3px 8px;gap:4px;column-gap:4px} .top .ic,.top button:not(.chip){width:33px;min-width:0;height:34px;min-height:0;padding:0} .top .play{width:46px!important} .top .transport{padding:2px} .top .lcd{height:40px;margin:0 auto} .top .lcd>*{padding-block:1px} .lcd select{height:19px;line-height:19px} .lcd small{line-height:13px} .lcd .big input,.lcd .big i{line-height:24px!important;height:24px} .top .loops,.top .lcd .time,.top .aids{display:none}
   .work{grid-template-rows:40px minmax(0,var(--top)) minmax(0,1fr)} .work.alone,.work.over{grid-template-rows:40px minmax(0,1fr)} .order{padding:2px 8px}
-  .dock{grid-template-rows:40px auto minmax(0,1fr)} .bottom{min-height:28px;padding:0 8px} .bottom button{min-height:26px}
+  .agent-ask{width:calc(100% - 16px)} .dock{grid-template-rows:40px auto minmax(0,1fr)} .bottom{min-height:28px;padding:0 8px} .bottom button{min-height:26px}
 }
 @media(max-height:500px) and (min-width:740px){.top{flex-wrap:nowrap} .top .right{order:3!important} .top .lcd{order:2;margin:0 auto}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}}

@@ -45,6 +45,22 @@ The agent can make the sound of the whole song without playing it aloud. It then
 - The sound stays in the browser of this device only while the song is open. It is gone when you close the song.
 - The numbers are no marks for good or bad. If you do not like a change, undo it.
 
+## Answer its questions {#answer}
+
+When something is a matter of taste, the agent may ask you on the screen. The question appears at the bottom right, and you can go on editing the song.
+
+1. If there are sounds to compare, press :icon-play: **Play**. The same bars play again and again.
+2. Press the buttons A and B to change between the sounds. They change at the same position.
+3. Choose the better one, or **About the same**. If you have a reason or a wish, write it in **Comment**.
+4. Press **Answer**.
+
+- “The loudness is matched” means that the louder sound was made softer, so that a difference in loudness does not mislead you.
+- The song stops while you compare.
+- To answer later, press **Fold away**. **Open** at the bottom of the screen brings the question back.
+- If you do not want to answer, press **Do not answer**.
+- If you see “Tell the agent that you have answered”, tell the agent so. It has stopped waiting.
+- The agent gets your answer and your comment.
+
 ## What it can and cannot do {#limits}
 
 | It can | It cannot |
@@ -53,6 +69,7 @@ The agent can make the sound of the whole song without playing it aloud. It then
 | Look for instruments and effects, and try sounds | Export files |
 | Play and stop | Change settings or use Google Drive |
 | Examine the sound and the notes, and compare with an earlier sound | Promise that a song is good |
+| Ask what you prefer | Decide your taste for you |
 | Put a song back to what it was when it was examined | Drop your own changes without asking |
 
 ## Undo its changes {#undo}
