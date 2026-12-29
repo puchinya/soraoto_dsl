@@ -52,11 +52,16 @@ test("an agent understands an external plugin, sets its state and runs a command
   expect(await use(page, "run_plugin_command", { place: "Lead.sound", command: "hang" })).toMatchObject({ done: false, source: "external" });
 });
 
-/** The files of the renders in the private folder of the browser, by the folder of their tab. */
+/** The files of the renders in the private folder of the browser, by the folder of their tab. Read anew when one goes away meanwhile. */
 const kept = (page: Page) => page.evaluate(async () => {
-  const out: Record<string, number> = {}, root = await navigator.storage.getDirectory(), all = await root.getDirectoryHandle("renders").catch(() => null) as any;
-  if (all) for await (const tab of all.values()) { out[tab.name] = 0; for await (const render of tab.values()) for await (const _ of render.values()) out[tab.name]++; }
-  return out;
+  const root = await navigator.storage.getDirectory();
+  for (let i = 0; ; i++) {
+    try {
+      const out: Record<string, number> = {}, all = await root.getDirectoryHandle("renders").catch(() => null) as any;
+      if (all) for await (const tab of all.values()) { out[tab.name] = 0; for await (const render of tab.values()) for await (const _ of render.values()) out[tab.name]++; }
+      return out;
+    } catch (e) { if ((e as Error).name !== "NotFoundError" || i > 50) throw e; await new Promise((r) => setTimeout(r, 50)); }
+  }
 });
 /** Again and again, while it says that it is not done. */
 const done = async (page: Page, name: string, input: object = {}) => { for (;;) { const out = await use(page, name, input); if (!out.rendering) return out; } };
