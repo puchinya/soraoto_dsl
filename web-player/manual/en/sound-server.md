@@ -4,20 +4,41 @@ With the soraoto sound server on your computer, you can use instruments that can
 
 ## Before you begin {#before}
 
-- You need a Mac with Apple silicon and macOS 13 or later. There is no version for Windows yet.
+- You need a Mac with Apple silicon and macOS 13 or later, or a 64-bit (x64) PC with Windows 10 or 11.
 - To connect inside the same computer, use Chrome or Firefox. Safari cannot connect. Notes and lyrics are not sent outside.
 - Phones and tablets cannot run the server. They can use the one on your computer when you [connect from outside](sound-server.md#phone). That works in Safari, too.
 
 ## Install the server {#install}
 
-The server is free and comes from GitHub.
+The server is free and comes from GitHub. Open the [download page of the sound server](https://github.com/puchinya/soraoto_sound_server/releases/latest), and under “Assets”, download the file for your computer.
 
-1. Open the [download page of the sound server](https://github.com/puchinya/soraoto_sound_server/releases/latest).
-2. Under “Assets”, click “SoraotoSoundServer-macos.zip” to download it.
-3. Open the downloaded file and move “SoraotoSoundServer” to the “Applications” folder.
-4. Open “SoraotoSoundServer”. If macOS says that the app comes from the internet, click “Open”.
+| Computer | File |
+|---|---|
+| Mac | “SoraotoSoundServer-macos.dmg” |
+| Windows | “SoraotoSoundServer-windows-x64-setup.exe” |
 
-No window opens. When its icon is in the menu bar at the top of the screen, the server is running. Click the icon to see its state or to let it start at login. The server app itself is in Japanese.
+To update, follow the same steps and replace the old version. On a Mac, quit the server first.
+
+### Install on a Mac {#install-mac}
+
+1. Open the downloaded “SoraotoSoundServer-macos.dmg”.
+2. In the window that opens, drag “SoraotoSoundServer” to “Applications”.
+3. Open “SoraotoSoundServer” in the “Applications” folder. If macOS says that the app comes from the internet, click “Open”.
+
+No window opens. When its icon is in the menu bar at the top of the screen, the server is running.
+
+### Install on Windows {#install-windows}
+
+1. Open the downloaded “SoraotoSoundServer-windows-x64-setup.exe”.
+2. If you see “Windows protected your PC”, make sure that the file came from the download page. Then click “More info” and “Run anyway”.
+3. Follow the steps on the screen. If “Windows App Runtime”, which the server needs, is missing, it is downloaded automatically.
+4. On the last screen, leave the option to launch “SoraotoSoundServer” selected and click “Finish”.
+
+No window opens. When its icon is in the notification area at the bottom right of the screen, the server is running. If you do not see it, click “^”.
+
+### The icon of the server {#icon}
+
+Click the icon to see the state of the server, to let it start at login, or to keep the computer awake while it runs. The server app itself is in Japanese.
 
 More about the server and its source code are on the [page of the sound server](https://github.com/puchinya/soraoto_sound_server).
 
@@ -35,7 +56,7 @@ When it says **Connected**, you can use it. From then on, a server that you have
 
 A phone or tablet can use the instruments of the computer that runs the server, also away from home.
 
-1. On the computer, click the icon of the server in the menu bar, open “スマホとつなぐ” (connect a phone), and click “QRコードを表示” (show the QR code).
+1. On the computer, click the [icon of the server](sound-server.md#icon), open “スマホとつなぐ” (connect a phone), and click “QRコードを表示” (show the QR code).
 2. Scan the QR code with the camera of the phone and open the link.
 3. When it asks **Connect to this computer?**, tap **Connect**.
 
