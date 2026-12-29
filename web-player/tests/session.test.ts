@@ -174,6 +174,22 @@ test("a clock that stands still pauses the song, and a device that slept does no
   await session.stop();
 });
 
+test("a device that slept without a word leaves the song paused at its place, and one press plays on", async (t) => {
+  const { session, contexts, calls, status, picture } = await opened(), real = Date.now;
+  t.after(() => { Date.now = real; });
+  await session.play(); status.beat = 6;
+  // Out of sight no picture comes, but the sound goes on.
+  const start = performance.now(), sound = contexts[0].currentTime; let ahead = 0;
+  Object.defineProperty(contexts[0], "currentTime", { get: () => sound + ahead + (performance.now() - start) / 1000, configurable: true });
+  Date.now = () => real() + 60_000; ahead = 60; picture(start + 60_000);
+  assert.strictEqual(session.state.mode, "playing");
+  Date.now = () => real() + 3_600_000; picture(start + 60_100); await wait(5);
+  assert.deepStrictEqual([session.state.mode, keyOf(session), session.place], ["idle", "status.paused", 6]);
+  await session.play();
+  assert.deepStrictEqual([session.state.mode, calls.at(-1)], ["playing", "play 6"]);
+  await session.stop();
+});
+
 test("the song plays on out of sight, and the next Play looks whether the output still works", async () => {
   const { session, contexts } = await opened();
   await session.play(); session.hidden();
@@ -311,6 +327,16 @@ test("while playing, the place and the meters come beside the state", async () =
   status.finished = true; picture(start + 3000);
   await wait(5);
   assert.deepStrictEqual([session.state.mode, session.state.tail, keyOf(session), places.at(-1), meters.at(-1)], ["idle", false, "status.finished", 0, null]);
+});
+
+test("the place stays at the end of the song while its reverb sounds", async () => {
+  const { session, status, picture, calls } = await opened(), end = session.state.made!.plan.length;
+  await session.play();
+  status.beat = end + 7; status.tail = true; picture(performance.now() + 1000);
+  assert.deepStrictEqual([session.place, session.state.tail], [end, true]);
+  await session.stop(); assert.strictEqual(session.place, end);
+  await session.play(); assert.strictEqual(calls.at(-1), "play 0", "after the end it begins again");
+  await session.stop();
 });
 
 test("stop stays where the song is, and a second one goes to the start", async () => {

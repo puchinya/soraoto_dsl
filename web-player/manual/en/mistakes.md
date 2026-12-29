@@ -4,7 +4,7 @@ While the source has an error, the last correct version keeps playing. Here are 
 
 ## Find the place {#find}
 
-1. Click “Errors: 1” or “Warnings: 1” at the bottom left of the screen.
+1. Click “Errors: 1” or “Warnings: 1” at the bottom left of the screen. On a phone held upright, tap **See the list** in the banner at the top.
 2. Click a line of the list to go to that place in the source.
 3. If a line has **How to correct it**, click it to open the matching part of this page.
 

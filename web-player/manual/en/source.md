@@ -68,7 +68,7 @@ Each letter is a sixteenth. `x` is a medium hit, `X` a loud one, `g` a soft one,
 
 ## When something is wrong {#mistakes}
 
-A red line marks the place, and the bottom left of the screen counts the errors, such as **Errors: 1**. Click it for a list, and click a line of the list to go there. Until you correct the error, you hear the last content without one.
+A red line marks the place, and the bottom left of the screen counts the errors, such as **Errors: 1** (on a phone held upright, a banner at the top does). Click it for a list, and click a line of the list to go there. Until you correct the error, you hear the last content without one.
 
 > [!TIP]
 > Work on the screen and watch which part of the source changes. It is the quickest way to learn how to write it.

@@ -156,7 +156,7 @@ export const ja = {
   legal: { licenses: "ライセンス", "third-party-licenses": "サードパーティライセンス", terms: "利用規約", privacy: "プライバシーポリシー", source: "ソースコード(GitHub)" },
   log: { about: "動きがおかしいときに役立つ記録です。外へは送りません。", clear: "消す", copy: "コピー" },
   source: { title: "ソース" },
-  problems: { title: "エラーと警告", hint: "押すと、その行へ移ります", line: "{line}行目", errors: "エラー{n}件", warnings: "警告{n}件", none: "エラーなし", cannotPlay: "このページでは再生できません: {reason}" },
+  problems: { title: "エラーと警告", hint: "押すと、その行へ移ります", see: "一覧を見る", track: "トラックを開く", line: "{line}行目", errors: "エラー{n}件", warnings: "警告{n}件", none: "エラーなし", cannotPlay: "このページでは再生できません: {reason}" },
 };
 
 export type Messages = typeof ja;

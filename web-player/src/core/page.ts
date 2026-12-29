@@ -15,7 +15,8 @@ import type { Thread } from "./plugin/editor.ts";
 import { type Opened, Plugins, installedId, withoutRenderer } from "./plugin/plugins.ts";
 import { SoundServer, type Trouble, servedId } from "./plugin/server.ts";
 import { Users } from "./plugin/users.ts";
-import { Session } from "./session.ts";
+import { Session, messageOf } from "./session.ts";
+import { Awake } from "./wake.ts";
 import { type Compiler, songCompiler } from "./song.ts";
 import { Studio } from "./studio.ts";
 import { CLIENT, KEYS } from "./sync/client.ts";
@@ -121,6 +122,14 @@ export const session: Session = new Session({
   frame: (callback) => requestAnimationFrame(callback),
   cancelFrame: (id) => cancelAnimationFrame(id),
 });
+
+/** A device that goes to sleep would stop the song. */
+const awake = new Awake({
+  wakeLock: navigator.wakeLock, visible: () => document.visibilityState === "visible",
+  onSight: (changed) => document.addEventListener("visibilitychange", changed),
+  refused: (e) => session.log.add("wake.refused", { message: messageOf(e) }),
+});
+session.listen(({ mode }) => awake.set(mode === "starting" || mode === "playing"));
 
 export const studio: Studio = new Studio(session, library, {
   async read(file) {

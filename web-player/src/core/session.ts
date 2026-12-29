@@ -97,6 +97,8 @@ const LEAST = 1;
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const toggled = (set: ReadonlySet<string>, name: string) => { const next = new Set(set); if (!next.delete(name)) next.add(name); return next; };
 const empty = parse("").file;
+/** The place stays at the end of the song while its reverb still sounds. */
+const within = (song: { made: Made }, beat: number) => Math.min(beat, song.made.plan.length);
 
 interface Early { made: Made; song: Awaited<ReturnType<Services["player"]["ahead"]>> }
 
@@ -426,13 +428,15 @@ export class Session {
   /** Follows the playing song, once per picture. */
   #watch(song: Playing & { made: Made; context: AudioContext }) {
     let { underruns, faults } = song.status(), place = -Infinity, meters = -Infinity;
-    let waiting = false, told = new Set<string>(), last = performance.now(), clock = -1, still = 0;
+    let waiting = false, told = new Set<string>(), last = performance.now(), clock = song.context.currentTime, still = 0, day = Date.now();
     const tick = (now: number) => {
       if (this.#state.mode !== "playing") return;
       const { currentTime, state } = song.context;
       still = currentTime === clock ? still + Math.min(now - last, PICTURE) : 0;
-      [last, clock] = [now, currentTime];
-      if (!this.#audio.switching && (state !== "running" || still >= STILL)) { this.#audio.doubt(); void this.#cut(); return; }
+      // A device that slept without a word stopped the clock of the sound, but not that of the day.
+      const away = Date.now() - day, slept = away - Math.max(0, currentTime - clock) * 1000 > STILL + away / 10;
+      [last, clock, day] = [now, currentTime, Date.now()];
+      if (!this.#audio.switching && (state !== "running" || still >= STILL || slept)) { this.#audio.doubt(); void this.#cut(); return; }
       const s = song.status();
       this.#rendering(s.rendering);
       if (s.rendering?.waiting) {
@@ -447,7 +451,7 @@ export class Session {
       const failed = s.rendering?.failed ?? [], known = told;
       told = new Set(failed.map((f) => f.id + f.reason));
       for (const f of failed) if (!known.has(f.id + f.reason)) { this.log.add("render.failed", { plugin: f.plugin, reason: f.reason, stopped: f.stopped }); this.say("error", "status.voiceFailed", { plugin: f.plugin, detail: f.reason }); }
-      if (now - place >= PLACE) { place = now; this.#move(s.beat); }
+      if (now - place >= PLACE) { place = now; this.#move(within(song, s.beat)); }
       if (now - meters >= METERS) {
         meters = now;
         const peaks = song.meters();
@@ -514,7 +518,7 @@ export class Session {
   }
 
   /** Where the song is, or where it begins when the sound for that is there. */
-  #beat(song: Playing) { const s = song.status(); return s.rendering?.waiting ? this.#place : s.beat; }
+  #beat(song: Playing & { made: Made }) { const s = song.status(); return s.rendering?.waiting ? this.#place : within(song, s.beat); }
   /** Moves the place, also while playing. */
   async seek(beat: number) {
     const { mode, loop } = this.#state;

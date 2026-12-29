@@ -25,7 +25,8 @@ let shown = "";
 function show(at = session.place) {
   const song = session.state.made?.song;
   if (!song || !clock.value) return;
-  const p = placeAt(song, at), next = `${p.bar}.${p.beat}`;
+  // The end is in the last bar, not in one after it.
+  const p = placeAt(song, Math.min(at, lengthOf(song) - 1e-3)), next = `${p.bar}.${p.beat}`;
   clock.value.textContent = clockText(secondsAt(song, at));
   if (next === shown) return;
   shown = next;
