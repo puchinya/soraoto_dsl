@@ -220,6 +220,15 @@ test("an agent finds VOICEVOX before a song has it, chooses a voice and makes a 
   expect(await use("create_song", { text: `${line}\ntitle: "Sung"\ntempo: 120\ntrack Vocal { sound: ${sound}  performance: vocal { language: "ja-JP" } }\nsection A 1 { Vocal { @4 c4 d e f | }  Vocal.lyrics { "ど れ み ふぁ" } }\n` })).toMatchObject({ created: true, ok: true });
   let out = await use("render_song"); while (out.rendering) out = await use("render_song");
   expect(out.error).toBeUndefined(); expect(out.lufs).toBeGreaterThan(-50);
+  // This teacher cannot sing so low. The numbers tell it, the range of the teacher mends it, and the numbers tell that, too.
+  const low = singers.find((v) => v.label.startsWith("青山龍星 (ノーマル)"))!, { sound: deep } = await use("run_plugin_command", { name: "VOICEVOX", command: "choose", arguments: [models, Number(low.value), Number(teachers[0].value)] });
+  const rendered = async () => { let r = await use("render_song"); while (r.rendering) r = await use("render_song"); expect(r.error).toBeUndefined(); return r.render as string; }, vocal = { about: "vocal", channel: "Vocal" };
+  const text = `${line}\ntitle: "Low"\ntempo: 100\ntrack Vocal {\n  sound: ${deep}\n  performance: vocal { language: "ja-JP" }\n}\nsection A 2 {\n  Vocal { @4 c3 e g a | g3:2 e:2 | }\n  Vocal.lyrics { "と お い そ ら の" }\n}\n`;
+  expect(await use("create_song", { text })).toMatchObject({ ok: true });
+  const first = await rendered(), before = await use("measure_song", vocal); expect(before.notes).toBe(6); expect(before.rows[0]).toMatchObject({ found: expect.stringMatching(/above the written pitch|not steady/), bar: 1, beat: 1, note: "c3", words: "と", line: text.split("\n").findIndex((l) => l.includes("c3 e g a")) + 1 });
+  expect(await use("edit_song", { edits: [{ old_text: deep, new_text: deep.replace("{", "{ key_range: -12st ") }] })).toMatchObject({ ok: true });
+  const second = await rendered(), after = await use("measure_song", { ...vocal, by: "note" }), sung = after.rows.map((r: unknown[]) => r[after.columns.indexOf("cents")]); expect(sung.length).toBe(6); expect(Math.abs(sung[0]), JSON.stringify(sung)).toBeLessThan(40);
+  const change = await use("compare_renders", { before: first, after: second, ...vocal }); expect(change.rows[0]).toMatchObject({ bar: 1, beat: 1 }); expect(Math.abs(change.rows[0].cents[1])).toBeLessThan(40);
   await stop(); await expect(mode(page)).toHaveAttribute("data-server", "lost"); await use("open_song", { id: "jazz-blue-lantern" });
   expect((await use("run_plugin_command", { name: "VOICEVOX", command: "voices", arguments: [models] })).unavailable).toContain("not connected");
 });

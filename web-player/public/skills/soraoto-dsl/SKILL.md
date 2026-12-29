@@ -43,5 +43,6 @@ arrangement { Verse*2 }
 - `mix`: tracks, effects, sends, buses, master
 - `automation`: values that change, pedals
 - `lyrics`: words for a vocal track
-- `evaluate`: judge the sound and the notes
+- `singing`: mend a voice
+- `evaluate`: judge sound and notes
 - `mistakes`: common errors and how to fix them

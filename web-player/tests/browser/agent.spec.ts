@@ -207,3 +207,16 @@ test("two sounds change places without a step, and repeat without a click", asyn
   expect(out.step).toBeLessThan(0.0125); expect(out.first).toBeCloseTo(0.8, 2); expect(out.second).toBeCloseTo(0.4, 2); expect(out.end).toBe(0);
   expect(out.places[0]).toBeCloseTo(0.204, 1); expect(out.places[1]).toBe(out.places[0]); expect(out.places[2]).toBeCloseTo(0.004, 1);
 });
+
+test("an agent measures a voice on the threads of the browser, mends a note and compares", async ({ page }) => {
+  await page.goto("./"); await ready(page);
+  const song = (curve: string) => `title: "Sung"\ntempo: 240\ntrack Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" } }\nsection A 8 {\n  Vocal {\n    @2 c4 e | g4 a${curve} | g4 e | f4 d | g4 e | f4 d | g4 e | f4 d |\n  }\n}\n`;
+  const render = async () => { let r = await use(page, "render_song"); while (r.rendering) r = await use(page, "render_song"); return r; }, vocal = { about: "vocal", channel: "Vocal" };
+  const made = await use(page, "create_song", { text: song("{ pitch_curve: curve { 0.7st 0.7st } }") }); expect(made).toMatchObject({ ok: true }); expect(await render()).toMatchObject({ render: "r1" });
+  const whole = await use(page, "measure_song", vocal); expect(whole).toMatchObject({ render: "r1", notes: 16, pitch_measured: 16 });
+  // The curve is a wish of the song, so the voice that follows it is right.
+  expect(whole.rows.filter((r: { cents?: number }) => r.cents)).toEqual([]);
+  expect(await use(page, "edit_song", { edits: [{ old_text: "{ pitch_curve: curve { 0.7st 0.7st } }", new_text: "" }] })).toMatchObject({ ok: true }); await render();
+  const rows = await use(page, "measure_song", { ...vocal, by: "note" }), cents = rows.columns.indexOf("cents"); for (const r of rows.rows) expect(Math.abs(r[cents])).toBeLessThan(20);
+  expect(await use(page, "compare_renders", { before: "r1", ...vocal })).toMatchObject({ before: "r1", after: "r2", notes: 16 });
+});

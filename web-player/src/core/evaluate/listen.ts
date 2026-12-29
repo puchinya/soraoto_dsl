@@ -2,9 +2,11 @@
 import { db } from "../../../../engine/host/loudness.ts";
 import { FORMATS, type OpenWriter } from "../formats.ts";
 import { quantize } from "../wav.ts";
+import { PIECE } from "./bench.ts";
 import type { Hands } from "./hands.ts";
 import { RATE } from "./meter.ts";
 import type { Kept } from "./renders.ts";
+import type { Voice } from "./voice.ts";
 
 export const MODES = ["mono", "stereo", "side"] as const;
 export type Mode = (typeof MODES)[number];
@@ -47,4 +49,20 @@ export async function pieces(hands: Pick<Hands, "read">, k: Kept, tap: number, f
   const all = Math.ceil((to - from) / long), n = Math.min(count, all), out: [Float32Array, Float32Array][] = [];
   for (let i = 0; i < n; i++) { const at = Math.round(from + (n < all ? i * (to - from - long) / (n - 1) : i * long)); out.push(await hands.read(k.sound!.folder, tap, at, Math.min(to, at + long))); }
   return out;
+}
+
+const followed = new WeakMap<Kept, Map<string, Promise<Voice>>>();
+/** The voice of a channel from sample `from` to `to`, and the sample where it begins. What was followed once is kept with the render. */
+export async function voiceIn(hands: Pick<Hands, "voice">, k: Kept, tap: number, from: number, to: number): Promise<{ voice: Voice; start: number }> {
+  let kept = followed.get(k);
+  if (!kept) followed.set(k, kept = new Map());
+  const first = Math.floor(from / PIECE), parts: Promise<Voice>[] = [];
+  for (let i = first; i * PIECE < to; i++) {
+    const key = `${tap} ${i}`;
+    let part = kept.get(key);
+    if (!part) { kept.set(key, part = hands.voice(k.sound!.folder, tap, i * PIECE, (i + 1) * PIECE)); part.catch(() => kept.delete(key)); }
+    parts.push(part);
+  }
+  const all = await Promise.all(parts), whole = (name: keyof Voice) => { const out = new Float32Array(all.reduce((n, v) => n + v[name].length, 0)); let at = 0; for (const v of all) { out.set(v[name], at); at += v[name].length; } return out; };
+  return { voice: { hz: whole("hz"), differs: whole("differs"), level: whole("level"), colour: whole("colour") }, start: first * PIECE };
 }
