@@ -68,8 +68,8 @@ export type ToSink = { audio: Float32Array<ArrayBuffer>; end: boolean } | { stop
 export interface FromSink { serial: number; heard: number; frame: number; misses: number }
 /** Where the song is at a frame of the clock of its output. */
 export interface Place extends Pick<Status, "position" | "finished"> { frame: number }
-/** What the song knows about the blocks that were taken last: the place after them, and their highest samples per channel. */
-export interface Taken { position: number; finished: boolean; peaks: number[] }
+/** What the song knows about the blocks that were taken last: the place after them, their highest samples per channel, and the sound of the channel that is looked at. */
+export interface Taken { position: number; finished: boolean; peaks: number[]; sound: Float32Array | null }
 
 /** Blocks of one message, 10 ms. */
 const CHUNK = 4;
@@ -84,9 +84,9 @@ export class FeedOutput implements Output {
   misses = 0;
   /** What is heard now, or null before the first block. */
   place: Place | null = null;
-  #port: MessagePort; #rate: number; #x: EngineExports; #h: number; #memory: WebAssembly.Memory; #taken: (blocks: number) => Taken; #heard: (peaks: number[]) => void;
+  #port: MessagePort; #rate: number; #x: EngineExports; #h: number; #memory: WebAssembly.Memory; #taken: (blocks: number) => Taken; #heard: (peaks: number[], sound: Float32Array[]) => void;
   #sent: (Taken & { until: number })[] = []; #blocks = 0; #past = 0; #serial = 0; #missed = 0; #answered: (() => void) | null = null; #open = false;
-  constructor({ port, rate, x, h, memory, taken, heard }: { port: MessagePort; rate: number; x: EngineExports; h: number; memory: WebAssembly.Memory; taken(blocks: number): Taken; /** Some blocks were heard. */ heard(peaks: number[]): void }) {
+  constructor({ port, rate, x, h, memory, taken, heard }: { port: MessagePort; rate: number; x: EngineExports; h: number; memory: WebAssembly.Memory; taken(blocks: number): Taken; /** Some blocks were heard. */ heard(peaks: number[], sound: Float32Array[]): void }) {
     [this.#port, this.#rate, this.#x, this.#h, this.#memory, this.#taken, this.#heard] = [port, rate, x, h, memory, taken, heard];
     port.onmessage = ({ data }: { data: FromSink }) => this.#take(data);
   }
@@ -96,14 +96,18 @@ export class FeedOutput implements Output {
     this.misses += misses - this.#missed;
     [this.#missed, this.#past] = [misses, heard];
     this.#answered?.();
+    const sound: Float32Array[] = [];
     let peaks: number[] = [];
     while (this.#sent.length && this.#sent[0].until <= heard) {
       const s = this.#sent.shift()!;
       this.place = { position: s.position, finished: s.finished, frame };
       peaks = s.peaks.map((p, i) => Math.max(p, peaks[i] ?? 0));
+      if (s.sound) sound.push(s.sound);
     }
-    this.#heard(peaks);
+    this.#heard(peaks, sound);
   }
+  /** Another channel is looked at. */
+  forget() { for (const s of this.#sent) s.sound = null; }
   /** Blocks that wait at the audio thread. */
   get waiting() { return this.#blocks - this.#past; }
   /** The song has begun, so there will be blocks. */

@@ -35,6 +35,8 @@ section A 4 {
 > [!TIP]
 > When something is missing, first lower the band that is in the way. The volume does not rise, so it is easier to hear whether it got better.
 
+While the song plays, the [frequencies](loudness.md#analyzer) of this track are behind the line of the bands, so you can see where to put a band. It is the sound after all effects and the volume.
+
 ## Controls {#controls}
 
 The eight bands, from `band1_` to `band8_`, all have the same controls. In the source, a band also needs `band1_enabled: true`.

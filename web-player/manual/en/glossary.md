@@ -25,6 +25,7 @@ Short explanations of the words in the manual and on the screen.
 
 | Word | Meaning |
 |---|---|
+| Analyzer | Shows how loud a sound is at each frequency. [How to see it](loudness.md#analyzer) |
 | Attack, release | How long a sound takes to rise, and to fade after the key goes up |
 | Automation | Moving a parameter during the song |
 | Compressor | Holds back loud parts, so that the volume varies less |

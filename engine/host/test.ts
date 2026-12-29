@@ -296,16 +296,44 @@ check("an unknown field is refused", /not valid/.test(await refused((p) => { p.c
     }
     disconnect() {}
   };
-  const reference = [], big = song(), e = await createEngine({ engine, relay, workers: 2 }), sources = big.sources.map((x): Source => ({ memory: "shared", ...x }));
-  const offline = await e.load(big.plan, sources);
-  await offline.render({ onBlock: (l) => reference.push(l.slice()) });
+  const reference = [], big = song(), e = await createEngine({ engine, relay, workers: 2 }), sources = big.sources.map((x, i): Source => ({ memory: "shared", id: `p${i}`, ...x }));
+  // The first channel and the master, as they are after their faders.
+  const own: number[][] = [[], []];
+  const offline = await e.load({ ...big.plan, taps: [0, big.plan.master].map((from) => ({ from, at: 2, gain: 0 })) }, sources);
+  await offline.render({ onTap: (i, l) => { own[i].push(...l); }, onBlock: (l) => reference.push(l.slice()) });
   await offline.dispose();
   s = await e.load(big.plan, sources, { mode: "realtime" });
   await s.connect(context);
   const wait = async (done) => { for (const end = performance.now() + 20000; !done(); await new Promise((r) => setTimeout(r, 2))) if (performance.now() > end) throw new Error("the song did not play on"); };
   const flat = (blocks) => blocks.flatMap((b) => [...b]);
+  /** Whether what is kept is a piece of the channel, near the place that is heard. */
+  const same = (kept: Float32Array | null, whole: number[]) => {
+    const left = Array.from({ length: 64 }, (_, i) => [...kept!.subarray(i * 256, i * 256 + 128)]).flat(), near = s.status().position;
+    if (!left.some((v) => v !== 0)) return false;
+    for (let at = Math.max(0, near - 48000); at < near + 24000; at++) { let i = 0; while (i < 8192 && whole[at + i] === left[i]) i++; if (i === 8192) return true; }
+    return false;
+  };
+  const [first0, last0] = [big.plan.channels[0].id!, big.plan.channels[big.plan.master].id!];
+  check("no sound is kept unless a channel is looked at", s.kept() === null);
+  s.look(first0);
   await s.play();
   await wait(() => s.status().position > 100000);
+  check("the sound of a channel is kept", same(s.kept(), own[0]));
+  s.look(last0);
+  const mixed = s.kept()!, zeros = mixed.every((v) => v === 0);
+  check("another channel begins without the sound of the last one", zeros);
+  const since = s.status().position;
+  await wait(() => s.status().position > since + 48000);
+  check("the sound of the master is kept", same(s.kept(), own[1]));
+  s.look(first0);
+  // An edit that gives the first two channels the number of each other.
+  const turn = (c: number) => (c < 2 ? 1 - c : c), [one, two, ...rest] = big.plan.channels;
+  await s.update({ ...big.plan, channels: [two, one, ...rest], edges: big.plan.edges.map((x) => ({ ...x, from: turn(x.from), to: turn(x.to) })), tracks: big.plan.tracks.map((x) => ({ ...x, channel: turn(x.channel!) })) }, sources);
+  const edited = s.status().position;
+  await wait(() => s.status().position > edited + 48000);
+  check("an edit does not change the channel whose sound is kept", same(s.kept(), own[0]));
+  s.look(null);
+  check("nothing is kept when no channel is looked at any more", s.kept() === null);
   const peaks = s.meters(big.plan.channels.length);
   await s.stop();
   // Blocks without sound before the start are the wait for the workers.

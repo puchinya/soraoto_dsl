@@ -20,7 +20,7 @@ use core::{
 };
 use soraoto_engine_core::{
     clips::Sound,
-    engine::{Call, Engine, Frame, Next, Platform, PluginInfo, Song, FRAMES},
+    engine::{Call, Engine, Frame, Next, Platform, PluginInfo, Song, FRAMES, SEEN},
     graph::Error,
     plan::Plan,
     rendered::{Part, Parts},
@@ -527,6 +527,16 @@ pub unsafe extern "C" fn engine_status(h: *const Host, out: *mut [f64; 6]) {
 #[no_mangle]
 pub unsafe extern "C" fn engine_meter(h: *const Host, channel: u32, blocks: u32, out: *mut [f32; 2]) {
     *out = (*h).engine.meter(channel as usize, blocks);
+}
+/// Keeps the sound of a channel after its fader for `engine_kept`, or of none for a negative number.
+#[no_mangle]
+pub unsafe extern "C" fn engine_look(h: *const Host, channel: i32) {
+    (*h).engine.look(usize::try_from(channel).ok())
+}
+/// Writes the last blocks that were heard, at most 64: for each one 128 left and 128 right samples.
+#[no_mangle]
+pub unsafe extern "C" fn engine_kept(h: *const Host, blocks: u32, out: *mut [f32; 2 * FRAMES]) {
+    (*h).engine.kept(core::slice::from_raw_parts_mut(out, blocks.min(SEEN) as usize))
 }
 
 /// Audio thread. Returns 128 left and 128 right samples, or 0 when no block is ready. Never waits.

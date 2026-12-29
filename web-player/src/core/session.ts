@@ -12,6 +12,7 @@ import { AudioOutput, type Output, outOf } from "./audio.ts";
 import type { Trial } from "./audition.ts";
 import { Metronome, click, countIn } from "./clicks.ts";
 import type { Levels } from "./loudness.ts";
+import { spectrumOf } from "./spectrum.ts";
 import type { Document } from "./document.ts";
 import { LivePlayer, type LivePorts } from "./live.ts";
 import { Log } from "./log.ts";
@@ -113,6 +114,7 @@ export class Session {
   #listeners = new Set<(state: State) => void>();
   #places = new Set<(beat: number) => void>();
   #meters = new Set<(peaks: Record<string, number> | null) => void>();
+  #spectra = new Set<{ channel: string; listener: (levels: Float32Array | null) => void }>();
   #levels = new Set<(levels: Levels) => void>();
   #metronome = new Metronome();
   /** What helps to play along. No export has it. */
@@ -169,6 +171,8 @@ export class Session {
   listenPlace(listener: (beat: number) => void) { this.#places.add(listener); return () => { this.#places.delete(listener); }; }
   /** The highest sample of each channel since the last call, and null at the end. */
   listenMeters(listener: (peaks: Record<string, number> | null) => void) { this.#meters.add(listener); return () => { this.#meters.delete(listener); }; }
+  /** How strong each pitch of a channel is (`spectrumOf`), and null at the end. The song keeps the sound of one channel, so only the one that was asked for last is heard. */
+  listenSpectrum(channel: string, listener: (levels: Float32Array | null) => void) { const one = { channel, listener }; this.#spectra.add(one); return () => { this.#spectra.delete(one); }; }
 
   /** How loud the song is, ten times in a second. */
   listenLevels(listener: (levels: Levels) => void) { this.#levels.add(listener); return () => { this.#levels.delete(listener); }; }
@@ -444,6 +448,12 @@ export class Session {
     void this.#follow();
   }
 
+  #look(song: Playing & { context: AudioContext }) {
+    const channel = [...this.#spectra].at(-1)?.channel ?? null, sound = song.kept(channel);
+    if (!sound) return;
+    const levels = spectrumOf(sound, song.context.sampleRate);
+    for (const s of this.#spectra) if (s.channel === channel) s.listener(levels);
+  }
   /** Follows the playing song, once per picture. */
   #watch(song: Playing & { made: Made; context: AudioContext }) {
     let { underruns, faults } = song.status(), place = -Infinity, meters = -Infinity;
@@ -470,7 +480,7 @@ export class Session {
       const failed = s.rendering?.failed ?? [], known = told;
       told = new Set(failed.map((f) => f.id + f.reason));
       for (const f of failed) if (!known.has(f.id + f.reason)) { this.log.add("render.failed", { plugin: f.plugin, reason: f.reason, stopped: f.stopped }); this.say("error", "status.voiceFailed", { plugin: f.plugin, detail: f.reason }); }
-      if (now - place >= PLACE) { place = now; this.#move(within(song, s.beat)); }
+      if (now - place >= PLACE) { place = now; this.#move(within(song, s.beat)); this.#look(song); }
       if (now - meters >= METERS) {
         meters = now;
         const peaks = song.meters();
@@ -531,6 +541,7 @@ export class Session {
     }
     this.#audio.rest();
     this.#meters.forEach((f) => f(null));
+    this.#spectra.forEach((s) => s.listener(null));
     const { rendering } = this.#state;
     this.#set({ mode: "idle", tail: false, rendering: rendering?.failed.length ? rendering : null });
     this.say(tone, key, values);
@@ -751,6 +762,7 @@ export class Session {
       this.#set({ mode: "idle", tail: false });
       this.#still();
       this.#meters.forEach((f) => f(null));
+      this.#spectra.forEach((s) => s.listener(null));
       this.say("", "status.paused");
     }
     void this.#release().catch(() => {});

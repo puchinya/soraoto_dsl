@@ -9,7 +9,7 @@ import type { Entry } from "../../stores/desk.ts";
 /** A number, or a text of the song such as `1/8`. */
 export type Written = Record<string, string | number>;
 export interface Shown {
-  panel: Panel; view: Readonly<Ref<View>>; entry: CatalogEntry; color: ComputedRef<string>;
+  panel: Panel; view: Readonly<Ref<View>>; entry: CatalogEntry; color: ComputedRef<string>; channel: ComputedRef<string>;
   params: ComputedRef<Record<string, Value>>;
   /** The size of the screen in points. */
   width: Ref<number>; height: Ref<number>;

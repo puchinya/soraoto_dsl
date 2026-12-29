@@ -1,6 +1,7 @@
 // The engine of a page whose threads cannot share memory: one thread computes the songs, and this side asks it.
 import { encode } from "./cbor.ts";
-import { type EngineOptions, builtinsOf, songPool } from "./engine.ts";
+import { FRAMES } from "./descriptor.ts";
+import { type EngineOptions, SEEN, builtinsOf, songPool } from "./engine.ts";
 import type { engineHere } from "./engine.ts";
 import type { Ask, Said } from "./far.worker.ts";
 import type { AudioFile, Descriptor, EngineExports, FarRenderer, Mode, Plan, Source, Status } from "./types.ts";
@@ -8,7 +9,7 @@ import type { AudioFile, Descriptor, EngineExports, FarRenderer, Mode, Plan, Sou
 type Here = Awaited<ReturnType<typeof engineHere>>;
 type Whole = Awaited<ReturnType<Here["load"]>>;
 /** What a page can do with a song, wherever it is computed. */
-export type AnySong = Pick<Whole, "length" | "sampleAt" | "beatAt" | "memoryUse" | "status" | "renderAgain" | "meters" | "setAudible" | "setInteractive" | "steady" | "connect" | "play" | "stop" | "waits" | "ready" | "ahead" | "update" | "render" | "dispose" | "edge" | "pour">;
+export type AnySong = Pick<Whole, "length" | "sampleAt" | "beatAt" | "memoryUse" | "status" | "renderAgain" | "meters" | "look" | "kept" | "setAudible" | "setInteractive" | "steady" | "connect" | "play" | "stop" | "waits" | "ready" | "ahead" | "update" | "render" | "dispose" | "edge" | "pour">;
 export interface FarEngine extends Pick<Here, "renderers"> { builtins: Map<string, Descriptor>; load(plan: Plan, plugins: Source[], options?: { mode?: Mode; audio?: AudioFile[] }): Promise<AnySong> }
 type Played = Parameters<Whole["play"]>[0];
 
@@ -76,7 +77,7 @@ class Link {
   #settle(id: number) { const c = this.#calls.get(id); this.#calls.delete(id); if (!this.#calls.size) this.#worker.unref?.(); return c; }
   #hear(m: Said) {
     this.#quiet = 0;
-    if ("told" in m) { this.requests = m.requests; this.songs.get(m.song)?.hear(m.told, m.peaks); }
+    if ("told" in m) { this.requests = m.requests; this.songs.get(m.song)?.hear(m.told, m.peaks, m.sound); }
     else if ("want" in m) {
       const body = this.bodies.get(m.body), answer = (a: { value?: unknown; error?: string }) => this.#post({ got: m.want, ...a }, a.value instanceof MessagePort ? [a.value] : []);
       Promise.resolve().then(() => { if (!body) throw new Error(`${m.body} is not there any more`); return body(); }).then((value) => answer({ value }), (e) => answer({ error: String(e?.message ?? e) }));
@@ -136,10 +137,11 @@ class Song implements AnySong {
     this.#clock = clock!;
   }
   #forget() { this.#link.songs.delete(this.#id); for (const k of [...this.#link.bodies.keys()]) if (k.startsWith(`resources/${this.#id}/`)) this.#link.bodies.delete(k); }
-  hear(told: Told, peaks: number[] | undefined) {
+  hear(told: Told, peaks: number[] | undefined, sound?: { look: number; parts: Float32Array[] }) {
     if (this.#next && told.version >= this.#next.version) { this.#clock.free(); this.#clock = this.#next.clock; this.#next = null; }
     this.#told = told;
     peaks?.forEach((p, i) => { this.#peaks[i] = Math.max(p, this.#peaks[i] ?? 0); });
+    if (sound?.look === this.#choice) for (const p of sound.parts) { this.#kept.copyWithin(0, p.length); this.#kept.set(p, this.#kept.length - p.length); }
   }
   lost() { this.#broken = true; this.#silence(); }
   #call(name: string, args: unknown[] = [], more?: Parameters<Link["call"]>[1]) {
@@ -171,6 +173,14 @@ class Song implements AnySong {
     if (this.#peaks.length) [this.#old, this.#peaks] = [this.#peaks, []];
     return Array.from({ length: channels }, (_, i) => this.#old[i] ?? 0);
   }
+  #looked: string | null = null; /** Counts the choices, as sound of the last one may still come. */ #choice = 0; #kept = new Float32Array(SEEN * 2 * FRAMES);
+  look(id: string | null) {
+    if (id === this.#looked) return;
+    this.#looked = id;
+    this.#kept.fill(0);
+    this.#tell("look", id, ++this.#choice);
+  }
+  kept(blocks = SEEN) { return this.#looked === null ? null : this.#kept.slice(-blocks * 2 * FRAMES); }
   renderAgain() { this.#tell("renderAgain"); }
   async ahead() { await this.#call("ahead", [], { long: true }); }
   setAudible(audible: (boolean | number)[]) { this.#tell("setAudible", audible); }
@@ -196,7 +206,7 @@ class Song implements AnySong {
     this.#node?.disconnect();
     this.#node = null;
   }
-  play(options: Played = {}): Promise<void> { return this.#call("play", [options]); }
+  play(options: Played = {}): Promise<void> { this.#kept.fill(0); return this.#call("play", [options]); }
   stop(): Promise<void> { return this.#call("stop"); }
   /** The thread knows the phrases. Here some may be missing as long as not all are there; then `ready` is at once. */
   waits() { const r = this.#told.status.rendering; return !this.#ended && !!r && r.ready < r.total; }
