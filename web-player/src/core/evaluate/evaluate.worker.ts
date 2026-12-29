@@ -7,7 +7,7 @@ import type { Table } from "./meter.ts";
 export type ToBench = { id: number } & (
   | { do: "begin"; folder: string; marks: number[]; frames: number; parts: Part[] }
   | { do: "write"; tap: number; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer> }
-  | { do: "end" } | { do: "read" | "voice"; folder: string; tap: number; from: number; to: number });
+  | { do: "end" } | { do: "read" | "voice"; folder: string; tap: number; from: number; to: number } | { do: "beside"; folder: string; tap: number; all: number; from: number; to: number });
 export type FromBench = { id: number } & ({ value: unknown } | { error: string });
 
 /** Only threads have this way to write. */
@@ -32,6 +32,7 @@ addEventListener("message", ({ data: m }: MessageEvent<ToBench>) => {
     if (m.do === "write") return { value: await bench.write(m.tap, m.left, m.right) };
     if (m.do === "read") { const value = await bench.read(m.folder, m.tap, m.from, m.to); return { value, move: value.map((x) => x.buffer) }; }
     if (m.do === "voice") { const value = await bench.voice(m.folder, m.tap, m.from, m.to); return { value, move: Object.values(value).map((x) => x.buffer) }; }
+    if (m.do === "beside") { const value = await bench.beside(m.folder, m.tap, m.all, m.from, m.to); return { value, move: Object.values(value).map((x) => x.buffer) }; }
     const value = await bench.end();
     return { value, move: value.tables.flatMap(([, t]: [number, Table]) => Object.values(t).flatMap((x) => (typeof x === "object" ? [x.buffer] : []))) };
   }).then(({ value, move }) => postMessage({ id: m.id, value } satisfies FromBench, { transfer: move ?? [] }), (e: Error) => postMessage({ id: m.id, error: e.message } satisfies FromBench));

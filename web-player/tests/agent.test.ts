@@ -8,6 +8,7 @@ import { LIMIT } from "../src/core/answers.ts";
 import { type AgentTool, agentTools, announce, offer } from "../src/core/agent.ts";
 import { memoryDatabase } from "../src/core/database.ts";
 import { Library } from "../src/core/library.ts";
+import { revisionOf } from "../src/core/excerpt.ts";
 import { AgentPlugins, type Offer } from "../src/core/plugin/agent.ts";
 import { Bodies, addToSlot } from "../src/core/plugin/bodies.ts";
 import { type Services, Session } from "../src/core/session.ts";
@@ -58,7 +59,7 @@ test("reading: an outline, then every line", async () => {
   assert.match((await use("read_song")).error, /No song is open/);
   assert.match((await use("edit_song", { edits: [{ old_text: "a", new_text: "b" }] })).error, /No song is open/);
   assert.match((await use("open_song", { id: "no" })).error, /No song/);
-  assert.deepEqual([await use("open_song", { id: "first" }), shown()], [{ opened: "First Song" }, 1]);
+  assert.deepEqual([await use("open_song", { id: "first" }), shown()], [{ opened: "First Song", revision: revisionOf(FIRST_SONG) }, 1]);
   const { outline, lines, audio_files } = await use("read_song");
   assert.equal(audio_files, undefined);
   await studio.library.putAsset({ song: studio.desk.song!.id, path: "audio/声.wv", sha256: "0".repeat(64), size: 9, sampleRate: 48000, channels: 1, frames: 72000, changed: 1 });
@@ -70,11 +71,96 @@ test("reading: an outline, then every line", async () => {
   assert.match((await use("read_song", { from_line: lines + 1 })).error, /lines 1 to/);
 });
 
+test("reading by what it is: the same text at the same lines, also what a section takes over", async () => {
+  const { use, session } = await setUp();
+  const text = `title: "Parts"
+tempo: 120
+let riff = notes { @4 c4 e }
+track Lead {
+  sound: SuperSynth.mono_lead
+  effects { Reverb.room { mix: 0.2 } }
+}
+track Bass { sound: SuperSynth.pluck_bass }
+section Verse 2 {
+  chords { C | F | }
+  Lead {
+    $riff g4 a |
+    f4:4 |
+  }
+  Lead.lyrics { "a _ _ b c" }
+  Bass { @1 c2 | f2 | }  Lead.gain: -2db
+}
+section Chorus = Verse {
+  Bass { @2 c2 g2 | f2 c2 | }
+}
+arrangement { Verse Chorus }
+`;
+  const made = await use("create_song", { text }); assert.equal(made.created, true, JSON.stringify(made));
+  const read = async (input: object) => { const out = await use("read_song", input as never); for (const p of out.pieces) { assert(text.includes(p.text), p.of); assert.equal(text.split("\n")[p.line - 1].endsWith(p.text.split("\n")[0]) || text.split("\n")[p.line - 1].includes(p.text), true, p.of); } return out.pieces.map((p: { of: string; line: number }) => `${p.line} ${p.of}`); };
+  assert.deepEqual(await read({ section: "Verse", track: "Lead" }), ["3 $riff", "11 Lead notes in Verse", "15 Lead lyrics in Verse", "16 Lead.gain automation in Verse"]);
+  assert.deepEqual(await read({ section: "chorus 2", track: "lead", part: "notes" }), ["3 $riff", "11 Lead notes in Chorus, taken from Verse"]);
+  assert.deepEqual(await read({ section: "Chorus", track: "Bass" }), ["19 Bass notes in Chorus"]);
+  assert.deepEqual(await read({ section: "Chorus" }), ["9 section Verse, which Chorus begins with", "18 section Chorus"]);
+  assert.deepEqual(await read({ track: "Lead", part: "sound" }), ["5 Lead sound"]); assert.deepEqual(await read({ track: "Lead", part: "effects" }), ["6 Lead effects"]);
+  assert.deepEqual(await read({ part: "chords" }), ["10 chords in Verse"]); assert.deepEqual(await read({ part: "automation" }), ["16 Lead.gain automation in Verse"]);
+  assert.deepEqual((await use("read_song", { track: "Lead" })).plays_in, ["Verse (line 11)", "Chorus (line 11)"]);
+  assert.match((await use("read_song", { section: "Bridge" })).error, /Verse, Chorus/); assert.match((await use("read_song", { track: "x" })).error, /Lead, Bass/); assert.match((await use("read_song", { part: "x" })).error, /sound, effects/); assert.match((await use("read_song", { track: "Lead", from_line: 2 })).error, /from_line/);
+  assert.equal((await use("read_song", { track: "Bass", part: "lyrics" })).note, "Nothing of this is written there.");
+  // A text with a mistake can be read, too, and a long part goes on where it stopped.
+  const long = text.replace("$riff", Array.from({ length: 80 }, () => "c4 d e f | // the same again").join("\n    "));
+  session.document!.change([{ from: 0, to: text.length, text: `${long}x` }], []); await session.settle();
+  if (session.document!.text !== `${long}x`) return assert.fail("the text was not changed");
+  let from: number | undefined, whole = "";
+  do { const out = await use("read_song", { section: "Verse", track: "Lead", part: "notes", ...(from && { from }) }); whole += `${whole && "\n"}${out.pieces.map((p: { text: string }) => p.text).join("\n")}`; from = out.next_from; } while (from);
+  assert(long.includes(whole) && whole.includes("f4:4 |"), whole.slice(0, 200));
+});
+
+test("a change to a song that is another one now is refused, and an old text has its old revision again", async () => {
+  const { use, session } = await setUp(); await use("open_song", { id: "first" });
+  const { revision } = await use("read_song"), edit = (old_text: string, new_text: string, of?: string) => use("edit_song", { ...(of && { revision: of }), edits: [{ old_text, new_text }] });
+  const first = await edit("tempo: 124", "tempo: 90", revision); assert.equal(first.changed, true); assert.notEqual(first.revision, revision);
+  const text = session.document!.text, refused = await edit("tempo: 90", "tempo: 100", revision);
+  assert.deepEqual([refused.changed, refused.code, refused.retry, refused.revision, session.document!.text], [false, "conflict", false, first.revision, text]);
+  assert.equal((await edit("tempo: 124", "x", first.revision)).code, "conflict"); assert.equal((await edit("o", "x")).code, "invalid_input"); assert.equal((await edit("tempo: 90", "tempo: 100")).changed, true);
+  assert.equal((await edit("tempo: 100", "tempo: 124")).revision, revision);
+});
+
+test("mistakes and what may not be meant are two things, and only a mistake stops a change", async () => {
+  const { use } = await setUp();
+  const text = `title: "Checks"
+track Lead { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
+track Pad { sound: SuperSynth.warm_pad }
+section A 3 {
+  Lead { @4 c4 d e f | g4:1/8 a:7/8 _ _ g | c4:4 | }
+  Lead.lyrics { "さ い た ま ね の か ぜ" }
+  Pad { @2 c4 _ | c4 | }
+}
+`;
+  const out = await use("check_song", { text }), of = (found: string) => out.music?.find((m: { found: string }) => m.found === found);
+  assert.equal(out.ok, true, JSON.stringify(out)); assert.equal(out.warnings, undefined);
+  const short = of("too short to sing"); assert.deepEqual([short.track, short.section, short.bar, short.beat, short.line, short.note], ["Lead", "A", 2, 1, 5, "g4"]);
+  assert.deepEqual(out.music.filter((m: { found: string }) => m.found === "bars are not full").map((m: { track: string; bar?: number; line: number }) => [m.track, m.bar, m.line]), [["Pad", undefined, 7], ["Pad", 2, 7]]);
+  assert.equal((await use("create_song", { text })).created, true); assert.deepEqual((await use("check_song")).music, out.music);
+  // Too few words are a mistake of the language.
+  const few = await use("check_song", { text: text.replace(" か ぜ", "") }); assert.equal(few.ok, false); assert.match(few.errors[0].message, /8 notes for 6 parts/);
+  const wrong = await use("create_song", { text: text.replace(" か ぜ", "") }); assert.deepEqual([wrong.created, wrong.code, wrong.retry], [false, "song_has_mistakes", false]);
+  assert.equal((await use("check_song", { text: FIRST_SONG })).music, undefined);
+});
+
+test("every failure has a kind, whether to try again, and what to do", async () => {
+  const { use, session, tools } = await setUp();
+  for (const [name, input, code, retry] of [["read_song", {}, "no_song", false], ["render_song", {}, "no_song", false], ["get_render_status", {}, "job_lost", false], ["list_sounds", { name: "X" }, "not_found", false], ["read_soraoto_skill", { topic: "x" }, "invalid_input", false]] as const) { const out = await use(name, input); assert.deepEqual([out.code, out.retry, typeof out.next], [code, retry, "string"], name); }
+  await use("open_song", { id: "first" }); assert.equal((await use("measure_song", { about: "loudness" })).code, "not_rendered");
+  (session.state as { mode: string }).mode = "playing"; const plays = await use("render_song"); assert.deepEqual([plays.code, plays.retry], ["user_plays", true]); (session.state as { mode: string }).mode = "idle";
+  // What breaks inside is an answer, too.
+  const settle = session.settle; session.settle = async () => { throw new Error("broken"); }; const out = await use("read_song"); session.settle = settle; assert.deepEqual([out.error, out.code, out.retry], ["broken", "failed", true]); assert(tools.length);
+});
+
 test("changing: only what was named, one undo, and no new mistake", async () => {
   const { use, studio, session } = await setUp();
   await use("open_song", { id: "first" });
   const edits = (...pairs: [string, string][]) => ({ edits: pairs.map(([old_text, new_text]) => ({ old_text, new_text })) });
-  assert.deepEqual(await use("edit_song", edits(["arrangement { Verse Chorus }", "arrangement { Verse Chorus*2 }"], ["tempo: 124", "tempo: 90"])), { changed: true, ok: true });
+  assert.deepEqual(await use("edit_song", edits(["arrangement { Verse Chorus }", "arrangement { Verse Chorus*2 }"], ["tempo: 124", "tempo: 90"])), { changed: true, revision: revisionOf(session.document!.text), ok: true });
   assert.equal(session.document!.text, FIRST_SONG.replace("tempo: 124", "tempo: 90").replace("Verse Chorus }", "Verse Chorus*2 }"));
   assert.equal(session.state.status.key, "said.agentEdited");
   const now = session.document!.text;
@@ -328,7 +414,7 @@ test("a plugin that the song does not import is found, explained and used with t
   assert.match((await run("explode")).error, /no command/); assert.match((await use("run_plugin_command", { command: "shapes" })).error, /either/);
   assert(threads.every((t) => t.ended), "no instance is left");
   // Line and text go into a song as they are. Then the song has it, and nothing more is said.
-  assert.deepEqual(await use("create_song", { text: `${LINE}\ntitle: "Used"\ntrack Lead { sound: ${made.sound} }\nsection A 1 { Lead { c4:4 | } }\n` }), { created: true, title: "Used", ok: true });
+  assert.deepEqual(await use("create_song", { text: `${LINE}\ntitle: "Used"\ntrack Lead { sound: ${made.sound} }\nsection A 1 { Lead { c4:4 | } }\n` }), { created: true, title: "Used", revision: revisionOf(studio.session.document!.text), ok: true });
   assert.equal((await use("list_sounds", { find: "sketch" })).not_in_song, undefined); assert.equal((await use("list_sounds", { name: "Sketch" })).not_in_song, undefined);
 });
 

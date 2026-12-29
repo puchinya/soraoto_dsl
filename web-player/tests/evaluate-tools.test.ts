@@ -29,7 +29,7 @@ async function setUp(more: Partial<Services> = {}, source = SONG) {
   /** Waits for what only begins. */
   const use = (name: string, input: object = {}) => followed(once, name, input);
   if (source) await studio.addSong(source);
-  return { use, once, session, studio, renders, ...rest };
+  return { use, once, session, studio, renders, hands, ...rest };
 }
 const soon = () => new Promise((r) => setTimeout(r, 5));
 /** The samples of a WAV with 16 bits. */
@@ -178,6 +178,56 @@ test("another render instead, and all ways to stop one", async () => {
   assert.deepEqual([renders.all.length, renders.jobs.now, files.size, (await status(last.job)).reason], [0, null, 0, "Another song was opened."]); assert.match((await status(two.job)).error, /another song opened/);
 });
 
+const SUNG = `title: "Sung"
+tempo: 120
+track Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" }  gain: -20db }
+track Pad { sound: SuperSynth.warm_pad }
+section A 2 {
+  Vocal { @4 c4 e g a | f4:4 | }
+  Vocal.lyrics { "さ い た ま ね" }
+  Pad { @1 [c3 e3 g3 c4 e4] | [f3 a3 c4] | }
+}
+`;
+test("the words of a voice under a loud track, and after the track is softer", async () => {
+  const { use, session } = await setUp({}, SUNG); await use("render_song");
+  const found = await use("measure_song", { about: "words", channel: "Vocal" }), notes = await use("measure_song", { about: "words", channel: "Vocal", by: "note" });
+  assert.deepEqual([found.notes, found.revision, found.found["covered by the other tracks"], found.audible_percent.measured], [5, (await use("read_song")).revision, 5, 5]);
+  assert.deepEqual([found.rows[0].found, found.rows[0].covered_by, found.rows[0].line], ["covered by the other tracks", "Pad", 6]); assert.equal(notes.rows.length, 5); assert(notes.rows.every((r: unknown[]) => r.length === notes.columns.length));
+  assert.match((await use("measure_song", { about: "words" })).error, /Channels: Vocal/); assert.match((await use("measure_song", { about: "words", channel: "Vocal", compare_to: "1" })).error, /compare_renders/); assert.match((await use("measure_song", { about: "words", channel: "Vocal", by: "bar" })).error, /whole, note/);
+  await use("edit_song", { edits: [{ old_text: "SuperSynth.warm_pad", new_text: "SuperSynth.warm_pad  gain: -30db" }] });
+  const old = await use("measure_song", { about: "words", channel: "Vocal" }); assert.deepEqual([old.outdated, old.song_is_now, old.rows[0].line], [true, (await use("read_song")).revision, undefined]);
+  await use("render_song"); const change = await use("compare_renders", { about: "words", before: "r1", channel: "Vocal" });
+  assert.deepEqual([change.clearer, change.less_clear], [5, 0], JSON.stringify(change)); assert(change.audible_percent[1] > change.audible_percent[0] + 20); assert.equal(session.state.mode, "idle");
+});
+
+test("several topics at once: each has its own answer or its own failure", async () => {
+  const { use, counted } = await setUp({}, SUNG);
+  // The notes need no render.
+  const early = await use("measure_song", { about: ["harmony", "loudness"] }); assert(Array.isArray(early.results.harmony.rows)); assert.deepEqual([early.failed, early.results.loudness.code], [["loudness"], "not_rendered"]);
+  assert.equal((await use("measure_song", { about: ["balance", "loudness"] })).code, "not_rendered");
+  await use("render_song"); const all = await use("measure_song", { about: ["vocal", "words", "balance", "masking", "faults", "harmony"], channel: "Vocal" });
+  assert.deepEqual([all.state, all.render, all.bars, all.failed, Object.keys(all.results)], ["done", "r1", "1-2", undefined, ["vocal", "words", "balance", "masking", "faults", "harmony"]]); assert(all.results.words.rows.length > 0 && all.results.words.shortened);
+  const alone = await use("measure_song", { about: "balance", channel: "Vocal" }); assert.deepEqual(all.results.balance.rows, alone.rows);
+  const none = await use("measure_song", { about: ["vocal", "loudness"] }); assert.deepEqual([none.failed, none.results.vocal.code, none.results.loudness.rows.length], [["vocal"], "not_measurable", 1]);
+  assert.deepEqual((await use("measure_song", { about: ["loudness"] })).rows, (await use("measure_song", { about: "loudness" })).rows);
+  for (const about of [[], ["beauty"], ["loudness", "beauty"], ["loudness", "dynamics", "balance", "spectrum", "stereo", "effects", "masking"]]) assert.equal((await use("measure_song", { about })).code, "invalid_input"); assert.match((await use("measure_song", { about: ["vocal", "words"], from: 2 })).error, /one topic/);
+  assert.equal(counted.renders, 1);
+});
+
+test("a long analysis is a job that goes on beside a render, and can be stopped", async (t) => {
+  const { use, once, hands, studio } = await setUp({}, SUNG); await use("render_song");
+  const voice = hands.voice; let free!: () => void; const wait = new Promise<void>((r) => { free = r; }); hands.voice = async (...a) => { await wait; return voice(...a); };
+  const input = { about: ["vocal", "balance"], channel: "Vocal" };
+  /** The answer that comes when the first call has waited as long as it may. */
+  const begun = async () => { t.mock.timers.enable({ apis: ["setTimeout"] }); const asked = once("measure_song", input); for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); t.mock.timers.tick(8000); const out = await asked; t.mock.timers.reset(); return out; };
+  const first = await begun(); assert.deepEqual([first.state, first.percent, first.results], ["running", 0, undefined]); assert.equal((await once("get_render_status", { job: first.job })).state, "running");
+  const stopped = await once("cancel_render", { job: first.job }); assert.deepEqual([stopped.state, stopped.reason], ["cancelled", "The agent stopped it."]);
+  const second = await begun(); assert.notEqual(second.job, first.job); assert.equal((await begun()).job, second.job, "the same question is the same job");
+  free(); const over = await followed(once, "get_render_status", { job: second.job }); assert.deepEqual([over.state, over.render, over.results.vocal.notes], ["done", "r1", 5]);
+  assert.equal((await once("cancel_render", { job: second.job })).note, "It was over before.");
+  assert.equal((await use("get_render_status")).render, "r1"); await studio.addSong(SONG); assert.equal((await once("get_render_status", { job: second.job })).code, "job_lost");
+});
+
 test("a render does not touch what the user plays", async () => {
   const { use, session } = await setUp(), state = session.state as { mode: string };
   state.mode = "playing"; assert.match((await use("render_song")).error, /playing/); assert.match((await use("audition_sound", { sounds: ["SuperSynth"] })).error, /playing/);
@@ -186,7 +236,7 @@ test("a render does not touch what the user plays", async () => {
 
 test("a plugin that fails gives no number", async () => {
   const { use, renders, files } = await setUp({ listening: async () => { throw new Error("SuperSynth failed while rendering"); } }), out = await use("render_song");
-  assert.deepEqual([out, renders.all.length, files.size], [{ job: out.job, state: "failed", error: "SuperSynth failed while rendering" }, 0, 0]);
+  assert.deepEqual([out, renders.all.length, files.size], [{ job: out.job, state: "failed", error: "SuperSynth failed while rendering", code: "render_failed", retry: true, next: out.next }, 0, 0]);
   // Its end was told, so the next call tries again.
   assert.notEqual((await use("render_song")).job, out.job);
 });

@@ -3,6 +3,7 @@ import type { Bench, Part } from "./bench.ts";
 import type { FromBench, ToBench } from "./evaluate.worker.ts";
 import type { Table } from "./meter.ts";
 import type { Voice } from "./voice.ts";
+import type { Beside } from "./words.ts";
 
 /** What renders and listens to sound uses, on whatever threads it runs. */
 export interface Hands {
@@ -13,6 +14,8 @@ export interface Hands {
   read(folder: string, tap: number, from: number, to: number): Promise<[Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>]>;
   /** Follows the voice in a part of a tap. Parts that are asked for at once are shared among the threads. */
   voice(folder: string, tap: number, from: number, to: number): Promise<Voice>;
+  /** What a tap has in common with the whole sound that it is in, shared among the threads in the same way. */
+  beside(folder: string, tap: number, all: number, from: number, to: number): Promise<Beside>;
   /** Forgets the render that goes on. */
   drop(): void;
   remove(folder: string): Promise<void>;
@@ -51,6 +54,7 @@ export function hands({ ready, remove }: { /** Before the first file of this tab
     },
     read: (folder, tap, from, to) => ask(tap, { do: "read", folder, tap, from, to }),
     voice: (folder, tap, from, to) => ask(turn++, { do: "voice", folder, tap, from, to }),
+    beside: (folder, tap, all, from, to) => ask(turn++, { do: "beside", folder, tap, all, from, to }),
     drop: () => close(),
     remove,
   };

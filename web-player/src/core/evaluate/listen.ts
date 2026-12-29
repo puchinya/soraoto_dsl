@@ -7,6 +7,7 @@ import type { Hands } from "./hands.ts";
 import { RATE } from "./meter.ts";
 import type { Kept } from "./renders.ts";
 import type { Voice } from "./voice.ts";
+import type { Beside } from "./words.ts";
 
 export const MODES = ["mono", "stereo", "side"] as const;
 export type Mode = (typeof MODES)[number];
@@ -51,18 +52,22 @@ export async function pieces(hands: Pick<Hands, "read">, k: Kept, tap: number, f
   return out;
 }
 
-const followed = new WeakMap<Kept, Map<string, Promise<Voice>>>();
-/** The voice of a channel from sample `from` to `to`, and the sample where it begins. What was followed once is kept with the render. */
-export async function voiceIn(hands: Pick<Hands, "voice">, k: Kept, tap: number, from: number, to: number): Promise<{ voice: Voice; start: number }> {
-  let kept = followed.get(k);
-  if (!kept) followed.set(k, kept = new Map());
-  const first = Math.floor(from / PIECE), parts: Promise<Voice>[] = [];
+const known = new WeakMap<Kept, Map<string, Promise<unknown>>>();
+/** What each piece of a sound gives, one after the other. What was made once is kept with the render. */
+async function inPieces<T extends Record<keyof T, Float32Array<ArrayBuffer>>>(k: Kept, name: string, from: number, to: number, make: (from: number, to: number) => Promise<T>): Promise<{ all: T; start: number }> {
+  let kept = known.get(k);
+  if (!kept) known.set(k, kept = new Map());
+  const first = Math.floor(from / PIECE), parts: Promise<T>[] = [];
   for (let i = first; i * PIECE < to; i++) {
-    const key = `${tap} ${i}`;
-    let part = kept.get(key);
-    if (!part) { kept.set(key, part = hands.voice(k.sound!.folder, tap, i * PIECE, (i + 1) * PIECE)); part.catch(() => kept.delete(key)); }
+    const key = `${name} ${i}`;
+    let part = kept.get(key) as Promise<T> | undefined;
+    if (!part) { kept.set(key, part = make(i * PIECE, (i + 1) * PIECE)); part.catch(() => kept.delete(key)); }
     parts.push(part);
   }
-  const all = await Promise.all(parts), whole = (name: keyof Voice) => { const out = new Float32Array(all.reduce((n, v) => n + v[name].length, 0)); let at = 0; for (const v of all) { out.set(v[name], at); at += v[name].length; } return out; };
-  return { voice: { hz: whole("hz"), differs: whole("differs"), level: whole("level"), colour: whole("colour") }, start: first * PIECE };
+  const list = await Promise.all(parts), whole = (key: keyof T) => { const out = new Float32Array(list.reduce((n, v) => n + v[key].length, 0)); let at = 0; for (const v of list) { out.set(v[key], at); at += v[key].length; } return out; };
+  return { all: Object.fromEntries((Object.keys(list[0]) as (keyof T)[]).map((key) => [key, whole(key)])) as T, start: first * PIECE };
 }
+/** The voice of a channel from sample `from` to `to`, and the sample where it begins. */
+export async function voiceIn(hands: Pick<Hands, "voice">, k: Kept, tap: number, from: number, to: number): Promise<{ voice: Voice; start: number }> { const { all, start } = await inPieces<Voice>(k, `voice ${tap}`, from, to, (a, b) => hands.voice(k.sound!.folder, tap, a, b)); return { voice: all, start }; }
+/** The same place of a channel beside the master. */
+export async function besideIn(hands: Pick<Hands, "beside">, k: Kept, tap: number, master: number, from: number, to: number): Promise<{ beside: Beside; start: number }> { const { all, start } = await inPieces<Beside>(k, `beside ${tap}`, from, to, (a, b) => hands.beside(k.sound!.folder, tap, master, a, b)); return { beside: all, start }; }

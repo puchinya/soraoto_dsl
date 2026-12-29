@@ -6,8 +6,10 @@ import type { Questions } from "./evaluate/ask.ts";
 import type { Renders } from "./evaluate/renders.ts";
 import { exactText } from "../edit/settings.ts";
 import { type Change, sorted } from "../edit/text.ts";
-import { ROOM, cut, object, page, report, some, text, whole } from "./answers.ts";
+import { ROOM, classed, cut, fail, object, page, report, some, text, whole } from "./answers.ts";
+import { PARTS, type PartName, excerpt, inBlocks, revisionOf } from "./excerpt.ts";
 import { titleOf } from "./library.ts";
+import { musicOf } from "./music.ts";
 import type { AgentPlugins, Checked, Known, Placed } from "./plugin/agent.ts";
 import type { Given } from "./plugin/panel.ts";
 import { type Made, errorsOf } from "./song.ts";
@@ -92,13 +94,13 @@ const PATIENCE = 5000;
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function agentTools({ studio, plugins, compile, renders, asks, hands, writers, skill, maySound, shown }: Around): AgentTool[] {
-  const { session, library } = studio, none = { error: "No song is open. Use list_songs and open_song, or create_song." }, busy = { error: "The app is busy, for example with an export. Try again soon." };
+  const { session, library } = studio, revision = () => ({ revision: revisionOf(session.document?.text ?? "") }), none = fail("no_song", "No song is open. Use list_songs and open_song, or create_song."), busy = fail("busy", "The app is busy, for example with an export. Try again soon.");
   /** The open song after everything that was typed is compiled. */
   const open = async () => { if (!studio.desk.song || !session.document) return null; await session.settle(); return session.document.text; };
   /** A text with everything that is wrong with it. The plugins are asked only when the compiler has nothing to say. */
-  const inspect = async (made: Made) => { const found = report(made); if (!found.ok) return found; const said = await plugins.check(made); return said.errors.length ? { ...states(said), ok: false } : { ...found, ...states(said) }; };
+  const inspect = async (made: Made, apart = false) => { const found = report(made, apart); if (!found.ok) return found; const said = await plugins.check(made); return said.errors.length ? { ...states(said), ok: false } : { ...found, ...states(said) }; };
   /** An instrument or effect by its name. A preset may stand behind it. */
-  const named = async (name: unknown): Promise<Known | { error: string }> => { const all = await plugins.known(); return all.find((k) => k.name === String(name).split(".")[0]) ?? { error: `Unknown name. Names: ${cut(all.map((k) => k.name).join(", "), 800)}` }; };
+  const named = async (name: unknown): Promise<Known | { error: string }> => { const all = await plugins.known(); return all.find((k) => k.name === String(name).split(".")[0]) ?? fail("not_found", `Unknown name. Names: ${cut(all.map((k) => k.name).join(", "), 800)}`); };
   /** The samples of the app. Undefined when the list still does not come. */
   const samples = async () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -131,7 +133,7 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
     return { args };
   }
 
-  return [{
+  return ([{
     name: "read_soraoto_skill", title: "Read the soraotoDSL skill", reads: true, foreign: false,
     description: "Explains soraotoDSL, the text language that songs are written in, with examples. Read the overview before you write or change a song, then the topics that you need.",
     input: object({ topic: { type: "string", enum: [...TOPICS], description: "What to read. Begin with overview." }, from: whole("Goes on with the list of effects: its next_from.") }),
@@ -214,38 +216,54 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
       if (library.song(String(id)) && !library.song(String(id))!.gone) await studio.openSong(String(id));
       else {
         const there = await samples();
-        if (!there) return { error: "No song of the user has this id, and the list of samples is still loading. Try again soon." };
-        if (!there.some((s) => s.id === id)) return { error: "No song has this id. Use list_songs." };
+        if (!there) return fail("busy", "No song of the user has this id, and the list of samples is still loading. Try again soon.");
+        if (!there.some((s) => s.id === id)) return fail("not_found", "No song has this id. Use list_songs.", "Call list_songs and use an id from there.");
         if (session.busy) return busy;
         await studio.openSample(String(id));
       }
-      if (await open() === null) return { error: "The song could not be opened." };
+      if (await open() === null) return fail("failed", "The song could not be opened.");
       shown();
-      return { opened: title() };
+      return { opened: title(), ...revision() };
     },
   }, {
     name: "read_song", title: "Read the open song", reads: true, foreign: true,
-    description: "Reads the text of the open song. Without from_line, gives the title, the mistakes, the audio files of the song and an outline with line numbers. With from_line, gives the text from there and the line to go on with.",
-    input: object({ from_line: whole("The first line to read, from 1.") }),
-    async run({ from_line }) {
+    description: "Reads the text of the open song. With section, track or part, gives only that, with its line numbers: section Chorus with track Vocal gives the notes, words and automation of the track there. With from_line, gives the text from there. With none of them, gives the title, the mistakes, the audio files and an outline. revision names the text as it is now; give it to edit_song.",
+    input: object({ section: text("A section, such as Chorus."), track: text("A track, bus, group or master."), part: { type: "string", enum: [...PARTS], description: "Only this of it: sound, effects, notes, chords, lyrics or automation." }, from: whole("Goes on with a long answer of these: its next_from."), from_line: whole("Instead of these: the first line to read, from 1.") }),
+    async run({ section, track, part, from, from_line }) {
       const source = await open(), { made } = session.state;
       if (source === null) return none;
-      const lines = source.split("\n");
+      const lines = source.split("\n"), given = (v: unknown) => (v === undefined || v === "" ? undefined : String(v)), asked = { section: given(section), track: given(track), part: given(part) as PartName | undefined };
+      if (asked.section ?? asked.track ?? asked.part) {
+        if (from_line !== undefined) return { error: "from_line does not go with section, track or part. To go on, use from." };
+        if (asked.part && !PARTS.includes(asked.part)) return { error: `part is one of ${PARTS.join(", ")}` };
+        const found = excerpt(source, asked);
+        if ("error" in found) return fail("not_found", `No such ${found.error} in this text. There are: ${cut(found.names.join(", "), 800)}`);
+        const first = Math.max(1, Math.trunc(Number(from)) || 1), rows = found.lines.slice(first - 1), plays = found.plays_in && first === 1 ? some(found.plays_in, 200) : undefined;
+        // Each piece says what it is, which takes room, too.
+        let n = 0, room = plays ? 850 : ROOM;
+        for (let of = ""; n < rows.length; n++) { room -= JSON.stringify(rows[n].text).length + (rows[n].of === of ? 0 : rows[n].of.length + 35); if (room < 0 && n) break; of = rows[n].of; }
+        return { ...revision(), pieces: inBlocks(rows.slice(0, n)), ...(n < rows.length && { next_from: first + n, more: rows.length - n }), ...(plays && { plays_in: plays.shown, ...(plays.more && { more_plays_in: plays.more }) }), ...(!found.lines.length && { note: "Nothing of this is written there." }) };
+      }
       if (from_line === undefined) {
         const audio = some(library.assetsOf(studio.desk.song!.id).map((a) => `${cut(a.path, 120)} ${(a.frames / a.sampleRate).toFixed(2)}s`), 300);
         const parts = lines.flatMap((line, i) => { const at = /^\s*(let|track|group|bus|master|instrument|section|arrangement|macro)\b\s*([^\s={(]*)/.exec(line); return at ? [`${i + 1} ${at[1]} ${at[2]}`.trim()] : []; }), { shown: outline, more } = some(parts, 700);
-        return { title: cut(title(), 80), lines: lines.length, playing: session.state.mode === "playing", outline, ...(more && { more_in_outline: more }), ...(audio.shown.length && { audio_files: audio.shown, ...(audio.more && { more_audio_files: audio.more }) }), ...(made && some(report(made).errors ?? [], 400).shown.length && { errors: some(report(made).errors!, 400).shown }) };
+        return { title: cut(title(), 80), ...revision(), lines: lines.length, playing: session.state.mode === "playing", outline, ...(more && { more_in_outline: more }), ...(audio.shown.length && { audio_files: audio.shown, ...(audio.more && { more_audio_files: audio.more }) }), ...(made && some(report(made).errors ?? [], 400).shown.length && { errors: some(report(made).errors!, 400).shown }) };
       }
       const first = Number(from_line);
-      if (!(first >= 1 && first <= lines.length)) return { error: `The song has the lines 1 to ${lines.length}.` };
-      const { shown: part } = some(lines.slice(first - 1)), next = first + part.length;
-      return { text: part.join("\n"), ...(next <= lines.length && { next_line: next }) };
+      if (!(first >= 1 && first <= lines.length)) return fail("not_found", `The song has the lines 1 to ${lines.length}.`, "Use a line that is there.");
+      const { shown } = some(lines.slice(first - 1)), next = first + shown.length;
+      return { ...revision(), text: shown.join("\n"), ...(next <= lines.length && { next_line: next }) };
     },
   }, {
     name: "check_song", title: "Check a text", reads: true, foreign: true,
-    description: "Checks a whole song in soraotoDSL without changing anything. Gives the line and column of each mistake, and the key and reason for each wrong value in the state of a plugin.",
-    input: object({ text: text("The whole text of the song.") }, "text"),
-    async run({ text }) { return inspect(await compile(String(text))); },
+    description: "Checks a whole song in soraotoDSL without changing anything. errors are mistakes that must be mended, with line and column, also a number of words that does not fit the notes; state_errors are wrong values in the state of a plugin. music lists what the language allows and may not be meant: bars that are not full, notes that are too short or overlap, notes without words. It never stops a change.",
+    input: object({ text: text("The whole text of a song. The open song when left out."), from: whole("Goes on with a long list of music: its next_from.") }),
+    async run({ text, from }) {
+      const source = text === undefined ? await open() : String(text);
+      if (source === null) return none;
+      const made = await compile(source), said = await inspect(made, true), rows = musicOf(made, source, studio.parts(source).map((m) => [m.name, m.text])), first = Math.max(1, Math.trunc(Number(from)) || 1), { shown, more } = some(rows.slice(first - 1).map((r) => ({ ...r, ...(r.about !== undefined && { about: cut(String(r.about), 120) }) })), Math.max(150, 1250 - JSON.stringify(said).length));
+      return { ...said, ...(text === undefined && revision()), ...(rows.length && { music: shown, ...(more && { next_from: first + shown.length, more }) }) };
+    },
   }, {
     name: "create_song", title: "Create a song", reads: false, foreign: true,
     description: "Saves a text in soraotoDSL as a new song of the user and opens it. No other song changes. A text with mistakes is refused and the mistakes are listed.",
@@ -255,24 +273,25 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
       const found = await inspect(await compile(String(text))), before = studio.desk.song?.id;
       if (!found.ok) return { created: false, ...found };
       await studio.addSong(String(text));
-      if (!studio.desk.song || studio.desk.song.id === before) return { created: false, error: "The song could not be saved." };
+      if (!studio.desk.song || studio.desk.song.id === before) return { created: false, ...fail("failed", "The song could not be saved.") };
       shown();
       await open();
       session.say("ok", "said.agentMade");
-      return { created: true, title: title(), ...found };
+      return { created: true, title: title(), ...revision(), ...found };
     },
   }, {
     name: "edit_song", title: "Change the open song", reads: false, foreign: true,
-    description: "Replaces parts of the open song, all in one step that the user can undo. Each old_text must be in the song exactly once, so copy it from read_song with enough around it. A change that brings a new mistake is refused.",
-    input: object({ edits: { type: "array", minItems: 1, description: "The replacements.", items: object({ old_text: text("Text of the song, exactly as it is."), new_text: text("What to put there. Empty to delete it.") }, "old_text", "new_text") } }, "edits"),
-    async run({ edits }) {
+    description: "Replaces parts of the open song, all in one step that the user can undo. Each old_text must be in the song exactly once, so copy it from read_song with enough around it. A change that brings a new mistake is refused. With revision, it is also refused when the song is no longer the one that you read.",
+    input: object({ revision: text("The revision from read_song or your last change, so that nothing of the user is overwritten."), edits: { type: "array", minItems: 1, description: "The replacements.", items: object({ old_text: text("Text of the song, exactly as it is."), new_text: text("What to put there. Empty to delete it.") }, "old_text", "new_text") } }, "edits"),
+    async run({ edits, revision: want }) {
       const source = await open();
       if (source === null) return none;
+      if (want !== undefined && want !== "" && want !== revisionOf(source)) return { changed: false, ...fail("conflict", `The song is no longer ${cut(String(want), 40)}. Somebody changed it since then.`), ...revision() };
       if (!Array.isArray(edits) || !edits.length) return { error: "edits must be a list with old_text and new_text." };
       const changes: Change[] = [];
       for (const [i, e] of edits.entries()) {
         const was = String(e?.old_text ?? ""), from = was ? source.indexOf(was) : -1;
-        if (from < 0 || source.indexOf(was, from + 1) >= 0) return { changed: false, error: `edits[${i}].old_text is ${from < 0 ? "not in the song" : "in the song more than once"}.` };
+        if (from < 0 || source.indexOf(was, from + 1) >= 0) return { changed: false, ...(from < 0 ? fail("conflict", `edits[${i}].old_text is not in the song.`, "Copy it from read_song again.") : fail("invalid_input", `edits[${i}].old_text is in the song more than once.`, "Take more of the text around it.")) };
         changes.push({ from, to: from + was.length, text: String(e.new_text ?? "") });
       }
       const order = sorted(changes);
@@ -289,10 +308,10 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
       }
       let moved = false;
       const refused = await session.edit((now) => { moved = now !== source; return moved ? [] : order; }, { said: { key: "said.agentEdited" } });
-      if (moved) return { changed: false, error: "The user changed the song just now. Read it again." };
+      if (moved) return { changed: false, ...fail("conflict", "The user changed the song just now. Read it again."), ...revision() };
       if (refused) return { changed: false, ...report(made) };
       renders.edited(source, next);
-      return { changed: true, ...(session.state.made && report(session.state.made)), ...late };
+      return { changed: true, ...revision(), ...(session.state.made && report(session.state.made)), ...late };
     },
   }, {
     name: "run_plugin_command", title: "Run a command of a plugin", reads: false, foreign: true,
@@ -317,21 +336,21 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
         try {
           const { result, sound } = await plugins.tryOut(known, String(command), args), room = roomFor(known, 1000), size = sound === undefined ? 0 : JSON.stringify(sound).length, fits = size > 0 && size <= room - (result === null || result === undefined ? 0 : 300);
           return told(known, { done: true, changed_song: false, ...gave(result, fits ? room - size : size ? room - 150 : room), ...(fits ? { sound } : sound !== undefined && { hint: "What it set is too long to show. Put the plugin on a track and run the command with place." }) });
-        } catch (e) { return marked(known.external, { done: false, error: cut(messageOf(e), 600) }); }
+        } catch (e) { return marked(known.external, { done: false, ...fail("failed", cut(messageOf(e), 600), "Check the arguments with read_plugin_guide. If they are right, tell the user what error says.") }); }
       }
       if (await open() === null) return none;
       if (session.busy) return busy;
       const { made } = session.state;
-      if (!made) return { error: "The song has mistakes. Mend them first." };
+      if (!made) return fail("song_has_mistakes", "The song has mistakes. Mend them first.");
       const all = await plugins.devices(made), at = all.find((d) => d.place === place);
-      if (!at) return { error: `Nothing is there. Places with commands: ${cut(all.filter((d) => d.entry.commands?.length).map((d) => d.place).join(", ") || "none", 600)}` };
+      if (!at) return fail("not_found", `Nothing is there. Places with commands: ${cut(all.filter((d) => d.entry.commands?.length).map((d) => d.place).join(", ") || "none", 600)}`);
       const { args, error } = await argumentsOf(at, String(command), given);
       if (!args) return marked(at.external, { done: false, error });
       try {
         const before = session.document!.text, { result, changed } = await plugins.run(at, made, String(command), args);
         if (changed) renders.edited(before, session.document!.text);
-        return marked(at.external, { done: true, changed_song: changed, ...gave(result, 900) });
-      } catch (e) { return marked(at.external, { done: false, error: cut(messageOf(e), 600) }); }
+        return marked(at.external, { done: true, changed_song: changed, ...revision(), ...gave(result, 870) });
+      } catch (e) { return marked(at.external, { done: false, ...fail("failed", cut(messageOf(e), 600), "Check the arguments with read_plugin_guide. If they are right, tell the user what error says.") }); }
     },
   }, {
     name: "play_song", title: "Play", reads: false, foreign: true,
@@ -340,20 +359,27 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
     async run({ section }) {
       if (await open() === null) return none;
       if (session.busy) return busy;
-      if (!maySound()) return { playing: false, error: "The browser allows sound only after the user has clicked in the page. Ask them to press Play." };
+      if (!maySound()) return { playing: false, ...fail("needs_user", "The browser allows sound only after the user has clicked in the page. Ask them to press Play.") };
       const { made } = session.state, at = section === undefined ? undefined : made?.song.sections.find((s) => s.name === section);
-      if (section !== undefined && !at) { const { shown: names, more } = some([...new Set(made?.song.sections.map((s) => s.name))].map((n) => cut(n, 80))); return { playing: false, error: `No such section plays. Sections: ${names.join(", ")}`, ...(more && { more_sections: more }) }; }
+      if (section !== undefined && !at) { const { shown: names, more } = some([...new Set(made?.song.sections.map((s) => s.name))].map((n) => cut(n, 80))); return { playing: false, ...fail("not_found", `No such section plays. Sections: ${names.join(", ")}`), ...(more && { more_sections: more }) }; }
       shown();
       await session.play(at ? at.start.minus(made!.song.start).value : 0);
       const playing = session.state.mode === "playing";
-      return { playing, ...(!playing && { error: "The song cannot play now.", ...(session.state.made && report(session.state.made)) }) };
+      return { playing, ...(!playing && { ...fail("failed", "The song cannot play now."), ...(session.state.made && report(session.state.made)) }) };
     },
   }, {
     name: "stop_song", title: "Stop", reads: false, foreign: false,
     description: "Stops the playing song.",
     input: object(),
     async run() { if (session.state.mode === "playing") await session.stop(); return { playing: session.state.mode === "playing" }; },
-  }, ...evaluateTools({ studio, renders, asks, hands, writers, open })];
+  }, ...evaluateTools({ studio, renders, asks, hands, writers, open })] satisfies AgentTool[]).map((tool: AgentTool): AgentTool => ({
+    ...tool,
+    async run(input, signal) {
+      let out: object | string;
+      try { out = await tool.run(input, signal); } catch (e) { if (signal?.aborted) throw e; out = fail("failed", cut(messageOf(e), 600)); }
+      return typeof out === "string" ? out : classed(out);
+    },
+  }));
 }
 
 // Two shapes of the same thing. Chrome has the first and is moving to the second, which is the one in the draft of the specification.

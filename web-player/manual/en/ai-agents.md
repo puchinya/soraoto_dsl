@@ -31,6 +31,7 @@ For example, you can ask:
 - “Make an 8-bar verse with drums and bass”
 - “Make the drums of the chorus more intense”
 - “Correct the errors in this song”
+- “Look for bars that are not full and notes that are too short”
 - “Check whether the chorus sounds muddy, and fix it”
 - “Try a few sounds for the bass and choose one”
 - “Let VOICEVOX of the sound server sing these lyrics”
@@ -42,6 +43,8 @@ When the agent changes the song, the bottom of the screen says so.
 ## Let it examine the sound {#evaluate}
 
 The agent can make the sound of the whole song without playing it aloud. It then gets numbers for the loudness, the balance of low and high sounds, the stereo width, tracks that get in each other's way, and more. After a change, it can compare the new sound with the old one. An AI that can hear also listens to parts of the song.
+
+It can also estimate how clearly the words come through. Ask for it like this: “Check whether the other tracks cover the words in the chorus.” It looks for weak consonants and for places where other tracks cover the voice. This is an estimate from the sound and does not promise that people understand the words. Consonants are only examined in Japanese lyrics written in kana.
 
 It can examine a singing voice note by note, too: how far the pitch is from the written one, when each note begins to sing, breaks, vibrato, and uneven volume. After a change it measures again. Ask for it like this: “Check the pitch of the vocal in the chorus and fix what stands out.” The pitch cannot be measured on tracks that play chords, or in voices without a clear pitch, such as a whisper.
 
