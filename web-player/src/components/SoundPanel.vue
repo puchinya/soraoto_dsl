@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useDesk } from "../stores/desk.ts";
+import AnalyzerCard from "./AnalyzerCard.vue";
 import ChannelLevels from "./ChannelLevels.vue";
 import DeviceCard from "./DeviceCard.vue";
 import { useActions } from "./actions.ts";
@@ -21,5 +22,6 @@ watch(() => [desk.effect, desk.channel], async () => { if (desk.effect === null)
       <button type="button" class="big" @click="desk.browse('effect')">＋ {{ t("sound.addEffect") }}</button>
       <ChannelLevels :channel="desk.channel" />
     </template>
+    <AnalyzerCard v-if="!shared && (mixed || desk.channel === 'master')" :channel="desk.channel" />
   </div>
 </template>

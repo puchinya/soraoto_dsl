@@ -2,6 +2,7 @@
 import { computed, inject, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import ParameterControl from "../ParameterControl.vue";
+import SpectrumCurve from "../SpectrumCurve.vue";
 import { human } from "../parameters.ts";
 import { SHOWN, type Written } from "./context.ts";
 
@@ -48,6 +49,7 @@ const shown = computed(() => { const p = list[band.value], b = bands.value[band.
     <rect width="1000" height="220" fill="var(--e-bg)" />
     <g v-for="f in [50, 100, 200, 500, 1000, 2000, 5000, 10000]" :key="f"><path :d="`M${X(f)} 0V220`" stroke="var(--e-line)" /><text :x="X(f) + 5" y="213" fill="var(--e-text)" font-size="15">{{ f >= 1000 ? `${f / 1000}k` : f }}</text></g>
     <g v-for="d in [-12, 0, 12]" :key="d"><path :d="`M0 ${Y(d)}H1000`" :stroke="d ? 'var(--e-line)' : 'var(--e-zero)'" /><text x="5" :y="Y(d) - 5" fill="var(--e-text)" font-size="15">{{ d }} dB</text></g>
+    <SpectrumCurve :channel="s.channel.value" :height="220" :style="{ color }" />
     <path :d="curve" fill="none" :stroke="color" stroke-width="3" />
     <g v-for="b in bands" :key="b.b" class="band" tabindex="0" role="button" :aria-label="`${name(b.b)}, ${human(b.f, 'hz')}, ${human(b.d, 'db')}`" :aria-pressed="band === b.b" :transform="`translate(${limit(X(b.f), 14, 986)} ${limit(flat(b) ? 110 : Y(b.d), 14, 206)})`" @pointerdown="grab(b, $event)" @keydown="key(b, $event)"><circle r="14" :fill="b.on ? (band === b.b ? 'var(--high)' : color) : 'var(--e-bg)'" :stroke="band === b.b ? 'var(--high)' : '#8a8d91'" stroke-width="2" /><text :fill="b.on ? (band === b.b ? 'var(--on)' : '#1b1c1e') : 'var(--ink)'" font-size="16" text-anchor="middle" dy="6">{{ b.b + 1 }}</text></g>
   </svg>

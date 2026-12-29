@@ -781,7 +781,10 @@
               "クリップ",
               "音圧",
               "今",
-              "全体"
+              "全体",
+              "アナライザー",
+              "周波数の分布",
+              "スペクトラム"
             ],
             "en": [
               "volume of the song",
@@ -792,7 +795,10 @@
               "distortion",
               "now",
               "short-term",
-              "integrated"
+              "integrated",
+              "analyzer",
+              "frequencies",
+              "spectrum"
             ]
           }
         },

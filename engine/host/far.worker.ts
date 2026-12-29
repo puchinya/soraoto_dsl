@@ -4,7 +4,7 @@ import type { SentAudio, SentSource, Told } from "./far.ts";
 import type { AudioFile, Mode, Plan, Source } from "./types.ts";
 
 export type Ask = { ping: true } | { got: number; value?: unknown; error?: string } | { id?: number; song?: number; do: string; args: unknown[] };
-export type Said = { pong: true } | { want: number; body: string } | { id: number; part: { audio?: Float32Array; share?: number; taps?: number } } | { id: number; value?: unknown; error?: string; name?: string } | { song: number; told: Told; peaks?: number[]; requests: number };
+export type Said = { pong: true } | { want: number; body: string } | { id: number; part: { audio?: Float32Array; share?: number; taps?: number } } | { id: number; value?: unknown; error?: string; name?: string } | { song: number; told: Told; peaks?: number[]; /** Of the channel that was asked for with this number. */ sound?: { look: number; parts: Float32Array[] }; requests: number };
 
 type Song = Awaited<ReturnType<Awaited<ReturnType<typeof engineHere>>["load"]>>;
 const node = typeof process !== "undefined" && process.versions?.node, port: any = node ? (await import("node:worker_threads")).parentPort : globalThis;
@@ -22,14 +22,14 @@ const audioOf = (list: SentAudio[]) => list.map((a): AudioFile => ({ ...a, body:
 
 /** A song with what the page knows about it. */
 class Kept {
-  song: Song; id: number; version = 0; /** Taps of the plan. */ taps: number; output: ReturnType<Song["feed"]> | null = null;
+  song: Song; id: number; version = 0; look = 0; /** Taps of the plan. */ taps: number; output: ReturnType<Song["feed"]> | null = null;
   #last = ""; #timer: ReturnType<typeof setInterval>;
   constructor(id: number, song: Song, taps = 0) { [this.id, this.song, this.taps] = [id, song, taps]; this.#timer = setInterval(() => this.tell(), 50); this.tell(); }
-  tell(peaks?: number[]) {
+  tell(peaks?: number[], parts: Float32Array[] = []) {
     const { frame, loop } = this.song.place, status = this.song.status(), told: Told = { status, ahead: this.song.edge - status.position, length: this.song.length, use: this.song.memoryUse, version: this.version, frame, loop }, text = JSON.stringify(told) + engine.renderers.requests;
     if (!peaks && text === this.#last) return;
     this.#last = text;
-    say({ song: this.id, told, requests: engine.renderers.requests, ...(peaks && { peaks }) });
+    say({ song: this.id, told, requests: engine.renderers.requests, ...(peaks && { peaks }), ...(parts.length && { sound: { look: this.look, parts } }) }, parts.map((p) => p.buffer as ArrayBuffer));
   }
   end() { clearInterval(this.#timer); }
 }
@@ -43,7 +43,8 @@ async function answer(id: number | undefined, song: number | undefined, name: st
   if (!kept) throw new Error("the song has ended");
   const s = kept.song;
   switch (name) {
-    case "connect": kept.output = s.feed(args[0], (peaks) => { if (songs.has(song!)) kept.tell(peaks); }); return;
+    case "connect": kept.output = s.feed(args[0], (peaks, sound) => { if (songs.has(song!)) kept.tell(peaks, sound); }); return;
+    case "look": s.look(args[0]); kept.look = args[1]; return;
     case "running": if (kept.output) kept.output.running = args[0]; return;
     case "update": await s.update(args[0], sourcesOf(args[1]), { ...args[2], audio: audioOf(args[2].audio) }); kept.version++; return;
     case "render": {

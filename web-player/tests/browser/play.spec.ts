@@ -170,3 +170,25 @@ test.describe("without a network", () => {
     await heard(page);
   });
 });
+
+const LAYERS = `title: "Layers"\ntempo: 120\nbus Hall { effects { Reverb { } } }\ngroup Band { track Keys {\n  sound: SuperSynth.ep_keys\n  send { Hall: -6db }\n  effects { EQ { band1_enabled: true  band1_frequency: 200hz  band1_gain: 3db } }\n} }\ntrack Bass { sound: SuperSynth.finger_bass }\nsection A 8 { Keys { @1 loop { a4 | } } Bass { @1 loop { a1 | } } }\n`;
+test("the analyzer shows the channel that is open", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("#newSong").click();
+  await page.locator(".cm-content").fill(LAYERS);
+  const curve = (channel: string, inside = ".an") => page.locator(`${inside} [data-spectrum="${channel}"]`), open = async (channel: string) => { await page.locator("[data-view=mixer]").click(); await page.locator(`[data-channel="${channel}"] .nm`).click(); };
+  /** The frequency of the highest point. */
+  const top = (channel: string) => curve(channel).evaluate((e) => { const all = [...(e.getAttribute("d") ?? "").matchAll(/L(\S+) ([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]); if (!all.length) return 0; const [x] = all.reduce((a, b) => (b[1] < a[1] ? b : a)); return 20 * 1000 ** (x / 1000); });
+  await open("Keys");
+  await expect(curve("Keys")).toHaveCount(1); await expect(curve("Keys")).not.toHaveAttribute("d");
+  await page.locator("#playBtn").click(); await mode(page, "playing"); await heard(page);
+  await expect.poll(() => top("Keys"), { timeout: 20_000 }).toBeGreaterThan(420); expect(await top("Keys")).toBeLessThan(460);
+  await expect(curve("Keys", ".eq")).toHaveAttribute("d", /^M0 220L/);
+  for (const channel of ["Band", "Hall", "master"]) { await open(channel); await expect(curve(channel), channel).toHaveAttribute("d", /^M0 96L/, { timeout: 15_000 }); }
+  await open("Bass");
+  await expect.poll(() => top("Bass"), { timeout: 15_000 }).toBeGreaterThan(50); expect(await top("Bass")).toBeLessThan(230);
+  await page.locator("#stopBtn").click(); await mode(page, "idle");
+  await expect(curve("Bass")).not.toHaveAttribute("d");
+  // Without the editors nothing asks for the sound.
+  await page.locator("#dockClose").click(); await expect(page.locator("[data-spectrum]")).toHaveCount(0);
+});

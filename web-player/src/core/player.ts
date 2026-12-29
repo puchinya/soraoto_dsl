@@ -149,6 +149,8 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
     },
     /** Highest sample of each channel since the last call. */
     meters: (): Record<string, number> => Object.fromEntries(song.meters(made.plan.channels.length).map((peak, i) => [made.plan.channels[i].id!, peak])),
+    /** The last sound of a channel after its fader, as `spectrumOf` takes it. The engine keeps it only while it is asked for, so the end is a call with null. */
+    kept(channel: string | null) { song.look(channel); return song.kept(); },
     dispose: () => { clearTimeout(mixing); meter?.close(); return song.dispose(); },
   };
 }

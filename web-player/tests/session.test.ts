@@ -54,7 +54,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
     async suspend() { calls.push("suspend"); await (this.does.slow ? wait(this.does.slow) : null); leaves(this); this.turns("suspended"); if (this.does.mends) this.does.still = false; }
     async close() { calls.push("close"); leaves(this); this.state = "closed"; }
   }
-  const buffers: (number | undefined)[] = [], song: Playing = {
+  const looks: (string | null)[] = [], buffers: (number | undefined)[] = [], song: Playing = {
     async play(beat = 0, loop = null, from = 0, buffer) { buffers.push(buffer); calls.push(`play ${beat}${loop ? ` ${loop.from}-${loop.to}` : ""}${from ? ` from ${from}` : ""}`); status.beat = beat; },
     async update(next) { calls.push("update"); await wait(answers.slow); if (answers.update) throw answers.update; loaded.push(next); },
     async stop() { calls.push("stop"); if (answers.stop) throw answers.stop; },
@@ -65,6 +65,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
     async measure() { calls.push("measure"); },
     status: () => ({ ...status }),
     meters: () => ({ Bass: 0.5 }),
+    kept: (channel) => { looks.push(channel); return channel === null ? null : new Float32Array(16384).fill(0.1); },
     async dispose() { calls.push("dispose"); return []; },
   };
   const contexts: Context[] = [], early: string[] = [], opens: string[] = [], blobs: { name: string; body: Blob }[] = [];
@@ -93,7 +94,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   };
   const session = new Session(services);
   session.check();
-  return { session, services, early, opens, buffers, calls, loaded, saved, blobs, status, answers, contexts, outputs, shared, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
+  return { session, services, early, opens, buffers, looks, calls, loaded, saved, blobs, status, answers, contexts, outputs, shared, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
 }
 async function opened(text = FIRST_SONG, options: Parameters<typeof setUp>[0] = {}) { const all = setUp(options), document = new Document(text); await all.session.open(document); all.calls.length = 0; return { ...all, document }; }
 const WAV = { format: "wav" as const, sampleRate: 48000, bitDepth: 24, normalize: "off" as const, tags: [], zip: false };
@@ -382,6 +383,22 @@ test("a page without shared memory compiles and writes MIDI, but does not play o
   assert.strictEqual(Buffer.from(saved[0].bytes.slice(0, 4)).toString(), "MThd");
 });
 
+test("the sound of a channel is asked for only while its spectrum is drawn", async () => {
+  const { session, looks, picture } = await opened(), heard: string[] = [];
+  let now = performance.now() + 1000;
+  const next = () => { looks.length = heard.length = 0; picture(now += 100); return [[...looks], [...heard]]; };
+  const on = (channel: string) => session.listenSpectrum(channel, (levels) => heard.push(`${channel} ${levels ? "sounds" : "ends"}`));
+  await session.play();
+  assert.deepStrictEqual(next(), [[null], []]);
+  const bass = on("Bass"), again = on("Bass");
+  assert.deepStrictEqual(next(), [["Bass"], ["Bass sounds", "Bass sounds"]], "two pictures of one channel need one call");
+  again(); const master = on("master"); bass();
+  assert.deepStrictEqual(next(), [["master"], ["master sounds"]]);
+  await session.stop();
+  assert.deepStrictEqual(heard, ["master sounds", "master ends"]);
+  master(); await session.play();
+  assert.deepStrictEqual(next(), [[null], []]);
+});
 test("while playing, the place and the meters come beside the state", async () => {
   const { session, status, picture } = await opened(), places: number[] = [], meters: unknown[] = [];
   let changes = 0;

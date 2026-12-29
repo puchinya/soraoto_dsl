@@ -35,6 +35,8 @@ export function checkedDescriptor(module: WebAssembly.Module): Descriptor {
 
 const compile = async (source: WebAssembly.Module | BufferSource) => source instanceof WebAssembly.Module ? source : WebAssembly.compile(source);
 const RING = 96;
+/** Most blocks that `kept` gives (`SEEN` in `soraoto-engine-core`), 8192 samples. */
+export const SEEN = 64;
 /** Milliseconds that a thread computes before it looks at its messages, when it computes alone. */
 const TURN = 8;
 /** Why this environment cannot run the engine, or null. */
@@ -487,7 +489,11 @@ class Song {
     [this.#leaving, this.#sounds] = [this.#sounds, made.sounds];
     [this.#tracks, this.#channels, this.#taps] = [plan.tracks.length, plan.channels.length, plan.taps?.length ?? 0];
     this.#x.engine_free(made.slots, made.bytes, 4);
-    const size = Math.max(48, this.#tracks);
+    const ids = plan.channels.map((c) => c.id!), looked = this.#looked === null ? -1 : ids.indexOf(this.#looked);
+    // The engine finds the channel in an edited song itself, but not one that comes back.
+    if (looked >= 0 && !this.#ids.includes(this.#looked!)) this.#x.engine_look(this.#h, looked);
+    this.#ids = ids;
+    const size = Math.max(48, this.#tracks, this.#mode === "realtime" ? SEEN * 2 * FRAMES * 4 : 0);
     if (size <= this.#scratchSize) return;
     if (this.#scratchSize) this.#x.engine_free(this.#scratch, this.#scratchSize, 8);
     this.#scratch = this.#alloc(size, 8);
@@ -535,6 +541,20 @@ class Song {
     this.#metered = now;
     return Array.from({ length: channels }, (_, i) => Math.max(...this.meter(i, Math.min(blocks, RING))));
   }
+  #looked: string | null = null; #ids: string[] = [];
+  /** Keeps the sound of the channel with this ID for `kept`, after its fader, or of none. Nothing is kept else. */
+  look(id: string | null) {
+    if (this.#over || id === this.#looked) return;
+    this.#looked = id;
+    this.#feed?.forget();
+    this.#x.engine_look(this.#h, id === null ? -1 : this.#ids.indexOf(id));
+  }
+  /** The last sound that was heard of that channel, the oldest first: for each block 128 left and 128 right samples. Only a song that plays has it. */
+  kept(blocks = SEEN) {
+    if (this.#over || this.#looked === null || this.#mode !== "realtime") return null;
+    this.#x.engine_kept(this.#h, blocks, this.#scratch);
+    return new Float32Array(this.#memory.buffer, this.#scratch, blocks * 2 * FRAMES).slice();
+  }
   setAudible(audible: (boolean | number)[]) {
     new Uint8Array(this.#memory.buffer, this.#scratch, this.#tracks).set(audible.map(Number));
     this.#x.engine_set_audible(this.#h, this.#scratch);
@@ -568,13 +588,13 @@ class Song {
     return node;
   }
   /** Sends the sound through `port` to an audio thread that cannot have the memory. `heard` is called after some blocks. */
-  feed(port: MessagePort, heard: (peaks: number[]) => void) {
+  feed(port: MessagePort, heard: (peaks: number[], sound: Float32Array[]) => void) {
     const taken = (blocks: number): Taken => {
       this.#x.engine_status(this.#h, this.#scratch);
       const [position, finished] = new Float64Array(this.#memory.buffer, this.#scratch, 2);
-      return { position, finished: !!finished, peaks: Array.from({ length: this.#channels }, (_, i) => Math.max(...this.meter(i, blocks))) };
+      return { position, finished: !!finished, peaks: Array.from({ length: this.#channels }, (_, i) => Math.max(...this.meter(i, blocks))), sound: this.kept(blocks) };
     };
-    return this.#output = this.#feed = new FeedOutput({ port, rate: this.#engine.sampleRate, x: this.#x, h: this.#h, memory: this.#memory, taken, heard: (peaks) => { void this.#work(); heard(peaks); } });
+    return this.#output = this.#feed = new FeedOutput({ port, rate: this.#engine.sampleRate, x: this.#x, h: this.#h, memory: this.#memory, taken, heard: (peaks, sound) => { void this.#work(); heard(peaks, sound); } });
   }
   /** What a page needs to know where the song is between two messages. */
   get place() { return { frame: this.#feed?.place?.frame ?? null, loop: this.#playing?.loop ?? null }; }

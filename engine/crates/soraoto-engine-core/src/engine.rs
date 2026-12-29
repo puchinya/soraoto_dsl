@@ -28,6 +28,11 @@ pub const RING: u32 = 96;
 const PREFILL: u32 = 32;
 /// Blocks whose peaks are kept: the look-ahead and as many that were heard.
 const METERS: u32 = 2 * RING;
+/// Blocks whose sound is kept for the channel that is looked at: what is read, the look-ahead, and how far nodes may
+/// be ahead of the master.
+const KEPT: u32 = 256;
+/// Most blocks that `kept` gives.
+pub const SEEN: u32 = 64;
 /// Blocks in which an edit fades out what it removes, and fades in what it adds.
 const FADE: u32 = (GLIDE / FRAMES as i64) as u32;
 /// Blocks that lie ready while an edit replaces the nodes, about 170 ms.
@@ -389,8 +394,19 @@ impl Next {
     }
 }
 
+/// The sound of the one channel that is looked at, after its fader.
+struct Look {
+    /// Counts the choices in the upper half. The lower half has the number of the channel after 0, which is none.
+    choice: AtomicU32,
+    /// The count of the choice for which each block was written. 0 is none.
+    counts: Box<[AtomicU32]>,
+    /// Bits of the samples: for each block 128 of the left side, then 128 of the right one.
+    samples: Box<[AtomicU32]>,
+}
+
 pub struct Engine {
     net: Guarded<Net>,
+    look: Look,
     sample_rate: f64,
     session: Guarded<Session>,
     ahead: Guarded<Ahead>,
@@ -589,6 +605,11 @@ impl Engine {
             session: Guarded::new(Session { origin: 0, cycle: None, discard: 0, total: 0, epoch: 0, continuous: 0, fade_in: false }),
             ahead: Guarded::new(Ahead { until: 0, places: [0; RING as usize] }),
             sink: Guarded::new(Sink { serial: 0, gain: 0.0 }),
+            look: Look {
+                choice: AtomicU32::new(0),
+                counts: all(KEPT as usize, || AtomicU32::new(0)),
+                samples: all(KEPT as usize * 2 * FRAMES, || AtomicU32::new(0)),
+            },
             ring: all(RING as usize, || Guarded::new(Frame::ZERO)),
             made: AtomicU32::new(0),
             barrier: AtomicU32::new(u32::MAX),
@@ -680,6 +701,7 @@ impl Engine {
             n.done.store(0, Relaxed);
         }
         net.meters.iter().for_each(|m| m.store(0, Relaxed));
+        self.look.counts.iter().for_each(|c| c.store(0, Relaxed));
         self.made.store(0, Relaxed);
         self.barrier.store(u32::MAX, Relaxed);
         self.read.store(0, Relaxed);
@@ -801,6 +823,29 @@ impl Engine {
             peak.iter_mut().zip(m).for_each(|(p, m)| *p = p.max(f32::from_bits(m.load(Relaxed))));
         }
         peak
+    }
+
+    /// Keeps the sound of a channel from the next blocks on, or of none. For the thread that controls the engine.
+    pub fn look(&self, channel: Option<usize>) {
+        let count = ((self.look.choice.load(Relaxed) >> 16) % 0xffff) + 1;
+        self.look.choice.store(count << 16 | channel.map_or(0, |c| c as u32 + 1), Relaxed);
+    }
+
+    /// The last blocks that were heard of the channel of `look`, the oldest first, each as in `Frame::channels`.
+    /// What was not kept is silent.
+    pub fn kept(&self, out: &mut [[f32; 2 * FRAMES]]) {
+        // SAFETY: as in `status`.
+        let s = unsafe { *self.session.0.get() };
+        let (heard, blocks) = (s.discard + self.read.load(Acquire), out.len() as u32);
+        let count = self.look.choice.load(Relaxed) >> 16;
+        for (i, o) in out.iter_mut().enumerate() {
+            o.fill(0.0);
+            let Some(b) = (heard + i as u32).checked_sub(blocks) else { continue };
+            let at = (b % KEPT) as usize;
+            if count != 0 && self.look.counts[at].load(Acquire) == count {
+                o.iter_mut().zip(&self.look.samples[at * 2 * FRAMES..]).for_each(|(o, s)| *o = f32::from_bits(s.load(Relaxed)));
+            }
+        }
     }
 
     // Editing. While playing: `prepare`, `park`, wait for `parked`, `cut`, wait for `reached`, `stop`, wait until
@@ -1010,6 +1055,12 @@ impl Engine {
                 let (Some(to), Some(from)) = (net.meter_slot(b, i), old.meter_slot(b, o)) else { continue };
                 to.iter().zip(from).for_each(|(t, f)| t.store(f.load(Relaxed), Relaxed));
             }
+        }
+        // The channel that is looked at may have another number now, or be gone.
+        let choice = self.look.choice.load(Relaxed);
+        if let Some(o) = (choice as usize & 0xffff).checked_sub(1) {
+            let now = old.channels.get(o).and_then(|id| net.channels.iter().position(|n| n == id));
+            self.look.choice.store(choice & !0xffff | now.map_or(0, |c| c as u32 + 1), Relaxed);
         }
         if playing && s.cycle.is_none() {
             let frames = end - s.origin + net.latency;
@@ -1390,7 +1441,17 @@ impl Engine {
     }
 
     fn measure(&self, fader: Option<&Fader>, q: u32, out: &Frame) {
-        let Some(slots) = fader.and_then(|f| self.net().meter_slot(q, f.channel)) else { return };
+        let Some(f) = fader else { return };
+        let choice = self.look.choice.load(Relaxed);
+        if choice & 0xffff == f.channel as u32 + 1 {
+            let at = (q % KEPT) as usize;
+            let slots = &self.look.samples[at * 2 * FRAMES..];
+            for (slot, v) in slots.iter().zip(out.channels.iter().flatten()) {
+                slot.store(if out.silent { 0 } else { v.to_bits() }, Relaxed);
+            }
+            self.look.counts[at].store(choice >> 16, Release);
+        }
+        let Some(slots) = self.net().meter_slot(q, f.channel) else { return };
         for (slot, samples) in slots.iter().zip(&out.channels) {
             let peak = if out.silent { 0.0 } else { peak(samples) };
             slot.store(peak.to_bits(), Relaxed);

@@ -22,6 +22,19 @@ For the loudness of the song, play it from start to end and read **I**. Many vid
 
 A limiter only holds back what goes over the ceiling. Keep it last among the effects of the **Master**.
 
+## See the frequencies {#analyzer}
+
+The analyzer lets you check with your eyes, too, whether there is too much bass, or whether sounds of a similar pitch are in each other's way.
+
+1. Choose the **Master** in the :icon-mixer: **Mixer**.
+2. Scroll :icon-sound: **Sound and effects** to the end. There is the **Analyzer**.
+3. Play the song. The level of the low sounds is on the left, and that of the high ones on the right.
+
+Choose a track, group or bus to see only its sound. It is the sound after the volume, so the curve goes down with the fader and vanishes when you mute the track. In the [EQ](eq.md), the same curve is also behind the line of the bands.
+
+> [!TIP]
+> It is normal that high sounds look lower. Do not try to make the curve flat. Use it to find what bothers you when you listen.
+
 ## Make it louder or softer {#level}
 
 - Too loud: turn down the fader of the **Master**.

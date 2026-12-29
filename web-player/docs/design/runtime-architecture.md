@@ -34,6 +34,7 @@
 | `src/core/timing.ts`、`shape.ts` | 位置と時刻の計算、クリップの絵の元 |
 | `src/core/player.ts` | 曲の読み込み、再生の操作、音声の描画 |
 | `src/core/audition.ts`、`clicks.ts`、`loudness.ts` | 試聴、メトロノームと数え、ラウドネス |
+| `src/core/spectrum.ts` | アナライザーの計算。音から周波数ごとの大きさを求める |
 | `src/core/modules.ts` | WASMの取得 |
 | `src/core/plugin/` | プラグインの画面の後ろにある処理。画面用の実体、ファイル、プリセット、`.soraoto.user`、`Plugins`フォルダ(`plugins.ts`)、AIエージェント向けの確認とコマンド(`agent.ts`) |
 | `src/core/formats.ts`、`writers.ts`、`wav.ts`、`opus.ts`、`codec.worker.ts` | 描画した音の符号化 |
