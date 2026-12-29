@@ -6,21 +6,34 @@ export const outOf = (context: BaseAudioContext): AudioNode => outs.get(context)
 export const choosesSink = () => typeof AudioContext !== "undefined" && "setSinkId" in AudioContext.prototype;
 
 /** Milliseconds: how long an output that sounded before may take to go on, and how long a new one may take to begin. */
-const AGAIN = 1000, FIRST = 5000;
+const AGAIN = 2500, FIRST = 5000;
+/** Milliseconds that a clock may stand still in a context that says it runs. */
+const STUCK = 300;
 /** The most that one look counts, as a busy page or a device that sleeps looks late. */
 const LOOK = 100;
 /** Waits until the clock moves. A context may say that it runs while nothing comes out, and `resume` may never answer. */
-async function runs(context: AudioContext, limit: number) {
-  let refused: { e: unknown } | undefined, time = context.currentTime, moves = 0, waited = 0;
-  try { context.resume().catch((e) => { refused = { e }; }); }
-  catch (e) { refused = { e }; }
+async function runs(context: AudioContext, limit: number, restarts: () => void) {
+  let refused: { e: unknown } | undefined, time = context.currentTime, moves = 0, waited = 0, stuck = 0, restarted = false;
+  const resume = () => { try { context.resume().catch((e) => { refused = { e }; }); } catch (e) { refused = { e }; } };
+  resume();
   while (moves < 2) {
     const last = performance.now();
     await new Promise((r) => setTimeout(r, 10));
-    waited += Math.min(performance.now() - last, LOOK);
+    const passed = Math.min(performance.now() - last, LOOK);
+    waited += passed;
     if (refused) throw refused.e;
     if (context.state === "running" && context.currentTime !== time) { time = context.currentTime; moves++; }
     else if (context.state === "closed" || waited > limit) throw new Error(`AudioContext is ${context.state}`);
+    // iOS closes the output below a context when the device is locked, and the context still says that it runs.
+    // To resume it does nothing then. Only a context that was suspended opens the output again.
+    else if (context.state === "running") {
+      stuck += passed;
+      if (restarted || stuck < STUCK) continue;
+      restarted = true;
+      restarts();
+      // Not before it is suspended, or that would come last.
+      context.suspend().catch(() => {}).then(resume);
+    }
   }
 }
 
@@ -33,6 +46,8 @@ export class AudioOutput {
   failed: (e: unknown) => void = () => {};
   /** The system took the sound away: a call, another app, or a device that sleeps. */
   stopped: () => void = () => {};
+  /** An output that said it runs stood still, and is started again. */
+  restarted: () => void = () => {};
   context: AudioContext | undefined;
   #awake = new Map<AudioContext, { osc: OscillatorNode; gain: GainNode }>();
   /** Takes the place of the context when that does not go on. */
@@ -59,12 +74,12 @@ export class AudioOutput {
     const old = this.context?.state === "closed" ? undefined : this.context, now = old ?? this.#make();
     if (!old) { this.context = now; this.#wire(now); }
     this.#keepAwake(now);
-    const doubted = this.#doubted || now.state !== "running", going = old && !doubted ? Promise.resolve() : runs(now, old ? AGAIN : FIRST);
+    const doubted = this.#doubted || now.state !== "running", going = old && !doubted ? Promise.resolve() : this.#runs(now, old ? AGAIN : FIRST);
     this.#doubted = false;
     let spare: AudioContext | undefined, instead: Promise<void> | undefined;
     if (old && doubted) {
       // A browser that has no room for another one still has the first.
-      try { spare = this.#spare = this.#make(); this.#keepAwake(spare); instead = runs(spare, FIRST); instead.catch(() => {}); } catch { /* The first one tells what is wrong. */ }
+      try { spare = this.#spare = this.#make(); this.#keepAwake(spare); instead = this.#runs(spare, FIRST); instead.catch(() => {}); } catch { /* The first one tells what is wrong. */ }
     }
     const gone = () => this.context !== now;
     try {
@@ -78,12 +93,20 @@ export class AudioOutput {
         this.#wire(this.context = spare!);
       }
       if (!this.context) throw new Error("AudioContext is closed");
+      // Being started again is no reason to doubt it.
+      this.#doubted = false;
       return this.context;
-    } catch (e) { this.#doubted = true; throw e; }
+    } catch (e) {
+      this.#doubted = true;
+      // One that stands still would keep its dead output. The next press begins with a new one.
+      if (this.context === now && now.state === "running") { this.context = undefined; this.#leave(now); }
+      throw e;
+    }
     finally { if (spare && spare === this.#spare) { this.#spare = undefined; this.#leave(spare); } }
   }
   /** WebKit may have suspended the context while a song was loading. */
-  async again(context: AudioContext) { if (context.state !== "running") await runs(context, FIRST); }
+  async again(context: AudioContext) { if (context.state !== "running") await this.#runs(context, FIRST); }
+  #runs(context: AudioContext, limit: number) { return runs(context, limit, () => this.restarted()); }
   /** The page was out of sight, so nobody knows whether the output still works. */
   doubt() { this.#doubted = true; }
   /** Whether the output changes its device, which stops it for a moment. */
