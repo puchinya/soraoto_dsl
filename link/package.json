@@ -4,15 +4,19 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "check": "tsc -p . && tsc -p tsconfig.scripts.json",
+    "check": "tsc -p . && tsc -p tsconfig.scripts.json && tsc -p tsconfig.page.json",
     "test": "node --test --test-timeout=60000 --test-force-exit test/*.test.ts",
     "codes": "node scripts/codes.ts",
-    "secrets": "node scripts/secrets.ts"
+    "secrets": "node scripts/secrets.ts",
+    "access": "node scripts/access.ts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
     "@types/node": "^24.19.5",
     "typescript": "^6.0.3",
     "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "jose": "^6.3.1"
   }
 }

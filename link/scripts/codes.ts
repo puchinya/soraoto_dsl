@@ -1,19 +1,18 @@
-// The operator's command for registration codes, until there is a screen for it.
+// The operator's command for registration codes. The screen (`src/admin/`) does the same.
 //   npm run codes -- <dev|production> <command>      See the README.
 // It works on the database directly, with the login of wrangler on this computer.
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { unstable_readConfig as readConfig } from "wrangler";
-import { hashCode, newCode } from "../src/code.ts";
+import * as manage from "../src/manage.ts";
 import { KEPT, periodStart } from "../src/period.ts";
 
 const OVER = "A relay in use goes on for up to about an hour after the cap is reached, so a little more than the cap may be used.";
-const GB = 1e9, DAY = 86_400_000;
+const { GB } = manage;
 const { values, positionals: [place, command, ...rest] } = parseArgs({
   allowPositionals: true,
-  options: { name: { type: "string" }, memo: { type: "string", default: "" }, field: { type: "string", multiple: true, default: [] }, cap: { type: "string", default: "10" }, local: { type: "string" } },
+  options: { name: { type: "string" }, memo: { type: "string", default: "" }, field: { type: "string", multiple: true, default: [] }, cap: { type: "string", default: String(manage.DEFAULT_CAP / manage.GB) }, local: { type: "string" } },
 });
 
 function stop(why: string): never { console.error(why); process.exit(1); }
@@ -37,11 +36,13 @@ function run<T>(query: string): { results: T[]; changes: number } {
     const { stdout, stderr } = e as { stdout: string; stderr: string };
     stop(`wrangler failed.\n${stderr || stdout}`);
   }
-  const [r] = JSON.parse(out) as { results: T[]; meta: { changes: number } }[];
+  // Of several statements, the last one tells.
+  const r = (JSON.parse(out) as { results: T[]; meta: { changes: number } }[]).at(-1)!;
   return { results: r.results, changes: r.meta.changes };
 }
+const fill = ({ sql: s, values: v }: manage.Query) => { let i = 0; return s.replace(/\?/g, () => sql(v[i++])); };
 /** One change to one code. */
-const change = (query: string, done: string, none: string) => run<unknown>(`${query} RETURNING id`).results.length ? console.log(done) : stop(none);
+const change = (query: manage.Query | readonly manage.Query[], done: string, none: string) => run<unknown>([query].flat().map(q => fill(q as manage.Query)).join("; ")).results.length ? console.log(done) : stop(none);
 const id = () => { const n = number(rest[0], "The number of the code"); return Number.isInteger(n) ? n : stop("The number of the code has to be whole."); };
 const from = Number(readConfig({ config: fileURLToPath(new URL("../wrangler.jsonc", import.meta.url)), env: place }).vars.PERIOD_DAY);
 const now = Date.now(), date = (t: number | null) => t === null ? "-" : new Date(t).toLocaleString("sv-SE").slice(0, 16);
@@ -50,21 +51,19 @@ switch (command) {
   case "issue": {
     if (!values.name) stop("Give it a --name.");
     const fields = Object.fromEntries(values.field.map(f => { const at = f.indexOf("="); return at > 0 ? [f.slice(0, at), f.slice(at + 1)] : stop(`"${f}" has to be name=value.`); }));
-    const code = newCode(), row = [await hashCode(code), `c${randomBytes(8).toString("hex")}`, values.name, values.memo, JSON.stringify(fields), now, now + 30 * DAY, number(values.cap, "--cap") * GB];
-    const { results } = run<{ id: number }>(`INSERT INTO codes (hash, tag, name, memo, fields, created, expires, cap) VALUES (${row.map(sql).join(", ")}) RETURNING id`);
-    console.log(`${code}\n\nCode ${results[0].id}. It is shown only now, and has to be used by ${date(now + 30 * DAY)}.`);
+    const made = await manage.issue({ name: values.name, memo: values.memo, fields }, number(values.cap, "--cap") * GB, now), { results } = run<{ id: number }>(fill(made.query));
+    console.log(`${made.code}\n\nCode ${results[0].id}. It is shown only now, and has to be used by ${date(made.expires)}.`);
     break;
   }
   case "list": {
-    type Row = { id: number; name: string; memo: string; fields: string; expires: number; revoked: number | null; used: number | null; cap: number; stopped: number | null; issued: number | null; bytes: number };
-    const { results } = run<Row>(`SELECT id, name, memo, fields, expires, revoked, used, cap, stopped, issued, (SELECT COALESCE(SUM(bytes), 0) FROM usage WHERE code = codes.id AND day >= ${sql(periodStart(now, from))}) AS bytes FROM codes ORDER BY id`);
+    const { results } = run<manage.Row>(fill(manage.list(now, from))), words = { deleted: "deleted", revoked: "revoked", stopped: "stopped", used: "in use", expired: "expired" };
     console.table(results.map(r => ({
       code: r.id, name: r.name,
-      state: r.stopped ? "stopped" : r.used ? "in use" : r.revoked ? "revoked" : r.expires < now ? "expired" : `unused until ${date(r.expires)}`,
-      registered: date(r.used), "last relay": date(r.issued), "GB this month": +(r.bytes / GB).toFixed(3), "cap in GB": r.cap / GB,
+      state: { ...words, unused: `unused until ${date(r.expires)}` }[manage.stateOf(r, now)],
+      registered: date(r.used), "last relay": date(r.issued), "GB this month": +(r.month / GB).toFixed(3), "cap in GB": r.cap / GB,
       memo: r.memo, fields: Object.entries(JSON.parse(r.fields)).map(([k, v]) => `${k}=${v}`).join(", "),
     })));
-    const [s] = run<{ stopped: number | null; total: number; period: string | null; checked: number | null }>("SELECT * FROM state").results;
+    const [s] = run<{ stopped: number | null; total: number; period: string | null; checked: number | null }>(fill(manage.all())).results;
     console.log(`All of TURN: ${s.stopped ? "stopped" : "allowed"}, ${(s.total / GB).toFixed(3)} GB since ${s.period ?? "-"}, checked ${date(s.checked)}. The amounts are estimates. ${OVER}`);
     break;
   }
@@ -76,11 +75,12 @@ switch (command) {
     console.log(`The last ${KEPT} months, each from day ${from}. The amounts are estimates.`);
     break;
   }
-  case "revoke": change(`UPDATE codes SET revoked = ${now} WHERE id = ${id()} AND room IS NULL AND revoked IS NULL`, "Revoked.", "There is no such unused code. A code that is in use is stopped with `stop`."); break;
-  case "stop": change(`UPDATE codes SET stopped = ${now} WHERE id = ${id()} AND room IS NOT NULL`, "Stopped. The credentials it has are revoked within minutes.", "No sound server is registered with that code."); break;
-  case "start": change(`UPDATE codes SET stopped = NULL WHERE id = ${id()} AND room IS NOT NULL`, "Allowed again.", "No sound server is registered with that code."); break;
-  case "cap": change(`UPDATE codes SET cap = ${number(rest[1], "The cap in GB") * GB} WHERE id = ${id()}`, `Changed. ${OVER}`, "There is no such code."); break;
-  case "stop-all": change(`UPDATE state SET stopped = ${now}`, "All of TURN is stopped.", "The database is not set up."); break;
-  case "start-all": change("UPDATE state SET stopped = NULL", "TURN is allowed again.", "The database is not set up."); break;
-  default: stop("Commands: issue, list, usage, revoke, stop, start, cap, stop-all, start-all.");
+  case "revoke": change(manage.revoke(id(), now), "Revoked.", "There is no such unused code. A code that is in use is stopped with `stop`, or deleted with `remove`."); break;
+  case "stop": change(manage.stop(id(), now), "Stopped. The credentials it has are revoked within minutes.", "No sound server is registered with that code."); break;
+  case "start": change(manage.start(id()), "Allowed again.", "No sound server is registered with that code."); break;
+  case "remove": change(manage.remove(id(), now), "Deleted. The code cannot be used again.", "No sound server is registered with that code."); break;
+  case "cap": change(manage.setCap(id(), number(rest[1], "The cap in GB") * GB), `Changed. ${OVER}`, "There is no such code."); break;
+  case "stop-all": change(manage.stopAll(now), "All of TURN is stopped.", "The database is not set up."); break;
+  case "start-all": change(manage.startAll(), "TURN is allowed again.", "The database is not set up."); break;
+  default: stop("Commands: issue, list, usage, revoke, stop, start, remove, cap, stop-all, start-all.");
 }

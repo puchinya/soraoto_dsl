@@ -12,6 +12,8 @@
 | `https://www.soraoto.app` | 紹介ページ(本番) | 手動 |
 | `https://linkdev.soraoto.app` | [仲介サーバー](../link/README.md)(開発用) | `main`へのpushのたび |
 | `https://link.soraoto.app` | 仲介サーバー(本番) | 手動 |
+| `https://linkdev-admin.soraoto.app` | [中継の管理画面](../link/README.md#登録コードの管理)(開発用) | `main`へのpushのたび |
+| `https://link-admin.soraoto.app` | 中継の管理画面(本番) | 手動 |
 
 GitHub Actionsの[`publish`](../.github/workflows/publish.yml)が、CloudflareのWorkersへ公開する。Web Playerと紹介ページは静的ファイルだけである。場所の設定は[`web-player/wrangler.jsonc`](../web-player/wrangler.jsonc)と[`wrangler.jsonc`](wrangler.jsonc)にある。開発用の2か所は、検索結果に載せない。
 

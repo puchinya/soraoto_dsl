@@ -48,6 +48,9 @@ test("stopping a sound server, and all of TURN", () => {
   assert.ok(!run("revoke", "7").ok);
   assert.ok(run("stop", "7").ok); assert.ok(sql("SELECT stopped FROM codes WHERE id = 7")[0].stopped);
   assert.ok(run("start", "7").ok); assert.equal(sql("SELECT stopped FROM codes WHERE id = 7")[0].stopped, null);
+  sql("INSERT INTO credentials (username, code, until) VALUES ('u', 7, 1)");
+  assert.ok(run("remove", "7").ok); assert.ok(sql("SELECT ended FROM credentials WHERE code = 7")[0].ended); assert.equal(sql("SELECT room FROM codes WHERE id = 7")[0].room, null); assert.ok(run("list").out.includes("deleted"));
+  assert.ok(!run("remove", "7").ok); assert.ok(!run("start", "7").ok);
   assert.ok(run("stop-all").ok); assert.ok(sql("SELECT stopped FROM state")[0].stopped); assert.ok(run("list").out.includes("All of TURN: stopped"));
   assert.ok(run("start-all").ok); assert.equal(sql("SELECT stopped FROM state")[0].stopped, null);
 });

@@ -16,12 +16,15 @@ CloudflareのWorkers、Durable Objects、D1、TURNで動く。
 | [`src/usage.ts`](src/usage.ts) | 毎分動く。止めた部屋の認証情報を取り消し、5分ごとに使用量を調べる |
 | [`src/code.ts`](src/code.ts) | 登録コードの形とハッシュ |
 | [`migrations/`](migrations) | D1の表 |
+| [`src/admin/`](src/admin) | 管理画面。別のWorkerで、設定は[`wrangler.admin.jsonc`](wrangler.admin.jsonc) |
+| [`src/manage.ts`](src/manage.ts) | 登録コードの操作。画面とコマンドが使う |
 | [`scripts/codes.ts`](scripts/codes.ts) | 登録コードを管理するコマンド |
 
 - 受け渡す内容、部屋の秘密、コード、認証情報のパスワードは、保存も記録もしない。Workersの動作の記録も無効にしている。
 - 部屋は、待っている間は休止する。回線ごとの状態は回線に添付し、時間切れはalarmで扱う。`setTimeout`を残すと休止できない。
 - 中継を使えるかは、発行のたびに調べる。止めたことは、次の発行からすぐに効く。
-- 管理用の入口は、外に公開していない。
+- 仲介サーバーに、管理用の入口はない。管理画面は、アドレスの違う別のWorkerで、同じD1だけを使う。TURNのキーなどの秘密は持たない。
+- 管理画面は、Cloudflare Accessが通した人だけを通す。Workerも、画面とすべての操作で、Accessの署名、発行者、宛先、期限を確かめる。Accessの設定がないときは、すべて断る。
 
 ## 数値
 
@@ -47,7 +50,18 @@ CloudflareのWorkers、Durable Objects、D1、TURNで動く。
 
 ## 登録コードの管理
 
-`link/`で動かす。`dev`(開発用)か`production`(本番用)を必ず書く。初めに`npm ci`と`npx wrangler login`が要る。
+コードの発行、編集、検索、停止、削除、上限の変更と、使用量の確認ができる。スマートフォンでも同じ操作ができる。
+
+| 場所 | アドレス |
+|---|---|
+| 開発用 | `https://linkdev-admin.soraoto.app` |
+| 本番用 | `https://link-admin.soraoto.app` |
+
+識別情報(名前、メモ、項目)は、管理画面とコマンドだけに出る。仲介サーバーの応答や、TURNへの要求には入れない。
+
+### コマンド
+
+名前などの編集のほかは、コマンドでもできる。`link/`で動かす。`dev`(開発用)か`production`(本番用)を必ず書く。初めに`npm ci`と`npx wrangler login`が要る。
 
 ```bash
 npm run codes -- production issue --name "自宅のMac" --memo "居間" --field 利用者=太郎 --cap 20
@@ -62,10 +76,11 @@ npm run codes -- production issue --name "自宅のMac" --memo "居間" --field 
 | `usage [番号]` | 月ごと、コードごとの使用量。今月を含めて12か月分 |
 | `revoke 番号` | 使っていないコードを取り消す |
 | `stop 番号`、`start 番号` | 登録した音源サーバーの中継を止める、再開する |
+| `remove 番号` | 登録を削除する。同じコードは二度と使えない。使用量の記録は残る |
 | `cap 番号 GB` | 1か月の上限を変える |
 | `stop-all`、`start-all` | TURN全体を止める、再開する |
 
-止めたときと、コードが別の音源サーバーへ移ったときは、1分ほどのうちに、配った認証情報も取り消す。
+止めたとき、削除したとき、コードが別の音源サーバーへ移ったときは、1分ほどのうちに、配った認証情報も取り消す。
 
 ## 初めの準備
 
@@ -165,6 +180,26 @@ Secretがそろうまでは、受け渡しだけが動き、認証情報は発�
 
 開発用は、`main`へmergeすると自動で公開される。本番用の公開は[公開用サイトの説明](../site/README.md)による。
 
+### 9. 管理画面
+
+開発用と本番用のそれぞれに行う。終わるまで、管理画面は誰も通さない。
+
+Cloudflareの「Zero Trust」を初めて開くときは、チーム名を決め、Freeプランを選ぶ。Freeは50人まで0ドルで、数えるのは管理画面にサインインする人だけである。申し込みには、支払い方法の登録が要る(2026年12月に確認)。
+
+1. 「Zero Trust」→「Access」→「アプリケーション」で、「セルフホスト」のアプリケーションを加える。
+2. アドレスに、上の表のアドレスを入れる。パスは空のままにし、全体を守る。
+3. ポリシーを加える。アクションは「Allow」、条件は「Emails」とし、運営者のメールアドレスだけを入れる。
+4. 保存し、アプリケーションの「AUDタグ」を控える。チームのドメイン(`<チーム名>.cloudflareaccess.com`)は、Zero Trustの設定にある。
+5. 管理画面のWorkerが公開された後に、端末で次を動かし、2つを入れる。本番用は`dev`を`production`に変える。
+
+```bash
+npm run access -- dev
+```
+
+6. 管理画面を開く。サインインの画面が出て、許可したメールアドレスだけで入れることを確かめる。
+
+どちらの値も秘密ではないが、Gitのファイルに書かないように、WorkerのSecretに登録する。
+
 ## 試験
 
 ```bash
@@ -175,4 +210,4 @@ npm run check
 npm test
 ```
 
-手元のWorkers、Durable Objects、D1で動かす。TURNと分析のAPIは偽物なので、Cloudflareへはつながない。
+手元のWorkers、Durable Objects、D1で動かす。TURN、分析、Cloudflare Accessは偽物なので、Cloudflareへはつながない。

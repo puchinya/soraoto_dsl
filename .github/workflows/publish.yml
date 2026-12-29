@@ -48,3 +48,7 @@ jobs:
       - run: npx wrangler d1 migrations apply DB --remote --env "$PLACE" && npx wrangler deploy --env "$PLACE"
         working-directory: link
         env: *cloudflare
+      # The operator's screen. It lets nobody in until it is told of its Cloudflare Access application.
+      - run: npx wrangler deploy --config wrangler.admin.jsonc --env "$PLACE"
+        working-directory: link
+        env: *cloudflare
