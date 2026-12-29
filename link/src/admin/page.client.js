@@ -104,12 +104,19 @@ function issue() {
     chosen = made.id; show(made.code, made.expires);
   }, { done: "発行しました。" });
 }
+/** Whether the text of `e` was copied. If not, it stays selected. @param {HTMLElement} e */
+async function copy(e) {
+  getSelection()?.selectAllChildren(e);
+  // Works in the browsers inside of other programs, which refuse the other way.
+  if (document.execCommand("copy")) return true;
+  return navigator.clipboard.writeText(e.textContent ?? "").then(() => true, () => false);
+}
 /** The only time that a code is seen. @param {string} code @param {number} expires */
 function show(code, expires) {
-  const told = h("p", { role: "status" });
-  const box = h("dialog", { ariaLabel: "登録コード" }, h("form", { method: "dialog" }, h("h2", {}, "登録コード"), h("p", { className: "code" }, code),
+  const told = h("p", { role: "status" }), text = h("p", { className: "code" }, code);
+  const box = h("dialog", { ariaLabel: "登録コード" }, h("form", { method: "dialog" }, h("h2", {}, "登録コード"), text,
     h("p", {}, "このコードは、いまだけ見られます。閉じる前に控えてください。"), h("p", { className: "note" }, `${time(expires)}までに、音源サーバーの「スマホとつなぐ」に入れます。使えるPCは1台です。`), told,
-    h("div", { className: "row" }, h("button", { type: "button", className: "main", onclick: () => navigator.clipboard.writeText(code).then(() => { told.textContent = "コピーしました。"; }, () => { told.textContent = "コピーできませんでした。コードを選んでコピーしてください。"; }) }, "コピー"), h("button", {}, "控えたので閉じる"))));
+    h("div", { className: "row" }, h("button", { type: "button", className: "main", onclick: async () => { told.textContent = await copy(text) ? "コピーしました。" : "コピーできませんでした。コードを選んであるので、キーボードかメニューでコピーしてください。"; } }, "コピー"), h("button", {}, "控えたので閉じる"))));
   box.addEventListener("cancel", (/** @type {Event} */ e) => e.preventDefault());
   box.addEventListener("close", () => box.remove());
   document.body.append(box); box.showModal();
