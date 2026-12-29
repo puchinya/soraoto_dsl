@@ -795,12 +795,15 @@ pub mod raw {
 
     /// Passes on what the Host says about the song.
     fn tell<P: Plugin>(i: &mut Instance<P>, context: &SoraotoProcessContextV1) {
-        /// Bit 3 of the valid flags.
+        /// Bits of the valid flags.
+        const MUSICAL: u32 = 1 << 1;
         const TEMPO: u32 = 1 << 3;
-        if context.valid_flags & TEMPO != 0 && context.tempo_bpm.is_finite() && context.tempo_bpm > 0.0 {
+        let tempo = context.valid_flags & TEMPO != 0 && context.tempo_bpm.is_finite() && context.tempo_bpm > 0.0;
+        if tempo {
             i.plugin().tempo(context.tempo_bpm as f32);
         }
-        i.plugin().position(context.project_sample);
+        let musical = tempo && context.valid_flags & MUSICAL != 0 && context.beat_position.is_finite();
+        i.plugin().position(crate::Place { sample: context.project_sample, beat: musical.then_some((context.beat_position, context.tempo_bpm)) });
     }
 
     unsafe fn run<P: Plugin>(i: &mut Instance<P>, b: &mut SoraotoProcessBlockV1) -> Result<(), i32> {

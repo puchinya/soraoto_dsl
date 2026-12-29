@@ -71,7 +71,7 @@
 
 ## 通信がないとき
 
-Service Workerの一覧には、JSONと図だけを入れ、公開ページのHTMLは入れない。全体で3.5 MBまでとし、`contents.json`で`away`にした部の図は入れない。入っていない図は、通信があるときに読み込む。読み込めなければ、`HelpPane.vue`が説明の文に置き換える。
+Service Workerの一覧には、JSONと図だけを入れ、公開ページのHTMLは入れない。全体で4 MBまでとし、`contents.json`で`away`にした部の図は入れない。入っていない図は、通信があるときに読み込む。読み込めなければ、`HelpPane.vue`が説明の文に置き換える。
 
 ## 検証
 

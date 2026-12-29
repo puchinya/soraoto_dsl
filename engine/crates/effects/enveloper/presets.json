@@ -1,0 +1,18 @@
+{
+  "punch": {
+    "id": 1049124299, "comment": "More bite for drums and percussion", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Enveloper", "soraoto.engine": "soraoto.enveloper", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"attack_gain": 7.0, "sustain_gain": -2.0, "attack_time": 0.025, "output": -2.0}
+  },
+  "room_up": {
+    "id": 3070848630, "comment": "Brings up the ring and the room of drums", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Enveloper", "soraoto.engine": "soraoto.enveloper", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"attack_gain": -2.0, "sustain_gain": 8.0, "sustain_time": 0.4, "output": -2.0}
+  },
+  "soft_touch": {
+    "id": 1171099406, "comment": "Rounder starts for plucks and pianos", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Enveloper", "soraoto.engine": "soraoto.enveloper", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"attack_gain": -8.0, "attack_time": 0.04}
+  },
+  "tight": {
+    "id": 702786855, "comment": "Short and dry drums without a gate", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Enveloper", "soraoto.engine": "soraoto.enveloper", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"attack_gain": 2.0, "sustain_gain": -12.0, "sustain_time": 0.2}
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "hollow": {
+    "id": 2433467261, "comment": "Turned over, without weight, for guitars and pads", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Flanger", "soraoto.engine": "soraoto.flanger", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.2, "depth": 0.8, "delay": 0.002, "feedback": -0.7}
+  },
+  "jet": {
+    "id": 4052593267, "comment": "A slow, deep sweep like a jet, for drums and whole fills", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Flanger", "soraoto.engine": "soraoto.flanger", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.12, "depth": 0.95, "delay": 0.003, "feedback": 0.75}
+  },
+  "metallic": {
+    "id": 1088553307, "comment": "Short and ringing, for hats and synths", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Flanger", "soraoto.engine": "soraoto.flanger", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.3, "depth": 0.7, "delay": 0.0007, "feedback": 0.88}
+  },
+  "subtle": {
+    "id": 4164163958, "comment": "A little motion on guitars and electric pianos", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Flanger", "soraoto.engine": "soraoto.flanger", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.3, "depth": 0.6, "delay": 0.0025, "feedback": 0.2, "mix": 0.3}
+  }
+}

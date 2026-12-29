@@ -42,6 +42,22 @@ pub fn powx4(x: F32x4, p: f32) -> F32x4 {
     poly(y - n, [1.0, 0.693_147_2, 0.240_226_5, 0.055_504_11, 0.009_618_129, 0.001_333_355_8, 1.540_353e-4]) * n.exp2_integral()
 }
 
+/// log2(x) for positive normal x, error below 1e-5.
+#[inline(always)]
+pub fn log2x4(x: F32x4) -> F32x4 {
+    let one = F32x4::splat(1.0);
+    let (m, e) = x.split();
+    let t = (m - one) / (m + one);
+    t * poly(t * t, [2.885_39, 0.961_796_7, 0.577_078, 0.412_198_6, 0.320_598_9]) + e
+}
+
+/// tan(pi x) for x in 0..0.49, relative error below 1e-3. The coefficient of a filter at x times the sample rate.
+#[inline(always)]
+pub fn tan_half_turns_x4(x: F32x4) -> F32x4 {
+    let x = x * F32x4::splat(PI);
+    sinx4(x) / sinx4(x + F32x4::splat(FRAC_PI_2))
+}
+
 #[inline]
 pub fn exp2(x: f32) -> f32 {
     exp2x4(F32x4::splat(x)).to_array()[0]
@@ -129,6 +145,16 @@ pub fn pitch_to_hz(pitch: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn logarithm_and_tangent() {
+        for i in 1..1000 {
+            let (x, f) = (i as f32 * 0.037, i as f32 * 0.000_45);
+            assert!((log2x4(F32x4::splat(x)).to_array()[0] - x.log2()).abs() < 1e-5, "{x}");
+            let want = (std::f64::consts::PI * f as f64).tan() as f32;
+            assert!((tan_half_turns_x4(F32x4::splat(f)).to_array()[0] / want - 1.0).abs() < 1e-3, "{f}");
+        }
+    }
 
     #[test]
     fn matches_std() {

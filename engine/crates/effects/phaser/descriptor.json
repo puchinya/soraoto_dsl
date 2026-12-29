@@ -1,0 +1,347 @@
+{
+ "abi_major": 1,
+ "abi_minor": 0,
+ "id": "soraoto.phaser",
+ "vendor": "soraotoDSL",
+ "name": "Phaser",
+ "description": "Turns the phase and mixes it with the original, so that soft notches wander through the sound. For electric pianos, guitars and pads.",
+ "categories": [],
+ "tags": [
+  "swirl",
+  "soft movement",
+  "seventies keys"
+ ],
+ "homepage": null,
+ "kinds": [
+  "effect"
+ ],
+ "max_instances": 64,
+ "compatible_plugin_ids": [],
+ "required_wasm_features": [
+  "simd128",
+  "shared-memory"
+ ],
+ "required_host_features": [],
+ "optional_host_features": [],
+ "process_context_requirements": [],
+ "supports_f64": false,
+ "supports_in_place": false,
+ "deterministic_dsp": true,
+ "distributable": false,
+ "process_modes": [
+  "realtime",
+  "offline"
+ ],
+ "io_modes": [
+  "advanced",
+  "offline"
+ ],
+ "units": [
+  {
+   "id": 0,
+   "parent_id": null,
+   "name": "Root",
+   "program_list_id": null
+  }
+ ],
+ "audio_buses": [
+  {
+   "id": 1,
+   "name": "Main In",
+   "unit_id": 0,
+   "direction": "input",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Main Out",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  }
+ ],
+ "event_buses": [],
+ "routing_hints": [],
+ "parameters": [
+  {
+   "id": 1,
+   "path": "rate",
+   "name": "Rate",
+   "description": "Speed of the movement. 0.2 to 1 Hz swirls, 4 Hz and more bubbles.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 0.5,
+   "min": 0.01,
+   "max": 10.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 2,
+   "path": "cycle",
+   "name": "Cycle",
+   "description": "Length of one movement, such as 1/4 or 1/1, so that it keeps to the tempo. Counts instead of the rate. 0 turns it off.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.0,
+   "min": 0.0,
+   "max": 32.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 3,
+   "path": "depth",
+   "name": "Depth",
+   "description": "How far the notches move. 1 is two octaves up and down.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "norm",
+   "default": 0.6,
+   "min": 0.0,
+   "max": 1.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 4,
+   "path": "frequency",
+   "name": "Frequency",
+   "description": "Middle of the notches. 400 Hz is warm, 1500 Hz bright.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 800.0,
+   "min": 50.0,
+   "max": 8000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 5,
+   "path": "stages",
+   "name": "Stages",
+   "description": "Two stages make one notch. 4 is classic, 8 and more is dense.",
+   "unit_id": 0,
+   "type": "int",
+   "unit": "none",
+   "default": 4,
+   "min": 2,
+   "max": 12,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 6,
+   "path": "feedback",
+   "name": "Feedback",
+   "description": "Sharpens the notches. 0.5 is clear, 0.8 whistles.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 0.3,
+   "min": -0.9,
+   "max": 0.9,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 7,
+   "path": "spread",
+   "name": "Spread",
+   "description": "How differently left and right move. 0 keeps a mono sound mono.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "norm",
+   "default": 0.0,
+   "min": 0.0,
+   "max": 1.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 8,
+   "path": "mix",
+   "name": "Mix",
+   "description": "0.5 has the deepest notches. 1 is only the turned sound, without notches.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "norm",
+   "default": 0.5,
+   "min": 0.0,
+   "max": 1.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  }
+ ],
+ "controllers": [],
+ "note_expressions": [],
+ "articulations": [],
+ "key_switches": [],
+ "physical_ui_mappings": [],
+ "orchestral_articulations": [],
+ "controller_mappings": [],
+ "remote_representations": [],
+ "data_exchange_queues": [],
+ "parameter_aliases": [],
+ "prefetch_support": "never",
+ "prefetch_support_current": null,
+ "max_event_output_per_block": 0,
+ "max_host_requests_per_block": 0,
+ "max_asset_requests_per_block": 0,
+ "max_data_exchange_packets_per_block": 0
+}

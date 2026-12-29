@@ -8,7 +8,7 @@ const SOURCES: Record<string, [module: string, folder: string, form?: "soraotopl
   SuperSynth: ["super-synth", "wasm/plugins/dsp/super-synth", "soraotoplug"],
   DrumMachine: ["drum-machine", "wasm/plugins/dsp/drum-machine"],
   ...Object.fromEntries(Object.entries({
-    Gain: "gain", EQ: "eq", Compressor: "compressor", Limiter: "master-limiter", Delay: "delay", StereoDelay: "stereo-delay", Sidechain: "sidechain", Reverb: "reverb", ChannelStrip: "channel-strip", Distortion: "distortion", Chorus: "chorus", NoiseGate: "noise-gate",
+    Gain: "gain", EQ: "eq", Compressor: "compressor", Limiter: "master-limiter", Delay: "delay", StereoDelay: "stereo-delay", Sidechain: "sidechain", Reverb: "reverb", ChannelStrip: "channel-strip", Distortion: "distortion", Chorus: "chorus", NoiseGate: "noise-gate", Flanger: "flanger", Phaser: "phaser", Tremolo: "tremolo", AutoFilter: "auto-filter", Expander: "expander", DeEsser: "de-esser", Enveloper: "enveloper",
   }).map(([name, folder]) => [name, [`builtin:soraoto/${folder}`, `engine/crates/effects/${folder}`]])),
 };
 

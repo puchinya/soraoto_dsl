@@ -1,0 +1,257 @@
+{
+ "abi_major": 1,
+ "abi_minor": 0,
+ "id": "soraoto.enveloper",
+ "vendor": "soraotoDSL",
+ "name": "Enveloper",
+ "description": "Makes the start of each note stronger or softer, and what follows longer or shorter, however loud it is. For drums, plucks and pianos.",
+ "categories": [],
+ "tags": [
+  "stronger attack",
+  "softer attack",
+  "longer or shorter drums"
+ ],
+ "homepage": null,
+ "kinds": [
+  "effect"
+ ],
+ "max_instances": 64,
+ "compatible_plugin_ids": [],
+ "required_wasm_features": [
+  "simd128",
+  "shared-memory"
+ ],
+ "required_host_features": [],
+ "optional_host_features": [],
+ "process_context_requirements": [],
+ "supports_f64": false,
+ "supports_in_place": false,
+ "deterministic_dsp": true,
+ "distributable": false,
+ "process_modes": [
+  "realtime",
+  "offline"
+ ],
+ "io_modes": [
+  "advanced",
+  "offline"
+ ],
+ "units": [
+  {
+   "id": 0,
+   "parent_id": null,
+   "name": "Root",
+   "program_list_id": null
+  }
+ ],
+ "audio_buses": [
+  {
+   "id": 1,
+   "name": "Main In",
+   "unit_id": 0,
+   "direction": "input",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Main Out",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  }
+ ],
+ "event_buses": [],
+ "routing_hints": [],
+ "parameters": [
+  {
+   "id": 1,
+   "path": "attack_gain",
+   "name": "Attack Gain",
+   "description": "Gain of the start. 6 adds punch, -6 moves a sound back.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 4.0,
+   "min": -24.0,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 2,
+   "path": "sustain_gain",
+   "name": "Sustain Gain",
+   "description": "Gain of what follows. 6 lets it ring and brings up the room, -9 makes it short and dry.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -24.0,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 3,
+   "path": "attack_time",
+   "name": "Attack Time",
+   "description": "How long the start lasts. 0.01 s is a click, 0.05 s the whole hit.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.03,
+   "min": 0.001,
+   "max": 0.2,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 4,
+   "path": "sustain_time",
+   "name": "Sustain Time",
+   "description": "How slowly the end is followed. 0.1 s for fast drums, 0.5 s for long notes.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.3,
+   "min": 0.02,
+   "max": 2.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 5,
+   "path": "output",
+   "name": "Output",
+   "description": "Volume of the result.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -24.0,
+   "max": 12.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  }
+ ],
+ "controllers": [],
+ "note_expressions": [],
+ "articulations": [],
+ "key_switches": [],
+ "physical_ui_mappings": [],
+ "orchestral_articulations": [],
+ "controller_mappings": [],
+ "remote_representations": [],
+ "data_exchange_queues": [],
+ "parameter_aliases": [],
+ "prefetch_support": "never",
+ "prefetch_support_current": null,
+ "max_event_output_per_block": 0,
+ "max_host_requests_per_block": 0,
+ "max_asset_requests_per_block": 0,
+ "max_data_exchange_packets_per_block": 0
+}

@@ -42,24 +42,6 @@ fn line_len(config: &Config) -> usize {
     DelayLine::len_for(samples(MAX_LOOKAHEAD, config.sample_rate) + 1)
 }
 
-/// Up to four samples from `at`.
-#[inline(always)]
-fn take(x: &[f32], at: usize, count: usize) -> F32x4 {
-    if count == 4 {
-        F32x4::load(&x[at..])
-    } else {
-        F32x4::new(core::array::from_fn(|k| if k < count { x[at + k] } else { 0.0 }))
-    }
-}
-#[inline(always)]
-fn put(y: F32x4, x: &mut [f32], at: usize, count: usize) {
-    if count == 4 {
-        y.store(&mut x[at..]);
-    } else {
-        x[at..at + count].copy_from_slice(&y.to_array()[..count]);
-    }
-}
-
 impl Plugin for NoiseGate {
     const METADATA: &'static Metadata = &METADATA;
 
@@ -109,7 +91,7 @@ impl Plugin for NoiseGate {
             let floor = if reduction <= -100.0 { 0.0 } else { db_to_gain(reduction) };
             for at in range.clone().step_by(4) {
                 let count = (range.end - at).min(4);
-                let (l, r) = (take(in_l, at, count), take(in_r, at, count));
+                let (l, r) = (F32x4::load_part(in_l, at, count), F32x4::load_part(in_r, at, count));
                 let loud = if filtered {
                     let (l, r) = (l.to_array(), r.to_array());
                     let mut both = [[0.0; 4]; 2];
@@ -152,8 +134,8 @@ impl Plugin for NoiseGate {
                     (F32x4::new(late_l), F32x4::new(late_r))
                 };
                 let gains = F32x4::new(gains);
-                put(l * gains, out_l, at, count);
-                put(r * gains, out_r, at, count);
+                (l * gains).store_part(out_l, at, count);
+                (r * gains).store_part(out_r, at, count);
             }
         });
         (self.level, self.open, self.hold, self.gain) = (level, open, hold, gain);

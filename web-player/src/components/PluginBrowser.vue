@@ -16,7 +16,7 @@ import { STARTERS, soundLabel } from "./sounds.ts";
 
 interface Item { key: string; label: string; plugin: string; text: string; mine?: ReturnType<typeof mySounds>[number]; under?: boolean }
 const { t, te } = useI18n(), desk = useDesk(), files = useLibrary(), it = useServer(), actions = useActions(), kind = computed({ get: () => desk.offered.kind, set: (to) => { desk.offered.kind = to; } }), find = ref(""), chosen = ref(""), open = ref(new Set<string>()), ghost = ref<{ x: number; y: number; label: string } | null>(null);
-const GROUPS: Record<string, string> = { EQ: "tone", ChannelStrip: "tone", Gain: "level", Compressor: "level", Limiter: "level", Sidechain: "level", NoiseGate: "level", Distortion: "drive", Chorus: "motion", Reverb: "space", Delay: "space", StereoDelay: "space" }, FIRST: Record<string, string> = { StereoDelay: "StereoDelay { time: 1/8d }", Delay: "Delay { time: 1/8 }" };
+const GROUPS: Record<string, string> = { EQ: "tone", ChannelStrip: "tone", Gain: "level", Compressor: "level", Limiter: "level", Sidechain: "level", NoiseGate: "level", Expander: "level", DeEsser: "level", Enveloper: "level", Distortion: "drive", Chorus: "motion", Flanger: "motion", Phaser: "motion", Tremolo: "motion", AutoFilter: "motion", Reverb: "space", Delay: "space", StereoDelay: "space" }, FIRST: Record<string, string> = { StereoDelay: "StereoDelay { time: 1/8d }", Delay: "Delay { time: 1/8 }" };
 // Who opens it for one kind does not want the words of the last search.
 watch(() => desk.offered, () => { find.value = ""; });
 const hit = (...words: string[]) => words.join(" ").toLowerCase().includes(find.value.trim().toLowerCase()), kindOf = (plugin: string) => files.catalog[plugin]?.kind;

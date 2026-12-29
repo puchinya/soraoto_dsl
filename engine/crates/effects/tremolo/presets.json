@@ -1,0 +1,18 @@
+{
+  "amp": {
+    "id": 2724388257, "comment": "The tremolo of an old guitar amp", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Tremolo", "soraoto.engine": "soraoto.tremolo", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 5.5, "depth": 0.5}
+  },
+  "auto_pan": {
+    "id": 1300820068, "comment": "Slowly from side to side, for keys and percussion", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Tremolo", "soraoto.engine": "soraoto.tremolo", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.5, "depth": 0.7, "spread": 1.0}
+  },
+  "chop": {
+    "id": 1122790380, "comment": "Cuts long chords into pieces. Set the cycle to a note, such as 1/8", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Tremolo", "soraoto.engine": "soraoto.tremolo", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 8.0, "depth": 1.0, "shape": "square"}
+  },
+  "suitcase": {
+    "id": 2471581409, "comment": "Side to side like a seventies electric piano", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Tremolo", "soraoto.engine": "soraoto.tremolo", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 4.5, "depth": 0.6, "shape": "triangle", "spread": 1.0}
+  }
+}

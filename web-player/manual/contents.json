@@ -1613,6 +1613,125 @@
           }
         },
         {
+          "id": "flanger",
+          "words": {
+            "ja": [
+              "フランジャー",
+              "ジェット",
+              "うねり",
+              "モジュレーション"
+            ],
+            "en": [
+              "jet",
+              "sweep",
+              "modulation",
+              "comb"
+            ]
+          }
+        },
+        {
+          "id": "phaser",
+          "words": {
+            "ja": [
+              "フェイザー",
+              "フェーザー",
+              "うねり",
+              "モジュレーション"
+            ],
+            "en": [
+              "swirl",
+              "sweep",
+              "modulation",
+              "notch"
+            ]
+          }
+        },
+        {
+          "id": "tremolo",
+          "words": {
+            "ja": [
+              "トレモロ",
+              "オートパン",
+              "音量",
+              "揺れ"
+            ],
+            "en": [
+              "auto pan",
+              "pulse",
+              "volume",
+              "modulation"
+            ]
+          }
+        },
+        {
+          "id": "auto-filter",
+          "words": {
+            "ja": [
+              "オートフィルタ",
+              "ワウ",
+              "フィルタ",
+              "スイープ"
+            ],
+            "en": [
+              "wah",
+              "filter",
+              "sweep",
+              "envelope"
+            ]
+          }
+        },
+        {
+          "id": "expander",
+          "words": {
+            "ja": [
+              "エキスパンダー",
+              "ノイズ",
+              "ダイナミクス",
+              "抑揚"
+            ],
+            "en": [
+              "noise",
+              "dynamics",
+              "downward",
+              "room"
+            ]
+          }
+        },
+        {
+          "id": "de-esser",
+          "words": {
+            "ja": [
+              "ディエッサー",
+              "歯擦音",
+              "サ行",
+              "歌"
+            ],
+            "en": [
+              "sibilance",
+              "voice",
+              "vocal",
+              "harsh"
+            ]
+          }
+        },
+        {
+          "id": "enveloper",
+          "words": {
+            "ja": [
+              "エンベローパー",
+              "トランジェント",
+              "アタック",
+              "余韻"
+            ],
+            "en": [
+              "transient",
+              "attack",
+              "punch",
+              "sustain"
+            ]
+          }
+        },
+        {
           "id": "reverb",
           "words": {
             "ja": [

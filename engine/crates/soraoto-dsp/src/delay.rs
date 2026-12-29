@@ -1,3 +1,5 @@
+use crate::simd::F32x4;
+
 /// Position arithmetic for a circular delay line of power-of-two length.
 /// The samples stay in memory owned by the caller.
 #[derive(Copy, Clone)]
@@ -39,6 +41,23 @@ impl DelayLine {
     pub fn advance(&mut self) {
         self.write = self.write.wrapping_add(1);
     }
+}
+
+/// Each lane at its own delay, by a cubic through four samples. A delay of 0 is the newest sample.
+#[inline(always)]
+pub fn cubic_x4(line: &DelayLine, buffers: [&[f32]; 4], delay: F32x4) -> F32x4 {
+    let whole = delay.floor();
+    let (t, at) = (delay - whole, whole.to_indices());
+    let rows = core::array::from_fn(|k| {
+        let (b, at) = (buffers[k], at[k]);
+        F32x4::new([line.read(b, at), line.read(b, at + 1), line.read(b, at + 2), line.read(b, at + 3)])
+    });
+    let [a, b, c, d] = F32x4::transpose(rows);
+    let v = F32x4::splat;
+    let c1 = v(0.5) * (c - a);
+    let c2 = a - v(2.5) * b + v(2.0) * c - v(0.5) * d;
+    let c3 = v(0.5) * (d - a) + v(1.5) * (b - c);
+    ((c3 * t + c2) * t + c1) * t + b
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 # 標準エフェクト仕様
 
-- 製品: 再生エンジンに内蔵する12個のエフェクト
+- 製品: 再生エンジンに内蔵する19個のエフェクト
 - 関連: [共通仕様の§65](../../soraotoDSL/spec/06-project-audio.md) / [再生エンジン仕様](../../engine/playback-engine-spec.md)
 - 設計: [標準エフェクト設計](../../../design/plugins/effects/standard-effects-design.md)
 
@@ -26,6 +26,13 @@ Gain、EQ、Compressor、Limiter、Delayの動作と許容差は、共通のsora
 | `Distortion` | `builtin:soraoto/distortion` | §8 | [descriptor](../../../../engine/crates/effects/distortion/descriptor.json) |
 | `Chorus` | `builtin:soraoto/chorus` | §9 | [descriptor](../../../../engine/crates/effects/chorus/descriptor.json) |
 | `NoiseGate` | `builtin:soraoto/noise-gate` | §10 | [descriptor](../../../../engine/crates/effects/noise-gate/descriptor.json) |
+| `Flanger` | `builtin:soraoto/flanger` | §11 | [descriptor](../../../../engine/crates/effects/flanger/descriptor.json) |
+| `Phaser` | `builtin:soraoto/phaser` | §12 | [descriptor](../../../../engine/crates/effects/phaser/descriptor.json) |
+| `Tremolo` | `builtin:soraoto/tremolo` | §13 | [descriptor](../../../../engine/crates/effects/tremolo/descriptor.json) |
+| `AutoFilter` | `builtin:soraoto/auto-filter` | §14 | [descriptor](../../../../engine/crates/effects/auto-filter/descriptor.json) |
+| `Expander` | `builtin:soraoto/expander` | §15 | [descriptor](../../../../engine/crates/effects/expander/descriptor.json) |
+| `DeEsser` | `builtin:soraoto/de-esser` | §16 | [descriptor](../../../../engine/crates/effects/de-esser/descriptor.json) |
+| `Enveloper` | `builtin:soraoto/enveloper` | §17 | [descriptor](../../../../engine/crates/effects/enveloper/descriptor.json) |
 
 共通の約束:
 
@@ -35,6 +42,8 @@ Gain、EQ、Compressor、Limiter、Delayの動作と許容差は、共通のsora
 - 入力と余韻が尽きたら、出力は正確な0になる。
 - 音の処理は、ブロックの分け方で変わらない。
 - 周期的に揺らすエフェクトの位相は、曲の位置から決める。周期が一定なら、途中から再生しても、先頭から再生したときと同じ位相になる。音が続いたまま曲の位置が飛ぶ所(ループの継ぎ目)では、位相も続ける。
+- 揺らすエフェクトの`cycle`は、1周の長さを秒で持つ。曲では`cycle: 1/4`のように音符の長さでも書ける。0でなければ、`rate`の代わりに使う。位相は、曲の先頭からの拍の数を、1周の拍の数で割って決める。テンポが変わる曲でも拍とそろい、どこから再生しても同じ位相になる。
+- `spread`は、右の揺れの位相を、左から`spread × 半周`だけ進める。0なら、モノラルの入力はモノラルのまま出る。
 - 1曲の中で、同じエフェクトをいくつでも使える。
 
 ## 3. 共通仕様§65の処理器
@@ -158,7 +167,7 @@ flowchart LR
 
 - 非対称な曲線が作る直流は、5 Hzのハイパスで除く。
 - 遅延は、サンプルレートによらず31サンプル。原音も同じだけ遅らせて混ぜる。
-- 折り返しノイズの許容差は§11にある。
+- 折り返しノイズの許容差は§18にある。
 
 ## 9. Chorus
 
@@ -195,7 +204,109 @@ flowchart LR
 - 再生の開始とシークの直後は、閉じた状態から始める。
 - ほかの音で開閉する入力は持たない。
 
-## 11. 適合
+## 11. Flanger
+
+左右それぞれに、遅延時間の揺れる音を1つ重ねる。
+
+| パラメータ | 動作 |
+|---|---|
+| `rate`、`cycle`、`spread` | 揺れの速さ、1周の長さ、左右の位相の差(共通の約束) |
+| `depth` | 遅延時間の揺れ幅の、`delay`に対する割合 |
+| `delay` | 遅延時間の中心 |
+| `feedback` | 遅らせた音を、遅延の入力へ戻す割合。負の値は上下を反転して戻す |
+| `mix` | 0で原音、1で遅らせた音 |
+
+遅延時間は`delay × (1 + depth × sin(2π × 位相))`とし、2サンプルより短くはしない。
+
+## 12. Phaser
+
+1次のオールパスフィルタを`stages`個つなぎ、原音と混ぜる。
+
+| パラメータ | 動作 |
+|---|---|
+| `rate`、`cycle`、`spread` | 揺れの速さ、1周の長さ、左右の位相の差(共通の約束) |
+| `frequency` | 1段の位相が90度回る周波数の中心 |
+| `depth` | 周波数の動く幅。1で上下に2オクターブ |
+| `stages` | 段の数。2段で谷が1つできる |
+| `feedback` | 最後の段の出力を、1サンプル後の入力へ戻す割合 |
+| `mix` | 0で原音、1で位相を回した音。1のとき、`feedback`が0なら振幅は変わらない |
+
+## 13. Tremolo
+
+音量に`1 − depth × (1 − w) / 2`を掛ける。`w`は−1から1の波である。
+
+| パラメータ | 動作 |
+|---|---|
+| `rate`、`cycle`、`spread` | 揺れの速さ、1周の長さ、左右の位相の差(共通の約束)。`spread`が1で、左右が交互に動く |
+| `shape` | `sine`と`triangle`は、位相0で最も大きい。`square`は、前半が大きく後半が小さい。切り替わりに約4 msを掛け、クリックを防ぐ |
+| `depth` | 音量の下がる幅。1で無音まで |
+
+## 14. AutoFilter
+
+12 dB/octの状態変数フィルタの周波数を、LFOと入力の音量で動かす。
+
+| パラメータ | 動作 |
+|---|---|
+| `mode` | ローパス、バンドパス、ハイパス |
+| `frequency` | 動いていないときの周波数 |
+| `resonance` | Qは`0.707 × 2^(4.5 × resonance)`。バンドパスの山は常に0 dB |
+| `rate`、`cycle`、`spread` | LFOの速さ、1周の長さ、左右の位相の差(共通の約束) |
+| `lfo_amount` | LFOの動く幅。上下それぞれ、半音単位 |
+| `envelope_amount` | 音量で動く幅。半音単位。負の値は下へ動く |
+| `sensitivity` | 音量を測る前の増幅。増幅後の0 dBFSで、`envelope_amount`の全量だけ動く |
+| `attack`、`release` | 音量を追う速さ。63 %動く時間 |
+| `mix` | 0で原音、1でフィルタを通した音 |
+
+- 音量は、左右の大きいほうの絶対値から測り、左右を同じ量だけ動かす。
+- 周波数は、16 Hzからサンプルレートの45 %までに収める。
+
+## 15. Expander
+
+| パラメータ | 動作 |
+|---|---|
+| `threshold` | これより小さい音を下げる |
+| `ratio` | `threshold`からの差を何倍にするか。1で変わらない |
+| `knee` | `threshold`を中心に、この幅で曲線をなだらかにする |
+| `reduction` | 下げる量の上限 |
+| `attack`、`release` | 音量を上げる速さと下げる速さ。dBで63 %動く時間 |
+| `sidechain_high_pass`、`sidechain_low_pass` | 検出だけに掛ける12 dB/octのフィルタ。0 Hzは「なし」 |
+
+- 検出は、左右の大きいほうのピークとし、時定数2 msで下がる。左右を同じ量だけ変える。
+- 再生の開始とシークの直後は、下げていない状態から始める。
+
+## 16. DeEsser
+
+`frequency`から上の音量が`threshold`を超えた分だけ、音を下げる。
+
+| パラメータ | 動作 |
+|---|---|
+| `frequency` | 検出のハイパス(12 dB/oct)と、下げるシェルフの周波数 |
+| `threshold` | 働き始める、高音のピーク |
+| `reduction` | 下げる量の上限 |
+| `release` | 戻る速さ。63 %戻る時間。下げる速さは0.5 msで一定 |
+| `range` | `split`は高音だけを、`wide`は全体を下げる |
+| `listen` | 検出に使う高音だけを出力する |
+
+- `split`は、12 dB/octのハイシェルフで下げる。`frequency`での下げ幅は、dBで半分になる。下げる必要がない間、出力は入力と一致する。
+- 検出は、左右の大きいほうのピークとし、時定数1 msで下がる。左右を同じ量だけ変える。
+
+## 17. Enveloper
+
+音量の大きさではなく、動き方から出だしと余韻を見つけ、別々に音量を変える。
+
+| パラメータ | 動作 |
+|---|---|
+| `attack_gain` | 出だしの音量 |
+| `sustain_gain` | 余韻の音量 |
+| `attack_time` | 出だしとみなす長さの目安 |
+| `sustain_time` | 余韻を追う包絡の時定数 |
+| `output` | 仕上がりの音量 |
+
+- 左右の大きいほうのピークを時定数30 msで追った音量を、`attack_time`で遅れて上がる包絡、`sustain_time`で遅れて下がる包絡と比べる。前者との差が出だし、後者との差が余韻である。
+- 差が3 dBまでは変えず、15 dBで全量を掛ける。その間は直線でつなぐ。
+- −100 dBより小さい音は、−100 dBとして扱う。左右を同じ量だけ変える。
+
+## 18. 適合
 
 - §65の処理器は、共通仕様の§65.12の許容差を満たす。
 - §65にないエフェクトは、descriptorの範囲内の設定で有限の出力を返し、無音の後に休む。

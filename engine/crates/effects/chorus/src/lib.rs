@@ -2,13 +2,13 @@
 #![no_std]
 use soraoto_dsp::{
     biquad::{KeyFilter, Shape},
-    delay::DelayLine,
+    delay::{cubic_x4, DelayLine},
     lfo::Lfo,
     math::sine_turns_x4,
     rest::{peak, Rest, SILENCE},
     simd::F32x4,
 };
-use soraoto_plugin_sdk::{include_metadata, Audio, Buffer, Change, Config, Heap, Metadata, Plugin, Values};
+use soraoto_plugin_sdk::{include_metadata, Audio, Buffer, Change, Config, Heap, Metadata, Place, Plugin, Values};
 
 include_metadata!();
 
@@ -29,23 +29,6 @@ pub struct Chorus {
 
 fn line_len(config: &Config) -> usize {
     DelayLine::len_for((MAX_SECONDS * config.sample_rate) as usize + 4)
-}
-
-/// Each lane at its own delay, by a cubic through four samples. A delay of 0 is the newest sample.
-#[inline(always)]
-fn read(line: &DelayLine, buffers: [&[f32]; 4], delay: F32x4) -> F32x4 {
-    let whole = delay.floor();
-    let (t, at) = (delay - whole, whole.to_indices());
-    let rows = core::array::from_fn(|k| {
-        let (b, at) = (buffers[k], at[k]);
-        F32x4::new([line.read(b, at), line.read(b, at + 1), line.read(b, at + 2), line.read(b, at + 3)])
-    });
-    let [a, b, c, d] = F32x4::transpose(rows);
-    let v = F32x4::splat;
-    let c1 = v(0.5) * (c - a);
-    let c2 = a - v(2.5) * b + v(2.0) * c - v(0.5) * d;
-    let c3 = v(0.5) * (d - a) + v(1.5) * (b - c);
-    ((c3 * t + c2) * t + c1) * t + b
 }
 
 impl Plugin for Chorus {
@@ -72,8 +55,8 @@ impl Plugin for Chorus {
         self.values.set(index, change);
     }
 
-    fn position(&mut self, sample: i64) {
-        self.lfo.place(sample);
+    fn position(&mut self, place: Place) {
+        self.lfo.place(place);
     }
 
     fn process(&mut self, audio: &mut Audio) {
@@ -82,7 +65,7 @@ impl Plugin for Chorus {
         if self.rest.resting() {
             self.lfo.loosen();
         }
-        self.lfo.begin(frames, self.values.get()[0] as f64 / rate as f64);
+        self.lfo.begin(frames, self.values.get()[0], 0.0, rate);
         let [buffer_l, buffer_r] = &mut self.buffers;
         let (line, lfo, low_cut) = (&mut self.line, &mut self.lfo, &mut self.low_cut);
         self.values.each(frames, |range, &[speed, depth, delay, voices, width, low, mix]| {
@@ -106,11 +89,11 @@ impl Plugin for Chorus {
                 let phase = v(lfo.next(step)) + first;
                 let at = |phase: F32x4| (middle + swing * sine_turns_x4(phase)).max(least);
                 let (l, r) = if pair {
-                    let [a, b, c, d] = (read(line, [buffer_l, buffer_l, buffer_r, buffer_r], at(phase)) * gains).to_array();
+                    let [a, b, c, d] = (cubic_x4(line, [buffer_l, buffer_l, buffer_r, buffer_r], at(phase)) * gains).to_array();
                     (a + b, c + d)
                 } else {
                     let sum = |x: F32x4| { let [a, b, c, d] = (x * gains).to_array(); (a + b) + (c + d) };
-                    (sum(read(line, [buffer_l; 4], at(phase))), sum(read(line, [buffer_r; 4], at(phase + v(across)))))
+                    (sum(cubic_x4(line, [buffer_l; 4], at(phase))), sum(cubic_x4(line, [buffer_r; 4], at(phase + v(across)))))
                 };
                 let [l, r] = low_cut.run([l as f64, r as f64]);
                 out_l[i] = in_l[i] * (1.0 - mix) + l as f32 * mix;
