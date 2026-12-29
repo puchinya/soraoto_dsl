@@ -1,0 +1,11 @@
+ui Tremolo {
+  use plugin
+  row {
+    gap: 8
+    knob rate
+    knob cycle { tempo: true }
+    select shape
+    knob depth
+    knob spread
+  }
+}

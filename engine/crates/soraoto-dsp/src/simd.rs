@@ -344,6 +344,23 @@ impl Neg for F32x4 {
 }
 
 impl F32x4 {
+    /// Up to four samples from `at`; the others are 0.
+    #[inline(always)]
+    pub fn load_part(x: &[f32], at: usize, count: usize) -> Self {
+        if count == 4 {
+            Self::load(&x[at..])
+        } else {
+            Self::new(core::array::from_fn(|k| if k < count { x[at + k] } else { 0.0 }))
+        }
+    }
+    #[inline(always)]
+    pub fn store_part(self, x: &mut [f32], at: usize, count: usize) {
+        if count == 4 {
+            self.store(&mut x[at..]);
+        } else {
+            x[at..at + count].copy_from_slice(&self.to_array()[..count]);
+        }
+    }
     /// Keeps each lane inside `lo..=hi`.
     #[inline(always)]
     pub fn clamp(self, lo: Self, hi: Self) -> Self {

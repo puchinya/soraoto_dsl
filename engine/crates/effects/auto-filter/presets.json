@@ -1,0 +1,18 @@
+{
+  "auto_wah": {
+    "id": 3246545503, "comment": "Opens with each note, for funk guitars and clavinets", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Auto Filter", "soraoto.engine": "soraoto.auto-filter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"mode": "bandpass", "frequency": 400.0, "resonance": 0.5, "lfo_amount": 0.0, "envelope_amount": 30.0, "sensitivity": 15.0, "attack": 0.01, "release": 0.18}
+  },
+  "bass_quack": {
+    "id": 2361324418, "comment": "A short bite at the start of each bass note", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Auto Filter", "soraoto.engine": "soraoto.auto-filter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"frequency": 250.0, "resonance": 0.55, "lfo_amount": 0.0, "envelope_amount": 36.0, "sensitivity": 12.0, "attack": 0.003, "release": 0.12}
+  },
+  "slow_sweep": {
+    "id": 1631167273, "comment": "Opens and closes over some bars, for pads and loops", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Auto Filter", "soraoto.engine": "soraoto.auto-filter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.08, "frequency": 1200.0, "resonance": 0.35, "lfo_amount": 30.0}
+  },
+  "wobble": {
+    "id": 3300640587, "comment": "A deep pulse for synth basses. Set the cycle to a note, such as 1/8", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Auto Filter", "soraoto.engine": "soraoto.auto-filter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 4.0, "frequency": 500.0, "resonance": 0.5, "lfo_amount": 26.0}
+  }
+}

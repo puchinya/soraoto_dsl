@@ -1,0 +1,14 @@
+{
+  "hats": {
+    "id": 164961287, "comment": "Softens harsh hats and cymbals", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto De-Esser", "soraoto.engine": "soraoto.de-esser", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"frequency": 8000.0, "threshold": -30.0, "reduction": -6.0, "release": 0.02}
+  },
+  "strong": {
+    "id": 3279391762, "comment": "For a very sharp recording", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto De-Esser", "soraoto.engine": "soraoto.de-esser", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"frequency": 5500.0, "threshold": -40.0, "reduction": -14.0}
+  },
+  "vocal": {
+    "id": 1459165623, "comment": "For a voice in a mix", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto De-Esser", "soraoto.engine": "soraoto.de-esser", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"frequency": 6000.0, "threshold": -32.0, "reduction": -8.0}
+  }
+}

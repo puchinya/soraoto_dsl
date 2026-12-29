@@ -1,0 +1,294 @@
+{
+ "abi_major": 1,
+ "abi_minor": 0,
+ "id": "soraoto.de-esser",
+ "vendor": "soraotoDSL",
+ "name": "De-Esser",
+ "description": "Turns down sharp s and t sounds, and leaves the rest. For vocals, also for harsh hats.",
+ "categories": [],
+ "tags": [
+  "sharp s sounds",
+  "harsh vocals",
+  "harsh hats"
+ ],
+ "homepage": null,
+ "kinds": [
+  "effect"
+ ],
+ "max_instances": 64,
+ "compatible_plugin_ids": [],
+ "required_wasm_features": [
+  "simd128",
+  "shared-memory"
+ ],
+ "required_host_features": [],
+ "optional_host_features": [],
+ "process_context_requirements": [],
+ "supports_f64": false,
+ "supports_in_place": false,
+ "deterministic_dsp": true,
+ "distributable": false,
+ "process_modes": [
+  "realtime",
+  "offline"
+ ],
+ "io_modes": [
+  "advanced",
+  "offline"
+ ],
+ "units": [
+  {
+   "id": 0,
+   "parent_id": null,
+   "name": "Root",
+   "program_list_id": null
+  }
+ ],
+ "audio_buses": [
+  {
+   "id": 1,
+   "name": "Main In",
+   "unit_id": 0,
+   "direction": "input",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Main Out",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  }
+ ],
+ "event_buses": [],
+ "routing_hints": [],
+ "parameters": [
+  {
+   "id": 1,
+   "path": "frequency",
+   "name": "Frequency",
+   "description": "From here up it listens. 5000 to 7000 Hz for low voices, 7000 to 9000 Hz for high ones.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 6000.0,
+   "min": 2000.0,
+   "max": 16000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 2,
+   "path": "threshold",
+   "name": "Threshold",
+   "description": "Level of the highs from which it works. Lower it until the s sounds are soft, but words stay clear.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": -30.0,
+   "min": -60.0,
+   "max": 0.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 3,
+   "path": "reduction",
+   "name": "Reduction",
+   "description": "The most that it turns down. -6 is natural, -12 strong.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": -8.0,
+   "min": -24.0,
+   "max": 0.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 4,
+   "path": "release",
+   "name": "Release",
+   "description": "How fast it comes back after an s.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.04,
+   "min": 0.005,
+   "max": 0.5,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 5,
+   "path": "range",
+   "name": "Range",
+   "description": "What it turns down.",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "split",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "split",
+    "wide"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null,
+   "enum_descriptions": [
+    "Only the highs. The usual choice.",
+    "The whole sound. For a single voice that must keep its tone."
+   ]
+  },
+  {
+   "id": 6,
+   "path": "listen",
+   "name": "Listen",
+   "description": "Plays only the highs that it listens to, to find the frequency. Turn it off again.",
+   "unit_id": 0,
+   "type": "bool",
+   "unit": "none",
+   "default": false,
+   "min": null,
+   "max": null,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  }
+ ],
+ "controllers": [],
+ "note_expressions": [],
+ "articulations": [],
+ "key_switches": [],
+ "physical_ui_mappings": [],
+ "orchestral_articulations": [],
+ "controller_mappings": [],
+ "remote_representations": [],
+ "data_exchange_queues": [],
+ "parameter_aliases": [],
+ "prefetch_support": "never",
+ "prefetch_support_current": null,
+ "max_event_output_per_block": 0,
+ "max_host_requests_per_block": 0,
+ "max_asset_requests_per_block": 0,
+ "max_data_exchange_packets_per_block": 0
+}

@@ -152,18 +152,25 @@ name = "soraoto-engine-wasm"
 version = "0.1.0"
 dependencies = [
  "soraoto-engine-core",
+ "soraoto-fx-auto-filter",
  "soraoto-fx-channel-strip",
  "soraoto-fx-chorus",
  "soraoto-fx-compressor",
+ "soraoto-fx-de-esser",
  "soraoto-fx-delay",
  "soraoto-fx-distortion",
+ "soraoto-fx-enveloper",
  "soraoto-fx-eq",
+ "soraoto-fx-expander",
+ "soraoto-fx-flanger",
  "soraoto-fx-gain",
  "soraoto-fx-master-limiter",
  "soraoto-fx-noise-gate",
+ "soraoto-fx-phaser",
  "soraoto-fx-reverb",
  "soraoto-fx-sidechain",
  "soraoto-fx-stereo-delay",
+ "soraoto-fx-tremolo",
  "soraoto-plugin-abi",
  "soraoto-plugin-sdk",
 ]
@@ -214,6 +221,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soraoto-fx-auto-filter"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
 name = "soraoto-fx-channel-strip"
 version = "0.1.0"
 dependencies = [
@@ -241,6 +257,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soraoto-fx-de-esser"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
 name = "soraoto-fx-delay"
 version = "0.1.0"
 dependencies = [
@@ -259,7 +284,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "soraoto-fx-enveloper"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
 name = "soraoto-fx-eq"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-expander"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-flanger"
 version = "0.1.0"
 dependencies = [
  "soraoto-dsp",
@@ -295,6 +347,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soraoto-fx-phaser"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
 name = "soraoto-fx-reverb"
 version = "0.1.0"
 dependencies = [
@@ -314,6 +375,15 @@ dependencies = [
 
 [[package]]
 name = "soraoto-fx-stereo-delay"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-tremolo"
 version = "0.1.0"
 dependencies = [
  "soraoto-dsp",

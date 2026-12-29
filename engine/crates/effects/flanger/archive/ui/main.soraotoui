@@ -1,0 +1,13 @@
+ui Flanger {
+  use plugin
+  row {
+    gap: 8
+    knob rate
+    knob cycle { tempo: true }
+    knob depth
+    knob delay
+    knob feedback
+    knob spread
+    knob mix
+  }
+}

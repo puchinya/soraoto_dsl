@@ -116,6 +116,12 @@ const NOTES = "@1 c4 | c4 |";
   const curve = automation("P/StereoDelay#0").time.curves[0] as Key[];
   assert.deepEqual([curve[0], curve.at(-1)], [[0, 0.5, 0], [8, 0.25, 0]]); assert.equal(sources[plugin("P/StereoDelay#0")].params.time, undefined);
 }
+{ // One turn of a moving effect may be a length too.
+  for (const name of ["Flanger", "Phaser", "Tremolo", "AutoFilter"]) {
+    const { sources, plugin } = make(`tempo: 90\ntrack P { sound: SuperSynth.ep_keys effects { ${name} { cycle: 1/2 } } }\nsection A 1 { P { @1 c4 | } }`);
+    assert.equal(sources[plugin(`P/${name}#0`)].params.cycle, 120 / 90);
+  }
+}
 { // LFOs that the engine has, and those it gets as a curve.
   const lfo = (settings: string, more = "") => make(`tempo: 60\ntrack P { sound: SuperSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: 500hz { ${settings} } } }\nsection A 1 { P { @1 c4 | } ${more} }`).automation("P/instrument").filter_cutoff;
   assert.deepEqual(lfo("lfo: sine rate: 1/4"), { curves: [1000], lfo: [0, 1, 500, false] });

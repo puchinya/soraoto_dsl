@@ -1,0 +1,18 @@
+{
+  "bubble": {
+    "id": 2355895476, "comment": "Fast and wet, for guitars and leads", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Phaser", "soraoto.engine": "soraoto.phaser", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 4.5, "depth": 0.5, "frequency": 1000.0, "stages": 6, "feedback": 0.4}
+  },
+  "classic": {
+    "id": 1549630826, "comment": "The four stages of a seventies electric piano", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Phaser", "soraoto.engine": "soraoto.phaser", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.5, "depth": 0.6, "stages": 4, "feedback": 0.2}
+  },
+  "deep": {
+    "id": 1349538835, "comment": "Eight stages and a long way, for pads", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Phaser", "soraoto.engine": "soraoto.phaser", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.15, "depth": 0.9, "frequency": 700.0, "stages": 8, "feedback": 0.6, "spread": 0.5}
+  },
+  "wide": {
+    "id": 1862303916, "comment": "Left and right in turn, for keys and strings", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Phaser", "soraoto.engine": "soraoto.phaser", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.3, "depth": 0.6, "stages": 6, "feedback": 0.3, "spread": 1.0}
+  }
+}

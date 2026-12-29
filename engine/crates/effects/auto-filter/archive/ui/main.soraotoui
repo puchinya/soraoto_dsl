@@ -1,0 +1,14 @@
+ui AutoFilter {
+  use plugin
+  row {
+    gap: 8
+    select mode
+    knob frequency
+    knob resonance
+    knob rate
+    knob cycle { tempo: true }
+    knob lfo_amount
+    knob envelope_amount
+    knob sensitivity
+  }
+}

@@ -29,7 +29,7 @@ test("both languages have the same pages, headings, figures and examples", () =>
     figures: [...manuals[l].used.figures].map((f) => f.replace(`/${l}/`, "/")), keys: manuals[l].used.keys,
   });
   assert.deepEqual(shape("en"), shape("ja"));
-  assert.equal(Object.keys(manuals.ja.pages).length, 111);
+  assert.equal(Object.keys(manuals.ja.pages).length, 118);
   for (const l of languages) for (const p of Object.values(manuals[l].pages)) assert(p.words.length > 2 && p.title && p.lead, `${l}/${p.id}`);
 });
 
@@ -184,14 +184,14 @@ test("an address asks only for a name", () => {
 });
 
 test("the public pages, and what the app keeps", () => {
-  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 112);
+  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 119);
   assert.deepEqual(manualFolders().map((f) => `${f.slice(1)}/index.html`).sort(), [...files.keys()].filter((f) => f.endsWith("index.html")).sort());
   for (const [file, body] of files) {
     if (file.endsWith(".html")) for (const [, to] of String(body).matchAll(/(?:href|src)="\/(manual\/[^"#]*)/g)) assert(files.has(to.endsWith("/") ? `${to}index.html` : to), `${file} → ${to}`);
     if (file.endsWith(".webp")) assert(body.length <= 150_000, `${file} is ${body.length} bytes`);
   }
   const own = manualInApp(), kept = [...files].filter(([f]) => own.has(f));
-  assert(kept.reduce((n, [, b]) => n + Buffer.byteLength(b), 0) <= 3_500_000);
+  assert(kept.reduce((n, [, b]) => n + Buffer.byteLength(b), 0) <= 4_000_000);
   assert(kept.every(([f]) => /\.(json|webp)$/.test(f)) && kept.some(([f]) => f === "manual/en.json"));
   // The file has no text twice, and what is read from it is the whole manual.
   for (const l of languages) { const { used: _, ...whole } = manuals[l]; assert.deepEqual(unpacked(JSON.parse(String(files.get(`manual/${l}.json`))) as PackedManual), whole); }

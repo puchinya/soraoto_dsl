@@ -149,6 +149,13 @@ import plugin MySynth from "./plugins/my-synth.wasm"
     Distortion
     Chorus
     NoiseGate
+    Flanger
+    Phaser
+    Tremolo
+    AutoFilter
+    Expander
+    DeEsser
+    Enveloper
 ```
 
 動作は§45、§65と、各製品の仕様が定める。

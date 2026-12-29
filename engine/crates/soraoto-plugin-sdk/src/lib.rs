@@ -62,6 +62,8 @@ pub enum Target {
     User,
 }
 
+pub use soraoto_dsp::lfo::Place;
+
 pub trait Plugin: Sized {
     const METADATA: &'static Metadata;
     /// Longest segment while a parameter ramps. `Change::end` lets a plugin interpolate inside it.
@@ -78,8 +80,8 @@ pub trait Plugin: Sized {
     fn event(&mut self, _event: Event) {}
     /// The tempo at the start of a block, in beats per minute, when the Host tells it.
     fn tempo(&mut self, _bpm: f32) {}
-    /// The sample of the song at the start of a block, from its first bar. It jumps where the song does.
-    fn position(&mut self, _sample: i64) {}
+    /// The place in the song at the start of a block. It jumps where the song does.
+    fn position(&mut self, _place: Place) {}
     fn lyric(&mut self, _lyric: &Lyric) {}
     /// Renders one segment. No parameter point or event falls inside it.
     fn process(&mut self, audio: &mut Audio);

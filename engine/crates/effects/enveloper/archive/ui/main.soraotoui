@@ -1,0 +1,11 @@
+ui Enveloper {
+  use plugin
+  row {
+    gap: 8
+    knob attack_gain
+    knob sustain_gain
+    knob attack_time
+    knob sustain_time
+    knob output
+  }
+}

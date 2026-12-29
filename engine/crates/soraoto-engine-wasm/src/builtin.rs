@@ -34,6 +34,13 @@ effects! {
     9 "builtin:soraoto/distortion" soraoto_fx_distortion::Distortion,
     10 "builtin:soraoto/chorus" soraoto_fx_chorus::Chorus,
     11 "builtin:soraoto/noise-gate" soraoto_fx_noise_gate::NoiseGate,
+    12 "builtin:soraoto/flanger" soraoto_fx_flanger::Flanger,
+    13 "builtin:soraoto/phaser" soraoto_fx_phaser::Phaser,
+    14 "builtin:soraoto/tremolo" soraoto_fx_tremolo::Tremolo,
+    15 "builtin:soraoto/auto-filter" soraoto_fx_auto_filter::AutoFilter,
+    16 "builtin:soraoto/expander" soraoto_fx_expander::Expander,
+    17 "builtin:soraoto/de-esser" soraoto_fx_de_esser::DeEsser,
+    18 "builtin:soraoto/enveloper" soraoto_fx_enveloper::Enveloper,
 }
 
 /// Result of a processing call, or an ABI status.

@@ -21,8 +21,14 @@
 | 音量のばらつきを抑える | Compressor |
 | 音が大きくなりすぎるのを防ぐ | Limiter |
 | 合間のノイズを消す、ドラムを短く切る | NoiseGate |
+| 小さい音を、切らずに下げる | Expander |
+| 歌の「サ行」やきつい高音を和らげる | DeEsser |
+| 出だしの打撃感や余韻を変える | Enveloper |
 | 歪ませる、温かみを加える | Distortion |
 | 厚みと広がりを出す | Chorus |
+| うねりを付ける | Flanger、Phaser |
+| 音量を揺らす、左右に動かす | Tremolo |
+| ワウやフィルタスイープを掛ける | AutoFilter |
 | 部屋やホールの響きを付ける | Reverb |
 | こだまを付ける | Delay、StereoDelay |
 | 音量を上げ下げする | Gain |

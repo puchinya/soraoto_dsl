@@ -1,0 +1,12 @@
+ui DeEsser {
+  use plugin
+  row {
+    gap: 8
+    knob frequency
+    knob threshold
+    knob reduction
+    knob release
+    select range
+    toggle listen
+  }
+}

@@ -603,7 +603,8 @@ SuperSynthは既定音色で、曲全体の測定ではない。
 上の表は移植前の値である。Rustの標準エフェクトは、同じ単位で次のとおり(エンジンの中で発音中に測定):
 channel-strip 2.3、reverb 2.9、master-limiter 3.0、stereo-delay 1.0、
 sidechain 0.9、gain 0.01、compressor 2.0、eq 4.7(8帯域すべて使用)、delay 1.4、
-distortion 8.7、chorus 2.9(2声)と5.1(4声)、noise-gate 0.6(検出のフィルタと先読みを使うと1.1)。
+distortion 8.7、chorus 2.9(2声)と5.1(4声)、noise-gate 0.6(検出のフィルタと先読みを使うと1.1)、
+flanger 1.9、phaser 2.9(4段)と4.2(12段)、tremolo 0.2、auto-filter 3.3、expander 0.8(検出のフィルタを使うと1.8)、de-esser 3.4、enveloper 1.1。
 
 drum-machineは、1秒に16打のビートで12、シンバル48音の同時発音で103。無音のときは休む。
 

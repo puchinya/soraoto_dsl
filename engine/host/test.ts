@@ -82,14 +82,18 @@ async function render(made: { plan: any; sources: any[] }, { workers = 1, on = a
     if (Math.abs(v - want) > (n < 192_000 ? 0 : 1e-7) && wrong < 0) wrong = n;
   })); at += 128; } });
   // The movement of an effect belongs to the place in the song, not to where the playback begins.
-  const moving = await e.load({ ...only, clips: [only.clips![0]], channels: [{ id: "a", inserts: [0] }, { id: "master" }], plugins: [{}] }, [{ module: "builtin:soraoto/chorus", params: { depth: 0.5, voices: 3 } }], { audio });
-  const heard = async (at: number) => { const x: number[] = []; await moving.render({ at, frames: 12_800, onBlock(l) { x.push(...l); } }); return x; }, late = 64_000, whole: number[] = [];
-  await moving.render({ frames: late + 12_800, onBlock(l) { whole.push(...l); } });
-  const part = await heard(late);
-  // Playing from the middle fades in for 10 ms.
-  const apart = part.slice(512).reduce((m, v, i) => Math.max(m, Math.abs(v - whole[late + 512 + i])), 0);
-  check("a chorus from the middle moves as from the beginning", apart < 1e-4 && Math.max(...part) > 0.1, `differs by ${apart}`);
-  await moving.dispose();
+  for (const [name, params] of Object.entries({ chorus: { depth: 0.5, voices: 3 }, flanger: { cycle: 0.7, feedback: 0.3 }, phaser: { stages: 6 }, tremolo: { depth: 1, spread: 1 }, "auto-filter": { lfo_amount: 30 }, "tremolo in beats": { depth: 1 } })) {
+    // The tempo changes before the middle, and one turn of the last one is a beat.
+    const beats = name.endsWith("in beats"), more: Pick<Plan, "plugins"> & Partial<Plan> = beats ? { tempo: [[0, 1, 120, 120, 0], [1, null, 90, 90, 0]], plugins: [{ automation: { cycle: { curves: [[[0, 0.5, 0], [1, 60 / 90, 0]]] } } }] } : { plugins: [{}] };
+    const moving = await e.load({ ...only, clips: [only.clips![0]], channels: [{ id: "a", inserts: [0] }, { id: "master" }], ...more }, [{ module: `builtin:soraoto/${name.split(" ")[0]}`, params }], { audio });
+    const late = 64_000, part: number[] = [], whole: number[] = [];
+    await moving.render({ at: late, frames: 12_800, onBlock(l) { part.push(...l); } });
+    await moving.render({ frames: late + 12_800, onBlock(l) { whole.push(...l); } });
+    // Playing from the middle fades in for 10 ms, and what an effect remembers needs a moment to be the same.
+    const apart = part.slice(4096).reduce((m, v, i) => Math.max(m, Math.abs(v - whole[late + 4096 + i])), 0);
+    check(`${name} from the middle moves as from the beginning`, apart < 1e-4 && Math.max(...part) > 0.05, `differs by ${apart}`);
+    await moving.dispose();
+  }
   // The same files stay where they are, others take the place of those that are gone.
   const uses: number[] = [];
   for (let i = 0; i < 8; i++) { await s.update({ ...only, clips: [only.clips![i % 2]].map((c) => [c[0], 0, ...c.slice(2)] as typeof c) }, [], { audio: [audio[i % 2]] }); uses.push(s.memoryUse[0]); }
@@ -196,6 +200,13 @@ function mixedAll() {
   add(fx("distortion", {}, { preset: "crunch" }), 2);
   add(fx("chorus", { voices: 4 }), 3);
   add(fx("noise-gate", { threshold: -30, lookahead: 0.002, sidechain_high_pass: 100 }), 4);
+  add(fx("flanger", { feedback: -0.8 }), 2);
+  add(fx("phaser", { stages: 8, spread: 1 }), 3);
+  add(fx("tremolo", { shape: "square", cycle: 0.25 }), 4);
+  add(fx("auto-filter", {}, { preset: "auto_wah" }), 2);
+  add(fx("expander", { threshold: -20 }), 3);
+  add(fx("de-esser", { threshold: -50 }), 4);
+  add(fx("enveloper", { attack_gain: 9, sustain_gain: -6 }), 2);
   add(fx("reverb", { mix: 1 }, { preset: "hall" }), 6);
   add(fx("master-limiter", { ceiling: -1 }), 7);
   return made;
@@ -240,7 +251,7 @@ if (alone) {
 }
 
 const wrong = async (source) => { const s = song(); s.sources[1] = source; return render(s).then(() => null, (e) => e.message); };
-check("an unknown built-in effect is refused", /no effect builtin:soraoto\/flanger/.test(await wrong(fx("flanger"))));
+check("an unknown built-in effect is refused", /no effect builtin:soraoto\/nothing/.test(await wrong(fx("nothing"))));
 check("a built-in effect cannot be isolated", /cannot be isolated/.test(await wrong(fx("gain", {}, { memory: "isolated" }))));
 
 const refused = async (change) => { const s = song(); change(s.plan); return render(s).then(() => null, (e) => e.message); };

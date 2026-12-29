@@ -1,0 +1,14 @@
+{
+  "drum_room": {
+    "id": 4019223491, "comment": "Dries up the room between drum hits", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Expander", "soraoto.engine": "soraoto.expander", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"threshold": -28.0, "ratio": 2.5, "reduction": -20.0, "attack": 0.0005, "release": 0.12}
+  },
+  "gentle": {
+    "id": 1429683527, "comment": "Lowers noise and room a little, for vocals and acoustic guitars", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Expander", "soraoto.engine": "soraoto.expander", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"threshold": -45.0, "ratio": 1.7, "knee": 12.0, "reduction": -12.0, "release": 0.25}
+  },
+  "punchy": {
+    "id": 1107342424, "comment": "Makes a flat loop livelier", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Expander", "soraoto.engine": "soraoto.expander", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"threshold": -15.0, "ratio": 1.5, "knee": 12.0, "reduction": -10.0, "attack": 0.001, "release": 0.08}
+  }
+}

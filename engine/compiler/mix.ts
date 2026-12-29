@@ -41,8 +41,8 @@ export const MASTER = "master";
 export const SPOKEN: Record<string, { names: Record<string, string>; defaults: Record<string, Level> }> = {
   "builtin:soraoto/stereo-delay": { names: { "feedback_filter.high_pass": "feedback_high_pass", "feedback_filter.low_pass": "feedback_low_pass" }, defaults: { ping_pong: false, mix: 0.25 } },
 };
-/** Times of an echo may follow the tempo. */
-const IN_BEATS = new Set(["builtin:soraoto/stereo-delay time", "builtin:soraoto/stereo-delay left", "builtin:soraoto/stereo-delay right", "builtin:soraoto/delay time"]);
+/** Times of an echo and turns of a movement may follow the tempo. */
+const IN_BEATS = new Set(["builtin:soraoto/stereo-delay time", "builtin:soraoto/stereo-delay left", "builtin:soraoto/stereo-delay right", "builtin:soraoto/delay time", ...["flanger", "phaser", "tremolo", "auto-filter"].map((n) => `builtin:soraoto/${n} cycle`)]);
 
 export class Mixer {
   readonly scope: Scope;

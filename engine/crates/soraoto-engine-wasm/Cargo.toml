@@ -24,3 +24,10 @@ soraoto-fx-eq = { path = "../effects/eq" }
 soraoto-fx-distortion = { path = "../effects/distortion" }
 soraoto-fx-chorus = { path = "../effects/chorus" }
 soraoto-fx-noise-gate = { path = "../effects/noise-gate" }
+soraoto-fx-flanger = { path = "../effects/flanger" }
+soraoto-fx-phaser = { path = "../effects/phaser" }
+soraoto-fx-tremolo = { path = "../effects/tremolo" }
+soraoto-fx-auto-filter = { path = "../effects/auto-filter" }
+soraoto-fx-expander = { path = "../effects/expander" }
+soraoto-fx-de-esser = { path = "../effects/de-esser" }
+soraoto-fx-enveloper = { path = "../effects/enveloper" }

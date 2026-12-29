@@ -21,8 +21,14 @@ The sound goes through the cards from the top down. Change the order with :icon-
 | Even out the level | Compressor |
 | Stop the sound from getting too loud | Limiter |
 | Remove noise in the rests, or cut drums short | NoiseGate |
+| Lower quiet sounds without cutting them off | Expander |
+| Soften sharp s sounds and harsh highs | DeEsser |
+| Change the punch or the ring of each note | Enveloper |
 | Distort the sound or make it warmer | Distortion |
 | Make a sound thicker and wider | Chorus |
+| Sweep through the sound | Flanger, Phaser |
+| Move the volume, or move from side to side | Tremolo |
+| Add a wah or a filter sweep | AutoFilter |
 | Add the sound of a room or hall | Reverb |
 | Add an echo | Delay, StereoDelay |
 | Turn the level up or down | Gain |

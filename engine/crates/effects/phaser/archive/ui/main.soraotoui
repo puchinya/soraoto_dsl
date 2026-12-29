@@ -1,0 +1,14 @@
+ui Phaser {
+  use plugin
+  row {
+    gap: 8
+    knob rate
+    knob cycle { tempo: true }
+    knob depth
+    knob frequency
+    knob stages
+    knob feedback
+    knob spread
+    knob mix
+  }
+}
