@@ -29,7 +29,7 @@ The history of a song stays on each device.
 
 ## See the state {#state}
 
-The state is at the bottom of the screen.
+The state is at the bottom of the screen on a computer, and in the list on the left on every device. When you have to connect again, a [banner at the top](screen.md#banner) tells you as well.
 
 | State | Meaning |
 |---|---|

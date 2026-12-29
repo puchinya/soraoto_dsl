@@ -101,7 +101,11 @@ test("the key ends, another tab has one, and disconnecting", async ({ page, cont
   drive.keys.clear(); await tempo(page, "91"); await mode(page, "again");
   await expect(main(page)).toContainText("Not sent: 1");
   const bar = page.locator("#driveState"); await expect(bar).toHaveText("Google Drive: Connect again");
-  drive.keys.add("key"); await signIn(page, "#driveState"); await mode(page, "synced"); await mode(other, "synced"); await expect(bar).toHaveText("Google Drive: Synced");
+  // The banner says so on every screen, over the top of it, and the row of a phone does not.
+  const banner = page.locator("#syncBanner"), again = banner.getByRole("button", { name: "Connect again" });
+  for (const [width, height] of [[1280, 800], [820, 1000], [844, 390], [390, 844]]) { await page.setViewportSize({ width, height }); await expect(again).toBeInViewport({ ratio: 1 }); const [b, top, main] = await Promise.all(["#syncBanner", ".top", "main"].map(async (s) => (await page.locator(s).boundingBox())!)); expect(b.y).toBeGreaterThanOrEqual(top.y + top.height); expect(main.x + main.width).toBe(width); }
+  await expect(page.locator(".bottom")).toHaveClass(/quiet/); await page.setViewportSize({ width: 1280, height: 800 }); await page.getByRole("button", { name: "Show the list" }).click();
+  drive.keys.add("key"); await signIn(page, "#syncBanner .does button"); await mode(page, "synced"); await mode(other, "synced"); await expect(banner).toHaveCount(0); await expect(bar).toHaveText("Google Drive: Synced");
   expect(drive.text(drive.of("song")[0])).toContain("tempo: 91");
   await main(page).click(); await page.locator("#disconnect").click(); await mode(page, "off"); await mode(other, "off"); await expect(bar).toHaveText("Google Drive: Not connected");
   await page.waitForTimeout(300); seen.length = 0; await page.keyboard.press("Escape"); await tempo(page, "95"); await page.waitForTimeout(2500);

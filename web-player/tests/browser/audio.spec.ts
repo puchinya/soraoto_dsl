@@ -10,7 +10,7 @@ const RATE = 48000, FRAMES = 60_000, value = (i: number, c: number) => 0.5 * Mat
 const file = async (name: string, more: Partial<WaveOptions> = {}) => ({ name, mimeType: "audio/wav", buffer: Buffer.from(await waveOf({ kind: "f32", channels: 2, frames: FRAMES, sampleRate: RATE, value, ...more }).arrayBuffer()) });
 const SONG = `title: "Take"\ntempo: 120\nmeter: 4/4\n\ntrack Voice {\n}\n\ntrack Keys {\n  sound: SuperSynth.concert_grand\n}\n\nsection A 2 {\n}\nsection B 2 {\n}\n`;
 const cell = (page: Page, name: string) => page.locator(`[data-clip="${name}"]`), item = (page: Page, name: string | RegExp) => page.getByRole("menuitem", { name }).click();
-const status = (page: Page, text: string | RegExp) => expect(page.locator("#status")).toContainText(text, { timeout: 20_000 });
+const status = (page: Page, text: string | RegExp) => expect(page.locator("#status")).toContainText(text, { timeout: 20_000 }), wrong = (page: Page, text: string | RegExp) => expect(page.locator("#banner")).toContainText(text, { timeout: 20_000 });
 async function choose(page: Page, click: () => Promise<void>, files: Parameters<import("@playwright/test").FileChooser["setFiles"]>[0]) { const [chooser] = await Promise.all([page.waitForEvent("filechooser"), click()]); await chooser.setFiles(files); }
 const open = (page: Page, name: string, buffer: Buffer) => choose(page, () => page.locator(".explorer .line").nth(1).click(), { name, mimeType: "application/octet-stream", buffer });
 async function saved(page: Page) { const [file] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("ControlOrMeta+Shift+s")]); return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) }; }
@@ -109,7 +109,7 @@ test("a song that needs too much memory says so", async ({ page }) => {
   await choose(page, () => item(page, "Add an audio file"), await file("long.wav", { kind: "u8", channels: 1, sampleRate: 8000, frames: 40 * 60 * 8000, value: () => 0 }));
   await status(page, "Placed long.wv");
   await page.locator("#playBtn").click();
-  await status(page, /The audio files of this song need (440|404) MiB of memory, and 384 MiB is the most/);
+  await wrong(page, /The audio files of this song need (440|404) MiB of memory, and 384 MiB is the most/);
   await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "idle");
   // The app writes why it could not play to the console, too, and nothing else. Firefox gives only the kind of an error here.
   const { problems } = page as unknown as { problems: string[] }, said = problems.splice(0);
@@ -118,7 +118,7 @@ test("a song that needs too much memory says so", async ({ page }) => {
 
 test("what cannot be taken says why", async ({ page }) => {
   const add = async (f: Awaited<ReturnType<typeof file>>) => { await cell(page, "A/Voice").click({ button: "right" }); await choose(page, () => item(page, "Add an audio file"), f); };
-  await add({ name: "x.wav", mimeType: "audio/wav", buffer: Buffer.from("ID3 is no wave") }); await status(page, "WAV, FLAC and WavPack files can be read");
-  await add(await file("six.wav", { channels: 6, frames: 10 })); await status(page, "A file with 6 channels cannot be used");
+  await add({ name: "x.wav", mimeType: "audio/wav", buffer: Buffer.from("ID3 is no wave") }); await wrong(page, "WAV, FLAC and WavPack files can be read");
+  await add(await file("six.wav", { channels: 6, frames: 10 })); await wrong(page, "A file with 6 channels cannot be used");
   await expect(page.locator("[data-asset]")).toHaveCount(0);
 });

@@ -1,4 +1,4 @@
-// What went wrong, in the words of the user, for the row at the bottom and the banner of a phone.
+// What went wrong, in the words of the user, for the banner and the row at the bottom.
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { inJapanese } from "../i18n/problems.ts";

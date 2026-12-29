@@ -35,7 +35,7 @@ test("a song waits for its voices, and plays", async ({ page }) => {
 test("a song plays without a voice that fails, which can be tried again", async ({ page }) => {
   await open(page, "fail");
   await page.locator("#playBtn").click(); await says(page, "status.voiceFailed");
-  await expect(status(page)).toContainText("this word cannot be sung"); await expect(page.locator("#renderAgain")).toHaveAttribute("title", /Example Singer/);
+  await expect(page.locator("#banner")).toContainText("this word cannot be sung"); await expect(status(page)).toHaveText(""); await expect(page.locator("#renderAgain")).toHaveAttribute("title", /Example Singer/);
   await page.locator("#renderAgain").click(); await expect(page.locator("#renderAgain")).toBeVisible();
   await page.locator("#stopBtn").click();
 });
@@ -49,7 +49,7 @@ test("a phone held upright tells in the banner what failed, and stays awake whil
   const held = () => page.evaluate(() => (window as any).held as boolean[]), banner = page.locator("#banner");
   expect(await held()).toEqual([]);
   await page.locator("#playBtn").click(); await says(page, "status.voiceFailed"); expect(await held()).toEqual([true]);
-  await expect(banner).toContainText("this word cannot be sung"); await expect(page.locator(".bottom")).toHaveClass(/quiet/); await expect(page.locator("#failed, #renderAgain")).toHaveCount(0);
+  await expect(banner).toContainText("this word cannot be sung"); await expect(page.locator(".bottom")).toHaveClass(/quiet/); 
   await banner.getByRole("button", { name: "Close" }).click(); await expect(banner).toHaveCount(0);
   // The song ends by itself. Its reverb and releases sound on, but the display stays in the last bar.
   const bars = await page.evaluate(async () => { let most = 0; const app = document.querySelector<HTMLElement>("#appRoot")!; let tail = false; while (app.dataset.mode !== "idle") { most = Math.max(most, Number(document.querySelector<HTMLInputElement>("#bar")!.value)); tail ||= app.dataset.tail === "true"; await new Promise(requestAnimationFrame); } return { most, tail }; });
@@ -66,7 +66,7 @@ test("an export has the voices", async ({ page }) => {
 });
 
 test("an export with a voice that fails says why", async ({ page }) => {
-  await open(page, "fail"); await openExport(page); await exportButton(page).click(); await says(page, "status.renderFailed"); await expect(status(page)).toContainText("this word cannot be sung");
+  await open(page, "fail"); await openExport(page); await exportButton(page).click(); await says(page, "status.renderFailed"); await expect(page.locator("#banner")).toContainText("this word cannot be sung");
 });
 
 test("a package with a renderer cannot be added", async ({ page }) => {

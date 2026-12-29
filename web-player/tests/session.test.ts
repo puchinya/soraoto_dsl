@@ -26,7 +26,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   const answers = { waits: false, ready: async () => true, load: null as Error | null, stop: null as Error | null, update: null as Error | null, stems: null as Error | null, slow: 0 };
   const node = (name: string) => ({ connect() {}, disconnect() {}, start: () => calls.push(`${name} starts`), stop: () => calls.push(`${name} stops`), frequency: { value: 0 }, gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime: (v: number) => calls.push(`limit ${v.toFixed(3)}`) } });
   /** What the outputs that are made from now on do: `resume` may never answer or be refused, and the clock may stand still. */
-  const outputs = { resume: "answers" as "answers" | "waits" | "refuses", still: false, /** The clock goes on once it was suspended. */ mends: false };
+  const outputs = { resume: "answers" as "answers" | "waits" | "refuses", still: false, /** The clock goes on once it was suspended. */ mends: false, /** Milliseconds until it is suspended. */ slow: 0 };
   class Context {
     state = state;
     sampleRate = 48000;
@@ -48,7 +48,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
       if (this.does.resume === "refuses") throw new Error("not now");
       this.state = "running";
     }
-    async suspend() { calls.push("suspend"); await null; this.turns("suspended"); if (this.does.mends) this.does.still = false; }
+    async suspend() { calls.push("suspend"); await (this.does.slow ? wait(this.does.slow) : null); this.turns("suspended"); if (this.does.mends) this.does.still = false; }
     async close() { calls.push("close"); this.state = "closed"; }
   }
   const buffers: (number | undefined)[] = [], song: Playing = {
@@ -184,6 +184,24 @@ test("when no output works, the page tells why and can be asked again", async ()
   await session.play();
   assert.deepStrictEqual([session.state.mode, contexts.length], ["playing", 3]);
   await session.stop();
+});
+
+test("an output that begins late is not stopped by being started again", async () => {
+  // A new one only takes its time.
+  const { session, contexts, outputs, calls } = await opened();
+  outputs.still = true;
+  const first = session.play(); setTimeout(() => { contexts[0].does.still = false; }, 500); await first;
+  assert.deepStrictEqual([session.state.mode, calls.includes("suspend")], ["playing", false]);
+  await session.pause();
+  // One that sounded before is suspended, and goes on by itself before that is done.
+  Object.assign(contexts[0].does, { still: true, slow: 150 });
+  contexts[0].turns("interrupted"); contexts[0].turns("running");
+  const again = session.play();
+  for (let n = 0; n < 200 && !calls.includes("suspend"); n++) await wait(5);
+  contexts[0].does.still = false;
+  await again; await wait(300);
+  assert.deepStrictEqual([session.state.mode, contexts[0].state], ["playing", "running"]);
+  await session.pause();
 });
 
 test("a clock that stands still pauses the song, and a device that slept does not count as that", async () => {
