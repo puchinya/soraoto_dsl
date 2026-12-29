@@ -151,7 +151,7 @@ node scripts/measure.ts --tracks public/songs/jpop-blue-hour-signal.soraoto
 
 再生エンジンと同梱の音源の試験は、[`../engine/README.md`](../engine/README.md)にある。
 
-時間のかかる確認は2つあり、GitHub Actionsの`acceptance`で実行する。
+時間のかかる確認は2つあり、GitHub Actionsの`acceptance`で実行する。手で始めるほか、PRがブラウザの試験か、再生するコード(`src/core/audio.ts`、`session.ts`、`player.ts`など、と`engine/host/`)を変えたときに動く。
 
 - `node scripts/verify-songs.ts [曲のID…]`: 曲の全体を1、2、4 Workerと分離メモリで描画し、全サンプルの一致を確かめる。1曲に数分かかる。GitHub Actionsでは代表の4曲だけを調べる。
 - 再生の試験: ChromeとFirefoxで行う。音切れの数は表示するだけで、合否には使わない。Safariは、手元のmacOSとiOSシミュレーターで同じ操作をして確かめる。

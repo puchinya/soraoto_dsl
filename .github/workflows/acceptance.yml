@@ -1,10 +1,23 @@
 # Checks that take long: typical songs with several workers, and playing in browsers. Started by hand,
-# or by a change of the checks themselves.
+# by a change of the checks themselves, or by one of what plays: a page can only be heard to play in a browser.
 name: acceptance
 on:
   workflow_dispatch:
   pull_request:
-    paths: [.github/workflows/acceptance.yml, web-player/playwright.config.ts, "web-player/tests/browser/**", web-player/scripts/verify-songs.ts]
+    paths:
+      - .github/workflows/acceptance.yml
+      - web-player/playwright.config.ts
+      - web-player/tests/browser/**
+      - web-player/scripts/verify-songs.ts
+      # What plays.
+      - web-player/src/core/audio.ts
+      - web-player/src/core/session.ts
+      - web-player/src/core/player.ts
+      - web-player/src/core/clicks.ts
+      - web-player/src/core/loudness*.ts
+      - web-player/src/core/wake.ts
+      - engine/host/**
+      - "!engine/host/*.test.ts"
 permissions:
   contents: read
 concurrency:
