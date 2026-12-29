@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { moduleOf } from "../core/song.ts";
-import { connect, renderAgain, server, studio } from "../core/page.ts";
+import { connect, server, studio } from "../core/page.ts";
 import { CLIENT } from "../core/sync/client.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
@@ -17,9 +17,9 @@ import { useNews } from "./news.ts";
 const emit = defineEmits<{ go: [from: number, to: number] }>();
 const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), it = useServer(), { say, failed, textOf } = useNews();
 const list = computed(() => store.state.diagnostics.toSorted((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1))), warnings = computed(() => list.value.length - store.errors);
-/** A phone held upright has the errors in its banner, and here only while their list is open. */
+/** A phone held upright has the number of errors only while their list is open. The banner tells what is wrong. */
 const errors = computed(() => (desk.upright && !desk.problems ? 0 : store.errors));
-const text = computed(() => { const { cannotPlay, status } = store.state; if (desk.upright && (cannotPlay || status.tone === "error")) return ""; return cannotPlay ? t("problems.cannotPlay", { reason: cannotPlay }) : textOf(status); });
+const text = computed(() => { const { cannotPlay, status } = store.state; return cannotPlay ? (desk.upright ? "" : t("problems.cannotPlay", { reason: cannotPlay })) : status.tone === "error" ? "" : textOf(status); });
 /** What the buttons and the display show as well. */
 const ROUTINE = ["status.ready", "status.preparing", "status.playing", "status.paused", "status.finished", "status.undone", "status.redone"];
 /** News that is no mistake has been read after a while. */
@@ -28,7 +28,7 @@ let later = 0;
 watch(() => store.state.status, (s) => { clearTimeout(later); read.value = false; if (s.tone !== "error") later = window.setTimeout(() => { read.value = true; }, 6000); }, { immediate: true });
 onUnmounted(() => clearTimeout(later));
 /** A phone held upright has the row only when there is something to tell. What it says is still read aloud. */
-const quiet = computed(() => desk.upright && !warnings.value && !(desk.problems && (list.value.length || store.state.failure)) && (!store.state.rendering || !!failed.value) && (read.value || store.state.status.tone === "error" || ROUTINE.includes(store.state.status.key)) && files.sync.mode !== "again" && !(it.shown && it.tone === "bad"));
+const quiet = computed(() => desk.upright && !warnings.value && !(desk.problems && (list.value.length || store.state.failure)) && (!store.state.rendering || !!failed.value) && (read.value || store.state.status.tone === "error" || ROUTINE.includes(store.state.status.key)) && !(it.shown && it.tone === "bad"));
 async function go(d: (typeof list.value)[number]) {
   const name = moduleOf(d.file);
   if (name) { const row = files.shelf.modules.find((m) => m.name === name && !m.gone); if (row) await studio.openModule(row.id); desk.front = "module"; } else desk.front = "song";
@@ -48,9 +48,7 @@ async function go(d: (typeof list.value)[number]) {
       <template v-if="errors"><AppIcon name="error" />{{ t("problems.errors", { n: errors }) }}</template><template v-if="warnings"><AppIcon name="warning" />{{ t("problems.warnings", { n: warnings }) }}</template><template v-if="!list.length"><AppIcon name="check" />{{ t("problems.none") }}</template>
     </button>
     <span id="status" aria-live="polite" :class="store.state.status.tone" :data-status="store.state.status.key">{{ text }}</span>
-    <button v-if="failed && !desk.upright" id="failed" type="button" class="count error" :title="failed.why" :disabled="!failed.channel" @click="desk.show({ channel: failed.channel, tab: 'sound' })"><AppIcon name="error" /><span>{{ failed.why }}</span></button>
-    <button v-if="store.state.rendering?.failed.length && !desk.upright" id="renderAgain" type="button" class="count error" :title="store.state.rendering.failed.map((f) => `${f.plugin}: ${say(f.reason)}`).join('\n')" @click="renderAgain()">{{ t("status.again") }}</button>
-    <span v-else-if="store.state.rendering && !failed" id="rendering" class="dim" :data-late="store.state.rendering.late">{{ t("status.making", { ready: store.state.rendering.ready, total: store.state.rendering.total }) }}{{ store.state.rendering.left ? ` · ${t("status.left", { n: store.state.rendering.left })}` : "" }}</span>
+    <span v-if="store.state.rendering && !failed" id="rendering" class="dim" :data-late="store.state.rendering.late">{{ t("status.making", { ready: store.state.rendering.ready, total: store.state.rendering.total }) }}{{ store.state.rendering.left ? ` · ${t("status.left", { n: store.state.rendering.left })}` : "" }}</span>
     <LoudnessMeter class="wide" />
     <button v-if="it.shown && !quiet" id="serverState" type="button" class="drive" :data-server="it.state.mode" :title="t(it.state.mode === 'lost' ? 'server.again' : 'server.settings')" @click="it.state.mode === 'lost' ? server.again() : (it.open = true)"><i class="dot" :class="it.tone" /><AppIcon name="server" /><span class="wide">{{ t(`server.${it.state.mode}`) }}</span></button>
     <button v-if="CLIENT && !quiet" id="driveState" type="button" class="drive" :data-sync="files.sync.mode" :title="t(files.sync.mode === 'again' ? 'sync.again' : 'sync.open')" @click="files.sync.mode === 'again' ? connect() : (desk.settings = 'sync')"><AppIcon name="cloud" /><span><span class="wide">{{ t("sync.drive") }}: </span>{{ t(`syncMode.${files.sync.mode}`) }}</span></button>

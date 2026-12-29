@@ -10,7 +10,7 @@ What to do when songs of another device do not appear, or when syncing has stopp
 | Text | What to do |
 |---|---|
 | **Not connected** | Click **Connect Google Drive** |
-| **Connect again** | Click **Connect again**. The permission of Google ends after about an hour |
+| **Connect again** | Click **Connect again** in the banner at the top or in the settings. The permission of Google ends after about an hour |
 | **Offline** | Check the connection. Syncing goes on by itself |
 | **Waiting to send** | Wait a moment, or click **Sync now** |
 | **Cannot sync** | Read the reason below it, and the next table |

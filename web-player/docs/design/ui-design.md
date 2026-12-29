@@ -40,7 +40,7 @@
 
 ## 文言
 
-`Session`は、文言そのものではなく、文言の名前と値を渡す。部品が今の言語の文言にする。日本語だけにある名前(パラメータなど)は`i18n/names.ts`に、コンパイラの誤りの訳は`i18n/problems.ts`に置く。試験は文言ではなく、`data-status`などの属性を見る。エラーの文言は`components/news.ts`で作り、縦のスマートフォンでは`ErrorBanner.vue`、ほかの並びでは`StatusBar.vue`が示す。
+`Session`は、文言そのものではなく、文言の名前と値を渡す。部品が今の言語の文言にする。日本語だけにある名前(パラメータなど)は`i18n/names.ts`に、コンパイラの誤りの訳は`i18n/problems.ts`に置く。試験は文言ではなく、`data-status`などの属性を見る。エラーの文言は`components/news.ts`で作り、`NewsBanner.vue`が示す。
 
 ## AudioContext
 

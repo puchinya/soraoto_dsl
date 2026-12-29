@@ -94,7 +94,7 @@ test("the user measures the line, sees what it costs, and takes the advice", asy
 const song = (plugin: string, id: string, words: string, state = "") => `title: "Served"\ntempo: 120\nimport plugin ${plugin} from "server:${id}"\ntrack Voice { sound: ${plugin}${state}  performance: vocal { language: "ja" } }\nsection A 2 {\n  Voice { @2 c4 d | e4 f | }\n  Voice.lyrics { "${words}" }\n}\narrangement { A }\n`;
 const status = (page: Page) => page.locator("#status"), says = (page: Page, key: string) => expect(status(page)).toHaveAttribute("data-status", key, { timeout: 25_000 });
 async function peakOf(page: Page) {
-  const { bytes: wav } = await exported(page, {}, 20_000).catch(async (e: Error) => { throw new Error(`${e.message}: ${await status(page).innerText()}`); });
+  const { bytes: wav } = await exported(page, {}, 20_000).catch(async (e: Error) => { throw new Error(`${e.message}: ${await page.locator("#banner, #status").allInnerTexts()}`); });
   let peak = 0;
   for (let at = 44; at + 3 <= wav.length; at += 3) peak = Math.max(peak, Math.abs(wav.readIntLE(at, 3)));
   return peak / 2 ** 23;
@@ -112,7 +112,7 @@ test("a song sings through the server, can be edited without it, and goes on whe
   await expect(page.locator("#problemsBtn")).toHaveText(/No errors/);
   await page.locator("#playBtn").click();
   await says(page, "status.voiceFailed");
-  await expect(status(page)).toContainText("not connected");
+  await expect(page.locator("#banner")).toContainText("not connected");
   await start();
   await expect(page.locator("#serverState")).toHaveAttribute("data-server", "on", { timeout: 20_000 });
   await says(page, "status.finished");
@@ -155,9 +155,9 @@ test("VOICEVOX: terms, files, a voice in its screen, and a song", async ({ page 
   // Without a voice the page says what to do, and leads there.
   await page.locator('.dock .head [role="tab"]').first().click();
   await page.locator("#playBtn").click();
-  await expect(page.locator("#failed")).toContainText("まだ声がありません", { timeout: 20_000 });
+  await expect(page.locator("#banner")).toContainText("まだ声がありません", { timeout: 20_000 });
   await page.locator("#stopBtn").click(); await page.locator("#stopBtn").click();
-  await page.locator("#failed").click();
+  await page.locator("#openFailed").click();
   await expect(page.locator(".dock").getByRole("tab", { name: "Voices and terms" })).toBeVisible();
   await shot(page, "first");
   await screen.getByRole("tab", { name: "Voices and terms" }).click();

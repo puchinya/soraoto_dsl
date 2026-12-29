@@ -46,6 +46,18 @@ Beside these buttons, **Arrangement** shows the order in which the sections play
 
 Click :icon-close: **Hide the editor** at the right to close the editor. Click :icon-dock: to the left of **Arrangement**, or a clip, to open it again.
 
+## Banners {#banner}
+
+Errors, and a Google Drive that has to be connected again, appear in a banner just below the top bar. It is the same on a computer and on a phone.
+
+| When | What you can do |
+|---|---|
+| The song has errors and cannot play | **See the list** opens the list of errors |
+| A sound could not be made | **Open the track**, or **Try again** |
+| Google Drive is no longer connected | **Connect again** |
+
+Click :icon-close: **Close** to hide it.
+
 ## Narrow screens {#narrow}
 
 On a narrow screen, the list, the source, the plugins and the help each take the whole screen. Click the same button again, or the button that closes it, to go back to the song.
@@ -63,7 +75,7 @@ When you hold a phone upright, the buttons that switch the screen are at the bot
 
 Plugins, exports, the metronome, settings and help are together under :icon-dots: **More** at the top right.
 
-Errors appear in a banner just below the top bar. Tap **See the list** to open the list of mistakes in the song, or :icon-close: **Close** to hide the banner. Other messages, such as finished exports, appear just above the buttons that switch the screen, only when there are any.
+Messages, such as finished exports, appear just above the buttons that switch the screen, only when there are any.
 
 When you hold it on its side, the editor opens on top of the table. Tap :icon-close: **Hide the editor** to go back to the table.
 
