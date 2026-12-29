@@ -27,12 +27,15 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   const node = (name: string) => ({ connect() {}, disconnect() {}, start: () => calls.push(`${name} starts`), stop: () => calls.push(`${name} stops`), frequency: { value: 0 }, gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime: (v: number) => calls.push(`limit ${v.toFixed(3)}`) } });
   /** What the outputs that are made from now on do: `resume` may never answer or be refused, and the clock may stand still. */
   const outputs = { resume: "answers" as "answers" | "waits" | "refuses", still: false, /** The clock goes on once it was suspended. */ mends: false, /** Milliseconds until it is suspended. */ slow: 0 };
+  /** WebKit has one output for all contexts of a page. Only the first that runs opens it, and only the last that ends closes it. */
+  const shared = { on: false, open: false, users: new Set<unknown>() };
+  const joins = (c: unknown) => { if (!shared.users.size) shared.open = true; shared.users.add(c); }, leaves = (c: unknown) => { shared.users.delete(c); };
   class Context {
     state = state;
     sampleRate = 48000;
     onstatechange: (() => void) | null = null;
     does = { ...outputs };
-    get currentTime() { return this.state === "running" && !this.does.still ? performance.now() / 1000 : 0; }
+    get currentTime() { return this.state === "running" && !this.does.still && (!shared.on || shared.open) ? performance.now() / 1000 : 0; }
     /** The system changes the output by itself. */
     turns(next: string) { this.state = next; this.onstatechange?.(); }
     destination = {};
@@ -46,10 +49,10 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
       if (this.does.resume === "waits") await new Promise(() => {});
       await null;
       if (this.does.resume === "refuses") throw new Error("not now");
-      this.state = "running";
+      joins(this); this.state = "running";
     }
-    async suspend() { calls.push("suspend"); await (this.does.slow ? wait(this.does.slow) : null); this.turns("suspended"); if (this.does.mends) this.does.still = false; }
-    async close() { calls.push("close"); this.state = "closed"; }
+    async suspend() { calls.push("suspend"); await (this.does.slow ? wait(this.does.slow) : null); leaves(this); this.turns("suspended"); if (this.does.mends) this.does.still = false; }
+    async close() { calls.push("close"); leaves(this); this.state = "closed"; }
   }
   const buffers: (number | undefined)[] = [], song: Playing = {
     async play(beat = 0, loop = null, from = 0, buffer) { buffers.push(buffer); calls.push(`play ${beat}${loop ? ` ${loop.from}-${loop.to}` : ""}${from ? ` from ${from}` : ""}`); status.beat = beat; },
@@ -90,7 +93,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   };
   const session = new Session(services);
   session.check();
-  return { session, services, early, opens, buffers, calls, loaded, saved, blobs, status, answers, contexts, outputs, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
+  return { session, services, early, opens, buffers, calls, loaded, saved, blobs, status, answers, contexts, outputs, shared, picture: (now: number) => pictures.splice(0).forEach((f) => f(now)) };
 }
 async function opened(text = FIRST_SONG, options: Parameters<typeof setUp>[0] = {}) { const all = setUp(options), document = new Document(text); await all.session.open(document); all.calls.length = 0; return { ...all, document }; }
 const WAV = { format: "wav" as const, sampleRate: 48000, bitDepth: 24, normalize: "off" as const, tags: [], zip: false };
@@ -147,6 +150,26 @@ test("an output that says it runs, but stands still since the device was locked,
   assert.deepStrictEqual([session.state.mode, calls.at(-1), calls.includes("suspend"), calls.includes("load"), contexts.map((c) => c.state)], ["playing", "play 9", true, false, ["running", "closed"]]);
   await session.stop(); calls.length = 0; await session.play();
   assert(!calls.includes("suspend") && !calls.includes("context"), "one that works is left alone");
+  await session.stop();
+});
+
+test("an output that all contexts share is opened again, as WebKit does only once none of them runs", async () => {
+  const { session, contexts, shared, calls, status } = await opened();
+  shared.on = true;
+  await session.play();
+  for (const beat of [9, 12]) {
+    status.beat = beat;
+    // The device is locked: the output closes, and the context says that it runs.
+    contexts[0].turns("interrupted"); shared.open = false; contexts[0].turns("running"); await wait(5);
+    calls.length = 0;
+    await session.play();
+    assert.deepStrictEqual([session.state.mode, calls.at(-1), calls.includes("load"), shared.open], ["playing", `play ${beat}`, false, true]);
+  }
+  // It may take a moment after the lock until the system lets it open.
+  status.beat = 15; contexts[0].turns("interrupted"); shared.open = false; contexts[0].turns("running"); await wait(5);
+  const early = setInterval(() => { shared.open = false; }, 5); setTimeout(() => clearInterval(early), 800);
+  await session.play();
+  assert.deepStrictEqual([session.state.mode, session.place], ["playing", 15]);
   await session.stop();
 });
 
