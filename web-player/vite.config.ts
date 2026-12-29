@@ -6,6 +6,7 @@ import { type Connect, type Plugin, defineConfig } from "vite";
 import { SIGN_IN, built, cloudflareHeaders, cloudflareRedirects, isolationHeaders, missing } from "./scripts/files.ts";
 import { LEGAL, legalFolders, legalPages } from "./scripts/legal.ts";
 import { manualInApp, manualFiles, manualFolders } from "./scripts/manual.ts";
+import { robots, sitemap } from "./scripts/search.ts";
 
 /** The list that Vite makes of the libraries. A page takes its place. */
 const LICENSES = "bundled-licenses.md";
@@ -35,9 +36,12 @@ function engineFiles(): Plugin {
     configurePreviewServer({ middlewares }) { if (!process.env.NO_ISOLATION) middlewares.use(isolated); },
     transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "link-broker", content: process.env.LINK_BROKER ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "origin-trial-tokens", content: process.env.ORIGIN_TRIAL_TOKENS ?? "" }, injectTo: "head" }]; },
     generateBundle() {
+      const folders = [...legalFolders, ...manualFolders()];
       for (const [fileName, file] of built) this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
       this.emitFile({ type: "asset", fileName: "_headers", source: cloudflareHeaders });
-      this.emitFile({ type: "asset", fileName: "_redirects", source: cloudflareRedirects([...legalFolders, ...manualFolders()]) });
+      this.emitFile({ type: "asset", fileName: "_redirects", source: cloudflareRedirects(folders) });
+      this.emitFile({ type: "asset", fileName: "robots.txt", source: robots });
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemap(folders) });
     },
   };
 }
@@ -79,7 +83,7 @@ function appFiles(): Plugin {
         for (const [file, html] of legalPages(readFileSync(list, "utf8"))) { mkdirSync(path.dirname(path.join(dir!, file)), { recursive: true }); writeFileSync(path.join(dir!, file), html); }
         rmSync(list);
         const all = readdirSync(dir!, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir!, path.join(e.parentPath, e.name)).replaceAll(path.sep, "/"));
-        const texts = manualInApp(), needed = all.filter((file) => !/^(_|\.|sw\.js$|signin\.html$|manual\.js$)/.test(file) && !LEGAL.some((page) => file.startsWith(`${page}/`)) && (!file.startsWith("manual/") || texts.has(file))).sort();
+        const texts = manualInApp(), needed = all.filter((file) => !/^(_|\.|sw\.js$|signin\.html$|manual\.js$|robots\.txt$|sitemap\.xml$)/.test(file) && !LEGAL.some((page) => file.startsWith(`${page}/`)) && (!file.startsWith("manual/") || texts.has(file))).sort();
         const hash = createHash("sha256");
         for (const file of needed) hash.update(file).update(readFileSync(path.join(dir!, file)));
         const addresses = needed.map((file) => file === "index.html" ? "./" : file.startsWith("wasm/") ? `${file}?v=${engineId()}` : file);

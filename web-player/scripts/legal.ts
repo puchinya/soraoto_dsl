@@ -2,11 +2,12 @@
 import { readFileSync } from "node:fs";
 import { LEGAL } from "../src/components/legal.ts";
 import { escape, markdown } from "./markdown.ts";
+import { SITE } from "./search.ts";
 
 export { LEGAL };
 type Page = typeof LEGAL[number];
 type Language = "ja" | "en";
-const LANGUAGES: Record<Language, string> = { ja: "日本語", en: "English" }, SITE = "https://soraoto.app";
+const LANGUAGES: Record<Language, string> = { ja: "日本語", en: "English" };
 const names: Record<Language, Record<Page | "app" | "language", string>> = {
   ja: { licenses: "ライセンス", "third-party-licenses": "サードパーティライセンス", terms: "利用規約", privacy: "プライバシーポリシー", app: "アプリを開く", language: "言語" },
   en: { licenses: "License", "third-party-licenses": "Third-party licenses", terms: "Terms of Service", privacy: "Privacy Policy", app: "Open the app", language: "Language" },
