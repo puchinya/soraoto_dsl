@@ -12,7 +12,7 @@ Besides the standard instruments and effects, you can add plugins made for sorao
 It appears under **User**. Use it like the standard ones, as an [instrument](sounds.md) or an [effect](effects.md).
 
 > [!CAUTION]
-> Only plugins made for soraoto work here. VST and Audio Units cannot be added. Use only plugins from a source that you know.
+> Only plugins made for soraoto can be added here. To use VST3 and Audio Unit instruments, [connect the sound server](sound-server.md#vst). Use only plugins from a source that you know.
 
 ## Give a file to a plugin {#files}
 

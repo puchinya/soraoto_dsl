@@ -1,6 +1,6 @@
 # Connect the sound server
 
-With the soraoto sound server on your computer, you can use instruments that cannot run in a browser alone, such as VOICEVOX, which sings lyrics.
+With the soraoto sound server on your computer, you can use instruments that cannot run in a browser alone, such as VOICEVOX, which sings lyrics, and VST3 and Audio Unit instruments.
 
 ## Before you begin {#before}
 
@@ -114,6 +114,22 @@ The voice is made before it plays. The server keeps it compressed in its memory 
 
 > [!CAUTION]
 > Before you publish a work, check the terms of each voice and the credit that it needs. The credit is shown when you download the voice.
+
+## Use VST3 and Audio Unit instruments {#vst}
+
+Tracks can play the VST3 (macOS, Windows) and Audio Unit (macOS) instruments on your computer. You need version 0.2.1 or later of the server.
+
+1. Click the [icon of the server](sound-server.md#icon), open “設定” (settings), and turn on “VST3 プラグインを使用” (use VST3 plugins) or “Audio Unit (AU) プラグインを使用” (use Audio Unit plugins). Both are off at first.
+2. The instruments it finds are listed under **Sound server** in soraoto. Choose one as the instrument of a track.
+3. On the screen of the instrument, choose a preset or turn the knobs to shape the sound.
+
+On the same computer as the server, “Open Plugin Window” also opens the plugin's own window. It does not open from a phone or another device.
+
+- Only instruments work. Effect plugins do not.
+- To play the song on another computer, that computer needs the same instrument.
+
+> [!CAUTION]
+> Each product has its own terms. Before you use a plugin from another device, check that its terms allow remote use.
 
 ## Change how much is made before playing {#buffer}
 
