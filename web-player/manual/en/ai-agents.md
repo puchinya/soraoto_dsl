@@ -1,6 +1,6 @@
 # Let an AI agent help with a song
 
-In a browser with WebMCP, the AI agent that you use can read and change the open song.
+In a browser with WebMCP, the AI agent that you use can read the open song, examine its sound and change it.
 
 ## See if you can use it {#check}
 
@@ -31,20 +31,33 @@ For example, you can ask:
 - “Make an 8-bar verse with drums and bass”
 - “Make the drums of the chorus more intense”
 - “Correct the errors in this song”
+- “Check whether the chorus sounds muddy, and fix it”
+- “Try a few sounds for the bass and choose one”
 
 When the agent changes the song, the bottom of the screen says so.
+
+## Let it examine the sound {#evaluate}
+
+The agent can make the sound of the whole song without playing it aloud. It then gets numbers for the loudness, the balance of low and high sounds, the stereo width, tracks that get in each other's way, and more. After a change, it can compare the new sound with the old one. An AI that can hear also listens to parts of the song.
+
+- While the sound is made, the bottom of the screen shows how far it is. Press **Stop** to end it.
+- You can edit the song meanwhile. When you start to play or export it, the work of the agent stops.
+- The sound stays in the browser of this device only while the song is open. It is gone when you close the song.
+- The numbers are no marks for good or bad. If you do not like a change, undo it.
 
 ## What it can and cannot do {#limits}
 
 | It can | It cannot |
 |---|---|
 | Make, open, read and change songs | Delete or rename songs |
-| Look for instruments and effects | Export files |
+| Look for instruments and effects, and try sounds | Export files |
 | Play and stop | Change settings or use Google Drive |
+| Examine the sound and the notes, and compare with an earlier sound | Promise that a song is good |
+| Put a song back to what it was when it was examined | Drop your own changes without asking |
 
 ## Undo its changes {#undo}
 
 :icon-undo: **Undo** works for the changes of an agent, too, one edit at a time. Before a big change, [keep a named version](history.md#name).
 
 > [!CAUTION]
-> The agent reads the open song. What happens with that content depends on the terms of the agent that you use.
+> The agent reads the open song. When it examines the sound, it may get the sound of the song, too. What happens with that content depends on the terms of the agent that you use.

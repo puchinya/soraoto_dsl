@@ -1,16 +1,18 @@
 // The engine: loads songs for playing and renders them to audio data.
 import { type AudioFile, type Source, createEngine, descriptorOf, unsupported } from "../../../engine/host/engine.ts";
-import type { Render } from "../../../engine/compiler/song.ts";
+import type { Render, Tap } from "../../../engine/compiler/song.ts";
 import farUrl from "../../../engine/host/far.worker.ts?worker&url";
 import rendererUrl from "../../../engine/host/renderer.worker.ts?worker&url";
 import sinkUrl from "../../../engine/host/sink.ts?worker&url";
 import workerUrl from "../../../engine/host/worker.ts?worker&url";
 import { sameEachTime } from "../../../engine/host/descriptor.ts";
 import { filesOf } from "../../../engine/ui/archive.ts";
-import { withTaps } from "../../../engine/compiler/plan.ts";
+import { withTaps, withTapsAt } from "../../../engine/compiler/plan.ts";
 import { outOf } from "./audio.ts";
 import { type Levels, type LoudnessMeter, loudnessMeter } from "./loudness.ts";
 import { fetchModule } from "./modules.ts";
+import { type Hearer, type Hearing, hear } from "./evaluate/hear.ts";
+import { RATE } from "./evaluate/meter.ts";
 import type { Missing } from "./plugin/bodies.ts";
 import { resourcesOf } from "./plugin/packages.ts";
 import { type Opened, homeOf } from "./plugin/plugins.ts";
@@ -209,3 +211,9 @@ export const stems = (made: Made, { sampleRate, tailLimit, deterministic, channe
     if (faults) throw new Error(`${faulty} failed while rendering`);
   } finally { await song.dispose(); }
 };
+
+/** Renders for whoever measures the song. The mute and solo buttons are not heard. */
+export async function listening(made: Made, { taps, ...what }: Hearing & { taps: { name: string; tap: Tap }[] }, hearer: Hearer, signal: AbortSignal) {
+  const { song, tail } = await open({ ...made, plan: withTapsAt(made, taps) }, RATE, "offline");
+  try { await hear(song, tail, taps.length, what, hearer, signal); } finally { await song.dispose(); }
+}

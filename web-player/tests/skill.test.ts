@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { catalog, compileSong } from "../scripts/songs.ts";
-import { LIMIT, TOPICS } from "../src/core/agent.ts";
+import { TOPICS } from "../src/core/agent.ts";
+import { LIMIT } from "../src/core/answers.ts";
 
 const folder = new URL("../public/skills/soraoto-dsl/", import.meta.url), read = (file: string) => readFileSync(new URL(file, folder), "utf8");
 const files = ["SKILL.md", ...readdirSync(new URL("references/", folder)).map((f) => `references/${f}`)];

@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { descriptorOf } from "../../engine/host/descriptor.ts";
 import { catalog } from "../scripts/songs.ts";
-import { LIMIT, type AgentTool, agentTools, offer } from "../src/core/agent.ts";
+import { LIMIT } from "../src/core/answers.ts";
+import { type AgentTool, agentTools, offer } from "../src/core/agent.ts";
 import { memoryDatabase } from "../src/core/database.ts";
 import { Library } from "../src/core/library.ts";
 import { AgentPlugins } from "../src/core/plugin/agent.ts";
@@ -14,11 +15,12 @@ import { Studio } from "../src/core/studio.ts";
 import { songCompiler } from "../src/core/song.ts";
 import { threads } from "./editor-thread.ts";
 import { FIRST_SONG } from "./first-song.ts";
+import { rendersFor } from "./renders.ts";
 
 const sketch = new WebAssembly.Module(readFileSync(new URL("../../build/engine/sketch.wasm", import.meta.url)));
 const compileSong = songCompiler({ catalog, describe: async (uri) => { if (uri !== "songs/sketch.wasm") throw new Error(`no ${uri}`); return descriptorOf(sketch); } });
 
-async function setUp({ maySound = true, silent = [] as string[] } = {}) {
+async function setUp({ maySound = true, silent = [] as string[], evaluate = {} as Parameters<typeof rendersFor>[1] } = {}) {
   const asked: string[] = [];
   let shown = 0;
   const database = memoryDatabase(), library = new Library(database), bodies = new Bodies(database), t = threads(silent);
@@ -26,9 +28,10 @@ async function setUp({ maySound = true, silent = [] as string[] } = {}) {
   const studio: Studio = new Studio(session, library, { read: async (file) => (file === "index.json" ? JSON.stringify({ songs: [{ id: "first", title: "First Song", category: "x", file: "first.soraoto" }] }) : FIRST_SONG) });
   await studio.start();
   await studio.loadSamples();
-  const tools = agentTools({ studio, plugins: new AgentPlugins({ session, shelf: () => bodies, catalog: async () => catalog, open: async () => ({ module: sketch, resources: new Map(), shared: false }), thread: t.make }), compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, maySound: () => maySound, shown: () => { shown++; } });
-  const use = async (name: string, input: Record<string, unknown> = {}): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input); assert(JSON.stringify(out).length <= LIMIT, `${name}: ${JSON.stringify(out).length}`); return out; };
-  return { tools, use, studio, session, library, bodies, threads: t.made, asked, shown: () => shown };
+  const { renders, hands, writers, ...rest } = rendersFor({ studio, compile: compileSong }, evaluate);
+  const tools = agentTools({ studio, renders, hands, writers, plugins: new AgentPlugins({ session, shelf: () => bodies, catalog: async () => catalog, open: async () => ({ module: sketch, resources: new Map(), shared: false }), thread: t.make }), compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, maySound: () => maySound, shown: () => { shown++; } });
+  const use = async (name: string, input: Record<string, unknown> = {}, signal?: AbortSignal): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input, signal); const said = JSON.stringify((out as { content?: object[] }).content?.[0] ?? out); assert(said.length <= LIMIT, `${name}: ${said.length}`); return out; };
+  return { ...rest, renders, tools, use, studio, session, library, bodies, threads: t.made, asked, shown: () => shown };
 }
 
 test("each tool says what it does, in the length that agents take", async () => {
@@ -38,7 +41,7 @@ test("each tool says what it does, in the length that agents take", async () => 
     assert(description.length <= 500);
     for (const [key, p] of Object.entries(input.properties)) assert(key.length <= 30 && (p as { description: string }).description.length <= 150, `${name}.${key}`);
   }
-  assert.deepEqual(tools.filter((t) => t.reads).map((t) => t.name), ["read_soraoto_skill", "list_sounds", "read_plugin_guide", "list_songs", "read_song", "check_song"]);
+  assert.deepEqual(tools.filter((t) => t.reads).map((t) => t.name), ["read_soraoto_skill", "list_sounds", "read_plugin_guide", "list_songs", "read_song", "check_song", "render_song", "measure_song", "listen_to_song", "compare_renders", "read_notes", "audition_sound"]);
 });
 
 test("the skill, the sounds and the songs", async () => {

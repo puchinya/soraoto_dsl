@@ -1,7 +1,9 @@
 // The files and the session with the real browser and engine.
 import type { Catalog } from "../../../engine/compiler/index.ts";
-import { checkedDescriptor } from "../../../engine/host/engine.ts";
+import { checkedDescriptor, descriptorOf } from "../../../engine/host/engine.ts";
 import { agentTools, offer } from "./agent.ts";
+import { hands as threads } from "./evaluate/hands.ts";
+import { Renders } from "./evaluate/renders.ts";
 import { memoryDatabase, openDatabase } from "./database.ts";
 import { type Channel, Library } from "./library.ts";
 import { coder } from "./material/client.ts";
@@ -12,7 +14,7 @@ import * as player from "./player.ts";
 import { AgentPlugins } from "./plugin/agent.ts";
 import { Bodies, type Shelf } from "./plugin/bodies.ts";
 import type { Thread } from "./plugin/editor.ts";
-import { type Opened, Plugins, installedId, withoutRenderer } from "./plugin/plugins.ts";
+import { type Opened, Plugins, homeOf, installedId, withoutRenderer } from "./plugin/plugins.ts";
 import { SoundServer, type Trouble, servedId } from "./plugin/server.ts";
 import { Users } from "./plugin/users.ts";
 import { Session, messageOf } from "./session.ts";
@@ -96,12 +98,14 @@ player.files.open = openPlugin;
 player.files.body = (sha256, home) => shelfOf(home).get(sha256);
 player.files.absent = (home, { files, slots }) => shelfOf(home).missing(home, files, slots);
 player.files.missing = (plugin, list) => session.say("error", list.some((m) => m.other) ? "status.filesOther" : "status.filesMissing", { plugin, names: list.map((m) => (m.slot ? `${m.slot}/${m.name}` : m.name)).join(", ") });
+/** How often a plugin or a file of one came or went. */
+let changes = 0;
 // Songs may use what was installed, switched off or removed, and a file that came makes a song sound as it says.
-bodies.listen((what) => { if (what === "plugins" || what === "bodies") { compiler = undefined; session.moduleChanged(); } });
+bodies.listen((what) => { if (what === "plugins" || what === "bodies") { changes++; compiler = undefined; session.moduleChanged(); } });
 /** A thread for the instance behind a screen. */
 export const editorThread = (module: string) => { const id = servedId(module); return id !== undefined ? server.thread(id) : new Worker(new URL("./plugin/editor.worker.ts", import.meta.url), { type: "module" }) as unknown as Thread; };
-/** Lets go of files and screens that nothing names any more. */
-export const tidy = async () => { await bodies.clean(); await users.clean(new Set(library.shelf.songs.map((s) => s.id))); };
+/** Lets go of files and screens that nothing names any more, and of what closed tabs left. */
+export const tidy = async () => { await bodies.clean(); await users.clean(new Set(library.shelf.songs.map((s) => s.id))); await cleanRenders(); };
 
 export const session: Session = new Session({
   compile: async (source, read) => (await prepare())(source, read, materials.finder(studio.desk.song?.id)),
@@ -139,6 +143,45 @@ export const studio: Studio = new Studio(session, library, {
   },
 });
 
+/** The sound that is rendered for the agent lies in a folder of this tab, which other tabs leave alone while it has the lock. */
+const RENDERS = "renders", tab = crypto.randomUUID(), lockOf = (name: string) => `soraoto-renders-${name}`;
+let locked: Promise<void> | undefined;
+const hands = threads({
+  // Held until the page goes away.
+  ready: () => (locked ??= new Promise((done) => { void navigator.locks.request(lockOf(tab), () => { done(); return new Promise<void>(() => {}); }); })),
+  async remove(folder) {
+    const [, own, name] = folder.split("/");
+    for (let i = 0; ; i++) {
+      try { await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle(RENDERS)).getDirectoryHandle(own)).removeEntry(name, { recursive: true }); return; }
+      // A thread that was stopped may still hold a file for a moment.
+      catch (e) { if ((e as Error).name === "NotFoundError" || i > 4) return; await new Promise((r) => setTimeout(r, 200)); }
+    }
+  },
+});
+async function cleanRenders() {
+  const folder = await navigator.storage?.getDirectory?.().then((d) => d.getDirectoryHandle(RENDERS)).catch(() => undefined);
+  if (!folder) return;
+  const names: string[] = [];
+  for await (const name of (folder as unknown as { keys(): AsyncIterable<string> }).keys()) if (name !== tab) names.push(name);
+  for (const name of names) await navigator.locks.request(lockOf(name), { ifAvailable: true }, async (lock) => { if (lock) await folder.removeEntry(name, { recursive: true }).catch(() => {}); });
+}
+/** Compiles a text as if it were the open song. */
+const compile = async (text: string) => (await prepare())(text, (name) => studio.textOfModule(name), materials.finder(studio.desk.song?.id));
+/** What the agent rendered of the open song. */
+export const renders = new Renders({
+  studio, compile, hands, folder: `${RENDERS}/${tab}`, listening: player.listening,
+  room: async () => { const e = await navigator.storage.estimate(); return (e.quota ?? 0) - (e.usage ?? 0); },
+  // A sound server does not tell when its plugins change.
+  world: (made) => (made.sources.some((s) => servedId(s.module) !== undefined) ? null : JSON.stringify([changes, made.audio.map((a) => a.sha256)])),
+  async missing(made) {
+    return (await Promise.all(made.sources.filter((s) => s.files || s.slots).map(async ({ id, module, files, slots }) => {
+      const home = homeOf({ id: descriptorOf((await openPlugin(module)).module).id, module });
+      return (await shelfOf(home).missing(home, files, slots)).map((m) => `${id}: ${m.name}`);
+    }))).flat();
+  },
+});
+studio.makeRoom = () => renders.free();
+
 /** Lets the AI agent of the browser use the app. */
 export function offerTools(shown: () => void) {
   // Chrome only tries WebMCP out, and wants a token. One for third parties counts only when a script adds it.
@@ -150,7 +193,7 @@ export function offerTools(shown: () => void) {
   }
   return offer(agentTools({
     studio, shown, plugins: new AgentPlugins({ session, shelf: shelfOf, catalog, open: openPlugin, thread: editorThread }),
-    compile: async (text) => (await prepare())(text, (name) => studio.textOfModule(name), materials.finder(studio.desk.song?.id)),
+    compile, renders, hands, writers,
     async skill(file) {
       const response = await fetch(new URL(`skills/soraoto-dsl/${file}`, document.baseURI));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

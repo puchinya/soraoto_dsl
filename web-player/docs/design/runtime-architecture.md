@@ -40,6 +40,7 @@
 | `src/core/highlight.ts` | 編集欄の語の種類。コンパイラの`lexer.ts`の定義を使う |
 | `src/core/log.ts` | 動作の記録 |
 | `src/core/agent.ts` | AIエージェントに出すツールと、WebMCPへの登録 |
+| `src/core/evaluate/` | [AIエージェントによる曲の評価](agent-evaluation-design.md)。描画の管理、測定、比較、試聴、試奏 |
 | `src/core/page.ts` | 上の処理を、実際のブラウザとエンジンにつなぐ |
 | `src/sw.ts` | Service Worker。アプリのファイルを入れておき、通信できないときに返す |
 | `src/signin.ts` | Googleへのサインインの窓 |

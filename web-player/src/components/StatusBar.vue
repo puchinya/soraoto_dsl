@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { moduleOf } from "../core/song.ts";
-import { connect, server, studio } from "../core/page.ts";
+import { connect, renders, server, studio } from "../core/page.ts";
 import { CLIENT } from "../core/sync/client.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
@@ -27,8 +27,11 @@ const read = ref(false);
 let later = 0;
 watch(() => store.state.status, (s) => { clearTimeout(later); read.value = false; if (s.tone !== "error") later = window.setTimeout(() => { read.value = true; }, 6000); }, { immediate: true });
 onUnmounted(() => clearTimeout(later));
+/** How far the render of the agent is. Nothing sounds, so this is the only sign of it. */
+const share = ref<number | null>(null);
+onUnmounted(renders.listen((s) => { share.value = s === null ? null : Math.floor(100 * s); }));
 /** A phone held upright has the row only when there is something to tell. What it says is still read aloud. */
-const quiet = computed(() => desk.upright && !warnings.value && !(desk.problems && (list.value.length || store.state.failure)) && (!store.state.rendering || !!failed.value) && (read.value || store.state.status.tone === "error" || ROUTINE.includes(store.state.status.key)) && !(it.shown && it.tone === "bad"));
+const quiet = computed(() => desk.upright && share.value === null && !warnings.value && !(desk.problems && (list.value.length || store.state.failure)) && (!store.state.rendering || !!failed.value) && (read.value || store.state.status.tone === "error" || ROUTINE.includes(store.state.status.key)) && !(it.shown && it.tone === "bad"));
 async function go(d: (typeof list.value)[number]) {
   const name = moduleOf(d.file);
   if (name) { const row = files.shelf.modules.find((m) => m.name === name && !m.gone); if (row) await studio.openModule(row.id); desk.front = "module"; } else desk.front = "song";
@@ -48,6 +51,7 @@ async function go(d: (typeof list.value)[number]) {
       <template v-if="errors"><AppIcon name="error" />{{ t("problems.errors", { n: errors }) }}</template><template v-if="warnings"><AppIcon name="warning" />{{ t("problems.warnings", { n: warnings }) }}</template><template v-if="!list.length"><AppIcon name="check" />{{ t("problems.none") }}</template>
     </button>
     <span id="status" aria-live="polite" :class="store.state.status.tone" :data-status="store.state.status.key">{{ text }}</span>
+    <span v-if="share !== null" id="agentRender" class="agent dim">{{ t("status.agentRenders", { percent: share }) }}<button type="button" class="stop" @click="renders.stop('The user stopped it.')">{{ t("status.stopRender") }}</button></span>
     <span v-if="store.state.rendering && !failed" id="rendering" class="dim" :data-late="store.state.rendering.late">{{ t("status.making", { ready: store.state.rendering.ready, total: store.state.rendering.total }) }}{{ store.state.rendering.left ? ` · ${t("status.left", { n: store.state.rendering.left })}` : "" }}</span>
     <LoudnessMeter class="wide" />
     <button v-if="it.shown && !quiet" id="serverState" type="button" class="drive" :data-server="it.state.mode" :title="t(it.state.mode === 'lost' ? 'server.again' : 'server.settings')" @click="it.state.mode === 'lost' ? server.again() : (it.open = true)"><i class="dot" :class="it.tone" /><AppIcon name="server" /><span class="wide">{{ t(`server.${it.state.mode}`) }}</span></button>

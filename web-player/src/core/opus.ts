@@ -1,5 +1,5 @@
 // Ogg Opus (RFC 7845, RFC 3533): a royalty-free lossy format. Where the browser can encode the packets, this file writes the container.
-import type { Writer, WriterOptions } from "./formats.ts";
+import { BITRATE, type Writer, type WriterOptions } from "./formats.ts";
 
 const RATE = 48000, CHUNK = RATE / 10;
 const CRC = new Uint32Array(256);
@@ -54,12 +54,12 @@ export function mux(packets: Packet[], { channels, preSkip, frames, tags = {}, s
   return join(pages);
 }
 
-const configOf = (channels: number) => ({ codec: "opus", sampleRate: RATE, numberOfChannels: channels, bitrate: 160000 });
+const configOf = (channels: number, bitrate = BITRATE) => ({ codec: "opus", sampleRate: RATE, numberOfChannels: channels, bitrate });
 /** Not every browser can. */
 export const canEncodeOpus = async (channels: number) => typeof AudioEncoder !== "undefined" && !!(await AudioEncoder.isConfigSupported(configOf(channels)).catch(() => null))?.supported;
 
 /** Encodes with the browser. */
-export function opusWriter({ channels, frames, tags }: WriterOptions): Writer {
+export function opusWriter({ channels, frames, tags, bitrate }: WriterOptions): Writer {
   const packets: Packet[] = [];
   let head: Uint8Array | undefined, failure: Error | undefined, data = new Float32Array(CHUNK * channels), held = 0, sent = 0;
   const encoder = new AudioEncoder({
@@ -72,7 +72,7 @@ export function opusWriter({ channels, frames, tags }: WriterOptions): Writer {
       packets.push({ data, samples: Math.round((chunk.duration || 20000) * RATE / 1e6) });
     },
   });
-  encoder.configure(configOf(channels));
+  encoder.configure(configOf(channels, bitrate));
   async function send() {
     if (failure) return;
     const audio = new AudioData({ format: "f32-planar", sampleRate: RATE, numberOfFrames: CHUNK, numberOfChannels: channels, timestamp: Math.round(sent / RATE * 1e6), data });

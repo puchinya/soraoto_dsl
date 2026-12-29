@@ -15,6 +15,8 @@ export const FORMATS: Record<FileFormat, { name: string; extension: string; type
 };
 /** The one sample rate of Opus. */
 export const OPUS_RATE = 48000;
+/** Bits per second of Opus where nobody chose. */
+export const BITRATE = 160000;
 
 /** What a file can say of the song, by the names of the settings of the song. */
 export const TAGS = ["title", ...INFO] as const;
@@ -30,7 +32,7 @@ export function tagsOf(song: Pick<Song, "title" | "info">, names: readonly TagNa
 /** Interleaved: integers of the bit depth, or floats when it is 32. */
 export type Samples = Int32Array<ArrayBuffer> | Float32Array<ArrayBuffer>;
 /** `frames` is the exact length. A WAV has no tags. */
-export interface WriterOptions { sampleRate: number; channels: number; bitDepth: number; frames: number; tags: Record<string, string> }
+export interface WriterOptions { sampleRate: number; channels: number; bitDepth: number; frames: number; tags: Record<string, string>; /** Bits per second of Opus. */ bitrate?: number }
 /** The samples belong to the writer from then on. What goes wrong is told by `end`. */
 export interface Writer { write(samples: Samples): Promise<void> | void; end(): Promise<Blob> }
 export type OpenWriter = (format: FileFormat, options: WriterOptions) => Writer;

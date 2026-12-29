@@ -11,6 +11,7 @@
 | マニュアル、アプリの中のヘルプ、例を開く | [`manual-behavior.md`](manual-behavior.md) |
 | 端末へのインストール、通信できないときの動作、更新 | [`app-behavior.md`](app-behavior.md) |
 | AIエージェント(WebMCP)に出すツールと、文法のスキル | [`agent-behavior.md`](agent-behavior.md) |
+| AIエージェントによる曲の評価(描画、測定、試聴、比較、試奏) | [`agent-evaluation-behavior.md`](agent-evaluation-behavior.md) |
 | ブラウザのPluginホストの約束 | [`plugin-host-profile.md`](plugin-host-profile.md) |
 | MIDI、GarageBand、WAVの書き出し | [`export-behavior.md`](export-behavior.md) |
 | 公開するサンプル曲と、クラシック曲の出典 | [`public-sample-catalog.md`](public-sample-catalog.md) |
