@@ -53,6 +53,18 @@ test("an agent understands an external plugin, sets its state and runs a command
   expect(await use(page, "run_plugin_command", { place: "Lead.sound", command: "hang" })).toMatchObject({ done: false, source: "external" });
 });
 
+test("an agent uses a plugin that the user installed, as long as it is switched on", async ({ page }) => {
+  await page.goto("./"); await ready(page); await use(page, "create_song", { text: SONG });
+  await page.locator('[data-shows="plugins"]').click(); const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator("#addPlugin").click()]);
+  await chooser.setFiles({ name: "x.wasm", mimeType: "application/wasm", buffer: readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url)) });
+  const menu = page.getByRole("button", { name: "Menu of Example Sketch" }), found = async () => (await use(page, "list_sounds", { find: "sketch" })).not_in_song; await expect(menu).toBeVisible();
+  const [line] = await found(); expect(line).toMatch(/^import plugin ExampleSketch from "\.\/Plugins\/.+\.wasm"$/);
+  await menu.click(); await page.getByRole("menuitem", { name: "Switch off" }).click(); await expect.poll(found).toBeUndefined();
+  await menu.click(); await page.getByRole("menuitem", { name: "Switch on" }).click(); await expect.poll(found).toEqual([line]);
+  const { sound } = await use(page, "run_plugin_command", { name: "ExampleSketch", command: "shape", arguments: ["square"] });
+  expect(await use(page, "create_song", { text: `${line}\n${SONG.replace("SuperSynth.ep_keys", sound)}` })).toMatchObject({ created: true, ok: true });
+});
+
 /** The files of the renders in the private folder of the browser, by the folder of their tab. Read anew when one goes away meanwhile. */
 const kept = (page: Page) => page.evaluate(async () => {
   const root = await navigator.storage.getDirectory();

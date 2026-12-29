@@ -4,6 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = Number(process.env.PLAYER_TEST_PORT ?? 5391), UNSHARED = PORT + 1;
 /** Without sound: `mute-audio` and `volume_scale` silence the browser. WebKit has no such switch, so it does not play here. */
 const chromium = { ...devices["Desktop Chrome"], launchOptions: { args: ["--mute-audio"] } };
+/** WebMCP is behind a switch as long as Chrome only tries it out. */
+const tooled = { ...chromium, launchOptions: { args: ["--mute-audio", "--enable-features=WebMCP"] } };
 const firefox = { ...devices["Desktop Firefox"], launchOptions: { firefoxUserPrefs: { "media.volume_scale": "0.0", "media.autoplay.default": 0 } } };
 
 /** The page of a server without the headers for shared memory, so that one thread computes everything. */
@@ -42,7 +44,7 @@ export default defineConfig({
     { name: "voices", testMatch: "voices.spec.ts", use: chromium },
     { name: "voices-webkit", testMatch: "voices.spec.ts", grepInvert: /plays/, use: devices["Desktop Safari"] },
     { name: "voices-firefox", testMatch: "voices.spec.ts", use: firefox },
-    { name: "server", testMatch: "server.spec.ts", use: chromium },
+    { name: "server", testMatch: "server.spec.ts", use: tooled },
     { name: "server-firefox", testMatch: "server.spec.ts", use: firefox },
     { name: "phone", testMatch: "phone.spec.ts", use: chromium },
     { name: "phone-firefox", testMatch: "phone.spec.ts", use: firefox },
@@ -50,8 +52,7 @@ export default defineConfig({
     { name: "sync", testMatch: "sync.spec.ts", use: chromium },
     { name: "sync-webkit", testMatch: "sync.spec.ts", use: devices["Desktop Safari"] },
     { name: "sync-firefox", testMatch: "sync.spec.ts", use: firefox },
-    // WebMCP is behind a switch as long as Chrome only tries it out.
-    { name: "agent", testMatch: "agent.spec.ts", use: { ...chromium, launchOptions: { args: ["--mute-audio", "--enable-features=WebMCP"] } } },
+    { name: "agent", testMatch: "agent.spec.ts", use: tooled },
     { name: "play-chrome", testMatch: "play.spec.ts", use: chrome },
     { name: "play-firefox", testMatch: "play.spec.ts", use: firefox },
     { name: "unshared-chrome", testMatch: /(play|plugin|voices|audio)\.spec\.ts/, use: { ...chrome, ...unshared } },

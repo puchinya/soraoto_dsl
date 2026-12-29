@@ -33,6 +33,7 @@ For example, you can ask:
 - “Correct the errors in this song”
 - “Check whether the chorus sounds muddy, and fix it”
 - “Try a few sounds for the bass and choose one”
+- “Let VOICEVOX of the sound server sing these lyrics”
 
 When the agent changes the song, the bottom of the screen says so.
 
@@ -66,8 +67,8 @@ When something is a matter of taste, the agent may ask you on the screen. The qu
 | It can | It cannot |
 |---|---|
 | Make, open, read and change songs | Delete or rename songs |
-| Look for instruments and effects, and try sounds | Export files |
-| Play and stop | Change settings or use Google Drive |
+| Look for instruments and effects, and try sounds. It can also use instruments of the [sound server](sound-server.md) that the song does not use yet | Export files |
+| Play and stop | Change settings, use Google Drive, connect the sound server, or add files such as voice models |
 | Examine the sound and the notes, and compare with an earlier sound | Promise that a song is good |
 | Ask what you prefer | Decide your taste for you |
 | Put a song back to what it was when it was examined | Drop your own changes without asking |
@@ -77,4 +78,4 @@ When something is a matter of taste, the agent may ask you on the screen. The qu
 :icon-undo: **Undo** works for the changes of an agent, too, one edit at a time. Before a big change, [keep a named version](history.md#name).
 
 > [!CAUTION]
-> The agent reads the open song. When it examines the sound, it may get the sound of the song, too. What happens with that content depends on the terms of the agent that you use.
+> The agent reads the open song and the list of the instruments that you can use. When it examines the sound, it may get the sound of the song, too. What happens with that content depends on the terms of the agent that you use.

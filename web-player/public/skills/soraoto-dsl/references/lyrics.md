@@ -17,3 +17,4 @@ arrangement { Verse Verse(lyrics: 2) }
 - The number of units must fit the number of notes.
 - `lyrics 2` is for a second time through; `Verse(lyrics: 2)` chooses it.
 - The built-in voice sings a vowel. It does not speak the words.
+- A plugin may sing them: search the sounds for `sing` or `voice`, and try each language of the user, too. Put its `import plugin` line at the top.

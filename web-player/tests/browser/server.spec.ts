@@ -1,6 +1,6 @@
 // The sound server of this computer (spec §71) with the page: the real programs of the repository soraoto_sound_server. Nothing is heard.
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type Page, expect, test } from "@playwright/test";
@@ -18,7 +18,7 @@ async function start(more: string[] = []) {
   const line = await new Promise<string>((done) => server!.stdout!.once("data", (d) => done(String(d))));
   port = Number(/:(\d+)\//.exec(line)![1]);
 }
-const stop = async () => { if (server?.exitCode === null) { const over = new Promise((r) => server!.once("exit", r)); server.kill(); await over; } };
+const stop = async () => { if (server?.exitCode === null && server.signalCode === null) { const over = new Promise((r) => server!.once("exit", r)); server.kill(); await over; } };
 test.beforeEach(async () => { home = mkdtempSync(path.join(tmpdir(), "sound-server-")); port = 0; await start(); });
 test.afterEach(async () => { await stop(); rmSync(home, { recursive: true, force: true }); });
 
@@ -201,4 +201,25 @@ test("VOICEVOX: terms, files, a voice in its screen, and a song", async ({ page 
   await page.locator("#playBtn").click();
   await says(page, "status.finished");
   expect(await peakOf(page)).toBeGreaterThan(0.05);
+});
+
+test("an agent finds VOICEVOX before a song has it, chooses a voice and makes a song that sings", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium has WebMCP"); test.skip(!existsSync(path.join(voices, "voices/s0.vvm")), "the voice is not here");
+  await stop();
+  // The files that the user put there before.
+  for (const [to, from] of [["runtime", "runtime/lib/libvoicevox_onnxruntime.dylib"], ["models", "voices/s0.vvm"]]) { const at = path.join(home, "resources/plugins/voicevox", to); mkdirSync(at, { recursive: true }); cpSync(path.join(voices, from), path.join(at, path.basename(from))); }
+  await start(); await connected(page);
+  const use = async (name: string, input: object = {}): Promise<any> => JSON.parse(await page.evaluate(async ([name, input]) => { const { modelContext } = document as any; return modelContext.executeTool((await modelContext.getTools()).find((t: { name: string }) => t.name === name), input); }, [name, input] as const));
+  const found = await use("list_sounds", { find: "voicevox" }), [line] = found.not_in_song;
+  expect(line).toBe('import plugin VOICEVOX from "server:voicevox"');
+  expect((await use("read_plugin_guide", { name: "VOICEVOX" })).text).toContain("歌詞"); expect(JSON.stringify(await use("read_plugin_guide", { name: "VOICEVOX", topic: "commands" }))).toContain("models/s0.vvm");
+  const models = ["models/s0.vvm"], all = async (command: string) => { const out: { value: string | number; label: string }[] = []; for (let from: number | undefined = 1; from;) { const part = await use("run_plugin_command", { name: "VOICEVOX", command, arguments: [models], from }); expect(part.done, JSON.stringify(part)).toBe(true); out.push(...part.result); from = part.next_from; } return out; };
+  const singers = await all("voices"), teachers = await all("teachers"); expect(singers.length).toBeGreaterThan(20); expect(new Set(singers.map((v) => v.value)).size).toBe(singers.length);
+  const { sound, changed_song } = await use("run_plugin_command", { name: "VOICEVOX", command: "choose", arguments: [models, Number(singers[0].value), Number(teachers[0].value)] });
+  expect(changed_song).toBe(false); expect(sound).toContain("slots"); await expect(page.locator(".cm-content")).not.toContainText("VOICEVOX");
+  expect(await use("create_song", { text: `${line}\ntitle: "Sung"\ntempo: 120\ntrack Vocal { sound: ${sound}  performance: vocal { language: "ja-JP" } }\nsection A 1 { Vocal { @4 c4 d e f | }  Vocal.lyrics { "ど れ み ふぁ" } }\n` })).toMatchObject({ created: true, ok: true });
+  let out = await use("render_song"); while (out.rendering) out = await use("render_song");
+  expect(out.error).toBeUndefined(); expect(out.lufs).toBeGreaterThan(-50);
+  await stop(); await expect(mode(page)).toHaveAttribute("data-server", "lost"); await use("open_song", { id: "jazz-blue-lantern" });
+  expect((await use("run_plugin_command", { name: "VOICEVOX", command: "voices", arguments: [models] })).unavailable).toContain("not connected");
 });

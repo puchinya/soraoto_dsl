@@ -8,7 +8,7 @@ import { LIMIT } from "../src/core/answers.ts";
 import { type AgentTool, agentTools, announce, offer } from "../src/core/agent.ts";
 import { memoryDatabase } from "../src/core/database.ts";
 import { Library } from "../src/core/library.ts";
-import { AgentPlugins } from "../src/core/plugin/agent.ts";
+import { AgentPlugins, type Offer } from "../src/core/plugin/agent.ts";
 import { Bodies, addToSlot } from "../src/core/plugin/bodies.ts";
 import { type Services, Session } from "../src/core/session.ts";
 import { Studio } from "../src/core/studio.ts";
@@ -18,9 +18,9 @@ import { FIRST_SONG } from "./first-song.ts";
 import { rendersFor } from "./renders.ts";
 
 const sketch = new WebAssembly.Module(readFileSync(new URL("../../build/engine/sketch.wasm", import.meta.url)));
-const compileSong = songCompiler({ catalog, describe: async (uri) => { if (uri !== "songs/sketch.wasm") throw new Error(`no ${uri}`); return descriptorOf(sketch); } });
+const compileSong = songCompiler({ catalog, describe: async (uri) => { if (!["songs/sketch.wasm", "server:sketch"].includes(uri)) throw new Error(`no ${uri}`); return descriptorOf(sketch); } });
 
-async function setUp({ maySound = true, silent = [] as string[], evaluate = {} as Parameters<typeof rendersFor>[1] } = {}) {
+async function setUp({ maySound = true, silent = [] as string[], offers = [] as Offer[], evaluate = {} as Parameters<typeof rendersFor>[1] } = {}) {
   const asked: string[] = [];
   let shown = 0;
   const database = memoryDatabase(), library = new Library(database), bodies = new Bodies(database), t = threads(silent);
@@ -29,7 +29,7 @@ async function setUp({ maySound = true, silent = [] as string[], evaluate = {} a
   await studio.start();
   await studio.loadSamples();
   const { renders, asks, hands, writers, ...rest } = rendersFor({ studio, compile: compileSong }, evaluate);
-  const tools = agentTools({ studio, renders, asks, hands, writers, plugins: new AgentPlugins({ session, shelf: () => bodies, catalog: async () => catalog, open: async () => ({ module: sketch, resources: new Map(), shared: false }), thread: t.make }), compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, maySound: () => maySound, shown: () => { shown++; } });
+  const tools = agentTools({ studio, renders, asks, hands, writers, plugins: new AgentPlugins({ session, shelf: () => bodies, catalog: async () => catalog, offers: async () => offers, open: async () => ({ module: sketch, resources: new Map(), shared: false }), thread: t.make }), compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, maySound: () => maySound, shown: () => { shown++; } });
   const use = async (name: string, input: Record<string, unknown> = {}, signal?: AbortSignal): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input, signal); const said = JSON.stringify((out as { content?: object[] }).content?.[0] ?? out); assert(said.length <= LIMIT, `${name}: ${said.length}`); return out; };
   return { ...rest, renders, tools, use, studio, session, library, bodies, threads: t.made, asked, shown: () => shown };
 }
@@ -294,6 +294,42 @@ test("a command takes files that are there, and cannot write or delete any", asy
   const text = session.document!.text;
   for (const command of ["store", "forget"]) { const out = await run(command); assert.deepEqual([out.done, /only the user/.test(out.error)], [false, true], `${command}: ${out.error}`); }
   assert.deepEqual([await rows(), session.document!.text], [before, text]);
+});
+
+const OFFER: Offer = { plugin: "sketch", name: "Sketch", path: "server:sketch", module: "server:sketch", version: "1", descriptor: async () => descriptorOf(sketch) };
+const LINE = 'import plugin Sketch from "server:sketch"';
+test("a plugin that the song does not import is found, explained and used with the line that is given", async () => {
+  const { use, studio, session, bodies, threads } = await setUp({ offers: [OFFER] });
+  // Before any song is open.
+  assert(((await whole(use, "list_sounds", {}, "sounds")) as string[]).some((l) => l.startsWith("Sketch: external") && l.endsWith(LINE)));
+  await studio.addSong(FIRST_SONG); const text = session.document!.text;
+  const found = await use("list_sounds", { find: "sketch" });
+  assert.match(found.found[0], /^Sketch: external instrument/); assert.deepEqual([found.source, found.not_in_song], ["external", [LINE]]);
+  assert.deepEqual((await use("list_sounds", { find: "faded out" })).not_in_song, [LINE]);
+  assert.match((await use("list_sounds", { name: "Sketch" })).not_in_song, /import plugin Sketch/);
+  for (const topic of ["guide", "state", "commands"]) { const out = await use("read_plugin_guide", { name: "Sketch", topic }); assert(!out.error, out.error); assert(out.not_in_song.endsWith(LINE)); await whole(use, "read_plugin_guide", { name: "Sketch", topic }, topic === "guide" ? "text" : topic); }
+  const run = (command: string, args: unknown[] = [], more = {}) => use("run_plugin_command", { name: "Sketch", command, arguments: args, ...more });
+  const shapes = await run("shapes"); assert.deepEqual([shapes.done, shapes.changed_song, shapes.sound, shapes.source], [true, false, undefined, "external"]);
+  assert.deepEqual((await run("shapes", [], { from: 2 })).result, shapes.result.slice(1));
+  const made = await run("shape", [shapes.result[0].value]);
+  assert.match(made.sound, /^Sketch \{\n  state \{/); assert.equal(session.document!.text, text);
+  for (const command of ["store", "forget"]) assert.match((await run(command)).error, /only the user/);
+  assert.deepEqual([(await bodies.all()).length, session.document!.text], [0, text]);
+  assert.match((await run("explode")).error, /no command/); assert.match((await use("run_plugin_command", { command: "shapes" })).error, /either/);
+  assert(threads.every((t) => t.ended), "no instance is left");
+  // Line and text go into a song as they are. Then the song has it, and nothing more is said.
+  assert.deepEqual(await use("create_song", { text: `${LINE}\ntitle: "Used"\ntrack Lead { sound: ${made.sound} }\nsection A 1 { Lead { c4:4 | } }\n` }), { created: true, title: "Used", ok: true });
+  assert.equal((await use("list_sounds", { find: "sketch" })).not_in_song, undefined); assert.equal((await use("list_sounds", { name: "Sketch" })).not_in_song, undefined);
+});
+
+test("a plugin that is offered takes no name that is in use, and tells when it is away", async () => {
+  const more = ["One", "Two"].map((id): Offer => ({ ...OFFER, plugin: id, name: "Super Synth", path: `server:${id}`, module: `server:${id}` })), broken: Offer = { ...OFFER, plugin: "bad", path: "server:bad", module: "server:bad", descriptor: async () => { throw new Error("no"); } };
+  const { use, studio, threads } = await setUp({ offers: [{ ...OFFER, away: "The sound server is not connected." }, ...more, broken] });
+  await studio.addSong('title: "Own"\ntrack Sketch { sound: SuperSynth }\nsection A 1 { Sketch { c4:4 | } }\n');
+  const lines = (await whole(use, "list_sounds", {}, "sounds")) as string[], names = lines.map((l) => l.split(":")[0]);
+  assert.deepEqual(names.slice(-3), ["Sketch2", "SuperSynth2", "SuperSynth3"]); assert.equal(new Set(names).size, names.length);
+  assert.match((await use("list_sounds", { name: "Sketch2" })).unavailable, /not connected/);
+  const out = await use("run_plugin_command", { name: "Sketch2", command: "shapes" }); assert.deepEqual([out.done, /not connected/.test(out.unavailable), threads.length], [false, true, 0]);
 });
 
 test("a plugin that does not answer or breaks stops nothing", async () => {

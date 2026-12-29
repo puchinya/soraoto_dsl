@@ -19,7 +19,7 @@ master { effects { Limiter { ceiling: -1db } } }
 section A 1 { Lead { @1 c4 | }  LeadDouble = Lead  Bass { @1 c2 | }  Drums { Kick: x...x...x...x... | } }
 ```
 
-- A sound or effect is `Name`, `Name.preset`, or either with `{ parameter: value }`. Look the names up.
+- A sound or effect is `Name`, `Name.preset`, or either with `{ parameter: value }`. Look the names up. A plugin needs its line at the top: `import plugin Name from "..."`, as the search gives it.
 - Units: `-6db 2khz 25ms 0.4s 12st`. `pan` is -1 to 1.
 - Effects run in the order written. On a bus for sends, set `mix: 1.0`.
 - `group Band { track A { ... } track B { ... }  gain: -2db }` mixes tracks together.
