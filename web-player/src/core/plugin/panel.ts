@@ -41,7 +41,8 @@ export interface Port {
   preview(values: Record<string, Value>): void;
   calm(): void;
   copy(text: string): Promise<void>;
-  note(pitch: number, velocity: number): void;
+  /** `holds`: the user holds something on a canvas, which ends the note. Nothing ends the one of a button. */
+  note(pitch: number, velocity: number, holds: boolean): void;
   hush(): void;
   menu(items: { id: number; label: string; checked?: boolean | null; enabled?: boolean | null }[], chosen: (id: number | null) => void, canvas?: string): void;
   /** Files that the user chooses. */
@@ -265,7 +266,7 @@ export class Panel {
       case "write_file": await this.#write(editor, a); break;
       case "delete_file": await this.#delete(a); break;
       case "state_changed": this.#pending[a.target as Target] = true; break;
-      case "note_on": this.#sounding = true; this.#port.note(a.pitch as number, a.velocity as number); break;
+      case "note_on": this.#sounding = true; this.#port.note(a.pitch as number, a.velocity as number, canvas !== undefined); break;
       case "note_off": this.#sounding = false; this.#port.hush(); break;
       case "show_menu": this.#port.menu(a.items as { id: number; label: string }[], (id) => this.send({ canvas: canvas ?? null, kind: "menu", id }), canvas); break;
       case "show_view": this.show(a.state as string, a.value as string); break;
@@ -391,7 +392,7 @@ export class Panel {
     if (s.kind === "set") this.#pending.values[s.parameter] = s.value;
     else if (s.kind === "reset") this.#pending.values[s.parameter] = this.usual(s.parameter);
     else if (s.kind === "show") this.show(s.state, s.value);
-    else if (s.kind === "play") this.#port.note(s.pitch, 0.8);
+    else if (s.kind === "play") this.#port.note(s.pitch, 0.8, false);
     else if (s.kind === "preset") this.#pending.preset = s.name;
     else if (s.kind === "run" || s.kind === "save" || s.kind === "copy") return this.#command(s.command, s.args, s.kind === "save" ? s.slot : undefined, s.kind === "copy");
     return true;
