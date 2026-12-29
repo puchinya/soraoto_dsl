@@ -13,10 +13,10 @@ import { MidiKeys } from "./midi.ts";
 import { fetchFile, fetchModule, urlOf } from "./modules.ts";
 import * as player from "./player.ts";
 import { opus } from "./opus-reader.ts";
-import { AgentPlugins } from "./plugin/agent.ts";
+import { AgentPlugins, type Offer } from "./plugin/agent.ts";
 import { Bodies, type Shelf } from "./plugin/bodies.ts";
 import type { Thread } from "./plugin/editor.ts";
-import { type Opened, Plugins, homeOf, installedId, withoutRenderer } from "./plugin/plugins.ts";
+import { type Opened, Plugins, homeOf, importPath, installedId, moduleOf, withoutRenderer } from "./plugin/plugins.ts";
 import { SoundServer, type Trouble, servedId } from "./plugin/server.ts";
 import { Users } from "./plugin/users.ts";
 import { Session, messageOf } from "./session.ts";
@@ -188,6 +188,15 @@ studio.makeRoom = () => renders.free();
 /** What the agent asks the user. */
 export const asks = new Questions(session);
 
+/** What a song could import: the instruments of the sound server, and what the user installed and did not switch off. */
+async function offers(): Promise<Offer[]> {
+  await server.ready;
+  const { mode, plugins: served } = server.state, installed = (await plugins.all().catch(() => [])).filter((p) => p.origin === "user" && !p.off && !p.gone);
+  return [
+    ...served.map((p) => ({ plugin: p.plugin, name: p.name, path: importPath(p), module: moduleOf(p), version: p.sha256, descriptor: async () => server.descriptor(p.plugin), ...(mode !== "on" ? { away: "The sound server is not connected. Ask the user to connect it." } : p.state === "broken" && { away: `The sound server cannot run it: ${p.reason ?? "it is broken"}` }) })),
+    ...installed.map((p) => ({ plugin: p.plugin, name: p.name, path: importPath(p), module: moduleOf(p), version: p.sha256, descriptor: async () => descriptorOf((await plugins.installed(p.plugin)).module) })),
+  ];
+}
 /** Lets the AI agent of the browser use the app once `ready` settles. Agents are told at once that tools will come. */
 export function offerTools(ready: Promise<void>, shown: () => void) {
   // Chrome only tries WebMCP out, and wants a token. One for third parties counts only when a script adds it.
@@ -198,7 +207,7 @@ export function offerTools(ready: Promise<void>, shown: () => void) {
     document.head.append(meta);
   }
   const browser = { document: document as never, window: window as never }, offered = ready.then(() => offer(agentTools({
-    studio, shown, plugins: new AgentPlugins({ session, shelf: shelfOf, catalog, open: openPlugin, thread: editorThread }),
+    studio, shown, plugins: new AgentPlugins({ session, shelf: shelfOf, catalog, offers, open: openPlugin, thread: editorThread }),
     compile, renders, asks, hands, writers,
     async skill(file) {
       const response = await fetch(new URL(`skills/soraoto-dsl/${file}`, document.baseURI));

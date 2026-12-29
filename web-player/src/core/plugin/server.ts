@@ -313,6 +313,12 @@ export class SoundServer {
     const { d, name, module } = await this.#made(id), quality = exact ? "exact" : this.#state.quality, named = (q: Quality) => (q === "exact" ? name : `${name} ${q}`);
     return { module, resources: new Map(), shared: true, ...(d.renderer && { renderer: { id: named(quality), also: QUALITIES.slice(0, QUALITIES.indexOf(quality)).map(named), port: async () => this.#renderer(id, d, quality) } }) };
   }
+  /** What an instrument says about itself, without its program. */
+  descriptor(id: string): Descriptor {
+    const p = this.#seen.plugins.find((x) => x.id === id);
+    if (!p) throw new Error(`The sound server has no plugin ${id}`);
+    return decode(p.descriptor) as Descriptor;
+  }
   async #made(id: string) {
     await this.ready;
     const p = this.#seen.plugins.find((x) => x.id === id);

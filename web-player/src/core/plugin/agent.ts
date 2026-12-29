@@ -1,4 +1,4 @@
-// The plugins of the open song for an AI agent: what they are, whether their states are right, and their commands (spec §70.3, §70.12).
+// The plugins of the open song, and those that it could import, for an AI agent: what they are, whether their states are right, and their commands (spec §70.3, §70.12).
 // It works with instances of its own, as the screens do. Nothing here reaches the instance that sounds.
 import { type CatalogEntry, catalogEntry } from "../../../../engine/compiler/catalog.ts";
 import type { Catalog } from "../../../../engine/compiler/index.ts";
@@ -6,19 +6,24 @@ import { resolve } from "../../../../engine/compiler/names.ts";
 import type { Device } from "../../../../engine/compiler/song.ts";
 import { type SlotFiles, stateBytes, writeState } from "../../../../engine/compiler/state.ts";
 import { descriptorOf } from "../../../../engine/host/descriptor.ts";
-import { editDevice, nodeOf, valuesOf } from "../../edit/device.ts";
+import type { Descriptor } from "../../../../engine/host/types.ts";
+import { importPlugin } from "../../edit/definitions.ts";
+import { type DeviceEdit, editDevice, nodeOf, valuesOf } from "../../edit/device.ts";
+import { deviceText } from "../../edit/state.ts";
 import type { Song } from "../../edit/tree.ts";
 import type { Session } from "../session.ts";
 import { type Made, SONG } from "../song.ts";
 import type { Resource, Shelf } from "./bodies.ts";
 import { Editor, type FileOf, type Thread } from "./editor.ts";
 import { GUIDE, type Package, packageOf } from "./packages.ts";
-import { type Given, Panel } from "./panel.ts";
+import { type Given, type Now, Panel } from "./panel.ts";
 import { type Opened, homeOf } from "./plugins.ts";
 
-export interface Plugins { session: Session; /** Where the files of a plugin are, by its folder. */ shelf(home: string): Shelf; catalog(): Promise<Catalog>; open(module: string): Promise<Opened>; thread(module: string): Thread }
-/** A name that a song can use. `external`: somebody else wrote it and its texts. */
-export interface Known { name: string; entry: CatalogEntry; external: boolean }
+export interface Plugins { session: Session; /** Where the files of a plugin are, by its folder. */ shelf(home: string): Shelf; catalog(): Promise<Catalog>; offers(): Promise<Offer[]>; open(module: string): Promise<Opened>; thread(module: string): Thread }
+/** A plugin that is here and that a song can import. `version` is another one when its program is. `away`: why it cannot work now. */
+export interface Offer { plugin: string; name: string; path: string; module: string; version: string; away?: string; descriptor(): Promise<Descriptor> }
+/** A name that a song can use. `external`: somebody else wrote it and its texts. `import`: the line that the open song still needs for it. */
+export interface Known { name: string; entry: CatalogEntry; external: boolean; import?: string; away?: string }
 export interface Placed extends Known { place: string; channel: string; device: Device; index: number | null }
 export interface StateError { place: string; key: string; reason: string; external: boolean }
 export interface Checked { errors: StateError[]; /** Places whose plugin could not tell, and why. */ unchecked: { place: string; reason: string }[] }
@@ -31,9 +36,10 @@ export class AgentPlugins {
   #on: Plugins;
   /** What a plugin said about a state, by the plugin and all that it was given. */
   #said = new Map<string, { path: string; message: string }[]>();
+  #entries = new Map<string, CatalogEntry>();
   constructor(on: Plugins) { this.#on = on; }
 
-  /** Everything that the open song can use: what comes with the player and what it imports. */
+  /** Everything that the open song can use: what comes with the player, what it imports, and what it could import. */
   async known(): Promise<Known[]> {
     const { file, made } = this.#on.session.state, own = Object.entries(await this.#on.catalog()).map(([name, entry]) => ({ name, entry, external: false }));
     const imports = file.items.flatMap((i) => (i.kind === "import" && i.plugin ? [{ name: i.plugin.text, module: resolve(i.file.value, SONG) }] : [])), others: Known[] = [];
@@ -42,7 +48,17 @@ export class AgentPlugins {
       // One that no track uses yet was not looked at by the compiler.
       try { others.push({ name, entry: made?.plugins?.get(module) ?? catalogEntry(descriptorOf((await this.#on.open(module)).module), module), external: true }); } catch { /* The song says what is wrong with it. */ }
     }
-    return [...own.filter((k) => !others.some((o) => o.name === k.name)), ...others];
+    const here: Known[] = [...own.filter((k) => !others.some((o) => o.name === k.name)), ...others], taken = here.map((k) => k.name);
+    for (const { descriptor, module, version, away, ...o } of await this.#on.offers()) {
+      // The same name and line as when the user adds it. Without a change the song has it already.
+      const { changes: [change], name } = importPlugin("", file, o, taken), key = `${module} ${version}`;
+      if (!change) continue;
+      let entry = this.#entries.get(key);
+      try { if (!entry) this.#entries.set(key, (entry = catalogEntry(await descriptor(), module))); } catch { continue; }
+      taken.push(name);
+      here.push({ name, entry, external: true, import: change.text.trim(), ...(away && { away }) });
+    }
+    return here;
   }
   /** The guide of a bundled plugin is in the catalog, so nothing has to be fetched for it. */
   async guide(entry: CatalogEntry) { return entry.texts ? entry.texts[GUIDE] : (await this.package(entry)).guide; }
@@ -100,20 +116,30 @@ export class AgentPlugins {
   async run({ entry, device, channel, index, name }: Placed, made: Made, command: string, args: Given[]): Promise<{ result: unknown; changed: boolean }> {
     const { session } = this.#on, at = { name, entry, find: (file: Song) => nodeOf(file, channel, index) };
     let trouble = "", changed = false;
-    const panel = new Panel(entry, await this.package(entry), { params: valuesOf(entry, device, Number(made.song.tempo[0]?.a ?? 120)), preset: device.preset, state: device.state, files: device.files, slots: device.slots }, {
-      async edit(e) {
-        // Somebody may have changed the song while the command ran. Then its answer is about another one.
-        const refused = await session.edit((source, _, was) => { if (was !== made) { trouble = "the song changed while the command ran"; return []; } const all = editDevice(source, at, e); changed = all.length > 0; return all; }, { said: { key: "said.agentEdited" } });
-        if (refused) { changed = false; trouble = `the song could not take the change: ${refused.values?.detail ?? refused.key}`; }
-        return !trouble;
-      },
-      preview() {}, calm() {}, copy: async () => {}, note() {}, hush() {}, menu() {}, pick: async () => [], name: async () => null, say() {}, log: (what, values) => session.log.add(what, values),
+    const result = await this.#command(entry, { params: valuesOf(entry, device, Number(made.song.tempo[0]?.a ?? 120)), preset: device.preset, state: device.state, files: device.files, slots: device.slots }, command, args, async (e) => {
+      // Somebody may have changed the song while the command ran. Then its answer is about another one.
+      const refused = await session.edit((source, _, was) => { if (was !== made) { trouble = "the song changed while the command ran"; return []; } const all = editDevice(source, at, e); changed = all.length > 0; return all; }, { said: { key: "said.agentEdited" } });
+      if (refused) { changed = false; trouble = `the song could not take the change: ${refused.values?.detail ?? refused.key}`; }
+      return !trouble;
+    });
+    if (trouble) throw new Error(trouble);
+    return { result, changed };
+  }
+  /** Runs a command of a plugin as it is before anything is set. No song changes. `sound`: what the command made of the plugin, as a song writes it. */
+  async tryOut({ entry, name }: Pick<Known, "entry" | "name">, command: string, args: Given[]): Promise<{ result: unknown; sound?: string }> {
+    let made: DeviceEdit | undefined;
+    const result = await this.#command(entry, { params: Object.fromEntries(entry.parameters.map((p) => [p.path, p.default])) }, command, args, async (e) => {
+      // Another preset has other values.
+      made = { ...made, ...e, values: { ...(e.preset === undefined && made?.values), ...e.values } };
+      return true;
+    });
+    return { result, ...(made && { sound: deviceText(`${name}${made.preset ? `.${made.preset}` : ""}`, entry, Object.fromEntries(Object.entries(made.values).flatMap(([k, v]) => (v === null ? [] : [[k, v]]))), made.kept) }) };
+  }
+  async #command(entry: CatalogEntry, now: Now, command: string, args: Given[], edit: (e: DeviceEdit) => Promise<boolean>): Promise<unknown> {
+    const { session } = this.#on, panel = new Panel(entry, await this.package(entry), now, {
+      edit, preview() {}, calm() {}, copy: async () => {}, note() {}, hush() {}, menu() {}, pick: async () => [], name: async () => null, say() {}, log: (what, values) => session.log.add(what, values),
     }, { bodies: this.#on.shelf(homeOf(entry)), module: async () => (await this.#on.open(entry.module)).module, thread: () => this.#on.thread(entry.module), user: { read: async () => undefined, write: async () => {} } });
-    try {
-      const result = await panel.ask(command, args);
-      if (trouble) throw new Error(trouble);
-      return { result, changed };
-    } finally { panel.close(); }
+    try { return await panel.ask(command, args); } finally { panel.close(); }
   }
 }
 const filesIn = (files: Record<string, string> = {}, slots: SlotFiles = {}): { name: string; sha256: string; slot?: string }[] => [...Object.entries(files).map(([name, sha256]) => ({ name, sha256 })), ...Object.entries(slots).flatMap(([slot, all]) => Object.entries(all).map(([name, sha256]) => ({ name, slot, sha256 })))];
