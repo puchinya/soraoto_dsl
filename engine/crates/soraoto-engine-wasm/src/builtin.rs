@@ -31,6 +31,9 @@ effects! {
     6 "builtin:soraoto/compressor" soraoto_fx_compressor::Compressor,
     7 "builtin:soraoto/eq" soraoto_fx_eq::Eq,
     8 "builtin:soraoto/delay" soraoto_fx_delay::Delay,
+    9 "builtin:soraoto/distortion" soraoto_fx_distortion::Distortion,
+    10 "builtin:soraoto/chorus" soraoto_fx_chorus::Chorus,
+    11 "builtin:soraoto/noise-gate" soraoto_fx_noise_gate::NoiseGate,
 }
 
 /// Result of a processing call, or an ABI status.
@@ -41,8 +44,8 @@ impl From<i32> for Outcome {
     }
 }
 
-pub unsafe fn process(kind: u32, inst: *mut u8, frames: u32, inputs: &[StereoBus], output: StereoBus, events: &[SoraotoRealtimeEventV1], points: &[SoraotoParameterPointV1]) -> Result<bool, i32> {
-    let outcome: Outcome = with!(kind, P, Outcome(raw::process_linked::<P>(inst, frames, inputs, output, events, points)));
+pub unsafe fn process(kind: u32, inst: *mut u8, frames: u32, inputs: &[StereoBus], output: StereoBus, events: &[SoraotoRealtimeEventV1], points: &[SoraotoParameterPointV1], context: &SoraotoProcessContextV1) -> Result<bool, i32> {
+    let outcome: Outcome = with!(kind, P, Outcome(raw::process_linked::<P>(inst, frames, inputs, output, events, points, context)));
     outcome.0
 }
 

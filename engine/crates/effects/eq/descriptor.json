@@ -6,7 +6,11 @@
  "name": "EQ",
  "description": "Eight bands that raise, lower or cut parts of the spectrum. A song writes them as a list of bands.",
  "categories": [],
- "tags": [],
+ "tags": [
+  "cut lows",
+  "tame harshness",
+  "shape tone"
+ ],
  "homepage": null,
  "kinds": [
   "effect"

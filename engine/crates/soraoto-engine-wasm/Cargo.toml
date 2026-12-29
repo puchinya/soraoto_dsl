@@ -21,3 +21,6 @@ soraoto-fx-stereo-delay = { path = "../effects/stereo-delay" }
 soraoto-fx-compressor = { path = "../effects/compressor" }
 soraoto-fx-delay = { path = "../effects/delay" }
 soraoto-fx-eq = { path = "../effects/eq" }
+soraoto-fx-distortion = { path = "../effects/distortion" }
+soraoto-fx-chorus = { path = "../effects/chorus" }
+soraoto-fx-noise-gate = { path = "../effects/noise-gate" }

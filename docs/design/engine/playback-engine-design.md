@@ -602,7 +602,8 @@ SuperSynthは既定音色で、曲全体の測定ではない。
 
 上の表は移植前の値である。Rustの標準エフェクトは、同じ単位で次のとおり(エンジンの中で発音中に測定):
 channel-strip 2.3、reverb 2.9、master-limiter 3.0、stereo-delay 1.0、
-sidechain 0.9、gain 0.01、compressor 2.0、eq 4.7(8帯域すべて使用)、delay 1.4。
+sidechain 0.9、gain 0.01、compressor 2.0、eq 4.7(8帯域すべて使用)、delay 1.4、
+distortion 8.7、chorus 2.9(2声)と5.1(4声)、noise-gate 0.6(検出のフィルタと先読みを使うと1.1)。
 
 drum-machineは、1秒に16打のビートで12、シンバル48音の同時発音で103。無音のときは休む。
 
@@ -733,6 +734,6 @@ trapがエンジンのメモリに影響しない。WorkerのimportにJS関数�
 | 5 | nightly | 日付を固定して使う | 代わりはない。エンジン本体の共有メモリに必要 |
 | 6 | 共有音源の書き方 | 最上位の`instrument 名前 { }`と、`track`の`sound: 名前`(仕様§34.4) | イベントの経路として書く |
 | 7 | 同じ鍵の扱い | 共有音源は`merge`。`independent`は曲に書く | 楽器の種類で変える |
-| 8 | 内蔵の範囲 | 標準エフェクト9個だけ。音源は外部WASMのまま | drum-machineやSuperSynthも内蔵する |
+| 8 | 内蔵の範囲 | 標準エフェクトだけ。音源は外部WASMのまま | drum-machineやSuperSynthも内蔵する |
 | 9 | メモリモードの既定 | 同梱は`shared`、外部は`isolated` | すべて`shared` |
 | 10 | DAW機能の範囲 | 先読み量の可変化、シーク、ループ、編集反映を実装。ライブ演奏とネイティブ版は構造だけ(**2026-12-25に所有者が承認**) | — |

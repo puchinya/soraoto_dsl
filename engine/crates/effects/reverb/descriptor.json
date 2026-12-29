@@ -6,7 +6,11 @@
  "name": "Soraoto Reverb",
  "description": "A room around the sound. Best on a bus with mix 1 that several tracks send to.",
  "categories": [],
- "tags": [],
+ "tags": [
+  "room",
+  "space",
+  "depth"
+ ],
  "homepage": null,
  "kinds": [
   "effect"

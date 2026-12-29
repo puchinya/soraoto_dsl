@@ -1,0 +1,13 @@
+ui Chorus {
+  use plugin
+  row {
+    gap: 8
+    knob rate
+    knob depth
+    knob delay
+    knob voices
+    knob width
+    knob low_cut
+    knob mix
+  }
+}

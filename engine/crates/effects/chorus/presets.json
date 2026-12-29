@@ -1,0 +1,22 @@
+{
+  "bass": {
+    "id": 1753051603, "comment": "Moves only what is above the low end, for basses", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Chorus", "soraoto.engine": "soraoto.chorus", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.4, "depth": 0.2, "delay": 0.012, "voices": 2, "low_cut": 250.0, "mix": 0.4}
+  },
+  "classic": {
+    "id": 1592065448, "comment": "The chorus of an eighties electric piano or clean guitar", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Chorus", "soraoto.engine": "soraoto.chorus", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.7, "depth": 0.25, "delay": 0.01, "voices": 2, "mix": 0.5}
+  },
+  "ensemble": {
+    "id": 4241276899, "comment": "Many players from one, for strings and pads", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Chorus", "soraoto.engine": "soraoto.chorus", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.45, "depth": 0.3, "delay": 0.018, "voices": 4, "mix": 0.6}
+  },
+  "subtle": {
+    "id": 2287917707, "comment": "Hardly noticed, for voices and acoustic guitars", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Chorus", "soraoto.engine": "soraoto.chorus", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 0.35, "depth": 0.12, "delay": 0.016, "voices": 2, "mix": 0.3}
+  },
+  "vibrato": {
+    "id": 766219758, "comment": "Only the moving copy: the pitch itself wavers", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Chorus", "soraoto.engine": "soraoto.chorus", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"rate": 5.0, "depth": 0.12, "delay": 0.004, "voices": 1, "width": 0.0, "mix": 1.0}
+  }
+}

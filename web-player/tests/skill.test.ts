@@ -26,6 +26,9 @@ for (const file of files) test(`${file}: short, and its examples have no mistake
     assert.deepEqual(made.diagnostics.map((d) => `${d.line}:${d.column} ${d.message}`), [], song);
   }
 });
+test("the effects and presets that the skill names exist", () => {
+  for (const [, name, preset] of read("references/effects.md").matchAll(/\b([A-Z]\w+)\.([a-z]\w*)/g)) assert(catalog[name].presets[preset], `${name}.${preset}`);
+});
 test("the lanes and the names of the skill are those of the player", async () => {
   const lanes = /^- Lanes of DrumMachine: (.*)\.$/m.exec(read("references/drums.md"))![1].split(" ");
   assert.deepEqual((await compileSong(`track D { sound: DrumMachine.pop }\nsection A 1 { D { ${lanes.map((l) => `${l}: x... x... x... x... |`).join("\n")} } }`)).diagnostics, []);

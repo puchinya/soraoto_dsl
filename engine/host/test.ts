@@ -81,6 +81,15 @@ async function render(made: { plan: any; sources: any[] }, { workers = 1, on = a
     const n = at + k, want = (files[0].samples[c][n - 24_000] ?? 0) + (n >= 192_000 ? files[1].samples[0][n - 192_000] : 0);
     if (Math.abs(v - want) > (n < 192_000 ? 0 : 1e-7) && wrong < 0) wrong = n;
   })); at += 128; } });
+  // The movement of an effect belongs to the place in the song, not to where the playback begins.
+  const moving = await e.load({ ...only, clips: [only.clips![0]], channels: [{ id: "a", inserts: [0] }, { id: "master" }], plugins: [{}] }, [{ module: "builtin:soraoto/chorus", params: { depth: 0.5, voices: 3 } }], { audio });
+  const heard = async (at: number) => { const x: number[] = []; await moving.render({ at, frames: 12_800, onBlock(l) { x.push(...l); } }); return x; }, late = 64_000, whole: number[] = [];
+  await moving.render({ frames: late + 12_800, onBlock(l) { whole.push(...l); } });
+  const part = await heard(late);
+  // Playing from the middle fades in for 10 ms.
+  const apart = part.slice(512).reduce((m, v, i) => Math.max(m, Math.abs(v - whole[late + 512 + i])), 0);
+  check("a chorus from the middle moves as from the beginning", apart < 1e-4 && Math.max(...part) > 0.1, `differs by ${apart}`);
+  await moving.dispose();
   // The same files stay where they are, others take the place of those that are gone.
   const uses: number[] = [];
   for (let i = 0; i < 8; i++) { await s.update({ ...only, clips: [only.clips![i % 2]].map((c) => [c[0], 0, ...c.slice(2)] as typeof c) }, [], { audio: [audio[i % 2]] }); uses.push(s.memoryUse[0]); }
@@ -184,6 +193,9 @@ function mixedAll() {
   made.plan.plugins[add(fx("eq", { band1_enabled: 1, band1_type: 0, band1_frequency: 90, band1_slope_db_oct: 3, band2_enabled: 1, band2_gain: 8 }), 0)].automation = { band2_frequency: { curves: [[[0, 200, 1], [6, 6000, 0]]] } };
   made.plan.plugins[add(fx("delay", { interpolation: 1 }), 2)].automation = { time: { curves: [[[0, 0.1, 1], [6, 0.3, 0]]] } };
   add(fx("stereo-delay", { feedback: 0.6 }), 3);
+  add(fx("distortion", {}, { preset: "crunch" }), 2);
+  add(fx("chorus", { voices: 4 }), 3);
+  add(fx("noise-gate", { threshold: -30, lookahead: 0.002, sidechain_high_pass: 100 }), 4);
   add(fx("reverb", { mix: 1 }, { preset: "hall" }), 6);
   add(fx("master-limiter", { ceiling: -1 }), 7);
   return made;

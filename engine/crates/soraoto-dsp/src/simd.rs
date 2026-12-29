@@ -207,6 +207,93 @@ mod imp {
 
 pub use imp::F32x4;
 
+/// Two `f64`, for left and right in a filter.
+#[cfg(target_arch = "wasm32")]
+mod double {
+    use core::arch::wasm32::*;
+
+    #[derive(Copy, Clone)]
+    pub struct F64x2(v128);
+
+    impl F64x2 {
+        #[inline(always)]
+        pub fn splat(v: f64) -> Self {
+            Self(f64x2_splat(v))
+        }
+        #[inline(always)]
+        pub fn new(v: [f64; 2]) -> Self {
+            Self(f64x2(v[0], v[1]))
+        }
+        #[inline(always)]
+        pub fn to_array(self) -> [f64; 2] {
+            [f64x2_extract_lane::<0>(self.0), f64x2_extract_lane::<1>(self.0)]
+        }
+        #[inline(always)]
+        pub(super) fn add(self, o: Self) -> Self {
+            Self(f64x2_add(self.0, o.0))
+        }
+        #[inline(always)]
+        pub(super) fn sub(self, o: Self) -> Self {
+            Self(f64x2_sub(self.0, o.0))
+        }
+        #[inline(always)]
+        pub(super) fn mul(self, o: Self) -> Self {
+            Self(f64x2_mul(self.0, o.0))
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod double {
+    #[derive(Copy, Clone)]
+    pub struct F64x2([f64; 2]);
+
+    impl F64x2 {
+        pub fn splat(v: f64) -> Self {
+            Self([v; 2])
+        }
+        pub fn new(v: [f64; 2]) -> Self {
+            Self(v)
+        }
+        pub fn to_array(self) -> [f64; 2] {
+            self.0
+        }
+        pub(super) fn add(self, o: Self) -> Self {
+            Self([self.0[0] + o.0[0], self.0[1] + o.0[1]])
+        }
+        pub(super) fn sub(self, o: Self) -> Self {
+            Self([self.0[0] - o.0[0], self.0[1] - o.0[1]])
+        }
+        pub(super) fn mul(self, o: Self) -> Self {
+            Self([self.0[0] * o.0[0], self.0[1] * o.0[1]])
+        }
+    }
+}
+
+pub use double::F64x2;
+
+impl Add for F64x2 {
+    type Output = Self;
+    #[inline(always)]
+    fn add(self, o: Self) -> Self {
+        F64x2::add(self, o)
+    }
+}
+impl Sub for F64x2 {
+    type Output = Self;
+    #[inline(always)]
+    fn sub(self, o: Self) -> Self {
+        F64x2::sub(self, o)
+    }
+}
+impl Mul for F64x2 {
+    type Output = Self;
+    #[inline(always)]
+    fn mul(self, o: Self) -> Self {
+        F64x2::mul(self, o)
+    }
+}
+
 /// `floor` without `std`. Values at or above 2^23 are already integral.
 #[inline]
 pub fn floor(x: f32) -> f32 {

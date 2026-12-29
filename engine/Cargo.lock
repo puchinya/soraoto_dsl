@@ -153,11 +153,14 @@ version = "0.1.0"
 dependencies = [
  "soraoto-engine-core",
  "soraoto-fx-channel-strip",
+ "soraoto-fx-chorus",
  "soraoto-fx-compressor",
  "soraoto-fx-delay",
+ "soraoto-fx-distortion",
  "soraoto-fx-eq",
  "soraoto-fx-gain",
  "soraoto-fx-master-limiter",
+ "soraoto-fx-noise-gate",
  "soraoto-fx-reverb",
  "soraoto-fx-sidechain",
  "soraoto-fx-stereo-delay",
@@ -220,6 +223,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soraoto-fx-chorus"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
 name = "soraoto-fx-compressor"
 version = "0.1.0"
 dependencies = [
@@ -230,6 +242,15 @@ dependencies = [
 
 [[package]]
 name = "soraoto-fx-delay"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-distortion"
 version = "0.1.0"
 dependencies = [
  "soraoto-dsp",
@@ -257,6 +278,15 @@ dependencies = [
 
 [[package]]
 name = "soraoto-fx-master-limiter"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-noise-gate"
 version = "0.1.0"
 dependencies = [
  "soraoto-dsp",

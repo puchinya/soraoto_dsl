@@ -6,7 +6,7 @@ export const ABOUT = {
 } as const;
 /** The page about each instrument and effect of the app. */
 export const DEVICES: Record<string, string> = {
-  SuperSynth: "supersynth", DrumMachine: "drummachine", EQ: "eq", ChannelStrip: "channel-strip", Compressor: "compressor", Limiter: "limiter", Gain: "gain", Reverb: "reverb", Delay: "delay-effect", StereoDelay: "stereo-delay", Sidechain: "sidechain",
+  SuperSynth: "supersynth", DrumMachine: "drummachine", EQ: "eq", ChannelStrip: "channel-strip", Compressor: "compressor", Limiter: "limiter", Gain: "gain", Reverb: "reverb", Delay: "delay-effect", StereoDelay: "stereo-delay", Sidechain: "sidechain", Distortion: "distortion", Chorus: "chorus", NoiseGate: "noise-gate",
 };
 /** How to install the sound server. */
 export const INSTALL = "sound-server#install";

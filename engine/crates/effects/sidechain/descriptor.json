@@ -6,7 +6,10 @@
  "name": "Sidechain Ducker",
  "description": "Turns a track down while another one plays, such as a pad under the kick. A song writes it with duck, not in effects.",
  "categories": [],
- "tags": [],
+ "tags": [
+  "pumping",
+  "room for the kick"
+ ],
  "homepage": null,
  "kinds": [
   "effect"

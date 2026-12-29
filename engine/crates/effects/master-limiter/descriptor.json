@@ -6,7 +6,10 @@
  "name": "True Peak Master Limiter",
  "description": "Keeps the output below a ceiling. Put it last on the master.",
  "categories": [],
- "tags": [],
+ "tags": [
+  "peaks on the master",
+  "loudness"
+ ],
  "homepage": null,
  "kinds": [
   "effect"

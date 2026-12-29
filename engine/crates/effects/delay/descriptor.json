@@ -6,7 +6,10 @@
  "name": "Delay",
  "description": "Repeats the sound, left and right on their own. For echoes that keep their place; StereoDelay can bounce them and filter them.",
  "categories": [],
- "tags": [],
+ "tags": [
+  "short echo",
+  "slapback"
+ ],
  "homepage": null,
  "kinds": [
   "effect"

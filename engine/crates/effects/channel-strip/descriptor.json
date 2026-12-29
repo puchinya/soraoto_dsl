@@ -6,7 +6,10 @@
  "name": "Soraoto Channel Strip",
  "description": "What a track in a mix usually needs in one effect: filters, a three-band EQ, a compressor, width and balance, in this order.",
  "categories": [],
- "tags": [],
+ "tags": [
+  "cut lows and compress in one",
+  "first effect of a track"
+ ],
  "homepage": null,
  "kinds": [
   "effect"
