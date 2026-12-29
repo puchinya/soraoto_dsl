@@ -57,7 +57,7 @@
 
 ## プラグインを増やせますか {#plugins}
 
-soraoto用のプラグインを[追加](plugins.md)できます。VSTやAudio Unitのプラグインは使えません。
+soraoto用のプラグインを[追加](plugins.md)できます。コンピューターに入っているVST3とAudio Unitの音源も、[音源サーバーに接続する](sound-server.md#vst)と使えます。VSTとAudio Unitのエフェクトは使えません。
 
 ## AIに手伝ってもらえますか {#ai}
 

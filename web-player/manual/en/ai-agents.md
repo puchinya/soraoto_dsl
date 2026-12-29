@@ -35,6 +35,8 @@ For example, you can ask:
 - “Try a few sounds for the bass and choose one”
 - “Let VOICEVOX of the sound server sing these lyrics”
 
+How good the song is, how correct its source is and how long it takes depend greatly on the AI model that the agent uses. If you do not like the results, try another model, too.
+
 When the agent changes the song, the bottom of the screen says so.
 
 ## Let it examine the sound {#evaluate}

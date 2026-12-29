@@ -1,6 +1,17 @@
 # 紹介ページと公開
 
-`public/`は、アプリの紹介ページである。今は仮の内容を置いている。ビルドは要らない。
+`public/`は、アプリの紹介ページである。ビルドは要らない。内容は[マニュアル](../web-player/manual/ja/)に合わせ、対応ブラウザ、できないこと、音源サーバーの版が変わったら、ここも直す。
+
+## 画面の図
+
+`public/images/`の図は、Web Playerの実物の画面である。画面が変わったら撮り直す。`app`、`export`、`phone-*`は、付属の曲「Blue Hour Signal」を開いて2倍の解像度で撮り、WebPにする。
+
+| ファイル | 画面 | 大きさ(px) |
+|---|---|---|
+| `app.webp` | コンピューターの全体。ソース、セクション、ピアノロールを並べる | 2000×1250 |
+| `export.webp` | 「トラックをオーディオで書き出す」の窓 | 1440×1236 |
+| `phone-sections.webp`、`phone-notes.webp`、`phone-mixer.webp` | スマートフォンのセクション、ピアノロール、ミキサー | 780×1600 |
+| `mixer.webp`、`supersynth.webp` | マニュアルの図`mixer.webp`と`device-supersynth.webp`の写し(`web-player/manual/figures/ja/`) | 元と同じ |
 
 ## 公開する場所
 

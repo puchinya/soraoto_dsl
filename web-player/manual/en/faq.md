@@ -57,7 +57,7 @@ Yes. You can [put WAV, FLAC and WavPack files on a track](audio-clips.md). You c
 
 ## Can I add plugins? {#plugins}
 
-You can [add plugins](plugins.md) made for soraoto. VST and Audio Unit plugins do not work.
+You can [add plugins](plugins.md) made for soraoto. VST3 and Audio Unit instruments on your computer also work when you [connect the sound server](sound-server.md#vst). VST and Audio Unit effects do not work.
 
 ## Can AI help me? {#ai}
 
