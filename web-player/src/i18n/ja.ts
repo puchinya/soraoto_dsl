@@ -7,7 +7,7 @@ export const ja = {
     keepsLast: "エラー{errors}件 · 前の内容を鳴らし続けます", notApplied: "編集を反映できません · 前の内容を鳴らし続けます", undone: "取り消しました", redone: "やり直しました",
     exported: "{name}を書き出しました", exportFailed: "書き出しに失敗しました: {message}", rendering: "{rate} Hz / {detail}を書き出しています…", rendered: "{name}を書き出しました · {size} MB", renderFailed: "書き出しに失敗しました: {message}",
     filesMissing: "{plugin}のファイル{names}がないので、使わずに鳴らします", filesOther: "{plugin}のファイル{names}は、曲が使う内容と違うものしかないので、使わずに鳴らします", plugin: "{plugin}: {detail}",
-    voices: "歌声などを合成しています… {percent}%", voiceFailed: "{plugin}の音を合成できませんでした: {detail}", making: "合成中 {ready}/{total}", left: "あと約{n}秒", again: "もう一度作る",
+    voices: "歌声などを合成しています… {percent}%", voiceFailed: "{plugin}の音を合成できませんでした: {detail}", agentRenders: "AIエージェントが曲の音を調べています {percent}%", stopRender: "止める", making: "合成中 {ready}/{total}", left: "あと約{n}秒", again: "もう一度作る",
     notKept: "保存できません: {message}", twoTabs: "別のタブでも変えていたので、ここの内容は「{title}」として残しました", arrived: "ほかで変えた内容に入れ替わりました",
   },
   refused: {
@@ -15,7 +15,7 @@ export const ja = {
     copied: "ほかの所の内容を使っているので、ここでは直せません。元の所を直すか、展開してから直してください", taken: "{detail} はもう使われています", name: "「{detail}」は名前に使えません。文字で始め、空白や記号を入れないでください", meter: "途中で拍子が変わるセクションは、ソースで直してください", repeat: "ループの小節の中では、始まりと続きを重ねられません", silent: "選んだ小節に、音がありません", cannot: "ここではできません {detail}", word: "読みを囲む波かっこが、対になっていません", words: "{detail}の歌詞は、ほかの所でも同じ文字を使っているので、ノートの数を変えられません", hold: "最初のノートでは、前の歌詞を延ばせません", long: "ノートが{detail}個足りません", failed: "できませんでした: {detail}",
   },
   said: { audioTaken: "オーディオファイルを{n}個取り込みました", audioSame: "{name}は、もうこの曲に入っています", audioPlaced: "{name}を {section} の {track} に置きました", audioBack: "{name}が戻りました", repeated: "ループを変えました", named: "変数 {name} を作りました", varPut: "変数 {name} を入れました", saved: "保存しました",
-    imported: "{name}を、この曲で使えるようにしました", unimported: "{name}を、この曲から外しました", shared: "{name}を{module}へ移しました", agentMade: "AIエージェントが、この曲を作りました", agentEdited: "AIエージェントが曲を変えました。「取り消す」で戻せます", moduleTaken: "共有モジュール {name} を取り込みました", versionKept: "「{name}」として履歴に残しました", wentBack: "選んだときの内容に戻しました",
+    imported: "{name}を、この曲で使えるようにしました", unimported: "{name}を、この曲から外しました", shared: "{name}を{module}へ移しました", agentMade: "AIエージェントが、この曲を作りました", agentRestored: "AIエージェントが、曲を前の内容に戻しました。「取り消す」で戻せます", agentEdited: "AIエージェントが曲を変えました。「取り消す」で戻せます", moduleTaken: "共有モジュール {name} を取り込みました", versionKept: "「{name}」として履歴に残しました", wentBack: "選んだときの内容に戻しました",
     renamed: "{name}を {next} に変えました", removed: "{name}を削除しました。元に戻せます", copied: "{name}を {next} として複製しました", trackAdded: "トラック {name} を追加しました", busAdded: "バス {name} を追加しました", sectionAdded: "セクション {name} を追加しました", appended: "{name}をアレンジの最後に足しました",
     noClip: "コピーするクリップがありません", clipsCopied: "クリップを{n}個コピーしました", clipsRemoved: "クリップを{n}個消しました", clipsPasted: "クリップを{n}個貼り付けました", clipsMoved: "クリップを{n}個動かしました", clipOutside: "表の外には置けません", clipKind: "{track}は、ノートとドラムの種類が違うので置けません", clipFrom: "{from}から作るクリップにしました",
     orderMoved: "{n}番目へ動かしました", orderDropped: "アレンジから{name}を1回分外しました", ownBar: "{n}小節目を、ここだけで直せるようにしました", writtenOut: "実際のノートとして書き出しました", notesCopied: "ノートを{n}個コピーしました", chordsCopied: "前の4小節をコピーしました", notChord: "{name}はコードとして読めません",

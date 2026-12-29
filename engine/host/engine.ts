@@ -700,8 +700,9 @@ class Song {
   async ahead() { const { signal } = this.#wait(); await this.#rendered.all(signal); }
 
   /** Renders `frames` samples from `at` as fast as the threads allow. `onBlock(left, right)` gets views that it must copy.
+   *  Where it returns a promise, nothing more is made until that is done.
    *  The rendered sound of the whole song comes first, and `onRendered` hears how much of it is there. */
-  async render({ at = 0, loop = null, frames = this.length - at, onBlock, onRendered, onTap }: { onRendered?(share: number): void; /** Gets the block of each tap of the plan before `onBlock` gets that of the master. */ onTap?(tap: number, left: Float32Array, right: Float32Array): void; at?: number; loop?: Loop; frames?: number; onBlock(left: Float32Array, right: Float32Array): void }) {
+  async render({ at = 0, loop = null, frames = this.length - at, onBlock, onRendered, onTap }: { onRendered?(share: number): void; /** Gets the block of each tap of the plan before `onBlock` gets that of the master. */ onTap?(tap: number, left: Float32Array, right: Float32Array): void; at?: number; loop?: Loop; frames?: number; onBlock(left: Float32Array, right: Float32Array): unknown }) {
     if (this.#output) throw new Error("a song with an output cannot be rendered");
     const x = this.#x, h = this.#h;
     await this.#halt();
@@ -716,7 +717,7 @@ class Song {
       const taps = all.map((t) => x.engine_tap(h, t) >>> 0), ready = taps.every(Boolean);
       if (ready) taps.forEach((p, t) => onTap!(t, ...block(p)));
       const p = ready && x.engine_pull(h) >>> 0;
-      if (p) { onBlock(...block(p)); i++; continue; }
+      if (p) { const wait = onBlock(...block(p)); if (wait instanceof Promise) await wait; i++; continue; }
       this.#check();
       if (this.#engine.alone) { this.#turn(); await breath(); } else await pause();
     }

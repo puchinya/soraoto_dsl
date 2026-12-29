@@ -65,6 +65,8 @@ export class Studio {
   #module: Open<ModuleRow> | null = null;
   #version = 0;
   #writing: Promise<unknown> = Promise.resolve();
+  /** Lets go of what can be made again, when the browser has no room for a song. True when there was some. The page sets it. */
+  makeRoom: () => Promise<boolean> = async () => false;
 
   constructor(session: Session, library: Library, reader: Reader) {
     this.session = session;
@@ -117,7 +119,7 @@ export class Studio {
     clearTimeout(this.#module?.timer);
     return (this.#writing = this.#writing.then(() => this.#flush()));
   }
-  async #flush() {
+  async #flush(again = false): Promise<void> {
     const song = this.#song, module = this.#module;
     try {
       if (module && module.document.text !== module.row.text) { const row = await this.library.write("modules", module.row, module.document.text); module.row = row; if (this.#module === module) this.#set({ module: row }); }
@@ -129,7 +131,10 @@ export class Studio {
         if (this.#song === song) this.#set({ song: song.row, sample: null });
       }
       if (this.#desk.saved === "waiting" && song === this.#song && (!song || song.document.text === song.row.text)) this.#set({ saved: this.#desk.sample ? "sample" : "kept" });
-    } catch (e) { this.#set({ saved: "failed" }); this.session.say("error", "status.notKept", { message: messageOf(e) }); }
+    } catch (e) {
+      if (!again && await this.makeRoom()) return this.#flush(true);
+      this.#set({ saved: "failed" }); this.session.say("error", "status.notKept", { message: messageOf(e) });
+    }
   }
   /** Another tab or another device wrote an open file. */
   #arrived<T extends Kept>(open: Open<T>, row: T | undefined) {

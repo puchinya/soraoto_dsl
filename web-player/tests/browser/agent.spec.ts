@@ -6,7 +6,7 @@ const SONG = 'title: "By Agent"\ntempo: 240\ntrack Lead { sound: SuperSynth.ep_k
 interface Tools { getTools(): Promise<{ name: string }[]>; executeTool(tool: object, input: object): Promise<string> }
 const names = (page: Page) => page.evaluate(async () => (await (document as unknown as { modelContext: Tools }).modelContext.getTools()).map((t) => t.name).sort());
 /** The page adds its tools one after the other. */
-const ready = (page: Page) => expect.poll(() => names(page)).toEqual(["check_song", "create_song", "edit_song", "list_songs", "list_sounds", "open_song", "play_song", "read_plugin_guide", "read_song", "read_soraoto_skill", "run_plugin_command", "stop_song"]);
+const ready = (page: Page) => expect.poll(() => names(page)).toEqual(["audition_sound", "check_song", "compare_renders", "create_song", "edit_song", "list_songs", "list_sounds", "listen_to_song", "measure_song", "open_song", "play_song", "read_notes", "read_plugin_guide", "read_song", "read_soraoto_skill", "render_song", "restore_render", "run_plugin_command", "stop_song"]);
 /** A text comes back as it is, and anything else as JSON. */
 const read = (answer: string) => (answer.startsWith("{") ? JSON.parse(answer) : answer);
 const use = async (page: Page, name: string, input: object = {}) => read(await page.evaluate(async ([name, input]) => {
@@ -50,6 +50,69 @@ test("an agent understands an external plugin, sets its state and runs a command
   await page.locator(".cm-content").click(); await page.keyboard.press("ControlOrMeta+z");
   await expect(page.locator(".cm-content")).toContainText("0.5, 0.5, 0.5");
   expect(await use(page, "run_plugin_command", { place: "Lead.sound", command: "hang" })).toMatchObject({ done: false, source: "external" });
+});
+
+/** The files of the renders in the private folder of the browser, by the folder of their tab. Read anew when one goes away meanwhile. */
+const kept = (page: Page) => page.evaluate(async () => {
+  const root = await navigator.storage.getDirectory();
+  for (let i = 0; ; i++) {
+    try {
+      const out: Record<string, number> = {}, all = await root.getDirectoryHandle("renders").catch(() => null) as any;
+      if (all) for await (const tab of all.values()) { out[tab.name] = 0; for await (const render of tab.values()) for await (const _ of render.values()) out[tab.name]++; }
+      return out;
+    } catch (e) { if ((e as Error).name !== "NotFoundError" || i > 50) throw e; await new Promise((r) => setTimeout(r, 50)); }
+  }
+});
+/** Again and again, while it says that it is not done. */
+const done = async (page: Page, name: string, input: object = {}) => { for (;;) { const out = await use(page, name, input); if (!out.rendering) return out; } };
+/** What an audio file has in it, by the decoder of the browser. */
+const decoded = (page: Page, data: string) => page.evaluate(async (data) => {
+  const x = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer);
+  return { channels: x.numberOfChannels, seconds: x.duration, peak: x.getChannelData(0).reduce((m, v) => Math.max(m, Math.abs(v)), 0) };
+}, data);
+const LONG = SONG.replace("tempo: 240", "tempo: 120").replace("SuperSynth.ep_keys }", "SuperSynth.ep_keys  effects { Reverb.room { mix: 0.2 } } }").replace("section X 2 { Lead { @4 c4 d e f | g4:4 | } }", "section X 4 { Lead { @4 c4 d e f | g4:4 | c5 b4 a g | c4:4 | } }");
+
+test("an agent renders, measures, hears, compares and goes back, without a sound", async ({ page }) => {
+  await page.goto("./"); await ready(page);
+  await page.evaluate(() => { const w = window as any, connect = AudioNode.prototype.connect; w.sounded = 0; AudioNode.prototype.connect = function (this: AudioNode, ...a: any[]) { if (!(this.context instanceof OfflineAudioContext)) w.sounded++; return (connect as any).apply(this, a); } as any; });
+  await use(page, "create_song", { text: LONG });
+  const r = await done(page, "render_song", { before_effects: "Lead" });
+  expect(r).toMatchObject({ render: "r1", bars: "1-4", sections: "X", before_effects: "Lead" }); expect(r.sound_not_kept).toBeUndefined(); expect(r.lufs).toBeLessThan(0);
+  expect(Object.values(await kept(page))).toEqual([expect.any(Number)]); expect(Object.values(await kept(page))[0]).toBeGreaterThan(3);
+  expect((await use(page, "measure_song", { about: "spectrum" })).stands_out.length).toBeGreaterThan(0);
+  for (const [input, mimeType, seconds, channels] of [[{}, "audio/wav", 3.5, 1], [{ format: "flac", mode: "stereo" }, "audio/flac", 3.5, 2], [{ format: "opus", mode: "stereo" }, "audio/ogg", 3.5, 2], [{ channel: "Lead", before_effects: true }, "audio/wav", 3.5, 1]] as const) {
+    const { content } = await use(page, "listen_to_song", { from_bar: 2, to_bar: 2, ...input }), about = JSON.parse(content[0].text), sound = await decoded(page, content[1].data);
+    expect([content[1].type, content[1].mimeType, about.length_seconds]).toEqual(["audio", mimeType, seconds]); expect(sound.channels).toBe(channels); expect(Math.abs(sound.seconds - seconds)).toBeLessThan(0.02); expect(sound.peak).toBeGreaterThan(0.01);
+  }
+  const tried = await done(page, "audition_sound", { sounds: ["SuperSynth.warm_pad", "SuperSynth.pluck_bass"] }); expect(tried.sounds.map((s: unknown[]) => s[0])).toEqual(["t1", "t2"]);
+  await use(page, "edit_song", { edits: [{ old_text: "g4:4", new_text: "a4:4" }] }); expect((await done(page, "render_song")).render).toBe("r2");
+  expect((await use(page, "compare_renders", { before: "r1" })).different_lines).toEqual([{ line: 4, was: expect.stringContaining("g4:4"), now: expect.stringContaining("a4:4") }]);
+  expect(await use(page, "restore_render", { render: "r1" })).toMatchObject({ restored: true }); await expect(page.locator(".cm-content")).toContainText("g4:4"); await expect(page.locator("#status")).toHaveAttribute("data-status", "said.agentRestored");
+  expect(await page.evaluate(() => (window as any).sounded)).toBe(0);
+  // Another song: nothing of this one stays.
+  await use(page, "open_song", { id: "jazz-blue-lantern" }); await expect.poll(async () => Object.values(await kept(page))).toEqual([0]);
+  expect((await use(page, "measure_song", { about: "loudness" })).error).toContain("render_song first");
+});
+
+test("the user sees the render of an agent, stops it, and their own play ends it", async ({ page }) => {
+  await page.goto("./"); await ready(page); await use(page, "open_song", { id: "jazz-blue-lantern" });
+  const first = use(page, "render_song"); await expect(page.locator("#agentRender")).toBeVisible(); await page.locator("#agentRender button").click();
+  expect(await first).toMatchObject({ stopped: true, reason: "The user stopped it." }); await expect(page.locator("#agentRender")).toBeHidden();
+  const second = use(page, "render_song"); await expect(page.locator("#agentRender")).toBeVisible(); await page.locator("#playBtn").click();
+  expect((await second).reason).toContain("began to play"); expect((await use(page, "render_song")).error).toContain("playing"); await expect(page.locator("#status")).toHaveAttribute("data-status", "status.playing"); await use(page, "stop_song");
+  const third = page.evaluate(async () => { const { modelContext } = document as any, tool = (await modelContext.getTools()).find((t: any) => t.name === "render_song"), end = new AbortController(); setTimeout(() => end.abort(), 1500); return modelContext.executeTool(tool, {}, { signal: end.signal }).then((a: string) => a, (e: Error) => `${e.name} ${e.message}`); });
+  await expect(page.locator("#agentRender")).toBeVisible(); expect(await third).toContain("AbortError"); await expect(page.locator("#agentRender")).toBeHidden();
+});
+
+test("two tabs keep their own sound, a closed one leaves none, and a full browser still gives numbers", async ({ page, context }) => {
+  const other = await context.newPage();
+  for (const p of [page, other]) { await p.goto("./"); await ready(p); await use(p, "create_song", { text: LONG }); await done(p, "render_song"); }
+  expect(Object.keys(await kept(page))).toHaveLength(2); await other.close();
+  // What the closed tab left goes when a page has been open for a while.
+  await page.reload(); await expect.poll(async () => Object.keys(await kept(page)).length, { timeout: 20_000 }).toBe(0);
+  await page.evaluate(() => { navigator.storage.estimate = async () => ({ quota: 1000, usage: 900 }); });
+  await ready(page); await use(page, "create_song", { text: LONG }); const out = await done(page, "render_song");
+  expect(out.sound_not_kept).toContain("too little room"); expect((await use(page, "measure_song", { about: "loudness" })).rows[0].lufs).toBe(out.lufs); expect((await use(page, "listen_to_song", { from_bar: 1, to_bar: 1 })).error).toContain("too little room");
 });
 
 test("the skill is there as files, too", async ({ request }) => {
