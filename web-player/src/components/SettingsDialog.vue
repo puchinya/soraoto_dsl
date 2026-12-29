@@ -101,6 +101,7 @@ const words = (keys: string) => keysIn(keysText(keys), { space: t("keys.space"),
               </SettingRow>
               <SettingRow :label="t('sync.songs')" :note="t('sync.songsNote')" :on="files.device.syncSongs" @toggle="choose({ syncSongs: $event })" />
               <SettingRow :label="t('sync.plugins')" :note="t('sync.pluginsNote')" :on="files.device.syncPlugins" @toggle="choose({ syncPlugins: $event })" />
+              <SettingRow :label="t('sync.servers')" :note="t('sync.serversNote')" :on="files.device.syncServers" @toggle="choose({ syncServers: $event })" />
               <SettingRow :label="t('sync.settings')" :note="t('sync.settingsNote')" :on="files.device.syncSettings" @toggle="choose({ syncSettings: $event })" />
             </template>
           </template>

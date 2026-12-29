@@ -6,6 +6,7 @@ import { patch } from "../../edit/text.ts";
 import type { Row } from "../database.ts";
 import { type Bodies, PRESETS, type Resource } from "../plugin/bodies.ts";
 import { type PluginRow, type Plugins, goodId } from "../plugin/plugins.ts";
+import type { Computers } from "../plugin/computers.ts";
 import { filesOfPreset } from "../plugin/presets.ts";
 import { FIRST, type Kept, type Library, type AssetRow, type ModuleRow, type Settings, assetId, retitled, titleOf } from "../library.ts";
 import { type Far, type FarAsset, type FarBody, type Item, type Kind, type Remote, RemoteError, type Trouble } from "./remote.ts";
@@ -33,7 +34,7 @@ class Moved extends Error {}
 
 /** Audio files have entries of their own among what was the same the last time. */
 const ASSET = "asset:";
-const keyOf = (i: { kind: Kind; id: string }) => `${i.kind}:${i.id}`, ORDER: Kind[] = ["module", "song", "plugin", "resource", "settings"];
+const keyOf = (i: { kind: Kind; id: string }) => `${i.kind}:${i.id}`, ORDER: Kind[] = ["module", "song", "plugin", "resource", "settings", "server"];
 const text = (i: { kind: Kind }) => i.kind === "song" || i.kind === "module";
 const hash = async (text: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const markOf = (i: Item) => hash(JSON.stringify([i.text, i.name, i.gone]));
@@ -49,6 +50,7 @@ export class Sync {
   #remote: Remote;
   #bodies: Bodies;
   #plugins: Plugins;
+  #computers: Computers | undefined;
   /** Contents that somebody asked for here. The others wait on the other side. */
   #wanted = new Set<string>();
   /** The files that each preset names, by the hash of the preset. */
@@ -67,12 +69,13 @@ export class Sync {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #looking: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(library: Library, bodies: Bodies, plugins: Plugins, remote: Remote, hooks: Hooks) {
+  constructor(library: Library, bodies: Bodies, plugins: Plugins, remote: Remote, hooks: Hooks, computers?: Computers) {
     this.#library = library;
     this.#remote = remote;
     this.#bodies = bodies;
     this.#plugins = plugins;
     this.#hooks = hooks;
+    this.#computers = computers;
     const changed = () => {
       if (!this.on) return;
       clearTimeout(this.#looking);
@@ -81,6 +84,7 @@ export class Sync {
     };
     library.listen((_, what) => { if (what) changed(); });
     bodies.listen((what) => { if (what === "plugins" || what === "resources") changed(); });
+    computers?.listen(changed);
     bodies.far = (sha256) => { if (!this.on || !this.#kinds.has("resource") || this.#wanted.has(sha256)) return; this.#wanted = new Set([...this.#wanted, sha256]); this.#show(); this.soon(); };
   }
   /** Goes on at once, or right after the round that runs. */
@@ -90,7 +94,7 @@ export class Sync {
   get on() { return this.#library.shelf.device.sync; }
   /** Whether there is a key now. */
   set key(has: boolean) { if (has && !this.#key) { this.#trouble = null; this.#waits = 0; this.#account = false; } this.#key = has; if (!has) clearTimeout(this.#timer); void this.look(); if (has && this.on) void this.run(); }
-  get #kinds() { const d = this.#library.shelf.device, out = new Set<Kind>(); if (d.syncSongs) { out.add("song"); out.add("module"); } if (d.syncPlugins) { out.add("plugin"); out.add("resource"); } if (d.syncSettings) out.add("settings"); return out; }
+  get #kinds() { const d = this.#library.shelf.device, out = new Set<Kind>(); if (d.syncSongs) { out.add("song"); out.add("module"); } if (d.syncPlugins) { out.add("plugin"); out.add("resource"); } if (d.syncSettings) out.add("settings"); if (d.syncServers && this.#computers) out.add("server"); return out; }
   #plan(ms: number) { clearTimeout(this.#timer); if (this.on && this.#key) { this.#timer = setTimeout(() => void this.run(), ms); (this.#timer as { unref?(): void }).unref?.(); } }
 
   #show(pending: ReadonlySet<string> = this.#state.pending) {
@@ -124,6 +128,8 @@ export class Sync {
     if (kinds.has("plugin")) for (const p of await this.#plugins.all()) if (p.origin === "user") out.push({ kind: "plugin", id: await idOf(p.plugin), name: "", text: JSON.stringify([p.plugin, p.name, p.vendor, p.version, p.kind, p.form, p.size, `sha256:${p.sha256}`, !!p.off, !!p.gone]), made: p.changed, changed: p.changed, gone: false });
     if (kinds.has("resource")) for (const r of await this.#bodies.all()) out.push({ kind: "resource", id: await idOf(r.id), name: "", text: JSON.stringify([r.home, r.path, r.size, `sha256:${r.sha256}`]), made: r.changed, changed: r.changed, gone: false });
     if (kinds.has("settings")) { const row = await this.#library.settingsRow(); if (row) out.push({ kind: "settings", id: "shared", name: "", text: JSON.stringify(clean(row.values as never)), made: row.changed, changed: row.changed, gone: false }); }
+    // The one with the greater generation is the newer one. What this browser alone has stays here.
+    if (kinds.has("server")) for (const c of await this.#computers!.shared()) out.push({ kind: "server", id: await idOf(c.room), name: "", text: c.text, made: c.generation, changed: c.generation, gone: false });
     return out;
   }
   #row(i: Item) { const { songs, modules } = this.#library.shelf; return (i.kind === "song" ? songs : modules).find((r) => r.id === i.id); }
@@ -133,6 +139,7 @@ export class Sync {
   async #take(f: Item, here?: Item) {
     const library = this.#library;
     if (f.kind === "settings") { await library.takeSettings({ values: clean(JSON.parse(f.text)), changed: f.changed }); return; }
+    if (f.kind === "server") { await this.#computers!.take(f.text); return; }
     if (f.kind === "plugin") {
       const [plugin, name, vendor, version, kind, form, size, sum, off, gone] = JSON.parse(f.text) as unknown[], sha256 = hashesIn(String(sum))[0];
       if (!goodId(plugin) || ![name, vendor, version].every((v) => typeof v === "string") || !["instrument", "effect"].includes(kind as string) || !["wasm", "soraotoplug"].includes(form as string) || typeof size !== "number" || !sha256) throw new Error("not a plugin");
@@ -244,7 +251,7 @@ export class Sync {
   async #named(all = false) {
     const now = new Set<string>(), later = new Set<string>(), songs = new Set<string>(), files = this.#kinds.has("resource");
     for (const i of await this.#items()) {
-      if (i.kind === "settings" || (i.gone && !all)) continue;
+      if (i.kind === "settings" || i.kind === "server" || (i.gone && !all)) continue;
       if (text(i)) { for (const h of hashesIn(i.text.replace(SLOTS, ""))) { now.add(h); songs.add(h); } if (files) for (const t of i.text.match(SLOTS) ?? []) for (const h of hashesIn(t)) later.add(h); continue; }
       const [h] = hashesIn(i.text);
       if (i.kind !== "resource" || !(JSON.parse(i.text) as string[])[1].startsWith(`${PRESETS}/`)) { if (all || !(JSON.parse(i.text) as unknown[])[9]) later.add(h); continue; }
@@ -393,7 +400,8 @@ export class Sync {
         const still = await this.#remote.find(b.file);
         if (still) { await this.#one(key, still); return; }
         if (l.kind === "settings") { await this.#send(l); return; }
-        if (l.kind === "plugin") await this.#plugins.drop(`user/${(JSON.parse(l.text) as string[])[0]}`);
+        if (l.kind === "server") await this.#computers!.left(l.text);
+        else if (l.kind === "plugin") await this.#plugins.drop(`user/${(JSON.parse(l.text) as string[])[0]}`);
         else if (l.kind === "resource") { const [home, path] = JSON.parse(l.text) as string[]; await this.#bodies.drop({ id: `${home}/${path}` }); }
         else { const row = this.#row(l)!; if (!await this.#library.swap(l.kind === "song" ? "songs" : "modules", { ...row, rev: row.rev + 1, gone: Date.now() }, row.rev)) throw new Moved(); }
         await this.#remember(key, null);

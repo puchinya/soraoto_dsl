@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { memoryDatabase } from "../src/core/database.ts";
 import { type Channel, Library, titleOf } from "../src/core/library.ts";
 import { Bodies } from "../src/core/plugin/bodies.ts";
+import { Computers } from "../src/core/plugin/computers.ts";
 import { Plugins } from "../src/core/plugin/plugins.ts";
 import { writePreset } from "../src/core/plugin/presets.ts";
 import { Drive } from "../src/core/sync/drive.ts";
@@ -16,12 +17,13 @@ const song = (title: string, more = "") => `title: "${title}"\ntempo: 120\n${mor
 async function device(drive: FakeDrive, { key = "key" as string | null, on = true, plugs = false } = {}) {
   const db = memoryDatabase(), bodies = new Bodies(db), plugins = new Plugins(db, bodies, { catalog: async () => ({}), download: async () => assert.fail() }), library = new Library(db), both: string[] = [], logs: string[] = [], net = { online: true, key };
   await library.open();
-  const sync = new Sync(library, bodies, plugins, new Drive(() => net.key, drive.fetch as typeof fetch), { flush: async () => {}, renamed: (a, b) => library.renameImports(a, b), both: (t) => { both.push(t); }, alone: async (f) => { await f(); return true; }, online: () => net.online, log: (e, v) => { logs.push(`${e} ${JSON.stringify(v)}`); } });
+  const computers = new Computers(db);
+  const sync = new Sync(library, bodies, plugins, new Drive(() => net.key, drive.fetch as typeof fetch), { flush: async () => {}, renamed: (a, b) => library.renameImports(a, b), both: (t) => { both.push(t); }, alone: async (f) => { await f(); return true; }, online: () => net.online, log: (e, v) => { logs.push(`${e} ${JSON.stringify(v)}`); } }, computers);
   if (on) await library.setDevice({ sync: true, syncPlugins: plugs });
   const live = () => library.shelf.songs.filter((s) => !s.gone);
   const run = async () => { if (key && !started) { started = true; sync.key = true; } await sync.run(); await sync.look(); };
   let started = false;
-  return { db, library, bodies, plugins, sync, both, logs, net, run, live, titles: () => live().map(titleOf).sort(), one: (title: string) => live().find((s) => titleOf(s) === title)!, mode: () => sync.state.mode, edit: async (title: string, text: string) => { const row = live().find((s) => titleOf(s) === title)!; await library.write("songs", row, text); } };
+  return { db, computers, library, bodies, plugins, sync, both, logs, net, run, live, titles: () => live().map(titleOf).sort(), one: (title: string) => live().find((s) => titleOf(s) === title)!, mode: () => sync.state.mode, edit: async (title: string, text: string) => { const row = live().find((s) => titleOf(s) === title)!; await library.write("songs", row, text); } };
 }
 type Device = Awaited<ReturnType<typeof device>>;
 /** Until nobody has anything to say. */
@@ -278,6 +280,35 @@ test("a file that Google Drive has no space for is left out, and the others go",
   await a.bodies.keep("user:x", "models/a.bin", new Blob([new Uint8Array(9000)])); await a.bodies.keep("user:x", "models/b.bin", new Blob([new Uint8Array(100)]));
   await a.run(); assert.deepStrictEqual([a.sync.state.trouble, drive.of("body").map((f) => f.body!.size), drive.of("resource").length], ["full", [100], 2]);
   drive.limit = undefined; await a.run(); assert.deepStrictEqual([a.mode(), drive.of("body").length], ["synced", 2]);
+});
+
+test("the devices know the same computers, and no device tells its own key", async () => {
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive), bytes = (n: number, k = 32) => new Uint8Array(k).fill(n);
+  const said = (generation: number, name = "Studio") => ({ room: bytes(1), key: bytes(10 + generation), generation, name }), seen = async (d: Device) => (await d.computers.all()).map((c) => [c.name, c.generation, c.key[0], c.grant?.key[0] ?? null]);
+  await a.computers.heard(said(1), { device: bytes(3, 16), key: bytes(99) });
+  await settle(drive, a, b);
+  assert.deepStrictEqual([await seen(a), await seen(b)], [[["Studio", 1, 11, 99]], [["Studio", 1, 11, null]]]);
+  assert(!JSON.stringify([...drive.files.values()]).includes(Buffer.from(bytes(99)).toString("base64url")));
+  // The server gave a new key after a device was revoked. An old one that comes later changes nothing.
+  await b.computers.heard(said(2), { device: bytes(4, 16), key: bytes(98) });
+  await a.computers.heard(said(1));
+  await settle(drive, a, b);
+  assert.deepStrictEqual([await seen(a), await seen(b)], [[["Studio", 2, 12, 99]], [["Studio", 2, 12, 98]]]);
+  await a.computers.heard(said(1));
+  await settle(drive, a, b);
+  assert.deepStrictEqual((await seen(a))[0], ["Studio", 2, 12, 99]);
+  // A device that uses the computer goes on when another one forgets it, and one that never did does not.
+  const c = await device(drive);
+  await settle(drive, a, b, c);
+  assert.deepStrictEqual(await seen(c), [["Studio", 2, 12, null]]);
+  await a.computers.forget((await a.computers.all())[0].room);
+  await settle(drive, a, b, c);
+  assert.deepStrictEqual([await seen(a), await seen(b), await seen(c)], [[], [["Studio", 2, 12, 98]], []]);
+  assert.strictEqual(drive.of("server").length, 0);
+  // Who does not want that keeps it here.
+  await b.library.setDevice({ syncServers: false }); await b.computers.heard({ ...said(1), room: bytes(2) });
+  await settle(drive, a, b);
+  assert.deepStrictEqual(await seen(a), []);
 });
 
 // Audio files of songs

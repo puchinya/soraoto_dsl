@@ -1,5 +1,5 @@
 // What a place that other devices reach has to do. Google Drive is one, and tests bring their own.
-export type Kind = "song" | "module" | "plugin" | "resource" | "settings";
+export type Kind = "song" | "module" | "plugin" | "resource" | "settings" | "server";
 /** Something that goes to other devices, as text. */
 export interface Item { kind: Kind; id: string; /** The path of a shared module. */ name: string; text: string; made: number; changed: number; gone: boolean }
 /** A file over there, without its text. */
