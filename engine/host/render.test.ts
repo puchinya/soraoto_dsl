@@ -5,7 +5,7 @@ import { encode } from "./cbor.ts";
 import { type Loop, type Plan, type Source, type Words, createEngine, descriptorOf } from "./engine.ts";
 import { ALONE, CI, output } from "./heard.ts";
 import { phrasesOf } from "./phrases.ts";
-import { Kept } from "./renderer.ts";
+import { Kept, Pace } from "./renderer.ts";
 
 const dir = new URL("../../build/engine/", import.meta.url), read = (name: string) => readFileSync(new URL(name, dir));
 const [engine, relay, tone] = ["engine-wasm", "relay", "tone"].map((n) => new WebAssembly.Module(read(`${n}.wasm`)));
@@ -26,6 +26,15 @@ function song(phrases: [beat: number, said: [string, string]][], { params = {}, 
     } as Plan,
     sources: [{ id: "voice", module: code, params, renderer, ...more }, { id: "tones", module: tone, params: { level } }],
   };
+}
+{
+  const pace = new Pace();
+  pace.add(6, 5, true);
+  const began = pace.mean;
+  pace.add(6, 1.5);
+  const next = pace.mean;
+  pace.add(6, 5, true);
+  check("a phrase that waited for the model tells the pace only until there is another", began === 5 / 6 && next === 0.25 && pace.mean === 0.25 && Math.abs(pace.careful - 0.3125) < 1e-9, [began, next, pace.mean, pace.careful]);
 }
 const four: [number, [string, string]][] = [[0, ["sa", "ku"]], [4, ["ra", "ku"]], [8, ["so", "ra"]], [12, ["ne", "ko"]]];
 
