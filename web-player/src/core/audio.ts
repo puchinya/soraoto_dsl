@@ -11,9 +11,12 @@ const AGAIN = 2500, FIRST = 5000;
 const STUCK = 300;
 /** The most that one look counts, as a busy page or a device that sleeps looks late. */
 const LOOK = 100;
-/** Waits until the clock moves. A context may say that it runs while nothing comes out, and `resume` may never answer. */
-async function runs(context: AudioContext, limit: number, restarts: () => void) {
-  let refused: { e: unknown } | undefined, time = context.currentTime, moves = 0, waited = 0, stuck = 0, restarted = false;
+/**
+ * Waits until the clock moves. With `restarts`, one that stands still is started again once; a new one only takes its time.
+ * A context may say that it runs while nothing comes out, and `resume` may never answer.
+ */
+async function runs(context: AudioContext, limit: number, restarts?: () => void) {
+  let refused: { e: unknown } | undefined, time = context.currentTime, moves = 0, waited = 0, stuck = 0, restarted = !restarts, suspending = false;
   const resume = () => { try { context.resume().catch((e) => { refused = { e }; }); } catch (e) { refused = { e }; } };
   resume();
   while (moves < 2) {
@@ -22,6 +25,8 @@ async function runs(context: AudioContext, limit: number, restarts: () => void) 
     const passed = Math.min(performance.now() - last, LOOK);
     waited += passed;
     if (refused) throw refused.e;
+    // A clock that moves now stops again as soon as the context is suspended.
+    if (suspending && waited <= limit) continue;
     if (context.state === "running" && context.currentTime !== time) { time = context.currentTime; moves++; }
     else if (context.state === "closed" || waited > limit) throw new Error(`AudioContext is ${context.state}`);
     // iOS closes the output below a context when the device is locked, and the context still says that it runs.
@@ -29,10 +34,10 @@ async function runs(context: AudioContext, limit: number, restarts: () => void) 
     else if (context.state === "running") {
       stuck += passed;
       if (restarted || stuck < STUCK) continue;
-      restarted = true;
-      restarts();
+      restarted = suspending = true;
+      restarts!();
       // Not before it is suspended, or that would come last.
-      context.suspend().catch(() => {}).then(resume);
+      context.suspend().catch(() => {}).then(() => { suspending = false; resume(); });
     }
   }
 }
@@ -106,7 +111,7 @@ export class AudioOutput {
   }
   /** WebKit may have suspended the context while a song was loading. */
   async again(context: AudioContext) { if (context.state !== "running") await this.#runs(context, FIRST); }
-  #runs(context: AudioContext, limit: number) { return runs(context, limit, () => this.restarted()); }
+  #runs(context: AudioContext, limit: number) { return runs(context, limit, limit === AGAIN ? () => this.restarted() : undefined); }
   /** The page was out of sight, so nobody knows whether the output still works. */
   doubt() { this.#doubted = true; }
   /** Whether the output changes its device, which stops it for a moment. */
