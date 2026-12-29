@@ -26,7 +26,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
   const answers = { waits: false, ready: async () => true, load: null as Error | null, stop: null as Error | null, update: null as Error | null, stems: null as Error | null, slow: 0 };
   const node = (name: string) => ({ connect() {}, disconnect() {}, start: () => calls.push(`${name} starts`), stop: () => calls.push(`${name} stops`), frequency: { value: 0 }, gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime: (v: number) => calls.push(`limit ${v.toFixed(3)}`) } });
   /** What the outputs that are made from now on do: `resume` may never answer or be refused, and the clock may stand still. */
-  const outputs = { resume: "answers" as "answers" | "waits" | "refuses", still: false };
+  const outputs = { resume: "answers" as "answers" | "waits" | "refuses", still: false, /** The clock goes on once it was suspended. */ mends: false };
   class Context {
     state = state;
     sampleRate = 48000;
@@ -48,6 +48,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
       if (this.does.resume === "refuses") throw new Error("not now");
       this.state = "running";
     }
+    async suspend() { calls.push("suspend"); await null; this.turns("suspended"); if (this.does.mends) this.does.still = false; }
     async close() { calls.push("close"); this.state = "closed"; }
   }
   const buffers: (number | undefined)[] = [], song: Playing = {
@@ -131,6 +132,32 @@ for (const [name, lose] of LOST) test(`one press plays on from the same place af
   assert.deepStrictEqual([session.state.mode, calls.at(-1), contexts[0].state], ["playing", "play 9 0-12", "closed"]);
   assert(calls.includes("dispose") && calls.includes("load"));
   assert.strictEqual(session.state.made!.song.tempo[0].a, 90);
+  await session.stop();
+});
+
+test("an output that says it runs, but stands still since the device was locked, is suspended and resumed", async () => {
+  const { session, contexts, calls, status, outputs } = await opened();
+  await session.play(); status.beat = 9;
+  // A new one stands still as well, as on iOS.
+  Object.assign(outputs, { still: true }); Object.assign(contexts[0].does, { still: true, mends: true });
+  contexts[0].turns("interrupted"); contexts[0].turns("running"); await wait(5);
+  assert.deepStrictEqual([session.state.mode, session.place], ["idle", 9]);
+  calls.length = 0;
+  await session.play();
+  assert.deepStrictEqual([session.state.mode, calls.at(-1), calls.includes("suspend"), calls.includes("load"), contexts.map((c) => c.state)], ["playing", "play 9", true, false, ["running", "closed"]]);
+  await session.stop(); calls.length = 0; await session.play();
+  assert(!calls.includes("suspend") && !calls.includes("context"), "one that works is left alone");
+  await session.stop();
+});
+
+test("outputs that stay still are closed, and the next press begins with a new one", async () => {
+  const { session, contexts, outputs, status } = await opened();
+  await session.play(); status.beat = 9;
+  outputs.still = true; contexts[0].does.still = true; contexts[0].turns("interrupted"); contexts[0].turns("running"); await wait(5);
+  await session.play();
+  assert.deepStrictEqual([session.state.mode, keyOf(session), contexts.map((c) => c.state)], ["idle", "status.blocked", ["closed", "closed"]]);
+  outputs.still = false; await session.play();
+  assert.deepStrictEqual([session.state.mode, session.place, contexts.length], ["playing", 9, 3]);
   await session.stop();
 });
 
