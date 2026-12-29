@@ -1,6 +1,6 @@
 # Judge and mend a voice
 
-1. `render_song`, then `measure_song` with `about: "vocal"` and the `channel` that sings. It names what stands out, with its line. `by: "note"` lists every note.
+1. `render_song` (slow without rests in the line), then `measure_song` with `about: "vocal"` and the `channel` that sings. It names what stands out, with its line. `by: "note"` lists every note.
 2. Look at `pitch_measured` first: few of many notes tell little about the song.
 3. Mend one or two places with `edit_song`, render again, then `compare_renders` with `about: "vocal"`.
 4. Stop when nothing stands out. Below `smallest_reported` a voice is only alive. Zero cents sounds like a machine.

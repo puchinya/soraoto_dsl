@@ -26,8 +26,8 @@ export class Questions {
   #session: Session; #patience: number;
   #job: Job | null = null; #kept = new Map<string, Outcome>(); #document: Document | null;
   #listeners = new Set<(question: Question | null) => void>();
-  /** `patience`: milliseconds that one call waits. */
-  constructor(session: Session, patience = 20_000) {
+  /** `patience`: milliseconds that one call waits. Some agents give up a call after about 20 seconds. */
+  constructor(session: Session, patience = 8000) {
     this.#session = session; this.#patience = patience; this.#document = session.document;
     session.listen(() => {
       if (session.document === this.#document) return;
