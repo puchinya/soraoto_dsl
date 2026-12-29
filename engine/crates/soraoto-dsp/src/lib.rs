@@ -4,8 +4,10 @@
 
 pub mod biquad;
 pub mod delay;
+pub mod lfo;
 pub mod math;
 pub mod math64;
+pub mod oversample;
 pub mod rest;
 pub mod rng;
 pub mod simd;

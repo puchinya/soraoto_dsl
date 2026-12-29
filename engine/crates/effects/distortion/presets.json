@@ -1,0 +1,26 @@
+{
+  "bass_grit": {
+    "id": 4231376455, "comment": "Overtones above a clean low end, for basses", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Distortion", "soraoto.engine": "soraoto.distortion", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"mode": "saturation", "drive": 24.0, "low_cut": 250.0, "tone": 3500.0, "output": -6.0, "mix": 0.45}
+  },
+  "crunch": {
+    "id": 705465405, "comment": "A tube amp just breaking up, for rhythm guitars and electric pianos", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Distortion", "soraoto.engine": "soraoto.distortion", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"mode": "overdrive", "drive": 18.0, "low_cut": 120.0, "tone": 5000.0, "output": -7.0}
+  },
+  "drum_smash": {
+    "id": 3434788457, "comment": "Hard and loud, mixed under the drums", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Distortion", "soraoto.engine": "soraoto.distortion", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"mode": "hard_clip", "drive": 20.0, "tone": 9000.0, "output": -9.0, "mix": 0.4}
+  },
+  "fuzz": {
+    "id": 1811219988, "comment": "Buzzing sixties fuzz, for riffs", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Distortion", "soraoto.engine": "soraoto.distortion", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"mode": "fuzz", "drive": 30.0, "low_cut": 80.0, "tone": 4000.0, "output": -10.0}
+  },
+  "lead": {
+    "id": 1264038905, "comment": "Long and singing, for guitar solos and synth leads", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Distortion", "soraoto.engine": "soraoto.distortion", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"mode": "overdrive", "drive": 32.0, "low_cut": 200.0, "tone": 4500.0, "output": -9.0}
+  },
+  "warmth": {
+    "id": 253305748, "comment": "A touch of tape, for voices, keys and whole groups", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Distortion", "soraoto.engine": "soraoto.distortion", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"mode": "saturation", "drive": 6.0, "tone": 14000.0, "output": -3.0}
+  }
+}

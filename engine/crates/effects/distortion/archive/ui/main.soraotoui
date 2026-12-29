@@ -1,0 +1,12 @@
+ui Distortion {
+  use plugin
+  row {
+    gap: 8
+    select mode
+    knob drive
+    knob low_cut
+    knob tone
+    knob output
+    knob mix
+  }
+}

@@ -146,6 +146,9 @@ import plugin MySynth from "./plugins/my-synth.wasm"
     ChannelStrip
     Reverb
     StereoDelay
+    Distortion
+    Chorus
+    NoiseGate
 ```
 
 動作は§45、§65と、各製品の仕様が定める。

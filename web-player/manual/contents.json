@@ -1546,6 +1546,23 @@
           }
         },
         {
+          "id": "noise-gate",
+          "words": {
+            "ja": [
+              "ノイズゲート",
+              "ゲート",
+              "ノイズ",
+              "ハム"
+            ],
+            "en": [
+              "gate",
+              "noise",
+              "hum",
+              "dynamics"
+            ]
+          }
+        },
+        {
           "id": "gain",
           "words": {
             "ja": [
@@ -1557,6 +1574,41 @@
               "volume",
               "level",
               "loudness"
+            ]
+          }
+        },
+        {
+          "id": "distortion",
+          "words": {
+            "ja": [
+              "ディストーション",
+              "歪み",
+              "オーバードライブ",
+              "サチュレーション",
+              "ファズ"
+            ],
+            "en": [
+              "overdrive",
+              "saturation",
+              "fuzz",
+              "drive"
+            ]
+          }
+        },
+        {
+          "id": "chorus",
+          "words": {
+            "ja": [
+              "コーラス",
+              "アンサンブル",
+              "ビブラート",
+              "モジュレーション"
+            ],
+            "en": [
+              "ensemble",
+              "vibrato",
+              "modulation",
+              "wide"
             ]
           }
         },

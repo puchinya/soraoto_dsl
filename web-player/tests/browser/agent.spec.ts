@@ -34,6 +34,20 @@ test("an agent reads the skill, makes a song, changes it and plays it", async ({
   await expect(page.locator(".cm-content")).toContainText("g4:4");
 });
 
+test("an agent chooses an effect, puts it into the song and sets it", async ({ page }) => {
+  await page.goto("./"); await ready(page); await use(page, "create_song", { text: SONG });
+  const rows: string[] = []; let from: number | undefined;
+  do { const part = await use(page, "read_soraoto_skill", { topic: "effects", ...(from && { from }) }); rows.push(...part.wanted_and_effect); from = part.next_from; } while (from);
+  expect(rows.join("\n")).toMatch(/^warmth, .*: Distortion \(.*warmth/m);
+  expect((await use(page, "list_sounds", { find: "overdrive" })).found.join("\n")).toContain("Distortion mode = overdrive: ");
+  expect((await use(page, "list_sounds", { name: "Distortion", find: "drive" })).found.join("\n")).toMatch(/^drive: 0db\.\./m);
+  const put = (from: string, to: string) => use(page, "edit_song", { edits: [{ old_text: from, new_text: to }] });
+  expect(await put("SuperSynth.ep_keys }", "SuperSynth.ep_keys  effects { NoiseGate.vocal Distortion.warmth Chorus.classic } }")).toEqual({ changed: true, ok: true });
+  expect(await put("Distortion.warmth", "Distortion.warmth { drive: 9db }")).toEqual({ changed: true, ok: true });
+  expect(await put("drive: 9db", "drve: 9db")).toMatchObject({ changed: false });
+  await expect(page.locator(".cm-content")).toContainText("drive: 9db");
+});
+
 test("an agent understands an external plugin, sets its state and runs a command", async ({ page }) => {
   const body = readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url)), wave = (first: string) => `[${[first, ...Array.from({ length: 31 }, () => "0.5")].join(", ")}]`;
   await page.route("**/sketch.wasm*", (r) => r.fulfill({ body, contentType: "application/wasm", headers: { "Cross-Origin-Resource-Policy": "same-origin" } }));

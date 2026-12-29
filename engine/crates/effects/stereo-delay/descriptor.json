@@ -6,7 +6,10 @@
  "name": "Stereo Delay",
  "description": "Echoes with separate times for left and right, a filter on the repeats, and ping-pong. For wide echoes on leads and vocals.",
  "categories": [],
- "tags": [],
+ "tags": [
+  "wide echo",
+  "echo in time with the song"
+ ],
  "homepage": null,
  "kinds": [
   "effect"

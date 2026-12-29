@@ -1,0 +1,14 @@
+{
+  "guitar_hum": {
+    "id": 277091247, "comment": "Silences the hum of a distorted guitar in the rests", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Noise Gate", "soraoto.engine": "soraoto.noise-gate", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"threshold": -48.0, "hysteresis": 5.0, "attack": 0.001, "hold": 0.08, "release": 0.15}
+  },
+  "tight_drums": {
+    "id": 3550892758, "comment": "Cuts drums short and dry", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Noise Gate", "soraoto.engine": "soraoto.noise-gate", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"threshold": -28.0, "hysteresis": 6.0, "attack": 0.0005, "hold": 0.04, "release": 0.05, "lookahead": 0.001}
+  },
+  "vocal": {
+    "id": 594230815, "comment": "Lowers breath and room between phrases, without cutting words", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Noise Gate", "soraoto.engine": "soraoto.noise-gate", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"threshold": -42.0, "hysteresis": 6.0, "reduction": -12.0, "attack": 0.003, "hold": 0.15, "release": 0.25, "lookahead": 0.003}
+  }
+}

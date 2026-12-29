@@ -1,0 +1,376 @@
+{
+ "abi_major": 1,
+ "abi_minor": 0,
+ "id": "soraoto.noise-gate",
+ "vendor": "soraotoDSL",
+ "name": "Noise Gate",
+ "description": "Turns the sound down while it is quieter than a threshold. For hum between phrases and for short, dry drums.",
+ "categories": [],
+ "tags": [
+  "noise in rests",
+  "short dry drums"
+ ],
+ "homepage": null,
+ "kinds": [
+  "effect"
+ ],
+ "max_instances": 64,
+ "compatible_plugin_ids": [],
+ "required_wasm_features": [
+  "simd128",
+  "shared-memory"
+ ],
+ "required_host_features": [],
+ "optional_host_features": [],
+ "process_context_requirements": [],
+ "supports_f64": false,
+ "supports_in_place": false,
+ "deterministic_dsp": true,
+ "distributable": false,
+ "process_modes": [
+  "realtime",
+  "offline"
+ ],
+ "io_modes": [
+  "advanced",
+  "offline"
+ ],
+ "units": [
+  {
+   "id": 0,
+   "parent_id": null,
+   "name": "Root",
+   "program_list_id": null
+  }
+ ],
+ "audio_buses": [
+  {
+   "id": 1,
+   "name": "Main In",
+   "unit_id": 0,
+   "direction": "input",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Main Out",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  }
+ ],
+ "event_buses": [],
+ "routing_hints": [],
+ "parameters": [
+  {
+   "id": 1,
+   "path": "threshold",
+   "name": "Threshold",
+   "description": "Level at which it opens. Raise it until the noise is gone, but not the ends of the notes.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": -50.0,
+   "min": -80.0,
+   "max": 0.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 2,
+   "path": "hysteresis",
+   "name": "Hysteresis",
+   "description": "How far the level must fall below the threshold before it closes. Raise it when the gate flutters.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 4.0,
+   "min": 0.0,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 3,
+   "path": "reduction",
+   "name": "Reduction",
+   "description": "How much it turns down while closed. -100 is silence, -10 to -20 sounds more natural.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": -100.0,
+   "min": -100.0,
+   "max": 0.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 4,
+   "path": "attack",
+   "name": "Attack",
+   "description": "How fast it opens. 0.0005 s keeps the hit of a drum, 0.005 s avoids clicks on soft sounds.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.001,
+   "min": 0.0,
+   "max": 0.5,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 5,
+   "path": "hold",
+   "name": "Hold",
+   "description": "How long it stays open after the sound has become quiet.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.05,
+   "min": 0.0,
+   "max": 2.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 6,
+   "path": "release",
+   "name": "Release",
+   "description": "How fast it closes. 0.05 s is tight, 0.3 s lets notes fade.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.1,
+   "min": 0.001,
+   "max": 4.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 7,
+   "path": "lookahead",
+   "name": "Lookahead",
+   "description": "Opens this much earlier, so that a slow attack loses nothing. The delay is made up for.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.0,
+   "min": 0.0,
+   "max": 0.05,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 8,
+   "path": "sidechain_high_pass",
+   "name": "Sidechain High Pass",
+   "description": "Ignores lows when it measures the level, such as a kick in the microphone of a snare. 0 turns it off.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 0.0,
+   "min": 0.0,
+   "max": 20000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 9,
+   "path": "sidechain_low_pass",
+   "name": "Sidechain Low Pass",
+   "description": "Ignores highs when it measures the level, such as a hi-hat in the microphone of a kick. 0 turns it off.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 0.0,
+   "min": 0.0,
+   "max": 20000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  }
+ ],
+ "controllers": [],
+ "note_expressions": [],
+ "articulations": [],
+ "key_switches": [],
+ "physical_ui_mappings": [],
+ "orchestral_articulations": [],
+ "controller_mappings": [],
+ "remote_representations": [],
+ "data_exchange_queues": [],
+ "parameter_aliases": [],
+ "prefetch_support": "never",
+ "prefetch_support_current": null,
+ "max_event_output_per_block": 0,
+ "max_host_requests_per_block": 0,
+ "max_asset_requests_per_block": 0,
+ "max_data_exchange_packets_per_block": 0
+}

@@ -2,7 +2,7 @@
 //! `max_reduction` = -200 dB stands for no limit, a sidechain filter at 0 Hz for no filter.
 #![no_std]
 use soraoto_dsp::{
-    biquad::{Biquad, Shape, State, BUTTERWORTH},
+    biquad::{KeyFilter, Shape},
     delay::DelayLine,
     math,
     math64::{one_pole, samples},
@@ -18,31 +18,6 @@ const OUT: u32 = 3;
 const MAX_LOOKAHEAD: f32 = 0.05;
 /// Index of the parameter.
 const LOOKAHEAD: usize = 9;
-
-/// A filter in front of the detector. 0 Hz is off.
-#[derive(Default)]
-struct KeyFilter {
-    frequency: f32,
-    filter: Biquad,
-    state: State,
-}
-
-impl KeyFilter {
-    fn tune(&mut self, shape: Shape, frequency: f32, rate: f32) {
-        if frequency != self.frequency {
-            self.frequency = frequency;
-            self.filter = Biquad::new(shape, frequency.max(10.0) as f64, BUTTERWORTH, 0.0, rate as f64);
-        }
-    }
-    #[inline(always)]
-    fn run(&mut self, x: [f64; 2]) -> [f64; 2] {
-        if self.frequency > 0.0 {
-            self.state.run(&self.filter, x)
-        } else {
-            x
-        }
-    }
-}
 
 pub struct Compressor {
     sample_rate: f32,

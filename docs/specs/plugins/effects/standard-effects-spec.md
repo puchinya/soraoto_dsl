@@ -1,14 +1,14 @@
 # 標準エフェクト仕様
 
-- 製品: 再生エンジンに内蔵する9個のエフェクト
+- 製品: 再生エンジンに内蔵する12個のエフェクト
 - 関連: [共通仕様の§65](../../soraotoDSL/spec/06-project-audio.md) / [再生エンジン仕様](../../engine/playback-engine-spec.md)
 - 設計: [標準エフェクト設計](../../../design/plugins/effects/standard-effects-design.md)
 
 ## 1. 範囲と権限
 
-Gain、EQ、Compressor、Limiter、Delayの動作と許容差は、共通のsoraotoDSL仕様の§65が定める。この文書は、それを再定義せず、内蔵品としての識別、追加のパラメータ、制限を定める。ChannelStrip、Sidechain、Reverb、StereoDelayは、この文書が動作を定める。
+Gain、EQ、Compressor、Limiter、Delayの動作と許容差は、共通のsoraotoDSL仕様の§65が定める。この文書は、それを再定義せず、内蔵品としての識別、追加のパラメータ、制限を定める。ほかのエフェクトは、この文書が動作を定める。
 
-パラメータのID、型、範囲、既定値は各`descriptor.json`が、プリセットの値は隣の`presets.json`が定める。この文書には写さない。
+パラメータのID、型、範囲、既定値は各`descriptor.json`が、プリセットの値は隣の`presets.json`が定める。この文書には写さない。`descriptor.json`の`tags`には、使う目的を英語の短い語句で1つ以上書く。AI向けのエフェクトの一覧は、ここから作る。
 
 ## 2. 一覧
 
@@ -23,6 +23,9 @@ Gain、EQ、Compressor、Limiter、Delayの動作と許容差は、共通のsora
 | `Sidechain` | `builtin:soraoto/sidechain` | §5 | [descriptor](../../../../engine/crates/effects/sidechain/descriptor.json) |
 | `Reverb` | `builtin:soraoto/reverb` | §6 | [descriptor](../../../../engine/crates/effects/reverb/descriptor.json) |
 | `StereoDelay` | `builtin:soraoto/stereo-delay` | §7 | [descriptor](../../../../engine/crates/effects/stereo-delay/descriptor.json) |
+| `Distortion` | `builtin:soraoto/distortion` | §8 | [descriptor](../../../../engine/crates/effects/distortion/descriptor.json) |
+| `Chorus` | `builtin:soraoto/chorus` | §9 | [descriptor](../../../../engine/crates/effects/chorus/descriptor.json) |
+| `NoiseGate` | `builtin:soraoto/noise-gate` | §10 | [descriptor](../../../../engine/crates/effects/noise-gate/descriptor.json) |
 
 共通の約束:
 
@@ -31,6 +34,7 @@ Gain、EQ、Compressor、Limiter、Delayの動作と許容差は、共通のsora
 - `shared`の方式だけで動く。
 - 入力と余韻が尽きたら、出力は正確な0になる。
 - 音の処理は、ブロックの分け方で変わらない。
+- 周期的に揺らすエフェクトの位相は、曲の位置から決める。周期が一定なら、途中から再生しても、先頭から再生したときと同じ位相になる。音が続いたまま曲の位置が飛ぶ所(ループの継ぎ目)では、位相も続ける。
 - 1曲の中で、同じエフェクトをいくつでも使える。
 
 ## 3. 共通仕様§65の処理器
@@ -126,8 +130,74 @@ flowchart LR
 - 余韻の長さは、繰り返しが100 dB下がるまでとする。
 - 時間を拍で書くと、テンポの変化に追従する。
 
-## 8. 適合
+## 8. Distortion
+
+```mermaid
+flowchart LR
+    IN["入力"] --> LC["ローカット"] --> DRIVE["ドライブ"] --> CURVE["歪みの曲線"] --> DC["直流の除去"] --> TONE["トーン"] --> OUTPUT["出力の音量"] --> MIX["原音との混合"] --> OUT["出力"]
+    IN --> MIX
+```
+
+| パラメータ | 動作 |
+|---|---|
+| `mode` | 歪みの曲線を選ぶ |
+| `drive` | 曲線へ送る音量 |
+| `low_cut` | 曲線の前の12 dB/octのハイパス。0 Hzは「なし」 |
+| `tone` | 曲線の後の12 dB/octのローパス。20 kHzは「なし」 |
+| `output` | 歪ませた音の音量 |
+| `mix` | 0で原音、1で歪ませた音 |
+
+曲線は、ドライブを掛けた値`x`から次のとおり決める。
+
+| `mode` | 出力 | 性質 |
+|---|---|---|
+| `overdrive` | `s(x + 0.5) − s(0.5)`。`s(x) = x / √(1 + x²)` | 柔らかく、上下が非対称。偶数次の倍音も出る |
+| `saturation` | `s(x)` | 柔らかく、上下が対称 |
+| `hard_clip` | `x`を−1から1に制限 | 角があり、上下が対称 |
+| `fuzz` | `x`を−0.5から1に制限 | 角があり、上下が非対称 |
+
+- 非対称な曲線が作る直流は、5 Hzのハイパスで除く。
+- 遅延は、サンプルレートによらず31サンプル。原音も同じだけ遅らせて混ぜる。
+- 折り返しノイズの許容差は§11にある。
+
+## 9. Chorus
+
+左右それぞれに、遅延時間の揺れる音を`voices`個重ねる。
+
+| パラメータ | 動作 |
+|---|---|
+| `rate` | 揺れの速さ |
+| `depth` | 遅延時間の揺れ幅の、`delay`に対する割合 |
+| `delay` | 遅延時間の中心 |
+| `voices` | 片側に重ねる数。1から4 |
+| `width` | 左右の揺れの位相の差。0で同じ、1で、隣り合う2つの音の位相の差の半分 |
+| `low_cut` | 重ねる音に掛ける12 dB/octのハイパス。0 Hzは「なし」 |
+| `mix` | 0で原音、1で重ねた音 |
+
+- 遅延時間は`delay × (1 + depth × sin(2π × 位相))`とし、1サンプルより短くはしない。重ねる音の位相は、1周を`voices`で等分してずらす。
+- 重ねた音の和は`√voices`で割る。
+- 左の入力は左だけ、右の入力は右だけに出る。`width`が0なら、モノラルの入力はモノラルのまま出る。
+
+## 10. NoiseGate
+
+| パラメータ | 動作 |
+|---|---|
+| `threshold` | 開く音量 |
+| `hysteresis` | 開いた後、`threshold`からこれだけ下がるまで閉じない |
+| `reduction` | 閉じている間の音量。−100 dBは無音 |
+| `attack`、`release` | 開く速さと閉じる速さ。音量が1次の平滑化で63 %動く時間 |
+| `hold` | 閉じる音量を下回ってから、閉じ始めるまでの時間 |
+| `lookahead` | 先読み。50 msまで。この分だけ遅延し、エンジンが補正する |
+| `sidechain_high_pass`、`sidechain_low_pass` | 検出だけに掛ける12 dB/octのフィルタ。0 Hzは「なし」 |
+
+- 検出は、左右の大きいほうのピークとし、時定数2 msで下がる。
+- 左右を同じ量だけ変える。
+- 再生の開始とシークの直後は、閉じた状態から始める。
+- ほかの音で開閉する入力は持たない。
+
+## 11. 適合
 
 - §65の処理器は、共通仕様の§65.12の許容差を満たす。
-- ChannelStrip、Sidechain、Reverb、StereoDelayは、descriptorの範囲内の設定で有限の出力を返し、無音の後に休む。
+- §65にないエフェクトは、descriptorの範囲内の設定で有限の出力を返し、無音の後に休む。
+- Distortionの折り返しノイズは、48 kHz、振幅1の正弦波、`drive`が24 dB、`tone`が「なし」のとき、どの`mode`でも、20 kHz以下のどの折り返し成分も、基音に対して、約1 kHzの入力で−80 dB以下、約5 kHzの入力で−50 dB以下とする。
 - エンジンの中で、スレッド数によらず同じ出力になる。

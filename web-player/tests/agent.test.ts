@@ -209,11 +209,21 @@ test("everything about each sound can be read to its end", async () => {
   assert.match((await use("list_sounds", { name: "SuperSynth.nothing" })).error, /no preset/);
 });
 
+test("the topic about effects lists every effect of the app with its use", async () => {
+  const { use } = await setUp(), rows = await whole(use, "read_soraoto_skill", { topic: "effects" }, "wanted_and_effect"), effects = Object.entries(catalog).filter(([, e]) => e.kind === "effect");
+  assert.equal(rows.length, effects.length);
+  for (const [name, e] of effects) assert(e.tags?.length && rows.some((r) => r.startsWith(`${e.tags!.join(", ")}: ${name}`) && Object.keys(e.presets).every((p) => r.includes(p))), name);
+  assert((await use("read_soraoto_skill", { topic: "effects" })).text);
+  assert((await use("list_sounds", { find: "small speakers" })).found.some((l: string) => l.startsWith("Distortion: ")));
+});
+
 test("words find sounds in the names and in the descriptions", async () => {
   const { use } = await setUp(), { found } = await use("list_sounds", { find: "bright pluck" });
   assert.equal(found[0], "preset SuperSynth.bright_pluck: Bright plucked string for pop riffs");
   assert((await whole(use, "list_sounds", { find: "whistles" }, "found")).some((l) => l.startsWith("SuperSynth filter_resonance: ")));
   assert((await use("list_sounds", { find: "guitars" })).found.some((l: string) => l.startsWith("SuperSynth engine_model = pluck: ")));
+  for (const [find, name] of [["overdrive", "Distortion"], ["tape", "Distortion"], ["noise phrases", "NoiseGate"], ["electric pianos copies", "Chorus"]]) assert((await whole(use, "list_sounds", { find }, "found")).some((l) => l.includes(name)), find);
+  assert.match((await use("read_plugin_guide", { name: "Chorus" })).hint, /topic effects/);
   assert.match((await use("list_sounds", { find: "zzzz" })).hint, /Nothing/);
 });
 

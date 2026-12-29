@@ -40,9 +40,10 @@ arrangement { Verse*2 }
 - `structure`: sections, arrangement, copies, tempo
 - `fragments`: `let` for what comes again
 - `macros`: arpeggios, voicings, swing
-- `mix`: tracks, effects, sends, buses, master
+- `mix`: tracks, sends, buses
+- `effects`: choose and order them
 - `automation`: values that change, pedals
 - `lyrics`: words for a vocal track
 - `singing`: mend a voice
 - `evaluate`: judge sound and notes
-- `mistakes`: common errors and how to fix them
+- `mistakes`: common errors

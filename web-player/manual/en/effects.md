@@ -20,6 +20,9 @@ The sound goes through the cards from the top down. Change the order with :icon-
 | Low cut, EQ and compression in one | ChannelStrip |
 | Even out the level | Compressor |
 | Stop the sound from getting too loud | Limiter |
+| Remove noise in the rests, or cut drums short | NoiseGate |
+| Distort the sound or make it warmer | Distortion |
+| Make a sound thicker and wider | Chorus |
 | Add the sound of a room or hall | Reverb |
 | Add an echo | Delay, StereoDelay |
 | Turn the level up or down | Gain |

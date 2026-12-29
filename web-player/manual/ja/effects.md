@@ -20,6 +20,9 @@
 | 低音カット、EQ、圧縮をまとめて掛ける | ChannelStrip |
 | 音量のばらつきを抑える | Compressor |
 | 音が大きくなりすぎるのを防ぐ | Limiter |
+| 合間のノイズを消す、ドラムを短く切る | NoiseGate |
+| 歪ませる、温かみを加える | Distortion |
+| 厚みと広がりを出す | Chorus |
 | 部屋やホールの響きを付ける | Reverb |
 | こだまを付ける | Delay、StereoDelay |
 | 音量を上げ下げする | Gain |

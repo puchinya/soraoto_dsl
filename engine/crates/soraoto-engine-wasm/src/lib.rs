@@ -150,7 +150,7 @@ impl Platform for Thread {
             let mut inputs = [bus((0, core::ptr::null())); MAX_BUSES];
             inputs.iter_mut().zip(call.inputs).for_each(|(to, from)| *to = bus(*from));
             // SAFETY: the host made this instance with the same number; the engine keeps the frames valid during the call.
-            return unsafe { builtin::process(slot.builtin - 1, slot.inst as *mut u8, call.frames, &inputs[..count], bus((call.output.0, call.output.1)), call.events, call.params) };
+            return unsafe { builtin::process(slot.builtin - 1, slot.inst as *mut u8, call.frames, &inputs[..count], bus((call.output.0, call.output.1)), call.events, call.params, call.context) };
         }
         let skip = if isolated { 0 } else { call.offset * 4 };
         let base = if isolated { slot.far } else { &raw const *a as u32 };

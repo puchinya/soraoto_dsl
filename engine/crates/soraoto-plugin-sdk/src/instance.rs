@@ -754,8 +754,9 @@ pub mod raw {
 
     /// `process` for an engine that links the plugin: no ABI structures and no function table. All buses are stereo.
     /// Returns whether the plugin stays silent until it receives something.
-    pub unsafe fn process_linked<P: Plugin>(inst: *mut u8, frames: u32, inputs: &[StereoBus], output: StereoBus, events: &[SoraotoRealtimeEventV1], points: &[SoraotoParameterPointV1]) -> Result<bool, i32> {
+    pub unsafe fn process_linked<P: Plugin>(inst: *mut u8, frames: u32, inputs: &[StereoBus], output: StereoBus, events: &[SoraotoRealtimeEventV1], points: &[SoraotoParameterPointV1], context: &SoraotoProcessContextV1) -> Result<bool, i32> {
         let mut i = Instance::<P>::open(inst).filter(|i| (*i.base.cast::<Header>()).state == State::Processing).ok_or(E_BAD_STATE)?;
+        tell(&mut i, context);
         segments(&mut i, frames, Buses::Stereo(inputs), Buses::Stereo(&[output]), events, points, &[])?;
         let silent = output.channels.iter().all(|c| soraoto_dsp::simd::is_silent(core::slice::from_raw_parts(*c, frames as usize)));
         Ok(silent && i.plugin().can_sleep())
@@ -792,6 +793,16 @@ pub mod raw {
         }
     }
 
+    /// Passes on what the Host says about the song.
+    fn tell<P: Plugin>(i: &mut Instance<P>, context: &SoraotoProcessContextV1) {
+        /// Bit 3 of the valid flags.
+        const TEMPO: u32 = 1 << 3;
+        if context.valid_flags & TEMPO != 0 && context.tempo_bpm.is_finite() && context.tempo_bpm > 0.0 {
+            i.plugin().tempo(context.tempo_bpm as f32);
+        }
+        i.plugin().position(context.project_sample);
+    }
+
     unsafe fn run<P: Plugin>(i: &mut Instance<P>, b: &mut SoraotoProcessBlockV1) -> Result<(), i32> {
         let frames = b.num_frames;
         let inputs: &[SoraotoAudioBusBufferV1] = array(b.audio_inputs_ptr, b.audio_inputs_count)?;
@@ -808,12 +819,7 @@ pub mod raw {
         b.host_requests_count = 0;
         b.data_exchange_packets_count = 0;
         if b.context_ptr != 0 {
-            /// Bit 3 of the valid flags.
-            const TEMPO: u32 = 1 << 3;
-            let context = &array::<SoraotoProcessContextV1>(b.context_ptr, 1)?[0];
-            if context.valid_flags & TEMPO != 0 && context.tempo_bpm.is_finite() && context.tempo_bpm > 0.0 {
-                i.plugin().tempo(context.tempo_bpm as f32);
-            }
+            tell(i, &array::<SoraotoProcessContextV1>(b.context_ptr, 1)?[0]);
         }
         let text: &[u8] = array(b.input_blob_ptr, b.input_blob_size)?;
         segments(i, frames, Buses::Abi(inputs), Buses::Abi(outputs), events, points, text)?;

@@ -1,5 +1,8 @@
 //! Second-order filters of spec §65.3. Coefficients and state are f64: in f32, low frequencies miss the 0.05 dB limit.
-use crate::math64::{pow10, sin_cos};
+use crate::{
+    math64::{pow10, sin_cos},
+    simd::F64x2,
+};
 use core::f64::consts::PI;
 
 pub const BUTTERWORTH: f64 = core::f64::consts::FRAC_1_SQRT_2;
@@ -52,24 +55,46 @@ impl Biquad {
     }
 }
 
-/// Left and right through the same filter, Transposed Direct Form II.
+/// Left and right through the same filter side by side, Transposed Direct Form II.
 #[derive(Copy, Clone, Debug, Default)]
 pub struct State([[f64; 2]; 2]);
 
 impl State {
     #[inline(always)]
     pub fn run(&mut self, f: &Biquad, x: [f64; 2]) -> [f64; 2] {
-        let [z1, z2] = &mut self.0;
-        core::array::from_fn(|i| {
-            let y = f.b[0] * x[i] + z1[i];
-            z1[i] = f.b[1] * x[i] - f.a[0] * y + z2[i];
-            z2[i] = f.b[2] * x[i] - f.a[1] * y;
-            y
-        })
+        let (v, x, [z1, z2]) = (F64x2::splat, F64x2::new(x), self.0.map(F64x2::new));
+        let y = v(f.b[0]) * x + z1;
+        self.0 = [v(f.b[1]) * x - v(f.a[0]) * y + z2, v(f.b[2]) * x - v(f.a[1]) * y].map(F64x2::to_array);
+        y.to_array()
     }
 
     pub fn peak(&self) -> f32 {
         self.0.iter().flatten().fold(0.0, |m, x| if x.abs() > m { x.abs() } else { m }) as f32
+    }
+}
+
+/// A filter of 12 dB per octave that can be off, such as the ones in front of a detector. 0 Hz is off.
+#[derive(Default)]
+pub struct KeyFilter {
+    frequency: f32,
+    filter: Biquad,
+    pub state: State,
+}
+
+impl KeyFilter {
+    pub fn tune(&mut self, shape: Shape, frequency: f32, rate: f32) {
+        if frequency != self.frequency {
+            self.frequency = frequency;
+            self.filter = Biquad::new(shape, frequency.max(10.0) as f64, BUTTERWORTH, 0.0, rate as f64);
+        }
+    }
+    #[inline(always)]
+    pub fn run(&mut self, x: [f64; 2]) -> [f64; 2] {
+        if self.frequency > 0.0 {
+            self.state.run(&self.filter, x)
+        } else {
+            x
+        }
     }
 }
 

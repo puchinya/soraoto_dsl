@@ -6,7 +6,10 @@
  "name": "Gain",
  "description": "Changes the volume and nothing else. For a fixed step before or after another effect, or a fade.",
  "categories": [],
- "tags": [],
+ "tags": [
+  "fixed level step",
+  "fade"
+ ],
  "homepage": null,
  "kinds": [
   "effect"
