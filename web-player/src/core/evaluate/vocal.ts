@@ -163,7 +163,7 @@ const SMALL = /[ぁぃぅぇぉゃゅょゎァィゥェォャュョヮー\s]/g;
 /** In Japanese each kana is one. In other languages one syllable goes to a note. */
 const unitsOf = (e: Performance) => (e.lyric?.language.startsWith("ja") && !e.lyric.index && e.lyric.count === 1 ? Math.max(1, [...e.lyric.reading.replace(SMALL, "")].length) : 1);
 
-export interface NoteSung { bar: number; beat: number; note: string; words?: string; velocity: number; event: Performance; pitch: number; sung: Sung }
+export interface NoteSung { bar: number; beat: number; note: string; words?: string; velocity: number; event: Performance; pitch: number; /** Samples of the render. */ from: number; to: number; sung: Sung }
 /** Tracks that sound in a channel. */
 export const tracksIn = (heard: Heard, channel: string) => heard.song.tracks.filter((t) => t.channel === channel && t.events.some((e) => e.pitch !== undefined)).map((t) => t.name);
 /** The samples of the render that hold these bars. */
@@ -174,7 +174,7 @@ export function vocal(heard: Heard, channel: string, range: Range, voice: Voice,
   // A little overlap is how a line is tied together.
   const written = list.map((n): Written => { const from = clock(n.at), to = clock(n.to), more = Math.min(0.06 * RATE, (to - from) / 4), next = Math.min(Infinity, ...every.filter(([at]) => at > n.at + 1e-6 && at < n.to).map(([at]) => clock(at))); return { from: from - start, to: Math.min(to, next) - start, pitch: n.pitch!, curve: n.event.curve, velocity: n.event.velocity, units: unitsOf(n.event), closed: /^[っッ]+$/.test(n.event.lyric?.reading ?? ""), held: (n.event.lyric?.index ?? 0) > 0, crowded: every.some(([at, long, e]) => e !== n.event && clock(Math.min(at + long, n.to)) - clock(Math.max(at, n.at)) > more) }; });
   const sung = sing(voice, written);
-  return list.map((n, i) => ({ bar: n.bar.bar, beat: round(n.at - n.bar.from + 1, 2), note: noteName(n.pitch!), ...(n.event.lyric && !n.event.lyric.index && { words: n.event.lyric.surface }), velocity: n.event.velocity, event: n.event, pitch: n.pitch!, sung: sung[i] }));
+  return list.map((n, i) => ({ bar: n.bar.bar, beat: round(n.at - n.bar.from + 1, 2), note: noteName(n.pitch!), ...(n.event.lyric && !n.event.lyric.index && { words: n.event.lyric.surface }), velocity: n.event.velocity, event: n.event, pitch: n.pitch!, from: written[i].from + start, to: written[i].to + start, sung: sung[i] }));
 }
 
 /** Sung through the nose, and always softer. */

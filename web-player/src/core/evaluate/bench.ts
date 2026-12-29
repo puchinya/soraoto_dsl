@@ -2,6 +2,7 @@
 import { type Codec, Decoder, Encoder } from "soraoto-wasm-codecs";
 import { Meter, RATE, type Table } from "./meter.ts";
 import { MARGIN, type Voice, follow } from "./voice.ts";
+import { type Beside, beside } from "./words.ts";
 
 /** Samples of one file: 5 seconds. Any place can be read without the rest. */
 export const PIECE = 5 * RATE;
@@ -72,9 +73,13 @@ export class Bench {
     return [left, right];
   }
   /** Follows the voice in a tap, both sides together. */
-  async voice(folder: string, tap: number, from: number, to: number): Promise<Voice> {
+  async voice(folder: string, tap: number, from: number, to: number): Promise<Voice> { return follow(await this.#middle(folder, tap, from, to), to - from); }
+  /** What a tap has in common with the whole sound that it is in. */
+  async beside(folder: string, tap: number, all: number, from: number, to: number): Promise<Beside> { return beside(await this.#middle(folder, tap, from, to), await this.#middle(folder, all, from, to), to - from); }
+  /** Both sides together, with `MARGIN` samples before and after. */
+  async #middle(folder: string, tap: number, from: number, to: number) {
     const first = Math.max(0, from - MARGIN), [l, r] = await this.read(folder, tap, first, to + MARGIN), x = new Float32Array(to - from + 2 * MARGIN), at = first - from + MARGIN;
     for (let i = 0; i < l.length; i++) x[at + i] = (l[i] + r[i]) / 2;
-    return follow(x, to - from);
+    return x;
   }
 }

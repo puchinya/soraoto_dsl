@@ -229,6 +229,8 @@ test("an agent finds VOICEVOX before a song has it, chooses a voice and makes a 
   expect(await use("edit_song", { edits: [{ old_text: deep, new_text: deep.replace("{", "{ key_range: -12st ") }] })).toMatchObject({ ok: true });
   const second = await rendered(), after = await use("measure_song", { ...vocal, by: "note" }), sung = after.rows.map((r: unknown[]) => r[after.columns.indexOf("cents")]); expect(sung.length).toBe(6); expect(Math.abs(sung[0]), JSON.stringify(sung)).toBeLessThan(40);
   const change = await use("compare_renders", { before: first, after: second, ...vocal }); expect(change.rows[0]).toMatchObject({ bar: 1, beat: 1 }); expect(Math.abs(change.rows[0].cents[1])).toBeLessThan(40);
+  // Every consonant that can be told is there, and nothing covers a voice that is alone.
+  const words = await use("measure_song", { ...vocal, about: "words" }); expect(words.consonants, JSON.stringify(words)).toEqual({ measured: 1, not_heard: 0 }); expect(words.audible_percent.least).toBeGreaterThan(90);
   await stop(); await expect(mode(page)).toHaveAttribute("data-server", "lost"); await use("open_song", { id: "jazz-blue-lantern" });
   expect((await use("run_plugin_command", { name: "VOICEVOX", command: "voices", arguments: [models] })).unavailable).toContain("not connected");
 });

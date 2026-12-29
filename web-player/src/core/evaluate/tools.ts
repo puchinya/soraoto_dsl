@@ -1,27 +1,34 @@
 // The tools that let an AI agent judge the open song: what they take, and answers that are short enough.
 import type { AgentTool } from "../agent.ts";
-import { ROOM, cut, object, report, some, text, whole } from "../answers.ts";
+import { type Failure, ROOM, classed, cut, fail, object, report, some, text, whole } from "../answers.ts";
 import type { OpenWriter } from "../formats.ts";
+import { revisionOf } from "../excerpt.ts";
+import { type Job, Jobs } from "../jobs.ts";
 import { errorsOf } from "../song.ts";
 import type { Studio } from "../studio.ts";
 import { LABELS, type Question, type Questions, trimmed } from "./ask.ts";
 import type { Hands } from "./hands.ts";
 import { lineOf, differentLines } from "./lines.ts";
-import { LISTENS, type Listen, MODES, type Mode, around, listen, mostSeconds, pieces, voiceIn } from "./listen.ts";
-import { RATE } from "./meter.ts";
+import { LISTENS, type Listen, MODES, type Mode, around, listen, besideIn, mostSeconds, pieces, voiceIn } from "./listen.ts";
+import { RATE, WIDTH } from "./meter.ts";
 import { NOTE_ABOUT, type NoteAbout, readNotes, readNumbers } from "./notes.ts";
 import { type Range, barsOf, noteName, rangeOf, sectionName, textOfRange } from "./places.ts";
 import type { Kept, Outcome, RenderJob, Renders } from "./renders.ts";
 import { type Row, SOUND_ABOUT, type SoundAbout, character, compared, faults, levelOf, measure, resonances, summary, unheard } from "./sound.ts";
 import { COLUMNS, COUNTS, type NoteSung, findings, noteRows, overall, stretch, sungCompared, tracksIn, vocal } from "./vocal.ts";
+import { CLEAR_COLUMNS, LIMITS, type NoteClear, allClear, clearCompared, clearRows, clearly, unclear } from "./words.ts";
 import { PHRASE_NAMES, type Phrase } from "./trial.ts";
+import type { Voice } from "./voice.ts";
 
-export interface Judged { studio: Studio; renders: Renders; asks: Questions; hands: Pick<Hands, "read" | "voice">; writers(): { open: OpenWriter; close(): void }; /** The text of the open song once it is compiled. */ open(): Promise<string | null> }
-const NONE = { error: "No song is open. Use list_songs and open_song, or create_song." }, FIRST = "Nothing is rendered. Call render_song first.";
+export interface Judged { studio: Studio; renders: Renders; asks: Questions; hands: Pick<Hands, "read" | "voice" | "beside">; writers(): { open: OpenWriter; close(): void }; /** The text of the open song once it is compiled. */ open(): Promise<string | null> }
+const NONE = fail("no_song", "No song is open. Use list_songs and open_song, or create_song."), FIRST = "Nothing is rendered. Call render_song first.";
+const EMPTY = fail("song_has_mistakes", "The song has no bars yet, or mistakes. Use check_song.");
 /** Seconds that a call may wait for a render. Some agents give up a call after about 20. */
 const WAIT = 8;
 const BY = ["whole", "section", "bar", "channel"] as const;
-const ABOUT = [...SOUND_ABOUT, "vocal", ...NOTE_ABOUT];
+const ABOUT = [...SOUND_ABOUT, "vocal", "words", ...NOTE_ABOUT];
+/** Topics of one call. More would leave too little room for each. */
+const TOGETHER = 6;
 const round = (x: number, digits = 2) => +x.toFixed(digits);
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Of a question: characters of it and of a choice, and seconds of its sounds. */
@@ -30,6 +37,23 @@ const BARS = { from_bar: { type: "integer", minimum: 0, description: "The first 
 const SECTION = text("A section instead of the bars, such as Chorus, or Chorus 2 for its second time.");
 const RENDER = text("The number of a render, such as r1. The newest one when left out.");
 
+/** A result within a room: it loses its last rows, then what is not a row. `shortened` tells that there is more. */
+function fitted(out: Record<string, unknown>, room: number): Record<string, unknown> {
+  const long = () => JSON.stringify(out).length > room;
+  if ("error" in out) return { ...out, error: cut(String(out.error), Math.max(60, room - 180)) };
+  if (!long()) return out;
+  const rows = Array.isArray(out.rows) ? out.rows : [], all = rows.length + Number(out.more ?? 0);
+  const { next_from: _, more: __, ...rest } = out;
+  out = { ...rest, rows: [...rows], ...(all > 0 && { rows_in_all: all }), shortened: true };
+  const left = out.rows as unknown[], drop = (keep: number) => { while (left.length > keep && long()) left.pop(); };
+  drop(2);
+  for (const key of ["smallest_reported", "limits", "vowel_length_ms", "estimate", "not_measured", "no_pitch", "vibrato", "stands_out", "level_db", "vowel", "voiced_percent", "sound", "consonants", "pitch", "audible_percent"]) if (long()) delete out[key];
+  drop(1); if (left.length && long()) drop(0);
+  for (const key of Object.keys(out).reverse()) if (long() && !["rows", "rows_in_all", "shortened", "channel"].includes(key)) delete out[key];
+  return out;
+}
+/** 160 Hz, where what tells of speech begins, among the bands of the tables. */
+const THIRD_OF_SPEECH = 9;
 /** Rows from the place that the last answer named, as many as there is room for. */
 function rowsFrom(rows: readonly Row[], from: unknown, room = ROOM) {
   const first = Math.max(1, Math.trunc(Number(from)) || 1), { shown, more } = some(rows.slice(first - 1), room);
@@ -42,20 +66,21 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
   const ready = async () => {
     if (await open() === null) return NONE;
     const { made, mode } = session.state;
-    if (mode === "playing" || mode === "starting") return { error: "The user is playing the song. Try again when it has stopped." };
-    if (mode !== "idle") return { error: "The app is busy, for example with an export. Try again soon." };
-    if (!made || errorsOf(made).length) return { error: "The song has mistakes. Mend them first.", ...(made && report(made)) };
+    if (mode === "playing" || mode === "starting") return fail("user_plays", "The user is playing the song. Try again when it has stopped.");
+    if (mode !== "idle") return fail("busy", "The app is busy, for example with an export. Try again soon.");
+    if (!made || errorsOf(made).length) return { ...fail("song_has_mistakes", "The song has mistakes. Mend them first."), ...(made && report(made)) };
     return { made };
   };
-  const marks = (k: Kept) => ({ ...(k.kind === "range" && { draft: true }), ...(!renders.current(k) && { outdated: true }) });
-  const find = (id: unknown): Kept | { error: string } => {
+  /** `revision` is that of what was rendered. When the song is another one now, its own comes with it. */
+  const marks = (k: Kept) => ({ revision: revisionOf(k.source), ...(k.kind === "range" && { draft: true }), ...(!renders.current(k) && { outdated: true, song_is_now: revisionOf(session.document?.text ?? "") }) });
+  const find = (id: unknown): Kept | Failure => {
     const k = id === undefined || id === "" ? renders.latest() : renders.get(String(id));
-    return k ?? { error: renders.all.length ? `There is no such render. Kept: ${renders.all.map((x) => x.id).join(", ")}` : FIRST };
+    return k ?? (renders.all.length ? fail("not_found", `There is no such render. Kept: ${renders.all.map((x) => x.id).join(", ")}`) : fail("not_rendered", FIRST));
   };
-  const channelIn = (k: Kept, name: unknown): string | { error: string } => {
+  const channelIn = (k: Kept, name: unknown): string | Failure => {
     const names = k.heard.channels.map((c) => c.name);
     if (name === undefined || name === "") return names.at(-1)!;
-    return names.find((n) => n === name) ?? names.find((n) => n.toLowerCase() === String(name).toLowerCase()) ?? { error: `No such channel. Channels: ${cut(names.join(", "), 800)}` };
+    return names.find((n) => n === name) ?? names.find((n) => n.toLowerCase() === String(name).toLowerCase()) ?? fail("not_found", `No such channel. Channels: ${cut(names.join(", "), 800)}`);
   };
   /** Lines are only true for the song as it is now. */
   const linesOf = (k?: Kept) => { const source = k?.source ?? session.state.source; return !k || renders.current(k) ? lineOf(source, studio.parts(source).map((m) => [m.name, m.text])) : () => undefined; };
@@ -66,21 +91,120 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
     const { id, end } = job;
     if (!end) return { job: id, state: "running", percent: Math.min(99, Math.floor(100 * job.share)), seconds: Math.round(job.took / 1000), next: "Call get_render_status with this job until state is not running." };
     job.told = true;
-    return "result" in end ? { job: id, state: "done", ...words.get(job)!(end.result) } : "error" in end ? { job: id, state: "failed", error: cut(end.error, 800) } : { job: id, state: "cancelled", reason: end.cancelled };
+    return "result" in end ? { job: id, state: "done", ...words.get(job)!(end.result) } : "error" in end ? { job: id, state: "failed", ...fail("render_failed", cut(end.error, 800)) } : { job: id, state: "cancelled", reason: end.cancelled };
   };
   const begun = (job: RenderJob, say: (out: Outcome) => object) => { if (!words.has(job)) words.set(job, say); return stateOf(job); };
-  const jobOf = (id: unknown): RenderJob | { error: string } => renders.jobs.get(id === undefined || id === "" ? undefined : String(id)) ?? { error: `${id ? "There is no such job" : "No render was begun"}. The page may have been loaded anew, or another song opened. Call render_song.` };
+  const jobOf = (id: unknown): RenderJob | Failure => renders.jobs.get(id === undefined || id === "" ? undefined : String(id)) ?? fail("job_lost", `${id ? "There is no such job" : "No render was begun"}. The page may have been loaded anew, or another song opened. Call render_song.`);
   const lost = ({ missing }: Kept) => missing.length > 0 && { missing_files: cut(missing.join(", "), 200), note: "Plugins without their files do not sound as the song says." };
   const place = (v: unknown) => { const at = /^(\d+)(?:-(\d+))?$/.exec(String(v)); return at ? { from_bar: Number(at[1]), to_bar: Number(at[2] ?? at[1]) } : { section: v }; };
 
   /** The notes of a channel as they are sung, from the sound before its effects where that is kept. */
-  const sungIn = async (k: Kept, channel: unknown, range: Range): Promise<{ name: string; from: string; notes: NoteSung[] } | { error: string }> => {
+  const sungIn = async (k: Kept, channel: unknown, range: Range): Promise<{ name: string; from: string; notes: NoteSung[]; voice: Voice; start: number } | Failure> => {
     const able = k.heard.channels.filter((c) => tracksIn(k.heard, c.name).length).map((c) => c.name), name = channel === undefined || channel === "" ? undefined : channelIn(k, channel);
     if (typeof name === "object") return name;
-    if (name === undefined || !able.includes(name)) return { error: `vocal needs a channel with notes of one voice. Channels: ${cut(able.join(", "), 800)}` };
-    if (!k.sound) return { error: `The sound of ${k.id} is not kept. ${k.silent ?? ""} Call render_song again.` };
+    if (name === undefined || !able.includes(name)) return fail("not_measurable", `vocal and words need a channel with notes of one voice. Channels: ${cut(able.join(", "), 800)}`);
+    if (!k.sound) return fail("sound_not_kept", `The sound of ${k.id} is not kept. ${k.silent ?? ""} Call render_song again.`);
     const dry = k.sound.before.get(name), [from, to] = stretch(k.heard, range), { voice, start } = await voiceIn(hands, k, dry ?? k.sound.taps.get(name)!, from, to);
-    return { name, from: dry !== undefined ? "before its effects" : k.heard.channels.find((c) => c.name === name)!.tables.dry ? "after its effects" : "no effects", notes: vocal(k.heard, name, range, voice, start) };
+    return { name, from: dry !== undefined ? "before its effects" : k.heard.channels.find((c) => c.name === name)!.tables.dry ? "after its effects" : "no effects", notes: vocal(k.heard, name, range, voice, start), voice, start };
+  };
+  /** The same notes, and how clearly their words come through beside the other tracks. */
+  const clearIn = async (k: Kept, channel: unknown, range: Range): Promise<{ name: string; from: string; notes: NoteClear[] } | Failure> => {
+    const sung = await sungIn(k, channel, range);
+    if ("error" in sung) return sung;
+    const master = k.heard.channels.at(-1)!.name, alone = k.heard.channels.length < 2, near = alone ? undefined : {
+      ...await besideIn(hands, k, k.sound!.taps.get(sung.name)!, k.sound!.taps.get(master)!, ...stretch(k.heard, range)),
+      cover: (bar: number, band: number) => { const at = (bar - k.heard.range.from) * WIDTH + band + THIRD_OF_SPEECH, others = k.heard.channels.filter((c) => (c.kind === "track" || c.kind === "instrument") && c.name !== sung.name).map((c) => ({ name: c.name, power: c.tables.post.left[at] + c.tables.post.right[at] })); return others.filter((o) => o.power > 0).sort((a, b) => b.power - a.power)[0]?.name; },
+    };
+    return { name: sung.name, from: sung.from, notes: clearly(sung.notes, sung.voice, sung.start, near) };
+  };
+
+  /** One topic of measure_song. */
+  const one = async ({ about, render, from_bar, to_bar, section, channel, by = "whole", worst, compare_to, from }: Record<string, unknown>): Promise<object> => {
+    const notes = NOTE_ABOUT.includes(about as NoteAbout), words = about === "words", sings = words || about === "vocal", ways: readonly string[] = sings ? ["whole", "note"] : BY;
+    if (!ABOUT.includes(about as string)) return { error: `Topics: ${ABOUT.join(", ")}` };
+    if (!ways.includes(by as string)) return { error: `by is one of ${ways.join(", ")}` };
+    if (sings && compare_to !== undefined && compare_to !== "") return { error: `${about} does not compare bars. compare_renders with about: ${about} compares two renders.` };
+    if (await open() === null) return NONE;
+    const k = notes && (render === undefined || render === "") ? undefined : find(render);
+    if (k && "error" in k) return k;
+    const song = k?.heard.song ?? session.state.made?.song;
+    if (!song || !barsOf(song).length) return EMPTY;
+    const within = k?.heard.range, range = rangeOf(song, { from_bar, to_bar, section }, within), other = compare_to === undefined || compare_to === "" ? undefined : rangeOf(song, place(compare_to), within);
+    if ("error" in range) return range;
+    if (other && "error" in other) return other;
+    const how = by as (typeof BY)[number], most = worst === undefined ? undefined : Math.max(1, Number(worst) || 1), head = { ...(k && { render: k.id }), ...textOfRange(song, range), ...(other && { minus: textOfRange(song, other).bars }), ...(k && marks(k)) }, line = linesOf(k);
+    if (notes) {
+      const track = channel === undefined || channel === "" ? undefined : song.tracks.find((t) => t.name.toLowerCase() === String(channel).toLowerCase())?.name;
+      if (channel && track === undefined) return fail("not_found", `No such track. Tracks: ${cut(song.tracks.map((t) => t.name).join(", "), 800)}`);
+      const { rows, missing } = readNumbers(song, { about: about as NoteAbout, range, channel: track, by: how, compare: other }, line, most !== undefined);
+      return { ...head, ...rowsFrom(most ? rows.slice(0, most) : rows, from, 850), ...(missing && { not_measured: missing }), ...(!rows.length && !missing && { note: "Nothing found." }) };
+    }
+    if (words) {
+      const out = await clearIn(k!, channel, range);
+      if ("error" in out) return out;
+      const top = { ...head, channel: out.name };
+      if (!out.notes.length) return { ...top, note: "No notes in these bars." };
+      if (by === "note") {
+        const list = most === undefined ? out.notes : [...out.notes].sort((a, b) => (a.clear.audible ?? 101) - (b.clear.audible ?? 101)).slice(0, most), first = Math.max(1, Math.trunc(Number(from)) || 1), { shown, more } = some(clearRows(list, line).slice(first - 1), 850);
+        return { ...top, columns: CLEAR_COLUMNS, rows: shown, ...(more && { next_from: first + shown.length, more }) };
+      }
+      const rows = unclear(out.notes, line), all = { ...allClear(out.notes), limits: LIMITS, estimate: "Numbers from the sound, not a test with ears." }, room = 1330 - JSON.stringify({ ...top, ...all }).length;
+      return { ...top, ...(from === undefined && all), ...rowsFrom(most ? rows.slice(0, most) : rows, from, from === undefined ? room : 900), ...(!rows.length && { note: "Nothing stands out." }) };
+    }
+    if (sings) {
+      const out = await sungIn(k!, channel, range);
+      if ("error" in out) return out;
+      const top = { ...head, channel: out.name, sound: out.from };
+      if (!out.notes.length) return { ...top, note: "No notes in these bars." };
+      if (by === "note") {
+        const list = most === undefined ? out.notes : [...out.notes].sort((a, b) => Math.abs(b.sung.cents ?? 0) - Math.abs(a.sung.cents ?? 0)).slice(0, most), first = Math.max(1, Math.trunc(Number(from)) || 1), { shown, more } = some(noteRows(list, line).slice(first - 1), 900);
+        return { ...top, columns: COLUMNS, rows: shown, ...(more && { next_from: first + shown.length, more }) };
+      }
+      const clicks = faults(k!.heard, range, out.name).filter((f) => f.fault === "click").map(({ fault, count, bars }) => ({ found: fault, count, bars })), rows = [...findings(out.notes, line), ...clicks], all = overall(out.notes), room = 1330 - JSON.stringify({ ...top, ...all }).length;
+      return { ...top, ...(from === undefined && all), smallest_reported: COUNTS, ...rowsFrom(most ? rows.slice(0, most) : rows, from, from === undefined ? room : 900), ...(!rows.length && { note: "Nothing stands out." }) };
+    }
+    const name = channelIn(k!, channel);
+    if (typeof name !== "string") return name;
+    const one = channel === undefined || channel === "" ? undefined : name, rows = measure(k!.heard, { about: about as SoundAbout, range, channel: one, by: how, compare: other }, most !== undefined);
+    if (about === "faults") rows.push(...unheard(k!.heard, range, one).map((n) => ({ fault: "note not heard", track: n.track, bar: n.bar, beat: round(n.beat), note: n.drum ?? noteName(n.pitch ?? 0), line: line(n.event) })));
+    let peaks: object = {};
+    if (about === "spectrum" && how === "whole" && !other) {
+      if (!k!.sound) peaks = { stands_out: cut(k!.silent ?? "", 150) };
+      else try {
+        const at = k!.heard.at, a = at[range.from - k!.heard.range.from], b = at[range.to - k!.heard.range.from + 1];
+        peaks = { stands_out: resonances(await pieces(hands, k!, k!.sound.taps.get(name)!, a, b)) };
+      } catch (e) { peaks = { stands_out: cut(messageOf(e), 150) }; }
+    }
+    return { ...head, ...(one && { channel: one }), ...rowsFrom(most ? rows.slice(0, most) : rows, from, "stands_out" in peaks ? 500 : 900), ...peaks, ...(!rows.length && { note: about === "effects" ? "No channel here has effects." : "Nothing found." }) };
+  };
+  /** Several topics in one answer. What they need of the sound is made once, as it is kept with the render. */
+  const analyses = new Jobs<object>();
+  let measured = session.document;
+  session.listen(() => { if (session.document !== measured) { measured = session.document; analyses.clear("Another song was opened."); } });
+  const several = (topics: readonly string[], input: Record<string, unknown>, id: string | undefined) => analyses.begin(JSON.stringify([topics, input, id, revisionOf(session.document!.text)]), "Another analysis was asked for.", async (progress, signal) => {
+    const whole: Record<string, Record<string, unknown>> = {};
+    let top: Record<string, unknown> = {};
+    for (const [i, about] of topics.entries()) {
+      if (signal.aborted) throw new Error("stopped");
+      let out: Record<string, unknown>;
+      try { out = classed(await one({ ...input, about, ...(id !== undefined && { render: id }) })) as typeof out; } catch (e) { out = { ...fail("failed", cut(messageOf(e), 200)) }; }
+      const { render, revision, draft, outdated, song_is_now, bars, sections, seconds, minus, ...own } = out;
+      if (!("error" in out)) top = { ...top, ...Object.fromEntries(Object.entries({ render, revision, draft, outdated, song_is_now, bars, sections, minus }).filter(([, v]) => v !== undefined)) };
+      whole[about] = own;
+      progress((i + 1) / topics.length);
+    }
+    // What a short one leaves is room for the long ones.
+    const results: Record<string, object> = Object.fromEntries(topics.map((t) => [t, {}])), long = (t: string) => JSON.stringify(whole[t]).length;
+    let room = 1330 - JSON.stringify(top).length - topics.join("").length - 5 * topics.length;
+    for (const [i, t] of [...topics].sort((a, b) => long(a) - long(b)).entries()) { results[t] = fitted(whole[t], Math.floor(room / (topics.length - i))); room -= JSON.stringify(results[t]).length; }
+    const failed = topics.filter((t) => "error" in results[t]);
+    return { ...top, results, ...(failed.length && { failed }), ...(topics.some((t) => "shortened" in results[t]) && { hint: "For all of a topic, call it with about: that topic alone." }) };
+  });
+  const analysis = (job: Job<object>): object => {
+    const { id, end } = job;
+    if (!end) return { job: id, state: "running", percent: Math.min(99, Math.floor(100 * job.share)), seconds: Math.round(job.took / 1000), next: "Call get_render_status with this job until state is not running." };
+    job.told = true;
+    return "result" in end ? { job: id, state: "done", ...end.result } : "error" in end ? { job: id, state: "failed", ...fail("failed", cut(end.error, 800)) } : { job: id, state: "cancelled", reason: end.cancelled };
   };
 
   return [{
@@ -91,10 +215,10 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
       const now = await ready();
       if ("error" in now) return now;
       const { song } = now.made, some = from_bar !== undefined || to_bar !== undefined, range = some ? rangeOf(song, { from_bar, to_bar }) : undefined;
-      if (!barsOf(song).length) return { error: "The song has no bars yet." };
+      if (!barsOf(song).length) return fail("song_has_mistakes", "The song has no bars yet.", "Add a section with notes.");
       if (range && "error" in range) return range;
       const name = before_effects ? song.channels.find((c) => c.name.toLowerCase() === String(before_effects).toLowerCase())?.name : undefined;
-      if (before_effects && name === undefined) return { error: `No such channel. Channels: ${cut(song.channels.map((c) => c.name).join(", "), 800)}` };
+      if (before_effects && name === undefined) return fail("not_found", `No such channel. Channels: ${cut(song.channels.map((c) => c.name).join(", "), 800)}`);
       return begun(renders.song({ range, before: name === undefined ? [] : [name] }), ({ kept: [k] }) => {
         const seconds = k.heard.channels[0].tables.post.frames / RATE;
         return { render: k.id, ...textOfRange(k.heard.song, k.heard.range), length_seconds: round(seconds, 1), ...summary(k.heard), ...(name !== undefined && { before_effects: name }), ...marks(k), ...(lost(k) || {}), ...(!k.sound && { sound_not_kept: cut(k.silent ?? "", 200) }) };
@@ -105,6 +229,8 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
     description: "Tells how a job of render_song or audition_sound goes: state is running with percent, done with what the render gives, failed with error, or cancelled with reason. It only looks and begins nothing, so ask as often as you like. If you lost the job, leave it out.",
     input: object({ job: text("The job that render_song or audition_sound gave. The one that goes on, or else the newest, when left out."), wait_seconds: { type: "number", minimum: 0, maximum: WAIT, description: `Answers when the job ends, or after so many seconds. 0 to ${WAIT}; 0, which is at once, when left out.` } }),
     async run({ job: id, wait_seconds = 0 }) {
+      const measuring = id ? analyses.get(String(id)) : undefined;
+      if (measuring) { await analyses.wait(measuring, 1000 * Math.min(WAIT, Number(wait_seconds) || 0)); return analysis(measuring); }
       const job = jobOf(id);
       if ("error" in job) return job;
       await renders.jobs.wait(job, 1000 * Math.min(WAIT, Number(wait_seconds) || 0));
@@ -115,6 +241,8 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
     description: "Stops a job of render_song or audition_sound that goes on. What was rendered before stays.",
     input: object({ job: text("The job. The one that goes on when left out.") }),
     async run({ job: id }) {
+      const measuring = id ? analyses.get(String(id)) : undefined;
+      if (measuring) { const stops = !measuring.end; if (stops) analyses.cancel("The agent stopped it."); return stops ? analysis(measuring) : { job: measuring.id, state: "result" in measuring.end! ? "done" : "error" in measuring.end! ? "failed" : "cancelled", note: "It was over before." }; }
       const job = jobOf(id);
       if ("error" in job) return job;
       const stopped = !job.end && renders.jobs.cancel("The agent stopped it.");
@@ -122,57 +250,26 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
     },
   }, {
     name: "measure_song", title: "Measure the song", reads: true, foreign: true,
-    description: "Judges the song in numbers. loudness, dynamics, balance, spectrum, stereo, effects (before and after them), masking and faults need render_song. vocal, too: it follows a channel that sings one line, and tells of its notes pitch, timing, breaks, vibrato and strength. notes, harmony, melody, rhythm and structure read the notes and need no render. It tells what is there, not whether it is good.",
+    description: "Judges the song in numbers. loudness, dynamics, balance, spectrum, stereo, effects (before and after them), masking and faults need render_song. vocal and words, too: they follow a channel that sings one line. vocal tells of its pitch, timing, breaks and vibrato; words, how clear consonants and vowels are and what covers them. notes, harmony, melody, rhythm and structure read the notes and need no render. It tells what is there, not whether it is good.",
     input: object({
-      about: { type: "string", enum: ABOUT, description: "What to measure." }, render: RENDER, ...BARS, section: SECTION,
-      channel: text("A track, bus or group. The master when left out; for the notes, all tracks."), by: { type: "string", enum: [...BY, "note"], description: "One row for the whole range (when left out), each section, bar or channel. Of vocal: whole for what stands out, or note." },
+      about: { anyOf: [{ type: "string", enum: ABOUT }, { type: "array", items: { type: "string", enum: ABOUT }, minItems: 1, maxItems: TOGETHER }], description: "What to measure: one topic in full, or a list of up to 6 in short." }, render: RENDER, ...BARS, section: SECTION,
+      channel: text("A track, bus or group. The master when left out; for the notes, all tracks; vocal and words need one that sings."), by: { type: "string", enum: [...BY, "note"], description: "One row for the whole range (when left out), each section, bar or channel. Of vocal and words: whole for what stands out, or note." },
       worst: whole("Only so many rows, the most remarkable first."), compare_to: text("Bars such as 9-16, or a section. Gives the difference to them."), from: whole("Goes on with a long answer: its next_from."),
     }, "about"),
-    async run({ about, render, from_bar, to_bar, section, channel, by = "whole", worst, compare_to, from }) {
-      const notes = NOTE_ABOUT.includes(about as NoteAbout), sings = about === "vocal", ways: readonly string[] = sings ? ["whole", "note"] : BY;
-      if (!ABOUT.includes(about as string)) return { error: `Topics: ${ABOUT.join(", ")}` };
-      if (!ways.includes(by as string)) return { error: `by is one of ${ways.join(", ")}` };
-      if (sings && compare_to !== undefined && compare_to !== "") return { error: "vocal does not compare bars. compare_renders with about: vocal compares two renders." };
+    async run({ about, ...input }) {
+      if (!Array.isArray(about)) return one({ about, ...input });
+      const topics = [...new Set(about.map(String))], wrong = topics.filter((t) => !ABOUT.includes(t));
+      if (!topics.length || topics.length > TOGETHER) return { error: `about is one topic, or a list of 1 to ${TOGETHER}.` };
+      if (wrong.length) return { error: `No such topic: ${cut(wrong.join(", "), 100)}. Topics: ${ABOUT.join(", ")}` };
+      if (topics.length === 1) return one({ about: topics[0], ...input });
+      if (input.from !== undefined) return { error: "from goes on with one topic. Give about that topic alone." };
       if (await open() === null) return NONE;
-      const k = notes && (render === undefined || render === "") ? undefined : find(render);
-      if (k && "error" in k) return k;
-      const song = k?.heard.song ?? session.state.made?.song;
-      if (!song || !barsOf(song).length) return { error: "The song has no bars yet, or mistakes. Use check_song." };
-      const within = k?.heard.range, range = rangeOf(song, { from_bar, to_bar, section }, within), other = compare_to === undefined || compare_to === "" ? undefined : rangeOf(song, place(compare_to), within);
-      if ("error" in range) return range;
-      if (other && "error" in other) return other;
-      const how = by as (typeof BY)[number], most = worst === undefined ? undefined : Math.max(1, Number(worst) || 1), head = { ...(k && { render: k.id }), ...textOfRange(song, range), ...(other && { minus: textOfRange(song, other).bars }), ...(k && marks(k)) }, line = linesOf(k);
-      if (notes) {
-        const track = channel === undefined || channel === "" ? undefined : song.tracks.find((t) => t.name.toLowerCase() === String(channel).toLowerCase())?.name;
-        if (channel && track === undefined) return { error: `No such track. Tracks: ${cut(song.tracks.map((t) => t.name).join(", "), 800)}` };
-        const { rows, missing } = readNumbers(song, { about: about as NoteAbout, range, channel: track, by: how, compare: other }, line, most !== undefined);
-        return { ...head, ...rowsFrom(most ? rows.slice(0, most) : rows, from, 850), ...(missing && { not_measured: missing }), ...(!rows.length && !missing && { note: "Nothing found." }) };
-      }
-      if (sings) {
-        const out = await sungIn(k!, channel, range);
-        if ("error" in out) return out;
-        const top = { ...head, channel: out.name, sound: out.from };
-        if (!out.notes.length) return { ...top, note: "No notes in these bars." };
-        if (by === "note") {
-          const list = most === undefined ? out.notes : [...out.notes].sort((a, b) => Math.abs(b.sung.cents ?? 0) - Math.abs(a.sung.cents ?? 0)).slice(0, most), first = Math.max(1, Math.trunc(Number(from)) || 1), { shown, more } = some(noteRows(list, line).slice(first - 1), 900);
-          return { ...top, columns: COLUMNS, rows: shown, ...(more && { next_from: first + shown.length, more }) };
-        }
-        const clicks = faults(k!.heard, range, out.name).filter((f) => f.fault === "click").map(({ fault, count, bars }) => ({ found: fault, count, bars })), rows = [...findings(out.notes, line), ...clicks], all = overall(out.notes), room = 1330 - JSON.stringify({ ...top, ...all }).length;
-        return { ...top, ...(from === undefined && all), smallest_reported: COUNTS, ...rowsFrom(most ? rows.slice(0, most) : rows, from, from === undefined ? room : 900), ...(!rows.length && { note: "Nothing stands out." }) };
-      }
-      const name = channelIn(k!, channel);
-      if (typeof name !== "string") return name;
-      const one = channel === undefined || channel === "" ? undefined : name, rows = measure(k!.heard, { about: about as SoundAbout, range, channel: one, by: how, compare: other }, most !== undefined);
-      if (about === "faults") rows.push(...unheard(k!.heard, range, one).map((n) => ({ fault: "note not heard", track: n.track, bar: n.bar, beat: round(n.beat), note: n.drum ?? noteName(n.pitch ?? 0), line: line(n.event) })));
-      let peaks: object = {};
-      if (about === "spectrum" && how === "whole" && !other) {
-        if (!k!.sound) peaks = { stands_out: cut(k!.silent ?? "", 150) };
-        else try {
-          const at = k!.heard.at, a = at[range.from - k!.heard.range.from], b = at[range.to - k!.heard.range.from + 1];
-          peaks = { stands_out: resonances(await pieces(hands, k!, k!.sound.taps.get(name)!, a, b)) };
-        } catch (e) { peaks = { stands_out: cut(messageOf(e), 150) }; }
-      }
-      return { ...head, ...(one && { channel: one }), ...rowsFrom(most ? rows.slice(0, most) : rows, from, "stands_out" in peaks ? 500 : 900), ...peaks, ...(!rows.length && { note: about === "effects" ? "No channel here has effects." : "Nothing found." }) };
+      const k = topics.every((t) => NOTE_ABOUT.includes(t as NoteAbout)) && !input.render ? undefined : find(input.render);
+      // The notes can be told without a render.
+      if (k && "error" in k && (input.render || topics.every((t) => !NOTE_ABOUT.includes(t as NoteAbout)))) return k;
+      const job = several(topics, input, k && !("error" in k) ? k.id : undefined);
+      await analyses.wait(job, 1000 * WAIT);
+      return analysis(job);
     },
   }, {
     name: "listen_to_song", title: "Listen to some bars", reads: true, foreign: true,
@@ -193,9 +290,9 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
       if (k.kind !== "trial" && (from_bar === undefined || to_bar === undefined)) return { error: "from_bar and to_bar are needed." };
       const range = rangeOf(song, { from_bar, to_bar }, rendered);
       if ("error" in range) return range;
-      if (!k.sound) return { error: `The sound of ${k.id} is not there. ${cut(k.silent ?? "", 300)} Call render_song again.` };
+      if (!k.sound) return fail("sound_not_kept", `The sound of ${k.id} is not there. ${cut(k.silent ?? "", 300)} Call render_song again.`);
       const tap = before_effects ? k.sound.before.get(name) : k.sound.taps.get(name);
-      if (tap === undefined) return { error: `The sound before the effects of ${name} was not kept. Call render_song with before_effects: "${name}".` };
+      if (tap === undefined) return fail("sound_not_kept", `The sound before the effects of ${name} was not kept. Call render_song with before_effects: "${name}".`, `Call render_song with before_effects: ${name}.`);
       const most = mostSeconds(format as Listen, mode as Mode), from = at[range.from - rendered.from], end = at[range.to - rendered.from + 1], cutting = around(k, from, end);
       if (k.kind === "trial") cutting.to = Math.min(k.heard.channels[0].tables.post.frames, cutting.from + most * RATE);
       const seconds = (cutting.to - cutting.from) / RATE;
@@ -218,27 +315,33 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
         const bars = Object.fromEntries(barsOf(song).filter((b) => b.bar >= range.from && b.bar <= range.to).slice(0, 16).map((b) => [b.bar, round((at[b.bar - rendered.from] - cutting.from) / RATE)]));
         const about = { render: k.id, channel: name, ...(k.tried && { sound: cut(k.tried.sound, 100) }), ...textOfRange(song, range), length_seconds: round(seconds), bar_starts_at_second: bars, mode, ...(!!before_effects && { before_effects: true }), ...own, ...matched, ...(short > 0.05 && { still_softer_by_db: round(short) }), ...marks(k) };
         return { content: [{ type: "text", text: JSON.stringify(about) }, { type: "audio", data, mimeType }] };
-      } catch (e) { return { error: `The sound could not be given: ${cut(messageOf(e), 300)}` }; }
+      } catch (e) { return fail("failed", `The sound could not be given: ${cut(messageOf(e), 300)}`); }
       finally { files.close(); }
     },
   }, {
     name: "compare_renders", title: "Compare two renders", reads: true, foreign: true,
-    description: "Compares the same bars of two renders and lists what changed, the largest difference first: loudness, and with the loudness matched the bands, crest and stereo, then masking, and the lines of the song that differ. Use it after a change. It does not tell which one is better. With about: vocal and a channel it lists the notes that are sung differently, and whether they came nearer to what is written.",
-    input: object({ about: { type: "string", enum: ["sound", "vocal"], description: "sound when left out." }, before: text("The number of the older render, such as r1."), after: text("The newer one. The newest when left out."), ...BARS, channel: text("Only this channel."), from: whole("Goes on with a long answer: its next_from.") }, "before"),
+    description: "Compares the same bars of two renders and lists what changed, the largest difference first: loudness, and with the loudness matched the bands, crest and stereo, then masking, and the lines of the song that differ. Use it after a change. It does not tell which one is better. With a channel, about: vocal lists the notes that are sung differently, and words those whose words are clearer or less clear.",
+    input: object({ about: { type: "string", enum: ["sound", "vocal", "words"], description: "sound when left out." }, before: text("The number of the older render, such as r1."), after: text("The newer one. The newest when left out."), ...BARS, channel: text("Only this channel."), from: whole("Goes on with a long answer: its next_from.") }, "before"),
     async run({ about = "sound", before, after, from_bar, to_bar, channel, from }) {
       if (await open() === null) return NONE;
-      if (about !== "sound" && about !== "vocal") return { error: "about is one of sound, vocal" };
+      if (about !== "sound" && about !== "vocal" && about !== "words") return { error: "about is one of sound, vocal, words" };
       const a = find(before), b = find(after);
       if ("error" in a) return a;
       if ("error" in b) return b;
       if (a.kind === "trial" || b.kind === "trial") return { error: "audition_sound already gives the sounds side by side." };
       if (a === b) return { error: "Both are the same render." };
       const both = { from: Math.max(a.heard.range.from, b.heard.range.from), to: Math.min(a.heard.range.to, b.heard.range.to) };
-      if (both.from > both.to) return { error: `They have no bars in common. ${a.id}: ${textOfRange(a.heard.song, a.heard.range).bars}, ${b.id}: ${textOfRange(b.heard.song, b.heard.range).bars}` };
+      if (both.from > both.to) return fail("not_measurable", `They have no bars in common. ${a.id}: ${textOfRange(a.heard.song, a.heard.range).bars}, ${b.id}: ${textOfRange(b.heard.song, b.heard.range).bars}`);
       const range = rangeOf(b.heard.song, { from_bar, to_bar }, both);
       if ("error" in range) return { error: `Both have only the bars ${both.from} to ${both.to}.` };
       const shape = (k: Kept) => { const own = barsOf(k.heard.song).filter((x) => x.bar >= range.from && x.bar <= range.to); return JSON.stringify(own.map((x) => round(x.to - x.from, 4))); };
-      if (shape(a) !== shape(b)) return { error: "The bars of the two songs are not equally long, so they cannot be compared." };
+      if (shape(a) !== shape(b)) return fail("not_measurable", "The bars of the two songs are not equally long, so they cannot be compared.");
+      if (about === "words") {
+        const was = await clearIn(a, channel, range), is = "error" in was ? was : await clearIn(b, channel, range);
+        if ("error" in was || "error" in is) return is;
+        const { rows, ...count } = clearCompared(was.notes, is.notes, linesOf(b));
+        return { before: a.id, after: b.id, bars: textOfRange(b.heard.song, range).bars, channel: is.name, ...marks(b), ...count, ...rowsFrom(rows as Row[], from, 900), ...(!(rows as Row[]).length && { note: "No word is clearer or less clear." }) };
+      }
       if (about === "vocal") {
         const was = await sungIn(a, channel, range), is = "error" in was ? was : await sungIn(b, channel, range);
         if ("error" in was || "error" in is) return is;
@@ -265,15 +368,15 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
       const others = { ...(renders.modulesOf(k.source) !== k.modules && { shared_modules_differ: true, note: "Shared modules are not put back." }) };
       if (now === k.source) return { restored: false, error: "The song is as it was then.", ...others };
       const { shown, more } = some(differentLines(k.source, now).map((l) => ({ line: l.line, ...(l.was !== undefined && { then: cut(l.was, 120) }), ...(l.now !== undefined && { now: cut(l.now, 120) }) })), 700), lines = { different_lines: shown, ...(more && { more_lines: more }) };
-      if (!k.after.has(now) && overwrite !== true) return { restored: false, error: "The user changed the song after this render. Ask before you use overwrite.", ...lines };
+      if (!k.after.has(now) && overwrite !== true) return { restored: false, ...fail("conflict", "The user changed the song after this render. Ask before you use overwrite.", "Ask the user, then call it with overwrite: true, or leave the song."), ...lines };
       let from = 0, to = now.length, end = k.source.length, moved = false;
       while (from < to && from < end && now[from] === k.source[from]) from++;
       while (to > from && end > from && now[to - 1] === k.source[end - 1]) { to--; end--; }
       const refused = await session.edit((text) => { moved = text !== now; return moved ? [] : [{ from, to, text: k.source.slice(from, end) }]; }, { said: { key: "said.agentRestored" } });
-      if (moved) return { restored: false, error: "The user changed the song just now. Look at it again." };
-      if (refused) return { restored: false, error: "The song has mistakes that it did not have then, for example because a shared module is gone.", ...(session.state.made && report(session.state.made)) };
+      if (moved) return { restored: false, ...fail("conflict", "The user changed the song just now. Look at it again.") };
+      if (refused) return { restored: false, ...fail("song_has_mistakes", "The song has mistakes that it did not have then, for example because a shared module is gone.", "Tell the user. This render cannot be put back."), ...(session.state.made && report(session.state.made)) };
       renders.edited(now, k.source);
-      return { restored: true, render: k.id, ...others };
+      return { restored: true, render: k.id, revision: revisionOf(k.source), ...others };
     },
   }, {
     name: "read_notes", title: "Read the notes that sound", reads: true, foreign: true,
@@ -282,12 +385,12 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
     async run({ from_bar, to_bar, section, tracks, from }) {
       if (await open() === null) return NONE;
       const song = session.state.made?.song;
-      if (!song || !barsOf(song).length) return { error: "The song has no bars yet, or mistakes. Use check_song." };
+      if (!song || !barsOf(song).length) return EMPTY;
       if (from_bar === undefined && !section) return { error: `from_bar or section is needed. Sections: ${cut([...new Set(song.sections.map((_, i) => sectionName(song, i)))].join(", "), 600)}` };
       const range = rangeOf(song, { from_bar, to_bar: to_bar ?? from_bar, section });
       if ("error" in range) return range;
       const want = Array.isArray(tracks) && tracks.length ? tracks.map(String) : undefined, wrong = want?.find((n) => !song.tracks.some((t) => t.name === n));
-      if (wrong !== undefined) return { error: `No track ${cut(wrong, 80)}. Tracks: ${cut(song.tracks.map((t) => t.name).join(", "), 800)}` };
+      if (wrong !== undefined) return fail("not_found", `No track ${cut(wrong, 80)}. Tracks: ${cut(song.tracks.map((t) => t.name).join(", "), 800)}`);
       const rows = readNotes(song, range, linesOf(), want);
       return { ...textOfRange(song, range), ...rowsFrom(rows, from, 1200) };
     },
@@ -306,7 +409,7 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
       let where: { track: string; range: Range } | { phrase: Phrase };
       if (track !== undefined && track !== "") {
         const own = song.tracks.find((t) => t.name === track);
-        if (!own) return { error: `No such track. Tracks: ${cut(song.tracks.map((t) => t.name).join(", "), 800)}` };
+        if (!own) return fail("not_found", `No such track. Tracks: ${cut(song.tracks.map((t) => t.name).join(", "), 800)}`);
         const range = from_bar === undefined ? { error: "from_bar is needed with track." } : rangeOf(song, { from_bar, to_bar: to_bar ?? from_bar });
         if ("error" in range) return range;
         if (range.to - range.from > 3) return { error: "At most 4 bars." };
@@ -343,7 +446,7 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
         const k = find(String(id));
         if ("error" in k) return k;
         if (kept.length && (k.kind === "trial") !== (kept[0].kind === "trial")) return { error: "A sound of audition_sound can only be compared with another one of it." };
-        if (!k.sound) return { error: `The sound of ${k.id} is not there. ${cut(k.silent ?? "", 300)} Render it again.` };
+        if (!k.sound) return fail("sound_not_kept", `The sound of ${k.id} is not there. ${cut(k.silent ?? "", 300)} Render it again.`);
         const trial = k.kind === "trial", { song, at, range: rendered } = k.heard;
         if (!trial && from_bar === undefined && !section) return { error: "from_bar or section is needed." };
         const range = trial ? rendered : rangeOf(song, { from_bar, to_bar: to_bar ?? from_bar, section }, rendered);
@@ -366,7 +469,7 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
         sides: await Promise.all(sides.map(async (s, i) => ({ label: LABELS[i], render: kept[i].id, cut: cuts[i], sound: trimmed(await hands.read(kept[i].sound!.folder, s.tap, s.from, s.from + long), RATE, cuts[i]) }))),
       }), signal);
       if (!out) return { waiting: true, hint: "The user has not answered yet. Call it again with the same input to go on waiting, at most twice more." };
-      if ("error" in out) return { error: `The question could not be shown: ${cut(out.error, 300)}` };
+      if ("error" in out) return fail("failed", `The question could not be shown: ${cut(out.error, 300)}`);
       if ("withdrawn" in out) return { answered: false, reason: out.withdrawn };
       const { chose, comment, listened } = out.reply, side = LABELS.indexOf(chose as never);
       return { answered: true, ...(chose !== undefined && { chose }), ...(ids.length === 2 && side >= 0 && { render: ids[side] }), ...(comment && { comment }), ...(ids.length > 0 && { listened }), ...(out.cuts.some((c) => c < -0.05) && { softer_by_db: Object.fromEntries(out.cuts.map((c, i) => [LABELS[i], round(-c, 1)])) }), ...(ids.some((id) => { const k = renders.get(String(id)); return k && !renders.current(k); }) && { outdated: true }) };

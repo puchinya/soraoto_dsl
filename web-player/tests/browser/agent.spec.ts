@@ -22,10 +22,10 @@ test("an agent reads the skill, makes a song, changes it and plays it", async ({
   expect(await use(page, "read_soraoto_skill", { topic: "drums" })).toContain("# Drums");
   expect((await use(page, "list_songs", { find: "Blue Lantern" })).songs).toEqual([{ id: "jazz-blue-lantern", title: "Blue Lantern", kind: "sample" }]);
   await expect(page.locator(".welcome")).toBeVisible();
-  expect(await use(page, "create_song", { text: SONG })).toEqual({ created: true, title: "By Agent", ok: true });
+  expect(await use(page, "create_song", { text: SONG })).toEqual({ created: true, title: "By Agent", revision: expect.any(String), ok: true });
   await expect(page.locator(".welcome")).toBeHidden();
   await expect(page.locator("[data-clip]").first()).toBeVisible();
-  expect(await use(page, "edit_song", { edits: [{ old_text: "g4:4", new_text: "a4:4" }] })).toEqual({ changed: true, ok: true });
+  expect(await use(page, "edit_song", { edits: [{ old_text: "g4:4", new_text: "a4:4" }] })).toEqual({ changed: true, revision: expect.any(String), ok: true });
   await expect(page.locator(".cm-content")).toContainText("a4:4");
   expect((await use(page, "edit_song", { edits: [{ old_text: "a4:4", new_text: "a4:9" }] })).errors[0].line).toBe(4);
   expect(await use(page, "play_song", { section: "X" })).toEqual({ playing: true });
@@ -42,8 +42,8 @@ test("an agent chooses an effect, puts it into the song and sets it", async ({ p
   expect((await use(page, "list_sounds", { find: "overdrive" })).found.join("\n")).toContain("Distortion mode = overdrive: ");
   expect((await use(page, "list_sounds", { name: "Distortion", find: "drive" })).found.join("\n")).toMatch(/^drive: 0db\.\./m);
   const put = (from: string, to: string) => use(page, "edit_song", { edits: [{ old_text: from, new_text: to }] });
-  expect(await put("SuperSynth.ep_keys }", "SuperSynth.ep_keys  effects { NoiseGate.vocal Distortion.warmth Chorus.classic } }")).toEqual({ changed: true, ok: true });
-  expect(await put("Distortion.warmth", "Distortion.warmth { drive: 9db }")).toEqual({ changed: true, ok: true });
+  expect(await put("SuperSynth.ep_keys }", "SuperSynth.ep_keys  effects { NoiseGate.vocal Distortion.warmth Chorus.classic } }")).toEqual({ changed: true, revision: expect.any(String), ok: true });
+  expect(await put("Distortion.warmth", "Distortion.warmth { drive: 9db }")).toEqual({ changed: true, revision: expect.any(String), ok: true });
   expect(await put("drive: 9db", "drve: 9db")).toMatchObject({ changed: false });
   await expect(page.locator(".cm-content")).toContainText("drive: 9db");
 });
@@ -248,6 +248,9 @@ test("an agent measures a voice on the threads of the browser, mends a note and 
   // The curve is a wish of the song, so the voice that follows it is right.
   expect(whole.rows.filter((r: { cents?: number }) => r.cents)).toEqual([]);
   expect(await use(page, "edit_song", { edits: [{ old_text: "{ pitch_curve: curve { 0.7st 0.7st } }", new_text: "" }] })).toMatchObject({ ok: true }); await render();
+  // The threads that follow the voice also set it beside the whole sound.
+  const many = await done(page, "measure_song", { ...vocal, about: ["vocal", "words", "loudness"] }); expect(many).toMatchObject({ state: "done", render: "r2", results: { vocal: { notes: 16 }, words: { notes: 16 } } }); expect(many.failed).toBeUndefined();
+  expect((await use(page, "measure_song", { ...vocal, about: "words" })).audible_percent.measured).toBe(16);
   const rows = await use(page, "measure_song", { ...vocal, by: "note" }), cents = rows.columns.indexOf("cents"); for (const r of rows.rows) expect(Math.abs(r[cents])).toBeLessThan(20);
   expect(await use(page, "compare_renders", { before: "r1", ...vocal })).toMatchObject({ before: "r1", after: "r2", notes: 16 });
 });
