@@ -207,6 +207,11 @@ function mixedAll() {
   add(fx("expander", { threshold: -20 }), 3);
   add(fx("de-esser", { threshold: -50 }), 4);
   add(fx("enveloper", { attack_gain: 9, sustain_gain: -6 }), 2);
+  add(fx("multiband-compressor", {}, { preset: "dense" }), 3);
+  add(fx("amp-simulator", {}, { preset: "lead_stack" }), 4);
+  add(fx("bitcrusher", { bits: 6, sample_rate: 9000 }), 2);
+  add(fx("exciter", { harmonics: 0.3 }), 3);
+  add(fx("pitch-shifter", { pitch: 7, mix: 0.5 }), 4);
   add(fx("reverb", { mix: 1 }, { preset: "hall" }), 6);
   add(fx("master-limiter", { ceiling: -1 }), 7);
   return made;

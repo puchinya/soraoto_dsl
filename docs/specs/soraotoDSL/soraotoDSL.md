@@ -156,6 +156,11 @@ import plugin MySynth from "./plugins/my-synth.wasm"
     Expander
     DeEsser
     Enveloper
+    MultibandCompressor
+    AmpSimulator
+    Bitcrusher
+    Exciter
+    PitchShifter
 ```
 
 動作は§45、§65と、各製品の仕様が定める。

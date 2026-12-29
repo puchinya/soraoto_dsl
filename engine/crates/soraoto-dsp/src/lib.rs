@@ -3,6 +3,7 @@
 #![cfg_attr(not(test), no_std)]
 
 pub mod biquad;
+pub mod curve;
 pub mod delay;
 pub mod lfo;
 pub mod math;
@@ -11,6 +12,7 @@ pub mod oversample;
 pub mod rest;
 pub mod rng;
 pub mod simd;
+pub mod svf;
 mod zeroed;
 
 pub use zeroed::Zeroed;

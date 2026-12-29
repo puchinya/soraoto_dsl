@@ -152,7 +152,9 @@ name = "soraoto-engine-wasm"
 version = "0.1.0"
 dependencies = [
  "soraoto-engine-core",
+ "soraoto-fx-amp-simulator",
  "soraoto-fx-auto-filter",
+ "soraoto-fx-bitcrusher",
  "soraoto-fx-channel-strip",
  "soraoto-fx-chorus",
  "soraoto-fx-compressor",
@@ -161,12 +163,15 @@ dependencies = [
  "soraoto-fx-distortion",
  "soraoto-fx-enveloper",
  "soraoto-fx-eq",
+ "soraoto-fx-exciter",
  "soraoto-fx-expander",
  "soraoto-fx-flanger",
  "soraoto-fx-gain",
  "soraoto-fx-master-limiter",
+ "soraoto-fx-multiband-compressor",
  "soraoto-fx-noise-gate",
  "soraoto-fx-phaser",
+ "soraoto-fx-pitch-shifter",
  "soraoto-fx-reverb",
  "soraoto-fx-sidechain",
  "soraoto-fx-stereo-delay",
@@ -221,7 +226,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "soraoto-fx-amp-simulator"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
 name = "soraoto-fx-auto-filter"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-bitcrusher"
 version = "0.1.0"
 dependencies = [
  "soraoto-dsp",
@@ -302,6 +325,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soraoto-fx-exciter"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
 name = "soraoto-fx-expander"
 version = "0.1.0"
 dependencies = [
@@ -338,6 +370,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "soraoto-fx-multiband-compressor"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
 name = "soraoto-fx-noise-gate"
 version = "0.1.0"
 dependencies = [
@@ -348,6 +389,15 @@ dependencies = [
 
 [[package]]
 name = "soraoto-fx-phaser"
+version = "0.1.0"
+dependencies = [
+ "soraoto-dsp",
+ "soraoto-plugin-build",
+ "soraoto-plugin-sdk",
+]
+
+[[package]]
+name = "soraoto-fx-pitch-shifter"
 version = "0.1.0"
 dependencies = [
  "soraoto-dsp",

@@ -5,7 +5,7 @@ use crate::{
     params::constant,
     Config, Heap, Place, Plugin,
 };
-use std::{vec, vec::Vec};
+use std::{f64::consts::TAU, vec, vec::Vec};
 
 const FRAMES: usize = 128;
 pub type Stereo = [Vec<f32>; 2];
@@ -15,6 +15,30 @@ pub struct Rig<P: Plugin> {
     /// Sample of the song at the next block.
     pub at: i64,
     _heap: Vec<u128>,
+}
+
+/// A tone at 48 kHz on both sides.
+pub fn sine(hz: f64, level: f32, frames: usize) -> Stereo {
+    let x: Vec<f32> = (0..frames).map(|i| level * (TAU * hz * i as f64 / 48000.0).sin() as f32).collect();
+    [x.clone(), x]
+}
+
+/// Level of one tone in a sound at 48 kHz.
+pub fn power(x: &[f32], hz: f64) -> f64 {
+    let (s, c) = x.iter().enumerate().fold((0.0, 0.0), |(s, c), (i, v)| {
+        let (a, b) = (TAU * hz * i as f64 / 48000.0).sin_cos();
+        (s + *v as f64 * a, c + *v as f64 * b)
+    });
+    (s * s + c * c).sqrt() * 2.0 / x.len() as f64
+}
+
+/// The loudest tone up to 20 kHz that is no overtone of a full sine, in dB against the sine. `hz` is a multiple of 50, so
+/// that every overtone and everything folded back lies on a multiple of 50 Hz.
+pub fn folded<P: Plugin>(ids: &[(u32, f32)], input: u32, output: u32, hz: f64) -> f64 {
+    let [l, _] = Rig::<P>::new(48000.0).with(ids).run(&[(input, &sine(hz, 1.0, 96000))], output);
+    let end = &l[96000 - 9600..];
+    let worst = (1..400).map(|k| k as f64 * 50.0).filter(|f| f % hz != 0.0).map(|f| power(end, f)).fold(0.0, f64::max);
+    20.0 * (worst / power(end, hz)).log10()
 }
 
 /// Checks what every effect promises with these values, on a sound that starts and stops: the output is finite and below

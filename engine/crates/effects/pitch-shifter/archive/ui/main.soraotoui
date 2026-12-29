@@ -1,0 +1,10 @@
+ui PitchShifter {
+  use plugin
+  row {
+    gap: 8
+    knob pitch
+    knob fine
+    knob window
+    knob mix
+  }
+}

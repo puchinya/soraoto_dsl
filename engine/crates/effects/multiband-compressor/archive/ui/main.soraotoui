@@ -1,0 +1,48 @@
+ui MultibandCompressor {
+  use plugin
+  text {
+    ja { low: "低音" mid: "中音" high: "高音" threshold: "スレッショルド" ratio: "レシオ" attack: "アタック" release: "リリース" gain: "ゲイン" }
+    en { low: "Low" mid: "Mid" high: "High" threshold: "Threshold" ratio: "Ratio" attack: "Attack" release: "Release" gain: "Gain" }
+  }
+  row {
+    gap: 8
+    knob low_crossover
+    knob high_crossover
+    knob knee
+    knob output
+    knob mix
+  }
+  group {
+    title: @low
+    row {
+      gap: 8
+      knob low_threshold { label: @threshold }
+      knob low_ratio { label: @ratio }
+      knob low_attack { label: @attack }
+      knob low_release { label: @release }
+      knob low_gain { label: @gain }
+    }
+  }
+  group {
+    title: @mid
+    row {
+      gap: 8
+      knob mid_threshold { label: @threshold }
+      knob mid_ratio { label: @ratio }
+      knob mid_attack { label: @attack }
+      knob mid_release { label: @release }
+      knob mid_gain { label: @gain }
+    }
+  }
+  group {
+    title: @high
+    row {
+      gap: 8
+      knob high_threshold { label: @threshold }
+      knob high_ratio { label: @ratio }
+      knob high_attack { label: @attack }
+      knob high_release { label: @release }
+      knob high_gain { label: @gain }
+    }
+  }
+}

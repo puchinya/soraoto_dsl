@@ -1,0 +1,707 @@
+{
+ "abi_major": 1,
+ "abi_minor": 0,
+ "id": "soraoto.multiband-compressor",
+ "vendor": "soraotoDSL",
+ "name": "Multiband Compressor",
+ "description": "Compresses lows, mids and highs on their own, so that a loud kick does not pull down the cymbals. For the master, buses, basses and drums.",
+ "categories": [],
+ "tags": [
+  "mastering",
+  "even bass",
+  "glue without pumping"
+ ],
+ "homepage": null,
+ "kinds": [
+  "effect"
+ ],
+ "max_instances": 64,
+ "compatible_plugin_ids": [],
+ "required_wasm_features": [
+  "simd128",
+  "shared-memory"
+ ],
+ "required_host_features": [],
+ "optional_host_features": [],
+ "process_context_requirements": [],
+ "supports_f64": false,
+ "supports_in_place": false,
+ "deterministic_dsp": true,
+ "distributable": false,
+ "process_modes": [
+  "realtime",
+  "offline"
+ ],
+ "io_modes": [
+  "advanced",
+  "offline"
+ ],
+ "units": [
+  {
+   "id": 0,
+   "parent_id": null,
+   "name": "Root",
+   "program_list_id": null
+  }
+ ],
+ "audio_buses": [
+  {
+   "id": 1,
+   "name": "Main In",
+   "unit_id": 0,
+   "direction": "input",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Main Out",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  }
+ ],
+ "event_buses": [],
+ "routing_hints": [],
+ "parameters": [
+  {
+   "id": 1,
+   "path": "low_crossover",
+   "name": "Low Crossover",
+   "description": "Border between lows and mids. 100 to 200 Hz keeps kick and bass together.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 150.0,
+   "min": 30.0,
+   "max": 1000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 2,
+   "path": "high_crossover",
+   "name": "High Crossover",
+   "description": "Border between mids and highs. 2000 to 5000 Hz.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 3000.0,
+   "min": 500.0,
+   "max": 16000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 3,
+   "path": "low_threshold",
+   "name": "Low Threshold",
+   "description": "Above this level it turns down the lows.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": -24.0,
+   "min": -80.0,
+   "max": 0.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 4,
+   "path": "low_ratio",
+   "name": "Low Ratio",
+   "description": "How strongly it holds back the lows. 2 is gentle, 4 is firm, 1 changes nothing.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 2.0,
+   "min": 1.0,
+   "max": 20.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 5,
+   "path": "low_attack",
+   "name": "Low Attack",
+   "description": "How fast it turns down.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.03,
+   "min": 0.0,
+   "max": 0.5,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 6,
+   "path": "low_release",
+   "name": "Low Release",
+   "description": "How fast it comes back.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.2,
+   "min": 0.005,
+   "max": 2.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 7,
+   "path": "low_gain",
+   "name": "Low Gain",
+   "description": "Volume of the lows after the compression.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -24.0,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 8,
+   "path": "mid_threshold",
+   "name": "Mid Threshold",
+   "description": "Above this level it turns down the mids.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": -24.0,
+   "min": -80.0,
+   "max": 0.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 9,
+   "path": "mid_ratio",
+   "name": "Mid Ratio",
+   "description": "How strongly it holds back the mids. 2 is gentle, 4 is firm, 1 changes nothing.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 2.0,
+   "min": 1.0,
+   "max": 20.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 10,
+   "path": "mid_attack",
+   "name": "Mid Attack",
+   "description": "How fast it turns down.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.015,
+   "min": 0.0,
+   "max": 0.5,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 11,
+   "path": "mid_release",
+   "name": "Mid Release",
+   "description": "How fast it comes back.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.12,
+   "min": 0.005,
+   "max": 2.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 12,
+   "path": "mid_gain",
+   "name": "Mid Gain",
+   "description": "Volume of the mids after the compression.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -24.0,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 13,
+   "path": "high_threshold",
+   "name": "High Threshold",
+   "description": "Above this level it turns down the highs.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": -24.0,
+   "min": -80.0,
+   "max": 0.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 14,
+   "path": "high_ratio",
+   "name": "High Ratio",
+   "description": "How strongly it holds back the highs. 2 is gentle, 4 is firm, 1 changes nothing.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "none",
+   "default": 2.0,
+   "min": 1.0,
+   "max": 20.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 15,
+   "path": "high_attack",
+   "name": "High Attack",
+   "description": "How fast it turns down.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.005,
+   "min": 0.0,
+   "max": 0.5,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 16,
+   "path": "high_release",
+   "name": "High Release",
+   "description": "How fast it comes back.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "seconds",
+   "default": 0.08,
+   "min": 0.005,
+   "max": 2.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 17,
+   "path": "high_gain",
+   "name": "High Gain",
+   "description": "Volume of the highs after the compression.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -24.0,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 18,
+   "path": "knee",
+   "name": "Knee",
+   "description": "Makes the start around the thresholds gradual.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 6.0,
+   "min": 0.0,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 19,
+   "path": "output",
+   "name": "Output",
+   "description": "Volume of the result.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 0.0,
+   "min": -24.0,
+   "max": 24.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 20,
+   "path": "mix",
+   "name": "Mix",
+   "description": "How much of the compression is heard. Below 1 is parallel compression.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "norm",
+   "default": 1.0,
+   "min": 0.0,
+   "max": 1.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  }
+ ],
+ "controllers": [],
+ "note_expressions": [],
+ "articulations": [],
+ "key_switches": [],
+ "physical_ui_mappings": [],
+ "orchestral_articulations": [],
+ "controller_mappings": [],
+ "remote_representations": [],
+ "data_exchange_queues": [],
+ "parameter_aliases": [],
+ "prefetch_support": "never",
+ "prefetch_support_current": null,
+ "max_event_output_per_block": 0,
+ "max_host_requests_per_block": 0,
+ "max_asset_requests_per_block": 0,
+ "max_data_exchange_packets_per_block": 0
+}

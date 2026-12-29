@@ -1,0 +1,13 @@
+ui AmpSimulator {
+  use plugin
+  row {
+    gap: 8
+    select model
+    knob drive
+    knob bass
+    knob middle
+    knob treble
+    select cabinet
+    knob output
+  }
+}

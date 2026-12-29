@@ -31,3 +31,8 @@ soraoto-fx-auto-filter = { path = "../effects/auto-filter" }
 soraoto-fx-expander = { path = "../effects/expander" }
 soraoto-fx-de-esser = { path = "../effects/de-esser" }
 soraoto-fx-enveloper = { path = "../effects/enveloper" }
+soraoto-fx-multiband-compressor = { path = "../effects/multiband-compressor" }
+soraoto-fx-amp-simulator = { path = "../effects/amp-simulator" }
+soraoto-fx-bitcrusher = { path = "../effects/bitcrusher" }
+soraoto-fx-exciter = { path = "../effects/exciter" }
+soraoto-fx-pitch-shifter = { path = "../effects/pitch-shifter" }

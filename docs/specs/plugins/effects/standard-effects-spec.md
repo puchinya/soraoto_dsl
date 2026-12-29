@@ -1,6 +1,6 @@
 # 標準エフェクト仕様
 
-- 製品: 再生エンジンに内蔵する19個のエフェクト
+- 製品: 再生エンジンに内蔵する24個のエフェクト
 - 関連: [共通仕様の§65](../../soraotoDSL/spec/06-project-audio.md) / [再生エンジン仕様](../../engine/playback-engine-spec.md)
 - 設計: [標準エフェクト設計](../../../design/plugins/effects/standard-effects-design.md)
 
@@ -33,6 +33,11 @@ Gain、EQ、Compressor、Limiter、Delayの動作と許容差は、共通のsora
 | `Expander` | `builtin:soraoto/expander` | §15 | [descriptor](../../../../engine/crates/effects/expander/descriptor.json) |
 | `DeEsser` | `builtin:soraoto/de-esser` | §16 | [descriptor](../../../../engine/crates/effects/de-esser/descriptor.json) |
 | `Enveloper` | `builtin:soraoto/enveloper` | §17 | [descriptor](../../../../engine/crates/effects/enveloper/descriptor.json) |
+| `MultibandCompressor` | `builtin:soraoto/multiband-compressor` | §18 | [descriptor](../../../../engine/crates/effects/multiband-compressor/descriptor.json) |
+| `AmpSimulator` | `builtin:soraoto/amp-simulator` | §19 | [descriptor](../../../../engine/crates/effects/amp-simulator/descriptor.json) |
+| `Bitcrusher` | `builtin:soraoto/bitcrusher` | §20 | [descriptor](../../../../engine/crates/effects/bitcrusher/descriptor.json) |
+| `Exciter` | `builtin:soraoto/exciter` | §21 | [descriptor](../../../../engine/crates/effects/exciter/descriptor.json) |
+| `PitchShifter` | `builtin:soraoto/pitch-shifter` | §22 | [descriptor](../../../../engine/crates/effects/pitch-shifter/descriptor.json) |
 
 共通の約束:
 
@@ -167,7 +172,7 @@ flowchart LR
 
 - 非対称な曲線が作る直流は、5 Hzのハイパスで除く。
 - 遅延は、サンプルレートによらず31サンプル。原音も同じだけ遅らせて混ぜる。
-- 折り返しノイズの許容差は§18にある。
+- 折り返しノイズの許容差は§23にある。
 
 ## 9. Chorus
 
@@ -306,9 +311,87 @@ flowchart LR
 - 差が3 dBまでは変えず、15 dBで全量を掛ける。その間は直線でつなぐ。
 - −100 dBより小さい音は、−100 dBとして扱う。左右を同じ量だけ変える。
 
-## 18. 適合
+## 18. MultibandCompressor
+
+音を低音、中音、高音の3つに分け、それぞれを圧縮してから足し合わせる。
+
+| パラメータ | 動作 |
+|---|---|
+| `low_crossover`、`high_crossover` | 低音と中音、中音と高音の境目。`high_crossover`が`low_crossover`より低いときは、`low_crossover`と同じとみなす |
+| `low_threshold`、`mid_threshold`、`high_threshold` | これより大きい音を下げる |
+| `low_ratio`、`mid_ratio`、`high_ratio` | `threshold`を超えた分を何分の1にするか。1で変わらない |
+| `low_attack`などと`low_release`など | 下げる速さと戻る速さ。dBで63 %動く時間 |
+| `low_gain`、`mid_gain`、`high_gain` | 圧縮した後の、帯域ごとの音量 |
+| `knee` | どの帯域でも、`threshold`を中心に、この幅で曲線をなだらかにする |
+| `output` | 仕上がりの音量 |
+| `mix` | 0で圧縮と帯域の音量を効かせず、1で全量を効かせる |
+
+- 境目は24 dB/octのLinkwitz-Riley。圧縮していないとき、3つの帯域の和の振幅は平坦になる。位相は境目の付近で回る。`mix`は分けた後の音量に掛けるので、位相の違いによる打ち消しは起きない。
+- 検出は、帯域ごとに左右の大きいほうのピークとし、低音は時定数50 ms、中音は5 ms、高音は2 msで下がる。左右を同じ量だけ変える。
+
+## 19. AmpSimulator
+
+```mermaid
+flowchart LR
+    IN["入力"] --> PRE["入口のフィルタ"] --> S1["1段目の歪み"] --> LP["10 kHzのローパス"] --> S2["2段目の歪み"] --> DC["直流の除去"] --> TONE["ベース、ミドル、トレブル"] --> CAB["キャビネット"] --> OUTPUT["出力の音量"] --> OUT["出力"]
+```
+
+| パラメータ | 動作 |
+|---|---|
+| `model` | 入口のフィルタ、増幅の量、歪みの非対称さの組を選ぶ |
+| `drive` | 1段目へ送る音量 |
+| `bass`、`middle`、`treble` | 120 Hzのローシェルフ、600 Hzのベル、2500 Hzのハイシェルフ |
+| `cabinet` | スピーカーの周波数特性を選ぶ。`off`は「なし」 |
+| `output` | 仕上がりの音量 |
+
+- 歪みの曲線は、2段とも§8の`s(x)`である。1段目は中心をずらし、偶数次の倍音を出す。
+- キャビネットは、フィルタで作った特性で、録音したインパルス応答は使わない。
+- 遅延は、サンプルレートによらず31サンプル。
+
+## 20. Bitcrusher
+
+| パラメータ | 動作 |
+|---|---|
+| `bits` | 振幅を`1 / 2^(bits − 1)`の刻みに丸める。整数でない値も使える |
+| `sample_rate` | 1秒間に音を取り込む回数。取り込むまで前の値を保つ。48 kHz以上は「なし」 |
+| `drive` | 丸める前の音量。−1から1を超えた分は切り落とす |
+| `output` | 仕上がりの音量 |
+| `mix` | 0で原音、1で粗くした音 |
+
+- 0も刻みの1つなので、刻みの半分より小さい音は0になる。
+- 取り込む前に高音を除かないので、`sample_rate`の半分より高い音は折り返す。
+
+## 21. Exciter
+
+`frequency`から上の音を歪ませ、できた倍音を原音に足す。
+
+| パラメータ | 動作 |
+|---|---|
+| `mode` | `tube`は偶数次と奇数次、`tape`は奇数次の倍音を作る |
+| `frequency` | 歪みの前後に掛ける12 dB/octのハイパス |
+| `drive` | 歪みへ送る音量 |
+| `harmonics` | 足す量。0で原音のまま |
+
+- 曲線は、`tube`が§8の`overdrive`、`tape`が`saturation`と同じ。
+- 遅延は、サンプルレートによらず31サンプル。原音も同じだけ遅らせて足す。
+
+## 22. PitchShifter
+
+| パラメータ | 動作 |
+|---|---|
+| `pitch`、`fine` | 動かす高さ。半音とセントの和 |
+| `window` | つなぎ合わせる音の長さの上限 |
+| `mix` | 0で原音、1で動かした音 |
+
+- 長さとテンポは変えない。左右は同じ所でつなぐので、定位は変わらない。声の太さ(フォルマント)も、高さと一緒に動く。
+- `pitch`と`fine`の和が0なら、出力は遅れた入力と一致する。
+- 遅延は`window`のほぼ3/4で、値が変わらない限り一定とする。原音も同じだけ遅らせて混ぜる。動かした音の位置は、その前後に最大で`window`の半分ずれる。
+- 高く動かすときは、サンプルレートの半分を超える成分を24 dB/octのローパスで弱めてから動かす。
+
+## 23. 適合
 
 - §65の処理器は、共通仕様の§65.12の許容差を満たす。
 - §65にないエフェクトは、descriptorの範囲内の設定で有限の出力を返し、無音の後に休む。
-- Distortionの折り返しノイズは、48 kHz、振幅1の正弦波、`drive`が24 dB、`tone`が「なし」のとき、どの`mode`でも、20 kHz以下のどの折り返し成分も、基音に対して、約1 kHzの入力で−80 dB以下、約5 kHzの入力で−50 dB以下とする。
+- Distortion、AmpSimulator、Exciterの折り返しノイズは、48 kHz、振幅1の正弦波、`drive`が24 dBのとき、どの`mode`と`model`でも、20 kHz以下のどの折り返し成分も、基音に対して、約1 kHzの入力で−80 dB以下、約5 kHzの入力で−50 dB以下とする。Distortionは`tone`を「なし」に、AmpSimulatorは`cabinet`を`off`に、Exciterは`harmonics`を1にして測る。
+- Bitcrusherは、折り返しも音色の一部なので、許容差を設けない。
 - エンジンの中で、スレッド数によらず同じ出力になる。

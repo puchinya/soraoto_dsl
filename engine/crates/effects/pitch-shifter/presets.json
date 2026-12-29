@@ -1,0 +1,22 @@
+{
+  "deep_drums": {
+    "id": 986234722, "comment": "Lower and heavier drums", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Pitch Shifter", "soraoto.engine": "soraoto.pitch-shifter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"pitch": -5.0, "window": 0.03}
+  },
+  "fifth_up": {
+    "id": 11129035, "comment": "A second voice a fifth higher", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Pitch Shifter", "soraoto.engine": "soraoto.pitch-shifter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"pitch": 7.0, "mix": 0.4}
+  },
+  "octave_down": {
+    "id": 3648953938, "comment": "An octave under the original, for basses and guitars", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Pitch Shifter", "soraoto.engine": "soraoto.pitch-shifter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"pitch": -12.0, "window": 0.08, "mix": 0.45}
+  },
+  "octave_up": {
+    "id": 409181776, "comment": "An octave above the original, for a sparkle", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Pitch Shifter", "soraoto.engine": "soraoto.pitch-shifter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"pitch": 12.0, "mix": 0.35}
+  },
+  "thicken": {
+    "id": 2142483503, "comment": "Slightly out of tune beside the original", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Pitch Shifter", "soraoto.engine": "soraoto.pitch-shifter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"fine": 12.0, "window": 0.04, "mix": 0.5}
+  }
+}
