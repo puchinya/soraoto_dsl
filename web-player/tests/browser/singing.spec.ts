@@ -54,7 +54,7 @@ test("words go from note to note", async ({ page }) => {
   await twice(); await field(page).fill("きょうは"); await page.keyboard.press("Enter");
   await has(page, /"きょ ?う ?は ?ta"/);
   await twice(); await field(page).fill("a b c d e f"); await page.keyboard.press("Enter");
-  await expect(field(page)).toHaveAttribute("aria-invalid", "true"); await expect(page.locator("#problemsBtn, .status, footer").getByText(/2/).first()).toBeVisible(); await page.keyboard.press("Escape");
+  await expect(field(page)).toHaveAttribute("aria-invalid", "true"); await expect(page.locator("#banner")).toContainText("2"); await page.keyboard.press("Escape");
   // The words go along when the first note is taken away.
   await page.keyboard.press("Delete"); await has(page, /lyrics \{ "う ?は ?ta"/);
 });
