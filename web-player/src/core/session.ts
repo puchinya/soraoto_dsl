@@ -317,6 +317,8 @@ export class Session {
 
   #soon: ReturnType<typeof setTimeout> | undefined;
   #early: Early | null = null;
+  /** The call that waits for voices and then plays. An engine on another thread waits for nothing between the two. */
+  #begins: object | null = null;
   #rate = 0;
   /** A new AudioContext tells the rate without a sound. */
   #sampleRate = () => {
@@ -383,6 +385,7 @@ export class Session {
     try { context = await opening; }
     catch (e) { return failed("status.blocked", e); }
     let waited = false;
+    const begins = {};
     try {
       await this.#endTrial();
       if (this.#song && this.#song.context !== context) await this.#release();
@@ -399,6 +402,7 @@ export class Session {
         // The song can be stopped, moved and edited meanwhile, as while it plays.
         const song = this.#song, ready = song.ready(beat, loop, this.#buffer);
         waited = true;
+        this.#begins = begins;
         this.#set({ mode: "playing", tail: false });
         this.#watch(song);
         void this.#follow();
@@ -414,7 +418,7 @@ export class Session {
       this.#services.cancelFrame(this.#frame);
       await this.#release().catch(() => {});
       return failed("status.playFailed", e);
-    }
+    } finally { if (this.#begins === begins) this.#begins = null; }
     this.log.add("play.start", { sampleRate: context.sampleRate, baseLatency: context.baseLatency, outputLatency: context.outputLatency });
     if (waited) return;
     this.#set({ mode: "playing", tail: false });
@@ -435,7 +439,7 @@ export class Session {
       if (!this.#audio.switching && (state !== "running" || still >= STILL)) { this.#audio.doubt(); void this.#cut(); return; }
       const s = song.status();
       this.#rendering(s.rendering);
-      if (s.rendering?.waiting) {
+      if (s.rendering && (s.rendering.waiting || this.#begins)) {
         const { ready, share, total } = s.rendering, percent = Math.round((ready + share) / total * 100);
         if (!waiting || this.#state.status.key !== "status.voices" || this.#state.status.values?.percent !== percent) this.say("", "status.voices", { percent });
         waiting = true;
