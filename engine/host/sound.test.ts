@@ -2,11 +2,11 @@
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { decode, encode } from "./cbor.ts";
 import { DO, Line } from "./remote.ts";
-import { soundOf } from "./sound.ts";
+import { Resampler, soundOf } from "./sound.ts";
 
 let failed = 0;
 const check = (name: string, pass: unknown, detail: unknown = "") => { if (!pass) failed++; console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail !== "" ? ` (${detail})` : ""}`); };
-const throws = (f: () => unknown) => { try { f(); return false; } catch { return true; } };
+const throws = (f: () => Promise<unknown>) => f().then(() => false, () => true);
 
 interface Form { lead?: number; format: 1 | 2 | 3; rate: number; hz?: number; gain?: number[]; channels: number[][]; filter?: boolean }
 /** As the server writes it. The arranged form is made as the specification says it, with whole numbers of any size. */
@@ -51,7 +51,7 @@ const forms: [string, Form, number][] = [
   ["f32", { format: 3, rate: 48000, channels: [s16.map((x) => Math.fround(x / 40000))] }, 48000],
 ];
 for (const [name, form, to] of forms) {
-  const wanted = plain(form, to), [a, b] = [false, true].map((filter) => soundOf(write({ ...form, filter }), to, to * 30));
+  const wanted = plain(form, to), [a, b] = await Promise.all([false, true].map((filter) => soundOf(write({ ...form, filter }), to, to * 30)));
   let most = 0;
   wanted.forEach((c, n) => c.forEach((x, i) => (most = Math.max(most, Math.abs(x - a.audio[n][i])))));
   check(name, a.audio.length === wanted.length && a.audio.every((c, n) => c.length === wanted[n].length && c.every((x, i) => x === b.audio[n][i])) && a.lead === (form.lead ?? 0) && most < 2e-7, `at most ${most.toExponential(1)} away`);
@@ -59,12 +59,26 @@ for (const [name, form, to] of forms) {
 {
   const good = write({ format: 1, rate: 24000, channels: [s16] }), bad = (at: number, value: number) => { const b = good.slice(); b[at] = value; return throws(() => soundOf(b, 48000, 1e6)); }, far = good.slice();
   new DataView(far.buffer).setFloat64(16, NaN, true);
-  check("a sound that breaks the rules is refused", [bad(4, 3), bad(4, 0), bad(8, 1), bad(12, 0), bad(12, 4), bad(13, 2), bad(28, 1), throws(() => soundOf(far, 48000, 1e6)), throws(() => soundOf(good.slice(0, 31), 48000, 1e6)), throws(() => soundOf(good, 48000, 9599)), throws(() => soundOf(write({ format: 3, rate: 48000, channels: [[0, Infinity]] }), 48000, 1e6)), throws(() => soundOf(write({ format: 1, rate: 48000, lead: 480001, channels: [[0]] }), 48000, 1e6))].every(Boolean));
-  check("the longest that is allowed", soundOf(good, 48000, 9600).audio[0].length === 9600);
+  check("a sound that breaks the rules is refused", (await Promise.all([bad(4, 3), bad(4, 0), bad(8, 1), bad(12, 0), bad(12, 4), bad(13, 2), bad(28, 1), throws(() => soundOf(far, 48000, 1e6)), throws(() => soundOf(good.slice(0, 31), 48000, 1e6)), throws(() => soundOf(good, 48000, 9599)), throws(() => soundOf(write({ format: 3, rate: 48000, channels: [[0, Infinity]] }), 48000, 1e6)), throws(() => soundOf(write({ format: 1, rate: 48000, lead: 480001, channels: [[0]] }), 48000, 1e6))])).every(Boolean));
+  check("the longest that is allowed", (await soundOf(good, 48000, 9600)).audio[0].length === 9600);
   const long = { format: 1 as const, rate: 24000, hz: 50, gain: Array.from({ length: 500 }, (_, i) => -i / 50), channels: [wave(240000, 32767, 0.11)], filter: true }, bytes = write(long);
   // Against the words of the specification on the same computer, as a time alone would depend on what else it does. The best of some turns counts.
-  const best = (f: () => void) => Math.min(...Array.from({ length: 5 }, () => { const t = performance.now(); f(); return performance.now() - t; })), quick = best(() => soundOf(bytes, 48000, 1e6)), slow = best(() => plain(long, 48000));
+  const best = async (f: () => unknown) => { let least = Infinity; for (let i = 0; i < 5; i++) { const t = performance.now(); await f(); least = Math.min(least, performance.now() - t); } return least; }, quick = await best(() => soundOf(bytes, 48000, 1e6)), slow = await best(() => plain(long, 48000));
   check("the filters of a rate are made only once", quick < slow / 2, `${quick.toFixed(0)} ms for ten seconds, ${slow.toFixed(0)} ms without that`);
+}
+
+{
+  // Opus is a file of its own in place of the samples, and only its reader knows it.
+  const file = new Uint8Array([1, 2, 3]), head = write({ format: 3, rate: 48000, hz: 50, gain: [-6], channels: [new Array(960).fill(0), new Array(960).fill(0)], lead: 12 }).slice(0, 36), body = new Uint8Array([...head, ...file]), asked: number[][] = [];
+  body[12] = 4;
+  const unpack = async (f: Uint8Array) => { asked.push([...f]); return [new Float32Array(960).fill(0.5), new Float32Array(960).fill(-0.5)]; }, { audio, lead } = await soundOf(body, 48000, 1e6, unpack), of = (at: number, value: number) => { const b = body.slice(); b[at] = value; return throws(() => soundOf(b, 48000, 1e6, unpack)); };
+  check("a sound that is not exact", lead === 12 && asked.join() === "1,2,3" && audio.length === 2 && audio[0].length === 960 && Math.abs(audio[0][500] - 0.5 * 10 ** -0.3) < 1e-6 && audio[1][500] === -audio[0][500]);
+  check("one that breaks the rules is refused", (await Promise.all([throws(() => soundOf(body, 48000, 1e6)), of(13, 1), of(21, 0), throws(() => soundOf(body.slice(0, 36), 48000, 1e6, unpack)), throws(() => soundOf(body, 48000, 1e6, async () => [new Float32Array(960)])), throws(() => soundOf(body, 48000, 1e6, async () => [new Float32Array(959), new Float32Array(959)]))])).every(Boolean));
+}
+for (const [from, to] of [[48000, 44100], [48000, 96000], [44100, 48000]]) {
+  const all = Float32Array.from({ length: from }, (_, i) => Math.sin(i * 0.05) * Math.sin(i / 700)), { audio: [whole] } = await soundOf(write({ format: 3, rate: from, channels: [[...all]] }), to, 1e6), one = new Resampler(from, to), out: number[] = [];
+  for (let at = 0, n = 1; at < all.length; at += n, n = (n * 7) % 1931 + 1) out.push(...one.take(all.subarray(at, at + n)));
+  check(`pieces from ${from} to ${to} Hz sound as the whole`, out.length > whole.length - 40 && out.every((x, i) => Math.abs(x - whole[i]) < 1e-6), `${whole.length - out.length} samples later`);
 }
 
 // A server of our own, which says what we want.
@@ -77,19 +91,23 @@ class Socket {
   send(b: Uint8Array) {
     const v = new DataView(b.buffer, b.byteOffset), m = { kind: b[0], flags: b[1], fn: v.getUint16(2, true), call: v.getUint32(8, true), body: b.slice(16) };
     const say = ({ kind = 2, flags = 1, fn = 0, call = m.call, body = new Uint8Array() }: Partial<Said>) => { const o = new Uint8Array(16 + body.length), w = new DataView(o.buffer); o[0] = kind; o[1] = flags; w.setUint16(2, fn, true); w.setUint32(8, call, true); o.set(body, 16); setTimeout(() => this.onmessage?.({ data: o.buffer }), 0); };
-    if (m.fn === DO.HELLO && m.kind === 1) { said = []; hello = decode(m.body); say({ body: encode({ version: 1, abi: 1, server: "0", name, settings: "", resources: "" }) }); return; }
+    if (m.fn === DO.HELLO && m.kind === 1) { said = []; hello = decode(m.body); say({ body: encode({ version: 1, abi: 1, server: "0", codecs, name, settings: "", resources: "" }) }); return; }
     said.push(m); hear(m, say);
   }
 }
-let hello: any;
+let hello: any, codecs: string[] | undefined;
 (globalThis as any).WebSocket = Socket;
+/** A channel to another computer, which is open already. */
+class Channel extends Socket { bufferedAmountLowThreshold = 0; bufferedAmount = 0; constructor() { super(); (this as any).readyState = "open"; } }
+// It does not say again that it is open.
+const channel = () => Object.defineProperty(new Channel(), "onopen", { set() {}, get() { return undefined; } }) as any;
 const packed = (b: Uint8Array, size = b.length) => { const d = deflateRawSync(b), o = new Uint8Array(4 + d.length); new DataView(o.buffer).setUint32(0, size, true); o.set(d, 4); return o; };
 const text = new TextEncoder().encode("again and again ".repeat(9000)), noise = new Uint8Array(40000);
 crypto.getRandomValues(noise);
 const refused = (p: Promise<unknown>) => p.then(() => false, (e) => e.lost === false);
 {
-  const line = await Line.open("ws://x", { compress: true });
-  check("the page asks for packing", hello.compress === true);
+  const line = await Line.open(channel(), {});
+  check("what goes to another computer is packed", hello.compress === true);
   hear = (m, say) => { if (m.flags & 1) say({ body: new Uint8Array([m.call]) }); };
   const calls = [line.call(5, 32, text), line.call(5, 32, new Uint8Array([1])), line.call(5, 32, noise), line.call(5, 32, text.slice(0, 1023))];
   await Promise.all(calls);
@@ -113,10 +131,30 @@ const refused = (p: Promise<unknown>) => p.then(() => false, (e) => e.lost === f
   const line = await Line.open("ws://x", {});
   hear = (_, say) => say({});
   await line.call(0, 2, text);
-  check("without packing nothing is packed", hello.compress === false && said.length === 9 && said.every((m) => !(m.flags & 2)));
+  check("on the same computer nothing is packed", hello.compress === false && said.length === 9 && said.every((m) => !(m.flags & 2)));
   hear = (_, say) => say({ flags: 3, body: packed(text) });
   check("nor taken", await refused(line.call(0, 2)));
   line.end();
+  {
+    // Somebody plays instance 9 while others make phrases.
+    const c = channel(), line = await Line.open(c, {});
+    check("only a server that knows Opus sends it", line.small === false);
+    hear = (_, say) => say({});
+    c.bufferedAmount = 1 << 20;
+    const wide = c.bufferedAmountLowThreshold, calls = [line.call(5, 32, noise), line.call(6, 32, noise), line.call(9, DO.START_PROCESSING), line.call(9, DO.PROCESS, new Uint8Array(900))];
+    said = [];
+    c.bufferedAmount = 0; c.onbufferedamountlow(); await Promise.all(calls);
+    const at = said.findIndex((m) => m.fn === DO.PROCESS), start = said.findIndex((m) => m.fn === DO.START_PROCESSING);
+    check("what somebody plays goes before the rest", at === start + 1 && at < said.length - 1, `${at} of ${said.length}`);
+    check("and little waits before it", c.bufferedAmountLowThreshold < wide);
+    await line.call(9, DO.STOP_PROCESSING);
+    check("until nobody plays", c.bufferedAmountLowThreshold === wide);
+    line.end();
+    codecs = ["opus"];
+    const [there, here] = [await Line.open(channel(), {}), await Line.open("ws://x", {})];
+    check("a server that knows Opus sends it to another computer only", there.small && !here.small);
+    there.end(); here.end(); codecs = undefined;
+  }
   name = undefined;
   check("a server that is too old is told apart", await Line.open("ws://x", {}).then(() => false, (e) => e.status === -3));
 }

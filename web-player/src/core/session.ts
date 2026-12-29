@@ -13,6 +13,7 @@ import type { Trial } from "./audition.ts";
 import { Metronome, click, countIn } from "./clicks.ts";
 import type { Levels } from "./loudness.ts";
 import type { Document } from "./document.ts";
+import { LivePlayer, type LivePorts } from "./live.ts";
 import { Log } from "./log.ts";
 import type { Audible, Playing, Sound } from "./player.ts";
 import { type StemChoice, type StemSource, stemFiles, stemSettings, writeStems } from "./stems.ts";
@@ -74,9 +75,11 @@ export interface Services {
     unsupported(): string | null;
     load(made: Made, context: AudioContext, audible: Audible): Promise<Playing>;
     ahead(made: Made, sampleRate: () => number): Promise<{ done: Promise<void>; dispose(): Promise<unknown> } | null>;
-    render(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic">, audible: Audible, onProgress: (share: number) => void): Promise<Sound>;
-    stems(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic" | "tap"> & { channels: string[] }): StemSource;
+    render(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic"> & { exact?: boolean }, audible: Audible, onProgress: (share: number) => void): Promise<Sound>;
+    stems(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic" | "tap"> & { channels: string[]; exact?: boolean }): StemSource;
   };
+  /** Instruments that make their sound while somebody plays them. */
+  live?: Pick<LivePorts, "load" | "notes">;
   /** The makers of files for one export. */
   writers(): { open: OpenWriter; close(): void };
   createContext(latency: Output["latency"]): AudioContext;
@@ -118,6 +121,8 @@ export class Session {
   /** A small song to hear one thing. */
   #trial: { song: Playing; source: string; context: AudioContext; timer?: ReturnType<typeof setTimeout> } | null = null;
   #trying = 0;
+  /** What the user plays by hand. */
+  #live: LivePlayer | null = null;
   /** Ends what sounds in place of the song. */
   #beside: (() => void) | null = null;
   #document: Document | null = null;
@@ -147,6 +152,10 @@ export class Session {
     this.#audio.restarted = (contexts) => this.log.add("output.restarted", { contexts });
     this.#audio.stopped = () => { this.#quiet(); void this.#cut(); };
     this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, rendering: null, speed: null, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
+    if (services.live) this.#live = new LivePlayer({
+      ...services.live, compile: (source) => services.compile(source, services.module), sampleRate: this.#sampleRate, unlock: () => this.#audio.unlock(), rest: () => this.#audio.rest(),
+      free: () => this.#state.mode === "idle" && this.#state.cannotPlay === null && !this.#beside, log: (what, values) => this.log.add(what, values),
+    });
     this.log.context = () => { const time = this.#audio.context?.currentTime; return { audioTime: time === undefined ? null : +time.toFixed(6), load: this.#loads, play: this.#plays }; };
   }
 
@@ -394,6 +403,7 @@ export class Session {
     let waited = false;
     const begins = {};
     try {
+      this.#live?.end();
       await this.#endTrial();
       if (this.#song && this.#song.context !== context) await this.#release();
       // A song that is loaded already takes over the edits since then.
@@ -503,7 +513,7 @@ export class Session {
     return this.pause();
   }
   /** The page went out of sight. What sounds there goes on. */
-  hidden() { this.#audio.doubt(); }
+  hidden() { this.#audio.doubt(); this.#live?.release(); }
   /** Stops where the song is. When nothing plays, it goes to the start of the song, and a repeated section ends. */
   async stop() { if (this.#beside) { this.#quiet(); this.#audio.rest(); return; } if (this.#state.mode !== "idle") return this.pause(); if (this.#state.loop?.section !== undefined) this.#set({ loop: null }); this.#move(0); }
   /** Plays from the start of the song, or of what repeats, also while it plays. */
@@ -575,6 +585,23 @@ export class Session {
       trial.timer = setTimeout(() => { void trial.song.stop().catch(() => {}); if (this.#state.mode === "idle") this.#audio.rest(); }, seconds * 1000);
     } catch (e) { this.log.add("audition.failed", { message: messageOf(e) }); await this.#endTrial(); }
   }
+  /** Gets an instrument ready that somebody may play next. `source` is a song from `liveTrial`. */
+  prepare(source: string) { if (this.#playable(source)) void this.#live?.prepare(source); }
+  /** Lets go of it. */
+  unprepare() { this.#live?.end(); }
+  /**
+   * Lets a note sound until the answer is called, on an instrument that makes its sound at once. Any other one plays `trial`, which has its own length.
+   * Must be called from within a click or key press.
+   */
+  press(source: string, pitch: number, strength: number, trial: () => Trial | null): () => void {
+    const otherwise = () => { const t = trial(); if (t) void this.audition(t); };
+    if (this.#state.mode !== "idle" || this.#state.cannotPlay !== null) return () => {};
+    if (!this.#live || !this.#playable(source)) { otherwise(); return () => {}; }
+    this.#quiet();
+    return this.#live.press(source, pitch, strength, otherwise);
+  }
+  /** Only an instrument of a sound server can do it, so that nothing else has to be compiled for the answer. */
+  #playable(source: string) { return /\bfrom\s+"server:/.test(source); }
   /**
    * Gives the output to a sound of the page that is not of the song, which waits meanwhile. Must be called from within a
    * click or key press. `ended` comes when something else takes the output, and `end` gives it back.
@@ -582,6 +609,7 @@ export class Session {
   async beside(ended: () => void): Promise<{ context: AudioContext; out: AudioNode; end(): void } | null> {
     if (this.busy) return null;
     this.#quiet();
+    this.#live?.end();
     this.hush();
     const opening = this.#audio.unlock();
     // The song ends first, and only then is this waited for.
@@ -684,7 +712,7 @@ export class Session {
   /** The whole song as one file. What the reader does not choose is as the song says. `zip` puts it into a ZIP that makes it smaller. */
   render(choice: FileChoice & { zip: boolean }) {
     return this.#write(async (made, percent, open) => {
-      const settings = checked({ ...renderSettings(made), ...choice, ...(choice.format === "opus" && { sampleRate: OPUS_RATE, bitDepth: 32 }) }), { extension, type } = FORMATS[choice.format], detail = detailOf(settings);
+      const settings = checked({ ...renderSettings(made), exact: true, ...choice, ...(choice.format === "opus" && { sampleRate: OPUS_RATE, bitDepth: 32 }) }), { extension, type } = FORMATS[choice.format], detail = detailOf(settings);
       this.say("", "status.rendering", { rate: settings.sampleRate, detail });
       const progress = percent(detail);
       // The loaded song would share the processor with the rendering.
@@ -696,7 +724,7 @@ export class Session {
   /** Channels of the song one by one. */
   renderStems(choice: StemChoice) {
     return this.#write(async (made, percent, open) => {
-      const settings = checked({ ...stemSettings(made), ...choice }), files = stemFiles(`${this.#file}-${settings.name}`, settings.channels, FORMATS[settings.format].extension), progress = percent(`${files.length} × ${detailOf(settings)}`);
+      const settings = checked({ ...stemSettings(made), exact: true, ...choice }), files = stemFiles(`${this.#file}-${settings.name}`, settings.channels, FORMATS[settings.format].extension), progress = percent(`${files.length} × ${detailOf(settings)}`);
       if (!files.length) throw new Error("no track is chosen");
       await this.#release();
       return { body: await writeStems(files, { ...settings, tags: settings.channels.map((name) => tagsOf(made.song, choice.tags, name)) }, this.#services.player.stems(made, settings), open, progress), end: `${settings.name}.zip`, type: "application/zip" };
@@ -708,6 +736,7 @@ export class Session {
     if (!this.#audio.set(output)) return;
     this.#quiet();
     if (this.#state.mode === "playing") await this.pause();
+    this.#live?.end();
     await this.#endTrial();
     await this.#release().catch(() => {});
     this.#audio.close();
@@ -725,6 +754,7 @@ export class Session {
       this.say("", "status.paused");
     }
     void this.#release().catch(() => {});
+    this.#live?.end();
     void this.#endTrial();
     this.#audio.close();
   }

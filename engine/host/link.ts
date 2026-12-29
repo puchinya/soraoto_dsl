@@ -97,17 +97,8 @@ export async function dial({ broker = BROKER, room, kind, key, device, name, sig
   finally { clearTimeout(timer); signal?.removeEventListener("abort", left); socket.onclose = null; socket.close(); }
 }
 
-/** The way that a line takes now. */
+/** The way that a line takes, as the server says (spec §71.9). */
 export type Route = "lan" | "direct" | "relay";
-export async function routeOf(pc: RTCPeerConnection): Promise<Route | null> {
-  const all = new Map<string, any>();
-  (await pc.getStats()).forEach((r: any) => all.set(r.id, r));
-  const list = [...all.values()], transport = list.find((r) => r.type === "transport" && r.selectedCandidatePairId);
-  const pair = transport ? all.get(transport.selectedCandidatePairId) : list.find((r) => r.type === "candidate-pair" && (r.selected ?? (r.nominated && r.state === "succeeded")));
-  const kinds = [pair?.localCandidateId, pair?.remoteCandidateId].map((id) => all.get(id)?.candidateType);
-  if (!kinds[0] || !kinds[1]) return null;
-  return kinds.includes("relay") ? "relay" : kinds.every((k) => k === "host") ? "lan" : "direct";
-}
 
 /** Gets new credentials before the old ones end, and looks for the ways again with them. The line stays. Returns what stops it. */
 export function keepRelay(line: Line, { pc, relay }: Dialed, told: (reason: string | null, ends: number | null) => void): () => void {

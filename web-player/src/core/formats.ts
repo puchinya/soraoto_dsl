@@ -38,7 +38,7 @@ export interface Writer { write(samples: Samples): Promise<void> | void; end(): 
 export type OpenWriter = (format: FileFormat, options: WriterOptions) => Writer;
 
 /** What the reader chooses on the screen for any export. */
-export interface FileChoice { format: FileFormat; sampleRate: number; bitDepth: number; normalize: Normalize; tags: TagName[] }
+export interface FileChoice { format: FileFormat; sampleRate: number; bitDepth: number; normalize: Normalize; tags: TagName[]; /** Sound of a sound server comes as it was made, also where playing uses less data. */ exact?: boolean }
 export type SoundOptions = Pick<Render, "normalize" | "dither" | "ditherSeed"> & { format: FileFormat; bitDepth: number };
 
 const PIECE = 1 << 16;

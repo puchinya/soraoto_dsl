@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type Browser, type Page, devices, expect, test } from "@playwright/test";
-import { exported } from "./export.ts";
+import { downloaded, exportButton, exported, openExport } from "./export.ts";
 
 const root = new URL("../../../../soraoto_sound_server/", import.meta.url).pathname, program = path.join(root, "target/release/soraoto-sound-server"), tone = path.join(root, "target/debug/tone");
 test.skip(!existsSync(program) || !existsSync(tone) || !existsSync(new URL("../../../link/node_modules/miniflare", import.meta.url)), "there is no sound server beside this repository, or no broker");
@@ -40,7 +40,7 @@ async function ready(page: Page) {
   page.on("websocket", (w) => { lines.push(w.url()); });
   return lines;
 }
-const box = (page: Page) => page.locator(".server-box"), state = (page: Page) => page.locator("#serverState"), is = (page: Page, mode: string) => expect(box(page)).toHaveAttribute("data-server", mode, { timeout: 20_000 }), on = (page: Page) => is(page, "on");
+const box = (page: Page) => page.locator(".server-box"), close = async (page: Page) => { await box(page).locator(".head button").click(); await expect(box(page)).toBeHidden(); }, state = (page: Page) => page.locator("#serverState"), is = (page: Page, mode: string) => expect(box(page)).toHaveAttribute("data-server", mode, { timeout: 20_000 }), on = (page: Page) => is(page, "on");
 /** Also over the welcome screen. */
 const open = (page: Page) => state(page).dispatchEvent("click");
 async function pair(page: Page) {
@@ -73,6 +73,9 @@ test("a link of a QR code connects only when the user says so, and from then on 
   expect(said).toContain("a new device may use this server");
   await expect(page.locator("#route")).toHaveAttribute("data-route", /lan|direct/);
   await expect(page.locator("#relay")).toContainText("The computer has no access code");
+  await expect(box(page).locator("[data-group]").first()).toHaveAttribute("data-group", "far");
+  await expect(box(page).locator("[data-group=far]")).toContainText("In use");
+  await box(page).locator("[data-more=sites] summary").click();
   await expect(box(page).getByText("this browser", { exact: false })).toBeVisible();
   await shot(page, "phone-on");
   // Nobody needs the code any more, also not after the page and the server began anew.
@@ -90,21 +93,69 @@ test("a link of a QR code connects only when the user says so, and from then on 
   await on(page);
 });
 
-test("the phone sings with the sound server, also without packing", async ({ page }) => {
+test("the phone sings with the sound server, and the user chooses how the sound comes", async ({ page }) => {
   await start("--pair");
   await pair(page);
-  await box(page).locator(".head button").click();
+  await close(page);
+  const samples = (wav: Buffer) => Array.from({ length: Math.floor((wav.length - 44) / 3) }, (_, i) => wav.readIntLE(44 + i * 3, 3) / 2 ** 23), most = (x: number[]) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const choose = async (quality: string) => { await open(page); for (const way of ["internet", "lan"]) await box(page).locator(`[data-way="${way}"] select`).selectOption(quality); await close(page); };
+  await open(page);
+  await expect(box(page).locator('[data-way="internet"] select')).toHaveValue("opus96");
+  await expect(box(page).locator('[data-way="lan"] select')).toHaveValue("exact");
+  await close(page);
+  // Before the song is there: exact sound that has come once is used again.
+  await choose("opus96");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".starts button").nth(1).click()]);
   await chooser.setFiles({ name: "s.soraoto", mimeType: "text/plain", buffer: Buffer.from(`title: "Far"\ntempo: 120\nimport plugin Tone from "server:tone"\ntrack Voice { sound: Tone  performance: vocal { language: "ja" } }\nsection A 2 {\n  Voice { @2 c4 d | e4 f | }\n  Voice.lyrics { "ら ら ら ら" }\n}\narrangement { A }\n`) });
   await page.locator("[data-clip]").first().waitFor({ state: "attached" });
-  const peak = async () => { const { bytes: wav } = await exported(page, {}, 20_000); let peak = 0; for (let at = 44; at + 3 <= wav.length; at += 3) peak = Math.max(peak, Math.abs(wav.readIntLE(at, 3))); return peak / 2 ** 23; };
-  const first = await peak();
-  expect(first).toBeGreaterThan(0.05);
-  await open(page);
-  await box(page).locator(".so", { hasText: "Compress data" }).getByRole("switch").click();
-  await on(page);
-  await box(page).locator(".head button").click();
-  expect(await peak()).toBe(first);
+  await openExport(page);
+  // A file has the exact sound unless the user says otherwise, and that only once.
+  await expect(page.locator("#exact input")).toBeChecked();
+  await shot(page, "export-exact");
+  await page.locator("#exact input").uncheck();
+  const small = samples((await downloaded(page, () => exportButton(page).click(), 20_000)).bytes), whole = samples((await exported(page, {}, 20_000)).bytes);
+  expect(most(whole)).toBeGreaterThan(0.05);
+  expect(small.length).toBe(whole.length);
+  // It is another sound, but at the same place: a shift of a few samples would be nearly as loud as the sound itself.
+  const power = (x: number[]) => x.reduce((n, v) => n + v * v, 0), away = power(small.map((v, i) => v - whole[i])) / power(whole);
+  expect(away).toBeGreaterThan(1e-8); expect(away).toBeLessThan(0.05);
+  // Nothing to choose where the sound is exact in any case.
+  await choose("exact");
+  await openExport(page);
+  await expect(page.locator("#exact")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+});
+
+for (const quality of ["exact", "opus96"]) test(`keys of the piano roll sound as long as they are held, ${quality}`, async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "WebKit has no switch for silence");
+  // What goes to the output.
+  await page.addInitScript(() => {
+    const connect = AudioNode.prototype.connect as any, taps: AnalyserNode[] = (window as any).taps = [];
+    AudioNode.prototype.connect = function (this: AudioNode, to: any, ...more: any[]) { if (to instanceof AudioDestinationNode) { const tap = this.context.createAnalyser(); taps.push(tap); connect.call(this, tap); } return connect.call(this, to, ...more); } as any;
+  });
+  await start("--pair");
+  await pair(page);
+  for (const way of ["internet", "lan"]) await box(page).locator(`[data-way="${way}"] select`).selectOption(quality);
+  await close(page);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".starts button").nth(1).click()]);
+  await chooser.setFiles({ name: "s.soraoto", mimeType: "text/plain", buffer: Buffer.from(`title: "Far"\ntempo: 120\nimport plugin Tone from "server:tone"\ntrack Lead { sound: Tone }\nsection A 2 {\n  Lead { @2 c4 d4 | e4 f4 | }\n}\narrangement { A }\n`) });
+  await page.locator("[data-clip]").first().dblclick();
+  await expect(page.locator("#problemsBtn")).toHaveText(/No errors/);
+  const roll = page.locator(".roll").first(), b = (await roll.boundingBox())!;
+  const loud = () => page.evaluate(() => Math.max(0, ...(window as any).taps.map((t: AnalyserNode) => { const x = new Float32Array(t.fftSize); t.getFloatTimeDomainData(x); return x.reduce((m, v) => Math.max(m, Math.abs(v)), 0); })));
+  await page.mouse.move(b.x + 20, b.y + b.height / 2);
+  await page.mouse.down();
+  await expect.poll(loud, { timeout: 10_000 }).toBeGreaterThan(0.02);
+  await page.waitForTimeout(1500);
+  // A sound with a length of its own would be over by now.
+  expect(await loud()).toBeGreaterThan(0.001);
+  await page.mouse.up();
+  await expect.poll(loud, { timeout: 12_000 }).toBe(0);
+  await page.locator(".explorer .end .ic").click(); await page.locator("[data-page=log]").click();
+  const log = (await page.locator("#debugLog").textContent())!.split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  expect(log.filter((e) => e.event === "live.failed")).toEqual([]);
+  const end = await expect.poll(() => log.find((e) => e.event === "live.end")).toBeTruthy().then(() => log.find((e) => e.event === "live.end"));
+  console.log(`${quality}: ${end.delay} ms`);
 });
 
 test("one tab at a time, a second device of the user, and one that was revoked", async ({ page, context, browser }: { page: Page; context: any; browser: Browser }) => {
@@ -129,23 +180,24 @@ test("one tab at a time, a second device of the user, and one that was revoked",
   await row(second, { ...known, grant: null });
   await second.reload();
   await open(second);
-  await box(second).getByRole("button", { name: "Connect", exact: true }).last().click();
+  await box(second).locator("[data-group=far]").getByRole("button", { name: "Connect", exact: true }).click();
   await on(second);
+  await box(second).locator("[data-more=sites] summary").click();
   expect(((await row(second)) as any).grant.device).not.toEqual(known.grant.device);
-  await expect(box(second).getByRole("button", { name: "Revoke" })).toHaveCount(2);
+  await expect(box(second).getByRole("button", { name: "Remove permission" })).toHaveCount(2);
   await expect(box(second)).toContainText("also sign it out of the Google account");
   await second.setViewportSize(phone.viewport);
   await shot(second, "phone-devices");
-  await box(second).locator(".so", { hasNotText: "this browser" }).getByRole("button", { name: "Revoke" }).click();
-  await expect(box(second).getByRole("button", { name: "Revoke" })).toHaveCount(1);
+  await box(second).locator(".so", { hasNotText: "this browser" }).getByRole("button", { name: "Remove permission" }).click();
+  await expect(box(second).getByRole("button", { name: "Remove permission" })).toHaveCount(1);
   expect(((await row(second)) as any).generation).toBe(1);
   await page.reload();
   await is(page, "off");
   await open(page);
   await expect(box(page)).toContainText("This device was revoked");
-  await box(page).getByRole("button", { name: "Forget" }).click();
-  await page.locator("dialog.ask").getByRole("button", { name: "Forget" }).click();
-  await expect(box(page).getByRole("button", { name: "Forget" })).toHaveCount(0);
+  await box(page).getByRole("button", { name: "Remove", exact: true }).click();
+  await page.locator("dialog.ask").getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(box(page).getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
   expect(await row(page)).toBeUndefined();
   // The one that stays gets the new key with its next line.
   await second.reload();

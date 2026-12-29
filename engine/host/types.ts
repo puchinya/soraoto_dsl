@@ -40,7 +40,7 @@ export type Value = number | string | boolean;
 /** A file that a sound server gets from where it is published (spec §70.2). `file` has the whole text of the terms in the archive. */
 export interface Download { name: string; title: string; description?: string | null; url: string; size: number; sha256: string; entry?: string | null; terms: { title: string; file: string; url: string }[]; credits: string[]; unavailable?: string | null }
 /** A renderer that is not in the package: `port` opens a way to it, which speaks as `renderer.worker.ts` does (spec §71.7). */
-export interface FarRenderer { id: string; port(): Promise<MessagePort> }
+export interface FarRenderer { id: string; /** Those whose sound is better, so that it is used where it is there already. */ also?: string[]; port(): Promise<MessagePort> }
 export interface Source {
   id?: string;
   module: WebAssembly.Module | BufferSource | string;
@@ -56,6 +56,8 @@ export interface Source {
   /** The renderer of the package (spec §31.16). It runs with the rights of the page, so only the caller can decide that it may.
    *  `id` names its content, and `files` are those of `/renderer/` and `/resources/` by their path in the package. */
   renderer?: { id: string; files: ReadonlyMap<string, Blob> } | FarRenderer;
+  /** Its sound does not come from phrases. The caller gives it with `Song.pour` while the song plays (spec §71.7). */
+  live?: boolean;
 }
 
 /** What a renderer gets (spec §31.16). Times are samples from the start of the phrase. */

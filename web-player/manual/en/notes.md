@@ -11,7 +11,7 @@ Enter melodies and chords in the piano roll. Up and down is the pitch, left to r
 3. Under **Snap**, choose how fine the places are.
 4. Click an empty place in the piano roll.
 
-Click other pitches at the same time to make a chord. Click a key on the left to only hear it.
+Click other pitches at the same time to make a chord. Click a key on the left to only hear it. Instruments of a [sound server](sound-server.md) that can play at once, such as synthesizers, sound as long as you hold it.
 
 > [!TIP]
 > If notes are chosen, the first click on an empty place lets go of them. The next click places a note.

@@ -5,9 +5,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { decode, encode } from "./cbor.ts";
-import { type Plan, type Source, type Words, createEngine } from "./engine.ts";
+import { type Plan, type Source, type Words, createEngine, engineHere } from "./engine.ts";
 import { BUFFERS, DO, LEAST_MEASURED, Line, MOST_MEASURED, Remote, type RemotePlugin, bufferFor, measure, moduleFor, serveRenderer } from "./remote.ts";
 import { configuration, descriptorOf, usualBuses } from "./descriptor.ts";
+import { LiveNotes } from "./live.ts";
 import { dylink } from "./thread.ts";
 import type { Descriptor } from "./types.ts";
 
@@ -52,6 +53,18 @@ const SITE = "https://soraoto.app", Socket = globalThis.WebSocket as any;
 let came = 0;
 globalThis.WebSocket = class extends Socket { constructor(url: string) { super(url, { headers: { origin: SITE } }); (this as any).addEventListener("message", (e: any) => (came += e.data.byteLength)); } } as any;
 
+/** What the page has to another computer: it packs. `away` gives the milliseconds of one way, which keeps the order. */
+async function channel(url: string, away?: () => number): Promise<RTCDataChannel> {
+  const socket = new WebSocket(url) as any, ways = [0, 0];
+  await new Promise((done) => socket.addEventListener("open", done, { once: true }));
+  const later = (way: number, run: () => void) => { if (!away) { run(); return; } const now = performance.now(); ways[way] = Math.max(ways[way], now + away()); setTimeout(run, ways[way] - now); };
+  const hears = (f: any) => (e: any) => later(1, () => f(e));
+  const more: Record<PropertyKey, unknown> = { bufferedAmountLowThreshold: 0, bufferedAmount: 0, readyState: "open", onopen: null,
+    send: (data: Uint8Array) => { const copy = new Uint8Array(data); later(0, () => { if (socket.readyState === 1) socket.send(copy); }); },
+    addEventListener: (kind: string, f: any, o?: any) => socket.addEventListener(kind, kind === "message" ? hears(f) : f, o) };
+  return new Proxy(socket, { has: (_, k) => k in more || k in socket, get: (_, k) => (k in more ? more[k] : typeof socket[k] === "function" ? socket[k].bind(socket) : socket[k]), set: (_, k, v) => { if (k in more) more[k] = v; else socket[k] = k === "onmessage" ? hears(v) : v; return true; } });
+}
+
 const home = mkdtempSync(path.join(tmpdir(), "sound-server-")), server = spawn(path.join(programs, "soraoto-sound-server"), ["--port", "0", "--home", home, "--plugin", tone, "--plugin", path.join(programs, "soraoto-voicevox")], { stdio: ["ignore", "pipe", "inherit"] });
 const url = await new Promise<string>((done) => server.stdout.once("data", (d) => done(String(d).trim())));
 try {
@@ -65,7 +78,7 @@ try {
   const again = await Line.open(url, { key: line.server.key! });
   check("with its key the site comes in at once", !again.server.key);
   again.end();
-  const small = await Line.open(url, { key: line.server.key!, compress: true }), { grants } = await small.ask(DO.LIST_GRANTS);
+  const small = await Line.open(await channel(url), { key: line.server.key! }), { grants } = await small.ask(DO.LIST_GRANTS);
   check("the server knows its computer and who may use it", line.server.name && grants.length === 1 && grants[0].name === SITE && grants[0].kind === "site" && grants[0].own === true && grants[0].used >= grants[0].added);
   {
     const went = () => small.sent + small.received, tells: number[] = [];
@@ -132,6 +145,36 @@ try {
     const most = own.reduce((m, v) => Math.max(m, Math.abs(v)), 0), away = own.reduce((m, v, i) => Math.max(m, Math.abs(v - all[i])), 0);
     check("`process` sounds as the same instrument in WebAssembly", most > 0.1 && away <= 1e-6, `peak ${most.toFixed(3)}, at most ${away.toExponential(1)} away`);
     it.end();
+  }
+
+  {
+    // Somebody plays Example Tone: the song has no notes of its own, and its sound comes block by block.
+    const d = decode(plugins.find((p) => p.id === "tone")!.descriptor) as Descriptor, RATE = 48000, away = await Line.open(await channel(url, () => 30 + Math.random() * 10), { key: line.server.key! });
+    for (const [about, over, alone, rate] of [["", line, false, RATE], [", on one thread", line, true, RATE], [", at 44.1 kHz and packed", small, false, 44100], [", 60 to 80 ms away", away, false, RATE]] as const) {
+      const song = await made("tone", []), e = await engineHere({ alone, engine, relay, workers: 2, sampleRate: rate }), s = await e.load({ ...song.plan, length: 4 }, [{ ...song.source, live: true }]), failed: string[] = [];
+      const notes = new LiveNotes({ line: () => over, plugin: "tone", descriptor: d, voicing: { id: "a", params: {}, files: [] }, sampleRate: rate, small: () => undefined, failed: (why) => failed.push(why) });
+      // The song goes on as fast as somebody listens.
+      const heard: number[] = [], start = performance.now();
+      let came = 0;
+      const poured: [number, number][] = [], out = { get edge() { return s.edge; }, pour(at: number, audio: Float32Array[]) { poured.push([at, audio[0].length]); s.pour(at, audio); } };
+      await notes.prepare();
+      const playing = s.render({ frames: Math.ceil(rate * 6 / 128) * 128, async onBlock(l) { heard.push(...l); came++; const ahead = came * 128 / rate * 1000 - (performance.now() - start); if (ahead > 5) await new Promise((r) => setTimeout(r, ahead)); } }).catch((e: Error) => { failed.push(e.message); });
+      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      await wait(200);
+      const id = notes.press(out, 69, 0.8);
+      await wait(700); notes.release(id);
+      for (let i = 0; i < 60 && notes.busy; i++) await wait(100);
+      const silent = !notes.busy;
+      await playing;
+      const loud = (from: number, to: number) => { let m = 0; for (let i = Math.max(0, from); i < Math.min(heard.length, to); i++) m = Math.max(m, Math.abs(heard[i])); return m; }, first = heard.findIndex((x) => Math.abs(x) > 1e-4), middle = first + 0.2 * rate | 0;
+      let ups = 0;
+      for (let i = middle; i < middle + rate * 0.3; i++) if (heard[i - 1] < 0 && heard[i] >= 0) ups++;
+      const gaps = poured.slice(1).filter(([at], i) => at !== poured[i][0] + poured[i][1]).length;
+      check(`a note that somebody plays sounds${about}`, !failed.length && Math.abs(ups / 0.3 - 440) < 8, failed.join() || `${(ups / 0.3).toFixed(0)} Hz, ${notes.delay?.toFixed(0)} ms, ${gaps} gaps in ${poured.length} pieces`);
+      if (over === away) check("and without a gap, soon after the way there and back", gaps <= 1 && notes.delay! < 200, `${notes.delay?.toFixed(0)} ms, ${gaps} gaps`);
+      check(`and dies away, and nothing sounds again${about}`, silent && loud(heard.length - 1.5 * rate, heard.length) === 0);
+      notes.end(); await s.dispose();
+    }
   }
 
   const voices = new URL("../../../soraoto_sound_server/local/", import.meta.url).pathname, model = path.join(voices, "voices/s0.vvm"), runtime = path.join(voices, "runtime/lib/libvoicevox_onnxruntime.dylib");

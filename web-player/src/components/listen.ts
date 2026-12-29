@@ -1,18 +1,29 @@
 // Lets the user hear what is under the pointer.
+import { LEVELS } from "../../../engine/compiler/notes.ts";
 import { catalog, library, session } from "../core/page.ts";
-import { type Trial, deviceTrial, drumTrial, pitchTrial } from "../core/audition.ts";
+import { type Trial, deviceTrial, drumTrial, liveTrial, pitchTrial } from "../core/audition.ts";
 
-const play = (make: () => Trial | null) => {
-  if (!library.shelf.device.listen || session.state.mode !== "idle") return;
-  let trial: Trial | null = null;
-  // Without a sound there is nothing to hear.
-  try { trial = make(); } catch { return; }
-  if (trial) void session.audition(trial);
-};
+/** Seconds of a note that nobody holds, and of one that the screen of a plugin asks for. */
+const ONCE = 0.7, HELD = 2.4;
+const free = () => library.shelf.device.listen && session.state.mode === "idle";
+/** Without a sound there is nothing to hear. */
+const tried = <T>(make: () => T | null) => { try { return make(); } catch { return null; } };
+const play = (make: () => Trial | null) => { if (!free()) return; const trial = tried(make); if (trial) void session.audition(trial); };
+const liveOf = (track: string) => tried(() => liveTrial(session.state.source, session.state.file, track));
+/** A note until the answer is called, where the instrument can do that. Else it has its own length. */
+function held(track: string, pitch: number, strength: number, seconds: number): () => void {
+  const { source, file } = session.state, note = Math.round(pitch), trial = () => tried(() => { const t = pitchTrial(source, file, track, note); return t && { ...t, seconds }; }), live = liveOf(track);
+  return live && trial() ? session.press(live, note, strength, trial) : () => {};
+}
 export const hear = {
-  pitch: (track: string, pitch: number) => play(() => pitchTrial(session.state.source, session.state.file, track, Math.round(pitch))),
+  /** Until the answer is called. */
+  press: (track: string, pitch: number, strength = LEVELS.mf) => (free() ? held(track, pitch, strength, ONCE) : () => {}),
+  pitch(track: string, pitch: number) { const up = hear.press(track, pitch); setTimeout(up, ONCE * 1000); },
   /** A note that a plugin asks for. It ends by itself, or when the plugin ends it. */
-  held(track: string, pitch: number) { let trial: Trial | null = null; try { trial = pitchTrial(session.state.source, session.state.file, track, Math.round(pitch)); } catch { return; } if (trial) void session.audition({ ...trial, seconds: 2.4 }); },
+  held: (track: string, pitch: number) => held(track, pitch, LEVELS.mf, HELD),
+  /** The user looks at the notes of a track, so that the first one need not wait. */
+  prepare(track: string) { const live = free() ? liveOf(track) : null; if (live) session.prepare(live); },
+  leave: () => session.unprepare(),
   drum: (track: string, lane: string) => play(() => { const { source, file, made } = session.state, names = [...new Set(made?.song.tracks.find((t) => t.name === track)?.events.flatMap((e) => e.drum ?? []) ?? []), lane]; return drumTrial(source, file, track, [...new Set(names)].sort(), lane); }),
   /** A plugin of the user, which `imports` names. */
   installed: (text: string, kind: "instrument" | "effect", imports: string) => void session.audition(deviceTrial(text, kind, false, imports)),

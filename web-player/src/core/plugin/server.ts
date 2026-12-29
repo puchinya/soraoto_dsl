@@ -5,7 +5,9 @@ import { type FileOf, parameterValues, withPaths } from "../../../../engine/host
 import { type Consent, DO, Line, PORT, Remote, RemoteError, type RemoteFile, type RemotePlugin, STATUS, type Said, type Server, measure, moduleFor, serveRenderer } from "../../../../engine/host/remote.ts";
 import { descriptorOf } from "../../../../engine/host/descriptor.ts";
 import type { Descriptor } from "../../../../engine/host/types.ts";
-import { LinkError, type RelayStatus, type Route, type Why, dial, keepRelay, routeOf } from "../../../../engine/host/link.ts";
+import { LinkError, type RelayStatus, type Route, type Why, dial, keepRelay } from "../../../../engine/host/link.ts";
+import { LiveNotes, type Packets, type Voicing } from "../../../../engine/host/live.ts";
+import type { Unpack } from "../../../../engine/host/sound.ts";
 import type { Database, Row } from "../database.ts";
 import { type Bodies, type Missing, PRESETS, type Resource, type Shelf, type Told } from "./bodies.ts";
 import { Computers } from "./computers.ts";
@@ -15,6 +17,13 @@ import { type Opened, checkedServed } from "./plugins.ts";
 
 /** An instrument of the server, as a list of plugins shows it. */
 export interface Served { plugin: string; origin: "server"; form: "server"; name: string; vendor: string; version: string; kind: "instrument" | "effect"; state: RemotePlugin["state"]; reason: string | null; sha256: string }
+/** How the sound of another computer comes, the best first. */
+export const QUALITIES = ["exact", "opus128", "opus96"] as const;
+export type Quality = (typeof QUALITIES)[number];
+/** Bits per second. */
+export const BITRATES: Record<Quality, number | undefined> = { exact: undefined, opus128: 128_000, opus96: 96_000 };
+/** What the user chooses for each way to another computer. */
+export type Way = "lan" | "internet";
 export interface ServerFile extends Resource { consent: Consent | null }
 /** `lost`: it is not there now, and the page tries again by itself. */
 export type Mode = "off" | "connecting" | "waiting" | "on" | "lost";
@@ -25,16 +34,17 @@ export interface ServerState {
   port: number; auto: boolean; /** The user has allowed this page there once. */ allowed: boolean;
   server: Server | null; plugins: readonly Served[]; /** Programs that the server cannot use. */ broken: readonly { name: string; reason: string }[]; files: readonly ServerFile[]; free: number | null;
   /** Computers that this browser can reach from elsewhere. `known`: it was there once. */ computers: readonly { room: string; name: string; known: boolean }[];
-  /** The computer that it uses. Null: this one. */ via: string | null; /** Whether what goes to another computer is packed. */ compress: boolean;
+  /** The computer that it uses. Null: this one. */ via: string | null; /** How sound comes from another computer. */ sound: Readonly<Record<Way, Quality>>; /** How it comes now, or came last. */ quality: Quality; /** The way to another computer. */ route: Route | null;
   /** Why the relay cannot be used, and when a connection over it ends. */ relay: string | null; relayEnds: number | null; usage: RelayStatus | null;
   /** Instruments that make sound now. */
   busy: ReadonlySet<string>; /** Files on their way to the server, by the plugin and the path. */ coming: Readonly<Record<string, number>>;
 }
-interface Settings extends Row { port: number; auto: boolean; keys: Record<string, string>; via: string | null; compress: boolean }
+interface Settings extends Row { port: number; auto: boolean; keys: Record<string, string>; via: string | null; sound: Record<Way, Quality> }
 interface Seen extends Row { plugins: { id: string; name: string; descriptor: Uint8Array; archive: Uint8Array; archive_sha256: string }[]; files: ServerFile[] }
 /** Who may use the server. `name` is the site, and `own` is this browser. */
 export interface Grant { id: string; kind: "site" | "device"; name: string; added: number; used: number; own: boolean }
 interface Outside { remote(): Promise<Uint8Array>; /** A song can use other instruments than before. */ changed(): void; /** What waited for the server can go on. */ back(): void; log(what: string, values?: Record<string, unknown>): void; /** A reason that the browser gives. */ why?(): Promise<Trouble>;
+  /** Reads a sound that is not exact. */ unpack?: Unpack; packets?(channels: number): Promise<Packets>;
   /** The address of the broker, and how this device is called. */ broker?: string; device?: string;
   /** Only one tab has a line to another computer. Null when another one has it. `lost`: it was taken away. */ alone?(name: string, take: boolean, lost: () => void): Promise<(() => void) | null> }
 
@@ -43,14 +53,15 @@ const SERVER = /^server:([A-Za-z0-9][\w.-]{0,149})$/, PART = 1 << 20, STEPS = [1
 const PASSES = new Set<Trouble>(["absent", "away", "many", "broker", "broken"]);
 /** The instrument of the server that a song imports. */
 export const servedId = (module: string) => SERVER.exec(module)?.[1];
+const SOUND: Record<Way, Quality> = { lan: "exact", internet: "opus96" };
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** A file that the server has. Nobody can read it here. */
 const stub = (size: number) => ({ size, type: "" }) as Blob;
 
 export class SoundServer {
-  #db: Database; #local: Bodies; #out: Outside; #line: Line | null = null; #settings: Settings = { id: "server", port: PORT, auto: true, keys: {}, via: null, compress: true }; #seen: Seen = { id: "served", plugins: [], files: [] };
-  #state: ServerState = { mode: "off", trouble: null, waiting: null, asking: false, port: PORT, auto: true, allowed: false, server: null, plugins: [], broken: [], files: [], free: null, computers: [], via: null, compress: true, relay: null, relayEnds: null, usage: null, busy: new Set(), coming: {} };
-  #listeners = new Set<(s: ServerState) => void>(); #told = new Set<(what: Told) => void>(); #opened = new Map<string, Promise<Opened>>();
+  #db: Database; #local: Bodies; #out: Outside; #line: Line | null = null; #settings: Settings = { id: "server", port: PORT, auto: true, keys: {}, via: null, sound: SOUND }; #seen: Seen = { id: "served", plugins: [], files: [] };
+  #state: ServerState = { mode: "off", trouble: null, waiting: null, asking: false, port: PORT, auto: true, allowed: false, server: null, plugins: [], broken: [], files: [], free: null, computers: [], via: null, sound: SOUND, quality: "exact", route: null, relay: null, relayEnds: null, usage: null, busy: new Set(), coming: {} };
+  #listeners = new Set<(s: ServerState) => void>(); #told = new Set<(what: Told) => void>(); #opened = new Map<string, Promise<{ d: Descriptor; name: string; module: WebAssembly.Module }>>();
   #timer?: ReturnType<typeof setTimeout>; #tries = 0; #stop: AbortController | null = null; #loads = 0;
   /** The user ended the work of these. It goes on when the user says so. */
   #ended = new Set<string>(); #work = new Map<string, Set<() => void>>(); #coming = new Map<string, AbortController>();
@@ -79,7 +90,7 @@ export class SoundServer {
     await this.#look();
   }
   async #look() { this.#set({ computers: (await this.computers.all()).map(({ room, name, grant }) => ({ room, name, known: !!grant })) }); this.#show(); }
-  #show() { const { port, auto, keys, via, compress } = this.#settings; this.#set({ port, auto, via, compress, allowed: via ? this.#state.computers.some((c) => c.room === via && c.known) : !!keys[port] }); }
+  #show() { const { port, auto, keys, via, sound } = this.#settings; this.#set({ port, auto, via, sound, allowed: via ? this.#state.computers.some((c) => c.room === via && c.known) : !!keys[port] }); }
   async #keep(change: Partial<Settings>) { this.#settings = { ...this.#settings, ...change }; this.#show(); await this.#db.put("settings", this.#settings).catch((e) => this.#out.log("server.settings", { reason: message(e) })); }
   #row(p: Pick<RemotePlugin, "name" | "descriptor" | "archive_sha256">, state: Served["state"], reason: string | null): Served | undefined {
     try { const d = checkedServed(decode(p.descriptor)) as Descriptor & { vendor: string; version: string; kinds: Served["kind"][] }; return { plugin: d.id, origin: "server", form: "server", name: d.name, vendor: d.vendor, version: d.version, kind: d.kinds[0], state, reason, sha256: p.archive_sha256 }; }
@@ -107,8 +118,24 @@ export class SoundServer {
   }
   /** Only here. The computer still knows this browser until somebody revokes it there. */
   async forget(room: string) { if (this.#settings.via === room) { await this.disconnect(); await this.#keep({ via: null }); } await this.computers.forget(room); }
-  async setCompress(compress: boolean) { await this.#keep({ compress }); if (this.#far) await this.again(); }
-  async route(): Promise<Route | null> { return this.#far ? routeOf(this.#far.pc).catch(() => null) : null; }
+  /** Counts for the sound that is asked for from now on. */
+  async setSound(way: Way, quality: Quality) { await this.#keep({ sound: { ...this.#settings.sound, [way]: quality } }); this.#tune(); }
+  /** Asks the server which way the line takes, as only it knows both ends (spec §71.9). */
+  async #way(line = this.#line) {
+    if (!line || !this.#far) return;
+    const answer = await line.ask(DO.ROUTE).catch(() => null) as { route: Route | null } | null;
+    if (this.#line !== line) return;
+    this.#set({ route: answer?.route ?? null });
+    this.#tune();
+  }
+  /** Finds how sound comes now. Songs ask for the rest of their sound that way. */
+  #tune() {
+    if (!this.#line) return;
+    const quality = this.#far && this.#line.small && this.#out.unpack ? this.#state.sound[this.#state.route === "lan" ? "lan" : "internet"] : "exact";
+    if (quality === this.#state.quality) return;
+    this.#set({ quality });
+    this.#out.changed();
+  }
   /** How much of the relay the server has used. It asks the broker, so nobody does this without a reason. */
   async lookRelay() { const line = this.#now(), usage = await line.ask(DO.RELAY_STATUS) as RelayStatus; if (this.#line === line) this.#set({ usage }); }
   async disconnect() { this.#halt(); this.#set({ mode: "off", trouble: null, waiting: null, asking: false, server: null }); }
@@ -116,7 +143,7 @@ export class SoundServer {
   look() {
     if (this.#state.mode === "lost" && !this.#state.asking) void this.#open(false);
     // A phone that slept, or that is in another network now, does not hear that its line is gone.
-    else if (this.#far && this.#state.mode === "on") { if (this.#far.pc.connectionState === "connected") this.#line?.look(); else this.#line?.end("the network has changed"); }
+    else if (this.#far && this.#state.mode === "on") { if (this.#far.pc.connectionState === "connected") { this.#line?.look(); void this.#way(); } else this.#line?.end("the network has changed"); }
   }
   async setAuto(auto: boolean) { await this.#keep({ auto }); }
   #halt() {
@@ -128,7 +155,7 @@ export class SoundServer {
     if (line) { this.#count(line); line.end(); }
     this.#leave();
   }
-  #leave() { this.#far?.stop(); this.#far = null; this.#set({ relay: null, relayEnds: null, usage: null }); }
+  #leave() { this.#far?.stop(); this.#far = null; this.#set({ route: null, relay: null, relayEnds: null, usage: null }); }
   async #open(asked: boolean, to?: { room: string; secret?: Uint8Array }) {
     this.#halt();
     const stop = this.#stop = new AbortController(), { signal } = stop;
@@ -139,7 +166,7 @@ export class SoundServer {
     if (kept) this.#settings = { ...this.#settings, ...kept, port: this.#settings.port, via: this.#settings.via };
     if (to) this.#settings = { ...this.#settings, via: to.room };
     this.#show();
-    const { port, keys, via } = this.#settings, key = keys[port], said = { files: (p: string) => void this.#files(p).catch(() => {}), plugins: () => void this.#list().catch(() => {}), ended: (reason: string) => this.#lost(reason) };
+    const { port, keys, via } = this.#settings, key = keys[port], said = { files: (p: string) => void this.#files(p).catch(() => {}), plugins: () => void this.#list().catch(() => {}), ended: (reason: string) => this.#lost(reason), alive: () => void this.#way() };
     if (via) { await this.#reach(via, to?.secret, asked, signal, said); return; }
     try {
       const line = await Line.open(`ws://127.0.0.1:${port}/v1`, { ...(key && { key }), ...((asked || this.#asked) && { waiting: (code, url) => this.#set({ mode: "waiting", waiting: { code, url: ours(url, port) } }) }), asks: () => this.#set({ asking: true }), signal, said });
@@ -165,6 +192,8 @@ export class SoundServer {
   }
   async #ready(line: Line) {
     this.#set({ waiting: null, trouble: null, server: line.server });
+    await this.#way(line);
+    this.#tune();
     await this.#list();
     if (this.#line !== line) return;
     this.#set({ mode: "on" });
@@ -172,7 +201,7 @@ export class SoundServer {
   }
   async #reach(room: string, secret: Uint8Array | undefined, asked: boolean, signal: AbortSignal, said: Said) {
     let free: (() => void) | null = null, line: Line | undefined;
-    const { compress } = this.#settings, name = this.#out.device ?? "Web Player";
+    const name = this.#out.device ?? "Web Player";
     try {
       const was = await this.computers.get(room), failed = (why: Trouble) => { this.#set({ mode: "off", trouble: why, waiting: null }); };
       if (!was && !secret) { failed("unknown"); return; }
@@ -184,10 +213,12 @@ export class SoundServer {
       let made;
       for (const way of ways) try { made = await dial({ broker: this.#out.broker, room, name, signal, ...way }); break; } catch (e) { if ((e as LinkError).why !== "unknown" || way === ways.at(-1)) throw e; }
       const { pc, channel, relay } = made!;
-      line = await Line.open(channel, { compress, signal, said, over: () => { pc.close(); free?.(); } });
+      line = await Line.open(channel, { signal, said, over: () => { pc.close(); free?.(); } });
       if (signal.aborted) { line.end(); return; }
       this.#line = line;
-      this.#far = { pc, room, stop: keepRelay(line, made!, (reason, ends) => this.#set({ relay: reason, relayEnds: ends })) };
+      this.#far = { pc, room, stop: keepRelay(line, made!, (reason, ends) => { this.#set({ relay: reason, relayEnds: ends }); void this.#way(); }) };
+      // Not every browser tells it.
+      pc.sctp?.transport?.iceTransport?.addEventListener?.("selectedcandidatepairchange", () => void this.#way());
       pc.onconnectionstatechange = () => { if (pc.connectionState === "disconnected") line!.look(); else if (pc.connectionState === "failed") line!.end("the way is gone"); };
       this.#tries = 0;
       const { grant, registration } = line.server;
@@ -277,29 +308,41 @@ export class SoundServer {
 
   // Instruments
 
-  /** An instrument for a song. It also opens from what is kept. */
-  async open(id: string): Promise<Opened> {
+  /** An instrument for a song. It also opens from what is kept. `exact`: its sound comes as it was made, whatever the user chose. */
+  async open(id: string, exact = false): Promise<Opened> {
+    const { d, name, module } = await this.#made(id), quality = exact ? "exact" : this.#state.quality, named = (q: Quality) => (q === "exact" ? name : `${name} ${q}`);
+    return { module, resources: new Map(), shared: true, ...(d.renderer && { renderer: { id: named(quality), also: QUALITIES.slice(0, QUALITIES.indexOf(quality)).map(named), port: async () => this.#renderer(id, d, quality) } }) };
+  }
+  async #made(id: string) {
     await this.ready;
     const p = this.#seen.plugins.find((x) => x.id === id);
     if (!p) throw new Error(this.#line ? `The sound server has no plugin ${id}` : `The plugin ${id} is in the sound server, which is not connected`);
-    const made = this.#opened.get(id);
-    if (made) return made;
-    const next = (async (): Promise<Opened> => {
-      const d = decode(p.descriptor) as Descriptor & { version: string }, module = await WebAssembly.compile(moduleFor(await this.#out.remote(), p.descriptor, p.archive));
-      return { module, resources: new Map(), shared: true, ...(d.renderer && { renderer: { id: `server:${id} ${d.version} ${p.archive_sha256}`, port: async () => this.#renderer(id, d) } }) };
-    })();
-    this.#opened.set(id, next);
-    next.catch(() => this.#opened.delete(id));
-    return next;
+    let made = this.#opened.get(id);
+    if (!made) {
+      made = (async () => {
+        const d = decode(p.descriptor) as Descriptor & { version: string };
+        return { d, name: `server:${id} ${d.version} ${p.archive_sha256}`, module: await WebAssembly.compile(moduleFor(await this.#out.remote(), p.descriptor, p.archive)) };
+      })();
+      this.#opened.set(id, made);
+      made.catch(() => this.#opened.delete(id));
+    }
+    return made;
   }
-  #renderer(id: string, d: Descriptor): MessagePort {
+  #renderer(id: string, d: Descriptor, quality: Quality): MessagePort {
     this.#now();
-    const { port1, port2 } = new MessageChannel(), all = this.#work.get(id) ?? new Set();
+    const { port1, port2 } = new MessageChannel(), all = this.#work.get(id) ?? new Set(), bitrate = BITRATES[quality], { unpack } = this.#out;
     this.#work.set(id, all);
     let running = 0;
     const show = (by: number) => { running += by; if (running) all.add(stop); else all.delete(stop); const busy = new Set(this.#state.busy); if (all.size) busy.add(id); else busy.delete(id); if (busy.size !== this.#state.busy.size) this.#set({ busy }); };
-    const { stop } = serveRenderer(port1, id, d, () => this.#now(), { began: () => show(1), ended: () => show(-1), stopped: () => (this.#ended.has(id) ? "it was stopped" : null) });
+    const { stop } = serveRenderer(port1, id, d, () => this.#now(), { began: () => show(1), ended: () => show(-1), stopped: () => (this.#ended.has(id) ? "it was stopped" : null), ...(bitrate && unpack && { small: { bitrate, unpack } }) });
     return port2;
+  }
+  /** An instrument that somebody plays (spec §71.7), or null for one that only makes whole phrases. */
+  async live(id: string, voicing: Voicing, sampleRate: number, ears: { failed(reason: string): void; idle(): void }): Promise<LiveNotes | null> {
+    const { d } = await this.#made(id);
+    if (!d.renderer || !d.process_modes.includes("realtime")) return null;
+    const { packets } = this.#out, small = () => { const bitrate = BITRATES[this.#state.quality]; return bitrate && packets && this.#line?.small ? { bitrate, packets } : undefined; };
+    return new LiveNotes({ line: () => this.#now(), plugin: id, descriptor: d, voicing, sampleRate, small, ...ears });
   }
   /** Ends what an instrument makes now, until `resume`. */
   halt(id: string) { this.#ended.add(id); for (const stop of [...this.#work.get(id) ?? []]) stop(); }

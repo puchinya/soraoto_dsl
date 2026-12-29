@@ -49,6 +49,12 @@ Music players can show the title, artist, composer, genre, copyright and comment
 
 A WAV does not carry them. When you export the tracks one by one, the title is “title - name of the track”.
 
+## Use lossless sound of a sound server {#exact}
+
+When the sound of [instruments on another computer](sound-server.md#phone) plays compressed, the export screen shows **Use lossless sound**. It is on again each time you open the screen.
+
+When it is on, the sound comes again without loss before the file is made. Turn it off to save data and time. The file then has the same compressed sound that you hear.
+
 ## Keep your settings in the song {#settings}
 
 ![Audio export in the settings of the song](../figures/en/render.webp)

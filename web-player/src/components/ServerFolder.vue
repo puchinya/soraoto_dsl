@@ -47,11 +47,11 @@ const making = computed(() => store.state.rendering), about = (f: ServerFile) =>
     </div>
     <div v-if="state.mode !== 'on' && state.mode !== 'waiting'" class="join">
       <p>{{ t(state.asking ? "server.askingHelp" : state.trouble ? `serverHelp.${state.trouble}` : "server.about") }}</p>
-      <template v-if="!state.asking"><h4>{{ t("server.others") }}</h4>
+      <template v-if="!state.asking"><h4>{{ t("server.others") }}<span class="kind">WebRTC</span></h4>
         <div v-for="c in state.computers" :key="c.room" class="item" data-computer><button type="button" :disabled="state.mode === 'connecting' && state.via === c.room" @click="server.reach(c.room)"><AppIcon name="server" /><span><b>{{ c.name }}</b><small>{{ t(state.via === c.room && state.mode !== "off" ? `server.${state.mode}` : "server.use") }}</small></span></button><IconButton small icon="more" :label="t('menu.of', { name: c.name })" @click="computerMenu(c, $event.currentTarget as HTMLElement)" /></div>
         <p v-if="!state.computers.length" class="dim">{{ t("server.othersNote") }}</p>
         <div class="da"><button type="button" class="link" data-paste @click="pastePair">{{ t("server.paste") }}</button><button v-if="state.via && state.mode === 'lost'" type="button" class="link" @click="server.disconnect()">{{ t("server.stop") }}</button></div>
-        <h4>{{ t("server.here") }}</h4></template>
+        <h4>{{ t("server.here") }}<span class="kind">WebSocket</span></h4></template>
     </div>
     <form v-if="state.mode !== 'on' && state.mode !== 'waiting'" class="join" @submit.prevent="connect">
       <p v-if="!state.asking" class="dim">{{ t("server.computerOnly") }}</p>
