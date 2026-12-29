@@ -89,8 +89,10 @@ export class Studio {
 
   async start() {
     await this.library.open();
-    void this.loadSamples();
+    this.samplesRead = this.loadSamples();
   }
+  /** Settles when the list of samples was read, or could not be. */
+  samplesRead: Promise<void> = Promise.resolve();
   async loadSamples() {
     try { this.#set({ samples: JSON.parse(await this.#reader.read("index.json")).songs ?? [] }); }
     catch (e) { this.#set({ samples: [] }); this.session.say("error", "status.songsFailed", { message: messageOf(e) }); }

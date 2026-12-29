@@ -1,7 +1,7 @@
 // The files and the session with the real browser and engine.
 import type { Catalog } from "../../../engine/compiler/index.ts";
 import { checkedDescriptor, descriptorOf } from "../../../engine/host/engine.ts";
-import { agentTools, offer } from "./agent.ts";
+import { agentTools, announce, offer } from "./agent.ts";
 import { Questions } from "./evaluate/ask.ts";
 import { hands as threads } from "./evaluate/hands.ts";
 import { Renders } from "./evaluate/renders.ts";
@@ -188,8 +188,8 @@ studio.makeRoom = () => renders.free();
 /** What the agent asks the user. */
 export const asks = new Questions(session);
 
-/** Lets the AI agent of the browser use the app. */
-export function offerTools(shown: () => void) {
+/** Lets the AI agent of the browser use the app once `ready` settles. Agents are told at once that tools will come. */
+export function offerTools(ready: Promise<void>, shown: () => void) {
   // Chrome only tries WebMCP out, and wants a token. One for third parties counts only when a script adds it.
   for (const token of document.querySelector<HTMLMetaElement>('meta[name="origin-trial-tokens"]')?.content.split(/\s+/).filter(Boolean) ?? []) {
     const meta = document.createElement("meta");
@@ -197,7 +197,7 @@ export function offerTools(shown: () => void) {
     meta.content = token;
     document.head.append(meta);
   }
-  return offer(agentTools({
+  const browser = { document: document as never, window: window as never }, offered = ready.then(() => offer(agentTools({
     studio, shown, plugins: new AgentPlugins({ session, shelf: shelfOf, catalog, open: openPlugin, thread: editorThread }),
     compile, renders, asks, hands, writers,
     async skill(file) {
@@ -206,7 +206,9 @@ export function offerTools(shown: () => void) {
       return response.text();
     },
     maySound: () => navigator.userActivation?.hasBeenActive ?? true,
-  }), { document: document as never, window: window as never });
+  }), browser));
+  announce(offered, browser);
+  return offered;
 }
 
 export const midi = new MidiKeys();

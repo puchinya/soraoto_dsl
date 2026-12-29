@@ -116,6 +116,17 @@ test("two tabs keep their own sound, a closed one leaves none, and a full browse
   expect(out.sound_not_kept).toContain("too little room"); expect((await use(page, "measure_song", { about: "loudness" })).rows[0].lufs).toBe(out.lufs); expect((await use(page, "listen_to_song", { from_bar: 1, to_bar: 1 })).error).toContain("too little room");
 });
 
+test("an agent that looks early is told that tools will come", async ({ page }) => {
+  // The browser of the tests may not have `waitForToolsUntil` yet, so it is put there, before the page begins.
+  await page.addInitScript(() => {
+    const w = window as any, context = (document as any).modelContext, register = context.registerTool.bind(context); w.steps = [];
+    context.registerTool = (...a: unknown[]) => { w.steps.push("tool"); return register(...a); };
+    context.waitForToolsUntil = (p: Promise<unknown>) => { w.steps.push(document.querySelector("#appRoot") ? "late" : "wait"); void p.then(() => w.steps.push("done")); };
+  });
+  await page.goto("./"); await ready(page);
+  await expect.poll(() => page.evaluate(() => (window as any).steps)).toEqual(["wait", ...Array(20).fill("tool"), "done"]);
+});
+
 test("the skill is there as files, too", async ({ request }) => {
   expect(await (await request.get("skills/soraoto-dsl/SKILL.md")).text()).toMatch(/^---\nname: soraoto-dsl\ndescription: /);
 });

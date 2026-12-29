@@ -70,9 +70,11 @@ Service Worker(`dist/sw.js`)は名前を変えない。ビルドの最後に、�
 
 ツールの中身は1つとし、`offer`がブラウザの持つ形に合わせて登録する。形は2つある。Chrome 159にある`document.modelContext`と、仕様の草案(2026-12-24)の`window.toolManager`である。Chromeは後者へ移る途中なので、両方あれば後者だけに登録する。`window.toolManager`を持つブラウザはまだなく、こちらは試験の代役でだけ確かめている。
 
+登録は、曲を開いた後に始まり、1つずつ進む。その間に見に来たエージェントを待たせるため、`main.ts`は最初の`await`より前に`offerTools`を呼び、登録が終わると決まるPromiseを`announce`が`waitForToolsUntil`に渡す。Chromeには160からあり、待つのは10秒までである。登録に失敗したツールは、名前と理由をログ(`agent.failed`)に残す。
+
 WebMCPには、文書やスキルを公開する仕組みがない。このため、スキルは読むだけのツールで出す。
 
-公開サイトでは、Chromeのオリジントライアルのトークンが要る。第三者用に発行されたトークンは、HTMLに書いても効かず、スクリプトから加えたときだけ効く。このため、ビルドはトークンを`<meta name="origin-trial-tokens">`に置き、登録の直前にスクリプトが加える。
+公開サイトでは、Chromeのオリジントライアルのトークンが要る。第三者用に発行されたトークンは、HTMLに書いても効かず、スクリプトから加えたときだけ効く。このため、ビルドはトークンを`<meta name="origin-trial-tokens">`に置き、`offerTools`がWebMCPに触れる前に加える。
 
 `edit_song`は、画面の操作と同じ`Session.edit`を通る。履歴、誤りの検査、再生中の反映は、画面の操作と同じになる。
 

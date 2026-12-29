@@ -78,6 +78,8 @@ function plainly(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(plainly);
   return typeof v === "object" && v !== null ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainly(x)])) : v;
 }
+/** How long an answer waits for the list of samples, in milliseconds. */
+const PATIENCE = 5000;
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function agentTools({ studio, plugins, compile, renders, asks, hands, writers, skill, maySound, shown }: Around): AgentTool[] {
@@ -88,6 +90,13 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
   const inspect = async (made: Made) => { const found = report(made); if (!found.ok) return found; const said = await plugins.check(made); return said.errors.length ? { ...states(said), ok: false } : { ...found, ...states(said) }; };
   /** An instrument or effect by its name. A preset may stand behind it. */
   const named = async (name: unknown): Promise<Known | { error: string }> => { const all = await plugins.known(); return all.find((k) => k.name === String(name).split(".")[0]) ?? { error: `Unknown name. Names: ${cut(all.map((k) => k.name).join(", "), 800)}` }; };
+  /** The samples of the app. Undefined when the list still does not come. */
+  const samples = async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (!studio.desk.samples) await Promise.race([studio.samplesRead, new Promise<void>((done) => { timer = setTimeout(done, PATIENCE); })]);
+    clearTimeout(timer);
+    return studio.desk.samples;
+  };
   const title = () => session.state.made?.song.title || titleOf(studio.desk.song!);
 
   /** The arguments as the command declares them, or what is wrong with them. The plugin does not run for this. */
@@ -177,9 +186,9 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
     description: "Lists the songs of the user and the samples of the app, with the ids that open_song takes.",
     input: object({ find: text("Only songs with this in their title.") }),
     async run({ find = "" }) {
-      const all = [...library.shelf.songs.filter((s) => !s.gone).map((s) => ({ id: s.id, title: titleOf(s), kind: "own" })), ...(studio.desk.samples ?? []).map((s) => ({ id: s.id, title: s.title, kind: "sample" }))];
+      const there = await samples(), all = [...library.shelf.songs.filter((s) => !s.gone).map((s) => ({ id: s.id, title: titleOf(s), kind: "own" })), ...(there ?? []).map((s) => ({ id: s.id, title: s.title, kind: "sample" }))];
       const { shown: songs, more } = some(all.filter((s) => s.title.toLowerCase().includes(String(find).toLowerCase())).map((s) => ({ ...s, title: cut(s.title, 80) })));
-      return { songs, ...(more && { more, hint: "Use find to see the others." }) };
+      return { songs, ...(more && { more, hint: "Use find to see the others." }), ...(!there && { samples_loading: true }) };
     },
   }, {
     name: "open_song", title: "Open a song", reads: false, foreign: true,
@@ -188,8 +197,13 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
     async run({ id }) {
       if (session.busy) return busy;
       if (library.song(String(id)) && !library.song(String(id))!.gone) await studio.openSong(String(id));
-      else if (studio.desk.samples?.some((s) => s.id === id)) await studio.openSample(String(id));
-      else return { error: "No song has this id. Use list_songs." };
+      else {
+        const there = await samples();
+        if (!there) return { error: "No song of the user has this id, and the list of samples is still loading. Try again soon." };
+        if (!there.some((s) => s.id === id)) return { error: "No song has this id. Use list_songs." };
+        if (session.busy) return busy;
+        await studio.openSample(String(id));
+      }
       if (await open() === null) return { error: "The song could not be opened." };
       shown();
       return { opened: title() };
@@ -285,7 +299,7 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
       } catch (e) { return marked(at.external, { done: false, error: cut(messageOf(e), 600) }); }
     },
   }, {
-    name: "play_song", title: "Play", reads: false, foreign: false,
+    name: "play_song", title: "Play", reads: false, foreign: true,
     description: "Plays the open song aloud, from the beginning or from a section. Use it when the user wants to hear the song.",
     input: object({ section: text("The name of a section to begin with.") }),
     async run({ section }) {
@@ -293,7 +307,7 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
       if (session.busy) return busy;
       if (!maySound()) return { playing: false, error: "The browser allows sound only after the user has clicked in the page. Ask them to press Play." };
       const { made } = session.state, at = section === undefined ? undefined : made?.song.sections.find((s) => s.name === section);
-      if (section !== undefined && !at) return { playing: false, error: `No such section plays. Sections: ${[...new Set(made?.song.sections.map((s) => s.name))].join(", ")}` };
+      if (section !== undefined && !at) { const { shown: names, more } = some([...new Set(made?.song.sections.map((s) => s.name))].map((n) => cut(n, 80))); return { playing: false, error: `No such section plays. Sections: ${names.join(", ")}`, ...(more && { more_sections: more }) }; }
       shown();
       await session.play(at ? at.start.minus(made!.song.start).value : 0);
       const playing = session.state.mode === "playing";
@@ -308,16 +322,26 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
 }
 
 // Two shapes of the same thing. Chrome has the first and is moving to the second, which is the one in the draft of the specification.
-interface ModelContext { registerTool(tool: object): Promise<unknown> }
-interface ToolManager { registerTool(tool: object): Promise<unknown> }
-/** Offers the tools to the browser. False when it has no WebMCP. */
-export async function offer(tools: readonly AgentTool[], { document, window }: { document: { modelContext?: ModelContext }; window: { toolManager?: ToolManager } }) {
-  const { toolManager } = window, { modelContext } = document;
+interface Place { registerTool(tool: object): Promise<unknown>; waitForToolsUntil?(promise: Promise<unknown>): void }
+interface Browser { document: { modelContext?: Place }; window: { toolManager?: Place } }
+/** Tells agents to wait until `offered` settles, because the tools come late and one by one. Nothing where the browser cannot tell. */
+export function announce(offered: Promise<unknown>, { document, window }: Browser) {
+  // That the tools failed is said elsewhere. An agent only needs to know that no more will come.
+  const settled = offered.catch(() => {});
+  // Browsers only try this out. The app must start even when it breaks.
+  try { (window.toolManager ?? document.modelContext)?.waitForToolsUntil?.(settled); } catch { /* The tools come all the same. */ }
+}
+/** Offers the tools to the browser. False when it has no WebMCP. A tool that the browser refuses does not hold back the others; the error names it. */
+export async function offer(tools: readonly AgentTool[], { document, window }: Browser) {
+  const { toolManager } = window, { modelContext } = document, refused: string[] = [];
   if (!toolManager && !modelContext) return false;
   for (const { name, title, description, input: inputSchema, reads, foreign, run } of tools) {
     const execute = (input?: Record<string, unknown>, options?: { signal?: AbortSignal }) => run(input ?? {}, options?.signal);
-    if (toolManager) await toolManager.registerTool({ name, naturalLanguageProperties: { title, description, inputSchema, outputSchema: {}, annotations: { effectHint: reads ? "none" : "modifies", outputTrustHint: foreign ? "untrusted" : "trusted" } }, execute });
-    else await modelContext!.registerTool({ name, title, description, inputSchema, annotations: { readOnlyHint: reads, untrustedContentHint: foreign }, execute });
+    try {
+      if (toolManager) await toolManager.registerTool({ name, naturalLanguageProperties: { title, description, inputSchema, outputSchema: {}, annotations: { effectHint: reads ? "none" : "modifies", outputTrustHint: foreign ? "untrusted" : "trusted" } }, execute });
+      else await modelContext!.registerTool({ name, title, description, inputSchema, annotations: { readOnlyHint: reads, untrustedContentHint: foreign }, execute });
+    } catch (e) { refused.push(`${name}: ${messageOf(e)}`); }
   }
+  if (refused.length) throw new Error(refused.join("; "));
   return true;
 }

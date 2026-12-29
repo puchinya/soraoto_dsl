@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { descriptorOf } from "../../engine/host/descriptor.ts";
 import { catalog } from "../scripts/songs.ts";
 import { LIMIT } from "../src/core/answers.ts";
-import { type AgentTool, agentTools, offer } from "../src/core/agent.ts";
+import { type AgentTool, agentTools, announce, offer } from "../src/core/agent.ts";
 import { memoryDatabase } from "../src/core/database.ts";
 import { Library } from "../src/core/library.ts";
 import { AgentPlugins } from "../src/core/plugin/agent.ts";
@@ -130,6 +130,52 @@ test("the browser gets the tools in the shape that it has", async () => {
   await offer(tools, { document: { modelContext: { registerTool: async () => assert.fail() } }, window: { toolManager: place } });
   assert.deepEqual(got.map((t) => t.naturalLanguageProperties.annotations), [{ effectHint: "none", outputTrustHint: "untrusted" }, { effectHint: "modifies", outputTrustHint: "trusted" }]);
   assert.deepEqual(await got[0].execute(), { got: {} });
+});
+
+test("one tool that the browser refuses does not hold back the others", async () => {
+  const tool = (name: string): AgentTool => ({ name, title: "T", description: "D", input: { type: "object", properties: {}, additionalProperties: false }, reads: true, foreign: false, run: async () => ({}) }), got: string[] = [];
+  const place = { registerTool: async (t: object) => { const { name } = t as { name: string }; if (name === "b") throw new Error("no"); got.push(name); } };
+  for (const browser of [{ document: { modelContext: place }, window: {} }, { document: {}, window: { toolManager: place } }]) {
+    got.length = 0;
+    await assert.rejects(offer([tool("a"), tool("b"), tool("c")], browser), /^Error: b: no$/);
+    assert.deepEqual(got, ["a", "c"]);
+  }
+});
+
+test("agents are told to wait until the tools are there, also when they fail", async () => {
+  const waits: Promise<unknown>[] = [], place = { registerTool: async () => {}, waitForToolsUntil: (p: Promise<unknown>) => { waits.push(p); } };
+  announce(Promise.resolve(), { document: { modelContext: place }, window: {} });
+  const failed = Promise.reject(new Error("no")); failed.catch(() => {});
+  announce(failed, { document: { modelContext: { registerTool: async () => {}, waitForToolsUntil: () => assert.fail() } }, window: { toolManager: place } });
+  assert.equal(waits.length, 2); await Promise.all(waits);
+  // It runs before the app starts, so nothing may come out of it.
+  announce(Promise.resolve(), { document: { modelContext: { registerTool: async () => {}, waitForToolsUntil: () => { throw new Error("no"); } } }, window: {} });
+  // Browsers without this, or without WebMCP.
+  announce(Promise.resolve(), { document: { modelContext: { registerTool: async () => {} } }, window: {} }); announce(Promise.resolve(), { document: {}, window: {} });
+});
+
+test("many long names of sections fit in an answer, which is marked as foreign", async () => {
+  const { use, tools } = await setUp(), names = Array.from({ length: 60 }, (_, i) => `A_long_section_name_number_${i}`);
+  assert.equal((await use("create_song", { text: `title: "Long"\ntrack Lead { sound: SuperSynth.ep_keys }\n${names.map((n) => `section ${n} 1 { Lead { c4:4 | } }`).join("\n")}\n` })).created, true);
+  const { error, more_sections } = await use("play_song", { section: "Bridge" }), shown = error.split("Sections: ")[1].split(", ");
+  assert.deepEqual(shown, names.slice(0, shown.length)); assert.equal(shown.length + more_sections, 60);
+  assert.equal(tools.find((t) => t.name === "play_song")!.foreign, true);
+});
+
+test("samples that are still loading are waited for, but not for ever", async (t) => {
+  const { use, studio, library } = await setUp(), sample = { id: "first", title: "First Song", kind: "sample" };
+  await use("create_song", { text: FIRST_SONG }); const own = library.shelf.songs[0].id, { samples } = studio.desk;
+  const loading = () => { const came = Promise.withResolvers<void>(); Object.assign(studio.desk, { samples: undefined }); studio.samplesRead = came.promise; return () => { Object.assign(studio.desk, { samples }); came.resolve(); }; };
+  let come = loading(); const list = use("list_songs", { find: "First" }); come();
+  assert.deepEqual((await list).songs.at(-1), sample);
+  come = loading(); const opening = use("open_song", { id: "first" }); come();
+  assert.ok((await opening).opened);
+  loading(); t.mock.timers.enable({ apis: ["setTimeout"] });
+  const late = async (name: string, input = {}) => { const out = use(name, input); await new Promise((r) => setImmediate(r)); t.mock.timers.tick(5000); return out; };
+  const out = await late("list_songs"); assert.equal(out.samples_loading, true); assert.ok(out.songs.some((s: { id: string }) => s.id === own));
+  assert.match((await late("open_song", { id: "first" })).error, /still loading/);
+  t.mock.timers.reset();
+  assert.ok((await use("open_song", { id: own })).opened);
 });
 
 const EXTERNAL = `import plugin Sketch from "./sketch.wasm"
