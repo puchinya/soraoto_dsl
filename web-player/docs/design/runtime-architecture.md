@@ -53,6 +53,7 @@
 | `public/skills/soraoto-dsl/` | エージェント向けのsoraotoDSLのスキル |
 | `public/icons/icon.svg`、`scripts/icons.ts` | アイコンの元の絵と、端末に入れるときのPNGへの変換。紹介ページの`site/public/icon.svg`は同じファイル |
 | `scripts/files.ts` | 配るエンジンのファイルの一覧と、応答のヘッダー |
+| `scripts/search.ts` | `robots.txt`と`sitemap.xml`。検索エンジンの扱いは[`site/README.md`](../../../site/README.md#検索エンジン)にある |
 
 エンジンの型は`engine/`から直接使い、写しを作らない。
 

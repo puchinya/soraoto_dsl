@@ -13,10 +13,11 @@ import { ja } from "../src/i18n/ja.ts";
 import { names } from "../src/i18n/names.ts";
 import { built } from "./files.ts";
 import { escape, markdown } from "./markdown.ts";
+import { SITE } from "./search.ts";
 
 export const LANGUAGES = { ja: "日本語", en: "English" };
 export type Language = keyof typeof LANGUAGES;
-const SITE = "https://soraoto.app", folder = new URL("../manual/", import.meta.url), all = Object.keys(LANGUAGES) as Language[];
+const folder = new URL("../manual/", import.meta.url), all = Object.keys(LANGUAGES) as Language[];
 const read = (path: string) => readFileSync(new URL(path, folder), "utf8");
 const words: Record<Language, Record<"title" | "find" | "contents" | "shut" | "leave" | "app" | "language" | "tip" | "caution" | "open" | "before" | "after" | "first" | "some" | "none" | "failed" | "here" | "key" | "does" | "control" | "about" | "until" | "usual" | "choices" | "effect" | "still" | "preset" | "sound" | "argument" | "needed" | "nothing", string>> = {
   ja: { title: "マニュアル", about: "soraotoで曲を作る手順と、困ったときの対処を調べられます。", find: "マニュアルを検索", contents: "目次", shut: "目次を閉じる", leave: "検索を閉じる", app: "アプリを開く", language: "言語", tip: "ヒント", caution: "注意", open: "この例をアプリで開く", before: "前へ", after: "次へ", first: "はじめて1曲作る", some: "{n}件見つかりました", none: "見つかりませんでした。短い言葉で試してください。", failed: "検索を使えません。通信を確かめてください。", here: "このページの内容", key: "キー", does: "動作", control: "つまみ", effect: "働き", until: "〜", usual: "既定値", choices: "{n}種類", still: "オートメーションでは動かせない。", preset: "プリセット", sound: "音", argument: "引数", needed: "必ず書く", nothing: "なし" },
@@ -205,6 +206,7 @@ function shell(language: Language, page: string | null, title: string, about: st
 <meta name="description" content="${escape(about)}">
 <link rel="canonical" href="${SITE}/manual/${language}/${own}">
 ${all.map((l) => `<link rel="alternate" hreflang="${l}" href="${SITE}/manual/${l}/${own}">`).join("\n")}
+<link rel="alternate" hreflang="x-default" href="${SITE}/manual/${page ? `en/${own}` : ""}">
 <script type="module" blocking="render" src="/manual.js"></script>
 </head>
 <body>
