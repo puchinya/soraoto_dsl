@@ -9,7 +9,7 @@ import type { Services } from "../src/core/evaluate/renders.ts";
 import { Library } from "../src/core/library.ts";
 import { type Services as SessionServices, Session } from "../src/core/session.ts";
 import { Studio } from "../src/core/studio.ts";
-import { listening, rendersFor } from "./renders.ts";
+import { followed, listening, rendersFor } from "./renders.ts";
 
 const SONG = `title: "Four"
 tempo: 120
@@ -25,9 +25,11 @@ async function setUp(more: Partial<Services> = {}, source = SONG) {
   await studio.start();
   const { hands, writers, renders, asks, ...rest } = rendersFor({ studio, compile: compileSong }, more);
   const tools = agentTools({ studio, renders, asks, hands, writers, plugins: { known: async () => Object.entries(catalog).map(([name, entry]) => ({ name, entry, external: false })), check: async () => ({ errors: [], unchecked: [] }) } as never, compile: compileSong, skill: async () => "", maySound: () => true, shown() {} });
-  const use = async (name: string, input: object = {}, signal?: AbortSignal): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input as never, signal) as any; const said = out.content ? out.content[0].text : JSON.stringify(out); assert(said.length <= LIMIT, `${name}: ${said.length} ${said}`); return out; };
+  const once = async (name: string, input: object = {}, signal?: AbortSignal): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input as never, signal) as any; const said = out.content ? out.content[0].text : JSON.stringify(out); assert(said.length <= LIMIT, `${name}: ${said.length} ${said}`); return out; };
+  /** Waits for what only begins. */
+  const use = (name: string, input: object = {}) => followed(once, name, input);
   if (source) await studio.addSong(source);
-  return { use, session, studio, renders, ...rest };
+  return { use, once, session, studio, renders, ...rest };
 }
 const soon = () => new Promise((r) => setTimeout(r, 5));
 /** The samples of a WAV with 16 bits. */
@@ -121,30 +123,59 @@ test("going back: at once after the agent, and never over what the user did", as
   assert.equal((await use("restore_render", { render: "r1", overwrite: true })).restored, true); assert.equal(text(), first);
 });
 
-test("a slow render: waiting, joining, another one instead, and three ways to stop it", async () => {
-  /** Renders wait here until they may go on. */
-  let go: (() => void)[] = [], at = 0;
-  const { use, renders, session, counted, files } = await setUp({ patience: 30, listening: async (made, what, hearer, signal) => { hearer.progress(0.42); at++; await new Promise<void>((r) => { go.push(r); signal.addEventListener("abort", () => r()); }); await listening(made, what, hearer, signal); } });
-  assert.deepEqual([(await use("render_song")).percent, (await use("render_song")).percent, at], [42, 42, 1]);
+/** Renders wait here until they may go on. */
+async function slow(more: Partial<Services> = {}) {
+  const go: (() => void)[] = [], set = await setUp({ listening: async (made, what, hearer, signal) => { hearer.progress(0.42); await new Promise<void>((r) => { go.push(r); signal.addEventListener("abort", () => r()); }); await listening(made, what, hearer, signal); }, ...more });
   /** Waits until so many renders have begun. */
-  const begun = async (n: number) => { for (let i = 0; at < n && i < 1000; i++) await soon(); assert.equal(at, n); };
-  const ended = async (input = {}) => { for (let i = 0; i < 300; i++) { const out = await use("render_song", input); if (!out.rendering) return out; } assert.fail("it never ends"); };
-  const shares: (number | null)[] = [], off = renders.listen((s) => shares.push(s)); go[0]();
-  let out = await ended(); assert.equal(out.render, "r1"); assert.equal(at, 1); assert.equal(shares.at(-1), null); off();
-  // Other bars take the place of what goes on.
-  await use("render_song", { from_bar: 1, to_bar: 1 }); const other = use("render_song", { from_bar: 2, to_bar: 2 }); assert.equal((await other).rendering, true); await begun(3); go.at(-1)!();
-  out = await ended({ from_bar: 2, to_bar: 2 }); assert.equal(out.bars, "2"); assert.deepEqual(renders.all.map((k) => k.heard.range.from), [1, 2]);
-  const start = () => use("render_song", { from_bar: 3, to_bar: 3 });
-  await start(); assert.deepEqual(await use("render_song", { cancel: true }), { stopped: true }); assert.match((await ended({ from_bar: 3, to_bar: 3 })).reason, /agent stopped/); assert.deepEqual(await use("render_song", { cancel: true }), { stopped: false });
-  const signal = new AbortController(), waits = use("render_song", { from_bar: 3, to_bar: 3 }, signal.signal); await soon(); signal.abort(); let last = await waits; if (last.rendering) last = await ended({ from_bar: 3, to_bar: 3 }); assert.match(last.reason, /agent stopped/);
-  await start(); renders.stop("The user stopped it."); assert.match((await ended({ from_bar: 3, to_bar: 3 })).reason, /user stopped/);
+  const begun = async (n: number) => { for (let i = 0; go.length < n && i < 1000; i++) await soon(); assert.equal(go.length, n); };
+  return { ...set, go, begun, status: (job?: string, wait_seconds?: number) => set.once("get_render_status", { job, wait_seconds }) };
+}
+
+test("a render is begun in one call and asked for in others, which begin nothing", async () => {
+  const { once, status, renders, counted, go, begun } = await slow(), first = await once("render_song"); await begun(1);
+  assert.deepEqual([first.state, first.percent, first.seconds], ["running", 0, 0]); assert.match(first.next, /get_render_status/);
+  for (let i = 0; i < 5; i++) { const s = await status(first.job); assert.deepEqual([s.job, s.state, s.percent], [first.job, "running", 42]); }
+  // The same again joins it, also from an agent that lost the answer. Who lost the number, too, leaves it out.
+  assert.equal((await once("render_song")).job, first.job); assert.equal((await status()).job, first.job); assert.equal(go.length, 1);
+  const waits = Date.now(); assert.equal((await status(first.job, 0.05)).state, "running"); assert(Date.now() - waits >= 45);
+  const shares: (number | null)[] = [], off = renders.jobs.listen((s) => shares.push(s)), last = status(first.job, 8); go[0]();
+  const out = await last; assert.deepEqual([out.job, out.state, out.render, out.bars], [first.job, "done", "r1", "1-4"]); assert.equal(shares.at(-1), null); off();
+  // The answer stays, and the number of the render works everywhere.
+  assert.deepEqual(await status(first.job), out); assert.equal((await once("measure_song", { about: "loudness" })).render, "r1");
+  const again = await once("render_song"); assert.deepEqual([again.state, again.render, go.length, counted.renders], ["done", "r1", 1, 0]);
+  assert.match((await status("j0000-1")).error, /no such job.*loaded anew/);
+  const other = await setUp(); assert.match((await other.once("get_render_status")).error, /No render was begun/); assert.match((await other.once("cancel_render")).error, /No render was begun/);
+});
+
+test("a caller that gives up stops nothing", async () => {
+  // This song is rendered each time, as nobody can know whether its plugins changed.
+  const { once, status, renders, go, begun } = await slow({ world: () => null }), gone = new AbortController(), call = once("render_song", {}, gone.signal); gone.abort();
+  const { job } = await call; await begun(1); gone.abort(); assert.equal((await status(job)).state, "running"); go[0]();
+  for (let i = 0; !renders.jobs.get(job)!.end && i < 1000; i++) await soon();
+  // Nobody has heard of the end, so the same call gives it. Once told, it renders anew.
+  const out = await once("render_song"); assert.deepEqual([out.job, out.state, out.render, go.length], [job, "done", "r1", 1]);
+  const next = await once("render_song"); assert.notEqual(next.job, job); await begun(2); go[1](); assert.equal((await status(next.job, 8)).render, "r2");
+});
+
+test("another render instead, and all ways to stop one", async () => {
+  const { once, status, use, renders, session, files, go, begun } = await slow(), bar = (n: number) => ({ from_bar: n, to_bar: n });
+  const one = await once("render_song", bar(1)); await begun(1); const two = await once("render_song", bar(2)); await begun(2);
+  assert.deepEqual([(await status(one.job)).state, (await status(one.job)).reason], ["cancelled", "Another render was asked for."]); go[1](); assert.equal((await status(two.job, 8)).bars, "2"); assert.deepEqual(renders.all.map((k) => k.heard.range.from), [2]);
+  const three = await once("render_song", bar(3)); await begun(3); const stopped = { job: three.job, state: "cancelled", reason: "The agent stopped it." };
+  assert.deepEqual([await once("cancel_render", { job: three.job }), await status(three.job)], [stopped, stopped]); assert.equal(renders.jobs.now, null);
+  assert.deepEqual([await once("cancel_render", { job: three.job }), await once("cancel_render", { job: two.job })], [{ job: three.job, state: "cancelled", note: "It was over before." }, { job: two.job, state: "done", note: "It was over before." }]);
+  // What the user stops is told first, even to an agent that only calls again.
+  const four = await once("render_song", bar(3)); assert.notEqual(four.job, three.job); await begun(4); renders.jobs.cancel("The user stopped it."); const told = await once("render_song", bar(3)); assert.deepEqual([told.job, told.reason], [four.job, "The user stopped it."]);
   // The song is edited meanwhile: the old text is rendered to its end.
-  await start(); session.document!.replace(SONG.replace("tempo: 120", "tempo: 100")); await session.settle(); assert.equal(renders.running!.source, SONG);
-  assert.equal((await start()).rendering, true); assert.equal(renders.running!.source, SONG); const n = at; go.at(-1)!(); out = await ended({ from_bar: 3, to_bar: 3 }); assert.deepEqual([out.outdated, at], [true, n]);
-  // What the agent changed itself is rendered anew.
-  await start(); await begun(n + 1); await use("edit_song", { edits: [{ old_text: "tempo: 100", new_text: "tempo: 101" }] }); await start(); assert.match(renders.running!.source, /tempo: 101/);
+  const five = await once("render_song", bar(3)); await begun(5); session.document!.replace(SONG.replace("tempo: 120", "tempo: 100")); await session.settle(); go[4](); assert.deepEqual([(await status(five.job, 8)).state, (await status(five.job)).outdated], ["done", true]);
+  // A changed song is another render.
+  const six = await once("render_song", bar(3)); await begun(6); await use("edit_song", { edits: [{ old_text: "tempo: 100", new_text: "tempo: 101" }] }); const seven = await once("render_song", bar(3)); assert.notEqual(seven.job, six.job); assert.equal((await status(six.job)).state, "cancelled"); await begun(7);
+  // Sounds that are tried are jobs, too.
+  const tries = await once("audition_sound", { sounds: ["SuperSynth.warm_pad", "SuperSynth.pluck_bass"] }); await begun(8); assert.equal((await status(seven.job)).state, "cancelled"); assert.deepEqual([(await status(tries.job)).state, (await status()).percent], ["running", 21]);
+  go[7](); await begun(9); go[8](); assert.deepEqual((await status(tries.job, 8)).sounds.map((s: unknown[]) => s[0]), ["t1", "t2"]);
   // Another song ends it, and nothing of the last one stays.
-  assert(files.size > 0); await session.open(null); await soon(); assert.deepEqual([renders.all.length, renders.running, files.size], [0, null, 0]); assert.equal(counted.renders, 0);
+  const last = await once("render_song"); await begun(10); assert(files.size > 0); await session.open(null); await soon();
+  assert.deepEqual([renders.all.length, renders.jobs.now, files.size, (await status(last.job)).reason], [0, null, 0, "Another song was opened."]); assert.match((await status(two.job)).error, /another song opened/);
 });
 
 test("a render does not touch what the user plays", async () => {
@@ -155,7 +186,9 @@ test("a render does not touch what the user plays", async () => {
 
 test("a plugin that fails gives no number", async () => {
   const { use, renders, files } = await setUp({ listening: async () => { throw new Error("SuperSynth failed while rendering"); } }), out = await use("render_song");
-  assert.deepEqual([out, renders.all.length, files.size], [{ error: "SuperSynth failed while rendering" }, 0, 0]);
+  assert.deepEqual([out, renders.all.length, files.size], [{ job: out.job, state: "failed", error: "SuperSynth failed while rendering" }, 0, 0]);
+  // Its end was told, so the next call tries again.
+  assert.notEqual((await use("render_song")).job, out.job);
 });
 
 test("how many are kept, and how little room there is", async () => {

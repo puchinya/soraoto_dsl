@@ -7,7 +7,7 @@ const SONG = 'title: "By Agent"\ntempo: 240\ntrack Lead { sound: SuperSynth.ep_k
 interface Tools { getTools(): Promise<{ name: string }[]>; executeTool(tool: object, input: object): Promise<string> }
 const names = (page: Page) => page.evaluate(async () => (await (document as unknown as { modelContext: Tools }).modelContext.getTools()).map((t) => t.name).sort());
 /** The page adds its tools one after the other. */
-const ready = (page: Page) => expect.poll(() => names(page)).toEqual(["ask_user", "audition_sound", "check_song", "compare_renders", "create_song", "edit_song", "list_songs", "list_sounds", "listen_to_song", "measure_song", "open_song", "play_song", "read_notes", "read_plugin_guide", "read_song", "read_soraoto_skill", "render_song", "restore_render", "run_plugin_command", "stop_song"]);
+const ready = (page: Page) => expect.poll(() => names(page)).toEqual(["ask_user", "audition_sound", "cancel_render", "check_song", "compare_renders", "create_song", "edit_song", "get_render_status", "list_songs", "list_sounds", "listen_to_song", "measure_song", "open_song", "play_song", "read_notes", "read_plugin_guide", "read_song", "read_soraoto_skill", "render_song", "restore_render", "run_plugin_command", "stop_song"]);
 /** A text comes back as it is, and anything else as JSON. */
 const read = (answer: string) => (answer.startsWith("{") ? JSON.parse(answer) : answer);
 const use = async (page: Page, name: string, input: object = {}) => read(await page.evaluate(async ([name, input]) => {
@@ -90,8 +90,9 @@ const kept = (page: Page) => page.evaluate(async () => {
     } catch (e) { if ((e as Error).name !== "NotFoundError" || i > 50) throw e; await new Promise((r) => setTimeout(r, 50)); }
   }
 });
-/** Again and again, while it says that it is not done. */
-const done = async (page: Page, name: string, input: object = {}) => { for (;;) { const out = await use(page, name, input); if (!out.rendering) return out; } };
+/** Asks for a job until its end. */
+const over = async (page: Page, out: any) => { while (out.state === "running") out = await use(page, "get_render_status", { job: out.job, wait_seconds: 2 }); return out; };
+const done = async (page: Page, name: string, input: object = {}) => over(page, await use(page, name, input));
 /** What an audio file has in it, by the decoder of the browser. */
 const decoded = (page: Page, data: string) => page.evaluate(async (data) => {
   const x = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer);
@@ -123,12 +124,28 @@ test("an agent renders, measures, hears, compares and goes back, without a sound
 
 test("the user sees the render of an agent, stops it, and their own play ends it", async ({ page }) => {
   await page.goto("./"); await ready(page); await use(page, "open_song", { id: "jazz-blue-lantern" });
-  const first = use(page, "render_song"); await expect(page.locator("#agentRender")).toBeVisible(); await page.locator("#agentRender button").click();
-  expect(await first).toMatchObject({ stopped: true, reason: "The user stopped it." }); await expect(page.locator("#agentRender")).toBeHidden();
-  const second = use(page, "render_song"); await expect(page.locator("#agentRender")).toBeVisible(); await page.locator("#playBtn").click();
-  expect((await second).reason).toContain("began to play"); expect((await use(page, "render_song")).error).toContain("playing"); await expect(page.locator("#status")).toHaveAttribute("data-status", "status.playing"); await use(page, "stop_song");
-  const third = page.evaluate(async () => { const { modelContext } = document as any, tool = (await modelContext.getTools()).find((t: any) => t.name === "render_song"), end = new AbortController(); setTimeout(() => end.abort(), 1500); return modelContext.executeTool(tool, {}, { signal: end.signal }).then((a: string) => a, (e: Error) => `${e.name} ${e.message}`); });
-  await expect(page.locator("#agentRender")).toBeVisible(); expect(await third).toContain("AbortError"); await expect(page.locator("#agentRender")).toBeHidden();
+  const first = await use(page, "render_song"); await expect(page.locator("#agentRender")).toBeVisible(); await page.locator("#agentRender button").click();
+  expect(await use(page, "get_render_status", { job: first.job })).toEqual({ job: first.job, state: "cancelled", reason: "The user stopped it." }); await expect(page.locator("#agentRender")).toBeHidden();
+  const second = await use(page, "render_song"); await expect(page.locator("#agentRender")).toBeVisible(); await page.locator("#playBtn").click();
+  expect((await over(page, second)).reason).toContain("began to play"); expect((await use(page, "render_song")).error).toContain("playing"); await expect(page.locator("#status")).toHaveAttribute("data-status", "status.playing"); await use(page, "stop_song");
+});
+
+test("a render outlives the calls that ask for it, and answers at once", async ({ page }) => {
+  await page.goto("./"); await ready(page); await use(page, "open_song", { id: "jazz-blue-lantern" });
+  // An agent that gives up its call as soon as it has begun.
+  const bars = { from_bar: 1, to_bar: 8 };
+  const gaveUp = await page.evaluate(async (bars) => { const { modelContext } = document as any, tool = (await modelContext.getTools()).find((t: any) => t.name === "render_song"), end = new AbortController(); setTimeout(() => end.abort()); return modelContext.executeTool(tool, bars, { signal: end.signal }).then((a: string) => a, (e: Error) => `${e.name} ${e.message}`); }, bars);
+  await expect(page.locator("#agentRender")).toBeVisible(); test.info().annotations.push({ type: "gave up", description: gaveUp });
+  const calls: number[] = [], timed = async (name: string, input: object = {}) => { const from = Date.now(), out = await use(page, name, input); calls.push(Date.now() - from); return out; };
+  // It has lost the number, too.
+  const { job } = await timed("get_render_status"); expect((await timed("render_song", bars)).job).toBe(job);
+  for (let i = 0; i < 20; i++) { const out = await timed("get_render_status", { job }); expect(out.job).toBe(job); if (out.state !== "running") break; await page.waitForTimeout(50); }
+  expect(Math.max(...calls), String(calls)).toBeLessThan(1000);
+  expect(await over(page, await use(page, "get_render_status", { job }))).toMatchObject({ job, state: "done", render: "r1" }); expect((await use(page, "measure_song", { about: "loudness" })).render).toBe("r1");
+  await use(page, "edit_song", { edits: [{ old_text: "tempo: ", new_text: "tempo:  " }] });
+  const other = await use(page, "render_song", bars); expect(await use(page, "cancel_render", { job: other.job })).toMatchObject({ state: "cancelled", reason: "The agent stopped it." }); await expect(page.locator("#agentRender")).toBeHidden();
+  // A page that was loaded anew knows nothing of it, and takes it for no other.
+  await page.reload(); await ready(page); await use(page, "create_song", { text: LONG }); await done(page, "render_song"); expect((await use(page, "get_render_status", { job })).error).toContain("loaded anew");
 });
 
 test("two tabs keep their own sound, a closed one leaves none, and a full browser still gives numbers", async ({ page, context }) => {
@@ -150,7 +167,7 @@ test("an agent that looks early is told that tools will come", async ({ page }) 
     context.waitForToolsUntil = (p: Promise<unknown>) => { w.steps.push(document.querySelector("#appRoot") ? "late" : "wait"); void p.then(() => w.steps.push("done")); };
   });
   await page.goto("./"); await ready(page);
-  await expect.poll(() => page.evaluate(() => (window as any).steps)).toEqual(["wait", ...Array(20).fill("tool"), "done"]);
+  await expect.poll(() => page.evaluate(() => (window as any).steps)).toEqual(["wait", ...Array(22).fill("tool"), "done"]);
 });
 
 test("the skill is there as files, too", async ({ request }) => {
@@ -225,7 +242,7 @@ test("two sounds change places without a step, and repeat without a click", asyn
 test("an agent measures a voice on the threads of the browser, mends a note and compares", async ({ page }) => {
   await page.goto("./"); await ready(page);
   const song = (curve: string) => `title: "Sung"\ntempo: 240\ntrack Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" } }\nsection A 8 {\n  Vocal {\n    @2 c4 e | g4 a${curve} | g4 e | f4 d | g4 e | f4 d | g4 e | f4 d |\n  }\n}\n`;
-  const render = async () => { let r = await use(page, "render_song"); while (r.rendering) r = await use(page, "render_song"); return r; }, vocal = { about: "vocal", channel: "Vocal" };
+  const render = () => done(page, "render_song"), vocal = { about: "vocal", channel: "Vocal" };
   const made = await use(page, "create_song", { text: song("{ pitch_curve: curve { 0.7st 0.7st } }") }); expect(made).toMatchObject({ ok: true }); expect(await render()).toMatchObject({ render: "r1" });
   const whole = await use(page, "measure_song", vocal); expect(whole).toMatchObject({ render: "r1", notes: 16, pitch_measured: 16 });
   // The curve is a wish of the song, so the voice that follows it is right.

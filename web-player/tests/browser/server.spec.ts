@@ -218,11 +218,11 @@ test("an agent finds VOICEVOX before a song has it, chooses a voice and makes a 
   const { sound, changed_song } = await use("run_plugin_command", { name: "VOICEVOX", command: "choose", arguments: [models, Number(singers[0].value), Number(teachers[0].value)] });
   expect(changed_song).toBe(false); expect(sound).toContain("slots"); await expect(page.locator(".cm-content")).not.toContainText("VOICEVOX");
   expect(await use("create_song", { text: `${line}\ntitle: "Sung"\ntempo: 120\ntrack Vocal { sound: ${sound}  performance: vocal { language: "ja-JP" } }\nsection A 1 { Vocal { @4 c4 d e f | }  Vocal.lyrics { "ど れ み ふぁ" } }\n` })).toMatchObject({ created: true, ok: true });
-  let out = await use("render_song"); while (out.rendering) out = await use("render_song");
+  const over = async () => { let r = await use("render_song"); while (r.state === "running") r = await use("get_render_status", { job: r.job, wait_seconds: 2 }); return r; }, out = await over();
   expect(out.error).toBeUndefined(); expect(out.lufs).toBeGreaterThan(-50);
   // This teacher cannot sing so low. The numbers tell it, the range of the teacher mends it, and the numbers tell that, too.
   const low = singers.find((v) => v.label.startsWith("青山龍星 (ノーマル)"))!, { sound: deep } = await use("run_plugin_command", { name: "VOICEVOX", command: "choose", arguments: [models, Number(low.value), Number(teachers[0].value)] });
-  const rendered = async () => { let r = await use("render_song"); while (r.rendering) r = await use("render_song"); expect(r.error).toBeUndefined(); return r.render as string; }, vocal = { about: "vocal", channel: "Vocal" };
+  const rendered = async () => { const r = await over(); expect(r.error).toBeUndefined(); return r.render as string; }, vocal = { about: "vocal", channel: "Vocal" };
   const text = `${line}\ntitle: "Low"\ntempo: 100\ntrack Vocal {\n  sound: ${deep}\n  performance: vocal { language: "ja-JP" }\n}\nsection A 2 {\n  Vocal { @4 c3 e g a | g3:2 e:2 | }\n  Vocal.lyrics { "と お い そ ら の" }\n}\n`;
   expect(await use("create_song", { text })).toMatchObject({ ok: true });
   const first = await rendered(), before = await use("measure_song", vocal); expect(before.notes).toBe(6); expect(before.rows[0]).toMatchObject({ found: expect.stringMatching(/above the written pitch|not steady/), bar: 1, beat: 1, note: "c3", words: "と", line: text.split("\n").findIndex((l) => l.includes("c3 e g a")) + 1 });

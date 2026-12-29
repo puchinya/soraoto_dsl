@@ -17,6 +17,9 @@ export const listening: Services["listening"] = async (made, { taps, ...what }, 
   const song = await engine.load(withTapsAt(made, taps), sourcesOf(made.sources), { mode: "offline" });
   try { await hear(song, TAIL, taps.length, what, hearer, signal); } finally { await song.dispose(); }
 };
+type Use = (name: string, input?: object) => Promise<any>;
+/** Begins a job and asks for it until its end, as an agent does. What begins none is answered as it is. */
+export const followed = async (use: Use, name: string, input: object = {}) => { let out = await use(name, input); while (out.state === "running") out = await use("get_render_status", { job: out.job, wait_seconds: 1 }); return out; };
 export function memoryHands() {
   const files = new Map<string, Uint8Array<ArrayBuffer>>(), full = { now: false }, bench = new Bench({
     async write(folder, name, parts) { if (full.now) throw new Error("no room"); files.set(`${folder}/${name}`, new Uint8Array(await new Blob(parts).arrayBuffer())); },
@@ -29,8 +32,8 @@ export function memoryHands() {
   };
   return { hands, files, full };
 }
-export function rendersFor(services: Pick<Services, "studio" | "compile">, more: Partial<Services> = {}) {
+export function rendersFor(services: Pick<Services, "studio" | "compile">, { patience, ...more }: Partial<Services> & { /** Milliseconds that a question waits. */ patience?: number } = {}) {
   const memory = memoryHands(), counted = { renders: 0 };
   const renders = new Renders({ ...services, hands: memory.hands, folder: "renders/tab", room: async () => 2 ** 34, world: () => "", missing: async () => [], listening: (...a) => { counted.renders++; return listening(...a); }, ...more });
-  return { renders, asks: new Questions(services.studio.session, more.patience), counted, ...memory, writers: () => ({ open: (_: unknown, options: Parameters<typeof wavWriter>[0]) => wavWriter(options), close() {} }) };
+  return { renders, asks: new Questions(services.studio.session, patience), counted, ...memory, writers: () => ({ open: (_: unknown, options: Parameters<typeof wavWriter>[0]) => wavWriter(options), close() {} }) };
 }

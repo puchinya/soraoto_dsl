@@ -11,13 +11,15 @@ import { LISTENS, type Listen, MODES, type Mode, around, listen, mostSeconds, pi
 import { RATE } from "./meter.ts";
 import { NOTE_ABOUT, type NoteAbout, readNotes, readNumbers } from "./notes.ts";
 import { type Range, barsOf, noteName, rangeOf, sectionName, textOfRange } from "./places.ts";
-import type { Answer, Kept, Renders } from "./renders.ts";
+import type { Kept, Outcome, RenderJob, Renders } from "./renders.ts";
 import { type Row, SOUND_ABOUT, type SoundAbout, character, compared, faults, levelOf, measure, resonances, summary, unheard } from "./sound.ts";
 import { COLUMNS, COUNTS, type NoteSung, findings, noteRows, overall, stretch, sungCompared, tracksIn, vocal } from "./vocal.ts";
 import { PHRASE_NAMES, type Phrase } from "./trial.ts";
 
 export interface Judged { studio: Studio; renders: Renders; asks: Questions; hands: Pick<Hands, "read" | "voice">; writers(): { open: OpenWriter; close(): void }; /** The text of the open song once it is compiled. */ open(): Promise<string | null> }
 const NONE = { error: "No song is open. Use list_songs and open_song, or create_song." }, FIRST = "Nothing is rendered. Call render_song first.";
+/** Seconds that a call may wait for a render. Some agents give up a call after about 20. */
+const WAIT = 8;
 const BY = ["whole", "section", "bar", "channel"] as const;
 const ABOUT = [...SOUND_ABOUT, "vocal", ...NOTE_ABOUT];
 const round = (x: number, digits = 2) => +x.toFixed(digits);
@@ -57,8 +59,17 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
   };
   /** Lines are only true for the song as it is now. */
   const linesOf = (k?: Kept) => { const source = k?.source ?? session.state.source; return !k || renders.current(k) ? lineOf(source, studio.parts(source).map((m) => [m.name, m.text])) : () => undefined; };
-  /** What is not done, in the same words for all that renders. */
-  const undone = (out: Answer): object | null => ("percent" in out ? { rendering: true, percent: out.percent, hint: "Call it again with the same input to go on waiting." } : "stopped" in out ? { stopped: true, reason: out.stopped } : "error" in out ? { error: cut(out.error, 800) } : null);
+  /** What a job made, in the words of the tool that began it. */
+  const words = new WeakMap<RenderJob, (out: Outcome) => object>();
+  /** How a job goes, in the same words for all that asks. */
+  const stateOf = (job: RenderJob): object => {
+    const { id, end } = job;
+    if (!end) return { job: id, state: "running", percent: Math.min(99, Math.floor(100 * job.share)), seconds: Math.round(job.took / 1000), next: "Call get_render_status with this job until state is not running." };
+    job.told = true;
+    return "result" in end ? { job: id, state: "done", ...words.get(job)!(end.result) } : "error" in end ? { job: id, state: "failed", error: cut(end.error, 800) } : { job: id, state: "cancelled", reason: end.cancelled };
+  };
+  const begun = (job: RenderJob, say: (out: Outcome) => object) => { if (!words.has(job)) words.set(job, say); return stateOf(job); };
+  const jobOf = (id: unknown): RenderJob | { error: string } => renders.jobs.get(id === undefined || id === "" ? undefined : String(id)) ?? { error: `${id ? "There is no such job" : "No render was begun"}. The page may have been loaded anew, or another song opened. Call render_song.` };
   const lost = ({ missing }: Kept) => missing.length > 0 && { missing_files: cut(missing.join(", "), 200), note: "Plugins without their files do not sound as the song says." };
   const place = (v: unknown) => { const at = /^(\d+)(?:-(\d+))?$/.exec(String(v)); return at ? { from_bar: Number(at[1]), to_bar: Number(at[2] ?? at[1]) } : { section: v }; };
 
@@ -74,10 +85,9 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
 
   return [{
     name: "render_song", title: "Render the song to judge it", reads: true, foreign: true,
-    description: "Renders the open song silently, measures it and keeps the sound under a number such as r1 for measure_song, listen_to_song and compare_renders. The same song gives the same number at once. Render some bars to check a change, and the whole song at the end. After 20 seconds it tells how far it is; call it again to go on waiting.",
-    input: object({ ...BARS, before_effects: text("A channel whose sound before its effects is kept, too, to listen to."), cancel: { type: "boolean", description: "Stops the render that goes on." } }),
-    async run({ from_bar, to_bar, before_effects, cancel }, signal) {
-      if (cancel === true) return { stopped: renders.stop("The agent stopped it.") };
+    description: "Renders the open song silently, measures it and keeps the sound. It only begins and answers at once with a job. Then call get_render_status with that job until state is done: it gives a number such as r1 for measure_song, listen_to_song and compare_renders. The render goes on without you. The same song is not rendered twice. Another range or a changed song takes its place. Render some bars to check a change, and the whole song at the end.",
+    input: object({ ...BARS, before_effects: text("A channel whose sound before its effects is kept, too, to listen to.") }),
+    async run({ from_bar, to_bar, before_effects }) {
       const now = await ready();
       if ("error" in now) return now;
       const { song } = now.made, some = from_bar !== undefined || to_bar !== undefined, range = some ? rangeOf(song, { from_bar, to_bar }) : undefined;
@@ -85,10 +95,30 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
       if (range && "error" in range) return range;
       const name = before_effects ? song.channels.find((c) => c.name.toLowerCase() === String(before_effects).toLowerCase())?.name : undefined;
       if (before_effects && name === undefined) return { error: `No such channel. Channels: ${cut(song.channels.map((c) => c.name).join(", "), 800)}` };
-      const out = await renders.song({ range, before: name === undefined ? [] : [name], signal }), wait = undone(out);
-      if (wait || !("kept" in out)) return wait!;
-      const [k] = out.kept, seconds = k.heard.channels[0].tables.post.frames / RATE;
-      return { render: k.id, ...textOfRange(k.heard.song, k.heard.range), length_seconds: round(seconds, 1), ...summary(k.heard), ...(name !== undefined && { before_effects: name }), ...marks(k), ...(lost(k) || {}), ...(!k.sound && { sound_not_kept: cut(k.silent ?? "", 200) }) };
+      return begun(renders.song({ range, before: name === undefined ? [] : [name] }), ({ kept: [k] }) => {
+        const seconds = k.heard.channels[0].tables.post.frames / RATE;
+        return { render: k.id, ...textOfRange(k.heard.song, k.heard.range), length_seconds: round(seconds, 1), ...summary(k.heard), ...(name !== undefined && { before_effects: name }), ...marks(k), ...(lost(k) || {}), ...(!k.sound && { sound_not_kept: cut(k.silent ?? "", 200) }) };
+      });
+    },
+  }, {
+    name: "get_render_status", title: "Ask how far a render is", reads: true, foreign: true,
+    description: "Tells how a job of render_song or audition_sound goes: state is running with percent, done with what the render gives, failed with error, or cancelled with reason. It only looks and begins nothing, so ask as often as you like. If you lost the job, leave it out.",
+    input: object({ job: text("The job that render_song or audition_sound gave. The one that goes on, or else the newest, when left out."), wait_seconds: { type: "number", minimum: 0, maximum: WAIT, description: `Answers when the job ends, or after so many seconds. 0 to ${WAIT}; 0, which is at once, when left out.` } }),
+    async run({ job: id, wait_seconds = 0 }) {
+      const job = jobOf(id);
+      if ("error" in job) return job;
+      await renders.jobs.wait(job, 1000 * Math.min(WAIT, Number(wait_seconds) || 0));
+      return stateOf(job);
+    },
+  }, {
+    name: "cancel_render", title: "Stop a render", reads: true, foreign: false,
+    description: "Stops a job of render_song or audition_sound that goes on. What was rendered before stays.",
+    input: object({ job: text("The job. The one that goes on when left out.") }),
+    async run({ job: id }) {
+      const job = jobOf(id);
+      if ("error" in job) return job;
+      const stopped = !job.end && renders.jobs.cancel("The agent stopped it.");
+      return { ...(stopped ? stateOf(job) : { job: job.id, state: "result" in job.end! ? "done" : "error" in job.end! ? "failed" : "cancelled", note: "It was over before." }) };
     },
   }, {
     name: "measure_song", title: "Measure the song", reads: true, foreign: true,
@@ -263,12 +293,12 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
     },
   }, {
     name: "audition_sound", title: "Try sounds", reads: true, foreign: true,
-    description: "Tries up to 8 sounds silently without changing the song, and gives their loudness, attack, ring, bands and width side by side. Each gets a number such as t1 for listen_to_song. Plays the notes of a track, or a fixed phrase. Effects of the track do not count.",
+    description: "Tries up to 8 sounds silently without changing the song, and gives their loudness, attack, ring, bands and width side by side. Each gets a number such as t1 for listen_to_song. Plays the notes of a track, or a fixed phrase. Effects of the track do not count. Begins a job as render_song does; get_render_status gives the result.",
     input: object({
       sounds: { type: "array", minItems: 1, maxItems: 8, items: { type: "string" }, description: "As a song writes them: SuperSynth.warm_pad, or with values SuperSynth.warm_pad { filter_cutoff: 2khz }." },
       track: text("A track of the open song whose notes are played."), ...BARS, phrase: { type: "string", enum: [...PHRASE_NAMES], description: "A fixed phrase instead of a track. middle when both are left out." },
     }, "sounds"),
-    async run({ sounds, track, from_bar, to_bar, phrase }, signal) {
+    async run({ sounds, track, from_bar, to_bar, phrase }) {
       if (!Array.isArray(sounds) || !sounds.length || sounds.length > 8 || !sounds.every((s) => typeof s === "string" && s.trim())) return { error: "sounds is a list of 1 to 8 names, such as SuperSynth.warm_pad." };
       const now = await ready();
       if ("error" in now) return now;
@@ -285,15 +315,15 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
         if (phrase !== undefined && !PHRASE_NAMES.includes(phrase as Phrase)) return { error: `phrase is one of ${PHRASE_NAMES.join(", ")}` };
         where = { phrase: (phrase as Phrase | undefined) ?? "middle" };
       }
-      const out = await renders.sounds(sounds.map((s: string) => s.trim()), where, signal), wait = undone(out);
-      if (wait || !("kept" in out)) return wait!;
-      const rows = out.kept.map((k): Row => ({ render: k.id, sound: cut(k.tried!.sound, 50), ...character(k.heard, k.tried!.end) })), columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
-      const refused = out.refused.slice(0, 8).map((r) => ({ sound: cut(r.sound, 50), reason: cut(r.reason, Math.floor(400 / out.refused.length)) })), missing = [...new Set(out.kept.flatMap((k) => k.missing))];
-      return { ...("phrase" in where ? { phrase: where.phrase } : { track: where.track, bars: textOfRange(song, where.range).bars }), columns, sounds: rows.map((r) => columns.map((c) => r[c] ?? null)), ...(refused.length && { not_tried: refused }), ...(missing.length && { missing_files: cut(missing.join(", "), 200) }) };
+      return begun(renders.sounds(sounds.map((s: string) => s.trim()), where), (out) => {
+        const rows = out.kept.map((k): Row => ({ render: k.id, sound: cut(k.tried!.sound, 50), ...character(k.heard, k.tried!.end) })), columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+        const refused = out.refused.slice(0, 8).map((r) => ({ sound: cut(r.sound, 50), reason: cut(r.reason, Math.floor(400 / out.refused.length)) })), missing = [...new Set(out.kept.flatMap((k) => k.missing))];
+        return { ...("phrase" in where ? { phrase: where.phrase } : { track: where.track, bars: textOfRange(song, where.range).bars }), columns, sounds: rows.map((r) => columns.map((c) => r[c] ?? null)), ...(refused.length && { not_tried: refused }), ...(missing.length && { missing_files: cut(missing.join(", "), 200) }) };
+      });
     },
   }, {
     name: "ask_user", title: "Ask the user", reads: true, foreign: false,
-    description: "Shows the user a question, with one or two renders to hear at the same place as A and B, and gives their choice and comment. Ask about taste, not about what can be measured, and do not say which one is newer. Waits 20 seconds; the same input goes on waiting. After waiting twice, ask the user to tell you when they have answered, and end your turn. Do not repeat a question that was closed.",
+    description: "Shows the user a question, with one or two renders to hear at the same place as A and B, and gives their choice and comment. Ask about taste, not about what can be measured, and do not say which one is newer. Waits 8 seconds; the same input goes on waiting. After waiting three times, ask the user to tell you when they have answered, and end your turn. Do not repeat a question that was closed.",
     input: object({
       question: text(`The question in the language of the user, at most ${ASKED} characters.`), renders: { type: "array", maxItems: 2, items: { type: "string" }, description: "Numbers such as r1 and r2. The first is A, the second B. No sound when left out." },
       ...BARS, section: SECTION, channel: text("A track, bus or group. The master when left out."), match_loudness: { type: "boolean", description: "Makes the louder one as soft as the other. True when left out; false only to ask about loudness." },
@@ -335,7 +365,7 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open }: J
         text: said, choices: choices.map((c: string) => c.trim()), of, matched: level !== undefined,
         sides: await Promise.all(sides.map(async (s, i) => ({ label: LABELS[i], render: kept[i].id, cut: cuts[i], sound: trimmed(await hands.read(kept[i].sound!.folder, s.tap, s.from, s.from + long), RATE, cuts[i]) }))),
       }), signal);
-      if (!out) return { waiting: true, hint: "The user has not answered yet. Call it again with the same input to go on waiting, at most once more." };
+      if (!out) return { waiting: true, hint: "The user has not answered yet. Call it again with the same input to go on waiting, at most twice more." };
       if ("error" in out) return { error: `The question could not be shown: ${cut(out.error, 300)}` };
       if ("withdrawn" in out) return { answered: false, reason: out.withdrawn };
       const { chose, comment, listened } = out.reply, side = LABELS.indexOf(chose as never);
