@@ -40,6 +40,15 @@ test("the first note waits for the song, and the next one does not", async () =>
   live.end();
 });
 
+test("a note that nobody holds ends by itself, and its time begins when the instrument is there", async () => {
+  const { live, calls, state, others } = setUp();
+  state.slow = 40; live.press("a 1", 60, 0.5, others, 0.03);
+  await wait(55); assert.deepEqual(calls.slice(-4), ["prepare", "connect", "play", "on 60"]);
+  await wait(40); assert.equal(calls.at(-1), "off 1");
+  // It can still be ended earlier.
+  const up = live.press("a 1", 62, 0.5, others, 0.03); await wait(5); up(); assert.deepEqual(calls.slice(-2), ["on 62", "off 2"]); live.end();
+});
+
 test("a note that was let go of before it could begin still sounds shortly", async () => {
   const { live, calls, state, others } = setUp();
   state.slow = 20; live.press("a 1", 60, 0.5, others)();

@@ -5,8 +5,8 @@ import { EditorInstance } from "../../engine/host/editor.ts";
 import { bytesAsset } from "../../engine/host/services.ts";
 import type { Thread } from "../src/core/plugin/editor.ts";
 
-/** The instance on this thread. `silent` never answers these calls. */
-export function threads(silent: string[] = []) {
+/** The instance on this thread. `silent` never answers these calls, and `adds` are actions that a command gives too. */
+export function threads(silent: string[] = [], adds: Record<string, object[]> = {}) {
   const made: { asked: string[]; ended: boolean }[] = [];
   return { made, make(): Thread {
     const me = { asked: [] as string[], ended: false }, files = new Map<string, ReturnType<typeof bytesAsset>>();
@@ -25,7 +25,7 @@ export function threads(silent: string[] = []) {
             me.asked.push(what === "events" ? decode(args[0]).map((e: any) => e.kind).join("+") : what === "run" ? `run ${args[0]}` : what);
             if (silent.includes(args[0])) return;
             const e = editor as any;
-            answer({ value: what === "parameters" ? e.setParameters(args[0]) : what === "file" ? e.setFile(args[0]) : what === "body" ? new Blob([...e.body(args[0])]) : what === "run" ? e.run(args[0], new Encoded(args[1])) : what === "events" ? e.events(new Encoded(args[0])) : e[what](...args) });
+            answer({ value: what === "parameters" ? e.setParameters(args[0]) : what === "file" ? e.setFile(args[0]) : what === "body" ? new Blob([...e.body(args[0])]) : what === "run" ? ((out) => ({ ...out, actions: [...out.actions, ...adds[args[0]] ?? []] }))(e.run(args[0], new Encoded(args[1]))) : what === "events" ? e.events(new Encoded(args[0])) : e[what](...args) });
           } catch (e: any) { answer({ error: e.message, status: e.status, broken: e.status === undefined }); }
         });
       },

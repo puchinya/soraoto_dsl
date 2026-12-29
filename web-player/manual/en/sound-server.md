@@ -121,7 +121,7 @@ Tracks can play the VST3 (macOS, Windows) and Audio Unit (macOS) instruments on 
 
 1. Click the [icon of the server](sound-server.md#icon), open “設定” (settings), and turn on “VST3 プラグインを使用” (use VST3 plugins) or “Audio Unit (AU) プラグインを使用” (use Audio Unit plugins). Both are off at first.
 2. The instruments it finds are listed under **Sound server** in soraoto. Choose one as the instrument of a track.
-3. On the screen of the instrument, choose a preset or turn the knobs to shape the sound.
+3. On the screen of the instrument, choose a preset or turn the knobs to shape the sound. “Preview C4” plays the current sound at C4 for about two seconds.
 
 On the same computer as the server, “Open Plugin Window” also opens the plugin's own window. It does not open from a phone or another device.
 

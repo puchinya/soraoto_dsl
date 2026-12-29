@@ -87,8 +87,9 @@ export class LivePlayer {
   /**
    * Lets a note sound until the answer is called. Must be called from within a click or key press.
    * `otherwise` lets it be heard when the instrument makes its sound in another way.
+   * With `seconds` the note also ends by itself, that long after the instrument was ready for it.
    */
-  press(source: string, pitch: number, strength: number, otherwise: () => void): () => void {
+  press(source: string, pitch: number, strength: number, otherwise: () => void, seconds?: number): () => void {
     const ends = this.#ends, releases = this.#releases, late = () => ends !== this.#ends || !this.#ports.free(), opening = this.#ports.unlock();
     opening.catch(() => {});
     let up = false, release = () => { up = true; };
@@ -97,13 +98,15 @@ export class LivePlayer {
       if (late()) return;
       if (!now) { otherwise(); return; }
       this.#rest();
+      // An instrument that takes long to load would use up the time of the note.
+      if (seconds !== undefined) { await now.notes.prepare(); if (late()) return; }
       if (now.context !== context) { now.playing = false; await now.song.connect(context); now.context = context; }
       clearTimeout(now.ending);
       if (!now.playing) { now.playing = true; await now.song.play(); }
       if (late()) return;
       const id = now.notes.press(now.song, pitch, strength);
       release = () => now.notes.release(id);
-      if (up || releases !== this.#releases) release();
+      if (up || releases !== this.#releases) release(); else if (seconds !== undefined) setTimeout(release, seconds * 1000);
     })().catch((e) => { this.#ports.log("live.failed", { reason: (e as Error).message }); });
     return () => release();
   }

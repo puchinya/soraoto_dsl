@@ -34,12 +34,12 @@ import { soundOf } from "../src/edit/mix.ts";
 const module = new WebAssembly.Module(readFileSync(new URL("../../build/engine/sketch.wasm", import.meta.url))), entry = catalogEntry(descriptorOf(module), "sketch.wasm");
 const f = (v: number) => new Float(v), until = async (what: () => unknown) => { for (let i = 0; i < 400; i++) { if (what()) return; await wait(5); } assert.fail(`waited for ${what}`); };
 
-async function setUp(now: Partial<Now> = {}, silent: string[] = []) {
-  const db = memoryDatabase(), bodies = new Bodies(db), users = new Users(db), t = threads(silent), edits: Edit[] = [], notes: string[] = [], said: string[] = [], logged: unknown[] = [];
+async function setUp(now: Partial<Now> = {}, silent: string[] = [], adds: Record<string, object[]> = {}) {
+  const db = memoryDatabase(), bodies = new Bodies(db), users = new Users(db), t = threads(silent, adds), edits: Edit[] = [], notes: string[] = [], said: string[] = [], logged: unknown[] = [];
   let song: Now = { params: { level: 0.8, release: 0.3 }, ...now }, taken = true, name: string | null = "Mine";
   const panel: Panel = new Panel(entry, await packageOf(entry, async () => ({ module })), song, {
     async edit(e) { edits.push(e); if (!taken) return false; song = { ...song, params: { ...song.params, ...e.values as object }, ...(e.kept && { state: e.kept.state ?? undefined, files: e.kept.files ?? undefined, slots: e.kept.slots ?? undefined }) }; panel.update(song); return true; },
-    preview() {}, calm: () => notes.push("calm"), copy: async (x) => { notes.push(`copy ${x}`); }, note: (p) => notes.push(`on ${p}`), hush: () => notes.push("off"), menu() {}, pick: async () => [], name: async () => name, say: (p) => said.push(p), log: (_, v) => logged.push(v),
+    preview() {}, calm: () => notes.push("calm"), copy: async (x) => { notes.push(`copy ${x}`); }, note: (p, _, holds) => notes.push(`on ${p}${holds ? " held" : ""}`), hush: () => notes.push("off"), menu() {}, pick: async () => [], name: async () => name, say: (p) => said.push(p), log: (_, v) => logged.push(v),
   }, { bodies, module: async () => module, thread: t.make, user: { read: () => users.at("s", "A.sound", "Sketch"), write: (c) => users.put("s", { place: "A.sound", plugin: "Sketch", ...c }) } });
   const open = () => panel.canvas("wave", { width: f(320), height: f(160), scale: f(1), language: "en", theme: {}, knob_mode: "linear" });
   const pointer = (kind: string, x: number, y: number) => panel.send({ canvas: "wave", kind, id: 1, x: f(x), y: f(y), button: 0, modifiers: 0, clicks: 1, pressure: f(1) });
@@ -68,7 +68,7 @@ test("one gesture on a canvas is one edit of the song, and it does not come back
   s.pointer("pointer_up", 80, 20); await until(() => s.edits.length);
   await wait(50);
   assert.equal(s.edits.length, 1); assert.ok(s.edits[0].kept?.state?.wave); assert.equal(s.edits[0].kept?.files, null);
-  assert.ok(!s.threads[0].asked.includes("setState"), "the instance has it already"); assert.match(s.notes.join(), /^on [\d.]+,off$/);
+  assert.ok(!s.threads[0].asked.includes("setState"), "the instance has it already"); assert.match(s.notes.join(), /^on [\d.]+ held,off$/);
 });
 
 test("a button plays at once, and does not touch the song or wait for the plugin", async () => {
@@ -77,6 +77,12 @@ test("a button plays at once, and does not touch the song or wait for the plugin
   assert.deepEqual([s.notes, s.panel.view.states[page]], [["on 36"], value], "before anything else could happen"); await run;
   assert.deepEqual([s.edits.length, s.threads.length], [0, 0]);
   await s.panel.run([{ kind: "set", parameter: "level", value: 0.1 }, { kind: "play", pitch: 38 }]); assert.deepEqual([s.notes.at(-1), s.edits.length], ["on 38", 1]);
+});
+
+test("nobody holds the note of a command, so that it has to end by itself", async () => {
+  const s = await setUp({}, [], { record: [{ kind: "note_on", id: 1, pitch: 60, velocity: 0.85 }] });
+  await s.panel.run([{ kind: "run", command: "record", args: [] }]);
+  assert.deepEqual([s.notes, s.said], [["on 60"], []]);
 });
 
 test("a step back in the song reaches the instance, with its files first", async () => {

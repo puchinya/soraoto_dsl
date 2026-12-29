@@ -591,14 +591,14 @@ export class Session {
   unprepare() { this.#live?.end(); }
   /**
    * Lets a note sound until the answer is called, on an instrument that makes its sound at once. Any other one plays `trial`, which has its own length.
-   * Must be called from within a click or key press.
+   * With `seconds` the note also ends by itself. Must be called from within a click or key press.
    */
-  press(source: string, pitch: number, strength: number, trial: () => Trial | null): () => void {
+  press(source: string, pitch: number, strength: number, trial: () => Trial | null, seconds?: number): () => void {
     const otherwise = () => { const t = trial(); if (t) void this.audition(t); };
     if (this.#state.mode !== "idle" || this.#state.cannotPlay !== null) return () => {};
     if (!this.#live || !this.#playable(source)) { otherwise(); return () => {}; }
     this.#quiet();
-    return this.#live.press(source, pitch, strength, otherwise);
+    return this.#live.press(source, pitch, strength, otherwise, seconds);
   }
   /** Only an instrument of a sound server can do it, so that nothing else has to be compiled for the answer. */
   #playable(source: string) { return /\bfrom\s+"server:/.test(source); }
