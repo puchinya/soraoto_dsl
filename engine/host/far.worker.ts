@@ -17,7 +17,7 @@ const waiting = new Map<number, { done(v: any): void; failed(e: Error): void }>(
 /** Gets a file from the page. */
 const fetched = <T>(body: string) => new Promise<T>((done, failed) => { waiting.set(++wants, { done, failed }); say({ want: wants, body }); });
 const modules = new Map<number, WebAssembly.Module | BufferSource>();
-const sourcesOf = (list: SentSource[]) => list.map(({ resources, files, module, renderer, ...plain }): Source => ({ ...plain, ...(renderer && { renderer: "port" in renderer ? { id: renderer.id, port: () => fetched<MessagePort>(renderer.port) } : renderer }), module: typeof module === "number" ? modules.get(module)! : module, ...(resources && { resources: () => fetched(resources) }), ...(files && { files: files.map((f) => ({ ...f, body: () => fetched<Blob>(f.body) })) }) }));
+const sourcesOf = (list: SentSource[]) => list.map(({ resources, files, module, renderer, ...plain }): Source => ({ ...plain, ...(renderer && { renderer: "port" in renderer ? { id: renderer.id, also: renderer.also, port: () => fetched<MessagePort>(renderer.port) } : renderer }), module: typeof module === "number" ? modules.get(module)! : module, ...(resources && { resources: () => fetched(resources) }), ...(files && { files: files.map((f) => ({ ...f, body: () => fetched<Blob>(f.body) })) }) }));
 const audioOf = (list: SentAudio[]) => list.map((a): AudioFile => ({ ...a, body: () => fetched<Blob>(a.body) }));
 
 /** A song with what the page knows about it. */
@@ -26,7 +26,7 @@ class Kept {
   #last = ""; #timer: ReturnType<typeof setInterval>;
   constructor(id: number, song: Song, taps = 0) { [this.id, this.song, this.taps] = [id, song, taps]; this.#timer = setInterval(() => this.tell(), 50); this.tell(); }
   tell(peaks?: number[]) {
-    const { frame, loop } = this.song.place, told: Told = { status: this.song.status(), length: this.song.length, use: this.song.memoryUse, version: this.version, frame, loop }, text = JSON.stringify(told) + engine.renderers.requests;
+    const { frame, loop } = this.song.place, status = this.song.status(), told: Told = { status, ahead: this.song.edge - status.position, length: this.song.length, use: this.song.memoryUse, version: this.version, frame, loop }, text = JSON.stringify(told) + engine.renderers.requests;
     if (!peaks && text === this.#last) return;
     this.#last = text;
     say({ song: this.id, told, requests: engine.renderers.requests, ...(peaks && { peaks }) });
@@ -57,7 +57,7 @@ async function answer(id: number | undefined, song: number | undefined, name: st
       return;
     }
     case "dispose": { kept.end(); const traps = await s.dispose(); songs.delete(song!); return traps; }
-    case "play": case "stop": case "ready": case "ahead": case "renderAgain": case "setAudible": case "setInteractive": case "steady": return (s[name] as (...a: any[]) => unknown)(...args);
+    case "play": case "stop": case "ready": case "ahead": case "renderAgain": case "setAudible": case "setInteractive": case "steady": case "pour": return (s[name] as (...a: any[]) => unknown)(...args);
     default: throw new Error(`no ${name}`);
   }
 }

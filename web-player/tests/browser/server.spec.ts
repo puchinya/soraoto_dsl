@@ -58,12 +58,18 @@ test("the dialog tells the places, and a revoked page has to ask again", async (
   await connected(page);
   await page.locator("#serverState").click();
   const box = page.locator(".server-box");
+  // On the same computer its group comes first. The other one tells about devices.
+  await expect(box.locator("[data-group]")).toHaveCount(2);
+  await expect(box.locator("[data-group]").first()).toHaveAttribute("data-group", "here");
+  await expect(box.locator("[data-group=here]")).toContainText("In use");
+  await expect(box.locator("[data-group=far]")).not.toContainText("In use");
+  for (const more of ["sites", "storage"]) await box.locator(`[data-more=${more}] summary`).click();
   await expect(box.getByText("config.yaml", { exact: false }).last()).toBeVisible();
   await expect(box.getByText(/resources$/)).toBeVisible();
   await expect(box.getByText("this browser", { exact: false })).toBeVisible();
-  await expect(box.getByRole("button", { name: "Revoke" })).toHaveCount(1);
+  await expect(box.getByRole("button", { name: "Remove permission" })).toHaveCount(1);
   await shot(page, "dialog");
-  await box.getByRole("button", { name: "Revoke" }).click();
+  await box.getByRole("button", { name: "Remove permission" }).click();
   await expect(page.locator("#serverState")).toBeHidden();
   await page.reload();
   await expect(mode(page)).toHaveAttribute("data-server", "off");
@@ -87,6 +93,7 @@ test("the user measures the line, sees what it costs, and takes the advice", asy
   await expect(box.locator(".so", { hasText: "Voices to have before playing" }).locator("select")).toHaveValue(n);
   await box.locator(".head button").click();
   await page.locator("#serverState").click();
+  await page.locator("[data-more=storage] summary").click();
   await expect(page.locator("#traffic")).toContainText(/\d+ [KM]B received · \d+ KB sent/);
   await shot(page, "traffic");
 });

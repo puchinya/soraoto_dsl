@@ -8,7 +8,7 @@ import type { AudioFile, Descriptor, EngineExports, FarRenderer, Mode, Plan, Sou
 type Here = Awaited<ReturnType<typeof engineHere>>;
 type Whole = Awaited<ReturnType<Here["load"]>>;
 /** What a page can do with a song, wherever it is computed. */
-export type AnySong = Pick<Whole, "length" | "sampleAt" | "beatAt" | "memoryUse" | "status" | "renderAgain" | "meters" | "setAudible" | "setInteractive" | "steady" | "connect" | "play" | "stop" | "waits" | "ready" | "ahead" | "update" | "render" | "dispose">;
+export type AnySong = Pick<Whole, "length" | "sampleAt" | "beatAt" | "memoryUse" | "status" | "renderAgain" | "meters" | "setAudible" | "setInteractive" | "steady" | "connect" | "play" | "stop" | "waits" | "ready" | "ahead" | "update" | "render" | "dispose" | "edge" | "pour">;
 export interface FarEngine extends Pick<Here, "renderers"> { builtins: Map<string, Descriptor>; load(plan: Plan, plugins: Source[], options?: { mode?: Mode; audio?: AudioFile[] }): Promise<AnySong> }
 type Played = Parameters<Whole["play"]>[0];
 
@@ -41,7 +41,7 @@ class Clocks {
 type Clock = NonNullable<ReturnType<Clocks["make"]>>;
 
 /** What the thread told last about a song. `version` counts its edits, and `frame` is when it was there by the clock of the output. */
-export interface Told { status: Status; length: number; use: number[]; version: number; frame: number | null; loop: [number, number] | null }
+export interface Told { status: Status; length: number; use: number[]; version: number; frame: number | null; loop: [number, number] | null; /** Samples from the position to the first one that is surely not computed. */ ahead: number }
 
 /** The thread, with the calls that wait for an answer. */
 class Link {
@@ -106,7 +106,7 @@ function sent(link: Link, song: number, sources: Source[]) {
       if (known === undefined) { link.modules.set(given, number); link.tell(song, "module", number, given); }
       module = number;
     }
-    const own = `resources/${song}/${plain.id ?? i}`, far = renderer && "port" in renderer ? { id: renderer.id, port: `renderer/${song}/${plain.id ?? i}` } : null;
+    const own = `resources/${song}/${plain.id ?? i}`, far = renderer && "port" in renderer ? { id: renderer.id, also: renderer.also, port: `renderer/${song}/${plain.id ?? i}/${renderer.id}` } : null;
     if (far) link.bodies.set(far.port, () => (renderer as FarRenderer).port());
     if (resources) link.bodies.set(own, resources);
     files?.forEach((f) => link.bodies.set(`file/${f.sha256}`, () => f.body()));
@@ -164,6 +164,9 @@ class Song implements AnySong {
     }
     return { ...status, position, broken: status.broken || this.#broken };
   }
+  /** With room for the way to the thread. */
+  get edge() { return this.status().position + this.#told.ahead + 512; }
+  pour(at: number, audio: Float32Array[]) { this.#tell("pour", at, audio); }
   meters(channels: number) {
     if (this.#peaks.length) [this.#old, this.#peaks] = [this.#peaks, []];
     return Array.from({ length: channels }, (_, i) => this.#old[i] ?? 0);

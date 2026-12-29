@@ -195,7 +195,7 @@ function continued(old: Item, part: Part, automation: Record<string, Automation>
 interface Part {
   id: string; module: WebAssembly.Module | string; linked?: Builtin | null; descriptor: Descriptor; preset?: string | number; params: Record<string, Value>;
   isolated: boolean; merge: boolean; buses: string;
-  state?: Uint8Array; files: SongFile[]; resources?: Source["resources"]; renderer?: Source["renderer"];
+  state?: Uint8Array; files: SongFile[]; resources?: Source["resources"]; renderer?: Source["renderer"]; live?: boolean;
   /** Tells two states with their files apart. */
   kept: string;
 }
@@ -301,7 +301,7 @@ class Song {
   /** Module and descriptor of each source. */
   async #resolve(plan: Plan, sources: Source[]): Promise<Part[]> {
     const { builtins } = this.#engine;
-    return Promise.all(sources.map(async ({ id, module: source, memory, preset, params = {}, state, files = [], resources, renderer }, i) => {
+    return Promise.all(sources.map(async ({ id, module: source, memory, preset, params = {}, state, files = [], resources, renderer, live }, i) => {
       const linked = typeof source === "string" ? builtins.get(source) : null;
       if (linked === undefined) throw new RangeError(`the engine has no effect ${source}`);
       if (linked && memory === "isolated") throw new TypeError(`${source} is part of the engine and cannot be isolated`);
@@ -310,7 +310,7 @@ class Song {
       return {
         id: id ?? String(i), module, linked, descriptor, preset, params, isolated: !linked && (memory ?? "isolated") === "isolated",
         merge: !!plan.plugins[i]?.merge, buses: activeBuses(plan, descriptor, i).map((b) => b.bus_id).join(),
-        state, files, resources, renderer, kept: state || files.length ? JSON.stringify([state && Array.from(state, (b) => String.fromCharCode(b)).join(""), files.map((f) => [f.slot, f.name, f.sha256])]) : "",
+        state, files, resources, renderer, live, kept: state || files.length ? JSON.stringify([state && Array.from(state, (b) => String.fromCharCode(b)).join(""), files.map((f) => [f.slot, f.name, f.sha256])]) : "",
       };
     }));
   }
@@ -513,6 +513,15 @@ class Song {
   /** Where the song began to play. */
   #begun = 0;
   #position() { if (!this.#scratch) return 0; if (this.#feed) return this.#feed.place?.position ?? this.#begun; this.#x.engine_status(this.#h, this.#scratch); return new Float64Array(this.#memory.buffer, this.#scratch, 1)[0]; }
+  /** The first sample that no thread can have computed yet, so that sound for it still comes in time. */
+  get edge() {
+    if (this.#over || !this.#scratch) return 0;
+    this.#x.engine_status(this.#h, this.#scratch);
+    // Effects that look ahead let the instruments work ahead by as much.
+    return new Float64Array(this.#memory.buffer, this.#scratch, 1)[0] + (this.#lead + 2) * FRAMES + this.#items.reduce((n, item) => n + (item.slot[1] ?? 0), 0);
+  }
+  /** Gives sound to the source that is `live`, from the project sample `at` on. */
+  pour(at: number, audio: Float32Array[]) { if (!this.#over) this.#rendered.pour(at, audio); }
   /** Asks again for the phrases that failed. */
   renderAgain() { if (!this.#over) this.#rendered.again(); }
   /** Highest sample of each side over the last `blocks` blocks that were heard, at most 96. */
@@ -631,6 +640,7 @@ class Song {
   }
   #start(at: number, loop: Loop, blocks: number) {
     this.#check();
+    this.#rendered.restart(at);
     this.#checked(this.#x.engine_start(this.#h, at, loop?.[0] ?? 0, loop?.[1] ?? -1, blocks));
     this.#playing = { loop };
     this.#begun = at;

@@ -6,6 +6,8 @@ import type { Descriptor, EngineExports, Loop, Plan, Rendered as Sound, Renderin
 
 /** Bytes of a part in a list for the engine. */
 const PART = 24;
+/** Seconds of a ring for sound that comes while the song plays, of the silence that always follows what came, and that such a song may last. */
+const RING = 2, SILENT = 1, LASTS = 3600;
 /** Seconds after the start that must be ready before a song plays, and those that a phrase should come early. */
 const LEAST = 1, SPARE = 0.5;
 /** How soon a phrase is heard by a song that is at `at`, in samples. */
@@ -27,7 +29,7 @@ export interface Voice { singer: Singer; phrases: Placed[]; tracks: string[]; ol
 export interface Prepared { voices: (Voice | undefined)[] }
 
 const hash = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), (b) => b.toString(16).padStart(2, "0")).join("");
-export type Part = { id: string; descriptor: Descriptor; preset?: string | number; params: Record<string, Value>; state?: Uint8Array; files: SongFile[]; renderer?: Source["renderer"] };
+export type Part = { id: string; descriptor: Descriptor; preset?: string | number; params: Record<string, Value>; state?: Uint8Array; files: SongFile[]; renderer?: Source["renderer"]; live?: boolean };
 
 export class Rendered {
   #x: EngineExports; #memory: WebAssembly.Memory; #rate: number; #renderers: Renderers; #position: () => number; #playing: () => { loop: Loop } | null;
@@ -54,15 +56,18 @@ export class Rendered {
       for (const [i, part] of parts.entries()) {
         const d = part.descriptor;
         if (!d.renderer) { made.voices[i] = undefined; continue; }
-        const files = part.files.filter((f) => f.slot), source = JSON.stringify([d.id, part.renderer!.id, files.map((f) => [f.slot, f.name, f.sha256])]), from = part.renderer!;
+        const files = part.files.filter((f) => f.slot), from = part.renderer!, sourceOf = (id: string) => JSON.stringify([d.id, id, files.map((f) => [f.slot, f.name, f.sha256])]), source = sourceOf(from.id), better = ("port" in from && from.also || []).map(sourceOf);
         // Far away more than one can work at once.
         const renderer = this.#renderers.get("port" in from ? `${part.id} ${source}` : source, { timeout: d.renderer.timeout_ms, files: async () => ("port" in from ? { port: await from.port(), sampleRate: this.#rate, files: files.map(({ slot, name, size, sha256 }) => ({ slot: slot!, name, size, sha256 })) } : { package: new Map([...from.files].filter(([p]) => /^(renderer|resources)\//.test(p))), own: new Map(await Promise.all(files.map(async (f) => [`${f.slot}/${f.name}`, await f.body()] as const))) }) });
         const singer: Singer = { id: part.id, name: d.name, d, renderer, params: part.params, state: part.state, files, source, leave: renderer.use() }, voice: Voice = { singer, phrases: [], tracks: plan.tracks.map((t, k) => t.id ?? String(k)), old: [], list: 0 };
         made.voices[i] = voice;
-        voice.phrases = await Promise.all(phrasesOf(plan, i, d, part, clock).map(async (p) => ({ ...p, key: await hash(source + JSON.stringify(p.request)) })));
+        voice.phrases = await Promise.all(phrasesOf(plan, i, d, part, clock).map(async (p) => {
+          const text = JSON.stringify(p.request), keys = await Promise.all([...better, source].map((s) => hash(s + text)));
+          return { ...p, key: keys.find((k) => this.#sounds.has(k) || this.#renderers.kept.get(k)) ?? keys.at(-1)! };
+        }));
         const before = this.#voices.find((v) => v?.singer.id === part.id && v.singer.d.id === d.id);
         if (before) voice.old = this.#heard(before).map((o) => { const at = Math.round(clock.sample(o.beat)); return { ...o, at, end: o.end - o.at + at }; });
-        voice.list = this.#list(voice);
+        voice.list = part.live ? this.#ringList() : this.#list(voice);
         x.engine_song_rendered(song, i, voice.list);
       }
       return made;
@@ -169,6 +174,50 @@ export class Rendered {
     for (const [key, s] of this.#sounds) if (!used.has(key)) { this.#x.engine_free(s.at, s.bytes, 16); this.#sounds.delete(key); }
   }
 
+  // Sound that comes while the song plays
+
+  /** One after the other, the parts of its list have the same samples, so the engine reads them round and round. */
+  #ring: { at: number; length: number; /** First sample after what came. */ end: number; /** First sample after the silence behind that. */ silent: number; timer: ReturnType<typeof setInterval> } | null = null;
+  #ringList() {
+    if (!this.#ring) {
+      const length = Math.ceil(RING * this.#rate / 128) * 128, timer = setInterval(() => { if (this.#playing()) this.#hush(); }, 100);
+      (timer as any).unref?.();
+      this.#ring = { at: this.#alloc(length * 8, 16), length, end: 0, silent: 0, timer };
+      this.restart(0);
+    }
+    const { at: left, length } = this.#ring, right = left + length * 4, n = Math.ceil(LASTS * this.#rate / length), at = this.#alloc(n * PART, 8), view = new DataView(this.#memory.buffer, at, n * PART);
+    for (let i = 0; i < n; i++) { view.setBigInt64(i * PART, BigInt(i * length), true); [length, left, right].forEach((v, k) => view.setUint32(i * PART + 8 + k * 4, v, true)); }
+    const list = this.#x.engine_parts(at, n) >>> 0;
+    this.#x.engine_free(at, n * PART, 8);
+    this.#lists.set(list, []);
+    return list;
+  }
+  /** Writes the samples from `at` on, or zeros without `audio`. */
+  #turn(at: number, count: number, audio?: Float32Array[]) {
+    const r = this.#ring!;
+    for (let done = 0; done < count;) {
+      const place = (at + done) % r.length, n = Math.min(count - done, r.length - place);
+      for (const c of [0, 1]) { const to = new Float32Array(this.#memory.buffer, r.at + (c * r.length + place) * 4, n); if (audio) to.set((audio[c] ?? audio[0]).subarray(done, done + n)); else to.fill(0); }
+      done += n;
+    }
+  }
+  /** Nothing of the last round may sound again when no more comes. */
+  #hush() {
+    const r = this.#ring!, now = this.#position(), from = Math.max(r.silent, r.end), to = Math.floor(Math.min(Math.max(r.end, now) + SILENT * this.#rate, now + (RING - 0.1) * this.#rate));
+    if (to > from) { this.#turn(from, to - from); r.silent = to; }
+  }
+  /** The song begins at `at`. */
+  restart(at: number) { const r = this.#ring; if (r) { this.#turn(at, r.length); [r.end, r.silent] = [at, at + r.length]; } }
+  /** Sound for the project sample `at` and those that follow. */
+  pour(at: number, audio: Float32Array[]) {
+    const r = this.#ring, n = audio[0].length;
+    if (!r) throw new TypeError("this song has no sound that comes while it plays");
+    if (this.#over || at + n > this.#position() + (RING - 0.1) * this.#rate) return;
+    this.#turn(at, n, audio);
+    r.end = at + n;
+    this.#hush();
+  }
+
   // Waiting
 
   #tell() { for (const f of [...this.#waiting]) f(); }
@@ -258,6 +307,7 @@ export class Rendered {
   end() {
     if (this.#over) return;
     this.#over = true;
+    clearInterval(this.#ring?.timer);
     this.#wants.forEach((back) => back());
     this.#voices.forEach((v) => v?.singer.leave());
     this.#tell();

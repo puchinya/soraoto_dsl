@@ -9,7 +9,7 @@ Try sounds on a connected keyboard and write what you play as notes.
 3. Under **MIDI keyboard**, choose your keyboard or “All that are connected”.
 4. If the browser asks for permission, allow it.
 
-When you play, you hear the sound of the chosen track. You need a browser that supports MIDI, such as Chrome or Edge.
+When you play, you hear the sound of the chosen track. Instruments of a [sound server](sound-server.md) that can play at once, such as synthesizers, sound as long as you hold the key. You need a browser that supports MIDI, such as Chrome or Edge.
 
 ## Write notes {#step}
 

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef } from "vue";
 import { useI18n } from "vue-i18n";
-import { BUFFERS, MOST_MEASURED, bufferFor } from "../../../engine/host/remote.ts";
+import { BUFFERS, MOST_MEASURED, bufferFor, soundBytes } from "../../../engine/host/remote.ts";
 import { server } from "../core/page.ts";
+import { BITRATES } from "../core/plugin/server.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useServer } from "../stores/server.ts";
@@ -13,7 +14,7 @@ import { megabytes } from "./serverActions.ts";
 /** How much of the voices is there before a song plays (spec §31.16), and the measuring of the line that helps to choose it (spec §71.4). */
 const { t } = useI18n(), desk = useDesk(), files = useLibrary(), it = useServer(), store = useSession(), on = computed(() => it.state.mode === "on");
 const stop = shallowRef<AbortController | null>(null), used = shallowRef(0), wrong = shallowRef("");
-const seconds = (n: number) => t("buffer.seconds", { n }), found = computed(() => files.device.line), advice = computed(() => found.value && bufferFor(found.value));
+const seconds = (n: number) => t("buffer.seconds", { n }), found = computed(() => files.device.line), advice = computed(() => found.value && bufferFor(found.value, soundBytes(BITRATES[it.state.quality])));
 const pace = computed(() => { const { speed } = store.state; return speed === null ? "" : t("buffer.pace", { n: speed }); });
 const megabits = (bytes: number) => { const n = bytes * 8 / 1e6; return n < 10 ? n.toFixed(1) : String(Math.round(n)); };
 const note = computed(() => {

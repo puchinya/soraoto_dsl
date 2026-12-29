@@ -60,6 +60,28 @@ Use the terms that DAWs commonly use, in the screen, the messages, and the user 
 - **One term for one thing:** use the same term in `web-player/src/i18n/`, the descriptions of instruments and effects, and both languages of the manual. Before adding a term, search for the one already in use.
 - **Exceptions:** names in soraotoDSL stay as the specification defines them. Concepts that only soraoto has, such as shared modules, may have their own names, listed in the glossary. What a track plays in one section stays クリップ (clip), not リージョン (region).
 
+## Wording
+
+These rules apply to every text that a user reads in Japanese: the screen, messages, the user manual, and the windows of the sound server. English follows the same intent.
+
+- **Computer:** write コンピューター, never PC; a Mac is not a PC. The one the user is at is このコンピューター (This computer), any other is 他のコンピューター (Other computers). PC stays only in text quoted from another product, such as a Windows message, and in the English manual for a Windows PC.
+- **Device:** write デバイス for what connects to a computer (他のデバイス), and この端末 for the device that shows the Web Player. Write スマートフォン, not スマホ, and only where a phone is really meant.
+- **Product terms, not spoken ones:** on buttons, labels, headings, and messages, use the established term.
+
+  | Use | Not |
+  |---|---|
+  | 接続 / 切断 / 再接続 | つなぐ / 切る / つなぎ直す |
+  | 登録を解除 (Remove) | 忘れる (Forget) |
+  | 許可を解除 (Remove permission) | 取り消す, for a permission |
+  | 許可 / 拒否 | 許可する / 断る |
+  | 使用する | 使う, in settings and messages |
+  | 同時接続数 | 同時につなげる端末 |
+  | 音声の圧縮 / 音声メモリ | 音の圧縮 / 音のメモリ |
+
+  取り消す stays the term for undoing an edit. The body of the manual may use plain verbs such as 使う, but quotes labels exactly.
+- **Kinds of connection:** このコンピューター is WebSocket and is not compressed; 他のコンピューター and 他のデバイス are WebRTC and are compressed. Keep the two apart wherever a connection is shown, and show the protocol as a small label, not as the name.
+- **Same words everywhere:** the Web Player, the sound server ([soraoto_sound_server](https://github.com/puchinya/soraoto_sound_server)), and both manuals use the same term for the same thing. When one changes, change the others.
+
 ## Working rules
 
 - Stay within the approved Issue scope. Do not combine unrelated cleanup or silently decide a material change to DSL semantics, plugin ABI, compatibility, architecture, or supported behavior.

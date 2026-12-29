@@ -6,7 +6,7 @@ With the soraoto sound server on your computer, you can use instruments that can
 
 - You need a Mac with Apple silicon and macOS 13 or later, or a 64-bit (x64) PC with Windows 10 or 11.
 - To connect inside the same computer, use Chrome or Firefox. Safari cannot connect. Notes and lyrics are not sent outside.
-- Phones and tablets cannot run the server. They can use the one on your computer when you [connect from outside](sound-server.md#phone). That works in Safari, too.
+- Phones and tablets cannot run the server. They can use the one on your computer when you [connect from another device](sound-server.md#phone). That works in Safari, too.
 
 ## Install the server {#install}
 
@@ -42,13 +42,22 @@ Click the icon to see the state of the server, to let it start at login, or to k
 
 More about the server and its source code are on the [page of the sound server](https://github.com/puchinya/soraoto_sound_server).
 
-## Connect {#connect}
+## The two kinds of connection {#kinds}
+
+It depends on where the server runs.
+
+| Server | When | Protocol | Sound |
+|---|---|---|---|
+| **This computer** | You opened soraoto on the computer that runs the server | WebSocket | Not compressed |
+| **Other computers** | You opened soraoto on another device, such as a phone | WebRTC | Compressed ([you choose how](sound-server.md#quality)) |
+
+## Connect to this computer {#connect}
 
 ![The sound server in the list on the left](../figures/en/server.webp)
 
 1. Click :icon-plugins: **Plugins** at the bottom of the list on the left.
 2. Under **Sound server**, click **Connect**. If the browser asks for permission, allow it.
-3. In the window of the server, check that the number is the same as in soraoto, and click “許可する” (allow). If you do not see the window, click **Open the page to allow it**.
+3. In the window of the server, check that the number is the same as in soraoto, and click “許可” (allow). If you do not see the window, click **Open the page to allow it**.
 
 When it says **Connected**, you can use it. From then on, a server that you have allowed connects by itself.
 
@@ -56,17 +65,17 @@ When it says **Connected**, you can use it. From then on, a server that you have
 
 A phone or tablet can use the instruments of the computer that runs the server, also away from home.
 
-1. On the computer, click the [icon of the server](sound-server.md#icon), open “スマホとつなぐ” (connect a phone), and click “QRコードを表示” (show the QR code).
+1. On the computer, click the [icon of the server](sound-server.md#icon), open “デバイスを追加” (add a device), and click “QRコードを表示” (show the QR code).
 2. Scan the QR code with the camera of the phone and open the link.
 3. When it asks **Connect to this computer?**, tap **Connect**.
 
 When it says **Connected**, you can use it. From then on it connects by itself, without a QR code.
 
 - A QR code works for 5 minutes and for one device.
-- Up to 5 devices can be connected at once. A device that is not used for 180 days is removed.
-- A computer that sleeps cannot be reached. Turn on “起動中はスリープしない” (stay awake) in the server.
+- At first, up to 2 devices can be connected at once. Choose from 1 to 5 in “同時接続数” (devices at once) of the server. A device that is not used for 180 days is removed.
+- A computer that sleeps cannot be reached. Turn on “起動中はスリープを防止” (stay awake) in the server.
 - On an iPhone or iPad, we suggest [adding the app to the Home Screen](screen.md#phone). Safari may delete the data of sites that you do not open for a while.
-- To connect an app on the Home Screen, scan the QR code and copy its link without opening it. Then use **Paste the link of a QR code** under **Sound server** in the app.
+- To connect an app on the Home Screen, scan the QR code and copy its link without opening it. Then use **Add with the link of a QR code** under **Sound server** in the app.
 - If you [sync with Google Drive](sync.md), the computer also appears under **Other computers** on your other devices. There you tap **Connect** without a QR code.
 - Only one tab of a browser can be connected at a time.
 
@@ -77,11 +86,23 @@ When it says **Connected**, you can use it. From then on it connects by itself, 
 
 The phone and the computer connect directly whenever they can. Notes, lyrics and sound are encrypted, and neither the operator nor a server on the way can read them.
 
-Some networks allow no direct way and need a relay. To use it, enter an access code from the distributor in “スマホとつなぐ” of the server. Direct connections work without a code.
+Some networks allow no direct way and need a relay. To use it, enter an access code from the distributor in “デバイスを追加” (add a device) of the server. Direct connections work without a code.
 
-The amount that the relay carries per month is limited. What goes the direct way is not counted and has no limit. **Relay** in the settings of the sound server shows the use of this month and the limit. Counting takes a while, so the use is an estimate. Some time after the limit is reached the relay stops, and it works again in the next month.
+The amount that the relay carries per month is limited. What goes the direct way is not counted and has no limit. **Check usage** beside **Relay** in the settings of the sound server shows the use of this month and the limit. Counting takes a while, so the use is an estimate. Some time after the limit is reached the relay stops, and it works again in the next month.
 
-**Compress data** uses less data when you are connected to another computer. The sound stays the same.
+### Choose between data and quality {#quality}
+
+The sound of instruments on **Other computers** is compressed on its way. Choose how under **Sound compression** in the settings of the **Sound server**, for the **LAN** (in the same network) and for the **Internet** (such as away from home). The choice stays on this device.
+
+| Choice | Sound | Data, about |
+|---|---|---|
+| **Lossless** | Stays the same | 6 MB per minute |
+| **128 kbps** | Changes very little | 1 MB per minute |
+| **96 kbps** | Changes a little | 0.7 MB per minute |
+
+At first it is **96 kbps** for the **Internet** and **Lossless** for the **LAN**. Lossless sound that is there already is still used.
+
+A file can [use lossless sound](export-audio.md#exact) whatever you choose here.
 
 ## Let it sing {#sing}
 
@@ -89,7 +110,7 @@ The amount that the relay carries per month is limited. What goes the direct way
 2. Choose VOICEVOX as the instrument of a [track with lyrics](lyrics.md).
 3. Click :icon-play: **Play**.
 
-The voice is made before it plays. The progress, and about how long it will take, is at the bottom of the screen.
+The voice is made before it plays. The server keeps it compressed in its memory until you quit the server. “デバイスごとの音声メモリ” (memory for the sound of one device) in the server sets how much it keeps. The progress, and about how long it will take, is at the bottom of the screen.
 
 > [!CAUTION]
 > Before you publish a work, check the terms of each voice and the credit that it needs. The credit is shown when you download the voice.
@@ -107,24 +128,24 @@ Measuring uses up to 2 MB of data each time. The amount is shown while it measur
 
 ## Change the settings {#settings}
 
-When it is connected, click **Connected** at the bottom of the screen. The settings of the sound server open.
-
-**Data used** is what went to the sound server and came from it since you opened this page.
+When it is connected, click **Connected** at the bottom of the screen. The settings of the sound server open. They have one box for **This computer** and one for **Other computers**. The one that you use is above the other and says **In use**.
 
 **Route** is the way to another computer.
 
 | Route | Meaning |
 |---|---|
-| **same network** | Both are in the same network, such as at home |
-| **direct** | They are connected without the relay. This also appears in the same network when the browser cannot tell |
-| **relay** | The data goes through the relay and counts for the access code |
+| **LAN** | Both are in the same network, such as at home |
+| **Internet (direct)** | They are connected from outside without the relay |
+| **Internet (relay)** | The data goes through the relay and counts for the access code |
 
-**Allowed sites and devices** lists the browsers that may use this server. Click **Revoke** for one that you no longer use, and it cannot connect any more.
+**Allowed sites and devices** opens the list of browsers that may use this server. Click **Remove permission** for one that you no longer use, and it cannot connect any more.
 
 > [!CAUTION]
 > If you lost a device, also sign it out of the Google account that you sync with. As long as it can sync, it can add itself again.
 
-**Forget** under **Other computers** removes a computer from this device. The computer still knows the device, so revoke it in the server as well.
+**Remove** under **Other computers** removes a computer from this device. The computer still knows the device, so remove its permission in the server as well.
+
+**Data used and storage** shows how much data was used since you opened this page, and where the server keeps its settings and files.
 
 ## When it does not connect {#trouble}
 
@@ -138,7 +159,7 @@ When it is connected, click **Connected** at the bottom of the screen. The setti
 | **Computer not found** | Check that the computer is on and that the server runs. A computer that sleeps cannot be reached |
 | **This device was revoked** | Scan a new QR code on the computer |
 | **The QR code does not work** | It has ended or was used already. Show a new one |
-| **Too many devices** | Disconnect another device. Up to 5 can be connected at once |
+| **Too many devices** | Disconnect another device, or allow more in “同時接続数” (devices at once) of the server |
 | **No way to the computer** | Try another network, or enter an [access code](sound-server.md#relay) to use the relay |
 | **The broker cannot be reached** | Check your connection. The app tries again by itself |
 | **In use in another tab** | Close that tab, or click **Connect** in this one |

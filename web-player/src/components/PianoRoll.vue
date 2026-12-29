@@ -15,6 +15,7 @@ import { Refused } from "../edit/text.ts";
 import { songSetting, textIn, writtenPart } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
+import { useServer } from "../stores/server.ts";
 import { useSession } from "../stores/session.ts";
 import BarTools from "./BarTools.vue";
 import IconButton from "./IconButton.vue";
@@ -128,20 +129,35 @@ async function change(edit: (n: Notes) => Notes, next: Chosen[], at?: PointerEve
 const wordless = (list: readonly Chosen[]) => list.map((p) => { const n = notes.value.find((x) => same(p, x)); return n && !n.note.pitches.length ? { at: p.at } : p; });
 
 // The pointer
+/** What sounds as long as the pointer is down. */
+let sounding: { pitch: number; up(): void } | null = null;
+const silent = () => { removeEventListener("pointerup", silent); removeEventListener("pointercancel", silent); sounding?.up(); sounding = null; };
+function hold(pitch: number) {
+  if (sounding?.pitch === pitch) return;
+  silent();
+  sounding = { pitch, up: hear.press(desk.channel, pitch) };
+  addEventListener("pointerup", silent); addEventListener("pointercancel", silent);
+}
+/** The keys at the side, up and down. */
+function keys(e: PointerEvent, y: number) {
+  const move = (m: PointerEvent) => hold(pitchAt(roll.value!.spot(m).y)), end = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", end); removeEventListener("pointercancel", end); };
+  hold(pitchAt(y));
+  if (e.pointerType !== "touch") { addEventListener("pointermove", move); addEventListener("pointerup", end); addEventListener("pointercancel", end); }
+}
 let dragging = false;
 const timeAt = (x: number) => step.value.times(ratio(Math.max(0, Math.floor(x / zoom.value / step.value.value + 1e-6)))), pitchAt = (y: number) => Math.max(0, Math.min(127, 127 - Math.floor(y / ROW.value)));
 const hit = (x: number, y: number) => notes.value.findLast((n) => n.pitch === pitchAt(y) && x >= n.x * zoom.value - 1 && x <= (n.x + n.w) * zoom.value + 1);
 function down(e: PointerEvent) {
   const s = roll.value!.spot(e);
   keyed.value = false;
-  if (s.area === "names") { if (!e.button) void hear.pitch(desk.channel, pitchAt(s.y)); return; }
+  if (s.area === "names") { if (!e.button) keys(e, s.y); return; }
   if (e.button) return;
   if (pitched.value || tool.value === "scissors") return tool.value === "scissors" ? cutAt(e, s) : sketch(e, s);
   const n = hit(s.x, s.y), many = e.shiftKey || e.metaKey || e.ctrlKey, touch = e.pointerType === "touch";
   if (n) {
     const mine = { at: n.note.at, pitch: n.pitch };
     if (many) { choose(isPicked(n) ? picks.value.filter((p) => !same(p, n)) : [...picks.value, mine]); return; }
-    if (!isPicked(n)) { choose([mine]); void hear.pitch(desk.channel, n.pitch); }
+    if (!isPicked(n)) { choose([mine]); hold(n.pitch); }
     const edge = (n.x + n.w) * zoom.value - s.x < Math.min(8, (n.w * zoom.value) / 3);
     dragging = true;
     let moved = false;
@@ -150,7 +166,7 @@ function down(e: PointerEvent) {
       if (!moved && Math.hypot(p.x - s.x, p.y - s.y) < 4) return;
       moved = true;
       const by = step.value.times(ratio(Math.round((p.x - s.x) / zoom.value / step.value.value))), steps = edge ? 0 : pitchAt(p.y) - pitchAt(s.y);
-      if (carried.value && steps !== carried.value.steps) void hear.pitch(desk.channel, n.pitch + steps);
+      if (carried.value && steps !== carried.value.steps) hold(n.pitch + steps);
       carried.value = edge ? { by: ZERO, steps: 0, longer: by, copy: false } : { by, steps, longer: ZERO, copy: m.altKey };
     }, async (m, done) => {
       const d = carried.value;
@@ -327,11 +343,13 @@ function paste(at?: Ratio) {
   return true;
 }
 // Notes of a connected keyboard. They stand at the cursor, and what is held at once is one chord.
-const stepping = ref(false), held = new Set<number>();
+const stepping = ref(false), held = new Set<number>(), pressed = new Map<number, () => void>();
 let turn: Promise<unknown> = Promise.resolve(), stands: Ratio | null = null;
 function play(pitch: number, strength: number) {
+  pressed.get(pitch)?.();
+  pressed.delete(pitch);
   if (strength) {
-    void hear.pitch(desk.channel, pitch);
+    pressed.set(pitch, hear.press(desk.channel, pitch, strength));
     if (!stepping.value) return;
     if (!held.size) stands = cursor.value.at;
     held.add(pitch);
@@ -365,6 +383,9 @@ const spoken = computed(() => { const l = chosenNotes.value; if (l.length > 1) r
 function middle() { const all = [...notes.value.map((n) => ({ x: n.x, p: n.pitch })), ...ghosts.value.map((g) => ({ x: g.at, p: g.pitch }))], first = Math.min(...all.map((a) => a.x)), p = all.length ? all.reduce((s, a) => s + a.p, 0) / all.length : 62; cursor.value = { at: ZERO, pitch: Math.round(all.find((a) => a.x === first)?.p ?? 60) }; roll.value?.reveal(0, (127 - p) * ROW.value, true); }
 watch(() => `${desk.section}/${desk.channel}`, () => { picks.value = []; keyed.value = false; void nextTick(middle); });
 onMounted(() => { hands.now = mine; middle(); });
+const there = useServer();
+watch(() => [desk.channel, there.state.mode === "on", store.idle, files.device.listen], () => hear.prepare(desk.channel), { immediate: true });
+onUnmounted(() => { silent(); pressed.forEach((up) => up()); hear.leave(); });
 onUnmounted(() => { if (hands.now === mine) hands.now = null; });
 const noClip = computed(() => !written.value.list.length && !events.value.length && !!written.value.reason);
 </script>

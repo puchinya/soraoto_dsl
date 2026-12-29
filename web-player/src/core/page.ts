@@ -12,6 +12,7 @@ import { Materials } from "./material/materials.ts";
 import { MidiKeys } from "./midi.ts";
 import { fetchFile, fetchModule, urlOf } from "./modules.ts";
 import * as player from "./player.ts";
+import { opus } from "./opus-reader.ts";
 import { AgentPlugins } from "./plugin/agent.ts";
 import { Bodies, type Shelf } from "./plugin/bodies.ts";
 import type { Thread } from "./plugin/editor.ts";
@@ -70,6 +71,7 @@ export const server = new SoundServer(library.database, bodies, {
     for (const name of ["loopback-network", "local-network-access"]) if ((await navigator.permissions?.query({ name: name as PermissionName }).catch(() => undefined))?.state === "denied") return "permission";
     return "absent";
   },
+  unpack: opus.unpack, packets: opus.packets,
   broker: document.querySelector<HTMLMetaElement>('meta[name="link-broker"]')?.content || undefined, device: deviceName(),
   alone: (name, take, lost) => new Promise((done) => {
     navigator.locks.request(`soraoto-computer-${name}`, take ? { steal: true } : { ifAvailable: true }, (lock) => (lock ? new Promise<void>((free) => { done(free); }) : done(null))).catch(lost);
@@ -85,9 +87,9 @@ export const renderAgain = () => { server.resume(); session.renderAgain(); };
 /** Where the files of a plugin are, by its folder. */
 export const shelfOf = (home: string): Shelf => (home.startsWith("server:") ? server.shelf : bodies);
 /** A plugin by what the catalog or an import of a song names. */
-export async function openPlugin(module: string): Promise<Opened> {
+export async function openPlugin(module: string, exact = false): Promise<Opened> {
   const id = installedId(module), served = servedId(module);
-  if (served !== undefined) return server.open(served);
+  if (served !== undefined) return server.open(served, exact);
   if (id !== undefined) return plugins.installed(id);
   if (!module.endsWith(".wasm")) return plugins.standard(module);
   const code = await fetchModule(module);
@@ -112,6 +114,7 @@ export const session: Session = new Session({
   compile: async (source, read) => (await prepare())(source, read, materials.finder(studio.desk.song?.id)),
   module: (name) => studio.textOfModule(name),
   player, writers,
+  live: { load: player.live, notes: async (module, voicing, sampleRate, ears) => { const id = servedId(module); return id === undefined ? null : server.live(id, voicing, sampleRate, ears); } },
   // The engine computes far ahead by itself, so the output needs no deep buffer.
   createContext: (latencyHint) => new AudioContext({ latencyHint }),
   save(bytes, name, type) {

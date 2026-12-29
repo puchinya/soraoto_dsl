@@ -10,6 +10,7 @@ import { filesOf } from "../../../engine/ui/archive.ts";
 import { withTaps, withTapsAt } from "../../../engine/compiler/plan.ts";
 import { outOf } from "./audio.ts";
 import { type Levels, type LoudnessMeter, loudnessMeter } from "./loudness.ts";
+import type { LiveSong } from "./live.ts";
 import { fetchModule } from "./modules.ts";
 import { type Hearer, type Hearing, hear } from "./evaluate/hear.ts";
 import { RATE } from "./evaluate/meter.ts";
@@ -51,7 +52,8 @@ function tailOf(made: Made) {
 
 /** Where the player gets the plugins and the files of a song, and whom it tells that files are missing. The page sets them. */
 export const files = {
-  open: async (_module: string): Promise<Opened> => { throw new Error("there are no plugins"); },
+  /** `exact`: made sound comes as it was made, whatever the user chose for playing. */
+  open: async (_module: string, _exact?: boolean): Promise<Opened> => { throw new Error("there are no plugins"); },
   body: async (_sha256: string, _home: string): Promise<Blob | undefined> => undefined,
   absent: async (_home: string, _source: Pick<Made["sources"][number], "files" | "slots">): Promise<Missing[]> => [],
   sounds: (_audio: Made["audio"], _rate: number): AudioFile[] => { throw new Error("there are no audio files"); },
@@ -67,10 +69,10 @@ async function keptOf({ id, module, state, files: own, slots }: Made["sources"][
 }
 
 /** The plugins of a plan with their modules. The catalog names the instruments of the player, and a song its own files. */
-const sourcesOf = (made: Made) => Promise.all(made.sources.map(async (source): Promise<Source> => {
+const sourcesOf = (made: Made, exact = false) => Promise.all(made.sources.map(async (source): Promise<Source> => {
   const { files: _, state: __, slots: ___, ...plain } = source;
   if (source.module.startsWith("builtin:")) return plain;
-  const { module, resources, shared, renderer } = await files.open(source.module), reads = WebAssembly.Module.imports(module).some((i) => i.name === "asset_open");
+  const { module, resources, shared, renderer } = await files.open(source.module, exact), reads = WebAssembly.Module.imports(module).some((i) => i.name === "asset_open");
   // Plugins of the player share the memory of the engine. Others could damage it.
   return { ...plain, ...await keptOf(source, descriptorOf(module).id), ...(reads && { resources: async () => new Map<string, Uint8Array | Blob>([...resourcesOf(await filesOf(module)), ...resources]) }), ...(renderer && { renderer }), module, memory: shared ? "shared" : "isolated" };
 }));
@@ -85,10 +87,10 @@ function audioOf(made: Made, sampleRate: number): AudioFile[] {
   return list;
 }
 
-async function open(made: Made, sampleRate: number, mode: "realtime" | "offline") {
+async function open(made: Made, sampleRate: number, mode: "realtime" | "offline", exact = false) {
   const reason = unsupported();
   if (reason) throw new Error(`This page cannot play: ${reason}`);
-  const [engine, sources] = await Promise.all([engineAt(sampleRate), sourcesOf(made)]);
+  const [engine, sources] = await Promise.all([engineAt(sampleRate), sourcesOf(made, exact)]);
   return { song: await engine.load(made.plan, sources, { mode, audio: audioOf(made, sampleRate) }), tail: Math.ceil(tailOf(made) * sampleRate) };
 }
 
@@ -153,6 +155,25 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
 
 export type Playing = Awaited<ReturnType<typeof load>>;
 
+/** Seconds that a song without notes plays. */
+const LASTS = 3600;
+/** A song whose instrument gets its sound while it plays. It can be made before there is an output. */
+export async function live(made: Made, sampleRate: number): Promise<LiveSong> {
+  const sourcesFor = async (made: Made) => (await sourcesOf(made)).map((s) => (s.renderer ? { ...s, live: true } : s)), index = (made: Made) => made.plan.tracks[0].instrument!, reason = unsupported();
+  if (reason) throw new Error(`This page cannot play: ${reason}`);
+  const engine = await engineAt(sampleRate);
+  let sources = await sourcesFor(made), tail = tailOf(made);
+  const song = await engine.load(made.plan, sources, { mode: "realtime" });
+  return {
+    get edge() { return song.edge; }, get tail() { return tail; }, get voice() { return sources[index(made)]; },
+    pour: (at, audio) => song.pour(at, audio),
+    async connect(context) { (await song.connect(context)).connect(outOf(context)); },
+    async play() { song.setInteractive(true); await song.play({ frames: LASTS * sampleRate }); },
+    stop: () => song.stop(), steady: () => song.steady(), dispose: () => song.dispose(),
+    async update(next) { const own = await sourcesFor(next); await song.update(next.plan, own, { tail: LASTS * sampleRate }); [made, sources, tail] = [next, own, tailOf(next)]; },
+  };
+}
+
 /**
  * Makes the voices of a song before someone plays it, so that Play need not wait for them. Null for a song without any.
  * `done` never fails: Play tells what is wrong. `sampleRate` is only asked when it is needed.
@@ -169,10 +190,13 @@ async function onlySame(made: Made) {
   for (const { id, module } of made.sources) if (!module.startsWith("builtin:") && !sameEachTime(descriptorOf((await files.open(module)).module))) throw new Error(`${id} cannot make the same sound each time, which deterministic_dsp asks for`);
 }
 
+/** Whether sound of a sound server is as it was made (spec §71.7), not as it is while the song plays. */
+export interface Exact { exact?: boolean }
+
 /** The whole song, and at most `tailLimit` seconds of what sounds after it (spec §52.1). Uses the threads as fast as they go. */
-export async function render(made: Made, { sampleRate, tailLimit, deterministic }: Pick<Render, "sampleRate" | "tailLimit" | "deterministic">, audible: Audible, onProgress: (share: number) => void = () => {}): Promise<Sound> {
+export async function render(made: Made, { sampleRate, tailLimit, deterministic, exact }: Pick<Render, "sampleRate" | "tailLimit" | "deterministic"> & Exact, audible: Audible, onProgress: (share: number) => void = () => {}): Promise<Sound> {
   if (deterministic) await onlySame(made);
-  const { song, tail } = await open(made, sampleRate, "offline"), frames = song.length + Math.min(tail, Math.ceil(tailLimit * sampleRate));
+  const { song, tail } = await open(made, sampleRate, "offline", exact), frames = song.length + Math.min(tail, Math.ceil(tailLimit * sampleRate));
   try {
     const channels = [0, 1].map(() => new Float32Array(Math.ceil(frames / 128) * 128));
     let at = 0, first = 0;
@@ -188,9 +212,9 @@ export async function render(made: Made, { sampleRate, tailLimit, deterministic 
 /** Frames of a stem that are given on at once. */
 const PIECE = 1 << 16;
 /** Renders channels of the song one by one, but all in one go (spec §52.5). The mute and solo buttons are not heard. */
-export const stems = (made: Made, { sampleRate, tailLimit, deterministic, channels, tap }: Pick<Render, "sampleRate" | "tailLimit" | "deterministic" | "tap"> & { channels: string[] }): StemSource => async ({ begin, block, progress }) => {
+export const stems = (made: Made, { sampleRate, tailLimit, deterministic, channels, tap, exact }: Pick<Render, "sampleRate" | "tailLimit" | "deterministic" | "tap"> & Exact & { channels: string[] }): StemSource => async ({ begin, block, progress }) => {
   if (deterministic) await onlySame(made);
-  const { song, tail } = await open({ ...made, plan: withTaps(made, channels, tap) }, sampleRate, "offline"), frames = song.length + Math.min(tail, Math.ceil(tailLimit * sampleRate));
+  const { song, tail } = await open({ ...made, plan: withTaps(made, channels, tap) }, sampleRate, "offline", exact), frames = song.length + Math.min(tail, Math.ceil(tailLimit * sampleRate));
   try {
     begin(frames);
     const pieces = channels.map(() => [0, 1].map(() => new Float32Array(PIECE)));
@@ -214,6 +238,6 @@ export const stems = (made: Made, { sampleRate, tailLimit, deterministic, channe
 
 /** Renders for whoever measures the song. The mute and solo buttons are not heard. */
 export async function listening(made: Made, { taps, ...what }: Hearing & { taps: { name: string; tap: Tap }[] }, hearer: Hearer, signal: AbortSignal) {
-  const { song, tail } = await open({ ...made, plan: withTapsAt(made, taps) }, RATE, "offline");
+  const { song, tail } = await open({ ...made, plan: withTapsAt(made, taps) }, RATE, "offline", true);
   try { await hear(song, tail, taps.length, what, hearer, signal); } finally { await song.dispose(); }
 }

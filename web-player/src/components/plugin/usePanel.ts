@@ -40,7 +40,7 @@ export function usePanel(where: ComputedRef<Where>) {
   /** Two effects with one name have no place of their own, so nothing is kept for them. */
   const place = () => { const { channel, device, index } = where.value; if (index === null) return `${channel}.sound`; const all = desk.song?.channels.find((c) => c.name === channel)?.effects ?? []; return all.filter((e) => e.name === device.name).length === 1 ? `${channel}.effects.${device.name}` : null; };
 
-  let turn = 0;
+  let turn = 0, up = () => {};
   const end = () => { panel.value?.close(); panel.value = null; view.value = EMPTY; pictures.forEach((u) => URL.revokeObjectURL(u)); pictures.clear(); };
   watch([() => where.value.entry, () => where.value.channel, () => where.value.index] as const, async ([entry]) => {
     const mine = ++turn;
@@ -50,7 +50,7 @@ export function usePanel(where: ComputedRef<Where>) {
     if (mine !== turn) return;
     const next = new Panel(entry, made, now.value, {
       edit: (e) => desk.edit(operation(e)), preview: (values) => session.preview((source) => inTurn(source, putValues(at(), texts(values)))), calm: () => session.calm(), copy: (text) => navigator.clipboard.writeText(text),
-      note: (pitch) => hear.held(where.value.channel, pitch), hush: () => session.hush(),
+      note: (pitch) => { up(); up = hear.held(where.value.channel, pitch); }, hush: () => { up(); session.hush(); },
       menu(items, chosen, canvas) { const box = document.querySelector<HTMLElement>(`[data-canvas="${CSS.escape(canvas ?? "")}"]`) ?? (document.activeElement instanceof HTMLElement ? document.activeElement : document.body); desk.openMenu(box, items.map((i) => ({ label: `${i.checked ? "✓ " : ""}${i.label}`, off: i.enabled === false, run: () => chosen(i.id) }))); },
       pick, name: async (was) => (await actions.askName(i18n.global.t("screen.savePreset"), was)) ?? null, say: (detail) => session.say("error", "status.plugin", { plugin, detail }), log: (what, values) => session.log.add(what, values),
     }, {
