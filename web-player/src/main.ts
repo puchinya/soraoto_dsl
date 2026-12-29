@@ -15,6 +15,9 @@ import "./style.css";
 const found = pairIn(location.hash);
 if (location.hash.startsWith("#pair=")) history.replaceState(null, "", location.pathname + location.search);
 const pinia = createPinia(), app = createApp(App).use(pinia).use(i18n);
+// Before the first wait, so that an agent that looks early knows that there will be tools.
+const toolsMayCome = Promise.withResolvers<void>();
+void offerTools(toolsMayCome.promise, () => { desk.welcome = false; }).catch((e) => session.log.add("agent.failed", { message: String(e) }));
 await studio.start();
 await materials.look().catch(() => {});
 setTimeout(() => void tidy().catch(() => {}), 10_000);
@@ -35,6 +38,6 @@ if (example) { history.replaceState(null, "", location.pathname + location.searc
 void session.check();
 startSync();
 void (async () => { if (!found || !await pair(found)) void server.start(); })();
-void offerTools(() => { desk.welcome = false; }).catch((e) => session.log.add("agent.failed", { message: String(e) }));
+toolsMayCome.resolve();
 // Without it the app works the same, but only with a network.
 if (import.meta.env.PROD) navigator.serviceWorker?.register("sw.js").catch(() => {});
