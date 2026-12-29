@@ -94,6 +94,22 @@ test("comparing: only what the change did, and the line of it", async () => {
   await use("render_song", { from_bar: 4, to_bar: 4 }); const e = await use("compare_renders", { before: "r1", after: "r4", channel: "Bass" }); assert.equal(e.different_start, true); assert(e.rows.every((r: any) => r.masking || r.channel === "Bass"));
 });
 
+test("a voice: what stands out, every note, a change, and the answer after it", async () => {
+  const song = (curve = "") => `title: "Sung"\ntempo: 120\ntrack Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" }  effects { Reverb.room { mix: 0.2 } } }\ntrack Keys { sound: SuperSynth.ep_keys }\nsection A 2 {\n  Vocal { @2 c4 e${curve} | g4 _ | }\n  Vocal.lyrics { "ら り る" }\n  Keys { [c3 e g]:4 | [c3 e g]:4 | }\n}\n`;
+  const { use, counted } = await setUp({}, song()); await use("render_song", { before_effects: "Vocal" });
+  const whole = await use("measure_song", { about: "vocal", channel: "vocal" }), notes = await use("measure_song", { about: "vocal", channel: "Vocal", by: "note" }), cents = notes.columns.indexOf("cents");
+  assert.deepEqual([whole.channel, whole.sound, whole.notes, whole.pitch_measured, whole.smallest_reported.cents, notes.rows.length], ["Vocal", "before its effects", 3, 3, 40, 3], JSON.stringify(whole));
+  assert.deepEqual(notes.rows.map((r: unknown[]) => r.slice(0, 5)), [[1, 1, "c4", "ら", 6], [1, 3, "e4", "り", 6], [2, 1, "g4", "る", 6]]); for (const r of notes.rows) assert(Math.abs(r[cents]) < 20, JSON.stringify(r));
+  assert.equal((await use("measure_song", { about: "vocal", channel: "Vocal", by: "note", from_bar: 2 })).rows.length, 1); assert.equal((await use("measure_song", { about: "vocal", channel: "Vocal", by: "note", worst: 1 })).rows.length, 1);
+  const chords = await use("measure_song", { about: "vocal", channel: "Keys" }); assert.deepEqual([chords.pitch_measured, chords.no_pitch], [0, { "notes overlap": 6 }]);
+  for (const [input, why] of [[{}, /Channels: Vocal, Keys/], [{ channel: "master" }, /one voice/], [{ channel: "Vocal", by: "bar" }, /whole, note/], [{ channel: "Vocal", compare_to: "1" }, /compare_renders/]] as const) assert.match((await use("measure_song", { about: "vocal", ...input })).error, why);
+  assert.match((await use("measure_song", { about: "loudness", by: "note" })).error, /by is one of/);
+  await use("edit_song", { edits: [{ old_text: "c4 e |", new_text: "c4 e{ pitch_curve: curve { 1st 1st } } |" }] }); assert.equal((await use("measure_song", { about: "vocal", channel: "Vocal", by: "note" })).rows[0][4], "");
+  await use("render_song", { before_effects: "Vocal" }); const now = await use("measure_song", { about: "vocal", channel: "Vocal", by: "note" }); assert(Math.abs(now.rows[1][cents]) < 20, JSON.stringify(now));
+  const both = await use("compare_renders", { before: "r1", about: "vocal", channel: "Vocal" }); assert.deepEqual([both.before, both.after, both.notes, both.sound], ["r1", "r2", 3, "before its effects"]); assert.match((await use("compare_renders", { before: "r1", about: "x" })).error, /sound, vocal/);
+  assert.equal(counted.renders, 2);
+});
+
 test("going back: at once after the agent, and never over what the user did", async () => {
   const { use, session } = await setUp(), text = () => session.document!.text, first = text(); await use("render_song");
   assert.equal((await use("restore_render", { render: "r1" })).restored, false);

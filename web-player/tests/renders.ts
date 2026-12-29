@@ -23,7 +23,7 @@ export function memoryHands() {
     read: async (folder, name) => files.get(`${folder}/${name}`),
   }, async () => codec);
   const hands: Hands = {
-    begin: async (...a) => bench.begin(...a), write: (...a) => bench.write(...a), read: (...a) => bench.read(...a), drop() {},
+    begin: async (...a) => bench.begin(...a), write: (...a) => bench.write(...a), read: (...a) => bench.read(...a), voice: (...a) => bench.voice(...a), drop() {},
     async end() { const { tables, ...rest } = await bench.end(); return { tables: new Map(tables), ...rest }; },
     async remove(folder) { for (const name of files.keys()) if (name.startsWith(`${folder}/`)) files.delete(name); },
   };

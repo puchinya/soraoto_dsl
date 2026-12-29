@@ -1,6 +1,7 @@
 // Takes the sound of a render: measures it, packs it without a loss and keeps it as files. Runs on a thread of its own in the browser.
 import { type Codec, Decoder, Encoder } from "soraoto-wasm-codecs";
 import { Meter, RATE, type Table } from "./meter.ts";
+import { MARGIN, type Voice, follow } from "./voice.ts";
 
 /** Samples of one file: 5 seconds. Any place can be read without the rest. */
 export const PIECE = 5 * RATE;
@@ -69,5 +70,11 @@ export class Bench {
       } finally { decoder.close(); }
     }
     return [left, right];
+  }
+  /** Follows the voice in a tap, both sides together. */
+  async voice(folder: string, tap: number, from: number, to: number): Promise<Voice> {
+    const first = Math.max(0, from - MARGIN), [l, r] = await this.read(folder, tap, first, to + MARGIN), x = new Float32Array(to - from + 2 * MARGIN), at = first - from + MARGIN;
+    for (let i = 0; i < l.length; i++) x[at + i] = (l[i] + r[i]) / 2;
+    return follow(x, to - from);
   }
 }

@@ -2,6 +2,7 @@
 import type { Bench, Part } from "./bench.ts";
 import type { FromBench, ToBench } from "./evaluate.worker.ts";
 import type { Table } from "./meter.ts";
+import type { Voice } from "./voice.ts";
 
 /** What renders and listens to sound uses, on whatever threads it runs. */
 export interface Hands {
@@ -10,6 +11,8 @@ export interface Hands {
   write(tap: number, left: Float32Array<ArrayBuffer>, right: Float32Array<ArrayBuffer>): Promise<void> | void;
   end(): Promise<{ tables: Map<number, Table>; bytes: number; failed?: string }>;
   read(folder: string, tap: number, from: number, to: number): Promise<[Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>]>;
+  /** Follows the voice in a part of a tap. Parts that are asked for at once are shared among the threads. */
+  voice(folder: string, tap: number, from: number, to: number): Promise<Voice>;
   /** Forgets the render that goes on. */
   drop(): void;
   remove(folder: string): Promise<void>;
@@ -18,7 +21,7 @@ const THREADS = 2, WAITING = 64 << 20, REST = 30_000;
 
 /** Two threads that end when nobody has needed them for a while. */
 export function hands({ ready, remove }: { /** Before the first file of this tab. */ ready(): Promise<void>; remove(folder: string): Promise<void> }): Hands {
-  let threads: Worker[] = [], last = 0, waiting = 0, timer: ReturnType<typeof setTimeout> | undefined, room: { promise: Promise<void>; free(): void } | undefined, busy = false;
+  let threads: Worker[] = [], last = 0, waiting = 0, timer: ReturnType<typeof setTimeout> | undefined, room: { promise: Promise<void>; free(): void } | undefined, busy = false, turn = 0;
   const asked = new Map<number, { done(v: any): void; failed(e: Error): void }>();
   const freed = () => { if (waiting < WAITING / 2) { room?.free(); room = undefined; } };
   function close(why = "it was stopped") { threads.forEach((w) => w.terminate()); threads = []; for (const a of asked.values()) a.failed(new Error(why)); asked.clear(); waiting = 0; freed(); busy = false; }
@@ -47,6 +50,7 @@ export function hands({ ready, remove }: { /** Before the first file of this tab
       return { tables: new Map(all.flatMap((a) => a.tables)), bytes: all.reduce((n, a) => n + a.bytes, 0), ...(failed !== undefined && { failed }) };
     },
     read: (folder, tap, from, to) => ask(tap, { do: "read", folder, tap, from, to }),
+    voice: (folder, tap, from, to) => ask(turn++, { do: "voice", folder, tap, from, to }),
     drop: () => close(),
     remove,
   };

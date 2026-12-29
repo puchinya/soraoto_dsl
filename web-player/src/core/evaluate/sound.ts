@@ -186,7 +186,7 @@ export function faults(heard: Heard, range: Range, only?: string): Row[] {
 }
 
 /** The sample of a beat in the tables. */
-const clockOf = ({ song, range, at }: Heard) => { const zero = at[0] - secondsAt(song, barsOf(song).find((b) => b.bar === range.from)!.from) * RATE; return (beat: number) => zero + secondsAt(song, beat) * RATE; };
+export const clockOf = ({ song, range, at }: Heard) => { const zero = at[0] - secondsAt(song, barsOf(song).find((b) => b.bar === range.from)!.from) * RATE; return (beat: number) => zero + secondsAt(song, beat) * RATE; };
 /** The steps where a note of a channel begins, or any note for what mixes many of them. */
 function startsOf(heard: Heard, channel: string) {
   const own = heard.song.tracks.filter((t) => t.channel === channel), clock = clockOf(heard), out = new Set<number>();
