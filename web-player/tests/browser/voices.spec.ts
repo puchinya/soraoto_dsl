@@ -40,6 +40,23 @@ test("a song plays without a voice that fails, which can be tried again", async 
   await page.locator("#stopBtn").click();
 });
 
+test("a phone held upright tells in the banner what failed, and stays awake while it plays", async ({ page }) => {
+  await page.addInitScript(() => {
+    const held = ((window as any).held = [] as boolean[]);
+    Object.defineProperty(navigator, "wakeLock", { value: { async request() { const i = held.push(true) - 1; return { released: false, async release() { this.released = true; held[i] = false; } }; } } });
+  });
+  await open(page, "fail"); await page.setViewportSize({ width: 390, height: 844 });
+  const held = () => page.evaluate(() => (window as any).held as boolean[]), banner = page.locator("#banner");
+  expect(await held()).toEqual([]);
+  await page.locator("#playBtn").click(); await says(page, "status.voiceFailed"); expect(await held()).toEqual([true]);
+  await expect(banner).toContainText("this word cannot be sung"); await expect(page.locator(".bottom")).toHaveClass(/quiet/); await expect(page.locator("#failed, #renderAgain")).toHaveCount(0);
+  await banner.getByRole("button", { name: "Close" }).click(); await expect(banner).toHaveCount(0);
+  // The song ends by itself. Its reverb and releases sound on, but the display stays in the last bar.
+  const bars = await page.evaluate(async () => { let most = 0; const app = document.querySelector<HTMLElement>("#appRoot")!; let tail = false; while (app.dataset.mode !== "idle") { most = Math.max(most, Number(document.querySelector<HTMLInputElement>("#bar")!.value)); tail ||= app.dataset.tail === "true"; await new Promise(requestAnimationFrame); } return { most, tail }; });
+  expect(bars).toEqual({ most: 4, tail: true }); await expect.poll(held).toEqual([false]);
+  await page.locator("#playBtn").click(); await expect(banner).toContainText("this word cannot be sung"); await page.locator("#stopBtn").click(); await expect.poll(held).toEqual([false, false]);
+});
+
 test("an export has the voices", async ({ page }) => {
   await open(page, "la");
   const { bytes: wav } = await exported(page);

@@ -9,7 +9,7 @@ What to do when an item in :icon-export: **Save and export** is gray, or when no
 | **Export MIDI** | The song plays, or it has errors. Stop it and correct the errors |
 | **Export audio** | The song has errors, or this browser cannot play |
 
-The bottom left of the screen shows the number of errors. Click it for a list. To see why a browser cannot play, read [There is no sound](no-sound.md#cannot-play).
+The bottom left of the screen shows the number of errors. On a phone held upright, the banner at the top shows it. Click it for a list. To see why a browser cannot play, read [There is no sound](no-sound.md#cannot-play).
 
 ## The file is not there {#file}
 

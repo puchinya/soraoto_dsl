@@ -5,6 +5,7 @@ import { midi, session } from "./core/page.ts";
 import AskDialog from "./components/AskDialog.vue";
 import DefinitionsView from "./components/DefinitionsView.vue";
 import DockPane from "./components/DockPane.vue";
+import ErrorBanner from "./components/ErrorBanner.vue";
 import ExplorerPane from "./components/ExplorerPane.vue";
 import GridView from "./components/GridView.vue";
 import HelpPane from "./components/HelpPane.vue";
@@ -72,6 +73,7 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
       </section>
       <PluginBrowser v-if="showPlugins" />
     </main>
+    <ErrorBanner v-if="desk.upright" />
     <StatusBar @go="(from, to) => source?.go(from, to)" />
     <ScreenTabs v-if="desk.upright" />
     <WelcomeScreen v-if="desk.welcome" />

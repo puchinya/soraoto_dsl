@@ -211,8 +211,13 @@ for (const [width, height] of [[390, 844], [360, 740], [320, 568]]) test(`a phon
   await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Save and export" }).click(); await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Export MIDI", exact: true }).click()]); await expect(page.locator("#status")).toBeInViewport({ ratio: 1 });
   await expect(page.locator(".bottom")).toHaveClass(/quiet/, { timeout: 10_000 });
   await expect(page.locator("#problemsBtn")).toHaveCount(0);
-  await screen("source").click(); await write(page, SHORT.replace("tempo", "tempoo")); await screen("sections").click(); await expect(page.locator("#problemsBtn")).toBeVisible();
-  await page.locator("#problemsBtn").click(); await expect(page.locator("#problems")).toBeInViewport({ ratio: 1 }); await page.locator("#problems .lines button").first().click(); await expect(screen("source")).toHaveAttribute("aria-pressed", "true");
+  await screen("source").click(); await write(page, SHORT.replace("tempo", "tempoo")); await screen("sections").click(); await expect(page.locator("#banner")).toBeInViewport({ ratio: 1 });
+  // An error is in the banner below the bar, and not in the row.
+  const banner = await box("#banner"), top = await box(".top"); expect(banner.y).toBeGreaterThanOrEqual(top.y + top.height); expect(banner.x + banner.width).toBeLessThanOrEqual(width); expect([top.width, (await box("main")).width]).toEqual([width, width]);
+  await expect(page.locator(".bottom")).toHaveClass(/quiet/); await expect(page.locator("#status")).toHaveText("");
+  await page.locator("#banner").getByRole("button", { name: "Close" }).click(); await expect(page.locator("#banner")).toHaveCount(0);
+  await page.locator("#playBtn").click(); await expect(page.locator("#banner")).toContainText("1 error(s)");
+  await page.locator("#banner").getByRole("button", { name: "See the list" }).click(); await expect(page.locator("#banner")).toHaveCount(0); await expect(page.locator("#problems")).toBeInViewport({ ratio: 1 }); await page.locator("#problems .lines button").first().click(); await expect(screen("source")).toHaveAttribute("aria-pressed", "true");
   const row = await box(".bottom"); expect(Math.round(row.y + row.height)).toBe(Math.round((await box(".screens")).y));
 });
 

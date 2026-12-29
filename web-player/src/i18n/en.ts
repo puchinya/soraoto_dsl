@@ -151,5 +151,5 @@ export const en: Messages = {
   legal: { licenses: "License", "third-party-licenses": "Third-party licenses", terms: "Terms of Service", privacy: "Privacy Policy", source: "Source code (GitHub)" },
   log: { about: "Helps to find out what went wrong. Nothing of it leaves this page.", clear: "Clear", copy: "Copy" },
   source: { title: "Source" },
-  problems: { title: "Errors and warnings", hint: "Click to go to the line", line: "Line {line}", errors: "Errors: {n}", warnings: "Warnings: {n}", none: "No errors", cannotPlay: "This page cannot play: {reason}" },
+  problems: { title: "Errors and warnings", hint: "Click to go to the line", see: "See the list", track: "Open the track", line: "Line {line}", errors: "Errors: {n}", warnings: "Warnings: {n}", none: "No errors", cannotPlay: "This page cannot play: {reason}" },
 };

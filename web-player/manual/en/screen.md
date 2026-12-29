@@ -63,7 +63,7 @@ When you hold a phone upright, the buttons that switch the screen are at the bot
 
 Plugins, exports, the metronome, settings and help are together under :icon-dots: **More** at the top right.
 
-Messages, such as mistakes and finished exports, appear just above the buttons that switch the screen, only when there are any. Tap the number of mistakes to open the list.
+Errors appear in a banner just below the top bar. Tap **See the list** to open the list of mistakes in the song, or :icon-close: **Close** to hide the banner. Other messages, such as finished exports, appear just above the buttons that switch the screen, only when there are any.
 
 When you hold it on its side, the editor opens on top of the table. Tap :icon-close: **Hide the editor** to go back to the table.
 

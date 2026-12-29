@@ -12,6 +12,10 @@ How to move to the part you want to hear and cycle it while you edit.
 
 **Play** is green while the song plays. Click it again to play from the start, or from the start of the cycle.
 
+At the end of the song, it plays on until the reverb has faded, and then stops. Meanwhile **Bar** and the time stay at the end of the song.
+
+While a song plays, the screen does not turn off by itself, so a phone does not stop halfway. The song may still stop when you turn the screen off yourself, or when the battery is low. Then click :icon-play: **Play** to go on from there.
+
 ## Move to the part you want to hear {#move}
 
 - Click the name of a section in the **Arrangement** above the table of sections. The one where the song is now is green.

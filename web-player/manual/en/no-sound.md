@@ -11,7 +11,7 @@ When you click play and hear nothing, go through this page from the top.
 
 ## The play button does not work {#cannot-play}
 
-If the bottom left of the screen says “This page cannot play”, the browser lacks something that soraoto needs. Use a recent version of Chrome, Edge, Firefox or Safari. The address of the page also has to begin with `https://`.
+If the bottom left of the screen, or the banner at the top, says “This page cannot play”, the browser lacks something that soraoto needs. Use a recent version of Chrome, Edge, Firefox or Safari. The address of the page also has to begin with `https://`.
 
 If it shows a number of errors, click it to see them. A song that has nothing left to play stays silent until you correct the errors.
 
@@ -24,7 +24,9 @@ If it shows a number of errors, click it to see them. A song that has nothing le
 3. Open **Audio** in :icon-settings: **Settings**, and set **Output** to **The usual one of the device**.
 4. In the same place, set **Loudest level** to **No limit**.
 
-## Messages at the bottom of the screen {#messages}
+## Messages on the screen {#messages}
+
+Messages appear at the bottom of the screen. On a phone held upright, errors appear in a banner at the top.
 
 | Message | What to do |
 |---|---|
