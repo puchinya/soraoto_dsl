@@ -1,0 +1,28 @@
+// Where the operator's screen is published. Always name the place: `--config wrangler.admin.jsonc --env dev` or `--env production`.
+// It has the database of the broker (`wrangler.jsonc`) and nothing else of it. The tables belong to the broker.
+{
+  "$schema": "https://unpkg.com/wrangler@4.177.0/config-schema.json",
+  "name": "soraoto-link-admin",
+  "main": "src/admin/index.ts",
+  "compatibility_date": "2026-12-17",
+  // Access guards only the address below.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Names of people pass through.
+  "observability": { "enabled": false },
+  "rules": [{ "type": "Text", "globs": ["**/*.html", "**/*.css", "**/*.client.js"], "fallthrough": false }],
+  "env": {
+    "dev": {
+      "name": "soraoto-link-admin-dev",
+      "routes": [{ "pattern": "linkdev-admin.soraoto.app", "custom_domain": true }],
+      "d1_databases": [{ "binding": "DB", "database_name": "soraoto-link-dev", "database_id": "e3002804-5f4d-4890-9569-3183d17d4b50" }],
+      "vars": { "PERIOD_DAY": "28", "PLACE": "dev" }
+    },
+    "production": {
+      "name": "soraoto-link-admin",
+      "routes": [{ "pattern": "link-admin.soraoto.app", "custom_domain": true }],
+      "d1_databases": [{ "binding": "DB", "database_name": "soraoto-link", "database_id": "bb52a09e-f375-4de4-a5af-6f3858fd78ea" }],
+      "vars": { "PERIOD_DAY": "28", "PLACE": "production" }
+    }
+  }
+}

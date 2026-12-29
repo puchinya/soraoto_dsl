@@ -18,9 +18,13 @@ export const TURN_PASSWORD = "turn-password-value";
 
 type Cloud = { issued: { username: string; tag: string; ttl: number }[]; revoked: string[]; usage: Map<string, number>; requests: number; queries: string[]; down: Set<"turn" | "usage" | "revoke"> };
 
-export async function start(vars: Record<string, string> = {}) {
+export async function start(vars: Record<string, string> = {}, admin?: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), "soraoto-link-"));
-  execFileSync("npx", ["wrangler", "deploy", "--dry-run", "--env", "dev", "--outdir", dir], { cwd: root, stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+  const build = (config: string, to: string) => execFileSync("npx", ["wrangler", "deploy", "--dry-run", "--config", config, "--env", "dev", "--outdir", to], { cwd: root, stdio: "pipe", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+  build("wrangler.jsonc", dir);
+  // The operator's screen has the same database.
+  const screen = join(dir, "admin");
+  if (admin) build("wrangler.admin.jsonc", screen);
 
   const cloud: Cloud = { issued: [], revoked: [], usage: new Map(), requests: 0, queries: [], down: new Set() };
   const server = createServer((req, res) => {
@@ -50,19 +54,23 @@ export async function start(vars: Record<string, string> = {}) {
   const cloudUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   const { workerOptions: o } = workerOptions(join(root, "wrangler.jsonc"), "dev");
+  const { workerOptions: a } = workerOptions(join(root, "wrangler.admin.jsonc"), "dev");
   const said: string[] = [];
   const mf = new Miniflare(convert({
     workers: [{ ...o, modules: [{ type: "ESModule", path: join(dir, "index.js") }], modulesRoot: dir, routes: undefined, name: "link",
-    bindings: { ...(o.bindings as object), ...SECRETS, PERIOD_DAY: "1", TURN_API: `${cloudUrl}/turn`, USAGE_API: `${cloudUrl}/usage`, ...vars } }],
+    bindings: { ...(o.bindings as object), ...SECRETS, PERIOD_DAY: "1", TURN_API: `${cloudUrl}/turn`, USAGE_API: `${cloudUrl}/usage`, ...vars } },
+    ...(admin ? [{ ...a, modules: [{ type: "ESModule", path: join(screen, "index.js") }, ...readdirSync(screen).filter(f => /\.(html|css|client\.js)$/.test(f)).map(f => ({ type: "Text", path: join(screen, f) }))], modulesRoot: screen, routes: undefined, name: "admin", bindings: { ...(a.bindings as object), PERIOD_DAY: "1", ...admin } }] : [])],
     handleRuntimeStdio: (out: NodeJS.ReadableStream, err: NodeJS.ReadableStream) => { for (const s of [out, err]) s.on("data", d => said.push(String(d))); },
   } as unknown as Parameters<typeof convert>[0]));
   const url = (await mf.ready).href.replace("http", "ws"), db = await mf.getD1Database("DB");
   for (const f of readdirSync(join(root, "migrations")).sort()) for (const s of split(readFileSync(join(root, "migrations", f), "utf8"))) await db.prepare(s).run();
-  const worker = await mf.getWorker();
+  const worker = await mf.getWorker("link");
 
   let ip = 0;
   return {
     cloud, db, said, url,
+    /** Asks the operator's screen. Miniflare itself refuses an `Origin` that is not of this computer. */
+    screen: async (path: string, set: RequestInit = {}) => (await mf.getWorker("admin")).fetch(`http://localhost${path}`, set as object) as unknown as Promise<Response>,
     /** One run of what happens every minute. */
     tend: (at: number) => worker.scheduled({ scheduledTime: new Date(at), cron: "* * * * *" }),
     sleep: (room: string) => mf.unsafeEvictDurableObject("link", "Room", { name: room, webSockets: "hibernate" }),

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>中継の管理</title>
+<link rel="stylesheet" href="/page.css">
+<script type="module" src="/page.js"></script>
+<header><h1>中継の管理 <small id="place"></small></h1><button id="again">読み込み直す</button><button id="issue" class="main">コードを発行</button></header>
+<p id="said" role="status"></p>
+<main>
+  <section id="all" aria-label="全体の使用量"></section>
+  <div id="both">
+    <section id="codes" aria-label="登録コード">
+      <div class="row">
+        <input id="find" type="search" aria-label="検索" placeholder="名前、メモ、項目で検索">
+        <select id="only" aria-label="状態"><option value="">有効なものすべて</option><option value="used">使用中</option><option value="unused">未使用</option><option value="stopped">停止中</option><option value="ended">終わったもの</option></select>
+        <select id="order" aria-label="並び順"><option value="month">今月の使用量が多い順</option><option value="today">今日の使用量が多い順</option><option value="new">新しい順</option><option value="name">名前の順</option></select>
+      </div>
+      <ul id="list"></ul>
+    </section>
+    <section id="one" aria-label="選んだコード" hidden></section>
+  </div>
+  <p class="note">使用量は推計で、数分遅れます。日付はUTCで、日本時間の午前9時に変わります。直接つながったときの通信は、ここには出ません。</p>
+</main>
+<noscript>JavaScriptを有効にしてください。</noscript>
+</html>
