@@ -4,20 +4,41 @@
 
 ## 使う前に {#before}
 
-- Appleシリコンを載せた、macOS 13以降のMacが要ります。Windows用は、まだありません。
+- Appleシリコンを載せたmacOS 13以降のMacか、64ビット(x64)のWindows 10・11のパソコンが要ります。
 - 同じパソコンの中でつなぐときは、ChromeかFirefoxを使います。Safariはつなげません。ノートと歌詞を外へは送りません。
 - スマートフォンとタブレットには、サーバーを入れられません。サーバーを入れたパソコンに[外からつなぐ](sound-server.md#phone)と使えます。Safariでもつながります。
 
 ## サーバーを入れる {#install}
 
-サーバーは、GitHubで無料で配布しています。
+サーバーは、GitHubで無料で配布しています。[音源サーバーの配布ページ](https://github.com/puchinya/soraoto_sound_server/releases/latest)を開き、「Assets」の中から、パソコンに合うファイルをダウンロードします。
 
-1. [音源サーバーの配布ページ](https://github.com/puchinya/soraoto_sound_server/releases/latest)を開きます。
-2. 「Assets」の中の「SoraotoSoundServer-macos.zip」を押して、ダウンロードします。
-3. ダウンロードしたファイルを開き、出てきた「SoraotoSoundServer」を、「アプリケーション」フォルダーへ移します。
-4. 「SoraotoSoundServer」を開きます。インターネットから入手したアプリだと確かめる画面が出たら、「開く」を押します。
+| パソコン | ファイル |
+|---|---|
+| Mac | 「SoraotoSoundServer-macos.dmg」 |
+| Windows | 「SoraotoSoundServer-windows-x64-setup.exe」 |
 
-窓は開かず、画面の一番上のメニューバーにアイコンが出れば、動いています。アイコンを押すと、状態を見たり、「ログイン時に起動」を選んだりできます。
+新しい版にするときも、同じ手順で上書きします。Macでは、先にサーバーを終了します。
+
+### Macに入れる {#install-mac}
+
+1. ダウンロードした「SoraotoSoundServer-macos.dmg」を開きます。
+2. 出てきた窓の「SoraotoSoundServer」を、「Applications」へドラッグします。
+3. 「アプリケーション」フォルダーの「SoraotoSoundServer」を開きます。インターネットから入手したアプリだと確かめる画面が出たら、「開く」を押します。
+
+窓は開かず、画面の一番上のメニューバーにアイコンが出れば、動いています。
+
+### Windowsに入れる {#install-windows}
+
+1. ダウンロードした「SoraotoSoundServer-windows-x64-setup.exe」を開きます。
+2. 「WindowsによってPCが保護されました」と出たら、配布ページから入手したファイルだと確かめてから、「詳細情報」、「実行」の順に押します。
+3. 画面の案内に沿って進めます。必要な部品「Windows App Runtime」がないときは、自動でダウンロードします。
+4. 最後の画面で、「SoraotoSoundServer」を実行する項目を選んだまま、「完了」を押します。
+
+窓は開かず、画面の右下の通知領域にアイコンが出れば、動いています。見えないときは、「^」を押すと出ます。
+
+### サーバーのアイコン {#icon}
+
+アイコンを押すと、状態を見たり、「ログイン時に起動」や「起動中はスリープしない」を選んだりできます。
 
 使い方の詳しい説明とソースコードは、[音源サーバーのページ](https://github.com/puchinya/soraoto_sound_server)にあります。
 
@@ -35,7 +56,7 @@
 
 スマートフォンやタブレットから、サーバーを入れたパソコンの音源を使えます。外出先からもつながります。
 
-1. パソコンのメニューバーにあるサーバーのアイコンから「スマホとつなぐ」を開き、「QRコードを表示」を押します。
+1. パソコンで[サーバーのアイコン](sound-server.md#icon)を押して「スマホとつなぐ」を開き、「QRコードを表示」を押します。
 2. スマートフォンのカメラでQRコードを読み取り、出たリンクを開きます。
 3. **このPCにつなぎますか？**と出たら、**つなぐ**を押します。
 
