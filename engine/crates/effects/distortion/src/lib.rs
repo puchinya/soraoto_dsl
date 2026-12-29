@@ -5,6 +5,7 @@
 #![no_std]
 use soraoto_dsp::{
     biquad::{Biquad, KeyFilter, Shape, State},
+    curve::Curve,
     delay::DelayLine,
     math::db_to_gain,
     oversample::{Channel, Filters, LATENCY},
@@ -21,45 +22,12 @@ const OUT: u32 = 2;
 const DC_HZ: f64 = 5.0;
 const NO_TONE: f32 = 20000.0;
 
-#[derive(Copy, Clone)]
-enum Curve {
-    /// x / sqrt(1 + x^2) around a point off its middle, less its value there.
-    Soft { bias: f32, rest: f32 },
-    /// The input times a gain, cut off at two levels.
-    Clip { gain: f32, low: f32, high: f32 },
-}
-
-impl Curve {
-    fn of(mode: f32) -> Self {
-        match mode as u32 {
-            0 => Curve::Soft { bias: 0.5, rest: 0.447_213_6 },
-            1 => Curve::Soft { bias: 0.0, rest: 0.0 },
-            2 => Curve::Clip { gain: 1.0, low: -1.0, high: 1.0 },
-            _ => Curve::Clip { gain: 1.0, low: -0.5, high: 1.0 },
-        }
-    }
-
-    /// The mean of the curve between each sample and the one before it.
-    #[inline(always)]
-    fn mean(self, x: F32x4, last: &mut f32) -> F32x4 {
-        let v = F32x4::splat;
-        let [a, b, c, d] = x.to_array();
-        let before = F32x4::new([core::mem::replace(last, d), a, b, c]);
-        match self {
-            // The integral is sqrt(1 + x^2). Its difference over that of x has no difference left in it.
-            Curve::Soft { bias, rest } => {
-                let (x, before) = (x + v(bias), before + v(bias));
-                (x + before) / ((v(1.0) + x * x).sqrt() + (v(1.0) + before * before).sqrt()) - v(rest)
-            }
-            Curve::Clip { gain, low, high } => {
-                let (x, before) = (x * v(gain), before * v(gain));
-                let (y, was) = (x.clamp(v(low), v(high)), before.clamp(v(low), v(high)));
-                let step = x - before;
-                // Of a step this small, both ends are on the same side of the corner.
-                let step = step.abs().select_gt(v(1e-20), step, v(1.0));
-                y + (y - was) / step * (before - (y + was) * v(0.5))
-            }
-        }
+fn curve(mode: f32) -> Curve {
+    match mode as u32 {
+        0 => Curve::soft(0.5),
+        1 => Curve::soft(0.0),
+        2 => Curve::Clip { gain: 1.0, low: -1.0, high: 1.0 },
+        _ => Curve::Clip { gain: 1.0, low: -0.5, high: 1.0 },
     }
 }
 
@@ -119,7 +87,7 @@ impl Plugin for Distortion {
         self.values.each(frames, |range, &[mode, drive, low, high, output, mix]| {
             low_cut.tune(Shape::HighPass, low, rate);
             tone.tune(Shape::LowPass, if high >= NO_TONE { 0.0 } else { high }, rate);
-            let (curve, drive, wet, dry) = (Curve::of(mode), F32x4::splat(db_to_gain(drive)), db_to_gain(output) * mix, 1.0 - mix);
+            let (curve, drive, wet, dry) = (curve(mode), F32x4::splat(db_to_gain(drive)), db_to_gain(output) * mix, 1.0 - mix);
             for i in range {
                 let [l, r] = low_cut.run([in_l[i] as f64, in_r[i] as f64]);
                 let l = left.run(filters, l as f32, |x| curve.mean(x * drive, last_l));
@@ -163,35 +131,17 @@ impl Plugin for Distortion {
 mod tests {
     extern crate std;
     use super::*;
-    use soraoto_plugin_sdk::testing::{Rig, Stereo};
-    use std::{f64::consts::TAU, vec, vec::Vec};
+    use soraoto_plugin_sdk::testing::{folded, sine, Rig};
+    use std::vec;
 
     const RATE: f32 = 48000.0;
-
-    fn sine(hz: f64, level: f32, frames: usize) -> Stereo {
-        let x: Vec<f32> = (0..frames).map(|i| level * (TAU * hz * i as f64 / RATE as f64).sin() as f32).collect();
-        [x.clone(), x]
-    }
-    fn power(x: &[f32], hz: f64) -> f64 {
-        let (s, c) = x.iter().enumerate().fold((0.0, 0.0), |(s, c), (i, v)| {
-            let (a, b) = (TAU * hz * i as f64 / RATE as f64).sin_cos();
-            (s + *v as f64 * a, c + *v as f64 * b)
-        });
-        (s * s + c * c).sqrt() * 2.0 / x.len() as f64
-    }
 
     /// The tolerance of the specification (§8).
     #[test]
     fn what_folds_back_is_quiet() {
-        // One period of the lowest common tone: every harmonic and everything folded back lies on a multiple of 50 Hz.
         for mode in 0..4 {
             for (hz, most) in [(1050.0, -80.0), (5050.0, -50.0)] {
-                let mut rig = Rig::<Distortion>::new(RATE).with(&[(1, mode as f32), (2, 24.0), (4, NO_TONE), (5, 0.0)]);
-                let [l, _] = rig.run(&[(IN, &sine(hz, 1.0, 96000))], OUT);
-                let end = &l[96000 - 9600..];
-                let first = power(end, hz);
-                let worst = (1..400).map(|k| k as f64 * 50.0).filter(|f| f % hz != 0.0).map(|f| power(end, f)).fold(0.0, f64::max);
-                let db = 20.0 * (worst / first).log10();
+                let db = folded::<Distortion>(&[(1, mode as f32), (2, 24.0), (4, NO_TONE), (5, 0.0)], IN, OUT, hz);
                 std::println!("mode {mode}, {hz} Hz: {db:.1} dB");
                 assert!(db < most, "mode {mode}, {hz} Hz: {db} dB");
             }

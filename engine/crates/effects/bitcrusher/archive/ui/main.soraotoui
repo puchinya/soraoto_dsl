@@ -1,0 +1,11 @@
+ui Bitcrusher {
+  use plugin
+  row {
+    gap: 8
+    knob bits
+    knob sample_rate
+    knob drive
+    knob output
+    knob mix
+  }
+}

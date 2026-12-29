@@ -1,0 +1,18 @@
+{
+  "air": {
+    "id": 2108444660, "comment": "Only the top, for acoustic guitars and mixes", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Exciter", "soraoto.engine": "soraoto.exciter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"mode": "tape", "frequency": 7500.0, "drive": 20.0, "harmonics": 0.12}
+  },
+  "drum_snap": {
+    "id": 153008170, "comment": "More snap for snares and hats", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Exciter", "soraoto.engine": "soraoto.exciter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"frequency": 3500.0, "drive": 22.0, "harmonics": 0.22}
+  },
+  "master": {
+    "id": 4017757643, "comment": "A little clarity for a whole mix", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Exciter", "soraoto.engine": "soraoto.exciter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"mode": "tape", "frequency": 6000.0, "drive": 14.0, "harmonics": 0.08}
+  },
+  "vocal_presence": {
+    "id": 3354517273, "comment": "Brings a voice forward", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Exciter", "soraoto.engine": "soraoto.exciter", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"frequency": 3000.0, "drive": 16.0, "harmonics": 0.15}
+  }
+}

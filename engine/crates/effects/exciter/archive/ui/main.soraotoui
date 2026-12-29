@@ -1,0 +1,10 @@
+ui Exciter {
+  use plugin
+  row {
+    gap: 8
+    select mode
+    knob frequency
+    knob drive
+    knob harmonics
+  }
+}

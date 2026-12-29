@@ -1,0 +1,234 @@
+{
+ "abi_major": 1,
+ "abi_minor": 0,
+ "id": "soraoto.exciter",
+ "vendor": "soraotoDSL",
+ "name": "Exciter",
+ "description": "Makes new overtones from the highs and adds them, so that a dull sound becomes clear without a louder treble. For vocals, acoustic guitars and the master.",
+ "categories": [],
+ "tags": [
+  "clarity",
+  "air",
+  "dull recordings"
+ ],
+ "homepage": null,
+ "kinds": [
+  "effect"
+ ],
+ "max_instances": 64,
+ "compatible_plugin_ids": [],
+ "required_wasm_features": [
+  "simd128",
+  "shared-memory"
+ ],
+ "required_host_features": [],
+ "optional_host_features": [],
+ "process_context_requirements": [],
+ "supports_f64": false,
+ "supports_in_place": false,
+ "deterministic_dsp": true,
+ "distributable": false,
+ "process_modes": [
+  "realtime",
+  "offline"
+ ],
+ "io_modes": [
+  "advanced",
+  "offline"
+ ],
+ "units": [
+  {
+   "id": 0,
+   "parent_id": null,
+   "name": "Root",
+   "program_list_id": null
+  }
+ ],
+ "audio_buses": [
+  {
+   "id": 1,
+   "name": "Main In",
+   "unit_id": 0,
+   "direction": "input",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Main Out",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "main",
+   "sample_semantics": "audio",
+   "default_active": true,
+   "required": true,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  }
+ ],
+ "event_buses": [],
+ "routing_hints": [],
+ "parameters": [
+  {
+   "id": 1,
+   "path": "mode",
+   "name": "Mode",
+   "description": "Kind of overtones.",
+   "unit_id": 0,
+   "type": "enum",
+   "unit": "none",
+   "default": "tube",
+   "min": null,
+   "max": null,
+   "enum_values": [
+    "tube",
+    "tape"
+   ],
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "step",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null,
+   "enum_descriptions": [
+    "Even and odd overtones. Warm and full.",
+    "Only odd overtones. Clear and tight."
+   ]
+  },
+  {
+   "id": 2,
+   "path": "frequency",
+   "name": "Frequency",
+   "description": "From here up it makes overtones. 3000 Hz brings voices forward, 7000 Hz adds only air.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "hz",
+   "default": 4000.0,
+   "min": 1000.0,
+   "max": 12000.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "log"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 3,
+   "path": "drive",
+   "name": "Drive",
+   "description": "How strongly it bends the highs. More drive makes more and denser overtones.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "db",
+   "default": 18.0,
+   "min": 0.0,
+   "max": 36.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  },
+  {
+   "id": 4,
+   "path": "harmonics",
+   "name": "Harmonics",
+   "description": "How much is added. 0.1 is hardly noticed, 0.4 is clear.",
+   "unit_id": 0,
+   "type": "float",
+   "unit": "norm",
+   "default": 0.15,
+   "min": 0.0,
+   "max": 1.0,
+   "enum_values": null,
+   "scale": {
+    "kind": "linear"
+   },
+   "interpolation": "linear",
+   "automation": "sample_accurate",
+   "modulation": {
+    "kind": "none"
+   },
+   "read_only": false,
+   "hidden": false,
+   "meter": false,
+   "bypass": false,
+   "program_selector": false,
+   "wrap_around": false,
+   "list": false,
+   "function": null,
+   "display_precision": null
+  }
+ ],
+ "controllers": [],
+ "note_expressions": [],
+ "articulations": [],
+ "key_switches": [],
+ "physical_ui_mappings": [],
+ "orchestral_articulations": [],
+ "controller_mappings": [],
+ "remote_representations": [],
+ "data_exchange_queues": [],
+ "parameter_aliases": [],
+ "prefetch_support": "never",
+ "prefetch_support_current": null,
+ "max_event_output_per_block": 0,
+ "max_host_requests_per_block": 0,
+ "max_asset_requests_per_block": 0,
+ "max_data_exchange_packets_per_block": 0
+}

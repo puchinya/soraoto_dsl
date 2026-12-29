@@ -1,0 +1,18 @@
+{
+  "console": {
+    "id": 3103307546, "comment": "An old game console, for leads and basses", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Bitcrusher", "soraoto.engine": "soraoto.bitcrusher", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"bits": 6.0, "sample_rate": 11000.0}
+  },
+  "destroy": {
+    "id": 4071751383, "comment": "Hardly a tone left, for fills and breaks", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Bitcrusher", "soraoto.engine": "soraoto.bitcrusher", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"bits": 3.0, "sample_rate": 2500.0, "drive": 6.0, "output": -6.0}
+  },
+  "dust": {
+    "id": 798944324, "comment": "A little dirt beside the original", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Bitcrusher", "soraoto.engine": "soraoto.bitcrusher", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"bits": 7.0, "sample_rate": 9000.0, "mix": 0.35}
+  },
+  "sampler": {
+    "id": 3765313357, "comment": "The grain of an eighties sampler, for drums", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Bitcrusher", "soraoto.engine": "soraoto.bitcrusher", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"bits": 12.0, "sample_rate": 26000.0, "drive": 3.0, "output": -2.0}
+  }
+}

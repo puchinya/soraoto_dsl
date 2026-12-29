@@ -47,7 +47,12 @@ impl DelayLine {
 #[inline(always)]
 pub fn cubic_x4(line: &DelayLine, buffers: [&[f32]; 4], delay: F32x4) -> F32x4 {
     let whole = delay.floor();
-    let (t, at) = (delay - whole, whole.to_indices());
+    cubic_at(line, buffers, whole.to_indices(), delay - whole)
+}
+
+/// The same with the whole samples of the delays and what is over them, for long delays that move slowly.
+#[inline(always)]
+pub fn cubic_at(line: &DelayLine, buffers: [&[f32]; 4], at: [usize; 4], t: F32x4) -> F32x4 {
     let rows = core::array::from_fn(|k| {
         let (b, at) = (buffers[k], at[k]);
         F32x4::new([line.read(b, at), line.read(b, at + 1), line.read(b, at + 2), line.read(b, at + 3)])

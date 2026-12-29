@@ -1,0 +1,22 @@
+{
+  "bass_growl": {
+    "id": 2417848267, "comment": "A bass that also speaks on small speakers", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Amp Simulator", "soraoto.engine": "soraoto.amp-simulator", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"model": "bass", "drive": 16.0, "middle": 2.0, "cabinet": "bass", "output": -6.0}
+  },
+  "clean_combo": {
+    "id": 3801240306, "comment": "A warm clean guitar", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Amp Simulator", "soraoto.engine": "soraoto.amp-simulator", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"model": "clean", "drive": 6.0, "treble": 2.0, "cabinet": "combo", "output": -2.0}
+  },
+  "crunch_stack": {
+    "id": 4230950355, "comment": "Rock chords and riffs", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Amp Simulator", "soraoto.engine": "soraoto.amp-simulator", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"model": "crunch", "drive": 18.0, "cabinet": "stack"}
+  },
+  "lead_stack": {
+    "id": 1166056192, "comment": "A long, singing solo", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Amp Simulator", "soraoto.engine": "soraoto.amp-simulator", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"model": "lead", "drive": 24.0, "middle": 3.0, "cabinet": "stack", "output": -10.0}
+  },
+  "metal": {
+    "id": 2205782485, "comment": "Tight and scooped, for heavy riffs", "tags": ["factory", "effect"], "attributes": {"soraoto.family": "Soraoto Amp Simulator", "soraoto.engine": "soraoto.amp-simulator", "soraoto.polyphony": "1", "soraoto.cpu_class": "low"},
+    "values": {"model": "lead", "drive": 30.0, "bass": 3.0, "middle": -5.0, "treble": 4.0, "cabinet": "stack", "output": -10.0}
+  }
+}

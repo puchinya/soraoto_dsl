@@ -257,7 +257,7 @@ Cross-Origin-Embedder-Policy: require-corp
 
 ## 11. 内蔵エフェクト
 
-標準エフェクト19個を内蔵し、`builtin:soraoto/…`で指定する。一覧と動作は[標準エフェクト仕様](../plugins/effects/standard-effects-spec.md)が定める。音源は内蔵しない。
+標準エフェクト24個を内蔵し、`builtin:soraoto/…`で指定する。一覧と動作は[標準エフェクト仕様](../plugins/effects/standard-effects-spec.md)が定める。音源は内蔵しない。
 
 ## 12. 対応しないもの
 

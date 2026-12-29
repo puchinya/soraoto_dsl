@@ -41,6 +41,11 @@ effects! {
     16 "builtin:soraoto/expander" soraoto_fx_expander::Expander,
     17 "builtin:soraoto/de-esser" soraoto_fx_de_esser::DeEsser,
     18 "builtin:soraoto/enveloper" soraoto_fx_enveloper::Enveloper,
+    19 "builtin:soraoto/multiband-compressor" soraoto_fx_multiband_compressor::MultibandCompressor,
+    20 "builtin:soraoto/amp-simulator" soraoto_fx_amp_simulator::AmpSimulator,
+    21 "builtin:soraoto/bitcrusher" soraoto_fx_bitcrusher::Bitcrusher,
+    22 "builtin:soraoto/exciter" soraoto_fx_exciter::Exciter,
+    23 "builtin:soraoto/pitch-shifter" soraoto_fx_pitch_shifter::PitchShifter,
 }
 
 /// Result of a processing call, or an ABI status.

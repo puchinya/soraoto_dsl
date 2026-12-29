@@ -1732,6 +1732,91 @@
           }
         },
         {
+          "id": "multiband-compressor",
+          "words": {
+            "ja": [
+              "マルチバンド",
+              "コンプレッサー",
+              "マスタリング",
+              "帯域"
+            ],
+            "en": [
+              "multiband",
+              "multipressor",
+              "mastering",
+              "dynamics"
+            ]
+          }
+        },
+        {
+          "id": "amp-simulator",
+          "words": {
+            "ja": [
+              "アンプ",
+              "ギターアンプ",
+              "ベースアンプ",
+              "キャビネット"
+            ],
+            "en": [
+              "amp",
+              "guitar",
+              "cabinet",
+              "overdrive"
+            ]
+          }
+        },
+        {
+          "id": "bitcrusher",
+          "words": {
+            "ja": [
+              "ビットクラッシャー",
+              "ローファイ",
+              "8ビット",
+              "サンプラー"
+            ],
+            "en": [
+              "lo-fi",
+              "8-bit",
+              "downsampling",
+              "retro"
+            ]
+          }
+        },
+        {
+          "id": "exciter",
+          "words": {
+            "ja": [
+              "エキサイター",
+              "倍音",
+              "抜け",
+              "明るさ"
+            ],
+            "en": [
+              "harmonics",
+              "clarity",
+              "presence",
+              "enhancer"
+            ]
+          }
+        },
+        {
+          "id": "pitch-shifter",
+          "words": {
+            "ja": [
+              "ピッチシフター",
+              "オクターブ",
+              "ハモり",
+              "移調"
+            ],
+            "en": [
+              "octave",
+              "harmony",
+              "transpose",
+              "detune"
+            ]
+          }
+        },
+        {
           "id": "reverb",
           "words": {
             "ja": [
