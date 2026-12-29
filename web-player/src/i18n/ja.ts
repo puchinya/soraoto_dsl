@@ -15,7 +15,7 @@ export const ja = {
     copied: "ほかの所の内容を使っているので、ここでは直せません。元の所を直すか、展開してから直してください", taken: "{detail} はもう使われています", name: "「{detail}」は名前に使えません。文字で始め、空白や記号を入れないでください", meter: "途中で拍子が変わるセクションは、ソースで直してください", repeat: "ループの小節の中では、始まりと続きを重ねられません", silent: "選んだ小節に、音がありません", cannot: "ここではできません {detail}", word: "読みを囲む波かっこが、対になっていません", words: "{detail}の歌詞は、ほかの所でも同じ文字を使っているので、ノートの数を変えられません", hold: "最初のノートでは、前の歌詞を延ばせません", long: "ノートが{detail}個足りません", failed: "できませんでした: {detail}",
   },
   said: { audioTaken: "オーディオファイルを{n}個取り込みました", audioSame: "{name}は、もうこの曲に入っています", audioPlaced: "{name}を {section} の {track} に置きました", audioBack: "{name}が戻りました", repeated: "ループを変えました", named: "変数 {name} を作りました", varPut: "変数 {name} を入れました", saved: "保存しました",
-    imported: "{name}を、この曲で使えるようにしました", unimported: "{name}を、この曲から外しました", shared: "{name}を{module}へ移しました", agentMade: "AIエージェントが、この曲を作りました", agentRestored: "AIエージェントが、曲を前の内容に戻しました。「取り消す」で戻せます", agentEdited: "AIエージェントが曲を変えました。「取り消す」で戻せます", moduleTaken: "共有モジュール {name} を取り込みました", versionKept: "「{name}」として履歴に残しました", wentBack: "選んだときの内容に戻しました",
+    imported: "{name}を、この曲で使えるようにしました", unimported: "{name}を、この曲から外しました", shared: "{name}を{module}へ移しました", agentMade: "AIエージェントが、この曲を作りました", agentTold: "エージェントに伝えました", agentKept: "答えを残しました。エージェントに、答えたことを知らせてください", agentRestored: "AIエージェントが、曲を前の内容に戻しました。「取り消す」で戻せます", agentEdited: "AIエージェントが曲を変えました。「取り消す」で戻せます", moduleTaken: "共有モジュール {name} を取り込みました", versionKept: "「{name}」として履歴に残しました", wentBack: "選んだときの内容に戻しました",
     renamed: "{name}を {next} に変えました", removed: "{name}を削除しました。元に戻せます", copied: "{name}を {next} として複製しました", trackAdded: "トラック {name} を追加しました", busAdded: "バス {name} を追加しました", sectionAdded: "セクション {name} を追加しました", appended: "{name}をアレンジの最後に足しました",
     noClip: "コピーするクリップがありません", clipsCopied: "クリップを{n}個コピーしました", clipsRemoved: "クリップを{n}個消しました", clipsPasted: "クリップを{n}個貼り付けました", clipsMoved: "クリップを{n}個動かしました", clipOutside: "表の外には置けません", clipKind: "{track}は、ノートとドラムの種類が違うので置けません", clipFrom: "{from}から作るクリップにしました",
     orderMoved: "{n}番目へ動かしました", orderDropped: "アレンジから{name}を1回分外しました", ownBar: "{n}小節目を、ここだけで直せるようにしました", writtenOut: "実際のノートとして書き出しました", notesCopied: "ノートを{n}個コピーしました", chordsCopied: "前の4小節をコピーしました", notChord: "{name}はコードとして読めません",
@@ -156,6 +156,7 @@ export const ja = {
   legal: { licenses: "ライセンス", "third-party-licenses": "サードパーティライセンス", terms: "利用規約", privacy: "プライバシーポリシー", source: "ソースコード(GitHub)" },
   log: { about: "動きがおかしいときに役立つ記録です。外へは送りません。", clear: "消す", copy: "コピー" },
   source: { title: "ソース" },
+  agentAsk: { title: "AIエージェントからの質問", fold: "小さくする", unfold: "開く", dismiss: "答えない", send: "答える", play: "再生", stop: "停止", place: "位置", hear: "聴く音", matched: "音量をそろえています", which: "どちらが良いですか？", choose: "答え", same: "同じくらい", bars: "{bars}小節", to: "〜", comment: "コメント", commentMay: "コメント(省略できます)" },
   problems: { title: "エラーと警告", hint: "押すと、その行へ移ります", see: "一覧を見る", track: "トラックを開く", line: "{line}行目", errors: "エラー{n}件", warnings: "警告{n}件", none: "エラーなし", cannotPlay: "このページでは再生できません: {reason}" },
 };
 

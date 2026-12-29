@@ -2,6 +2,7 @@
 import type { CatalogParameter } from "../../../engine/compiler/catalog.ts";
 import { Float } from "../../../engine/host/cbor.ts";
 import { type Judged, evaluateTools } from "./evaluate/tools.ts";
+import type { Questions } from "./evaluate/ask.ts";
 import type { Renders } from "./evaluate/renders.ts";
 import { exactText } from "../edit/settings.ts";
 import { type Change, sorted } from "../edit/text.ts";
@@ -28,7 +29,7 @@ export interface Around {
   /** Compiles a text as if it were the open song. */
   compile(text: string): Promise<Made>;
   /** What was rendered of the open song, and what reads and encodes its sound. */
-  renders: Renders; hands: Judged["hands"]; writers: Judged["writers"];
+  renders: Renders; asks: Questions; hands: Judged["hands"]; writers: Judged["writers"];
   /** Reads a file of the skill. */
   skill(file: string): Promise<string>;
   /** Browsers let a page sound only after the user did something in it. */
@@ -79,7 +80,7 @@ function plainly(v: unknown): unknown {
 }
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function agentTools({ studio, plugins, compile, renders, hands, writers, skill, maySound, shown }: Around): AgentTool[] {
+export function agentTools({ studio, plugins, compile, renders, asks, hands, writers, skill, maySound, shown }: Around): AgentTool[] {
   const { session, library } = studio, none = { error: "No song is open. Use list_songs and open_song, or create_song." }, busy = { error: "The app is busy, for example with an export. Try again soon." };
   /** The open song after everything that was typed is compiled. */
   const open = async () => { if (!studio.desk.song || !session.document) return null; await session.settle(); return session.document.text; };
@@ -303,7 +304,7 @@ export function agentTools({ studio, plugins, compile, renders, hands, writers, 
     description: "Stops the playing song.",
     input: object(),
     async run() { if (session.state.mode === "playing") await session.stop(); return { playing: session.state.mode === "playing" }; },
-  }, ...evaluateTools({ studio, renders, hands, writers, open })];
+  }, ...evaluateTools({ studio, renders, asks, hands, writers, open })];
 }
 
 // Two shapes of the same thing. Chrome has the first and is moving to the second, which is the one in the draft of the specification.

@@ -2,6 +2,7 @@
 import type { Catalog } from "../../../engine/compiler/index.ts";
 import { checkedDescriptor, descriptorOf } from "../../../engine/host/engine.ts";
 import { agentTools, offer } from "./agent.ts";
+import { Questions } from "./evaluate/ask.ts";
 import { hands as threads } from "./evaluate/hands.ts";
 import { Renders } from "./evaluate/renders.ts";
 import { memoryDatabase, openDatabase } from "./database.ts";
@@ -181,6 +182,8 @@ export const renders = new Renders({
   },
 });
 studio.makeRoom = () => renders.free();
+/** What the agent asks the user. */
+export const asks = new Questions(session);
 
 /** Lets the AI agent of the browser use the app. */
 export function offerTools(shown: () => void) {
@@ -193,7 +196,7 @@ export function offerTools(shown: () => void) {
   }
   return offer(agentTools({
     studio, shown, plugins: new AgentPlugins({ session, shelf: shelfOf, catalog, open: openPlugin, thread: editorThread }),
-    compile, renders, hands, writers,
+    compile, renders, asks, hands, writers,
     async skill(file) {
       const response = await fetch(new URL(`skills/soraoto-dsl/${file}`, document.baseURI));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

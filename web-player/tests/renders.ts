@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { Codec } from "soraoto-wasm-codecs";
 import { withTapsAt } from "../../engine/compiler/plan.ts";
 import { engine, sourcesOf } from "../scripts/songs.ts";
+import { Questions } from "../src/core/evaluate/ask.ts";
 import { Bench } from "../src/core/evaluate/bench.ts";
 import type { Hands } from "../src/core/evaluate/hands.ts";
 import { hear } from "../src/core/evaluate/hear.ts";
@@ -31,5 +32,5 @@ export function memoryHands() {
 export function rendersFor(services: Pick<Services, "studio" | "compile">, more: Partial<Services> = {}) {
   const memory = memoryHands(), counted = { renders: 0 };
   const renders = new Renders({ ...services, hands: memory.hands, folder: "renders/tab", room: async () => 2 ** 34, world: () => "", missing: async () => [], listening: (...a) => { counted.renders++; return listening(...a); }, ...more });
-  return { renders, counted, ...memory, writers: () => ({ open: (_: unknown, options: Parameters<typeof wavWriter>[0]) => wavWriter(options), close() {} }) };
+  return { renders, asks: new Questions(services.studio.session, more.patience), counted, ...memory, writers: () => ({ open: (_: unknown, options: Parameters<typeof wavWriter>[0]) => wavWriter(options), close() {} }) };
 }

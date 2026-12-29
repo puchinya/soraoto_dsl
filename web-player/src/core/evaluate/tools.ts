@@ -4,6 +4,7 @@ import { ROOM, cut, object, report, some, text, whole } from "../answers.ts";
 import type { OpenWriter } from "../formats.ts";
 import { errorsOf } from "../song.ts";
 import type { Studio } from "../studio.ts";
+import { LABELS, type Question, type Questions, trimmed } from "./ask.ts";
 import type { Hands } from "./hands.ts";
 import { lineOf, differentLines } from "./lines.ts";
 import { LISTENS, type Listen, MODES, type Mode, around, listen, mostSeconds, pieces } from "./listen.ts";
@@ -14,11 +15,13 @@ import type { Answer, Kept, Renders } from "./renders.ts";
 import { type Row, SOUND_ABOUT, type SoundAbout, character, compared, levelOf, measure, resonances, summary, unheard } from "./sound.ts";
 import { PHRASE_NAMES, type Phrase } from "./trial.ts";
 
-export interface Judged { studio: Studio; renders: Renders; hands: Pick<Hands, "read">; writers(): { open: OpenWriter; close(): void }; /** The text of the open song once it is compiled. */ open(): Promise<string | null> }
+export interface Judged { studio: Studio; renders: Renders; asks: Questions; hands: Pick<Hands, "read">; writers(): { open: OpenWriter; close(): void }; /** The text of the open song once it is compiled. */ open(): Promise<string | null> }
 const NONE = { error: "No song is open. Use list_songs and open_song, or create_song." }, FIRST = "Nothing is rendered. Call render_song first.";
 const BY = ["whole", "section", "bar", "channel"] as const;
 const round = (x: number, digits = 2) => +x.toFixed(digits);
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Of a question: characters of it and of a choice, and seconds of its sounds. */
+const ASKED = 200, CHOICE = 40, HEARD = 60;
 const BARS = { from_bar: { type: "integer", minimum: 0, description: "The first bar. A pickup is bar 0." }, to_bar: { type: "integer", minimum: 0, description: "The last bar, which is included." } };
 const SECTION = text("A section instead of the bars, such as Chorus, or Chorus 2 for its second time.");
 const RENDER = text("The number of a render, such as r1. The newest one when left out.");
@@ -29,7 +32,7 @@ function rowsFrom(rows: readonly Row[], from: unknown, room = ROOM) {
   return { rows: shown, ...(more && { next_from: first + shown.length, more }) };
 }
 
-export function evaluateTools({ studio, renders, hands, writers, open }: Judged): AgentTool[] {
+export function evaluateTools({ studio, renders, asks, hands, writers, open }: Judged): AgentTool[] {
   const { session } = studio;
   /** A song that can be rendered now, or why not. */
   const ready = async () => {
@@ -255,6 +258,56 @@ export function evaluateTools({ studio, renders, hands, writers, open }: Judged)
       const rows = out.kept.map((k): Row => ({ render: k.id, sound: cut(k.tried!.sound, 50), ...character(k.heard, k.tried!.end) })), columns = [...new Set(rows.flatMap((r) => Object.keys(r)))];
       const refused = out.refused.slice(0, 8).map((r) => ({ sound: cut(r.sound, 50), reason: cut(r.reason, Math.floor(400 / out.refused.length)) })), missing = [...new Set(out.kept.flatMap((k) => k.missing))];
       return { ...("phrase" in where ? { phrase: where.phrase } : { track: where.track, bars: textOfRange(song, where.range).bars }), columns, sounds: rows.map((r) => columns.map((c) => r[c] ?? null)), ...(refused.length && { not_tried: refused }), ...(missing.length && { missing_files: cut(missing.join(", "), 200) }) };
+    },
+  }, {
+    name: "ask_user", title: "Ask the user", reads: true, foreign: false,
+    description: "Shows the user a question, with one or two renders to hear at the same place as A and B, and gives their choice and comment. Ask about taste, not about what can be measured, and do not say which one is newer. Waits 20 seconds; the same input goes on waiting. After waiting twice, ask the user to tell you when they have answered, and end your turn. Do not repeat a question that was closed.",
+    input: object({
+      question: text(`The question in the language of the user, at most ${ASKED} characters.`), renders: { type: "array", maxItems: 2, items: { type: "string" }, description: "Numbers such as r1 and r2. The first is A, the second B. No sound when left out." },
+      ...BARS, section: SECTION, channel: text("A track, bus or group. The master when left out."), match_loudness: { type: "boolean", description: "Makes the louder one as soft as the other. True when left out; false only to ask about loudness." },
+      choices: { type: "array", minItems: 2, maxItems: 4, items: { type: "string" }, description: `Answers to choose from, at most ${CHOICE} characters each. Not with two renders.` },
+    }, "question"),
+    async run({ question, renders: ids = [], from_bar, to_bar, section, channel, match_loudness = true, choices = [] }, signal) {
+      if (await open() === null) return NONE;
+      const said = typeof question === "string" ? question.trim() : "";
+      if (!said || said.length > ASKED) return { error: `question has 1 to ${ASKED} characters.` };
+      if (!Array.isArray(ids) || ids.length > 2 || new Set(ids).size < ids.length) return { error: "renders is a list of one or two different numbers." };
+      if (!Array.isArray(choices) || choices.length === 1 || choices.length > 4 || !choices.every((c) => typeof c === "string" && c.trim() && c.length <= CHOICE) || new Set(choices).size < choices.length) return { error: `choices is a list of 2 to 4 different answers, each with at most ${CHOICE} characters.` };
+      if (ids.length > 1 && choices.length) return { error: "With two renders the user chooses A, B or the same. Leave out choices." };
+      const key = JSON.stringify([said, ids, from_bar, to_bar, section, channel, match_loudness, choices]), kept: Kept[] = [], sides: { tap: number; from: number; to: number; marks: number[]; lufs: number }[] = [];
+      let of: Question["of"] = {};
+      // What is asked already goes on, even when a newer render has pushed out its sound.
+      if (!asks.has(key)) for (const id of ids) {
+        const k = find(String(id));
+        if ("error" in k) return k;
+        if (kept.length && (k.kind === "trial") !== (kept[0].kind === "trial")) return { error: "A sound of audition_sound can only be compared with another one of it." };
+        if (!k.sound) return { error: `The sound of ${k.id} is not there. ${cut(k.silent ?? "", 300)} Render it again.` };
+        const trial = k.kind === "trial", { song, at, range: rendered } = k.heard;
+        if (!trial && from_bar === undefined && !section) return { error: "from_bar or section is needed." };
+        const range = trial ? rendered : rangeOf(song, { from_bar, to_bar: to_bar ?? from_bar, section }, rendered);
+        if ("error" in range) return { error: `${k.id}: ${range.error}` };
+        const name = channelIn(k, trial ? undefined : channel);
+        if (typeof name !== "string") return name;
+        const marks = at.slice(range.from - rendered.from, range.to - rendered.from + 2), from = marks[0], to = trial ? k.heard.channels[0].tables.post.frames : marks.at(-1)!;
+        if (to - from > HEARD * RATE) return { error: `These bars have ${round((to - from) / RATE, 1)} seconds, and ${HEARD} is the most. Take fewer bars.` };
+        sides.push({ tap: k.sound.taps.get(name)!, from, to, marks: [...marks, to].map((m) => m - from), lufs: levelOf(k.heard, name, range).lufs });
+        kept.push(k);
+        if (!trial) { const { bars, sections } = textOfRange(song, range); of = { bars, sections, channel: name }; }
+      }
+      const [a, b] = sides;
+      // Each sample is rounded by itself, so two equal bars may differ by one.
+      if (b && (a.marks.length !== b.marks.length || a.marks.some((m, i) => Math.abs(m - b.marks[i]) > 2))) return { error: "The two are not equally long, so the user could not change between them." };
+      const long = Math.min(...sides.map((s) => s.to - s.from));
+      const level = b && match_loudness !== false && a.lufs > -100 && b.lufs > -100 ? Math.min(a.lufs, b.lufs) : undefined, cuts = sides.map((s) => (level === undefined ? 0 : level - s.lufs));
+      const out = await asks.ask(key, async () => ({
+        text: said, choices: choices.map((c: string) => c.trim()), of, matched: level !== undefined,
+        sides: await Promise.all(sides.map(async (s, i) => ({ label: LABELS[i], render: kept[i].id, cut: cuts[i], sound: trimmed(await hands.read(kept[i].sound!.folder, s.tap, s.from, s.from + long), RATE, cuts[i]) }))),
+      }), signal);
+      if (!out) return { waiting: true, hint: "The user has not answered yet. Call it again with the same input to go on waiting, at most once more." };
+      if ("error" in out) return { error: `The question could not be shown: ${cut(out.error, 300)}` };
+      if ("withdrawn" in out) return { answered: false, reason: out.withdrawn };
+      const { chose, comment, listened } = out.reply, side = LABELS.indexOf(chose as never);
+      return { answered: true, ...(chose !== undefined && { chose }), ...(ids.length === 2 && side >= 0 && { render: ids[side] }), ...(comment && { comment }), ...(ids.length > 0 && { listened }), ...(out.cuts.some((c) => c < -0.05) && { softer_by_db: Object.fromEntries(out.cuts.map((c, i) => [LABELS[i], round(-c, 1)])) }), ...(ids.some((id) => { const k = renders.get(String(id)); return k && !renders.current(k); }) && { outdated: true }) };
     },
   }];
 }

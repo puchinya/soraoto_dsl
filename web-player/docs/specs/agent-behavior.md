@@ -18,6 +18,7 @@ WebMCPに対応するブラウザでは、利用者の使うAIエージェント
 | `run_plugin_command` | 開いている曲のプラグインのコマンドを1つ動かし、結果を返す | 開いている曲 |
 | `play_song`、`stop_song` | 再生と停止 | 再生の状態 |
 | `render_song`、`measure_song`、`listen_to_song`、`compare_renders`、`read_notes`、`audition_sound` | 曲を描画し、測り、聴き、比べる。音符を読み、音源を試す([曲の評価](agent-evaluation-behavior.md)) | なし |
+| `ask_user` | 質問を画面に出し、利用者の答えを返す([曲の評価](agent-evaluation-behavior.md#ask_user)) | なし |
 | `restore_render` | 描画したときの曲に戻す([曲の評価](agent-evaluation-behavior.md)) | 開いている曲 |
 
 - 曲の削除、名前の変更、書き出し、設定、Google Driveの操作は、ツールとして出さない。`listen_to_song`は、ファイルを保存しないが、曲の音をエージェントに渡す。
