@@ -58,7 +58,7 @@ export const ja = {
     others: "ほかのPC", othersNote: "スマートフォンなどから、外出先でもPCの音源を使えます。PCの音源サーバーで「スマホとつなぐ」を開き、出たQRコードを、この端末のカメラで読み取ってください。", paste: "QRコードのリンクを貼り付ける", pasteText: "ホーム画面に追加したアプリで使うときは、QRコードを読み取って出たリンクを、開かずにコピーして貼り付けます。", link: "リンク", badLink: "QRコードのリンクではありません",
     pairTitle: "このPCにつなぎますか？", pairText: "QRコードのPCに、この端末を登録します。登録すると、次からは自動でつながり、PCの音源を使えます。\n自分のPCに出したQRコードのときだけ、つないでください。", pair: "つなぐ", use: "つなぐ", forget: "忘れる", forgetTitle: "「{name}」を忘れますか？", forgetText: "この端末から、このPCの登録を消します。同期している場合は、Google Driveからも消えます。PC側の登録は残るので、PCの音源サーバーでも取り消してください。",
     compress: "データを圧縮", compressNote: "ほかのPCにつなぐときの通信量を減らします。音は変わりません", route: "経路", lan: "同じネットワーク", direct: "直接", relayed: "中継",
-    relay: "中継", relayNote: "直接つながらないときに使います", relayOk: "使えます", relayCheck: "確認", used: "今月 {used} / {cap}(推計) · {date}に数え直します", ends: "{time}ごろに中継が終わります",
+    relay: "中継", relayNote: "直接つながらないときに使います。上限があるのは中継だけです", relayOk: "使えます", relayCheck: "確認", used: "中継(TURN)の今月の使用量 {used} / 上限 {cap}(推計) · {date}に数え直します", ends: "{time}ごろに中継が終わります",
     revokeNote: "なくした端末は、取り消した後、同期しているGoogleアカウントからもログアウトさせてください。同期を使える間は、もう一度登録できてしまいます。", homeNote: "iPhoneとiPadでは、ホーム画面に追加して使うことをすすめます。Safariは、しばらく開かないサイトのデータを消すことがあります。",
   },
   relayReason: { none: "PCに登録コードがありません", code: "今月の上限に達しました", total: "全体の今月の上限に達しました", stopped: "登録コードが止められています", unknown: "使用量を確認できません", many: "短い間に求めすぎました", unreachable: "中継のサービスにつながりません" },

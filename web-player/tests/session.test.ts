@@ -250,6 +250,9 @@ test("while the voices are made, the song waits, and can be stopped or moved", a
   await started(session); picture(100);
   assert.deepStrictEqual([session.state.mode, keyOf(session), session.state.status.values?.percent], ["playing", "status.voices", 38]);
   assert(!calls.some((c) => c.startsWith("play")));
+  // An engine on another thread is ready a moment before it is told to play.
+  Object.assign(status, { rendering: { ...rendering, waiting: false }, finished: false }); picture(150); assert.strictEqual(keyOf(session), "status.voices");
+  Object.assign(status, { rendering, finished: true });
   go(true); await playing; assert.strictEqual(calls.at(-1), "play 0");
   Object.assign(status, { rendering: { ...rendering, waiting: false, failed: [{ id: "a", plugin: "Singer", reason: "no", stopped: true }] }, finished: false });
   picture(200); picture(300);

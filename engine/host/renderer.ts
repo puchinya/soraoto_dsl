@@ -31,8 +31,12 @@ export class Kept {
 
 /** How long a renderer took for its last phrases, from the request until the sound was there. */
 export class Pace {
-  #last: { sound: number; took: number }[] = [];
-  add(sound: number, took: number) { if (sound > 0) this.#last = [...this.#last.slice(-7), { sound, took }]; }
+  #last: { sound: number; took: number; first: boolean }[] = [];
+  /** `first`: the first phrase of a renderer that just began, which may have waited for a model to be read. It tells the pace only as long as nothing else does. */
+  add(sound: number, took: number, first = false) {
+    if (sound <= 0 || (first && this.#last.length)) return;
+    this.#last = [...this.#last.filter((x) => !x.first).slice(-7), { sound, took, first }];
+  }
   /** Seconds that a second of sound takes. Null before the first phrase. */
   get mean() { const sum = (k: "sound" | "took") => this.#last.reduce((n, x) => n + x[k], 0); return this.#last.length ? sum("took") / sum("sound") : null; }
   /** The same with room for what takes longer than usual. */
@@ -53,7 +57,7 @@ export class Renderer {
   requests = 0;
   #files: () => Promise<Begin>; #timeout: number; #kept: Kept; #url?: string | URL; #ended: () => void;
   #jobs = new Map<string, Job>(); #worker: any; #ready: Promise<void> | null = null; #running: { id: number; job: Job; since: number; over(): void; timer?: ReturnType<typeof setTimeout> } | null = null;
-  #begins?: ReturnType<typeof setTimeout>; #id = 0; #crashes = 0; #users = 0; #linger?: ReturnType<typeof setTimeout>;
+  #begins?: ReturnType<typeof setTimeout>; #id = 0; /** It has made nothing since it began. */ #fresh = true; #crashes = 0; #users = 0; #linger?: ReturnType<typeof setTimeout>;
   constructor({ files, timeout, kept, url, ended, pace = new Pace() }: { pace?: Pace; files(): Promise<Begin>; timeout: number; kept: Kept; url?: string | URL; ended(): void }) { [this.#files, this.#timeout, this.#kept, this.#url, this.#ended] = [files, timeout, kept, url, ended]; this.pace = pace; }
 
   /** Each user calls the answer once, when it does not need it any more. */
@@ -93,7 +97,7 @@ export class Renderer {
   again() { if (!this.stopped) return; this.stopped = null; this.#crashes = 0; void this.#next(); }
 
   #send(m: ToRenderer) { this.#worker?.postMessage(m); }
-  #end() { clearTimeout(this.#running?.timer); clearTimeout(this.#begins); this.#running = null; this.#worker?.terminate(); this.#worker = undefined; this.#ready = null; }
+  #end() { clearTimeout(this.#running?.timer); clearTimeout(this.#begins); this.#running = null; this.#worker?.terminate(); this.#worker = undefined; this.#ready = null; this.#fresh = true; }
 
   async #start() {
     const files = await this.#files(), far = "port" in files, Worker: any = globalThis.Worker ?? (await import("node:worker_threads")).Worker;
@@ -130,7 +134,7 @@ export class Renderer {
     if ("share" in m) { this.#wait(); job.wants.forEach((w) => w.progress?.(Math.min(1, Math.max(0, m.share)))); return; }
     clearTimeout(running.timer);
     this.#running = null;
-    if ("done" in m) { this.#kept.set(job.key, m.done); this.pace.add(job.request.length / job.request.sample_rate, (performance.now() - running.since) / 1000); }
+    if ("done" in m) { this.#kept.set(job.key, m.done); this.pace.add(job.request.length / job.request.sample_rate, (performance.now() - running.since) / 1000, this.#fresh); this.#fresh = false; }
     // Nobody hears of a phrase that was taken back, but one that was asked for again after that is made again.
     if (this.#jobs.get(job.key) === job) { this.#jobs.delete(job.key); for (const w of [...job.wants]) if ("done" in m) w.done(m.done); else w.failed(m.failed); }
     void this.#next();

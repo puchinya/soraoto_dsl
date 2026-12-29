@@ -166,7 +166,7 @@ test("how much of the relay was used, and a phone that finds nobody", async ({ p
   await expect(page.locator("#route")).toHaveAttribute("data-route", /lan|direct/);
   await tend();
   await page.locator("#relay button").click();
-  await expect(page.locator("#relay")).toContainText(/Available · This month .* \/ 10.0 GB \(estimate\)/);
+  await expect(page.locator("#relay")).toContainText(/Available · Relayed \(TURN\) this month .* \/ limit 10.0 GB \(estimate\)/);
   await page.setViewportSize(phone.viewport);
   await shot(page, "phone-relay");
   await stop();

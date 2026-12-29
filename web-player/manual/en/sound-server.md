@@ -58,7 +58,7 @@ The phone and the computer connect directly whenever they can. Notes, lyrics and
 
 Some networks allow no direct way and need a relay. To use it, enter an access code from the distributor in “スマホとつなぐ” of the server. Direct connections work without a code.
 
-The amount per month is limited. **Relay** in the settings of the sound server shows the use of this month and the limit. Counting takes a while, so the use is an estimate. Some time after the limit is reached the relay stops, and it works again in the next month.
+The amount that the relay carries per month is limited. What goes the direct way is not counted and has no limit. **Relay** in the settings of the sound server shows the use of this month and the limit. Counting takes a while, so the use is an estimate. Some time after the limit is reached the relay stops, and it works again in the next month.
 
 **Compress data** uses less data when you are connected to another computer. The sound stays the same.
 
