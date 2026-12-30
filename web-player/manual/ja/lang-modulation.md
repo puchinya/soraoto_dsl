@@ -1,9 +1,10 @@
 # モジュレーション
 
-`modulate`は、音源とエフェクトのパラメータを、LFOという周期的な波で揺らします。
+`modulate`は、音源とエフェクトのパラメータを、動かします。動かし方は、くり返す波の[LFO](lang-modulation.md#lfo)と、ノートに合わせて動く[エンベロープ](lang-modulation.md#envelope)から選びます。
 
 ```syntax
 modulate { sound.パラメータ: 量 { lfo: 波形  rate: 速さ  phase: 位置  seed: 番号 } }
+modulate { sound.パラメータ: 量 { envelope { attack: 時間  decay: 時間  sustain: 割合  release: 時間 } } }
 modulate { effects.エフェクト.パラメータ: 量 { … } }
 ```
 
@@ -18,6 +19,11 @@ track Pad {
   sound: SuperSynth.analog_pad { filter_cutoff: 1.2khz }
   modulate { sound.filter_cutoff: 800hz { lfo: triangle  rate: 1/2 } }
 }
+track Bass {
+  sound: SuperSynth.mono_lead { filter_cutoff: 200hz }
+  gain: -10db
+  modulate { sound.filter_cutoff: 2khz { envelope { attack: 5ms  decay: 180ms  sustain: 0.1  release: 100ms } } }
+}
 track Lead {
   sound: SuperSynth.pulse_lead { filter_cutoff: 2khz }
   gain: -14db
@@ -27,17 +33,18 @@ track Lead {
 section A 4 {
   chords { Cm | Ab | Eb | Bb | }
   Pad = chords |> PadVoicing(range: c3..c5)
+  Bass { @8 [c2 ab1 eb2 bb1] | }
   Lead { @4 loop { c5:2 g4 eb5 | } }
 }
 ```
 
-聞こえ方: パッドは、2拍ごとに明るくなったり、こもったりします。リードは、16分音符ごとに、明るさが不規則に変わります。
+聞こえ方: パッドは、2拍ごとに明るくなったり、こもったりします。リードは、16分音符ごとに、明るさが不規則に変わります。ベースは、弾くたびに明るく始まり、すぐにこもります。
 
 ## 量 {#amount}
 
-量は、元の値から上下に揺れる幅です。パラメータと同じ単位で書きます。元の値が1.2 kHzで量が`800hz`なら、400 Hzから2 kHzの間を動きます。パラメータの範囲は越えません。
+量は、元の値から動く幅です。パラメータと同じ単位で書きます。LFOは上下に、エンベロープは片方へ動きます。LFOでは、元の値が1.2 kHzで量が`800hz`なら、400 Hzから2 kHzの間を動きます。エンベロープでは、1.2 kHzと2 kHzの間です。`-800hz`のようにマイナスの量を書くと、下へ動きます。パラメータの範囲は越えません。
 
-元の値は、`sound`か`effects`に書いた値か、[オートメーション](lang-automation.md)の値です。1つのパラメータに、`modulate`をいくつも書くと、揺れを足します。
+元の値は、`sound`か`effects`に書いた値か、[オートメーション](lang-automation.md)の値です。1つのパラメータに、`modulate`をいくつも書くと、動きを足します。
 
 ## LFOの項目 {#lfo}
 
@@ -60,12 +67,35 @@ section A 4 {
 | `square` | 下と上を切り替える |
 | `sample_hold` | 1周ごとに、不規則な値になる |
 
+## エンベロープの項目 {#envelope}
+
+エンベロープは、ノートに合わせて、量の0倍から1倍の間を動きます。4つの項目は、どれも省けません。
+
+| 項目 | 値 |
+|---|---|
+| `attack` | ノートが始まってから、1倍になるまでの時間。`10ms`、`0.5s`など |
+| `decay` | 1倍から`sustain`へ下がる時間 |
+| `sustain` | ノートを伸ばしている間の割合。0〜1 |
+| `release` | すべてのノートが終わってから、元の値に戻るまでの時間 |
+
+- トラック全体で1つです。前のノートが鳴っている間や`release`の途中で次のノートが始まると、そのときの値からもう一度`attack`を始めます。
+- 和音では1回だけ始まり、最後のノートが終わったときに`release`へ移ります。
+- [共有音源](lang-channels.md#shared)に書くと、それを使うすべてのトラックのノートで動きます。
+- ノートのないトラック、`group`、`bus`、`master`に書くと、エラーになります。このため、画面では、エンベロープのあるトラックから最後のノートを消せません。先にエンベロープを消します。
+- 鍵盤などでその場で弾いた音では動きません。曲に書いたノートで動きます。
+
+## 画面で設定する {#screen}
+
+1. トラックを選び、**トラックの設定**の**モジュレーション**を開きます。
+2. **動かすパラメータ**から、パラメータを選びます。LFOで動き始めます。
+3. エンベロープにするには、**モジュレーションソース**で**エンベロープ**を選びます。ノートのないトラックでは選べないので、先にノートを入れます。
+4. **デプス**に動く幅を、**アタック**、**ディケイ**、**サステイン**、**リリース**に動き方を入れます。
+
 ## 使えるもの {#limits}
 
 - `effects.`の後には、そのトラックに書いたエフェクトの名前を書きます。`modulate { effects.Delay.mix: 0.2 { lfo: sine  rate: 1/2 } }`のようになります。同じ名前のエフェクトが2つあると、エラーになります。
-- 揺らせるのは、途中の値を持つパラメータだけです。`true`と`false`や、選択肢のパラメータは揺らせません。
-- ボリュームやパンは、`modulate`では揺らせません。[オートメーション](lang-automation.md)でくり返すか、音源のLFOのパラメータを使います。
-- 揺らす元は、LFOだけです。
+- 動かせるのは、途中の値を持つパラメータだけです。`true`と`false`や、選択肢のパラメータは動かせません。
+- ボリュームやパンは、`modulate`では動かせません。[オートメーション](lang-automation.md)でくり返すか、音源のLFOのパラメータを使います。
 
 ## 関連するページ {#related}
 

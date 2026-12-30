@@ -7,7 +7,7 @@ import type { Ease, Source } from "./events.ts";
 import { random } from "./ids.ts";
 import { MASTER } from "./mix.ts";
 import type { Ratio } from "./ratio.ts";
-import type { AudioInfo, Channel, Clip, Control, Device, Fade, Level, Lyric, Performance, Segment, Song, Tap, Track } from "./song.ts";
+import type { AudioInfo, Channel, Clip, Control, Device, Envelope, Fade, Level, Lfo, Lyric, Performance, Segment, Song, Tap, Track } from "./song.ts";
 import { type SlotFiles, stateBytes } from "./state.ts";
 
 /** Something the engine cannot play as written. An error is left out of the plan, and the rest plays. */
@@ -52,9 +52,10 @@ const audible = (db: number) => Math.max(SILENT, db);
 /** The value of a curve at a beat. Before its first key it has the value of that key. `left` is what it comes from. */
 export function valueOf(c: Curve, beat: number, left = false): number {
   if (typeof c !== "object") return Number(c);
-  let i = c.findLastIndex((k) => (left ? k[0] < beat : k[0] <= beat));
-  if (i < 0) i = 0;
+  let i = 0;
+  for (let high = c.length; high - i > 1;) { const middle = (i + high) >> 1; if (left ? c[middle][0] < beat : c[middle][0] <= beat) i = middle; else high = middle; }
   const [from, a, shape] = c[i], next = c[i + 1];
+  if (left && shape !== STEP && next?.[0] === beat) return Number(next[1]);
   return shape === STEP || !next || beat <= from ? Number(a) : between(Number(a), Number(next[1]), (beat - from) / (next[0] - from), EASES[shape]);
 }
 const moves = (c: Curve): c is Key[] => typeof c === "object";
@@ -126,6 +127,8 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
   // The pickup is a short bar.
   if (lead > 0 && meter.length) meter.unshift([0, meter[0][1], meter[0][2]]);
   const plan: Plan = { tempo, meter, length, channels: [], master: -1, edges: [], plugins: [], tracks: [] }, sources: PlanSource[] = [], tracks: string[] = [], mutes = new Map<string, Curve>();
+  /** What waits for the notes of all tracks. */
+  const later: (() => void)[] = [];
 
   /** `id` stays the same when other parts of the song are edited. */
   const add = (id: string, device: Device, more: PlanPlugin = {}): number => {
@@ -182,7 +185,14 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     const restOf = (device: Device, path: string) => baseOf(device.values[path] ?? entryOf(device).parameters.find((p) => p.path === path)!.default)!;
     for (const { target, segments } of c.automation) { const p = parameter(target); if (p) set(p.index, p.path, { curves: [curveOf(segments, restOf(p.device, p.path))] }); }
     for (const m of c.modulation) parameter(m.target, m);
-    for (const { index, path, device, changes } of parameters.values()) if (changes.length) set(index, path, modulated(plan.plugins[index].automation?.[path]?.curves[0] ?? restOf(device, path), changes));
+    for (const { index, path, device, changes } of parameters.values()) if (changes.length) {
+      const a = (plan.plugins[index].automation ??= {})[path] ??= { curves: [restOf(device, path)] };
+      later.push(() => {
+        const { curves: [moved], lfo } = modulated(a.curves[0], changes, () => plan.tracks.filter((t) => t.instrument === instruments.get(c.name)).flatMap((t) => t.notes));
+        a.curves[0] = moved;
+        if (lfo) a.lfo = lfo;
+      });
+    }
     return { at, silenced, curve };
   };
 
@@ -204,8 +214,38 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     const a = marks[low], b = marks[high], to = 1 - from;
     return a === b || a[from] === b[from] ? a[to] : a[to] + ((x - a[from]) * (b[to] - a[to])) / (b[from] - a[from]);
   };
-  /** A parameter that LFOs move (spec §48). The engine runs the waves it has, and gets a curve of the others. */
-  function modulated(base: Curve, changes: Channel["modulation"]): Automation {
+  /** An envelope along the notes, from 0 to 1 (spec §48.3). Its lines are straight in seconds, so they bend where the tempo changes. */
+  const shaped = ({ attack, decay, sustain, release }: Envelope, notes: Note[]): Key[] => {
+    const turns = notes.flatMap(([beat, long]) => [{ beat, at: clock(beat, 0), by: 1 }, { beat: beat + long, at: clock(beat + long, 0), by: -1 }]).sort((a, b) => a.at - b.at), out: Key[] = [];
+    // Where the envelope goes if nothing else happens.
+    let path: { at: number; value: number; beat?: number }[] = [{ at: 0, value: 0, beat: 0 }], last = path[0], mark = 0;
+    const put = (p: typeof last) => {
+      const beat = Math.max(p.beat ?? clock(p.at, 1), out.at(-1)?.[0] ?? 0);
+      for (; marks![mark] && marks![mark][0] < beat; mark++) { const [bend, at] = marks![mark]; if (last.value !== p.value && bend > out.at(-1)![0]) out.push([bend, last.value + ((p.value - last.value) * (at - last.at)) / (p.at - last.at), LINEAR]); }
+      out.push([beat, p.value, LINEAR]);
+      last = p;
+    };
+    for (let i = 0, active = 0; i < turns.length;) {
+      const { at, beat } = turns[i];
+      let struck = false;
+      // A note that ends where the next one begins does not release the envelope.
+      for (; i < turns.length && turns[i].at - at < 1e-9; i++) { active += turns[i].by; struck ||= turns[i].by > 0; }
+      if (!struck && active) continue;
+      while (path.length && path[0].at <= at) put(path.shift()!);
+      const [next] = path, value = next ? last.value + ((next.value - last.value) * (at - last.at)) / (next.at - last.at) : last.value;
+      path = [{ at, value, beat }, ...(struck ? [{ at: at + attack, value: 1 }, { at: at + attack + decay, value: sustain }] : [{ at: at + release, value: 0 }])];
+      for (const p of path) if (p.at === at) p.beat = beat;
+      // A note too short to hold anything has ended already.
+      if (struck && !active) path = [{ at, value, beat }, { at: at + release, value: 0 }];
+    }
+    path.forEach(put);
+    return out;
+  };
+  /** A parameter that LFOs and envelopes move (spec §48). The engine runs the waves it has, and gets a curve of the others. */
+  function modulated(still: Curve, all: Channel["modulation"], notes: () => Note[]): Automation {
+    const envelopes = all.flatMap((m) => (m.envelope ? [{ amount: m.amount, curve: shaped(m.envelope, notes()) }] : [])), changes = all.filter((m): m is typeof m & Lfo => !m.envelope);
+    const base = envelopes.length ? drawn([...beatsOf(still), ...envelopes.flatMap((e) => beatsOf(e.curve))], (beat, left) => envelopes.reduce((sum, e) => sum + e.amount * valueOf(e.curve, beat, left), valueOf(still, beat, left))) : still;
+    if (!changes.length) return { curves: [base] };
     const constant = tempo.every((t) => t[2] === tempo[0][2] && t[3] === t[2]), periodOf = (m: typeof changes[number]) => ("beats" in m.rate ? m.rate.beats.value : tempo[0][2] / 60 / m.rate.hz);
     if (changes.length === 1 && ("beats" in changes[0].rate || constant)) {
       const [m] = changes, turned = (n: number) => (m.phase - n + 1) % 1;
@@ -307,6 +347,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     const track = song.tracks.find((t) => t.name === name)!;
     part(track, id, instruments.get(id)!, named.get(name)!.sound!, track.events.filter((e) => e.drum === lane));
   }
+  for (const f of later) f();
   let rest = 0;
   const audio: Built["audio"] = [], clips: NonNullable<Plan["clips"]> = [];
   for (const track of song.tracks) for (const c of track.clips) {

@@ -386,3 +386,19 @@ test("a connected keyboard writes notes and hits", async ({ page }) => {
   await press(0x90, 36, 120); await press(0x80, 36, 0); await press(0x90, 38, 64); await press(0x80, 38, 0);
   await has(page, /Kick: X\.{15}/, /Snare: \.x\.{14}/);
 });
+
+test("a control moves with an LFO, then with an envelope", async ({ page }) => {
+  // Notes start an envelope, so the track needs one.
+  await button(page, "With notes").click(); await page.getByRole("application", { name: "Piano roll" }).focus(); await page.keyboard.press("Enter");
+  await has(page, /Keys \{[^}]*c4/);
+  await tab(page, "track");
+  const card = page.locator("section.card", { hasText: "Modulation" });
+  await card.getByLabel("Control to modulate").selectOption("sound.filter_cutoff");
+  await has(page, /modulate \{\s*sound\.filter_cutoff: 500hz \{ lfo: sine {2}rate: 1\/4 \}/);
+  await field(card, "Modulation source", "envelope");
+  await has(page, "sound.filter_cutoff: 500hz { envelope { attack: 10ms  decay: 200ms  sustain: 0.5  release: 300ms } }");
+  await field(card, "Attack", "40ms"); await field(card, "Sustain", "0.2"); await field(card, "Amount", "2khz");
+  await has(page, "sound.filter_cutoff: 2khz { envelope { attack: 40ms  decay: 200ms  sustain: 0.2  release: 300ms } }");
+  await field(card, "Modulation source", "lfo");
+  await has(page, "sound.filter_cutoff: 2khz { lfo: sine  rate: 1/4 }");
+});

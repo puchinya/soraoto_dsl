@@ -67,7 +67,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `master` | The channel of the whole song | [Tracks and channels](lang-channels.md) |
 | `match` | Choose by a value | [Expressions and operators](lang-expressions.md) |
 | `meter` | The time signature | [Settings of the song](lang-song.md), [Sections](lang-section.md#time) |
-| `modulate` | Moves a control in cycles | [Modulation](lang-modulation.md) |
+| `modulate` | Moves a control with an LFO or an envelope | [Modulation](lang-modulation.md) |
 | `notes` | A fragment with notes | [let and fragments](lang-let.md#kinds) |
 | `pickup` | Plays right before the section | [How a part is built](lang-parts.md#pickup) |
 | `render` | Audio export | [Settings for export](lang-output.md#render) |
@@ -93,6 +93,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `pre` | Sends the sound before its volume changes | [Sends and ducking](lang-routing.md#send) |
 | `attack`, `release` | Speed of ducking | [Sends and ducking](lang-routing.md#duck) |
 | `lfo`, `rate`, `phase`, `seed` | How to modulate | [Modulation](lang-modulation.md#lfo) |
+| `envelope`, `attack`, `decay`, `sustain`, `release` | How to move with the notes | [Modulation](lang-modulation.md#envelope) |
 | `sine`, `triangle`, `saw`, `square`, `sample_hold` | Shapes of the wave | [Modulation](lang-modulation.md#shapes) |
 | `linear`, `ease_in`, `ease_out`, `ease_in_out`, `step` | Easing | [Automation](lang-automation.md#easing) |
 | `timing`, `velocity` | Size of the deviations | [Tracks and channels](lang-channels.md#humanize) |

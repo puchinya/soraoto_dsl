@@ -14,6 +14,6 @@
 
 When a bar is too long, add up the lengths: at `@8` in 4/4 they make 8, at `@16` they make 16. A drum bar has 16 cells. A bar that is too short is only a warning, but the rest is silent.
 
-Not in this player: `component`, `tab`, `strum`, and modulation other than an LFO. Audio files work: see `structure`.
+Not in this player: `component`, `tab`, `strum`, and `modulate` for `gain` or `pan`. Audio files work: see `structure`.
 
 When an edit is refused, read the line and column of the error, fix that place, and try again. Fix the first error first: later ones often come from it.
