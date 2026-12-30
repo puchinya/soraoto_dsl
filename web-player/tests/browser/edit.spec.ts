@@ -61,8 +61,70 @@ test("notes: place, choose, move, stretch, copy, erase, and back", async ({ page
   await has(page, /[a-g][#b]?\d[^ |]*!0\.(3[89]|4\d?)/);
   await page.locator("#undoBtn").click();
   await has(page, /[a-g][#b]?\d[^ |]*!f/);
-  await button(page, "Velocity of the notes").click();
+  await button(page, "Automation/MIDI area").click();
   await expect(lane).toHaveCount(0);
+});
+
+test("the lane below the piano roll: any parameter as a curve on the time of the notes", async ({ page }) => {
+  await button(page, "With notes").click();
+  const roll = page.getByRole("application", { name: "Piano roll" }), shown = page.getByLabel("Parameter to show"), lane = page.locator("canvas.curve-lane");
+  await roll.focus(); await page.keyboard.press("Enter");
+  await has(page, /Keys \{[^}]*c4/);
+  // A parameter has the name that its plugin gives it.
+  await expect(shown.locator("option", { hasText: /^Instrument › Filter Cutoff$/ })).toHaveCount(1);
+  await expect(page.locator("canvas.strength")).toBeVisible();
+  await shown.selectOption("Keys.pan");
+  await expect(page.locator("canvas.strength")).toHaveCount(0);
+  // One press makes a point and carries it on. Its time follows the grid, which is a quarter of a beat of 44 pixels.
+  let box = (await lane.boundingBox())!;
+  const at = (beat: number, value: number) => [box.x + 46 + beat * 44, box.y + box.height - 9 - ((value + 1) / 2) * (box.height - 18)] as const;
+  const drag = async (from: readonly [number, number], to: readonly [number, number]) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 4 }); await page.mouse.up(); };
+  await drag(at(2, 0), at(4.05, 1));
+  await has(page, /Keys\.pan \{ 0 -> 1(:\d+)? {2}1 -> 0(:\d+)? \}/);
+  // The whole drag goes back at once.
+  await page.locator("#undoBtn").click();
+  await expect.poll(() => text(page)).not.toContain("Keys.pan");
+  await drag(at(2, 0), at(4.05, 1));
+  // The ends keep their time.
+  await drag(at(0, 0), at(1, -1));
+  await has(page, /Keys\.pan \{ -1 -> 1(:\d+)? {2}1 -> 0(:\d+)? \}/);
+  // The keys choose, move, shape, add and take away. The notes stay, although they are chosen.
+  await roll.focus(); await page.keyboard.press("ControlOrMeta+a"); await lane.focus();
+  await page.keyboard.press("ArrowRight"); await page.keyboard.press("ArrowDown");
+  await has(page, /-1 -> 0\.96/);
+  await page.getByLabel("Curve", { exact: true }).selectOption("ease_in");
+  await has(page, /0\.96 -> 0(:\d+)? ease_in/);
+  await page.keyboard.press("Tab"); await lane.focus(); await page.keyboard.press("Enter");
+  await expect.poll(async () => (await text(page)).match(/Keys\.pan.*/)![0].split("->").length).toBe(4);
+  await page.keyboard.press("Delete");
+  await expect.poll(async () => (await text(page)).match(/Keys\.pan.*/)![0].split("->").length).toBe(3);
+  await has(page, /Keys \{[^}]*c4/);
+  // Two presses take a point away. The tools of the chosen notes have made the lane lower.
+  box = (await lane.boundingBox())!;
+  await page.mouse.dblclick(...at(4, 0.96));
+  await has(page, /Keys\.pan \{ -1 -> 0( ease_in)? \}/);
+  // The curve starts where the notes start, also when the roll has gone on.
+  await roll.evaluate((e) => { e.scrollLeft = 88; });
+  await page.waitForTimeout(100);
+  await page.mouse.click(...at(2, 1));
+  await has(page, /Keys\.pan \{ -1 -> /);
+  await expect(lane).toHaveAttribute("aria-valuetext", /bar 2, beat 1$/);
+  // The other tab shows the same curve. A curve of a variable only opens there.
+  await tab(page, "automation");
+  await expect(page.locator(".curve [role=slider]")).toHaveCount(1);
+  await tab(page, "notes");
+  await expect(lane).toBeVisible();
+  await button(page, "Delete automation").click();
+  await expect.poll(() => text(page)).not.toContain("Keys.pan");
+  await shown.selectOption("");
+  await expect(page.locator("canvas.strength")).toBeVisible();
+  // The details fold away and come back at the same place.
+  const details = page.locator(".inspector"), wide = (await roll.boundingBox())!.width;
+  await button(details, "Note details").click();
+  await expect(details.locator("p")).toHaveCount(0);
+  await expect.poll(async () => (await roll.boundingBox())!.width).toBe(wide + 200);
+  await button(details, "Note details").click();
+  await expect(details.locator("p")).toBeVisible();
 });
 
 test("drums: hits, how they sound, and lanes", async ({ page }) => {

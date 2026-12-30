@@ -12,7 +12,7 @@ import { look } from "./theme.ts";
 export interface Seen { x: number; y: number; width: number; height: number; /** Height of the ruler. */ top: number }
 /** The bars of a section over rows. Only what is in view is drawn, on one canvas. */
 const { bars, size, zoom, height, left, paint, label, pens, bands } = defineProps<{ bars: number; /** Quarter notes in a bar. */ size: number; /** Pixels of a quarter note. */ zoom: number; /** Of all rows. */ height: number; /** Width of the names. */ left: number; paint(c: CanvasRenderingContext2D, seen: Seen): void; label: string; /** One finger draws, and two scroll. */ pens?: boolean; /** Repeats and variables, under the ruler. */ bands: readonly Band[] }>();
-const emit = defineEmits<{ down: [e: PointerEvent]; turn: [zoom: number]; band: [e: PointerEvent, band: Band] }>();
+const emit = defineEmits<{ down: [e: PointerEvent]; turn: [zoom: number]; band: [e: PointerEvent, band: Band]; /** Where the playing position is from the left edge, or null when it is not in view. */ place: [x: number | null] }>();
 const BANDS = 34, LINE = 16, top = computed(() => BANDS + LINE * Math.max(0, ...bands.map((b) => b.row + 1))), desk = useDesk(), files = useLibrary(), store = useSession(), box = ref<HTMLElement>(), canvas = ref<HTMLCanvasElement>(), head = ref<HTMLElement>();
 const width = computed(() => bars * size * zoom), range = ref<{ from: number; to: number } | null>(null);
 let waiting = 0;
@@ -122,6 +122,7 @@ onMounted(() => {
     if (here && session.state.mode === "playing" && files.settings.follow && (x < b.scrollLeft || x > b.scrollLeft + b.clientWidth - left - 24)) b.scrollLeft = Math.max(0, x - 16);
     head.value.style.visibility = on || (here && x >= b.scrollLeft - 1) ? "visible" : "hidden";
     head.value.style.transform = `translateX(${left + x}px)`;
+    emit("place", here && x >= b.scrollLeft - 1 ? left + x - b.scrollLeft : null);
   };
   addEventListener("pointermove", pan); addEventListener("pointerup", lift); addEventListener("pointercancel", lift);
   stops = [() => { removeEventListener("pointermove", pan); removeEventListener("pointerup", lift); removeEventListener("pointercancel", lift); }, () => seen.disconnect(), session.listenPlace(place)];

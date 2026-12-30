@@ -6,15 +6,18 @@ The same notes sound different with another velocity and touch. Change them one 
 
 ![The bars for the velocity of each note, below the piano roll](../figures/en/strength.webp)
 
-1. Look at the bars below the piano roll, one for each note. If they are not there, click :icon-strength: **Velocity of the notes** above it.
-2. Drag a bar up or down. Higher is louder.
+1. Look at the bars below the piano roll, one for each note. If they are not there, click :icon-strength: **Automation/MIDI area** above it.
+2. Make sure that **Velocity of the notes** is chosen at the top of the area.
+3. Drag a bar up or down. Higher is louder.
 
 Choose several notes first to change them together. Draw across the bars to change one after another.
+
+The same place also lets you [move a parameter in time with the notes](automation.md#lane).
 
 ## Choose the touch {#mark}
 
 1. Choose a note.
-2. Under **Note details** on the right, choose **Velocity** or **Articulation**. If you do not see them, click :icon-inspector: **Note details**.
+2. Under **Note details** on the right, choose **Velocity** or **Articulation**. Click :icon-inspector: **Note details** at the right edge of the piano roll to open or close this panel.
 
 | Mark | Sound |
 |---|---|

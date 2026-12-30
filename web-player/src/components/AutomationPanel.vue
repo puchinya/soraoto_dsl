@@ -10,10 +10,10 @@ import { useLibrary } from "../stores/library.ts";
 import CurveEditor from "./CurveEditor.vue";
 import FormField from "./FormField.vue";
 import { said } from "./actions.ts";
-import { movables } from "./parameters.ts";
+import { movablesOf } from "./parameters.ts";
 
 const { t } = useI18n(), desk = useDesk(), files = useLibrary();
-const can = computed(() => { const track = desk.song?.tracks.find((x) => x.name === desk.channel), c = desk.song?.channels.find((x) => x.name === desk.channel) ?? (track && desk.song?.channels.find((x) => x.name === track.channel)); return c ? movables({ ...c, name: desk.channel }, track?.family, desk.laned.get(desk.channel) ?? false, !!track?.shared, files.catalog) : []; });
+const can = computed(() => movablesOf(desk, files.catalog));
 const curves = computed(() => { try { return curvesOf(sectionOf(desk.file, desk.section)).filter((c) => c.target.text.startsWith(`${desk.channel}.`)); } catch { return []; } }), free = computed(() => can.value.filter((m) => !curves.value.some((c) => c.target.text === m.path)));
 const label = (path: string) => can.value.find((m) => m.path === path)?.label ?? path.split(".").slice(1).join(" › ");
 async function add(e: Event) {

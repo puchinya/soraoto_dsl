@@ -18,7 +18,7 @@ for (const id of SONGS) test(id, async ({ page }, info) => {
   await heard(page);
   // Only the place, the clock and the meters change while a song plays.
   const changes = await page.evaluate(async (ms) => {
-    const seen: string[] = [], watch = new MutationObserver((all) => { for (const { target } of all) { const e = target instanceof Element ? target : target.parentElement!; if (!e.closest(".vu, .lcd, .loud, .roll, .chip, .row, [data-section], .cb")) seen.push(e.outerHTML.slice(0, 200)); } });
+    const seen: string[] = [], watch = new MutationObserver((all) => { for (const { target } of all) { const e = target instanceof Element ? target : target.parentElement!; if (!e.closest(".vu, .lcd, .loud, .roll, .chip, .row, [data-section], .cb, .lane > .roll-head")) seen.push(e.outerHTML.slice(0, 200)); } });
     watch.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
     await new Promise((r) => setTimeout(r, ms));
     watch.disconnect();
@@ -144,10 +144,12 @@ test("a short song plays to its end, also after a bar of counting, and a note so
   await mode(page, "playing");
   await expect(section).toHaveAccessibleName("Stop X");
   // A line runs over the notes, only while the song plays.
-  const line = page.locator(".roll-head"), at = async () => (await line.boundingBox())?.x ?? 0;
+  const line = page.locator(".roll .roll-head"), at = async () => (await line.boundingBox())?.x ?? 0;
   await expect(line).toBeVisible();
   const from = await at();
   await expect.poll(at).not.toBe(from);
+  // The lane below has the same line at the same place.
+  expect(await page.locator(".roll-head").evaluateAll((all) => all.map((e) => e.getBoundingClientRect().x)).then(([a, b, ...more]) => [Math.abs(a - b) < 1, more.length])).toEqual([true, 0]);
   await section.click();
   await mode(page, "idle");
   await expect(section).toHaveAccessibleName("Cycle X");
