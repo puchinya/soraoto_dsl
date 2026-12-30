@@ -3,7 +3,7 @@
 ```soraoto
 track Lead {
   sound: SuperSynth.mono_lead { portamento: 25ms }
-  gain: -8db  pan: -0.1
+  gain: 2db  pan: -0.1
   effects { ChannelStrip { hpf_freq: 110hz  comp_ratio: 3 } }
   send { Room: -13db }
 }
@@ -14,7 +14,7 @@ track Bass {
   duck { Drums.Kick: -6db { attack: 3ms  release: 190ms } }
 }
 bus Room { effects { Reverb.room { mix: 1.0 } } }
-master { effects { Limiter { ceiling: -1db } } }
+master { effects { Limiter { ceiling: -1db  input_gain: 3db } } }
 
 section A 1 { Lead { @1 c4 | }  LeadDouble = Lead  Bass { @1 c2 | }  Drums { Kick: x...x...x...x... | } }
 ```
@@ -24,4 +24,4 @@ section A 1 { Lead { @1 c4 | }  LeadDouble = Lead  Bass { @1 c2 | }  Drums { Kic
 - Effects run in the order written; the topic `effects` helps to choose. On a bus for sends, set `mix: 1.0`.
 - `group Band { track A { ... } track B { ... }  gain: -2db }` mixes tracks together.
 - `instrument Grand { sound: ... }` with `sound: Grand` in two tracks shares one sound, as for two hands.
-- Leave room: tracks at -4 to -12 db, and a `Limiter` on the master.
+- Level: tracks at about -6 to +5 db, and a `Limiter { input_gain: 3db }` last on the master. `render_song` gives the loudness.

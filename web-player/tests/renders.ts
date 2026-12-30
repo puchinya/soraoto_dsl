@@ -12,6 +12,8 @@ import { Renders, type Services } from "../src/core/evaluate/renders.ts";
 import { wavWriter } from "../src/core/wav.ts";
 
 const codec = new Codec(new WebAssembly.Module(readFileSync(createRequire(import.meta.url).resolve("soraoto-wasm-codecs/wavpack.wasm"))));
+/** The pages of the manual that tell of the macros. */
+export const macros = async () => { const read = (name: string) => readFileSync(new URL(`../manual/en/${name}.md`, import.meta.url), "utf8"); return { macros: read("standard-macros"), operators: read("lang-streams") }; };
 export const TAIL = 2 * 48000;
 export const listening: Services["listening"] = async (made, { taps, ...what }, hearer, signal) => {
   const song = await engine.load(withTapsAt(made, taps), sourcesOf(made.sources), { mode: "offline" });

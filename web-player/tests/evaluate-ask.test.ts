@@ -10,7 +10,7 @@ import { blocks, loudness } from "../../engine/host/loudness.ts";
 import { Library } from "../src/core/library.ts";
 import { type Services as SessionServices, Session } from "../src/core/session.ts";
 import { Studio } from "../src/core/studio.ts";
-import { followed, rendersFor } from "./renders.ts";
+import { followed, macros, rendersFor } from "./renders.ts";
 
 const SONG = `title: "Four"
 tempo: 120
@@ -24,7 +24,7 @@ async function setUp(source = SONG, patience = 30) {
   const library = new Library(memoryDatabase()), studio: Studio = new Studio(session, library, { read: async () => JSON.stringify({ songs: [] }) });
   await studio.start();
   const { hands, writers, renders, asks, ...rest } = rendersFor({ studio, compile: compileSong }, { patience });
-  const tools = agentTools({ studio, renders, asks, hands, writers, plugins: { known: async () => [], check: async () => ({ errors: [], unchecked: [] }) } as never, compile: compileSong, skill: async () => "", maySound: () => true, shown() {} });
+  const tools = agentTools({ studio, renders, asks, hands, writers, plugins: { known: async () => [], check: async () => ({ errors: [], unchecked: [] }) } as never, compile: compileSong, skill: async () => "", macros, maySound: () => true, shown() {} });
   const use = async (name: string, input: object = {}, signal?: AbortSignal): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input as never, signal); assert(JSON.stringify(out).length <= LIMIT, `${name}: ${JSON.stringify(out).length}`); return out; };
   const done = (name: string, input: object = {}) => followed(use, name, input);
   if (source) await studio.addSong(source);

@@ -1,6 +1,6 @@
 # Macros
 
-`|>` sends notes or chords through a macro.
+`|>` sends notes or chords through a macro. Read this topic with `name: "Arpeggio"` for all about one, or with `find: "guitar"` to search.
 
 ```soraoto section
 section Verse 4 {
@@ -21,5 +21,7 @@ From chords:
 From notes:
 - `Transpose(12st)`, `Quantize(grid: 1/16)`, `Swing(grid: 1/8, amount: 0.5)`, `Accent(every: 4)`
 - `Humanize(timing: 10ms, velocity: 0.05, seed: 1)`
+
+A macro of your own, `macro Up($input: Notes) -> Notes { return $input |> map |$n| { $n with { pitch: $n.pitch + 12st } } }`, uses operators; `name: "map"` explains one.
 
 On a track, `apply: Swing(amount: 0.5)` works on all its parts, and `humanize { timing: 5ms  velocity: 0.05  seed: 7 }` loosens it.

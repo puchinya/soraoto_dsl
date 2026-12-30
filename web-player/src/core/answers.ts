@@ -11,6 +11,8 @@ const MOST = 8;
 export const text = (description: string) => ({ type: "string", description });
 export const whole = (description: string) => ({ type: "integer", minimum: 1, description });
 export const object = (properties: Record<string, object> = {}, ...required: string[]) => ({ type: "object" as const, properties, ...(required.length && { required }), additionalProperties: false as const });
+/** Replacements in a text. */
+export const EDITS = (description: string) => ({ type: "array", minItems: 1, description, items: object({ old_text: text("Text of the song, exactly as it is."), new_text: text("What to put there. Empty to delete it.") }, "old_text", "new_text") });
 /** What kind of failure it is, whether the same call may work later, and what to do. An agent decides by these, not by the words of `error`. */
 const CODES = {
   invalid_input: [false, "Correct the input as error says."],

@@ -5,7 +5,7 @@ description: Write and edit songs in soraotoDSL, the text language of soraoto. U
 
 # soraotoDSL
 
-A song is one text: settings, tracks with sounds, sections with notes, and the order of the sections.
+A song is one text: settings, tracks, sections with notes, and their order.
 
 ```soraoto
 title: "Small Song"
@@ -27,24 +27,26 @@ arrangement { Verse*2 }
 
 ## How to work
 
-1. Read the topics below that you need. Read `mistakes` before the first song.
-2. Look up sounds and parameters. Do not guess: an unknown name is an error.
-3. Write a short song, check it, then add to it. Read a part by `section` or `track`; edit with `revision`.
+1. Read the topics that you need, `mistakes` before the first song, `compose` before a whole one.
+2. Look up sounds and parameters. An unknown name is an error.
+3. Write a short song, check it, then add to it. Edit with `revision`.
 
 ## Topics
 
-- `notes`: pitch, length, bars, strength, stacks
+- `compose`: a whole song, step by step
+- Habits of a kind: `anime jpop rock edm jazz game`
+- `notes`: pitch, length, strength, stacks
 - `repeats`: `%`, `loop`, `bar`, `pickup`, `voice`
 - `drums`: lanes and cells
-- `chords`: progressions, and notes that follow them
+- `chords`: progressions, notes that follow
 - `structure`: sections, copies, tempo
 - `fragments`: `let` for what comes again
 - `macros`: arpeggios, voicings, swing
 - `sounds`: choose and compare
 - `mix`: tracks, sends, buses
-- `effects`: choose and order them
-- `automation`: values that change, pedals
+- `effects`: choose and order
+- `automation`: values that change
 - `lyrics`: words to sing
 - `singing`: mend a voice
 - `evaluate`: judge sound and notes
-- `mistakes`: common errors
+- `mistakes`: errors

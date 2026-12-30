@@ -42,6 +42,7 @@
 | `src/core/log.ts` | 動作の記録 |
 | `src/core/agent.ts` | AIエージェントに出すツールと、WebMCPへの登録 |
 | `src/core/excerpt.ts`、`src/core/music.ts` | 曲の文章の一部を構造で取り出す処理と`revision`、音楽的な警告。どちらもエージェントのツールだけが使う |
+| `src/core/macros.ts` | マクロと演算子の参照情報を、コンパイラの定義と英語のマニュアルから作る |
 | `src/core/traits.ts` | 音楽的な属性でのプリセットの絞り込みと、推奨、事実、不明の区別 |
 | `src/core/evaluate/` | [AIエージェントによる曲の評価](agent-evaluation-design.md)。描画の管理、測定、比較、試聴、試奏 |
 | `src/core/page.ts` | 上の処理を、実際のブラウザとエンジンにつなぐ |
@@ -85,6 +86,10 @@ WebMCPには、文書やスキルを公開する仕組みがない。このた�
 `read_song`の一部の読み出しは、コンパイル結果ではなく構文木から場所を探す。誤りのある曲でも読め、返す文字が元のソースと同じになるためである。`revision`は、曲の文章の53ビットのハッシュで、保存しない。編集の回数で数えないのは、「元に戻す」で前の文章に戻ったとき、前の描画がまた今の曲のものになるためである。
 
 `list_sounds`の属性は、カタログの`presets_traits`から取る。同梱の音源は`presets.json`から、外部の音源はdescriptorの`factory_presets`と`program_lists`から、同じ`traitsOf`で作る。外部の音源のプリセットは、曲から選ぶ書き方がないため、今は一覧に出ない。
+
+マクロの参照情報は、専用の表を持たない。引数の名前、型、範囲、既定値は`library.ts`の`STANDARD`と`macros.ts`の`OPERATORS`から、説明と例は`manual/en/standard-macros.md`と`lang-streams.md`から取る。範囲の制限は、コンパイラが検査に使う`least`と`above`そのものである。マニュアルの2ページは、頼まれたときに初めて読み込む。サンプル曲の部分は、`read_song`と同じ`piecesOf`で読む。利用者の曲とサンプルを別のツールにしたのは、AIエージェントが許可をツールごとに求めるためである。
+
+候補の描画は、`agentTools`の`playable`が文章を作ってコンパイルし、`Renders.song`に渡す。`Session`には触れない。描画は、元にした曲の文章を`base`に持ち、曲が候補と同じ文章になったら`base`を捨てる。描画のキーは曲の描画と同じなので、採り入れた後は残した結果をそのまま使う。
 
 失敗の`code`、`retry`、`next`は、`answers.ts`の`fail`が作る。`agentTools`は、すべてのツールの答えを`classed`に通し、`code`のない`error`を引数の誤りとし、ツールの中で投げられた例外も答えに変える。
 
