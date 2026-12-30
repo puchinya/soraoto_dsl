@@ -94,6 +94,7 @@ These rules apply to every text that a user reads in Japanese: the screen, messa
   ```
 
 - Run focused verification that covers the acceptance criteria. Report each check as PASS, FAIL, NOT RUN, or BLOCKED with the command and relevant result. Do not describe a build or page launch as proof of browser interaction or audio behavior.
+- When a change can affect the sound (engine, instrument, effect, other plugin, or compiler and plan output), look at the rendered waveform before reporting completion, as [Waveform check](docs/agent-workflow/evidence.md#waveform-check) describes. Passing tests and matching PCM hashes do not replace it.
 
 ## Delivery
 
