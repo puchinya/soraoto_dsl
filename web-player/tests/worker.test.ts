@@ -22,7 +22,7 @@ const envWith = (files: Record<string, string | Uint8Array>) => ({
 
 test("relays exact SHA-256 entries listed in /plugins/marketplace.json with COEP-safe headers", async () => {
   assert.ok(DIFF_SINGER, "marketplace.json must contain DiffSinger");
-  const expectedUrl = "https://github.com/puchinya/soraoto_dsp_diff_singer/releases/download/v0.1.0/diff-singer.soraotoplug";
+  const expectedUrl = `https://github.com/puchinya/soraoto_dsp_diff_singer/releases/download/v${DIFF_SINGER.version}/diff-singer.soraotoplug`;
   assert.deepEqual(resolveMarketplaceSource(DIFF_SINGER.source), { kind: "url", url: expectedUrl });
   assert.deepEqual(resolveMarketplaceSource("./plugins/reverb/reverb.soraotoplug"), { kind: "asset", path: "/plugins/reverb/reverb.soraotoplug" });
   assert.equal(resolveMarketplaceSource("../secret"), null);
