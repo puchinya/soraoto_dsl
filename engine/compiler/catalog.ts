@@ -62,8 +62,8 @@ export interface CatalogEntry {
   pictures?: string[];
   /** Numbers of the ways to play a note that it knows, by the name that a song uses (spec §26.4). */
   articulations?: Record<string, number>;
-  /** SHA-256 and size of the file of a bundled plugin, which is a module or a package. `lazy` skips eager download on page load. */
-  file?: { sha256: string; size: number; form?: "soraotoplug"; lazy?: true };
+  /** SHA-256 and size of the file of a bundled plugin, which is a module or a package. */
+  file?: { sha256: string; size: number; form?: "soraotoplug" };
 }
 
 /** By the name that a song uses. */

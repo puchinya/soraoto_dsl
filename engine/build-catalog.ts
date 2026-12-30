@@ -1,8 +1,6 @@
 // Makes build/engine/catalog.json from the descriptors and presets of the instruments and effects.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { type Catalog, catalogEntry, traitsOf } from "./compiler/catalog.ts";
 
 /** Name in a song (docs/specs/plugins/effects/standard-effects-spec.md): module, folder from the root, and the form of its file when it is not a bare module. */
@@ -14,18 +12,8 @@ const SOURCES: Record<string, [module: string, folder: string, form?: "soraotopl
   }).map(([name, folder]) => [name, [`builtin:soraoto/${folder}`, `engine/crates/effects/${folder}`]])),
 };
 
-/** Optional standard plugins built in sibling repositories, enabled via env var and downloaded on demand (`lazy: true`). */
-const OPTIONAL_SOURCES: Record<string, { module: string; dir: () => URL | null; form: "soraotoplug" }> = {
-  DiffSinger: {
-    module: "diff-singer",
-    dir: () => (process.env.SORAOTO_DIFF_SINGER_DIR ? pathToFileURL(`${path.resolve(process.env.SORAOTO_DIFF_SINGER_DIR)}/`) : null),
-    form: "soraotoplug",
-  },
-};
-
 /** Every plugin has the version of its crate, and all of them are one release. */
 const VERSION = /^version = "(.+)"/m.exec(readFileSync(new URL("Cargo.toml", import.meta.url), "utf8"))?.[1] ?? "0.1.0";
-const crateVersion = (folder: URL) => /^version = "(.+)"/m.exec(readFileSync(new URL("Cargo.toml", folder), "utf8"))?.[1] ?? VERSION;
 /** The texts in the archive of a plugin: its screen and its guide. */
 const textsOf = (folder: URL): Record<string, string> => existsSync(folder) ? Object.fromEntries(readdirSync(folder, { recursive: true }).map(String).filter((f) => /\.(?:soraotoui|md)$/.test(f)).sort().map((f) => [f.replaceAll("\\", "/"), readFileSync(new URL(f, folder), "utf8")])) : {};
 
@@ -57,17 +45,6 @@ export function makeCatalog(out?: URL): Catalog {
     // Those of an effect say nothing about notes.
     if (catalog[name].kind === "instrument") catalog[name].presets_traits = Object.fromEntries(Object.keys(presets).sort().flatMap((n) => { const t = traitsOf(presets[n]); return t ? [[n, t]] : []; }));
     if (out && !module.startsWith("builtin:")) { const body = readFileSync(new URL(`${module}.${form ?? "wasm"}`, out)); catalog[name].file = { sha256: createHash("sha256").update(body).digest("hex"), size: body.length, ...(form && { form }) }; }
-  }
-  for (const [name, { module, dir, form }] of Object.entries(OPTIONAL_SOURCES)) {
-    const base = dir(), pkg = out && new URL(`${module}.${form}`, out);
-    if (!base || !existsSync(new URL("descriptor.json", base)) || (pkg && !existsSync(pkg))) continue;
-    const read = (n: string) => JSON.parse(readFileSync(new URL(n, base), "utf8"));
-    const presets = existsSync(new URL("presets.json", base)) ? read("presets.json") : {};
-    const texts = textsOf(new URL("archive/", base)), d = licensed(read("descriptor.json"), base, texts);
-    catalog[name] = catalogEntry({ version: crateVersion(base), ...d }, module, Object.fromEntries(Object.keys(presets).sort().map((n) => [n, presets[n].values])), texts);
-    const pictures = picturesOf(new URL("archive/", base));
-    if (pictures.length) catalog[name].pictures = pictures;
-    if (pkg) { const body = readFileSync(pkg); catalog[name].file = { sha256: createHash("sha256").update(body).digest("hex"), size: body.length, form, lazy: true }; }
   }
   return catalog;
 }

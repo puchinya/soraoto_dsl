@@ -11,6 +11,7 @@ import { crcOf, pack } from "../../engine/ui/archive.ts";
 import { catalog } from "../scripts/songs.ts";
 import { type Database, memoryDatabase } from "../src/core/database.ts";
 import { Bodies, addToSlot, hashOf } from "../src/core/plugin/bodies.ts";
+import { type OfferedPlugin, fetchOffered, parseMarketplace } from "../src/core/plugin/offered.ts";
 import { type PluginRow, Plugins, homeOf, importPath } from "../src/core/plugin/plugins.ts";
 import { songCompiler } from "../src/core/song.ts";
 import { importPlugin } from "../src/edit/definitions.ts";
@@ -29,10 +30,38 @@ function variant(change: Record<string, unknown>, from: Uint8Array = SKETCH) {
 }
 const zip = async (files: Record<string, Blob>) => pack(await Promise.all(Object.entries(files).map(async ([path, body]) => ({ path, body, crc: await crcOf(body) }))));
 const plugged = (more: Record<string, Blob> = {}, code = blob(SKETCH)) => zip({ "plugin.wasm": code, ...more });
-function setUp({ db = memoryDatabase(), files = {} as Record<string, Uint8Array>, list = {} as Catalog, room = Infinity } = {}) {
+function setUp({ db = memoryDatabase(), files = {} as Record<string, Uint8Array>, list = {} as Catalog, offered = [] as OfferedPlugin[], fetched = {} as Record<string, Uint8Array>, room = Infinity } = {}) {
   const bodies = new Bodies(db, { room: async () => room }), downloads: string[] = [], told: string[] = [];
   bodies.listen((w) => told.push(w));
-  return { db, bodies, downloads, told, plugins: new Plugins(db, bodies, { catalog: async () => list, download: async (m) => { downloads.push(m); if (!files[m]) throw new Error("HTTP 404"); return blob(files[m]); } }) };
+  return {
+    db, bodies, downloads, told,
+    plugins: new Plugins(db, bodies, {
+      catalog: async () => list,
+      download: async (m) => { downloads.push(m); if (!files[m]) throw new Error("HTTP 404"); return blob(files[m]); },
+      offered: async () => offered,
+      fetchOffered: async (entry, opts) => {
+        downloads.push(`offered:${entry.sha256}`);
+        const bytes = fetched[entry.sha256];
+        if (!bytes) throw new Error("HTTP 404");
+        return fetchOffered(entry, {
+          ...opts,
+          fetcher: async (_url, init) => {
+            if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+            const half = Math.floor(bytes.length / 2);
+            const stream = new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(bytes.subarray(0, half));
+                if (init?.signal?.aborted) { controller.error(new DOMException("Aborted", "AbortError")); return; }
+                controller.enqueue(bytes.subarray(half));
+                controller.close();
+              },
+            });
+            return new Response(stream, { status: 200, headers: { "Content-Length": String(bytes.length) } });
+          },
+        });
+      },
+    }),
+  };
 }
 const ID = checkedDescriptor(new WebAssembly.Module(SKETCH)).id;
 
@@ -121,22 +150,59 @@ test("the plugins of the player come once for a version, and are what the catalo
   const closed: Database = { ...memoryDatabase(), put: async () => { throw new Error("no"); } }; assert.ok((await setUp({ db: closed, files, list: catalog }).plugins.standard("super-synth")).module);
 });
 
-test("a lazy standard plugin is fetched only on demand and kept across stock() runs", async () => {
+test("an offered plugin downloads on demand with progress, allows its trusted renderer, and refuses tampered or unlisted packages", async () => {
   const singer = readFileSync(new URL("../../build/engine/singer.soraotoplug", import.meta.url)), sha256 = await hashOf(blob(singer));
-  const list: Catalog = {
-    SuperSynth: catalog.SuperSynth,
-    LazySinger: { id: "soraoto.example.singer", module: "lazy-singer", kind: "instrument", parameters: [], presets: {}, about: { name: "Lazy Singer", vendor: "s", version: "1" }, file: { sha256, size: singer.length, form: "soraotoplug", lazy: true } },
+  const offer: OfferedPlugin = {
+    id: "soraoto.example.singer", name: "example-singer", displayName: "Example Singer", descriptions: { en: "Test singer" },
+    category: "vocal", kind: "instrument", format: "soraotoplug", author: "s", version: "0.1.0",
+    license: "MIT", keywords: ["vocal"], size: singer.length, sha256,
+    source: { source: "github-release", repo: "puchinya/example-singer", tag: "v0.1.0", asset: "singer.soraotoplug" },
   };
-  const files = { "super-synth": readFileSync(new URL("../../build/engine/super-synth.soraotoplug", import.meta.url)), "lazy-singer": singer };
-  const s = setUp({ files, list });
-  await s.plugins.stock();
-  assert.deepEqual(s.downloads, ["super-synth"], "stock() skips lazy standard plugins");
-  const opened = await s.plugins.standard("lazy-singer");
+  const s = setUp({ offered: [offer], fetched: { [sha256]: singer } });
+  // Opening an uninstalled offered plugin does not auto-download and tells the user where to get it.
+  await assert.rejects(s.plugins.installed(offer.id), /Download it from the Plugins tab/);
+  assert.deepEqual(s.downloads, []);
+
+  // Aborting a download leaves nothing in IndexedDB.
+  const ctrl = new AbortController();
+  ctrl.abort();
+  await assert.rejects(s.plugins.downloadOffered(offer, { signal: ctrl.signal }), /AbortError/);
+  assert.deepEqual([await s.db.all("plugins"), await s.db.all("bodies")], [[], []]);
+
+  // Downloading via relay verifies size and SHA-256, reports progress, and allows renderer.
+  const marks: number[] = [];
+  const row = await s.plugins.downloadOffered(offer, { progress: (p) => marks.push(p) });
+  assert.equal(row.plugin, offer.id);
+  assert.equal(row.sha256, sha256);
+  assert.equal(marks.at(-1), 1);
+  const opened = await s.plugins.installed(offer.id);
   assert.equal(opened.renderer?.id, sha256);
-  assert.deepEqual(s.downloads, ["super-synth", "lazy-singer"]);
-  // Subsequent stock() must not prune an already-downloaded lazy standard plugin.
-  await s.plugins.stock();
-  assert.ok((await s.plugins.all()).some((p) => p.plugin === "soraoto.example.singer" && p.origin === "standard"));
+  assert.equal(opened.shared, false);
+  assert.ok(opened.renderer && "files" in opened.renderer && opened.renderer.files.has("renderer/main.js"));
+
+  // A manually added file whose SHA-256 matches marketplace.json is also trusted (§51.6).
+  const manual = setUp({ offered: [offer] });
+  const checked = await manual.plugins.check(blob(singer));
+  assert.equal(checked.row.sha256, sha256);
+  await manual.plugins.install(checked);
+  assert.equal((await manual.plugins.installed(offer.id)).renderer?.id, sha256);
+
+  // Tampering with the downloaded body or removing the hash from marketplace.json refuses the renderer.
+  const tampered = setUp({ offered: [offer], fetched: { [sha256]: Uint8Array.from(singer.map((b, i) => (i === singer.length - 1 ? b ^ 1 : b))) } });
+  await assert.rejects(tampered.plugins.downloadOffered(offer), /SHA-256/);
+  assert.deepEqual(await tampered.db.all("plugins"), []);
+  const revoked = setUp({ db: s.db, offered: [] });
+  await assert.rejects(revoked.plugins.installed(offer.id), /only plugins of the player/);
+
+  // parseMarketplace validates marketplace.json cleanly and drops malformed entries.
+  const market = parseMarketplace(JSON.parse(readFileSync(new URL("../public/plugins/marketplace.json", import.meta.url), "utf8")));
+  assert.equal(market?.name, "soraoto-official");
+  assert.ok(market?.plugins.some((o) => o.id === "net.puchinya.soraoto.diff-singer"));
+  const badMarket = parseMarketplace({
+    name: "test", owner: { name: "Owner" },
+    plugins: [null, { id: "../bad" }, { ...offer, source: "../escape.wasm" }, { ...offer, sha256: "short" }],
+  });
+  assert.deepEqual(badMarket?.plugins, []);
 });
 
 test("a file that does not fit leaves nothing behind", async () => {

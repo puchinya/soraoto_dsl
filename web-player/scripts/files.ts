@@ -2,25 +2,15 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** Large optional standard plugins: served when built, and excluded from eager Service Worker precaching. */
-const optional = new Map(Object.entries({
-  "wasm/plugins/dsp/diff-singer/plugin.soraotoplug": "diff-singer.soraotoplug",
-}).map(([served, file]) => [served, fileURLToPath(new URL(`../../build/engine/${file}`, import.meta.url))]));
-
-export const lazyBuilt = new Set(optional.keys());
-
 /** Files that `node engine/build.ts` makes, by the path from the page. */
-export const built = new Map([
-  ...Object.entries({
-    "wasm/catalog.json": "catalog.json",
-    "wasm/engine.wasm": "engine-wasm.wasm",
-    "wasm/relay.wasm": "relay.wasm",
-    "wasm/remote.wasm": "remote.wasm",
-    "wasm/plugins/dsp/super-synth/plugin.soraotoplug": "super-synth.soraotoplug",
-    "wasm/plugins/dsp/drum-machine/plugin.wasm": "drum-machine.wasm",
-  }).map(([served, file]): [string, string] => [served, fileURLToPath(new URL(`../../build/engine/${file}`, import.meta.url))]),
-  ...[...optional].filter(([, file]) => existsSync(file)),
-]);
+export const built = new Map(Object.entries({
+  "wasm/catalog.json": "catalog.json",
+  "wasm/engine.wasm": "engine-wasm.wasm",
+  "wasm/relay.wasm": "relay.wasm",
+  "wasm/remote.wasm": "remote.wasm",
+  "wasm/plugins/dsp/super-synth/plugin.soraotoplug": "super-synth.soraotoplug",
+  "wasm/plugins/dsp/drum-machine/plugin.wasm": "drum-machine.wasm",
+}).map(([served, file]): [string, string] => [served, fileURLToPath(new URL(`../../build/engine/${file}`, import.meta.url))]));
 
 export const missing = () => [...built.values()].filter((file) => !existsSync(file));
 

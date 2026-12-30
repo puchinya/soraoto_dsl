@@ -16,6 +16,7 @@ const FIXES: [RegExp, string][] = [
   [/^There is another /, "mistakes#twice"], [/^There is no |^\S+ has no preset |^\S+ has no \S+(?:\. Did you mean|$)/, "mistakes#unknown"],
   [/^The first note of a bar needs an octave/, "mistakes#octave"], [/^Chords make no sound/, "mistakes#chords"], [/^Nothing (?:uses|plays) /, "mistakes#unused"],
   [/^\S+ has \d+ notes? for \d+ parts of the words/, "mistakes#words"], [/the text ends too early|this \S has no \S|^A bar ends with/, "mistakes#open"],
+  [/^The plugin .+ is not installed\. Download it from the Plugins tab\./, "plugins#more"],
   [/^The plugin \S+ is in the sound server|the sound server is not connected|^\S+ is not loaded/, "mistakes#plugins"],
 ];
 export const fixOf = (message: string) => FIXES.find(([says]) => says.test(message))?.[1];

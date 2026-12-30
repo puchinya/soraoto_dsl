@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import path from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { type Connect, type Plugin, defineConfig } from "vite";
-import { SIGN_IN, built, cloudflareHeaders, cloudflareRedirects, isolationHeaders, lazyBuilt, missing } from "./scripts/files.ts";
+import { SIGN_IN, built, cloudflareHeaders, cloudflareRedirects, isolationHeaders, missing } from "./scripts/files.ts";
+import { handleRequest as handleMoreRelay } from "./worker/index.ts";
 import { LEGAL, legalFolders, legalPages } from "./scripts/legal.ts";
 import { manualInApp, manualFiles, manualFolders } from "./scripts/manual.ts";
 import { robots, sitemap } from "./scripts/search.ts";
@@ -18,12 +19,47 @@ const isolated: Connect.NextHandleFunction = (request, response, next) => {
   next();
 };
 
+/** Relays GET /plugins/marketplace/<sha256> in dev/preview servers using the same allow-list logic as Cloudflare Worker. */
+function marketplaceRelay(rootDir: string): Connect.NextHandleFunction {
+  return async (request, response, next) => {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    if (!url.pathname.startsWith("/plugins/marketplace/")) return next();
+    const res = await handleMoreRelay(new Request(url, { method: request.method ?? "GET" }), {
+      ASSETS: {
+        async fetch(input) {
+          const p = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url).pathname.slice(1);
+          const file = path.resolve(rootDir, p);
+          if (!file.startsWith(rootDir + path.sep)) return new Response("Not Found", { status: 404 });
+          try { return new Response(readFileSync(file), { status: 200, headers: { "Content-Type": types[path.extname(file)] ?? "application/octet-stream" } }); }
+          catch { return new Response("Not Found", { status: 404 }); }
+        },
+      },
+    });
+    response.statusCode = res.status;
+    res.headers.forEach((value, name) => response.setHeader(name, value));
+    if (!res.body) { response.end(); return; }
+    const reader = res.body.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        response.write(value);
+      }
+      response.end();
+    } catch {
+      reader.cancel().catch(() => {});
+      response.destroy();
+    }
+  };
+}
+
 /** Serves and deploys the engine and the plugins at the places that songs name in `import plugin`. */
 function engineFiles(): Plugin {
   return {
     name: "soraoto-engine-files",
     configureServer({ middlewares }) {
       middlewares.use(isolated);
+      middlewares.use(marketplaceRelay(path.resolve(import.meta.dirname, "public")));
       middlewares.use((request, response, next) => {
         const served = new URL(request.url ?? "/", "http://localhost").pathname.slice(1), file = built.get(served);
         if (!file) return next();
@@ -33,7 +69,10 @@ function engineFiles(): Plugin {
       });
     },
     // The tests also open the page as a server without the headers gives it.
-    configurePreviewServer({ middlewares }) { if (!process.env.NO_ISOLATION) middlewares.use(isolated); },
+    configurePreviewServer({ middlewares }) {
+      if (!process.env.NO_ISOLATION) middlewares.use(isolated);
+      middlewares.use(marketplaceRelay(path.resolve(import.meta.dirname, "dist")));
+    },
     transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "link-broker", content: process.env.LINK_BROKER ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "origin-trial-tokens", content: process.env.ORIGIN_TRIAL_TOKENS ?? "" }, injectTo: "head" }]; },
     generateBundle() {
       const folders = [...legalFolders, ...manualFolders()];
@@ -83,7 +122,7 @@ function appFiles(): Plugin {
         for (const [file, html] of legalPages(readFileSync(list, "utf8"))) { mkdirSync(path.dirname(path.join(dir!, file)), { recursive: true }); writeFileSync(path.join(dir!, file), html); }
         rmSync(list);
         const all = readdirSync(dir!, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir!, path.join(e.parentPath, e.name)).replaceAll(path.sep, "/"));
-        const texts = manualInApp(), needed = all.filter((file) => !lazyBuilt.has(file) && !/^(_|\.|sw\.js$|signin\.html$|manual\.js$|robots\.txt$|sitemap\.xml$)/.test(file) && !LEGAL.some((page) => file.startsWith(`${page}/`)) && (!file.startsWith("manual/") || texts.has(file))).sort();
+        const texts = manualInApp(), needed = all.filter((file) => !/^(_|\.|sw\.js$|signin\.html$|manual\.js$|robots\.txt$|sitemap\.xml$)/.test(file) && !LEGAL.some((page) => file.startsWith(`${page}/`)) && (!file.startsWith("manual/") || texts.has(file))).sort();
         const hash = createHash("sha256");
         for (const file of needed) hash.update(file).update(readFileSync(path.join(dir!, file)));
         const addresses = needed.map((file) => file === "index.html" ? "./" : file.startsWith("wasm/") ? `${file}?v=${engineId()}` : file);
