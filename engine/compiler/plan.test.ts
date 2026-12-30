@@ -25,6 +25,15 @@ const keys = (c: Curve | undefined) => (c as Key[]).map((k) => [Math.round(k[0] 
 const near = (a: unknown, b: number) => assert.ok(Math.abs(Number(a) - b) < 1e-9, `${a} is not ${b}`);
 const NOTES = "@1 c4 | c4 |";
 
+{ // Phonemes that move reach only an instrument that can move them.
+  const own = { ...catalog, SuperSynth: { ...catalog.SuperSynth, phonemes: true } }, source = `track V { sound: SuperSynth.vocal_ah performance: vocal }\nsection A 1 { V { @4 c4{ phoneme_offsets: [-30ms, 10ms] } d{ phoneme_offsets: [0ms] } e{ lyric: "la" phoneme_offsets: [5ms] } f | } }`;
+  const plan = (c: typeof catalog) => { const { song } = compile(source, { catalog: c }); return buildPlan(song, Object.values(c)); }, [can, cannot] = [plan(own), plan(catalog)];
+  assert.deepEqual(can.plan.tracks[0].notes.map((n) => [n[7]?.[4] ?? n[7], n[8]]), [[null, [-0.03, 0.01]], [undefined, undefined], ["la", [0.005]], [undefined, undefined]]);
+  assert.deepEqual(can.problems, []);
+  assert.deepEqual(cannot.plan.tracks[0].notes.map((n) => n.length), [7, 7, 8, 7]);
+  assert.deepEqual(cannot.problems.map((p) => [p.severity, /phoneme_offsets does nothing/.test(p.message)]), [["warning", true]]);
+}
+
 { // Mixing values reach the engine as written, and nothing else is added.
   const { plan, sources, channel, edge, at } = make(`tempo: 60
     track P { sound: SuperSynth.ep_keys gain: -10db pan: 0.25 balance: -0.5 width: 0.8 send { Hall: -16db pre Echo: -3db } }

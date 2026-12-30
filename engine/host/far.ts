@@ -9,7 +9,7 @@ import type { AudioFile, Descriptor, EngineExports, FarRenderer, Mode, Plan, Sou
 type Here = Awaited<ReturnType<typeof engineHere>>;
 type Whole = Awaited<ReturnType<Here["load"]>>;
 /** What a page can do with a song, wherever it is computed. */
-export type AnySong = Pick<Whole, "length" | "sampleAt" | "beatAt" | "memoryUse" | "status" | "renderAgain" | "meters" | "look" | "kept" | "setAudible" | "setInteractive" | "steady" | "connect" | "play" | "stop" | "waits" | "ready" | "ahead" | "update" | "render" | "dispose" | "edge" | "pour">;
+export type AnySong = Pick<Whole, "length" | "sampleAt" | "beatAt" | "memoryUse" | "status" | "renderAgain" | "sung" | "meters" | "look" | "kept" | "setAudible" | "setInteractive" | "steady" | "connect" | "play" | "stop" | "waits" | "ready" | "ahead" | "update" | "render" | "dispose" | "edge" | "pour">;
 export interface FarEngine extends Pick<Here, "renderers"> { builtins: Map<string, Descriptor>; load(plan: Plan, plugins: Source[], options?: { mode?: Mode; audio?: AudioFile[] }): Promise<AnySong> }
 type Played = Parameters<Whole["play"]>[0];
 
@@ -41,6 +41,8 @@ class Clocks {
 }
 type Clock = NonNullable<ReturnType<Clocks["make"]>>;
 
+/** Where the phonemes of a song are. */
+export type Sung = NonNullable<ReturnType<Whole["sung"]>>;
 /** What the thread told last about a song. `version` counts its edits, and `frame` is when it was there by the clock of the output. */
 export interface Told { status: Status; length: number; use: number[]; version: number; frame: number | null; loop: [number, number] | null; /** Samples from the position to the first one that is surely not computed. */ ahead: number }
 
@@ -77,7 +79,7 @@ class Link {
   #settle(id: number) { const c = this.#calls.get(id); this.#calls.delete(id); if (!this.#calls.size) this.#worker.unref?.(); return c; }
   #hear(m: Said) {
     this.#quiet = 0;
-    if ("told" in m) { this.requests = m.requests; this.songs.get(m.song)?.hear(m.told, m.peaks, m.sound); }
+    if ("told" in m) { this.requests = m.requests; this.songs.get(m.song)?.hear(m.told, m.peaks, m.sound, m.sung); }
     else if ("want" in m) {
       const body = this.bodies.get(m.body), answer = (a: { value?: unknown; error?: string }) => this.#post({ got: m.want, ...a }, a.value instanceof MessagePort ? [a.value] : []);
       Promise.resolve().then(() => { if (!body) throw new Error(`${m.body} is not there any more`); return body(); }).then((value) => answer({ value }), (e) => answer({ error: String(e?.message ?? e) }));
@@ -137,7 +139,8 @@ class Song implements AnySong {
     this.#clock = clock!;
   }
   #forget() { this.#link.songs.delete(this.#id); for (const k of [...this.#link.bodies.keys()]) if (k.startsWith(`resources/${this.#id}/`)) this.#link.bodies.delete(k); }
-  hear(told: Told, peaks: number[] | undefined, sound?: { look: number; parts: Float32Array[] }) {
+  hear(told: Told, peaks: number[] | undefined, sound?: { look: number; parts: Float32Array[] }, sung?: Sung) {
+    if (sung) this.#sung = sung;
     if (this.#next && told.version >= this.#next.version) { this.#clock.free(); this.#clock = this.#next.clock; this.#next = null; }
     this.#told = told;
     peaks?.forEach((p, i) => { this.#peaks[i] = Math.max(p, this.#peaks[i] ?? 0); });
@@ -182,7 +185,9 @@ class Song implements AnySong {
   }
   kept(blocks = SEEN) { return this.#looked === null ? null : this.#kept.slice(-blocks * 2 * FRAMES); }
   renderAgain() { this.#tell("renderAgain"); }
-  async ahead() { await this.#call("ahead", [], { long: true }); }
+  #sung: Sung | null = null;
+  sung(turn = -1) { return this.#ended || this.#sung?.turn === turn ? null : this.#sung; }
+  async ahead(onRendered?: (share: number) => void) { await this.#call("ahead", [], { long: true, part: ({ share }) => onRendered?.(share) }); }
   setAudible(audible: (boolean | number)[]) { this.#tell("setAudible", audible); }
   setInteractive(on: boolean) { this.#tell("setInteractive", on); }
   steady() { this.#tell("steady"); }

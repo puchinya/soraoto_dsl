@@ -1,5 +1,6 @@
 // The thread of a renderer (spec §31.16). It loads `renderer/main.js` of the package and answers one request at a time.
 // The module gets files and requests. It never gets the memory of the engine.
+import { phonemesOf } from "./phonemes.ts";
 import type { RenderRequest, Rendered } from "./types.ts";
 
 export interface Files { package: Map<string, Blob>; own: Map<string, Blob> }
@@ -31,14 +32,14 @@ async function render(id: number, request: RenderRequest) {
   const stop = new AbortController();
   running.set(id, stop);
   try {
-    const { audio, lead } = await made.render(request, { signal: stop.signal, progress: (share) => send({ id, share: Number(share) || 0 }) });
+    const { audio, lead, phonemes } = await made.render(request, { signal: stop.signal, progress: (share) => send({ id, share: Number(share) || 0 }) });
     const length = audio?.[0]?.length ?? 0, right = Array.isArray(audio) && [1, 2].includes(audio.length) && audio.every((c) => c instanceof Float32Array && c.length === length);
     if (!right || !Number.isInteger(lead) || lead < 0) throw new TypeError("the renderer gave no audio of one or two channels with a lead");
     if (length > lead + request.length + 30 * request.sample_rate || lead > 10 * request.sample_rate) throw new RangeError("the renderer gave too much audio");
     if (!audio.every((c) => c.every(Number.isFinite))) throw new RangeError("the renderer gave a sample that is not a number");
     // Copies, as the renderer may use its own buffers again.
     const own = audio.map((c) => c.slice());
-    send({ id, done: { audio: own, lead } }, own.map((c) => c.buffer));
+    send({ id, done: { audio: own, lead, ...(phonemes !== undefined && { phonemes: phonemesOf(phonemes, request.notes.length, request.length + 30 * request.sample_rate, lead) }) } }, own.map((c) => c.buffer));
   } catch (e) { send({ id, failed: text(e) }); }
   running.delete(id);
 }

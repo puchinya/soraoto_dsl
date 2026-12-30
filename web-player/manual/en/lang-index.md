@@ -116,7 +116,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | [`bowed_string`](lang-performance.md#bowed) | `tuning`, `max_position`, `string`, `position`, `finger`, `bow_direction`, `bow_pressure`, `bow_speed`, `vibrato` |
 | [`wind`](lang-performance.md#wind) | `breath`, `growl`, `flutter`, `tonguing` |
 | [`piano`](lang-performance.md#piano) | `finger` and the pedals |
-| [`vocal`](lang-performance.md#vocal) | `language`, `phoneme_alphabet`, `phoneme_generation`, `lyric`, `reading`, `breath`, `vibrato` |
+| [`vocal`](lang-performance.md#vocal) | `language`, `phoneme_alphabet`, `phoneme_generation`, `lyric`, `reading`, `phoneme_offsets`, `breath`, `vibrato` |
 | [`organ`](lang-performance.md#organ) | `manual`, `stops`, `expression`, `stop` |
 | [`accordion`](lang-performance.md#accordion) | `manual`, `bellows_direction`, `bellows_pressure` |
 | [`harp`](lang-performance.md#harp) | `range`, `string_index`, `technique`, `pedal.C`, `pedal.D`, `pedal.E`, `pedal.F`, `pedal.G`, `pedal.A`, `pedal.B` |

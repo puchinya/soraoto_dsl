@@ -12,7 +12,7 @@ export interface Automation {
 }
 /** What a note sings: group, place in it, notes of it, flags of spec §29.6, surface, reading and language. */
 export type Words = [group: number, index: number, count: number, flags: number, surface: string, reading: string, language: string];
-/** Start and length in beats, key, velocity, channel, articulation, `[offset, id, value]` of expressions, and the words. */
+/** Start and length in beats, key, velocity, channel, articulation, `[offset, id, value]` of expressions, the words or null, and the seconds that each phoneme moves. The engine itself does not get the last two items when they are not there. */
 export type Note = [beat: number, length: number, pitch: number, velocity: number, ...rest: any[]];
 export interface Channel { id?: string; source?: number; inserts?: number[]; gain?: Curve; balance?: Curve; width?: Curve }
 export interface Edge { id?: string; from: number; to?: number; pre?: boolean; gain?: Curve; sidechain?: [plugin: number, bus: number] }
@@ -65,13 +65,24 @@ export interface Source {
 export interface RenderNote {
   start: number; end: number; pitch: number; velocity: number;
   lyric?: { surface: string; reading: string; language: string; index: number; count: number; word_after: boolean; phrase_start: boolean; phrase_end: boolean };
-  phonemes: never[];
+  /** How far phonemes begin from where the renderer would put them. */
+  phonemes: { index: number; offset: number }[];
   /** Expressions of spec §29.6 by their number. */
   curves: { expression: number; points: [at: number, value: number][] }[];
 }
 export interface RenderRequest { sample_rate: number; length: number; notes: RenderNote[]; parameters: { id: number; control_hz: number; values: number[] }[]; state: unknown }
+/** Where a phoneme sounds, and where it would without an offset. `note` is that of the request, and `index` counts in the note. */
+export interface Phoneme { note: number; index: number; phoneme: string; start: number; end: number; base_start: number; base_end: number }
 /** One or two channels, whose first `lead` samples sound before the phrase starts. */
-export interface Rendered { audio: Float32Array<ArrayBuffer>[]; lead: number }
+export interface Rendered { audio: Float32Array<ArrayBuffer>[]; lead: number; phonemes?: Phoneme[] }
+/** A phrase for the screen. Times are beats of the plan. `notes` says where each note begins, and which offsets it was asked for with. */
+export interface SungPhrase {
+  track: string; state: "ready" | "waiting" | "failed"; from: number; to: number;
+  notes: { beat: number; pitch: number; offsets: number[] }[];
+  phonemes: { note: number; index: number; phoneme: string; start: number; end: number; baseStart: number; baseEnd: number; /** Nothing follows it, so its end can move. */ last: boolean }[];
+  /** The loudest sample of each part of the sound, from the beat `at` on, `every` seconds long. */
+  peaks: { at: number; every: number; values: Float32Array } | null;
+}
 /** How far the phrases of a song are. `waiting`: the song begins when those near it are there. `late`: one is missing where the song plays now. `share` is that of the phrase in work. */
 export interface Rendering { waiting: boolean; total: number; ready: number; share: number; late: boolean; /** Seconds until a song that waits probably begins. */ left: number | null; /** Seconds of sound that the slowest renderer makes in one second. */ speed: number | null; failed: { id: string; plugin: string; reason: string; stopped: boolean }[] }
 /** A decoded audio file for the clips of a plan, at the rate of the engine. `id` names the samples, so the same ones are read once.
@@ -111,7 +122,7 @@ export interface Descriptor {
   state_schema?: Record<"song" | "user", { path: string; type: string; description: string; min?: number | null; max?: number | null; values?: string[] | null; required: boolean }[]> | null;
   audio_buses: AudioBus[];
   event_buses: { id: number; direction: "input" | "output"; dialects?: string[] }[];
-  renderer?: { bus_id: number; parameters: number[]; control_hz: number; timeout_ms: number; repeatable?: boolean | null } | null;
+  renderer?: { bus_id: number; parameters: number[]; control_hz: number; timeout_ms: number; repeatable?: boolean | null; phonemes?: boolean | null } | null;
   factory_presets: { id: number; meta: { name: string } }[];
   io_modes: string[];
   process_modes: string[];

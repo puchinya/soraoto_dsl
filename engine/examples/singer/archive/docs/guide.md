@@ -11,3 +11,5 @@ track Voice {
 ```
 
 A phrase ends at `|` in the words or at a rest of 0.2 seconds. `level` works at once, `tension` makes the phrase again.
+
+Each consonant and the vowel after it are phonemes that can move: `c4{ phoneme_offsets: [-30ms, 10ms] }`.

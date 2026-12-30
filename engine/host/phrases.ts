@@ -8,7 +8,7 @@ export const REST = 0.2;
 /** Flags of the words in the plan (spec §29.6). */
 export const WORDS = { wordAfter: 1, phraseStart: 2, phraseEnd: 4 };
 /** `at` is the project sample where the first note begins, and `beat` its beat. */
-export interface Phrase { track: number; beat: number; at: number; request: RenderRequest }
+export interface Phrase { track: number; beat: number; at: number; request: RenderRequest; /** Beat and offsets of each note of the request. */ notes: { beat: number; pitch: number; offsets: number[] }[] }
 /** Places of the song that will play. `sample` is not rounded. */
 export interface Clock { sampleRate: number; sample(beat: number): number; beat(sample: number): number }
 
@@ -46,18 +46,18 @@ export function phrasesOf(plan: Plan, index: number, d: Descriptor, { params, st
     const end = () => {
       if (!group.length) return;
       const start = group[0].from, length = Math.max(...group.map((n) => whole(n.to - start)));
-      const notes = group.map(({ from, to, note: [beat, , pitch, velocity, , , expressions = [], words] }): RenderNote => {
+      const notes = group.map(({ from, to, note: [beat, , pitch, velocity, , , expressions = [], words, offsets = []] }): RenderNote => {
         const place = (b: number) => whole(clock.sample(b) - start), curves = new Map<number, [number, number][]>();
         for (const [offset, id, value] of expressions as [number, number, number][]) { if (!curves.has(id)) curves.set(id, []); curves.get(id)!.push([place(beat + offset), even(value)]); }
         const [, i, count, flags, surface, reading, language] = words ?? [];
         return {
           start: whole(from - start), end: Math.max(whole(from - start) + 1, whole(to - start)), pitch: even(pitch), velocity: even(velocity),
           ...(words && { lyric: { surface, reading, language, index: i, count, word_after: !!(flags & WORDS.wordAfter), phrase_start: !!(flags & WORDS.phraseStart), phrase_end: !!(flags & WORDS.phraseEnd) } }),
-          phonemes: [], curves: [...curves].map(([expression, points]) => ({ expression, points })),
+          phonemes: r.phonemes ? (offsets as number[]).flatMap((s, index) => { const offset = Math.round(s * sampleRate); return offset ? [{ index, offset }] : []; }) : [], curves: [...curves].map(([expression, points]) => ({ expression, points })),
         };
       });
       const steps = Math.floor(length / sampleRate * r.control_hz) + 1;
-      out.push({ track: number, beat: group[0].note[0], at: Math.round(start), request: {
+      out.push({ track: number, beat: group[0].note[0], at: Math.round(start), notes: group.map(({ note }) => ({ beat: note[0], pitch: note[2], offsets: note[8] ?? [] })), request: {
         sample_rate: sampleRate, length, notes, state: kept,
         parameters: lanes.map(({ id, at }) => ({ id, control_hz: r.control_hz, values: Array.from({ length: steps }, (_, i) => even(at(Math.round(start + i * sampleRate / r.control_hz)))) })),
       } });

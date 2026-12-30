@@ -1,4 +1,6 @@
 // Sound of a sound server as its source has it (spec §71.5), and how it becomes the sound of the song.
+import { decode } from "./cbor.ts";
+import { phonemesOf } from "./phonemes.ts";
 import type { Rendered } from "./types.ts";
 
 /** Gives the channels of a file of Ogg Opus at 48 kHz, without the delay of its encoder. */
@@ -66,12 +68,12 @@ export class Resampler {
   }
 }
 
-/** The answer of `render` for a song with this rate. `most` is how many samples may follow the lead. */
-export async function soundOf(body: Uint8Array, rate: number, most: number, unpack?: Unpack): Promise<Rendered> {
+/** The answer of `render` for a phrase of `notes` notes, in a song with this rate. `most` is how many samples may follow the lead. */
+export async function soundOf(body: Uint8Array, rate: number, most: number, unpack?: Unpack, notes = 0): Promise<Rendered> {
   const none = () => new TypeError("the server gave no audio of one or two channels"), v = new DataView(body.buffer, body.byteOffset, body.length);
   if (body.length < HEAD) throw none();
-  const [lead, channels, length] = [0, 4, 8].map((at) => v.getUint32(at, true)), format = body[12], filter = body[13], from = v.getFloat64(16, true), hz = v.getFloat32(24, true), count = v.getUint32(28, true), at = HEAD + count * 4, small = format === SMALL && !!unpack;
-  if (![1, 2].includes(channels) || !(small ? from === SMALL_RATE && !filter : WIDTH[format]) || filter > 1 || !(from >= 8000 && from <= 192000) || (count && !(hz > 0 && hz < Infinity)) || (small ? body.length <= at : body.length !== at + channels * length * WIDTH[format])) throw none();
+  const [lead, channels, length] = [0, 4, 8].map((at) => v.getUint32(at, true)), format = body[12], filter = body[13], named = (v.getUint16(14, true) & 1) === 1, from = v.getFloat64(16, true), hz = v.getFloat32(24, true), count = v.getUint32(28, true), after = HEAD + count * 4, size = named && body.length >= after + 4 ? v.getUint32(after, true) : 0, at = after + (named ? 4 + size : 0), small = format === SMALL && !!unpack;
+  if (![1, 2].includes(channels) || !(small ? from === SMALL_RATE && !filter : WIDTH[format]) || filter > 1 || !(from >= 8000 && from <= 192000) || (count && !(hz > 0 && hz < Infinity)) || (named && body.length < at) || (small ? body.length <= at : body.length !== at + channels * length * WIDTH[format])) throw none();
   if (lead > 10 * rate || Math.floor(length / (from / rate)) > lead + most) throw new RangeError("the server gave too much audio");
   const gain = Array.from({ length: count }, (_, i) => v.getFloat32(HEAD + i * 4, true)), last = count - 1;
   const own = small ? (await unpack(body.subarray(at))).map((c) => Float64Array.from(c)) : samples(body.subarray(at), format, filter === 1, channels, length);
@@ -82,5 +84,5 @@ export async function soundOf(body: Uint8Array, rate: number, most: number, unpa
     return Float32Array.from(y);
   });
   if (!audio.every((c) => c.every(Number.isFinite))) throw new RangeError("the server gave a sample that is not a number");
-  return { audio, lead };
+  return { audio, lead, ...(named && { phonemes: phonemesOf(decode(body.subarray(after + 4, at)), notes, most, lead) }) };
 }

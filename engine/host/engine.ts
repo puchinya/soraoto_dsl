@@ -12,7 +12,7 @@ export { FRAMES, descriptorOf };
 import { type FarEngine, farEngine } from "./far.ts";
 export type { AnySong as Song } from "./far.ts";
 import { callAll, dylink, instantiate } from "./thread.ts";
-import type { AudioBus, AudioFile, Automation, Begin, Calls, Change, Descriptor, EngineExports, Loop, Mode, Parameter, Plan, Setup, SongFile, Source, Status, Unit, Value } from "./types.ts";
+import type { AudioBus, AudioFile, Automation, Begin, Calls, Change, Descriptor, EngineExports, Loop, Mode, Parameter, Plan, Setup, SongFile, Source, Status, Unit, Value, SungPhrase } from "./types.ts";
 import { PIECE } from "./pcm.ts";
 
 export type * from "./types.ts";
@@ -149,7 +149,9 @@ function describe(plan: Plan, descriptors: Descriptor[], lanes: (Lanes | null)[]
     });
     return { events: d.event_buses.find((b) => b.direction === "input")?.id ?? 0, input: input?.id, rendered: d.renderer?.bus_id, output: output.id, merge: !!p.merge, vocal: vocal(d) || undefined, params };
   });
-  return { ...plan, plugins };
+  // The seconds of the phonemes are only for the renderer.
+  const tracks = plan.tracks.map((t) => (t.notes.some((n) => n.length > 8) ? { ...t, notes: t.notes.map((n) => (n[7] ? n.slice(0, 8) : n.slice(0, 7))) } : t));
+  return { ...plan, plugins, tracks };
 }
 
 /** Audio buses the song uses: the main ones and connected sidechains. */
@@ -530,6 +532,8 @@ class Song {
   pour(at: number, audio: Float32Array[]) { if (!this.#over) this.#rendered.pour(at, audio); }
   /** Asks again for the phrases that failed. */
   renderAgain() { if (!this.#over) this.#rendered.again(); }
+  /** Where the phonemes of the voices are, or null when that is still what it was at `turn`. */
+  sung(turn = -1): { turn: number; phrases: SungPhrase[] } | null { return this.#over || this.#rendered.turn === turn ? null : { turn: this.#rendered.turn, phrases: this.#rendered.sung((s) => this.beatAt(s)) }; }
   /** Highest sample of each side over the last `blocks` blocks that were heard, at most 96. */
   meter(channel: number, blocks = 1) {
     this.#x.engine_meter(this.#h, channel, blocks, this.#scratch);
@@ -727,7 +731,7 @@ class Song {
   }
 
   /** Makes the rendered sound of the whole song and plays nothing. The sound is kept for songs that come later. Ends early with `dispose`. */
-  async ahead() { const { signal } = this.#wait(); await this.#rendered.all(signal); }
+  async ahead(onRendered?: (share: number) => void) { const { signal } = this.#wait(); await this.#rendered.all(signal, onRendered); }
 
   /** Renders `frames` samples from `at` as fast as the threads allow. `onBlock(left, right)` gets views that it must copy.
    *  Where it returns a promise, nothing more is made until that is done.

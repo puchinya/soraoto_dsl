@@ -1,6 +1,22 @@
-// The voice of Example Singer: one sine per note, brighter with more tension, and a hiss before each "s".
+// The voice of Example Singer: one sine per note, brighter with more tension, and a hiss for each "s", which sounds before its note.
+// Each letter before the vowels of a reading is a phoneme, and so are the vowels with all that follows.
 // Some readings let the tests of a Host see what a faulty renderer does.
 const wait = (ms, signal) => new Promise((resolve, reject) => { const timer = setTimeout(resolve, ms); signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }); });
+
+/** Where each phoneme sounds. A consonant takes its time from what is before its note. */
+function placed(notes, long) {
+  const all = notes.flatMap(({ start, end, lyric, phonemes }, note) => {
+    // A long word goes on without a consonant.
+    const [, first, rest] = lyric?.index ? [, "", "-"] : /^([b-df-hj-np-tv-z]*)(.*)$/i.exec(lyric?.reading ?? ""), names = [...first, rest || "a"], by = (i) => phonemes.find((p) => p.index === i)?.offset ?? 0;
+    return names.map((phoneme, index) => ({ note, index, phoneme, base_start: start - (names.length - 1 - index) * long, base_end: end, by: by(index), after: by(names.length) }));
+  });
+  // Notes that begin together do not follow each other.
+  const next = all.map((p, i) => { const q = all[i + 1]; return q && (q.note === p.note || notes[q.note].start > notes[p.note].start) ? q : null; }), joined = [];
+  all.forEach((p, i) => { const q = next[i]; if (!q) return; q.base_start = Math.max(q.base_start, p.base_start + 1); joined[i] = q.note === p.note || q.base_start <= p.base_end; if (joined[i]) p.base_end = q.base_start; });
+  all.forEach((p, i) => { p.start = Math.max(p.base_start + p.by, i && next[i - 1] ? all[i - 1].start + 1 : -9 * 20 * long); });
+  all.forEach((p, i) => { p.end = joined[i] ? next[i].start : Math.max(p.start + 1, Math.min(p.base_end + p.after, next[i]?.start ?? Infinity)); });
+  return all.map(({ note, index, phoneme, start, end, base_start, base_end }) => ({ note, index, phoneme, start, end, base_start, base_end }));
+}
 
 export default async function create(host) {
   const { release, hiss } = JSON.parse(new TextDecoder().decode(await host.read("renderer/voice.json")));
@@ -15,12 +31,15 @@ export default async function create(host) {
       if (said("slow")) for (let i = 0; i < 10; i++) { progress(i / 10); await wait(60, signal); }
       let cents = 0;
       if (state?.voice) cents = new Uint8Array(await (await host.file("voices", state.voice)).slice(0, 1).arrayBuffer())[0] ?? 0;
-      const lead = notes[0]?.lyric?.reading.startsWith("s") ? Math.round(hiss * sample_rate) : 0, tail = Math.round(release * sample_rate), out = new Float32Array(lead + length + tail);
+      const tail = Math.round(release * sample_rate), long = Math.round(hiss * sample_rate), sung = placed(notes, long), lead = Math.max(0, ...sung.map((p) => -p.start)), out = new Float32Array(lead + Math.max(length, ...sung.map((p) => p.end)) + tail);
+      if (said("misplaced")) sung[0].end = sung[0].start - 1;
       // A simple generator, so that the same request always gives the same sound.
       let seed = 1;
-      for (let i = 0; i < lead; i++) { seed = Math.imul(seed, 48271) & 0x7fffffff; out[i] = 0.05 * (seed / 0x40000000 - 1); }
+      for (const p of sung) if (p.phoneme === "s") for (let i = p.start; i < p.end; i++) { seed = Math.imul(seed, 48271) & 0x7fffffff; out[lead + i] += 0.05 * (seed / 0x40000000 - 1); }
       const tension = parameters.find((p) => p.id === 2);
-      for (const { start, end, pitch, velocity, curves } of notes) {
+      for (const [n, { pitch, velocity, curves }] of notes.entries()) {
+        // The last phoneme of a note is the one with a pitch.
+        const { start, end } = sung.findLast((p) => p.note === n);
         const bends = curves.find((c) => c.expression === 1)?.points ?? [];
         let phase = 0, bend = 0, next = 0;
         for (let i = start; i < end + tail; i++) {
@@ -31,7 +50,7 @@ export default async function create(host) {
         }
       }
       progress(1);
-      return { audio: [out], lead };
+      return { audio: [out], lead, ...(!said("unplaced") && { phonemes: sung }) };
     },
   };
 }

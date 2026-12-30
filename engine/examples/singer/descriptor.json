@@ -210,7 +210,8 @@
    2
   ],
   "control_hz": 50,
-  "timeout_ms": 2000
+  "timeout_ms": 2000,
+  "phonemes": true
  },
  "state_targets": [
   "song"

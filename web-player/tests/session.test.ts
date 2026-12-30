@@ -23,7 +23,7 @@ import { songSetting } from "../src/edit/tree.ts";
 function setUp({ state = "suspended", unsupported = null as string | null, modules = {} as Record<string, string> } = {}) {
   const calls: string[] = [], loaded: Made[] = [], saved: { name: string; bytes: Uint8Array }[] = [], pictures: ((now: number) => void)[] = [];
   const status = { position: 0, beat: 0, tail: false, finished: false, underruns: 0, faults: 0, faulty: null as string | null, broken: false, rendering: null as ReturnType<Playing["status"]>["rendering"] };
-  const answers = { waits: false, ready: async () => true, load: null as Error | null, stop: null as Error | null, update: null as Error | null, stems: null as Error | null, slow: 0 };
+  const answers = { waits: false, ready: async () => true, load: null as Error | null, stop: null as Error | null, update: null as Error | null, stems: null as Error | null, slow: 0, sung: null as ReturnType<Playing["sung"]> };
   const node = (name: string) => ({ connect() {}, disconnect() {}, start: () => calls.push(`${name} starts`), stop: () => calls.push(`${name} stops`), frequency: { value: 0 }, gain: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, setTargetAtTime: (v: number) => calls.push(`limit ${v.toFixed(3)}`) } });
   /** What the outputs that are made from now on do: `resume` may never answer or be refused, and the clock may stand still. */
   const outputs = { resume: "answers" as "answers" | "waits" | "refuses", still: false, /** The clock goes on once it was suspended. */ mends: false, /** Milliseconds until it is suspended. */ slow: 0 };
@@ -62,6 +62,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
     beat: () => status.beat,
     timeOf: (beat) => beat / 2,
     waits: (_beat, _loop, buffer) => { buffers.push(buffer); return answers.waits; }, async ready(_beat, _loop, buffer) { buffers.push(buffer); calls.push("ready"); return answers.ready(); }, renderAgain() { calls.push("again"); },
+    sung: (turn) => (answers.sung && answers.sung.turn !== turn ? answers.sung : null),
     async measure() { calls.push("measure"); },
     status: () => ({ ...status }),
     meters: () => ({ Bass: 0.5 }),
@@ -75,7 +76,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
     player: {
       unsupported: () => unsupported,
       async load(made) { calls.push("load"); if (answers.load) throw answers.load; loaded.push(made); return song; },
-      async ahead(made, sampleRate) { early.push(`${made.song.title} ${sampleRate()}`); await wait(5); return { done: wait(5), async dispose() { early.push("ends"); } }; },
+      async ahead(made, sampleRate, onRendered) { early.push(`${made.song.title} ${sampleRate()}`); await wait(5); return { done: wait(5).then(() => onRendered?.()), sung: song.sung, async dispose() { early.push("ends"); } }; },
       async render(_made, { sampleRate, tailLimit, deterministic }, audible, progress) {
         calls.push(`render ${sampleRate} ${tailLimit === 10 ? "" : `tail ${tailLimit} `}${deterministic ? "same " : ""}${["Bass", "Piano", "Drums"].filter(audible)}`); progress(0.5);
         return { sampleRate, length: 4, numberOfChannels: 2, getChannelData: () => new Float32Array(4) };
@@ -702,6 +703,19 @@ test("the voices are made before Play, once the edits pause", async () => {
   await session.edit(tempo(92)); await session.open(null);
   await wait(700);
   assert.strictEqual(early.length, 2, "a song that is closed needs none");
+});
+
+test("the places of phonemes stay in sight until the new ones are there", async () => {
+  const { session, answers } = await opened(), one = (state: "ready" | "waiting", start: number, phrase = 0) => ({ track: "V", state, from: phrase, to: phrase + 1, notes: [], phonemes: state === "ready" ? [{ note: 0, index: 0, phoneme: "a", start, end: 1, baseStart: 0, baseEnd: 1, last: true }] : [], peaks: null });
+  answers.sung = { turn: 1, phrases: [one("ready", 0), one("ready", 0, 2)] };
+  await session.edit(tempo(90)); await wait(700);
+  const { sung } = session.state;
+  assert.ok(sung?.made === session.state.made && sung?.phrases.length === 2);
+  answers.sung = { turn: 2, phrases: [one("waiting", 0), one("ready", 0.25, 2)] };
+  await session.edit(tempo(91)); await wait(700);
+  assert.deepStrictEqual(session.state.sung!.phrases.map((p) => [p.state, p.phonemes[0].start]), [["waiting", 0], ["ready", 0.25]]);
+  await session.open(null);
+  assert.strictEqual(session.state.sung, null);
 });
 
 test("a sound beside the song: one at a time, with the song waiting where it was", async () => {

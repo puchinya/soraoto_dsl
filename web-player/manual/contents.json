@@ -617,7 +617,10 @@
               "VOICEVOX",
               "2番",
               "ひらがな",
-              "発音"
+              "発音",
+              "音素",
+              "子音",
+              "タイミング"
             ],
             "en": [
               "vocal",
@@ -625,7 +628,10 @@
               "words",
               "verse",
               "syllable",
-              "voicevox"
+              "voicevox",
+              "phoneme",
+              "consonant",
+              "timing"
             ]
           }
         },

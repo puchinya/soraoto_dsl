@@ -75,6 +75,23 @@ for (const [name, form, to] of forms) {
   check("a sound that is not exact", lead === 12 && asked.join() === "1,2,3" && audio.length === 2 && audio[0].length === 960 && Math.abs(audio[0][500] - 0.5 * 10 ** -0.3) < 1e-6 && audio[1][500] === -audio[0][500]);
   check("one that breaks the rules is refused", (await Promise.all([throws(() => soundOf(body, 48000, 1e6)), of(13, 1), of(21, 0), throws(() => soundOf(body.slice(0, 36), 48000, 1e6, unpack)), throws(() => soundOf(body, 48000, 1e6, async () => [new Float32Array(960)])), throws(() => soundOf(body, 48000, 1e6, async () => [new Float32Array(959), new Float32Array(959)]))])).every(Boolean));
 }
+{
+  // The places of phonemes stand between the volume and the samples.
+  const one = { note: 0, index: 0, phoneme: "s", start: -60, end: 10, base_start: -50, base_end: 0 }, two = { ...one, index: 1, phoneme: "a", start: 10, end: 900, base_start: 0, base_end: 900 }, plain = write({ format: 1, rate: 24000, hz: 20, gain: [-6], channels: [s16], lead: 100, filter: true });
+  const named = (list: unknown, body = plain) => { const cbor = encode(list as any), out = new Uint8Array(body.length + 4 + cbor.length); out.set(body.subarray(0, 36)); out[14] = 1; new DataView(out.buffer).setUint32(36, cbor.length, true); out.set(cbor, 40); out.set(body.subarray(36), 40 + cbor.length); return out; };
+  const of = (list: unknown) => soundOf(named(list), 48000, 9600, undefined, 2), before = await soundOf(plain, 48000, 9600, undefined, 2), after = await of([{ ...one, more: 1 }, two]);
+  check("phonemes come with a sound", before.phonemes === undefined && JSON.stringify(after.phonemes) === JSON.stringify([one, two]) && after.lead === 100 && after.audio[0].every((v, i) => v === before.audio[0][i]));
+  check("a phrase may have no phonemes", (await of([])).phonemes?.length === 0);
+  const wrong = [null, {}, [two], [one, one], [{ ...one, note: 2 }], [{ ...one, note: -1 }], [{ ...one, phoneme: "" }], [{ ...one, start: -101 }], [{ ...one, start: 11 }], [{ ...one, base_end: -51 }], [{ ...one, end: 9601 }], [{ ...one, end: 0.5 }], [one, { ...two, start: 9 }], [one, { ...two, base_start: -1 }]];
+  check("places that cannot be are refused", (await Promise.all(wrong.map((w) => throws(() => of(w))))).every(Boolean), wrong.length);
+  const cut = named([one]), far = cut.slice();
+  new DataView(far.buffer).setUint32(36, 1e9, true);
+  check("phonemes that are cut off are refused", (await Promise.all([cut.slice(0, 38), cut.slice(0, 50), far].map((b) => throws(() => soundOf(b, 48000, 9600, undefined, 2))))).every(Boolean));
+  const head = named([one, two], write({ format: 3, rate: 48000, hz: 50, gain: [-6], channels: [new Array(960).fill(0)] })), start = 40 + encode([one, two]).length, small = new Uint8Array([...head.slice(0, start), 7]);
+  small[12] = 4; new DataView(small.buffer).setUint32(0, 100, true);
+  const asked: number[][] = [], got = await soundOf(small, 48000, 9600, async (f) => { asked.push([...f]); return [new Float32Array(960)]; }, 2);
+  check("phonemes come with a sound that is not exact", asked.join() === "7" && got.phonemes?.length === 2);
+}
 for (const [from, to] of [[48000, 44100], [48000, 96000], [44100, 48000]]) {
   const all = Float32Array.from({ length: from }, (_, i) => Math.sin(i * 0.05) * Math.sin(i / 700)), { audio: [whole] } = await soundOf(write({ format: 3, rate: from, channels: [[...all]] }), to, 1e6), one = new Resampler(from, to), out: number[] = [];
   for (let at = 0, n = 1; at < all.length; at += n, n = (n * 7) % 1931 + 1) out.push(...one.take(all.subarray(at, at + n)));

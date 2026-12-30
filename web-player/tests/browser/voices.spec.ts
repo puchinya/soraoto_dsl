@@ -77,3 +77,65 @@ test("a package with a renderer cannot be added", async ({ page }) => {
   await expect(page.getByText(/only plugins of the player may run one/).first()).toBeVisible();
   await expect(page.locator("[data-folder=user] .plug")).toHaveCount(0);
 });
+
+test("phonemes move below the piano roll", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await open(page, "sa");
+  await page.locator('[data-clip="A/Voice"]').click();
+  const lane = page.locator("canvas.phoneme-lane"), head = page.locator(".lane-head .dim").first(), has = (what: RegExp) => expect.poll(async () => (await page.locator(".cm-content").innerText()).replace(/\s+/g, " "), { timeout: 5000 }).toMatch(what);
+  await page.getByRole("combobox", { name: "Parameter to show" }).selectOption({ label: "Phoneme timing" });
+  await expect(head).toHaveText(/Drag a boundary/, { timeout: 15_000 });
+  await lane.focus();
+  await page.keyboard.press("ArrowRight"); await expect(head).toHaveText("Start of s 0 ms, note at bar 1, beat 1");
+  await page.keyboard.press("ArrowRight"); await expect(head).toHaveText("Start of a 0 ms, note at bar 1, beat 1");
+  await page.keyboard.press("Shift+ArrowRight");
+  await has(/@2 c4\{ phoneme_offsets: \[0ms, 5ms\] \} d \|/); await expect(head).toHaveText("Start of a +5 ms, note at bar 1, beat 1");
+  // Each step is one that the undo takes back.
+  const undo = page.locator("#undoBtn"), redo = page.locator("#redoBtn");
+  await undo.click(); await has(/@2 c4 d \|/); await redo.click(); await has(/\[0ms, 5ms\]/); await lane.focus();
+  await page.keyboard.press("Delete"); await has(/@2 c4 d \|/); await expect(head).toHaveText("Start of a 0 ms, note at bar 1, beat 1");
+  // The song has 120 bpm, so 44 pixels are half a second. The first consonant stands before the first bar.
+  const box = (await lane.boundingBox())!, at = (beat: number) => box.x + 46 + beat * 44, y = box.y + box.height / 2, drag = async (from: number, to: number) => { await page.mouse.move(at(from), y); await page.mouse.down(); await page.mouse.move(at(to), y, { steps: 5 }); await page.mouse.up(); };
+  await drag(-0.1, -0.5); await has(/@2 c4\{ phoneme_offsets: \[-(19|20)\dms\] \} d \|/);
+  await undo.click(); await has(/@2 c4 d \|/); await redo.click(); await has(/\[-(19|20)\dms\]/);
+  await expect(head).toHaveText(/^Start of s −(19|20)\d ms/);
+  await page.locator(".lane-head").getByRole("button", { name: "Back to the default place" }).click(); await has(/@2 c4 d \|/);
+  await undo.click(); await has(/\[-(19|20)\dms\]/); await redo.click(); await has(/@2 c4 d \|/);
+  // The last sound of a phrase has an end, too.
+  await lane.focus(); for (let i = 0; i < 40; i++) await page.keyboard.press("ArrowRight");
+  await expect(head).toHaveText(/^End of a 0 ms, note at bar 4, beat 3/);
+  const roll = page.getByRole("application", { name: "Piano roll" }), gone = await roll.evaluate((e) => e.scrollLeft) / 44;
+  expect(gone).toBeGreaterThan(5);
+  await drag(15.9 - gone, 15 - gone); await has(/e4 c\{ phoneme_offsets: \[0ms, 0ms, -\d+ms\] \} \|/);
+  await expect(head).toHaveText(/^End of a −\d+ ms, note at bar 4, beat 3/);
+  await undo.click(); await has(/e4 c \| \}/);
+});
+
+test("an instrument without phonemes that move has no lane for them", async ({ page }) => {
+  await open(page, "sa");
+  await page.locator(".cm-content").fill(song("sa").replace("sound: Singer", "sound: SuperSynth.vocal_ah").replace("c4 d", "c4{ phoneme_offsets: [-30ms] } d"));
+  await page.locator('[data-clip="A/Voice"]').click();
+  const shown = page.getByRole("combobox", { name: "Parameter to show" });
+  await expect(shown.locator("option", { hasText: "Volume" }).first()).toBeAttached();
+  await expect(shown.locator("option", { hasText: "Phoneme timing" })).toHaveCount(0);
+  await expect(page.locator("#problemsBtn")).toHaveText(/1/); await page.locator("#problemsBtn").click();
+  await expect(page.getByText(/has no phonemes that can move/).first()).toBeVisible();
+});
+
+test("phonemes that a word has no more", async ({ page }) => {
+  await open(page, "sa");
+  await page.locator('[data-clip="A/Voice"]').click();
+  await page.getByRole("combobox", { name: "Parameter to show" }).selectOption({ label: "Phoneme timing" });
+  const editor = page.locator(".cm-content"), text = async () => (await editor.innerText()).replace(/\s+/g, " ");
+  await editor.fill(song("sa").replace("c4 d", "c4{ phoneme_offsets: [-30ms, 0ms, 0ms, 20ms] } d"));
+  const tidy = page.getByRole("button", { name: "Remove unused offsets" });
+  await expect(tidy).toBeVisible({ timeout: 15_000 });
+  await tidy.click(); await expect.poll(text).toMatch(/c4\{ phoneme_offsets: \[-30ms\] \} d/); await expect(tidy).toHaveCount(0);
+  // Another word has other phonemes.
+  await page.getByRole("button", { name: "Singing", exact: true }).click();
+  await page.getByRole("application", { name: "Piano roll" }).focus(); await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Enter");
+  await page.getByRole("textbox", { name: "Word of the note" }).fill("ta"); await page.keyboard.press("Enter");
+  await expect.poll(text).toMatch(/@2 c4 d \|.*"ta la/);
+  await page.locator("#undoBtn").click(); await expect.poll(text).toMatch(/\[-30ms\].*"sa la/);
+});

@@ -18,7 +18,7 @@ section A 2 {
 |---|---|
 | below or above the pitch | `pitch_curve` the other way: 40 cents low is `0.4st` |
 | many notes off by the same | `transpose` or tuning |
-| vowel late or early | another syllable or a longer note before |
+| vowel late or early | `phoneme_offsets`, or a longer note before |
 | silence inside, stops early | shorter notes, a rest to breathe |
 | louder, quieter | `!0.6` after the note |
 | not heard, not steady | a pitch in the range of the voice |

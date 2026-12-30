@@ -2,7 +2,7 @@
 import { checkRenderer } from "./descriptor.ts";
 import { type Phrase, phrasesOf } from "./phrases.ts";
 import { type Renderer, type Renderers } from "./renderer.ts";
-import type { Descriptor, EngineExports, Loop, Plan, Rendered as Sound, Rendering, SongFile, Source, Value } from "./types.ts";
+import type { Descriptor, EngineExports, Loop, Plan, Rendered as Sound, Rendering, SongFile, Source, SungPhrase, Value } from "./types.ts";
 
 /** Bytes of a part in a list for the engine. */
 const PART = 24;
@@ -19,8 +19,10 @@ function due(p: Phrase, at: number, loop: Loop) {
 
 interface Singer { id: string; name: string; d: Descriptor; renderer: Renderer; params: Record<string, Value>; state?: Uint8Array; files: SongFile[]; source: string; leave(): void }
 interface Placed extends Phrase { key: string }
+/** Seconds of sound that one part of a picture shows. */
+const PEAK = 0.005;
 /** Sound in the memory of the engine. */
-interface Stored { at: number; bytes: number; length: number; lead: number; right: number }
+interface Stored { at: number; bytes: number; length: number; lead: number; right: number; phonemes?: Sound["phonemes"]; peaks?: Float32Array }
 /** Sound of the song before an edit, which stays until that of the phrases in its place is there. `track` is the ID of its track. */
 interface Old { track: string; at: number; end: number; beat: number; key: string }
 /** What one plugin of a plan sings. `list` is what the engine has. */
@@ -80,6 +82,7 @@ export class Rendered {
   adopt(made: Prepared) {
     const before = this.#voices;
     this.#voices = made.voices;
+    this.turn++;
     for (const v of before) if (v) { this.#old.push({ list: v.list, id: v.singer.id }); v.singer.leave(); }
     const needed = new Set(made.voices.flatMap((v) => v?.phrases.map((p) => p.key) ?? []));
     for (const [key, back] of this.#wants) if (!needed.has(key)) { back(); this.#wants.delete(key); }
@@ -96,7 +99,7 @@ export class Rendered {
       if (this.#sounds.has(key) || this.#wants.has(key)) continue;
       this.#wants.set(key, singer.renderer.want(key, request, {
         place: () => this.#place(key),
-        done: (sound) => { this.#wants.delete(key); this.#failed.delete(key); try { this.#store(key, sound); } catch (e) { this.#failed.set(key, String((e as Error).message)); } this.#came(key); },
+        done: (sound) => { this.#wants.delete(key); this.#failed.delete(key); try { if (singer.d.renderer!.phonemes && !sound.phonemes) throw new TypeError("the renderer did not say where its phonemes are"); this.#store(key, sound); } catch (e) { this.#failed.set(key, String((e as Error).message)); } this.#came(key); },
         // The want of a renderer that stopped stays, as it may go on later.
         failed: (reason) => { this.#failed.set(key, reason); if (!singer.renderer.stopped) this.#wants.delete(key); this.#came(key); },
         progress: (share) => { this.#share = share; this.#tell(); },
@@ -105,6 +108,7 @@ export class Rendered {
   }
   /** A phrase is there, or failed. */
   #came(key: string) {
+    this.turn++;
     this.#share = 0;
     this.#voices.forEach((v, i) => { if (v?.phrases.some((p) => p.key === key) && (this.#sounds.has(key) || v.old.length)) this.#publish(i); });
     this.tidy();
@@ -121,11 +125,29 @@ export class Rendered {
   // The memory of the engine
 
   #alloc(size: number, align: number) { const p = this.#x.engine_alloc(size, align) >>> 0; if (!p) throw new RangeError("out of memory"); return p; }
-  #store(key: string, { audio, lead }: Sound) {
+  #store(key: string, { audio, lead, phonemes }: Sound) {
     if (this.#sounds.has(key)) return;
     const length = audio[0].length, bytes = Math.max(4, length * 4 * audio.length), at = this.#alloc(bytes, 16);
     audio.forEach((c, i) => new Float32Array(this.#memory.buffer, at + i * length * 4, length).set(c));
-    this.#sounds.set(key, { at, bytes, length, lead, right: at + (audio.length - 1) * length * 4 });
+    this.#sounds.set(key, { at, bytes, length, lead, right: at + (audio.length - 1) * length * 4, ...(phonemes && { phonemes, peaks: this.#peaks(audio) }) });
+  }
+  #peaks(audio: Float32Array[]) {
+    const size = Math.round(PEAK * this.#rate), out = new Float32Array(Math.ceil(audio[0].length / size));
+    for (const c of audio) for (let i = 0; i < c.length; i++) { const v = Math.abs(c[i]), n = Math.floor(i / size); if (v > out[n]) out[n] = v; }
+    return out;
+  }
+  /** Grows whenever the answer of `sung` changes. */
+  turn = 0;
+  /** The phrases of the voices whose phonemes can move, for the screen. */
+  sung(beat: (sample: number) => number): SungPhrase[] {
+    return this.#voices.flatMap((v) => (v?.singer.d.renderer!.phonemes ? v.phrases : []).map((p): SungPhrase => {
+      const s = this.#sounds.get(p.key), at = (n: number) => beat(p.at + n), all = s?.phonemes ?? [], near = this.#rate / 1000;
+      return {
+        track: v!.tracks[p.track], state: s ? "ready" : this.#failed.has(p.key) ? "failed" : "waiting", from: at(0), to: at(p.request.length), notes: p.notes,
+        phonemes: all.map((x) => ({ note: x.note, index: x.index, phoneme: x.phoneme, start: at(x.start), end: at(x.end), baseStart: at(x.base_start), baseEnd: at(x.base_end), last: !all.some((y) => (y.note === x.note ? y.index > x.index : Math.abs(y.base_start - x.base_end) < near)) })),
+        peaks: s?.peaks ? { at: at(-s.lead), every: Math.round(PEAK * this.#rate) / this.#rate, values: s.peaks } : null,
+      };
+    }));
   }
   /** What a voice lets sound now. */
   #heard(v: Voice): Old[] { return [...v.phrases.filter((p) => this.#sounds.has(p.key)).map((p) => ({ track: v.tracks[p.track], at: p.at, end: p.at + p.request.length, beat: p.beat, key: p.key })), ...v.old]; }
@@ -300,6 +322,7 @@ export class Rendered {
   }
   /** Tries again what failed. */
   again() {
+    this.turn++;
     this.#failed.clear();
     for (const v of this.#voices) if (v) { v.singer.renderer.again(); this.#ask(v); }
   }

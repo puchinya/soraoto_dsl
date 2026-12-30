@@ -2,10 +2,14 @@
 import { type ComputedRef, type Ref, computed, ref, shallowRef, watch } from "vue";
 import type { File } from "../../../engine/compiler/ast.ts";
 import type { NoteCurve } from "../../../engine/compiler/events.ts";
+import { parse } from "../../../engine/compiler/parser.ts";
 import { FAMILIES } from "../../../engine/compiler/performance.ts";
 import type { Tool } from "../core/library.ts";
 import { type Line, curveText, cutCurve, drawOn, flatOver, partOver, pointsOf, redraw, valueAt, withAttribute } from "../edit/bend.ts";
-import type { Notes, WrittenNote } from "../edit/notes.ts";
+import { Notes, type WrittenNote } from "../edit/notes.ts";
+import { OFFSETS } from "../edit/phonemes.ts";
+import { applied } from "../edit/check.ts";
+import type { Change } from "../edit/text.ts";
 import { channelOf, walk } from "../edit/tree.ts";
 import { type Around, type Sung, shift, sing, typed, versesOf, wordsOf } from "../edit/words.ts";
 import { useDesk } from "../stores/desk.ts";
@@ -60,7 +64,7 @@ export function useSinging({ list, events, voice }: Page) {
   const bent = (n: WrittenNote) => !!under(n).curve;
   /** The attributes of both parts of a note that is cut at a beat. */
   function halves(n: WrittenNote, cut: number): [string, string] {
-    const u = under(n), at = (cut - u.at) / u.length, [a, b] = u.curve && at > 0 && at < 1 ? cutCurve(u.curve, at) : [null, null], name = attribute.value, rest = withAttribute(n.attributes, "grace", null);
+    const u = under(n), at = (cut - u.at) / u.length, [a, b] = u.curve && at > 0 && at < 1 ? cutCurve(u.curve, at) : [null, null], name = attribute.value, rest = withAttribute(withAttribute(n.attributes, "grace", null), OFFSETS, null);
     return u.curve && at > 0 && at < 1 ? [withAttribute(n.attributes, name, a), withAttribute(rest, name, b)] : [n.attributes, withAttribute(rest, name, null)];
   }
 
@@ -69,8 +73,16 @@ export function useSinging({ list, events, voice }: Page) {
   const typing = ref<number | null>(null), draft = shallowRef<string[]>([]);
   const preview = (text: string) => { try { draft.value = typed(text); } catch { draft.value = []; } };
   watch([() => desk.section, () => desk.channel, on, verse, voice], () => { typing.value = null; draft.value = []; });
-  const put = (at: number, text: string) => (source: string, file: File) => sing(source, file, sung(), around(), at, text);
-  const along = (at: number, later: boolean) => (source: string, file: File) => shift(source, file, sung(), around(), at, later);
+  /** Another word has other phonemes, so what was moved in the old one goes away with it. */
+  function fresh(source: string, file: File, changes: Change[]): Change[] {
+    const notes = new Notes(source, file, { section: desk.section, track: desk.channel, bars: desk.barsOf(desk.section), ...(voice.value && { voice: voice.value }) }), all = notes.list();
+    if (!all.some((n) => n.attributes.includes(OFFSETS))) return changes;
+    const next = applied(source, changes), before = wordsOf(source, file, sung(), around()).notes, after = wordsOf(next, parse(next).file, sung(), around()).notes, gone = new Set<number>();
+    all.forEach((n, i) => { if (n.attributes.includes(OFFSETS) && before[i]?.text !== after[i]?.text && !n.fragment && !gone.has(n.from)) { gone.add(n.from); notes.mark([n.at], { attributes: withAttribute(n.attributes, OFFSETS, null) }); } });
+    return gone.size ? [...changes, ...notes.changes()] : changes;
+  }
+  const put = (at: number, text: string) => (source: string, file: File) => fresh(source, file, sing(source, file, sung(), around(), at, text));
+  const along = (at: number, later: boolean) => (source: string, file: File) => fresh(source, file, shift(source, file, sung(), around(), at, later));
   /** All words from a note on, in a field with room. */
   async function many(at: number, edit: (change: ReturnType<typeof put>) => Promise<boolean>) {
     const now = words.value.notes.slice(at), end = now.findLastIndex((w) => w) + 1, value = now.slice(0, end).map((w) => w?.text ?? ".").join(" ");

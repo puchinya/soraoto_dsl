@@ -117,6 +117,7 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
     ready: (beat: number, loop: { from: number; to: number } | null, buffer?: number) => song.ready({ at: song.sampleAt(beat), loop: loop && [song.sampleAt(loop.from), song.sampleAt(loop.to)], buffer }),
     /** Tries again to make what failed. */
     renderAgain: () => song.renderAgain(),
+    sung: (turn?: number) => song.sung(turn),
     /** The beat that leaves the engine now. */
     beat: () => song.beatAt(song.status().position),
     /** The time of the context when a beat that comes soon leaves the engine. */
@@ -176,15 +177,17 @@ export async function live(made: Made, sampleRate: number): Promise<LiveSong> {
   };
 }
 
+/** Voices that are made while nothing plays. */
+export interface Ahead { done: Promise<void>; /** Where the phonemes are, or null when that is as it was at `turn`. */ sung(turn?: number): ReturnType<Playing["sung"]>; dispose(): Promise<unknown> }
 /**
  * Makes the voices of a song before someone plays it, so that Play need not wait for them. Null for a song without any.
  * `done` never fails: Play tells what is wrong. `sampleRate` is only asked when it is needed.
  */
-export async function ahead(made: Made, sampleRate: () => number): Promise<{ done: Promise<void>; dispose(): Promise<unknown> } | null> {
+export async function ahead(made: Made, sampleRate: () => number, onRendered: () => void = () => {}): Promise<Ahead | null> {
   const opened = await Promise.all(made.sources.filter((s) => !s.module.startsWith("builtin:")).map((s) => files.open(s.module)));
   if (unsupported() || !opened.some((o) => o.renderer)) return null;
   const { song } = await open(made, sampleRate(), "offline");
-  return { done: song.ahead().catch(() => {}), dispose: () => song.dispose() };
+  return { done: song.ahead(onRendered).catch(() => {}), sung: (turn) => song.sung(turn), dispose: () => song.dispose() };
 }
 
 /** `deterministic_dsp` allows only plugins that make the same bits each time. The effects of the engine do. */

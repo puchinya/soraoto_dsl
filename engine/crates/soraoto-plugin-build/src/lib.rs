@@ -156,6 +156,7 @@ fn check_services(d: &Value) {
         assert!(list(r, "parameters").iter().all(known), "descriptor: renderer.parameters has an unknown parameter");
         assert!(r["control_hz"].as_u64().is_some_and(|n| (1..=1000).contains(&n)), "descriptor: renderer.control_hz is from 1 to 1000");
         assert!(r["timeout_ms"].as_u64().is_some_and(|n| (1..=600_000).contains(&n)), "descriptor: renderer.timeout_ms is from 1 to 600000");
+        assert!(r["phonemes"].is_null() || r["phonemes"].is_boolean(), "descriptor: renderer.phonemes is true or false");
     }
     let targets = some("state_targets");
     assert!(targets.iter().all(|t| t == "song" || t == "user"), "descriptor: state_targets has song and user");

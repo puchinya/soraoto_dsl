@@ -35,6 +35,24 @@ If the words are off by one, choose the first note where they are wrong. [[Shift
 
 When you add, delete or move notes, the words stay with their notes.
 
+## Correct the timing of phonemes {#phonemes}
+
+A phoneme is the smallest part of a sung sound, such as the “s” and the “a” of “sa”. You can make a consonant begin earlier, or let a vowel come later. This works only with a singing instrument whose phonemes can move. VOICEVOX does not support it yet.
+
+1. In the [Automation/MIDI area](automation.md#lane) below the piano roll, choose **Phoneme timing**. If it is not in the list, the instrument cannot do it.
+2. Once the sound is made, the names of the phonemes and the lines between them appear over the waveform.
+3. Drag a line left or right. When you let go, the sound around it is made again.
+
+A line is where the next phoneme begins. The phoneme before it ends there, too. If a rest follows the note, you can also move the end of its last phoneme. A consonant that sounds before the first bar is in the column at the left.
+
+A line that you moved has a dot, and a dotted line shows where it was. Double-click it or press [[Delete]] to put it back.
+
+With the keyboard, [[← →]] chooses a line, and [[Shift+← →]] moves it by 5 ms.
+
+When you change the word of a note, its offsets go away. If you change the instrument or the language and some offsets fit no phoneme any more, **Remove unused offsets** appears.
+
+In text, this is [`phoneme_offsets`](lang-performance.md#vocal).
+
 ## Add a second verse {#verses}
 
 1. Choose **Section settings** from ⋯ of the section.

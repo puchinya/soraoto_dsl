@@ -409,7 +409,7 @@ const noClip = computed(() => !written.value.list.length && !events.value.length
       <div class="roll-side">
         <div v-if="written.reason" class="note"><span>{{ t("notes.played", { track: desk.channel }) }}</span><button type="button" @click="desk.tab = 'clip'">{{ t("notes.howMade") }}</button></div>
         <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :bands="bands" :height="128 * ROW" :left="LEFT" :paint="paint" :label="t('notes.roll')" :pens="sings && tool !== 'arrow'" :data-tool="sings ? tool : undefined" @down="down" @dblclick="twiceClicked" @turn="zoom = $event" @band="(e, b) => desk.openMenu(e, blocks.menu(b.mark, voice))" @contextmenu.prevent="menu" @keydown="key" @place="lane?.place($event)"><WordField v-if="wordField" :text="wordField.text" :x="wordField.x" :y="wordField.y" :first="!wordField.i" :last="wordField.i >= written.list.length - 1" :done="takeWord" @input="singing.preview" @cancel="leaveWord" /></RollBox>
-        <AutomationArea v-if="files.settings.strength" ref="lane" :hits="hits" :zoom="zoom" :left="LEFT" :bars="bars" :size="barTime" :step="step" @change="setStrength" />
+        <AutomationArea v-if="files.settings.strength" ref="lane" :hits="hits" :notes="written.list" :zoom="zoom" :left="LEFT" :bars="bars" :size="barTime" :step="step" @change="setStrength" @mark="(at, attributes, e) => void change((n) => n.mark([at], { attributes }), picks, e)" @show="(x) => roll?.reveal(Math.max(0, x), (roll?.top() ?? 0) + ROW)" />
       </div>
       <NoteInspector :notes="chosenNotes.map((n) => n.note)" :change="(edit) => change(edit, picks)" :tone="tones" @tone="setTone" />
     </template>

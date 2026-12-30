@@ -321,6 +321,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
       return [groups.get(key)!, index, count, (wordAfter && last ? 1 : 0) | (phraseStart && !index ? 2 : 0) | (phraseEnd && last ? 4 : 0), surface.normalize("NFC"), reading.normalize("NFC"), language];
     };
     const known = entryOf(device).articulations ?? {}, unknown = new Set<string>();
+    let deaf = false;
     /** How the instrument plays a note. The technique says more than the accent, which is in the velocity already. 0 is nothing special. */
     const articulationOf = (e: Performance) => {
       const technique = e.values.technique as string | undefined, name = [technique, e.articulation].find((n) => n !== undefined && Object.hasOwn(known, n) && n !== "normal");
@@ -337,7 +338,9 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
         const next = e.curve![i + 1], span = next ? (next.at - k.at) * own : 0, parts = next && k.ease !== "step" && next.value !== k.value ? Math.min(1024, Math.ceil(span * 64)) : 1;
         for (let n = 0; n < parts; n++) expressions.push([(k.at * own) + (span * n) / parts, PITCH, parts === 1 ? k.value : between(k.value, next.value, n / parts, k.ease)]);
       });
-      notes.push([beat, drum ? own : held(beat + own) - beat, pitch, clamp(e.velocity, 0, 1), 0xffff, articulationOf(e), expressions, ...(e.lyric ? [wordsOf(e.lyric)] : [])]);
+      const offsets = e.values.phoneme_offsets as number[] | undefined, moved = !!offsets?.some((v) => v), sings = !!entryOf(device).phonemes;
+      if (moved && !sings && !deaf) { deaf = true; say(e.sources[0], `${device.name} has no phonemes that can move, so phoneme_offsets does nothing`, "warning"); }
+      notes.push([beat, drum ? own : held(beat + own) - beat, pitch, clamp(e.velocity, 0, 1), 0xffff, articulationOf(e), expressions, ...(e.lyric ? [wordsOf(e.lyric)] : moved && sings ? [null] : []), ...(moved && sings ? [offsets] : [])]);
     }
     tracks.push(track.name);
     plan.tracks.push({ id, instrument, ...(channels.has(id) && { channel: channels.get(id)! }), bend: 0, notes });
