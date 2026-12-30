@@ -10,6 +10,7 @@ Keep the PR focused on the approved delta. Include:
 - the owning Issue using `Closes #<issue-number>`;
 - verification commands and PASS/FAIL/NOT RUN/BLOCKED results;
 - a `Manual:` line that names the updated pages, or `N/A` with a specific reason;
+- for a change that can affect the sound, a link to the Issue comment with the result of the [Waveform check](evidence.md#waveform-check);
 - relevant evidence and any known limitation.
 
 Do not copy the full requirements or design into the PR. Do not claim browser interaction, plugin lifecycle, or audio behavior without direct evidence.
