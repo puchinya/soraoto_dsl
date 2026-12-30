@@ -622,6 +622,7 @@ reading: String?
 
 phonemes: List<VocalPhonemeV1>
 phoneme_alphabet: String?
+phoneme_offsets: List<Time> = []
 
 pitch_curve: NoteCurve<Semitone>?
 
@@ -641,6 +642,33 @@ pronunciation source =
 `phonemes`が空でなければ、それが発音の明示した上書きとなり、`reading`はメタデータと表示の手掛かりとする。
 
 音素の検査は§63.13とする。
+
+`phoneme_offsets`は、この音符が歌う音素の始まりを、音源の既定から順にずらす時間である。
+
+```soraoto pattern
+{ c4:2{ lyric: "さ"  phoneme_offsets: [-30ms, 10ms] } _:2 | }
+```
+
+```text
+n番目の値:
+    n番目の音素の始まりのずれ。負は早く、正は遅く、0msは既定のまま
+
+音素の数の次の値:
+    最後の音素の終わりのずれ。後ろに続く音素がないときだけ使う
+
+それより後ろの値と、足りない値:
+    使わない。既定のまま
+
+各値:
+    -10s..10s
+
+値の数:
+    64まで
+```
+
+`phonemes`は音符の中の位置(0..1)で発音を上書きするもので、音符の前に始まる子音を表せない。`phoneme_offsets`は、発音を変えず、音素の記号にも依存しない。値は時間なので、テンポと音符の長さを変えても変わらない。
+
+音素の分け方は音源が決める(§31.16)。音源や言語を替えると、同じ番号が別の音素を指すことがある。ずれを使わない音源では、音は変わらず、コンパイラは警告する。
 
 制御:
 
@@ -1665,6 +1693,7 @@ VocalPerformance {
 
     phoneme_alphabet: String?
     phonemes: List<VocalPhonemeV1>
+    phoneme_offsets: List<Second>
 
     pitch_curve: NoteCurve<Semitone>?
 
@@ -1804,6 +1833,8 @@ phoneme_alphabet = "ipa"
 ```
 
 対象のVocal Performance CompilerまたはAdapterが、選んだ体系を受け付けるかを検査する。
+
+`phoneme_offsets`は、合成器(§31.16)が既定の位置に足すずれ(秒)で、`phonemes`とは独立である。`VOCAL_PHONEME`イベントを生成せず、リアルタイムのイベントにも写さない。
 
 ### 低水準の音符の属性
 

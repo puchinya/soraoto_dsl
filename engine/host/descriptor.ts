@@ -58,7 +58,7 @@ export function checkRenderer(d: Descriptor, files: Pick<ReadonlyMap<string, unk
   }
   if (files !== "far" && !files?.has("renderer/main.js")) throw new TypeError(`${d.name} needs a renderer, and there is no renderer/main.js`);
   const known = Array.isArray(r.parameters) && r.parameters.every((id) => d.parameters.some((p) => p.id === id));
-  if (buses.length !== 1 || buses[0].id !== r.bus_id || buses[0].direction !== "input" || !known || !whole(r.control_hz, 1000) || !whole(r.timeout_ms, 600_000)) throw new TypeError(`the renderer of ${d.name} is not described well`);
+  if (buses.length !== 1 || buses[0].id !== r.bus_id || buses[0].direction !== "input" || !known || !whole(r.control_hz, 1000) || !whole(r.timeout_ms, 600_000) || ![undefined, null, true, false].includes(r.phonemes)) throw new TypeError(`the renderer of ${d.name} is not described well`);
 }
 
 /** `PluginConfigV1` of an instance that sounds. */

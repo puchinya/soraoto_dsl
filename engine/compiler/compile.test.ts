@@ -146,6 +146,11 @@ is("the pickup of the first section starts the song early", (() => { const { son
   is("a melisma has one name", new Set(v.events.slice(-4).map((e) => e.lyric!.unit.hex)).size, 1);
   is("too few words", errors(words.replace(" ._", "").replace('} ."', '}"')).length, 1);
   is("unknown verse", errors(words.replace("lyrics: 2)", "lyrics: 3)")), ["3: A has no lyrics 3"]);
+  const moved = (list: string, top = "performance: vocal") => `track V { sound: SuperSynth.vocal_ah ${top} }\n${list.includes("$") ? "let late = 20ms\n" : ""}section A 1 { V { @2 c4{ phoneme_offsets: ${list} } d | } }`, of = (list: string) => { const r = build(moved(list)); return [r.diagnostics.map((d) => d.message), track(r.song, "V").events.map((e) => e.values.phoneme_offsets ?? null)]; };
+  is("phonemes that move", [of("[-30ms, 0ms, 0.01s]"), of("[$late]"), of("[]")], [[[], [[-0.03, 0, 0.01], null]], [[], [[0.02], null]], [[], [[], null]]]);
+  is("phonemes that cannot move so", ["-30ms", "[-30]", "[1/4]", "[10001ms]", `[${Array(65).fill("0ms").join(", ")}]`].map((l) => errors(moved(l)).length), [1, 1, 1, 1, 1]);
+  is("as far as phonemes can move", of(`[-10s, ${Array(63).fill("10s").join(", ")}]`)[0], []);
+  is("only a voice has phonemes", errors(moved("[10ms]", "performance: guitar")).length, 1);
 }
 
 // Families

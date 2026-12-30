@@ -1,10 +1,10 @@
 // The thread that computes every song of an engine, for a page whose threads cannot share memory.
 import { type EngineOptions, engineHere } from "./engine.ts";
-import type { SentAudio, SentSource, Told } from "./far.ts";
+import type { SentAudio, SentSource, Sung, Told } from "./far.ts";
 import type { AudioFile, Mode, Plan, Source } from "./types.ts";
 
 export type Ask = { ping: true } | { got: number; value?: unknown; error?: string } | { id?: number; song?: number; do: string; args: unknown[] };
-export type Said = { pong: true } | { want: number; body: string } | { id: number; part: { audio?: Float32Array; share?: number; taps?: number } } | { id: number; value?: unknown; error?: string; name?: string } | { song: number; told: Told; peaks?: number[]; /** Of the channel that was asked for with this number. */ sound?: { look: number; parts: Float32Array[] }; requests: number };
+export type Said = { pong: true } | { want: number; body: string } | { id: number; part: { audio?: Float32Array; share?: number; taps?: number } } | { id: number; value?: unknown; error?: string; name?: string } | { song: number; told: Told; peaks?: number[]; /** Of the channel that was asked for with this number. */ sound?: { look: number; parts: Float32Array[] }; /** Only when it is new. */ sung?: Sung; requests: number };
 
 type Song = Awaited<ReturnType<Awaited<ReturnType<typeof engineHere>>["load"]>>;
 const node = typeof process !== "undefined" && process.versions?.node, port: any = node ? (await import("node:worker_threads")).parentPort : globalThis;
@@ -23,13 +23,15 @@ const audioOf = (list: SentAudio[]) => list.map((a): AudioFile => ({ ...a, body:
 /** A song with what the page knows about it. */
 class Kept {
   song: Song; id: number; version = 0; look = 0; /** Taps of the plan. */ taps: number; output: ReturnType<Song["feed"]> | null = null;
-  #last = ""; #timer: ReturnType<typeof setInterval>;
+  #last = ""; #turn = -1; #timer: ReturnType<typeof setInterval>;
   constructor(id: number, song: Song, taps = 0) { [this.id, this.song, this.taps] = [id, song, taps]; this.#timer = setInterval(() => this.tell(), 50); this.tell(); }
   tell(peaks?: number[], parts: Float32Array[] = []) {
     const { frame, loop } = this.song.place, status = this.song.status(), told: Told = { status, ahead: this.song.edge - status.position, length: this.song.length, use: this.song.memoryUse, version: this.version, frame, loop }, text = JSON.stringify(told) + engine.renderers.requests;
-    if (!peaks && text === this.#last) return;
+    const sung = this.song.sung(this.#turn);
+    if (!peaks && !sung && text === this.#last) return;
     this.#last = text;
-    say({ song: this.id, told, requests: engine.renderers.requests, ...(peaks && { peaks }), ...(parts.length && { sound: { look: this.look, parts } }) }, parts.map((p) => p.buffer as ArrayBuffer));
+    if (sung) this.#turn = sung.turn;
+    say({ song: this.id, told, requests: engine.renderers.requests, ...(peaks && { peaks }), ...(parts.length && { sound: { look: this.look, parts } }), ...(sung && { sung }) }, parts.map((p) => p.buffer as ArrayBuffer));
   }
   end() { clearInterval(this.#timer); }
 }
@@ -57,8 +59,9 @@ async function answer(id: number | undefined, song: number | undefined, name: st
       send();
       return;
     }
+    case "ahead": return s.ahead((share) => { kept.tell(); say({ id: id!, part: { share } }); });
     case "dispose": { kept.end(); const traps = await s.dispose(); songs.delete(song!); return traps; }
-    case "play": case "stop": case "ready": case "ahead": case "renderAgain": case "setAudible": case "setInteractive": case "steady": case "pour": return (s[name] as (...a: any[]) => unknown)(...args);
+    case "play": case "stop": case "ready": case "renderAgain": case "setAudible": case "setInteractive": case "steady": case "pour": return (s[name] as (...a: any[]) => unknown)(...args);
     default: throw new Error(`no ${name}`);
   }
 }

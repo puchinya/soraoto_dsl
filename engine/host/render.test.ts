@@ -117,7 +117,31 @@ async function edited(name: string, next: Made, count: number, memory: "shared" 
   const traps = await s.dispose();
   if (traps.length) check(`${name}: no trap`, false, traps);
 }
+{
+  // Phonemes that move (spec §31.16).
+  const d = descriptorOf(code), clock = { sampleRate: 48000, sample: (b: number) => b * 24000, beat: (s: number) => s / 24000 };
+  const moved = (offsets: number[], at = 0) => { const made = song(four, { level: 0 }); made.plan.tracks[0].notes[at][8] = offsets; return made; }, asks = (made: Made, own = d) => phrasesOf(made.plan, 0, own, { params: {} }, clock).map((p) => p.request);
+  check("a request says how far phonemes move", JSON.stringify(asks(moved([-0.03, 0, 0.01]))[0].notes.map((n) => n.phonemes)) === '[[{"index":0,"offset":-1440},{"index":2,"offset":480}],[]]');
+  check("nothing changes without that", JSON.stringify(asks(moved([0, 0]))) === JSON.stringify(asks(song(four, { level: 0 }))) && JSON.stringify(asks(moved([-0.03]), { ...d, renderer: { ...d.renderer!, phonemes: false } })) === JSON.stringify(asks(song(four, { level: 0 }))));
+  const places = async (made: Made, on = e) => { const s = await on.load(made.plan, made.sources.map((x) => ({ memory: "isolated" as const, ...x }))); await s.ahead(); const { turn, phrases } = s.sung()!, none = s.sung(turn); await s.dispose(); return { phrases, none }; };
+  const seen = ({ phrases: [p] }: Awaited<ReturnType<typeof places>>) => p.phonemes.map((x) => `${x.note}${x.phoneme} ${+x.start.toFixed(3)} ${+x.end.toFixed(3)} ${+x.baseStart.toFixed(3)}${x.last ? " last" : ""}`).join();
+  const plain = await places(song(four, { level: 0 })), early = await places(moved([-0.03, 0.02])), ends = await places(moved([0, 0, -0.2], 1)), far = await places(moved([5, -5]));
+  check("the page knows the phonemes", plain.none === null && plain.phrases.length === 4 && plain.phrases.every((p) => p.track === "voice" && p.state === "ready" && p.peaks!.values.length > 100) && seen(plain) === "0s -0.1 0 -0.1,0a 0 0.9 0,1k 0.9 1 0.9,1u 1 1.98 1 last", seen(plain));
+  check("a phoneme begins where it is moved to", seen(early) === "0s -0.16 0.04 -0.1,0a 0.04 0.9 0,1k 0.9 1 0.9,1u 1 1.98 1 last", seen(early));
+  check("the last one ends where it is moved to", seen(ends).endsWith("1u 1 1.58 1 last"), seen(ends));
+  check("the phonemes keep their order", far.phrases[0].phonemes.every((p, i, all) => p.end > p.start && (!i || p.start >= all[i - 1].end - 1e-9)), seen(far));
+  // A rest that is too short to end the phrase, and a word that goes on.
+  const short = song([[0, ["la", "a"]]], { level: 0 }), [first, second] = short.plan.tracks[0].notes;
+  first[1] = 0.7; first[7][3] = 2; first[8] = [0, 0, -0.1];
+  const rest = await places(short), [one] = rest.phrases;
+  check("the end before a short rest moves, too", rest.phrases.length === 1 && second[0] === 1 && one.phonemes.map((p) => `${p.phoneme} ${p.end.toFixed(3)} ${p.baseEnd.toFixed(3)} ${p.last}`).join() === "l 0.000 0.000 false,a 0.500 0.700 true,a 1.980 1.980 true", seen(rest));
+  const [a, b, c] = [await rendered(song(four, { level: 0 })), await rendered(moved([-0.03, 0.02])), await rendered(moved([-0.03, 0.02]), { memory: "isolated" })];
+  check("it sounds so, and the same each time", same(b, c) && !same(a, b) && a[0].subarray(90_000).every((v, i) => v === b[0][90_000 + i]));
+  check("so is it when there are none", /did not say where/.test(await rendered(song([[0, ["unplaced", "a"]]])).then(() => "", (x) => String(x.message))));
+  check("places that cannot be are the reason of a phrase that failed", /places of phonemes/.test(await rendered(song([[0, ["misplaced", "a"]]])).then(() => "", (x) => String(x.message))));
+}
 await Promise.all([
+  edited("a moved phoneme", (() => { const made = song(four); made.plan.tracks[0].notes[7][8] = [-0.02]; return made; })(), 1),
   edited("a changed word", song([...four.slice(0, 3), [12, ["ne", "ro"]]]), 1), edited("a word in the phrase that sounds", song([[0, ["ta", "ku"]], ...four.slice(1)]), 1, "isolated"),
   edited("phrases that moved", song(four.map(([b, w], i) => [b + (i > 1 ? 1 : 0), w])), 0), edited("a removed phrase", song(four.slice(0, 2)), 0),
   edited("a parameter of the renderer", song(four, { params: { tension: 0.9 } }), 4), edited("a parameter of the plugin alone", song(four, { params: { level: 0.5 } }), 0, "isolated"),

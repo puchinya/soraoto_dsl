@@ -41,6 +41,8 @@ export interface CatalogEntry {
   presets_traits?: Record<string, PresetTraits>;
   /** ID of the audio bus that listens to another channel. */
   sidechain?: number;
+  /** Whether its phonemes can be moved (spec §31.16). */
+  phonemes?: boolean;
   /** Whether it keeps a state in the song. */
   state?: boolean;
   about?: { name: string; version: string; vendor: string; homepage?: string; description?: string };
@@ -93,7 +95,7 @@ export function catalogEntry(d: any, module: string, presets: CatalogEntry["pres
   const told = (d.factory_presets ?? []).flatMap((p: any) => (p.meta?.comment ? [[p.meta.name, p.meta.comment]] : [])), key = d.audio_buses.find((b: any) => b.direction === "input" && b.role === "sidechain");
   const programs = new Map<number, any>((d.program_lists ?? []).flatMap((l: any) => l.programs ?? []).map((p: any) => [p.id, p]));
   const traits = (d.factory_presets ?? []).flatMap((p: any) => { const t = p.meta?.name ? traitsOf({ ...p.meta, attributes: programs.get(p.id)?.attributes }) : undefined; return t ? [[p.meta.name, t]] : []; });
-  return { id: d.id, module, kind: d.kinds[0], parameters, presets, ...(told.length && { presets_about: Object.fromEntries(told) }), ...(traits.length && { presets_traits: Object.fromEntries(traits) }), ...(key && { sidechain: key.id }), ...(d.state_targets?.includes("song") && { state: true }),
+  return { id: d.id, module, kind: d.kinds[0], parameters, presets, ...(told.length && { presets_about: Object.fromEntries(told) }), ...(traits.length && { presets_traits: Object.fromEntries(traits) }), ...(key && { sidechain: key.id }), ...(d.renderer?.phonemes && { phonemes: true }), ...(d.state_targets?.includes("song") && { state: true }),
     about: { name: d.name, version: d.version, vendor: d.vendor, ...(d.homepage && { homepage: d.homepage }), ...(d.description && { description: d.description }) },
     ...(d.tags?.length && { tags: d.tags }),
     ...(d.license && { licenses: [d.license, ...(d.third_party ?? [])] }),

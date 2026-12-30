@@ -29,6 +29,7 @@ Short explanations of the words in the manual and on the screen.
 | Attack, release | How long a sound takes to rise, and to fade after the key goes up |
 | Automation | Moving a parameter during the song |
 | Automation/MIDI area | The place below the piano roll for velocity and automation. [How to use it](automation.md#lane) |
+| Phoneme | The smallest part of a sung sound, such as the “s” and the “a” of “sa”. [Correct its timing](lyrics.md#phonemes) |
 | Automation point | A point on an automation curve that sets a time and a value |
 | Compressor | Holds back loud parts, so that the volume varies less |
 | Cutoff | Where a filter starts to take sound away |

@@ -891,6 +891,7 @@ RendererDescriptorV1 {
     control_hz: UInt32          パラメータの値を渡す細かさ。1..1000
     timeout_ms: UInt32          進み具合の知らせがないまま待つ上限。1..600000
     repeatable: Bool?           falseなら、同じ要求の音が毎回同じとはかぎらない。省くとtrue
+    phonemes: Bool?             trueなら、音素のずれを使い、音素の位置を返す。省くとfalse
 }
 ```
 
@@ -900,7 +901,7 @@ RendererDescriptorV1 {
 
 ```text
 export default async function create(host) {
-    return { async render(request, { signal, progress }) { ... return { audio, lead } } }
+    return { async render(request, { signal, progress }) { ... return { audio, lead, phonemes } } }
 }
 
 host.read(path)          -> Promise<Uint8Array>   /renderer/と/resources/のファイル。pathは"renderer/voice.json"の形
@@ -909,6 +910,7 @@ signal                   -> AbortSignal           結果が要らなくなった
 progress(share)                                   0..1の進み具合。timeout_msを数え直す
 audio                    -> List<Float32Array>    1つか2つのチャンネル。長さは同じ
 lead                     -> UInt32                フレーズの始まりより前に鳴るサンプル数
+phonemes                 -> List                  音素の位置。renderer.phonemesがtrueのときだけ
 ```
 
 - `render`は、1度に1つだけ呼ぶ。
@@ -932,7 +934,7 @@ request {
             index, count: UInt32         メリスマの中の位置と数
             word_after, phrase_start, phrase_end: Bool
         }?
-        phonemes: List                   予約。空とする
+        phonemes: List<{ index: UInt32, offset: Int32 }>   音素のずれ。下の「音素の位置」
         curves: List<{ expression: UInt32, points: List<[at, value]> }>   §29.6の表情の番号
     }>
     parameters: List<{ id: UInt32, control_hz: UInt32, values: List<Float64> }>
@@ -941,6 +943,34 @@ request {
 ```
 
 時刻はすべて、フレーズの始まりから数えたサンプルとする。要求は、曲の中での位置を含まない。そのため、フレーズを動かしても、要求は変わらない。
+
+### 音素の位置
+
+音素の分け方、名前、既定の位置は、合成器が決める。曲は、既定からのずれ(§39.7の`phoneme_offsets`)だけを持つ。そのため、Hostは、音素の記号にも合成器の種類にも依存しない。
+
+要求の`phonemes`は、`index`番目(0から)の音素の始まりを、既定から`offset`サンプルずらすことを表す。負の値は早く、正の値は遅くする。
+
+- Hostは、0のずれを送らない。`renderer.phonemes`が`true`でない合成器には、いつも空の一覧を送る。
+- `index`が音符の音素の数と等しい値は、最後の音素の終わりを動かす。既定の終わりのすぐ後ろに、次の音素が続くときは使わない。
+- 音素の数より大きい`index`は使わない。エラーにもしない。
+- 合成器は、音素の順序を保ち、どの音素も長さを持つように、位置を収めなければならない(MUST)。
+- 隣り合う2つの音素の間の境界は、後ろの音素の始まりで動かす。前の音素の終わりも一緒に動く。
+
+`renderer.phonemes`が`true`の合成器は、音と一緒に、すべての音素の位置を返さなければならない(MUST)。
+
+```text
+phonemes: List<{
+    note: UInt32                 要求のnotesの番号
+    index: UInt32                その音符の中の番号。0から順に並べる
+    phoneme: String              表示する名前。空にしない
+    start, end: Int32            音に使った位置
+    base_start, base_end: Int32  ずれがないときの位置
+}>
+```
+
+位置は、フレーズの始まりから数えた、要求の`sample_rate`のサンプルとする。音符の始まりより前の子音では、負になりうる。`start <= end`とし、同じ音符の音素は重ならない。Hostは、`-lead`より前の`start`と、返せる音の長さより後ろの位置を拒む。違反したとき、または一覧がないときは、そのフレーズの失敗とする。
+
+Hostは、返された位置を表示に使い、ずれを直す画面を出してよい。音素の数より多いずれがあるときは、使われていないことを示す(SHOULD)。
 
 ### フレーズ
 

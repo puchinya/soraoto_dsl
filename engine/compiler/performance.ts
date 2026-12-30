@@ -12,7 +12,7 @@ import type { Family, Lyric, Performance } from "./song.ts";
 import { type Context, describe, evaluate, fail, plain, type Scope, type Value, valued } from "./values.ts";
 
 /** Kinds of the values that a performance takes. A list has the names that may be written. */
-type Kind = "norm" | "bool" | "string" | "strings" | "count" | "curve" | "pitches" | "range" | "language" | string[];
+type Kind = "norm" | "bool" | "string" | "strings" | "count" | "curve" | "pitches" | "range" | "language" | "offsets" | string[];
 interface Spec { type: Performance["type"]; options: Record<string, Kind>; attributes: Record<string, Kind>; controls: Record<string, Kind>; defaults?: Record<string, unknown> }
 const norms = (...names: string[]): Record<string, Kind> => Object.fromEntries(names.map((n) => [n, "norm" as const]));
 const STATES = ["flat", "natural", "sharp"], BELLOWS = ["push", "pull", "unspecified"];
@@ -46,9 +46,11 @@ export const FAMILIES: Record<Family, Spec> = {
   piano: { type: "Piano", options: {}, attributes: { finger: "count", ...norms(...PEDALS) }, controls: {} },
   vocal: {
     type: "Vocal", options: { language: "language", phoneme_alphabet: "string", phoneme_generation: ["none", "text", "reading"] }, defaults: { language: "und", phoneme_alphabet: null, phoneme_generation: "none" },
-    attributes: { lyric: "string", reading: "string", ...norms("breath", "vibrato") }, controls: norms("breath", "vibrato"),
+    attributes: { lyric: "string", reading: "string", phoneme_offsets: "offsets", ...norms("breath", "vibrato") }, controls: norms("breath", "vibrato"),
   },
 };
+/** Seconds that a phoneme may move, and how many phonemes of a note may (spec §39.7). */
+export const MOST_OFFSET = 10, MOST_PHONEMES = 64;
 const ARTICULATIONS = ["staccato", "legato", "tenuto", "accent"];
 
 /** The family of `performance:` with its options. */
@@ -86,6 +88,11 @@ export function checked(kind: Kind, name: string, v: Value, scope: Scope, at: A.
     case "string": return v.t === "string" ? v.v.normalize("NFC") : no('a text in "');
     case "language": return v.t === "string" ? language(v.v, scope, at) : no('a text like "ja-JP"');
     case "strings": return v.t === "list" && v.v.every((x) => x.t === "string") ? [...new Set(v.v.map((x) => (x as { v: string }).v.normalize("NFC")))] : no("a list of texts");
+    case "offsets": {
+      if (v.t !== "list") return no("a list of times like [-30ms, 10ms]");
+      if (v.v.length > MOST_PHONEMES) return fail(scope, at, "range", `${name} has at most ${MOST_PHONEMES} times`);
+      return v.v.map((x) => (x.t !== "unit" || x.unit !== "s" ? fail(scope, at, "type", `${name} needs times like -30ms, not ${describe(x)}`) : Math.abs(x.v) <= MOST_OFFSET ? x.v : fail(scope, at, "range", `${name} is from -${MOST_OFFSET}s to ${MOST_OFFSET}s`)));
+    }
     case "pitches": return v.t === "list" && v.v.length && v.v.every((x) => x.t === "pitch") ? v.v.map((x) => (x as { v: number }).v) : no("a list of pitches");
     default: return v.t === "range" && v.low.t === "pitch" && v.high.t === "pitch" ? [v.low.v, v.high.v] : no("a range like c1..g7");
   }

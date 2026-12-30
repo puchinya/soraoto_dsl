@@ -119,10 +119,13 @@ The items of a note are `finger` (1 to 5) and four with the same names as the [p
 |---|---|---|
 | `lyric` | The words of the note, as a text | |
 | `reading` | How to read them, as a text | |
+| `phoneme_offsets` | How far each phoneme begins from its usual place, in order: `[-30ms, 10ms]`. Negative is earlier, and `0ms` does not move it. Each from -10s to 10s, at most 64 | |
 | `breath` | Amount of breath, 0 to 1 | Yes |
 | `vibrato` | Depth of the vibrato, 0 to 1 | Yes |
 
 Words are usually written together in [`Vocal.lyrics`](lang-lyrics.md).
+
+If `phoneme_offsets` has one value more than the note has phonemes, the last value moves the end of the last phoneme. It works only when a rest follows. The instrument decides how many phonemes there are and in which order. [The screen](lyrics.md#phonemes) shows them. With an instrument whose phonemes cannot move, there is a warning and the sound stays the same.
 
 ## Organ: `organ` {#organ}
 

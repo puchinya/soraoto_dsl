@@ -181,13 +181,17 @@ u32 channels        1か2
 u32 length          1つのチャンネルのサンプル数。変換する前のサンプルで数える
 u8  format          1 = 16ビット整数  2 = 24ビット整数  3 = f32  4 = Opus(42の答えだけ)
 u8  filter          0 = なし  1 = 並べ替え
-u16 0
+u16 flags           ビット0 = 音素の位置が付く。ほかは0
 f64 sample_rate     この音のサンプルレート。8000..192000
 f32 gain_hz         音量の値の細かさ。gain_countが0なら0
 u32 gain_count
 f32 gain[]          音量(dB)。gain_count個
+u32 phonemes_bytes  flagsのビット0が1のときだけ
+Bytes               音素の位置。phonemes_bytesバイトのCBORで、§31.16のphonemesの一覧
 Bytes               チャンネルごとのサンプル
 ```
+
+音素の位置は、`lead`と同じく、要求の`sample_rate`のサンプルで数える。descriptorの`renderer.phonemes`が`true`の音源だけが付ける。
 
 - サーバーは、音源が整数で作った音を、ビット数とサンプルレートを変えずに送る(MUST)。浮動小数点で作った音は`f32`で送る。
 - 音量だけを変える処理は、サンプルに掛けずに`gain`で送る(SHOULD)。

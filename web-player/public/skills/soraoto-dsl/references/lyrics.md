@@ -17,4 +17,5 @@ arrangement { Verse Verse(lyrics: 2) }
 - The number of units must fit the number of notes.
 - `lyrics 2` is for a second time through; `Verse(lyrics: 2)` chooses it.
 - The built-in voice sings a vowel. It does not speak the words.
+- `c4{ phoneme_offsets: [-30ms, 10ms] }` moves where the 1st, 2nd … phoneme of that note begins, from where the voice puts it. One value more moves the end of the last one, if a rest follows. Only voices that can do it use this; others give a warning.
 - A plugin may sing them: search the sounds for `sing` or `voice`, and try each language of the user, too. Put its `import plugin` line at the top.

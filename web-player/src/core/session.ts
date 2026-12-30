@@ -1,5 +1,5 @@
 // The open song: compiling, editing and playing it. It knows nothing of the screen: a listener gets the state.
-import type { Rendering } from "../../../engine/host/types.ts";
+import type { Rendering, SungPhrase } from "../../../engine/host/types.ts";
 import type { File, Span } from "../../../engine/compiler/ast.ts";
 import type { Diagnostic } from "../../../engine/compiler/index.ts";
 import { ExportError, buildMidi, midiFilename } from "../../../engine/compiler/midi.ts";
@@ -16,7 +16,7 @@ import { spectrumOf } from "./spectrum.ts";
 import type { Document } from "./document.ts";
 import { LivePlayer, type LivePorts } from "./live.ts";
 import { Log } from "./log.ts";
-import type { Audible, Playing, Sound } from "./player.ts";
+import type { Ahead, Audible, Playing, Sound } from "./player.ts";
 import { type StemChoice, type StemSource, stemFiles, stemSettings, writeStems } from "./stems.ts";
 import { FORMATS, type FileChoice, OPUS_RATE, type OpenWriter, tagsOf, writeSong, zipped } from "./formats.ts";
 import { type Compiler, type Made, SONG, errorsOf, placeOf } from "./song.ts";
@@ -37,6 +37,8 @@ export interface State {
   tail: boolean;
   /** The sound that plugins make ahead of time: how much is there, and what failed. Null when there is none to tell of. */
   rendering: Rendering | null;
+  /** Where the phonemes of the voices are, as far as they are made, and of which song. */
+  sung: { made: Made; phrases: SungPhrase[] } | null;
   /** Seconds of sound that the voices of the last song make in one second. */
   speed: number | null;
   status: Status;
@@ -75,7 +77,7 @@ export interface Services {
   player: {
     unsupported(): string | null;
     load(made: Made, context: AudioContext, audible: Audible): Promise<Playing>;
-    ahead(made: Made, sampleRate: () => number): Promise<{ done: Promise<void>; dispose(): Promise<unknown> } | null>;
+    ahead(made: Made, sampleRate: () => number, onRendered?: () => void): Promise<Ahead | null>;
     render(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic"> & { exact?: boolean }, audible: Audible, onProgress: (share: number) => void): Promise<Sound>;
     stems(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic" | "tap"> & { channels: string[]; exact?: boolean }): StemSource;
   };
@@ -153,7 +155,7 @@ export class Session {
     this.#audio.failed = (e) => { this.log.add("output.failed", { message: messageOf(e) }); this.say("error", "status.noOutput"); };
     this.#audio.restarted = (contexts) => this.log.add("output.restarted", { contexts });
     this.#audio.stopped = () => { this.#quiet(); void this.#cut(); };
-    this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, rendering: null, speed: null, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
+    this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, rendering: null, sung: null, speed: null, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
     if (services.live) this.#live = new LivePlayer({
       ...services.live, compile: (source) => services.compile(source, services.module), sampleRate: this.#sampleRate, unlock: () => this.#audio.unlock(), rest: () => this.#audio.rest(),
       free: () => this.#state.mode === "idle" && this.#state.cannotPlay === null && !this.#beside, log: (what, values) => this.log.add(what, values),
@@ -218,7 +220,7 @@ export class Session {
     this.#ready = this.#preview = null;
     this.#stale = true;
     this.#unlisten = document?.listen((trs) => { if (trs.some((t) => t.docChanged)) this.#edited(trs.some((t) => t.isUserEvent("input") || t.isUserEvent("delete"))); }) ?? (() => {});
-    this.#set({ muted: new Set(), solo: new Set(), loop: null, canUndo: document?.canUndo ?? false, canRedo: document?.canRedo ?? false });
+    this.#set({ muted: new Set(), solo: new Set(), loop: null, sung: null, canUndo: document?.canUndo ?? false, canRedo: document?.canRedo ?? false });
     this.#move(0);
     await Promise.all([this.#release().catch(() => {}), this.settle()]);
   }
@@ -353,11 +355,15 @@ export class Session {
       if (!made || mode !== "idle" || cannotPlay !== null || before?.made === made || errorsOf(made).length || !made.plan.length) return;
       const now: Early = this.#early = { made, song: null };
       try {
-        now.song = await this.#services.player.ahead(made, this.#sampleRate);
+        let turn = -1;
+        const look = () => { const next = this.#early === now ? now.song?.sung(turn) : null; if (next) { turn = next.turn; this.#phonemes(made, next.phrases); } };
+        now.song = await this.#services.player.ahead(made, this.#sampleRate, look);
         // What both songs need goes on, as the older one ends only now.
         void before?.song?.dispose();
         if (this.#early !== now) { void now.song?.dispose(); return; }
+        look();
         await now.song?.done;
+        look();
       } catch (e) { void before?.song?.dispose(); this.log.add("ahead.failed", { message: messageOf(e) }); }
       const { song } = now;
       now.song = null;
@@ -457,7 +463,7 @@ export class Session {
   /** Follows the playing song, once per picture. */
   #watch(song: Playing & { made: Made; context: AudioContext }) {
     let { underruns, faults } = song.status(), place = -Infinity, meters = -Infinity;
-    let waiting = false, told = new Set<string>(), last = performance.now(), clock = song.context.currentTime, still = 0, day = Date.now();
+    let turn = -1, waiting = false, told = new Set<string>(), last = performance.now(), clock = song.context.currentTime, still = 0, day = Date.now();
     const tick = (now: number) => {
       if (this.#state.mode !== "playing") return;
       const { currentTime, state } = song.context;
@@ -468,6 +474,8 @@ export class Session {
       if (!this.#audio.switching && (state !== "running" || still >= STILL || slept)) { this.#audio.doubt(); void this.#cut(); return; }
       const s = song.status();
       this.#rendering(s.rendering);
+      const sung = song.sung(turn);
+      if (sung) { turn = sung.turn; this.#phonemes(song.made, sung.phrases); }
       if (s.rendering && (s.rendering.waiting || this.#begins)) {
         const { ready, share, total } = s.rendering, percent = Math.round((ready + share) / total * 100);
         if (!waiting || this.#state.status.key !== "status.voices" || this.#state.status.values?.percent !== percent) this.say("", "status.voices", { percent });
@@ -498,6 +506,11 @@ export class Session {
     tick(performance.now());
   }
 
+  #phonemes(made: Made, next: SungPhrase[]) {
+    const before = this.#state.sung?.phrases ?? [];
+    // What was heard before stays in sight until the new sound is there.
+    this.#set({ sung: { made, phrases: next.map((p) => { const old = p.state === "ready" ? undefined : before.find((o) => o.track === p.track && Math.abs(o.from - p.from) < 1e-3 && o.phonemes.length); return old ? { ...old, state: p.state } : p; }) } });
+  }
   #rendering(next: Rendering | null) {
     if (next?.speed && next.speed !== this.#state.speed) this.#set({ speed: next.speed });
     const was = this.#state.rendering, open = next && (next.failed.length || next.ready < next.total) ? next : null;
