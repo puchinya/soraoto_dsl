@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { type Page, expect, test } from "@playwright/test";
 import { exported } from "./export.ts";
+import { listen, runs } from "./heard.ts";
 
 const root = new URL("../../../../soraoto_sound_server/", import.meta.url).pathname, release = path.join(root, "target/release"), tone = path.join(root, "target/debug/tone"), voices = path.join(root, "local");
 test.skip(!existsSync(path.join(release, "soraoto-sound-server")) || !existsSync(tone), "there is no sound server beside this repository");
@@ -140,6 +141,26 @@ test("an instrument that ends is made again, and one that ends twice can be rest
   await expect(page.locator("#problemsBtn")).toHaveText(/No errors/);
   await folder(page).locator(".stopped button").click();
   await expect(folder(page).locator('.plug[data-served="tone"]')).toBeVisible();
+});
+
+test("the sound of a window comes by itself, whole and soon", async ({ page }) => {
+  await listen(page);
+  await connected(page, song("Tone", "tone", "ら ら ら ら"));
+  await page.locator('[data-clip="A/Voice"]').click(); await page.locator("[data-tab=sound]").click();
+  const button = page.locator(".dock").getByRole("button", { name: "Window", exact: true });
+  await expect(button).toBeVisible();
+  await page.evaluate(() => addEventListener("click", () => { (window as any).clicked = performance.timeOrigin + performance.now(); }, true));
+  await button.click();
+  await page.waitForTimeout(3600);
+  // One second, and half a second two seconds after the window opened. The steepest step of its tone at 48 kHz is 0.0007.
+  const from = await page.evaluate(() => (window as any).clicked as number), all = await runs(page, 0.01), second = all.filter((r) => r.at - from > 1500);
+  console.log("runs", JSON.stringify(all.map((r) => ({ ...r, at: Math.round(r.at - from) }))));
+  // A computer that is busy may be late once, and then more lies ready. Nothing is lost by it.
+  expect(all.length - 2).toBeLessThanOrEqual(1);
+  expect(second.length).toBeGreaterThan(0);
+  expect(Math.abs(second.reduce((n, r) => n + r.length, 0) - 0.5)).toBeLessThan(0.01);
+  expect(all.reduce((n, r) => n + r.length, 0)).toBeGreaterThan(1.2);
+  expect(second[0].at - from - 2000).toBeLessThan(250);
 });
 
 test("the browser of plugins has them, and a track can use one", async ({ page }) => {

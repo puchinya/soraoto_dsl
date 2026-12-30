@@ -1,4 +1,5 @@
 // The sound of the window of an instrument (spec §71.8) on the page, with a stand-in for the sound server. The browser is silent; what would be heard is measured.
+import { listen, peak } from "./heard.ts";
 import { type Page, type WebSocketRoute, expect, test } from "@playwright/test";
 import { decode, encode } from "../../../engine/host/cbor.ts";
 import { crcOf, pack } from "../../../engine/ui/archive.ts";
@@ -43,21 +44,8 @@ async function server(page: Page) {
   };
   return { state, asked, sound };
 }
-/** The highest sample that went to the output since the last call. */
-const peak = (page: Page) => page.evaluate(() => { const w = window as any, p = w.heard ?? 0; w.heard = 0; return p as number; });
 async function open(page: Page, gain = "0db") {
-  await page.addInitScript(() => {
-    const connect = AudioNode.prototype.connect as any, w = window as any;
-    w.heard = 0;
-    AudioNode.prototype.connect = function (this: AudioNode, to: any, ...more: any[]) {
-      if (to instanceof AudioDestinationNode && this instanceof GainNode && this.gain.value > 1e-3) {
-        const look = this.context.createAnalyser(), data = new Float32Array(look.fftSize = 2048);
-        connect.call(this, look);
-        setInterval(() => { look.getFloatTimeDomainData(data); for (const v of data) w.heard = Math.max(w.heard, Math.abs(v)); }, 15);
-      }
-      return connect.call(this, to, ...more);
-    } as any;
-  });
+  await listen(page);
   const it = await server(page);
   await page.goto("./");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".starts button").nth(1).click()]);
