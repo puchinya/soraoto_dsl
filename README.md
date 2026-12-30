@@ -1,11 +1,35 @@
-# soraotoDSL
+<div align="center">
 
-曲をテキストで書くための言語soraotoDSLと、それを鳴らす再生エンジン、音源、ブラウザ用プレーヤーのリポジトリ。
+<img src="site/public/icon.svg" alt="" width="96" height="96">
 
-- **言語:** ノート、コード進行、曲の構成、ドラム、歌詞、ミックス、オートメーションを1つのソースに書く。
-- **再生エンジン:** RustとWebAssemblyで作り、複数のスレッドで処理する。曲に書かれていない加工はしない。
-- **音源とエフェクト:** 物理モデルのグランドピアノや弦、管、声などを持つSuperSynth、ドラムマシン、標準エフェクト9個。録音した音は使わず、すべて計算で作る。
-- **Web Player:** ブラウザでの編集、再生、書き出し(WAV、FLAC、WavPack、Opus、MIDI)。鳴らしたまま編集できる。
+# soraoto
+
+**画面でも文字でも作れる、ブラウザで動く音楽制作アプリ**
+
+[![check](https://github.com/puchinya/soraoto_dsl/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/puchinya/soraoto_dsl/actions/workflows/check.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+[開発版を試す](https://dev.soraoto.app) · [マニュアル](web-player/manual/ja/can-do.md) · [言語仕様](docs/specs/soraotoDSL/README.md) · [Issue](https://github.com/puchinya/soraoto_dsl/issues)
+
+<img src="site/public/images/app.webp" alt="Web Playerの画面。左にソース、右にセクションとピアノロールが並ぶ" width="800">
+
+</div>
+
+soraotoは、曲をテキストで書くための言語**soraotoDSL**と、それを編集、再生するブラウザ用のDAW**Web Player**です。再生エンジンと音源も、このリポジトリで開発しています。
+
+> [!NOTE]
+> 開発中で、まだリリースしていません。言語、Plugin ABI、エンジンは変わることがあります。
+
+## 特徴
+
+- **画面とソースの両方で編集:** ピアノロールやミキサーでの変更も、ソースでの変更も、もう一方にすぐ反映されます。再生したまま編集できます。
+- **1つのソースに曲のすべて:** ノート、コード進行、曲の構成、ドラム、歌詞、ミックス、オートメーションをテキストで書けます。
+- **計算で作る音源:** グランドピアノや弦、管、声などの物理モデルを持つSuperSynthと、ドラムマシンを同梱しています。録音した音は使いません。
+- **標準エフェクト:** EQ、コンプレッサー、リバーブ、ディレイなど、20種類以上を内蔵しています。
+- **書き出し:** WAV、FLAC、WavPack、Opus、MIDIに対応しています。
+- **高速な再生エンジン:** RustとWebAssemblyで作り、複数のスレッドで処理します。
+
+## 曲の例
 
 ```soraoto
 title: "Hello"
@@ -22,77 +46,97 @@ section Verse 2 {
 }
 ```
 
-公開しているサンプル曲は[`web-player/public/songs/`](web-player/public/songs/)にある。
+ほかの例は、[サンプル曲](web-player/public/songs/)と[`examples/`](examples/)にあります。
 
-まだリリースしていない。言語、Plugin ABI、エンジンは変わることがある。対応していないものは[Web Playerの対応範囲](web-player/docs/specs/reference-player-profile.md)と[再生エンジン仕様](docs/specs/engine/playback-engine-spec.md#12-対応しないもの)に書いている。
+## はじめかた
 
-## 動かす
+### 必要なもの
 
-[rustup](https://rustup.rs/)とNode.jsが必要である。固定した版のRustは、初回のビルドでrustupが導入する。
+- [Node.js](https://nodejs.org/) 24
+- [rustup](https://rustup.rs/)(固定した版のRustは、初回のビルドで自動的に導入されます)
 
-再生エンジンと音源をビルドする。
+### インストールと起動
 
 ```bash
+git clone https://github.com/puchinya/soraoto_dsl.git
+cd soraoto_dsl
+
+# 再生エンジンと音源をビルドする
 node engine/build.ts
+
+# Web Playerを起動する
+cd web-player
+npm ci
+npm run dev
 ```
 
-Web Playerを起動し、`http://localhost:5173/`を開く。
+ブラウザで`http://localhost:5173/`を開きます。
 
-```bash
-cd web-player && npm ci && npm run dev
-```
+自分のサーバーで配信するときは、[配布先の条件](web-player/README.md#配布先の条件)を確認してください。
 
-ほかのサーバーで配信するときは、[配布先の条件](web-player/README.md#配布先の条件)を満たす必要がある。
-
-## 構成
-
-```text
-DSLのソース → コンパイラ → 再生エンジン(音源、エフェクト、ミックス) → 音 / 音声ファイル
-                  └→ MIDI
-```
-
-| 場所 | 内容 |
-|---|---|
-| [`docs/`](docs/README.md) | 仕様と設計。入口は[文書の案内](docs/README.md) |
-| [`engine/`](engine/README.md) | 再生エンジン、DSLコンパイラ、標準エフェクト、物理モデル |
-| [`wasm/plugins/dsp/`](wasm/plugins/dsp/) | 同梱の音源(SuperSynth、ドラムマシン) |
-| [`web-player/`](web-player/README.md) | ブラウザ用プレーヤーとサンプル曲 |
-| [`tools/soraoto-abi/`](tools/soraoto-abi/README.md) | Plugin ABIの適合検査。ほかのリポジトリのPluginにも使える |
-| [`tools/soraoto-grammar/`](tools/soraoto-grammar/README.md) | 言語の文法と例の検査 |
-| [`examples/`](examples/) | DSLの例 |
-
-## 文書
-
-仕様には動作(WHAT)、設計には実現の方法(HOW)を書く。
+## ドキュメント
 
 | 知りたいこと | 文書 |
 |---|---|
+| アプリの使い方 | [マニュアル](web-player/manual/ja/can-do.md) |
 | 言語とPlugin ABI | [soraotoDSL仕様](docs/specs/soraotoDSL/README.md) |
 | 再生エンジンの動作 | [再生エンジン仕様](docs/specs/engine/playback-engine-spec.md) |
 | 音源とエフェクト | [プラグインの製品仕様](docs/specs/plugins/README.md) |
 | 画面、操作、書き出し | [Web Playerの仕様](web-player/docs/specs/README.md) |
 | 内部の設計 | [設計文書](docs/design/README.md)、[Web Playerの設計](web-player/docs/design/README.md) |
+| 対応していないもの | [Web Playerの対応範囲](web-player/docs/specs/reference-player-profile.md)、[再生エンジン仕様](docs/specs/engine/playback-engine-spec.md#12-対応しないもの) |
 
-## 試験
+すべての文書の入口は[`docs/README.md`](docs/README.md)です。
 
-再生エンジンの試験には、`wasmtime`を入れたPythonも必要である。準備は[`engine/README.md`](engine/README.md)に書いている。
+## リポジトリの構成
+
+| 場所 | 内容 |
+|---|---|
+| [`engine/`](engine/README.md) | 再生エンジン、DSLコンパイラ、標準エフェクト、物理モデル |
+| [`wasm/plugins/dsp/`](wasm/plugins/dsp/) | 同梱の音源(SuperSynth、ドラムマシン) |
+| [`web-player/`](web-player/README.md) | Web Player、サンプル曲、マニュアル |
+| [`docs/`](docs/README.md) | 仕様と設計 |
+| [`tools/soraoto-abi/`](tools/soraoto-abi/README.md) | Plugin ABIの適合検査。ほかのリポジトリのPluginにも使えます |
+| [`tools/soraoto-grammar/`](tools/soraoto-grammar/README.md) | 言語の文法と例の検査 |
+| [`site/`](site/README.md) | 紹介ページと公開の設定 |
+| [`link/`](link/README.md) | 他のデバイスと音源サーバーの接続を仲介するサーバー |
+| [`examples/`](examples/) | DSLの例 |
+
+## 関連リポジトリ
+
+| リポジトリ | 内容 |
+|---|---|
+| [soraoto_sound_server](https://github.com/puchinya/soraoto_sound_server) | コンピューターの音源(VOICEVOX、VST3、Audio Unit)をWeb Playerから使うための音源サーバー |
+| [soraoto_dsp_diff_singer](https://github.com/puchinya/soraoto_dsp_diff_singer) | DiffSingerの音源で歌うプラグイン。ブラウザのWebGPUで動きます(非公式) |
+| [soraoto_dsp_voicevox](https://github.com/puchinya/soraoto_dsp_voicevox) | VOICEVOX COREで歌うプラグイン(非公式、開発中でまだ使えません) |
+| [soraoto_dsp_guitar_phys](https://github.com/puchinya/soraoto_dsp_guitar_phys) | アコースティックギターの物理モデル音源。SuperSynthのギターにも使っています |
+| [soraoto_wasm_codecs](https://github.com/puchinya/soraoto_wasm_codecs) | FLAC、WavPack、Opusのエンコーダーとデコーダー(WebAssembly) |
+| [soraoto_wasm_external_libs](https://github.com/puchinya/soraoto_wasm_external_libs) | 音声の伸縮と移調に使う、ほかの作者のライブラリ(WebAssembly) |
+
+## テスト
+
+エンジンをビルドしてから、リポジトリの最上位で実行します。
 
 ```bash
+# 再生エンジン(wasmtimeを入れたPython 3.10以降も必要)
 node engine/test.ts
+
+# Web Player
+npm --prefix web-player test
 ```
 
-Web Playerの試験は、エンジンをビルドしてから行う。
+Pythonの準備は[`engine/README.md`](engine/README.md)にあります。
 
-```bash
-cd web-player && npm ci && npm test
-```
+## コントリビュート
 
-## 開発
+不具合の報告や提案は、[Issue](https://github.com/puchinya/soraoto_dsl/issues)へお寄せください。
 
-変更はIssueごとに行い、Pull Requestで取り込む。作業の規則は[`AGENTS.md`](AGENTS.md)と[作業手順](docs/agent-workflow/README.md)にある。
+変更はIssueごとに行い、Pull Requestで取り込みます。始める前に、対応するIssueを確認するか、新しく作成してください。作業の規則は[`AGENTS.md`](AGENTS.md)と[作業手順](docs/agent-workflow/README.md)にあります。
 
 ## ライセンス
 
-[MIT License](LICENSE)で公開する。
+[MIT License](LICENSE)で公開しています。
 
-グランドピアノの調整には、Alexander HolmのSalamander Grand Piano V3([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/))を測った数値を使っている。録音そのものは含まない。詳しくは[SuperSynth製品仕様](docs/specs/plugins/dsp/super-synth/super-synth-spec.md#6-実際のピアノに合わせる要件)を参照。
+### 謝辞
+
+グランドピアノの調整には、Alexander HolmのSalamander Grand Piano V3([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/))を測った数値を使っています。録音そのものは含みません。詳しくは[SuperSynth製品仕様](docs/specs/plugins/dsp/super-synth/super-synth-spec.md#6-実際のピアノに合わせる要件)を参照してください。
