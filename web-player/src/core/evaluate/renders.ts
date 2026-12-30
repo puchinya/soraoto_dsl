@@ -26,6 +26,8 @@ export interface Kept {
   sound: { folder: string; taps: Map<string, number>; before: Map<string, number>; bytes: number } | null; silent?: string; /** It was there. */ gone?: boolean;
   /** Every text that came from this one by nothing but tools of the agent. */
   after: Set<string>;
+  /** The text of the open song that this is a candidate for. Gone once the song is this. Empty when no song was open. */
+  base?: string;
   /** Files of plugins that are not on this device. */
   missing: string[];
   /** The sound that was tried, and the sample where its last note ends. */
@@ -94,7 +96,9 @@ export class Renders {
   /** Whether the open song is still what was rendered. */
   current(k: Kept) { const text = this.#session.document?.text; return text === k.source && this.modulesOf(k.source) === k.modules; }
   /** A tool of the agent changed the song. */
-  edited(before: string, after: string) { for (const k of this.all) if (k.after.has(before)) k.after.add(after); }
+  edited(before: string, after: string) { for (const k of this.all) { if (k.base !== undefined && after === k.source) delete k.base; if (k.after.has(before)) k.after.add(after); } }
+  /** Whether the song that this belongs to has changed since then. */
+  outdated(k: Kept) { return !this.current(k) && !(k.base !== undefined && k.base === (this.#session.document?.text ?? "") && this.modulesOf(k.source) === k.modules); }
 
   /** Lets go of all sound, because the browser needs the room for songs. True when there was any. */
   async free() {
@@ -120,14 +124,15 @@ export class Renders {
     for (const trial of [false, true]) drop(this.#kept.filter((x) => (x.kind === "trial") === trial), NUMBERS[trial ? "trial" : "render"], (x) => { this.#kept.splice(this.#kept.indexOf(x), 1); void this.#silence(x, ""); });
   }
 
-  /** The open song as it is now, or some bars of it. The song must be compiled and without mistakes. The job goes on whether somebody asks for it or not. */
-  song({ range, before = [] }: { range?: Range; before?: readonly string[] }): RenderJob {
+  /** The open song as it is now, or some bars of it. A candidate is a text that is not the song. Both must be compiled and without mistakes. The job goes on whether somebody asks for it or not. */
+  song({ range, before = [], candidate }: { range?: Range; before?: readonly string[]; candidate?: { source: string; base: string; made: Made } }): RenderJob {
     this.#look();
-    const made = this.#session.state.made!, { source } = this.#session.state, modules = this.modulesOf(source), bars = barsOf(made.song), world = this.#on.world(made);
+    const { made, source } = candidate ?? { made: this.#session.state.made!, source: this.#session.state.source }, base = candidate && candidate.base !== source ? candidate.base : undefined, modules = this.modulesOf(source), bars = barsOf(made.song), world = this.#on.world(made);
     if (range && range.from <= bars[0].bar && range.to >= bars.at(-1)!.bar) range = undefined;
     const key = JSON.stringify(["song", source, modules, range ?? null, [...before].sort(), world]);
     // A sound that is gone has to be made again.
     const same = world !== null && this.#kept.find((k) => k.key === key && !k.gone);
+    if (same) { if (base === undefined) delete same.base; else if (!this.current(same)) same.base = base; }
     if (same) return this.jobs.ready(key, { kept: [same], refused: [] });
     return this.jobs.begin(key, INSTEAD, async (progress, signal) => {
       const { song } = made, first = bars.findIndex((b) => b.bar === (range?.from ?? bars[0].bar)), last = bars.findLast((b) => b.bar <= (range?.to ?? Infinity))!, begin = bars[Math.max(0, first - LEAD)].from;
@@ -137,6 +142,7 @@ export class Renders {
         kind: range ? "range" : "song", key, source, modules, made, channels, taps, before, tail: !range, range: { from: bars[first].bar, to: last.bar },
         what: { begin: range ? begin : 0, from: range ? bars[first].from : 0, ...(range && { to: last.to }), marks: [...bars.slice(first, bars.indexOf(last) + 1).map((b) => b.from), last.to] },
       });
+      if (base !== undefined) kept.base = base;
       this.#keep(kept);
       return { kept: [kept], refused: [] };
     });

@@ -9,7 +9,7 @@ import type { Services } from "../src/core/evaluate/renders.ts";
 import { Library } from "../src/core/library.ts";
 import { type Services as SessionServices, Session } from "../src/core/session.ts";
 import { Studio } from "../src/core/studio.ts";
-import { followed, listening, rendersFor } from "./renders.ts";
+import { followed, listening, macros, rendersFor } from "./renders.ts";
 
 const SONG = `title: "Four"
 tempo: 120
@@ -24,7 +24,7 @@ async function setUp(more: Partial<Services> = {}, source = SONG) {
   const library = new Library(memoryDatabase()), studio: Studio = new Studio(session, library, { read: async () => JSON.stringify({ songs: [] }) });
   await studio.start();
   const { hands, writers, renders, asks, ...rest } = rendersFor({ studio, compile: compileSong }, more);
-  const tools = agentTools({ studio, renders, asks, hands, writers, plugins: { known: async () => Object.entries(catalog).map(([name, entry]) => ({ name, entry, external: false })), check: async () => ({ errors: [], unchecked: [] }) } as never, compile: compileSong, skill: async () => "", maySound: () => true, shown() {} });
+  const tools = agentTools({ studio, renders, asks, hands, writers, plugins: { known: async () => Object.entries(catalog).map(([name, entry]) => ({ name, entry, external: false })), check: async () => ({ errors: [], unchecked: [] }) } as never, compile: compileSong, skill: async () => "", macros, maySound: () => true, shown() {} });
   const once = async (name: string, input: object = {}, signal?: AbortSignal): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input as never, signal) as any; const said = out.content ? out.content[0].text : JSON.stringify(out); assert(said.length <= LIMIT, `${name}: ${said.length} ${said}`); return out; };
   /** Waits for what only begins. */
   const use = (name: string, input: object = {}) => followed(once, name, input);
@@ -303,4 +303,41 @@ test("the sound comes in long pieces, from any sample on, and waits for who is s
   // Both taps of one piece at once, and never the next piece before.
   assert.equal(slow.most, 2); assert.deepEqual(slow.master, all.master); assert.deepEqual(slow.lead, all.lead);
   const first = Math.round(1.0007 * 24000); assert.equal(late.master.length, late.frames); assert.deepEqual(late.master, all.master.slice(first, first + late.frames)); assert.deepEqual(late.lead, all.lead.slice(first, first + late.frames));
+});
+
+const LOUD = [{ old_text: "SuperSynth.pluck_bass  gain: -8db", new_text: "SuperSynth.pluck_bass  gain: -2db" }];
+test("a candidate is rendered, measured and compared while the song stays, then taken over in one step", async () => {
+  const { use, once, session, studio, renders, counted } = await setUp(), text = () => session.document!.text, first = text();
+  await use("render_song"); await studio.flush();
+  const { revision } = await use("read_song"), kept = JSON.stringify(studio.library.shelf.songs), can = [session.state.canUndo, session.state.canRedo];
+  const c = await use("render_song", { edits: LOUD, revision });
+  assert.deepEqual([c.render, c.candidate, c.outdated, c.draft], ["r2", true, undefined, undefined]); assert.notEqual(c.revision, revision);
+  const changed = await use("compare_renders", { before: "r1", after: "r2" }), measured = await use("measure_song", { about: ["balance", "harmony"], render: "r2" }), listened = await use("listen_to_song", { render: "r2", from_bar: 1, to_bar: 1 });
+  assert.deepEqual([changed.candidate, changed.rows[0].channel, changed.different_lines.map((l: any) => l.line)], [true, "Bass", [5]]); assert.deepEqual([measured.candidate, measured.failed], [true, undefined]); assert.equal(listened.content[1].type, "audio");
+  await studio.flush();
+  assert.equal(text(), first); assert.equal(JSON.stringify(studio.library.shelf.songs), kept); assert.deepEqual([session.state.canUndo, session.state.canRedo], can); assert.equal((await use("measure_song", { about: "loudness", render: "r1" })).outdated, undefined);
+  // Taken over: the render is that of the song now, so the song is not rendered again.
+  assert.equal((await use("restore_render", { render: "r2" })).revision, c.revision); assert.match(text(), /-2db/); assert.equal(session.state.status.key, "said.agentEdited");
+  assert.deepEqual([renders.get("r2")!.base, (await use("render_song")).render, counted.renders], [undefined, "r2", 2]); assert.equal((await use("measure_song", { about: "loudness" })).candidate, undefined);
+  session.undo(); await session.settle(); assert.equal(text(), first); await once("render_song");
+});
+test("a candidate is refused when the song has changed since then, or when it has mistakes", async () => {
+  const { use, session, counted } = await setUp(), text = () => session.document!.text;
+  const some = await use("render_song", { edits: LOUD, from_bar: 3, to_bar: 3 }); assert.deepEqual([some.bars, some.candidate, some.draft], ["3", true, true]);
+  await session.edit((s) => [{ from: s.indexOf("120"), to: s.indexOf("120") + 3, text: "121" }]); const mine = text();
+  assert.equal((await use("measure_song", { about: "loudness" })).outdated, true);
+  const no = await use("restore_render", { render: "r1" }); assert.deepEqual([no.restored, no.code], [false, "conflict"]); assert.equal(text(), mine);
+  // A change of the agent counts as one, too: the candidate does not have it.
+  const again = await use("render_song", { edits: LOUD }); await use("edit_song", { edits: [{ old_text: "121", new_text: "122" }] }); assert.equal((await use("restore_render", { render: again.render })).code, "conflict"); assert.match(text(), /122/);
+  const { renders } = counted, wrong = await use("render_song", { edits: [{ old_text: "c5 d e:2", new_text: "c5 d e:9" }] }); assert.deepEqual([wrong.code, wrong.errors.length > 0], ["song_has_mistakes", true]); assert.equal((await use("render_song", { edits: LOUD, revision: "v0" })).code, "conflict"); assert.equal(counted.renders, renders);
+});
+test("from a first text to the whole song: check, judge a candidate, mend it, save it, change it and render all", async () => {
+  const { use, session, studio, counted } = await setUp({}, "");
+  assert.equal((await use("check_song", { text: SONG.replace("c5:4", "c5:5") })).ok, false); assert.equal((await use("check_song", { text: SONG })).ok, true);
+  const a = await use("render_song", { text: SONG }); assert.deepEqual([a.render, a.candidate, a.bars], ["r1", true, "1-4"]); assert.equal(session.document, null); assert.equal(studio.library.shelf.songs.length, 0);
+  const better = SONG.replace("sound: SuperSynth.pluck_bass  gain: -8db", "sound: SuperSynth.pluck_bass  gain: -5db"), b = await use("render_song", { text: better }), out = await use("compare_renders", { before: "r1", after: b.render }); assert(out.rows.length, JSON.stringify(out));
+  assert.equal((await use("measure_song", { about: ["loudness", "melody"], render: b.render })).failed, undefined); assert.match((await use("restore_render", { render: b.render })).error, /No song is open/);
+  assert.equal((await use("create_song", { text: better })).created, true); assert.equal((await use("measure_song", { about: "loudness" })).code, "not_rendered");
+  await use("render_song"); const c = await use("render_song", { edits: [{ old_text: "SuperSynth.mono_lead", new_text: "SuperSynth.soft_lead" }] }); await use("compare_renders", { before: "r1", after: c.render, channel: "Lead" });
+  assert.equal((await use("restore_render", { render: c.render })).restored, true); const all = await use("render_song"); assert.deepEqual([all.render, all.candidate, all.bars, counted.renders], [c.render, undefined, "1-4", 4]);
 });

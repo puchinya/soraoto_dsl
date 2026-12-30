@@ -7,7 +7,7 @@ const SONG = 'title: "By Agent"\ntempo: 240\ntrack Lead { sound: SuperSynth.ep_k
 interface Tools { getTools(): Promise<{ name: string }[]>; executeTool(tool: object, input: object): Promise<string> }
 const names = (page: Page) => page.evaluate(async () => (await (document as unknown as { modelContext: Tools }).modelContext.getTools()).map((t) => t.name).sort());
 /** The page adds its tools one after the other. */
-const ready = (page: Page) => expect.poll(() => names(page)).toEqual(["ask_user", "audition_sound", "cancel_render", "check_song", "compare_renders", "create_song", "edit_song", "get_render_status", "list_songs", "list_sounds", "listen_to_song", "measure_song", "open_song", "play_song", "read_notes", "read_plugin_guide", "read_song", "read_soraoto_skill", "render_song", "restore_render", "run_plugin_command", "stop_song"]);
+const ready = (page: Page) => expect.poll(() => names(page)).toEqual(["ask_user", "audition_sound", "cancel_render", "check_song", "compare_renders", "create_song", "edit_song", "get_render_status", "list_songs", "list_sounds", "listen_to_song", "measure_song", "open_song", "play_song", "read_notes", "read_plugin_guide", "read_sample", "read_song", "read_soraoto_skill", "render_song", "restore_render", "run_plugin_command", "stop_song"]);
 /** A text comes back as it is, and anything else as JSON. */
 const read = (answer: string) => (answer.startsWith("{") ? JSON.parse(answer) : answer);
 const use = async (page: Page, name: string, input: object = {}) => read(await page.evaluate(async ([name, input]) => {
@@ -20,7 +20,11 @@ test("an agent reads the skill, makes a song, changes it and plays it", async ({
   await ready(page);
   expect(await use(page, "read_soraoto_skill")).toContain("# soraotoDSL");
   expect(await use(page, "read_soraoto_skill", { topic: "drums" })).toContain("# Drums");
-  expect((await use(page, "list_songs", { find: "Blue Lantern" })).songs).toEqual([{ id: "jazz-blue-lantern", title: "Blue Lantern", kind: "sample" }]);
+  expect((await use(page, "read_soraoto_skill", { topic: "macros", name: "Arpeggio" })).first_bar_of_example).toMatch(/^1 c4:/);
+  expect((await use(page, "read_soraoto_skill", { name: "window" })).operator).toBe("window");
+  expect((await use(page, "read_sample", { find: "Blue Lantern" })).samples).toMatchObject([{ id: "jazz-blue-lantern", title: "Blue Lantern", kind: "Jazz" }]);
+  expect((await use(page, "read_sample", { id: "jazz-blue-lantern", section: "Bridge", part: "chords" })).pieces[0].text).toContain("Cm7");
+  expect(await use(page, "list_songs")).toEqual({ songs: [] });
   await expect(page.locator(".welcome")).toBeVisible();
   expect(await use(page, "create_song", { text: SONG })).toEqual({ created: true, title: "By Agent", revision: expect.any(String), ok: true });
   await expect(page.locator(".welcome")).toBeHidden();
@@ -116,6 +120,8 @@ test("an agent renders, measures, hears, compares and goes back, without a sound
   await use(page, "edit_song", { edits: [{ old_text: "g4:4", new_text: "a4:4" }] }); expect((await done(page, "render_song")).render).toBe("r2");
   expect((await use(page, "compare_renders", { before: "r1" })).different_lines).toEqual([{ line: 4, was: expect.stringContaining("g4:4"), now: expect.stringContaining("a4:4") }]);
   expect(await use(page, "restore_render", { render: "r1" })).toMatchObject({ restored: true }); await expect(page.locator(".cm-content")).toContainText("g4:4"); await expect(page.locator("#status")).toHaveAttribute("data-status", "said.agentRestored");
+  const c = await done(page, "render_song", { edits: [{ old_text: "g4:4", new_text: "b4:4" }] }); expect(c.candidate).toBe(true); await expect(page.locator(".cm-content")).toContainText("g4:4");
+  expect(await use(page, "restore_render", { render: c.render })).toMatchObject({ restored: true, revision: c.revision }); await expect(page.locator(".cm-content")).toContainText("b4:4"); await page.locator(".cm-content").click(); await page.keyboard.press("ControlOrMeta+z"); await expect(page.locator(".cm-content")).toContainText("g4:4");
   expect(await page.evaluate(() => (window as any).sounded)).toBe(0);
   // Another song: nothing of this one stays.
   await use(page, "open_song", { id: "jazz-blue-lantern" }); await expect.poll(async () => Object.values(await kept(page))).toEqual([0]);
@@ -167,7 +173,7 @@ test("an agent that looks early is told that tools will come", async ({ page }) 
     context.waitForToolsUntil = (p: Promise<unknown>) => { w.steps.push(document.querySelector("#appRoot") ? "late" : "wait"); void p.then(() => w.steps.push("done")); };
   });
   await page.goto("./"); await ready(page);
-  await expect.poll(() => page.evaluate(() => (window as any).steps)).toEqual(["wait", ...Array(22).fill("tool"), "done"]);
+  await expect.poll(() => page.evaluate(() => (window as any).steps)).toEqual(["wait", ...Array(23).fill("tool"), "done"]);
 });
 
 test("the skill is there as files, too", async ({ request }) => {

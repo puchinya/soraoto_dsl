@@ -214,6 +214,7 @@ export function offerTools(ready: Promise<void>, shown: () => void) {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.text();
     },
+    async macros() { const [macros, operators] = await Promise.all([import("../../manual/en/standard-macros.md?raw"), import("../../manual/en/lang-streams.md?raw")]); return { macros: macros.default, operators: operators.default }; },
     maySound: () => navigator.userActivation?.hasBeenActive ?? true,
   }), browser));
   announce(offered, browser);

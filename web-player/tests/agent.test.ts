@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { catalogEntry, midiOf, traitsOf } from "../../engine/compiler/catalog.ts";
+import { STANDARD } from "../../engine/compiler/library.ts";
+import { OPERATORS } from "../../engine/compiler/macros.ts";
 import { descriptorOf } from "../../engine/host/descriptor.ts";
 import { catalog } from "../scripts/songs.ts";
 import { LIMIT } from "../src/core/answers.ts";
@@ -17,7 +19,7 @@ import { Studio } from "../src/core/studio.ts";
 import { songCompiler } from "../src/core/song.ts";
 import { threads } from "./editor-thread.ts";
 import { FIRST_SONG } from "./first-song.ts";
-import { rendersFor } from "./renders.ts";
+import { macros, rendersFor } from "./renders.ts";
 
 const sketch = new WebAssembly.Module(readFileSync(new URL("../../build/engine/sketch.wasm", import.meta.url)));
 const compileSong = songCompiler({ catalog, describe: async (uri) => { if (!["songs/sketch.wasm", "server:sketch"].includes(uri)) throw new Error(`no ${uri}`); return descriptorOf(sketch); } });
@@ -31,7 +33,7 @@ async function setUp({ maySound = true, silent = [] as string[], offers = [] as 
   await studio.start();
   await studio.loadSamples();
   const { renders, asks, hands, writers, ...rest } = rendersFor({ studio, compile: compileSong }, evaluate);
-  const tools = agentTools({ studio, renders, asks, hands, writers, plugins: new AgentPlugins({ session, shelf: () => bodies, catalog: async () => catalog, offers: async () => offers, open: async () => ({ module: sketch, resources: new Map(), shared: false }), thread: t.make }), compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, maySound: () => maySound, shown: () => { shown++; } });
+  const tools = agentTools({ studio, renders, asks, hands, writers, plugins: new AgentPlugins({ session, shelf: () => bodies, catalog: async () => catalog, offers: async () => offers, open: async () => ({ module: sketch, resources: new Map(), shared: false }), thread: t.make }), compile: compileSong, skill: async (file) => { asked.push(file); return "text"; }, macros, maySound: () => maySound, shown: () => { shown++; } });
   const use = async (name: string, input: Record<string, unknown> = {}, signal?: AbortSignal): Promise<any> => { const out = await tools.find((t) => t.name === name)!.run(input, signal); const said = JSON.stringify((out as { content?: object[] }).content?.[0] ?? out); assert(said.length <= LIMIT, `${name}: ${said.length}`); return out; };
   return { ...rest, renders, tools, use, studio, session, library, bodies, threads: t.made, asked, shown: () => shown };
 }
@@ -43,7 +45,7 @@ test("each tool says what it does, in the length that agents take", async () => 
     assert(description.length <= 500);
     for (const [key, p] of Object.entries(input.properties)) assert(key.length <= 30 && (p as { description: string }).description.length <= 150, `${name}.${key}`);
   }
-  assert.deepEqual(tools.filter((t) => t.reads).map((t) => t.name), ["read_soraoto_skill", "list_sounds", "read_plugin_guide", "list_songs", "read_song", "check_song", "render_song", "get_render_status", "cancel_render", "measure_song", "listen_to_song", "compare_renders", "read_notes", "audition_sound", "ask_user"]);
+  assert.deepEqual(tools.filter((t) => t.reads).map((t) => t.name), ["read_soraoto_skill", "list_sounds", "read_plugin_guide", "list_songs", "read_sample", "read_song", "check_song", "render_song", "get_render_status", "cancel_render", "measure_song", "listen_to_song", "compare_renders", "read_notes", "audition_sound", "ask_user"]);
 });
 
 test("the skill, the sounds and the songs", async () => {
@@ -52,7 +54,8 @@ test("the skill, the sounds and the songs", async () => {
   assert.deepEqual(asked, ["SKILL.md", "references/drums.md"]);
   assert.match((await use("read_soraoto_skill", { topic: "../../x" })).error, /Topics:/);
   assert.deepEqual(asked.length, 2);
-  assert.deepEqual((await use("list_songs")).songs, [{ id: "first", title: "First Song", kind: "sample" }]);
+  // The songs of the user and the samples never stand in one answer.
+  assert.deepEqual(await use("list_songs"), { songs: [] }); assert.deepEqual(await use("read_sample"), { samples: [{ id: "first", title: "First Song", kind: "x" }] });
 });
 
 test("reading: an outline, then every line", async () => {
@@ -249,17 +252,45 @@ test("many long names of sections fit in an answer, which is marked as foreign",
   assert.equal(tools.find((t) => t.name === "play_song")!.foreign, true);
 });
 
+test("a sample is read without opening it, and tells nothing of the user", async () => {
+  const { use, studio, library, session } = await setUp();
+  await use("create_song", { text: 'title: "Private"\ntrack Lead { sound: SuperSynth.mono_lead }\nsection A 1 { Lead { c4:4 | } }\n' });
+  const open = session.document, all = library.shelf.songs.length, whole = await use("read_sample", { id: "first" }), part = await use("read_sample", { id: "first", section: "Chorus", track: "Bass" });
+  assert.equal(whole.title, "First Song"); assert(whole.sections_and_bars.some((s: string) => /^Chorus \d+$/.test(s)), JSON.stringify(whole)); assert(whole.tracks.some((t: string) => t.startsWith("Bass: SuperSynth.")), JSON.stringify(whole));
+  for (const p of part.pieces) assert(FIRST_SONG.includes(p.text), p.of);
+  assert.equal(session.document, open); assert.equal(library.shelf.songs.length, all); assert.equal(studio.desk.sample, null);
+  for (const input of [{}, { find: "private" }, { id: "first" }]) assert.doesNotMatch(JSON.stringify(await use("read_sample", input)), /Private/); assert.doesNotMatch(JSON.stringify(await use("list_songs")), /First Song/);
+  // The song of the user has an id, too, but not for this tool.
+  assert.equal((await use("read_sample", { id: library.shelf.songs[0].id })).code, "not_found"); assert.match((await use("read_sample", { section: "A" })).error, /id is needed/); assert.match((await use("read_sample", { id: "first", section: "X" })).error, /There are: /);
+  assert.match((await use("read_sample", { find: "nothing" })).hint, /Kinds: x/);
+});
+test("macros: found by what they are for, and each one told of within one answer", async () => {
+  const { use } = await setUp(), names = [...Object.keys(STANDARD), ...Object.keys(OPERATORS)];
+  for (const name of names) { const out = await use("read_soraoto_skill", { topic: "macros", name }); assert.equal(out.macro ?? out.operator, name); assert(out.example && out.about, name); if (out.macro) assert.match(out.first_bar_of_example, /^[\d.]+ (\w+#?\d:|[A-Z])/, name); }
+  assert.match((await use("read_soraoto_skill", { name: "bassroot" })).first_bar_of_example, /^1 c2:4 v/);
+  const list = async (find: string) => (await use("read_soraoto_skill", { find })).macros.map((l: string) => l.split(/[(:]/)[0]);
+  assert.deepEqual(await list("jazz bass"), ["WalkingBass"]); assert.deepEqual((await list("chords to notes")).length, Object.values(STANDARD).filter((m) => m.from === "chords").length); assert.deepEqual(await list("zzz"), []);
+  assert.match((await use("read_soraoto_skill", { name: "Arpegio" })).error, /Arpeggio.*flat_map/); assert.match((await use("read_soraoto_skill", { topic: "drums", name: "Swing" })).error, /topic macros/);
+});
+test("a text is checked as it would be after some edits, and the song stays", async () => {
+  const { use, session } = await setUp(); await use("open_song", { id: "first" }); const before = session.document!.text, first = before.split("\n")[0], undo = session.state.canUndo;
+  const edits = [{ old_text: first, new_text: `${first}\nx` }], wrong = await use("check_song", { edits }), right = await use("check_song", { edits: [{ old_text: first, new_text: `${first} // a` }], revision: revisionOf(before) });
+  assert.deepEqual([wrong.ok, wrong.errors[0].line, right.ok], [false, 2, true]);
+  assert.equal((await use("check_song", { edits, revision: "v0" })).code, "conflict"); assert.match((await use("check_song", { edits, text: "x" })).error, /either/); assert.match((await use("check_song", { edits: [{ old_text: "nowhere at all", new_text: "" }] })).error, /edits\[0\]/);
+  assert.equal(session.document!.text, before); assert.equal(session.state.canUndo, undo);
+});
+
 test("samples that are still loading are waited for, but not for ever", async (t) => {
-  const { use, studio, library } = await setUp(), sample = { id: "first", title: "First Song", kind: "sample" };
+  const { use, studio, library } = await setUp(), sample = { id: "first", title: "First Song", kind: "x" };
   await use("create_song", { text: FIRST_SONG }); const own = library.shelf.songs[0].id, { samples } = studio.desk;
   const loading = () => { const came = Promise.withResolvers<void>(); Object.assign(studio.desk, { samples: undefined }); studio.samplesRead = came.promise; return () => { Object.assign(studio.desk, { samples }); came.resolve(); }; };
-  let come = loading(); const list = use("list_songs", { find: "First" }); come();
-  assert.deepEqual((await list).songs.at(-1), sample);
+  let come = loading(); const list = use("read_sample", { find: "First" }); come();
+  assert.deepEqual((await list).samples, [sample]);
   come = loading(); const opening = use("open_song", { id: "first" }); come();
   assert.ok((await opening).opened);
   loading(); t.mock.timers.enable({ apis: ["setTimeout"] });
   const late = async (name: string, input = {}) => { const out = use(name, input); await new Promise((r) => setImmediate(r)); t.mock.timers.tick(5000); return out; };
-  const out = await late("list_songs"); assert.equal(out.samples_loading, true); assert.ok(out.songs.some((s: { id: string }) => s.id === own));
+  const out = await late("read_sample"); assert.deepEqual([out.code, out.retry], ["busy", true]); assert.deepEqual((await use("list_songs")).songs.map((s: { id: string }) => s.id), [own]);
   assert.match((await late("open_song", { id: "first" })).error, /still loading/);
   t.mock.timers.reset();
   assert.ok((await use("open_song", { id: own })).opened);

@@ -7,25 +7,27 @@ import { decimal, least, offset, type Ratio, ratio, ticks, weight, ZERO } from "
 import { conform, type Context, evaluate, fail, float, int, octave, pitch, type Scope, type Value } from "./values.ts";
 import { hint } from "./diagnostics.ts";
 
-interface Parameter { name: string; /** A type of the language, or the names that may be written. */ type: string | string[]; default?: Value }
-const at = (name: string, type: string | string[], value?: Value): Parameter => ({ name, type, default: value });
+/** `least` may be written, `above` may not. Both narrow the type. */
+interface Limit { least?: number; above?: number }
+export interface Parameter extends Limit { name: string; /** A type of the language, or the names that may be written. */ type: string | string[]; default?: Value }
+const at = (name: string, type: string | string[], value?: Value, limit?: Limit): Parameter => ({ name, type, default: value, ...limit }), ABOVE: Limit = { above: 0 }, SOME: Limit = { least: 0 }, ONE: Limit = { least: 1 };
 const name = (v: string): Value => ({ t: "name", v }), length = (n: number, d: number): Value => ({ t: "beats", v: ratio(4 * n, d) }), NULL: Value = { t: "null" };
 const TUNING = ["e4", "b3", "g3", "d3", "a2", "e2"], LEADING = at("voice_leading", ["smooth", "fixed"], name("smooth"));
 
 /** What each macro takes, and its parameters after that. */
 export const STANDARD: Record<string, { from: "notes" | "chords"; parameters: Parameter[] }> = {
-  Humanize: { from: "notes", parameters: [at("timing", "Time or BeatDuration", length(0, 1)), at("velocity", "Norm", float(0)), at("seed", "UInt64", NULL)] },
-  Quantize: { from: "notes", parameters: [at("grid", "BeatDuration"), at("strength", "Norm", float(1))] },
-  Swing: { from: "notes", parameters: [at("grid", "BeatDuration", length(1, 8)), at("amount", "Norm", float(1))] },
+  Humanize: { from: "notes", parameters: [at("timing", "Time or BeatDuration", length(0, 1), SOME), at("velocity", "Norm", float(0)), at("seed", "UInt64", NULL)] },
+  Quantize: { from: "notes", parameters: [at("grid", "BeatDuration", undefined, ABOVE), at("strength", "Norm", float(1))] },
+  Swing: { from: "notes", parameters: [at("grid", "BeatDuration", length(1, 8), ABOVE), at("amount", "Norm", float(1))] },
   Transpose: { from: "notes", parameters: [at("by", "Semitone")] },
-  Accent: { from: "notes", parameters: [at("every", "UInt32"), at("amount", "Float", float(1.15)), at("offset", "UInt32", int(0))] },
-  Arpeggio: { from: "chords", parameters: [at("rate", "BeatDuration", length(1, 8)), at("order", ["up", "down", "up_down", "as_chord"], name("up")), at("octave", "Int", int(4)), at("octaves", "UInt8", int(1))] },
+  Accent: { from: "notes", parameters: [at("every", "UInt32", undefined, ONE), at("amount", "Float", float(1.15), SOME), at("offset", "UInt32", int(0))] },
+  Arpeggio: { from: "chords", parameters: [at("rate", "BeatDuration", length(1, 8), ABOVE), at("order", ["up", "down", "up_down", "as_chord"], name("up")), at("octave", "Int", int(4)), at("octaves", "UInt8", int(1), ONE)] },
   BassRoot: { from: "chords", parameters: [at("octave", "Int"), at("mode", ["root", "chord_bass"], name("chord_bass"))] },
-  WalkingBass: { from: "chords", parameters: [at("octave", "Int"), at("rate", "BeatDuration", length(1, 4))] },
-  PianoVoicing: { from: "chords", parameters: [at("range", "Range"), at("voices", "UInt8", int(4)), LEADING] },
-  PadVoicing: { from: "chords", parameters: [at("range", "Range"), at("voices", "UInt8", int(4)), LEADING] },
+  WalkingBass: { from: "chords", parameters: [at("octave", "Int"), at("rate", "BeatDuration", length(1, 4), ABOVE)] },
+  PianoVoicing: { from: "chords", parameters: [at("range", "Range"), at("voices", "UInt8", int(4), ONE), LEADING] },
+  PadVoicing: { from: "chords", parameters: [at("range", "Range"), at("voices", "UInt8", int(4), ONE), LEADING] },
   GuitarVoicing: { from: "chords", parameters: [at("style", ["open", "compact"], name("open")), at("tuning", "List", { t: "list", v: TUNING.map((p): Value => ({ t: "pitch", v: pitch(p) })) }), at("frets", "UInt16", int(24)), at("max_fret_span", "UInt8", int(5))] },
-  GuitarStrum: { from: "notes", parameters: [at("style", ["pop8", "custom"], name("pop8")), at("rhythm", "String", NULL), at("spread", "BeatDuration", length(1, 128))] },
+  GuitarStrum: { from: "notes", parameters: [at("style", ["pop8", "custom"], name("pop8")), at("rhythm", "String", NULL), at("spread", "BeatDuration", length(1, 128), SOME)] },
 };
 
 const typeName = (text: string, of?: string): A.TypeName => ({ name: { text, from: 0, to: 0 }, ...(of && { of: typeName(of) }), from: 0, to: 0 });
@@ -50,7 +52,11 @@ export function standard(macro: string, items: Item[], args: A.Argument[], stage
   for (const p of parameters) values[p.name] ??= p.default ?? fail(scope, stage, "arguments", `${macro} needs ${p.name}`);
   const n = (key: string) => (values[key] as { v: number }).v, beat = (key: string) => (values[key] as { v: Ratio }).v, word = (key: string) => (values[key] as { v: string }).v;
   const wrong = (key: string, message: string): never => fail(scope, places[key] ?? stage, "range", message);
-  const positive = (key: string) => (beat(key).n > 0 ? beat(key) : wrong(key, `${key} is more than 0`));
+  for (const { name, least, above } of parameters) {
+    const v = values[name], x = v.t === "beats" ? v.v.value : v.t === "unit" || v.t === "int" || v.t === "float" ? v.v : undefined;
+    if (x !== undefined && above !== undefined && x <= above) return wrong(name, `${name} is more than ${above}`);
+    if (x !== undefined && least !== undefined && x < least) return wrong(name, `${name} is at least ${least}`);
+  }
   const place = context.place!, notes = items as NoteItem[], chords = items as ChordItem[];
 
   /** A note that comes from `from`. */
@@ -59,19 +65,18 @@ export function standard(macro: string, items: Item[], args: A.Argument[], stage
   switch (macro) {
     case "Humanize": {
       const timing = values.timing, velocity = n("velocity"), seconds = timing.t === "unit" ? timing.v : 0, most = timing.t === "beats" ? timing.v : ZERO;
-      if (seconds < 0 || most.n < 0) return wrong("timing", "timing is at least 0");
       if ((seconds || most.n || velocity) && values.seed.t === "null") return fail(scope, stage, "arguments", "Humanize needs seed");
       return inOrder(notes.map((i) => humanized(i, timing, velocity, values.seed.t === "null" ? 0 : n("seed"), context)));
     }
     case "Quantize": {
-      const grid = positive("grid"), w = weight(n("strength"));
+      const grid = beat("grid"), w = weight(n("strength"));
       return inOrder(notes.map((i) => {
         const t = place.start.plus(i.at), q = t.over(grid), low = q.floor(), rest = q.minus(ratio(low)), target = grid.times(ratio(rest.compare(ratio(1, 2)) <= 0 ? low : low + 1));
         return { ...i, at: i.at.plus(target.minus(t).times(w)) };
       }));
     }
     case "Swing": {
-      const grid = positive("grid"), delay = grid.times(weight(n("amount"))).over(ratio(3));
+      const grid = beat("grid"), delay = grid.times(weight(n("amount"))).over(ratio(3));
       return inOrder(notes.map((i) => (place.start.plus(i.at).over(grid).floor() % 2 ? { ...i, at: i.at.plus(delay) } : i)));
     }
     case "Transpose": return notes.map((i) => {
@@ -79,12 +84,11 @@ export function standard(macro: string, items: Item[], args: A.Argument[], stage
       return i.pitch === undefined ? i : { ...i, pitch: i.pitch + n("by") };
     });
     case "Accent": {
-      const every = n("every") || wrong("every", "every is at least 1"), amount = n("amount");
-      if (amount < 0) return wrong("amount", "amount is at least 0");
+      const every = n("every"), amount = n("amount");
       return notes.map((i, k) => ((k - n("offset")) % every === 0 ? { ...i, velocity: clamp(i.velocity * amount) } : i));
     }
     case "Arpeggio": {
-      const rate = positive("rate"), octaves = n("octaves") || wrong("octaves", "octaves is at least 1"), low = 12 * (n("octave") + 1), order = word("order");
+      const rate = beat("rate"), octaves = n("octaves"), low = 12 * (n("octave") + 1), order = word("order");
       return chords.flatMap((c) => {
         const base = [...new Set(c.chord.tones.map((t) => low + wrap(c.chord.root + t.semitones)))];
         let row = [...new Set(Array.from({ length: octaves }, (_, k) => base.map((p) => p + 12 * k)).flat())];
@@ -98,7 +102,7 @@ export function standard(macro: string, items: Item[], args: A.Argument[], stage
     }
     case "BassRoot": return chords.map((c) => note(c, derive(context, c.id), c.at, c.duration, bass(c.chord, n("octave"), word("mode") === "chord_bass"), 0.8, ++context.group));
     case "WalkingBass": {
-      const rate = positive("rate"), low = 12 * n("octave"), high = low + 35;
+      const rate = beat("rate"), low = 12 * n("octave"), high = low + 35;
       let previous: number | undefined;
       const near = (pc: number) => { let best = NaN; for (let p = low + wrap(pc); p <= high; p += 12) if (!(Math.abs(p - previous!) >= Math.abs(best - previous!))) best = p; return best; };
       return chords.flatMap((c, index) => {
@@ -116,7 +120,7 @@ export function standard(macro: string, items: Item[], args: A.Argument[], stage
       });
     }
     case "PianoVoicing": case "PadVoicing": {
-      const range = values.range as { low: { v: number }; high: { v: number } }, low = Math.ceil(range.low.v), high = Math.floor(range.high.v), voices = n("voices") || wrong("voices", "voices is at least 1");
+      const range = values.range as { low: { v: number }; high: { v: number } }, low = Math.ceil(range.low.v), high = Math.floor(range.high.v), voices = n("voices");
       if (low > high) return wrong("range", "The lower end of range comes first");
       const known = new Map<string, number[] | undefined>();
       let previous: number[] | undefined, lowest: number | undefined;
@@ -145,7 +149,6 @@ export function standard(macro: string, items: Item[], args: A.Argument[], stage
       const written = values.rhythm, rhythm = written.t === "string" ? written.v : "D.DU.UD.", spread = beat("spread");
       if (word("style") === "custom" && written.t !== "string") return fail(scope, stage, "arguments", "GuitarStrum with style: custom needs rhythm");
       if (!/^[DU.]*[DU][DU.]*$/.test(rhythm)) return wrong("rhythm", "rhythm has D, U and . with at least one D or U");
-      if (spread.n < 0) return wrong("spread", "spread is at least 0");
       if (notes.some((i) => i.attributes.string === undefined)) return fail(scope, stage, "type", "GuitarStrum needs notes with strings. Use GuitarVoicing first");
       const groups = new Map<string, NoteItem[]>();
       for (const i of notes) { const key = `${i.at} ${i.duration}`, group = groups.get(key); if (group) group.push(i); else groups.set(key, [i]); }

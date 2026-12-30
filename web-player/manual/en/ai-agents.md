@@ -34,6 +34,7 @@ For example, you can ask:
 - “Look for bars that are not full and notes that are too short”
 - “Check whether the chorus sounds muddy, and fix it”
 - “Try a few sounds for the bass and choose one”
+- “Make a song like the opening of an anime”
 - “Find a guitar sound for the backing of a rock song”
 - “Let VOICEVOX of the sound server sing these lyrics”
 
@@ -52,6 +53,7 @@ It can examine a singing voice note by note, too: how far the pitch is from the 
 - While the sound is made, the bottom of the screen shows how far it is. Press **Stop** to end it.
 - You can edit the song meanwhile. When you start to play or export it, the work of the agent stops.
 - The sound stays in the browser of this device only while the song is open. It is gone when you close the song.
+- The agent can also make the sound of a change before it changes the song, and compare. Your open song stays as it is meanwhile.
 - The numbers are no marks for good or bad. If you do not like a change, undo it.
 
 ## Answer its questions {#answer}
@@ -74,7 +76,7 @@ When something is a matter of taste, the agent may ask you on the screen. The qu
 
 | It can | It cannot |
 |---|---|
-| Make, open, read and change songs | Delete or rename songs |
+| Make, open, read and change songs. Read samples without opening them | Delete or rename songs |
 | Look for instruments and effects, and try sounds. It can choose presets by their role, genre, range and more. It can also use instruments of the [sound server](sound-server.md) that the song does not use yet | Export files |
 | Play and stop | Change settings, use Google Drive, connect the sound server, or add files such as voice models |
 | Examine the sound and the notes, and compare with an earlier sound | Promise that a song is good |

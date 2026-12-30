@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { catalog, compileSong } from "../scripts/songs.ts";
-import { TOPICS } from "../src/core/agent.ts";
+import { STYLES, TOPICS } from "../src/core/agent.ts";
+import { STANDARD } from "../../engine/compiler/library.ts";
+import { OPERATORS } from "../../engine/compiler/macros.ts";
+import { macrosOf, operatorsOf } from "../src/core/macros.ts";
+import { macros } from "./renders.ts";
 import { LIMIT } from "../src/core/answers.ts";
 
 const folder = new URL("../public/skills/soraoto-dsl/", import.meta.url), read = (file: string) => readFileSync(new URL(file, folder), "utf8");
@@ -11,7 +15,8 @@ const files = ["SKILL.md", ...readdirSync(new URL("references/", folder)).map((f
 
 test("the topics are the files, and the overview names them all", () => {
   assert.deepEqual(files.slice(1).map((f) => f.slice(11, -3)).sort(), TOPICS.slice(1).sort());
-  for (const topic of TOPICS.slice(1)) assert.match(read("SKILL.md"), new RegExp(`^- \`${topic}\`:`, "m"));
+  for (const topic of TOPICS.slice(1)) if (!STYLES.includes(topic as never)) assert.match(read("SKILL.md"), new RegExp(`^- \`${topic}\`:`, "m"));
+  for (const file of ["SKILL.md", "references/compose.md"]) assert(read(file).includes(`\`${STYLES.join(" ")}\``), file);
 });
 for (const file of files) test(`${file}: short, and its examples have no mistake`, async () => {
   const text = read(file);
@@ -33,4 +38,36 @@ test("the lanes and the names of the skill are those of the player", async () =>
   const lanes = /^- Lanes of DrumMachine: (.*)\.$/m.exec(read("references/drums.md"))![1].split(" ");
   assert.deepEqual((await compileSong(`track D { sound: DrumMachine.pop }\nsection A 1 { D { ${lanes.map((l) => `${l}: x... x... x... x... |`).join("\n")} } }`)).diagnostics, []);
   for (const [, name] of [...files.map(read).join("\n").matchAll(/\bSuperSynth\.(\w+)/g)]) assert(catalog.SuperSynth.presets[name], name);
+});
+test("what the skill says is not there gives an error, and what it says is wrong is wrong", async () => {
+  const text = read("references/mistakes.md"), song = (more: string) => compileSong(`key: C.major\ntrack Lead { sound: SuperSynth.mono_lead }\n${more}`), wrong = async (more: string) => (await song(more)).diagnostics.filter((d) => d.severity === "error").length > 0;
+  assert.match(text, /^Not in this player: `component`, `tab`, `strum`, and modulation other than an LFO\./m);
+  for (const word of ["component", "tab", "strum"]) assert(await wrong(`${word} X { }\nsection A 1 { Lead { c4:4 | } }`), word);
+  const by = (source: string) => compileSong(`track Lead { sound: SuperSynth.mono_lead  modulate { sound.filter_cutoff: ${source} } }\nsection A 1 { Lead { c4:4 | } }`);
+  assert((await by("envelope { amount: 1khz }")).diagnostics.length);
+  // Audio files are a matter of the song, not of the language: the only thing wrong here is that the file is not there.
+  assert.match((await song('section A 1 { Lead { audio { 1.1 "audio/take.wv" } } }')).diagnostics[0].message, /take\.wv/);
+  // The rows of the table that are parts of a track.
+  const rows = [...text.replaceAll("\\|", "¦").matchAll(/^\| `(\{[^`]*\}|¦[^`]*¦)`[^|]*\| `(\{[^`]*\}|¦[^`]*¦)`/gm)].map((m) => m.slice(1).map((c) => c.replaceAll("¦", "|")));
+  assert.equal(rows.length, 2);
+  for (const [bad, good] of rows) { const part = (c: string) => `section A 2 { Lead ${c.startsWith("{") ? c : `{ @4 c4:4 ${c.replace(/ \|$/, " c5 |")} }`} }`; assert(await wrong(part(bad)) || (await song(part(bad))).diagnostics.length, bad); assert(!await wrong(part(good)), good); }
+});
+test("each macro is told of in full, as the compiler takes it", async () => {
+  const pages = await macros(), all = macrosOf(pages), operators = operatorsOf(pages);
+  assert.deepEqual(all.map((m) => m.name), Object.keys(STANDARD)); assert.deepEqual(operators.map((o) => o.name), Object.keys(OPERATORS));
+  for (const m of all) {
+    assert(m.about && m.example.includes(`${m.name}(`), m.name);
+    for (const a of m.arguments) assert(a.about && !/^[A-Z]\w+$/.test(a.type), `${m.name}.${a.name}: ${a.type}`);
+    // Every default is what it says: writing it changes nothing.
+    const call = (args: string) => { const from = m.from === "chords" ? "chords" : "Src", before = m.name === "GuitarStrum" ? "chords |> GuitarVoicing()" : from; return compileSong(`tempo: 100\ntrack Src { sound: SuperSynth.ep_keys }\ntrack Out { sound: SuperSynth.nylon_guitar${m.name.startsWith("Guitar") ? "  performance: guitar" : ""} }\nsection A 2 { chords { C | G7 | }  Src { @8 c4 e g c5 g4 e c e | %  | }  Out = ${before} |> ${m.name}(${args}) }`); };
+    const needed = m.arguments.filter((a) => a.required).map((a) => `${a.name}: ${{ grid: "1/16", by: "2st", every: "3", octave: "2", range: "c3..c5" }[a.name]}`), given = m.arguments.filter((a) => a.default !== undefined && !(a.name === "timing" && a.default === "0")).map((a) => `${a.name}: ${a.default}`);
+    const [short, long] = [await call(needed.join(", ")), await call([...needed, ...given].join(", "))], notes = (x: typeof short) => x.song.tracks.find((t) => t.name === "Out")!.events.map((e) => [e.start.value, e.duration.value, e.pitch, e.velocity]);
+    assert.deepEqual([...short.diagnostics, ...long.diagnostics].map((d) => d.message), [], m.name); assert(notes(short).length, m.name); assert.deepEqual(notes(long), notes(short), m.name);
+    // Its limits are those that the compiler keeps.
+    for (const a of m.arguments) { const limit = /(more than|at least) (\d)/.exec(a.type); if (limit) { const low = limit[1] === "more than" ? "0beats" : a.name === "timing" || a.name === "spread" ? "-1/64" : String(Number(limit[2]) - 1); assert.match((await call([...needed.filter((n) => !n.startsWith(`${a.name}:`)), `${a.name}: ${low}`].join(", "))).diagnostics[0]?.message ?? "", new RegExp(a.name), `${m.name}.${a.name}: ${low}`); } }
+  }
+  for (const o of operators) assert(o.about && o.example.includes(o.name), o.name);
+  const text = read("references/macros.md");
+  for (const m of all) assert(text.includes(m.name), m.name);
+  for (const [, name, args] of text.matchAll(/`(?:\|> |apply: )?([A-Z]\w+)\(([^`)]*)\)/g)) for (const [, key] of args.matchAll(/(\w+):/g)) assert(all.find((m) => m.name === name)?.arguments.some((a) => a.name === key), `${name}.${key}`);
 });
