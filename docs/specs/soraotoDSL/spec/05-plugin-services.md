@@ -890,6 +890,7 @@ RendererDescriptorV1 {
     parameters: List<UInt32>    合成器が使うパラメータのid。Stringは不可
     control_hz: UInt32          パラメータの値を渡す細かさ。1..1000
     timeout_ms: UInt32          進み具合の知らせがないまま待つ上限。1..600000
+    timeline: none | tempo | position    要求に入れる、曲のテンポと位置。下の「テンポと位置」
     repeatable: Bool?           falseなら、同じ要求の音が毎回同じとはかぎらない。省くとtrue
     phonemes: Bool?             trueなら、音素のずれを使い、音素の位置を返す。省くとfalse
 }
@@ -939,10 +940,29 @@ request {
     }>
     parameters: List<{ id: UInt32, control_hz: UInt32, values: List<Float64> }>
     state: 曲に残すステート(§70.5)を読んだ値 | null
+    timeline: {
+        tempo: { control_hz: UInt32, values: List<Float64> }     4分音符のBPM
+        meters: List<{ at, numerator, denominator: UInt32 }>     拍子。先頭のatは0
+        position: { beat, bar_beat: Float64 } | null
+    } | null
 }
 ```
 
-時刻はすべて、フレーズの始まりから数えたサンプルとする。要求は、曲の中での位置を含まない。そのため、フレーズを動かしても、要求は変わらない。
+時刻はすべて、フレーズの始まりから数えたサンプルとする。`timeline`が`position`の合成器への要求を除き、要求は曲の中での位置を含まない。そのため、フレーズを動かしても、要求は変わらない。
+
+### テンポと位置
+
+合成器は、テンポに同期する効果に要るものだけを、descriptorの`timeline`で求める。省略と、ほかの値は、descriptorの誤りとする。
+
+| `timeline` | 要求の`timeline` | 音を使い回せる範囲 |
+|---|---|---|
+| `none` | `null` | テンポと位置によらない |
+| `tempo` | `position`が`null` | テンポと拍子が同じところ |
+| `position` | すべて | 位置も同じところ。繰り返した区間は、1回ずつ作る |
+
+- `tempo`の`control_hz`、値の数、時刻は、`parameters`と同じとする。最後の値より後では、最後の値が続くものとする。
+- `meters`には、フレーズの始まりの拍子と、`length`より前で拍子が変わるところを入れる。どの項目も、`at`から新しい小節が始まる。
+- `position`の`beat`はフレーズの始まり、`bar_beat`はその小節の先頭の位置とする。どちらも、1小節目の先頭からの4分音符の数で表し、`pickup`では負とする。`pickup`は1つの短い小節として扱い、`meters`には、同じ拍子でも1小節目の先頭を入れる。
 
 ### 音素の位置
 

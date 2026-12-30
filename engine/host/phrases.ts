@@ -1,7 +1,7 @@
 // Cuts what a voice sings into phrases, and says what the renderer needs for each (spec §31.16).
 import { decode } from "./cbor.ts";
 import { numeric, parameter } from "./descriptor.ts";
-import type { Automation, Curve, Descriptor, Plan, RenderNote, RenderRequest, Value } from "./types.ts";
+import type { Automation, Curve, Descriptor, Plan, RenderNote, RenderRequest, RenderTimeline, Value } from "./types.ts";
 
 /** Seconds of silence that end a phrase. */
 export const REST = 0.2;
@@ -36,10 +36,32 @@ function lane(d: Descriptor, path: string, constant: Value | undefined, automati
   };
 }
 
-/** The phrases of every track that sings through plugin `index`. Nothing in a request tells where it lies in the song. */
+/** Tempo and meters by project sample, and the place of a beat, for a renderer that asks for them. */
+function timeline(plan: Plan, { control_hz, timeline: kind }: NonNullable<Descriptor["renderer"]>, clock: Clock) {
+  if (kind === "none") return () => null;
+  const tempo = plan.tempo.map(([from, to, a, b, shape]) => ({ at: Math.round(clock.sample(from)), from, to, a, b, shape }));
+  const bpm = (t: number) => {
+    const { from, to, a, b, shape } = tempo.findLast((s) => s.at <= t) ?? tempo[0];
+    return to === null || a === b ? a : a + (b - a) * EASE[shape](Math.min(1, Math.max(0, (clock.beat(t) - from) / (to - from))));
+  };
+  const meter = plan.meter?.length ? plan.meter : [[0, 4, 4]], [one, two] = meter;
+  // Only after a pickup does the same meter follow itself, where the first bar begins.
+  const first = two && one[1] === two[1] && one[2] === two[2] ? two[0] : 0, placed = kind === "position";
+  return (beat: number, start: number, length: number, steps: number): RenderTimeline => {
+    const all = meter.map(([b, numerator, denominator]) => ({ b, at: whole(clock.sample(b) - start), numerator, denominator })), now = all.findLast((m) => m.at <= 0) ?? { b: 0, at: 0, numerator: 4, denominator: 4 }, bar = 4 * now.numerator / now.denominator;
+    return {
+      tempo: { control_hz, values: Array.from({ length: steps }, (_, i) => even(bpm(Math.round(start + i * clock.sampleRate / control_hz)))) },
+      meters: [{ ...now, at: 0 }, ...all.filter((m) => m.at > 0 && m.at < length && (placed || !first || m.b !== first))].map(({ at, numerator, denominator }) => ({ at, numerator, denominator })),
+      position: placed ? { beat: beat - first, bar_beat: now.b + Math.floor((beat - now.b) / bar + 1e-9) * bar - first } : null,
+    };
+  };
+}
+
+/** The phrases of every track that sings through plugin `index`. A request tells where it lies in the song only when the renderer asks for its position. */
 export function phrasesOf(plan: Plan, index: number, d: Descriptor, { params, state }: { params: Record<string, Value>; state?: Uint8Array }, clock: Clock): Phrase[] {
   const r = d.renderer!, out: Phrase[] = [], kept = state ? decode(state) : null, { sampleRate } = clock;
   const lanes = r.parameters.map((id) => { const { path } = d.parameters.find((p) => p.id === id)!; return { id, at: lane(d, path, params[path], plan.plugins[index].automation?.[path], clock) }; });
+  const times = timeline(plan, r, clock);
   for (const [number, track] of plan.tracks.entries()) {
     if (track.instrument !== index) continue;
     let group: { from: number; to: number; note: Plan["tracks"][number]["notes"][number] }[] = [];
@@ -58,7 +80,7 @@ export function phrasesOf(plan: Plan, index: number, d: Descriptor, { params, st
       });
       const steps = Math.floor(length / sampleRate * r.control_hz) + 1;
       out.push({ track: number, beat: group[0].note[0], at: Math.round(start), notes: group.map(({ note }) => ({ beat: note[0], pitch: note[2], offsets: note[8] ?? [] })), request: {
-        sample_rate: sampleRate, length, notes, state: kept,
+        sample_rate: sampleRate, length, notes, state: kept, timeline: times(group[0].note[0], start, length, steps),
         parameters: lanes.map(({ id, at }) => ({ id, control_hz: r.control_hz, values: Array.from({ length: steps }, (_, i) => even(at(Math.round(start + i * sampleRate / r.control_hz)))) })),
       } });
       group = [];

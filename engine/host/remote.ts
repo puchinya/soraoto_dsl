@@ -367,6 +367,10 @@ const exact = (r: RenderRequest) => ({
   ...r, sample_rate: new Float(r.sample_rate),
   notes: r.notes.map((n) => ({ ...n, pitch: new Float(n.pitch), velocity: new Float(n.velocity), curves: n.curves.map((c) => ({ ...c, points: c.points.map(([at, v]) => [at, new Float(v)]) })) })),
   parameters: r.parameters.map((p) => ({ ...p, values: p.values.map((v) => new Float(v)) })),
+  timeline: r.timeline && {
+    ...r.timeline, tempo: { ...r.timeline.tempo, values: r.timeline.tempo.values.map((v) => new Float(v)) },
+    position: r.timeline.position && { beat: new Float(r.timeline.position.beat), bar_beat: new Float(r.timeline.position.bar_beat) },
+  },
 });
 
 /** Lets a renderer of the engine work through the server. The port speaks as `renderer.worker.ts` does. `line` gives the one that is open now. */

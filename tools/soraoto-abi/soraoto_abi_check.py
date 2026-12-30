@@ -754,6 +754,8 @@ def check_renderer(d: dict):
     for key, most in (("control_hz", 1000), ("timeout_ms", 600_000)):
         if not (uint(r.get(key)) and 1 <= r[key] <= most):
             yield f"renderer: {key} must be from 1 to {most}"
+    if r.get("timeline") not in ("none", "tempo", "position"):
+        yield "renderer: timeline must be none, tempo or position"
 
 
 MOST_BYTES, MOST_FILES, MOST_RATIO = 64 << 20, 4096, 200
