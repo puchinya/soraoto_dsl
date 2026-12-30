@@ -215,7 +215,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     return a === b || a[from] === b[from] ? a[to] : a[to] + ((x - a[from]) * (b[to] - a[to])) / (b[from] - a[from]);
   };
   /** An envelope along the notes, from 0 to 1 (spec §48.3). Its lines are straight in seconds, so they bend where the tempo changes. */
-  const shaped = ({ attack, decay, sustain, release }: Envelope, notes: Note[]): Key[] => {
+  const shaped = ({ attack, decay, sustain, release, trigger }: Envelope, notes: Note[]): Key[] => {
     const turns = notes.flatMap(([beat, long]) => [{ beat, at: clock(beat, 0), by: 1 }, { beat: beat + long, at: clock(beat + long, 0), by: -1 }]).sort((a, b) => a.at - b.at), out: Key[] = [];
     // Where the envelope goes if nothing else happens.
     let path: { at: number; value: number; beat?: number }[] = [{ at: 0, value: 0, beat: 0 }], last = path[0], mark = 0;
@@ -227,9 +227,12 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     };
     for (let i = 0, active = 0; i < turns.length;) {
       const { at, beat } = turns[i];
+      const held = active > 0;
       let struck = false;
       // A note that ends where the next one begins does not release the envelope.
       for (; i < turns.length && turns[i].at - at < 1e-9; i++) { active += turns[i].by; struck ||= turns[i].by > 0; }
+      // With `single`, a note that begins while others sound, or right where they end, only goes on.
+      if (held && trigger === "single") struck = false;
       if (!struck && active) continue;
       while (path.length && path[0].at <= at) put(path.shift()!);
       const [next] = path, value = next ? last.value + ((next.value - last.value) * (at - last.at)) / (next.at - last.at) : last.value;

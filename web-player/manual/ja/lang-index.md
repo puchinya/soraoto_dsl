@@ -93,7 +93,8 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `pre` | 音量を変える前の音を送る | [センドとダッキング](lang-routing.md#send) |
 | `attack`、`release` | ダッキングの速さ | [センドとダッキング](lang-routing.md#duck) |
 | `lfo`、`rate`、`phase`、`seed` | 揺らし方 | [モジュレーション](lang-modulation.md#lfo) |
-| `envelope`、`attack`、`decay`、`sustain`、`release` | ノートに合わせた動き方 | [モジュレーション](lang-modulation.md#envelope) |
+| `envelope`、`attack`、`decay`、`sustain`、`release`、`trigger` | ノートに合わせた動き方 | [モジュレーション](lang-modulation.md#envelope) |
+| `multi`、`single` | エンベロープを始めるノート | [モジュレーション](lang-modulation.md#envelope) |
 | `sine`、`triangle`、`saw`、`square`、`sample_hold` | 波の形 | [モジュレーション](lang-modulation.md#shapes) |
 | `linear`、`ease_in`、`ease_out`、`ease_in_out`、`step` | カーブ | [オートメーション](lang-automation.md#easing) |
 | `timing`、`velocity` | 揺らぎの幅 | [トラックとチャンネル](lang-channels.md#humanize) |

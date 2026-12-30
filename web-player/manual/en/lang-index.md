@@ -93,7 +93,8 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `pre` | Sends the sound before its volume changes | [Sends and ducking](lang-routing.md#send) |
 | `attack`, `release` | Speed of ducking | [Sends and ducking](lang-routing.md#duck) |
 | `lfo`, `rate`, `phase`, `seed` | How to modulate | [Modulation](lang-modulation.md#lfo) |
-| `envelope`, `attack`, `decay`, `sustain`, `release` | How to move with the notes | [Modulation](lang-modulation.md#envelope) |
+| `envelope`, `attack`, `decay`, `sustain`, `release`, `trigger` | How to move with the notes | [Modulation](lang-modulation.md#envelope) |
+| `multi`, `single` | Which notes start an envelope | [Modulation](lang-modulation.md#envelope) |
 | `sine`, `triangle`, `saw`, `square`, `sample_hold` | Shapes of the wave | [Modulation](lang-modulation.md#shapes) |
 | `linear`, `ease_in`, `ease_out`, `ease_in_out`, `step` | Easing | [Automation](lang-automation.md#easing) |
 | `timing`, `velocity` | Size of the deviations | [Tracks and channels](lang-channels.md#humanize) |

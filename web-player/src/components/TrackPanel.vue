@@ -84,6 +84,7 @@ const WAVES = ["sine", "triangle", "saw", "square", "sample_hold"];
           <FormField :label="t('track.modulator')" :value="isLfo(m) ? 'lfo' : 'envelope'" :options="sources" @change="putSource(m, $event)" />
           <template v-if="isLfo(m)"><FormField :label="t('track.wave')" :value="inside(m.settings, 'lfo')" :options="WAVES.map((w) => ({ value: w, label: t(`waves.${w}`) }))" @change="putWave(m, 'lfo', $event)" /><FormField v-for="k in ['rate', 'phase', 'seed']" :key="k" :label="wordFor('arguments', k)" :value="inside(m.settings, k)" :hint="{ rate: '1/8, 4hz', phase: '0〜1', seed: '1' }[k]" @change="putWave(m, k, $event)" /></template>
           <FormField v-for="k in isLfo(m) ? [] : ['attack', 'decay', 'sustain', 'release']" :key="k" :label="t(`track.${k}`)" :value="inside(holder(m), k)" :hint="k === 'sustain' ? '0〜1' : '100ms'" @change="putWave(m, k, $event)" />
+          <FormField v-if="!isLfo(m)" :label="t('track.trigger')" :value="inside(holder(m), 'trigger') === 'single' ? 'single' : ''" :options="[{ value: '', label: t('track.multi') }, { value: 'single', label: t('track.single') }]" @change="putWave(m, 'trigger', $event)" />
         </div></div>
       <select :aria-label="t('track.modulate')" @change="modulate"><option value="">＋ {{ t("track.modulate") }}</option><option v-for="x in targets" :key="x.path" :value="x.path">{{ x.label }}</option></select>
     </section>

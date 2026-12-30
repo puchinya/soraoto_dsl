@@ -151,7 +151,7 @@ export interface Channel {
   sources: Source[];
 }
 /** Seconds, and a level from 0 to 1. The notes of the channel start and release it (spec §48.3). */
-export interface Envelope { attack: number; decay: number; sustain: number; release: number }
+export interface Envelope { attack: number; decay: number; sustain: number; release: number; trigger?: "multi" | "single" }
 export interface Lfo { lfo: "sine" | "triangle" | "saw" | "square" | "sample_hold"; rate: { hz: number } | { beats: Ratio }; phase: number; seed?: number }
 export type Modulation = { target: Target; amount: number; sources: Source[] } & ((Lfo & { envelope?: undefined }) | { envelope: Envelope; lfo?: undefined });
 export type Target =

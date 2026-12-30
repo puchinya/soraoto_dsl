@@ -1862,6 +1862,7 @@ project transport epoch start
 
 ```text
 { envelope { attack: 10ms  decay: 100ms  sustain: 0.7  release: 200ms } }
+{ envelope { attack: 10ms  decay: 100ms  sustain: 0.7  release: 200ms  trigger: single } }
 ```
 
 Schema:
@@ -1872,6 +1873,7 @@ EnvelopeSourceV1 {
     decay: Time
     sustain: Norm
     release: Time
+    trigger: multi | single = multi
 }
 ```
 
@@ -1882,7 +1884,10 @@ first active NoteOn:
     start/retrigger attack from current envelope value
 
 additional NoteOn while notes active:
-    retrigger attack from current value
+    trigger multi:
+        retrigger attack from current value
+    trigger single:
+        continue unchanged
 
 when active note count becomes 0:
     enter release
@@ -1899,6 +1904,13 @@ sustain:
 release:
     linear current -> 0
 ```
+
+`trigger`は、アタックを始める音符を選ぶ。
+
+- `multi`: すべての音符が始める。
+- `single`: 鳴っている音符がないときに始まる音符だけが始める。`release`の途中で始まる音符も、これに当たる。
+
+音符の終わりと別の音符の始まりが同じ時刻のときは、その間に`release`へ入らない。`single`では、続いているとみなし、アタックを始めない。同じ時刻に始まる複数の音符は、1回だけアタックを始める。
 
 時間はすべて0以上とする。音符やイベントのStreamを持たないトラックは、このエンベロープを使えない。
 

@@ -244,7 +244,7 @@ export class Mixer {
     c.modulation.push({ target, amount: size(), lfo: shape.text as "sine", rate: speed, phase: number("phase", false) ?? 0, ...(seed !== undefined && { seed }), sources: this.source(i) });
   }
 
-  /** `envelope { attack: 10ms decay: 100ms sustain: 0.7 release: 200ms }` (spec §48.3). */
+  /** `envelope { attack: 10ms decay: 100ms sustain: 0.7 release: 200ms trigger: single }` (spec §48.3). */
   envelope(c: Channel, settings: A.Settings): Envelope {
     const { scope } = this, [first, ...more] = [...valued(settings, scope)], names = ["attack", "decay", "sustain", "release"] as const, out: Partial<Envelope> = {};
     const other = first.name.text === "envelope" ? more[0] : first;
@@ -252,7 +252,13 @@ export class Mixer {
     if (c.kind !== "track" && c.kind !== "instrument") return fail(scope, first.name, "place", `Notes start an envelope, and ${c.name} has none. Write it in a track`);
     if (first.value.kind !== "settings") return fail(scope, first.value, "type", "envelope needs a block with attack, decay, sustain and release");
     for (const s of valued(first.value, scope)) {
-      const name = names.find((n) => n === s.name.text) ?? fail(scope, s.name, "unknown", `An envelope has attack, decay, sustain and release, not ${s.name.text}`);
+      if (s.name.text === "trigger") {
+        if (out.trigger) return fail(scope, s.name, "twice", "There is another trigger");
+        const { value } = s;
+        out.trigger = value.kind === "path" && (value.text === "multi" || value.text === "single") ? value.text : fail(scope, value, "unknown", "trigger is one of multi, single");
+        continue;
+      }
+      const name = names.find((n) => n === s.name.text) ?? fail(scope, s.name, "unknown", `An envelope has attack, decay, sustain, release and trigger, not ${s.name.text}`);
       if (out[name] !== undefined) return fail(scope, s.name, "twice", `There is another ${name}`);
       const v = this.value(s.value, name), n = plain(v);
       out[name] = name === "sustain" ? (n !== undefined && n >= 0 && n <= 1 ? n : fail(scope, s.value, "type", "sustain is from 0 to 1")) : v.t === "unit" && v.unit === "s" && v.v >= 0 ? v.v : fail(scope, s.value, "type", `${name} needs a time like 10ms, not ${v.t === "unit" && v.unit === "s" ? "one below 0" : describe(v)}`);
