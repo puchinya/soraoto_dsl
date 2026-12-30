@@ -278,6 +278,41 @@ test("a sound that may differ each time is never taken for the same", async () =
   const a = await use("render_song"), b = await use("render_song"); assert.deepEqual([a.render, b.render, counted.renders, a.missing_files], ["r1", "r2", 2, "Lead.sound: voice.bin"]);
 });
 
+const CHAIN = `tempo: 120
+track Lead { sound: SuperSynth.mono_lead  gain: -8db  effects { Gain { gain: -6db } EQ { band1_enabled: true band1_type: high_shelf band1_frequency: 2khz band1_gain: 9db } Compressor { threshold: -40db ratio: 8 attack: 1ms release: 50ms } }  duck { Drums.Kick: -9db } }
+track Drums { sound: DrumMachine.pop  effects { Gain { gain: 3db } } }
+section A 2 { Lead { c5:1 d e:2 | f5:4 | } Drums { @4 Kick: x.x. | x.x. | } }`;
+test("each effect of a channel by itself: heard, in its order, with its line, and together as much as the whole chain", async () => {
+  const { use, renders, counted, files } = await setUp({}, CHAIN), plain = await use("render_song"), kept = files.size;
+  assert.equal((await use("measure_song", { about: "effects", by: "effect" })).code, "not_rendered"); assert.match((await use("measure_song", { about: "loudness", by: "effect" })).error, /by is one of/);
+  const r = await use("render_song", { each_effect: "Lead" }); assert.deepEqual([r.render, r.each_effect, r.lufs, counted.renders], ["r2", "Lead", plain.lufs, 2]);
+  const m = await use("measure_song", { about: "effects", by: "effect" }); if (m.next_from) m.rows.push(...(await use("measure_song", { about: "effects", by: "effect", from: m.next_from })).rows);
+  const whole = (await use("measure_song", { about: "effects", channel: "Lead" })).rows[0], [gain, eq, squeeze, duck] = m.rows;
+  assert.deepEqual([m.channel, m.rows.map((x: any) => [x.effect, x.name, x.line])], ["Lead", [[1, "Gain", 3], [2, "EQ", 3], [3, "Compressor", 3], [4, "duck by Drums.Kick", 3]]]);
+  assert.deepEqual([gain.loudness_db, gain.crest_db, gain.gain_db, Object.values(gain.bands)], [-6, 0, { usual: -6, least: -6, most: -6 }, [-6, -6, -6, -6]]);
+  assert(Object.keys(eq.bands).every((hz) => parseInt(hz) > 2000) && Object.values(eq.bands).every((v) => Number(v) > 6 && Number(v) <= 9.1), JSON.stringify(eq));
+  assert(squeeze.gain_db.least < squeeze.gain_db.most - 0.5, JSON.stringify(squeeze)); assert(duck.gain_db.least < -6 && duck.gain_db.most > -1, JSON.stringify(duck));
+  assert(Math.abs(m.rows.reduce((s: number, x: any) => s + x.loudness_db, 0) - whole.loudness_db) <= 0.3, `${JSON.stringify(m.rows)} ${whole.loudness_db}`);
+  // Only numbers are kept between the effects, and only of that channel.
+  assert.equal(files.size, kept * 2); assert.match((await use("measure_song", { about: "effects", by: "effect", channel: "Drums" })).next, /each_effect: Drums/); assert.equal(renders.get("r2")!.heard.channels.filter((c) => c.tables.steps).length, 1);
+  assert.equal((await use("render_song", { each_effect: "X" })).code, "not_found"); assert.equal((await use("render_song", { each_effect: "Lead" })).render, "r2");
+  const bare = await setUp(); assert.equal((await bare.use("render_song", { each_effect: "Bass" })).code, "not_measurable");
+});
+test("the same song again: no difference where the sound is steady, and the difference by itself where it is not", async () => {
+  const { use, counted } = await setUp(); await use("render_song"); const b = await use("render_song", { again: true });
+  assert.deepEqual([b.render, b.may_vary, counted.renders], ["r2", undefined, 2]); assert.equal((await use("render_song")).render, "r2");
+  const same = await use("compare_renders", { before: "r1" }); assert.deepEqual([same.same_song, same.rows, same.different_lines, same.plugins_or_files], [true, [], [], undefined]); assert.match(same.note, /Nothing differs/);
+  await use("edit_song", { edits: [{ old_text: "c5 d e:2", new_text: "c5 d g:2" }] }); await use("render_song");
+  const changed = await use("compare_renders", { before: "r2" }); assert.deepEqual([changed.same_song, changed.differs_by_itself], [undefined, "not by 0.1 dB"]); assert(changed.rows.length > 0);
+  // An instrument that is louder at each render, as a singer of a sound server may be.
+  let turn = 0;
+  const moody = await setUp({ world: () => null, unsteady: async (made) => [made.sources[0].module], listening: (made, what, hearer, signal) => { const by = 10 ** (-turn++ / 20), at = what.taps.findIndex((t) => t.name === "Lead" && t.tap === "post_fader"); return listening(made, what, { ...hearer, block: (part, l, r) => hearer.block(part, ...(part === at ? [l.map((x) => x * by), r.map((x) => x * by)] : [l, r]) as [typeof l, typeof r]) }, signal); } });
+  const one = await moody.use("render_song"); assert.match(one.may_vary, /^Lead: SuperSynth/); await moody.use("render_song"); const twice = await moody.use("compare_renders", { before: "r1" });
+  assert.deepEqual([twice.same_song, twice.rows[0].channel, twice.rows[0].loudness_db], [true, "Lead", -1]); assert.match(twice.plugins_or_files, /sound server/); assert.match(twice.may_vary, /Lead/);
+  await moody.use("edit_song", { edits: [{ old_text: "c2 g2", new_text: "c2 e2" }] }); await moody.use("render_song"); const after = await moody.use("compare_renders", { before: "r2" });
+  assert.deepEqual([after.differs_by_itself[0].channel, after.differs_by_itself[0].loudness_db], ["Lead", -1]);
+});
+
 test("trying sounds: in a phrase and in a track, side by side, without a change", async () => {
   const { use, session, renders } = await setUp(), before = session.document!.text;
   const out = await use("audition_sound", { sounds: ["SuperSynth.warm_pad", "SuperSynth.pluck_bass", "SuperSynth.nothing", "SuperSynth.mono_lead { portamento: 25ms }"] });

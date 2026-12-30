@@ -113,6 +113,8 @@ npm test
 
 `npm test`は約90秒かかり、その大部分は収録曲を描画する2つの試験である。音に関わらない変更の途中では、描画を除いた`npm run test:quick`で足りる。描画だけは`npm run test:sound`で行う。CIは両方を行う。
 
+AIによる作曲を、WebMCPの変更の前後で比べる道具は`bench/`にある。手で動かし、CIでは仕組みだけを試す([ベンチマークの設計](docs/design/agent-benchmark-design.md))。
+
 実際のブラウザでの試験は、`npm run build`で作った`dist/`を使う。初めに`npx playwright install`でブラウザを入れる。画面の試験は音を鳴らさない:
 
 ```bash

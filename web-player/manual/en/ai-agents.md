@@ -33,6 +33,7 @@ For example, you can ask:
 - “Correct the errors in this song”
 - “Look for bars that are not full and notes that are too short”
 - “Check whether the chorus sounds muddy, and fix it”
+- “Check whether the melody of the chorus is too much like the verse”
 - “Try a few sounds for the bass and choose one”
 - “Make a song like the opening of an anime”
 - “Find a guitar sound for the backing of a rock song”
@@ -46,6 +47,10 @@ When the agent changes the song, the bottom of the screen says so.
 
 The agent can make the sound of the whole song without playing it aloud. It then gets numbers for the loudness, the balance of low and high sounds, the stereo width, tracks that get in each other's way, and more. After a change, it can compare the new sound with the old one. An AI that can hear also listens to parts of the song.
 
+It can examine the melody and the arrangement, too: shapes of notes that come again, where phrases end, where notes outside of a chord go, tracks in the same range, and how the sections build up. It names the bars. The ends of phrases and the like are guessed from the notes and are not mistakes.
+
+It can also look at the effects of a track one by one. Ask for it like this: “Find out which effect of the vocal makes it sound muddy.”
+
 It can also estimate how clearly the words come through. Ask for it like this: “Check whether the other tracks cover the words in the chorus.” It looks for weak consonants and for places where other tracks cover the voice. This is an estimate from the sound and does not promise that people understand the words. Consonants are only examined in Japanese lyrics written in kana.
 
 It can examine a singing voice note by note, too: how far the pitch is from the written one, when each note begins to sing, breaks, vibrato, and uneven volume. After a change it measures again. Ask for it like this: “Check the pitch of the vocal in the chorus and fix what stands out.” The pitch cannot be measured on tracks that play chords, or in voices without a clear pitch, such as a whisper.
@@ -54,6 +59,7 @@ It can examine a singing voice note by note, too: how far the pitch is from the 
 - You can edit the song meanwhile. When you start to play or export it, the work of the agent stops.
 - The sound stays in the browser of this device only while the song is open. It is gone when you close the song.
 - The agent can also make the sound of a change before it changes the song, and compare. Your open song stays as it is meanwhile.
+- The voices of a [sound server](sound-server.md) may differ a little each time, even for the same song. The agent can make the sound once more to tell this from the effect of a change.
 - The numbers are no marks for good or bad. If you do not like a change, undo it.
 
 ## Answer its questions {#answer}

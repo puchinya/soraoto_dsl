@@ -9,7 +9,7 @@ import { type Range, barsOf, noteName, sectionName } from "./places.ts";
 export const SOUND_ABOUT = ["loudness", "dynamics", "balance", "spectrum", "stereo", "effects", "masking", "faults"] as const;
 export type SoundAbout = (typeof SOUND_ABOUT)[number];
 /** The tables of one channel. `dry` and `wet` lie before and after its effects, where it has some. */
-export interface Tables { post: Table; dry?: Table; wet?: Table }
+export interface Tables { post: Table; dry?: Table; wet?: Table; /** Behind each effect in turn, where somebody asked for them. The last one is `wet`. */ steps?: { name: string; line?: number | string; table: Table }[] }
 export interface Heard {
   song: Song;
   /** The bars that were rendered, and where each begins in the tables, with the end of the last one. */
@@ -100,6 +100,27 @@ function numbers(heard: Heard, about: SoundAbout, name: string, range: Range): N
     return { loudness_db: round(lufs(wet, p) - lufs(dry, p)), crest_db: round(crest(wet, p) - crest(dry, p)), ...Object.fromEntries(BANDS.map(([n]) => [`${n}_db`, a[n] < -90 && b[n] < -90 ? 0 : round(b[n] - a[n])])), width_db: s && z ? round((z.side_minus_mid_db as number) - (s.side_minus_mid_db as number)) : 0 };
   }
   return null;
+}
+/** What each effect of a channel does to the sound that comes to it, one behind the other. Everything is heard, nothing is read from its settings. */
+export function perEffect(heard: Heard, name: string, range: Range): Row[] {
+  const { dry, steps: chain = [] } = heard.channels.find((c) => c.name === name)!.tables, p = partOf(heard, range);
+  return chain.map(({ name: effect, line, table: b }, i): Row => {
+    const a = i ? chain[i - 1].table : dry!, head = { effect: i + 1, name: effect, ...(line !== undefined && { line }) };
+    if (top(a, p) < 1e-5) return { ...head, silent: true };
+    const [from, to] = steps(p, a), gains: number[] = [], all = [bandsOf(a, p), bandsOf(b, p)], most = Math.max(...all.flatMap((x) => [...x.subarray(0, THIRDS.length)]));
+    // How loud it lets each 10 ms through. Where little comes in, what comes out may be an echo.
+    let loudest = 0;
+    for (let k = from; k < to; k++) loudest = Math.max(loudest, a.power[k]);
+    for (let k = from; k < to; k++) if (a.power[k] > loudest * 1e-3) gains.push(level(b.power[k] / (2 * STEP)) - level(a.power[k] / (2 * STEP)));
+    gains.sort((x, y) => x - y);
+    const at = (q: number) => round(gains[Math.round(q * (gains.length - 1))]), before = sides(sum(a.ll, p.first, p.last), sum(a.rr, p.first, p.last), sum(a.lr, p.first, p.last)), after = sides(sum(b.ll, p.first, p.last), sum(b.rr, p.first, p.last), sum(b.lr, p.first, p.last));
+    const bands = THIRDS.flatMap((hz, k) => (Math.max(all[0][k], all[1][k]) > most * 1e-5 ? [{ hz: Math.round(hz), db: round(level(all[1][k]) - level(all[0][k])) }] : [])).filter((x) => Math.abs(x.db) >= 0.5).sort((x, y) => Math.abs(y.db) - Math.abs(x.db)).slice(0, 4);
+    const width = before && after ? round((after.side_minus_mid_db as number) - (before.side_minus_mid_db as number)) : 0;
+    return {
+      ...head, loudness_db: round(lufs(b, p) - lufs(a, p)), peak_in_db: round(level(top(a, p) ** 2)), peak_out_db: round(level(top(b, p) ** 2)), crest_db: round(crest(b, p) - crest(a, p)),
+      ...(gains.length && { gain_db: { usual: at(0.5), least: at(0.02), most: at(0.98) } }), ...(bands.length && { bands: Object.fromEntries(bands.map((x) => [`${x.hz} Hz`, x.db])) }), ...(width && { width_db: width }),
+    };
+  });
 }
 /** What makes a row worth a look first. */
 const badness: Partial<Record<SoundAbout, (n: Numbers) => number>> = {

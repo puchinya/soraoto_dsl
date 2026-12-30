@@ -1,5 +1,6 @@
 // The files and the session with the real browser and engine.
 import type { Catalog } from "../../../engine/compiler/index.ts";
+import { sameEachTime } from "../../../engine/host/descriptor.ts";
 import { checkedDescriptor, descriptorOf } from "../../../engine/host/engine.ts";
 import { agentTools, announce, offer } from "./agent.ts";
 import { Questions } from "./evaluate/ask.ts";
@@ -177,6 +178,10 @@ export const renders = new Renders({
   room: async () => { const e = await navigator.storage.estimate(); return (e.quota ?? 0) - (e.usage ?? 0); },
   // A sound server does not tell when its plugins change.
   world: (made) => (made.sources.some((s) => servedId(s.module) !== undefined) ? null : JSON.stringify([changes, made.audio.map((a) => a.sha256)])),
+  async unsteady(made) {
+    const modules = [...new Set(made.sources.map((s) => s.module))].filter((m) => !m.startsWith("builtin:")), steady = await Promise.all(modules.map(async (m) => sameEachTime(descriptorOf((await openPlugin(m)).module))));
+    return modules.filter((_, i) => !steady[i]);
+  },
   async missing(made) {
     return (await Promise.all(made.sources.filter((s) => s.files || s.slots).map(async ({ id, module, files, slots }) => {
       const home = homeOf({ id: descriptorOf((await openPlugin(module)).module).id, module });

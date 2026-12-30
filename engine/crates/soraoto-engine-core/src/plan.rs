@@ -173,6 +173,8 @@ pub enum Place {
     PreEffects,
     PreFader,
     PostFader,
+    /// Behind one of the inserts of the channel, counted from 0.
+    Insert(usize),
 }
 
 /// A place where the sound of one channel is also given to the host (spec §52.5).
@@ -302,17 +304,25 @@ fn edge(r: &mut Reader) -> Option<Edge> {
 }
 
 fn tap(r: &mut Reader) -> Option<Tap> {
-    let (mut from, mut at, mut gain) = (None, None, Curve::constant(0.0));
+    let (mut from, mut at, mut insert, mut gain) = (None, None, None, Curve::constant(0.0));
     fields(r, |key, r| {
         match key {
             b"from" => from = Some(index(r)?),
-            b"at" => at = Some(*[Place::PreEffects, Place::PreFader, Place::PostFader].get(index(r)?)?),
+            b"at" => at = Some(index(r)?),
+            b"insert" => insert = Some(index(r)?),
             b"gain" => gain = curve(r)?,
             _ => return None,
         }
         Some(())
     })?;
-    Some(Tap { from: from?, at: at?, gain })
+    let at = match (at?, insert) {
+        (0, None) => Place::PreEffects,
+        (1, None) => Place::PreFader,
+        (2, None) => Place::PostFader,
+        (3, Some(k)) => Place::Insert(k),
+        _ => return None,
+    };
+    Some(Tap { from: from?, at, gain })
 }
 
 fn param(r: &mut Reader) -> Option<Param> {

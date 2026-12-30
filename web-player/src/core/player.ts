@@ -239,7 +239,7 @@ export const stems = (made: Made, { sampleRate, tailLimit, deterministic, channe
 };
 
 /** Renders for whoever measures the song. The mute and solo buttons are not heard. */
-export async function listening(made: Made, { taps, ...what }: Hearing & { taps: { name: string; tap: Tap }[] }, hearer: Hearer, signal: AbortSignal) {
+export async function listening(made: Made, { taps, ...what }: Hearing & { taps: { name: string; tap: Tap | number }[] }, hearer: Hearer, signal: AbortSignal) {
   const { song, tail } = await open({ ...made, plan: withTapsAt(made, taps) }, RATE, "offline", true);
   try { await hear(song, tail, taps.length, what, hearer, signal); } finally { await song.dispose(); }
 }

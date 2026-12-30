@@ -3,7 +3,7 @@ import type { NoteCurve } from "../../../../engine/compiler/events.ts";
 import { between } from "../../../../engine/compiler/automation.ts";
 import type { Performance } from "../../../../engine/compiler/song.ts";
 import { RATE } from "./meter.ts";
-import { type LineOf, notesOf } from "./notes.ts";
+import { type LineOf, notesOf } from "./score.ts";
 import { type Range, barsOf, noteName } from "./places.ts";
 import { type Heard, type Row, clockOf } from "./sound.ts";
 import { COLOURS, FINE_STEP, HIGH, PITCH_STEP, TONE, type Voice } from "./voice.ts";

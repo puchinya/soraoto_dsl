@@ -1,4 +1,5 @@
 // The renders of the open song that an agent asked for: which goes on, what is kept of them, and for how long.
+import type { Source } from "../../../../engine/compiler/events.ts";
 import type { Tap } from "../../../../engine/compiler/song.ts";
 import { type Job, Jobs } from "../jobs.ts";
 import { type Made, errorsOf } from "../song.ts";
@@ -8,6 +9,7 @@ import type { Studio } from "../studio.ts";
 import { secondsAt } from "../timing.ts";
 import type { Hands } from "./hands.ts";
 import type { Hearer, Hearing } from "./hear.ts";
+import { lineOf } from "./lines.ts";
 import { RATE, type Table } from "./meter.ts";
 import { type Range, barsOf } from "./places.ts";
 import { type Heard, type Tables, unheard } from "./sound.ts";
@@ -28,6 +30,10 @@ export interface Kept {
   after: Set<string>;
   /** The text of the open song that this is a candidate for. Gone once the song is this. Empty when no song was open. */
   base?: string;
+  /** What else the sound depends on, as `Services.world` says it. */
+  world: string | null;
+  /** Channels whose sound may differ each time, though the song is the same, and why. */
+  varies: string[];
   /** Files of plugins that are not on this device. */
   missing: string[];
   /** The sound that was tried, and the sample where its last note ends. */
@@ -42,7 +48,7 @@ interface Goes { signal: AbortSignal; progress(share: number): void }
 export interface Services {
   studio: Studio;
   compile(text: string): Promise<Made>;
-  listening(made: Made, what: Hearing & { taps: { name: string; tap: Tap }[] }, hearer: Hearer, signal: AbortSignal): Promise<void>;
+  listening(made: Made, what: Hearing & { taps: { name: string; tap: Tap | number }[] }, hearer: Hearer, signal: AbortSignal): Promise<void>;
   hands: Hands;
   /** Bytes that the browser may still keep. */
   room(): Promise<number>;
@@ -50,6 +56,8 @@ export interface Services {
   folder: string;
   /** What else the sound depends on, such as the plugins that are installed. Null when nobody can know. */
   world(made: Made): string | null;
+  /** Modules of the song whose sound may differ each time. */
+  unsteady(made: Made): Promise<string[]>;
   /** Names of files that plugins of the song want and that are not here. */
   missing(made: Made): Promise<string[]>;
 }
@@ -124,22 +132,23 @@ export class Renders {
     for (const trial of [false, true]) drop(this.#kept.filter((x) => (x.kind === "trial") === trial), NUMBERS[trial ? "trial" : "render"], (x) => { this.#kept.splice(this.#kept.indexOf(x), 1); void this.#silence(x, ""); });
   }
 
-  /** The open song as it is now, or some bars of it. A candidate is a text that is not the song. Both must be compiled and without mistakes. The job goes on whether somebody asks for it or not. */
-  song({ range, before = [], candidate }: { range?: Range; before?: readonly string[]; candidate?: { source: string; base: string; made: Made } }): RenderJob {
+  /** The open song as it is now, or some bars of it. A candidate is a text that is not the song. Both must be compiled and without mistakes. The job goes on whether somebody asks for it or not. `each` is a channel whose effects are measured one by one; `again` renders what is kept once more. */
+  song({ range, before = [], each, again, candidate }: { range?: Range; before?: readonly string[]; each?: string; again?: boolean; candidate?: { source: string; base: string; made: Made } }): RenderJob {
     this.#look();
     const { made, source } = candidate ?? { made: this.#session.state.made!, source: this.#session.state.source }, base = candidate && candidate.base !== source ? candidate.base : undefined, modules = this.modulesOf(source), bars = barsOf(made.song), world = this.#on.world(made);
     if (range && range.from <= bars[0].bar && range.to >= bars.at(-1)!.bar) range = undefined;
-    const key = JSON.stringify(["song", source, modules, range ?? null, [...before].sort(), world]);
+    const key = JSON.stringify(["song", source, modules, range ?? null, [...before].sort(), each ?? null, world]);
     // A sound that is gone has to be made again.
-    const same = world !== null && this.#kept.find((k) => k.key === key && !k.gone);
+    const same = !again && world !== null && this.#kept.findLast((k) => k.key === key && !k.gone);
     if (same) { if (base === undefined) delete same.base; else if (!this.current(same)) same.base = base; }
     if (same) return this.jobs.ready(key, { kept: [same], refused: [] });
-    return this.jobs.begin(key, INSTEAD, async (progress, signal) => {
+    return this.jobs.begin(again ? `${key} again` : key, INSTEAD, async (progress, signal) => {
       const { song } = made, first = bars.findIndex((b) => b.bar === (range?.from ?? bars[0].bar)), last = bars.findLast((b) => b.bar <= (range?.to ?? Infinity))!, begin = bars[Math.max(0, first - LEAD)].from;
-      const taps: { name: string; tap: Tap }[] = [], add = (name: string, tap: Tap) => taps.push({ name, tap }) - 1, all = [...song.channels.filter((c) => !isMaster(c)), ...song.channels.filter(isMaster)];
-      const channels = all.map((c) => ({ name: c.name, kind: c.kind, post: isMaster(c) ? -1 : add(c.name, "post_fader"), ...((c.effects.length > 0 || before.includes(c.name)) && { dry: add(c.name, "pre_effects"), wet: add(c.name, "pre_fader") }) }));
+      const taps: { name: string; tap: Tap | number }[] = [], add = (name: string, tap: Tap | number) => taps.push({ name, tap }) - 1, all = [...song.channels.filter((c) => !isMaster(c)), ...song.channels.filter(isMaster)];
+      const channels = all.map((c) => ({ name: c.name, kind: c.kind, post: isMaster(c) ? -1 : add(c.name, "post_fader"), ...((c.effects.length > 0 || before.includes(c.name)) && { dry: add(c.name, "pre_effects"), wet: add(c.name, "pre_fader") }) })), chain = song.channels.find((c) => c.name === each), names = chain && [...chain.effects.map((d) => ({ name: d.name, sources: d.sources })), ...chain.ducks.map((d) => ({ name: `duck by ${d.from}${d.lane === undefined ? "" : `.${d.lane}`}`, sources: d.device.sources }))];
+      const steps = names?.map((n, i) => ({ ...n, tap: i === names.length - 1 && channels.find((c) => c.name === each)!.wet !== undefined ? channels.find((c) => c.name === each)!.wet! : add(each!, i) }));
       const kept = await this.#make({ signal, progress }, {
-        kind: range ? "range" : "song", key, source, modules, made, channels, taps, before, tail: !range, range: { from: bars[first].bar, to: last.bar },
+        kind: range ? "range" : "song", key, source, modules, made, world, channels, taps, before, ...(steps?.length && { steps: { of: each!, list: steps } }), tail: !range, range: { from: bars[first].bar, to: last.bar },
         what: { begin: range ? begin : 0, from: range ? bars[first].from : 0, ...(range && { to: last.to }), marks: [...bars.slice(first, bars.indexOf(last) + 1).map((b) => b.from), last.to] },
       });
       if (base !== undefined) kept.base = base;
@@ -162,7 +171,7 @@ export class Renders {
           if (!own.events.length) throw new Error("The track has no notes in these bars.");
           const channel = own.channel ?? own.name, from = bars[0].from, to = bars.at(-1)!.to, end = Math.max(...own.events.map((e) => e.start.value + e.duration.value)) - made.song.start.value;
           const k = await this.#make({ signal, progress: (s) => progress((i + s) / sounds.length) }, {
-            kind: "trial", key: `${key} ${i}`, source, modules, made, taps: [{ name: channel, tap: "pre_effects" }], before: [], tail: true, range,
+            kind: "trial", key: `${key} ${i}`, source, modules, made, world: this.#on.world(whole), taps: [{ name: channel, tap: "pre_effects" }], before: [], tail: true, range,
             channels: [{ name: channel, kind: "track", post: 0 }], what: { begin: from, from, to, after: RING, marks: [...bars.map((b) => b.from), to] },
           });
           k.tried = { sound, end: Math.round((secondsAt(made.song, end) - secondsAt(made.song, from)) * RATE) };
@@ -175,12 +184,14 @@ export class Renders {
     });
   }
 
-  async #make({ signal, progress }: Goes, { kind, key, source, modules, made, channels, taps, before, tail, range, what }: { kind: Kind; key: string; source: string; modules: string; made: Made; channels: { name: string; kind: string; post: number; dry?: number; wet?: number }[]; taps: { name: string; tap: Tap }[]; before: readonly string[]; tail: boolean; range: Range; what: Hearing }): Promise<Kept> {
+  #line(source: string, sources: readonly Source[]) { return lineOf(source, this.#on.studio.parts(source).map((m) => [m.name, m.text]))({ sources: [...sources] }); }
+  async #make({ signal, progress }: Goes, { kind, key, source, modules, made, world, channels, taps, before, steps, tail, range, what }: { world: string | null; steps?: { of: string; list: { name: string; sources: readonly Source[]; tap: number }[] }; kind: Kind; key: string; source: string; modules: string; made: Made; channels: { name: string; kind: string; post: number; dry?: number; wet?: number }[]; taps: { name: string; tap: Tap | number }[]; before: readonly string[]; tail: boolean; range: Range; what: Hearing }): Promise<Kept> {
     const { hands } = this.#on, letter = kind === "trial" ? "t" : "r", id = `${letter}${++this.#count[letter]}`, folder = `${this.#on.folder}/${id}-${Math.random().toString(36).slice(2, 8)}`, master = taps.length;
-    const places = channels.map((c) => ({ ...c, post: c.post < 0 ? master : c.post })), dry = places.filter((c) => c.dry !== undefined && before.includes(c.name)), kept = new Set([...places.map((c) => c.post), ...dry.map((c) => c.dry!)]), measured = new Set(places.flatMap((c) => [c.post, c.dry ?? c.post, c.wet ?? c.post]));
+    const places = channels.map((c) => ({ ...c, post: c.post < 0 ? master : c.post })), dry = places.filter((c) => c.dry !== undefined && before.includes(c.name)), kept = new Set([...places.map((c) => c.post), ...dry.map((c) => c.dry!)]), measured = new Set(places.flatMap((c) => [c.post, c.dry ?? c.post, c.wet ?? c.post]).concat(steps?.list.map((s) => s.tap) ?? []));
     let keep = false, at: number[] = [], done = false;
     try {
-      const missing = await this.#on.missing(made).catch(() => []);
+      const missing = await this.#on.missing(made).catch(() => []), unsteady = new Set(await this.#on.unsteady(made).catch(() => []));
+      const varies = made.song.channels.flatMap((c) => [c.sound, ...c.effects].flatMap((d) => (d && unsteady.has(d.module) ? [`${c.name}: ${d.name}`] : [])));
       await this.#on.listening(made, { ...what, taps }, {
         begin: async ({ marks, frames }) => {
           keep = await this.#room(frames * kept.size * FRAME, kind); at = marks;
@@ -192,10 +203,10 @@ export class Renders {
       const { tables, bytes, failed } = await hands.end(), table = (tap: number | undefined): Table | undefined => (tap === undefined ? undefined : tables.get(tap));
       if (signal.aborted) throw new Error("stopped");
       if (failed !== undefined) { void hands.remove(folder).catch(() => {}); keep = false; }
-      const heard: Heard = { song: made.song, range, at, tail, channels: places.map((c) => ({ name: c.name, kind: c.kind, tables: { post: table(c.post)!, ...(c.dry !== undefined && { dry: table(c.dry), wet: table(c.wet) }) } as Tables })) };
+      const heard: Heard = { song: made.song, range, at, tail, channels: places.map((c) => ({ name: c.name, kind: c.kind, tables: { post: table(c.post)!, ...(c.dry !== undefined && { dry: table(c.dry), wet: table(c.wet) }), ...(steps?.of === c.name && { steps: steps.list.map((s) => ({ name: s.name, line: this.#line(source, s.sources), table: table(s.tap)! })) }) } as Tables })) };
       done = true;
       return {
-        id, kind, key, source, modules, made, heard, begin: what.begin, after: new Set([source]), missing,
+        id, kind, key, source, modules, made, world, varies, heard, begin: what.begin, after: new Set([source]), missing,
         sound: keep ? { folder, bytes, taps: new Map(places.map((c) => [c.name, c.post])), before: new Map(dry.map((c) => [c.name, c.dry!])) } : null,
         ...(!keep && { silent: failed !== undefined ? `The browser could not keep the sound: ${failed}` : "The browser has too little room to keep the sound." }),
       };

@@ -329,8 +329,8 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
 const TAPS: Tap[] = ["pre_effects", "pre_fader", "post_fader"];
 /** The plan with taps at some channels of the song, in this order (spec §52.5). */
 export const withTaps = (built: Pick<Built, "plan" | "mutes">, channels: string[], tap: Tap): Plan => withTapsAt(built, channels.map((name) => ({ name, tap })));
-/** The same with a place of its own for each tap. */
-export function withTapsAt({ plan, mutes }: Pick<Built, "plan" | "mutes">, taps: readonly { name: string; tap: Tap }[]): Plan {
+/** The same with a place of its own for each tap. A number is the place behind that effect, counted from 0; ducking follows the effects. */
+export function withTapsAt({ plan, mutes }: Pick<Built, "plan" | "mutes">, taps: readonly { name: string; tap: Tap | number }[]): Plan {
   // The fader follows the mute already.
-  return { ...plan, taps: taps.map(({ name, tap }) => ({ from: plan.channels.findIndex((c) => c.id === name), at: TAPS.indexOf(tap), gain: tap === "post_fader" ? 0 : loud(0, mutes.get(name) ?? 0) })) };
+  return { ...plan, taps: taps.map(({ name, tap }) => ({ from: plan.channels.findIndex((c) => c.id === name), ...(typeof tap === "number" ? { at: 3, insert: tap } : { at: TAPS.indexOf(tap) }), gain: tap === "post_fader" ? 0 : loud(0, mutes.get(name) ?? 0) })) };
 }

@@ -1,52 +1,13 @@
 // What the notes of a compiled song say, before anything is rendered. Reports what it finds and judges nothing.
-import { parseChord } from "../../../../engine/compiler/chords.ts";
-import type { Performance, Song, Track } from "../../../../engine/compiler/song.ts";
-import { meterAt } from "../timing.ts";
-import { type Asked, type Row, groupsOf } from "./sound.ts";
+import type { Song, Track } from "../../../../engine/compiler/song.ts";
+import { arrangement } from "./arrangement.ts";
+import { MANNER, linesIn, motifs, phrases, tension } from "./phrases.ts";
 import { type Bar, type Range, barsOf, noteName, sectionName } from "./places.ts";
+import { KEYS, type LineOf, type Note, TINY, chordsOf, highestOf, keyAt, notesOf, place, round, spread, strong, wrap } from "./score.ts";
+import { type Asked, type Row, groupsOf } from "./sound.ts";
 
-export const NOTE_ABOUT = ["notes", "harmony", "melody", "rhythm", "structure"] as const;
+export const NOTE_ABOUT = ["notes", "harmony", "melody", "rhythm", "structure", "phrases", "motifs", "tension", "arrangement"] as const;
 export type NoteAbout = (typeof NOTE_ABOUT)[number];
-/** Where a source is: `12`, or `riffs.soraoto:3`. */
-export type LineOf = (event: Pick<Performance, "sources">) => number | string | undefined;
-/** One sounding note with its beats from the first sound. */
-interface Note { track: string; at: number; to: number; pitch?: number; drum?: string; event: Performance; bar: Bar }
-
-const round = (x: number, digits = 2) => +x.toFixed(digits), TINY = 1e-6;
-const wrap = (n: number) => ((n % 12) + 12) % 12;
-export function notesOf(song: Song, range: Range, tracks?: readonly string[]): Note[] {
-  const bars = barsOf(song).filter((b) => b.bar >= range.from && b.bar <= range.to), out: Note[] = [];
-  if (!bars.length) return out;
-  const from = bars[0].from, to = bars.at(-1)!.to;
-  for (const track of song.tracks) {
-    if (tracks && !tracks.includes(track.name)) continue;
-    let k = 0;
-    for (const event of track.events) {
-      const at = event.start.value - song.start.value;
-      if (at < from - TINY || at >= to - TINY) continue;
-      while (k + 1 < bars.length && at >= bars[k + 1].from - TINY) k++;
-      while (k > 0 && at < bars[k].from - TINY) k--;
-      out.push({ track: track.name, at, to: at + event.duration.value, pitch: event.pitch, drum: event.drum, event, bar: bars[k] });
-    }
-  }
-  return out;
-}
-const place = (n: Note) => ({ bar: n.bar.bar, beat: round(n.at - n.bar.from + 1) });
-const keyAt = (song: Song, beat: number) => song.keys.findLast((k) => k.at.value - song.start.value <= beat + TINY)?.key;
-const chordAt = (song: Song, beat: number) => song.chords.findLast((c) => c.at.value - song.start.value <= beat + TINY && c.at.value - song.start.value + c.duration.value > beat + TINY);
-const KEYS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-/** The pitch classes of a chord. The symbol of a transposed one names its root and what was written: `D (C +2)`. */
-export function tonesOf(symbol: string, key: ReturnType<typeof keyAt>): number | null {
-  const moved = /^\S+ \((.*) ([+-]\d+)\)$/.exec(symbol), by = moved ? Number(moved[2]) : 0, chord = parseChord(moved ? moved[1] : symbol, moved && key ? { ...key, tonic: wrap(key.tonic - by) } : key);
-  if (!chord || typeof chord === "string") return null;
-  let mask = 1 << wrap(chord.bass + by);
-  for (let i = 0; i < 12; i++) if (chord.mask >> i & 1) mask |= 1 << wrap(i + by);
-  return mask;
-}
-/** On a beat of the bar that the meter stresses. */
-const strong = (song: Song, n: Note) => { const m = meterAt(song, n.at), one = 4 / m.denominator, beat = (n.at - n.bar.from) / one; return Math.abs(beat - Math.round(beat)) < 0.02 && (m.numerator % 3 === 0 && m.numerator > 3 ? Math.round(beat) % 3 === 0 : m.numerator === 4 ? Math.round(beat) % 2 === 0 : Math.round(beat) === 0); };
-
-const spread = (pitches: number[]) => (pitches.length ? `${noteName(Math.min(...pitches))}..${noteName(Math.max(...pitches))}` : "");
 function atOnce(list: Note[]) {
   const points = list.flatMap((n) => [[n.at, 1], [Math.max(n.at, n.to - TINY), -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   let now = 0, most = 0;
@@ -54,26 +15,16 @@ function atOnce(list: Note[]) {
   return most;
 }
 const emptyBars = (bars: Bar[], list: Note[]) => { const full = new Set(list.map((n) => n.bar.bar)); return bars.filter((b) => !full.has(b.bar)).length; };
+/** `1-3, 6`. */
+const listBars = (bars: number[]) => { const out: string[] = []; for (let i = 0; i < bars.length; i++) { const from = bars[i]; while (bars[i + 1] === bars[i] + 1) i++; out.push(from === bars[i] ? `${from}` : `${from}-${bars[i]}`); } return out.length > 8 ? `${out.slice(0, 8).join(", ")}, …` : out.join(", "); };
 function counts(list: Note[], bars: Bar[]): Row {
   const pitches = list.flatMap((n) => (n.pitch === undefined ? [] : [n.pitch])), loud = list.map((n) => n.event.velocity);
   if (!list.length) return { notes: 0 };
   return { notes: list.length, per_bar: round(list.length / bars.length, 1), ...(pitches.length && { range: spread(pitches) }), at_once: atOnce(list), velocity: `${round(Math.min(...loud))}..${round(Math.max(...loud))}`, empty_bars: emptyBars(bars, list) };
 }
 
-/** The highest line, and whether other notes sounded with it. */
-function lineOf(list: Note[]) {
-  const sorted = list.filter((n) => n.pitch !== undefined).sort((a, b) => a.at - b.at || b.pitch! - a.pitch!), line: Note[] = [];
-  let chords = false;
-  for (const n of sorted) {
-    const last = line.at(-1);
-    if (last && n.at < last.at + TINY) { chords = true; continue; }
-    if (last && n.at < last.to - 0.1 && n.pitch! < last.pitch!) { chords = true; continue; }
-    line.push(n);
-  }
-  return { line, chords };
-}
 function melody(list: Note[], bars: Bar[], line: LineOf): Row | null {
-  const { line: m, chords } = lineOf(list);
+  const { line: m, chords } = highestOf(list);
   if (!m.length) return null;
   const jumps = m.slice(1).flatMap((n, i) => (n.at - m[i].to < 2 ? [{ n, by: n.pitch! - m[i].pitch! }] : [])), big = jumps.filter((j) => Math.abs(j.by) > 7), most = jumps.reduce<(typeof jumps)[0] | null>((a, j) => (!a || Math.abs(j.by) > Math.abs(a.by) ? j : a), null);
   let same = 1, long = 1, phrase = 0, since = m[0].at, rest = 0;
@@ -83,10 +34,14 @@ function melody(list: Note[], bars: Bar[], line: LineOf): Row | null {
     if (gap >= 0.25) { phrase = Math.max(phrase, m[i - 1].to - since); since = m[i].at; rest += gap; }
   }
   phrase = Math.max(phrase, m.at(-1)!.to - since);
-  const steps = jumps.filter((j) => j.by && Math.abs(j.by) <= 2).length;
+  const steps = jumps.filter((j) => j.by && Math.abs(j.by) <= 2).length, pitches = m.map((n) => n.pitch!), top = m.reduce((a, n) => (n.pitch! > a.pitch! ? n : a)), longest = m.reduce((a, n) => (n.to - n.at > a.to - a.at + TINY ? n : a)), high = Math.max(...pitches) - (Math.max(...pitches) - Math.min(...pitches)) / 4;
+  const lengths = [...Map.groupBy(m, (n) => round(n.to - n.at))].sort((a, b) => b[1].length - a[1].length).slice(0, 3).map(([l, x]) => `${l}: ${Math.round(100 * x.length / m.length)} %`);
+  /** Bars where notes of a kind sound for half of the time or longer. */
+  const full = (is: (n: Note) => boolean) => listBars(bars.filter((b) => m.reduce((t, n) => t + (is(n) ? Math.max(0, Math.min(n.to, b.to) - Math.max(n.at, b.from)) : 0), 0) >= (b.to - b.from) / 2 - TINY).map((b) => b.bar)), highs = high < Math.max(...pitches) - 2 ? full((n) => n.pitch! >= high) : "", longs = full((n) => n.to - n.at >= 2 - TINY);
   return {
     range: spread(m.map((n) => n.pitch!)), semitones: Math.max(...m.map((n) => n.pitch!)) - Math.min(...m.map((n) => n.pitch!)), ...(jumps.length && { steps_percent: Math.round(100 * steps / jumps.length) }), leaps_over_a_fifth: big.length,
     ...(most && Math.abs(most.by) > 7 && { largest_leap: { semitones: most.by, ...place(most.n), line: line(most.n.event) } }), same_note_in_a_row: long, longest_without_rest_beats: round(phrase), rest_percent: Math.round(100 * rest / Math.max(TINY, m.at(-1)!.to - m[0].at)), empty_bars: emptyBars(bars, list),
+    notes_per_bar: round(m.length / bars.length, 1), mean_note: noteName(pitches.reduce((a, b) => a + b, 0) / m.length), highest: { note: noteName(top.pitch!), ...place(top) }, longest: { beats: round(longest.to - longest.at), ...place(longest) }, lengths_in_beats: lengths.join(", "), ...(highs && { high_notes_fill_bars: highs }), ...(longs && { long_notes_fill_bars: longs }),
     ...(chords && { highest_line_of_chords: true }),
   };
 }
@@ -120,8 +75,7 @@ export function harmony(song: Song, range: Range, line: LineOf, only?: string): 
   const list = notesOf(song, range).filter((n) => n.pitch !== undefined && song.tracks.find((t) => t.name === n.track)), rows: { row: Row; n: number }[] = [], missing: string[] = [];
   if (!song.keys.length) missing.push("no key is written, so nothing was compared with it");
   if (!song.chords.length) missing.push("no chords are written, so nothing was compared with them");
-  const chords = new Map<string, number | null>(), beats = (n: Note) => round(n.to - n.at);
-  const tones = (n: Note) => { const c = chordAt(song, n.at); if (!c) return null; const key = keyAt(song, n.at), id = `${c.symbol} ${key?.tonic} ${key?.mask}`; if (!chords.has(id)) chords.set(id, tonesOf(c.symbol, key)); const mask = chords.get(id)!; return mask === null ? null : { symbol: c.symbol, mask }; };
+  const beats = (n: Note) => round(n.to - n.at), chord = chordsOf(song), tones = (n: Note) => chord(n.at);
   const weight = (n: Note) => Math.min(4, n.to - n.at) * (strong(song, n) ? 2 : 1);
   for (const n of list) {
     if (only && n.track !== only) continue;
@@ -142,7 +96,7 @@ export function harmony(song: Song, range: Range, line: LineOf, only?: string): 
   return { rows: rows.map((r) => ({ ...r.row, "\0": r.n })), missing };
 }
 
-/** How alike the played sections are, by their notes, by their rhythm and by who plays. */
+/** The played sections: how full, high and strong each is, what changes from the one before, and which earlier one it is most like. */
 function structure(song: Song, range: Range): Row[] {
   const bars = barsOf(song).filter((b) => b.bar >= range.from && b.bar <= range.to), list = notesOf(song, range), out: Row[] = [];
   const parts = [...new Set(bars.map((b) => b.section))].filter((s) => s >= 0).map((s) => {
@@ -150,20 +104,26 @@ function structure(song: Song, range: Range): Row[] {
     return { name: sectionName(song, s), bars: own, notes, tracks: new Set(notes.map((n) => n.track)), exact: new Set(notes.map((n) => `${n.track} ${at(n)} ${n.pitch ?? n.drum}`)), beats: new Set(notes.map((n) => `${n.track} ${at(n)}`)) };
   });
   const alike = (a: Set<string>, b: Set<string>) => { let both = 0; for (const x of a) if (b.has(x)) both++; const all = a.size + b.size - both; return all ? Math.round(100 * both / all) : 100; };
+  const facts = parts.map((p) => { const pitches = p.notes.flatMap((n) => (n.pitch === undefined ? [] : [n.pitch])), mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length); return { density: p.notes.length / p.bars.length, high: pitches.length ? mean(pitches) : null, velocity: mean(p.notes.map((n) => n.event.velocity)), range: spread(pitches), at_once: atOnce(p.notes) }; });
   for (const [i, p] of parts.entries()) {
+    const own = facts[i], last = parts[i - 1], was = facts[i - 1], enters = last ? [...p.tracks].filter((t) => !last.tracks.has(t)) : [], leaves = last ? [...last.tracks].filter((t) => !p.tracks.has(t)) : [];
     const same = parts.slice(0, i).map((q) => ({ q, notes: alike(p.exact, q.exact) })).sort((a, b) => b.notes - a.notes)[0];
-    out.push({ section: p.name, bars: `${p.bars[0].bar}-${p.bars.at(-1)!.bar}`, tracks: p.tracks.size, notes_per_bar: round(p.notes.length / p.bars.length, 1), mean_velocity: round(p.notes.reduce((s, n) => s + n.event.velocity, 0) / Math.max(1, p.notes.length)), ...(same && { most_like: same.q.name, same_notes_percent: same.notes, same_rhythm_percent: alike(p.beats, same.q.beats), same_tracks_percent: alike(p.tracks, same.q.tracks) }) });
+    out.push({ section: p.name, bars: `${p.bars[0].bar}-${p.bars.at(-1)!.bar}`, tracks: p.tracks.size, notes_per_bar: round(own.density, 1), at_once: own.at_once, ...(own.range && { range: own.range }), mean_velocity: round(own.velocity), ...(last && { from_the_last: { notes_per_bar: round(own.density - was.density, 1), ...(own.high !== null && was.high !== null && { mean_pitch: round(own.high - was.high, 1) }), velocity: round(own.velocity - was.velocity), ...(enters.length && { enters: enters.join(", ").slice(0, 120) }), ...(leaves.length && { leaves: leaves.join(", ").slice(0, 120) }) } }), ...(same && { most_like: same.q.name, same_notes_percent: same.notes, same_rhythm_percent: alike(p.beats, same.q.beats), same_tracks_percent: alike(p.tracks, same.q.tracks) }) });
   }
   return out;
 }
 
-const badness: Partial<Record<NoteAbout, (r: Row) => number>> = { notes: (r) => Number(r.per_bar ?? 0), melody: (r) => Number(r.semitones), rhythm: (r) => Number(r.off_the_grid_percent ?? 0), structure: (r) => Number(r.same_notes_percent ?? -1), harmony: (r) => Number(r["\0"]) };
+const badness: Partial<Record<NoteAbout, (r: Row) => number>> = { notes: (r) => Number(r.per_bar ?? 0), melody: (r) => Number(r.semitones), rhythm: (r) => Number(r.off_the_grid_percent ?? 0), structure: (r) => Number(r.same_notes_percent ?? -1), harmony: (r) => Number(r["\0"]), tension: (r) => Number(r["\0"]), phrases: () => 0, motifs: () => 0, arrangement: () => 0 };
 /** Rows about the notes, the most remarkable first when `worst` is asked for. */
-export function readNumbers(song: Song, { about, range, channel, by, compare }: Omit<Asked, "about"> & { about: NoteAbout }, line: LineOf, worst = false): { rows: Row[]; missing?: string[] } {
+export function readNumbers(song: Song, { about, range, channel, by, compare }: Omit<Asked, "about"> & { about: NoteAbout }, line: LineOf, worst = false): { rows: Row[]; missing?: string[]; top?: Row } {
   const names = song.tracks.map((t) => t.name), playing = song.tracks.filter((t) => t.events.length).map((t) => t.name);
-  let rows: Row[], missing: string[] | undefined;
+  let rows: Row[], missing: string[] | undefined, top: Row | undefined;
   if (about === "harmony") { const h = harmony(song, range, line, channel); rows = h.rows; if (h.missing.length) missing = h.missing; }
   else if (about === "structure") rows = structure(song, range);
+  else if (about === "phrases") { rows = phrases(song, range, line, channel); top = { how: MANNER.phrases }; }
+  else if (about === "motifs") { rows = motifs(song, range, line, channel); top = { how: MANNER.motifs }; }
+  else if (about === "tension") { const t = tension(song, range, line, channel); rows = t.rows; top = { how: MANNER.tension, ...t.top }; if (!song.chords.length) missing = ["no chords are written, so nothing was compared with them"]; }
+  else if (about === "arrangement") rows = arrangement(song, range, channel);
   else {
     const of = (name: string, r: Range): Row | null => {
       const bars = barsOf(song).filter((b) => b.bar >= r.from && b.bar <= r.to), list = notesOf(song, r, [name]);
@@ -176,8 +136,9 @@ export function readNumbers(song: Song, { about, range, channel, by, compare }: 
       return [{ track, ...g.label, ...(other ? Object.fromEntries(Object.entries(own).flatMap(([k, v]) => (typeof v === "number" ? [[k, round(v - Number(other[k] ?? 0))]] : JSON.stringify(v) === JSON.stringify(other[k]) ? [] : [[k, v]]))) : { compared_is_empty: true }) }];
     }));
   }
+  if ((about === "phrases" || about === "motifs" || about === "tension") && !linesIn(song, range, channel).length) missing = [channel ? "this track has no notes with a pitch here" : "no track mostly plays one note at a time; name one as channel to read its highest notes"];
   if (worst) rows = [...rows].sort((a, b) => badness[about]!(b) - badness[about]!(a));
-  return { rows: rows.map(({ "\0": _, ...r }) => r), ...(missing && { missing }) };
+  return { rows: rows.map(({ "\0": _, ...r }) => r), ...(missing && { missing }), ...(top && { top }) };
 }
 
 /** What sounds in each bar, one line for each track: `1 c4:1 v0.8` is beat, pitch, length in beats and velocity. */
