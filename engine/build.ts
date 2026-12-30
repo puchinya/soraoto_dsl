@@ -1,5 +1,7 @@
 // Builds the engine, the relay and the plugins into build/engine/, and the catalog of the compiler. The settings run in parallel.
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { makeCatalog } from "./build-catalog.ts";
 import { deflateRawSync } from "node:zlib";
 import { cargo, flags } from "./build-lib.ts";
@@ -24,5 +26,10 @@ async function packaged(name: string, renderer?: URL) {
 if (!process.exitCode) {
   // The singer is an example, which is not in the catalog.
   await Promise.all([packaged("super-synth"), packaged("singer", new URL("examples/singer/renderer/", import.meta.url))]);
+  const diffSingerDir = process.env.SORAOTO_DIFF_SINGER_DIR;
+  if (diffSingerDir) {
+    const diffSinger = path.join(path.resolve(diffSingerDir), "dist/diff-singer.soraotoplug");
+    if (existsSync(diffSinger)) await copyFile(diffSinger, new URL("diff-singer.soraotoplug", out));
+  }
   await writeFile(new URL("catalog.json", out), JSON.stringify(makeCatalog(out)));
 }

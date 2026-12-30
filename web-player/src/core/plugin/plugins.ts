@@ -95,11 +95,12 @@ export class Plugins {
       return { module: await compiled(code), resources, shared: true, ...(renderer.size && { renderer: { id: file.sha256, files } }) };
     });
   }
-  /** Gets all of them, each once for a version. */
+  /** Gets eager standard plugins, each once for a version. Lazy plugins are downloaded on first use and kept once present. */
   async stock() {
-    const wanted = Object.values(await this.#catalog()).filter((e) => e.file);
+    const allStandard = Object.values(await this.#catalog()).filter((e) => e.file);
+    const wanted = allStandard.filter((e) => !e.file!.lazy);
     await Promise.all(wanted.map((e) => this.standard(e.module)));
-    for (const p of await this.all()) if (p.origin === "standard" && !wanted.some((e) => e.id === p.plugin)) { await this.#db.delete("plugins", p.id); this.#bodies.tell("standard"); }
+    for (const p of await this.all()) if (p.origin === "standard" && !allStandard.some((e) => e.id === p.plugin)) { await this.#db.delete("plugins", p.id); this.#bodies.tell("standard"); }
   }
 
   // The plugins of the user

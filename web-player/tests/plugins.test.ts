@@ -121,6 +121,24 @@ test("the plugins of the player come once for a version, and are what the catalo
   const closed: Database = { ...memoryDatabase(), put: async () => { throw new Error("no"); } }; assert.ok((await setUp({ db: closed, files, list: catalog }).plugins.standard("super-synth")).module);
 });
 
+test("a lazy standard plugin is fetched only on demand and kept across stock() runs", async () => {
+  const singer = readFileSync(new URL("../../build/engine/singer.soraotoplug", import.meta.url)), sha256 = await hashOf(blob(singer));
+  const list: Catalog = {
+    SuperSynth: catalog.SuperSynth,
+    LazySinger: { id: "soraoto.example.singer", module: "lazy-singer", kind: "instrument", parameters: [], presets: {}, about: { name: "Lazy Singer", vendor: "s", version: "1" }, file: { sha256, size: singer.length, form: "soraotoplug", lazy: true } },
+  };
+  const files = { "super-synth": readFileSync(new URL("../../build/engine/super-synth.soraotoplug", import.meta.url)), "lazy-singer": singer };
+  const s = setUp({ files, list });
+  await s.plugins.stock();
+  assert.deepEqual(s.downloads, ["super-synth"], "stock() skips lazy standard plugins");
+  const opened = await s.plugins.standard("lazy-singer");
+  assert.equal(opened.renderer?.id, sha256);
+  assert.deepEqual(s.downloads, ["super-synth", "lazy-singer"]);
+  // Subsequent stock() must not prune an already-downloaded lazy standard plugin.
+  await s.plugins.stock();
+  assert.ok((await s.plugins.all()).some((p) => p.plugin === "soraoto.example.singer" && p.origin === "standard"));
+});
+
 test("a file that does not fit leaves nothing behind", async () => {
   const s = setUp({ room: 40 << 20 }), slot = { id: "models", name: "Models", extensions: ["bin"], max_bytes: 1 << 30, max_count: 1 };
   await assert.rejects(addToSlot(s.bodies, "user:x", slot, "a.bin", new Blob([new Uint8Array(9 << 20)])), /no space/); assert.deepEqual([await s.db.all("bodies"), await s.db.all("resources")], [[], []]);

@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import path from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { type Connect, type Plugin, defineConfig } from "vite";
-import { SIGN_IN, built, cloudflareHeaders, cloudflareRedirects, isolationHeaders, missing } from "./scripts/files.ts";
+import { SIGN_IN, built, cloudflareHeaders, cloudflareRedirects, isolationHeaders, lazyBuilt, missing } from "./scripts/files.ts";
 import { LEGAL, legalFolders, legalPages } from "./scripts/legal.ts";
 import { manualInApp, manualFiles, manualFolders } from "./scripts/manual.ts";
 import { robots, sitemap } from "./scripts/search.ts";
@@ -83,7 +83,7 @@ function appFiles(): Plugin {
         for (const [file, html] of legalPages(readFileSync(list, "utf8"))) { mkdirSync(path.dirname(path.join(dir!, file)), { recursive: true }); writeFileSync(path.join(dir!, file), html); }
         rmSync(list);
         const all = readdirSync(dir!, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir!, path.join(e.parentPath, e.name)).replaceAll(path.sep, "/"));
-        const texts = manualInApp(), needed = all.filter((file) => !/^(_|\.|sw\.js$|signin\.html$|manual\.js$|robots\.txt$|sitemap\.xml$)/.test(file) && !LEGAL.some((page) => file.startsWith(`${page}/`)) && (!file.startsWith("manual/") || texts.has(file))).sort();
+        const texts = manualInApp(), needed = all.filter((file) => !lazyBuilt.has(file) && !/^(_|\.|sw\.js$|signin\.html$|manual\.js$|robots\.txt$|sitemap\.xml$)/.test(file) && !LEGAL.some((page) => file.startsWith(`${page}/`)) && (!file.startsWith("manual/") || texts.has(file))).sort();
         const hash = createHash("sha256");
         for (const file of needed) hash.update(file).update(readFileSync(path.join(dir!, file)));
         const addresses = needed.map((file) => file === "index.html" ? "./" : file.startsWith("wasm/") ? `${file}?v=${engineId()}` : file);
