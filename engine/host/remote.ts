@@ -13,7 +13,7 @@ export const DO = {
   HELLO: 1, LIST_PLUGINS: 2, GET_ARCHIVE: 3, RESTART: 4, LIST_FILES: 5, READ_FILE: 6, WRITE_FILE: 7, RENAME_FILE: 8, REMOVE_FILE: 9, DOWNLOAD: 10, LIST_GRANTS: 11, REVOKE_GRANT: 12, CREATE: 13, DESTROY: 14, PING: 15, RESCAN: 16, CONFIRM: 17, RENEW_ICE: 18, RESTART_ICE: 19, MEASURE: 20, RELAY_STATUS: 21, ROUTE: 22,
   CONTROL: 32, ACTIVATE: 33, DEACTIVATE: 34, START_PROCESSING: 35, STOP_PROCESSING: 36, PROCESS: 37, RESET: 38, LATENCY: 39, TAIL: 40, RENDER: 41, RENDER_SMALL: 42, PROCESS_SMALL: 43,
 };
-const EVENT = { PROGRESS: 1, FILES: 2, PLUGINS: 3, WAITING: 4 };
+const EVENT = { PROGRESS: 1, FILES: 2, PLUGINS: 3, WAITING: 4, SOUND: 5 };
 export const STATUS = { badState: -2, unsupported: -3, cancelled: -10 };
 
 interface Message { kind: number; flags: number; fn: number; instance: number; call: number; status: number; body: Uint8Array }
@@ -40,6 +40,17 @@ export interface Consent { at: number; url: string; sha256: string; terms: { tit
 export interface RemoteFile { path: string; size: number; sha256: string; consent: Consent | null }
 export interface Said { files?(plugin: string): void; plugins?(): void; ended?(reason: string): void; /** Now and then, as long as the line is there. */ alive?(): void }
 export interface Asked { signal?: AbortSignal; progress?(share: number, title: string): void }
+
+/** Sound of the window of an instrument (spec §71.5). `at` counts the samples since the window opened, with those that did not come. */
+export interface WindowSound { at: number; rate: number; audio: Float32Array[] }
+/** Null for what has another form. */
+export function windowSound(body: Uint8Array): WindowSound | null {
+  if (body.length < 24 || body.length > PART) return null;
+  const v = new DataView(body.buffer, body.byteOffset, body.length), at = Number(v.getBigUint64(0, true)), rate = v.getFloat64(8, true), channels = v.getUint32(16, true), frames = v.getUint32(20, true);
+  if (!Number.isSafeInteger(at) || !(rate >= 8000 && rate <= 192000) || (channels !== 1 && channels !== 2) || !frames || body.length !== 24 + channels * frames * 4) return null;
+  const audio = Array.from({ length: channels }, (_, c) => Float32Array.from({ length: frames }, (_, i) => v.getFloat32(24 + (c * frames + i) * 4, true)));
+  return audio.every((c) => c.every(Number.isFinite)) ? { at, rate, audio } : null;
+}
 
 interface Waiting extends Asked { done(body: Uint8Array): void; failed(e: Error): void; parts: Uint8Array[]; size: number; status: number; packed: boolean }
 /** A call that goes out. It keeps its place while its content is not `ready`. */
@@ -91,6 +102,8 @@ export class Line {
   #queues = new Map<number, Queue>(); #turns: number[] = []; #owed = new Map<number, number>();
   /** Instances that somebody plays. */
   #live = new Set<number>();
+  /** Who hears the windows, by the instance. */
+  #windows = new Map<number, (sound: WindowSound) => void>();
   #hello: ((m: Message) => void) | null = null;
   private constructor(socket: Wire, said: Said) { this.#socket = socket; this.#said = said; this.#compress = far(socket); }
 
@@ -221,6 +234,8 @@ export class Line {
       if (m.fn === EVENT.PROGRESS) { const { share, title } = decode(m.body); this.#waiting.get(m.call)?.progress?.(share, title ?? ""); }
       else if (m.fn === EVENT.FILES) this.#said.files?.(decode(m.body).plugin);
       else if (m.fn === EVENT.PLUGINS) this.#said.plugins?.();
+      // A window opens only for a page on the same computer.
+      else if (m.fn === EVENT.SOUND && !far(this.#socket)) { const heard = this.#windows.get(m.instance), sound = heard && windowSound(m.body); if (sound) heard(sound); }
       return;
     }
     if (m.kind !== KIND.RETURN && !(m.kind === KIND.PART && m.fn === 1)) return;
@@ -247,7 +262,9 @@ export class Line {
     new DataView(body.buffer).setUint32(0, n, true);
     this.#send({ kind: KIND.CREDIT, flags: LAST, fn: 0, instance, call: 0, status: 0, body });
   }
-  forget(instance: number) { this.#live.delete(instance); this.#widen(); this.#queues.delete(instance); this.#owed.delete(instance); this.#turns = this.#turns.filter((i) => i !== instance); }
+  /** Hears the sound of the window of an instance, until that ends. */
+  window(instance: number, heard: (sound: WindowSound) => void) { this.#windows.set(instance, heard); }
+  forget(instance: number) { this.#windows.delete(instance); this.#live.delete(instance); this.#widen(); this.#queues.delete(instance); this.#owed.delete(instance); this.#turns = this.#turns.filter((i) => i !== instance); }
 }
 const join = (parts: Uint8Array[], size: number) => { const out = new Uint8Array(size); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out; };
 

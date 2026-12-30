@@ -1,11 +1,12 @@
 // Runs the instance of a plugin that works for its screen. It may hang or trap; the page then ends this thread.
 import { Encoded } from "../../../../engine/host/cbor.ts";
 import { EditorInstance, type Given } from "../../../../engine/host/editor.ts";
+import type { WindowSound } from "../../../../engine/host/remote.ts";
 import { STATUS, assetOf } from "../../../../engine/host/services.ts";
 
 export interface Begin { module: WebAssembly.Module; given: Given; blobs: Record<string, Blob>; resources: Map<string, Uint8Array | Blob>; /** Is not 0 when the user no longer wants the command. */ cancel: SharedArrayBuffer | null }
 export type Ask = { id: number; do: string; args: unknown[]; blobs?: Record<string, Blob> };
-export type Answer = { id: number; value?: unknown; error?: string; status?: number; broken?: boolean } | { share: number; title: string };
+export type Answer = { id: number; value?: unknown; error?: string; status?: number; broken?: boolean } | { share: number; title: string } | { sound: WindowSound };
 
 const thread = self as unknown as { postMessage(m: Answer): void; onmessage: (e: MessageEvent) => void };
 const files = new Map<string, Blob>();

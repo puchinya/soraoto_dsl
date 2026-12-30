@@ -15,6 +15,8 @@ import type { Levels } from "./loudness.ts";
 import { spectrumOf } from "./spectrum.ts";
 import type { Document } from "./document.ts";
 import { LivePlayer, type LivePorts } from "./live.ts";
+import { Monitor } from "./monitor.ts";
+import type { WindowSound } from "../../../engine/host/remote.ts";
 import { Log } from "./log.ts";
 import type { Ahead, Audible, Playing, Sound } from "./player.ts";
 import { type StemChoice, type StemSource, stemFiles, stemSettings, writeStems } from "./stems.ts";
@@ -127,6 +129,8 @@ export class Session {
   #trying = 0;
   /** What the user plays by hand. */
   #live: LivePlayer | null = null;
+  /** What the windows of instruments let sound. */
+  #monitor: Monitor | null = null;
   /** Ends what sounds in place of the song. */
   #beside: (() => void) | null = null;
   #document: Document | null = null;
@@ -154,12 +158,16 @@ export class Session {
     this.#audio = new AudioOutput((latency) => services.createContext(latency));
     this.#audio.failed = (e) => { this.log.add("output.failed", { message: messageOf(e) }); this.say("error", "status.noOutput"); };
     this.#audio.restarted = (contexts) => this.log.add("output.restarted", { contexts });
-    this.#audio.stopped = () => { this.#quiet(); void this.#cut(); };
+    this.#audio.stopped = () => { this.#quiet(); this.#monitor?.end(); void this.#cut(); };
     this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, rendering: null, sung: null, speed: null, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
-    if (services.live) this.#live = new LivePlayer({
-      ...services.live, compile: (source) => services.compile(source, services.module), sampleRate: this.#sampleRate, unlock: () => this.#audio.unlock(), rest: () => this.#audio.rest(),
-      free: () => this.#state.mode === "idle" && this.#state.cannotPlay === null && !this.#beside, log: (what, values) => this.log.add(what, values),
-    });
+    if (services.live) {
+      const ports = {
+        ...services.live, compile: (source) => services.compile(source, services.module), sampleRate: this.#sampleRate, unlock: () => this.#audio.unlock(), rest: () => this.#audio.rest(),
+        free: () => this.#state.mode === "idle" && this.#state.cannotPlay === null && !this.#beside, log: (what, values) => this.log.add(what, values),
+      } satisfies LivePorts;
+      this.#live = new LivePlayer(ports);
+      this.#monitor = new Monitor(ports);
+    }
     this.log.context = () => { const time = this.#audio.context?.currentTime; return { audioTime: time === undefined ? null : +time.toFixed(6), load: this.#loads, play: this.#plays }; };
   }
 
@@ -414,6 +422,7 @@ export class Session {
     const begins = {};
     try {
       this.#live?.end();
+      this.#monitor?.end();
       await this.#endTrial();
       if (this.#song && this.#song.context !== context) await this.#release();
       // A song that is loaded already takes over the edits since then.
@@ -611,6 +620,10 @@ export class Session {
   }
   /** Gets an instrument ready that somebody may play next. `source` is a song from `liveTrial`. */
   prepare(source: string) { if (this.#playable(source)) void this.#live?.prepare(source); }
+  /** The window of an instrument may open and sound. `source` is a song from `liveTrial`. Must be called from within a click or key press. */
+  attend(source: string) { if (this.#playable(source)) this.#monitor?.attend(source); }
+  /** Sound of such a window (spec §71.8). */
+  heard(source: () => string | null, sound: WindowSound) { this.#monitor?.hear(source, sound); }
   /** Lets go of it. */
   unprepare() { this.#live?.end(); }
   /**
@@ -634,6 +647,7 @@ export class Session {
     if (this.busy) return null;
     this.#quiet();
     this.#live?.end();
+    this.#monitor?.end();
     this.hush();
     const opening = this.#audio.unlock();
     // The song ends first, and only then is this waited for.
@@ -761,6 +775,7 @@ export class Session {
     this.#quiet();
     if (this.#state.mode === "playing") await this.pause();
     this.#live?.end();
+    this.#monitor?.end();
     await this.#endTrial();
     await this.#release().catch(() => {});
     this.#audio.close();
@@ -780,6 +795,7 @@ export class Session {
     }
     void this.#release().catch(() => {});
     this.#live?.end();
+    this.#monitor?.end();
     void this.#endTrial();
     this.#audio.close();
   }

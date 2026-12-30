@@ -46,6 +46,8 @@ export default defineConfig({
     { name: "voices-firefox", testMatch: "voices.spec.ts", use: firefox },
     { name: "server", testMatch: "server.spec.ts", use: tooled },
     { name: "server-firefox", testMatch: "server.spec.ts", use: firefox },
+    { name: "window", testMatch: "window.spec.ts", use: chromium },
+    { name: "window-firefox", testMatch: "window.spec.ts", use: firefox },
     { name: "phone", testMatch: "phone.spec.ts", use: chromium },
     { name: "phone-firefox", testMatch: "phone.spec.ts", use: firefox },
     { name: "phone-webkit", testMatch: "phone.spec.ts", use: devices["Desktop Safari"] },

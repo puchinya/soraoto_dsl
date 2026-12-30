@@ -1,6 +1,7 @@
 // Talks to the thread with the instance behind a screen, and ends it when it does not answer (spec §70.3).
 import { encode } from "../../../../engine/host/cbor.ts";
 import type { Drawing, FileOf, Given, Listed, Region, Target, UiOutput } from "../../../../engine/host/editor.ts";
+import type { WindowSound } from "../../../../engine/host/remote.ts";
 import type { Descriptor, Value } from "../../../../engine/host/types.ts";
 import { threaded } from "../../../../engine/host/services.ts";
 import type { Answer, Begin } from "./editor.worker.ts";
@@ -17,12 +18,15 @@ export class Editor {
   /** Tells once why the instance ended by itself. */
   ended: (reason: string) => void = () => {};
   progress: (share: number, title: string) => void = () => {};
+  /** Sound of the window that the instrument has opened. */
+  heard: (sound: WindowSound) => void = () => {};
 
   constructor(descriptor: Descriptor, begin: Omit<Begin, "cancel">, thread: Thread) {
     this.descriptor = descriptor;
     this.#thread = thread;
     thread.onmessage = ({ data }: MessageEvent<Answer>) => {
       if ("share" in data) { this.progress(data.share, data.title); return; }
+      if ("sound" in data) { if (this.#over === null) this.heard(data.sound); return; }
       const w = this.#waiting;
       if (!w || w.id !== data.id) return;
       clearTimeout(w.timer);
