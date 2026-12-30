@@ -5,7 +5,8 @@ import type { Diagnostic } from "../../../engine/compiler/index.ts";
 import { ExportError, buildMidi, midiFilename } from "../../../engine/compiler/midi.ts";
 import { parse } from "../../../engine/compiler/parser.ts";
 import type { Render } from "../../../engine/compiler/song.ts";
-import { applied, fresh } from "../edit/check.ts";
+import { applied, fresh, inTurn } from "../edit/check.ts";
+import type { Gone, Mended } from "../edit/mix.ts";
 import { type Change, Refused } from "../edit/text.ts";
 import type { MessageKey } from "../i18n/ja.ts";
 import { AudioOutput, type Output, outOf } from "./audio.ts";
@@ -63,8 +64,12 @@ export interface State {
 /** Makes changes of the text from what the song is now. It throws `Refused` when it cannot. */
 export type Operation = (source: string, file: File, made: Made) => readonly Change[];
 export interface EditOptions {
-  /** What the screen says when it is done. */
-  said?: Message;
+  /** What the screen says when it is done. `count` is how much `mend` took out. */
+  said?: Message | ((count: number) => Message | undefined);
+  /** Takes out what the edit leaves without a meaning, from the places of the mistakes. */
+  mend?: (source: string, file: File, wrong: readonly Span[]) => Mended;
+  /** Whether `mend` may take these out. Without it the song stays as it is, and nothing is said. */
+  agree?: (gone: readonly Gone[]) => boolean;
   /** What is chosen afterwards. */
   choose?: (source: string, file: File) => readonly Span[];
   /** A shared module instead of the song. */
@@ -294,23 +299,35 @@ export class Session {
   /** Changes the song as one step. The text stays as it was when that would bring a mistake that was not there. */
   edit(operation: Operation, options: EditOptions = {}): Promise<Message | null> {
     return this.#queue(async () => {
-      const { module, said } = options, started = performance.now();
+      const { module, said, mend, agree } = options, started = performance.now();
       try {
         for (;;) {
           await this.#settle();
           const document = module?.document ?? this.#document, { made: was, source: song } = this.#state;
           if (!document || !was) return null;
-          const source = document.text, changes = operation(source, module ? parse(source).file : this.#state.file, was);
+          const source = document.text;
+          let changes = operation(source, module ? parse(source).file : this.#state.file, was), gone: readonly Gone[] = [];
           if (!changes.length) { this.#still(); return null; }
-          const text = applied(source, changes), made = await (module ? this.#compile(song, { name: module.name, text }) : this.#compile(text));
+          const tried = (text: string) => (module ? this.#compile(song, { name: module.name, text }) : this.#compile(text));
+          let text = applied(source, changes), made = await tried(text);
+          if (mend && !module && fresh(was.diagnostics, made.diagnostics)) {
+            const more = mend(text, parse(text).file, errorsOf(made).filter((d) => d.file === SONG));
+            if (more.gone.length) {
+              const first = changes;
+              changes = inTurn(source, [() => first, () => more.changes]); gone = more.gone;
+              text = applied(source, changes); made = await tried(text);
+            }
+          }
           // Something was typed while a plugin came.
           if (document.text !== source) continue;
           const wrong = fresh(was.diagnostics, made.diagnostics);
           if (wrong) throw new Refused("mistake", wrong.message);
+          if (gone.length && agree && !agree(gone)) { this.#still(); return null; }
           this.#ready = { source: module ? song : text, made };
           document.change(changes, options.choose?.(text, parse(text).file) ?? []);
           if (module) { this.#stale = false; this.#show(song, made); }
-          if (said) this.say("ok", said.key, said.values);
+          const news = typeof said === "function" ? said(gone.length) : said;
+          if (news) this.say("ok", news.key, news.values);
           this.log.add("edit", { ms: Math.round(performance.now() - started) });
           return null;
         }

@@ -13,6 +13,8 @@ Pick the instrument of a track and bring its tone closer to what you want.
 
 You can also double-click it or drag it onto a track. **Use in a new track** lets you try it and keeps this track as it is.
 
+When you change the instrument, [automation](automation.md) and [modulation](lang-modulation.md) that the new one cannot use are deleted. That is what moves a control that only the old instrument has, and what has values outside the range of the new one. If there is any, a list appears first: **Delete and change** goes on, and **Cancel** leaves everything as it is. What the new instrument can use stays, and so does everything for the volume and the effects. Undo brings them back together with the old instrument.
+
 ## The two standard instruments {#standard}
 
 | Instrument | Good for |

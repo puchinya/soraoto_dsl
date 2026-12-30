@@ -30,7 +30,7 @@ The group is one channel in the :icon-mixer: **Mixer**.
 
 ## Play one instrument from two tracks {#share}
 
-When two tracks play one instrument, such as the right and left hand of a piano, choose “Share the sound” under **Sound** in the track settings. In the other track, choose the same name under **Sound**. You then change the tone and volume of the shared sound itself.
+When two tracks play one instrument, such as the right and left hand of a piano, choose “Share the sound” under **Sound** in the track settings. In the other track, choose the same name under **Sound**. You then change the tone and volume of the shared sound itself. When a track takes a shared sound, automation that moved the sound, volume and effects of that track is deleted, after you confirm it.
 
 ## Make a track sound more human {#human}
 

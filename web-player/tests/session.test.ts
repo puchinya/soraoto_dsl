@@ -9,15 +9,16 @@ import { Document } from "../src/core/document.ts";
 import { FIRST_SONG } from "./first-song.ts";
 import { Library, retitled, titleOf } from "../src/core/library.ts";
 import type { Playing } from "../src/core/player.ts";
-import { type Services, Session, renderSettings } from "../src/core/session.ts";
+import { type EditOptions, type Services, Session, renderSettings } from "../src/core/session.ts";
 import type { Made } from "../src/core/song.ts";
 import { stemSettings } from "../src/core/stems.ts";
 import { wavWriter } from "../src/core/wav.ts";
 import { BLANK, Studio } from "../src/core/studio.ts";
+import { removeUnfit, setSound } from "../src/edit/mix.ts";
 import { putSong } from "../src/edit/settings.ts";
 import { addTrack } from "../src/edit/structure.ts";
 import { replace } from "../src/edit/text.ts";
-import { songSetting } from "../src/edit/tree.ts";
+import { channelOf, songSetting } from "../src/edit/tree.ts";
 
 /** A session on stand-ins that note what happens in `calls`. */
 function setUp({ state = "suspended", unsupported = null as string | null, modules = {} as Record<string, string> } = {}) {
@@ -507,6 +508,23 @@ test("an edit is one step, is refused with a new mistake, and goes back", async 
   // Two edits at the same moment: the second one works on what the first one left.
   await Promise.all([session.edit(tempo(100)), session.edit((s, f) => { assert.strictEqual(songSetting(f, "tempo")!.value.kind, "number"); assert.match(s, /tempo: 100/); return tempo(101)(s, f); })]);
   assert.strictEqual(session.state.made!.song.tempo[0].a, 101);
+});
+
+test("another sound comes without the curves that it cannot use, in one step", async () => {
+  const song = `track Lead { sound: SuperSynth.ep_keys }\nsection A 1 { Lead { c4:4 | } Lead.sound.filter_cutoff { 1khz -> 2khz | } }\narrangement { A }\n`, { session, document } = await opened(song);
+  const swap = (s: string, f: Session["state"]["file"]) => setSound(s, channelOf(f, "Lead"), "DrumMachine.pop"), mend: EditOptions["mend"] = (s, f, wrong) => removeUnfit(s, f, "Lead", wrong), counts: number[] = [];
+  assert.strictEqual((await session.edit(swap))!.key, "refused.mistake");
+  // The user is asked, and says no.
+  const asked: string[] = [];
+  assert.strictEqual(await session.edit(swap, { mend, agree(gone) { asked.push(...gone.map((g) => `${g.kind} ${g.target}`)); return false; } }), null);
+  assert.deepStrictEqual([asked, document.text, session.state.canUndo], [["automation Lead.sound.filter_cutoff"], song, false]);
+  assert.strictEqual(await session.edit(swap, { mend, said: (n) => { counts.push(n); return undefined; } }), null);
+  assert.deepStrictEqual([counts, session.state.diagnostics.filter((d) => d.severity === "error"), /filter_cutoff/.test(document.text), /DrumMachine\.pop/.test(document.text)], [[1], [], false, true]);
+  session.undo(); await session.settle();
+  assert.strictEqual(document.text, song);
+  // What has nothing to do with the sound is still refused.
+  assert.strictEqual((await session.edit((s, f) => setSound(s, channelOf(f, "Lead"), "DrumMachine.nothing_like_it"), { mend }))!.key, "refused.mistake");
+  assert.strictEqual(document.text, song);
 });
 
 test("an edit of a broken song may leave its mistakes as they are", async () => {

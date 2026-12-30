@@ -133,6 +133,40 @@ test("effects, sends, ducking, groups and shared sounds", () => {
   assert.equal(make(edit((s, f) => M.useShared(s, f, "Bass", "Piano"), shared)).song.tracks.find((t) => t.name === "Bass")!.channel, "Piano");
 });
 
+test("another sound takes along only the curves that it can use", () => {
+  const song = `let sweep = curve { 1khz -> 2khz | }
+let low = curve { -6db -> 0db | }
+track Lead {
+  sound: SuperSynth.ep_keys
+  effects { Delay { mix: 0.1 } }
+  modulate { sound.filter_cutoff: 500hz { lfo: sine  rate: 1/4 }  effects.Delay.mix: 0.2 { lfo: sine  rate: 1/2 } }
+}
+track Low = Lead { }
+track Bass { sound: SuperSynth.sub_bass  modulate { sound.filter_cutoff: 50hz { lfo: sine  rate: 1/4 } } }
+section A 1 {
+  Lead { c4:4 | }  Low { c3:4 | }  Bass { c2:4 | }
+  Lead.sound.filter_cutoff: $sweep
+  Low.sound.filter_cutoff { 1khz -> 3khz | }
+  Bass.sound.filter_cutoff { 1khz -> 4khz | }
+  Lead.gain: $low
+}
+arrangement { A }
+`;
+  assert.deepEqual(errors(song), []);
+  const wrongIn = (s: string) => make(s).diagnostics.filter((d) => d.severity === "error"), swap = (to: string, source = song) => { const text = patch(source, M.setSound(source, channelOf(parse(source).file, "Lead"), to)); return { text, ...M.removeUnfit(text, parse(text).file, "Lead", wrongIn(text)) }; };
+  const drums = swap("DrumMachine.pop"), next = patch(drums.text, drums.changes);
+  assert.deepEqual([errors(next), drums.gone.length], [[], 3]);
+  assert.match(next, /modulate \{ {1,2}effects\.Delay\.mix: 0\.2 \{ lfo: sine {2}rate: 1\/2 \} \}/);
+  assert.ok(!/(Lead|Low)\.sound/.test(next) && /Bass\.sound\.filter_cutoff \{ 1khz -> 4khz/.test(next) && /sound\.filter_cutoff: 50hz/.test(next) && /Lead\.gain: \$low/.test(next));
+  // A sound with the same parameters keeps all of them, and a block goes with its last entry.
+  assert.deepEqual([swap("SuperSynth.warm_pad").gone.length, wrongIn(swap("SuperSynth.warm_pad").text).length], [0, 0]);
+  const alone = swap("DrumMachine.pop", song.replace("  effects.Delay.mix: 0.2 { lfo: sine  rate: 1/2 }", ""));
+  assert.deepEqual([errors(patch(alone.text, alone.changes)), /effects \{ Delay \{ mix: 0\.1 \} \}\n\}/.test(patch(alone.text, alone.changes))], [[], true]);
+  // A track that plays a shared sound has no curve of its own for it.
+  const both = song.replace("track Low = Lead { }", "track Low { sound: SuperSynth.sub_bass }\ninstrument Keys { sound: SuperSynth.ep_keys }"), text = patch(both, M.useShared(both, parse(both).file, "Lead", "Keys")), shared = M.removeUnfit(text, parse(text).file, "Lead", wrongIn(text), true);
+  assert.deepEqual([errors(patch(text, shared.changes)), shared.gone.map((g) => g.target)], [[], ["Lead.sound.filter_cutoff", "Lead.gain"]]);
+});
+
 test("tracks, sections and their order", () => {
   assert.match(edit((s, f) => S.addTrack(s, f, "Pad", "SuperSynth.warm_pad")), /\n\}\n\ntrack Pad \{\n {2}sound: SuperSynth\.warm_pad\n\}\nbus Room/);
   assert.match(edit((s, f) => S.addBus(s, f, "Echo", "StereoDelay")), /bus Echo/);

@@ -1,7 +1,7 @@
 import type { LicenseShown } from "../components/licenses.ts";
 import { defineStore } from "pinia";
 import { computed, ref, shallowRef, watch } from "vue";
-import type { Operation } from "../core/session.ts";
+import type { EditOptions, Operation } from "../core/session.ts";
 import type { Message } from "../core/session.ts";
 import { library, session } from "../core/page.ts";
 import { titleOf } from "../core/library.ts";
@@ -67,7 +67,7 @@ export const useDesk = defineStore("desk", () => {
   watch(() => store.document, () => { section.value = song.value?.sections[0]?.name ?? sections.value[0] ?? ""; channel.value = tracks.value.find((t) => section.value && writtenPart(file.value, section.value, t)) ?? tracks.value[0] ?? ""; tab.value = "notes"; step.value = null; lanes.value = {}; clips.value = new Set(); front.value = "song"; over.value = false; });
 
   /** Changes the song. Resolves to true when it did. */
-  const edit = async (operation: Operation, said?: Message, choose?: NonNullable<Parameters<typeof session.edit>[1]>["choose"]) => await session.edit(operation, { said, ...(choose && { choose }) }) === null;
+  const edit = async (operation: Operation, said?: EditOptions["said"], choose?: EditOptions["choose"], more: Pick<EditOptions, "mend" | "agree"> = {}) => await session.edit(operation, { said, ...(choose && { choose }), ...more }) === null;
   const ask = (what: Omit<Ask, "done">) => new Promise<Record<string, string> | null>((resolve) => { question.value = { ...what, done(values) { question.value = null; resolve(values); } }; });
   const openMenu = (at: MouseEvent | HTMLElement, items: (Entry | null)[]) => { const box = at instanceof HTMLElement ? at.getBoundingClientRect() : null; menu.value = { x: box ? box.left : (at as MouseEvent).clientX, y: box ? box.bottom + 4 : (at as MouseEvent).clientY, items }; };
   /** Chooses, and opens the editor of `tab`. */

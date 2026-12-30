@@ -20,6 +20,32 @@ export function setSound(source: string, channel: Channel, text: string): Change
   const at = source.indexOf("{", channel.from) + 1, rest = source.slice(at, channel.to - 1).trim(), pad = `${indent(source, channel.from)}  `;
   return rest ? insert(at, `\n${pad}sound: ${text}`) : replace({ from: at, to: channel.to - 1 }, `\n${pad}sound: ${text}\n${pad.slice(2)}`);
 }
+/** What an edit takes out besides what it was asked for. */
+export interface Mended { changes: Change[]; gone: Gone[] }
+export interface Gone { kind: "automation" | "modulation"; target: string }
+/** Takes out what moves the sound of a channel and has a mistake, as its new sound has no such parameter or another range. `shared`: the channel plays the sound of another one, and no curve of its own stays. */
+export function removeUnfit(source: string, file: Song, name: string, wrong: readonly A.Span[], shared = false): Mended {
+  // A track that begins with this one has its sound, too.
+  const names = new Set([name]), all = channelsOf(file), out: Change[] = [];
+  for (let n = 0; n < names.size;) { n = names.size; for (const c of all) if (c.kind === "track" && c.base && names.has(c.base.text)) names.add(c.name.text); }
+  const within = (at: A.Span) => wrong.some((w) => w.from >= at.from && w.to <= at.to), lets: A.Let[] = [];
+  walk(file.items, (n) => { if (n.kind === "let") lets.push(n as unknown as A.Let); });
+  // A value may stand in a variable, and then the mistake is there.
+  const unfit = (at: A.Span) => { let bad = within(at); walk(at, (n) => { if (n.kind === "ref") bad ||= lets.some((l) => l.name.text === n.name && within(l)); }); return bad; };
+  const gone: Gone[] = [];
+  for (const c of all) if (names.has(nameOf(c))) for (const b of c.items) {
+    if (b.kind !== "modulations") continue;
+    const bad = b.items.filter((i) => i.kind === "modulation" && i.target.text.startsWith("sound.") && unfit(i));
+    for (const i of bad) if (i.kind === "modulation") gone.push({ kind: "modulation", target: `${nameOf(c)}.${i.target.text}` });
+    out.push(...(bad.length && bad.length === b.items.length ? strike(source, b) : bad.flatMap((i) => strike(source, i))));
+  }
+  for (const s of sectionsOf(file)) for (const i of s.items) {
+    if (i.kind !== "automation") continue;
+    const [head, next] = i.target.text.split(".");
+    if (names.has(head) && (shared || next === "sound") && unfit(i)) { gone.push({ kind: "automation", target: i.target.text }); out.push(...strike(source, i)); }
+  }
+  return { changes: out, gone };
+}
 /** Puts an entry like `Reverb { mix: 0.2 }`, `Room: -6db` or `Kick: -8db { … }` after the others of its kind. */
 export function addEntry(source: string, channel: Channel, kind: Blocks, text: string): Change[] {
   const block = blocks(channel, kind).at(-1), last = block?.items.at(-1);
