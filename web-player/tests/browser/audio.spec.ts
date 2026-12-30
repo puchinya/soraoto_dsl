@@ -213,8 +213,9 @@ test("the clips alone are heard while they are edited: it plays", async ({ page 
   await tool(page, "Repeat what is listened to").click(); await drag(1, 3, waves); await page.keyboard.press("Shift+Space");
   await expect(tool(page, "Stop listening")).toBeVisible(); await expect(line).toBeVisible({ timeout: 20_000 }); await expect(mode).toHaveAttribute("data-mode", "idle");
   // It goes round in the range.
-  const seen: number[] = []; for (let i = 0; i < 30; i++) { seen.push(await line.evaluate((e) => (parseFloat(e.style.transform.slice(11)) - 46) / 44)); await page.waitForTimeout(60); }
-  expect(Math.min(...seen)).toBeGreaterThan(0.95); expect(Math.max(...seen)).toBeLessThan(3.05); expect(seen.some((v, i) => i > 0 && v < seen[i - 1] - 0.5)).toBe(true);
+  const seen: number[] = [], round = () => seen.some((v, i) => i > 0 && v < seen[i - 1] - 0.5), until = Date.now() + 20_000;
+  while (!round() && Date.now() < until) { seen.push(await line.evaluate((e) => (parseFloat(e.style.transform.slice(11)) - 46) / 44)); await page.waitForTimeout(60); }
+  expect(round()).toBe(true); expect(Math.min(...seen)).toBeGreaterThan(0.95); expect(Math.max(...seen)).toBeLessThan(3.05);
   await tool(page, "Functions").click(); await item(page, "Reverse"); await expect.poll(() => clipsIn(page)).toHaveLength(3); await page.waitForTimeout(400); await expect(tool(page, "Stop listening")).toBeVisible();
   // The song takes the output, and the other way round.
   await page.locator("#playBtn").click(); await expect(mode).toHaveAttribute("data-mode", "playing", { timeout: 40_000 }); await expect(tool(page, "Listen")).toBeVisible();

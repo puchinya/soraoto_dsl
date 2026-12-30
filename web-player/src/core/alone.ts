@@ -31,9 +31,12 @@ export interface AlonePorts {
 /** Milliseconds between two looks at the place. */
 const LOOK = 33;
 
+/** What sounds. The timer begins with the sound. */
+interface Now { song: Playing; end(): void; part: Part; made: Made; timer?: ReturnType<typeof setInterval> }
+
 export class Alone {
   #ports: AlonePorts;
-  #now: { song: Playing; end(): void; part: Part; made: Made; timer: ReturnType<typeof setInterval> } | null = null;
+  #now: Now | null = null;
   #turn = 0; #on = false;
   #listeners = new Set<(beat: number | null) => void>();
   constructor(ports: AlonePorts) { this.#ports = ports; }
@@ -55,8 +58,10 @@ export class Alone {
     try {
       const only = onlyClips(made, part, await this.#ports.entries()), song = await this.#ports.load(only, got.context, () => true);
       if (late()) { got.end(); await song.dispose(); return; }
-      const now = this.#now = { song, end: got.end, part, made: only, timer: setInterval(() => this.#look(), LOOK) }, { from, to } = this.#beats(now, part);
+      const now: Now = this.#now = { song, end: got.end, part, made: only }, { from, to } = this.#beats(now, part);
       await song.play(from, part.again ? { from, to } : null);
+      // Before it plays, the engine says that it is finished.
+      if (!late()) now.timer = setInterval(() => this.#look(), LOOK);
     } catch (e) { if (!late()) { this.stop(); this.#ports.failed(e); } got.end(); }
   }
   #look() {

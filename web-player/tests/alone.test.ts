@@ -39,7 +39,7 @@ function fake() {
   const said: string[] = [], state = { beat: 0, finished: false }; let ended = () => {};
   const song = { play: async (beat: number, loop: unknown) => { said.push(`play ${beat} ${JSON.stringify(loop)}`); }, status: () => state, update: async () => { said.push("update"); }, stop: async () => { said.push("stop"); }, dispose: async () => { said.push("dispose"); return []; } } as unknown as Playing;
   const ports: AlonePorts = { beside: async (f) => { ended = f; return { context: {} as AudioContext, end: () => said.push("end") }; }, load: async () => song, entries: async () => entries, failed: (e) => { throw e; } };
-  return { said, state, take: () => ended(), alone: new Alone(ports) };
+  return { said, state, song, take: () => ended(), alone: new Alone(ports) };
 }
 const partOf = (m: Made, clips: Clip[], more: Partial<Part> = {}): Part => ({ track: "V", clips: new Set(clips), from: ratio(2), to: ratio(4), again: false, ...more }), wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -54,6 +54,14 @@ test("it ends by itself, or goes round", async () => {
   await alone.change(m, partOf(m, clipsOf(m), { again: true })); assert.equal(said.at(-1), "update");
   await alone.change(m, partOf(m, clipsOf(m), { again: true, from: ratio(3) })); assert.equal(said.at(-1), 'play 3 {"from":3,"to":4}');
   alone.stop(); assert.ok(!alone.on);
+});
+test("a start that takes long is not taken for the end", async () => {
+  // Before it plays, the engine says that it is finished.
+  const m = made('1.1 "a.wv"'), { state, alone, song } = fake(); let begin = () => {};
+  state.finished = true; song.play = () => new Promise<void>((r) => { begin = () => { state.finished = false; state.beat = 2; r(); }; });
+  const begun = alone.play(m, partOf(m, clipsOf(m), { again: true }));
+  await wait(120); assert.ok(alone.on); begin(); await begun; await wait(50); assert.ok(alone.on);
+  state.finished = true; await wait(50); assert.ok(!alone.on);
 });
 test("it is over when something else takes the output, also before it began", async () => {
   const m = made('1.1 "a.wv"'), { said, take, alone } = fake();
