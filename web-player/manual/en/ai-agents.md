@@ -34,6 +34,7 @@ For example, you can ask:
 - “Look for bars that are not full and notes that are too short”
 - “Check whether the chorus sounds muddy, and fix it”
 - “Try a few sounds for the bass and choose one”
+- “Find a guitar sound for the backing of a rock song”
 - “Let VOICEVOX of the sound server sing these lyrics”
 
 How good the song is, how correct its source is and how long it takes depend greatly on the AI model that the agent uses. If you do not like the results, try another model, too.
@@ -74,7 +75,7 @@ When something is a matter of taste, the agent may ask you on the screen. The qu
 | It can | It cannot |
 |---|---|
 | Make, open, read and change songs | Delete or rename songs |
-| Look for instruments and effects, and try sounds. It can also use instruments of the [sound server](sound-server.md) that the song does not use yet | Export files |
+| Look for instruments and effects, and try sounds. It can choose presets by their role, genre, range and more. It can also use instruments of the [sound server](sound-server.md) that the song does not use yet | Export files |
 | Play and stop | Change settings, use Google Drive, connect the sound server, or add files such as voice models |
 | Examine the sound and the notes, and compare with an earlier sound | Promise that a song is good |
 | Ask what you prefer | Decide your taste for you |

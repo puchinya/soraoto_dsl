@@ -42,7 +42,7 @@ General MIDIの打楽器の番号に従う。楽器は6つの組に分かれ、�
 
 〈組〉は`kick`、`snare`、`hat`、`tom`、`cymbal`、`perc`とする。
 
-プリセットは、キットと同じ名前の7つとする。
+プリセットは、キットと同じ名前の7つとする。系統、役割、音色、ジャンル、同時発音数を[属性](../../../soraotoDSL/spec/05-plugin-services.md#309-programの一覧)に書く。
 
 ## 4. 発音
 

@@ -42,6 +42,7 @@
 | `src/core/log.ts` | 動作の記録 |
 | `src/core/agent.ts` | AIエージェントに出すツールと、WebMCPへの登録 |
 | `src/core/excerpt.ts`、`src/core/music.ts` | 曲の文章の一部を構造で取り出す処理と`revision`、音楽的な警告。どちらもエージェントのツールだけが使う |
+| `src/core/traits.ts` | 音楽的な属性でのプリセットの絞り込みと、推奨、事実、不明の区別 |
 | `src/core/evaluate/` | [AIエージェントによる曲の評価](agent-evaluation-design.md)。描画の管理、測定、比較、試聴、試奏 |
 | `src/core/page.ts` | 上の処理を、実際のブラウザとエンジンにつなぐ |
 | `src/sw.ts` | Service Worker。アプリのファイルを入れておき、通信できないときに返す |
@@ -82,6 +83,8 @@ WebMCPには、文書やスキルを公開する仕組みがない。このた�
 `edit_song`は、画面の操作と同じ`Session.edit`を通る。履歴、誤りの検査、再生中の反映は、画面の操作と同じになる。
 
 `read_song`の一部の読み出しは、コンパイル結果ではなく構文木から場所を探す。誤りのある曲でも読め、返す文字が元のソースと同じになるためである。`revision`は、曲の文章の53ビットのハッシュで、保存しない。編集の回数で数えないのは、「元に戻す」で前の文章に戻ったとき、前の描画がまた今の曲のものになるためである。
+
+`list_sounds`の属性は、カタログの`presets_traits`から取る。同梱の音源は`presets.json`から、外部の音源はdescriptorの`factory_presets`と`program_lists`から、同じ`traitsOf`で作る。外部の音源のプリセットは、曲から選ぶ書き方がないため、今は一覧に出ない。
 
 失敗の`code`、`retry`、`next`は、`answers.ts`の`fail`が作る。`agentTools`は、すべてのツールの答えを`classed`に通し、`code`のない`error`を引数の誤りとし、ツールの中で投げられた例外も答えに変える。
 

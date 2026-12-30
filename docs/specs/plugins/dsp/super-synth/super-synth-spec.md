@@ -23,7 +23,7 @@ SuperSynth固有の動作を定める。Pluginの識別、ライフサイクル�
 | データ | 定めるもの |
 |---|---|
 | [`descriptor.json`](../../../../../wasm/plugins/dsp/super-synth/descriptor.json) | パラメータの宣言、`engine_model`の列挙値、Pluginのメタデータ |
-| [`presets.json`](../../../../../wasm/plugins/dsp/super-synth/presets.json) | factory presetの値と識別 |
+| [`presets.json`](../../../../../wasm/plugins/dsp/super-synth/presets.json) | factory presetの値、識別、[音楽的な属性](../../../soraotoDSL/spec/05-plugin-services.md#309-programの一覧) |
 
 配布の形は`.soraotoplug`とする。
 
@@ -86,6 +86,7 @@ SuperSynth固有の動作を定める。Pluginの識別、ライフサイクル�
 ## 7. 適合
 
 - Pluginは[ABIの適合要件](../../../soraotoDSL/spec/09-conformance.md)を満たす。
+- すべてのプリセットが、発音できる範囲を除く音楽的な属性を持ち、同時発音数がパラメータの値と合う。
 - 識別、列挙値、プリセットと設定の選択が、`descriptor.json`と`presets.json`に一致する。
 - 全プリセットが鳴り、離鍵後に消えて休止する。音程、ペダル、発音の再利用、resetが正しく働く。
 - エンジンの中で、メモリの種類とWorker数によらず同じ出力になる。

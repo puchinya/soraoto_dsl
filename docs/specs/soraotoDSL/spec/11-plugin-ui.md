@@ -92,7 +92,7 @@ CanvasV1 {
 
 IDは種類ごとに一意とする。コマンドのIDに、§69.6と§69.9の動作の名前は使えない。
 
-`choices`は`List<{ value: String  label: String }>`、`files`は`List<{ name: String  size: UInt64  slot: String  uri: String }>`とする。`slot`は枠のIDである。`file`は戻り値だけに使い、`LIST_FILES`にあるファイルの名前を返す。§69.6の`save`は、このファイルを枠へ保存する。
+`choices`は`List<{ value: String  label: String  description: String? }>`、`files`は`List<{ name: String  size: UInt64  slot: String  uri: String }>`とする。`slot`は枠のIDである。`description`は、選ぶときに役立つ違い(声の推奨音域など)を、出典か測り方の分かる形で書く。分からなければ省く。`file`は戻り値だけに使い、`LIST_FILES`にあるファイルの名前を返す。§69.6の`save`は、このファイルを枠へ保存する。
 
 ## 70.3 GUI用の実体
 
