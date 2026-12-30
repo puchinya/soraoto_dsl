@@ -24,7 +24,7 @@ section Verse 2 {
 
 公開しているサンプル曲は[`web-player/public/songs/`](web-player/public/songs/)にある。
 
-まだリリースしていない。言語、Plugin ABI、エンジンは変わることがある。音声クリップの伸縮など、対応していないものは[Web Playerの対応範囲](web-player/docs/specs/reference-player-profile.md)と[再生エンジン仕様](docs/specs/engine/playback-engine-spec.md#12-対応しないもの)に書いている。
+まだリリースしていない。言語、Plugin ABI、エンジンは変わることがある。対応していないものは[Web Playerの対応範囲](web-player/docs/specs/reference-player-profile.md)と[再生エンジン仕様](docs/specs/engine/playback-engine-spec.md#12-対応しないもの)に書いている。
 
 ## 動かす
 

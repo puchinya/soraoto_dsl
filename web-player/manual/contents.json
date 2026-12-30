@@ -2454,7 +2454,12 @@
               "fade_in",
               "fade_out",
               "reverse",
-              "crossfade"
+              "crossfade",
+              "source_tempo",
+              "stretch",
+              "formant",
+              "タイムストレッチ",
+              "フォルマント"
             ],
             "en": [
               "audio",
@@ -2463,7 +2468,10 @@
               "fade_in",
               "fade_out",
               "reverse",
-              "crossfade"
+              "crossfade",
+              "source_tempo",
+              "stretch",
+              "formant"
             ]
           }
         },

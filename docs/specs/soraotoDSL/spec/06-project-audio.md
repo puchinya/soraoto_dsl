@@ -653,8 +653,8 @@ section Verse 2 {
 クリップの始まりは区間の中になければならない。終わりは区間を越えてよく、曲の終わりより後は余韻として扱う。余韻の上限(`tail_limit`)はクリップにも効く。
 
 - 同じトラックで重なったクリップと音符は、すべて加算する。自動のクロスフェードはしない。
-- テンポが変わっても、音声の速さと高さは変わらない。クリップの始まりだけが、その拍の時刻に合う。
-- 曲や区間の移調(`key`、`transpose`)は、音声の高さを変えない。
+- テンポが変わっても、音声の速さと高さは変わらない。クリップの始まりだけが、その拍の時刻に合う。`source_tempo`(§64.5)を書いたクリップだけは、曲のテンポに合わせて伸縮する。このときも高さは変わらない。
+- 曲や区間の移調(`key`、`transpose`)は、音声の高さを変えない。クリップの高さを変えるのは、クリップの`transpose`(§64.7)だけである。
 
 ---
 
@@ -2809,6 +2809,8 @@ section Verse 4 {
 ```text
 stretchの数:
     ratio
+source_tempoの数:
+    元のテンポ
 repeatの数:
     finiteのcount
 repeat: infinite
@@ -2841,6 +2843,10 @@ AudioClip {
       | {
             "kind": "ratio",
             "ratio": Float64
+        }
+      | {
+            "kind": "tempo",
+            "source_tempo": Float64
         }
       | {
             "kind": "warp"
@@ -2912,18 +2918,33 @@ warp marker の source coordinate は reverse 後の source coordinate へ変換
 
 ## 64.5 タイムストレッチ
 
-比率:
+高さとフォルマントを変えずに、長さを変える。曲のソースでは、`stretch`と`source_tempo`のどちらか片方だけを書ける。両方を書くとコンパイルエラーとする。
+
+比率(`stretch: 1.25`):
 
 ```text
 output_duration =
     source_duration * ratio
 ```
 
-`ratio > 0`。
+元のテンポ(`source_tempo: 100`): 元の音は、1分に`source_tempo`拍(四分音符)で一定に進むとみなし、曲の拍に合わせて伸縮する。
 
-pitch を維持する。
+```text
+source_seconds(b) = b * 60 / source_tempo
+    b: クリップの始まりから数えた、曲の拍
+```
 
-`transpose` は stretch 後に別処理。
+クリップの途中でテンポが変わるとき(曲線を含む)も、すべての拍でこの式を満たす。その場所の比率は`source_tempo / 曲のテンポ`になる。
+
+検査:
+
+```text
+0.5 <= ratio <= 2
+source_tempo > 0
+0.5 <= source_tempo / 曲のテンポ <= 2    クリップが鳴る間のすべての場所
+```
+
+外れるとコンパイルエラーとする。`transpose`は、伸縮の後の別の処理である。
 
 ## 64.6 ワープ
 
@@ -2968,7 +2989,14 @@ formant:
     spectral-envelope shift in semitones
 ```
 
-transpose だけ指定した場合 formant保持が default。
+`transpose`だけを書いたとき、フォルマントは動かない。どちらも、長さを変えない。
+
+```text
+-12st <= transpose <= 12st
+-12st <= formant <= 12st
+```
+
+`0.3st`のような、半音より細かい値も書ける。範囲の外はコンパイルエラーとする。
 
 適合の試験:
 

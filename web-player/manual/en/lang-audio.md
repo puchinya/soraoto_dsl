@@ -41,9 +41,28 @@ To play this example, the song needs `verse.wv` and `shout.wv`. `Vocal` has no `
 | `reverse` | `true` plays it backwards | `false` |
 | `length` | The longest it may sound, such as `4bars` or `1/2` | To the end of the sound |
 | `loop { … }` | Repeats a part of it | No repeat |
+| `source_tempo` | The tempo of the file. With it, the sound follows the tempo of the song | Does not follow |
+| `stretch` | How many times as long it gets, 0.5 to 2 | `1` |
+| `transpose` | Moves the pitch by semitones, `-12st` to `12st` | `0st` |
+| `formant` | Makes a voice or an instrument deeper or brighter by semitones, `-12st` to `12st` | `0st` |
 | `fade_in { … }`, `fade_out { … }` | Rises at the start, falls at the end | No fade |
 
-They work in this order: the part of the file, `reverse`, `loop`, `length`, `gain`, fades.
+They work in this order: the part of the file, `reverse`, `loop`, the change of its length, `transpose`, `formant`, `length`, `gain`, fades.
+
+## Length and pitch {#stretch}
+
+```syntax
+audio { 1.1 "audio/drums.wv" { source_tempo: 100 } }
+audio { 1.1 "audio/voice.wv" { stretch: 1.1  transpose: -2st  formant: 0.5st } }
+```
+
+- `source_tempo` and `stretch` change only the length, and `transpose` only the pitch.
+- With `source_tempo` the beats fit also where the tempo of the song changes. The file itself needs a steady tempo.
+- Write either `source_tempo` or `stretch`, not both.
+- What follows the tempo of the song also gets 0.5 to 2 times as long at most. Anything else is an error. It sounds best from 0.75 to 1.5.
+- Parts of a semitone work, too, as in `0.3st`.
+- With `transpose` alone a voice keeps its character. `formant` changes that.
+- The times of `loop` are times in the file. Fades and `length` count in the changed sound.
 
 ## loop {#loop}
 
@@ -68,8 +87,8 @@ loop { source_start: 1s  source_end: 3s  repeat: 4  crossfade: 5ms }
 
 ## Notes {#notes}
 
-- The tempo, `key` and `transpose` do not change the speed or pitch of audio.
-- `stretch`, `transpose` and `formant` do not work yet. Using one is an error.
+- The tempo of the song does not change the speed of audio without `source_tempo`.
+- The `key` of the song and transposing in the arrangement or a section do not change the pitch of audio.
 - Macros do not change audio.
 - A MIDI file does not have the audio.
 

@@ -15,13 +15,26 @@ export type Problem = Omit<Diagnostic, "line" | "column">;
 /** A plugin of the plan. `module` is a `builtin:` effect or the module of the catalog. */
 /** `state` is CBOR, `files` has the SHA-256 of each file of it, and `slots` those of the files of the user. */
 export interface PlanSource { id: string; module: string; params: Record<string, Value>; state?: Uint8Array; files?: Record<string, string>; slots?: SlotFiles }
+/** A sound that is made from a file before the engine gets it (spec §64.3). The clip then plays it as it is. */
+export interface AudioChange {
+  /** Seconds of the file. The count of the loop is finite. */
+  from: number; to: number; reverse: boolean; loop: [from: number, to: number, count: number, crossfade: number] | null;
+  /** The length of what is made. */
+  seconds: number;
+  /** Seconds of what is made, and of the sound behind the loop that is heard there. The speed is the same between two places. */
+  map: [made: number, taken: number][];
+  /** Semitones. */
+  transpose: number; formant: number;
+}
+/** A file, as it is or changed. */
+export type PlanAudio = AudioInfo & { path: string; change?: AudioChange };
 export interface Built {
   plan: Plan;
   sources: PlanSource[];
   /** Name of the track behind each of `plan.tracks`. A lane that only ducks has the name of its track. */
   tracks: string[];
-  /** The files that `plan.clips` count, each content once. */
-  audio: (AudioInfo & { path: string })[];
+  /** The sounds that `plan.clips` count, each one once. */
+  audio: PlanAudio[];
   /** Seconds that clips go on after the end of the song. */
   rest: number;
   /** When each channel of the song is muted. */
@@ -30,7 +43,7 @@ export interface Built {
 }
 
 const FADES: Fade["curve"][] = ["linear", "equal_power", "ease_in", "ease_out"];
-/** Seconds of sound that a clip has before `length` cuts it. */
+/** Seconds of the file that a clip plays, before anything changes its length. */
 export const soundOf = ({ from, to, loop }: Clip) => to - from + (loop ? (loop.count - 1) * (loop.to - loop.from) : 0);
 const EASES: Ease[] = ["step", "linear", "ease_in", "ease_out", "ease_in_out"], STEP = 0, LINEAR = 1;
 /** Keys of the drum sounds: spec §40.7 with a closed `Hat`, and two more that DrumMachine has. */
@@ -354,18 +367,41 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     part(track, id, instruments.get(id)!, named.get(name)!.sound!, track.events.filter((e) => e.drum === lane));
   }
   for (const f of later) f();
+  /** What happens to the sound of a clip from a beat on, nothing, or null when that is an error. */
+  const changeOf = (c: Clip, at: number, seconds: number): AudioChange | undefined | null => {
+    const begin = clock(at, 0), own = c.sourceTempo?.bpm, to = clock(begin + seconds, 1), round = (x: number) => Math.round(x * 1e9) / 1e9;
+    let map: AudioChange["map"] = [[0, 0], [round(seconds), round(seconds / c.stretch)]];
+    if (own) {
+      const places: AudioChange["map"] = [at, ...marks!.map(([b]) => b).filter((b) => b > at + 1e-4 && b < to - 1e-4), to].map((b) => [clock(b, 0) - begin, ((b - at) * 60) / own]);
+      const speed = ([a, b]: [number, number], [x, y]: [number, number]) => (y - b) / (x - a);
+      // Where the tempo stays, there is nothing to say.
+      map = places.filter((p, i) => !i || i === places.length - 1 || Math.abs(speed(places[i - 1], p) - speed(p, places[i + 1])) > 1e-7).map(([made, taken]) => [round(made), round(taken)]);
+      const wrong = places.slice(1).map((p, i) => 1 / speed(places[i], p)).find((r) => r < 0.5 - 1e-6 || r > 2 + 1e-6);
+      if (wrong !== undefined) { say(c.sourceTempo!.source, `At the tempo of the song this gets ${Number(wrong.toFixed(2))} times as long, and 0.5 to 2 is possible`, "error", "range"); return null; }
+    }
+    if (map.length === 2 && Math.abs(map[1][0] - map[1][1]) < 1e-6 && !c.transpose && !c.formant) return undefined;
+    // An endless loop goes on for as long as it is heard.
+    const { loop } = c, most = loop && Math.ceil(map.at(-1)![1] / (loop.to - loop.from)) + 1;
+    return { from: c.from, to: c.to, reverse: c.reverse, loop: loop ? [loop.from, loop.to, Math.min(loop.count, most!), loop.crossfade] : null, seconds: round(seconds), map, transpose: c.transpose, formant: c.formant };
+  };
   let rest = 0;
   const audio: Built["audio"] = [], clips: NonNullable<Plan["clips"]> = [];
   for (const track of song.tracks) for (const c of track.clips) {
-    const at = beatOf(c.start), beats = c.length?.value ?? null, seconds = Math.min(soundOf(c), beats === null ? Infinity : clock(at + beats, 0) - clock(at, 0));
+    const at = beatOf(c.start), beats = c.length?.value ?? null, begin = clock(at, 0), own = c.sourceTempo?.bpm;
+    /** Seconds after which the sound of the clip ends. */
+    const seconds = Math.min(own ? clock(at + (soundOf(c) * own) / 60, 0) - begin : soundOf(c) * c.stretch, beats === null ? Infinity : clock(at + beats, 0) - begin);
     const long = [c.fadeIn, c.fadeOut].filter((f): f is Fade => !!f && f.seconds > seconds + 1e-6);
     for (const f of long) say(f.source, `This fade is longer than the clip, which sounds for ${Number(seconds.toFixed(3))}s`, "error", "range");
     if (long.length) continue;
-    rest = Math.max(rest, clock(at, 0) + seconds - clock(length, 0));
-    let index = audio.findIndex((a) => a.sha256 === c.audio.sha256);
-    if (index < 0) index = audio.push({ ...c.audio, path: c.path }) - 1;
+    rest = Math.max(rest, begin + seconds - clock(length, 0));
+    const change = changeOf(c, at, seconds);
+    if (change === null) continue;
+    // Clips with the same settings play the same sound.
+    const name = JSON.stringify(change);
+    let index = audio.findIndex((a) => a.sha256 === c.audio.sha256 && JSON.stringify(a.change) === name);
+    if (index < 0) index = audio.push({ ...c.audio, path: c.path, ...(change && { change }) }) - 1;
     const fade = (f?: Fade): [number, number] | null => (f?.seconds ? [f.seconds, FADES.indexOf(f.curve)] : null);
-    clips.push([channels.get(track.name)!, index, at, beats, c.from, c.to, c.gain, c.reverse, c.loop ? [c.loop.from, c.loop.to, c.loop.count === Infinity ? 0 : c.loop.count, c.loop.crossfade] : null, fade(c.fadeIn), fade(c.fadeOut)]);
+    clips.push([channels.get(track.name)!, index, at, beats, ...(change ? [0, change.seconds] as const : [c.from, c.to] as const), c.gain, !change && c.reverse, c.loop && !change ? [c.loop.from, c.loop.to, c.loop.count === Infinity ? 0 : c.loop.count, c.loop.crossfade] : null, fade(c.fadeIn), fade(c.fadeOut)]);
   }
   // Without notes of its own, a track with clips is still one that can be muted.
   for (const track of song.tracks) if (track.clips.length && !plan.tracks.some((t) => t.id === track.name)) { tracks.push(track.name); plan.tracks.push({ id: track.name, channel: channels.get(track.name)!, bend: 0, notes: [] }); }

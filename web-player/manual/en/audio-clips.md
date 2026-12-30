@@ -37,6 +37,11 @@ Choose the clip and open :icon-clip: **Clip**. Under **Audio** are the settings 
 | **Position (bar.beat)** | Where it starts. `2.3` is the third beat of the second bar of the clip |
 | **Gain** | The volume, such as `-3db` |
 | **Start in the file**, **End in the file** | The part of the file to use, such as `0.5s` |
+| **File tempo** | The tempo of the file. With it, the sound follows the tempo of the song |
+| **Bars in the file** | How many bars the used part has. This works out the file tempo |
+| **Time stretch** | How many times as long it gets, 0.5 to 2 |
+| **Transpose** | Moves only the pitch, by semitones, such as `-2st`. From -12 to 12 |
+| **Formant** | Makes a voice or an instrument deeper or brighter, by semitones. From -12 to 12 |
 | **Fade-in**, **Fade-out** | How long it takes to rise at the start and to fall at the end |
 | **Reverse** | Plays it backwards |
 | **Loop** | How many times it plays. “For the whole length” goes on up to **Length** |
@@ -44,8 +49,22 @@ Choose the clip and open :icon-clip: **Clip**. Under **Audio** are the settings 
 
 The file itself does not change. To take it out of the clip, click **Remove**.
 
+## Follow the tempo of the song {#tempo}
+
+A drum loop, for example, can play at the tempo of the song. Its pitch stays.
+
+1. In **Audio** of the clip, put the tempo of the file into **File tempo**.
+2. If you do not know it, put the number of bars that the file has into **Bars in the file**.
+
+When you change the tempo of the song, the audio follows. The beats fit also where the tempo changes inside the song.
+
+- If the file begins with silence, set **Start in the file** so that it begins on the first beat.
+- 0.5 to 2 times as long is possible. Outside of 0.75 to 1.5 the sound easily gets rough, and a notice tells you.
+- Use either **File tempo** or **Time stretch**, not both.
+- The changed sound is made before it plays, which takes some seconds for a long file. If you change it during playback, the sound before goes on until the new one is ready.
+
 > [!CAUTION]
-> Audio keeps its speed and pitch when you change the tempo or key. Set the tempo of the song to that of the file.
+> Audio without a **File tempo** keeps its speed when you change the tempo of the song. Audio also keeps its pitch when you change the key. Use **Transpose** of the clip for that.
 
 ## Use a file again {#folder}
 

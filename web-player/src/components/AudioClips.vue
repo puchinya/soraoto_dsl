@@ -2,7 +2,8 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Clip } from "../../../engine/compiler/ast.ts";
-import { clipsIn, moveAudio, removeAudio, setAudio, valueIn } from "../edit/audio.ts";
+import { tempoAt } from "../core/timing.ts";
+import { clipsIn, moveAudio, removeAudio, setAudio, tempoFrom, usedOf, valueIn } from "../edit/audio.ts";
 import { inTurn } from "../edit/check.ts";
 import { textOf } from "../edit/text.ts";
 import { partIn, sectionOf } from "../edit/tree.ts";
@@ -21,6 +22,13 @@ const nth = (n: number, f: Parameters<typeof sectionOf>[0]) => clipsIn(partIn(se
 const plain = (text: string | null, unit: string) => (text && /^[+-]?[\d.]+$/.test(text) ? text + unit : text);
 const set = (n: number, path: string, text: string | null) => desk.edit((s, f) => inTurn(s, [(a, b) => setAudio(a, nth(n, b), path, text), ...(path === "loop.repeat" && text === "infinite" && !valueIn(nth(n, f), "length") ? [(a: string, b: typeof f) => setAudio(a, nth(n, b), "length", `${desk.barsOf(desk.section)}bars`)] : [])]));
 const curves = computed(() => ["", "linear", "equal_power", "ease_in", "ease_out"].map((c) => ({ value: c, label: t(c ? `audioCurves.${c}` : "field.usual") }))), repeats = computed(() => [{ value: "", label: t("field.off") }, ...["2", "3", "4", "8", "16"].map((n) => ({ value: n, label: t("blocks.times", { n }) })), { value: "infinite", label: t("audio.endless") }]);
+/** Seconds that a clip uses of its file, the tempo that is written, and the bars that come from both. */
+const used = (c: Clip) => { const r = rowOf(c); return r ? usedOf(desk.source, c, r.frames / r.sampleRate) : null; }, tempoIn = (c: Clip) => parseFloat(value(c, "source_tempo"));
+const barsIn = (c: Clip) => { const s = used(c), bpm = tempoIn(c); return s && bpm > 0 ? String(+((s * bpm) / 60 / desk.barSize()).toFixed(2)) : ""; };
+const setBars = (n: number, c: Clip, text: string | null) => { const bars = Number(text), s = used(c); if (text === null) void set(n, "source_tempo", null); else if (bars > 0 && s) void set(n, "source_tempo", tempoFrom(bars * desk.barSize(), s)); };
+/** How many times as long a clip gets, by the tempo at the start of its section. */
+const longer = (c: Clip) => { const i = desk.plays.get(desk.section)?.[0], { song } = desk, own = tempoIn(c); return own > 0 ? (song && i !== undefined ? own / tempoAt(song, song.sections[i].start.value - song.start.value) : 1) : parseFloat(value(c, "stretch")) || 1; };
+const rough = (c: Clip) => { const x = longer(c); return x < 0.75 || x > 1.5; };
 </script>
 
 <template>
@@ -32,6 +40,11 @@ const curves = computed(() => ["", "linear", "equal_power", "ease_in", "ease_out
         <FormField :label="t('audio.gain')" :value="value(c, 'gain')" hint="0db" @change="set(n, 'gain', plain($event, 'db'))" />
         <FormField :label="t('audio.from')" :value="value(c, 'source_start')" hint="0s" @change="set(n, 'source_start', plain($event, 's'))" />
         <FormField :label="t('audio.to')" :value="value(c, 'source_end')" :hint="whole(c)" @change="set(n, 'source_end', plain($event, 's'))" />
+        <FormField :label="t('audio.tempo')" :value="value(c, 'source_tempo')" :hint="t('audio.tempoHint')" :off="!!value(c, 'stretch')" @change="set(n, 'source_tempo', $event)" />
+        <FormField v-if="used(c)" :label="t('audio.bars')" :value="barsIn(c)" :hint="t('audio.barsHint')" :off="!!value(c, 'stretch')" @change="setBars(n, c, $event)" />
+        <FormField :label="t('audio.stretch')" :value="value(c, 'stretch')" hint="1" :off="!!value(c, 'source_tempo')" @change="set(n, 'stretch', $event)" />
+        <FormField :label="t('audio.transpose')" :value="value(c, 'transpose')" hint="0st" @change="set(n, 'transpose', plain($event, 'st'))" />
+        <FormField :label="t('audio.formant')" :value="value(c, 'formant')" hint="0st" @change="set(n, 'formant', plain($event, 'st'))" />
         <FormField :label="t('audio.fadeIn')" :value="value(c, 'fade_in.duration')" hint="0s" @change="set(n, 'fade_in.duration', plain($event, 's'))" />
         <FormField v-if="value(c, 'fade_in.duration')" :label="t('audio.fadeInCurve')" :value="value(c, 'fade_in.curve')" :options="curves" @change="set(n, 'fade_in.curve', $event)" />
         <FormField :label="t('audio.fadeOut')" :value="value(c, 'fade_out.duration')" hint="0s" @change="set(n, 'fade_out.duration', plain($event, 's'))" />
@@ -45,6 +58,7 @@ const curves = computed(() => ["", "linear", "equal_power", "ease_in", "ease_out
         </template>
         <FormField :label="t('audio.length')" :value="value(c, 'length')" :hint="t('audio.lengthHint')" @change="set(n, 'length', plain($event, 'bars'))" />
       </div>
+      <small v-if="rough(c)" class="warn" role="status">{{ t("audio.rough", { times: +longer(c).toFixed(2) }) }}</small>
     </div>
     <button type="button" @click="audio.choose({ section: desk.section, track: desk.channel })">＋ {{ t("audio.add") }}</button>
   </section>

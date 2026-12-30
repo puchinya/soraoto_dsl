@@ -49,10 +49,10 @@ ${body}
 `;
 }
 
-/** The audio codecs run in a worker, which the list of Vite leaves out. Their package has one text with a line of dashes around the name of each library. */
-function codecs() {
-  const { name, version } = JSON.parse(read("node_modules/soraoto-wasm-codecs/package.json")) as { name: string; version: string }, [own, ...others] = read("node_modules/soraoto-wasm-codecs/LICENSE").split(/^-{20,}$/m);
-  return [{ name: `${name} - ${version} (MIT)`, text: own }, ...others.flatMap((title, i) => (i % 2 ? [] : [{ name: `${title.trim()} (BSD-3-Clause)`, text: others[i + 1] }]))];
+/** These run in a worker, which the list of Vite leaves out. Each package has one text with a line of dashes around the name of each library. */
+function inWorkers(folder: string, license: string) {
+  const { name, version } = JSON.parse(read(`node_modules/${folder}/package.json`)) as { name: string; version: string }, [own, ...others] = read(`node_modules/${folder}/LICENSE`).split(/^-{20,}$/m);
+  return [{ name: `${name} - ${version} (MIT)`, text: own }, ...others.flatMap((title, i) => (i % 2 ? [] : [{ name: `${title.trim()} (${license})`, text: others[i + 1] }]))];
 }
 
 /** Every page by its file. `bundled` is the list of the libraries in the app, as Vite makes it. */
@@ -60,7 +60,7 @@ export function legalPages(bundled: string) {
   const pages = new Map<string, string>(), pre = (text: string) => `<pre>${escape(text.trim())}</pre>`;
   const added: Partial<Record<Page, string>> = {
     licenses: `<h2>MIT License</h2>\n${pre(read("../LICENSE"))}`,
-    "third-party-licenses": [...libraries(bundled), ...codecs(), { name: "Rust standard library (MIT)", text: read("../engine/crates/soraoto-plugin-build/licenses/rust.txt") }, ...libraries(read("legal/rust.md"))].map(({ name, text }) => `<h3>${escape(name)}</h3>\n${pre(text)}`).join("\n"),
+    "third-party-licenses": [...libraries(bundled), ...inWorkers("soraoto-wasm-codecs", "BSD-3-Clause"), ...inWorkers("soraoto-wasm-external-libs", "MIT"), { name: "Rust standard library (MIT)", text: read("../engine/crates/soraoto-plugin-build/licenses/rust.txt") }, ...libraries(read("legal/rust.md"))].map(({ name, text }) => `<h3>${escape(name)}</h3>\n${pre(text)}`).join("\n"),
   };
   for (const name of LEGAL) {
     for (const language of ["ja", "en"] as const) pages.set(`${name}/${language}/index.html`, page(name, language, `${markdown(read(`legal/${language}/${name}.md`)).html}\n${added[name] ?? ""}`));

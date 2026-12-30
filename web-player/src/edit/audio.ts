@@ -3,7 +3,7 @@ import type * as A from "../../../engine/compiler/ast.ts";
 import { inTurn } from "./check.ts";
 import { putIn } from "./settings.ts";
 import { clipText, setClip, writeOut } from "./structure.ts";
-import { type Change, append, insert, refuse, replace, strike } from "./text.ts";
+import { type Change, append, insert, refuse, replace, strike, textOf } from "./text.ts";
 import { type Part, type Song, partIn, sectionOf, walk, writtenPart } from "./tree.ts";
 
 /** Where a clip is: the section, the track and its number in the part. */
@@ -54,6 +54,14 @@ export function setAudio(source: string, clip: A.Clip, path: string, text: strin
   const last = settings.items.at(-1);
   return last ? insert(last.to, `  ${said}`) : replace(settings, `{ ${said} }`);
 }
+/** Seconds of the file that a clip uses, or null when its times are not plain ones. */
+export function usedOf(source: string, clip: A.Clip, whole: number): number | null {
+  const timeOf = (path: string, usual: number) => { const v = valueIn(clip, path), m = v && /^([\d.]+)(ms|s)$/.exec(textOf(source, v)); return !v ? usual : m ? Number(m[1]) / (m[2] === "ms" ? 1000 : 1) : NaN; };
+  const seconds = timeOf("source_end", whole) - timeOf("source_start", 0);
+  return seconds > 0 ? seconds : null;
+}
+/** The tempo of a file of which `seconds` are `beats` quarter notes, as it is written. */
+export const tempoFrom = (beats: number, seconds: number) => String(+((beats * 60) / seconds).toFixed(3));
 /** Every place of a song that plays a file. */
 export function usesOf(file: Song, path: string): A.Clip[] {
   const out: A.Clip[] = [];

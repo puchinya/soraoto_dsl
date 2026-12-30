@@ -1,6 +1,7 @@
 // What is no mistake of the language in a song and yet may not be meant: bars that are not full, notes that nobody can hear or sing. Changes and refuses nothing.
 import { CODES, type Diagnostic } from "../../../engine/compiler/diagnostics.ts";
 import { parse } from "../../../engine/compiler/parser.ts";
+import { soundOf } from "../../../engine/compiler/plan.ts";
 import type { Song } from "../../../engine/compiler/song.ts";
 import { partIn, sectionsOf } from "../edit/tree.ts";
 import { type Row } from "./evaluate/sound.ts";
@@ -46,7 +47,7 @@ export function musicOf({ song, diagnostics }: { song: Song; diagnostics: readon
       sounding.set(e.pitch!, e); if (!last || from + e.duration.value > last.start.value + last.duration.value) last = e;
     }
     for (const [found, list] of Object.entries(lists)) { const [{ event, more }] = list; out.push({ found, track: t.name, ...place(event.start.value), note: noteName(event.pitch!), line: line(event), ...more, ...(list.length > 1 && { times: list.length }) }); }
-    const clips = t.clips.map((c) => { const from = c.start.value, begin = secondsAt(song, Math.max(0, from - song.start.value)), whole = begin + c.to - c.from + (c.loop ? (c.loop.count - 1) * (c.loop.to - c.loop.from) : 0), cut = c.length ? secondsAt(song, from - song.start.value + c.length.value) : Infinity; return { c, begin, end: Math.min(whole, cut) }; }).sort((a, b) => a.begin - b.begin), over = clips.filter((x, i) => clips.slice(0, i).some((o) => o.end - (o.c.fadeOut?.seconds ?? 0) > x.begin + 0.02));
+    const clips = t.clips.map((c) => { const from = c.start.value, begin = secondsAt(song, Math.max(0, from - song.start.value)), whole = c.sourceTempo ? secondsAt(song, from - song.start.value + (soundOf(c) * c.sourceTempo.bpm) / 60) : begin + soundOf(c) * c.stretch, cut = c.length ? secondsAt(song, from - song.start.value + c.length.value) : Infinity; return { c, begin, end: Math.min(whole, cut) }; }).sort((a, b) => a.begin - b.begin), over = clips.filter((x, i) => clips.slice(0, i).some((o) => o.end - (o.c.fadeOut?.seconds ?? 0) > x.begin + 0.02));
     if (over.length) { const [{ c }] = over; out.push({ found: "audio clips overlap", track: t.name, ...place(c.start.value), file: c.path, ...(over.length > 1 && { times: over.length }) }); }
   }
   return out;
