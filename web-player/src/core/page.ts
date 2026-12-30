@@ -17,6 +17,7 @@ import { opus } from "./opus-reader.ts";
 import { AgentPlugins, type Offer } from "./plugin/agent.ts";
 import { Bodies, type Shelf } from "./plugin/bodies.ts";
 import type { Thread } from "./plugin/editor.ts";
+import { type OfferedPlugin, parseMarketplace } from "./plugin/offered.ts";
 import { type Opened, Plugins, homeOf, importPath, installedId, moduleOf, withoutRenderer } from "./plugin/plugins.ts";
 import { SoundServer, type Trouble, servedId } from "./plugin/server.ts";
 import { Users } from "./plugin/users.ts";
@@ -31,12 +32,17 @@ import { leaveForKey, takeAnswer } from "./sync/login.ts";
 import { Sync } from "./sync/sync.ts";
 import { writers } from "./writers.ts";
 
-let built: Promise<Catalog> | undefined, compiler: Promise<Compiler> | undefined;
+let built: Promise<Catalog> | undefined, compiler: Promise<Compiler> | undefined, offeredList: Promise<readonly OfferedPlugin[]> | undefined;
 /** The sounds and effects of the player. */
 export const catalog = () => {
   built ??= fetch(urlOf("wasm/catalog.json")).then((response) => { if (!response.ok) throw new Error(`catalog.json: HTTP ${response.status}`); return response.json() as Promise<Catalog>; });
   built.catch(() => { built = undefined; });
   return built;
+};
+/** Optional plugins offered by this site in `/plugins/marketplace.json` (spec §51.6). */
+export const offered = () => {
+  offeredList ??= fetch("./plugins/marketplace.json").then((response) => (response.ok ? response.json().then((d) => parseMarketplace(d)?.plugins ?? []) : [])).catch(() => []);
+  return offeredList;
 };
 export function prepare() {
   compiler ??= catalog().then((catalog) => {
@@ -61,7 +67,7 @@ export const users = new Users(library.database), bodies = new Bodies(library.da
 /** The audio files of the songs. */
 export const materials = new Materials(library, bodies, coder(), () => session.moduleChanged());
 /** The folder `Plugins`. */
-export const plugins = new Plugins(library.database, bodies, { catalog, download: (module, form) => fetchFile(`wasm/plugins/dsp/${module}/plugin.${form}`) });
+export const plugins = new Plugins(library.database, bodies, { catalog, download: (module, form) => fetchFile(`wasm/plugins/dsp/${module}/plugin.${form}`), offered });
 /** The sound server of this computer (spec §71). */
 export const server = new SoundServer(library.database, bodies, {
   remote: async () => new Uint8Array(await (await fetchFile("wasm/remote.wasm")).arrayBuffer()),

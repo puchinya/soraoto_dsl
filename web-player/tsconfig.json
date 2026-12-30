@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "skipLibCheck": true
   },
-  "include": ["*.ts", "src/**/*.ts", "src/**/*.vue", "scripts/*.ts", "tests/**/*.ts", "bench/*.ts"]
+  "include": ["*.ts", "src/**/*.ts", "src/**/*.vue", "scripts/*.ts", "worker/**/*.ts", "tests/**/*.ts", "bench/*.ts"]
 }

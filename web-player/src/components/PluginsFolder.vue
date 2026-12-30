@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { library } from "../core/page.ts";
 import { PRESETS, type Resource, nameOfPreset } from "../core/plugin/bodies.ts";
+import { type OfferedPlugin, offeredDescription } from "../core/plugin/offered.ts";
 import type { PluginRow } from "../core/plugin/plugins.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
@@ -14,9 +15,11 @@ import { addPlugins, sizeText, soundFrom, usePluginActions } from "./pluginActio
 
 /** `Plugins` in the list: what comes from the site, and what the user added. Only the second folder goes to Google Drive. */
 const { find } = defineProps<{ find: string }>();
-const { t } = useI18n(), desk = useDesk(), files = useLibrary(), actions = useActions(), own = usePluginActions(), over = ref(false);
+const { t, locale } = useI18n(), desk = useDesk(), files = useLibrary(), actions = useActions(), own = usePluginActions(), over = ref(false);
 interface Folder { home: string; name: string; plugin?: PluginRow; places: { name: string; list: Resource[] }[]; users: number; size: number }
 const wanted = (...words: string[]) => words.join(" ").toLowerCase().includes(find.trim().toLowerCase()), standard = computed(() => files.plugins.filter((p) => p.origin === "standard" && wanted(p.name)));
+const offered = computed(() => files.offered.filter((o) => wanted(o.displayName, o.name, o.id, ...Object.values(o.descriptions), ...o.keywords)));
+const installedOf = (o: OfferedPlugin) => files.plugins.find((p) => p.origin === "user" && p.plugin === o.id && !p.gone);
 const folders = computed<Folder[]>(() => {
   const rows = files.plugins.filter((p) => p.origin === "user"), homes = new Set([...rows.filter((p) => !p.gone).map((p) => `user:${p.plugin}`), ...files.resources.map((r) => r.home)]);
   return [...homes].map((home): Folder => {
@@ -40,6 +43,22 @@ const dropped = (e: DragEvent) => { over.value = false; const list = [...e.dataT
         <IconButton small icon="more" :label="t('menu.of', { name: p.name })" @click="own.pluginMenu(p, $event.currentTarget as HTMLElement, () => {})" />
       </div>
       <p v-if="!standard.length" class="none">{{ t(find ? "explorer.nothing" : "folder.notYet") }}</p>
+    </details>
+    <details v-if="files.offered.length" class="folder" data-folder="offered" open><summary>{{ t("folder.offered") }}<small>{{ t("folder.offeredHint") }}</small></summary>
+      <div v-for="o in offered" :key="o.id" class="offered-item" :data-offered-id="o.id">
+        <div class="item">
+          <button type="button" :title="o.author" @click="own.aboutOffered(o)"><AppIcon name="plugins" /><span><b>{{ o.displayName }}</b><small>{{ o.version }} · {{ sizeText(o.size) }}</small></span></button>
+          <span v-if="installedOf(o) && installedOf(o)!.sha256 === o.sha256" class="dim offered-state">{{ t("folder.installed") }}</span>
+          <button v-else-if="files.coming[o.id] === undefined" type="button" class="go offered-btn" :data-download="o.id" @click="own.getOffered(o)">{{ t(installedOf(o) ? "folder.update" : "folder.download") }}</button>
+        </div>
+        <p class="dim offered-desc">{{ offeredDescription(o, locale) }}</p>
+        <div v-if="files.coming[o.id] !== undefined" class="job" :data-coming="o.id">
+          <span>{{ t("folder.downloading") }} · {{ Math.floor(files.coming[o.id] * 100) }}%</span>
+          <button type="button" class="link" @click="files.cancelOffered(o.id)">{{ t("folder.stop") }}</button>
+          <progress max="1" :value="files.coming[o.id]" :aria-label="o.displayName" />
+        </div>
+      </div>
+      <p v-if="!offered.length" class="none">{{ t(find ? "explorer.nothing" : "folder.offeredEmpty") }}</p>
     </details>
     <details class="folder" data-folder="user" open><summary>{{ t("folder.user") }}<small>{{ t(backed ? "folder.backed" : "folder.notBacked") }}</small></summary>
       <button v-if="!backed" type="button" class="link" @click="desk.settings = 'sync'">{{ t("folder.setUp") }}</button>

@@ -7,7 +7,7 @@ Give each note of a melody its word or syllable.
 | Instrument | How it sings |
 |---|---|
 | “vocal ah” of SuperSynth | A long “ah”. It does not speak the words |
-| A singing instrument | Sings the words. [Connect the sound server](sound-server.md) to use VOICEVOX |
+| A singing instrument | Sings the words. Use [DiffSinger](diffsinger.md) in the browser, or [connect the sound server](sound-server.md) to use VOICEVOX |
 
 You can add lyrics to the notes of any track. You can also write the melody and lyrics first and choose a singing instrument later.
 
@@ -37,7 +37,7 @@ When you add, delete or move notes, the words stay with their notes.
 
 ## Correct the timing of phonemes {#phonemes}
 
-A phoneme is the smallest part of a sung sound, such as the “s” and the “a” of “sa”. You can make a consonant begin earlier, or let a vowel come later. This works only with a singing instrument whose phonemes can move. VOICEVOX does not support it yet.
+A phoneme is the smallest part of a sung sound, such as the “s” and the “a” of “sa”. You can make a consonant begin earlier, or let a vowel come later. This works only with a singing instrument whose phonemes can move, such as [DiffSinger](diffsinger.md). VOICEVOX does not support it yet.
 
 1. In the [Automation/MIDI area](automation.md#lane) below the piano roll, choose **Phoneme timing**. If it is not in the list, the instrument cannot do it.
 2. Once the sound is made, the names of the phonemes and the lines between them appear over the waveform.

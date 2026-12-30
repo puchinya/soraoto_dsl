@@ -1,4 +1,5 @@
 // The screens that plugins bring along, on the page with the real threads.
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
@@ -297,4 +298,43 @@ test("a plugin screen speaks Japanese", async ({ browser }) => {
   await open(page); await show(page, "Lead");
   await expect(button(device(page, "Sketch"), "録音する")).toBeVisible(); await expect(device(page, "Sketch").getByRole("tab", { name: "波形" })).toBeVisible();
   await page.context().close();
+});
+
+test("an offered plugin can be downloaded from the Plugins tab and used with its renderer", async ({ page }) => {
+  const pkg = readFileSync(new URL("../../../build/engine/singer.soraotoplug", import.meta.url));
+  const sha256 = createHash("sha256").update(pkg).digest("hex");
+  const offer = {
+    id: "soraoto.example.singer", name: "example-singer", displayName: "Example Singer", descriptions: { en: "Example offered singing plugin" },
+    category: "vocal", kind: "instrument", format: "soraotoplug", author: "soraotoDSL", version: "0.1.0",
+    license: "MIT", keywords: ["vocal"], size: pkg.length, sha256,
+    source: { source: "github-release", repo: "puchinya/example-singer", tag: "v0.1.0", asset: "singer.soraotoplug" },
+    manual: "diffsinger",
+  };
+  const marketplace = { name: "soraoto-official", owner: { name: "soraotoDSL", url: "https://github.com/puchinya/soraoto_dsl" }, plugins: [offer] };
+  let relayHits = 0;
+  await page.route("**/plugins/marketplace.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(marketplace) }));
+  await page.route(`**/plugins/marketplace/${sha256}`, (r) => {
+    relayHits++;
+    return r.fulfill({ status: 200, contentType: "application/zip", headers: { "Cross-Origin-Resource-Policy": "same-origin", "Content-Length": String(pkg.length) }, body: pkg });
+  });
+  await page.goto("./");
+  await page.locator("#newSong").click();
+  await plugins(page);
+  const offered = page.locator("[data-folder=offered]");
+  await expect(offered.locator('[data-offered-id="soraoto.example.singer"]')).toBeVisible();
+  expect(relayHits).toBe(0);
+  await offered.locator('[data-offered-id="soraoto.example.singer"] > .item > button').first().click();
+  await expect(page.locator("dialog.ask")).toContainText("Example Singer 0.1.0");
+  await expect(page.locator("dialog.ask")).toContainText(sha256);
+  await button(page.locator("dialog.ask"), "Close").click();
+  await offered.locator('[data-download="soraoto.example.singer"]').click();
+  await expect(offered.locator('[data-offered-id="soraoto.example.singer"]')).toContainText("Installed", { timeout: 20_000 });
+  expect(relayHits).toBe(1);
+  const plug = user(page).locator('[data-home="user:soraoto.example.singer"]');
+  await expect(plug).toBeVisible();
+  await button(plug, "Menu of Example Singer").click();
+  await page.getByRole("menuitem", { name: "Use in a new track" }).click();
+  await added(page);
+  await expect.poll(() => text(page)).toContain('import plugin ExampleSinger from "./Plugins/soraoto.example.singer.soraotoplug"');
+  await expect(page.locator("#problemsBtn")).toHaveText(/No errors/);
 });

@@ -4,6 +4,7 @@ import { type CatalogEntry, catalogEntry } from "../../../engine/compiler/catalo
 import { descriptorOf } from "../../../engine/host/descriptor.ts";
 import { bodies, library, openPlugin, plugins, session, shelfOf } from "../core/page.ts";
 import { PRESETS, type Resource, addToSlot, nameOfPreset, presetPath } from "../core/plugin/bodies.ts";
+import { type OfferedPlugin, offeredDescription } from "../core/plugin/offered.ts";
 import { type PluginRow, importPath, moduleOf } from "../core/plugin/plugins.ts";
 import { packageOf, textsOf } from "../core/plugin/packages.ts";
 import type { Served, ServerFile } from "../core/plugin/server.ts";
@@ -87,13 +88,42 @@ export function usePluginActions() {
   /** What the plugin says about itself. Nobody has checked it. */
   const about = async (p: PluginRow) => {
     const [name, entry] = (p.origin === "standard" && Object.entries(files.catalog).find(([, e]) => e.id === p.plugin)) || [];
+    const offer = files.offered.find((o) => o.id === p.plugin);
     let licenses: LicenseShown[] | undefined, missing = "";
     try {
       const opened = entry ? undefined : await plugins.installed(p.plugin, true), it = entry ?? catalogEntry(descriptorOf(opened!.module), "");
       licenses = licensesOf(it, opened ? (await packageOf(it, async () => opened)).files : textsOf(it), p.name);
     } catch (e) { missing = t("licenses.missing", { reason: reason(e) }); }
-    return desk.ask({ title: `${p.name} ${p.version}`, text: [t("folder.vendor", { vendor: p.vendor }), `ID: ${p.plugin}`, `${p.form === "wasm" ? ".wasm" : ".soraotoplug"} · ${sizeText(p.size)}`, p.origin === "standard" ? t("folder.standardHint") : t("modules.users", { n: library.usersOf(p.plugin).length }), `SHA-256: ${p.sha256}`, ...(missing ? ["", missing] : [])].join("\n"), ok: t("screen.close"), tells: true, page: name && DEVICES[name], licenses, fields: [] });
+    return desk.ask({ title: `${p.name} ${p.version}`, text: [t("folder.vendor", { vendor: p.vendor }), `ID: ${p.plugin}`, `${p.form === "wasm" ? ".wasm" : ".soraotoplug"} · ${sizeText(p.size)}`, p.origin === "standard" ? t("folder.standardHint") : t("modules.users", { n: library.usersOf(p.plugin).length }), `SHA-256: ${p.sha256}`, ...(missing ? ["", missing] : [])].join("\n"), ok: t("screen.close"), tells: true, page: (name && DEVICES[name]) || offer?.manual, licenses, fields: [] });
   };
+  /** Shows metadata of an offered plugin from `/plugins/marketplace.json` before downloading. */
+  const aboutOffered = (offer: OfferedPlugin) => desk.ask({
+    title: `${offer.displayName} ${offer.version}`,
+    text: [
+      t("folder.vendor", { vendor: offer.author }),
+      `ID: ${offer.id}`,
+      `${offer.format === "wasm" ? ".wasm" : ".soraotoplug"} · ${sizeText(offer.size)}`,
+      offeredDescription(offer, String(i18n.global.locale.value)),
+      t("folder.license", { license: offer.license }),
+      offer.repository,
+      `SHA-256: ${offer.sha256}`,
+    ].filter(Boolean).join("\n"),
+    ok: t("screen.close"),
+    tells: true,
+    page: offer.manual,
+    fields: [],
+  });
+  /** Downloads and installs (or updates) an offered plugin chosen by the user. */
+  async function getOffered(offer: OfferedPlugin) {
+    const was = files.plugins.find((p) => p.origin === "user" && p.plugin === offer.id && !p.gone);
+    try {
+      const row = await files.downloadOffered(offer);
+      if (row) say(was ? "said.pluginUpdated" : "said.pluginAdded", { name: row.name, version: row.version });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      fail(offer.displayName, e);
+    }
+  }
   async function remove(p: PluginRow) {
     const users = library.usersOf(p.plugin), own = files.resources.filter((r) => r.home === `user:${p.plugin}`), { titleOf } = await import("../core/library.ts");
     const got = await desk.ask({
@@ -125,5 +155,5 @@ export function usePluginActions() {
       { label: t("menu.remove", { name: shown }), red: true, async run() { if (await desk.ask({ title: t("ask.erase", { name: shown }), text: t(preset ? "folder.presetGone" : "folder.fileGone"), ok: t("ask.eraseOk"), red: true, fields: [] })) await shelfOf(r.home).drop(r).catch((e) => fail(shown, e)); } },
     ]);
   }
-  return { pluginMenu, addFile, fileMenu, about };
+  return { pluginMenu, addFile, fileMenu, about, aboutOffered, getOffered };
 }

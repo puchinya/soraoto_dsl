@@ -2,6 +2,16 @@
 
 Besides the standard instruments and effects, you can add plugins made for soraoto.
 
+## Download available plugins {#more}
+
+Larger plugins, such as [DiffSinger](diffsinger.md), are downloaded only when you choose them.
+
+1. Click :icon-plugins: **Plugins** at the bottom of the list on the left.
+2. Under **Available plugins**, click **Download** next to the plugin you want.
+3. Click **Stop** to cancel while it is downloading.
+
+Once finished, it appears under **User** and works offline. When a newer version is published, **Update** appears. Opening a song that uses a plugin you have not downloaded yet does not download it automatically; download it here first.
+
 ## Add a plugin {#add}
 
 ![Plugins in the list on the left](../figures/en/plugin-folder.webp)

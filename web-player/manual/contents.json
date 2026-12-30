@@ -1020,7 +1020,8 @@
               "wasm",
               "追加",
               "拡張",
-              "ファイル"
+              "ファイル",
+              "ダウンロード"
             ],
             "en": [
               "vst",
@@ -1028,7 +1029,36 @@
               "units",
               "wasm",
               "add",
-              "extension"
+              "extension",
+              "download"
+            ]
+          }
+        },
+        {
+          "id": "diffsinger",
+          "words": {
+            "ja": [
+              "DiffSinger",
+              "OpenUtau",
+              "WebGPU",
+              "歌声合成",
+              "ボーカル",
+              "歌",
+              "音源",
+              "ボコーダ",
+              "ouvb",
+              "oudep"
+            ],
+            "en": [
+              "diffsinger",
+              "openutau",
+              "webgpu",
+              "singing",
+              "vocal",
+              "voicebank",
+              "vocoder",
+              "ouvb",
+              "oudep"
             ]
           }
         },
