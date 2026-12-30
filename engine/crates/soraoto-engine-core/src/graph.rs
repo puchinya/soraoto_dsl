@@ -143,7 +143,7 @@ impl Graph {
         if plan.clips.iter().any(|c| c.channel >= channels) {
             return Err(Error::Plan("clip"));
         }
-        if plan.taps.iter().any(|t| t.from >= channels) {
+        if plan.taps.iter().any(|t| t.from >= channels || matches!(t.at, Place::Insert(k) if k >= plan.channels[t.from].inserts.len())) {
             return Err(Error::Plan("tap"));
         }
         let mut edges: Vec<&Edge> = plan.edges.iter().collect();
@@ -236,6 +236,7 @@ impl Graph {
                 Place::PreEffects => mixes[t.from].or(single(t.from)).expect("a tapped channel has a first node"),
                 Place::PreFader => pre[t.from].expect("a tapped channel has a node before its fader"),
                 Place::PostFader => post(t.from),
+                Place::Insert(k) => plan.channels[t.from].inserts[k],
             };
             b.add(Role::Tap(i), Kind::Mix(None), vec![Input { node, delay: 0, gain: Gain::new(&t.gain, time) }]);
         }

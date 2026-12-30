@@ -36,6 +36,6 @@ export function memoryHands() {
 }
 export function rendersFor(services: Pick<Services, "studio" | "compile">, { patience, ...more }: Partial<Services> & { /** Milliseconds that a question waits. */ patience?: number } = {}) {
   const memory = memoryHands(), counted = { renders: 0 };
-  const renders = new Renders({ ...services, hands: memory.hands, folder: "renders/tab", room: async () => 2 ** 34, world: () => "", missing: async () => [], listening: (...a) => { counted.renders++; return listening(...a); }, ...more });
+  const renders = new Renders({ ...services, hands: memory.hands, folder: "renders/tab", room: async () => 2 ** 34, world: () => "", missing: async () => [], unsteady: async () => [], listening: (...a) => { counted.renders++; return listening(...a); }, ...more });
   return { renders, asks: new Questions(services.studio.session, patience), counted, ...memory, writers: () => ({ open: (_: unknown, options: Parameters<typeof wavWriter>[0]) => wavWriter(options), close() {} }) };
 }

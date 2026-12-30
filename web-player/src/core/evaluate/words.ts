@@ -1,6 +1,6 @@
 // How clearly the words of a voice come through: consonants, vowels, where one syllable ends, and what the other tracks cover. Estimates from the sound, and no test with ears.
 import { RATE, transform } from "./meter.ts";
-import type { LineOf } from "./notes.ts";
+import type { LineOf } from "./score.ts";
 import type { Row } from "./sound.ts";
 import type { NoteSung } from "./vocal.ts";
 import { COLOURS, FINE_STEP, MARGIN, type Voice } from "./voice.ts";

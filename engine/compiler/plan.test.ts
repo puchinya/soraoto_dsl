@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Curve, Key } from "../host/types.ts";
 import { makeCatalog } from "../build-catalog.ts";
 import { compile } from "./index.ts";
-import { buildPlan, withTaps } from "./plan.ts";
+import { buildPlan, withTaps, withTapsAt } from "./plan.ts";
 
 const catalog = makeCatalog();
 const read = (source: string) => {
@@ -45,6 +45,7 @@ const NOTES = "@1 c4 | c4 |";
     section A 1 { P { @1 c4 | } } section B 1 { P { @1 c4 | } P.mute { true } } arrangement { A B }`), before = withTaps(made, ["Echo", "P"], "pre_fader").taps!, after = withTaps(made, ["P"], "post_fader").taps!;
   assert.deepEqual([before[0], before[1].from, before[1].at, keys(before[1].gain).at(0), keys(before[1].gain).some(([b, v]) => b === 4 && v === -200)], [{ from: made.at("Echo"), at: 1, gain: -200 }, made.at("P"), 1, [0, 0], true]);
   assert.deepEqual(after, [{ from: made.at("P"), at: 2, gain: 0 }]); assert.equal(made.plan.taps, undefined);
+  assert.deepEqual(withTapsAt(made, [{ name: "P", tap: 1 }]).taps, [{ from: made.at("P"), at: 3, insert: 1, gain: withTaps(made, ["P"], "pre_fader").taps![0].gain }]);
 }
 { // Groups carry their members, and the effects keep their order.
   const { channel, edge, sources } = make(`group Band { gain: -2db effects { EQ { band1_enabled: true } Compressor { } EQ { } }

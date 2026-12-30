@@ -32,7 +32,8 @@ export interface Plan {
   tracks: PlanTrack[];
   clips?: PlanClip[];
   /** Channels that `render` also gives one by one: 0 before the inserts, 1 before the fader, 2 behind it. */
-  taps?: { from: number; at: number; gain: Curve }[];
+  /** `at`: 0 before the effects, 1 before the fader, 2 behind it, 3 behind the plugin `insert` of the channel. */
+  taps?: { from: number; at: number; insert?: number; gain: Curve }[];
 }
 
 export type Value = number | string | boolean;

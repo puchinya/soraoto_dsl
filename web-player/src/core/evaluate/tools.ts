@@ -14,7 +14,7 @@ import { RATE, WIDTH } from "./meter.ts";
 import { NOTE_ABOUT, type NoteAbout, readNotes, readNumbers } from "./notes.ts";
 import { type Range, barsOf, noteName, rangeOf, sectionName, textOfRange } from "./places.ts";
 import type { Kept, Outcome, RenderJob, Renders } from "./renders.ts";
-import { type Row, SOUND_ABOUT, type SoundAbout, character, compared, faults, levelOf, measure, resonances, summary, unheard } from "./sound.ts";
+import { type Row, SOUND_ABOUT, type SoundAbout, character, compared, perEffect, faults, levelOf, measure, resonances, summary, unheard } from "./sound.ts";
 import { COLUMNS, COUNTS, type NoteSung, findings, noteRows, overall, stretch, sungCompared, tracksIn, vocal } from "./vocal.ts";
 import { CLEAR_COLUMNS, LIMITS, type NoteClear, allClear, clearCompared, clearRows, clearly, unclear } from "./words.ts";
 import { PHRASE_NAMES, type Phrase } from "./trial.ts";
@@ -25,7 +25,7 @@ const NONE = fail("no_song", "No song is open. Use list_songs and open_song, or 
 const EMPTY = fail("song_has_mistakes", "The song has no bars yet, or mistakes. Use check_song.");
 /** Seconds that a call may wait for a render. Some agents give up a call after about 20. */
 const WAIT = 8;
-const BY = ["whole", "section", "bar", "channel"] as const;
+const BY = ["whole", "section", "bar", "channel"] as const, EFFECT = "effect";
 const ABOUT = [...SOUND_ABOUT, "vocal", "words", ...NOTE_ABOUT];
 /** Topics of one call. More would leave too little room for each. */
 const TOGETHER = 6;
@@ -123,7 +123,7 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
 
   /** One topic of measure_song. */
   const one = async ({ about, render, from_bar, to_bar, section, channel, by = "whole", worst, compare_to, from }: Record<string, unknown>): Promise<object> => {
-    const notes = NOTE_ABOUT.includes(about as NoteAbout), words = about === "words", sings = words || about === "vocal", ways: readonly string[] = sings ? ["whole", "note"] : BY;
+    const notes = NOTE_ABOUT.includes(about as NoteAbout), words = about === "words", sings = words || about === "vocal", ways: readonly string[] = sings ? ["whole", "note"] : about === "effects" ? [...BY, EFFECT] : BY;
     if (!ABOUT.includes(about as string)) return { error: `Topics: ${ABOUT.join(", ")}` };
     if (!ways.includes(by as string)) return { error: `by is one of ${ways.join(", ")}` };
     if (sings && compare_to !== undefined && compare_to !== "") return { error: `${about} does not compare bars. compare_renders with about: ${about} compares two renders.` };
@@ -139,8 +139,8 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
     if (notes) {
       const track = channel === undefined || channel === "" ? undefined : song.tracks.find((t) => t.name.toLowerCase() === String(channel).toLowerCase())?.name;
       if (channel && track === undefined) return fail("not_found", `No such track. Tracks: ${cut(song.tracks.map((t) => t.name).join(", "), 800)}`);
-      const { rows, missing } = readNumbers(song, { about: about as NoteAbout, range, channel: track, by: how, compare: other }, line, most !== undefined);
-      return { ...head, ...rowsFrom(most ? rows.slice(0, most) : rows, from, 850), ...(missing && { not_measured: missing }), ...(!rows.length && !missing && { note: "Nothing found." }) };
+      const { rows, missing, top } = readNumbers(song, { about: about as NoteAbout, range, channel: track, by: how, compare: other }, line, most !== undefined);
+      return { ...head, ...(from === undefined && top), ...rowsFrom(most ? rows.slice(0, most) : rows, from, 850), ...(missing && { not_measured: missing }), ...(!rows.length && !missing && { note: "Nothing found." }) };
     }
     if (words) {
       const out = await clearIn(k!, channel, range);
@@ -168,6 +168,13 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
     }
     const name = channelIn(k!, channel);
     if (typeof name !== "string") return name;
+    if (by === EFFECT) {
+      const kept = k!.heard.channels.find((c) => c.tables.steps), own = channel === undefined || channel === "" ? kept : k!.heard.channels.find((c) => c.name === name);
+      if (!own?.tables.steps) return fail("not_rendered", `${k!.id} did not measure each effect${own ? ` of ${own.name}` : ""}.`, `Call render_song with each_effect: ${own?.name ?? "the channel"}.`);
+      if (other) return { error: "by: effect does not compare bars. Ask for each of them." };
+      const rows = perEffect(k!.heard, own.name, range);
+      return { ...head, channel: own.name, ...(from === undefined && { how: "Heard before and behind each effect. gain_db: out against in for each 10 ms, with make-up gain." }), ...rowsFrom(most ? rows.slice(0, most) : rows, from, 1050) };
+    }
     const one = channel === undefined || channel === "" ? undefined : name, rows = measure(k!.heard, { about: about as SoundAbout, range, channel: one, by: how, compare: other }, most !== undefined);
     if (about === "faults") rows.push(...unheard(k!.heard, range, one).map((n) => ({ fault: "note not heard", track: n.track, bar: n.bar, beat: round(n.beat), note: n.drum ?? noteName(n.pitch ?? 0), line: line(n.event) })));
     let peaks: object = {};
@@ -212,9 +219,9 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
 
   return [{
     name: "render_song", title: "Render the song to judge it", reads: true, foreign: true,
-    description: "Renders the open song silently, measures it and keeps the sound. With edits or text it renders a candidate instead, and the song stays as it is; restore_render takes one over. It only begins, and answers at once with a job. Then call get_render_status with that job until state is done: it gives a number such as r1 for measure_song, listen_to_song, compare_renders and ask_user. The same text is not rendered twice. Another render takes its place. Render the whole song at the end.",
-    input: object({ ...BARS, edits: EDITS("A candidate: the open song with these replacements, as for edit_song."), text: text("A candidate: the whole text of a song. It needs no open song."), revision: text("The revision of the open song that the candidate is for."), before_effects: text("A channel whose sound before its effects is kept, too, to listen to.") }),
-    async run({ from_bar, to_bar, before_effects, edits, text, revision }) {
+    description: "Renders the open song silently, measures it and keeps the sound. With edits or text it renders a candidate; the song stays as it is, and restore_render takes one over. It only begins, and answers at once with a job. Call get_render_status with it until state is done: it gives a number such as r1 for measure_song, listen_to_song, compare_renders and ask_user. The same text is not rendered twice, unless again is true. Another render takes its place. Render the whole song at the end.",
+    input: object({ ...BARS, edits: EDITS("A candidate: the open song with these replacements, as for edit_song."), text: text("A candidate: the whole text of a song. It needs no open song."), revision: text("The revision of the open song that the candidate is for."), before_effects: text("A channel whose sound before its effects is kept, too, to listen to."), each_effect: text("A channel whose effects are measured one by one, for measure_song with by: effect."), again: { type: "boolean", description: "Renders the same once more, to hear how much a sound differs by itself." } }),
+    async run({ from_bar, to_bar, before_effects, each_effect, again, edits, text, revision }) {
       const candidate = engaged() ?? await playable({ edits, text, revision });
       if (candidate && "error" in candidate) return candidate;
       const now = candidate ?? await ready();
@@ -222,11 +229,12 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
       const { song } = now.made, some = from_bar !== undefined || to_bar !== undefined, range = some ? rangeOf(song, { from_bar, to_bar }) : undefined;
       if (!barsOf(song).length) return fail("song_has_mistakes", "The song has no bars yet.", "Add a section with notes.");
       if (range && "error" in range) return range;
-      const name = before_effects ? song.channels.find((c) => c.name.toLowerCase() === String(before_effects).toLowerCase())?.name : undefined;
-      if (before_effects && name === undefined) return fail("not_found", `No such channel. Channels: ${cut(song.channels.map((c) => c.name).join(", "), 800)}`);
-      return begun(renders.song({ range, before: name === undefined ? [] : [name], candidate }), ({ kept: [k] }) => {
+      const called = (v: unknown) => (v ? song.channels.find((c) => c.name.toLowerCase() === String(v).toLowerCase()) : undefined), name = called(before_effects)?.name, chain = called(each_effect);
+      if (chain && !chain.effects.length && !chain.ducks.length) return fail("not_measurable", `${chain.name} has no effects.`);
+      if ((before_effects && name === undefined) || (each_effect && !chain)) return fail("not_found", `No such channel. Channels: ${cut(song.channels.map((c) => c.name).join(", "), 800)}`);
+      return begun(renders.song({ range, before: name === undefined ? [] : [name], each: chain?.name, again: again === true, candidate }), ({ kept: [k] }) => {
         const seconds = k.heard.channels[0].tables.post.frames / RATE;
-        return { render: k.id, ...textOfRange(k.heard.song, k.heard.range), length_seconds: round(seconds, 1), ...summary(k.heard), ...(name !== undefined && { before_effects: name }), ...marks(k), ...(lost(k) || {}), ...(!k.sound && { sound_not_kept: cut(k.silent ?? "", 200) }) };
+        return { render: k.id, ...textOfRange(k.heard.song, k.heard.range), length_seconds: round(seconds, 1), ...summary(k.heard), ...(name !== undefined && { before_effects: name }), ...(chain && { each_effect: chain.name }), ...(k.varies.length > 0 && { may_vary: cut(k.varies.join(", "), 200) }), ...marks(k), ...(lost(k) || {}), ...(!k.sound && { sound_not_kept: cut(k.silent ?? "", 200) }) };
       });
     },
   }, {
@@ -255,10 +263,10 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
     },
   }, {
     name: "measure_song", title: "Measure the song", reads: true, foreign: true,
-    description: "Judges the song in numbers. loudness, dynamics, balance, spectrum, stereo, effects (before and after them), masking and faults need render_song. vocal and words, too: they follow a channel that sings one line. vocal tells of its pitch, timing, breaks and vibrato; words, how clear consonants and vowels are and what covers them. notes, harmony, melody, rhythm and structure read the notes and need no render. It tells what is there, not whether it is good.",
+    description: "Tells in numbers what is there, not whether it is good. loudness, dynamics, balance, spectrum, stereo, effects, masking and faults need render_song. So do vocal (pitch, timing, breaks) and words (how clear they are) of a channel that sings. These read the notes and need no render: notes, harmony, melody, rhythm, structure (sections), phrases, motifs (what comes again), tension (notes that lean on a chord), arrangement (pairs of tracks). Topic evaluate of the skill tells more.",
     input: object({
       about: { anyOf: [{ type: "string", enum: ABOUT }, { type: "array", items: { type: "string", enum: ABOUT }, minItems: 1, maxItems: TOGETHER }], description: "What to measure: one topic in full, or a list of up to 6 in short." }, render: RENDER, ...BARS, section: SECTION,
-      channel: text("A track, bus or group. The master when left out; for the notes, all tracks; vocal and words need one that sings."), by: { type: "string", enum: [...BY, "note"], description: "One row for the whole range (when left out), each section, bar or channel. Of vocal and words: whole for what stands out, or note." },
+      channel: text("A track, bus or group. The master when left out; for the notes, all tracks; vocal and words need one that sings."), by: { type: "string", enum: [...BY, "note", EFFECT], description: "whole when left out. note: of vocal and words. effect: of effects, for the channel that render_song had as each_effect." },
       worst: whole("Only so many rows, the most remarkable first."), compare_to: text("Bars such as 9-16, or a section. Gives the difference to them."), from: whole("Goes on with a long answer: its next_from."),
     }, "about"),
     async run({ about, ...input }) {
@@ -353,11 +361,12 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
         const { rows, ...count } = sungCompared(was.notes, is.notes, linesOf(b));
         return { before: a.id, after: b.id, bars: textOfRange(b.heard.song, range).bars, channel: is.name, sound: was.from === is.from ? is.from : [was.from, is.from], ...marks(b), ...count, ...rowsFrom(rows as Row[], from, 900), ...(!(rows as Row[]).length && { note: "No note is sung differently." }) };
       }
+      const same = a.source === b.source && a.modules === b.modules, vary = [...new Set([...a.varies, ...b.varies])];
       let only: string | undefined;
       if (channel !== undefined && channel !== "") { const name = channelIn(b, channel); if (typeof name !== "string") return name; only = name; }
-      const other = a.begin !== b.begin, { rows, master_db } = compared(a.heard, b.heard, range, other ? 1 : 0.1, only), lines = differentLines(a.source, b.source).map((l) => ({ line: l.line, ...(l.was !== undefined && { was: cut(l.was, 120) }), ...(l.now !== undefined && { now: cut(l.now, 120) }) })), said = some(lines, 400);
+      const other = a.begin !== b.begin, { rows, master_db } = compared(a.heard, b.heard, range, other ? 1 : 0.1, only), itself = same ? undefined : [a, b].flatMap((k) => { const twin = renders.all.find((x) => x !== k && x.kind !== "trial" && x.source === k.source && x.modules === k.modules && x.begin === k.begin && x.heard.range.from <= range.from && x.heard.range.to >= range.to); return twin ? [compared(twin.heard, k.heard, range, 0.1, only).rows.slice(0, 3)] : []; })[0], lines = differentLines(a.source, b.source).map((l) => ({ line: l.line, ...(l.was !== undefined && { was: cut(l.was, 120) }), ...(l.now !== undefined && { now: cut(l.now, 120) }) })), said = some(lines, 400);
       return {
-        before: a.id, after: b.id, bars: textOfRange(b.heard.song, range).bars, master_loudness_db: master_db, ...(other && { different_start: true }), ...marks(b), ...rowsFrom(rows, from, 550), ...(!rows.length && { note: `Nothing differs by ${other ? 1 : 0.1} dB or more.` }),
+        before: a.id, after: b.id, bars: textOfRange(b.heard.song, range).bars, master_loudness_db: master_db, ...(other && { different_start: true }), ...(same && { same_song: true, means: other ? "The renders began at different bars." : "The song is the same, so this is how much its sound differs by itself." }), ...((a.world === null || a.world !== b.world) && { plugins_or_files: a.world === null || b.world === null ? "may differ, as a sound server is used" : "changed" }), ...(vary.length > 0 && { may_vary: cut(vary.join(", "), 150) }), ...marks(b), ...rowsFrom(rows, from, itself?.length ? 400 : 550), ...(itself && { differs_by_itself: itself.length ? itself : "not by 0.1 dB" }), ...(!rows.length && { note: `Nothing differs by ${other ? 1 : 0.1} dB or more.` }),
         ...(from === undefined && { different_lines: said.shown, ...(said.more && { more_lines: said.more }) }), ...(a.modules !== b.modules && { shared_modules_differ: true }),
       };
     },

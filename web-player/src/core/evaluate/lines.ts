@@ -1,6 +1,6 @@
 // Lines of texts: where a note is written, and which lines differ.
 import { SONG, moduleOf } from "../song.ts";
-import type { LineOf } from "./notes.ts";
+import type { LineOf } from "./score.ts";
 
 const startsOf = (text: string) => { const out = [0]; for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) out.push(i + 1); return out; };
 /** `modules`: names and texts of the shared modules. The place in the song counts first, as only that can be edited there. */

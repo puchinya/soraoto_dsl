@@ -497,6 +497,25 @@ fn taps_before_the_effects_and_the_fader() {
 }
 
 #[test]
+fn taps_behind_each_insert() {
+    let mut song = Song::new(vec![channel("t", Some(0), &[1, 2]), channel("master", None, &[])], vec![edge("a", 0, 1)], vec![], || vec![Box::new(Counter(0)), Echo::new(64, 700, 0.5), Echo::new(333, 1000, 0.25)]);
+    for at in [Place::PreEffects, Place::Insert(0), Place::Insert(1), Place::PreFader] {
+        song.plan.taps.push(Tap { from: 0, at, gain: Curve::constant(0.0) });
+    }
+    let (out, taps) = tapped(&song, 2, 12_800, 200);
+    assert!(bits(&taps[2]) == bits(&taps[3]), "the last one is what the fader gets");
+    // The song fades in where it starts within itself.
+    let begun = 4800;
+    assert!(difference(&taps[3][begun..].to_vec(), &out[begun..].to_vec()) < 1e-6, "{}", difference(&taps[3][begun..].to_vec(), &out[begun..].to_vec()));
+    // Every tap is as late as the master, so the echoes are all that differs.
+    let echo = |x: &Pcm, by: usize, gain: f32| (by..x.len()).map(|i| [0, 1].map(|c| x[i][c] + x[i - by][c] * gain)).collect::<Pcm>();
+    assert!(difference(&echo(&taps[0], 700, 0.5), &taps[1][700..].to_vec()) < 1e-6);
+    assert!(difference(&echo(&taps[1], 1000, 0.25), &taps[2][1000..].to_vec()) < 1e-6);
+    song.plan.taps[1].at = Place::Insert(2);
+    assert!(soraoto_engine_core::graph::Graph::new(&song.plan, &[0, 64, 333], &soraoto_engine_core::time::TimeMap::new(48000.0, &song.plan.tempo, &song.plan.meter).unwrap()).is_err());
+}
+
+#[test]
 fn unity_gain_passes_the_signal_unchanged() {
     let song = Song::new(vec![channel("t", Some(0), &[]), channel("bus", None, &[]), channel("master", None, &[])], vec![edge("a", 0, 1), edge("b", 1, 2)], vec![], || vec![Box::new(Counter(0))]);
     let pcm = song.render(2, 0, None, 100);
