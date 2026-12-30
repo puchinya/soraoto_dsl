@@ -22,7 +22,7 @@ import { type Shown, SHOWN, type Written } from "./context.ts";
 import { i18n } from "../../i18n/index.ts";
 
 export interface Where { channel: string; device: Device; index: number | null; entry: CatalogEntry | undefined; node: DeviceNode | undefined; find(file: Song): DeviceNode | undefined; color: string }
-const EMPTY: View = { states: {}, running: null, failed: {}, choices: {}, drawings: {}, slots: {}, presets: [], broken: null, missing: [] };
+const EMPTY: View = { states: {}, running: null, failed: {}, choices: {}, drawings: {}, slots: {}, uploading: {}, presets: [], broken: null, missing: [] };
 
 export function usePanel(where: ComputedRef<Where>) {
   const desk = useDesk(), actions = useActions(), panel = shallowRef<Panel | null>(null), view = shallowRef<Readonly<View>>(EMPTY), pictures = new Map<string, string>();

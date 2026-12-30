@@ -9,7 +9,7 @@ import type { Catalog } from "../../../engine/compiler/index.ts";
 /** What the browser keeps and which files are open. */
 export const useLibrary = defineStore("library", () => {
   const shelf = shallowRef(library.shelf), open = shallowRef(studio.desk), catalog = shallowRef<Catalog>({}), synced = shallowRef(sync.state);
-  const offered = shallowRef<readonly OfferedPlugin[]>([]), coming = ref<Record<string, number>>({});
+  const offered = shallowRef<readonly OfferedPlugin[]>([]), coming = ref<Record<string, number>>({}), adding = ref<Record<string, { name: string; share: number }>>({});
   const aborts = new Map<string, AbortController>();
   library.listen((next) => { shelf.value = next; });
   studio.listen((next) => { open.value = next; });
@@ -44,8 +44,13 @@ export const useLibrary = defineStore("library", () => {
     }
   }
   function cancelOffered(id: string) { aborts.get(id)?.abort(); }
+  function setAdding(home: string, state: { name: string; share: number } | null) {
+    const next = { ...adding.value };
+    if (state) next[home] = state; else delete next[home];
+    adding.value = next;
+  }
   /** Contents of audio files that are not in this browser. */
   const gone = shallowRef(materials.away);
   materials.listen(() => { gone.value = materials.away; });
-  return { gone, assetsOf: (song: string) => library.assetsOf(song), plugins, resources, away, offered, coming, downloadOffered, cancelOffered, shelf, open, catalog, sync: synced, settings: computed(() => shelf.value.settings), device: computed(() => shelf.value.device) };
+  return { gone, assetsOf: (song: string) => library.assetsOf(song), plugins, resources, away, offered, coming, adding, downloadOffered, cancelOffered, setAdding, shelf, open, catalog, sync: synced, settings: computed(() => shelf.value.settings), device: computed(() => shelf.value.device) };
 });

@@ -208,7 +208,10 @@ test("an offered plugin downloads on demand with progress, allows its trusted re
 test("a file that does not fit leaves nothing behind", async () => {
   const s = setUp({ room: 40 << 20 }), slot = { id: "models", name: "Models", extensions: ["bin"], max_bytes: 1 << 30, max_count: 1 };
   await assert.rejects(addToSlot(s.bodies, "user:x", slot, "a.bin", new Blob([new Uint8Array(9 << 20)])), /no space/); assert.deepEqual([await s.db.all("bodies"), await s.db.all("resources")], [[], []]);
-  await addToSlot(s.bodies, "user:x", slot, "a.bin", new Blob(["a"])); await assert.rejects(addToSlot(s.bodies, "user:x", slot, "b.bin", new Blob(["b"])), /at most 1/); await assert.rejects(addToSlot(s.bodies, "user:x", slot, "a.txt", new Blob(["b"])), /only \.bin/);
+  const marks: number[] = [];
+  await addToSlot(s.bodies, "user:x", slot, "a.bin", new Blob([new Uint8Array(5 << 20)]), (p) => marks.push(p));
+  assert.equal(marks[0], 0); assert.equal(marks.at(-1), 1); assert.ok(marks.some((p) => p > 0 && p < 1), "chunked progress reported between 0 and 1");
+  await assert.rejects(addToSlot(s.bodies, "user:x", slot, "b.bin", new Blob(["b"])), /at most 1/); await assert.rejects(addToSlot(s.bodies, "user:x", slot, "a.txt", new Blob(["b"])), /only \.bin/);
 });
 
 test("the import of an installed plugin has a free name, and is written once", () => {

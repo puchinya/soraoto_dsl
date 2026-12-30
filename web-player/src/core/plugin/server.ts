@@ -384,11 +384,17 @@ export class SoundServer {
     return {
       all, resources, get, need: get, put: (file) => local.put(file), fits: async () => {},
       bytes: async (sha256) => { const body = await get(sha256); if (!body?.arrayBuffer) throw new Error("the file is missing"); return new Uint8Array(await body.arrayBuffer()); },
-      keep: async (home, path, file) => {
+      keep: async (home, path, file, onProgress) => {
         const plugin = home.slice(7), line = this.#now(), { size } = file;
         if (this.#state.free !== null && size > this.#state.free) throw new Error(`the server has no space for ${(size / 1e6).toFixed(0)} MB`);
+        onProgress?.(0);
         await this.#moves(plugin, path, async (signal, progress) => {
-          for (let offset = 0; offset < size || !offset; offset += PART) { await line.ask(DO.WRITE_FILE, { plugin, path, offset, size, data: new Uint8Array(await file.slice(offset, offset + PART).arrayBuffer()) }, { signal }); progress(Math.min(1, (offset + PART) / size)); }
+          for (let offset = 0; offset < size || !offset; offset += PART) {
+            await line.ask(DO.WRITE_FILE, { plugin, path, offset, size, data: new Uint8Array(await file.slice(offset, offset + PART).arrayBuffer()) }, { signal });
+            const share = Math.min(1, (offset + PART) / Math.max(1, size));
+            progress(share);
+            onProgress?.(share);
+          }
         });
         const row = this.#state.files.find((f) => f.home === home && f.path === path);
         if (!row) throw new Error(`${path} did not arrive`);

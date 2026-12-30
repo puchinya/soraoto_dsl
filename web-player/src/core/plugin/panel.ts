@@ -30,6 +30,8 @@ export interface View {
   drawings: Record<string, Drawing>;
   /** Files of the user by slot, and the presets of the user. */
   slots: Record<string, Resource[]>;
+  /** Files currently being imported into each slot, with progress (0..1). */
+  uploading: Record<string, { name: string; share: number }>;
   presets: Resource[];
   /** Why the instance ended. Then the usual screen takes over. */
   broken: string | null;
@@ -94,7 +96,7 @@ export class Panel {
 
   constructor(entry: CatalogEntry, pack: Package, now: Now, port: Port, backing: Backing) {
     [this.entry, this.package, this.#now, this.#port, this.#backing] = [entry, pack, now, port, backing];
-    this.#view = { states: Object.fromEntries(Object.entries(pack.screen?.states ?? {}).map(([n, all]) => [n, all[0]])), running: null, failed: {}, choices: {}, drawings: {}, slots: {}, presets: [], broken: null, missing: [] };
+    this.#view = { states: Object.fromEntries(Object.entries(pack.screen?.states ?? {}).map(([n, all]) => [n, all[0]])), running: null, failed: {}, choices: {}, drawings: {}, slots: {}, uploading: {}, presets: [], broken: null, missing: [] };
     this.#unlisten = backing.bodies.listen((what) => { if (what === "resources") void this.#shelves(); else if (what === "bodies") void this.#arrived(); });
     void this.#shelves();
     if (pack.screen && Object.keys(pack.screen.states).length) void backing.user.read().then((u) => { const kept = Object.entries(u?.view ?? {}).filter(([n, v]) => pack.screen!.states[n]?.includes(v as string)); if (kept.length) this.#set({ states: { ...this.#view.states, ...Object.fromEntries(kept) as Record<string, string> } }); }, () => {});
@@ -456,8 +458,22 @@ export class Panel {
   // Files of the user and presets
 
   async #keep(slot: string, name: string, body: Blob) {
-    await addToSlot(this.#backing.bodies, this.home, this.entry.slots!.find((x) => x.id === slot)!, name, body);
-    await this.#shelves();
+    let last = -1;
+    const set = (share: number) => {
+      const pct = Math.floor(share * 100);
+      if (pct === last) return;
+      last = pct;
+      this.#set({ uploading: { ...this.#view.uploading, [slot]: { name, share } } });
+    };
+    set(0);
+    try {
+      await addToSlot(this.#backing.bodies, this.home, this.entry.slots!.find((x) => x.id === slot)!, name, body, set);
+      await this.#shelves();
+    } finally {
+      const next = { ...this.#view.uploading };
+      delete next[slot];
+      this.#set({ uploading: next });
+    }
   }
   async import(slot: string, files?: File[]): Promise<boolean> {
     const s = this.entry.slots!.find((x) => x.id === slot)!;

@@ -71,7 +71,11 @@ const dropped = (e: DragEvent) => { over.value = false; const list = [...e.dataT
             <IconButton small icon="more" :label="t('menu.of', { name: r.path })" @click="own.fileMenu(r, $event.currentTarget as HTMLElement, actions.askName, actions.saveBlob)" />
           </div>
         </template>
-        <button v-if="!f.home.startsWith('former:') && !f.home.startsWith('url:')" type="button" class="link" @click="own.addFile(f.home, f.name, $event.currentTarget as HTMLElement)">＋ {{ t("folder.addFile") }}</button>
+        <div v-if="files.adding[f.home]" class="job" role="status" :data-adding="f.home">
+          <span>{{ files.adding[f.home].share >= 0.95 ? t("screen.savingFileOf", { name: files.adding[f.home].name }) : t("screen.addingFileOf", { name: files.adding[f.home].name, percent: Math.floor(files.adding[f.home].share * 100) }) }}</span>
+          <progress max="1" :value="files.adding[f.home].share < 0.95 ? files.adding[f.home].share : undefined" :aria-label="files.adding[f.home].name" />
+        </div>
+        <button v-if="!f.home.startsWith('former:') && !f.home.startsWith('url:')" type="button" class="link" :disabled="!!files.adding[f.home]" @click="own.addFile(f.home, f.name, $event.currentTarget as HTMLElement)">{{ files.adding[f.home] ? t("screen.addingFile") : `＋ ${t("folder.addFile")}` }}</button>
       </details>
       <p v-if="!folders.length" class="none">{{ t(find ? "explorer.nothing" : "folder.empty") }}</p>
     </details>

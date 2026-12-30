@@ -279,3 +279,15 @@ test("a bundled plugin with pictures is opened again after it could not be fetch
   assert.match((await packageOf(known, async () => { throw new Error("offline"); })).problem!, /offline/);
   assert.equal((await packageOf(known, async () => ({ module }))).problem, undefined);
 });
+
+test("importing a file into a slot reports progress and clears uploading on success and failure", async () => {
+  const s = await setUp();
+  const seen: { name: string; share: number }[] = [];
+  s.panel.listen(() => { const u = s.panel.view.uploading.models; if (u) seen.push(u); });
+  const big = new File([new Uint8Array(5 << 20)], "voice.bin");
+  assert.equal(await s.panel.import("models", [big]), true);
+  assert.ok(seen.length >= 2 && seen[0].name === "voice.bin" && seen[0].share === 0 && seen.at(-1)!.share === 1);
+  assert.equal(s.panel.view.uploading.models, undefined, "cleared after completion");
+  assert.equal(await s.panel.import("models", [new File(["x"], "bad.txt")]), false);
+  assert.equal(s.panel.view.uploading.models, undefined, "cleared after error");
+});
