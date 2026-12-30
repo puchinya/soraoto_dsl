@@ -143,7 +143,25 @@ export function usePluginActions() {
     try {
       const entry = await entryOf(home), slots = entry?.slots ?? [], served = home.startsWith("server:") ? useServer().state.files.filter((f) => f.home === home) : null;
       const offers = served ? slots.flatMap((s) => (s.downloads ?? []).filter((d) => !d.unavailable && !served.some((f) => f.path === `${s.id}/${d.name}`)).map((d) => ({ label: `${d.title} (${t("server.get")})`, run: () => void getFile(entry!, s.id, d) }))) : [];
-      desk.openMenu(at, slots.length ? [...offers, ...slots.map((s) => ({ label: `${s.name} (${s.extensions.map((e) => `.${e}`).join(" ")})`, async run() { try { for (const f of await pick(s.extensions.map((e) => `.${e}`).join(","), s.max_count > 1)) await addToSlot(shelfOf(home), home, s, f.name, f); } catch (e) { fail(name, e); } } }))] : [{ label: t("folder.noSlots"), off: true, run() {} }]);
+      desk.openMenu(at, slots.length ? [...offers, ...slots.map((s) => ({
+        label: `${s.name} (${s.extensions.map((e) => `.${e}`).join(" ")})`,
+        async run() {
+          try {
+            for (const f of await pick(s.extensions.map((e) => `.${e}`).join(","), s.max_count > 1)) {
+              let last = -1;
+              const progress = (share: number) => {
+                const pct = Math.floor(share * 100);
+                if (pct === last) return;
+                last = pct;
+                files.setAdding(home, { name: f.name, share });
+              };
+              progress(0);
+              try { await addToSlot(shelfOf(home), home, s, f.name, f, progress); }
+              finally { files.setAdding(home, null); }
+            }
+          } catch (e) { fail(name, e); }
+        },
+      }))] : [{ label: t("folder.noSlots"), off: true, run() {} }]);
     } catch (e) { fail(name, e); }
   }
   function fileMenu(r: Resource, at: MouseEvent | HTMLElement, askName: (title: string, was: string) => Promise<string | undefined>, saveBlob: (name: string, body: Blob) => void) {

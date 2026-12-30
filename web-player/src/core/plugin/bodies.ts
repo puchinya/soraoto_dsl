@@ -22,16 +22,25 @@ export const PRESETS = "presets";
 export const presetPath = (name: string) => `${PRESETS}/${name.replace(/[\\/:*?"<>|\p{Cc}]/gu, "_")}.soraotopreset`;
 export const nameOfPreset = (r: Resource) => r.path.slice(PRESETS.length + 1).replace(/\.soraotopreset$/, "");
 /** Hash of a content that is read in parts. */
-export async function hashOf(file: Blob) { const hash = new Sha256(); for (let at = 0; at < file.size; at += PART) hash.add(new Uint8Array(await file.slice(at, at + PART).arrayBuffer())); return hash.hex(); }
+export async function hashOf(file: Blob, onProgress?: (share: number) => void) {
+  const hash = new Sha256(), total = Math.max(1, file.size);
+  onProgress?.(0);
+  for (let at = 0; at < file.size; at += PART) {
+    hash.add(new Uint8Array(await file.slice(at, at + PART).arrayBuffer()));
+    onProgress?.(Math.min(1, (at + PART) / total));
+  }
+  onProgress?.(1);
+  return hash.hex();
+}
 
 /** Adds a file of the user to a place of a plugin, when the plugin takes it there. */
-export async function addToSlot(bodies: Shelf, home: string, s: { id: string; name: string; extensions: string[]; max_bytes: number; max_count: number }, name: string, body: Blob) {
+export async function addToSlot(bodies: Shelf, home: string, s: { id: string; name: string; extensions: string[]; max_bytes: number; max_count: number }, name: string, body: Blob, onProgress?: (share: number) => void) {
   const have = await bodies.resources(home, s.id);
   if (!s.extensions.includes(name.split(".").at(-1)!.toLowerCase())) throw new Error(`${name}: only ${s.extensions.map((e) => `.${e}`).join(", ")}`);
   if (/[\\/:\p{Cc}]/u.test(name) || name.length > 200) throw new Error(`${name}: this cannot be the name of a file`);
   if (body.size > s.max_bytes) throw new Error(`${name}: more than ${s.max_bytes} bytes`);
   if (!have.some((r) => r.path === `${s.id}/${name}`) && have.length >= s.max_count) throw new Error(`${s.name}: at most ${s.max_count}`);
-  return bodies.keep(home, `${s.id}/${name}`, body);
+  return bodies.keep(home, `${s.id}/${name}`, body, onProgress);
 }
 
 /** What the screens and the lists need of files. The files of a sound server are not in the browser and have it too. */
@@ -59,8 +68,8 @@ export class Bodies {
     if (size > 1 << 20 && size + SPARE > room) throw new Error(`the browser has no space for ${(size / 1e6).toFixed(0)} MB (${Math.max(0, room / 1e6).toFixed(0)} MB free)`);
   }
   /** Keeps a file. It is read in parts, and written only when the same content is not there yet. */
-  async put(file: Blob): Promise<Body> {
-    const sha256 = await hashOf(file);
+  async put(file: Blob, onProgress?: (share: number) => void): Promise<Body> {
+    const sha256 = await hashOf(file, onProgress ? (s) => onProgress(s * 0.95) : undefined);
     if (!await this.#db.get("bodies", sha256)) {
       await this.fits(file.size);
       const row = (body: Blob | ArrayBuffer): BodyRow => ({ id: sha256, body, added: Date.now() });
@@ -69,6 +78,7 @@ export class Bodies {
       try { await this.#db.put("bodies", row(file)); }
       catch (e) { if ((e as Error)?.name === "QuotaExceededError") throw e; await this.#db.put("bodies", row(await file.arrayBuffer())); }
     }
+    onProgress?.(1);
     return { sha256, size: file.size };
   }
   /** The browser reads the content only when it is asked for a part of it. */
@@ -92,8 +102,8 @@ export class Bodies {
   async all() { return (await this.#db.all<Resource>("resources")).sort((a, b) => a.id.localeCompare(b.id)); }
   async resources(home: string, folder: string) { return (await this.all()).filter((r) => r.home === home && r.path.startsWith(`${folder}/`)); }
   /** A file with the same path is replaced. */
-  async keep(home: string, path: string, file: Blob): Promise<Resource> {
-    const body = await this.put(file), was = await this.#db.get<Resource>("resources", `${home}/${path}`);
+  async keep(home: string, path: string, file: Blob, onProgress?: (share: number) => void): Promise<Resource> {
+    const body = await this.put(file, onProgress), was = await this.#db.get<Resource>("resources", `${home}/${path}`);
     // The same file again is no change, and nothing goes to other devices.
     return was?.sha256 === body.sha256 ? was : this.take({ home, path, ...body, changed: Date.now() });
   }
