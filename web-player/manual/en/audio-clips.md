@@ -7,11 +7,85 @@ Put recordings of voices or instruments into a song and play them together with 
 1. In the table of sections, right-click the place where the file should go and choose **Add an audio file**.
 2. Choose the file.
 
-The file goes to the start of the clip. You can also drag a file onto a cell of the table.
+The file goes to the start of the section. You can also drag a file onto a cell of the table.
 
-![A clip with audio, and its settings](../figures/en/audio-clip.webp)
+Files can only go to audio tracks. If you add one to a cell of a track with an instrument, a new audio track is made and the file goes there. The first track stays as it is.
 
-For a track that has only audio, click :icon-add: **Add a track** and choose **Audio track** under **Sound**. A file can also go to a track with an instrument. The notes and the file then sound together.
+To make an empty audio track, click :icon-add: **Add a track** and choose **Audio track** under **Sound**. An audio track cannot have notes.
+
+## Arrange the clips {#arrange}
+
+Choose a cell of an audio track in the table and open :icon-notes: **Audio**. The audio track editor takes the place of the piano roll. Each clip shows its waveform, stands where it starts and is as long as it sounds. Clips that sound at the same time are in separate rows.
+
+![Clips in the audio track editor](../figures/en/audio-roll.webp)
+
+| To do this | Do this |
+|---|---|
+| Move | Drag the name of the clip or the upper half of its waveform |
+| Change the start or the end | Drag the left or right end of the clip |
+| Duplicate | [[Alt+Drag]], or :icon-copy: **Duplicate** to put it in the next bar |
+| Fade | Choose the clip and drag the round handle in an upper corner of the waveform inwards |
+| Choose several | Drag a frame from an empty place, or add clips with [[Shift+Click]] |
+| Add a file | Double-click an empty place, or drop a file there |
+| Delete | Choose the clip and press [[Delete]] |
+
+- Clips snap to the **Snap**. **Smart** gets finer as you zoom in. With [[Mod+Drag]] nothing snaps for that move.
+- Click the ruler or an empty place to move the playhead. **Add an audio file** and pasting use the place of the playhead.
+- :icon-low: **Lower rows** and :icon-tall: **Higher rows** change the height of the waveforms.
+- A clip starts inside the open section. To move it to another section, cut it and paste it there.
+- Drag the right end of a clip with a loop to repeat it more or less often. Its left end does not move.
+- If the clips come from the section that this one is based on, a change is made only in the open section.
+
+## Edit the waveform {#edit}
+
+You can keep, delete or change just a part of a clip. The file itself does not change, so you can always go back.
+
+1. Drag over the lower half of the waveform to choose a range. With :icon-range: **Marquee** you can drag anywhere on the waveform.
+2. Choose what to do in the bar above or in :icon-dots: **Functions**. A right-click opens the same menu.
+
+| Function | What it does |
+|---|---|
+| :icon-trim: **Trim** | Keeps only the chosen range |
+| :icon-split: **Split** | Splits the clip at both ends of the range |
+| **Split at the playhead** | Splits the clip where the playhead is |
+| :icon-join: **Join** | Makes one clip again from clips that follow each other. Choose two or more of them |
+| :icon-trash: **Delete** | Deletes the chosen range and leaves a gap |
+| **Delete and move** | Deletes the chosen range and closes the gap |
+| **Crossfade** | Leads smoothly from one clip to another where the two overlap |
+| **Normalize** | Makes the sound as loud as it can be without distortion |
+| **Reverse** | Plays it backwards |
+| **Mute** | Makes it silent. Choose it again to hear it |
+
+- Without a range, **Normalize**, **Reverse** and **Mute** change the whole of the chosen clips.
+- If you choose **Trim**, **Split** or **Delete and move** without a range, the bar above says what to do next. Drag over the range or click the place. Press [[Esc]] to cancel.
+- Drag the chosen range to move only that part. [[Alt+Drag]] puts a copy of it there.
+- With :icon-scissors: **Scissors**, a click splits the clip at that place.
+- A very short fade is added where a sound is cut, so that it does not click.
+
+### Remove silence {#silence}
+
+This takes out the quiet places, such as those between the lines of a singer, and leaves clips with only the sound.
+
+1. Choose one clip, then choose **Remove silence…** in :icon-dots: **Functions**.
+2. What goes away gets dark. Move **Threshold** to decide how loud a sound must be to stay.
+3. Click **Apply**.
+
+![The preview before silence is removed](../figures/en/audio-clip.webp)
+
+| Setting | What it does |
+|---|---|
+| **Threshold** | Anything below this level is silence |
+| **Minimum time** | Shorter silence stays |
+| **Pre-attack** | How much stays before a sound |
+| **Post-release** | How much stays after a sound |
+
+## Listen to the clips alone {#listen}
+
+:icon-play: **Listen** ([[Shift+Space]]) plays the clips without the other tracks. You hear the chosen range, or else the chosen clips, or the whole track if nothing is chosen.
+
+- With :icon-loop: **Repeat what is listened to** on, it repeats until you stop it.
+- You can edit while you listen, and hear the change at once.
+- The effects and the volume of the track are heard, too. To play the song, press [[Space]].
 
 ## Files that work {#files}
 
@@ -30,35 +104,43 @@ For a track that has only audio, click :icon-add: **Add a track** and choose **A
 
 ## Change how a file plays {#settings}
 
-Choose the clip and open :icon-clip: **Clip**. Under **Audio** are the settings of each file.
+Choose a clip in the audio track editor. Its settings are in **Clip details** on the right. :icon-inspector: opens and closes them. If you chose several clips, all of them change.
 
 | Setting | What it does |
 |---|---|
-| **Position (bar.beat)** | Where it starts. `2.3` is the third beat of the second bar of the clip |
-| **Gain** | The volume, such as `-3db` |
-| **Start in the file**, **End in the file** | The part of the file to use, such as `0.5s` |
+| **Position** | Where it starts. `2.3` is the third beat of the second bar of the section |
+| **Length** | The longest it may sound, such as `2.5s` or `4bars`. Empty means to the end of the sound |
+| **Gain** | The volume. Move the slider or type a value such as `-3db`. Double-click the slider for `0db` |
+| **Mute** | Makes it silent |
+| **Loop** | How many times it plays. “For the whole length” goes on to the end of the section |
+| **Reverse** | Plays it backwards |
+| **Fade-in**, **Fade-out** | How long it takes to rise at the start and to fall at the end |
+
+While a range is chosen, gain, mute and reverse change only that range.
+
+Click **Audio file** to see these settings.
+
+| Setting | What it does |
+|---|---|
+| **File start**, **File end** | The part of the file to use, such as `0.5s` |
 | **File tempo** | The tempo of the file. With it, the sound follows the tempo of the song |
 | **Bars in the file** | How many bars the used part has. This works out the file tempo |
 | **Time stretch** | How many times as long it gets, 0.5 to 2 |
 | **Transpose** | Moves only the pitch, by semitones, such as `-2st`. From -12 to 12 |
 | **Formant** | Makes a voice or an instrument deeper or brighter, by semitones. From -12 to 12 |
-| **Fade-in**, **Fade-out** | How long it takes to rise at the start and to fall at the end |
-| **Reverse** | Plays it backwards |
-| **Loop** | How many times it plays. “For the whole length” goes on up to **Length** |
-| **Length** | The longest it may sound, such as `4bars`. Empty means to the end of the sound |
-
-The file itself does not change. To take it out of the clip, click **Remove**.
+| **Loop start**, **Loop end** | The part of the file that repeats. Only for a clip with a loop |
+| **Loop crossfade** | How long the sounds overlap where the loop starts again |
 
 ## Follow the tempo of the song {#tempo}
 
 A drum loop, for example, can play at the tempo of the song. Its pitch stays.
 
-1. In **Audio** of the clip, put the tempo of the file into **File tempo**.
+1. Choose the clip, click **Audio file** on the right, and put the tempo of the file into **File tempo**.
 2. If you do not know it, put the number of bars that the file has into **Bars in the file**.
 
 When you change the tempo of the song, the audio follows. The beats fit also where the tempo changes inside the song.
 
-- If the file begins with silence, set **Start in the file** so that it begins on the first beat.
+- If the file begins with silence, set **File start** so that it begins on the first beat.
 - 0.5 to 2 times as long is possible. Outside of 0.75 to 1.5 the sound easily gets rough, and a notice tells you.
 - Use either **File tempo** or **Time stretch**, not both.
 - The changed sound is made before it plays, which takes some seconds for a long file. If you change it during playback, the sound before goes on until the new one is ready.

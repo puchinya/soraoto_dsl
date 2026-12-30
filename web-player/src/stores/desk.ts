@@ -8,7 +8,7 @@ import { titleOf } from "../core/library.ts";
 import { spanOf } from "../core/timing.ts";
 import { onlyAudio } from "../edit/audio.ts";
 import { isDrums } from "../edit/bars.ts";
-import { barLength, chain, channelsOf, nameOf, partIn, sectionsOf, writtenPart } from "../edit/tree.ts";
+import { barLength, chain, channelsOf, isAudioTrack, nameOf, partIn, sectionsOf, writtenPart } from "../edit/tree.ts";
 import type { Icon } from "../components/icons.ts";
 import { useLibrary } from "./library.ts";
 import { useSession } from "./session.ts";
@@ -56,6 +56,8 @@ export const useDesk = defineStore("desk", () => {
   const barSize = (name = section.value) => { try { return barLength(file.value, name).value; } catch { return 4; } };
   /** Whether clips of a track have lanes. A track without a clip does not say. */
   const laned = computed(() => { const out = new Map<string, boolean>(); for (const t of tracks.value) for (const s of sectionsOf(file.value)) { const v = partIn(s, t)?.value; if (v?.kind === "pattern" && !onlyAudio(v)) { out.set(t, isDrums(file.value, [s], v)); break; } } return out; });
+  /** The tracks that play audio and no notes. */
+  const quiet = computed(() => new Set(tracks.value.filter((name) => isAudioTrack(file.value, name))));
   const title = computed(() => files.open.song ? titleOf({ ...files.open.song, text: source.value || files.open.song.text }) : "");
 
   // What is gone cannot stay chosen.
@@ -81,5 +83,5 @@ export const useDesk = defineStore("desk", () => {
   function browse(kind: "" | "instrument" | "effect") { offered.value = { kind }; plugins.value = true; }
   const setting = (change: Parameters<typeof library.set>[0]) => library.set(change).catch((e) => session.say("error", "status.notKept", { message: String(e) }));
   const device = (change: Parameters<typeof library.setDevice>[0]) => library.setDevice(change).catch(() => {});
-  return { agentAsks, agentFolded, section, step, channel, tab, tight, upright, dock, bar, view, front, narrow, plugins, offered, browse, welcome, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, title, color: (name: string) => color(name), PLAIN, edit, ask, openMenu, show, setting, device };
+  return { agentAsks, agentFolded, section, step, channel, tab, tight, upright, dock, bar, view, front, narrow, plugins, offered, browse, welcome, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, quiet, title, color: (name: string) => color(name), PLAIN, edit, ask, openMenu, show, setting, device };
 });

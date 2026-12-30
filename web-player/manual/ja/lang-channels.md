@@ -56,7 +56,7 @@ section A 4 {
 
 | 項目 | 内容 | 書ける所 |
 |---|---|---|
-| `sound` | [音源](lang-devices.md) | `track`、`instrument` |
+| `sound` | [音源](lang-devices.md)。ないトラックは、[オーディオ](lang-audio.md)だけを鳴らす | `track`、`instrument` |
 | `gain` | 音量。書かないと`0db` | すべて |
 | `mute` | `true`で鳴らさない | すべて |
 | `pan` | パン。−1〜1 | すべて |

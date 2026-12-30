@@ -63,6 +63,24 @@ export async function take(file: Blob, codecOf: CodecOf): Promise<Taken> {
   return { body: new Blob(parts), extension: "wv", sampleRate, channels, frames };
 }
 
+/** The lowest and the highest sample of each `STEP` frames, by channel. The screen draws them, and an edit finds what is loud in them. */
+export interface Peaks { rate: number; step: number; channels: { low: Float32Array<ArrayBuffer>; high: Float32Array<ArrayBuffer> }[] }
+const STEP = 64;
+export async function peaks(file: Blob, frames: number, codecOf: CodecOf): Promise<Peaks> {
+  const coded = await openCoded(file, codecOf);
+  if (!coded) throw new Refusal("format");
+  try {
+    const { sampleRate, channels, bitDepth } = coded.info, size = Math.ceil(frames / STEP), out = Array.from({ length: channels }, () => ({ low: new Float32Array(size), high: new Float32Array(size) }));
+    let at = 0;
+    for (let x; (x = coded.read());) {
+      const unit = x instanceof Float32Array ? 1 : 2 ** (1 - bitDepth), count = x.length / channels;
+      for (let c = 0; c < channels; c++) { const { low, high } = out[c]; for (let i = 0; i < count; i++) { const v = x[i * channels + c] * unit, k = Math.floor((at + i) / STEP); if (v < low[k]) low[k] = v; else if (v > high[k]) high[k] = v; } }
+      at += count;
+    }
+    return { rate: sampleRate, step: STEP, channels: out };
+  } catch { throw new Refusal("broken"); } finally { coded.close(); }
+}
+
 /** The samples of a file of a song at the rate of the engine, as `AudioFile` has them. */
 export async function decode(file: Blob, rate: number, codecOf: CodecOf, made?: { change: AudioChange; stretch: () => Promise<WebAssembly.Module> }): Promise<{ body: Blob; channels: 1 | 2; frames: number }> {
   const coded = await openCoded(file, codecOf);

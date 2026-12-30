@@ -21,6 +21,7 @@ export function useShortcuts() {
     }
     if (writing || open || desk.menu || desk.welcome || !session.document) return;
     if (mod) {
+      if (desk.tab === "notes" && !at.closest("[data-clip]") && hands.now?.mod?.(e)) return e.preventDefault();
       const now = hands.now, notes = desk.tab === "notes" && !at.closest("[data-clip]") && now?.chosen() ? now : null;
       if (key === "z") return run(() => (e.shiftKey ? session.redo() : session.undo()));
       if (key === "y") return run(() => session.redo());

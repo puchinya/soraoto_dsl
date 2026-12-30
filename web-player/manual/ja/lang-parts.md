@@ -46,7 +46,7 @@ section B 2 {
 | `pickup { … }` | セクションの[直前に鳴らす](lang-parts.md#pickup) |
 | `voice 名前 { … }` | [別々に動く声部](lang-parts.md#voice)に分ける |
 | `free { … }` | [拍に合わない音](lang-parts.md#free)を置く |
-| `audio { … }` | [オーディオファイル](lang-audio.md)を鳴らす |
+| `audio { … }` | [オーディオファイル](lang-audio.md)を鳴らす。`sound`のないトラックだけ |
 | `voicing: close(c4)` | [`chord`の並べ方](lang-chords.md#voicing)を決める |
 | `$名前` | [断片](lang-let.md)を置く |
 

@@ -14,6 +14,20 @@ const status = (page: Page, text: string | RegExp) => expect(page.locator("#stat
 async function choose(page: Page, click: () => Promise<void>, files: Parameters<import("@playwright/test").FileChooser["setFiles"]>[0]) { const [chooser] = await Promise.all([page.waitForEvent("filechooser"), click()]); await chooser.setFiles(files); }
 const open = (page: Page, name: string, buffer: Buffer) => choose(page, () => page.locator(".explorer .line").nth(1).click(), { name, mimeType: "application/octet-stream", buffer });
 async function saved(page: Page) { const [file] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("ControlOrMeta+Shift+s")]); return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) }; }
+const roll = (page: Page) => page.getByRole("application", { name: "Audio track editor" }), tool = (page: Page, name: string) => page.locator(".audio-tools").getByRole("button", { name, exact: true });
+/** A setting of the chosen clips, beside the waves. */
+const field = (page: Page, label: string) => page.locator(".inspector label.fr", { has: page.getByText(label, { exact: true }) }).locator("input,select");
+async function put(page: Page, label: string, text: string) { const f = field(page, label); await f.fill(text); await f.press("Enter"); await f.blur(); }
+/** Opens the first clip with all of its settings. */
+async function details(page: Page) { await roll(page).focus(); await page.keyboard.press("Escape"); await page.keyboard.press("ArrowDown"); await page.locator(".inspector summary").click(); await expect(field(page, "Transpose")).toBeVisible(); }
+const clipsIn = async (page: Page) => (await page.locator(".cm-content").innerText()).split("\n").map((l) => l.trim()).filter((l) => /^\d+\.\d+.*\.wv/.test(l));
+/** 44 pixels are a quarter note. The scale has 46, the ruler 34, and a row begins 8 below the last one with a line of 22 for the name. */
+async function pointer(page: Page) {
+  await expect(roll(page)).toBeVisible();
+  const box = (await roll(page).boundingBox())!, x = (beat: number) => box.x + 46 + beat * 44, name = box.y + 34 + 8 + 11, waves = box.y + box.height - 24;
+  const drag = async (from: number, to: number, y = name, key?: "Alt" | "ControlOrMeta") => { await page.mouse.move(x(from), y); await page.mouse.down(); if (key) await page.keyboard.down(key); await page.mouse.move(x((from + to) / 2), y); await page.mouse.move(x(to), y); await page.mouse.up(); if (key) await page.keyboard.up(key); };
+  return { x, name, waves, drag };
+}
 /** The samples of a WAV with 32-bit floats, one after the other. */
 function floats(bytes: Buffer) { const at = bytes.indexOf("data") + 8; return new Float32Array(new Uint8Array(bytes.subarray(at, at + bytes.readUInt32LE(at - 4))).buffer); }
 
@@ -44,9 +58,9 @@ test("a WAV goes into a clip, plays, and is exported as it was", async ({ page }
   await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing", { timeout: 40_000 });
   await expect.poll(() => page.locator(".vu i").evaluateAll((l) => l.some((m) => parseFloat(getComputedStyle(m).getPropertyValue("--l")) > 5)), { timeout: 20_000 }).toBe(true);
   // A second file goes in while the song plays.
-  await choose(page, () => page.locator(".audio-clips > button").click(), await file("b.wav", { kind: "s16", channels: 1, frames: 1000 }));
+  await tool(page, "Add an audio file").click(); await choose(page, () => item(page, "Choose a file"), await file("b.wav", { kind: "s16", channels: 1, frames: 1000 }));
   await status(page, "Placed b.wv");
-  await expect(page.locator(".audio-clip")).toHaveCount(2);
+  await expect.poll(() => clipsIn(page)).toHaveLength(2);
   await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing");
   await page.locator("#stopBtn").click();
 });
@@ -55,9 +69,9 @@ test("the beats of a file follow the tempo of the song, and an edit is heard whi
   await cell(page, "A/Voice").click({ button: "right" });
   // A click each half of a second is a beat at 120, and the song has 120. At 150 they come after 0.4 s.
   await choose(page, () => item(page, "Add an audio file"), await file("beat.wav", { frames: 4 * RATE, value: (i) => (i % 24000 < 300 ? 0.8 * Math.sin((i % 24000) * 0.3) * Math.exp(-(i % 24000) / 60) : 0) }));
-  const code = page.locator(".cm-content"), field = (label: string) => page.locator(".audio-clip label.fr", { has: page.getByText(label, { exact: true }) }).locator("input");
-  const put = async (label: string, text: string) => { await field(label).fill(text); await field(label).press("Enter"); await field(label).blur(); };
-  await put("File tempo", "96");
+  await status(page, "Placed"); await details(page);
+  const code = page.locator(".cm-content");
+  await put(page, "File tempo", "96");
   await expect(code).toContainText('"audio/beat.wv" { source_tempo: 96 }');
   const all = floats((await exported(page, { "Bit depth": "32" })).bytes), clicks: number[] = [];
   // The 4 s get 3.2 s, so 8 clicks are 0.4 s apart.
@@ -67,54 +81,146 @@ test("the beats of a file follow the tempo of the song, and an edit is heard whi
   expect(all.subarray(2 * 3.25 * RATE).every((v) => Math.abs(v) < 1e-3)).toBe(true);
   await page.locator("#playBtn").click();
   await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing", { timeout: 40_000 });
-  await put("Transpose", "5"); await put("Formant", "-4");
+  await put(page, "Transpose", "5"); await put(page, "Formant", "-4");
   await expect(code).toContainText("source_tempo: 96  transpose: 5st  formant: -4st }");
   await expect.poll(() => page.locator(".vu i").evaluateAll((l) => l.some((m) => parseFloat(getComputedStyle(m).getPropertyValue("--l")) > 5)), { timeout: 20_000 }).toBe(true);
   await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing");
   await expect(page.locator("#status")).not.toContainText("could not");
   await page.locator("#stopBtn").click(); await status(page, "Stopped");
   // What is not possible stays out of the song, and the screen says why.
-  await put("File tempo", "40"); await wrong(page, "this gets 0.33 times as long, and 0.5 to 2 is possible"); await expect(code).toContainText("source_tempo: 96");
+  await put(page, "File tempo", "40"); await wrong(page, "this gets 0.33 times as long, and 0.5 to 2 is possible"); await expect(code).toContainText("source_tempo: 96");
 });
 
-test("the panel changes a file in its clip", async ({ page }) => {
+test("the details change a clip", async ({ page }) => {
   await cell(page, "A/Voice").click({ button: "right" });
   await choose(page, () => item(page, "Add an audio file"), await file("x.wav"));
-  const box = page.locator(".audio-clip"), code = page.locator(".cm-content"), field = (label: string) => box.locator("label.fr", { has: page.getByText(label, { exact: true }) }).locator("input,select");
-  await expect(box).toHaveCount(1);
-  for (const [label, text] of [["Gain", "-6"], ["Start in the file", "0.25"], ["Fade-in", "10ms"], ["Position (bar.beat)", "1.2"]]) { await field(label).fill(text); await field(label).press("Enter"); await field(label).blur(); }
-  await field("Fade-in curve").selectOption("equal_power"); await field("Reverse").selectOption("true"); await field("Loop").selectOption("infinite");
-  await expect(code).toContainText('1.2 "audio/x.wv" { gain: -6db  source_start: 0.25s  fade_in { duration: 10ms  curve: equal_power }  reverse: true  loop { repeat: infinite }  length: 2bars }');
+  await status(page, "Placed"); await details(page);
+  const code = page.locator(".cm-content"), warning = page.locator(".inspector [role=status]"), slider = page.locator(".inspector input[type=range]");
+  for (const [label, text] of [["Gain", "-6"], ["File start", "0.25"], ["Fade-in", "10ms"], ["Position", "1.2"]]) await put(page, label, text);
+  await field(page, "Fade-in curve").selectOption("equal_power"); await field(page, "Reverse").selectOption("true");
+  await expect(code).toContainText('1.2 "audio/x.wv" { gain: -6db  source_start: 0.25s  reverse: true  fade_out { duration: 0.01s  curve: equal_power } }');
+  await field(page, "Reverse").selectOption(""); await field(page, "Loop").selectOption("infinite");
+  // It goes on to the end of its section.
+  await expect(code).toContainText('source_start: 0.25s  fade_in { duration: 0.01s  curve: equal_power }  loop { repeat: infinite }  length: 7/4 }');
   await expect(page.locator("#problemsBtn")).not.toHaveText(/Error/);
-  await field("Loop").selectOption(""); await field("Reverse").selectOption("");
-  await expect(code).toContainText("curve: equal_power }  length: 2bars }");
+  await field(page, "Loop").selectOption(""); await expect(code).toContainText("curve: equal_power } }");
+  // The slider and the number are one value, and a whole move of it is one step back.
+  await expect(slider).toHaveValue("-6"); await slider.focus(); await page.keyboard.press("ArrowRight"); await expect(code).toContainText("gain: -5.5db"); await expect(field(page, "Gain")).toHaveValue("-5.5db");
+  await slider.dblclick({ position: { x: 5, y: 5 } }); await expect(code).not.toContainText("gain:"); await field(page, "Mute").selectOption("true"); await expect(code).toContainText("mute: true"); await field(page, "Mute").selectOption("");
+  await put(page, "Length", "0.5s"); await expect(code).toContainText("length: 1/4"); await put(page, "Length", ""); await expect(code).not.toContainText("length:");
   // Its length follows the tempo of the song or a number, and its pitch and formants change alone. One second of the file is used.
-  for (const [label, text] of [["Bars in the file", "0.25"], ["Transpose", "-3"], ["Formant", "1.5st"]]) { await field(label).fill(text); await field(label).press("Enter"); await field(label).blur(); }
+  for (const [label, text] of [["Bars in the file", "0.25"], ["Transpose", "-3"], ["Formant", "1.5st"]]) await put(page, label, text);
   await expect(code).toContainText("source_tempo: 60  transpose: -3st  formant: 1.5st }");
-  await expect(field("Time stretch")).toBeDisabled();
-  await expect(box.locator("[role=status]")).toContainText("Outside of 0.75 to 1.5");
-  await field("File tempo").fill(""); await field("File tempo").blur();
-  await field("Time stretch").fill("1.25"); await field("Time stretch").press("Enter"); await field("Time stretch").blur();
+  await expect(field(page, "Time stretch")).toBeDisabled(); await expect(warning).toContainText("Outside of 0.75 to 1.5");
+  await field(page, "File tempo").fill(""); await field(page, "File tempo").blur(); await put(page, "Time stretch", "1.25");
   await expect(code).toContainText("transpose: -3st  formant: 1.5st  stretch: 1.25 }");
-  await expect(box.locator("[role=status]")).toHaveCount(0); await expect(page.locator("#problemsBtn")).not.toHaveText(/Error/);
-  for (const label of ["Time stretch", "Transpose", "Formant"]) { await field(label).fill(""); await field(label).blur(); }
-  // The notes tab says what is there, and a track without a sound has none.
-  await page.locator("[data-tab=notes]").click();
-  await expect(page.locator(".dock .empty")).toContainText("Voice has only audio in A");
-  await page.getByRole("button", { name: "Edit the audio" }).click();
-  await box.getByRole("button", { name: /^Remove/ }).click();
+  await expect(warning).toHaveCount(0); await expect(page.locator("#problemsBtn")).not.toHaveText(/Error/);
+  for (const label of ["Time stretch", "Transpose", "Formant"]) { await field(page, label).fill(""); await field(page, label).blur(); }
+  await tool(page, "Delete").click();
   await expect(code).not.toContainText("x.wv");
   // The file is still in the folder. It goes back from there, on a track of its own.
   await page.locator("[data-asset]").getByRole("button").first().click(); await item(page, "Place on a track");
-  await page.locator("dialog.ask").getByLabel("Track").selectOption({ label: "New audio track" }); await page.locator("dialog.ask").getByLabel("Position (bar.beat)").fill("2.3"); await page.locator("dialog.ask .go").click();
+  // Only a track without a sound is offered.
+  expect(await page.locator("dialog.ask").getByLabel("Track").locator("option").allTextContents()).toEqual(["New audio track", "Voice"]);
+  await page.locator("dialog.ask").getByLabel("Track").selectOption({ label: "New audio track" }); await page.locator("dialog.ask").getByLabel("Position").fill("2.3"); await page.locator("dialog.ask .go").click();
   await expect(code).toContainText("track Audio {"); await expect(code).toContainText('2.3 "audio/x.wv"');
-  // Notes and audio stand in one clip.
+  // A track with a sound keeps its notes, and the file gets a track of its own. One undo takes both back.
+  const before = await code.innerText();
   await cell(page, "B/Keys").click({ button: "right" }); await choose(page, () => item(page, "Add an audio file"), await file("again.wav"));
-  await status(page, "Placed x.wv on Keys in B");
-  await page.locator("[data-tab=notes]").click(); await page.getByRole("button", { name: "Add notes, too" }).click();
-  await expect(page.getByRole("application", { name: "Piano roll" })).toBeVisible();
-  await expect(cell(page, "B/Keys").locator("path.sounds")).toHaveCount(1);
+  await status(page, "Placed x.wv on Audio2 in B");
+  await expect(code).toContainText("track Audio2 {"); await expect(cell(page, "B/Audio2").locator("path.sounds")).toHaveCount(1); await expect(cell(page, "B/Keys").locator("path.sounds")).toHaveCount(0);
   await expect(page.locator("#problemsBtn")).not.toHaveText(/Error/);
+  await page.keyboard.press("ControlOrMeta+z"); await expect.poll(() => code.innerText()).toBe(before);
+});
+
+test("clips move, get shorter and are copied over the bars", async ({ page }) => {
+  await cell(page, "A/Voice").click({ button: "right" });
+  await choose(page, () => item(page, "Add an audio file"), await file("x.wav", { frames: 2 * RATE }));
+  await status(page, "Placed x.wv");
+  const clips = () => clipsIn(page), { x, name, drag } = await pointer(page), edge = name + 30;
+  // The file has 2 s, which are 4 beats. The grid is half a beat at this zoom.
+  await drag(1, 2.55); await expect.poll(clips).toEqual(['1.2+1/8 "audio/x.wv"']);
+  await page.keyboard.press("ControlOrMeta+z"); await expect.poll(clips).toEqual(['1.1 "audio/x.wv"']);
+  await page.keyboard.press("ControlOrMeta+Shift+z"); await expect.poll(clips).toEqual(['1.2+1/8 "audio/x.wv"']);
+  // Without the grid it stands between its lines.
+  await drag(2, 2.3, name, "ControlOrMeta"); await expect.poll(async () => (await clips())[0]).toMatch(/^1\.2\+(?!1\/8 )\d+\/\d+ /);
+  await page.getByLabel("Snap").selectOption("beat"); await drag(3, 2.2); await expect.poll(clips).toEqual(['1.2 "audio/x.wv"']);
+  // The start and the end. The rest of the sound stays where it is.
+  await drag(1.05, 2.05, edge); await expect.poll(clips).toEqual(['1.3 "audio/x.wv" { source_start: 0.5s }']);
+  await drag(4.95, 3.95, edge); await expect.poll(clips).toEqual(['1.3 "audio/x.wv" { source_start: 0.5s  length: 1/2 }']);
+  await drag(3.95, 6, edge); await expect.poll(clips).toEqual(['1.3 "audio/x.wv" { source_start: 0.5s }']);
+  await drag(2.05, 0, edge); await expect.poll(clips).toEqual(['1.2 "audio/x.wv"']);
+  await drag(2, 5, name, "Alt"); await expect.poll(clips).toEqual(['1.2 "audio/x.wv"', '2.1 "audio/x.wv"']);
+  // The keys
+  await roll(page).focus(); await page.keyboard.press("Escape"); await page.keyboard.press("ArrowDown"); await page.keyboard.press("ArrowLeft"); await expect.poll(clips).toEqual(['1.1 "audio/x.wv"', '2.1 "audio/x.wv"']);
+  await page.keyboard.press("ArrowLeft"); await page.keyboard.press("Shift+ArrowLeft"); await expect.poll(clips).toEqual(['1.1 "audio/x.wv" { length: 3/4 }', '2.1 "audio/x.wv"']);
+  await page.keyboard.press("ArrowDown"); await page.keyboard.press("Delete"); await expect.poll(clips).toEqual(['1.1 "audio/x.wv" { length: 3/4 }']);
+  // Copied into another section, and a file at the place of a double click
+  await page.keyboard.press("ArrowDown"); await page.keyboard.press("ControlOrMeta+c"); await cell(page, "B/Voice").click(); await roll(page).focus(); await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(clips).toHaveLength(2); await expect(cell(page, "B/Voice").locator("path.sounds")).toHaveCount(1);
+  await page.mouse.dblclick(x(5.2), name); await item(page, "x.wv");
+  await expect.poll(async () => (await clips()).at(-1)).toBe('2.2 "audio/x.wv"');
+  await expect(page.locator("#problemsBtn")).not.toHaveText(/Error/);
+});
+
+test("a part of a clip is kept, taken out and carried away", async ({ page }) => {
+  await cell(page, "A/Voice").click({ button: "right" });
+  // Loud in each half of a second for 0.2 s.
+  await choose(page, () => item(page, "Add an audio file"), await file("x.wav", { frames: 2 * RATE, value: (i) => (i % 24000 < 9600 ? 0.25 * Math.cos(i / 20) : 0) }));
+  await status(page, "Placed x.wv");
+  const clips = () => clipsIn(page), { x, name, waves, drag } = await pointer(page), WHOLE = ['1.1 "audio/x.wv"'], state = page.locator(".audio-tools .state"), undo = async (want = WHOLE) => { await page.keyboard.press("ControlOrMeta+z"); await expect.poll(clips).toEqual(want); };
+  const PARTS = ['1.1 "audio/x.wv" { length: 1/4 }', '1.2 "audio/x.wv" { source_start: 0.5s  length: 1/4 }', '1.3 "audio/x.wv" { source_start: 1s }'], does = async (what: string) => { await tool(page, "Functions").click(); await item(page, what); };
+  // A tool asks for its place when nothing is chosen, and Esc takes that back.
+  await tool(page, "Trim").click(); await expect(state).toHaveText("Drag over the part of the waveform to keep"); await page.keyboard.press("Escape"); await expect(state).not.toHaveText(/Drag/);
+  await tool(page, "Trim").click(); await drag(1, 2, waves); await expect.poll(clips).toEqual([PARTS[1]]); await undo();
+  // Split and joined again
+  await drag(1, 2, waves); await tool(page, "Split").click(); await expect.poll(clips).toEqual(PARTS);
+  await tool(page, "Join").click(); await expect.poll(clips).toEqual(WHOLE); await undo(PARTS); await undo();
+  // Only the range changes.
+  await drag(1, 2, waves); await does("Delete and move"); await expect.poll(clips).toEqual([PARTS[0], '1.2 "audio/x.wv" { source_start: 1s }']); await undo();
+  await drag(1, 2, waves); await does("Normalize"); await expect.poll(clips).toEqual([PARTS[0], '1.2 "audio/x.wv" { source_start: 0.5s  length: 1/4  gain: 12db }', PARTS[2]]); await undo();
+  await drag(1, 2, waves); await does("Reverse"); await expect.poll(clips).toEqual([PARTS[0], '1.2 "audio/x.wv" { source_start: 0.5s  reverse: true  source_end: 1s }', PARTS[2]]); await undo();
+  await drag(1, 2, waves); await does("Mute"); await expect.poll(clips).toEqual([PARTS[0], '1.2 "audio/x.wv" { source_start: 0.5s  length: 1/4  mute: true }', PARTS[2]]); await undo();
+  await drag(1, 2, waves); await drag(1.5, 5.5, waves); await expect.poll(clips).toEqual([PARTS[0], '2.2 "audio/x.wv" { source_start: 0.5s  length: 1/4 }', PARTS[2]]); await undo();
+  await drag(1, 2, waves); await drag(1.5, 5.5, waves, "Alt"); await expect.poll(clips).toEqual([...WHOLE, '2.2 "audio/x.wv" { source_start: 0.5s  length: 1/4 }']); await undo();
+  // The scissors, the place of the song, a fade and the silence
+  await tool(page, "Scissors").click(); await page.mouse.click(x(2), waves); await expect.poll(clips).toEqual(['1.1 "audio/x.wv" { length: 1/2 }', PARTS[2]]); await undo(); await tool(page, "Pointer").click();
+  await page.mouse.click(x(5), name); await expect(page.locator(".inspector")).toContainText("Choose a clip"); await page.keyboard.press("Home"); await page.mouse.click(x(2), name);
+  await expect(state).toHaveCSS("display", "none"); await page.mouse.move(x(0) + 7, name + 11 + 7); await page.mouse.down(); await page.mouse.move(x(0.6), name + 18); await page.mouse.move(x(1), name + 18); await page.mouse.up(); await expect.poll(async () => (await clips())[0]).toMatch(/fade_in \{ duration: 0\.4\d*s \} \}$/); await undo();
+  await does("Remove silence"); await expect(page.locator(".silence")).toContainText("Becomes 4 clip(s)"); await page.locator(".silence").getByRole("button", { name: "Apply" }).click(); await expect.poll(clips).toHaveLength(4);
+  await expect(page.locator("#problemsBtn")).not.toHaveText(/Error/); await undo();
+});
+
+test("a cut does not click, and two halves sound as one", async ({ page }) => {
+  await cell(page, "A/Voice").click({ button: "right" });
+  await choose(page, () => item(page, "Add an audio file"), await file("x.wav", { frames: 2 * RATE, value: () => 0.5 }));
+  await status(page, "Placed x.wv");
+  const { drag, waves } = await pointer(page), sound = async () => floats((await exported(page, { "Bit depth": "32" })).bytes);
+  await drag(1, 2, waves); await tool(page, "Split").click(); await expect.poll(() => clipsIn(page)).toHaveLength(3);
+  expect((await sound()).subarray(0, 4 * RATE).every((v) => v === 0.5)).toBe(true);
+  // The middle goes away: 3 ms down before the gap, and 3 ms up after it.
+  await page.keyboard.press("ControlOrMeta+z"); await expect.poll(() => clipsIn(page)).toHaveLength(1); await drag(1, 2, waves); await tool(page, "Delete").click(); await expect.poll(() => clipsIn(page)).toHaveLength(2);
+  const all = await sound(), at = (seconds: number) => all[2 * Math.round(seconds * RATE)];
+  expect([at(0), at(0.4965), at(0.6), at(0.9), at(1.0035), at(1.9)]).toEqual([0.5, 0.5, 0, 0, 0.5, 0.5]);
+  for (const t of [0.4985, 1.0015]) expect(Math.abs(at(t) - 0.25)).toBeLessThan(0.02);
+});
+
+test("the clips alone are heard while they are edited: it plays", async ({ page }) => {
+  await cell(page, "A/Voice").click({ button: "right" });
+  await choose(page, () => item(page, "Add an audio file"), await file("x.wav", { frames: 3 * RATE }));
+  await status(page, "Placed x.wv");
+  const { x, name, waves, drag } = await pointer(page), line = page.locator(".roll .heard"), mode = page.locator("#appRoot");
+  await tool(page, "Repeat what is listened to").click(); await drag(1, 3, waves); await page.keyboard.press("Shift+Space");
+  await expect(tool(page, "Stop listening")).toBeVisible(); await expect(line).toBeVisible({ timeout: 20_000 }); await expect(mode).toHaveAttribute("data-mode", "idle");
+  // It goes round in the range.
+  const seen: number[] = []; for (let i = 0; i < 30; i++) { seen.push(await line.evaluate((e) => (parseFloat(e.style.transform.slice(11)) - 46) / 44)); await page.waitForTimeout(60); }
+  expect(Math.min(...seen)).toBeGreaterThan(0.95); expect(Math.max(...seen)).toBeLessThan(3.05); expect(seen.some((v, i) => i > 0 && v < seen[i - 1] - 0.5)).toBe(true);
+  await tool(page, "Functions").click(); await item(page, "Reverse"); await expect.poll(() => clipsIn(page)).toHaveLength(3); await page.waitForTimeout(400); await expect(tool(page, "Stop listening")).toBeVisible();
+  // The song takes the output, and the other way round.
+  await page.locator("#playBtn").click(); await expect(mode).toHaveAttribute("data-mode", "playing", { timeout: 40_000 }); await expect(tool(page, "Listen")).toBeVisible();
+  await tool(page, "Listen").click(); await expect(mode).toHaveAttribute("data-mode", "idle"); await expect(line).toBeVisible({ timeout: 20_000 });
+  await page.keyboard.press("Escape"); await expect(tool(page, "Listen")).toBeVisible(); await expect(line).toBeHidden();
+  await page.mouse.click(x(7), name);
 });
 
 test("a song is saved with its files, and comes back from a ZIP", async ({ page }) => {

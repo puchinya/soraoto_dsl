@@ -22,7 +22,7 @@ import { keysOn } from "./keys.ts";
 import { STARTERS, soundLabel, soundWord } from "./sounds.ts";
 
 export const t = (key: string, values: Record<string, unknown> = {}) => i18n.global.t(key, values);
-const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
+export const APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
 /** `Mod+Z` as this computer writes it. */
 export const keysText = (keys: string) => keysOn(keys, APPLE);
 const plain = (name: string) => name.replace(/[\\/:*?"<>|]/g, "_");
@@ -262,6 +262,7 @@ export function useActions() {
   }
   async function newClip(section: string, track: string, lanes = desk.laned.get(track), at?: MouseEvent | HTMLElement) {
     desk.show({ section, channel: track, tab: "notes" });
+    if (desk.quiet.has(track)) return;
     if (lanes === undefined && at) { desk.openMenu(at, [{ label: t("clip.asNotes"), icon: "notes", run: () => void newClip(section, track, false) }, { label: t("clip.asDrums"), icon: "sections", run: () => void newClip(section, track, true) }, { label: t("audio.add"), icon: "audio", run: () => audio.choose({ section, track }) }]); return; }
     await desk.edit((source, file) => setClip(source, file, section, track, emptyClip(desk.barsOf(section), lanes ?? false)));
   }

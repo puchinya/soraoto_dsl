@@ -31,6 +31,9 @@
 
 - ピアノロール、ドラム、曲線、表のクリップは、`RollBox.vue`などのSVGとcanvasに描く。ドラッグの間は仮の形だけを描き、離したときに操作を1回行う。
 - ピアノロールの下の領域は`AutomationArea.vue`が受け持ち、`StrengthLane.vue`(強さ)、`CurveLane.vue`(パラメータの曲線)、`PhonemeLane.vue`(音素の境界)のどれかを示す。音素の位置と波形は、`session.state.sung`から受け取る。止まっている間は先に作る音から、再生中は鳴っている曲から来る。横の位置と再生位置は、`RollBox.vue`が描くたびに`scroll`と`place`で直に渡し、Vueの再描画を通さない。
+- オーディオトラックエディタは`AudioRoll.vue`が受け持ち、クリップの絵は`clipDrawing.ts`、設定の欄は`AudioInspector.vue`、無音の削除は`SilenceBar.vue`にある。波形の編集は`edit/clips.ts`が行う。`cut`がコンパイルした曲のクリップを切り、切片ごとに元の文との違いを返し、`putPieces`がそれを文に戻す。ファイル内の時刻は、コンパイラの`placeIn`で求めるので、画面と音がずれない。
+- 波形は、復号のスレッドが64標本ごとの最小と最大にまとめたもの(`Materials.peaks`)から描く。内容ごとに、最近の32個を残す。
+- クリップの試聴(`core/alone.ts`)は、コンパイルした曲から、対象のクリップと、その音が通るチャンネルだけを残してplanを作り直し、`Session.beside`が貸す出力で鳴らす。
 - 曲線の読み書きは`edit/curve.ts`にある。`lineOf`が構文木を4分音符単位の点の列にし、`putLine`が点の列を文に戻す。点の時間と数が同じなら、`setPoint`で元の文の値だけを置き換える。
 - 再生位置とメーターは`state`に入れない。`listenPlace`、`listenMeters`、`listenLevels`、`listenSpectrum`で受け取り、Vueの再描画を通さずに描く。1フレームごとにエンジンの状態を読み、位置は33 ms、メーターは66 msごとに描く。
 - 編集欄の開閉は`desk.dock`が持つ。小さい画面では画面の中だけの状態、ほかでは端末の設定`dock`を読み書きする。`desk.show`は、`tab`を渡すと編集欄を開く。開かずに選ぶだけのときは、2つ目の引数に`false`を渡す。

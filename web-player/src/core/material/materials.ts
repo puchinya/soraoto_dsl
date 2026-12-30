@@ -6,12 +6,15 @@ import type { AssetRow, Library } from "../library.ts";
 import { unused } from "../library.ts";
 import type { Bodies } from "../plugin/bodies.ts";
 import { framesOf } from "./change.ts";
+import type { Peaks } from "./coder.ts";
 import type { Coder } from "./client.ts";
 import { Resampler } from "./resample.ts";
 
 export const FOLDER = "audio/";
 /** Endings that the choice of files shows. What a file is, its content says. */
 export const AUDIO = /\.(wav|wave|flac|wv)$/i;
+/** Files whose levels are kept. */
+const MOST_PEAKS = 32;
 /** Another content than the one that is missing. */
 export class Another extends Error {}
 
@@ -19,8 +22,8 @@ export class Materials {
   #library: Library; #bodies: Bodies; #coder: Coder; #changed: () => void;
   /** Contents that a song names and that are not in this browser. */
   #away: ReadonlySet<string> = new Set();
-  /** Samples that the last song asked for, by content, change and rate. */
-  #sounds = new Map<string, Promise<Blob>>();
+  /** Samples that the last two songs asked for, by content, change and rate. A part that is heard alone does not take those of its song away. */
+  #sounds = new Map<string, Promise<Blob>>(); #before: ReadonlySet<string> = new Set();
   /** `changed` tells that a song may sound another way now. */
   constructor(library: Library, bodies: Bodies, coder: Coder, changed: () => void) {
     [this.#library, this.#bodies, this.#coder, this.#changed] = [library, bodies, coder, changed];
@@ -72,10 +75,26 @@ export class Materials {
   drop(row: AssetRow) { return this.#library.dropAsset(row); }
   body(row: Pick<AssetRow, "sha256">) { return this.#bodies.get(row.sha256); }
 
+  /** What the screen draws of the files that it showed last, by content. */
+  #peaks = new Map<string, Promise<Peaks>>();
+  /** The levels of a file, or null when its content is not here. */
+  async peaks(row: Pick<AssetRow, "sha256" | "frames">): Promise<Peaks | null> {
+    const known = this.#peaks.get(row.sha256);
+    if (known) { this.#peaks.delete(row.sha256); this.#peaks.set(row.sha256, known); return known; }
+    const body = await this.#bodies.get(row.sha256);
+    if (!body) return null;
+    const again = this.#peaks.get(row.sha256), made = again ?? this.#coder.peaks(body, row.frames);
+    this.#peaks.set(row.sha256, made);
+    if (!again) made.catch(() => this.#peaks.delete(row.sha256));
+    if (this.#peaks.size > MOST_PEAKS) this.#peaks.delete(this.#peaks.keys().next().value!);
+    return made;
+  }
+
   /** The files of a song for the engine, as they are or changed. They are decoded when the engine reads them. */
   sounds(audio: readonly PlanAudio[], rate: number): AudioFile[] {
     const idOf = (a: PlanAudio) => (a.change ? `${a.sha256} ${JSON.stringify(a.change)}` : a.sha256), keyOf = (a: PlanAudio) => `${idOf(a)}@${rate}`, now = new Set(audio.map(keyOf));
-    for (const k of this.#sounds.keys()) if (!now.has(k)) this.#sounds.delete(k);
+    for (const k of this.#sounds.keys()) if (!now.has(k) && !this.#before.has(k)) this.#sounds.delete(k);
+    this.#before = now;
     return audio.map((a) => ({
       id: idOf(a), channels: a.channels as 1 | 2, frames: a.change ? framesOf(a.change, rate) : Resampler.length(a.frames, a.sampleRate, rate),
       body: () => {

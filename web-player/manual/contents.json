@@ -381,6 +381,11 @@
               "MP3",
               "素材",
               "フェード",
+              "波形",
+              "トリム",
+              "ノーマライズ",
+              "無音",
+              "試聴",
               "サンプル"
             ],
             "en": [
@@ -391,6 +396,11 @@
               "WavPack",
               "MP3",
               "fade",
+              "waveform",
+              "trim",
+              "normalize",
+              "silence",
+              "listen",
               "sample",
               "import"
             ]

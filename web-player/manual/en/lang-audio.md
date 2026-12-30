@@ -28,8 +28,8 @@ To play this example, the song needs `verse.wv` and `shout.wv`. `Vocal` has no `
 - The position is `bar.beat`, as in [`free`](lang-parts.md#free). It can be moved a little, as with `+1/16`.
 - A clip begins inside the section. It may end after the section.
 - The file is written as `"audio/name"`. You can use the same file as often as you like.
-- Clips and notes at the same time are all added together.
-- The same part can have bars of notes, `loop`, `voice` and so on.
+- Clips at the same time are all added together.
+- `audio` only works on a track without a `sound`, an audio track. On a track with a `sound` it is an error.
 
 ## Settings {#settings}
 
@@ -39,6 +39,7 @@ To play this example, the song needs `verse.wv` and `shout.wv`. `Vocal` has no `
 | `source_start` | Where to begin in the file | `0s` |
 | `source_end` | Where to end in the file | The end of the file |
 | `reverse` | `true` plays it backwards | `false` |
+| `mute` | `true` makes it silent. Its place and settings stay | `false` |
 | `length` | The longest it may sound, such as `4bars` or `1/2` | To the end of the sound |
 | `loop { … }` | Repeats a part of it | No repeat |
 | `source_tempo` | The tempo of the file. With it, the sound follows the tempo of the song | Does not follow |
@@ -84,6 +85,12 @@ loop { source_start: 1s  source_end: 3s  repeat: 4  crossfade: 5ms }
 |---|---|---|
 | `duration` | The length, up to how long the clip sounds | Always needed |
 | `curve` | The shape: `linear`, `equal_power`, `ease_in` or `ease_out` | `linear` |
+
+A clip that begins or ends in the middle of its file gets a fade of 3 ms there, so that the cut does not click. There is none where another clip goes on with the same sound right beside it. Write `0ms` for an end that should have no fade.
+
+```syntax
+audio { 1.1 "audio/drums.wv" { source_start: 1s  fade_in { duration: 0ms } } }
+```
 
 ## Notes {#notes}
 

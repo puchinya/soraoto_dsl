@@ -45,6 +45,15 @@ export interface Built {
 const FADES: Fade["curve"][] = ["linear", "equal_power", "ease_in", "ease_out"];
 /** Seconds of the file that a clip plays, before anything changes its length. */
 export const soundOf = ({ from, to, loop }: Clip) => to - from + (loop ? (loop.count - 1) * (loop.to - loop.from) : 0);
+/** Seconds of the fade where a file is cut, and how far two places may be from each other and still be the same one. */
+const CUT = 0.003, SAME = 1e-4;
+/** The place in its file, in seconds, where a clip is after it used `taken` seconds of sound. A pass that is over is at the end of its loop. */
+export function placeIn({ from, to, reverse, loop }: Pick<Clip, "from" | "to" | "reverse" | "loop">, taken: number): number {
+  const place = (s: number) => (reverse ? to - s : from + s);
+  if (!loop) return place(taken);
+  const [a, b] = reverse ? [to - loop.to, to - loop.from] : [loop.from - from, loop.to - from], rest = taken - b - (loop.count - 1) * (b - a), pass = (taken - b) % (b - a);
+  return place(taken - b <= SAME ? taken : rest >= -SAME ? b + rest : pass < SAME ? b : a + pass);
+}
 const EASES: Ease[] = ["step", "linear", "ease_in", "ease_out", "ease_in_out"], STEP = 0, LINEAR = 1;
 /** Keys of the drum sounds: spec §40.7 with a closed `Hat`, and two more that DrumMachine has. */
 export const DRUMS: Record<string, number> = { Kick: 36, Snare: 38, Hat: 42, LowTom: 45, MidTom: 47, HighTom: 50, Crash: 49, Ride: 51, Rim: 37, Clap: 39, Cowbell: 56, Tambourine: 54, Shaker: 82, OpenHat: 46, FloorTom: 43, PedalHat: 44, Splash: 55, China: 52, RideBell: 53, HighBongo: 60, LowBongo: 61, MuteConga: 62, HighConga: 63, LowConga: 64, HighTimbale: 65, LowTimbale: 66, HighAgogo: 67, LowAgogo: 68, Cabasa: 69, Maracas: 70, Guiro: 74, Claves: 75, HighBlock: 76, LowBlock: 77, MuteTriangle: 80, Triangle: 81 };
@@ -385,6 +394,10 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     return { from: c.from, to: c.to, reverse: c.reverse, loop: loop ? [loop.from, loop.to, Math.min(loop.count, most!), loop.crossfade] : null, seconds: round(seconds), map, transpose: c.transpose, formant: c.formant };
   };
   let rest = 0;
+  /** The clips of a track that sound, to see which of them go on with the same audio. */
+  interface Sounding { clip: Clip; at: number; end: number; first: number; last: number }
+  const sounding = new Map<string, Sounding[]>(), LIKE = ["reverse", "stretch", "transpose", "formant"] as const;
+  const goesOn = (a: Sounding, b: Sounding) => a !== b && Math.abs(a.end - b.at) < SAME && Math.abs(a.last - b.first) < SAME && a.clip.audio.sha256 === b.clip.audio.sha256 && LIKE.every((k) => a.clip[k] === b.clip[k]) && a.clip.sourceTempo?.bpm === b.clip.sourceTempo?.bpm && !a.clip.fadeOut?.seconds && !b.clip.fadeIn?.seconds;
   const audio: Built["audio"] = [], clips: NonNullable<Plan["clips"]> = [];
   for (const track of song.tracks) for (const c of track.clips) {
     const at = beatOf(c.start), beats = c.length?.value ?? null, begin = clock(at, 0), own = c.sourceTempo?.bpm;
@@ -392,7 +405,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     const seconds = Math.min(own ? clock(at + (soundOf(c) * own) / 60, 0) - begin : soundOf(c) * c.stretch, beats === null ? Infinity : clock(at + beats, 0) - begin);
     const long = [c.fadeIn, c.fadeOut].filter((f): f is Fade => !!f && f.seconds > seconds + 1e-6);
     for (const f of long) say(f.source, `This fade is longer than the clip, which sounds for ${Number(seconds.toFixed(3))}s`, "error", "range");
-    if (long.length) continue;
+    if (long.length || c.mute) continue;
     rest = Math.max(rest, begin + seconds - clock(length, 0));
     const change = changeOf(c, at, seconds);
     if (change === null) continue;
@@ -400,8 +413,16 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     const name = JSON.stringify(change);
     let index = audio.findIndex((a) => a.sha256 === c.audio.sha256 && JSON.stringify(a.change) === name);
     if (index < 0) index = audio.push({ ...c.audio, path: c.path, ...(change && { change }) }) - 1;
-    const fade = (f?: Fade): [number, number] | null => (f?.seconds ? [f.seconds, FADES.indexOf(f.curve)] : null);
+    const fade = (f?: Fade): [number, number] | null => (f?.seconds ? [f.seconds, FADES.indexOf(f.curve)] : null), all = sounding.get(track.name) ?? [], [first, last] = [placeIn(c, 0), placeIn(c, change ? change.map.at(-1)![1] : seconds)];
+    all.push({ clip: c, at: begin, end: begin + seconds, first, last }); sounding.set(track.name, all);
     clips.push([channels.get(track.name)!, index, at, beats, ...(change ? [0, change.seconds] as const : [c.from, c.to] as const), c.gain, !change && c.reverse, c.loop && !change ? [c.loop.from, c.loop.to, c.loop.count === Infinity ? 0 : c.loop.count, c.loop.crossfade] : null, fade(c.fadeIn), fade(c.fadeOut)]);
+  }
+  // Where a file is cut, a very short fade keeps the end from clicking. Audio that goes on in the next clip has no cut there.
+  let place = 0;
+  for (const all of sounding.values()) for (const s of all) {
+    const line = clips[place++], file = s.clip.audio.frames / s.clip.audio.sampleRate, open = (x: number) => x > SAME && x < file - SAME, short: [number, number] = [Math.min(CUT, (s.end - s.at) / 2), 0];
+    if (!s.clip.fadeIn && open(s.first) && !all.some((o) => goesOn(o, s))) line[9] = short;
+    if (!s.clip.fadeOut && open(s.last) && !all.some((o) => goesOn(s, o))) line[10] = short;
   }
   // Without notes of its own, a track with clips is still one that can be muted.
   for (const track of song.tracks) if (track.clips.length && !plan.tracks.some((t) => t.id === track.name)) { tracks.push(track.name); plan.tracks.push({ id: track.name, channel: channels.get(track.name)!, bend: 0, notes: [] }); }

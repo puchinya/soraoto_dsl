@@ -93,7 +93,7 @@ Right-click a cell of the table.
 |---|---|
 | **Copy**, **Cut**, **Paste** | Copies or moves clips |
 | **Clip** | Opens how the clip is made, and its macros |
-| **Add an audio file** | Choose an [audio file](audio-clips.md) and put it at the start of the clip |
+| **Add an audio file** | Choose an [audio file](audio-clips.md) and put it at the start of the section. For a track with an instrument, it goes to a new audio track |
 | **Delete the clip** | Deletes only that clip |
 
 ## The menu of the notes {#notes}

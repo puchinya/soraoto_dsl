@@ -10,7 +10,7 @@ export type FindAudio = (path: string) => AudioInfo | string | undefined;
 /** A clip as it is written, with its place in the section. */
 export interface PlacedClip { at: Ratio; clip: A.Clip; scope: Scope }
 
-const KEYS = ["length", "source_start", "source_end", "gain", "reverse", "stretch", "source_tempo", "transpose", "formant", "loop", "fade_in", "fade_out"], ELSEWHERE = ["warp_markers", "slices"];
+const KEYS = ["length", "source_start", "source_end", "gain", "mute", "reverse", "stretch", "source_tempo", "transpose", "formant", "loop", "fade_in", "fade_out"], ELSEWHERE = ["warp_markers", "slices"];
 const CURVES = ["linear", "equal_power", "ease_in", "ease_out"] as const;
 /** A time may miss the end of a file by less than a sample. */
 const NEAR = 1e-6;
@@ -47,7 +47,7 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
   const time = (v: Value, at: A.Span) => (v.t !== "unit" || v.unit !== "s" ? fail(scope, at, "type", `This needs a time like 1.5s, not ${describe(v)}`) : v.v < 0 ? fail(scope, at, "range", "A time is at least 0s") : v.v);
   const said = (n: number) => `${Number(n.toFixed(3))}s`;
 
-  let length: Ratio | undefined, from = 0, to = seconds, end: A.Span = clip.file, gain = 0, reverse = false, stretch = 1, sourceTempo: Clip["sourceTempo"], transpose = 0, formant = 0;
+  let length: Ratio | undefined, from = 0, to = seconds, end: A.Span = clip.file, gain = 0, mute = false, reverse = false, stretch = 1, sourceTempo: Clip["sourceTempo"], transpose = 0, formant = 0;
   /** `stretch` and `source_tempo` say the same thing in two ways. */
   let long: string | undefined;
   const once = (key: string, at: A.Span) => { if (long) fail(scope, at, "arguments", `A clip has either stretch or source_tempo, and there is ${long} already`); long = key; };
@@ -68,6 +68,7 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
     source_start: (v, at) => { from = time(v, at); end = at; },
     source_end: (v, at) => { to = time(v, at); end = at; },
     gain: (v, at) => { gain = v.t === "unit" && v.unit === "db" ? v.v : fail(scope, at, "type", `gain needs decibels like -2db, not ${describe(v)}`); },
+    mute: (v, at) => { mute = v.t === "bool" ? v.v : fail(scope, at, "type", "This is true or false"); },
     reverse: (v, at) => { reverse = v.t === "bool" ? v.v : fail(scope, at, "type", "This is true or false"); },
     stretch: (v, at) => { once("stretch", at); const n = plain(v) ?? fail(scope, at, "type", `stretch needs a number like 1.25, not ${describe(v)}`); stretch = n >= 0.5 && n <= 2 ? n : fail(scope, at, "range", "stretch is from 0.5 to 2"); },
     source_tempo: (v, at) => { once("source_tempo", at); const n = (v.t === "unit" && v.unit === "bpm" ? v.v : plain(v)) ?? fail(scope, at, "type", `source_tempo needs a number like 120, not ${describe(v)}`); sourceTempo = { bpm: n > 0 ? n : fail(scope, at, "range", "source_tempo is more than 0"), source: { file: scope.module.uri, from: at.from, to: at.to } }; },
@@ -96,6 +97,6 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
     if (count === Infinity && !length) return fail(scope, node, "arguments", "A loop with repeat: infinite needs the length of the clip");
     turns = { from: Math.max(a, from), to: Math.min(b, to), count, crossfade };
   }
-  return { start, ...(length && { length }), path, audio: info, from, to, gain, reverse, stretch, ...(sourceTempo && { sourceTempo }), transpose, formant, ...(turns && { loop: turns }), ...(fades.fade_in && { fadeIn: fades.fade_in }), ...(fades.fade_out && { fadeOut: fades.fade_out }), sources: [{ file: scope.module.uri, from: clip.from, to: clip.to }] };
+  return { start, ...(length && { length }), path, audio: info, from, to, gain, mute, reverse, stretch, ...(sourceTempo && { sourceTempo }), transpose, formant, ...(turns && { loop: turns }), ...(fades.fade_in && { fadeIn: fades.fade_in }), ...(fades.fade_out && { fadeOut: fades.fade_out }), sources: [{ file: scope.module.uri, from: clip.from, to: clip.to }] };
 }
 export { KEYS as CLIP_KEYS };

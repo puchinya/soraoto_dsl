@@ -3,6 +3,7 @@
 export const KEYS: { group: string; keys: [keys: string, what: string][] }[] = [
   { group: "play", keys: [["Space", "toggle"], ["Esc", "stop"], ["Home", "first"], ["[ ]", "sections"], ["L", "loop"], ["K", "click"], ["Shift+↔", "range"]] },
   { group: "notes", keys: [["Enter", "put"], ["Drag", "frame"], ["↑ ↓ ← →", "move"], ["Shift+↑ ↓", "octave"], ["Alt+Drag", "copyDrag"], ["Delete", "erase"], ["Mod+A", "all"], ["Mod+D", "twice"]] },
+  { group: "audio", keys: [["Shift+Space", "hearAudio"], ["↑ ↓", "chooseAudio"], ["← →", "moveAudio"], ["Shift+← →", "endAudio"], ["Drag", "dragAudio"], ["Mod+Drag", "freeAudio"], ["Alt+Drag", "copyDrag"], ["Ctrl+T", "trimAudio"], ["Ctrl+M", "muteAudio"], ["Enter", "openAudio"], ["Delete", "dropAudio"]] },
   { group: "automation", keys: [["← →", "choosePoint"], ["↑ ↓", "pointValue"], ["Shift+← →", "pointTime"], ["Enter", "addPoint"], ["Delete", "erasePoint"], ["Double-click", "erasePoint"]] },
   { group: "phonemes", keys: [["← →", "choosePhoneme"], ["Shift+← →", "phonemeTime"], ["Delete", "phonemeBack"], ["Double-click", "phonemeBack"]] },
   { group: "singing", keys: [["1 – 5", "tools"], ["Enter", "word"], ["Double-click", "word"], ["Tab", "nextWord"], ["Shift+Tab", "lastWord"], ["Shift+Z", "wordsLater"], ["Shift+A", "wordsEarlier"]] },
@@ -11,6 +12,6 @@ export const KEYS: { group: string; keys: [keys: string, what: string][] }[] = [
 ];
 
 /** `Mod+Z` as one kind of computer writes it. */
-export const keysOn = (keys: string, apple: boolean) => keys.replace("Mod", apple ? "⌘" : "Ctrl").replace("Alt", apple ? "⌥" : "Alt");
+export const keysOn = (keys: string, apple: boolean) => keys.replace("Ctrl", apple ? "⌃" : "Ctrl").replace("Mod", apple ? "⌘" : "Ctrl").replace("Alt", apple ? "⌥" : "Alt");
 /** As a list shows it, with the words of the language for what has no sign of its own. */
 export const keysIn = (keys: string, words: { space: string; press: string; drag: string; double: string }) => keys.split("+").map((k) => ({ Space: words.space, Drag: words.drag, Click: words.press, "Double-click": words.double })[k] ?? k).join(" + ");

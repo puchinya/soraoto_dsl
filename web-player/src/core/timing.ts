@@ -1,6 +1,7 @@
 // Where a beat is in a song: its bar, its section and its second. Beats count from the first sound.
 import { between } from "../../../engine/compiler/automation.ts";
-import type { PlayedSection, Song } from "../../../engine/compiler/song.ts";
+import { soundOf } from "../../../engine/compiler/plan.ts";
+import type { Clip, PlayedSection, Song } from "../../../engine/compiler/song.ts";
 
 export const lengthOf = (song: Song) => song.end.minus(song.start).value;
 /** First beat of a section, and the one after its end. */
@@ -36,6 +37,29 @@ export function secondsAt(song: Song, beat: number): number {
     clocks.set(song, clock);
   }
   return clock(beat);
+}
+/** The beat after some seconds from another beat. */
+export function beatAfter(song: Song, from: number, seconds: number): number {
+  const goal = secondsAt(song, from) + seconds;
+  let low = from, high = from + 1;
+  while (secondsAt(song, high) < goal) { low = high; high = from + (high - from) * 2; }
+  for (let i = 0; i < 50 && high - low > 1e-9; i++) { const mid = (low + high) / 2; if (secondsAt(song, mid) < goal) low = mid; else high = mid; }
+  return high;
+}
+/** Seconds of its file that a clip uses in its first `beats`. */
+export function takenIn(song: Song, c: Clip, beats: number): number {
+  const from = c.start.value - song.start.value;
+  return c.sourceTempo ? (beats * 60) / c.sourceTempo.bpm : (secondsAt(song, from + beats) - secondsAt(song, from)) / c.stretch;
+}
+/** Beats after which a clip has used some seconds of its file. */
+export function beatsFor(song: Song, c: Clip, taken: number): number {
+  const from = c.start.value - song.start.value;
+  return c.sourceTempo ? (taken * c.sourceTempo.bpm) / 60 : beatAfter(song, from, taken * c.stretch) - from;
+}
+/** Beats that a clip sounds. `whole` leaves out the length that is written. */
+export function beatsOf(song: Song, c: Clip, whole = false): number {
+  const seconds = soundOf(c);
+  return Math.min(whole ? Infinity : c.length?.value ?? Infinity, seconds === Infinity ? Infinity : beatsFor(song, c, seconds));
 }
 export const clockText = (seconds: number) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, "0")}`;
 

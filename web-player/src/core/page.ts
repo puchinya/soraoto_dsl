@@ -25,6 +25,7 @@ import { Session, messageOf } from "./session.ts";
 import { Awake } from "./wake.ts";
 import { type Compiler, songCompiler } from "./song.ts";
 import { Studio } from "./studio.ts";
+import { Alone } from "./alone.ts";
 import { CLIENT, KEYS } from "./sync/client.ts";
 import { Drive } from "./sync/drive.ts";
 import { type Held, Key } from "./sync/key.ts";
@@ -137,6 +138,9 @@ export const session: Session = new Session({
   frame: (callback) => requestAnimationFrame(callback),
   cancelFrame: (id) => cancelAnimationFrame(id),
 });
+
+/** Clips of an audio track by themselves. */
+export const alone = new Alone({ beside: (ended) => session.beside(ended), load: player.load, entries: async () => Object.values(await catalog()), failed: (e) => { console.error(e); session.say("error", "status.playFailed", { message: messageOf(e) }); } });
 
 /** A device that goes to sleep would stop the song. */
 const awake = new Awake({
