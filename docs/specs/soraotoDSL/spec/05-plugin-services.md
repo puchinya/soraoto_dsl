@@ -232,6 +232,24 @@ MusicalStyle      -> style
 MusicalCharacter  -> character
 ```
 
+音源のプリセットは、音楽的な属性を次の欄に書いてよい。`factory_presets`と`program_lists`は、同じIDで対応する。
+
+| 欄 | 内容 | 種類 |
+|---|---|---|
+| `instrument` | 楽器の系統。`Guitar`、`Bass`、`Keys`、`Mallet`、`Plucked`、`Strings`、`Wind`、`Brass`、`Vocal`、`Synth`、`Drums`など | 作者の推奨 |
+| `style` | 合うジャンル | 作者の推奨 |
+| `character` | 音色の特徴 | 作者の推奨 |
+| `attributes["soraoto.roles"]` | 編曲での役割。主なものを先に書く | 作者の推奨 |
+| `attributes["soraoto.plays"]` | `lines`(単音)、`chords`(和音)、`both` | 作者の推奨 |
+| `attributes["soraoto.techniques"]` | 得意な奏法、弾き方 | 作者の推奨 |
+| `attributes["soraoto.recommended_range"]` | らしく聞こえる音域。`E2-E6`の形で、`C4`を60とする | 作者の推奨 |
+| `attributes["soraoto.playable_range"]` | 音の出る範囲。形は同じ | 事実 |
+| `attributes["soraoto.polyphony"]` | 同時に鳴る音の数 | 事実 |
+
+- 2つ以上あるときは、英語の短い語句をコンマで区切る。
+- 事実の欄は、Pluginの動作と一致しなければならない(MUST)。確かめていない値は書かない。
+- Hostは、欄がないか、形が正しくないとき、「不明」として扱う。ほかの欄や名前から推測して補ってはならない(MUST NOT)。
+
 専用のフィールドで表せない、VSTの追加のProgramInfo/PresetAttributesのキーは、正確で安定したブリッジのキーを使って`attributes`へ保存する。ネイティブのプラグインとの往復で、Hostは未知のprogramの属性を捨ててはならない。
 
 Programの読み込み:

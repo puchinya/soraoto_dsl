@@ -228,6 +228,18 @@ test("a long analysis is a job that goes on beside a render, and can be stopped"
   assert.equal((await use("get_render_status")).render, "r1"); await studio.addSong(SONG); assert.equal((await once("get_render_status", { job: second.job })).code, "job_lost");
 });
 
+test("from what a sound is good for to a song that has it", async () => {
+  const { use } = await setUp({}, `title: "Rock"
+tempo: 120
+track Rhythm { sound: SuperSynth.warm_pad }
+section A 1 { Rhythm { @4 [e2 b e3] [e2 b e3] [g2 d3 g] [a2 e3 a] | } }
+`);
+  const { found } = await use("list_sounds", { traits: { family: "guitar", role: "rhythm", genre: "rock", notes: "e2-a3" } }), sounds = found.map((l: string) => /^preset (\S+):/.exec(l)![1]); assert.equal(sounds.length, 2);
+  const tried = await use("audition_sound", { sounds, track: "Rhythm", from_bar: 1, to_bar: 1 }); assert.equal(tried.sounds.length, 2, JSON.stringify(tried)); assert(tried.columns.includes("lufs"));
+  await use("render_song"); assert.equal((await use("edit_song", { edits: [{ old_text: "SuperSynth.warm_pad", new_text: sounds[0] }] })).ok, true);
+  await use("render_song"); const change = await use("compare_renders", { before: "r1", channel: "Rhythm" }); assert.equal(change.after, "r2"); assert((await use("read_song", { track: "Rhythm", part: "sound" })).pieces[0].text.includes(sounds[0]));
+});
+
 test("a render does not touch what the user plays", async () => {
   const { use, session } = await setUp(), state = session.state as { mode: string };
   state.mode = "playing"; assert.match((await use("render_song")).error, /playing/); assert.match((await use("audition_sound", { sounds: ["SuperSynth"] })).error, /playing/);

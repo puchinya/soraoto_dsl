@@ -28,7 +28,7 @@ arrangement { Verse*2 }
 ## How to work
 
 1. Read the topics below that you need. Read `mistakes` before the first song.
-2. Look up sounds, effects and parameters. Do not guess: an unknown name is an error.
+2. Look up sounds and parameters. Do not guess: an unknown name is an error.
 3. Write a short song, check it, then add to it. Read a part by `section` or `track`; edit with `revision`.
 
 ## Topics
@@ -37,13 +37,14 @@ arrangement { Verse*2 }
 - `repeats`: `%`, `loop`, `bar`, `pickup`, `voice`
 - `drums`: lanes and cells
 - `chords`: progressions, and notes that follow them
-- `structure`: sections, arrangement, copies, tempo
+- `structure`: sections, copies, tempo
 - `fragments`: `let` for what comes again
 - `macros`: arpeggios, voicings, swing
+- `sounds`: choose and compare
 - `mix`: tracks, sends, buses
 - `effects`: choose and order them
 - `automation`: values that change, pedals
-- `lyrics`: words for a vocal track
+- `lyrics`: words to sing
 - `singing`: mend a voice
 - `evaluate`: judge sound and notes
 - `mistakes`: common errors

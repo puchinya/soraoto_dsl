@@ -56,6 +56,16 @@ for (const p of packages) {
   for (const c of packages) if (all.has(c.id) && c.source && !named.includes(c.name)) fail(`${p.name}: ${c.name} is in it, and its license is not in third_party`);
 }
 if (plugins < 16) fail(`only ${plugins} plugins were looked at`);
+// Each preset of an instrument says what it is good for (spec §30.9), and its number of voices is the one that it has.
+let traits = 0;
+for (const [name, { kind, presets, presets_traits, parameters }] of Object.entries(catalog)) if (kind === "instrument") for (const [preset, values] of Object.entries(presets)) {
+  const t = presets_traits?.[preset], of = (path: string) => values[path] ?? parameters.find((p) => p.path === path)?.default, drums = t?.family === "Drums";
+  traits++;
+  if (!t?.family || !t.roles || !t.tone || !t.genres || !t.voices || (!drums && (!t.plays || !t.techniques || !t.range))) fail(`${name}.${preset}: a trait is missing: ${JSON.stringify(t)}`);
+  if (of("polyphony_limit") !== undefined && of("engine_model") !== "acoustic_guitar" && t?.voices !== (of("voice_mode") === "poly" ? of("polyphony_limit") : 1)) fail(`${name}.${preset}: ${t?.voices} voices, but it plays ${of("polyphony_limit")} ${of("voice_mode")}`);
+  if (t?.voices === 1 && t.plays !== "lines") fail(`${name}.${preset}: one voice plays no chords`);
+}
+if (traits < 106) fail(`only ${traits} presets of instruments were looked at`);
 // The check itself finds what is missing.
 const { Gain } = catalog, [gain] = Gain.parameters;
 for (const [what, bad] of Object.entries({ none: undefined, blank: " ", "the name": "Gain.", "too long": "x".repeat(MOST + 1) })) if (untold({ ...Gain, parameters: [{ ...gain, description: bad }] })[0] !== "gain") fail(`a description that is ${what} is not found`);

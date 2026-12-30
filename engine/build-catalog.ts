@@ -1,7 +1,7 @@
 // Makes build/engine/catalog.json from the descriptors and presets of the instruments and effects.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { type Catalog, catalogEntry } from "./compiler/catalog.ts";
+import { type Catalog, catalogEntry, traitsOf } from "./compiler/catalog.ts";
 
 /** Name in a song (docs/specs/plugins/effects/standard-effects-spec.md): module, folder from the root, and the form of its file when it is not a bare module. */
 const SOURCES: Record<string, [module: string, folder: string, form?: "soraotoplug"]> = {
@@ -42,6 +42,8 @@ export function makeCatalog(out?: URL): Catalog {
     const pictures = picturesOf(file("archive/"));
     if (pictures.length) catalog[name].pictures = pictures;
     if (Object.keys(presets).length) catalog[name].presets_about = Object.fromEntries(Object.keys(presets).sort().map((n) => [n, presets[n].comment]));
+    // Those of an effect say nothing about notes.
+    if (catalog[name].kind === "instrument") catalog[name].presets_traits = Object.fromEntries(Object.keys(presets).sort().flatMap((n) => { const t = traitsOf(presets[n]); return t ? [[n, t]] : []; }));
     if (out && !module.startsWith("builtin:")) { const body = readFileSync(new URL(`${module}.${form ?? "wasm"}`, out)); catalog[name].file = { sha256: createHash("sha256").update(body).digest("hex"), size: body.length, ...(form && { form }) }; }
   }
   return catalog;

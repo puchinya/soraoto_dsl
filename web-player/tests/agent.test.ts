@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
+import { catalogEntry, midiOf, traitsOf } from "../../engine/compiler/catalog.ts";
 import { descriptorOf } from "../../engine/host/descriptor.ts";
 import { catalog } from "../scripts/songs.ts";
 import { LIMIT } from "../src/core/answers.ts";
@@ -301,6 +302,45 @@ test("the topic about effects lists every effect of the app with its use", async
   for (const [name, e] of effects) assert(e.tags?.length && rows.some((r) => r.startsWith(`${e.tags!.join(", ")}: ${name}`) && Object.keys(e.presets).every((p) => r.includes(p))), name);
   assert((await use("read_soraoto_skill", { topic: "effects" })).text);
   assert((await use("list_sounds", { find: "small speakers" })).found.some((l: string) => l.startsWith("Distortion: ")));
+});
+
+const presetsOf = (found: string[]) => found.map((l) => /^preset (\S+):/.exec(l)?.[1] ?? l);
+test("a sound is found by what it is good for", async () => {
+  const { use } = await setUp(), ask = async (traits: object, more = {}) => presetsOf(await whole(use, "list_sounds", { traits, ...more }, "found"));
+  // The three of the issue: a guitar behind a rock song, a low bass, a bright lead.
+  assert.deepEqual(await ask({ family: "guitar", role: "rhythm", genre: "rock" }), ["SuperSynth.driven_guitar", "SuperSynth.clean_guitar"]);
+  const low = await ask({ role: "bass", notes: "c1-c2" }), lead = await ask({ role: "lead", tone: "bright" });
+  assert(low.includes("SuperSynth.sub_bass") && !low.includes("SuperSynth.finger_bass"), "an electric bass ends at e1"); assert(lead.includes("SuperSynth.supersaw_lead") && !lead.includes("SuperSynth.soft_lead"));
+  // Each answer is what the author wrote, and nothing is left out.
+  const all = Object.entries(catalog.SuperSynth.presets_traits!); assert.equal((await ask({ family: "Guitar" })).length, all.filter(([, t]) => t.family === "Guitar").length);
+  assert((await ask({ plays: "chords" })).every((n) => ["chords", "both"].includes(catalog.SuperSynth.presets_traits![n.split(".")[1]]?.plays as string)));
+  assert.deepEqual(new Set(await ask({ family: "drums" })), new Set(Object.keys(catalog.DrumMachine.presets).map((n) => `DrumMachine.${n}`)));
+  // With words and a name as well.
+  assert.deepEqual(await ask({ family: "bass" }, { find: "slapped" }), ["SuperSynth.slap_bass"]); assert.equal((await use("list_sounds", { name: "DrumMachine", traits: { genre: "jazz" } })).total, 1);
+  const { found, total } = await use("list_sounds", { traits: { role: "rhythm", genre: "rock", family: "guitar" } });
+  assert.equal(total, 2); assert.equal(found[0], "preset SuperSynth.driven_guitar: Overdriven guitar for rock rhythm and power chords [Guitar; rhythm, chords, lead; lines and chords; e2-e6]");
+  for (const [traits, says] of [[{ family: "kazoo" }, /There are: .*guitar/], [{ colour: "red" }, /traits has family/], [{ notes: "high" }, /range such as/], [{ notes: "c4-c2" }, /range such as/], [{ plays: "solos" }, /lines, chords/], ["rock", /is an object/]] as const) { const out = await use("list_sounds", { traits }); assert.match(out.error, says); assert.equal(out.code, "invalid_input"); }
+  assert.match((await use("list_sounds", { traits: { role: "bass" }, kind: "effect" })).error, /Only presets/); assert.match((await use("list_sounds", { traits: { family: "bass", notes: "c1-c8" } })).hint, /Leave out one/);
+});
+
+test("sounds, effects, presets and parameters apart, with their number", async () => {
+  const { use } = await setUp(), of = (kind: string, more = {}) => use("list_sounds", { kind, ...more }), entries = Object.values(catalog);
+  assert.equal((await of("instrument")).total, 2); assert.equal((await of("effect")).total, entries.filter((e) => e.kind === "effect").length); assert.equal((await of("preset")).total, entries.reduce((n, e) => n + Object.keys(e.presets).length, 0));
+  const all = (await use("list_sounds", { find: "guitar" })).total, parts = await Promise.all(["instrument", "effect", "preset", "parameter"].map(async (k) => (await of(k, { find: "guitar" })).total)); assert.equal(parts.reduce((a, b) => a + b), all); assert(parts[2] < all / 2);
+  assert.equal((await whole(use, "list_sounds", { kind: "preset", find: "guitar" }, "found")).length, parts[2]); assert((await whole(use, "list_sounds", { name: "SuperSynth", kind: "parameter" }, "found")).every((l) => !l.startsWith("preset ")));
+  assert.match((await of("sample")).error, /kind is one of/);
+});
+
+test("advice, facts and what nobody says are apart", async () => {
+  const { use, studio } = await setUp(), lead = await use("list_sounds", { name: "SuperSynth.mono_lead" }), drums = await use("list_sounds", { name: "DrumMachine.rock" });
+  assert.deepEqual(lead.suggested, { family: "Synth", roles: "lead, hook", techniques: "legato, glide", tone: "focused, bright", genres: "dance, pop", plays: "lines", range: "c3-c7" }); assert.deepEqual([lead.facts, lead.unknown], [{ voices_at_once: 1 }, "playable_range"]);
+  assert.deepEqual([drums.suggested.family, drums.facts, drums.unknown], ["Drums", { voices_at_once: 48 }, undefined]);
+  assert.equal((await use("list_sounds", { name: "Chorus.classic" })).unknown, undefined);
+  // An external plugin tells the same in its descriptor. What is not in the right form counts as not told.
+  const built = new WebAssembly.Module(readFileSync(new URL("../../build/engine/drum-machine.wasm", import.meta.url))); assert.deepEqual(catalogEntry(descriptorOf(built), "x").presets_traits, catalog.DrumMachine.presets_traits);
+  assert.deepEqual(traitsOf({ instrument: "Bass", attributes: { "soraoto.recommended_range": "low", "soraoto.plays": "all", "soraoto.polyphony": "many" } }), { family: "Bass" }); assert.equal(traitsOf({}), undefined); assert.deepEqual([midiOf("c4"), midiOf("Bb2"), midiOf("c-1"), midiOf("h2")], [60, 46, 0, undefined]);
+  // An external sound that says nothing is named, and is no answer.
+  await studio.addSong(EXTERNAL); const out = await use("list_sounds", { traits: { role: "bass" } }); assert.match(out.not_told, /Sketch/); assert(out.found.every((l: string) => !l.includes("Sketch")));
 });
 
 test("words find sounds in the names and in the descriptions", async () => {
