@@ -70,7 +70,9 @@ export interface RenderNote {
   /** Expressions of spec §29.6 by their number. */
   curves: { expression: number; points: [at: number, value: number][] }[];
 }
-export interface RenderRequest { sample_rate: number; length: number; notes: RenderNote[]; parameters: { id: number; control_hz: number; values: number[] }[]; state: unknown }
+export interface RenderRequest { sample_rate: number; length: number; notes: RenderNote[]; parameters: { id: number; control_hz: number; values: number[] }[]; state: unknown; timeline: RenderTimeline | null }
+/** Tempo in quarter notes a minute, meters by sample, and where the phrase lies, in quarter notes from the first bar. */
+export interface RenderTimeline { tempo: { control_hz: number; values: number[] }; meters: { at: number; numerator: number; denominator: number }[]; position: { beat: number; bar_beat: number } | null }
 /** Where a phoneme sounds, and where it would without an offset. `note` is that of the request, and `index` counts in the note. */
 export interface Phoneme { note: number; index: number; phoneme: string; start: number; end: number; base_start: number; base_end: number }
 /** One or two channels, whose first `lead` samples sound before the phrase starts. */
@@ -122,7 +124,7 @@ export interface Descriptor {
   state_schema?: Record<"song" | "user", { path: string; type: string; description: string; min?: number | null; max?: number | null; values?: string[] | null; required: boolean }[]> | null;
   audio_buses: AudioBus[];
   event_buses: { id: number; direction: "input" | "output"; dialects?: string[] }[];
-  renderer?: { bus_id: number; parameters: number[]; control_hz: number; timeout_ms: number; repeatable?: boolean | null; phonemes?: boolean | null } | null;
+  renderer?: { bus_id: number; parameters: number[]; control_hz: number; timeout_ms: number; timeline: "none" | "tempo" | "position"; repeatable?: boolean | null; phonemes?: boolean | null } | null;
   factory_presets: { id: number; meta: { name: string } }[];
   io_modes: string[];
   process_modes: string[];

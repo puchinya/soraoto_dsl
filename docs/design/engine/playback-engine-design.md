@@ -245,6 +245,7 @@ AudioWorklet   sink_pull(128) → outputs[0].set()     ここだけがブラウ�
 ### 4.12 合成器の音
 
 - `host/phrases.ts`がplanからフレーズと要求を作り、`host/renderer.ts`が合成器ごとに1つの`host/renderer.worker.ts`を動かし、`host/rendered.ts`が曲ごとに音を置く。
+- 要求の`timeline`も`phrases.ts`が作る。値はフレーズの始まりから数えたサンプルで決め、`position`のほかでは、置いた場所で要求が変わらないようにする。1小節目の先頭は、planの`meter`から求める。
 - 音は共有メモリに置き、`(開始サンプル, 長さ, 左, 右)`の一覧を`engine_parts`で作る。演奏前は曲へ、演奏中は`engine_rendered`でエンジンへ渡す。演奏中のWorkerはJavaScriptを呼ばず、確保も待機もしない。
 - 一覧はブロックの境目で入れ替わる。前の一覧と違う部分だけを、512サンプルで移り変える。
 - 使い終わったことは`engine_heard`で分かる。それが新しい一覧を返すまで、前の一覧と音を解放しない。

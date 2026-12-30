@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { crcOf, filesOf, openPackage, pack } from "../ui/archive.ts";
 import { encode } from "./cbor.ts";
+import { checkRenderer } from "./descriptor.ts";
 import { type Loop, type Plan, type Source, type Words, createEngine, descriptorOf } from "./engine.ts";
 import { ALONE, CI, output } from "./heard.ts";
 import { phrasesOf } from "./phrases.ts";
@@ -74,6 +75,28 @@ const base = song(four), silent = song(four, { level: 0 }), whole = await render
   check("a long word and a chord stay together", sizes([n(0, 1, words("a", 0, 1, 0, 2)), n(1, 1, words("a", 4, 1, 1, 2)), n(1, 1, words("a", 4, 1, 1, 2)), n(2, 1)]) === "3,1");
   const moved = [0, 1, 4.5, 100.25].map((by) => JSON.stringify(cut(song(four.map(([b, w]) => [b + by, w])), 133.7).map((p) => p.request)));
   check("a request does not tell where the phrase lies", moved.every((m) => m === moved[0]));
+  {
+    const asks = (kind: "none" | "tempo" | "position", plan: Partial<Plan>, at: number[]) => {
+      const made = song(at.map((b) => [b, ["sa", "ku"]])), tempo = plan.tempo ?? [[0, null, 120, 120, 0]];
+      // Beats to samples, by small steps, and back.
+      const bpm = (b: number) => { const [from, to, x, y] = tempo.findLast((s) => s[0] <= b)!; return to === null ? x : x + (y - x) * (b - from) / (to - from); }, table = [0];
+      for (let i = 0; i < 64 * 256; i++) table.push(table[i] + 60 / bpm((i + 0.5) / 256) / 256 * 48000);
+      const mix = (list: number[], x: number) => { const i = Math.min(list.length - 2, Math.floor(x)); return list[i] + (list[i + 1] - list[i]) * (x - i); };
+      const c = { sampleRate: 48000, sample: (b: number) => mix(table, b * 256), beat: (s: number) => { const i = Math.max(0, table.findLastIndex((v) => v <= s)); return (i + (s - table[i]) / (table[i + 1] - table[i])) / 256; } };
+      return phrasesOf({ ...made.plan, ...plan, tempo }, 0, { ...d, renderer: { ...d.renderer!, timeline: kind } }, { params: {} }, c).map((p) => p.request);
+    };
+    const steps: Partial<Plan> = { tempo: [[0, 4, 120, 120, 0], [4, 5, 120, 60, 1], [5, null, 60, 60, 0]], meter: [[0, 4, 4], [13, 3, 4]] }, where = (r: ReturnType<typeof asks>[number]) => JSON.stringify([r.timeline!.meters.map((m) => [m.at, m.numerator]), r.timeline!.position]);
+    check("without need a request has no tempo", asks("none", steps, [0, 12]).every((r) => r.timeline === null));
+    const [flat, ramp, late] = asks("position", steps, [0, 4, 12]), v = ramp.timeline!.tempo.values;
+    check("a renderer gets the tempo over time", v.length === ramp.parameters[0].values.length && v[0] === 120 && v[10] < 120 && v[10] > 60 && v.at(-1) === 60 && flat.timeline!.tempo.values.every((x) => x === 120), v.join());
+    check("and the meters and its position", where(flat) === '[[[0,4]],{"beat":0,"bar_beat":0}]' && where(late) === '[[[0,4],[48000,3]],{"beat":12,"bar_beat":12}]', where(late));
+    const pickup: Partial<Plan> = { meter: [[0, 3, 4], [1, 3, 4]] }, [up, , far] = asks("position", pickup, [0, 5, 9]);
+    check("a pickup lies before the first bar", where(up) === '[[[0,3],[24000,3]],{"beat":-1,"bar_beat":-1}]' && where(far) === '[[[0,3]],{"beat":8,"bar_beat":6}]', where(up) + where(far));
+    const same = asks("tempo", pickup, [0, 5, 9]).map((r) => JSON.stringify(r));
+    check("a renderer that needs only the tempo does not get its position", same.every((s) => s === same[0]) && JSON.parse(same[0]).timeline.position === null);
+    const [slow, more] = [100, 101].map((b) => asks("tempo", { tempo: [[0, null, b, b, 0]] }, [0])[0].timeline!.tempo.values[0]);
+    check("another tempo asks again", slow === 100 && more === 101);
+  }
   const swept = song(four);
   swept.plan.plugins[0].automation = { tension: { curves: [[[0, 0, 1], [2, 1, 0]]] } };
   const [first] = cut(swept), { values, control_hz } = first.request.parameters[0];
@@ -255,6 +278,7 @@ await Promise.all([
 {
   // Nothing runs that was not allowed, and broken packages are refused.
   const refused = async (source: Partial<Source>) => { const made = song(four); Object.assign(made.sources[0], source); return e.load(made.plan, made.sources).then(() => "", (x) => String(x.message)); };
+  { const own = descriptorOf(code), told = (timeline: any) => { try { checkRenderer({ ...own, renderer: { ...own.renderer!, timeline } }, files); return true; } catch { return false; } }; check("a renderer says what it needs of the tempo", ["none", "tempo", "position"].every(told) && !told(undefined) && !told("bar")); }
   const messages = [await refused({ renderer: undefined }), await refused({ renderer: { id: "x", files: new Map() } }), await refused({ module: tone })];
   check("a renderer and its descriptor belong together", messages.every((m, i) => [/no renderer\/main\.js/, /no renderer\/main\.js/, /does not name/][i].test(m)), messages.join("; "));
   const broken = await rendered(song(four, { more: { renderer: { id: "y", files: new Map([["renderer/main.js", new Blob(["export default 3"])]]) } } })).then(() => "", (x) => String(x.message));

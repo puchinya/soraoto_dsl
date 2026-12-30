@@ -211,6 +211,7 @@
   ],
   "control_hz": 50,
   "timeout_ms": 2000,
+  "timeline": "none",
   "phonemes": true
  },
  "state_targets": [

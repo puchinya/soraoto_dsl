@@ -132,6 +132,7 @@ What you play in the plugin's own window, with its keyboard or its preview butto
 - What you play there does not go into the song.
 
 - Only instruments work. Effect plugins do not.
+- LFOs and arpeggiators that sync to the tempo follow the tempo, the meter, and the position in the song. So when you change the tempo or move notes to another place, their sound may be made again. The server has to support this.
 - To play the song on another computer, that computer needs the same instrument.
 
 > [!CAUTION]

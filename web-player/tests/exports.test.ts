@@ -108,7 +108,7 @@ test("normalize", () => {
 });
 
 test("plugins for deterministic_dsp", () => {
-  const renderer = { bus_id: 0, parameters: [], control_hz: 100, timeout_ms: 1000 };
+  const renderer = { bus_id: 0, parameters: [], control_hz: 100, timeout_ms: 1000, timeline: "none" as const };
   assert.deepStrictEqual([{}, { deterministic_dsp: false }, { deterministic_dsp: true }, { deterministic_dsp: true, renderer }, { deterministic_dsp: true, renderer: { ...renderer, repeatable: false } }].map(sameEachTime), [false, false, true, true, false]);
 });
 

@@ -274,6 +274,8 @@ class Static(unittest.TestCase):
             ("descriptor", "unknown parameter", descriptor(lambda d: d["renderer"].update(parameters=[99]))),
             ("descriptor", "control_hz", descriptor(lambda d: d["renderer"].update(control_hz=0))),
             ("descriptor", "timeout_ms", descriptor(lambda d: d["renderer"].update(timeout_ms=600_001))),
+            ("descriptor", "timeline", descriptor(lambda d: d["renderer"].pop("timeline"))),
+            ("descriptor", "timeline", descriptor(lambda d: d["renderer"].update(timeline="bar"))),
         ):
             with self.subTest(text):
                 report, _ = abi.check(data, static_only=True)
