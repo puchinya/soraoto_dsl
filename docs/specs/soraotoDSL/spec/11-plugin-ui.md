@@ -109,7 +109,7 @@ spare_bytes: UInt32          追加で使える作業領域
 
 - `processor`は音を出す実体、`editor`はGUI用の実体を表す。
 - `soraoto_plugin_layout`は、これらを見て必要な領域を返す。`processor`の`spare_bytes`は0とする。
-- `editor`は`Configured`までしか進めず、`activate`しない。
+- `editor`は`Configured`までしか進めず、`activate`しない。音源サーバーの`editor`は、音源のプログラムが自分のウィンドウを開いている間だけ、この状態のまま音を作って届けてよい(§71.8)。
 - `editor`は、音を出すスレッドではないスレッドと、専用のメモリ(§22.2.1の`isolated`)で動かす。
 - `editor`に、通信、曲の本文、ほかのPluginに触れる手段はない。
 - 呼び出しが`SORAOTO_E_OUT_OF_MEMORY`を返したら、Hostは`spare_bytes`を増やした実体を作り、ステート、ファイル、パラメータを移して1回だけやり直す。

@@ -4,6 +4,7 @@ import type { CatalogEntry } from "../../../../engine/compiler/catalog.ts";
 import { type SlotFiles, type StateMap, stateBytes, stateOf, writeState } from "../../../../engine/compiler/state.ts";
 import { Float } from "../../../../engine/host/cbor.ts";
 import { descriptorOf, normalizedOf } from "../../../../engine/host/descriptor.ts";
+import type { WindowSound } from "../../../../engine/host/remote.ts";
 import type { Descriptor, Value } from "../../../../engine/host/types.ts";
 import type { Argument, Condition, Step } from "../../../../engine/ui/screen.ts";
 import type { DeviceEdit } from "../../edit/device.ts";
@@ -44,6 +45,10 @@ export interface Port {
   /** `holds`: the user holds something on a canvas, which ends the note. Nothing ends the one of a button. */
   note(pitch: number, velocity: number, holds: boolean): void;
   hush(): void;
+  /** A command begins, within the click of the user. It may open a window that sounds. */
+  attend?(): void;
+  /** Sound of that window. */
+  heard?(sound: WindowSound): void;
   menu(items: { id: number; label: string; checked?: boolean | null; enabled?: boolean | null }[], chosen: (id: number | null) => void, canvas?: string): void;
   /** Files that the user chooses. */
   pick(extensions: string[], many: boolean): Promise<File[]>;
@@ -180,6 +185,7 @@ export class Panel {
       this.#given = new Map(named(now).map((f) => [placeOf(f), f.sha256]));
       this.#params = JSON.stringify(now.params);
       editor.progress = (share, title) => { if (this.#view.running) this.#set({ running: { ...this.#view.running, share, title } }); };
+      editor.heard = (sound) => this.#port.heard?.(sound);
       editor.ended = (reason) => { this.#port.log("plugin.screen", { plugin: this.entry.id, reason }); this.#drop(); this.#set({ broken: reason, running: null, drawings: {} }); };
       this.#known = new Map(whole && files.length ? this.#list(await editor.files(), now) : []);
       this.#told = new Map();
@@ -378,6 +384,7 @@ export class Panel {
     const from = steps.findIndex((s) => s.kind !== "show" && s.kind !== "play");
     for (const s of from < 0 ? steps : steps.slice(0, from)) void this.#step(s);
     if (from < 0) return;
+    if (steps.some((s) => s.kind === "run")) this.#port.attend?.();
     steps = steps.slice(from);
     for (const s of steps) if (s.kind === "import") { if (!await this.import(s.slot)) return; }
     await this.#queue(async () => {

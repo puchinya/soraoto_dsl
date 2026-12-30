@@ -51,6 +51,7 @@ export function usePanel(where: ComputedRef<Where>) {
     const next = new Panel(entry, made, now.value, {
       edit: (e) => desk.edit(operation(e)), preview: (values) => session.preview((source) => inTurn(source, putValues(at(), texts(values)))), calm: () => session.calm(), copy: (text) => navigator.clipboard.writeText(text),
       note: (pitch, _, holds) => { up(); up = hear.held(where.value.channel, pitch, holds); }, hush: () => { up(); session.hush(); },
+      attend: () => { if (where.value.index === null && !server.state.via) hear.attend(where.value.channel); }, heard: (sound) => { if (where.value.index === null) hear.window(where.value.channel, sound); },
       menu(items, chosen, canvas) { const box = document.querySelector<HTMLElement>(`[data-canvas="${CSS.escape(canvas ?? "")}"]`) ?? (document.activeElement instanceof HTMLElement ? document.activeElement : document.body); desk.openMenu(box, items.map((i) => ({ label: `${i.checked ? "✓ " : ""}${i.label}`, off: i.enabled === false, run: () => chosen(i.id) }))); },
       pick, name: async (was) => (await actions.askName(i18n.global.t("screen.savePreset"), was)) ?? null, say: (detail) => session.say("error", "status.plugin", { plugin, detail }), log: (what, values) => session.log.add(what, values),
     }, {

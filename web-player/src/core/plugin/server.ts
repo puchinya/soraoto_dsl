@@ -451,6 +451,7 @@ class RemoteThread implements Thread {
     this.#d = descriptorOf(module);
     const made = this.#made = await Remote.make(this.#line(), this.#plugin, this.#d, files.map((f) => ({ slot: f.slot!, name: f.name, size: f.size, sha256: f.uri.slice(8) })), { sampleRate, role: "editor" });
     if (this.#over) { made.end(); return; }
+    made.line.window(made.id, (sound) => this.#say({ sound }));
     for (const target of ["song", "user"] as const) if (state[target]) await made.control(OP.SET_STATE, { target, state: new Encoded(state[target]) });
     const values = parameterValues(this.#d, params);
     if (values.length) await made.control(OP.SET_PARAMETER_VALUES, { values });

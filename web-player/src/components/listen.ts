@@ -1,5 +1,6 @@
 // Lets the user hear what is under the pointer.
 import { LEVELS } from "../../../engine/compiler/notes.ts";
+import type { WindowSound } from "../../../engine/host/remote.ts";
 import { catalog, library, session } from "../core/page.ts";
 import { type Trial, deviceTrial, drumTrial, liveTrial, pitchTrial } from "../core/audition.ts";
 
@@ -24,6 +25,9 @@ export const hear = {
   /** The user looks at the notes of a track, so that the first one need not wait. */
   prepare(track: string) { const live = free() ? liveOf(track) : null; if (live) session.prepare(live); },
   leave: () => session.unprepare(),
+  /** The window of the instrument of a track: that it may open, and what sounds there. The user lets it sound there, so the setting of this device does not count. */
+  attend(track: string) { const live = liveOf(track); if (live) session.attend(live); },
+  window: (track: string, sound: WindowSound) => session.heard(() => liveOf(track), sound),
   drum: (track: string, lane: string) => play(() => { const { source, file, made } = session.state, names = [...new Set(made?.song.tracks.find((t) => t.name === track)?.events.flatMap((e) => e.drum ?? []) ?? []), lane]; return drumTrial(source, file, track, [...new Set(names)].sort(), lane); }),
   /** A plugin of the user, which `imports` names. */
   installed: (text: string, kind: "instrument" | "effect", imports: string) => void session.audition(deviceTrial(text, kind, false, imports)),

@@ -125,6 +125,12 @@ Tracks can play the VST3 (macOS, Windows) and Audio Unit (macOS) instruments on 
 
 On the same computer as the server, “Open Plugin Window” also opens the plugin's own window. It does not open from a phone or another device.
 
+What you play in the plugin's own window, with its keyboard or its preview buttons, sounds through soraoto, with the effects and the volume of the track. The server has to support this.
+
+- It does not sound while the song plays or is exported. Stop the song first.
+- You hear it as long as the screen of the instrument is open in soraoto.
+- What you play there does not go into the song.
+
 - Only instruments work. Effect plugins do not.
 - To play the song on another computer, that computer needs the same instrument.
 
