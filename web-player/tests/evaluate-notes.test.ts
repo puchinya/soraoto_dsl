@@ -23,7 +23,7 @@ test("how many notes, how high, how many at once and how hard", async () => {
   assert.deepEqual([lead.track, lead.notes, lead.per_bar, lead.range, lead.at_once, lead.empty_bars], ["Lead", 6, 2, "c4..e5", 3, 1]);
   assert.deepEqual([drums.track, drums.notes, drums.range, drums.empty_bars], ["Drums", 2, undefined, 2]);
   assert.deepEqual(ask("notes", { by: "section", channel: "Lead" }).rows.map((r) => [r.section, r.notes]), [["A", 3], ["B", 3]]);
-  assert.deepEqual(ask("notes", { channel: "Lead", range: { from: 3, to: 3 }, compare: { from: 1, to: 2 } }).rows[0].per_bar, 1.5);
+  assert.deepEqual(ask("notes", { channel: "Lead", range: { from: 3, to: 3 }, compare: { from: 1, to: 2 } }).rows[0].delta, { notes: 0, per_bar: 1.5, at_once: -2, empty_bars: -1 });
 });
 
 test("harmony: outside of the key, outside of the chord, and a semitone apart", async () => {

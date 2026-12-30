@@ -107,7 +107,7 @@ test("faults: too loud, clicks, an offset, silence, and notes that nobody hears"
 test("rows for sections and bars, the difference to other bars, and only the worst", async () => {
   const h = await heard(4, { master: sound(8, (t) => sine(1000, t < 4 ? -30 : -20)(t)) }), about = "loudness" as const;
   assert.deepEqual(measure(h, { about, range: all(h), by: "bar" }).map((r) => [r.bar, Math.round(Number(r.lufs))]), [[1, -30], [2, -30], [3, -20], [4, -20]]);
-  near(measure(h, { about, range: { from: 3, to: 4 }, by: "whole", compare: { from: 1, to: 2 } })[0].lufs, 10, 0.1);
+  near((measure(h, { about, range: { from: 3, to: 4 }, by: "whole", compare: { from: 1, to: 2 } })[0].delta as Record<string, number>).lu, 10, 0.1);
   assert.deepEqual(measure(h, { about, range: all(h), by: "bar" }, true).slice(0, 2).map((r) => r.bar), [3, 4]);
   assert.deepEqual(measure(h, { about, range: all(h), by: "section" }).map((r) => [r.section, r.bars]), [["A", "1-4"]]);
 });

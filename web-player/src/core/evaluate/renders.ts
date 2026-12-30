@@ -36,12 +36,16 @@ export interface Kept {
   varies: string[];
   /** Files of plugins that are not on this device. */
   missing: string[];
+  /** The job that rendered it. */
+  job?: string;
   /** The sound that was tried, and the sample where its last note ends. */
   tried?: { sound: string; end: number };
 }
 export type Refusal = { sound: string; reason: string };
 export interface Outcome { kept: Kept[]; refused: Refusal[] }
 export type RenderJob = Job<Outcome>;
+/** Whether a job of the song renders, and why it could not take what is kept. `like`: the newest render that was asked for in the same way. */
+export type Origin = { kept: Kept } | { why: "asked_again" | "sound_server" | "sound_dropped" | "none_kept"; like?: string };
 /** What a job gives to its work. */
 interface Goes { signal: AbortSignal; progress(share: number): void }
 
@@ -78,6 +82,7 @@ export class Renders {
   #document: Document | null = null;
   /** Those of both kinds, as they share the threads. */
   readonly jobs = new Jobs<Outcome>();
+  #origins = new WeakMap<RenderJob, Origin>();
   constructor(on: Services) {
     this.#on = on; this.#session = on.studio.session;
     this.#session.listen(({ mode }) => {
@@ -96,6 +101,8 @@ export class Renders {
     for (const k of old) this.#silence(k, "");
   }
 
+  /** Where the result of a job comes from. Nothing for sounds that are tried. */
+  originOf(job: RenderJob) { return this.#origins.get(job); }
   /** The kept ones, the oldest first. */
   get all(): readonly Kept[] { this.#look(); return this.#kept; }
   get(id: string) { return this.all.find((k) => k.id === id); }
@@ -139,10 +146,10 @@ export class Renders {
     if (range && range.from <= bars[0].bar && range.to >= bars.at(-1)!.bar) range = undefined;
     const key = JSON.stringify(["song", source, modules, range ?? null, [...before].sort(), each ?? null, world]);
     // A sound that is gone has to be made again.
-    const same = !again && world !== null && this.#kept.findLast((k) => k.key === key && !k.gone);
+    const like = this.#kept.findLast((k) => k.key === key), same = !again && world !== null && this.#kept.findLast((k) => k.key === key && !k.gone);
     if (same) { if (base === undefined) delete same.base; else if (!this.current(same)) same.base = base; }
-    if (same) return this.jobs.ready(key, { kept: [same], refused: [] });
-    return this.jobs.begin(again ? `${key} again` : key, INSTEAD, async (progress, signal) => {
+    if (same) { const job = this.jobs.ready(key, { kept: [same], refused: [] }); this.#origins.set(job, { kept: same }); return job; }
+    const job = this.jobs.begin(again ? `${key} again` : key, INSTEAD, async (progress, signal) => {
       const { song } = made, first = bars.findIndex((b) => b.bar === (range?.from ?? bars[0].bar)), last = bars.findLast((b) => b.bar <= (range?.to ?? Infinity))!, begin = bars[Math.max(0, first - LEAD)].from;
       const taps: { name: string; tap: Tap | number }[] = [], add = (name: string, tap: Tap | number) => taps.push({ name, tap }) - 1, all = [...song.channels.filter((c) => !isMaster(c)), ...song.channels.filter(isMaster)];
       const channels = all.map((c) => ({ name: c.name, kind: c.kind, post: isMaster(c) ? -1 : add(c.name, "post_fader"), ...((c.effects.length > 0 || before.includes(c.name)) && { dry: add(c.name, "pre_effects"), wet: add(c.name, "pre_fader") }) })), chain = song.channels.find((c) => c.name === each), names = chain && [...chain.effects.map((d) => ({ name: d.name, sources: d.sources })), ...chain.ducks.map((d) => ({ name: `duck by ${d.from}${d.lane === undefined ? "" : `.${d.lane}`}`, sources: d.device.sources }))];
@@ -152,9 +159,13 @@ export class Renders {
         what: { begin: range ? begin : 0, from: range ? bars[first].from : 0, ...(range && { to: last.to }), marks: [...bars.slice(first, bars.indexOf(last) + 1).map((b) => b.from), last.to] },
       });
       if (base !== undefined) kept.base = base;
+      kept.job = job.id;
       this.#keep(kept);
       return { kept: [kept], refused: [] };
     });
+    // One that goes on already keeps its own.
+    if (!this.#origins.has(job)) this.#origins.set(job, { why: again ? "asked_again" : world === null ? "sound_server" : like ? "sound_dropped" : "none_kept", ...(like && { like: like.id }) });
+    return job;
   }
 
   /** Tries sounds one by one, in the phrase of a track or in a fixed one. */

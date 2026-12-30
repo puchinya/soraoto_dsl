@@ -87,7 +87,7 @@ ChatGPTから`render_song`を呼ぶと、13秒の描画では成功し、23秒�
 
 音源サーバーのプラグインは、内容が変わったかを知る方法がない。このため、使っている曲は毎回描画する。合成した歌声は、サーバーとエンジンが前から覚えているものを使い、ここでは新しいキャッシュを持たない。
 
-`again`は、残した描画を探さず、同じキーで新しく描画する。次に同じ内容を頼まれたら、新しい方を返す。`may_vary`は、`sameEachTime`(`engine/host/descriptor.ts`)で決め、名前では決めない。
+`again`は、残した描画を探さず、同じキーで新しく描画する。次に同じ内容を頼まれたら、新しい方を返す。何をしたかは、`Renders`がジョブを作るときに決めて覚え(`originOf`)、`tools.ts`が`processing`にする。ジョブに加わった呼び出しは、答え方をすでに覚えているジョブかどうかで見分ける。音源とエンジンが前の合成を使ったかは、ホストに伝わらないため、`instrument_cache`はいつも`unknown`になる。`may_vary`は、`sameEachTime`(`engine/host/descriptor.ts`)で決め、名前では決めない。
 
 ## 測る表
 
@@ -191,6 +191,12 @@ ChatGPTから`render_song`を呼ぶと、13秒の描画では成功し、23秒�
 - 行番号は、`sources`の、曲のファイルにある最も内側の場所から取る。共有モジュールの中なら、モジュールの名前を付ける。
 - ドラムは、`harmony`と`melody`から除く。
 
+## 答えの長さ
+
+- 1つの項目は、行をページに分ける。項目の一覧では、短い答えから先に場所を割り当て、余りを長い答えに回す(`tools.ts`)。
+- 場所に入らない答えは、`worst`の順で測り直してから、`fitted`(`short.ts`)が縮める。行を2つまで減らし、補足の値を省き、1行にし、その行の欄を大事な順に残す。大事な順は、項目ごとに`MAIN`に置く。比較の行では、値とその差を一緒に残すか省く。
+- 比較の行は、音符と音の項目で同じ`beside`(`compare.ts`)が作る。0のときに省く値の名前は`NOUGHT`に置く。
+
 ## 試奏
 
 - `track`では、開いている曲のソースを、メモリの中だけで書き換える(`src/edit/device.ts`)。音源を候補に替えてコンパイルし、planの音符をそのトラックだけにして、`pre_effects`を取り出す。
@@ -243,7 +249,7 @@ Workerの合計は、測定が23.2秒、圧縮が12.4秒、書き込みが2.7秒
 | 歌詞の明瞭度 | `tests/evaluate-words.test.ts`。子音を除いた合成の声、一部の小節だけに加えた雑音。`tests/browser/server.spec.ts`で、本物のVOICEVOXの歌を測る |
 | エフェクトごとの測定、描画ごとの違い | `tests/evaluate-tools.test.ts`。量の分かっているGainとEQ、全体の前後との一致、描画のたびに1 dBずつ小さくなる音源。エンジンの取り出し口は`engine/crates/soraoto-engine-core/tests/engine.rs` |
 | 音符の項目、`read_notes` | `tests/evaluate-notes.test.ts`。答えの分かっている短い曲。`read_notes`は`buildMidi`の音符と比べる |
-| 描画、残す数、中止、合流、復元、試奏 | `tests/evaluate-tools.test.ts`。Nodeのエンジンと、メモリの代わりのファイル |
+| 描画、残す数、中止、合流、復元、試奏、比較の行、項目の一覧、`processing` | `tests/evaluate-tools.test.ts`。Nodeのエンジンと、メモリの代わりのファイル |
 | 質問の待ち、答え、取り下げ、断る条件、音量合わせ | `tests/evaluate-ask.test.ts` |
 | 質問の欄、画面の大きさ、キーボード、A/Bの波形 | `tests/browser/agent.spec.ts`。波形は`OfflineAudioContext`で録って調べる |
 | OPFS、2つのタブ、容量不足、WebMCPの答え | `tests/browser/agent.spec.ts`。Chromiumで音を出さずに行う |

@@ -1,4 +1,5 @@
 // The tools that let an AI agent judge the open song: what they take, and answers that are short enough.
+import type { Song } from "../../../../engine/compiler/song.ts";
 import type { AgentTool } from "../agent.ts";
 import { EDITS, type Failure, ROOM, classed, cut, fail, object, report, some, text, whole } from "../answers.ts";
 import type { OpenWriter } from "../formats.ts";
@@ -11,9 +12,10 @@ import type { Hands } from "./hands.ts";
 import { lineOf, differentLines } from "./lines.ts";
 import { LISTENS, type Listen, MODES, type Mode, around, listen, besideIn, mostSeconds, pieces, voiceIn } from "./listen.ts";
 import { RATE, WIDTH } from "./meter.ts";
-import { NOTE_ABOUT, type NoteAbout, readNotes, readNumbers } from "./notes.ts";
+import { COMPARED, NOTE_ABOUT, type NoteAbout, readNotes, readNumbers } from "./notes.ts";
 import { type Range, barsOf, noteName, rangeOf, sectionName, textOfRange } from "./places.ts";
 import type { Kept, Outcome, RenderJob, Renders } from "./renders.ts";
+import { fitted } from "./short.ts";
 import { type Row, SOUND_ABOUT, type SoundAbout, character, compared, perEffect, faults, levelOf, measure, resonances, summary, unheard } from "./sound.ts";
 import { COLUMNS, COUNTS, type NoteSung, findings, noteRows, overall, stretch, sungCompared, tracksIn, vocal } from "./vocal.ts";
 import { CLEAR_COLUMNS, LIMITS, type NoteClear, allClear, clearCompared, clearRows, clearly, unclear } from "./words.ts";
@@ -29,6 +31,8 @@ const BY = ["whole", "section", "bar", "channel"] as const, EFFECT = "effect";
 const ABOUT = [...SOUND_ABOUT, "vocal", "words", ...NOTE_ABOUT];
 /** Topics of one call. More would leave too little room for each. */
 const TOGETHER = 6;
+/** Topics about the sound that give no difference to other bars. */
+const ALONE = ["masking", "faults"];
 const round = (x: number, digits = 2) => +x.toFixed(digits);
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Of a question: characters of it and of a choice, and seconds of its sounds. */
@@ -37,21 +41,8 @@ const BARS = { from_bar: { type: "integer", minimum: 0, description: "The first 
 const SECTION = text("A section instead of the bars, such as Chorus, or Chorus 2 for its second time.");
 const RENDER = text("The number of a render, such as r1. The newest one when left out.");
 
-/** A result within a room: it loses its last rows, then what is not a row. `shortened` tells that there is more. */
-function fitted(out: Record<string, unknown>, room: number): Record<string, unknown> {
-  const long = () => JSON.stringify(out).length > room;
-  if ("error" in out) return { ...out, error: cut(String(out.error), Math.max(60, room - 180)) };
-  if (!long()) return out;
-  const rows = Array.isArray(out.rows) ? out.rows : [], all = rows.length + Number(out.more ?? 0);
-  const { next_from: _, more: __, ...rest } = out;
-  out = { ...rest, rows: [...rows], ...(all > 0 && { rows_in_all: all }), shortened: true };
-  const left = out.rows as unknown[], drop = (keep: number) => { while (left.length > keep && long()) left.pop(); };
-  drop(2);
-  for (const key of ["smallest_reported", "limits", "vowel_length_ms", "estimate", "not_measured", "no_pitch", "vibrato", "stands_out", "level_db", "vowel", "voiced_percent", "sound", "consonants", "pitch", "audible_percent"]) if (long()) delete out[key];
-  drop(1); if (left.length && long()) drop(0);
-  for (const key of Object.keys(out).reverse()) if (long() && !["rows", "rows_in_all", "shortened", "channel"].includes(key)) delete out[key];
-  return out;
-}
+/** `41-56 Hook`. */
+const called = (song: Song, range: Range) => { const { bars, sections } = textOfRange(song, range); return cut(sections ? `${bars} ${sections}` : bars, 60); };
 /** 160 Hz, where what tells of speech begins, among the bands of the tables. */
 const THIRD_OF_SPEECH = 9;
 /** Rows from the place that the last answer named, as many as there is room for. */
@@ -89,14 +80,24 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
   const linesOf = (k?: Kept) => { const source = k?.source ?? session.state.source; return !k || k.base !== undefined || renders.current(k) ? lineOf(source, studio.parts(source).map((m) => [m.name, m.text])) : () => undefined; };
   /** What a job made, in the words of the tool that began it. */
   const words = new WeakMap<RenderJob, (out: Outcome) => object>();
+  /** What a job of render_song does or did. What the instruments themselves keep cannot be seen from here. */
+  const processing = (job: RenderJob) => {
+    const from = renders.originOf(job);
+    return from && { processing: "kept" in from ? { kind: "kept_render", ...(from.kept.job && { made_by_job: from.kept.job }) } : { kind: "new_render", why: from.why, ...(from.like && { same_request_as: from.like }), instrument_cache: "unknown" } };
+  };
   /** How a job goes, in the same words for all that asks. */
   const stateOf = (job: RenderJob): object => {
     const { id, end } = job;
-    if (!end) return { job: id, state: "running", percent: Math.min(99, Math.floor(100 * job.share)), seconds: Math.round(job.took / 1000), next: "Call get_render_status with this job until state is not running." };
+    if (!end) return { job: id, state: "running", percent: Math.min(99, Math.floor(100 * job.share)), seconds: Math.round(job.took / 1000), ...processing(job), next: "Call get_render_status with this job until state is not running." };
     job.told = true;
-    return "result" in end ? { job: id, state: "done", ...words.get(job)!(end.result) } : "error" in end ? { job: id, state: "failed", ...fail("render_failed", cut(end.error, 800)) } : { job: id, state: "cancelled", reason: end.cancelled };
+    return "result" in end ? { job: id, state: "done", ...words.get(job)!(end.result), ...processing(job) } : "error" in end ? { job: id, state: "failed", ...fail("render_failed", cut(end.error, 800)) } : { job: id, state: "cancelled", reason: end.cancelled };
   };
-  const begun = (job: RenderJob, say: (out: Outcome) => object) => { if (!words.has(job)) words.set(job, say); return stateOf(job); };
+  /** The answer to the call that wants a job. One that an earlier call began is told as such. */
+  const begun = (job: RenderJob, say: (out: Outcome) => object): object => {
+    const joined = words.has(job) && !!renders.originOf(job), kind = job.end ? "finished_job" : "running_job";
+    if (!words.has(job)) words.set(job, say);
+    return { ...stateOf(job), ...(joined && { processing: { kind } }) };
+  };
   const jobOf = (id: unknown): RenderJob | Failure => renders.jobs.get(id === undefined || id === "" ? undefined : String(id)) ?? fail("job_lost", `${id ? "There is no such job" : "No render was begun"}. The page may have been loaded anew, or another song opened. Call render_song.`);
   const lost = ({ missing }: Kept) => missing.length > 0 && { missing_files: cut(missing.join(", "), 200), note: "Plugins without their files do not sound as the song says." };
   const place = (v: unknown) => { const at = /^(\d+)(?:-(\d+))?$/.exec(String(v)); return at ? { from_bar: Number(at[1]), to_bar: Number(at[2] ?? at[1]) } : { section: v }; };
@@ -135,7 +136,7 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
     const within = k?.heard.range, range = rangeOf(song, { from_bar, to_bar, section }, within), other = compare_to === undefined || compare_to === "" ? undefined : rangeOf(song, place(compare_to), within);
     if ("error" in range) return range;
     if (other && "error" in other) return other;
-    const how = by as (typeof BY)[number], most = worst === undefined ? undefined : Math.max(1, Number(worst) || 1), head = { ...(k && { render: k.id }), ...textOfRange(song, range), ...(other && { minus: textOfRange(song, other).bars }), ...(k && marks(k)) }, line = linesOf(k);
+    const compares = notes ? COMPARED.has(about as string) : !ALONE.includes(about as string), how = by as (typeof BY)[number], most = worst === undefined ? undefined : Math.max(1, Number(worst) || 1), head = { ...(k && { render: k.id }), ...textOfRange(song, range), ...(other && (compares ? { comparison: { current: called(song, range), reference: called(song, other), delta: "current - reference" } } : { compared: false })), ...(k && marks(k)) }, line = linesOf(k);
     if (notes) {
       const track = channel === undefined || channel === "" ? undefined : song.tracks.find((t) => t.name.toLowerCase() === String(channel).toLowerCase())?.name;
       if (channel && track === undefined) return fail("not_found", `No such track. Tracks: ${cut(song.tracks.map((t) => t.name).join(", "), 800)}`);
@@ -194,21 +195,30 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
   const several = (topics: readonly string[], input: Record<string, unknown>, id: string | undefined) => analyses.begin(JSON.stringify([topics, input, id, revisionOf(session.document?.text ?? "")]), "Another analysis was asked for.", async (progress, signal) => {
     const whole: Record<string, Record<string, unknown>> = {};
     let top: Record<string, unknown> = {};
+    /** A topic, and what it says of the bars and the render, which is the same for all. */
+    const topic = async (about: string, more: object = {}) => {
+      let out: Record<string, unknown>;
+      try { out = classed(await one({ ...input, ...more, about, ...(id !== undefined && { render: id }) })) as typeof out; } catch (e) { out = { ...fail("failed", cut(messageOf(e), 200)) }; }
+      const { render, revision, draft, candidate, outdated, song_is_now, bars, sections, seconds, comparison, ...own } = out;
+      return { shared: "error" in out ? {} : Object.fromEntries(Object.entries({ render, revision, draft, candidate, outdated, song_is_now, bars, sections, comparison }).filter(([, v]) => v !== undefined)), own };
+    };
     for (const [i, about] of topics.entries()) {
       if (signal.aborted) throw new Error("stopped");
-      let out: Record<string, unknown>;
-      try { out = classed(await one({ ...input, about, ...(id !== undefined && { render: id }) })) as typeof out; } catch (e) { out = { ...fail("failed", cut(messageOf(e), 200)) }; }
-      const { render, revision, draft, candidate, outdated, song_is_now, bars, sections, seconds, minus, ...own } = out;
-      if (!("error" in out)) top = { ...top, ...Object.fromEntries(Object.entries({ render, revision, draft, candidate, outdated, song_is_now, bars, sections, minus }).filter(([, v]) => v !== undefined)) };
-      whole[about] = own;
+      const { shared, own } = await topic(about);
+      top = { ...top, ...shared }; whole[about] = own;
       progress((i + 1) / topics.length);
     }
     // What a short one leaves is room for the long ones.
     const results: Record<string, object> = Object.fromEntries(topics.map((t) => [t, {}])), long = (t: string) => JSON.stringify(whole[t]).length;
     let room = 1330 - JSON.stringify(top).length - topics.join("").length - 5 * topics.length;
-    for (const [i, t] of [...topics].sort((a, b) => long(a) - long(b)).entries()) { results[t] = fitted(whole[t], Math.floor(room / (topics.length - i))); room -= JSON.stringify(results[t]).length; }
+    for (const [i, t] of [...topics].sort((a, b) => long(a) - long(b)).entries()) {
+      const part = Math.floor(room / (topics.length - i));
+      // Where only some rows can stay, they are the most remarkable ones. A voice has them in this order already.
+      if (long(t) > part && input.worst === undefined && t !== "vocal" && t !== "words" && Array.isArray(whole[t].rows) && whole[t].rows.length + Number(whole[t].more ?? 0) > 1) { const { own } = await topic(t, { worst: Number.MAX_SAFE_INTEGER }); if (!("error" in own)) whole[t] = own; }
+      results[t] = fitted(whole[t], part, t); room -= JSON.stringify(results[t]).length;
+    }
     const failed = topics.filter((t) => "error" in results[t]);
-    return { ...top, results, ...(failed.length && { failed }), ...(topics.some((t) => "shortened" in results[t]) && { hint: "For all of a topic, call it with about: that topic alone." }) };
+    return { ...top, results, ...(failed.length && { failed }), ...(topics.some((t) => "shortened" in results[t]) && { hint: "shortened: only the most remarkable rows. For all, call it with about: that topic alone." }) };
   });
   const analysis = (job: Job<object>): object => {
     const { id, end } = job;
@@ -219,8 +229,8 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
 
   return [{
     name: "render_song", title: "Render the song to judge it", reads: true, foreign: true,
-    description: "Renders the open song silently, measures it and keeps the sound. With edits or text it renders a candidate; the song stays as it is, and restore_render takes one over. It only begins, and answers at once with a job. Call get_render_status with it until state is done: it gives a number such as r1 for measure_song, listen_to_song, compare_renders and ask_user. The same text is not rendered twice, unless again is true. Another render takes its place. Render the whole song at the end.",
-    input: object({ ...BARS, edits: EDITS("A candidate: the open song with these replacements, as for edit_song."), text: text("A candidate: the whole text of a song. It needs no open song."), revision: text("The revision of the open song that the candidate is for."), before_effects: text("A channel whose sound before its effects is kept, too, to listen to."), each_effect: text("A channel whose effects are measured one by one, for measure_song with by: effect."), again: { type: "boolean", description: "Renders the same once more, to hear how much a sound differs by itself." } }),
+    description: "Renders the open song silently, measures it and keeps the sound. With edits or text it renders a candidate and the song stays; restore_render takes one over. It answers at once with a job. Call get_render_status with it until state is done: it gives a number such as r1 for the other tools. What is kept is not rendered again, unless again is true or a sound server plays; processing tells what was done. A new render stops the one that goes on. Render the whole song at the end.",
+    input: object({ ...BARS, edits: EDITS("A candidate: the open song with these replacements, as for edit_song."), text: text("A candidate: the whole text of a song. It needs no open song."), revision: text("The revision of the open song that the candidate is for."), before_effects: text("A channel whose sound before its effects is kept, too, to listen to."), each_effect: text("A channel whose effects are measured one by one, for measure_song with by: effect."), again: { type: "boolean", description: "Renders even what is kept once more, under a new number, to see how much a sound differs by itself." } }),
     async run({ from_bar, to_bar, before_effects, each_effect, again, edits, text, revision }) {
       const candidate = engaged() ?? await playable({ edits, text, revision });
       if (candidate && "error" in candidate) return candidate;
@@ -239,7 +249,7 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
     },
   }, {
     name: "get_render_status", title: "Ask how far a render is", reads: true, foreign: true,
-    description: "Tells how a job of render_song or audition_sound goes: state is running with percent, done with what the render gives, failed with error, or cancelled with reason. It only looks and begins nothing, so ask as often as you like. If you lost the job, leave it out.",
+    description: "Tells how a job of render_song or audition_sound goes: state is running with percent, done with what the render gives (processing: whether it was new or kept), failed with error, or cancelled with reason. It only looks and begins nothing, so ask as often as you like. If you lost the job, leave it out.",
     input: object({ job: text("The job that render_song or audition_sound gave. The one that goes on, or else the newest, when left out."), wait_seconds: { type: "number", minimum: 0, maximum: WAIT, description: `Answers when the job ends, or after so many seconds. 0 to ${WAIT}; 0, which is at once, when left out.` } }),
     async run({ job: id, wait_seconds = 0 }) {
       const measuring = id ? analyses.get(String(id)) : undefined;
@@ -267,7 +277,7 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
     input: object({
       about: { anyOf: [{ type: "string", enum: ABOUT }, { type: "array", items: { type: "string", enum: ABOUT }, minItems: 1, maxItems: TOGETHER }], description: "What to measure: one topic in full, or a list of up to 6 in short." }, render: RENDER, ...BARS, section: SECTION,
       channel: text("A track, bus or group. The master when left out; for the notes, all tracks; vocal and words need one that sings."), by: { type: "string", enum: [...BY, "note", EFFECT], description: "whole when left out. note: of vocal and words. effect: of effects, for the channel that render_song had as each_effect." },
-      worst: whole("Only so many rows, the most remarkable first."), compare_to: text("Bars such as 9-16, or a section. Gives the difference to them."), from: whole("Goes on with a long answer: its next_from."),
+      worst: whole("Only so many rows, the most remarkable first."), compare_to: text("Bars such as 9-16, or a section. Each row gets current, and delta: current minus these."), from: whole("Goes on with a long answer: its next_from."),
     }, "about"),
     async run({ about, ...input }) {
       if (!Array.isArray(about)) return one({ about, ...input });
