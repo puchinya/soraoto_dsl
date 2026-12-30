@@ -102,6 +102,17 @@ npm run dev
 | [`link/`](link/README.md) | 他のデバイスと音源サーバーの接続を仲介するサーバー |
 | [`examples/`](examples/) | DSLの例 |
 
+## 関連リポジトリ
+
+| リポジトリ | 内容 |
+|---|---|
+| [soraoto_sound_server](https://github.com/puchinya/soraoto_sound_server) | コンピューターの音源(VOICEVOX、VST3、Audio Unit)をWeb Playerから使うための音源サーバー |
+| [soraoto_dsp_diff_singer](https://github.com/puchinya/soraoto_dsp_diff_singer) | DiffSingerの音源で歌うプラグイン。ブラウザのWebGPUで動きます(非公式) |
+| [soraoto_dsp_voicevox](https://github.com/puchinya/soraoto_dsp_voicevox) | VOICEVOX COREで歌うプラグイン(非公式、開発中でまだ使えません) |
+| [soraoto_dsp_guitar_phys](https://github.com/puchinya/soraoto_dsp_guitar_phys) | アコースティックギターの物理モデル音源。SuperSynthのギターにも使っています |
+| [soraoto_wasm_codecs](https://github.com/puchinya/soraoto_wasm_codecs) | FLAC、WavPack、Opusのエンコーダーとデコーダー(WebAssembly) |
+| [soraoto_wasm_external_libs](https://github.com/puchinya/soraoto_wasm_external_libs) | 音声の伸縮と移調に使う、ほかの作者のライブラリ(WebAssembly) |
+
 ## テスト
 
 エンジンをビルドしてから、リポジトリの最上位で実行します。
