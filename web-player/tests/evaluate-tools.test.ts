@@ -399,6 +399,14 @@ test("trying sounds: in a phrase and in a track, side by side, without a change"
   assert.equal((await use("measure_song", { render: "t1", about: "spectrum" })).rows.length, 1);
 });
 
+test("trying a sound in a track leaves out the curves that only the old one can use", async () => {
+  const { use, session } = await setUp({}, SONG.replace("section A 2 {", "section A 2 { Lead.sound.filter_cutoff { 1khz -> 2khz | }")), before = session.document!.text;
+  assert.match(before, /Lead\.sound\.filter_cutoff/);
+  const out = await use("audition_sound", { sounds: ["DrumMachine.pop"], track: "Lead", from_bar: 1, to_bar: 2 });
+  assert.ok(!/filter_cutoff/.test(JSON.stringify(out)), JSON.stringify(out));
+  assert.equal(session.document!.text, before);
+});
+
 test("the sound comes in long pieces, from any sample on, and waits for who is slow", async () => {
   const made = await compileSong(SONG), run = async (what: { begin: number; from: number; to?: number; after?: number; marks: number[] }, slow = false) => {
     const parts: Float32Array[][] = [[], []], sizes: number[] = []; let at = { marks: [] as number[], frames: 0 }, going = 0, most = 0;

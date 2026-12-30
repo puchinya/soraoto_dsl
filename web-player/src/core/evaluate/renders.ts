@@ -13,7 +13,7 @@ import { lineOf } from "./lines.ts";
 import { RATE, type Table } from "./meter.ts";
 import { type Range, barsOf } from "./places.ts";
 import { type Heard, type Tables, unheard } from "./sound.ts";
-import { type Phrase, TRY, alone, isMaster, phraseSong, trackSong } from "./trial.ts";
+import { type Phrase, TRY, alone, isMaster, phraseSong, trackSong, trackSongWithout } from "./trial.ts";
 
 export type Kind = "song" | "range" | "trial";
 export interface Kept {
@@ -176,7 +176,11 @@ export class Renders {
       const kept: Kept[] = [], refused: Refusal[] = [];
       for (const [i, sound] of sounds.entries()) {
         try {
-          const text = "track" in where ? trackSong(source, where.track, sound)! : phraseSong(source, sound, where.phrase), whole = await this.#on.compile(text), wrong = errorsOf(whole)[0], track = "track" in where ? where.track : TRY;
+          const text = "track" in where ? trackSong(source, where.track, sound)! : phraseSong(source, sound, where.phrase), track = "track" in where ? where.track : TRY;
+          let whole = await this.#on.compile(text);
+          const without = "track" in where && errorsOf(whole).length ? trackSongWithout(text, track, whole) : undefined;
+          if (without) whole = await this.#on.compile(without);
+          const wrong = errorsOf(whole)[0];
           if (wrong) throw new Error(wrong.message);
           const all = barsOf(whole.song), range = "track" in where ? where.range : { from: all[0].bar, to: all.at(-1)!.bar }, made = alone(whole, track, range), own = made.song.tracks[0], bars = all.filter((b) => b.bar >= range.from && b.bar <= range.to);
           if (!own.events.length) throw new Error("The track has no notes in these bars.");

@@ -35,7 +35,7 @@ const placed = async (i: Item): Promise<Placed | undefined> => { if (!i.mine) re
 async function use(i: Item, channel = desk.channel) {
   const d = await placed(i);
   if (!d) return;
-  if (isSound(i)) { if (await desk.edit(withSound(d, (s, f, text) => setSound(s, channelOf(f, channel), text)), said("soundSet", { name: channel, sound: i.label }))) desk.show({ channel, tab: "sound" }); return; }
+  if (isSound(i)) { if (await actions.changeSound(withSound(d, (s, f, text) => setSound(s, channelOf(f, channel), text)), channel, i.label)) desk.show({ channel, tab: "sound" }); return; }
   let at = 0;
   if (await desk.edit(withSound(d, (s, f, text) => { const c = channelOf(f, channel); at = effectsOf(c).length; return addEntry(s, c, "effects", text); }), said("effectAdded", { name: channel, effect: i.label }))) { desk.show({ channel, tab: "sound" }); desk.effect = at; }
 }

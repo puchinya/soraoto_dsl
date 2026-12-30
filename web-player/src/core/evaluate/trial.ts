@@ -1,10 +1,10 @@
 // Songs that try a sound: the phrase of a track, or a fixed one. The open song does not change.
 import { parse } from "../../../../engine/compiler/parser.ts";
-import { setSound } from "../../edit/mix.ts";
+import { removeUnfit, setSound } from "../../edit/mix.ts";
 import { patch } from "../../edit/text.ts";
 import { channelsOf, nameOf } from "../../edit/tree.ts";
 import { MASTER } from "../../../../engine/compiler/mix.ts";
-import type { Made } from "../song.ts";
+import { type Made, SONG, errorsOf } from "../song.ts";
 import { type Range, barsOf } from "./places.ts";
 
 const PHRASES = {
@@ -24,6 +24,11 @@ export function phraseSong(source: string, sound: string, phrase: Phrase) {
 export function trackSong(source: string, track: string, sound: string) {
   const c = channelsOf(parse(source).file).find((x) => x.kind === "track" && nameOf(x) === track);
   return c && patch(source, setSound(source, c, sound));
+}
+/** The same without the curves that the other sound cannot use, or nothing when none is in the way. */
+export function trackSongWithout(text: string, track: string, made: Made) {
+  const { changes, gone } = removeUnfit(text, parse(text).file, track, errorsOf(made).filter((d) => d.file === SONG));
+  return gone.length ? patch(text, changes) : undefined;
 }
 /** Only the notes of one track, and of these only what begins in some bars. A mute of the song does not count. */
 export function alone(made: Made, track: string, range: Range): Made {

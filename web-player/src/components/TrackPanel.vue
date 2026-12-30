@@ -29,7 +29,7 @@ async function toGroup(v: string | null) { const name = v === "*" ? await action
 const instruments = computed(() => desk.channels.filter((c) => c.kind === "instrument").map((c) => c.name)), shared = computed(() => (track.value?.shared ? track.value.channel ?? "" : ""));
 async function toShared(v: string | null) {
   if (v === "*") { const name = await actions.askName(t("track.share"), `${desk.channel}Sound`, actions.tried((n) => shareSound(desk.source, desk.file, desk.channel, n))); if (name) await desk.edit((s, f) => shareSound(s, f, desk.channel, name), said("soundShared", { name })); return; }
-  if (v) { await desk.edit((s, f) => useShared(s, f, desk.channel, v)); return; }
+  if (v) { const name = desk.channel; await actions.changeSound((s, f) => useShared(s, f, name, v), name, v, true); return; }
   // The track gets the sound of its own back that the shared one has.
   await desk.edit((s, f) => { const from = valueOf(channelOf(f, shared.value), "sound"); return from ? putItem(s, find(f), "sound", textOf(s, from)) : []; });
 }

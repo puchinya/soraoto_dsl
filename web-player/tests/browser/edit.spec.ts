@@ -170,6 +170,18 @@ test("the table: sections, clips and tracks", async ({ page }) => {
   await sound(page);
 });
 
+test("another sound asks before it deletes the curves that it cannot use", async ({ page }) => {
+  const ask = page.locator("dialog.ask"), swap = async (name: string) => { await page.locator(".browser input[type=search]").fill(name.split(".")[1].replaceAll("_", " ")); await page.locator(`.browser [data-plugin="${name}"]`).click(); await page.locator(".browser button.go").click(); };
+  await page.locator(".cm-content").click(); await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.insertText("\nsection Z 1 { Keys { c4:4 | } Keys.sound.filter_cutoff { 1khz -> 2khz | } Keys.gain { -6db -> 0db | } }\n");
+  await has(page, "Keys.sound.filter_cutoff"); await page.locator('[data-channel="Keys"]').first().click(); await button(page, "Change the instrument").click();
+  // Nothing is lost, so nothing is asked.
+  await swap("SuperSynth.warm_pad"); await has(page, "SuperSynth.warm_pad", "Keys.sound.filter_cutoff"); await expect(ask).toBeHidden();
+  await swap("DrumMachine.pop"); await expect(ask).toContainText("Automation: Keys.sound.filter_cutoff"); await button(ask, "Cancel").click(); await expect(ask).toBeHidden(); await has(page, "SuperSynth.warm_pad", "Keys.sound.filter_cutoff");
+  await swap("DrumMachine.pop"); await button(ask, "Delete and change").click(); await expect(ask).toBeHidden(); await has(page, "Keys.gain"); expect(await text(page)).not.toMatch(/filter_cutoff|warm_pad/);
+  await button(page, "Undo").click(); await has(page, "SuperSynth.warm_pad", "Keys.sound.filter_cutoff");
+});
+
 test("the arrangement", async ({ page }) => {
   await page.locator("#addSection").click(); await answer(page, ["B", "2"]);
   await expect(page.locator("[data-step]")).toHaveText(["A", "B"]);

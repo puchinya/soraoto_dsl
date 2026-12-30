@@ -13,6 +13,8 @@ import type { Song } from "../edit/tree.ts";
 import { type Entry, useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
+import type { Operation } from "../core/session.ts";
+import { type Gone, removeUnfit } from "../edit/mix.ts";
 import { AUDIO, FOLDER } from "../core/material/materials.ts";
 import { isAudio, nameOfAsset, useAudio } from "./audioActions.ts";
 import { type Placed, addPlugins, mySounds, soundFrom, withSound } from "./pluginActions.ts";
@@ -145,6 +147,18 @@ export function useActions() {
     if (next === name || !await desk.edit((_, file) => rename(file, kind, name, next), said("renamed", { name, next }))) return;
     if (kind === "channel") { desk.channel = next; if (files.open.song) void users.rename(files.open.song.id, name, next); } else desk.section = next;
   }
+  /** Gives a channel another sound. Asks first when curves go with the old one. True when it did. */
+  async function changeSound(operation: Operation, name: string, sound: string, shared = false): Promise<boolean> {
+    for (let agreed = ""; ;) {
+      let open: readonly Gone[] | undefined;
+      const done = await desk.edit(operation, (n) => said(n ? "soundSetWithout" : "soundSet", { name, sound, n }), undefined, { mend: (s, f, wrong) => removeUnfit(s, f, name, wrong, shared), agree(gone) { if (JSON.stringify(gone) === agreed) return true; open = gone; return false; } });
+      if (!open) return done;
+      const list = (["automation", "modulation"] as const).flatMap((kind) => { const all = open!.filter((g) => g.kind === kind).map((g) => g.target); return all.length ? [t(`ask.${kind}`, { list: [...new Set(all)].join(", ") })] : []; });
+      if (!await desk.ask({ title: t("ask.changeSound", { name, sound }), text: `${t("ask.changeSoundText", { n: open.length })}\n${list.join("\n")}`, ok: t("ask.changeSoundOk"), red: true, fields: [] })) return false;
+      // The song may have changed while the question was open. Then it asks again.
+      agreed = JSON.stringify(open);
+    }
+  }
   /** `value` is a sound of the list. `@…` is a preset of the user, and `+…` an installed plugin. */
   async function newTrack(value = "SuperSynth.concert_grand") {
     const own = mySounds().filter((m) => m.kind === "instrument"), chosen = async (v: string) => (/^[@+]/.test(v) ? soundFrom(v) : { kind: "instrument" as const, text: () => v }), silent = "-", make = (d: Placed | null) => (n: string) => (d ? withSound(d, (s, f, text) => addTrack(s, f, n, text)) : (_: string, f: Song) => addTrack(_, f, n));
@@ -263,5 +277,5 @@ export function useActions() {
     ]);
   }
   const addMasterStrip = () => desk.edit((s, f) => addMaster(s, f));
-  return { newSong, pickFile, takeFiles, saveBlob, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, busMenu, channelMenu, newSection, order, sectionMenu, playSection, repeats, copyClips, dropClips, pasteClips, carryClips, newClip, clipMenu, soundWord, addMasterStrip };
+  return { changeSound, newSong, pickFile, takeFiles, saveBlob, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, busMenu, channelMenu, newSection, order, sectionMenu, playSection, repeats, copyClips, dropClips, pasteClips, carryClips, newClip, clipMenu, soundWord, addMasterStrip };
 }
