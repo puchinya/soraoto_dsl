@@ -1,6 +1,6 @@
 # DiffSinger
 
-A singing voice synthesizer plugin that runs OpenUtau DiffSinger v2 Japanese voicebanks on WebGPU in your browser. Voicebanks and vocoders are not bundled.
+A singing voice synthesizer plugin that runs OpenUtau DiffSinger v2 voicebanks on WebGPU in your browser. Voicebanks and vocoders are not bundled.
 
 ## Requirements {#requirements}
 
@@ -18,7 +18,7 @@ Open DiffSinger under **User** and click **Add a file**, or add files from the D
 
 | Slot | Files | Required |
 |---|---|---|
-| `voicebanks` | OpenUtau DiffSinger v2 Japanese voicebank (`.zip` or `.ouvb`) | Required |
+| `voicebanks` | OpenUtau DiffSinger v2 voicebank (`.zip` or `.ouvb`) | Required |
 | `vocoders` | External NSF-HiFiGAN vocoder (`.zip`, `.oudep`, or `.onnx`). Optional when the voicebank bundles its own vocoder | Optional |
 
 > [!CAUTION]
@@ -26,7 +26,7 @@ Open DiffSinger under **User** and click **Add a file**, or add files from the D
 
 ## Let it sing {#sing}
 
-1. Choose DiffSinger as the track [instrument](sounds.md), then select the voicebank and speaker on its screen.
+1. Choose DiffSinger as the track [instrument](sounds.md), then select the voicebank and speaker on its screen. To blend two voices, also choose a “Blend Speaker”.
 2. Enter [lyrics](lyrics.md), and adjust [pitch](singing-pitch.md) or [phoneme timing](lyrics.md#phonemes) as needed.
 
 ## Main controls {#controls}
@@ -40,6 +40,11 @@ Open DiffSinger under **User** and click **Add a file**, or add files from the D
 | `tension` | Vocal tension offset (when supported by the voicebank) |
 | `energy` | Energy offset (when supported by the voicebank) |
 | `voicing` | Voicing offset (when supported by the voicebank) |
-| `steps` | Number of diffusion or flow-matching steps (higher improves detail at the cost of render time) |
+| `pitch_expr` | Automatic pitch expressiveness (lower values flatten pitch movement) |
+| `tone_shift` | Shifts vocal register character in semitones without changing pitch (when supported by the vocoder) |
+| `speaker_mix` | Blend ratio from the primary speaker toward the blend speaker (`0` to `1`) |
+| `steps` | Acoustic diffusion or flow-matching steps (higher improves detail at the cost of render time) |
+| `pitch_steps` | Pitch predictor inference steps (default `10`) |
+| `variance_steps` | Variance predictor inference steps (default `20`) |
 | `depth` | Shallow diffusion depth (when supported by the voicebank) |
-| `language` | Phonemizer language (`auto` or `ja`) |
+| `language` | Phonemizer language (`auto` detects from lyrics and voicebank dictionaries, or pick a specific language) |

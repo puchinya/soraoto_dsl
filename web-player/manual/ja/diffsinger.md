@@ -1,6 +1,6 @@
 # DiffSinger
 
-OpenUtau DiffSinger v2形式の日本語音源を使い、ブラウザのWebGPUで歌わせる歌声合成プラグインです。歌声モデルとボコーダは同梱していません。
+OpenUtau DiffSinger v2形式の音源を使い、ブラウザのWebGPUで歌わせる歌声合成プラグインです。歌声モデルとボコーダは同梱していません。
 
 ## 動作環境 {#requirements}
 
@@ -18,7 +18,7 @@ WebGPUに対応したブラウザが必要です。WebGPUを使用できない�
 
 | 枠 | 入れるファイル | 必須 |
 |---|---|---|
-| `voicebanks` | OpenUtau DiffSinger v2形式の日本語音源（`.zip`または`.ouvb`） | 必須 |
+| `voicebanks` | OpenUtau DiffSinger v2形式の音源（`.zip`または`.ouvb`） | 必須 |
 | `vocoders` | 外部のNSF-HiFiGAN系ボコーダ（`.zip`、`.oudep`、または`.onnx`）。音源にボコーダが同梱されているときは省略できます | 任意 |
 
 > [!CAUTION]
@@ -26,7 +26,7 @@ WebGPUに対応したブラウザが必要です。WebGPUを使用できない�
 
 ## 歌わせる {#sing}
 
-1. トラックの[音源](sounds.md)でDiffSingerを選び、音源の画面で使う音源と話者を選びます。
+1. トラックの[音源](sounds.md)でDiffSingerを選び、音源の画面で使う音源と話者を選びます。2つの話者を混ぜたいときは「ブレンド話者」も選べます。
 2. [歌詞](lyrics.md)を入力し、必要に応じて[ピッチ](singing-pitch.md)や[音素のタイミング](lyrics.md#phonemes)を調整します。
 
 ## 主なパラメータ {#controls}
@@ -40,6 +40,11 @@ WebGPUに対応したブラウザが必要です。WebGPUを使用できない�
 | `tension` | 声の張り（対応する音源のみ） |
 | `energy` | 声の強さ（対応する音源のみ） |
 | `voicing` | 有声の強さ（対応する音源のみ） |
-| `steps` | 拡散・フロー推論のステップ数（大きいほど精密だが時間がかかる） |
+| `pitch_expr` | 自動ピッチ表現の強さ（小さいほど平坦になる） |
+| `tone_shift` | 音高を保ったまま声域の響きを半音単位で移動（対応するボコーダのみ） |
+| `speaker_mix` | 選んだ話者からブレンド話者への混ぜ具合（`0`〜`1`） |
+| `steps` | 音響モデルの拡散・フロー推論ステップ数（大きいほど精密だが時間がかかる） |
+| `pitch_steps` | ピッチ予測モデルの推論ステップ数（既定`10`） |
+| `variance_steps` | バリアンス予測モデルの推論ステップ数（既定`20`） |
 | `depth` | Shallow Diffusionの深さ（対応する音源のみ） |
-| `language` | 音素化の言語（`auto`または`ja`） |
+| `language` | 音素化の言語（`auto`で自動判定、または音源辞書に対応する言語を指定） |
