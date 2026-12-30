@@ -5,7 +5,7 @@ import type { Catalog, CatalogEntry, CatalogParameter } from "./catalog.ts";
 import { type Code, hint } from "./diagnostics.ts";
 import type { Source } from "./events.ts";
 import { family } from "./performance.ts";
-import type { Channel, Device, Family, Level, Song, Target } from "./song.ts";
+import type { Channel, Device, Envelope, Family, Level, Song, Target } from "./song.ts";
 import { attempt, type Context, describe, evaluate, fail, plain, reference, type Scope, type Value, valued } from "./values.ts";
 import { readFiles, readRecord, readSlots } from "./state.ts";
 import type { Stages } from "./notes.ts";
@@ -227,9 +227,10 @@ export class Mixer {
     const { scope, context } = this, { target, parameter: p } = this.target(c, i.target.text, i.target);
     if (target.kind !== "sound" && target.kind !== "effect") return fail(scope, i.target, "unsupported", "This version can only modulate instruments and effects");
     if (!smooth(p)) return fail(scope, i.target, "type", `${p.path} has no values in between`);
-    const amount = evaluate(i.amount, scope, context), values = new Map<string, A.Setting>();
+    // An amount is a distance, so it may go either way and be as wide as the parameter.
+    const wide = p.max - p.min, size = () => level(evaluate(i.amount, scope, context), { ...p, min: -wide, max: wide }, scope, i.amount) as number, values = new Map<string, A.Setting>();
+    if (i.settings.items.some((s) => s.kind === "setting" && s.name.text === "envelope")) { const envelope = this.envelope(c, i.settings); c.modulation.push({ target, amount: size(), envelope, sources: this.source(i) }); return; }
     for (const s of valued(i.settings, scope)) {
-      if (s.name.text === "envelope") return fail(scope, s, "unsupported", "This version can only modulate with an LFO");
       if (!["lfo", "rate", "phase", "seed"].includes(s.name.text)) return fail(scope, s.name, "unknown", `An LFO has lfo, rate, phase and seed, not ${s.name.text}`);
       if (values.has(s.name.text)) return fail(scope, s.name, "twice", `There is another ${s.name.text}`);
       values.set(s.name.text, s);
@@ -240,9 +241,24 @@ export class Mixer {
     const number = (key: string, whole: boolean) => { const s = values.get(key); if (!s) return; const n = plain(this.value(s.value, key)); return n === undefined || n < 0 || (whole ? !Number.isInteger(n) : n > 1) ? fail(scope, s.value, "type", whole ? `${key} is a whole number` : `${key} is from 0 to 1`) : n; };
     const seed = number("seed", true);
     if (shape.text === "sample_hold" && seed === undefined) return fail(scope, i.settings, "arguments", "sample_hold needs seed");
-    // An amount is a distance, so it may go either way and be as wide as the parameter.
-    const wide = p.max - p.min, size = level(amount, { ...p, min: -wide, max: wide }, scope, i.amount) as number;
-    c.modulation.push({ target, amount: size, lfo: shape.text as "sine", rate: speed, phase: number("phase", false) ?? 0, ...(seed !== undefined && { seed }), sources: this.source(i) });
+    c.modulation.push({ target, amount: size(), lfo: shape.text as "sine", rate: speed, phase: number("phase", false) ?? 0, ...(seed !== undefined && { seed }), sources: this.source(i) });
+  }
+
+  /** `envelope { attack: 10ms decay: 100ms sustain: 0.7 release: 200ms }` (spec §48.3). */
+  envelope(c: Channel, settings: A.Settings): Envelope {
+    const { scope } = this, [first, ...more] = [...valued(settings, scope)], names = ["attack", "decay", "sustain", "release"] as const, out: Partial<Envelope> = {};
+    const other = first.name.text === "envelope" ? more[0] : first;
+    if (other) return fail(scope, other.name, other.name.text === "envelope" ? "twice" : "arguments", other.name.text === "envelope" ? "There is another envelope" : `An envelope stands alone, without ${other.name.text}`);
+    if (c.kind !== "track" && c.kind !== "instrument") return fail(scope, first.name, "place", `Notes start an envelope, and ${c.name} has none. Write it in a track`);
+    if (first.value.kind !== "settings") return fail(scope, first.value, "type", "envelope needs a block with attack, decay, sustain and release");
+    for (const s of valued(first.value, scope)) {
+      const name = names.find((n) => n === s.name.text) ?? fail(scope, s.name, "unknown", `An envelope has attack, decay, sustain and release, not ${s.name.text}`);
+      if (out[name] !== undefined) return fail(scope, s.name, "twice", `There is another ${name}`);
+      const v = this.value(s.value, name), n = plain(v);
+      out[name] = name === "sustain" ? (n !== undefined && n >= 0 && n <= 1 ? n : fail(scope, s.value, "type", "sustain is from 0 to 1")) : v.t === "unit" && v.unit === "s" && v.v >= 0 ? v.v : fail(scope, s.value, "type", `${name} needs a time like 10ms, not ${v.t === "unit" && v.unit === "s" ? "one below 0" : describe(v)}`);
+    }
+    const missing = names.find((n) => out[n] === undefined);
+    return missing ? fail(scope, first, "arguments", `An envelope needs ${missing}`) : out as Envelope;
   }
 
   /** What `sound.filter_cutoff` or `effects.EQ.band1_gain` means in a channel. */

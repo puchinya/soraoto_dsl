@@ -51,7 +51,7 @@ section A 4 {
 | `effects { … }` | エフェクト。書いた順に通る |
 | `send { Room: -13db }` | バスへ送る量。後ろに`pre`と書くと、音量を変える前の音を送る |
 | `duck { … }` | ほかの音に合わせて下げる |
-| `modulate { … }` | 値を周期的に揺らす |
+| `modulate { … }` | 値を、周期的に、またはノートに合わせて動かす |
 | `apply: Swing(amount: 0.5)` | 全部の演奏に掛けるMacro |
 | `humanize { timing: 5ms  velocity: 0.05  seed: 7 }` | 全部の演奏を少しばらつかせる |
 | `performance: guitar` | 楽器の種類 |

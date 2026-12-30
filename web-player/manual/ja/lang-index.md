@@ -67,7 +67,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `master` | 曲全体のチャンネル | [トラックとチャンネル](lang-channels.md) |
 | `match` | 値で分ける | [式と演算子](lang-expressions.md) |
 | `meter` | 拍子 | [曲の設定](lang-song.md)、[セクション](lang-section.md#time) |
-| `modulate` | 周期的に揺らす | [モジュレーション](lang-modulation.md) |
+| `modulate` | LFOやエンベロープで動かす | [モジュレーション](lang-modulation.md) |
 | `notes` | ノートの断片 | [letと断片](lang-let.md#kinds) |
 | `pickup` | セクションの直前に鳴らす | [パートの構成](lang-parts.md#pickup) |
 | `render` | オーディオの書き出し | [書き出しの設定](lang-output.md#render) |
@@ -93,6 +93,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `pre` | 音量を変える前の音を送る | [センドとダッキング](lang-routing.md#send) |
 | `attack`、`release` | ダッキングの速さ | [センドとダッキング](lang-routing.md#duck) |
 | `lfo`、`rate`、`phase`、`seed` | 揺らし方 | [モジュレーション](lang-modulation.md#lfo) |
+| `envelope`、`attack`、`decay`、`sustain`、`release` | ノートに合わせた動き方 | [モジュレーション](lang-modulation.md#envelope) |
 | `sine`、`triangle`、`saw`、`square`、`sample_hold` | 波の形 | [モジュレーション](lang-modulation.md#shapes) |
 | `linear`、`ease_in`、`ease_out`、`ease_in_out`、`step` | カーブ | [オートメーション](lang-automation.md#easing) |
 | `timing`、`velocity` | 揺らぎの幅 | [トラックとチャンネル](lang-channels.md#humanize) |

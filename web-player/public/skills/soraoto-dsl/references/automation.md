@@ -18,4 +18,5 @@ section Chorus 4 {
 - `a -> b` moves; add `ease_in`, `ease_out` or `ease_in_out`. `~` holds.
 - With `|`, values follow the bars. Without any `|`, they share the whole section: `Lead.gain { -12db -> 0db }`.
 - A pedal is down at 1 and up at 0. Lift it when the chord changes.
+- On a track, `modulate { sound.filter_cutoff: 800hz { lfo: sine  rate: 1/4 } }` moves a parameter in cycles, and `modulate { sound.filter_cutoff: 2khz { envelope { attack: 5ms  decay: 200ms  sustain: 0.3  release: 200ms } } }` with every note. An envelope needs all four, and a track or shared instrument that plays notes.
 - `Lead.dynamics` sets how hard notes are played, `Lead.gain` how loud the track is.

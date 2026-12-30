@@ -176,7 +176,7 @@ const BAND = `instrument Piano { sound: SuperSynth.concert_grand gain: -2db }\ng
   is("two tracks play one instrument", song.tracks.slice(0, 2).map((t) => [t.channel, t.shared, t.events.map(note)]), [["Piano", true, ["C5 0 4 0.65"]], ["Piano", true, ["C4 0 4 0.65"]]]);
   is("the pedal of the left hand", track(song, "L").controls.map((c) => [c.at.value, c.target, c.value]), [[0, "pedal.sustain", 1], [4, "pedal.sustain", 0]]);
   is("ducking by a drum lane", bass.ducks.map((d) => [d.from, d.lane, d.device.values]), [["Drums", "Kick", { attack: 0.005, amount: -8 }]]);
-  is("an LFO", bass.modulation.map((m) => [m.target, m.amount, m.lfo, m.phase]), [[{ kind: "sound", path: "filter_cutoff" }, 100, "sine", 0]]);
+  is("an LFO", bass.modulation.map((m) => [m.target, m.amount, m.lfo, "phase" in m && m.phase]), [[{ kind: "sound", path: "filter_cutoff" }, 100, "sine", 0]]);
   is("a track that begins with another", [channel(song, "More").gain, channel(song, "More").sends.map((s) => [s.to, s.gain])], [-2, [["FX", -6]]]);
   const echo = channel(song, "FX").effects[0].values;
   is("an echo in the tempo", [(echo.time as { beats: { value: number } }).beats.value, echo.ping_pong, echo.mix, echo.feedback_high_pass], [0.75, true, 0.25, 200]);
@@ -191,6 +191,14 @@ is("formats that a render cannot have", ["format: opus", "format: flac bit_depth
 is("where stems are taken", [build(`${BAND}${PLAY}render S { tracks: [Drums] tap: pre_effects }`).song.renders[0].tap, errors(`${BAND}${PLAY}render S { tap: pre_fader }`), errors(`${BAND}${PLAY}render S { tracks: [R] tap: post }`).length], ["pre_effects", ["pre_fader: tap needs tracks, such as tracks: [Lead]"], 2]);
 is("what a shared instrument takes from its tracks", errors(BAND.replace("track L { sound: Piano }", "track L { sound: Piano gain: 1db }") + PLAY.replace("L.sustain: 1", "L.pan: 0.5")), ["gain: 1db: L plays the shared instrument Piano. Write gain there", "L.pan: L plays the shared instrument Piano. Write Piano.pan"]);
 is("a sound cannot come back to itself", errors(`bus A { send { B: 0db } }\nbus B { send { A: 0db } }\n${LEAD}section S 1 { Lead { c4:4 | } }`), ["A: 0db: The sound of B would come back to itself through A"]);
+{
+  const along = (settings: string, more = "") => errors(`track Lead { sound: SuperSynth.ep_keys modulate { sound.filter_cutoff: 500hz { ${settings} } } }\n${more}section S 1 { Lead { c4:4 | } }`), full = "envelope { attack: 10ms decay: 0.1s sustain: 0.7 release: 200ms }";
+  is("an envelope", [along(full), build(`track Lead { sound: SuperSynth.ep_keys modulate { sound.filter_cutoff: 500hz { ${full} } } }\nsection S 1 { Lead { c4:4 | } }`).song.channels[0].modulation.map((m) => [m.amount, m.envelope])], [[], [[500, { attack: 0.01, decay: 0.1, sustain: 0.7, release: 0.2 }]]]);
+  is("wrong envelopes", [full.replace("decay: 0.1s", ""), full.replace("0.7", "2"), full.replace("10ms", "-1ms"), full.replace("10ms", "1/4"), full.replace("attack", "hold"), `${full} rate: 1/4`, "envelope: 1"].map((s) => along(s).map((e) => e.split(": ").at(-1))), [
+    ["An envelope needs decay"], ["sustain is from 0 to 1"], ["attack needs a time like 10ms, not one below 0"], ["attack needs a time like 10ms, not a length"], ["An envelope has attack, decay, sustain and release, not hold"], ["An envelope stands alone, without rate"], ["envelope needs a block with attack, decay, sustain and release"]]);
+  const place = (what: string, notes = "c4:4", sound = "") => errors(`${what} { ${sound} effects { Gain } modulate { effects.Gain.gain: 3db { ${full} } } }\ntrack Lead { sound: SuperSynth.ep_keys }\nsection S 1 { Lead { ${notes} | } }`).map((e) => e.split(": ").at(-1));
+  is("envelopes where no notes are", [place("bus B"), place("master"), place("track T"), place("instrument I", "c4:4", "sound: SuperSynth.ep_keys")], [["Notes start an envelope, and B has none. Write it in a track"], ["Notes start an envelope, and master has none. Write it in a track"], ["T plays no notes, so nothing starts this envelope"], ["I plays no notes, so nothing starts this envelope"]]);
+}
 is("wrong values", errors(`track Lead { sound: SuperSynth.ep_kez gain: 3 pan: 2 effects { EQ.warm Reverb { decay: 3hz sise: 1 } } send { Rom: 0db } }\nbus Room { }\nsection S 1 { Lead { c4:4 | } Lead.gian: 0db Lead.mute { false -> true } }`), [
   "SuperSynth.ep_kez: SuperSynth has no preset ep_kez, did you mean ep_keys?", "3: gain needs decibels like -6db, not a whole number", "2: pan is from -1 to 1", "EQ.warm: EQ has no preset warm", "3hz: decay needs a time like 10ms, not a frequency", "sise: There is no sise", "Rom: There is no bus Rom, did you mean Room?", "Lead.gian: There is no gian in Lead", "false -> true: This has no values in between, so it cannot use ->"]);
 

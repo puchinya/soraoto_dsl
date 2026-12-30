@@ -51,6 +51,9 @@ async function modulate(e: Event) {
 }
 const dropModulation = (m: A.Modulation) => desk.edit((s, f) => { const block = (find(f).items as A.MixItem[]).find((i) => i.kind === "modulations" && i.items.some((x) => x.from === m.from)) as A.Span & { items: unknown[] }; return strike(s, block.items.length === 1 ? block : m); });
 const putWave = (m: A.Modulation, key: string, v: string | null) => desk.edit((s) => { const h = holder(m), out = putIn(s, h, key, v); return key === "lfo" && v === "sample_hold" && !inside(h, "seed") ? [...out, ...insert(h.to - 1, " seed: 1 ")] : out; });
+/** What moves the control. Each kind begins with values that can be heard. */
+const SOURCES = { lfo: "lfo: sine  rate: 1/4", envelope: "envelope { attack: 10ms  decay: 200ms  sustain: 0.5  release: 300ms }" }, sources = computed(() => [{ value: "lfo", label: "LFO" }, ...(["track", "instrument"].includes(node.value?.kind ?? "") ? [{ value: "envelope", label: t("track.envelope") }] : [])]);
+const putSource = (m: A.Modulation, v: string | null) => desk.edit(() => (v ? replace(m.settings, `{ ${SOURCES[v as keyof typeof SOURCES]} }`) : []));
 const WAVES = ["sine", "triangle", "saw", "square", "sample_hold"];
 </script>
 
@@ -78,8 +81,9 @@ const WAVES = ["sine", "triangle", "saw", "square", "sample_hold"];
     <section v-if="!shared && (mixed?.sound || mixed?.effects.length)" class="card"><h3>{{ t("track.modulation") }}</h3><p class="dim">{{ t("track.modulationHint") }}</p>
       <div v-for="m in moves" :key="m.from" class="mc"><div class="da"><b>{{ targets.find((x) => x.path === m.target.text)?.label ?? m.target.text }}</b><span class="sp" /><IconButton small icon="trash" :label="t('menu.remove', { name: m.target.text })" @click="dropModulation(m)" /></div>
         <div class="fgr"><FormField :label="t('track.amount')" :value="textOf(desk.source, m.amount)" @change="$event && desk.edit(() => replace(m.amount, $event!))" />
+          <FormField :label="t('track.modulator')" :value="isLfo(m) ? 'lfo' : 'envelope'" :options="sources" @change="putSource(m, $event)" />
           <template v-if="isLfo(m)"><FormField :label="t('track.wave')" :value="inside(m.settings, 'lfo')" :options="WAVES.map((w) => ({ value: w, label: t(`waves.${w}`) }))" @change="putWave(m, 'lfo', $event)" /><FormField v-for="k in ['rate', 'phase', 'seed']" :key="k" :label="wordFor('arguments', k)" :value="inside(m.settings, k)" :hint="{ rate: '1/8, 4hz', phase: '0〜1', seed: '1' }[k]" @change="putWave(m, k, $event)" /></template>
-          <FormField v-for="k in isLfo(m) ? [] : ['attack', 'decay', 'sustain', 'release']" :key="k" :label="paramLabel(`amp_${k}`)" :value="inside(holder(m), k)" @change="putWave(m, k, $event)" />
+          <FormField v-for="k in isLfo(m) ? [] : ['attack', 'decay', 'sustain', 'release']" :key="k" :label="t(`track.${k}`)" :value="inside(holder(m), k)" :hint="k === 'sustain' ? '0〜1' : '100ms'" @change="putWave(m, k, $event)" />
         </div></div>
       <select :aria-label="t('track.modulate')" @change="modulate"><option value="">＋ {{ t("track.modulate") }}</option><option v-for="x in targets" :key="x.path" :value="x.path">{{ x.label }}</option></select>
     </section>

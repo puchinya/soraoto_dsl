@@ -2553,12 +2553,16 @@
             "ja": [
               "modulate",
               "LFO",
+              "エンベロープ",
+              "envelope",
               "sample_hold",
               "揺らす"
             ],
             "en": [
               "modulate",
               "LFO",
+              "envelope",
+              "ADSR",
               "sample_hold"
             ]
           }

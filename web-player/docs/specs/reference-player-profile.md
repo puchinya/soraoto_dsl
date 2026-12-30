@@ -18,10 +18,10 @@
 | 奏法の系統と属性 | 仕様の検査をすべて行う。音に効くのは、長さ、強さ、音高の曲線、`pressure`、`timbre`、`expression`、`pan`、ペダルである。奏法の名前(`technique`など)で音色を変える同梱の音源はない |
 | 歌詞の割り当て | 対応。音素への変換はしない |
 | 共有音源、`group`、`bus`、センド、`duck` | 対応 |
-| 区間の曲線と、LFOによる`modulate` | 対応 |
+| 区間の曲線と、LFOとエンベロープによる`modulate`(音源とエフェクトのパラメータ) | 対応 |
 | `import`(ほかのファイル) | [共有モジュール](player-behavior.md#共有モジュール)を、名前で読み込める。URLやフォルダーのファイルは読み込まない |
 | `import plugin` | [`plugin-host-profile.md`](plugin-host-profile.md)の範囲で対応 |
-| Component、LFO以外のモジュレーション、独自の奏法の系統 | 非対応。エラーにする |
+| Component、ほかの元のモジュレーション(§48.4)、ボリュームやパンのモジュレーション、独自の奏法の系統 | 非対応。エラーにする |
 | 音声クリップ | WAV、FLAC、WavPackを[素材](storage-sync-behavior.md#曲の素材)から読む。チャンネルは1か2、サンプルレートは8〜192 kHzとする。MP3、AAC、Opusなどは、読める形式を示してエラーにする。`stretch`、`transpose`、`formant`は、まだ使えないことを示してエラーにする。音は、描画のサンプルレートの32-bit floatにして、再生の前にすべてメモリーに置く。1曲で使える合計は384 MiB(48 kHzのステレオで約17分)で、超えたら合計と上限を示してエラーにする。同じ内容は1回だけ数え、クリップで使っていない素材は数えない。1ファイルの上限は[素材](storage-sync-behavior.md#曲の素材)のとおりとする |
 | 一般のWASM Component Model、ネイティブ/VSTプラグイン | 非対応 |
 | MIDI、GarageBand、WAV、Opusの書き出し | [`export-behavior.md`](export-behavior.md)と、下のずれの範囲で対応 |

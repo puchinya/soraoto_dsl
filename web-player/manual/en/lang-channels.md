@@ -64,7 +64,7 @@ What you hear: the right and left hand play one piano. The violin is on the left
 | `width` | Stereo width, 0 to 2. 0 is the center, 1 leaves it as it is | All |
 | `effects { }` | [Effects](lang-devices.md#effects) | All |
 | `duck { }` | [Lowers it with another sound](lang-routing.md#duck) | All |
-| `modulate { }` | [Moves it in cycles](lang-modulation.md) | All |
+| `modulate { }` | [Moves it with an LFO or an envelope](lang-modulation.md) | All |
 | `send { }` | [Sends to a bus](lang-routing.md#send) | All but `master` |
 | `apply` | [Macros](lang-macro.md#places) for all its performances | `track`, `group` |
 | `performance` | [The kind of instrument](lang-performance.md) | `track` |

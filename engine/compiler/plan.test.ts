@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Curve, Key } from "../host/types.ts";
 import { makeCatalog } from "../build-catalog.ts";
 import { compile } from "./index.ts";
-import { buildPlan, withTaps, withTapsAt } from "./plan.ts";
+import { buildPlan, valueOf, withTaps, withTapsAt } from "./plan.ts";
 
 const catalog = makeCatalog();
 const read = (source: string) => {
@@ -139,6 +139,35 @@ const NOTES = "@1 c4 | c4 |";
 { // An LFO moves an effect as well.
   const { automation, problems } = make(`tempo: 60\ntrack P { sound: SuperSynth.ep_keys effects { Delay { mix: 0.3 } } modulate { effects.Delay.mix: 0.2 { lfo: sine rate: 1/4 } } }\nsection A 1 { P { @1 c4 | } }`);
   assert.deepEqual(problems, []); assert.deepEqual(automation("P/Delay#0").mix, { curves: [0.3], lfo: [0, 1, 0.2, false] });
+}
+{ // An envelope goes along the notes: 1 beat is 1 s here.
+  const song = (envelope: string, notes: string, more = "") => make(`tempo: 60\ntrack P { sound: SuperSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: 500hz { envelope { ${envelope} } } } }\nsection A 2 { P { ${notes} } ${more} }`), of = (envelope: string, notes: string, more = "") => song(envelope, notes, more).automation("P/instrument").filter_cutoff;
+  const usual = "attack: 500ms decay: 1s sustain: 0.5 release: 1s", at = (notes: string, ...beats: number[]) => beats.map((b) => Math.round(valueOf(of(usual, notes).curves[0], b) * 1e6) / 1e6);
+  assert.deepEqual(of(usual, "@4 _ c4:2 _ | _:4 |"), { curves: [[[0, 1000, 1], [1, 1000, 1], [1.5, 1500, 1], [2.5, 1250, 1], [3, 1250, 1], [4, 1000, 1]]] });
+  // Attack from 0, straight to 1, straight to the level, held, and straight down.
+  assert.deepEqual(at("@4 _ c4:2 _ | _:4 |", 0.5, 1.25, 1.5, 2, 2.5, 2.9, 3.5, 4, 6), [1000, 1250, 1500, 1375, 1250, 1250, 1125, 1000, 1000]);
+  // A second note while one sounds starts again from where the envelope is, and only the end of the last one releases it.
+  assert.deepEqual(at("voice a { @4 c4:3 _ | _:4 | } voice b { @4 _:2 e4:2 | _:4 | }", 2, 2.25, 2.5, 3, 3.5, 4, 4.5), [1250, 1375, 1500, 1375, 1250, 1250, 1125]);
+  // A note in the release, and one that ends in the attack.
+  assert.deepEqual(at("@8 c4:4 _ e4:3 | _:8 |", 2, 2.5, 2.75, 3, 4), [1250, 1125, 1312.5, 1500, 1250]);
+  assert.deepEqual(at("@16 c4 _:15 | _:16 |", 0.25, 0.75, 1.25), [1250, 1125, 1000]);
+  // Notes of one chord start it once, and one right after another starts it again without a release.
+  assert.deepEqual(at("@4 [c4 e4 g4]:2 _:2 | _:4 |", 0.5, 1.5, 2.5), [1500, 1250, 1125]); assert.deepEqual(at("@2 c4 d4 | _ _ |", 2, 2.25, 2.5), [1250, 1375, 1500]);
+  // Times of 0 jump.
+  assert.deepEqual(keys(of("attack: 0ms decay: 0ms sustain: 1 release: 0ms", "@4 _ c4 _ _ | _:4 |").curves[0]), [[0, 1000], [1, 1000], [1, 1500], [2, 1500], [2, 1000]]);
+  // Straight in time and not in beats, also where the tempo moves: the release takes 4 s from beat 0.5.
+  const slow = song("attack: 0ms decay: 0ms sustain: 1 release: 4s", "@8 c4 _:7 | _:8 |", "tempo { 60 -> 120 }"), curve = slow.automation("P/instrument").filter_cutoff.curves[0], seconds = (b: number) => 8 * Math.log(1 + b / 8);
+  for (const b of [1, 2, 3, 4]) assert.ok(Math.abs(Number(valueOf(curve, b)) - (1500 - (500 * (seconds(b) - seconds(0.5))) / 4)) < 0.05, `${b}: ${valueOf(curve, b)}`);
+}
+{ // An envelope moves an effect, adds to an LFO and an automation, and hears all tracks of a shared instrument.
+  const envelope = "envelope { attack: 0ms decay: 0ms sustain: 1 release: 0ms }";
+  const { automation } = make(`tempo: 60\ntrack P { sound: SuperSynth.ep_keys effects { Delay { mix: 0.3 } } modulate { effects.Delay.mix: 0.25 { ${envelope} } effects.Delay.mix: 0.125 { lfo: sine rate: 1/4 } } }\nsection A 1 { P { @4 _ c4 _ _ | } P.effects.Delay.mix { 0 -> 0.5 } }`), { lfo, curves } = automation("P/Delay#0").mix;
+  assert.deepEqual(lfo, [0, 1, 0.125, false]); assert.deepEqual(keys(curves[0]), [[0, 0], [1, 0.125], [1, 0.375], [2, 0.5], [2, 0.25], [4, 0.5]]);
+  const shared = make(`tempo: 60\ninstrument I { sound: SuperSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: -500hz { ${envelope} } } }\ntrack L { sound: I }\ntrack R { sound: I }\nsection A 1 { L { @4 c4 _ _ _ | } R { @4 _ _ c4 _ | } }`);
+  assert.deepEqual(keys(shared.automation("I/instrument").filter_cutoff.curves[0]), [[0, 500], [1, 500], [1, 1000], [2, 1000], [2, 500], [3, 500], [3, 1000]]);
+  // The copy of a track that only ducking hears moves along the whole track.
+  const lane = make(`tempo: 60\ntrack D { sound: DrumMachine.pop effects { Gain { gain: 0db } } modulate { effects.Gain.gain: 6db { ${envelope} } } }\ntrack P { sound: SuperSynth.ep_keys duck { D.Kick: -6db } }\nsection A 1 { D { @4 Kick: x... | Snare: ..x. | } P { @1 c4 | } }`);
+  assert.deepEqual(lane.automation("D.Kick/Gain#0"), lane.automation("D/Gain#0")); assert.ok(keys(lane.automation("D/Gain#0").gain.curves[0]).length > 5);
 }
 { // Windows of bars begin at the bars, also after a rest and in another meter.
   const accents = (align: string) => make(`track P { sound: SuperSynth.ep_keys }

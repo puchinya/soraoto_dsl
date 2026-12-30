@@ -51,7 +51,7 @@ What you hear: the bass goes down with each kick. The lead slowly gets brighter,
 | `effects { … }` | Effects, in the order you write them |
 | `send { Room: -13db }` | How much goes to a bus. With `pre` after it, the sound before the volume |
 | `duck { … }` | Goes down while another sound plays |
-| `modulate { … }` | Moves a value up and down |
+| `modulate { … }` | Moves a value in cycles or with the notes |
 | `apply: Swing(amount: 0.5)` | A macro for all parts |
 | `humanize { timing: 5ms  velocity: 0.05  seed: 7 }` | Varies all parts a little |
 | `performance: guitar` | The kind of instrument |

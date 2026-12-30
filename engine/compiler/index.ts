@@ -304,6 +304,13 @@ export function compile(source: string, options: Options): { song: Song; diagnos
     song.tracks.push(t);
   }
   song.channels = [...mix.channels.values()];
+  // A track may be without notes only because of another mistake.
+  const wrong = report.list.some((d) => d.severity === "error");
+  for (const c of song.channels) c.modulation = c.modulation.filter((m) => {
+    if (!m.envelope || song.tracks.some((t) => t.channel === c.name && t.events.length)) return true;
+    if (!wrong) say("arguments", `${c.name} plays no notes, so nothing starts this envelope`, m.sources[0]);
+    return false;
+  });
   outputs(file, mix, scope, context, song);
 
   // What nothing uses

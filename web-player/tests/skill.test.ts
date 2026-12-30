@@ -41,10 +41,12 @@ test("the lanes and the names of the skill are those of the player", async () =>
 });
 test("what the skill says is not there gives an error, and what it says is wrong is wrong", async () => {
   const text = read("references/mistakes.md"), song = (more: string) => compileSong(`key: C.major\ntrack Lead { sound: SuperSynth.mono_lead }\n${more}`), wrong = async (more: string) => (await song(more)).diagnostics.filter((d) => d.severity === "error").length > 0;
-  assert.match(text, /^Not in this player: `component`, `tab`, `strum`, and modulation other than an LFO\./m);
+  assert.match(text, /^Not in this player: `component`, `tab`, `strum`, and `modulate` for `gain` or `pan`\./m);
   for (const word of ["component", "tab", "strum"]) assert(await wrong(`${word} X { }\nsection A 1 { Lead { c4:4 | } }`), word);
   const by = (source: string) => compileSong(`track Lead { sound: SuperSynth.mono_lead  modulate { sound.filter_cutoff: ${source} } }\nsection A 1 { Lead { c4:4 | } }`);
   assert((await by("envelope { amount: 1khz }")).diagnostics.length);
+  for (const key of ["gain: 1db", "pan: 0.5"]) assert(await wrong(`track T { sound: SuperSynth.mono_lead  modulate { ${key} { lfo: sine  rate: 1/4 } } }\nsection A 1 { T { c4:4 | } }`), key);
+  for (const [, source] of read("references/automation.md").matchAll(/`modulate \{ sound\.filter_cutoff: (.*?) \}`/g)) assert.deepEqual((await by(source)).diagnostics, [], source);
   // Audio files are a matter of the song, not of the language: the only thing wrong here is that the file is not there.
   assert.match((await song('section A 1 { Lead { audio { 1.1 "audio/take.wv" } } }')).diagnostics[0].message, /take\.wv/);
   // The rows of the table that are parts of a track.

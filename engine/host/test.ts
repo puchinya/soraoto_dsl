@@ -1,5 +1,8 @@
 // Renders songs through the WebAssembly engine in Node. Plays nothing.
 import { readFileSync } from "node:fs";
+import { makeCatalog } from "../build-catalog.ts";
+import { compile } from "../compiler/index.ts";
+import { buildPlan } from "../compiler/plan.ts";
 import { Pieces } from "./pcm.ts";
 import { createEngine as create, type EngineOptions, type Loop, type Plan, type Source } from "./engine.ts";
 
@@ -242,8 +245,22 @@ const chord = await render(synths);
 check("ten synthesizers render", chord.peak > 0.05 && chord.finite && chord.steady && !chord.status.faults, `peak ${chord.peak.toFixed(3)}, ${chord.ms.toFixed(0)} ms`);
 for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]] as [string, Options][]) check(`identical samples: synthesizers, ${name}`, (await render(synths, options)).hash === chord.hash);
 
+// Envelopes that notes start (spec §48.3), on an instrument and on an effect, while the tempo moves.
+const catalog = makeCatalog(), enveloped = (amount: string) => {
+  const { song: s, diagnostics } = compile(`tempo: 120
+    track P { sound: SuperSynth.warm_pad { filter_cutoff: 300hz } effects { Delay { mix: 0.1 } }
+      modulate { sound.filter_cutoff: ${amount} { envelope { attack: 20ms decay: 200ms sustain: 0.3 release: 300ms } } effects.Delay.mix: 0.4 { envelope { attack: 0ms decay: 50ms sustain: 0 release: 0ms } } } }
+    track B { sound: SuperSynth.acid_bass modulate { sound.filter_cutoff: 1khz { envelope { attack: 5ms decay: 90ms sustain: 0.2 release: 50ms } } } }
+    section A 2 { tempo { 120 -> 90 } P { @2 [c4 e4 g4] [d4 f4 a4] | @4 [c4 e4 g4] _ [e4 g4 b4] _ | } B { @8 c2*8 | c2*8 | } }`, { catalog });
+  if (diagnostics.length) throw new Error(diagnostics[0].message);
+  const { plan, sources } = buildPlan(s, Object.values(catalog));
+  return { plan, sources: sources.map(({ module, params }) => ({ module: module === "super-synth" ? synth : module, params })) };
+}, opened = await render(enveloped("3khz"));
+check("envelopes render", opened.peak > 0.01 && opened.finite && opened.steady && !opened.status.faults && (await render(enveloped("0hz"))).hash !== opened.hash, `peak ${opened.peak.toFixed(3)}`);
+for (const [name, options] of [["2 workers", { workers: 2 }], ["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]] as [string, Options][]) check(`identical samples: envelopes, ${name}`, (await render(enveloped("3khz"), options)).hash === opened.hash);
+
 if (alone) {
-  for (const [name, made] of [["a song", big], ["built-in effects", effects], ["drum machines", kits], ["synthesizers", synths]] as const) check(`threads give the same samples: ${name}`, (await render(made, { on: false, workers: 4 })).hash === (await render(made, { memory: "isolated" })).hash);
+  for (const [name, made] of [["envelopes", enveloped("3khz")], ["a song", big], ["built-in effects", effects], ["drum machines", kits], ["synthesizers", synths]] as const) check(`threads give the same samples: ${name}`, (await render(made, { on: false, workers: 4 })).hash === (await render(made, { memory: "isolated" })).hash);
   // A plugin that never ends takes the thread with it. The page goes on, and the next song gets another thread.
   const e = await createEngine({ engine, relay }), hung = broken(8, "isolated") as { plan: any; sources: any[] }, ends = await e.load(hung.plan, hung.sources), beside = await e.load(big.plan, big.sources);
   const why = await ends.render({ onBlock() {} }).then(() => "", (x) => x.message);
