@@ -162,6 +162,14 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual(at("@16 c4 _:15 | _:16 |", 0.25, 0.75, 1.25), [1250, 1125, 1000]);
   // Notes of one chord start it once, and one right after another starts it again without a release.
   assert.deepEqual(at("@4 [c4 e4 g4]:2 _:2 | _:4 |", 0.5, 1.5, 2.5), [1500, 1250, 1125]); assert.deepEqual(at("@2 c4 d4 | _ _ |", 2, 2.25, 2.5), [1250, 1375, 1500]);
+  // `single`: a note while another sounds, or right after it, goes on. One after a rest starts, also in the release.
+  const joined = (notes: string, ...beats: number[]) => beats.map((b) => Math.round(valueOf(of(`${usual} trigger: single`, notes).curves[0], b) * 1e6) / 1e6), overlap = "voice a { @4 c4:3 _ | _:4 | } voice b { @4 _:2 e4:2 | _:4 | }";
+  assert.deepEqual(joined(overlap, 0.5, 1.5, 2, 2.5, 3, 4, 4.5), [1500, 1250, 1250, 1250, 1250, 1250, 1125]);
+  assert.deepEqual(joined("@2 c4 d4 | _ _ |", 0.5, 2, 2.5, 4, 4.5), [1500, 1250, 1250, 1250, 1125]);
+  assert.deepEqual(joined("@8 c4 d4 e4 f4 _:4 | _:8 |", 0.25, 0.5, 1, 1.5, 2), [1250, 1500, 1375, 1250, 1250]);
+  assert.deepEqual(joined("@8 c4:4 _ e4:3 | _:8 |", 2, 2.5, 2.75, 3, 4), [1250, 1125, 1312.5, 1500, 1250]);
+  assert.deepEqual(joined("@4 [c4 e4 g4]:2 _:2 | _:4 |", 0.5, 1.5, 2.5), [1500, 1250, 1125]);
+  for (const notes of [overlap, "@2 c4 d4 | _ _ |"]) assert.deepEqual(of(`${usual} trigger: multi`, notes), of(usual, notes));
   // Times of 0 jump.
   assert.deepEqual(keys(of("attack: 0ms decay: 0ms sustain: 1 release: 0ms", "@4 _ c4 _ _ | _:4 |").curves[0]), [[0, 1000], [1, 1000], [1, 1500], [2, 1500], [2, 1000]]);
   // Straight in time and not in beats, also where the tempo moves: the release takes 4 s from beat 0.5.
@@ -174,6 +182,9 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual(lfo, [0, 1, 0.125, false]); assert.deepEqual(keys(curves[0]), [[0, 0], [1, 0.125], [1, 0.375], [2, 0.5], [2, 0.25], [4, 0.5]]);
   const shared = make(`tempo: 60\ninstrument I { sound: SuperSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: -500hz { ${envelope} } } }\ntrack L { sound: I }\ntrack R { sound: I }\nsection A 1 { L { @4 c4 _ _ _ | } R { @4 _ _ c4 _ | } }`);
   assert.deepEqual(keys(shared.automation("I/instrument").filter_cutoff.curves[0]), [[0, 500], [1, 500], [1, 1000], [2, 1000], [2, 500], [3, 500], [3, 1000]]);
+  // With `single`, a note of one track goes on where the other track still plays.
+  const both = (trigger: string) => make(`tempo: 60\ntrack L { sound: I }\ntrack R { sound: I }\ninstrument I { sound: SuperSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: 500hz { envelope { attack: 500ms decay: 500ms sustain: 0 release: 0ms trigger: ${trigger} } } } }\nsection A 1 { L { @4 c4:2 _ c4 | } R { @4 _ c4:2 _ | } }`).automation("I/instrument").filter_cutoff.curves[0];
+  assert.deepEqual([0.5, 1.5, 2.5, 3.5].map((b) => valueOf(both("single"), b)), [1500, 1000, 1000, 1000]); assert.deepEqual([0.5, 1.5, 2.5, 3.5].map((b) => valueOf(both("multi"), b)), [1500, 1500, 1000, 1500]);
   // The copy of a track that only ducking hears moves along the whole track.
   const lane = make(`tempo: 60\ntrack D { sound: DrumMachine.pop effects { Gain { gain: 0db } } modulate { effects.Gain.gain: 6db { ${envelope} } } }\ntrack P { sound: SuperSynth.ep_keys duck { D.Kick: -6db } }\nsection A 1 { D { @4 Kick: x... | Snare: ..x. | } P { @1 c4 | } }`);
   assert.deepEqual(lane.automation("D.Kick/Gain#0"), lane.automation("D/Gain#0")); assert.ok(keys(lane.automation("D/Gain#0").gain.curves[0]).length > 5);

@@ -473,6 +473,11 @@ test("a control moves with an LFO, then with an envelope", async ({ page }) => {
   await has(page, "sound.filter_cutoff: 500hz { envelope { attack: 10ms  decay: 200ms  sustain: 0.5  release: 300ms } }");
   await field(card, "Attack", "40ms"); await field(card, "Sustain", "0.2"); await field(card, "Amount", "2khz");
   await has(page, "sound.filter_cutoff: 2khz { envelope { attack: 40ms  decay: 200ms  sustain: 0.2  release: 300ms } }");
+  await field(card, "Trigger mode", "single");
+  await has(page, /sustain: 0\.2 {2}release: 300ms\s+trigger: single\s*\} \}/);
+  await expect(card.getByLabel("Trigger mode")).toHaveValue("single");
+  await field(card, "Trigger mode", "");
+  await has(page, /sustain: 0\.2 {2}release: 300ms\s*\} \}/);
   await field(card, "Modulation source", "lfo");
   await has(page, "sound.filter_cutoff: 2khz { lfo: sine  rate: 1/4 }");
 });

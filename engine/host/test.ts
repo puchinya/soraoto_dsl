@@ -250,7 +250,7 @@ const catalog = makeCatalog(), enveloped = (amount: string) => {
   const { song: s, diagnostics } = compile(`tempo: 120
     track P { sound: SuperSynth.warm_pad { filter_cutoff: 300hz } effects { Delay { mix: 0.1 } }
       modulate { sound.filter_cutoff: ${amount} { envelope { attack: 20ms decay: 200ms sustain: 0.3 release: 300ms } } effects.Delay.mix: 0.4 { envelope { attack: 0ms decay: 50ms sustain: 0 release: 0ms } } } }
-    track B { sound: SuperSynth.acid_bass modulate { sound.filter_cutoff: 1khz { envelope { attack: 5ms decay: 90ms sustain: 0.2 release: 50ms } } } }
+    track B { sound: SuperSynth.acid_bass modulate { sound.filter_cutoff: 1khz { envelope { attack: 5ms decay: 90ms sustain: 0.2 release: 50ms trigger: single } } } }
     section A 2 { tempo { 120 -> 90 } P { @2 [c4 e4 g4] [d4 f4 a4] | @4 [c4 e4 g4] _ [e4 g4 b4] _ | } B { @8 c2*8 | c2*8 | } }`, { catalog });
   if (diagnostics.length) throw new Error(diagnostics[0].message);
   const { plan, sources } = buildPlan(s, Object.values(catalog));

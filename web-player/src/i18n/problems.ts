@@ -61,7 +61,7 @@ const RULES: [RegExp, string][] = [
   [/^(\S+) plays no notes, so nothing starts this envelope/, "$1 にノートがないため、エンベロープを使えません"],
   [/^Notes start an envelope, and (\S+) has none\. Write it in a track/, "$1 にはノートがないため、エンベロープを使えません。トラックに書いてください"],
   [/^An envelope needs (\S+)/, "エンベロープには $1 が要ります"],
-  [/^An envelope has attack, decay, sustain and release, not (\S+)/, "エンベロープに $1 はありません。attack、decay、sustain、release を書きます"],
+  [/^An envelope has attack, decay, sustain, release and trigger, not (\S+)/, "エンベロープに $1 はありません。attack、decay、sustain、release、trigger を書きます"],
   [/^An envelope stands alone, without (\S+)/, "エンベロープと $1 は、一緒に書けません"],
   [/^envelope needs a block with .*/, "envelope は「envelope { attack: 10ms … }」のように書きます"],
   [/^There is no key for the drum sound ([^\s.]+).*/, "$1 という打楽器はありません"],

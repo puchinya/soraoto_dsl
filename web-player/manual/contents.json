@@ -2597,14 +2597,19 @@
               "エンベロープ",
               "envelope",
               "sample_hold",
-              "揺らす"
+              "揺らす",
+              "trigger",
+              "トリガモード",
+              "レガート"
             ],
             "en": [
               "modulate",
               "LFO",
               "envelope",
               "ADSR",
-              "sample_hold"
+              "sample_hold",
+              "trigger",
+              "legato"
             ]
           }
         },
