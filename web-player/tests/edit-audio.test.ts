@@ -5,7 +5,7 @@ import type { AudioInfo } from "../../engine/compiler/song.ts";
 import { compile } from "../../engine/compiler/index.ts";
 import { parse } from "../../engine/compiler/parser.ts";
 import { catalog } from "../scripts/songs.ts";
-import { addAudio, clipsIn, moveAudio, removeAudio, setAudio, usesOf, valueIn } from "../src/edit/audio.ts";
+import { addAudio, clipsIn, moveAudio, removeAudio, setAudio, tempoFrom, usedOf, usesOf, valueIn } from "../src/edit/audio.ts";
 import { applied } from "../src/edit/check.ts";
 import { addTrack, writeOut } from "../src/edit/structure.ts";
 import { type Change, textOf } from "../src/edit/text.ts";
@@ -55,6 +55,14 @@ test("notes stay beside a file, also those of another section", () => {
 test("notes that are written out keep the audio beside them", () => {
   const s = edit(SONG, (a, f) => addAudio(a, f, place("A", "Keys"), "2.1", "audio/x.wv"));
   for (const section of ["A", "B", "C"]) assert.deepEqual(heard(edit(s, (a, f) => writeOut(a, f, place(section, "Keys"))), "Keys"), heard(s, "Keys"), section);
+});
+
+test("the bars of a file tell its tempo", () => {
+  for (const [settings, seconds] of [["", 10], [" { source_start: 500ms  source_end: 8.5s }", 8], [" { source_end: 2 * 1s }", null]] as const) {
+    const s = SONG.replace("track Vocal { }", "track Vocal { }\n").replace("g4:4 | }", `g4:4 | }\n  Vocal { audio { 1.1 "audio/x.wv"${settings} } }`);
+    assert.equal(usedOf(s, clip(s, "A", "Vocal"), 10), seconds, settings);
+  }
+  assert.deepEqual([tempoFrom(16, 8), tempoFrom(16, 9.7)], ["120", "98.969"]);
 });
 
 test("settings of a clip come, change and go", () => {

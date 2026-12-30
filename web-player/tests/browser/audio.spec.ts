@@ -51,6 +51,32 @@ test("a WAV goes into a clip, plays, and is exported as it was", async ({ page }
   await page.locator("#stopBtn").click();
 });
 
+test("the beats of a file follow the tempo of the song, and an edit is heard while it plays", async ({ page }) => {
+  await cell(page, "A/Voice").click({ button: "right" });
+  // A click each half of a second is a beat at 120, and the song has 120. At 150 they come after 0.4 s.
+  await choose(page, () => item(page, "Add an audio file"), await file("beat.wav", { frames: 4 * RATE, value: (i) => (i % 24000 < 300 ? 0.8 * Math.sin((i % 24000) * 0.3) * Math.exp(-(i % 24000) / 60) : 0) }));
+  const code = page.locator(".cm-content"), field = (label: string) => page.locator(".audio-clip label.fr", { has: page.getByText(label, { exact: true }) }).locator("input");
+  const put = async (label: string, text: string) => { await field(label).fill(text); await field(label).press("Enter"); await field(label).blur(); };
+  await put("File tempo", "96");
+  await expect(code).toContainText('"audio/beat.wv" { source_tempo: 96 }');
+  const all = floats((await exported(page, { "Bit depth": "32" })).bytes), clicks: number[] = [];
+  // The 4 s get 3.2 s, so 8 clicks are 0.4 s apart.
+  for (let i = 0; i < 3.2 * RATE; i++) if (Math.abs(all[2 * i]) > 0.2 && (!clicks.length || i - clicks.at(-1)! > 9600)) clicks.push(i);
+  expect(clicks.length).toBe(8);
+  clicks.forEach((at, n) => expect(Math.abs(at - n * 0.4 * RATE)).toBeLessThan(0.006 * RATE));
+  expect(all.subarray(2 * 3.25 * RATE).every((v) => Math.abs(v) < 1e-3)).toBe(true);
+  await page.locator("#playBtn").click();
+  await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing", { timeout: 40_000 });
+  await put("Transpose", "5"); await put("Formant", "-4");
+  await expect(code).toContainText("source_tempo: 96  transpose: 5st  formant: -4st }");
+  await expect.poll(() => page.locator(".vu i").evaluateAll((l) => l.some((m) => parseFloat(getComputedStyle(m).getPropertyValue("--l")) > 5)), { timeout: 20_000 }).toBe(true);
+  await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing");
+  await expect(page.locator("#status")).not.toContainText("could not");
+  await page.locator("#stopBtn").click(); await status(page, "Stopped");
+  // What is not possible stays out of the song, and the screen says why.
+  await put("File tempo", "40"); await wrong(page, "this gets 0.33 times as long, and 0.5 to 2 is possible"); await expect(code).toContainText("source_tempo: 96");
+});
+
 test("the panel changes a file in its clip", async ({ page }) => {
   await cell(page, "A/Voice").click({ button: "right" });
   await choose(page, () => item(page, "Add an audio file"), await file("x.wav"));
@@ -62,6 +88,16 @@ test("the panel changes a file in its clip", async ({ page }) => {
   await expect(page.locator("#problemsBtn")).not.toHaveText(/Error/);
   await field("Loop").selectOption(""); await field("Reverse").selectOption("");
   await expect(code).toContainText("curve: equal_power }  length: 2bars }");
+  // Its length follows the tempo of the song or a number, and its pitch and formants change alone. One second of the file is used.
+  for (const [label, text] of [["Bars in the file", "0.25"], ["Transpose", "-3"], ["Formant", "1.5st"]]) { await field(label).fill(text); await field(label).press("Enter"); await field(label).blur(); }
+  await expect(code).toContainText("source_tempo: 60  transpose: -3st  formant: 1.5st }");
+  await expect(field("Time stretch")).toBeDisabled();
+  await expect(box.locator("[role=status]")).toContainText("Outside of 0.75 to 1.5");
+  await field("File tempo").fill(""); await field("File tempo").blur();
+  await field("Time stretch").fill("1.25"); await field("Time stretch").press("Enter"); await field("Time stretch").blur();
+  await expect(code).toContainText("transpose: -3st  formant: 1.5st  stretch: 1.25 }");
+  await expect(box.locator("[role=status]")).toHaveCount(0); await expect(page.locator("#problemsBtn")).not.toHaveText(/Error/);
+  for (const label of ["Time stretch", "Transpose", "Formant"]) { await field(label).fill(""); await field(label).blur(); }
   // The notes tab says what is there, and a track without a sound has none.
   await page.locator("[data-tab=notes]").click();
   await expect(page.locator(".dock .empty")).toContainText("Voice has only audio in A");

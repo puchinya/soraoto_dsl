@@ -3,14 +3,14 @@ import type * as A from "./ast.ts";
 import { hint } from "./diagnostics.ts";
 import { Ratio, ratio, ZERO, noteLength } from "./ratio.ts";
 import type { AudioInfo, Clip, Fade } from "./song.ts";
-import { type Context, describe, evaluate, fail, inBeats, type Scope, type Value, valued } from "./values.ts";
+import { type Context, describe, evaluate, fail, inBeats, plain, type Scope, type Value, valued } from "./values.ts";
 
 /** What a file has, why it cannot be used, or undefined when there is none. */
 export type FindAudio = (path: string) => AudioInfo | string | undefined;
 /** A clip as it is written, with its place in the section. */
 export interface PlacedClip { at: Ratio; clip: A.Clip; scope: Scope }
 
-const KEYS = ["length", "source_start", "source_end", "gain", "reverse", "loop", "fade_in", "fade_out"], LATER = ["stretch", "transpose", "formant"], ELSEWHERE = ["warp_markers", "slices"];
+const KEYS = ["length", "source_start", "source_end", "gain", "reverse", "stretch", "source_tempo", "transpose", "formant", "loop", "fade_in", "fade_out"], ELSEWHERE = ["warp_markers", "slices"];
 const CURVES = ["linear", "equal_power", "ease_in", "ease_out"] as const;
 /** A time may miss the end of a file by less than a sample. */
 const NEAR = 1e-6;
@@ -35,7 +35,6 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
     const seen = new Set<string>();
     for (const i of valued(s, scope)) {
       const key = i.name.text, known = [...Object.keys(read), ...Object.keys(blocks)];
-      if (LATER.includes(key)) fail(scope, i.name, "unsupported", `This version cannot change the ${key === "stretch" ? "length" : key === "formant" ? "formants" : "pitch"} of audio yet`);
       if (ELSEWHERE.includes(key)) fail(scope, i.name, "unsupported", `A song cannot write ${key}`);
       if (!known.includes(key)) fail(scope, i.name, "unknown", `There is no setting ${key}${hint(key, known)}`);
       if (seen.has(key)) fail(scope, i.name, "twice", `There is another ${key}`);
@@ -48,7 +47,11 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
   const time = (v: Value, at: A.Span) => (v.t !== "unit" || v.unit !== "s" ? fail(scope, at, "type", `This needs a time like 1.5s, not ${describe(v)}`) : v.v < 0 ? fail(scope, at, "range", "A time is at least 0s") : v.v);
   const said = (n: number) => `${Number(n.toFixed(3))}s`;
 
-  let length: Ratio | undefined, from = 0, to = seconds, end: A.Span = clip.file, gain = 0, reverse = false;
+  let length: Ratio | undefined, from = 0, to = seconds, end: A.Span = clip.file, gain = 0, reverse = false, stretch = 1, sourceTempo: Clip["sourceTempo"], transpose = 0, formant = 0;
+  /** `stretch` and `source_tempo` say the same thing in two ways. */
+  let long: string | undefined;
+  const once = (key: string, at: A.Span) => { if (long) fail(scope, at, "arguments", `A clip has either stretch or source_tempo, and there is ${long} already`); long = key; };
+  const semitones = (key: string, v: Value, at: A.Span) => { const n = v.t === "unit" && v.unit === "st" ? v.v : fail(scope, at, "type", `${key} needs semitones like 2st, not ${describe(v)}`); return Math.abs(n) <= 12 ? n : fail(scope, at, "range", `${key} is from -12st to 12st`); };
   let loop: { from?: number; to?: number; count?: number; crossfade: number; node: A.Settings } | undefined;
   const fades: { fade_in?: Fade; fade_out?: Fade } = {};
   const fade = (key: keyof typeof fades) => (s: A.Settings) => {
@@ -66,6 +69,10 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
     source_end: (v, at) => { to = time(v, at); end = at; },
     gain: (v, at) => { gain = v.t === "unit" && v.unit === "db" ? v.v : fail(scope, at, "type", `gain needs decibels like -2db, not ${describe(v)}`); },
     reverse: (v, at) => { reverse = v.t === "bool" ? v.v : fail(scope, at, "type", "This is true or false"); },
+    stretch: (v, at) => { once("stretch", at); const n = plain(v) ?? fail(scope, at, "type", `stretch needs a number like 1.25, not ${describe(v)}`); stretch = n >= 0.5 && n <= 2 ? n : fail(scope, at, "range", "stretch is from 0.5 to 2"); },
+    source_tempo: (v, at) => { once("source_tempo", at); const n = (v.t === "unit" && v.unit === "bpm" ? v.v : plain(v)) ?? fail(scope, at, "type", `source_tempo needs a number like 120, not ${describe(v)}`); sourceTempo = { bpm: n > 0 ? n : fail(scope, at, "range", "source_tempo is more than 0"), source: { file: scope.module.uri, from: at.from, to: at.to } }; },
+    transpose: (v, at) => { transpose = semitones("transpose", v, at); },
+    formant: (v, at) => { formant = semitones("formant", v, at); },
   }, {
     loop: (node) => {
       const l: NonNullable<typeof loop> = loop = { crossfade: 0, node };
@@ -89,6 +96,6 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
     if (count === Infinity && !length) return fail(scope, node, "arguments", "A loop with repeat: infinite needs the length of the clip");
     turns = { from: Math.max(a, from), to: Math.min(b, to), count, crossfade };
   }
-  return { start, ...(length && { length }), path, audio: info, from, to, gain, reverse, ...(turns && { loop: turns }), ...(fades.fade_in && { fadeIn: fades.fade_in }), ...(fades.fade_out && { fadeOut: fades.fade_out }), sources: [{ file: scope.module.uri, from: clip.from, to: clip.to }] };
+  return { start, ...(length && { length }), path, audio: info, from, to, gain, reverse, stretch, ...(sourceTempo && { sourceTempo }), transpose, formant, ...(turns && { loop: turns }), ...(fades.fade_in && { fadeIn: fades.fade_in }), ...(fades.fade_out && { fadeOut: fades.fade_out }), sources: [{ file: scope.module.uri, from: clip.from, to: clip.to }] };
 }
 export { KEYS as CLIP_KEYS };

@@ -235,4 +235,25 @@ const NOTES = "@1 c4 | c4 |";
   const long = built('1.1 "a.wav" { length: 1beat fade_in { duration: 2s } }');
   assert.deepEqual([long.problems.map((p) => p.message), long.plan.clips], [["This fade is longer than the clip, which sounds for 1s"], undefined]);
 }
+{ // A clip that changes its length, pitch or formants plays a sound made for it.
+  const audio = () => ({ sha256: "a", sampleRate: 44100, channels: 1, frames: 441000 });
+  const built = (body: string, top = "tempo: 120", more = "") => { const { song, diagnostics } = compile(`${top} track V { } section A 4 { V { audio { ${body} } } ${more} }`, { catalog, audio }); assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []); return buildPlan(song, Object.values(catalog)); };
+  const one = built('1.1 "a.wav" { stretch: 1.5 fade_out { duration: 12s } } 2.1 "a.wav" { stretch: 1.5 } 3.1 "a.wav" { transpose: 2st source_start: 1s reverse: true } 4.1 "a.wav" { stretch: 1 }');
+  assert.deepEqual(one.plan.clips!.map((c) => c.slice(1, 9)), [[0, 0, null, 0, 15, 0, false, null], [0, 4, null, 0, 15, 0, false, null], [1, 8, null, 0, 9, 0, false, null], [2, 12, null, 0, 10, 0, false, null]]);
+  assert.deepEqual(one.audio.map((a) => a.change), [{ from: 0, to: 10, reverse: false, loop: null, seconds: 15, map: [[0, 0], [15, 10]], transpose: 0, formant: 0 }, { from: 1, to: 10, reverse: true, loop: null, seconds: 9, map: [[0, 0], [9, 9]], transpose: 2, formant: 0 }, undefined]);
+  // 10 s at 90 are 15 beats, also where the tempo changes on the way.
+  const steady = built('1.1 "a.wav" { source_tempo: 90 } 2.1 "a.wav" { source_tempo: 90 } 3.1 "a.wav" { source_tempo: 120 }');
+  assert.deepEqual([steady.audio.map((a) => a.change?.map), steady.plan.clips!.map((c) => c[1])], [[[[0, 0], [7.5, 10]], undefined], [0, 0, 1]]);
+  const step = built('1.1 "a.wav" { source_tempo: 90 }', "tempo: 120", "tempo { 120 | % | 60 | % | }").audio[0].change!;
+  assert.deepEqual([step.map, step.seconds], [[[0, 0], [4, 5.333333333], [11, 10]], 11]);
+  // A tempo that changes right where the clip ends is none that it has.
+  const edge = built('1.1 "a.wav" { source_tempo: 60 source_end: 8.000000001s }', "tempo: 120", "tempo { 120 | % | 20 | % | }");
+  assert.deepEqual([edge.problems, edge.audio[0].change!.map.length], [[], 2]);
+  const loop = built('1.1 "a.wav" { stretch: 2 length: 2bars loop { source_end: 1s repeat: infinite } }').audio[0].change!;
+  assert.deepEqual([loop.loop, loop.seconds, loop.map], [[0, 1, 3, 0], 4, [[0, 0], [4, 2]]]);
+  const fast = built('1.1 "a.wav" { source_tempo: 50 }');
+  assert.deepEqual([fast.problems.map((p) => p.message), fast.plan.clips], [["At the tempo of the song this gets 0.42 times as long, and 0.5 to 2 is possible"], undefined]);
+  const curved = built('1.1 "a.wav" { source_tempo: 100 }', "tempo: 120", "tempo { 90 -> 140 | % | % | % | }").audio[0].change!;
+  assert.ok(curved.map.length > 50 && curved.map.every(([a, b], i) => !i || (a > curved.map[i - 1][0] && b > curved.map[i - 1][1])));
+}
 console.log("PASS plan of compiled songs");

@@ -22,5 +22,5 @@ arrangement { Verse Chorus*2 Bridge LastChorus(key: +2) }
 - About the song, each a text and none needed: `title`, `artist`, `composer`, `genre`, `copyright`, `comment`.
 - `key` of the song: `C.major`, `F#.minor`, `D.dorian`.
 - In a section, `tempo: 90`, a curve `tempo { 126 -> 80 | % | }` or `meter: 3/4` count for that section only.
-- In a part, `audio { 1.1 "audio/take.wv" { gain: -3db } }` plays an audio file from that bar and beat. Only the user can add files; `read_song` lists them.
+- In a part, `audio { 1.1 "audio/take.wv" { gain: -3db } }` plays an audio file from that bar and beat. Only the user can add files; `read_song` lists them. `source_tempo: 100` (its own tempo) makes it follow the song; `stretch: 1.25`, `transpose: -2st`, `formant: 1st`.
 - `//` starts a comment.

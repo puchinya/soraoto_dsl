@@ -1,10 +1,11 @@
 // The audio files of the songs: their folder `audio`, and their samples for the engine.
 import type { FindAudio } from "../../../../engine/compiler/audio.ts";
-import type { AudioInfo } from "../../../../engine/compiler/song.ts";
+import type { PlanAudio } from "../../../../engine/compiler/plan.ts";
 import type { AudioFile } from "../../../../engine/host/types.ts";
 import type { AssetRow, Library } from "../library.ts";
 import { unused } from "../library.ts";
 import type { Bodies } from "../plugin/bodies.ts";
+import { framesOf } from "./change.ts";
 import type { Coder } from "./client.ts";
 import { Resampler } from "./resample.ts";
 
@@ -18,7 +19,7 @@ export class Materials {
   #library: Library; #bodies: Bodies; #coder: Coder; #changed: () => void;
   /** Contents that a song names and that are not in this browser. */
   #away: ReadonlySet<string> = new Set();
-  /** Samples that the last song asked for, by content and rate. */
+  /** Samples that the last song asked for, by content, change and rate. */
   #sounds = new Map<string, Promise<Blob>>();
   /** `changed` tells that a song may sound another way now. */
   constructor(library: Library, bodies: Bodies, coder: Coder, changed: () => void) {
@@ -71,16 +72,16 @@ export class Materials {
   drop(row: AssetRow) { return this.#library.dropAsset(row); }
   body(row: Pick<AssetRow, "sha256">) { return this.#bodies.get(row.sha256); }
 
-  /** The files of a song for the engine. They are decoded when the engine reads them. */
-  sounds(audio: readonly (AudioInfo & { path: string })[], rate: number): AudioFile[] {
-    const keyOf = (a: AudioInfo) => `${a.sha256}@${rate}`, now = new Set(audio.map(keyOf));
+  /** The files of a song for the engine, as they are or changed. They are decoded when the engine reads them. */
+  sounds(audio: readonly PlanAudio[], rate: number): AudioFile[] {
+    const idOf = (a: PlanAudio) => (a.change ? `${a.sha256} ${JSON.stringify(a.change)}` : a.sha256), keyOf = (a: PlanAudio) => `${idOf(a)}@${rate}`, now = new Set(audio.map(keyOf));
     for (const k of this.#sounds.keys()) if (!now.has(k)) this.#sounds.delete(k);
     return audio.map((a) => ({
-      id: a.sha256, channels: a.channels as 1 | 2, frames: Resampler.length(a.frames, a.sampleRate, rate),
+      id: idOf(a), channels: a.channels as 1 | 2, frames: a.change ? framesOf(a.change, rate) : Resampler.length(a.frames, a.sampleRate, rate),
       body: () => {
         const key = keyOf(a), known = this.#sounds.get(key);
         if (known) return known;
-        const made = (async () => { const body = await this.#bodies.get(a.sha256); if (!body) throw new Error(`The content of ${a.path} is not here`); return (await this.#coder.decode(body, rate)).body; })();
+        const made = (async () => { const body = await this.#bodies.get(a.sha256); if (!body) throw new Error(`The content of ${a.path} is not here`); return (await this.#coder.decode(body, rate, a.change)).body; })();
         this.#sounds.set(key, made);
         made.catch(() => this.#sounds.delete(key));
         return made;

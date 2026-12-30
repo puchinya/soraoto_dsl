@@ -1,6 +1,8 @@
 // Takes audio files into a song and decodes them for the engine. It runs in a worker, and in tests without one.
 import { type Codec, Decoder, Encoder, type Samples } from "soraoto-wasm-codecs";
+import type { AudioChange } from "../../../../engine/compiler/plan.ts";
 import { Pieces } from "../../../../engine/host/pcm.ts";
+import { changed, partOf } from "./change.ts";
 import { Resampler } from "./resample.ts";
 import { openWave } from "./wave.ts";
 
@@ -62,20 +64,30 @@ export async function take(file: Blob, codecOf: CodecOf): Promise<Taken> {
 }
 
 /** The samples of a file of a song at the rate of the engine, as `AudioFile` has them. */
-export async function decode(file: Blob, rate: number, codecOf: CodecOf): Promise<{ body: Blob; channels: 1 | 2; frames: number }> {
+export async function decode(file: Blob, rate: number, codecOf: CodecOf, made?: { change: AudioChange; stretch: () => Promise<WebAssembly.Module> }): Promise<{ body: Blob; channels: 1 | 2; frames: number }> {
   const coded = await openCoded(file, codecOf);
   if (!coded) throw new Refusal("format");
+  /** The samples that a change needs, and how many of the file came so far. */
+  const [from, to] = made ? partOf(made.change, rate) : [0, 0];
+  let part: Float32Array[] | undefined, came = 0;
   try {
     checked(coded.info);
     const { sampleRate, channels, bitDepth } = coded.info, pieces = new Pieces(channels), change = sampleRate === rate ? null : new Resampler(channels, sampleRate, rate);
-    for (let x; (x = coded.read());) {
+    if (made) part = Array.from({ length: channels }, () => new Float32Array(to - from));
+    const add = (block: Float32Array[]) => {
+      if (!part) return pieces.add(block);
+      const count = block[0].length, a = Math.max(0, from - came), b = Math.min(count, to - came);
+      if (b > a) block.forEach((c, i) => part![i].set(c.subarray(a, b), came + a - from));
+      came += count;
+    };
+    for (let x; (!part || came < to) && (x = coded.read());) {
       const count = x.length / channels, float = x instanceof Float32Array, unit = float ? 1 : 2 ** (1 - bitDepth), block = Array.from({ length: channels }, () => new Float32Array(count));
       // A value that is no number would never leave the engine again.
       for (let c = 0; c < channels; c++) for (let i = 0; i < count; i++) { const v = x[i * channels + c] * unit; block[c][i] = float && !Number.isFinite(v) ? 0 : v; }
-      pieces.add(change ? change.add(block) : block);
+      add(change ? change.add(block) : block);
     }
-    if (change) pieces.add(change.end());
-    const body = pieces.end();
-    return { body, channels: channels as 1 | 2, frames: pieces.frames };
+    if (change && (!part || came < to)) add(change.end());
+    if (!part) return { body: pieces.end(), channels: channels as 1 | 2, frames: pieces.frames };
   } catch (e) { throw e instanceof Refusal ? e : new Refusal("broken"); } finally { coded.close(); }
+  return { ...changed(part!, made!.change, rate, await made!.stretch()), channels: part!.length as 1 | 2 };
 }

@@ -94,6 +94,7 @@ export const ja = {
     title: "オーディオ", track: "オーディオトラック", onTrack: "トラック", newTrack: "新しいオーディオトラック", section: "セクション", add: "オーディオファイルを追加", count: "{n}個のファイル", missing: "ファイルがありません", mend: "同じファイルを選び直す", place: "トラックに置く", placeOf: "{name}を置く", placeDo: "置く", at: "位置(小節.拍)", atWrong: "1.1 や 2.3 のように、小節と拍を書きます",
     erase: "曲から削除", eraseTitle: "{name}を曲から削除しますか？", eraseText: "元に戻せません。", eraseUsed: "{n}か所で使っています。削除すると、そこがエラーになります。元に戻せません。", drop: "外す", dropOf: "{name}をクリップから外す",
     gain: "ゲイン", from: "開始位置(ファイル内)", to: "終了位置(ファイル内)", fadeIn: "フェードイン", fadeInCurve: "フェードインのカーブ", fadeOut: "フェードアウト", fadeOutCurve: "フェードアウトのカーブ", reverse: "リバース", loop: "ループ", endless: "長さいっぱいまで", loopFrom: "ループの開始", loopTo: "ループの終了", crossfade: "ループのクロスフェード", length: "長さ", lengthHint: "4bars、1/2 など",
+    tempo: "元のテンポ", tempoHint: "合わせない", bars: "元の小節数", barsHint: "4 など", stretch: "タイムストレッチ", transpose: "トランスポーズ", formant: "フォルマント", rough: "長さが{times}倍になります。0.75〜1.5倍の外では、音が荒れやすくなります。",
     alone: "{section}の{track}には、オーディオだけが入っています。", openClip: "オーディオを編集", withNotes: "ノートも入れる", withDrums: "ドラムも入れる",
   },
   audioCurves: { linear: "直線", equal_power: "イコールパワー", ease_in: "ゆっくり始まる", ease_out: "ゆっくり終わる" },

@@ -41,9 +41,28 @@ section Verse 4 {
 | `reverse` | `true`で、逆から鳴らす | `false` |
 | `length` | 鳴らす長さの上限。`4bars`、`1/2`など | 音の終わりまで |
 | `loop { … }` | 一部をくり返す | くり返さない |
+| `source_tempo` | ファイルの元のテンポ。書くと、曲のテンポに合わせて伸縮する | 合わせない |
+| `stretch` | 長さを何倍にするか。0.5〜2 | `1` |
+| `transpose` | 高さを半音で動かす。`-12st`〜`12st` | `0st` |
+| `formant` | 声や楽器の太さを半音で動かす。`-12st`〜`12st` | `0st` |
 | `fade_in { … }`、`fade_out { … }` | だんだん大きく、だんだん小さくする | しない |
 
-働く順番は、使う範囲、`reverse`、`loop`、`length`、`gain`、フェードです。
+働く順番は、使う範囲、`reverse`、`loop`、長さの変更、`transpose`、`formant`、`length`、`gain`、フェードです。
+
+## 長さと高さ {#stretch}
+
+```syntax
+audio { 1.1 "audio/drums.wv" { source_tempo: 100 } }
+audio { 1.1 "audio/voice.wv" { stretch: 1.1  transpose: -2st  formant: 0.5st } }
+```
+
+- `source_tempo`と`stretch`は、長さだけを変えます。`transpose`は、高さだけを変えます。
+- `source_tempo`は、曲の途中でテンポが変わっても拍に合います。元の音のテンポは、一定であることが要ります。
+- `source_tempo`と`stretch`は、どちらか片方だけを書けます。
+- 曲のテンポに合わせた長さも、0.5〜2倍の中だけです。外れるとエラーになります。きれいに鳴る目安は、0.75〜1.5倍です。
+- `0.3st`のように、半音より細かくも書けます。
+- `transpose`だけなら、声の太さは変わりません。変えるには`formant`を使います。
+- `loop`の時刻は、ファイルの中の時刻です。フェードと`length`は、変えた後の長さで数えます。
 
 ## loop {#loop}
 
@@ -68,8 +87,8 @@ loop { source_start: 1s  source_end: 3s  repeat: 4  crossfade: 5ms }
 
 ## 注意 {#notes}
 
-- テンポ、`key`、`transpose`は、オーディオの速さと高さを変えません。
-- `stretch`、`transpose`、`formant`は、まだ使えません。書くとエラーになります。
+- 曲のテンポは、`source_tempo`のないオーディオの速さを変えません。
+- 曲の`key`と、アレンジやセクションのトランスポーズは、オーディオの高さを変えません。
 - Macroは、オーディオを変えません。
 - MIDIのファイルには入りません。
 

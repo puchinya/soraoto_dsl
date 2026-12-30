@@ -1,8 +1,9 @@
 // Asks the thread that converts and decodes audio files.
 import { type Taken, type decode, Refusal } from "./coder.ts";
+import type { AudioChange } from "../../../../engine/compiler/plan.ts";
 import type { FromCoder, ToCoder } from "./coder.worker.ts";
 
-export interface Coder { take(file: Blob): Promise<Taken>; decode(file: Blob, rate: number): ReturnType<typeof decode> }
+export interface Coder { take(file: Blob): Promise<Taken>; decode(file: Blob, rate: number, change?: AudioChange): ReturnType<typeof decode> }
 
 /** Milliseconds without work after which the thread gives its memory back. */
 const REST = 10_000;
@@ -22,6 +23,6 @@ export function coder(): Coder {
     w.addEventListener("error", (e) => { e.preventDefault(); w.terminate(); if (worker === w) worker = undefined; for (const f of waiting.values()) f.failed(new Error(e.message || "the codec did not start")); waiting.clear(); });
     return w;
   }
-  const ask = (m: { do: "take"; body: Blob } | { do: "decode"; body: Blob; rate: number }) => new Promise<any>((done, failed) => { const id = ++last; clearTimeout(timer); waiting.set(id, { done, failed }); (worker ??= start()).postMessage({ id, ...m } satisfies ToCoder); });
-  return { take: (body) => ask({ do: "take", body }), decode: (body, rate) => ask({ do: "decode", body, rate }) };
+  const ask = (m: { do: "take"; body: Blob } | { do: "decode"; body: Blob; rate: number; change?: AudioChange }) => new Promise<any>((done, failed) => { const id = ++last; clearTimeout(timer); waiting.set(id, { done, failed }); (worker ??= start()).postMessage({ id, ...m } satisfies ToCoder); });
+  return { take: (body) => ask({ do: "take", body }), decode: (body, rate, change) => ask({ do: "decode", body, rate, change }) };
 }

@@ -66,6 +66,13 @@ export interface Clip {
   /** Decibels. */
   gain: number;
   reverse: boolean;
+  /** How many times as long it gets. */
+  stretch: number;
+  /** The tempo of the file, which then follows that of the song. */
+  sourceTempo?: { bpm: number; source: Source };
+  /** Semitones. The formants stay when the pitch changes, and the other way round. */
+  transpose: number;
+  formant: number;
   /** `count` has the first pass in it, and may be infinite. */
   loop?: { from: number; to: number; count: number; crossfade: number };
   fadeIn?: Fade;

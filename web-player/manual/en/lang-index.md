@@ -102,7 +102,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `staccato`, `legato`, `tenuto`, `accent` | Names of ways to play | [Items of a note](lang-attributes.md#common) |
 | `root`, `third`, `fifth`, `seventh`, `ninth`, `bass` | Notes from the chords | [Chords](lang-chords.md#tones) |
 | `language`, `alignment`, `phoneme_alphabet` | Items of lyrics | [Lyrics](lang-lyrics.md#settings) |
-| `source_start`, `source_end`, `length`, `reverse`, `fade_in`, `fade_out`, `repeat`, `crossfade`, `duration`, `curve` | Settings of audio clips | [Audio clips](lang-audio.md#settings) |
+| `source_start`, `source_end`, `length`, `reverse`, `fade_in`, `fade_out`, `repeat`, `crossfade`, `duration`, `curve`, `source_tempo`, `stretch`, `transpose`, `formant` | Settings of audio clips | [Audio clips](lang-audio.md#settings) |
 | `format`, `normalize`, `dither`, `tail_limit`, `tracks`, `tap`, `dither_seed`, `deterministic_dsp` | Items for audio export | [Settings for export](lang-output.md#render) |
 | `ppq`, `mpe` | Items for MIDI export | [Settings for export](lang-output.md#midi) |
 | `state`, `files`, `slots` | The state of a plugin | [Bring in other files](lang-import.md#state) |

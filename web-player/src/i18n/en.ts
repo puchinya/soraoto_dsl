@@ -96,6 +96,7 @@ export const en: Messages = {
     title: "Audio", track: "Audio track", onTrack: "Track", newTrack: "New audio track", section: "Section", add: "Add an audio file", count: "{n} file(s)", missing: "The file is missing", mend: "Choose the same file again", place: "Place on a track", placeOf: "Place {name}", placeDo: "Place", at: "Position (bar.beat)", atWrong: "Write a bar and a beat, like 1.1 or 2.3",
     erase: "Delete from the song", eraseTitle: "Delete {name} from the song?", eraseText: "This cannot be undone.", eraseUsed: "It plays in {n} place(s), which will be errors. This cannot be undone.", drop: "Remove", dropOf: "Remove {name} from the clip",
     gain: "Gain", from: "Start in the file", to: "End in the file", fadeIn: "Fade-in", fadeInCurve: "Fade-in curve", fadeOut: "Fade-out", fadeOutCurve: "Fade-out curve", reverse: "Reverse", loop: "Loop", endless: "For the whole length", loopFrom: "Loop start", loopTo: "Loop end", crossfade: "Loop crossfade", length: "Length", lengthHint: "4bars, 1/2 …",
+    tempo: "File tempo", tempoHint: "Not followed", bars: "Bars in the file", barsHint: "4 …", stretch: "Time stretch", transpose: "Transpose", formant: "Formant", rough: "It gets {times} times as long. Outside of 0.75 to 1.5 the sound easily gets rough.",
     alone: "{track} has only audio in {section}.", openClip: "Edit the audio", withNotes: "Add notes, too", withDrums: "Add drums, too",
   },
   audioCurves: { linear: "Linear", equal_power: "Equal power", ease_in: "Ease in", ease_out: "Ease out" },
