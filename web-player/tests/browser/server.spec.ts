@@ -241,6 +241,8 @@ test("an agent finds VOICEVOX before a song has it, chooses a voice and makes a 
   expect(await use("create_song", { text: `${line}\ntitle: "Sung"\ntempo: 120\ntrack Vocal { sound: ${sound}  performance: vocal { language: "ja-JP" } }\nsection A 1 { Vocal { @4 c4 d e f | }  Vocal.lyrics { "ど れ み ふぁ" } }\n` })).toMatchObject({ created: true, ok: true });
   const over = async () => { let r = await use("render_song"); while (r.state === "running") r = await use("get_render_status", { job: r.job, wait_seconds: 2 }); return r; }, out = await over();
   expect(out.error).toBeUndefined(); expect(out.lufs).toBeGreaterThan(-50);
+  // The song is the same, but nobody can know whether the server is. Each render is a new one, and says why.
+  const anew = await over(); expect(anew).toMatchObject({ revision: out.revision, may_vary: "Vocal: VOICEVOX", processing: { kind: "new_render", why: "sound_server", same_request_as: out.render, instrument_cache: "unknown" } }); expect(anew.render).not.toBe(out.render);
   // This teacher cannot sing so low. The numbers tell it, the range of the teacher mends it, and the numbers tell that, too.
   const low = singers.find((v) => v.label.startsWith("青山龍星 (ノーマル)"))!, { sound: deep } = await use("run_plugin_command", { name: "VOICEVOX", command: "choose", arguments: [models, Number(low.value), Number(teachers[0].value)] });
   const rendered = async () => { const r = await over(); expect(r.error).toBeUndefined(); return r.render as string; }, vocal = { about: "vocal", channel: "Vocal" };

@@ -4,6 +4,7 @@ import { MASTER } from "../../../../engine/compiler/mix.ts";
 import type { Song } from "../../../../engine/compiler/song.ts";
 import { secondsAt } from "../timing.ts";
 import { BANDS, type Band, RATE, STEP, THIRDS, type Table, WIDTH, transform } from "./meter.ts";
+import { beside, largest } from "./compare.ts";
 import { type Range, barsOf, noteName, sectionName } from "./places.ts";
 
 export const SOUND_ABOUT = ["loudness", "dynamics", "balance", "spectrum", "stereo", "effects", "masking", "faults"] as const;
@@ -128,7 +129,6 @@ const badness: Partial<Record<SoundAbout, (n: Numbers) => number>> = {
   spectrum: (n) => { const v = BANDS.map(([b]) => Number(n[b])); return Math.max(...v) - v.reduce((a, b) => a + b, 0) / v.length; },
   effects: (n) => Math.max(...Object.values(n).map((v) => Math.abs(Number(v)))),
 };
-const biggest = (n: Numbers) => Math.max(...Object.entries(n).filter(([k]) => k !== "centroid_hz").map(([, v]) => Math.abs(Number(v))));
 
 export interface Asked { about: SoundAbout; range: Range; channel?: string; by: "whole" | "section" | "bar" | "channel"; compare?: Range }
 interface Group { label: Row; channel: string; range: Range }
@@ -146,14 +146,12 @@ export function measure(heard: Heard, { about, range, channel, by, compare }: As
   const names = heard.channels.map((c) => c.name), perChannel = about === "balance" || about === "effects", how = perChannel && by === "whole" && channel === undefined ? "channel" : by;
   const rows = groupsOf(heard.song, how, range, channel ?? names.at(-1)!, names).flatMap((g): { row: Row; n: number }[] => {
     const own = numbers(heard, about, g.channel, g.range);
+    const row = compare && beside(g.label, own, numbers(heard, about, g.channel, compare), "silent");
+    if (row) return [{ row, n: largest(row) }];
     if (!own) return about === "effects" ? [] : [{ row: { ...g.label, silent: true }, n: -Infinity }];
-    if (!compare) return [{ row: { ...g.label, ...own }, n: badness[about]!(own) }];
-    const other = numbers(heard, about, g.channel, compare);
-    if (!other) return [{ row: { ...g.label, compared_is_silent: true }, n: -Infinity }];
-    const less = Object.fromEntries(Object.entries(own).map(([k, v]) => [k, round(Number(v) - Number(other[k] ?? v), 2)]));
-    return [{ row: { ...g.label, ...less }, n: biggest(less) }];
+    return [{ row: { ...g.label, ...own }, n: badness[about]!(own) }];
   });
-  return (worst ? rows.sort((a, b) => b.n - a.n) : rows).map((r) => r.row);
+  return (worst ? rows.sort((a, b) => b.n - a.n || 0) : rows).map((r) => r.row);
 }
 
 /** How much two channels need the same bands: 0 to 50 % of what both have. */

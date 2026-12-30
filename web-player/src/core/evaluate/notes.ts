@@ -2,12 +2,15 @@
 import type { Song, Track } from "../../../../engine/compiler/song.ts";
 import { arrangement } from "./arrangement.ts";
 import { MANNER, linesIn, motifs, phrases, tension } from "./phrases.ts";
+import { beside, largest } from "./compare.ts";
 import { type Bar, type Range, barsOf, noteName, sectionName } from "./places.ts";
 import { KEYS, type LineOf, type Note, TINY, chordsOf, highestOf, keyAt, notesOf, place, round, spread, strong, wrap } from "./score.ts";
 import { type Asked, type Row, groupsOf } from "./sound.ts";
 
 export const NOTE_ABOUT = ["notes", "harmony", "melody", "rhythm", "structure", "phrases", "motifs", "tension", "arrangement"] as const;
 export type NoteAbout = (typeof NOTE_ABOUT)[number];
+/** The topics that can tell the difference to other bars. */
+export const COMPARED: ReadonlySet<string> = new Set(["notes", "melody", "rhythm"]);
 function atOnce(list: Note[]) {
   const points = list.flatMap((n) => [[n.at, 1], [Math.max(n.at, n.to - TINY), -1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   let now = 0, most = 0;
@@ -113,7 +116,7 @@ function structure(song: Song, range: Range): Row[] {
   return out;
 }
 
-const badness: Partial<Record<NoteAbout, (r: Row) => number>> = { notes: (r) => Number(r.per_bar ?? 0), melody: (r) => Number(r.semitones), rhythm: (r) => Number(r.off_the_grid_percent ?? 0), structure: (r) => Number(r.same_notes_percent ?? -1), harmony: (r) => Number(r["\0"]), tension: (r) => Number(r["\0"]), phrases: () => 0, motifs: () => 0, arrangement: () => 0 };
+const badness: Partial<Record<NoteAbout, (r: Row) => number>> = { notes: (r) => Number(r.per_bar ?? 0), melody: (r) => Number(r.semitones), rhythm: (r) => Number(r.off_the_grid_percent ?? 0), structure: (r) => Number(r.same_notes_percent ?? -1), harmony: (r) => Number(r["\0"]), tension: (r) => Number(r["\0"]), phrases: (r) => (r.sure === "low" ? 0 : 1000) + Number(r.notes), motifs: () => 0, arrangement: () => 0 };
 /** Rows about the notes, the most remarkable first when `worst` is asked for. */
 export function readNumbers(song: Song, { about, range, channel, by, compare }: Omit<Asked, "about"> & { about: NoteAbout }, line: LineOf, worst = false): { rows: Row[]; missing?: string[]; top?: Row } {
   const names = song.tracks.map((t) => t.name), playing = song.tracks.filter((t) => t.events.length).map((t) => t.name);
@@ -131,13 +134,12 @@ export function readNumbers(song: Song, { about, range, channel, by, compare }: 
     };
     rows = (channel ? [channel] : playing).filter((n) => names.includes(n)).flatMap((track) => groupsOf(song, by === "channel" ? "whole" : by, range, track, []).flatMap((g): Row[] => {
       const own = of(track, g.range), other = compare && of(track, compare);
-      if (!own) return [];
-      if (!compare) return [{ track, ...g.label, ...own }];
-      return [{ track, ...g.label, ...(other ? Object.fromEntries(Object.entries(own).flatMap(([k, v]) => (typeof v === "number" ? [[k, round(v - Number(other[k] ?? 0))]] : JSON.stringify(v) === JSON.stringify(other[k]) ? [] : [[k, v]]))) : { compared_is_empty: true }) }];
+      const row = compare ? beside({ track, ...g.label }, own, other ?? null, "no notes") : own && { track, ...g.label, ...own };
+      return row ? [row] : [];
     }));
   }
   if ((about === "phrases" || about === "motifs" || about === "tension") && !linesIn(song, range, channel).length) missing = [channel ? "this track has no notes with a pitch here" : "no track mostly plays one note at a time; name one as channel to read its highest notes"];
-  if (worst) rows = [...rows].sort((a, b) => badness[about]!(b) - badness[about]!(a));
+  if (worst) { const n = compare && COMPARED.has(about) ? largest : badness[about]!; rows = [...rows].sort((a, b) => n(b) - n(a) || 0); }
   return { rows: rows.map(({ "\0": _, ...r }) => r), ...(missing && { missing }), ...(top && { top }) };
 }
 

@@ -60,6 +60,8 @@ It can examine a singing voice note by note, too: how far the pitch is from the 
 - The sound stays in the browser of this device only while the song is open. It is gone when you close the song.
 - The agent can also make the sound of a change before it changes the song, and compare. Your open song stays as it is meanwhile.
 - The voices of a [sound server](sound-server.md) may differ a little each time, even for the same song. The agent can make the sound once more to tell this from the effect of a change.
+- For the same bars of the same song, the sound that was made before is used again. A song with instruments of a sound server is made anew each time, as nobody can tell whether it would still sound the same. The agent is told which of the two happened. It is not told whether an instrument itself used an earlier voice again.
+- The agent can also compare sections. Ask for it like this: “How does the melody of the chorus differ from the verse?” It gets the values of the chorus and the difference to the verse apart from each other, and sees which tracks do not play in one of them.
 - The numbers are no marks for good or bad. If you do not like a change, undo it.
 
 ## Answer its questions {#answer}

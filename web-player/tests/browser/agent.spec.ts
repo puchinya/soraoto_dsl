@@ -260,3 +260,14 @@ test("an agent measures a voice on the threads of the browser, mends a note and 
   const rows = await use(page, "measure_song", { ...vocal, by: "note" }), cents = rows.columns.indexOf("cents"); for (const r of rows.rows) expect(Math.abs(r[cents])).toBeLessThan(20);
   expect(await use(page, "compare_renders", { before: "r1", ...vocal })).toMatchObject({ before: "r1", after: "r2", notes: 16 });
 });
+
+test("a public sample: something of every topic of a list, a difference apart from the values, and a kept render", async ({ page }) => {
+  await page.goto("./"); await ready(page); await use(page, "open_song", { id: "anime-starforge-opening" });
+  const about = ["phrases", "motifs", "tension", "arrangement", "melody", "structure"], all = await done(page, "measure_song", { about, section: "Hook" });
+  for (const topic of about) expect(all.results[topic].rows.length, topic).toBeGreaterThan(0);
+  const m = await use(page, "measure_song", { about: "melody", channel: "Lead", section: "Hook", compare_to: "A" });
+  expect(m).toMatchObject({ comparison: { current: "33-48 Hook", reference: "9-24 A", delta: "current - reference" }, rows: [{ track: "Lead", current: { range: "b4..c6", semitones: 13, highest: { note: "c6", bar: 45, beat: 3.5 } }, delta: { semitones: -6, rest_percentage_points: -4, notes_per_bar: -0.1 } }] });
+  const bars = { from_bar: 33, to_bar: 33 }, first = await done(page, "render_song", bars), second = await done(page, "render_song", bars), third = await done(page, "render_song", { ...bars, again: true });
+  expect(first.processing).toEqual({ kind: "new_render", why: "none_kept", instrument_cache: "unknown" }); expect([second.render, second.processing]).toEqual([first.render, { kind: "kept_render", made_by_job: first.job }]);
+  expect(third.processing).toMatchObject({ kind: "new_render", why: "asked_again", same_request_as: first.render });
+});

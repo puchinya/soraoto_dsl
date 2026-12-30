@@ -1,5 +1,6 @@
 // The tools that render, measure, compare and restore, with the real engine and files in memory. Plays nothing.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { catalog, compileSong } from "../scripts/songs.ts";
 import { agentTools } from "../src/core/agent.ts";
@@ -9,6 +10,7 @@ import type { Services } from "../src/core/evaluate/renders.ts";
 import { Library } from "../src/core/library.ts";
 import { type Services as SessionServices, Session } from "../src/core/session.ts";
 import { Studio } from "../src/core/studio.ts";
+import { fitted } from "../src/core/evaluate/short.ts";
 import { followed, listening, macros, rendersFor } from "./renders.ts";
 
 const SONG = `title: "Four"
@@ -45,7 +47,7 @@ test("one render answers everything about the sound", async () => {
   assert.deepEqual(balance.rows.map((x: any) => x.channel), ["Lead", "Bass", "master"]); assert.deepEqual(effects.rows.map((x: any) => x.channel), ["Lead"]);
   assert.equal(spectrum.bars, "3-4"); assert(spectrum.stands_out.length > 0 && spectrum.stands_out[0].hz < 400, JSON.stringify(spectrum));
   assert.equal((await use("measure_song", { about: "loudness", by: "bar", worst: 2 })).rows.length, 2);
-  assert.equal((await use("measure_song", { about: "loudness", section: "B", compare_to: "A" })).minus, "1-2"); assert.equal((await use("measure_song", { about: "loudness", section: "B", compare_to: "1-1" })).minus, "1");
+  assert.equal((await use("measure_song", { about: "loudness", section: "B", compare_to: "A" })).comparison.reference, "1-2 A"); assert.equal((await use("measure_song", { about: "loudness", section: "B", compare_to: "1-1" })).comparison.reference, "1 A");
   assert.equal(counted.renders, 1); assert.equal(renders.all.length, 1);
 });
 
@@ -212,6 +214,77 @@ test("several topics at once: each has its own answer or its own failure", async
   assert.deepEqual((await use("measure_song", { about: ["loudness"] })).rows, (await use("measure_song", { about: "loudness" })).rows);
   for (const about of [[], ["beauty"], ["loudness", "beauty"], ["loudness", "dynamics", "balance", "spectrum", "stereo", "effects", "masking"]]) assert.equal((await use("measure_song", { about })).code, "invalid_input"); assert.match((await use("measure_song", { about: ["vocal", "words"], from: 2 })).error, /one topic/);
   assert.equal(counted.renders, 1);
+});
+
+test("in a list, what was found is told of every topic, and nothing found is told apart from no room", async () => {
+  const source = readFileSync(new URL("../public/songs/anime-starforge-opening.soraoto", import.meta.url), "utf8"), { use } = await setUp({}, source), about = ["phrases", "motifs", "tension", "arrangement", "melody", "structure"];
+  const all = await use("measure_song", { about, section: "Hook" }); assert.equal(all.failed, undefined); assert.match(all.hint, /most remarkable/);
+  for (const topic of about) {
+    const short = all.results[topic], alone = await use("measure_song", { about: topic, section: "Hook", worst: 1000 }), [row] = short.rows;
+    assert.equal(short.rows_in_all ?? short.rows.length, alone.rows.length + (alone.more ?? 0), topic); assert.equal(short.omitted, undefined, topic); assert(row, `${topic}: ${JSON.stringify(short)}`);
+    // The first row is the most remarkable one, and what is left of it is what it says alone.
+    if (short.shortened) for (const [k, v] of Object.entries(row)) typeof v === "string" && v.endsWith("…") ? assert((alone.rows[0][k] as string).startsWith(v.slice(0, -1))) : assert.deepEqual(v, alone.rows[0][k], `${topic}.${k}`);
+  }
+  assert(all.results.phrases.rows[0].from && all.results.phrases.rows[0].track && all.results.melody.rows[0].range);
+  assert.deepEqual(await use("measure_song", { about, section: "Hook" }).then((x) => x.results), all.results);
+  // Page by page, every row still comes once.
+  const seen: string[] = []; for (let from: number | undefined = 1; from;) { const page: any = await use("measure_song", { about: "phrases", section: "Hook", from }); seen.push(...page.rows.map((x: any) => `${x.track} ${x.phrase}`)); from = page.next_from; } assert.equal(new Set(seen).size, seen.length); assert.equal(seen.length, all.results.phrases.rows_in_all);
+  const compared = await use("measure_song", { about, section: "Hook", compare_to: "A" }); assert.match(compared.comparison.reference, / A/); assert(compared.results.melody.rows[0].current && compared.results.melody.rows[0].delta, JSON.stringify(compared.results.melody));
+  for (const topic of about) if (topic !== "melody") assert.equal(compared.results[topic].compared, false, topic);
+  const few = await setUp(); const none = await few.use("measure_song", { about: ["tension", "motifs", "harmony", "melody", "phrases", "structure"], channel: "Bass", section: "B" });
+  for (const x of Object.values<any>(none.results)) assert(x.rows.length > 0 || (x.rows_in_all === 0 && (x.note || x.not_measured)), JSON.stringify(x)); assert.equal(none.results.motifs.rows_in_all, 0);
+});
+
+test("an answer is never longer than its room, and a row that finds none is still named", () => {
+  const long = "x".repeat(300), rows = [{ track: "Lead", phrase: 1, from: "33:1", beats: 8, highest: "c6 at 45:3.5", ends_on: long, like: { phrase: 1, how: "same", percent: 100 }, line: 4 }, { track: long }, { track: "Bass" }];
+  for (let room = 120; room < 900; room += 7) for (const out of [{ how: long, rows, more: 9 }, { rows: [{ track: "Lead", current: { range: "b4..c6", rest_percent: 1, highest: { note: "c6", bar: 45 }, lengths_in_beats: long }, delta: { rest_percentage_points: -4 } }] }, { channel: "Vocal", columns: ["bar", "beat", "cents"], rows: [[1, 2, ""], [3, 4, 5]], more: 80 }, { how: long, rows: [], not_measured: [long, long] }]) {
+    const short = fitted(out, room, "phrases"); assert(JSON.stringify(short).length <= room, `${room} ${JSON.stringify(short)}`);
+    assert.equal(short.rows_in_all ?? out.rows.length, out.rows.length + ((out as { more?: number }).more ?? 0)); assert((short.rows as unknown[]).length || short.omitted || (short.rows_in_all === 0 && short.not_measured), JSON.stringify(short));
+  }
+  assert.deepEqual(fitted({ rows, more: 9 }, 120, "phrases").rows, [{ track: "Lead", phrase: 1, from: "33:1", beats: 8 }]);
+  assert.deepEqual(fitted({ rows: [{ track: long }, {}] }, 110, "phrases"), { rows: [], rows_in_all: 2, shortened: true, omitted: `${"x".repeat(39)}…` });
+  assert.deepEqual(fitted({ rows: [], note: "Nothing found." }, 120, "motifs"), { rows: [], note: "Nothing found.", rows_in_all: 0 });
+});
+
+test("a difference is apart from what is there, has its own unit, and is not 0 where nothing was measured", async () => {
+  const { use } = await setUp({}, `${SONG}section C 2 { chords { C | C | }  Lead { @4 c4 d e f | g4 c5 _ _ | } }\nsection D 1 { chords { C | }  Bass { @1 c2 | } }\n`), ask = (about: string, section: string, compare_to: string, more = {}) => use("measure_song", { about, section, compare_to, ...more });
+  const m = await ask("melody", "C", "A", { channel: "Lead" }), [row] = m.rows, now = (await use("measure_song", { about: "melody", section: "C", channel: "Lead" })), then = (await use("measure_song", { about: "melody", section: "A", channel: "Lead" })).rows[0];
+  assert.deepEqual([m.comparison, m.minus, now.comparison], [{ current: "5-6 C", reference: "1-2 A", delta: "current - reference" }, undefined, undefined]);
+  const { track, ...values } = now.rows[0]; assert.deepEqual([track, row.current], ["Lead", values]); assert.equal(row.delta.semitones, values.semitones - then.semitones); assert.equal(row.delta.rest_percentage_points, values.rest_percent - then.rest_percent); assert(Object.values(row.delta).every((v) => typeof v === "number" || v === null)); assert.equal("rest_percent" in row.delta, false);
+  // One of them has no notes: neither a difference nor 0.
+  const gone = (await ask("melody", "C", "A", { channel: "Bass" })).rows[0], come = (await ask("melody", "A", "C", { channel: "Bass" })).rows[0];
+  assert.deepEqual([gone.current, gone.delta, gone.reason, typeof gone.reference.range], [null, null, "no notes in the current bars", "string"]); assert.deepEqual([come.reference, come.delta, come.reason], [null, null, "no notes in the reference bars"]);
+  // A line of one note has no steps, so there is nothing to subtract from.
+  assert.equal((await ask("melody", "A", "D", { channel: "Bass" })).rows[0].delta.steps_percentage_points, null);
+  assert.deepEqual([(await ask("phrases", "C", "A")).compared, (await ask("phrases", "C", "A")).comparison], [false, undefined]);
+  await use("render_song"); const loud = await ask("loudness", "C", "A"), own = (await use("measure_song", { about: "loudness", section: "C" })).rows[0]; assert.deepEqual(loud.rows[0].current, own); assert.deepEqual(Object.keys(loud.rows[0].delta), ["lu", "loudest_3s_lu", "range_lu", "true_peak_db"]);
+  assert("share_percentage_points" in (await ask("balance", "C", "A")).rows[0].delta); assert.equal((await ask("masking", "C", "A")).compared, false);
+  assert.match((await ask("loudness", "C", "X")).error, /No such section/);
+});
+
+test("what a render did is told, and is what happened", async () => {
+  const { use, once, counted, renders, session } = await setUp(), first = await use("render_song"), fresh = { kind: "new_render", why: "none_kept", instrument_cache: "unknown" };
+  assert.deepEqual([first.processing, (await once("get_render_status", { job: first.job })).processing, counted.renders], [fresh, fresh, 1]);
+  const kept = await use("render_song"); assert.notEqual(kept.job, first.job); assert.deepEqual([kept.render, kept.processing, counted.renders], ["r1", { kind: "kept_render", made_by_job: first.job }, 1]); assert.deepEqual((await once("get_render_status", { job: kept.job })).processing, kept.processing);
+  const again = await use("render_song", { again: true }); assert.deepEqual([again.render, again.processing, counted.renders], ["r2", { kind: "new_render", why: "asked_again", same_request_as: "r1", instrument_cache: "unknown" }, 2]);
+  assert.equal((await use("render_song")).processing.made_by_job, again.job);
+  // Another range, another effect or another text is another request.
+  for (const input of [{ from_bar: 1, to_bar: 2 }, { each_effect: "Lead" }, { before_effects: "Lead" }, { edits: [{ old_text: "tempo: 120", new_text: "tempo: 121" }] }]) assert.deepEqual((await use("render_song", input)).processing, fresh, JSON.stringify(input));
+  await renders.free(); const back = await use("render_song"); assert.deepEqual([back.processing.why, back.processing.same_request_as], ["sound_dropped", "r2"]);
+  session.document!.replace(SONG.replace("tempo: 120", "tempo: 119")); await session.settle(); assert.deepEqual((await use("render_song")).processing, fresh);
+  // Nobody can know whether the plugins of a sound server changed.
+  const served = await setUp({ world: () => null, unsteady: async (made) => [made.sources[0].module] }), one = await served.use("render_song"), two = await served.use("render_song");
+  assert.deepEqual([one.processing.why, one.processing.same_request_as, two.render, two.processing.why, two.processing.same_request_as, served.counted.renders], ["sound_server", undefined, "r2", "sound_server", "r1", 2]); assert.match(two.may_vary, /Lead/);
+  assert.equal((await use("audition_sound", { sounds: ["SuperSynth.warm_pad"] })).processing, undefined);
+});
+
+test("a call that joins a job says so", async () => {
+  const { once, status, go, begun, renders } = await slow({ world: () => null }), first = await once("render_song"); await begun(1); assert.equal(first.processing.kind, "new_render");
+  const same = await once("render_song"); assert.deepEqual([same.job, same.state, same.processing, go.length], [first.job, "running", { kind: "running_job" }, 1]); assert.equal((await status(first.job)).processing.kind, "new_render");
+  go[0](); for (let i = 0; !renders.jobs.get(first.job)!.end && i < 1000; i++) await soon();
+  // Nobody has heard of its end.
+  const over = await once("render_song"); assert.deepEqual([over.job, over.render, over.processing, go.length], [first.job, "r1", { kind: "finished_job" }, 1]);
+  assert.deepEqual((await once("render_song")).processing.same_request_as, "r1");
 });
 
 test("a long analysis is a job that goes on beside a render, and can be stopped", async (t) => {

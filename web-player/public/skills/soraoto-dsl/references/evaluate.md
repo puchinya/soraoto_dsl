@@ -1,7 +1,7 @@
 # Judge a song and mend it
 
 1. Notes first, no render: `measure_song` with `harmony`, `structure`, `phrases`, `motifs`, `tension`, `arrangement`. They describe; a note outside a chord or a repeat may be meant. `read_notes` shows what sounds.
-2. `render_song` once, whole: ask `get_render_status` until `done`. Then `about: ["loudness", "balance", "masking", "faults"]`. Alone, a topic gives more.
+2. `render_song` once, whole: ask `get_render_status` until `done`. Then `about: ["loudness", "balance", "masking", "faults"]`. Alone, a topic gives more. `delta` is current minus `compare_to`.
 3. If you can hear, `listen_to_song` where the numbers point.
 4. Change one thing as a candidate, render those bars, `compare_renders`. Better? `restore_render`.
 5. Taste? `ask_user` with both.
