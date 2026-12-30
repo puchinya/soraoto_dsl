@@ -12,17 +12,18 @@ import { Notes, type Pick, type WrittenNote } from "../edit/notes.ts";
 import { type Mark, marksOf } from "../edit/repeats.ts";
 import { putSong } from "../edit/settings.ts";
 import { Refused } from "../edit/text.ts";
-import { songSetting, textIn, writtenPart } from "../edit/tree.ts";
+import { barLength, songSetting, textIn, writtenPart } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useServer } from "../stores/server.ts";
 import { useSession } from "../stores/session.ts";
+import AutomationArea from "./AutomationArea.vue";
 import BarTools from "./BarTools.vue";
 import IconButton from "./IconButton.vue";
 import SingTools from "./SingTools.vue";
 import NoteInspector from "./NoteInspector.vue";
 import RollBox, { type Seen } from "./RollBox.vue";
-import StrengthLane, { type Hit } from "./StrengthLane.vue";
+import type { Hit } from "./StrengthLane.vue";
 import WordField from "./WordField.vue";
 import { useActions } from "./actions.ts";
 import { useBlocks } from "./blocks.ts";
@@ -37,7 +38,7 @@ interface Shown { note: WrittenNote; pitch: number; x: number; w: number }
 const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions(), origin = useOrigin(), blocks = useBlocks(), around = useAround(), /** A row has room for a word while words are shown. */ ROW = computed(() => (files.device.singing ? 20 : 13));
 const roll = ref<InstanceType<typeof RollBox>>(), LEFT = 46, LENGTHS = ["1/1", "1/2d", "1/2", "1/4d", "1/4", "1/4t", "1/8d", "1/8", "1/8t", "1/16", "1/16t", "1/32"], GRIDS = ["1/4", "1/8", "1/8t", "1/16", "1/16t", "1/32"];
 const length = ref(files.settings.length), grid = ref("1/16"), zoom = ref(44), voice = ref<string>(), picks = shallowRef<Chosen[]>([]), cursor = ref<{ at: Ratio; pitch: number }>({ at: ZERO, pitch: 60 });
-const bars = computed(() => desk.barsOf(desk.section)), size = computed(() => desk.barSize()), step = computed(() => noteLength(grid.value));
+const bars = computed(() => desk.barsOf(desk.section)), size = computed(() => desk.barSize()), barTime = computed(() => { try { return barLength(desk.file, desk.section); } catch { return ratio(4); } }), step = computed(() => noteLength(grid.value));
 const voices = computed(() => { try { const w = writtenPart(desk.file, desk.section, desk.channel); return w ? w.pattern.items.filter((i) => i.kind === "voice").map((i) => i.name.text) : []; } catch { return []; } });
 watch(voices, (v) => { if (!v.includes(voice.value ?? "")) voice.value = v[0]; }, { immediate: true, flush: "sync" });
 const flats = computed(() => /^[A-G]b|^F\.major|\.minor$/.test(textIn(desk.source, songSetting(desk.file, "key")?.value)) && !/^[A-G]#/.test(textIn(desk.source, songSetting(desk.file, "key")?.value)));
@@ -71,7 +72,7 @@ const carried = shallowRef<{ by: Ratio; steps: number; longer: Ratio; copy: bool
 /** From 0 to 1: what the note says, or else what the song plays there. */
 const levelOf = (n: WrittenNote) => { const own = n.strength.slice(1); return own ? LEVELS[own] ?? Number(own) : events.value.find((e) => Math.abs(e.at - n.at.value) < 0.13)?.strength ?? LEVELS.mf; };
 const hits = computed<Hit[]>(() => written.value.list.map((n) => ({ at: n.at.value, value: levelOf(n), chosen: picks.value.some((p) => p.at.compare(n.at) === 0), own: !!n.strength })));
-const lane = ref<InstanceType<typeof StrengthLane>>();
+const lane = ref<InstanceType<typeof AutomationArea>>();
 function setStrength(values: Map<number, number>, e: PointerEvent) {
   const list = written.value.list, text = (v: number) => `!${Object.keys(LEVELS).find((k) => LEVELS[k] === v) ?? v}`;
   void change((n) => { for (const [i, v] of values) n.mark([list[i].at], { strength: text(v) }); return n; }, picks.value, e);
@@ -103,7 +104,7 @@ function paint(c: CanvasRenderingContext2D, s: Seen) {
   for (let p = first; p <= last; p++) { c.fillStyle = black(p) ? l.keyDown : l.keyUp; c.fillRect(0, y(p), LEFT - 1, ROW.value - 1); if (p % 12 === 0) { c.fillStyle = l.on; c.font = "600 10px system-ui, sans-serif"; c.fillText(`C${p / 12 - 1}`, 22, y(p) + ROW.value / 2); } }
 }
 const redraw = () => roll.value?.draw(), keyed = ref(false);
-watch([notes, ghosts, others, mask, picks, carried, frame, drawn, cursor, keyed, zoom, grid, harmony, look, singing.line, singing.wiped, singing.draft, typing, sings, tool, () => (sings.value ? singing.words.value : null), () => files.settings.names], redraw, { flush: "post" });
+watch([notes, ghosts, others, mask, picks, carried, frame, drawn, cursor, keyed, zoom, grid, harmony, look, singing.line, singing.wiped, singing.draft, typing, sings, tool, () => (sings.value ? singing.words.value : null), () => files.settings.names, () => desk.lanes[desk.channel], lane], redraw, { flush: "post" });
 
 // The chosen notes and the text
 const spansOf = (list: readonly WrittenNote[], what: readonly Pick[]): Span[] => { const out = new Map<number, Span>(); for (const p of what) { const n = list.find((x) => x.at.compare(p.at) === 0); if (n) out.set(n.from, { from: n.from, to: n.to }); } return [...out.values()]; };
@@ -399,19 +400,18 @@ const noClip = computed(() => !written.value.list.length && !events.value.length
     <label v-if="voices.length">{{ t("notes.voice") }} <select v-model="voice"><option v-for="v in voices" :key="v">{{ v }}</option></select></label>
     <BarTools :bar="chosenNotes[0]?.note.bar ?? Math.floor(cursor.at.value / size)" :voice="voice" /><IconButton v-if="files.device.midi" small icon="keys" :label="t('notes.stepping')" :pressed="stepping" @click="stepping = !stepping" />
     <span class="bar" /><IconButton small icon="less" :label="t('notes.narrow')" @click="zoom = Math.max(14, zoom / 1.3)" /><IconButton small icon="add" :label="t('notes.wide')" @click="zoom = Math.min(400, zoom * 1.3)" />
-    <IconButton small icon="scale" :label="t('notes.scale')" :pressed="files.settings.scale" @click="desk.setting({ scale: !files.settings.scale })" /><button type="button" class="key" :title="t('notes.key')" @click="askKey">{{ keyParts.note ? `${keyParts.note} ${t(`scales.${keyParts.scale as 'major'}`)}` : t("notes.noKey") }}</button><IconButton small icon="chords" :label="t('notes.tones')" :pressed="files.settings.tones" @click="desk.setting({ tones: !files.settings.tones })" /><IconButton small icon="strength" :label="t('notes.strengthOf')" :pressed="files.settings.strength" @click="desk.setting({ strength: !files.settings.strength })" /><IconButton small icon="others" :label="t('notes.others')" :pressed="files.settings.others" @click="desk.setting({ others: !files.settings.others })" />
+    <IconButton small icon="scale" :label="t('notes.scale')" :pressed="files.settings.scale" @click="desk.setting({ scale: !files.settings.scale })" /><button type="button" class="key" :title="t('notes.key')" @click="askKey">{{ keyParts.note ? `${keyParts.note} ${t(`scales.${keyParts.scale as 'major'}`)}` : t("notes.noKey") }}</button><IconButton small icon="chords" :label="t('notes.tones')" :pressed="files.settings.tones" @click="desk.setting({ tones: !files.settings.tones })" /><IconButton small icon="strength" :label="t('automation.area')" :pressed="files.settings.strength" @click="desk.setting({ strength: !files.settings.strength })" /><IconButton small icon="others" :label="t('notes.others')" :pressed="files.settings.others" @click="desk.setting({ others: !files.settings.others })" />
     <span class="sp" /><span v-if="picks.length" class="dim">{{ t("notes.many", { n: picks.length }) }}</span><IconButton v-if="picks.length && !pitched" small icon="trash" :label="t('notes.erase')" hint="Delete" @click="erase" />
-    <IconButton small icon="inspector" :label="t('notes.details')" :pressed="files.settings.details" @click="desk.setting({ details: !files.settings.details })" />
   </div>
   <div class="roll-row">
     <div v-if="noClip" class="empty"><p>{{ t("clip.none", { section: desk.section, track: desk.channel }) }}</p><button type="button" class="go" @click="create">{{ t("clip.make") }}</button><button type="button" @click="desk.tab = 'clip'">{{ t("clip.other") }}</button></div>
     <template v-else>
       <div class="roll-side">
         <div v-if="written.reason" class="note"><span>{{ t("notes.played", { track: desk.channel }) }}</span><button type="button" @click="desk.tab = 'clip'">{{ t("notes.howMade") }}</button></div>
-        <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :bands="bands" :height="128 * ROW" :left="LEFT" :paint="paint" :label="t('notes.roll')" :pens="sings && tool !== 'arrow'" :data-tool="sings ? tool : undefined" @down="down" @dblclick="twiceClicked" @turn="zoom = $event" @band="(e, b) => desk.openMenu(e, blocks.menu(b.mark, voice))" @contextmenu.prevent="menu" @keydown="key"><WordField v-if="wordField" :text="wordField.text" :x="wordField.x" :y="wordField.y" :first="!wordField.i" :last="wordField.i >= written.list.length - 1" :done="takeWord" @input="singing.preview" @cancel="leaveWord" /></RollBox>
-        <StrengthLane v-if="files.settings.strength" ref="lane" :hits="hits" :zoom="zoom" :left="LEFT" :color="desk.color(desk.channel)" @change="setStrength" />
+        <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :bands="bands" :height="128 * ROW" :left="LEFT" :paint="paint" :label="t('notes.roll')" :pens="sings && tool !== 'arrow'" :data-tool="sings ? tool : undefined" @down="down" @dblclick="twiceClicked" @turn="zoom = $event" @band="(e, b) => desk.openMenu(e, blocks.menu(b.mark, voice))" @contextmenu.prevent="menu" @keydown="key" @place="lane?.place($event)"><WordField v-if="wordField" :text="wordField.text" :x="wordField.x" :y="wordField.y" :first="!wordField.i" :last="wordField.i >= written.list.length - 1" :done="takeWord" @input="singing.preview" @cancel="leaveWord" /></RollBox>
+        <AutomationArea v-if="files.settings.strength" ref="lane" :hits="hits" :zoom="zoom" :left="LEFT" :bars="bars" :size="barTime" :step="step" @change="setStrength" />
       </div>
-      <NoteInspector v-if="files.settings.details" :notes="chosenNotes.map((n) => n.note)" :change="(edit) => change(edit, picks)" :tone="tones" @tone="setTone" />
+      <NoteInspector :notes="chosenNotes.map((n) => n.note)" :change="(edit) => change(edit, picks)" :tone="tones" @tone="setTone" />
     </template>
   </div>
   <span class="sr" aria-live="polite">{{ spoken }}</span>

@@ -15,6 +15,31 @@ The left end is the start of the section, and the right end is its end. Lower th
 
 You can also right-click a knob and choose **Change it over time** to come here.
 
+## Move a value with the notes {#lane}
+
+![The curve of a filter below the piano roll](../figures/en/automation-lane.webp)
+
+You can change the same curve below the piano roll. It lines up with the notes and beats, so you can shape the loudness of a voice or a filter to fit the notes.
+
+1. Open the piano roll with :icon-notes: **Notes**. If the area below it is not there, click :icon-strength: **Automation/MIDI area**.
+2. At the top of the area, choose what to move under **Parameter to show**.
+3. Click an empty place on the curve. This adds an automation point, and you can drag it right away.
+4. Drag the points to change their time and value.
+
+| To do this | Do this |
+|---|---|
+| Delete a point | Double-click it, or choose it and press [[Delete]] |
+| Change the shape | Choose the point on the left and choose a **Curve** |
+| Delete everything | Click :icon-trash: **Delete automation** |
+
+- The time of a point follows **Snap** of the piano roll.
+- The numbers at the left edge are the range of the parameter.
+- The points at the start and the end of the section only change their value.
+- What has nothing in between, such as on and off or a list of choices, is not here. Some switches are under **Choose what moves**, and the others are written in the [source](lang-automation.md).
+- A curve that is written with a variable cannot be changed here. Click **Edit as text** to open :icon-automation: **Automation**.
+
+With the keyboard, select the curve, then choose a point with [[← →]]. [[↑ ↓]] changes its value, and [[Shift+← →]] its time. [[Enter]] adds a point before the next one.
+
 ## Add points in between {#points}
 
 “＋ Point” splits the last line in two, so that a value can go up and come back. “− Point” takes one away.

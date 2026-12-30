@@ -7,14 +7,16 @@ import type { Notes, WrittenNote } from "../edit/notes.ts";
 import { textOf } from "../edit/text.ts";
 import { walk } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
+import { useLibrary } from "../stores/library.ts";
 import FormField from "./FormField.vue";
+import IconButton from "./IconButton.vue";
 import { wordFor } from "./parameters.ts";
 import { STRENGTHS } from "./words.ts";
 
-/** Everything that a note may carry, for all the chosen ones at once. */
+/** Everything that a note may carry, for all the chosen ones at once. Folded, only the button that opens it is left. */
 const { notes, change } = defineProps<{ notes: WrittenNote[]; change(edit: (n: Notes) => Notes): Promise<boolean>; /** Which note of the chord it is, and which ones there are. */ tone?: { now: string; all: string[] } }>();
 const emit = defineEmits<{ tone: [name: string | null] }>();
-const { t, te } = useI18n(), desk = useDesk(), list = computed(() => [...new Set(notes)]);
+const { t, te } = useI18n(), desk = useDesk(), files = useLibrary(), open = computed(() => files.settings.details), list = computed(() => [...new Set(notes)]);
 const family = computed(() => desk.song?.tracks.find((x) => x.name === desk.channel)?.family ?? "note");
 const kinds = computed(() => ({ gate: "norm", articulation: ["staccato", "legato", "tenuto", "accent"], grace: "pitches", pan: "norm", expression: "norm", pressure: "norm", timbre: "norm", pitch_curve: "curve", ...FAMILIES[family.value].attributes }) as Record<string, string | string[]>);
 /** The attributes of a note, by name. */
@@ -28,9 +30,10 @@ function put(key: string, text: string | null) {
 </script>
 
 <template>
-  <aside class="inspector" :aria-label="t('notes.details')">
-    <b>{{ list.length ? (list.length > 1 ? t("notes.many", { n: list.length }) : textOf(desk.source, list[0])) : t("notes.details") }}</b>
-    <p v-if="!list.length" class="dim">{{ t("notes.choose") }}</p>
+  <aside class="inspector" :class="{ folded: !open }" :aria-label="t('notes.details')">
+    <header><b v-if="open">{{ list.length ? (list.length > 1 ? t("notes.many", { n: list.length }) : textOf(desk.source, list[0])) : t("notes.details") }}</b><IconButton small icon="inspector" :label="t('notes.details')" :aria-expanded="open" :pressed="open" @click="desk.setting({ details: !open })" /></header>
+    <template v-if="!open" />
+    <p v-else-if="!list.length" class="dim">{{ t("notes.choose") }}</p>
     <template v-else>
       <FormField v-if="tone" :label="t('notes.tone')" :value="tone.now" :options="[{ value: '', label: t('tones.none') }, ...tone.all.map((x) => ({ value: x, label: t(`tones.${x}`) }))]" @change="emit('tone', $event)" />
       <FormField :label="t('notes.strength')" :value="same((n) => n.strength)" :options="[{ value: '', label: t('field.usual') }, ...STRENGTHS.map((s) => ({ value: s, label: t(`strength.${s.slice(1)}`) }))]" @change="change((n) => n.mark(times(), { strength: $event ?? '' }))" />

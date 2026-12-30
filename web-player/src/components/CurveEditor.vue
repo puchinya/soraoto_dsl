@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import type * as A from "../../../engine/compiler/ast.ts";
 import type { Operation } from "../core/session.ts";
 import { session } from "../core/page.ts";
+import { numberOf } from "../edit/curve.ts";
 import { curvesOf, removeCurve, setPoint } from "../edit/structure.ts";
 import { numberText } from "../edit/settings.ts";
 import { replace, textOf } from "../edit/text.ts";
@@ -30,7 +31,7 @@ const parts = computed(() => {
   }
   return out;
 });
-const scales: Record<string, number> = { ms: 1000, khz: 0.001 }, unitIn = (text: string) => /[a-z%]*$/i.exec(text)![0], base = (text: string) => (/^[+-]?[\d.]+[a-z%]*$/i.test(text) ? parseFloat(text) / (scales[unitIn(text)] ?? 1) : NaN);
+const base = (text: string) => numberOf(text);
 const spots = computed<Spot[] | null>(() => {
   const out = parts.value?.flatMap(({ point, from, to }): Spot[] => { const a = textOf(desk.source, point.level), b = point.goal && textOf(desk.source, point.goal); return [{ point, side: "level", x: from, value: base(a), text: a }, b === undefined ? { point, side: "level", x: to, value: base(a), text: a, held: true } : { point, side: "goal", x: to, value: base(b), text: b }]; });
   return out?.length && out.every((s) => Number.isFinite(s.value)) ? out : null;

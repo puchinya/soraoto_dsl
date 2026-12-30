@@ -378,7 +378,7 @@ test("Japanese and English, and settings that stay", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.locator("#samples [data-sample=jazz-blue-lantern]").click();
   await page.locator('[data-clip="Head/Lead"]').click();
-  await expect(page.locator(".inspector")).toHaveCount(0);
+  await expect(page.locator(".inspector")).toHaveClass(/folded/);
 });
 
 test("earlier versions, copies and the trash", async ({ page }) => {

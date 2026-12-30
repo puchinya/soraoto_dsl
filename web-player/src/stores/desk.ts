@@ -36,7 +36,7 @@ export const useDesk = defineStore("desk", () => {
   function showHelp(place: string) { const [page, at] = place.split("#"); help.value = page; helpAt.value = at; }
   /** Whether an AI agent asks something, and whether the question is folded away. */
   const agentAsks = ref(false), agentFolded = ref(false);
-  const plugins = ref(false), offered = ref<{ kind: "" | "instrument" | "effect" }>({ kind: "" }), welcome = ref(false), settings = ref<string | null>(null), /** The page of the manual that is open, "" for its first page. */ help = ref<string | null>(null), /** The heading that the help opens at. */ helpAt = ref<string>(), history = ref(false), /** What the dialog of the audio exports is open for. */ exporting = ref<"song" | "stems" | null>(null), problems = ref(false), effect = ref<number | null>(null), definition = ref(""), clips = shallowRef<ReadonlySet<string>>(new Set()), menu = shallowRef<Menu | null>(null), question = shallowRef<Ask | null>(null);
+  const plugins = ref(false), offered = ref<{ kind: "" | "instrument" | "effect" }>({ kind: "" }), welcome = ref(false), settings = ref<string | null>(null), /** The page of the manual that is open, "" for its first page. */ help = ref<string | null>(null), /** The heading that the help opens at. */ helpAt = ref<string>(), history = ref(false), /** What the dialog of the audio exports is open for. */ exporting = ref<"song" | "stems" | null>(null), problems = ref(false), effect = ref<number | null>(null), definition = ref(""), clips = shallowRef<ReadonlySet<string>>(new Set()), /** The parameter below the piano roll, by track. None: the velocity. */ lanes = shallowRef<Record<string, string>>({}), menu = shallowRef<Menu | null>(null), question = shallowRef<Ask | null>(null);
   const tight = ref(phone.matches), over = ref(false), /** A phone held upright, with two rows above and the screens below. */ upright = ref(slim.matches);
   slim.addEventListener("change", () => { upright.value = slim.matches; });
   phone.addEventListener("change", () => { if (phone.matches) over.value = files.device.dock; tight.value = phone.matches; });
@@ -64,7 +64,7 @@ export const useDesk = defineStore("desk", () => {
     if (!channels.value.some((c) => c.name === channel.value)) channel.value = tracks.value[0] ?? channels.value[0]?.name ?? "";
     if (step.value !== null && song.value?.sections[step.value]?.name !== section.value) step.value = null;
   }, { immediate: true, flush: "sync" });
-  watch(() => store.document, () => { section.value = song.value?.sections[0]?.name ?? sections.value[0] ?? ""; channel.value = tracks.value.find((t) => section.value && writtenPart(file.value, section.value, t)) ?? tracks.value[0] ?? ""; tab.value = "notes"; step.value = null; clips.value = new Set(); front.value = "song"; over.value = false; });
+  watch(() => store.document, () => { section.value = song.value?.sections[0]?.name ?? sections.value[0] ?? ""; channel.value = tracks.value.find((t) => section.value && writtenPart(file.value, section.value, t)) ?? tracks.value[0] ?? ""; tab.value = "notes"; step.value = null; lanes.value = {}; clips.value = new Set(); front.value = "song"; over.value = false; });
 
   /** Changes the song. Resolves to true when it did. */
   const edit = async (operation: Operation, said?: Message, choose?: NonNullable<Parameters<typeof session.edit>[1]>["choose"]) => await session.edit(operation, { said, ...(choose && { choose }) }) === null;
@@ -81,5 +81,5 @@ export const useDesk = defineStore("desk", () => {
   function browse(kind: "" | "instrument" | "effect") { offered.value = { kind }; plugins.value = true; }
   const setting = (change: Parameters<typeof library.set>[0]) => library.set(change).catch((e) => session.say("error", "status.notKept", { message: String(e) }));
   const device = (change: Parameters<typeof library.setDevice>[0]) => library.setDevice(change).catch(() => {});
-  return { agentAsks, agentFolded, section, step, channel, tab, tight, upright, dock, bar, view, front, narrow, plugins, offered, browse, welcome, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, title, color: (name: string) => color(name), PLAIN, edit, ask, openMenu, show, setting, device };
+  return { agentAsks, agentFolded, section, step, channel, tab, tight, upright, dock, bar, view, front, narrow, plugins, offered, browse, welcome, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, title, color: (name: string) => color(name), PLAIN, edit, ask, openMenu, show, setting, device };
 });

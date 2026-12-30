@@ -28,6 +28,8 @@ Short explanations of the words in the manual and on the screen.
 | Analyzer | Shows how loud a sound is at each frequency. [How to see it](loudness.md#analyzer) |
 | Attack, release | How long a sound takes to rise, and to fade after the key goes up |
 | Automation | Moving a parameter during the song |
+| Automation/MIDI area | The place below the piano roll for velocity and automation. [How to use it](automation.md#lane) |
+| Automation point | A point on an automation curve that sets a time and a value |
 | Compressor | Holds back loud parts, so that the volume varies less |
 | Cutoff | Where a filter starts to take sound away |
 | Cycle | Playing a range over and over. The song itself stays as it is |

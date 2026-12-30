@@ -4,6 +4,7 @@ import type { Channel as Mixed, Device } from "../../../engine/compiler/song.ts"
 import { FAMILIES } from "../../../engine/compiler/performance.ts";
 import type { Catalog } from "../../../engine/compiler/index.ts";
 import { i18n } from "../i18n/index.ts";
+import type { useDesk } from "../stores/desk.ts";
 import { t } from "./actions.ts";
 
 /** `name` is what the plugin itself calls it. */
@@ -43,9 +44,14 @@ export function movables(c: Mixed, family: string | undefined, drums: boolean, s
   }
   if (shared) return out;
   for (const s of c.sends) at(`send.${s.to}`, `${t("route.send")} › ${s.to}`, s.gain, { min: -60, max: 6, unit: "db" });
-  const more = (label: string, where: string, d: Device) => { for (const q of catalog[d.name]?.parameters ?? []) if (moves(q)) at(`${where}.${q.path}`, `${label} › ${paramLabel(q.path)}`, typeof d.values[q.path] === "number" ? d.values[q.path] as number : Number(q.default), { min: q.min, max: q.max, unit: q.unit }); };
+  const more = (label: string, where: string, d: Device) => { for (const q of catalog[d.name]?.parameters ?? []) if (moves(q)) at(`${where}.${q.path}`, `${label} › ${paramLabel(q.path, q.name)}`, typeof d.values[q.path] === "number" ? d.values[q.path] as number : Number(q.default), { min: q.min, max: q.max, unit: q.unit }); };
   if (c.sound) more(t("mixer.instrument"), "sound", c.sound);
   for (const e of c.effects) more(e.name, `effects.${e.name}`, e);
   return out;
+}
+/** What can move of the channel that is chosen. */
+export function movablesOf(desk: ReturnType<typeof useDesk>, catalog: Catalog): Movable[] {
+  const track = desk.song?.tracks.find((x) => x.name === desk.channel), c = desk.song?.channels.find((x) => x.name === desk.channel) ?? (track && desk.song?.channels.find((x) => x.name === track.channel));
+  return c ? movables({ ...c, name: desk.channel }, track?.family, desk.laned.get(desk.channel) ?? false, !!track?.shared, catalog) : [];
 }
 const moves = (q: CatalogParameter) => q.type === "float" && !!q.automation && q.automation !== "none";
