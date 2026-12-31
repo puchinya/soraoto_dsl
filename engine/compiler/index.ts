@@ -1,6 +1,6 @@
 // The compiler: a song as text becomes a song with every note in its place (spec §32, §33, §19).
 import type * as A from "./ast.ts";
-import { clipOf, type FindAudio } from "./audio.ts";
+import { clipOf, compOf, type FindAudio, type PlacedClip } from "./audio.ts";
 import { between, curveBars, type Piece, pieces, placed, valueAt } from "./automation.ts";
 import type { Catalog, CatalogEntry } from "./catalog.ts";
 import { keyOf, moved, movedChord, SCALE_NAMES } from "./chords.ts";
@@ -191,7 +191,7 @@ export function compile(source: string, options: Options): { song: Song; diagnos
         ...p, part: name, attributes: (settings, s) => attributes(settings, family, s, context), ...(dynamics && { dynamics: (t: Ratio) => (valueAt(dynamics, t) as number | undefined) ?? LEVELS.mf }),
       }), undefined);
       if (expanded && !track.sounds && (expanded.items.length || !expanded.audio)) { say("place", `${name} has no sound:, so it cannot play notes`, part.node.name); expanded.items = []; }
-      if (expanded && room(p.node, expanded.items.length + expanded.stages.length + expanded.clips.length)) p.parts.push({ part, track, expanded });
+      if (expanded && room(p.node, expanded.items.length + expanded.stages.length + expanded.clips.length + expanded.comps.reduce((n, c) => n + c.rows.length + c.takes.reduce((m, t) => m + t.clips.length, 0), 0))) p.parts.push({ part, track, expanded });
     }
     // Words belong to the notes as they are written, before any macro.
     const words = new Map<string, Map<number, Lyric>>();
@@ -216,18 +216,17 @@ export function compile(source: string, options: Options): { song: Song; diagnos
   const tracks = new Map<string, Track & { tails: Set<string>; voices: Map<string, number>; player: Pick<Player, "family" | "options" | "hands"> }>(), lanes = new Map<string, Set<string>>();
   for (const t of mix.tracks.values()) {
     const { family, options } = player(t), channel = t.shared ?? (t.channel?.sound ? t.name : undefined);
-    tracks.set(t.name, { name: t.name, ...(channel && { channel }), shared: !!t.shared, family, options, events: [], controls: [], clips: [], sources: [span(t.node)], tails: new Set(), voices: new Map(), player: { family, options, hands: new Map() } });
+    tracks.set(t.name, { name: t.name, ...(channel && { channel }), shared: !!t.shared, family, options, events: [], controls: [], clips: [], comps: [], sources: [span(t.node)], tails: new Set(), voices: new Map(), player: { family, options, hands: new Map() } });
   }
   for (const p of [...all, ...checks]) {
     const { transpose } = p;
     context.place = place(p, p.check ? lead(p) : song.start, key && moved(key, transpose));
     for (const { part, track, expanded } of p.parts) attempt(scope, part.node, () => {
       const t = tracks.get(track.name)!, controls: Player["controls"] = new Map();
-      for (const placed of expanded.clips) attempt(placed.scope, placed.clip, () => {
-        if (track.sounds) return fail(placed.scope, placed.clip, "place", `${track.name} has a sound:, so it cannot play audio. Give the audio a track without one`);
-        const clip = clipOf(placed, p.start.plus(placed.at), options.audio ?? (() => undefined), context);
-        if (!p.check) t.clips.push(clip);
-      }, undefined);
+      const silent = (s: Scope, at: A.Span) => { if (track.sounds) fail(s, at, "place", `${track.name} has a sound:, so it cannot play audio. Give the audio a track without one`); };
+      const clip = (placed: PlacedClip) => attempt(placed.scope, placed.clip, () => { silent(placed.scope, placed.clip); return clipOf(placed, p.start.plus(placed.at), options.audio ?? (() => undefined), context); }, undefined);
+      for (const placed of expanded.clips) { const c = clip(placed); if (c && !p.check) t.clips.push(c); }
+      for (const placed of expanded.comps) attempt(placed.scope, placed.node, () => { silent(placed.scope, placed.node); const c = compOf(placed, p.start, clip, context); if (!p.check) t.comps.push(c); }, undefined);
       if (!track.sounds) return;
       for (const name of p.model.curves.keys()) {
         const o = owner(name);

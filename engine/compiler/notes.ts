@@ -1,7 +1,7 @@
 // The written bars of a part as events (spec §5 to §18, §40). Repeats, replaced bars and fragments are laid out first,
 // then each bar is played where it ends up.
 import type * as A from "./ast.ts";
-import { type PlacedClip, positionOf } from "./audio.ts";
+import { type PlacedClip, type PlacedComp, positionOf, takesOf } from "./audio.ts";
 import { parseChord, voiced } from "./chords.ts";
 import { type Chord, type ChordItem, type Item, type KeyContext, type NoteItem, type Source, type Step, toneOf } from "./events.ts";
 import { EventId } from "./ids.ts";
@@ -41,7 +41,7 @@ export interface PartContext extends Playing {
   /** The strength that `dynamics` sets at a time, if the section has it. */
   dynamics?: (at: Ratio) => number;
 }
-export interface Expanded { items: Item[]; stages: Stages; /** How long before the section the pickup begins. */ lead: Ratio; voices: string[]; /** Audio at its place in the section. */ clips: PlacedClip[]; /** Whether audio is written, also with errors. */ audio: boolean }
+export interface Expanded { items: Item[]; stages: Stages; /** How long before the section the pickup begins. */ lead: Ratio; voices: string[]; /** Audio at its place in the section. */ clips: PlacedClip[]; comps: PlacedComp[]; /** Whether audio is written, also with errors. */ audio: boolean }
 export type Stages = { stage: A.Stage | A.Call; scope: Scope }[];
 
 /** What the bars of a pattern share. */
@@ -140,7 +140,7 @@ class Line {
       const start = first && out.length === begin;
       if (looped && ["bar", "repeat", "loop", "tail"].includes(item.kind)) { scope.module.report.add("bars", "Nothing can follow loop, because it goes on to the end", item.from, item.to); return out; }
       switch (item.kind) {
-        case "unit": case "strength": case "voicing": case "at": case "pickup": case "free": case "audio": case "voice": break;
+        case "unit": case "strength": case "voicing": case "at": case "pickup": case "free": case "audio": case "takes": case "voice": break;
         case "bad": out.push({ frame }); break;
         case "bar":
           if (item.bad) out.push({ frame });
@@ -232,7 +232,7 @@ class Line {
   /** Reports what may only stand directly in a part. */
   only(p: A.Pattern | A.Chords, allowed: string[], scope: Scope, where: string) {
     if (!("lanes" in p)) return;
-    for (const i of p.items) if (["loop", "at", "pickup", "voice", "voicing", "free", "audio"].includes(i.kind) && !allowed.includes(i.kind)) scope.module.report.add("place", `${i.kind === "at" ? "bar" : i.kind} cannot stand inside ${where}`, i.from, i.to);
+    for (const i of p.items) if (["loop", "at", "pickup", "voice", "voicing", "free", "audio", "takes"].includes(i.kind) && !allowed.includes(i.kind)) scope.module.report.add("place", `${i.kind === "at" ? "bar" : i.kind} cannot stand inside ${where}`, i.from, i.to);
   }
 
   /** The bars of a line from its first to its last one. Bars with `bar N { … }` are in their place. */
@@ -556,9 +556,9 @@ export function chordBars(p: Playing): number {
 /** Step 1 of a part: everything written, as events. Macros that belong to the part come back as stages. */
 export function expand(part: PartModel, c: PartContext): Expanded {
   const w = written(part, c.model, c);
-  if (w.chords) return { items: linked(w.chords.items), stages: [...w.chords.stages, ...w.stages], lead: ZERO, voices: [""], clips: [], audio: false };
+  if (w.chords) return { items: linked(w.chords.items), stages: [...w.chords.stages, ...w.stages], lead: ZERO, voices: [""], clips: [], comps: [], audio: false };
   const { pattern, model } = w.bars!, { scope } = model, { report } = scope.module, outer = head(pattern, { scope, home: {}, made: made(c.model) }, c.context);
-  const voices = pattern.items.filter((i) => i.kind === "voice"), items: Item[] = [], names: string[] = [], clips: PlacedClip[] = [];
+  const voices = pattern.items.filter((i) => i.kind === "voice"), items: Item[] = [], names: string[] = [], clips: PlacedClip[] = [], comps: PlacedComp[] = [];
   let audio = false;
   let lead = ZERO, count = 0;
 
@@ -580,10 +580,14 @@ export function expand(part: PartModel, c: PartContext): Expanded {
     if (pickups.length > 1) report.add("bars", "A part has only one pickup", pickups[1].from, pickups[1].to);
     if (pickups.length) { const at = pickup(l, pickups[0], frame); if (at.compare(lead) > 0) lead = at; }
     for (const i of p.items) if (i.kind === "free") free(l, i.items, frame);
-    for (const i of p.items) if (i.kind === "audio" && (audio = true)) for (const clip of i.items) if (clip.kind === "clip") attempt(frame.scope, clip, () => {
-      const at = positionOf(clip.at.text, c.bar, c.context.place!.beat, c.bars) ?? fail(frame.scope, clip.at, "bars", `${clip.at.text} is outside ${c.model.name}`);
-      clips.push({ at, clip, scope: frame.scope });
-    }, undefined);
+    const placeOf = (at: A.Atom) => positionOf(at.text, c.bar, c.context.place!.beat, c.bars) ?? fail(frame.scope, at, "bars", `${at.text} is outside ${c.model.name}`);
+    const placed = (list: A.Take["items"]) => list.flatMap((clip): PlacedClip[] => (clip.kind === "clip" ? attempt(frame.scope, clip, () => [{ at: placeOf(clip.at), clip, scope: frame.scope }], undefined) ?? [] : []));
+    for (const i of p.items) if (i.kind === "audio" && (audio = true)) clips.push(...placed(i.items));
+    for (const i of p.items) if (i.kind === "takes" && (audio = true)) {
+      if (comps.length) { report.add("twice", "A part has only one takes", i.from, i.to); continue; }
+      const comp = attempt(frame.scope, i, () => takesOf(i, frame.scope, placed, placeOf), undefined);
+      if (comp) comps.push(comp);
+    }
     items.push(...l.finish());
   };
   const overs = (name: string) => w.over.flatMap(({ pattern: o, model }) => {
@@ -604,12 +608,12 @@ export function expand(part: PartModel, c: PartContext): Expanded {
       if (i.kind === "voice" && !seen.has(i.name.text)) report.add("unknown", `There is no voice ${i.name.text}`, i.name.from, i.name.to);
     }
     // Loose notes and audio belong to the part and not to a voice.
-    const loose = pattern.items.filter((i) => i.kind === "free" || i.kind === "audio");
+    const loose = pattern.items.filter((i) => i.kind === "free" || i.kind === "audio" || i.kind === "takes");
     if (loose.length) line("", { ...pattern, items: loose }, outer, []);
   } else line("", pattern, outer, overs(""));
   const own = pattern.items.some((i) => ["bar", "repeat", "loop", "lane", "tail", "voice", "at", "ref"].includes(i.kind));
   if (own && count < c.bars) report.add("short", `${part.node.name.text} has ${count} of the ${c.bars} bars. The rest is silent`, part.node.name.from, part.node.name.to, "warning");
-  return { items: inTime(items), stages: w.stages, lead, voices: names, clips, audio };
+  return { items: inTime(items), stages: w.stages, lead, voices: names, clips, comps, audio };
 }
 /** Voices one after another, but in time. */
 const inTime = (items: Item[]) => items.map((item, n) => ({ item, n })).sort((a, b) => a.item.at.compare(b.item.at) || a.n - b.n).map((x) => x.item);

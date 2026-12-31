@@ -29,17 +29,17 @@ export function inRows<T extends { n: number; at: Ratio; beats: number }>(list: 
 }
 const CURVES: Record<Fade["curve"], (u: number) => number> = { linear: (u) => u, equal_power: (u) => Math.sin((Math.PI / 2) * u), ease_in: (u) => u * u, ease_out: (u) => 1 - (1 - u) ** 2 };
 
-export interface Drawn { block: Block; /** The top of its row in pixels. */ top: number; label: string; chosen: boolean; faint?: number; /** Another gain than it has, for a part. */ gain?: { from: number; to: number; db: number } }
+export interface Drawn { block: Block; /** The top of its row in pixels. */ top: number; label: string; chosen: boolean; /** A take in its row: only the waves, without a name and handles. */ lane?: boolean; faint?: number; /** Another gain than it has, for a part. */ gain?: { from: number; to: number; db: number } }
 export interface Look { song: Song; zoom: number; height: number; hue: string; colors: (typeof look)["value"]; peaks?: Peaks }
 
-export function drawClip(c: CanvasRenderingContext2D, s: Seen, { block: b, top, label, chosen, faint = 1, gain }: Drawn, { song, zoom, height, hue, colors: l, peaks }: Look) {
-  const at = b.at.value, { beats, skip = 0 } = b, x = at * zoom, w = Math.max(8, beats * zoom), y = top, clip = b.sounds, dark = l.high === "#fff";
+export function drawClip(c: CanvasRenderingContext2D, s: Seen, { block: b, top, label, chosen, lane, faint = 1, gain }: Drawn, { song, zoom, height, hue, colors: l, peaks }: Look) {
+  const at = b.at.value, { beats, skip = 0 } = b, x = at * zoom, w = Math.max(8, beats * zoom), y = top, clip = b.sounds, dark = l.high === "#fff", head = lane ? 0 : HEAD;
   if (x > s.x + s.width || x + w < s.x) return;
   c.save(); c.globalAlpha = faint; c.beginPath(); c.roundRect(x + 0.5, y + 0.5, w - 1, height - 1, 5);
   c.save(); c.clip();
   c.fillStyle = l.row; c.fillRect(x, y, w, height); c.globalAlpha = faint * (chosen ? 0.55 : 0.3); c.fillStyle = hue; c.fillRect(x, y, w, height); c.globalAlpha = faint;
-  c.fillRect(x, y, w, HEAD);
-  const body = height - HEAD, y0 = y + HEAD;
+  c.fillRect(x, y, w, head);
+  const body = height - head, y0 = y + head;
   if (clip && peaks) {
     const channels = peaks.channels, a = body / (2 * channels.length), first = Math.max(x, Math.floor(s.x)), end = Math.min(x + w, s.x + s.width), base = 10 ** (clip.gain / 20);
     c.fillStyle = dark ? (chosen ? "#fff" : hue) : `color-mix(in srgb, ${hue} ${chosen ? 30 : 45}%, #101214)`;
@@ -69,6 +69,7 @@ export function drawClip(c: CanvasRenderingContext2D, s: Seen, { block: b, top, 
   // The name stays in view while the clip does.
   c.fillStyle = clip?.mute ? l.text : l.on; c.font = "600 12px system-ui, sans-serif"; c.fillText(label, Math.max(x, s.x) + 9, y + HEAD / 2 + 0.5);
   c.restore();
+  if (lane) { c.restore(); return; }
   c.strokeStyle = chosen ? l.high : clip ? "#0009" : hue; c.lineWidth = chosen ? 1.5 : 1; if (!clip) c.setLineDash([4, 3]); c.stroke(); c.setLineDash([]);
   if (chosen && faint === 1 && clip) for (const e of handlesOf(b, x, w, zoom)) { c.beginPath(); c.arc(e, y0 + HANDLE, 5, 0, 7); c.fillStyle = "#fff"; c.fill(); c.strokeStyle = "#17191b"; c.lineWidth = 1; c.stroke(); }
   c.restore();

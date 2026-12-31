@@ -4,6 +4,7 @@ export const KEYS: { group: string; keys: [keys: string, what: string][] }[] = [
   { group: "play", keys: [["Space", "toggle"], ["Esc", "stop"], ["Home", "first"], ["[ ]", "sections"], ["L", "loop"], ["K", "click"], ["Shift+↔", "range"]] },
   { group: "notes", keys: [["Enter", "put"], ["Drag", "frame"], ["↑ ↓ ← →", "move"], ["Shift+↑ ↓", "octave"], ["Alt+Drag", "copyDrag"], ["Delete", "erase"], ["Mod+A", "all"], ["Mod+D", "twice"]] },
   { group: "audio", keys: [["Shift+Space", "hearAudio"], ["↑ ↓", "chooseAudio"], ["← →", "moveAudio"], ["Shift+← →", "endAudio"], ["Drag", "dragAudio"], ["Mod+Drag", "freeAudio"], ["Alt+Drag", "copyDrag"], ["Ctrl+T", "trimAudio"], ["Ctrl+M", "muteAudio"], ["Enter", "openAudio"], ["Delete", "dropAudio"]] },
+  { group: "takes", keys: [["Shift+Space", "hearAudio"], ["← →", "choosePart"], ["↑ ↓", "otherTake"], ["Shift+← →", "startPart"], ["Drag", "dragTake"], ["Mod+Drag", "freeAudio"], ["Delete", "silencePart"]] },
   { group: "automation", keys: [["← →", "choosePoint"], ["↑ ↓", "pointValue"], ["Shift+← →", "pointTime"], ["Enter", "addPoint"], ["Delete", "erasePoint"], ["Double-click", "erasePoint"]] },
   { group: "phonemes", keys: [["← →", "choosePhoneme"], ["Shift+← →", "phonemeTime"], ["Delete", "phonemeBack"], ["Double-click", "phonemeBack"]] },
   { group: "singing", keys: [["1 – 5", "tools"], ["Enter", "word"], ["Double-click", "word"], ["Tab", "nextWord"], ["Shift+Tab", "lastWord"], ["Shift+Z", "wordsLater"], ["Shift+A", "wordsEarlier"]] },

@@ -9,10 +9,10 @@ import { type Part, type Song, partIn, sectionOf, walk, writtenPart } from "./tr
 
 /** The part that has the clips. */
 export interface Where { section: string; track: string }
-const blocksIn = (p: A.Pattern) => p.items.filter((i): i is Extract<A.Common, { kind: "audio" }> => i.kind === "audio");
+export const blocksIn = (p: A.Pattern) => p.items.filter((i): i is Extract<A.Common, { kind: "audio" }> => i.kind === "audio");
 export const clipsIn = (part: Part | undefined): A.Clip[] => (part?.value.kind === "pattern" ? blocksIn(part.value).flatMap((b) => b.items.filter((c) => c.kind === "clip")) : []);
 /** A part without anything that a sound would play. */
-export const onlyAudio = (p: A.Pattern) => p.items.length > 0 && p.items.every((i) => i.kind === "audio");
+export const onlyAudio = (p: A.Pattern) => p.items.length > 0 && p.items.every((i) => i.kind === "audio" || i.kind === "takes");
 /** The clips that a section plays, also those of another section, in the order of the text. */
 export const clipsOf = (file: Song, section: string, track: string): A.Clip[] => clipsIn(writtenPart(file, section, track)?.part);
 
@@ -25,7 +25,7 @@ export function placeText(at: Ratio, bar: Ratio, beat: Ratio): string {
 export function lengthText(beats: Ratio): string { const { n, d } = beats.over(ratio(4)); return `${n}/${d}`; }
 
 /** Gives a section the audio of its own that it takes from another place. The clips keep their order. */
-function own(source: string, file: Song, { section, track }: Where): Change[] {
+export function own(source: string, file: Song, { section, track }: Where): Change[] {
   const from = writtenPart(file, section, track);
   return !from || from.part === partIn(sectionOf(file, section), track) ? [] : setClip(source, file, section, track, clipText(source, file, from.section.name.text, from.part.name.text)!);
 }

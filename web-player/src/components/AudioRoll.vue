@@ -9,6 +9,7 @@ import { alone, materials, session } from "../core/page.ts";
 import { beatAfter, beatsFor, beatsOf, takenIn } from "../core/timing.ts";
 import { addClips, bodyOf, clipsOf, lengthText, moveClips, placeText, removeClips } from "../edit/audio.ts";
 import { FINE, type Peaks, type Piece, type Quiet, type Range, type Setting, clipText, crossing, cut, fine, gainText, joined, lasts, louder, moved, muted, numbersOf, peakIn, putPieces, repeated, soundsIn, timeText, turned, within } from "../edit/clips.ts";
+import { foldClips, takesOf } from "../edit/takes.ts";
 import { type Change, refuse, textOf } from "../edit/text.ts";
 import { barLength, beatLength } from "../edit/tree.ts";
 import { type Entry, useDesk } from "../stores/desk.ts";
@@ -380,13 +381,16 @@ function key(e: KeyboardEvent) {
   const one_ = (grid.value === "tick" ? ratio(1, 16) : step.value).times(ratio(by!)), b = one.value;
   if (!e.shiftKey) { range.value = null; void moveBy(one_); } else if (b?.sounds) void set([b], () => finish(b, snap(b.at.value + b.beats, true).plus(one_)).settings);
 }
+/** Makes a take of the chosen clips in each row. */
+function gather() { const lists = new Map<number, number[]>(); for (const b of [...chosen.value].sort((a, z) => a.row - z.row)) lists.set(b.row, [...lists.get(b.row) ?? [], b.n]); return change((s) => foldClips(s, where(), [...lists.values()]), said("takesMade", { n: lists.size })); }
 /** All the edits, in the same order everywhere. What cannot be done now is gray. */
 function entries(): (Entry | null)[] {
-  const some = !!picks.value.length || !!range.value, loud = !!peaksOf(range.value ? blocks.value.find((b) => b.n === range.value!.n) : chosen.value[0]), on = (label: string, what: Work, off = false, keys?: string, icon?: Entry["icon"]): Entry => ({ label, off, ...(keys && { keys }), ...(icon && { icon }), run: () => void work(what) });
+  const held = !picks.value.length || !!takesOf(desk.file, desk.section, desk.channel), some = !!picks.value.length || !!range.value, loud = !!peaksOf(range.value ? blocks.value.find((b) => b.n === range.value!.n) : chosen.value[0]), on = (label: string, what: Work, off = false, keys?: string, icon?: Entry["icon"]): Entry => ({ label, off, ...(keys && { keys }), ...(icon && { icon }), run: () => void work(what) });
   return [
     { label: t("menu.cut"), keys: "Mod+X", off: !some, run: mine.cut }, { label: t("menu.copy"), keys: "Mod+C", off: !some, run: copy }, { label: t("menu.paste"), keys: "Mod+V", off: !board.value.length, run: () => void paste() }, { label: t("menu.duplicate"), icon: "copy", keys: "Mod+D", off: !picks.value.length || !!range.value, run: mine.twice }, { label: t("audio.drop"), icon: "trash", keys: "Delete", red: true, off: !some, run: () => void erase() }, null,
     on(t("audio.trim"), "trim", !blocks.value.length, APPLE ? "Ctrl+T" : undefined, "trim"), on(t("audio.split"), "split", !blocks.value.length, undefined, "split"), on(t("audio.here"), "here", !under().length), on(t("audio.join"), "join", !join.value, undefined, "join"), on(t("audio.close"), "close", !blocks.value.length), null,
-    on(t("audio.cross"), "cross", !cross.value), on(t("audio.normal"), "normal", !some || !loud), on(t("audio.reverse"), "reverse", !some), on(t(chosen.value.length && chosen.value.every((b) => b.sounds?.mute) && !range.value ? "audio.unmute" : "audio.mute"), "mute", !some, "Ctrl+M"), on(t("audio.silenceDo"), "silence", !loud || !one.value),
+    on(t("audio.cross"), "cross", !cross.value), on(t("audio.normal"), "normal", !some || !loud), on(t("audio.reverse"), "reverse", !some), on(t(chosen.value.length && chosen.value.every((b) => b.sounds?.mute) && !range.value ? "audio.unmute" : "audio.mute"), "mute", !some, "Ctrl+M"), on(t("audio.silenceDo"), "silence", !loud || !one.value), null,
+    { label: t("takes.gather"), icon: "fold", off: held, run: () => void gather() },
   ];
 }
 function menu(e: MouseEvent) {

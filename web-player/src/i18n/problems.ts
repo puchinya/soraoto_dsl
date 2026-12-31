@@ -16,6 +16,8 @@ const RULES: [RegExp, string][] = [
   [/^(\S+) does not fit here(; expected .*)?$/, "「$1」の所の書き方が違います"],
   [/^(\S+) has (\d+) bars?, and this is bar \d+.*/, "$1は$2小節で、中身がそれより長くなっています"],
   [/^~ goes on with the note before it, and there is none/, "前の音を延ばす「~」の前に、音がありません"],
+  [/^There is another take (\S+)/, "テイク「$1」はもうあります"], [/^A part has only one takes/, "takes は、1つのパートに1つだけ書けます"], [/^takes needs a comp.*/, "takes には、どのテイクを鳴らすかを決める comp が要ります。例: comp { 1.1 A }"],
+  [/^(\S+) is not after the line before it/, "$1 は、前の行より後の位置にします"], [/^There is no take (\S+?)(?:\. Did you mean (.+)\?|,.*)?$/, "テイク「$1」がありません"], [/^crossfade needs a time like (\S+?),? not .*/, "crossfade は $1 のように時間を書きます"],
   [/^There is another (?:track|bus|group|instrument|section|let|macro|lane|voice|render) (\S+)/, "「$1」はもうあります"],
   [/^There is another (\S+)/, "「$1」は2つ書けません"],
   [/^There is no audio file (.+)$/, "オーディオファイル $1 がありません"], [/^The content of (.+) is not here$/, "$1 の中身が、このブラウザにありません。同期を待つか、同じファイルを選び直してください"],

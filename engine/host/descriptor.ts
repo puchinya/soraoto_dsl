@@ -62,7 +62,7 @@ export function checkRenderer(d: Descriptor, files: Pick<ReadonlyMap<string, unk
   if (files !== "far" && !files?.has("renderer/main.js")) throw new TypeError(`${d.name} needs a renderer, and there is no renderer/main.js`);
   const known = Array.isArray(r.parameters) && r.parameters.every((id) => d.parameters.some((p) => p.id === id));
   const pairs = r.outputs ?? [], same = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x)) && new Set(a).size === a.length;
-  if (!Array.isArray(pairs) || !same(buses.map((b) => b.id), [r.bus_id, ...pairs.map((p) => p.rendered_id)]) || !same(others.map((b) => b.id), pairs.map((p) => p.bus_id)) || buses.some((b) => b.direction !== "input") || !known || !whole(r.control_hz, 1000) || !whole(r.timeout_ms, 600_000) || !["none", "tempo", "position"].includes(r.timeline) || ![undefined, null, true, false].includes(r.phonemes)) throw new TypeError(`the renderer of ${d.name} is not described well`);
+  if (!Array.isArray(pairs) || !same(buses.map((b) => b.id), [r.bus_id, ...pairs.map((p) => p.rendered_id)]) || !same(others.map((b) => b.id), pairs.map((p) => p.bus_id)) || buses.some((b) => b.direction !== "input") || !known || !whole(r.control_hz, 1000) || !whole(r.timeout_ms, 600_000) || ![undefined, null, "none", "tempo", "position"].includes(r.timeline) || ![undefined, null, true, false].includes(r.phonemes)) throw new TypeError(`the renderer of ${d.name} is not described well`);
 }
 
 /** `PluginConfigV1` of an instance that sounds. */

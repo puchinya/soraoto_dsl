@@ -77,6 +77,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `section` | セクション | [セクション](lang-section.md) |
 | `send` | バスへ送る | [センドとダッキング](lang-routing.md#send) |
 | `strum`、`tab` | 予約だけ。まだ使えない | |
+| `takes` | 録ったテイクから選んで鳴らす | [オーディオクリップ](lang-audio.md#takes) |
 | `tempo` | テンポ | [曲の設定](lang-song.md)、[セクション](lang-section.md#time) |
 | `title` | 曲名 | [曲の設定](lang-song.md) |
 | `track` | トラック | [トラックとチャンネル](lang-channels.md) |
@@ -104,6 +105,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `root`、`third`、`fifth`、`seventh`、`ninth`、`bass` | コードに合わせる音 | [コード進行](lang-chords.md#tones) |
 | `language`、`alignment`、`phoneme_alphabet` | 歌詞の項目 | [歌詞](lang-lyrics.md#settings) |
 | `source_start`、`source_end`、`length`、`reverse`、`mute`、`fade_in`、`fade_out`、`repeat`、`crossfade`、`duration`、`curve`、`source_tempo`、`stretch`、`transpose`、`formant` | オーディオクリップの項目 | [オーディオクリップ](lang-audio.md#settings) |
+| `take`、`comp` | テイクと、鳴らすテイクの並び | [オーディオクリップ](lang-audio.md#takes) |
 | `format`、`normalize`、`dither`、`tail_limit`、`tracks`、`tap`、`dither_seed`、`deterministic_dsp` | オーディオの書き出しの項目 | [書き出しの設定](lang-output.md#render) |
 | `ppq`、`mpe` | MIDIの書き出しの項目 | [書き出しの設定](lang-output.md#midi) |
 | `state`、`files`、`slots` | プラグインの状態 | [ほかのファイルを読み込む](lang-import.md#state) |

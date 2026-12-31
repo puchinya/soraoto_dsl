@@ -97,9 +97,15 @@ export type Common =
   | Span & { kind: "voice"; name: Word; pattern: Pattern }
   | Span & { kind: "voicing"; value: Expr }
   | Span & { kind: "free"; items: (FreeNote | Bad)[] }
-  | Span & { kind: "audio"; items: (Clip | Bad)[] };
+  | Span & { kind: "audio"; items: (Clip | Bad)[] }
+  | Takes;
 export type FreeNote = Span & { kind: "free_note"; at: Atom; sound: Pitch | Stack | Word & { kind: "lane" }; length: Atom; strength?: Word; attributes?: Attributes };
 export type Clip = Span & { kind: "clip"; at: Atom; file: Text; settings?: Settings };
+export type Takes = Span & { kind: "takes"; items: (Take | Comp | Span & { kind: "crossfade"; value: Expr } | Bad)[] };
+export type Take = Span & { kind: "take"; name: Word; items: (Clip | Bad)[] };
+/** `take` is `_` for silence. */
+export type CompRow = Span & { kind: "row"; at: Atom; take: Word };
+export type Comp = Span & { kind: "comp"; items: (CompRow | Bad)[] };
 export type Cells = Word & { kind: "cells" } | Hold;
 export type Lane = Span & { kind: "lane"; name: Word; bars: (Bar<Cells> | Repeat<Cells>)[] };
 export type PatternItem = Common | Unit | Strength | Bar<NoteItem> | Repeat<NoteItem> | Tail<NoteItem> | Lane | Ref | Bad;

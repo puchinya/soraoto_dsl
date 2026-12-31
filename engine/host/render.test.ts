@@ -76,7 +76,7 @@ const base = song(four), silent = song(four, { level: 0 }), whole = await render
   const moved = [0, 1, 4.5, 100.25].map((by) => JSON.stringify(cut(song(four.map(([b, w]) => [b + by, w])), 133.7).map((p) => p.request)));
   check("a request does not tell where the phrase lies", moved.every((m) => m === moved[0]));
   {
-    const asks = (kind: "none" | "tempo" | "position", plan: Partial<Plan>, at: number[]) => {
+    const asks = (kind: "none" | "tempo" | "position" | undefined, plan: Partial<Plan>, at: number[]) => {
       const made = song(at.map((b) => [b, ["sa", "ku"]])), tempo = plan.tempo ?? [[0, null, 120, 120, 0]];
       // Beats to samples, by small steps, and back.
       const bpm = (b: number) => { const [from, to, x, y] = tempo.findLast((s) => s[0] <= b)!; return to === null ? x : x + (y - x) * (b - from) / (to - from); }, table = [0];
@@ -86,7 +86,7 @@ const base = song(four), silent = song(four, { level: 0 }), whole = await render
       return phrasesOf({ ...made.plan, ...plan, tempo }, 0, { ...d, renderer: { ...d.renderer!, timeline: kind } }, { params: {} }, c).map((p) => p.request);
     };
     const steps: Partial<Plan> = { tempo: [[0, 4, 120, 120, 0], [4, 5, 120, 60, 1], [5, null, 60, 60, 0]], meter: [[0, 4, 4], [13, 3, 4]] }, where = (r: ReturnType<typeof asks>[number]) => JSON.stringify([r.timeline!.meters.map((m) => [m.at, m.numerator]), r.timeline!.position]);
-    check("without need a request has no tempo", asks("none", steps, [0, 12]).every((r) => r.timeline === null));
+    check("without need a request has no tempo", asks("none", steps, [0, 12]).every((r) => r.timeline === null) && JSON.stringify(asks(undefined, steps, [0, 12])) === JSON.stringify(asks("none", steps, [0, 12])));
     const [flat, ramp, late] = asks("position", steps, [0, 4, 12]), v = ramp.timeline!.tempo.values;
     check("a renderer gets the tempo over time", v.length === ramp.parameters[0].values.length && v[0] === 120 && v[10] < 120 && v[10] > 60 && v.at(-1) === 60 && flat.timeline!.tempo.values.every((x) => x === 120), v.join());
     check("and the meters and its position", where(flat) === '[[[0,4]],{"beat":0,"bar_beat":0}]' && where(late) === '[[[0,4],[48000,3]],{"beat":12,"bar_beat":12}]', where(late));
@@ -296,7 +296,7 @@ await Promise.all([
 {
   // Nothing runs that was not allowed, and broken packages are refused.
   const refused = async (source: Partial<Source>) => { const made = song(four); Object.assign(made.sources[0], source); return e.load(made.plan, made.sources).then(() => "", (x) => String(x.message)); };
-  { const own = descriptorOf(code), told = (timeline: any) => { try { checkRenderer({ ...own, renderer: { ...own.renderer!, timeline } }, files); return true; } catch { return false; } }; check("a renderer says what it needs of the tempo", ["none", "tempo", "position"].every(told) && !told(undefined) && !told("bar")); }
+  { const own = descriptorOf(code), told = (timeline: any) => { try { checkRenderer({ ...own, renderer: { ...own.renderer!, timeline } }, files); return true; } catch { return false; } }; check("a renderer says what it needs of the tempo", [undefined, null, "none", "tempo", "position"].every(told) && !told("bar")); }
   const messages = [await refused({ renderer: undefined }), await refused({ renderer: { id: "x", files: new Map() } }), await refused({ module: tone })];
   check("a renderer and its descriptor belong together", messages.every((m, i) => [/no renderer\/main\.js/, /no renderer\/main\.js/, /does not name/][i].test(m)), messages.join("; "));
   const broken = await rendered(song(four, { more: { renderer: { id: "y", files: new Map([["renderer/main.js", new Blob(["export default 3"])]]) } } })).then(() => "", (x) => String(x.message));

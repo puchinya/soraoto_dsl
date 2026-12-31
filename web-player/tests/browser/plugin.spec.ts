@@ -113,7 +113,8 @@ test("files, presets and the page of the screen come back, and a song with files
   await dev.getByRole("tab", { name: "More" }).click(); await expect(dev.getByText("Add a model to read it")).toBeVisible();
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button(dev, /^Add a file/).click()]);
   await chooser.setFiles({ name: "m.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(64, 200) });
-  await expect(dev.getByText("m.bin")).toBeVisible();
+  // The message while it is being added has the name, too. Only the list has what is kept.
+  await expect(dev.locator(".ui-files li", { hasText: "m.bin" })).toBeVisible();
   await expect(page.locator("#syncBtn, .status, footer").last()).toBeVisible(); await expect.poll(() => page.getByText("Saved", { exact: true }).count()).toBeGreaterThan(0);
   await page.reload(); await page.getByRole("dialog").getByText("Sketches", { exact: true }).click(); await expect(page.locator('[data-clip="A/Lead"]')).toBeVisible(); await show(page, "Lead");
   await expect(dev.getByRole("tab", { name: "More" })).toHaveAttribute("aria-selected", "true"); await expect(dev.getByText("m.bin")).toBeVisible();

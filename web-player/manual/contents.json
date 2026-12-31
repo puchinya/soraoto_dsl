@@ -386,7 +386,11 @@
               "ノーマライズ",
               "無音",
               "試聴",
-              "サンプル"
+              "サンプル",
+              "テイク",
+              "コンプ",
+              "コンピング",
+              "フラット化"
             ],
             "en": [
               "audio",
@@ -402,7 +406,10 @@
               "silence",
               "listen",
               "sample",
-              "import"
+              "import",
+              "take",
+              "comp",
+              "flatten"
             ]
           }
         },
@@ -2473,7 +2480,10 @@
               "stretch",
               "formant",
               "タイムストレッチ",
-              "フォルマント"
+              "フォルマント",
+              "takes",
+              "comp",
+              "テイク"
             ],
             "en": [
               "audio",
@@ -2485,7 +2495,9 @@
               "crossfade",
               "source_tempo",
               "stretch",
-              "formant"
+              "formant",
+              "takes",
+              "comp"
             ]
           }
         },

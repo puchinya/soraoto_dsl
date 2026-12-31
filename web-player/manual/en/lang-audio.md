@@ -92,6 +92,27 @@ A clip that begins or ends in the middle of its file gets a fade of 3 ms there, 
 audio { 1.1 "audio/drums.wv" { source_start: 1s  fade_in { duration: 0ms } } }
 ```
 
+## Takes and the comp {#takes}
+
+`takes` holds several recordings of the same place, and says which of them is heard where. To do this on the screen, see [Choose the best of several takes](audio-clips.md#takes).
+
+```syntax
+takes {
+  take A { 1.1 "audio/vocal-1.wv" }
+  take B { 1.1 "audio/vocal-2.wv" { gain: -2db } }
+  crossfade: 20ms
+  comp { 1.1 A  3.1 B  4.3 _  5.1 A }
+}
+```
+
+- `take name { … }` has clips, written as in `audio`, with all the same settings.
+- `comp` is a row of `place take`. That take is heard from there to the next place. `_` is silence.
+- Nothing is heard before the first place. The last take goes on to the end of its sound.
+- Where the take changes, the two overlap for the time of `crossfade`, with the place in the middle. It is `5ms` if you leave it out. With `0ms` they do not overlap.
+- The `crossfade` gets shorter by itself when a part is too short for it.
+- A part has one `takes`. It can stand beside `audio`.
+- Outside of `takes`, the words `take`, `comp` and `crossfade` are free to use as names.
+
 ## Notes {#notes}
 
 - The tempo of the song does not change the speed of audio without `source_tempo`.

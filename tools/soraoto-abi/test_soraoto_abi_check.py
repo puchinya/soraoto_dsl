@@ -261,6 +261,7 @@ class Static(unittest.TestCase):
             return out.getvalue()
 
         self.assertEqual(abi.check(packed(descriptor(), "renderer/main.js", "resources/a"), static_only=True)[1], "pass")
+        self.assertEqual(abi.check(packed(descriptor(lambda d: d["renderer"].pop("timeline")), "renderer/main.js", "resources/a"), static_only=True)[1], "pass")
         tone = (MODULES / "tone.wasm").read_bytes()
         for rule, text, data in (
             ("package", "needs a package", descriptor()),
@@ -279,7 +280,6 @@ class Static(unittest.TestCase):
             ("descriptor", "unknown parameter", descriptor(lambda d: d["renderer"].update(parameters=[99]))),
             ("descriptor", "control_hz", descriptor(lambda d: d["renderer"].update(control_hz=0))),
             ("descriptor", "timeout_ms", descriptor(lambda d: d["renderer"].update(timeout_ms=600_001))),
-            ("descriptor", "timeline", descriptor(lambda d: d["renderer"].pop("timeline"))),
             ("descriptor", "timeline", descriptor(lambda d: d["renderer"].update(timeline="bar"))),
         ):
             with self.subTest(text):
