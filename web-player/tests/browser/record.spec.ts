@@ -1,5 +1,12 @@
 // Recording. What the song lets out goes straight back into the input, so the recording has to be the song again, at the same places. Nobody hears it.
 import { type Page, expect, test } from "@playwright/test";
+import { catalog } from "../../scripts/songs.ts";
+import { compile } from "../../../engine/compiler/index.ts";
+import { parse } from "../../../engine/compiler/parser.ts";
+import { filesOf } from "../../src/core/recording/place.ts";
+import { applied } from "../../src/edit/check.ts";
+import { addRecording } from "../../src/edit/record.ts";
+import { waveOf } from "../wave.ts";
 import { complains } from "./complaints.ts";
 import { exported } from "./export.ts";
 
@@ -172,4 +179,51 @@ test("the key R gets a track ready, records with a count-in and stops, also over
   await page.locator('[data-tab="record"]').click();
   await record(page).click(); await seconds(page, 0); await page.waitForTimeout(700); await page.locator("#playBtn").click();
   await kept(page);
+});
+
+test("when the browser keeps no more, the recording ends and what came before stays", async ({ page }) => {
+  await ready(page);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put; let rows = 0;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: any) { if (this.name === "recorded" && ++rows > 2) throw new DOMException("full", "QuotaExceededError"); return put.apply(this, a); } as any;
+  });
+  await record(page).click();
+  await says(page, "record.unwritten");
+  // Nothing of the last second is missing, as it was still in memory.
+  const [, n, d] = /1\.1 "audio\/Voice\.wv" \{ source_start: 1s {2}length: (\d+)\/(\d+)/.exec(await text(page))!; expect(+n / +d * 2).toBeGreaterThan(1.5);
+  await expect(record(page)).toHaveAttribute("aria-pressed", "false"); await expect(page.locator("#leftTitle")).toHaveCount(0);
+});
+
+test("monitoring and measuring ask first, and a measure that hears nothing changes nothing", async ({ page }) => {
+  await ready(page);
+  const box = page.locator("#monitor"), ask = page.locator("dialog[open]");
+  await box.click(); await ask.getByRole("button", { name: "Cancel" }).click(); await expect(box).not.toBeChecked();
+  await box.click(); await ask.getByRole("button", { name: "Turn on" }).click(); await expect(box).toBeChecked(); await expect(page.locator(".record-panel")).toContainText("Use headphones");
+  await box.click(); await expect(box).not.toBeChecked();
+  await page.locator("#nextLate").fill("33"); await page.locator("#nextLate").press("Tab");
+  await page.locator("#measureLate").click(); await ask.getByRole("button", { name: "Cancel" }).click(); await expect(page.locator("#measureLate")).toBeEnabled();
+  await page.locator("#measureLate").click(); await ask.getByRole("button", { name: "Play the sounds" }).click();
+  await says(page, "record.heardNone"); await expect(page.locator("#nextLate")).toHaveValue("33");
+});
+
+test("a long recording sounds the same over the files that it is cut into", async ({ page }) => {
+  const rate = 48000, base = 1_000_064, clock = { sampleAt: (b: number) => b * 24000, beatAt: (n: number) => n / 24000 };
+  /** A song of one file, cut as if each part of it were a file of its own. */
+  const song = (most: number) => {
+    const text = `title: "Long"\ntempo: 120\ntrack Voice {\n  audio {\n  }\n}\nsection A 4 {\n}\n`, cuts = filesOf([{ at: 0, to: 16, from: base }], rate, clock, most * rate, [0, 4, 8, 12]), read = compile(text, { catalog }).song;
+    return { files: cuts.length, text: applied(text, addRecording(text, parse(text).file, read, "Voice", [cuts.flatMap((c) => c.clips.map((x) => ({ path: "audio/long.wv", at: x.at, beats: x.beats, start: x.zero + (c.from - base) / rate + 1, rise: x.rise, fall: x.fall })))])) };
+  };
+  await page.locator('[data-whole="Voice"]').click();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Add an audio file" }).first().click()]);
+  await chooser.setFiles({ name: "long.wav", mimeType: "audio/wav", buffer: Buffer.from(await waveOf({ kind: "f32", channels: 1, frames: 10 * rate, sampleRate: rate, value: (i) => 0.4 * Math.sin(i / 20) + 0.2 * Math.sin(i / 3.1) }).arrayBuffer()) });
+  await expect(page.locator("#status")).toContainText("Placed long.wv", { timeout: 20_000 });
+  const sounds: Float32Array[] = [];
+  for (const [most, files] of [[20, 1], [4, 4]]) {
+    const next = song(most); expect(next.files).toBe(files);
+    await page.locator(".cm-content").click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.insertText(next.text); await page.waitForTimeout(900);
+    sounds.push(samples((await exported(page, { "Bit depth": "32" }, 30_000)).bytes).data);
+  }
+  const [one, cut] = sounds; let worst = 0, loud = 0;
+  for (let i = 0; i < 7.9 * rate; i++) { worst = Math.max(worst, Math.abs(one[i] - cut[i])); loud = Math.max(loud, Math.abs(one[i])); }
+  expect(loud).toBeGreaterThan(0.2); expect(worst).toBeLessThan(1e-6);
 });
