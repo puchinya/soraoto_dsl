@@ -156,7 +156,7 @@ fn check_services(d: &Value) {
         assert!(list(r, "parameters").iter().all(known), "descriptor: renderer.parameters has an unknown parameter");
         assert!(r["control_hz"].as_u64().is_some_and(|n| (1..=1000).contains(&n)), "descriptor: renderer.control_hz is from 1 to 1000");
         assert!(r["timeout_ms"].as_u64().is_some_and(|n| (1..=600_000).contains(&n)), "descriptor: renderer.timeout_ms is from 1 to 600000");
-        assert!(["none", "tempo", "position"].iter().any(|t| r["timeline"] == *t), "descriptor: renderer.timeline is none, tempo or position");
+        assert!(r["timeline"].is_null() || ["none", "tempo", "position"].iter().any(|t| r["timeline"] == *t), "descriptor: renderer.timeline is none, tempo or position");
         assert!(r["phonemes"].is_null() || r["phonemes"].is_boolean(), "descriptor: renderer.phonemes is true or false");
     }
     let targets = some("state_targets");
@@ -389,10 +389,10 @@ mod tests {
             "audio_buses": [{"id": 3, "direction": "input", "role": "rendered"}], "parameters": [],
             "renderer": {"bus_id": 3, "parameters": [], "control_hz": 50, "timeout_ms": 1000, "timeline": timeline},
         });
-        for good in ["none", "tempo", "position"] {
-            check_services(&with(good.into()));
+        for good in [Value::Null, "none".into(), "tempo".into(), "position".into()] {
+            check_services(&with(good));
         }
-        for wrong in [Value::Null, "bar".into(), true.into()] {
+        for wrong in [Value::from("bar"), true.into()] {
             assert!(std::panic::catch_unwind(|| check_services(&with(wrong.clone()))).is_err(), "{wrong}");
         }
     }

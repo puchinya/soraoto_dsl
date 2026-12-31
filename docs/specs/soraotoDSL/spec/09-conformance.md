@@ -669,7 +669,7 @@ Pluginを動かさず、通信もせずに、名前と全文を文字のまま�
 descriptorのrendererと/renderer/main.jsの片方だけのパッケージの拒否
 信頼していない合成器を、追加のときも読み込みのときも動かさない
 timelineがpositionの合成器への要求だけが、曲の中での位置を含む
-timelineのないdescriptorと、決めていない値の拒否
+timelineのないdescriptorをnoneとして扱うことと、決めていない値の拒否
 テンポか拍子が途中で変わるフレーズと、pickupから始まるフレーズで、要求のテンポ、拍子、位置が曲と一致する
 テンポを変えると、timelineがnoneでない合成器のフレーズだけを要求し直す
 1つの音符の編集で、そのフレーズだけを要求し直す

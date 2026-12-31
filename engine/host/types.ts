@@ -124,7 +124,7 @@ export interface Descriptor {
   state_schema?: Record<"song" | "user", { path: string; type: string; description: string; min?: number | null; max?: number | null; values?: string[] | null; required: boolean }[]> | null;
   audio_buses: AudioBus[];
   event_buses: { id: number; direction: "input" | "output"; dialects?: string[] }[];
-  renderer?: { bus_id: number; parameters: number[]; control_hz: number; timeout_ms: number; timeline: "none" | "tempo" | "position"; repeatable?: boolean | null; phonemes?: boolean | null } | null;
+  renderer?: { bus_id: number; parameters: number[]; control_hz: number; timeout_ms: number; timeline?: "none" | "tempo" | "position" | null; repeatable?: boolean | null; phonemes?: boolean | null } | null;
   factory_presets: { id: number; meta: { name: string } }[];
   io_modes: string[];
   process_modes: string[];
