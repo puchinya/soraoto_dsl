@@ -18,6 +18,8 @@ async function registered(set?: Parameters<Broker["code"]>[0]) {
   assert.deepEqual(await o.line.ask({ code: code.code }), { code: true, reason: null });
   return { ...o, code: code.code, tag: code.tag, number: code.id };
 }
+/** The limiters count by the minutes of the clock, so what they are to refuse has to be in one of them. */
+async function oneMinute() { const left = 60_000 - Date.now() % 60_000; if (left < 5000) await new Promise((r) => setTimeout(r, left + 50)); }
 let asked = 0;
 const relay = async (l: Line) => { const n = ++asked, r = await l.ask({ relay: n }); assert.equal(r.relay, n); return r.value; };
 const all = async (sql: string) => (await b.db.prepare(sql).all()).results;
@@ -120,8 +122,7 @@ test("the limits of a room", async () => {
 });
 
 test("one address may not connect without end", async () => {
-  // The limiter counts by the minutes of the clock, so all of this has to be in one of them.
-  const left = 60_000 - Date.now() % 60_000; if (left < 5000) await new Promise((r) => setTimeout(r, left + 50));
+  await oneMinute();
   const id = newRoom().id, ends = [];
   for (let i = 0; i < 31; i++) ends.push(await (await b.line(id, `2001:db8::${i.toString(16)}`)).end());
   assert.deepEqual([ends[0], ends[30]], [4404, 4429]);
@@ -171,6 +172,7 @@ test("wrong codes are not heard for long", async () => {
   await b.sleep(o.id);
   assert.equal((await o.line.ask({ code: right.code })).reason, "many");
   // The same address with new rooms.
+  await oneMinute();
   const reasons = [];
   for (let i = 0; i < 4; i++) { const r = await own(b, newRoom(), "10.9.9.9"); for (let k = 0; k < 3; k++) reasons.push((await r.line.ask({ code: newCode() })).reason); }
   assert.deepEqual([reasons[9], reasons[10], reasons[11]], ["wrong", "many", "many"]);
@@ -186,6 +188,7 @@ test("the credentials", async () => {
   assert.equal(w.reason, "none"); assert.equal(w.until, null); assert.ok(w.servers.every((s: any) => s.urls.every((u: string) => u.startsWith("stun:")) && !s.credential));
   assert.equal(b.cloud.issued.length, before);
   b.cloud.down.add("turn"); assert.equal((await relay(o.line)).reason, "unreachable"); b.cloud.down.clear();
+  await oneMinute();
   const greedy = await registered();
   for (let i = 0; i < 10; i++) assert.equal((await relay(greedy.line)).reason, null);
   assert.equal((await relay(greedy.line)).reason, "many");
