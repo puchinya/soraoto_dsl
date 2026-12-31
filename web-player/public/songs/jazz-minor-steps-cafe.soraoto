@@ -6,7 +6,7 @@ meter: 4/4
 key: C.minor
 
 track Lead {
-  sound: SuperSynth.concert_flute
+  sound: SoraotoSynth.concert_flute
   gain: 5.9db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 180hz  comp_threshold: -22db  comp_ratio: 2.5 }
@@ -15,7 +15,7 @@ track Lead {
 }
 
 track Vibes {
-  sound: SuperSynth.vibraphone
+  sound: SoraotoSynth.vibraphone
   gain: 3.1db  pan: 0.3
   effects {
     ChannelStrip { hpf_freq: 160hz }
@@ -24,7 +24,7 @@ track Vibes {
 }
 
 track Guitar {
-  sound: SuperSynth.jazz_guitar
+  sound: SoraotoSynth.jazz_guitar
   gain: 5.2db  pan: -0.35
   effects {
     ChannelStrip { hpf_freq: 110hz  lpf_freq: 8khz  low_freq: 250hz  low_gain: -3db  high_freq: 2.5khz }
@@ -33,8 +33,8 @@ track Guitar {
 }
 
 track Bass {
-  sound: SuperSynth.upright_bass
-  gain: 4.3db
+  sound: SoraotoSynth.upright_bass
+  gain: 6.3db
   effects {
     ChannelStrip { hpf_freq: 38hz  mid_freq: 800hz  mid_gain: 4db  comp_threshold: -22db  comp_ratio: 3 }
   }

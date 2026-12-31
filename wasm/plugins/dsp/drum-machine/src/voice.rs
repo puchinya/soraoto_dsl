@@ -1,6 +1,6 @@
 //! One hit: a skin whose pitch falls, a plate or bar of many partials, and noise in eight bands.
 use soraoto_dsp::{math::{cos, exp, sin, sine_turns_x4}, rng::Noise, simd::F32x4, Zeroed};
-use soraoto_physical::{Bank, Tuning};
+use crate::resonator::{Bank, Tuning};
 
 pub const BLOCK: usize = 64;
 /// Groups of four partials.

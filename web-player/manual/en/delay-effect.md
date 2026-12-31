@@ -12,7 +12,7 @@ With a note length for `time`, the echo fits the beat. A dotted eighth (`1/8d`) 
 title: "Delay example"
 tempo: 110
 
-track Pluck { sound: SuperSynth.bright_pluck  effects { Delay { time: 1/8d  feedback: 0.4  mix: 0.25 } } }
+track Pluck { sound: SoraotoSynth.bright_pluck  effects { Delay { time: 1/8d  feedback: 0.4  mix: 0.25 } } }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 2 { Pluck { @8 a4:2 c5:2 e5:2 d5:2 | c5:4 _:4 | } }

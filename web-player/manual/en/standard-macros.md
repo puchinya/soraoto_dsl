@@ -18,7 +18,7 @@ Varies the start and the velocity of notes a little. The same `seed` always give
 ```soraoto example=macro-humanize
 title: "Humanize"
 tempo: 96
-track Keys { sound: SuperSynth.ep_keys }
+track Keys { sound: SoraotoSynth.ep_keys }
 section A 4 { Keys { @8 loop { [c4 e g]*8 | } } |> Humanize(timing: 12ms, velocity: 0.1, seed: 3) }
 ```
 
@@ -33,7 +33,7 @@ Moves the start of notes to the nearest line of a grid. Their length stays.
 ```soraoto example=macro-quantize
 title: "Quantize"
 tempo: 100
-track Lead { sound: SuperSynth.soft_lead }
+track Lead { sound: SoraotoSynth.soft_lead }
 section A 1 { Lead { free { 1.1+1/64 c4 1/8  1.2-1/64 e4 1/8  1.3+1/48 g4 1/8  1.4 c5 1/8 } } |> Quantize(grid: 1/16) }
 ```
 
@@ -62,8 +62,8 @@ Changes the pitch. All notes move by the same amount, whatever the key is.
 ```soraoto example=macro-transpose
 title: "Transpose"
 tempo: 108
-track Lead { sound: SuperSynth.soft_lead }
-track High { sound: SuperSynth.glockenspiel  gain: -8db }
+track Lead { sound: SoraotoSynth.soft_lead }
+track High { sound: SoraotoSynth.glockenspiel  gain: -8db }
 section A 2 {
   Lead { @8 c4 e g e a g e d | c4:4 g4:4 | }
   High = Lead |> Transpose(12st)
@@ -82,7 +82,7 @@ Plays every n-th note louder.
 ```soraoto example=macro-accent
 title: "Accent"
 tempo: 112
-track Arp { sound: SuperSynth.soft_pluck }
+track Arp { sound: SoraotoSynth.soft_pluck }
 section A 2 { Arp { @16 !mp loop { c4 e g c5 g4 e c4 e g c5 g4 e c4 e g c5 | } } |> Accent(every: 3, amount: 1.6) }
 ```
 
@@ -103,7 +103,7 @@ Plays the notes of a chord one by one.
 ```soraoto example=macro-arpeggio
 title: "Arpeggio"
 tempo: 112
-track Arp { sound: SuperSynth.arp_sparkle }
+track Arp { sound: SoraotoSynth.arp_sparkle }
 section A 4 { chords { C | Am | F | G | }  Arp = chords |> Arpeggio(rate: 1/16, order: up_down, octaves: 2) }
 ```
 
@@ -118,7 +118,7 @@ Holds one low note for each chord.
 ```soraoto example=macro-bass-root
 title: "BassRoot"
 tempo: 90
-track Bass { sound: SuperSynth.fretless_bass }
+track Bass { sound: SoraotoSynth.fretless_bass }
 section A 4 { chords { C | G/B | Am | F | }  Bass = chords |> BassRoot(octave: 2) }
 ```
 
@@ -133,7 +133,7 @@ A jazz bass that walks through the root, the third, the fifth, and a note that l
 ```soraoto example=macro-walking-bass
 title: "WalkingBass"
 tempo: 132
-track Bass { sound: SuperSynth.upright_bass }
+track Bass { sound: SoraotoSynth.upright_bass }
 section A 4 { chords { Dm7 | G7 | Cmaj7 | A7 | }  Bass = chords |> WalkingBass(octave: 2) }
 ```
 
@@ -149,7 +149,7 @@ Chooses the notes of each chord so that the fingers move little from the one bef
 ```soraoto example=macro-piano-voicing
 title: "PianoVoicing"
 tempo: 80
-track Piano { sound: SuperSynth.concert_grand }
+track Piano { sound: SoraotoSynth.concert_grand }
 section A 4 { chords { Cmaj7 | Am7 | Dm7 | G7 | }  Piano = chords |> PianoVoicing(range: c3..c5) }
 ```
 
@@ -165,7 +165,7 @@ The same notes as PianoVoicing, a little softer. Good for long pads.
 ```soraoto example=macro-pad-voicing
 title: "PadVoicing"
 tempo: 72
-track Pad { sound: SuperSynth.warm_pad }
+track Pad { sound: SoraotoSynth.warm_pad }
 section A 4 { chords { Am | F | C | G | }  Pad = chords |> PadVoicing(range: c3..c5, voices: 5) }
 ```
 
@@ -182,7 +182,7 @@ Chooses a shape that a guitar can play, with its strings and frets. The track ne
 ```soraoto example=macro-guitar-voicing
 title: "GuitarVoicing"
 tempo: 84
-track Guitar { sound: SuperSynth.nylon_guitar  performance: guitar }
+track Guitar { sound: SoraotoSynth.nylon_guitar  performance: guitar }
 section A 4 { chords { G | D | Em | C | }  Guitar = chords |> GuitarVoicing(style: open) }
 ```
 
@@ -198,6 +198,6 @@ Strums the shapes of GuitarVoicing, one string after another. It always follows 
 ```soraoto example=macro-guitar-strum
 title: "GuitarStrum"
 tempo: 104
-track Guitar { sound: SuperSynth.acoustic_guitar  performance: guitar }
+track Guitar { sound: SoraotoSynth.acoustic_guitar  performance: guitar }
 section A 4 { chords { G | D | Em | C | }  Guitar = chords |> GuitarVoicing() |> GuitarStrum(style: custom, rhythm: "D.DUDUDU") }
 ```

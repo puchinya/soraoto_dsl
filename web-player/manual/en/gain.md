@@ -13,7 +13,7 @@ An effect that changes only the volume. The tone stays the same.
 title: "Gain example"
 tempo: 90
 
-track Pad { sound: SuperSynth.warm_pad  effects { Gain { gain: -6db } } }
+track Pad { sound: SoraotoSynth.warm_pad  effects { Gain { gain: -6db } } }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {

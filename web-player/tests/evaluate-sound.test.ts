@@ -15,7 +15,7 @@ let seed = 1;
 const noise = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 30 - 1; };
 /** A song whose bars have two seconds each, with these sounds in its channels. The last one is the master. */
 async function heard(bars: number, channels: Record<string, Sound | { post: Sound; dry: Sound; wet: Sound }>, { tail = 0, notes = "", sizes = [65536] } = {}): Promise<Heard> {
-  const names = Object.keys(channels), { song } = await compileSong(`tempo: 120\n${names.slice(0, -1).map((n) => `track ${n} { sound: SuperSynth.mono_lead }`).join("\n")}\nsection A ${bars} { ${notes} }`);
+  const names = Object.keys(channels), { song } = await compileSong(`tempo: 120\n${names.slice(0, -1).map((n) => `track ${n} { sound: SoraotoSynth.mono_lead }`).join("\n")}\nsection A ${bars} { ${notes} }`);
   const list = barsOf(song), at = [...list.map((b) => b.from), list.at(-1)!.to].map((b) => Math.round(secondsAt(song, b) * RATE));
   const table = ([l, r]: Sound, between: boolean) => { const m = new Meter(at, l.length, between); for (let i = 0, k = 0; i < l.length; k++) { const n = sizes[k % sizes.length]; m.write(l.subarray(i, i + n), r.subarray(i, i + n)); i += n; } return m.end(); };
   return { song, range: { from: 1, to: bars }, at, tail: tail > 0, channels: names.map((name, i) => { const last = i === names.length - 1, c = channels[name]; return { name, kind: last ? "master" : "track", tables: "post" in c ? { post: table(c.post, last), dry: table(c.dry, false), wet: table(c.wet, false) } : { post: table(c, last) } }; }) };
@@ -128,7 +128,7 @@ test("one sound: how fast it comes and how long it rings", async () => {
 });
 
 test("bars, sections and seconds, with a pickup and another meter", async () => {
-  const { song } = await compileSong("tempo: 60\nmeter: 3/4\ntrack L { sound: SuperSynth.mono_lead }\nsection A 2 { L { pickup { c4 } c4:3 | d4:3 | } }\nsection B 1 { L { e4:3 | } }\narrangement { A B A }"), bars = barsOf(song);
+  const { song } = await compileSong("tempo: 60\nmeter: 3/4\ntrack L { sound: SoraotoSynth.mono_lead }\nsection A 2 { L { pickup { c4 } c4:3 | d4:3 | } }\nsection B 1 { L { e4:3 | } }\narrangement { A B A }"), bars = barsOf(song);
   assert.deepEqual([bars[0].bar, bars[0].to - bars[0].from], [0, 1], JSON.stringify(bars));
   assert.deepEqual(rangeOf(song, { section: "A 2" }), { from: 4, to: 5 }); assert.deepEqual(rangeOf(song, { section: "B" }), { from: 3, to: 3 });
   assert.match((rangeOf(song, { section: "C" }) as { error: string }).error, /A 1, B, A 2/); assert("error" in rangeOf(song, { from_bar: 9 })); assert("error" in rangeOf(song, { from_bar: 1, to_bar: 4 }, { from: 1, to: 2 }));

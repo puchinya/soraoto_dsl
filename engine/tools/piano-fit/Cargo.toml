@@ -1,9 +1,0 @@
-[package]
-name = "piano-fit"
-version.workspace = true
-edition.workspace = true
-publish.workspace = true
-
-[dependencies]
-soraoto-grand-piano = { path = "../../crates/soraoto-grand-piano", features = ["tune"] }
-serde_json = { version = "1", features = ["preserve_order"] }

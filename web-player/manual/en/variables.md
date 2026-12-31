@@ -39,8 +39,8 @@ key: E.minor
 
 let riff = { @8 e2 e2 g2 e2 a2 g2 e2 d2 | }
 
-track Bass { sound: SuperSynth.picked_bass  gain: -6db }
-track Lead { sound: SuperSynth.pulse_lead  gain: -14db }
+track Bass { sound: SoraotoSynth.picked_bass  gain: -6db }
+track Lead { sound: SoraotoSynth.pulse_lead  gain: -14db }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {

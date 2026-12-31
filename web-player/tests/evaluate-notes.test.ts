@@ -10,7 +10,7 @@ import { barsOf } from "../src/core/evaluate/places.ts";
 import { tonesOf } from "../src/core/evaluate/score.ts";
 import { keyOf } from "../../engine/compiler/chords.ts";
 
-const TRACKS = ["Lead", "Keys", "Bass"].map((n) => `track ${n} { sound: SuperSynth.mono_lead }`).join("\n");
+const TRACKS = ["Lead", "Keys", "Bass"].map((n) => `track ${n} { sound: SoraotoSynth.mono_lead }`).join("\n");
 async function made(body: string, head = "key: C.major") {
   const source = `tempo: 120\n${head}\n${TRACKS}\ntrack Drums { sound: DrumMachine.pop }\n${body}`, out = await compileSong(source), bars = barsOf(out.song), wrong = out.diagnostics.filter((d) => d.severity === "error");
   assert.deepEqual(wrong.map((d) => d.message), []);

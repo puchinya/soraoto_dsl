@@ -68,7 +68,7 @@ macro SoftOffbeats($input: Notes, $level: Norm = 0.5) -> Notes {
   }
 }
 
-track Keys { sound: SuperSynth.ep_keys }
+track Keys { sound: SoraotoSynth.ep_keys }
 section A 4 {
   Keys { @8 loop { c4 e g e a g e g | } } |> SoftOffbeats(0.4)
 }
@@ -99,8 +99,8 @@ macro OnlyHigh($input: Notes, $from: Pitch) -> Notes {
   return $input |> filter |$n| { $n.pitch >= $from }
 }
 
-track Lead { sound: SuperSynth.soft_pluck }
-track Bell { sound: SuperSynth.kalimba  gain: -8db }
+track Lead { sound: SoraotoSynth.soft_pluck }
+track Bell { sound: SoraotoSynth.kalimba  gain: -8db }
 section A 4 {
   Lead { @4 loop { a4 c5 e4 g4 | } } |> Echo(delay: 3/16)
   Bell = Lead |> OnlyHigh(a4) |> Transpose(12st)
@@ -152,7 +152,7 @@ macro Stabs($input: Chords, $length: BeatDuration = 1/8) -> Notes {
   }
 }
 
-track Keys { sound: SuperSynth.ep_keys }
+track Keys { sound: SoraotoSynth.ep_keys }
 section A 4 {
   chords { Cmaj7 | Am7 | Dm7 | G7 | }
   Keys = chords |> Stabs(1/16)

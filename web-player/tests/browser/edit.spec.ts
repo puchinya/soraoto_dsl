@@ -176,10 +176,10 @@ test("another sound asks before it deletes the curves that it cannot use", async
   await page.keyboard.insertText("\nsection Z 1 { Keys { c4:4 | } Keys.sound.filter_cutoff { 1khz -> 2khz | } Keys.gain { -6db -> 0db | } }\n");
   await has(page, "Keys.sound.filter_cutoff"); await page.locator('[data-channel="Keys"]').first().click(); await button(page, "Change the instrument").click();
   // Nothing is lost, so nothing is asked.
-  await swap("SuperSynth.warm_pad"); await has(page, "SuperSynth.warm_pad", "Keys.sound.filter_cutoff"); await expect(ask).toBeHidden();
-  await swap("DrumMachine.pop"); await expect(ask).toContainText("Automation: Keys.sound.filter_cutoff"); await button(ask, "Cancel").click(); await expect(ask).toBeHidden(); await has(page, "SuperSynth.warm_pad", "Keys.sound.filter_cutoff");
+  await swap("SoraotoSynth.warm_pad"); await has(page, "SoraotoSynth.warm_pad", "Keys.sound.filter_cutoff"); await expect(ask).toBeHidden();
+  await swap("DrumMachine.pop"); await expect(ask).toContainText("Automation: Keys.sound.filter_cutoff"); await button(ask, "Cancel").click(); await expect(ask).toBeHidden(); await has(page, "SoraotoSynth.warm_pad", "Keys.sound.filter_cutoff");
   await swap("DrumMachine.pop"); await button(ask, "Delete and change").click(); await expect(ask).toBeHidden(); await has(page, "Keys.gain"); expect(await text(page)).not.toMatch(/filter_cutoff|warm_pad/);
-  await button(page, "Undo").click(); await has(page, "SuperSynth.warm_pad", "Keys.sound.filter_cutoff");
+  await button(page, "Undo").click(); await has(page, "SoraotoSynth.warm_pad", "Keys.sound.filter_cutoff");
 });
 
 test("the arrangement", async ({ page }) => {
@@ -257,11 +257,11 @@ test("a note follows its chord, and the ruler opens the chord", async ({ page })
 test("sound, effects, connections and automation", async ({ page }) => {
   await tab(page, "sound");
   await page.locator("[data-effect=sound] header select").selectOption("ep_keys");
-  await has(page, "SuperSynth.ep_keys");
+  await has(page, "SoraotoSynth.ep_keys");
   // A knob turns with the keys and takes a number.
   const knob = page.locator("[data-effect=sound] [role=slider]").first();
   await knob.focus(); await page.keyboard.press("ArrowUp");
-  await has(page, /SuperSynth\.ep_keys \{ *\w+: /);
+  await has(page, /SoraotoSynth\.ep_keys \{ *\w+: /);
   await page.locator('#pluginsBtn').click();
   await page.locator(".browser input[type=search]").fill("Delay");
   await page.locator(".browser .pi", { hasText: /^Delay$/ }).dblclick();
@@ -409,7 +409,7 @@ test("shared modules", async ({ page }) => {
 
 /** Puts a song in place of the open one. */
 const write = async (page: Page, song: string) => { await page.locator(".cm-content").first().click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.insertText(song); await expect.poll(() => text(page)).toBe(song); /* The screen follows after a short rest. */ await page.waitForTimeout(600); await sound(page); };
-const SONG = 'title: "R"\ntempo: 120\nkey: C.major\ntrack Keys { sound: SuperSynth.concert_grand }\ntrack Drums { sound: DrumMachine.pop }\nsection A 8 {\n  Keys { @4 c4:4 | d4:4 | e4:4 | f4:4 | g4:4 | a4:4 | b4:4 | c5:4 | }\n  Drums { @16\n    Kick: x............... | %*7 |\n    Snare: ....x........... | %*7 |\n  }\n}\narrangement { A }\n';
+const SONG = 'title: "R"\ntempo: 120\nkey: C.major\ntrack Keys { sound: SoraotoSynth.concert_grand }\ntrack Drums { sound: DrumMachine.pop }\nsection A 8 {\n  Keys { @4 c4:4 | d4:4 | e4:4 | f4:4 | g4:4 | a4:4 | b4:4 | c5:4 | }\n  Drums { @16\n    Kick: x............... | %*7 |\n    Snare: ....x........... | %*7 |\n  }\n}\narrangement { A }\n';
 const band = async (page: Page, x: number) => { const box = (await page.locator(".roll").boundingBox())!; await page.mouse.click(box.x + x, box.y + 41); };
 
 test("bars repeat and get a name, in the piano roll and with drums", async ({ page }) => {

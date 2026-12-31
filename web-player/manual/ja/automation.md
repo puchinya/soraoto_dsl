@@ -63,7 +63,7 @@ title: "少しずつ明るく"
 tempo: 124
 key: A.minor
 
-track Synth { sound: SuperSynth.supersaw_lead  gain: -10db }
+track Synth { sound: SoraotoSynth.supersaw_lead  gain: -10db }
 master { effects { Limiter { ceiling: -1db } } }
 
 section Rise 4 {

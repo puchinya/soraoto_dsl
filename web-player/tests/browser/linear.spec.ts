@@ -5,7 +5,7 @@ import { complains } from "./complaints.ts";
 import { exported } from "./export.ts";
 
 const RATE = 48000, file = async (name: string, seconds = 5) => ({ name, mimeType: "audio/wav", buffer: Buffer.from(await waveOf({ kind: "s16", channels: 1, frames: seconds * RATE, sampleRate: RATE, value: (i) => 0.6 * Math.sin(i / 20) * Math.abs(Math.sin(i / 9000)) }).arrayBuffer()) });
-const SONG = `title: "Line"\ntempo: 120\nmeter: 4/4\n\ntrack Voice {\n  audio {\n  }\n}\n\ntrack Keys {\n  sound: SuperSynth.concert_grand\n}\n\nsection A 2 {\n  Keys { c4 d e f | g2 c | }\n}\nsection B 2 {\n  Keys { c5 b4 a g | c1 | }\n}\narrangement { A B A }\n`;
+const SONG = `title: "Line"\ntempo: 120\nmeter: 4/4\n\ntrack Voice {\n  audio {\n  }\n}\n\ntrack Keys {\n  sound: SoraotoSynth.concert_grand\n}\n\nsection A 2 {\n  Keys { c4 d e f | g2 c | }\n}\nsection B 2 {\n  Keys { c5 b4 a g | c1 | }\n}\narrangement { A B A }\n`;
 const choose = async (page: Page, click: () => Promise<void>, files: Parameters<import("@playwright/test").FileChooser["setFiles"]>[0]) => { const [chooser] = await Promise.all([page.waitForEvent("filechooser"), click()]); await chooser.setFiles(files); };
 const status = (page: Page, text: string | RegExp) => expect(page.locator("#status")).toContainText(text, { timeout: 20_000 }), whole = (page: Page) => page.locator('[data-whole="Voice"]'), item = (page: Page, name: string | RegExp) => page.getByRole("menuitem", { name }).click();
 const text = (page: Page) => page.locator(".cm-content").innerText(), clipsIn = async (page: Page) => (await text(page)).split("\n").map((l) => l.trim()).filter((l) => /^\d+\.\d+.*\.wv/.test(l)), tool = (page: Page, name: string) => page.locator(".audio-tools").getByRole("button", { name, exact: true });
@@ -99,7 +99,7 @@ test("a track of the sections becomes a linear one, and back with one step", asy
   await undo(page); await expect(page.locator('[data-clip="A/Voice"]')).toBeVisible(); expect(await clipsIn(page)).toEqual(['1.1 "audio/v.wv"']);
 });
 
-const BIG = `title: "Big"\ntempo: 120\ntrack Voice {\n  audio {\n    1.1 "audio/take.wv"\n    9.1 "audio/take.wv"\n    170.1 "audio/take.wv"\n  }\n}\n${Array.from({ length: 9 }, (_, i) => `track T${i} {\n  sound: SuperSynth.concert_grand\n}\n`).join("")}${["Intro", "Verse", "Pre", "Chorus", "Bridge", "Solo", "Outro"].map((n) => `section ${n} 8 {\n${Array.from({ length: 9 }, (_, i) => `  T${i} { ${"c4 d e f | ".repeat(8)}}\n`).join("")}}\n`).join("")}arrangement { Intro Verse Pre Chorus Verse Pre Chorus Bridge Solo Chorus Chorus Verse Pre Chorus Solo Verse Pre Chorus Chorus Outro }\n`;
+const BIG = `title: "Big"\ntempo: 120\ntrack Voice {\n  audio {\n    1.1 "audio/take.wv"\n    9.1 "audio/take.wv"\n    170.1 "audio/take.wv"\n  }\n}\n${Array.from({ length: 9 }, (_, i) => `track T${i} {\n  sound: SoraotoSynth.concert_grand\n}\n`).join("")}${["Intro", "Verse", "Pre", "Chorus", "Bridge", "Solo", "Outro"].map((n) => `section ${n} 8 {\n${Array.from({ length: 9 }, (_, i) => `  T${i} { ${"c4 d e f | ".repeat(8)}}\n`).join("")}}\n`).join("")}arrangement { Intro Verse Pre Chorus Verse Pre Chorus Bridge Solo Chorus Chorus Verse Pre Chorus Solo Verse Pre Chorus Chorus Outro }\n`;
 for (const [name, width, height] of [["desktop", 1280, 800], ["phone", 390, 844]] as const) for (const theme of ["dark", "light"]) test(`a big song fits a ${name}, ${theme}`, async ({ page }) => {
   await add(page);
   await page.locator(".cm-content").click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.insertText(BIG);

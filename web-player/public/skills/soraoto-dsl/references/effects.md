@@ -4,7 +4,7 @@
 
 ```soraoto
 track Guitar {
-  sound: SuperSynth.driven_guitar
+  sound: SoraotoSynth.driven_guitar
   effects { NoiseGate.guitar_hum  Distortion.crunch { drive: 14db }  Chorus.subtle }
 }
 ```

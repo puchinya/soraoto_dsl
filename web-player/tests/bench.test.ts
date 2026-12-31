@@ -15,9 +15,9 @@ import { TASKS } from "../bench/tasks.ts";
 const GOOD = `title: "T"
 tempo: 96
 key: A.minor
-track Lead { sound: SuperSynth.soft_lead }
-track Keys { sound: SuperSynth.ep_keys  gain: -6db }
-track Bass { sound: SuperSynth.pluck_bass }
+track Lead { sound: SoraotoSynth.soft_lead }
+track Keys { sound: SoraotoSynth.ep_keys  gain: -6db }
+track Bass { sound: SoraotoSynth.pluck_bass }
 track Drums { sound: DrumMachine.pop }
 section Verse 4 { chords { Am | F | C | G | } Lead { a4:4 | c5:4 | g4:4 | b4:4 | } Bass { a1:4 | f1:4 | c2:4 | g1:4 | } }
 section Chorus 4 { chords { F | G | Am | Am | } Lead { c5:4 | d5:4 | c5:4 | a4:4 | } Keys { [f3 a3 c4]:4 | [g3 b3 d4]:4 | [a3 c4 e4]:4 | % | } Drums { @4 Kick: x.x. | % | % | % | } }

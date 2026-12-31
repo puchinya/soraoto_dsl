@@ -19,7 +19,7 @@ macro Swell($input: Notes, $seed: Int) -> Notes {
   }
 }
 
-track Pluck { sound: SuperSynth.soft_pluck  gain: -4db }
+track Pluck { sound: SoraotoSynth.soft_pluck  gain: -4db }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {

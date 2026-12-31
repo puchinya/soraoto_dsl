@@ -13,9 +13,9 @@ title: "奏法"
 tempo: 100
 key: A.minor
 
-track Guitar { sound: SuperSynth.clean_guitar  performance: guitar { frets: 22 } }
-track Bass { sound: SuperSynth.slap_bass  performance: bass { default_technique: slap } }
-track Piano { sound: SuperSynth.concert_grand  gain: -4db }
+track Guitar { sound: SoraotoSynth.clean_guitar  performance: guitar { frets: 22 } }
+track Bass { sound: SoraotoSynth.slap_bass  performance: bass { default_technique: slap } }
+track Piano { sound: SoraotoSynth.concert_grand  gain: -4db }
 
 section A 4 {
   Guitar { @8 loop { a3{ string: 3 fret: 2 } c4{ technique: hammer } d4 e4{ technique: slide } a4:2{ bend_curve: curve { 0st -> 2st ease_out 2st } } _:2 | } }
@@ -38,7 +38,7 @@ section A 4 {
 
 | 音源 | 音が変わるもの |
 |---|---|
-| SuperSynth | ギターとベースの`technique`、`articulation`、ピッチの動き、`sustain`と`sostenuto`のペダル |
+| SoraotoSynth | ギターとベースの`technique`、`articulation`、ピッチの動き、`sustain`と`sostenuto`のペダル |
 | DrumMachine | `Hat`などの開閉 |
 
 ほかの項目も、値の種類と範囲は調べます。標準の音源が対応していない奏法を書くと、警告が出ることがあります。[追加したプラグイン](plugins.md)では、もっと多くの項目が使えることもあります。

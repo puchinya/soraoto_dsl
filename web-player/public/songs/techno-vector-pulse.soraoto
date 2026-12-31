@@ -6,7 +6,7 @@ meter: 4/4
 key: C.minor
 
 track Lead {
-  sound: SuperSynth.acid_bass { filter_cutoff: 1.8khz }
+  sound: SoraotoSynth.acid_bass { filter_cutoff: 1.8khz }
   gain: 1.6db
   effects {
     ChannelStrip { hpf_freq: 220hz  mid_freq: 2khz  mid_gain: 2db  comp_threshold: -24db  comp_ratio: 4 }
@@ -16,7 +16,7 @@ track Lead {
 }
 
 track Rumble {
-  sound: SuperSynth.sub_bass
+  sound: SoraotoSynth.sub_bass
   gain: 5.6db
   effects {
     ChannelStrip { hpf_freq: 28hz }
@@ -26,7 +26,7 @@ track Rumble {
 }
 
 track Bass {
-  sound: SuperSynth.reese_bass
+  sound: SoraotoSynth.reese_bass
   gain: 6.7db
   effects {
     ChannelStrip { hpf_freq: 90hz  comp_threshold: -22db  comp_ratio: 3 }
@@ -36,7 +36,7 @@ track Bass {
 }
 
 track Stabs {
-  sound: SuperSynth.chord_stab
+  sound: SoraotoSynth.chord_stab
   gain: -4.6db  pan: 0.25
   effects {
     ChannelStrip { hpf_freq: 260hz  width: 1.5 }
@@ -46,7 +46,7 @@ track Stabs {
 }
 
 track Drone {
-  sound: SuperSynth.ring_texture
+  sound: SoraotoSynth.ring_texture
   gain: 8.1db  pan: -0.3
   effects {
     ChannelStrip { hpf_freq: 180hz  width: 1.6 }
@@ -55,7 +55,7 @@ track Drone {
 }
 
 track Pad {
-  sound: SuperSynth.dark_pad
+  sound: SoraotoSynth.dark_pad
   gain: -3.6db
   effects {
     ChannelStrip { hpf_freq: 140hz  width: 1.5 }
@@ -65,7 +65,7 @@ track Pad {
 }
 
 track Riser {
-  sound: SuperSynth.noise_riser
+  sound: SoraotoSynth.noise_riser
   gain: 4.5db
   effects {
     ChannelStrip { hpf_freq: 300hz  width: 1.6 }

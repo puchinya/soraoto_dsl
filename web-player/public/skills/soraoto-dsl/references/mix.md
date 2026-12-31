@@ -2,7 +2,7 @@
 
 ```soraoto
 track Lead {
-  sound: SuperSynth.mono_lead { portamento: 25ms }
+  sound: SoraotoSynth.mono_lead { portamento: 25ms }
   gain: 2db  pan: -0.1
   effects { ChannelStrip { hpf_freq: 110hz  comp_ratio: 3 } }
   send { Room: -13db }
@@ -10,7 +10,7 @@ track Lead {
 track LeadDouble = Lead { pan: 0.3 }
 track Drums { sound: DrumMachine.pop }
 track Bass {
-  sound: SuperSynth.picked_bass
+  sound: SoraotoSynth.picked_bass
   duck { Drums.Kick: -6db { attack: 3ms  release: 190ms } }
 }
 bus Room { effects { Reverb.room { mix: 1.0 } } }

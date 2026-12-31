@@ -1,10 +1,10 @@
 // The sounds that a new track can begin with, in groups for the eye. The catalog has all of them.
-const synth = (names: string) => names.split(" ").map((n) => `SuperSynth.${n}`);
+const synth = (names: string) => names.split(" ").map((n) => `SoraotoSynth.${n}`);
 export const STARTERS: { key: string; names: string[] }[] = [
   { key: "drums", names: "pop rock studio edm lofi".split(" ").map((n) => `DrumMachine.${n}`) },
-  { key: "bass", names: synth("picked_bass round_bass pluck_bass synth_bass sub_bass acid_bass reese_bass finger_bass slap_bass fretless_bass upright_bass") },
+  { key: "bass", names: synth("picked_bass round_bass pluck_bass synth_bass sub_bass acid_bass reese_bass finger_bass slap_bass fretless_bass upright_bass acoustic_bass") },
   { key: "keys", names: synth("concert_grand ep_keys soft_keys lofi_keys ep_bell organ_keys organ_drawbar harpsichord clavinet church_organ celesta accordion") },
-  { key: "guitar", names: synth("acoustic_guitar acoustic_guitar_fingerstyle acoustic_guitar_bright nylon_guitar clean_guitar driven_guitar jazz_guitar ukulele banjo mandolin koto shamisen sitar") },
+  { key: "guitar", names: synth("acoustic_guitar acoustic_guitar_fingerstyle acoustic_guitar_bright nylon_guitar twelve_string_guitar clean_guitar driven_guitar jazz_guitar ukulele mandolin banjo open_back_banjo tenor_banjo koto shamisen sitar") },
   { key: "lead", names: synth("mono_lead soft_lead supersaw_lead octave_lead pulse_lead vintage_lead") },
   { key: "strings", names: synth("strings_wide synth_strings string_pad choir_pad vocal_ah violin viola cello contrabass pizzicato_strings tremolo_strings choir_aah choir_ooh") },
   { key: "wind", names: synth("brass_pop pop_brass warm_brass chord_stab sax_warm flute_air trumpet trombone french_horn tuba concert_flute piccolo recorder pan_flute shakuhachi clarinet oboe bassoon alto_sax tenor_sax harmonica") },

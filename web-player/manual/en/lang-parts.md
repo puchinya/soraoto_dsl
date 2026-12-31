@@ -13,8 +13,8 @@ title: "How a part is built"
 tempo: 108
 key: A.minor
 
-track Piano { sound: SuperSynth.concert_grand }
-track Lead { sound: SuperSynth.soft_lead  gain: -4db }
+track Piano { sound: SoraotoSynth.concert_grand }
+track Lead { sound: SoraotoSynth.soft_lead  gain: -4db }
 
 section A 4 {
   Piano {

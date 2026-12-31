@@ -13,9 +13,9 @@ It loops: no long intro, no fade, and the last bar leads back to the first. It s
 title: "Battle Sketch"
 tempo: 152
 key: E.minor
-track Lead { sound: SuperSynth.pulse_lead  gain: 3db }
-track Strings { sound: SuperSynth.synth_strings  gain: 1db }
-track Bass { sound: SuperSynth.synth_bass  gain: 3db }
+track Lead { sound: SoraotoSynth.pulse_lead  gain: 3db }
+track Strings { sound: SoraotoSynth.synth_strings  gain: 1db }
+track Bass { sound: SoraotoSynth.synth_bass  gain: 3db }
 track Drums { sound: DrumMachine.rock  gain: 0db }
 master { effects { Limiter { input_gain: 3db } } }
 section Loop 4 {

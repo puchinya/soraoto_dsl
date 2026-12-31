@@ -22,7 +22,7 @@ title: "Distortion example"
 tempo: 112
 
 track Bass {
-  sound: SuperSynth.finger_bass
+  sound: SoraotoSynth.finger_bass
   effects { Distortion { mode: saturation  drive: 24db  low_cut: 250hz  tone: 3500hz  mix: 0.45 } }
 }
 master { effects { Limiter { ceiling: -1db } } }

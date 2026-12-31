@@ -9,8 +9,8 @@ title: "How to write notes"
 tempo: 100
 key: C.major
 
-track Lead { sound: SuperSynth.soft_lead  gain: -8db }
-track Keys { sound: SuperSynth.ep_keys  gain: -10db }
+track Lead { sound: SoraotoSynth.soft_lead  gain: -8db }
+track Keys { sound: SoraotoSynth.ep_keys  gain: -10db }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {

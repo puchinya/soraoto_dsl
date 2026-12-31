@@ -14,7 +14,7 @@ Put one on a bus and send several tracks to it, and they seem to play in the sam
 title: "Reverb example"
 tempo: 76
 
-track Piano { sound: SuperSynth.concert_grand  gain: -8db  send { Hall: -10db } }
+track Piano { sound: SoraotoSynth.concert_grand  gain: -8db  send { Hall: -10db } }
 bus Hall { effects { Reverb.hall { mix: 1.0  predelay: 30ms } } }
 master { effects { Limiter { ceiling: -1db } } }
 

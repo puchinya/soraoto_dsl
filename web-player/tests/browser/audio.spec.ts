@@ -8,7 +8,7 @@ import { exported } from "./export.ts";
 
 const RATE = 48000, FRAMES = 60_000, value = (i: number, c: number) => 0.5 * Math.sin((i * (c + 1)) / 20);
 const file = async (name: string, more: Partial<WaveOptions> = {}) => ({ name, mimeType: "audio/wav", buffer: Buffer.from(await waveOf({ kind: "f32", channels: 2, frames: FRAMES, sampleRate: RATE, value, ...more }).arrayBuffer()) });
-const SONG = `title: "Take"\ntempo: 120\nmeter: 4/4\n\ntrack Voice {\n}\n\ntrack Keys {\n  sound: SuperSynth.concert_grand\n}\n\nsection A 2 {\n}\nsection B 2 {\n}\n`;
+const SONG = `title: "Take"\ntempo: 120\nmeter: 4/4\n\ntrack Voice {\n}\n\ntrack Keys {\n  sound: SoraotoSynth.concert_grand\n}\n\nsection A 2 {\n}\nsection B 2 {\n}\n`;
 const cell = (page: Page, name: string) => page.locator(`[data-clip="${name}"]`), item = (page: Page, name: string | RegExp) => page.getByRole("menuitem", { name }).click();
 const status = (page: Page, text: string | RegExp) => expect(page.locator("#status")).toContainText(text, { timeout: 20_000 }), wrong = (page: Page, text: string | RegExp) => expect(page.locator("#banner")).toContainText(text, { timeout: 20_000 });
 async function choose(page: Page, click: () => Promise<void>, files: Parameters<import("@playwright/test").FileChooser["setFiles"]>[0]) { const [chooser] = await Promise.all([page.waitForEvent("filechooser"), click()]); await chooser.setFiles(files); }

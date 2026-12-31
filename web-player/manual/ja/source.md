@@ -15,7 +15,7 @@ meter: 4/4
 key: C.major
 
 track Drums { sound: DrumMachine.pop }
-track Lead { sound: SuperSynth.soft_lead }
+track Lead { sound: SoraotoSynth.soft_lead }
 
 section A 2 {
   Drums {
@@ -36,10 +36,10 @@ section A 2 {
 `track`は楽器を、`section`は曲のひとまとまりを作ります。`section A 2`は、2小節のセクション「A」です。
 
 ```soraoto
-track Lead { sound: SuperSynth.soft_lead }
+track Lead { sound: SoraotoSynth.soft_lead }
 ```
 
-`sound:`の後が音色です。`SuperSynth.ep_keys`に変えると、エレクトリックピアノになります。
+`sound:`の後が音色です。`SoraotoSynth.ep_keys`に変えると、エレクトリックピアノになります。
 
 ## ノート {#notes}
 

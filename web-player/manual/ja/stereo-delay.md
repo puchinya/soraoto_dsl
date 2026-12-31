@@ -14,7 +14,7 @@
 title: "StereoDelayの例"
 tempo: 100
 
-track Lead { sound: SuperSynth.soft_lead  gain: -8db  send { Echo: -12db } }
+track Lead { sound: SoraotoSynth.soft_lead  gain: -8db  send { Echo: -12db } }
 bus Echo { effects { StereoDelay { time: 1/8d  ping_pong: true  mix: 1.0  feedback_high_pass: 300hz  feedback_low_pass: 5khz } } }
 master { effects { Limiter { ceiling: -1db } } }
 

@@ -14,7 +14,7 @@ let mute_a = { @8 [a2 e3]!mp{ gate: 0.66 technique: palm_mute } }
 let mute_g = { @8 [g2 d3]!mp{ gate: 0.66 technique: palm_mute } }
 
 track Lead {
-  sound: SuperSynth.supersaw_lead { filter_cutoff: 7khz }
+  sound: SoraotoSynth.supersaw_lead { filter_cutoff: 7khz }
   gain: 2.5db
   effects {
     ChannelStrip { hpf_freq: 180hz  mid_freq: 2.6khz  mid_gain: 2db  comp_threshold: -22db  comp_ratio: 3 }
@@ -23,7 +23,7 @@ track Lead {
 }
 
 track Solo {
-  sound: SuperSynth.vintage_lead
+  sound: SoraotoSynth.vintage_lead
   gain: 2.5db  pan: 0.05
   effects {
     ChannelStrip { hpf_freq: 180hz  mid_freq: 2.6khz  mid_gain: 2db  comp_threshold: -22db  comp_ratio: 3 }
@@ -32,7 +32,7 @@ track Solo {
 }
 
 track GuitarLeft {
-  sound: SuperSynth.driven_guitar
+  sound: SoraotoSynth.driven_guitar
   performance: guitar
   gain: 0.3db  pan: -0.75
   effects {
@@ -51,7 +51,7 @@ track GuitarLeft {
 }
 
 track GuitarRight {
-  sound: SuperSynth.driven_guitar { pluck_pick_position: 0.31  pluck_body_size: 0.6 }
+  sound: SoraotoSynth.driven_guitar { electric_guitar_pick_position: 0.2  electric_guitar_pick_hardness: 0.6 }
   performance: guitar
   gain: -1.4db  pan: 0.75
   effects {
@@ -70,7 +70,7 @@ track GuitarRight {
 }
 
 track Sparkle {
-  sound: SuperSynth.arp_sparkle
+  sound: SoraotoSynth.arp_sparkle
   gain: -7.7db  pan: -0.3
   effects {
     ChannelStrip { hpf_freq: 400hz }
@@ -80,7 +80,7 @@ track Sparkle {
 }
 
 track Organ {
-  sound: SuperSynth.organ_drawbar
+  sound: SoraotoSynth.organ_drawbar
   gain: -3.6db  pan: 0.25
   effects {
     ChannelStrip { hpf_freq: 220hz  width: 1.4 }
@@ -89,7 +89,7 @@ track Organ {
 }
 
 track Strings {
-  sound: SuperSynth.strings_wide
+  sound: SoraotoSynth.strings_wide
   gain: -2.9db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 220hz  high_gain: 2db }
@@ -98,7 +98,7 @@ track Strings {
 }
 
 track Bass {
-  sound: SuperSynth.picked_bass
+  sound: SoraotoSynth.picked_bass
   gain: 4.5db
   effects {
     ChannelStrip { hpf_freq: 35hz  mid_freq: 900hz  mid_gain: 3db  comp_threshold: -24db  comp_ratio: 4  low_freq: 300hz  low_gain: -4db  high_freq: 2.5khz  high_gain: 6db }

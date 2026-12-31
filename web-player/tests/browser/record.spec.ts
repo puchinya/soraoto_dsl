@@ -10,7 +10,7 @@ import { waveOf } from "../wave.ts";
 import { complains } from "./complaints.ts";
 import { exported } from "./export.ts";
 
-const SONG = `title: "Take one"\ntempo: 120\nmeter: 4/4\n\ntrack Voice {\n  audio {\n  }\n}\n\ntrack Keys {\n  sound: SuperSynth.concert_grand\n}\n\nsection A 2 {\n  Keys { c4 d e f | g2 c | }\n}\nsection B 2 {\n  Keys { c5 b4 a g | c1 | }\n}\narrangement { A B A }\n`;
+const SONG = `title: "Take one"\ntempo: 120\nmeter: 4/4\n\ntrack Voice {\n  audio {\n  }\n}\n\ntrack Keys {\n  sound: SoraotoSynth.concert_grand\n}\n\nsection A 2 {\n  Keys { c4 d e f | g2 c | }\n}\nsection B 2 {\n  Keys { c5 b4 a g | c1 | }\n}\narrangement { A B A }\n`;
 /** Takes the place of the microphone. */
 const rig = (page: Page) => page.addInitScript(() => {
   const w = window as any, connect = AudioNode.prototype.connect as any, taps = new WeakMap<BaseAudioContext, GainNode>(), songs = new WeakSet<AudioNode>(), Real = AudioWorkletNode, tap = (c: BaseAudioContext) => { let t = taps.get(c); if (!t) { t = c.createGain(); taps.set(c, t); } return t; };

@@ -17,7 +17,7 @@ macro Shape($input: Notes, $kind: String) -> Notes {
   }
 }
 
-track Keys { sound: SuperSynth.ep_keys  gain: -6db }
+track Keys { sound: SoraotoSynth.ep_keys  gain: -6db }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {

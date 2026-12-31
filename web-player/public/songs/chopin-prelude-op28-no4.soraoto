@@ -11,7 +11,7 @@ key: E.minor
 
 // Both hands play one piano, so their strings resonate together. The hands are balanced by touch.
 track Piano {
-  sound: SuperSynth.concert_grand
+  sound: SoraotoSynth.concert_grand
   gain: -1.5db
 }
 

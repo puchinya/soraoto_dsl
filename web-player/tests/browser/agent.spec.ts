@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { type Page, expect, test } from "@playwright/test";
 
-const SONG = 'title: "By Agent"\ntempo: 240\ntrack Lead { sound: SuperSynth.ep_keys }\nsection X 2 { Lead { @4 c4 d e f | g4:4 | } }\n';
+const SONG = 'title: "By Agent"\ntempo: 240\ntrack Lead { sound: SoraotoSynth.ep_keys }\nsection X 2 { Lead { @4 c4 d e f | g4:4 | } }\n';
 interface Tools { getTools(): Promise<{ name: string }[]>; executeTool(tool: object, input: object): Promise<string> }
 const names = (page: Page) => page.evaluate(async () => (await (document as unknown as { modelContext: Tools }).modelContext.getTools()).map((t) => t.name).sort());
 /** The page adds its tools one after the other. */
@@ -46,7 +46,7 @@ test("an agent chooses an effect, puts it into the song and sets it", async ({ p
   expect((await use(page, "list_sounds", { find: "overdrive" })).found.join("\n")).toContain("Distortion mode = overdrive: ");
   expect((await use(page, "list_sounds", { name: "Distortion", find: "drive" })).found.join("\n")).toMatch(/^drive: 0db\.\./m);
   const put = (from: string, to: string) => use(page, "edit_song", { edits: [{ old_text: from, new_text: to }] });
-  expect(await put("SuperSynth.ep_keys }", "SuperSynth.ep_keys  effects { NoiseGate.vocal Distortion.warmth Chorus.classic } }")).toEqual({ changed: true, revision: expect.any(String), ok: true });
+  expect(await put("SoraotoSynth.ep_keys }", "SoraotoSynth.ep_keys  effects { NoiseGate.vocal Distortion.warmth Chorus.classic } }")).toEqual({ changed: true, revision: expect.any(String), ok: true });
   expect(await put("Distortion.warmth", "Distortion.warmth { drive: 9db }")).toEqual({ changed: true, revision: expect.any(String), ok: true });
   expect(await put("drive: 9db", "drve: 9db")).toMatchObject({ changed: false });
   await expect(page.locator(".cm-content")).toContainText("drive: 9db");
@@ -80,7 +80,7 @@ test("an agent uses a plugin that the user installed, as long as it is switched 
   await menu.click(); await page.getByRole("menuitem", { name: "Switch off" }).click(); await expect.poll(found).toBeUndefined();
   await menu.click(); await page.getByRole("menuitem", { name: "Switch on" }).click(); await expect.poll(found).toEqual([line]);
   const { sound } = await use(page, "run_plugin_command", { name: "ExampleSketch", command: "shape", arguments: ["square"] });
-  expect(await use(page, "create_song", { text: `${line}\n${SONG.replace("SuperSynth.ep_keys", sound)}` })).toMatchObject({ created: true, ok: true });
+  expect(await use(page, "create_song", { text: `${line}\n${SONG.replace("SoraotoSynth.ep_keys", sound)}` })).toMatchObject({ created: true, ok: true });
 });
 
 /** The files of the renders in the private folder of the browser, by the folder of their tab. Read anew when one goes away meanwhile. */
@@ -102,7 +102,7 @@ const decoded = (page: Page, data: string) => page.evaluate(async (data) => {
   const x = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer);
   return { channels: x.numberOfChannels, seconds: x.duration, peak: x.getChannelData(0).reduce((m, v) => Math.max(m, Math.abs(v)), 0) };
 }, data);
-const LONG = SONG.replace("tempo: 240", "tempo: 120").replace("SuperSynth.ep_keys }", "SuperSynth.ep_keys  effects { Reverb.room { mix: 0.2 } } }").replace("section X 2 { Lead { @4 c4 d e f | g4:4 | } }", "section X 4 { Lead { @4 c4 d e f | g4:4 | c5 b4 a g | c4:4 | } }");
+const LONG = SONG.replace("tempo: 240", "tempo: 120").replace("SoraotoSynth.ep_keys }", "SoraotoSynth.ep_keys  effects { Reverb.room { mix: 0.2 } } }").replace("section X 2 { Lead { @4 c4 d e f | g4:4 | } }", "section X 4 { Lead { @4 c4 d e f | g4:4 | c5 b4 a g | c4:4 | } }");
 
 test("an agent renders, measures, hears, compares and goes back, without a sound", async ({ page }) => {
   await page.goto("./"); await ready(page);
@@ -116,7 +116,7 @@ test("an agent renders, measures, hears, compares and goes back, without a sound
     const { content } = await use(page, "listen_to_song", { from_bar: 2, to_bar: 2, ...input }), about = JSON.parse(content[0].text), sound = await decoded(page, content[1].data);
     expect([content[1].type, content[1].mimeType, about.length_seconds]).toEqual(["audio", mimeType, seconds]); expect(sound.channels).toBe(channels); expect(Math.abs(sound.seconds - seconds)).toBeLessThan(0.02); expect(sound.peak).toBeGreaterThan(0.01);
   }
-  const tried = await done(page, "audition_sound", { sounds: ["SuperSynth.warm_pad", "SuperSynth.pluck_bass"] }); expect(tried.sounds.map((s: unknown[]) => s[0])).toEqual(["t1", "t2"]);
+  const tried = await done(page, "audition_sound", { sounds: ["SoraotoSynth.warm_pad", "SoraotoSynth.pluck_bass"] }); expect(tried.sounds.map((s: unknown[]) => s[0])).toEqual(["t1", "t2"]);
   await use(page, "edit_song", { edits: [{ old_text: "g4:4", new_text: "a4:4" }] }); expect((await done(page, "render_song")).render).toBe("r2");
   expect((await use(page, "compare_renders", { before: "r1" })).different_lines).toEqual([{ line: 4, was: expect.stringContaining("g4:4"), now: expect.stringContaining("a4:4") }]);
   expect(await use(page, "restore_render", { render: "r1" })).toMatchObject({ restored: true }); await expect(page.locator(".cm-content")).toContainText("g4:4"); await expect(page.locator("#status")).toHaveAttribute("data-status", "said.agentRestored");
@@ -247,7 +247,7 @@ test("two sounds change places without a step, and repeat without a click", asyn
 
 test("an agent measures a voice on the threads of the browser, mends a note and compares", async ({ page }) => {
   await page.goto("./"); await ready(page);
-  const song = (curve: string) => `title: "Sung"\ntempo: 240\ntrack Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" } }\nsection A 8 {\n  Vocal {\n    @2 c4 e | g4 a${curve} | g4 e | f4 d | g4 e | f4 d | g4 e | f4 d |\n  }\n}\n`;
+  const song = (curve: string) => `title: "Sung"\ntempo: 240\ntrack Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal { language: "ja-JP" } }\nsection A 8 {\n  Vocal {\n    @2 c4 e | g4 a${curve} | g4 e | f4 d | g4 e | f4 d | g4 e | f4 d |\n  }\n}\n`;
   const render = () => done(page, "render_song"), vocal = { about: "vocal", channel: "Vocal" };
   const made = await use(page, "create_song", { text: song("{ pitch_curve: curve { 0.7st 0.7st } }") }); expect(made).toMatchObject({ ok: true }); expect(await render()).toMatchObject({ render: "r1" });
   const whole = await use(page, "measure_song", vocal); expect(whole).toMatchObject({ render: "r1", notes: 16, pitch_measured: 16 });

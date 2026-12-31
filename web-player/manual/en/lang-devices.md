@@ -16,7 +16,7 @@ title: "Instruments and effects"
 tempo: 118
 key: D.minor
 
-let bright = SuperSynth.pulse_lead { filter_cutoff: 6khz }
+let bright = SoraotoSynth.pulse_lead { filter_cutoff: 6khz }
 let space = effects { Delay { time: 1/8d  mix: 0.2 }  Reverb.room { mix: 0.15 } }
 
 track Lead {
@@ -24,7 +24,7 @@ track Lead {
   gain: -10db
   effects { EQ { band1_enabled: true  band1_frequency: 200hz  band1_gain: -4db }  $space }
 }
-track Bass { sound: SuperSynth.synth_bass }
+track Bass { sound: SoraotoSynth.synth_bass }
 master { effects { Limiter } }
 
 section A 4 {
@@ -45,7 +45,7 @@ Later ones replace earlier ones. A control that you do not write keeps its value
 
 ## Instruments {#sound}
 
-They go into `sound:`. The standard ones are [SuperSynth](supersynth.md) and [DrumMachine](drummachine.md). Notes in a track without a `sound` are an error.
+They go into `sound:`. The standard ones are [SoraotoSynth](soraotosynth.md) and [DrumMachine](drummachine.md). Notes in a track without a `sound` are an error.
 
 ## Effects {#effects}
 
@@ -55,7 +55,7 @@ The standard effects are those in [the chapter on effects](channel-strip.md).
 
 ## Controls and values {#parameters}
 
-The names, ranges and choices are on the page of each [instrument](supersynth-controls.md) and [effect](eq.md).
+The names, ranges and choices are on the page of each [instrument](soraotosynth-controls.md) and [effect](eq.md).
 
 | Kind of value | How to write it |
 |---|---|
@@ -74,7 +74,7 @@ A value outside the range, an unknown name or a wrong unit is an error.
 
 | Form | Where to use it |
 |---|---|
-| `let bright = SuperSynth.… { … }` | `sound: $bright` |
+| `let bright = SoraotoSynth.… { … }` | `sound: $bright` |
 | `let echo = Delay { … }` | `effects { $echo }` |
 | `let space = effects { … }` | `effects { EQ  $space }` |
 

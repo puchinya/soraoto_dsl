@@ -26,6 +26,6 @@ test("the text beside the other attributes, which the compiler reads", () => {
   assert.equal(withOffsets("{ gate: 0.8  phoneme_offsets: [1ms] }", [0.002]), "{ gate: 0.8  phoneme_offsets: [2ms] }");
   assert.equal(withOffsets("{ phoneme_offsets: [1ms] }", []), "");
   assert.equal(withOffsets("{ gate: 0.8  phoneme_offsets: [1ms] }", [0]), "{ gate: 0.8 }");
-  const text = withOffsets("{ gate: 0.8 }", [-0.03, 0.0105]), { song, diagnostics } = compile(`track V { sound: SuperSynth.vocal_ah performance: vocal }\nsection A 1 { V { @1 c4${text} | } }`, { catalog });
+  const text = withOffsets("{ gate: 0.8 }", [-0.03, 0.0105]), { song, diagnostics } = compile(`track V { sound: SoraotoSynth.vocal_ah performance: vocal }\nsection A 1 { V { @1 c4${text} | } }`, { catalog });
   assert.deepEqual([diagnostics.map((d) => d.message), song.tracks[0].events[0].values.phoneme_offsets], [[], [-0.03, 0.0105]]);
 });

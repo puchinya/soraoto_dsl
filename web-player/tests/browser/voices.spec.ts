@@ -113,7 +113,7 @@ test("phonemes move below the piano roll", async ({ page }) => {
 
 test("an instrument without phonemes that move has no lane for them", async ({ page }) => {
   await open(page, "sa");
-  await page.locator(".cm-content").fill(song("sa").replace("sound: Singer", "sound: SuperSynth.vocal_ah").replace("c4 d", "c4{ phoneme_offsets: [-30ms] } d"));
+  await page.locator(".cm-content").fill(song("sa").replace("sound: Singer", "sound: SoraotoSynth.vocal_ah").replace("c4 d", "c4{ phoneme_offsets: [-30ms] } d"));
   await page.locator('[data-clip="A/Voice"]').click();
   const shown = page.getByRole("combobox", { name: "Parameter to show" });
   await expect(shown.locator("option", { hasText: "Volume" }).first()).toBeAttached();

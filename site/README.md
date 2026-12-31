@@ -11,7 +11,7 @@
 | `app.webp` | コンピューターの全体。ソース、セクション、ピアノロールを並べる | 2000×1250 |
 | `export.webp` | 「トラックをオーディオで書き出す」の窓 | 1440×1236 |
 | `phone-sections.webp`、`phone-notes.webp`、`phone-mixer.webp` | スマートフォンのセクション、ピアノロール、ミキサー | 780×1600 |
-| `mixer.webp`、`supersynth.webp` | マニュアルの図`mixer.webp`と`device-supersynth.webp`の写し(`web-player/manual/figures/ja/`) | 元と同じ |
+| `mixer.webp`、`soraotosynth.webp` | マニュアルの図`mixer.webp`と`device-soraotosynth.webp`の写し(`web-player/manual/figures/ja/`) | 元と同じ |
 
 ## 公開する場所
 

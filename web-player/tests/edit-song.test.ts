@@ -27,7 +27,7 @@ let soft = !p
 let riff = { @8 c4 e g e c e g e | }
 
 track Lead {
-  sound: SuperSynth.ep_keys { filter_cutoff: 2khz }
+  sound: SoraotoSynth.ep_keys { filter_cutoff: 2khz }
   gain: -3db  pan: 0.1
   effects {
     EQ { band1_gain: 1db }
@@ -36,7 +36,7 @@ track Lead {
   send { Room: -6db }
 }
 group Band {
-  track Bass { sound: SuperSynth.picked_bass  duck { Drums: -4db } }
+  track Bass { sound: SoraotoSynth.picked_bass  duck { Drums: -4db } }
   track Drums { sound: DrumMachine.pop }
 }
 bus Room { effects { Reverb { mix: 1.0 } } }
@@ -105,8 +105,8 @@ test("settings of the song, of tracks and of devices", () => {
   assert.deepEqual(changed(edit((s, f) => P.putItem(s, channelOf(f, "Lead"), "pan", null))), ["  gain: -3db"]);
   assert.match(edit((s, f) => P.putItem(s, channelOf(f, "Room"), "gain", "-1db")), /bus Room \{ effects \{ Reverb \{ mix: 1\.0 \} \}\n {2}gain: -1db\n\}/);
   const sound = (f: Song) => M.soundOf(channelOf(f, "Lead")) as A.Component, eq = (f: Song) => M.effectsOf(channelOf(f, "Lead"))[0] as A.Component;
-  assert.deepEqual(changed(edit((s, f) => P.putParameter(s, sound(f), "filter_cutoff", P.numberText(1500, "hz", "2khz")))), ["  sound: SuperSynth.ep_keys { filter_cutoff: 1.5khz }"]);
-  assert.deepEqual(changed(edit((s, f) => P.putParameter(s, sound(f), "filter_cutoff", null))), ["  sound: SuperSynth.ep_keys"]);
+  assert.deepEqual(changed(edit((s, f) => P.putParameter(s, sound(f), "filter_cutoff", P.numberText(1500, "hz", "2khz")))), ["  sound: SoraotoSynth.ep_keys { filter_cutoff: 1.5khz }"]);
+  assert.deepEqual(changed(edit((s, f) => P.putParameter(s, sound(f), "filter_cutoff", null))), ["  sound: SoraotoSynth.ep_keys"]);
   assert.deepEqual(changed(edit((s, f) => P.putParameter(s, eq(f), "band8_gain", "2db"))), ["    EQ { band1_gain: 1db  band8_gain: 2db }"]);
   assert.match(edit((s, f) => P.putBlock(s, channelOf(f, "Lead"), "humanize", "timing", "5ms")), /humanize \{ timing: 5ms \}/);
   for (const [v, unit, now, text] of [[0.02, "seconds", undefined, "20ms"], [0.35, "seconds", "200ms", "350ms"], [-6.04, "db", "0db", "-6.04db"], [440, "hz", undefined, "440hz"], [0.333, undefined, "0.1", "0.33"]] as const) assert.equal(P.numberText(v, unit, now), text);
@@ -137,12 +137,12 @@ test("another sound takes along only the curves that it can use", () => {
   const song = `let sweep = curve { 1khz -> 2khz | }
 let low = curve { -6db -> 0db | }
 track Lead {
-  sound: SuperSynth.ep_keys
+  sound: SoraotoSynth.ep_keys
   effects { Delay { mix: 0.1 } }
   modulate { sound.filter_cutoff: 500hz { lfo: sine  rate: 1/4 }  effects.Delay.mix: 0.2 { lfo: sine  rate: 1/2 } }
 }
 track Low = Lead { }
-track Bass { sound: SuperSynth.sub_bass  modulate { sound.filter_cutoff: 50hz { lfo: sine  rate: 1/4 } } }
+track Bass { sound: SoraotoSynth.sub_bass  modulate { sound.filter_cutoff: 50hz { lfo: sine  rate: 1/4 } } }
 section A 1 {
   Lead { c4:4 | }  Low { c3:4 | }  Bass { c2:4 | }
   Lead.sound.filter_cutoff: $sweep
@@ -159,11 +159,11 @@ arrangement { A }
   assert.match(next, /modulate \{ {1,2}effects\.Delay\.mix: 0\.2 \{ lfo: sine {2}rate: 1\/2 \} \}/);
   assert.ok(!/(Lead|Low)\.sound/.test(next) && /Bass\.sound\.filter_cutoff \{ 1khz -> 4khz/.test(next) && /sound\.filter_cutoff: 50hz/.test(next) && /Lead\.gain: \$low/.test(next));
   // A sound with the same parameters keeps all of them, and a block goes with its last entry.
-  assert.deepEqual([swap("SuperSynth.warm_pad").gone.length, wrongIn(swap("SuperSynth.warm_pad").text).length], [0, 0]);
+  assert.deepEqual([swap("SoraotoSynth.warm_pad").gone.length, wrongIn(swap("SoraotoSynth.warm_pad").text).length], [0, 0]);
   const alone = swap("DrumMachine.pop", song.replace("  effects.Delay.mix: 0.2 { lfo: sine  rate: 1/2 }", ""));
   assert.deepEqual([errors(patch(alone.text, alone.changes)), /effects \{ Delay \{ mix: 0\.1 \} \}\n\}/.test(patch(alone.text, alone.changes))], [[], true]);
   // A track that plays a shared sound has no curve of its own for it.
-  const both = song.replace("track Low = Lead { }", "track Low { sound: SuperSynth.sub_bass }\ninstrument Keys { sound: SuperSynth.ep_keys }"), text = patch(both, M.useShared(both, parse(both).file, "Lead", "Keys")), shared = M.removeUnfit(text, parse(text).file, "Lead", wrongIn(text), true);
+  const both = song.replace("track Low = Lead { }", "track Low { sound: SoraotoSynth.sub_bass }\ninstrument Keys { sound: SoraotoSynth.ep_keys }"), text = patch(both, M.useShared(both, parse(both).file, "Lead", "Keys")), shared = M.removeUnfit(text, parse(text).file, "Lead", wrongIn(text), true);
   assert.deepEqual([errors(patch(text, shared.changes)), shared.gone.map((g) => g.target)], [[], ["Lead.sound.filter_cutoff", "Lead.gain"]]);
 });
 
@@ -182,12 +182,12 @@ test("outputs of an instrument", () => {
   assert.deepEqual([ways(back), /outputs/.test(back)], [[], false]);
   assert.equal(edit((s, f) => M.setOutput(s, drums(f), "kick", null)), SONG);
   // Another sound has other outputs.
-  const text = patch(one, M.setSound(one, drums(parse(one).file), "SuperSynth.ep_keys")), { changes, gone } = M.removeUnfit(text, parse(text).file, "Drums", make(text).diagnostics.filter((d) => d.severity === "error"));
+  const text = patch(one, M.setSound(one, drums(parse(one).file), "SoraotoSynth.ep_keys")), { changes, gone } = M.removeUnfit(text, parse(text).file, "Drums", make(text).diagnostics.filter((d) => d.severity === "error"));
   assert.deepEqual([gone, /outputs/.test(patch(text, changes))], [[{ kind: "output", target: "Drums.kick" }], false]);
 });
 
 test("tracks, sections and their order", () => {
-  assert.match(edit((s, f) => S.addTrack(s, f, "Pad", "SuperSynth.warm_pad")), /\n\}\n\ntrack Pad \{\n {2}sound: SuperSynth\.warm_pad\n\}\nbus Room/);
+  assert.match(edit((s, f) => S.addTrack(s, f, "Pad", "SoraotoSynth.warm_pad")), /\n\}\n\ntrack Pad \{\n {2}sound: SoraotoSynth\.warm_pad\n\}\nbus Room/);
   assert.match(edit((s, f) => S.addBus(s, f, "Echo", "StereoDelay")), /bus Echo/);
   assert.match(edit((s, f) => S.addSection(s, f, "C", 8, "A")), /arrangement \{ A B\*2 A\(key: \+2\) C \}/);
   assert.match(edit((s, f) => S.copySection(s, f, "B", "B2")), /section B2 = A \{ Lead[^]*\{ A B\*2 B2 A/);

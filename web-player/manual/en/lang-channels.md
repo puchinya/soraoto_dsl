@@ -18,15 +18,15 @@ title: "Tracks and channels"
 tempo: 112
 key: F.major
 
-instrument Grand { sound: SuperSynth.concert_grand  gain: -4db  send { Hall: -14db } }
+instrument Grand { sound: SoraotoSynth.concert_grand  gain: -4db  send { Hall: -14db } }
 track Right { sound: Grand }
 track Left { sound: Grand }
 
 group Strings {
   gain: -6db
   apply: Humanize(timing: 8ms, velocity: 0.04, seed: 2)
-  track High { sound: SuperSynth.violin  pan: -0.3 }
-  track Low = High { sound: SuperSynth.cello  pan: 0.3 }
+  track High { sound: SoraotoSynth.violin  pan: -0.3 }
+  track Low = High { sound: SoraotoSynth.cello  pan: 0.3 }
 }
 bus Hall { effects { Reverb.hall { mix: 1.0 } } }
 master { effects { Limiter { ceiling: -1db } } }

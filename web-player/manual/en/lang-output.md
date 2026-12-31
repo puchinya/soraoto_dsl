@@ -14,8 +14,8 @@ title: "Settings for export"
 tempo: 100
 key: C.major
 
-track Lead { sound: SuperSynth.soft_lead }
-track Bass { sound: SuperSynth.finger_bass }
+track Lead { sound: SoraotoSynth.soft_lead }
+track Bass { sound: SoraotoSynth.finger_bass }
 
 render Main { format: wav  sample_rate: 44.1khz  bit_depth: 16bit  normalize: overload_only  tail_limit: 5s }
 render Stems { tracks: [Lead, Bass]  format: flac  tap: pre_fader }

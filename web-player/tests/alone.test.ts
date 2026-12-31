@@ -18,7 +18,7 @@ group Group {
   effects { Compressor }
   track V { mute: true  effects { Delay }  send { Room: -6db }  duck { Keys: -9db } }
 }
-track Keys { sound: SuperSynth.concert_grand  send { Room: -6db } }
+track Keys { sound: SoraotoSynth.concert_grand  send { Room: -6db } }
 section A 4 { Keys { @1 ( c4 | )*4 }  V { audio { ${clips} } } }`, { catalog, audio: () => info });
   assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []);
   const { problems: _, ...plan } = buildPlan(song, entries);

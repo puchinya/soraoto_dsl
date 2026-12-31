@@ -138,4 +138,4 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | [Scales](lang-song.md#keys) | `major`, `minor`, `natural_minor`, `harmonic_minor`, `melodic_minor`, `dorian`, `phrygian`, `lydian`, `mixolydian`, `locrian`, `major_pentatonic`, `minor_pentatonic`, `chromatic` |
 | [Units](lang-types.md#units) | `db`, `hz`, `khz`, `s`, `ms`, `st`, `cent`, `bpm`, `bit`, `beat`, `bar` |
 
-The names of controls are on the page of each [instrument](supersynth-controls.md) and [effect](eq.md). Those of drums are in [How to write drums](dsl-drums.md#lanes).
+The names of controls are on the page of each [instrument](soraotosynth-controls.md) and [effect](eq.md). Those of drums are in [How to write drums](dsl-drums.md#lanes).

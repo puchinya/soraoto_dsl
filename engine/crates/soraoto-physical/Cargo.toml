@@ -1,8 +1,0 @@
-[package]
-name = "soraoto-physical"
-version.workspace = true
-edition.workspace = true
-publish.workspace = true
-
-[dependencies]
-soraoto-dsp = { path = "../soraoto-dsp" }

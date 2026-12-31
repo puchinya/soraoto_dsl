@@ -6,7 +6,7 @@ meter: 4/4
 key: F.minor
 
 track Lead {
-  sound: SuperSynth.soft_lead
+  sound: SoraotoSynth.soft_lead
   gain: 2.1db
   effects {
     ChannelStrip { hpf_freq: 180hz  mid_freq: 2.6khz  mid_gain: 2db  comp_threshold: -22db  comp_ratio: 3 }
@@ -16,7 +16,7 @@ track Lead {
 }
 
 track Arp {
-  sound: SuperSynth.arp_sparkle
+  sound: SoraotoSynth.arp_sparkle
   gain: -3.8db  pan: -0.2
   effects {
     ChannelStrip { hpf_freq: 200hz  width: 1.4 }
@@ -26,7 +26,7 @@ track Arp {
 }
 
 track Chords {
-  sound: SuperSynth.analog_pad
+  sound: SoraotoSynth.analog_pad
   gain: 0.8db
   effects {
     ChannelStrip { hpf_freq: 160hz  width: 1.6 }
@@ -36,7 +36,7 @@ track Chords {
 }
 
 track Stabs {
-  sound: SuperSynth.chord_stab
+  sound: SoraotoSynth.chord_stab
   gain: -2.1db  pan: 0.3
   effects {
     ChannelStrip { hpf_freq: 300hz }
@@ -46,7 +46,7 @@ track Stabs {
 }
 
 track Bass {
-  sound: SuperSynth.synth_bass
+  sound: SoraotoSynth.synth_bass
   gain: 5.2db
   effects {
     ChannelStrip { hpf_freq: 34hz  comp_threshold: -24db  comp_ratio: 4 }
@@ -55,7 +55,7 @@ track Bass {
 }
 
 track Riser {
-  sound: SuperSynth.noise_riser
+  sound: SoraotoSynth.noise_riser
   gain: 3.5db
   effects {
     ChannelStrip { hpf_freq: 300hz  width: 1.6 }

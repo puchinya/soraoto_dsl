@@ -1246,7 +1246,7 @@ section Verse 4 {
   Double = Lead |> Transpose(12st)
 }
 track Arp {
-  sound: SuperSynth.soft_pluck
+  sound: SoraotoSynth.soft_pluck
   apply: Swing(amount: 0.6) |> Accent(every: 4)
 }
 ```
@@ -2895,7 +2895,7 @@ DATA_NUMBER = -?\d+(?:\.\d+(?:e-?\d+)?)?{BOUNDARY}
 ```soraoto invalid
 let riff { c4 | }
 let f($x) = $x |> map |$n, $i| $n
-track Lead { sound SuperSynth }
+track Lead { sound SoraotoSynth }
 track e4 { }
 fn half(x: Norm) -> Norm { x }
 ```
@@ -2931,7 +2931,7 @@ with
 
 ```soraoto
 let base = -3db
-track Lead { sound: SuperSynth.mono_lead  gain: ($base + 2db) }
+track Lead { sound: SoraotoSynth.mono_lead  gain: ($base + 2db) }
 ```
 
 `PATH`は、`名前.名前`の全体を1つの名前として解決する。`$名前`の後の`.名前`は項目を表す。

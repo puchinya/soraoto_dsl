@@ -6,7 +6,7 @@ meter: 4/4
 key: E.minor
 
 track Lead {
-  sound: SuperSynth.supersaw_lead { filter_cutoff: 7khz }
+  sound: SoraotoSynth.supersaw_lead { filter_cutoff: 7khz }
   gain: 1.4db
   effects {
     ChannelStrip { hpf_freq: 180hz  mid_freq: 2.6khz  mid_gain: 2db  comp_threshold: -22db  comp_ratio: 3 }
@@ -16,7 +16,7 @@ track Lead {
 }
 
 track Saws {
-  sound: SuperSynth.supersaw_lead { filter_cutoff: 4khz }
+  sound: SoraotoSynth.supersaw_lead { filter_cutoff: 4khz }
   gain: -7.3db
   effects {
     ChannelStrip { hpf_freq: 240hz  width: 1.7 }
@@ -26,7 +26,7 @@ track Saws {
 }
 
 track Arp {
-  sound: SuperSynth.bright_pluck
+  sound: SoraotoSynth.bright_pluck
   gain: -5.5db  pan: 0.3
   effects {
     ChannelStrip { hpf_freq: 350hz  low_freq: 450hz  low_gain: -6db  high_freq: 5khz  high_gain: 5db }
@@ -36,7 +36,7 @@ track Arp {
 }
 
 track Piano {
-  sound: SuperSynth.concert_grand
+  sound: SoraotoSynth.concert_grand
   gain: 1.9db
   effects {
     ChannelStrip {
@@ -52,7 +52,7 @@ track Piano {
 }
 
 track Pad {
-  sound: SuperSynth.dream_pad
+  sound: SoraotoSynth.dream_pad
   gain: -4.7db
   effects {
     ChannelStrip { hpf_freq: 180hz  width: 1.7 }
@@ -62,7 +62,7 @@ track Pad {
 }
 
 track Bass {
-  sound: SuperSynth.synth_bass
+  sound: SoraotoSynth.synth_bass
   gain: 5.4db
   effects {
     ChannelStrip { hpf_freq: 34hz  comp_threshold: -24db  comp_ratio: 4 }
@@ -71,7 +71,7 @@ track Bass {
 }
 
 track Riser {
-  sound: SuperSynth.noise_riser
+  sound: SoraotoSynth.noise_riser
   gain: 3.5db
   effects {
     ChannelStrip { hpf_freq: 300hz  width: 1.6 }

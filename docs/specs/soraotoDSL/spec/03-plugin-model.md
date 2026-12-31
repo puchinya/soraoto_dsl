@@ -13,7 +13,7 @@
 WASM Plugin は realtime/offline runtime extension の canonical model。
 
 ```text
-import plugin SuperSynth from "./plugins/super-synth.wasm"
+import plugin SoraotoSynth from "./plugins/soraoto-synth.wasm"
 import plugin SoraotoDelay from "./plugins/delay.wasm"
 ```
 
@@ -231,8 +231,8 @@ compatible_plugin_ids == descriptor.compatible_plugin_ids
 import:
 
 ```text
-import plugin SuperSynth
-from "./Suite.soraotobundle#net.vendor.super-synth"
+import plugin SoraotoSynth
+from "./Suite.soraotobundle#net.vendor.soraoto-synth"
 ```
 
 fragment は exact `plugin_id`。
@@ -1478,7 +1478,7 @@ identity comparison は ASCII byte exact / case-sensitive。
 例:
 
 ```text
-net.daradara.supersynth
+net.daradara.soraotosynth
 ```
 
 Pluginの識別は完全一致とし、グラフのノードと一緒に保存する。Pluginを置き換えるときは、DSLの識別を明示的に変える。`compatible_plugin_ids`は受け入れる元のIDを宣言し、`parameter_aliases`はオートメーションの参照を対応付けてよい。Hostは、置き換えたPluginに、現在の型付きのDSLの設定と`song`のステートを適用する。

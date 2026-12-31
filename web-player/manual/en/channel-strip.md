@@ -15,8 +15,8 @@ title: "ChannelStrip example"
 tempo: 100
 
 track Drums { sound: DrumMachine.pop  effects { ChannelStrip.drums } }
-track Bass { sound: SuperSynth.finger_bass  effects { ChannelStrip.bass }  gain: -6db }
-track Keys { sound: SuperSynth.ep_keys  effects { ChannelStrip.keys { hpf_freq: 150hz } }  gain: -10db }
+track Bass { sound: SoraotoSynth.finger_bass  effects { ChannelStrip.bass }  gain: -6db }
+track Keys { sound: SoraotoSynth.ep_keys  effects { ChannelStrip.keys { hpf_freq: 150hz } }  gain: -10db }
 master { effects { ChannelStrip.mix_bus  Limiter { ceiling: -1db } } }
 
 section A 4 {

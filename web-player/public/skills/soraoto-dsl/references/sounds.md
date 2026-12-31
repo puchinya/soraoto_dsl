@@ -9,8 +9,8 @@
 4. Write the best into the song with `edit_song`, render those bars, then `compare_renders`.
 
 ```soraoto
-track Rhythm { sound: SuperSynth.driven_guitar  gain: -9db }
-track Bass { sound: SuperSynth.picked_bass  gain: -6db }
+track Rhythm { sound: SoraotoSynth.driven_guitar  gain: -9db }
+track Bass { sound: SoraotoSynth.picked_bass  gain: -6db }
 section A 1 {
   Rhythm { @8 [e2 b e3]:2 [e2 b e3] [e2 b e3] [g2 d3 g]:2 [a2 e3 a]:2 | }
   Bass { @8 e1 e e e g g a a | }

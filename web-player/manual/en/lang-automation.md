@@ -15,7 +15,7 @@ tempo: 120
 key: G.minor
 
 track Lead {
-  sound: SuperSynth.supersaw_lead
+  sound: SoraotoSynth.supersaw_lead
   gain: -12db
   effects { Delay { time: 1/8  mix: 0.1 } }
   send { Room: -20db }

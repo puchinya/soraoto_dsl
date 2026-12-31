@@ -1,6 +1,7 @@
 //! Drum machine: the drums of General MIDI, synthesized hit by hit.
 #![cfg_attr(not(test), no_std)]
 mod kits;
+mod resonator;
 mod room;
 mod sounds;
 mod voice;

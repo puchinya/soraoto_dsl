@@ -22,7 +22,7 @@ title: "AmpSimulator example"
 tempo: 112
 
 track Guitar {
-  sound: SuperSynth.clean_guitar
+  sound: SoraotoSynth.clean_guitar
   effects { AmpSimulator { model: crunch  drive: 20db  cabinet: stack } }
 }
 master { effects { Limiter { ceiling: -1db } } }

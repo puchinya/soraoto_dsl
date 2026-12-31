@@ -11,10 +11,10 @@ Often 150 to 190 BPM, about 90 seconds: a hook at once, short verse, a build, a 
 title: "Opening Sketch"
 tempo: 172
 key: D.major
-track Lead { sound: SuperSynth.octave_lead  gain: 3db }
-track Strings { sound: SuperSynth.strings_wide  gain: 0db }
-track Guitar { sound: SuperSynth.driven_guitar  gain: 0db }
-track Bass { sound: SuperSynth.picked_bass  gain: 2db }
+track Lead { sound: SoraotoSynth.octave_lead  gain: 3db }
+track Strings { sound: SoraotoSynth.strings_wide  gain: 0db }
+track Guitar { sound: SoraotoSynth.driven_guitar  gain: 0db }
+track Bass { sound: SoraotoSynth.picked_bass  gain: 2db }
 track Drums { sound: DrumMachine.rock  gain: 0db }
 master { effects { Limiter { input_gain: 3db } } }
 section Chorus 4 {

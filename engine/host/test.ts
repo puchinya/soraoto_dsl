@@ -10,7 +10,7 @@ import { createEngine as create, type EngineOptions, type Loop, type Plan, type 
 const alone = process.argv.includes("--alone"), createEngine = (o: EngineOptions) => create({ ...o, alone });
 const dir = new URL("../../build/engine/", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
-const [engine, relay, tone, echo, drum, synth] = ["engine-wasm", "relay", "tone", "echo", "drum-machine", "super-synth"].map(module);
+const [engine, relay, tone, echo, drum, synth] = ["engine-wasm", "relay", "tone", "echo", "drum-machine", "soraoto-synth"].map(module);
 /** The parts of a browser that the output needs. */
 const browser = globalThis as any;
 /** The fixture whose fault is chosen by the digits after its marker. 5 traps, 2 returns NaN. */
@@ -248,13 +248,13 @@ for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 work
 // Envelopes that notes start (spec §48.3), on an instrument and on an effect, while the tempo moves.
 const catalog = makeCatalog(), enveloped = (amount: string) => {
   const { song: s, diagnostics } = compile(`tempo: 120
-    track P { sound: SuperSynth.warm_pad { filter_cutoff: 300hz } effects { Delay { mix: 0.1 } }
+    track P { sound: SoraotoSynth.warm_pad { filter_cutoff: 300hz } effects { Delay { mix: 0.1 } }
       modulate { sound.filter_cutoff: ${amount} { envelope { attack: 20ms decay: 200ms sustain: 0.3 release: 300ms } } effects.Delay.mix: 0.4 { envelope { attack: 0ms decay: 50ms sustain: 0 release: 0ms } } } }
-    track B { sound: SuperSynth.acid_bass modulate { sound.filter_cutoff: 1khz { envelope { attack: 5ms decay: 90ms sustain: 0.2 release: 50ms trigger: single } } } }
+    track B { sound: SoraotoSynth.acid_bass modulate { sound.filter_cutoff: 1khz { envelope { attack: 5ms decay: 90ms sustain: 0.2 release: 50ms trigger: single } } } }
     section A 2 { tempo { 120 -> 90 } P { @2 [c4 e4 g4] [d4 f4 a4] | @4 [c4 e4 g4] _ [e4 g4 b4] _ | } B { @8 c2*8 | c2*8 | } }`, { catalog });
   if (diagnostics.length) throw new Error(diagnostics[0].message);
   const { plan, sources } = buildPlan(s, Object.values(catalog));
-  return { plan, sources: sources.map(({ module, params }) => ({ module: module === "super-synth" ? synth : module, params })) };
+  return { plan, sources: sources.map(({ module, params }) => ({ module: module === "soraoto-synth" ? synth : module, params })) };
 }, opened = await render(enveloped("3khz"));
 check("envelopes render", opened.peak > 0.01 && opened.finite && opened.steady && !opened.status.faults && (await render(enveloped("0hz"))).hash !== opened.hash, `peak ${opened.peak.toFixed(3)}`);
 for (const [name, options] of [["2 workers", { workers: 2 }], ["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]] as [string, Options][]) check(`identical samples: envelopes, ${name}`, (await render(enveloped("3khz"), options)).hash === opened.hash);

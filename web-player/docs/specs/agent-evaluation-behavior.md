@@ -325,7 +325,7 @@ render_song → { job, state: "running" } → get_render_status { job } をく�
 
 | 引数 | 意味 |
 |---|---|
-| `sounds` | 音源を8個まで。曲と同じ書き方で、`SuperSynth.warm_pad`や`SuperSynth.warm_pad { filter_cutoff: 2khz }`とする |
+| `sounds` | 音源を8個まで。曲と同じ書き方で、`SoraotoSynth.warm_pad`や`SoraotoSynth.warm_pad { filter_cutoff: 2khz }`とする |
 | `track`、`from_bar`、`to_bar` | 開いている曲のこのトラックのフレーズで試す。4小節まで |
 | `phrase` | `track`の代わりに使う決まったフレーズ。`low`、`middle`、`high`、`chord`、`drums` |
 

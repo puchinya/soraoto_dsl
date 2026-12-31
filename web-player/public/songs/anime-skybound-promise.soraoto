@@ -13,7 +13,7 @@ let mute_e = { @8 [e2 b]!mp{ gate: 0.66 technique: palm_mute } }
 let mute_a = { @8 [a2 e3]!mp{ gate: 0.66 technique: palm_mute } }
 
 track Lead {
-  sound: SuperSynth.octave_lead { filter_cutoff: 6.5khz }
+  sound: SoraotoSynth.octave_lead { filter_cutoff: 6.5khz }
   gain: 2.8db
   effects {
     ChannelStrip { hpf_freq: 180hz  mid_freq: 2.6khz  mid_gain: 2db  comp_threshold: -22db  comp_ratio: 3 }
@@ -22,7 +22,7 @@ track Lead {
 }
 
 track Horns {
-  sound: SuperSynth.brass_pop { filter_cutoff: 5khz  amp_attack: 40ms }
+  sound: SoraotoSynth.brass_pop { filter_cutoff: 5khz  amp_attack: 40ms }
   gain: 0.4db  pan: -0.25
   effects {
     ChannelStrip { hpf_freq: 140hz  mid_gain: 1db }
@@ -31,7 +31,7 @@ track Horns {
 }
 
 track Trumpets {
-  sound: SuperSynth.brass_pop
+  sound: SoraotoSynth.brass_pop
   gain: -1.9db  pan: 0.35
   effects {
     ChannelStrip { hpf_freq: 240hz }
@@ -40,7 +40,7 @@ track Trumpets {
 }
 
 track Violins {
-  sound: SuperSynth.strings_wide { amp_attack: 25ms  amp_release: 300ms }
+  sound: SoraotoSynth.strings_wide { amp_attack: 25ms  amp_release: 300ms }
   gain: -0.3db  pan: 0.2
   effects {
     ChannelStrip { hpf_freq: 220hz  high_gain: 2db }
@@ -49,7 +49,7 @@ track Violins {
 }
 
 track Piano {
-  sound: SuperSynth.concert_grand
+  sound: SoraotoSynth.concert_grand
   gain: -1.2db  pan: -0.15
   effects {
     ChannelStrip {
@@ -65,7 +65,7 @@ track Piano {
 }
 
 track GuitarLeft {
-  sound: SuperSynth.driven_guitar
+  sound: SoraotoSynth.driven_guitar
   performance: guitar
   gain: -3.7db  pan: -0.75
   effects {
@@ -84,7 +84,7 @@ track GuitarLeft {
 }
 
 track GuitarRight {
-  sound: SuperSynth.driven_guitar { pluck_pick_position: 0.31  pluck_body_size: 0.6 }
+  sound: SoraotoSynth.driven_guitar { electric_guitar_pick_position: 0.2  electric_guitar_pick_hardness: 0.6 }
   gain: -3.6db  pan: 0.75
   effects {
     ChannelStrip {
@@ -102,7 +102,7 @@ track GuitarRight {
 }
 
 track Bass {
-  sound: SuperSynth.picked_bass
+  sound: SoraotoSynth.picked_bass
   gain: 4.3db
   effects {
     ChannelStrip { hpf_freq: 35hz  mid_freq: 900hz  mid_gain: 3db  comp_threshold: -24db  comp_ratio: 4  low_freq: 300hz  low_gain: -4db  high_freq: 2.5khz  high_gain: 6db }

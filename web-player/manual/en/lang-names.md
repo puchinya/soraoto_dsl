@@ -12,7 +12,7 @@ key: C.major
 let low = c3
 let line = { @8 $low $low g3 $low e3 $low g3 $low | }
 
-track Bass { sound: SuperSynth.synth_bass }
+track Bass { sound: SoraotoSynth.synth_bass }
 
 section A 2 {
   Bass { loop { $line } }

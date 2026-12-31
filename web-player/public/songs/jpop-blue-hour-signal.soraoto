@@ -14,7 +14,7 @@ let mute_g = { @8 [g2 d3]!mp{ gate: 0.66 technique: palm_mute } }
 let mute_e = { @8 [e2 b]!mp{ gate: 0.66 technique: palm_mute } }
 
 track Lead {
-  sound: SuperSynth.supersaw_lead { filter_cutoff: 6.5khz  portamento: 18ms }
+  sound: SoraotoSynth.supersaw_lead { filter_cutoff: 6.5khz  portamento: 18ms }
   gain: 1.8db
   effects {
     ChannelStrip {
@@ -30,7 +30,7 @@ track Lead {
 }
 
 track LeadBell {
-  sound: SuperSynth.bright_pluck
+  sound: SoraotoSynth.bright_pluck
   gain: -6.2db  pan: 0.12
   effects {
     ChannelStrip { hpf_freq: 300hz  low_freq: 450hz  low_gain: -6db  high_freq: 5khz  high_gain: 5db }
@@ -39,7 +39,7 @@ track LeadBell {
 }
 
 track Strings {
-  sound: SuperSynth.strings_wide
+  sound: SoraotoSynth.strings_wide
   gain: -1.7db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 220hz  high_freq: 7khz  high_gain: 2db }
@@ -48,7 +48,7 @@ track Strings {
 }
 
 track Piano {
-  sound: SuperSynth.concert_grand
+  sound: SoraotoSynth.concert_grand
   gain: -3db  pan: 0.1
   effects {
     ChannelStrip {
@@ -64,7 +64,7 @@ track Piano {
 }
 
 track GuitarLeft {
-  sound: SuperSynth.driven_guitar
+  sound: SoraotoSynth.driven_guitar
   performance: guitar
   gain: 0.9db  pan: -0.75
   effects {
@@ -83,7 +83,7 @@ track GuitarLeft {
 }
 
 track GuitarRight {
-  sound: SuperSynth.driven_guitar { pluck_pick_position: 0.31  pluck_body_size: 0.6 }
+  sound: SoraotoSynth.driven_guitar { electric_guitar_pick_position: 0.2  electric_guitar_pick_hardness: 0.6 }
   performance: guitar
   gain: 0.5db  pan: 0.75
   effects {
@@ -102,7 +102,7 @@ track GuitarRight {
 }
 
 track Bass {
-  sound: SuperSynth.picked_bass
+  sound: SoraotoSynth.picked_bass
   gain: 1.8db
   effects {
     ChannelStrip {
@@ -122,7 +122,7 @@ track Bass {
 }
 
 track Sparkle {
-  sound: SuperSynth.arp_sparkle
+  sound: SoraotoSynth.arp_sparkle
   gain: -6.4db  pan: -0.3
   effects {
     ChannelStrip { hpf_freq: 400hz }
@@ -132,7 +132,7 @@ track Sparkle {
 }
 
 track Pad {
-  sound: SuperSynth.warm_pad
+  sound: SoraotoSynth.warm_pad
   gain: -5db
   effects {
     ChannelStrip { hpf_freq: 160hz  width: 1.4 }

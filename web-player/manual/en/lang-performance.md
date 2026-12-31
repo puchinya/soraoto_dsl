@@ -13,9 +13,9 @@ title: "Ways to play"
 tempo: 100
 key: A.minor
 
-track Guitar { sound: SuperSynth.clean_guitar  performance: guitar { frets: 22 } }
-track Bass { sound: SuperSynth.slap_bass  performance: bass { default_technique: slap } }
-track Piano { sound: SuperSynth.concert_grand  gain: -4db }
+track Guitar { sound: SoraotoSynth.clean_guitar  performance: guitar { frets: 22 } }
+track Bass { sound: SoraotoSynth.slap_bass  performance: bass { default_technique: slap } }
+track Piano { sound: SoraotoSynth.concert_grand  gain: -4db }
 
 section A 4 {
   Guitar { @8 loop { a3{ string: 3 fret: 2 } c4{ technique: hammer } d4 e4{ technique: slide } a4:2{ bend_curve: curve { 0st -> 2st ease_out 2st } } _:2 | } }
@@ -38,7 +38,7 @@ What you hear: the guitar plays joined notes, then bends the last one up a whole
 
 | Instrument | What changes its sound |
 |---|---|
-| SuperSynth | `technique` of guitar and bass, `articulation`, movements of the pitch, and the pedals `sustain` and `sostenuto` |
+| SoraotoSynth | `technique` of guitar and bass, `articulation`, movements of the pitch, and the pedals `sustain` and `sostenuto` |
 | DrumMachine | Open and closed for `Hat` and the like |
 
 The kind and range of the other items are still checked. If a standard instrument does not know a way to play, there can be a warning. [Plugins that you add](plugins.md) may support more.

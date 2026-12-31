@@ -16,10 +16,10 @@ Performance IRはPluginに依存しない。正規のschemaは§63とする。
 
 ```soraoto
 track Solo {
-  sound: SuperSynth.clean_guitar
+  sound: SoraotoSynth.clean_guitar
   performance: guitar { frets: 22 }
 }
-track Keys { sound: SuperSynth.organ_drawbar  performance: organ }
+track Keys { sound: SoraotoSynth.organ_drawbar  performance: organ }
 
 section Verse 1 {
   Solo { @8 e4{ technique: hammer } g a:2{ technique: bend } _:4 | }
@@ -686,7 +686,7 @@ vibrato: Norm
 歌詞は、音符と分けて、区間に書く。
 
 ```soraoto
-track Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
+track Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
 
 section Verse 2 {
   Vocal { @8 c4 d e g a:2 g:2 | g4 e d c:2 _:3 | }
@@ -707,7 +707,7 @@ section Chorus 1 {
   Vocal { @4 c4 d e f | }
   Vocal.lyrics { $chorus_words }
 }
-track Vocal { sound: SuperSynth.vocal_ah  performance: vocal }
+track Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal }
 ```
 
 歌詞は、コンパイル時に、その区間の歌の音符の枠へ順に割り当てる。

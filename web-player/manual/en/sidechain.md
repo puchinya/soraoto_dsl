@@ -12,7 +12,7 @@ tempo: 124
 
 track Drums { sound: DrumMachine.edm }
 track Pad {
-  sound: SuperSynth.supersaw_lead
+  sound: SoraotoSynth.supersaw_lead
   gain: -14db
   duck { Drums.Kick: -12db { attack: 5ms  release: 200ms } }
 }

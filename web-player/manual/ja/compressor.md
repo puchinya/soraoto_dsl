@@ -22,7 +22,7 @@ title: "Compressorの例"
 tempo: 104
 
 track Bass {
-  sound: SuperSynth.finger_bass
+  sound: SoraotoSynth.finger_bass
   effects { Compressor { threshold: -20db  ratio: 4  attack: 20ms  release: 150ms  makeup: 4db } }
 }
 master { effects { Limiter { ceiling: -1db } } }

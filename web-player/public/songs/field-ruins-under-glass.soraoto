@@ -6,7 +6,7 @@ meter: 4/4
 key: A.minor
 
 track Lead {
-  sound: SuperSynth.glass_pluck { amp_release: 1.2s }
+  sound: SoraotoSynth.glass_pluck { amp_release: 1.2s }
   gain: 7.1db
   effects {
     ChannelStrip { hpf_freq: 200hz  high_gain: 2db }
@@ -15,7 +15,7 @@ track Lead {
 }
 
 track Voice {
-  sound: SuperSynth.vocal_ah
+  sound: SoraotoSynth.vocal_ah
   gain: -0.9db  pan: 0.15
   effects {
     ChannelStrip { hpf_freq: 250hz }
@@ -24,7 +24,7 @@ track Voice {
 }
 
 track Choir {
-  sound: SuperSynth.choir_ooh
+  sound: SoraotoSynth.choir_ooh
   gain: -4.1db
   effects {
     ChannelStrip { hpf_freq: 160hz  width: 1.6 }
@@ -33,7 +33,7 @@ track Choir {
 }
 
 track Pad {
-  sound: SuperSynth.dark_pad
+  sound: SoraotoSynth.dark_pad
   gain: 4.9db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 70hz  width: 1.5 }
@@ -42,7 +42,7 @@ track Pad {
 }
 
 track Bells {
-  sound: SuperSynth.digital_bell
+  sound: SoraotoSynth.digital_bell
   gain: 0.4db  pan: 0.4
   effects {
     ChannelStrip { hpf_freq: 500hz }
@@ -51,7 +51,7 @@ track Bells {
 }
 
 track Piano {
-  sound: SuperSynth.concert_grand
+  sound: SoraotoSynth.concert_grand
   gain: 4.5db  pan: -0.3
   effects {
     ChannelStrip { hpf_freq: 60hz  lpf_freq: 7khz }
@@ -60,7 +60,7 @@ track Piano {
 }
 
 track Bass {
-  sound: SuperSynth.sub_bass
+  sound: SoraotoSynth.sub_bass
   gain: 3.6db
   effects {
     ChannelStrip { hpf_freq: 28hz }

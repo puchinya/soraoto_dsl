@@ -35,7 +35,7 @@ for (const name of readdirSync(folder).filter((f) => f.endsWith(".soraoto"))) {
         continue;
       }
       if (kind === 1) changes = putSong(source, file, "tempo", String(60 + (n % 100)));
-      else if (kind === 2) { if (texts.length % 10) continue; changes = addTrack(source, file, `New${n}`, "SuperSynth.ep_keys"); }
+      else if (kind === 2) { if (texts.length % 10) continue; changes = addTrack(source, file, `New${n}`, "SoraotoSynth.ep_keys"); }
       else if (!w) continue;
       else if (w.pattern.lanes) { const drums = new Drums(source, file, where), lane = pick(drums.lanes), was = lane?.bars[0]; if (!was) continue; changes = drums.set(lane.name, 0, 0, was.cells[0] === "x" ? "X" : "x"); }
       else { const notes = new Notes(source, file, where), all = notes.list().filter((x) => x.pitches.length); if (!all.length) continue; const { at, pitches: [pitch] } = pick(all); changes = (kind === 3 ? notes.remove([{ at, pitch }]) : notes.move([{ at, pitch }], ZERO, 1)).changes(); }

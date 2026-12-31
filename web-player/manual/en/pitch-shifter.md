@@ -22,7 +22,7 @@ title: "PitchShifter example"
 tempo: 100
 
 track Bass {
-  sound: SuperSynth.finger_bass
+  sound: SoraotoSynth.finger_bass
   effects { PitchShifter { pitch: 12st  mix: 0.35 } }
 }
 master { effects { Limiter { ceiling: -1db } } }

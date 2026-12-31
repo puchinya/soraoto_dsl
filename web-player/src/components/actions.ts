@@ -161,7 +161,7 @@ export function useActions() {
     }
   }
   /** `value` is a sound of the list. `@…` is a preset of the user, and `+…` an installed plugin. */
-  async function newTrack(value = "SuperSynth.concert_grand") {
+  async function newTrack(value = "SoraotoSynth.concert_grand") {
     const own = mySounds().filter((m) => m.kind === "instrument"), chosen = async (v: string) => (/^[@+]/.test(v) ? soundFrom(v) : { kind: "instrument" as const, text: () => v }), silent = "-", whole = "=", none = (v: string) => v === silent || v === whole, make = (d: Placed | null, linear = false) => (n: string) => (d ? withSound(d, (s, f, text) => addTrack(s, f, n, text)) : (_: string, f: Song) => addTrack(_, f, n, undefined, linear));
     const got = await desk.ask({ title: t("track.add"), ok: t("ask.add"), fields: [{ name: "name", label: t("ask.name"), value: freshOr("Track") }, { name: "sound", label: t("track.sound"), value, groups: [{ label: t("audio.title"), options: [{ value: silent, label: t("linear.inSections") }, { value: whole, label: t("linear.inSong") }] }, ...(own.length ? [{ label: t("plugins.mine"), options: own.map((m) => ({ value: m.value, label: m.label })) }] : []), ...STARTERS.map((g) => ({ label: t(`sounds.${g.key}`), options: g.names.map((n) => ({ value: n, label: soundLabel(n) })) }))] }],
       check: async ({ name, sound }) => { try { const d = none(sound) ? null : await chosen(sound); return tried((n) => make(d)(n)(desk.source, desk.file))(name.trim()); } catch (e) { return e instanceof Error ? e.message : String(e); } } });

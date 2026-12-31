@@ -36,8 +36,8 @@ title: "Strum and arpeggio"
 tempo: 96
 key: G.major
 
-track Guitar { sound: SuperSynth.acoustic_guitar  performance: guitar  gain: -6db }
-track Bell { sound: SuperSynth.kalimba  gain: -10db }
+track Guitar { sound: SoraotoSynth.acoustic_guitar  performance: guitar  gain: -6db }
+track Bell { sound: SoraotoSynth.kalimba  gain: -10db }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {

@@ -44,9 +44,6 @@ engine/                         web-playerに依存しない
     soraoto-plugin-sdk/         Pluginトレイト、ライフサイクル、区間分割、exportマクロ
     soraoto-plugin-build/       ビルド時の補助。descriptor.jsonとpresets.jsonからCBORとRustの表を作る
     soraoto-dsp/                SIMDの数学関数、フィルタ、遅延線、コンプレッサー
-    soraoto-physical/           楽器の物理モデル。音源が内部で使うライブラリ(§5.4)
-    soraoto-grand-piano/        コンサートグランド。同じく音源が内部で使うライブラリ(§5.4)
-    soraoto-acoustic-guitar/    アコースティックギター。同じく音源が内部で使うライブラリ(§5.4)
     soraoto-engine-core/        グラフ、スケジューラ、ミキサー(ネイティブでも試験可能)
     soraoto-engine-wasm/        export、atomics、メモリ管理
     effects/                    標準エフェクト。1個1crate(rlib)(§5.2)
@@ -54,8 +51,7 @@ engine/                         web-playerに依存しない
     soraoto-relay/              `isolated`モード用のメモリ間コピー(§6.4)
   compiler/                     DSLコンパイラ、planの作成、MIDIへの変換(JSのES module)。ブラウザの機能は使わない
   host/                         ブラウザとNode用の薄いJS: engine / worker / thread / sink
-  tools/piano-fit/              コンサートグランドの物理データを録音に合わせる道具。製品には含めない
-wasm/plugins/dsp/               同梱音源(super-synth、drum-machine)。単独のWASMになる。エンジンと同じworkspaceに属す
+wasm/plugins/dsp/               同梱音源(drum-machine)。単独のWASMになる。エンジンと同じworkspaceに属す
 tools/soraoto-abi/              ABI適合検査。単体で写して使えるPythonスクリプト(§6.5)
 web-player/                     UI、ファイルの保存。engine/host と engine/compiler の公開APIだけを使う
 ```
@@ -376,7 +372,7 @@ soraoto-dsp ← soraoto-plugin-sdk ← soraoto-fx-reverb など(rlib) ← soraot
 得るもの: エフェクト6個の取得・コンパイル・Workerごとの実体化がなくなり、読み込み失敗も起きない。
 失うもの: エフェクトだけの差し替え配布はできず、`engine.wasm`の再配布になる。
 
-音源は内蔵しない。SuperSynthは単体で約450KBあり、使わない曲でも読み込むことになる。また、外部音源と
+音源は内蔵しない。SoraotoSynthは単体で約500KBあり、使わない曲でも読み込むことになる。また、外部音源と
 同じABIの経路を同梱品で常に使い、その経路が壊れたらすぐ分かるようにする。
 
 各エフェクトの計算方法と休止の条件は[標準エフェクト設計](../plugins/effects/standard-effects-design.md)にある。
@@ -388,53 +384,14 @@ soraoto-dsp ← soraoto-plugin-sdk ← soraoto-fx-reverb など(rlib) ← soraot
 
 計算方法は[ドラムマシン設計](../plugins/dsp/drum-machine/drum-machine-design.md)にある。
 
-### 5.4 SuperSynth
+### 5.4 SoraotoSynth
 
-| 部分 | 内容 |
-|---|---|
-| 波形方式 | 波形方式の音源と共通部分: 発音の管理、ペダル、エンベロープ、フィルタ、変調、オーバーサンプリング、コーラス |
-| 物理モデル | 7種(撥弦、エレピ、擦弦、フルート、リード、ブラス、声) |
-| コンサートグランド | 88鍵の弦と響板 |
-| アコースティックギター | 6本の弦、胴、マイク、部屋 |
+音源は[別のリポジトリ](https://github.com/puchinya/soraoto_dsp_soraoto_synth)で作り、ここではそのリリース物だけを使う。計算方法もそのリポジトリの設計に書く。
 
-物理モデルは、プラグインに依存しないライブラリcrate`soraoto-physical`、`soraoto-grand-piano`、`soraoto-acoustic-guitar`に分ける。WASMは`super-synth`の1つのままとする
-(2026-12-25に所有者が決定)。
-
-```text
-soraoto-dsp ← soraoto-physical    ← soraoto-super-synth(cdylib) → super-synth.wasm → super-synth.soraotoplug
-            ← soraoto-grand-piano ←
-            ← soraoto-acoustic-guitar ←
-```
-
-`soraoto-physical`の約束:
-
-- 1つのモデルは、設定から決まる値(`Pluck`、`Bowed`など)と、1音ごとの状態(`State`)からなる。
-- crateが受け持つのは、音程、強さ、息や弓の圧力を受け取って1サンプルを返すところまで。エンベロープ、フィルタ、
-  定位、発音の管理は音源が受け持つ。
-- メモリを確保しない。撥弦の遅延線は音源が渡す。
-
-波形方式の決まり:
-
-- レガートの音色でも、前の音の余韻の間に弾いた音は新しく立ち上がる。
-- モノの音色でも、音を替えるときに4 msで前の音とつなぐ。
-- `retrigger`を切ったとき、余韻中の発音から始めた音も現在の音量から立ち上がる。
-- コーラスの残響が−180 dBを下回ったら0にし、音がすべて終わると休む。
-
-撥弦、管、声などの物理モデルの計算方法は[物理モデル音源の設計](../plugins/dsp/super-synth/physical-model-design.md)にある。
-
-コンサートグランドは、弦が音ではなく鍵に属するため、ほかのモデルと形が違う。方程式と調整の根拠は
-[グランドピアノ設計](../plugins/dsp/super-synth/grand-piano-design.md)にある。アコースティックギターも弦が楽器に属する。[その設計](../plugins/dsp/super-synth/acoustic-guitar-design.md)に、取り込み元の記録とともに書く。
-
-- 楽器全体を1つの構造体`GrandPiano`に置き、音源1台が1つ持つ。メモリは約2 MBで、ほかの音色を使うときも確保する。
-- 音源は、ダンパーが上がっている鍵と鳴っている音が使う鍵を`hold`で、打鍵を`strike`で伝える。1音ごとの発音が
-  受け持つのは、ハンマーの雑音、音量、定位だけである。
-- 組み立てと調律は、`engine_model`で選ばれたときに1回行う。リアルタイム再生の途中でオートメーションにより
-  切り替えると、その区間の処理が長くなる。先読みで吸収できるかは、まだ確かめていない。
-- 弦の調整値は、ビルド時に`grand-piano.json`から読む。
-- オフラインのレンダリングではすべての部分音を計算する。リアルタイムでは上限があり、高い部分音を省く。
-
-ユニゾン8本までを、4本ずつSIMDで計算する。波形表は隣り合う2つの波形を交互に並べ、1本につき1回の読み込みで
-補間に要る4つの値を取る。乱数と、ノイズの音色を決めるフィルタは全発音で共有する。
+- `engine/released.ts`が、`.soraotoplug`とプリセットの値のURLとSHA-256を固定する。版を替えるときは、2つを同じ版で替える。
+- ビルドは、`build/released/`にない物だけをダウンロードし、SHA-256が違えば止まる。1度取得すれば、通信なしでビルドできる。
+- `catalog.json`の記述は、プラグインの中の記述子とアーカイブから作る。記述子はプリセットの名前だけを持つので、値はリリースに付いた`soraoto-synth.presets.json`から取る。名前が一致しない組は使わない。
+- 全プリセットの音を`host/sounds.json`に記録し、エンジンの変更で音が変わらないことを確かめる。
 
 ## 6. Plugin ABI 1.0(共有メモリ型)
 
@@ -605,7 +562,7 @@ nightlyが要るのはビルドする人だけで、生成したWASMの実行環
 ## 9. 速度の最適化案
 
 2026-12-25に開発機のNodeで測った実プラグインの処理時間(128フレームごと、許容時間は2,667µs)。
-SuperSynthは既定音色で、曲全体の測定ではない。
+SuperSynth(SoraotoSynthの前の名前)は既定音色で、曲全体の測定ではない。
 
 | プラグイン | 無音 | 発音中 |
 |---|---:|---:|
@@ -679,8 +636,7 @@ SuperSynthの波形方式は、既定音色で1音47、4音135、8音268、16音
 | 無加工ミックス | ユニティゲインのトラック1本を通した音が、入力とPCM一致 |
 | 共有音源 | 2トラックに分けた曲が、同じ音符・ベロシティのイベントを1トラックに置いた曲とPCM一致。片手のペダルが両手に効く。同鍵の同時打鍵と打ち直し。書けない項目がコンパイルエラーになる |
 | 音の維持 | 全プリセットの音を、記録したハッシュ(`engine/host/sounds.json`)と比べる。意図して音を変えたら`--update`で記録し直す |
-| 音色の音量 | SuperSynthの全プリセットが-27±1.5 LUFS |
-| ピアノ | 録音から求めた数値と、音量、減衰、部分音、離鍵、打音を比べる(`soraoto-grand-piano/recordings/`) |
+| 音色の音量 | SoraotoSynthの全プリセットが-27±1.5 LUFS |
 | 収録曲 | 全曲の3か所を描画し、障害がないこと、ピーク、ラウドネスを確かめる(`web-player/tests/songs-sound.test.ts`) |
 | JSを通らないこと | `worker_run`中にimportされたJS関数が0回。`shared`と`isolated`の両方 |
 | 処理中の確保なし | `memory.grow`とallocatorの呼び出しを検出したら失敗 |

@@ -9,7 +9,7 @@ import { Metronome, beatFrom, countIn } from "../src/core/clicks.ts";
 import { errorsOf } from "../src/core/song.ts";
 
 const SONG = `let soft = !p
-instrument Shared { sound: SuperSynth.ep_keys }
+instrument Shared { sound: SoraotoSynth.ep_keys }
 track Keys { sound: Shared  effects { EQ { band1_gain: 1db } } send { Room: -6db } }
 track Drums { sound: DrumMachine.pop }
 bus Room { effects { Reverb { mix: 1.0 } } }
@@ -34,11 +34,11 @@ test("one note sounds with the sound of its track, at its own pitch", async () =
 });
 test("one drum and one device sound", async () => {
   const drum = drumTrial(SONG, file, "Drums", ["Kick", "Snare", "Hat"], "Hat")!; assert(loud(await hear(drum.source, drum.beat, drum.seconds)) > -60);
-  for (const t of [deviceTrial("SuperSynth.mono_lead", "instrument", false), deviceTrial("DrumMachine.pop", "instrument", true), deviceTrial("Reverb.hall", "effect", false)]) assert(loud(await hear(t.source, t.beat, t.seconds)) > -50, t.source);
+  for (const t of [deviceTrial("SoraotoSynth.mono_lead", "instrument", false), deviceTrial("DrumMachine.pop", "instrument", true), deviceTrial("Reverb.hall", "effect", false)]) assert(loud(await hear(t.source, t.beat, t.seconds)) > -50, t.source);
 });
 
 test("the metronome and the bar before", async () => {
-  const { song } = await compileSong('tempo: 120\ntrack A { sound: SuperSynth.ep_keys }\nsection X 2 { A { _ | _ | } }\nsection Y 2 { meter: 3/4  A { _ | _ | } }'), strong: number[] = [];
+  const { song } = await compileSong('tempo: 120\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 2 { A { _ | _ | } }\nsection Y 2 { meter: 3/4  A { _ | _ | } }'), strong: number[] = [];
   for (let b = 0; b < 14; b++) { const x = beatFrom(song, b); assert.strictEqual(x.at, b); if (x.strong) strong.push(b); }
   assert.deepStrictEqual(strong, [0, 4, 8, 11]);
   assert.deepStrictEqual([countIn(song, 0).seconds, countIn(song, 8).clicks.length], [2, 3]);

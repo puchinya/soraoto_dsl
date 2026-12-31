@@ -16,8 +16,8 @@ macro Changes($input: Chords) -> Notes {
   return $input |> filter |$c| { $c.index == 0 || $c.symbol != $c.previous.symbol } |> BassRoot(octave: 2)
 }
 
-track Keys { sound: SuperSynth.ep_keys }
-track Bass { sound: SuperSynth.finger_bass }
+track Keys { sound: SoraotoSynth.ep_keys }
+track Bass { sound: SoraotoSynth.finger_bass }
 section A 4 {
   chords { G G | C | C | D | }
   Keys { @4 loop { d4 g4 b4 g4 | } } |> Shorten()

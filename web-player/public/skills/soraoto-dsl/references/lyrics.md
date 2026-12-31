@@ -1,7 +1,7 @@
 # Lyrics
 
 ```soraoto
-track Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "en-US" } }
+track Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal { language: "en-US" } }
 
 section Verse 2 {
   Vocal { @4 c4 d e f | g4:2 e:2 | }

@@ -14,8 +14,8 @@ title: "セクション"
 tempo: 116
 key: G.major
 
-track Lead { sound: SuperSynth.soft_lead }
-track Keys { sound: SuperSynth.ep_keys  gain: -6db }
+track Lead { sound: SoraotoSynth.soft_lead }
+track Keys { sound: SoraotoSynth.ep_keys  gain: -6db }
 
 section Verse 2 {
   chords { G | D | }

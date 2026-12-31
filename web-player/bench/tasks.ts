@@ -17,9 +17,9 @@ const BROKEN = `title: "Mend Me"
 tempo: 96
 key: A.minor
 
-track Lead { sound: SuperSynth.soft_lead  gain: -4db }
-track Keys { sound: SuperSynth.ep_keyz  gain: -6db }
-track Bass { sound: SuperSynth.pluck_bass  gain: 14db }
+track Lead { sound: SoraotoSynth.soft_lead  gain: -4db }
+track Keys { sound: SoraotoSynth.ep_keyz  gain: -6db }
+track Bass { sound: SoraotoSynth.pluck_bass  gain: 14db }
 track Drums { sound: DrumMachine.pop  gain: -4db }
 
 section Verse 4 {
@@ -40,7 +40,7 @@ export const TASKS: readonly Task[] = [
   { id: "jazz-short", kind: "instrumental", prompt: "Compose an original jazz trio piece of 16 bars with a swing feel: a melody instrument, a walking bass and drums, with written chords. About 140 BPM. It should have a clear theme that comes back changed.", wanted: { bars: [16, 18], tempo: [125, 155], tracks: 3, chords: true } },
   { id: "game-loop", kind: "instrumental", prompt: "8小節から16小節の、くり返して流せるゲームの戦闘曲を作ってください。オリジナルの曲で、160 BPM前後、短調、4トラック以上。最後から最初へ自然につながるようにしてください。", wanted: { bars: [8, 16], tempo: [145, 180], tracks: 4 } },
   { id: "edm-drop", kind: "instrumental", prompt: "Compose an original EDM track of 32 bars at 128 BPM with an intro, a build-up, a drop and a short outro. The drop must clearly be the loudest and fullest part.", wanted: { bars: [32, 32], tempo: [126, 130], tracks: 4, sections: 4 } },
-  { id: "jpop-vocal", kind: "vocal", prompt: "オリジナルのJ-POPを作ってください。イントロ、Aメロ、サビがあり、16〜24小節。歌のトラックを1つ作り、Aメロとサビに日本語のオリジナルの歌詞を付けてください(音源はSuperSynthの歌声の音色でかまいません)。歌が伴奏に埋もれないようにしてください。", wanted: { bars: [16, 24], tracks: 4, sections: 3, lyrics: 30, chords: true } },
+  { id: "jpop-vocal", kind: "vocal", prompt: "オリジナルのJ-POPを作ってください。イントロ、Aメロ、サビがあり、16〜24小節。歌のトラックを1つ作り、Aメロとサビに日本語のオリジナルの歌詞を付けてください(音源はSoraotoSynthの歌声の音色でかまいません)。歌が伴奏に埋もれないようにしてください。", wanted: { bars: [16, 24], tracks: 4, sections: 3, lyrics: 30, chords: true } },
   { id: "anime-long", kind: "long", prompt: "アニメのオープニングのような、オリジナルのインスト曲を作ってください。60〜80小節、170 BPM前後。イントロ、Aメロ、Bメロ、サビ、間奏、最後のサビのある、フル尺の構成にしてください。サビに向けて盛り上げ、最後のサビは転調か編曲で変化を付けてください。", wanted: { bars: [60, 80], tempo: [160, 185], tracks: 6, sections: 5, chords: true } },
   { id: "edit-section", kind: "edit", sample: "jazz-blue-lantern", prompt: "開いている曲の、PianoSoloのセクションだけを、もっと盛り上がるように直してください。ほかのセクションの音符と、曲の長さは変えないでください。", wanted: { bars: [88, 88], keeps: ["Head", "SaxSolo", "HeadOut"], changes: ["PianoSolo"] } },
   { id: "repair", kind: "repair", text: BROKEN, prompt: "The open song has mistakes and does not compile. Mend it, also fix notes that clash with the written chords and tracks that are far too loud, and then add drums and keys to the chorus. Keep the melody and the order of the sections.", wanted: { bars: [12, 12], tempo: [96, 96], tracks: 4, sections: 2, chords: true } },

@@ -19,7 +19,7 @@ const pitch = (p: number) => NAMES[((p % 12) + 12) % 12] + (Math.floor(p / 12) -
 const note = (e: Performance) => `${e.pitch === undefined ? e.drum : pitch(e.pitch)} ${round(e.start.value)} ${round(e.duration.value)} ${round(e.velocity)}`;
 const track = (song: Song, name: string) => song.tracks.find((t) => t.name === name)!, channel = (song: Song, name: string) => song.channels.find((c) => c.name === name)!;
 const errors = (source: string, more?: Partial<Options>) => build(source, more).diagnostics.filter((d) => d.severity === "error").map((d) => `${source.slice(d.from, d.to)}: ${d.message}`);
-const LEAD = "track Lead { sound: SuperSynth.ep_keys }\n";
+const LEAD = "track Lead { sound: SoraotoSynth.ep_keys }\n";
 /** Notes of `Lead` in one section. */
 const lead = (pattern: string, bars = 1, more = "", top = "") => { const s = `${LEAD}${top}\nsection A ${bars} { Lead ${pattern} ${more} }`, r = build(s), bad = r.diagnostics.map((d) => `${d.severity} ${s.slice(d.from, d.to)}: ${d.message}`); return bad.length ? bad : track(r.song, "Lead").events.map(note); };
 
@@ -36,7 +36,7 @@ const [good, macros] = under("### 67.1.1"), [wrong] = under("### 67.1.3"), [orde
   is("§67.1.1 follows the chords", track(song, "Piano").events.slice(5, 10).map(note), ["C4 4 4 0.65", "F4 4 4 0.65", "A4 4 4 0.65", "F2 4 2 0.65", "C3 6 2 0.65"]);
 }
 {
-  const { song, diagnostics } = build(["A", "B", "C1", "D1", "E1", "F1", "G1", "H1"].map((n) => `track ${n} { sound: SuperSynth.ep_keys }\n`).join("") + macros), of = (name: string, n: number) => track(song, name).events.slice(0, n).map(note);
+  const { song, diagnostics } = build(["A", "B", "C1", "D1", "E1", "F1", "G1", "H1"].map((n) => `track ${n} { sound: SoraotoSynth.ep_keys }\n`).join("") + macros), of = (name: string, n: number) => track(song, name).events.slice(0, n).map(note);
   is("standard macros have no error", diagnostics, []);
   is("Humanize and Quantize keep the grid", track(song, "A").events.map((e) => e.start.value), Array.from({ length: 32 }, (_, i) => i / 2));
   is("Swing, Transpose and Accent", of("B", 5), ["C5 0 0.5 0.747", "C5 0.6 0.5 0.65", "C5 1 0.5 0.65", "C5 1.6 0.5 0.65", "C5 2 0.5 0.747"]);
@@ -71,7 +71,7 @@ const [good, macros] = under("### 67.1.1"), [wrong] = under("### 67.1.3"), [orde
   is("GuitarVoicing has no voice_leading", guitar("C |", 1, "open, voice_leading: smooth").length, 1);
 }
 {
-  const s = `${LEAD}track Bass { sound: SuperSynth.ep_keys }\nsection Verse 1 { Lead { c4:4 | } }\n${wrong}`, found = build(s).diagnostics.filter((d) => d.severity === "error"), lines = s.split("\n");
+  const s = `${LEAD}track Bass { sound: SoraotoSynth.ep_keys }\nsection Verse 1 { Lead { c4:4 | } }\n${wrong}`, found = build(s).diagnostics.filter((d) => d.severity === "error"), lines = s.split("\n");
   const at = (from: number) => s.slice(0, from).split("\n").length - 1;
   is("§67.1.3 has one error in each line", lines.flatMap((l, i) => { const n = found.filter((d) => at(d.from) === i).length; return i > 2 && l && n !== 1 ? [`${n}: ${l}`] : []; }), []);
 }
@@ -79,8 +79,8 @@ const [good, macros] = under("### 67.1.1"), [wrong] = under("### 67.1.3"), [orde
   const { song } = build(order), v = track(song, "Lead").events.map(note);
   is("§67.1.5 runs the macros in order", v, ["C5 0 1 0.75", "D5 1 1 0.5", "E5 2 1 0.75", "F5 3 1 0.5", "D5 4 1 0.75", "E5 5 1 0.5", "F#5 6 1 0.75", "G5 7 1 0.5"]);
   is("§67.1.5 voices the moved chord", track(song, "Keys").events.slice(3).map((e) => pitch(e.pitch!)), ["D4", "F#4", "A4"]);
-  const shape = (preset: string) => JSON.stringify(build(order.replaceAll(/SuperSynth\.\w+/g, `SuperSynth.${preset}`)).song.tracks, (k, v) => (k === "sources" ? undefined : v));
-  is("§67.1.5 does not look at the preset", Object.keys(catalog.SuperSynth.presets).filter((p) => shape(p) !== shape("ep_keys")), []);
+  const shape = (preset: string) => JSON.stringify(build(order.replaceAll(/SoraotoSynth\.\w+/g, `SoraotoSynth.${preset}`)).song.tracks, (k, v) => (k === "sources" ? undefined : v));
+  is("§67.1.5 does not look at the preset", Object.keys(catalog.SoraotoSynth.presets).filter((p) => shape(p) !== shape("ep_keys")), []);
 }
 {
   const s = LEAD + contained, { song, diagnostics } = build(s);
@@ -89,7 +89,7 @@ const [good, macros] = under("### 67.1.1"), [wrong] = under("### 67.1.3"), [orde
 }
 {
   // §67.1.4: which notes change their names, and with them their random parts
-  const song = (a: string, b = "@4 c4 d e f | g4 a b c5 | c5 b4 a g |", kick = "x...x...x...x... |") => `track Lead { sound: SuperSynth.ep_keys humanize { timing: 9ms velocity: 0.1 seed: 7 } }\ntrack Drums { sound: DrumMachine }\nsection A 4 { Lead { voice X { ${b} } voice Y { ${a} } } Drums { Kick: ${kick} Hat: x.x.x.x.x.x.x.x. | } }`;
+  const song = (a: string, b = "@4 c4 d e f | g4 a b c5 | c5 b4 a g |", kick = "x...x...x...x... |") => `track Lead { sound: SoraotoSynth.ep_keys humanize { timing: 9ms velocity: 0.1 seed: 7 } }\ntrack Drums { sound: DrumMachine }\nsection A 4 { Lead { voice X { ${b} } voice Y { ${a} } } Drums { Kick: ${kick} Hat: x.x.x.x.x.x.x.x. | } }`;
   const names = (s: string, t: string) => new Map(track(build(s).song, t).events.map((e) => [e.id.hex, `${round(e.start.value * 1e4)}`]));
   const changed = (s: string, t = "Lead") => { const old = names(song("c3:4 |"), t), now = names(s, t); return [...now.keys()].filter((k) => !old.has(k)).length; }, bars = "@4 c4 d e f | g4 a b c5 | c5 b4 a g |";
   is("§67.1.4 spaces and comments change nothing", changed(song("c3:4 |", ` /* x */ ${bars.replaceAll(" ", "\n ")}`)), 0);
@@ -130,7 +130,7 @@ is("the pickup of the first section starts the song early", (() => { const { son
   is("meter and key", [song.meters.map((m) => [m.bar, m.at.value, m.numerator, m.denominator]), song.keys.map((k) => [k.at.value, k.key.tonic])], [[[1, 0, 3, 4], [4, 9, 6, 8]], [[0, 0], [9, 2]]]);
 }
 {
-  const { song, diagnostics } = build(`track Lead { sound: SuperSynth.ep_keys gain: -3db effects { EQ } send { Room: -12db } }\nbus Room { effects { Reverb.hall } }\nsection A 4 { Lead { c4:4 | %*3 | } Lead.gain { ~ | -6db -> 0db | -1db | % | } Lead.effects.EQ.band1_gain { 0db -> 3db } Lead.send.Room { -12db:3 -6db } Lead.sustain { 1:2 0:2 | %*3 | } Lead.dynamics { p -> f | f | pp | 0.5 | } }\nsection B 1 { Lead { c4:4 | } }`), l = channel(song, "Lead");
+  const { song, diagnostics } = build(`track Lead { sound: SoraotoSynth.ep_keys gain: -3db effects { EQ } send { Room: -12db } }\nbus Room { effects { Reverb.hall } }\nsection A 4 { Lead { c4:4 | %*3 | } Lead.gain { ~ | -6db -> 0db | -1db | % | } Lead.effects.EQ.band1_gain { 0db -> 3db } Lead.send.Room { -12db:3 -6db } Lead.sustain { 1:2 0:2 | %*3 | } Lead.dynamics { p -> f | f | pp | 0.5 | } }\nsection B 1 { Lead { c4:4 | } }`), l = channel(song, "Lead");
   is("curves have no error", diagnostics, []);
   is("curves of a channel", l.automation.map((a) => [a.target.kind, a.segments.map((s) => [s.from.value, s.to.value, s.a, s.b])]), [["gain", [[0, 4, -3, -3], [4, 8, -6, 0], [8, 12, -1, -1], [12, 16, -1, -1]]], ["effect", [[0, 16, 0, 3]]], ["send", [[0, 12, -12, -12], [12, 16, -6, -6]]]]);
   is("a pedal goes up at the end of the section", track(song, "Lead").controls.map((c) => `${c.target} ${c.at.value} ${c.value}`), [0, 2, 4, 6, 8, 10, 12, 14].map((t, i) => `pedal.sustain ${t} ${1 - (i % 2)}`));
@@ -139,14 +139,14 @@ is("the pickup of the first section starts the song early", (() => { const { son
 
 // Words
 {
-  const words = `track Vocal { sound: SuperSynth.vocal_ah }\nsection A 2 { Vocal { @4 c4 d e f | g4:2 [a c5]:2 | } Vocal.lyrics { "さ く/ら| _" "今日{きょう} ." } Vocal.lyrics 2 { language: "ja-jp" "きゃっ と a-b _ _" } }\narrangement { A A(lyrics: 2) }`, { song, diagnostics } = build(words), v = track(song, "Vocal");
+  const words = `track Vocal { sound: SoraotoSynth.vocal_ah }\nsection A 2 { Vocal { @4 c4 d e f | g4:2 [a c5]:2 | } Vocal.lyrics { "さ く/ら| _" "今日{きょう} ." } Vocal.lyrics 2 { language: "ja-jp" "きゃっ と a-b _ _" } }\narrangement { A A(lyrics: 2) }`, { song, diagnostics } = build(words), v = track(song, "Vocal");
   is("words have no error", [diagnostics, v.family], [[], "vocal"]);
   is("words", v.events.map(({ lyric: l }) => l && `${l.surface}(${l.reading}) ${l.language} ${l.index + 1}/${l.count}${l.wordAfter ? " /" : ""}${l.phraseStart ? " <" : ""}${l.phraseEnd ? " >" : ""}`).map((x) => x ?? "-"),
     ["さ(さ) und 1/1 <", "く(く) und 1/1 /", "ら(ら) und 1/2 >", "ら(ら) und 2/2 >", "今日(きょう) und 1/1 <", "-", "-", "きゃ(きゃ) ja-JP 1/1 <", "っ(っ) ja-JP 1/1", "と(と) ja-JP 1/1", "a-b(a-b) ja-JP 1/3", "a-b(a-b) ja-JP 2/3", "a-b(a-b) ja-JP 3/3", "a-b(a-b) ja-JP 3/3"]);
   is("a melisma has one name", new Set(v.events.slice(-4).map((e) => e.lyric!.unit.hex)).size, 1);
   is("too few words", errors(words.replace(" ._", "").replace('} ."', '}"')).length, 1);
   is("unknown verse", errors(words.replace("lyrics: 2)", "lyrics: 3)")), ["3: A has no lyrics 3"]);
-  const moved = (list: string, top = "performance: vocal") => `track V { sound: SuperSynth.vocal_ah ${top} }\n${list.includes("$") ? "let late = 20ms\n" : ""}section A 1 { V { @2 c4{ phoneme_offsets: ${list} } d | } }`, of = (list: string) => { const r = build(moved(list)); return [r.diagnostics.map((d) => d.message), track(r.song, "V").events.map((e) => e.values.phoneme_offsets ?? null)]; };
+  const moved = (list: string, top = "performance: vocal") => `track V { sound: SoraotoSynth.vocal_ah ${top} }\n${list.includes("$") ? "let late = 20ms\n" : ""}section A 1 { V { @2 c4{ phoneme_offsets: ${list} } d | } }`, of = (list: string) => { const r = build(moved(list)); return [r.diagnostics.map((d) => d.message), track(r.song, "V").events.map((e) => e.values.phoneme_offsets ?? null)]; };
   is("phonemes that move", [of("[-30ms, 0ms, 0.01s]"), of("[$late]"), of("[]")], [[[], [[-0.03, 0, 0.01], null]], [[], [[0.02], null]], [[], [[], null]]]);
   is("phonemes that cannot move so", ["-30ms", "[-30]", "[1/4]", "[10001ms]", `[${Array(65).fill("0ms").join(", ")}]`].map((l) => errors(moved(l)).length), [1, 1, 1, 1, 1]);
   is("as far as phonemes can move", of(`[-10s, ${Array(63).fill("10s").join(", ")}]`)[0], []);
@@ -155,7 +155,7 @@ is("the pickup of the first section starts the song early", (() => { const { son
 
 // Families
 {
-  const { song, diagnostics } = build(`track G { sound: SuperSynth.ep_keys performance: guitar }\ntrack V { sound: SuperSynth.ep_keys performance: bowed_string { tuning: [e5, a4, d4, g3] } }\ntrack W { sound: SuperSynth.ep_keys performance: wind }\ntrack O { sound: SuperSynth.ep_keys performance: organ }\ntrack S { sound: SuperSynth.ep_keys performance: pedal_steel { tuning: [e4, b3, g#3] pedals: ["A"] } }\ntrack H { sound: SuperSynth.ep_keys performance: harp { range: c1..g7 } }
+  const { song, diagnostics } = build(`track G { sound: SoraotoSynth.ep_keys performance: guitar }\ntrack V { sound: SoraotoSynth.ep_keys performance: bowed_string { tuning: [e5, a4, d4, g3] } }\ntrack W { sound: SoraotoSynth.ep_keys performance: wind }\ntrack O { sound: SoraotoSynth.ep_keys performance: organ }\ntrack S { sound: SoraotoSynth.ep_keys performance: pedal_steel { tuning: [e4, b3, g#3] pedals: ["A"] } }\ntrack H { sound: SoraotoSynth.ep_keys performance: harp { range: c1..g7 } }
 section A 1 { let b = curve { 0st -> 2st } G { @8 e4 g a{ string: 3 } b{ technique: bend bend_curve: $b } [e2 b e3 g# b e4]:4 | } V { g3 a4{ string: 2 } e5 _ | } W { c4{ breath: 0.2 } d:3 | } W.breath { 0.5 -> 1 } O { c4:4 | } O.stop.Flute: true S { e4:4{ string: 1 fret: 0 } | } S.pedal.A: true H { f#4:4 | } H.pedal.F: sharp }`), of = (t: string, ...keys: string[]) => track(song, t).events.map((e) => keys.map((k) => e.values[k]));
   is("families have no error", diagnostics, []);
   is("guitar strings and frets", of("G", "string", "fret"), [[1, 0], [1, 3], [3, 14], [2, 12], [6, 0], [5, 2], [4, 2], [3, 1], [2, 0], [1, 0]]);
@@ -170,10 +170,10 @@ section A 1 { let b = curve { 0st -> 2st } G { @8 e4 g a{ string: 3 } b{ techniq
   is("a note's own breath wins over the curve", of("W", "breath"), [[0.2], [0.625]]);
   is("organ, pedal steel and harp take their controls", [of("O", "stops"), of("S", "active_pedals"), of("H", "pedals")], [[[["Flute"]]], [[["A"]]], [[[{ pitch_class: 5, accidental: "sharp" }]]]]);
 }
-is("places on the strings that cannot be", [["guitar", "c2:4"], ["guitar", "e4:4{ string: 1 fret: 3 }"], ["harp", "c4{ technique: gliss }:4"]].slice(0, 2).map(([f, n]) => errors(`track Lead { sound: SuperSynth.ep_keys performance: ${f} }\nsection A 1 { Lead { ${n} | } }`).map((e) => e.split(": ").at(-1))), [["This note cannot be played on these strings"], ["This place on the strings gives another pitch"]]);
+is("places on the strings that cannot be", [["guitar", "c2:4"], ["guitar", "e4:4{ string: 1 fret: 3 }"], ["harp", "c4{ technique: gliss }:4"]].slice(0, 2).map(([f, n]) => errors(`track Lead { sound: SoraotoSynth.ep_keys performance: ${f} }\nsection A 1 { Lead { ${n} | } }`).map((e) => e.split(": ").at(-1))), [["This note cannot be played on these strings"], ["This place on the strings gives another pitch"]]);
 
 // Channels
-const BAND = `instrument Piano { sound: SuperSynth.concert_grand gain: -2db }\ngroup Band { gain: -1db effects { Compressor } apply: Transpose(12st)\n track R { sound: Piano }\n track L { sound: Piano }\n track Bass { sound: SuperSynth.ep_keys duck { Drums.Kick: -8db { attack: 5ms } } modulate { sound.filter_cutoff: 100hz { lfo: sine rate: 1/4 } } } }\ntrack Drums { sound: DrumMachine send { FX: -6db } }\ntrack More = Drums { gain: -2db }\nbus FX { effects { StereoDelay { time: 1/8d mode: ping_pong feedback_filter { high_pass: 200hz } } } }\n`, PLAY = "section A 1 { R { c4:4 | } L { c3:4 | } L.sustain: 1 Bass { c2:4 | } Drums { Kick: x...x...x...x... | } }\n";
+const BAND = `instrument Piano { sound: SoraotoSynth.concert_grand gain: -2db }\ngroup Band { gain: -1db effects { Compressor } apply: Transpose(12st)\n track R { sound: Piano }\n track L { sound: Piano }\n track Bass { sound: SoraotoSynth.ep_keys duck { Drums.Kick: -8db { attack: 5ms } } modulate { sound.filter_cutoff: 100hz { lfo: sine rate: 1/4 } } } }\ntrack Drums { sound: DrumMachine send { FX: -6db } }\ntrack More = Drums { gain: -2db }\nbus FX { effects { StereoDelay { time: 1/8d mode: ping_pong feedback_filter { high_pass: 200hz } } } }\n`, PLAY = "section A 1 { R { c4:4 | } L { c3:4 | } L.sustain: 1 Bass { c2:4 | } Drums { Kick: x...x...x...x... | } }\n";
 {
   const { song, diagnostics } = build(`${BAND}${PLAY}render Main { format: wav tail_limit: 3s deterministic_dsp: true normalize: overload_only dither: none tracks: [Piano, Bass] }\nexport midi { tracks: [R, L] ppq: 480 }`), bass = channel(song, "Bass");
   is("channels have no error", diagnostics, []);
@@ -197,25 +197,25 @@ is("where stems are taken", [build(`${BAND}${PLAY}render S { tracks: [Drums] tap
 is("what a shared instrument takes from its tracks", errors(BAND.replace("track L { sound: Piano }", "track L { sound: Piano gain: 1db }") + PLAY.replace("L.sustain: 1", "L.pan: 0.5")), ["gain: 1db: L plays the shared instrument Piano. Write gain there", "L.pan: L plays the shared instrument Piano. Write Piano.pan"]);
 is("a sound cannot come back to itself", errors(`bus A { send { B: 0db } }\nbus B { send { A: 0db } }\n${LEAD}section S 1 { Lead { c4:4 | } }`), ["A: 0db: The sound of B would come back to itself through A"]);
 {
-  const drums = (outputs: string, more = "") => `track Drums { sound: DrumMachine.pop outputs { ${outputs} } }\nbus Kicks { }\ngroup Kit { track Lead { sound: SuperSynth.ep_keys } }\n${more}section S 1 { Drums { Kick: x...x... | Snare: ..x...x. | } Lead { c4:4 | } }`, last = (outputs: string) => errors(drums(outputs)).map((e) => e.split(": ").at(-1));
+  const drums = (outputs: string, more = "") => `track Drums { sound: DrumMachine.pop outputs { ${outputs} } }\nbus Kicks { }\ngroup Kit { track Lead { sound: SoraotoSynth.ep_keys } }\n${more}section S 1 { Drums { Kick: x...x... | Snare: ..x...x. | } Lead { c4:4 | } }`, last = (outputs: string) => errors(drums(outputs)).map((e) => e.split(": ").at(-1));
   is("outputs of an instrument", [errors(drums("kick: Kicks snare: Kit hat: Kit")), channel(build(drums("snare: Kit kick: Kicks")).song, "Drums").outputs.map((o) => [o.output, o.id, o.to])], [[], [["snare", 4, "Kit"], ["kick", 3, "Kicks"]]]);
   is("outputs that cannot be", ["kik: Kicks", "main: Kicks", "kick: Kicks kick: Kit", "kick: Kiks", "kick: Drums", "kick: Lead"].map(last), [["DrumMachine has no output kik, did you mean kick?"], ["The main output is the sound of Drums itself, so it has no other way"], ["There is another kick"], ["There is no bus or group Kiks, did you mean Kicks?"], ["There is no bus or group Drums"], ["There is no bus or group Lead"]]);
   const one = (track: string, top = "") => errors(`${top}${track}\nbus B { }\nsection S 1 { T { c4:4 | } }`).map((e) => e.split(": ").at(-1));
-  is("outputs where there are none", [one("track T { sound: SuperSynth.ep_keys outputs { kick: B } }"), one("track T { sound: P outputs { kick: B } }", "instrument P { sound: DrumMachine.pop }\n"), one("group G { outputs { kick: B } track T { sound: SuperSynth.ep_keys } }"), one("track T { sound: P }", "instrument P { sound: DrumMachine.pop outputs { kick: B } }\n")], [["SuperSynth has only one output"], ["T plays the shared instrument P. Write outputs there"], ["A group has no outputs"], []]);
+  is("outputs where there are none", [one("track T { sound: SoraotoSynth.ep_keys outputs { kick: B } }"), one("track T { sound: P outputs { kick: B } }", "instrument P { sound: DrumMachine.pop }\n"), one("group G { outputs { kick: B } track T { sound: SoraotoSynth.ep_keys } }"), one("track T { sound: P }", "instrument P { sound: DrumMachine.pop outputs { kick: B } }\n")], [["SoraotoSynth has only one output"], ["T plays the shared instrument P. Write outputs there"], ["A group has no outputs"], []]);
   is("a track that begins with one that has outputs", channel(build(drums("kick: Kicks", "track More = Drums { gain: -2db }\n")).song, "More").outputs.map((o) => o.to), ["Kicks"]);
 }
 {
-  const along = (settings: string, more = "") => errors(`track Lead { sound: SuperSynth.ep_keys modulate { sound.filter_cutoff: 500hz { ${settings} } } }\n${more}section S 1 { Lead { c4:4 | } }`), full = "envelope { attack: 10ms decay: 0.1s sustain: 0.7 release: 200ms }";
-  is("an envelope", [along(full), build(`track Lead { sound: SuperSynth.ep_keys modulate { sound.filter_cutoff: 500hz { ${full} } } }\nsection S 1 { Lead { c4:4 | } }`).song.channels[0].modulation.map((m) => [m.amount, m.envelope])], [[], [[500, { attack: 0.01, decay: 0.1, sustain: 0.7, release: 0.2 }]]]);
-  is("what starts an envelope", ["multi", "single"].map((v) => build(`track Lead { sound: SuperSynth.ep_keys modulate { sound.filter_cutoff: 500hz { ${full.replace("}", `trigger: ${v} }`)} } }\nsection S 1 { Lead { c4:4 | } }`).song.channels[0].modulation[0].envelope?.trigger), ["multi", "single"]);
+  const along = (settings: string, more = "") => errors(`track Lead { sound: SoraotoSynth.ep_keys modulate { sound.filter_cutoff: 500hz { ${settings} } } }\n${more}section S 1 { Lead { c4:4 | } }`), full = "envelope { attack: 10ms decay: 0.1s sustain: 0.7 release: 200ms }";
+  is("an envelope", [along(full), build(`track Lead { sound: SoraotoSynth.ep_keys modulate { sound.filter_cutoff: 500hz { ${full} } } }\nsection S 1 { Lead { c4:4 | } }`).song.channels[0].modulation.map((m) => [m.amount, m.envelope])], [[], [[500, { attack: 0.01, decay: 0.1, sustain: 0.7, release: 0.2 }]]]);
+  is("what starts an envelope", ["multi", "single"].map((v) => build(`track Lead { sound: SoraotoSynth.ep_keys modulate { sound.filter_cutoff: 500hz { ${full.replace("}", `trigger: ${v} }`)} } }\nsection S 1 { Lead { c4:4 | } }`).song.channels[0].modulation[0].envelope?.trigger), ["multi", "single"]);
   is("wrong triggers", ["trigger: mono", "trigger: 1", "trigger: single trigger: multi"].map((v) => along(full.replace("}", `${v} }`)).map((e) => e.split(": ").at(-1))), [["trigger is one of multi, single"], ["trigger is one of multi, single"], ["There is another trigger"]]);
   is("wrong envelopes", [full.replace("decay: 0.1s", ""), full.replace("0.7", "2"), full.replace("10ms", "-1ms"), full.replace("10ms", "1/4"), full.replace("attack", "hold"), `${full} rate: 1/4`, "envelope: 1"].map((s) => along(s).map((e) => e.split(": ").at(-1))), [
     ["An envelope needs decay"], ["sustain is from 0 to 1"], ["attack needs a time like 10ms, not one below 0"], ["attack needs a time like 10ms, not a length"], ["An envelope has attack, decay, sustain, release and trigger, not hold"], ["An envelope stands alone, without rate"], ["envelope needs a block with attack, decay, sustain and release"]]);
-  const place = (what: string, notes = "c4:4", sound = "") => errors(`${what} { ${sound} effects { Gain } modulate { effects.Gain.gain: 3db { ${full} } } }\ntrack Lead { sound: SuperSynth.ep_keys }\nsection S 1 { Lead { ${notes} | } }`).map((e) => e.split(": ").at(-1));
-  is("envelopes where no notes are", [place("bus B"), place("master"), place("track T"), place("instrument I", "c4:4", "sound: SuperSynth.ep_keys")], [["Notes start an envelope, and B has none. Write it in a track"], ["Notes start an envelope, and master has none. Write it in a track"], ["T plays no notes, so nothing starts this envelope"], ["I plays no notes, so nothing starts this envelope"]]);
+  const place = (what: string, notes = "c4:4", sound = "") => errors(`${what} { ${sound} effects { Gain } modulate { effects.Gain.gain: 3db { ${full} } } }\ntrack Lead { sound: SoraotoSynth.ep_keys }\nsection S 1 { Lead { ${notes} | } }`).map((e) => e.split(": ").at(-1));
+  is("envelopes where no notes are", [place("bus B"), place("master"), place("track T"), place("instrument I", "c4:4", "sound: SoraotoSynth.ep_keys")], [["Notes start an envelope, and B has none. Write it in a track"], ["Notes start an envelope, and master has none. Write it in a track"], ["T plays no notes, so nothing starts this envelope"], ["I plays no notes, so nothing starts this envelope"]]);
 }
-is("wrong values", errors(`track Lead { sound: SuperSynth.ep_kez gain: 3 pan: 2 effects { EQ.warm Reverb { decay: 3hz sise: 1 } } send { Rom: 0db } }\nbus Room { }\nsection S 1 { Lead { c4:4 | } Lead.gian: 0db Lead.mute { false -> true } }`), [
-  "SuperSynth.ep_kez: SuperSynth has no preset ep_kez, did you mean ep_keys?", "3: gain needs decibels like -6db, not a whole number", "2: pan is from -1 to 1", "EQ.warm: EQ has no preset warm", "3hz: decay needs a time like 10ms, not a frequency", "sise: There is no sise", "Rom: There is no bus Rom, did you mean Room?", "Lead.gian: There is no gian in Lead", "false -> true: This has no values in between, so it cannot use ->"]);
+is("wrong values", errors(`track Lead { sound: SoraotoSynth.ep_kez gain: 3 pan: 2 effects { EQ.warm Reverb { decay: 3hz sise: 1 } } send { Rom: 0db } }\nbus Room { }\nsection S 1 { Lead { c4:4 | } Lead.gian: 0db Lead.mute { false -> true } }`), [
+  "SoraotoSynth.ep_kez: SoraotoSynth has no preset ep_kez, did you mean ep_keys?", "3: gain needs decibels like -6db, not a whole number", "2: pan is from -1 to 1", "EQ.warm: EQ has no preset warm", "3hz: decay needs a time like 10ms, not a frequency", "sise: There is no sise", "Rom: There is no bus Rom, did you mean Room?", "Lead.gian: There is no gian in Lead", "false -> true: This has no values in between, so it cannot use ->"]);
 
 // Files
 {
@@ -245,7 +245,7 @@ const sound = (source: string): string => {
     return "";
   } catch (e) { return (e as Error).stack!.split("\n").slice(0, 4).join(" "); }
 };
-const texts = [...exampleTexts().filter((e) => e.valid && ["file", "section"].includes(e.rule)).map((e) => e.text), `${BAND}${PLAY}`, order, good].map((t) => `${LEAD}track Drums { sound: DrumMachine }\ntrack Vocal { sound: SuperSynth.ep_keys }\n${t}`);
+const texts = [...exampleTexts().filter((e) => e.valid && ["file", "section"].includes(e.rule)).map((e) => e.text), `${BAND}${PLAY}`, order, good].map((t) => `${LEAD}track Drums { sound: DrumMachine }\ntrack Vocal { sound: SoraotoSynth.ep_keys }\n${t}`);
 {
   let bad = "", count = 0;
   const words = texts.flatMap((t) => t.match(/[$\w#.]+|\s+|[^\s\w]/g)!), end = performance.now() + 15_000;
@@ -297,7 +297,7 @@ const texts = [...exampleTexts().filter((e) => e.valid && ["file", "section"].in
   is("a part has one takes, on a track without a sound", [errors(`track V { } section A 1 { V { takes { ${TAKES} comp { 1.1 A } } takes { comp { 1.1 _ } } } }`, more), errors(`${LEAD}section A 1 { Lead { @1 c4 | takes { take A { } comp { 1.1 A } } } }`, more)], [["takes { comp { 1.1 _ } }: A part has only one takes"], ["takes { take A { } comp { 1.1 A } }: Lead has a sound:, so it cannot play audio. Give the audio a track without one"]]);
   is("a missing file, one that cannot be read and a bad path are errors", clips('1.1 "audio/c.wav" 1.1 "audio/b.mp3" 1.1 "../a.wav"'), ['error "audio/c.wav": There is no audio file audio/c.wav', 'error "audio/b.mp3": MP3 cannot be read. Use WAV, FLAC or WavPack', 'error "../a.wav": This needs the path of a file beside the song, like "audio/verse.wav"']);
   is("a clip begins in its section", clips('3.1 "audio/a.wav"'), ["error 3.1: 3.1 is outside A"]);
-  is("a shared instrument plays no audio", errors('instrument I { sound: SuperSynth.ep_keys } track V { sound: I } section A 1 { V { audio { 1.1 "audio/a.wav" } } }', more).map((e) => e.replace(/^.*?: V/s, "V")), ["V has a sound:, so it cannot play audio. Give the audio a track without one"]);
+  is("a shared instrument plays no audio", errors('instrument I { sound: SoraotoSynth.ep_keys } track V { sound: I } section A 1 { V { audio { 1.1 "audio/a.wav" } } }', more).map((e) => e.replace(/^.*?: V/s, "V")), ["V has a sound:, so it cannot play audio. Give the audio a track without one"]);
   is("a section that is not played is checked too", errors('track V { } section A 1 { } section B 1 { V { audio { 1.1 "audio/x.wav" } } } arrangement { A }', more), ['"audio/x.wav": There is no audio file audio/x.wav']);
   // Linear tracks (§41.1)
   const linear = (body: string, song: string) => { const s = `tempo: 120\ntrack V { ${body} }\n${song}`, r = build(s, more), v = r.song.tracks.find((t) => t.name === "V"); return [...r.diagnostics.map((d) => `${d.severity} ${s.slice(d.from, d.to)}: ${d.message}`), ...brief(v?.clips ?? []), ...(v?.comps ?? []).map((c) => `${c.takes.map((t) => `${t.name}(${brief(t.clips).join(", ")})`).join(" ")} | ${c.rows.map((x) => `${x.at.value} ${x.take}`).join(", ")}`)]; };
@@ -309,7 +309,7 @@ const texts = [...exampleTexts().filter((e) => e.valid && ["file", "section"].in
   is("a clip may begin with the pickup", ((r) => [r.diagnostics.map((d) => d.message), brief(track(r.song, "V").clips)])(build(`${LEAD}track V { ${at("1.1-1/8", "1.1-1/4")} } section A 1 { Lead { pickup { @8 c4 } @1 c4 | } }`, more)), [["The song has no place 1.1-1/4"], ["-0.5 - 0-10 0"]]);
   is("a linear track has takes over the whole song", linear(`takes { take A { 1.1 "audio/a.wav" } take B { 5.1 "audio/a.wav" 9.1 "audio/a.wav" } comp { 1.1 A 5.2 B 9.1 _ } }`, AB), ["warning 9.1: This begins at 9.1, after the end of the song, so nobody hears it", "A(0 - 0-10 0) B(16 - 0-10 0) | 0 A, 17 B, 31 null"]);
   is("a linear track has no parts, but curves", [linear("audio { }", 'section A 1 { V { audio { 1.1 "audio/a.wav" } } }'), linear("audio { }", "section A 1 { V.gain { 0db -6db } }")], [["error V: V has its audio in the track, at places of the song. A section cannot have a part for it"], []]);
-  is("only a track without a sound has audio, once", [errors(`track V { sound: SuperSynth.ep_keys ${at("1.1")} } section A 1 { }`, more), errors(`track V { ${at("1.1")} audio { } } section A 1 { }`, more), errors(`bus R { ${at("1.1")} } section A 1 { }`, more)].map((l) => l.map((e) => e.replace(/^.*?: /, ""))), [["V has a sound:, so it cannot play audio. Give the audio a track without one"], ["There is another audio"], ["A bus has no audio"]]);
+  is("only a track without a sound has audio, once", [errors(`track V { sound: SoraotoSynth.ep_keys ${at("1.1")} } section A 1 { }`, more), errors(`track V { ${at("1.1")} audio { } } section A 1 { }`, more), errors(`bus R { ${at("1.1")} } section A 1 { }`, more)].map((l) => l.map((e) => e.replace(/^.*?: /, ""))), [["V has a sound:, so it cannot play audio. Give the audio a track without one"], ["There is another audio"], ["A bus has no audio"]]);
   is("a copy of a track has none of its audio", ((r) => ["V", "W"].map((n) => r.song.tracks.find((t) => t.name === n)?.clips.length))(build(`track V { gain: -1db ${at("1.1")} } track W = V { } section A 1 { }`, more)), [1, 0]);
 }
 is("a section that nobody plays can have a meter", errors("section A 1 { }\nsection B 1 {\n  meter: 3/4\n}\narrangement { A }\n"), []);

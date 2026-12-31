@@ -27,7 +27,7 @@ meter: 6/8
 key: D.dorian
 tuning: 442hz
 
-track Harp { sound: SuperSynth.nylon_guitar }
+track Harp { sound: SoraotoSynth.nylon_guitar }
 
 section A 4 {
   chords { i | IV | i | IV | }
