@@ -886,7 +886,8 @@ externally observable plug-in behavior
 renderer: RendererDescriptorV1?
 
 RendererDescriptorV1 {
-    bus_id: UInt32              roleがrenderedの、ただ1つの入力bus
+    bus_id: UInt32              mainの音を受け取る、roleがrenderedの入力bus
+    outputs: List<{ bus_id, rendered_id: UInt32 }>?   auxの出力(§25.1)と、その音を受け取るrenderedの入力bus。auxの出力をすべて1回ずつ書く
     parameters: List<UInt32>    合成器が使うパラメータのid。Stringは不可
     control_hz: UInt32          パラメータの値を渡す細かさ。1..1000
     timeout_ms: UInt32          進み具合の知らせがないまま待つ上限。1..600000
@@ -902,7 +903,7 @@ RendererDescriptorV1 {
 
 ```text
 export default async function create(host) {
-    return { async render(request, { signal, progress }) { ... return { audio, lead, phonemes } } }
+    return { async render(request, { signal, progress }) { ... return { audio, lead, phonemes, outputs } } }
 }
 
 host.read(path)          -> Promise<Uint8Array>   /renderer/と/resources/のファイル。pathは"renderer/voice.json"の形
@@ -912,6 +913,7 @@ progress(share)                                   0..1の進み具合。timeout_
 audio                    -> List<Float32Array>    1つか2つのチャンネル。長さは同じ
 lead                     -> UInt32                フレーズの始まりより前に鳴るサンプル数
 phonemes                 -> List                  音素の位置。renderer.phonemesがtrueのときだけ
+outputs                  -> List<{ bus_id, audio }>?   要求のoutputsにある出力の音。下の「複数の出力」
 ```
 
 - `render`は、1度に1つだけ呼ぶ。
@@ -940,6 +942,7 @@ request {
     }>
     parameters: List<{ id: UInt32, control_hz: UInt32, values: List<Float64> }>
     state: 曲に残すステート(§70.5)を読んだ値 | null
+    outputs: List<UInt32>                曲が行き先を書いたauxの出力のbus_id。小さい順
     timeline: {
         tempo: { control_hz: UInt32, values: List<Float64> }     4分音符のBPM
         meters: List<{ at, numerator, denominator: UInt32 }>     拍子。先頭のatは0
@@ -949,6 +952,13 @@ request {
 ```
 
 時刻はすべて、フレーズの始まりから数えたサンプルとする。`timeline`が`position`の合成器への要求を除き、要求は曲の中での位置を含まない。そのため、フレーズを動かしても、要求は変わらない。
+
+### 複数の出力
+
+- 合成器は、要求の`outputs`にある出力の音だけを、答えの`outputs`に分けて返す。ほかの出力の音は`audio`に混ぜる(MUST)。
+- どの出力の音も、`lead`は`audio`と同じとし、長さと値の条件も同じとする。長さは`audio`と違ってよい。
+- 無音の出力は、答えから省いてよい。
+- 要求にない出力と、同じ出力の2回目は、そのフレーズの失敗とする。
 
 ### テンポと位置
 

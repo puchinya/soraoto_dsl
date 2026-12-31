@@ -2741,6 +2741,7 @@ master = "master" "{" { mix_item } "}" ;
 instrument = "instrument" NAME "{" { mix_item } "}" ;
 mix_item = KEY_NAME ":" value | "humanize" settings | "apply" ":" call { pipe } | "effects" effects
     | "send" "{" { NAME ":" amount [ "pre" ] } "}"
+    | "outputs" "{" { WORD ":" NAME } "}"
     | "duck" "{" { PATH ":" amount [ settings ] } "}"
     | "modulate" "{" { CONTROL ":" amount settings } "}" ;
 amount = SIGNED | ref | "(" expr ")" ;
@@ -2829,7 +2830,7 @@ arm = ( "_" | NAME | NUMBER | STRING ) [ "if" expr ] "=>" block ;
 ```terminals
 BOUNDARY = (?!\p{XID_Continue})
 IDENT = [\p{XID_Start}_]\p{XID_Continue}*
-RESERVED = (?:title|artist|composer|genre|copyright|comment|tempo|meter|key|tuning|sample_rate|bit_depth|import|render|export|track|group|bus|master|instrument|section|arrangement|macro|let|notes|drums|chords|lyrics|curve|effects|tab|strum|voicing|loop|bar|pickup|voice|free|audio|takes|humanize|apply|send|duck|modulate|return|if|else|match|with|chord|component|plugin|from|_){BOUNDARY}
+RESERVED = (?:title|artist|composer|genre|copyright|comment|tempo|meter|key|tuning|sample_rate|bit_depth|import|render|export|track|group|bus|master|instrument|section|arrangement|macro|let|notes|drums|chords|lyrics|curve|effects|tab|strum|voicing|loop|bar|pickup|voice|free|audio|takes|humanize|apply|send|outputs|duck|modulate|return|if|else|match|with|chord|component|plugin|from|_){BOUNDARY}
 LETTER = [a-g](?:##?|bb?)?
 EASING = (?:ease_in_out|ease_in|ease_out|linear|step){BOUNDARY}
 DIGITS = \d+(?:_\d+)*
@@ -3120,6 +3121,7 @@ module
 |---|---|
 | パートの名前、`名前.項目` | `track`、`instrument`、`bus`、`group` |
 | `send` | `bus` |
+| `outputs` | 左は音源の出力、右は`bus`、`group` |
 | `duck` | `track`、`track.レーン` |
 | `sound:` | 音源、`instrument` |
 | `effects` | エフェクト |

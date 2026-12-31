@@ -105,7 +105,7 @@ function uses(file: Song, name: string, section: boolean): Change[] {
     if (n.kind === "automation") parts(n.target, (i, all) => !i || all[i - 1] === "send");
     if (n.kind === "words") parts(n.target, (i) => !i);
     if (n.kind === "duck") parts(n.source, (i) => !i);
-    if (n.kind === "send" && n.target.text === name) add(n.target.from);
+    if ((n.kind === "send" || n.kind === "output") && n.target.text === name) add(n.target.from);
     if (n.kind === "path") {
       const parent = up.at(-1) as { kind?: string; name?: A.Word };
       if (key === "value" && parent.kind === "part") parts(n as unknown as A.Word, (i, all) => i === all.length - 1);
@@ -126,8 +126,8 @@ export function removeChannel(source: string, file: Song, name: string): Change[
   for (const c of channelsOf(file)) {
     if (inside(c)) continue;
     if (c.kind === "track" && (names.includes(c.base?.text ?? "") || c.items.some((i) => i.kind === "setting" && i.name.text === "sound" && i.value.kind === "path" && names.includes(i.value.text)))) refuse("taken", c.name.text);
-    for (const b of c.items) if (b.kind === "sends" || b.kind === "ducks") {
-      const gone = (b.items as (A.Send | A.Duck | A.Bad)[]).filter((e) => e.kind !== "bad" && names.includes(e.kind === "send" ? e.target.text : e.source.text.split(".")[0]));
+    for (const b of c.items) if (b.kind === "sends" || b.kind === "ducks" || b.kind === "outputs") {
+      const gone = (b.items as (A.Send | A.Duck | A.Output | A.Bad)[]).filter((e) => e.kind !== "bad" && names.includes(e.kind === "duck" ? e.source.text.split(".")[0] : e.target.text));
       out.push(...(gone.length && gone.length === b.items.length ? strike(source, b) : gone.flatMap((g) => strike(source, g))));
     }
   }

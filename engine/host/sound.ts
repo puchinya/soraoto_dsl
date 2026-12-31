@@ -1,5 +1,6 @@
 // Sound of a sound server as its source has it (spec §71.5), and how it becomes the sound of the song.
 import { decode } from "./cbor.ts";
+import { type Other, checkedOthers } from "./others.ts";
 import { phonemesOf } from "./phonemes.ts";
 import type { Rendered } from "./types.ts";
 
@@ -68,12 +69,12 @@ export class Resampler {
   }
 }
 
-/** The answer of `render` for a phrase of `notes` notes, in a song with this rate. `most` is how many samples may follow the lead. */
-export async function soundOf(body: Uint8Array, rate: number, most: number, unpack?: Unpack, notes = 0): Promise<Rendered> {
+/** The answer of `render` for a phrase of `notes` notes, in a song with this rate. `most` is how many samples may follow the lead, and `outputs` the other outputs that were asked for. */
+export async function soundOf(body: Uint8Array, rate: number, most: number, unpack?: Unpack, notes = 0, outputs: readonly number[] = []): Promise<Rendered> {
   const none = () => new TypeError("the server gave no audio of one or two channels"), v = new DataView(body.buffer, body.byteOffset, body.length);
   if (body.length < HEAD) throw none();
-  const [lead, channels, length] = [0, 4, 8].map((at) => v.getUint32(at, true)), format = body[12], filter = body[13], named = (v.getUint16(14, true) & 1) === 1, from = v.getFloat64(16, true), hz = v.getFloat32(24, true), count = v.getUint32(28, true), after = HEAD + count * 4, size = named && body.length >= after + 4 ? v.getUint32(after, true) : 0, at = after + (named ? 4 + size : 0), small = format === SMALL && !!unpack;
-  if (![1, 2].includes(channels) || !(small ? from === SMALL_RATE && !filter : WIDTH[format]) || filter > 1 || !(from >= 8000 && from <= 192000) || (count && !(hz > 0 && hz < Infinity)) || (named && body.length < at) || (small ? body.length <= at : body.length !== at + channels * length * WIDTH[format])) throw none();
+  const [lead, channels, length] = [0, 4, 8].map((at) => v.getUint32(at, true)), format = body[12], filter = body[13], flags = v.getUint16(14, true), named = (flags & 1) === 1, split = (flags & 2) === 2, from = v.getFloat64(16, true), hz = v.getFloat32(24, true), count = v.getUint32(28, true), after = HEAD + count * 4, size = named && body.length >= after + 4 ? v.getUint32(after, true) : 0, then = after + (named ? 4 + size : 0), sizeOfOthers = split && body.length >= then + 4 ? v.getUint32(then, true) : 0, at = then + (split ? 4 + sizeOfOthers : 0), small = format === SMALL && !!unpack;
+  if (![1, 2].includes(channels) || !(small ? from === SMALL_RATE && !filter : WIDTH[format]) || filter > 1 || !(from >= 8000 && from <= 192000) || (count && !(hz > 0 && hz < Infinity)) || ((named || split) && body.length < at) || (small ? body.length <= at : body.length !== at + channels * length * WIDTH[format])) throw none();
   if (lead > 10 * rate || Math.floor(length / (from / rate)) > lead + most) throw new RangeError("the server gave too much audio");
   const gain = Array.from({ length: count }, (_, i) => v.getFloat32(HEAD + i * 4, true)), last = count - 1;
   const own = small ? (await unpack(body.subarray(at))).map((c) => Float64Array.from(c)) : samples(body.subarray(at), format, filter === 1, channels, length);
@@ -84,5 +85,16 @@ export async function soundOf(body: Uint8Array, rate: number, most: number, unpa
     return Float32Array.from(y);
   });
   if (!audio.every((c) => c.every(Number.isFinite))) throw new RangeError("the server gave a sample that is not a number");
-  return { audio, lead, ...(named && { phonemes: phonemesOf(decode(body.subarray(after + 4, at)), notes, most, lead) }) };
+  // The other outputs lie before the samples, each as an answer of its own.
+  const others: Other[] = [];
+  for (let k = then + 4; split && k < at;) {
+    if (at - k < 8) throw none();
+    const [bus_id, bytes] = [v.getUint32(k, true), v.getUint32(k + 4, true)], own = body.subarray(k + 8, k + 8 + bytes);
+    if (bytes > at - k - 8 || own.length < HEAD || own[14] || own[15]) throw none();
+    if (new DataView(own.buffer, own.byteOffset).getUint32(0, true) !== lead) throw new TypeError("the server gave an output with another lead");
+    others.push({ bus_id, audio: (await soundOf(own, rate, most, unpack)).audio });
+    k += 8 + bytes;
+  }
+  checkedOthers(others, outputs, () => {});
+  return { audio, lead, ...(others.length && { outputs: others }), ...(named && { phonemes: phonemesOf(decode(body.subarray(after + 4, then)), notes, most, lead) }) };
 }

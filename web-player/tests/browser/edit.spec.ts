@@ -345,6 +345,22 @@ test("the settings of the song, a track and a section", async ({ page }) => {
   await has(page, /section Verse 4/, /80/);
 });
 
+test("the outputs of an instrument", async ({ page }) => {
+  await clip(page, "A/Drums").click();
+  await tab(page, "track");
+  const card = page.locator(".card", { has: page.getByRole("heading", { name: "Multi-output" }) }), kick = card.locator("label.fr", { has: page.getByText("Kick", { exact: true }) }).locator("select");
+  await expect(card.locator("select")).toHaveCount(6);
+  await field(card, "Snare", "Hall");
+  await has(page, /outputs \{ snare: Hall \}/);
+  await kick.selectOption({ label: "＋ New bus" });
+  await answer(page, ["KickBus"], "OK");
+  await has(page, /kick: KickBus/, /bus KickBus/);
+  await expect(kick).toHaveValue("KickBus");
+  await field(card, "Snare", ""); await field(card, "Kick", "");
+  await expect.poll(() => text(page)).not.toMatch(/outputs/);
+  await sound(page);
+});
+
 test("variables and macros", async ({ page }) => {
   await view(page, "definitions");
   await button(page, "＋ New").click();

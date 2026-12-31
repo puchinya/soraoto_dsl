@@ -15,6 +15,8 @@ include_metadata!();
 export_plugin!(DrumMachine);
 
 const OUT: u32 = 2;
+/// The outputs of the families, which a song may use beside the main one.
+const SPLIT: [u32; FAMILIES] = [3, 4, 5, 6, 7, 8];
 const VOICES: usize = 48;
 const SEED: u32 = 0x3141_5926;
 /// Where the parameters are in `Values`: the kit, then the ones of each family, then the touch of the kick and the snare.
@@ -37,7 +39,8 @@ struct DrumMachine {
     values: Values<PARAMS>,
     voices: Buffer<Voice>,
     noise: Noise,
-    room: Room,
+    /// Of the main output, then of each family that has its own.
+    rooms: [Option<Room>; 1 + FAMILIES],
 }
 
 impl DrumMachine {
@@ -70,12 +73,13 @@ impl Plugin for DrumMachine {
     const METADATA: &'static Metadata = &METADATA;
 
     fn heap_bytes(config: &Config) -> usize {
-        Heap::bytes::<Voice>(VOICES) + Room::heap_bytes(config.sample_rate)
+        Heap::bytes::<Voice>(VOICES) + (1 + SPLIT.iter().filter(|b| config.has_bus(**b)).count()) * Room::heap_bytes(config.sample_rate)
     }
 
     fn new(config: &Config, heap: &mut Heap) -> Self {
         let voices = heap.take(VOICES);
-        Self { sample_rate: config.sample_rate, values: Values::default(), voices, noise: Noise(SEED), room: Room::new(config.sample_rate, heap) }
+        let rooms = core::array::from_fn(|i| (i == 0 || config.has_bus(SPLIT[i - 1])).then(|| Room::new(config.sample_rate, heap)));
+        Self { sample_rate: config.sample_rate, values: Values::default(), voices, noise: Noise(SEED), rooms }
     }
 
     fn set_param(&mut self, index: usize, change: Change) {
@@ -95,7 +99,11 @@ impl Plugin for DrumMachine {
 
     fn process(&mut self, audio: &mut Audio) {
         let frames = audio.frames();
-        let Some([left, right]) = audio.stereo_output(OUT) else { return };
+        let [main, a, b, c, d, e, f] = audio.stereo_outputs([OUT, SPLIT[0], SPLIT[1], SPLIT[2], SPLIT[3], SPLIT[4], SPLIT[5]]);
+        let mut outputs = [main, a, b, c, d, e, f];
+        // A family that the song does not split is part of the main output.
+        let split: [bool; FAMILIES] = core::array::from_fn(|i| self.rooms[1 + i].is_some());
+        let target = |v: &Voice| if split[v.family as usize] { 1 + v.family as usize } else { 0 };
         let mut playing = [0u8; VOICES];
         let mut count = 0;
         for (i, _) in self.voices.iter().enumerate().filter(|(_, v)| v.left > 0) {
@@ -103,11 +111,13 @@ impl Plugin for DrumMachine {
             count += 1;
         }
         let playing = &playing[..count];
-        let (voices, room) = (&mut self.voices, &mut self.room);
-        if !playing.is_empty() {
-            room.feed();
+        for i in playing {
+            if let Some(room) = &mut self.rooms[target(&self.voices[*i as usize])] {
+                room.feed();
+            }
         }
-        let wet = !room.silent();
+        let places: [u8; VOICES] = core::array::from_fn(|i| target(&self.voices[i]) as u8);
+        let (voices, rooms) = (&mut self.voices, &mut self.rooms);
         self.values.each(frames, |range, p| {
             let loud = 0.46 + 0.34 * p[PUNCH];
             let levels: [f32; FAMILIES] = core::array::from_fn(|i| if p[LEVEL + i] <= -48.0 { 0.0 } else { db_to_gain(p[LEVEL + i]) * loud });
@@ -115,35 +125,39 @@ impl Plugin for DrumMachine {
             let push = 1.0 + 7.0 * p[DRIVE] * p[DRIVE];
             let hold = 0.42 + 2.2 * (push - 1.0);
             let soft = |x: f32| x * push / (1.0 + hold * x.abs());
-            let mut start = range.start;
-            while start < range.end {
-                let end = (start + BLOCK).min(range.end);
-                let (l, r) = (&mut left[start..end], &mut right[start..end]);
-                (l.fill(0.0), r.fill(0.0));
-                for i in playing {
-                    let v = &mut voices[*i as usize];
-                    v.add([&mut *l, &mut *r], levels[v.family as usize]);
+            for (n, (output, room)) in outputs.iter_mut().zip(rooms.iter_mut()).enumerate() {
+                let (Some([left, right]), Some(room)) = (output, room) else { continue };
+                let wet = !room.silent();
+                let mut start = range.start;
+                while start < range.end {
+                    let end = (start + BLOCK).min(range.end);
+                    let (l, r) = (&mut left[start..end], &mut right[start..end]);
+                    (l.fill(0.0), r.fill(0.0));
+                    for i in playing.iter().filter(|i| places[**i as usize] as usize == n) {
+                        let v = &mut voices[*i as usize];
+                        v.add([&mut *l, &mut *r], levels[v.family as usize]);
+                    }
+                    for (l, r) in l.iter_mut().zip(r) {
+                        let [a, b] = if wet { room.next([*l, *r]) } else { [0.0; 2] };
+                        *l = soft((*l + a * p[ROOM]) * p[GAIN]);
+                        *r = soft((*r + b * p[ROOM]) * p[GAIN]);
+                    }
+                    start = end;
                 }
-                for (l, r) in l.iter_mut().zip(r) {
-                    let [a, b] = if wet { room.next([*l, *r]) } else { [0.0; 2] };
-                    *l = soft((*l + a * p[ROOM]) * p[GAIN]);
-                    *r = soft((*r + b * p[ROOM]) * p[GAIN]);
-                }
-                start = end;
             }
         });
-        room.rest(frames);
+        rooms.iter_mut().flatten().for_each(|r| r.rest(frames));
     }
 
     /// Restarts the noise as well, so that every playback from the start sounds the same.
     fn reset(&mut self) {
         self.voices.iter_mut().for_each(|v| v.left = 0);
         self.noise = Noise(SEED);
-        self.room.clear();
+        self.rooms.iter_mut().flatten().for_each(Room::clear);
     }
 
     fn can_sleep(&self) -> bool {
-        self.room.silent() && self.voices.iter().all(|v| v.left == 0)
+        self.rooms.iter().flatten().all(Room::silent) && self.voices.iter().all(|v| v.left == 0)
     }
 }
 
@@ -236,6 +250,27 @@ mod tests {
             let late = |decay| play(16 + family as u32, decay, key)[0][2400..].iter().map(|x| x * x).sum::<f32>();
             assert!(late(0.4) < 0.7 * late(1.0) && late(1.0) < 0.8 * late(2.5), "family {family}: {} {} {}", late(0.4), late(1.0), late(2.5));
             assert!(peak(&play(22 + family as u32, -48.0, key)[0]) == 0.0);
+        }
+    }
+
+    #[test]
+    fn a_family_with_its_own_output_leaves_the_main_one() {
+        const ALL: [u32; 1 + FAMILIES] = [OUT, SPLIT[0], SPLIT[1], SPLIT[2], SPLIT[3], SPLIT[4], SPLIT[5]];
+        // So soft that the outputs add up, as nothing holds them.
+        let play = |used: &[u32]| {
+            let mut rig = Rig::<DrumMachine>::with_buses(RATE, used).with(&[(4, 0.5), (6, 0.001)]);
+            KEYS_OF_FAMILIES.iter().enumerate().for_each(|(i, k)| hit(&mut rig, i as u64, *k));
+            rig.run_outputs(&[(1, &[vec![0.0; 24000], vec![0.0; 24000]])], ALL)
+        };
+        let (whole, kick, all) = (play(&[OUT]), play(&[OUT, SPLIT[0]]), play(&ALL));
+        // Nothing writes to an output that the song does not use.
+        assert!(whole[1..].iter().chain(&kick[2..]).flatten().flatten().all(|x| x.is_nan()));
+        assert!(all[0].iter().flatten().all(|x| *x == 0.0) && all[1] == kick[1] && all[1..].iter().all(|o| peak(&o[0]) > 1e-5));
+        for used in [&kick[..2], &all[..]] {
+            for side in 0..2 {
+                let difference = whole[0][side].iter().enumerate().fold(0f32, |m, (i, x)| m.max((x - used.iter().map(|o| o[side][i]).sum::<f32>()).abs()));
+                assert!(difference < 1e-3 * peak(&whole[0][side]), "{difference} of {}", peak(&whole[0][side]));
+            }
         }
     }
 

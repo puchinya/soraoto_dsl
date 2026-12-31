@@ -74,6 +74,20 @@ impl Audio<'_> {
         Some((input, key, output))
     }
 
+    /// Several stereo outputs at once. One that the song does not use is `None`.
+    pub fn stereo_outputs<const N: usize>(&mut self, outputs: [u32; N]) -> [Option<[&mut [f32]; 2]>; N] {
+        core::array::from_fn(|i| {
+            if outputs[..i].contains(&outputs[i]) {
+                return None;
+            }
+            // SAFETY: as above; no bus is taken twice, and the buffers of the buses are distinct.
+            unsafe {
+                let o = |c| channel(self.outputs, outputs[i], c, self.offset).map(|p| core::slice::from_raw_parts_mut(p, self.frames));
+                Some([o(0)?, o(1)?])
+            }
+        })
+    }
+
     pub fn stereo_output(&mut self, output: u32) -> Option<[&mut [f32]; 2]> {
         // SAFETY: as above.
         unsafe {

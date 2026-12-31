@@ -64,7 +64,9 @@ pub enum Kind {
     /// Sums its inputs, in the byte order of their edge IDs.
     Mix(Option<Fader>),
     /// Reads input `i` as audio bus `buses[i]`.
-    Plugin { plugin: usize, buses: Vec<u32> },
+    Plugin { plugin: usize, buses: Vec<u32>, outputs: Vec<u32> },
+    /// One of the other outputs of its only input, counted from 0. It is silent when the channel is.
+    Output { channel: usize, output: usize },
     /// The audio clips of a channel.
     Clips(usize),
 }
@@ -81,6 +83,8 @@ pub enum Role {
     Clips(usize),
     /// Sum in front of a sidechain bus of a plugin.
     Key(usize, u32),
+    /// Another output bus of a plugin.
+    Output(usize, u32),
     /// A tap of the plan. Its sound is as late as that of the master.
     Tap(usize),
 }
@@ -153,7 +157,8 @@ impl Graph {
                 Target::Channel(c) => c < channels,
                 Target::Sidechain(p, _) => p < n,
             };
-            if !ok || e.from >= channels || e.from == plan.master {
+            let there = |bus: u32| plan.channels[e.from].source.is_some_and(|p| plan.plugins[p].outputs.iter().any(|o| o.0 == bus));
+            if !ok || e.from >= channels || e.from == plan.master || e.output.is_some_and(|bus| e.pre || !there(bus)) {
                 return Err(Error::Plan("edge"));
             }
         }
@@ -163,8 +168,8 @@ impl Graph {
 
         // Plugin nodes come first, then the fader of each channel, so that both can be named before they are filled.
         let mut b = Builder { time, nodes: Vec::new() };
-        for plugin in 0..n {
-            b.add(Role::Plugin(plugin), Kind::Plugin { plugin, buses: Vec::new() }, Vec::new());
+        for (plugin, p) in plan.plugins.iter().enumerate() {
+            b.add(Role::Plugin(plugin), Kind::Plugin { plugin, buses: Vec::new(), outputs: core::iter::once(p.output_bus).chain(p.outputs.iter().map(|o| o.0)).collect() }, Vec::new());
         }
         let post = |c: usize| n + c;
         for (i, c) in plan.channels.iter().enumerate() {
@@ -185,7 +190,16 @@ impl Graph {
             }
             pre[i] = c.inserts.last().copied().or(mixes[i]).or(if fed { None } else { single(i) });
         }
-        let tap = |e: &Edge| if e.pre { pre[e.from].unwrap_or(post(e.from)) } else { post(e.from) };
+        let mut split: Vec<((usize, u32), usize)> = Vec::new();
+        for e in &edges {
+            let (Some(bus), Some(p)) = (e.output, plan.channels[e.from].source) else { continue };
+            if split.iter().all(|s| s.0 != (p, bus)) {
+                let output = plan.plugins[p].outputs.iter().position(|o| o.0 == bus).ok_or(Error::Plan("edge"))?;
+                split.push(((p, bus), b.add(Role::Output(p, bus), Kind::Output { channel: e.from, output }, vec![Builder::direct(p)])));
+            }
+        }
+        let other = |e: &Edge| split.iter().find(|s| Some(s.0) == plan.channels[e.from].source.zip(e.output)).map(|s| s.1);
+        let tap = |e: &Edge| if let Some(node) = other(e) { node } else if e.pre { pre[e.from].unwrap_or(post(e.from)) } else { post(e.from) };
         for (i, c) in plan.channels.iter().enumerate() {
             let sum = |b: &Builder| {
                 let own = own[i].iter().copied().map(Builder::direct);
@@ -282,7 +296,7 @@ impl Graph {
         }
         for i in order.iter().rev() {
             let own = match &nodes[*i].kind {
-                Kind::Mix(_) => 1,
+                Kind::Mix(_) | Kind::Output { .. } => 1,
                 Kind::Clips(_) => 2,
                 // Instruments cost several times as much as effects (design §9).
                 Kind::Plugin { .. } if nodes[*i].inputs.is_empty() => 40,

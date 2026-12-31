@@ -546,6 +546,12 @@ def check_descriptor(d):
         need(isinstance(b.get("default_active"), bool) and isinstance(b.get("required"), bool), f"{where}: default_active / required")
         layouts = b.get("supported_layouts")
         need(isinstance(layouts, list) and layouts and all(channels(x) for x in layouts), f"{where}: supported_layouts")
+        if b.get("direction") == "output" and b.get("role") == "aux":
+            need(isinstance(b.get("path"), str) and re.fullmatch("[a-z][a-z0-9_]*", b["path"]) and b["path"] != "main", f"{where}: path")
+            need(b.get("default_active") is False and b.get("required") is False, f"{where}: an aux output is neither required nor active by default")
+    others = [b.get("path") for b in d["audio_buses"] if b.get("direction") == "output" and b.get("role") == "aux"]
+    need(len(others) <= 32, "audio_buses: at most 32 aux outputs")
+    unique("aux output path", others)
     for b in d["event_buses"]:
         where = f"event bus {b['id']}"
         need(b.get("direction") in ("input", "output"), f"{where}: direction")
@@ -746,8 +752,14 @@ def check_renderer(d: dict):
     if not isinstance(r, dict):
         yield "renderer must be a map"
         return
-    if len(buses) != 1 or buses[0]["direction"] != "input" or buses[0]["id"] != r.get("bus_id"):
-        yield "renderer: bus_id must be the one input bus with the role rendered"
+    pairs = r.get("outputs") or []
+    if not isinstance(pairs, list) or not all(isinstance(p, dict) and uint(p.get("bus_id")) and uint(p.get("rendered_id")) for p in pairs):
+        yield "renderer: outputs must have a bus_id and a rendered_id each"
+        return
+    if any(b["direction"] != "input" for b in buses) or sorted(b["id"] for b in buses) != sorted([p["rendered_id"] for p in pairs] + ([r["bus_id"]] if uint(r.get("bus_id")) else [])) or not uint(r.get("bus_id")):
+        yield "renderer: bus_id and outputs must name each input bus with the role rendered once"
+    if sorted(p["bus_id"] for p in pairs) != sorted(b["id"] for b in d["audio_buses"] if is_other(b)):
+        yield "renderer: outputs must have each output with the role aux once"
     known = {p["id"] for p in d["parameters"] if p["type"] != "string"}
     if not isinstance(r.get("parameters"), list) or not all(uint(p) and p in known for p in r["parameters"]):
         yield "renderer: unknown parameter"
@@ -1002,7 +1014,12 @@ class Sandbox:
         return result
 
 
-def make_config(d: dict, frames=256, rate=48000.0, role="processor") -> dict:
+def is_other(b: dict) -> bool:
+    """An output that a song may route on its own (spec §25.1)."""
+    return b["direction"] == "output" and b["role"] == "aux"
+
+
+def make_config(d: dict, frames=256, rate=48000.0, role="processor", others=False) -> dict:
     offline = "realtime" not in d["process_modes"]
     return {
         "abi": 1,
@@ -1019,7 +1036,7 @@ def make_config(d: dict, frames=256, rate=48000.0, role="processor") -> dict:
         "files": [],
         "spare_bytes": 0,
         "control_quantum_samples": 64,
-        "active_audio_buses": [{"bus_id": b["id"], "layout": b["supported_layouts"][0], "presentation_latency_samples": 0} for b in d["audio_buses"] if b["default_active"] or b["required"]],
+        "active_audio_buses": [{"bus_id": b["id"], "layout": b["supported_layouts"][0], "presentation_latency_samples": 0} for b in d["audio_buses"] if b["default_active"] or b["required"] or (others and is_other(b))],
         "active_event_buses": [{"bus_id": b["id"], "dialect": dialect(b)} for b in d["event_buses"]],
         "data_exchange_queues": [
             {"queue_id": q["id"], "block_size": q["block_size_max"], "block_count": q["block_count_min"], "delivery": q["delivery"], "presentation_sync": q["presentation_sync"]} for q in d["data_exchange_queues"]
@@ -1367,6 +1384,10 @@ def group_process(box, d, section):
         p.process(128, points=[(0, q["id"], extreme) for q in automatable(d)], signal=signal(1))
         p.process(128, signal=lambda *_: 1.0)
     render([p], [3], d)
+    if any(is_other(b) for b in d["audio_buses"]):
+        split = Plugin(box, d, make_config(d, others=True))
+        split.run_to_processing()
+        render([split], [3], d)
     latency, tail = p.step("latency_samples"), p.step("tail_samples")
     if latency < 0:
         yield f"latency_samples returned {latency}"

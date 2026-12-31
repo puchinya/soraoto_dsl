@@ -30,9 +30,9 @@ type Setting = number | string | boolean;
 /** What may be written where. */
 const EVERYWHERE = ["gain", "mute", "pan", "balance", "width", "effects", "duck", "modulate"];
 export const ALLOWED: Record<Channel["kind"], string[]> = {
-  track: ["sound", "performance", ...EVERYWHERE, "send", "apply", "humanize"], group: [...EVERYWHERE, "send", "apply"], bus: [...EVERYWHERE, "send"], instrument: ["sound", ...EVERYWHERE, "send", "same_key"], master: EVERYWHERE,
+  track: ["sound", "performance", ...EVERYWHERE, "send", "outputs", "apply", "humanize"], group: [...EVERYWHERE, "send", "apply"], bus: [...EVERYWHERE, "send"], instrument: ["sound", ...EVERYWHERE, "send", "outputs", "same_key"], master: EVERYWHERE,
 };
-const KEYS: Record<string, string> = { effects: "effects", sends: "send", ducks: "duck", modulations: "modulate", apply: "apply", humanize: "humanize" };
+const KEYS: Record<string, string> = { effects: "effects", sends: "send", outputs: "outputs", ducks: "duck", modulations: "modulate", apply: "apply", humanize: "humanize" };
 const keyOf = (i: Exclude<A.MixItem, A.Bad>) => (i.kind === "setting" ? i.name.text : KEYS[i.kind]);
 /** The own name of the master channel. A song cannot use the word for anything else. */
 export const MASTER = "master";
@@ -80,7 +80,7 @@ export class Mixer {
       const track: MixTrack = { name, node, sounds: !!sound, apply: [], ...(shared && { shared }) };
       tracks.set(name, track);
       if (shared) {
-        for (const key of [...EVERYWHERE, "send"]) { const i = items.get(key); if (i) this.say("place", `${name} plays the shared instrument ${shared}. Write ${key} there`, i); }
+        for (const key of [...EVERYWHERE, "send", "outputs"]) { const i = items.get(key); if (i) this.say("place", `${name} plays the shared instrument ${shared}. Write ${key} there`, i); }
       } else channels.set(name, track.channel = this.channel(name, "track", to, node, items, jobs));
       const performance = items.get("performance") as A.Setting | undefined, humanize = items.get("humanize") as Extract<A.MixItem, { kind: "humanize" }> | undefined;
       if (performance) track.family = attempt(this.scope, performance, () => performance.value.kind === "settings" ? fail(this.scope, performance, "type", "performance is a name, like performance: guitar { … }") : family(performance.value, this.scope, this.context), undefined);
@@ -123,7 +123,7 @@ export class Mixer {
   }
 
   channel(name: string, kind: Channel["kind"], to: string | undefined, node: A.Span, items: ReturnType<Mixer["items"]>, jobs: (() => void)[]): Channel {
-    const { scope, context } = this, c: Channel = { name, kind, ...(to !== undefined && { to }), gain: 0, mute: false, pan: 0, effects: [], ducks: [], sends: [], automation: [], modulation: [], sources: this.source(node) };
+    const { scope, context } = this, c: Channel = { name, kind, ...(to !== undefined && { to }), gain: 0, mute: false, pan: 0, effects: [], ducks: [], outputs: [], sends: [], automation: [], modulation: [], sources: this.source(node) };
     for (const [key, i] of items) if (i.kind === "setting") attempt(scope, i.value, () => {
       const { value } = i;
       if (Object.hasOwn(HOST, key)) (c as unknown as Record<string, Level>)[key] = level(this.value(value, key), HOST[key], scope, value);
@@ -144,6 +144,7 @@ export class Mixer {
         if (c.sends.some((s) => s.to === to)) return fail(scope, i.target, "twice", `There is another send to ${to}`);
         c.sends.push({ to, gain: level(evaluate(i.amount, scope, context), HOST.gain, scope, i.amount) as number, pre: i.pre, sources: this.source(i) });
       }, undefined);
+      for (const i of (items.get("outputs") as Extract<A.MixItem, { kind: "outputs" }> | undefined)?.items ?? []) if (i.kind !== "bad") attempt(scope, i, () => this.output(c, i), undefined);
       for (const i of (items.get("duck") as Extract<A.MixItem, { kind: "ducks" }> | undefined)?.items ?? []) if (i.kind !== "bad") attempt(scope, i, () => this.duck(c, i), undefined);
       for (const i of (items.get("modulate") as Extract<A.MixItem, { kind: "modulations" }> | undefined)?.items ?? []) if (i.kind !== "bad") attempt(scope, i, () => this.modulate(c, i), undefined);
     });
@@ -209,6 +210,18 @@ export class Mixer {
     return entry.parameters.find((p) => p.path === inside) ?? fail(scope, at, "unknown", `There is no ${path}${hint(path, entry.parameters.map((p) => p.path))}`);
   }
   entry(d: Device): CatalogEntry { return [...Object.values(this.catalog)].find((e) => e.id === d.id) ?? this.plugin(d.name, { from: d.sources[0].from, to: d.sources[0].to })!; }
+
+  output(c: Channel, { output: { text: output, ...at }, target, from, to: end }: A.Output) {
+    const { scope } = this, { channels } = this.mix, to = target.text;
+    if (!c.sound) return fail(scope, at, "unknown", `${c.name} has no sound`);
+    const all = this.entry(c.sound).outputs ?? [], bus = all.find((o) => o.path === output);
+    if (output === "main") return fail(scope, at, "route", `The main output is the sound of ${c.name} itself, so it has no other way`);
+    if (!all.length) return fail(scope, at, "unknown", `${c.sound.name} has only one output`);
+    if (!bus) return fail(scope, at, "unknown", `${c.sound.name} has no output ${output}${hint(output, all.map((o) => o.path))}`);
+    if (c.outputs.some((o) => o.output === output)) return fail(scope, at, "twice", `There is another ${output}`);
+    if (!["bus", "group"].includes(channels.get(to)?.kind ?? "")) return fail(scope, target, "unknown", `There is no bus or group ${to}${hint(to, [...channels.values()].filter((x) => x.kind === "bus" || x.kind === "group").map((x) => x.name))}`);
+    c.outputs.push({ output, id: bus.id, to, sources: this.source({ from, to: end }) });
+  }
 
   duck(c: Channel, i: A.Duck) {
     const { scope } = this, [from, lane, ...more] = i.source.text.split("."), track = this.mix.tracks.get(from), source = this.mix.channels.get(from);

@@ -351,7 +351,7 @@ export class Remote {
   /** Makes the sound of a phrase (spec §31.16). */
   async render(request: RenderRequest, asked?: Asked, small?: Small): Promise<Rendered> {
     const body = encode(exact(request)), answer = await (small && this.line.small ? this.line.call(this.id, DO.RENDER_SMALL, withRate(small.bitrate, body), asked) : this.line.call(this.id, DO.RENDER, body, asked));
-    return soundOf(answer, request.sample_rate, request.length + 30 * request.sample_rate, small?.unpack, request.notes.length);
+    return soundOf(answer, request.sample_rate, request.length + 30 * request.sample_rate, small?.unpack, request.notes.length, request.outputs);
   }
   /** Makes the next blocks (spec §71.5). Without a bit rate the answer has the blocks as they went out, with their sound. */
   process(blocks: Uint8Array, bitrate?: number) { return bitrate ? this.line.call(this.id, DO.PROCESS_SMALL, withRate(bitrate, blocks)) : this.line.call(this.id, DO.PROCESS, blocks); }
@@ -384,7 +384,7 @@ export function serveRenderer(port: MessagePort, plugin: string, d: Descriptor, 
     hooks.began?.();
     try {
       const done = await made!.render(request, { signal: stop.signal, progress(share) { hooks.share?.(share); send({ id, share }); } }, small);
-      send({ id, done }, done.audio.map((c) => c.buffer));
+      send({ id, done }, [done, ...(done.outputs ?? [])].flatMap(({ audio }) => audio.map((c) => c.buffer)));
     } catch (e) { if ((e as RemoteError).lost) send({ broken: text(e) }); else send({ id, failed: text(e) }); }
     running.delete(id);
     hooks.ended?.();

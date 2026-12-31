@@ -19,7 +19,7 @@ const steps = computed(() => {
   const c = mixed.value, out: { text: string; kind: string; run?(): void }[] = [];
   if (!c) return out;
   const open = (i: number | null) => () => { desk.tab = "sound"; desk.effect = i; };
-  if (c.sound) out.push({ text: c.sound.name, kind: "", run: open(null) }); else out.push({ text: channels.value.filter((x) => x.to === c.name || x.sends.some((s) => s.to === c.name)).map((x) => x.name).join(", ") || t("route.nothing"), kind: "in" });
+  if (c.sound) out.push({ text: c.sound.name, kind: "", run: open(null) }); else out.push({ text: channels.value.filter((x) => x.to === c.name || x.sends.some((s) => s.to === c.name)).map((x) => x.name).concat(channels.value.flatMap((x) => x.outputs.filter((o) => o.to === c.name).map((o) => `${x.name} › ${o.output}`))).join(", ") || t("route.nothing"), kind: "in" });
   c.effects.forEach((e, i) => out.push({ text: e.name, kind: "", run: open(i) }));
   if (c.sends.some((s) => s.pre)) out.push({ text: t("route.before"), kind: "tap" });
   out.push({ text: t("sound.levels"), kind: "", run: open(null) });

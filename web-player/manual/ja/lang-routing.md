@@ -1,9 +1,10 @@
 # センドとダッキング
 
-`send`は音をバスへ送り、`duck`はほかの音に合わせて音量を下げます。
+`send`は音をバスへ送り、`outputs`は音源の出力の行き先を分け、`duck`はほかの音に合わせて音量を下げます。
 
 ```syntax
 send { バス名: 量  バス名: 量 pre }
+outputs { 出力名: 行き先  出力名: 行き先 }
 duck { 元: 量 { attack: 時間  release: 時間 } }
 ```
 
@@ -57,6 +58,33 @@ section A 4 {
 - 送っても、元の音はそのまま進みます。そのため、響きに使うバスのエフェクトは`mix: 1.0`にします。
 - `pre`を付けると、`gain`と`pan`を変える前の音を送ります。`gain`を下げても、送る量は変わりません。`mute`にすると、送る音も止まります。
 - バスから、別のバスへも送れます。元に戻ってくるつなぎ方は、エラーになります。
+
+## outputs {#outputs}
+
+音源の一部の音を、別のチャンネルで鳴らします。キックだけに圧縮を掛けるようなときに使います。
+
+```soraoto example=lang-outputs
+title: "マルチ出力"
+tempo: 120
+
+track Drums {
+  sound: DrumMachine.pop
+  outputs { kick: KickBus  snare: SnareBus }
+}
+bus KickBus { gain: 2db  effects { Compressor { ratio: 4 } } }
+bus SnareBus { gain: -2db  effects { Reverb.plate { mix: 0.25 } } }
+master { effects { Limiter { ceiling: -1db } } }
+
+section A 2 { Drums { Kick: x...x...x...x... | % |  Snare: ....x.......x... | % |  Hat: x.x.x.x.x.x.x.x. | % | } }
+```
+
+聞こえ方: スネアだけに響きが付きます。ハイハットは、元のトラックで鳴ります。
+
+- 使える出力は、音源ごとに決まっています。[DrumMachine](drummachine.md#outputs)には6つあります。1つしかない音源では使えません。
+- 行き先は`bus`か`group`です。いくつもの出力を、同じ行き先へ送れます。
+- 行き先を書いた出力は、元のトラックでは鳴りません。書いていない出力は、元のトラックで鳴ります。
+- 行き先を書いた出力は、元のトラックの`effects`、`gain`、`pan`、`send`、`duck`を通りません。`mute`は効きます。
+- `duck`の元に`Drums.Kick`と書くと、キックの行き先を分けても、キックに合わせて下がります。
 
 ## duck {#duck}
 
