@@ -3,6 +3,7 @@ import { between } from "../../../engine/compiler/automation.ts";
 import { soundOf } from "../../../engine/compiler/plan.ts";
 import type { Ratio } from "../../../engine/compiler/ratio.ts";
 import type { Clip, Comp, PlayedSection, Song } from "../../../engine/compiler/song.ts";
+import { type Pace, type Step, heardAt, stepsOf, takenAt } from "../../../engine/compiler/warp.ts";
 
 export const lengthOf = (song: Song) => song.end.minus(song.start).value;
 /** First beat of a section, and the one after its end. */
@@ -47,13 +48,25 @@ export function beatAfter(song: Song, from: number, seconds: number): number {
   for (let i = 0; i < 50 && high - low > 1e-9; i++) { const mid = (low + high) / 2; if (secondsAt(song, mid) < goal) low = mid; else high = mid; }
   return high;
 }
+const steps = new WeakMap<Clip, { song: Song; pace: Pace; steps: Step[] }>();
+/** The places where the speed of a warped clip changes. An endless loop has them for as long as anyone looks. */
+export function warpOf(song: Song, c: Clip) {
+  let own = steps.get(c);
+  if (own?.song !== song) {
+    const from = c.start.value - song.start.value, begin = secondsAt(song, from), pace: Pace = { seconds: (b) => secondsAt(song, from + b) - begin, beats: (s) => beatAfter(song, from, s) - from };
+    steps.set(c, own = { song, pace, steps: stepsOf(c, pace, c.loop?.count === Infinity ? (c.length?.value ?? 0) + 1024 : Infinity) });
+  }
+  return own;
+}
 /** Seconds of its file that a clip uses in its first `beats`. */
 export function takenIn(song: Song, c: Clip, beats: number): number {
+  if (c.warp && beats > 0) { const w = warpOf(song, c); return takenAt(w.steps, w.pace, beats); }
   const from = c.start.value - song.start.value;
   return c.sourceTempo ? (beats * 60) / c.sourceTempo.bpm : (secondsAt(song, from + beats) - secondsAt(song, from)) / c.stretch;
 }
 /** Beats after which a clip has used some seconds of its file. */
 export function beatsFor(song: Song, c: Clip, taken: number): number {
+  if (c.warp) { const w = warpOf(song, c); return heardAt(w.steps, w.pace, taken); }
   const from = c.start.value - song.start.value;
   return c.sourceTempo ? (taken * c.sourceTempo.bpm) / 60 : beatAfter(song, from, taken * c.stretch) - from;
 }

@@ -2785,7 +2785,9 @@ lane = LANE ":" ( cell_bar | cell_repeat ) { cell_bar | cell_repeat } ;
 cell_bar = ( CELLS { CELLS } | "_" | again ) "|" ;
 cell_repeat = "(" ( cell_bar | cell_repeat ) { cell_bar | cell_repeat } ")" TIMES ;
 free = "{" { POSITION ( PITCH | stack | LANE ) FRACTION [ STRENGTH ] [ attributes ] } "}" ;
-audio = "{" { POSITION STRING [ settings ] } "}" ;
+audio = "{" { POSITION STRING [ clip_settings ] } "}" ;
+clip_settings = "{" { warp | setting | kept } "}" ;
+warp = "warp" "{" { simple ":" simple } "}" ;
 takes = "{" { "take" NAME audio | "comp" comp | "crossfade" ":" simple } "}" ;
 comp = "{" { POSITION ( NAME | "_" ) } "}" ;
 

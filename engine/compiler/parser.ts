@@ -853,9 +853,27 @@ class Parser {
   /** The block of `audio` and of a take. */
   clips() {
     return this.block((): A.Clip => {
-      const at = this.atom("position", "POSITION"), file = this.string(), settings = this.at("{") ? this.settings() : undefined;
+      const at = this.atom("position", "POSITION"), file = this.string(), settings = this.at("{") ? this.clipSettings() : undefined;
       return { kind: "clip", at, file, ...(settings && { settings }), from: at.from, to: this.p };
     }, (p) => this.test(FREE, p));
+  }
+  /** clip_settings */
+  clipSettings(): A.Settings<A.Warp> {
+    const from = this.next(), { items, to } = this.block(() => this.kept() ?? this.warp() ?? this.setting(() => this.value()), this.settingAt);
+    return { kind: "settings", items, from, to };
+  }
+  /** warp */
+  warp(): A.Setting<A.Warp> | undefined {
+    const from = this.next();
+    if (!/^warp(?![\w-]|\s*:)/.test(this.s.slice(from, from + 40))) return;
+    const name = this.need("KEY_NAME");
+    if (!this.at("{")) { this.miss(this.next(), "{"); this.fail(); }
+    const at = this.next(), { items, to } = this.block((): A.WarpMarker => {
+      const source = this.simple();
+      this.must(":");
+      return { kind: "marker", source, target: this.simple(), from: source.from, to: this.p };
+    }, (p) => /[\d$]/.test(this.s[p]));
+    return { kind: "setting", name, value: { kind: "warp", items, from: at, to }, from: name.from, to: this.p };
   }
   /** An atom before bars. `open(c4 |)*2` is a name and a repeat, so arguments that cannot be read are not a mistake yet. */
   beforeBars(): A.Expr {

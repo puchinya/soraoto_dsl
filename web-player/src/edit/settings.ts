@@ -48,8 +48,8 @@ export function putHeld(source: string, file: Song, section: string | undefined,
   return held?.section === undefined ? putSong(source, file, name, text) : replace(held.value, text);
 }
 /** A setting inside braces, or its removal. Braces without a setting go, too, when `whole` says what they belong to. */
-export function putIn(source: string, settings: A.Settings, name: string, text: string | null, whole?: A.Span): Change[] {
-  const list = settings.items, s = list.find((i): i is A.Setting => i.kind === "setting" && i.name.text === name);
+export function putIn(source: string, settings: A.Settings | NonNullable<A.Clip["settings"]>, name: string, text: string | null, whole?: A.Span): Change[] {
+  const list = settings.items, s = (list as readonly (typeof list)[number][]).find((i): i is A.Setting<A.Warp> => i.kind === "setting" && i.name.text === name);
   if (text !== null) {
     if (s) return replace(s.value, text);
     const end = list.at(-1), line = end && source.slice(settings.from, end.from).includes("\n") ? `\n${/^[ \t]*/.exec(source.slice(source.lastIndexOf("\n", end.from) + 1))![0]}` : "  ";

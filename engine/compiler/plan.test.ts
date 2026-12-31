@@ -322,6 +322,28 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual([edge.problems, edge.audio[0].change!.map.length], [[], 2]);
   const loop = built('1.1 "a.wav" { stretch: 2 length: 2bars loop { source_end: 1s repeat: infinite } }').audio[0].change!;
   assert.deepEqual([loop.loop, loop.seconds, loop.map], [[0, 1, 3, 0], 4, [[0, 0], [4, 2]]]);
+  // Warp: places of the file are heard at beats after the start of the clip.
+  const map = (body: string, top?: string, more?: string) => { const b = built(`1.1 "a.wav" { ${body} }`, top, more); assert.deepEqual(b.problems, [], body); return b.audio[0].change?.map; };
+  assert.deepEqual(map("warp { 0.6s: 1/4 1.3s: 1/2 }"), [[0, 0], [0.5, 0.6], [1, 1.3], [9.7, 10]], "after the last marker it goes on as fast as it is");
+  assert.deepEqual(map("warp { 0.6s: 1/4 10s: 5/1 }"), [[0, 0], [0.5, 0.6], [10, 10]]);
+  assert.deepEqual(map("warp { 0.6s: 1/4 10s: 5/1 }", "tempo: 100"), [[0, 0], [0.6, 0.6], [12, 10]], "the beats stay when the tempo changes");
+  assert.deepEqual(map("source_tempo: 100 source_end: 7s warp { 0.6s: 3/8 }"), [[0, 0], [0.75, 0.6], [6.083333333, 7]]);
+  assert.deepEqual(map("stretch: 2 source_end: 2s warp { 1s: 1/2 }"), [[0, 0], [1, 1], [3, 2]]);
+  assert.deepEqual(map("source_start: 1s source_end: 3s warp { 2.2s: 1/2 }"), [[0, 0], [1, 1.2], [1.8, 2]]);
+  assert.deepEqual(map("source_end: 3s reverse: true warp { 1.8s: 1/2 }"), [[0, 0], [1, 1.2], [2.8, 3]], "a marker is a place of the file, also backwards");
+  assert.deepEqual(map("source_end: 2s warp { 1.2s: 1/2 2s: 1/1 } loop { repeat: 2 }"), [[0, 0], [1, 1.2], [2, 2], [3, 3.2], [4, 4]], "each pass of a loop is moved in the same way");
+  assert.deepEqual(map("source_end: 2s warp { 1.2s: 1/2 2s: 1/1 } loop { repeat: infinite } length: 5/4"), [[0, 0], [1, 1.2], [2, 2], [2.5, 2.6]]);
+  assert.deepEqual(map("source_end: 4s warp { 1.2s: 1/2 4s: 8/4 }", "tempo: 120", "tempo { 120 | 80 | % | % | }"), [[0, 0], [1, 1.2], [2, 2.133333333], [5, 4]], "between markers it follows the tempo");
+  assert.equal(map("warp { 1s: 1/2 }"), undefined, "nothing moves");
+  // A cut does not change what a warped clip sounds like.
+  for (const [whole, ...cut] of [
+    ["source_end: 8s warp { 1.2s: 1/2 4s: 8/4 8s: 4/1 }", "source_end: 2.6s warp { 1.2s: 1/2 2.6s: 5/4 }", "source_start: 2.6s source_end: 8s warp { 4s: 3/4 8s: 11/4 }"],
+    ["source_end: 8s warp { 1.2s: 1/2 }", "source_end: 2.7s warp { 1.2s: 1/2 }", "source_start: 2.7s source_end: 8s"],
+    ["source_end: 8s reverse: true warp { 6.8s: 1/2 4s: 8/4 0s: 4/1 }", "source_start: 5.4s source_end: 8s reverse: true warp { 6.8s: 1/2 5.4s: 5/4 }", "source_end: 5.4s reverse: true warp { 4s: 3/4 0s: 11/4 }"],
+  ]) { const b = built(`1.1 "a.wav" { ${cut[0]} } 2.2 "a.wav" { ${cut[1]} gain: -2db }`); assert.deepEqual([b.problems, b.audio.map((a) => a.change)], [[], built(`1.1 "a.wav" { ${whole} }`).audio.map((a) => a.change)], whole); assert.deepEqual([b.plan.clips![0][10], b.plan.clips![1][9]], [null, null]); }
+  assert.equal(map("warp { 1.3s: 13/20 2.651042s: 509/384 }"), undefined, "what is written of a time has six digits, and that alone changes nothing");
+  for (const [body, times] of [["warp { 1s: 3/16 }", "0.38"], ["warp { 1s: 1/2 1.1s: 1/1 }", "10"]]) { const b = built(`1.1 "a.wav" { ${body} }`); assert.deepEqual([b.problems.map((p) => p.message), b.plan.clips], [[`The sound before this gets ${times} times as long, and 0.5 to 2 is possible`], undefined]); }
+  assert.match(built('1.1 "a.wav" { source_end: 0.01s warp { 0.01s: 1/150 } loop { repeat: 90000 } }').problems[0].message, /goes round too often/);
   const fast = built('1.1 "a.wav" { source_tempo: 50 }');
   assert.deepEqual([fast.problems.map((p) => p.message), fast.plan.clips], [["At the tempo of the song this gets 0.42 times as long, and 0.5 to 2 is possible"], undefined]);
   const curved = built('1.1 "a.wav" { source_tempo: 100 }', "tempo: 120", "tempo { 90 -> 140 | % | % | % | }").audio[0].change!;

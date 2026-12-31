@@ -15,7 +15,9 @@ export type Setting = readonly [path: string, text: string | null];
 /** A clip of a section as it sounds. `n` is its number in the text, and `at` its place in the section. */
 export interface Placed { n: number; at: Ratio; beats: number; sounds: Clip }
 /** A piece of a clip. `from` and `to` are what it plays of the file, when it plays that once. */
-export interface Piece { at: Ratio; beats: number; from: number; to: number; loops: boolean; reverse: boolean; gain: number; mute: boolean; fadeIn?: Fade; fadeOut?: Fade; settings: Setting[] }
+export interface Piece { at: Ratio; beats: number; from: number; to: number; loops: boolean; reverse: boolean; gain: number; mute: boolean; fadeIn?: Fade; fadeOut?: Fade; settings: Setting[]; /** The markers of what it plays, or of its whole part of the file when that loops, and the beats of that. */ warp?: { pins: Pin[]; beats: Ratio } }
+/** A place of the file in seconds, and the beats after the start of a clip where it is heard. */
+export interface Pin { source: number; target: Ratio }
 export interface Range { from: Ratio; to: Ratio }
 
 /** The finest step of a place: 1/3840 note. */
@@ -34,14 +36,40 @@ const down = (x: number) => Math.floor(x * 1e4 + 1e-6) / 1e4, fitted = (f: Fade 
 /** Seconds of the song from one place of a clip to another. */
 export const lasts = (song: Song, c: Clip, from: number, to: number) => { const at = c.start.value - song.start.value; return secondsAt(song, at + to) - secondsAt(song, at + from); };
 
+/** The markers as they are written, or null without any. */
+export const warpText = (pins: readonly Pin[]) => (pins.length ? `{ ${pins.map((p) => `${timeText(p.source)}: ${lengthText(p.target)}`).join("  ")} }` : null);
+/** A clip that plays its part of the file once, to its end. */
+export const once = (c: Clip): Clip => ({ ...c, loop: undefined, length: undefined });
+/** The markers for another part of the file: from one place to another, along the direction of the clip. `start` is the beat of the first one. */
+export function pinsIn(song: Song, c: Clip, from: number, to: number, start?: Ratio): Pin[] {
+  const { warp = [] } = c, bare = once(c), place = (file: number) => (c.reverse ? c.to - file : file - c.from), file = (at: number) => Math.max(0, Math.min(whole(c), c.reverse ? c.to - at : c.from + at)), last = warp.at(-1);
+  if (!last || from >= place(last.source) - TINY) return [];
+  // Before its start the clip goes on at its own speed.
+  const beat = (at: number) => fine(at < -TINY ? -beatsBefore(song, c, -at) : beatsFor(song, bare, Math.max(0, at))), begin = start ?? beat(from), out: Pin[] = from < -TINY ? [{ source: file(0), target: ZERO.minus(begin) }] : [];
+  for (const { source, target } of warp) if (place(source) > from + TINY && place(source) <= to + TINY && target.compare(begin) > 0) out.push({ source, target: target.minus(begin) });
+  if (to < place(last.source) - TINY) out.push({ source: file(to), target: beat(to).minus(begin) });
+  return out;
+}
+/** Beats before a clip that some seconds of its file would take there. */
+export function beatsBefore(song: Song, c: Clip, seconds: number): number {
+  if (c.sourceTempo) return (seconds * c.sourceTempo.bpm) / 60;
+  let [low, top] = [0, c.start.value - song.start.value];
+  if (lasts(song, c, -top, 0) <= seconds * c.stretch) return top;
+  for (let i = 0; i < 40; i++) { const mid = (low + top) / 2; if (lasts(song, c, -mid, 0) < seconds * c.stretch) low = mid; else top = mid; }
+  return low;
+}
+
 /** Cuts a clip at places of its section. What a loop cuts in two gets a piece for each. */
 export function cut(song: Song, clip: Placed, at: readonly Ratio[]): Piece[] {
   const { sounds: c } = clip, { loop } = c, spots = at.map((x) => x.minus(clip.at)).filter((x) => x.value > SHORT && x.value < clip.beats - SHORT).sort((a, b) => a.compare(b)).filter((x, i, all) => !i || x.compare(all[i - 1])), out: Piece[] = [];
   const all = takenIn(song, c, Math.min(clip.beats, beatsOf(song, c))), file = (place: number) => (c.reverse ? c.to - place : c.from + place);
   /** `place` is where the piece begins in the part of the file that the clip plays, along its direction. */
-  const add = (from: Ratio, to: Ratio | null, place: number, used: number, settings: Setting[], loops = false) => {
-    const ends = loops ? [c.from, c.to] : [file(place), file(place + Math.max(0, used))];
-    out.push({ at: clip.at.plus(from), beats: (to ? to.value : clip.beats) - from.value, from: Math.min(...ends), to: Math.max(...ends), loops, reverse: c.reverse, gain: c.gain, mute: c.mute, settings });
+  const add = (from: Ratio, to: Ratio | null, place: number, used: number, settings: Setting[], loops = false, stop = c.to - c.from) => {
+    const ends = loops ? [c.from, c.to] : [file(place), file(place + Math.max(0, used))], start = loop ? undefined : from, begin = loops && !from.n ? 0 : place;
+    // The part of the file is another one, and so are the markers in it.
+    if (c.warp && from.n) settings.push(["warp", warpText(pinsIn(song, c, place, stop, start))]);
+    const pins = c.warp && { pins: pinsIn(song, c, begin, loops ? c.to - c.from : place + Math.max(0, used), start), beats: loops ? fine(beatsFor(song, once(c), c.to - c.from) - beatsFor(song, once(c), begin)) : to ? to.minus(from) : fine(clip.beats).minus(from) };
+    out.push({ at: clip.at.plus(from), beats: (to ? to.value : clip.beats) - from.value, from: Math.min(...ends), to: Math.max(...ends), loops, reverse: c.reverse, gain: c.gain, mute: c.mute, settings, ...(pins && { warp: pins }) });
   };
   const rest = (from: Ratio, to: Ratio | null): Setting => ["length", to ? lengthText(to.minus(from)) : c.length ? lengthText(c.length.minus(from)) : null], bare: Setting = ["loop.repeat", null];
   const starts = (place: number): Setting => bounds(c, file(place), file(place))[c.reverse ? 1 : 0];
@@ -63,7 +91,7 @@ export function cut(song: Song, clip: Placed, at: readonly Ratio[]): Piece[] {
         return;
       }
       const next = fine(clip.at.value + beatsFor(song, c, over)).minus(clip.at);
-      if (next.compare(here) > 0) add(here, next, place, over - taken, [bare, starts(place), bounds(c, loop.from, loop.to)[c.reverse ? 0 : 1], ["length", null]]);
+      if (next.compare(here) > 0) add(here, next, place, over - taken, [bare, starts(place), bounds(c, loop.from, loop.to)[c.reverse ? 0 : 1], ["length", null]], false, b);
       [here, taken] = [next, over];
     }
   });
@@ -86,13 +114,17 @@ export const muted = (p: Piece, mute: boolean): Piece => ({ ...p, mute, settings
 export function turned(p: Piece, c: Clip): Piece {
   const settings: Setting[] = [["reverse", p.reverse ? null : "true"]];
   if (!p.loops) settings.push(...bounds(c, p.from, p.to), ["length", null]);
+  const { pins, beats } = p.warp ?? { pins: [], beats: ZERO }, [first, end] = p.loops ? [c.from, c.to] : [p.from, p.to];
+  // What was heard at a beat is now as far from the end.
+  const back = pins.length ? [...pins.filter((x) => x.target.compare(beats) < 0).map((x) => ({ source: x.source, target: beats.minus(x.target) })).reverse(), { source: p.reverse ? end : first, target: beats }] : [];
+  if (p.warp) settings.push(["warp", warpText(back)]);
   if (p.fadeIn || p.fadeOut) settings.push(...fadeOf("fade_in", p.fadeOut), ...fadeOf("fade_out", p.fadeIn));
-  return { ...p, reverse: !p.reverse, settings: [...p.settings, ...settings], fadeIn: p.fadeOut, fadeOut: p.fadeIn };
+  return { ...p, ...(p.warp && { warp: { pins: back, beats } }), reverse: !p.reverse, settings: [...p.settings, ...settings], fadeIn: p.fadeOut, fadeOut: p.fadeIn };
 }
 /** Plays the sound of a piece some times. 1 plays it once, and Infinity needs the `length` in beats that it goes on for. */
 export function repeated(p: Piece, c: Clip, times: number, length?: Ratio): Piece {
   const more: Setting[] = times > 1 ? [["loop.repeat", times === Infinity ? "infinite" : String(times)]] : [["loop.repeat", null]];
-  return { ...p, loops: times > 1, settings: [...p.settings, ...(p.loops ? [] : bounds(c, p.from, p.to)), ...more, ["length", length ? lengthText(length) : null]] };
+  return { ...p, loops: times > 1, settings: [...p.settings, ...(p.loops ? [] : bounds(c, p.from, p.to)), ...(p.warp && !p.loops ? [["warp", warpText(p.warp.pins)] as const] : []), ...more, ["length", length ? lengthText(length) : null]] };
 }
 
 /** Whether a clip goes on with the sound of another one, right after it. */
@@ -105,8 +137,23 @@ export function joined(song: Song, clips: readonly Placed[]): { keep: number; dr
     const a = all[i - 1], b = all[i], [x, y] = [a.sounds, b.sounds];
     if (!follows(song, a, b) || x.gain !== y.gain || x.mute !== y.mute || x.transpose !== y.transpose || x.formant !== y.formant || x.fadeOut?.seconds || y.fadeIn?.seconds) return null;
   }
+  const pins = all.some((x) => x.sounds.warp) ? [["warp", warpText(joinedPins(song, all))] as const] : [];
   const { sounds: c } = one, { sounds: z } = last, length = z.length ? lengthText(last.at.plus(z.length).minus(one.at)) : null;
-  return { keep: one.n, drop: all.slice(1).map((x) => x.n), settings: [c.reverse ? ["source_start", bounds(c, z.from, c.to)[0][1]] : ["source_end", bounds(c, c.from, z.to)[1][1]], ["length", length], ...fadeOf("fade_out", z.fadeOut)] };
+  return { keep: one.n, drop: all.slice(1).map((x) => x.n), settings: [c.reverse ? ["source_start", bounds(c, z.from, c.to)[0][1]] : ["source_end", bounds(c, c.from, z.to)[1][1]], ["length", length], ...pins, ...fadeOf("fade_out", z.fadeOut)] };
+}
+/** The markers of clips that go on with each other. Where they meet there is one only when the speed changes there. */
+function joinedPins(song: Song, all: readonly Placed[]): Pin[] {
+  const [{ at, sounds: c }] = all, begin = c.reverse ? c.to : c.from, out: (Pin & { cut?: boolean; /** The clip had no marker after this. */ free?: boolean })[] = [];
+  all.forEach((x, i) => {
+    const s = x.sounds, later = x.at.minus(at), next = all[i + 1], used = next ? takenIn(song, s, x.beats) : s.to - s.from, last = s.warp?.at(-1);
+    for (const p of s.warp ?? []) if ((s.reverse ? s.to - p.source : p.source - s.from) < used - TINY * 2 || !next) out.push({ source: p.source, target: p.target.plus(later) });
+    if (next) out.push({ source: next.sounds.reverse ? next.sounds.to : next.sounds.from, target: next.at.minus(at), cut: true, free: !last || (s.reverse ? s.to - last.source : last.source - s.from) < used - TINY * 2 });
+  });
+  for (let i = out.length - 1; i >= 0; i--) if (out[i].cut) {
+    const p = out[i], a = out[i - 1] ?? { source: begin, target: ZERO }, b = out[i + 1];
+    if (!b ? p.free : Math.abs(a.source + ((p.target.value - a.target.value) * (b.source - a.source)) / (b.target.value - a.target.value) - p.source) < 3 * TINY) out.splice(i, 1);
+  }
+  return out;
 }
 /** The fades that lead from one clip to the next where both sound, or null when there is no such place. */
 export function crossing(song: Song, clips: readonly Placed[]): Map<number, Setting[]> | null {
@@ -128,10 +175,15 @@ export function clipText(text: string, at: string | null, settings: readonly Set
   for (const c of changes) next = next.slice(0, c.from) + c.text + next.slice(c.to);
   return textOf(next, clip(parse(next).file));
 }
+/** Many markers get lines of their own. */
+const tidy = (text: string, settings: readonly Setting[], space: string) => (!settings.some(([path]) => path === "warp") ? text : text.replace(/\bwarp \{([^{}]*)\}/, (all, body: string) => {
+  const list = body.match(/[^\s:]+:\s*\S+/g) ?? [];
+  return list.length < 5 ? all : `warp {\n${Array.from({ length: Math.ceil(list.length / 4) }, (_, i) => `${space}  ${list.slice(4 * i, 4 * i + 4).join("  ")}`).join("\n")}\n${space}}`;
+}));
 /** Puts pieces in place of clips, by their number. An empty list takes a clip out. `more` are texts of clips that come last. */
 export function putPieces(source: string, place: Where, pieces: ReadonlyMap<number, readonly { at: string | null; settings: readonly Setting[] }[]>, more: readonly string[] = []): Change[] {
   return each(source, place, [(s, clips) => {
-    const all = [...pieces].flatMap(([n, list]) => { const c: A.Clip = clips[n] ?? refuse("gone"); return list.length ? replace(c, list.map((p) => clipText(textOf(s, c), p.at, p.settings)).join(`\n${indent(s, c.from)}`)) : []; }), last = clips.at(-1);
+    const all = [...pieces].flatMap(([n, list]) => { const c: A.Clip = clips[n] ?? refuse("gone"); return list.length ? replace(c, list.map((p) => tidy(clipText(textOf(s, c), p.at, p.settings), p.settings, indent(s, c.from))).join(`\n${indent(s, c.from)}`)) : []; }), last = clips.at(-1);
     return more.length && last ? [...all, { from: last.to, to: last.to, text: more.map((x) => `\n${indent(s, last.from)}${x}`).join("") }] : all;
   }], [...numbersOf(new Map([...pieces].filter(([, list]) => list.length)), Math.max(...pieces.keys(), 0) + 1)].filter(([n]) => pieces.get(n)?.length === 0).map(([, [n]]) => n));
 }
