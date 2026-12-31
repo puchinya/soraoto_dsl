@@ -3,6 +3,7 @@ import { createApp } from "vue";
 import App from "./App.vue";
 import { materials, library, offerTools, plugins, server, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
 import { exampleIn } from "./core/manual.ts";
+import { takePlace } from "./core/sync/login.ts";
 import { pairIn } from "../../engine/host/link.ts";
 import { pair } from "./components/serverActions.ts";
 import { openExample } from "./components/help.ts";
@@ -30,9 +31,11 @@ startTheme();
 const desk = useDesk(pinia), { start, view } = library.shelf.settings;
 desk.view = view;
 app.mount("#root");
-const { last } = library.shelf.device;
-if (start === "last" && last && library.song(last) && !library.song(last)!.gone) await studio.openSong(last);
-desk.welcome = !session.document;
+const { last } = library.shelf.device, place = takePlace();
+if (place?.sample) { await studio.samplesRead; await studio.openSample(place.sample); }
+else if (place?.song && library.song(place.song) && !library.song(place.song)!.gone) await studio.openSong(place.song);
+else if (!place && start === "last" && last && library.song(last) && !library.song(last)!.gone) await studio.openSong(last);
+desk.welcome = !session.document || !!place?.welcome;
 const example = exampleIn(location.hash);
 if (example) { history.replaceState(null, "", location.pathname + location.search); await openExample(example, () => { desk.welcome = false; }); }
 void session.check();

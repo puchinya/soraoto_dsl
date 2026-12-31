@@ -10,6 +10,8 @@ Back up your songs automatically and go on with them on another device.
 2. Click **Connect Google Drive**.
 3. In the window that opens, choose your Google account and allow everything that is asked for.
 
+In the app that you [added to the Home Screen](screen.md#phone) of an iPhone or iPad, no window opens and the same screen changes instead. Tap **Continue with Google**. When you are done, you return to where you were. Your song is saved, but playback stops and you can no longer undo earlier edits.
+
 Connect the other devices with the same account. From then on, songs that you change are sent automatically, and changes from other devices arrive automatically.
 
 The app reads and writes only files that it made. It cannot see your other files in Drive.

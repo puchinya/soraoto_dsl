@@ -29,7 +29,7 @@ import { Alone } from "./alone.ts";
 import { CLIENT, KEYS } from "./sync/client.ts";
 import { Drive } from "./sync/drive.ts";
 import { type Held, Key } from "./sync/key.ts";
-import { leaveForKey, takeAnswer } from "./sync/login.ts";
+import { keepPlace, leaveForKey, sameScreen, signInPage, takeAnswer } from "./sync/login.ts";
 import { Sync } from "./sync/sync.ts";
 import { writers } from "./writers.ts";
 
@@ -278,12 +278,32 @@ key.changed = (what) => {
 // Google may end a key early.
 sync.listen((s) => { if (s.trouble === "key" && key.token) key.end(); });
 /** Only a click may call this, or the browser opens no window. */
-export const connect = () => { if (CLIENT && !window.open("signin.html", "soraoto-signin", "popup,width=520,height=640")) session.say("error", "sync.popup"); };
+export function connect(welcome = false) {
+  if (!CLIENT) return;
+  if (sameScreen()) void signInHere(welcome);
+  else if (!window.open("signin.html", "soraoto-signin", "popup,width=520,height=640")) session.say("error", "sync.popup");
+}
+/** The page itself goes to sign in, and comes back to where the user was. It stays when it cannot keep the song. */
+async function signInHere(welcome: boolean) {
+  if (!navigator.onLine) { session.say("error", "trouble.offline"); return; }
+  await studio.flush();
+  const { song, sample, saved } = studio.desk;
+  if (saved === "failed") return;
+  keepPlace({ song: sample === null ? song?.id ?? null : null, sample, welcome });
+  location.assign(signInPage());
+}
 export async function disconnect() { key.leave(); await library.setDevice({ sync: false, mail: "" }); sync.key = false; }
 let came: Held | null = null;
 /** Connects again by itself where the user is connected. True when the page goes away to Google. */
 export async function signInAgain() {
-  came = takeAnswer();
+  const answer = takeAnswer();
+  came = answer?.held ?? null;
+  if (CLIENT && answer?.asked) {
+    if (came) return false;
+    // The page that signs in tells why, and lets the user try again.
+    location.replace(signInPage(answer.trouble));
+    return true;
+  }
   if (!CLIENT || !library.shelf.device.sync) { came = null; return false; }
   if (came) return false;
   key.ask();

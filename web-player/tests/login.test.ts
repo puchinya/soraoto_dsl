@@ -9,6 +9,9 @@ test("the question to Google shows nothing to the user and names the account", (
   assert.deepEqual(Object.fromEntries(q), { client_id: "id", redirect_uri: "https://soraoto.app/", response_type: "token", scope: SCOPES, state: "s", prompt: "none", login_hint: "a@example.com" });
   assert.equal(new URL(askUrl("id", "https://soraoto.app/", "s", "")).searchParams.has("login_hint"), false);
 });
+test("a question that the user asked for may show the page of Google", () => {
+  assert.equal(new URL(askUrl("id", "https://soraoto.app/", "s", "", false)).searchParams.has("prompt"), false);
+});
 test("only a whole answer to our own question is a key", () => {
   assert.deepEqual(keyIn(answer(), "s", 1000), { token: "a", until: 1000 + 3540_000 });
   assert.equal(keyIn(answer(), "other"), null);
