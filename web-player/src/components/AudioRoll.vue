@@ -228,7 +228,7 @@ function part(): Part | null {
 /** Must be called from within a click or key press. */
 function hear() { const made = store.state.made, p = part(); if (alone.on) alone.stop(); else if (made && p) void alone.play(made, p); }
 let later: ReturnType<typeof setTimeout> | undefined;
-const follow = () => { clearTimeout(later); if (alone.on) later = setTimeout(() => { const made = store.state.made, p = part(); if (made && p) void alone.change(made, p); else alone.stop(); }, 90); };
+const follow = () => { clearTimeout(later); if (alone.on) later = setTimeout(() => { const made = store.state.made, p = part(); if (made && p) void alone.change(made, p); else alone.stop("gone"); }, 90); };
 watch([() => desk.song, again], follow);
 const hearing = computed(() => (sounding.value ? t("audio.unhear") : t("audio.hear"))), hint = computed(() => (sounding.value ? keysText("Shift+Space") : `${t(range.value ? "audio.hearRange" : picks.value.length ? "audio.hearClips" : "audio.hearAll")}, ${keysText("Shift+Space")}`));
 function line(beat: number | null) {
@@ -399,10 +399,10 @@ const state = computed(() => { const r = range.value, song = desk.song, c = r &&
 const spoken = computed(() => (one.value && !range.value && !asked.value ? t("audio.spoken", { name: nameOf(one.value), at: text(one.value.at) }) : ""));
 // An edit elsewhere may take away what is chosen.
 watch(blocks, (all) => { const r = range.value, b = r && all.find((x) => x.n === r.n); if (r && (!b || r.from.value < b.at.value - 1e-3 || r.to.value > b.at.value + b.beats + 1e-3)) range.value = null; if (quiet.value && !one.value) quiet.value = null; });
-watch(() => `${desk.section}/${desk.channel}`, () => { alone.stop(); choose([]); asked.value = null; });
+watch(() => `${desk.section}/${desk.channel}`, () => { alone.stop("gone"); choose([]); asked.value = null; });
 let unlisten = () => {};
 onMounted(() => { hands.now = mine; unlisten = alone.listen(line); });
-onUnmounted(() => { clearTimeout(later); unlisten(); alone.stop(); if (hands.now === mine) hands.now = null; });
+onUnmounted(() => { clearTimeout(later); unlisten(); alone.stop("gone"); if (hands.now === mine) hands.now = null; });
 </script>
 
 <script lang="ts">

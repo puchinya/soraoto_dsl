@@ -27,7 +27,10 @@ export interface AlonePorts {
   load(made: Made, context: AudioContext, audible: Audible): Promise<Playing>;
   entries(): Promise<Iterable<CatalogEntry>>;
   failed(e: unknown): void;
+  log(event: string, values: Record<string, unknown>): void;
 }
+/** Why it is over: someone stopped it, it played to its end, the clips are gone, something else took the output, or it broke. */
+export type End = "asked" | "finished" | "gone" | "taken" | "failed";
 /** Milliseconds between two looks at the place. */
 const LOOK = 33;
 
@@ -49,26 +52,27 @@ export class Alone {
 
   /** Must be called from within a click or key press. */
   async play(made: Made, part: Part) {
-    this.stop();
+    this.stop("asked");
     const turn = ++this.#turn, late = () => turn !== this.#turn;
     this.#on = true;
     this.#tell(this.#beats({ made }, part).from);
-    const got = await this.#ports.beside(() => { if (!late()) this.#over(); });
-    if (!got || late()) { got?.end(); if (!late()) this.#over(); return; }
+    const got = await this.#ports.beside(() => { if (!late()) this.#over("taken"); });
+    if (!got || late()) { got?.end(); if (!late()) this.#over("taken"); return; }
     try {
       const only = onlyClips(made, part, await this.#ports.entries()), song = await this.#ports.load(only, got.context, () => true);
       if (late()) { got.end(); await song.dispose(); return; }
       const now: Now = this.#now = { song, end: got.end, part, made: only }, { from, to } = this.#beats(now, part);
       await song.play(from, part.again ? { from, to } : null);
-      // Before it plays, the engine says that it is finished.
+      this.#ports.log("listen.start", { from, to, again: part.again, sampleRate: got.context.sampleRate, outputLatency: got.context.outputLatency });
+      // The state of the engine means nothing before it plays.
       if (!late()) now.timer = setInterval(() => this.#look(), LOOK);
-    } catch (e) { if (!late()) { this.stop(); this.#ports.failed(e); } got.end(); }
+    } catch (e) { if (!late()) { this.stop("failed"); this.#ports.failed(e); } got.end(); }
   }
   #look() {
     const now = this.#now;
     if (!now) return;
     const { beat, finished } = now.song.status(), { from, to } = this.#beats(now, now.part);
-    if (finished || (!now.part.again && beat >= to)) { this.stop(); return; }
+    if (finished || (!now.part.again && beat >= to)) { this.#ports.log("listen.end", { beat, finished }); this.stop("finished"); return; }
     this.#tell(Math.max(from, Math.min(to, beat)));
   }
   /** Takes over an edit while it sounds. */
@@ -81,14 +85,14 @@ export class Alone {
       if (this.#now !== now) return;
       [now.part, now.made] = [part, only];
       if (part.again && (was.from !== next.from || was.to !== next.to)) await now.song.play(beat >= next.from && beat < next.to ? beat : next.from, next);
-    } catch (e) { if (this.#now === now) { this.stop(); this.#ports.failed(e); } }
+    } catch (e) { if (this.#now === now) { this.stop("failed"); this.#ports.failed(e); } }
   }
-  stop() { const now = this.#now; this.#over(); now?.end(); }
-  #over() {
+  stop(why: End = "asked") { const now = this.#now; this.#over(why); now?.end(); }
+  #over(why: End) {
     this.#turn++;
     const now = this.#now;
     this.#now = null;
     if (now) { clearInterval(now.timer); void now.song.stop().catch(() => {}).then(() => now.song.dispose()).catch(() => []); }
-    if (this.#on) { this.#on = false; this.#tell(null); }
+    if (this.#on) { this.#ports.log("listen.stop", { why }); this.#on = false; this.#tell(null); }
   }
 }

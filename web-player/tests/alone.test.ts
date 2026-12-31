@@ -36,15 +36,15 @@ test("only the clips are left, with what their sound goes through", () => {
 });
 
 function fake() {
-  const said: string[] = [], state = { beat: 0, finished: false }; let ended = () => {};
+  const said: string[] = [], why: string[] = [], state = { beat: 0, finished: false }; let ended = () => {};
   const song = { play: async (beat: number, loop: unknown) => { said.push(`play ${beat} ${JSON.stringify(loop)}`); }, status: () => state, update: async () => { said.push("update"); }, stop: async () => { said.push("stop"); }, dispose: async () => { said.push("dispose"); return []; } } as unknown as Playing;
-  const ports: AlonePorts = { beside: async (f) => { ended = f; return { context: {} as AudioContext, end: () => said.push("end") }; }, load: async () => song, entries: async () => entries, failed: (e) => { throw e; } };
-  return { said, state, song, take: () => ended(), alone: new Alone(ports) };
+  const ports: AlonePorts = { beside: async (f) => { ended = f; return { context: {} as AudioContext, end: () => said.push("end") }; }, load: async () => song, entries: async () => entries, failed: (e) => { throw e; }, log: (event, values) => { if (event === "listen.stop") why.push(String(values.why)); } };
+  return { said, why, state, song, take: () => ended(), alone: new Alone(ports) };
 }
 const partOf = (m: Made, clips: Clip[], more: Partial<Part> = {}): Part => ({ track: "V", clips: new Set(clips), from: ratio(2), to: ratio(4), again: false, ...more }), wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test("it ends by itself, or goes round", async () => {
-  const m = made('1.1 "a.wv"'), { said, state, alone } = fake(), places: (number | null)[] = [];
+  const m = made('1.1 "a.wv"'), { said, why, state, alone } = fake(), places: (number | null)[] = [];
   alone.listen((b) => places.push(b));
   await alone.play(m, partOf(m, clipsOf(m))); assert.ok(alone.on); assert.deepEqual(said, ["play 2 null"]);
   state.beat = 3; await wait(50); state.beat = 4.01; await wait(50);
@@ -53,10 +53,10 @@ test("it ends by itself, or goes round", async () => {
   await alone.play(m, partOf(m, clipsOf(m), { again: true })); assert.deepEqual(said, ['play 2 {"from":2,"to":4}']);
   await alone.change(m, partOf(m, clipsOf(m), { again: true })); assert.equal(said.at(-1), "update");
   await alone.change(m, partOf(m, clipsOf(m), { again: true, from: ratio(3) })); assert.equal(said.at(-1), 'play 3 {"from":3,"to":4}');
-  alone.stop(); assert.ok(!alone.on);
+  alone.stop(); assert.ok(!alone.on); assert.deepEqual(why, ["finished", "asked"]);
 });
 test("a start that takes long is not taken for the end", async () => {
-  // Before it plays, the engine says that it is finished.
+  // The state of the engine means nothing before it plays, here that it is finished.
   const m = made('1.1 "a.wv"'), { state, alone, song } = fake(); let begin = () => {};
   state.finished = true; song.play = () => new Promise<void>((r) => { begin = () => { state.finished = false; state.beat = 2; r(); }; });
   const begun = alone.play(m, partOf(m, clipsOf(m), { again: true }));
@@ -64,8 +64,8 @@ test("a start that takes long is not taken for the end", async () => {
   state.finished = true; await wait(50); assert.ok(!alone.on);
 });
 test("it is over when something else takes the output, also before it began", async () => {
-  const m = made('1.1 "a.wv"'), { said, take, alone } = fake();
+  const m = made('1.1 "a.wv"'), { said, why, take, alone } = fake();
   await alone.play(m, partOf(m, clipsOf(m))); take(); assert.ok(!alone.on); await wait(5); assert.deepEqual(said.slice(1), ["stop", "dispose"]);
   said.length = 0;
-  const begun = alone.play(m, partOf(m, clipsOf(m))); alone.stop(); await begun; assert.deepEqual(said, ["end"]); assert.ok(!alone.on);
+  const begun = alone.play(m, partOf(m, clipsOf(m))); alone.stop(); await begun; assert.deepEqual(said, ["end"]); assert.ok(!alone.on); assert.deepEqual(why, ["taken", "asked"]);
 });

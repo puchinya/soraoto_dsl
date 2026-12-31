@@ -140,7 +140,7 @@ export const session: Session = new Session({
 });
 
 /** Clips of an audio track by themselves. */
-export const alone = new Alone({ beside: (ended) => session.beside(ended), load: player.load, entries: async () => Object.values(await catalog()), failed: (e) => { console.error(e); session.say("error", "status.playFailed", { message: messageOf(e) }); } });
+export const alone = new Alone({ beside: (ended) => session.beside(ended), load: player.load, entries: async () => Object.values(await catalog()), failed: (e) => { console.error(e); session.say("error", "status.playFailed", { message: messageOf(e) }); }, log: (event, values) => session.log.add(event, values) });
 
 /** A device that goes to sleep would stop the song. */
 const awake = new Awake({
