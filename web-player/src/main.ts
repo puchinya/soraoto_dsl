@@ -3,7 +3,7 @@ import { createApp } from "vue";
 import App from "./App.vue";
 import { materials, library, offerTools, plugins, recorder, server, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
 import { exampleIn } from "./core/manual.ts";
-import { passOn, takePlace } from "./core/sync/login.ts";
+import { takePlace } from "./core/sync/login.ts";
 import { pairIn } from "../../engine/host/link.ts";
 import { pair } from "./components/serverActions.ts";
 import { openExample } from "./components/help.ts";
@@ -12,8 +12,6 @@ import { useDesk } from "./stores/desk.ts";
 import { startTheme } from "./components/theme.ts";
 import "./style.css";
 
-// The window that connects again only passes its answer on.
-if (passOn()) await new Promise(() => {});
 // The secret of a QR code must not stay in the address, nor in the history.
 const found = pairIn(location.hash);
 if (location.hash.startsWith("#pair=")) history.replaceState(null, "", location.pathname + location.search);

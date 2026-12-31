@@ -68,19 +68,12 @@ export async function leaveAgain(client: string, mail: string): Promise<boolean>
 }
 /** The window that connects again. It closes by itself, unless Google has to ask the user. */
 export const againPage = (mail: string) => `signin.html#${new URLSearchParams({ again: mail })}`;
-/** The window leaves for Google. It keeps no page to go back to, because a browser closes only a window without a history. */
+/** The window leaves for Google, which answers to the same page, so that the key is in one address only. It keeps no page to go back to, because a browser closes only a window without a history. */
 export async function leaveWindow(client: string, mail: string): Promise<boolean> {
   if (!navigator.onLine || !await reached()) return false;
   const state = crypto.randomUUID();
   localStorage.setItem(WINDOW, state);
-  location.replace(askUrl(client, new URL("./", location.href).href, state, mail));
-  return true;
-}
-/** Google answers to the address of the app only. An answer to the window goes on to the page that signs in. True when it does. */
-export function passOn(): boolean {
-  const state = localStorage.getItem(WINDOW);
-  if (!state || new URLSearchParams(location.hash.slice(1)).get("state") !== state) return false;
-  location.replace(`signin.html${location.hash}`);
+  location.replace(askUrl(client, new URL("signin.html", location.href).href, state, mail));
   return true;
 }
 /** The answer that the window got, taken out of its address. */
