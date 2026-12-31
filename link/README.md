@@ -10,7 +10,7 @@ CloudflareのWorkers、Durable Objects、D1、TURNで動く。
 
 | ファイル | 役目 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | アドレスと、IPアドレスごとの接続の回数を確かめ、部屋へ渡す |
+| [`src/index.ts`](src/index.ts) | アドレスと、IPアドレスごとの接続の回数を確かめ、部屋へ渡す。中継の使用量には、部屋を起こさずに答える |
 | [`src/room.ts`](src/room.ts) | 部屋(Durable Object)。部屋の主を確かめ、内容を受け渡す |
 | [`src/relay.ts`](src/relay.ts) | 中継を使えるかを決め、認証情報を発行する |
 | [`src/usage.ts`](src/usage.ts) | 毎分動く。止めた部屋の認証情報を取り消し、5分ごとに使用量を調べる |

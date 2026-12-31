@@ -10,7 +10,7 @@ const HEAD = 16, PART = 16 << 10, WINDOW = 1 << 20, LAST = 1, PACKED = 2, MOST =
 const KIND = { CALL: 1, RETURN: 2, PART: 3, CANCEL: 4, CREDIT: 5, EVENT: 6 };
 /** Functions of the server itself, and from 32 on those of an instance. */
 export const DO = {
-  HELLO: 1, LIST_PLUGINS: 2, GET_ARCHIVE: 3, RESTART: 4, LIST_FILES: 5, READ_FILE: 6, WRITE_FILE: 7, RENAME_FILE: 8, REMOVE_FILE: 9, DOWNLOAD: 10, LIST_GRANTS: 11, REVOKE_GRANT: 12, CREATE: 13, DESTROY: 14, PING: 15, RESCAN: 16, CONFIRM: 17, RENEW_ICE: 18, RESTART_ICE: 19, MEASURE: 20, RELAY_STATUS: 21, ROUTE: 22,
+  HELLO: 1, LIST_PLUGINS: 2, GET_ARCHIVE: 3, RESTART: 4, LIST_FILES: 5, READ_FILE: 6, WRITE_FILE: 7, RENAME_FILE: 8, REMOVE_FILE: 9, DOWNLOAD: 10, CREATE: 13, DESTROY: 14, PING: 15, RESCAN: 16, CONFIRM: 17, RENEW_ICE: 18, RESTART_ICE: 19, MEASURE: 20, ROUTE: 22,
   CONTROL: 32, ACTIVATE: 33, DEACTIVATE: 34, START_PROCESSING: 35, STOP_PROCESSING: 36, PROCESS: 37, RESET: 38, LATENCY: 39, TAIL: 40, RENDER: 41, RENDER_SMALL: 42, PROCESS_SMALL: 43,
 };
 const EVENT = { PROGRESS: 1, FILES: 2, PLUGINS: 3, WAITING: 4, SOUND: 5 };
@@ -33,8 +33,8 @@ function read(bytes: ArrayBuffer): Message {
 
 /** Why a call did not work. `lost`: the line is gone, or the program of the instance. */
 export class RemoteError extends Error { status: number; lost: boolean; constructor(message: string, status: number, lost = false) { super(message); this.status = status; this.lost = lost; } }
-/** What the server says about itself. `settings` and `resources` are places on its computer, for people. */
-export interface Server { version: number; abi: number; server: string; /** The computer. */ name: string; key?: string | null; settings: string; resources: string; /** Forms of sound that are not exact. */ codecs?: string[]; /** For a new device, and how the other devices of the user come in (spec §71.9). */ grant?: { device: Uint8Array; key: Uint8Array } | null; registration?: { room: Uint8Array; key: Uint8Array; generation: number; name: string } | null }
+/** What the server says about itself. */
+export interface Server { version: number; abi: number; server: string; /** The computer. */ name: string; key?: string | null; /** Forms of sound that are not exact. */ codecs?: string[]; /** For a new device, and how the other devices of the user come in (spec §71.9). */ grant?: { device: Uint8Array; key: Uint8Array } | null; registration?: { room: Uint8Array; key: Uint8Array; generation: number; name: string } | null }
 export interface RemotePlugin { id: string; name: string; state: "ready" | "running" | "stopped" | "broken"; reason: string | null; descriptor: Uint8Array; archive_sha256: string }
 export interface Consent { at: number; url: string; sha256: string; terms: { title: string; url: string; text: string }[]; credits: string[] }
 export interface RemoteFile { path: string; size: number; sha256: string; consent: Consent | null }

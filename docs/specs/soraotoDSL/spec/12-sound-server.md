@@ -37,7 +37,8 @@ Hostは、2つの回線を自動で切り替えない。
 
 - 最初のメッセージは`HELLO`とする(MUST)。それまでサーバーは、ほかの呼び出しに答えない。
 - Hostは、最初の接続を、利用者の操作だけで始める(MUST)。1度許可されたサーバーには、自動でつないでよい。
-- 利用者は、サイトと端末の許可を取り消せる。取り消すと、その回線はすぐに切れる。
+- 利用者は、サーバーのアプリのウィンドウで、サイトと端末の許可を取り消せる。取り消すと、その回線はすぐに切れる。
+- サーバーの管理は、サーバーのアプリのウィンドウだけで行う。サーバーは、許可したサイトと端末の一覧、設定とデータの保存場所を回線で渡してはならず、許可の取り消しと設定の変更を回線で受け付けてはならない(MUST NOT)。Hostは、これらを示さない。
 - 切れたとき、Hostは間を延ばしながらつなぎ直す。画面に戻ったときは、すぐにつなぎ直す。
 
 ## 71.2 メッセージ
@@ -100,7 +101,7 @@ Bytes           deflate(RFC 1951)。zlibやgzipの頭は付けない
 
 | 番号 | 名前 | 要求 | 答え |
 |---|---|---|---|
-| 1 | `HELLO` | `{version: 1, compress: Bool, key: String?, name: String?}` | `{version, abi, server, name, key: String?, grant: GrantV1?, registration: RegistrationV1?, settings, resources, codecs: List<String>?}` |
+| 1 | `HELLO` | `{version: 1, compress: Bool, key: String?, name: String?}` | `{version, abi, server, name, key: String?, grant: GrantV1?, registration: RegistrationV1?, codecs: List<String>?}` |
 | 2 | `LIST_PLUGINS` | `{}` | `{plugins: List<RemotePluginV1>}` |
 | 3 | `GET_ARCHIVE` | `{plugin}` | アーカイブ(§70.1)のZIP |
 | 4 | `RESTART` | `{plugin}` | なし。止まった音源をもう一度使えるようにする |
@@ -110,8 +111,6 @@ Bytes           deflate(RFC 1951)。zlibやgzipの頭は付けない
 | 8 | `RENAME_FILE` | `{plugin, path, to}` | なし |
 | 9 | `REMOVE_FILE` | `{plugin, path}` | なし |
 | 10 | `DOWNLOAD` | `{plugin, slot, name, agreed: true}` | なし。§71.6 |
-| 11 | `LIST_GRANTS` | `{}` | `{grants: List<{id: String, kind: "site" \| "device", name, added, used: Int64, own: Bool}>}` |
-| 12 | `REVOKE_GRANT` | `{id}` | なし |
 | 13 | `CREATE` | `{plugin}` | `{instance: UInt32}` |
 | 14 | `DESTROY` | `{instance}` | なし |
 | 15 | `PING` | なし | なし |
@@ -120,7 +119,6 @@ Bytes           deflate(RFC 1951)。zlibやgzipの頭は付けない
 | 18 | `RENEW_ICE` | `{}` | `RelayV1`。§71.9 |
 | 19 | `RESTART_ICE` | `{offer: String}` | `{answer: String}`。§71.9 |
 | 20 | `MEASURE` | `{size: UInt32}` | `size`バイトの乱数。1 MiBまで。圧縮しない |
-| 21 | `RELAY_STATUS` | `{}` | `RelayStatusV1`。§71.9 |
 | 22 | `ROUTE` | `{}` | `{route: "lan" \| "direct" \| "relay" \| null}`。§71.9 |
 
 ```text
@@ -141,7 +139,7 @@ RemoteFileV1 {
 }
 ```
 
-`settings`と`resources`は、設定と保存の場所を人に示す文である。`HELLO`の答えの`name`はPCの名前、要求の`name`は端末の名前とする。`LIST_GRANTS`の`name`は、サイトでは`Origin`、端末ではその名前とし、`own`は、尋ねた相手自身であることを示す。`at`、`added`、`used`は、1970年からのミリ秒とする。`codecs`は、サーバーが音に使える不可逆の形式の一覧で、今は`"opus"`だけがある。ないときは空とみなす。
+`HELLO`の答えの`name`はPCの名前、要求の`name`は端末の名前とする。`at`は、1970年からのミリ秒とする。`codecs`は、サーバーが音に使える不可逆の形式の一覧で、今は`"opus"`だけがある。ないときは空とみなす。
 
 ### 回線の計測
 
@@ -506,7 +504,7 @@ device              80から始まる16バイトの連番
 - 認証情報を受け取った後に上限に達しても、その認証情報は期限まで使える。取り直すときに断られ、中継が終わる。
 - `until`は、認証情報の期限とする。Hostは、期限の15分前に`RENEW_ICE`で新しい`RelayV1`を受け取り、接続に設定し、接続先を集め終わったSDPで`RESTART_ICE`を呼ぶ。回線は切れない。
 - 新しい認証情報を受け取れないとき、Hostは理由と、中継が間もなく終わることを示す。直接の接続は続く。
-- 音源サーバーとHostは、どちらも、中継の状態と今月の使用量、上限を利用者に示せる(MUST)。Hostは`RELAY_STATUS`で尋ねる。仲介サーバーにつながらないとき、サーバーは`{relay: "unreachable", usage: null}`を返す。
+- 音源サーバーとHostは、どちらも、中継の状態と今月の使用量、上限を利用者に示せる(MUST)。値は、それぞれが仲介サーバーから直接受け取り(§71.10)、互いに渡さない(MUST NOT)。仲介サーバーにつながらないときは、`{relay: "unreachable", usage: null}`とみなす。Hostは、音源サーバーに登録コードがないとき、中継の状態も使用量も示さない。
 
 ```text
 RelayStatusV1 { relay: String?, usage: UsageV1? }     relayは、中継を使えない理由。使えるときはnull
@@ -515,13 +513,15 @@ UsageV1       { used, cap: UInt64                      今月の使用量と上�
                 checked: Int64? }                      最後に調べた時刻
 ```
 
-`usage`は、登録コードがないとき、または調べられないとき`null`とする。使用量は登録コードごとの推計で、数分遅れる。Hostは、推計であることを示す(MUST)。時刻は、1970年からのミリ秒とする。
+`usage`は、登録コードがないとき、または調べられないとき`null`とする。使用量は登録コードごとの推計で、数分遅れる。どちらも、推計であることを示す(MUST)。時刻は、1970年からのミリ秒とする。
 
 ## 71.10 仲介サーバー
 
 仲介サーバーは、部屋の主(音源サーバー)と端末の間で、握手の内容を受け渡す。内容を読もうとせず、保存も記録もしない(MUST NOT)。
 
 回線は`wss://link.soraoto.app/v1/rooms/<部屋のID>`のWebSocketとし、部屋の主は後ろに`/owner`を付ける。部屋のIDはbase64urlとする。アドレスは設定で変えられる。
+
+中継の使用量は、後ろに`/usage`を付けた回線で答える。仲介サーバーは、つながるとすぐに`RelayStatusV1`を1つ送り、`1000`で閉じる。部屋の主がいないときも答え、認証情報は発行しない(MUST NOT)。部屋のIDを知る者は、誰でも尋ねられる。登録コードのない部屋と、知らない部屋は、同じ`{relay: "none", usage: null}`とする。
 
 端末の回線では、バイナリメッセージ1つが、握手の内容1つである。仲介サーバーは、主がいないときは`4404`で、主が端末を断ったときは`4403`で、量、数、時間の制限を超えたときは`4429`で閉じる。
 

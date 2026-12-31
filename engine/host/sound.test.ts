@@ -123,7 +123,7 @@ class Socket {
   send(b: Uint8Array) {
     const v = new DataView(b.buffer, b.byteOffset), m = { kind: b[0], flags: b[1], fn: v.getUint16(2, true), call: v.getUint32(8, true), body: b.slice(16) };
     const say = ({ kind = 2, flags = 1, fn = 0, call = m.call, body = new Uint8Array() }: Partial<Said>) => { const o = new Uint8Array(16 + body.length), w = new DataView(o.buffer); o[0] = kind; o[1] = flags; w.setUint16(2, fn, true); w.setUint32(8, call, true); o.set(body, 16); setTimeout(() => this.onmessage?.({ data: o.buffer }), 0); };
-    if (m.fn === DO.HELLO && m.kind === 1) { said = []; hello = decode(m.body); say({ body: encode({ version: 1, abi: 1, server: "0", codecs, name, settings: "", resources: "" }) }); return; }
+    if (m.fn === DO.HELLO && m.kind === 1) { said = []; hello = decode(m.body); say({ body: encode({ version: 1, abi: 1, server: "0", codecs, name }) }); return; }
     said.push(m); hear(m, say);
   }
 }

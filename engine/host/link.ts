@@ -8,7 +8,9 @@ export interface Grant { device: Uint8Array; key: Uint8Array }
 export interface Registration { room: Uint8Array; key: Uint8Array; generation: number; name: string }
 /** `reason`: why there is no relay. */
 export interface Relay { servers: { urls: string[]; username: string | null; credential: string | null }[]; until: number | null; reason: string | null }
+/** `relay`: why it cannot be used. `usage` is an estimate for this month, in bytes. */
 export interface RelayStatus { relay: string | null; usage: { used: number; cap: number; until: number; checked: number | null } | null }
+
 /** `away`: the computer is not there. `noWay`: the two found no way to each other. `unknown`: it does not know the key. */
 export type Why = "away" | "unknown" | "busy" | "full" | "version" | "many" | "noWay" | "broker" | "broken" | "cancelled";
 export class LinkError extends Error { why: Why; relay: string | null; constructor(why: Why, relay: string | null = null) { super(`no link: ${why}`); this.why = why; this.relay = relay; } }
@@ -95,6 +97,17 @@ export async function dial({ broker = BROKER, room, kind, key, device, name, sig
     return { pc: made, channel, relay: servers };
   } catch (e) { pc?.close(); throw e instanceof LinkError ? e : new LinkError("broken"); }
   finally { clearTimeout(timer); signal?.removeEventListener("abort", left); socket.onclose = null; socket.close(); }
+}
+
+/** How much of the relay the computer of a room has used. The broker counts it, so the sound server is not asked. */
+export function relayStatus(room: string, broker = BROKER): Promise<RelayStatus> {
+  return new Promise((done) => {
+    const socket = new WebSocket(`${broker}/v1/rooms/${room}/usage`), end = (s: RelayStatus) => { clearTimeout(timer); socket.onclose = null; socket.close(); done(s); };
+    const none = () => end({ relay: "unreachable", usage: null }), timer = setTimeout(none, GATHERS);
+    socket.binaryType = "arraybuffer";
+    socket.onmessage = ({ data }) => { try { end(decode(new Uint8Array(data))); } catch { none(); } };
+    socket.onclose = none;
+  });
 }
 
 /** The way that a line takes, as the server says (spec §71.9). */

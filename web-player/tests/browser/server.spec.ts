@@ -53,7 +53,7 @@ test("connects after the user allows it, and by itself from then on", async ({ p
   await expect(mode(page)).toHaveAttribute("data-server", "on", { timeout: 20_000 });
 });
 
-test("the dialog tells the places, and a revoked page has to ask again", async ({ page }) => {
+test("the dialog does not tell how the server is managed, and a revoked page has to ask again", async ({ page }) => {
   await connected(page);
   await page.locator("#serverState").click();
   const box = page.locator(".server-box");
@@ -62,13 +62,10 @@ test("the dialog tells the places, and a revoked page has to ask again", async (
   await expect(box.locator("[data-group]").first()).toHaveAttribute("data-group", "here");
   await expect(box.locator("[data-group=here]")).toContainText("In use");
   await expect(box.locator("[data-group=far]")).not.toContainText("In use");
-  for (const more of ["sites", "storage"]) await box.locator(`[data-more=${more}] summary`).click();
-  await expect(box.getByText("config.yaml", { exact: false }).last()).toBeVisible();
-  await expect(box.getByText(/resources$/)).toBeVisible();
-  await expect(box.getByText("this browser", { exact: false })).toBeVisible();
-  await expect(box.getByRole("button", { name: "Remove permission" })).toHaveCount(1);
+  await expect(box.locator("details, #relay")).toHaveCount(0);
+  await expect(box).not.toContainText(/resources|Remove permission|this month/);
   await shot(page, "dialog");
-  await box.getByRole("button", { name: "Remove permission" }).click();
+  server!.stdin!.write(`revoke ${/^\s*-?\s*id: (\S+)/m.exec(readFileSync(path.join(home, "config.yaml"), "utf8"))![1]}\n`);
   await expect(page.locator("#serverState")).toBeHidden();
   await page.reload();
   await expect(mode(page)).toHaveAttribute("data-server", "off");
@@ -92,7 +89,6 @@ test("the user measures the line, sees what it costs, and takes the advice", asy
   await expect(box.locator(".so", { hasText: "Voices to have before playing" }).locator("select")).toHaveValue(n);
   await box.locator(".head button").click();
   await page.locator("#serverState").click();
-  await page.locator("[data-more=storage] summary").click();
   await expect(page.locator("#traffic")).toContainText(/\d+ [KM]B received · \d+ KB sent/);
   await shot(page, "traffic");
 });
