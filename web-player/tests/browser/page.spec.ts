@@ -62,9 +62,9 @@ test("the welcome screen, a sample that becomes a song, and the next visit", asy
   leaving = true; await page.reload(); leaving = false;
   await page.locator(".card", { hasText: "Blue Lantern" }).first().click();
   await expect(page.locator("#tempo")).toHaveValue("90");
-  // Nothing goes to another place, and only the language is kept outside the database.
+  // Nothing goes to another place, and only the language and the mark of the database are kept outside the database.
   expect([...asked]).toEqual([new URL(page.url()).origin]);
-  expect(await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)])).toEqual([[], []]);
+  expect(await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)])).toEqual([["soraotoDSL.storage"], []]);
   expect(problems).toEqual([]);
 });
 
@@ -415,6 +415,39 @@ test("without a database the page says so, and works", async ({ page }) => {
   await page.locator("#newSong").click();
   await page.locator("#tempo").fill("90"); await page.keyboard.press("Enter");
   await expect(editor(page)).toContainText("tempo: 90");
+});
+
+test("a database that opens but cannot be read: the page says so, and leaves it as it is", async ({ page }) => {
+  await opened(page);
+  await page.locator("#tempo").fill("90"); await page.keyboard.press("Enter");
+  await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
+  const broken = await page.context().newPage();
+  await broken.addInitScript(() => { IDBObjectStore.prototype.getAll = () => { throw new DOMException("Internal error", "UnknownError"); }; });
+  await broken.goto("./");
+  await expect(broken.getByRole("alert").first()).toContainText("cannot keep songs");
+  await broken.locator("#newSong").click();
+  await expect(editor(broken)).toContainText("tempo:");
+  await page.reload();
+  await expect(page.locator(".welcome")).toBeVisible();
+  await expect(page.locator(".welcome")).not.toContainText("cannot keep songs");
+  await expect.poll(() => page.evaluate(async () => { const db = await new Promise<IDBDatabase>((r) => { const q = indexedDB.open("soraoto"); q.onsuccess = () => r(q.result); }); return new Promise((r) => { const q = db.transaction("songs").objectStore("songs").count(); q.onsuccess = () => { db.close(); r(q.result); }; }); })).toBe(1);
+});
+
+test("a browser that lost its database: the page says so until there is a song, and not the first time", async ({ page }) => {
+  await page.addInitScript(() => { const w = window as unknown as { asked: number }; w.asked = 0; if (globalThis.StorageManager) StorageManager.prototype.persist = async () => { w.asked++; return false; }; });
+  const gone = page.getByText("kept in this browser are gone").first(), asked = () => page.evaluate(() => (window as unknown as { asked: number }).asked);
+  await page.goto("./");
+  await expect(page.locator("#newSong")).toBeVisible(); await expect(gone).toHaveCount(0);
+  // Another page of the site empties it, as the app itself holds the database open.
+  await page.goto("./signin.html");
+  await page.evaluate(() => new Promise<void>((done, fail) => { const q = indexedDB.deleteDatabase("soraoto"); q.onsuccess = () => done(); q.onerror = () => fail(q.error); }));
+  await page.goto("./"); await expect(gone).toBeVisible();
+  await page.reload(); await expect(gone).toBeVisible();
+  expect(await asked()).toBe(0);
+  await page.locator("#newSong").click();
+  await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
+  await expect(gone).toHaveCount(0); await expect.poll(asked).toBe(1);
+  await page.reload(); await expect(page.locator("#newSong")).toBeVisible(); await expect(gone).toHaveCount(0);
 });
 
 test("the log", async ({ page }) => {

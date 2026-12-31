@@ -49,6 +49,7 @@ The permission of Google ends after about an hour. Changes after that wait on th
 | The same song or shared module | Both are kept. The one from the other device becomes a song with another name |
 | Edited on one, moved to the trash on the other | The edited one is kept |
 | Presets, files and settings | The newer one is used |
+| Settings of a device that connects for the first time | Those in Google Drive are used, if there are any |
 
 If both are kept, open and compare them, and move the one that you do not need to the trash.
 

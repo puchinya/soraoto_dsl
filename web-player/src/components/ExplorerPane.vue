@@ -41,6 +41,7 @@ const version = __PLAYER_VERSION__;
     <div class="find"><input v-model="find" type="search" :placeholder="t('explorer.find')" :aria-label="t('explorer.find')" /></div>
     <div class="list" role="tabpanel" :aria-label="t(`explorer.${files.device.shows}`)">
       <p v-if="!files.shelf.safe" class="note" role="alert">{{ t("explorer.unsafe") }}</p>
+      <p v-else-if="files.shelf.emptied && !files.shelf.songs.length" class="note" role="alert">{{ t("explorer.emptied") }}</p>
       <PluginsFolder v-if="files.device.shows === 'plugins'" :find="find" />
       <template v-else>
       <h3><span>{{ t("explorer.songs") }}</span><IconButton small icon="more" :label="t('explorer.sort')" @click="sort($event.currentTarget as HTMLElement)" /></h3>

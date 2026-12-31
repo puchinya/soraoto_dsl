@@ -26,6 +26,7 @@ async function fresh() { await actions.newSong(); desk.welcome = false; }
     <div class="inner">
       <h1><img src="/icons/icon.svg" alt="" width="44" height="44" />soraoto</h1><p class="dim">{{ t("welcome.tagline") }}</p>
       <p v-if="!files.shelf.safe" class="note" role="alert">{{ t("explorer.unsafe") }}</p>
+      <p v-else-if="files.shelf.emptied && !files.shelf.songs.length" class="note" role="alert">{{ t("explorer.emptied") }}</p>
       <div class="starts">
         <button id="newSong" ref="first" type="button" class="go" @click="fresh"><AppIcon name="add" /><span><b>{{ t("song.new") }}</b><small>{{ t("welcome.newText") }}</small></span></button>
         <button type="button" @click="actions.pickFile()"><AppIcon name="import" /><span><b>{{ t("welcome.file") }}</b><small>{{ t("welcome.fileText") }}</small></span></button>

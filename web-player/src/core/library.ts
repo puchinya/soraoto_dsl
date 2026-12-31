@@ -40,7 +40,7 @@ export const retitled = (text: string, title: string) => patch(text, putSong(tex
 export function unused(name: string, taken: Iterable<string>, join = (name: string, n: number) => `${name} ${n}`) { const all = new Set([...taken].map((t) => t.normalize("NFC").toLowerCase())); let next = name, n = 2; while (all.has(next.normalize("NFC").toLowerCase())) next = join(name, n++); return next; }
 const numbered = (name: string, n: number) => name.replace(/(\.soraoto)?$/, `-${n}$1`);
 
-export interface Shelf { songs: readonly SongRow[]; modules: readonly ModuleRow[]; assets: readonly AssetRow[]; settings: Settings; device: Device; /** False when this browser keeps nothing. */ safe: boolean }
+export interface Shelf { songs: readonly SongRow[]; modules: readonly ModuleRow[]; assets: readonly AssetRow[]; settings: Settings; device: Device; /** False when this browser keeps nothing. */ safe: boolean; /** The browser lost what it kept. */ emptied: boolean }
 export type What = "songs" | "modules" | "assets" | "settings";
 export interface Channel { postMessage(message: unknown): void; onmessage: ((event: { data: any }) => void) | null }
 
@@ -49,11 +49,12 @@ export class Library {
   #channel: Channel | undefined;
   #listeners = new Set<(shelf: Shelf, what?: What, id?: string, far?: boolean) => void>();
   #shelf: Shelf;
+  #opened: Promise<void> | undefined;
   /** `channel` joins the tabs of this browser. */
   constructor(db: Database, { safe = true, channel }: { safe?: boolean; channel?: Channel } = {}) {
     this.#db = db;
     this.#channel = channel;
-    this.#shelf = { songs: [], modules: [], assets: [], settings: FIRST, device: DEVICE, safe };
+    this.#shelf = { songs: [], modules: [], assets: [], settings: FIRST, device: DEVICE, safe, emptied: false };
     if (channel) channel.onmessage = ({ data }) => void this.#reload(data.table, data.id);
   }
   get shelf() { return this.#shelf; }
@@ -63,10 +64,14 @@ export class Library {
   #set(change: Partial<Shelf>, what?: What, id?: string, far = false) { this.#shelf = { ...this.#shelf, ...change }; this.#listeners.forEach((f) => f(this.#shelf, what, id, far)); }
   #tell(table: Table, id: string) { this.#channel?.postMessage({ table, id }); }
 
-  async open() {
+  /** Reads what is kept, once. */
+  open() { return (this.#opened ??= this.#read()); }
+  async #read() {
     const db = this.#db, [songs, modules, assets, shared, device] = await Promise.all([db.all<SongRow>("songs"), db.all<ModuleRow>("modules"), db.all<AssetRow>("assets"), db.get<SettingsRow<Settings>>("settings", "shared"), db.get<SettingsRow<Device>>("settings", "device")]);
     this.#set({ songs, modules, assets, settings: { ...FIRST, ...shared?.values }, device: { ...DEVICE, ...device?.values } });
   }
+  /** Tells that the browser lost what it kept. */
+  lost() { this.#set({ emptied: true }); }
   async #reload(table: Table, id: string) {
     if (table === "settings") { const row = await this.#db.get<SettingsRow<Settings>>("settings", "shared"); if (row) this.#set({ settings: { ...FIRST, ...row.values } }, "settings", undefined, true); return; }
     if (table !== "songs" && table !== "modules" && table !== "assets") return;

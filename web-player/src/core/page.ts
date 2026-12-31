@@ -55,10 +55,33 @@ export function prepare() {
 }
 
 export const library = await (async () => {
-  try { return new Library(await openDatabase(indexedDB), { channel: new BroadcastChannel("soraoto") as unknown as Channel }); }
-  // A browser may forbid it, as in some private windows.
-  catch (e) { console.error(e); return new Library(memoryDatabase(), { safe: false }); }
+  const channel = new BroadcastChannel("soraoto");
+  try {
+    let made = false;
+    const kept = new Library(await openDatabase(indexedDB, () => { made = true; }), { channel: channel as unknown as Channel });
+    // A broken database may open and fail only here.
+    await kept.open();
+    if (lostBefore(made, kept.shelf.songs.length > 0)) kept.lost();
+    return kept;
+  }
+  // A browser may forbid it, as in some private windows. What it has stays as it is, since it may be readable the next time.
+  catch (e) { console.error(e); channel.close(); return new Library(memoryDatabase(), { safe: false }); }
 })();
+/** Whether the browser made the database anew after this app had used one. The mark lies outside of the database, and stays until there are songs again. */
+function lostBefore(made: boolean, songs: boolean) {
+  const MARK = "soraotoDSL.storage";
+  try {
+    const mark = localStorage.getItem(MARK), lost = !songs && (made ? mark !== null : mark === "lost");
+    localStorage.setItem(MARK, lost ? "lost" : "used");
+    return lost;
+  } catch { return false; }
+}
+// Asks the browser not to throw the songs away when it needs room. Firefox asks the user, so not before there is a song.
+const unasked = library.listen((shelf, what, _, far) => {
+  if (what !== "songs" || far || !shelf.safe) return;
+  unasked();
+  void navigator.storage?.persist?.().then((kept) => session.log.add("storage.persist", { kept }), () => {});
+});
 
 /** The bodies of files, and what the screens of the plugins keep. */
 export const users = new Users(library.database), bodies = new Bodies(library.database, {
