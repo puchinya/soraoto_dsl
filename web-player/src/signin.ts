@@ -3,7 +3,8 @@
 // The app on the Home Screen of an iPhone or iPad shows it on the same screen instead. Then Google answers to the app.
 import { CLIENT, KEYS } from "./core/sync/client.ts";
 import { SCOPES } from "./core/sync/drive.ts";
-import { leaveToAsk, sameScreen } from "./core/sync/login.ts";
+import type { Held } from "./core/sync/key.ts";
+import { leaveToAsk, leaveWindow, sameScreen, takeWindowAnswer } from "./core/sync/login.ts";
 import { i18n } from "./i18n/index.ts";
 
 interface Answer { access_token?: string; expires_in?: number | string; error?: string }
@@ -29,6 +30,13 @@ function here() {
   button.focus();
 }
 
+/** Gives the key to the open tabs. */
+function give(held: Held) {
+  new BroadcastChannel(KEYS).postMessage({ key: held });
+  say(t("signin.done"));
+  setTimeout(() => window.close(), 300);
+}
+
 const script = document.createElement("script");
 script.src = "https://accounts.google.com/gsi/client";
 script.onerror = () => say(t("signin.noScript"));
@@ -39,11 +47,8 @@ script.onload = () => {
     callback(answer) {
       button.disabled = false;
       if (!answer.access_token || !oauth2.hasGrantedAllScopes(answer, ...SCOPES.split(" "))) { say(t(answer.error || !answer.access_token ? "signin.failed" : "signin.scopes")); return; }
-      const channel = new BroadcastChannel(KEYS);
       // A little before the end, so that no request runs into it.
-      channel.postMessage({ key: { token: answer.access_token, until: Date.now() + (Number(answer.expires_in) - 60) * 1000 } });
-      say(t("signin.done"));
-      setTimeout(() => window.close(), 300);
+      give({ token: answer.access_token, until: Date.now() + (Number(answer.expires_in) - 60) * 1000 });
     },
     error_callback(e) { button.disabled = false; say(t(e.type === "popup_failed_to_open" ? "signin.popup" : "signin.failed")); },
   });
@@ -51,4 +56,15 @@ script.onload = () => {
   button.disabled = false;
   button.focus();
 };
-if (!CLIENT) say(t("sync.unready")); else if (sameScreen()) here(); else document.head.append(script);
+/** Connects again without a click where Google lets it. Otherwise the user signs in here as at the first time. */
+async function inWindow() {
+  const answer = takeWindowAnswer(), mail = new URLSearchParams(location.hash.slice(1)).get("again");
+  if (answer?.held) { give(answer.held); return; }
+  if (answer?.trouble) say(t(`signin.${answer.trouble}`));
+  if (mail) {
+    history.replaceState(null, "", location.pathname + location.search);
+    if (await leaveWindow(CLIENT, mail)) return;
+  }
+  document.head.append(script);
+}
+if (!CLIENT) say(t("sync.unready")); else if (sameScreen()) here(); else void inWindow();
