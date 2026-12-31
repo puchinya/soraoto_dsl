@@ -28,3 +28,13 @@ For contract-driven changes, review the diff against the preserved contract, app
 ## Completion
 
 When all review comments are addressed, required checks pass, and the PR is ready to merge, keep the Issue in `phase:review`. The Issue is complete when the PR is merged and GitHub closes it through `Closes #<issue-number>`.
+
+## After the merge
+
+Delete the Issue's local state so that it does not pile up. Do this for every Issue, as part of finishing it:
+
+1. Confirm that the PR is merged and the Issue is closed. An Issue with several PRs is finished only after the last one.
+2. Look at what `.agent-state/issues/<number>/` holds, in the main checkout and in every worktree of the Issue. Post anything that is still needed, such as a result or a decision that is recorded nowhere else, to the Issue first. Never post secrets.
+3. Delete `.agent-state/issues/<number>/` of that Issue only.
+
+The durable evidence roots of [Durable evidence preservation](evidence-preservation.md) are not local state. Do not delete them under this rule.
