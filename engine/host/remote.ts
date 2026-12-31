@@ -112,7 +112,7 @@ export class Line {
    * `to` is an address, or a channel that is open already. `over` lets go of what belongs to the channel.
    * What goes to another computer is packed. `asks` tells that the browser probably asks the user first, as this computer itself answers at once.
    */
-  static open(to: string | RTCDataChannel, { key, over, waiting, asks, signal, said = {} }: { key?: string; over?(): void; waiting?(code: string, url: string): void; asks?(): void; signal?: AbortSignal; said?: Said }): Promise<Line> {
+  static open(to: string | RTCDataChannel, { key, over, waiting, asks, signal, said = {} }: { key?: string; over?(): void; waiting?(code: string): void; asks?(): void; signal?: AbortSignal; said?: Said }): Promise<Line> {
     return new Promise((done, failed) => {
       let socket: Wire;
       try { socket = typeof to === "string" ? new WebSocket(to) : to; } catch (e) { failed(new RemoteError(String((e as Error).message), 0, true)); return; }
@@ -137,7 +137,7 @@ export class Line {
       socket.onmessage = ({ data }) => { line.received += data.byteLength; try { line.#hear(read(data)); } catch (e) { line.end(String((e as Error).message)); } };
       line.#hello = (m) => {
         clearTimeout(timer);
-        if (m.kind === KIND.EVENT && m.fn === EVENT.WAITING) { const w = decode(m.body); if (waiting) waiting(w.code, w.url); else stop(new RemoteError("the user has to allow this site", STATUS.cancelled)); return; }
+        if (m.kind === KIND.EVENT && m.fn === EVENT.WAITING) { const w = decode(m.body); if (waiting) waiting(w.code); else stop(new RemoteError("the user has to allow this site", STATUS.cancelled)); return; }
         if (m.kind !== KIND.RETURN) return;
         if (m.status < 0) { stop(new RemoteError(new TextDecoder().decode(m.body), m.status)); return; }
         const server = decode(m.body);

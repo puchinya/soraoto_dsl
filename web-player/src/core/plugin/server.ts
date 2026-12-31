@@ -30,7 +30,7 @@ export type Mode = "off" | "connecting" | "waiting" | "on" | "lost";
 /** Why there is no connection. `blocked`: this browser lets no page speak with this computer. */
 export type Trouble = "absent" | "blocked" | "permission" | "refused" | "busy" | "version" | Exclude<Why, "cancelled" | "busy" | "version"> | /** The QR code has ended. */ "code" | /** Another tab uses the computer. */ "tab";
 export interface ServerState {
-  mode: Mode; trouble: Trouble | null; /** The number to compare, and the page of the server with the same one. */ waiting: { code: string; url: string } | null; /** The browser probably asks the user whether the page may speak with this computer. */ asking: boolean;
+  mode: Mode; trouble: Trouble | null; /** The number to compare with the one in the window of the server. */ waiting: { code: string } | null; /** The browser probably asks the user whether the page may speak with this computer. */ asking: boolean;
   port: number; auto: boolean; /** The user has allowed this page there once. */ allowed: boolean;
   server: Server | null; plugins: readonly Served[]; /** Programs that the server cannot use. */ broken: readonly { name: string; reason: string }[]; files: readonly ServerFile[]; free: number | null;
   /** Computers that this browser can reach from elsewhere. `known`: it was there once. */ computers: readonly { room: string; name: string; known: boolean }[];
@@ -169,7 +169,7 @@ export class SoundServer {
     const { port, keys, via } = this.#settings, key = keys[port], said = { files: (p: string) => void this.#files(p).catch(() => {}), plugins: () => void this.#list().catch(() => {}), ended: (reason: string) => this.#lost(reason), alive: () => void this.#way() };
     if (via) { await this.#reach(via, to?.secret, asked, signal, said); return; }
     try {
-      const line = await Line.open(`ws://127.0.0.1:${port}/v1`, { ...(key && { key }), ...((asked || this.#asked) && { waiting: (code, url) => this.#set({ mode: "waiting", waiting: { code, url: ours(url, port) } }) }), asks: () => this.#set({ asking: true }), signal, said });
+      const line = await Line.open(`ws://127.0.0.1:${port}/v1`, { ...(key && { key }), ...((asked || this.#asked) && { waiting: (code) => this.#set({ mode: "waiting", waiting: { code } }) }), asks: () => this.#set({ asking: true }), signal, said });
       if (signal.aborted) { line.end(); return; }
       this.#set({ asking: false });
       this.#line = line;
@@ -411,8 +411,6 @@ export class SoundServer {
     };
   }
 }
-/** The page that the user opens is always one of this computer. */
-const ours = (url: string, port: number) => (/^http:\/\/127\.0\.0\.1:\d+\/allow$/.test(url) ? url : `http://127.0.0.1:${port}/allow`);
 const alike = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 const resource = (plugin: string, { path, size, sha256, consent }: RemoteFile): ServerFile => ({ id: `server:${plugin}/${path}`, home: `server:${plugin}`, path, size: Number(size), sha256, changed: consent?.at ?? 0, consent });
 

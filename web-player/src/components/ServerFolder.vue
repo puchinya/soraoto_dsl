@@ -43,7 +43,7 @@ const making = computed(() => store.state.rendering), about = (f: ServerFile) =>
     <summary><span class="sv"><span>{{ t("server.title") }}<small role="status" :data-server="state.mode"><i class="dot" :class="it.tone" />{{ headline }}</small></span><IconButton v-if="state.allowed || state.mode === 'on'" small icon="more" :label="t('server.settings')" @click.prevent="it.open = true" /></span></summary>
     <div v-if="state.mode === 'waiting'" class="join">
       <p>{{ t("server.compare") }}</p><output class="code">{{ state.waiting?.code }}</output>
-      <div class="da"><a class="button" :href="state.waiting?.url" target="_blank" rel="noopener noreferrer">{{ t("server.openPage") }}</a><button type="button" class="link" @click="server.disconnect()">{{ t("server.stop") }}</button></div>
+      <div class="da"><button type="button" @click="server.disconnect()">{{ t("server.stop") }}</button></div>
     </div>
     <div v-if="state.mode !== 'on' && state.mode !== 'waiting'" class="join">
       <p>{{ t(state.asking ? "server.askingHelp" : state.trouble ? `serverHelp.${state.trouble}` : "server.about") }}</p>
