@@ -415,7 +415,8 @@ export class Sync {
     if (mine === theirs) { await this.#remember(key, same); return; }
     if (b?.mark === theirs) { await this.#remember(key, same); await (l ? this.#send(l, f, { id: key, ...same }) : this.#drop(key, f)); return; }
     if (!l) { if (!f.gone) await take(); else if (b) await this.#remember(key, null); return; }
-    if (b && !edited) { await take(); return; }
+    // Settings that were never the same as there may be those of a browser that lost its own.
+    if (b ? !edited : l.kind === "settings") { await take(); return; }
     // Both sides changed. What was edited wins over what was thrown away.
     const newer = l.changed >= f.changed;
     if (!text(l) || l.text === there.text || (l.gone && f.gone)) { if (newer) await this.#send(l, f, { id: key, ...same }); else await take(); return; }

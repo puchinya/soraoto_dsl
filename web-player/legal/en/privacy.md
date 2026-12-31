@@ -1,7 +1,7 @@
 # Privacy Policy
 
 Effective date: 2026-12-26  
-Last revised: 2026-12-28
+Last revised: 2026-12-31
 
 ## Summary
 
@@ -9,7 +9,7 @@ soraoto does not send your songs or settings in a form that the operator could r
 
 ## Storage on your device
 
-Songs and their history, shared modules, settings, plugins that you added with their files and presets, the state of the sync, and the names and keys of sound servers that you connected to are kept in IndexedDB in your browser. The chosen language is kept in localStorage. The files of the app are kept in the browser too, so that it works without a network.
+Songs and their history, shared modules, settings, plugins that you added with their files and presets, the state of the sync, and the names and keys of sound servers that you connected to are kept in IndexedDB in your browser. The chosen language, and a mark that this browser has kept something before, are kept in localStorage. The files of the app are kept in the browser too, so that it works without a network.
 
 Removing the data of this site from the browser deletes all of this. Keep backups of the songs you need, for example by saving them to files.
 

@@ -103,6 +103,19 @@ test("settings, plugins and files: the newer one", async () => {
   await Promise.all([c.run(), d.run()]); await settle(other, c, d); same(c, d); assert.strictEqual(other.of("settings").length, 1);
 });
 
+test("a browser that lost its settings takes those of Google Drive", async () => {
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive);
+  await a.library.set({ size: "17", theme: "light" }); await a.library.addSong(song("One")); await settle(drive, a, b);
+  const lost = await device(drive, { on: false });
+  await new Promise((r) => setTimeout(r, 5));
+  await lost.library.set({ view: "mixer" }); await lost.library.setDevice({ sync: true });
+  await settle(drive, lost, a, b); same(lost, a, b);
+  assert.deepStrictEqual([lost.library.shelf.settings.size, lost.library.shelf.settings.theme, lost.titles()], ["17", "light", ["One"]]);
+  // From then on the newer one counts.
+  await lost.library.set({ size: "14" }); await settle(drive, lost, a, b); same(lost, a, b);
+  assert.strictEqual(a.library.shelf.settings.size, "14");
+});
+
 test("what comes between the look and the write is kept", async () => {
   for (const moment of ["before the look", "after the look"]) {
     const drive = new FakeDrive(), a = await device(drive), b = await device(drive);

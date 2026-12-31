@@ -13,9 +13,10 @@ export interface Database {
 
 const done = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => { request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
 
-export async function openDatabase(factory: IDBFactory, name = "soraoto"): Promise<Database> {
-  const request = factory.open(name, 4);
-  request.onupgradeneeded = () => { for (const t of TABLES) if (!request.result.objectStoreNames.contains(t)) request.result.createObjectStore(t, { keyPath: "id" }); };
+/** `made` is called when the browser had no database, and has an empty one now. */
+export async function openDatabase(factory: IDBFactory, made: () => void = () => {}): Promise<Database> {
+  const request = factory.open("soraoto", 4);
+  request.onupgradeneeded = ({ oldVersion }) => { if (!oldVersion) made(); for (const t of TABLES) if (!request.result.objectStoreNames.contains(t)) request.result.createObjectStore(t, { keyPath: "id" }); };
   const db = await done(request);
   // A tab with the next version of the page waits for this.
   db.onversionchange = () => db.close();

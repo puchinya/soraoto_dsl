@@ -11,6 +11,8 @@ Songs are saved automatically. This page helps when one is missing or cannot be 
 
 If you cleared the data of the browser, the songs of that device cannot come back. You can only open those that you kept in a file or in Google Drive.
 
+If you see “The songs and settings kept in this browser are gone”, the browser lost what it kept. If you synced with Google Drive, [connect](sync.md#connect) to get your songs and settings back.
+
 ## Go back to an earlier version {#history}
 
 1. In the list on the left, click the ⋯ beside the song and choose **Open the history**.
@@ -28,7 +30,9 @@ The bottom right of the screen shows the state of the song.
 | **Saving soon** | It will be saved automatically in a moment |
 | **Sample (saved once you change it)** | A sample is not saved until you change it |
 | **Not saved** | The device may be out of space. Free some of it |
-| **Cannot save. Save to a file** | The browser does not allow it. Save to a file before you close the page |
+| **Cannot save. Save to a file** | Nothing can be kept in the browser. Save to a file before you close the page |
+
+If you see “This browser cannot keep songs”, the browser does not allow it or cannot read what it kept. Save what you edit to a file, then reload the page. Even if you do not see your earlier songs, they may still be there and come back after that.
 
 A private window may not be able to save. Open soraoto in a normal window.
 
