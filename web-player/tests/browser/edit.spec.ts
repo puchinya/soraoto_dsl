@@ -11,7 +11,7 @@ async function text(page: Page) {
   for (;;) { const [file] = await Promise.all([page.waitForEvent("download", { timeout: 1100 }).catch(() => null), page.keyboard.press("ControlOrMeta+Shift+s")]); if (file) return readFileSync(await file.path(), "utf8"); }
 }
 const has = async (page: Page, ...all: (string | RegExp)[]) => { for (const one of all) await expect.poll(() => text(page), { timeout: 5000 }).toMatch(one instanceof RegExp ? one : new RegExp(one.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))); await sound(page); };
-const tab = (page: Page, name: string) => page.locator(`[data-tab=${name}]`).click(), view = (page: Page, name: string) => page.locator(`[data-view=${name}]`).click();
+const tab = (page: Page, name: string) => page.locator(`[data-tab=${name}]`).click(), view = (page: Page, name: string) => page.locator(name === "sections" ? "[data-arrange=table]" : `[data-view=${name}]`).click();
 const clip = (page: Page, name: string) => page.locator(`[data-clip="${name}"]`);
 const answer = async (page: Page, values: string[], ok = "Add") => { const ask = page.locator("dialog.ask"); for (const [i, v] of values.entries()) await ask.locator("input,textarea").nth(i).fill(v); await button(ask, ok).click(); await expect(ask).toBeHidden(); };
 const item = async (page: Page, name: string | RegExp) => page.getByRole("menuitem", { name }).click();
