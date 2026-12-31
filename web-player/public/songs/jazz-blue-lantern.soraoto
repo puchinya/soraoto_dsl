@@ -34,7 +34,7 @@ track PianoRight {
 
 track Bass {
   sound: SoraotoSynth.upright_bass
-  gain: 3.2db
+  gain: 5.2db
   effects {
     ChannelStrip { hpf_freq: 38hz  mid_freq: 800hz  mid_gain: 4db  comp_threshold: -22db  comp_ratio: 3 }
   }

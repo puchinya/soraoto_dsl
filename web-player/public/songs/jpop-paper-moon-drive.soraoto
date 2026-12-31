@@ -63,7 +63,7 @@ track Bass {
   sound: SoraotoSynth.slap_bass
   gain: 9.7db
   effects {
-    ChannelStrip { hpf_freq: 35hz  mid_freq: 1.1khz  mid_gain: 4db  comp_threshold: -24db  comp_ratio: 4 }
+    ChannelStrip { hpf_freq: 35hz  mid_freq: 1.1khz  mid_gain: 4db  high_freq: 2.5khz  high_gain: -6db  comp_threshold: -24db  comp_ratio: 4 }
   }
   duck { Kick: -2db { attack: 3ms  release: 200ms } }
 }
