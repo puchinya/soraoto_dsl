@@ -12,6 +12,7 @@ UNIT_NAME = khz|hz|db|ms|s|st|cent|bpm|bit|bars?|beats?|%
 STRING = "(?:[^"\\\x00-\x1f]|\\(?:["\\nrt]|u\{[0-9A-Fa-f]{1,6}\}))*"
 NAME = (?!{RESERVED})(?!{LETTER}-?\d+{BOUNDARY}){IDENT}
 KEY_NAME = (?!(?:apply|state|files|slots){BOUNDARY}){IDENT}
+CLIP_KEY = (?!(?:warp|apply|state|files|slots){BOUNDARY}){IDENT}
 WORD = {IDENT}
 LANE = (?!{LETTER}{BOUNDARY}){NAME}
 PATH = {NAME}(?:\.{IDENT})*
@@ -47,7 +48,7 @@ DATA_NUMBER = -?\d+(?:\.\d+(?:e-?\d+)?)?{BOUNDARY}
 `;
 
 export type Terminal =
-  | "STRING" | "NAME" | "KEY_NAME" | "WORD" | "LANE" | "PATH" | "CONTROL" | "TARGET" | "LYRICS_OF" | "REF" | "NUMBER" | "SIGNED" | "FRACTION" | "INT" | "BAR_RANGE" | "POSITION" | "KEY"
+  | "STRING" | "NAME" | "KEY_NAME" | "CLIP_KEY" | "WORD" | "LANE" | "PATH" | "CONTROL" | "TARGET" | "LYRICS_OF" | "REF" | "NUMBER" | "SIGNED" | "FRACTION" | "INT" | "BAR_RANGE" | "POSITION" | "KEY"
   | "PITCH" | "PITCH_REL" | "TONE" | "CHORD" | "UNIT" | "STRENGTH" | "DURATION" | "MARK" | "TIMES" | "CELLS" | "LEVEL_NAME" | "EASE" | "COMPARE" | "FIELD" | "DATA_NUMBER";
 interface Token { name: string; re: RegExp; touches: boolean }
 

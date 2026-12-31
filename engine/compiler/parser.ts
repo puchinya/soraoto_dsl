@@ -25,7 +25,7 @@ export const NO_BARS = "A curve of a note has no |. It shares the note by :N";
 
 /** How the tokens are called in a message. */
 const NAMES: Partial<Record<Terminal, string>> = {
-  STRING: "a text", NAME: "a name", KEY_NAME: "a setting", WORD: "a name", LANE: "a drum lane", PATH: "a name", CONTROL: "a control like sound.filter_cutoff", TARGET: "a target like Lead.gain", LYRICS_OF: "lyrics like Vocal.lyrics", REF: "a $name", NUMBER: "a number", SIGNED: "a number",
+  STRING: "a text", NAME: "a name", KEY_NAME: "a setting", CLIP_KEY: "a setting", WORD: "a name", LANE: "a drum lane", PATH: "a name", CONTROL: "a control like sound.filter_cutoff", TARGET: "a target like Lead.gain", LYRICS_OF: "lyrics like Vocal.lyrics", REF: "a $name", NUMBER: "a number", SIGNED: "a number",
   FRACTION: "a length like 1/8", INT: "a whole number", BAR_RANGE: "a bar number", POSITION: "a position like 2.3", KEY: "a key like C.major", PITCH: "a pitch like c4", PITCH_REL: "a note", TONE: "a chord tone",
   DATA_NUMBER: "a number", CHORD: "a chord", UNIT: "a note length like @8", STRENGTH: "a strength like !0.8", DURATION: "a duration like :2", TIMES: "a repeat like *2", CELLS: "drum cells like x...", LEVEL_NAME: "a level",
 };
