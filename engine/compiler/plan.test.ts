@@ -235,6 +235,35 @@ const NOTES = "@1 c4 | c4 |";
   const long = built('1.1 "a.wav" { length: 1beat fade_in { duration: 2s } }');
   assert.deepEqual([long.problems.map((p) => p.message), long.plan.clips], [["This fade is longer than the clip, which sounds for 1s"], undefined]);
 }
+{ // Where a file is cut, a fade of 3 ms keeps the end from clicking, unless the next clip goes on with it.
+  const audio = () => ({ sha256: "a", sampleRate: 44100, channels: 1, frames: 441000 }), short = [0.003, 0];
+  const fades = (body: string) => { const { song, diagnostics } = compile(`tempo: 60 track V { } section A 4 { V { audio { ${body} } } }`, { catalog, audio }); assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []); const { plan, problems } = buildPlan(song, []); assert.deepEqual(problems, []); return (plan.clips ?? []).map((c) => c.slice(9)); };
+  assert.deepEqual(fades('1.1 "a.wav"'), [[null, null]], "the file itself begins and ends as it is");
+  assert.deepEqual(fades('1.1 "a.wav" { source_start: 1s } 2.1 "a.wav" { length: 1/4 }'), [[short, null], [null, short]]);
+  assert.deepEqual(fades('1.1 "a.wav" { source_start: 1s fade_in { duration: 0ms } source_end: 2s fade_out { duration: 0ms } }'), [[null, null]], "0 ms leaves it out");
+  for (const f of fades('1.1 "a.wav" { source_start: 1s source_end: 1.002s }')[0]) near((f as number[])[0], 0.001);
+  // Parts of one sound, also reversed, longer, and with a gain of their own.
+  const parts = (more: string, a: string, b: string) => fades(`1.1 "a.wav" { ${a} ${more} } 1.3 "a.wav" { ${b} ${more} gain: -6db }`);
+  assert.deepEqual(parts("", "length: 1/2", "source_start: 2s"), [[null, null], [null, null]]);
+  assert.deepEqual(parts("reverse: true", "length: 1/2", "source_end: 8s"), [[null, null], [null, null]]);
+  assert.deepEqual(parts("stretch: 2", "length: 1/2", "source_start: 1s"), [[null, null], [null, null]]);
+  assert.deepEqual(parts("source_tempo: 90", "length: 1/2", "source_start: 1.333333s"), [[null, null], [null, null]]);
+  assert.deepEqual(parts("", "length: 1/2", "source_start: 2.1s"), [[null, short], [short, null]], "another place of the file");
+  assert.deepEqual(parts("", "length: 1/2", "source_start: 2s reverse: false transpose: 1st"), [[null, short], [short, null]]);
+  assert.deepEqual(parts("", "length: 1/2 fade_out { duration: 0.1s }", "source_start: 2s"), [[null, [0.1, 0]], [short, null]], "what fades out does not go on");
+  // The end of a loop is where its last pass stops.
+  assert.deepEqual(fades('1.1 "a.wav" { source_end: 2s loop { repeat: 3 } }'), [[null, short]]);
+  assert.deepEqual(fades('1.1 "a.wav" { loop { source_start: 1s source_end: 2s repeat: 2 } }'), [[null, null]]);
+  assert.deepEqual(fades('1.1 "a.wav" { length: 5/4 loop { source_start: 1s source_end: 2s repeat: infinite } }'), [[null, short]]);
+}
+{ // A muted clip keeps its place in the text, and nothing of it reaches the engine.
+  const audio = () => ({ sha256: "a", sampleRate: 44100, channels: 1, frames: 441000 });
+  const built = (body: string) => { const { song, diagnostics } = compile(`tempo: 60 track V { } section A 1 { V { audio { ${body} } } }`, { catalog, audio }); assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []); return [song.tracks[0].clips.map((c) => c.mute), buildPlan(song, [])] as const; };
+  const [mutes, some] = built('1.1 "a.wav" { mute: true } 1.2 "a.wav" { mute: false length: 1/4 } 1.3 "a.wav" { mute: true source_start: 1s }');
+  assert.deepEqual([mutes, some.plan.clips!.map((c) => [c[2], c[10]])], [[true, false, true], [[1, [0.003, 0]]]], "what is silent does not go on with the sound");
+  const [, none] = built('1.1 "a.wav" { mute: true }');
+  assert.deepEqual([none.plan.clips, none.audio, none.rest, none.tracks], [undefined, [], 0, ["V"]]);
+}
 { // A clip that changes its length, pitch or formants plays a sound made for it.
   const audio = () => ({ sha256: "a", sampleRate: 44100, channels: 1, frames: 441000 });
   const built = (body: string, top = "tempo: 120", more = "") => { const { song, diagnostics } = compile(`${top} track V { } section A 4 { V { audio { ${body} } } ${more} }`, { catalog, audio }); assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []); return buildPlan(song, Object.values(catalog)); };

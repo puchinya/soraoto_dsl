@@ -48,7 +48,8 @@ test("what the skill says is not there gives an error, and what it says is wrong
   for (const key of ["gain: 1db", "pan: 0.5"]) assert(await wrong(`track T { sound: SuperSynth.mono_lead  modulate { ${key} { lfo: sine  rate: 1/4 } } }\nsection A 1 { T { c4:4 | } }`), key);
   for (const [, source] of read("references/automation.md").matchAll(/`modulate \{ sound\.filter_cutoff: (.*?) \}`/g)) assert.deepEqual((await by(source)).diagnostics, [], source);
   // Audio files are a matter of the song, not of the language: the only thing wrong here is that the file is not there.
-  assert.match((await song('section A 1 { Lead { audio { 1.1 "audio/take.wv" } } }')).diagnostics[0].message, /take\.wv/);
+  assert.match((await song('section A 1 { Lead { audio { 1.1 "audio/take.wv" } } }')).diagnostics[0].message, /has a sound:/);
+  assert.match((await song('track Take { } section A 1 { Take { audio { 1.1 "audio/take.wv" } } }')).diagnostics[0].message, /take\.wv/);
   // The rows of the table that are parts of a track.
   const rows = [...text.replaceAll("\\|", "¦").matchAll(/^\| `(\{[^`]*\}|¦[^`]*¦)`[^|]*\| `(\{[^`]*\}|¦[^`]*¦)`/gm)].map((m) => m.slice(1).map((c) => c.replaceAll("¦", "|")));
   assert.equal(rows.length, 2);

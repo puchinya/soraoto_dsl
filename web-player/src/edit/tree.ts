@@ -25,6 +25,11 @@ export function channelsOf(file: Song): Channel[] {
 }
 export const nameOf = (c: Channel) => (c.kind === "master" ? "master" : c.name.text);
 export const channelOf = (file: Song, name: string): Channel => channelsOf(file).find((c) => nameOf(c) === name) ?? refuse("gone", name);
+/** Whether a track has no sound, also none from the track that it copies. Only such a track plays audio (spec §34.1). */
+export function isAudioTrack(file: Song, name: string, seen: readonly string[] = []): boolean {
+  const c = channelsOf(file).find((x) => x.kind === "track" && x.name.text === name);
+  return c?.kind === "track" && !c.items.some((i) => i.kind === "setting" && i.name.text === "sound") && (!c.base || seen.includes(name) || isAudioTrack(file, c.base.text, [...seen, name]));
+}
 export const partIn = (section: A.Section, track: string) => section.items.find((i): i is Part => i.kind === "part" && i.name.text === track);
 export const harmonyIn = (section: A.Section) => section.items.find((i): i is Harmony => i.kind === "harmony");
 
@@ -57,13 +62,16 @@ export const textIn = (source: string, node: A.Span | undefined) => (node ? sour
 export type SongSetting = Extract<A.Top, { kind: "song_setting" }>;
 export const songSetting = (file: Song, name: string) => file.items.find((i): i is SongSetting => i.kind === "song_setting" && i.name.text === name);
 /** Quarter notes in a bar of a section. */
-export function barLength(file: Song, section: string): Ratio {
+export const barLength = (file: Song, section: string): Ratio => { const [n, d] = meterOf(file, section); return ratio(4 * n, d); };
+/** Quarter notes in a beat, as `bar.beat` counts them. */
+export const beatLength = (file: Song, section: string): Ratio => ratio(4, meterOf(file, section)[1]);
+function meterOf(file: Song, section: string): [number, number] {
   const own = chain(file, section).flatMap((s) => s.items).find((i): i is Automation => i.kind === "automation" && i.target.text === "meter")?.value;
   const value = own ?? songSetting(file, "meter")?.value;
-  if (!value) return ratio(4);
+  if (!value) return [4, 4];
   if (value.kind !== "fraction") return refuse("meter");
   const [n, d] = value.text.split("/").map(Number);
-  return ratio(4 * n, d);
+  return [n, d];
 }
 /** Every node of a tree, from the outside to the inside. `up` has the nodes around it, the nearest last. */
 export function walk(node: unknown, visit: (node: A.Span & { kind?: string } & Record<string, unknown>, up: readonly unknown[], key: string) => void, up: unknown[] = [], key = ""): void {

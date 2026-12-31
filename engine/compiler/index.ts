@@ -224,7 +224,7 @@ export function compile(source: string, options: Options): { song: Song; diagnos
     for (const { part, track, expanded } of p.parts) attempt(scope, part.node, () => {
       const t = tracks.get(track.name)!, controls: Player["controls"] = new Map();
       for (const placed of expanded.clips) attempt(placed.scope, placed.clip, () => {
-        if (track.shared) return fail(placed.scope, placed.clip, "place", `${track.name} plays the shared instrument ${track.shared}, so it cannot play audio. Give the audio a track of its own`);
+        if (track.sounds) return fail(placed.scope, placed.clip, "place", `${track.name} has a sound:, so it cannot play audio. Give the audio a track without one`);
         const clip = clipOf(placed, p.start.plus(placed.at), options.audio ?? (() => undefined), context);
         if (!p.check) t.clips.push(clip);
       }, undefined);

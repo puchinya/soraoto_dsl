@@ -65,6 +65,8 @@ export interface Clip {
   to: number;
   /** Decibels. */
   gain: number;
+  /** It keeps its place, and is not heard. */
+  mute: boolean;
   reverse: boolean;
   /** How many times as long it gets. */
   stretch: number;

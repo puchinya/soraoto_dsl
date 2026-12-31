@@ -1,0 +1,435 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, shallowReactive, shallowRef, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { positionOf } from "../../../engine/compiler/audio.ts";
+import { type Ratio, ZERO, noteLength, ratio } from "../../../engine/compiler/ratio.ts";
+import type { Clip } from "../../../engine/compiler/song.ts";
+import type { Part } from "../core/alone.ts";
+import { alone, materials, session } from "../core/page.ts";
+import { beatAfter, beatsFor, beatsOf, takenIn } from "../core/timing.ts";
+import { addClips, bodyOf, clipsOf, lengthText, moveClips, placeText, removeClips } from "../edit/audio.ts";
+import { FINE, type Peaks, type Piece, type Quiet, type Range, type Setting, clipText, crossing, cut, fine, gainText, joined, lasts, louder, moved, muted, numbersOf, peakIn, putPieces, repeated, soundsIn, timeText, turned, within } from "../edit/clips.ts";
+import { type Change, refuse, textOf } from "../edit/text.ts";
+import { barLength, beatLength } from "../edit/tree.ts";
+import { type Entry, useDesk } from "../stores/desk.ts";
+import { useSession } from "../stores/session.ts";
+import AudioInspector from "./AudioInspector.vue";
+import IconButton from "./IconButton.vue";
+import RollBox, { type Seen } from "./RollBox.vue";
+import SilenceBar from "./SilenceBar.vue";
+import { APPLE, keysText, said } from "./actions.ts";
+import { isAudio, useAudio } from "./audioActions.ts";
+import { type Block, GAP, HANDLE, HEAD, drawClip, drawGone, drawScale, fadesOf, handlesOf, inRows, placedOf } from "./clipDrawing.ts";
+import { type Hands, hands } from "./origin.ts";
+import { look } from "./theme.ts";
+
+/** The audio of a section over its bars. Clips move, get cut, and change in a part of them. The files stay as they are. */
+const { t } = useI18n(), desk = useDesk(), store = useSession(), audio = useAudio(), roll = ref<InstanceType<typeof RollBox>>(), heard = ref<HTMLElement>();
+const LEFT = 46, EDGE = 9, /** Quarter notes of the smart grid, by the zoom that it is for. */ SMART = [[28, 1], [60, 1 / 2], [110, 1 / 4], [Infinity, 1 / 8]] as const, TOOLS = [["pointer", "arrow"], ["range", "range"], ["scissors", "scissors"]] as const, GRIDS = ["smart", "bar", "beat", "1/16", "tick"] as const;
+type Tool = (typeof TOOLS)[number][0];
+/** What an edit still has to know when it is chosen before its place. */
+type Asked = "trim" | "close" | "split";
+type Work = Asked | "erase" | "join" | "cross" | "here" | "normal" | "reverse" | "mute" | "silence";
+const grid = ref<(typeof GRIDS)[number]>("smart"), zoom = ref(44), tall = ref(156), tool = ref<Tool>("pointer"), asked = ref<Asked | null>(null), again = ref(false), sounding = ref(false);
+const picks = shallowRef<readonly number[]>([]), /** A part of one clip. */ range = shallowRef<(Range & { n: number }) | null>(null), quiet = shallowRef<Quiet | null>(null);
+const bars = computed(() => desk.barsOf(desk.section)), size = computed(() => desk.barSize());
+const unit = computed(() => { try { return { bar: barLength(desk.file, desk.section), beat: beatLength(desk.file, desk.section) }; } catch { return { bar: ratio(4), beat: ratio(1) }; } }), total = computed(() => unit.value.bar.times(ratio(bars.value)));
+const step = computed(() => { switch (grid.value) { case "smart": return fine(SMART.find(([most]) => zoom.value < most)![1]); case "bar": return unit.value.bar; case "beat": return unit.value.beat; case "tick": return FINE; default: return noteLength(grid.value); } });
+const where = () => ({ section: desk.section, track: desk.channel });
+
+const blocks = computed(() => {
+  const out: Block[] = [], p = desk.played(), sounds = desk.song?.tracks.find((x) => x.name === desk.channel)?.clips ?? [];
+  clipsOf(desk.file, desk.section, desk.channel).forEach((clip, n) => {
+    const at = positionOf(clip.at.text, unit.value.bar, unit.value.beat, bars.value), own = p && sounds.find((c) => c.sources[0].from === clip.from && c.start.compare(p.start) >= 0 && c.start.compare(p.end) < 0), beats = own ? beatsOf(desk.song!, own) : 1;
+    if (at) out.push({ n, clip, at, beats, row: 0, ...(own ? { sounds: own, ...fadesOf(desk.song!, own, beats) } : { rise: 0, fall: 0 }) });
+  });
+  const rows = inRows(out);
+  for (const b of out) b.row = rows.get(b)!;
+  return out;
+});
+const chosen = computed(() => blocks.value.filter((b) => picks.value.includes(b.n))), one = computed(() => (chosen.value.length === 1 ? chosen.value[0] : undefined));
+const nameOf = (b: Block) => b.clip.file.value.replace(/^audio\//, ""), text = (at: Ratio) => placeText(at, unit.value.bar, unit.value.beat);
+/** The levels of the files in view. */
+const levels = shallowReactive(new Map<string, Peaks>()), peaksOf = (b: Block | undefined) => (b?.sounds ? levels.get(b.sounds.audio.sha256) : undefined);
+watch(blocks, (all) => { for (const b of all) if (b.sounds && !levels.has(b.sounds.audio.sha256)) { const { sha256, frames } = b.sounds.audio; void materials.peaks({ sha256, frames }).then((p) => { if (p) levels.set(sha256, p); }, () => {}); } }, { immediate: true });
+
+// The picture
+/** What the pointer does with clips until it goes up: how they would be. */
+const ghost = shallowRef<{ list: Block[]; copy: boolean } | null>(null), frame = shallowRef<{ x: number; y: number; x2: number; y2: number } | null>(null), /** While the slider moves. */ turning = shallowRef<number | null>(null);
+const shown = computed(() => { const g = ghost.value, still = !g ? blocks.value : blocks.value.filter((b) => g.copy || !g.list.some((x) => x.n === b.n)), all = [...still, ...g?.list ?? []]; return { still, rows: inRows(all) }; });
+const rows = computed(() => Math.max(1, ...[...shown.value.rows.values()].map((r) => r + 1)));
+/** One row takes all the height there is. */
+const rowHeight = (view = roll.value?.view().height ?? 0) => (rows.value === 1 ? Math.max(tall.value, view - 2 * GAP) : tall.value), topOf = (row: number, h = rowHeight()) => GAP + row * (h + GAP), rowOf = (b: Block) => shown.value.rows.get(b) ?? b.row;
+const labelOf = (b: Block) => { const c = b.sounds; return [nameOf(b), text(b.at), ...(c?.mute ? [t("audio.mute")] : []), ...(c?.loop ? [t("audio.loop")] : []), ...(c?.reverse ? [t("audio.reverse")] : []), ...(c?.gain ? [`${c.gain > 0 ? "+" : ""}${+c.gain.toFixed(2)}dB`] : [])].join("  "); };
+const kept = computed(() => { const p = one.value && placedOf(one.value), l = peaksOf(one.value); return quiet.value && p && l ? soundsIn(desk.song!, p, l, quiet.value) : []; });
+function paint(c: CanvasRenderingContext2D, s: Seen) {
+  const l = look.value, z = zoom.value, h = rowHeight(s.height), far = Math.min(total.value.value * z, s.x + s.width), g = Math.max(step.value.value, z < 28 ? 1 : 1 / 4), hue = desk.color(desk.channel), song = desk.song;
+  c.fillStyle = l.row; c.fillRect(s.x, s.y, far - s.x, s.height);
+  for (let i = Math.floor(s.x / z / g); i * g * z < far; i++) { const b = i * g, near = (x: number) => Math.abs(x - Math.round(x)) < 1e-6; c.fillStyle = near(b / size.value) ? l.bar : near(b) ? l.beat : l.grid; c.fillRect(b * z, s.y, 1, s.height); }
+  const draw = (b: Block, faint = 1) => {
+    const on = picks.value.includes(b.n), r = range.value, v = on ? turning.value : null, all = v !== null && (!r || r.n !== b.n);
+    if (!song) return;
+    drawClip(c, s, { block: b, top: topOf(rowOf(b), h), label: labelOf(b), chosen: on || !!ghost.value?.list.includes(b), faint, ...(v !== null && { gain: { from: all ? -Infinity : r!.from.value, to: all ? Infinity : r!.to.value, db: v } }) }, { song, zoom: z, height: h, hue, colors: l, peaks: peaksOf(b) });
+  };
+  shown.value.still.forEach((b) => draw(b));
+  ghost.value?.list.forEach((b) => draw(b, ghost.value!.copy ? 0.85 : 1));
+  if (quiet.value && one.value) drawGone(c, one.value, kept.value, topOf(rowOf(one.value), h), z, h);
+  const r = range.value, b = r && !ghost.value ? blocks.value.find((x) => x.n === r.n) : undefined;
+  if (r && b) { const y = topOf(rowOf(b), h) + HEAD, w = (r.to.value - r.from.value) * z; c.fillStyle = l.high === "#fff" ? "#fff5" : "#0003"; c.fillRect(r.from.value * z, y, w, h - HEAD); c.strokeStyle = l.high; c.lineWidth = 1; c.strokeRect(r.from.value * z + 0.5, y + 0.5, Math.max(0, w - 1), h - HEAD - 1); }
+  if (frame.value) { const f = frame.value; c.fillStyle = l.veil; c.strokeStyle = l.high; c.fillRect(f.x, f.y, f.x2 - f.x, f.y2 - f.y); c.strokeRect(f.x + 0.5, f.y + 0.5, f.x2 - f.x, f.y2 - f.y); }
+}
+function side(c: CanvasRenderingContext2D, s: Seen) {
+  const h = rowHeight(s.height), many = new Map<number, number>();
+  for (const [b, row] of shown.value.rows) many.set(row, Math.max(many.get(row) ?? 1, b.sounds?.audio.channels ?? 1));
+  drawScale(c, s, LEFT, [...many].map(([row, channels]) => ({ top: topOf(row, h), channels })), h, look.value);
+}
+watch([blocks, picks, range, kept, ghost, frame, turning, grid, zoom, tall, look, levels], () => roll.value?.draw(), { flush: "post" });
+/** Another zoom with the middle where it is. */
+function wide(next: number) { const v = roll.value!.view(), middle = (v.x + v.width / 2) / zoom.value; zoom.value = Math.max(14, Math.min(400, next)); requestAnimationFrame(() => roll.value?.scrollLeft(middle * zoom.value - v.width / 2)); }
+const high = (by: number) => { tall.value = Math.max(70, Math.min(330, tall.value * by)); };
+
+// Edits
+const change = (edit: (source: string) => Change[], words?: ReturnType<typeof said>) => desk.edit((s) => edit(s), words), count = () => clipsOf(desk.file, desk.section, desk.channel).length;
+const inside = (at: Ratio) => at.n >= 0 && at.compare(total.value) < 0;
+function choose(next: readonly number[], part: typeof range.value = null) { picks.value = next; range.value = part; quiet.value = null; if (next.length) desk.clips = new Set(); }
+/** Where the song is, in this section. New clips and cuts go there. */
+const head = (): Ratio => { const p = desk.played(), at = p ? session.place - p.from : 0; return at > 0 && at < total.value.value ? fine(at) : ZERO; };
+/** Puts pieces in place of clips and chooses some of them. */
+async function put(jobs: ReadonlyMap<number, readonly Piece[]>, pick: (p: Piece) => boolean, more: { at: Ratio; text: string }[] = []) {
+  const before = count(), at = new Map(blocks.value.map((b) => [b.n, b.at])), text_ = new Map([...jobs].map(([n, list]) => [n, list.map((p) => ({ at: at.get(n)!.compare(p.at) ? text(p.at) : null, settings: p.settings }))]));
+  if (![...jobs.values()].flat().every((p) => inside(p.at)) || !more.every((x) => inside(x.at))) { session.say("error", "refused.outside"); return null; }
+  if (!await change((s) => putPieces(s, where(), text_, more.map((x) => `${text(x.at)} ${x.text}`)))) return null;
+  const numbers = numbersOf(jobs, before), now = [...jobs].flatMap(([n, list]) => list.flatMap((p, i) => (pick(p) ? [numbers.get(n)![i]] : []))), last = [...numbers.values()].flat().length;
+  choose([...now, ...more.map((_, i) => last + i)]);
+  return numbers;
+}
+/** The settings of the chosen clips. */
+const set = (list: readonly Block[], settings: (b: Block) => readonly Setting[] | null, at?: Ratio | string) => change((s) => putPieces(s, where(), new Map(list.flatMap((b) => { const own = settings(b); return own ? [[b.n, [{ at: at === undefined ? null : typeof at === "string" ? at : text(at), settings: own }]] as const] : []; }))));
+const whole = (b: Block): Piece[] => { const p = placedOf(b); return p ? cut(desk.song!, p, []) : []; };
+/** The clip with the range, and its pieces there and beside it. */
+function parted() { const r = range.value, b = r && blocks.value.find((x) => x.n === r.n), p = b && placedOf(b); if (!r || !b || !p) return null; const all = cut(desk.song!, p, [r.from, r.to]); return { r, b, all, own: within(all, r) }; }
+const moveBy = (by: Ratio) => { const all = chosen.value; return by.n && all.length && all.every((b) => inside(b.at.plus(by))) ? change((s) => moveClips(s, where(), new Map(all.map((b) => [b.n, text(b.at.plus(by))])))) : Promise.resolve(false); };
+/** Adds clips, and chooses them. They come last in the text. */
+async function add(list: readonly { at: Ratio; text: string }[]) {
+  const before = count();
+  if (await change((s) => (list.every((x) => inside(x.at)) ? addClips(s, where(), list.map((x) => ({ at: text(x.at), text: x.text }))) : refuse("outside")))) choose(list.map((_, i) => before + i));
+}
+const erase = async () => { if (range.value) { await work("erase"); return; } const all = picks.value; if (all.length && await change((s) => removeClips(s, where(), all), said("audioDropped", { n: all.length }))) choose([]); };
+/** Another start for a clip. The rest of its audio stays where it is. */
+function begin(b: Block, to: Ratio): { block: Block; settings: Setting[] } {
+  const c = b.sounds!, song = desk.song!, spare = c.reverse ? c.audio.frames / c.audio.sampleRate - c.to : c.from;
+  // The file has no more before its start.
+  const first = b.at.value - (c.sourceTempo ? (spare * c.sourceTempo.bpm) / 60 : back(c, spare * c.stretch)), low = Math.max(0, Math.ceil(first * 960 - 1e-6) / 960), most = b.at.value + b.beats - FINE.value;
+  const at = to.value < low ? fine(low) : to.value > most ? fine(most) : to, by = at.minus(b.at), seconds = by.value < 0 ? -(c.sourceTempo ? (-by.value * 60) / c.sourceTempo.bpm : lasts(song, c, by.value, 0) / c.stretch) : takenIn(song, c, by.value), end = c.audio.frames / c.audio.sampleRate;
+  const [from, till] = c.reverse ? [c.from, c.to - seconds] : [c.from + seconds, c.to], settings: Setting[] = [c.reverse ? ["source_end", till > end - 1e-6 ? null : timeText(till)] : ["source_start", from < 1e-6 ? null : timeText(from)]], beats = b.beats - by.value;
+  if (c.length) settings.push(["length", lengthText(c.length.minus(by))]);
+  const [rise, fall] = [Math.min(b.rise, beats), Math.min(b.fall, beats)];
+  if (rise < b.rise) settings.push(["fade_in.duration", timeText(lasts(song, c, by.value, b.beats))]);
+  if (fall < b.fall) settings.push(["fade_out.duration", timeText(lasts(song, c, by.value, b.beats))]);
+  return { block: { ...b, at, beats, rise, fall, skip: by.value }, settings };
+}
+/** Beats before a clip that some seconds take. */
+function back(c: Clip, seconds: number) { const song = desk.song!; let [low, top] = [0, c.start.value - song.start.value]; if (lasts(song, c, -top, 0) <= seconds) return top; for (let i = 0; i < 40; i++) { const mid = (low + top) / 2; if (lasts(song, c, -mid, 0) < seconds) low = mid; else top = mid; } return low; }
+/** Another end for a clip. Nothing is written when it sounds to its end, and a loop goes round more often for a longer one. */
+function finish(b: Block, to: Ratio): { block: Block; settings: Setting[] } {
+  const c = b.sounds!, song = desk.song!, least = b.at.plus(FINE), end = to.compare(least) < 0 ? least : to.compare(total.value) > 0 && c.loop ? total.value : to, settings: Setting[] = [];
+  let beats = end.minus(b.at).value, sounds = c;
+  if (c.loop && c.loop.count !== Infinity) {
+    const { from, to: till } = c.loop, once = c.to - c.from, taken = takenIn(song, c, beats), times = Math.max(1, Math.ceil((taken - once) / (till - from) - 1e-6) + 1), full = beatsFor(song, c, once + (times - 1) * (till - from));
+    settings.push(["loop.repeat", times > 1 ? String(times) : null], ["length", Math.abs(full - beats) < 1e-3 ? null : lengthText(end.minus(b.at))]);
+    sounds = { ...c, loop: times > 1 ? { ...c.loop, count: times } : undefined };
+  } else {
+    const most = beatsOf(song, c, true), all = beats >= most - 1e-6;
+    if (all) beats = most;
+    settings.push(["length", all ? null : lengthText(end.minus(b.at))]);
+  }
+  const [rise, fall] = [Math.min(b.rise, beats), Math.min(b.fall, beats)];
+  if (rise < b.rise) settings.push(["fade_in.duration", timeText(lasts(song, c, 0, beats))]);
+  if (fall < b.fall) settings.push(["fade_out.duration", timeText(lasts(song, c, 0, beats))]);
+  return { block: { ...b, beats, rise, fall, sounds }, settings };
+}
+/** Another length for a fade, in beats. The two never meet. */
+function fade(b: Block, edge: "rise" | "fall", beats: number): { block: Block; settings: Setting[] } {
+  const v = Math.max(0, Math.min(b.beats - (edge === "rise" ? b.fall : b.rise), beats)), c = b.sounds!, seconds = Math.floor((edge === "rise" ? lasts(desk.song!, c, 0, v) : lasts(desk.song!, c, b.beats - v, b.beats)) * 1000) / 1000;
+  return { block: { ...b, [edge]: v }, settings: [[edge === "rise" ? "fade_in.duration" : "fade_out.duration", seconds ? timeText(seconds) : null]] };
+}
+
+// The edits of the menu
+const placed = () => chosen.value.flatMap((b) => placedOf(b) ?? []), under = () => { const at = head(); return (chosen.value.length ? chosen.value : blocks.value).filter((b) => b.sounds && at.value > b.at.value + 1e-6 && at.value < b.at.value + b.beats - 1e-6); };
+const join = computed(() => (desk.song && picks.value.length > 1 ? joined(desk.song, placed()) : null)), cross = computed(() => (desk.song && picks.value.length === 2 ? crossing(desk.song, placed()) : null));
+function ask(what: Asked | null) { asked.value = what; quiet.value = null; tool.value = what === null ? "pointer" : what === "split" ? "scissors" : "range"; }
+function use(next: Tool) { asked.value = null; tool.value = next; if (next !== "range") range.value = null; }
+/** How loud a piece may get without going over the top. */
+const normal = (b: Block, p: Piece) => { const l = peaksOf(b), most = l ? peakIn(l, p.from, p.to) : 0; return most > 0 ? louder(p, Math.max(-24, Math.min(24, Math.floor(-200 * Math.log10(most)) / 10))) : p; };
+async function each(turn: (b: Block, p: Piece) => Piece) {
+  const now = parted();
+  if (now) {
+    const { r, b, all, own } = now, next = new Map(own.map((p) => [p, turn(b, p)])), made = new Set(next.values());
+    if (await put(new Map([[b.n, all.map((p) => next.get(p) ?? p)]]), (p) => made.has(p)) && picks.value.length === 1) range.value = { n: picks.value[0], from: r.from, to: r.to };
+    return;
+  }
+  const list = chosen.value.filter((b) => b.sounds), was = range.value;
+  if (list.length && await put(new Map(list.map((b) => [b.n, whole(b).map((p) => turn(b, p))])), () => true)) range.value = was;
+}
+async function work(what: Work) {
+  if ((what === "trim" || what === "close" || what === "split") && !range.value) { ask(asked.value === what ? null : what); return; }
+  const now = parted();
+  switch (what) {
+    case "silence": { const next = quiet.value ? null : { level: -24, least: 0.06, before: 0.01, after: 0.02 }; range.value = null; asked.value = null; quiet.value = next; return; }
+    case "join": { const j = join.value; if (!j) return; const numbers = numbersOf(new Map(j.drop.map((n) => [n, []])), count()); if (await change((s) => putPieces(s, where(), new Map<number, { at: null; settings: Setting[] }[]>([[j.keep, [{ at: null, settings: j.settings }]], ...j.drop.map((n) => [n, []] as [number, []])])))) choose(numbers.get(j.keep)!); return; }
+    case "cross": { const c = cross.value; if (c) await set(chosen.value, (b) => c.get(b.n) ?? null); return; }
+    case "here": { const at = head(), list = under(); if (list.length) await put(new Map(list.map((b) => [b.n, cut(desk.song!, placedOf(b)!, [at])])), () => true); return; }
+    case "normal": await each(normal); return;
+    case "reverse": await each((b, p) => turned(p, b.sounds!)); return;
+    case "mute": { const on = now ? now.own.some((p) => !p.mute) : chosen.value.some((b) => b.sounds && !b.sounds.mute); await each((_, p) => muted(p, on)); return; }
+    case "trim": if (now) await put(new Map([[now.b.n, now.own]]), () => true); return;
+    case "split": if (now) await put(new Map([[now.b.n, now.all]]), () => true); return;
+    case "erase": case "close": {
+      if (!now) return;
+      const { r, b, all, own } = now, by = r.to.minus(r.from), left = all.filter((p) => !own.includes(p));
+      await put(new Map([[b.n, left.map((p) => (what === "close" && p.at.compare(r.from) > 0 ? moved(p, p.at.minus(by)) : p))]]), () => false);
+    }
+  }
+}
+async function strip(apply: boolean) {
+  const b = one.value, p = b && placedOf(b), keep = kept.value;
+  if (apply && p && keep.length) { const all = cut(desk.song!, p, keep.flatMap((k) => [k.from, k.to])); await put(new Map([[p.n, all.filter((x) => keep.some((k) => within([x], k).length))]]), () => true); }
+  quiet.value = null;
+}
+
+// The information
+const gain = computed(() => { const now = parted(), all = new Set(now ? now.own.map((p) => p.gain) : chosen.value.map((b) => b.sounds?.gain ?? 0)); return all.size === 1 ? +[...all][0].toFixed(2) : null; });
+async function turn(db: number, done: boolean) {
+  const v = Math.max(-60, Math.min(24, db)), r = range.value;
+  if (!done) {
+    turning.value = v;
+    const now = parted(), at = new Map(blocks.value.map((b) => [b.n, b.at])), jobs = now ? new Map([[now.b.n, now.all.map((p) => ({ at: at.get(now.b.n)!.compare(p.at) ? text(p.at) : null, settings: now.own.includes(p) ? louder(p, v).settings : p.settings }))]]) : new Map(chosen.value.map((b) => [b.n, [{ at: null, settings: [["gain", gainText(v)] as Setting] }]]));
+    session.preview((s) => putPieces(s, where(), jobs));
+    return;
+  }
+  if (v !== gain.value) { if (r) await each((_, p) => louder(p, v)); else await set(chosen.value, () => [["gain", gainText(v)]]); } else session.calm();
+  turning.value = null;
+}
+async function lengthen(value: string | null) {
+  const b = one.value, m = value === null ? null : /^([\d.]+)s?$/.exec(value.trim()), c = b?.sounds;
+  if (!b) return;
+  if (m && c) { const beats = beatAfter(desk.song!, c.start.value - desk.song!.start.value, Number(m[1])) - (c.start.value - desk.song!.start.value); await set([b], () => finish(b, b.at.plus(fine(beats))).settings); } else await set([b], () => [["length", value]]);
+}
+/** Goes round some times with what a clip plays now. */
+const loop = (value: string | null) => { const times = value === null ? 1 : value === "infinite" ? Infinity : Number(value); return set(chosen.value.filter((b) => b.sounds), (b) => whole(b).flatMap((p) => repeated(p, b.sounds!, times, times === Infinity ? total.value.minus(b.at) : undefined).settings)); };
+
+// The sound of some clips alone
+function part(): Part | null {
+  const p = desk.played(), r = range.value, now = r ? blocks.value.filter((b) => b.n === r.n) : chosen.value.length ? chosen.value : blocks.value, all = now.filter((b) => b.sounds);
+  if (!p || !all.length) return null;
+  const from = r?.from ?? all.map((b) => b.at).reduce((a, b) => (a.compare(b) < 0 ? a : b)), to = r?.to ?? fine(Math.max(...all.map((b) => b.at.value + b.beats)));
+  return { track: desk.channel, clips: new Set(all.map((b) => b.sounds!)), from: p.start.plus(from), to: p.start.plus(to), again: again.value };
+}
+/** Must be called from within a click or key press. */
+function hear() { const made = store.state.made, p = part(); if (alone.on) alone.stop(); else if (made && p) void alone.play(made, p); }
+let later: ReturnType<typeof setTimeout> | undefined;
+const follow = () => { clearTimeout(later); if (alone.on) later = setTimeout(() => { const made = store.state.made, p = part(); if (made && p) void alone.change(made, p); else alone.stop("gone"); }, 90); };
+watch([() => desk.song, again], follow);
+const hearing = computed(() => (sounding.value ? t("audio.unhear") : t("audio.hear"))), hint = computed(() => (sounding.value ? keysText("Shift+Space") : `${t(range.value ? "audio.hearRange" : picks.value.length ? "audio.hearClips" : "audio.hearAll")}, ${keysText("Shift+Space")}`));
+function line(beat: number | null) {
+  const p = desk.played(), i = heard.value;
+  sounding.value = beat !== null;
+  if (!i || !roll.value) return;
+  const { x, height } = roll.value.view(), at = beat === null || !p ? -1 : (beat - p.from) * zoom.value;
+  i.style.visibility = at < x ? "hidden" : "visible"; i.style.transform = `translateX(${LEFT + at}px)`; i.style.height = `${Math.max(height, rows.value * (tall.value + GAP) + GAP)}px`;
+}
+
+// The pointer
+const snap = (beats: number, free: boolean) => { const g = free ? FINE : step.value; return g.times(ratio(Math.round(beats / g.value))); }, clamp = (v: Ratio, low: Ratio, top: Ratio) => (v.compare(low) < 0 ? low : v.compare(top) > 0 ? top : v), endOf = (b: Block) => fine(b.at.value + b.beats);
+type Spot = { x: number; y: number };
+type Hit = { b: Block; edge: "start" | "end" | "rise" | "fall" | null; /** From the top of its row. */ y: number };
+function hit({ x, y }: Spot): Hit | null {
+  const h = rowHeight(), z = zoom.value;
+  for (const b of [...blocks.value].reverse()) {
+    const top = topOf(rowOf(b), h), from = b.at.value * z, w = Math.max(8, b.beats * z);
+    if (x < from - 3 || x > from + w + 3 || y < top || y > top + h) continue;
+    const at = y - top;
+    if (!b.sounds) return { b, edge: null, y: at };
+    if (picks.value.includes(b.n)) { const [rise, fall] = handlesOf(b, from, w, z); if (Math.hypot(x - rise, at - HEAD - HANDLE) < 11) return { b, edge: "rise", y: at }; if (Math.hypot(x - fall, at - HEAD - HANDLE) < 11) return { b, edge: "fall", y: at }; }
+    const e = Math.min(EDGE, w / 4);
+    // A loop has times of its own in the file, so only its end moves.
+    return { b, edge: x < from + e && !b.sounds.loop ? "start" : x > from + w - e ? "end" : null, y: at };
+  }
+  return null;
+}
+/** Whether a press there chooses a part of the sound. */
+const onWaves = ({ b, edge, y }: Hit) => !!b.sounds && (tool.value === "range" ? y > HEAD : tool.value === "pointer" && !edge && y > HEAD + (rowHeight() - HEAD) / 2), inRange = ({ b, y }: Hit, x: number) => { const r = range.value; return !!r && r.n === b.n && y > HEAD && x >= r.from.value * zoom.value && x <= r.to.value * zoom.value; };
+const placeAt = (x: number) => { const at = step.value.times(ratio(Math.max(0, Math.floor(x / zoom.value / step.value.value + 1e-6)))); return inside(at) ? at : ZERO; };
+const shape = (e: PointerEvent) => { const s = roll.value!.spot(e), h = s.area === "rows" ? hit(s) : null; return !h ? "" : tool.value === "scissors" ? "crosshair" : inRange(h, s.x) ? "grab" : onWaves(h) ? "text" : h.edge ? "ew-resize" : "grab"; };
+/** A drag that also hears the keys which change it. `move` is not called for a press alone. */
+function drag(e: PointerEvent, s: Spot, move: (p: Spot, how: { free: boolean; copy: boolean }) => void, end: (done: boolean, moved: boolean) => void) {
+  let last: Spot = s, moved = false;
+  const now = (m: { metaKey: boolean; ctrlKey: boolean; altKey: boolean }) => move(last, { free: m.metaKey || m.ctrlKey, copy: m.altKey }), key = (k: KeyboardEvent) => { if (moved && ["Alt", "Meta", "Control"].includes(k.key)) { k.preventDefault(); now(k); } };
+  addEventListener("keydown", key); addEventListener("keyup", key);
+  roll.value!.drag(e, (m) => { last = roll.value!.spot(m); if (!moved && Math.hypot(last.x - s.x, last.y - s.y) < 4) return; moved = true; now(m); }, (_, done) => { removeEventListener("keydown", key); removeEventListener("keyup", key); end(done, moved); });
+}
+function down(e: PointerEvent) {
+  const s = roll.value!.spot(e);
+  if (e.button || s.area !== "rows") return;
+  const h = hit(s), many = e.shiftKey, z = zoom.value;
+  if (!h) { sweep(e, s, many); return; }
+  const { b, edge } = h;
+  if (tool.value === "scissors") { void scissors(b, snap(s.x / z, e.metaKey || e.ctrlKey)); return; }
+  if (many) { choose(picks.value.includes(b.n) ? picks.value.filter((n) => n !== b.n) : [...picks.value, b.n]); return; }
+  if (inRange(h, s.x)) { carry(e, s); return; }
+  if (onWaves(h)) { mark(e, s, b); return; }
+  const before = picks.value;
+  if (!before.includes(b.n) || edge) choose([b.n]); else range.value = null;
+  let job: { block: Block; settings: Setting[] } | null = null, by = ZERO, copy = false;
+  drag(e, s, (p, how) => {
+    const d = (p.x - s.x) / z;
+    if (edge === "start" || edge === "end") { job = edge === "start" ? begin(b, snap(b.at.value + d, how.free)) : finish(b, snap(b.at.value + b.beats + d, how.free)); ghost.value = { list: [job.block], copy: false }; return; }
+    if (edge) { job = fade(b, edge, edge === "rise" ? b.rise + d : b.fall - d); ghost.value = { list: [job.block], copy: false }; return; }
+    const all = chosen.value, next = snap(b.at.value + d, how.free).minus(b.at), first = all.map((x) => x.at).reduce((x, y) => (x.compare(y) < 0 ? x : y)), last = all.map((x) => x.at).reduce((x, y) => (x.compare(y) > 0 ? x : y));
+    [by, copy] = [clamp(next, ZERO.minus(first), total.value.minus(FINE).minus(last)), how.copy];
+    ghost.value = { list: all.map((x) => ({ ...x, at: x.at.plus(by) })), copy };
+  }, async (done, was) => {
+    if (done && !was && !edge && before.length > 1) choose([b.n]);
+    if (done && was && job) { if (job.block.at.compare(b.at) || job.block.beats !== b.beats || job.block.rise !== b.rise || job.block.fall !== b.fall) await set([b], () => job!.settings, job.block.at.compare(b.at) ? job.block.at : undefined); }
+    else if (done && was && copy && by.n) await add(chosen.value.map((c) => ({ at: c.at.plus(by), text: bodyOf(desk.source, c.clip) })));
+    else if (done && was) await moveBy(by);
+    ghost.value = null;
+  });
+}
+async function scissors(b: Block, at: Ratio) {
+  const p = placedOf(b), all = p ? cut(desk.song!, p, [at]) : [];
+  if (all.length > 1 && await put(new Map([[b.n, all]]), (x) => x.at.compare(at) >= 0) && asked.value) ask(null);
+}
+/** Chooses a part of the sound. */
+function mark(e: PointerEvent, s: Spot, b: Block) {
+  const z = zoom.value;
+  choose([b.n]);
+  drag(e, s, (p, { free }) => { const q = (x: number) => clamp(snap(x / z, free), b.at, endOf(b)), from = q(Math.min(s.x, p.x)), to = q(Math.max(s.x, p.x)); range.value = from.compare(to) < 0 ? { n: b.n, from, to } : null; }, (done) => { const what = asked.value; if (!done) range.value = null; else if (range.value && what) { ask(null); void work(what); } });
+}
+/** Carries the chosen part of a clip away, or a copy of it. */
+function carry(e: PointerEvent, s: Spot) {
+  const now = parted();
+  if (!now) return;
+  const { r, b, all, own } = now, z = zoom.value, wide = r.to.minus(r.from), pieceOf = (p: Piece): Block => ({ ...b, at: p.at, beats: p.beats, rise: p.fadeIn ? b.rise : 0, fall: p.fadeOut ? b.fall : 0, skip: p.at.minus(b.at).value });
+  let to = r.from, copy = false;
+  drag(e, s, (p, how) => {
+    to = clamp(snap(r.from.value + (p.x - s.x) / z, how.free), ZERO, total.value.minus(FINE)); copy = how.copy;
+    const list = own.map((x) => ({ ...pieceOf(x), at: x.at.minus(r.from).plus(to) }));
+    ghost.value = { list: copy ? list : [...all.filter((x) => !own.includes(x)).map(pieceOf), ...list], copy };
+  }, async (done, moved_) => {
+    if (done && !moved_) range.value = null;
+    if (done && moved_ && (copy || to.compare(r.from))) {
+      const there = own.map((x) => moved(x, x.at.minus(r.from).plus(to))), set_ = new Set(there), text_ = textOf(desk.source, b.clip);
+      const ok = copy ? await add(there.map((x) => ({ at: x.at, text: clipText(text_, "1.1", x.settings).slice(4) }))).then(() => picks.value.length === there.length) : await put(new Map([[b.n, all.map((x) => there[own.indexOf(x)] ?? x)]]), (x) => set_.has(x));
+      if (ok && picks.value.length === 1 && there.length === 1) range.value = { n: picks.value[0], from: to, to: to.plus(wide) };
+    }
+    ghost.value = null;
+  });
+}
+/** A frame around clips chooses them. A press alone puts the song there. */
+function sweep(e: PointerEvent, s: Spot, many: boolean) {
+  const before = many ? picks.value : [], z = zoom.value;
+  if (!many) choose([]);
+  drag(e, s, (p) => {
+    const f = frame.value = { x: Math.min(s.x, p.x), y: Math.min(s.y, p.y), x2: Math.max(s.x, p.x), y2: Math.max(s.y, p.y) }, h = rowHeight();
+    picks.value = [...new Set([...before, ...blocks.value.filter((b) => (b.at.value + b.beats) * z > f.x && b.at.value * z < f.x2 && topOf(b.row, h) < f.y2 && topOf(b.row, h) + h > f.y).map((b) => b.n)])];
+  }, (done, moved_) => { frame.value = null; if (!done) picks.value = before; else if (!moved_ && !many) go(s.x); });
+}
+/** The song goes on from there. */
+function go(x: number) { const p = desk.played(); if (p && x < total.value.value * zoom.value) void session.seek(p.from + placeAt(x).value); }
+const offer = (at: MouseEvent | HTMLElement, place: Ratio) => { const before = count(); audio.offer(at, { ...where(), at: text(place), placed: () => choose([before]) }); };
+function twice(e: MouseEvent) { const s = roll.value!.spot(e); if (s.area !== "rows" || tool.value === "scissors") return; if (hit(s)) void desk.setting({ details: true }); else if (s.x < total.value.value * zoom.value) offer(e, placeAt(s.x)); }
+function dropped(e: DragEvent) {
+  const list = [...e.dataTransfer?.files ?? []].filter(isAudio);
+  if (list.length) { e.preventDefault(); e.stopPropagation(); void audio.take(list, { ...where(), at: text(placeAt(Math.max(0, roll.value!.spot(e).x))) }); }
+}
+
+// The keys and the menu
+function copy() {
+  const now = parted(), all = now ? now.own.map((p) => ({ at: p.at, text: clipText(textOf(desk.source, now.b.clip), "1.1", p.settings).slice(4) })) : chosen.value.map((b) => ({ at: b.at, text: bodyOf(desk.source, b.clip) }));
+  if (!all.length) return;
+  const first = all.map((b) => b.at).reduce((a, b) => (a.compare(b) < 0 ? a : b));
+  board.value = all.map((b) => ({ at: b.at.minus(first), text: b.text })); session.say("ok", "said.audioCopied", { n: all.length });
+}
+function paste() { if (!board.value.length) return false; const at = head(); void add(board.value.map((k) => ({ at: at.plus(k.at), text: k.text }))); return true; }
+/** Ends what is going on, one thing at a time. */
+function clear() {
+  if (roll.value?.cancel()) return true;
+  if (asked.value) ask(null); else if (quiet.value) quiet.value = null; else if (alone.on) alone.stop(); else if (range.value) range.value = null; else if (picks.value.length) picks.value = []; else return false;
+  return true;
+}
+const mine: Hands = {
+  play() {}, chosen: () => chosen.value.length, copy, cut() { copy(); void erase(); }, paste, all: () => choose(blocks.value.map((b) => b.n)), erase: () => void erase(), clear,
+  /** After the bars that the chosen clips are in. */
+  twice() { const all = chosen.value; if (!all.length) return; const { bar } = unit.value, first = Math.min(...all.map((b) => b.at.over(bar).floor())), end = Math.ceil(Math.min(total.value.value, Math.max(...all.map((b) => b.at.value + b.beats))) / bar.value - 1e-6), by = bar.times(ratio(Math.max(1, end - first))); void add(all.map((b) => ({ at: b.at.plus(by), text: bodyOf(desk.source, b.clip) }))); },
+  key(e) { if (e.key !== " " || !e.shiftKey) return false; hear(); return true; },
+  mod(e) { const what = !e.ctrlKey || e.metaKey ? undefined : ({ t: "trim", m: "mute" } as const)[e.key.toLowerCase()]; if (!what) return false; void work(what); return true; },
+};
+function key(e: KeyboardEvent) {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], other = { ArrowUp: -1, ArrowDown: 1 }[e.key], all = [...blocks.value].sort((a, b) => a.at.compare(b.at) || a.n - b.n);
+  if (!by && !other && e.key !== "Enter") return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.key === "Enter") { if (picks.value.length) void desk.setting({ details: true }); else offer(e.currentTarget as HTMLElement, head()); return; }
+  if (other || !picks.value.length) {
+    const now = all.findIndex((b) => picks.value.includes(b.n)), next = all[now < 0 ? ((other ?? by)! > 0 ? 0 : all.length - 1) : Math.max(0, Math.min(all.length - 1, now + other!))];
+    if (next) { choose([next.n]); roll.value?.reveal(next.at.value * zoom.value, topOf(next.row)); }
+    return;
+  }
+  // Freely, one press is a 64th note. A single step of it could not be seen.
+  const one_ = (grid.value === "tick" ? ratio(1, 16) : step.value).times(ratio(by!)), b = one.value;
+  if (!e.shiftKey) { range.value = null; void moveBy(one_); } else if (b?.sounds) void set([b], () => finish(b, snap(b.at.value + b.beats, true).plus(one_)).settings);
+}
+/** All the edits, in the same order everywhere. What cannot be done now is gray. */
+function entries(): (Entry | null)[] {
+  const some = !!picks.value.length || !!range.value, loud = !!peaksOf(range.value ? blocks.value.find((b) => b.n === range.value!.n) : chosen.value[0]), on = (label: string, what: Work, off = false, keys?: string, icon?: Entry["icon"]): Entry => ({ label, off, ...(keys && { keys }), ...(icon && { icon }), run: () => void work(what) });
+  return [
+    { label: t("menu.cut"), keys: "Mod+X", off: !some, run: mine.cut }, { label: t("menu.copy"), keys: "Mod+C", off: !some, run: copy }, { label: t("menu.paste"), keys: "Mod+V", off: !board.value.length, run: () => void paste() }, { label: t("menu.duplicate"), icon: "copy", keys: "Mod+D", off: !picks.value.length || !!range.value, run: mine.twice }, { label: t("audio.drop"), icon: "trash", keys: "Delete", red: true, off: !some, run: () => void erase() }, null,
+    on(t("audio.trim"), "trim", !blocks.value.length, APPLE ? "Ctrl+T" : undefined, "trim"), on(t("audio.split"), "split", !blocks.value.length, undefined, "split"), on(t("audio.here"), "here", !under().length), on(t("audio.join"), "join", !join.value, undefined, "join"), on(t("audio.close"), "close", !blocks.value.length), null,
+    on(t("audio.cross"), "cross", !cross.value), on(t("audio.normal"), "normal", !some || !loud), on(t("audio.reverse"), "reverse", !some), on(t(chosen.value.length && chosen.value.every((b) => b.sounds?.mute) && !range.value ? "audio.unmute" : "audio.mute"), "mute", !some, "Ctrl+M"), on(t("audio.silenceDo"), "silence", !loud || !one.value),
+  ];
+}
+function menu(e: MouseEvent) {
+  const s = roll.value!.spot(e), h = s.area === "rows" ? hit(s) : null;
+  if (!h) { if (s.area === "rows" && s.x < total.value.value * zoom.value) offer(e, placeAt(s.x)); return; }
+  if (!inRange(h, s.x)) { if (picks.value.includes(h.b.n)) range.value = null; else choose([h.b.n]); }
+  desk.openMenu(e, entries());
+}
+const state = computed(() => { const r = range.value, song = desk.song, c = r && blocks.value.find((b) => b.n === r.n)?.sounds; return asked.value ? t(`audio.${asked.value}Ask`) : r && c && song ? t("audio.rangeOf", { from: text(r.from), seconds: +lasts(song, c, r.from.value - blocks.value.find((b) => b.n === r.n)!.at.value, r.to.value - blocks.value.find((b) => b.n === r.n)!.at.value).toFixed(3) }) : picks.value.length ? t("audio.many", { n: picks.value.length }) : ""; });
+const spoken = computed(() => (one.value && !range.value && !asked.value ? t("audio.spoken", { name: nameOf(one.value), at: text(one.value.at) }) : ""));
+// An edit elsewhere may take away what is chosen.
+watch(blocks, (all) => { const r = range.value, b = r && all.find((x) => x.n === r.n); if (r && (!b || r.from.value < b.at.value - 1e-3 || r.to.value > b.at.value + b.beats + 1e-3)) range.value = null; if (quiet.value && !one.value) quiet.value = null; });
+watch(() => `${desk.section}/${desk.channel}`, () => { alone.stop("gone"); choose([]); asked.value = null; });
+let unlisten = () => {};
+onMounted(() => { hands.now = mine; unlisten = alone.listen(line); });
+onUnmounted(() => { clearTimeout(later); unlisten(); alone.stop("gone"); if (hands.now === mine) hands.now = null; });
+</script>
+
+<script lang="ts">
+/** What was copied. It also goes into another section. */
+const board = shallowRef<{ at: Ratio; text: string }[]>([]);
+</script>
+
+<template>
+  <div class="tools audio-tools" :class="{ asking: asked }">
+    <div class="seg" role="group" :aria-label="t('audio.tools')"><IconButton v-for="[k, icon] in TOOLS" :key="k" small :icon="icon" :label="t(`audio.${k}`)" :pressed="tool === k" @click="use(k)" /></div>
+    <IconButton small :icon="sounding ? 'stop' : 'play'" :label="hearing" :hint="hint" :disabled="!blocks.length" @click="hear" /><IconButton small icon="loop" :label="t('audio.again')" :pressed="again" @click="again = !again" />
+    <label><span>{{ t("notes.grid") }} </span><select v-model="grid" :aria-label="t('notes.grid')"><option v-for="g in GRIDS" :key="g" :value="g">{{ g === "1/16" ? g : t(`audio.${g}`) }}</option></select></label>
+    <button type="button" class="key" @click="offer($event.currentTarget as HTMLElement, head())" :aria-label="t('audio.add')" :title="t('audio.add')"><span>{{ t("audio.add") }}</span><span class="short">{{ t("ask.add") }}</span></button>
+    <span class="bar" /><IconButton small class="view" icon="less" :label="t('notes.narrow')" @click="wide(zoom / 1.3)" /><IconButton small class="view" icon="add" :label="t('notes.wide')" @click="wide(zoom * 1.3)" /><IconButton small class="view" icon="low" :label="t('audio.lower')" @click="high(1 / 1.25)" /><IconButton small class="view" icon="tall" :label="t('audio.higher')" @click="high(1.25)" />
+    <span class="sp" /><span class="dim state" :class="{ ask: asked }" aria-live="polite">{{ state }}</span>
+    <template v-if="blocks.length"><IconButton small icon="trim" :label="t('audio.trim')" :hint="APPLE ? keysText('Ctrl+T') : undefined" :pressed="asked === 'trim'" @click="work('trim')" /><IconButton small icon="split" :label="t('audio.split')" :pressed="asked === 'split'" @click="work('split')" /></template>
+    <IconButton v-if="join" small icon="join" :label="t('audio.join')" @click="work('join')" />
+    <IconButton v-if="picks.length && !range" small icon="copy" :label="t('menu.duplicate')" :hint="keysText('Mod+D')" @click="mine.twice" /><IconButton v-if="picks.length" small icon="trash" :label="t('audio.drop')" hint="Delete" @click="erase" />
+    <IconButton small icon="dots" :label="t('audio.does')" aria-haspopup="menu" @click="desk.openMenu($event.currentTarget as HTMLElement, entries())" />
+  </div>
+  <div class="roll-row below" @dragover.prevent @drop="dropped">
+    <div class="roll-side">
+      <div v-if="!blocks.length" class="note"><span>{{ t("audio.howTo") }}</span></div>
+      <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :bands="[]" :height="rows * (tall + GAP) + GAP" :left="LEFT" :paint="paint" :side="side" :label="t('audio.roll')" still pens :shape="shape" @down="down" @dblclick="twice" @turn="zoom = $event" @contextmenu.prevent="menu" @keydown="key"><i ref="heard" class="heard" style="visibility:hidden" /></RollBox>
+      <SilenceBar v-if="quiet && one" :quiet="quiet" :count="kept.length" @change="quiet = $event" @done="strip" />
+    </div>
+    <AudioInspector :clips="chosen" :gain="gain" :in-range="!!range" @set="(l) => set(chosen, () => l)" @place="(at) => one && set([one], () => [], at)" @length="lengthen" @loop="loop" @turn="work" @gain="turn" />
+  </div>
+  <span class="sr" aria-live="polite">{{ spoken }}</span>
+</template>

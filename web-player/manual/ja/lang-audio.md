@@ -28,8 +28,8 @@ section Verse 4 {
 - 位置は、[`free`](lang-parts.md#free)と同じ`小節.拍`です。`+1/16`のように、ずらすこともできます。
 - クリップは、セクションの中で始めます。終わりは、セクションの後へ延びても構いません。
 - ファイルは、`"audio/名前"`と書きます。同じファイルを、何回でも使えます。
-- 重なったクリップとノートは、すべて足し合わせて鳴ります。
-- ノートの小節、`loop`、`voice`などと同じパートに書けます。
+- 重なったクリップは、すべて足し合わせて鳴ります。
+- `audio`は、`sound`のないトラック(オーディオトラック)にだけ書けます。`sound`のあるトラックではエラーになります。
 
 ## 項目 {#settings}
 
@@ -39,6 +39,7 @@ section Verse 4 {
 | `source_start` | ファイルの、使い始める所 | `0s` |
 | `source_end` | ファイルの、使い終わる所 | ファイルの終わり |
 | `reverse` | `true`で、逆から鳴らす | `false` |
+| `mute` | `true`で、鳴らさない。位置と設定は残る | `false` |
 | `length` | 鳴らす長さの上限。`4bars`、`1/2`など | 音の終わりまで |
 | `loop { … }` | 一部をくり返す | くり返さない |
 | `source_tempo` | ファイルの元のテンポ。書くと、曲のテンポに合わせて伸縮する | 合わせない |
@@ -85,6 +86,12 @@ loop { source_start: 1s  source_end: 3s  repeat: 4  crossfade: 5ms }
 | `duration` | 長さ。クリップの鳴る長さまで | 必ず書く |
 | `curve` | 変わり方。`linear`、`equal_power`、`ease_in`、`ease_out` | `linear` |
 
+ファイルの途中で始まるか終わるクリップには、雑音を防ぐため、切った端に3 msのフェードが自動で付きます。すぐ隣に、同じ音をそのまま続けるクリップがあれば付きません。付けたくない端には、`0ms`と書きます。
+
+```syntax
+audio { 1.1 "audio/drums.wv" { source_start: 1s  fade_in { duration: 0ms } } }
+```
+
 ## 注意 {#notes}
 
 - 曲のテンポは、`source_tempo`のないオーディオの速さを変えません。
@@ -94,5 +101,5 @@ loop { source_start: 1s  source_end: 3s  repeat: 4  crossfade: 5ms }
 
 ## 関連するページ {#related}
 
-- [パートの構成](lang-parts.md): 同じ`{ }`に書けるもの
+- [パートの構成](lang-parts.md): `{ }`に書けるもの
 - [トラックとチャンネル](lang-channels.md): 音量やエフェクト

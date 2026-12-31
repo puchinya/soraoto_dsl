@@ -1,7 +1,7 @@
 // Where the screen leads in the manual.
 /** The page about each area of the screen. */
 export const ABOUT = {
-  notes: "notes", drums: "drums", singing: "lyrics", clip: "clips", sound: "sounds", route: "sends", automation: "automation", track: "tracks", section: "sections#settings", chords: "chords",
+  notes: "notes", drums: "drums", audio: "audio-clips#arrange", singing: "lyrics", clip: "clips", sound: "sounds", route: "sends", automation: "automation", track: "tracks", section: "sections#settings", chords: "chords",
   sections: "sections", mixer: "mix", definitions: "variables", song: "song-settings",
 } as const;
 /** The page about each instrument and effect of the app. */

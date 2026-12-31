@@ -38,7 +38,7 @@ function choose(s: string, tr: string, e: MouseEvent) {
     return;
   }
   desk.clips = new Set();
-  if (clips.value.has(key)) desk.show({ section: s, channel: tr, tab: desk.tab === "clip" || desk.tab === "automation" ? desk.tab : audio.alone(s, tr) ? "clip" : "notes" }); else void actions.newClip(s, tr, desk.laned.get(tr), e.currentTarget as HTMLElement);
+  if (clips.value.has(key)) desk.show({ section: s, channel: tr, tab: desk.tab === "clip" || desk.tab === "automation" ? desk.tab : "notes" }); else void actions.newClip(s, tr, desk.laned.get(tr), e.currentTarget as HTMLElement);
 }
 /** Audio files from outside of the browser. */
 function dropped(s: string, tr: string, e: DragEvent) {

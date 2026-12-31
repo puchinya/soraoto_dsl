@@ -56,7 +56,7 @@ What you hear: the right and left hand play one piano. The violin is on the left
 
 | Item | Contents | Where |
 |---|---|---|
-| `sound` | [The instrument](lang-devices.md) | `track`, `instrument` |
+| `sound` | [The instrument](lang-devices.md). A track without one plays only [audio](lang-audio.md) | `track`, `instrument` |
 | `gain` | Volume. `0db` if not written | All |
 | `mute` | `true` makes it silent | All |
 | `pan` | Position between left and right, −1 to 1 | All |

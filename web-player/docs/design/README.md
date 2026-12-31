@@ -14,4 +14,6 @@
 | AIによる作曲のベンチマーク | [`agent-benchmark-design.md`](agent-benchmark-design.md) |
 | 曲の寿命、後片付け、検証の層 | [`lifecycle-quality-design.md`](lifecycle-quality-design.md) |
 
+画面の見た目と操作は、[`ui-design-rules.md`](../../../docs/standard/ui-design-rules.md)にそろえる。
+
 設計の規則が外から観察できる製品の動作になるときは、対応する`../specs/`の文書を更新する。移植可能な動作になるときは、担当する規範仕様を更新する。

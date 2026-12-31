@@ -9,7 +9,7 @@ import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), only = process.argv.slice(2);
-const GUIDE = "explorer history transport sections section-settings clip-menu audio-clip track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
+const GUIDE = "explorer history transport sections section-settings clip-menu audio-roll audio-clip track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
 /** The cards of the instruments and effects, in the songs of their pages: the example, and the channel and the place in it. */
 const DEVICES: Record<string, [example: string, channel: string, device: string]> = { supersynth: ["supersynth", "Lead", "SuperSynth"], drummachine: ["drummachine", "Drums", "DrumMachine"], eq: ["eq", "Keys", "EQ"], "channel-strip": ["channel-strip", "Keys", "ChannelStrip"], compressor: ["compressor", "Bass", "Compressor"], limiter: ["limiter", "master", "Limiter"], gain: ["gain", "Pad", "Gain"], reverb: ["reverb", "Hall", "Reverb"], delay: ["delay", "Pluck", "Delay"], "stereo-delay": ["stereo-delay", "Echo", "StereoDelay"], distortion: ["distortion", "Bass", "Distortion"], chorus: ["chorus", "Keys", "Chorus"], "noise-gate": ["noise-gate", "Drums", "NoiseGate"], flanger: ["flanger", "Guitar", "Flanger"], phaser: ["phaser", "Keys", "Phaser"], tremolo: ["tremolo", "Keys", "Tremolo"], "auto-filter": ["auto-filter", "Guitar", "AutoFilter"], expander: ["expander", "Drums", "Expander"], "de-esser": ["de-esser", "Drums", "DeEsser"], enveloper: ["enveloper", "Drums", "Enveloper"], "multiband-compressor": ["multiband-compressor", "master", "MultibandCompressor"], "amp-simulator": ["amp-simulator", "Guitar", "AmpSimulator"], bitcrusher: ["bitcrusher", "Drums", "Bitcrusher"], exciter: ["exciter", "Guitar", "Exciter"], "pitch-shifter": ["pitch-shifter", "Bass", "PitchShifter"] };
 /** The song of the guide: something of everything that its pictures show. */
@@ -261,9 +261,18 @@ try {
     // A file that is computed here, so its sound belongs to nobody.
     await page.locator("[data-shows=project]").click(); await clipIn("Chorus", "Lead").click({ button: "right" });
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("menuitem", { name: t.audio.add }).click()]);
-    await chooser.setFiles({ name: language === "ja" ? "コーラス.wav" : "backing.wav", mimeType: "audio/wav", buffer: Buffer.from(await waveOf({ kind: "s16", channels: 2, frames: 48000 * 9, sampleRate: 48000, value: (i) => Math.sin(i / 20) / 2 }).arrayBuffer()) });
-    await page.locator(".audio-clip").waitFor(); await list(false); await lift(page.locator(".audio-clips"));
-    await shot("audio-clip", { crop: { x: 0, y: 55, width: 960, height: 870 } });
+    // Four phrases with silence between them, 1.25 s apart.
+    const phrase = (i: number) => { const t = (i / 48000) % 1.25; return t > 0.85 ? 0 : Math.sin(i / 20) * Math.sin((Math.PI * t) / 0.85) ** 0.6 * (0.45 + 0.25 * Math.sin(t * 23)); };
+    await chooser.setFiles({ name: language === "ja" ? "コーラス.wav" : "backing.wav", mimeType: "audio/wav", buffer: Buffer.from(await waveOf({ kind: "s16", channels: 2, frames: 48000 * 5, sampleRate: 48000, value: phrase }).arrayBuffer()) });
+    await page.locator("[data-tab=notes][aria-selected=true]").waitFor(); await list(false); await page.waitForTimeout(800);
+    // What is taken out of it first. A part of a clip is then chosen, and a copy sounds at the same time as the end of the first one.
+    const lanes = page.getByRole("application", { name: t.audio.roll }), over = (await lanes.boundingBox())!, beatAt = (beat: number) => over.x + 46 + beat * 44, name = over.y + 53;
+    const drag = async (from: number, to: number, y: number, key?: "Alt") => { await page.mouse.move(beatAt(from), y); await page.mouse.down(); if (key) await page.keyboard.down(key); await page.mouse.move(beatAt((from + to) / 2), y); await page.mouse.move(beatAt(to), y); await page.mouse.up(); if (key) await page.keyboard.up(key); await page.waitForTimeout(500); };
+    await page.mouse.click(beatAt(2), name); await button(t.audio.does).click(); await page.getByRole("menuitem", { name: t.audio.silence }).click(); await page.locator(".silence").waitFor();
+    await shot("audio-clip", { crop: page.locator(".dock") });
+    await page.locator(".silence").getByRole("button", { name: t.ask.cancel, exact: true }).click();
+    await drag(2, 8, name, "Alt"); await drag(2.5, 4.5, over.y + 34 + (over.height - 34) / 2 - 20);
+    await shot("audio-roll", { crop: page.locator(".dock") });
     }
   })));
 } finally { await browser.close(); await server.close(); }

@@ -11,7 +11,7 @@ import { look } from "./theme.ts";
 /** What is in view: `x` and `y` are the place of the contents at the corner between the names and the ruler. */
 export interface Seen { x: number; y: number; width: number; height: number; /** Height of the ruler. */ top: number }
 /** The bars of a section over rows. Only what is in view is drawn, on one canvas. */
-const { bars, size, zoom, height, left, paint, label, pens, bands } = defineProps<{ bars: number; /** Quarter notes in a bar. */ size: number; /** Pixels of a quarter note. */ zoom: number; /** Of all rows. */ height: number; /** Width of the names. */ left: number; paint(c: CanvasRenderingContext2D, seen: Seen): void; label: string; /** One finger draws, and two scroll. */ pens?: boolean; /** Repeats and variables, under the ruler. */ bands: readonly Band[] }>();
+const { bars, size, zoom, height, left, paint, side, label, pens, bands, shape, still } = defineProps<{ bars: number; /** Quarter notes in a bar. */ size: number; /** Pixels of a quarter note. */ zoom: number; /** Of all rows. */ height: number; /** Width of the names. */ left: number; paint(c: CanvasRenderingContext2D, seen: Seen): void; /** What stands left of the rows, from the corner under the ruler. */ side?(c: CanvasRenderingContext2D, seen: Seen): void; label: string; /** Shows the place of the song also while it does not play. */ still?: boolean; /** One finger draws, and two scroll. */ pens?: boolean; /** Repeats and variables, under the ruler. */ bands: readonly Band[]; /** The pointer over the rows. */ shape?(e: PointerEvent): string }>();
 const emit = defineEmits<{ down: [e: PointerEvent]; turn: [zoom: number]; band: [e: PointerEvent, band: Band]; /** Where the playing position is from the left edge, or null when it is not in view. */ place: [x: number | null] }>();
 const BANDS = 34, LINE = 16, top = computed(() => BANDS + LINE * Math.max(0, ...bands.map((b) => b.row + 1))), desk = useDesk(), files = useLibrary(), store = useSession(), box = ref<HTMLElement>(), canvas = ref<HTMLCanvasElement>(), head = ref<HTMLElement>();
 const width = computed(() => bars * size * zoom), range = ref<{ from: number; to: number } | null>(null);
@@ -31,7 +31,9 @@ function now() {
   c.save(); c.beginPath(); c.rect(left, TOP, w - left, h - TOP); c.clip(); c.translate(left - seen.x, TOP - seen.y);
   paint(c, seen);
   c.restore();
+  if (side) { c.save(); c.beginPath(); c.rect(0, TOP, left, h - TOP); c.clip(); c.translate(0, TOP - seen.y); side(c, seen); c.restore(); }
   ruler(c, seen, w);
+  again();
 }
 function ruler(c: CanvasRenderingContext2D, seen: Seen, w: number) {
   const TOP = seen.top, l = look.value;
@@ -83,7 +85,7 @@ const lift = (e: PointerEvent) => { fingers.delete(e.pointerId); };
 function chordAt(e: PointerEvent) { const s = spot(e), p = desk.played(), at = p ? p.start.value + s.x / zoom : 0; return p && s.area === "ruler" && s.line >= 17 && s.line < BANDS && s.x >= 0 && desk.song!.chords.some((h) => h.at.value <= at && h.at.value + h.duration.value > at) ? Math.min(bars - 1, Math.floor(s.x / zoom / size)) : null; }
 /** The band under the pointer. */
 function bandAt(e: { clientX: number; clientY: number }) { const s = spot(e), row = Math.floor((s.line - BANDS) / LINE); return s.area === "ruler" && row >= 0 ? bands.find((b) => b.row === row && b.from * zoom <= s.x && b.to * zoom > s.x) : undefined; }
-function over(e: PointerEvent) { if (!e.buttons) box.value!.style.cursor = chordAt(e) === null && !bandAt(e) ? "" : "pointer"; }
+function over(e: PointerEvent) { if (!e.buttons) box.value!.style.cursor = chordAt(e) === null && !bandAt(e) ? shape?.(e) ?? "" : "pointer"; }
 function down(e: PointerEvent) {
   const b = box.value!, r = b.getBoundingClientRect();
   if (pens && e.pointerType === "touch") { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size > 1) { drop?.(); return; } }
@@ -111,7 +113,7 @@ function reveal(x: number, y: number, middle = false) {
   if (middle || y < b.scrollTop + 8 || y > b.scrollTop + h - 16) b.scrollTop = Math.max(0, y - h / 2);
 }
 function wheel(e: WheelEvent) { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); emit("turn", Math.max(14, Math.min(400, zoom * Math.exp(-e.deltaY / 240)))); }
-let stops: (() => void)[] = [];
+let stops: (() => void)[] = [], /** Puts the playing position where it is after a scroll. */ again = () => {};
 onMounted(() => {
   const seen = new ResizeObserver(draw);
   seen.observe(box.value!);
@@ -126,16 +128,17 @@ onMounted(() => {
   };
   addEventListener("pointermove", pan); addEventListener("pointerup", lift); addEventListener("pointercancel", lift);
   stops = [() => { removeEventListener("pointermove", pan); removeEventListener("pointerup", lift); removeEventListener("pointercancel", lift); }, () => seen.disconnect(), session.listenPlace(place)];
+  again = () => { if (still) place(session.place); };
   place(session.place);
   draw();
 });
 onUnmounted(() => { cancelAnimationFrame(waiting); stops.forEach((f) => f()); });
 watch(() => [bars, size, zoom, height, desk.song, desk.section, desk.step, store.state.loop, bands, look.value], draw, { flush: "post" });
-defineExpose({ draw, spot, drag, bandAt, reveal, focus: () => box.value?.focus({ preventScroll: true }), top: () => box.value?.scrollTop ?? 0, scrollTo: (y: number) => { if (box.value) box.value.scrollTop = y; } });
+defineExpose({ draw, spot, drag, /** Ends a drag as if it had not been. */ cancel: () => { if (!drop) return false; drop(); return true; }, view: () => { const b = box.value; return { x: b?.scrollLeft ?? 0, width: (b?.clientWidth ?? 0) - left, height: (b?.clientHeight ?? 0) - top.value }; }, scrollLeft: (x: number) => { if (box.value) box.value.scrollLeft = x; }, bandAt, reveal, focus: () => box.value?.focus({ preventScroll: true }), top: () => box.value?.scrollTop ?? 0, scrollTo: (y: number) => { if (box.value) box.value.scrollTop = y; } });
 </script>
 
 <template>
   <div ref="box" class="roll" :class="{ pens }" tabindex="0" role="application" :aria-label="label" @scroll.passive="draw" @wheel="wheel" @pointerdown="down" @pointermove="over">
-    <div class="roll-all" :style="{ width: `${left + width}px`, height: `${top + height}px` }"><canvas ref="canvas" /><i ref="head" class="roll-head" /><div v-if="$slots.default" class="roll-over" :style="{ top: `${top}px` }"><slot /></div></div>
+    <div class="roll-all" :style="{ width: `${left + width}px`, height: `${top + height}px` }"><canvas ref="canvas" /><i ref="head" class="roll-head" :class="{ still }" /><div v-if="$slots.default" class="roll-over" :style="{ top: `${top}px` }"><slot /></div></div>
   </div>
 </template>

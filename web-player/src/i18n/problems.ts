@@ -55,6 +55,7 @@ const RULES: [RegExp, string][] = [
   [/^(\S+) cannot change while the song plays/, "$1 は、再生中には変えられません"],
   [/^(\S+) cannot duck itself/, "$1 は、自分自身では下げられません"],
   [/^The sound of (\S+) would come back to itself through (\S+)/, "$1 の音が、$2 を通って自分に戻ってしまいます"],
+  [/^(\S+) has a sound:, so it cannot play audio.*/, "$1 には音源があるため、オーディオを鳴らせません。オーディオトラックに置いてください"],
   [/^(\S+) plays the shared instrument (\S+?)[,.].*/, "$1 は共有音源 $2 を鳴らしています。$2 の側で直してください"],
   [/^(\S+) is written \S+ \{ … \}, without :/, "$1 は「$1 { … }」のように、: を付けずに書きます"],
   [/^More than one imported file has (\S+)/, "$1 が、複数の共有モジュールにあります"],

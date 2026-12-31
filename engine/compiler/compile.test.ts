@@ -259,12 +259,13 @@ const texts = [...exampleTexts().filter((e) => e.valid && ["file", "section"].in
   is("a clip begins at its bar and beat", brief(clips('2.3+1/16 "audio/a.wav" 1.1 "audio/a.wav"')), ["0 - 0-10 0", "6.25 - 0-10 0"]);
   is("a clip has its settings", one("length: 3bars source_start: 1s source_end: 2500ms gain: -2db reverse: true fade_in { duration: 5ms } fade_out { duration: 0.5s curve: equal_power }"), "0 12 1-2.5 -2 back in 0.005 linear out 0.5 equal_power");
   is("a clip changes its length, pitch and formants", [one("stretch: 1.25 transpose: -2.5st formant: 12st"), one("source_tempo: 100"), one("source_tempo: 97.5bpm")], ["0 - 0-10 0 x1.25 -2.5st formant 12", "0 - 0-10 0 from 100", "0 - 0-10 0 from 97.5"]);
+  is("a clip is muted", ["mute: true", "mute: false", "gain: 1db"].map((s) => (clips(`1.1 "audio/a.wav" { ${s} }`)[0] as { mute: boolean }).mute), [true, false, false]);
   is("a clip loops", one("source_start: 1s loop { source_start: 2s source_end: 4s repeat: 3 crossfade: 10ms }"), "0 - 1-10 0 loop 2-4 x3 0.01");
   is("a loop has the part of the clip", one("source_start: 1s source_end: 2s length: 1/2 loop { repeat: infinite }"), "0 2 1-2 0 loop 1-2 xInfinity 0");
   is("clips follow the sections and not the key", brief(track(build('key: C major track V { } section A 1 { V { audio { 1.2 "audio/a.wav" } } } arrangement { A A { transpose: 2 } }', more).song, "V").clips), ["1 - 0-10 0", "5 - 0-10 0"]);
-  is("notes and clips share a track", ((s) => [s.diagnostics.map((d) => d.message), track(s.song, "Lead").events.length, track(s.song, "Lead").clips.length])(build(`${LEAD}section A 1 { Lead { @1 c4 | audio { 1.1 "audio/a.wav" } } }`, more)), [[], 1, 1]);
+  is("a track with a sound plays no audio, and its notes stay", ((s) => [s.diagnostics.map((d) => d.message), track(s.song, "Lead").events.length, track(s.song, "Lead").clips.length])(build(`${LEAD}section A 1 { Lead { @1 c4 | audio { 1.1 "audio/a.wav" } } }`, more)), [["Lead has a sound:, so it cannot play audio. Give the audio a track without one"], 1, 0]);
   for (const [label, settings, want] of [
-    ["another setting", "speed: 2", "speed: There is no setting speed"], ["a setting twice", "gain: 1db gain: 2db", "gain: There is another gain"],
+    ["another setting", "speed: 2", "speed: There is no setting speed"], ["a mute that is a number", "mute: 1", "1: This is true or false"], ["a setting twice", "gain: 1db gain: 2db", "gain: There is another gain"],
     ["a long stretch", "stretch: 2.1", "2.1: stretch is from 0.5 to 2"], ["a stretch in beats", "stretch: 1beat", "1beat: stretch needs a number like 1.25, not a length"], ["a high transpose", "transpose: 12.5st", "12.5st: transpose is from -12st to 12st"],
     ["a transpose without its unit", "transpose: 2", "2: transpose needs semitones like 2st, not a whole number"], ["a low formant", "formant: -13st", "-13st: formant is from -12st to 12st"], ["a tempo of 0", "source_tempo: 0", "0: source_tempo is more than 0"],
     ["a stretch beside the tempo", "stretch: 1 source_tempo: 100", "100: A clip has either stretch or source_tempo, and there is stretch already"], ["warp markers", "warp_markers: 1", "warp_markers: A song cannot write warp_markers"],
@@ -277,7 +278,7 @@ const texts = [...exampleTexts().filter((e) => e.valid && ["file", "section"].in
   ]) is(`${label} is an error where it stands`, one(settings), `error ${want}`);
   is("a missing file, one that cannot be read and a bad path are errors", clips('1.1 "audio/c.wav" 1.1 "audio/b.mp3" 1.1 "../a.wav"'), ['error "audio/c.wav": There is no audio file audio/c.wav', 'error "audio/b.mp3": MP3 cannot be read. Use WAV, FLAC or WavPack', 'error "../a.wav": This needs the path of a file beside the song, like "audio/verse.wav"']);
   is("a clip begins in its section", clips('3.1 "audio/a.wav"'), ["error 3.1: 3.1 is outside A"]);
-  is("a shared instrument plays no audio", errors('instrument I { sound: SuperSynth.ep_keys } track V { sound: I } section A 1 { V { audio { 1.1 "audio/a.wav" } } }', more).map((e) => e.replace(/^.*?: V/s, "V")), ["V plays the shared instrument I, so it cannot play audio. Give the audio a track of its own"]);
+  is("a shared instrument plays no audio", errors('instrument I { sound: SuperSynth.ep_keys } track V { sound: I } section A 1 { V { audio { 1.1 "audio/a.wav" } } }', more).map((e) => e.replace(/^.*?: V/s, "V")), ["V has a sound:, so it cannot play audio. Give the audio a track without one"]);
   is("a section that is not played is checked too", errors('track V { } section A 1 { } section B 1 { V { audio { 1.1 "audio/x.wav" } } } arrangement { A }', more), ['"audio/x.wav": There is no audio file audio/x.wav']);
 }
 

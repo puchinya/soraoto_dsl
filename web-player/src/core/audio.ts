@@ -32,6 +32,8 @@ export class AudioOutput {
   #opening: Promise<AudioContext> | undefined;
   #starts = new Set<Start>();
   #restarting: Promise<void> | undefined;
+  /** Suspended by the page itself, to start them again. The system did not take these away. */
+  #paused = new Set<AudioContext>();
   #doubted = false;
   #switching = 0;
   constructor(create: (latency: Output["latency"]) => AudioContext) { this.#create = create; }
@@ -107,7 +109,7 @@ export class AudioOutput {
         else if (context.state === "closed" || waited > limit) throw new Error(`AudioContext is ${context.state}`);
         else if (context.state === "running" && (stuck += passed) >= patience) { stuck = 0; patience = LATE; this.#restart(); }
       }
-    } finally { this.#starts.delete(start); }
+    } finally { this.#starts.delete(start); this.#paused.delete(context); }
   }
   /**
    * iOS closes the output below a context when the device is locked, and the context still says that it runs. To resume it
@@ -117,6 +119,7 @@ export class AudioOutput {
   #restart() {
     const all = [...this.#starts].filter(({ context }) => context.state === "running");
     this.restarted(all.length);
+    for (const { context } of all) this.#paused.add(context);
     const done = this.#restarting = Promise.race([Promise.all(all.map(({ context }) => context.suspend().catch(() => {}))), new Promise((r) => setTimeout(r, LATE))]).then(() => {
       if (this.#restarting === done) this.#restarting = undefined;
       for (const s of all) if (this.#starts.has(s)) s.resume();
@@ -133,7 +136,7 @@ export class AudioOutput {
     return context;
   }
   #look(context: AudioContext) {
-    if (context !== this.context || context.state === "running" || this.switching) return;
+    if (context !== this.context || context.state === "running" || this.switching || this.#paused.has(context)) return;
     this.#doubted = true;
     this.stopped();
   }
