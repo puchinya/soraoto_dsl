@@ -32,6 +32,11 @@ async function signIn(page: Page, button: string) {
   await window.getByRole("button", { name: "Continue with Google" }).click();
   await closed;
 }
+/** Connects again with one click. The window closes by itself. */
+async function again(page: Page, button: string) {
+  const [window] = await Promise.all([page.waitForEvent("popup"), page.locator(button).click()]);
+  if (!window.isClosed()) await window.waitForEvent("close");
+}
 async function connect(page: Page) {
   await main(page).click();
   await signIn(page, "#connect");
@@ -102,11 +107,14 @@ test("the key ends, another tab has one, and disconnecting", async ({ page, cont
   await expect(main(page)).toContainText("Not sent: 1");
   const bar = page.locator("#driveState"); await expect(bar).toHaveText("Google Drive: Connect again");
   // The banner says so on every screen, over the top of it, and the row of a phone does not.
-  const banner = page.locator("#syncBanner"), again = banner.getByRole("button", { name: "Connect again" });
-  for (const [width, height] of [[1280, 800], [820, 1000], [844, 390], [390, 844]]) { await page.setViewportSize({ width, height }); await expect(again).toBeInViewport({ ratio: 1 }); const [b, top, main] = await Promise.all(["#syncBanner", ".top", "main"].map(async (s) => (await page.locator(s).boundingBox())!)); expect(b.y).toBeGreaterThanOrEqual(top.y + top.height); expect(main.x + main.width).toBe(width); }
+  const banner = page.locator("#syncBanner"), button = banner.getByRole("button", { name: "Connect again" });
+  for (const [width, height] of [[1280, 800], [820, 1000], [844, 390], [390, 844]]) { await page.setViewportSize({ width, height }); await expect(button).toBeInViewport({ ratio: 1 }); const [b, top, main] = await Promise.all(["#syncBanner", ".top", "main"].map(async (s) => (await page.locator(s).boundingBox())!)); expect(b.y).toBeGreaterThanOrEqual(top.y + top.height); expect(main.x + main.width).toBe(width); }
   await expect(page.locator(".bottom")).toHaveClass(/quiet/); await page.setViewportSize({ width: 1280, height: 800 }); await page.getByRole("button", { name: "Show the list" }).click();
-  drive.keys.add("key"); await signIn(page, "#syncBanner .does button"); await mode(page, "synced"); await mode(other, "synced"); await expect(banner).toHaveCount(0); await expect(bar).toHaveText("Google Drive: Synced");
-  expect(drive.text(drive.of("song")[0])).toContain("tempo: 91");
+  drive.keys.add("key"); await again(page, "#syncBanner .does button"); await mode(page, "synced"); await mode(other, "synced");
+  expect(seen.filter((s) => s.includes("gsi/client")).length).toBe(1); expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toMatch(/access_token|soraotoDSL\.window/);
+  // Google has to ask the user, so the window stays and signs in as at the first time.
+  drive.signedIn = false; drive.keys.clear(); await tempo(page, "92"); await mode(page, "again"); drive.keys.add("key"); await signIn(page, "#driveState"); await mode(page, "synced"); drive.signedIn = true; await expect(banner).toHaveCount(0); await expect(bar).toHaveText("Google Drive: Synced");
+  expect(drive.text(drive.of("song")[0])).toContain("tempo: 92");
   await main(page).click(); await page.locator("#disconnect").click(); await mode(page, "off"); await mode(other, "off"); await expect(bar).toHaveText("Google Drive: Not connected");
   await page.waitForTimeout(300); seen.length = 0; await page.keyboard.press("Escape"); await tempo(page, "95"); await page.waitForTimeout(2500);
   expect(seen).toEqual([]);
@@ -135,8 +143,8 @@ test("the next start connects by itself", async ({ context }) => {
   drive.signedIn = false; await leave(page); page = await open(); await state(page, "again"); expect(asked()).toBe(2);
   await page.reload(); await state(page, "again"); expect(asked()).toBe(2);
   // After disconnecting, nobody is asked.
-  drive.signedIn = true; await signIn(page, "#welcomeSync"); await state(page, "synced"); await page.locator("#welcomeSync").click(); await page.locator("#disconnect").click(); await state(page, "off");
-  await leave(page); page = await open(); await state(page, "off"); expect(asked()).toBe(2);
+  drive.signedIn = true; await again(page, "#welcomeSync"); await state(page, "synced"); expect(asked()).toBe(3); await page.locator("#welcomeSync").click(); await page.locator("#disconnect").click(); await state(page, "off");
+  await leave(page); page = await open(); await state(page, "off"); expect(asked()).toBe(3);
 });
 
 test("the app on the Home Screen of an iPhone signs in on the same screen", async ({ context }) => {
@@ -166,6 +174,14 @@ test("the app on the Home Screen of an iPhone signs in on the same screen", asyn
   answer = { access_token: "key", expires_in: "3600", scope }; await go.click(); await mode(page, "synced");
   await expect(page.locator(".welcome")).toHaveCount(0); await expect(page.locator("#tempo")).toHaveValue("91");
   expect(asked.every((q) => !q.has("prompt"))).toBe(true); expect(context.pages().length).toBe(1);
+  // The key ends. One tap comes back with a new one.
+  const count = asked.length; drive.keys.clear(); await tempo(page, "92"); await mode(page, "again"); drive.keys.add("key");
+  await page.locator("#driveState").click(); await mode(page, "synced"); await expect(page.locator("#tempo")).toHaveValue("92");
+  expect(asked.length).toBe(count + 1); expect([asked.at(-1)!.get("prompt"), asked.at(-1)!.get("login_hint")]).toEqual(["none", "person-1@example.com"]);
+  // Google has to ask the user: the page that signs in shows no error, and does not leave by itself.
+  drive.keys.clear(); await tempo(page, "93"); await mode(page, "again"); drive.keys.add("key"); answer = { error: "interaction_required" };
+  await page.locator("#driveState").click(); await expect(go).toBeEnabled(); await expect(page.locator("#state")).toHaveText(""); expect(asked.length).toBe(count + 2);
+  answer = { access_token: "key", expires_in: "3600", scope }; await go.click(); await mode(page, "synced"); await expect(page.locator("#tempo")).toHaveValue("93");
   expect(await page.evaluate(() => [location.hash, crossOriginIsolated, Object.keys(localStorage).filter((k) => /signin|back/.test(k)), JSON.stringify({ ...sessionStorage })])).toEqual(["", true, [], "{}"]);
   expect(seen.some((s) => s.includes("gsi/client"))).toBe(false);
 });

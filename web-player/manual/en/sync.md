@@ -44,6 +44,8 @@ The state is at the bottom of the screen on a computer, and in the list on the l
 
 The permission of Google ends after about an hour. Changes after that wait on the device and are sent when you connect again.
 
+To connect again, click **Connect again** in the banner at the top once. A small window opens and closes by itself. In the app on the Home Screen, the screen changes and comes back by itself. If Google has to check something with you, the sign-in screen stays: click **Continue with Google**.
+
 ## When two devices change the same song {#both}
 
 | What changed | Result |

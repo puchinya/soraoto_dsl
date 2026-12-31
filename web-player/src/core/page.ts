@@ -30,7 +30,7 @@ import { Alone } from "./alone.ts";
 import { CLIENT, KEYS } from "./sync/client.ts";
 import { Drive } from "./sync/drive.ts";
 import { type Held, Key } from "./sync/key.ts";
-import { keepPlace, leaveForKey, sameScreen, signInPage, takeAnswer } from "./sync/login.ts";
+import { againPage, keepPlace, leaveAgain, leaveForKey, sameScreen, signInPage, takeAnswer } from "./sync/login.ts";
 import { Sync } from "./sync/sync.ts";
 import { writers } from "./writers.ts";
 
@@ -291,11 +291,13 @@ key.changed = (what) => {
 };
 // Google may end a key early.
 sync.listen((s) => { if (s.trouble === "key" && key.token) key.end(); });
+/** The account to connect again. Empty where the user has not connected. */
+const known = () => { const { sync: on, mail } = library.shelf.device; return on ? mail : ""; };
 /** Only a click may call this, or the browser opens no window. */
 export function connect(welcome = false) {
   if (!CLIENT) return;
   if (sameScreen()) void signInHere(welcome);
-  else if (!window.open("signin.html", "soraoto-signin", "popup,width=520,height=640")) session.say("error", "sync.popup");
+  else if (!window.open(known() ? againPage(known()) : "signin.html", "soraoto-signin", "popup,width=520,height=640")) session.say("error", "sync.popup");
 }
 /** The page itself goes to sign in, and comes back to where the user was. It stays when it cannot keep the song. */
 async function signInHere(welcome: boolean) {
@@ -304,7 +306,7 @@ async function signInHere(welcome: boolean) {
   const { song, sample, saved } = studio.desk;
   if (saved === "failed") return;
   keepPlace({ song: sample === null ? song?.id ?? null : null, sample, welcome });
-  location.assign(signInPage());
+  if (!known() || !await leaveAgain(CLIENT, known())) location.assign(signInPage());
 }
 export async function disconnect() { key.leave(); await library.setDevice({ sync: false, mail: "" }); sync.key = false; }
 let came: Held | null = null;
