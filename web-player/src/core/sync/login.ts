@@ -3,7 +3,9 @@
 import type { Held } from "./key.ts";
 import { SCOPES } from "./drive.ts";
 
-const PLACE = "soraoto-login", ASKED = "soraoto-signin", BACK = "soraoto-back";
+const PLACE = "soraoto-login";
+/** These are in `localStorage`: a page that comes back may see an old `sessionStorage`, with the question before this one. */
+const ASKED = "soraotoDSL.signin", BACK = "soraotoDSL.back", HOUR = 3600_000;
 /** Whether to sign in on the same screen. Only the app on the Home Screen of an iPhone or iPad does. */
 export const sameScreen = () => (navigator as { standalone?: boolean }).standalone === true && navigator.maxTouchPoints > 1;
 /** The page of Google. A silent one answers at once: with a key, or that it has to ask the user. */
@@ -21,29 +23,30 @@ export interface Answer { held: Held | null; asked: boolean; trouble: Trouble }
 /** Takes the answer out of the address, so that no history and no reload has it. */
 export function takeAnswer(): Answer | null {
   if (!/[#&]state=/.test(location.hash)) return null;
-  const { hash } = location, a = new URLSearchParams(hash.slice(1)), mine = sessionStorage.getItem(ASKED), asked = !!mine && a.get("state") === mine;
+  const { hash } = location, a = new URLSearchParams(hash.slice(1)), mine = localStorage.getItem(ASKED), asked = !!mine && a.get("state") === mine;
   const held = keyIn(hash, asked ? mine : sessionStorage.getItem(PLACE));
   history.replaceState(null, "", location.pathname + location.search);
-  if (asked) sessionStorage.removeItem(ASKED);
+  if (asked) localStorage.removeItem(ASKED);
   if (held) sessionStorage.removeItem(PLACE);
   return { held, asked, trouble: a.has("access_token") ? "scopes" : "failed" };
 }
 /** Where the user was before the page went away to sign in. */
 export interface Place { song: string | null; sample: string | null; welcome: boolean }
-export const keepPlace = (place: Place) => sessionStorage.setItem(BACK, JSON.stringify(place));
-export function takePlace(): Place | null {
-  const kept = sessionStorage.getItem(BACK);
-  sessionStorage.removeItem(BACK);
-  return kept ? JSON.parse(kept) as Place : null;
+export const keepPlace = (place: Place) => localStorage.setItem(BACK, JSON.stringify({ ...place, at: Date.now() }));
+/** A place from a sign-in that the user left long ago does not count. */
+export function takePlace(now = Date.now()): Place | null {
+  const kept = localStorage.getItem(BACK), place = kept ? JSON.parse(kept) as Place & { at: number } : null;
+  localStorage.removeItem(BACK);
+  return place && now - place.at < HOUR ? place : null;
 }
 /** Without Google, the browser would show its own error in the place of the app. */
 async function reached() {
   try { await fetch("https://www.googleapis.com/discovery/v1/apis/drive/v3/rest?fields=id", { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(2000) }); return true; } catch { return false; }
 }
-/** The page that signs in, for a new question. The app itself keeps the question: a browser may not show an isolated page what another page put into `sessionStorage`. */
+/** The page that signs in, for a new question. The app itself keeps the question. */
 export function signInPage(why: Trouble | "" = ""): string {
   const state = crypto.randomUUID();
-  sessionStorage.setItem(ASKED, state);
+  localStorage.setItem(ASKED, state);
   return `signin.html#${new URLSearchParams({ ask: state, why })}`;
 }
 /** Leaves the page that signs in for Google, which asks the user and answers to the app. False when it stays. */

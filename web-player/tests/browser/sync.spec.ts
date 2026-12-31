@@ -141,7 +141,8 @@ test("the next start connects by itself", async ({ context }) => {
 
 test("the app on the Home Screen of an iPhone signs in on the same screen", async ({ context }) => {
   const drive = new FakeDrive(), seen: string[] = [];
-  await context.addInitScript(() => { Object.defineProperty(navigator, "standalone", { value: true }); Object.defineProperty(navigator, "maxTouchPoints", { value: 5 }); });
+  // A page that comes back may see an old `sessionStorage`, so signing in must not need it.
+  await context.addInitScript(() => { sessionStorage.clear(); Object.defineProperty(navigator, "standalone", { value: true }); Object.defineProperty(navigator, "maxTouchPoints", { value: 5 }); });
   await google(context, drive, seen);
   // Google asks the user, who answers as the test says.
   let answer: Record<string, string> = {}; const asked: URLSearchParams[] = [];
@@ -165,7 +166,7 @@ test("the app on the Home Screen of an iPhone signs in on the same screen", asyn
   answer = { access_token: "key", expires_in: "3600", scope }; await go.click(); await mode(page, "synced");
   await expect(page.locator(".welcome")).toHaveCount(0); await expect(page.locator("#tempo")).toHaveValue("91");
   expect(asked.every((q) => !q.has("prompt"))).toBe(true); expect(context.pages().length).toBe(1);
-  expect(await page.evaluate(() => [location.hash, crossOriginIsolated, JSON.stringify({ ...sessionStorage })])).toEqual(["", true, "{}"]);
+  expect(await page.evaluate(() => [location.hash, crossOriginIsolated, Object.keys(localStorage).filter((k) => /signin|back/.test(k)), JSON.stringify({ ...sessionStorage })])).toEqual(["", true, [], "{}"]);
   expect(seen.some((s) => s.includes("gsi/client"))).toBe(false);
 });
 
