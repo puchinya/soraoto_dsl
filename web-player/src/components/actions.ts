@@ -153,7 +153,7 @@ export function useActions() {
       let open: readonly Gone[] | undefined;
       const done = await desk.edit(operation, (n) => said(n ? "soundSetWithout" : "soundSet", { name, sound, n }), undefined, { mend: (s, f, wrong) => removeUnfit(s, f, name, wrong, shared), agree(gone) { if (JSON.stringify(gone) === agreed) return true; open = gone; return false; } });
       if (!open) return done;
-      const list = (["automation", "modulation"] as const).flatMap((kind) => { const all = open!.filter((g) => g.kind === kind).map((g) => g.target); return all.length ? [t(`ask.${kind}`, { list: [...new Set(all)].join(", ") })] : []; });
+      const list = (["automation", "modulation", "output"] as const).flatMap((kind) => { const all = open!.filter((g) => g.kind === kind).map((g) => g.target); return all.length ? [t(`ask.${kind}`, { list: [...new Set(all)].join(", ") })] : []; });
       if (!await desk.ask({ title: t("ask.changeSound", { name, sound }), text: `${t("ask.changeSoundText", { n: open.length })}\n${list.join("\n")}`, ok: t("ask.changeSoundOk"), red: true, fields: [] })) return false;
       // The song may have changed while the question was open. Then it asks again.
       agreed = JSON.stringify(open);

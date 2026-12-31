@@ -32,4 +32,5 @@ The keys are the ones of General MIDI, 35 to 82. Any other key is a closed hat.
 - Each family has `_tune`, `_decay` and `_level`: `DrumMachine.pop { snare_tune: 2  hat_level: -3db }`.
 - Strong hits are louder and brighter. Strong and weak hits make a groove more than `humanize` does.
 - `kit` cannot be automated. For another kit in another section use a second track.
+- Each family is an output, too. `track Drums { sound: DrumMachine.pop  outputs { kick: KickBus } }` with `bus KickBus { effects { Compressor } }` takes the kick out of the track and into that bus. `room`, `drive` and the limit work on each output.
 - `room` is only a short room. For a real reverb, send the track to a bus with `Reverb`.

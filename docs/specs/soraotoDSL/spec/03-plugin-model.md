@@ -2102,10 +2102,20 @@ AudioBusDescriptor {
     required: Bool
 
     supported_layouts: List<ChannelLayout>
+
+    path: String?
 }
 ```
 
-`rendered`は、合成器が先に作った音(§31.16)を受け取る入力である。曲からは接続できない。`renderer`を持つdescriptorは、`rendered`のbusをちょうど1つ持ち、持たないdescriptorは`rendered`のbusを持たない。Hostは、`rendered`のbusを常に有効にし、音がないところは無音にする。
+`rendered`は、合成器が先に作った音(§31.16)を受け取る入力である。曲からは接続できない。`renderer`を持つdescriptorは、mainの出力の分と、`role: aux`の出力ごとに1つの`rendered`のbusを持ち、持たないdescriptorは`rendered`のbusを持たない。Hostは、使う出力の`rendered`のbusだけを有効にし、音がないところは無音にする。
+
+`role: aux`の出力は、曲が別のチャンネルへ送れる、音源の一部の音である(§46.2)。
+
+- `path`を必須とする。曲で使う名前で、`[a-z][a-z0-9_]*`の形とし、Pluginの中で重ならず、`main`でないものとする。ほかのbusには書かない。
+- 1つのPluginに32個までとする。
+- `default_active`と`required`は`false`とする。
+- Hostは、曲が行き先を書いた出力だけを有効にする。Pluginは、有効な出力の音をその出力だけへ書き、有効でない出力の音をmainへ混ぜる(MUST)。どの音も、ちょうど1つの出力に入る。
+- 有効な`aux`の出力があるとき、Hostは`io_mode`を`advanced`とする。`aux`の出力を持つPluginは、`io_modes`に`advanced`を含める。
 
 ## 25.2 ChannelLayout
 

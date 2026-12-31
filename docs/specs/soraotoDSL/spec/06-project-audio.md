@@ -479,6 +479,7 @@ TrackV1 {
 | `pan`、`balance`、`width` | 全部 | 位置と幅(§4) |
 | `effects { ... }` | 全部 | エフェクトの並び(§34.2) |
 | `send { ... }` | master以外 | センド(§46.3) |
+| `outputs { ... }` | track、instrument | 音源の出力の行き先(§46.2) |
 | `duck { ... }` | 全部 | ほかの音に合わせて音量を下げる(§44) |
 | `modulate { ... }` | 全部 | LFOやエンベロープによる変化(§48) |
 | `apply` | track、group | Macro(§19) |
@@ -569,7 +570,7 @@ trackの`sound`に音源を直接書くと、そのtrack専用の実体を作る
 
 ```text
 そのtrackの中:
-    gain、mute、pan、balance、width、effects、send、duck、modulate
+    gain、mute、pan、balance、width、effects、send、outputs、duck、modulate
     音声クリップ
 そのtrackの名前を書く所:
     `duck`の元
@@ -1281,7 +1282,7 @@ track Bass {
 
 1行ごとに、内蔵エフェクト`Sidechain`([標準エフェクト仕様](../../plugins/effects/standard-effects-spec.md)の§5)を1つ、`effects`の後ろに、書いた順に加える。量は`amount`、設定は同名の項目へ渡し、省いた設定はエフェクトの既定値とする。元の信号は、そのチャンネルのPOST_FADER(§46.1)から、`role: sidechain`の入力へつなぐ。
 
-`track.レーン`の信号は、同じ音源でそのレーンの打点だけを鳴らし、同じエフェクトとフェーダーを通した音とする。この信号は、ミックスへ出さない。
+`track.レーン`の信号は、同じ音源でそのレーンの打点だけを鳴らし、同じエフェクトとフェーダーを通した音とする。この信号は、ミックスへ出さない。`outputs`(§46.2)で行き先を分けた打楽器も、この信号に入る。
 
 次はコンパイルエラーとする。
 
@@ -1384,7 +1385,7 @@ master { effects { Limiter } }
 Trackの音声の経路:
 
 ```text
-source clips / instrument output
+source clips / instrument main output
     ↓
 track insert effects
     ↓
@@ -1435,6 +1436,39 @@ Master:
 ```
 
 各track、group、bus、共有音源のmain outputの経路は、ちょうど1つとする。並列の経路にはセンドを使う。
+
+### 音源の出力の行き先
+
+main以外の出力(§25.1の`role: aux`)を持つ音源では、出力ごとに行き先を書ける。
+
+```soraoto
+track Drums {
+  sound: DrumMachine.pop
+  outputs { kick: KickBus  snare: SnareBus }
+}
+bus KickBus { effects { Compressor } }
+bus SnareBus { effects { EQ } }
+```
+
+```text
+outputs { 出力名: 行き先  出力名: 行き先 }
+```
+
+- 左には音源の出力の`path`を、右には`bus`か`group`の名前を書く。複数の出力を同じ行き先へ送れる。
+- 行き先を書いた出力はmainから除き、書いていない出力はmainに入る。
+- 行き先を書いた出力は、書いたチャンネルのinsert effects、gain、pan/balance/width、センド、`duck`、エフェクトのモジュレーションを通らず、行き先のinsert effectsの前で加算する。
+- 書いたチャンネルの`mute`とそのオートメーション、演奏する画面のミュートとソロは、行き先を書いた出力にも効く。
+- 遅延補正は、すべての出力を対象とする。
+
+次はコンパイルエラーとする。
+
+```text
+音源にない出力(ある出力の中の近い名前を示す)
+`main`
+同じ出力の2回目
+`bus`と`group`のほかの行き先
+`sound`のないtrack
+```
 
 `master { ... }`は1つだけ書ける。省くと、設定のないMasterとする。
 
@@ -2436,6 +2470,8 @@ render Stems { tracks: [Drums, Bass, Lead, Vocal]  format: wav }
 | `post_fader`(既定) | faderの後、main outputの前 | 音源(groupとbusでは、入ってくる音の和)、insert effects、gain、pan/balance/width |
 | `pre_fader` | insert effectsの後 | 音源、insert effects |
 | `pre_effects` | insert effectsの前 | 音源 |
+
+行き先を書いた音源の出力(§46.2)は、そのtrackと共有音源のステムに入らず、行き先のステムに入る。
 
 どの位置でも、曲に書いた`mute`とそのオートメーションに従う。演奏する画面のミュートとソロには従わない。
 

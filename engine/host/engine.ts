@@ -147,17 +147,21 @@ function describe(plan: Plan, descriptors: Descriptor[], lanes: (Lanes | null)[]
       const { id, min, max, scale, p: { type } } = parameter(d, path);
       return { step: type !== "float" || undefined, from: lanes[i]?.from[path], id, min, max, log: scale.kind === "log" || undefined, power: scale.kind === "power" ? scale.exponent : undefined, curves: a.curves, lfo: a.lfo };
     });
-    return { events: d.event_buses.find((b) => b.direction === "input")?.id ?? 0, input: input?.id, rendered: d.renderer?.bus_id, output: output.id, merge: !!p.merge, vocal: vocal(d) || undefined, params };
+    return { events: d.event_buses.find((b) => b.direction === "input")?.id ?? 0, input: input?.id, rendered: d.renderer?.bus_id, output: output.id, outputs: p.outputs?.length ? p.outputs.map((id) => [id, renderedFor(d, id) ?? null]) : undefined, merge: !!p.merge, vocal: vocal(d) || undefined, params };
   });
   // The seconds of the phonemes are only for the renderer.
   const tracks = plan.tracks.map((t) => (t.notes.some((n) => n.length > 8) ? { ...t, notes: t.notes.map((n) => (n[7] ? n.slice(0, 8) : n.slice(0, 7))) } : t));
   return { ...plan, plugins, tracks };
 }
 
-/** Audio buses the song uses: the main ones and connected sidechains. */
+/** The input that gets the rendered sound of another output. */
+const renderedFor = (d: Descriptor, output: number) => d.renderer?.outputs?.find((o) => o.bus_id === output)?.rendered_id;
+/** Audio buses the song uses: the main ones, connected sidechains, and the outputs that go their own way. */
 function activeBuses(plan: Plan, d: Descriptor, index: number) {
   const keyed = new Set(plan.edges.filter((e) => e.sidechain?.[0] === index).map((e) => e.sidechain![1]));
-  const buses = d.audio_buses.filter((b) => b.role === "main" || b.role === "rendered" || b.required || keyed.has(b.id));
+  const others = plan.plugins[index].outputs ?? [], used = new Set([d.renderer?.bus_id, ...others, ...others.map((o) => renderedFor(d, o))]);
+  if (others.length && !d.io_modes.includes("advanced")) throw new TypeError(`${d.name} has only one output`);
+  const buses = d.audio_buses.filter((b) => b.role === "main" || used.has(b.id) || b.required || keyed.has(b.id));
   return buses.map((b) => {
     const layout = stereo(b);
     if (!layout) throw new TypeError(`${d.name}: bus ${b.name} has no stereo layout`);

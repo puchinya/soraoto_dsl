@@ -14,6 +14,8 @@ pub struct Part {
     pub at: i64,
     pub length: u32,
     pub channels: [*const f32; 2],
+    /// Output of the plugin that it belongs to: 0 is the main one, and then those of the plan.
+    pub output: u32,
 }
 
 /// Everything that one plugin gets, in the order of `at`. Parts may overlap.
@@ -54,12 +56,13 @@ pub struct Voice {
     /// Project sample at which `now` came, and samples since then.
     place: i64,
     passed: i64,
-    out: Box<Frame>,
+    /// By output.
+    out: Box<[Frame]>,
 }
 
 impl Voice {
-    pub fn new() -> Self {
-        Self { now: null(), before: null(), shift: 0, place: 0, passed: PASSING, out: Box::new(Frame::ZERO) }
+    pub fn new(outputs: usize) -> Self {
+        Self { now: null(), before: null(), shift: 0, place: 0, passed: PASSING, out: (0..outputs).map(|_| Frame::ZERO).collect() }
     }
 
     /// Hears `list` at once, as at the start of a song.
@@ -82,10 +85,10 @@ impl Voice {
     }
 
     pub fn clear(&mut self) {
-        self.out.clear();
+        self.out.iter_mut().for_each(Frame::clear);
     }
-    pub fn frame(&self) -> *const Frame {
-        &raw const *self.out
+    pub fn frame(&self, output: usize) -> *const Frame {
+        &raw const self.out[output]
     }
 
     /// Adds `count` samples from project sample `from` at `offset` of the frame.
@@ -116,7 +119,8 @@ impl Voice {
     }
 }
 
-unsafe fn mix(out: &mut Frame, p: &Part, at: i64, (offset, from, count): (usize, i64, usize), passing: Option<(i64, bool)>) {
+unsafe fn mix(out: &mut [Frame], p: &Part, at: i64, (offset, from, count): (usize, i64, usize), passing: Option<(i64, bool)>) {
+    let Some(out) = out.get_mut(p.output as usize) else { return };
     let first = (at - from).max(0) as usize;
     let last = (at + p.length as i64 - from).min(count as i64) as usize;
     for (o, samples) in out.channels.iter_mut().zip(p.channels) {
@@ -141,14 +145,14 @@ mod tests {
     use alloc::{boxed::Box, vec, vec::Vec};
 
     fn part(at: i64, samples: &'static [f32]) -> Part {
-        Part { at, length: samples.len() as u32, channels: [samples.as_ptr(); 2] }
+        Part { at, length: samples.len() as u32, channels: [samples.as_ptr(); 2], output: 0 }
     }
     fn constant(value: f32, length: usize) -> &'static [f32] {
         Box::leak(vec![value; length].into_boxed_slice())
     }
     /// `turns` are blocks with the lists that come there.
     fn play(first: &Parts, turns: &[(i64, &Parts)], blocks: i64) -> Vec<f32> {
-        let (mut v, mut out, mut list) = (Voice::new(), vec![], first as *const Parts);
+        let (mut v, mut out, mut list) = (Voice::new(1), vec![], first as *const Parts);
         v.begin(first);
         for b in 0..blocks {
             list = turns.iter().find(|t| t.0 == b).map_or(list, |t| t.1);
@@ -159,7 +163,7 @@ mod tests {
             unsafe { v.add(0, at, 50) };
             unsafe { v.add(50, at + 50, FRAMES - 50) };
             v.pass();
-            out.extend(unsafe { &*v.frame() }.channels[1]);
+            out.extend(unsafe { &*v.frame(0) }.channels[1]);
         }
         out
     }
@@ -173,6 +177,17 @@ mod tests {
             let want = (i < 10) as u8 as f32 + (100..1100).contains(&i) as u8 as f32 + 2.0 * (300..400).contains(&i) as u8 as f32 + 4.0 * (i == 350) as u8 as f32;
             assert_eq!(*x, want, "{i}");
         }
+    }
+
+    #[test]
+    fn each_output_gets_its_own_parts() {
+        let list = Parts::new(vec![part(0, constant(1.0, 128)), Part { output: 1, ..part(0, constant(2.0, 128)) }, Part { output: 9, ..part(0, constant(4.0, 128)) }]);
+        let mut v = Voice::new(3);
+        v.begin(&list);
+        v.clear();
+        unsafe { v.add(0, 0, FRAMES) };
+        assert_eq!([0, 1, 2].map(|k| unsafe { &*v.frame(k) }.channels[0][5]), [1.0, 2.0, 0.0]);
+        assert!(unsafe { &*v.frame(2) }.silent);
     }
 
     #[test]

@@ -48,6 +48,8 @@ export type Data = Text | Record | Word & { kind: "data_number" | "constant" } |
 export type Place = Span & { kind: "place"; name: Word; plugin: Word; view?: Record; state?: Record };
 export type Effects = Span & { kind: "effects"; items: (Component | Atom | Ref | Bad)[] };
 export type Send = Span & { kind: "send"; target: Word; amount: Expr; pre: boolean };
+/** An output of the instrument beside the main one, and where it goes. */
+export type Output = Span & { kind: "output"; output: Word; target: Word };
 export type Duck = Span & { kind: "duck"; source: Atom; amount: Expr; settings?: Settings };
 export type Modulation = Span & { kind: "modulation"; target: Atom; amount: Expr; settings: Settings };
 export type MixItem =
@@ -56,6 +58,7 @@ export type MixItem =
   | Span & { kind: "apply"; calls: Call[] }
   | Effects
   | Span & { kind: "sends"; items: (Send | Bad)[] }
+  | Span & { kind: "outputs"; items: (Output | Bad)[] }
   | Span & { kind: "ducks"; items: (Duck | Bad)[] }
   | Span & { kind: "modulations"; items: (Modulation | Bad)[] };
 export type Track = Span & { kind: "track"; name: Word; base?: Word; items: MixItem[] };

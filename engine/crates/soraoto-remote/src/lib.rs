@@ -106,16 +106,16 @@ pub unsafe extern "C" fn soraoto_plugin_process(inst: *mut u8, block: *mut Sorao
     (b.output_events_count, b.output_params_count, b.output_blob_size) = (0, 0, 0);
     (b.asset_requests_count, b.host_requests_count, b.data_exchange_packets_count) = (0, 0, 0);
     let frames = b.num_frames as usize;
-    // Its only input is what was rendered.
-    let rendered = buses(b.audio_inputs_ptr, b.audio_inputs_count).first();
+    // Its inputs are what was rendered, in the order of the outputs.
+    let rendered = buses(b.audio_inputs_ptr, b.audio_inputs_count);
     let channels = |bus: &SoraotoAudioBusBufferV1| from_raw_parts(bus.channels_ptr as usize as *const u32, if bus.channels_ptr == 0 { 0 } else { bus.channel_count as usize });
-    let from = rendered.map_or(&[][..], |r| channels(r));
     let mut silent = true;
     for (n, bus) in buses(b.audio_outputs_ptr, b.audio_outputs_count).iter_mut().enumerate() {
         bus.silence_mask = 0;
+        let from = rendered.get(n).map_or(&[][..], |r| channels(r));
         for (i, c) in channels(bus).iter().enumerate() {
             let to = from_raw_parts_mut(*c as usize as *mut f32, frames);
-            match from.get(i).or(from.last()).filter(|_| n == 0) {
+            match from.get(i).or(from.last()) {
                 Some(p) => to.copy_from_slice(from_raw_parts(*p as usize as *const f32, frames)),
                 None => to.fill(0.0),
             }

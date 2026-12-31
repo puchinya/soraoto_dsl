@@ -26,6 +26,16 @@ When in doubt, begin near -15 dB and stop where you only just notice it. That so
 > [!TIP]
 > A reverb or echo on a bus needs its mix at 100%. The buses from the menu begin that way.
 
+## Split the outputs of an instrument {#outputs}
+
+You can shape one part of an instrument in a channel of its own, for example to compress only the kick. This works with instruments that have several outputs, such as [DrumMachine](drummachine.md#outputs).
+
+1. Click the header of the track and open :icon-track: **Track settings**.
+2. Under **Multi-output**, choose where the sound goes. **New bus** makes a bus and connects it.
+3. Set the effects and the volume of that bus.
+
+The sound no longer plays in the track itself. Choose **Main** to bring it back.
+
 ## Turn a sound down while another plays {#ducking}
 
 If the bass goes down for the moment of each kick, the two do not clash, and the lows are clear. This is called ducking.

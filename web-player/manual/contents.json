@@ -778,7 +778,9 @@
               "送り",
               "送り先",
               "プリフェーダー",
-              "ポストフェーダー"
+              "ポストフェーダー",
+              "マルチ出力",
+              "パラアウト"
             ],
             "en": [
               "reverb",
@@ -787,7 +789,9 @@
               "ducking",
               "sidechain",
               "routing",
-              "connections"
+              "connections",
+              "multi-output",
+              "outputs"
             ]
           }
         },
@@ -2584,6 +2588,7 @@
           "words": {
             "ja": [
               "send",
+              "outputs",
               "duck",
               "pre",
               "ダッキング",
@@ -2591,6 +2596,7 @@
             ],
             "en": [
               "send",
+              "outputs",
               "duck",
               "pre",
               "ducking",

@@ -18,7 +18,7 @@ interface Job { key: string; request: RenderRequest; wants: Set<Want> }
 export class Kept {
   #all = new Map<string, Rendered>(); #bytes = 0; #most: number;
   constructor(most = MOST_KEPT) { this.#most = most; }
-  static size = (s: Rendered) => s.audio.reduce((n, c) => n + c.byteLength, 0);
+  static size = (s: Rendered) => [s, ...(s.outputs ?? [])].reduce((n, { audio }) => audio.reduce((m, c) => m + c.byteLength, n), 0);
   get bytes() { return this.#bytes; }
   get(key: string) { const s = this.#all.get(key); if (s) { this.#all.delete(key); this.#all.set(key, s); } return s; }
   set(key: string, sound: Rendered) {

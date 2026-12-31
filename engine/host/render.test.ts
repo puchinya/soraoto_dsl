@@ -276,6 +276,24 @@ await Promise.all([
   check("a module sounds and looks the same alone and in a package", same(a.sound, b.sound) && peak(a.sound[0]) > 0.01 && a.screen === b.screen && a.screen.length > 100);
 }
 {
+  // The hiss of the voice goes to a channel of its own.
+  const split = (made: Made, gain = 0): Made => ({ ...made, plan: { ...made.plan, master: 3, channels: [...made.plan.channels.slice(0, 2), { id: "hiss" }, { id: "master" }], edges: [{ id: "a", from: 0, to: 3 }, { id: "b", from: 1, to: 3 }, { id: "c", from: 0, output: 4, to: 2 }, { id: "d", from: 2, to: 3, gain }], plugins: [{ outputs: [4] }, {}] } as Plan });
+  const together = (await rendered(silent))[0], open = (await rendered(split(silent)))[0], closed = (await rendered(split(silent, -200)))[0], apart = (a: Float32Array, b: Float32Array) => peak(a.map((v, i) => v - b[i]));
+  check("an output of a renderer goes its own way", apart(together, open) < 1e-6 && peak(closed, 192000 - 2400, 192000) < 1e-6 && peak(open, 192000 - 2400, 192000) > 0.03, apart(together, open));
+  check("identical samples: an output of its own", (await Promise.all((["shared", "isolated"] as const).map((memory) => rendered(split(base), { memory })))).every((x, _, all) => same(x, all[0])));
+  const on = await createEngine({ alone: ALONE, engine, relay, workers: 4 }), s = await on.load(silent.plan, silent.sources), next = split(silent), asked = [0];
+  try {
+    await s.ahead();
+    asked[0] = on.renderers.requests;
+    for (const { plan, sources } of [next, silent]) { await s.update(plan, sources); await s.ahead(); asked.push(on.renderers.requests); }
+    check("a phrase is made again for other outputs, and not for ones that it had", asked.join() === "4,8,8", asked);
+  } finally { await s.dispose(); }
+  const wrong = await rendered(split(song([[0, ["elsewhere", "a"]]]))).then(() => "", (x) => String(x.message));
+  check("an output that nobody asked for is a failure", /the output 9, which nobody asked for/.test(wrong), wrong);
+  const own = descriptorOf(code), told = (change: (d: any) => void) => { const d = structuredClone(own); change(d); try { checkRenderer(d, files); return true; } catch { return false; } }, aux = (d: any) => d.audio_buses.find((b: any) => b.id === 4);
+  check("outputs that are not described well are refused", told(() => {}) && ![(d: any) => { delete aux(d).path; }, (d: any) => { aux(d).path = "main"; }, (d: any) => { aux(d).default_active = true; }, (d: any) => { delete d.renderer.outputs; }, (d: any) => { d.renderer.outputs[0].rendered_id = 3; }].some(told));
+}
+{
   // Nothing runs that was not allowed, and broken packages are refused.
   const refused = async (source: Partial<Source>) => { const made = song(four); Object.assign(made.sources[0], source); return e.load(made.plan, made.sources).then(() => "", (x) => String(x.message)); };
   { const own = descriptorOf(code), told = (timeline: any) => { try { checkRenderer({ ...own, renderer: { ...own.renderer!, timeline } }, files); return true; } catch { return false; } }; check("a renderer says what it needs of the tempo", [undefined, null, "none", "tempo", "position"].every(told) && !told("bar")); }

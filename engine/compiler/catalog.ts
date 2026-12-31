@@ -39,6 +39,8 @@ export interface CatalogEntry {
   presets_about?: Record<string, string>;
   /** What each preset is good for, as far as its author says so. */
   presets_traits?: Record<string, PresetTraits>;
+  /** The outputs beside the main one: their audio buses, and what a song calls them. */
+  outputs?: { id: number; path: string; name: string }[];
   /** ID of the audio bus that listens to another channel. */
   sidechain?: number;
   /** Whether its phonemes can be moved (spec §31.16). */
@@ -93,9 +95,10 @@ export function catalogEntry(d: any, module: string, presets: CatalogEntry["pres
     ...(p.read_only && { readOnly: true }), ...(p.hidden && { hidden: true }), ...(p.description && { description: p.description }), ...(p.enum_descriptions && { values_about: p.enum_descriptions }),
   }));
   const told = (d.factory_presets ?? []).flatMap((p: any) => (p.meta?.comment ? [[p.meta.name, p.meta.comment]] : [])), key = d.audio_buses.find((b: any) => b.direction === "input" && b.role === "sidechain");
+  const others = d.audio_buses.filter((b: any) => b.direction === "output" && b.role === "aux").map(({ id, path, name }: any) => ({ id, path, name }));
   const programs = new Map<number, any>((d.program_lists ?? []).flatMap((l: any) => l.programs ?? []).map((p: any) => [p.id, p]));
   const traits = (d.factory_presets ?? []).flatMap((p: any) => { const t = p.meta?.name ? traitsOf({ ...p.meta, attributes: programs.get(p.id)?.attributes }) : undefined; return t ? [[p.meta.name, t]] : []; });
-  return { id: d.id, module, kind: d.kinds[0], parameters, presets, ...(told.length && { presets_about: Object.fromEntries(told) }), ...(traits.length && { presets_traits: Object.fromEntries(traits) }), ...(key && { sidechain: key.id }), ...(d.renderer?.phonemes && { phonemes: true }), ...(d.state_targets?.includes("song") && { state: true }),
+  return { id: d.id, module, kind: d.kinds[0], parameters, presets, ...(told.length && { presets_about: Object.fromEntries(told) }), ...(traits.length && { presets_traits: Object.fromEntries(traits) }), ...(others.length && { outputs: others }), ...(key && { sidechain: key.id }), ...(d.renderer?.phonemes && { phonemes: true }), ...(d.state_targets?.includes("song") && { state: true }),
     about: { name: d.name, version: d.version, vendor: d.vendor, ...(d.homepage && { homepage: d.homepage }), ...(d.description && { description: d.description }) },
     ...(d.tags?.length && { tags: d.tags }),
     ...(d.license && { licenses: [d.license, ...(d.third_party ?? [])] }),

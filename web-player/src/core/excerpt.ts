@@ -12,7 +12,7 @@ export interface ExcerptLine { of: string; line: number; text: string }
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** `Chorus 2` is the second time that Chorus plays, and is written once. */
 const named = <T>(list: readonly T[], name: string, of: (x: T) => string) => list.find((x) => of(x) === name) ?? list.find((x) => same(of(x), name)) ?? list.find((x) => same(of(x), name.replace(/ \d+$/, "")));
-const EFFECTS = ["effects", "sends", "ducks", "modulations"];
+const EFFECTS = ["effects", "sends", "outputs", "ducks", "modulations"];
 
 /** What was asked for, in the order of the song. Or the names that are there. */
 export function excerpt(source: string, { section, track, part }: Asked): { lines: ExcerptLine[]; plays_in?: string[] } | { error: string; names: string[] } {

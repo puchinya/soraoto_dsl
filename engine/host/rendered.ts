@@ -22,11 +22,11 @@ interface Placed extends Phrase { key: string }
 /** Seconds of sound that one part of a picture shows. */
 const PEAK = 0.005;
 /** Sound in the memory of the engine. */
-interface Stored { at: number; bytes: number; length: number; lead: number; right: number; phonemes?: Sound["phonemes"]; peaks?: Float32Array }
+interface Stored { at: number; bytes: number; length: number; lead: number; right: number; /** Of the other outputs by their bus. */ others: { bus: number; at: number; bytes: number; length: number; right: number }[]; phonemes?: Sound["phonemes"]; peaks?: Float32Array }
 /** Sound of the song before an edit, which stays until that of the phrases in its place is there. `track` is the ID of its track. */
 interface Old { track: string; at: number; end: number; beat: number; key: string }
 /** What one plugin of a plan sings. `list` is what the engine has. */
-export interface Voice { singer: Singer; phrases: Placed[]; tracks: string[]; old: Old[]; list: number }
+export interface Voice { singer: Singer; phrases: Placed[]; tracks: string[]; /** Buses of the other outputs. */ outputs: number[]; old: Old[]; list: number }
 /** `song` is a plan that the engine has read, and `lists` belongs to it as long as it does not play. */
 export interface Prepared { voices: (Voice | undefined)[] }
 
@@ -61,7 +61,7 @@ export class Rendered {
         const files = part.files.filter((f) => f.slot), from = part.renderer!, sourceOf = (id: string) => JSON.stringify([d.id, id, files.map((f) => [f.slot, f.name, f.sha256])]), source = sourceOf(from.id), better = ("port" in from && from.also || []).map(sourceOf);
         // Far away more than one can work at once.
         const renderer = this.#renderers.get("port" in from ? `${part.id} ${source}` : source, { timeout: d.renderer.timeout_ms, files: async () => ("port" in from ? { port: await from.port(), sampleRate: this.#rate, files: files.map(({ slot, name, size, sha256 }) => ({ slot: slot!, name, size, sha256 })) } : { package: new Map([...from.files].filter(([p]) => /^(renderer|resources)\//.test(p))), own: new Map(await Promise.all(files.map(async (f) => [`${f.slot}/${f.name}`, await f.body()] as const))) }) });
-        const singer: Singer = { id: part.id, name: d.name, d, renderer, params: part.params, state: part.state, files, source, leave: renderer.use() }, voice: Voice = { singer, phrases: [], tracks: plan.tracks.map((t, k) => t.id ?? String(k)), old: [], list: 0 };
+        const singer: Singer = { id: part.id, name: d.name, d, renderer, params: part.params, state: part.state, files, source, leave: renderer.use() }, voice: Voice = { singer, phrases: [], tracks: plan.tracks.map((t, k) => t.id ?? String(k)), outputs: plan.plugins[i].outputs ?? [], old: [], list: 0 };
         made.voices[i] = voice;
         voice.phrases = await Promise.all(phrasesOf(plan, i, d, part, clock).map(async (p) => {
           const text = JSON.stringify(p.request), keys = await Promise.all([...better, source].map((s) => hash(s + text)));
@@ -125,11 +125,16 @@ export class Rendered {
   // The memory of the engine
 
   #alloc(size: number, align: number) { const p = this.#x.engine_alloc(size, align) >>> 0; if (!p) throw new RangeError("out of memory"); return p; }
-  #store(key: string, { audio, lead, phonemes }: Sound) {
+  #store(key: string, { audio, lead, phonemes, outputs = [] }: Sound) {
     if (this.#sounds.has(key)) return;
-    const length = audio[0].length, bytes = Math.max(4, length * 4 * audio.length), at = this.#alloc(bytes, 16);
-    audio.forEach((c, i) => new Float32Array(this.#memory.buffer, at + i * length * 4, length).set(c));
-    this.#sounds.set(key, { at, bytes, length, lead, right: at + (audio.length - 1) * length * 4, ...(phonemes && { phonemes, peaks: this.#peaks(audio) }) });
+    const put = (audio: Float32Array[]) => {
+      const length = audio[0].length, bytes = Math.max(4, length * 4 * audio.length), at = this.#alloc(bytes, 16);
+      audio.forEach((c, i) => new Float32Array(this.#memory.buffer, at + i * length * 4, length).set(c));
+      return { at, bytes, length, right: at + (audio.length - 1) * length * 4 };
+    }, others: Stored["others"] = [], main = put(audio);
+    try { for (const { bus_id, audio } of outputs) others.push({ bus: bus_id, ...put(audio) }); }
+    catch (e) { for (const s of [main, ...others]) this.#x.engine_free(s.at, s.bytes, 16); throw e; }
+    this.#sounds.set(key, { ...main, others, lead, ...(phonemes && { phonemes, peaks: this.#peaks(audio) }) });
   }
   #peaks(audio: Float32Array[]) {
     const size = Math.round(PEAK * this.#rate), out = new Float32Array(Math.ceil(audio[0].length / size));
@@ -161,14 +166,16 @@ export class Rendered {
     const { phrases } = voice;
     for (const { key } of phrases) if (!this.#sounds.has(key)) { const sound = this.#renderers.kept.get(key); if (sound) this.#store(key, sound); }
     voice.old = voice.old.filter((o) => this.#sounds.has(o.key) && this.#stands(o, voice));
-    const there: { key: string; at: number }[] = [...phrases.filter((p) => this.#sounds.has(p.key)), ...voice.old], at = this.#alloc(Math.max(1, there.length) * PART, 8), view = new DataView(this.#memory.buffer, at, there.length * PART);
-    there.forEach((p, i) => {
-      const s = this.#sounds.get(p.key)!, o = i * PART;
-      view.setBigInt64(o, BigInt(p.at - s.lead), true);
-      [s.length, s.at, s.right].forEach((v, k) => view.setUint32(o + 8 + k * 4, v, true));
+    const there: { key: string; at: number }[] = [...phrases.filter((p) => this.#sounds.has(p.key)), ...voice.old];
+    // The number of an output is its place in the plan. Old sound of one that the song does not use any more is not heard.
+    const parts = there.flatMap((p) => { const s = this.#sounds.get(p.key)!, at = p.at - s.lead; return [{ ...s, at, left: s.at, output: 0 }, ...s.others.map((o) => ({ ...o, at, left: o.at, output: voice.outputs.indexOf(o.bus) + 1 })).filter((o) => o.output)]; });
+    const at = this.#alloc(Math.max(1, parts.length) * PART, 8), view = new DataView(this.#memory.buffer, at, parts.length * PART);
+    parts.forEach((p, i) => {
+      view.setBigInt64(i * PART, BigInt(p.at), true);
+      [p.length, p.left, p.right, p.output].forEach((v, k) => view.setUint32(i * PART + 8 + k * 4, v, true));
     });
-    const list = this.#x.engine_parts(at, there.length) >>> 0;
-    this.#x.engine_free(at, Math.max(1, there.length) * PART, 8);
+    const list = this.#x.engine_parts(at, parts.length) >>> 0;
+    this.#x.engine_free(at, Math.max(1, parts.length) * PART, 8);
     this.#lists.set(list, there.map((p) => p.key));
     return list;
   }
@@ -193,7 +200,7 @@ export class Rendered {
   }
   #sweep() {
     const used = new Set([...this.#lists.values()].flat());
-    for (const [key, s] of this.#sounds) if (!used.has(key)) { this.#x.engine_free(s.at, s.bytes, 16); this.#sounds.delete(key); }
+    for (const [key, s] of this.#sounds) if (!used.has(key)) { for (const p of [s, ...s.others]) this.#x.engine_free(p.at, p.bytes, 16); this.#sounds.delete(key); }
   }
 
   // Sound that comes while the song plays
@@ -208,7 +215,7 @@ export class Rendered {
       this.restart(0);
     }
     const { at: left, length } = this.#ring, right = left + length * 4, n = Math.ceil(LASTS * this.#rate / length), at = this.#alloc(n * PART, 8), view = new DataView(this.#memory.buffer, at, n * PART);
-    for (let i = 0; i < n; i++) { view.setBigInt64(i * PART, BigInt(i * length), true); [length, left, right].forEach((v, k) => view.setUint32(i * PART + 8 + k * 4, v, true)); }
+    for (let i = 0; i < n; i++) { view.setBigInt64(i * PART, BigInt(i * length), true); [length, left, right, 0].forEach((v, k) => view.setUint32(i * PART + 8 + k * 4, v, true)); }
     const list = this.#x.engine_parts(at, n) >>> 0;
     this.#x.engine_free(at, n * PART, 8);
     this.#lists.set(list, []);

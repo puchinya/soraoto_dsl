@@ -39,6 +39,8 @@ pub struct Channel {
 pub struct Edge {
     pub id: String,
     pub from: usize,
+    /// Another output bus of the instrument of `from`, whose sound goes past the inserts and the fader.
+    pub output: Option<u32>,
     pub to: Target,
     /// Taps the signal before the fader.
     pub pre: bool,
@@ -115,6 +117,8 @@ pub struct Plugin {
     /// Bus with the sound that the host has made before.
     pub rendered_bus: Option<u32>,
     pub output_bus: u32,
+    /// The other outputs that edges take, each with the bus that gets the sound made for it before.
+    pub outputs: Vec<(u32, Option<u32>)>,
     /// Notes of the same pitch share one physical key.
     pub merge: bool,
     /// Gets the words under its notes.
@@ -287,11 +291,12 @@ fn channel(r: &mut Reader) -> Option<Channel> {
 }
 
 fn edge(r: &mut Reader) -> Option<Edge> {
-    let (mut id, mut from, mut to, mut pre, mut gain) = (String::new(), None, None, false, Curve::constant(0.0));
+    let (mut id, mut from, mut output, mut to, mut pre, mut gain) = (String::new(), None, None, None, false, Curve::constant(0.0));
     fields(r, |key, r| {
         match key {
             b"id" => id = text(r)?,
             b"from" => from = Some(index(r)?),
+            b"output" => output = Some(r.u32()?),
             b"to" => to = Some(Target::Channel(index(r)?)),
             b"sidechain" => to = (r.array()? == 2).then_some(Target::Sidechain(index(r)?, r.u32()?)),
             b"pre" => pre = r.bool()?,
@@ -300,7 +305,7 @@ fn edge(r: &mut Reader) -> Option<Edge> {
         }
         Some(())
     })?;
-    Some(Edge { id, from: from?, to: to?, pre, gain })
+    Some(Edge { id, from: from?, output, to: to?, pre, gain })
 }
 
 fn tap(r: &mut Reader) -> Option<Tap> {
@@ -357,6 +362,7 @@ fn plugin(r: &mut Reader) -> Option<Plugin> {
             b"input" => p.input_bus = Some(r.u32()?),
             b"rendered" => p.rendered_bus = Some(r.u32()?),
             b"output" => p.output_bus = r.u32()?,
+            b"outputs" => p.outputs = list(r, |r| (r.array()? == 2).then_some((r.u32()?, maybe(r, |r| r.u32())?)))?,
             b"merge" => p.merge = r.bool()?,
             b"vocal" => p.vocal = r.bool()?,
             b"params" => p.params = list(r, param)?,

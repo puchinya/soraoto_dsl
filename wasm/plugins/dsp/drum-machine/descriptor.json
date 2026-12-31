@@ -66,6 +66,126 @@
      ]
     }
    ]
+  },
+  {
+   "id": 3,
+   "path": "kick",
+   "name": "Kick",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "aux",
+   "sample_semantics": "audio",
+   "default_active": false,
+   "required": false,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "path": "snare",
+   "name": "Snare",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "aux",
+   "sample_semantics": "audio",
+   "default_active": false,
+   "required": false,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "path": "hat",
+   "name": "Hi-Hat",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "aux",
+   "sample_semantics": "audio",
+   "default_active": false,
+   "required": false,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "path": "tom",
+   "name": "Toms",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "aux",
+   "sample_semantics": "audio",
+   "default_active": false,
+   "required": false,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "path": "cymbal",
+   "name": "Cymbals",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "aux",
+   "sample_semantics": "audio",
+   "default_active": false,
+   "required": false,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "path": "perc",
+   "name": "Percussion",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "aux",
+   "sample_semantics": "audio",
+   "default_active": false,
+   "required": false,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
   }
  ],
  "event_buses": [

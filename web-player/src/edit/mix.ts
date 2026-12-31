@@ -5,12 +5,13 @@ import { type Change, append, indent, insert, refuse, replace, strike, textOf } 
 import { type Channel, type Song, channelOf, channelsOf, nameOf, sectionsOf, walk } from "./tree.ts";
 
 type Effects = A.Effects;
-type Blocks = "effects" | "sends" | "ducks";
+type Blocks = "effects" | "sends" | "ducks" | "outputs";
 export const soundOf = (c: Channel) => { const s = itemOf(c, "sound"); return s?.kind === "setting" ? s.value : undefined; };
-const blocks = (c: Channel, kind: Blocks) => (c.items as { kind: string }[]).filter((i) => i.kind === kind) as (Effects | Extract<A.MixItem, { kind: "sends" | "ducks" }>)[];
+const blocks = (c: Channel, kind: Blocks) => (c.items as { kind: string }[]).filter((i) => i.kind === kind) as (Effects | Extract<A.MixItem, { kind: "sends" | "ducks" | "outputs" }>)[];
 export const effectsOf = (c: Channel) => (blocks(c, "effects") as Effects[]).flatMap((b) => b.items);
 export const sendsOf = (c: Channel) => blocks(c, "sends").flatMap((b) => b.items as (A.Send | A.Bad)[]).filter((i) => i.kind === "send");
 export const ducksOf = (c: Channel) => blocks(c, "ducks").flatMap((b) => b.items as (A.Duck | A.Bad)[]).filter((i) => i.kind === "duck");
+export const outputsOf = (c: Channel) => blocks(c, "outputs").flatMap((b) => b.items as (A.Output | A.Bad)[]).filter((i) => i.kind === "output");
 /** Name of an effect as the song writes it, without its preset. */
 export const effectName = (e: Effects["items"][number]) => (e.kind === "component" ? e.path.text : e.kind === "ref" ? `$${e.name}` : e.kind === "bad" ? "" : e.text);
 
@@ -22,8 +23,8 @@ export function setSound(source: string, channel: Channel, text: string): Change
 }
 /** What an edit takes out besides what it was asked for. */
 export interface Mended { changes: Change[]; gone: Gone[] }
-export interface Gone { kind: "automation" | "modulation"; target: string }
-/** Takes out what moves the sound of a channel and has a mistake, as its new sound has no such parameter or another range. `shared`: the channel plays the sound of another one, and no curve of its own stays. */
+export interface Gone { kind: "automation" | "modulation" | "output"; target: string }
+/** Takes out what moves the sound of a channel or leads its outputs elsewhere and has a mistake, as its new sound has no such parameter, output or range. `shared`: the channel plays the sound of another one, and no curve of its own stays. */
 export function removeUnfit(source: string, file: Song, name: string, wrong: readonly A.Span[], shared = false): Mended {
   // A track that begins with this one has its sound, too.
   const names = new Set([name]), all = channelsOf(file), out: Change[] = [];
@@ -34,6 +35,11 @@ export function removeUnfit(source: string, file: Song, name: string, wrong: rea
   const unfit = (at: A.Span) => { let bad = within(at); walk(at, (n) => { if (n.kind === "ref") bad ||= lets.some((l) => l.name.text === n.name && within(l)); }); return bad; };
   const gone: Gone[] = [];
   for (const c of all) if (names.has(nameOf(c))) for (const b of c.items) {
+    if (b.kind === "outputs") {
+      const bad = b.items.filter((i) => i.kind === "output" && within(i));
+      for (const i of bad) if (i.kind === "output") gone.push({ kind: "output", target: `${nameOf(c)}.${i.output.text}` });
+      out.push(...(bad.length && bad.length === b.items.length ? strike(source, b) : bad.flatMap((i) => strike(source, i))));
+    }
     if (b.kind !== "modulations") continue;
     const bad = b.items.filter((i) => i.kind === "modulation" && i.target.text.startsWith("sound.") && unfit(i));
     for (const i of bad) if (i.kind === "modulation") gone.push({ kind: "modulation", target: `${nameOf(c)}.${i.target.text}` });
@@ -50,7 +56,7 @@ export function removeUnfit(source: string, file: Song, name: string, wrong: rea
 export function addEntry(source: string, channel: Channel, kind: Blocks, text: string): Change[] {
   const block = blocks(channel, kind).at(-1), last = block?.items.at(-1);
   if (last) return insert(last.to, source.slice(block!.from, last.from).includes("\n") ? `\n${indent(source, last.from)}${text}` : `  ${text}`);
-  const word = { effects: "effects", sends: "send", ducks: "duck" }[kind], whole = kind === "effects" ? `${word} {\n  ${text}\n}` : `${word} { ${text} }`;
+  const word = { effects: "effects", sends: "send", ducks: "duck", outputs: "outputs" }[kind], whole = kind === "effects" ? `${word} {\n  ${text}\n}` : `${word} { ${text} }`;
   return block ? replace(block, whole.replaceAll("\n", `\n${indent(source, block.from)}`)) : append(source, channel, whole);
 }
 /** Takes an entry out, and its block with the last one. */
@@ -79,6 +85,12 @@ export function setSend(source: string, channel: Channel, bus: string, amount: s
   if (amount === null) return s ? removeEntry(source, channel, "sends", blocks(channel, "sends").flatMap((b) => b.items as A.Span[]).indexOf(s)) : [];
   const text = `${bus}: ${amount}${pre ? " pre" : ""}`;
   return s ? replace(s, text) : addEntry(source, channel, "sends", text);
+}
+/** Leads an output of the instrument into a bus or a group, or back into the main one. */
+export function setOutput(source: string, channel: Channel, output: string, to: string | null): Change[] {
+  const o = outputsOf(channel).find((x) => x.output.text === output);
+  if (to === null) return o ? removeEntry(source, channel, "outputs", blocks(channel, "outputs").flatMap((b) => b.items as A.Span[]).indexOf(o)) : [];
+  return o ? replace(o.target, to) : addEntry(source, channel, "outputs", `${output}: ${to}`);
 }
 export function setDuck(source: string, channel: Channel, from: string, amount: string | null): Change[] {
   const d = ducksOf(channel).find((x) => x.source.text === from);

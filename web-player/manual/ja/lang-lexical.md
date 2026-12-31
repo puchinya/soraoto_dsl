@@ -48,7 +48,7 @@
 | 曲の部品 | `track` `group` `bus` `master` `instrument` `section` `arrangement` `macro` `let` `import` `plugin` `from` `render` `export` |
 | 断片 | `notes` `drums` `chords` `lyrics` `curve` `effects` |
 | パートの中 | `loop` `bar` `pickup` `voice` `voicing` `free` `audio` `takes` `chord` |
-| ミックス | `send` `duck` `modulate` `apply` `humanize` |
+| ミックス | `send` `outputs` `duck` `modulate` `apply` `humanize` |
 | 式 | `if` `else` `match` `with` `return` `_` |
 | まだ使えない | `tab` `strum` `component` |
 

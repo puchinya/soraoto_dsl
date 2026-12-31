@@ -21,6 +21,10 @@ trait Processor: Send {
     fn event(&mut self, _kind: u16, _id: u64, _pitch: f64, _velocity: f32) {}
     fn param(&mut self, _value: f64) {}
     fn frame(&mut self, input: [[f32; 2]; 2]) -> [f32; 2];
+    /// The same frame of the second output.
+    fn other(&mut self) -> [f32; 2] {
+        [0.0; 2]
+    }
     fn reset(&mut self);
     fn latency(&self) -> u32 {
         0
@@ -106,6 +110,41 @@ impl Processor for Counter {
     }
 }
 
+/// The sound of another one on the second output, and silence on the main one.
+struct Aside(Synth, [f32; 2]);
+impl Processor for Aside {
+    fn event(&mut self, kind: u16, id: u64, pitch: f64, velocity: f32) {
+        self.0.event(kind, id, pitch, velocity);
+    }
+    fn frame(&mut self, input: [[f32; 2]; 2]) -> [f32; 2] {
+        self.1 = self.0.frame(input);
+        [0.0; 2]
+    }
+    fn other(&mut self) -> [f32; 2] {
+        self.1
+    }
+    fn reset(&mut self) {
+        self.0.reset();
+    }
+    fn quiet(&self) -> bool {
+        self.0.quiet()
+    }
+}
+
+/// `Counter` with twice its frame on both sides of the second output.
+struct Twice(Counter);
+impl Processor for Twice {
+    fn frame(&mut self, input: [[f32; 2]; 2]) -> [f32; 2] {
+        self.0.frame(input)
+    }
+    fn other(&mut self) -> [f32; 2] {
+        [self.0 .0 as f32 / 5e5; 2]
+    }
+    fn reset(&mut self) {
+        self.0.reset();
+    }
+}
+
 /// Main input on the left, sidechain on the right.
 struct Compare;
 impl Processor for Compare {
@@ -175,7 +214,7 @@ impl Host {
         // Fails when two threads use one instance.
         let mut p = self.plugins[plugin].try_lock().expect("an instance is used by one worker at a time");
         // SAFETY: the engine keeps the buffers valid during the call.
-        let (inputs, out) = unsafe { (call.inputs.iter().map(|(b, f)| (*b, &**f)).collect::<Vec<_>>(), &mut *call.output.1) };
+        let (inputs, out) = unsafe { (call.inputs.iter().map(|(b, f)| (*b, &**f)).collect::<Vec<_>>(), &mut *call.outputs[0].1) };
         assert!(call.frames > 0 && call.offset + call.frames <= FRAMES as u32);
         let (mut events, mut params) = (call.events.iter().peekable(), call.params.iter().peekable());
         for i in 0..call.frames {
@@ -193,6 +232,11 @@ impl Host {
             }
             let y = p.frame(x);
             (out.channels[0][k], out.channels[1][k]) = (y[0], y[1]);
+            for (bus, frame) in &call.outputs[1..] {
+                assert_eq!(*bus, 7);
+                let (y, frame) = (p.other(), unsafe { &mut **frame });
+                (frame.channels[0][k], frame.channels[1][k]) = (y[0], y[1]);
+            }
         }
         assert!(events.next().is_none() && params.next().is_none());
         Ok(p.quiet())
@@ -240,7 +284,7 @@ fn channel(id: &str, source: Option<usize>, inserts: &[usize]) -> Channel {
     Channel { id: id.into(), source, inserts: inserts.to_vec(), gain: Curve::constant(0.0), balance: Curve::constant(0.0), width: Curve::constant(1.0) }
 }
 fn edge(id: &str, from: usize, to: usize) -> Edge {
-    Edge { id: id.into(), from, to: Target::Channel(to), pre: false, gain: Curve::constant(0.0) }
+    Edge { id: id.into(), from, output: None, to: Target::Channel(to), pre: false, gain: Curve::constant(0.0) }
 }
 fn note(beat: f64, length: f64, pitch: f64, velocity: f32) -> Note {
     Note { beat, length, pitch, velocity, channel: 0xffff, articulation: 0, expressions: vec![], lyric: None }
@@ -258,7 +302,7 @@ fn pedal(curves: Vec<Curve>) -> Param {
 impl Song {
     /// 120 bpm, so one beat is 24000 samples. Every plugin has input bus 1, sidechain bus 2 and output bus 3.
     fn new(channels: Vec<Channel>, edges: Vec<Edge>, tracks: Vec<Track>, make: impl Fn() -> Vec<Box<dyn Processor>> + 'static) -> Self {
-        let plugins = make().iter().map(|_| Plugin { event_bus: 0, input_bus: Some(1), rendered_bus: None, output_bus: 3, merge: true, vocal: false, params: vec![] }).collect();
+        let plugins = make().iter().map(|_| Plugin { event_bus: 0, input_bus: Some(1), rendered_bus: None, output_bus: 3, outputs: vec![], merge: true, vocal: false, params: vec![] }).collect();
         let tempo = vec![Tempo { beat: 0.0, end_beat: f64::INFINITY, bpm: 120.0, end_bpm: 120.0, shape: Shape::Step }];
         let master = channels.len() - 1;
         Self { plan: Plan { tempo, meter: vec![], length: 8.0, channels, master, edges, plugins, tracks, clips: vec![], taps: vec![] }, sounds: vec![], make: Box::new(make) }
@@ -729,6 +773,61 @@ fn stopping_fades_and_a_missing_block_counts() {
     });
 }
 
+/// Sends the second output of the instrument of channel 0 to channel `to`.
+fn aside(mut song: Song, to: usize) -> Song {
+    song.plan.plugins[0].outputs = vec![(7, None)];
+    song.plan.edges.push(Edge { output: Some(7), ..edge("aside", 0, to) });
+    song
+}
+
+#[test]
+fn another_output_goes_past_the_channel_and_is_aligned() {
+    let song = |gain: f64| {
+        let mut channels = vec![channel("drums", Some(0), &[1]), channel("bus", None, &[]), channel("master", None, &[])];
+        channels[0].gain = Curve::constant(gain);
+        aside(Song::new(channels, vec![edge("a", 0, 2), edge("b", 1, 2)], vec![], || vec![Box::new(Twice(Counter(0))), Echo::new(100, 0, 0.0)]), 1)
+    };
+    for (gain, want) in [(0.0, [3.0, 1.0]), (-200.0, [2.0, 2.0])] {
+        let out = song(gain).render(2, 0, None, 40);
+        for (i, x) in out.iter().enumerate().skip(1) {
+            // The latency is computed ahead in whole blocks.
+            let n = (i + 1 + FRAMES - 100) as f32 / 1e6;
+            assert!((x[0] - want[0] * n).abs() < 1e-7 && (x[1] - want[1] * n).abs() < 1e-7, "{i}: {x:?}, {n}");
+        }
+    }
+}
+
+#[test]
+fn another_output_is_played_like_the_main_one() {
+    // The last note changes. It comes long after the edit, as how far the engine has worked ahead differs each time.
+    let notes = |last: f64| [(0.0, 60.0), (0.2, 64.0), (0.4, 67.0), (3.0, last)].map(|(beat, key)| note(beat, 0.5, key, 0.8)).to_vec();
+    let main = |last| Song::new(vec![channel("a", Some(0), &[]), channel("bus", None, &[]), channel("master", None, &[])], vec![edge("a", 0, 1), edge("b", 1, 2)], vec![Track { channel: Some(0), ..track("t", 0, notes(last)) }], || vec![Box::new(Synth::default())]);
+    let other = |last| aside(Song::new(vec![channel("a", Some(0), &[]), channel("bus", None, &[]), channel("master", None, &[])], vec![edge("a", 0, 2), edge("b", 1, 2)], vec![Track { channel: Some(0), ..track("t", 0, notes(last)) }], || vec![Box::new(Aside(Synth::default(), [0.0; 2]))]), 1);
+    let (old, new) = (69.0, 72.0);
+    let cycle = Some((0, 9600));
+    let played = main(old).render(1, 0, cycle, 200);
+    assert!(loudest(&played) > 0.05);
+    for workers in 1..=3 {
+        assert!(bits(&other(old).render(workers, 0, cycle, 200)) == bits(&played));
+    }
+    // An edit that keeps the instance, and one that lets it ring beside a new one.
+    let edited = edit(&other(old), &other(new), &[Some(0)], 2, None, 40, 800).0;
+    assert!(bits(&edited) == bits(&main(new).render(1, 0, None, 800)) && bits(&edited) != bits(&main(old).render(1, 0, None, 800)));
+    let ring = |a: &Song, b: &Song| replace(a, b, &[None], &[(0, 0)], 2, None, 40, 200).0;
+    let (a, b) = (ring(&other(old), &other(old)), ring(&main(old), &main(old)));
+    assert!(loudest(&a) > 0.05 && difference(&a, &b) < 1e-6);
+}
+
+#[test]
+fn a_mute_closes_the_other_outputs() {
+    let song = aside(Song::new(vec![channel("drums", Some(0), &[]), channel("bus", None, &[]), channel("master", None, &[])], vec![edge("a", 0, 2), edge("b", 1, 2)], vec![Track { channel: Some(0), ..track("t", 0, vec![]) }], || vec![Box::new(Twice(Counter(0)))]), 1);
+    song.run(2, |e, h| {
+        e.set_audible(|_| false);
+        e.start(h, 0, None, 40).unwrap();
+        assert_eq!(loudest(&pull(e, h, 40)), 0.0);
+    });
+}
+
 #[test]
 fn invalid_plans_are_rejected() {
     let make = || vec![Box::new(Counter(0)) as Box<dyn Processor>];
@@ -747,6 +846,7 @@ fn invalid_plans_are_rejected() {
         &|p| p.channels[1].source = Some(0),
         &|p| p.channels[0].source = None,
         &|p| p.master = 3,
+        &|p| p.edges[0].output = Some(7),
         &|p| p.tracks.push(track("x", 4, vec![])),
         &|p| p.tempo.clear(),
     ] {

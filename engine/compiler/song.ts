@@ -165,6 +165,8 @@ export interface Channel {
   effects: Device[];
   /** Ducking stands after the effects, one behind another. */
   ducks: { device: Device; from: string; lane?: string }[];
+  /** Outputs of the instrument that do not go into the channel. `id` is the audio bus. */
+  outputs: { output: string; id: number; to: string; sources: Source[] }[];
   sends: { to: string; gain: number; pre: boolean; sources: Source[] }[];
   automation: { target: Target; segments: Segment[] }[];
   modulation: Modulation[];

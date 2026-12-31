@@ -259,6 +259,26 @@ const catalog = makeCatalog(), enveloped = (amount: string) => {
 check("envelopes render", opened.peak > 0.01 && opened.finite && opened.steady && !opened.status.faults && (await render(enveloped("0hz"))).hash !== opened.hash, `peak ${opened.peak.toFixed(3)}`);
 for (const [name, options] of [["2 workers", { workers: 2 }], ["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]] as [string, Options][]) check(`identical samples: envelopes, ${name}`, (await render(enveloped("3khz"), options)).hash === opened.hash);
 
+// Outputs of an instrument that go their own way (spec §46.2).
+{
+  const drums = (outputs: string, more = "") => {
+    const { song: s, diagnostics } = compile(`track Drums { sound: DrumMachine.pop { room: 0.4 output_gain: 0.02 } ${more} ${outputs} }\ngroup Kit { }\nbus Kicks { }\nsection A 1 { Drums { Kick: x...x...x...x... | Snare: ....x.......x... | Hat: x.x.x.x.x.x.x.x. | } }`, { catalog });
+    if (diagnostics.length) throw new Error(diagnostics[0].message);
+    const { plan, sources } = buildPlan(s, Object.values(catalog));
+    return { plan, sources: sources.map(({ params }) => ({ module: drum, params })) };
+  }, sound = async (made: { plan: any; sources: any[] }) => {
+    const e = await createEngine({ engine, relay, workers: 2 }), s = await e.load(made.plan, made.sources), out: number[] = [];
+    await s.render({ onBlock(l) { out.push(...l); } });
+    await s.dispose();
+    return out;
+  }, split = "outputs { kick: Kicks hat: Kit }", loudest = (x: number[]) => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0), [whole, routed, faded, muted] = await Promise.all([drums(""), drums(split), drums(split, "gain: -96db"), drums(split, "mute: true")].map(sound));
+  const apart = loudest(whole.map((v, i) => v - routed[i])) / loudest(whole);
+  check("outputs of drums add up to the whole", loudest(whole) > 1e-3 && apart < 0.01, `${apart} of the peak`);
+  check("the fader of the track does not reach them, but its mute does", loudest(faded) > 0.3 * loudest(whole) && loudest(muted) === 0, `${loudest(faded) / loudest(whole)}`);
+  const once = await render(drums(split));
+  for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]] as [string, Options][]) check(`identical samples: outputs, ${name}`, (await render(drums(split), options)).hash === once.hash);
+}
+
 if (alone) {
   for (const [name, made] of [["envelopes", enveloped("3khz")], ["a song", big], ["built-in effects", effects], ["drum machines", kits], ["synthesizers", synths]] as const) check(`threads give the same samples: ${name}`, (await render(made, { on: false, workers: 4 })).hash === (await render(made, { memory: "isolated" })).hash);
   // A plugin that never ends takes the thread with it. The page goes on, and the next song gets another thread.
