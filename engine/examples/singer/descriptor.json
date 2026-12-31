@@ -81,6 +81,45 @@
      ]
     }
    ]
+  },
+  {
+   "id": 4,
+   "path": "hiss",
+   "name": "Hiss",
+   "unit_id": 0,
+   "direction": "output",
+   "role": "aux",
+   "sample_semantics": "audio",
+   "default_active": false,
+   "required": false,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "name": "Hiss of the voice",
+   "unit_id": 0,
+   "direction": "input",
+   "role": "rendered",
+   "sample_semantics": "audio",
+   "default_active": false,
+   "required": false,
+   "supported_layouts": [
+    {
+     "kind": "speakers",
+     "channels": [
+      "L",
+      "R"
+     ]
+    }
+   ]
   }
  ],
  "event_buses": [
@@ -206,6 +245,12 @@
  "max_data_exchange_packets_per_block": 0,
  "renderer": {
   "bus_id": 3,
+  "outputs": [
+   {
+    "bus_id": 4,
+    "rendered_id": 5
+   }
+  ],
   "parameters": [
    2
   ],

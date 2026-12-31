@@ -167,6 +167,25 @@ arrangement { A }
   assert.deepEqual([errors(patch(text, shared.changes)), shared.gone.map((g) => g.target)], [[], ["Lead.sound.filter_cutoff", "Lead.gain"]]);
 });
 
+test("outputs of an instrument", () => {
+  const drums = (f: Song) => channelOf(f, "Drums"), ways = (s: string) => make(s).song.channels.find((c) => c.name === "Drums")!.outputs.map((o) => [o.output, o.to]);
+  const one = edit((s, f) => M.setOutput(s, drums(f), "kick", "Room")), two = edit((s, f) => M.setOutput(s, drums(f), "hat", "Room"), one);
+  assert.match(two, /outputs \{ kick: Room  hat: Room \}/);
+  assert.deepEqual([ways(one), ways(two)], [[["kick", "Room"]], [["kick", "Room"], ["hat", "Room"]]]);
+  // A new bus comes in the same step.
+  const fresh = edit((s, f) => [...M.setOutput(s, drums(f), "kick", "Kick"), ...S.addBus(s, f, "Kick")], two);
+  assert.deepEqual([ways(fresh), errors(fresh)], [[["kick", "Kick"], ["hat", "Room"]], []]);
+  // The name of an output is not that of a channel.
+  assert.match(edit((s, f) => S.rename(f, "channel", "Kick", "hat"), fresh), /outputs \{ kick: hat  hat: Room \}/);
+  assert.match(edit((s, f) => S.removeChannel(s, f, "Room"), fresh), /outputs \{ kick: Kick \}/);
+  const back = edit((s, f) => M.setOutput(s, drums(f), "kick", null), one);
+  assert.deepEqual([ways(back), /outputs/.test(back)], [[], false]);
+  assert.equal(edit((s, f) => M.setOutput(s, drums(f), "kick", null)), SONG);
+  // Another sound has other outputs.
+  const text = patch(one, M.setSound(one, drums(parse(one).file), "SuperSynth.ep_keys")), { changes, gone } = M.removeUnfit(text, parse(text).file, "Drums", make(text).diagnostics.filter((d) => d.severity === "error"));
+  assert.deepEqual([gone, /outputs/.test(patch(text, changes))], [[{ kind: "output", target: "Drums.kick" }], false]);
+});
+
 test("tracks, sections and their order", () => {
   assert.match(edit((s, f) => S.addTrack(s, f, "Pad", "SuperSynth.warm_pad")), /\n\}\n\ntrack Pad \{\n {2}sound: SuperSynth\.warm_pad\n\}\nbus Room/);
   assert.match(edit((s, f) => S.addBus(s, f, "Echo", "StereoDelay")), /bus Echo/);

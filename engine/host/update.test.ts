@@ -100,6 +100,29 @@ for (const memory of ["shared", "isolated"]) jobs.push((async () => {
     check(`${memory}: edits of every kind do not click`, faults === 0 && steady(s) && steps < jump * 1.05, `${underruns} underruns, slowest ${slowest.toFixed(0)} ms, steps ${steps.toFixed(4)}, without edits ${jump.toFixed(4)}`);
     check(`${memory}: no trap`, (await s.dispose()).length === 0);
   }
+  {
+    // The kick goes to a bus, to another one and back, while it sounds.
+    const beat = (to?: number): Made => ({
+      sources: [{ id: "drums", module: drum, preset: "studio" }],
+      plan: {
+        tempo: [[0, null, 120, 120, 0]], length: 24, master: 3, plugins: [to === undefined ? {} : { outputs: [3] }],
+        channels: ["drums", "one", "two", "master"].map((id, i) => ({ id, ...(!i && { source: 0 }) })),
+        edges: [0, 1, 2].map((from) => ({ id: `m${from}`, from, to: 3 })).concat(to === undefined ? [] : [{ id: "kick", from: 0, output: 3, to } as any]),
+        tracks: [{ id: "drums", instrument: 0, channel: 0, notes: Array.from({ length: 48 }, (_, k) => [k / 2, 0.1, 36, 0.7, 0xffff, 0, []]) }],
+      },
+    });
+    const { s, heard, until } = await playing(beat(), memory), loud: number[] = [];
+    for (const to of [1, 2, undefined, 2, undefined]) {
+      const next = beat(to);
+      await s.update(next.plan, placed(next, memory));
+      // A kick comes every 12,000 samples. No two of them are the same, but one that is missing or sounds twice is far off.
+      await until(s.status().position + 26000);
+      loud.push(Math.max(...heard.slice(-12000).map(Math.abs)));
+    }
+    const { faults } = s.status();
+    check(`${memory}: an output that goes elsewhere is heard on`, faults === 0 && steady(s) && Math.min(...loud) > 0.7 * Math.max(...loud) && Math.max(...loud) > 0.05, `${loud.map((x) => x.toFixed(3)).join(" ")}, ${s.status().underruns} underruns`);
+    check(`${memory}: and nothing of it traps`, (await s.dispose()).length === 0);
+  }
 })());
 
 jobs.push((async () => {

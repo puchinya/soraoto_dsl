@@ -49,6 +49,13 @@ const NOTES = "@1 c4 | c4 |";
   assert.ok(plan.channels.every((c) => !c.inserts!.length));
   assert.deepEqual(plan.tempo, [[0, null, 60, 60, 0]]); assert.equal(plan.length, 8);
 }
+{ // Outputs of an instrument go past its channel, but not past its mute. A lane that only ducks has none.
+  const made = make(`track Drums { sound: DrumMachine gain: -6db outputs { snare: Kit kick: Kicks } } bus Kicks { } group Kit { track P { sound: SuperSynth.ep_keys duck { Drums.Kick: -6db } } }
+    section A 1 { P { @1 c4 | } Drums { @4 Kick: x... | } } section B 1 { P { @1 c4 | } Drums { @4 Kick: x... | } Drums.mute { true } } arrangement { A B }`), { plan, at, plugin } = made, split = plan.edges.filter((e) => e.output !== undefined);
+  assert.deepEqual(split.map((e) => [e.id, e.from, e.output, e.to]), [["Drums.snare->Kit", at("Drums"), 4, at("Kit")], ["Drums.kick->Kicks", at("Drums"), 3, at("Kicks")]]);
+  assert.deepEqual(keys(split[0].gain).filter(([b]) => b === 0 || b === 4).map((k) => k[1]).filter((v, i, all) => v !== all[i - 1]), [0, -200]);
+  assert.deepEqual([plan.plugins[plugin("Drums/instrument")].outputs, plan.plugins[plugin("Drums.Kick/instrument")].outputs], [[3, 4], undefined]);
+}
 { // Stems follow the mutes of the song wherever they are taken.
   const made = make(`track P { sound: SuperSynth.ep_keys } bus Echo { mute: true gain: -3db }
     section A 1 { P { @1 c4 | } } section B 1 { P { @1 c4 | } P.mute { true } } arrangement { A B }`), before = withTaps(made, ["Echo", "P"], "pre_fader").taps!, after = withTaps(made, ["P"], "post_fader").taps!;

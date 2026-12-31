@@ -1,5 +1,6 @@
 // What a plugin says about itself, and the settings that an instance begins with.
 import { Float, decode } from "./cbor.ts";
+import { othersOf } from "./others.ts";
 import type { AudioBus, Descriptor, Parameter, Value } from "./types.ts";
 
 /** Frames of a block. */
@@ -50,6 +51,8 @@ export const usualBuses = (d: Descriptor) => d.audio_buses.filter((b) => b.requi
 export const vocal = (d: Descriptor) => !!d.event_buses.find((b) => b.direction === "input")?.dialects?.includes("soraoto-vocal-v1");
 /** Throws when the renderer of a descriptor cannot be used, or when a package has none for it (spec §31.16). `far`: it is not in the package. */
 export function checkRenderer(d: Descriptor, files: Pick<ReadonlyMap<string, unknown>, "has"> | "far" | undefined) {
+  const others = othersOf(d);
+  if (others.length > 32 || others.some((b, i) => !/^[a-z][a-z0-9_]*$/.test(b.path ?? "") || b.path === "main" || b.default_active || b.required || others.findIndex((o) => o.path === b.path) !== i)) throw new TypeError(`the outputs of ${d.name} are not described well`);
   const r = d.renderer, buses = d.audio_buses.filter((b) => b.role === "rendered"), whole = (v: unknown, most: number) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= most;
   if (!r) {
     if (buses.length) throw new TypeError(`${d.name} has a rendered bus without a renderer`);
@@ -58,7 +61,8 @@ export function checkRenderer(d: Descriptor, files: Pick<ReadonlyMap<string, unk
   }
   if (files !== "far" && !files?.has("renderer/main.js")) throw new TypeError(`${d.name} needs a renderer, and there is no renderer/main.js`);
   const known = Array.isArray(r.parameters) && r.parameters.every((id) => d.parameters.some((p) => p.id === id));
-  if (buses.length !== 1 || buses[0].id !== r.bus_id || buses[0].direction !== "input" || !known || !whole(r.control_hz, 1000) || !whole(r.timeout_ms, 600_000) || !["none", "tempo", "position"].includes(r.timeline) || ![undefined, null, true, false].includes(r.phonemes)) throw new TypeError(`the renderer of ${d.name} is not described well`);
+  const pairs = r.outputs ?? [], same = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x)) && new Set(a).size === a.length;
+  if (!Array.isArray(pairs) || !same(buses.map((b) => b.id), [r.bus_id, ...pairs.map((p) => p.rendered_id)]) || !same(others.map((b) => b.id), pairs.map((p) => p.bus_id)) || buses.some((b) => b.direction !== "input") || !known || !whole(r.control_hz, 1000) || !whole(r.timeout_ms, 600_000) || !["none", "tempo", "position"].includes(r.timeline) || ![undefined, null, true, false].includes(r.phonemes)) throw new TypeError(`the renderer of ${d.name} is not described well`);
 }
 
 /** `PluginConfigV1` of an instance that sounds. */

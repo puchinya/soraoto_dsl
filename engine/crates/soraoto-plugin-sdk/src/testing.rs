@@ -67,7 +67,14 @@ pub fn promises<P: Plugin>(ids: &[(u32, f32)], input: u32, output: u32, most: f3
 impl<P: Plugin> Rig<P> {
     /// Every parameter has its default.
     pub fn new(sample_rate: f32) -> Self {
-        let config = Config { sample_rate, max_frames: FRAMES as u32, offline: true, editor: false, state_bytes: 0, spare_bytes: 0, fixed: [&[]; 11] };
+        Self::with_buses(sample_rate, &[])
+    }
+    /// A song uses these audio buses. IDs are below 24.
+    pub fn with_buses(sample_rate: f32, ids: &[u32]) -> Self {
+        let buses: Vec<u8> = std::iter::once(0x80 | ids.len() as u8).chain(ids.iter().flat_map(|id| [&[0xa1, 0x66], &b"bus_id"[..], &[*id as u8]].concat())).collect();
+        let mut fixed: [&[u8]; 11] = [&[]; 11];
+        fixed[4] = &buses;
+        let config = Config { sample_rate, max_frames: FRAMES as u32, offline: true, editor: false, state_bytes: 0, spare_bytes: 0, fixed };
         let bytes = P::heap_bytes(&config);
         let mut heap = vec![0u128; bytes.div_ceil(16)];
         let mut plugin = P::new(&config, &mut Heap { at: heap.as_mut_ptr().cast(), left: bytes });
@@ -91,15 +98,21 @@ impl<P: Plugin> Rig<P> {
 
     /// Renders all of the input, given as bus ID and channels, block by block.
     pub fn run(&mut self, inputs: &[(u32, &Stereo)], output: u32) -> Stereo {
+        let [out] = self.run_outputs(inputs, [output]);
+        out
+    }
+    /// The same with several outputs.
+    pub fn run_outputs<const N: usize>(&mut self, inputs: &[(u32, &Stereo)], outputs: [u32; N]) -> [Stereo; N] {
         let frames = inputs[0].1[0].len();
-        let mut out = [vec![0.0; frames], vec![0.0; frames]];
+        // What the plugin does not write is seen.
+        let mut out = [(); N].map(|_| [vec![f32::NAN; frames], vec![f32::NAN; frames]]);
         for at in (0..frames).step_by(FRAMES) {
             // The plugin only reads its inputs.
             let bus = |(id, c): &(u32, &Stereo)| StereoBus { id: *id, channels: [0, 1].map(|i| c[i][at..].as_ptr().cast_mut()) };
             let inputs: Vec<_> = inputs.iter().map(bus).collect();
-            let output = [StereoBus { id: output, channels: [0, 1].map(|i| out[i][at..].as_mut_ptr()) }];
+            let outputs: Vec<_> = outputs.iter().zip(&mut out).map(|(id, o)| StereoBus { id: *id, channels: [0, 1].map(|i| o[i][at..].as_mut_ptr()) }).collect();
             self.plugin.position(Place { sample: self.at + at as i64, beat: None });
-            self.plugin.process(&mut Audio { inputs: Buses::Stereo(&inputs), outputs: Buses::Stereo(&output), offset: 0, frames: FRAMES.min(frames - at) });
+            self.plugin.process(&mut Audio { inputs: Buses::Stereo(&inputs), outputs: Buses::Stereo(&outputs), offset: 0, frames: FRAMES.min(frames - at) });
         }
         self.at += frames as i64;
         out

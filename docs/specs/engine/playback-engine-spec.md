@@ -72,8 +72,8 @@ planは、DSLの文法に依存しない曲の表現である。
 | `length` | 曲の長さ(拍) |
 | `channels` | `{ id, source, inserts, gain, balance, width }`。トラック、共有音源、バス、マスターのすべて。`source`は音源のプラグイン、`gain`はdB |
 | `master` | マスターのチャンネル |
-| `edges` | `{ id, from, to, pre, gain }`。主な経路とセンド。`to`の代わりに`sidechain: [プラグイン, バスID]`を書くとサイドチェーンになる |
-| `plugins` | `{ merge, automation }`。`load`の第2引数と同じ順。`merge`は、同じ鍵を1つとして扱う |
+| `edges` | `{ id, from, output, to, pre, gain }`。主な経路とセンド。`output`を書くと、`from`の音源のそのバスIDの出力を、チャンネルを通さずに`to`へ送る。`to`の代わりに`sidechain: [プラグイン, バスID]`を書くとサイドチェーンになる |
+| `plugins` | `{ merge, automation, outputs }`。`outputs`は、`edges`が使うmain以外の出力のバスIDで、小さい順。`load`の第2引数と同じ順。`merge`は、同じ鍵を1つとして扱う |
 | `tracks` | `{ id, instrument, channel, bend, notes }`。複数のトラックが同じ`instrument`を指せる。`channel`は、そのトラック専用のチャンネル |
 | `notes` | `[拍, 長さ, 音高, ベロシティ, チャンネル(なしは65535), 奏法, [[音符の始まりからの拍, 種類, 値], …], 歌詞]`の列。歌詞は省ける。`[組の番号, 組の中の位置, 組の音符の数, 印(1 = 語の終わり、2 = フレーズの始まり、4 = フレーズの終わり), 表示, 読み, 言語]` |
 
@@ -268,7 +268,7 @@ Cross-Origin-Embedder-Policy: require-corp
 - ステレオの配置を持たないPlugin
 - Host機能(`soraoto_host_v1`)を必要とするPlugin
 
-Pluginの音声出力はmainだけを使う。ChannelMixer、FeedbackDelay、形式の変換([共通仕様](../soraotoDSL/spec/06-project-audio.md)の§65.2、§65.8〜65.10)は、まだない。録音とライブ演奏の入力には対応しない。
+ChannelMixer、FeedbackDelay、形式の変換([共通仕様](../soraotoDSL/spec/06-project-audio.md)の§65.2、§65.8〜65.10)は、まだない。録音とライブ演奏の入力には対応しない。
 
 ## 13. 適合
 
@@ -278,6 +278,7 @@ Pluginの音声出力はmainだけを使う。ChannelMixer、FeedbackDelay、形
 | メモリの方式 | 同梱の全Pluginで、`shared`と`isolated`のPCMが一致する |
 | 計算の方式 | 複数のスレッドと1つのスレッドで、描画のPCMが一致する |
 | 無加工のミックス | §2.1の1トラックの出力が、入力とPCM一致する |
+| 複数の出力 | 行き先を書いた出力が、mainから除かれ、ほかの経路と遅延が揃い、`mute`とミュートとソロに従う |
 | 共有音源 | 2トラックに分けた曲と、同じイベントを1トラックに置いた曲のPCMが一致する |
 | シーク | 2秒以内に始まった音が、通し再生と基準内で一致する |
 | ループ | 境界に欠けと重複がない |

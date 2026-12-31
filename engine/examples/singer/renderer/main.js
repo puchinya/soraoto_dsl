@@ -21,7 +21,7 @@ function placed(notes, long) {
 export default async function create(host) {
   const { release, hiss } = JSON.parse(new TextDecoder().decode(await host.read("renderer/voice.json")));
   return {
-    async render({ sample_rate, length, notes, parameters, state }, { signal, progress }) {
+    async render({ sample_rate, length, notes, parameters, state, outputs }, { signal, progress }) {
       const said = (text) => notes.some((n) => n.lyric?.reading === text);
       if (said("fail")) throw new Error("this word cannot be sung");
       if (said("crash")) { setTimeout(() => { throw new Error("crashed"); }); await new Promise(() => {}); }
@@ -35,7 +35,9 @@ export default async function create(host) {
       if (said("misplaced")) sung[0].end = sung[0].start - 1;
       // A simple generator, so that the same request always gives the same sound.
       let seed = 1;
-      for (const p of sung) if (p.phoneme === "s") for (let i = p.start; i < p.end; i++) { seed = Math.imul(seed, 48271) & 0x7fffffff; out[lead + i] += 0.05 * (seed / 0x40000000 - 1); }
+      // The hiss goes to its own output when the song has one for it.
+      const apart = outputs.includes(4), hissing = apart ? new Float32Array(out.length) : out;
+      for (const p of sung) if (p.phoneme === "s") for (let i = p.start; i < p.end; i++) { seed = Math.imul(seed, 48271) & 0x7fffffff; hissing[lead + i] += 0.05 * (seed / 0x40000000 - 1); }
       const tension = parameters.find((p) => p.id === 2);
       for (const [n, { pitch, velocity, curves }] of notes.entries()) {
         // The last phoneme of a note is the one with a pitch.
@@ -50,7 +52,7 @@ export default async function create(host) {
         }
       }
       progress(1);
-      return { audio: [out], lead, ...(!said("unplaced") && { phonemes: sung }) };
+      return { audio: [out], lead, ...(apart && { outputs: said("elsewhere") ? [{ bus_id: 9, audio: [hissing] }] : [{ bus_id: 4, audio: [hissing] }] }), ...(!said("unplaced") && { phonemes: sung }) };
     },
   };
 }

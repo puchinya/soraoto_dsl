@@ -294,6 +294,9 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
   const named = new Map(song.channels.map((c) => [c.name, c])), routed = song.channels.map((c) => ({ c, ...strip(c, c.name) }));
   plan.master = channels.get(MASTER)!;
   for (const { c, at, silenced, curve } of routed) {
+    // The fader does not reach them, but the mute does.
+    for (const o of c.outputs) plan.edges.push({ id: `${c.name}.${o.output}->${o.to}`, from: at, output: o.id, to: channels.get(o.to)!, gain: silenced(0) });
+    if (c.outputs.length) plan.plugins[instruments.get(c.name)!].outputs = c.outputs.map((o) => o.id).sort((a, b) => a - b);
     if (c.to !== undefined) plan.edges.push({ id: `${c.name}->${c.to}`, from: at, to: channels.get(c.to)! });
     for (const s of c.sends) {
       const gain = curve("send", s.gain, s.to);

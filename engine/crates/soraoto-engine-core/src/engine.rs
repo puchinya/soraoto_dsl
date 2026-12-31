@@ -66,7 +66,8 @@ pub struct Call<'a> {
     pub offset: u32,
     /// Bus ID and buffer. The buffers stay valid and unchanged during the call.
     pub inputs: &'a [(u32, *const Frame)],
-    pub output: (u32, *mut Frame),
+    /// The main output, then the others that are used.
+    pub outputs: &'a [(u32, *mut Frame)],
     pub events: &'a [Event],
     pub params: &'a [Point],
     /// Letters that events point to.
@@ -141,7 +142,6 @@ struct Instrument {
     events: Vec<Event>,
     points: Vec<Point>,
     text: Vec<u8>,
-    output_bus: u32,
 }
 
 /// An instance that another one has taken the place of. It gets no new input, and rings on beside it.
@@ -152,7 +152,9 @@ struct Ringing {
     inputs: Vec<(u32, *const Frame)>,
     silence: Box<Frame>,
     voice: Voice,
-    out: Box<Frame>,
+    /// By output, and the same for the calls.
+    outs: Box<[Frame]>,
+    outputs: Vec<(u32, *mut Frame)>,
     /// Project sample, which goes on without loops.
     at: i64,
     /// Samples until it is cut off. The last ones fade out.
@@ -165,6 +167,7 @@ struct State {
     plugin: Option<Instrument>,
     /// Buffers of the current call, by input.
     calls: Vec<(u32, *const Frame)>,
+    outputs: Vec<(u32, *mut Frame)>,
     voice: Voice,
     started: bool,
     wraps: u32,
@@ -238,13 +241,14 @@ impl Past<'_> {
         });
     }
 }
-// SAFETY: the pointers in `calls` are only used during the block that wrote them, those in `Ringing::inputs` point to
+// SAFETY: the pointers in `calls` and `outputs` are only used during the block that wrote them, those in `Ringing` point to
 // its own frames, and those in `Voice` to lists that `Engine::set_rendered` keeps valid.
 unsafe impl Send for State {}
 
 /// Sound that the host makes before it is needed.
 struct Rendered {
-    bus: u32,
+    /// Outputs, each with the input that has the sound for it.
+    buses: Vec<(usize, u32)>,
     /// The list that the host has given last, and the only one that is heard, or null as long as another one is too.
     next: AtomicPtr<Parts>,
     heard: AtomicPtr<Parts>,
@@ -268,6 +272,8 @@ struct Node {
     state: Guarded<State>,
     /// Slot `q % DEPTH` is written while computing block `q` and read by consumers until all have finished `q`.
     out: Box<[Guarded<Frame>]>,
+    /// The same for the other outputs of a plugin.
+    others: Vec<Box<[Guarded<Frame>]>>,
 }
 
 /// Written by `start` only, while every worker is parked and the sink is faded out.
@@ -462,13 +468,17 @@ impl Song {
             let mut lanes: Vec<_> = p.params.iter().map(|p| (Lane::new(p, &time), f64::NAN)).collect();
             lanes.sort_by_key(|(l, _)| l.id);
             let points: usize = lanes.iter().map(|(l, _)| l.capacity(FRAMES as i64)).sum();
-            Instrument { player: Player::new(&score), events: Vec::with_capacity(score.capacity()), points: Vec::with_capacity(points.max(256)), text: Vec::with_capacity(score.text_capacity()), score, lanes, output_bus: p.output_bus }
+            Instrument { player: Player::new(&score), events: Vec::with_capacity(score.capacity()), points: Vec::with_capacity(points.max(256)), text: Vec::with_capacity(score.text_capacity()), score, lanes }
         });
         Ok(Self { instruments: instruments.collect(), rendered: alloc::vec![null(); plan.plugins.len()], sounds: alloc::vec![Sound { channels: [null(); 2], frames: 0 }; plan.clips.iter().map(|c| c.audio + 1).max().unwrap_or(0)], plan, time, sample_rate })
     }
 
     pub fn plugins(&self) -> usize {
         self.instruments.len()
+    }
+    /// Number of outputs of a plugin that sound.
+    pub fn outputs(&self, plugin: usize) -> usize {
+        1 + self.plan.plugins[plugin].outputs.len()
     }
     /// Most events, parameter points and bytes of text in one call of a plugin, with room for edits.
     pub fn capacity(&self, plugin: usize) -> [usize; 3] {
@@ -512,18 +522,20 @@ impl Net {
                 _ => None,
             };
             let sound = match &n.kind {
-                Kind::Plugin { plugin, .. } => plan.plugins[*plugin].rendered_bus.map(|bus| Rendered { bus, next: AtomicPtr::new(rendered[*plugin].cast_mut()), heard: AtomicPtr::new(null_mut()) }),
+                Kind::Plugin { plugin, .. } => plan.plugins[*plugin].rendered_bus.map(|bus| Rendered { buses: core::iter::once((0, bus)).chain(plan.plugins[*plugin].outputs.iter().enumerate().filter_map(|(k, o)| Some((k + 1, o.1?)))).collect(), next: AtomicPtr::new(rendered[*plugin].cast_mut()), heard: AtomicPtr::new(null_mut()) }),
                 _ => None,
             };
             let clips = match n.kind {
                 Kind::Clips(c) => Clips::new(plan.clips.iter().filter(|x| x.channel == c), &sounds, &time, sample_rate),
                 _ => Clips::default(),
             };
+            let outputs = if let Kind::Plugin { outputs, .. } = &n.kind { outputs.len() } else { 1 };
             let state = State {
                 delays: n.inputs.iter().map(|i| (i.delay > 0).then(|| Delay::new(i.delay))).collect(),
                 plugin,
-                calls: Vec::with_capacity(n.inputs.len() + 1),
-                voice: Voice::new(),
+                calls: Vec::with_capacity(n.inputs.len() + outputs),
+                outputs: Vec::with_capacity(outputs),
+                voice: Voice::new(outputs),
                 started: false,
                 wraps: 0,
                 asleep: false,
@@ -548,6 +560,7 @@ impl Net {
                 rank: n.rank,
                 state: Guarded::new(state),
                 out: all(DEPTH as usize, || Guarded::new(Frame::ZERO)),
+                others: (1..outputs).map(|_| all(DEPTH as usize, || Guarded::new(Frame::ZERO))).collect(),
             }
         });
         let nodes: Vec<Node> = nodes.collect();
@@ -583,15 +596,21 @@ impl Net {
 }
 
 impl Ringing {
-    /// Adds the block to `out` and counts it.
-    fn fade(&mut self, out: &mut Frame) {
+    /// Adds the block to `outputs`, which has the same ones, and counts it.
+    ///
+    /// # Safety
+    /// Nothing else uses the frames.
+    unsafe fn fade(&mut self, outputs: &[(u32, *mut Frame)]) {
         let left = if self.left < 0 { i64::MAX } else { self.left };
-        for (o, x) in out.channels.iter_mut().zip(&self.out.channels) {
-            for i in 0..FRAMES {
-                o[i] += x[i] * ((left - i as i64) as f32 / GLIDE as f32).clamp(0.0, 1.0);
+        for ((_, to), from) in outputs.iter().zip(&self.outs) {
+            let to = &mut **to;
+            for (o, x) in to.channels.iter_mut().zip(&from.channels) {
+                for i in 0..FRAMES {
+                    o[i] += x[i] * ((left - i as i64) as f32 / GLIDE as f32).clamp(0.0, 1.0);
+                }
             }
+            to.silent = false;
         }
-        out.silent = false;
         self.left = (self.left - FRAMES as i64).max(0);
     }
 }
@@ -690,7 +709,7 @@ impl Engine {
             }
             s.ramps.iter_mut().for_each(|r| *r = None);
             s.plugin.iter_mut().flat_map(|p| &p.lanes).for_each(|(l, _)| l.settle());
-            if let Kind::Mix(Some(Fader { channel, .. })) | Kind::Clips(channel) = &n.kind {
+            if let Kind::Mix(Some(Fader { channel, .. })) | Kind::Clips(channel) | Kind::Output { channel, .. } = &n.kind {
                 s.open = if net.closed[*channel].load(Relaxed) { 0.0 } else { 1.0 };
             }
             if let Kind::Plugin { plugin, .. } = n.kind {
@@ -877,6 +896,7 @@ impl Engine {
             Role::Sum(c) => channel(c).map(Role::Sum),
             Role::Clips(c) => channel(c).map(Role::Clips),
             Role::Key(p, bus) => reuse[p].map(|p| Role::Key(p, bus)),
+            Role::Output(p, bus) => reuse[p].map(|p| Role::Output(p, bus)),
             Role::Tap(_) => None,
         };
         let from: Vec<_> = net.nodes.iter().map(|n| role(n.role).and_then(|r| old.nodes.iter().position(|o| o.role == r))).collect();
@@ -1011,12 +1031,14 @@ impl Engine {
                             p.player.enter(&p.score, if same { at } else { net.time.sample(old.time.musical(at).beat) });
                         }
                         let silence = Box::new(Frame::ZERO);
-                        let voice = core::mem::replace(&mut state.voice, Voice::new());
-                        let Kind::Plugin { buses, .. } = &was.kind else { continue };
-                        let own = was.rendered.as_ref().map(|r| (r.bus, voice.frame()));
+                        let voice = core::mem::replace(&mut state.voice, Voice::new(1));
+                        let Kind::Plugin { buses, outputs, .. } = &was.kind else { continue };
+                        let own = was.rendered.iter().flat_map(|r| &r.buses).map(|(k, bus)| (*bus, voice.frame(*k)));
                         let inputs = buses.iter().map(|b| (*b, &raw const *silence)).chain(own).collect();
+                        let mut outs: Box<[Frame]> = outputs.iter().map(|_| Frame::ZERO).collect();
+                        let outputs = outputs.iter().zip(&mut outs).map(|(b, f)| (*b, &raw mut *f)).collect();
                         let left = if state.started && !was.dead.load(Relaxed) { (RINGING_SECONDS * self.sample_rate) as i64 } else { 0 };
-                        new.ringing.push(Ringing { plugin: number, instrument: i, inputs, silence, voice, out: Box::new(Frame::ZERO), at, left });
+                        new.ringing.push(Ringing { plugin: number, instrument: i, inputs, silence, voice, outs, outputs, at, left });
                     }
                 }
             }
@@ -1317,16 +1339,24 @@ impl Engine {
         for (i, input) in n.inputs.iter().enumerate() {
             // SAFETY: `ready` checked that the input has finished block `q`; it does not write the slot
             // again until this node has finished `q`.
-            let frame = unsafe { &*self.net().nodes[input.node].out[(q % DEPTH) as usize].0.get() };
+            let from = &self.net().nodes[input.node];
+            let slots = if let Kind::Output { output, .. } = n.kind { &from.others[output] } else { &from.out };
+            let frame = unsafe { &*slots[(q % DEPTH) as usize].0.get() };
             let frame = state.delays[i].as_mut().map_or(frame, |d| d.run(frame));
             let frame = state.ramps[i].as_mut().map_or(frame, |r| r.run(q as i64 * FRAMES as i64, frame));
             state.calls.push((0, frame));
         }
         match &n.kind {
-            Kind::Plugin { plugin, buses } => {
+            Kind::Plugin { plugin, buses, outputs } => {
                 state.calls.iter_mut().zip(buses).for_each(|(c, b)| c.0 = *b);
+                state.outputs.clear();
+                let others = n.others.iter().map(|o| o[(q % DEPTH) as usize].0.get());
+                state.outputs.extend(outputs.iter().copied().zip(core::iter::once(&raw mut *out).chain(others)));
+                // SAFETY: as for `out`, this worker alone uses these slots until `done`. Each of these borrows ends at once.
+                let clear = |outputs: &[(u32, *mut Frame)]| outputs.iter().for_each(|o| unsafe { &mut *o.1 }.clear());
+                let sound = |outputs: &[(u32, *mut Frame)]| outputs.iter().all(|o| valid(unsafe { &*o.1 }));
                 if n.dead.load(Relaxed) {
-                    return out.clear();
+                    return clear(&state.outputs);
                 }
                 if let Some(r) = &n.rendered {
                     let v = &mut state.voice;
@@ -1341,23 +1371,25 @@ impl Engine {
                         at += count;
                     }
                     v.pass();
-                    state.calls.push((r.bus, v.frame()));
+                    state.calls.extend(r.buses.iter().map(|(k, bus)| (*bus, v.frame(*k))));
                 }
-                match self.plugin(platform, s, *plugin, state, stream, out) {
-                    Ok(()) if valid(out) => {}
+                match self.plugin(platform, s, *plugin, state, stream) {
+                    Ok(()) if sound(&state.outputs) => {}
                     _ => {
                         self.fault(*plugin);
-                        out.silent = false;
-                        out.clear();
+                        // SAFETY: as above.
+                        state.outputs.iter().for_each(|o| unsafe { *o.1 = Frame::ZERO });
                         platform.reset(*plugin);
                     }
                 }
-                for r in state.ringing.iter_mut().filter(|r| r.left > 0) {
+                let State { ringing, outputs, .. } = &mut *state;
+                for r in ringing.iter_mut().filter(|r| r.left > 0) {
                     n.ringing.store(true, Relaxed);
                     let done = self.ring(platform, s, r, stream);
                     n.ringing.store(false, Relaxed);
                     match done {
-                        Ok(()) if valid(&r.out) => r.fade(out),
+                        // SAFETY: as above.
+                        Ok(()) if r.outs.iter().all(valid) => unsafe { r.fade(outputs) },
                         _ => {
                             self.fault(*plugin);
                             r.left = 0;
@@ -1370,6 +1402,20 @@ impl Engine {
                         r.heard.store(list.cast_mut(), Release);
                     }
                 }
+            }
+            Kind::Output { channel, .. } => {
+                // SAFETY: as in `calls` above.
+                let from = unsafe { &*state.calls[0].1 };
+                *out = Frame { channels: from.channels, silent: from.silent };
+                let closed = self.net().closed[*channel].load(Relaxed);
+                if out.silent {
+                    state.open = if closed { 0.0 } else { 1.0 };
+                    return;
+                }
+                self.shut(closed, &mut state.open, |i, open| {
+                    out.channels[0][i] *= open;
+                    out.channels[1][i] *= open;
+                });
             }
             Kind::Clips(channel) => {
                 out.clear();
@@ -1458,14 +1504,15 @@ impl Engine {
         }
     }
 
-    fn plugin<P: Platform>(&self, platform: &mut P, s: &Session, index: usize, state: &mut State, stream: i64, out: &mut Frame) -> Result<(), i32> {
-        let State { plugin, calls, started, wraps, asleep, .. } = state;
+    fn plugin<P: Platform>(&self, platform: &mut P, s: &Session, index: usize, state: &mut State, stream: i64) -> Result<(), i32> {
+        let State { plugin, calls, outputs, started, wraps, asleep, .. } = state;
         let Some(i) = plugin else { return Ok(()) };
         let quiet = calls.iter().all(|(_, f)| unsafe { &**f }.silent);
         let net = self.net();
         // Notes that an edit has ended belong to no track.
         let muted = |t: usize| net.muted.get(t).is_some_and(|m| m.load(Relaxed));
-        let bus = out as *mut Frame;
+        // SAFETY: the pointers are those of this block, which nothing else borrows.
+        let hush = |from: usize, to: usize| outputs.iter().for_each(|o| unsafe { &mut *o.1 }.channels.iter_mut().for_each(|c| c[from..to].fill(0.0)));
         let mut rendered = false;
         let mut at = 0;
         while at < FRAMES as i64 {
@@ -1501,26 +1548,28 @@ impl Engine {
             let frames = (to - span.project) as usize;
             if *asleep && quiet && i.events.is_empty() && i.points.is_empty() {
                 if rendered {
-                    // SAFETY: `bus` points to `out`, which nothing else borrows.
-                    unsafe { &mut *bus }.channels.iter_mut().for_each(|c| c[at as usize..at as usize + frames].fill(0.0));
+                    hush(at as usize, at as usize + frames);
                 }
             } else {
                 if !rendered {
                     // Parts of the block that were skipped so far are silent.
-                    // SAFETY: as above.
-                    unsafe { &mut *bus }.channels.iter_mut().for_each(|c| c[..at as usize].fill(0.0));
+                    hush(0, at as usize);
                     rendered = true;
                 }
                 let context = self.context(s, &span, stream + at, discontinuity);
-                let call = Call { frames: frames as u32, offset: at as u32, inputs: calls, output: (i.output_bus, bus), events: &i.events, params: &i.points, text: &i.text, context: &context };
+                let call = Call { frames: frames as u32, offset: at as u32, inputs: calls, outputs, events: &i.events, params: &i.points, text: &i.text, context: &context };
                 *asleep = platform.process(index, &call)?;
             }
             at += frames as i64;
         }
-        if rendered {
-            out.silent = false;
-        } else {
-            out.clear();
+        for (_, out) in outputs.iter() {
+            // SAFETY: as above.
+            let out = unsafe { &mut **out };
+            if rendered {
+                out.silent = false;
+            } else {
+                out.clear();
+            }
         }
         Ok(())
     }
@@ -1529,7 +1578,7 @@ impl Engine {
     fn ring<P: Platform>(&self, platform: &mut P, s: &Session, r: &mut Ringing, stream: i64) -> Result<(), i32> {
         let net = self.net();
         let muted = |t: usize| net.muted.get(t).is_some_and(|m| m.load(Relaxed));
-        let (end, bus, i) = (r.at + FRAMES as i64, &raw mut *r.out, &mut r.instrument);
+        let (end, i) = (r.at + FRAMES as i64, &mut r.instrument);
         r.silence.silent = true;
         r.voice.clear();
         r.voice.turn(null(), r.at);
@@ -1551,7 +1600,7 @@ impl Engine {
                 i.points.sort_unstable_by_key(|p| (p.sample_offset, p.parameter_id));
             }
             let context = self.context(s, &Span { project: from, left: i64::MAX, wraps: 0 }, stream + at, false);
-            let call = Call { frames: (to - from) as u32, offset: at as u32, inputs: &r.inputs, output: (i.output_bus, bus), events: &i.events, params: &i.points, text: &i.text, context: &context };
+            let call = Call { frames: (to - from) as u32, offset: at as u32, inputs: &r.inputs, outputs: &r.outputs, events: &i.events, params: &i.points, text: &i.text, context: &context };
             asleep = platform.process(r.plugin, &call)?;
             at += to - from;
         }

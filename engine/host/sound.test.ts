@@ -92,6 +92,21 @@ for (const [name, form, to] of forms) {
   const asked: number[][] = [], got = await soundOf(small, 48000, 9600, async (f) => { asked.push([...f]); return [new Float32Array(960)]; }, 2);
   check("phonemes come with a sound that is not exact", asked.join() === "7" && got.phonemes?.length === 2);
 }
+{
+  // The other outputs stand before the samples, behind the phonemes.
+  const one = { note: 0, index: 0, phoneme: "a", start: 0, end: 900, base_start: 0, base_end: 900 }, side = write({ format: 2, rate: 48000, hz: 20, gain: [-6], channels: [s24], lead: 100 }), main = write({ format: 1, rate: 24000, channels: [s16], lead: 100, filter: true });
+  const small = side.slice(0, 40); small[12] = 4; new DataView(small.buffer).setFloat32(24, 0, true); new DataView(small.buffer).setUint32(28, 0, true); new DataView(small.buffer).setUint32(8, 960, true);
+  const join = (parts: Uint8Array[]) => new Uint8Array(parts.flatMap((p) => [...p])), word = (n: number) => new Uint8Array(new Uint32Array([n]).buffer), list = (outputs: [number, Uint8Array][]) => join(outputs.flatMap(([bus, body]) => [word(bus), word(body.length), body]));
+  const of = (outputs: Uint8Array, flags = 2) => { const named = flags & 1 ? encode([one] as any) : null, head = main.slice(0, 32); head[14] = flags; return join([head, ...(named ? [word(named.length), named] : []), word(outputs.length), outputs, main.subarray(32)]); };
+  const read = (body: Uint8Array, unpack?: (f: Uint8Array) => Promise<Float32Array[]>) => soundOf(body, 48000, 9600, unpack, 1, [4, 7]), alone = await soundOf(side, 48000, 9600), plain = await soundOf(main, 48000, 9600), both = await read(of(list([[4, side], [7, main]]), 3));
+  const equal = (a: Float32Array[], b: Float32Array[]) => a.length === b.length && a.every((c, i) => c.length === b[i].length && c.every((x, k) => x === b[i][k]));
+  check("other outputs come with a sound", equal(both.audio, plain.audio) && both.phonemes?.length === 1 && both.outputs?.map((o) => o.bus_id).join() === "4,7" && equal(both.outputs[0].audio, alone.audio) && equal(both.outputs[1].audio, plain.audio));
+  check("a silent output may be missing", (await read(of(list([[7, side]])))).outputs?.length === 1 && (await read(of(list([])))).outputs === undefined);
+  check("an output may be one that is not exact", (await read(of(list([[4, small]])), async () => [new Float32Array(960).fill(0.5)])).outputs?.[0].audio[0][3] === 0.5);
+  const late = write({ format: 1, rate: 48000, channels: [s16], lead: 99 }), nested = side.slice(), cut = list([[4, side]]);
+  nested[14] = 2;
+  check("outputs that cannot be are refused", (await Promise.all([list([[5, side]]), list([[4, side], [4, side]]), list([[4, late]]), list([[4, nested]]), cut.slice(0, 5), cut.slice(0, 20), cut.slice(0, -1)].map((b) => throws(() => read(of(b)))))).every(Boolean));
+}
 for (const [from, to] of [[48000, 44100], [48000, 96000], [44100, 48000]]) {
   const all = Float32Array.from({ length: from }, (_, i) => Math.sin(i * 0.05) * Math.sin(i / 700)), { audio: [whole] } = await soundOf(write({ format: 3, rate: from, channels: [[...all]] }), to, 1e6), one = new Resampler(from, to), out: number[] = [];
   for (let at = 0, n = 1; at < all.length; at += n, n = (n * 7) % 1931 + 1) out.push(...one.take(all.subarray(at, at + n)));

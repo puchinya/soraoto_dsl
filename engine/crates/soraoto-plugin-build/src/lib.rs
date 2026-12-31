@@ -147,11 +147,22 @@ fn check_services(d: &Value) {
     }
     // §31.16
     let buses: Vec<_> = some("audio_buses").iter().filter(|b| b["role"] == "rendered").collect();
+    let others: Vec<_> = some("audio_buses").iter().filter(|b| b["role"] == "aux" && b["direction"] == "output").collect();
+    // §25.1
+    assert!(others.len() <= 32, "descriptor: there are at most 32 outputs with the role aux");
+    let word = |t: &str| t.starts_with(|c: char| c.is_ascii_lowercase()) && t.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    for (i, b) in others.iter().enumerate() {
+        assert!(b["path"].as_str().is_some_and(|p| word(p) && p != "main") && others[..i].iter().all(|o| o["path"] != b["path"]), "descriptor: an output with the role aux needs a path of its own");
+        assert!(b["default_active"] != true && b["required"] != true, "descriptor: an output with the role aux is neither required nor active by default");
+    }
     let r = &d["renderer"];
     if r.is_null() {
         assert!(buses.is_empty(), "descriptor: a rendered bus needs a renderer");
     } else {
-        assert!(buses.len() == 1 && buses[0]["direction"] == "input" && buses[0]["id"] == r["bus_id"], "descriptor: renderer.bus_id is the one input bus with the role rendered");
+        let pairs = r["outputs"].as_array().map(|a| a.as_slice()).unwrap_or(&[]);
+        let mut named: Vec<&Value> = std::iter::once(&r["bus_id"]).chain(pairs.iter().map(|p| &p["rendered_id"])).collect();
+        assert!(buses.iter().all(|b| b["direction"] == "input" && named.iter().position(|n| **n == b["id"]).map(|i| named.remove(i)).is_some()) && named.is_empty(), "descriptor: renderer.bus_id and renderer.outputs name each input bus with the role rendered once");
+        assert!(pairs.len() == others.len() && others.iter().all(|b| pairs.iter().any(|p| p["bus_id"] == b["id"])), "descriptor: renderer.outputs has each output with the role aux once");
         let known = |id: &Value| some("parameters").iter().any(|p| p["id"] == *id && p["type"] != "string");
         assert!(list(r, "parameters").iter().all(known), "descriptor: renderer.parameters has an unknown parameter");
         assert!(r["control_hz"].as_u64().is_some_and(|n| (1..=1000).contains(&n)), "descriptor: renderer.control_hz is from 1 to 1000");
@@ -380,6 +391,27 @@ mod tests {
         assert!(std::panic::catch_unwind(move || set_presets(&mut d, &some)).is_err());
         for wrong in [r#"{"a": {"id": 1, "values": {}, "name": "x"}}"#, r#"{"a": {"id": 1}}"#, r#"{"a": {"id": 1, "values": {}}, "b": {"id": 1, "values": {}}}"#] {
             assert!(std::panic::catch_unwind(|| set_presets(&mut json!({"vendor": "V", "name": "N"}), &presets(wrong))).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn other_outputs_have_names_and_rendered_sound() {
+        let aux = |id: u32, path: &str| json!({"id": id, "direction": "output", "role": "aux", "path": path, "default_active": false, "required": false});
+        let with = |outputs: Value, pairs: Value| {
+            let mut buses = vec![json!({"id": 3, "direction": "input", "role": "rendered"}), json!({"id": 5, "direction": "input", "role": "rendered"})];
+            buses.extend(outputs.as_array().unwrap().iter().cloned());
+            json!({"audio_buses": buses, "parameters": [], "renderer": {"bus_id": 3, "outputs": pairs, "parameters": [], "control_hz": 50, "timeout_ms": 1000, "timeline": "none"}})
+        };
+        check_services(&json!({"audio_buses": [aux(4, "kick"), aux(5, "snare_2")]}));
+        check_services(&with(json!([aux(4, "kick")]), json!([{"bus_id": 4, "rendered_id": 5}])));
+        let mut active = aux(4, "kick");
+        active["default_active"] = true.into();
+        for wrong in [
+            json!({"audio_buses": [aux(4, "kick"), aux(5, "kick")]}), json!({"audio_buses": [aux(4, "main")]}), json!({"audio_buses": [aux(4, "Kick 1")]}), json!({"audio_buses": [active]}),
+            json!({"audio_buses": (0..33).map(|i| aux(i, &format!("o{i}"))).collect::<Vec<_>>()}),
+            with(json!([aux(4, "kick")]), Value::Null), with(json!([aux(4, "kick")]), json!([{"bus_id": 4, "rendered_id": 3}])), with(json!([]), json!([{"bus_id": 4, "rendered_id": 5}])),
+        ] {
+            assert!(std::panic::catch_unwind(|| check_services(&wrong)).is_err(), "{wrong}");
         }
     }
 

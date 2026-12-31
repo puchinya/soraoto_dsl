@@ -69,6 +69,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `meter` | The time signature | [Settings of the song](lang-song.md), [Sections](lang-section.md#time) |
 | `modulate` | Moves a control with an LFO or an envelope | [Modulation](lang-modulation.md) |
 | `notes` | A fragment with notes | [let and fragments](lang-let.md#kinds) |
+| `outputs` | Leads outputs of an instrument elsewhere | [Sends and ducking](lang-routing.md#outputs) |
 | `pickup` | Plays right before the section | [How a part is built](lang-parts.md#pickup) |
 | `render` | Audio export | [Settings for export](lang-output.md#render) |
 | `return` | The result of a macro | [Definition of a macro](lang-macro.md) |

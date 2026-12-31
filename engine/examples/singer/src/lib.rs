@@ -14,6 +14,9 @@ export_plugin!(Singer);
 
 const OUT: u32 = 2;
 const VOICE: u32 = 3;
+/// The hiss of each "s", when the song has an output for it, and what the renderer made of it.
+const HISS_OUT: u32 = 4;
+const HISS: u32 = 5;
 const VOICES: &str = "voices";
 const MOST_NAME: usize = 255;
 
@@ -82,6 +85,13 @@ impl Plugin for Singer {
                     to[i] = from[i] * (self.level.value + slope * i as f32);
                 }
                 to[0] += self.mark;
+            }
+        }
+        if let Some((input, output)) = audio.stereo_io(HISS, HISS_OUT) {
+            for (from, to) in input.into_iter().zip(output) {
+                for i in 0..frames {
+                    to[i] = from[i] * (self.level.value + slope * i as f32);
+                }
             }
         }
         (self.mark, self.level.value) = (0.0, self.level.end);

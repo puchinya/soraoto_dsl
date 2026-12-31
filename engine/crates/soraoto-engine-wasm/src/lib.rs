@@ -61,7 +61,12 @@ pub struct Slot {
     builtin: u32,
 }
 
-const MAX_BUSES: usize = 4;
+/// Main input and sidechains.
+const MAX_INPUTS: usize = 4;
+/// The outputs beside the main one (spec §25.1). For each output there may be an input with its rendered sound.
+const MAX_OTHERS: usize = 32;
+const MAX_BUSES: usize = MAX_INPUTS + 2 * (1 + MAX_OTHERS);
+const BUS: usize = size_of::<SoraotoAudioBusBufferV1>();
 const AUDIO: u32 = (FRAMES * 4) as u32;
 
 /// The arguments of one process call. In an isolated plugin's memory, the events, the points, the audio and the text follow it.
@@ -69,10 +74,12 @@ const AUDIO: u32 = (FRAMES * 4) as u32;
 struct Arguments {
     block: SoraotoProcessBlockV1,
     context: SoraotoProcessContextV1,
-    /// Inputs, then the output.
-    buses: [SoraotoAudioBusBufferV1; MAX_BUSES + 1],
-    channels: [[u32; 2]; MAX_BUSES + 1],
+    /// Inputs, then outputs, as `SoraotoAudioBusBufferV1`. Behind the last one come the addresses of the two channels of each.
+    /// So a plugin with few buses gets few bytes.
+    buses: [u64; MAX_BUSES * (BUS + 8) / 8],
 }
+const BUSES: usize = core::mem::offset_of!(Arguments, buses);
+const _: () = assert!(BUSES % 16 == 0 && BUS % 8 == 0);
 
 const ARGUMENTS: u32 = size_of::<Arguments>().next_multiple_of(128) as u32;
 
@@ -87,9 +94,9 @@ struct Far {
 }
 
 impl Far {
-    fn new([events, points, text]: [usize; 3]) -> Self {
+    fn new([events, points, text]: [usize; 3], outputs: usize) -> Self {
         let audio = ARGUMENTS;
-        let list = audio + (MAX_BUSES as u32 + 1) * 2 * AUDIO;
+        let list = audio + (MAX_INPUTS + 2 * outputs) as u32 * 2 * AUDIO;
         let after = list + (events * size_of::<SoraotoRealtimeEventV1>()).next_multiple_of(128) as u32;
         let last = after + (points * size_of::<SoraotoParameterPointV1>()).next_multiple_of(128) as u32;
         Self { audio, events: list, points: after, text: last, size: last + text.next_multiple_of(128) as u32 }
@@ -139,7 +146,7 @@ impl Platform for Thread {
         let a = &mut *self.arguments;
         let isolated = slot.store != 0;
         let count = call.inputs.len();
-        if count > MAX_BUSES {
+        if count > MAX_INPUTS + call.outputs.len() || call.outputs.len() > 1 + MAX_OTHERS {
             return Err(E_UNSUPPORTED);
         }
         if slot.builtin != 0 {
@@ -147,37 +154,44 @@ impl Platform for Thread {
                 let samples = frame.cast_mut().cast::<f32>().wrapping_add(call.offset as usize);
                 StereoBus { id, channels: [samples, samples.wrapping_add(FRAMES)] }
             };
-            let mut inputs = [bus((0, core::ptr::null())); MAX_BUSES];
+            if count > MAX_INPUTS {
+                return Err(E_UNSUPPORTED);
+            }
+            let mut inputs = [bus((0, core::ptr::null())); MAX_INPUTS];
             inputs.iter_mut().zip(call.inputs).for_each(|(to, from)| *to = bus(*from));
             // SAFETY: the host made this instance with the same number; the engine keeps the frames valid during the call.
-            return unsafe { builtin::process(slot.builtin - 1, slot.inst as *mut u8, call.frames, &inputs[..count], bus((call.output.0, call.output.1)), call.events, call.params, call.context) };
+            return unsafe { builtin::process(slot.builtin - 1, slot.inst as *mut u8, call.frames, &inputs[..count], bus((call.outputs[0].0, call.outputs[0].1)), call.events, call.params, call.context) };
         }
         let skip = if isolated { 0 } else { call.offset * 4 };
         let base = if isolated { slot.far } else { &raw const *a as u32 };
-        let output = (call.output.0, call.output.1.cast_const());
-        for (i, (id, frame)) in call.inputs.iter().copied().chain([output]).enumerate() {
+        let all = count + call.outputs.len();
+        let table = (&raw mut a.buses).cast::<u8>();
+        for (i, (id, frame)) in call.inputs.iter().copied().chain(call.outputs.iter().map(|o| (o.0, o.1.cast_const()))).enumerate() {
             let audio = if isolated { slot.far + far.audio + i as u32 * 2 * AUDIO } else { frame as u32 };
-            a.channels[i] = [audio + skip, audio + AUDIO + skip];
-            // SAFETY: the engine keeps the frames valid during the call.
-            let silent = i < count && unsafe { (*frame).silent };
-            a.buses[i] = SoraotoAudioBusBufferV1 {
-                bus_id: id,
-                channel_count: 2,
-                channels_ptr: base + core::mem::offset_of!(Arguments, channels) as u32 + i as u32 * 8,
-                flags: 0,
-                silence_mask: if silent { 3 } else { 0 },
-                reserved: 0,
-            };
+            // SAFETY: the engine keeps the frames valid during the call, and `buses` has room for `MAX_BUSES`.
+            unsafe {
+                let silent = i < count && (*frame).silent;
+                let channels = all * BUS + i * 8;
+                table.add(channels).cast::<[u32; 2]>().write([audio + skip, audio + AUDIO + skip]);
+                table.cast::<SoraotoAudioBusBufferV1>().add(i).write(SoraotoAudioBusBufferV1 {
+                    bus_id: id,
+                    channel_count: 2,
+                    channels_ptr: base + (BUSES + channels) as u32,
+                    flags: 0,
+                    silence_mask: if silent { 3 } else { 0 },
+                    reserved: 0,
+                });
+            }
         }
         a.context = *call.context;
-        let buses = base + core::mem::offset_of!(Arguments, buses) as u32;
+        let buses = base + BUSES as u32;
         let list = |empty: bool, own: u32, offset: u32| if empty { 0 } else if isolated { slot.far + offset } else { own };
         let b = &mut a.block;
         b.num_frames = call.frames;
         b.audio_inputs_ptr = if count == 0 { 0 } else { buses };
         b.audio_inputs_count = count as u32;
-        b.audio_outputs_ptr = buses + (count * size_of::<SoraotoAudioBusBufferV1>()) as u32;
-        b.audio_outputs_count = 1;
+        b.audio_outputs_ptr = buses + (count * BUS) as u32;
+        b.audio_outputs_count = call.outputs.len() as u32;
         b.input_events_ptr = list(call.events.is_empty(), call.events.as_ptr() as u32, far.events);
         b.input_events_count = call.events.len() as u32;
         b.input_params_ptr = list(call.params.is_empty(), call.params.as_ptr() as u32, far.points);
@@ -195,7 +209,7 @@ impl Platform for Thread {
                 return if status == OK { Ok(a.block.process_status_flags & STATUS_WANTS_SLEEP != 0) } else { Err(status) };
             }
             let (store, pull): (Store8, Pull) = (transmute(slot.store as usize), transmute(slot.pull as usize));
-            push(store, slot.far, (&raw const *a).cast(), size_of::<Arguments>());
+            push(store, slot.far, (&raw const *a).cast(), BUSES + all * (BUS + 8));
             push(store, slot.far + far.events, call.events.as_ptr().cast(), core::mem::size_of_val(call.events));
             push(store, slot.far + far.points, call.params.as_ptr().cast(), core::mem::size_of_val(call.params));
             push(store, slot.far + far.text, call.text.as_ptr(), call.text.len());
@@ -210,8 +224,8 @@ impl Platform for Thread {
                 return Err(status);
             }
             let mut back = [v128_const_zero(); 8];
-            let out = &mut *call.output.1;
-            for (c, samples) in out.channels.iter_mut().enumerate() {
+            let sides = call.outputs.iter().flat_map(|o| (*o.1).channels.iter_mut());
+            for (c, samples) in sides.enumerate() {
                 let from = slot.far + far.audio + (count * 2 + c) as u32 * AUDIO;
                 let to = samples.as_mut_ptr().add(call.offset as usize);
                 let whole = bytes / 128;
@@ -346,7 +360,7 @@ pub unsafe extern "C" fn engine_song_beat(song: *const Song, sample: f64) -> f64
 }
 
 /// A list of sound that the host has made before, from `count` parts of 24 bytes: the project sample as `i64`, the
-/// length, and the addresses of the left and the right samples.
+/// length, the addresses of the left and the right samples, and the number of the output, where 0 is the main one.
 #[no_mangle]
 pub unsafe extern "C" fn engine_parts(parts: *const Part, count: u32) -> *mut Parts {
     let parts = if count == 0 { Vec::new() } else { core::slice::from_raw_parts(parts, count as usize).to_vec() };
@@ -377,7 +391,7 @@ pub unsafe extern "C" fn engine_capacity(song: *const Song, plugin: u32, kind: u
         0 => c[0] as u32,
         1 => c[1] as u32,
         3 => c[2] as u32,
-        _ => Far::new(c).size,
+        _ => Far::new(c, (*song).outputs(plugin as usize)).size,
     }
 }
 
@@ -389,7 +403,7 @@ fn info(slots: &Slots) -> Vec<PluginInfo> {
 #[no_mangle]
 pub unsafe extern "C" fn engine_new(song: *mut Song, slots: *const Slot, workers: u32) -> i32 {
     let song = Box::from_raw(song);
-    let slots: Slots = core::slice::from_raw_parts(slots, song.plugins()).iter().enumerate().map(|(i, s)| (*s, Far::new(song.capacity(i)))).collect();
+    let slots: Slots = core::slice::from_raw_parts(slots, song.plugins()).iter().enumerate().map(|(i, s)| (*s, Far::new(song.capacity(i), song.outputs(i)))).collect();
     let engine = match Engine::new(*song, &info(&slots), workers as usize) {
         Ok(e) => e,
         Err(e) => return code(e),
@@ -428,7 +442,7 @@ pub unsafe extern "C" fn engine_prepare(h: *const Host, song: *mut Song, slots: 
     let ringing: Vec<(usize, usize)> = core::slice::from_raw_parts(pairs.add(1).cast::<[i32; 2]>(), *pairs as usize).iter().map(|p| (p[0] as usize, p[1] as usize)).collect();
     let reuse: Vec<Option<usize>> = core::slice::from_raw_parts(reuse, song.plugins()).iter().map(|r| usize::try_from(*r).ok()).collect();
     let old = &*(*h).slots.get();
-    let own = reuse.iter().enumerate().map(|(i, r)| r.map_or_else(|| (*slots.add(i), Far::new(song.capacity(i))), |r| old[r]));
+    let own = reuse.iter().enumerate().map(|(i, r)| r.map_or_else(|| (*slots.add(i), Far::new(song.capacity(i), song.outputs(i))), |r| old[r]));
     let slots: Slots = own.chain(ringing.iter().map(|(_, r)| old[*r])).collect();
     match (*h).engine.prepare(*song, &info(&slots), &reuse, &ringing) {
         Ok(next) => Box::into_raw(Box::new(Prepared { next, slots })) as i32,

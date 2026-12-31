@@ -80,7 +80,7 @@ export function phrasesOf(plan: Plan, index: number, d: Descriptor, { params, st
       });
       const steps = Math.floor(length / sampleRate * r.control_hz) + 1;
       out.push({ track: number, beat: group[0].note[0], at: Math.round(start), notes: group.map(({ note }) => ({ beat: note[0], pitch: note[2], offsets: note[8] ?? [] })), request: {
-        sample_rate: sampleRate, length, notes, state: kept, timeline: times(group[0].note[0], start, length, steps),
+        sample_rate: sampleRate, length, notes, state: kept, outputs: plan.plugins[index].outputs ?? [], timeline: times(group[0].note[0], start, length, steps),
         parameters: lanes.map(({ id, at }) => ({ id, control_hz: r.control_hz, values: Array.from({ length: steps }, (_, i) => even(at(Math.round(start + i * sampleRate / r.control_hz)))) })),
       } });
       group = [];

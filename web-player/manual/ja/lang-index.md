@@ -69,6 +69,7 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | `meter` | 拍子 | [曲の設定](lang-song.md)、[セクション](lang-section.md#time) |
 | `modulate` | LFOやエンベロープで動かす | [モジュレーション](lang-modulation.md) |
 | `notes` | ノートの断片 | [letと断片](lang-let.md#kinds) |
+| `outputs` | 音源の出力の行き先を分ける | [センドとダッキング](lang-routing.md#outputs) |
 | `pickup` | セクションの直前に鳴らす | [パートの構成](lang-parts.md#pickup) |
 | `render` | オーディオの書き出し | [書き出しの設定](lang-output.md#render) |
 | `return` | Macroの結果 | [macroの定義](lang-macro.md) |

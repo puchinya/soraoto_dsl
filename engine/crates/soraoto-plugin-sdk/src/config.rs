@@ -30,6 +30,20 @@ impl<'a> Config<'a> {
         (0..r.array().unwrap_or(0)).map_while(move |_| file(&mut r))
     }
 
+    /// Whether the song uses the audio bus with this ID in the descriptor. This does not change while the plugin is active.
+    pub fn has_bus(&self, id: u32) -> bool {
+        let mut r = Reader::new(self.fixed[4]);
+        (0..r.array().unwrap_or(0)).any(|_| {
+            let mut found = false;
+            let Some(mut map) = r.map() else { return false };
+            while let Some(Some(key)) = r.next_key(&mut map) {
+                let Some(value) = r.item() else { return false };
+                found |= key == b"bus_id" && Reader::new(value).u32() == Some(id);
+            }
+            found
+        })
+    }
+
     pub fn parse(bytes: &'a [u8]) -> Result<Self, i32> {
         let mut r = Reader::new(bytes);
         let mut fixed: [&[u8]; 11] = [&[]; 11];

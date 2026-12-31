@@ -17,7 +17,7 @@
 | コード、コードへの追従、標準Macro、曲に書いたMacro | 対応 |
 | 奏法の系統と属性 | 仕様の検査をすべて行う。音に効くのは、長さ、強さ、音高の曲線、`pressure`、`timbre`、`expression`、`pan`、ペダルである。奏法の名前(`technique`など)で音色を変える同梱の音源はない |
 | 歌詞の割り当て | 対応。音素への変換はしない。`phoneme_offsets`は、`renderer.phonemes`が`true`の音源で使う |
-| 共有音源、`group`、`bus`、センド、`duck` | 対応 |
+| 共有音源、`group`、`bus`、センド、`outputs`、`duck` | 対応 |
 | 区間の曲線と、LFOとエンベロープによる`modulate`(音源とエフェクトのパラメータ) | 対応 |
 | `import`(ほかのファイル) | [共有モジュール](player-behavior.md#共有モジュール)を、名前で読み込める。URLやフォルダーのファイルは読み込まない |
 | `import plugin` | [`plugin-host-profile.md`](plugin-host-profile.md)の範囲で対応 |

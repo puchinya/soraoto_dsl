@@ -3,10 +3,12 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type * as A from "../../../engine/compiler/ast.ts";
 import { FAMILIES } from "../../../engine/compiler/performance.ts";
+import type { Device } from "../../../engine/compiler/song.ts";
+import { session } from "../core/page.ts";
 import { applyMacro } from "../edit/definitions.ts";
-import { groupOf, setGroup, shareSound, useShared } from "../edit/mix.ts";
+import { groupOf, setGroup, setOutput, shareSound, useShared } from "../edit/mix.ts";
 import { itemOf, numberText, putBlock, putIn, putItem } from "../edit/settings.ts";
-import { freshName, setBase } from "../edit/structure.ts";
+import { addBus, freshName, setBase } from "../edit/structure.ts";
 import { append, insert, replace, strike, textOf } from "../edit/text.ts";
 import { type Channel, type Song, channelOf, textIn } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
@@ -32,6 +34,13 @@ async function toShared(v: string | null) {
   if (v) { const name = desk.channel; await actions.changeSound((s, f) => useShared(s, f, name, v), name, v, true); return; }
   // The track gets the sound of its own back that the shared one has.
   await desk.edit((s, f) => { const from = valueOf(channelOf(f, shared.value), "sound"); return from ? putItem(s, find(f), "sound", textOf(s, from)) : []; });
+}
+// Outputs of the instrument beside the main one
+const entry = (d?: Device) => { const known = d && files.catalog[d.name]; return known?.module === d?.module ? known : d && session.state.made?.plugins?.get(d.module); };
+const outputs = computed(() => (shared.value ? [] : entry(mixed.value?.sound)?.outputs ?? [])), places = computed(() => ["bus", "group"].flatMap((kind) => desk.channels.filter((c) => c.kind === kind).map((c) => c.name)));
+async function lead(o: { path: string; name: string }, v: string | null) {
+  const made = (n: string) => (s: string, f: Song) => [...setOutput(s, find(f), o.path, n), ...addBus(s, f, n)], name = v === "*" ? await actions.askName(t("track.newBus"), freshName(desk.file, o.name.replace(/[^A-Za-z0-9]/g, "") || "Bus", "channel"), actions.tried((n) => made(n)(desk.source, desk.file))) : v || null;
+  if (name !== undefined) await desk.edit(v === "*" ? made(name!) : (s, f) => setOutput(s, find(f), o.path, name));
 }
 // How it is played
 const performance = computed(() => valueOf(node.value, "performance") as A.Value | undefined), family = computed(() => (performance.value ? textOf(desk.source, performance.value.kind === "component" ? performance.value.path : performance.value) : "note") as keyof typeof FAMILIES);
@@ -69,6 +78,9 @@ const WAVES = ["sine", "triangle", "saw", "square", "sample_hold"];
         <FormField :label="t('track.base')" :value="node.base?.text ?? ''" :options="[{ value: '', label: t('field.none') }, ...desk.tracks.filter((x) => x !== desk.channel)]" @change="desk.edit((s, f) => setBase(s, find(f) as A.Track, $event))" />
         <FormField :label="t('track.sharedSound')" :value="shared" :options="[{ value: '', label: t('track.ownSound') }, ...instruments, ...(shared ? [] : [{ value: '*', label: `＋ ${t('track.share')}` }])]" @change="toShared" />
       </template>
+    </section>
+    <section v-if="outputs.length" class="card"><h3>{{ t("track.outputs") }}</h3><p class="dim">{{ t("track.outputsHint") }}</p>
+      <FormField v-for="o in outputs" :key="o.path" :label="o.name" :value="mixed?.outputs.find((x) => x.output === o.path)?.to ?? ''" :options="[{ value: '', label: t('track.mainOutput') }, ...places, { value: '*', label: `＋ ${t('track.newBus')}` }]" @change="lead(o, $event)" />
     </section>
     <template v-if="node.kind === 'track'">
       <section class="card"><h3>{{ t("track.performance") }}</h3><p class="dim">{{ t("track.performanceHint") }}</p>

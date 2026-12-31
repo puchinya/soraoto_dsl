@@ -464,6 +464,15 @@ class Parser {
         }, this.settingAt);
         return { kind: "sends", items, from, to };
       }
+      case "outputs": {
+        this.sign(word);
+        const { items, to } = this.block((): A.Output => {
+          const output = this.need("WORD");
+          this.must(":");
+          return { kind: "output", output, target: this.need("NAME"), from: output.from, to: this.p };
+        }, this.settingAt);
+        return { kind: "outputs", items, from, to };
+      }
       case "duck": {
         this.sign(word);
         const { items, to } = this.block((): A.Duck => {

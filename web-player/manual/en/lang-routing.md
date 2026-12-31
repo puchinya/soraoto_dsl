@@ -1,9 +1,10 @@
 # Sends and ducking
 
-`send` passes sound to a bus. `duck` lowers the volume while another sound plays.
+`send` passes sound to a bus. `outputs` leads parts of an instrument elsewhere. `duck` lowers the volume while another sound plays.
 
 ```syntax
 send { BusName: amount  BusName: amount pre }
+outputs { output: Destination  output: Destination }
 duck { Source: amount { attack: time  release: time } }
 ```
 
@@ -57,6 +58,33 @@ What you hear: the pad gets softer with each kick. The short notes have the soun
 - The sound itself still goes on its way. This is why effects on such a bus use `mix: 1.0`.
 - With `pre`, the sound is taken before `gain` and `pan`. Lowering `gain` does not change what is sent. `mute` stops it, too.
 - A bus can send to another bus. Sound that comes back to where it was is an error.
+
+## outputs {#outputs}
+
+Plays a part of an instrument in another channel, for example to compress only the kick.
+
+```soraoto example=lang-outputs
+title: "Multi-output"
+tempo: 120
+
+track Drums {
+  sound: DrumMachine.pop
+  outputs { kick: KickBus  snare: SnareBus }
+}
+bus KickBus { gain: 2db  effects { Compressor { ratio: 4 } } }
+bus SnareBus { gain: -2db  effects { Reverb.plate { mix: 0.25 } } }
+master { effects { Limiter { ceiling: -1db } } }
+
+section A 2 { Drums { Kick: x...x...x...x... | % |  Snare: ....x.......x... | % |  Hat: x.x.x.x.x.x.x.x. | % | } }
+```
+
+What you hear: only the snare has reverb. The hi-hat stays in its own track.
+
+- Each instrument has its own outputs. [DrumMachine](drummachine.md#outputs) has six. An instrument with only one cannot use this.
+- The destination is a `bus` or a `group`. Several outputs may go to the same one.
+- An output with a destination no longer sounds in the track. The others still do.
+- It skips the `effects`, `gain`, `pan`, `send` and `duck` of the track. `mute` still stops it.
+- With `Drums.Kick` as the source of a `duck`, the kick still lowers the sound when it has a destination of its own.
 
 ## duck {#duck}
 

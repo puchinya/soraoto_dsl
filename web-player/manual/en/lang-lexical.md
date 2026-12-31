@@ -48,7 +48,7 @@ These words have a meaning of their own, so they cannot be names.
 | Pieces of a song | `track` `group` `bus` `master` `instrument` `section` `arrangement` `macro` `let` `import` `plugin` `from` `render` `export` |
 | Fragments | `notes` `drums` `chords` `lyrics` `curve` `effects` |
 | Inside a part | `loop` `bar` `pickup` `voice` `voicing` `free` `audio` `chord` |
-| Mixing | `send` `duck` `modulate` `apply` `humanize` |
+| Mixing | `send` `outputs` `duck` `modulate` `apply` `humanize` |
 | Expressions | `if` `else` `match` `with` `return` `_` |
 | Not available yet | `tab` `strum` `component` |
 
