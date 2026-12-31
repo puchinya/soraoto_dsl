@@ -586,8 +586,9 @@ ff  1.00
 | `voicing: 値` | `chord`の配置(§14) |
 | `free { ... }` | 格子に合わせない音符 |
 | `audio { ... }` | 音声クリップ(§64)。`sound`のないtrackだけ(§41) |
+| `takes { ... }` | テイクとcomp(§64.11)。`sound`のないtrackだけ(§41) |
 
-パートの内容は、書いた順に、区間の先頭から並べる。`bar`、`pickup`、`voice`、`free`、`audio`は、並べる位置を進めない。
+パートの内容は、書いた順に、区間の先頭から並べる。`bar`、`pickup`、`voice`、`free`、`audio`、`takes`は、並べる位置を進めない。
 
 1つのパートに、音符の小節とドラムのレーン(§40)を混ぜて書けない。
 
@@ -1166,7 +1167,7 @@ let answer = $motif(g4) |> Transpose(12st)
 
 `$名前:N`と記号は、引数か`let`の値が音高のときだけ書ける。
 
-断片の中に、`voice`、`bar`、`pickup`、`voicing`、`free`、`audio`は書けない。
+断片の中に、`voice`、`bar`、`pickup`、`voicing`、`free`、`audio`、`takes`は書けない。
 
 ---
 
@@ -2766,7 +2767,7 @@ arrangement = "arrangement" "{" { NAME [ ~"(" args ")" ] [ TIMES ] } "}" ;
 pattern = "{" { common } [ head { common } ] [ notes | lanes ] "}" ;
 head = ( UNIT | STRENGTH ) { UNIT | STRENGTH } ;
 common = "loop" pattern | "bar" BAR_RANGE pattern | "pickup" pattern | "voice" NAME pattern
-    | "voicing" ":" simple | "free" free | "audio" audio ;
+    | "voicing" ":" simple | "free" free | "audio" audio | "takes" takes ;
 notes = ( first_bar | repeat ) { bar | repeat | common } [ run ] | first_run ;
 first_bar = ( again | first_run ) "|" ;
 bar = ( again | run ) "|" ;
@@ -2784,6 +2785,8 @@ cell_bar = ( CELLS { CELLS } | "_" | again ) "|" ;
 cell_repeat = "(" ( cell_bar | cell_repeat ) { cell_bar | cell_repeat } ")" TIMES ;
 free = "{" { POSITION ( PITCH | stack | LANE ) FRACTION [ STRENGTH ] [ attributes ] } "}" ;
 audio = "{" { POSITION STRING [ settings ] } "}" ;
+takes = "{" { "take" NAME audio | "comp" comp | "crossfade" ":" simple } "}" ;
+comp = "{" { POSITION ( NAME | "_" ) } "}" ;
 
 (* コード、曲線、歌詞 *)
 chords = "{" { chord_bar | chord_repeat | "loop" chords } [ chord_run ] "}" ;
@@ -2826,7 +2829,7 @@ arm = ( "_" | NAME | NUMBER | STRING ) [ "if" expr ] "=>" block ;
 ```terminals
 BOUNDARY = (?!\p{XID_Continue})
 IDENT = [\p{XID_Start}_]\p{XID_Continue}*
-RESERVED = (?:title|artist|composer|genre|copyright|comment|tempo|meter|key|tuning|sample_rate|bit_depth|import|render|export|track|group|bus|master|instrument|section|arrangement|macro|let|notes|drums|chords|lyrics|curve|effects|tab|strum|voicing|loop|bar|pickup|voice|free|audio|humanize|apply|send|duck|modulate|return|if|else|match|with|chord|component|plugin|from|_){BOUNDARY}
+RESERVED = (?:title|artist|composer|genre|copyright|comment|tempo|meter|key|tuning|sample_rate|bit_depth|import|render|export|track|group|bus|master|instrument|section|arrangement|macro|let|notes|drums|chords|lyrics|curve|effects|tab|strum|voicing|loop|bar|pickup|voice|free|audio|takes|humanize|apply|send|duck|modulate|return|if|else|match|with|chord|component|plugin|from|_){BOUNDARY}
 LETTER = [a-g](?:##?|bb?)?
 EASING = (?:ease_in_out|ease_in|ease_out|linear|step){BOUNDARY}
 DIGITS = \d+(?:_\d+)*
@@ -3408,6 +3411,7 @@ Tempo ramp では tempo curve の integral を使用し、boundary error:
 | `lyrics` | §39.8 |
 | `free` | §10.6 |
 | `audio` | §64 |
+| `takes` | §64.11 |
 
 `@`、`!`、`:N`、`|`、`%`、`~`、`( ... )*N`の意味は、コードと曲線の列でも同じとする。
 

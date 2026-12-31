@@ -226,6 +226,50 @@ test("the clips alone are heard while they are edited: it plays", async ({ page 
   await page.mouse.click(x(7), name);
 });
 
+test("takes are swiped into a comp, edited and flattened", async ({ page }) => {
+  const code = page.locator(".cm-content"), comp = async () => /comp \{.*\}/.exec((await code.innerText()).replaceAll("\u00a0", " "))?.[0], takes = page.getByRole("application", { name: "Take editor" });
+  await page.setViewportSize({ width: 1680, height: 1150 });
+  await cell(page, "A/Voice").click({ button: "right" });
+  await choose(page, () => item(page, "Add an audio file"), await file("one.wav", { frames: 4 * RATE, value: (i) => 0.4 * Math.sin(i / 20) * Math.abs(Math.sin(i / 9000)) }));
+  await status(page, "Placed one.wv");
+  for (const [n, name] of ["two", "three"].entries()) {
+    await tool(page, "Add an audio file").click();
+    await choose(page, () => item(page, "Choose a file…"), await file(`${name}.wav`, { frames: (4 - n) * RATE, value: (i) => (0.6 - 0.2 * n) * Math.sin(i / (30 + 9 * n)) * Math.abs(Math.sin(i / (5000 + 3000 * n))) }));
+    await status(page, `Placed ${name}.wv`);
+  }
+  await roll(page).focus(); await page.keyboard.press("ControlOrMeta+a"); await tool(page, "Functions").click(); await item(page, "Pack into a take folder");
+  await status(page, "Packed the clips into 3 take(s)"); await expect(takes).toBeVisible();
+  expect(await comp()).toBe("comp { 1.1 A }");
+  // 44 pixels are a quarter note. The ruler takes 34, the comp 104 and each take 78.
+  const box = (await takes.boundingBox())!, names = (await page.locator(".take-heads").boundingBox())!, x = (beat: number) => names.x + names.width + 1 + beat * 44, y = (lane: number) => box.y + 34 + 104 + lane * 78 + 39, above = box.y + 34 + 60;
+  const drag = async (from: number, to: number, at: number, key?: "ControlOrMeta") => { await page.mouse.move(x(from), at); await page.mouse.down(); if (key) await page.keyboard.down(key); await page.mouse.move(x((from + to) / 2), at); await page.mouse.move(x(to), at); await page.mouse.up(); if (key) await page.keyboard.up(key); };
+  await drag(2, 4, y(1)); await expect.poll(comp).toBe("comp { 1.1 A  1.3 B  2.1 A }");
+  await drag(5, 6, y(0)); await expect.poll(comp).toBe("comp { 1.1 A  1.3 B  2.1 A }");
+  await drag(2, 1, above); await expect.poll(comp).toBe("comp { 1.1 A  1.2 B  2.1 A }");
+  // A press changes the whole part, and the keys do the same.
+  await page.mouse.click(x(5), y(2)); await expect.poll(comp).toBe("comp { 1.1 A  1.2 B  2.1 C }"); await page.keyboard.press("ControlOrMeta+z"); await expect.poll(comp).toBe("comp { 1.1 A  1.2 B  2.1 A }");
+  await page.mouse.click(x(5), above); await page.keyboard.press("ArrowUp"); await expect.poll(comp).toBe("comp { 1.1 A  1.2 B  2.1 C }");
+  await page.keyboard.press("ArrowLeft"); await page.keyboard.press("Shift+ArrowRight"); await expect.poll(comp).toMatch(/1\.1 A {2}1\.3 B|1\.1 A {2}1\.2\+1\/8 B/);
+  await page.keyboard.press("Delete"); await expect.poll(comp).toMatch(/_ {2}2\.1 C \}$/);
+  await page.keyboard.press("ControlOrMeta+z"); await expect.poll(comp).toMatch(/B {2}2\.1 C \}$/);
+  await page.screenshot({ path: "node_modules/.cache/takes.png" });
+  // The details of the part.
+  await put(page, "Take gain", "-3"); await expect(code).toContainText(/two\.wv" \{ gain: -3db \}/); await put(page, "Crossfade", "20"); await expect(code).toContainText("crossfade: 20ms");
+  await field(page, "Take").selectOption("_"); await expect.poll(comp).toContain("_"); await page.keyboard.press("ControlOrMeta+z");
+  // A take has a name and a menu of its own, and moves when the swipe is off.
+  await page.getByRole("button", { name: "Menu of take B" }).click(); await item(page, "Rename…"); await page.getByRole("dialog").getByRole("textbox").fill("Best"); await page.keyboard.press("Enter"); await expect.poll(comp).toContain("Best");
+  await tool(page, "Quick swipe comping").click(); await drag(3, 4, y(0)); await expect(code).toContainText('take A { 1.2 "audio/one.wv" }');
+  // Alone, one take or the comp is heard.
+  const line = page.locator(".roll .heard"), mode = page.locator("#appRoot");
+  await page.getByRole("button", { name: "Listen to take A" }).click(); await expect(line).toBeVisible({ timeout: 20_000 }); await expect(mode).toHaveAttribute("data-mode", "idle");
+  await page.keyboard.press("Escape"); await expect(line).toBeHidden(); await takes.focus(); await page.keyboard.press("Shift+Space"); await expect(line).toBeVisible({ timeout: 20_000 }); await page.keyboard.press("Escape");
+  const before = floats((await exported(page, { "Bit depth": "32" })).bytes);
+  await tool(page, "Functions").click(); await item(page, "Flatten"); await status(page, "Flattened the takes"); await expect(roll(page)).toBeVisible(); await expect.poll(() => clipsIn(page)).toHaveLength(3);
+  const after = floats((await exported(page, { "Bit depth": "32" })).bytes);
+  expect(after.length).toBe(before.length); expect(before.some((v) => Math.abs(v) > 0.1)).toBe(true);
+  let most = 0; for (let i = 0; i < before.length; i++) most = Math.max(most, Math.abs(before[i] - after[i]));
+  expect(most).toBeLessThan(0.01);
+});
 test("a song is saved with its files, and comes back from a ZIP", async ({ page }) => {
   await cell(page, "A/Voice").click({ button: "right" });
   await choose(page, () => item(page, "Add an audio file"), await file("声.wav"));

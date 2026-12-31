@@ -824,15 +824,29 @@ class Parser {
         }, (p) => this.test(FREE, p));
         return { kind: word, items, from, to };
       }
-      case "audio": {
+      case "audio": this.sign(word); return { kind: word, ...this.clips(), from };
+      case "takes": {
         this.sign(word);
-        const { items, to } = this.block((): A.Clip => {
-          const at = this.atom("position", "POSITION"), file = this.string(), settings = this.at("{") ? this.settings() : undefined;
-          return { kind: "clip", at, file, ...(settings && { settings }), from: at.from, to: this.p };
-        }, (p) => this.test(FREE, p));
+        const { items, to } = this.block((): Exclude<A.Takes["items"][number], A.Bad> => {
+          const from = this.next();
+          if (this.sign("take")) return { kind: "take", name: this.need("NAME"), ...this.clips(), from };
+          if (this.sign("crossfade")) { this.must(":"); return { kind: "crossfade", value: this.simple(), from, to: this.p }; }
+          this.must("comp");
+          return { kind: "comp", ...this.block((): A.CompRow => {
+            const at = this.atom("position", "POSITION"), none = this.next(), take = this.sign("_") ? { text: "_", from: none, to: this.p } : this.need("NAME");
+            return { kind: "row", at, take, from: at.from, to: this.p };
+          }, (p) => this.test(FREE, p)), from };
+        }, (p) => this.first(p) && ["take", "comp", "crossfade"].some((w) => this.at(w, p)));
         return { kind: word, items, from, to };
       }
     }
+  }
+  /** The block of `audio` and of a take. */
+  clips() {
+    return this.block((): A.Clip => {
+      const at = this.atom("position", "POSITION"), file = this.string(), settings = this.at("{") ? this.settings() : undefined;
+      return { kind: "clip", at, file, ...(settings && { settings }), from: at.from, to: this.p };
+    }, (p) => this.test(FREE, p));
   }
   /** An atom before bars. `open(c4 |)*2` is a name and a repeat, so arguments that cannot be read are not a mistake yet. */
   beforeBars(): A.Expr {
@@ -887,7 +901,7 @@ class Parser {
       count = found ? count + 1 : 0;
       resting = found?.kind === "rest";
       return found;
-    }, { tail: false, until: () => { count = 0; return bars.length > 0 && (this.laneNext() || ["loop", "bar", "pickup", "voice", "voicing", "free", "audio"].includes(this.word())); } });
+    }, { tail: false, until: () => { count = 0; return bars.length > 0 && (this.laneNext() || ["loop", "bar", "pickup", "voice", "voicing", "free", "audio", "takes"].includes(this.word())); } });
     if (!bars.length) this.fail();
     return { kind: "lane", name, bars, from: name.from, to: this.p };
   }

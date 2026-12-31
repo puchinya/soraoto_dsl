@@ -6,6 +6,7 @@ import type { AssetRow } from "../core/library.ts";
 import { addAudio, usesOf } from "../edit/audio.ts";
 import { inTurn } from "../edit/check.ts";
 import { addTrack, freshName } from "../edit/structure.ts";
+import type { Change } from "../edit/text.ts";
 import { useDesk } from "../stores/desk.ts";
 import { said, t } from "./actions.ts";
 
@@ -14,7 +15,7 @@ export const isAudio = (f: File) => AUDIO.test(f.name);
 /** The name without its folder. */
 export const nameOfAsset = (row: Pick<AssetRow, "path">) => row.path.slice(row.path.indexOf("/") + 1);
 /** Where a file goes. `at` is `1.1` when it is left out. */
-interface Target { section: string; track: string; at?: string; /** Called when the clip is there. */ placed?(): void }
+interface Target { section: string; track: string; at?: string; /** Called when the clip is there. */ placed?(): void; /** Puts it somewhere else than into a new clip. `line` is what a clip says. */ edit?(source: string, line: string): Change[]; words?: ReturnType<typeof said> }
 /** A track for what is placed without one. */
 const NEW = "";
 
@@ -34,11 +35,13 @@ export function useAudio() {
       session.say("", "status.audioTaking", { name: f.name });
       try { const { row, added } = await materials.add(song.id, f, f.name); rows.push(row); if (!added) known++; } catch (e) { failed = true; fail(f.name, e); }
     }
+    if (place?.edit && studio.desk.song?.id === song.id) { for (const row of rows) await putBy(row, place); return; }
     if (rows.length === 1 && place && studio.desk.song?.id === song.id) { if (await put(rows[0], place.section, place.track, place.at ?? "1.1")) place.placed?.(); return; }
     if (!failed && rows.length) session.say("ok", known === rows.length ? "said.audioSame" : "said.audioTaken", { n: rows.length - known, name: nameOfAsset(rows[0]) });
   }
   const choose = (place?: Target) => pick(true, (files) => void take(files, place));
 
+  const putBy = (row: AssetRow, { edit, words, at }: Target) => desk.edit((s) => edit!(s, `${at ?? "1.1"} ${JSON.stringify(row.path)}`), words);
   /** A track with a sound plays no audio. The file then gets a track of its own. */
   async function put(row: AssetRow, section: string, wanted: string, at: string) {
     const fresh = !desk.quiet.has(wanted), track = !fresh ? wanted : desk.channels.some((c) => c.name === "Audio") ? freshName(desk.file, "Audio", "channel") : "Audio", place = (s: string) => addAudio(s, { section, track }, at, row.path);
@@ -49,7 +52,7 @@ export function useAudio() {
   function offer(at: MouseEvent | HTMLElement, place: Target & { at: string }) {
     const song = studio.desk.song?.id, rows = library.shelf.assets.filter((a) => a.song === song && !materials.away.has(a.sha256));
     if (!rows.length) { choose(place); return; }
-    desk.openMenu(at, [...rows.map((row) => ({ label: nameOfAsset(row), run: () => void put(row, place.section, place.track, place.at).then((done) => { if (done) place.placed?.(); }) })), null, { label: t("audio.other"), icon: "add" as const, run: () => choose(place) }]);
+    desk.openMenu(at, [...rows.map((row) => ({ label: nameOfAsset(row), run: () => void (place.edit ? putBy(row, place) : put(row, place.section, place.track, place.at)).then((done) => { if (done) place.placed?.(); }) })), null, { label: t("audio.other"), icon: "add" as const, run: () => choose(place) }]);
   }
   /** Asks where a file goes. */
   async function place(row: AssetRow) {

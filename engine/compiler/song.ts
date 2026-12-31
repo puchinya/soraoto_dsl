@@ -49,6 +49,8 @@ export interface Track {
   controls: Control[];
   /** By start, then as written. They sound in the channel with the name of the track. */
   clips: Clip[];
+  /** Takes, one for each time that a section with them is played. */
+  comps: Comp[];
   sources: Source[];
 }
 /** What a decoded audio file has. `sha256` is that of its bytes. */
@@ -79,6 +81,15 @@ export interface Clip {
   loop?: { from: number; to: number; count: number; crossfade: number };
   fadeIn?: Fade;
   fadeOut?: Fade;
+  sources: Source[];
+}
+/** Takes of the same place, and which of them is heard from where on (spec §64.11). The last row has no end. */
+export interface Comp {
+  takes: { name: string; clips: Clip[]; source: Source }[];
+  /** By place. `take` is null for silence. */
+  rows: { at: Ratio; take: string | null; source: Source }[];
+  /** Seconds. */
+  crossfade: number;
   sources: Source[];
 }
 /** One note or drum hit (spec §63). `values` has the fields that only its type has. */

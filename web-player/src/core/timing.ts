@@ -1,7 +1,8 @@
 // Where a beat is in a song: its bar, its section and its second. Beats count from the first sound.
 import { between } from "../../../engine/compiler/automation.ts";
 import { soundOf } from "../../../engine/compiler/plan.ts";
-import type { Clip, PlayedSection, Song } from "../../../engine/compiler/song.ts";
+import type { Ratio } from "../../../engine/compiler/ratio.ts";
+import type { Clip, Comp, PlayedSection, Song } from "../../../engine/compiler/song.ts";
 
 export const lengthOf = (song: Song) => song.end.minus(song.start).value;
 /** First beat of a section, and the one after its end. */
@@ -60,6 +61,11 @@ export function beatsFor(song: Song, c: Clip, taken: number): number {
 export function beatsOf(song: Song, c: Clip, whole = false): number {
   const seconds = soundOf(c);
   return Math.min(whole ? Infinity : c.length?.value ?? Infinity, seconds === Infinity ? Infinity : beatsFor(song, c, seconds));
+}
+/** What is heard of a comp, in beats from the first sound of the song. */
+export function heardOf(song: Song, comp: Comp): { clip: Clip; take: string; from: number; to: number }[] {
+  const beat = (r: Ratio) => r.minus(song.start).value;
+  return comp.rows.flatMap(({ at, take }, i) => (comp.takes.find((t) => t.name === take)?.clips ?? []).flatMap((clip) => { const begin = beat(clip.start), from = Math.max(begin, beat(at)), to = Math.min(begin + beatsOf(song, clip), i + 1 < comp.rows.length ? beat(comp.rows[i + 1].at) : Infinity); return to > from + TINY && !clip.mute ? [{ clip, take: take!, from, to }] : []; }));
 }
 export const clockText = (seconds: number) => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.floor(Math.max(0, seconds) % 60)).padStart(2, "0")}`;
 
