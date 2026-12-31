@@ -102,7 +102,7 @@ test("a track of the sections becomes a linear one, and back with one step", asy
 const BIG = `title: "Big"\ntempo: 120\ntrack Voice {\n  audio {\n    1.1 "audio/take.wv"\n    9.1 "audio/take.wv"\n    170.1 "audio/take.wv"\n  }\n}\n${Array.from({ length: 9 }, (_, i) => `track T${i} {\n  sound: SuperSynth.concert_grand\n}\n`).join("")}${["Intro", "Verse", "Pre", "Chorus", "Bridge", "Solo", "Outro"].map((n) => `section ${n} 8 {\n${Array.from({ length: 9 }, (_, i) => `  T${i} { ${"c4 d e f | ".repeat(8)}}\n`).join("")}}\n`).join("")}arrangement { Intro Verse Pre Chorus Verse Pre Chorus Bridge Solo Chorus Chorus Verse Pre Chorus Solo Verse Pre Chorus Chorus Outro }\n`;
 for (const [name, width, height] of [["desktop", 1280, 800], ["phone", 390, 844]] as const) for (const theme of ["dark", "light"]) test(`a big song fits a ${name}, ${theme}`, async ({ page }) => {
   await add(page);
-  await page.locator(".cm-content").click(); await page.keyboard.press("ControlOrMeta+a"); await page.evaluate((v) => { const data = new DataTransfer(); data.setData("text/plain", v); document.querySelector(".cm-content")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })); }, BIG);
+  await page.locator(".cm-content").click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.insertText(BIG);
   await expect(page.locator(".row")).toHaveCount(7, { timeout: 15_000 });
   await page.keyboard.press("ControlOrMeta+,"); await page.locator('dialog [data-page="display"]').click(); await page.getByRole("combobox", { name: "Colors" }).selectOption(theme); await page.keyboard.press("Escape");
   if (name === "phone") await page.keyboard.press("ControlOrMeta+b");
