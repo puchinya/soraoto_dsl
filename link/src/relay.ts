@@ -40,6 +40,11 @@ export async function standing(env: Env, room: string, now = Date.now()): Promis
   return { relay: why(), usage, code };
 }
 
+/** The same for whoever asks, without what only the broker needs. */
+export async function status(env: Env, room: string): Promise<Standing> {
+  try { const { relay, usage } = await standing(env, room); return { relay, usage }; } catch { return { relay: "unknown", usage: null }; }
+}
+
 /** A fresh credential, or `null` when TURN does not give one. */
 export async function issue(env: Env, code: Code, room: string): Promise<Relay | null> {
   const now = Date.now(), until = now + TTL * 1000;

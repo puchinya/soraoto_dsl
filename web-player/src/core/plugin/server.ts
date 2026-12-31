@@ -5,7 +5,7 @@ import { type FileOf, parameterValues, withPaths } from "../../../../engine/host
 import { type Consent, DO, Line, PORT, Remote, RemoteError, type RemoteFile, type RemotePlugin, STATUS, type Said, type Server, measure, moduleFor, serveRenderer } from "../../../../engine/host/remote.ts";
 import { descriptorOf } from "../../../../engine/host/descriptor.ts";
 import type { Descriptor } from "../../../../engine/host/types.ts";
-import { LinkError, type RelayStatus, type Route, type Why, dial, keepRelay } from "../../../../engine/host/link.ts";
+import { LinkError, type RelayStatus, type Route, type Why, dial, keepRelay, relayStatus } from "../../../../engine/host/link.ts";
 import { LiveNotes, type Packets, type Voicing } from "../../../../engine/host/live.ts";
 import type { Unpack } from "../../../../engine/host/sound.ts";
 import type { Database, Row } from "../database.ts";
@@ -35,14 +35,12 @@ export interface ServerState {
   server: Server | null; plugins: readonly Served[]; /** Programs that the server cannot use. */ broken: readonly { name: string; reason: string }[]; files: readonly ServerFile[]; free: number | null;
   /** Computers that this browser can reach from elsewhere. `known`: it was there once. */ computers: readonly { room: string; name: string; known: boolean }[];
   /** The computer that it uses. Null: this one. */ via: string | null; /** How sound comes from another computer. */ sound: Readonly<Record<Way, Quality>>; /** How it comes now, or came last. */ quality: Quality; /** The way to another computer. */ route: Route | null;
-  /** Why the relay cannot be used, and when a connection over it ends. */ relay: string | null; relayEnds: number | null; usage: RelayStatus | null;
+  /** Why the relay cannot be used, and when a connection over it ends. */ relay: string | null; relayEnds: number | null; /** What the broker says about it. */ usage: RelayStatus | null;
   /** Instruments that make sound now. */
   busy: ReadonlySet<string>; /** Files on their way to the server, by the plugin and the path. */ coming: Readonly<Record<string, number>>;
 }
 interface Settings extends Row { port: number; auto: boolean; keys: Record<string, string>; via: string | null; sound: Record<Way, Quality> }
 interface Seen extends Row { plugins: { id: string; name: string; descriptor: Uint8Array; archive: Uint8Array; archive_sha256: string }[]; files: ServerFile[] }
-/** Who may use the server. `name` is the site, and `own` is this browser. */
-export interface Grant { id: string; kind: "site" | "device"; name: string; added: number; used: number; own: boolean }
 interface Outside { remote(): Promise<Uint8Array>; /** A song can use other instruments than before. */ changed(): void; /** What waited for the server can go on. */ back(): void; log(what: string, values?: Record<string, unknown>): void; /** A reason that the browser gives. */ why?(): Promise<Trouble>;
   /** Reads a sound that is not exact. */ unpack?: Unpack; packets?(channels: number): Promise<Packets>;
   /** The address of the broker, and how this device is called. */ broker?: string; device?: string;
@@ -136,8 +134,8 @@ export class SoundServer {
     this.#set({ quality });
     this.#out.changed();
   }
-  /** How much of the relay the server has used. It asks the broker, so nobody does this without a reason. */
-  async lookRelay() { const line = this.#now(), usage = await line.ask(DO.RELAY_STATUS) as RelayStatus; if (this.#line === line) this.#set({ usage }); }
+  /** How much of the relay the other computer has used. The broker says it, not the server. */
+  async lookRelay() { const far = this.#far; if (!far) return; const usage = await relayStatus(far.room, this.#out.broker); if (this.#far === far) this.#set({ usage }); }
   async disconnect() { this.#halt(); this.#set({ mode: "off", trouble: null, waiting: null, asking: false, server: null }); }
   /** Tries at once, when it may have come back. */
   look() {
@@ -228,7 +226,7 @@ export class SoundServer {
       await this.#keep({ via: room });
       this.#set({ relay: relay.reason });
       await this.#ready(line);
-      void this.lookRelay().catch(() => {});
+      void this.lookRelay();
     } catch (e) {
       if (!line) free?.();
       if (signal.aborted) return;
@@ -303,8 +301,6 @@ export class SoundServer {
   #tell() { this.#told.forEach((f) => f("resources")); this.#told.forEach((f) => f("bodies")); }
   async restart(plugin: string) { await this.#now().ask(DO.RESTART, { plugin }); await this.#list(); this.#out.back(); }
   async rescan() { await this.#now().ask(DO.RESCAN); await this.#list(); }
-  async grants(): Promise<Grant[]> { return (await this.#now().ask(DO.LIST_GRANTS)).grants; }
-  async revoke(id: string) { await this.#now().ask(DO.REVOKE_GRANT, { id }); }
 
   // Instruments
 

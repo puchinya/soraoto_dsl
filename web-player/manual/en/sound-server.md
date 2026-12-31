@@ -89,7 +89,7 @@ The phone and the computer connect directly whenever they can. Notes, lyrics and
 
 Some networks allow no direct way and need a relay. To use it, enter an access code from the distributor in “Add a device” of the server. Direct connections work without a code.
 
-The amount that the relay carries per month is limited. What goes the direct way is not counted and has no limit. **Check usage** beside **Relay** in the settings of the sound server shows the use of this month and the limit. Counting takes a while, so the use is an estimate. Some time after the limit is reached the relay stops, and it works again in the next month.
+The amount that the relay carries per month is limited. What goes the direct way is not counted and has no limit. While you are connected to another computer, **Check usage** beside **Relay** in the settings of the sound server shows the use of this month and the limit. **Relay** is only there when the computer has an access code. On the computer, “Add a device” of the sound server shows them. Counting takes a while, so the use is an estimate. Some time after the limit is reached the relay stops, and it works again in the next month.
 
 ### Choose between data and quality {#quality}
 
@@ -162,14 +162,14 @@ When it is connected, click **Connected** at the bottom of the screen. The setti
 | **Internet (direct)** | They are connected from outside without the relay |
 | **Internet (relay)** | The data goes through the relay and counts for the access code |
 
-**Allowed sites and devices** opens the list of browsers that may use this server. Click **Remove permission** for one that you no longer use, and it cannot connect any more.
+The sites and devices that may use the server are in the “Allowed” tab of the sound server on the computer. Click “Remove permission” there for one that you no longer use, and it cannot connect any more.
 
 > [!CAUTION]
-> If you lost a device, also sign it out of the Google account that you sync with. As long as it can sync, it can add itself again.
+> If you lost a device, remove its permission and also sign it out of the Google account that you sync with. As long as it can sync, it can add itself again.
 
 **Remove** under **Other computers** removes a computer from this device. The computer still knows the device, so remove its permission in the server as well.
 
-**Data used and storage** shows how much data was used since you opened this page, and where the server keeps its settings and files.
+**Data used** at the bottom shows how much data was used since you opened this page. To open the folders with the settings and data of the server, use the menu of the sound server on the computer.
 
 ## When it does not connect {#trouble}
 

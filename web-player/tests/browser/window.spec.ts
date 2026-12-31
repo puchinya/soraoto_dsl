@@ -27,7 +27,7 @@ async function server(page: Page) {
       asked.push(fn);
       if (op === 2 && decode(content.subarray(4)).role === "editor") state.editor = instance;
       if (op === 42) state.opened = true;
-      const answer: Record<number, () => unknown> = { 1: () => ({ version: 1, abi: 1, server: "0", name: "This Mac", key: "k", settings: "", resources: "" }), 2: () => ({ plugins: [{ id: "tone", name: "Test Tone", state: "ready", reason: null, descriptor: encode(DESCRIPTOR), archive_sha256: "a" }] }), 5: () => ({ files: [], free: 1e9 }), 13: () => ({ instance: ++made }) };
+      const answer: Record<number, () => unknown> = { 1: () => ({ version: 1, abi: 1, server: "0", name: "This Mac", key: "k" }), 2: () => ({ plugins: [{ id: "tone", name: "Test Tone", state: "ready", reason: null, descriptor: encode(DESCRIPTOR), archive_sha256: "a" }] }), 5: () => ({ files: [], free: 1e9 }), 13: () => ({ instance: ++made }) };
       say(2, 0, instance, call, fn === 3 ? archive : answer[fn] ? encode(answer[fn]()) : op === 44 ? encode({ actions: [], drawings: [], next_timer_ms: null }) : new Uint8Array(0));
     });
   });

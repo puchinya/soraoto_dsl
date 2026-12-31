@@ -257,6 +257,11 @@ test("the owner sees how much of the month is gone", async () => {
   await relay(o.line); assert.equal((await status()).usage.checked, null);
   b.cloud.usage.set(o.tag, GB); await b.tend(at);
   assert.deepEqual(await status(), { relay: null, usage: { used: GB, cap: 3 * GB, until, checked: at } });
+  // A device asks for itself, also when the owner is away. It gets no credential.
+  const usage = async (id: string) => { const l = await b.line(`${id}/usage`), v = await l.next(); assert.equal(await l.end(), 1000); return v; }, issued = b.cloud.issued.length;
+  assert.deepEqual(await usage(o.id), await status());
+  assert.deepEqual(await usage(none.id), { relay: "none", usage: null }); assert.deepEqual(await usage(newRoom().id), { relay: "none", usage: null });
+  assert.equal(b.cloud.issued.length, issued);
   // Another month does not count, and a cap that is changed later does at once.
   await b.db.prepare("INSERT INTO usage (code, day, bytes) VALUES (?, ?, ?)").bind(o.number, new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0)).toISOString().slice(0, 10), 9 * GB).run();
   assert.equal((await status()).usage.used, GB);

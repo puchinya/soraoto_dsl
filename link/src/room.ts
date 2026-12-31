@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { decode, encode } from "../../engine/host/cbor.ts";
 import { hashCode, readCode } from "./code.ts";
 import type { Env } from "./env.ts";
-import { issue, standing, STUN, type Relay, type Standing } from "./relay.ts";
+import { issue, standing, status, STUN, type Relay } from "./relay.ts";
 
 const LARGEST = 64 * 1024, DEVICES = 8, STRANGERS = 8, OWN_MS = 10_000;
 const DEVICE_MESSAGES = 200, DEVICE_BYTES = 1024 * 1024, OWNER_MESSAGES = 600;
@@ -87,7 +87,7 @@ export class Room extends DurableObject<Env> {
     if (Number.isInteger(v.peer) && v.data instanceof Uint8Array) this.device(v.peer)?.send(v.data);
     else if (Number.isInteger(v.left)) { const d = this.device(v.left); if (d) this.lose(d, 4403, false); }
     else if (Number.isInteger(v.relay)) this.tell(ws, { relay: v.relay, value: await this.relay(l) });
-    else if (v.status === true) this.tell(ws, { status: await this.status(l.room) });
+    else if (v.status === true) this.tell(ws, { status: await status(this.env, l.room) });
     else if (typeof v.code === "string") {
       let reason: string | null;
       // The owner cannot know what became of its code, so it has to ask again.
@@ -108,18 +108,14 @@ export class Room extends DurableObject<Env> {
   /** The secret of the room makes a line its owner, and only then does the last owner go. */
   async own(ws: WebSocket, l: Owner, secret: Uint8Array) {
     this.keep(ws, { ...l, state: "asked" });
-    const mine = await room(secret) === l.room, status = mine ? await this.status(l.room) : null;
+    const mine = await room(secret) === l.room, now = mine ? await status(this.env, l.room) : null;
     // It may have broken off, or spoken out of turn, in the meantime.
     if (ws.readyState !== WebSocket.OPEN || (line(ws) as Owner).state !== "asked") return;
     if (!mine) return this.lose(ws, 4401);
     const last = this.owner();
     if (last) this.lose(last, 4409);
     this.keep(ws, { ...l, state: "ready", seen: Date.now() });
-    this.tell(ws, { ready: status });
-  }
-
-  async status(room: string): Promise<Standing> {
-    try { const { relay, usage } = await standing(this.env, room); return { relay, usage }; } catch { return { relay: "unknown", usage: null }; }
+    this.tell(ws, { ready: now });
   }
 
   fromDevice(ws: WebSocket, l: Device, data: Uint8Array) {

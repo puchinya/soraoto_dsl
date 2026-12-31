@@ -18,7 +18,7 @@ const BROKER: string = "../../../link/test/broker.ts";
 let broker: Broker, home = "", server: ChildProcess | undefined, said = "";
 async function start(...more: string[]) {
   said = "";
-  server = spawn(program, ["--port", "0", "--home", home, "--plugin", tone, ...more], { stdio: ["ignore", "pipe", "pipe"] });
+  server = spawn(program, ["--port", "0", "--home", home, "--plugin", tone, ...more], { stdio: ["pipe", "pipe", "pipe"] });
   for (const s of [server.stdout!, server.stderr!]) s.on("data", (d) => { said += d; });
   await expect.poll(() => said).toMatch(/ws:/);
 }
@@ -72,11 +72,11 @@ test("a link of a QR code connects only when the user says so, and from then on 
   await on(page);
   expect(said).toContain("a new device may use this server");
   await expect(page.locator("#route")).toHaveAttribute("data-route", /lan|direct/);
-  await expect(page.locator("#relay")).toContainText("The computer has no access code");
+  // Without an access code nothing may go over the relay, so there is nothing to tell.
+  await page.waitForTimeout(500);
+  await expect(page.locator("#relay")).toHaveCount(0);
   await expect(box(page).locator("[data-group]").first()).toHaveAttribute("data-group", "far");
   await expect(box(page).locator("[data-group=far]")).toContainText("In use");
-  await box(page).locator("[data-more=sites] summary").click();
-  await expect(box(page).getByText("this browser", { exact: false })).toBeVisible();
   await shot(page, "phone-on");
   // Nobody needs the code any more, also not after the page and the server began anew.
   await page.reload();
@@ -182,14 +182,11 @@ test("one tab at a time, a second device of the user, and one that was revoked",
   await open(second);
   await box(second).locator("[data-group=far]").getByRole("button", { name: "Connect", exact: true }).click();
   await on(second);
-  await box(second).locator("[data-more=sites] summary").click();
   expect(((await row(second)) as any).grant.device).not.toEqual(known.grant.device);
-  await expect(box(second).getByRole("button", { name: "Remove permission" })).toHaveCount(2);
-  await expect(box(second)).toContainText("also sign it out of the Google account");
   await second.setViewportSize(phone.viewport);
   await shot(second, "phone-devices");
-  await box(second).locator(".so", { hasNotText: "this browser" }).getByRole("button", { name: "Remove permission" }).click();
-  await expect(box(second).getByRole("button", { name: "Remove permission" })).toHaveCount(1);
+  // Only the computer itself takes a permission back.
+  server!.stdin!.write(`revoke ${/may use this server: .* \((\S+)\)/.exec(said)![1]}\n`);
   expect(((await row(second)) as any).generation).toBe(1);
   await page.reload();
   await is(page, "off");
@@ -206,7 +203,7 @@ test("one tab at a time, a second device of the user, and one that was revoked",
   await other.close();
 });
 
-test("how much of the relay was used, and a phone that finds nobody", async ({ page }) => {
+test("how much of the relay was used, as the broker says, and a phone that finds nobody", async ({ page }) => {
   const { code, tag } = await broker.code();
   broker.cloud.usage.set(tag, 2_500_000_000);
   // What the broker does every five minutes, until it knows how much was used.
@@ -219,6 +216,11 @@ test("how much of the relay was used, and a phone that finds nobody", async ({ p
   await tend();
   await page.locator("#relay button").click();
   await expect(page.locator("#relay")).toContainText(/Available · Relayed \(TURN\) this month .* \/ limit 10.0 GB \(estimate\)/);
+  // The code stays registered at its limit, so the reason is told with the use.
+  broker.cloud.usage.set(tag, 10_000_000_000);
+  await tend();
+  await page.locator("#relay button").click();
+  await expect(page.locator("#relay")).toContainText(/The limit of this month is reached · Relayed \(TURN\) this month 10\.0 GB/);
   await page.setViewportSize(phone.viewport);
   await shot(page, "phone-relay");
   await stop();
@@ -248,6 +250,7 @@ test("new credentials for the relay come before the old ones end, and the line s
   await page.locator("#relay button").click();
   await expect(page.locator("#relay")).toContainText("Available");
   await expect(page.locator("#relay")).not.toContainText("the relay ends");
-  expect(lines.length).toBe(1);
+  // Only the question for the use goes to the broker again.
+  expect(lines.filter((l) => !l.endsWith("/usage")).length).toBe(1);
   await is(page, "on");
 });

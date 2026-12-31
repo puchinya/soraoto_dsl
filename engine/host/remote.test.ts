@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { decode, encode } from "./cbor.ts";
 import { type Plan, type Source, type Words, createEngine, engineHere } from "./engine.ts";
-import { BUFFERS, DO, LEAST_MEASURED, Line, MOST_MEASURED, Remote, type RemotePlugin, bufferFor, measure, moduleFor, serveRenderer } from "./remote.ts";
+import { BUFFERS, DO, LEAST_MEASURED, Line, MOST_MEASURED, Remote, type RemotePlugin, bufferFor, measure, moduleFor, serveRenderer, STATUS } from "./remote.ts";
 import { configuration, descriptorOf, usualBuses } from "./descriptor.ts";
 import { LiveNotes } from "./live.ts";
 import { dylink } from "./thread.ts";
@@ -73,12 +73,14 @@ try {
     check("the server tells the number to compare", /^\d{4}$/.test(code));
     server.stdin.write("yes\n");
   } });
-  check("the server says where it keeps everything", line.server.settings.endsWith("config.yaml") && line.server.resources.endsWith("resources"));
+  check("the server does not say where it keeps everything", !("settings" in line.server) && !("resources" in line.server));
   const again = await Line.open(url, { key: line.server.key! });
   check("with its key the site comes in at once", !again.server.key);
   again.end();
-  const small = await Line.open(await channel(url), { key: line.server.key! }), { grants } = await small.ask(DO.LIST_GRANTS);
-  check("the server knows its computer and who may use it", line.server.name && grants.length === 1 && grants[0].name === SITE && grants[0].kind === "site" && grants[0].own === true && grants[0].used >= grants[0].added);
+  const small = await Line.open(await channel(url), { key: line.server.key! });
+  check("the server knows its computer", line.server.name);
+  // Who may use it, a permission to take back, and the use of the relay.
+  for (const fn of [11, 12, 21]) check(`the server does not tell how it is managed (${fn})`, await small.ask(fn, { id: "x" }).then(() => false, (e) => e.status === STATUS.unsupported));
   {
     const went = () => small.sent + small.received, tells: number[] = [];
     const at = went();
