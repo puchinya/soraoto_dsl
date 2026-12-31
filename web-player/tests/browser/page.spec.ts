@@ -227,6 +227,19 @@ test("the list tells the version, and how a phone reaches the sound server", asy
   await page.locator("[data-shows=plugins]").click(); await expect(page.locator("[data-folder=server]")).toContainText("away from home");
 });
 
+test("one group of buttons chooses what the middle shows", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 }); await opened(page);
+  const all = page.locator(".order .seg button"), on = page.locator(".order .seg [aria-pressed=true]");
+  await expect(page.locator(".order .seg")).toHaveCount(1); await expect(all).toHaveCount(5); await expect(on).toHaveAccessibleName("Section table");
+  for (const [name, shows] of [["Timeline", ".time-lane"], ["Mixer", ".mix"], ["Variables and macros", ".defs"], ["Song settings", ".panel.song"], ["Section table", ".grid"], ["Timeline", ".time-lane"]]) {
+    await page.locator(".order .seg").getByRole("button", { name, exact: true }).click(); await expect(page.locator(shows).first(), name).toBeVisible();
+    await expect(on).toHaveCount(1); await expect(on).toHaveAccessibleName(name);
+  }
+  // A phone on its side has the same five. Held upright it has the others in the tabs below.
+  await page.setViewportSize({ width: 844, height: 390 }); await expect(all).toHaveCount(5); await expect(on).toHaveAccessibleName("Timeline");
+  await page.setViewportSize({ width: 390, height: 844 }); await expect(all).toHaveCount(2); await expect(on).toHaveAccessibleName("Timeline");
+});
+
 test("only the sections of the arrangement scroll", async ({ page }) => {
   await opened(page);
   for (const width of [1280, 700, 390]) {

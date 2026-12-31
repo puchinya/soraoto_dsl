@@ -194,7 +194,7 @@ try {
     await shot("history", { crop: page.locator("dialog.history"), marks: [[2, page.locator("dialog.history .item").first(), "right"], [3, button(t.history.back), "left"]] });
     await page.keyboard.press("Escape"); await list(false);
     await shot("transport", { crop: { x: 0, y: 0, width: 1280, height: 110 }, marks: [[1, page.locator("#playBtn"), "bottom"], [2, page.locator("#stopBtn"), "bottom"]] });
-    await shot("sections", { crop: { x: 0, y: 55, width: 960, height: 290 }, marks: [[1, page.locator("[data-view=sections]"), "right"], [2, button(t.section.add), "right"]] });
+    await shot("sections", { crop: { x: 0, y: 55, width: 960, height: 290 }, marks: [[1, page.locator("[data-arrange=table]"), "bottom"], [2, button(t.section.add), "right"]] });
     await page.locator("[data-arrange=timeline]").click(); await page.locator(".time-lane").first().waitFor(); await page.locator("#timeOut").click(); await page.waitForTimeout(400);
     await shot("timeline", { crop: { x: 0, y: 55, width: 960, height: 330 } });
     await page.locator("[data-arrange=table]").click(); await page.locator(".grid").waitFor();
@@ -209,7 +209,7 @@ try {
     await shot("song-settings", { crop: await upper(1000) });
     const wav = page.locator(".card", { hasText: t.song.audio }).first(); await wav.getByRole("button", { name: t.song.newRender }).click(); await page.waitForTimeout(600); await wav.evaluate((e) => e.scrollIntoView({ block: "center" }));
     await shot("render", { crop: wav, around: 10, marks: [[2, wav.getByRole("button", { name: t.song.newRender }), "left"], [3, wav.getByLabel(t.export.format).first(), "left"]] });
-    await page.locator("[data-view=sections]").click(); await clipIn("Verse", "Lead").click();
+    await page.locator("[data-arrange=table]").click(); await clipIn("Verse", "Lead").click();
     const icon = (name: string) => dock.getByRole("button", { name, exact: true });
     await shot("piano-roll", { crop: { ...(await low()), width: 960 }, marks: [[2, page.getByRole("combobox", { name: t.notes.length, exact: true }), "bottom"], [3, page.getByRole("combobox", { name: t.notes.grid, exact: true }), "bottom"]] });
     await shot("strength", { crop: { ...(await low()), width: 960 }, marks: [[1, icon(t.automation.area), "bottom"], [2, page.getByLabel(t.automation.shown), "right"], [3, dock.locator("canvas.strength"), "inside"]] });
@@ -254,7 +254,7 @@ try {
     await shot("mixer", { crop: await upper() });
     await page.locator("[data-view=definitions]").click(); await page.getByRole("button", { name: /hook/ }).first().click();
     await shot("definitions", { crop: await upper(1280) });
-    await page.locator("[data-view=sections]").click();
+    await page.locator("[data-arrange=table]").click();
     await button(t.settings.title).click(); await page.locator("[data-page=sync]").click();
     await shot("sync-settings", { crop: page.locator("dialog[open]"), marks: [[2, page.locator("#connect"), "left"]] });
     await page.keyboard.press("Escape"); await list(true); await page.locator("[data-shows=plugins]").click(); await page.waitForTimeout(400);

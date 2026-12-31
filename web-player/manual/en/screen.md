@@ -22,9 +22,12 @@ The screen has a bar at the top, a list on the left, a table in the middle and a
 
 ## Switch the main view {#views}
 
+Use the buttons to the left of the arrangement.
+
 | View | What you do there |
 |---|---|
-| :icon-sections: **Sections** | Build the form of the song and open clips |
+| :icon-sections: **Section table** | Build the form of the song and open clips |
+| :icon-timeline: **Timeline** | See the whole song in the order of time and open clips |
 | :icon-mixer: **Mixer** | Set volume, pan and effects side by side |
 | :icon-definitions: **Variables and macros** | Name phrases and processing that you use often |
 | :icon-song: **Song settings** | Set tempo, meter, key and exports |
@@ -33,7 +36,7 @@ The screen has a bar at the top, a list on the left, a table in the middle and a
 
 ### Switch between the table and the timeline {#timeline}
 
-The two buttons to the left of the arrangement change how :icon-sections: **Sections** looks. Each device remembers your choice.
+Sections and tracks can be shown in two ways. Each device remembers your choice.
 
 | Button | What it shows |
 |---|---|
@@ -82,11 +85,11 @@ Click :icon-close: **Close** to hide it.
 
 On a narrow screen, the list, the source, the plugins and the help each take the whole screen. Click the same button again, or the button that closes it, to go back to the song.
 
-When you hold a phone upright, the buttons that switch the screen are at the bottom.
+When you hold a phone upright, the buttons that switch the screen are at the bottom. Only :icon-sections: **Section table** and :icon-timeline: **Timeline** stay to the left of the arrangement.
 
 | Button | What it opens |
 |---|---|
-| :icon-sections: **Sections** | The table of sections and tracks |
+| :icon-sections: **Sections** | The section table or the timeline |
 | :icon-mixer: **Mixer** | The mixer |
 | :icon-notes: **Edit** | The editor. The buttons for its kinds are just above |
 | :icon-source: **Source** | The text of the song |
