@@ -16,7 +16,7 @@ const gain = operation("gain", "db"), pan = operation("pan", "pan");
 
 <template>
   <section v-if="mixed" class="dev"><header><h3>{{ t("sound.levels") }}</h3></header><div class="ks">
-    <KnobControl :label="t('mixer.volume')" :value="mixed.gain" :min="-30" :max="12" unit="db" :color="desk.color(channel)" @move="session.preview(gain($event))" @change="desk.edit(gain($event))" @calm="session.calm()" />
-    <KnobControl :label="t('mixer.pan')" :value="mixed.pan" :min="-1" :max="1" unit="pan" :color="desk.color(channel)" @move="session.preview(pan($event))" @change="desk.edit(pan($event))" @calm="session.calm()" />
+    <KnobControl :label="t('mixer.volume')" :value="mixed.gain" :min="-30" :max="12" unit="db" :color="desk.color(channel)" @move="session.preview(gain($event), true)" @change="desk.edit(gain($event), undefined, undefined, { mixing: true })" @calm="session.calm()" />
+    <KnobControl :label="t('mixer.pan')" :value="mixed.pan" :min="-1" :max="1" unit="pan" :color="desk.color(channel)" @move="session.preview(pan($event), true)" @change="desk.edit(pan($event), undefined, undefined, { mixing: true })" @calm="session.calm()" />
   </div></section>
 </template>

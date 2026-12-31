@@ -18,6 +18,7 @@ IndexedDBの`soraoto`に、次の表を持つ。開けないか、最初の読�
 | `versions` | 曲の履歴。`{ id, song, text, at, name? }` |
 | `bodies` | ファイルとプラグインの内容。鍵はSHA-256。`{ id, body, added }`。受信の途中の部分は`part:<SHA-256>:<番号>` |
 | `resources` | プラグインに追加したファイルとユーザープリセット。`home`は入手元とIDの組。`{ id, home, path, size, sha256, changed }` |
+| `recordings`、`recorded` | [録音](recording-design.md#保存)。見出しと録音のずれの元の値、1秒ごとの音。同期しない |
 | `users` | 曲ごとの`.soraoto.user`の文字列 |
 | `synced` | 最後に揃ったときの内容の印、相手のファイルと版。つないだアカウントの印。送信の途中の場所(`up:<SHA-256>`) |
 

@@ -1,7 +1,7 @@
 import { createPinia } from "pinia";
 import { createApp } from "vue";
 import App from "./App.vue";
-import { materials, library, offerTools, plugins, server, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
+import { materials, library, offerTools, plugins, recorder, server, session, signInAgain, startSync, studio, tidy } from "./core/page.ts";
 import { exampleIn } from "./core/manual.ts";
 import { takePlace } from "./core/sync/login.ts";
 import { pairIn } from "../../engine/host/link.ts";
@@ -39,6 +39,8 @@ desk.welcome = !session.document || !!place?.welcome;
 const example = exampleIn(location.hash);
 if (example) { history.replaceState(null, "", location.pathname + location.search); await openExample(example, () => { desk.welcome = false; }); }
 void session.check();
+// What a tab that closed had recorded.
+void recorder.leftovers().catch((e) => session.log.add("recording.left", { message: String(e) }));
 startSync();
 void (async () => { if (!found || !await pair(found)) void server.start(); })();
 toolsMayCome.resolve();

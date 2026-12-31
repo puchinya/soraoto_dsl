@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RecordWave from "./RecordWave.vue";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { session } from "../core/page.ts";
 import { sectionAt } from "../core/timing.ts";
@@ -144,6 +145,6 @@ defineExpose({ draw, spot, drag, /** Ends a drag as if it had not been. */ cance
 
 <template>
   <div ref="box" class="roll" :class="{ pens }" tabindex="0" role="application" :aria-label="label" @scroll.passive="draw" @wheel="wheel" @pointerdown="down" @pointermove="over">
-    <div class="roll-all" :style="{ width: `${left + width}px`, height: `${top + height}px` }"><canvas ref="canvas" /><i ref="head" class="roll-head" :class="{ still }" /><div v-if="$slots.default" class="roll-over" :style="{ top: `${top}px` }"><slot /></div></div>
+    <div class="roll-all" :style="{ width: `${left + width}px`, height: `${top + height}px` }"><canvas ref="canvas" /><i ref="head" class="roll-head" :class="{ still }" /><div v-if="$slots.default" class="roll-over" :style="{ top: `${top}px` }"><slot /><RecordWave v-if="whole" :track="desk.channel" :zoom="zoom" :height="Math.min(height, 60)" :left="left" /></div></div>
   </div>
 </template>

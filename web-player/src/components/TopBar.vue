@@ -12,13 +12,15 @@ import { useSession } from "../stores/session.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
 import LcdNumber from "./LcdNumber.vue";
+import { useRecorder } from "../stores/recorder.ts";
+import { useRecording } from "./recording.ts";
 import { keysText, useActions } from "./actions.ts";
 import { barsText, nextBar, repeatSection } from "./transport.ts";
 import { KEYS_OF, METERS } from "./words.ts";
 
 defineProps<{ source: boolean; plugins: boolean }>();
 const emit = defineEmits<{ toggle: [area: "source" | "plugins"] }>();
-const { t, te } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions();
+const { t, te } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions(), rec = useRecorder(), { press } = useRecording(), recording = computed(() => !!store.state.recording && !store.state.recording.ended);
 const bar = ref<InstanceType<typeof LcdNumber>>(), count = ref<InstanceType<typeof LcdNumber>>(), clock = ref<HTMLOutputElement>(), beat = ref(0);
 // It moves many times a second, so it writes to the page itself.
 let shown = "";
@@ -84,7 +86,8 @@ const on = computed(() => store.playing || store.state.mode === "starting");
       <IconButton v-if="!desk.upright" id="backBtn" icon="previous" :label="t('transport.back')" @click="nextBar(-1)" />
       <IconButton v-if="!desk.upright" id="onBtn" icon="next" :label="t('transport.on')" @click="nextBar(1)" />
       <IconButton id="stopBtn" :icon="on ? 'stop' : 'first'" :label="t(on ? 'transport.stop' : 'transport.first')" :hint="on ? 'Esc' : 'Home'" @click="session.stop()" />
-      <button id="playBtn" type="button" class="ic play" :class="{ on }" :disabled="!on && !store.canPlay" :aria-label="t(on ? 'transport.again' : 'transport.play')" :title="on ? t('transport.again') : `${t('transport.play')} (${t('keys.space')})`" @click="on ? session.again() : session.play()"><AppIcon name="play" /></button>
+      <button id="playBtn" type="button" class="ic play" :class="{ on }" :disabled="!on && !store.canPlay" :aria-label="t(recording ? 'transport.stop' : on ? 'transport.again' : 'transport.play')" :title="on ? t(recording ? 'transport.stop' : 'transport.again') : `${t('transport.play')} (${t('keys.space')})`" @click="on ? session.again() : session.play()"><AppIcon name="play" /></button>
+      <IconButton id="recordBtn" icon="record" :class="{ on: recording }" :label="t(recording ? 'record.stop' : 'record.start')" hint="R" :pressed="recording" :disabled="!store.document || rec.state.saving || (!on && !store.canPlay)" @click="press" />
       <IconButton id="loopBtn" icon="loop" :label="t('transport.loop')" hint="L" :pressed="!!store.state.loop" @click="repeatSection()" />
     </div>
     <div class="lcd">

@@ -23,6 +23,7 @@ import { SoundServer, type Trouble, servedId } from "./plugin/server.ts";
 import { Users } from "./plugin/users.ts";
 import { Session, messageOf } from "./session.ts";
 import { Awake } from "./wake.ts";
+import { Recorder } from "./recording/recording.ts";
 import { type Compiler, songCompiler } from "./song.ts";
 import { Studio } from "./studio.ts";
 import { Alone } from "./alone.ts";
@@ -141,6 +142,15 @@ export const editorThread = (module: string) => { const id = servedId(module); r
 /** Lets go of files and screens that nothing names any more, and of what closed tabs left. */
 export const tidy = async () => { await bodies.clean(); await users.clean(new Set(library.shelf.songs.map((s) => s.id))); await cleanRenders(); };
 
+function saveFile(bytes: Uint8Array<ArrayBuffer> | Blob, name: string, type: string) {
+  const url = URL.createObjectURL(new Blob([bytes], { type })), link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
 export const session: Session = new Session({
   compile: async (source, read) => (await prepare())(source, read, materials.finder(studio.desk.song?.id)),
   module: (name) => studio.textOfModule(name),
@@ -148,15 +158,7 @@ export const session: Session = new Session({
   live: { load: player.live, notes: async (module, voicing, sampleRate, ears) => { const id = servedId(module); return id === undefined ? null : server.live(id, voicing, sampleRate, ears); } },
   // The engine computes far ahead by itself, so the output needs no deep buffer.
   createContext: (latencyHint) => new AudioContext({ latencyHint }),
-  save(bytes, name, type) {
-    const url = URL.createObjectURL(new Blob([bytes], { type })), link = document.createElement("a");
-    link.href = url;
-    link.download = name;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-  },
+  save: saveFile,
   painted: () => new Promise((resolve) => { requestAnimationFrame(() => setTimeout(resolve, 0)); }),
   frame: (callback) => requestAnimationFrame(callback),
   cancelFrame: (id) => cancelAnimationFrame(id),
@@ -180,6 +182,18 @@ export const studio: Studio = new Studio(session, library, {
     return response.text();
   },
 });
+
+/** Records the microphone into the open song. What it wrote stays when the tab closes. */
+export const recorder = new Recorder({
+  database: library.database, session, studio, library, materials,
+  room: async () => { const e = await navigator.storage?.estimate?.().catch(() => undefined); return e?.quota === undefined ? Infinity : e.quota - (e.usage ?? 0); },
+  lock: (name) => new Promise((done, failed) => {
+    if (!navigator.locks) { done(() => {}); return; }
+    navigator.locks.request(name, { ifAvailable: true }, (lock) => (lock ? new Promise<void>((free) => { done(free); }) : done(null))).catch(failed);
+  }),
+  save: (file, name) => saveFile(file, name, file.type),
+});
+navigator.mediaDevices?.addEventListener?.("devicechange", () => { if (recorder.state.armed) void recorder.look(); });
 
 /** The sound that is rendered for the agent lies in a folder of this tab, which other tabs leave alone while it has the lock. */
 const RENDERS = "renders", tab = crypto.randomUUID(), lockOf = (name: string) => `soraoto-renders-${name}`;

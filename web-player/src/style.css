@@ -1,7 +1,7 @@
 :root {
   color-scheme:dark;
   --bg:#141517; --p1:#1f2124; --p2:#292c30; --p3:#383c41; --line:#0c0d0e; --ink:#f3f3f0; --dim:#a6aab0;
-  --acc:#ff6b4a; --good:#7fcf9b; --bad:#ff9d85; --warn:#e9c25a; --dark:#17181a; --c:#b9bdc4;
+  --acc:#ff6b4a; --good:#7fcf9b; --bad:#ff9d85; --warn:#e9c25a; --dark:#17181a; --c:#b9bdc4; --rec:#ff6b6f;
   --sans:system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --on:#17181a; --high:#fff; --code-bg:#161718; --side:#121314; --master:#26221f; --mix:#141517; --edge:#ffffff0a; --veil:#ffffff08; --mark:#ffffff2e; --lit:#7fcf9b; --now:#2f5a41; --past:#43845d; --glow:#e9c25a;
   --s-comment:#7587a3; --s-string:#a8d8a0; --s-keyword:#c9a6ff; --s-variable:#ffb58a; --s-note:#8ed1fa; --s-chord:#e6c67a; --s-number:#f0a8b8; --s-mark:#9fb4d4; --s-property:#7fd3c4;
@@ -10,7 +10,7 @@
 :root[data-theme=light]{
   color-scheme:light;
   --bg:#eef0f2; --p1:#f8f9fa; --p2:#e6e9ec; --p3:#d3d8dc; --line:#fff; --ink:#1d2023; --dim:#555c63;
-  --now:#2f8a55; --past:#1a6338; --good:#1f7a45; --bad:#b3321a; --warn:#8a5a00; --c:#8b929a;
+  --now:#2f8a55; --past:#1a6338; --good:#1f7a45; --bad:#b3321a; --warn:#8a5a00; --c:#8b929a; --rec:#b3202a;
   --on:#fff; --high:#111315; --code-bg:#fdfdfd; --side:#e9ecef; --master:#f3ebe2; --mix:#fff; --edge:#0000001a; --veil:#00000008; --mark:#2f7de033;
   --s-comment:#66758c; --s-string:#2c7a2c; --s-keyword:#7a3fc0; --s-variable:#b04a10; --s-note:#0b67a3; --s-chord:#855b00; --s-number:#a8324e; --s-mark:#4b6490; --s-property:#0f766a;
   --e-bg:#fff; --e-line:#dfe3e7; --e-zero:#a5abb1; --e-text:#555c63; --k-bg:#c3c9ce; --k-face:#fff;
@@ -144,6 +144,11 @@ main.code{grid-template-columns:min(var(--code),100% - 320px) minmax(0,1fr)} mai
 .db{appearance:textfield;-moz-appearance:textfield;border:0!important;border-radius:4px;padding:0 3px!important;background:var(--line)!important;font:500 13px/20px var(--mono)!important} .db::-webkit-inner-spin-button{display:none} .db:hover:not(:disabled){background:var(--p3)!important} .strip .db{text-align:right} .ch>.db{width:100%;min-width:0;height:23px;text-align:center}
 .ms{display:flex;gap:4px} .ms button{padding:0;min-width:0;text-align:center;font-size:12px;min-height:24px;flex:1} /* Also under the pointer, where they were just pressed. */
 .ms .m[aria-pressed=true],.ms .m[aria-pressed=true]:hover:not(:disabled,.ic,.sm){background:#ffd23f;color:var(--dark);font-weight:700} .ms .s[aria-pressed=true],.ms .s[aria-pressed=true]:hover:not(:disabled,.ic,.sm){background:#ff4d4f;color:var(--dark);font-weight:700}
+.ms .r{color:var(--rec);font-weight:700} .ms .r[aria-pressed=true],.ms .r[aria-pressed=true]:hover:not(:disabled,.ic,.sm){background:#d8343a;color:#fff}
+#recordBtn{color:var(--rec)} #recordBtn .icon{fill:currentColor} #recordBtn.on,#recordBtn[aria-pressed=true]{background:#d8343a;color:#fff} .recording{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--rec);font-weight:700}
+.record-wave{position:absolute;top:0;z-index:2;background:#8c2f33;pointer-events:none;overflow:hidden} .record-wave[hidden]{display:none} .record-wave canvas{position:absolute;top:0;right:0}
+.record-note{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:9px 12px;border-radius:8px;background:var(--p2)} .record-note>div{flex:1 1 240px} .record-note b{color:var(--bad)} .record-note p{font-size:13px} .record-level{display:flex;gap:10px;align-items:center;min-width:190px} .record-level .vu{flex:1;height:12px;margin:0} .record-level button{min-width:62px;padding:2px 6px;font-size:13px;white-space:nowrap} .record-level .clipped{color:var(--bad);font-weight:700} .record-panel .so>.record-ms{display:flex;flex:none;gap:6px;align-items:center;white-space:nowrap} .record-ms input{width:80px} .record-panel .so select{max-width:min(220px,46vw)}
+.late-strip{position:relative;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px 50px 6px 12px;background:var(--p2);border-bottom:1px solid var(--line);font-size:13px} .late-strip input{width:76px} .late-strip .close{position:absolute;right:8px;top:5px} .late-strip .seg{flex:none} @container (max-width:680px){.late-strip .hint{display:none}} .left-end{flex-wrap:wrap;justify-content:flex-end}
 .vu{height:5px;border-radius:3px;background:var(--line);overflow:hidden;margin:2px 0 5px} .vu i{display:block;height:100%;width:var(--l,0%);background:var(--good)} .vu.hot i{background:#ff5b45}
 
 /* The mixer */

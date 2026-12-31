@@ -15,7 +15,11 @@ Removing the data of this site from the browser deletes all of this. Keep backup
 
 ## Permission for the microphone and MIDI devices
 
-When you choose where the sound goes, the browser asks for permission to use the microphone, because only then does it tell the names of the outputs. The microphone is stopped at once; nothing is recorded or sent. When you connect a MIDI device, the browser asks for that permission, and what you play is used only on your device. Both happen only when you ask for them.
+When you choose where the sound goes, the browser asks for permission to use the microphone, because only then does it tell the names of the outputs. In this case the microphone is stopped at once; nothing is recorded or sent.
+
+The browser also asks for the microphone when you record. It is in use only while a track is enabled for recording. What you record is saved on your device and is not sent to the operator. If you sync the song with Google Drive, it is also saved in your own Drive, like the other files of the song. Sound that is taken up to measure the recording offset is not saved.
+
+When you connect a MIDI device, the browser asks for that permission, and what you play is used only on your device. All of this happens only when you ask for them.
 
 ## The log
 

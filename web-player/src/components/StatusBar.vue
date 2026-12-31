@@ -13,15 +13,19 @@ import IconButton from "./IconButton.vue";
 import { fixOf } from "./about.ts";
 import LoudnessMeter from "./LoudnessMeter.vue";
 import { useNews } from "./news.ts";
+import { useRecorder } from "../stores/recorder.ts";
+import { lengthOfTime, useRecording } from "./recording.ts";
 
 const emit = defineEmits<{ go: [from: number, to: number] }>();
-const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), it = useServer(), { say, failed, textOf } = useNews();
+const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), it = useServer(), rec = useRecorder(), { nameNow } = useRecording(), { say, failed, textOf } = useNews();
 const list = computed(() => store.state.diagnostics.toSorted((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1))), warnings = computed(() => list.value.length - store.errors);
 /** A phone held upright has the number of errors only while their list is open. The banner tells what is wrong. */
 const errors = computed(() => (desk.upright && !desk.problems ? 0 : store.errors));
 const text = computed(() => { const { cannotPlay, status } = store.state; return cannotPlay ? (desk.upright ? "" : t("problems.cannotPlay", { reason: cannotPlay })) : status.tone === "error" ? "" : textOf(status); });
 /** What the buttons and the display show as well. */
 const ROUTINE = ["status.ready", "status.preparing", "status.playing", "status.paused", "status.finished", "status.undone", "status.redone"];
+/** What is recorded, in words. It changes too often to be read aloud. */
+const recorded = computed(() => { const { now, saving } = rec.state; return saving ? t("record.saving") : !now ? "" : now.waits ? t("record.soon", { track: now.track }) : ["●", t("record.now", { time: lengthOfTime(now.seconds) }), now.track, nameNow(now.track, now.pass)].filter(Boolean).join(" "); });
 /** News that is no mistake has been read after a while. */
 const read = ref(false);
 let later = 0;
@@ -31,7 +35,7 @@ onUnmounted(() => clearTimeout(later));
 const share = ref<number | null>(null);
 onUnmounted(renders.jobs.listen((s) => { share.value = s === null ? null : Math.floor(100 * s); }));
 /** A phone held upright has the row only when there is something to tell. What it says is still read aloud. */
-const quiet = computed(() => desk.upright && share.value === null && !(desk.agentAsks && desk.agentFolded) && !desk.carriedNow && !warnings.value && !(desk.problems && (list.value.length || store.state.failure)) && (!store.state.rendering || !!failed.value) && (read.value || store.state.status.tone === "error" || ROUTINE.includes(store.state.status.key)) && !(it.shown && it.tone === "bad"));
+const quiet = computed(() => desk.upright && !recorded.value && share.value === null && !(desk.agentAsks && desk.agentFolded) && !desk.carriedNow && !warnings.value && !(desk.problems && (list.value.length || store.state.failure)) && (!store.state.rendering || !!failed.value) && (read.value || store.state.status.tone === "error" || ROUTINE.includes(store.state.status.key)) && !(it.shown && it.tone === "bad"));
 async function go(d: (typeof list.value)[number]) {
   const name = moduleOf(d.file);
   if (name) { const row = files.shelf.modules.find((m) => m.name === name && !m.gone); if (row) await studio.openModule(row.id); desk.front = "module"; } else desk.front = "song";
@@ -50,7 +54,8 @@ async function go(d: (typeof list.value)[number]) {
     <button v-if="!quiet" id="problemsBtn" type="button" class="count" :class="errors ? 'error' : warnings ? 'warning' : ''" :disabled="!list.length && !store.state.failure" :aria-expanded="desk.problems" aria-controls="problems" @click="desk.problems = !desk.problems">
       <template v-if="errors"><AppIcon name="error" />{{ t("problems.errors", { n: errors }) }}</template><template v-if="warnings"><AppIcon name="warning" />{{ t("problems.warnings", { n: warnings }) }}</template><template v-if="!list.length"><AppIcon name="check" />{{ t("problems.none") }}</template>
     </button>
-    <span id="status" aria-live="polite" :class="store.state.status.tone" :data-status="store.state.status.key">{{ text }}</span>
+    <span v-if="recorded" id="recordState" class="recording">{{ recorded }}</span>
+    <span v-show="!recorded" id="status" aria-live="polite" :class="store.state.status.tone" :data-status="store.state.status.key">{{ text }}</span>
     <span v-if="desk.carriedNow" id="carried" class="agent" role="status">{{ [desk.carriedNow.moved ? t("linear.moved", { n: desk.carriedNow.moved }) : "", desk.carriedNow.gone ? t("linear.gone", { n: desk.carriedNow.gone }) : ""].filter(Boolean).join(" ") }}<button type="button" class="stop" @click="desk.leave()">{{ t("linear.leave") }}</button><IconButton small icon="close" :label="t('menu.close')" @click="desk.dropNews()" /></span>
     <span v-if="share !== null" id="agentRender" class="agent dim">{{ t("status.agentRenders", { percent: share }) }}<button type="button" class="stop" @click="renders.jobs.cancel('The user stopped it.')">{{ t("status.stopRender") }}</button></span>
     <span v-if="desk.agentAsks && desk.agentFolded" id="agentAskFolded" class="agent">{{ t("agentAsk.title") }}<button type="button" class="stop" @click="desk.agentFolded = false">{{ t("agentAsk.unfold") }}</button></span>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { midi, session } from "./core/page.ts";
+import { midi, recorder, session } from "./core/page.ts";
 import AgentQuestion from "./components/AgentQuestion.vue";
 import AskDialog from "./components/AskDialog.vue";
+import LeftDialog from "./components/LeftDialog.vue";
 import DefinitionsView from "./components/DefinitionsView.vue";
 import DockPane from "./components/DockPane.vue";
 import ExplorerPane from "./components/ExplorerPane.vue";
@@ -57,7 +58,7 @@ function moveTop(e: PointerEvent) { const r = work.value!.getBoundingClientRect(
 function moveCode(e: PointerEvent) { const r = work.value!.getBoundingClientRect(), left = work.value!.parentElement!.getBoundingClientRect().left; code.value = between(e.clientX - left, 200, Math.max(200, r.right - left - 320)); }
 function keep() { void desk.device({ top: Math.round(height.value * 10) / 10, code: Math.round(width.value) }); top.value = code.value = null; }
 let silence = () => {};
-onMounted(() => { addEventListener("keydown", keys); media.addEventListener("change", measured); silence = watch(() => files.device, (d) => { session.aids = { click: d.click, countIn: d.countIn, volume: d.volume, buffer: d.buffer }; void session.setOutput({ sink: d.sink, latency: d.latency, limit: d.limit }); midi.choose(d.midi); }, { immediate: true }); midi.listen((pitch, strength) => { if (hands.now) hands.now.play(pitch, strength); else if (strength) hear.pitch(desk.channel, pitch); }); if (files.device.midi) void midi.open(true).catch(() => {}); });
+onMounted(() => { addEventListener("keydown", keys); media.addEventListener("change", measured); silence = watch(() => files.device, (d) => { session.aids = { click: d.click, countIn: d.countIn, volume: d.volume, buffer: d.buffer }; void session.setOutput({ sink: d.sink, latency: d.latency, limit: d.limit }).then(() => recorder.renew()); midi.choose(d.midi); }, { immediate: true }); midi.listen((pitch, strength) => { if (hands.now) hands.now.play(pitch, strength); else if (strength) hear.pitch(desk.channel, pitch); }); if (files.device.midi) void midi.open(true).catch(() => {}); });
 onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListener("change", measured); silence(); });
 </script>
 
@@ -81,7 +82,7 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
     <ScreenTabs v-if="desk.upright" />
     <WelcomeScreen v-if="desk.welcome" />
     <div v-if="store.busy" id="busyOverlay" class="busy" role="status"><div><span class="spinner" />{{ t(state.doing.key, state.doing.values ?? {}) }}</div></div>
-    <SettingsDialog /><ServerDialog /><HistoryDialog /><ExportDialog /><AskDialog /><MenuPopup />
+    <SettingsDialog /><ServerDialog /><HistoryDialog /><ExportDialog /><LeftDialog /><AskDialog /><MenuPopup />
   </div>
   <HelpPane v-if="desk.help !== null" />
 </template>

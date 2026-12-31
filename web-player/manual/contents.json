@@ -426,6 +426,32 @@
           }
         },
         {
+          "id": "recording",
+          "words": {
+            "ja": [
+              "録音",
+              "マイク",
+              "歌",
+              "レコーディング",
+              "オーディオインターフェース",
+              "入力",
+              "遅れ",
+              "カウントイン",
+              "オーバーダブ"
+            ],
+            "en": [
+              "record",
+              "microphone",
+              "vocal",
+              "audio interface",
+              "input",
+              "offset",
+              "count-in",
+              "overdub"
+            ]
+          }
+        },
+        {
           "id": "tracks",
           "words": {
             "ja": [

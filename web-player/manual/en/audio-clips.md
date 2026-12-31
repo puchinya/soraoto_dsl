@@ -1,6 +1,6 @@
 # Use audio files
 
-Put recordings of voices or instruments into a song and play them together with the tracks that have notes.
+Put recordings of voices or instruments into a song and play them together with the tracks that have notes. You can also [record](recording.md) in soraoto.
 
 ## Add a file {#add}
 

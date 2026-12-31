@@ -140,6 +140,8 @@ export class Studio {
   }
   /** Another tab or another device wrote an open file. */
   #arrived<T extends Kept>(open: Open<T>, row: T | undefined) {
+    // A song that is recorded stays as it is until then.
+    if (this.session.state.recording) { const end = this.session.listen(({ recording }) => { if (!recording) { end(); if (open === (this.#song as unknown) || open === (this.#module as unknown)) this.#arrived(open, row); } }); return; }
     if (!row || row.gone) { if (open === (this.#song as unknown)) void this.closeSong(); else void this.closeModule(); return; }
     const mine = open.document.text !== open.row.text;
     // With an edit of its own, this tab writes another file instead.
@@ -164,22 +166,23 @@ export class Studio {
   }
   async openSong(id: string) {
     const row = this.library.song(id);
-    if (!row || this.session.busy) return;
+    if (!row || this.session.held() || this.session.busy) return;
     await this.#open(row, null);
   }
   /** A sample becomes a song of the user with its first change. */
   async openSample(id: string) {
-    if (this.session.busy) return;
+    if (this.session.held() || this.session.busy) return;
     try { await this.#open(this.library.draft(await this.sampleText(id)), id); }
     catch (e) { this.session.say("error", "status.loadFailed", { message: messageOf(e) }); }
   }
   /** Keeps a text as a new song and opens it. */
   async addSong(text: string, title = titleOf(this.library.draft(text)), like?: Parameters<Library["addSong"]>[2]) {
-    if (this.session.busy) return;
+    if (this.session.held() || this.session.busy) return;
     try { const free = this.library.freeTitle(title || "New Song"); await this.#open(await this.library.addSong(free === title ? text : retitled(text, free), undefined, like), null); }
     catch (e) { this.session.say("error", "status.notKept", { message: messageOf(e) }); }
   }
   async closeSong() {
+    if (this.session.held()) return;
     this.#song?.stop();
     clearTimeout(this.#song?.timer);
     this.#song = null;
@@ -187,10 +190,11 @@ export class Studio {
     await this.session.open(null, this.#module?.row.name);
   }
   async renameSong(row: SongRow, title: string) {
-    if (row.id === this.#song?.row.id) { this.#song.document.replace(retitled(this.#song.document.text, title)); return; }
+    if (row.id === this.#song?.row.id) { if (this.session.held()) return; this.#song.document.replace(retitled(this.#song.document.text, title)); return; }
     await this.library.write("songs", row, retitled(row.text, title));
   }
   async trash(table: "songs" | "modules", row: Kept) {
+    if (this.session.held()) return;
     await this.flush();
     await this.library.trash(table, (table === "songs" ? this.library.song(row.id) : row) ?? row);
     if (row.id === this.#song?.row.id) await this.closeSong();
@@ -199,7 +203,7 @@ export class Studio {
   }
   /** Goes back to an earlier text. Undo comes back from it. */
   async goBack(text: string) {
-    if (!this.#song) return;
+    if (!this.#song || this.session.held()) return;
     await this.flush();
     await this.library.keepVersion(this.#song.row.id, this.#song.document.text, undefined);
     this.#song.document.replace(text);
