@@ -16,8 +16,8 @@ const { channel, tall = false } = defineProps<{ channel: string; tall?: boolean 
 const { t } = useI18n(), desk = useDesk(), actions = useActions(), mixed = computed(() => desk.song?.channels.find((c) => c.name === channel)), node = computed(() => desk.channels.find((c) => c.name === channel)), shared = computed(() => !!desk.song?.tracks.find((x) => x.name === channel)?.shared), label = computed(() => (channel === "master" ? t("kinds.master") : channel));
 const moving = ref<{ key: "gain" | "pan"; value: number } | null>(null), gain = computed(() => (moving.value?.key === "gain" ? moving.value.value : mixed.value?.gain ?? 0)), pan = computed(() => (moving.value?.key === "pan" ? moving.value.value : mixed.value?.pan ?? 0));
 const operation = (key: "gain" | "pan", v: number): Operation => (s, f) => { const c = channelOf(f, channel), i = itemOf(c, key); return putItem(s, c, key, numberText(v, key === "gain" ? "db" : undefined, i?.kind === "setting" ? textOf(s, i.value) : undefined)); };
-function move(key: "gain" | "pan", e: Event) { const value = Number((e.target as HTMLInputElement).value); moving.value = { key, value }; session.preview(operation(key, value)); }
-async function set(key: "gain" | "pan", value: number) { await desk.edit(operation(key, value)); moving.value = null; }
+function move(key: "gain" | "pan", e: Event) { const value = Number((e.target as HTMLInputElement).value); moving.value = { key, value }; session.preview(operation(key, value), true); }
+async function set(key: "gain" | "pan", value: number) { await desk.edit(operation(key, value), undefined, undefined, { mixing: true }); moving.value = null; }
 /** A number from the keyboard. The highest is that of the fader, so that a slip of the hand is not too loud. */
 async function typed(e: Event) {
   const input = e.target as HTMLInputElement, value = Math.max(-60, Math.min(12, input.valueAsNumber));

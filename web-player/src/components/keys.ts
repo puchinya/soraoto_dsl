@@ -1,7 +1,7 @@
 // The keys that the settings and the manual list. `shortcuts.ts` makes them work.
 /** The groups of the page that shows them. */
 export const KEYS: { group: string; keys: [keys: string, what: string][] }[] = [
-  { group: "play", keys: [["Space", "toggle"], ["Esc", "stop"], ["Home", "first"], ["[ ]", "sections"], ["L", "loop"], ["K", "click"], ["Shift+↔", "range"]] },
+  { group: "play", keys: [["Space", "toggle"], ["Esc", "stop"], ["Home", "first"], ["[ ]", "sections"], ["R", "record"], ["L", "loop"], ["K", "click"], ["Shift+↔", "range"]] },
   { group: "notes", keys: [["Enter", "put"], ["Drag", "frame"], ["↑ ↓ ← →", "move"], ["Shift+↑ ↓", "octave"], ["Alt+Drag", "copyDrag"], ["Delete", "erase"], ["Mod+A", "all"], ["Mod+D", "twice"]] },
   { group: "audio", keys: [["Shift+Space", "hearAudio"], ["↑ ↓", "chooseAudio"], ["← →", "moveAudio"], ["Shift+← →", "endAudio"], ["Drag", "dragAudio"], ["Mod+Drag", "freeAudio"], ["Alt+Drag", "copyDrag"], ["Ctrl+T", "trimAudio"], ["Ctrl+M", "muteAudio"], ["Enter", "openAudio"], ["Delete", "dropAudio"]] },
   { group: "timeline", keys: [["↑ ↓ ← →", "walkSong"], ["Alt+← →", "moveSong"], ["Drag", "moveSong"], ["Mod+Drag", "freeAudio"]] },

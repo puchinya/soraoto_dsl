@@ -268,7 +268,7 @@ Cross-Origin-Embedder-Policy: require-corp
 - ステレオの配置を持たないPlugin
 - Host機能(`soraoto_host_v1`)を必要とするPlugin
 
-ChannelMixer、FeedbackDelay、形式の変換([共通仕様](../soraotoDSL/spec/06-project-audio.md)の§65.2、§65.8〜65.10)は、まだない。録音とライブ演奏の入力には対応しない。
+ChannelMixer、FeedbackDelay、形式の変換([共通仕様](../soraotoDSL/spec/06-project-audio.md)の§65.2、§65.8〜65.10)は、まだない。エンジンは、録音とライブ演奏の入力を扱わない。Web Playerの録音は、エンジンの外で行う([録音](../../../web-player/docs/specs/player-behavior.md#録音))。
 
 ## 13. 適合
 

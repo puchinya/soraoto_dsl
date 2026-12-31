@@ -6,6 +6,7 @@ import { sectionAt, spanOf } from "../core/timing.ts";
 import { Chords } from "../edit/chords.ts";
 import { chain, partIn } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
+import { useRecorder } from "../stores/recorder.ts";
 import { useSession } from "../stores/session.ts";
 import AppIcon from "./AppIcon.vue";
 import ChannelStrip from "./ChannelStrip.vue";
@@ -15,7 +16,7 @@ import { cell, useActions } from "./actions.ts";
 import { isAudio, useAudio } from "./audioActions.ts";
 import { soundLabel } from "./sounds.ts";
 
-const { t } = useI18n(), desk = useDesk(), store = useSession(), actions = useActions(), audio = useAudio(), box = ref<HTMLElement>(), over = ref<string | null>(null), ghost = ref<{ x: number; y: number; copy: boolean; n: number } | null>(null);
+const { t } = useI18n(), desk = useDesk(), store = useSession(), rec = useRecorder(), actions = useActions(), audio = useAudio(), box = ref<HTMLElement>(), over = ref<string | null>(null), ghost = ref<{ x: number; y: number; copy: boolean; n: number } | null>(null);
 const others = computed(() => desk.channels.filter((c) => c.kind !== "track"));
 const about = (name: string) => { const c = desk.song?.channels.find((x) => x.name === name), tr = desk.song?.tracks.find((x) => x.name === name); if (c && c.kind !== "track") return t(`kinds.${c.kind}`); return tr?.shared ? t("track.plays", { name: tr.channel ?? "" }) : c?.sound ? soundLabel(c.sound.preset ?? c.sound.name) : ""; };
 /** A clip that the section has itself (true), that comes with another section (false), or none. */
@@ -112,7 +113,7 @@ onUnmounted(() => { silence(); measure.disconnect(); });
       </button></template>
       <div class="gap" :style="{ gridColumn: `span ${others.length + 1}` }" />
     </template>
-    <template v-for="(track, c) in desk.tracks" :key="track"><button v-if="desk.linear.has(track) && desk.sections.length" type="button" class="whole" :class="{ on: track === desk.channel && !['chords', 'section'].includes(desk.tab), over: over === track }" :style="{ '--c': desk.color(track), gridColumn: c + 3, gridRow: `2 / span ${desk.sections.length}` }" :aria-label="t('linear.open', { track })" :title="t('linear.open', { track })" :data-whole="track" data-row="all" :data-column="c + 1" @dragover.prevent="over = track" @dragleave="over = null" @drop="dropped(null, track, $event)" @click="desk.show({ channel: track, tab: 'notes' })" @contextmenu.prevent="actions.channelMenu(track, $event)"><small>{{ t("linear.song") }}</small><span ref="cells" class="whole-box"><LinearLane v-if="!empty(track)" :track="track" :zoom="size.width / beats" :width="size.width" :height="size.height" /><span v-else class="dim">{{ t("linear.empty") }}</span><i class="head-line" /></span></button></template>
+    <template v-for="(track, c) in desk.tracks" :key="track"><button v-if="desk.linear.has(track) && desk.sections.length" type="button" class="whole" :class="{ on: track === desk.channel && !['chords', 'section'].includes(desk.tab), over: over === track }" :style="{ '--c': desk.color(track), gridColumn: c + 3, gridRow: `2 / span ${desk.sections.length}` }" :aria-label="t('linear.open', { track })" :title="t('linear.open', { track })" :data-whole="track" data-row="all" :data-column="c + 1" @dragover.prevent="over = track" @dragleave="over = null" @drop="dropped(null, track, $event)" @click="desk.show({ channel: track, tab: 'notes' })" @contextmenu.prevent="actions.channelMenu(track, $event)"><small>{{ t("linear.song") }}</small><span ref="cells" class="whole-box"><LinearLane v-if="!empty(track) || rec.state.now?.track === track" :track="track" :zoom="size.width / beats" :width="size.width" :height="size.height" /><span v-else class="dim">{{ t("linear.empty") }}</span><i class="head-line" /></span></button></template>
     <button id="addSection" type="button" class="add-section" :aria-label="t('section.add')" :title="t('section.add')" :disabled="!store.document" @click="actions.newSection()"><AppIcon name="add" /></button><div class="gap" style="grid-column: 2 / -1" />
     <div class="strip-head" /><div class="strip" />
     <ChannelStrip v-for="name in [...desk.tracks, ...others.map((o) => o.name)]" :key="name" :channel="name" />

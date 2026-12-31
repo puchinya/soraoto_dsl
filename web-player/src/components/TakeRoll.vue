@@ -15,6 +15,8 @@ import { useSession } from "../stores/session.ts";
 import AppIcon from "./AppIcon.vue";
 import FormField from "./FormField.vue";
 import IconButton from "./IconButton.vue";
+import LateStrip from "./LateStrip.vue";
+import { useRecorder } from "../stores/recorder.ts";
 import RollBox, { type Seen } from "./RollBox.vue";
 import { keysText, said } from "./actions.ts";
 import { isAudio, useAudio } from "./audioActions.ts";
@@ -23,7 +25,7 @@ import { type Hands, hands } from "./origin.ts";
 import { look } from "./theme.ts";
 
 /** Takes of the same bars under each other, and above them the comp: what is heard of which take. */
-const { t } = useI18n(), desk = useDesk(), store = useSession(), files = useLibrary(), open = computed(() => files.settings.details), audio = useAudio(), roll = ref<InstanceType<typeof RollBox>>(), heads = ref<HTMLElement>(), heard = ref<HTMLElement>(), area = ref<HTMLElement>();
+const { t } = useI18n(), desk = useDesk(), store = useSession(), files = useLibrary(), open = computed(() => files.settings.details), audio = useAudio(), rec = useRecorder(), roll = ref<InstanceType<typeof RollBox>>(), heads = ref<HTMLElement>(), heard = ref<HTMLElement>(), area = ref<HTMLElement>();
 const EDGE = 5, GRIDS = ["smart", "bar", "beat", "1/16", "tick"] as const, SMART = [[28, 1], [60, 1 / 2], [110, 1 / 4], [Infinity, 1 / 8]] as const, LEAST = ratio(1, 8), SILENT = "_";
 const grid = ref<(typeof GRIDS)[number]>("smart"), zoom = ref(44), scale = ref(1), left = ref(150), swipe = ref(true), folded = ref(false), again = ref(false), sounding = ref(false), /** The take that is heard alone. */ solo = ref<string | null>(null);
 const ground = computed(() => desk.ground), total = computed(() => ground.value.end), whole_ = computed(() => desk.linear.has(desk.channel)), origin = () => ground.value.origin;
@@ -198,8 +200,11 @@ function key(e: KeyboardEvent) {
   else if (e.shiftKey) border(i, parts.value[i].from.plus((grid.value === "tick" ? ratio(1, 16) : step.value).times(ratio(by!))));
   else { const next = parts.value[Math.max(0, Math.min(parts.value.length - 1, i + by!))]; mark.value = next.from; roll.value?.reveal(next.from.value * zoom.value, 0); }
 }
+// The strip above moves the sound of this take.
+watch(() => part.value?.take ?? null, (take) => { desk.taken = take; }, { immediate: true });
+onUnmounted(() => { desk.taken = null; });
 const entries = (): (Entry | null)[] => [
-  { label: t("takes.silence"), icon: "trash", keys: "Delete", off: !part.value?.take, run: silence }, null,
+  { label: t("takes.silence"), icon: "trash", keys: "Delete", off: !part.value?.take, run: silence }, ...(whole_.value ? [{ label: t("record.move"), off: !part.value?.take, run: () => { rec.strip = true; } }] : []), null,
   { label: t("takes.add"), icon: "add", run: () => add(area.value!) }, { label: t("takes.flatten"), icon: "join", off: !comp.value, run: () => void flatten() }, { label: t(folded.value ? "takes.open" : "takes.close"), icon: folded.value ? "open" : "fold", run: () => { folded.value = !folded.value; } },
 ];
 const ofLane = (l: Lane): (Entry | null)[] => [
@@ -226,7 +231,7 @@ onUnmounted(() => { clearTimeout(later); unlisten(); sizes?.disconnect(); alone.
     <IconButton small icon="dots" :label="t('audio.does')" aria-haspopup="menu" @click="desk.openMenu($event.currentTarget as HTMLElement, entries())" />
   </div>
   <div class="roll-row below" @dragover.prevent @drop="dropped">
-    <div ref="area" class="roll-side">
+    <div ref="area" class="roll-side"><LateStrip />
       <RollBox ref="roll" :ground="ground" :zoom="zoom" :bands="[]" :height="height" :left="left" :paint="paint" :label="t('takes.roll')" still pens :shape="shape" @down="down" @turn="zoom = $event" @contextmenu.prevent="menu" @keydown="key">
         <i ref="heard" class="heard" style="visibility:hidden" />
         <div ref="heads" class="take-heads" :style="{ width: `${left - 1}px`, '--c': desk.color(desk.channel) }" @pointerdown.stop @contextmenu.stop.prevent>

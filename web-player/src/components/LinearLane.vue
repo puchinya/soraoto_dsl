@@ -9,6 +9,7 @@ import { type Peaks, fine } from "../edit/clips.ts";
 import { type Grid, snapped } from "../edit/ground.ts";
 import { useDesk } from "../stores/desk.ts";
 import { type Block, drawClip, fadesOf, inRows, startOf } from "./clipDrawing.ts";
+import RecordWave from "./RecordWave.vue";
 import { look } from "./theme.ts";
 
 /** The audio that a track has itself, over the bars of the whole song. `x` and `width` are the part in view. In a `live` one the clips can be chosen and moved. */
@@ -81,5 +82,6 @@ function key(b: Block, e: KeyboardEvent) {
 
 <template>
   <canvas ref="canvas" class="song-waves" :style="{ left: `${x}px`, width: `${width}px`, height: `${height}px` }" aria-hidden="true" />
+  <RecordWave :track="track" :zoom="zoom" :height="height" />
   <button v-for="b in seen" :key="b.n" type="button" class="time-clip" :style="{ left: `${b.at.value * zoom}px`, width: `${Math.max(8, b.beats * zoom)}px`, top: `${rows.get(b)! * each}px`, height: `${each}px` }" :aria-label="t('linear.clip', { track, clip: labelOf(b) })" :title="labelOf(b)" :aria-pressed="picks.includes(b.n)" :data-lane="track" :data-at="b.at.value" :data-n="b.n" @pointerdown="grab(b, $event)" @click="$event.detail || (choose(b, $event.shiftKey), $event.shiftKey || emit('open'))" @keydown="key(b, $event)" />
 </template>

@@ -31,7 +31,7 @@ function open(next: Document | null) {
     words.of(phrases(locale.value)), name.of(label()), size.of(font()),
     EditorView.domEventHandlers({ mouseup: () => { setTimeout(point); }, keyup: (e) => { if (/^(Arrow|Home|End|Page)/.test(e.key)) point(); } }),
   ]);
-  view = new EditorView({ state: next.state, parent: host.value, dispatchTransactions: (trs) => next.apply(trs) });
+  view = new EditorView({ state: next.state, parent: host.value, dispatchTransactions: (trs) => { if (trs.some((tr) => tr.docChanged) && session.held()) view?.update([]); else next.apply(trs); } });
   silence = next.listen((trs) => { view?.update(trs); if (trs.some((tr) => tr.effects.length || (tr.docChanged && !tr.isUserEvent("input")))) reveal(); });
   view.scrollDOM.scrollTop = places.get(next) ?? 0;
   mark();

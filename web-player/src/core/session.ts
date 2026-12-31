@@ -17,6 +17,7 @@ import type { Levels } from "./loudness.ts";
 import { spectrumOf } from "./spectrum.ts";
 import type { Document } from "./document.ts";
 import { LivePlayer, type LivePorts } from "./live.ts";
+import { BLOCK, type Clock, type Run } from "./recording/place.ts";
 import { Monitor } from "./monitor.ts";
 import type { WindowSound } from "../../../engine/host/remote.ts";
 import { Log } from "./log.ts";
@@ -58,6 +59,8 @@ export interface State {
   muted: ReadonlySet<string>;
   solo: ReadonlySet<string>;
   loop: Loop | null;
+  /** The track that is recorded, from the press on until its sound is in the song. Nothing else changes the song meanwhile. */
+  recording: { track: string; ended: boolean } | null;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -81,6 +84,22 @@ export interface EditOptions {
   choose?: (source: string, file: File) => readonly Span[];
   /** A shared module instead of the song. */
   module?: { document: Document; name: string };
+  /** Only how the channels are mixed changes, which may be done while something is recorded. */
+  mixing?: boolean;
+  /** Brings the recording itself. */
+  recorded?: boolean;
+}
+/** What records while the song plays. */
+export interface Taker {
+  track: string;
+  /** The song will play on this output. */
+  ready(context: AudioContext): Promise<void>;
+  /** The frames of the output at which the song will be heard. */
+  began(run: Run, clock: Clock, song: Song): void;
+  /** The song stood still for some frames. */
+  slipped(frame: number, by: number): void;
+  /** The song stopped at this frame. The song takes no edits until this is done. */
+  ended(frame: number): Promise<void>;
 }
 
 /** What the session needs from the browser and the engine. */
@@ -114,6 +133,8 @@ const TYPING = 300, AHEAD = 500, TURNING = 150, PLACE = 33, METERS = 66;
 const STILL = 1000, PICTURE = 100;
 /** Seconds of the voices that a song has in any case. After the waiting nothing more is asked for. */
 const LEAST = 1;
+/** Seconds that a song gets to be ready when it has to begin at a certain time, and the longest that is tried. */
+const SOON = 0.3, LATEST = 5;
 export const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const toggled = (set: ReadonlySet<string>, name: string) => { const next = new Set(set); if (!next.delete(name)) next.add(name); return next; };
 const empty = parse("").file;
@@ -161,6 +182,8 @@ export class Session {
   #place = 0; #aim: { beat: number; until: number } | null = null;
   /** What the engine repeats. */
   #looped: Loop | null = null;
+  /** Blocks that the output has missed so far. */
+  #missed = 0;
   #typing: ReturnType<typeof setTimeout> | undefined;
   #following: Promise<void> | null = null;
   #last: Promise<unknown> = Promise.resolve();
@@ -171,7 +194,7 @@ export class Session {
     this.#audio.failed = (e) => { this.log.add("output.failed", { message: messageOf(e) }); this.say("error", "status.noOutput"); };
     this.#audio.restarted = (contexts) => this.log.add("output.restarted", { contexts });
     this.#audio.stopped = () => { this.#quiet(); this.#monitor?.end(); void this.#cut(); };
-    this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, rendering: null, sung: null, speed: null, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, canUndo: false, canRedo: false };
+    this.#state = { mode: "idle", doing: { key: "doing.midi" }, tail: false, rendering: null, sung: null, speed: null, status: { key: "status.ready", tone: "" }, source: "", file: empty, made: null, diagnostics: [], failure: null, cannotPlay: null, muted: new Set(), solo: new Set(), loop: null, recording: null, canUndo: false, canRedo: false };
     if (services.live) {
       const ports = {
         ...services.live, compile: (source) => services.compile(source, services.module), sampleRate: this.#sampleRate, unlock: () => this.#audio.unlock(), rest: () => this.#audio.rest(),
@@ -218,7 +241,8 @@ export class Session {
   }
   get #title() { return this.#state.made?.song.title || "soraotoDSL"; }
   get #length() { return this.#state.made?.plan.length ?? 0; }
-  #audible = (track: string) => (this.#state.solo.size ? this.#state.solo.has(track) : !this.#state.muted.has(track));
+  /** What the track had before is silent while it is recorded. */
+  #audible = (track: string) => !(this.#state.recording?.track === track && !this.#state.recording.ended) && (this.#state.solo.size ? this.#state.solo.has(track) : !this.#state.muted.has(track));
 
   check() {
     const cannotPlay = this.#services.player.unsupported();
@@ -294,7 +318,9 @@ export class Session {
     else if (this.#state.status.key === "status.mistakes") this.say("ok", "status.ready");
   }
   /** Something goes on that must end before another song can come. */
-  get busy() { return this.#state.mode !== "idle" && this.#state.mode !== "playing"; }
+  get busy() { return !!this.#state.recording || (this.#state.mode !== "idle" && this.#state.mode !== "playing"); }
+  /** Tells why nothing changes while something is recorded. */
+  held() { if (this.#state.recording) this.#refuse(new Refused("recording")); return !!this.#state.recording; }
   /** The loop in the song as it is now. */
   #fit(loop: Loop): Loop | null {
     const { made } = this.#state, s = loop.section === undefined ? undefined : made?.song.sections[loop.section];
@@ -308,6 +334,7 @@ export class Session {
     return this.#queue(async () => {
       const { module, said, mend, agree, follow, instead, check } = options, started = performance.now();
       try {
+        if (this.#state.recording && !options.recorded && !(options.mixing && !this.#state.recording.ended)) throw new Refused("recording");
         for (;;) {
           await this.#settle();
           const document = module?.document ?? this.#document, { made: now, source: song } = this.#state;
@@ -348,10 +375,10 @@ export class Session {
   /** What a text makes, without showing it. */
   trial(source: string) { return this.#compile(source); }
   /** Lets the playing song sound as if an edit were made, some times in a second. `edit` or `calm` ends it. */
-  preview(operation: Operation) {
-    if (this.#state.mode !== "playing") return;
+  preview(operation: Operation, mixing = false) {
+    if (this.#state.mode !== "playing" || (this.#state.recording && !mixing)) return;
     if (this.#turning) { this.#turning.next = operation; return; }
-    this.#turning = { timer: setTimeout(() => { const next = this.#turning?.next; this.#turning = undefined; if (next) this.preview(next); }, TURNING) };
+    this.#turning = { timer: setTimeout(() => { const next = this.#turning?.next; this.#turning = undefined; if (next) this.preview(next, mixing); }, TURNING) };
     void this.#queue(async () => {
       const { made, source, file } = this.#state;
       if (!made || this.#text !== source) return;
@@ -369,8 +396,8 @@ export class Session {
     if (this.#preview) { this.#preview = null; if (this.#state.mode === "playing") void this.#follow(); }
   }
 
-  undo() { if (this.#document?.undo()) this.say("", "status.undone"); }
-  redo() { if (this.#document?.redo()) this.say("", "status.redone"); }
+  undo() { if (!this.held() && this.#document?.undo()) this.say("", "status.undone"); }
+  redo() { if (!this.held() && this.#document?.redo()) this.say("", "status.redone"); }
 
   // Voices that are made before Play
 
@@ -422,8 +449,9 @@ export class Session {
   #move(beat: number) { this.#place = beat; this.#places.forEach((f) => f(beat)); }
 
   /** Must be called from within a click or key press, without a wait before. */
-  async play(from = this.#place) {
-    const { mode, cannotPlay, made: shown } = this.#state;
+  async play(from = this.#place, taker?: Taker) {
+    const { mode, cannotPlay, made: shown, recording } = this.#state;
+    if (recording && !recording.ended) return this.pause();
     if (mode === "playing") return this.seek(from);
     if (mode !== "idle" || cannotPlay !== null || !shown) return;
     const opening = this.#audio.unlock();
@@ -431,9 +459,10 @@ export class Session {
     this.#trying++;
     this.#plays++;
     this.log.add("play.request", { engine: typeof __ENGINE_ID__ === "undefined" ? null : __ENGINE_ID__ });
-    const failed = (key: MessageKey, e: unknown) => { this.#audio.rest(); this.say("error", key, { message: messageOf(e) }); this.#set({ mode: "idle" }); };
+    const failed = (key: MessageKey, e: unknown) => { this.#audio.rest(); this.say("error", key, { message: messageOf(e) }); this.#set({ mode: "idle" }); this.#taken(); };
     this.#aim = null;
-    this.#set({ mode: "starting" });
+    if (taker) this.#taker = taker;
+    this.#set({ mode: "starting", ...(taker && { recording: { track: taker.track, ended: false } }) });
     this.say("", "status.preparing");
     await this.#services.painted();
     await this.settle();
@@ -441,6 +470,7 @@ export class Session {
     if (!made || errorsOf(made).length || !made.plan.length) {
       this.#audio.rest();
       this.#set({ mode: "idle" });
+      this.#taken();
       const errors = made ? errorsOf(made).length : 0;
       if (errors) this.say("error", "status.mistakes", { errors, warnings: made!.diagnostics.length - errors }); else if (made) this.say("", "status.nothing");
       return;
@@ -459,6 +489,7 @@ export class Session {
       if (this.#song && this.#song.made !== made) await this.#song.update(made).then(() => { this.#song!.made = made; }, () => this.#release());
       this.#song ??= Object.assign(await this.#services.player.load(made, context, this.#audible), { made, context });
       await this.#audio.again(context);
+      await taker?.ready(context);
       const { loop } = this.#state;
       let beat = from >= this.#length ? 0 : from;
       if (loop && (beat < loop.from || beat >= loop.to)) beat = loop.from;
@@ -474,9 +505,21 @@ export class Session {
         void this.#follow();
         if (!await ready) return;
       }
-      const song = made.song, before = this.aids.countIn && beat === from ? countIn(song, beat) : null, start = before ? context.currentTime + 0.15 : 0;
+      const song = made.song, before = this.aids.countIn && beat === from ? countIn(song, beat) : null, rate = context.sampleRate;
+      let start = before ? context.currentTime + 0.15 : 0, run: Run | null = null;
       this.#metronome.reset();
-      await this.#song.play(beat, (this.#looped = loop), before ? start + before.seconds : 0, waited ? LEAST : this.#buffer);
+      if (!taker) await this.#song.play(beat, (this.#looped = loop), before ? start + before.seconds : 0, waited ? LEAST : this.#buffer);
+      // The output takes whole blocks, so the time that it waits for tells the frame of the first sound. A song that was not ready then begins again.
+      else for (let lead = SOON; ; lead *= 2) {
+        start = context.currentTime + lead;
+        const frame = Math.ceil(((start + (before?.seconds ?? 0)) * rate) / BLOCK) * BLOCK;
+        start = frame / rate - (before?.seconds ?? 0);
+        await this.#song.play(beat, (this.#looped = loop), (frame - BLOCK / 2) / rate, waited ? LEAST : this.#buffer);
+        if (this.#taker !== taker) return;
+        if (context.currentTime < start - lead / 4) { run = { rate, start: frame, from: beat, loop: loop && { from: loop.from, to: loop.to }, end: made.plan.length, slips: [] }; break; }
+        if (lead > LATEST) throw new Error("the song is not ready in time");
+      }
+      if (run) taker!.began(run, { sampleAt: this.#song.sampleAt, beatAt: this.#song.beatAt }, song);
       before?.clicks.forEach((c) => click(context, start + c.at, c.strong, this.aids.volume));
       if (this.#levels.size) void this.#song.measure((l) => this.#levels.forEach((f) => f(l))).catch((e) => this.log.add("loudness.failed", { message: messageOf(e) }));
     } catch (e) {
@@ -499,9 +542,20 @@ export class Session {
     const levels = spectrumOf(sound, song.context.sampleRate);
     for (const s of this.#spectra) if (s.channel === channel) s.listener(levels);
   }
+  /** Notes where the song stood still, as blocks came too late, and ends a recording with the song. A hidden tab has no pictures, so what records asks, too. */
+  count() {
+    const song = this.#song;
+    if (!song || this.#state.mode !== "playing") return;
+    const { underruns, finished, tail } = song.status(), more = underruns - this.#missed;
+    this.#missed = underruns;
+    if (more > 0) { this.#taker?.slipped(Math.round(song.context.currentTime * song.context.sampleRate), more * BLOCK); this.log.add("audio.underrun", { total: underruns }); }
+    if (this.#taker && (finished || tail)) this.#finish();
+  }
+  #finish() { void this.#end("ok", "status.finished").then(() => this.#move(0)); }
   /** Follows the playing song, once per picture. */
   #watch(song: Playing & { made: Made; context: AudioContext }) {
-    let { underruns, faults } = song.status(), place = -Infinity, meters = -Infinity;
+    let { faults } = song.status(), place = -Infinity, meters = -Infinity;
+    this.#missed = song.status().underruns;
     let turn = -1, waiting = false, told = new Set<string>(), last = performance.now(), clock = song.context.currentTime, still = 0, day = Date.now();
     const tick = (now: number) => {
       if (this.#state.mode !== "playing") return;
@@ -535,11 +589,12 @@ export class Session {
         this.#meters.forEach((f) => f(peaks));
       }
       if (this.aids.click) this.#metronome.tick(song.context, song.made.song, song.beat(), this.#looped, this.aids.volume, song.timeOf); else this.#metronome.reset();
-      if (s.underruns > underruns) { underruns = s.underruns; this.log.add("audio.underrun", { total: underruns }); }
+      this.count();
+      if (this.#state.mode !== "playing") return;
       if (s.faults > faults) { faults = s.faults; this.log.add("plugin.fault", { plugin: s.faulty, total: faults }); this.say("error", "status.pluginFailed", { plugin: s.faulty ?? "" }); }
       if (s.broken) { void this.#release().catch(() => {}).then(() => this.#end("error", "status.engineStopped", { plugin: s.faulty ?? "?" })); return; }
       if (s.tail !== this.#state.tail) this.#set({ tail: s.tail });
-      if (s.finished) { void this.#end("ok", "status.finished").then(() => this.#move(0)); return; }
+      if (s.finished) { this.#finish(); return; }
       this.#frame = this.#services.frame(tick);
     };
     tick(performance.now());
@@ -579,9 +634,10 @@ export class Session {
   /** Stops where the song is. When nothing plays, it goes to the start of the song, and a repeated section ends. */
   async stop() { if (this.#beside) { this.#quiet(); this.#audio.rest(); return; } if (this.#state.mode !== "idle") return this.pause(); if (this.#state.loop?.section !== undefined) this.#set({ loop: null }); this.#move(0); }
   /** Plays from the start of the song, or of what repeats, also while it plays. */
-  again() { return this.play(this.#state.loop?.from ?? 0); }
+  again() { return this.#state.recording ? this.pause() : this.play(this.#state.loop?.from ?? 0); }
   toggle() { return this.#state.mode === "playing" ? this.pause() : this.play(); }
   async #end(tone: Status["tone"], key: MessageKey, values?: Message["values"]) {
+    const { context } = this.#audio, stopped = this.#taken(context ? Math.round(context.currentTime * context.sampleRate) : 0);
     this.#set({ mode: "stopping" });
     this.#still();
     this.#services.cancelFrame(this.#frame);
@@ -596,15 +652,42 @@ export class Session {
     this.#spectra.forEach((s) => s.listener(null));
     const { rendering } = this.#state;
     this.#set({ mode: "idle", tail: false, rendering: rendering?.failed.length ? rendering : null });
-    this.say(tone, key, values);
+    if (!stopped) this.say(tone, key, values);
   }
+  #taker: Taker | null = null;
+  /** Lets go of what records, and holds the song until its sound is there. */
+  #taken(frame = 0) {
+    const taker = this.#taker;
+    if (!taker) return false;
+    this.#taker = null;
+    this.#set({ recording: { track: taker.track, ended: true } });
+    void taker.ended(frame).catch((e) => { console.error(e); }).then(() => this.#set({ recording: null }));
+    return true;
+  }
+  /** The output for an input that has to keep to its clock. Must be called from within a click or key press. */
+  output() { return this.#audio.unlock(); }
+  outOf(context: AudioContext) { return outOf(context); }
+  /** Another output when the device has another rate now, or null. */
+  async renewed(context: AudioContext): Promise<AudioContext | null> {
+    if (!("audioSession" in navigator) || this.#state.mode !== "idle") return null;
+    const now = this.#services.createContext("balanced"), { sampleRate } = now;
+    now.close().catch(() => {});
+    if (sampleRate === context.sampleRate) return null;
+    await this.#endTrial();
+    await this.#release().catch(() => {});
+    this.#audio.close();
+    this.#rate = 0;
+    return this.#audio.unlock();
+  }
+  /** Nothing needs the output any more. */
+  quiet() { if (this.#state.mode === "idle" && !this.#beside) this.#audio.rest(); }
 
   /** Where the song is, or where it begins when the sound for that is there. */
   #beat(song: Playing & { made: Made }) { const s = song.status(); return s.rendering?.waiting ? this.#place : within(song, s.beat); }
   /** Moves the place, also while playing. */
   async seek(beat: number) {
     const { mode, loop } = this.#state;
-    if (beat < 0 || beat >= this.#length || !["idle", "playing"].includes(mode)) return;
+    if (beat < 0 || beat >= this.#length || !["idle", "playing"].includes(mode) || this.held()) return;
     if (mode === "playing" && this.#song) {
       this.log.add("seek", { beat: +beat.toFixed(3) });
       this.#metronome.reset();
@@ -618,6 +701,7 @@ export class Session {
   }
   /** Repeats a part of the song, or goes on to its end. */
   async setLoop(loop: Loop | null) {
+    if (this.held()) return;
     const next = loop && this.#fit(loop);
     this.#set({ loop: next });
     if (this.#state.mode !== "playing") { if (next && (this.#place < next.from || this.#place >= next.to)) this.#move(next.from); return; }

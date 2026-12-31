@@ -61,7 +61,7 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
     async stop() { calls.push("stop"); if (answers.stop) throw answers.stop; },
     mix() { calls.push("mix"); },
     beat: () => status.beat,
-    timeOf: (beat) => beat / 2,
+    timeOf: (beat) => beat / 2, sampleAt: (beat) => beat * 24000, beatAt: (sample) => sample / 24000,
     waits: (_beat, _loop, buffer) => { buffers.push(buffer); return answers.waits; }, async ready(_beat, _loop, buffer) { buffers.push(buffer); calls.push("ready"); return answers.ready(); }, renderAgain() { calls.push("again"); },
     sung: (turn) => (answers.sung && answers.sung.turn !== turn ? answers.sung : null),
     async measure() { calls.push("measure"); },
@@ -756,4 +756,39 @@ test("a sound beside the song: one at a time, with the song waiting where it was
   assert(await session.beside(() => { ended++; })); contexts[0].turns("interrupted"); assert.strictEqual(ended, 4, "the system took the output away");
   const late = session.beside(() => { ended++; }), playing = session.play(); assert.strictEqual(await late, null); await playing; assert.deepStrictEqual([session.state.mode, ended], ["playing", 5]);
   await session.stop(); calls.length = 0;
+});
+
+/** Something that records, and what it was told. */
+function taker(track = "Bass") {
+  const told: (string | number)[][] = [], done = Promise.withResolvers<void>();
+  return { told, done, track, ready: async () => { told.push(["ready"]); }, began: (run: { start: number; from: number }) => { told.push(["began", run.start % 128, run.from]); }, slipped: (_: number, by: number) => { told.push(["slipped", by]); }, ended: async () => { told.push(["ended"]); await done.promise; } };
+}
+test("while a track is recorded the song stays as it is, and its levels do not", async () => {
+  const { session, document, contexts, status } = await opened(), t = taker(), before = document.text;
+  await session.play(0, t);
+  assert.deepStrictEqual([session.state.mode, session.state.recording?.track, t.told], ["playing", "Bass", [["ready"], ["began", 0, 0]]]);
+  assert.ok(contexts.length === 1);
+  await session.edit(tempo(90)); assert.deepStrictEqual([document.text, keyOf(session)], [before, "refused.recording"]);
+  session.undo(); await session.setLoop({ from: 0, to: 4 }); assert.strictEqual(session.state.loop, null); assert.strictEqual(document.text, before);
+  assert.strictEqual(await session.edit((source, file) => putSong(source, file, "title", '"Louder"'), { mixing: true }), null); assert.notStrictEqual(document.text, before);
+  // A hidden tab draws no pictures, and the gaps count all the same.
+  status.underruns = 3; session.count(); session.count(); status.underruns = 4; session.count();
+  assert.deepStrictEqual(t.told.slice(2), [["slipped", 384], ["slipped", 128]]);
+  const stopping = session.pause(); await wait(5);
+  assert.deepStrictEqual(t.told.at(-1), ["ended"]);
+  // The sound is not in the song yet, so nothing else may change it.
+  const now = document.text; await session.edit(tempo(91)); assert.strictEqual(document.text, now);
+  assert.strictEqual(await session.edit(tempo(92), { recorded: true }), null, "the recording itself goes in");
+  t.done.resolve(); await stopping; await wait(5);
+  assert.strictEqual(session.state.recording, null);
+  assert.strictEqual(await session.edit(tempo(93)), null);
+});
+test("a recording ends with the song, and when the output is lost", async () => {
+  for (const end of ["song", "song in a hidden tab", "output"]) {
+    const { session, status, contexts, picture } = await opened(), t = taker(); t.done.resolve();
+    await session.play(0, t);
+    if (end !== "output") { status.tail = true; if (end === "song") picture(performance.now()); else session.count(); } else contexts[0].turns("interrupted");
+    await wait(20);
+    assert.deepStrictEqual([t.told.at(-1), session.state.recording, session.state.mode], [["ended"], null, "idle"], end);
+  }
 });

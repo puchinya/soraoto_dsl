@@ -19,6 +19,9 @@ import { type Entry, useDesk } from "../stores/desk.ts";
 import { useSession } from "../stores/session.ts";
 import AudioInspector from "./AudioInspector.vue";
 import IconButton from "./IconButton.vue";
+import LateStrip from "./LateStrip.vue";
+import { useRecorder } from "../stores/recorder.ts";
+import { useRecording } from "./recording.ts";
 import RollBox, { type Seen } from "./RollBox.vue";
 import SilenceBar from "./SilenceBar.vue";
 import TransientBar from "./TransientBar.vue";
@@ -30,7 +33,7 @@ import { type Hands, hands } from "./origin.ts";
 import { look } from "./theme.ts";
 
 /** The audio of a section over its bars, or that of a track over the bars of the song. Clips move, get cut, and change in a part of them. The files stay as they are. */
-const { t } = useI18n(), desk = useDesk(), store = useSession(), audio = useAudio(), roll = ref<InstanceType<typeof RollBox>>(), heard = ref<HTMLElement>();
+const { t } = useI18n(), desk = useDesk(), store = useSession(), audio = useAudio(), rec = useRecorder(), { press } = useRecording(), roll = ref<InstanceType<typeof RollBox>>(), heard = ref<HTMLElement>();
 const LEFT = 46, EDGE = 9, /** Quarter notes of the smart grid, by the zoom that it is for. */ SMART = [[28, 1], [60, 1 / 2], [110, 1 / 4], [Infinity, 1 / 8]] as const, TOOLS = [["pointer", "arrow"], ["range", "range"], ["scissors", "scissors"], ["warp", "warp"]] as const, GRIDS = ["smart", "bar", "beat", "1/16", "tick"] as const;
 type Tool = (typeof TOOLS)[number][0];
 /** What an edit still has to know when it is chosen before its place. */
@@ -582,6 +585,7 @@ function entries(): (Entry | null)[] {
     { label: t("menu.cut"), keys: "Mod+X", off: !some, run: mine.cut }, { label: t("menu.copy"), keys: "Mod+C", off: !some, run: copy }, { label: t("menu.paste"), keys: "Mod+V", off: !board.value.length, run: () => void paste() }, { label: t("menu.duplicate"), icon: "copy", keys: "Mod+D", off: !picks.value.length || !!range.value, run: mine.twice }, { label: t("audio.drop"), icon: "trash", keys: "Delete", red: true, off: !some, run: () => void erase() }, null,
     on(t("audio.trim"), "trim", !blocks.value.length, APPLE ? "Ctrl+T" : undefined, "trim"), on(t("audio.split"), "split", !blocks.value.length, undefined, "split"), on(t("audio.here"), "here", !under().length), on(t("audio.transientsDo"), "transients", !loud || !one.value), { label: t("audio.warp"), icon: "warp", off: !blocks.value.length, run: () => use("warp") }, on(t("audio.join"), "join", !join.value, undefined, "join"), on(t("audio.close"), "close", !blocks.value.length), null,
     on(t("audio.cross"), "cross", !cross.value), on(t("audio.normal"), "normal", !some || !loud), on(t("audio.reverse"), "reverse", !some), on(t(chosen.value.length && chosen.value.every((b) => b.sounds?.mute) && !range.value ? "audio.unmute" : "audio.mute"), "mute", !some, "Ctrl+M"), on(t("audio.silenceDo"), "silence", !loud || !one.value), null,
+    ...(whole_.value ? [{ label: t("record.move"), off: !one.value, run: () => { rec.strip = true; } }] : []),
     { label: t("takes.gather"), icon: "fold", off: held, run: () => void gather() },
   ];
 }
@@ -633,7 +637,7 @@ const board = shallowRef<{ at: Ratio; text: string }[]>([]);
   </div>
   <div class="roll-row below" @dragover.prevent @drop="dropped">
     <div class="roll-side">
-      <div v-if="!blocks.length" class="note"><span>{{ t("audio.howTo") }}</span></div>
+      <LateStrip /><div v-if="!blocks.length && !rec.state.now" class="note"><span>{{ t("audio.howTo") }}</span><button v-if="whole_" type="button" @click="press">{{ t("record.start") }}</button></div>
       <RollBox ref="roll" :ground="ground" :zoom="zoom" :bands="[]" :height="rows * (tall + GAP) + GAP" :left="LEFT" :paint="paint" :side="side" :label="t('audio.roll')" still pens :shape="shape" @down="down" @dblclick="twice" @turn="zoom = $event" @contextmenu.prevent="menu" @keydown="key"><i ref="heard" class="heard" style="visibility:hidden" /></RollBox>
       <SilenceBar v-if="quiet && one" :quiet="quiet" :count="kept.length" @change="quiet = $event" @done="strip" />
       <TransientBar v-if="split && splitting" :sense="split.markers.sense" :count="marks.length + 1" :waiting="!onsets.get(splitting.sounds?.audio.sha256 ?? '')" :marked="!!split.on" @sense="split = { ...split, markers: { ...split.markers, sense: $event } }" @drop="unmark()" @done="splitUp" />

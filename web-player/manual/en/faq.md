@@ -29,7 +29,7 @@ In the browser of the device you use. When you connect Google Drive, they are al
 
 ## Do you collect my songs or how I use the app? {#privacy}
 
-No. There are no ads and no analytics. The browser asks for the microphone only so that the app can read the names of the audio outputs. Nothing is recorded. See the [Privacy Policy](https://soraoto.app/privacy/en/).
+No. There are no ads and no analytics. The microphone is used only when you [record](recording.md) and to read the names of the audio outputs. What you record stays on your device and is not sent to the operator. See the [Privacy Policy](https://soraoto.app/privacy/en/).
 
 ## Does it work without a network? {#offline}
 
@@ -53,7 +53,7 @@ Export it as [MIDI](export-midi.md) or [WAV](export-audio.md). MIDI has the note
 
 ## Can I use my own recordings? {#recording}
 
-Yes. You can [put WAV, FLAC and WavPack files on a track](audio-clips.md). You cannot record in soraoto.
+Yes. You can [put WAV, FLAC and WavPack files on a track](audio-clips.md). You can also [record](recording.md) from a microphone or an audio interface.
 
 ## Can I add plugins? {#plugins}
 

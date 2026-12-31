@@ -118,6 +118,8 @@ export async function load(made: Made, context: AudioContext, audible: Audible) 
     /** Tries again to make what failed. */
     renderAgain: () => song.renderAgain(),
     sung: (turn?: number) => song.sung(turn),
+    /** The sample of a beat, and the beat of a sample. Both count from the first sound. */
+    sampleAt: (beat: number) => song.sampleAt(beat), beatAt: (sample: number) => song.beatAt(sample),
     /** The beat that leaves the engine now. */
     beat: () => song.beatAt(song.status().position),
     /** The time of the context when a beat that comes soon leaves the engine. */

@@ -29,7 +29,7 @@ test("both languages have the same pages, headings, figures and examples", () =>
     figures: [...manuals[l].used.figures].map((f) => f.replace(`/${l}/`, "/")), keys: manuals[l].used.keys,
   });
   assert.deepEqual(shape("en"), shape("ja"));
-  assert.equal(Object.keys(manuals.ja.pages).length, 124);
+  assert.equal(Object.keys(manuals.ja.pages).length, 125);
   for (const l of languages) for (const p of Object.values(manuals[l].pages)) assert(p.words.length > 2 && p.title && p.lead, `${l}/${p.id}`);
 });
 
@@ -86,7 +86,7 @@ test("the reference of the language leaves out no word, setting, error or rule",
 
 test("the words of the screen are those of the app", () => {
   for (const [l, tree] of [["ja", ja], ["en", en]] as const) {
-    const all = new Set(Object.values(tree).flatMap((group) => Object.values(group as Record<string, string>))), signs = new Set(["M", "S"]);
+    const all = new Set(Object.values(tree).flatMap((group) => Object.values(group as Record<string, string>))), signs = new Set(["M", "S", "R"]);
     for (const { page, text } of manuals[l].used.labels) assert(all.has(text) || signs.has(text) || [...all].some((a) => /\{\w+\}/.test(a) && new RegExp(`^${a.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, "\\S+")}$`).test(text)), `${l}/${page}: ${text}`);
   }
 });
@@ -184,7 +184,7 @@ test("an address asks only for a name", () => {
 });
 
 test("the public pages, and what the app keeps", () => {
-  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 125);
+  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 126);
   assert.deepEqual(manualFolders().map((f) => `${f.slice(1)}/index.html`).sort(), [...files.keys()].filter((f) => f.endsWith("index.html")).sort());
   for (const [file, body] of files) {
     if (file.endsWith(".html")) for (const [, to] of String(body).matchAll(/(?:href|src)="\/(manual\/[^"#]*)/g)) assert(files.has(to.endsWith("/") ? `${to}index.html` : to), `${file} → ${to}`);
