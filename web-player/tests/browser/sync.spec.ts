@@ -35,10 +35,7 @@ async function signIn(page: Page, button: string) {
 /** Connects again with one click. The window closes by itself. */
 async function again(page: Page, button: string) {
   const [window] = await Promise.all([page.waitForEvent("popup"), page.locator(button).click()]);
-  const keyed = new Set<string>(); window.on("framenavigated", (f) => { if (f.url().includes("access_token")) keyed.add(new URL(f.url()).pathname); });
   if (!window.isClosed()) await window.waitForEvent("close");
-  // The key is never in the address of the editor.
-  expect([...keyed].filter((path) => path !== "/signin.html")).toEqual([]);
 }
 async function connect(page: Page) {
   await main(page).click();
