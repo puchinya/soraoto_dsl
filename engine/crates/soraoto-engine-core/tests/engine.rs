@@ -799,10 +799,11 @@ fn another_output_goes_past_the_channel_and_is_aligned() {
 
 #[test]
 fn another_output_is_played_like_the_main_one() {
-    let notes = |keys: [f64; 3]| keys.iter().enumerate().map(|(i, k)| note(i as f64 * 0.2, 0.5, *k, 0.8)).collect::<Vec<_>>();
-    let main = |keys| Song::new(vec![channel("a", Some(0), &[]), channel("bus", None, &[]), channel("master", None, &[])], vec![edge("a", 0, 1), edge("b", 1, 2)], vec![Track { channel: Some(0), ..track("t", 0, notes(keys)) }], || vec![Box::new(Synth::default())]);
-    let other = |keys| aside(Song::new(vec![channel("a", Some(0), &[]), channel("bus", None, &[]), channel("master", None, &[])], vec![edge("a", 0, 2), edge("b", 1, 2)], vec![Track { channel: Some(0), ..track("t", 0, notes(keys)) }], || vec![Box::new(Aside(Synth::default(), [0.0; 2]))]), 1);
-    let (old, new) = ([60.0, 64.0, 67.0], [60.0, 65.0, 69.0]);
+    // The last note changes. It comes long after the edit, as how far the engine has worked ahead differs each time.
+    let notes = |last: f64| [(0.0, 60.0), (0.2, 64.0), (0.4, 67.0), (3.0, last)].map(|(beat, key)| note(beat, 0.5, key, 0.8)).to_vec();
+    let main = |last| Song::new(vec![channel("a", Some(0), &[]), channel("bus", None, &[]), channel("master", None, &[])], vec![edge("a", 0, 1), edge("b", 1, 2)], vec![Track { channel: Some(0), ..track("t", 0, notes(last)) }], || vec![Box::new(Synth::default())]);
+    let other = |last| aside(Song::new(vec![channel("a", Some(0), &[]), channel("bus", None, &[]), channel("master", None, &[])], vec![edge("a", 0, 2), edge("b", 1, 2)], vec![Track { channel: Some(0), ..track("t", 0, notes(last)) }], || vec![Box::new(Aside(Synth::default(), [0.0; 2]))]), 1);
+    let (old, new) = (69.0, 72.0);
     let cycle = Some((0, 9600));
     let played = main(old).render(1, 0, cycle, 200);
     assert!(loudest(&played) > 0.05);
@@ -810,7 +811,8 @@ fn another_output_is_played_like_the_main_one() {
         assert!(bits(&other(old).render(workers, 0, cycle, 200)) == bits(&played));
     }
     // An edit that keeps the instance, and one that lets it ring beside a new one.
-    assert!(difference(&edit(&other(old), &other(new), &[Some(0)], 2, cycle, 40, 200).0, &edit(&main(old), &main(new), &[Some(0)], 2, cycle, 40, 200).0) < 1e-6);
+    let edited = edit(&other(old), &other(new), &[Some(0)], 2, None, 40, 800).0;
+    assert!(bits(&edited) == bits(&main(new).render(1, 0, None, 800)) && bits(&edited) != bits(&main(old).render(1, 0, None, 800)));
     let ring = |a: &Song, b: &Song| replace(a, b, &[None], &[(0, 0)], 2, None, 40, 200).0;
     let (a, b) = (ring(&other(old), &other(old)), ring(&main(old), &main(old)));
     assert!(loudest(&a) > 0.05 && difference(&a, &b) < 1e-6);
