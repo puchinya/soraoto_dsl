@@ -230,6 +230,14 @@ test("an output that begins late is not stopped by being started again", async (
   await session.pause();
 });
 
+test("what borrows the output is not ended by the page starting a late output again, only by the system", async () => {
+  const { session, contexts, outputs, calls } = await opened(); let ended = 0;
+  Object.assign(outputs, { still: true, mends: true });
+  const got = await session.beside(() => { ended++; });
+  assert.deepStrictEqual([!!got, ended, calls.includes("suspend"), contexts[0].state], [true, 0, true, "running"]);
+  contexts[0].turns("interrupted"); assert.equal(ended, 1);
+});
+
 test("a clock that stands still pauses the song, and a device that slept does not count as that", async () => {
   const { session, contexts, picture } = await opened();
   await session.play();
