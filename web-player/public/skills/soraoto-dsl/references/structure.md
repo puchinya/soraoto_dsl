@@ -14,14 +14,15 @@ section Bridge 2 {
 arrangement { Verse Chorus*2 Bridge LastChorus(key: +2) }
 ```
 
-- `section Name N` lasts N bars. A longer part is an error; a shorter one ends in silence.
-- A part has the name of a `track`.
-- `section New = Old { ... }` replaces only what you write. An empty part is silent.
+- `section Name N` lasts N bars. A longer part is an error.
+- A part is named after a `track`.
+- `section New = Old { ... }` replaces only what you write.
 - `Lead = Verse.Lead` copies a part.
-- `arrangement` lists what plays. `*2` plays twice, `(key: +2)` goes up by semitones. Without it, each plays once.
+- `arrangement` lists what plays. `*2` plays twice, `(key: +2)` goes up. Without it, each plays once.
 - Optional: `title`, `artist`, `composer`, `genre`, `copyright`, `comment`.
 - `key`: `C.major`, `F#.minor`, `D.dorian`.
 - In a section, `tempo: 90`, a curve `tempo { 126 -> 80 | % | }` or `meter: 3/4` count only there.
-- In a part, `audio { 1.1 "audio/take.wv" { gain: -3db } }` plays a file from there. Its track has no `sound:` or notes. The user adds files; `read_song` lists them. `source_tempo: 100` (its own tempo) follows the song; `warp { 0.6s: 1/4 }` puts 0.6 s on beat 2; `stretch: 1.25`, `transpose: -2st`, `formant: 1st`, `mute: true`.
-- Takes: `takes { take A { 1.1 "audio/a.wv" } take B { … } comp { 1.1 A 3.1 B 4.1 _ } }`; `comp` says which is heard where.
+- In a part, `audio { 1.1 "audio/take.wv" { gain: -3db } }` plays a file, on a track without `sound:` or notes. `source_tempo: 100` follows the song; `warp { 0.6s: 1/4 }` puts 0.6 s on beat 2; `stretch: 1.25`, `transpose: -2st`, `formant: 1st`, `mute: true`.
+- `track Vox { audio { 9.3 "audio/a.wv" } }`: bars of the whole song as played. No `sound:`, no parts. If you change the arrangement, move these places.
+- Takes: `takes { take A { 1.1 "audio/a.wv" } take B { … } comp { 1.1 A 3.1 B 4.1 _ } }`.
 - `//` starts a comment.

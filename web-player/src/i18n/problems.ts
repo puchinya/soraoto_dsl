@@ -71,6 +71,7 @@ const RULES: [RegExp, string][] = [
   [/^(\S+) has no output (\S+?)(?=$|[,.])/, "$1 に $2 という出力はありません"],
   [/^(\S+) cannot duck itself/, "$1 は、自分自身では下げられません"],
   [/^The sound of (\S+) would come back to itself through (\S+)/, "$1 の音が、$2 を通って自分に戻ってしまいます"],
+  [/^(\S+) has its audio in the track, at places of the song.*/, "$1 は、音声を曲の先頭からの位置に置くリニアなトラックです。セクションの中には、パートを書けません"], [/^The song has no place (\S+)/, "曲の中に、$1 という位置はありません"], [/^This begins at (\S+), after the end of the song.*/, "$1 は曲の終わりより後ろなので、鳴りません"],
   [/^(\S+) has a sound:, so it cannot play audio.*/, "$1 には音源があるため、オーディオを鳴らせません。オーディオトラックに置いてください"],
   [/^(\S+) plays the shared instrument (\S+?)[,.].*/, "$1 は共有音源 $2 を鳴らしています。$2 の側で直してください"],
   [/^(\S+) is written \S+ \{ … \}, without :/, "$1 は「$1 { … }」のように、: を付けずに書きます"],

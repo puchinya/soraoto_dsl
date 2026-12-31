@@ -8,7 +8,7 @@ How to add instruments, put them in order, and handle several of them together.
 2. Enter **Name** and choose a first **Sound**.
 3. Click **Add**.
 
-You can [change the sound](sounds.md) at any time. For a track that plays recordings, choose **Audio track** under **Sound**.
+You can [change the sound](sounds.md) at any time. For a track that plays recordings, choose an [audio track](audio-clips.md#add) under **Sound**. One kind has its clips in sections, the other across the whole song.
 
 ## Name, order and copies {#menu}
 

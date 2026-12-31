@@ -67,6 +67,7 @@ What you hear: the right and left hand play one piano. The violin is on the left
 | `modulate { }` | [Moves it with an LFO or an envelope](lang-modulation.md) | All |
 | `send { }` | [Sends to a bus](lang-routing.md#send) | All but `master` |
 | `outputs { }` | [Where outputs of the instrument go](lang-routing.md#outputs) | `track`, `instrument` |
+| `audio { }`, `takes { }` | [Audio](lang-audio.md#linear) at places counted from the start of the song. Not together with `sound` | `track` |
 | `apply` | [Macros](lang-macro.md#places) for all its performances | `track`, `group` |
 | `performance` | [The kind of instrument](lang-performance.md) | `track` |
 | `humanize { }` | [Small deviations](lang-channels.md#humanize) | `track` |

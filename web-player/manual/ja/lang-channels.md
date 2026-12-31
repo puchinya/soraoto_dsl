@@ -67,6 +67,7 @@ section A 4 {
 | `modulate { }` | [LFOやエンベロープで動かす](lang-modulation.md) | すべて |
 | `send { }` | [バスへ送る](lang-routing.md#send) | `master`のほか |
 | `outputs { }` | [音源の出力の行き先](lang-routing.md#outputs) | `track`、`instrument` |
+| `audio { }`、`takes { }` | 曲の先頭からの位置に置く[オーディオ](lang-audio.md#linear)。`sound`とは並べられない | `track` |
 | `apply` | 全部の演奏に掛ける[Macro](lang-macro.md#places) | `track`、`group` |
 | `performance` | [楽器の種類](lang-performance.md) | `track` |
 | `humanize { }` | [揺らぎ](lang-channels.md#humanize) | `track` |
