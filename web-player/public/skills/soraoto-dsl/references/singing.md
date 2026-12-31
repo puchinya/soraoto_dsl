@@ -7,7 +7,7 @@
 5. Stop when nothing stands out. Zero cents sounds like a machine.
 
 ```soraoto
-track Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
+track Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
 section A 2 {
   Vocal { @4 c4 d{ pitch_curve: curve { 0.4st } } e:2!0.6 | f4:2{ pitch_curve: curve { -1st -> 0st 0st:3 } } g4{ gate: 0.8 } _ | }
   Vocal.lyrics { "ら ら ら ら ら" }

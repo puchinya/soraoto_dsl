@@ -11,7 +11,7 @@ const DESCRIPTOR = {
   commands: [{ id: "open_editor", name: "Open", description: "Opens the window.", parameters: [], result: "none", timeout_ms: 5000 }], renderer: { bus_id: 3, parameters: [], control_hz: 100, timeout_ms: 60000, timeline: "none" }, event_buses: [{ id: 1, name: "Notes", unit_id: 0, direction: "input", channel_count: 1, channel_unit_overrides: [], dialects: ["soraoto-note-v1"] }],
   audio_buses: [{ id: 2, direction: "output", role: "main", required: true, default_active: true, supported_layouts: [{ kind: "speakers", channels: ["L", "R"] }] }, { id: 3, direction: "input", role: "rendered", required: true, default_active: true, supported_layouts: [{ kind: "speakers", channels: ["L", "R"] }] }],
 };
-const song = (gain: string) => `title: "Window"\ntempo: 120\nimport plugin Tone from "server:tone"\ntrack Lead { sound: Tone  gain: ${gain} }\ntrack Keys { sound: SuperSynth  gain: -96db }\nsection A 8 { Lead { @1 _ | } Keys { @1 loop { c4 | } } }\n`;
+const song = (gain: string) => `title: "Window"\ntempo: 120\nimport plugin Tone from "server:tone"\ntrack Lead { sound: Tone  gain: ${gain} }\ntrack Keys { sound: SoraotoSynth  gain: -96db }\nsection A 8 { Lead { @1 _ | } Keys { @1 loop { c4 | } } }\n`;
 
 /** Answers as the server does, and lets the window sound. */
 async function server(page: Page) {

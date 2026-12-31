@@ -8,7 +8,7 @@
 
 `.soraotoplug`の`/resources/`のファイルは、`Blob`のまま渡す。プラグインが求めた部分だけを、読むためのWorkerがメモリに載せる。
 
-標準プラグインは、`.wasm`か`.soraotoplug`として配る。合成器を持つものは必ず`.soraotoplug`になり、合成器を持たないものもこの形にできる(SuperSynth)。一覧(`catalog.json`)の`file.form`がその形式を示す。
+標準プラグインは、`.wasm`か`.soraotoplug`として配る。合成器を持つものは必ず`.soraotoplug`になり、合成器を持たないものもこの形にできる(SoraotoSynth)。一覧(`catalog.json`)の`file.form`がその形式を示す。
 
 サイズが大きい任意のプラグイン(例: DiffSinger)は本体サイトへ同梱せず、同じサイトの`plugins/marketplace.json`に追加プラグイン一覧(`name`、`owner`、`plugins`配下にID、名前、表示名、説明、作者、版、大きさ、SHA-256、配布元`source`、ライセンス)を置く。GitHub ReleaseはCORSヘッダーを返さないため、Cloudflare Worker(`web-player/worker/index.ts`)および開発サーバーに`GET /plugins/marketplace/<sha256>`の中継経路を置き、`marketplace.json`に載っているSHA-256だけを中継する。利用者が「プラグイン」タブの「追加できるプラグイン」から選んだときに取得し、大きさとSHA-256を確かめて`Plugins`フォルダへ保存する。`src/core/plugin/plugins.ts`は、SHA-256が`catalog.json`または`marketplace.json`と一致するプラグインにだけ`renderer`を付けてエンジンへ渡し、一致しない経路では拒否する。
 

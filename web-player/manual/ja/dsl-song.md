@@ -11,8 +11,8 @@ meter: 4/4
 key: G.major
 
 track Drums { sound: DrumMachine.pop  gain: -4db }
-track Bass { sound: SuperSynth.finger_bass  gain: -8db }
-track Keys { sound: SuperSynth.ep_keys  gain: -10db }
+track Bass { sound: SoraotoSynth.finger_bass  gain: -8db }
+track Keys { sound: SoraotoSynth.ep_keys  gain: -10db }
 master { effects { Limiter { ceiling: -1db } } }
 
 section Verse 4 {

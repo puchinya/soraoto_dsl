@@ -16,7 +16,7 @@ title: "Chorusの例"
 tempo: 84
 
 track Keys {
-  sound: SuperSynth.ep_keys
+  sound: SoraotoSynth.ep_keys
   effects { Chorus { rate: 0.7hz  depth: 0.25  delay: 10ms } }
 }
 master { effects { Limiter { ceiling: -1db } } }

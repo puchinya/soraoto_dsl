@@ -16,7 +16,7 @@ title: "音源とエフェクトの指定"
 tempo: 118
 key: D.minor
 
-let bright = SuperSynth.pulse_lead { filter_cutoff: 6khz }
+let bright = SoraotoSynth.pulse_lead { filter_cutoff: 6khz }
 let space = effects { Delay { time: 1/8d  mix: 0.2 }  Reverb.room { mix: 0.15 } }
 
 track Lead {
@@ -24,7 +24,7 @@ track Lead {
   gain: -10db
   effects { EQ { band1_enabled: true  band1_frequency: 200hz  band1_gain: -4db }  $space }
 }
-track Bass { sound: SuperSynth.synth_bass }
+track Bass { sound: SoraotoSynth.synth_bass }
 master { effects { Limiter } }
 
 section A 4 {
@@ -45,7 +45,7 @@ section A 4 {
 
 ## 音源 {#sound}
 
-`sound:`に書きます。標準の音源は、[SuperSynth](supersynth.md)と[DrumMachine](drummachine.md)です。`sound`のないトラックにノートを書くと、エラーになります。
+`sound:`に書きます。標準の音源は、[SoraotoSynth](soraotosynth.md)と[DrumMachine](drummachine.md)です。`sound`のないトラックにノートを書くと、エラーになります。
 
 ## エフェクト {#effects}
 
@@ -55,7 +55,7 @@ section A 4 {
 
 ## パラメータと値 {#parameters}
 
-パラメータの名前、範囲、選択肢は、[音源](supersynth-controls.md)と[エフェクト](eq.md)のそれぞれのページにあります。
+パラメータの名前、範囲、選択肢は、[音源](soraotosynth-controls.md)と[エフェクト](eq.md)のそれぞれのページにあります。
 
 | 値の種類 | 書き方 |
 |---|---|
@@ -74,7 +74,7 @@ section A 4 {
 
 | 書き方 | 使う場所 |
 |---|---|
-| `let bright = SuperSynth.… { … }` | `sound: $bright` |
+| `let bright = SoraotoSynth.… { … }` | `sound: $bright` |
 | `let echo = Delay { … }` | `effects { $echo }` |
 | `let space = effects { … }` | `effects { EQ  $space }` |
 

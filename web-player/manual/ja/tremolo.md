@@ -17,7 +17,7 @@ title: "Tremoloの例"
 tempo: 84
 
 track Keys {
-  sound: SuperSynth.ep_keys
+  sound: SoraotoSynth.ep_keys
   effects { Tremolo { cycle: 1/4  depth: 0.6  spread: 1 } }
 }
 master { effects { Limiter { ceiling: -1db } } }

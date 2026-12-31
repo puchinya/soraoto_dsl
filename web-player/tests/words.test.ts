@@ -9,7 +9,7 @@ import { Notes } from "../src/edit/notes.ts";
 import { type Change, Refused, patch } from "../src/edit/text.ts";
 import { type Around, type Sung, shift, sing, typed, versesOf, wordsOf } from "../src/edit/words.ts";
 
-const HEAD = "tempo: 120\nmeter: 4/4\ntrack V { sound: SuperSynth.vocal_ah performance: vocal }\n", at = (n: number, d = 1): Ratio => ratio(n, d);
+const HEAD = "tempo: 120\nmeter: 4/4\ntrack V { sound: SoraotoSynth.vocal_ah performance: vocal }\n", at = (n: number, d = 1): Ratio => ratio(n, d);
 const song = (body: string, more = "") => `${HEAD}${more}${body}\n`;
 const around = (bars: number, language = "ja"): Around => ({ bars: () => bars, language });
 /** What each sung note says, as the compiler sees it. */

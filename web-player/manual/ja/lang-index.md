@@ -138,4 +138,4 @@ soraotoDSLで使う記号と言葉の一覧です。意味と、詳しいペー�
 | [スケール](lang-song.md#keys) | `major`、`minor`、`natural_minor`、`harmonic_minor`、`melodic_minor`、`dorian`、`phrygian`、`lydian`、`mixolydian`、`locrian`、`major_pentatonic`、`minor_pentatonic`、`chromatic` |
 | [単位](lang-types.md#units) | `db`、`hz`、`khz`、`s`、`ms`、`st`、`cent`、`bpm`、`bit`、`beat`、`bar` |
 
-パラメータの名前は、[音源](supersynth-controls.md)と[エフェクト](eq.md)のそれぞれのページにあります。打楽器の名前は、[ドラムの書き方](dsl-drums.md#lanes)にあります。
+パラメータの名前は、[音源](soraotosynth-controls.md)と[エフェクト](eq.md)のそれぞれのページにあります。打楽器の名前は、[ドラムの書き方](dsl-drums.md#lanes)にあります。

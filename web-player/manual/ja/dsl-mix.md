@@ -12,12 +12,12 @@ track Drums { sound: DrumMachine.edm  gain: -4db }
 group Synths {
   gain: -2db
   track Bass {
-    sound: SuperSynth.synth_bass
+    sound: SoraotoSynth.synth_bass
     gain: -8db
     duck { Drums.Kick: -6db { attack: 3ms  release: 190ms } }
   }
   track Lead {
-    sound: SuperSynth.mono_lead { portamento: 25ms }
+    sound: SoraotoSynth.mono_lead { portamento: 25ms }
     gain: -10db  pan: -0.1
     effects { ChannelStrip.lead  Delay { time: 1/8d  mix: 0.2 } }
     send { Room: -13db }
@@ -43,7 +43,7 @@ section A 4 {
 
 | 項目 | 意味 |
 |---|---|
-| `sound: SuperSynth.ep_keys` | 音源とプリセット |
+| `sound: SoraotoSynth.ep_keys` | 音源とプリセット |
 | `gain: -8db` | 音量 |
 | `pan: -0.1` | パン。-1が左、1が右 |
 | `width: 1.2` | ステレオ幅 |

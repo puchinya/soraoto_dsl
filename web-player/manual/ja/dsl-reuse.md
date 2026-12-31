@@ -21,8 +21,8 @@ macro Push($input: Notes, $level: Float) -> Notes {
 }
 
 track Drums { sound: DrumMachine.edm  gain: -4db }
-track Bass { sound: SuperSynth.synth_bass  gain: -8db  effects { $warm } }
-track Lead { sound: SuperSynth.pulse_lead  gain: -14db }
+track Bass { sound: SoraotoSynth.synth_bass  gain: -8db  effects { $warm } }
+track Lead { sound: SoraotoSynth.pulse_lead  gain: -14db }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 8 {
@@ -65,7 +65,7 @@ let riff($top) = { @8 a2 a2 c3 a2 $top:2 g2:2 | }
 | `lyrics { … }` | 歌詞 |
 | `effects { … }` | エフェクトの並び |
 | `curve { … }` | 値の動き |
-| `SuperSynth.ep_keys { … }` | パラメータを決めた音源やエフェクト |
+| `SoraotoSynth.ep_keys { … }` | パラメータを決めた音源やエフェクト |
 | `-6db`、`1/8` | 値や計算 |
 
 変数の中には、変数の外の`@`、`!`、オクターブが伝わりません。中で決めます。

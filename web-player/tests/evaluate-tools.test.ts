@@ -16,8 +16,8 @@ import { followed, listening, macros, rendersFor } from "./renders.ts";
 const SONG = `title: "Four"
 tempo: 120
 key: C.major
-track Lead { sound: SuperSynth.mono_lead  gain: -8db  effects { Reverb.room { mix: 0.2 } } }
-track Bass { sound: SuperSynth.pluck_bass  gain: -8db }
+track Lead { sound: SoraotoSynth.mono_lead  gain: -8db  effects { Reverb.room { mix: 0.2 } } }
+track Bass { sound: SoraotoSynth.pluck_bass  gain: -8db }
 section A 2 { chords { C | F | }  Lead { @4 c5 d e:2 | f5:4 | }  Bass { @2 c2 g2 | f2 c2 | } }
 section B 2 { chords { G | C | }  Lead { @4 g5:2 e | c5:4 | }  Bass { @2 g2 d2 | c2 _ | } }
 `;
@@ -58,10 +58,10 @@ test("the notes need no render, and a wrong question is explained", async () => 
   for (const [name, input, why] of [
     ["measure_song", { about: "loudness" }, /render_song first/], ["measure_song", { about: "beauty" }, /Topics/], ["measure_song", { about: "notes", channel: "X" }, /Tracks: Lead/], ["measure_song", { about: "notes", from_bar: 9 }, /1 to 4/],
     ["listen_to_song", { from_bar: 1, to_bar: 1 }, /render_song first/], ["read_notes", {}, /Sections: A, B/], ["read_notes", { section: "A", tracks: ["X"] }, /No track X/], ["compare_renders", { before: "r1" }, /render_song first/], ["restore_render", { render: "r1" }, /render_song first/],
-    ["render_song", { from_bar: 3, to_bar: 9 }, /1 to 4/], ["render_song", { before_effects: "X" }, /Channels: /], ["audition_sound", { sounds: [] }, /1 to 8/], ["audition_sound", { sounds: ["SuperSynth"], track: "Lead" }, /from_bar/],
+    ["render_song", { from_bar: 3, to_bar: 9 }, /1 to 4/], ["render_song", { before_effects: "X" }, /Channels: /], ["audition_sound", { sounds: [] }, /1 to 8/], ["audition_sound", { sounds: ["SoraotoSynth"], track: "Lead" }, /from_bar/],
   ] as const) assert.match((await use(name, input)).error, why, name);
   assert.equal(counted.renders, 0);
-  const none = await setUp({}, ""); for (const name of ["render_song", "measure_song", "listen_to_song", "compare_renders", "restore_render", "read_notes", "audition_sound"]) assert.match((await none.use(name, { about: "notes", sounds: ["SuperSynth"], render: "r1", before: "r1" })).error, /No song is open/);
+  const none = await setUp({}, ""); for (const name of ["render_song", "measure_song", "listen_to_song", "compare_renders", "restore_render", "read_notes", "audition_sound"]) assert.match((await none.use(name, { about: "notes", sounds: ["SoraotoSynth"], render: "r1", before: "r1" })).error, /No song is open/);
   const wrong = await setUp({}, `${SONG}x`); assert.match((await wrong.use("render_song")).error, /mistakes/);
 });
 
@@ -82,7 +82,7 @@ test("listening: the samples of the render, their place, both modes and the loud
   assert.match((await use("listen_to_song", { from_bar: 1, to_bar: 3, mode: "stereo" })).error, /5 is the most/); assert.match((await use("listen_to_song", { from_bar: 1, to_bar: 1, channel: "Bass", before_effects: true })).error, /before_effects: "Bass"/);
   const dry = wav(await use("listen_to_song", { from_bar: 1, to_bar: 1, channel: "Lead", before_effects: true, mode: "side" })), wet = wav(await use("listen_to_song", { from_bar: 1, to_bar: 1, channel: "Lead", mode: "side" })), sum = (v: Int16Array) => v.reduce((a, b) => a + b * b, 0);
   assert(sum(dry.x) !== sum(wet.x));
-  await use("edit_song", { edits: [{ old_text: "Lead { sound: SuperSynth.mono_lead  gain: -8db", new_text: "Lead { sound: SuperSynth.mono_lead  gain: -14db" }] }); await use("render_song");
+  await use("edit_song", { edits: [{ old_text: "Lead { sound: SoraotoSynth.mono_lead  gain: -8db", new_text: "Lead { sound: SoraotoSynth.mono_lead  gain: -14db" }] }); await use("render_song");
   const soft = JSON.parse((await use("listen_to_song", { from_bar: 1, to_bar: 1, channel: "Lead", match_loudness_to: "r1" })).content[0].text);
   assert(Math.abs(soft.gain_db - 6) < 0.1 && soft.matched_to === "r1" && soft.render === "r2", JSON.stringify(soft));
 });
@@ -99,7 +99,7 @@ test("comparing: only what the change did, and the line of it", async () => {
 });
 
 test("a voice: what stands out, every note, a change, and the answer after it", async () => {
-  const song = (curve = "") => `title: "Sung"\ntempo: 120\ntrack Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" }  effects { Reverb.room { mix: 0.2 } } }\ntrack Keys { sound: SuperSynth.ep_keys }\nsection A 2 {\n  Vocal { @2 c4 e${curve} | g4 _ | }\n  Vocal.lyrics { "ら り る" }\n  Keys { [c3 e g]:4 | [c3 e g]:4 | }\n}\n`;
+  const song = (curve = "") => `title: "Sung"\ntempo: 120\ntrack Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal { language: "ja-JP" }  effects { Reverb.room { mix: 0.2 } } }\ntrack Keys { sound: SoraotoSynth.ep_keys }\nsection A 2 {\n  Vocal { @2 c4 e${curve} | g4 _ | }\n  Vocal.lyrics { "ら り る" }\n  Keys { [c3 e g]:4 | [c3 e g]:4 | }\n}\n`;
   const { use, counted } = await setUp({}, song()); await use("render_song", { before_effects: "Vocal" });
   const whole = await use("measure_song", { about: "vocal", channel: "vocal" }), notes = await use("measure_song", { about: "vocal", channel: "Vocal", by: "note" }), cents = notes.columns.indexOf("cents");
   assert.deepEqual([whole.channel, whole.sound, whole.notes, whole.pitch_measured, whole.smallest_reported.cents, notes.rows.length], ["Vocal", "before its effects", 3, 3, 40, 3], JSON.stringify(whole));
@@ -173,7 +173,7 @@ test("another render instead, and all ways to stop one", async () => {
   // A changed song is another render.
   const six = await once("render_song", bar(3)); await begun(6); await use("edit_song", { edits: [{ old_text: "tempo: 100", new_text: "tempo: 101" }] }); const seven = await once("render_song", bar(3)); assert.notEqual(seven.job, six.job); assert.equal((await status(six.job)).state, "cancelled"); await begun(7);
   // Sounds that are tried are jobs, too.
-  const tries = await once("audition_sound", { sounds: ["SuperSynth.warm_pad", "SuperSynth.pluck_bass"] }); await begun(8); assert.equal((await status(seven.job)).state, "cancelled"); assert.deepEqual([(await status(tries.job)).state, (await status()).percent], ["running", 21]);
+  const tries = await once("audition_sound", { sounds: ["SoraotoSynth.warm_pad", "SoraotoSynth.pluck_bass"] }); await begun(8); assert.equal((await status(seven.job)).state, "cancelled"); assert.deepEqual([(await status(tries.job)).state, (await status()).percent], ["running", 21]);
   go[7](); await begun(9); go[8](); assert.deepEqual((await status(tries.job, 8)).sounds.map((s: unknown[]) => s[0]), ["t1", "t2"]);
   // Another song ends it, and nothing of the last one stays.
   const last = await once("render_song"); await begun(10); assert(files.size > 0); await session.open(null); await soon();
@@ -182,8 +182,8 @@ test("another render instead, and all ways to stop one", async () => {
 
 const SUNG = `title: "Sung"
 tempo: 120
-track Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" }  gain: -20db }
-track Pad { sound: SuperSynth.warm_pad }
+track Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal { language: "ja-JP" }  gain: -20db }
+track Pad { sound: SoraotoSynth.warm_pad }
 section A 2 {
   Vocal { @4 c4 e g a | f4:4 | }
   Vocal.lyrics { "さ い た ま ね" }
@@ -196,7 +196,7 @@ test("the words of a voice under a loud track, and after the track is softer", a
   assert.deepEqual([found.notes, found.revision, found.found["covered by the other tracks"], found.audible_percent.measured], [5, (await use("read_song")).revision, 5, 5]);
   assert.deepEqual([found.rows[0].found, found.rows[0].covered_by, found.rows[0].line], ["covered by the other tracks", "Pad", 6]); assert.equal(notes.rows.length, 5); assert(notes.rows.every((r: unknown[]) => r.length === notes.columns.length));
   assert.match((await use("measure_song", { about: "words" })).error, /Channels: Vocal/); assert.match((await use("measure_song", { about: "words", channel: "Vocal", compare_to: "1" })).error, /compare_renders/); assert.match((await use("measure_song", { about: "words", channel: "Vocal", by: "bar" })).error, /whole, note/);
-  await use("edit_song", { edits: [{ old_text: "SuperSynth.warm_pad", new_text: "SuperSynth.warm_pad  gain: -30db" }] });
+  await use("edit_song", { edits: [{ old_text: "SoraotoSynth.warm_pad", new_text: "SoraotoSynth.warm_pad  gain: -30db" }] });
   const old = await use("measure_song", { about: "words", channel: "Vocal" }); assert.deepEqual([old.outdated, old.song_is_now, old.rows[0].line], [true, (await use("read_song")).revision, undefined]);
   await use("render_song"); const change = await use("compare_renders", { about: "words", before: "r1", channel: "Vocal" });
   assert.deepEqual([change.clearer, change.less_clear], [5, 0], JSON.stringify(change)); assert(change.audible_percent[1] > change.audible_percent[0] + 20); assert.equal(session.state.mode, "idle");
@@ -275,7 +275,7 @@ test("what a render did is told, and is what happened", async () => {
   // Nobody can know whether the plugins of a sound server changed.
   const served = await setUp({ world: () => null, unsteady: async (made) => [made.sources[0].module] }), one = await served.use("render_song"), two = await served.use("render_song");
   assert.deepEqual([one.processing.why, one.processing.same_request_as, two.render, two.processing.why, two.processing.same_request_as, served.counted.renders], ["sound_server", undefined, "r2", "sound_server", "r1", 2]); assert.match(two.may_vary, /Lead/);
-  assert.equal((await use("audition_sound", { sounds: ["SuperSynth.warm_pad"] })).processing, undefined);
+  assert.equal((await use("audition_sound", { sounds: ["SoraotoSynth.warm_pad"] })).processing, undefined);
 });
 
 test("a call that joins a job says so", async () => {
@@ -304,24 +304,24 @@ test("a long analysis is a job that goes on beside a render, and can be stopped"
 test("from what a sound is good for to a song that has it", async () => {
   const { use } = await setUp({}, `title: "Rock"
 tempo: 120
-track Rhythm { sound: SuperSynth.warm_pad }
+track Rhythm { sound: SoraotoSynth.warm_pad }
 section A 1 { Rhythm { @4 [e2 b e3] [e2 b e3] [g2 d3 g] [a2 e3 a] | } }
 `);
-  const { found } = await use("list_sounds", { traits: { family: "guitar", role: "rhythm", genre: "rock", notes: "e2-a3" } }), sounds = found.map((l: string) => /^preset (\S+):/.exec(l)![1]); assert.equal(sounds.length, 2);
-  const tried = await use("audition_sound", { sounds, track: "Rhythm", from_bar: 1, to_bar: 1 }); assert.equal(tried.sounds.length, 2, JSON.stringify(tried)); assert(tried.columns.includes("lufs"));
-  await use("render_song"); assert.equal((await use("edit_song", { edits: [{ old_text: "SuperSynth.warm_pad", new_text: sounds[0] }] })).ok, true);
+  const { found } = await use("list_sounds", { traits: { family: "guitar", role: "rhythm", genre: "rock", notes: "e2-a3" } }), sounds = found.map((l: string) => /^preset (\S+):/.exec(l)![1]); assert.equal(sounds.length, 3);
+  const tried = await use("audition_sound", { sounds, track: "Rhythm", from_bar: 1, to_bar: 1 }); assert.equal(tried.sounds.length, 3, JSON.stringify(tried)); assert(tried.columns.includes("lufs"));
+  await use("render_song"); assert.equal((await use("edit_song", { edits: [{ old_text: "SoraotoSynth.warm_pad", new_text: sounds[0] }] })).ok, true);
   await use("render_song"); const change = await use("compare_renders", { before: "r1", channel: "Rhythm" }); assert.equal(change.after, "r2"); assert((await use("read_song", { track: "Rhythm", part: "sound" })).pieces[0].text.includes(sounds[0]));
 });
 
 test("a render does not touch what the user plays", async () => {
   const { use, session } = await setUp(), state = session.state as { mode: string };
-  state.mode = "playing"; assert.match((await use("render_song")).error, /playing/); assert.match((await use("audition_sound", { sounds: ["SuperSynth"] })).error, /playing/);
+  state.mode = "playing"; assert.match((await use("render_song")).error, /playing/); assert.match((await use("audition_sound", { sounds: ["SoraotoSynth"] })).error, /playing/);
   state.mode = "exporting"; assert.match((await use("render_song")).error, /busy/); state.mode = "idle"; assert.equal((await use("render_song")).render, "r1");
 });
 
 test("a plugin that fails gives no number", async () => {
-  const { use, renders, files } = await setUp({ listening: async () => { throw new Error("SuperSynth failed while rendering"); } }), out = await use("render_song");
-  assert.deepEqual([out, renders.all.length, files.size], [{ job: out.job, state: "failed", error: "SuperSynth failed while rendering", code: "render_failed", retry: true, next: out.next }, 0, 0]);
+  const { use, renders, files } = await setUp({ listening: async () => { throw new Error("SoraotoSynth failed while rendering"); } }), out = await use("render_song");
+  assert.deepEqual([out, renders.all.length, files.size], [{ job: out.job, state: "failed", error: "SoraotoSynth failed while rendering", code: "render_failed", retry: true, next: out.next }, 0, 0]);
   // Its end was told, so the next call tries again.
   assert.notEqual((await use("render_song")).job, out.job);
 });
@@ -352,7 +352,7 @@ test("a sound that may differ each time is never taken for the same", async () =
 });
 
 const CHAIN = `tempo: 120
-track Lead { sound: SuperSynth.mono_lead  gain: -8db  effects { Gain { gain: -6db } EQ { band1_enabled: true band1_type: high_shelf band1_frequency: 2khz band1_gain: 9db } Compressor { threshold: -40db ratio: 8 attack: 1ms release: 50ms } }  duck { Drums.Kick: -9db } }
+track Lead { sound: SoraotoSynth.mono_lead  gain: -8db  effects { Gain { gain: -6db } EQ { band1_enabled: true band1_type: high_shelf band1_frequency: 2khz band1_gain: 9db } Compressor { threshold: -40db ratio: 8 attack: 1ms release: 50ms } }  duck { Drums.Kick: -9db } }
 track Drums { sound: DrumMachine.pop  effects { Gain { gain: 3db } } }
 section A 2 { Lead { c5:1 d e:2 | f5:4 | } Drums { @4 Kick: x.x. | x.x. | } }`;
 test("each effect of a channel by itself: heard, in its order, with its line, and together as much as the whole chain", async () => {
@@ -380,7 +380,7 @@ test("the same song again: no difference where the sound is steady, and the diff
   // An instrument that is louder at each render, as a singer of a sound server may be.
   let turn = 0;
   const moody = await setUp({ world: () => null, unsteady: async (made) => [made.sources[0].module], listening: (made, what, hearer, signal) => { const by = 10 ** (-turn++ / 20), at = what.taps.findIndex((t) => t.name === "Lead" && t.tap === "post_fader"); return listening(made, what, { ...hearer, block: (part, l, r) => hearer.block(part, ...(part === at ? [l.map((x) => x * by), r.map((x) => x * by)] : [l, r]) as [typeof l, typeof r]) }, signal); } });
-  const one = await moody.use("render_song"); assert.match(one.may_vary, /^Lead: SuperSynth/); await moody.use("render_song"); const twice = await moody.use("compare_renders", { before: "r1" });
+  const one = await moody.use("render_song"); assert.match(one.may_vary, /^Lead: SoraotoSynth/); await moody.use("render_song"); const twice = await moody.use("compare_renders", { before: "r1" });
   assert.deepEqual([twice.same_song, twice.rows[0].channel, twice.rows[0].loudness_db], [true, "Lead", -1]); assert.match(twice.plugins_or_files, /sound server/); assert.match(twice.may_vary, /Lead/);
   await moody.use("edit_song", { edits: [{ old_text: "c2 g2", new_text: "c2 e2" }] }); await moody.use("render_song"); const after = await moody.use("compare_renders", { before: "r2" });
   assert.deepEqual([after.differs_by_itself[0].channel, after.differs_by_itself[0].loudness_db], ["Lead", -1]);
@@ -388,11 +388,11 @@ test("the same song again: no difference where the sound is steady, and the diff
 
 test("trying sounds: in a phrase and in a track, side by side, without a change", async () => {
   const { use, session, renders } = await setUp(), before = session.document!.text;
-  const out = await use("audition_sound", { sounds: ["SuperSynth.warm_pad", "SuperSynth.pluck_bass", "SuperSynth.nothing", "SuperSynth.mono_lead { portamento: 25ms }"] });
-  assert.deepEqual([out.phrase, out.sounds.map((s: any) => s[0]), out.not_tried.map((s: any) => s.sound)], ["middle", ["t1", "t2", "t3"], ["SuperSynth.nothing"]], JSON.stringify(out));
+  const out = await use("audition_sound", { sounds: ["SoraotoSynth.warm_pad", "SoraotoSynth.pluck_bass", "SoraotoSynth.nothing", "SoraotoSynth.mono_lead { portamento: 25ms }"] });
+  assert.deepEqual([out.phrase, out.sounds.map((s: any) => s[0]), out.not_tried.map((s: any) => s.sound)], ["middle", ["t1", "t2", "t3"], ["SoraotoSynth.nothing"]], JSON.stringify(out));
   const at = (name: string) => out.sounds.map((s: any) => s[out.columns.indexOf(name)]); assert(at("attack_ms")[0] > at("attack_ms")[1], JSON.stringify(out)); assert(at("lufs").every((x: number) => x < 0 && x > -60));
-  const heard = JSON.parse((await use("listen_to_song", { render: "t2" })).content[0].text); assert.equal(heard.sound, "SuperSynth.pluck_bass");
-  const eight = await use("audition_sound", { sounds: ["warm_pad", "pluck_bass", "mono_lead", "concert_grand", "bright_pluck", "ep_keys", "picked_bass", "warm_pad"].map((p) => `SuperSynth.${p}`), track: "Bass", from_bar: 1, to_bar: 2 });
+  const heard = JSON.parse((await use("listen_to_song", { render: "t2" })).content[0].text); assert.equal(heard.sound, "SoraotoSynth.pluck_bass");
+  const eight = await use("audition_sound", { sounds: ["warm_pad", "pluck_bass", "mono_lead", "concert_grand", "bright_pluck", "ep_keys", "picked_bass", "warm_pad"].map((p) => `SoraotoSynth.${p}`), track: "Bass", from_bar: 1, to_bar: 2 });
   assert.deepEqual([eight.track, eight.bars, eight.sounds.length, eight.not_tried], ["Bass", "1-2", 8, undefined]);
   const drums = await use("audition_sound", { sounds: ["DrumMachine.pop"], phrase: "drums" }); assert.equal(drums.sounds.length, 1);
   assert.equal(session.document!.text, before); assert.equal((await use("measure_song", { about: "loudness" })).error, `There is no such render. Kept: ${renders.all.map((k) => k.id).join(", ")}`);
@@ -421,7 +421,7 @@ test("the sound comes in long pieces, from any sample on, and waits for who is s
   const first = Math.round(1.0007 * 24000); assert.equal(late.master.length, late.frames); assert.deepEqual(late.master, all.master.slice(first, first + late.frames)); assert.deepEqual(late.lead, all.lead.slice(first, first + late.frames));
 });
 
-const LOUD = [{ old_text: "SuperSynth.pluck_bass  gain: -8db", new_text: "SuperSynth.pluck_bass  gain: -2db" }];
+const LOUD = [{ old_text: "SoraotoSynth.pluck_bass  gain: -8db", new_text: "SoraotoSynth.pluck_bass  gain: -2db" }];
 test("a candidate is rendered, measured and compared while the song stays, then taken over in one step", async () => {
   const { use, once, session, studio, renders, counted } = await setUp(), text = () => session.document!.text, first = text();
   await use("render_song"); await studio.flush();
@@ -451,9 +451,9 @@ test("from a first text to the whole song: check, judge a candidate, mend it, sa
   const { use, session, studio, counted } = await setUp({}, "");
   assert.equal((await use("check_song", { text: SONG.replace("c5:4", "c5:5") })).ok, false); assert.equal((await use("check_song", { text: SONG })).ok, true);
   const a = await use("render_song", { text: SONG }); assert.deepEqual([a.render, a.candidate, a.bars], ["r1", true, "1-4"]); assert.equal(session.document, null); assert.equal(studio.library.shelf.songs.length, 0);
-  const better = SONG.replace("sound: SuperSynth.pluck_bass  gain: -8db", "sound: SuperSynth.pluck_bass  gain: -5db"), b = await use("render_song", { text: better }), out = await use("compare_renders", { before: "r1", after: b.render }); assert(out.rows.length, JSON.stringify(out));
+  const better = SONG.replace("sound: SoraotoSynth.pluck_bass  gain: -8db", "sound: SoraotoSynth.pluck_bass  gain: -5db"), b = await use("render_song", { text: better }), out = await use("compare_renders", { before: "r1", after: b.render }); assert(out.rows.length, JSON.stringify(out));
   assert.equal((await use("measure_song", { about: ["loudness", "melody"], render: b.render })).failed, undefined); assert.match((await use("restore_render", { render: b.render })).error, /No song is open/);
   assert.equal((await use("create_song", { text: better })).created, true); assert.equal((await use("measure_song", { about: "loudness" })).code, "not_rendered");
-  await use("render_song"); const c = await use("render_song", { edits: [{ old_text: "SuperSynth.mono_lead", new_text: "SuperSynth.soft_lead" }] }); await use("compare_renders", { before: "r1", after: c.render, channel: "Lead" });
+  await use("render_song"); const c = await use("render_song", { edits: [{ old_text: "SoraotoSynth.mono_lead", new_text: "SoraotoSynth.soft_lead" }] }); await use("compare_renders", { before: "r1", after: c.render, channel: "Lead" });
   assert.equal((await use("restore_render", { render: c.render })).restored, true); const all = await use("render_song"); assert.deepEqual([all.render, all.candidate, all.bars, counted.renders], [c.render, undefined, "1-4", 4]);
 });

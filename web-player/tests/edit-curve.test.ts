@@ -8,7 +8,7 @@ import { catalog } from "../scripts/songs.ts";
 import { type Dot, curveText, lineOf, numberOf, putLine } from "../src/edit/curve.ts";
 import { patch } from "../src/edit/text.ts";
 
-const song = (curve: string, more = "") => `tempo: 120\nlet level = -6db\ntrack Lead { sound: SuperSynth.ep_keys }\nsection A 4 {\n  Lead { @1 c4 | %*3 | }\n  ${curve}\n}\n${more}`;
+const song = (curve: string, more = "") => `tempo: 120\nlet level = -6db\ntrack Lead { sound: SoraotoSynth.ep_keys }\nsection A 4 {\n  Lead { @1 c4 | %*3 | }\n  ${curve}\n}\n${more}`;
 const read = (source: string, target = "Lead.gain", unit = "db", section = "A") => lineOf(source, parse(source).file, section, target, 4, ratio(4), unit);
 const brief = (source: string, target?: string, unit?: string) => read(source, target, unit)?.dots.map((d) => [d.at.value, d.value, ...(d.ease === "linear" ? [] : [d.ease])]);
 /** The curve as the engine plays it, at some places. */

@@ -459,7 +459,7 @@ test("stop stays where the song is, and a second one goes to the start", async (
 });
 
 test("a loop repeats a part and follows its section", async () => {
-  const { session, calls } = await opened("tempo: 120\ntrack Bass { sound: SuperSynth.sub_bass }\nsection A 2 { Bass { ( c2:4 | )*2 } }\nsection B 2 { Bass { ( c2:4 | )*2 } }");
+  const { session, calls } = await opened("tempo: 120\ntrack Bass { sound: SoraotoSynth.sub_bass }\nsection A 2 { Bass { ( c2:4 | )*2 } }\nsection B 2 { Bass { ( c2:4 | )*2 } }");
   await session.setLoop({ from: 8, to: 16, section: 1 }); await session.play();
   assert.strictEqual(calls.at(-1), "play 8 8-16");
   assert.strictEqual(await session.edit((source, file) => { const a = file.items.find((i) => i.kind === "section")!; return replace(a, "section A 1 { Bass { c2:4 | } }"); }), null);
@@ -508,8 +508,8 @@ test("an edit is one step, is refused with a new mistake, and goes back", async 
   assert.strictEqual(calls.filter((c) => c === "compile").length, 1, "the song that was tried is the one that is shown");
   assert.deepStrictEqual([session.state.made!.song.tempo[0].a, session.state.canUndo], [90, true]);
   const { text } = document;
-  assert.strictEqual((await session.edit((s, f) => addTrack(s, f, "Bass", "SuperSynth.sub_bass")))!.key, "refused.taken");
-  assert.strictEqual((await session.edit((s, f) => addTrack(s, f, "Extra", "SuperSynth.nothing_like_it")))!.key, "refused.mistake");
+  assert.strictEqual((await session.edit((s, f) => addTrack(s, f, "Bass", "SoraotoSynth.sub_bass")))!.key, "refused.taken");
+  assert.strictEqual((await session.edit((s, f) => addTrack(s, f, "Extra", "SoraotoSynth.nothing_like_it")))!.key, "refused.mistake");
   assert.deepStrictEqual([document.text, keyOf(session)], [text, "status.ready"].slice(0, 1).concat(keyOf(session)), "the text stays");
   session.undo(); await session.settle();
   assert.deepStrictEqual([document.text, session.state.made!.song.tempo[0].a, session.state.canRedo], [FIRST_SONG, 124, true]);
@@ -519,7 +519,7 @@ test("an edit is one step, is refused with a new mistake, and goes back", async 
 });
 
 test("another sound comes without the curves that it cannot use, in one step", async () => {
-  const song = `track Lead { sound: SuperSynth.ep_keys }\nsection A 1 { Lead { c4:4 | } Lead.sound.filter_cutoff { 1khz -> 2khz | } }\narrangement { A }\n`, { session, document } = await opened(song);
+  const song = `track Lead { sound: SoraotoSynth.ep_keys }\nsection A 1 { Lead { c4:4 | } Lead.sound.filter_cutoff { 1khz -> 2khz | } }\narrangement { A }\n`, { session, document } = await opened(song);
   const swap = (s: string, f: Session["state"]["file"]) => setSound(s, channelOf(f, "Lead"), "DrumMachine.pop"), mend: EditOptions["mend"] = (s, f, wrong) => removeUnfit(s, f, "Lead", wrong), counts: number[] = [];
   assert.strictEqual((await session.edit(swap))!.key, "refused.mistake");
   // The user is asked, and says no.
@@ -556,7 +556,7 @@ test("a turning knob sounds before it is written", async () => {
 
 test("a shared module is a part of the song", async () => {
   const modules: Record<string, string> = { "riffs.soraoto": "let riff = { @8 c2 c2 c2 c2 c2 c2 c2 c2 | }\n" };
-  const { session } = await opened("import \"riffs.soraoto\"\ntrack Bass { sound: SuperSynth.sub_bass }\nsection A 1 { Bass { $riff | } }", { modules });
+  const { session } = await opened("import \"riffs.soraoto\"\ntrack Bass { sound: SoraotoSynth.sub_bass }\nsection A 1 { Bass { $riff | } }", { modules });
   const events = () => session.state.made!.song.tracks[0].events.length;
   assert.deepStrictEqual(session.state.diagnostics.filter((d) => d.severity === "error"), []);
   assert.strictEqual(events(), 8);
@@ -682,7 +682,7 @@ test("two tabs never overwrite each other", async () => {
 test("shared modules: use, move into, rename", async () => {
   const { studio, session, library } = desk();
   await studio.start();
-  await studio.addSong("title: \"M\"\nlet riff = { c2:4 | }\ntrack Bass { sound: SuperSynth.sub_bass }\nsection A 1 { Bass { $riff | } }");
+  await studio.addSong("title: \"M\"\nlet riff = { c2:4 | }\ntrack Bass { sound: SoraotoSynth.sub_bass }\nsection A 1 { Bass { $riff | } }");
   const errors = () => session.state.diagnostics.filter((d) => d.severity === "error").map((d) => d.message);
   assert.deepStrictEqual(errors(), []);
   const row = await studio.addModule("riffs");

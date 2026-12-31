@@ -34,7 +34,7 @@ test("the bars of a song go on through its sections and meters", () => {
   assert.deepEqual([...linesIn(g, 8, 14, "beat", 1e6)].map((l) => l.at), [8, 11]);
 });
 test("notes before the first bar are in the picture", () => {
-  const song = read(`tempo: 120\ntrack K { sound: SuperSynth.ep_keys }\ntrack V { audio { 1.1 "audio/a.wv" } }\nsection A 2 {\n  K { pickup { @8 c4 e } @4 c4 d e f | c4 d e f | }\n}\n`), g = songGround(song);
+  const song = read(`tempo: 120\ntrack K { sound: SoraotoSynth.ep_keys }\ntrack V { audio { 1.1 "audio/a.wv" } }\nsection A 2 {\n  K { pickup { @8 c4 e } @4 c4 d e f | c4 d e f | }\n}\n`), g = songGround(song);
   assert.equal(g.bars[0].n, 0); assert.equal(g.bars[1].at.value, 1); assert.equal(g.place("1.1")!.value, 1);
   assert.equal(g.text(ZERO), "1.1-1/4"); assert.equal(g.place("1.1-1/4")!.value, 0); assert.equal(snapped(g, 0.1, "bar").value, 1); assert.equal(snapped(g, 0.1, "beat").value, 0);
 });

@@ -6,7 +6,7 @@ Give each note of a melody its word or syllable.
 
 | Instrument | How it sings |
 |---|---|
-| “vocal ah” of SuperSynth | A long “ah”. It does not speak the words |
+| “vocal ah” of SoraotoSynth | A long “ah”. It does not speak the words |
 | A singing instrument | Sings the words. Use [DiffSinger](diffsinger.md) in the browser, or [connect the sound server](sound-server.md) to use VOICEVOX |
 
 You can add lyrics to the notes of any track. You can also write the melody and lyrics first and choose a singing instrument later.

@@ -438,7 +438,7 @@ Keyの点は段階的な変化である。
 
 ```soraoto
 track Lead {
-  sound: SuperSynth.mono_lead { portamento: 25ms }
+  sound: SoraotoSynth.mono_lead { portamento: 25ms }
   gain: -8db
   pan: -0.1
   effects { ChannelStrip { hpf_freq: 110hz } }
@@ -526,7 +526,7 @@ TrackV1 {
 
 ```soraoto
 instrument Grand {
-  sound: SuperSynth.concert_grand
+  sound: SoraotoSynth.concert_grand
   gain: -6db
   send { Hall: -12db }
 }
@@ -1298,7 +1298,7 @@ Project internal native processor が interleaved format を使用する場合�
 
 ```soraoto
 track Voice { pan: -0.2 }
-track Pad { sound: SuperSynth.warm_pad  balance: 0.0  width: 0.9 }
+track Pad { sound: SoraotoSynth.warm_pad  balance: 0.0  width: 0.9 }
 ```
 
 Surround pan / ambisonic spatial operation は channel layout aware processor として表現する。
@@ -1312,7 +1312,7 @@ Surround pan / ambisonic spatial operation は channel layout aware processor �
 ```soraoto
 track Drums { sound: DrumMachine.pop }
 track Bass {
-  sound: SuperSynth.picked_bass
+  sound: SoraotoSynth.picked_bass
   duck { Drums.Kick: -6db { attack: 3ms  release: 190ms } }
 }
 ```
@@ -1419,8 +1419,8 @@ delay output
 ```soraoto
 group Band {
   gain: -1db
-  track Guitar { sound: SuperSynth.clean_guitar  send { Room: -14db  Echo: -18db pre } }
-  track Keys { sound: SuperSynth.ep_keys }
+  track Guitar { sound: SoraotoSynth.clean_guitar  send { Room: -14db  Echo: -18db pre } }
+  track Keys { sound: SoraotoSynth.ep_keys }
 }
 bus Room { effects { Reverb.plate { mix: 1.0 } } }
 bus Echo { effects { StereoDelay { mix: 1.0 } }  send { Room: -20db } }
@@ -1829,7 +1829,7 @@ PluginまたはHostの対話的な連動する編集は、0以外のgesture ID(�
 
 ```soraoto
 track Lead {
-  sound: SuperSynth.mono_lead
+  sound: SoraotoSynth.mono_lead
   modulate { sound.filter_cutoff: 500hz { lfo: sine  rate: 1/8 } }
 }
 ```
@@ -2259,7 +2259,7 @@ Hostは、候補のバイト列が必要なハッシュと一致するときだ�
 ```soraoto
 import plugin MySynth from "./plugins/MySynth.soraotoplug"
 import plugin TinySynth from "./plugins/tiny-synth.wasm"
-import plugin SuiteSynth from "./Suite.soraotobundle#net.vendor.super-synth"
+import plugin SuiteSynth from "./Suite.soraotobundle#net.vendor.soraoto-synth"
 ```
 
 順に、資源を持つPlugin、単独のバイナリ、Bundleである。パッケージの形式とdigestは§22.1とする。

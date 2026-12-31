@@ -17,12 +17,12 @@ key: A.minor
 
 track Drums { sound: DrumMachine.edm  gain: -4db }
 track Pad {
-  sound: SuperSynth.warm_pad
+  sound: SoraotoSynth.warm_pad
   gain: -6db
   duck { Drums.Kick: -10db { attack: 4ms  release: 180ms } }
 }
 track Pluck {
-  sound: SuperSynth.bright_pluck
+  sound: SoraotoSynth.bright_pluck
   gain: -10db
   send { Room: -12db  Echo: -16db pre }
 }

@@ -13,7 +13,7 @@ title: "Lyrics"
 tempo: 92
 key: C.major
 
-track Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "en-US" } }
+track Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal { language: "en-US" } }
 
 section Verse 2 {
   Vocal { @8 c4 d e g a:2 g:2 | g4 e d c:2 _:3 | }

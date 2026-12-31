@@ -14,8 +14,8 @@ import { followed, macros, rendersFor } from "./renders.ts";
 
 const SONG = `title: "Four"
 tempo: 120
-track Lead { sound: SuperSynth.mono_lead  gain: -8db }
-track Bass { sound: SuperSynth.pluck_bass  gain: -8db }
+track Lead { sound: SoraotoSynth.mono_lead  gain: -8db }
+track Bass { sound: SoraotoSynth.pluck_bass  gain: -8db }
 section A 2 { Lead { @4 c5 d e:2 | f5:4 | }  Bass { @2 c2 g2 | f2 c2 | } }
 section B 2 { Lead { @4 g5:2 e | c5:4 | }  Bass { @2 g2 d2 | c2 _ | } }
 `;
@@ -77,12 +77,12 @@ test("loudness as it is, one sound alone, the same answer, and sounds that were 
   assert.deepEqual(await use("ask_user", loud), { answered: true, chose: "same", listened: [], outdated: true });
   const one = { question: "Good?", renders: ["r2"], from_bar: 1, to_bar: 2, choices: ["Yes", "A"] }; await use("ask_user", one); q = await shown(set); assert.equal(q.sides.length, 1); asks.answer({ chose: "A", comment: "", listened: ["A"] });
   assert.deepEqual(await use("ask_user", one), { answered: true, chose: "A", listened: ["A"] });
-  const tried = await done("audition_sound", { sounds: ["SuperSynth.warm_pad", "SuperSynth.pluck_bass"] }); assert.deepEqual(tried.sounds.map((s: unknown[]) => s[0]), ["t1", "t2"]);
+  const tried = await done("audition_sound", { sounds: ["SoraotoSynth.warm_pad", "SoraotoSynth.pluck_bass"] }); assert.deepEqual(tried.sounds.map((s: unknown[]) => s[0]), ["t1", "t2"]);
   await use("ask_user", { question: "Which sound?", renders: ["t1", "t2"] }); q = await shown(set); assert.deepEqual([q.of, q.sides.length, q.matched], [{}, 2, true]); assert.equal(q.sides[0].sound![0].length, q.sides[1].sound![0].length);
 });
 
 test("what cannot be asked is refused, and the open question stays", async () => {
-  const set = await setUp(), { use, asks, done } = set; await two(set); await done("audition_sound", { sounds: ["SuperSynth.warm_pad"] }); await use("ask_user", { question: "Open?" }); const open = await shown(set);
+  const set = await setUp(), { use, asks, done } = set; await two(set); await done("audition_sound", { sounds: ["SoraotoSynth.warm_pad"] }); await use("ask_user", { question: "Open?" }); const open = await shown(set);
   const bars = { question: "Q", renders: ["r1", "r2"], from_bar: 1 };
   for (const [input, why] of [
     [{}, /1 to 200/], [{ question: "x".repeat(201) }, /1 to 200/], [{ ...bars, renders: ["r1", "r1"] }, /different/], [{ ...bars, renders: ["r1", "r9"] }, /Kept: r1, r2/], [{ ...bars, from_bar: undefined }, /from_bar or section/], [{ ...bars, from_bar: 9 }, /1 to 4/],

@@ -9,7 +9,7 @@ import { blocks, momentary } from "./loudness.ts";
 const memory = process.argv.includes("--isolated") ? "isolated" : "shared";
 const RATE = 48000, file = new URL("sounds.json", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`../../build/engine/${name}.wasm`, import.meta.url)));
-const [synth, drums] = ["super-synth", "drum-machine"].map(module);
+const [synth, drums] = ["soraoto-synth", "drum-machine"].map(module);
 const engine = await createEngine({ engine: module("engine-wasm"), relay: module("relay"), sampleRate: RATE, workers: 1 });
 
 /** One instrument, with an effect after it or not. One beat is a second. */
@@ -29,10 +29,10 @@ async function play({ instrument, preset, effect }, notes, seconds) {
   return out;
 }
 const names = (module) => descriptorOf(module).factory_presets.map((p) => p.meta.name);
-const bass = new Set(["acid_bass", "picked_bass", "pluck_bass", "reese_bass", "round_bass", "sub_bass", "synth_bass", "contrabass", "finger_bass", "fretless_bass", "slap_bass", "tuba", "upright_bass"]);
+const bass = new Set(["acid_bass", "acoustic_bass", "picked_bass", "pluck_bass", "reese_bass", "round_bass", "sub_bass", "synth_bass", "contrabass", "finger_bass", "fretless_bass", "slap_bass", "tuba", "upright_bass"]);
 const high = new Set(["glockenspiel", "piccolo", "xylophone"]);
 const jobs = [
-  ...names(synth).map((preset) => ({ name: `super-synth ${preset}`, level: true, source: { instrument: synth, preset }, notes: (bass.has(preset) ? [28, 33, 38, 43] : high.has(preset) ? [79, 84, 91, 96] : [55, 60, 67, 72]).map((p, i) => [i * 1.5, 1, p]), seconds: 6 })),
+  ...names(synth).map((preset) => ({ name: `soraoto-synth ${preset}`, level: true, source: { instrument: synth, preset }, notes: (bass.has(preset) ? [28, 33, 38, 43] : high.has(preset) ? [79, 84, 91, 96] : [55, 60, 67, 72]).map((p, i) => [i * 1.5, 1, p]), seconds: 6 })),
   ...names(drums).map((preset) => ({ name: `drum-machine ${preset}`, source: { instrument: drums, preset }, notes: Array.from({ length: 48 }, (_, i) => [i / 8, 0.1, 35 + i]), seconds: 7 })),
   ...[...engine.builtins].flatMap(([id, d]) => (d.factory_presets?.length ? d.factory_presets.map((p) => p.meta.name) : [undefined]).map((preset) => ({ name: [id.slice(16), preset].filter(Boolean).join(" "), source: { instrument: drums, preset: "studio", effect: { id, preset } }, notes: [[0, 0.1, 36], [0.5, 0.1, 38], [1, 0.1, 49]], seconds: 3 }))),
 ];

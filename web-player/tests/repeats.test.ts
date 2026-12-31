@@ -15,7 +15,7 @@ import { type Song, sectionsOf, writtenPart } from "../src/edit/tree.ts";
 
 const marks = (source: string, where: Where): Mark[] => { const { file } = parse(source); const w = writtenPart(file, where.section, where.track)!; return isDrums(file, [w.section], w.pattern) ? drumMarks(new Drums(source, file, where)) : marksOf(partSlots(file, where.section, where.track, where.bars, where.voice)); };
 const shown = (source: string, where: Where) => marks(source, where).map((m) => `${m.from}-${m.to} ${m.kind}${m.name ? ` ${m.name}` : ""} ${m.size}x${m.times}${m.depth ? ` in ${m.depth}` : ""}${m.lanes ? ` ${m.lanes}` : ""}`);
-const song = (clip: string, more = "", bars = 8) => `track T { sound: SuperSynth }\n${more}section A ${bars} {\n  T {\n    ${clip}\n  }\n}\narrangement { A }\n`;
+const song = (clip: string, more = "", bars = 8) => `track T { sound: SoraotoSynth }\n${more}section A ${bars} {\n  T {\n    ${clip}\n  }\n}\narrangement { A }\n`;
 const events = (source: string, bar?: [number, number]) => {
   const { song, diagnostics } = compile(source, { catalog });
   assert.deepEqual(diagnostics.filter((d) => d.severity === "error").map((d) => d.message), [], source);

@@ -41,10 +41,10 @@ tempo: 100
 meter: 4/4
 key: C.major
 
-track Keys { sound: SuperSynth.concert_grand  gain: -6db }
+track Keys { sound: SoraotoSynth.concert_grand  gain: -6db }
 track Drums { sound: DrumMachine.pop }
-track Bass { sound: SuperSynth.round_bass  gain: -3db }
-track Lead { sound: SuperSynth.soft_lead  gain: -4db  send { Hall: -12db } }
+track Bass { sound: SoraotoSynth.round_bass  gain: -3db }
+track Lead { sound: SoraotoSynth.soft_lead  gain: -4db  send { Hall: -12db } }
 bus Hall { effects { Reverb.hall { mix: 1.0 } } }
 master { effects { Limiter { ceiling: -1db } } }
 

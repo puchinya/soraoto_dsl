@@ -19,8 +19,8 @@ let half($x: Float) = $x * 0.5
 let riff($top, $low: Pitch = a2) = { @8 $low $low c3 $low $top:2 g2:2 | }
 let lift = $riff(e3) |> Transpose(5st)
 
-track Bass { sound: SuperSynth.synth_bass  gain: $level }
-track Pad { sound: SuperSynth.warm_pad  gain: ($level - 4db)  pan: $half(0.4) }
+track Bass { sound: SoraotoSynth.synth_bass  gain: $level }
+track Pad { sound: SoraotoSynth.warm_pad  gain: ($level - 4db)  pan: $half(0.4) }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {
@@ -44,7 +44,7 @@ The form on the right of the `=` decides the kind.
 | `lyrics { … }` | A fragment of lyrics | Inside `Lead.lyrics { }` |
 | `curve { … }` | A movement of a value | An automation, as in `Lead.gain: $name`, and `pitch_curve` of a note |
 | `effects { … }` | A chain of effects | Inside `effects { }` |
-| `SuperSynth.ep_keys { … }` | An instrument or effect with its controls | `sound:`, inside `effects { }` |
+| `SoraotoSynth.ep_keys { … }` | An instrument or effect with its controls | `sound:`, inside `effects { }` |
 | Anything else | A value or a calculation | Settings, arguments and expressions |
 
 A fragment of notes, drums or chords can go through a macro first, as in `|> Transpose(5st)`. The name then stands for the result.

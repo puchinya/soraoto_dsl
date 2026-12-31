@@ -66,7 +66,7 @@ test("the information of an instrument and an effect leads to its chapter", asyn
   // A narrow screen shows the wide tables inside their own frame.
   await page.locator("#stopBtn").click(); await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Help" }).click();
-  for (const id of ["supersynth-controls", "standard-macros", "settings", "dsl-notes", "eq", "lang-functions", "lang-macro", "lang-channels", "lang-performance", "lang-grammar", "lang-index"]) { await help(page).locator(`[data-help=${id}]`).click(); expect(await fits(page), id).toBe(true); await help(page).getByRole("button", { name: "Back", exact: true }).click(); }
+  for (const id of ["soraotosynth-controls", "standard-macros", "settings", "dsl-notes", "eq", "lang-functions", "lang-macro", "lang-channels", "lang-performance", "lang-grammar", "lang-index"]) { await help(page).locator(`[data-help=${id}]`).click(); expect(await fits(page), id).toBe(true); await help(page).getByRole("button", { name: "Back", exact: true }).click(); }
 });
 
 test("the list of plugins leads to how to install the sound server", async ({ page }) => {
@@ -255,7 +255,7 @@ test("each area and each mistake has a way to its page", async ({ page }) => {
   expect(await editor(page).innerText()).toBe(source); await expect(page.locator("#undoBtn")).toBeDisabled(); await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "idle"); await expect(page.locator("[data-song]")).toHaveCount(0);
   // A mistake leads to its own part of the page, and its line still leads to the source.
   await editor(page).click(); await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.insertText("track Lead { sound: SuperSynth.soft_lead }\nsection A 1 { Lead { @4 c4 d4 e4 | } }\n");
+  await page.keyboard.insertText("track Lead { sound: SoraotoSynth.soft_lead }\nsection A 1 { Lead { @4 c4 d4 e4 | } }\n");
   await page.locator("#problemsBtn").click(); await page.locator('[data-fix="mistakes#beats"]').click();
   await expect(heading).toHaveText("Correct errors and warnings"); await expect(help(page).locator("#beats")).toBeInViewport();
 });

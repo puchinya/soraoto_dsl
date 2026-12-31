@@ -29,7 +29,7 @@ test("both languages have the same pages, headings, figures and examples", () =>
     figures: [...manuals[l].used.figures].map((f) => f.replace(`/${l}/`, "/")), keys: manuals[l].used.keys,
   });
   assert.deepEqual(shape("en"), shape("ja"));
-  assert.equal(Object.keys(manuals.ja.pages).length, 125);
+  assert.equal(Object.keys(manuals.ja.pages).length, 126);
   for (const l of languages) for (const p of Object.values(manuals[l].pages)) assert(p.words.length > 2 && p.title && p.lead, `${l}/${p.id}`);
 });
 
@@ -50,7 +50,7 @@ test("what stands inside a macro of the reference compiles", async () => {
   for (const l of languages) {
     assert(manuals[l].used.bodies.length > 12);
     for (const { page, text } of manuals[l].used.bodies) {
-      const made = await compileSong(`key: C.major\ntrack Lead { sound: SuperSynth.ep_keys }\nmacro Try($input: Notes) -> Notes {\n${text}\n}\nsection A 4 { Lead { @8 loop { [c4 e]!f g3 a4 g b3 c5 [c4 g] e | } } |> Try() }`);
+      const made = await compileSong(`key: C.major\ntrack Lead { sound: SoraotoSynth.ep_keys }\nmacro Try($input: Notes) -> Notes {\n${text}\n}\nsection A 4 { Lead { @8 loop { [c4 e]!f g3 a4 g b3 c5 [c4 g] e | } } |> Try() }`);
       assert.deepEqual(errorsOf(made).map((e) => e.message), [], `${l}/${page}: ${text}`); assert(made.plan.length > 0);
     }
   }
@@ -108,9 +108,9 @@ test("the screen leads to pages and headings that are there", async () => {
   const there = (to: string) => { const [page, heading] = to.split("#"); return !!manuals.ja.pages[page] && (!heading || manuals.ja.pages[page].sections.some((s) => s.id === heading)); };
   for (const to of [...Object.values(ABOUT), INSTALL]) assert(there(to), to);
   // What the compiler really says about each kind of mistake.
-  const song = (lead: string, more = "", track = "sound: SuperSynth.soft_lead") => `key: C.major\ntrack Lead { ${track} }\n${more}\nsection A 2 {\n  chords { C | G | }\n  ${lead}\n}\n`, notes = "Lead { @4 c4 d4 e4 f4 | _ | }";
+  const song = (lead: string, more = "", track = "sound: SoraotoSynth.soft_lead") => `key: C.major\ntrack Lead { ${track} }\n${more}\nsection A 2 {\n  chords { C | G | }\n  ${lead}\n}\n`, notes = "Lead { @4 c4 d4 e4 f4 | _ | }";
   for (const [kind, text] of Object.entries({
-    beats: song("Lead { @4 c4 d4 e4 | _ | }"), bars: song("Lead { @4 c4 d4 e4 f4 | }"), twice: song(notes, "track Lead { sound: SuperSynth.soft_lead }"), unknown: song("Lead { $nothing | _ | }"),
+    beats: song("Lead { @4 c4 d4 e4 | _ | }"), bars: song("Lead { @4 c4 d4 e4 f4 | }"), twice: song(notes, "track Lead { sound: SoraotoSynth.soft_lead }"), unknown: song("Lead { $nothing | _ | }"),
     octave: song("Lead { @4 c d e f | _ | }"), chords: song("Lead = chords"), unused: song(notes, "let riff = { @4 c4 d4 e4 f4 | }"), words: song(`${notes}\n  Lead.lyrics { "la" }`), open: song("Lead { @4 c4 d4 e4 f4 | _ |"),
   })) {
     const said = (await compileSong(text)).diagnostics.map((d) => d.message);
@@ -184,14 +184,14 @@ test("an address asks only for a name", () => {
 });
 
 test("the public pages, and what the app keeps", () => {
-  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 126);
+  assert.equal([...files.keys()].filter((f) => f.endsWith("index.html")).length, 1 + 2 * 127);
   assert.deepEqual(manualFolders().map((f) => `${f.slice(1)}/index.html`).sort(), [...files.keys()].filter((f) => f.endsWith("index.html")).sort());
   for (const [file, body] of files) {
     if (file.endsWith(".html")) for (const [, to] of String(body).matchAll(/(?:href|src)="\/(manual\/[^"#]*)/g)) assert(files.has(to.endsWith("/") ? `${to}index.html` : to), `${file} → ${to}`);
     if (file.endsWith(".webp")) assert(body.length <= 150_000, `${file} is ${body.length} bytes`);
   }
   const own = manualInApp(), kept = [...files].filter(([f]) => own.has(f));
-  assert(kept.reduce((n, [, b]) => n + Buffer.byteLength(b), 0) <= 4_000_000);
+  assert(kept.reduce((n, [, b]) => n + Buffer.byteLength(b), 0) <= 4_500_000);
   assert(kept.every(([f]) => /\.(json|webp)$/.test(f)) && kept.some(([f]) => f === "manual/en.json"));
   // The file has no text twice, and what is read from it is the whole manual.
   for (const l of languages) { const { used: _, ...whole } = manuals[l]; assert.deepEqual(unpacked(JSON.parse(String(files.get(`manual/${l}.json`))) as PackedManual), whole); }

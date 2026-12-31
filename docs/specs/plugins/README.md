@@ -4,12 +4,9 @@
 
 | 対象 | 仕様 |
 |---|---|
-| SuperSynth | [`dsp/super-synth/super-synth-spec.md`](dsp/super-synth/super-synth-spec.md) |
-| SuperSynthの音源モデル | [`dsp/super-synth/super-synth-engine-models-spec.md`](dsp/super-synth/super-synth-engine-models-spec.md) |
-| 物理モデル音源の数理仕様(ピアノ以外) | [`dsp/super-synth/physical-model-spec.md`](dsp/super-synth/physical-model-spec.md) |
-| 物理モデル音源の数理仕様(グランドピアノ) | [`dsp/super-synth/grand-piano-spec.md`](dsp/super-synth/grand-piano-spec.md) |
-| アコースティックギター | [`dsp/super-synth/acoustic-guitar-spec.md`](dsp/super-synth/acoustic-guitar-spec.md) |
 | ドラムマシン | [`dsp/drum-machine/drum-machine-spec.md`](dsp/drum-machine/drum-machine-spec.md) |
 | 標準エフェクト9個(再生エンジンに内蔵) | [`effects/standard-effects-spec.md`](effects/standard-effects-spec.md) |
+
+同梱の音源SoraotoSynthの仕様は[そのリポジトリ](https://github.com/puchinya/soraoto_dsp_soraoto_synth/blob/main/docs/README.md)に置く。使う版は[`engine/released.ts`](../../../engine/released.ts)が定める。
 
 設計は[`../../design/README.md`](../../design/README.md)、進捗と検証は[`../../status/README.md`](../../status/README.md)に置く。どちらも、製品仕様と共通のDSL仕様に優先しない。

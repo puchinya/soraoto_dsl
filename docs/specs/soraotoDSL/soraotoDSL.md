@@ -134,7 +134,7 @@ import plugin MySynth from "./plugins/my-synth.wasm"
 
 ```text
 音源:
-    SuperSynth
+    SoraotoSynth
     DrumMachine
 
 エフェクト:

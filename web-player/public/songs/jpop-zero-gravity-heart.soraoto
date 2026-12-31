@@ -6,7 +6,7 @@ meter: 4/4
 key: F#.minor
 
 track Lead {
-  sound: SuperSynth.octave_lead { filter_cutoff: 7khz }
+  sound: SoraotoSynth.octave_lead { filter_cutoff: 7khz }
   gain: 2.8db
   effects {
     ChannelStrip { hpf_freq: 180hz  mid_freq: 2.6khz  mid_gain: 2db  comp_threshold: -22db  comp_ratio: 3 }
@@ -15,7 +15,7 @@ track Lead {
 }
 
 track Sparkle {
-  sound: SuperSynth.bright_pluck
+  sound: SoraotoSynth.bright_pluck
   gain: -4.3db  pan: -0.35
   effects {
     ChannelStrip { hpf_freq: 400hz  low_freq: 450hz  low_gain: -6db  high_freq: 5khz  high_gain: 5db }
@@ -25,7 +25,7 @@ track Sparkle {
 }
 
 track Chords {
-  sound: SuperSynth.supersaw_lead { filter_cutoff: 4.5khz }
+  sound: SoraotoSynth.supersaw_lead { filter_cutoff: 4.5khz }
   gain: -4db  pan: 0.05
   effects {
     ChannelStrip { hpf_freq: 220hz  width: 1.5 }
@@ -35,7 +35,7 @@ track Chords {
 }
 
 track Piano {
-  sound: SuperSynth.concert_grand
+  sound: SoraotoSynth.concert_grand
   gain: -1.3db  pan: 0.2
   effects {
     ChannelStrip { hpf_freq: 160hz  high_gain: 3db  comp_threshold: -20db  comp_ratio: 2.5 }
@@ -44,7 +44,7 @@ track Piano {
 }
 
 track Strings {
-  sound: SuperSynth.strings_wide
+  sound: SoraotoSynth.strings_wide
   gain: -3.6db  pan: -0.12
   effects {
     ChannelStrip { hpf_freq: 240hz  high_gain: 2db }
@@ -53,7 +53,7 @@ track Strings {
 }
 
 track Pad {
-  sound: SuperSynth.dream_pad
+  sound: SoraotoSynth.dream_pad
   gain: -5.1db
   effects {
     ChannelStrip { hpf_freq: 180hz }
@@ -63,7 +63,7 @@ track Pad {
 }
 
 track Bass {
-  sound: SuperSynth.synth_bass
+  sound: SoraotoSynth.synth_bass
   gain: 4.3db
   effects {
     ChannelStrip { hpf_freq: 32hz  mid_freq: 900hz  mid_gain: 2db  comp_threshold: -24db  comp_ratio: 4 }

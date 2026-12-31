@@ -218,8 +218,8 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
     },
   }, {
     name: "list_sounds", title: "List sounds and effects", reads: true, foreign: true,
-    description: "Finds sounds, effects, presets and parameters, with what each one does. Alone, lists all instruments and effects, also those that the open song does not import yet, with the line that it needs. To choose a sound, use traits: it gives presets for a role, a range or a genre. find searches everything for words. With a name, lists the presets and parameters of that one; with a preset, such as SuperSynth.warm_pad, its values, its range and what it is good for.",
-    input: object({ name: text("An instrument or effect, such as SuperSynth or Reverb, or one of its presets."), find: text("Only what has all these words in its name or description, in English."), kind: { type: "string", enum: KINDS, description: "Only these. preset for sounds that are ready to use." }, traits: TRAITS, from: whole("Goes on with a long answer: its next_from.") }),
+    description: "Finds sounds, effects, presets and parameters, with what each one does. Alone, lists all instruments and effects, also those that the open song does not import yet, with the line that it needs. To choose a sound, use traits: it gives presets for a role, a range or a genre. find searches everything for words. With a name, lists the presets and parameters of that one; with a preset, such as SoraotoSynth.warm_pad, its values, its range and what it is good for.",
+    input: object({ name: text("An instrument or effect, such as SoraotoSynth or Reverb, or one of its presets."), find: text("Only what has all these words in its name or description, in English."), kind: { type: "string", enum: KINDS, description: "Only these. preset for sounds that are ready to use." }, traits: TRAITS, from: whole("Goes on with a long answer: its next_from.") }),
     async run({ name, find = "", kind, traits, from }) {
       const words = String(find).toLowerCase().split(/\s+/).filter(Boolean), only = (kind || undefined) as Kind | undefined, asked = traits === undefined ? undefined : wantedOf(traits, await plugins.known());
       if (only && !KINDS.includes(only)) return { error: `kind is one of ${KINDS.join(", ")}` };
@@ -251,7 +251,7 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
   }, {
     name: "read_plugin_guide", title: "Read how a plugin is used", reads: true, foreign: true,
     description: "Explains one instrument or effect, also one that the open song does not import yet: guide is how to make sounds with it, state is what a state block in the song may hold, commands are what run_plugin_command can do, with their arguments and the files that are there.",
-    input: object({ name: text("An instrument or effect, such as SuperSynth."), topic: { type: "string", enum: ["guide", "state", "commands"], description: "What to read. guide when left out." }, from: whole("Goes on with a long answer: its next_from.") }, "name"),
+    input: object({ name: text("An instrument or effect, such as SoraotoSynth."), topic: { type: "string", enum: ["guide", "state", "commands"], description: "What to read. guide when left out." }, from: whole("Goes on with a long answer: its next_from.") }, "name"),
     async run({ name, topic = "guide", from }) {
       const known = await named(name);
       if ("error" in known) return known;

@@ -9,8 +9,8 @@ title: "コードの書き方"
 tempo: 92
 key: C.major
 
-track Bass { sound: SuperSynth.upright_bass  gain: -6db }
-track Keys { sound: SuperSynth.ep_keys  gain: -10db }
+track Bass { sound: SoraotoSynth.upright_bass  gain: -6db }
+track Keys { sound: SoraotoSynth.ep_keys  gain: -10db }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {

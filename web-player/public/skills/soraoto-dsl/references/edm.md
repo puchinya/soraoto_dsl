@@ -12,8 +12,8 @@ House 120 to 128 BPM, techno 128 to 140, drum and bass about 174. In blocks of 8
 title: "Drop Sketch"
 tempo: 126
 key: A.minor
-track Hook { sound: SuperSynth.supersaw_lead  gain: 1db  duck { Kick.Kick: -6db } }
-track Bass { sound: SuperSynth.synth_bass  gain: 7db  duck { Kick.Kick: -7db } }
+track Hook { sound: SoraotoSynth.supersaw_lead  gain: 1db  duck { Kick.Kick: -6db } }
+track Bass { sound: SoraotoSynth.synth_bass  gain: 7db  duck { Kick.Kick: -7db } }
 track Kick { sound: DrumMachine.edm  gain: 4db }
 track Tops { sound: DrumMachine.edm  gain: 0db }
 master { effects { Limiter { input_gain: 3db } } }

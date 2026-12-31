@@ -25,21 +25,21 @@ let phrase($root) = { @8 $root:2 e5 $root }
 group Band {
   gain: -1db
   track Lead {
-    sound: SuperSynth.mono_lead { portamento: 25ms }
+    sound: SoraotoSynth.mono_lead { portamento: 25ms }
     gain: -10db
     send { Echo: -14db }
     modulate { sound.filter_cutoff: 500hz { lfo: sine  rate: 1/4 } }
   }
-  track Piano { sound: SuperSynth.concert_grand  gain: -8db }
-  track Guitar { sound: SuperSynth.clean_guitar  gain: -9db }
+  track Piano { sound: SoraotoSynth.concert_grand  gain: -8db }
+  track Guitar { sound: SoraotoSynth.clean_guitar  gain: -9db }
   track Bass {
-    sound: SuperSynth.picked_bass
+    sound: SoraotoSynth.picked_bass
     gain: -8db
     duck { Drums.Kick: -8db { attack: 4ms  release: 110ms } }
   }
 }
 track Drums { sound: DrumMachine.pop  humanize { timing: 3ms  velocity: 0.035  seed: 200 } }
-track Vocal { sound: SuperSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
+track Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
 bus Echo { effects { StereoDelay { time: 1/8d  feedback: 0.38  mix: 1.0 } } }
 master { effects { Compressor { threshold: -10db  ratio: 2 }  Limiter { ceiling: -1db } } }
 
@@ -137,7 +137,7 @@ let fast = $riff |> Swing(amount: 0.5)
 macro Soften($input: Notes, $by: Float = 0.8) -> Notes {
   return $input |> map |$n, $i| { $n with { velocity: $n.velocity * $by } }
 }
-track Pad { sound: SuperSynth.warm_pad  apply: Soften(by: 0.7) }
+track Pad { sound: SoraotoSynth.warm_pad  apply: Soften(by: 0.7) }
 section Verse 1 { Pad { @1 [c4 e g] | } |> Transpose(12st) }
 ```
 

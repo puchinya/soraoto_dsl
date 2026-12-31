@@ -18,7 +18,7 @@
 ```soraoto example=macro-humanize
 title: "Humanize"
 tempo: 96
-track Keys { sound: SuperSynth.ep_keys }
+track Keys { sound: SoraotoSynth.ep_keys }
 section A 4 { Keys { @8 loop { [c4 e g]*8 | } } |> Humanize(timing: 12ms, velocity: 0.1, seed: 3) }
 ```
 
@@ -33,7 +33,7 @@ section A 4 { Keys { @8 loop { [c4 e g]*8 | } } |> Humanize(timing: 12ms, veloci
 ```soraoto example=macro-quantize
 title: "Quantize"
 tempo: 100
-track Lead { sound: SuperSynth.soft_lead }
+track Lead { sound: SoraotoSynth.soft_lead }
 section A 1 { Lead { free { 1.1+1/64 c4 1/8  1.2-1/64 e4 1/8  1.3+1/48 g4 1/8  1.4 c5 1/8 } } |> Quantize(grid: 1/16) }
 ```
 
@@ -62,8 +62,8 @@ section A 2 { Drums { loop { @8 Kick: x...x... |  Snare: ..X...X. |  Hat: xxxxxx
 ```soraoto example=macro-transpose
 title: "Transpose"
 tempo: 108
-track Lead { sound: SuperSynth.soft_lead }
-track High { sound: SuperSynth.glockenspiel  gain: -8db }
+track Lead { sound: SoraotoSynth.soft_lead }
+track High { sound: SoraotoSynth.glockenspiel  gain: -8db }
 section A 2 {
   Lead { @8 c4 e g e a g e d | c4:4 g4:4 | }
   High = Lead |> Transpose(12st)
@@ -82,7 +82,7 @@ section A 2 {
 ```soraoto example=macro-accent
 title: "Accent"
 tempo: 112
-track Arp { sound: SuperSynth.soft_pluck }
+track Arp { sound: SoraotoSynth.soft_pluck }
 section A 2 { Arp { @16 !mp loop { c4 e g c5 g4 e c4 e g c5 g4 e c4 e g c5 | } } |> Accent(every: 3, amount: 1.6) }
 ```
 
@@ -103,7 +103,7 @@ section A 2 { Arp { @16 !mp loop { c4 e g c5 g4 e c4 e g c5 g4 e c4 e g c5 | } }
 ```soraoto example=macro-arpeggio
 title: "Arpeggio"
 tempo: 112
-track Arp { sound: SuperSynth.arp_sparkle }
+track Arp { sound: SoraotoSynth.arp_sparkle }
 section A 4 { chords { C | Am | F | G | }  Arp = chords |> Arpeggio(rate: 1/16, order: up_down, octaves: 2) }
 ```
 
@@ -118,7 +118,7 @@ section A 4 { chords { C | Am | F | G | }  Arp = chords |> Arpeggio(rate: 1/16, 
 ```soraoto example=macro-bass-root
 title: "BassRoot"
 tempo: 90
-track Bass { sound: SuperSynth.fretless_bass }
+track Bass { sound: SoraotoSynth.fretless_bass }
 section A 4 { chords { C | G/B | Am | F | }  Bass = chords |> BassRoot(octave: 2) }
 ```
 
@@ -133,7 +133,7 @@ section A 4 { chords { C | G/B | Am | F | }  Bass = chords |> BassRoot(octave: 2
 ```soraoto example=macro-walking-bass
 title: "WalkingBass"
 tempo: 132
-track Bass { sound: SuperSynth.upright_bass }
+track Bass { sound: SoraotoSynth.upright_bass }
 section A 4 { chords { Dm7 | G7 | Cmaj7 | A7 | }  Bass = chords |> WalkingBass(octave: 2) }
 ```
 
@@ -149,7 +149,7 @@ section A 4 { chords { Dm7 | G7 | Cmaj7 | A7 | }  Bass = chords |> WalkingBass(o
 ```soraoto example=macro-piano-voicing
 title: "PianoVoicing"
 tempo: 80
-track Piano { sound: SuperSynth.concert_grand }
+track Piano { sound: SoraotoSynth.concert_grand }
 section A 4 { chords { Cmaj7 | Am7 | Dm7 | G7 | }  Piano = chords |> PianoVoicing(range: c3..c5) }
 ```
 
@@ -165,7 +165,7 @@ PianoVoicingと同じ並びを、少し弱く鳴らします。長く伸ばす�
 ```soraoto example=macro-pad-voicing
 title: "PadVoicing"
 tempo: 72
-track Pad { sound: SuperSynth.warm_pad }
+track Pad { sound: SoraotoSynth.warm_pad }
 section A 4 { chords { Am | F | C | G | }  Pad = chords |> PadVoicing(range: c3..c5, voices: 5) }
 ```
 
@@ -182,7 +182,7 @@ section A 4 { chords { Am | F | C | G | }  Pad = chords |> PadVoicing(range: c3.
 ```soraoto example=macro-guitar-voicing
 title: "GuitarVoicing"
 tempo: 84
-track Guitar { sound: SuperSynth.nylon_guitar  performance: guitar }
+track Guitar { sound: SoraotoSynth.nylon_guitar  performance: guitar }
 section A 4 { chords { G | D | Em | C | }  Guitar = chords |> GuitarVoicing(style: open) }
 ```
 
@@ -198,6 +198,6 @@ GuitarVoicingの形を、弦を順に鳴らすストロークにします。必�
 ```soraoto example=macro-guitar-strum
 title: "GuitarStrum"
 tempo: 104
-track Guitar { sound: SuperSynth.acoustic_guitar  performance: guitar }
+track Guitar { sound: SoraotoSynth.acoustic_guitar  performance: guitar }
 section A 4 { chords { G | D | Em | C | }  Guitar = chords |> GuitarVoicing() |> GuitarStrum(style: custom, rhythm: "D.DUDUDU") }
 ```

@@ -15,7 +15,7 @@ export const VOWELS: Record<string, number[]> = { a: [800, 1300, 2800], i: [300,
 /** How a note is sung, apart from what is written. `cents` and `gain` get the seconds in the note. */
 export interface Way { vowel?: string; cents?: (t: number) => number; gain?: (t: number) => number; late?: number; whisper?: boolean; hiss?: number; click?: number; /** Without the noise before the vowel. */ open?: boolean }
 export const LINE = `@4 c4 e g a | f4:2 g:2 | c5:4 | a4 g e c |`, WORDS = "さ い た ま ね の ゆ か し み と";
-export const songOf = (line = LINE, words = WORDS, more = "", sound = "SuperSynth.vocal_ah", bars = line.split("|").length - 1, language = "ja-JP") => compileSong(`tempo: 120\ntrack Vocal { sound: ${sound}  performance: vocal { language: "${language}" } ${more} }\nsection A ${bars} { Vocal { ${line} }${words && `  Vocal.lyrics { "${words}" }`} }`);
+export const songOf = (line = LINE, words = WORDS, more = "", sound = "SoraotoSynth.vocal_ah", bars = line.split("|").length - 1, language = "ja-JP") => compileSong(`tempo: 120\ntrack Vocal { sound: ${sound}  performance: vocal { language: "${language}" } ${more} }\nsection A ${bars} { Vocal { ${line} }${words && `  Vocal.lyrics { "${words}" }`} }`);
 /** A voice for the notes of a song, with a short noise before each vowel, as in さ. */
 export async function sings(ways: Record<number, Way> = {}, { line, words, language, pitch = 0, dirt = 0 }: { line?: string; words?: string; language?: string; pitch?: number; dirt?: number } = {}): Promise<{ heard: Heard; notes: NoteSung[]; made: Awaited<ReturnType<typeof songOf>>; voice: Voice; x: Float32Array }> {
   const made = await songOf(line, words, undefined, undefined, undefined, language), { song } = made;

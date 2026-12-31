@@ -21,7 +21,7 @@ title: "Exciterの例"
 tempo: 92
 
 track Guitar {
-  sound: SuperSynth.acoustic_guitar
+  sound: SoraotoSynth.acoustic_guitar
   effects { Exciter { frequency: 4khz  drive: 18db  harmonics: 0.2 } }
 }
 master { effects { Limiter { ceiling: -1db } } }

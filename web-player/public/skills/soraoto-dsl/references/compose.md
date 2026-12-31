@@ -11,8 +11,8 @@
 ```soraoto
 key: A.minor
 let idea = { @8 a4:3 c5 b4:2 e4:2 }
-track Lead { sound: SuperSynth.soft_lead  gain: 4db }
-track Keys { sound: SuperSynth.ep_keys  gain: 1db }
+track Lead { sound: SoraotoSynth.soft_lead  gain: 4db }
+track Keys { sound: SoraotoSynth.ep_keys  gain: 1db }
 master { effects { Limiter { input_gain: 3db } } }
 section Verse 4 {
   chords { Am7 | Fmaj7 | C | G | }

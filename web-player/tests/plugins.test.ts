@@ -96,7 +96,7 @@ test("a plugin without its licenses does not go in", async () => {
   for (const file of ["docs/licenses/none.txt", "docs/guide.md", "ui/main.soraotoui"]) await refuse({ third_party: [{ name: "A", license: "MIT", file }] }, /not in its archive/);
   assert.deepEqual(await s.plugins.all(), []);
   await s.plugins.check(variant({ license: { ...mit, license: "(MIT OR Apache-2.0 WITH LLVM-exception) AND LicenseRef-own" }, third_party: [] }));
-  await s.plugins.check(variant({ third_party: [{ name: "A", license: "CC-BY-3.0", file: "docs/licenses/CC-BY-3.0.txt" }] }, wasm("super-synth")));
+  await s.plugins.check(variant({ third_party: [{ name: "A", license: "CC-BY-3.0", file: "docs/licenses/CC-BY-3.0.txt" }] }, wasm("soraoto-synth")));
 });
 
 test("only a good plugin goes in, and nothing is kept of another", async () => {
@@ -132,22 +132,22 @@ test("an update keeps the files, and another vendor does not get them", async ()
   assert.equal((await s.bodies.resources(home, "models")).length, 0); const [left] = await s.bodies.all(); assert.match(left.home, /^former:/); assert.equal(await (await s.bodies.get(left.sha256))!.text(), "a"); assert.ok(!(await s.plugins.all())[0].gone);
   await s.bodies.keep(home, "models/b.bin", new Blob(["b"])); await s.plugins.remove((await s.plugins.all())[0], true); assert.deepEqual([(await s.bodies.all()).map((r) => r.path), await s.plugins.all()], [["models/a.bin"], []]);
   // The same ID from another place is another folder.
-  assert.equal(new Set(["super-synth", `songs/Plugins/${ID}.wasm`, "songs/x.wasm"].map((module) => homeOf({ id: ID, module }))).size, 3);
+  assert.equal(new Set(["soraoto-synth", `songs/Plugins/${ID}.wasm`, "songs/x.wasm"].map((module) => homeOf({ id: ID, module }))).size, 3);
 });
 
 test("the plugins of the player come once for a version, and are what the catalog says", async () => {
-  const files = { "super-synth": readFileSync(new URL("../../build/engine/super-synth.soraotoplug", import.meta.url)), "drum-machine": wasm("drum-machine") }, s = setUp({ files, list: catalog });
-  await s.plugins.stock(); await s.plugins.stock(); assert.deepEqual(s.downloads.sort(), ["drum-machine", "super-synth"]); assert.deepEqual((await s.plugins.all()).map((p) => p.origin), ["standard", "standard"]);
-  const again = () => setUp({ db: s.db, files, list: catalog }), later = again(); assert.equal((await later.plugins.standard("super-synth")).shared, true); assert.deepEqual(later.downloads, [], "the next page uses what is kept");
+  const files = { "soraoto-synth": readFileSync(new URL("../../build/engine/soraoto-synth.soraotoplug", import.meta.url)), "drum-machine": wasm("drum-machine") }, s = setUp({ files, list: catalog });
+  await s.plugins.stock(); await s.plugins.stock(); assert.deepEqual(s.downloads.sort(), ["drum-machine", "soraoto-synth"]); assert.deepEqual((await s.plugins.all()).map((p) => p.origin), ["standard", "standard"]);
+  const again = () => setUp({ db: s.db, files, list: catalog }), later = again(); assert.equal((await later.plugins.standard("soraoto-synth")).shared, true); assert.deepEqual(later.downloads, [], "the next page uses what is kept");
   // What is broken comes again.
-  const hash = catalog.SuperSynth.file!.sha256; await s.db.put("bodies", { id: hash, body: blob(SKETCH), added: 0 } as never);
-  const broken = again(); await broken.plugins.standard("super-synth"); assert.deepEqual(broken.downloads, ["super-synth"]); assert.equal(await hashOf((await broken.bodies.get(hash))!), hash);
+  const hash = catalog.SoraotoSynth.file!.sha256; await s.db.put("bodies", { id: hash, body: blob(SKETCH), added: 0 } as never);
+  const broken = again(); await broken.plugins.standard("soraoto-synth"); assert.deepEqual(broken.downloads, ["soraoto-synth"]); assert.equal(await hashOf((await broken.bodies.get(hash))!), hash);
   // Another version takes the place of the old one, and a wrong file is not used.
-  const next = blob(await variant({ version: "2.0.0" }, wasm("super-synth")).bytes()), list = { SuperSynth: { ...catalog.SuperSynth, file: { sha256: await hashOf(next), size: next.size } } }, newer = setUp({ db: s.db, files: { "super-synth": await next.bytes() }, list });
-  await newer.plugins.stock(); assert.deepEqual((await newer.plugins.all()).map((p) => [p.plugin, p.sha256]), [[catalog.SuperSynth.id, list.SuperSynth.file.sha256]]);
-  await assert.rejects(setUp({ files, list }).plugins.standard("super-synth"), /not the file/);
+  const next = blob(await variant({ version: "2.0.0" }, wasm("soraoto-synth")).bytes()), list = { SoraotoSynth: { ...catalog.SoraotoSynth, file: { sha256: await hashOf(next), size: next.size } } }, newer = setUp({ db: s.db, files: { "soraoto-synth": await next.bytes() }, list });
+  await newer.plugins.stock(); assert.deepEqual((await newer.plugins.all()).map((p) => [p.plugin, p.sha256]), [[catalog.SoraotoSynth.id, list.SoraotoSynth.file.sha256]]);
+  await assert.rejects(setUp({ files, list }).plugins.standard("soraoto-synth"), /not the file/);
   // Without a place to keep it, it is used as it came.
-  const closed: Database = { ...memoryDatabase(), put: async () => { throw new Error("no"); } }; assert.ok((await setUp({ db: closed, files, list: catalog }).plugins.standard("super-synth")).module);
+  const closed: Database = { ...memoryDatabase(), put: async () => { throw new Error("no"); } }; assert.ok((await setUp({ db: closed, files, list: catalog }).plugins.standard("soraoto-synth")).module);
 });
 
 test("an offered plugin downloads on demand with progress, allows its trusted renderer, and refuses tampered or unlisted packages", async () => {
@@ -215,7 +215,7 @@ test("a file that does not fit leaves nothing behind", async () => {
 });
 
 test("the import of an installed plugin has a free name, and is written once", () => {
-  const p = { plugin: "net.x.my-synth", name: "My synth 2!", path: importPath({ plugin: "net.x.my-synth", form: "wasm" } as PluginRow) }, base = `title: "A"\n\ntrack MySynth2 { sound: SuperSynth }\n`, one = importPlugin(base, parse(base).file, p, ["SuperSynth"]);
+  const p = { plugin: "net.x.my-synth", name: "My synth 2!", path: importPath({ plugin: "net.x.my-synth", form: "wasm" } as PluginRow) }, base = `title: "A"\n\ntrack MySynth2 { sound: SoraotoSynth }\n`, one = importPlugin(base, parse(base).file, p, ["SoraotoSynth"]);
   assert.equal(one.name, "MySynth22"); const text = patch(base, one.changes); assert.match(text, /title: "A"\n\nimport plugin MySynth22 from ".\/Plugins\/net\.x\.my-synth\.wasm"\n/); assert.deepEqual(parse(text).diagnostics, []);
   assert.deepEqual(importPlugin(text, parse(text).file, p, []), { changes: [], name: "MySynth22" });
 });

@@ -15,12 +15,12 @@ const opened = async (page: Page, id = "jazz-blue-lantern") => { await page.goto
 const page0 = (page: Page, name: string) => page.locator(`[data-page=${name}]`).click();
 const editor = (page: Page) => page.locator(".cm-content");
 async function write(page: Page, text: string) { await editor(page).click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.insertText(text); }
-const SHORT = 'title: "Short"\ntempo: 240\ntrack A { sound: SuperSynth.ep_keys }\nsection X 1 { A { c4:4 | } }';
+const SHORT = 'title: "Short"\ntempo: 240\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 1 { A { c4:4 | } }';
 
 test("every file comes with the headers for shared memory", async ({ request }) => {
   const files = readdirSync(path.join(root, "dist"), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(path.join(root, "dist"), path.join(e.parentPath, e.name)));
   expect(files.length).toBeGreaterThan(30);
-  expect(files).toEqual(expect.arrayContaining(["licenses/ja/index.html", "privacy/en/index.html", "wasm/engine.wasm", "wasm/plugins/dsp/super-synth/plugin.soraotoplug", "songs/index.json"]));
+  expect(files).toEqual(expect.arrayContaining(["licenses/ja/index.html", "privacy/en/index.html", "wasm/engine.wasm", "wasm/plugins/dsp/soraoto-synth/plugin.soraotoplug", "songs/index.json"]));
   for (const file of ["", ...files, "no/such/file.js"]) {
     const response = await request.get(file), headers = response.headers();
     expect(response.status(), file).toBe(file.startsWith("no/") ? 404 : 200);
@@ -82,7 +82,7 @@ test("a second tab never overwrites the first", async ({ page, context }) => {
 
 test("the editor: Tab, search, colors and mistakes", async ({ page }) => {
   await opened(page);
-  await write(page, "track A { sound: SuperSynth.ep_keys }\nsection X 1 { A { c4 zz d4 e4 | } }");
+  await write(page, "track A { sound: SoraotoSynth.ep_keys }\nsection X 1 { A { c4 zz d4 e4 | } }");
   await page.keyboard.press("Tab");
   await expect(editor(page).locator(".cm-line").nth(1)).toHaveText(/\} {2}$/);
   await page.keyboard.press("ControlOrMeta+z");
@@ -108,7 +108,7 @@ test("every published song opens without a mistake", async ({ page }) => {
 test("the display above the song keeps its width, whatever it shows", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 800 });
   await opened(page);
-  const song = (tempo: string, meter: string, key: string, name: string) => `title: "T"\ntempo: ${tempo}\nmeter: ${meter}\nkey: ${key}\ntrack A { sound: SuperSynth }\nsection ${name} 1 { A { c4 | } }\narrangement { ${name} }\n`;
+  const song = (tempo: string, meter: string, key: string, name: string) => `title: "T"\ntempo: ${tempo}\nmeter: ${meter}\nkey: ${key}\ntrack A { sound: SoraotoSynth }\nsection ${name} 1 { A { c4 | } }\narrangement { ${name} }\n`;
   const cells = () => page.locator(".lcd > *").evaluateAll((all) => all.map((e) => { const { x, width } = e.getBoundingClientRect(); return [Math.round(x), Math.round(width)]; }));
   await write(page, song("90", "4/4", "C.major", "A"));
   await expect(page.locator("#tempo")).toHaveValue("90"); await expect(page.locator("#meter")).toHaveValue("4/4");
@@ -122,7 +122,7 @@ test("the display above the song keeps its width, whatever it shows", async ({ p
 
 test("the display changes the place, the tempo, the meter and the key", async ({ page }) => {
   await opened(page);
-  const song = `title: "T"\ntempo: 90\nmeter: 4/4\ntrack A { sound: SuperSynth }\nsection X 4 { A { _ | _ | _ | _ | } }\nsection Y 2 { tempo: 70  A { _ | _ | } }\narrangement { X  Y }\n`;
+  const song = `title: "T"\ntempo: 90\nmeter: 4/4\ntrack A { sound: SoraotoSynth }\nsection X 4 { A { _ | _ | _ | _ | } }\nsection Y 2 { tempo: 70  A { _ | _ | } }\narrangement { X  Y }\n`;
   await write(page, song); await expect(page.locator("#tempo")).toHaveValue("90");
   const at = async () => `${await page.locator("#bar").inputValue()}.${await page.locator("#beat").inputValue()}`, now = page.locator(".chip[aria-current=step]"), drag = async (id: string, up: number, right = 0) => { const b = (await page.locator(id).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + right, y - up, { steps: 5 }); await page.mouse.up(); };
   await page.locator("#stopBtn").click(); expect(await at()).toBe("1.1"); await expect(now).toHaveText("X");
@@ -253,7 +253,7 @@ test("the full screen is there for fingers, and leaves the way the device is hel
 
 test("exports of single tracks", async ({ page }) => {
   await opened(page);
-  await write(page, `tempo: 240\ntrack A { sound: SuperSynth.ep_keys gain: -6db pan: 0.5 send { Room: -6db } }\ntrack B { sound: SuperSynth.soft_lead }\ngroup G { track C { sound: SuperSynth.finger_bass mute: true } }\nbus Room { effects { StereoDelay { } } }\nmaster { gain: -3db }\nsection S 1 { A { c4:4 | } B { e4:4 | } C { c2:4 | } }\nrender Main { bit_depth: 32bit  tail_limit: 500ms }\nrender Parts { tracks: [A, B, Room]  bit_depth: 32bit  tail_limit: 500ms }`);
+  await write(page, `tempo: 240\ntrack A { sound: SoraotoSynth.ep_keys gain: -6db pan: 0.5 send { Room: -6db } }\ntrack B { sound: SoraotoSynth.soft_lead }\ngroup G { track C { sound: SoraotoSynth.finger_bass mute: true } }\nbus Room { effects { StereoDelay { } } }\nmaster { gain: -3db }\nsection S 1 { A { c4:4 | } B { e4:4 | } C { c2:4 | } }\nrender Main { bit_depth: 32bit  tail_limit: 500ms }\nrender Parts { tracks: [A, B, Room]  bit_depth: 32bit  tail_limit: 500ms }`);
   await expect(page.locator(".cm-content")).toContainText("Parts");
   const menu = async (name: string) => { await page.getByRole("button", { name: "Save and export" }).click(); await page.getByRole("menuitem", { name, exact: true }).click(); }, box = page.getByRole("dialog", { name: "Export tracks as audio" });
   const taken = async (click: () => Promise<void>) => { const [download] = await Promise.all([page.waitForEvent("download"), click()]); return { name: download.suggestedFilename(), bytes: readFileSync(await download.path()) }; };

@@ -78,8 +78,8 @@ macro Quieter($input: Notes) -> Notes {
   return $input |> map |$n, $i| { $n with { velocity: $soft($n.velocity) } }
 }
 
-track Lead { sound: SuperSynth.mono_lead  apply: Quieter() }
-track Piano { sound: SuperSynth.concert_grand }
+track Lead { sound: SoraotoSynth.mono_lead  apply: Quieter() }
+track Piano { sound: SoraotoSynth.concert_grand }
 
 section Verse 4 {
   chords { C | F | G | C | }
@@ -190,8 +190,8 @@ arrangement { Verse Missing }
 
 ```soraoto
 key: C.major
-track Lead { sound: SuperSynth.mono_lead  apply: Accent(every: 2, amount: 1.5) }
-track Keys { sound: SuperSynth.ep_keys }
+track Lead { sound: SoraotoSynth.mono_lead  apply: Accent(every: 2, amount: 1.5) }
+track Keys { sound: SoraotoSynth.ep_keys }
 section A 1 {
   chords { C | }
   Lead { @4 !0.5 c4 d e f | } |> Transpose(12st)
@@ -206,7 +206,7 @@ arrangement { A A(key: +2) }
 | 2回目のLead | D5、E5、F#5、G5。強さは同じ |
 | 2回目のKeys | 移調したDのコードから作り直し、全部の音がC4からB4に入る |
 
-同じ曲で、音源の指定だけを`SuperSynth`のどのプリセットに替えても、奏法の系統、`same_key`、書けるペダルは変わらない。
+同じ曲で、音源の指定だけを`SoraotoSynth`のどのプリセットに替えても、奏法の系統、`same_key`、書けるペダルは変わらない。
 
 ### 67.1.6 誤りの閉じ込め
 
@@ -353,7 +353,7 @@ all eight first-party descriptors omit state metadata and modules omit state sna
 Project fields remain compilable and Resolved Project IR is regenerated on each compile
 Host source convenience storage contains DSL text only
 no Project save/load path or authoritative serialized-IR runtime input exists
-SuperSynth fresh-instance physical profile is deterministic for the same DSL and preset catalog
+SoraotoSynth fresh-instance physical profile is deterministic for the same DSL and preset catalog
 ```
 
 ## 67.6 音声とイベントの試験

@@ -24,7 +24,7 @@ track Drums {
   sound: DrumMachine.studio
 }
 track Bass {
-  sound: SuperSynth.finger_bass
+  sound: SoraotoSynth.finger_bass
 }
 master {
   effects {

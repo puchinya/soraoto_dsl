@@ -15,7 +15,7 @@ key: E.minor
 
 let sway = curve { 0st -> 0.4st:2 0.4st -> -0.4st:2 -0.4st -> 0st }
 
-track Lead { sound: SuperSynth.violin }
+track Lead { sound: SoraotoSynth.violin }
 
 section A 3 {
   Lead {

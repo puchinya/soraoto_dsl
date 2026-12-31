@@ -19,8 +19,8 @@ let half($x: Float) = $x * 0.5
 let riff($top, $low: Pitch = a2) = { @8 $low $low c3 $low $top:2 g2:2 | }
 let lift = $riff(e3) |> Transpose(5st)
 
-track Bass { sound: SuperSynth.synth_bass  gain: $level }
-track Pad { sound: SuperSynth.warm_pad  gain: ($level - 4db)  pan: $half(0.4) }
+track Bass { sound: SoraotoSynth.synth_bass  gain: $level }
+track Pad { sound: SoraotoSynth.warm_pad  gain: ($level - 4db)  pan: $half(0.4) }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {
@@ -44,7 +44,7 @@ section A 4 {
 | `lyrics { … }` | 歌詞の断片 | `Lead.lyrics { }`の中 |
 | `curve { … }` | 値の動き | オートメーションの`Lead.gain: $名前`、ノートの`pitch_curve` |
 | `effects { … }` | エフェクトの並び | `effects { }`の中 |
-| `SuperSynth.ep_keys { … }` | パラメータを決めた音源やエフェクト | `sound:`、`effects { }`の中 |
+| `SoraotoSynth.ep_keys { … }` | パラメータを決めた音源やエフェクト | `sound:`、`effects { }`の中 |
 | それ以外 | 値か計算 | 設定、引数、式の中 |
 
 ノート、ドラム、コードの断片は、`|> Transpose(5st)`のように、Macroを通した結果にも名前を付けられます。

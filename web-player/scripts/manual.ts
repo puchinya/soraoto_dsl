@@ -60,7 +60,7 @@ interface Listed { module: string; parameters: Control[]; presets: Record<string
 type Said = Record<string, { parameters: Record<string, string>; choices?: Record<string, Record<string, string>>; presets?: Record<string, string> }>;
 export const devices = (): Record<string, Listed> => JSON.parse(readFileSync(built.get("wasm/catalog.json")!, "utf8"));
 export const descriptions = (): Said => JSON.parse(read("devices.ja.json"));
-/** The first of parameters that differ only in their number: all bands of the EQ and all routes of SuperSynth do the same. */
+/** The first of parameters that differ only in their number: all bands of the EQ and all routes of SoraotoSynth do the same. */
 export const firstOf = (path: string) => path.replace(/^(band|mod)\d_/, "$11_");
 const UNITS: Record<string, Record<Language, string>> = { hz: { ja: " Hz", en: " Hz" }, db: { ja: " dB", en: " dB" }, seconds: { ja: "秒", en: " s" }, cent: { ja: "セント", en: " cents" }, semitone: { ja: "半音", en: " semitones" } };
 const table = (head: string[], rows: string[][]) => `<div class="table"><table><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.map(([first, ...rest]) => `<tr><th scope="row">${first}</th>${rest.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
@@ -91,7 +91,7 @@ function parameterTable(device: string, wanted: string[], language: Language, us
     return [`${escape(nameOf(p))}<br>${codeOf(p.path)}`, `<small>${range} · ${w.usual} ${first}</small><br>${escape(about)}${p.automation === "none" && !/ automated/.test(about) ? `${language === "ja" ? "" : " "}${w.still}` : ""}${choices}`];
   }));
 }
-/** `::presets SuperSynth violin viola` */
+/** `::presets SoraotoSynth violin viola` */
 function presetTable(device: string, wanted: string[], language: Language, used: Used) {
   const w = words[language], about = language === "en" ? devices()[device].presets_about : descriptions()[device]?.presets, names = chosen(Object.keys(devices()[device].presets), wanted, device);
   used.presets.push(...names.map((n) => `${device}.${n}`));

@@ -69,7 +69,7 @@ Short explanations of the words in the manual and on the screen.
 | Arrangement | The order in which sections play | [Build a song from sections](sections.md) |
 | Bus | Takes the sound that several tracks send | [Share reverb and echo](sends.md) |
 | Clip | What one track plays in one section | [Make and copy clips](clips.md) |
-| Instrument | Turns notes into sound, such as SuperSynth | [Choose an instrument](sounds.md) |
+| Instrument | Turns notes into sound, such as SoraotoSynth | [Choose an instrument](sounds.md) |
 | Loop | Bars that repeat a set number of times, as a part of the song | [Loop bars](repeats.md) |
 | Macro | Changes a performance, or makes one from chords | [Standard macros](standard-macros.md) |
 | Master | Where all sounds come together at the end | [Loudness](loudness.md) |

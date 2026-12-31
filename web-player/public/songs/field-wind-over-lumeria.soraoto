@@ -6,7 +6,7 @@ meter: 4/4
 key: D.major
 
 track Lead {
-  sound: SuperSynth.concert_flute
+  sound: SoraotoSynth.concert_flute
   gain: 3.1db
   effects {
     ChannelStrip { hpf_freq: 200hz  comp_threshold: -22db  comp_ratio: 2.5 }
@@ -15,7 +15,7 @@ track Lead {
 }
 
 track Cello {
-  sound: SuperSynth.cello
+  sound: SoraotoSynth.cello
   gain: 5db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 120hz  lpf_freq: 7khz }
@@ -24,7 +24,7 @@ track Cello {
 }
 
 track Harp {
-  sound: SuperSynth.harp_glass
+  sound: SoraotoSynth.harp_glass
   gain: 5db  pan: -0.35
   effects {
     ChannelStrip { hpf_freq: 130hz  high_gain: 2db  low_freq: 250hz  low_gain: -3db  high_freq: 5khz }
@@ -33,7 +33,7 @@ track Harp {
 }
 
 track Guitar {
-  sound: SuperSynth.nylon_guitar
+  sound: SoraotoSynth.nylon_guitar
   gain: 4.9db  pan: 0.4
   effects {
     ChannelStrip { hpf_freq: 140hz  high_gain: 6db  low_freq: 250hz  low_gain: -3db  high_freq: 3khz }
@@ -42,7 +42,7 @@ track Guitar {
 }
 
 track Strings {
-  sound: SuperSynth.strings_wide
+  sound: SoraotoSynth.strings_wide
   gain: 0.7db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 220hz  high_gain: 2db }
@@ -51,7 +51,7 @@ track Strings {
 }
 
 track Pad {
-  sound: SuperSynth.airy_pad
+  sound: SoraotoSynth.airy_pad
   gain: -5.7db
   effects {
     ChannelStrip { hpf_freq: 200hz  width: 1.4 }
@@ -60,7 +60,7 @@ track Pad {
 }
 
 track Marimba {
-  sound: SuperSynth.marimba
+  sound: SoraotoSynth.marimba
   gain: -0.6db  pan: 0.2
   effects {
     ChannelStrip { hpf_freq: 300hz }
@@ -69,7 +69,7 @@ track Marimba {
 }
 
 track Bass {
-  sound: SuperSynth.contrabass { unison_voices: 3 }
+  sound: SoraotoSynth.contrabass { unison_voices: 3 }
   gain: 3.6db
   effects {
     ChannelStrip { hpf_freq: 35hz  mid_freq: 900hz  mid_gain: 3db  comp_threshold: -24db  comp_ratio: 4 }

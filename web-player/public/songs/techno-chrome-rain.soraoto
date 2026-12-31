@@ -6,7 +6,7 @@ meter: 4/4
 key: G.minor
 
 track Lead {
-  sound: SuperSynth.soft_pluck
+  sound: SoraotoSynth.soft_pluck
   gain: 3.5db  pan: 0.05
   effects {
     ChannelStrip { hpf_freq: 220hz  high_gain: 2db }
@@ -15,7 +15,7 @@ track Lead {
 }
 
 track DubChord {
-  sound: SuperSynth.ep_bell
+  sound: SoraotoSynth.ep_bell
   gain: 9.5db  pan: -0.1
   effects {
     ChannelStrip { hpf_freq: 200hz  lpf_freq: 7khz  width: 1.5 }
@@ -25,7 +25,7 @@ track DubChord {
 }
 
 track Pad {
-  sound: SuperSynth.warm_pad
+  sound: SoraotoSynth.warm_pad
   gain: 4.4db
   effects {
     ChannelStrip { hpf_freq: 130hz  width: 1.6 }
@@ -35,7 +35,7 @@ track Pad {
 }
 
 track Bass {
-  sound: SuperSynth.round_bass
+  sound: SoraotoSynth.round_bass
   gain: 8.3db
   effects {
     ChannelStrip { hpf_freq: 32hz  mid_freq: 700hz  mid_gain: 3db  comp_threshold: -24db  comp_ratio: 4 }
@@ -44,7 +44,7 @@ track Bass {
 }
 
 track Rain {
-  sound: SuperSynth.digital_bell
+  sound: SoraotoSynth.digital_bell
   gain: -5.7db  pan: -0.45
   effects {
     ChannelStrip { hpf_freq: 900hz }

@@ -26,7 +26,7 @@ for (const file of files) test(`${file}: short, and its examples have no mistake
   for (const [, kind, body] of blocks) {
     const section = kind === "pattern" ? `section A${/free/.test(body) ? " 2" : ""} { Lead ${body.trim()} }` : kind === "drums" ? `section A { Drums ${body.trim()} }` : body;
     const parts = new Set([...section.matchAll(/(?:^|[{\s])([A-Z]\w*)(?:\.[\w.]+)?\s*(?=[{=]|\.)/g)].map((m) => m[1]).filter((n) => /^(Lead|Keys|Bass|Arp|Drums)$/.test(n)));
-    const song = kind ? `key: C.major\n${[...parts].map((n) => `track ${n} { sound: ${n === "Drums" ? "DrumMachine.pop" : "SuperSynth.mono_lead"} }`).join("\n")}\n${section}` : /^section/m.test(body) ? body : `${body}\nsection A 1 { }`;
+    const song = kind ? `key: C.major\n${[...parts].map((n) => `track ${n} { sound: ${n === "Drums" ? "DrumMachine.pop" : "SoraotoSynth.mono_lead"} }`).join("\n")}\n${section}` : /^section/m.test(body) ? body : `${body}\nsection A 1 { }`;
     const made = await compileSong(song);
     assert.deepEqual(made.diagnostics.map((d) => `${d.line}:${d.column} ${d.message}`), [], song);
   }
@@ -37,15 +37,15 @@ test("the effects and presets that the skill names exist", () => {
 test("the lanes and the names of the skill are those of the player", async () => {
   const lanes = /^- Lanes of DrumMachine: (.*)\.$/m.exec(read("references/drums.md"))![1].split(" ");
   assert.deepEqual((await compileSong(`track D { sound: DrumMachine.pop }\nsection A 1 { D { ${lanes.map((l) => `${l}: x... x... x... x... |`).join("\n")} } }`)).diagnostics, []);
-  for (const [, name] of [...files.map(read).join("\n").matchAll(/\bSuperSynth\.(\w+)/g)]) assert(catalog.SuperSynth.presets[name], name);
+  for (const [, name] of [...files.map(read).join("\n").matchAll(/\bSoraotoSynth\.(\w+)/g)]) assert(catalog.SoraotoSynth.presets[name], name);
 });
 test("what the skill says is not there gives an error, and what it says is wrong is wrong", async () => {
-  const text = read("references/mistakes.md"), song = (more: string) => compileSong(`key: C.major\ntrack Lead { sound: SuperSynth.mono_lead }\n${more}`), wrong = async (more: string) => (await song(more)).diagnostics.filter((d) => d.severity === "error").length > 0;
+  const text = read("references/mistakes.md"), song = (more: string) => compileSong(`key: C.major\ntrack Lead { sound: SoraotoSynth.mono_lead }\n${more}`), wrong = async (more: string) => (await song(more)).diagnostics.filter((d) => d.severity === "error").length > 0;
   assert.match(text, /^Not in this player: `component`, `tab`, `strum`, and `modulate` for `gain` or `pan`\./m);
   for (const word of ["component", "tab", "strum"]) assert(await wrong(`${word} X { }\nsection A 1 { Lead { c4:4 | } }`), word);
-  const by = (source: string) => compileSong(`track Lead { sound: SuperSynth.mono_lead  modulate { sound.filter_cutoff: ${source} } }\nsection A 1 { Lead { c4:4 | } }`);
+  const by = (source: string) => compileSong(`track Lead { sound: SoraotoSynth.mono_lead  modulate { sound.filter_cutoff: ${source} } }\nsection A 1 { Lead { c4:4 | } }`);
   assert((await by("envelope { amount: 1khz }")).diagnostics.length);
-  for (const key of ["gain: 1db", "pan: 0.5"]) assert(await wrong(`track T { sound: SuperSynth.mono_lead  modulate { ${key} { lfo: sine  rate: 1/4 } } }\nsection A 1 { T { c4:4 | } }`), key);
+  for (const key of ["gain: 1db", "pan: 0.5"]) assert(await wrong(`track T { sound: SoraotoSynth.mono_lead  modulate { ${key} { lfo: sine  rate: 1/4 } } }\nsection A 1 { T { c4:4 | } }`), key);
   for (const [, source] of read("references/automation.md").matchAll(/`modulate \{ sound\.filter_cutoff: (.*?) \}`/g)) assert.deepEqual((await by(source)).diagnostics, [], source);
   // Audio files are a matter of the song, not of the language: the only thing wrong here is that the file is not there.
   assert.match((await song('section A 1 { Lead { audio { 1.1 "audio/take.wv" } } }')).diagnostics[0].message, /has a sound:/);
@@ -62,7 +62,7 @@ test("each macro is told of in full, as the compiler takes it", async () => {
     assert(m.about && m.example.includes(`${m.name}(`), m.name);
     for (const a of m.arguments) assert(a.about && !/^[A-Z]\w+$/.test(a.type), `${m.name}.${a.name}: ${a.type}`);
     // Every default is what it says: writing it changes nothing.
-    const call = (args: string) => { const from = m.from === "chords" ? "chords" : "Src", before = m.name === "GuitarStrum" ? "chords |> GuitarVoicing()" : from; return compileSong(`tempo: 100\ntrack Src { sound: SuperSynth.ep_keys }\ntrack Out { sound: SuperSynth.nylon_guitar${m.name.startsWith("Guitar") ? "  performance: guitar" : ""} }\nsection A 2 { chords { C | G7 | }  Src { @8 c4 e g c5 g4 e c e | %  | }  Out = ${before} |> ${m.name}(${args}) }`); };
+    const call = (args: string) => { const from = m.from === "chords" ? "chords" : "Src", before = m.name === "GuitarStrum" ? "chords |> GuitarVoicing()" : from; return compileSong(`tempo: 100\ntrack Src { sound: SoraotoSynth.ep_keys }\ntrack Out { sound: SoraotoSynth.nylon_guitar${m.name.startsWith("Guitar") ? "  performance: guitar" : ""} }\nsection A 2 { chords { C | G7 | }  Src { @8 c4 e g c5 g4 e c e | %  | }  Out = ${before} |> ${m.name}(${args}) }`); };
     const needed = m.arguments.filter((a) => a.required).map((a) => `${a.name}: ${{ grid: "1/16", by: "2st", every: "3", octave: "2", range: "c3..c5" }[a.name]}`), given = m.arguments.filter((a) => a.default !== undefined && !(a.name === "timing" && a.default === "0")).map((a) => `${a.name}: ${a.default}`);
     const [short, long] = [await call(needed.join(", ")), await call([...needed, ...given].join(", "))], notes = (x: typeof short) => x.song.tracks.find((t) => t.name === "Out")!.events.map((e) => [e.start.value, e.duration.value, e.pitch, e.velocity]);
     assert.deepEqual([...short.diagnostics, ...long.diagnostics].map((d) => d.message), [], m.name); assert(notes(short).length, m.name); assert.deepEqual(notes(long), notes(short), m.name);

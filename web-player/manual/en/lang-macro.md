@@ -22,8 +22,8 @@ macro Lift($input: Notes, $by: Semitone = 12st, $from: Pitch = c4) -> Notes {
   return $high |> Transpose($by) |> merge($low)
 }
 
-track Bass { sound: SuperSynth.picked_bass  gain: -6db }
-track Lead { sound: SuperSynth.pulse_lead  gain: -14db  apply: Lift(from: b4) }
+track Bass { sound: SoraotoSynth.picked_bass  gain: -6db }
+track Lead { sound: SoraotoSynth.pulse_lead  gain: -14db  apply: Lift(from: b4) }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {

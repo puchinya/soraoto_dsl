@@ -6,7 +6,7 @@
 
 ## 発見とメタデータ
 
-- 標準のエフェクトは再生エンジンに内蔵している。曲が`import plugin`したプラグインと同梱の音源(`SuperSynth`、`DrumMachine`)は、`.wasm`ファイルとして読み込む。
+- 標準のエフェクトは再生エンジンに内蔵している。曲が`import plugin`したプラグインと同梱の音源(`SoraotoSynth`、`DrumMachine`)は、`.wasm`ファイルとして読み込む。
 - `./Plugins/`で始まるパスは、[`Plugins`フォルダ](storage-sync-behavior.md#pluginsフォルダ)にあるプラグインを`id`で探す。
 - ほかのプラグインのパスは、公開した曲のフォルダ(`songs/`)からの相対とし、ページのフォルダの外は指せない。
 - 読み込みには、必須のcustom section `soraoto.plugin.v1`にある`PluginDescriptorV1`を使う。外部の`*.manifest.json`は取得しない。

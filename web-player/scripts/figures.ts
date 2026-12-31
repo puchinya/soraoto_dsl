@@ -11,7 +11,7 @@ import { ja } from "../src/i18n/ja.ts";
 const root = fileURLToPath(new URL("..", import.meta.url)), only = process.argv.slice(2);
 const GUIDE = "explorer history transport sections timeline section-settings clip-menu audio-roll audio-clip audio-transients audio-warp take-roll record-settings record-late track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
 /** The cards of the instruments and effects, in the songs of their pages: the example, and the channel and the place in it. */
-const DEVICES: Record<string, [example: string, channel: string, device: string]> = { supersynth: ["supersynth", "Lead", "SuperSynth"], drummachine: ["drummachine", "Drums", "DrumMachine"], eq: ["eq", "Keys", "EQ"], "channel-strip": ["channel-strip", "Keys", "ChannelStrip"], compressor: ["compressor", "Bass", "Compressor"], limiter: ["limiter", "master", "Limiter"], gain: ["gain", "Pad", "Gain"], reverb: ["reverb", "Hall", "Reverb"], delay: ["delay", "Pluck", "Delay"], "stereo-delay": ["stereo-delay", "Echo", "StereoDelay"], distortion: ["distortion", "Bass", "Distortion"], chorus: ["chorus", "Keys", "Chorus"], "noise-gate": ["noise-gate", "Drums", "NoiseGate"], flanger: ["flanger", "Guitar", "Flanger"], phaser: ["phaser", "Keys", "Phaser"], tremolo: ["tremolo", "Keys", "Tremolo"], "auto-filter": ["auto-filter", "Guitar", "AutoFilter"], expander: ["expander", "Drums", "Expander"], "de-esser": ["de-esser", "Drums", "DeEsser"], enveloper: ["enveloper", "Drums", "Enveloper"], "multiband-compressor": ["multiband-compressor", "master", "MultibandCompressor"], "amp-simulator": ["amp-simulator", "Guitar", "AmpSimulator"], bitcrusher: ["bitcrusher", "Drums", "Bitcrusher"], exciter: ["exciter", "Guitar", "Exciter"], "pitch-shifter": ["pitch-shifter", "Bass", "PitchShifter"] };
+const DEVICES: Record<string, [example: string, channel: string, device: string]> = { soraotosynth: ["soraotosynth", "Lead", "SoraotoSynth"], drummachine: ["drummachine", "Drums", "DrumMachine"], eq: ["eq", "Keys", "EQ"], "channel-strip": ["channel-strip", "Keys", "ChannelStrip"], compressor: ["compressor", "Bass", "Compressor"], limiter: ["limiter", "master", "Limiter"], gain: ["gain", "Pad", "Gain"], reverb: ["reverb", "Hall", "Reverb"], delay: ["delay", "Pluck", "Delay"], "stereo-delay": ["stereo-delay", "Echo", "StereoDelay"], distortion: ["distortion", "Bass", "Distortion"], chorus: ["chorus", "Keys", "Chorus"], "noise-gate": ["noise-gate", "Drums", "NoiseGate"], flanger: ["flanger", "Guitar", "Flanger"], phaser: ["phaser", "Keys", "Phaser"], tremolo: ["tremolo", "Keys", "Tremolo"], "auto-filter": ["auto-filter", "Guitar", "AutoFilter"], expander: ["expander", "Drums", "Expander"], "de-esser": ["de-esser", "Drums", "DeEsser"], enveloper: ["enveloper", "Drums", "Enveloper"], "multiband-compressor": ["multiband-compressor", "master", "MultibandCompressor"], "amp-simulator": ["amp-simulator", "Guitar", "AmpSimulator"], bitcrusher: ["bitcrusher", "Drums", "Bitcrusher"], exciter: ["exciter", "Guitar", "Exciter"], "pitch-shifter": ["pitch-shifter", "Bass", "PitchShifter"] };
 /** The song of the guide: something of everything that its pictures show. */
 const GUIDE_SONG = (title: string, language: string, words: string) => `title: "${title}"
 tempo: 108
@@ -20,9 +20,9 @@ key: C.major
 
 let hook = { @8 c5 e5 g5 e5 d5 c5 a4 c5 | }
 
-track Lead { sound: SuperSynth.vocal_ah  gain: -8db  performance: vocal { language: "${language}" }  effects { ChannelStrip { hpf_freq: 110hz }  Compressor { ratio: 3 } }  send { Hall: -14db } }
-track Keys { sound: SuperSynth.ep_keys  gain: -10db  pan: -0.2  send { Hall: -18db } }
-track Bass { sound: SuperSynth.round_bass  gain: -7db  duck { Drums.Kick: -5db { attack: 3ms  release: 160ms } } }
+track Lead { sound: SoraotoSynth.vocal_ah  gain: -8db  performance: vocal { language: "${language}" }  effects { ChannelStrip { hpf_freq: 110hz }  Compressor { ratio: 3 } }  send { Hall: -14db } }
+track Keys { sound: SoraotoSynth.ep_keys  gain: -10db  pan: -0.2  send { Hall: -18db } }
+track Bass { sound: SoraotoSynth.round_bass  gain: -7db  duck { Drums.Kick: -5db { attack: 3ms  release: 160ms } } }
 track Drums { sound: DrumMachine.pop  gain: -5db }
 bus Hall { effects { Reverb.hall { mix: 1.0 } } }
 master { effects { Limiter { ceiling: -1db } } }
@@ -298,7 +298,7 @@ try {
       };
       navigator.mediaDevices.enumerateDevices = async () => [{ kind: "audioinput", deviceId: "mic", label: "USB Audio Interface", groupId: "" }] as unknown as MediaDeviceInfo[];
     });
-    await song(`title: "${language === "ja" ? "夜明けの歌" : "Song at Dawn"}"\ntempo: 120\nmeter: 4/4\n\ntrack Vocal {\n  audio {\n  }\n}\n\ntrack Keys {\n  sound: SuperSynth.ep_keys\n}\n\nsection Verse 2 {\n  Keys { c4 e g e | f4 a c5 a4 | }\n}\nsection Chorus 2 {\n  Keys { g4 b d5 b4 | c4 e g:2 | }\n}\narrangement { Verse Chorus }\n`);
+    await song(`title: "${language === "ja" ? "夜明けの歌" : "Song at Dawn"}"\ntempo: 120\nmeter: 4/4\n\ntrack Vocal {\n  audio {\n  }\n}\n\ntrack Keys {\n  sound: SoraotoSynth.ep_keys\n}\n\nsection Verse 2 {\n  Keys { c4 e g e | f4 a c5 a4 | }\n}\nsection Chorus 2 {\n  Keys { g4 b d5 b4 | c4 e g:2 | }\n}\narrangement { Verse Chorus }\n`);
     await source(false); await page.locator("[data-whole=Vocal]").click(); await page.locator(`[aria-label="${t.record.armOf.replace("{track}", "Vocal")}"]`).first().click();
     await page.locator("#nextLate:enabled").waitFor(); await page.waitForTimeout(1200);
     await shot("record-settings", { crop: page.locator(".dock"), marks: [[1, page.locator("#inputDevice"), "left"], [2, page.locator(".record-level"), "left"], [3, page.locator("#nextLate"), "left"]] });

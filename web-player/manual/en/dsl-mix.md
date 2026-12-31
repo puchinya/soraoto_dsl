@@ -12,12 +12,12 @@ track Drums { sound: DrumMachine.edm  gain: -4db }
 group Synths {
   gain: -2db
   track Bass {
-    sound: SuperSynth.synth_bass
+    sound: SoraotoSynth.synth_bass
     gain: -8db
     duck { Drums.Kick: -6db { attack: 3ms  release: 190ms } }
   }
   track Lead {
-    sound: SuperSynth.mono_lead { portamento: 25ms }
+    sound: SoraotoSynth.mono_lead { portamento: 25ms }
     gain: -10db  pan: -0.1
     effects { ChannelStrip.lead  Delay { time: 1/8d  mix: 0.2 } }
     send { Room: -13db }
@@ -43,7 +43,7 @@ What you hear: the bass goes down with each kick. The lead slowly gets brighter,
 
 | How to write it | Meaning |
 |---|---|
-| `sound: SuperSynth.ep_keys` | Instrument and preset |
+| `sound: SoraotoSynth.ep_keys` | Instrument and preset |
 | `gain: -8db` | Volume |
 | `pan: -0.1` | Left and right. -1 is left, 1 is right |
 | `width: 1.2` | Stereo width |

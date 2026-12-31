@@ -24,7 +24,7 @@ soraotoは、曲をテキストで書くための言語**soraotoDSL**と、そ�
 
 - **画面とソースの両方で編集:** ピアノロールやミキサーでの変更も、ソースでの変更も、もう一方にすぐ反映されます。再生したまま編集できます。
 - **1つのソースに曲のすべて:** ノート、コード進行、曲の構成、ドラム、歌詞、ミックス、オートメーションをテキストで書けます。
-- **計算で作る音源:** グランドピアノや弦、管、声などの物理モデルを持つSuperSynthと、ドラムマシンを同梱しています。録音した音は使いません。
+- **計算で作る音源:** グランドピアノ、ギター、ベース、弦、管、声などの物理モデルを持つSoraotoSynthと、ドラムマシンを同梱しています。録音した音は使いません。
 - **標準エフェクト:** EQ、コンプレッサー、リバーブ、ディレイなど、20種類以上を内蔵しています。
 - **書き出し:** WAV、FLAC、WavPack、Opus、MIDIに対応しています。
 - **高速な再生エンジン:** RustとWebAssemblyで作り、複数のスレッドで処理します。
@@ -36,8 +36,8 @@ title: "Hello"
 tempo: 120
 key: C.major
 
-track Piano { sound: SuperSynth.concert_grand  gain: -3db }
-track Bass { sound: SuperSynth.picked_bass }
+track Piano { sound: SoraotoSynth.concert_grand  gain: -3db }
+track Bass { sound: SoraotoSynth.picked_bass }
 
 section Verse 2 {
   chords { C | G | }
@@ -92,8 +92,8 @@ npm run dev
 
 | 場所 | 内容 |
 |---|---|
-| [`engine/`](engine/README.md) | 再生エンジン、DSLコンパイラ、標準エフェクト、物理モデル |
-| [`wasm/plugins/dsp/`](wasm/plugins/dsp/) | 同梱の音源(SuperSynth、ドラムマシン) |
+| [`engine/`](engine/README.md) | 再生エンジン、DSLコンパイラ、標準エフェクト |
+| [`wasm/plugins/dsp/`](wasm/plugins/dsp/) | 同梱のドラムマシン。もう1つの同梱の音源SoraotoSynthは、別のリポジトリのリリース物を使います |
 | [`web-player/`](web-player/README.md) | Web Player、サンプル曲、マニュアル |
 | [`docs/`](docs/README.md) | 仕様と設計 |
 | [`tools/soraoto-abi/`](tools/soraoto-abi/README.md) | Plugin ABIの適合検査。ほかのリポジトリのPluginにも使えます |
@@ -109,7 +109,7 @@ npm run dev
 | [soraoto_sound_server](https://github.com/puchinya/soraoto_sound_server) | コンピューターの音源(VOICEVOX、VST3、Audio Unit)をWeb Playerから使うための音源サーバー |
 | [soraoto_dsp_diff_singer](https://github.com/puchinya/soraoto_dsp_diff_singer) | DiffSingerの音源で歌うプラグイン。ブラウザのWebGPUで動きます(非公式) |
 | [soraoto_dsp_voicevox](https://github.com/puchinya/soraoto_dsp_voicevox) | VOICEVOX COREで歌うプラグイン(非公式、開発中でまだ使えません) |
-| [soraoto_dsp_guitar_phys](https://github.com/puchinya/soraoto_dsp_guitar_phys) | アコースティックギターの物理モデル音源。SuperSynthのギターにも使っています |
+| [soraoto_dsp_soraoto_synth](https://github.com/puchinya/soraoto_dsp_soraoto_synth) | 同梱の音源SoraotoSynth。ビルドのときに、リリース物をダウンロードします |
 | [soraoto_wasm_codecs](https://github.com/puchinya/soraoto_wasm_codecs) | FLAC、WavPack、Opusのエンコーダーとデコーダー(WebAssembly) |
 | [soraoto_wasm_external_libs](https://github.com/puchinya/soraoto_wasm_external_libs) | 音声の伸縮と移調に使う、ほかの作者のライブラリ(WebAssembly) |
 
@@ -139,4 +139,4 @@ Pythonの準備は[`engine/README.md`](engine/README.md)にあります。
 
 ### 謝辞
 
-グランドピアノの調整には、Alexander HolmのSalamander Grand Piano V3([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/))を測った数値を使っています。録音そのものは含みません。詳しくは[SuperSynth製品仕様](docs/specs/plugins/dsp/super-synth/super-synth-spec.md#6-実際のピアノに合わせる要件)を参照してください。
+グランドピアノの調整には、Alexander HolmのSalamander Grand Piano V3([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/))を測った数値を使っています。録音そのものは含みません。詳しくは[Soraoto Synthの製品仕様](https://github.com/puchinya/soraoto_dsp_soraoto_synth/blob/main/docs/specs/soraoto-synth-spec.md#6-実際のピアノに合わせる要件)を参照してください。

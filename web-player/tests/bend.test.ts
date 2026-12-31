@@ -8,7 +8,7 @@ import { type Line, curveText, cutCurve, drawOn, flatOver, partOver, pointsOf, r
 
 /** The curve that the compiler reads from a text. */
 function heard(text: string | null): NoteCurve | undefined {
-  const { song, diagnostics } = compile(`tempo: 120\nmeter: 4/4\ntrack V { sound: SuperSynth.vocal_ah }\nsection A 1 { V { @1 c4${text ? `{ pitch_curve: ${text} }` : ""} | } }\narrangement { A }`, { catalog });
+  const { song, diagnostics } = compile(`tempo: 120\nmeter: 4/4\ntrack V { sound: SoraotoSynth.vocal_ah }\nsection A 1 { V { @1 c4${text ? `{ pitch_curve: ${text} }` : ""} | } }\narrangement { A }`, { catalog });
   assert.deepEqual(diagnostics.map((d) => d.message), [], text ?? "");
   return song.tracks[0].events[0].curve;
 }

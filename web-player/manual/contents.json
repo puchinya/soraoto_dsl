@@ -1442,7 +1442,7 @@
           }
         },
         {
-          "id": "supersynth",
+          "id": "soraotosynth",
           "chapter": {
             "ja": "音源",
             "en": "Instruments"
@@ -1467,7 +1467,7 @@
           }
         },
         {
-          "id": "supersynth-presets",
+          "id": "soraotosynth-presets",
           "words": {
             "ja": [
               "音色一覧",
@@ -1490,7 +1490,7 @@
           }
         },
         {
-          "id": "supersynth-controls",
+          "id": "soraotosynth-controls",
           "words": {
             "ja": [
               "パラメータ",
@@ -1514,7 +1514,7 @@
           }
         },
         {
-          "id": "supersynth-models",
+          "id": "soraotosynth-models",
           "words": {
             "ja": [
               "パラメータ",
@@ -1537,7 +1537,7 @@
           }
         },
         {
-          "id": "supersynth-piano-guitar",
+          "id": "soraotosynth-piano-guitar",
           "words": {
             "ja": [
               "パラメータ",
@@ -1554,6 +1554,38 @@
               "capo",
               "strum",
               "strings"
+            ]
+          }
+        },
+        {
+          "id": "soraotosynth-strings",
+          "words": {
+            "ja": [
+              "パラメータ",
+              "エレキギター",
+              "エレキベース",
+              "ウッドベース",
+              "アコースティックベース",
+              "ウクレレ",
+              "マンドリン",
+              "12弦ギター",
+              "バンジョー",
+              "スラップ",
+              "トレモロ"
+            ],
+            "en": [
+              "parameters",
+              "electric guitar",
+              "electric bass",
+              "upright bass",
+              "double bass",
+              "acoustic bass",
+              "ukulele",
+              "mandolin",
+              "twelve-string guitar",
+              "banjo",
+              "slap",
+              "tremolo"
             ]
           }
         },

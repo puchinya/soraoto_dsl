@@ -167,7 +167,7 @@ export class Mixer {
 
   /** `Name`, `Name.preset` and `Name.preset { … }`. */
   device(value: A.Value | A.Settings, kind: "instrument" | "effect", scope = this.scope): Device {
-    const what = kind === "instrument" ? "an instrument" : "an effect", wrong = (at: A.Span): never => fail(scope, at, "type", `This needs ${what}, like ${kind === "instrument" ? "SuperSynth.mono_lead" : "Reverb.hall"}`);
+    const what = kind === "instrument" ? "an instrument" : "an effect", wrong = (at: A.Span): never => fail(scope, at, "type", `This needs ${what}, like ${kind === "instrument" ? "SoraotoSynth.mono_lead" : "Reverb.hall"}`);
     if (value.kind === "ref") {
       const v = reference(value, scope, this.context);
       if (v.t === "content" && v.v.sort === "device") return this.device(v.v.node as A.Component, kind, v.v.scope);

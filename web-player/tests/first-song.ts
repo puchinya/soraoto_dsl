@@ -4,8 +4,8 @@ tempo: 124
 meter: 4/4
 key: C.major
 
-track Bass { sound: SuperSynth.pluck_bass  gain: -8db }
-track Piano { sound: SuperSynth.concert_grand  gain: -9db }
+track Bass { sound: SoraotoSynth.pluck_bass  gain: -8db }
+track Piano { sound: SoraotoSynth.concert_grand  gain: -9db }
 track Drums { sound: DrumMachine.studio }
 
 section Verse 4 {

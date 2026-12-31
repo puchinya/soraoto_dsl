@@ -16,16 +16,16 @@ tempo: 110
 key: C.minor
 
 track Pad {
-  sound: SuperSynth.analog_pad { filter_cutoff: 1.2khz }
+  sound: SoraotoSynth.analog_pad { filter_cutoff: 1.2khz }
   modulate { sound.filter_cutoff: 800hz { lfo: triangle  rate: 1/2 } }
 }
 track Bass {
-  sound: SuperSynth.mono_lead { filter_cutoff: 200hz }
+  sound: SoraotoSynth.mono_lead { filter_cutoff: 200hz }
   gain: -10db
   modulate { sound.filter_cutoff: 2khz { envelope { attack: 5ms  decay: 180ms  sustain: 0.1  release: 100ms } } }
 }
 track Lead {
-  sound: SuperSynth.pulse_lead { filter_cutoff: 2khz }
+  sound: SoraotoSynth.pulse_lead { filter_cutoff: 2khz }
   gain: -14db
   modulate { sound.filter_cutoff: 1.5khz { lfo: sample_hold  rate: 1/16  seed: 4 } }
 }
@@ -102,5 +102,5 @@ section A 4 {
 
 ## 関連するページ {#related}
 
-- [SuperSynthのパラメータ](supersynth-controls.md): 音源の中のLFOとエンベロープ
+- [SoraotoSynthのパラメータ](soraotosynth-controls.md): 音源の中のLFOとエンベロープ
 - [音源とエフェクトの指定](lang-devices.md): パラメータの名前

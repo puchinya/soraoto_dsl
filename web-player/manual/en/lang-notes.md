@@ -15,7 +15,7 @@ title: "Notes"
 tempo: 96
 key: C.major
 
-track Lead { sound: SuperSynth.soft_lead }
+track Lead { sound: SoraotoSynth.soft_lead }
 
 section A 5 {
   Lead {

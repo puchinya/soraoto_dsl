@@ -17,7 +17,7 @@ title: "Flanger example"
 tempo: 96
 
 track Guitar {
-  sound: SuperSynth.clean_guitar
+  sound: SoraotoSynth.clean_guitar
   effects { Flanger { rate: 0.25hz  depth: 0.8  feedback: 0.6 } }
 }
 master { effects { Limiter { ceiling: -1db } } }

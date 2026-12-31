@@ -49,7 +49,7 @@ macro Roll($input: Notes, $step: BeatDuration = 1/64) -> Notes {
   }
 }
 
-track Keys { sound: SuperSynth.ep_keys }
+track Keys { sound: SoraotoSynth.ep_keys }
 section A 4 {
   Keys { @2 [f3 a3 c4 e4] [d3 a3 c4 f4] | [bb2 f3 a3 d4] [c3 g3 bb3 e4] | %*2 | } |> Roll()
 }

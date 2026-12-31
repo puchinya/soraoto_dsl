@@ -21,8 +21,8 @@ macro Push($input: Notes, $level: Float) -> Notes {
 }
 
 track Drums { sound: DrumMachine.edm  gain: -4db }
-track Bass { sound: SuperSynth.synth_bass  gain: -8db  effects { $warm } }
-track Lead { sound: SuperSynth.pulse_lead  gain: -14db }
+track Bass { sound: SoraotoSynth.synth_bass  gain: -8db  effects { $warm } }
+track Lead { sound: SoraotoSynth.pulse_lead  gain: -14db }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 8 {
@@ -65,7 +65,7 @@ With an argument such as `($top)`, each use can differ in one place. In `$riff(e
 | `lyrics { … }` | Words |
 | `effects { … }` | A chain of effects |
 | `curve { … }` | A movement of a value |
-| `SuperSynth.ep_keys { … }` | An instrument or effect with its controls |
+| `SoraotoSynth.ep_keys { … }` | An instrument or effect with its controls |
 | `-6db`, `1/8` | A value or a calculation |
 
 An `@`, a `!` or an octave outside a variable does not reach into it. Write them inside.

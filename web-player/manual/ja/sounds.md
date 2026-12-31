@@ -19,7 +19,7 @@
 
 | 音源 | 向いている音 |
 |---|---|
-| SuperSynth | ピアノ、ベース、ギター、弦、管、シンセなど、ピッチのある音 |
+| SoraotoSynth | ピアノ、ベース、ギター、弦、管、シンセなど、ピッチのある音 |
 | DrumMachine | キック、スネア、ハイハットなどの打楽器 |
 
 ## プリセットから始める {#preset}
@@ -43,4 +43,4 @@
 
 :icon-listen: **試聴**を押すと、今の音を1回だけ鳴らします。
 
-音色の一覧は[SuperSynthのプリセット](supersynth-presets.md)に、パラメータの働きは[SuperSynth](supersynth.md)と[DrumMachine](drummachine.md)にあります。
+音色の一覧は[SoraotoSynthのプリセット](soraotosynth-presets.md)に、パラメータの働きは[SoraotoSynth](soraotosynth.md)と[DrumMachine](drummachine.md)にあります。

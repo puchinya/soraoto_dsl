@@ -13,7 +13,7 @@ title: "Arrangement"
 tempo: 120
 key: C.major
 
-track Lead { sound: SuperSynth.pulse_lead  gain: -8db }
+track Lead { sound: SoraotoSynth.pulse_lead  gain: -8db }
 track Drums { sound: DrumMachine.pop }
 
 section Verse 1 {

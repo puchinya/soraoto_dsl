@@ -128,7 +128,7 @@ test("a short song plays to its end, also after a bar of counting, and a note so
   await page.goto("./"); await page.locator("#newSong").click();
   await page.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.insertText('tempo: 240\ntrack A { sound: SuperSynth.ep_keys }\nsection X 1 { A { c4:4 | } }');
+  await page.keyboard.insertText('tempo: 240\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 1 { A { c4:4 | } }');
   for (let i = 0; i < 2; i++) {
     await page.keyboard.press("ControlOrMeta+Enter");
     await mode(page, "playing");
@@ -173,7 +173,7 @@ test.describe("without a network", () => {
   });
 });
 
-const LAYERS = `title: "Layers"\ntempo: 120\nbus Hall { effects { Reverb { } } }\ngroup Band { track Keys {\n  sound: SuperSynth.ep_keys\n  send { Hall: -6db }\n  effects { EQ { band1_enabled: true  band1_frequency: 200hz  band1_gain: 3db } }\n} }\ntrack Bass { sound: SuperSynth.finger_bass }\nsection A 8 { Keys { @1 loop { a4 | } } Bass { @1 loop { a1 | } } }\n`;
+const LAYERS = `title: "Layers"\ntempo: 120\nbus Hall { effects { Reverb { } } }\ngroup Band { track Keys {\n  sound: SoraotoSynth.ep_keys\n  send { Hall: -6db }\n  effects { EQ { band1_enabled: true  band1_frequency: 200hz  band1_gain: 3db } }\n} }\ntrack Bass { sound: SoraotoSynth.finger_bass }\nsection A 8 { Keys { @1 loop { a4 | } } Bass { @1 loop { a1 | } } }\n`;
 test("the analyzer shows the channel that is open", async ({ page }) => {
   await page.goto("./");
   await page.locator("#newSong").click();

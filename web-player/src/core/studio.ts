@@ -28,7 +28,7 @@ meter: 4/4
 key: C.major
 
 track Keys {
-  sound: SuperSynth.concert_grand
+  sound: SoraotoSynth.concert_grand
 }
 
 track Drums {

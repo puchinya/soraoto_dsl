@@ -15,7 +15,7 @@ meter: 4/4
 key: C.major
 
 track Drums { sound: DrumMachine.pop }
-track Lead { sound: SuperSynth.soft_lead }
+track Lead { sound: SoraotoSynth.soft_lead }
 
 section A 2 {
   Drums {
@@ -36,10 +36,10 @@ If you do not see the source, click :icon-source: **Source** in the top bar.
 `track` makes an instrument, and `section` makes one part of the song. `section A 2` is a section named “A” with two bars.
 
 ```soraoto
-track Lead { sound: SuperSynth.soft_lead }
+track Lead { sound: SoraotoSynth.soft_lead }
 ```
 
-The sound stands after `sound:`. Change it to `SuperSynth.ep_keys` for an electric piano.
+The sound stands after `sound:`. Change it to `SoraotoSynth.ep_keys` for an electric piano.
 
 ## Notes {#notes}
 

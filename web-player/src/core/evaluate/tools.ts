@@ -424,11 +424,11 @@ export function evaluateTools({ studio, renders, asks, hands, writers, open, pla
     name: "audition_sound", title: "Try sounds", reads: true, foreign: true,
     description: "Tries up to 8 sounds silently without changing the song, and gives their loudness, attack, ring, bands and width side by side. Each gets a number such as t1 for listen_to_song. Plays the notes of a track, or a fixed phrase. Effects of the track do not count. Begins a job as render_song does; get_render_status gives the result.",
     input: object({
-      sounds: { type: "array", minItems: 1, maxItems: 8, items: { type: "string" }, description: "As a song writes them: SuperSynth.warm_pad, or with values SuperSynth.warm_pad { filter_cutoff: 2khz }." },
+      sounds: { type: "array", minItems: 1, maxItems: 8, items: { type: "string" }, description: "As a song writes them: SoraotoSynth.warm_pad, or with values SoraotoSynth.warm_pad { filter_cutoff: 2khz }." },
       track: text("A track of the open song whose notes are played."), ...BARS, phrase: { type: "string", enum: [...PHRASE_NAMES], description: "A fixed phrase instead of a track. middle when both are left out." },
     }, "sounds"),
     async run({ sounds, track, from_bar, to_bar, phrase }) {
-      if (!Array.isArray(sounds) || !sounds.length || sounds.length > 8 || !sounds.every((s) => typeof s === "string" && s.trim())) return { error: "sounds is a list of 1 to 8 names, such as SuperSynth.warm_pad." };
+      if (!Array.isArray(sounds) || !sounds.length || sounds.length > 8 || !sounds.every((s) => typeof s === "string" && s.trim())) return { error: "sounds is a list of 1 to 8 names, such as SoraotoSynth.warm_pad." };
       const now = await ready();
       if ("error" in now) return now;
       const { song } = now.made;

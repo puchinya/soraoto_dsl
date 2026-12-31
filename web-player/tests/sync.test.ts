@@ -223,7 +223,7 @@ test("the key passes between tabs and ends", async () => {
 
 test("the files of a song go with it, each content once", async () => {
   const drive = new FakeDrive(), a = await device(drive), b = await device(drive), blob = new Blob([new Uint8Array(6 << 20).fill(9)]), { sha256 } = await a.bodies.put(blob);
-  const files = (title: string, name: string) => song(title, `track T { sound: SuperSynth { files { "${name}": "sha256:${sha256}" } } }\n`);
+  const files = (title: string, name: string) => song(title, `track T { sound: SoraotoSynth { files { "${name}": "sha256:${sha256}" } } }\n`);
   await a.library.addSong(files("One", "x.bin")); await a.library.addSong(files("Two", "y.bin"));
   let came = 0; b.bodies.listen(() => { came++; });
   await settle(drive, a, b); same(a, b);
@@ -240,7 +240,7 @@ test("the files of a song go with it, each content once", async () => {
 });
 
 test("a file that cannot be sent holds nothing else up", async () => {
-  const drive = new FakeDrive(), a = await device(drive), b = await device(drive), { sha256 } = await a.bodies.put(new Blob(["large"])), named = song("One", `track T { sound: SuperSynth { files { "x": "sha256:${sha256}" } } }\n`);
+  const drive = new FakeDrive(), a = await device(drive), b = await device(drive), { sha256 } = await a.bodies.put(new Blob(["large"])), named = song("One", `track T { sound: SoraotoSynth { files { "x": "sha256:${sha256}" } } }\n`);
   await a.library.addSong(named);
   drive.before = (_, url) => (url.searchParams.get("uploadType") === "resumable" ? Response.json({ error: { errors: [{ reason: "storageQuotaExceeded" }] } }, { status: 403 }) : undefined);
   await a.run(); assert.deepStrictEqual([a.mode(), a.sync.state.trouble, a.sync.state.pending.size], ["failed", "full", 0]);

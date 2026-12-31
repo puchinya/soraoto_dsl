@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
 const SKETCH = readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url));
-const SONG = `title: "Sketches"\ntempo: 120\nimport plugin Sketch from "./sketch.wasm"\ntrack Lead { sound: Sketch }\ntrack Keys {\n  sound: SuperSynth.ep_keys\n  effects { EQ { }  Delay { } }\n}\nsection A 8 { Lead { @1 c4 | loop { c4 | } } Keys { @1 loop { e4 | } } }\n`;
+const SONG = `title: "Sketches"\ntempo: 120\nimport plugin Sketch from "./sketch.wasm"\ntrack Lead { sound: Sketch }\ntrack Keys {\n  sound: SoraotoSynth.ep_keys\n  effects { EQ { }  Delay { } }\n}\nsection A 8 { Lead { @1 c4 | loop { c4 | } } Keys { @1 loop { e4 | } } }\n`;
 // The worker that keeps the page for offline use would fetch the plugin from the server, past the tests.
 test.use({ serviceWorkers: "block" });
 
@@ -74,7 +74,7 @@ test("the screen of an external plugin changes the song, and undo goes back", as
 
 test("the synthesizer shows the settings of its type, and keeps those of the others", async ({ page }) => {
   await open(page); await show(page, "Keys");
-  const dev = device(page, "SuperSynth"), type = dev.getByRole("combobox", { name: "Type", exact: true }), knob = (name: string) => dev.getByRole("slider", { name, exact: true });
+  const dev = device(page, "SoraotoSynth"), type = dev.getByRole("combobox", { name: "Type", exact: true }), knob = (name: string) => dev.getByRole("slider", { name, exact: true });
   await expect(type).toHaveValue("wavetable"); await expect(dev.getByText("Oscillator A")).toBeVisible();
   await type.selectOption("tine"); await expect(dev.getByText("Oscillator A")).toHaveCount(0); await knob("Bell").press("ArrowUp");
   await expect.poll(() => text(page)).toMatch(/tine_bell_mix: /);
@@ -130,13 +130,13 @@ test("files, presets and the page of the screen come back, and a song with files
 
 test("one list of presets, which changes the type of the sound, also after the user chose a type", async ({ page }) => {
   await open(page); await show(page, "Keys");
-  const dev = device(page, "SuperSynth"), type = dev.getByRole("combobox", { name: "Type", exact: true }), list = dev.getByRole("combobox", { name: /presets?/i });
+  const dev = device(page, "SoraotoSynth"), type = dev.getByRole("combobox", { name: "Type", exact: true }), list = dev.getByRole("combobox", { name: /presets?/i });
   await expect(list).toHaveCount(1);
   for (const [preset, model] of [["concert_grand", "concert_grand"], ["airy_pad", "wavetable"], ["violin", "bowed"]]) {
     await type.selectOption("pluck"); await expect.poll(() => text(page)).toContain("engine_model: pluck");
     const before = await text(page);
     await list.selectOption(preset); await expect(type).toHaveValue(model); await expect(list).toHaveValue(preset);
-    expect(await text(page)).toMatch(new RegExp(`sound: SuperSynth\\.${preset}\\n`));
+    expect(await text(page)).toMatch(new RegExp(`sound: SoraotoSynth\\.${preset}\\n`));
     await page.keyboard.press("ControlOrMeta+z"); await expect(type).toHaveValue("pluck"); expect(await text(page)).toBe(before);
   }
 });
@@ -180,7 +180,7 @@ test("a broken screen gives the usual one and the reason", async ({ page }) => {
 
 test("the bundled screens work with the pointer, the keyboard, and a narrow page", async ({ page }) => {
   await open(page); await show(page, "Keys");
-  const eq = device(page, "EQ"), delay = device(page, "Delay"), synth = device(page, "SuperSynth");
+  const eq = device(page, "EQ"), delay = device(page, "Delay"), synth = device(page, "SoraotoSynth");
   // Its pictures come with the plugin, and then the cards below it move.
   await expect(synth.locator(".ui-screen")).toBeVisible();
   const band = eq.getByRole("button", { name: /^Band 3/ });
@@ -258,8 +258,8 @@ test("what a plugin is and its licenses can be read without the network", async 
   await menu.click(); await page.getByRole("menuitem", { name: "About" }).click(); await expect(parts).toHaveCount(2); await expect(parts.first()).toContainText("Example Sketch (MIT)"); await expect(parts.nth(1)).toContainText("Rust standard library (MIT)");
   await parts.first().locator("summary").click(); await expect(parts.first().locator("pre")).toContainText("<img src=x onerror="); await expect(about.locator("img")).toHaveCount(0); expect(await page.title()).not.toBe("broken"); await button(about, "Close").click();
   // A long text comes from the archive.
-  await page.locator('[data-plugin-id="net.puchinya.soraotodsl.super-synth"] > button').first().click(); await expect(parts).toHaveCount(4); await parts.nth(1).locator("summary").focus(); await page.keyboard.press("Enter");
-  await expect(parts.nth(1)).toContainText("Alexander Holm"); await expect(parts.nth(1).locator("pre")).toContainText("Attribution 3.0 Unported"); await expect(parts.nth(2)).toContainText("guitar-phys-core 1.0.1 (MIT)");
+  await page.locator('[data-plugin-id="net.puchinya.soraotodsl.soraoto-synth"] > button').first().click(); await expect(parts).toHaveCount(3); await parts.nth(1).locator("summary").focus(); await page.keyboard.press("Enter");
+  await expect(parts.nth(1)).toContainText("Alexander Holm"); await expect(parts.nth(1).locator("pre")).toContainText("Attribution 3.0 Unported"); await expect(parts.nth(2)).toContainText("Rust standard library (MIT)");
   await page.setViewportSize({ width: 390, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); await button(about, "Close").click();
 });
 
@@ -278,7 +278,7 @@ test("a plugin writes into its own folder, and another song reads it", async ({ 
 });
 
 test("the plugins of the player come once, and the next visit uses what is there", async ({ page }) => {
-  const asked: string[] = []; page.on("request", (r) => { if (/(super-synth|drum-machine)\/plugin\.wasm/.test(r.url())) asked.push(r.url()); });
+  const asked: string[] = []; page.on("request", (r) => { if (/(soraoto-synth|drum-machine)\/plugin\.wasm/.test(r.url())) asked.push(r.url()); });
   await page.goto("./"); await page.locator("#newSong").click(); await plugins(page); const standard = page.locator("[data-folder=standard]"); /* One for each track of the new song. They come one after the other. */ const n = 2; await expect(standard.locator("[data-plugin-id]")).toHaveCount(n, { timeout: 20_000 });
   await page.waitForTimeout(500); expect(asked.length).toBe(new Set(asked).size); const first = asked.length; expect(first).toBeGreaterThan(0);
   await expect.poll(() => page.locator("#saved").getAttribute("data-saved")).toBe("kept"); await page.reload(); await expect(standard.locator("[data-plugin-id]")).toHaveCount(n); await page.waitForTimeout(2500); expect(asked.length).toBe(first);

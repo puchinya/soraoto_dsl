@@ -8,12 +8,9 @@
 | DSLコンパイラとplanの作成 | [`engine/dsl-compiler-design.md`](engine/dsl-compiler-design.md) |
 | DSLが持つPluginの設定 | [`plugins/plugin-configuration-design.md`](plugins/plugin-configuration-design.md) |
 | Pluginの専用GUI、ステート、ファイル | [`plugins/plugin-ui-design.md`](plugins/plugin-ui-design.md) |
-| SuperSynthの全体とピアノの調整 | [`plugins/dsp/super-synth/super-synth-design.md`](plugins/dsp/super-synth/super-synth-design.md) |
-| SuperSynthの音源モデル | [`plugins/dsp/super-synth/super-synth-engine-models-design.md`](plugins/dsp/super-synth/super-synth-engine-models-design.md) |
-| 物理モデル音源(ピアノ以外) | [`plugins/dsp/super-synth/physical-model-design.md`](plugins/dsp/super-synth/physical-model-design.md) |
-| 物理モデル音源(グランドピアノ) | [`plugins/dsp/super-synth/grand-piano-design.md`](plugins/dsp/super-synth/grand-piano-design.md) |
-| アコースティックギターの音源と取り込み元の記録 | [`plugins/dsp/super-synth/acoustic-guitar-design.md`](plugins/dsp/super-synth/acoustic-guitar-design.md) |
 | ドラムマシン | [`plugins/dsp/drum-machine/drum-machine-design.md`](plugins/dsp/drum-machine/drum-machine-design.md) |
 | 標準エフェクト | [`plugins/effects/standard-effects-design.md`](plugins/effects/standard-effects-design.md) |
+
+音源SoraotoSynthの設計は[そのリポジトリ](https://github.com/puchinya/soraoto_dsp_soraoto_synth/blob/main/docs/README.md)に置く。
 
 Web Playerの設計は[`../../web-player/docs/design/README.md`](../../web-player/docs/design/README.md)に置く。

@@ -15,8 +15,8 @@ key: Eb.major
 
 let turn = chords { ii7 V7 | Imaj7 | }
 
-track Bass { sound: SuperSynth.upright_bass }
-track Keys { sound: SuperSynth.ep_keys  gain: -6db }
+track Bass { sound: SoraotoSynth.upright_bass }
+track Keys { sound: SoraotoSynth.ep_keys  gain: -6db }
 
 section A 6 {
   chords { Ebmaj7:3 Ebmaj7/D | Cm9 | $turn | N.C. | Eb6/9 | }

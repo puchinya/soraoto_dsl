@@ -24,7 +24,7 @@ test.beforeEach(async () => { home = mkdtempSync(path.join(tmpdir(), "sound-serv
 test.afterEach(async () => { await stop(); rmSync(home, { recursive: true, force: true }); });
 
 const folder = (page: Page) => page.locator('[data-folder="server"]'), mode = (page: Page) => page.locator('[data-folder="server"] [data-server]');
-async function connected(page: Page, text = "title: \"Empty\"\ntempo: 120\ntrack A { sound: SuperSynth }\nsection A 1 { A { c4 | } }\narrangement { A }\n") {
+async function connected(page: Page, text = "title: \"Empty\"\ntempo: 120\ntrack A { sound: SoraotoSynth }\nsection A 1 { A { c4 | } }\narrangement { A }\n") {
   await page.goto("./");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".starts button").nth(1).click()]);
   await chooser.setFiles({ name: "s.soraoto", mimeType: "text/plain", buffer: Buffer.from(text) });

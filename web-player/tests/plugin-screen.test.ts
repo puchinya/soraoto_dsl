@@ -211,17 +211,17 @@ test("what the user keeps never touches the song", async () => {
 });
 
 test("a preset takes the place of the values that the song writes, and of nothing else", () => {
-  const at = { name: "SuperSynth", entry: catalog.SuperSynth, find: (file: Song) => nodeOf(file, "Lead", null) }, song = (sound: string) => `tempo: 120\ntrack Lead { sound: ${sound} }\nsection A 1 { Lead { c4 | } }\n`;
+  const at = { name: "SoraotoSynth", entry: catalog.SoraotoSynth, find: (file: Song) => nodeOf(file, "Lead", null) }, song = (sound: string) => `tempo: 120\ntrack Lead { sound: ${sound} }\nsection A 1 { Lead { c4 | } }\n`;
   const to = (sound: string, e: Partial<DeviceEdit>) => { const s = song(sound); return patch(s, editDevice(s, at, { values: {}, ...e })); };
-  for (const written of ["SuperSynth", "SuperSynth.airy_pad", "SuperSynth { engine_model: pluck }", "SuperSynth.airy_pad {\n  engine_model: pluck\n  master_gain: 0.5\n}"]) {
+  for (const written of ["SoraotoSynth", "SoraotoSynth.airy_pad", "SoraotoSynth { engine_model: pluck }", "SoraotoSynth.airy_pad {\n  engine_model: pluck\n  master_gain: 0.5\n}"]) {
     const now = to(written, { preset: "concert_grand" }), made = compile(now, { catalog });
-    assert.equal(now, song("SuperSynth.concert_grand")); assert.deepEqual(made.diagnostics.filter((d) => d.severity === "error"), []);
+    assert.equal(now, song("SoraotoSynth.concert_grand")); assert.deepEqual(made.diagnostics.filter((d) => d.severity === "error"), []);
     assert.equal(made.song.channels.find((c) => c.name === "Lead")!.sound!.values.engine_model, "concert_grand");
-    assert.equal(to(written, { preset: null }), song("SuperSynth"));
+    assert.equal(to(written, { preset: null }), song("SoraotoSynth"));
   }
-  assert.equal(to("SuperSynth.airy_pad { engine_model: pluck  master_gain: 0.5 }", { preset: "concert_grand", values: { master_gain: 0.7 } }), song("SuperSynth.concert_grand { master_gain: 0.7 }"));
+  assert.equal(to("SoraotoSynth.airy_pad { engine_model: pluck  master_gain: 0.5 }", { preset: "concert_grand", values: { master_gain: 0.7 } }), song("SoraotoSynth.concert_grand { master_gain: 0.7 }"));
   // What the plugin keeps is no parameter.
-  assert.equal(to('SuperSynth.airy_pad { engine_model: pluck  state { a: 1 } }', { preset: "concert_grand" }), song("SuperSynth.concert_grand { state { a: 1 } }"));
+  assert.equal(to('SoraotoSynth.airy_pad { engine_model: pluck  state { a: 1 } }', { preset: "concert_grand" }), song("SoraotoSynth.concert_grand { state { a: 1 } }"));
 });
 
 test("a preset of the user has everything of the sound and nothing else", async () => {
@@ -233,7 +233,7 @@ test("a preset of the user has everything of the sound and nothing else", async 
   s.unnamed(); await s.panel.savePreset(); assert.equal(s.panel.view.presets.length, 1);
   assert.throws(() => readPreset(catalog.EQ, writePreset(catalog.Gain, "x", { gain: 1 }, {})), /is for/); assert.throws(() => readPreset(catalog.EQ, new Uint8Array(3)), /not a preset/);
   // A sound that began with a factory preset is that preset and its differences again.
-  for (const [plugin, name] of [["SuperSynth", "ep_keys"], ["Reverb", "hall"], ["DrumMachine", "rock"]] as const) {
+  for (const [plugin, name] of [["SoraotoSynth", "ep_keys"], ["Reverb", "hall"], ["DrumMachine", "rock"]] as const) {
     const c = catalog[plugin], all = Object.fromEntries(c.parameters.map((p) => [p.path, c.presets[name][p.path] ?? p.default])), q = c.parameters.find((p) => p.type === "float")!, now = { ...all, [q.path]: (q.min + q.max) / 3 }, back = readPreset(c, writePreset(c, "x", now, {}));
     assert.equal(back.preset, name); assert.deepEqual(Object.keys(back.values), [q.path]); assert.ok(Math.abs(Number(back.values[q.path]) - Number(now[q.path])) < 1e-9);
   }

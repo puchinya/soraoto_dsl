@@ -6,7 +6,7 @@ meter: 4/4
 key: A.major
 
 track Lead {
-  sound: SuperSynth.mono_lead { portamento: 25ms }
+  sound: SoraotoSynth.mono_lead { portamento: 25ms }
   gain: 3.1db
   effects {
     ChannelStrip { hpf_freq: 180hz  mid_freq: 2.4khz  mid_gain: 1.5db  comp_threshold: -22db  comp_ratio: 3 }
@@ -15,7 +15,7 @@ track Lead {
 }
 
 track Sax {
-  sound: SuperSynth.alto_sax
+  sound: SoraotoSynth.alto_sax
   gain: 3.1db  pan: -0.05
   effects {
     ChannelStrip { hpf_freq: 160hz  high_gain: 2db  comp_threshold: -22db  comp_ratio: 3 }
@@ -24,7 +24,7 @@ track Sax {
 }
 
 track Keys {
-  sound: SuperSynth.ep_keys
+  sound: SoraotoSynth.ep_keys
   gain: 0.5db  pan: 0.18
   effects {
     ChannelStrip { hpf_freq: 140hz  high_gain: 2db  width: 1.5 }
@@ -33,7 +33,7 @@ track Keys {
 }
 
 track Guitar {
-  sound: SuperSynth.clean_guitar
+  sound: SoraotoSynth.clean_guitar
   gain: 2.6db  pan: -0.7
   effects {
     ChannelStrip { hpf_freq: 260hz  high_gain: 5db  comp_threshold: -24db  comp_ratio: 3  low_freq: 350hz  low_gain: -3db  high_freq: 3.5khz }
@@ -42,7 +42,7 @@ track Guitar {
 }
 
 track Brass {
-  sound: SuperSynth.brass_pop
+  sound: SoraotoSynth.brass_pop
   gain: 4.3db  pan: 0.55
   effects {
     ChannelStrip { hpf_freq: 220hz  high_gain: 2db }
@@ -51,7 +51,7 @@ track Brass {
 }
 
 track Strings {
-  sound: SuperSynth.strings_wide
+  sound: SoraotoSynth.strings_wide
   gain: -2.2db  pan: -0.15
   effects {
     ChannelStrip { hpf_freq: 260hz  high_gain: 2db }
@@ -60,7 +60,7 @@ track Strings {
 }
 
 track Bass {
-  sound: SuperSynth.slap_bass
+  sound: SoraotoSynth.slap_bass
   gain: 9.7db
   effects {
     ChannelStrip { hpf_freq: 35hz  mid_freq: 1.1khz  mid_gain: 4db  comp_threshold: -24db  comp_ratio: 4 }

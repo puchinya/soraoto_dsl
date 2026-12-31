@@ -18,7 +18,7 @@ const info: AudioInfo = { sha256: "0".repeat(64), sampleRate: 48000, channels: 1
 const SONG = `title: "Test"
 tempo: 120
 
-track Keys { sound: SuperSynth.ep_keys }
+track Keys { sound: SoraotoSynth.ep_keys }
 track Vocal { }
 
 section A 2 {
@@ -73,7 +73,7 @@ test("a place is written as a bar, a beat and the rest", () => {
 });
 
 test("only a track without a sound is for audio", () => {
-  const { file } = parse("track A { sound: SuperSynth.ep_keys }\ntrack B { gain: 1db }\ntrack C = A { }\ntrack D = B { }\ntrack E = B { sound: DrumMachine }\nbus R { }");
+  const { file } = parse("track A { sound: SoraotoSynth.ep_keys }\ntrack B { gain: 1db }\ntrack C = A { }\ntrack D = B { }\ntrack E = B { sound: DrumMachine }\nbus R { }");
   assert.deepEqual(["A", "B", "C", "D", "E", "R", "X"].filter((n) => isAudioTrack(file, n)), ["B", "D"]);
   assert.match(compile(SONG.replace("g4:4 | }", 'g4:4 | audio { 1.1 "audio/x.wv" } }'), { catalog, audio: () => info }).diagnostics[0].message, /^Keys has a sound:, so it cannot play audio/);
 });

@@ -226,7 +226,7 @@ stateDiagram-v2
 - 開始位置、ループの範囲、長さを指定し、ステレオのPCMを128サンプルずつ受け取る。
 - 合成器が作る音は、すべてできてから始める。
 - 実時間を待たない。音切れは起きない。
-- Pluginにはオフラインであることを伝える。Pluginは、処理量の制限を外してよい([グランドピアノ仕様](../plugins/dsp/super-synth/grand-piano-spec.md)など)。そのため、リアルタイム再生と一致しないことがある。
+- Pluginにはオフラインであることを伝える。Pluginは、処理量の制限を外してよい([グランドピアノ仕様](https://github.com/puchinya/soraoto_dsp_soraoto_synth/blob/main/docs/specs/grand-piano-spec.md)など)。そのため、リアルタイム再生と一致しないことがある。
 - 音声の出力につないだ曲は描画できない。
 
 ## 10. 動作環境

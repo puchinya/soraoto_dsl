@@ -26,7 +26,7 @@ const near = (a: unknown, b: number) => assert.ok(Math.abs(Number(a) - b) < 1e-9
 const NOTES = "@1 c4 | c4 |";
 
 { // Phonemes that move reach only an instrument that can move them.
-  const own = { ...catalog, SuperSynth: { ...catalog.SuperSynth, phonemes: true } }, source = `track V { sound: SuperSynth.vocal_ah performance: vocal }\nsection A 1 { V { @4 c4{ phoneme_offsets: [-30ms, 10ms] } d{ phoneme_offsets: [0ms] } e{ lyric: "la" phoneme_offsets: [5ms] } f | } }`;
+  const own = { ...catalog, SoraotoSynth: { ...catalog.SoraotoSynth, phonemes: true } }, source = `track V { sound: SoraotoSynth.vocal_ah performance: vocal }\nsection A 1 { V { @4 c4{ phoneme_offsets: [-30ms, 10ms] } d{ phoneme_offsets: [0ms] } e{ lyric: "la" phoneme_offsets: [5ms] } f | } }`;
   const plan = (c: typeof catalog) => { const { song } = compile(source, { catalog: c }); return buildPlan(song, Object.values(c)); }, [can, cannot] = [plan(own), plan(catalog)];
   assert.deepEqual(can.plan.tracks[0].notes.map((n) => [n[7]?.[4] ?? n[7], n[8]]), [[null, [-0.03, 0.01]], [undefined, undefined], ["la", [0.005]], [undefined, undefined]]);
   assert.deepEqual(can.problems, []);
@@ -36,7 +36,7 @@ const NOTES = "@1 c4 | c4 |";
 
 { // Mixing values reach the engine as written, and nothing else is added.
   const { plan, sources, channel, edge, at } = make(`tempo: 60
-    track P { sound: SuperSynth.ep_keys gain: -10db pan: 0.25 balance: -0.5 width: 0.8 send { Hall: -16db pre Echo: -3db } }
+    track P { sound: SoraotoSynth.ep_keys gain: -10db pan: 0.25 balance: -0.5 width: 0.8 send { Hall: -16db pre Echo: -3db } }
     bus Hall { gain: -3db }
     bus Echo { mute: true }
     section A 2 { P { ${NOTES} } }`);
@@ -44,20 +44,20 @@ const NOTES = "@1 c4 | c4 |";
   assert.equal(channel("Hall").gain, -3); assert.equal(channel("Echo").gain, -200); assert.equal(channel("master").gain, 0);
   assert.deepEqual([edge("P", "Hall")!.gain, edge("P", "Hall")!.pre, edge("P", "Echo")!.gain, edge("P", "Echo")!.pre], [-16, true, -3, false]);
   assert.ok(edge("P", "master")); assert.ok(edge("Hall", "master")); assert.equal(plan.master, at("master")); assert.equal(plan.edges.length, 5);
-  assert.deepEqual(sources.map((s) => [s.id, s.module]), [["P/instrument", "super-synth"]]);
-  assert.deepEqual(sources[0].params, catalog.SuperSynth.presets.ep_keys);
+  assert.deepEqual(sources.map((s) => [s.id, s.module]), [["P/instrument", "soraoto-synth"]]);
+  assert.deepEqual(sources[0].params, catalog.SoraotoSynth.presets.ep_keys);
   assert.ok(plan.channels.every((c) => !c.inserts!.length));
   assert.deepEqual(plan.tempo, [[0, null, 60, 60, 0]]); assert.equal(plan.length, 8);
 }
 { // Outputs of an instrument go past its channel, but not past its mute. A lane that only ducks has none.
-  const made = make(`track Drums { sound: DrumMachine gain: -6db outputs { snare: Kit kick: Kicks } } bus Kicks { } group Kit { track P { sound: SuperSynth.ep_keys duck { Drums.Kick: -6db } } }
+  const made = make(`track Drums { sound: DrumMachine gain: -6db outputs { snare: Kit kick: Kicks } } bus Kicks { } group Kit { track P { sound: SoraotoSynth.ep_keys duck { Drums.Kick: -6db } } }
     section A 1 { P { @1 c4 | } Drums { @4 Kick: x... | } } section B 1 { P { @1 c4 | } Drums { @4 Kick: x... | } Drums.mute { true } } arrangement { A B }`), { plan, at, plugin } = made, split = plan.edges.filter((e) => e.output !== undefined);
   assert.deepEqual(split.map((e) => [e.id, e.from, e.output, e.to]), [["Drums.snare->Kit", at("Drums"), 4, at("Kit")], ["Drums.kick->Kicks", at("Drums"), 3, at("Kicks")]]);
   assert.deepEqual(keys(split[0].gain).filter(([b]) => b === 0 || b === 4).map((k) => k[1]).filter((v, i, all) => v !== all[i - 1]), [0, -200]);
   assert.deepEqual([plan.plugins[plugin("Drums/instrument")].outputs, plan.plugins[plugin("Drums.Kick/instrument")].outputs], [[3, 4], undefined]);
 }
 { // Stems follow the mutes of the song wherever they are taken.
-  const made = make(`track P { sound: SuperSynth.ep_keys } bus Echo { mute: true gain: -3db }
+  const made = make(`track P { sound: SoraotoSynth.ep_keys } bus Echo { mute: true gain: -3db }
     section A 1 { P { @1 c4 | } } section B 1 { P { @1 c4 | } P.mute { true } } arrangement { A B }`), before = withTaps(made, ["Echo", "P"], "pre_fader").taps!, after = withTaps(made, ["P"], "post_fader").taps!;
   assert.deepEqual([before[0], before[1].from, before[1].at, keys(before[1].gain).at(0), keys(before[1].gain).some(([b, v]) => b === 4 && v === -200)], [{ from: made.at("Echo"), at: 1, gain: -200 }, made.at("P"), 1, [0, 0], true]);
   assert.deepEqual(after, [{ from: made.at("P"), at: 2, gain: 0 }]); assert.equal(made.plan.taps, undefined);
@@ -65,13 +65,13 @@ const NOTES = "@1 c4 | c4 |";
 }
 { // Groups carry their members, and the effects keep their order.
   const { channel, edge, sources } = make(`group Band { gain: -2db effects { EQ { band1_enabled: true } Compressor { } EQ { } }
-    group Inner { track A { sound: SuperSynth.ep_keys } } track B { sound: SuperSynth.ep_keys } }
+    group Inner { track A { sound: SoraotoSynth.ep_keys } } track B { sound: SoraotoSynth.ep_keys } }
     section S 1 { A { @1 c4 | } B { @1 e4 | } }`);
   assert.ok(edge("A", "Inner") && edge("Inner", "Band") && edge("B", "Band") && edge("Band", "master") && !edge("A", "master"));
   assert.deepEqual(channel("Band").inserts!.map((i) => sources[i].id), ["Band/EQ#0", "Band/Compressor#0", "Band/EQ#1"]);
 }
 { // Curves of a section. Outside of them the written value holds, and the last one stays to the end of the tail.
-  const { channel, automation, edge } = make(`track P { sound: SuperSynth.ep_keys gain: -6db pan: 0.5 effects { Reverb { mix: 0.3 } } send { Hall: -12db } }
+  const { channel, automation, edge } = make(`track P { sound: SoraotoSynth.ep_keys gain: -6db pan: 0.5 effects { Reverb { mix: 0.3 } } send { Hall: -12db } }
     bus Hall { }
     section A 1 { P { @1 c4 | } }
     section B 1 { P { @1 c4 | } P.gain { -6db -> 0db } P.effects.Reverb.mix { 0.5 } P.send.Hall { -20db -> -10db } P.mute { true } }
@@ -86,7 +86,7 @@ const NOTES = "@1 c4 | c4 |";
 { // `duck` listens to a track, or to one lane through an instrument that nothing else hears.
   const { plan, sources, channel, plugin, at, track, tracks } = make(`tempo: 120
     track Drums { sound: DrumMachine.pop gain: -4db effects { Compressor { } } }
-    track Bass { sound: SuperSynth.ep_keys effects { EQ { } } duck { Drums.Kick: -6db { attack: 3ms release: 190ms } Drums: -2db } }
+    track Bass { sound: SoraotoSynth.ep_keys effects { EQ { } } duck { Drums.Kick: -6db { attack: 3ms release: 190ms } Drums: -2db } }
     section A 1 { Drums { @8 Kick: x...x... | Hat: o.x..... | } Bass { @1 c2 | } }`);
   assert.deepEqual(channel("Bass").inserts!.map((i) => sources[i].id), ["Bass/EQ#0", "Bass/Sidechain#0", "Bass/Sidechain#1"]);
   const { amount, attack, release } = sources[plugin("Bass/Sidechain#0")].params;
@@ -100,7 +100,7 @@ const NOTES = "@1 c4 | c4 |";
 }
 { // Two hands share one instrument: one plugin, one channel, the highest pedal, and one physical key for each pitch.
   const both = (more = "") => make(`tempo: 60
-    instrument Grand { sound: SuperSynth.concert_grand gain: -6db ${more} send { Hall: -12db } }
+    instrument Grand { sound: SoraotoSynth.concert_grand gain: -6db ${more} send { Hall: -12db } }
     track Right { sound: Grand } track Left { sound: Grand } bus Hall { }
     section Verse 2 { Right { @1 c5 | c5 | } Left { @1 c5 | c3 | } Left.sustain { 1 | 0 | } Right.sustain { 0 | 1 | } }`), { plan, sources, channel, automation, edge, plugin } = both();
   assert.deepEqual(sources.map((s) => s.id), ["Grand/instrument"]);
@@ -116,18 +116,18 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual(problems.map((p) => [p.severity, /una_corda/.test(p.message)]), [["warning", true]]);
 }
 { // Expressions belong to one note, and a bend is drawn along it.
-  const { track } = make("tuning: 220hz\ntrack P { sound: SuperSynth.ep_keys }\nlet up = curve { 0st -> 2st }\nsection A 1 { P { @2 c4{ expression: 0.5 pan: -1 } d4{ pitch_curve: $up } | } }"), [a, b] = track("P").notes;
+  const { track } = make("tuning: 220hz\ntrack P { sound: SoraotoSynth.ep_keys }\nlet up = curve { 0st -> 2st }\nsection A 1 { P { @2 c4{ expression: 0.5 pan: -1 } d4{ pitch_curve: $up } | } }"), [a, b] = track("P").notes;
   assert.equal(a[2], 48); assert.deepEqual(a[6], [[0, 4, 0.5], [0, 5, -1]]);
   assert.deepEqual([b[6][0], b[6].at(-1)], [[0, 1, 0], [2, 1, 2]]); assert.ok(b[6].length > 100);
 }
 { // The pickup is a short bar before the first one.
-  const { plan, track } = make("meter: 3/4\ntrack P { sound: SuperSynth.ep_keys }\nsection A 2 { P { pickup { @4 g4 } @2d c5 | c5 | } }");
+  const { plan, track } = make("meter: 3/4\ntrack P { sound: SoraotoSynth.ep_keys }\nsection A 2 { P { pickup { @4 g4 } @2d c5 | c5 | } }");
   assert.deepEqual(plan.meter, [[0, 3, 4], [1, 3, 4]]); assert.deepEqual(track("P").notes.map((n) => n[0]), [0, 1, 4]);
   assert.equal(plan.tempo[0][0], 0); assert.equal(plan.length, 7);
 }
 { // Tempo ramps, and lengths that follow them.
   const { plan, automation, sources, plugin } = make(`tempo: 60
-    track P { sound: SuperSynth.ep_keys effects { StereoDelay { time: 1/8 } } }
+    track P { sound: SoraotoSynth.ep_keys effects { StereoDelay { time: 1/8 } } }
     section A 1 { P { @1 c4 | } } section B 1 { P { @1 c4 | } tempo { 60 -> 120 } }`);
   assert.deepEqual(plan.tempo, [[0, 4, 60, 60, 0], [4, 8, 60, 120, 1], [8, null, 120, 120, 0]]);
   const curve = automation("P/StereoDelay#0").time.curves[0] as Key[];
@@ -135,12 +135,12 @@ const NOTES = "@1 c4 | c4 |";
 }
 { // One turn of a moving effect may be a length too.
   for (const name of ["Flanger", "Phaser", "Tremolo", "AutoFilter"]) {
-    const { sources, plugin } = make(`tempo: 90\ntrack P { sound: SuperSynth.ep_keys effects { ${name} { cycle: 1/2 } } }\nsection A 1 { P { @1 c4 | } }`);
+    const { sources, plugin } = make(`tempo: 90\ntrack P { sound: SoraotoSynth.ep_keys effects { ${name} { cycle: 1/2 } } }\nsection A 1 { P { @1 c4 | } }`);
     assert.equal(sources[plugin(`P/${name}#0`)].params.cycle, 120 / 90);
   }
 }
 { // LFOs that the engine has, and those it gets as a curve.
-  const lfo = (settings: string, more = "") => make(`tempo: 60\ntrack P { sound: SuperSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: 500hz { ${settings} } } }\nsection A 1 { P { @1 c4 | } ${more} }`).automation("P/instrument").filter_cutoff;
+  const lfo = (settings: string, more = "") => make(`tempo: 60\ntrack P { sound: SoraotoSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: 500hz { ${settings} } } }\nsection A 1 { P { @1 c4 | } ${more} }`).automation("P/instrument").filter_cutoff;
   assert.deepEqual(lfo("lfo: sine rate: 1/4"), { curves: [1000], lfo: [0, 1, 500, false] });
   assert.deepEqual(lfo("lfo: sine rate: 2hz phase: 0.5").lfo, [0, 0.5, -500, false]);
   assert.deepEqual(lfo("lfo: square rate: 1/4").lfo, [2, 1, -500, false]);
@@ -153,11 +153,11 @@ const NOTES = "@1 c4 | c4 |";
   assert.ok(turns.length === 5 && turns[1] - turns[0] < turns[4] - turns[3], JSON.stringify(turns));
 }
 { // An LFO moves an effect as well.
-  const { automation, problems } = make(`tempo: 60\ntrack P { sound: SuperSynth.ep_keys effects { Delay { mix: 0.3 } } modulate { effects.Delay.mix: 0.2 { lfo: sine rate: 1/4 } } }\nsection A 1 { P { @1 c4 | } }`);
+  const { automation, problems } = make(`tempo: 60\ntrack P { sound: SoraotoSynth.ep_keys effects { Delay { mix: 0.3 } } modulate { effects.Delay.mix: 0.2 { lfo: sine rate: 1/4 } } }\nsection A 1 { P { @1 c4 | } }`);
   assert.deepEqual(problems, []); assert.deepEqual(automation("P/Delay#0").mix, { curves: [0.3], lfo: [0, 1, 0.2, false] });
 }
 { // An envelope goes along the notes: 1 beat is 1 s here.
-  const song = (envelope: string, notes: string, more = "") => make(`tempo: 60\ntrack P { sound: SuperSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: 500hz { envelope { ${envelope} } } } }\nsection A 2 { P { ${notes} } ${more} }`), of = (envelope: string, notes: string, more = "") => song(envelope, notes, more).automation("P/instrument").filter_cutoff;
+  const song = (envelope: string, notes: string, more = "") => make(`tempo: 60\ntrack P { sound: SoraotoSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: 500hz { envelope { ${envelope} } } } }\nsection A 2 { P { ${notes} } ${more} }`), of = (envelope: string, notes: string, more = "") => song(envelope, notes, more).automation("P/instrument").filter_cutoff;
   const usual = "attack: 500ms decay: 1s sustain: 0.5 release: 1s", at = (notes: string, ...beats: number[]) => beats.map((b) => Math.round(valueOf(of(usual, notes).curves[0], b) * 1e6) / 1e6);
   assert.deepEqual(of(usual, "@4 _ c4:2 _ | _:4 |"), { curves: [[[0, 1000, 1], [1, 1000, 1], [1.5, 1500, 1], [2.5, 1250, 1], [3, 1250, 1], [4, 1000, 1]]] });
   // Attack from 0, straight to 1, straight to the level, held, and straight down.
@@ -185,19 +185,19 @@ const NOTES = "@1 c4 | c4 |";
 }
 { // An envelope moves an effect, adds to an LFO and an automation, and hears all tracks of a shared instrument.
   const envelope = "envelope { attack: 0ms decay: 0ms sustain: 1 release: 0ms }";
-  const { automation } = make(`tempo: 60\ntrack P { sound: SuperSynth.ep_keys effects { Delay { mix: 0.3 } } modulate { effects.Delay.mix: 0.25 { ${envelope} } effects.Delay.mix: 0.125 { lfo: sine rate: 1/4 } } }\nsection A 1 { P { @4 _ c4 _ _ | } P.effects.Delay.mix { 0 -> 0.5 } }`), { lfo, curves } = automation("P/Delay#0").mix;
+  const { automation } = make(`tempo: 60\ntrack P { sound: SoraotoSynth.ep_keys effects { Delay { mix: 0.3 } } modulate { effects.Delay.mix: 0.25 { ${envelope} } effects.Delay.mix: 0.125 { lfo: sine rate: 1/4 } } }\nsection A 1 { P { @4 _ c4 _ _ | } P.effects.Delay.mix { 0 -> 0.5 } }`), { lfo, curves } = automation("P/Delay#0").mix;
   assert.deepEqual(lfo, [0, 1, 0.125, false]); assert.deepEqual(keys(curves[0]), [[0, 0], [1, 0.125], [1, 0.375], [2, 0.5], [2, 0.25], [4, 0.5]]);
-  const shared = make(`tempo: 60\ninstrument I { sound: SuperSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: -500hz { ${envelope} } } }\ntrack L { sound: I }\ntrack R { sound: I }\nsection A 1 { L { @4 c4 _ _ _ | } R { @4 _ _ c4 _ | } }`);
+  const shared = make(`tempo: 60\ninstrument I { sound: SoraotoSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: -500hz { ${envelope} } } }\ntrack L { sound: I }\ntrack R { sound: I }\nsection A 1 { L { @4 c4 _ _ _ | } R { @4 _ _ c4 _ | } }`);
   assert.deepEqual(keys(shared.automation("I/instrument").filter_cutoff.curves[0]), [[0, 500], [1, 500], [1, 1000], [2, 1000], [2, 500], [3, 500], [3, 1000]]);
   // With `single`, a note of one track goes on where the other track still plays.
-  const both = (trigger: string) => make(`tempo: 60\ntrack L { sound: I }\ntrack R { sound: I }\ninstrument I { sound: SuperSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: 500hz { envelope { attack: 500ms decay: 500ms sustain: 0 release: 0ms trigger: ${trigger} } } } }\nsection A 1 { L { @4 c4:2 _ c4 | } R { @4 _ c4:2 _ | } }`).automation("I/instrument").filter_cutoff.curves[0];
+  const both = (trigger: string) => make(`tempo: 60\ntrack L { sound: I }\ntrack R { sound: I }\ninstrument I { sound: SoraotoSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: 500hz { envelope { attack: 500ms decay: 500ms sustain: 0 release: 0ms trigger: ${trigger} } } } }\nsection A 1 { L { @4 c4:2 _ c4 | } R { @4 _ c4:2 _ | } }`).automation("I/instrument").filter_cutoff.curves[0];
   assert.deepEqual([0.5, 1.5, 2.5, 3.5].map((b) => valueOf(both("single"), b)), [1500, 1000, 1000, 1000]); assert.deepEqual([0.5, 1.5, 2.5, 3.5].map((b) => valueOf(both("multi"), b)), [1500, 1500, 1000, 1500]);
   // The copy of a track that only ducking hears moves along the whole track.
-  const lane = make(`tempo: 60\ntrack D { sound: DrumMachine.pop effects { Gain { gain: 0db } } modulate { effects.Gain.gain: 6db { ${envelope} } } }\ntrack P { sound: SuperSynth.ep_keys duck { D.Kick: -6db } }\nsection A 1 { D { @4 Kick: x... | Snare: ..x. | } P { @1 c4 | } }`);
+  const lane = make(`tempo: 60\ntrack D { sound: DrumMachine.pop effects { Gain { gain: 0db } } modulate { effects.Gain.gain: 6db { ${envelope} } } }\ntrack P { sound: SoraotoSynth.ep_keys duck { D.Kick: -6db } }\nsection A 1 { D { @4 Kick: x... | Snare: ..x. | } P { @1 c4 | } }`);
   assert.deepEqual(lane.automation("D.Kick/Gain#0"), lane.automation("D/Gain#0")); assert.ok(keys(lane.automation("D/Gain#0").gain.curves[0]).length > 5);
 }
 { // Windows of bars begin at the bars, also after a rest and in another meter.
-  const accents = (align: string) => make(`track P { sound: SuperSynth.ep_keys }
+  const accents = (align: string) => make(`track P { sound: SoraotoSynth.ep_keys }
     macro First($n: Notes) -> Notes { return $n |> window(time: 1bar, align: ${align}) |> flat_map |$w| { $w.items |> take(1) } }
     section A 1 { P { @4 c4 d e f | } } section B 2 { meter: 3/4 P { @4 _ c4 d | e4 f g | } |> First() }`).track("P").notes.map((n) => n[0]);
   assert.deepEqual(accents("bar"), [0, 1, 2, 3, 5, 7]); assert.deepEqual(accents("stream_start"), [0, 1, 2, 3, 5, 8]);
@@ -208,18 +208,18 @@ const NOTES = "@1 c4 | c4 |";
   assert.equal(plan.tracks[0].notes.length, 1);
 }
 { // The state reaches the plugin as CBOR, and its files with their contents.
-  const keeps = { ...catalog, SuperSynth: { ...catalog.SuperSynth, state: true } }, source = `track P { sound: SuperSynth.ep_keys { state { a: 1 } files { \"a.bin\": \"sha256:${"0".repeat(64)}\" } } }\nsection A 1 { P { @1 c4 | } }`, { song, diagnostics } = compile(source, { catalog: keeps });
+  const keeps = { ...catalog, SoraotoSynth: { ...catalog.SoraotoSynth, state: true } }, source = `track P { sound: SoraotoSynth.ep_keys { state { a: 1 } files { \"a.bin\": \"sha256:${"0".repeat(64)}\" } } }\nsection A 1 { P { @1 c4 | } }`, { song, diagnostics } = compile(source, { catalog: keeps });
   assert.deepEqual(diagnostics, []);
   const { problems, sources } = buildPlan(song, Object.values(keeps));
   assert.deepEqual(problems, []); assert.deepEqual([...sources[0].state!], [0xa1, 0x61, 0x61, 1]); assert.deepEqual(sources[0].files, { "a.bin": "0".repeat(64) });
 }
 { // The name of a plugin stays when other parts of the song change, so that an edit does not replace it.
-  const ids = (more: string, level: number) => make(`${more} track P { sound: SuperSynth.ep_keys effects { Reverb { mix: ${level} } EQ { } EQ { } } }\nsection A 1 { P { @1 c4 | } }`).sources.map((s) => s.id), before = ids("", 0.2), after = ids("track N { sound: SuperSynth.ep_keys }", 0.4);
+  const ids = (more: string, level: number) => make(`${more} track P { sound: SoraotoSynth.ep_keys effects { Reverb { mix: ${level} } EQ { } EQ { } } }\nsection A 1 { P { @1 c4 | } }`).sources.map((s) => s.id), before = ids("", 0.2), after = ids("track N { sound: SoraotoSynth.ep_keys }", 0.4);
   assert.equal(new Set(before).size, before.length); assert.deepEqual(after.filter((id) => !id.startsWith("N/")), before);
 }
 { // The instrument is told how a note is played, by the number in its descriptor.
   const song = (sound: string, performance: string, notes: string) => make(`track P { sound: ${sound} performance: ${performance} }\nsection A 1 { P { @4 ${notes} | } }`), numbers = (m: ReturnType<typeof make>) => m.track("P").notes.map((n) => n[5]), warned = (m: ReturnType<typeof make>) => m.problems.map((p) => p.message);
-  const known = catalog.SuperSynth.articulations!, guitar = song("SuperSynth.acoustic_guitar", "guitar", 'e4 e4{ technique: hammer } e4{ technique: palm_mute articulation: accent } e4{ articulation: "let_ring" }');
+  const known = catalog.SoraotoSynth.articulations!, guitar = song("SoraotoSynth.acoustic_guitar", "guitar", 'e4 e4{ technique: hammer } e4{ technique: palm_mute articulation: accent } e4{ articulation: "let_ring" }');
   assert.deepEqual([numbers(guitar), warned(guitar)], [[0, known.hammer, known.palm_mute, known.let_ring], []]);
   assert.equal(guitar.track("P").notes[3][3], guitar.track("P").notes[0][3], "an articulation leaves the velocity alone");
   // Without a number the note sounds as usual, and the first one says so.
@@ -230,7 +230,7 @@ const NOTES = "@1 c4 | c4 |";
 }
 { // Clips keep their times in beats and in seconds, and each content is there once.
   const audio = (path: string) => ({ sha256: path.endsWith("b.wav") ? "b" : "a", sampleRate: 44100, channels: 1, frames: 441000 });
-  const built = (body: string) => { const { song, diagnostics } = compile(`tempo: 60 track V { gain: -3db } track P { sound: SuperSynth.ep_keys }
+  const built = (body: string) => { const { song, diagnostics } = compile(`tempo: 60 track V { gain: -3db } track P { sound: SoraotoSynth.ep_keys }
     section A 2 { P { pickup { @4 c4 } @1 c4 | c4 | } V { audio { ${body} } } }`, { catalog, audio }); assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []); return buildPlan(song, Object.values(catalog)); };
   const { plan, audio: files, tracks, problems } = built(`1.1 "a.wav" 1.2 "b.wav" { length: 2beats gain: 1db reverse: true loop { source_end: 1s repeat: infinite } fade_out { duration: 1s curve: ease_out } } 2.1 "same.wav" { loop { source_start: 1s source_end: 2s repeat: 2 crossfade: 0.1s } }`);
   assert.deepEqual(problems, []);

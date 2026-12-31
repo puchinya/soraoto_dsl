@@ -15,7 +15,7 @@ title: "EQ example"
 tempo: 96
 
 track Keys {
-  sound: SuperSynth.ep_keys
+  sound: SoraotoSynth.ep_keys
   effects {
     EQ {
       band1_enabled: true  band1_type: high_pass  band1_frequency: 100hz

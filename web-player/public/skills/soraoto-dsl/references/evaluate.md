@@ -19,8 +19,8 @@
 | `may_vary` | `again: true` shows how much |
 
 ```soraoto
-track Pad { sound: SuperSynth.warm_pad  effects { ChannelStrip { hpf_freq: 180hz } } }
-track Bass { sound: SuperSynth.pluck_bass  duck { Drums.Kick: -5db } }
+track Pad { sound: SoraotoSynth.warm_pad  effects { ChannelStrip { hpf_freq: 180hz } } }
+track Bass { sound: SoraotoSynth.pluck_bass  duck { Drums.Kick: -5db } }
 track Drums { sound: DrumMachine.pop }
 section A 1 { Drums { Kick: x...x...x...x... | } }
 ```

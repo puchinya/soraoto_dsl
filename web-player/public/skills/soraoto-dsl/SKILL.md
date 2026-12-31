@@ -13,7 +13,7 @@ tempo: 120
 meter: 4/4
 key: C.major
 
-track Piano { sound: SuperSynth.concert_grand  gain: -6db }
+track Piano { sound: SoraotoSynth.concert_grand  gain: -6db }
 track Drums { sound: DrumMachine.pop }
 
 section Verse 2 {

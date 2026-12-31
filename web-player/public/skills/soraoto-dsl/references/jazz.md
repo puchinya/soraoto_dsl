@@ -13,9 +13,9 @@ Swing 100 to 220 BPM, ballad 60 to 80. Head, solos over the same chords, head ag
 title: "Swing Sketch"
 tempo: 138
 key: Bb.major
-track Sax { sound: SuperSynth.tenor_sax  gain: 4db  apply: Swing(amount: 0.7) }
-track Piano { sound: SuperSynth.concert_grand  gain: -1db  apply: Swing(amount: 0.7) }
-track Bass { sound: SuperSynth.upright_bass  gain: 1db }
+track Sax { sound: SoraotoSynth.tenor_sax  gain: 4db  apply: Swing(amount: 0.7) }
+track Piano { sound: SoraotoSynth.concert_grand  gain: -1db  apply: Swing(amount: 0.7) }
+track Bass { sound: SoraotoSynth.upright_bass  gain: 1db }
 track Drums { sound: DrumMachine.jazz  gain: 2db  apply: Swing(amount: 0.7) }
 master { effects { Limiter { input_gain: 3db } } }
 section Head 4 {

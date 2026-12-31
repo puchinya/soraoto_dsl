@@ -21,7 +21,7 @@ title: "AutoFilterの例"
 tempo: 104
 
 track Guitar {
-  sound: SuperSynth.clean_guitar
+  sound: SoraotoSynth.clean_guitar
   effects { AutoFilter { mode: bandpass  frequency: 400hz  resonance: 0.5  lfo_amount: 0st  envelope_amount: 30st } }
 }
 master { effects { Limiter { ceiling: -1db } } }
