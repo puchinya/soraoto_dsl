@@ -263,7 +263,7 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual(fades('1.1 "a.wav" { loop { source_start: 1s source_end: 2s repeat: 2 } }'), [[null, null]]);
   assert.deepEqual(fades('1.1 "a.wav" { length: 5/4 loop { source_start: 1s source_end: 2s repeat: infinite } }'), [[null, short]]);
 }
-{ // A comp plays each take between the middles of its crossfades (§64.11). At 60 bpm a beat is a second.
+{ // A comp plays each take between the middles of its crossfades (§64.10). At 60 bpm a beat is a second.
   const audio = (path: string) => ({ sha256: path, sampleRate: 48000, channels: 1, frames: 480000 }), P = 1;
   const built = (part: string, top = "tempo: 60") => { const { song, diagnostics } = compile(`${top} track V { } section A 4 { V { ${part} } }`, { catalog, audio }); assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []); return buildPlan(song, Object.values(catalog)); };
   const lines = (part: string, top?: string) => (built(part, top).plan.clips ?? []).map((c) => c.slice(1).map((v) => (typeof v === "number" ? +v.toFixed(6) : Array.isArray(v) ? v.map((x) => +x.toFixed(6)) : v)));
@@ -301,6 +301,17 @@ const NOTES = "@1 c4 | c4 |";
   const one = built('1.1 "a.wav" { stretch: 1.5 fade_out { duration: 12s } } 2.1 "a.wav" { stretch: 1.5 } 3.1 "a.wav" { transpose: 2st source_start: 1s reverse: true } 4.1 "a.wav" { stretch: 1 }');
   assert.deepEqual(one.plan.clips!.map((c) => c.slice(1, 9)), [[0, 0, null, 0, 15, 0, false, null], [0, 4, null, 0, 15, 0, false, null], [1, 8, null, 0, 9, 0, false, null], [2, 12, null, 0, 10, 0, false, null]]);
   assert.deepEqual(one.audio.map((a) => a.change), [{ from: 0, to: 10, reverse: false, loop: null, seconds: 15, map: [[0, 0], [15, 10]], transpose: 0, formant: 0 }, { from: 1, to: 10, reverse: true, loop: null, seconds: 9, map: [[0, 0], [9, 9]], transpose: 2, formant: 0 }, undefined]);
+  // Clips that go on with the same audio are parts of one sound, the same as without the cut.
+  for (const [more, second, third, top, tempo] of [
+    ["stretch: 1.5 transpose: 3st", "source_start: 1s", "source_start: 3s"], ["stretch: 1.5 reverse: true", "source_end: 9s", "source_end: 7s"],
+    ["source_tempo: 90", "source_start: 2s", "source_start: 6s", "tempo: 120", "tempo { 120 | 60 -> 90 | % | % | }"],
+  ] as const) {
+    const whole = built(`1.1 "a.wav" { ${more} }`, top, tempo), cut = built(`1.1 "a.wav" { ${more} length: 3/4 } 1.4 "a.wav" { ${more} ${second} length: 6/4 gain: -6db } 3.2 "a.wav" { ${more} ${third} }`, top, tempo);
+    assert.deepEqual([cut.problems, cut.audio.map((a) => a.change)], [[], whole.audio.map((a) => a.change)], more);
+    const parts = cut.plan.clips!.map((c) => [c[4], c[5]]); near(parts[0][0], 0); near(parts[1][0], parts[0][1]); near(parts[2][0], parts[1][1]); near(parts[2][1], whole.plan.clips![0][5]);
+    assert.ok(cut.plan.clips!.every((c) => !c[9] && !c[10]), more);
+  }
+  assert.equal(built('1.1 "a.wav" { stretch: 1.5 length: 3/4 } 1.4 "a.wav" { stretch: 1.5 source_start: 1.5s }').audio.length, 2, "another place of the file is another sound");
   // 10 s at 90 are 15 beats, also where the tempo changes on the way.
   const steady = built('1.1 "a.wav" { source_tempo: 90 } 2.1 "a.wav" { source_tempo: 90 } 3.1 "a.wav" { source_tempo: 120 }');
   assert.deepEqual([steady.audio.map((a) => a.change?.map), steady.plan.clips!.map((c) => c[1])], [[[[0, 0], [7.5, 10]], undefined], [0, 0, 1]]);

@@ -8,13 +8,14 @@ import type { Bodies } from "../plugin/bodies.ts";
 import { framesOf } from "./change.ts";
 import type { Peaks } from "./coder.ts";
 import type { Coder } from "./client.ts";
+import type { Onsets } from "./onsets.ts";
 import { Resampler } from "./resample.ts";
 
 export const FOLDER = "audio/";
 /** Endings that the choice of files shows. What a file is, its content says. */
 export const AUDIO = /\.(wav|wave|flac|wv)$/i;
-/** Files whose levels are kept. */
-const MOST_PEAKS = 32;
+/** Files of which the levels, and the places where sounds begin, are kept. */
+const MOST_KNOWN = 32;
 /** Another content than the one that is missing. */
 export class Another extends Error {}
 
@@ -75,18 +76,21 @@ export class Materials {
   drop(row: AssetRow) { return this.#library.dropAsset(row); }
   body(row: Pick<AssetRow, "sha256">) { return this.#bodies.get(row.sha256); }
 
-  /** What the screen draws of the files that it showed last, by content. */
-  #peaks = new Map<string, Promise<Peaks>>();
+  /** What the screen asked last about the files, by content. */
+  #peaks = new Map<string, Promise<Peaks>>(); #onsets = new Map<string, Promise<Onsets>>();
   /** The levels of a file, or null when its content is not here. */
-  async peaks(row: Pick<AssetRow, "sha256" | "frames">): Promise<Peaks | null> {
-    const known = this.#peaks.get(row.sha256);
-    if (known) { this.#peaks.delete(row.sha256); this.#peaks.set(row.sha256, known); return known; }
-    const body = await this.#bodies.get(row.sha256);
+  peaks(row: Pick<AssetRow, "sha256" | "frames">): Promise<Peaks | null> { return this.#known(this.#peaks, row.sha256, (body) => this.#coder.peaks(body, row.frames)); }
+  /** Where sounds begin in a file, or null when its content is not here. */
+  onsets(row: Pick<AssetRow, "sha256">): Promise<Onsets | null> { return this.#known(this.#onsets, row.sha256, (body) => this.#coder.onsets(body)); }
+  async #known<T>(all: Map<string, Promise<T>>, sha256: string, make: (body: Blob) => Promise<T>): Promise<T | null> {
+    const known = all.get(sha256);
+    if (known) { all.delete(sha256); all.set(sha256, known); return known; }
+    const body = await this.#bodies.get(sha256);
     if (!body) return null;
-    const again = this.#peaks.get(row.sha256), made = again ?? this.#coder.peaks(body, row.frames);
-    this.#peaks.set(row.sha256, made);
-    if (!again) made.catch(() => this.#peaks.delete(row.sha256));
-    if (this.#peaks.size > MOST_PEAKS) this.#peaks.delete(this.#peaks.keys().next().value!);
+    const again = all.get(sha256), made = again ?? make(body);
+    all.set(sha256, made);
+    if (!again) made.catch(() => all.delete(sha256));
+    if (all.size > MOST_KNOWN) all.delete(all.keys().next().value!);
     return made;
   }
 

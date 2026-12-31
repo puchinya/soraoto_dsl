@@ -79,6 +79,28 @@ This takes out the quiet places, such as those between the lines of a singer, an
 | **Pre-attack** | How much stays before a sound |
 | **Post-release** | How much stays after a sound |
 
+### Split at transients {#transients}
+
+A transient is the moment a sound begins, such as the hit of a drum. Split a recording of drums or a guitar into one clip for each hit, then move the clips or change the level of some of them.
+
+1. Choose one clip, then choose **Split at transients…** in :icon-dots: **Functions**. If you choose a range first, only that part is split.
+2. Markers show where the clip will be split. With a higher **Sensitivity**, weaker sounds count too.
+3. Click **Split**.
+
+![Markers where the clip will be split](../figures/en/audio-transients.webp)
+
+You can change the markers before you split.
+
+| Action | What it does |
+|---|---|
+| Drag a marker | Moves it |
+| Double-click the waveform | Adds a marker, or deletes the one under the pointer |
+| Click between two markers, then :icon-play: **Listen** | Plays only that part |
+
+A marker that you added or moved becomes a diamond. It stays when you change the sensitivity.
+
+The split alone does not change the sound, except that the joins of a loop get a very short fade. To go back, press [[Mod+Z]], or choose all the pieces and click **Join**.
+
 ## Choose the best of several takes {#takes}
 
 A take is one of several recordings of the same place. Put the takes under each other and join their best parts into one. What you get is the comp.

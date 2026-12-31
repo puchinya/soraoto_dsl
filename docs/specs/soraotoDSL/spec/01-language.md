@@ -586,7 +586,7 @@ ff  1.00
 | `voicing: 値` | `chord`の配置(§14) |
 | `free { ... }` | 格子に合わせない音符 |
 | `audio { ... }` | 音声クリップ(§64)。`sound`のないtrackだけ(§41) |
-| `takes { ... }` | テイクとcomp(§64.11)。`sound`のないtrackだけ(§41) |
+| `takes { ... }` | テイクとcomp(§64.10)。`sound`のないtrackだけ(§41) |
 
 パートの内容は、書いた順に、区間の先頭から並べる。`bar`、`pickup`、`voice`、`free`、`audio`、`takes`は、並べる位置を進めない。
 
@@ -3413,7 +3413,7 @@ Tempo ramp では tempo curve の integral を使用し、boundary error:
 | `lyrics` | §39.8 |
 | `free` | §10.6 |
 | `audio` | §64 |
-| `takes` | §64.11 |
+| `takes` | §64.10 |
 
 `@`、`!`、`:N`、`|`、`%`、`~`、`( ... )*N`の意味は、コードと曲線の列でも同じとする。
 

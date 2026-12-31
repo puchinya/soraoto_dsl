@@ -132,7 +132,7 @@ test("the beats of a file fall on the beats of a song whose tempo changes", asyn
 });
 
 test("equal changes of a file are one sound", async () => {
-  const asked: unknown[] = [], blob = new Blob(["x"]), coder = { take: async () => { throw new Error(); }, decode: async (_: Blob, rate: number, change?: AudioChange) => { asked.push([rate, change?.transpose]); return { body: blob, channels: 1 as const, frames: 1 }; }, peaks: async () => { throw new Error(); } };
+  const asked: unknown[] = [], blob = new Blob(["x"]), coder = { take: async () => { throw new Error(); }, decode: async (_: Blob, rate: number, change?: AudioChange) => { asked.push([rate, change?.transpose]); return { body: blob, channels: 1 as const, frames: 1 }; }, peaks: async () => { throw new Error(); }, onsets: async () => { throw new Error(); } };
   const m = new Materials({ listen() {} } as unknown as Library, { listen() {}, get: async () => blob } as unknown as Bodies, coder, () => {}), one = { sha256: "a", sampleRate: 44100, channels: 1, frames: 44100, path: "a.wv" }, high = { ...one, change: { ...plain, transpose: 2, seconds: 1.5 } };
   const first = m.sounds([one, high], RATE);
   assert.deepEqual(first.map((a) => a.frames), [48000, 72000]);
@@ -151,7 +151,7 @@ test("the levels of a file are taken once, until others came", async () => {
   assert.deepEqual(got.channels[0].high.findIndex((v) => v > 0.49), 10); assert.equal(got.channels[0].high.filter((v) => v > 0.49).length, 1);
   assert.ok(got.channels[1].low.every((v) => Math.abs(v + 0.25) < 1e-3)); assert.ok(got.channels[1].high.every((v) => v === 0));
   let asked = 0;
-  const coder = { take: async () => { throw new Error(); }, decode: async () => { throw new Error(); }, peaks: async () => { asked++; return got; } }, m = new Materials({ listen() {} } as unknown as Library, { listen() {}, get: async (sha: string) => (sha === "gone" ? undefined : wave.body) } as unknown as Bodies, coder, () => {});
+  const coder = { take: async () => { throw new Error(); }, decode: async () => { throw new Error(); }, peaks: async () => { asked++; return got; }, onsets: async () => { throw new Error(); } }, m = new Materials({ listen() {} } as unknown as Library, { listen() {}, get: async (sha: string) => (sha === "gone" ? undefined : wave.body) } as unknown as Bodies, coder, () => {});
   assert.equal(await m.peaks({ sha256: "gone", frames: 1 }), null);
   await Promise.all([m.peaks({ sha256: "a", frames: 1000 }), m.peaks({ sha256: "a", frames: 1000 })]); assert.equal(asked, 1);
   for (let i = 0; i < 32; i++) await m.peaks({ sha256: String(i), frames: 1000 });

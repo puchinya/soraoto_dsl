@@ -12,7 +12,7 @@ export interface PlacedClip { at: Ratio; clip: A.Clip; scope: Scope }
 /** Takes as they are written, with their places in the section. */
 export interface PlacedComp { node: A.Takes; takes: { node: A.Take; clips: PlacedClip[] }[]; rows: { at: Ratio; node: A.CompRow }[]; crossfade?: A.Expr; scope: Scope }
 
-const KEYS = ["length", "source_start", "source_end", "gain", "mute", "reverse", "stretch", "source_tempo", "transpose", "formant", "loop", "fade_in", "fade_out"], ELSEWHERE = ["warp_markers", "slices"];
+const KEYS = ["length", "source_start", "source_end", "gain", "mute", "reverse", "stretch", "source_tempo", "transpose", "formant", "loop", "fade_in", "fade_out"];
 const CURVES = ["linear", "equal_power", "ease_in", "ease_out"] as const;
 /** A time may miss the end of a file by less than a sample. */
 const NEAR = 1e-6;
@@ -37,7 +37,7 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
     const seen = new Set<string>();
     for (const i of valued(s, scope)) {
       const key = i.name.text, known = [...Object.keys(read), ...Object.keys(blocks)];
-      if (ELSEWHERE.includes(key)) fail(scope, i.name, "unsupported", `A song cannot write ${key}`);
+      if (key === "warp_markers") fail(scope, i.name, "unsupported", `A song cannot write ${key}`);
       if (!known.includes(key)) fail(scope, i.name, "unknown", `There is no setting ${key}${hint(key, known)}`);
       if (seen.has(key)) fail(scope, i.name, "twice", `There is another ${key}`);
       seen.add(key);

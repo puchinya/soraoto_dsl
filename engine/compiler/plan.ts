@@ -47,7 +47,7 @@ const FADES: Fade["curve"][] = ["linear", "equal_power", "ease_in", "ease_out"];
 export const soundOf = ({ from, to, loop }: Clip) => to - from + (loop ? (loop.count - 1) * (loop.to - loop.from) : 0);
 /** A part of a comp in seconds. `rise` and `fall` are the halves of the crossfades at its ends. */
 export interface CompPart { take: string | null; from: number; to: number; rise: number; fall: number }
-/** The parts of a comp, with the silence before its first line. Lines with the same take are one part (spec §64.11). */
+/** The parts of a comp, with the silence before its first line. Lines with the same take are one part (spec §64.10). */
 export function partsOf({ rows, crossfade }: Pick<Comp, "rows" | "crossfade">, secondsAt: (at: Ratio) => number): CompPart[] {
   const starts: { take: string | null; from: number }[] = [{ take: null, from: -Infinity }];
   for (const r of rows) if (r.take !== starts.at(-1)!.take) starts.push({ take: r.take, from: secondsAt(r.at) });
@@ -424,11 +424,32 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     for (const f of long) say(f.source, `This fade is longer than the clip, which sounds for ${Number(seconds.toFixed(3))}s`, "error", "range");
     if (long.length || c.mute) return null;
     const change = changeOf(c, at, seconds);
-    return change === null ? null : { at, beats, begin, seconds, change };
+    return change === null ? null : { at, beats, begin, seconds, change, taken: change?.map.at(-1)![1] ?? seconds, offset: 0 };
+  };
+  type Measured = NonNullable<ReturnType<typeof measure>>;
+  /** Measures clips. Those that go on with the same audio get one sound, so that a cut does not begin the change anew. */
+  const measured = (list: readonly Clip[]) => {
+    const all = list.map((c) => ({ c, m: measure(c) })), like = (a: Clip, b: Clip) => a.audio.sha256 === b.audio.sha256 && LIKE.every((k) => a[k] === b[k]) && a.sourceTempo?.bpm === b.sourceTempo?.bpm;
+    const open = all.filter((x): x is { c: Clip; m: Measured } => !!x.m?.change && !x.c.loop).sort((a, b) => a.m.begin - b.m.begin), done = new Set<Clip>();
+    for (const first of open) {
+      if (done.has(first.c)) continue;
+      const { c, m } = first, row = [first], endOf = (x: Measured) => x.begin + x.seconds;
+      /** Where in the file the changed sound of the first clip is after some time. */
+      const placeOf = (x: Measured) => { const taken = c.sourceTempo ? ((x.at - m.at) * 60) / c.sourceTempo.bpm : (x.begin - m.begin) / c.stretch; return c.reverse ? c.to - taken : c.from + taken; };
+      for (;;) {
+        const next = open.find((x) => !done.has(x.c) && !row.includes(x) && Math.abs(x.m.begin - endOf(row.at(-1)!.m)) < SAME && like(c, x.c) && Math.abs(placeIn(x.c, 0) - placeOf(x.m)) < SAME);
+        if (!next) break;
+        row.push(next);
+      }
+      if (row.length === 1) continue;
+      const change = changeOf({ ...c, from: Math.min(...row.map((x) => x.c.from)), to: Math.max(...row.map((x) => x.c.to)) }, m.at, endOf(row.at(-1)!.m) - m.begin);
+      if (change) for (const x of row) { done.add(x.c); x.m.change = change; x.m.offset = x.m.begin - m.begin; }
+    }
+    return all;
   };
   /** Where a comp begins and ends to play a take, in seconds of the song, and how long it fades there. */
   interface Cut { from: number; rise: number; to: number; fall: number }
-  const lay = (track: string, c: Clip, m: NonNullable<ReturnType<typeof measure>>, cut?: Cut) => {
+  const lay = (track: string, c: Clip, m: Measured, cut?: Cut) => {
     const { begin, seconds } = m, a = cut && cut.from > begin + 1e-6 ? cut.from - begin : 0, b = cut && cut.to < begin + seconds - 1e-6 ? cut.to - begin : seconds, ends: Sounding["cut"] = [a > 0, b < seconds], some = ends[0] || ends[1];
     if (b - a < 1e-6) return;
     rest = Math.max(rest, begin + b - clock(length, 0));
@@ -439,19 +460,19 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     let index = audio.findIndex((a) => a.sha256 === c.audio.sha256 && JSON.stringify(a.change) === name);
     if (index < 0) index = audio.push({ ...c.audio, path: c.path, ...(change && { change }) }) - 1;
     const fade = (f?: Pick<Fade, "seconds" | "curve">): [number, number] | null => (f?.seconds ? [Math.min(f.seconds, b - a), FADES.indexOf(f.curve)] : null), curve = "equal_power" as const;
-    const part = change ? [a, ends[1] ? b : change.seconds] as const : !some ? [c.from, c.to] as const : c.reverse ? [c.to - b, c.to - a] as const : [c.from + a, c.from + b] as const;
+    const part = change ? [round(m.offset + a), m.offset + b > change.seconds - 1e-6 ? change.seconds : round(m.offset + b)] as const : !some ? [c.from, c.to] as const : c.reverse ? [c.to - b, c.to - a] as const : [c.from + a, c.from + b] as const;
     const line: Sounding["line"] = [channels.get(track)!, index, a ? clock(begin + a, 1) : m.at, some ? null : m.beats, ...part, c.gain, !change && c.reverse, c.loop && !change ? [c.loop.from, c.loop.to, c.loop.count === Infinity ? 0 : c.loop.count, c.loop.crossfade] : null, fade(ends[0] ? { seconds: cut!.rise, curve } : c.fadeIn), fade(ends[1] ? { seconds: cut!.fall, curve } : c.fadeOut)];
     const all = sounding.get(track) ?? [];
-    all.push({ clip: c, at: begin + a, end: begin + b, first: placeIn(c, 0), last: placeIn(c, change ? change.map.at(-1)![1] : seconds), cut: ends, line }); sounding.set(track, all);
+    all.push({ clip: c, at: begin + a, end: begin + b, first: placeIn(c, 0), last: placeIn(c, m.taken), cut: ends, line }); sounding.set(track, all);
     clips.push(line);
   };
-  /** Plays the takes that a comp chooses, each from the middle of one crossfade to the middle of the next (spec §64.11). */
+  /** Plays the takes that a comp chooses, each from the middle of one crossfade to the middle of the next (spec §64.10). */
   const choose = (track: string, comp: Comp) => {
-    const sounds = new Map(comp.takes.map((t) => [t.name, t.clips.map((c) => ({ c, m: measure(c) }))]));
+    const sounds = new Map(comp.takes.map((t) => [t.name, measured(t.clips)]));
     for (const p of partsOf(comp, (at) => clock(beatOf(at), 0))) if (p.take !== null) for (const { c, m } of sounds.get(p.take)!) if (m && m.begin < p.to - 1e-6 && m.begin + m.seconds > p.from + 1e-6) lay(track, c, m, { from: p.from - p.rise, rise: 2 * p.rise, to: p.to + p.fall, fall: 2 * p.fall });
   };
   for (const track of song.tracks) {
-    for (const c of track.clips) { const m = measure(c); if (m) lay(track.name, c, m); }
+    for (const { c, m } of measured(track.clips)) if (m) lay(track.name, c, m);
     for (const c of track.comps) choose(track.name, c);
   }
   // Where a file is cut, a very short fade keeps the end from clicking. Audio that goes on in the next clip has no cut there.
