@@ -3,7 +3,8 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import type { File } from "../../../engine/compiler/ast.ts";
 import type { Device } from "../../../engine/compiler/song.ts";
-import { session } from "../core/page.ts";
+import { openPlugin, session } from "../core/page.ts";
+import { packageOf } from "../core/plugin/packages.ts";
 import { nodeOf } from "../edit/device.ts";
 import { effectsOf, moveEffect, removeEffect } from "../edit/mix.ts";
 import { type Song, channelOf, textIn } from "../edit/tree.ts";
@@ -28,7 +29,8 @@ const { panel, view, params, shown } = usePanel(computed(() => ({ channel, devic
 /** Its own screen, or the usual one with every parameter. */
 const own = computed(() => !!panel.value?.package.screen && !view.value.broken), reason = computed(() => view.value.broken ?? panel.value?.package.problem);
 const MOST = 12, usable = computed(() => entry.value?.parameters.filter((p) => !p.hidden) ?? []), parameters = computed(() => (all.value || own.value ? usable.value : usable.value.filter((p, i) => i < MOST || shown.text(p.path))));
-function about() { const a = entry.value!.about!, guide = panel.value?.package.guide; void desk.ask({ title: `${a.name} ${a.version}`, text: [a.vendor, a.description, a.homepage, guide].filter(Boolean).join("\n\n"), ok: t("screen.close"), tells: true, page: entry.value === files.catalog[device.name] ? DEVICES[device.name] : undefined, licenses: licensesOf(entry.value!, panel.value?.package.files ?? new Map(), a.name), fields: [] }); }
+/** What the plugin brings along may still be on its way. */
+async function about() { const known = entry.value!, a = known.about!, { guide, files: brought } = await packageOf(known, () => openPlugin(known.module)); if (entry.value !== known) return; void desk.ask({ title: `${a.name} ${a.version}`, text: [a.vendor, a.description, a.homepage].filter(Boolean).join("\n\n"), guide, ok: t("screen.close"), tells: true, page: known === files.catalog[device.name] ? DEVICES[device.name] : undefined, licenses: licensesOf(known, brought, a.name), fields: [] }); }
 const remove = () => desk.edit((s, f) => removeEffect(s, f, channel, index!), said("removed", { name: device.name })), shift = (by: number) => desk.edit((s, f) => moveEffect(s, channelOf(f, channel), index!, index! + by));
 </script>
 

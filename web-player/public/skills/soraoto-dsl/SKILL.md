@@ -1,14 +1,14 @@
 ---
 name: soraoto-dsl
-description: Write and edit songs in soraotoDSL, the text language of soraoto. Use when you make, change or fix a .soraoto song, or read one.
+description: Write and edit songs in soraotoDSL, the text language of soraoto. Use to make, change, fix or read a .soraoto song.
 ---
 
 # soraotoDSL
 
-A song is one text: settings, tracks, sections with notes, and their order.
+A song is one text: settings, tracks, sections with notes, their order.
 
 ```soraoto
-title: "Small Song"
+title: "Song"
 tempo: 120
 meter: 4/4
 key: C.major
@@ -27,25 +27,25 @@ arrangement { Verse*2 }
 
 ## How to work
 
-1. Read the topics that you need, `mistakes` before the first song, `compose` before a whole one.
-2. Look up sounds and parameters. An unknown name is an error.
-3. Write a short song, check it, then add to it. Edit with `revision`.
+1. Read the topics you need, `mistakes` before the first song, `compose` before a whole one.
+2. Look up sounds and parameters. Unknown names are errors. Before you tune a sound: `read_plugin_guide`.
+3. Write a short song, check it, then add. Edit with `revision`.
 
 ## Topics
 
-- `compose`: a whole song, step by step
+- `compose`: a song, step by step
 - Habits of a kind: `anime jpop rock edm jazz game`
 - `notes`: pitch, length, strength, stacks
 - `repeats`: `%`, `loop`, `bar`, `pickup`, `voice`
 - `drums`: lanes and cells
 - `chords`: progressions, notes that follow
 - `structure`: sections, copies, tempo
-- `fragments`: `let` for what comes again
+- `fragments`: `let` for what recurs
 - `macros`: arpeggios, voicings, swing
 - `sounds`: choose and compare
 - `mix`: tracks, sends, buses
 - `effects`: choose and order
-- `automation`: values that change
+- `automation`: changing values
 - `lyrics`: words to sing
 - `singing`: mend a voice
 - `evaluate`: judge sound and notes

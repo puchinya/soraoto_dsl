@@ -1,12 +1,13 @@
 # Choose a sound
 
-1. `list_sounds` with `traits`, not with many words. Ask for two or three things:
+1. `list_sounds` with `traits`, not many words. Ask for two or three things:
    - rock rhythm guitar: `{ family: "guitar", role: "rhythm", genre: "rock" }`
    - low bass: `{ role: "bass", notes: "c1-c2" }`
    - bright lead: `{ role: "lead", tone: "bright" }`
 2. `list_sounds` with a preset as `name` tells more. `suggested` is advice of its author, `facts` hold always, `unknown` is what nobody says. Do not fill that in.
-3. Compare two to four with `audition_sound`: `track` and bars of the open song, or a `phrase`. Call `get_render_status` until it is done. Look at `lufs`, `attack_ms`, `rings_ms` and the bands.
-4. Write the best into the song with `edit_song`, render those bars, then `compare_renders`.
+3. Compare 2 to 4 with `audition_sound`: `track` and bars of the open song, or a `phrase`. `get_render_status` until done. Look at `lufs`, `attack_ms`, `rings_ms`, bands.
+4. Put the best in with `edit_song`, render those bars, `compare_renders`.
+5. To tune one: `read_plugin_guide` tells which parameter does what.
 
 ```soraoto
 track Rhythm { sound: SoraotoSynth.driven_guitar  gain: -9db }
@@ -22,5 +23,5 @@ section A 1 {
 
 ## Singing voices
 
-- The range is often `unknown`. Render a line, then `measure_song` with `about: "vocal"`. Not steady or far off: the pitch does not suit the voice.
+- The range is often `unknown`. Render a line, then `measure_song` with `about: "vocal"`. Unsteady or far off: the pitch does not suit the voice.
 - VOICEVOX: `style` is who sings, `teacher` is how. `key_range` fits the teacher to the line and leaves the pitch: lower for low notes (-12), higher for high ones.
