@@ -38,7 +38,7 @@ No window opens. When its icon is in the notification area at the bottom right o
 
 ### The icon of the server {#icon}
 
-Click the icon to see the state of the server, to let it start at login, or to keep the computer awake while it runs. The server app itself is in Japanese.
+Click the icon to see the state of the server, to let it start at login, or to keep the computer awake while it runs. The server app is in English and Japanese, and “Help” in it explains how to use it.
 
 More about the server and its source code are on the [page of the sound server](https://github.com/puchinya/soraoto_sound_server).
 
@@ -57,7 +57,7 @@ It depends on where the server runs.
 
 1. Click :icon-plugins: **Plugins** at the bottom of the list on the left.
 2. Under **Sound server**, click **Connect**. If the browser asks for permission, allow it.
-3. In the window of the server, check that the number is the same as in soraoto, and click “許可” (allow). If you do not see the window, click **Open the page to allow it**.
+3. The window of the server opens by itself. Check that the number is the same as in soraoto, and click “Allow”. If you do not see the window, right-click the [icon of the server](sound-server.md#icon) and choose “Show the permission window”.
 
 When it says **Connected**, you can use it. From then on, a server that you have allowed connects by itself.
 
@@ -65,15 +65,16 @@ When it says **Connected**, you can use it. From then on, a server that you have
 
 A phone or tablet can use the instruments of the computer that runs the server, also away from home.
 
-1. On the computer, click the [icon of the server](sound-server.md#icon), open “デバイスを追加” (add a device), and click “QRコードを表示” (show the QR code).
-2. Scan the QR code with the camera of the phone and open the link.
-3. When it asks **Connect to this computer?**, tap **Connect**.
+1. On the computer, click the [icon of the server](sound-server.md#icon), open “Settings”, and turn on “Use WebRTC”. It is off at first.
+2. Open “Add a device” and click “Show a QR code”.
+3. Scan the QR code with the camera of the phone and open the link.
+4. When it asks **Connect to this computer?**, tap **Connect**.
 
 When it says **Connected**, you can use it. From then on it connects by itself, without a QR code.
 
 - A QR code works for 5 minutes and for one device.
-- At first, up to 2 devices can be connected at once. Choose from 1 to 5 in “同時接続数” (devices at once) of the server. A device that is not used for 180 days is removed.
-- A computer that sleeps cannot be reached. Turn on “起動中はスリープを防止” (stay awake) in the server.
+- At first, up to 2 devices can be connected at once. Choose from 1 to 5 in “Devices at once” of the server. A device that is not used for 180 days is removed.
+- A computer that sleeps cannot be reached. Turn on “Prevent sleep while running” in the server.
 - On an iPhone or iPad, we suggest [adding the app to the Home Screen](screen.md#phone). Safari may delete the data of sites that you do not open for a while.
 - To connect an app on the Home Screen, scan the QR code and copy its link without opening it. Then use **Add with the link of a QR code** under **Sound server** in the app.
 - If you [sync with Google Drive](sync.md), the computer also appears under **Other computers** on your other devices. There you tap **Connect** without a QR code.
@@ -86,7 +87,7 @@ When it says **Connected**, you can use it. From then on it connects by itself, 
 
 The phone and the computer connect directly whenever they can. Notes, lyrics and sound are encrypted, and neither the operator nor a server on the way can read them.
 
-Some networks allow no direct way and need a relay. To use it, enter an access code from the distributor in “デバイスを追加” (add a device) of the server. Direct connections work without a code.
+Some networks allow no direct way and need a relay. To use it, enter an access code from the distributor in “Add a device” of the server. Direct connections work without a code.
 
 The amount that the relay carries per month is limited. What goes the direct way is not counted and has no limit. **Check usage** beside **Relay** in the settings of the sound server shows the use of this month and the limit. Counting takes a while, so the use is an estimate. Some time after the limit is reached the relay stops, and it works again in the next month.
 
@@ -110,7 +111,7 @@ A file can [use lossless sound](export-audio.md#exact) whatever you choose here.
 2. Choose VOICEVOX as the instrument of a [track with lyrics](lyrics.md).
 3. Click :icon-play: **Play**.
 
-The voice is made before it plays. The server keeps it compressed in its memory until you quit the server. “デバイスごとの音声メモリ” (memory for the sound of one device) in the server sets how much it keeps. The progress, and about how long it will take, is at the bottom of the screen.
+The voice is made before it plays. The server keeps it compressed in its memory until you quit the server. “Sound memory per device” in the server sets how much it keeps. The progress, and about how long it will take, is at the bottom of the screen.
 
 > [!CAUTION]
 > Before you publish a work, check the terms of each voice and the credit that it needs. The credit is shown when you download the voice.
@@ -119,7 +120,7 @@ The voice is made before it plays. The server keeps it compressed in its memory 
 
 Tracks can play the VST3 (macOS, Windows) and Audio Unit (macOS) instruments on your computer. You need version 0.2.1 or later of the server.
 
-1. Click the [icon of the server](sound-server.md#icon), open “設定” (settings), and turn on “VST3 プラグインを使用” (use VST3 plugins) or “Audio Unit (AU) プラグインを使用” (use Audio Unit plugins). Both are off at first.
+1. Click the [icon of the server](sound-server.md#icon), open “Settings”, and turn on “Use VST3 plugins” or “Use Audio Unit (AU) plugins”. Both are off at first.
 2. The instruments it finds are listed under **Sound server** in soraoto. Choose one as the instrument of a track.
 3. On the screen of the instrument, choose a preset or turn the knobs to shape the sound. “Preview C4” plays the current sound at C4 for about two seconds.
 
@@ -174,15 +175,15 @@ When it is connected, click **Connected** at the bottom of the screen. The setti
 
 | Message | What to do |
 |---|---|
-| **Server not found** | [Start the server](sound-server.md#install), then click **Reconnect**. Check also that the **Port** is the one of the server |
+| **Server not found** | [Start the server](sound-server.md#install), then click **Reconnect**. Check also that “Use WebSocket” is on in the server and that the **Port** is the same |
 | **The browser blocks it** | Allow access to the local network in the site settings of the browser |
-| **Not allowed** | Connect again and allow it on the page of the server |
+| **Not allowed** | Connect again and allow it in the window of the server |
 | **Not possible in this browser** | Open soraoto in Chrome or Firefox |
 | **The versions do not fit** | Update the server and reload this page |
-| **Computer not found** | Check that the computer is on and that the server runs. A computer that sleeps cannot be reached |
+| **Computer not found** | Check that the computer is on and that the server runs with “Use WebRTC” on. A computer that sleeps cannot be reached |
 | **This device was revoked** | Scan a new QR code on the computer |
 | **The QR code does not work** | It has ended or was used already. Show a new one |
-| **Too many devices** | Disconnect another device, or allow more in “同時接続数” (devices at once) of the server |
+| **Too many devices** | Disconnect another device, or allow more in “Devices at once” of the server |
 | **No way to the computer** | Try another network, or enter an [access code](sound-server.md#relay) to use the relay |
 | **The broker cannot be reached** | Check your connection. The app tries again by itself |
 | **In use in another tab** | Close that tab, or click **Connect** in this one |

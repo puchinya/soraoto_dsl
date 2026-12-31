@@ -8,14 +8,14 @@ import { exported } from "./export.ts";
 import { listen, runs } from "./heard.ts";
 
 const root = new URL("../../../../soraoto_sound_server/", import.meta.url).pathname, release = path.join(root, "target/release"), tone = path.join(root, "target/debug/tone"), voices = path.join(root, "local");
-test.skip(!existsSync(path.join(release, "soraoto-sound-server")) || !existsSync(tone), "there is no sound server beside this repository");
+test.skip(!existsSync(path.join(release, "test-server")) || !existsSync(tone), "there is no sound server beside this repository");
 const SHOTS = process.env.SHOTS, shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 
 test.use({ actionTimeout: 8000, serviceWorkers: "block" });
 
 let home = "", port = 0, server: ChildProcess | undefined;
 async function start(more: string[] = []) {
-  server = spawn(path.join(release, "soraoto-sound-server"), ["--port", String(port), "--home", home, "--plugin", tone, "--plugin", path.join(release, "soraoto-voicevox"), ...more], { stdio: ["ignore", "pipe", "ignore"] });
+  server = spawn(path.join(release, "test-server"), ["--port", String(port), "--home", home, "--plugin", tone, "--plugin", path.join(release, "soraoto-voicevox"), ...more], { stdio: ["pipe", "pipe", "ignore"] });
   const line = await new Promise<string>((done) => server!.stdout!.once("data", (d) => done(String(d))));
   port = Number(/:(\d+)\//.exec(line)![1]);
 }
@@ -33,12 +33,10 @@ async function connected(page: Page, text = "title: \"Empty\"\ntempo: 120\ntrack
   await folder(page).locator("input[type=number]").fill(String(port));
   await folder(page).locator("button.go").click();
   await expect(mode(page)).toHaveAttribute("data-server", "waiting");
-  const code = await folder(page).locator(".code").innerText(), [allow] = await Promise.all([page.context().waitForEvent("page"), folder(page).locator("a.button").click()]);
-  await expect(allow.getByText(code)).toBeVisible();
+  await expect(folder(page).locator(".code")).toHaveText(/^\d{4}$/);
   await shot(page, "waiting");
-  await allow.locator("button").first().click();
+  server!.stdin!.write("yes\n");
   await expect(mode(page)).toHaveAttribute("data-server", "on");
-  await allow.close();
 }
 
 test("connects after the user allows it, and by itself from then on", async ({ page }) => {

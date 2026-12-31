@@ -13,7 +13,7 @@ import { dylink } from "./thread.ts";
 import type { Descriptor } from "./types.ts";
 
 const programs = process.env.SOUND_SERVER ?? new URL("../../../soraoto_sound_server/target/release", import.meta.url).pathname, tone = path.join(programs, "../debug/tone");
-if (!existsSync(path.join(programs, "soraoto-sound-server")) || !existsSync(tone)) { console.log("NOT RUN: there is no sound server beside this repository"); process.exit(0); }
+if (!existsSync(path.join(programs, "test-server")) || !existsSync(tone)) { console.log("NOT RUN: there is no sound server beside this repository"); process.exit(0); }
 let failed = 0;
 const check = (name: string, pass: unknown, detail: unknown = "") => { if (!pass) failed++; console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail !== "" ? ` (${detail})` : ""}`); };
 /** Two seconds of blocks with chords, their ends and moving parameters. The level stays, as only the modules make it smooth. The pointers count from `base` (spec §29.12). */
@@ -65,14 +65,13 @@ async function channel(url: string, away?: () => number): Promise<RTCDataChannel
   return new Proxy(socket, { has: (_, k) => k in more || k in socket, get: (_, k) => (k in more ? more[k] : typeof socket[k] === "function" ? socket[k].bind(socket) : socket[k]), set: (_, k, v) => { if (k in more) more[k] = v; else socket[k] = k === "onmessage" ? hears(v) : v; return true; } });
 }
 
-const home = mkdtempSync(path.join(tmpdir(), "sound-server-")), server = spawn(path.join(programs, "soraoto-sound-server"), ["--port", "0", "--home", home, "--plugin", tone, "--plugin", path.join(programs, "soraoto-voicevox")], { stdio: ["ignore", "pipe", "inherit"] });
+const home = mkdtempSync(path.join(tmpdir(), "sound-server-")), server = spawn(path.join(programs, "test-server"), ["--port", "0", "--home", home, "--plugin", tone, "--plugin", path.join(programs, "soraoto-voicevox")], { stdio: ["pipe", "pipe", "inherit"] });
 const url = await new Promise<string>((done) => server.stdout.once("data", (d) => done(String(d).trim())));
 try {
   check("a site that nobody allowed is refused", await Line.open(url, {}).then(() => false, (e) => /allow/.test(e.message)));
-  const line = await Line.open(url, { async waiting(code, page) {
-    const text = await (await fetch(page)).text(), nonce = /name="nonce" value="([^"]+)"/.exec(text)![1];
-    check("the page of the server shows the same number", text.includes(code));
-    await fetch(page, { method: "POST", headers: { origin: new URL(page).origin, "content-type": "application/x-www-form-urlencoded" }, body: `nonce=${encodeURIComponent(nonce)}&answer=yes` });
+  const line = await Line.open(url, { waiting(code) {
+    check("the server tells the number to compare", /^\d{4}$/.test(code));
+    server.stdin.write("yes\n");
   } });
   check("the server says where it keeps everything", line.server.settings.endsWith("config.yaml") && line.server.resources.endsWith("resources"));
   const again = await Line.open(url, { key: line.server.key! });

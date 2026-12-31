@@ -6,7 +6,7 @@ import path from "node:path";
 import { type Browser, type Page, devices, expect, test } from "@playwright/test";
 import { downloaded, exportButton, exported, openExport } from "./export.ts";
 
-const root = new URL("../../../../soraoto_sound_server/", import.meta.url).pathname, program = path.join(root, "target/release/soraoto-sound-server"), tone = path.join(root, "target/debug/tone");
+const root = new URL("../../../../soraoto_sound_server/", import.meta.url).pathname, program = path.join(root, "target/release/test-server"), tone = path.join(root, "target/debug/tone");
 test.skip(!existsSync(program) || !existsSync(tone) || !existsSync(new URL("../../../link/node_modules/miniflare", import.meta.url)), "there is no sound server beside this repository, or no broker");
 const SHOTS = process.env.SHOTS, shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 const { userAgent: _, defaultBrowserType: __, isMobile: ___, ...phone } = devices["Pixel 7"];
@@ -26,7 +26,7 @@ const stop = async () => { if (server && server.exitCode === null && server.sign
 const link = async () => { await expect.poll(() => said).toContain("#pair="); return /https?:\S+#pair=\S+/.exec(said)![0]; };
 test.beforeAll(async () => { test.setTimeout(60_000); broker = await (await import(BROKER)).start(); });
 test.afterAll(async () => { await broker?.stop(); });
-test.beforeEach(async ({ baseURL }) => { home = mkdtempSync(path.join(tmpdir(), "sound-phone-")); writeFileSync(path.join(home, "config.yaml"), `broker: ${broker.url.replace(/\/$/, "")}\nsite: ${baseURL}\n`); });
+test.beforeEach(async ({ baseURL }) => { home = mkdtempSync(path.join(tmpdir(), "sound-phone-")); writeFileSync(path.join(home, "config.yaml"), `broker: ${broker.url.replace(/\/$/, "")}\nsite: ${baseURL}\nwebrtc: true\n`); });
 test.afterEach(async () => { await stop(); rmSync(home, { recursive: true, force: true }); });
 
 /** The page looks for the broker of this computer. */
