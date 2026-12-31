@@ -139,6 +139,37 @@ test("the next start connects by itself", async ({ context }) => {
   await leave(page); page = await open(); await state(page, "off"); expect(asked()).toBe(2);
 });
 
+test("the app on the Home Screen of an iPhone signs in on the same screen", async ({ context }) => {
+  const drive = new FakeDrive(), seen: string[] = [];
+  // A page that comes back may see an old `sessionStorage`, so signing in must not need it.
+  await context.addInitScript(() => { sessionStorage.clear(); Object.defineProperty(navigator, "standalone", { value: true }); Object.defineProperty(navigator, "maxTouchPoints", { value: 5 }); });
+  await google(context, drive, seen);
+  // Google asks the user, who answers as the test says.
+  let answer: Record<string, string> = {}; const asked: URLSearchParams[] = [];
+  await context.route("https://accounts.google.com/o/oauth2/v2/auth?**", (route) => {
+    const q = new URL(route.request().url()).searchParams; asked.push(q);
+    return route.fulfill({ contentType: "text/html", body: `<script>location.replace(${JSON.stringify(`${q.get("redirect_uri")}#${new URLSearchParams({ state: q.get("state")!, ...answer })}`)})</script>` });
+  });
+  const page = await context.newPage(), go = page.getByRole("button", { name: "Continue with Google" }), scope = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata";
+  await page.goto("./"); await page.locator("#welcomeSync").click();
+  // The user can go back without an answer.
+  await page.getByRole("button", { name: "Cancel" }).click(); await expect(page.locator("#welcomeSync")).toHaveAttribute("data-sync", "off"); expect(asked.length).toBe(0);
+  await page.locator("#newSong").click(); await expect(page.locator(".welcome")).toHaveCount(0); await tempo(page, "91");
+  await main(page).click(); await page.locator("#connect").click();
+  // Refused, then with one permission only. The page says why, and nothing connects.
+  answer = { error: "access_denied" }; await go.click(); await expect(page.getByText("Not connected. Try again.")).toBeVisible();
+  answer = { access_token: "key", expires_in: "3600", scope: scope.split(" ")[0] }; await go.click(); await expect(page.getByText("A permission is missing.")).toBeVisible();
+  expect(page.url()).not.toContain("access_token");
+  // An answer to a question that nobody asked is no key.
+  answer = { access_token: "key", expires_in: "3600", scope, state: "other" }; await go.click(); await expect(page.locator("#tempo")).toHaveValue("91"); await mode(page, "off");
+  await main(page).click(); await page.locator("#connect").click();
+  answer = { access_token: "key", expires_in: "3600", scope }; await go.click(); await mode(page, "synced");
+  await expect(page.locator(".welcome")).toHaveCount(0); await expect(page.locator("#tempo")).toHaveValue("91");
+  expect(asked.every((q) => !q.has("prompt"))).toBe(true); expect(context.pages().length).toBe(1);
+  expect(await page.evaluate(() => [location.hash, crossOriginIsolated, Object.keys(localStorage).filter((k) => /signin|back/.test(k)), JSON.stringify({ ...sessionStorage })])).toEqual(["", true, [], "{}"]);
+  expect(seen.some((s) => s.includes("gsi/client"))).toBe(false);
+});
+
 test("a page without an id at Google says so", async ({ page }) => {
   await page.goto("./"); await expect(page.locator("#newSong")).toBeVisible(); await expect(page.locator("#welcomeSync")).toHaveCount(0);
   await page.locator("#newSong").click(); await expect(page.locator("#driveState")).toHaveCount(0); await main(page).click();

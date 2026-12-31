@@ -31,7 +31,7 @@ async function fresh() { await actions.newSong(); desk.welcome = false; }
         <button id="newSong" ref="first" type="button" class="go" @click="fresh"><AppIcon name="add" /><span><b>{{ t("song.new") }}</b><small>{{ t("welcome.newText") }}</small></span></button>
         <button type="button" @click="actions.pickFile()"><AppIcon name="import" /><span><b>{{ t("welcome.file") }}</b><small>{{ t("welcome.fileText") }}</small></span></button>
         <button id="welcomeHelp" type="button" @click="desk.help = 'quick-start'"><AppIcon name="help" /><span><b>{{ t("help.begin") }}</b><small>{{ t("help.beginText") }}</small></span></button>
-        <button v-if="CLIENT" id="welcomeSync" type="button" :data-sync="files.sync.mode" @click="signedOut ? connect() : (desk.settings = 'sync')"><AppIcon name="cloud" /><span aria-live="polite"><b>{{ files.sync.mode === "off" ? t("sync.connect") : `${t("sync.drive")}: ${t(`syncMode.${files.sync.mode}`)}` }}</b><small>{{ t("welcome.syncText") }}</small></span></button>
+        <button v-if="CLIENT" id="welcomeSync" type="button" :data-sync="files.sync.mode" @click="signedOut ? connect(true) : (desk.settings = 'sync')"><AppIcon name="cloud" /><span aria-live="polite"><b>{{ files.sync.mode === "off" ? t("sync.connect") : `${t("sync.drive")}: ${t(`syncMode.${files.sync.mode}`)}` }}</b><small>{{ t("welcome.syncText") }}</small></span></button>
       </div>
       <template v-if="songs.length">
         <h2>{{ t("welcome.recent") }}</h2>
