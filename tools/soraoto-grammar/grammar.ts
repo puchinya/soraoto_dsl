@@ -155,7 +155,7 @@ export function generate(g: Grammar, start: string, random: () => number, depth:
 
 /** Spellings of each terminal for random texts. */
 export const samples: Record<string, string[]> = {
-  STRING: ['"a"', '"x | y"'], NAME: ["Lead", "Room", "x", "f", "Swing", "map", "歌"], KEY_NAME: ["gain", "mode", "tuning", "key"], WORD: ["gain", "mode", "x", "key", "chord"],
+  STRING: ['"a"', '"x | y"'], NAME: ["Lead", "Room", "x", "f", "Swing", "map", "歌"], KEY_NAME: ["gain", "mode", "tuning", "key"], CLIP_KEY: ["gain", "stretch", "loop"], WORD: ["gain", "mode", "x", "key", "chord"],
   PATH: ["SuperSynth.ep_keys", "Lead", "close", "Drums.Kick"], CONTROL: ["sound.cutoff", "effects.EQ.band1_gain", "send.Hall"], TARGET: ["Lead.gain", "Lead.sound.cutoff"], LYRICS_OF: ["Vocal.lyrics"], LANE: ["Kick", "HatOpen", "x"], REF: ["$x", "$riff"],
   SIGNED: ["1", "-3db", "+2", "0.5", "50%"], NUMBER: ["1", "3db", "0.5", "50%"], FRACTION: ["1/8", "4/4", "1/8d"], INT: ["4"], BAR_RANGE: ["4", "3..4"], POSITION: ["2.3", "1.1+1/32"],
   KEY: ["A.major", "Bb.minor"], PITCH: ["c4", "bb3", "c-1"], PITCH_REL: ["c4", "f#", "bb", "d"], TONE: ["root2", "fifth", "bass"], CHORD: ["A", "F#m7", "N.C.", "E7/G#", "V/vi", "6m", "C6/9"],
@@ -171,6 +171,7 @@ export const exampleTexts = () => documents.flatMap((file) => [...readFileSync(f
 // Spellings that the examples do not show.
 export const cases: [rule: string, valid: string[], invalid: string[]][] = [
   ["kept", ["slots { }", 'slots { models { } takes { "a": "b" "c": "d" } }', "files { }"], ["slots { models }", 'slots { "a": "b" }', "slots models { }"]],
+  ["audio", ['{ 1.1 "a" { gain: -2db warp { 0.6s: 1/4 1.2s: 1/2 } loop { repeat: 2 } } }', '{ 1.1 "a" { warp { } } }'], ['{ 1.1 "a" { warp: 1 } }', '{ 1.1 "a" { warp { 0.6s } } }']],
   ["pattern", [
     "{ c4:2{gate:0.8} e:2 | }", "{ @8 e4{technique: hammer} f5:2>!0.8{grace: e5}*2 bb4 b [c4 e g]:2*8 root2 fifth chord:2 | }", "{ voicing:close(c4) @4 chord:2 e:2 | }", "{ voicing: open(@8 | c4 | )*2 }", "{ voicing: $x(@8 | c4 | )*2 }", "{ voicing: c4..$x(c4 | )*2 }", "{ c4{ pitch_curve: curve { 0st -> 2st:3 ~ 1st } gate: 0.5 }*2 d{pitch_curve:$up} | }",
     "{ Kick:x... | }", "{ $groove Snare: ....X..g.r.f.... | %*3 | bar 4 { @16 Snare: xxxx.... ....xxxx | } }", "{ @8 c4/* a /* b */ c */ d // e\n | }",
