@@ -15,12 +15,12 @@ async function added(page: Page) {
   await ask.locator(".go").click(); await expect(page.locator(".dock .head")).toContainText(`› ${name}`); await page.locator("[data-tab=sound]").click();
 }
 /** The wasm with another text in its archive, which is stored as it is. */
-function changed(from: string, to: string) {
+function changed(from: string, to: string, file = "ui/main.soraotoui") {
   const out = Buffer.from(SKETCH), at = out.lastIndexOf(from);
   expect(at).toBeGreaterThan(0); expect(to.length).toBe(from.length);
   out.write(to, at);
   // The sums of the file in its own header and in the list of the archive.
-  const name = Buffer.from("ui/main.soraotoui"), head = out.lastIndexOf(name, at) - 30, size = out.readUInt32LE(head + 22), body = out.subarray(head + 47, head + 47 + size);
+  const name = Buffer.from(file), head = out.lastIndexOf(name, at) - 30, size = out.readUInt32LE(head + 22), body = out.subarray(head + 30 + name.length, head + 30 + name.length + size);
   let c = ~0; for (const b of body) { c ^= b; for (let i = 0; i < 8; i++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; }
   out.writeUInt32LE(~c >>> 0, head + 14); out.writeUInt32LE(~c >>> 0, out.indexOf(name, at) - 30);
   return out;
@@ -261,6 +261,19 @@ test("what a plugin is and its licenses can be read without the network", async 
   await page.locator('[data-plugin-id="net.puchinya.soraotodsl.soraoto-synth"] > button').first().click(); await expect(parts).toHaveCount(3); await parts.nth(1).locator("summary").focus(); await page.keyboard.press("Enter");
   await expect(parts.nth(1)).toContainText("Alexander Holm"); await expect(parts.nth(1).locator("pre")).toContainText("Attribution 3.0 Unported"); await expect(parts.nth(2)).toContainText("Rust standard library (MIT)");
   await page.setViewportSize({ width: 390, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); await button(about, "Close").click();
+});
+
+test("the guide of an instrument is formatted", async ({ page }) => {
+  await open(page); await show(page, "Keys"); await button(device(page, "SoraotoSynth"), "About SoraotoSynth").click(); const about = page.locator("dialog.ask"), guide = about.locator(".guide");
+  await expect(guide.locator("h3").first()).toHaveText("Instruments by name"); await expect(guide.locator("table").first().locator("th")).toHaveText(["Family", "Presets"]); await expect(guide.locator("pre").first()).toContainText("track Pad {"); await expect(guide).not.toContainText("```");
+  for (const width of [900, 390]) { await page.setViewportSize({ width, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); }
+});
+
+test("a guide from anyone cannot bring HTML or scripts", async ({ page }) => {
+  const was = "Smooth lists sound soft. A jump between two neighbours adds brightness.";
+  await open(page, changed(was, "<img src=x onerror=document.title='broken'> [a](javascript:alert)".padEnd(was.length), "docs/guide.md"));
+  await show(page, "Lead"); await button(device(page, "Sketch"), "About Sketch").click(); const guide = page.locator("dialog.ask .guide");
+  await expect(guide.locator("p").last()).toContainText("<img src=x onerror="); await expect(guide.locator("img, a")).toHaveCount(0); expect(await page.title()).not.toBe("broken");
 });
 
 test("an effect inside the player has the license of the player", async ({ page }) => {

@@ -21,6 +21,8 @@ Once finished, it appears under **User** and works offline. When a newer version
 
 It appears under **User**. Use it like the standard ones, as an [instrument](sounds.md) or an [effect](effects.md).
 
+Click :icon-info: on the card to read about the vendor and the license. If the plugin comes with a guide to its use, you can read it there, too.
+
 > [!CAUTION]
 > Only plugins made for soraoto can be added here. To use VST3 and Audio Unit instruments, [connect the sound server](sound-server.md#vst). Use only plugins from a source that you know.
 

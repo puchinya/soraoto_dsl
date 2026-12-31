@@ -2,6 +2,7 @@
 import { nextTick, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useDesk } from "../stores/desk.ts";
+import GuideText from "./GuideText.vue";
 
 const { t } = useI18n(), desk = useDesk(), box = ref<HTMLDialogElement>(), wrong = ref(""), values = reactive<Record<string, string>>({});
 watch(() => desk.question, async (question) => {
@@ -28,6 +29,7 @@ const text = (value: string | number) => String(value);
     <form v-if="desk.question" @submit.prevent="send">
       <h2 id="askTitle">{{ desk.question.title }}</h2>
       <p v-if="desk.question.text">{{ desk.question.text }}</p>
+      <GuideText v-if="desk.question.guide" :text="desk.question.guide" />
       <section v-if="desk.question.terms" class="licenses terms"><h3>{{ t("server.terms") }}</h3>
         <details v-for="(l, i) in desk.question.terms" :key="i" open><summary>{{ l.title }}</summary><p v-if="l.url"><a :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.url }}</a></p><pre tabindex="0" :aria-label="l.title">{{ l.text }}</pre></details>
       </section>
