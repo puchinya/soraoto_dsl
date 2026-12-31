@@ -1,6 +1,6 @@
 // The compiler: a song as text becomes a song with every note in its place (spec §32, §33, §19).
 import type * as A from "./ast.ts";
-import { clipOf, compOf, type FindAudio, type PlacedClip } from "./audio.ts";
+import { barsAt, clipOf, compOf, type FindAudio, type PlacedClip, positionInSong, takesOf } from "./audio.ts";
 import { between, curveBars, type Piece, pieces, placed, valueAt } from "./automation.ts";
 import type { Catalog, CatalogEntry } from "./catalog.ts";
 import { keyOf, moved, movedChord, SCALE_NAMES } from "./chords.ts";
@@ -186,6 +186,7 @@ export function compile(source: string, options: Options): { song: Song; diagnos
     for (const part of p.model.parts.values()) {
       const { text: name } = part.node.name, track = mix.tracks.get(name);
       if (!track) { say("unknown", mix.channels.has(name) ? `${name} is not a track, so it has no notes` : `There is no track ${name}${hint(name, mix.tracks.keys())}`, part.node.name); continue; }
+      if (track.linear) { say("place", `${name} has its audio in the track, at places of the song. A section cannot have a part for it`, part.node.name); continue; }
       const { family } = player(track), dynamics = curve(p, `${name}.dynamics`, true, strength);
       const expanded = attempt(scope, part.node, () => expand(part, {
         ...p, part: name, attributes: (settings, s) => attributes(settings, family, s, context), ...(dynamics && { dynamics: (t: Ratio) => (valueAt(dynamics, t) as number | undefined) ?? LEVELS.mf }),
@@ -287,6 +288,27 @@ export function compile(source: string, options: Options): { song: Song; diagnos
     }, undefined);
   });
   for (const { channel, target, segments } of targets.values()) channel.automation.push({ target, segments });
+
+  // Audio at places of the song
+  for (const track of mix.tracks.values()) if (track.linear && song.sections.length) {
+    const t = tracks.get(track.name)!;
+    const placeOf = (at: A.Atom) => positionInSong(at.text, song) ?? fail(scope, at, "bars", `The song has no place ${at.text}`);
+    const placed = (list: A.Take["items"]) => list.flatMap((clip): PlacedClip[] => (clip.kind === "clip" ? attempt(scope, clip, () => [{ at: placeOf(clip.at), clip, scope }], undefined) ?? [] : []));
+    const clip = ({ at, clip }: PlacedClip) => attempt(scope, clip, () => {
+      const { section, bar, beat } = barsAt(song, at), p = all[song.sections.indexOf(section)];
+      context.place = { ...place(p, song.start, key && moved(key, p.transpose)), bar, beat };
+      const c = clipOf({ at, clip, scope }, at, options.audio ?? (() => undefined), context);
+      if (at.compare(song.end) < 0) return c;
+      say("bars", `This begins at ${clip.at.text}, after the end of the song, so nobody hears it`, clip.at, "warning");
+      return undefined;
+    }, undefined);
+    for (const node of track.linear) attempt(scope, node, () => {
+      if (track.sounds) return fail(scope, node, "place", `${track.name} has a sound:, so it cannot play audio. Give the audio a track without one`);
+      if (node.kind === "audio") { const list = placed(node.items); if (room(node, list.length)) t.clips.push(...list.flatMap((c) => clip(c) ?? [])); return; }
+      const found = takesOf(node, scope, placed, placeOf);
+      if (room(node, found.rows.length + found.takes.reduce((n, x) => n + x.clips.length, 0))) t.comps.push(compOf(found, ZERO, clip, context));
+    }, undefined);
+  }
 
   for (const { track, lane, at } of mix.lanes) if (!lanes.get(track)?.has(lane)) say("unknown", `${track} never plays ${lane}${hint(lane, lanes.get(track) ?? [])}`, at);
   for (const { tails, voices, player, ...t } of tracks.values()) {

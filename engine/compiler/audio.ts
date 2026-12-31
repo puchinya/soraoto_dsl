@@ -2,7 +2,7 @@
 import type * as A from "./ast.ts";
 import { hint } from "./diagnostics.ts";
 import { Ratio, ratio, ZERO, noteLength } from "./ratio.ts";
-import type { AudioInfo, Clip, Comp, Fade } from "./song.ts";
+import type { AudioInfo, Clip, Comp, Fade, Song } from "./song.ts";
 import { type Context, describe, evaluate, fail, inBeats, plain, type Scope, type Value, valued } from "./values.ts";
 
 /** What a file has, why it cannot be used, or undefined when there is none. */
@@ -22,6 +22,24 @@ export function positionOf(text: string, bar: Ratio, beat: Ratio, bars: number):
   const [, b, step, sign, more] = text.match(/^(\d+)\.(\d+)(?:([+-])(.+))?$/)!, moved = more ? noteLength(more) : ZERO, inside = beat.times(ratio(Number(step) - 1));
   const start = bar.times(ratio(Number(b) - 1)).plus(inside).plus(sign === "-" ? new Ratio(-moved.n, moved.d) : moved);
   return !Number(b) || !Number(step) || inside.compare(bar) >= 0 || start.n < 0 || start.compare(bar.times(ratio(bars))) >= 0 ? undefined : start;
+}
+
+type Bars = Pick<Song, "sections" | "meters">;
+/** The section that plays at a place, or the one next to it, and the length of its bar and beat. */
+export function barsAt(song: Bars, at: Ratio) {
+  const section = song.sections.findLast((s) => s.start.compare(at) <= 0) ?? song.sections[0], meter = song.meters.findLast((m) => m.at.compare(section?.start ?? ZERO) <= 0);
+  const beat = ratio(4, meter?.denominator ?? 4);
+  return { section, bar: beat.times(ratio(meter?.numerator ?? 4)), beat };
+}
+/** The place of `bar.beat` in the song (spec §41.1), or undefined where there is none. The last meter goes on after the end. */
+export function positionInSong(text: string, song: Bars & Pick<Song, "start">): Ratio | undefined {
+  const [, b, step] = text.match(/^(\d+)\.(\d+)/)!, number = Number(b), section = song.sections.findLast((s) => s.startBar <= number);
+  if (!section || !Number(step)) return;
+  const { bar, beat } = barsAt(song, section.start);
+  if (beat.times(ratio(Number(step) - 1)).compare(bar) >= 0) return;
+  const [, sign, more] = text.match(/([+-])(.+)$/) ?? [], moved = more ? noteLength(more) : ZERO;
+  const at = section.start.plus(bar.times(ratio(number - section.startBar))).plus(beat.times(ratio(Number(step) - 1))).plus(sign === "-" ? new Ratio(-moved.n, moved.d) : moved);
+  return at.compare(song.start) < 0 ? undefined : at;
 }
 
 /** The clip with its file. `start` is its place in the song. */
