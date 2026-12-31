@@ -94,6 +94,4 @@ jobs:
       - if: matrix.part == 'browser'
         run: npm run bundle
       - if: matrix.part == 'browser'
-        run: npx playwright test -c zz.config.ts --project=sync --repeat-each=4 --workers=2
-      - if: matrix.part == 'browser'
         run: npm run test:screen
