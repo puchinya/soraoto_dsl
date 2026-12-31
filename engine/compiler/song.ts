@@ -79,6 +79,8 @@ export interface Clip {
   formant: number;
   /** `count` has the first pass in it, and may be infinite. */
   loop?: { from: number; to: number; count: number; crossfade: number };
+  /** Places of the file, and the beats after the start of the clip where they are heard, in the order in which they sound. */
+  warp?: { source: number; target: Ratio; at: Source }[];
   fadeIn?: Fade;
   fadeOut?: Fade;
   sources: Source[];

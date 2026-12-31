@@ -12,9 +12,9 @@ import IconButton from "./IconButton.vue";
 import type { Block } from "./clipDrawing.ts";
 
 /** What the chosen clips say, for all of them at once. Folded, only the button that opens it is left. */
-const { clips, gain, inRange } = defineProps<{ clips: readonly Block[]; /** Decibels, or null for several. */ gain: number | null; /** Whether gain, mute and reverse change a chosen range only. */ inRange: boolean }>();
+const { clips, gain, inRange, mark } = defineProps<{ /** Where the chosen marker is. */ mark: string | null; clips: readonly Block[]; /** Decibels, or null for several. */ gain: number | null; /** Whether gain, mute and reverse change a chosen range only. */ inRange: boolean }>();
 const emit = defineEmits<{
-  set: [settings: Setting[]]; place: [text: string]; length: [text: string | null]; loop: [text: string | null]; turn: [what: "mute" | "reverse"];
+  set: [settings: Setting[]]; place: [text: string]; length: [text: string | null]; loop: [text: string | null]; turn: [what: "mute" | "reverse"]; mark: [text: string | null];
   /** While the slider moves, and at the end of it. */ gain: [db: number, done: boolean];
 }>();
 const { t } = useI18n(), desk = useDesk(), files = useLibrary(), open = computed(() => files.settings.details), one = computed(() => (clips.length === 1 ? clips[0] : null)), more = ref(false);
@@ -51,6 +51,7 @@ const level = (text: string | null) => { const db = text === null ? 0 : parseFlo
     <template v-else>
       <p v-if="one && !whole(one)" class="warn">{{ t("audio.missing") }}</p>
       <template v-if="one">
+        <template v-if="mark !== null"><FormField :label="t('audio.mark')" :value="mark" hint="1.1" @change="emit('mark', $event)" /><hr /></template>
         <FormField :label="t('audio.at')" :value="textOf(desk.source, one.clip.at)" hint="1.1" @change="$event && emit('place', $event)" />
         <FormField :label="t('audio.length')" :value="length" :hint="t('audio.lengthHint')" @change="emit('length', $event)" />
       </template>

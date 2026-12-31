@@ -44,6 +44,7 @@ To play this example, the song needs `verse.wv` and `shout.wv`. `Vocal` has no `
 | `loop { … }` | Repeats a part of it | No repeat |
 | `source_tempo` | The tempo of the file. With it, the sound follows the tempo of the song | Does not follow |
 | `stretch` | How many times as long it gets, 0.5 to 2 | `1` |
+| `warp { … }` | Sets the beats on which sounds play | Nothing moves |
 | `transpose` | Moves the pitch by semitones, `-12st` to `12st` | `0st` |
 | `formant` | Makes a voice or an instrument deeper or brighter by semitones, `-12st` to `12st` | `0st` |
 | `fade_in { … }`, `fade_out { … }` | Rises at the start, falls at the end | No fade |
@@ -64,6 +65,21 @@ audio { 1.1 "audio/voice.wv" { stretch: 1.1  transpose: -2st  formant: 0.5st } }
 - Parts of a semitone work, too, as in `0.3st`.
 - With `transpose` alone a voice keeps its character. `formant` changes that.
 - The times of `loop` are times in the file. Fades and `length` count in the changed sound.
+
+## warp {#warp}
+
+Plays sounds of the file on the beats that you choose. [Fix the timing of sounds](audio-clips.md#warp) shows how to do this on the screen.
+
+```syntax
+audio { 1.1 "audio/drums.wv" { warp { 0.63s: 1/4  1.21s: 1/2  8s: 4/1 } } }
+```
+
+- On the left is a time in the file, and on the right a length from the start of the clip. Here the sound at 0.63 s plays on the second beat.
+- Write both in the order in which they sound. With `reverse: true` the largest time comes first.
+- The start of the clip does not move, and you do not write it.
+- After the last marker the sound goes on at its own speed, or at that of `source_tempo` or `stretch`. To fix the end, write the time of the end, too.
+- Each part between two markers gets 0.5 to 2 times as long at most. Anything else is an error.
+- In a `loop` each pass is moved in the same way.
 
 ## loop {#loop}
 

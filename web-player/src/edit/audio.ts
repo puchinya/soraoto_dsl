@@ -61,7 +61,7 @@ export const moveAudio = (clip: A.Clip, at: string): Change[] => (/^\d+\.\d+(?:[
 
 /** Blocks inside a clip, and what each of them cannot be without. */
 const NEEDS: Record<string, string> = { fade_in: "duration", fade_out: "duration", loop: "repeat" };
-const find = (s: A.Settings | undefined, name: string) => s?.items.find((i): i is A.Setting => i.kind === "setting" && i.name.text === name);
+const find = (s: A.Clip["settings"], name: string) => s?.items.find((i): i is A.Setting<A.Warp> => i.kind === "setting" && i.name.text === name);
 /** The value of `gain`, or of `fade_in.duration`. */
 export function valueIn(clip: A.Clip, path: string): A.Span | undefined {
   const [word, key] = path.split("."), v = find(clip.settings, word)?.value;
@@ -71,9 +71,9 @@ export function setAudio(source: string, clip: A.Clip, path: string, text: strin
   const [word, key] = path.split("."), { settings } = clip, found = find(settings, word), block = key && found?.value.kind === "settings" ? found.value : undefined;
   if (key && block && (text !== null || (key !== NEEDS[word] && block.items.length > 1))) return putIn(source, block, key, text);
   if (text === null) return key && block && key !== NEEDS[word] && !find(block, key) ? [] : settings ? putIn(source, settings, word, null, clip) : [];
-  const said = key ? `${word} { ${key}: ${text} }` : `${word}: ${text}`;
+  const said = key ? `${word} { ${key}: ${text} }` : word === "warp" ? `warp ${text}` : `${word}: ${text}`;
   if (!settings) return insert(clip.to, ` { ${said} }`);
-  if (!key) return putIn(source, settings, word, text);
+  if (!key && (found || word !== "warp")) return putIn(source, settings, word, text);
   const last = settings.items.at(-1);
   return last ? insert(last.to, `  ${said}`) : replace(settings, `{ ${said} }`);
 }

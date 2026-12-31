@@ -100,7 +100,10 @@ export type Common =
   | Span & { kind: "audio"; items: (Clip | Bad)[] }
   | Takes;
 export type FreeNote = Span & { kind: "free_note"; at: Atom; sound: Pitch | Stack | Word & { kind: "lane" }; length: Atom; strength?: Word; attributes?: Attributes };
-export type Clip = Span & { kind: "clip"; at: Atom; file: Text; settings?: Settings };
+export type Clip = Span & { kind: "clip"; at: Atom; file: Text; settings?: Settings<Warp> };
+/** Markers that say where places of a file are heard (spec §64.6). */
+export type Warp = Span & { kind: "warp"; items: (WarpMarker | Bad)[] };
+export type WarpMarker = Span & { kind: "marker"; source: Expr; target: Expr };
 export type Takes = Span & { kind: "takes"; items: (Take | Comp | Span & { kind: "crossfade"; value: Expr } | Bad)[] };
 export type Take = Span & { kind: "take"; name: Word; items: (Clip | Bad)[] };
 /** `take` is `_` for silence. */

@@ -255,6 +255,41 @@ test("a clip is split at its transients", async ({ page }) => {
   await page.keyboard.press("Escape"); await drag(1, 3, waves); await does("Split at transients"); await makes(3); await roll(page).focus(); await page.keyboard.press("Enter"); await expect.poll(clips).toHaveLength(3);
 });
 
+test("the sounds of a clip are warped to the beat", async ({ page }) => {
+  // Eight hits that are a half beat apart, 40 ms late from the second one on.
+  const hit = (i: number) => Math.floor((i - 960) / 12000), beat = (i: number) => { const n = hit(i), t = (i - 960 - n * 12000) / RATE; return n < 0 || n > 7 ? 0 : 0.7 * Math.sin(2 * Math.PI * 200 * t) * Math.exp(-30 * t); };
+  const bar = page.getByRole("group", { name: "Warp" }), state = page.locator(".audio-tools .state"), written = async () => /warp \{([^}]*)\}/.exec((await page.locator(".cm-content").innerText()).replaceAll("\u00a0", " "))?.[1].trim().split(/\s{2,}|\n\s*/) ?? [], undo = async () => { await roll(page).focus(); await page.keyboard.press("ControlOrMeta+z"); };
+  await page.setViewportSize({ width: 1680, height: 1150 });
+  await cell(page, "A/Voice").click({ button: "right" }); await choose(page, () => item(page, "Add an audio file"), await file("beat.wav", { channels: 1, frames: 96_000, value: (i) => beat(i - 1920) })); await status(page, "Placed beat.wv");
+  const at = (n: number) => 0.12 + n / 2, sound = async () => floats((await exported(page, { "Bit depth": "32" })).bytes), before = await sound();
+  await tool(page, "Warp").click(); await expect(bar).toContainText("No markers");
+  const { x, name, waves: low, drag } = await pointer(page), high = name + 30;
+  // One marker, on the sound that is next to the press. It moves nothing.
+  await page.mouse.click(x(at(2)), high); await expect(bar).toContainText("1 marker(s)"); await expect(state).toHaveText(/^Marker 1\.2\+\S+$/); await expect.poll(async () => (await written()).length).toBe(2);
+  const plain = await sound(); expect(before.reduce((m, v, i) => Math.max(m, Math.abs(v - plain[i])), 0)).toBeLessThan(1e-6);
+  await undo(); await expect.poll(written).toEqual([]);
+  // Below, its neighbours are held too. The end of the clip stays.
+  await drag(at(2), 1.02, low); await expect(bar).toContainText("3 marker(s)"); await expect(state).toHaveText(/^Marker 1\.2 {2}[+−]\d+ms$/); await expect.poll(written).toContainEqual(expect.stringMatching(/: 1\/4$/)); expect((await written()).at(-1)).toMatch(/: 1\/1$/);
+  await page.screenshot({ path: "node_modules/.cache/warp.png" });
+  const made = await written(); await drag(1, 3.5, high); await expect.poll(written).not.toEqual(made); await expect(state).toHaveText(/^Marker/); await undo(); await expect.poll(written).toEqual(made); await expect(bar).toContainText("3 marker(s)");
+  await page.waitForTimeout(700); await page.mouse.dblclick(x(1), high); await expect(bar).toContainText("2 marker(s)"); await undo(); await expect.poll(written).toEqual(made);
+  await page.mouse.click(x(1), high, { button: "right" }); await item(page, "Back to its own timing"); await expect.poll(written).not.toEqual(made); await expect(bar).toContainText("3 marker(s)");
+  await bar.getByRole("button", { name: "Remove the warp" }).click(); await expect.poll(written).toEqual([]);
+  // By keys alone.
+  await roll(page).focus(); await page.keyboard.press("ArrowRight"); await expect(state).toHaveText(/^Sound at/); await page.keyboard.press("Enter"); await expect(bar).toContainText("1 marker(s)"); await page.keyboard.press("Alt+ArrowRight"); await expect(state).toHaveText(/\+\d+ms$/); await page.keyboard.press("Delete"); await expect.poll(written).toEqual([]);
+  // The field of the marker.
+  await page.mouse.click(x(at(4)), high); await put(page, "Marker", "1.3"); await expect.poll(written).toContainEqual(expect.stringMatching(/: 1\/2$/)); await bar.getByRole("button", { name: "Delete the marker" }).click(); await expect.poll(written).toEqual([]);
+  // All at once, from the file. A second time changes nothing.
+  await bar.getByRole("combobox").selectOption("1/8"); await bar.getByRole("button", { name: "Quantize" }).click(); await expect(bar).toContainText(/Quantized [78] sound/); const even = await written(); await page.screenshot({ path: "node_modules/.cache/warp-even.png" });
+  await bar.getByRole("button", { name: "Quantize" }).click(); expect(await written()).toEqual(even);
+  // The hits are on the beats now.
+  const after = await sound(), loud = (l: Float32Array, second: number) => { const i = Math.round(second * RATE) * 2; return Math.max(...l.subarray(i, i + 960).map(Math.abs)); };
+  for (const n of [1, 2, 3, 5]) { expect(loud(before, n / 4)).toBeLessThan(0.2); expect(loud(after, n / 4)).toBeGreaterThan(0.2); }
+  // A split changes nothing that is heard.
+  await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await tool(page, "Scissors").click(); await page.mouse.click(x(2), high); await expect.poll(() => clipsIn(page)).toHaveLength(2);
+  const apart = await sound(); expect(apart.length).toBe(after.length); expect(after.reduce((m, v, i) => Math.max(m, Math.abs(v - apart[i])), 0)).toBeLessThan(0.01);
+});
+
 test("takes are swiped into a comp, edited and flattened", async ({ page }) => {
   const code = page.locator(".cm-content"), comp = async () => /comp \{.*\}/.exec((await code.innerText()).replaceAll("\u00a0", " "))?.[0], takes = page.getByRole("application", { name: "Take editor" });
   await page.setViewportSize({ width: 1680, height: 1150 });

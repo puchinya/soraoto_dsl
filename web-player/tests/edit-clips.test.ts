@@ -32,6 +32,8 @@ test("a clip that is cut sounds as before", () => {
     ['1.1 "a.wv"'], ['1.2 "a.wv" { source_start: 1s  source_end: 9s }'], ['1.1 "a.wv" { reverse: true  source_start: 1s  length: 7/4 }'], ['1.1 "a.wv" { stretch: 1.25  transpose: 2st }'], ['1.1 "a.wv" { source_tempo: 90 }'],
     ['1.1 "a.wv" { length: 5/2 }', "tempo: 60", "tempo { 60 -> 110 | % | % | % | }"],
     ['1.1 "a.wv" { source_end: 2s  loop { repeat: 5 } }'], ['1.1 "a.wv" { source_start: 1s  source_end: 5s  loop { source_start: 2s  source_end: 4s  repeat: 4 } }'], ['1.1 "a.wv" { source_start: 1s  source_end: 5s  reverse: true  loop { source_start: 2s  source_end: 4s  repeat: 4 } }'],
+    ['1.1 "a.wv" { warp { 1.2s: 1/4  3.1s: 3/4  10s: 10/4 } }'], ['1.1 "a.wv" { source_start: 1s  warp { 2.2s: 1/4  4.1s: 3/4 } }'], ['1.1 "a.wv" { reverse: true  source_tempo: 70  warp { 8.8s: 1/4  6.9s: 3/4 } }'], ['1.1 "a.wv" { warp { 1.2s: 1/4  3.1s: 3/4 } }', "tempo: 60", "tempo { 60 -> 70 | % | % | % | }"],
+    ['1.1 "a.wv" { source_end: 2s  loop { repeat: 5 }  warp { 1.2s: 1/4  2s: 2/4 } }'], ['1.1 "a.wv" { source_start: 1s  source_end: 5s  loop { source_start: 2s  source_end: 4s  repeat: 4 }  warp { 2s: 1/4  3.3s: 2/4  4s: 3/4 } }'], ['1.1 "a.wv" { source_start: 1s  source_end: 5s  reverse: true  loop { source_start: 2s  source_end: 4s  repeat: 4 }  warp { 4s: 1/4  3.3s: 2/4  2s: 3/4 } }'],
     ['1.1 "a.wv" { length: 13/4  loop { source_start: 1s  source_end: 4s  repeat: infinite } }'],
   ] as const) {
     const source = SONG(clip, top, more), { song, placed: [one] } = read(source), want = sounding(source, BEATS);
@@ -109,4 +111,20 @@ test("silence is found in the level of a file", () => {
 test("a clip text gets its settings alone", () => {
   assert.equal(clipText('1.1 "a.wv" // the best', "2.1", [["gain", "1db"]]), '2.1 "a.wv" { gain: 1db }');
   assert.equal(clipText('1.1 "a.wv" { gain: $loud /* as it was */ }', null, [["mute", "true"]]), '1.1 "a.wv" { gain: $loud  mute: true /* as it was */ }');
+});
+test("the markers of a clip follow what is made of it", () => {
+  const near = (got: number[][], want: number[][], why: string) => got.forEach((g, i) => assert.ok(g.length === want[i].length && g.every((x, k) => Math.abs(x - want[i][k]) < 0.011), `${why}, beat ${BEATS[i]}: ${g} is not ${want[i]}`));
+  for (const clip of ['1.1 "a.wv" { warp { 1.2s: 1/4  3.1s: 3/4  10s: 10/4 } }', '1.1 "a.wv" { warp { 1.2s: 1/4  3.1s: 3/4 } }', '1.1 "a.wv" { reverse: true  warp { 8.8s: 1/4  6.9s: 3/4 } }']) {
+    const source = SONG(clip), { song, placed: [one] } = read(source), want = sounding(source, BEATS), apart = put(source, new Map([[0, cut(song, one, [ratio(2), ratio(3), ratio(7)])]])), now = read(apart), j = joined(now.song, now.placed)!;
+    const back = applied(apart, putPieces(apart, WHERE, new Map([[j.keep, [{ at: null, settings: j.settings }]], ...j.drop.map((n) => [n, []] as [number, []])])));
+    near(sounding(back, BEATS), want, `joined ${clip}`); assert.equal(read(back).placed.length, 1);
+    assert.equal(read(back).placed[0].sounds.warp!.length, one.sounds.warp!.length, `a join leaves no marker behind\n${back}`);
+    // Backwards, the sounds are as far from the end as they were from the start.
+    const turn = put(source, new Map([[0, cut(song, one, []).map((p) => turned(p, one.sounds))]])), end = one.beats;
+    BEATS.filter((b) => b < end).forEach((b) => { const [[x], [y]] = [sounding(source, [b])[0], sounding(turn, [end - b])[0]].map((l) => l); assert.ok(Math.abs(x - y) < 0.03, `${clip} at ${b}: ${x} and ${y}\n${turn}`); });
+  }
+  const source = SONG('1.1 "a.wv" { length: 1/2  warp { 1.2s: 1/4  3.1s: 3/4 } }'), { song, placed: [one] } = read(source);
+  assert.deepEqual(read(put(source, new Map([[0, cut(song, one, []).map((p) => repeated(p, one.sounds, 3))]]))).texts, ['1.1 "a.wv" { warp { 1.2s: 1/4  2.15s: 1/2 }  source_end: 2.15s  loop { repeat: 3 } }']);
+  const many = applied(source, putPieces(source, WHERE, new Map([[0, [{ at: null, settings: [["warp", "{ 1s: 1/8  2s: 1/4  3s: 3/8  4s: 1/2  5s: 5/8 }"]] }]]])));
+  assert.ok(many.includes('      1.1 "a.wv" { length: 1/2  warp {\n        1s: 1/8  2s: 1/4  3s: 3/8  4s: 1/2\n        5s: 5/8\n      } }\n'), many);
 });

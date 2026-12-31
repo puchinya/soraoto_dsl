@@ -9,6 +9,7 @@ import { MASTER } from "./mix.ts";
 import type { Ratio } from "./ratio.ts";
 import type { AudioInfo, Channel, Clip, Comp, Control, Device, Envelope, Fade, Level, Lfo, Lyric, Performance, Segment, Song, Tap, Track } from "./song.ts";
 import { type SlotFiles, stateBytes } from "./state.ts";
+import { MOST_STEPS, type Pace, stepsOf, takenAt } from "./warp.ts";
 
 /** Something the engine cannot play as written. An error is left out of the plan, and the rest plays. */
 export type Problem = Omit<Diagnostic, "line" | "column">;
@@ -55,7 +56,7 @@ export function partsOf({ rows, crossfade }: Pick<Comp, "rows" | "crossfade">, s
   return starts.map(({ take, from }, i) => ({ take, from, to: end(i), rise: half[i], fall: half[i + 1] ?? 0 }));
 }
 /** Seconds of the fade where a file is cut, and how far two places may be from each other and still be the same one. */
-const CUT = 0.003, SAME = 1e-4;
+const CUT = 0.003, SAME = 1e-4, /** Seconds that the digits of written times may move a sound. It is less than a tenth of a sample. */ DIGITS = 2e-6;
 /** The place in its file, in seconds, where a clip is after it used `taken` seconds of sound. A pass that is over is at the end of its loop. */
 export function placeIn({ from, to, reverse, loop }: Pick<Clip, "from" | "to" | "reverse" | "loop">, taken: number): number {
   const place = (s: number) => (reverse ? to - s : from + s);
@@ -394,19 +395,44 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     const { loop } = c, most = loop && Math.ceil(map.at(-1)![1] / (loop.to - loop.from)) + 1;
     return { from: c.from, to: c.to, reverse: c.reverse, loop: loop ? [loop.from, loop.to, Math.min(loop.count, most!), loop.crossfade] : null, seconds: round(seconds), map, transpose: c.transpose, formant: c.formant };
   };
+  const paceAt = (at: number): Pace => { const begin = clock(at, 0); return { seconds: (beats) => clock(at + beats, 0) - begin, beats: (seconds) => clock(begin + seconds, 1) - at }; };
+  const speed = ([a, b]: [number, number], [x, y]: [number, number]) => (y - b) / (x - a);
+  /** Where the speed stays, there is nothing to say. */
+  const straight = (places: AudioChange["map"]) => places.filter((p, i) => !i || i === places.length - 1 || Math.abs(speed(places[i - 1], p) - speed(p, places[i + 1])) > 1e-7);
+  /** The same for written times, which have six digits. No place gets further from where it was than they allow. */
+  const level = (places: AudioChange["map"]) => {
+    const out = [places[0]];
+    for (let i = 1, left: AudioChange["map"] = []; i < places.length; i++) {
+      const from = out.at(-1)!, next = places[i + 1];
+      if (next && [...left, places[i]].every(([a, b]) => Math.abs(from[1] + (a - from[0]) * speed(from, next) - b) < DIGITS)) left.push(places[i]); else { out.push(places[i]); left = []; }
+    }
+    return out;
+  };
   /** What happens to the sound of a clip from a beat on, nothing, or null when that is an error. */
   const changeOf = (c: Clip, at: number, seconds: number): AudioChange | undefined | null => {
     const begin = clock(at, 0), own = c.sourceTempo?.bpm, to = clock(begin + seconds, 1);
     let map: AudioChange["map"] = [[0, 0], [round(seconds), round(seconds / c.stretch)]];
-    if (own) {
+    if (c.warp) {
+      const pace = paceAt(at), end = to - at, steps = stepsOf(c, pace, end - 1e-9), places: AudioChange["map"] = [[0, 0]];
+      if (steps.length >= MOST_STEPS) { say(c.sources[0], "This loop goes round too often for a clip with warp", "error", "range"); return null; }
+      for (let i = 1; i < steps.length; i++) {
+        const a = steps[i - 1], b = steps[i], last = Math.min(b.beat, end);
+        // Along the beats, the speed also changes with the tempo.
+        for (const beat of [...(b.clock ? [] : marks!.map(([x]) => x - at).filter((x) => x > a.beat + 1e-4 && x < last - 1e-4)), last]) {
+          const place: [number, number] = [pace.seconds(beat), takenAt(steps.slice(i - 1, i + 1), pace, beat)], before = places.at(-1)!, longer = (place[0] - before[0]) / (place[1] - before[1]);
+          if (place[0] - before[0] < 1e-7) continue;
+          if (longer < 0.5 - 1e-4 || longer > 2 + 1e-4) { say(b.marker === undefined ? c.sourceTempo?.source ?? c.sources[0] : c.warp[b.marker].at, `The sound before this gets ${Number(longer.toFixed(2))} times as long, and 0.5 to 2 is possible`, "error", "range"); return null; }
+          places.push(place);
+        }
+      }
+      map = level(places).map(([made, taken]) => [round(made), round(taken)]);
+    } else if (own) {
       const places: AudioChange["map"] = [at, ...marks!.map(([b]) => b).filter((b) => b > at + 1e-4 && b < to - 1e-4), to].map((b) => [clock(b, 0) - begin, ((b - at) * 60) / own]);
-      const speed = ([a, b]: [number, number], [x, y]: [number, number]) => (y - b) / (x - a);
-      // Where the tempo stays, there is nothing to say.
-      map = places.filter((p, i) => !i || i === places.length - 1 || Math.abs(speed(places[i - 1], p) - speed(p, places[i + 1])) > 1e-7).map(([made, taken]) => [round(made), round(taken)]);
+      map = straight(places).map(([made, taken]) => [round(made), round(taken)]);
       const wrong = places.slice(1).map((p, i) => 1 / speed(places[i], p)).find((r) => r < 0.5 - 1e-6 || r > 2 + 1e-6);
       if (wrong !== undefined) { say(c.sourceTempo!.source, `At the tempo of the song this gets ${Number(wrong.toFixed(2))} times as long, and 0.5 to 2 is possible`, "error", "range"); return null; }
     }
-    if (map.length === 2 && Math.abs(map[1][0] - map[1][1]) < 1e-6 && !c.transpose && !c.formant) return undefined;
+    if (map.length === 2 && Math.abs(map[1][0] - map[1][1]) < (c.warp ? DIGITS : 1e-6) && !c.transpose && !c.formant) return undefined;
     return made(c, seconds, map);
   };
   let rest = 0;
@@ -419,7 +445,7 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
   const measure = (c: Clip) => {
     const at = beatOf(c.start), beats = c.length?.value ?? null, begin = clock(at, 0), own = c.sourceTempo?.bpm;
     /** Seconds after which the sound of the clip ends. */
-    const seconds = Math.min(own ? clock(at + (soundOf(c) * own) / 60, 0) - begin : soundOf(c) * c.stretch, beats === null ? Infinity : clock(at + beats, 0) - begin);
+    const seconds = Math.min(c.warp ? clock(at + stepsOf(c, paceAt(at), beats ?? Infinity).at(-1)!.beat, 0) - begin : own ? clock(at + (soundOf(c) * own) / 60, 0) - begin : soundOf(c) * c.stretch, beats === null ? Infinity : clock(at + beats, 0) - begin);
     const long = [c.fadeIn, c.fadeOut].filter((f): f is Fade => !!f && f.seconds > seconds + 1e-6);
     for (const f of long) say(f.source, `This fade is longer than the clip, which sounds for ${Number(seconds.toFixed(3))}s`, "error", "range");
     if (long.length || c.mute) return null;
@@ -427,22 +453,31 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     return change === null ? null : { at, beats, begin, seconds, change, taken: change?.map.at(-1)![1] ?? seconds, offset: 0 };
   };
   type Measured = NonNullable<ReturnType<typeof measure>>;
+  /** The maps of clips that go on with each other, as one. What is written of a cut has six digits, and that alone does not bend the speed there. */
+  const mapOf = (row: readonly { c: Clip; m: Measured }[]): AudioChange["map"] => {
+    const [{ c, m }] = row, cuts = new Set<number>(), out: AudioChange["map"] = [];
+    for (const x of row) {
+      const later = x.m.begin - m.begin, before = Math.abs(placeIn(x.c, 0) - placeIn(c, 0));
+      if (out.length) cuts.add(out.length - 1);
+      for (const [a, b] of (x.m.change?.map ?? [[0, 0], [x.m.seconds, x.m.taken]]).slice(out.length ? 1 : 0)) out.push([round(a + later), round(b + before)]);
+    }
+    for (const i of [...cuts].reverse()) { const [p, q, r] = out.slice(i - 1, i + 2); if (Math.abs(p[1] + (q[0] - p[0]) * speed(p, r) - q[1]) < DIGITS) out.splice(i, 1); }
+    return out;
+  };
   /** Measures clips. Those that go on with the same audio get one sound, so that a cut does not begin the change anew. */
   const measured = (list: readonly Clip[]) => {
     const all = list.map((c) => ({ c, m: measure(c) })), like = (a: Clip, b: Clip) => a.audio.sha256 === b.audio.sha256 && LIKE.every((k) => a[k] === b[k]) && a.sourceTempo?.bpm === b.sourceTempo?.bpm;
-    const open = all.filter((x): x is { c: Clip; m: Measured } => !!x.m?.change && !x.c.loop).sort((a, b) => a.m.begin - b.m.begin), done = new Set<Clip>();
+    const open = all.filter((x): x is { c: Clip; m: Measured } => !!x.m && !x.c.loop).sort((a, b) => a.m.begin - b.m.begin), done = new Set<Clip>();
     for (const first of open) {
       if (done.has(first.c)) continue;
       const { c, m } = first, row = [first], endOf = (x: Measured) => x.begin + x.seconds;
-      /** Where in the file the changed sound of the first clip is after some time. */
-      const placeOf = (x: Measured) => { const taken = c.sourceTempo ? ((x.at - m.at) * 60) / c.sourceTempo.bpm : (x.begin - m.begin) / c.stretch; return c.reverse ? c.to - taken : c.from + taken; };
       for (;;) {
-        const next = open.find((x) => !done.has(x.c) && !row.includes(x) && Math.abs(x.m.begin - endOf(row.at(-1)!.m)) < SAME && like(c, x.c) && Math.abs(placeIn(x.c, 0) - placeOf(x.m)) < SAME);
+        const next = open.find((x) => !done.has(x.c) && !row.includes(x) && Math.abs(x.m.begin - endOf(row.at(-1)!.m)) < SAME && like(c, x.c) && Math.abs(placeIn(x.c, 0) - placeIn(row.at(-1)!.c, row.at(-1)!.m.taken)) < SAME);
         if (!next) break;
         row.push(next);
       }
-      if (row.length === 1) continue;
-      const change = changeOf({ ...c, from: Math.min(...row.map((x) => x.c.from)), to: Math.max(...row.map((x) => x.c.to)) }, m.at, endOf(row.at(-1)!.m) - m.begin);
+      if (row.length === 1 || !row.some((x) => x.m.change)) continue;
+      const all = { ...c, from: Math.min(...row.map((x) => x.c.from)), to: Math.max(...row.map((x) => x.c.to)) }, seconds = endOf(row.at(-1)!.m) - m.begin, change = row.some((x) => x.c.warp) ? made(all, seconds, mapOf(row)) : changeOf(all, m.at, seconds);
       if (change) for (const x of row) { done.add(x.c); x.m.change = change; x.m.offset = x.m.begin - m.begin; }
     }
     return all;

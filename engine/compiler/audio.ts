@@ -12,7 +12,7 @@ export interface PlacedClip { at: Ratio; clip: A.Clip; scope: Scope }
 /** Takes as they are written, with their places in the section. */
 export interface PlacedComp { node: A.Takes; takes: { node: A.Take; clips: PlacedClip[] }[]; rows: { at: Ratio; node: A.CompRow }[]; crossfade?: A.Expr; scope: Scope }
 
-const KEYS = ["length", "source_start", "source_end", "gain", "mute", "reverse", "stretch", "source_tempo", "transpose", "formant", "loop", "fade_in", "fade_out"];
+const KEYS = ["length", "source_start", "source_end", "gain", "mute", "reverse", "stretch", "source_tempo", "transpose", "formant", "loop", "warp", "fade_in", "fade_out"];
 const CURVES = ["linear", "equal_power", "ease_in", "ease_out"] as const;
 /** A time may miss the end of a file by less than a sample. */
 const NEAR = 1e-6;
@@ -33,19 +33,22 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
   const seconds = info.frames / info.sampleRate;
 
   type Read = Record<string, (v: Value, at: A.Span) => void>;
-  const settings = (s: A.Settings, read: Read, blocks: Record<string, (s: A.Settings) => void> = {}) => {
+  const settings = (s: A.Settings<A.Warp>, read: Read, blocks: Record<string, (s: A.Settings) => void> = {}) => {
     const seen = new Set<string>();
     for (const i of valued(s, scope)) {
-      const key = i.name.text, known = [...Object.keys(read), ...Object.keys(blocks)];
-      if (key === "warp_markers") fail(scope, i.name, "unsupported", `A song cannot write ${key}`);
+      const key = i.name.text, known = [...Object.keys(read), ...Object.keys(blocks), ...(read === main ? ["warp"] : [])];
+      if (key === "warp_markers") fail(scope, i.name, "unsupported", `A song writes warp { 0.5s: 1/4 } and not ${key}`);
       if (!known.includes(key)) fail(scope, i.name, "unknown", `There is no setting ${key}${hint(key, known)}`);
       if (seen.has(key)) fail(scope, i.name, "twice", `There is another ${key}`);
       seen.add(key);
+      if (i.value.kind === "warp") { warp = i.value; continue; }
+      if (key === "warp") fail(scope, i.value, "type", "warp takes a block like warp { 0.5s: 1/4 }");
       if (i.value.kind === "settings") { if (blocks[key]) blocks[key](i.value); else fail(scope, i.value, "type", `${key} takes a value and not a block`); continue; }
       if (!read[key]) fail(scope, i.value, "type", `${key} takes a block`);
       read[key](evaluate(i.value, scope, context), i.value);
     }
   };
+  let warp: A.Warp | undefined;
   const time = (v: Value, at: A.Span) => (v.t !== "unit" || v.unit !== "s" ? fail(scope, at, "type", `This needs a time like 1.5s, not ${describe(v)}`) : v.v < 0 ? fail(scope, at, "range", "A time is at least 0s") : v.v);
   const said = (n: number) => `${Number(n.toFixed(3))}s`;
 
@@ -65,7 +68,7 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
     if (duration === undefined) return fail(scope, s, "arguments", `${key} needs a duration, like duration: 5ms`);
     fades[key] = { seconds: duration, curve, source: { file: scope.module.uri, from: s.from, to: s.to } };
   };
-  if (clip.settings) settings(clip.settings, {
+  const main: Read = {
     length: (v, at) => { const beats = inBeats(v, context); length = !beats ? fail(scope, at, "type", `length needs a length like 4bars or 1/2, not ${describe(v)}`) : beats.n <= 0 ? fail(scope, at, "range", "A length is more than 0") : beats; },
     source_start: (v, at) => { from = time(v, at); end = at; },
     source_end: (v, at) => { to = time(v, at); end = at; },
@@ -76,7 +79,8 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
     source_tempo: (v, at) => { once("source_tempo", at); const n = (v.t === "unit" && v.unit === "bpm" ? v.v : plain(v)) ?? fail(scope, at, "type", `source_tempo needs a number like 120, not ${describe(v)}`); sourceTempo = { bpm: n > 0 ? n : fail(scope, at, "range", "source_tempo is more than 0"), source: { file: scope.module.uri, from: at.from, to: at.to } }; },
     transpose: (v, at) => { transpose = semitones("transpose", v, at); },
     formant: (v, at) => { formant = semitones("formant", v, at); },
-  }, {
+  };
+  if (clip.settings) settings(clip.settings, main, {
     loop: (node) => {
       const l: NonNullable<typeof loop> = loop = { crossfade: 0, node };
       settings(node, {
@@ -99,7 +103,17 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
     if (count === Infinity && !length) return fail(scope, node, "arguments", "A loop with repeat: infinite needs the length of the clip");
     turns = { from: Math.max(a, from), to: Math.min(b, to), count, crossfade };
   }
-  return { start, ...(length && { length }), path, audio: info, from, to, gain, mute, reverse, stretch, ...(sourceTempo && { sourceTempo }), transpose, formant, ...(turns && { loop: turns }), ...(fades.fade_in && { fadeIn: fades.fade_in }), ...(fades.fade_out && { fadeOut: fades.fade_out }), sources: [{ file: scope.module.uri, from: clip.from, to: clip.to }] };
+  const marks: NonNullable<Clip["warp"]> = [];
+  for (const m of warp?.items ?? []) if (m.kind === "marker") {
+    const source = time(evaluate(m.source, scope, context), m.source), value = evaluate(m.target, scope, context), target = inBeats(value, context) ?? fail(scope, m.target, "type", `A marker needs a length like 1/4, not ${describe(value)}`), last = marks.at(-1);
+    if (source < from - NEAR || source > to + NEAR) return fail(scope, m.source, "range", `The marker is outside of the part from ${said(from)} to ${said(to)} that the clip plays`);
+    // The start of the clip is always where it is.
+    const [far, near] = reverse ? [(last?.source ?? to) - source, "before"] : [source - (last?.source ?? from), "after"];
+    if (far <= NEAR) return fail(scope, m.source, "range", `The marker needs a time ${near} ${said(last?.source ?? (reverse ? to : from))}`);
+    if (target.compare(last?.target ?? ZERO) <= 0) return fail(scope, m.target, "range", last ? "The marker is not after the one before it" : "The marker is not after the start of the clip");
+    marks.push({ source: Math.min(Math.max(source, from), to), target, at: { file: scope.module.uri, from: m.from, to: m.to } });
+  }
+  return { start, ...(length && { length }), path, audio: info, from, to, gain, mute, reverse, stretch, ...(sourceTempo && { sourceTempo }), transpose, formant, ...(turns && { loop: turns }), ...(marks.length && { warp: marks }), ...(fades.fade_in && { fadeIn: fades.fade_in }), ...(fades.fade_out && { fadeOut: fades.fade_out }), sources: [{ file: scope.module.uri, from: clip.from, to: clip.to }] };
 }
 /** Checks what `takes` says. `placeOf` gives the place of a position in the section. */
 export function takesOf(node: A.Takes, scope: Scope, clipsOf: (items: A.Take["items"]) => PlacedClip[], placeOf: (at: A.Atom) => Ratio): PlacedComp {

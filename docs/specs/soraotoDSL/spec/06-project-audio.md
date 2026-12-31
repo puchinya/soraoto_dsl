@@ -659,7 +659,7 @@ section Verse 2 {
 - 同じトラックで重なったクリップは、すべて加算する。自動のクロスフェードはしない。いくつかのテイクから選んでつなぐには、`takes`を使う。
 - `mute: true`のクリップは鳴らない。位置と設定はそのまま残る。
 - ファイルの途中で切った端には、雑音を防ぐごく短いフェードが付く(§64.9)。
-- テンポが変わっても、音声の速さと高さは変わらない。クリップの始まりだけが、その拍の時刻に合う。`source_tempo`(§64.5)を書いたクリップだけは、曲のテンポに合わせて伸縮する。このときも高さは変わらない。
+- テンポが変わっても、音声の速さと高さは変わらない。クリップの始まりだけが、その拍の時刻に合う。`source_tempo`(§64.5)か`warp`(§64.6)を書いたクリップだけは、曲のテンポに合わせて伸縮する。このときも高さは変わらない。
 - 曲や区間の移調(`key`、`transpose`)は、音声の高さを変えない。クリップの高さを変えるのは、クリップの`transpose`(§64.7)だけである。
 
 ---
@@ -2828,7 +2828,7 @@ Pluginの決定性の意味は§60.3が担当する。
 
 §41の音声クリップの意味を定める。次の`AudioClip`の項目を、`audio`の設定に書ける。`asset`と`at`は、パスと位置から決まる。
 
-`warp_markers`は、この版の曲のソースには書けない。取り込み(§66)と、ComponentのGraphPatch(§20)で使う。書くとコンパイルエラーとする。
+`warp_markers`は、取り込み(§66)と、ComponentのGraphPatch(§20)で使う。曲のソースでは、代わりに`warp`(§64.6)を書く。`warp_markers`と書くとコンパイルエラーとする。
 
 設定の中での書き方:
 
@@ -2957,7 +2957,7 @@ renderer はこの semantic order を変えてはならない。
 
 `reverse: true` は selected source region の sample order を反転する。
 
-warp marker の source coordinate は reverse 後の source coordinate へ変換してから適用。
+`warp`のマーカーの左側は、`reverse: true`のときも元のファイルの時刻で書く。逆にした後の対応する場所へ変換してから使うので、時刻は後のマーカーほど小さくなる。
 
 ## 64.5 タイムストレッチ
 
@@ -2998,25 +2998,51 @@ WarpMarker {
 }
 ```
 
-最低2 marker。
+曲のソースでは、`warp`にマーカーを並べて書く。
 
-厳密な条件:
-
-```text
-source strictly increasing
-target strictly increasing
-first marker:
-    source = source region start
-    target = 0 beats
-
-last marker:
-    source = source region end
-    target = desired stretched clip duration
+```soraoto
+section Verse 4 {
+  Drums {
+    audio {
+      1.1 "audio/drums.wav" {
+        source_tempo: 98
+        warp { 0.63s: 1/4  1.21s: 1/2  2.47s: 1/1 }
+      }
+    }
+  }
+}
 ```
 
-marker 間は source-time -> target-time の piecewise linear map。
+左側は元のファイルの時刻、右側はその音を鳴らす所で、クリップの始まりから数えた長さで書く。クリップを動かしても、マーカーは書き直さない。
 
-音声 algorithm は transient preserving stretch を使用してよいが mapping error は:
+```text
+- 元の区間の始まりは、書かなくても、クリップの始まりに固定する
+- となり合うマーカーの間(クリップの始まりと最初のマーカーの間を含む)は、曲の拍に対して一定の速さで進む。クリップの途中でテンポが変わっても、すべての拍でこれを満たす
+- 最後のマーカーの後は、stretchかsource_tempoの速さ、どちらもなければ元の速さで進む
+- 元の区間の終わりを動かさないためには、終わりにもマーカーを書く
+```
+
+ループ(§64.8)では、マーカーは元の区間を1回鳴らすときの位置を表す。くり返しの各回で、ループの範囲を同じようにずらす。1回の拍の長さは、ループの範囲の終わりの拍から始まりの拍を引いたものになる。
+
+`length`は、ずらした後の長さに働く。`length`の後のマーカーは、書いてよく、鳴らない。
+
+検査(外れるとコンパイルエラーとする):
+
+```text
+- マーカーの時刻は、元の区間の中にある
+- マーカーの時刻は、元の区間の始まりより後で、前のマーカーより後にある(reverse: trueでは、鳴る順に数える)
+- マーカーの右側は、0より大きく、前のマーカーより大きい
+- 鳴る部分のどの場所でも、長さの比率は0.5〜2
+- 速さが変わる場所は、ループの各回を数えて20000より少ない
+```
+
+`warp`の中が空のときは、`warp`を書かないのと同じにする。
+
+schemaの`warp_markers`では、始まりと終わりのマーカーを省かずに持つ。
+
+書いた時刻の丸め(小数点以下6桁)だけによるずれは、速さの変化とみなさない。
+
+マーカーの位置の誤差:
 
 ```text
 <= 0.25 sample at marker positions
@@ -3161,12 +3187,12 @@ ease_out:
 ```text
 - 前のクリップが鳴り終わる時刻と、後のクリップが鳴り始める時刻が同じ
 - 前のクリップが鳴り終わるファイルの場所と、後のクリップが鳴り始めるファイルの場所が同じ
-- ファイルの内容、reverse、stretch、source_tempo、transpose、formantが同じ
+- ファイルの内容、reverse、stretch、source_tempo、transpose、formantが同じ(warpは違っていてよい)
 - 前のクリップに0sより長いfade_outがなく、後のクリップに0sより長いfade_inがない
 - どちらもmute: trueではない
 ```
 
-時刻と場所は、0.1 ms以内の差を同じとみなす。続くクリップの`stretch`、`source_tempo`、`transpose`、`formant`は、1つの音として続けて計算する。このため、ループのないクリップは、2つに分けただけでは音は変わらない。ループするクリップを分けると、つなぎ目が切り口になり、切り口のフェードが付く。
+時刻と場所は、0.1 ms以内の差を同じとみなす。続くクリップの`stretch`、`source_tempo`、`warp`、`transpose`、`formant`は、1つの音として続けて計算する。このため、ループのないクリップは、2つに分けただけでは音は変わらない。ループするクリップを分けると、つなぎ目が切り口になり、切り口のフェードが付く。
 
 `duration: 0ms`と書いた端には、切り口のフェードを付けない。ループの中のつなぎ目は切り口ではない。
 

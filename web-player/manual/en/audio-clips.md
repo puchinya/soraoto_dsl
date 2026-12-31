@@ -101,6 +101,44 @@ A marker that you added or moved becomes a diamond. It stays when you change the
 
 The split alone does not change the sound, except that the joins of a loop get a very short fade. To go back, press [[Mod+Z]], or choose all the pieces and click **Join**.
 
+## Fix the timing of sounds {#warp}
+
+Put a late hit on the beat, or change the feel of a recording. **Warp** moves a sound inside a recording to the left or right, and makes what is beside it longer or shorter. The pitch stays.
+
+### Move one sound {#warp-one}
+
+1. Click :icon-warp: **Warp** in the bar above. Thin lines show where sounds begin.
+2. Click the sound in the lower half of the waveform. It gets a marker, and so do the sounds beside it.
+3. Drag the marker. Nothing moves beyond the markers beside it.
+
+![Markers of the warp, and how much longer or shorter each part is](../figures/en/audio-warp.webp)
+
+An orange line shows a part that got longer, and a light blue line one that got shorter. The number compares its length with the original.
+
+| Action | What it does |
+|---|---|
+| Click the upper half of the waveform | Adds only one marker |
+| Drag a marker | Moves the sound to the **Snap** grid. With [[Mod+Drag]] it moves freely |
+| [[Alt+Drag]] | Moves only the marker, not the sound |
+| Double-click a marker | Deletes it, and the sound goes back |
+| Right-click a marker, then **Back to its own timing** | Keeps the marker, and the sound goes back |
+
+- The start and the end of the clip do not move.
+- A sound moves only as far as the parts beside it stay 0.5 to 2 times as long.
+- In a loop, each pass is moved in the same way.
+
+### Put all sounds on the beat {#warp-all}
+
+1. With :icon-warp: **Warp**, choose the clip.
+2. Choose how fine the **Grid** is.
+3. Click **Quantize**.
+
+- A lower **Strength** keeps some of the original feel.
+- With a higher **Sensitivity**, weaker sounds move, too.
+- To quantize only a part, choose a range with :icon-range: **Marquee** first, then switch to **Warp**.
+- Markers that you added are replaced.
+- **Remove the warp** takes everything back.
+
 ## Choose the best of several takes {#takes}
 
 A take is one of several recordings of the same place. Put the takes under each other and join their best parts into one. What you get is the comp.

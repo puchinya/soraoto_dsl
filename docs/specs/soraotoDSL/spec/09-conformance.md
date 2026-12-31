@@ -46,6 +46,7 @@ groups, sends and ducking by a drum lane
 audio clip mapping
 audio only on tracks without a sound
 audio clip mute and fades at cut ends
+audio clip warp
 audio takes and comp
 performance IR lowering
 VocalLyricV1 deterministic lyric_unit_id

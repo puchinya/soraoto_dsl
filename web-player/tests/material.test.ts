@@ -131,6 +131,19 @@ test("the beats of a file fall on the beats of a song whose tempo changes", asyn
   }
 });
 
+test("the sounds of a warped clip fall on their beats", async () => {
+  // Clicks beside the beats, which markers put there.
+  const places = [0.53, 0.94, 1.55, 2.08, 2.46, 3.1], info = { sha256: "a", sampleRate: RATE, channels: 1, frames: 4 * RATE };
+  for (const more of ["", "reverse: true"]) {
+    const file = (s: number) => (more ? 4 - s : s), { song, diagnostics } = compile(`tempo: 120 track V { } section A 4 { V { audio { 1.1 "a.wv" { ${more} warp { ${places.map((s, i) => `${+file(s).toFixed(6)}s: ${i + 1}/4`).join("  ")}  ${file(4)}s: 8/4 } } } } }`, { catalog, audio: () => info });
+    assert.deepEqual(diagnostics, []);
+    const { audio: [{ change }], problems } = buildPlan(song, Object.values(catalog)); assert.deepEqual(problems, []);
+    // The same to both sides, so that its middle is where it is.
+    const [x] = await madeOf((i) => { let v = 0; for (const s of places) { const t = i - file(s) * RATE; if (Math.abs(t) < 200) v += Math.cos(t * 0.4) * Math.exp(-Math.abs(t) / 40); } return v; }, change!, { seconds: 4 });
+    places.forEach((_, i) => { const at = (i + 1) * 0.5 * RATE, near = x.subarray(at - 4800, at + 4800); let top = 0; near.forEach((v, k) => { if (Math.abs(v) > Math.abs(near[top])) top = k; }); assert(Math.abs(top - 4800) < 0.0005 * RATE, `${more} beat ${i + 1} is ${top - 4800} samples off`); });
+  }
+});
+
 test("equal changes of a file are one sound", async () => {
   const asked: unknown[] = [], blob = new Blob(["x"]), coder = { take: async () => { throw new Error(); }, decode: async (_: Blob, rate: number, change?: AudioChange) => { asked.push([rate, change?.transpose]); return { body: blob, channels: 1 as const, frames: 1 }; }, peaks: async () => { throw new Error(); }, onsets: async () => { throw new Error(); } };
   const m = new Materials({ listen() {} } as unknown as Library, { listen() {}, get: async () => blob } as unknown as Bodies, coder, () => {}), one = { sha256: "a", sampleRate: 44100, channels: 1, frames: 44100, path: "a.wv" }, high = { ...one, change: { ...plain, transpose: 2, seconds: 1.5 } };

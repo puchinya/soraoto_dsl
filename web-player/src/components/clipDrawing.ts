@@ -3,8 +3,9 @@ import { placeIn } from "../../../engine/compiler/plan.ts";
 import type * as A from "../../../engine/compiler/ast.ts";
 import type { Ratio } from "../../../engine/compiler/ratio.ts";
 import type { Clip, Fade, Song } from "../../../engine/compiler/song.ts";
-import { beatAfter, beatsFor, secondsAt, takenIn } from "../core/timing.ts";
+import { beatAfter, beatsFor, secondsAt, takenIn, warpOf } from "../core/timing.ts";
 import type { Peaks, Placed, Range } from "../edit/clips.ts";
+import { heardOf, same } from "../edit/warp.ts";
 import type { Seen } from "./RollBox.vue";
 import type { look } from "./theme.ts";
 
@@ -92,6 +93,40 @@ export function drawMarks(c: CanvasRenderingContext2D, marks: readonly { at: Rat
     if (own) { c.moveTo(x, y); c.lineTo(x + r, y + r); c.lineTo(x, y + 2 * r); c.lineTo(x - r, y + r); } else { c.moveTo(x - r, y); c.lineTo(x + r, y); c.lineTo(x, y + r * 1.5); }
     c.closePath(); c.fill(); c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke();
   }
+}
+/** What the warp tool shows on a clip. Places are seconds in the part of the file that it plays. */
+export interface Warping { hits: readonly number[]; marks: readonly number[]; chosen: number | null; /** The chosen marker cannot go further. */ stopped: boolean }
+/** Where sounds begin, the markers, and how many times as long each part got. */
+export function drawWarp(c: CanvasRenderingContext2D, s: Seen, b: Block, { hits, marks, chosen, stopped }: Warping, top: number, zoom: number, height: number, song: Song) {
+  const clip = b.sounds, x0 = b.at.value * zoom, y = top + HEAD, h = height - HEAD, end = s.x + s.width, seen = (x: number) => x > s.x - 12 && x < end + 12;
+  if (!clip || x0 > end || x0 + b.beats * zoom < s.x) return;
+  c.save(); c.beginPath(); c.rect(x0, y, b.beats * zoom, h); c.clip();
+  if (clip.warp) {
+    const { steps } = warpOf(song, clip), begin = startOf(song, clip);
+    for (let i = 1; i < steps.length && steps[i - 1].beat < b.beats; i++) {
+      const [p, q] = [steps[i - 1], steps[i]], x = x0 + p.beat * zoom, w = (Math.min(q.beat, b.beats) - p.beat) * zoom, times = (secondsAt(song, begin + q.beat) - secondsAt(song, begin + p.beat)) / (q.taken - p.taken);
+      if (x > end || x + w < s.x || Math.abs(times - 1) < 0.005) continue;
+      const long = times > 1, said = `${Math.round(times * 100)}%`;
+      c.fillStyle = long ? "#ffb057" : "#7fd4ff"; c.fillRect(x + 2, y + h - 4, w - 4, 4);
+      if (w < 38) continue;
+      c.font = "600 11px system-ui, sans-serif"; const wide = c.measureText(said).width, m = x + w / 2 - wide / 2;
+      c.fillStyle = "#000b"; c.fillRect(m - 4, y + h - 21, wide + 8, 15); c.fillStyle = long ? "#ffc98a" : "#a9e2ff"; c.fillText(said, m, y + h - 13);
+    }
+  }
+  const is = (place: number) => chosen !== null && same(place, chosen);
+  for (const place of hits) for (const beat of heardOf(song, clip, place, b.beats)) {
+    const x = x0 + beat * zoom, r = is(place) ? 7 : 4.5, w = is(place) ? 2 : 1;
+    if (!seen(x)) continue;
+    c.fillStyle = "#0008"; c.fillRect(x - w / 2 - 1, y, w + 2, h); c.fillStyle = is(place) ? "#fff" : "#fff9"; c.fillRect(x - w / 2, y, w, h);
+    c.beginPath(); c.moveTo(x - r, y); c.lineTo(x + r, y); c.lineTo(x, y + r * 1.4); c.closePath(); c.fillStyle = is(place) ? "#fff" : "#0006"; c.fill(); c.strokeStyle = "#fff"; c.lineWidth = 1; c.stroke();
+  }
+  for (const place of marks) for (const beat of heardOf(song, clip, place, b.beats)) {
+    const x = x0 + beat * zoom, r = is(place) ? 8 : 6, w = is(place) ? 3 : 2;
+    if (!seen(x)) continue;
+    c.fillStyle = "#000"; c.fillRect(x - w / 2 - 1, y, w + 2, h); c.fillStyle = is(place) && stopped ? "#ff6b4a" : "#fff"; c.fillRect(x - w / 2, y, w, h);
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + r, y + r); c.lineTo(x, y + 2 * r); c.lineTo(x - r, y + r); c.closePath(); c.fill(); c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke();
+  }
+  c.restore();
 }
 /** The level beside the rows: 50, 0 and −50 for each channel. */
 export function drawScale(c: CanvasRenderingContext2D, s: Seen, width: number, rows: readonly { top: number; channels: number }[], height: number, l: (typeof look)["value"]) {
