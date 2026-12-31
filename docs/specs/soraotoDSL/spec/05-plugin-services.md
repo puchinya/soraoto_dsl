@@ -890,7 +890,7 @@ RendererDescriptorV1 {
     parameters: List<UInt32>    合成器が使うパラメータのid。Stringは不可
     control_hz: UInt32          パラメータの値を渡す細かさ。1..1000
     timeout_ms: UInt32          進み具合の知らせがないまま待つ上限。1..600000
-    timeline: none | tempo | position    要求に入れる、曲のテンポと位置。下の「テンポと位置」
+    timeline: (none | tempo | position)?    要求に入れる、曲のテンポと位置。省くとnone。下の「テンポと位置」
     repeatable: Bool?           falseなら、同じ要求の音が毎回同じとはかぎらない。省くとtrue
     phonemes: Bool?             trueなら、音素のずれを使い、音素の位置を返す。省くとfalse
 }
@@ -952,7 +952,7 @@ request {
 
 ### テンポと位置
 
-合成器は、テンポに同期する効果に要るものだけを、descriptorの`timeline`で求める。省略と、ほかの値は、descriptorの誤りとする。
+合成器は、テンポに同期する効果に要るものだけを、descriptorの`timeline`で求める。省略は`none`とし、ほかの値はdescriptorの誤りとする。
 
 | `timeline` | 要求の`timeline` | 音を使い回せる範囲 |
 |---|---|---|

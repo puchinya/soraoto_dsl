@@ -38,7 +38,7 @@ function lane(d: Descriptor, path: string, constant: Value | undefined, automati
 
 /** Tempo and meters by project sample, and the place of a beat, for a renderer that asks for them. */
 function timeline(plan: Plan, { control_hz, timeline: kind }: NonNullable<Descriptor["renderer"]>, clock: Clock) {
-  if (kind === "none") return () => null;
+  if (!kind || kind === "none") return () => null;
   const tempo = plan.tempo.map(([from, to, a, b, shape]) => ({ at: Math.round(clock.sample(from)), from, to, a, b, shape }));
   const bpm = (t: number) => {
     const { from, to, a, b, shape } = tempo.findLast((s) => s.at <= t) ?? tempo[0];
