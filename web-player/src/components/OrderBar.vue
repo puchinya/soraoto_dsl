@@ -4,15 +4,17 @@ import { useI18n } from "vue-i18n";
 import { session } from "../core/page.ts";
 import { sectionAt, spanOf } from "../core/timing.ts";
 import { VIEWS, useDesk } from "../stores/desk.ts";
+import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
 import HelpButton from "./HelpButton.vue";
 import IconButton from "./IconButton.vue";
 import { said, useActions } from "./actions.ts";
 import type { Icon } from "./icons.ts";
 
-const { t } = useI18n(), desk = useDesk(), store = useSession(), actions = useActions(), box = ref<HTMLElement>(), over = ref<number | null>(null);
+const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions(), box = ref<HTMLElement>(), over = ref<number | null>(null);
 const icons: Record<(typeof VIEWS)[number], Icon> = { sections: "sections", mixer: "mixer", definitions: "definitions", song: "song" };
 const list = computed(() => desk.song?.sections ?? []), inLoop = (i: number) => { const l = store.state.loop, s = desk.song && spanOf(desk.song, list.value[i]); return !!l && !!s && s.from < l.to - 1e-6 && s.to > l.from + 1e-6; };
+const arrange = (v: "table" | "timeline") => { desk.view = "sections"; void desk.device({ arrange: v }); };
 let first = -1, moved = false;
 function choose(i: number, e: MouseEvent | KeyboardEvent) {
   if (moved) return;
@@ -61,6 +63,7 @@ onUnmounted(() => silence.forEach((f) => f()));
 
 <template>
   <div class="order">
+    <div class="seg" role="group" :aria-label="t('timeline.label')"><IconButton v-for="v in (['table', 'timeline'] as const)" :key="v" :icon="v === 'table' ? 'sections' : 'timeline'" :label="t(`timeline.${v}`)" :pressed="desk.view === 'sections' && files.device.arrange === v" :data-arrange="v" @click="arrange(v)" /></div>
     <template v-if="!desk.upright"><div class="seg" role="group" :aria-label="t('views.label')"><IconButton v-for="v in VIEWS" :key="v" :icon="icons[v]" :label="t(`views.${v}`)" :pressed="desk.view === v" :data-view="v" @click="desk.view = v" /></div><HelpButton :of="desk.view" :name="t(`views.${desk.view}`)" /><IconButton id="dockBtn" icon="dock" :label="t(desk.dock ? 'areas.hideDock' : 'areas.showDock')" :pressed="desk.dock" @click="desk.dock = !desk.dock" />
     <span class="dim">{{ t("order.title") }}</span></template>
     <div ref="box" class="chips" role="group" :aria-label="t('order.title')">

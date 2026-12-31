@@ -263,7 +263,8 @@ export function compile(source: string, options: Options): { song: Song; diagnos
   played.forEach((p, n) => {
     context.place = place(p, song.start, key);
     for (const [name, node] of p.model.curves) attempt(scope, node.target, () => {
-      if (name === "tempo" || name === "meter") { if (p.check) curve(p, name, true, bpmOf); return; }
+      if (name === "tempo") { if (p.check) curve(p, name, true, bpmOf); return; }
+      if (name === "meter") { if (p.check && node.value.kind !== "curve") meterOf(evaluate(node.value as A.Expr, p.model.scope, context), scope, node.value); return; }
       const o = owner(name) ?? fail(scope, node.target, "unknown", `There is no ${name.split(".")[0]}${hint(name.split(".")[0], [...mix.tracks.keys(), ...mix.channels.keys()])}`), { item, track, channel } = o;
       if (item === "dynamics") return track ? void curve(p, name, true, strength) : fail(scope, node.target, "place", "Only a track has dynamics");
       const c = track && control(item, player(track).family);

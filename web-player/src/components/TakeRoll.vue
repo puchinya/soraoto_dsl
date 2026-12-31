@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowReactive, shallowRef, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowReactive, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { positionOf } from "../../../engine/compiler/audio.ts";
 import { type Ratio, ZERO, noteLength, ratio } from "../../../engine/compiler/ratio.ts";
 import type { Part } from "../core/alone.ts";
 import { alone, materials, session } from "../core/page.ts";
 import { beatsOf } from "../core/timing.ts";
-import { placeText } from "../edit/audio.ts";
 import { FINE, type Peaks, fine, gainText } from "../edit/clips.ts";
 import { type Row, addTake, assign, checkTake, clipsOfTake, crossText, dropTake, flattenTakes, flattened, freshTake, listOf, moveTake, renameTake, rowsIn, setCross, setRows, setTake, takesOf } from "../edit/takes.ts";
 import { type Change, textOf } from "../edit/text.ts";
-import { barLength, beatLength } from "../edit/tree.ts";
+import { type Grid, barAt, linesIn, snapped, widthOf } from "../edit/ground.ts";
 import { type Entry, useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
@@ -28,18 +26,19 @@ import { look } from "./theme.ts";
 const { t } = useI18n(), desk = useDesk(), store = useSession(), files = useLibrary(), open = computed(() => files.settings.details), audio = useAudio(), roll = ref<InstanceType<typeof RollBox>>(), heads = ref<HTMLElement>(), heard = ref<HTMLElement>(), area = ref<HTMLElement>();
 const EDGE = 5, GRIDS = ["smart", "bar", "beat", "1/16", "tick"] as const, SMART = [[28, 1], [60, 1 / 2], [110, 1 / 4], [Infinity, 1 / 8]] as const, LEAST = ratio(1, 8), SILENT = "_";
 const grid = ref<(typeof GRIDS)[number]>("smart"), zoom = ref(44), scale = ref(1), left = ref(150), swipe = ref(true), folded = ref(false), again = ref(false), sounding = ref(false), /** The take that is heard alone. */ solo = ref<string | null>(null);
-const bars = computed(() => desk.barsOf(desk.section)), size = computed(() => desk.barSize());
-const unit = computed(() => { try { return { bar: barLength(desk.file, desk.section), beat: beatLength(desk.file, desk.section) }; } catch { return { bar: ratio(4), beat: ratio(1) }; } }), total = computed(() => unit.value.bar.times(ratio(bars.value)));
-const step = computed(() => { switch (grid.value) { case "smart": return fine(SMART.find(([most]) => zoom.value < most)![1]); case "bar": return unit.value.bar; case "beat": return unit.value.beat; case "tick": return FINE; default: return noteLength(grid.value); } });
-const where = () => ({ section: desk.section, track: desk.channel }), text = (at: Ratio) => placeText(at, unit.value.bar, unit.value.beat), placeOf = (s: string) => positionOf(s, unit.value.bar, unit.value.beat, bars.value);
+const ground = computed(() => desk.ground), total = computed(() => ground.value.end), whole_ = computed(() => desk.linear.has(desk.channel)), origin = () => ground.value.origin;
+/** The bar where the chosen part begins. */
+const unit = computed(() => ground.value.bars[barAt(ground.value.bars, mark.value?.value ?? 0)] ?? { size: ratio(4), beat: ratio(1) });
+const step = computed(() => { switch (grid.value) { case "smart": return fine(SMART.find(([most]) => zoom.value < most)![1]); case "bar": return unit.value.size; case "beat": return unit.value.beat; case "tick": return FINE; default: return noteLength(grid.value); } });
+const where = desk.where, lines = computed((): Grid => (grid.value === "bar" || grid.value === "beat" ? grid.value : step.value)), text = (at: Ratio) => ground.value.text(at), placeOf = (s: string) => ground.value.place(s);
 
-const all = computed(() => takesOf(desk.file, desk.section, desk.channel));
+const all = computed(() => takesOf(desk.file, where()));
 /** What the song has of these takes. It is missing while the text has a mistake. */
-const comp = computed(() => { const p = desk.played(); return p && desk.song?.tracks.find((x) => x.name === desk.channel)?.comps.find((c) => c.rows[0]?.at.compare(p.start) >= 0 && c.rows[0].at.compare(p.end) < 0); });
+const comp = computed(() => { const p = origin(); return p && desk.song?.tracks.find((x) => x.name === desk.channel)?.comps.find((c) => whole_.value || (c.rows[0]?.at.compare(p.start) >= 0 && c.rows[0].at.compare(p.end) < 0)); });
 interface Lane { name: string; blocks: Block[] }
 const lanes = computed<Lane[]>(() => (all.value ? listOf(all.value).map((take) => {
   const sounds = comp.value?.takes.find((x) => x.name === take.name.text)?.clips ?? [];
-  return { name: take.name.text, blocks: clipsOfTake(take).flatMap((clip, n) => { const at = placeOf(clip.at.text), own = sounds.find((c) => c.sources[0].from === clip.from), beats = own ? beatsOf(desk.song!, own) : 1; return at ? [{ n, clip, at, beats, row: 0, ...(own ? { sounds: own, ...fadesOf(desk.song!, own, beats) } : { rise: 0, fall: 0 }) }] : []; }) };
+  return { name: take.name.text, blocks: clipsOfTake(take).flatMap((clip, n) => { const at = placeOf(clip.at.text), own = sounds.find((c) => c.sources[0].from === clip.from), beats = own ? beatsOf(desk.song!, own) : 1; return at ? [{ n, clip, at, beats, row: 0, ...(at.compare(total.value) >= 0 && { late: true }), ...(own ? { sounds: own, ...fadesOf(desk.song!, own, beats) } : { rise: 0, fall: 0 }) }] : []; }) };
 }) : []));
 const written = computed<Row[]>(() => (all.value ? rowsIn(all.value, placeOf) : [{ at: ZERO, take: null }]));
 /** A border on its way. */
@@ -57,11 +56,12 @@ const COMP = computed(() => Math.round(104 * scale.value)), LANE = computed(() =
 /** What the pointer goes over, a take on its way, and the slider while it moves. */
 const range = shallowRef<{ lane: number; from: Ratio; to: Ratio } | null>(null), ghost = shallowRef<{ lane: number; by: Ratio } | null>(null), turning = shallowRef<number | null>(null);
 function paint(c: CanvasRenderingContext2D, s: Seen) {
-  const l = look.value, z = zoom.value, far = Math.min(total.value.value * z, s.x + s.width), g = Math.max(step.value.value, z < 28 ? 1 : 1 / 4), hue = desk.color(desk.channel), song = desk.song, deep = height.value;
+  const l = look.value, z = zoom.value, far = Math.min(widthOf(ground.value) * z, s.x + s.width), hue = desk.color(desk.channel), song = desk.song, deep = height.value;
   // The names stay below the ruler when the rows go up.
   if (heads.value) heads.value.style.clipPath = `inset(${s.y}px 0 0 0)`;
   c.fillStyle = l.row; c.fillRect(s.x, 0, far - s.x, deep);
-  for (let i = Math.floor(s.x / z / g); i * g * z < far; i++) { const b = i * g, near = (x: number) => Math.abs(x - Math.round(x)) < 1e-6; c.fillStyle = near(b / size.value) ? l.bar : near(b) ? l.beat : l.grid; c.fillRect(b * z, 0, 1, deep); }
+  for (const { at, kind, bar } of linesIn(ground.value, s.x / z, far / z, lines.value, z < 8 ? 1e6 : z < 28 ? 1 : 1 / 4)) { c.fillStyle = l[kind]; if (kind !== "bar" || bar.size.value * z > 4 || bar.name) c.fillRect(at * z, 0, bar.name && kind === "bar" ? 2 : 1, deep); }
+  if (far > total.value.value * z) { c.fillStyle = l.shut; c.fillRect(Math.max(s.x, total.value.value * z), 0, far, deep); }
   if (!song) return;
   const inside = (from: number, to: number, y: number, h: number, draw: () => void) => { c.save(); c.beginPath(); c.roundRect(from + 0.5, y, Math.max(1, to - from - 1), h, 5); c.clip(); draw(); c.restore(); };
   const waves = (n: number, y: number, h: number, chosen: boolean) => { for (const b of lanes.value[n].blocks) { const at = ghost.value?.lane === n ? b.at.plus(ghost.value.by) : b.at; drawClip(c, s, { block: { ...b, at }, top: y, label: "", chosen, lane: true, ...(turning.value !== null && part.value?.take === lanes.value[n].name && { gain: { from: -Infinity, to: Infinity, db: turning.value } }) }, { song, zoom: z, height: h, hue, colors: l, peaks: b.sounds && levels.get(b.sounds.audio.sha256) }); } };
@@ -83,7 +83,7 @@ function paint(c: CanvasRenderingContext2D, s: Seen) {
 }
 watch([lanes, parts, picked, range, ghost, turning, grid, zoom, scale, folded, left, look, levels], () => roll.value?.draw(), { flush: "post" });
 /** Another zoom with the middle where it is. */
-function wide(next: number) { const v = roll.value!.view(), middle = (v.x + v.width / 2) / zoom.value; zoom.value = Math.max(14, Math.min(400, next)); requestAnimationFrame(() => roll.value?.scrollLeft(middle * zoom.value - v.width / 2)); }
+function wide(next: number) { const v = roll.value!.view(), middle = (v.x + v.width / 2) / zoom.value; zoom.value = Math.max(whole_.value ? 1 : 14, Math.min(400, next)); requestAnimationFrame(() => roll.value?.scrollLeft(middle * zoom.value - v.width / 2)); }
 const high = (by: number) => { scale.value = Math.max(0.6, Math.min(2.5, scale.value * by)); };
 
 // Edits
@@ -106,7 +106,7 @@ async function rename(name: string) {
 }
 const drop = (name: string) => change((s) => dropTake(s, where(), name, written.value, text), said("takeDropped", { take: name }));
 async function flatten() {
-  const p = desk.played(), c = comp.value, song = desk.song;
+  const p = origin(), c = comp.value, song = desk.song;
   if (p && c && song) await change((s) => flattenTakes(s, where(), flattened(song, p.start, c, (x) => textOf(s, x.sources[0]), text)), said("takesFlattened"));
 }
 
@@ -125,7 +125,7 @@ const cross = computed(() => (all.value ? crossText(desk.source, all.value) : ""
 
 // The sound of the comp or of one take alone
 function sounds(take: string | null): Part | null {
-  const p = desk.played(), c = comp.value, here = take === null ? part.value : null;
+  const p = origin(), c = comp.value, here = take === null ? part.value : null;
   if (!p || !c || (take !== null && !c.takes.some((x) => x.name === take))) return null;
   return { track: desk.channel, clips: new Set(), comp: take === null ? c : { ...c, rows: [{ at: p.start, take, source: c.rows[0].source }] }, from: p.start.plus(here?.from ?? ZERO), to: p.start.plus(here?.to ?? total.value), again: again.value };
 }
@@ -139,7 +139,7 @@ let later: ReturnType<typeof setTimeout> | undefined;
 const follow = () => { clearTimeout(later); if (alone.on) later = setTimeout(() => { const made = store.state.made, p = sounds(solo.value); if (made && p) void alone.change(made, p); else alone.stop("gone"); }, 90); };
 watch([() => desk.song, again], follow);
 function line(beat: number | null) {
-  const p = desk.played(), i = heard.value;
+  const p = origin(), i = heard.value;
   sounding.value = beat !== null;
   if (beat === null) solo.value = null;
   if (!i || !roll.value) return;
@@ -149,7 +149,7 @@ function line(beat: number | null) {
 const compSounds = computed(() => sounding.value && solo.value === null), hearing = computed(() => t(compSounds.value ? "audio.unhear" : part.value ? "takes.hearPart" : "takes.hearAll"));
 
 // The pointer
-const snap = (beats: number, free: boolean) => { const g = free ? FINE : step.value, v = g.times(ratio(Math.round(beats / g.value))); return v.n < 0 ? ZERO : v.compare(total.value) > 0 ? total.value : v; };
+const snap = (beats: number, free: boolean) => { const v = free ? fine(beats) : snapped(ground.value, beats, lines.value); return v.n < 0 ? ZERO : v.compare(total.value) > 0 ? total.value : v; };
 const laneAt = (y: number) => (y < COMP.value || folded.value ? -1 : Math.floor((y - COMP.value) / LANE.value)), borderAt = (x: number) => rows.value.findIndex((r, i) => i > 0 && Math.abs(r.at.value * zoom.value - x) < EDGE), beatAt = (x: number) => fine(Math.max(0, Math.min(total.value.value - FINE.value, x / zoom.value)));
 const within = (s: { x: number; y: number }) => s.y < height.value && s.x < total.value.value * zoom.value;
 const shape = (e: PointerEvent) => { const s = roll.value!.spot(e); return s.area !== "rows" || !within(s) ? "" : borderAt(s.x) > 0 ? "ew-resize" : laneAt(s.y) < 0 ? "" : swipe.value ? "text" : "grab"; };
@@ -171,10 +171,10 @@ function down(e: PointerEvent) {
       range.value = null;
     });
   } else {
-    const list = lanes.value[lane].blocks, first = list.reduce((a, b) => (a.compare(b.at) < 0 ? a : b.at), total.value), end = list.reduce((a, b) => (a.compare(b.at) > 0 ? a : b.at), ZERO);
+    const list = lanes.value[lane].blocks, first = list.reduce((a, b) => (a.compare(b.at) < 0 ? a : b.at), list[0]?.at ?? ZERO), end = list.reduce((a, b) => (a.compare(b.at) > 0 ? a : b.at), ZERO);
     roll.value!.drag(e, (m) => {
       if (!begin(m) || !list.length) return;
-      const g = free(m) ? FINE : step.value, to = g.times(ratio(Math.round((first.value + (last.x - s.x) / z) / g.value))), low = ZERO.minus(first), top = total.value.minus(FINE).minus(end), by = to.minus(first);
+      const to = snap(first.value + (last.x - s.x) / z, free(m)), low = ZERO.minus(first), most = total.value.minus(FINE).minus(end), top = most.n < 0 ? ZERO : most, by = to.minus(first);
       ghost.value = { lane, by: by.compare(low) < 0 ? low : by.compare(top) > 0 ? top : by };
     }, async (_, done) => { const g = ghost.value; if (done && g?.by.n) await change((x) => moveTake(x, where(), lanes.value[lane].name, list.map((b) => text(b.at.plus(g.by))))); else if (done && !moved) mark.value = parts.value[i].from; ghost.value = null; });
   }
@@ -207,9 +207,11 @@ const ofLane = (l: Lane): (Entry | null)[] => [
 ];
 function menu(e: MouseEvent) { const s = roll.value!.spot(e); if (s.area !== "rows" || !within(s)) return; mark.value = parts.value[indexAt(beatAt(s.x))].from; desk.openMenu(e, entries()); }
 const state = computed(() => { const p = part.value; return p ? t("takes.stateOf", { take: p.take ? t("takes.take", { take: p.take }) : t("takes.silent"), from: text(p.from) }) : ""; });
-watch(() => `${desk.section}/${desk.channel}`, () => { alone.stop("gone"); mark.value = ZERO; turned.value = null; });
+watch(() => JSON.stringify(where()), () => { alone.stop("gone"); mark.value = ZERO; turned.value = null; settled(); });
+/** The whole song begins at its place. A section has no use for its small sizes. */
+function settled() { if (whole_.value) void nextTick(() => roll.value?.reveal(session.place * zoom.value, 0)); else zoom.value = Math.max(14, zoom.value); }
 let unlisten = () => {}, sizes: ResizeObserver | undefined;
-onMounted(() => { hands.now = mine; unlisten = alone.listen(line); sizes = new ResizeObserver(() => { left.value = (area.value?.clientWidth ?? 999) < 560 ? 104 : 150; }); sizes.observe(area.value!); });
+onMounted(() => { settled(); hands.now = mine; unlisten = alone.listen(line); sizes = new ResizeObserver(() => { left.value = (area.value?.clientWidth ?? 999) < 560 ? 104 : 150; }); sizes.observe(area.value!); });
 onUnmounted(() => { clearTimeout(later); unlisten(); sizes?.disconnect(); alone.stop("gone"); if (hands.now === mine) hands.now = null; });
 </script>
 
@@ -225,7 +227,7 @@ onUnmounted(() => { clearTimeout(later); unlisten(); sizes?.disconnect(); alone.
   </div>
   <div class="roll-row below" @dragover.prevent @drop="dropped">
     <div ref="area" class="roll-side">
-      <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :bands="[]" :height="height" :left="left" :paint="paint" :label="t('takes.roll')" still pens :shape="shape" @down="down" @turn="zoom = $event" @contextmenu.prevent="menu" @keydown="key">
+      <RollBox ref="roll" :ground="ground" :zoom="zoom" :bands="[]" :height="height" :left="left" :paint="paint" :label="t('takes.roll')" still pens :shape="shape" @down="down" @turn="zoom = $event" @contextmenu.prevent="menu" @keydown="key">
         <i ref="heard" class="heard" style="visibility:hidden" />
         <div ref="heads" class="take-heads" :style="{ width: `${left - 1}px`, '--c': desk.color(desk.channel) }" @pointerdown.stop @contextmenu.stop.prevent>
           <div class="used" :style="{ height: `${COMP}px` }"><IconButton small :icon="folded ? 'open' : 'fold'" :label="t(folded ? 'takes.open' : 'takes.close')" :aria-expanded="!folded" @click="folded = !folded" /><b>{{ t("takes.comp") }}</b></div>

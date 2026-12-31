@@ -12,7 +12,7 @@ import type { look } from "./theme.ts";
 /** Pixels of the line with the name, between the rows, and around the round handle of a fade. */
 export const HEAD = 22, GAP = 8, HANDLE = 7;
 /** A clip on the screen. `sounds` is missing for one with a mistake, whose length nobody knows. */
-export interface Block { n: number; clip: A.Clip; at: Ratio; beats: number; row: number; sounds?: Clip; /** Beats of the fades. */ rise: number; fall: number; /** Beats that its start has moved over its sound. */ skip?: number }
+export interface Block { n: number; clip: A.Clip; at: Ratio; beats: number; row: number; sounds?: Clip; /** Beats of the fades. */ rise: number; fall: number; /** Beats that its start has moved over its sound. */ skip?: number; /** It begins after the end of the song, so nobody hears it. */ late?: boolean }
 export const placedOf = (b: Block): Placed | null => (b.sounds ? { n: b.n, at: b.at, beats: b.beats, sounds: b.sounds } : null);
 /** Beats of a clip from the first sound of the song. */
 export const startOf = (song: Song, c: Clip) => c.start.value - song.start.value;
@@ -67,8 +67,9 @@ export function drawClip(c: CanvasRenderingContext2D, s: Seen, { block: b, top, 
     if (clip.loop) { c.fillStyle = l.high; c.globalAlpha = faint * 0.6; const { from, to, count } = clip.loop, size = to - from; for (let n = 0, taken = clip.reverse ? clip.to - from : to - clip.from; n < Math.min(count - 1, 4096); n++, taken += size) { const v = beatsFor(song, clip, taken); if (v >= beats - 1e-6) break; c.fillRect(x + v * zoom, y, 1, height); } c.globalAlpha = faint; }
     if (clip.mute) { c.globalAlpha = faint * 0.72; c.fillStyle = l.shut; c.fillRect(x, y, w, height); c.globalAlpha = faint; }
   }
+  if (b.late) { c.globalAlpha = faint * 0.72; c.fillStyle = l.shut; c.fillRect(x, y, w, height); c.globalAlpha = faint; }
   // The name stays in view while the clip does.
-  c.fillStyle = clip?.mute ? l.text : l.on; c.font = "600 12px system-ui, sans-serif"; c.fillText(label, Math.max(x, s.x) + 9, y + HEAD / 2 + 0.5);
+  c.fillStyle = clip?.mute || b.late ? l.text : l.on; c.font = "600 12px system-ui, sans-serif"; c.fillText(label, Math.max(x, s.x) + 9, y + HEAD / 2 + 0.5);
   c.restore();
   if (lane) { c.restore(); return; }
   c.strokeStyle = chosen ? l.high : clip ? "#0009" : hue; c.lineWidth = chosen ? 1.5 : 1; if (!clip) c.setLineDash([4, 3]); c.stroke(); c.setLineDash([]);

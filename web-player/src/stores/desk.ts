@@ -5,10 +5,14 @@ import type { EditOptions, Operation } from "../core/session.ts";
 import type { Message } from "../core/session.ts";
 import { library, session } from "../core/page.ts";
 import { titleOf } from "../core/library.ts";
-import { spanOf } from "../core/timing.ts";
-import { onlyAudio } from "../edit/audio.ts";
+import { beatsOf, spanOf } from "../core/timing.ts";
+import { type Where, clipsIn, onlyAudio } from "../edit/audio.ts";
 import { isDrums } from "../edit/bars.ts";
-import { barLength, chain, channelsOf, isAudioTrack, nameOf, partIn, sectionsOf, writtenPart } from "../edit/tree.ts";
+import { type Origins, type Version, carried } from "../edit/linear.ts";
+import { type Ground, sectionGround, songGround } from "../edit/ground.ts";
+import { clipsOfTake, listOf, takesIn } from "../edit/takes.ts";
+import { barLength, beatLength, chain, channelsOf, isAudioTrack, nameOf, partIn, sectionsOf, songPart, writtenPart } from "../edit/tree.ts";
+import { ratio } from "../../../engine/compiler/ratio.ts";
 import type { Icon } from "../components/icons.ts";
 import { useLibrary } from "./library.ts";
 import { useSession } from "./session.ts";
@@ -58,6 +62,28 @@ export const useDesk = defineStore("desk", () => {
   const laned = computed(() => { const out = new Map<string, boolean>(); for (const t of tracks.value) for (const s of sectionsOf(file.value)) { const v = partIn(s, t)?.value; if (v?.kind === "pattern" && !onlyAudio(v)) { out.set(t, isDrums(file.value, [s], v)); break; } } return out; });
   /** The tracks that play audio and no notes. */
   const quiet = computed(() => new Set(tracks.value.filter((name) => isAudioTrack(file.value, name))));
+  /** The audio tracks that have their clips at places of the song, and no part in a section (spec §41.1). */
+  const linear = computed(() => new Set(tracks.value.filter((name) => songPart(file.value, name))));
+  /** Where the editors of audio write. */
+  const where = (): Where => ({ section: linear.value.has(channel.value) ? null : section.value, track: channel.value });
+  /** The chosen clips of the audio editor, by the place that they are at. The timeline shows and changes them, too. */
+  const picks = shallowRef<{ section: string | null; track: string; list: readonly number[] }>({ section: null, track: "", list: [] });
+  const songBars = computed(() => (song.value ? songGround(song.value) : null));
+  /** How far the audio of a linear track goes, also after the end of the song, in beats from the first sound. */
+  function lastOf(name: string): number {
+    const whole = songBars.value, part = songPart(file.value, name), all = song.value;
+    if (!whole || !part || !all) return 0;
+    // Nobody knows how long a clip after the end is. It gets a bar.
+    const takes = takesIn(part), t = all.tracks.find((x) => x.name === name), size = whole.bars.at(-1)?.size.value ?? 4, written = [...clipsIn(part), ...(takes ? listOf(takes).flatMap(clipsOfTake) : [])].map((c) => whole.place(c.at.text)?.value ?? 0).filter((x) => x >= whole.end.value).map((x) => x + size);
+    return Math.max(0, ...written, ...[...t?.clips ?? [], ...t?.comps.flatMap((c) => c.takes.flatMap((x) => x.clips)) ?? []].map((c) => c.start.minus(all.start).value + beatsOf(all, c)));
+  }
+  /** The bars that the editors of audio show. */
+  const ground = computed((): Ground => {
+    const name = section.value, whole = songBars.value, part = linear.value.has(channel.value) ? songPart(file.value, channel.value) : undefined;
+    if (part && whole && song.value) { const reach = lastOf(channel.value); return reach > whole.end.value ? songGround(song.value, reach) : whole; }
+    const p = played(name);
+    try { return sectionGround(barsOf(name), barLength(file.value, name), beatLength(file.value, name), p); } catch { return sectionGround(barsOf(name), ratio(4), ratio(1), p); }
+  });
   const title = computed(() => files.open.song ? titleOf({ ...files.open.song, text: source.value || files.open.song.text }) : "");
 
   // What is gone cannot stay chosen.
@@ -69,7 +95,23 @@ export const useDesk = defineStore("desk", () => {
   watch(() => store.document, () => { section.value = song.value?.sections[0]?.name ?? sections.value[0] ?? ""; channel.value = tracks.value.find((t) => section.value && writtenPart(file.value, section.value, t)) ?? tracks.value[0] ?? ""; tab.value = "notes"; step.value = null; lanes.value = {}; clips.value = new Set(); front.value = "song"; over.value = false; });
 
   /** Changes the song. Resolves to true when it did. */
-  const edit = async (operation: Operation, said?: EditOptions["said"], choose?: EditOptions["choose"], more: Pick<EditOptions, "mend" | "agree"> = {}) => await session.edit(operation, { said, ...(choose && { choose }), ...more }) === null;
+  async function edit(operation: Operation, said?: EditOptions["said"], choose?: EditOptions["choose"], { origins, ...more }: Pick<EditOptions, "mend" | "agree" | "check"> & { /** Where the sections that play now come from, after an edit of their order. */ origins?(): Origins | undefined } = {}) {
+    let got: { was: Version; now: Version; moved: number; gone: number } | null = null;
+    // Everything that changes the order or the length of the sections comes through here, and the audio of the song goes along.
+    const done = await session.edit(operation, { said, ...(choose && { choose }), ...more, ...(linear.value.size && { follow(was: Version, now: Version) { const { changes, moved, gone } = carried(was, now, origins?.()); got = moved || gone ? { was, now, moved, gone } : null; return changes; } }) }) === null, news = got as { was: Version; now: Version; moved: number; gone: number } | null;
+    if (done && news) { const { was, now, moved, gone } = news, after = session.document?.text; took.value = after === undefined || after === was.source ? null : { was, now, moved, gone, after }; }
+    return done;
+  }
+  /** What the last step did to the audio of the song. It counts while that is the last step. */
+  const took = shallowRef<{ was: Version; now: Version; moved: number; gone: number; after: string } | null>(null), carriedNow = computed(() => (took.value && source.value === took.value.after ? took.value : null));
+  /** Only the order or the length changes, and the audio stays where it was. That is one step with the change itself. */
+  async function leave() {
+    const now = carriedNow.value;
+    if (!now) return;
+    took.value = null;
+    const changes = [{ from: 0, to: now.was.source.length, text: now.now.source }], made = await session.trial(now.was.source);
+    await session.edit(() => changes, { instead: { source: now.was.source, made }, follow: (was, next) => carried(was, next, undefined, true).changes, said: { key: "said.audioLeft" } });
+  }
   const ask = (what: Omit<Ask, "done">) => new Promise<Record<string, string> | null>((resolve) => { question.value = { ...what, done(values) { question.value = null; resolve(values); } }; });
   const openMenu = (at: MouseEvent | HTMLElement, items: (Entry | null)[]) => { const box = at instanceof HTMLElement ? at.getBoundingClientRect() : null; menu.value = { x: box ? box.left : (at as MouseEvent).clientX, y: box ? box.bottom + 4 : (at as MouseEvent).clientY, items }; };
   /** Chooses, and opens the editor of `tab`. */
@@ -83,5 +125,5 @@ export const useDesk = defineStore("desk", () => {
   function browse(kind: "" | "instrument" | "effect") { offered.value = { kind }; plugins.value = true; }
   const setting = (change: Parameters<typeof library.set>[0]) => library.set(change).catch((e) => session.say("error", "status.notKept", { message: String(e) }));
   const device = (change: Parameters<typeof library.setDevice>[0]) => library.setDevice(change).catch(() => {});
-  return { agentAsks, agentFolded, section, step, channel, tab, tight, upright, dock, bar, view, front, narrow, plugins, offered, browse, welcome, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, quiet, title, color: (name: string) => color(name), PLAIN, edit, ask, openMenu, show, setting, device };
+  return { agentAsks, agentFolded, section, step, channel, tab, tight, upright, dock, bar, view, front, narrow, plugins, offered, browse, welcome, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, quiet, linear, where, ground, songBars, lastOf, picks, title, color: (name: string) => color(name), PLAIN, edit, carriedNow, leave, dropNews: () => { took.value = null; }, ask, openMenu, show, setting, device };
 });

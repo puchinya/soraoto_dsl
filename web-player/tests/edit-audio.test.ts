@@ -39,8 +39,8 @@ test("a file goes into a part of its own, and the next beside it", () => {
   s = edit(s, (a) => addAudio(a, place("A", "Vocal"), "2.3", "audio/b.flac"));
   assert(s.includes('      1.1 "audio/声 1.wv"\n      2.3 "audio/b.flac"\n    }'), s);
   assert.deepEqual(usesOf(parse(s).file, "audio/b.flac").length, 1);
-  s = edit(s, (a, f) => removeAudio(a, f, "A", "Vocal", clipsIn(partIn(sectionOf(f, "A"), "Vocal"))[0]));
-  s = edit(s, (a, f) => removeAudio(a, f, "A", "Vocal", clipsIn(partIn(sectionOf(f, "A"), "Vocal"))[0]));
+  s = edit(s, (a, f) => removeAudio(a, f, place("A", "Vocal"), clipsIn(partIn(sectionOf(f, "A"), "Vocal"))[0]));
+  s = edit(s, (a, f) => removeAudio(a, f, place("A", "Vocal"), clipsIn(partIn(sectionOf(f, "A"), "Vocal"))[0]));
   assert.equal(s, SONG);
 });
 
@@ -58,9 +58,9 @@ test("clips move, are copied and go, and keep what they say", () => {
   s = edit(s, (a) => moveClips(a, place("A", "Vocal"), new Map([[0, "1.2+1/16"], [1, "2.4"]])));
   assert(s.includes('1.2+1/16 "audio/x.wv" { gain: -3db }\n      2.4 "audio/y.wv"'), s);
   s = edit(s, (a) => addClips(a, place("A", "Vocal"), [{ at: "2.2", text: bodyOf(s, clip(s, "A", "Vocal")) }]));
-  assert.deepEqual(clipsOf(parse(s).file, "C", "Vocal").map((c) => c.at.text), ["1.2+1/16", "2.4", "2.2"]);
+  assert.deepEqual(clipsOf(parse(s).file, { section: "C", track: "Vocal" }).map((c) => c.at.text), ["1.2+1/16", "2.4", "2.2"]);
   s = edit(s, (a) => removeClips(a, place("A", "Vocal"), [0, 1]));
-  assert.deepEqual(clipsOf(parse(s).file, "A", "Vocal").map((c) => textOf(s, c)), ['2.2 "audio/x.wv" { gain: -3db }']);
+  assert.deepEqual(clipsOf(parse(s).file, { section: "A", track: "Vocal" }).map((c) => textOf(s, c)), ['2.2 "audio/x.wv" { gain: -3db }']);
   assert.equal(edit(s, (a) => removeClips(a, place("A", "Vocal"), [0])), SONG);
 });
 

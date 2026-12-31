@@ -52,7 +52,7 @@ const info: AudioInfo = { sha256: "0".repeat(64), sampleRate: 48000, channels: 1
 function read(clip: string, top = "tempo: 60", more = "") {
   const source = `${top}\ntrack V { }\nsection A 4 { ${more} V { audio { ${clip} } } }\n`, { song, diagnostics } = compile(source, { catalog, audio: () => info });
   assert.deepEqual(diagnostics.filter((d) => d.severity === "error").map((d) => d.message), []);
-  const [placed]: Placed[] = clipsOf(parse(source).file, "A", "V").map((c, n) => { const sounds = song.tracks[0].clips.find((x) => x.sources[0].from === c.from)!; return { n, at: sounds.start, beats: beatsOf(song, sounds), sounds }; });
+  const [placed]: Placed[] = clipsOf(parse(source).file, { section: "A", track: "V" }).map((c, n) => { const sounds = song.tracks[0].clips.find((x) => x.sources[0].from === c.from)!; return { n, at: sounds.start, beats: beatsOf(song, sounds), sounds }; });
   return { song, placed };
 }
 const file = (list: [number, number][]): Onsets => ({ at: Float32Array.from(list, (x) => x[0]), strength: Float32Array.from(list, (x) => x[1]) }), beats = (list: readonly { value: number }[]) => list.map((x) => +x.value.toFixed(3));

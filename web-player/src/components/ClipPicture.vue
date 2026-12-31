@@ -4,10 +4,10 @@ import { beatsOf, eventsIn, heardOf } from "../core/timing.ts";
 import { useDesk } from "../stores/desk.ts";
 
 /** The notes of a clip as one line, and its audio files as blocks. */
-const { section, track } = defineProps<{ section: string; track: string }>(), desk = useDesk();
+const { section, track, time } = defineProps<{ section: string; track: string; /** Which one of the played sections, when it is not the first one with this name. */ time?: number }>(), desk = useDesk();
 const range = computed(() => { const t = desk.song?.tracks.find((x) => x.name === track); if (!t) return null; let lo = 127, hi = 0; const lanes = new Set<string>(); for (const e of t.events) if (e.drum) lanes.add(e.drum); else if (e.pitch !== undefined) { lo = Math.min(lo, e.pitch); hi = Math.max(hi, e.pitch); } return { lo: lo - 2, hi: hi + 2, lanes: [...lanes] }; });
 const picture = computed(() => {
-  const i = desk.plays.get(section)?.[0], { song } = desk, r = range.value;
+  const i = time ?? desk.plays.get(section)?.[0], { song } = desk, r = range.value;
   if (i === undefined || !song || !r) return null;
   const from = song.sections[i].start.value, size = song.sections[i].end.value - from;
   let d = "";

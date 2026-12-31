@@ -312,5 +312,6 @@ const texts = [...exampleTexts().filter((e) => e.valid && ["file", "section"].in
   is("only a track without a sound has audio, once", [errors(`track V { sound: SuperSynth.ep_keys ${at("1.1")} } section A 1 { }`, more), errors(`track V { ${at("1.1")} audio { } } section A 1 { }`, more), errors(`bus R { ${at("1.1")} } section A 1 { }`, more)].map((l) => l.map((e) => e.replace(/^.*?: /, ""))), [["V has a sound:, so it cannot play audio. Give the audio a track without one"], ["There is another audio"], ["A bus has no audio"]]);
   is("a copy of a track has none of its audio", ((r) => ["V", "W"].map((n) => r.song.tracks.find((t) => t.name === n)?.clips.length))(build(`track V { gain: -1db ${at("1.1")} } track W = V { } section A 1 { }`, more)), [1, 0]);
 }
+is("a section that nobody plays can have a meter", errors("section A 1 { }\nsection B 1 {\n  meter: 3/4\n}\narrangement { A }\n"), []);
 
 process.exitCode = failures ? 1 : 0;

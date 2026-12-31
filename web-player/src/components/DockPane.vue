@@ -28,9 +28,9 @@ const { t } = useI18n(), desk = useDesk(), store = useSession(), actions = useAc
 const files = useLibrary(), topic = computed(() => (desk.tab !== "notes" ? desk.tab : desk.quiet.has(desk.channel) ? "audio" : desk.laned.get(desk.channel) ? "drums" : files.device.singing ? "singing" : "notes"));
 /** The first editor is that of what the track plays. */
 const wordOf = (x: Tab) => (x === "notes" && desk.quiet.has(desk.channel) ? t("audio.title") : t(`tabs.${x}`));
-const laned = computed(() => desk.laned.get(desk.channel)), about = computed(() => { const track = desk.channel === "master" ? t("kinds.master") : desk.channel; return desk.tab === "section" || desk.tab === "chords" ? desk.section : ["notes", "clip", "automation"].includes(desk.tab) ? `${desk.section} › ${track}` : track; }), isTrack = computed(() => desk.tracks.includes(desk.channel));
+const laned = computed(() => desk.laned.get(desk.channel)), about = computed(() => { const track = desk.channel === "master" ? t("kinds.master") : desk.channel; return desk.tab === "section" || desk.tab === "chords" ? desk.section : ["notes", "clip"].includes(desk.tab) && desk.linear.has(desk.channel) ? `${t("linear.song")} › ${track}` : ["notes", "clip", "automation"].includes(desk.tab) ? `${desk.section} › ${track}` : track; }), isTrack = computed(() => desk.tracks.includes(desk.channel));
 /** A part may have takes and clips beside them. Then the reader chooses which of them to edit. */
-const takes = computed(() => desk.quiet.has(desk.channel) && !!takesOf(desk.file, desk.section, desk.channel)), both = computed(() => takes.value && clipsOf(desk.file, desk.section, desk.channel).length > 0), clips = ref(false);
+const takes = computed(() => desk.quiet.has(desk.channel) && !!takesOf(desk.file, desk.where())), both = computed(() => takes.value && clipsOf(desk.file, desk.where()).length > 0), clips = ref(false);
 function keys(e: KeyboardEvent) { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!by) return; e.preventDefault(); e.stopPropagation(); const i = (TABS.indexOf(desk.tab) + by + TABS.length) % TABS.length; desk.tab = TABS[i]; (e.currentTarget as HTMLElement).querySelectorAll("button")[i].focus(); }
 </script>
 
@@ -41,7 +41,7 @@ function keys(e: KeyboardEvent) { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.
     <template v-else-if="desk.tab === 'notes'">
       <div v-if="!isTrack" class="empty">{{ t("clip.noTrack") }}</div>
       <TakeRoll v-else-if="takes && !(both && clips)" /><AudioRoll v-else-if="desk.quiet.has(desk.channel)" />
-      <div v-else-if="laned === undefined && !desk.song?.tracks.find((x) => x.name === desk.channel)?.events.length" class="empty"><p>{{ t("clip.howTo", { section: desk.section, track: desk.channel }) }}</p><button type="button" class="go" @click="actions.newClip(desk.section, desk.channel, false)">{{ t("clip.asNotes") }}</button><button type="button" class="go" @click="actions.newClip(desk.section, desk.channel, true)">{{ t("clip.asDrums") }}</button><button type="button" @click="audio.choose({ section: desk.section, track: desk.channel })">{{ t("audio.add") }}</button><button type="button" @click="desk.tab = 'clip'">{{ t("clip.other") }}</button></div>
+      <div v-else-if="laned === undefined && !desk.song?.tracks.find((x) => x.name === desk.channel)?.events.length" class="empty"><p>{{ t("clip.howTo", { section: desk.section, track: desk.channel }) }}</p><button type="button" class="go" @click="actions.newClip(desk.section, desk.channel, false)">{{ t("clip.asNotes") }}</button><button type="button" class="go" @click="actions.newClip(desk.section, desk.channel, true)">{{ t("clip.asDrums") }}</button><button type="button" @click="audio.choose(desk.where())">{{ t("audio.add") }}</button><button type="button" @click="desk.tab = 'clip'">{{ t("clip.other") }}</button></div>
       <DrumGrid v-else-if="laned" /><PianoRoll v-else />
     </template>
     <component :is="PANELS[desk.tab]" v-else :key="desk.tab" />

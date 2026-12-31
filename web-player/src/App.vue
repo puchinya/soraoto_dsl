@@ -24,6 +24,7 @@ import SourcePane from "./components/SourcePane.vue";
 import SplitBar from "./components/SplitBar.vue";
 import StatusBar from "./components/StatusBar.vue";
 import TopBar from "./components/TopBar.vue";
+import TimelineView from "./components/TimelineView.vue";
 import WelcomeScreen from "./components/WelcomeScreen.vue";
 import { hear } from "./components/listen.ts";
 import { hands } from "./components/origin.ts";
@@ -68,7 +69,7 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
       <div v-if="showSource" class="source-box"><SourcePane ref="source" /><SplitBar v-if="!small" upright :label="t('areas.sourceWidth')" :value="width" @move="moveCode" @step="code = between(width + $event * 20, 200, 1200)" @end="keep" @reset="desk.device({ code: 380 })" /></div>
       <section v-show="showWork" ref="work" class="work" :class="{ alone: !desk.dock, over: covered }">
         <OrderBar :inert="covered" />
-        <component :is="VIEWS[desk.view]" :inert="covered" />
+        <component :is="desk.view === 'sections' && files.device.arrange === 'timeline' ? TimelineView : VIEWS[desk.view]" :inert="covered" />
         <SplitBar v-if="desk.dock && !desk.tight" class="between" :label="t('areas.height')" :value="height" @move="moveTop" @step="top = between(height + $event * 3, 12, 85)" @end="keep" @reset="desk.device({ top: 46 })" />
         <DockPane v-if="desk.dock" @close="closeDock" />
       </section>
