@@ -83,7 +83,7 @@ export interface Clip {
   fadeOut?: Fade;
   sources: Source[];
 }
-/** Takes of the same place, and which of them is heard from where on (spec §64.11). The last row has no end. */
+/** Takes of the same place, and which of them is heard from where on (spec §64.10). The last row has no end. */
 export interface Comp {
   takes: { name: string; clips: Clip[]; source: Source }[];
   /** By place. `take` is null for silence. */

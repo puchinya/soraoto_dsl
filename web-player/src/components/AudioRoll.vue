@@ -5,12 +5,14 @@ import { positionOf } from "../../../engine/compiler/audio.ts";
 import { type Ratio, ZERO, noteLength, ratio } from "../../../engine/compiler/ratio.ts";
 import type { Clip } from "../../../engine/compiler/song.ts";
 import type { Part } from "../core/alone.ts";
+import type { Onsets } from "../core/material/onsets.ts";
 import { alone, materials, session } from "../core/page.ts";
 import { beatAfter, beatsFor, beatsOf, takenIn } from "../core/timing.ts";
 import { addClips, bodyOf, clipsOf, lengthText, moveClips, placeText, removeClips } from "../edit/audio.ts";
 import { FINE, type Peaks, type Piece, type Quiet, type Range, type Setting, clipText, crossing, cut, fine, gainText, joined, lasts, louder, moved, muted, numbersOf, peakIn, putPieces, repeated, soundsIn, timeText, turned, within } from "../edit/clips.ts";
 import { foldClips, takesOf } from "../edit/takes.ts";
 import { type Change, refuse, textOf } from "../edit/text.ts";
+import { type Markers, SENSE, addMark, attacksIn, dropMark, marksOf, moveMark, slicesOf } from "../edit/transients.ts";
 import { barLength, beatLength } from "../edit/tree.ts";
 import { type Entry, useDesk } from "../stores/desk.ts";
 import { useSession } from "../stores/session.ts";
@@ -18,9 +20,10 @@ import AudioInspector from "./AudioInspector.vue";
 import IconButton from "./IconButton.vue";
 import RollBox, { type Seen } from "./RollBox.vue";
 import SilenceBar from "./SilenceBar.vue";
+import TransientBar from "./TransientBar.vue";
 import { APPLE, keysText, said } from "./actions.ts";
 import { isAudio, useAudio } from "./audioActions.ts";
-import { type Block, GAP, HANDLE, HEAD, drawClip, drawGone, drawScale, fadesOf, handlesOf, inRows, placedOf } from "./clipDrawing.ts";
+import { type Block, GAP, HANDLE, HEAD, drawClip, drawGone, drawMarks, drawScale, fadesOf, handlesOf, inRows, placedOf } from "./clipDrawing.ts";
 import { type Hands, hands } from "./origin.ts";
 import { look } from "./theme.ts";
 
@@ -30,9 +33,11 @@ const LEFT = 46, EDGE = 9, /** Quarter notes of the smart grid, by the zoom that
 type Tool = (typeof TOOLS)[number][0];
 /** What an edit still has to know when it is chosen before its place. */
 type Asked = "trim" | "close" | "split";
-type Work = Asked | "erase" | "join" | "cross" | "here" | "normal" | "reverse" | "mute" | "silence";
+type Work = Asked | "erase" | "join" | "cross" | "here" | "normal" | "reverse" | "mute" | "silence" | "transients";
 const grid = ref<(typeof GRIDS)[number]>("smart"), zoom = ref(44), tall = ref(156), tool = ref<Tool>("pointer"), asked = ref<Asked | null>(null), again = ref(false), sounding = ref(false);
 const picks = shallowRef<readonly number[]>([]), /** A part of one clip. */ range = shallowRef<(Range & { n: number }) | null>(null), quiet = shallowRef<Quiet | null>(null);
+/** The split at transients that is prepared. `on` is the marker that is chosen, and `slice` what is between two of them. */
+const split = shallowRef<{ n: number; /** The clip as it was when the split began. */ of: string; markers: Markers; on: Ratio | null; slice: Range | null } | null>(null);
 const bars = computed(() => desk.barsOf(desk.section)), size = computed(() => desk.barSize());
 const unit = computed(() => { try { return { bar: barLength(desk.file, desk.section), beat: beatLength(desk.file, desk.section) }; } catch { return { bar: ratio(4), beat: ratio(1) }; } }), total = computed(() => unit.value.bar.times(ratio(bars.value)));
 const step = computed(() => { switch (grid.value) { case "smart": return fine(SMART.find(([most]) => zoom.value < most)![1]); case "bar": return unit.value.bar; case "beat": return unit.value.beat; case "tick": return FINE; default: return noteLength(grid.value); } });
@@ -63,6 +68,9 @@ const rows = computed(() => Math.max(1, ...[...shown.value.rows.values()].map((r
 const rowHeight = (view = roll.value?.view().height ?? 0) => (rows.value === 1 ? Math.max(tall.value, view - 2 * GAP) : tall.value), topOf = (row: number, h = rowHeight()) => GAP + row * (h + GAP), rowOf = (b: Block) => shown.value.rows.get(b) ?? b.row;
 const labelOf = (b: Block) => { const c = b.sounds; return [nameOf(b), text(b.at), ...(c?.mute ? [t("audio.mute")] : []), ...(c?.loop ? [t("audio.loop")] : []), ...(c?.reverse ? [t("audio.reverse")] : []), ...(c?.gain ? [`${c.gain > 0 ? "+" : ""}${+c.gain.toFixed(2)}dB`] : [])].join("  "); };
 const kept = computed(() => { const p = one.value && placedOf(one.value), l = peaksOf(one.value); return quiet.value && p && l ? soundsIn(desk.song!, p, l, quiet.value) : []; });
+/** Where sounds begin in the files that were asked for. It is null while a file is looked at. */
+const onsets = shallowReactive(new Map<string, Onsets | null>()), splitting = computed(() => (split.value ? blocks.value.find((b) => b.n === split.value!.n) : undefined)), found = computed(() => { const p = splitting.value && placedOf(splitting.value), o = p && onsets.get(p.sounds.audio.sha256); return p && o ? attacksIn(desk.song!, p, o) : []; });
+const marks = computed(() => { const p = splitting.value && placedOf(splitting.value); return split.value && p ? marksOf(desk.song!, p, split.value.markers, found.value) : []; });
 function paint(c: CanvasRenderingContext2D, s: Seen) {
   const l = look.value, z = zoom.value, h = rowHeight(s.height), far = Math.min(total.value.value * z, s.x + s.width), g = Math.max(step.value.value, z < 28 ? 1 : 1 / 4), hue = desk.color(desk.channel), song = desk.song;
   c.fillStyle = l.row; c.fillRect(s.x, s.y, far - s.x, s.height);
@@ -70,13 +78,16 @@ function paint(c: CanvasRenderingContext2D, s: Seen) {
   const draw = (b: Block, faint = 1) => {
     const on = picks.value.includes(b.n), r = range.value, v = on ? turning.value : null, all = v !== null && (!r || r.n !== b.n);
     if (!song) return;
-    drawClip(c, s, { block: b, top: topOf(rowOf(b), h), label: labelOf(b), chosen: on || !!ghost.value?.list.includes(b), faint, ...(v !== null && { gain: { from: all ? -Infinity : r!.from.value, to: all ? Infinity : r!.to.value, db: v } }) }, { song, zoom: z, height: h, hue, colors: l, peaks: peaksOf(b) });
+    drawClip(c, s, { block: b, top: topOf(rowOf(b), h), label: labelOf(b), chosen: on || !!ghost.value?.list.includes(b), marked: split.value?.n === b.n, faint, ...(v !== null && { gain: { from: all ? -Infinity : r!.from.value, to: all ? Infinity : r!.to.value, db: v } }) }, { song, zoom: z, height: h, hue, colors: l, peaks: peaksOf(b) });
   };
   shown.value.still.forEach((b) => draw(b));
   ghost.value?.list.forEach((b) => draw(b, ghost.value!.copy ? 0.85 : 1));
   if (quiet.value && one.value) drawGone(c, one.value, kept.value, topOf(rowOf(one.value), h), z, h);
-  const r = range.value, b = r && !ghost.value ? blocks.value.find((x) => x.n === r.n) : undefined;
+  const now = split.value, cutting = !ghost.value && splitting.value;
+  if (now && cutting) drawGone(c, cutting, [now.markers.range], topOf(rowOf(cutting), h), z, h);
+  const r = range.value ?? (now?.slice && { n: now.n, ...now.slice }), b = r && !ghost.value ? blocks.value.find((x) => x.n === r.n) : undefined;
   if (r && b) { const y = topOf(rowOf(b), h) + HEAD, w = (r.to.value - r.from.value) * z; c.fillStyle = l.high === "#fff" ? "#fff5" : "#0003"; c.fillRect(r.from.value * z, y, w, h - HEAD); c.strokeStyle = l.high; c.lineWidth = 1; c.strokeRect(r.from.value * z + 0.5, y + 0.5, Math.max(0, w - 1), h - HEAD - 1); }
+  if (now && cutting) drawMarks(c, marks.value.map((at) => ({ at, own: now.markers.own.some((x) => !x.compare(at)), chosen: !!now.on && !now.on.compare(at) })), topOf(rowOf(cutting), h), z, h);
   if (frame.value) { const f = frame.value; c.fillStyle = l.veil; c.strokeStyle = l.high; c.fillRect(f.x, f.y, f.x2 - f.x, f.y2 - f.y); c.strokeRect(f.x + 0.5, f.y + 0.5, f.x2 - f.x, f.y2 - f.y); }
 }
 function side(c: CanvasRenderingContext2D, s: Seen) {
@@ -84,7 +95,7 @@ function side(c: CanvasRenderingContext2D, s: Seen) {
   for (const [b, row] of shown.value.rows) many.set(row, Math.max(many.get(row) ?? 1, b.sounds?.audio.channels ?? 1));
   drawScale(c, s, LEFT, [...many].map(([row, channels]) => ({ top: topOf(row, h), channels })), h, look.value);
 }
-watch([blocks, picks, range, kept, ghost, frame, turning, grid, zoom, tall, look, levels], () => roll.value?.draw(), { flush: "post" });
+watch([blocks, picks, range, kept, split, marks, ghost, frame, turning, grid, zoom, tall, look, levels], () => roll.value?.draw(), { flush: "post" });
 /** Another zoom with the middle where it is. */
 function wide(next: number) { const v = roll.value!.view(), middle = (v.x + v.width / 2) / zoom.value; zoom.value = Math.max(14, Math.min(400, next)); requestAnimationFrame(() => roll.value?.scrollLeft(middle * zoom.value - v.width / 2)); }
 const high = (by: number) => { tall.value = Math.max(70, Math.min(330, tall.value * by)); };
@@ -92,7 +103,7 @@ const high = (by: number) => { tall.value = Math.max(70, Math.min(330, tall.valu
 // Edits
 const change = (edit: (source: string) => Change[], words?: ReturnType<typeof said>) => desk.edit((s) => edit(s), words), count = () => clipsOf(desk.file, desk.section, desk.channel).length;
 const inside = (at: Ratio) => at.n >= 0 && at.compare(total.value) < 0;
-function choose(next: readonly number[], part: typeof range.value = null) { picks.value = next; range.value = part; quiet.value = null; if (next.length) desk.clips = new Set(); }
+function choose(next: readonly number[], part: typeof range.value = null) { picks.value = next; range.value = part; quiet.value = split.value = null; if (next.length) desk.clips = new Set(); }
 /** Where the song is, in this section. New clips and cuts go there. */
 const head = (): Ratio => { const p = desk.played(), at = p ? session.place - p.from : 0; return at > 0 && at < total.value.value ? fine(at) : ZERO; };
 /** Puts pieces in place of clips and chooses some of them. */
@@ -158,8 +169,8 @@ function fade(b: Block, edge: "rise" | "fall", beats: number): { block: Block; s
 // The edits of the menu
 const placed = () => chosen.value.flatMap((b) => placedOf(b) ?? []), under = () => { const at = head(); return (chosen.value.length ? chosen.value : blocks.value).filter((b) => b.sounds && at.value > b.at.value + 1e-6 && at.value < b.at.value + b.beats - 1e-6); };
 const join = computed(() => (desk.song && picks.value.length > 1 ? joined(desk.song, placed()) : null)), cross = computed(() => (desk.song && picks.value.length === 2 ? crossing(desk.song, placed()) : null));
-function ask(what: Asked | null) { asked.value = what; quiet.value = null; tool.value = what === null ? "pointer" : what === "split" ? "scissors" : "range"; }
-function use(next: Tool) { asked.value = null; tool.value = next; if (next !== "range") range.value = null; }
+function ask(what: Asked | null) { asked.value = what; quiet.value = split.value = null; tool.value = what === null ? "pointer" : what === "split" ? "scissors" : "range"; }
+function use(next: Tool) { asked.value = split.value = null; tool.value = next; if (next !== "range") range.value = null; }
 /** How loud a piece may get without going over the top. */
 const normal = (b: Block, p: Piece) => { const l = peaksOf(b), most = l ? peakIn(l, p.from, p.to) : 0; return most > 0 ? louder(p, Math.max(-24, Math.min(24, Math.floor(-200 * Math.log10(most)) / 10))) : p; };
 async function each(turn: (b: Block, p: Piece) => Piece) {
@@ -173,6 +184,8 @@ async function each(turn: (b: Block, p: Piece) => Piece) {
   if (list.length && await put(new Map(list.map((b) => [b.n, whole(b).map((p) => turn(b, p))])), () => true)) range.value = was;
 }
 async function work(what: Work) {
+  if (what === "transients") { prepare(); return; }
+  split.value = null;
   if ((what === "trim" || what === "close" || what === "split") && !range.value) { ask(asked.value === what ? null : what); return; }
   const now = parted();
   switch (what) {
@@ -198,6 +211,56 @@ async function strip(apply: boolean) {
   quiet.value = null;
 }
 
+// The split at transients
+const shapeOf = (b: Block) => `${b.at} ${b.beats}`, endOf = (b: Block) => fine(b.at.value + b.beats);
+/** Shows where the clip, or the chosen part of it, would be split. */
+function prepare() {
+  const b = one.value, r = range.value, sha256 = b?.sounds?.audio.sha256;
+  if (split.value || !b || !sha256) { split.value = null; return; }
+  asked.value = quiet.value = range.value = null; tool.value = "pointer";
+  split.value = { n: b.n, of: shapeOf(b), markers: { range: r ? { from: r.from, to: r.to } : { from: b.at, to: endOf(b) }, sense: SENSE, own: [], off: [] }, on: null, slice: null };
+  if (onsets.has(sha256)) return;
+  onsets.set(sha256, null);
+  const none = (e?: unknown) => { onsets.delete(sha256); if (split.value) { split.value = null; session.say("error", "status.noOnsets", { message: e instanceof Error ? e.message : "" }); } };
+  void materials.onsets({ sha256 }).then((o) => { if (o) onsets.set(sha256, o); else none(); }, none);
+}
+/** Other markers, with one of them chosen. */
+const remark = (markers: Markers, on: Ratio | null = null) => { if (split.value) split.value = { ...split.value, markers, on, slice: null }; };
+const unmark = (at: Ratio | null = split.value?.on ?? null) => { if (split.value && at) remark(dropMark(split.value.markers, at)); };
+/** Puts a marker there, if there is room. */
+function markAt(at: Ratio) { const now = split.value; if (!now) return; const next = addMark(now.markers, marks.value, at); if (next !== now.markers) remark(next, at); }
+/** Whether a press there is for the markers. */
+const onMarks = (h: Hit | null) => !!h && !!split.value && h.b.n === split.value.n && h.y > HEAD, markNear = (x: number) => marks.value.map((at) => ({ at, far: Math.abs(at.value * zoom.value - x) })).filter((m) => m.far < 8).sort((a, b) => a.far - b.far)[0]?.at;
+function pressMarks(e: PointerEvent, s: Spot) {
+  const now = split.value!, at = markNear(s.x);
+  if (!at) {
+    const x = s.x / zoom.value, slice = slicesOf(now.markers, marks.value).find((r) => x >= r.from.value && x < r.to.value) ?? null;
+    split.value = { ...now, on: null, slice };
+    // What sounds goes on with the slice.
+    if (alone.on && slice) { const made = store.state.made, p = part(); if (made && p) void alone.play(made, p); }
+    return;
+  }
+  const all = marks.value;
+  split.value = { ...now, on: at, slice: null };
+  drag(e, s, (p) => { const next = moveMark(now.markers, all, at, fine(at.value + (p.x - s.x) / zoom.value)); remark(next.markers, next.at); }, (done, was) => { if (!done && was && split.value) split.value = { ...now, on: at, slice: null }; });
+}
+async function splitUp(apply: boolean) {
+  const b = splitting.value, p = b && placedOf(b), at = marks.value;
+  if (apply && p && at.length) await put(new Map([[p.n, cut(desk.song!, p, at)]]), () => true);
+  split.value = null; roll.value?.focus();
+}
+function keyMarks(e: KeyboardEvent): boolean {
+  const now = split.value, by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (!now || e.metaKey || e.ctrlKey || (!by && e.key !== "Enter")) return false;
+  e.preventDefault(); e.stopPropagation();
+  if (!by) { if (marks.value.length) void splitUp(true); return true; }
+  // A press moves the marker about 5 ms.
+  if (e.altKey) { if (now.on) { const next = moveMark(now.markers, marks.value, now.on, now.on.plus(ratio(by, 96))); remark(next.markers, next.at); } return true; }
+  const from = now.on ?? (now.slice ? (by > 0 ? now.slice.from : now.slice.to) : null), next = by > 0 ? marks.value.find((x) => !from || x.compare(from) > 0) : marks.value.findLast((x) => !from || x.compare(from) < 0);
+  if (next) { split.value = { ...now, on: next, slice: null }; roll.value?.reveal(next.value * zoom.value, topOf(splitting.value?.row ?? 0)); }
+  return true;
+}
+
 // The information
 const gain = computed(() => { const now = parted(), all = new Set(now ? now.own.map((p) => p.gain) : chosen.value.map((b) => b.sounds?.gain ?? 0)); return all.size === 1 ? +[...all][0].toFixed(2) : null; });
 async function turn(db: number, done: boolean) {
@@ -221,7 +284,7 @@ const loop = (value: string | null) => { const times = value === null ? 1 : valu
 
 // The sound of some clips alone
 function part(): Part | null {
-  const p = desk.played(), r = range.value, now = r ? blocks.value.filter((b) => b.n === r.n) : chosen.value.length ? chosen.value : blocks.value, all = now.filter((b) => b.sounds);
+  const p = desk.played(), s = split.value, r = range.value ?? (s && { n: s.n, ...s.slice ?? s.markers.range }), now = r ? blocks.value.filter((b) => b.n === r.n) : chosen.value.length ? chosen.value : blocks.value, all = now.filter((b) => b.sounds);
   if (!p || !all.length) return null;
   const from = r?.from ?? all.map((b) => b.at).reduce((a, b) => (a.compare(b) < 0 ? a : b)), to = r?.to ?? fine(Math.max(...all.map((b) => b.at.value + b.beats)));
   return { track: desk.channel, clips: new Set(all.map((b) => b.sounds!)), from: p.start.plus(from), to: p.start.plus(to), again: again.value };
@@ -231,7 +294,7 @@ function hear() { const made = store.state.made, p = part(); if (alone.on) alone
 let later: ReturnType<typeof setTimeout> | undefined;
 const follow = () => { clearTimeout(later); if (alone.on) later = setTimeout(() => { const made = store.state.made, p = part(); if (made && p) void alone.change(made, p); else alone.stop("gone"); }, 90); };
 watch([() => desk.song, again], follow);
-const hearing = computed(() => (sounding.value ? t("audio.unhear") : t("audio.hear"))), hint = computed(() => (sounding.value ? keysText("Shift+Space") : `${t(range.value ? "audio.hearRange" : picks.value.length ? "audio.hearClips" : "audio.hearAll")}, ${keysText("Shift+Space")}`));
+const hearing = computed(() => (sounding.value ? t("audio.unhear") : t("audio.hear"))), hint = computed(() => (sounding.value ? keysText("Shift+Space") : `${t(split.value?.slice ? "audio.hearSlice" : range.value ? "audio.hearRange" : picks.value.length ? "audio.hearClips" : "audio.hearAll")}, ${keysText("Shift+Space")}`));
 function line(beat: number | null) {
   const p = desk.played(), i = heard.value;
   sounding.value = beat !== null;
@@ -241,7 +304,7 @@ function line(beat: number | null) {
 }
 
 // The pointer
-const snap = (beats: number, free: boolean) => { const g = free ? FINE : step.value; return g.times(ratio(Math.round(beats / g.value))); }, clamp = (v: Ratio, low: Ratio, top: Ratio) => (v.compare(low) < 0 ? low : v.compare(top) > 0 ? top : v), endOf = (b: Block) => fine(b.at.value + b.beats);
+const snap = (beats: number, free: boolean) => { const g = free ? FINE : step.value; return g.times(ratio(Math.round(beats / g.value))); }, clamp = (v: Ratio, low: Ratio, top: Ratio) => (v.compare(low) < 0 ? low : v.compare(top) > 0 ? top : v);
 type Spot = { x: number; y: number };
 type Hit = { b: Block; edge: "start" | "end" | "rise" | "fall" | null; /** From the top of its row. */ y: number };
 function hit({ x, y }: Spot): Hit | null {
@@ -261,7 +324,7 @@ function hit({ x, y }: Spot): Hit | null {
 /** Whether a press there chooses a part of the sound. */
 const onWaves = ({ b, edge, y }: Hit) => !!b.sounds && (tool.value === "range" ? y > HEAD : tool.value === "pointer" && !edge && y > HEAD + (rowHeight() - HEAD) / 2), inRange = ({ b, y }: Hit, x: number) => { const r = range.value; return !!r && r.n === b.n && y > HEAD && x >= r.from.value * zoom.value && x <= r.to.value * zoom.value; };
 const placeAt = (x: number) => { const at = step.value.times(ratio(Math.max(0, Math.floor(x / zoom.value / step.value.value + 1e-6)))); return inside(at) ? at : ZERO; };
-const shape = (e: PointerEvent) => { const s = roll.value!.spot(e), h = s.area === "rows" ? hit(s) : null; return !h ? "" : tool.value === "scissors" ? "crosshair" : inRange(h, s.x) ? "grab" : onWaves(h) ? "text" : h.edge ? "ew-resize" : "grab"; };
+const shape = (e: PointerEvent) => { const s = roll.value!.spot(e), h = s.area === "rows" ? hit(s) : null; return !h ? "" : onMarks(h) ? (markNear(s.x) ? "ew-resize" : "pointer") : tool.value === "scissors" ? "crosshair" : inRange(h, s.x) ? "grab" : onWaves(h) ? "text" : h.edge ? "ew-resize" : "grab"; };
 /** A drag that also hears the keys which change it. `move` is not called for a press alone. */
 function drag(e: PointerEvent, s: Spot, move: (p: Spot, how: { free: boolean; copy: boolean }) => void, end: (done: boolean, moved: boolean) => void) {
   let last: Spot = s, moved = false;
@@ -275,6 +338,7 @@ function down(e: PointerEvent) {
   const h = hit(s), many = e.shiftKey, z = zoom.value;
   if (!h) { sweep(e, s, many); return; }
   const { b, edge } = h;
+  if (onMarks(h) && !many) { pressMarks(e, s); return; }
   if (tool.value === "scissors") { void scissors(b, snap(s.x / z, e.metaKey || e.ctrlKey)); return; }
   if (many) { choose(picks.value.includes(b.n) ? picks.value.filter((n) => n !== b.n) : [...picks.value, b.n]); return; }
   if (inRange(h, s.x)) { carry(e, s); return; }
@@ -339,7 +403,7 @@ function sweep(e: PointerEvent, s: Spot, many: boolean) {
 /** The song goes on from there. */
 function go(x: number) { const p = desk.played(); if (p && x < total.value.value * zoom.value) void session.seek(p.from + placeAt(x).value); }
 const offer = (at: MouseEvent | HTMLElement, place: Ratio) => { const before = count(); audio.offer(at, { ...where(), at: text(place), placed: () => choose([before]) }); };
-function twice(e: MouseEvent) { const s = roll.value!.spot(e); if (s.area !== "rows" || tool.value === "scissors") return; if (hit(s)) void desk.setting({ details: true }); else if (s.x < total.value.value * zoom.value) offer(e, placeAt(s.x)); }
+function twice(e: MouseEvent) { const s = roll.value!.spot(e), now = split.value; if (now && s.area === "rows" && onMarks(hit(s))) { const at = markNear(s.x), next = fine(s.x / zoom.value); if (at) unmark(at); else markAt(next); return; } if (s.area !== "rows" || tool.value === "scissors") return; if (hit(s)) void desk.setting({ details: true }); else if (s.x < total.value.value * zoom.value) offer(e, placeAt(s.x)); }
 function dropped(e: DragEvent) {
   const list = [...e.dataTransfer?.files ?? []].filter(isAudio);
   if (list.length) { e.preventDefault(); e.stopPropagation(); void audio.take(list, { ...where(), at: text(placeAt(Math.max(0, roll.value!.spot(e).x))) }); }
@@ -356,17 +420,18 @@ function paste() { if (!board.value.length) return false; const at = head(); voi
 /** Ends what is going on, one thing at a time. */
 function clear() {
   if (roll.value?.cancel()) return true;
-  if (asked.value) ask(null); else if (quiet.value) quiet.value = null; else if (alone.on) alone.stop(); else if (range.value) range.value = null; else if (picks.value.length) picks.value = []; else return false;
+  if (asked.value) ask(null); else if (quiet.value) quiet.value = null; else if (split.value) split.value = null; else if (alone.on) alone.stop(); else if (range.value) range.value = null; else if (picks.value.length) picks.value = []; else return false;
   return true;
 }
 const mine: Hands = {
-  play() {}, chosen: () => chosen.value.length, copy, cut() { copy(); void erase(); }, paste, all: () => choose(blocks.value.map((b) => b.n)), erase: () => void erase(), clear,
+  play() {}, chosen: () => chosen.value.length, copy, cut() { copy(); void erase(); }, paste, all: () => choose(blocks.value.map((b) => b.n)), erase: () => { if (split.value) unmark(); else void erase(); }, clear,
   /** After the bars that the chosen clips are in. */
   twice() { const all = chosen.value; if (!all.length) return; const { bar } = unit.value, first = Math.min(...all.map((b) => b.at.over(bar).floor())), end = Math.ceil(Math.min(total.value.value, Math.max(...all.map((b) => b.at.value + b.beats))) / bar.value - 1e-6), by = bar.times(ratio(Math.max(1, end - first))); void add(all.map((b) => ({ at: b.at.plus(by), text: bodyOf(desk.source, b.clip) }))); },
   key(e) { if (e.key !== " " || !e.shiftKey) return false; hear(); return true; },
   mod(e) { const what = !e.ctrlKey || e.metaKey ? undefined : ({ t: "trim", m: "mute" } as const)[e.key.toLowerCase()]; if (!what) return false; void work(what); return true; },
 };
 function key(e: KeyboardEvent) {
+  if (keyMarks(e)) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], other = { ArrowUp: -1, ArrowDown: 1 }[e.key], all = [...blocks.value].sort((a, b) => a.at.compare(b.at) || a.n - b.n);
   if (!by && !other && e.key !== "Enter") return;
@@ -385,10 +450,12 @@ function key(e: KeyboardEvent) {
 function gather() { const lists = new Map<number, number[]>(); for (const b of [...chosen.value].sort((a, z) => a.row - z.row)) lists.set(b.row, [...lists.get(b.row) ?? [], b.n]); return change((s) => foldClips(s, where(), [...lists.values()]), said("takesMade", { n: lists.size })); }
 /** All the edits, in the same order everywhere. What cannot be done now is gray. */
 function entries(): (Entry | null)[] {
+  // While a split is prepared, only its markers are edited.
+  if (split.value) { const at = head(), on = split.value.on; return [{ label: t("audio.markHere"), icon: "add", off: addMark(split.value.markers, marks.value, at) === split.value.markers, run: () => markAt(at) }, { label: t("audio.markDrop"), icon: "trash", keys: "Delete", off: !on, run: () => unmark() }]; }
   const held = !picks.value.length || !!takesOf(desk.file, desk.section, desk.channel), some = !!picks.value.length || !!range.value, loud = !!peaksOf(range.value ? blocks.value.find((b) => b.n === range.value!.n) : chosen.value[0]), on = (label: string, what: Work, off = false, keys?: string, icon?: Entry["icon"]): Entry => ({ label, off, ...(keys && { keys }), ...(icon && { icon }), run: () => void work(what) });
   return [
     { label: t("menu.cut"), keys: "Mod+X", off: !some, run: mine.cut }, { label: t("menu.copy"), keys: "Mod+C", off: !some, run: copy }, { label: t("menu.paste"), keys: "Mod+V", off: !board.value.length, run: () => void paste() }, { label: t("menu.duplicate"), icon: "copy", keys: "Mod+D", off: !picks.value.length || !!range.value, run: mine.twice }, { label: t("audio.drop"), icon: "trash", keys: "Delete", red: true, off: !some, run: () => void erase() }, null,
-    on(t("audio.trim"), "trim", !blocks.value.length, APPLE ? "Ctrl+T" : undefined, "trim"), on(t("audio.split"), "split", !blocks.value.length, undefined, "split"), on(t("audio.here"), "here", !under().length), on(t("audio.join"), "join", !join.value, undefined, "join"), on(t("audio.close"), "close", !blocks.value.length), null,
+    on(t("audio.trim"), "trim", !blocks.value.length, APPLE ? "Ctrl+T" : undefined, "trim"), on(t("audio.split"), "split", !blocks.value.length, undefined, "split"), on(t("audio.here"), "here", !under().length), on(t("audio.transientsDo"), "transients", !loud || !one.value), on(t("audio.join"), "join", !join.value, undefined, "join"), on(t("audio.close"), "close", !blocks.value.length), null,
     on(t("audio.cross"), "cross", !cross.value), on(t("audio.normal"), "normal", !some || !loud), on(t("audio.reverse"), "reverse", !some), on(t(chosen.value.length && chosen.value.every((b) => b.sounds?.mute) && !range.value ? "audio.unmute" : "audio.mute"), "mute", !some, "Ctrl+M"), on(t("audio.silenceDo"), "silence", !loud || !one.value), null,
     { label: t("takes.gather"), icon: "fold", off: held, run: () => void gather() },
   ];
@@ -396,13 +463,16 @@ function entries(): (Entry | null)[] {
 function menu(e: MouseEvent) {
   const s = roll.value!.spot(e), h = s.area === "rows" ? hit(s) : null;
   if (!h) { if (s.area === "rows" && s.x < total.value.value * zoom.value) offer(e, placeAt(s.x)); return; }
+  if (onMarks(h)) { const at = markNear(s.x), next = fine(s.x / zoom.value); desk.openMenu(e, [{ label: t("audio.markAdd"), icon: "add", off: !!at, run: () => markAt(next) }, { label: t("audio.markDrop"), icon: "trash", keys: "Delete", off: !at, run: () => unmark(at) }]); return; }
   if (!inRange(h, s.x)) { if (picks.value.includes(h.b.n)) range.value = null; else choose([h.b.n]); }
   desk.openMenu(e, entries());
 }
-const state = computed(() => { const r = range.value, song = desk.song, c = r && blocks.value.find((b) => b.n === r.n)?.sounds; return asked.value ? t(`audio.${asked.value}Ask`) : r && c && song ? t("audio.rangeOf", { from: text(r.from), seconds: +lasts(song, c, r.from.value - blocks.value.find((b) => b.n === r.n)!.at.value, r.to.value - blocks.value.find((b) => b.n === r.n)!.at.value).toFixed(3) }) : picks.value.length ? t("audio.many", { n: picks.value.length }) : ""; });
+const state = computed(() => { const now = split.value, cutting = splitting.value; if (now && cutting) return now.on ? t("audio.markAt", { at: text(now.on) }) : now.slice && desk.song ? t("audio.sliceOf", { n: slicesOf(now.markers, marks.value).findIndex((x) => !x.from.compare(now.slice!.from)) + 1, seconds: +lasts(desk.song, cutting.sounds!, now.slice.from.value - cutting.at.value, now.slice.to.value - cutting.at.value).toFixed(3) }) : ""; const r = range.value, song = desk.song, c = r && blocks.value.find((b) => b.n === r.n)?.sounds; return asked.value ? t(`audio.${asked.value}Ask`) : r && c && song ? t("audio.rangeOf", { from: text(r.from), seconds: +lasts(song, c, r.from.value - blocks.value.find((b) => b.n === r.n)!.at.value, r.to.value - blocks.value.find((b) => b.n === r.n)!.at.value).toFixed(3) }) : picks.value.length ? t("audio.many", { n: picks.value.length }) : ""; });
 const spoken = computed(() => (one.value && !range.value && !asked.value ? t("audio.spoken", { name: nameOf(one.value), at: text(one.value.at) }) : ""));
 // An edit elsewhere may take away what is chosen.
-watch(blocks, (all) => { const r = range.value, b = r && all.find((x) => x.n === r.n); if (r && (!b || r.from.value < b.at.value - 1e-3 || r.to.value > b.at.value + b.beats + 1e-3)) range.value = null; if (quiet.value && !one.value) quiet.value = null; });
+watch(blocks, (all) => { const r = range.value, b = r && all.find((x) => x.n === r.n); if (r && (!b || r.from.value < b.at.value - 1e-3 || r.to.value > b.at.value + b.beats + 1e-3)) range.value = null; if (quiet.value && !one.value) quiet.value = null; const s = split.value, cutting = splitting.value; if (s && (!cutting?.sounds || shapeOf(cutting) !== s.of)) split.value = null; });
+// A slice is gone with its markers.
+watch(marks, (all) => { const s = split.value; if (!s) return; const on = s.on && all.some((x) => !x.compare(s.on!)) ? s.on : null, slice = s.slice && slicesOf(s.markers, all).some((x) => !x.from.compare(s.slice!.from) && !x.to.compare(s.slice!.to)) ? s.slice : null; if (on !== s.on || slice !== s.slice) split.value = { ...s, on, slice }; });
 watch(() => `${desk.section}/${desk.channel}`, () => { alone.stop("gone"); choose([]); asked.value = null; });
 let unlisten = () => {};
 onMounted(() => { hands.now = mine; unlisten = alone.listen(line); });
@@ -422,9 +492,9 @@ const board = shallowRef<{ at: Ratio; text: string }[]>([]);
     <button type="button" class="key" @click="offer($event.currentTarget as HTMLElement, head())" :aria-label="t('audio.add')" :title="t('audio.add')"><span>{{ t("audio.add") }}</span><span class="short">{{ t("ask.add") }}</span></button>
     <span class="bar" /><IconButton small class="view" icon="less" :label="t('notes.narrow')" @click="wide(zoom / 1.3)" /><IconButton small class="view" icon="add" :label="t('notes.wide')" @click="wide(zoom * 1.3)" /><IconButton small class="view" icon="low" :label="t('audio.lower')" @click="high(1 / 1.25)" /><IconButton small class="view" icon="tall" :label="t('audio.higher')" @click="high(1.25)" />
     <span class="sp" /><span class="dim state" :class="{ ask: asked }" aria-live="polite">{{ state }}</span>
-    <template v-if="blocks.length"><IconButton small icon="trim" :label="t('audio.trim')" :hint="APPLE ? keysText('Ctrl+T') : undefined" :pressed="asked === 'trim'" @click="work('trim')" /><IconButton small icon="split" :label="t('audio.split')" :pressed="asked === 'split'" @click="work('split')" /></template>
-    <IconButton v-if="join" small icon="join" :label="t('audio.join')" @click="work('join')" />
-    <IconButton v-if="picks.length && !range" small icon="copy" :label="t('menu.duplicate')" :hint="keysText('Mod+D')" @click="mine.twice" /><IconButton v-if="picks.length" small icon="trash" :label="t('audio.drop')" hint="Delete" @click="erase" />
+    <template v-if="blocks.length && !split"><IconButton small icon="trim" :label="t('audio.trim')" :hint="APPLE ? keysText('Ctrl+T') : undefined" :pressed="asked === 'trim'" @click="work('trim')" /><IconButton small icon="split" :label="t('audio.split')" :pressed="asked === 'split'" @click="work('split')" /></template>
+    <IconButton v-if="join && !split" small icon="join" :label="t('audio.join')" @click="work('join')" />
+    <IconButton v-if="picks.length && !range && !split" small icon="copy" :label="t('menu.duplicate')" :hint="keysText('Mod+D')" @click="mine.twice" /><IconButton v-if="picks.length && !split" small icon="trash" :label="t('audio.drop')" hint="Delete" @click="erase" />
     <IconButton small icon="dots" :label="t('audio.does')" aria-haspopup="menu" @click="desk.openMenu($event.currentTarget as HTMLElement, entries())" />
   </div>
   <div class="roll-row below" @dragover.prevent @drop="dropped">
@@ -432,6 +502,7 @@ const board = shallowRef<{ at: Ratio; text: string }[]>([]);
       <div v-if="!blocks.length" class="note"><span>{{ t("audio.howTo") }}</span></div>
       <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :bands="[]" :height="rows * (tall + GAP) + GAP" :left="LEFT" :paint="paint" :side="side" :label="t('audio.roll')" still pens :shape="shape" @down="down" @dblclick="twice" @turn="zoom = $event" @contextmenu.prevent="menu" @keydown="key"><i ref="heard" class="heard" style="visibility:hidden" /></RollBox>
       <SilenceBar v-if="quiet && one" :quiet="quiet" :count="kept.length" @change="quiet = $event" @done="strip" />
+      <TransientBar v-if="split && splitting" :sense="split.markers.sense" :count="marks.length + 1" :waiting="!onsets.get(splitting.sounds?.audio.sha256 ?? '')" :marked="!!split.on" @sense="split = { ...split, markers: { ...split.markers, sense: $event } }" @drop="unmark()" @done="splitUp" />
     </div>
     <AudioInspector :clips="chosen" :gain="gain" :in-range="!!range" @set="(l) => set(chosen, () => l)" @place="(at) => one && set([one], () => [], at)" @length="lengthen" @loop="loop" @turn="work" @gain="turn" />
   </div>

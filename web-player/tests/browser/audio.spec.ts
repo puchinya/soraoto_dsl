@@ -226,6 +226,35 @@ test("the clips alone are heard while they are edited: it plays", async ({ page 
   await page.mouse.click(x(7), name);
 });
 
+test("a clip is split at its transients", async ({ page }) => {
+  // Eight hits, a half beat apart. Every second one is weak.
+  const hit = (i: number) => Math.floor((i - 4800) / 12000), beat = (i: number) => { const n = hit(i), t = (i - 4800 - n * 12000) / RATE; return n < 0 || n > 7 ? 0 : (n % 2 ? 0.05 : 0.7) * Math.sin(2 * Math.PI * (n % 2 ? 3000 : 200) * t) * Math.exp(-30 * t); };
+  const bar = page.locator(".silence"), makes = (n: number) => expect(bar).toContainText(`Becomes ${n} clip(s)`), state = page.locator(".audio-tools .state"), clips = () => clipsIn(page), does = async (name: string) => { await tool(page, "Functions").click(); await item(page, name); };
+  await page.setViewportSize({ width: 1680, height: 1150 });
+  await cell(page, "A/Voice").click({ button: "right" }); await choose(page, () => item(page, "Add an audio file"), await file("beat.wav", { channels: 1, frames: 108_000, value: beat })); await status(page, "Placed beat.wv");
+  const { x, name, waves: low, drag } = await pointer(page), /** Above the band. */ waves = low - 80, sense = bar.getByRole("slider"), at = (n: number) => 0.2 + n / 2, before = floats((await exported(page, { "Bit depth": "32" })).bytes);
+  await roll(page).focus(); await page.keyboard.press("ArrowDown"); await does("Split at transients"); await makes(5);
+  // The first one is too near to the start only when it is under 50 ms.
+  await sense.fill("100"); await makes(9); await sense.fill("0"); await expect(bar).toContainText("Nowhere to split"); await expect(bar.getByRole("button", { name: "Split" })).toBeDisabled(); await sense.fill("50"); await makes(5); expect(await clips()).toHaveLength(1);
+  await page.screenshot({ path: "node_modules/.cache/transients.png" });
+  // Markers are added, moved, and taken away.
+  await page.mouse.dblclick(x(0.8), waves); await makes(6); await expect(state).toHaveText(/^Marker 1\.1\+/); await drag(0.8, 1, waves); await expect(state).toHaveText(/^Marker 1\.(1\+2[34]\d\/960|1\+\d\d\/\d\d|2(\+.*)?)$/); await sense.fill("40"); await sense.fill("50"); await makes(6);
+  await bar.getByRole("button", { name: "Delete the marker" }).click(); await makes(5); await page.mouse.dblclick(x(at(2)), waves); await makes(4);
+  await page.mouse.click(x(0.7), waves, { button: "right" }); await item(page, "Add a marker"); await makes(5); await roll(page).focus(); await page.keyboard.press("Delete"); await makes(4);
+  // A slice is heard alone.
+  await page.mouse.click(x(0.8), waves); await expect(state).toHaveText(/^Slice 2: 0\.99\d* s$|^Slice 2: 1(\.0\d*)? s$/); await tool(page, "Listen").click(); await expect(tool(page, "Stop listening")).toBeVisible(); await expect(tool(page, "Listen")).toBeVisible({ timeout: 20_000 });
+  await roll(page).focus(); await page.keyboard.press("ArrowRight"); await expect(state).toHaveText(/^Marker 1\.3\+/); await page.keyboard.press("Alt+ArrowRight"); await page.keyboard.press("Escape"); await expect(bar).toBeHidden(); expect(await clips()).toHaveLength(1);
+  // The menu puts one where the song is.
+  await page.mouse.click(x(0.7), name - 16); await roll(page).focus(); await page.keyboard.press("ArrowDown"); await does("Split at transients"); await does("Add a marker at the playhead"); await makes(6); await bar.getByRole("button", { name: "Cancel" }).click();
+  // The split changes nothing that is heard, and one step takes it back.
+  await does("Split at transients"); await sense.fill("100"); await makes(9); await bar.getByRole("button", { name: "Split" }).click(); await expect.poll(clips).toHaveLength(9); await expect(bar).toBeHidden(); await expect(state).toHaveText("9 clip(s)");
+  const after = floats((await exported(page, { "Bit depth": "32" })).bytes);
+  expect(after.length).toBe(before.length); expect(before.reduce((m, v, i) => Math.max(m, Math.abs(v - after[i])), 0)).toBeLessThan(1e-6);
+  await roll(page).focus(); await page.keyboard.press("ControlOrMeta+z"); await expect.poll(clips).toHaveLength(1);
+  // Only a part of the clip.
+  await page.keyboard.press("Escape"); await drag(1, 3, waves); await does("Split at transients"); await makes(3); await roll(page).focus(); await page.keyboard.press("Enter"); await expect.poll(clips).toHaveLength(3);
+});
+
 test("takes are swiped into a comp, edited and flattened", async ({ page }) => {
   const code = page.locator(".cm-content"), comp = async () => /comp \{.*\}/.exec((await code.innerText()).replaceAll("\u00a0", " "))?.[0], takes = page.getByRole("application", { name: "Take editor" });
   await page.setViewportSize({ width: 1680, height: 1150 });

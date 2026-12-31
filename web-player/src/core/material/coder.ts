@@ -3,6 +3,7 @@ import { type Codec, Decoder, Encoder, type Samples } from "soraoto-wasm-codecs"
 import type { AudioChange } from "../../../../engine/compiler/plan.ts";
 import { Pieces } from "../../../../engine/host/pcm.ts";
 import { changed, partOf } from "./change.ts";
+import { type Onsets, OnsetFinder } from "./onsets.ts";
 import { Resampler } from "./resample.ts";
 import { openWave } from "./wave.ts";
 
@@ -78,6 +79,17 @@ export async function peaks(file: Blob, frames: number, codecOf: CodecOf): Promi
       at += count;
     }
     return { rate: sampleRate, step: STEP, channels: out };
+  } catch { throw new Refusal("broken"); } finally { coded.close(); }
+}
+
+/** Where sounds begin in a file. An edit splits a clip there. */
+export async function onsets(file: Blob, codecOf: CodecOf): Promise<Onsets> {
+  const coded = await openCoded(file, codecOf);
+  if (!coded) throw new Refusal("format");
+  try {
+    const { sampleRate, channels, bitDepth } = coded.info, finder = new OnsetFinder(sampleRate, channels);
+    for (let x; (x = coded.read());) { const block = x, unit = x instanceof Float32Array ? 1 : 2 ** (1 - bitDepth); finder.add(block.length / channels, (i, c) => block[i * channels + c] * unit); }
+    return finder.end();
   } catch { throw new Refusal("broken"); } finally { coded.close(); }
 }
 

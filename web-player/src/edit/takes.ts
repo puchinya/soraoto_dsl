@@ -1,4 +1,4 @@
-// Edits the takes of a part and what is heard of them (spec §64.11).
+// Edits the takes of a part and what is heard of them (spec §64.10).
 import type * as A from "../../../engine/compiler/ast.ts";
 import { partsOf } from "../../../engine/compiler/plan.ts";
 import { type Ratio, ZERO } from "../../../engine/compiler/ratio.ts";

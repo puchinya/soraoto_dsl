@@ -29,10 +29,10 @@ export function inRows<T extends { n: number; at: Ratio; beats: number }>(list: 
 }
 const CURVES: Record<Fade["curve"], (u: number) => number> = { linear: (u) => u, equal_power: (u) => Math.sin((Math.PI / 2) * u), ease_in: (u) => u * u, ease_out: (u) => 1 - (1 - u) ** 2 };
 
-export interface Drawn { block: Block; /** The top of its row in pixels. */ top: number; label: string; chosen: boolean; /** A take in its row: only the waves, without a name and handles. */ lane?: boolean; faint?: number; /** Another gain than it has, for a part. */ gain?: { from: number; to: number; db: number } }
+export interface Drawn { block: Block; /** The top of its row in pixels. */ top: number; label: string; chosen: boolean; /** A take in its row: only the waves, without a name and handles. */ lane?: boolean; /** Markers are where the handles of the fades would be. */ marked?: boolean; faint?: number; /** Another gain than it has, for a part. */ gain?: { from: number; to: number; db: number } }
 export interface Look { song: Song; zoom: number; height: number; hue: string; colors: (typeof look)["value"]; peaks?: Peaks }
 
-export function drawClip(c: CanvasRenderingContext2D, s: Seen, { block: b, top, label, chosen, lane, faint = 1, gain }: Drawn, { song, zoom, height, hue, colors: l, peaks }: Look) {
+export function drawClip(c: CanvasRenderingContext2D, s: Seen, { block: b, top, label, chosen, lane, marked, faint = 1, gain }: Drawn, { song, zoom, height, hue, colors: l, peaks }: Look) {
   const at = b.at.value, { beats, skip = 0 } = b, x = at * zoom, w = Math.max(8, beats * zoom), y = top, clip = b.sounds, dark = l.high === "#fff", head = lane ? 0 : HEAD;
   if (x > s.x + s.width || x + w < s.x) return;
   c.save(); c.globalAlpha = faint; c.beginPath(); c.roundRect(x + 0.5, y + 0.5, w - 1, height - 1, 5);
@@ -71,7 +71,7 @@ export function drawClip(c: CanvasRenderingContext2D, s: Seen, { block: b, top, 
   c.restore();
   if (lane) { c.restore(); return; }
   c.strokeStyle = chosen ? l.high : clip ? "#0009" : hue; c.lineWidth = chosen ? 1.5 : 1; if (!clip) c.setLineDash([4, 3]); c.stroke(); c.setLineDash([]);
-  if (chosen && faint === 1 && clip) for (const e of handlesOf(b, x, w, zoom)) { c.beginPath(); c.arc(e, y0 + HANDLE, 5, 0, 7); c.fillStyle = "#fff"; c.fill(); c.strokeStyle = "#17191b"; c.lineWidth = 1; c.stroke(); }
+  if (chosen && !marked && faint === 1 && clip) for (const e of handlesOf(b, x, w, zoom)) { c.beginPath(); c.arc(e, y0 + HANDLE, 5, 0, 7); c.fillStyle = "#fff"; c.fill(); c.strokeStyle = "#17191b"; c.lineWidth = 1; c.stroke(); }
   c.restore();
 }
 /** Where the handles of the two fades are. */
@@ -81,6 +81,17 @@ export function drawGone(c: CanvasRenderingContext2D, b: Block, keep: readonly R
   let from = b.at.value;
   c.fillStyle = "#000a";
   for (const r of [...keep.map((k) => [k.from.value, k.to.value]), [b.at.value + b.beats, 0]]) { c.fillRect(from * zoom, top + HEAD, (r[0] - from) * zoom, height - HEAD); from = r[1]; }
+}
+/** The lines where a clip will be split. One that the user put there has a diamond, and the others a triangle. */
+export function drawMarks(c: CanvasRenderingContext2D, marks: readonly { at: Ratio; own: boolean; chosen: boolean }[], top: number, zoom: number, height: number) {
+  const y = top + HEAD, h = height - HEAD;
+  for (const { at, own, chosen } of marks) {
+    const x = at.value * zoom, r = chosen ? 8 : 6, w = chosen ? 3 : 1;
+    c.fillStyle = "#000"; c.fillRect(x - w / 2 - 1, y, w + 2, h); c.fillStyle = "#fff"; c.fillRect(x - w / 2, y, w, h);
+    c.beginPath();
+    if (own) { c.moveTo(x, y); c.lineTo(x + r, y + r); c.lineTo(x, y + 2 * r); c.lineTo(x - r, y + r); } else { c.moveTo(x - r, y); c.lineTo(x + r, y); c.lineTo(x, y + r * 1.5); }
+    c.closePath(); c.fill(); c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke();
+  }
 }
 /** The level beside the rows: 50, 0 and −50 for each channel. */
 export function drawScale(c: CanvasRenderingContext2D, s: Seen, width: number, rows: readonly { top: number; channels: number }[], height: number, l: (typeof look)["value"]) {
