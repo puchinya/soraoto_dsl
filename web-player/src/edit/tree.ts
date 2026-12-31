@@ -31,6 +31,13 @@ export function isAudioTrack(file: Song, name: string, seen: readonly string[] =
   return c?.kind === "track" && !c.items.some((i) => i.kind === "setting" && i.name.text === "sound") && (!c.base || seen.includes(name) || isAudioTrack(file, c.base.text, [...seen, name]));
 }
 export const partIn = (section: A.Section, track: string) => section.items.find((i): i is Part => i.kind === "part" && i.name.text === track);
+/** The audio that a track has itself, at places of the song (spec §41.1), as if it were a part. An empty block counts, too. */
+export function songPart(file: Song, track: string): Part | undefined {
+  const c = channelsOf(file).find((x) => x.kind === "track" && x.name.text === track);
+  if (c?.kind !== "track") return;
+  const items = c.items.filter((i): i is Extract<A.MixItem, { kind: "audio" | "takes" }> => i.kind === "audio" || i.kind === "takes");
+  return items.length ? { kind: "part", name: c.name, value: { kind: "pattern", items, lanes: false, from: c.from, to: c.to }, stages: [], from: c.from, to: c.to } : undefined;
+}
 export const harmonyIn = (section: A.Section) => section.items.find((i): i is Harmony => i.kind === "harmony");
 
 /** Whether a part only replaces bars of the part that it is written over, as in the compiler. */

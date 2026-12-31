@@ -45,6 +45,7 @@ shared instrument routing, pedal union and same_key
 groups, sends and ducking by a drum lane
 audio clip mapping
 audio only on tracks without a sound
+linear tracks: positions over repeats, clips across section boundaries and after the end
 audio clip mute and fades at cut ends
 audio clip warp
 audio takes and comp

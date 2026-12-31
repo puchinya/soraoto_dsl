@@ -80,6 +80,7 @@ Right-click the head of a track. Buses and the master have the menu, too.
 | **Add an effect** | Opens the list of effects |
 | **Rename** | Changes the name everywhere it is used |
 | **Duplicate** | Makes a track with the same sound, effects and volume |
+| **Turn into a linear track** | Puts the audio at places [counted from the start of the song](audio-clips.md#linear). Only for audio tracks with sections |
 | **Left**, **Right** | Moves it among the tracks |
 | Delete | Deletes the track and its clips |
 

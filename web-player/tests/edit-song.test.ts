@@ -192,7 +192,7 @@ test("tracks, sections and their order", () => {
   assert.match(edit((s, f) => S.addSection(s, f, "C", 8, "A")), /arrangement \{ A B\*2 A\(key: \+2\) C \}/);
   assert.match(edit((s, f) => S.copySection(s, f, "B", "B2")), /section B2 = A \{ Lead[^]*\{ A B\*2 B2 A/);
   const without = edit((s, f) => S.removeSection(s, f, "B"));
-  assert.deepEqual(S.steps(without, parse(without).file), [{ name: "A" }, { name: "A", args: "key: +2" }]);
+  assert.deepEqual(S.steps(without, parse(without).file), [{ name: "A", from: 0 }, { name: "A", args: "key: +2", from: 1 }]);
   refused("taken", (s, f) => S.removeSection(s, f, "A"));
   assert.match(edit((s, f) => S.setSteps(s, f, [{ name: "B" }, { name: "A", args: "key: +2" }, { name: "A" }, { name: "A" }])), /arrangement \{ B A\(key: \+2\) A\*2 \}/);
   assert.match(edit((s, f) => S.rename(f, "section", "A", "Verse")), /section B = Verse [^]*\{ Verse B\*2 Verse\(key/);

@@ -19,7 +19,7 @@ const info = (path: string): AudioInfo => ({ sha256: path.replace(/\W/g, "").pad
 const SONG = (part: string, top = "tempo: 120", more = "") => `${top}\ntrack V { }\nsection A 4 {\n  ${more}\n  V {\n    ${part}\n  }\n}\n`;
 const TAKES = (comp: string, more = "") => SONG(`takes {\n      take A { 1.1 "audio/a.wv" }\n      take B { 1.1 "audio/b.wv" { gain: -2db } }\n      ${more}comp { ${comp} }\n    }`);
 function read(source: string) { const { song, diagnostics } = compile(source, { catalog, audio: info }); assert.deepEqual(diagnostics.filter((d) => d.severity === "error").map((d) => d.message), [], source); return song; }
-const edit = (source: string, changes: Change[]) => { const next = applied(source, changes); read(next); return next; }, compOf = (source: string) => /comp \{.*\}/.exec(source)?.[0], rows = (source: string) => rowsIn(takesOf(parse(source).file, "A", "V")!, placeOf), show = (list: readonly Row[]) => list.map((r) => `${text(r.at)} ${r.take ?? "_"}`).join(" ");
+const edit = (source: string, changes: Change[]) => { const next = applied(source, changes); read(next); return next; }, compOf = (source: string) => /comp \{.*\}/.exec(source)?.[0], rows = (source: string) => rowsIn(takesOf(parse(source).file, { section: "A", track: "V" })!, placeOf), show = (list: readonly Row[]) => list.map((r) => `${text(r.at)} ${r.take ?? "_"}`).join(" ");
 
 test("a take is heard between two places, and the rest stays", () => {
   const now = rows(TAKES("1.1 A 2.1 B 3.1 A"));
@@ -55,7 +55,7 @@ test("a section that takes its part from another one gets its own takes", () => 
 test("clips become takes, each row its own", () => {
   const source = SONG('audio {\n      1.1 "audio/a.wv"\n      1.1 "audio/b.wv"\n      3.1 "audio/c.wv"\n    }');
   const some = edit(source, foldClips(source, WHERE, [[0], [1]]));
-  assert.deepEqual(clipsOf(parse(some).file, "A", "V").map((c) => textOf(some, c)), ['3.1 "audio/c.wv"']); assert.equal(compOf(some), "comp { 1.1 A }");
+  assert.deepEqual(clipsOf(parse(some).file, { section: "A", track: "V" }).map((c) => textOf(some, c)), ['3.1 "audio/c.wv"']); assert.equal(compOf(some), "comp { 1.1 A }");
   const all = edit(source, foldClips(source, WHERE, [[0, 2], [1]]));
   assert.doesNotMatch(all, /audio \{/); assert.match(all, /take A \{ 1\.1 "audio\/a\.wv" {2}3\.1 "audio\/c\.wv" \}/);
 });

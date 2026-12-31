@@ -8,8 +8,9 @@ import { BLANK } from "../core/studio.ts";
 import { inTurn } from "../edit/check.ts";
 import { SLOTS } from "../edit/state.ts";
 import { addBus, addMaster, addSection, addTrack, clipText, copySection, copyTrack, emptyClip, freshName, moveBy, removeChannel, removeSection, rename, setClip, setSteps, steps, type NameKind, type Step } from "../edit/structure.ts";
-import { type Change, Refused } from "../edit/text.ts";
-import type { Song } from "../edit/tree.ts";
+import { linearized, sameSound } from "../edit/linear.ts";
+import { type Change, Refused, refuse } from "../edit/text.ts";
+import { type Song, partIn, sectionOf } from "../edit/tree.ts";
 import { type Entry, useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
@@ -161,12 +162,12 @@ export function useActions() {
   }
   /** `value` is a sound of the list. `@…` is a preset of the user, and `+…` an installed plugin. */
   async function newTrack(value = "SuperSynth.concert_grand") {
-    const own = mySounds().filter((m) => m.kind === "instrument"), chosen = async (v: string) => (/^[@+]/.test(v) ? soundFrom(v) : { kind: "instrument" as const, text: () => v }), silent = "-", make = (d: Placed | null) => (n: string) => (d ? withSound(d, (s, f, text) => addTrack(s, f, n, text)) : (_: string, f: Song) => addTrack(_, f, n));
-    const got = await desk.ask({ title: t("track.add"), ok: t("ask.add"), fields: [{ name: "name", label: t("ask.name"), value: freshOr("Track") }, { name: "sound", label: t("track.sound"), value, groups: [{ label: t("audio.title"), options: [{ value: silent, label: t("audio.track") }] }, ...(own.length ? [{ label: t("plugins.mine"), options: own.map((m) => ({ value: m.value, label: m.label })) }] : []), ...STARTERS.map((g) => ({ label: t(`sounds.${g.key}`), options: g.names.map((n) => ({ value: n, label: soundLabel(n) })) }))] }],
-      check: async ({ name, sound }) => { try { const d = sound === silent ? null : await chosen(sound); return tried((n) => make(d)(n)(desk.source, desk.file))(name.trim()); } catch (e) { return e instanceof Error ? e.message : String(e); } } });
+    const own = mySounds().filter((m) => m.kind === "instrument"), chosen = async (v: string) => (/^[@+]/.test(v) ? soundFrom(v) : { kind: "instrument" as const, text: () => v }), silent = "-", whole = "=", none = (v: string) => v === silent || v === whole, make = (d: Placed | null, linear = false) => (n: string) => (d ? withSound(d, (s, f, text) => addTrack(s, f, n, text)) : (_: string, f: Song) => addTrack(_, f, n, undefined, linear));
+    const got = await desk.ask({ title: t("track.add"), ok: t("ask.add"), fields: [{ name: "name", label: t("ask.name"), value: freshOr("Track") }, { name: "sound", label: t("track.sound"), value, groups: [{ label: t("audio.title"), options: [{ value: silent, label: t("linear.inSections") }, { value: whole, label: t("linear.inSong") }] }, ...(own.length ? [{ label: t("plugins.mine"), options: own.map((m) => ({ value: m.value, label: m.label })) }] : []), ...STARTERS.map((g) => ({ label: t(`sounds.${g.key}`), options: g.names.map((n) => ({ value: n, label: soundLabel(n) })) }))] }],
+      check: async ({ name, sound }) => { try { const d = none(sound) ? null : await chosen(sound); return tried((n) => make(d)(n)(desk.source, desk.file))(name.trim()); } catch (e) { return e instanceof Error ? e.message : String(e); } } });
     if (!got) return;
-    const d = got.sound === silent ? null : await chosen(got.sound);
-    if (await desk.edit(make(d)(got.name.trim()), said("trackAdded", { name: got.name }))) desk.show({ channel: got.name.trim(), tab: "notes" });
+    const d = none(got.sound) ? null : await chosen(got.sound);
+    if (await desk.edit(make(d, got.sound === whole)(got.name.trim()), said("trackAdded", { name: got.name }))) desk.show({ channel: got.name.trim(), tab: "notes" });
   }
   /** `Track`, or `Track2` when it is taken. */
   const freshOr = (name: string, kind: NameKind = "channel") => ((kind === "section" ? desk.sections : desk.channels.map((c) => c.name)).includes(name) ? freshName(desk.file, name, kind) : name);
@@ -179,6 +180,25 @@ export function useActions() {
     const name = await askName(t("route.addBus"), freshOr(base), tried((n) => add(n)(desk.source, desk.file)));
     if (name && await desk.edit(add(name), said("busAdded", { name }))) { desk.show({ channel: name, tab: "sound" }); return name; }
   }
+  /** Whether a track has its audio in the sections, so that it can become a linear one. */
+  const canLinear = (name: string) => desk.quiet.has(name) && !desk.linear.has(name) && desk.sections.some((s) => partIn(sectionOf(desk.file, s), name));
+  /** The audio of a track goes to places of the song, and sounds the same. */
+  async function toLinear(name: string) {
+    for (let agreed = ""; ;) {
+      let ask = "", flat = false;
+      const done = await desk.edit((source, file, { song }) => {
+        const got = linearized({ source, file, song }, name), now = `${got.takes}/${got.clips}`;
+        if ((got.takes || got.clips) && now !== agreed) { ask = now; return []; }
+        flat = got.flat;
+        return got.changes;
+      }, said("madeLinear", { name }), undefined, { check: (was, now) => { if (!flat && !sameSound(was, now, name)) refuse("cannot"); } });
+      if (!ask) return done;
+      const [takes, clips] = ask.split("/").map(Number);
+      if (!await desk.ask({ title: t("linear.convertAsk", { name }), text: [takes ? t("linear.lostTakes", { n: takes }) : "", clips ? t("linear.lostClips", { n: clips }) : ""].filter(Boolean).join("\n"), ok: t("linear.convertDo"), red: true, fields: [] })) return false;
+      // The song may have changed while the question was open. Then it asks again.
+      agreed = ask;
+    }
+  }
   function channelMenu(name: string, at: MouseEvent | HTMLElement) {
     const kind = desk.channels.find((c) => c.name === name)?.kind, i = desk.tracks.indexOf(name);
     desk.channel = name;
@@ -186,7 +206,7 @@ export function useActions() {
     desk.openMenu(at, [
       ...(["sound", "route", "track"] as const).map((tab): Entry => ({ label: t(`tabs.${tab}`), run: () => desk.show({ tab }) })), { label: t("sound.addEffect"), run: () => { desk.show({ tab: "sound" }); desk.browse("effect"); } },
       ...(kind === "master" ? [] : [null, { label: t("menu.rename"), run: () => void askRename("channel", name) },
-        ...(kind === "track" ? [{ label: t("menu.duplicate"), async run() { const next = freshName(desk.file, name, "channel"); if (await desk.edit((s, f) => copyTrack(s, f, name, next), said("copied", { name, next }))) desk.channel = next; } }, move(-1), move(1)] : []), null,
+        ...(kind === "track" ? [{ label: t("menu.duplicate"), async run() { const next = freshName(desk.file, name, "channel"); if (await desk.edit((s, f) => copyTrack(s, f, name, next), said("copied", { name, next }))) desk.channel = next; } }, move(-1), move(1), ...(canLinear(name) ? [{ label: t("linear.convert"), run: () => void toLinear(name) }] : [])] : []), null,
         { label: t("menu.remove", { name }), red: true, run: () => void desk.edit((s, f) => removeChannel(s, f, name), said("removed", { name })) }]),
     ]);
   }
@@ -196,7 +216,10 @@ export function useActions() {
     const got = await desk.ask({ title: t("section.add"), ok: t("ask.add"), fields: [{ name: "name", label: t("ask.name"), value: freshOr("Section", "section") }, { name: "bars", label: t("section.bars"), value: "8", kind: "number", min: 1, max: 128 }], check: ({ name, bars }) => tried((n) => addSection(desk.source, desk.file, n, Math.round(Number(bars)) || 0))(name.trim()) });
     if (got && await desk.edit((source, file) => addSection(source, file, got.name.trim(), Math.round(Number(got.bars))), said("sectionAdded", { name: got.name }))) desk.show({ section: got.name.trim(), tab: "chords" });
   }
-  const order = (change: (list: Step[]) => Step[], message?: ReturnType<typeof said>) => desk.edit((source, file) => setSteps(source, file, change(steps(source, file))), message);
+  function order(change: (list: Step[]) => Step[], message?: ReturnType<typeof said>) {
+    let origins: (number | undefined)[] | undefined;
+    return desk.edit((source, file) => { const next = change(steps(source, file)); origins = next.map((s) => s.from); return setSteps(source, file, next); }, message, undefined, { origins: () => origins });
+  }
   function sectionMenu(name: string, at: MouseEvent | HTMLElement) {
     const i = desk.sections.indexOf(name), played = desk.plays.has(name);
     const move = (by: 1 | -1): Entry => ({ label: t(by < 0 ? "menu.up" : "menu.down"), off: by < 0 ? !i : i === desk.sections.length - 1, run: () => void desk.edit((s, f) => moveBy(s, f, "section", name, by)) });
@@ -278,5 +301,5 @@ export function useActions() {
     ]);
   }
   const addMasterStrip = () => desk.edit((s, f) => addMaster(s, f));
-  return { changeSound, newSong, pickFile, takeFiles, saveBlob, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, busMenu, channelMenu, newSection, order, sectionMenu, playSection, repeats, copyClips, dropClips, pasteClips, carryClips, newClip, clipMenu, soundWord, addMasterStrip };
+  return { canLinear, toLinear, changeSound, newSong, pickFile, takeFiles, saveBlob, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, busMenu, channelMenu, newSection, order, sectionMenu, playSection, repeats, copyClips, dropClips, pasteClips, carryClips, newClip, clipMenu, soundWord, addMasterStrip };
 }

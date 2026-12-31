@@ -2743,7 +2743,8 @@ mix_item = KEY_NAME ":" value | "humanize" settings | "apply" ":" call { pipe } 
     | "send" "{" { NAME ":" amount [ "pre" ] } "}"
     | "outputs" "{" { WORD ":" NAME } "}"
     | "duck" "{" { PATH ":" amount [ settings ] } "}"
-    | "modulate" "{" { CONTROL ":" amount settings } "}" ;
+    | "modulate" "{" { CONTROL ":" amount settings } "}"
+    | "audio" audio | "takes" takes ;
 amount = SIGNED | ref | "(" expr ")" ;
 effects = "{" { component | PATH | ref } "}" ;
 pipe = "|>" call ;

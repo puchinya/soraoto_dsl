@@ -18,10 +18,10 @@ export function freshName(file: Song, name: string, kind: NameKind): string {
   for (let n = 2; ; n++) { try { checkName(file, `${base}${n}`, kind); return `${base}${n}`; } catch { /* taken */ } }
 }
 
-/** Without a sound it is a track for audio files. */
-export function addTrack(source: string, file: Song, name: string, sound?: string): Change[] {
+/** Without a sound it is a track for audio files. With `linear` they stand at places of the song. */
+export function addTrack(source: string, file: Song, name: string, sound?: string, linear = false): Change[] {
   checkName(file, name, "channel");
-  const last = file.items.findLast((i) => i.kind === "track" || i.kind === "group" || i.kind === "instrument") ?? file.items.findLast((i) => i.kind === "song_setting" || i.kind === "import"), text = `track ${name} {\n${sound ? `  sound: ${sound}\n` : ""}}`;
+  const last = file.items.findLast((i) => i.kind === "track" || i.kind === "group" || i.kind === "instrument") ?? file.items.findLast((i) => i.kind === "song_setting" || i.kind === "import"), text = `track ${name} {\n${sound ? `  sound: ${sound}\n` : linear ? "  audio {\n  }\n" : ""}}`;
   return last ? insert(last.to, `\n\n${text}`) : insert(0, `${text}\n\n`);
 }
 export function addBus(source: string, file: Song, name: string, effect?: string): Change[] {
@@ -60,11 +60,11 @@ export function moveBy(source: string, file: Song, kind: "section" | "track", na
 }
 
 /** One step of the order: `Verse`, or `Chorus(key: +2)`. */
-export interface Step { name: string; args?: string }
+export interface Step { name: string; args?: string; /** Which one it is in the order that is played now. A new one has none. */ from?: number }
 export function steps(source: string, file: Song): Step[] {
   const o = order(file);
-  if (!o) return sectionsOf(file).map((s) => ({ name: s.name.text }));
-  return o.items.flatMap((p) => (p.kind === "bad" ? [] : Array.from({ length: p.times }, () => ({ name: p.name.text, ...(p.args?.length && { args: source.slice(p.args[0].from, p.args.at(-1)!.to) }) }))));
+  const list: Step[] = !o ? sectionsOf(file).map((s) => ({ name: s.name.text })) : o.items.flatMap((p) => (p.kind === "bad" ? [] : Array.from({ length: p.times }, () => ({ name: p.name.text, ...(p.args?.length && { args: source.slice(p.args[0].from, p.args.at(-1)!.to) }) }))));
+  return list.map((s, from) => ({ ...s, from }));
 }
 export function setSteps(source: string, file: Song, list: readonly Step[]): Change[] {
   if (!list.length) refuse("cannot");

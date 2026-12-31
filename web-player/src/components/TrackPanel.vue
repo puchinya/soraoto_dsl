@@ -79,6 +79,7 @@ const WAVES = ["sine", "triangle", "saw", "square", "sample_hold"];
         <FormField :label="t('track.sharedSound')" :value="shared" :options="[{ value: '', label: t('track.ownSound') }, ...instruments, ...(shared ? [] : [{ value: '*', label: `＋ ${t('track.share')}` }])]" @change="toShared" />
       </template>
     </section>
+    <section v-if="desk.linear.has(desk.channel) || actions.canLinear(desk.channel)" id="linearCard" class="card"><h3>{{ t("linear.title") }}</h3><p class="dim">{{ t(desk.linear.has(desk.channel) ? "linear.now" : "linear.convertHint") }}</p><button v-if="!desk.linear.has(desk.channel)" type="button" @click="actions.toLinear(desk.channel)">{{ t("linear.convert") }}</button></section>
     <section v-if="outputs.length" class="card"><h3>{{ t("track.outputs") }}</h3><p class="dim">{{ t("track.outputsHint") }}</p>
       <FormField v-for="o in outputs" :key="o.path" :label="o.name" :value="mixed?.outputs.find((x) => x.output === o.path)?.to ?? ''" :options="[{ value: '', label: t('track.mainOutput') }, ...places, { value: '*', label: `＋ ${t('track.newBus')}` }]" @change="lead(o, $event)" />
     </section>

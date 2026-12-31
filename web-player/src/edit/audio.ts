@@ -5,16 +5,20 @@ import { inTurn } from "./check.ts";
 import { putIn } from "./settings.ts";
 import { clipText, setClip } from "./structure.ts";
 import { type Change, append, insert, refuse, replace, strike, textOf } from "./text.ts";
-import { type Part, type Song, partIn, sectionOf, walk, writtenPart } from "./tree.ts";
+import { type Part, type Song, channelOf, partIn, sectionOf, songPart, walk, writtenPart } from "./tree.ts";
 
-/** The part that has the clips. */
-export interface Where { section: string; track: string }
+/** What has the clips: a part of a section, or without a section the track itself, which has them at places of the song. */
+export interface Where { section: string | null; track: string }
+/** What stands at a place itself. */
+export const partAt = (file: Song, { section, track }: Where): Part | undefined => (section === null ? songPart(file, track) : partIn(sectionOf(file, section), track));
+/** What is heard at a place, also from another section. */
+export const heardAt = (file: Song, { section, track }: Where): Part | undefined => (section === null ? songPart(file, track) : writtenPart(file, section, track)?.part);
 export const blocksIn = (p: A.Pattern) => p.items.filter((i): i is Extract<A.Common, { kind: "audio" }> => i.kind === "audio");
 export const clipsIn = (part: Part | undefined): A.Clip[] => (part?.value.kind === "pattern" ? blocksIn(part.value).flatMap((b) => b.items.filter((c) => c.kind === "clip")) : []);
 /** A part without anything that a sound would play. */
 export const onlyAudio = (p: A.Pattern) => p.items.length > 0 && p.items.every((i) => i.kind === "audio" || i.kind === "takes");
 /** The clips that a section plays, also those of another section, in the order of the text. */
-export const clipsOf = (file: Song, section: string, track: string): A.Clip[] => clipsIn(writtenPart(file, section, track)?.part);
+export const clipsOf = (file: Song, place: Where): A.Clip[] => clipsIn(heardAt(file, place));
 
 /** `bar.beat` of a place in a section, with what is left as a part of a whole note. */
 export function placeText(at: Ratio, bar: Ratio, beat: Ratio): string {
@@ -26,16 +30,17 @@ export function lengthText(beats: Ratio): string { const { n, d } = beats.over(r
 
 /** Gives a section the audio of its own that it takes from another place. The clips keep their order. */
 export function own(source: string, file: Song, { section, track }: Where): Change[] {
+  if (section === null) return [];
   const from = writtenPart(file, section, track);
   return !from || from.part === partIn(sectionOf(file, section), track) ? [] : setClip(source, file, section, track, clipText(source, file, from.section.name.text, from.part.name.text)!);
 }
 type Edit = (source: string, clips: readonly A.Clip[], file: Song) => Change[];
 /** Changes the clips of a section one after the other. `drop` are numbers of clips to take out before that. */
-export const each = (source: string, place: Where, edits: readonly Edit[], drop: readonly number[] = []) => inTurn(source, [(s, f) => own(s, f, place), ...edits.map((e) => (s: string, f: Song) => e(s, clipsOf(f, place.section, place.track), f)), ...without(place, drop)]);
-const without = (place: Where, which: readonly number[]) => [...which].sort((a, b) => b - a).map((n) => (s: string, f: Song) => removeAudio(s, f, place.section, place.track, clipsOf(f, place.section, place.track)[n] ?? refuse("gone")));
-const put = (source: string, file: Song, { section, track }: Where, line: string): Change[] => {
-  const sec = sectionOf(file, section), part = partIn(sec, track);
-  if (!part) return append(source, sec, `${track} {\n  audio {\n    ${line}\n  }\n}`);
+export const each = (source: string, place: Where, edits: readonly Edit[], drop: readonly number[] = []) => inTurn(source, [(s, f) => own(s, f, place), ...edits.map((e) => (s: string, f: Song) => e(s, clipsOf(f, place), f)), ...without(place, drop)]);
+const without = (place: Where, which: readonly number[]) => [...which].sort((a, b) => b - a).map((n) => (s: string, f: Song) => removeAudio(s, f, place, clipsOf(f, place)[n] ?? refuse("gone")));
+const put = (source: string, file: Song, place: Where, line: string): Change[] => {
+  const part = partAt(file, place), { section, track } = place;
+  if (!part) return section === null ? append(source, channelOf(file, track), `audio {\n  ${line}\n}`) : append(source, sectionOf(file, section), `${track} {\n  audio {\n    ${line}\n  }\n}`);
   if (part.value.kind !== "pattern") return refuse("copied");
   const block = blocksIn(part.value).at(-1);
   return block ? append(source, block, line) : append(source, part.value, `audio {\n  ${line}\n}`);
@@ -51,11 +56,11 @@ export const addClips = (source: string, place: Where, clips: readonly { at: str
 export const removeClips = (source: string, place: Where, which: readonly number[]): Change[] => each(source, place, [], which);
 /** Changes the place and settings of one clip. */
 export const trimClip = (source: string, place: Where, n: number, at: string | null, settings: readonly (readonly [string, string | null])[]): Change[] => each(source, place, [...(at === null ? [] : [(_: string, clips: readonly A.Clip[]) => moveAudio(clips[n], at)]), ...settings.map(([path, text]) => (s: string, clips: readonly A.Clip[]) => setAudio(s, clips[n], path, text))]);
-/** Takes a clip out, and what has nothing else in it. */
-export function removeAudio(source: string, file: Song, section: string, track: string, clip: A.Clip): Change[] {
-  const part = partIn(sectionOf(file, section), track), block = part?.value.kind === "pattern" ? blocksIn(part.value).find((b) => b.items.includes(clip)) : undefined;
+/** Takes a clip out, and what has nothing else in it. A track keeps its last block, so that it stays one with places of the song. */
+export function removeAudio(source: string, file: Song, place: Where, clip: A.Clip): Change[] {
+  const part = partAt(file, place), block = part?.value.kind === "pattern" ? blocksIn(part.value).find((b) => b.items.includes(clip)) : undefined;
   if (!block) return refuse("gone");
-  return strike(source, block.items.length > 1 ? clip : (part!.value as A.Pattern).items.length > 1 ? block : part!);
+  return strike(source, block.items.length > 1 ? clip : (part!.value as A.Pattern).items.length > 1 ? block : place.section === null ? clip : part!);
 }
 export const moveAudio = (clip: A.Clip, at: string): Change[] => (/^\d+\.\d+(?:[+-].+)?$/.test(at) ? replace(clip.at, at) : refuse("word", at));
 

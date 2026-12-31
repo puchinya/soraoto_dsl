@@ -18,8 +18,8 @@ const SONG = (clips: string, top = "tempo: 60", more = "") => `${top}\ntrack V {
 function read(source: string) {
   const { song, diagnostics } = compile(source, { catalog, audio: () => info });
   assert.deepEqual(diagnostics.filter((d) => d.severity === "error").map((d) => d.message), [], source);
-  const placed: Placed[] = clipsOf(parse(source).file, "A", "V").map((clip, n) => { const sounds = song.tracks[0].clips.find((c) => c.sources[0].from === clip.from)!; return { n, at: sounds.start, beats: beatsOf(song, sounds), sounds }; });
-  return { song, placed, texts: clipsOf(parse(source).file, "A", "V").map((c) => textOf(source, c)) };
+  const placed: Placed[] = clipsOf(parse(source).file, { section: "A", track: "V" }).map((clip, n) => { const sounds = song.tracks[0].clips.find((c) => c.sources[0].from === clip.from)!; return { n, at: sounds.start, beats: beatsOf(song, sounds), sounds }; });
+  return { song, placed, texts: clipsOf(parse(source).file, { section: "A", track: "V" }).map((c) => textOf(source, c)) };
 }
 const said = (list: readonly Piece[]) => list.map((p) => ({ at: placeText(p.at, ratio(4), ratio(1)), settings: p.settings }));
 const put = (source: string, jobs: Map<number, readonly Piece[]>) => applied(source, putPieces(source, WHERE, new Map([...jobs].map(([n, l]) => [n, said(l)]))));

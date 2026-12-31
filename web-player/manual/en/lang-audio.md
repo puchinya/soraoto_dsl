@@ -1,6 +1,6 @@
 # Audio clips
 
-`audio` inside a part plays audio files that were added to the song. For the way on the screen, see [Use audio files](audio-clips.md).
+`audio` plays audio files that were added to the song. It stands in a part or [in a track](lang-audio.md#linear). For the way on the screen, see [Use audio files](audio-clips.md).
 
 ```syntax
 audio { position "file" { setting: value  setting: value } }
@@ -26,10 +26,32 @@ To play this example, the song needs `verse.wv` and `shout.wv`. `Vocal` has no `
 ## Position and file {#place}
 
 - The position is `bar.beat`, as in [`free`](lang-parts.md#free). It can be moved a little, as with `+1/16`.
-- A clip begins inside the section. It may end after the section.
+- In a part, a clip begins inside the section. It may end after the section.
 - The file is written as `"audio/name"`. You can use the same file as often as you like.
 - Clips at the same time are all added together.
 - `audio` only works on a track without a `sound`, an audio track. On a track with a `sound` it is an error.
+
+## In a track {#linear}
+
+`audio` and `takes` can also stand inside a `track`. This makes it a linear track.
+
+```syntax
+track Vocal {
+  gain: -3db
+  audio {
+    1.1 "audio/verse.wv"
+    8.3 "audio/chorus.wv"
+  }
+}
+```
+
+- Bars are counted from the start of the song, in the order in which they play. A section that repeats counts each time.
+- There can be one `audio` and one `takes`.
+- A linear track has no `sound`, and no section can have a part for it.
+- A clip may go over the border of two sections.
+- A clip that begins after the end of the song gives a warning and does not sound. A place before the start of the song is an error.
+- A linear track without any audio is written with `audio { }`.
+- The places stay as written when you change the text of the arrangement. When you change it on the screen, [the recordings move along](audio-clips.md#linear-order).
 
 ## Settings {#settings}
 
@@ -126,7 +148,7 @@ takes {
 - Nothing is heard before the first place. The last take goes on to the end of its sound.
 - Where the take changes, the two overlap for the time of `crossfade`, with the place in the middle. It is `5ms` if you leave it out. With `0ms` they do not overlap.
 - The `crossfade` gets shorter by itself when a part is too short for it.
-- A part has one `takes`. It can stand beside `audio`.
+- A part or a linear track has one `takes`. It can stand beside `audio`.
 - Outside of `takes`, the words `take`, `comp` and `crossfade` are free to use as names.
 
 ## Notes {#notes}

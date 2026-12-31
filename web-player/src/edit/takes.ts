@@ -4,18 +4,18 @@ import { partsOf } from "../../../engine/compiler/plan.ts";
 import { type Ratio, ZERO } from "../../../engine/compiler/ratio.ts";
 import type { Clip, Comp, Song } from "../../../engine/compiler/song.ts";
 import { beatAfter, beatsOf, secondsAt } from "../core/timing.ts";
-import { type Where, blocksIn, clipsIn, moveAudio, own, setAudio } from "./audio.ts";
+import { type Where, blocksIn, clipsIn, heardAt, moveAudio, own, partAt, setAudio } from "./audio.ts";
 import { type Piece, type Placed, type Setting, clipText, cut, fine, lasts, timeText } from "./clips.ts";
 import { inTurn } from "./check.ts";
 import { parse } from "../../../engine/compiler/parser.ts";
 import { type Change, append, insert, refuse, replace, strike, textOf } from "./text.ts";
-import { type Part, type Song as Source, partIn, sectionOf, writtenPart } from "./tree.ts";
+import type { Part, Song as Source } from "./tree.ts";
 
 /** From where on a take is heard. `take` is null for silence. */
 export interface Row { at: Ratio; take: string | null }
 export const takesIn = (part: Part | undefined) => (part?.value.kind === "pattern" ? part.value.items.find((i): i is A.Takes => i.kind === "takes") : undefined);
 /** The takes that a section plays, also those of another section. */
-export const takesOf = (file: Source, section: string, track: string) => takesIn(writtenPart(file, section, track)?.part);
+export const takesOf = (file: Source, place: Where) => takesIn(heardAt(file, place));
 export const takeIn = (all: A.Takes, name: string) => all.items.find((i): i is A.Take => i.kind === "take" && i.name.text === name) ?? refuse("gone", name);
 export const listOf = (all: A.Takes) => all.items.filter((i) => i.kind === "take");
 export const clipsOfTake = (take: A.Take) => take.items.filter((c) => c.kind === "clip");
@@ -32,9 +32,11 @@ export function assign(rows: readonly Row[], take: string | null, from: Ratio, t
 
 type Edit = (source: string, all: A.Takes, file: Source) => Change[];
 /** Changes the takes of a section one edit after the other. It gets its own copy of what it takes from another one. */
-const each = (source: string, place: Where, edits: readonly Edit[]) => inTurn(source, [(s, f) => own(s, f, place), ...edits.map((e) => (s: string, f: Source) => e(s, takesOf(f, place.section, place.track) ?? refuse("gone"), f))]);
+const each = (source: string, place: Where, edits: readonly Edit[]) => inTurn(source, [(s, f) => own(s, f, place), ...edits.map((e) => (s: string, f: Source) => e(s, takesOf(f, place) ?? refuse("gone"), f))]);
 const compText = (rows: readonly Row[], text: (at: Ratio) => string) => `comp { ${rows.map((r) => `${text(r.at)} ${r.take ?? "_"}`).join("  ")} }`;
-const rowsEdit = (rows: readonly Row[], text: (at: Ratio) => string): Edit => (s, all) => { const c = compIn(all), next = compText(rows.length > 1 && !rows[0].take ? rows.slice(1) : rows, text); return c ? replace(c, next) : append(s, all, next); };
+/** Writes another comp. */
+export const compChange = (s: string, all: A.Takes, rows: readonly Row[], text: (at: Ratio) => string): Change[] => { const c = compIn(all), next = compText(rows.length > 1 && !rows[0].take ? rows.slice(1) : rows, text); return c ? replace(c, next) : append(s, all, next); };
+const rowsEdit = (rows: readonly Row[], text: (at: Ratio) => string): Edit => (s, all) => compChange(s, all, rows, text);
 export const setRows = (source: string, place: Where, rows: readonly Row[], text: (at: Ratio) => string) => each(source, place, [rowsEdit(rows, text)]);
 /** Puts a file into a new take, after the others. */
 export const addTake = (source: string, place: Where, name: string, line: string) => each(source, place, [(s, all) => {
@@ -50,7 +52,7 @@ export const renameTake = (source: string, place: Where, name: string, fresh: st
 /** Moves the clips of a take to other places, in the order of the text. */
 export const moveTake = (source: string, place: Where, name: string, to: readonly string[]) => each(source, place, to.map((at, n) => (_, all) => moveAudio(clipsOfTake(takeIn(all, name))[n] ?? refuse("gone"), at)));
 /** Changes a setting of all the clips of a take. */
-export const setTake = (source: string, place: Where, name: string, path: string, text: string | null) => each(source, place, clipsOfTake(takeIn(takesOf(parse(source).file, place.section, place.track) ?? refuse("gone"), name)).map((_, n) => (s, all) => setAudio(s, clipsOfTake(takeIn(all, name))[n], path, text)));
+export const setTake = (source: string, place: Where, name: string, path: string, text: string | null) => each(source, place, clipsOfTake(takeIn(takesOf(parse(source).file, place) ?? refuse("gone"), name)).map((_, n) => (s, all) => setAudio(s, clipsOfTake(takeIn(all, name))[n], path, text)));
 export const setCross = (source: string, place: Where, text: string | null) => each(source, place, [(s, all) => {
   const now = crossIn(all), comp = compIn(all);
   if (text === null) return now ? strike(s, now) : [];
@@ -59,20 +61,20 @@ export const setCross = (source: string, place: Where, text: string | null) => e
 
 /** The next letter that no take has. */
 export function freshTake(names: readonly string[]): string { for (let i = 0; ; i++) { const n = i < 26 ? String.fromCharCode(65 + i) : `T${i + 1}`; if (!names.includes(n)) return n; } }
-/** Makes takes of clips, each from its own row on the screen. The first one is heard. `lists` are numbers of clips. */
-export const foldClips = (source: string, place: Where, lists: readonly (readonly number[])[]) => inTurn(source, [(s, f) => own(s, f, place), (s, f) => {
-  const part = partIn(sectionOf(f, place.section), place.track), clips = clipsIn(part);
+/** Makes takes of clips, each from its own row on the screen. The first one is heard. `lists` are numbers of clips, and `start` is the first place there is. */
+export const foldClips = (source: string, place: Where, lists: readonly (readonly number[])[], start = "1.1") => inTurn(source, [(s, f) => own(s, f, place), (s, f) => {
+  const part = partAt(f, place), clips = clipsIn(part);
   if (part?.value.kind !== "pattern" || takesIn(part)) return refuse("cannot");
   const names: string[] = [], lines = lists.map((l) => { names.push(freshTake(names)); return `take ${names.at(-1)} { ${l.map((n) => textOf(s, clips[n] ?? refuse("gone"))).join("  ")} }`; });
-  return append(s, part.value, `takes {\n  ${lines.join("\n  ")}\n  comp { 1.1 ${names[0]} }\n}`);
+  return append(s, part.value, `takes {\n  ${lines.join("\n  ")}\n  comp { ${start} ${names[0]} }\n}`);
 }, ...lists.flat().sort((a, b) => b - a).map((n) => (s: string, f: Source) => {
-  const part = partIn(sectionOf(f, place.section), place.track)!, clip = clipsIn(part)[n], block = blocksIn(part.value as A.Pattern).find((b) => b.items.includes(clip))!;
+  const part = partAt(f, place)!, clip = clipsIn(part)[n], block = blocksIn(part.value as A.Pattern).find((b) => b.items.includes(clip))!;
   return strike(s, block.items.length > 1 ? clip : block);
 })]);
 /** Puts clips in place of the takes, one for each part that is heard. `lines` are their texts. */
 export const flattenTakes = (source: string, place: Where, lines: readonly string[]) => each(source, place, [(s, all, f) => {
-  const block = blocksIn(partIn(sectionOf(f, place.section), place.track)!.value as A.Pattern).at(-1);
-  if (!lines.length) { const part = partIn(sectionOf(f, place.section), place.track)!; return (part.value as A.Pattern).items.length > 1 ? strike(s, all) : strike(s, part); }
+  const part = partAt(f, place)!, block = blocksIn(part.value as A.Pattern).at(-1);
+  if (!lines.length) return (part.value as A.Pattern).items.length > 1 ? strike(s, all) : place.section === null ? replace(all, "audio { }") : strike(s, part);
   if (block) return [...append(s, block, lines.join("\n")), ...strike(s, all)];
   const pad = /^[ \t]*/.exec(s.slice(s.lastIndexOf("\n", all.from - 1) + 1))![0];
   return replace(all, `audio {\n${lines.map((l) => `${pad}  ${l}\n`).join("")}${pad}}`);

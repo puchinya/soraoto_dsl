@@ -60,7 +60,9 @@ export type MixItem =
   | Span & { kind: "sends"; items: (Send | Bad)[] }
   | Span & { kind: "outputs"; items: (Output | Bad)[] }
   | Span & { kind: "ducks"; items: (Duck | Bad)[] }
-  | Span & { kind: "modulations"; items: (Modulation | Bad)[] };
+  | Span & { kind: "modulations"; items: (Modulation | Bad)[] }
+  /** What a linear track plays (spec §41.1). */
+  | Audio | Takes;
 export type Track = Span & { kind: "track"; name: Word; base?: Word; items: MixItem[] };
 export type Group = Span & { kind: "group"; name: Word; items: (Track | Group | MixItem)[] };
 export type Strip = Span & { kind: "bus" | "instrument"; name: Word; items: MixItem[] } | Span & { kind: "master"; items: MixItem[] };
@@ -97,9 +99,10 @@ export type Common =
   | Span & { kind: "voice"; name: Word; pattern: Pattern }
   | Span & { kind: "voicing"; value: Expr }
   | Span & { kind: "free"; items: (FreeNote | Bad)[] }
-  | Span & { kind: "audio"; items: (Clip | Bad)[] }
+  | Audio
   | Takes;
 export type FreeNote = Span & { kind: "free_note"; at: Atom; sound: Pitch | Stack | Word & { kind: "lane" }; length: Atom; strength?: Word; attributes?: Attributes };
+export type Audio = Span & { kind: "audio"; items: (Clip | Bad)[] };
 export type Clip = Span & { kind: "clip"; at: Atom; file: Text; settings?: Settings<Warp> };
 /** Markers that say where places of a file are heard (spec §64.6). */
 export type Warp = Span & { kind: "warp"; items: (WarpMarker | Bad)[] };

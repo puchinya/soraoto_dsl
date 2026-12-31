@@ -9,7 +9,7 @@ import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), only = process.argv.slice(2);
-const GUIDE = "explorer history transport sections section-settings clip-menu audio-roll audio-clip audio-transients audio-warp take-roll track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
+const GUIDE = "explorer history transport sections timeline section-settings clip-menu audio-roll audio-clip audio-transients audio-warp take-roll track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
 /** The cards of the instruments and effects, in the songs of their pages: the example, and the channel and the place in it. */
 const DEVICES: Record<string, [example: string, channel: string, device: string]> = { supersynth: ["supersynth", "Lead", "SuperSynth"], drummachine: ["drummachine", "Drums", "DrumMachine"], eq: ["eq", "Keys", "EQ"], "channel-strip": ["channel-strip", "Keys", "ChannelStrip"], compressor: ["compressor", "Bass", "Compressor"], limiter: ["limiter", "master", "Limiter"], gain: ["gain", "Pad", "Gain"], reverb: ["reverb", "Hall", "Reverb"], delay: ["delay", "Pluck", "Delay"], "stereo-delay": ["stereo-delay", "Echo", "StereoDelay"], distortion: ["distortion", "Bass", "Distortion"], chorus: ["chorus", "Keys", "Chorus"], "noise-gate": ["noise-gate", "Drums", "NoiseGate"], flanger: ["flanger", "Guitar", "Flanger"], phaser: ["phaser", "Keys", "Phaser"], tremolo: ["tremolo", "Keys", "Tremolo"], "auto-filter": ["auto-filter", "Guitar", "AutoFilter"], expander: ["expander", "Drums", "Expander"], "de-esser": ["de-esser", "Drums", "DeEsser"], enveloper: ["enveloper", "Drums", "Enveloper"], "multiband-compressor": ["multiband-compressor", "master", "MultibandCompressor"], "amp-simulator": ["amp-simulator", "Guitar", "AmpSimulator"], bitcrusher: ["bitcrusher", "Drums", "Bitcrusher"], exciter: ["exciter", "Guitar", "Exciter"], "pitch-shifter": ["pitch-shifter", "Bass", "PitchShifter"] };
 /** The song of the guide: something of everything that its pictures show. */
@@ -195,6 +195,9 @@ try {
     await page.keyboard.press("Escape"); await list(false);
     await shot("transport", { crop: { x: 0, y: 0, width: 1280, height: 110 }, marks: [[1, page.locator("#playBtn"), "bottom"], [2, page.locator("#stopBtn"), "bottom"]] });
     await shot("sections", { crop: { x: 0, y: 55, width: 960, height: 290 }, marks: [[1, page.locator("[data-view=sections]"), "right"], [2, button(t.section.add), "right"]] });
+    await page.locator("[data-arrange=timeline]").click(); await page.locator(".time-lane").first().waitFor(); await page.locator("#timeOut").click(); await page.waitForTimeout(400);
+    await shot("timeline", { crop: { x: 0, y: 55, width: 960, height: 330 } });
+    await page.locator("[data-arrange=table]").click(); await page.locator(".grid").waitFor();
     const clipIn = (section: string, track: string) => page.locator(`[data-clip="${section}/${track}"]`);
     await clipIn("Verse", "Keys").click(); await tab(t.tabs.section).click();
     await shot("section-settings", { crop: { ...(await low()), width: 960 } });

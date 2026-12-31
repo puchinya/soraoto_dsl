@@ -4,8 +4,9 @@ import type { File, Span } from "../../../engine/compiler/ast.ts";
 import type { Diagnostic } from "../../../engine/compiler/index.ts";
 import { ExportError, buildMidi, midiFilename } from "../../../engine/compiler/midi.ts";
 import { parse } from "../../../engine/compiler/parser.ts";
-import type { Render } from "../../../engine/compiler/song.ts";
+import type { Render, Song } from "../../../engine/compiler/song.ts";
 import { applied, fresh, inTurn } from "../edit/check.ts";
+import type { Version } from "../edit/linear.ts";
 import type { Gone, Mended } from "../edit/mix.ts";
 import { type Change, Refused } from "../edit/text.ts";
 import type { MessageKey } from "../i18n/ja.ts";
@@ -70,6 +71,12 @@ export interface EditOptions {
   mend?: (source: string, file: File, wrong: readonly Span[]) => Mended;
   /** Whether `mend` may take these out. Without it the song stays as it is, and nothing is said. */
   agree?: (gone: readonly Gone[]) => boolean;
+  /** What else changes when the edit is done, from the songs before and after it. */
+  follow?: (was: Version, now: Version) => readonly Change[];
+  /** Throws when the new song is not as it has to be. */
+  check?: (was: Song, now: Song) => void;
+  /** Takes the place of the last step, which was made from this. */
+  instead?: { source: string; made: Made };
   /** What is chosen afterwards. */
   choose?: (source: string, file: File) => readonly Span[];
   /** A shared module instead of the song. */
@@ -299,17 +306,19 @@ export class Session {
   /** Changes the song as one step. The text stays as it was when that would bring a mistake that was not there. */
   edit(operation: Operation, options: EditOptions = {}): Promise<Message | null> {
     return this.#queue(async () => {
-      const { module, said, mend, agree } = options, started = performance.now();
+      const { module, said, mend, agree, follow, instead, check } = options, started = performance.now();
       try {
         for (;;) {
           await this.#settle();
-          const document = module?.document ?? this.#document, { made: was, source: song } = this.#state;
-          if (!document || !was) return null;
-          const source = document.text;
-          let changes = operation(source, module ? parse(source).file : this.#state.file, was), gone: readonly Gone[] = [];
+          const document = module?.document ?? this.#document, { made: now, source: song } = this.#state;
+          if (!document || !now) return null;
+          const written = document.text, was = instead?.made ?? now, source = instead?.source ?? written, file = module || instead ? parse(source).file : this.#state.file;
+          let changes = operation(source, file, was), gone: readonly Gone[] = [];
           if (!changes.length) { this.#still(); return null; }
           const tried = (text: string) => (module ? this.#compile(song, { name: module.name, text }) : this.#compile(text));
           let text = applied(source, changes), made = await tried(text);
+          const more = module ? [] : follow?.({ source, file, song: was.song }, { source: text, file: parse(text).file, song: made.song }) ?? [];
+          if (more.length) { const first = changes; changes = inTurn(source, [() => first, () => more]); text = applied(source, changes); made = await tried(text); }
           if (mend && !module && fresh(was.diagnostics, made.diagnostics)) {
             const more = mend(text, parse(text).file, errorsOf(made).filter((d) => d.file === SONG));
             if (more.gone.length) {
@@ -318,11 +327,13 @@ export class Session {
               text = applied(source, changes); made = await tried(text);
             }
           }
+          check?.(was.song, made.song);
           // Something was typed while a plugin came.
-          if (document.text !== source) continue;
+          if (document.text !== written) continue;
           const wrong = fresh(was.diagnostics, made.diagnostics);
           if (wrong) throw new Refused("mistake", wrong.message);
           if (gone.length && agree && !agree(gone)) { this.#still(); return null; }
+          if (instead) { document.undo(); if (document.text !== source) { document.redo(); throw new Refused("gone"); } }
           this.#ready = { source: module ? song : text, made };
           document.change(changes, options.choose?.(text, parse(text).file) ?? []);
           if (module) { this.#stale = false; this.#show(song, made); }
@@ -334,6 +345,8 @@ export class Session {
       } catch (e) { this.#still(); return this.#refuse(e); }
     });
   }
+  /** What a text makes, without showing it. */
+  trial(source: string) { return this.#compile(source); }
   /** Lets the playing song sound as if an edit were made, some times in a second. `edit` or `calm` ends it. */
   preview(operation: Operation) {
     if (this.#state.mode !== "playing") return;

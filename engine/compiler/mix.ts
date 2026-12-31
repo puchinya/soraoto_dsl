@@ -17,6 +17,8 @@ export interface MixTrack {
   channel?: Channel;
   shared?: string;
   sounds: boolean;
+  /** Audio at places of the song. A track with it has no parts in the sections. */
+  linear?: (A.Audio | A.Takes)[];
   /** Missing when nothing says it. */
   family?: { family: Family; options: Record<string, unknown> };
   /** Macros of the track, then of its groups from the inside. */
@@ -30,9 +32,9 @@ type Setting = number | string | boolean;
 /** What may be written where. */
 const EVERYWHERE = ["gain", "mute", "pan", "balance", "width", "effects", "duck", "modulate"];
 export const ALLOWED: Record<Channel["kind"], string[]> = {
-  track: ["sound", "performance", ...EVERYWHERE, "send", "outputs", "apply", "humanize"], group: [...EVERYWHERE, "send", "apply"], bus: [...EVERYWHERE, "send"], instrument: ["sound", ...EVERYWHERE, "send", "outputs", "same_key"], master: EVERYWHERE,
+  track: ["sound", "performance", ...EVERYWHERE, "send", "outputs", "apply", "humanize", "audio", "takes"], group: [...EVERYWHERE, "send", "apply"], bus: [...EVERYWHERE, "send"], instrument: ["sound", ...EVERYWHERE, "send", "outputs", "same_key"], master: EVERYWHERE,
 };
-const KEYS: Record<string, string> = { effects: "effects", sends: "send", outputs: "outputs", ducks: "duck", modulations: "modulate", apply: "apply", humanize: "humanize" };
+const KEYS: Record<string, string> = { effects: "effects", sends: "send", outputs: "outputs", ducks: "duck", modulations: "modulate", apply: "apply", humanize: "humanize", audio: "audio", takes: "takes" };
 const keyOf = (i: Exclude<A.MixItem, A.Bad>) => (i.kind === "setting" ? i.name.text : KEYS[i.kind]);
 /** The own name of the master channel. A song cannot use the word for anything else. */
 export const MASTER = "master";
@@ -78,6 +80,8 @@ export class Mixer {
       if (node.kind !== "track") { channels.set(name, this.channel(name, node.kind as Channel["kind"], to, node, items, jobs)); continue; }
       const sound = items.get("sound") as A.Setting | undefined, shared = sound?.value.kind === "path" && this.#nodes.get(sound.value.text)?.kind === "instrument" ? sound.value.text : undefined;
       const track: MixTrack = { name, node, sounds: !!sound, apply: [], ...(shared && { shared }) };
+      const linear = [items.get("audio") as A.Audio | undefined, items.get("takes") as A.Takes | undefined].filter((i) => i !== undefined);
+      if (linear.length) track.linear = linear;
       tracks.set(name, track);
       if (shared) {
         for (const key of [...EVERYWHERE, "send", "outputs"]) { const i = items.get(key); if (i) this.say("place", `${name} plays the shared instrument ${shared}. Write ${key} there`, i); }
@@ -117,7 +121,7 @@ export class Mixer {
       else if (own.has(key)) this.say("twice", `There is another ${key}`, at);
       else own.set(key, i);
     }
-    const merged = new Map([...(base ?? []), ...own]);
+    const merged = new Map([...[...(base ?? [])].filter(([key]) => key !== "audio" && key !== "takes"), ...own]);
     this.#merged.set(node, merged);
     return merged;
   }

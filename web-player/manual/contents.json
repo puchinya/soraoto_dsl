@@ -181,7 +181,8 @@
               "ボタン",
               "編集欄",
               "ミキサー",
-              "アイコン"
+              "アイコン",
+              "タイムライン"
             ],
             "en": [
               "layout",
@@ -189,7 +190,8 @@
               "buttons",
               "editors",
               "mixer",
-              "icons"
+              "icons",
+              "timeline"
             ]
           }
         },
@@ -393,7 +395,9 @@
               "テイク",
               "コンプ",
               "コンピング",
-              "フラット化"
+              "フラット化",
+              "リニア",
+              "セクションをまたぐ"
             ],
             "en": [
               "audio",
@@ -415,7 +419,9 @@
               "quantize",
               "take",
               "comp",
-              "flatten"
+              "flatten",
+              "linear",
+              "across sections"
             ]
           }
         },

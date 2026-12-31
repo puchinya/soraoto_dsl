@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { addStage } from "../edit/definitions.ts";
 import { emptyClip, ownBar, setClip, writeOut } from "../edit/structure.ts";
 import { append, insert, replace, textOf } from "../edit/text.ts";
-import { chain, partIn, sectionOf } from "../edit/tree.ts";
+import { chain, partIn, sectionOf, songPart } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
 import FormField from "./FormField.vue";
 import FragmentEditor from "./FragmentEditor.vue";
@@ -18,6 +18,8 @@ import { STRENGTHS } from "./words.ts";
 const { t } = useI18n(), desk = useDesk(), actions = useActions(), audio = useAudio(), PIECES = ["loop", "pickup", "at", "voice", "voicing", "free"];
 const section = computed(() => { try { return sectionOf(desk.file, desk.section); } catch { return null; } }), part = computed(() => section.value && partIn(section.value, desk.channel)), above = computed(() => chain(desk.file, desk.section).slice(1).find((s) => partIn(s, desk.channel))?.name.text);
 const others = computed(() => desk.sections.filter((s) => s !== desk.section && desk.barsOf(s) <= desk.barsOf(desk.section) && partIn(sectionOf(desk.file, s), desk.channel))), pattern = computed(() => (part.value?.value.kind === "pattern" ? part.value.value : null)), lanes = computed(() => pattern.value?.lanes || (desk.laned.get(desk.channel) ?? false));
+/** The audio and the takes of a linear track, which has no parts. */
+const whole = computed(() => { const v = desk.linear.has(desk.channel) ? songPart(desk.file, desk.channel)?.value : undefined; return v?.kind === "pattern" ? v.items : null; });
 /** Whether the track plays audio and no notes. */
 const quiet = computed(() => desk.quiet.has(desk.channel));
 const isTrack = computed(() => desk.tracks.includes(desk.channel)), here = () => ({ section: desk.section, track: desk.channel });
@@ -49,6 +51,7 @@ async function addPiece(e: Event) {
 <template>
   <div class="panel cols">
     <p v-if="!isTrack" class="empty">{{ t("clip.noTrack") }}</p>
+    <section v-else-if="whole" class="card"><h3>{{ t("linear.title") }}</h3><p class="dim">{{ t("linear.now") }}</p><FragmentEditor v-for="i in whole" :key="i.from" :at="i" :label="t(i.kind === 'audio' ? 'audio.title' : 'takes.title')" :source="desk.source" /></section>
     <section v-else-if="!part" class="card"><h3>{{ t("clip.makeFor", { section: desk.section, track: desk.channel }) }}</h3>
       <p v-if="above" class="dim">{{ t("clip.above", { section: above }) }}</p>
       <div class="da"><button v-if="!quiet" type="button" class="go" @click="actions.newClip(desk.section, desk.channel, desk.laned.get(desk.channel), $event.currentTarget as HTMLElement)">{{ t("clip.make") }}</button><button type="button" @click="audio.choose({ section: desk.section, track: desk.channel })">{{ t("audio.add") }}</button><button v-for="o in others" :key="o" type="button" @click="same(`${o}.${desk.channel}`)">{{ t("clip.like", { section: o }) }}</button>

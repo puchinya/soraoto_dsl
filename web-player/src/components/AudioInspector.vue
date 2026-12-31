@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import { tempoAt } from "../core/timing.ts";
 import { tempoFrom, usedOf, valueIn } from "../edit/audio.ts";
 import { type Setting, lasts } from "../edit/clips.ts";
+import { barAt } from "../edit/ground.ts";
 import { textOf } from "../edit/text.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
@@ -30,8 +31,8 @@ const repeats = computed(() => { const now = value("loop.repeat"); return [{ val
 const length = computed(() => { const b = one.value; return !b ? "" : said(b, "length") || (b.sounds && desk.song ? `${+lasts(desk.song, b.sounds, 0, b.beats).toFixed(3)}s` : ""); });
 /** Seconds that a clip uses of its file, the tempo that is written, and the bars that come from both. */
 const used = (b: Block) => { const r = rowOf(b); return r ? usedOf(desk.source, b.clip, r.frames / r.sampleRate) : null; }, tempoIn = (b: Block) => parseFloat(said(b, "source_tempo"));
-const barsIn = (b: Block) => { const s = used(b), bpm = tempoIn(b); return s && bpm > 0 ? String(+((s * bpm) / 60 / desk.barSize()).toFixed(2)) : ""; };
-const setBars = (b: Block, text: string | null) => { const bars = Number(text), s = used(b); if (text === null) set("source_tempo", null); else if (bars > 0 && s) set("source_tempo", tempoFrom(bars * desk.barSize(), s)); };
+const sizeAt = (b: Block) => { const { bars } = desk.ground; return bars[barAt(bars, b.at.value)]?.size.value ?? 4; }, barsIn = (b: Block) => { const s = used(b), bpm = tempoIn(b); return s && bpm > 0 ? String(+((s * bpm) / 60 / sizeAt(b)).toFixed(2)) : ""; };
+const setBars = (b: Block, text: string | null) => { const bars = Number(text), s = used(b); if (text === null) set("source_tempo", null); else if (bars > 0 && s) set("source_tempo", tempoFrom(bars * sizeAt(b), s)); };
 /** How many times as long a clip gets, by the tempo where it begins. */
 const longer = (b: Block) => { const own = tempoIn(b); return own > 0 ? (desk.song && b.sounds ? own / tempoAt(desk.song, b.sounds.start.value - desk.song.start.value) : 1) : parseFloat(said(b, "stretch")) || 1; }, rough = computed(() => { const x = clips.map(longer).find((n) => n < 0.75 || n > 1.5); return x === undefined ? null : +x.toFixed(2); });
 const title = computed(() => (clips.length > 1 ? t("audio.many", { n: clips.length }) : clips[0]?.clip.file.value.replace(/^audio\//, "") ?? t("audio.details")));

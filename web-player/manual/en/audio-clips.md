@@ -11,7 +11,12 @@ The file goes to the start of the section. You can also drag a file onto a cell 
 
 Files can only go to audio tracks. If you add one to a cell of a track with an instrument, a new audio track is made and the file goes there. The first track stays as it is.
 
-To make an empty audio track, click :icon-add: **Add a track** and choose **Audio track** under **Sound**. An audio track cannot have notes.
+To make an empty audio track, click :icon-add: **Add a track** and choose one of these under **Sound**. An audio track cannot have notes.
+
+| Kind | Good for |
+|---|---|
+| **Audio track (in sections)** | Loops, effects and other sounds that repeat with a section |
+| **Audio track (linear: across the song)** | Recordings that go on over several sections, such as a voice. [How to use it](audio-clips.md#linear) |
 
 ## Arrange the clips {#arrange}
 
@@ -32,9 +37,34 @@ Choose a cell of an audio track in the table and open :icon-notes: **Audio**. Th
 - Clips snap to the **Snap**. **Smart** gets finer as you zoom in. With [[Mod+Drag]] nothing snaps for that move.
 - Click the ruler or an empty place to move the playhead. **Add an audio file** and pasting use the place of the playhead.
 - :icon-low: **Lower rows** and :icon-tall: **Higher rows** change the height of the waveforms.
-- A clip starts inside the open section. To move it to another section, cut it and paste it there.
+- On a track with sections, a clip starts inside the open section. To move it to another section, cut it and paste it there.
 - Drag the right end of a clip with a loop to repeat it more or less often. Its left end does not move.
 - If the clips come from the section that this one is based on, a change is made only in the open section.
+
+## Place recordings across the whole song {#linear}
+
+On a linear track, clips are not divided into sections. They stand at places counted from the start of the song. A recording that goes over the border of two sections stays one clip. When a section plays twice, each time can have its own recording, such as the words of the first and second verse.
+
+- In the table of sections, the whole column is one cell. Click it to open the audio track editor with the whole song, in the order in which it plays.
+- Above the clips are the names of the sections, and the bars counted from the start of the song.
+- You edit clips as on other audio tracks. [Takes](audio-clips.md#takes) also go over the whole song.
+- You can move clips in the [timeline](screen.md#timeline), too.
+- A clip after the end of the song is dark and does not sound.
+
+### When you change the order or the length {#linear-order}
+
+When you change the arrangement or the bars of a section, the recordings move along. Recordings in a section that you take out, or in bars that you cut, leave the song. The files stay.
+
+If you do not want that, click **Leave recordings in place** at the bottom of the screen. [[Mod+Z]] brings back the order or length together with the recordings.
+
+Recordings do not move when you change the text of the source yourself.
+
+### Turn a track into a linear one {#linear-convert}
+
+1. Right-click the head of the track and choose **Turn into a linear track**. It is also in **Track settings**.
+2. If takes or clips will leave the song, check how many, and click **Turn into linear**.
+
+The sound does not change. Clips in a section that repeats become separate clips for each time. There is no way to turn a linear track back, so press [[Mod+Z]] if you change your mind.
 
 ## Edit the waveform {#edit}
 

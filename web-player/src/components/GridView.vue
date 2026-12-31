@@ -10,6 +10,7 @@ import { useSession } from "../stores/session.ts";
 import AppIcon from "./AppIcon.vue";
 import ChannelStrip from "./ChannelStrip.vue";
 import ClipPicture from "./ClipPicture.vue";
+import LinearLane from "./LinearLane.vue";
 import { cell, useActions } from "./actions.ts";
 import { isAudio, useAudio } from "./audioActions.ts";
 import { soundLabel } from "./sounds.ts";
@@ -40,8 +41,8 @@ function choose(s: string, tr: string, e: MouseEvent) {
   desk.clips = new Set();
   if (clips.value.has(key)) desk.show({ section: s, channel: tr, tab: desk.tab === "clip" || desk.tab === "automation" ? desk.tab : "notes" }); else void actions.newClip(s, tr, desk.laned.get(tr), e.currentTarget as HTMLElement);
 }
-/** Audio files from outside of the browser. */
-function dropped(s: string, tr: string, e: DragEvent) {
+/** Audio files from outside of the browser. A linear track gets them where the song is. */
+function dropped(s: string | null, tr: string, e: DragEvent) {
   over.value = null;
   const list = [...e.dataTransfer?.files ?? []].filter(isAudio);
   if (list.length) { e.preventDefault(); e.stopPropagation(); void audio.take(list, { section: s, track: tr }); }
@@ -67,20 +68,27 @@ function grab(s: string, tr: string, e: PointerEvent) {
 function keys(e: KeyboardEvent) {
   const by = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key], at = (e.target as HTMLElement).dataset;
   if (!by || at.row === undefined) return;
-  const next = box.value!.querySelector<HTMLElement>(`[data-row="${Number(at.row) + by[0]}"][data-column="${Number(at.column) + by[1]}"]`);
+  // The one cell of a linear track is beside all rows.
+  const row = at.row === "all" ? Math.max(0, desk.sections.indexOf(desk.section)) : Number(at.row), find = (r: number | string) => box.value!.querySelector<HTMLElement>(`[data-row="${r}"][data-column="${Number(at.column) + by[1]}"]`);
+  const next = at.row === "all" && by[0] ? null : find(row + by[0]) ?? (by[1] ? find("all") : null);
   if (next) { e.preventDefault(); next.focus(); }
 }
 watch(() => [desk.section, desk.view], () => nextTick(() => { const row = box.value?.querySelector<HTMLElement>(".row.on"), b = box.value; if (!row || !b) return; const top = row.offsetTop - 50, low = row.offsetTop + row.offsetHeight - b.clientHeight + 90; if (b.scrollTop > top) b.scrollTop = top; else if (b.scrollTop < low) b.scrollTop = low; }));
 /** The section that plays over and over. The state is what makes it new. */
 const repeating = computed(() => (store.playing && store.state.loop ? desk.sections.find((s) => actions.repeats(s)) : undefined));
+/** The size of the cells with the audio of a whole song. */
+const cells = ref<HTMLElement[]>(), size = ref({ width: 0, height: 0 }), measure = new ResizeObserver((all) => { const r = all.at(-1)!.contentRect; if (r.width) size.value = { width: r.width, height: r.height }; });
+watch(cells, (list) => { measure.disconnect(); list?.forEach((el) => measure.observe(el)); }, { deep: true, flush: "post" });
+const beats = computed(() => Math.max(1, desk.songBars?.end.value ?? 1)), empty = (track: string) => !desk.lastOf(track);
 let silence = () => {};
 onMounted(() => {
   silence = session.listenPlace((beat) => {
     const song = session.state.made?.song, i = song && session.state.mode === "playing" ? sectionAt(song, beat) : -1, name = i < 0 ? null : song!.sections[i].name, s = i < 0 ? null : spanOf(song!, song!.sections[i]);
+    box.value?.querySelectorAll<HTMLElement>(".whole").forEach((el) => { el.classList.toggle("now", i >= 0); if (i >= 0) el.style.setProperty("--p", `${(beat / beats.value) * 100}%`); });
     box.value?.querySelectorAll<HTMLElement>("[data-section]").forEach((row) => { const now = row.dataset.section === name; row.classList.toggle("now", now); if (now) row.style.setProperty("--p", `${((beat - s!.from) / (s!.to - s!.from)) * 100}%`); });
   });
 });
-onUnmounted(() => silence());
+onUnmounted(() => { silence(); measure.disconnect(); });
 </script>
 
 <template>
@@ -99,11 +107,12 @@ onUnmounted(() => silence());
       <button type="button" class="chord-cell" :class="{ none: !chords.get(name)?.length, on: opened(name, null) }" :aria-label="t('chords.of', { name })" :title="chords.get(name)?.join(' | ')" :data-row="r" data-column="0" @click="desk.show({ section: name, tab: 'chords' })" @contextmenu.prevent="actions.clipMenu(name, null, $event)">
         <template v-if="chords.get(name)?.length"><span v-for="(c, i) in chords.get(name)!.slice(0, 8)" :key="i">{{ c }}</span></template><template v-else>{{ chords.get(name) ? "＋" : "≡" }}</template>
       </button>
-      <button v-for="(track, c) in desk.tracks" :key="track" type="button" class="clip" :class="{ none: !clips.has(cell(name, track)), from: clips.get(cell(name, track)) === false, on: opened(name, track), chosen: desk.clips.size > 1 && desk.clips.has(cell(name, track)), over: over === cell(name, track) }" :style="{ '--c': desk.color(track) }" :aria-label="t(clips.has(cell(name, track)) ? 'clip.open' : 'clip.add', { section: name, track })" :data-clip="cell(name, track)" :data-section="name" :data-row="r" :data-column="c + 1" @dragover.prevent="over = cell(name, track)" @dragleave="over = null" @drop="dropped(name, track, $event)" @pointerdown="grab(name, track, $event)" @click="choose(name, track, $event)" @contextmenu.prevent="actions.clipMenu(name, track, $event)">
+      <template v-for="(track, c) in desk.tracks" :key="track"><button v-if="!desk.linear.has(track)" type="button" class="clip" :class="{ none: !clips.has(cell(name, track)), from: clips.get(cell(name, track)) === false, on: opened(name, track), chosen: desk.clips.size > 1 && desk.clips.has(cell(name, track)), over: over === cell(name, track) }" :style="{ '--c': desk.color(track) }" :aria-label="t(clips.has(cell(name, track)) ? 'clip.open' : 'clip.add', { section: name, track })" :data-clip="cell(name, track)" :data-section="name" :data-row="r" :data-column="c + 1" @dragover.prevent="over = cell(name, track)" @dragleave="over = null" @drop="dropped(name, track, $event)" @pointerdown="grab(name, track, $event)" @click="choose(name, track, $event)" @contextmenu.prevent="actions.clipMenu(name, track, $event)">
         <ClipPicture v-if="clips.has(cell(name, track))" :section="name" :track="track" /><template v-else>＋</template><i class="head-line" />
-      </button>
+      </button></template>
       <div class="gap" :style="{ gridColumn: `span ${others.length + 1}` }" />
     </template>
+    <template v-for="(track, c) in desk.tracks" :key="track"><button v-if="desk.linear.has(track) && desk.sections.length" type="button" class="whole" :class="{ on: track === desk.channel && !['chords', 'section'].includes(desk.tab), over: over === track }" :style="{ '--c': desk.color(track), gridColumn: c + 3, gridRow: `2 / span ${desk.sections.length}` }" :aria-label="t('linear.open', { track })" :title="t('linear.open', { track })" :data-whole="track" data-row="all" :data-column="c + 1" @dragover.prevent="over = track" @dragleave="over = null" @drop="dropped(null, track, $event)" @click="desk.show({ channel: track, tab: 'notes' })" @contextmenu.prevent="actions.channelMenu(track, $event)"><small>{{ t("linear.song") }}</small><span ref="cells" class="whole-box"><LinearLane v-if="!empty(track)" :track="track" :zoom="size.width / beats" :width="size.width" :height="size.height" /><span v-else class="dim">{{ t("linear.empty") }}</span><i class="head-line" /></span></button></template>
     <button id="addSection" type="button" class="add-section" :aria-label="t('section.add')" :title="t('section.add')" :disabled="!store.document" @click="actions.newSection()"><AppIcon name="add" /></button><div class="gap" style="grid-column: 2 / -1" />
     <div class="strip-head" /><div class="strip" />
     <ChannelStrip v-for="name in [...desk.tracks, ...others.map((o) => o.name)]" :key="name" :channel="name" />

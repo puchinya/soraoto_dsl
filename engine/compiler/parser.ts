@@ -454,6 +454,7 @@ class Parser {
     switch (word) {
       case "humanize": this.sign(word); return { kind: word, settings: this.settings(), from, to: this.p };
       case "effects": this.sign(word); return this.effects(from);
+      case "audio": case "takes": return this.sound(word);
       case "send": {
         this.sign(word);
         const { items, to } = this.block((): A.Send => {
@@ -833,22 +834,25 @@ class Parser {
         }, (p) => this.test(FREE, p));
         return { kind: word, items, from, to };
       }
-      case "audio": this.sign(word); return { kind: word, ...this.clips(), from };
-      case "takes": {
-        this.sign(word);
-        const { items, to } = this.block((): Exclude<A.Takes["items"][number], A.Bad> => {
-          const from = this.next();
-          if (this.sign("take")) return { kind: "take", name: this.need("NAME"), ...this.clips(), from };
-          if (this.sign("crossfade")) { this.must(":"); return { kind: "crossfade", value: this.simple(), from, to: this.p }; }
-          this.must("comp");
-          return { kind: "comp", ...this.block((): A.CompRow => {
-            const at = this.atom("position", "POSITION"), none = this.next(), take = this.sign("_") ? { text: "_", from: none, to: this.p } : this.need("NAME");
-            return { kind: "row", at, take, from: at.from, to: this.p };
-          }, (p) => this.test(FREE, p)), from };
-        }, (p) => this.first(p) && ["take", "comp", "crossfade"].some((w) => this.at(w, p)));
-        return { kind: word, items, from, to };
-      }
+      case "audio": case "takes": return this.sound(word);
     }
+  }
+  /** The `audio` or `takes` of a part or of a track. */
+  sound(word: "audio" | "takes"): A.Audio | A.Takes {
+    const from = this.next();
+    this.sign(word);
+    if (word === "audio") return { kind: word, ...this.clips(), from };
+    const { items, to } = this.block((): Exclude<A.Takes["items"][number], A.Bad> => {
+      const from = this.next();
+      if (this.sign("take")) return { kind: "take", name: this.need("NAME"), ...this.clips(), from };
+      if (this.sign("crossfade")) { this.must(":"); return { kind: "crossfade", value: this.simple(), from, to: this.p }; }
+      this.must("comp");
+      return { kind: "comp", ...this.block((): A.CompRow => {
+        const at = this.atom("position", "POSITION"), none = this.next(), take = this.sign("_") ? { text: "_", from: none, to: this.p } : this.need("NAME");
+        return { kind: "row", at, take, from: at.from, to: this.p };
+      }, (p) => this.test(FREE, p)), from };
+    }, (p) => this.first(p) && ["take", "comp", "crossfade"].some((w) => this.at(w, p)));
+    return { kind: word, items, from, to };
   }
   /** The block of `audio` and of a take. */
   clips() {

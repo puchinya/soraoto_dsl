@@ -29,7 +29,26 @@ The screen has a bar at the top, a list on the left, a table in the middle and a
 | :icon-definitions: **Variables and macros** | Name phrases and processing that you use often |
 | :icon-song: **Song settings** | Set tempo, meter, key and exports |
 
-Beside these buttons, **Arrangement** shows the order in which the sections play. Drag a section to move it.
+**Arrangement** shows the order in which the sections play. Drag a section to move it.
+
+### Switch between the table and the timeline {#timeline}
+
+The two buttons to the left of the arrangement change how :icon-sections: **Sections** looks. Each device remembers your choice.
+
+| Button | What it shows |
+|---|---|
+| :icon-sections: **Section table** | A row for each section and a column for each track. Each section is there once |
+| :icon-timeline: **Timeline** | A row for each track, with the bars from left to right. The song is in the order in which it plays, with all repeats |
+
+![The whole song in the timeline](../figures/en/timeline.webp)
+
+In the timeline you can do this:
+
+- Click a bar number to move the playhead there.
+- :icon-add: **Zoom in** and :icon-less: **Zoom out** change how much you see. **All** fits the whole song into the width.
+- Click a clip to open it in the editor. A dashed frame is a repeat, and opens the clip of its section.
+- Drag the clips of a [linear track](audio-clips.md#linear) to the left or right. They follow the **Snap** grid, and [[Mod+Drag]] moves them freely. With the keyboard, choose a clip and press [[Alt+← →]].
+- A track with takes shows only what is heard. Use the editor to move its clips.
 
 ## Switch the editor {#editors}
 

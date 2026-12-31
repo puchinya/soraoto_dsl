@@ -2,19 +2,23 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { session } from "../core/page.ts";
 import { sectionAt } from "../core/timing.ts";
+import { type Ground, snapped, widthOf } from "../edit/ground.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
 import type { Band } from "./blocks.ts";
+import { drawSong } from "./rulerDrawing.ts";
 import { look } from "./theme.ts";
 
 /** What is in view: `x` and `y` are the place of the contents at the corner between the names and the ruler. */
 export interface Seen { x: number; y: number; width: number; height: number; /** Height of the ruler. */ top: number }
-/** The bars of a section over rows. Only what is in view is drawn, on one canvas. */
-const { bars, size, zoom, height, left, paint, side, label, pens, bands, shape, still } = defineProps<{ bars: number; /** Quarter notes in a bar. */ size: number; /** Pixels of a quarter note. */ zoom: number; /** Of all rows. */ height: number; /** Width of the names. */ left: number; paint(c: CanvasRenderingContext2D, seen: Seen): void; /** What stands left of the rows, from the corner under the ruler. */ side?(c: CanvasRenderingContext2D, seen: Seen): void; label: string; /** Shows the place of the song also while it does not play. */ still?: boolean; /** One finger draws, and two scroll. */ pens?: boolean; /** Repeats and variables, under the ruler. */ bands: readonly Band[]; /** The pointer over the rows. */ shape?(e: PointerEvent): string }>();
+/** The bars of a section, or of a whole song, over rows. Only what is in view is drawn, on one canvas. */
+const { bars = 0, size = 4, ground, zoom, height, left, paint, side, label, pens, bands, shape, still } = defineProps<{ bars?: number; /** Quarter notes in a bar. */ size?: number; /** The bars, when they are not the plain ones of the open section. */ ground?: Ground; /** Pixels of a quarter note. */ zoom: number; /** Of all rows. */ height: number; /** Width of the names. */ left: number; paint(c: CanvasRenderingContext2D, seen: Seen): void; /** What stands left of the rows, from the corner under the ruler. */ side?(c: CanvasRenderingContext2D, seen: Seen): void; label: string; /** Shows the place of the song also while it does not play. */ still?: boolean; /** One finger draws, and two scroll. */ pens?: boolean; /** Repeats and variables, under the ruler. */ bands: readonly Band[]; /** The pointer over the rows. */ shape?(e: PointerEvent): string }>();
 const emit = defineEmits<{ down: [e: PointerEvent]; turn: [zoom: number]; band: [e: PointerEvent, band: Band]; /** Where the playing position is from the left edge, or null when it is not in view. */ place: [x: number | null] }>();
 const BANDS = 34, LINE = 16, top = computed(() => BANDS + LINE * Math.max(0, ...bands.map((b) => b.row + 1))), desk = useDesk(), files = useLibrary(), store = useSession(), box = ref<HTMLElement>(), canvas = ref<HTMLCanvasElement>(), head = ref<HTMLElement>();
-const width = computed(() => bars * size * zoom), range = ref<{ from: number; to: number } | null>(null);
+/** All beats, where they are in the song, and whether they are those of the whole song. */
+const beats = computed(() => (ground ? widthOf(ground) : bars * size)), origin = () => (ground ? ground.origin : desk.played()), whole = computed(() => !!ground && desk.linear.has(desk.channel)), least = computed(() => (whole.value ? 1 : 14));
+const width = computed(() => beats.value * zoom), range = ref<{ from: number; to: number } | null>(null);
 let waiting = 0;
 function draw() { if (!waiting) waiting = requestAnimationFrame(() => { waiting = 0; now(); }); }
 function now() {
@@ -39,11 +43,12 @@ function ruler(c: CanvasRenderingContext2D, seen: Seen, w: number) {
   const TOP = seen.top, l = look.value;
   c.save(); c.beginPath(); c.rect(left, 0, w - left, TOP); c.clip(); c.translate(left - seen.x, 0);
   c.fillStyle = l.ruler; c.fillRect(seen.x, 0, w, TOP);
-  const { loop } = store.state, p = desk.played(), r = range.value ?? (loop && p ? { from: loop.from - p.from, to: loop.to - p.from } : null);
+  const { loop } = store.state, p = origin(), r = range.value ?? (loop && p ? { from: loop.from - p.from, to: loop.to - p.from } : null);
   if (r) { c.fillStyle = "#ff6b4a55"; c.fillRect(r.from * zoom, 0, (r.to - r.from) * zoom, 17); c.fillStyle = "#ff6b4a"; c.fillRect(r.from * zoom, 15, (r.to - r.from) * zoom, 2); }
-  for (let i = Math.max(0, Math.floor(seen.x / (size * zoom))); i < bars && i * size * zoom < seen.x + w; i++) { const x = i * size * zoom; c.fillStyle = l.line; c.fillRect(x, 0, 1, TOP); c.fillStyle = l.text; c.fillText(String(i + 1), x + 5, 9); }
+  const one = ground?.bars[0]?.size.value ?? size;
+  if (whole.value) drawSong(c, ground!, { x: seen.x, width: w }, zoom, seen.top, l); else for (let i = Math.max(0, Math.floor(seen.x / (one * zoom))); i * one < beats.value - 1e-6 && i * one * zoom < seen.x + w; i++) { const x = i * one * zoom; c.fillStyle = l.line; c.fillRect(x, 0, 1, TOP); c.fillStyle = l.text; c.fillText(String(i + 1), x + 5, 9); }
   const song = desk.song;
-  if (song && p) { c.font = "600 11px system-ui, sans-serif"; for (const h of song.chords) { const at = h.at.value - p.start.value; if (at < -1e-6 || at >= bars * size) continue; c.fillStyle = l.chord; c.save(); c.beginPath(); c.rect(at * zoom, 17, h.duration.value * zoom - 2, 17); c.clip(); c.fillText(h.symbol, at * zoom + 5, 26); c.restore(); } }
+  if (song && p) { c.font = "600 11px system-ui, sans-serif"; for (const h of song.chords) { const at = h.at.value - p.start.value; if (at < -1e-6 || at >= beats.value) continue; c.fillStyle = l.chord; c.save(); c.beginPath(); c.rect(at * zoom, 17, h.duration.value * zoom - 2, 17); c.clip(); c.fillText(h.symbol, at * zoom + 5, 26); c.restore(); } }
   c.font = "600 10.5px system-ui, sans-serif";
   for (const b of bands) {
     const x = b.from * zoom + 1, y = BANDS + b.row * LINE, wide = (b.to - b.from) * zoom - 2;
@@ -82,7 +87,7 @@ function pan(e: PointerEvent) {
 }
 const lift = (e: PointerEvent) => { fingers.delete(e.pointerId); };
 /** The bar of the chord under the pointer, or null. */
-function chordAt(e: PointerEvent) { const s = spot(e), p = desk.played(), at = p ? p.start.value + s.x / zoom : 0; return p && s.area === "ruler" && s.line >= 17 && s.line < BANDS && s.x >= 0 && desk.song!.chords.some((h) => h.at.value <= at && h.at.value + h.duration.value > at) ? Math.min(bars - 1, Math.floor(s.x / zoom / size)) : null; }
+function chordAt(e: PointerEvent) { const s = spot(e), p = whole.value ? null : desk.played(), at = p ? p.start.value + s.x / zoom : 0; return p && s.area === "ruler" && s.line >= 17 && s.line < BANDS && s.x >= 0 && desk.song!.chords.some((h) => h.at.value <= at && h.at.value + h.duration.value > at) ? Math.min(bars - 1, Math.floor(s.x / zoom / size)) : null; }
 /** The band under the pointer. */
 function bandAt(e: { clientX: number; clientY: number }) { const s = spot(e), row = Math.floor((s.line - BANDS) / LINE); return s.area === "ruler" && row >= 0 ? bands.find((b) => b.row === row && b.from * zoom <= s.x && b.to * zoom > s.x) : undefined; }
 function over(e: PointerEvent) { if (!e.buttons) box.value!.style.cursor = chordAt(e) === null && !bandAt(e) ? shape?.(e) ?? "" : "pointer"; }
@@ -94,10 +99,10 @@ function down(e: PointerEvent) {
   const s = spot(e);
   if (s.area !== "ruler" || e.button) { emit("down", e); return; }
   if (s.line >= BANDS) { const band = bandAt(e); if (band) emit("band", e, band); return; }
-  const p = desk.played();
+  const p = origin();
   if (!p || s.x < 0) return;
-  const beat = size / Math.max(1, Math.round(size)), snap = (x: number) => Math.max(0, Math.min(bars * size, x)), from = snap(Math.floor(s.x / zoom / beat) * beat), chord = chordAt(e);
-  drag(e, (m) => { const to = spot(m).x / zoom; if (!range.value && Math.abs(to * zoom - s.x) < 5) return; const a = Math.min(from, Math.floor(to / beat) * beat), z = Math.max(from + beat, Math.ceil(to / beat) * beat); range.value = { from: snap(a), to: snap(z) }; draw(); }, (_, done) => {
+  const beat = size / Math.max(1, Math.round(size)), most = ground ? ground.end.value : bars * size, snap = (x: number) => Math.max(0, Math.min(most, x)), before = (x: number) => snap(ground ? snapped(ground, x, "beat", "before").value : Math.floor(x / beat) * beat), after = (x: number) => snap(ground ? snapped(ground, x, "beat", "after").value : Math.ceil(x / beat) * beat), from = before(s.x / zoom), chord = chordAt(e);
+  drag(e, (m) => { const to = spot(m).x / zoom; if (!range.value && Math.abs(to * zoom - s.x) < 5) return; const a = Math.min(from, before(to)), z = Math.max(after(from + 1e-3), after(to)); range.value = { from: snap(a), to: snap(z) }; draw(); }, (_, done) => {
     const next = range.value;
     range.value = null;
     if (done && next) void session.setLoop({ from: p.from + next.from, to: p.from + next.to }); else if (done && chord !== null) { desk.bar = chord; desk.show({ tab: "chords" }); } else if (done) void session.seek(p.from + from);
@@ -112,7 +117,7 @@ function reveal(x: number, y: number, middle = false) {
   if (middle || x < b.scrollLeft || x > b.scrollLeft + w - 20) b.scrollLeft = Math.max(0, x - w / 4);
   if (middle || y < b.scrollTop + 8 || y > b.scrollTop + h - 16) b.scrollTop = Math.max(0, y - h / 2);
 }
-function wheel(e: WheelEvent) { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); emit("turn", Math.max(14, Math.min(400, zoom * Math.exp(-e.deltaY / 240)))); }
+function wheel(e: WheelEvent) { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); emit("turn", Math.max(least.value, Math.min(400, zoom * Math.exp(-e.deltaY / 240)))); }
 let stops: (() => void)[] = [], /** Puts the playing position where it is after a scroll. */ again = () => {};
 onMounted(() => {
   const seen = new ResizeObserver(draw);
@@ -120,7 +125,7 @@ onMounted(() => {
   const place = (beat: number) => {
     const song = session.state.made?.song, i = song ? sectionAt(song, beat) : -1, b = box.value;
     if (!head.value || !b) return;
-    const here = i >= 0 && song!.sections[i].name === desk.section, x = here ? (beat + song!.start.value - song!.sections[i].start.value) * zoom : 0, on = here && x >= b.scrollLeft - 1;
+    const here = !!song && (whole.value || (i >= 0 && song.sections[i].name === desk.section)), x = here ? (whole.value ? beat : beat + song.start.value - song.sections[i].start.value) * zoom : 0, on = here && x >= b.scrollLeft - 1;
     if (here && session.state.mode === "playing" && files.settings.follow && (x < b.scrollLeft || x > b.scrollLeft + b.clientWidth - left - 24)) b.scrollLeft = Math.max(0, x - 16);
     head.value.style.visibility = on || (here && x >= b.scrollLeft - 1) ? "visible" : "hidden";
     head.value.style.transform = `translateX(${left + x}px)`;
@@ -133,7 +138,7 @@ onMounted(() => {
   draw();
 });
 onUnmounted(() => { cancelAnimationFrame(waiting); stops.forEach((f) => f()); });
-watch(() => [bars, size, zoom, height, desk.song, desk.section, desk.step, store.state.loop, bands, look.value], draw, { flush: "post" });
+watch(() => [bars, size, ground, zoom, height, desk.song, desk.section, desk.step, store.state.loop, bands, look.value], draw, { flush: "post" });
 defineExpose({ draw, spot, drag, /** Ends a drag as if it had not been. */ cancel: () => { if (!drop) return false; drop(); return true; }, view: () => { const b = box.value; return { x: b?.scrollLeft ?? 0, width: (b?.clientWidth ?? 0) - left, height: (b?.clientHeight ?? 0) - top.value }; }, scrollLeft: (x: number) => { if (box.value) box.value.scrollLeft = x; }, bandAt, reveal, focus: () => box.value?.focus({ preventScroll: true }), top: () => box.value?.scrollTop ?? 0, scrollTo: (y: number) => { if (box.value) box.value.scrollTop = y; } });
 </script>
 
