@@ -79,6 +79,32 @@ This takes out the quiet places, such as those between the lines of a singer, an
 | **Pre-attack** | How much stays before a sound |
 | **Post-release** | How much stays after a sound |
 
+## Choose the best of several takes {#takes}
+
+A take is one of several recordings of the same place. Put the takes under each other and join their best parts into one. What you get is the comp.
+
+1. Place the files on one audio track, at the same position.
+2. Choose them all with [[Mod+A]], then choose **Pack into a take folder** in :icon-dots: **Functions**. Each row of clips becomes a take.
+3. Drag over the part of a take that you want to use. The comp then plays that take there.
+
+![A comp of the best parts of the takes](../figures/en/take-roll.webp)
+
+| To do this | Do this |
+|---|---|
+| Use another take for a part | Click that part in the row of the take |
+| Move the place where the take changes | Drag the border between two parts |
+| Use one take for everything | Click the name of the take on the left |
+| Silence a part | Choose the part and press [[Delete]] |
+| Add a take | Click **Add a take**, or drop a file |
+| Rename or delete a take | Click :icon-dots: of the take |
+| Shift a take | Switch **Quick swipe comping** off and drag the row of the take |
+
+- :icon-play: of a take plays only that take. :icon-play: in the bar above ([[Shift+Space]]) plays the chosen part of the comp.
+- **Take details** on the right has the position of the part, the **Take gain** and the **Crossfade**. The gain is for the whole take. The crossfade is how long two takes overlap where one changes to the other.
+- :icon-fold: **Hide the takes** leaves only the comp.
+- To edit the waveform of the comp, choose **Flatten** in :icon-dots: **Functions**. The parts that are heard become normal clips. The rest leaves the song, but the files stay.
+- If a cell has both takes and clips, **Takes** and **Clips** at the top choose which of them you edit.
+
 ## Listen to the clips alone {#listen}
 
 :icon-play: **Listen** ([[Shift+Space]]) plays the clips without the other tracks. You hear the chosen range, or else the chosen clips, or the whole track if nothing is chosen.

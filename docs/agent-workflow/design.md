@@ -27,4 +27,6 @@ For contract-driven work, the design must resolve the contract against the appro
 
 Do not start a nontrivial implementation until the user or responsible maintainer approves the requirements and design. A narrowly scoped correction may use the direct request as approval when existing normative behavior is unambiguous and acceptance criteria are clear. Ask the user when a decision would materially change DSL behavior, ABI, compatibility, architecture, supported behavior, or scope.
 
+When a screen is added, or its layout or interaction changes, the design includes a working mockup that the owner has approved ([rules](../standard/ui-design-rules.md)).
+
 After approval, update the Issue with the final scope, design summary, non-goals, and Reviewer Checklist; move it to `phase:ready`. Remove `needs-user-decision` if resolved. If requirements materially change, remain in design and obtain approval for the revised scope.

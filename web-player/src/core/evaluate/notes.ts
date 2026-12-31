@@ -1,5 +1,6 @@
 // What the notes of a compiled song say, before anything is rendered. Reports what it finds and judges nothing.
 import type { Song, Track } from "../../../../engine/compiler/song.ts";
+import { heardOf } from "../timing.ts";
 import { arrangement } from "./arrangement.ts";
 import { MANNER, linesIn, motifs, phrases, tension } from "./phrases.ts";
 import { beside, largest } from "./compare.ts";
@@ -158,6 +159,7 @@ export function readNotes(song: Song, range: Range, line: LineOf, tracks?: reado
         out.push({ bar: b.bar, track: t.name, notes: part.map((n) => `${round(n.at - b.from + 1, 3)} ${n.pitch === undefined ? n.drum : `${noteName(n.pitch)}:${round(n.to - n.at, 3)}`} v${round(n.event.velocity)}${n.event.lyric ? ` "${n.event.lyric.surface}"` : ""}`).join(", "), ...(at.length && { lines: at.slice(0, 6) }) });
       }
       for (const c of t.clips) { const at = c.start.value - song.start.value; if (at >= b.from - TINY && at < b.to - TINY) out.push({ bar: b.bar, track: t.name, clip: c.path.slice(0, 120), beat: round(at - b.from + 1), ...(c.length && { beats: round(c.length.value) }) }); }
+      for (const h of t.comps.flatMap((c) => heardOf(song, c))) if (h.from >= b.from - TINY && h.from < b.to - TINY) out.push({ bar: b.bar, track: t.name, clip: h.clip.path.slice(0, 120), take: h.take, beat: round(h.from - b.from + 1), beats: round(h.to - h.from) });
     }
   }
   return out;

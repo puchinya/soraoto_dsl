@@ -76,6 +76,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `section` | A section | [Sections](lang-section.md) |
 | `send` | Sends sound to a bus | [Sends and ducking](lang-routing.md#send) |
 | `strum`, `tab` | Only reserved. Do not work yet | |
+| `takes` | Plays the chosen parts of several takes | [Audio clips](lang-audio.md#takes) |
 | `tempo` | The tempo | [Settings of the song](lang-song.md), [Sections](lang-section.md#time) |
 | `title` | The name of the song | [Settings of the song](lang-song.md) |
 | `track` | A track | [Tracks and channels](lang-channels.md) |
@@ -103,6 +104,7 @@ The signs and words of soraotoDSL, with their meaning and the page that explains
 | `root`, `third`, `fifth`, `seventh`, `ninth`, `bass` | Notes from the chords | [Chords](lang-chords.md#tones) |
 | `language`, `alignment`, `phoneme_alphabet` | Items of lyrics | [Lyrics](lang-lyrics.md#settings) |
 | `source_start`, `source_end`, `length`, `reverse`, `mute`, `fade_in`, `fade_out`, `repeat`, `crossfade`, `duration`, `curve`, `source_tempo`, `stretch`, `transpose`, `formant` | Settings of audio clips | [Audio clips](lang-audio.md#settings) |
+| `take`, `comp` | A take, and which take is heard where | [Audio clips](lang-audio.md#takes) |
 | `format`, `normalize`, `dither`, `tail_limit`, `tracks`, `tap`, `dither_seed`, `deterministic_dsp` | Items for audio export | [Settings for export](lang-output.md#render) |
 | `ppq`, `mpe` | Items for MIDI export | [Settings for export](lang-output.md#midi) |
 | `state`, `files`, `slots` | The state of a plugin | [Bring in other files](lang-import.md#state) |

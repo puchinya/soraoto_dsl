@@ -256,6 +256,30 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual(fades('1.1 "a.wav" { loop { source_start: 1s source_end: 2s repeat: 2 } }'), [[null, null]]);
   assert.deepEqual(fades('1.1 "a.wav" { length: 5/4 loop { source_start: 1s source_end: 2s repeat: infinite } }'), [[null, short]]);
 }
+{ // A comp plays each take between the middles of its crossfades (§64.11). At 60 bpm a beat is a second.
+  const audio = (path: string) => ({ sha256: path, sampleRate: 48000, channels: 1, frames: 480000 }), P = 1;
+  const built = (part: string, top = "tempo: 60") => { const { song, diagnostics } = compile(`${top} track V { } section A 4 { V { ${part} } }`, { catalog, audio }); assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []); return buildPlan(song, Object.values(catalog)); };
+  const lines = (part: string, top?: string) => (built(part, top).plan.clips ?? []).map((c) => c.slice(1).map((v) => (typeof v === "number" ? +v.toFixed(6) : Array.isArray(v) ? v.map((x) => +x.toFixed(6)) : v)));
+  const AB = 'take A { 1.1 "a" } take B { 1.1 "b" { gain: -2db } }', X = "crossfade: 0.2s";
+  assert.deepEqual(lines(`takes { ${AB} ${X} comp { 1.1 A 1.3 B 2.1 _ } }`), [[0, 0, null, 0, 2.1, 0, false, null, null, [0.2, P]], [1, 1.9, null, 1.9, 4.1, -2, false, null, [0.2, P], [0.2, P]]], "each half of a crossfade is on its side of the place");
+  assert.deepEqual(lines(`takes { ${AB} comp { 1.1 A 1.3 B } }`).map((l) => [l[1], l[3], l[4]]), [[0, 0, 2.0025], [1.9975, 1.9975, 10]], "5 ms are the usual length, and the last line has no end");
+  const one = 'length: 2bars fade_in { duration: 1s }';
+  assert.deepEqual(built(`takes { take A { 1.2 "a" { ${one} } } take B { 1.1 "b" } comp { 1.1 A 2.1 A } }`).plan.clips, built(`audio { 1.2 "a" { ${one} } }`).plan.clips, "one take sounds like the same clip in audio");
+  assert.deepEqual(built(`takes { ${AB} comp { 1.1 A } }`).audio.map((a) => a.path), ["a"], "a take that is not heard needs no memory");
+  assert.deepEqual(lines(`takes { ${AB} crossfade: 0ms comp { 1.1 A 1.3 B } }`).map((l) => [l[4], l[8], l[9]]), [[2, null, null], [10, null, null]], "without a crossfade there is a plain cut");
+  assert.deepEqual(lines(`takes { ${AB} crossfade: 9s comp { 1.1 A 1.3 B 1.4 A } }`).map((l) => [l[1], l[4], l[8], l[9]]), [[0, 2.5, null, [1, P]], [1.5, 3.5, [1, P], [1, P]], [2.5, 10, [1, P], null]], "crossfades never meet");
+  assert.deepEqual(lines(`takes { take A { 1.1 "a" { fade_in { duration: 3s } fade_out { duration: 1s } } 3.4 "c" } ${X} comp { 1.2 A 2.1 _ 3.1 A } }`).map((l) => [l[0], l[1], l[8], l[9]]), [[0, 0.9, [0.2, P], [0.2, P]], [0, 7.9, [0.2, P], [1, 0]], [1, 11, null, null]], "a crossfade stands for the fade of a clip that is cut there");
+  assert.deepEqual(lines(`takes { take A { 1.1 "a" { reverse: true } } ${X} comp { 1.1 _ 1.3 A 2.1 _ } }`)[0].slice(1, 7), [1.9, null, 5.9, 8.1, 0, true], "backwards");
+  const slow = built(`takes { take A { 1.1 "a" { stretch: 2 } } ${X} comp { 1.1 _ 1.3 A 2.1 _ 3.1 A } }`);
+  assert.deepEqual([slow.audio.length, slow.plan.clips!.map((c) => [c[4], c[5]].map((v) => +v.toFixed(6)))], [1, [[1.9, 4.1], [7.9, 20]]], "parts of one changed sound are made once");
+  const turns = built(`takes { take A { 1.1 "a" { source_end: 1s loop { repeat: 6 } } } ${X} comp { 1.1 _ 1.3 A 2.1 _ } }`);
+  assert.deepEqual([turns.audio[0].change, turns.plan.clips![0].slice(4, 9)], [{ from: 0, to: 1, reverse: false, loop: [0, 1, 6, 0], seconds: 6, map: [[0, 0], [6, 6]], transpose: 0, formant: 0 }, [1.9, 4.1, 0, false, null]], "a loop is done before it is cut");
+  const quiet = built(`takes { ${AB} comp { 1.1 _ } }`);
+  assert.deepEqual([quiet.plan.clips, quiet.rest, quiet.tracks], [undefined, 0, ["V"]]);
+  assert.deepEqual(built(`takes { take A { 4.1 "a" } comp { 1.1 A } }`).rest, 6, "the last line goes on after the section");
+  const fast = lines(`takes { ${AB} ${X} comp { 1.1 A 2.1 B } }`, "tempo: 120").map((l) => [l[1], l[4]]);
+  assert.deepEqual(fast, [[0, 2.1], [3.8, 10]], "crossfades are seconds, whatever the tempo");
+}
 { // A muted clip keeps its place in the text, and nothing of it reaches the engine.
   const audio = () => ({ sha256: "a", sampleRate: 44100, channels: 1, frames: 441000 });
   const built = (body: string) => { const { song, diagnostics } = compile(`tempo: 60 track V { } section A 1 { V { audio { ${body} } } }`, { catalog, audio }); assert.deepEqual(diagnostics.filter((d) => d.severity === "error"), []); return [song.tracks[0].clips.map((c) => c.mute), buildPlan(song, [])] as const; };

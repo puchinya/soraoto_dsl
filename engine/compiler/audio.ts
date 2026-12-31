@@ -2,13 +2,15 @@
 import type * as A from "./ast.ts";
 import { hint } from "./diagnostics.ts";
 import { Ratio, ratio, ZERO, noteLength } from "./ratio.ts";
-import type { AudioInfo, Clip, Fade } from "./song.ts";
+import type { AudioInfo, Clip, Comp, Fade } from "./song.ts";
 import { type Context, describe, evaluate, fail, inBeats, plain, type Scope, type Value, valued } from "./values.ts";
 
 /** What a file has, why it cannot be used, or undefined when there is none. */
 export type FindAudio = (path: string) => AudioInfo | string | undefined;
 /** A clip as it is written, with its place in the section. */
 export interface PlacedClip { at: Ratio; clip: A.Clip; scope: Scope }
+/** Takes as they are written, with their places in the section. */
+export interface PlacedComp { node: A.Takes; takes: { node: A.Take; clips: PlacedClip[] }[]; rows: { at: Ratio; node: A.CompRow }[]; crossfade?: A.Expr; scope: Scope }
 
 const KEYS = ["length", "source_start", "source_end", "gain", "mute", "reverse", "stretch", "source_tempo", "transpose", "formant", "loop", "fade_in", "fade_out"], ELSEWHERE = ["warp_markers", "slices"];
 const CURVES = ["linear", "equal_power", "ease_in", "ease_out"] as const;
@@ -98,5 +100,35 @@ export function clipOf({ clip, scope }: PlacedClip, start: Ratio, find: FindAudi
     turns = { from: Math.max(a, from), to: Math.min(b, to), count, crossfade };
   }
   return { start, ...(length && { length }), path, audio: info, from, to, gain, mute, reverse, stretch, ...(sourceTempo && { sourceTempo }), transpose, formant, ...(turns && { loop: turns }), ...(fades.fade_in && { fadeIn: fades.fade_in }), ...(fades.fade_out && { fadeOut: fades.fade_out }), sources: [{ file: scope.module.uri, from: clip.from, to: clip.to }] };
+}
+/** Checks what `takes` says. `placeOf` gives the place of a position in the section. */
+export function takesOf(node: A.Takes, scope: Scope, clipsOf: (items: A.Take["items"]) => PlacedClip[], placeOf: (at: A.Atom) => Ratio): PlacedComp {
+  const say = (code: "twice" | "unknown" | "bars", message: string, at: A.Span) => scope.module.report.add(code, message, at.from, at.to);
+  const takes: PlacedComp["takes"] = [], names = () => takes.map((t) => t.node.name.text);
+  let comp: A.Comp | undefined, crossfade: A.Expr | undefined;
+  for (const i of node.items) {
+    if (i.kind === "take") { if (names().includes(i.name.text)) say("twice", `There is another take ${i.name.text}`, i.name); else takes.push({ node: i, clips: clipsOf(i.items) }); }
+    if (i.kind === "comp") { if (comp) say("twice", "There is another comp", i); else comp = i; }
+    if (i.kind === "crossfade") { if (crossfade) say("twice", "There is another crossfade", i); else crossfade = i.value; }
+  }
+  if (!comp || !comp.items.length) return fail(scope, comp ?? node, "arguments", "takes needs a comp that says which take is heard, like comp { 1.1 A }");
+  const rows: PlacedComp["rows"] = [];
+  for (const row of comp.items) if (row.kind === "row") {
+    const at = placeOf(row.at), { text } = row.take;
+    if (rows.length && at.compare(rows.at(-1)!.at) <= 0) { say("bars", `${row.at.text} is not after the line before it`, row.at); continue; }
+    if (text !== "_" && !names().includes(text)) { say("unknown", `There is no take ${text}${hint(text, names())}`, row.take); continue; }
+    rows.push({ at, node: row });
+  }
+  return { node, takes, rows, ...(crossfade && { crossfade }), scope };
+}
+/** The takes with their files. `start` is the start of the section in the song. */
+export function compOf({ node, takes, rows, crossfade, scope }: PlacedComp, start: Ratio, clip: (placed: PlacedClip) => Clip | undefined, context: Context): Comp {
+  const source = ({ from, to }: A.Span) => ({ file: scope.module.uri, from, to });
+  let seconds = 0.005;
+  if (crossfade) { const v = evaluate(crossfade, scope, context); seconds = v.t !== "unit" || v.unit !== "s" ? fail(scope, crossfade, "type", `crossfade needs a time like 10ms, not ${describe(v)}`) : v.v < 0 ? fail(scope, crossfade, "range", "A time is at least 0s") : v.v; }
+  return {
+    takes: takes.map((t) => ({ name: t.node.name.text, clips: t.clips.flatMap((c) => clip(c) ?? []), source: source(t.node) })),
+    rows: rows.map((r) => ({ at: start.plus(r.at), take: r.node.take.text === "_" ? null : r.node.take.text, source: source(r.node) })), crossfade: seconds, sources: [source(node)],
+  };
 }
 export { KEYS as CLIP_KEYS };

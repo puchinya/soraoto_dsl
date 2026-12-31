@@ -2,21 +2,21 @@
 import { buildPlan } from "../../../engine/compiler/plan.ts";
 import { type Ratio } from "../../../engine/compiler/ratio.ts";
 import type { CatalogEntry } from "../../../engine/compiler/index.ts";
-import type { Channel, Clip } from "../../../engine/compiler/song.ts";
+import type { Channel, Clip, Comp } from "../../../engine/compiler/song.ts";
 import type { Audible, Playing } from "./player.ts";
 import type { Made } from "./song.ts";
 
-/** What is heard: some clips of a track between two places of the song. */
-export interface Part { track: string; clips: ReadonlySet<Clip>; from: Ratio; to: Ratio; again: boolean }
+/** What is heard: some clips of a track, or takes, between two places of the song. */
+export interface Part { track: string; clips: ReadonlySet<Clip>; comp?: Comp; from: Ratio; to: Ratio; again: boolean }
 
 /** The song with nothing in it but these clips, and what their sound goes through. */
-export function onlyClips(made: Made, { track, clips, to }: Pick<Part, "track" | "clips" | "to">, entries: Iterable<CatalogEntry>): Made {
+export function onlyClips(made: Made, { track, clips, comp, to }: Pick<Part, "track" | "clips" | "comp" | "to">, entries: Iterable<CatalogEntry>): Made {
   const { song } = made, way = new Set([track]);
   for (const name of way) { const c = song.channels.find((x) => x.name === name); if (c?.to) way.add(c.to); c?.sends.forEach((s) => way.add(s.to)); }
   // The others stay as empty channels, so that every name still means something. What another track does to this one is not heard.
   const channels = song.channels.map((c): Channel => (way.has(c.name) ? { ...c, mute: false, sound: undefined, ducks: [], automation: c.automation.filter((a) => a.target.kind !== "mute"), modulation: c.modulation.filter((m) => m.lfo && m.target.kind !== "sound") } : { ...c, sound: undefined, effects: [], ducks: [], sends: [], automation: [], modulation: [] }));
   const cut = (c: Clip): Clip => { const most = to.minus(c.start); return !c.length || c.length.compare(most) > 0 ? { ...c, length: most } : c; };
-  const only = { ...song, channels, tracks: song.tracks.filter((t) => t.name === track).map((t) => ({ ...t, events: [], controls: [], clips: t.clips.filter((c) => clips.has(c) && c.start.compare(to) < 0).map(cut) })) };
+  const only = { ...song, channels, tracks: song.tracks.filter((t) => t.name === track).map((t) => ({ ...t, events: [], controls: [], clips: t.clips.filter((c) => clips.has(c) && c.start.compare(to) < 0).map(cut), comps: comp ? [{ ...comp, rows: [...comp.rows.filter((r) => r.at.compare(to) < 0), { at: to, take: null, source: comp.sources[0] }] }] : [] })) };
   const { problems: _, ...built } = buildPlan(only, [...entries, ...made.plugins?.values() ?? []]);
   return { ...made, ...built, song: only, diagnostics: [] };
 }

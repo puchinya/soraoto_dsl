@@ -19,7 +19,7 @@ Record only:
 - uncommitted files;
 - one concrete next action and any blocker.
 
-Do not store reasoning transcripts, full logs, secrets, or a copy of an implementation contract. Keep contract artifacts separate and preserve their exact contents.
+Do not store reasoning transcripts, full logs, secrets, or a copy of an implementation contract. Keep contract artifacts separate and preserve their exact contents. The folder of the Issue is deleted [after the merge](review.md#after-the-merge).
 
 ## Resume
 

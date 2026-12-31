@@ -7,7 +7,7 @@ import type { Ease, Source } from "./events.ts";
 import { random } from "./ids.ts";
 import { MASTER } from "./mix.ts";
 import type { Ratio } from "./ratio.ts";
-import type { AudioInfo, Channel, Clip, Control, Device, Envelope, Fade, Level, Lfo, Lyric, Performance, Segment, Song, Tap, Track } from "./song.ts";
+import type { AudioInfo, Channel, Clip, Comp, Control, Device, Envelope, Fade, Level, Lfo, Lyric, Performance, Segment, Song, Tap, Track } from "./song.ts";
 import { type SlotFiles, stateBytes } from "./state.ts";
 
 /** Something the engine cannot play as written. An error is left out of the plan, and the rest plays. */
@@ -45,6 +45,15 @@ export interface Built {
 const FADES: Fade["curve"][] = ["linear", "equal_power", "ease_in", "ease_out"];
 /** Seconds of the file that a clip plays, before anything changes its length. */
 export const soundOf = ({ from, to, loop }: Clip) => to - from + (loop ? (loop.count - 1) * (loop.to - loop.from) : 0);
+/** A part of a comp in seconds. `rise` and `fall` are the halves of the crossfades at its ends. */
+export interface CompPart { take: string | null; from: number; to: number; rise: number; fall: number }
+/** The parts of a comp, with the silence before its first line. Lines with the same take are one part (spec §64.11). */
+export function partsOf({ rows, crossfade }: Pick<Comp, "rows" | "crossfade">, secondsAt: (at: Ratio) => number): CompPart[] {
+  const starts: { take: string | null; from: number }[] = [{ take: null, from: -Infinity }];
+  for (const r of rows) if (r.take !== starts.at(-1)!.take) starts.push({ take: r.take, from: secondsAt(r.at) });
+  const end = (i: number) => starts[i + 1]?.from ?? Infinity, half = starts.map((p, i) => (i ? Math.min(crossfade, p.from - starts[i - 1].from, end(i) - p.from) / 2 : 0));
+  return starts.map(({ take, from }, i) => ({ take, from, to: end(i), rise: half[i], fall: half[i + 1] ?? 0 }));
+}
 /** Seconds of the fade where a file is cut, and how far two places may be from each other and still be the same one. */
 const CUT = 0.003, SAME = 1e-4;
 /** The place in its file, in seconds, where a clip is after it used `taken` seconds of sound. A pass that is over is at the end of its loop. */
@@ -376,9 +385,15 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
     part(track, id, instruments.get(id)!, named.get(name)!.sound!, track.events.filter((e) => e.drum === lane));
   }
   for (const f of later) f();
+  const round = (x: number) => Math.round(x * 1e9) / 1e9;
+  const made = (c: Clip, seconds: number, map: AudioChange["map"]): AudioChange => {
+    // An endless loop goes on for as long as it is heard.
+    const { loop } = c, most = loop && Math.ceil(map.at(-1)![1] / (loop.to - loop.from)) + 1;
+    return { from: c.from, to: c.to, reverse: c.reverse, loop: loop ? [loop.from, loop.to, Math.min(loop.count, most!), loop.crossfade] : null, seconds: round(seconds), map, transpose: c.transpose, formant: c.formant };
+  };
   /** What happens to the sound of a clip from a beat on, nothing, or null when that is an error. */
   const changeOf = (c: Clip, at: number, seconds: number): AudioChange | undefined | null => {
-    const begin = clock(at, 0), own = c.sourceTempo?.bpm, to = clock(begin + seconds, 1), round = (x: number) => Math.round(x * 1e9) / 1e9;
+    const begin = clock(at, 0), own = c.sourceTempo?.bpm, to = clock(begin + seconds, 1);
     let map: AudioChange["map"] = [[0, 0], [round(seconds), round(seconds / c.stretch)]];
     if (own) {
       const places: AudioChange["map"] = [at, ...marks!.map(([b]) => b).filter((b) => b > at + 1e-4 && b < to - 1e-4), to].map((b) => [clock(b, 0) - begin, ((b - at) * 60) / own]);
@@ -389,43 +404,61 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
       if (wrong !== undefined) { say(c.sourceTempo!.source, `At the tempo of the song this gets ${Number(wrong.toFixed(2))} times as long, and 0.5 to 2 is possible`, "error", "range"); return null; }
     }
     if (map.length === 2 && Math.abs(map[1][0] - map[1][1]) < 1e-6 && !c.transpose && !c.formant) return undefined;
-    // An endless loop goes on for as long as it is heard.
-    const { loop } = c, most = loop && Math.ceil(map.at(-1)![1] / (loop.to - loop.from)) + 1;
-    return { from: c.from, to: c.to, reverse: c.reverse, loop: loop ? [loop.from, loop.to, Math.min(loop.count, most!), loop.crossfade] : null, seconds: round(seconds), map, transpose: c.transpose, formant: c.formant };
+    return made(c, seconds, map);
   };
   let rest = 0;
-  /** The clips of a track that sound, to see which of them go on with the same audio. */
-  interface Sounding { clip: Clip; at: number; end: number; first: number; last: number }
+  /** The clips of a track that sound, to see which of them go on with the same audio. A comp cuts the ends that say so. */
+  interface Sounding { clip: Clip; at: number; end: number; first: number; last: number; cut: [start: boolean, end: boolean]; line: NonNullable<Plan["clips"]>[number] }
   const sounding = new Map<string, Sounding[]>(), LIKE = ["reverse", "stretch", "transpose", "formant"] as const;
-  const goesOn = (a: Sounding, b: Sounding) => a !== b && Math.abs(a.end - b.at) < SAME && Math.abs(a.last - b.first) < SAME && a.clip.audio.sha256 === b.clip.audio.sha256 && LIKE.every((k) => a.clip[k] === b.clip[k]) && a.clip.sourceTempo?.bpm === b.clip.sourceTempo?.bpm && !a.clip.fadeOut?.seconds && !b.clip.fadeIn?.seconds;
+  const goesOn = (a: Sounding, b: Sounding) => a !== b && !a.cut[1] && !b.cut[0] && Math.abs(a.end - b.at) < SAME && Math.abs(a.last - b.first) < SAME && a.clip.audio.sha256 === b.clip.audio.sha256 && LIKE.every((k) => a.clip[k] === b.clip[k]) && a.clip.sourceTempo?.bpm === b.clip.sourceTempo?.bpm && !a.clip.fadeOut?.seconds && !b.clip.fadeIn?.seconds;
   const audio: Built["audio"] = [], clips: NonNullable<Plan["clips"]> = [];
-  for (const track of song.tracks) for (const c of track.clips) {
+  /** When a clip sounds and what changes it, or null when it does not sound. */
+  const measure = (c: Clip) => {
     const at = beatOf(c.start), beats = c.length?.value ?? null, begin = clock(at, 0), own = c.sourceTempo?.bpm;
     /** Seconds after which the sound of the clip ends. */
     const seconds = Math.min(own ? clock(at + (soundOf(c) * own) / 60, 0) - begin : soundOf(c) * c.stretch, beats === null ? Infinity : clock(at + beats, 0) - begin);
     const long = [c.fadeIn, c.fadeOut].filter((f): f is Fade => !!f && f.seconds > seconds + 1e-6);
     for (const f of long) say(f.source, `This fade is longer than the clip, which sounds for ${Number(seconds.toFixed(3))}s`, "error", "range");
-    if (long.length || c.mute) continue;
-    rest = Math.max(rest, begin + seconds - clock(length, 0));
+    if (long.length || c.mute) return null;
     const change = changeOf(c, at, seconds);
-    if (change === null) continue;
+    return change === null ? null : { at, beats, begin, seconds, change };
+  };
+  /** Where a comp begins and ends to play a take, in seconds of the song, and how long it fades there. */
+  interface Cut { from: number; rise: number; to: number; fall: number }
+  const lay = (track: string, c: Clip, m: NonNullable<ReturnType<typeof measure>>, cut?: Cut) => {
+    const { begin, seconds } = m, a = cut && cut.from > begin + 1e-6 ? cut.from - begin : 0, b = cut && cut.to < begin + seconds - 1e-6 ? cut.to - begin : seconds, ends: Sounding["cut"] = [a > 0, b < seconds], some = ends[0] || ends[1];
+    if (b - a < 1e-6) return;
+    rest = Math.max(rest, begin + b - clock(length, 0));
+    // The engine has no place inside of a loop to begin at. The loop is then done before.
+    const change = m.change ?? (some && c.loop ? made(c, seconds, [[0, 0], [round(seconds), round(seconds)]]) : undefined);
     // Clips with the same settings play the same sound.
     const name = JSON.stringify(change);
     let index = audio.findIndex((a) => a.sha256 === c.audio.sha256 && JSON.stringify(a.change) === name);
     if (index < 0) index = audio.push({ ...c.audio, path: c.path, ...(change && { change }) }) - 1;
-    const fade = (f?: Fade): [number, number] | null => (f?.seconds ? [f.seconds, FADES.indexOf(f.curve)] : null), all = sounding.get(track.name) ?? [], [first, last] = [placeIn(c, 0), placeIn(c, change ? change.map.at(-1)![1] : seconds)];
-    all.push({ clip: c, at: begin, end: begin + seconds, first, last }); sounding.set(track.name, all);
-    clips.push([channels.get(track.name)!, index, at, beats, ...(change ? [0, change.seconds] as const : [c.from, c.to] as const), c.gain, !change && c.reverse, c.loop && !change ? [c.loop.from, c.loop.to, c.loop.count === Infinity ? 0 : c.loop.count, c.loop.crossfade] : null, fade(c.fadeIn), fade(c.fadeOut)]);
+    const fade = (f?: Pick<Fade, "seconds" | "curve">): [number, number] | null => (f?.seconds ? [Math.min(f.seconds, b - a), FADES.indexOf(f.curve)] : null), curve = "equal_power" as const;
+    const part = change ? [a, ends[1] ? b : change.seconds] as const : !some ? [c.from, c.to] as const : c.reverse ? [c.to - b, c.to - a] as const : [c.from + a, c.from + b] as const;
+    const line: Sounding["line"] = [channels.get(track)!, index, a ? clock(begin + a, 1) : m.at, some ? null : m.beats, ...part, c.gain, !change && c.reverse, c.loop && !change ? [c.loop.from, c.loop.to, c.loop.count === Infinity ? 0 : c.loop.count, c.loop.crossfade] : null, fade(ends[0] ? { seconds: cut!.rise, curve } : c.fadeIn), fade(ends[1] ? { seconds: cut!.fall, curve } : c.fadeOut)];
+    const all = sounding.get(track) ?? [];
+    all.push({ clip: c, at: begin + a, end: begin + b, first: placeIn(c, 0), last: placeIn(c, change ? change.map.at(-1)![1] : seconds), cut: ends, line }); sounding.set(track, all);
+    clips.push(line);
+  };
+  /** Plays the takes that a comp chooses, each from the middle of one crossfade to the middle of the next (spec §64.11). */
+  const choose = (track: string, comp: Comp) => {
+    const sounds = new Map(comp.takes.map((t) => [t.name, t.clips.map((c) => ({ c, m: measure(c) }))]));
+    for (const p of partsOf(comp, (at) => clock(beatOf(at), 0))) if (p.take !== null) for (const { c, m } of sounds.get(p.take)!) if (m && m.begin < p.to - 1e-6 && m.begin + m.seconds > p.from + 1e-6) lay(track, c, m, { from: p.from - p.rise, rise: 2 * p.rise, to: p.to + p.fall, fall: 2 * p.fall });
+  };
+  for (const track of song.tracks) {
+    for (const c of track.clips) { const m = measure(c); if (m) lay(track.name, c, m); }
+    for (const c of track.comps) choose(track.name, c);
   }
   // Where a file is cut, a very short fade keeps the end from clicking. Audio that goes on in the next clip has no cut there.
-  let place = 0;
   for (const all of sounding.values()) for (const s of all) {
-    const line = clips[place++], file = s.clip.audio.frames / s.clip.audio.sampleRate, open = (x: number) => x > SAME && x < file - SAME, short: [number, number] = [Math.min(CUT, (s.end - s.at) / 2), 0];
-    if (!s.clip.fadeIn && open(s.first) && !all.some((o) => goesOn(o, s))) line[9] = short;
-    if (!s.clip.fadeOut && open(s.last) && !all.some((o) => goesOn(s, o))) line[10] = short;
+    const file = s.clip.audio.frames / s.clip.audio.sampleRate, open = (x: number) => x > SAME && x < file - SAME, short: [number, number] = [Math.min(CUT, (s.end - s.at) / 2), 0];
+    if (!s.cut[0] && !s.clip.fadeIn && open(s.first) && !all.some((o) => goesOn(o, s))) s.line[9] = short;
+    if (!s.cut[1] && !s.clip.fadeOut && open(s.last) && !all.some((o) => goesOn(s, o))) s.line[10] = short;
   }
   // Without notes of its own, a track with clips is still one that can be muted.
-  for (const track of song.tracks) if (track.clips.length && !plan.tracks.some((t) => t.id === track.name)) { tracks.push(track.name); plan.tracks.push({ id: track.name, channel: channels.get(track.name)!, bend: 0, notes: [] }); }
+  for (const track of song.tracks) if ((track.clips.length || track.comps.length) && !plan.tracks.some((t) => t.id === track.name)) { tracks.push(track.name); plan.tracks.push({ id: track.name, channel: channels.get(track.name)!, bend: 0, notes: [] }); }
   if (clips.length) plan.clips = clips;
   return { plan, sources, tracks, audio, rest, mutes, problems };
 }

@@ -27,7 +27,7 @@ Start documentation lookup at [`docs/README.md`](docs/README.md), then the relev
 - [`docs/specs/soraotoDSL/soraotoDSL.md`](docs/specs/soraotoDSL/soraotoDSL.md) and its `spec/*.md` modules are the complete normative DSL source. Edit the root or owning split module; no combined snapshot is maintained.
 - `docs/specs/soraotoDSL/spec/09-conformance.md` defines conformance expectations. Run a repository spec validator only if that tool exists in the checkout.
 - `docs/specs/plugins/` owns normative product contracts for individual plugins; it cannot redefine the shared DSL or Plugin ABI. `docs/design/` owns architecture decisions, and `docs/status/` is a nonnormative progress mirror.
-- `docs/standard/` holds the rules that keep new work consistent with what exists. Before designing, adding, or changing a screen or control, including a mockup, read [`docs/standard/ui-design-rules.md`](docs/standard/ui-design-rules.md) and follow it.
+- `docs/standard/` holds the rules that keep new work consistent with what exists. Before designing, adding, or changing a screen or control, including a mockup, read [`docs/standard/ui-design-rules.md`](docs/standard/ui-design-rules.md) and follow it. When a screen is added, or its layout or interaction changes, show the owner a working mockup first and write no screen code until it is approved.
 - Source code is the implementation, tests are executable evidence, and `web-player/README.md` plus `engine/README.md` document the available build and test entry points.
 - Keep requirements, architecture decisions, implementation, and current status in documents with those responsibilities. Do not use implementation status or examples to override normative rules.
 
@@ -99,6 +99,6 @@ These rules apply to every text that a user reads in Japanese: the screen, messa
 
 ## Delivery
 
-Before implementation is reported complete, commit and push the scoped changes, open a PR containing `Closes #<issue-number>`, move the Issue to `phase:review`, and follow the review workflow. Report the exact blocker if a delivery transition cannot be completed. The Issue is complete after the PR is merged and GitHub closes it.
+Before implementation is reported complete, commit and push the scoped changes, open a PR containing `Closes #<issue-number>`, move the Issue to `phase:review`, and follow the review workflow. Report the exact blocker if a delivery transition cannot be completed. The Issue is complete after the PR is merged and GitHub closes it. Then delete its `.agent-state/issues/<number>/` as [After the merge](docs/agent-workflow/review.md#after-the-merge) describes.
 
 For the full phase gates, read the [workflow guide](docs/agent-workflow/README.md).

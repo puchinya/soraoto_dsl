@@ -92,6 +92,27 @@ loop { source_start: 1s  source_end: 3s  repeat: 4  crossfade: 5ms }
 audio { 1.1 "audio/drums.wv" { source_start: 1s  fade_in { duration: 0ms } } }
 ```
 
+## テイクとコンプ {#takes}
+
+`takes`は、同じ所を何回か録ったテイクを並べ、どの区間でどのテイクを鳴らすかを決めます。画面での使い方は、[テイクから良い所を選ぶ](audio-clips.md#takes)にあります。
+
+```syntax
+takes {
+  take A { 1.1 "audio/vocal-1.wv" }
+  take B { 1.1 "audio/vocal-2.wv" { gain: -2db } }
+  crossfade: 20ms
+  comp { 1.1 A  3.1 B  4.3 _  5.1 A }
+}
+```
+
+- `take 名前 { … }`の中には、`audio`と同じようにクリップを書きます。項目も、すべて使えます。
+- `comp`は、`位置 テイク名`の並びです。そこから次の位置まで、そのテイクを鳴らします。`_`は無音です。
+- 最初の位置より前は鳴りません。最後のテイクは、音の終わりまで続きます。
+- テイクが変わる所は、`crossfade`の長さで重ねます。変わる位置が、重なりの真ん中です。書かないと`5ms`で、`0ms`なら重ねません。
+- 区間が短くて入りきらないときは、`crossfade`が自動で短くなります。
+- `takes`は、1つのパートに1つです。`audio`と並べて書けます。
+- `take`、`comp`、`crossfade`は、`takes`の外では、ふつうの名前として使えます。
+
 ## 注意 {#notes}
 
 - 曲のテンポは、`source_tempo`のないオーディオの速さを変えません。
