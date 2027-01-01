@@ -8,7 +8,7 @@ Settings are not part of a song file. Settings marked **Only on this device**, a
 
 | Setting | Choices | What it does |
 |---|---|---|
-| **At the start** | **Show the welcome screen**, **Open the last song** | What you see first |
+| **At the start** | **Show the welcome screen**, **Open the last song** | What you see first. After an update, the [welcome screen](screen.md#welcome) always appears once |
 | **First view** | **Sections**, **Mixer**, **Variables and macros**, **Song settings** | The middle of the screen when a song opens |
 | **Language** | 日本語, English | Language of the screen and the help |
 | **Reset the settings** | | Resets only the settings. Songs do not change |
@@ -78,4 +78,4 @@ A record that helps when something goes wrong. **Copy** copies it, and **Clear**
 
 ## About this app {#about}
 
-Opens the **License**, the **Third-party licenses**, the **Terms of Service**, the **Privacy Policy** and the **Source code (GitHub)**.
+Opens the **Release history**, the **License**, the **Third-party licenses**, the **Terms of Service**, the **Privacy Policy** and the **Source code (GitHub)**.

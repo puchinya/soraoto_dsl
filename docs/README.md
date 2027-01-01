@@ -5,7 +5,7 @@ Soraoto DSLの規範仕様と、リポジトリの作業手順を置く。
 | 知りたいこと | 入口 |
 |---|---|
 | Soraoto DSLの言語、Project/DAWモデル、Component、Pluginモデル/ABI、交換形式、適合条件 | [`specs/README.md`](specs/README.md) |
-| 画面のデザインルールなど、作るときにそろえる決まり | [`standard/README.md`](standard/README.md) |
+| 画面のデザインルール、更新履歴の書き方、リリースの手順など、作るときにそろえる決まり | [`standard/README.md`](standard/README.md) |
 | Issueの段階、設計、実装、レビュー、証拠、中断と再開 | [`agent-workflow/README.md`](agent-workflow/README.md) |
 | 再生エンジンの動作と設計 | [`specs/engine/playback-engine-spec.md`](specs/engine/playback-engine-spec.md)と[`design/engine/playback-engine-design.md`](design/engine/playback-engine-design.md) |
 | プラグイン製品の動作と設計 | [`specs/plugins/README.md`](specs/plugins/README.md)と[`design/README.md`](design/README.md) |

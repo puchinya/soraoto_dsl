@@ -1,6 +1,7 @@
-// The pages about licenses, terms and privacy. Their texts are in `legal/`, and the build makes the pages.
+// The pages about the changes, licenses, terms and privacy. Their texts are in `changelog/` and `legal/`, and the build makes the pages.
 import { readFileSync } from "node:fs";
 import { LEGAL } from "../src/components/legal.ts";
+import { changelogPage } from "./changelog.ts";
 import { escape, markdown } from "./markdown.ts";
 import { SITE } from "./search.ts";
 
@@ -9,8 +10,8 @@ type Page = typeof LEGAL[number];
 type Language = "ja" | "en";
 const LANGUAGES: Record<Language, string> = { ja: "日本語", en: "English" };
 const names: Record<Language, Record<Page | "app" | "language", string>> = {
-  ja: { licenses: "ライセンス", "third-party-licenses": "サードパーティライセンス", terms: "利用規約", privacy: "プライバシーポリシー", app: "アプリを開く", language: "言語" },
-  en: { licenses: "License", "third-party-licenses": "Third-party licenses", terms: "Terms of Service", privacy: "Privacy Policy", app: "Open the app", language: "Language" },
+  ja: { changelog: "更新履歴", licenses: "ライセンス", "third-party-licenses": "サードパーティライセンス", terms: "利用規約", privacy: "プライバシーポリシー", app: "アプリを開く", language: "言語" },
+  en: { changelog: "Release history", licenses: "License", "third-party-licenses": "Third-party licenses", terms: "Terms of Service", privacy: "Privacy Policy", app: "Open the app", language: "Language" },
 };
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 /** Each library of a list like the one that Vite makes: a heading with its name, and then its license as it is. */
@@ -21,7 +22,7 @@ export function libraries(list: string) {
   });
 }
 
-const css = `:root{color-scheme:light dark;--bg:#f7f7f5;--ink:#1f2124;--dim:#5c6066;--line:#d9dadc;--box:#ececea;--link:#b8361a}@media(prefers-color-scheme:dark){:root{--bg:#1f2124;--ink:#f1f1ef;--dim:#b9bbbf;--line:#3c3f44;--box:#2a2c30;--link:#ff8f76}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 system-ui,sans-serif}main{max-width:820px;margin:0 auto;padding:24px 20px 48px}header,footer,nav{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px}footer{border-top:1px solid var(--line);margin-top:40px;padding-top:16px;color:var(--dim);font-size:14px}a{color:var(--link);text-underline-offset:3px;overflow-wrap:anywhere}header>a{display:flex;gap:8px;align-items:center;font-weight:700;color:inherit;text-decoration:none}h1{font-size:28px;line-height:1.3;margin:32px 0 16px}h2{font-size:20px;margin:36px 0 8px}h3{font-size:16px;margin:28px 0 8px;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--box);border-radius:8px;padding:14px;font:13px/1.6 ui-monospace,monospace}code{overflow-wrap:anywhere;font-size:.9em}`;
+const css = `:root{color-scheme:light dark;--bg:#f7f7f5;--ink:#1f2124;--dim:#5c6066;--line:#d9dadc;--box:#ececea;--link:#b8361a}@media(prefers-color-scheme:dark){:root{--bg:#1f2124;--ink:#f1f1ef;--dim:#b9bbbf;--line:#3c3f44;--box:#2a2c30;--link:#ff8f76}}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 system-ui,sans-serif}main{max-width:820px;margin:0 auto;padding:24px 20px 48px}header,footer,nav{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:12px}footer{border-top:1px solid var(--line);margin-top:40px;padding-top:16px;color:var(--dim);font-size:14px}a{color:var(--link);text-underline-offset:3px;overflow-wrap:anywhere}header>a{display:flex;gap:8px;align-items:center;font-weight:700;color:inherit;text-decoration:none}h1{font-size:28px;line-height:1.3;margin:32px 0 16px}h2{font-size:20px;margin:36px 0 8px}h3{font-size:16px;margin:28px 0 8px;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--box);border-radius:8px;padding:14px;font:13px/1.6 ui-monospace,monospace}code{overflow-wrap:anywhere;font-size:.9em}h2 time{margin-left:6px;font-size:15px;font-weight:400;color:var(--dim)}.changes{list-style:none;padding:0;display:grid;gap:8px}.changes li{display:flex;gap:12px;align-items:baseline}.changes span{flex:none;min-width:52px;padding:0 8px;border-radius:6px;background:var(--box);color:var(--dim);font-size:13px;text-align:center}:lang(en) .changes span{min-width:78px}`;
 
 function page(name: Page, language: Language, body: string, move = false) {
   const own = names[language], script = `const l=(navigator.languages?.[0]??navigator.language??"").toLowerCase();location.replace("/${name}/"+(/^ja\\b/.test(l)?"ja":"en")+"/")`;
@@ -63,7 +64,7 @@ export function legalPages(bundled: string) {
     "third-party-licenses": [...libraries(bundled), ...inWorkers("soraoto-wasm-codecs", "BSD-3-Clause"), ...inWorkers("soraoto-wasm-external-libs", "MIT"), { name: "Rust standard library (MIT)", text: read("../engine/crates/soraoto-plugin-build/licenses/rust.txt") }, ...libraries(read("legal/rust.md"))].map(({ name, text }) => `<h3>${escape(name)}</h3>\n${pre(text)}`).join("\n"),
   };
   for (const name of LEGAL) {
-    for (const language of ["ja", "en"] as const) pages.set(`${name}/${language}/index.html`, page(name, language, `${markdown(read(`legal/${language}/${name}.md`)).html}\n${added[name] ?? ""}`));
+    for (const language of ["ja", "en"] as const) pages.set(`${name}/${language}/index.html`, page(name, language, name === "changelog" ? changelogPage(language) : `${markdown(read(`legal/${language}/${name}.md`)).html}\n${added[name] ?? ""}`));
     pages.set(`${name}/index.html`, page(name, "en", `<h1>${names.en[name]}</h1>`, true));
   }
   return pages;

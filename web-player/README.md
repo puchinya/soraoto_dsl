@@ -129,6 +129,12 @@ GOOGLE_CLIENT_ID=開発用のID GOOGLE_API_KEY=開発用のキー GOOGLE_DRIVE_F
 npm run figures -- drums volume
 ```
 
+## 更新履歴
+
+原稿は`changelog/ja.md`と`changelog/en.md`にある。先頭のバージョンだけがアプリに入り、すべては公開ページ`/changelog/`に出る。[書き方](../docs/standard/changelog-rules.md)と[リリースの手順](../docs/standard/release-procedure.md)に従う。
+
+ようこそ画面から開く紹介ページは、ビルドのときの環境変数`INTRODUCTION_SITE`で変える。なければ本番の`https://www.soraoto.app`を使う。公開のワークフローは、`dev.soraoto.app`に`https://wwwdev.soraoto.app`を渡している。
+
 ## 文書
 
 - Web Playerの外部動作と対応範囲: [`docs/specs/README.md`](docs/specs/README.md)

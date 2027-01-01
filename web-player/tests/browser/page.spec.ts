@@ -69,6 +69,38 @@ test("the welcome screen, a sample that becomes a song, and the next visit", asy
   expect(problems).toEqual([]);
 });
 
+test("after an update the welcome screen comes once, and says why", async ({ page, context }) => {
+  const { version } = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+  await page.goto("./");
+  await expect(page.locator("#welcomeVersion")).toHaveText(version); await expect(page.locator("#latest b")).toHaveText(version);
+  await expect(page.locator("#updated")).toHaveCount(0);
+  await expect(page.locator("#introduction")).toHaveAttribute("href", "https://www.soraoto.app/en/");
+  const opening = context.waitForEvent("page");
+  await page.getByRole("link", { name: "Past updates" }).click();
+  const past = await opening;
+  await expect(past).toHaveURL(/\/changelog\/en\/$/); await expect(past.locator("h2").first()).toContainText(version); expect(await past.locator("h2").count()).toBeGreaterThan(1);
+  await past.close();
+  await page.locator(".welcome .next input").check();
+  // The screen goes only after the song is kept as the last one. `kept` comes before that.
+  await page.locator("#newSong").click(); await expect(page.locator(".welcome")).toHaveCount(0);
+  // Undefined is what 0.1.0 left.
+  for (const before of ["0.0.1", undefined]) {
+    // Away from the app, which would write over this what it remembers.
+    await page.goto("changelog/en/");
+    await page.evaluate((v) => new Promise<void>((done, failed) => {
+      const opened = indexedDB.open("soraoto");
+      opened.onerror = () => failed(opened.error);
+      opened.onsuccess = () => { const change = opened.result.transaction("settings", "readwrite"), rows = change.objectStore("settings"), row = rows.get("device"); row.onsuccess = () => rows.put({ ...row.result, values: { ...row.result.values, version: v } }); change.oncomplete = () => { opened.result.close(); done(); }; };
+    }), before);
+    await page.goto("./");
+    await expect(page.locator("#updated")).toContainText(`The latest version, ${version}, has been released. You chose to open the last song`);
+    await page.locator(".welcome").getByRole("button", { name: "Close" }).click();
+    await expect(page.locator(".welcome")).toHaveCount(0); await expect(page.locator("#tempo")).toBeVisible();
+    await page.locator(".explorer .home").click(); await expect(page.locator(".welcome")).toBeVisible(); await expect(page.locator("#updated")).toHaveCount(0);
+    await page.reload(); await expect(page.locator("#tempo")).toBeVisible(); await expect(page.locator(".welcome")).toHaveCount(0);
+  }
+});
+
 test("a second tab never overwrites the first", async ({ page, context }) => {
   await page.goto("./"); await page.locator("#newSong").click();
   await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
@@ -519,9 +551,9 @@ for (const [width, height] of [[375, 812], [320, 568]]) test(`a narrow screen, $
 
 test("the pages about licenses, terms and privacy", async ({ page, context }) => {
   await page.goto("./");
-  await expect(page.locator(".welcome .links a")).toHaveText(["License", "Third-party licenses", "Terms of Service", "Privacy Policy", "Source code (GitHub)"]);
+  await expect(page.locator(".welcome .links a")).toHaveText(["Release history", "License", "Third-party licenses", "Terms of Service", "Privacy Policy", "Source code (GitHub)"]);
   await page.locator("#newSong").click(); await page.locator(".explorer .end .ic").click(); await page0(page, "app");
-  for (const [name, title] of [["License", "License"], ["Third-party licenses", "Third-party licenses"], ["Terms of Service", "Terms of Service"], ["Privacy Policy", "Privacy Policy"]]) {
+  for (const [name, title] of [["Release history", "Release history"], ["License", "License"], ["Third-party licenses", "Third-party licenses"], ["Terms of Service", "Terms of Service"], ["Privacy Policy", "Privacy Policy"]]) {
     const opening = context.waitForEvent("page");
     await page.locator(".settings .links").getByRole("link", { name, exact: true }).click();
     const tab = await opening;

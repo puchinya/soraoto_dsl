@@ -35,6 +35,7 @@ jobs:
           GOOGLE_API_KEY: ${{ vars.GOOGLE_API_KEY }}
           GOOGLE_DRIVE_FOLDER: ${{ github.event_name == 'workflow_dispatch' && 'Soraoto' || 'Soraoto-dev' }}
           ORIGIN_TRIAL_TOKENS: ${{ vars.ORIGIN_TRIAL_TOKENS }}
+          INTRODUCTION_SITE: ${{ github.event_name == 'workflow_dispatch' && 'https://www.soraoto.app' || 'https://wwwdev.soraoto.app' }}
           LINK_BROKER: ${{ github.event_name == 'workflow_dispatch' && 'wss://link.soraoto.app' || 'wss://linkdev.soraoto.app' }}
       - run: npx --yes "$WRANGLER" deploy --env "$PLACE"
         working-directory: web-player

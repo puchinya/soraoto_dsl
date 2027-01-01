@@ -28,7 +28,7 @@
 
 GitHub Actionsの[`publish`](../.github/workflows/publish.yml)が、CloudflareのWorkersへ公開する。Web Playerと紹介ページは静的ファイルだけである。場所の設定は[`web-player/wrangler.jsonc`](../web-player/wrangler.jsonc)と[`wrangler.jsonc`](wrangler.jsonc)にある。検索エンジンへの対応は[下](#検索エンジン)にある。
 
-本番は、GitHubの画面のActions → publish → Run workflowで、`main`を選んで公開する。次のコマンドでもよい。
+新しいバージョンを出すときは、[リリースの手順](../docs/standard/release-procedure.md)に従う。本番は、GitHubの画面のActions → publish → Run workflowで、`main`を選んで公開する。次のコマンドでもよい。
 
 ```bash
 gh workflow run publish.yml --ref main

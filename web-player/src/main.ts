@@ -35,13 +35,18 @@ listenLongPress();
 const desk = useDesk(pinia), { start, view } = library.shelf.settings;
 desk.view = view;
 app.mount("#root");
-const { last } = library.shelf.device, place = takePlace();
+const { last, version } = library.shelf.device, place = takePlace();
+// Before 0.1.1 no version was kept, so the songs tell that the app was here before.
+desk.updated = version ? version !== __PLAYER_VERSION__ : !!last || library.shelf.songs.length > 0;
+if (version !== __PLAYER_VERSION__) void library.setDevice({ version: __PLAYER_VERSION__ }).catch((e) => session.log.add("version.kept", { message: String(e) }));
 if (place?.sample) { await studio.samplesRead; await studio.openSample(place.sample); }
 else if (place?.song && library.song(place.song) && !library.song(place.song)!.gone) await studio.openSong(place.song);
 else if (!place && start === "last" && last && library.song(last) && !library.song(last)!.gone) await studio.openSong(last);
 desk.welcome = !session.document || !!place?.welcome;
 const example = exampleIn(location.hash);
 if (example) { history.replaceState(null, "", location.pathname + location.search); await openExample(example, () => { desk.welcome = false; }); }
+// Whatever the settings say, an update shows what changed once. The song that opened waits below.
+if (desk.updated) desk.welcome = true;
 void session.check();
 // What a tab that closed had recorded.
 void recorder.leftovers().catch((e) => session.log.add("recording.left", { message: String(e) }));
