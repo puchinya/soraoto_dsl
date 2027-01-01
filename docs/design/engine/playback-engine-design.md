@@ -52,7 +52,7 @@ engine/                         web-playerに依存しない
   compiler/                     DSLコンパイラ、planの作成、MIDIへの変換(JSのES module)。ブラウザの機能は使わない
   host/                         ブラウザとNode用の薄いJS: engine / worker / thread / sink
 wasm/plugins/dsp/               同梱音源(drum-machine)。単独のWASMになる。エンジンと同じworkspaceに属す
-tools/soraoto-abi/              ABI適合検査。単体で写して使えるPythonスクリプト(§6.5)
+tools/soraoto-abi/              ABI適合検査。単体で写して使えるTypeScriptのスクリプト(§6.5)
 web-player/                     UI、ファイルの保存。engine/host と engine/compiler の公開APIだけを使う
 ```
 
@@ -448,33 +448,33 @@ importとexport、可変の静的領域の禁止、呼び出しの規則は、�
 **後で対応(今回の範囲外):** guitar_physと`vscode-guitar-dsl`は、このABIに合わせて別途作り直す。
 それまで両者は今のWASMのまま動き、影響を受けない。新エンジンでguitar_physは鳴らせない。
 
-### 6.5 ABI適合検査(Python)
+### 6.5 ABI適合検査
 
-別リポジトリのプラグインでも使えるよう、適合検査は1ファイルのPythonスクリプトにする。
+別リポジトリのプラグインでも使えるよう、適合検査は1ファイルのTypeScriptにし、Nodeがそのまま実行する。
 
 ```text
-tools/soraoto-abi/soraoto_abi_check.py        Python 3.10以降
+tools/soraoto-abi/soraoto-abi-check.ts        Node 24以降
 
-python3 soraoto_abi_check.py plugin.wasm                    静的検査と動的検査
-python3 soraoto_abi_check.py plugin.wasm --static-only      標準ライブラリだけで動く
-python3 soraoto_abi_check.py plugin.wasm --json report.json CI用
+node soraoto-abi-check.ts plugin.wasm                    静的検査と動的検査
+node soraoto-abi-check.ts plugin.wasm --static-only      プラグインを実行しない
+node soraoto-abi-check.ts plugin.wasm --json report.json CI用
 ```
 
-このファイルを写すだけで使え、このリポジトリのほかのファイル、Node、Rustを必要としない。
+このファイルを写すだけで使え、このリポジトリのほかのファイル、npmのパッケージ、Rustを必要としない。
 
-| 検査 | 必要なもの | 内容 |
-|---|---|---|
-| 静的 | 標準ライブラリのみ | import/exportの名前と型、`dylink.0`、共有メモリの宣言、許可外のimport、`simd128`の使用、descriptorのCBORと必須項目、ID重複、`soraoto.interface`との一致 |
-| 動的 | `pip install wasmtime` | ライフサイクルと不正な順序の呼び出し、descriptorの一致、プリセット、イベントとパラメータ、0フレーム、NaN/Inf、処理中のメモリ増加、範囲外への書き込み |
+| 検査 | 内容 |
+|---|---|
+| 静的 | import/exportの名前と型、`dylink.0`、共有メモリの宣言、許可外のimport、`simd128`の使用、descriptorのCBORと必須項目、ID重複、`soraoto.interface`との一致 |
+| 動的 | ライフサイクルと不正な順序の呼び出し、descriptorの一致、プリセット、イベントとパラメータ、0フレーム、NaN/Inf、処理中のメモリ増加、範囲外への書き込み |
 
 - **可変の静的変数の検出:** 2個の実体を交互に処理した結果が、1個ずつ処理した結果と一致すること、
   読み取り専用データの領域が処理の前後で変わらないことを確かめる。
-- **共有メモリに対応しない実行系:** 検査時だけ、importの共有フラグを外した写しを作って通常のメモリで動かす。
+- **通常のメモリでの実行:** 呼び出しの前後でメモリ全体を比べるため、検査時だけ、importの共有フラグを外した写しを作って通常のメモリで動かす。
   元のファイルは変えない。
-- 動的検査を実行できないときは合格にせず、終了コード2(未完了)で終える。`--static-only`を付けたときだけ
-  静的検査の結果で判定する。0は合格、1は不合格。
+- **終わらないプラグイン:** 動的検査は組ごとにWorkerで実行し、制限時間を過ぎたらWorkerを終えて不合格にする。
+- 終了コードは、0が合格、1が不合格、2が使い方の誤りか読めないファイル。
 - スクリプトは対象のABIの版と自身の改訂番号を持ち、出力に含める。使う側はコミットを固定して写す。
-- 複数Workerでの同時実行はPythonでは検査しない。エンジン側の試験(§11)で確かめる。
+- 1つのモジュールの複数Workerでの同時実行は、このスクリプトでは検査しない。エンジン側の試験(§11)で確かめる。
 
 `engine/test.ts`が同じスクリプトを呼び、検査を二重に持たない。
 スクリプト自体の試験として、各規則に違反する小さなWASMを用意し、検出できることを確かめる。
@@ -546,7 +546,7 @@ nightlyが要るのはビルドする人だけで、生成したWASMの実行環
 | 段階 | 内容 | 合格条件 |
 |---|---|---|
 | 0 | nightlyで共有メモリ・位置独立のRustモジュールを作り、実ブラウザで動かす | Chromium、Firefox、WebKitのWorkerとAudioWorkletで動作 |
-| 1 | ABI 1.0の仕様、ABI/SDK/DSPのcrate、ABI適合検査のPythonスクリプト | 見本プラグインが適合検査に合格し、違反例がすべて検出される |
+| 1 | ABI 1.0の仕様、ABI/SDK/DSPのcrate、ABI適合検査のスクリプト | 見本プラグインが適合検査に合格し、違反例がすべて検出される |
 | 2 | engine-core。グラフ、ミックス、PDC、共有音源、シークとループ、`Platform`の分離、オフライン | Worker数1/2/4でPCM一致。共有音源、シーク、ループの試験(§11)が合格 |
 | 3 | エフェクト6個のRust化、仕様§65のCompressor、EQ、Delayの追加、内蔵 | 移植元、または仕様の式との差が基準内 |
 | 4 | drum-machineのRust化 | 移植元との差が基準内 |
@@ -665,7 +665,7 @@ SuperSynthの波形方式は、既定音色で1音47、4音135、8音268、16音
 | 共有メモリのエンジンから、私有メモリの実プラグインをJSなしで処理 | gain、エフェクト4個、super-synth、guitar_physで成立 |
 | 共有メモリ・位置独立のプラグイン実体を、1/2/4 Workerが交代で処理 | 5,000ブロック後の出力がビット単位で一致 |
 | 同じバイナリを`shared`と`isolated`の両方で実行 | 1,000ブロックの出力がビット単位で一致。`isolated`ではエンジン側の領域に変化なし |
-| 共有フラグを外した写しを通常のメモリで実行(§6.5) | Nodeで成立。Pythonの`wasmtime` 51でも成立(段階1) |
+| 共有フラグを外した写しを通常のメモリで実行(§6.5) | Nodeで成立 |
 | stable 1.100での共有メモリ+位置独立ビルド | 失敗(§7.1) |
 
 ### 段階0の結果(2026-12-25)

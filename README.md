@@ -118,14 +118,14 @@ npm run dev
 エンジンをビルドしてから、リポジトリの最上位で実行します。
 
 ```bash
-# 再生エンジン(wasmtimeを入れたPython 3.10以降も必要)
+# 再生エンジン
 node engine/test.ts
 
 # Web Player
 npm --prefix web-player test
 ```
 
-Pythonの準備は[`engine/README.md`](engine/README.md)にあります。
+1つずつ実行する方法は[`engine/README.md`](engine/README.md)にあります。
 
 ## コントリビュート
 
