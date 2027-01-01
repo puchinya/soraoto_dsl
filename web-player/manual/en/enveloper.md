@@ -18,7 +18,7 @@ title: "Enveloper example"
 tempo: 96
 
 track Drums {
-  sound: DrumMachine.studio
+  sound: SoraotoDrums.studio
   effects { Enveloper { attack_gain: 7db  sustain_gain: -4db  output: -2db } }
 }
 master { effects { Limiter { ceiling: -1db } } }

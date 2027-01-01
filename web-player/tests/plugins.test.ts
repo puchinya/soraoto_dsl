@@ -136,8 +136,8 @@ test("an update keeps the files, and another vendor does not get them", async ()
 });
 
 test("the plugins of the player come once for a version, and are what the catalog says", async () => {
-  const files = { "soraoto-synth": readFileSync(new URL("../../build/engine/soraoto-synth.soraotoplug", import.meta.url)), "drum-machine": wasm("drum-machine") }, s = setUp({ files, list: catalog });
-  await s.plugins.stock(); await s.plugins.stock(); assert.deepEqual(s.downloads.sort(), ["drum-machine", "soraoto-synth"]); assert.deepEqual((await s.plugins.all()).map((p) => p.origin), ["standard", "standard"]);
+  const files = { "soraoto-synth": readFileSync(new URL("../../build/engine/soraoto-synth.soraotoplug", import.meta.url)), "soraoto-drums": readFileSync(new URL("../../build/engine/soraoto-drums.soraotoplug", import.meta.url)) }, s = setUp({ files, list: catalog });
+  await s.plugins.stock(); await s.plugins.stock(); assert.deepEqual(s.downloads.sort(), ["soraoto-drums", "soraoto-synth"]); assert.deepEqual((await s.plugins.all()).map((p) => p.origin), ["standard", "standard"]);
   const again = () => setUp({ db: s.db, files, list: catalog }), later = again(); assert.equal((await later.plugins.standard("soraoto-synth")).shared, true); assert.deepEqual(later.downloads, [], "the next page uses what is kept");
   // What is broken comes again.
   const hash = catalog.SoraotoSynth.file!.sha256; await s.db.put("bodies", { id: hash, body: blob(SKETCH), added: 0 } as never);

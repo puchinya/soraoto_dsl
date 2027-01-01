@@ -233,7 +233,7 @@ test("a preset of the user has everything of the sound and nothing else", async 
   s.unnamed(); await s.panel.savePreset(); assert.equal(s.panel.view.presets.length, 1);
   assert.throws(() => readPreset(catalog.EQ, writePreset(catalog.Gain, "x", { gain: 1 }, {})), /is for/); assert.throws(() => readPreset(catalog.EQ, new Uint8Array(3)), /not a preset/);
   // A sound that began with a factory preset is that preset and its differences again.
-  for (const [plugin, name] of [["SoraotoSynth", "ep_keys"], ["Reverb", "hall"], ["DrumMachine", "rock"]] as const) {
+  for (const [plugin, name] of [["SoraotoSynth", "ep_keys"], ["Reverb", "hall"], ["SoraotoDrums", "rock"]] as const) {
     const c = catalog[plugin], all = Object.fromEntries(c.parameters.map((p) => [p.path, c.presets[name][p.path] ?? p.default])), q = c.parameters.find((p) => p.type === "float")!, now = { ...all, [q.path]: (q.min + q.max) / 3 }, back = readPreset(c, writePreset(c, "x", now, {}));
     assert.equal(back.preset, name); assert.deepEqual(Object.keys(back.values), [q.path]); assert.ok(Math.abs(Number(back.values[q.path]) - Number(now[q.path])) < 1e-9);
   }

@@ -9,7 +9,7 @@ export const built = new Map(Object.entries({
   "wasm/relay.wasm": "relay.wasm",
   "wasm/remote.wasm": "remote.wasm",
   "wasm/plugins/dsp/soraoto-synth/plugin.soraotoplug": "soraoto-synth.soraotoplug",
-  "wasm/plugins/dsp/drum-machine/plugin.wasm": "drum-machine.wasm",
+  "wasm/plugins/dsp/soraoto-drums/plugin.soraotoplug": "soraoto-drums.soraotoplug",
 }).map(([served, file]): [string, string] => [served, fileURLToPath(new URL(`../../build/engine/${file}`, import.meta.url))]));
 
 export const missing = () => [...built.values()].filter((file) => !existsSync(file));

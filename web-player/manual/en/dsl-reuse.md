@@ -20,7 +20,7 @@ macro Push($input: Notes, $level: Float) -> Notes {
   return $input |> Accent(every: 4, amount: $level) |> Humanize(timing: 4ms, velocity: 0.04, seed: 5)
 }
 
-track Drums { sound: DrumMachine.edm  gain: -4db }
+track Drums { sound: SoraotoDrums.edm  gain: -4db }
 track Bass { sound: SoraotoSynth.synth_bass  gain: -8db  effects { $warm } }
 track Lead { sound: SoraotoSynth.pulse_lead  gain: -14db }
 master { effects { Limiter { ceiling: -1db } } }

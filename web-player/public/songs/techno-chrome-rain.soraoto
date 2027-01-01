@@ -54,7 +54,7 @@ track Rain {
 }
 
 track Kick {
-  sound: DrumMachine.analog
+  sound: SoraotoDrums.analog
   gain: 6.5db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
@@ -63,7 +63,7 @@ track Kick {
 }
 
 track Drums {
-  sound: DrumMachine.analog
+  sound: SoraotoDrums.analog
   gain: 2.5db
   humanize { timing: 4ms  velocity: 0.08 }
   effects {

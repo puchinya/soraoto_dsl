@@ -1,19 +1,19 @@
-# DrumMachine
+# SoraotoDrums
 
 The standard instrument for drums and percussion. It works out each sound instead of playing a recording, so you can change pitch and length freely.
 
-![The card of DrumMachine](../figures/en/device-drummachine.webp)
+![The card of SoraotoDrums](../figures/en/device-soraotodrums.webp)
 
 ## Choose a kit {#kits}
 
-::presets DrumMachine *
+::presets SoraotoDrums *
 
-```soraoto example=drummachine
-title: "DrumMachine example"
+```soraoto example=soraotodrums
+title: "SoraotoDrums example"
 tempo: 112
 meter: 4/4
 
-track Drums { sound: DrumMachine.pop { punch: 0.8  snare_tune: 2st } }
+track Drums { sound: SoraotoDrums.pop { punch: 0.8  snare_tune: 2st } }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {
@@ -50,13 +50,13 @@ There is an output for each family: `kick`, `snare`, `hat`, `tom`, `cymbal` and 
 
 ## Controls of the whole kit {#whole}
 
-The defaults are for DrumMachine without a preset.
+The defaults are for SoraotoDrums without a preset.
 
-::parameters DrumMachine kit tone punch room humanize drive output_gain
+::parameters SoraotoDrums kit tone punch room humanize drive output_gain
 
 ## Controls of each family {#each}
 
-::parameters DrumMachine kick_* snare_* hat_* tom_* cymbal_* perc_*
+::parameters SoraotoDrums kick_* snare_* hat_* tom_* cymbal_* perc_*
 
 ## Good to know {#notes}
 
@@ -64,4 +64,4 @@ The defaults are for DrumMachine without a preset.
 - A closed hi-hat or the pedal stops an open hi-hat.
 - Loud hits are brighter, not only louder. Accents give a more natural groove than `humanize`.
 - To change the kit within a song, use two tracks.
-- To process only the kick, [split its output](drummachine.md#outputs).
+- To process only the kick, [split its output](soraotodrums.md#outputs).

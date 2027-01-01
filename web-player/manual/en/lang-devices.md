@@ -45,7 +45,7 @@ Later ones replace earlier ones. A control that you do not write keeps its value
 
 ## Instruments {#sound}
 
-They go into `sound:`. The standard ones are [SoraotoSynth](soraotosynth.md) and [DrumMachine](drummachine.md). Notes in a track without a `sound` are an error.
+They go into `sound:`. The standard ones are [SoraotoSynth](soraotosynth.md) and [SoraotoDrums](soraotodrums.md). Notes in a track without a `sound` are an error.
 
 ## Effects {#effects}
 

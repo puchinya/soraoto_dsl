@@ -21,7 +21,7 @@ title: "MultibandCompressorの例"
 tempo: 96
 
 track Drums {
-  sound: DrumMachine.studio
+  sound: SoraotoDrums.studio
 }
 track Bass {
   sound: SoraotoSynth.finger_bass

@@ -14,7 +14,7 @@ tempo: 100
 meter: 4/4
 key: C.major
 
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 track Lead { sound: SoraotoSynth.soft_lead }
 
 section A 2 {

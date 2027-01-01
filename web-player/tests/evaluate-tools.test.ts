@@ -353,7 +353,7 @@ test("a sound that may differ each time is never taken for the same", async () =
 
 const CHAIN = `tempo: 120
 track Lead { sound: SoraotoSynth.mono_lead  gain: -8db  effects { Gain { gain: -6db } EQ { band1_enabled: true band1_type: high_shelf band1_frequency: 2khz band1_gain: 9db } Compressor { threshold: -40db ratio: 8 attack: 1ms release: 50ms } }  duck { Drums.Kick: -9db } }
-track Drums { sound: DrumMachine.pop  effects { Gain { gain: 3db } } }
+track Drums { sound: SoraotoDrums.pop  effects { Gain { gain: 3db } } }
 section A 2 { Lead { c5:1 d e:2 | f5:4 | } Drums { @4 Kick: x.x. | x.x. | } }`;
 test("each effect of a channel by itself: heard, in its order, with its line, and together as much as the whole chain", async () => {
   const { use, renders, counted, files } = await setUp({}, CHAIN), plain = await use("render_song"), kept = files.size;
@@ -394,7 +394,7 @@ test("trying sounds: in a phrase and in a track, side by side, without a change"
   const heard = JSON.parse((await use("listen_to_song", { render: "t2" })).content[0].text); assert.equal(heard.sound, "SoraotoSynth.pluck_bass");
   const eight = await use("audition_sound", { sounds: ["warm_pad", "pluck_bass", "mono_lead", "concert_grand", "bright_pluck", "ep_keys", "picked_bass", "warm_pad"].map((p) => `SoraotoSynth.${p}`), track: "Bass", from_bar: 1, to_bar: 2 });
   assert.deepEqual([eight.track, eight.bars, eight.sounds.length, eight.not_tried], ["Bass", "1-2", 8, undefined]);
-  const drums = await use("audition_sound", { sounds: ["DrumMachine.pop"], phrase: "drums" }); assert.equal(drums.sounds.length, 1);
+  const drums = await use("audition_sound", { sounds: ["SoraotoDrums.pop"], phrase: "drums" }); assert.equal(drums.sounds.length, 1);
   assert.equal(session.document!.text, before); assert.equal((await use("measure_song", { about: "loudness" })).error, `There is no such render. Kept: ${renders.all.map((k) => k.id).join(", ")}`);
   assert.equal((await use("measure_song", { render: "t1", about: "spectrum" })).rows.length, 1);
 });
@@ -402,7 +402,7 @@ test("trying sounds: in a phrase and in a track, side by side, without a change"
 test("trying a sound in a track leaves out the curves that only the old one can use", async () => {
   const { use, session } = await setUp({}, SONG.replace("section A 2 {", "section A 2 { Lead.sound.filter_cutoff { 1khz -> 2khz | }")), before = session.document!.text;
   assert.match(before, /Lead\.sound\.filter_cutoff/);
-  const out = await use("audition_sound", { sounds: ["DrumMachine.pop"], track: "Lead", from_bar: 1, to_bar: 2 });
+  const out = await use("audition_sound", { sounds: ["SoraotoDrums.pop"], track: "Lead", from_bar: 1, to_bar: 2 });
   assert.ok(!/filter_cutoff/.test(JSON.stringify(out)), JSON.stringify(out));
   assert.equal(session.document!.text, before);
 });

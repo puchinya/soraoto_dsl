@@ -48,7 +48,7 @@ section A 1 { Lead { free { 1.1+1/64 c4 1/8  1.2-1/64 e4 1/8  1.3+1/48 g4 1/8  1
 ```soraoto example=macro-swing
 title: "Swing"
 tempo: 120
-track Drums { sound: DrumMachine.lofi }
+track Drums { sound: SoraotoDrums.lofi }
 section A 2 { Drums { loop { @8 Kick: x...x... |  Snare: ..X...X. |  Hat: xxxxxxxx | } } |> Swing(amount: 0.7) }
 ```
 

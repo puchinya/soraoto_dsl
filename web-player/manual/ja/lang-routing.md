@@ -15,7 +15,7 @@ title: "センドとダッキング"
 tempo: 124
 key: A.minor
 
-track Drums { sound: DrumMachine.edm  gain: -4db }
+track Drums { sound: SoraotoDrums.edm  gain: -4db }
 track Pad {
   sound: SoraotoSynth.warm_pad
   gain: -6db
@@ -68,7 +68,7 @@ title: "マルチ出力"
 tempo: 120
 
 track Drums {
-  sound: DrumMachine.pop
+  sound: SoraotoDrums.pop
   outputs { kick: KickBus  snare: SnareBus }
 }
 bus KickBus { gain: 2db  effects { Compressor { ratio: 4 } } }
@@ -80,7 +80,7 @@ section A 2 { Drums { Kick: x...x...x...x... | % |  Snare: ....x.......x... | % 
 
 聞こえ方: スネアだけに響きが付きます。ハイハットは、元のトラックで鳴ります。
 
-- 使える出力は、音源ごとに決まっています。[DrumMachine](drummachine.md#outputs)には6つあります。1つしかない音源では使えません。
+- 使える出力は、音源ごとに決まっています。[SoraotoDrums](soraotodrums.md#outputs)には6つあります。1つしかない音源では使えません。
 - 行き先は`bus`か`group`です。いくつもの出力を、同じ行き先へ送れます。
 - 行き先を書いた出力は、元のトラックでは鳴りません。書いていない出力は、元のトラックで鳴ります。
 - 行き先を書いた出力は、元のトラックの`effects`、`gain`、`pan`、`send`、`duck`を通りません。`mute`は効きます。

@@ -42,7 +42,7 @@ meter: 4/4
 key: C.major
 
 track Keys { sound: SoraotoSynth.concert_grand  gain: -6db }
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 track Bass { sound: SoraotoSynth.round_bass  gain: -3db }
 track Lead { sound: SoraotoSynth.soft_lead  gain: -4db  send { Hall: -12db } }
 bus Hall { effects { Reverb.hall { mix: 1.0 } } }

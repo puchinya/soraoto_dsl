@@ -23,7 +23,7 @@ title: "NoiseGate example"
 tempo: 96
 
 track Drums {
-  sound: DrumMachine.studio
+  sound: SoraotoDrums.studio
   effects { NoiseGate { threshold: -28db  attack: 0.5ms  hold: 40ms  release: 50ms } }
 }
 master { effects { Limiter { ceiling: -1db } } }

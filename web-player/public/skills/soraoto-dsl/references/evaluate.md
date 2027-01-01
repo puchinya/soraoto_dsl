@@ -21,7 +21,7 @@
 ```soraoto
 track Pad { sound: SoraotoSynth.warm_pad  effects { ChannelStrip { hpf_freq: 180hz } } }
 track Bass { sound: SoraotoSynth.pluck_bass  duck { Drums.Kick: -5db } }
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 section A 1 { Drums { Kick: x...x...x...x... | } }
 ```
 

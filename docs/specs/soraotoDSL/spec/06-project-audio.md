@@ -622,7 +622,7 @@ independent:
 ## 34.5 `humanize`
 
 ```soraoto
-track Hat { sound: DrumMachine.pop  humanize { timing: 3ms  velocity: 0.06  seed: 23 } }
+track Hat { sound: SoraotoDrums.pop  humanize { timing: 3ms  velocity: 0.06  seed: 23 } }
 ```
 
 ```text
@@ -1310,7 +1310,7 @@ Surround pan / ambisonic spatial operation は channel layout aware processor �
 `duck`は、ほかの音が鳴っている間、書いたチャンネルの音量を下げる。
 
 ```soraoto
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 track Bass {
   sound: SoraotoSynth.picked_bass
   duck { Drums.Kick: -6db { attack: 3ms  release: 190ms } }
@@ -1492,7 +1492,7 @@ main以外の出力(§25.1の`role: aux`)を持つ音源では、出力ごとに
 
 ```soraoto
 track Drums {
-  sound: DrumMachine.pop
+  sound: SoraotoDrums.pop
   outputs { kick: KickBus  snare: SnareBus }
 }
 bus KickBus { effects { Compressor } }

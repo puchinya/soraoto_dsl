@@ -45,7 +45,7 @@ meter: 4/4
 key: C.major
 
 track Keys { sound: SoraotoSynth.concert_grand }
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 track Bass { sound: SoraotoSynth.round_bass }
 bus Hall { effects { Reverb.hall { mix: 1.0 } } }
 master { effects { Limiter { ceiling: -1db } } }

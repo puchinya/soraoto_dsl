@@ -39,7 +39,7 @@ What you hear: the guitar plays joined notes, then bends the last one up a whole
 | Instrument | What changes its sound |
 |---|---|
 | SoraotoSynth | `technique` of guitar and bass, `articulation`, movements of the pitch, and the pedals `sustain` and `sostenuto` |
-| DrumMachine | Open and closed for `Hat` and the like |
+| SoraotoDrums | Open and closed for `Hat` and the like |
 
 The kind and range of the other items are still checked. If a standard instrument does not know a way to play, there can be a warning. [Plugins that you add](plugins.md) may support more.
 

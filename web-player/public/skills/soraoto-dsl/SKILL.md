@@ -14,7 +14,7 @@ meter: 4/4
 key: C.major
 
 track Piano { sound: SoraotoSynth.concert_grand  gain: -6db }
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 
 section Verse 2 {
   chords { C | Am7 | }

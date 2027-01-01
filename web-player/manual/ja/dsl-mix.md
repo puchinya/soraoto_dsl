@@ -8,7 +8,7 @@
 title: "ミックスの書き方"
 tempo: 122
 
-track Drums { sound: DrumMachine.edm  gain: -4db }
+track Drums { sound: SoraotoDrums.edm  gain: -4db }
 group Synths {
   gain: -2db
   track Bass {

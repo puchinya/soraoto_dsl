@@ -177,8 +177,8 @@ test("another sound asks before it deletes the curves that it cannot use", async
   await has(page, "Keys.sound.filter_cutoff"); await page.locator('[data-channel="Keys"]').first().click(); await button(page, "Change the instrument").click();
   // Nothing is lost, so nothing is asked.
   await swap("SoraotoSynth.warm_pad"); await has(page, "SoraotoSynth.warm_pad", "Keys.sound.filter_cutoff"); await expect(ask).toBeHidden();
-  await swap("DrumMachine.pop"); await expect(ask).toContainText("Automation: Keys.sound.filter_cutoff"); await button(ask, "Cancel").click(); await expect(ask).toBeHidden(); await has(page, "SoraotoSynth.warm_pad", "Keys.sound.filter_cutoff");
-  await swap("DrumMachine.pop"); await button(ask, "Delete and change").click(); await expect(ask).toBeHidden(); await has(page, "Keys.gain"); expect(await text(page)).not.toMatch(/filter_cutoff|warm_pad/);
+  await swap("SoraotoDrums.pop"); await expect(ask).toContainText("Automation: Keys.sound.filter_cutoff"); await button(ask, "Cancel").click(); await expect(ask).toBeHidden(); await has(page, "SoraotoSynth.warm_pad", "Keys.sound.filter_cutoff");
+  await swap("SoraotoDrums.pop"); await button(ask, "Delete and change").click(); await expect(ask).toBeHidden(); await has(page, "Keys.gain"); expect(await text(page)).not.toMatch(/filter_cutoff|warm_pad/);
   await button(page, "Undo").click(); await has(page, "SoraotoSynth.warm_pad", "Keys.sound.filter_cutoff");
 });
 
@@ -409,7 +409,7 @@ test("shared modules", async ({ page }) => {
 
 /** Puts a song in place of the open one. */
 const write = async (page: Page, song: string) => { await page.locator(".cm-content").first().click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.insertText(song); await expect.poll(() => text(page)).toBe(song); /* The screen follows after a short rest. */ await page.waitForTimeout(600); await sound(page); };
-const SONG = 'title: "R"\ntempo: 120\nkey: C.major\ntrack Keys { sound: SoraotoSynth.concert_grand }\ntrack Drums { sound: DrumMachine.pop }\nsection A 8 {\n  Keys { @4 c4:4 | d4:4 | e4:4 | f4:4 | g4:4 | a4:4 | b4:4 | c5:4 | }\n  Drums { @16\n    Kick: x............... | %*7 |\n    Snare: ....x........... | %*7 |\n  }\n}\narrangement { A }\n';
+const SONG = 'title: "R"\ntempo: 120\nkey: C.major\ntrack Keys { sound: SoraotoSynth.concert_grand }\ntrack Drums { sound: SoraotoDrums.pop }\nsection A 8 {\n  Keys { @4 c4:4 | d4:4 | e4:4 | f4:4 | g4:4 | a4:4 | b4:4 | c5:4 | }\n  Drums { @16\n    Kick: x............... | %*7 |\n    Snare: ....x........... | %*7 |\n  }\n}\narrangement { A }\n';
 const band = async (page: Page, x: number) => { const box = (await page.locator(".roll").boundingBox())!; await page.mouse.click(box.x + x, box.y + 41); };
 
 test("bars repeat and get a name, in the piano roll and with drums", async ({ page }) => {

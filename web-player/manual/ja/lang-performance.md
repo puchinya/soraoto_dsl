@@ -39,7 +39,7 @@ section A 4 {
 | 音源 | 音が変わるもの |
 |---|---|
 | SoraotoSynth | ギターとベースの`technique`、`articulation`、ピッチの動き、`sustain`と`sostenuto`のペダル |
-| DrumMachine | `Hat`などの開閉 |
+| SoraotoDrums | `Hat`などの開閉 |
 
 ほかの項目も、値の種類と範囲は調べます。標準の音源が対応していない奏法を書くと、警告が出ることがあります。[追加したプラグイン](plugins.md)では、もっと多くの項目が使えることもあります。
 

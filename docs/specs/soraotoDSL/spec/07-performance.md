@@ -1130,7 +1130,7 @@ bow_direction: down
 # 40. ドラム
 
 ```soraoto
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 section Verse 4 {
   Drums {
     @16

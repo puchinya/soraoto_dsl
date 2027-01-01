@@ -15,7 +15,7 @@ track Lead { sound: SoraotoSynth.octave_lead  gain: 3db }
 track Strings { sound: SoraotoSynth.strings_wide  gain: 0db }
 track Guitar { sound: SoraotoSynth.driven_guitar  gain: 0db }
 track Bass { sound: SoraotoSynth.picked_bass  gain: 2db }
-track Drums { sound: DrumMachine.rock  gain: 0db }
+track Drums { sound: SoraotoDrums.rock  gain: 0db }
 master { effects { Limiter { input_gain: 3db } } }
 section Chorus 4 {
   chords { IV | V | iii | vi | }

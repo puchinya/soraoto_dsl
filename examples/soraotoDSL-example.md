@@ -38,7 +38,7 @@ group Band {
     duck { Drums.Kick: -8db { attack: 4ms  release: 110ms } }
   }
 }
-track Drums { sound: DrumMachine.pop  humanize { timing: 3ms  velocity: 0.035  seed: 200 } }
+track Drums { sound: SoraotoDrums.pop  humanize { timing: 3ms  velocity: 0.035  seed: 200 } }
 track Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
 bus Echo { effects { StereoDelay { time: 1/8d  feedback: 0.38  mix: 1.0 } } }
 master { effects { Compressor { threshold: -10db  ratio: 2 }  Limiter { ceiling: -1db } } }

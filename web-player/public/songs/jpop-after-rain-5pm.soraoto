@@ -79,7 +79,7 @@ track Bass {
 }
 
 track Kick {
-  sound: DrumMachine.lofi
+  sound: SoraotoDrums.lofi
   gain: 5.7db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
@@ -88,7 +88,7 @@ track Kick {
 }
 
 track Drums {
-  sound: DrumMachine.lofi
+  sound: SoraotoDrums.lofi
   gain: 4.6db
   humanize { timing: 9ms  velocity: 0.09 }
   effects {

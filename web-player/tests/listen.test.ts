@@ -11,7 +11,7 @@ import { errorsOf } from "../src/core/song.ts";
 const SONG = `let soft = !p
 instrument Shared { sound: SoraotoSynth.ep_keys }
 track Keys { sound: Shared  effects { EQ { band1_gain: 1db } } send { Room: -6db } }
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 bus Room { effects { Reverb { mix: 1.0 } } }
 section A 4 { Keys { @4 $soft c4 e g c5 | } Drums { @4 Kick: x... | } bar 3 { meter: 3/4 } }
 `;
@@ -34,7 +34,7 @@ test("one note sounds with the sound of its track, at its own pitch", async () =
 });
 test("one drum and one device sound", async () => {
   const drum = drumTrial(SONG, file, "Drums", ["Kick", "Snare", "Hat"], "Hat")!; assert(loud(await hear(drum.source, drum.beat, drum.seconds)) > -60);
-  for (const t of [deviceTrial("SoraotoSynth.mono_lead", "instrument", false), deviceTrial("DrumMachine.pop", "instrument", true), deviceTrial("Reverb.hall", "effect", false)]) assert(loud(await hear(t.source, t.beat, t.seconds)) > -50, t.source);
+  for (const t of [deviceTrial("SoraotoSynth.mono_lead", "instrument", false), deviceTrial("SoraotoDrums.pop", "instrument", true), deviceTrial("Reverb.hall", "effect", false)]) assert(loud(await hear(t.source, t.beat, t.seconds)) > -50, t.source);
 });
 
 test("the metronome and the bar before", async () => {

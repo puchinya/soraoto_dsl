@@ -21,7 +21,7 @@ title: "Expanderの例"
 tempo: 96
 
 track Drums {
-  sound: DrumMachine.studio
+  sound: SoraotoDrums.studio
   effects { Expander { threshold: -28db  ratio: 2.5  reduction: -20db  release: 120ms } }
 }
 master { effects { Limiter { ceiling: -1db } } }

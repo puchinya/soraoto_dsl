@@ -54,7 +54,7 @@ const cc = (list: Message[], number: number) => pick(list, "cc").filter((m) => m
   assert.deepEqual([ppq, tracks.length], [97, 2]); assert.deepEqual(pick(tracks[1], "on").map((n) => n[0]), [48, 146]);
 }
 { // Drums have channel 10 and the keys of General MIDI.
-  const source = "track D { sound: DrumMachine.pop }\nsection A 1 { D { @4 Kick: x... | Hat: xo.. | Clap: ..x. | } }", d = write(source).tracks[1];
+  const source = "track D { sound: SoraotoDrums.pop }\nsection A 1 { D { @4 Kick: x... | Hat: xo.. | Clap: ..x. | } }", d = write(source).tracks[1];
   assert.ok(d.filter((m) => m.type === "on").every((m) => m.channel === 9)); assert.deepEqual(pick(d, "on").map((n) => n.slice(0, 2)), [[0, 36], [0, 42], [960, 46], [1920, 39]]);
   assert.throws(() => write(source.replace("Clap", "Gong")), /no drum sound Gong/);
 }

@@ -18,8 +18,8 @@ const run = (label: string, command: string, args: string[], cwd = root) => new 
     resolve(code === 0);
   });
 });
-const crates = ["plugin-abi", "plugin-sdk", "plugin-build", "dsp", "engine-core", "drum-machine"].map((c) => `soraoto-${c}`).concat(readdirSync(path.join(engine, "crates", "effects")).map((e) => `soraoto-fx-${e}`));
-const modules = ["tone", "echo", "sketch", "drum-machine"].map((n) => `${n}.wasm`).concat("soraoto-synth.soraotoplug", "singer.soraotoplug").map((n) => path.join(root, "build", "engine", n));
+const crates = ["plugin-abi", "plugin-sdk", "plugin-build", "dsp", "engine-core"].map((c) => `soraoto-${c}`).concat(readdirSync(path.join(engine, "crates", "effects")).map((e) => `soraoto-fx-${e}`));
+const modules = ["tone", "echo", "sketch"].map((n) => `${n}.wasm`).concat("soraoto-synth.soraotoplug", "soraoto-drums.soraotoplug", "singer.soraotoplug").map((n) => path.join(root, "build", "engine", n));
 const abi = path.join(root, "tools", "soraoto-abi");
 
 const compiler = [...["parser", "state", "compile", "plan", "midi"].map((n) => run(`DSL compiler, ${n}`, process.execPath, [path.join(engine, "compiler", `${n}.test.ts`)])), run("screens of plugins", process.execPath, [path.join(engine, "ui", "screen.test.ts")]), run("released plugins", process.execPath, [path.join(engine, "released.test.ts")]), run("catalog", process.execPath, [path.join(engine, "build-catalog.test.ts")]), run("sound and packing of a sound server", process.execPath, [path.join(engine, "host", "sound.test.ts")])];

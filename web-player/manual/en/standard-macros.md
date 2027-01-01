@@ -48,7 +48,7 @@ Delays the offbeats.
 ```soraoto example=macro-swing
 title: "Swing"
 tempo: 120
-track Drums { sound: DrumMachine.lofi }
+track Drums { sound: SoraotoDrums.lofi }
 section A 2 { Drums { loop { @8 Kick: x...x... |  Snare: ..X...X. |  Hat: xxxxxxxx | } } |> Swing(amount: 0.7) }
 ```
 

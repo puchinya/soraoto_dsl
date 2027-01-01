@@ -15,7 +15,7 @@ title: "Sends and ducking"
 tempo: 124
 key: A.minor
 
-track Drums { sound: DrumMachine.edm  gain: -4db }
+track Drums { sound: SoraotoDrums.edm  gain: -4db }
 track Pad {
   sound: SoraotoSynth.warm_pad
   gain: -6db
@@ -68,7 +68,7 @@ title: "Multi-output"
 tempo: 120
 
 track Drums {
-  sound: DrumMachine.pop
+  sound: SoraotoDrums.pop
   outputs { kick: KickBus  snare: SnareBus }
 }
 bus KickBus { gain: 2db  effects { Compressor { ratio: 4 } } }
@@ -80,7 +80,7 @@ section A 2 { Drums { Kick: x...x...x...x... | % |  Snare: ....x.......x... | % 
 
 What you hear: only the snare has reverb. The hi-hat stays in its own track.
 
-- Each instrument has its own outputs. [DrumMachine](drummachine.md#outputs) has six. An instrument with only one cannot use this.
+- Each instrument has its own outputs. [SoraotoDrums](soraotodrums.md#outputs) has six. An instrument with only one cannot use this.
 - The destination is a `bus` or a `group`. Several outputs may go to the same one.
 - An output with a destination no longer sounds in the track. The others still do.
 - It skips the `effects`, `gain`, `pan`, `send` and `duck` of the track. `mute` still stops it.
