@@ -37,6 +37,15 @@ export const en: Messages = {
   explorer: { project: "Project", plugins: "Plugins", choose: "Choose a song from the list or on the welcome screen", title: "Songs, modules and plugins", show: "Show the list", hide: "Hide the list", find: "Find by name", songs: "Projects", samples: "Samples", sort: "Sort", byTime: "By last change", byName: "By name", noSongs: "Nothing yet. A sample song comes here once you change it", nothing: "Nothing found", bin: "Trash ({n})", unsafe: "This browser cannot keep songs. Save what you edit to a file, then reload the page", emptied: "The songs and settings kept in this browser are gone. If you synced with Google Drive, connect to get them back" },
   modules: { title: "Shared modules", add: "New shared module", hint: "Variables and macros that several songs use", use: "Use in this song", unuse: "Remove from this song", users: "Used by {n} song(s)", unused: "Not used", editing: "Changes here reach every song that uses it", share: "Move to a shared module", openToEdit: "Open the module to edit" },
   licenses: { title: "Licenses", app: "It is a part of this app and has the license of the app.", missing: "The licenses cannot be read: {reason}" },
+  stateTypes: { bool: "On / Off", int: "Whole number", float: "Number", string: "Text", bytes: "Bytes", list: "List", map: "Names with values", file: "File" },
+  info: {
+    import: "Import", name: "Name to use", id: "ID", inSong: "the name in this song", copy: "Copy", copyOf: "Copy {text}", copied: "Copied: {text}", notCopied: "It could not be copied.", add: "Add to the song", noImport: "It comes with the app and needs no import.",
+    guide: "How to use it", parameters: "Parameters", state: "State", presets: "Presets", files: "Files", commands: "Commands", outputs: "Outputs", details: "Details",
+    find: "Find by name or description", moving: "Only what can be automated", view: "View", list: "List", cards: "Cards", nothing: "Nothing found",
+    called: "Name", text: "Description", range: "Range", initial: "Default", automation: "Automation", type: "Type", keptIn: "Kept in", need: "Needed", song: "The song", user: "This device", kinds: "Kinds of file", most: "At most", each: "Largest size", takes: "Arguments",
+    yes: "Yes", no: "No", required: "Required", optional: "Optional",
+    vendor: "Vendor", kind: "Kind", homepage: "Website", form: "Format and size", source: "Source", users: "Songs that use it", sum: "SHA-256",
+  },
   folder: {
     title: "Plugins", add: "Add a plugin", standard: "Standard", standardHint: "Comes from this site by itself. Not backed up", user: "User", backed: "Backed up to Google Drive", notBacked: "Only on this device", setUp: "Set up the backup", notYet: "Not here yet", empty: "Plugins, files and presets that you add are here",
     vendor: "Vendor (as the plugin says): {vendor}", about: "About", update: "Update", updateTitle: "Update {name}?", updateText: "From {was} to {now}. {n} song(s) will play with the new version.", on: "Switch on", off: "Switch off", isOff: "off",

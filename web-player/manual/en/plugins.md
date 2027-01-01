@@ -21,7 +21,23 @@ Once finished, it appears under **User** and works offline. When a newer version
 
 It appears under **User**. Use it like the standard ones, as an [instrument](sounds.md) or an [effect](effects.md).
 
-Click :icon-info: on the card to read about the vendor and the license. If the plugin comes with a guide to its use, you can read it there, too.
+Click :icon-info: on the card to open the information about the plugin. **About** in the list opens the same screen.
+
+## Read about a plugin {#info}
+
+Only **Import** is open at first. Click another heading to open it. What a plugin does not have is not shown.
+
+| Part | What it has |
+|---|---|
+| **Import** | The name to use in a song, the ID, and the `import` line to write. **Copy** copies it, and **Add to the song** adds it to the open song. If the song has it already, you see the name in that song |
+| **How to use it** | The guide that comes with the plugin |
+| **Parameters** | The range, the default, whether it can be automated, and a description. You can search them, or show **Only what can be automated**. :icon-copy: copies a parameter as a song writes it, such as `level: 1` |
+| **State** | What is kept in the song or on this device |
+| **Presets**, **Files**, **Commands**, **Outputs** | The sounds to choose from, the files you can add, what the plugin can do, and its extra outputs |
+| **Details** | The vendor, the format, the size, the SHA-256 and more |
+| **Licenses** | The licenses of the plugin and of what is in it |
+
+Switch a list with :icon-list: and :icon-cards:. It starts as a list on a computer and as cards on a phone.
 
 > [!CAUTION]
 > Only plugins made for soraoto can be added here. To use VST3 and Audio Unit instruments, [connect the sound server](sound-server.md#vst). Use only plugins from a source that you know.
@@ -36,7 +52,7 @@ Choose from ⋯ of the plugin.
 
 | Entry | What it does |
 |---|---|
-| **About** | Shows the vendor, the version and how many songs use it |
+| **About** | Shows the [information about the plugin](plugins.md#info) |
 | **Update** | Replaces it with a newer file |
 | **Switch off** | Keeps it but does not use it |
 | Delete | Removes the plugin. You can keep its files and presets |

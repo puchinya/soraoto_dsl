@@ -6,7 +6,7 @@ import { server } from "../../core/page.ts";
 import { type ServerFile, servedId } from "../../core/plugin/server.ts";
 import { useServer } from "../../stores/server.ts";
 import IconButton from "../IconButton.vue";
-import { sizeText } from "../pluginActions.ts";
+import { sizeText } from "../pluginInfo.ts";
 import { getFile, megabytes, showKnown, showTerms } from "../serverActions.ts";
 import { SHOWN } from "./context.ts";
 

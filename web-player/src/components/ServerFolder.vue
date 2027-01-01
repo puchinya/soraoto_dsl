@@ -12,7 +12,8 @@ import IconButton from "./IconButton.vue";
 import { INSTALL } from "./about.ts";
 import { useActions } from "./actions.ts";
 import { usePluginActions } from "./pluginActions.ts";
-import { aboutServed, fails, forget, megabytes, pastePair } from "./serverActions.ts";
+import { aboutServed } from "./pluginInfo.ts";
+import { fails, forget, megabytes, pastePair } from "./serverActions.ts";
 
 /** The sound server in the list of plugins: the connection, its instruments and their files. */
 const { find } = defineProps<{ find: string }>();

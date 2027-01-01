@@ -2,7 +2,7 @@
 import { nextTick, reactive, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useDesk } from "../stores/desk.ts";
-import GuideText from "./GuideText.vue";
+import PluginFacts from "./PluginFacts.vue";
 
 const { t } = useI18n(), desk = useDesk(), box = ref<HTMLDialogElement>(), wrong = ref(""), values = reactive<Record<string, string>>({});
 watch(() => desk.question, async (question) => {
@@ -25,21 +25,14 @@ const text = (value: string | number) => String(value);
 </script>
 
 <template>
-  <dialog ref="box" class="ask" aria-labelledby="askTitle" @cancel.prevent="desk.question?.done(null)">
+  <dialog ref="box" class="ask" :class="{ broad: desk.question?.plugin }" aria-labelledby="askTitle" @cancel.prevent="desk.question?.done(null)">
     <form v-if="desk.question" @submit.prevent="send">
       <h2 id="askTitle">{{ desk.question.title }}</h2>
       <p v-if="desk.question.text">{{ desk.question.text }}</p>
-      <GuideText v-if="desk.question.guide" :text="desk.question.guide" />
       <section v-if="desk.question.terms" class="licenses terms"><h3>{{ t("server.terms") }}</h3>
         <details v-for="(l, i) in desk.question.terms" :key="i" open><summary>{{ l.title }}</summary><p v-if="l.url"><a :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.url }}</a></p><pre tabindex="0" :aria-label="l.title">{{ l.text }}</pre></details>
       </section>
-      <section v-if="desk.question.licenses" class="licenses"><h3>{{ t("licenses.title") }}</h3>
-        <p v-if="!desk.question.licenses.length">{{ t("licenses.app") }}</p>
-        <details v-for="(l, i) in desk.question.licenses" :key="i"><summary>{{ l.title }}</summary>
-          <p v-for="line in l.lines" :key="line">{{ line }}</p><p v-if="l.url"><a :href="l.url" target="_blank" rel="noopener noreferrer">{{ l.url }}</a></p>
-          <pre tabindex="0" :aria-label="l.title">{{ l.text }}</pre>
-        </details>
-      </section>
+      <PluginFacts v-if="desk.question.plugin" :it="desk.question.plugin" />
       <div class="fields">
         <template v-for="f in desk.question.fields" :key="f.name">
           <label v-if="!f.groups" :class="{ wide: f.kind === 'lines' }"><span>{{ f.label }}</span>
