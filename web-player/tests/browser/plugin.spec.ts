@@ -230,7 +230,7 @@ test("a plugin and its files go into Plugins, into a song, and out again", async
   const facts = page.locator("dialog.ask"); await page.locator("[data-folder=standard] [data-plugin-id] > button").first().click(); await expect(facts).toContainText("SHA-256"); await expect(facts.getByRole("button")).toHaveText(["Read in the manual", "Close"]);
   await button(facts, "Read in the manual").click(); await expect(facts).toBeHidden(); await expect(page.locator("#help h1")).not.toBeEmpty(); await page.keyboard.press("Escape"); await expect(page.locator("#help")).toHaveCount(0);
   // The manual has no page about a plugin of others.
-  await menu.click(); await page.getByRole("menuitem", { name: "About", exact: true }).click(); await expect(facts.getByRole("button")).toHaveText(["Close"]); await button(facts, "Close").click();
+  await menu.click(); await page.getByRole("menuitem", { name: "About", exact: true }).click(); await expect(facts.getByRole("button")).toHaveText(["Copy", "Add to the song", "Close"]); await button(facts, "Close").click();
   await menu.click(); await page.getByRole("menuitem", { name: "Use in a new track" }).click(); await page.locator("dialog.ask input").first().fill("Drawn"); await added(page);
   await expect.poll(() => text(page)).toContain(`import plugin ExampleSketch from ${ID}`); expect(await text(page)).toMatch(/track Drawn \{\s*sound: ExampleSketch/); await expect(plug).toContainText("Used by 1 song");
   const dev = device(page, "ExampleSketch"); await dev.getByRole("tab", { name: "More" }).click();
@@ -263,8 +263,9 @@ test("what a plugin is and its licenses can be read without the network", async 
   await page.setViewportSize({ width: 390, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); await button(about, "Close").click();
 });
 
-test("everything about a plugin is in one dialog", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]); const copied = () => page.evaluate(() => navigator.clipboard.readText());
+test("everything about a plugin is in one dialog", async ({ page }) => {
+  // Not every browser lets a test read the clipboard.
+  await page.addInitScript(() => { let text = ""; Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t: string) => { text = t; }, readText: async () => text } }); }); const copied = () => page.evaluate(() => navigator.clipboard.readText());
   await page.goto("./"); await page.locator("#newSong").click(); await plugins(page); await choose(page, page.locator("#addPlugin"), wasm(SKETCH));
   const facts = page.locator("dialog.ask"), menu = button(user(page).locator(`[data-home="user:${ID}"]`), "Menu of Example Sketch"), part = (name: string) => facts.locator(`[data-part=${name}]`), look = async () => { await menu.click(); await page.getByRole("menuitem", { name: "About" }).click(); await expect(facts).toBeVisible(); };
   await look(); await expect(facts.locator(".facts > details[open]")).toHaveCount(1); await expect(part("import")).toHaveAttribute("open", "");
@@ -282,12 +283,12 @@ test("everything about a plugin is in one dialog", async ({ page, context }) => 
 
 test("the lists about a plugin begin as cards on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 }); await page.goto("./"); await expect(page.locator("#newSong")).toBeVisible(); await page.setViewportSize({ width: 1280, height: 720 });
-  await page.locator("#newSong").click(); await plugins(page); await page.locator("[data-folder=standard] [data-plugin-id] > button").first().click();
+  await page.locator("#newSong").click(); await button(page, "Show the list").click(); await plugins(page); await page.locator("[data-folder=standard] [data-plugin-id] > button").first().click();
   const parameters = page.locator("dialog.ask [data-part=parameters]"); await expect(page.locator("dialog.ask")).toContainText("needs no import"); await parameters.locator("summary").click(); await expect(parameters.locator(".card-of").first()).toBeVisible(); await expect(parameters.locator("table")).toHaveCount(0);
 });
 
 test("the guide of an instrument is formatted", async ({ page }) => {
-  await open(page); await show(page, "Keys"); await button(device(page, "SoraotoSynth"), "About SoraotoSynth").click(); const about = page.locator("dialog.ask"), guide = about.locator(".guide"); await about.locator("[data-part=guide] > summary").click();
+  await open(page); await show(page, "Keys"); await button(device(page, "SoraotoSynth"), "About SoraotoSynth").click(); const about = page.locator("dialog.ask"), guide = about.locator(".guide"); await expect(about).toBeVisible(); await about.locator("[data-part=guide] > summary").click();
   await expect(guide.locator("h3").first()).toHaveText("Instruments by name"); await expect(guide.locator("table").first().locator("th")).toHaveText(["Family", "Presets"]); await expect(guide.locator("pre").first()).toContainText("track Pad {"); await expect(guide).not.toContainText("```");
   for (const width of [900, 390]) { await page.setViewportSize({ width, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); }
 });
