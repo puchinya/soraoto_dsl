@@ -9,6 +9,7 @@ import type { Studio } from "../studio.ts";
 import { secondsAt } from "../timing.ts";
 import type { Hands } from "./hands.ts";
 import type { Hearer, Hearing } from "./hear.ts";
+import { type Said, saidIn } from "./phonemes.ts";
 import { lineOf } from "./lines.ts";
 import { RATE, type Table } from "./meter.ts";
 import { type Range, barsOf } from "./places.ts";
@@ -22,6 +23,8 @@ export interface Kept {
   /** What was rendered: the text of the song and of the shared modules that it reads. */
   source: string; modules: string;
   made: Made; heard: Heard;
+  /** What the voices said, of those that tell it. */
+  said: Said[];
   /** The beat where the render began. Two sounds can only be the same with the same one. */
   begin: number;
   /** Where the sound lies, or why it is not there. `before` has the taps in front of the effects. */
@@ -203,7 +206,7 @@ export class Renders {
   async #make({ signal, progress }: Goes, { kind, key, source, modules, made, world, channels, taps, before, steps, tail, range, what }: { world: string | null; steps?: { of: string; list: { name: string; sources: readonly Source[]; tap: number }[] }; kind: Kind; key: string; source: string; modules: string; made: Made; channels: { name: string; kind: string; post: number; dry?: number; wet?: number }[]; taps: { name: string; tap: Tap | number }[]; before: readonly string[]; tail: boolean; range: Range; what: Hearing }): Promise<Kept> {
     const { hands } = this.#on, letter = kind === "trial" ? "t" : "r", id = `${letter}${++this.#count[letter]}`, folder = `${this.#on.folder}/${id}-${Math.random().toString(36).slice(2, 8)}`, master = taps.length;
     const places = channels.map((c) => ({ ...c, post: c.post < 0 ? master : c.post })), dry = places.filter((c) => c.dry !== undefined && before.includes(c.name)), kept = new Set([...places.map((c) => c.post), ...dry.map((c) => c.dry!)]), measured = new Set(places.flatMap((c) => [c.post, c.dry ?? c.post, c.wet ?? c.post]).concat(steps?.list.map((s) => s.tap) ?? []));
-    let keep = false, at: number[] = [], done = false;
+    let keep = false, at: number[] = [], done = false, phrases: Said[] = [];
     try {
       const missing = await this.#on.missing(made).catch(() => []), unsteady = new Set(await this.#on.unsteady(made).catch(() => []));
       const varies = made.song.channels.flatMap((c) => [c.sound, ...c.effects].flatMap((d) => (d && unsteady.has(d.module) ? [`${c.name}: ${d.name}`] : [])));
@@ -213,7 +216,7 @@ export class Renders {
           await hands.begin(folder, marks, frames, [...measured].map((tap) => ({ tap, keep: keep && kept.has(tap), between: tap === master })));
         },
         block: (tap, left, right) => (measured.has(tap) ? hands.write(tap, left, right) : undefined),
-        progress,
+        progress, sung: (all) => { phrases = saidIn(all); },
       }, signal);
       const { tables, bytes, failed } = await hands.end(), table = (tap: number | undefined): Table | undefined => (tap === undefined ? undefined : tables.get(tap));
       if (signal.aborted) throw new Error("stopped");
@@ -221,7 +224,7 @@ export class Renders {
       const heard: Heard = { song: made.song, range, at, tail, channels: places.map((c) => ({ name: c.name, kind: c.kind, tables: { post: table(c.post)!, ...(c.dry !== undefined && { dry: table(c.dry), wet: table(c.wet) }), ...(steps?.of === c.name && { steps: steps.list.map((s) => ({ name: s.name, line: this.#line(source, s.sources), table: table(s.tap)! })) }) } as Tables })) };
       done = true;
       return {
-        id, kind, key, source, modules, made, world, varies, heard, begin: what.begin, after: new Set([source]), missing,
+        id, kind, key, source, modules, made, world, varies, heard, said: phrases, begin: what.begin, after: new Set([source]), missing,
         sound: keep ? { folder, bytes, taps: new Map(places.map((c) => [c.name, c.post])), before: new Map(dry.map((c) => [c.name, c.dry!])) } : null,
         ...(!keep && { silent: failed !== undefined ? `The browser could not keep the sound: ${failed}` : "The browser has too little room to keep the sound." }),
       };

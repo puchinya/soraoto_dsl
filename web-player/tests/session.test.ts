@@ -78,7 +78,8 @@ function setUp({ state = "suspended", unsupported = null as string | null, modul
       unsupported: () => unsupported,
       async load(made) { calls.push("load"); if (answers.load) throw answers.load; loaded.push(made); return song; },
       async ahead(made, sampleRate, onRendered) { early.push(`${made.song.title} ${sampleRate()}`); await wait(5); return { done: wait(5).then(() => onRendered?.()), sung: song.sung, async dispose() { early.push("ends"); } }; },
-      async render(_made, { sampleRate, tailLimit, deterministic }, audible, progress) {
+      async render(_made, { sampleRate, tailLimit, deterministic, sung }, audible, progress) {
+        sung?.(answers.sung?.phrases ?? []);
         calls.push(`render ${sampleRate} ${tailLimit === 10 ? "" : `tail ${tailLimit} `}${deterministic ? "same " : ""}${["Bass", "Piano", "Drums"].filter(audible)}`); progress(0.5);
         return { sampleRate, length: 4, numberOfChannels: 2, getChannelData: () => new Float32Array(4) };
       },
@@ -742,6 +743,19 @@ test("the places of phonemes stay in sight until the new ones are there", async 
   assert.deepStrictEqual(session.state.sung!.phrases.map((p) => [p.state, p.phonemes[0].start]), [["waiting", 0], ["ready", 0.25]]);
   await session.open(null);
   assert.strictEqual(session.state.sung, null);
+});
+
+test("words that the voice could not read are told, while it plays and after an export", async () => {
+  const { session, answers, picture } = await opened(), words = (phoneme: string, unread: boolean) => ({ track: "V", state: "ready" as const, from: 0, to: 1, notes: [], phonemes: [{ note: 0, index: 0, phoneme, start: 0, end: 1, baseStart: 0, baseEnd: 1, last: true, ...(unread && { unread: true as const }) }], peaks: null });
+  answers.sung = { turn: 1, phrases: [words("愛", true), words("a", false), words("愛", true), words("夢", true)] };
+  await session.play(); picture(performance.now());
+  assert.deepStrictEqual([session.state.mode, keyOf(session), session.state.status.values], ["playing", "status.unread", { words: "愛, 夢" }]);
+  await session.stop();
+  await session.render(WAV);
+  assert.deepStrictEqual([keyOf(session), session.state.status.values?.words], ["status.renderedUnread", "愛, 夢"]);
+  answers.sung = null;
+  await session.render(WAV);
+  assert.strictEqual(keyOf(session), "status.rendered");
 });
 
 test("a sound beside the song: one at a time, with the song waiting where it was", async () => {

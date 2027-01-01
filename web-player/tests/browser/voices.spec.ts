@@ -139,3 +139,28 @@ test("phonemes that a word has no more", async ({ page }) => {
   await expect.poll(text).toMatch(/@2 c4 d \|.*"ta la/);
   await page.locator("#undoBtn").click(); await expect.poll(text).toMatch(/\[-30ms\].*"sa la/);
 });
+
+test("words that the voice cannot read are told, and the rest sounds", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await open(page, "愛");
+  await page.locator('[data-clip="A/Voice"]').click();
+  await page.getByRole("combobox", { name: "Parameter to show" }).selectOption({ label: "Phoneme timing" });
+  await expect(page.locator(".lane-head .dim").first()).toHaveText(/could not be read.*愛/, { timeout: 15_000 });
+  const { bytes: wav } = await exported(page), peak = (from: number, to: number) => { let most = 0; for (let at = 44 + Math.round(from * 48000) * 6; at < 44 + Math.round(to * 48000) * 6; at += 3) most = Math.max(most, Math.abs(wav.readIntLE(at, 3))); return most / 2 ** 23; };
+  expect(peak(0.1, 0.8)).toBeLessThan(0.001); expect(peak(1.2, 1.8)).toBeGreaterThan(0.01);
+  await says(page, "status.renderedUnread"); await expect(page.locator("#banner")).toContainText("愛");
+});
+
+test("an agent reads what the voice said, and when", async ({ page }) => {
+  await open(page, "sa");
+  test.skip(!(await page.evaluate(() => "modelContext" in document)), "the browser has no WebMCP");
+  const use = (name: string, input: object) => page.evaluate(async ([name, input]) => { const { modelContext } = document as any; return JSON.parse(await modelContext.executeTool((await modelContext.getTools()).find((t: any) => t.name === name), input)); }, [name, input] as const);
+  const done = async (input: object) => { let out = await use("render_song", input); while (out.state === "running") out = await use("get_render_status", { job: out.job, wait_seconds: 5 }); return out; };
+  expect((await done({})).state).toBe("done");
+  const { columns, rows } = await use("measure_song", { about: "phonemes", channel: "Voice", by: "note" });
+  expect(columns.at(-1)).toBe("phonemes"); expect(rows).toHaveLength(8);
+  expect(rows[0]).toEqual([1, 1, "c4", "sa", "sa", expect.any(Number), "s -50..0, a 0..950"]);
+  expect((await done({ edits: [{ old_text: '"sa la', new_text: '"愛 la' }] })).state).toBe("done");
+  expect((await use("measure_song", { about: "phonemes", channel: "Voice" })).rows).toEqual([{ found: "not read, silent", bar: 1, beat: 1, note: "c4", words: "愛", line: expect.any(Number) }]);
+  expect((await use("compare_renders", { about: "phonemes", before: "r1", channel: "Voice" })).rows[0]).toMatchObject({ changed: "phonemes", beat: 1, phonemes: ["s -50..0, a 0..950", "not read, silent"] });
+});

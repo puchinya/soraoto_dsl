@@ -1,5 +1,6 @@
 // The open song: compiling, editing and playing it. It knows nothing of the screen: a listener gets the state.
 import type { Rendering, SungPhrase } from "../../../engine/host/types.ts";
+import { unreadIn } from "./evaluate/phonemes.ts";
 import type { File, Span } from "../../../engine/compiler/ast.ts";
 import type { Diagnostic } from "../../../engine/compiler/index.ts";
 import { ExportError, buildMidi, midiFilename } from "../../../engine/compiler/midi.ts";
@@ -113,8 +114,8 @@ export interface Services {
     unsupported(): string | null;
     load(made: Made, context: AudioContext, audible: Audible): Promise<Playing>;
     ahead(made: Made, sampleRate: () => number, onRendered?: () => void): Promise<Ahead | null>;
-    render(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic"> & { exact?: boolean }, audible: Audible, onProgress: (share: number) => void): Promise<Sound>;
-    stems(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic" | "tap"> & { channels: string[]; exact?: boolean }): StemSource;
+    render(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic"> & { exact?: boolean; sung?(phrases: SungPhrase[]): void }, audible: Audible, onProgress: (share: number) => void): Promise<Sound>;
+    stems(made: Made, settings: Pick<Render, "sampleRate" | "tailLimit" | "deterministic" | "tap"> & { channels: string[]; exact?: boolean; sung?(phrases: SungPhrase[]): void }): StemSource;
   };
   /** Instruments that make their sound while somebody plays them. */
   live?: Pick<LivePorts, "load" | "notes">;
@@ -558,7 +559,7 @@ export class Session {
   #watch(song: Playing & { made: Made; context: AudioContext }) {
     let { faults } = song.status(), place = -Infinity, meters = -Infinity;
     this.#missed = song.status().underruns;
-    let turn = -1, waiting = false, told = new Set<string>(), last = performance.now(), clock = song.context.currentTime, still = 0, day = Date.now();
+    let turn = -1, lost = "", silent = "", waiting = false, told = new Set<string>(), last = performance.now(), clock = song.context.currentTime, still = 0, day = Date.now();
     const tick = (now: number) => {
       if (this.#state.mode !== "playing") return;
       const { currentTime, state } = song.context;
@@ -570,7 +571,7 @@ export class Session {
       const s = song.status();
       this.#rendering(s.rendering);
       const sung = song.sung(turn);
-      if (sung) { turn = sung.turn; this.#phonemes(song.made, sung.phrases); }
+      if (sung) { turn = sung.turn; lost = unreadIn(sung.phrases).join(", "); this.#phonemes(song.made, sung.phrases); }
       if (s.rendering && (s.rendering.waiting || this.#begins)) {
         const { ready, share, total } = s.rendering, percent = Math.round((ready + share) / total * 100);
         if (!waiting || this.#state.status.key !== "status.voices" || this.#state.status.values?.percent !== percent) this.say("", "status.voices", { percent });
@@ -579,7 +580,8 @@ export class Session {
         return;
       }
       // What failed before the wait is told again, as the waiting took its place.
-      if (waiting) { waiting = false; told.clear(); this.say("ok", "status.playing", { title: this.#title }); }
+      if (waiting) { waiting = false; told.clear(); silent = ""; this.say("ok", "status.playing", { title: this.#title }); }
+      if (lost !== silent) { silent = lost; if (lost) { this.log.add("render.unread", { words: lost }); this.say("error", "status.unread", { words: lost }); } }
       const failed = s.rendering?.failed ?? [], known = told;
       told = new Set(failed.map((f) => f.id + f.reason));
       for (const f of failed) if (!known.has(f.id + f.reason)) { this.log.add("render.failed", { plugin: f.plugin, reason: f.reason, stopped: f.stopped }); this.say("error", "status.voiceFailed", { plugin: f.plugin, detail: f.reason }); }
@@ -842,6 +844,7 @@ export class Session {
     if (this.#state.mode !== "idle" || this.#state.cannotPlay !== null) return;
     await this.#enter("rendering", "doing.preparing");
     const writers = this.#services.writers();
+    this.#lost = "";
     try {
       await this.settle();
       const { made } = this.#state;
@@ -854,12 +857,15 @@ export class Session {
         };
       }, writers.open), name = `${this.#file}-${end}`;
       if (send) send(body, name, type);
-      else { this.#services.save(body, name, type); this.say("ok", "status.rendered", { name, size: (body.size / 1024 / 1024).toFixed(1) }); }
+      else { this.#services.save(body, name, type); const size = (body.size / 1024 / 1024).toFixed(1); if (this.#lost) this.say("error", "status.renderedUnread", { name, size, words: this.#lost }); else this.say("ok", "status.rendered", { name, size }); }
     } catch (e) {
       console.error(e);
       this.say("error", "status.renderFailed", { message: messageOf(e) });
     } finally { writers.close(); this.#set({ mode: "idle" }); }
   }
+  /** Words that the voices of the last export could not read. */
+  #lost = "";
+  #sung = (phrases: SungPhrase[]) => { this.#lost = unreadIn(phrases).join(", "); };
   /** The title as the beginning of a file name. */
   get #file() { return (this.#state.made?.song.title || "soraoto").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "-"); }
 
@@ -871,7 +877,7 @@ export class Session {
       const progress = percent(detail);
       // The loaded song would share the processor with the rendering.
       await this.#release();
-      const sound = await this.#services.player.render(made, settings, this.#audible, progress), body = await writeSong(sound, { ...settings, tags: tagsOf(made.song, choice.tags) }, open), end = `${settings.name}.${extension}`;
+      const sound = await this.#services.player.render(made, { ...settings, sung: this.#sung }, this.#audible, progress), body = await writeSong(sound, { ...settings, tags: tagsOf(made.song, choice.tags) }, open), end = `${settings.name}.${extension}`;
       return choice.zip ? { body: await zipped(`${this.#file}-${end}`, body), end: `${settings.name}.zip`, type: "application/zip" } : { body, end, type };
     }, send);
   }
@@ -881,7 +887,7 @@ export class Session {
       const settings = checked({ ...stemSettings(made), exact: true, ...choice }), files = stemFiles(`${this.#file}-${settings.name}`, settings.channels, FORMATS[settings.format].extension), progress = percent(`${files.length} × ${detailOf(settings)}`);
       if (!files.length) throw new Error("no track is chosen");
       await this.#release();
-      return { body: await writeStems(files, { ...settings, tags: settings.channels.map((name) => tagsOf(made.song, choice.tags, name)) }, this.#services.player.stems(made, settings), open, progress), end: `${settings.name}.zip`, type: "application/zip" };
+      return { body: await writeStems(files, { ...settings, tags: settings.channels.map((name) => tagsOf(made.song, choice.tags, name)) }, this.#services.player.stems(made, { ...settings, sung: this.#sung }), open, progress), end: `${settings.name}.zip`, type: "application/zip" };
     }, send);
   }
 

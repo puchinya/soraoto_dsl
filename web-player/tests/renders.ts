@@ -17,7 +17,7 @@ export const macros = async () => { const read = (name: string) => readFileSync(
 export const TAIL = 2 * 48000;
 export const listening: Services["listening"] = async (made, { taps, ...what }, hearer, signal) => {
   const song = await engine.load(withTapsAt(made, taps), sourcesOf(made.sources), { mode: "offline" });
-  try { await hear(song, TAIL, taps.length, what, hearer, signal); } finally { await song.dispose(); }
+  try { await hear(song, TAIL, taps.length, what, hearer, signal); hearer.sung?.(song.sung()?.phrases ?? []); } finally { await song.dispose(); }
 };
 type Use = (name: string, input?: object) => Promise<any>;
 /** Begins a job and asks for it until its end, as an agent does. What begins none is answered as it is. */

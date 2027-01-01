@@ -5,6 +5,7 @@ import { encode } from "./cbor.ts";
 import { checkRenderer } from "./descriptor.ts";
 import { type Loop, type Plan, type Source, type Words, createEngine, descriptorOf } from "./engine.ts";
 import { ALONE, CI, output } from "./heard.ts";
+import { phonemesOf } from "./phonemes.ts";
 import { phrasesOf } from "./phrases.ts";
 import { Kept, Pace, Renderer } from "./renderer.ts";
 
@@ -190,6 +191,12 @@ async function edited(name: string, next: Made, count: number, memory: "shared" 
   check("the end before a short rest moves, too", rest.phrases.length === 1 && second[0] === 1 && one.phonemes.map((p) => `${p.phoneme} ${p.end.toFixed(3)} ${p.baseEnd.toFixed(3)} ${p.last}`).join() === "l 0.000 0.000 false,a 0.500 0.700 true,a 1.980 1.980 true", seen(rest));
   const [a, b, c] = [await rendered(song(four, { level: 0 })), await rendered(moved([-0.03, 0.02])), await rendered(moved([-0.03, 0.02]), { memory: "isolated" })];
   check("it sounds so, and the same each time", same(b, c) && !same(a, b) && a[0].subarray(90_000).every((v, i) => v === b[0][90_000 + i]));
+  {
+    const lost = song([[0, ["愛", "ku"]]], { level: 0 }), { phrases: [p] } = await places(lost), [sound] = await rendered(lost), loud = (from: number, to: number) => sound.subarray(from, to).reduce((a, v) => Math.max(a, Math.abs(v)), 0);
+    check("only the note of words that cannot be read is silent", p.state === "ready" && p.phonemes.map((x) => `${x.note}${x.phoneme}${x.unread ? "!" : ""}`).join() === "0愛!,1k,1u" && loud(2000, 18_000) < 1e-6 && loud(26_000, 40_000) > 0.01, `${seen({ phrases: [p], none: null })} ${loud(2000, 18_000)} ${loud(26_000, 40_000)}`);
+    const one = { note: 0, index: 0, phoneme: "愛", start: 0, end: 10, base_start: 0, base_end: 10 }, refused = (list: unknown[]) => { try { phonemesOf(list, 2, 100, 0); return false; } catch { return true; } };
+    check("words that were not read stand alone", !refused([{ ...one, unread: true }, { ...one, note: 1 }]) && !("unread" in phonemesOf([{ ...one, unread: false }], 2, 100, 0)[0]) && refused([{ ...one, unread: 1 }]) && refused([{ ...one, unread: true }, { ...one, index: 1, start: 10, base_start: 10 }]) && refused([{ ...one, end: 5, base_end: 5 }, { ...one, index: 1, start: 5, base_start: 5, unread: true }]));
+  }
   check("so is it when there are none", /did not say where/.test(await rendered(song([[0, ["unplaced", "a"]]])).then(() => "", (x) => String(x.message))));
   check("places that cannot be are the reason of a phrase that failed", /places of phonemes/.test(await rendered(song([[0, ["misplaced", "a"]]])).then(() => "", (x) => String(x.message))));
 }

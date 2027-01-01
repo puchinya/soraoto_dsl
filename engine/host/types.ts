@@ -75,14 +75,14 @@ export interface RenderRequest { sample_rate: number; length: number; notes: Ren
 /** Tempo in quarter notes a minute, meters by sample, and where the phrase lies, in quarter notes from the first bar. */
 export interface RenderTimeline { tempo: { control_hz: number; values: number[] }; meters: { at: number; numerator: number; denominator: number }[]; position: { beat: number; bar_beat: number } | null }
 /** Where a phoneme sounds, and where it would without an offset. `note` is that of the request, and `index` counts in the note. */
-export interface Phoneme { note: number; index: number; phoneme: string; start: number; end: number; base_start: number; base_end: number }
+export interface Phoneme { note: number; index: number; phoneme: string; start: number; end: number; base_start: number; base_end: number; /** The renderer could not read the words of the note, and `phoneme` is what they are. */ unread?: true }
 /** One or two channels, whose first `lead` samples sound before the phrase starts. */
 export interface Rendered { audio: Float32Array<ArrayBuffer>[]; lead: number; phonemes?: Phoneme[]; outputs?: Other[] }
 /** A phrase for the screen. Times are beats of the plan. `notes` says where each note begins, and which offsets it was asked for with. */
 export interface SungPhrase {
   track: string; state: "ready" | "waiting" | "failed"; from: number; to: number;
   notes: { beat: number; pitch: number; offsets: number[] }[];
-  phonemes: { note: number; index: number; phoneme: string; start: number; end: number; baseStart: number; baseEnd: number; /** Nothing follows it, so its end can move. */ last: boolean }[];
+  phonemes: { note: number; index: number; phoneme: string; start: number; end: number; baseStart: number; baseEnd: number; /** Nothing follows it, so its end can move. */ last: boolean; /** Words that the voice could not read, in place of a phoneme. The note is silent. */ unread?: true }[];
   /** The loudest sample of each part of the sound, from the beat `at` on, `every` seconds long. */
   peaks: { at: number; every: number; values: Float32Array } | null;
 }

@@ -149,7 +149,7 @@ export class Rendered {
       const s = this.#sounds.get(p.key), at = (n: number) => beat(p.at + n), all = s?.phonemes ?? [], near = this.#rate / 1000;
       return {
         track: v!.tracks[p.track], state: s ? "ready" : this.#failed.has(p.key) ? "failed" : "waiting", from: at(0), to: at(p.request.length), notes: p.notes,
-        phonemes: all.map((x) => ({ note: x.note, index: x.index, phoneme: x.phoneme, start: at(x.start), end: at(x.end), baseStart: at(x.base_start), baseEnd: at(x.base_end), last: !all.some((y) => (y.note === x.note ? y.index > x.index : Math.abs(y.base_start - x.base_end) < near)) })),
+        phonemes: all.map((x) => ({ note: x.note, index: x.index, phoneme: x.phoneme, start: at(x.start), end: at(x.end), baseStart: at(x.base_start), baseEnd: at(x.base_end), last: !all.some((y) => (y.note === x.note ? y.index > x.index : Math.abs(y.base_start - x.base_end) < near)), ...(x.unread && { unread: x.unread }) })),
         peaks: s?.peaks ? { at: at(-s.lead), every: Math.round(PEAK * this.#rate) / this.#rate, values: s.peaks } : null,
       };
     }));
