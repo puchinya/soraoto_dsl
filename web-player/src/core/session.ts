@@ -823,7 +823,7 @@ export class Session {
       await this.settle();
       const { made } = this.#state;
       if (!made || errorsOf(made).length) return;
-      const name = midiFilename(this.#title, garageBand);
+      const name = midiFilename(this.#state.made?.song.title ?? "", garageBand);
       this.#services.save(buildMidi(made.song, { garageBand }), name, "audio/midi");
       this.say("ok", made.song.tracks.some((t) => t.clips.length || t.comps.length) ? "status.exportedNoAudio" : "status.exported", { name });
     } catch (e) {
@@ -859,7 +859,7 @@ export class Session {
     } finally { writers.close(); this.#set({ mode: "idle" }); }
   }
   /** The title as the beginning of a file name. */
-  get #file() { return this.#title.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "-"); }
+  get #file() { return (this.#state.made?.song.title || "soraoto").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "-"); }
 
   /** The whole song as one file. What the reader does not choose is as the song says. `zip` puts it into a ZIP that makes it smaller. */
   render(choice: FileChoice & { zip: boolean }) {
