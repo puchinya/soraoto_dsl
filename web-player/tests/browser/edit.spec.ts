@@ -439,10 +439,10 @@ test("bars repeat and get a name, in the piano roll and with drums", async ({ pa
   await button(page, "Variables").click(); await item(page, /^Make bars/); await answer(page, ["beat", "1", "2"], "Make a variable");
   await has(page, /let beat = drums \{\s+@16\s+Kick: x\.{15} \| % \|\s+Snare: /, "bar 1..2 { $beat }");
   const grid = (await page.locator(".roll").boundingBox())!;
-  await page.mouse.click(grid.x + 96 + 5, grid.y + 41); await item(page, /^Turn the variable/);
+  await page.mouse.click(grid.x + 116 + 5, grid.y + 41); await item(page, /^Turn the variable/);
   await expect.poll(() => text(page)).not.toContain("$beat");
   await write(page, SONG); await clip(page, "A/Drums").click();
-  await page.locator(".roll").click({ button: "right", position: { x: 96 + 250, y: 90 } }); await item(page, "Change only bar 2");
+  await page.locator(".roll").click({ button: "right", position: { x: 116 + 250, y: 90 } }); await item(page, "Change only bar 2");
   await has(page, /bar 2 \{ @16 Kick: /);
 });
 
@@ -496,4 +496,68 @@ test("a control moves with an LFO, then with an envelope", async ({ page }) => {
   await has(page, /sustain: 0\.2 {2}release: 300ms\s*\} \}/);
   await field(card, "Modulation source", "lfo");
   await has(page, "sound.filter_cutoff: 2khz { lfo: sine  rate: 1/4 }");
+});
+
+test("a finger that stays opens the menu, and only that", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium plays a phone here");
+  // An iPhone sends no `contextmenu`, so the page takes the time. The touches are those of the browser, with the click that follows a tap.
+  const context = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, locale: "en-US", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1" });
+  try {
+    const page = await context.newPage(), touch = await context.newCDPSession(page), menu = page.getByRole("menu"), problems: string[] = []; page.on("pageerror", (e) => problems.push(e.message)); page.setDefaultTimeout(5000);
+    const hold = async (at: Locator, { x = 20, y = 12, ms = 700, by = 0 } = {}) => {
+      await at.scrollIntoViewIfNeeded(); const b = (await at.boundingBox())!, p = { x: b.x + x, y: b.y + y };
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] });
+      for (let i = 1; by && i <= 5; i++) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: p.x, y: p.y + (by * i) / 5 }] });
+      await page.waitForTimeout(ms); await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await page.waitForTimeout(60);
+    };
+    await page.goto("./"); await page.locator("#newSong").click(); await expect(clip(page, "A/Keys")).toBeVisible();
+    const before = await text(page), head = (name: string) => page.locator(`.column[data-channel="${name}"]`);
+    // The head of a track, and back.
+    await hold(head("Keys")); await expect(menu).toHaveCount(1); await item(page, /^Delete Keys/); await expect(head("Keys")).toHaveCount(0);
+    await page.locator("#undoBtn").click(); await expect(head("Keys")).toHaveCount(1); expect(await text(page)).toBe(before);
+    // An empty cell gets no clip from the finger that goes up.
+    await hold(clip(page, "A/Keys")); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape"); await expect(page.locator(".dock")).toHaveCount(0); expect(await text(page)).toBe(before);
+    // A short touch, and one that moves, are what they were.
+    await hold(head("Keys"), { by: 60 }); await expect(menu).toHaveCount(0);
+    await hold(head("Keys"), { ms: 80 }); await expect(menu).toHaveCount(0);
+    // The buttons for it, where all tabs still fit.
+    for (const width of [390, 320]) { await page.setViewportSize({ width, height: 780 }); await expect(page.locator("#trackMore")).toBeInViewport({ ratio: 1 }); await expect(page.locator("[data-tab=chords]")).toBeInViewport({ ratio: 1 }); }
+    await page.setViewportSize({ width: 390, height: 780 });
+    for (const name of ["route", "track", "sound"]) { await tab(page, name); await expect(page.locator("#trackMore")).toBeVisible(); }
+    await page.locator("#trackMore").tap(); await item(page, /^Delete Keys/); await page.locator("#undoBtn").click(); expect(await text(page)).toBe(before);
+    // A knob.
+    await tab(page, "sound"); await hold(page.locator(".dock .kn, .dock .ui-canvas canvas").first(), { x: 30, y: 30 }); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape"); expect(await text(page)).toBe(before);
+    // The piano roll: its rows, and the keys beside them.
+    await page.locator("[data-screen=sections]").tap(); await clip(page, "A/Keys").tap(); await button(page, "With notes").tap();
+    const roll = page.getByRole("application", { name: "Piano roll" }), empty = await text(page);
+    await hold(roll, { x: 150, y: 160 }); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape"); expect(await text(page)).toBe(empty);
+    await hold(roll, { x: 15, y: 160 }); await expect(menu).toHaveCount(0);
+    await hold(roll, { x: 150, y: 160, ms: 60 }); expect(await text(page)).not.toBe(empty);
+    // The rows of a drum grid, by the button beside the name.
+    await page.locator("[data-screen=sections]").tap(); await clip(page, "A/Drums").tap(); await item(page, "With drums");
+    const grid = page.getByRole("application", { name: "Drum grid" }), rows = page.locator("[data-drum]"), drums = await text(page), many = await rows.count(), first = rows.first().getByRole("button");
+    expect((await first.boundingBox())!.height).toBeGreaterThanOrEqual(34);
+    await hold(grid, { x: 160, y: 50 }); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape"); expect(await text(page)).toBe(drums);
+    await hold(grid, { x: 20, y: 50 }); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape");
+    await first.tap(); await item(page, /^Delete the row/); await expect(rows).toHaveCount(many - 1); await page.locator("#undoBtn").click(); expect(await text(page)).toBe(drums);
+    // The mixer: a strip, but not its slider.
+    await page.locator("[data-screen=mixer]").tap(); await hold(page.locator(".ch[data-channel=Keys] .nm")); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape");
+    await hold(page.locator(".ch[data-channel=Keys] .low input[type=range]"), { x: 5, y: 40 }); await expect(menu).toHaveCount(0);
+    expect(problems).toEqual([]);
+  } finally { await context.close(); }
+});
+
+test("a device that sends the event itself opens one menu", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium plays a phone here");
+  const context = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, locale: "en-US", userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36" });
+  try {
+    const page = await context.newPage(), touch = await context.newCDPSession(page), menu = page.getByRole("menu");
+    const hold = async (at: Locator, x: number, y: number) => { const b = (await at.boundingBox())!; await touch.send("Input.synthesizeTapGesture", { x: b.x + x, y: b.y + y, duration: 1200, gestureSourceType: "touch" }); await page.waitForTimeout(60); };
+    await page.addInitScript(() => { (window as any).asked = 0; addEventListener("contextmenu", () => { (window as any).asked++; }, true); });
+    await page.goto("./"); await page.locator("#newSong").click(); await expect(clip(page, "A/Keys")).toBeVisible();
+    await hold(clip(page, "A/Keys"), 20, 12); await expect(menu).toHaveCount(1); expect(await page.evaluate(() => (window as any).asked)).toBe(1); await page.keyboard.press("Escape");
+    await clip(page, "A/Keys").tap(); await button(page, "With notes").tap(); const roll = page.getByRole("application", { name: "Piano roll" }), empty = await text(page);
+    await hold(roll, 150, 160); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape"); expect(await text(page)).toBe(empty);
+    await hold(roll, 15, 160); await expect(menu).toHaveCount(0);
+  } finally { await context.close(); }
 });

@@ -129,7 +129,7 @@ try {
     const HEAD = 34, ROW = { drum: 26, note: 13 };
     await list(true); await button(t.song.new).first().click(); await page.waitForTimeout(800); await list(false);
     await song(without(whole, keys, bass, lead, chords, newer).replace(/loop \{\n([\s\S]*?)\n {4}\}/, "$1").replace(/(Kick|Snare|Hat): *(\S+) \|/g, "$1: $2 | _ | _ | _ | _ | _ | _ | _ |")); await source(false); await clip("Drums").click();
-    const row = async (n: number): Promise<Box> => { const b = await boxOf(roll); return { x: b.x + 2, y: b.y + HEAD + n * ROW.drum, width: 96 + 16 * 14, height: ROW.drum }; };
+    const row = async (n: number): Promise<Box> => { const b = await boxOf(roll); return { x: b.x + 2, y: b.y + HEAD + n * ROW.drum, width: 116 + 16 * 14, height: ROW.drum }; };
     await roll.waitFor();
     await shot("drums", { crop: { x: 0, y: 55, width: 900, height: 560 }, marks: [[1, clip("Drums"), "right"], [3, await row(0), "right"], [4, await row(1), "right"], [5, await row(2), "right"]] });
 

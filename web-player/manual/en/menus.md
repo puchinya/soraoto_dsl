@@ -1,6 +1,6 @@
 # Buttons and menus
 
-All buttons on the screen, and the menus that open with a right click. For a map of the screen, see [Find your way around the screen](screen.md).
+All buttons on the screen, and the menus that open with a right click. On a phone or tablet, [touch and hold](screen.md#touch) instead. For a map of the screen, see [Find your way around the screen](screen.md).
 
 ## The top bar {#top}
 
@@ -72,7 +72,7 @@ Right-click the name of a section.
 
 ## The menu of a track {#track}
 
-Right-click the head of a track. Buses and the master have the menu, too.
+Right-click the head of a track, or click :icon-dots: in **Sound and effects**, **Routing** or **Track settings** in the editor. Buses and the master have the menu, too.
 
 | Entry | What it does |
 |---|---|

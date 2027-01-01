@@ -21,7 +21,8 @@ import { type Hands, hands, useOrigin } from "./origin.ts";
 import { look } from "./theme.ts";
 
 const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions(), origin = useOrigin(), blocks = useBlocks(), roll = ref<InstanceType<typeof RollBox>>();
-const ROW = 26, LEFT = 96, CELLS = ["x", "X", "g", "o", "c", "r", "f"] as const, brush = ref(files.settings.cell), zoom = ref(56), cursor = ref({ row: 0, step: 0 }), keyed = ref(false);
+/** Rows are higher for fingers, which also need larger buttons. */
+const TOUCH = matchMedia("(pointer:coarse)").matches, ROW = TOUCH ? 36 : 26, LEFT = TOUCH ? 130 : 116, CELLS = ["x", "X", "g", "o", "c", "r", "f"] as const, brush = ref(files.settings.cell), zoom = ref(56), cursor = ref({ row: 0, step: 0 }), keyed = ref(false);
 const bars = computed(() => desk.barsOf(desk.section)), size = computed(() => desk.barSize()), read = (source: string, file: File) => new Drums(source, file, { section: desk.section, track: desk.channel, bars: bars.value });
 const grid = computed(() => { try { return { drums: read(desk.source, desk.file), reason: null }; } catch (e) { return { drums: null, reason: e instanceof Refused ? e : new Refused("cannot") }; } });
 const lanes = computed(() => grid.value.drums?.lanes ?? []), steps = computed(() => grid.value.drums?.steps ?? 16), total = computed(() => steps.value * bars.value), cellWidth = computed(() => (size.value * zoom.value) / steps.value);
@@ -33,7 +34,10 @@ const cellAt = (row: number, step: number) => lanes.value[row]?.bars[Math.floor(
 /** Steps that the pointer went over and that are not written yet. */
 const fresh = shallowRef<{ row: number; steps: ReadonlySet<number>; cell: string } | null>(null);
 const HEIGHT: Record<string, number> = { X: 1, x: 0.78, g: 0.45, o: 0.78, c: 0.78, r: 0.78, f: 0.78 };
+/** Where the buttons of the lanes stand. They go with the rows, but not over the ruler. */
+const heads = ref({ y: 0, top: 0, height: 0 });
 function paint(c: CanvasRenderingContext2D, s: Seen) {
+  if (heads.value.y !== s.y || heads.value.top !== s.top || heads.value.height !== s.height) heads.value = { y: s.y, top: s.top, height: s.height };
   const l = look.value, w = cellWidth.value, hue = desk.color(desk.channel), from = Math.max(0, Math.floor(s.x / w)), to = Math.min(total.value, Math.ceil((s.x + s.width) / w)), chosen = store.chosen;
   heard.value.forEach((name, row) => {
     const y = row * ROW;
@@ -79,7 +83,7 @@ function down(e: PointerEvent) {
   const first = Math.floor(s.x / cellWidth.value);
   if (first < 0 || first >= total.value) return;
   const bar = lanes.value[row].bars[Math.floor(first / steps.value)];
-  if (!bar) { void fill(row, first); return; }
+  if (!bar) { roll.value!.drag(e, () => {}, (_, done) => { if (done) void fill(row, first); }); return; }
   const cell = cellAt(row, first) === brush.value ? "." : brush.value;
   if (cell !== ".") void hear.drum(desk.channel, lane);
   fresh.value = { row, steps: new Set([first]), cell };
@@ -95,14 +99,17 @@ function key(e: KeyboardEvent) {
   else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); if (keyed.value) void edit(c.row, new Set([c.step]), "."); }
   else if ((CELLS as readonly string[]).includes(e.key)) { e.preventDefault(); e.stopPropagation(); brush.value = e.key; }
 }
+const laneEntries = (name: string) => [
+  { label: t("drums.listen", { name }), icon: "listen" as const, run: () => void hear.drum(desk.channel, name) },
+  { label: t("drums.removeLane", { name }), red: true, run: () => void desk.edit((a, b) => read(a, b).removeLane(name)) },
+];
 function menu(e: MouseEvent) {
   const s = roll.value!.spot(e), row = Math.floor(s.y / ROW), lane = lanes.value[row], bar = Math.floor(s.x / zoom.value / size.value);
   if (!lane) return;
   const at = lane.bars[bar], band = roll.value!.bandAt(e);
   if (band) { desk.openMenu(e, blocks.menu(band.mark)); return; }
   desk.openMenu(e, [
-    { label: t("drums.listen", { name: lane.name }), icon: "listen", run: () => void hear.drum(desk.channel, lane.name) },
-    { label: t("drums.removeLane", { name: lane.name }), red: true, run: () => void desk.edit((a, b) => read(a, b).removeLane(lane.name)) },
+    ...laneEntries(lane.name),
     ...(s.area === "rows" && at && (at.fragment || at.shared > 1) ? [null, ...origin.entries(bar, at.fragment)] : []),
     ...(s.area === "names" ? [] : [null, ...blocks.entries(bar)]),
   ]);
@@ -137,7 +144,9 @@ onUnmounted(() => { if (hands.now === mine) hands.now = null; });
     <div v-if="grid.reason && !played.length" class="empty"><p>{{ t("clip.none", { section: desk.section, track: desk.channel }) }}</p><button type="button" class="go" @click="actions.newClip(desk.section, desk.channel, true)">{{ t("clip.make") }}</button><button type="button" @click="desk.tab = 'clip'">{{ t("clip.other") }}</button></div>
     <div v-else class="roll-side">
       <div v-if="grid.reason" class="note"><span>{{ t("notes.played", { track: desk.channel }) }}</span><button type="button" @click="desk.tab = 'clip'">{{ t("notes.howMade") }}</button></div>
-      <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :bands="bands" :height="Math.max(1, heard.length) * ROW" :left="LEFT" :paint="paint" :label="t('drums.grid')" @down="down" @turn="zoom = $event" @band="(e, b) => desk.openMenu(e, blocks.menu(b.mark))" @contextmenu.prevent="menu" @keydown="key" />
+      <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :bands="bands" :height="Math.max(1, heard.length) * ROW" :left="LEFT" :paint="paint" :label="t('drums.grid')" @down="down" @turn="zoom = $event" @band="(e, b) => desk.openMenu(e, blocks.menu(b.mark))" @contextmenu.prevent="menu" @keydown="key">
+        <div v-if="lanes.length" class="lane-heads" :style="{ top: `${heads.top}px`, width: `${LEFT - 1}px`, height: `${heads.height}px` }"><div :style="{ transform: `translateY(${-heads.y}px)` }"><div v-for="l in lanes" :key="l.name" :style="{ height: `${ROW}px` }" :data-drum="l.name"><IconButton small icon="dots" :label="t('menu.of', { name: l.name })" aria-haspopup="menu" @pointerdown.stop @keydown.stop @click="desk.openMenu($event.currentTarget as HTMLElement, laneEntries(l.name))" /></div></div></div>
+      </RollBox>
     </div>
   </div>
   <span class="sr" aria-live="polite">{{ spoken }}</span>

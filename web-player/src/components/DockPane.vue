@@ -23,6 +23,8 @@ import { useAudio } from "./audioActions.ts";
 import { clipsOf } from "../edit/audio.ts";
 import { takesOf } from "../edit/takes.ts";
 
+/** The editors that belong to a track as a whole offer its menu. */
+const WHOLE: readonly Tab[] = ["sound", "route", "track"];
 const emit = defineEmits<{ close: [] }>();
 const { t } = useI18n(), desk = useDesk(), store = useSession(), actions = useActions(), audio = useAudio(), PANELS: Record<Exclude<Tab, "notes">, Component> = { clip: ClipPanel, sound: SoundPanel, route: RoutePanel, automation: AutomationPanel, track: TrackPanel, section: SectionPanel, chords: ChordPanel, record: RecordPanel }, tabs = computed(() => TABS.filter((x) => x !== "record" || desk.linear.has(desk.channel)));
 /** Notes, drums and singing have pages of their own. */
@@ -37,7 +39,7 @@ function keys(e: KeyboardEvent) { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.
 
 <template>
   <section class="dock" :aria-label="t('tabs.label')">
-    <div class="head"><div class="seg" role="tablist" @keydown="keys"><IconButton v-for="x in tabs" :key="x" :icon="x === 'record' ? 'mic' : x" :label="wordOf(x)" role="tab" :aria-selected="desk.tab === x" :tabindex="desk.tab === x ? 0 : -1" :pressed="desk.tab === x" :data-tab="x" @click="desk.tab = x" /></div><b class="about" :style="{ '--c': desk.color(desk.channel) }">{{ wordOf(desk.tab) }}</b><span class="dim">{{ about }}</span><div v-if="desk.tab === 'notes' && both" class="seg pair" role="group" :aria-label="t('takes.pair')"><button v-for="x in [false, true]" :key="String(x)" type="button" :aria-pressed="clips === x" @click="clips = x">{{ t(x ? "takes.clips" : "takes.title") }}</button></div><HelpButton :of="topic" :name="wordOf(desk.tab)" /><span class="sp" /><IconButton v-if="!desk.upright" id="dockClose" small icon="close" :label="t('areas.hideDock')" @click="emit('close')" /></div>
+    <div class="head"><div class="seg" role="tablist" @keydown="keys"><IconButton v-for="x in tabs" :key="x" :icon="x === 'record' ? 'mic' : x" :label="wordOf(x)" role="tab" :aria-selected="desk.tab === x" :tabindex="desk.tab === x ? 0 : -1" :pressed="desk.tab === x" :data-tab="x" @click="desk.tab = x" /></div><b class="about" :style="{ '--c': desk.color(desk.channel) }">{{ wordOf(desk.tab) }}</b><span class="dim">{{ about }}</span><div v-if="desk.tab === 'notes' && both" class="seg pair" role="group" :aria-label="t('takes.pair')"><button v-for="x in [false, true]" :key="String(x)" type="button" :aria-pressed="clips === x" @click="clips = x">{{ t(x ? "takes.clips" : "takes.title") }}</button></div><HelpButton :of="topic" :name="wordOf(desk.tab)" /><IconButton v-if="WHOLE.includes(desk.tab) && desk.channels.some((c) => c.name === desk.channel)" id="trackMore" small icon="dots" :label="t('menu.of', { name: desk.channel === 'master' ? t('kinds.master') : desk.channel })" aria-haspopup="menu" @click="actions.channelMenu(desk.channel, $event.currentTarget as HTMLElement)" /><span class="sp" /><IconButton v-if="!desk.upright" id="dockClose" small icon="close" :label="t('areas.hideDock')" @click="emit('close')" /></div>
     <div v-if="!store.document" class="empty">{{ t("explorer.choose") }}</div>
     <template v-else-if="desk.tab === 'notes'">
       <div v-if="!isTrack" class="empty">{{ t("clip.noTrack") }}</div>
