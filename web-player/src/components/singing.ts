@@ -11,7 +11,7 @@ import { OFFSETS } from "../edit/phonemes.ts";
 import { applied } from "../edit/check.ts";
 import type { Change } from "../edit/text.ts";
 import { channelOf, walk } from "../edit/tree.ts";
-import { type Around, type Sung, shift, sing, typed, versesOf, wordsOf } from "../edit/words.ts";
+import { type Around, type Sung, shift, sing, facesOf, typed, versesOf, wordsOf } from "../edit/words.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { i18n } from "../i18n/index.ts";
@@ -97,14 +97,19 @@ export function useSinging({ list, events, voice }: Page) {
     all.forEach(({ n, u }, i) => {
       const x = n.at.value * zoom, next = all[i + 1]?.n.at.value ?? Infinity, w = Math.min(next * zoom - x, Math.max(n.length.value * zoom, 60));
       if (x > s.x + s.width || x + Math.max(w, n.length.value * zoom) < s.x) return;
-      const from = typing.value, coming = from !== null && draft.value.length > 1 && i >= from && i < from + draft.value.length ? draft.value[i - from] : undefined, word = coming ?? words.value.notes[i]?.shown;
-      if (!word) return;
+      const from = typing.value, coming = from !== null && draft.value.length > 1 && i >= from && i < from + draft.value.length ? draft.value[i - from] : undefined, own = words.value.notes[i], word = coming !== undefined ? { kind: coming.startsWith("_") ? "hold" : "unit", ...facesOf(coming) } : own;
+      if (!word || word.kind === "skip") return;
       const middle = y(n.pitches.at(-1) ?? u.pitch), long = n.length.value * zoom;
       // A long word goes on beside its note, in the color of the screen.
       for (const [from, to, color] of [[0, Math.min(w, long), ink(n)], [long, w, hue]] as const) {
         if (to <= from) continue;
         c.save(); c.beginPath(); c.rect(x + from, middle - row / 2, to - from, row); c.clip();
-        c.globalAlpha = coming ? 0.6 : 1; c.fillStyle = color; c.font = "600 12px system-ui, sans-serif"; c.fillText(word.startsWith("_") ? "-" : word, x + 4, middle + 1); c.restore();
+        c.globalAlpha = coming ? 0.6 : 1; c.fillStyle = color;
+        const text = word.kind === "hold" ? "-" : word.surface, say = (what: string, size: number, y: number) => { c.font = `600 ${size}px system-ui, sans-serif`; c.fillText(what, x + 4, y); };
+        if (word.reading === null) say(text, 12, middle + 1); else { say(word.reading, 10, middle - 8); say(text, 12, middle + 6); }
+        // It goes on with the letters of the note before.
+        if (word.reading !== null && !text && !from) for (let dot = middle - row / 2 + 4; dot < middle + row / 2 - 4; dot += 4) c.fillRect(x + 1, dot, 1.5, 2);
+        c.restore();
       }
     });
     c.save();

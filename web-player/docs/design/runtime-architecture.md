@@ -32,6 +32,7 @@
 | `src/core/sync/` | 同期の手順、Google Drive、鍵 |
 | `src/core/song.ts` | 曲のコンパイルとplanの作成。Nodeの試験と測定も使う |
 | `src/core/timing.ts`、`shape.ts` | 位置と時刻の計算、クリップの絵の元 |
+| `src/core/lyrics.ts` | 表示用の歌詞の行と、歌った割合 |
 | `src/core/player.ts` | 曲の読み込み、再生の操作、音声の描画 |
 | `src/core/material/` | 曲の素材。取り込みと復号(`coder.ts`)、サンプルレートの変換(`resample.ts`)、伸縮・移調・フォルマント(`change.ts`)、同じ音を1回だけ作る管理(`materials.ts`)。重い計算は`coder.worker.ts`で行う |
 | `src/core/audition.ts`、`alone.ts`、`clicks.ts`、`loudness.ts` | 音符と音源の試聴、オーディオクリップの試聴、メトロノームと数え、ラウドネス |

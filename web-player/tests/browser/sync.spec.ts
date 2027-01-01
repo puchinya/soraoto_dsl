@@ -260,8 +260,8 @@ test("files come from Google Drive: not connected, connected, and after the key 
   await context.unroute("https://apis.google.com/js/api.js"); await context.route("https://apis.google.com/js/api.js", (route) => route.fulfill({ contentType: "text/javascript", body: PICKER(drive.of("song").map((f) => ({ id: f.id, name: `own ${f.name}` })).concat([...drive.files.values()].filter((f) => f.id.startsWith("p")))) }));
   await choose(page, () => page.locator(".explorer .line").nth(1).click(), ["own Picked.soraoto"]);
   await expect(page.locator("#tempo")).toHaveValue("77"); await expect(page.locator("[data-song]")).toHaveCount(2); await expect(page.locator("#status")).toContainText("synced already");
-  // Closing the window without a choice changes nothing.
-  await page.locator(".explorer .line").nth(1).click(); const [window] = await Promise.all([page.waitForEvent("popup"), page.getByRole("menuitem", { name: "From Google Drive…" }).click()]); await Promise.all([window.waitForEvent("close"), window.getByRole("button", { name: "Cancel" }).click()]);
+  // Closing the window without a choice changes nothing. The window can be gone before the click is over; what counts is that it closes.
+  await page.locator(".explorer .line").nth(1).click(); const [window] = await Promise.all([page.waitForEvent("popup"), page.getByRole("menuitem", { name: "From Google Drive…" }).click()]); await Promise.all([window.waitForEvent("close"), window.getByRole("button", { name: "Cancel" }).click().catch((e: Error) => { if (!/has been closed/.test(e.message)) throw e; })]);
   // The key ended: the window gets another one by itself.
   drive.keys.clear(); await tempo(page, "78"); await mode(page, "again"); drive.keys.add("key");
   await page.locator("[data-shows=plugins]").click();

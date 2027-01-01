@@ -675,7 +675,11 @@
               "発音",
               "音素",
               "子音",
-              "タイミング"
+              "タイミング",
+              "ふりがな",
+              "読み",
+              "カラオケ",
+              "字幕"
             ],
             "en": [
               "vocal",
@@ -686,7 +690,11 @@
               "voicevox",
               "phoneme",
               "consonant",
-              "timing"
+              "timing",
+              "karaoke",
+              "subtitles",
+              "reading",
+              "furigana"
             ]
           }
         },

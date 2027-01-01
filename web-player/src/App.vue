@@ -4,6 +4,8 @@ import { useI18n } from "vue-i18n";
 import { midi, recorder, session } from "./core/page.ts";
 import AgentQuestion from "./components/AgentQuestion.vue";
 import AskDialog from "./components/AskDialog.vue";
+import LyricsStrip from "./components/LyricsStrip.vue";
+import LyricsView from "./components/LyricsView.vue";
 import LeftDialog from "./components/LeftDialog.vue";
 import DefinitionsView from "./components/DefinitionsView.vue";
 import DockPane from "./components/DockPane.vue";
@@ -50,6 +52,8 @@ function toggle(area: "source" | "plugins") {
   else void desk.device({ source: !files.device.source });
 }
 const covered = computed(() => desk.dock && desk.tight);
+/** The line of the words under every screen. A phone has no room for it. */
+const words = computed(() => files.device.words && !desk.tight && !desk.lyrics && desk.singers.length > 0);
 function closeDock() { desk.dock = false; void nextTick(() => document.getElementById("dockBtn")?.focus()); }
 watch(small, (now) => { if (now && files.device.explorer) void desk.device({ explorer: false }); }, { immediate: true });
 // The borders. Only the end of a move is kept.
@@ -63,23 +67,25 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
 </script>
 
 <template>
-  <div id="appRoot" class="app" :class="{ upright: desk.upright, side: files.device.explorer, helped: desk.help !== null }" :inert="small && desk.help !== null" :aria-busy="store.busy" :data-mode="state.mode" :data-tail="state.tail" @dragover="hovering" @drop="dropped">
-    <ExplorerPane v-if="files.device.explorer" /><div v-if="files.device.explorer" class="shade" @click="desk.device({ explorer: false })" />
-    <TopBar :source="showSource" :plugins="showPlugins" @toggle="toggle" />
+  <div id="appRoot" class="app" :class="{ upright: desk.upright, side: files.device.explorer, helped: desk.help !== null, worded: words }" :inert="small && desk.help !== null" :aria-busy="store.busy" :data-mode="state.mode" :data-tail="state.tail" @dragover="hovering" @drop="dropped">
+    <ExplorerPane v-if="files.device.explorer" :inert="desk.only" /><div v-if="files.device.explorer" class="shade" @click="desk.device({ explorer: false })" />
+    <TopBar :inert="desk.only" :source="showSource" :plugins="showPlugins" @toggle="toggle" />
     <main :style="{ '--code': `${width}px`, '--top': `calc((100% - 48px) * ${height / 100})`, '--part': height / 100 }" :class="{ code: showSource && !small, browser: showPlugins && !small }">
-      <div v-if="showSource" class="source-box"><SourcePane ref="source" /><SplitBar v-if="!small" upright :label="t('areas.sourceWidth')" :value="width" @move="moveCode" @step="code = between(width + $event * 20, 200, 1200)" @end="keep" @reset="desk.device({ code: 380 })" /></div>
+      <div v-if="showSource" class="source-box" :inert="desk.only"><SourcePane ref="source" /><SplitBar v-if="!small" upright :label="t('areas.sourceWidth')" :value="width" @move="moveCode" @step="code = between(width + $event * 20, 200, 1200)" @end="keep" @reset="desk.device({ code: 380 })" /></div>
       <section v-show="showWork" ref="work" class="work" :class="{ alone: !desk.dock, over: covered }">
-        <OrderBar :inert="covered" />
-        <component :is="desk.view === 'sections' && files.device.arrange === 'timeline' ? TimelineView : VIEWS[desk.view]" :inert="covered" />
+        <OrderBar :inert="covered || desk.only" />
+        <LyricsView v-if="desk.lyrics" :inert="covered" />
+        <component v-else :is="desk.view === 'sections' && files.device.arrange === 'timeline' ? TimelineView : VIEWS[desk.view]" :inert="covered" />
         <SplitBar v-if="desk.dock && !desk.tight" class="between" :label="t('areas.height')" :value="height" @move="moveTop" @step="top = between(height + $event * 3, 12, 85)" @end="keep" @reset="desk.device({ top: 46 })" />
-        <DockPane v-if="desk.dock" @close="closeDock" />
+        <DockPane v-if="desk.dock" :inert="desk.only" @close="closeDock" />
       </section>
-      <PluginBrowser v-if="showPlugins" />
+      <PluginBrowser v-if="showPlugins" :inert="desk.only" />
     </main>
     <NewsBanner :source="showSource" />
     <AgentQuestion />
-    <StatusBar @go="(from, to) => source?.go(from, to)" />
-    <ScreenTabs v-if="desk.upright" />
+    <LyricsStrip v-if="words" />
+    <StatusBar :inert="desk.only" @go="(from, to) => source?.go(from, to)" />
+    <ScreenTabs v-if="desk.upright" :inert="desk.only" />
     <WelcomeScreen v-if="desk.welcome" />
     <div v-if="store.busy" id="busyOverlay" class="busy" role="status"><div><span class="spinner" />{{ t(state.doing.key, state.doing.values ?? {}) }}</div></div>
     <SettingsDialog /><ServerDialog /><HistoryDialog /><ExportDialog /><LeftDialog /><AskDialog /><MenuPopup />

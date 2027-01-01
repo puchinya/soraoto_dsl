@@ -63,7 +63,7 @@ jobs:
       matrix:
         browser: [chrome, firefox]
         # Two halves that take about as long. Within one, the tests run one after another: songs that play at once stutter.
-        projects: [play plugin sync page manual, unshared edit audio singing voices]
+        projects: [play plugin sync page manual, unshared edit audio singing lyrics voices]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
