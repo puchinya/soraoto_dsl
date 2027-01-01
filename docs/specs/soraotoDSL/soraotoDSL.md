@@ -1,4 +1,4 @@
-# soraotoDSL 仕様
+# Soraoto DSL 仕様
 
 **版:** Draft v0.5  
 **状態:** 相互運用に必要な定義を備えた規範の設計草案  
@@ -7,7 +7,7 @@
 **WASM Plugin ABI:** `1.0`  
 **VSTの機能の目標:** `VST 3.8.1`
 
-soraotoDSL は作曲・アレンジ・演奏表現・歌詞・DAW構造・オートメーション・
+Soraoto DSL は作曲・アレンジ・演奏表現・歌詞・DAW構造・オートメーション・
 compile-time Component・realtime/offline WASM Plugin を同一Project IRへ統合するDSL。
 
 ## 正となるソース
@@ -135,7 +135,7 @@ import plugin MySynth from "./plugins/my-synth.wasm"
 ```text
 音源:
     SoraotoSynth
-    DrumMachine
+    SoraotoDrums
 
 エフェクト:
     Gain

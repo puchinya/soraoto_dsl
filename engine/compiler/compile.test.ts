@@ -89,7 +89,7 @@ const [good, macros] = under("### 67.1.1"), [wrong] = under("### 67.1.3"), [orde
 }
 {
   // §67.1.4: which notes change their names, and with them their random parts
-  const song = (a: string, b = "@4 c4 d e f | g4 a b c5 | c5 b4 a g |", kick = "x...x...x...x... |") => `track Lead { sound: SoraotoSynth.ep_keys humanize { timing: 9ms velocity: 0.1 seed: 7 } }\ntrack Drums { sound: DrumMachine }\nsection A 4 { Lead { voice X { ${b} } voice Y { ${a} } } Drums { Kick: ${kick} Hat: x.x.x.x.x.x.x.x. | } }`;
+  const song = (a: string, b = "@4 c4 d e f | g4 a b c5 | c5 b4 a g |", kick = "x...x...x...x... |") => `track Lead { sound: SoraotoSynth.ep_keys humanize { timing: 9ms velocity: 0.1 seed: 7 } }\ntrack Drums { sound: SoraotoDrums }\nsection A 4 { Lead { voice X { ${b} } voice Y { ${a} } } Drums { Kick: ${kick} Hat: x.x.x.x.x.x.x.x. | } }`;
   const names = (s: string, t: string) => new Map(track(build(s).song, t).events.map((e) => [e.id.hex, `${round(e.start.value * 1e4)}`]));
   const changed = (s: string, t = "Lead") => { const old = names(song("c3:4 |"), t), now = names(s, t); return [...now.keys()].filter((k) => !old.has(k)).length; }, bars = "@4 c4 d e f | g4 a b c5 | c5 b4 a g |";
   is("§67.1.4 spaces and comments change nothing", changed(song("c3:4 |", ` /* x */ ${bars.replaceAll(" ", "\n ")}`)), 0);
@@ -116,7 +116,7 @@ is("a note that lasts into the next section stops at the same key", (() => { con
 is("two units before the first note", lead("{ @2 @8 c4*8 | }")[0], "warning @2: Another one before the first note takes its place");
 is("the pickup of the first section starts the song early", (() => { const { song } = build(`${LEAD}section A 1 { Lead { pickup { @8 g3 b } c4:4 | } }`); return [song.start.value, song.end.value, ...track(song, "Lead").events.map(note)]; })(), [-1, 4, "G3 -1 0.5 0.65", "B3 -0.5 0.5 0.65", "C4 0 4 0.65"]);
 {
-  const { song, diagnostics } = build("track Drums { sound: DrumMachine }\nlet groove = { Kick: x...x...x...x... | Snare: ....X.......X... | }\nsection A 1 { Drums { $groove Snare: ....r.......f... | } }\nsection B 1 { Drums { !f Hat: x.o.c.g......... | } }");
+  const { song, diagnostics } = build("track Drums { sound: SoraotoDrums }\nlet groove = { Kick: x...x...x...x... | Snare: ....X.......X... | }\nsection A 1 { Drums { $groove Snare: ....r.......f... | } }\nsection B 1 { Drums { !f Hat: x.o.c.g......... | } }");
   is("drums have no error", diagnostics, []);
   is("drum cells", track(song, "Drums").events.map(note), ["Kick 0 0.25 0.8", "Kick 1 0.25 0.8", "Snare 1 0.125 0.75", "Snare 1.125 0.125 0.75", "Kick 2 0.25 0.8", "Snare 2.96 0.04 0.5", "Kick 3 0.25 0.8", "Snare 3 0.25 0.8", "Hat 4 0.25 1", "Hat 4.5 0.25 1", "Hat 5 0.25 1", "Hat 5.5 0.25 0.458"]);
   is("the hat says whether it is open", track(song, "Drums").events.slice(-4).map((e) => `${e.hit} ${e.articulation}`), ["normal closed", "open open", "closed closed", "ghost closed"]);
@@ -173,7 +173,7 @@ section A 1 { let b = curve { 0st -> 2st } G { @8 e4 g a{ string: 3 } b{ techniq
 is("places on the strings that cannot be", [["guitar", "c2:4"], ["guitar", "e4:4{ string: 1 fret: 3 }"], ["harp", "c4{ technique: gliss }:4"]].slice(0, 2).map(([f, n]) => errors(`track Lead { sound: SoraotoSynth.ep_keys performance: ${f} }\nsection A 1 { Lead { ${n} | } }`).map((e) => e.split(": ").at(-1))), [["This note cannot be played on these strings"], ["This place on the strings gives another pitch"]]);
 
 // Channels
-const BAND = `instrument Piano { sound: SoraotoSynth.concert_grand gain: -2db }\ngroup Band { gain: -1db effects { Compressor } apply: Transpose(12st)\n track R { sound: Piano }\n track L { sound: Piano }\n track Bass { sound: SoraotoSynth.ep_keys duck { Drums.Kick: -8db { attack: 5ms } } modulate { sound.filter_cutoff: 100hz { lfo: sine rate: 1/4 } } } }\ntrack Drums { sound: DrumMachine send { FX: -6db } }\ntrack More = Drums { gain: -2db }\nbus FX { effects { StereoDelay { time: 1/8d mode: ping_pong feedback_filter { high_pass: 200hz } } } }\n`, PLAY = "section A 1 { R { c4:4 | } L { c3:4 | } L.sustain: 1 Bass { c2:4 | } Drums { Kick: x...x...x...x... | } }\n";
+const BAND = `instrument Piano { sound: SoraotoSynth.concert_grand gain: -2db }\ngroup Band { gain: -1db effects { Compressor } apply: Transpose(12st)\n track R { sound: Piano }\n track L { sound: Piano }\n track Bass { sound: SoraotoSynth.ep_keys duck { Drums.Kick: -8db { attack: 5ms } } modulate { sound.filter_cutoff: 100hz { lfo: sine rate: 1/4 } } } }\ntrack Drums { sound: SoraotoDrums send { FX: -6db } }\ntrack More = Drums { gain: -2db }\nbus FX { effects { StereoDelay { time: 1/8d mode: ping_pong feedback_filter { high_pass: 200hz } } } }\n`, PLAY = "section A 1 { R { c4:4 | } L { c3:4 | } L.sustain: 1 Bass { c2:4 | } Drums { Kick: x...x...x...x... | } }\n";
 {
   const { song, diagnostics } = build(`${BAND}${PLAY}render Main { format: wav tail_limit: 3s deterministic_dsp: true normalize: overload_only dither: none tracks: [Piano, Bass] }\nexport midi { tracks: [R, L] ppq: 480 }`), bass = channel(song, "Bass");
   is("channels have no error", diagnostics, []);
@@ -197,11 +197,11 @@ is("where stems are taken", [build(`${BAND}${PLAY}render S { tracks: [Drums] tap
 is("what a shared instrument takes from its tracks", errors(BAND.replace("track L { sound: Piano }", "track L { sound: Piano gain: 1db }") + PLAY.replace("L.sustain: 1", "L.pan: 0.5")), ["gain: 1db: L plays the shared instrument Piano. Write gain there", "L.pan: L plays the shared instrument Piano. Write Piano.pan"]);
 is("a sound cannot come back to itself", errors(`bus A { send { B: 0db } }\nbus B { send { A: 0db } }\n${LEAD}section S 1 { Lead { c4:4 | } }`), ["A: 0db: The sound of B would come back to itself through A"]);
 {
-  const drums = (outputs: string, more = "") => `track Drums { sound: DrumMachine.pop outputs { ${outputs} } }\nbus Kicks { }\ngroup Kit { track Lead { sound: SoraotoSynth.ep_keys } }\n${more}section S 1 { Drums { Kick: x...x... | Snare: ..x...x. | } Lead { c4:4 | } }`, last = (outputs: string) => errors(drums(outputs)).map((e) => e.split(": ").at(-1));
+  const drums = (outputs: string, more = "") => `track Drums { sound: SoraotoDrums.pop outputs { ${outputs} } }\nbus Kicks { }\ngroup Kit { track Lead { sound: SoraotoSynth.ep_keys } }\n${more}section S 1 { Drums { Kick: x...x... | Snare: ..x...x. | } Lead { c4:4 | } }`, last = (outputs: string) => errors(drums(outputs)).map((e) => e.split(": ").at(-1));
   is("outputs of an instrument", [errors(drums("kick: Kicks snare: Kit hat: Kit")), channel(build(drums("snare: Kit kick: Kicks")).song, "Drums").outputs.map((o) => [o.output, o.id, o.to])], [[], [["snare", 4, "Kit"], ["kick", 3, "Kicks"]]]);
-  is("outputs that cannot be", ["kik: Kicks", "main: Kicks", "kick: Kicks kick: Kit", "kick: Kiks", "kick: Drums", "kick: Lead"].map(last), [["DrumMachine has no output kik, did you mean kick?"], ["The main output is the sound of Drums itself, so it has no other way"], ["There is another kick"], ["There is no bus or group Kiks, did you mean Kicks?"], ["There is no bus or group Drums"], ["There is no bus or group Lead"]]);
+  is("outputs that cannot be", ["kik: Kicks", "main: Kicks", "kick: Kicks kick: Kit", "kick: Kiks", "kick: Drums", "kick: Lead"].map(last), [["SoraotoDrums has no output kik, did you mean kick?"], ["The main output is the sound of Drums itself, so it has no other way"], ["There is another kick"], ["There is no bus or group Kiks, did you mean Kicks?"], ["There is no bus or group Drums"], ["There is no bus or group Lead"]]);
   const one = (track: string, top = "") => errors(`${top}${track}\nbus B { }\nsection S 1 { T { c4:4 | } }`).map((e) => e.split(": ").at(-1));
-  is("outputs where there are none", [one("track T { sound: SoraotoSynth.ep_keys outputs { kick: B } }"), one("track T { sound: P outputs { kick: B } }", "instrument P { sound: DrumMachine.pop }\n"), one("group G { outputs { kick: B } track T { sound: SoraotoSynth.ep_keys } }"), one("track T { sound: P }", "instrument P { sound: DrumMachine.pop outputs { kick: B } }\n")], [["SoraotoSynth has only one output"], ["T plays the shared instrument P. Write outputs there"], ["A group has no outputs"], []]);
+  is("outputs where there are none", [one("track T { sound: SoraotoSynth.ep_keys outputs { kick: B } }"), one("track T { sound: P outputs { kick: B } }", "instrument P { sound: SoraotoDrums.pop }\n"), one("group G { outputs { kick: B } track T { sound: SoraotoSynth.ep_keys } }"), one("track T { sound: P }", "instrument P { sound: SoraotoDrums.pop outputs { kick: B } }\n")], [["SoraotoSynth has only one output"], ["T plays the shared instrument P. Write outputs there"], ["A group has no outputs"], []]);
   is("a track that begins with one that has outputs", channel(build(drums("kick: Kicks", "track More = Drums { gain: -2db }\n")).song, "More").outputs.map((o) => o.to), ["Kicks"]);
 }
 {
@@ -246,7 +246,7 @@ const sound = (source: string): string => {
     return "";
   } catch (e) { return (e as Error).stack!.split("\n").slice(0, 4).join(" "); }
 };
-const texts = [...exampleTexts().filter((e) => e.valid && ["file", "section"].includes(e.rule)).map((e) => e.text), `${BAND}${PLAY}`, order, good].map((t) => `${LEAD}track Drums { sound: DrumMachine }\ntrack Vocal { sound: SoraotoSynth.ep_keys }\n${t}`);
+const texts = [...exampleTexts().filter((e) => e.valid && ["file", "section"].includes(e.rule)).map((e) => e.text), `${BAND}${PLAY}`, order, good].map((t) => `${LEAD}track Drums { sound: SoraotoDrums }\ntrack Vocal { sound: SoraotoSynth.ep_keys }\n${t}`);
 {
   let bad = "", count = 0;
   const words = texts.flatMap((t) => t.match(/[$\w#.]+|\s+|[^\s\w]/g)!), end = performance.now() + 15_000;

@@ -1,6 +1,6 @@
 # 仕様の索引
 
-[`soraotoDSL/`](soraotoDSL/README.md)は、移植可能なWASM PluginのモデルとABIを含む、soraotoDSLの公開の規範仕様である。
+[`soraotoDSL/`](soraotoDSL/README.md)は、移植可能なWASM PluginのモデルとABIを含む、Soraoto DSLの公開の規範仕様である。
 
 ## 仕様と設計の分担
 
@@ -9,11 +9,11 @@
 
 | 対象 | 仕様 |
 |---|---|
-| soraotoDSL、Project、Component、Plugin ABI | [`soraotoDSL/README.md`](soraotoDSL/README.md) |
+| Soraoto DSL、Project、Component、Plugin ABI | [`soraotoDSL/README.md`](soraotoDSL/README.md) |
 | 再生エンジン | [`engine/playback-engine-spec.md`](engine/playback-engine-spec.md) |
 | 同梱のPluginとエフェクト | [`plugins/README.md`](plugins/README.md) |
 | Web Player | [`../../web-player/docs/specs/README.md`](../../web-player/docs/specs/README.md) |
 
 仕様は、意味の担当ごとに分けている。同じ規則を複数の文書に書かず、`web-player/`の下に実装専用の規範の写しを作らない。
 
-エンジン、Plugin、Web Playerの仕様は共通のsoraotoDSL仕様に従い、ABIを再定義できない。
+エンジン、Plugin、Web Playerの仕様は共通のSoraoto DSL仕様に従い、ABIを再定義できない。

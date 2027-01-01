@@ -42,7 +42,7 @@ track Bass {
 }
 
 track Drums {
-  sound: DrumMachine.jazz
+  sound: SoraotoDrums.jazz
   gain: 5.5db
   humanize { timing: 6ms  velocity: 0.1 }
   effects {

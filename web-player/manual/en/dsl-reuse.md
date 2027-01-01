@@ -20,7 +20,7 @@ macro Push($input: Notes, $level: Float) -> Notes {
   return $input |> Accent(every: 4, amount: $level) |> Humanize(timing: 4ms, velocity: 0.04, seed: 5)
 }
 
-track Drums { sound: DrumMachine.edm  gain: -4db }
+track Drums { sound: SoraotoDrums.edm  gain: -4db }
 track Bass { sound: SoraotoSynth.synth_bass  gain: -8db  effects { $warm } }
 track Lead { sound: SoraotoSynth.pulse_lead  gain: -14db }
 master { effects { Limiter { ceiling: -1db } } }
@@ -85,7 +85,7 @@ An `@`, a `!` or an octave outside a variable does not reach into it. Write them
 - After `{ … }`: for that part.
 - In `apply:` of a track: for all parts of the track.
 
-With `macro`, as for Push above, you give several steps one name. For macros that change notes one by one, see [Create a macro](make-macro.md). [Standard macros](standard-macros.md) has the ones that come with soraoto.
+With `macro`, as for Push above, you give several steps one name. For macros that change notes one by one, see [Create a macro](make-macro.md). [Standard macros](standard-macros.md) has the ones that come with Soraoto.
 
 ## All the rules {#reference}
 

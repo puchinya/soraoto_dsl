@@ -105,7 +105,7 @@ track Bass {
 }
 
 track Kick {
-  sound: DrumMachine.rock
+  sound: SoraotoDrums.rock
   gain: 0.6db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
@@ -114,7 +114,7 @@ track Kick {
 }
 
 track Drums {
-  sound: DrumMachine.rock
+  sound: SoraotoDrums.rock
   gain: 3.4db
   humanize { timing: 3ms  velocity: 0.06 }
   effects {

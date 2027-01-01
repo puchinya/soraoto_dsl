@@ -18,7 +18,7 @@ const use = async (page: Page, name: string, input: object = {}) => read(await p
 test("an agent reads the skill, makes a song, changes it and plays it", async ({ page }) => {
   await page.goto("./");
   await ready(page);
-  expect(await use(page, "read_soraoto_skill")).toContain("# soraotoDSL");
+  expect(await use(page, "read_soraoto_skill")).toContain("# Soraoto DSL");
   expect(await use(page, "read_soraoto_skill", { topic: "drums" })).toContain("# Drums");
   expect((await use(page, "read_soraoto_skill", { topic: "macros", name: "Arpeggio" })).first_bar_of_example).toMatch(/^1 c4:/);
   expect((await use(page, "read_soraoto_skill", { name: "window" })).operator).toBe("window");

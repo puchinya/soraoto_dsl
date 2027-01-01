@@ -16,7 +16,7 @@ title: "DeEsser example"
 tempo: 96
 
 track Drums {
-  sound: DrumMachine.studio
+  sound: SoraotoDrums.studio
   effects { DeEsser { frequency: 8khz  threshold: -30db  reduction: -6db } }
 }
 master { effects { Limiter { ceiling: -1db } } }

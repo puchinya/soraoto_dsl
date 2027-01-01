@@ -43,7 +43,7 @@ Start documentation lookup at [`docs/README.md`](docs/README.md), then the relev
 
 The user manual in `web-player/manual/` is part of the product. A change that a user can see or hear is complete only when the manual describes it, in the same PR.
 
-- **Triggers:** adding, changing, or removing a screen, control, label, key, setting, message, instrument, effect, preset, parameter (name, range, default, or effect), soraotoDSL syntax or standard Macro, export, sync, plugin or sound-server behavior, supported browser, or limitation. A bug fix triggers it when a page describes the old behavior or a workaround.
+- **Triggers:** adding, changing, or removing a screen, control, label, key, setting, message, instrument, effect, preset, parameter (name, range, default, or effect), Soraoto DSL syntax or standard Macro, export, sync, plugin or sound-server behavior, supported browser, or limitation. A bug fix triggers it when a page describes the old behavior or a workaround.
 - **Find every affected page:** search both `web-player/manual/ja/` and `web-player/manual/en/` for the old and new names, labels, and keys, then check the procedures, examples, figures, troubleshooting entries, search synonyms, and links that depend on them. Remove what no longer exists.
 - **Both languages:** update Japanese and English together, with the same pages, heading IDs, figures, and examples. Quote labels exactly as `web-player/src/i18n/` shows them.
 - **Derived content:** never edit generated tables by hand; change their source. Retake a figure with `rtk npm run figures` when the screen it shows has changed. The syntax of the pages is in `web-player/docs/design/manual-design.md`.
@@ -59,7 +59,7 @@ Use the terms that DAWs commonly use, in the screen, the messages, and the user 
 - **Choose:** Logic Pro comes first. Use the term of its official user guide in that language (<https://support.apple.com/ja-jp/guide/logicpro/welcome/mac> for Japanese), including its spelling. Only when Logic Pro has no such term, take the one that most other established DAWs (such as Cubase, Ableton Live, and Studio One) share. Check the guide instead of relying on memory.
 - **Do not paraphrase:** do not replace a common term with a plain description or a word of our own, such as 送り for センド or 左右 for パン. If beginners may not know it, keep the term and explain it in the glossary or a hint.
 - **One term for one thing:** use the same term in `web-player/src/i18n/`, the descriptions of instruments and effects, and both languages of the manual. Before adding a term, search for the one already in use.
-- **Exceptions:** names in soraotoDSL stay as the specification defines them. Concepts that only soraoto has, such as shared modules, may have their own names, listed in the glossary. What a track plays in one section stays クリップ (clip), not リージョン (region).
+- **Exceptions:** names in Soraoto DSL stay as the specification defines them. Concepts that only Soraoto has, such as shared modules, may have their own names, listed in the glossary. What a track plays in one section stays クリップ (clip), not リージョン (region).
 
 ## Wording
 

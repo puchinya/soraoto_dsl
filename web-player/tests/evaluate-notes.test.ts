@@ -12,7 +12,7 @@ import { keyOf } from "../../engine/compiler/chords.ts";
 
 const TRACKS = ["Lead", "Keys", "Bass"].map((n) => `track ${n} { sound: SoraotoSynth.mono_lead }`).join("\n");
 async function made(body: string, head = "key: C.major") {
-  const source = `tempo: 120\n${head}\n${TRACKS}\ntrack Drums { sound: DrumMachine.pop }\n${body}`, out = await compileSong(source), bars = barsOf(out.song), wrong = out.diagnostics.filter((d) => d.severity === "error");
+  const source = `tempo: 120\n${head}\n${TRACKS}\ntrack Drums { sound: SoraotoDrums.pop }\n${body}`, out = await compileSong(source), bars = barsOf(out.song), wrong = out.diagnostics.filter((d) => d.severity === "error");
   assert.deepEqual(wrong.map((d) => d.message), []);
   const range = { from: bars[0].bar, to: bars.at(-1)!.bar }, line = lineOf(source, []);
   return { ...out, source, range, line, ask: (about: NoteAbout, more: object = {}, worst = false) => readNumbers(out.song, { about, range, by: "whole", ...more }, line, worst) };

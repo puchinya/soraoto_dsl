@@ -6,7 +6,7 @@ import { ALONE, CI, output } from "./heard.ts";
 
 const dir = new URL("../../build/engine/", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
-const [engine, relay, tone, echo, drum, synth, sketch] = ["engine-wasm", "relay", "tone", "echo", "drum-machine", "soraoto-synth", "sketch"].map(module);
+const [engine, relay, tone, echo, drum, synth, sketch] = ["engine-wasm", "relay", "tone", "echo", "soraoto-drums", "soraoto-synth", "sketch"].map(module);
 const steady = (s) => CI || s.status().underruns === 0;
 let failed = 0;
 const check = (name, pass, detail = "") => { if (!pass) failed++; console.log(`${pass ? "PASS" : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`); };

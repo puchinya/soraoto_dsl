@@ -4,7 +4,7 @@
 
 対象は次のとおり。
 
-- 言語: soraotoDSL Draft v0.5
+- 言語: Soraoto DSL Draft v0.5
 - Plugin ABI: `1.0`
 
 2つは独立しており、1つを変えても、ほかが自動的に変わることはない。
@@ -34,7 +34,7 @@
 
 ### ドラムの音
 
-同梱のドラムマシンの鍵がある名前だけを鳴らせる。仕様の§40.7の表と、`OpenHat`(46)、`PedalHat`(44)、`FloorTom`(43)、`Splash`(55)、`China`(52)、`RideBell`(53)、`HighBongo`(60)、`LowBongo`(61)、`MuteConga`(62)、`HighConga`(63)、`LowConga`(64)、`HighTimbale`(65)、`LowTimbale`(66)、`HighAgogo`(67)、`LowAgogo`(68)、`Cabasa`(69)、`Maracas`(70)、`Guiro`(74)、`Claves`(75)、`HighBlock`(76)、`LowBlock`(77)、`MuteTriangle`(80)、`Triangle`(81)である。ほかの名前はエラーにする。
+同梱の音源`SoraotoDrums`の鍵がある名前だけを鳴らせる。仕様の§40.7の表と、`OpenHat`(46)、`PedalHat`(44)、`FloorTom`(43)、`Splash`(55)、`China`(52)、`RideBell`(53)、`HighBongo`(60)、`LowBongo`(61)、`MuteConga`(62)、`HighConga`(63)、`LowConga`(64)、`HighTimbale`(65)、`LowTimbale`(66)、`HighAgogo`(67)、`LowAgogo`(68)、`Cabasa`(69)、`Maracas`(70)、`Guiro`(74)、`Claves`(75)、`HighBlock`(76)、`LowBlock`(77)、`MuteTriangle`(80)、`Triangle`(81)である。ほかの名前はエラーにする。
 
 ### ペダル
 

@@ -16,7 +16,7 @@ track Lead { sound: SoraotoSynth.soft_lead  gain: 5db }
 track Keys { sound: SoraotoSynth.ep_keys  gain: 0db }
 track Pluck { sound: SoraotoSynth.soft_pluck  gain: -3db  pan: 0.3 }
 track Bass { sound: SoraotoSynth.round_bass  gain: 5db }
-track Drums { sound: DrumMachine.pop  gain: 4db }
+track Drums { sound: SoraotoDrums.pop  gain: 4db }
 master { effects { Limiter { input_gain: 3db } } }
 section Chorus 4 {
   chords { IVmaj7 | V7 | iii7 | vi7 | }

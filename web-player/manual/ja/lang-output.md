@@ -51,7 +51,7 @@ section A 2 {
 - Opusは`format`に書けません。書き出す画面で選びます。
 - `tail_limit`は上限です。響きが先に消える曲では、長くしてもファイルは長くなりません。
 - `dither`は、Opusで書き出すときには働きません。
-- `deterministic_dsp: true`の曲で、いつも同じ音を作れるとは限らないプラグインを使うと、書き出せません。soraotoに入っている音源とエフェクトは、どれも使えます。
+- `deterministic_dsp: true`の曲で、いつも同じ音を作れるとは限らないプラグインを使うと、書き出せません。Soraotoに入っている音源とエフェクトは、どれも使えます。
 - `sample_rate`などを画面で決める方法は、[音声に書き出す](export-audio.md)にあります。
 
 ## `export midi` {#midi}

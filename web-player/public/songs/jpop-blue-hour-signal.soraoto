@@ -142,7 +142,7 @@ track Pad {
 }
 
 track Kick {
-  sound: DrumMachine.pop
+  sound: SoraotoDrums.pop
   gain: 6.3db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
@@ -159,7 +159,7 @@ track Kick {
 }
 
 track Drums {
-  sound: DrumMachine.pop
+  sound: SoraotoDrums.pop
   gain: 4.1db
   humanize { timing: 3ms  velocity: 0.06 }
   effects {

@@ -6,7 +6,7 @@
 
 ## 発見とメタデータ
 
-- 標準のエフェクトは再生エンジンに内蔵している。曲が`import plugin`したプラグインと同梱の音源(`SoraotoSynth`、`DrumMachine`)は、`.wasm`ファイルとして読み込む。
+- 標準のエフェクトは再生エンジンに内蔵している。曲が`import plugin`したプラグインと同梱の音源(`SoraotoSynth`、`SoraotoDrums`)は、`.wasm`ファイルとして読み込む。
 - Pluginの検索パス([仕様の§51.6](../../../docs/specs/soraotoDSL/spec/06-project-audio.md#516-pluginのパッケージのimport))は、`Plugins`フォルダだけとする。画面とWebMCPが加える`import plugin`の行は、`id`だけで書く。
 - 曲が使うプラグインが入っておらず、追加できるプラグインの一覧にあるときは、エラーの一覧とお知らせにダウンロードのボタンを出す。利用者が押すまでダウンロードしない。一覧にないものには出さない。
 - ソースの編集欄は、`import plugin 名前 from `の後に、入っているプラグインの`id`を候補に出す。無効にしたものは出さない。

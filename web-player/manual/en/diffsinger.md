@@ -22,7 +22,7 @@ Open DiffSinger under **User** and click **Add a file**, or add files from the D
 | `vocoders` | External NSF-HiFiGAN vocoder (`.zip`, `.oudep`, or `.onnx`). Optional when the voicebank bundles its own vocoder | Optional |
 
 > [!CAUTION]
-> DiffSinger and OpenUtau voicebanks or vocoders are not official products of soraoto. Follow the license and terms of use provided by each author.
+> DiffSinger and OpenUtau voicebanks or vocoders are not official products of Soraoto. Follow the license and terms of use provided by each author.
 
 ## Let it sing {#sing}
 

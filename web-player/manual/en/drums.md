@@ -42,4 +42,4 @@ If the rhythm is a [loop](repeats.md), you can change only the last bar of it.
 
 ## Change the kit {#kit}
 
-Under :icon-sound: **Sound and effects**, choose a preset of DrumMachine, such as pop, rock, EDM or lo-fi. The controls below it change the pitch of the kick, the length of the snare and more.
+Under :icon-sound: **Sound and effects**, choose a preset of SoraotoDrums, such as pop, rock, EDM or lo-fi. The controls below it change the pitch of the kick, the length of the snare and more.

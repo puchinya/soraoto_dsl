@@ -18,7 +18,7 @@ If you see “The songs and settings kept in this browser are gone”, the brows
 1. In the list on the left, click the ⋯ beside the song and choose **Open the history**.
 2. Choose a time and click **Go back to this**.
 
-While you work, soraoto keeps a version every five minutes.
+While you work, Soraoto keeps a version every five minutes.
 
 ## It says that a song cannot be saved {#failed}
 
@@ -34,7 +34,7 @@ The bottom right of the screen shows the state of the song.
 
 If you see “This browser cannot keep songs”, the browser does not allow it or cannot read what it kept. Save what you edit to a file, then reload the page. Even if you do not see your earlier songs, they may still be there and come back after that.
 
-A private window may not be able to save. Open soraoto in a normal window.
+A private window may not be able to save. Open Soraoto in a normal window.
 
 ## Keep important songs safe {#backup}
 

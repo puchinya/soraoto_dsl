@@ -1,6 +1,6 @@
 # ソースで書いてみる
 
-soraotoの曲は、soraotoDSLという言語の文字でできています。画面の操作もソースを書き換えているので、好きなほうで編集できます。
+Soraotoの曲は、Soraoto DSLという言語の文字でできています。画面の操作もソースを書き換えているので、好きなほうで編集できます。
 
 ## 例を開く {#example}
 
@@ -14,7 +14,7 @@ tempo: 100
 meter: 4/4
 key: C.major
 
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 track Lead { sound: SoraotoSynth.soft_lead }
 
 section A 2 {
@@ -73,4 +73,4 @@ Kick:  x.......x....... | x.......x.x..... |
 > [!TIP]
 > 画面で操作すると、ソースのどこが変わるかを見られます。書き方を覚える近道です。
 
-書き方を順に覚えるには、soraotoDSL入門の[曲の形を書く](dsl-song.md)から読みます。細かい決まりは、[soraotoDSLリファレンス](lang-types.md)で調べられます。
+書き方を順に覚えるには、Soraoto DSL入門の[曲の形を書く](dsl-song.md)から読みます。細かい決まりは、[Soraoto DSLリファレンス](lang-types.md)で調べられます。

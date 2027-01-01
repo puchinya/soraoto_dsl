@@ -17,7 +17,7 @@ Inspect only the relevant specification modules and source/test areas. Record in
 - the user manual pages to add, change, or remove under [User manual](../../AGENTS.md#user-manual), or why there are none;
 - the files or document categories that may change, plus explicit non-goals.
 
-For a Web Player change, use the relevant `web-player/` source and tests. For a WASM/plugin change, include the Plugin ABI boundary and relevant `wasm/` CTest coverage. For a specification change, name the split source module and its generated full snapshot.
+For a Web Player change, use the relevant `web-player/` source and tests. For a WASM/plugin change, include the Plugin ABI boundary and the relevant `engine/` tests. For a specification change, name the split source module and its generated full snapshot.
 
 ## Reviewer Checklist and approval
 

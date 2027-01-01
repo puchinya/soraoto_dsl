@@ -20,7 +20,7 @@ key: A.minor
 track Lead { sound: SoraotoSynth.soft_lead  gain: -4db }
 track Keys { sound: SoraotoSynth.ep_keyz  gain: -6db }
 track Bass { sound: SoraotoSynth.pluck_bass  gain: 14db }
-track Drums { sound: DrumMachine.pop  gain: -4db }
+track Drums { sound: SoraotoDrums.pop  gain: -4db }
 
 section Verse 4 {
   chords { Am | F | C | G | }

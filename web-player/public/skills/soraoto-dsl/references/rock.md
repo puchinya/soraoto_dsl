@@ -16,7 +16,7 @@ let riff = { @8 [e2 b]:2 [e2 b] [g2 d3]:2 [a2 e3]:3 | }
 track GuitarL { sound: SoraotoSynth.driven_guitar  gain: 1db  pan: -0.7  humanize { timing: 6ms  velocity: 0.06  seed: 1 } }
 track GuitarR { sound: SoraotoSynth.driven_guitar  gain: 1db  pan: 0.7  humanize { timing: 6ms  velocity: 0.06  seed: 2 } }
 track Bass { sound: SoraotoSynth.picked_bass  gain: 3db }
-track Drums { sound: DrumMachine.rock  gain: 0db }
+track Drums { sound: SoraotoDrums.rock  gain: 0db }
 master { effects { Limiter { input_gain: 3db } } }
 section Riff 4 {
   GuitarL { $riff | $riff | $riff | @2 [c3 g3] [d3 a3] | }

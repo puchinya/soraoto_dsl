@@ -11,7 +11,7 @@ When you click play and hear nothing, go through this page from the top.
 
 ## The play button does not work {#cannot-play}
 
-If the banner at the top of the screen says “This page cannot play”, the browser lacks something that soraoto needs. Use a recent version of Chrome, Edge, Firefox or Safari. The address of the page also has to begin with `https://`.
+If the banner at the top of the screen says “This page cannot play”, the browser lacks something that Soraoto needs. Use a recent version of Chrome, Edge, Firefox or Safari. The address of the page also has to begin with `https://`.
 
 If it shows a number of errors, click it to see them. A song that has nothing left to play stays silent until you correct the errors.
 

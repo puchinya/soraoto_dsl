@@ -1,6 +1,6 @@
 # 曲の形を書く
 
-soraotoDSLの曲は、曲の設定、トラック、セクション、アレンジを並べたものです。まず全体の形を見てから、中身に進みます。
+Soraoto DSLの曲は、曲の設定、トラック、セクション、アレンジを並べたものです。まず全体の形を見てから、中身に進みます。
 
 ## 全体の形 {#form}
 
@@ -10,7 +10,7 @@ tempo: 112
 meter: 4/4
 key: G.major
 
-track Drums { sound: DrumMachine.pop  gain: -4db }
+track Drums { sound: SoraotoDrums.pop  gain: -4db }
 track Bass { sound: SoraotoSynth.finger_bass  gain: -8db }
 track Keys { sound: SoraotoSynth.ep_keys  gain: -10db }
 master { effects { Limiter { ceiling: -1db } } }

@@ -197,8 +197,8 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
   }
 
   return ([{
-    name: "read_soraoto_skill", title: "Read the soraotoDSL skill", reads: true, foreign: false,
-    description: "Explains soraotoDSL, the text language that songs are written in, with examples. Read the overview before you write or change a song, then the topics that you need. compose tells how to make a whole song, and anime, jpop, rock, edm, jazz and game how songs of that kind are often made. With name, tells all about one macro; with find, lists the macros for a purpose.",
+    name: "read_soraoto_skill", title: "Read the Soraoto DSL skill", reads: true, foreign: false,
+    description: "Explains Soraoto DSL, the text language that songs are written in, with examples. Read the overview before you write or change a song, then the topics that you need. compose tells how to make a whole song, and anime, jpop, rock, edm, jazz and game how songs of that kind are often made. With name, tells all about one macro; with find, lists the macros for a purpose.",
     input: object({ topic: { type: "string", enum: [...TOPICS], description: "What to read. Begin with overview." }, name: text("Of macros: one macro or operator, such as Arpeggio, with its arguments and an example."), find: text("Of macros: only those with all these words, such as chords or guitar."), from: whole("Goes on with a list: its next_from.") }),
     async run({ topic: asked, name, find, from }) {
       const about = name || find, topic = asked ?? (about ? "macros" : "overview");
@@ -355,7 +355,7 @@ export function agentTools({ studio, plugins, compile, renders, asks, hands, wri
     },
   }, {
     name: "create_song", title: "Create a song", reads: false, foreign: true,
-    description: "Saves a text in soraotoDSL as a new song of the user and opens it. No other song changes. A text with mistakes is refused and the mistakes are listed.",
+    description: "Saves a text in Soraoto DSL as a new song of the user and opens it. No other song changes. A text with mistakes is refused and the mistakes are listed.",
     input: object({ text: text("The whole text of the song, with title, tracks and at least one section.") }, "text"),
     async run({ text }) {
       if (session.busy) return busy;

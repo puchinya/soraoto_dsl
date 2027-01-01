@@ -5,7 +5,7 @@ import { SCOPES } from "./drive.ts";
 
 const PLACE = "soraoto-login";
 /** These are in `localStorage`: a page that comes back may see an old `sessionStorage`, with the question before this one. */
-const ASKED = "soraotoDSL.signin", WINDOW = "soraotoDSL.window", BACK = "soraotoDSL.back", HOUR = 3600_000;
+const ASKED = "soraoto.signin", WINDOW = "soraoto.window", BACK = "soraoto.back", HOUR = 3600_000;
 /** Whether to sign in on the same screen. Only the app on the Home Screen of an iPhone or iPad does. */
 export const sameScreen = () => (navigator as { standalone?: boolean }).standalone === true && navigator.maxTouchPoints > 1;
 /** The page of Google. A silent one answers at once: with a key, or that it has to ask the user. */

@@ -1,4 +1,4 @@
-# soraotoDSLの文法の検査
+# Soraoto DSLの文法の検査
 
 [言語の仕様](../../docs/specs/soraotoDSL/spec/01-language.md)の§62.7にある形式文法を、書かれたまま実行して検査します。文法の写しは持ちません。
 

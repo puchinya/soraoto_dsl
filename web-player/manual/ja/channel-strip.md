@@ -14,7 +14,7 @@
 title: "ChannelStripの例"
 tempo: 100
 
-track Drums { sound: DrumMachine.pop  effects { ChannelStrip.drums } }
+track Drums { sound: SoraotoDrums.pop  effects { ChannelStrip.drums } }
 track Bass { sound: SoraotoSynth.finger_bass  effects { ChannelStrip.bass }  gain: -6db }
 track Keys { sound: SoraotoSynth.ep_keys  effects { ChannelStrip.keys { hpf_freq: 150hz } }  gain: -10db }
 master { effects { ChannelStrip.mix_bus  Limiter { ceiling: -1db } } }

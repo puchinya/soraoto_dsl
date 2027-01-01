@@ -8,7 +8,7 @@
 
 ## 作った曲の権利は誰のものですか {#rights}
 
-作った人のものです。書き出した音声やMIDIも同じで、soraotoの運営者が集めたり使ったりする権利は生まれません。詳しくは[利用規約](https://soraoto.app/terms/ja/)にあります。
+作った人のものです。書き出した音声やMIDIも同じで、Soraotoの運営者が集めたり使ったりする権利は生まれません。詳しくは[利用規約](https://soraoto.app/terms/ja/)にあります。
 
 ## 作った曲を公開したり、売ったりできますか {#sell}
 
@@ -57,7 +57,7 @@
 
 ## プラグインを増やせますか {#plugins}
 
-soraoto用のプラグインを[追加](plugins.md)できます。コンピューターに入っているVST3とAudio Unitの音源も、[音源サーバーに接続する](sound-server.md#vst)と使えます。VSTとAudio Unitのエフェクトは使えません。
+Soraoto用のプラグインを[追加](plugins.md)できます。コンピューターに入っているVST3とAudio Unitの音源も、[音源サーバーに接続する](sound-server.md#vst)と使えます。VSTとAudio Unitのエフェクトは使えません。
 
 ## AIに手伝ってもらえますか {#ai}
 

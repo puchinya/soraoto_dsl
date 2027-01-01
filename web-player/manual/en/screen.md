@@ -2,7 +2,7 @@
 
 The screen has a bar at the top, a list on the left, a table in the middle and an editor below. Choose a place in the middle, and change its content below.
 
-![The whole screen of soraoto with numbers](../figures/en/screen.webp)
+![The whole screen of Soraoto with numbers](../figures/en/screen.webp)
 
 1. List: opens songs, samples and shared modules.
 2. Source: the song as text. :icon-source: shows or hides it.
@@ -114,7 +114,7 @@ On a phone or tablet, touch and hold in place of a right-click. Wherever this ma
 ## More room on a phone {#phone}
 
 - Devices that can show the full screen: choose :icon-full: **Full screen** under :icon-dots: **More**. When you hold the phone on its side, it is in the top bar. The bars of the browser go away. Choose it again to go back.
-- iPhones and others without the button: add soraoto to the Home Screen from the share menu of the browser. Opened from that icon, it has no browser bars.
+- iPhones and others without the button: add Soraoto to the Home Screen from the share menu of the browser. Opened from that icon, it has no browser bars.
 
 > [!TIP]
 > Hold the pointer over a button to see its name and key.

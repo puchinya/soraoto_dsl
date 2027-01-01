@@ -16,7 +16,7 @@ macro Groove($input: Notes) -> Notes {
   return $input |> Swing(amount: 0.5) |> Humanize(timing: 6ms, velocity: 0.05, seed: 1)
 }
 
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 section A 4 {
   Drums { loop { Kick: x.....x.x....... |  Snare: ....X.......X... |  Hat: x.x.x.x.x.x.x.x. | } } |> Groove()
 }
@@ -41,7 +41,7 @@ macro Groove($input: Notes, $swing: Norm = 0.5, $loose: Norm = 0.05) -> Notes {
   return $input |> Swing(amount: $swing) |> Humanize(timing: 6ms, velocity: $loose, seed: 1)
 }
 
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 section A 4 {
   Drums { loop { Kick: x.....x.x....... |  Snare: ....X.......X... |  Hat: x.x.x.x.x.x.x.x. | } } |> Groove(swing: 0.8)
 }
@@ -127,7 +127,7 @@ macro Sparse($input: Notes, $keep: Norm, $seed: Int = 1) -> Notes {
     |> map |$n| { $n with { time: $n.time + 1/128 * rand($seed, [$n.id, "time"]) } }
 }
 
-track Drums { sound: DrumMachine.lofi }
+track Drums { sound: SoraotoDrums.lofi }
 section A 4 {
   Drums { loop { Kick: x.......x.x..... |  Snare: ....X.......X... |  Hat: xxxxxxxxxxxxxxxx | } } |> Sparse(keep: 0.6, seed: 4)
 }

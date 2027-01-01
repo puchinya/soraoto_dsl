@@ -205,6 +205,6 @@ export function buildMidi(song: Song, options: { garageBand?: boolean } = {}): U
 
 /** Name for a song's MIDI file. */
 export function midiFilename(title: string, garageBand = false): string {
-  const name = title.trim().replace(/[\\/:*?"<>|\s]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "soraotoDSL";
+  const name = title.trim().replace(/[\\/:*?"<>|\s]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "soraoto";
   return `${name}${garageBand ? "-garageband" : ""}.mid`;
 }

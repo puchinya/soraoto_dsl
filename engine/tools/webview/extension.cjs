@@ -2,7 +2,7 @@
 const vscode = require("vscode"), fs = require("fs"), path = require("path");
 exports.activate = () => {
   const dir = path.join(__dirname, "files"), end = (r) => { fs.writeFileSync(path.join(__dirname, "result.json"), JSON.stringify(r, null, 1)); vscode.commands.executeCommand("workbench.action.quit"); };
-  const panel = vscode.window.createWebviewPanel("soraoto", "soraoto", 1, { enableScripts: true, localResourceRoots: [vscode.Uri.file(dir)] }), { webview } = panel;
+  const panel = vscode.window.createWebviewPanel("soraoto", "Soraoto", 1, { enableScripts: true, localResourceRoots: [vscode.Uri.file(dir)] }), { webview } = panel;
   let part = {};
   webview.onDidReceiveMessage((m) => { if (m.part) part = m.part; else end({ vscode: vscode.version, ...m }); });
   setTimeout(() => end({ error: "no answer in 170 s", ...part }), 170_000);

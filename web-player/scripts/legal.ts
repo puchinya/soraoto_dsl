@@ -32,14 +32,14 @@ function page(name: Page, language: Language, body: string, move = false) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src ${move ? "'unsafe-inline'" : "'none'"}; img-src 'self'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
-<title>${own[name]} - soraoto</title>
+<title>${own[name]} - Soraoto</title>
 <link rel="canonical" href="${SITE}/${name}/${move ? "" : `${language}/`}">
 ${Object.keys(LANGUAGES).map((l) => `<link rel="alternate" hreflang="${l}" href="${SITE}/${name}/${l}/">`).join("\n")}
 <link rel="alternate" hreflang="x-default" href="${SITE}/${name}/">
 <style>${css}</style>${move ? `\n<script>${script}</script>` : ""}
 </head>
 <body><main>
-<header><a href="/"><img src="/icons/icon.svg" alt="" width="24" height="24">soraoto</a><nav aria-label="${own.language}">${Object.entries(LANGUAGES).map(([l, label]) => `<a href="/${name}/${l}/" lang="${l}"${l === language && !move ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav></header>
+<header><a href="/"><img src="/icons/icon.svg" alt="" width="24" height="24">Soraoto</a><nav aria-label="${own.language}">${Object.entries(LANGUAGES).map(([l, label]) => `<a href="/${name}/${l}/" lang="${l}"${l === language && !move ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav></header>
 <article>
 ${body}
 </article>

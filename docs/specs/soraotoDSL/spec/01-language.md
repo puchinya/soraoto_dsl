@@ -1,6 +1,6 @@
 # 言語 / Core DSL
 
-**soraotoDSL:** Draft v0.5  
+**Soraoto DSL:** Draft v0.5  
 **状態:** 規範  
 **最上位:** `../soraotoDSL.md`
 

@@ -21,7 +21,7 @@ title: "Bitcrusherの例"
 tempo: 96
 
 track Drums {
-  sound: DrumMachine.studio
+  sound: SoraotoDrums.studio
   effects { Bitcrusher { bits: 8  sample_rate: 11khz  drive: 3db } }
 }
 master { effects { Limiter { ceiling: -1db } } }

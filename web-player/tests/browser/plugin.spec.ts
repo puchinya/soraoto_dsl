@@ -202,8 +202,8 @@ test("the bundled screens work with the pointer, the keyboard, and a narrow page
 });
 
 test("the drums are struck on their picture, on a wide and a narrow page", async ({ page }) => {
-  await open(page, SKETCH, `${SONG.replace("section A", "track Beat { sound: DrumMachine }\nsection A").trimEnd().replace(/\}$/, "Beat { @4 Kick: x... | } }")}\n`); await show(page, "Beat");
-  const drums = device(page, "DrumMachine"), spot = (name: string) => drums.getByRole("button", { name, exact: true }), panel = (name: string) => drums.getByRole("group", { name, exact: true }), before = await text(page);
+  await open(page, SKETCH, `${SONG.replace("section A", "track Beat { sound: SoraotoDrums }\nsection A").trimEnd().replace(/\}$/, "Beat { @4 Kick: x... | } }")}\n`); await show(page, "Beat");
+  const drums = device(page, "SoraotoDrums"), spot = (name: string) => drums.getByRole("button", { name, exact: true }), panel = (name: string) => drums.getByRole("group", { name, exact: true }), before = await text(page);
   await expect(spot("Snare")).toHaveAttribute("aria-pressed", "true"); await expect(panel("Snare / Rim / Clap")).toBeVisible();
   for (const width of [1400, 390]) {
     await page.setViewportSize({ width, height: 900 }); await spot("Kick").scrollIntoViewIfNeeded();
@@ -217,7 +217,7 @@ test("the drums are struck on their picture, on a wide and a narrow page", async
   }
   await button(drums, "More").click(); await spot("Triangle").press("Enter"); await expect(panel("Percussion")).toBeVisible();
   expect(await text(page), "striking changes nothing in the song").toBe(before);
-  await page.setViewportSize({ width: 1400, height: 900 }); await panel("Percussion").getByRole("slider", { name: "Tune" }).press("ArrowUp"); await expect.poll(() => text(page)).toMatch(/DrumMachine \{ perc_tune: /);
+  await page.setViewportSize({ width: 1400, height: 900 }); await panel("Percussion").getByRole("slider", { name: "Tune" }).press("ArrowUp"); await expect.poll(() => text(page)).toMatch(/SoraotoDrums \{ perc_tune: /);
 });
 
 const plugins = (page: Page) => page.locator("[data-shows=plugins]").click();
@@ -326,7 +326,7 @@ test("a plugin writes into its own folder, and another song reads it", async ({ 
 });
 
 test("the plugins of the player come once, and the next visit uses what is there", async ({ page }) => {
-  const asked: string[] = []; page.on("request", (r) => { if (/(soraoto-synth|drum-machine)\/plugin\.wasm/.test(r.url())) asked.push(r.url()); });
+  const asked: string[] = []; page.on("request", (r) => { if (/(soraoto-synth|soraoto-drums)\/plugin\.soraotoplug/.test(r.url())) asked.push(r.url()); });
   await page.goto("./"); await page.locator("#newSong").click(); await plugins(page); const standard = page.locator("[data-folder=standard]"); /* One for each track of the new song. They come one after the other. */ const n = 2; await expect(standard.locator("[data-plugin-id]")).toHaveCount(n, { timeout: 20_000 });
   await page.waitForTimeout(500); expect(asked.length).toBe(new Set(asked).size); const first = asked.length; expect(first).toBeGreaterThan(0);
   await expect.poll(() => page.locator("#saved").getAttribute("data-saved")).toBe("kept"); await page.reload(); await expect(standard.locator("[data-plugin-id]")).toHaveCount(n); await page.waitForTimeout(2500); expect(asked.length).toBe(first);
@@ -356,12 +356,12 @@ async function offerSinger(page: Page) {
   const sha256 = createHash("sha256").update(pkg).digest("hex");
   const offer = {
     id: "soraoto.example.singer", name: "example-singer", displayName: "Example Singer", descriptions: { en: "Example offered singing plugin" },
-    category: "vocal", kind: "instrument", format: "soraotoplug", author: "soraotoDSL", version: "0.1.0",
+    category: "vocal", kind: "instrument", format: "soraotoplug", author: "Soraoto", version: "0.1.0",
     license: "MIT", keywords: ["vocal"], size: pkg.length, sha256,
     source: { source: "github-release", repo: "puchinya/example-singer", tag: "v0.1.0", asset: "singer.soraotoplug" },
     manual: "diffsinger",
   };
-  const marketplace = { name: "soraoto-official", owner: { name: "soraotoDSL", url: "https://github.com/puchinya/soraoto_dsl" }, plugins: [offer] };
+  const marketplace = { name: "soraoto-official", owner: { name: "Soraoto", url: "https://github.com/puchinya/soraoto_dsl" }, plugins: [offer] };
   await page.route("**/plugins/marketplace.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(marketplace) }));
   await page.route(`**/plugins/marketplace/${sha256}`, (r) => {
     hits.push(sha256);

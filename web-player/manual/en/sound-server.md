@@ -1,6 +1,6 @@
 # Connect the sound server
 
-With the soraoto sound server on your computer, you can use instruments that cannot run in a browser alone, such as VOICEVOX, which sings lyrics, and VST3 and Audio Unit instruments.
+With the Soraoto sound server on your computer, you can use instruments that cannot run in a browser alone, such as VOICEVOX, which sings lyrics, and VST3 and Audio Unit instruments.
 
 ## Before you begin {#before}
 
@@ -48,8 +48,8 @@ It depends on where the server runs.
 
 | Server | When | Protocol | Sound |
 |---|---|---|---|
-| **This computer** | You opened soraoto on the computer that runs the server | WebSocket | Not compressed |
-| **Other computers** | You opened soraoto on another device, such as a phone | WebRTC | Compressed ([you choose how](sound-server.md#quality)) |
+| **This computer** | You opened Soraoto on the computer that runs the server | WebSocket | Not compressed |
+| **Other computers** | You opened Soraoto on another device, such as a phone | WebRTC | Compressed ([you choose how](sound-server.md#quality)) |
 
 ## Connect to this computer {#connect}
 
@@ -57,7 +57,7 @@ It depends on where the server runs.
 
 1. Click :icon-plugins: **Plugins** at the bottom of the list on the left.
 2. Under **Sound server**, click **Connect**. If the browser asks for permission, allow it.
-3. The window of the server opens by itself. Check that the number is the same as in soraoto, and click “Allow”. If you do not see the window, right-click the [icon of the server](sound-server.md#icon) and choose “Show the permission window”.
+3. The window of the server opens by itself. Check that the number is the same as in Soraoto, and click “Allow”. If you do not see the window, right-click the [icon of the server](sound-server.md#icon) and choose “Show the permission window”.
 
 When it says **Connected**, you can use it. From then on, a server that you have allowed connects by itself.
 
@@ -121,15 +121,15 @@ The voice is made before it plays. The server keeps it compressed in its memory 
 Tracks can play the VST3 (macOS, Windows) and Audio Unit (macOS) instruments on your computer. You need version 0.2.1 or later of the server.
 
 1. Click the [icon of the server](sound-server.md#icon), open “Settings”, and turn on “Use VST3 plugins” or “Use Audio Unit (AU) plugins”. Both are off at first.
-2. The instruments it finds are listed under **Sound server** in soraoto. Choose one as the instrument of a track.
+2. The instruments it finds are listed under **Sound server** in Soraoto. Choose one as the instrument of a track.
 3. On the screen of the instrument, choose a preset or turn the knobs to shape the sound. “Preview C4” plays the current sound at C4 for about two seconds.
 
 On the same computer as the server, “Open Plugin Window” also opens the plugin's own window. It does not open from a phone or another device.
 
-What you play in the plugin's own window, with its keyboard or its preview buttons, sounds through soraoto, with the effects and the volume of the track. The server has to support this.
+What you play in the plugin's own window, with its keyboard or its preview buttons, sounds through Soraoto, with the effects and the volume of the track. The server has to support this.
 
 - It does not sound while the song plays or is exported. Stop the song first.
-- You hear it as long as the screen of the instrument is open in soraoto.
+- You hear it as long as the screen of the instrument is open in Soraoto.
 - What you play there does not go into the song.
 
 - Only instruments work. Effect plugins do not.
@@ -178,7 +178,7 @@ The sites and devices that may use the server are in the “Allowed” tab of th
 | **Server not found** | [Start the server](sound-server.md#install), then click **Reconnect**. Check also that “Use WebSocket” is on in the server and that the **Port** is the same |
 | **The browser blocks it** | Allow access to the local network in the site settings of the browser |
 | **Not allowed** | Connect again and allow it in the window of the server |
-| **Not possible in this browser** | Open soraoto in Chrome or Firefox |
+| **Not possible in this browser** | Open Soraoto in Chrome or Firefox |
 | **The versions do not fit** | Update the server and reload this page |
 | **Computer not found** | Check that the computer is on and that the server runs with “Use WebRTC” on. A computer that sleeps cannot be reached |
 | **This device was revoked** | Scan a new QR code on the computer |

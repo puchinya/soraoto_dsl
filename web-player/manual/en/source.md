@@ -1,6 +1,6 @@
 # Write a song as text
 
-Every song in soraoto is text in a language called soraotoDSL. What you do on the screen changes that text, so you can edit whichever way you like.
+Every song in Soraoto is text in a language called Soraoto DSL. What you do on the screen changes that text, so you can edit whichever way you like.
 
 ## Open an example {#example}
 
@@ -14,7 +14,7 @@ tempo: 100
 meter: 4/4
 key: C.major
 
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 track Lead { sound: SoraotoSynth.soft_lead }
 
 section A 2 {
@@ -73,4 +73,4 @@ A red line marks the place, and the bottom left of the screen counts the errors,
 > [!TIP]
 > Work on the screen and watch which part of the source changes. It is the quickest way to learn how to write it.
 
-To learn it step by step, start with [How to write the form of a song](dsl-song.md) in soraotoDSL basics. For the exact rules, see the [soraotoDSL reference](lang-types.md).
+To learn it step by step, start with [How to write the form of a song](dsl-song.md) in Soraoto DSL basics. For the exact rules, see the [Soraoto DSL reference](lang-types.md).

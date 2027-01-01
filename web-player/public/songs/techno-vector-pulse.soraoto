@@ -74,7 +74,7 @@ track Riser {
 }
 
 track Kick {
-  sound: DrumMachine.edm
+  sound: SoraotoDrums.edm
   gain: 5.9db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
@@ -83,7 +83,7 @@ track Kick {
 }
 
 track Drums {
-  sound: DrumMachine.edm
+  sound: SoraotoDrums.edm
   gain: -0.2db
   humanize { timing: 1ms  velocity: 0.05 }
   effects {

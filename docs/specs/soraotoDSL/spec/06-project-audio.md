@@ -1,6 +1,6 @@
 # プロジェクト / DAW / 音声 / 描画
 
-**soraotoDSL:** Draft v0.5  
+**Soraoto DSL:** Draft v0.5  
 **状態:** 規範  
 **最上位:** `../soraotoDSL.md`
 
@@ -622,7 +622,7 @@ independent:
 ## 34.5 `humanize`
 
 ```soraoto
-track Hat { sound: DrumMachine.pop  humanize { timing: 3ms  velocity: 0.06  seed: 23 } }
+track Hat { sound: SoraotoDrums.pop  humanize { timing: 3ms  velocity: 0.06  seed: 23 } }
 ```
 
 ```text
@@ -1310,7 +1310,7 @@ Surround pan / ambisonic spatial operation は channel layout aware processor �
 `duck`は、ほかの音が鳴っている間、書いたチャンネルの音量を下げる。
 
 ```soraoto
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 track Bass {
   sound: SoraotoSynth.picked_bass
   duck { Drums.Kick: -6db { attack: 3ms  release: 190ms } }
@@ -1492,7 +1492,7 @@ main以外の出力(§25.1の`role: aux`)を持つ音源では、出力ごとに
 
 ```soraoto
 track Drums {
-  sound: DrumMachine.pop
+  sound: SoraotoDrums.pop
   outputs { kick: KickBus  snare: SnareBus }
 }
 bus KickBus { effects { Compressor } }
@@ -2198,7 +2198,7 @@ signed_max -> signed_max / 2^(bits-1)
 
 ## 51.4 必須の音声の復号
 
-適合するsoraotoDSLの実装は、すべて次に対応する。
+適合するSoraoto DSLの実装は、すべて次に対応する。
 
 ```text
 RIFF/WAVE
@@ -2784,7 +2784,7 @@ phoneme timing
 lyric_unit_id
 ```
 
-それらのフィールドは、soraotoのネイティブのProject/Performance IRか、明示した拡張のMIDI/DAW Adapterの形式だけで使える。
+それらのフィールドは、SoraotoのネイティブのProject/Performance IRか、明示した拡張のMIDI/DAW Adapterの形式だけで使える。
 
 利用者がそのようなAdapterや書き出しの方針を明示的に選ばない限り、MIDIの書き出しで、表示用の`surface`を`reading`に置き換えてはならない。
 

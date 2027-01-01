@@ -1,6 +1,6 @@
 # 楽器の演奏 / 歌詞
 
-**soraotoDSL:** Draft v0.5  
+**Soraoto DSL:** Draft v0.5  
 **状態:** 規範  
 **最上位:** `../soraotoDSL.md`
 
@@ -1130,7 +1130,7 @@ bow_direction: down
 # 40. ドラム
 
 ```soraoto
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 section Verse 4 {
   Drums {
     @16

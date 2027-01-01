@@ -18,7 +18,7 @@ let groove = drums {
   Hat:   x.x.x.x.x.x.x.x. |
 }
 
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 
 section A 4 {
   Drums {

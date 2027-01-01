@@ -62,7 +62,7 @@ Short explanations of the words in the manual and on the screen.
 | Stem | An audio file of a single track or bus |
 | Stereo width | How far a sound spreads between left and right |
 
-## soraoto {#soraoto}
+## Soraoto {#soraoto}
 
 | Word | Meaning | More |
 |---|---|---|
@@ -78,7 +78,7 @@ Short explanations of the words in the manual and on the screen.
 | Preset | A named set of values for the controls | [Save your own presets](presets.md) |
 | Section | A part of a song, such as an intro or a chorus | [Build a song from sections](sections.md) |
 | Shared module | Holds variables and macros for several songs | [Use them in other songs](modules.md) |
-| Source | The song as text, in a language called soraotoDSL | [Write a song as text](source.md) |
+| Source | The song as text, in a language called Soraoto DSL | [Write a song as text](source.md) |
 | Track | The sound, volume and notes of one instrument | [Add and organize tracks](tracks.md) |
 | Variable | A name for a phrase or a setting | [Reuse phrases with variables](variables.md) |
 | Voice | A melody that moves on its own within a clip | [How to write notes](dsl-notes.md#chord) |

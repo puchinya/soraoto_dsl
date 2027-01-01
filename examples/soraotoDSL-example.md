@@ -1,6 +1,6 @@
 # 例 / 早見表
 
-**soraotoDSL:** Draft v0.5 / **状態:** 規範でない例 / **最上位:** `../docs/specs/soraotoDSL/soraotoDSL.md`
+**Soraoto DSL:** Draft v0.5 / **状態:** 規範でない例 / **最上位:** `../docs/specs/soraotoDSL/soraotoDSL.md`
 
 章番号は全仕様で共有し、`§N.M`参照はファイル境界を越えて有効。この文書は説明用で、規範の章と食い違うときは規範を優先する。
 
@@ -9,7 +9,7 @@
 # 56. 完全な例
 
 ```soraoto
-title: "soraotoDSL Example"
+title: "Soraoto DSL Example"
 tempo: 124
 meter: 4/4
 key: C.major
@@ -38,7 +38,7 @@ group Band {
     duck { Drums.Kick: -8db { attack: 4ms  release: 110ms } }
   }
 }
-track Drums { sound: DrumMachine.pop  humanize { timing: 3ms  velocity: 0.035  seed: 200 } }
+track Drums { sound: SoraotoDrums.pop  humanize { timing: 3ms  velocity: 0.035  seed: 200 } }
 track Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
 bus Echo { effects { StereoDelay { time: 1/8d  feedback: 0.38  mix: 1.0 } } }
 master { effects { Compressor { threshold: -10db  ratio: 2 }  Limiter { ceiling: -1db } } }

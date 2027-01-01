@@ -8,7 +8,7 @@ No. You do not need to register, either. Syncing with Google Drive is free, too,
 
 ## Who owns the songs that I make? {#rights}
 
-You do. The same goes for the audio and MIDI files that you export. The operator of soraoto gets no right to collect or use them. The [Terms of Service](https://soraoto.app/terms/en/) have the details.
+You do. The same goes for the audio and MIDI files that you export. The operator of Soraoto gets no right to collect or use them. The [Terms of Service](https://soraoto.app/terms/en/) have the details.
 
 ## May I publish or sell my songs? {#sell}
 
@@ -57,7 +57,7 @@ Yes. You can [put WAV, FLAC and WavPack files on a track](audio-clips.md). You c
 
 ## Can I add plugins? {#plugins}
 
-You can [add plugins](plugins.md) made for soraoto. VST3 and Audio Unit instruments on your computer also work when you [connect the sound server](sound-server.md#vst). VST and Audio Unit effects do not work.
+You can [add plugins](plugins.md) made for Soraoto. VST3 and Audio Unit instruments on your computer also work when you [connect the sound server](sound-server.md#vst). VST and Audio Unit effects do not work.
 
 ## Can AI help me? {#ai}
 

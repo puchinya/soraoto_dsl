@@ -13,6 +13,11 @@ const RELEASED: Record<string, { module: string; plugin: Pinned; presets: Pinned
     plugin: { url: "https://github.com/puchinya/soraoto_dsp_soraoto_synth/releases/download/0.1.1/soraoto-synth.soraotoplug", sha256: "93070811c53317d97cdf155de5fdcb32cf625d3933e3d43b2e88209b907edb50" },
     presets: { url: "https://github.com/puchinya/soraoto_dsp_soraoto_synth/releases/download/0.1.1/soraoto-synth.presets.json", sha256: "08d25ffdeefa8f26c0ab3bd43dbe4133cea6f44d9a1bbd1d9534d10218e8a4f3" },
   },
+  SoraotoDrums: {
+    module: "soraoto-drums",
+    plugin: { url: "https://github.com/puchinya/soraoto_dsp_soraoto_drums/releases/download/0.1.1/soraoto-drums.soraotoplug", sha256: "d328f762582888538f29488c19472938d43f7ddf4ad3b206e1ea2fa5e85f2ec4" },
+    presets: { url: "https://github.com/puchinya/soraoto_dsp_soraoto_drums/releases/download/0.1.1/soraoto-drums.presets.json", sha256: "97018edf7722d61f25811078c89f577483257980017eec3b3396fa62e3f13264" },
+  },
 };
 
 /** Each file is downloaded once, and named by its sum. */

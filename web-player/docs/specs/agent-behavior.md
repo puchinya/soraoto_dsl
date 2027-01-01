@@ -6,7 +6,7 @@ WebMCPに対応するブラウザでは、利用者の使うAIエージェント
 
 | ツール | 動作 | 変えるもの |
 |---|---|---|
-| `read_soraoto_skill` | soraotoDSLの書き方と、[作曲の進め方](#作曲を助ける情報)を、項目ごとに返す。マクロを探し、1つを詳しく返す | なし |
+| `read_soraoto_skill` | Soraoto DSLの書き方と、[作曲の進め方](#作曲を助ける情報)を、項目ごとに返す。マクロを探し、1つを詳しく返す | なし |
 | `list_sounds` | 音源、エフェクト、プリセット、パラメータを、説明とともに返す。言葉、種類、[音楽的な属性](#音源を選ぶ)で探せる | なし |
 | `read_plugin_guide` | プラグインの使い方、曲に書くステートの形、コマンドとファイルを返す | なし |
 | `list_songs` | 利用者が保存した曲を返す。サンプル曲は返さない | なし |
@@ -171,8 +171,8 @@ WebMCPに対応するブラウザでは、利用者の使うAIエージェント
 
 ## 文法のスキル
 
-`skills/soraoto-dsl/SKILL.md`と`references/`に、エージェント向けのsoraotoDSLの書き方を英語で置く。`read_soraoto_skill`は、項目`effects`を除き、このファイルをそのまま返す。
+`skills/soraoto-dsl/SKILL.md`と`references/`に、エージェント向けのSoraoto DSLの書き方を英語で置く。`read_soraoto_skill`は、項目`effects`を除き、このファイルをそのまま返す。
 
 項目`effects`は、並べる順番や始め方の説明(`text`)と、標準のエフェクトをすべて挙げた一覧(`wanted_and_effect`)を返す。一覧は、それぞれのエフェクトの定義の`tags`(使う目的)とプリセットから作り、手では書かない。入りきらない分は`from`で続きを返す。ガイドを持たない標準のエフェクトについて`read_plugin_guide`に尋ねたときは、この項目を案内する。
 
-スキルは要約であり、soraotoDSLを定めるのは[仕様](../../../docs/specs/soraotoDSL/soraotoDSL.md)である。例は、すべてこのアプリで誤りなくコンパイルできなければならない。
+スキルは要約であり、Soraoto DSLを定めるのは[仕様](../../../docs/specs/soraotoDSL/soraotoDSL.md)である。例は、すべてこのアプリで誤りなくコンパイルできなければならない。

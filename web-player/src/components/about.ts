@@ -6,7 +6,7 @@ export const ABOUT = {
 } as const;
 /** The page about each instrument and effect of the app. */
 export const DEVICES: Record<string, string> = {
-  SoraotoSynth: "soraotosynth", DrumMachine: "drummachine", EQ: "eq", ChannelStrip: "channel-strip", Compressor: "compressor", Limiter: "limiter", Gain: "gain", Reverb: "reverb", Delay: "delay-effect", StereoDelay: "stereo-delay", Sidechain: "sidechain", Distortion: "distortion", Chorus: "chorus", NoiseGate: "noise-gate", Flanger: "flanger", Phaser: "phaser", Tremolo: "tremolo", AutoFilter: "auto-filter", Expander: "expander", DeEsser: "de-esser", Enveloper: "enveloper", MultibandCompressor: "multiband-compressor", AmpSimulator: "amp-simulator", Bitcrusher: "bitcrusher", Exciter: "exciter", PitchShifter: "pitch-shifter",
+  SoraotoSynth: "soraotosynth", SoraotoDrums: "soraotodrums", EQ: "eq", ChannelStrip: "channel-strip", Compressor: "compressor", Limiter: "limiter", Gain: "gain", Reverb: "reverb", Delay: "delay-effect", StereoDelay: "stereo-delay", Sidechain: "sidechain", Distortion: "distortion", Chorus: "chorus", NoiseGate: "noise-gate", Flanger: "flanger", Phaser: "phaser", Tremolo: "tremolo", AutoFilter: "auto-filter", Expander: "expander", DeEsser: "de-esser", Enveloper: "enveloper", MultibandCompressor: "multiband-compressor", AmpSimulator: "amp-simulator", Bitcrusher: "bitcrusher", Exciter: "exciter", PitchShifter: "pitch-shifter",
 };
 /** How to install the sound server. */
 export const INSTALL = "sound-server#install";

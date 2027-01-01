@@ -1,6 +1,6 @@
 # How to read the reference
 
-What a song in soraotoDSL can contain, and how this reference shows it. If you are new to it, start with [the basics](dsl-song.md).
+What a song in Soraoto DSL can contain, and how this reference shows it. If you are new to it, start with [the basics](dsl-song.md).
 
 ## What a song can contain {#top}
 

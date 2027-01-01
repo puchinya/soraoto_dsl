@@ -8,7 +8,7 @@
 title: "ドラムの書き方"
 tempo: 104
 
-track Drums { sound: DrumMachine.rock }
+track Drums { sound: SoraotoDrums.rock }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {

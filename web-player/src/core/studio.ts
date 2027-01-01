@@ -32,7 +32,7 @@ track Keys {
 }
 
 track Drums {
-  sound: DrumMachine.pop
+  sound: SoraotoDrums.pop
 }
 
 bus Hall {

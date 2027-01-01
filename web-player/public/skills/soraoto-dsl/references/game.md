@@ -16,7 +16,7 @@ key: E.minor
 track Lead { sound: SoraotoSynth.pulse_lead  gain: 3db }
 track Strings { sound: SoraotoSynth.synth_strings  gain: 1db }
 track Bass { sound: SoraotoSynth.synth_bass  gain: 3db }
-track Drums { sound: DrumMachine.rock  gain: 0db }
+track Drums { sound: SoraotoDrums.rock  gain: 0db }
 master { effects { Limiter { input_gain: 3db } } }
 section Loop 4 {
   chords { Em | C | D | B7 | }

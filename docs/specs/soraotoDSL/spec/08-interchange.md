@@ -1,6 +1,6 @@
 # クリップボード / ドラッグ&ドロップの交換形式
 
-**soraotoDSL:** Draft v0.5  
+**Soraoto DSL:** Draft v0.5  
 **状態:** 規範  
 **最上位:** `../soraotoDSL.md`
 
@@ -12,7 +12,7 @@
 
 音楽と媒体のクリップボードの交換は、画面に依存しないデータの約束である。
 
-soraotoのネイティブの形式:
+Soraotoのネイティブの形式:
 
 ```text
 MIME:
@@ -142,7 +142,7 @@ ClipClipboardItemV1 {
 
 ## 66.3 クリップボードのassetの規則
 
-soraotoのネイティブのクリップボードは、任意の音声のバイト列を埋め込まない。
+Soraotoのネイティブのクリップボードは、任意の音声のバイト列を埋め込まない。
 
 `AssetRef`を含む。送り側は、さらに、OSのドラッグ&ドロップのファイル転送か、Hostが管理する内容ハッシュによるassetの転送で、参照するファイルのバイト列を公開すべきである。
 
@@ -169,7 +169,7 @@ quarterNotes
 seconds
 ```
 
-soraotoのネイティブのWASM PluginのABIは、XMLの構文解析器を必要としない。
+SoraotoのネイティブのWASM PluginのABIは、XMLの構文解析器を必要としない。
 
 ## 66.5 往復のための元データの保存
 
@@ -496,12 +496,12 @@ bit 7  = minor 6th
 bit 8  = major 6th
 bit 9  = minor 7th
 bit 10 = major 7th
-bit 11 = octave/reserved by soraoto conversion
+bit 11 = octave/reserved by Soraoto conversion
 ```
 
 コードのkey、つまり根音そのものは固有のものとし、VSTのコードのマスクのビットでは表さない。
 
-VSTのマスクからsoraotoのピッチクラスを導くとき:
+VSTのマスクからSoraotoのピッチクラスを導くとき:
 
 ```text
 soraoto_mask =
@@ -592,7 +592,7 @@ bit 11 = major 7th
 
 ```text
 for every set bit i in 0..11:
-    set soraoto pitch class
+    set Soraoto pitch class
         (root_pitch_class + i) mod 12
 ```
 

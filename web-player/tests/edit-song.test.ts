@@ -37,7 +37,7 @@ track Lead {
 }
 group Band {
   track Bass { sound: SoraotoSynth.picked_bass  duck { Drums: -4db } }
-  track Drums { sound: DrumMachine.pop }
+  track Drums { sound: SoraotoDrums.pop }
 }
 bus Room { effects { Reverb { mix: 1.0 } } }
 
@@ -120,9 +120,9 @@ test("effects, sends, ducking, groups and shared sounds", () => {
   assert.deepEqual(effects(edit((s, f) => M.removeEntry(s, lead(f), "effects", 0))), ["Reverb"]);
   assert.deepEqual(channel(edit((s, f) => M.setSend(s, lead(f), "Room", "-12db", true)), "Lead").sends.map((x) => x.gain), [-12]);
   assert.equal(edit((s, f) => M.setSend(s, lead(f), "Room", null)), SONG.replace("  send { Room: -6db }\n", ""));
-  assert.match(edit((s, f) => M.setSend(s, channelOf(f, "Drums"), "Room", "-9db")), /track Drums \{ sound: DrumMachine\.pop\n {4}send \{ Room: -9db \}\n {2}\}/);
+  assert.match(edit((s, f) => M.setSend(s, channelOf(f, "Drums"), "Room", "-9db")), /track Drums \{ sound: SoraotoDrums\.pop\n {4}send \{ Room: -9db \}\n {2}\}/);
   assert.match(edit((s, f) => M.setDuck(s, lead(f), "Drums", "-3db")), /duck \{ Drums: -3db \}/);
-  assert.match(edit((s, f) => M.setSound(s, lead(f), "DrumMachine.pop"), SONG.replace(/ {2}Lead \{[^\n]*\n/, "").replace(" { Lead { bar 2 { c5:4 | } } }", " { }").replace(" { filter_cutoff: 2khz }", "")), /sound: DrumMachine\.pop\n {2}gain/);
+  assert.match(edit((s, f) => M.setSound(s, lead(f), "SoraotoDrums.pop"), SONG.replace(/ {2}Lead \{[^\n]*\n/, "").replace(" { Lead { bar 2 { c5:4 | } } }", " { }").replace(" { filter_cutoff: 2khz }", "")), /sound: SoraotoDrums\.pop\n {2}gain/);
   assert.equal(channel(edit((s, f) => M.setGroup(s, f, "Lead", "Band")), "Lead").to, "Band");
   assert.equal(channel(edit((s, f) => M.setGroup(s, f, "Bass", null)), "Bass").to, "master");
   assert.equal(channel(edit((s, f) => M.setGroup(s, f, "Lead", "Keys")), "Lead").to, "Keys");
@@ -154,13 +154,13 @@ arrangement { A }
 `;
   assert.deepEqual(errors(song), []);
   const wrongIn = (s: string) => make(s).diagnostics.filter((d) => d.severity === "error"), swap = (to: string, source = song) => { const text = patch(source, M.setSound(source, channelOf(parse(source).file, "Lead"), to)); return { text, ...M.removeUnfit(text, parse(text).file, "Lead", wrongIn(text)) }; };
-  const drums = swap("DrumMachine.pop"), next = patch(drums.text, drums.changes);
+  const drums = swap("SoraotoDrums.pop"), next = patch(drums.text, drums.changes);
   assert.deepEqual([errors(next), drums.gone.length], [[], 3]);
   assert.match(next, /modulate \{ {1,2}effects\.Delay\.mix: 0\.2 \{ lfo: sine {2}rate: 1\/2 \} \}/);
   assert.ok(!/(Lead|Low)\.sound/.test(next) && /Bass\.sound\.filter_cutoff \{ 1khz -> 4khz/.test(next) && /sound\.filter_cutoff: 50hz/.test(next) && /Lead\.gain: \$low/.test(next));
   // A sound with the same parameters keeps all of them, and a block goes with its last entry.
   assert.deepEqual([swap("SoraotoSynth.warm_pad").gone.length, wrongIn(swap("SoraotoSynth.warm_pad").text).length], [0, 0]);
-  const alone = swap("DrumMachine.pop", song.replace("  effects.Delay.mix: 0.2 { lfo: sine  rate: 1/2 }", ""));
+  const alone = swap("SoraotoDrums.pop", song.replace("  effects.Delay.mix: 0.2 { lfo: sine  rate: 1/2 }", ""));
   assert.deepEqual([errors(patch(alone.text, alone.changes)), /effects \{ Delay \{ mix: 0\.1 \} \}\n\}/.test(patch(alone.text, alone.changes))], [[], true]);
   // A track that plays a shared sound has no curve of its own for it.
   const both = song.replace("track Low = Lead { }", "track Low { sound: SoraotoSynth.sub_bass }\ninstrument Keys { sound: SoraotoSynth.ep_keys }"), text = patch(both, M.useShared(both, parse(both).file, "Lead", "Keys")), shared = M.removeUnfit(text, parse(text).file, "Lead", wrongIn(text), true);
@@ -197,7 +197,7 @@ test("tracks, sections and their order", () => {
   assert.match(edit((s, f) => S.setSteps(s, f, [{ name: "B" }, { name: "A", args: "key: +2" }, { name: "A" }, { name: "A" }])), /arrangement \{ B A\(key: \+2\) A\*2 \}/);
   assert.match(edit((s, f) => S.rename(f, "section", "A", "Verse")), /section B = Verse [^]*\{ Verse B\*2 Verse\(key/);
   const renamed = edit((s, f) => S.rename(f, "channel", "Drums", "Beat"));
-  assert.ok(!/Drums/.test(renamed) && /duck \{ Beat: -4db \}/.test(renamed));
+  assert.ok(!/\bDrums/.test(renamed) && /duck \{ Beat: -4db \}/.test(renamed));
   assert.equal(edit((s, f) => S.rename(f, "channel", "Beat", "Drums"), renamed), SONG);
   assert.ok(/ {2}Hall\.gain/.test(edit((s, f) => S.rename(f, "channel", "Lead", "Hall"))) && /send \{ Hall: -6db \}/.test(edit((s, f) => S.rename(f, "channel", "Room", "Hall"))));
   refused("taken", (s, f) => S.rename(f, "channel", "Lead", "Bass"));

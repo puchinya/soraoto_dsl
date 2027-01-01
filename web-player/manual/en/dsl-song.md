@@ -1,6 +1,6 @@
 # How to write the form of a song
 
-A song in soraotoDSL is a list of song settings, tracks, sections and an arrangement. Look at the whole first, then at the parts.
+A song in Soraoto DSL is a list of song settings, tracks, sections and an arrangement. Look at the whole first, then at the parts.
 
 ## The whole {#form}
 
@@ -10,7 +10,7 @@ tempo: 112
 meter: 4/4
 key: G.major
 
-track Drums { sound: DrumMachine.pop  gain: -4db }
+track Drums { sound: SoraotoDrums.pop  gain: -4db }
 track Bass { sound: SoraotoSynth.finger_bass  gain: -8db }
 track Keys { sound: SoraotoSynth.ep_keys  gain: -10db }
 master { effects { Limiter { ceiling: -1db } } }

@@ -1,4 +1,4 @@
-# soraoto 再生エンジン
+# Soraoto 再生エンジン
 
 [再生エンジン仕様](../docs/specs/engine/playback-engine-spec.md)を、[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づいて実装したRustのエンジン。`web-player/`には依存しない。ブラウザでの再生と、曲全体のオフライン描画ができる。
 
@@ -15,8 +15,7 @@
 | `compiler/` | DSLコンパイラ(`index.ts`)、エンジンが受け取る`plan`の作成(`plan.ts`)、MIDIへの変換(`midi.ts`)。ブラウザの機能は使わず、エンジン本体からも参照しない |
 | `ui/` | Pluginの画面(`.soraotoui`)の検査、同梱のアーカイブ、`.soraoto.user`。ブラウザの機能は使わない |
 | `host/` | ブラウザとNode用のTypeScript。モジュールの読み込み、プラグインの作成、Workerの起動、AudioWorkletへの出力(`sink.ts`) |
-| `../wasm/plugins/dsp/drum-machine/` | 同梱音源。同じworkspaceに属し、`build/engine/drum-machine.wasm`になる |
-| `released.ts` | 別のリポジトリのリリース物。[Soraoto Synth](https://github.com/puchinya/soraoto_dsp_soraoto_synth)の版とSHA-256を固定し、`build/released/`にダウンロードして検査する。`build/engine/soraoto-synth.soraotoplug`になる |
+| `released.ts` | 別のリポジトリのリリース物。[Soraoto Synth](https://github.com/puchinya/soraoto_dsp_soraoto_synth)と[Soraoto Drums](https://github.com/puchinya/soraoto_dsp_soraoto_drums)の版とSHA-256を固定し、`build/released/`にダウンロードして検査する。`build/engine/`の`soraoto-synth.soraotoplug`と`soraoto-drums.soraotoplug`になる |
 | `examples/tone`、`examples/echo` | 最小の音源とエフェクト |
 | `examples/sketch` | ステート、ファイル、コマンド、独自の描画、専用の画面を使う音源 |
 | `examples/singer` | 合成器(仕様§31.16)を持つ音源。`renderer/`と合わせて`build/engine/singer.soraotoplug`になる。サイトには載せない |

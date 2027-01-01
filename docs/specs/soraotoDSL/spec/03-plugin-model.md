@@ -1,6 +1,6 @@
 # WASM Pluginのモデル / 制御
 
-**soraotoDSL:** Draft v0.5  
+**Soraoto DSL:** Draft v0.5  
 **状態:** 規範  
 **最上位:** `../soraotoDSL.md`
 
@@ -265,7 +265,7 @@ Plugin間で自由に書き合う共有状態のABIを提供しない。memory�
 
 ## 22.2 実行時の構造
 
-soraoto Plugin ABI 1.0は、VSTのように処理部と編集用コントローラーの組を必須とせず、意図的に**論理的なPluginの実体を1つ**だけ使う。専用の画面を持つPluginでは、同じmoduleからGUI用の実体を別に作る(§70.3)。
+Soraoto Plugin ABI 1.0は、VSTのように処理部と編集用コントローラーの組を必須とせず、意図的に**論理的なPluginの実体を1つ**だけ使う。専用の画面を持つPluginでは、同じmoduleからGUI用の実体を別に作る(§70.3)。
 
 ```text
 parameter metadata / formatting / programs / units / MIDI mapping
@@ -1872,7 +1872,7 @@ WASM Pluginは、次の名前のcustom sectionを最大1つ含んでよい(MAY)�
 soraoto.interface
 ```
 
-その内容は、正規化したUTF-8のsoraotoDSLのPlugin Interface Sourceである。記述と確認のためのメタデータであり、リアルタイムの音声スレッドから読んではならない(MUST NOT)。
+その内容は、正規化したUTF-8のSoraoto DSLのPlugin Interface Sourceである。記述と確認のためのメタデータであり、リアルタイムの音声スレッドから読んではならない(MUST NOT)。
 
 必須のcustom section `soraoto.plugin.v1`が、引き続き実行時の発見用のdescriptorであり、Deterministic-CBOR(`PluginDescriptorV1`)を含む。`soraoto.interface`は、Plugin ABIのmajor/minorの交渉を変えず、`soraoto.plugin.v1`の代わりにもならない。
 
@@ -1938,7 +1938,7 @@ random
 
 適合する構文解析器は、実行できる構文を黙って無視せず、拒否する。
 
-`enum`、`struct`、`type`の宣言は、このソースにだけ書ける。曲では、宣言された値の名前だけを書く(例: `sound: DrumMachine { kit: edm }`)。
+`enum`、`struct`、`type`の宣言は、このソースにだけ書ける。曲では、宣言された値の名前だけを書く(例: `sound: SoraotoDrums { kit: edm }`)。
 
 形式文法は次とする。記法と終端は§62.7と同じである。
 
@@ -2030,7 +2030,7 @@ parameter <semantic-path>: <Type> {
 
 - `semantic-path`は、安定した`ParameterDescriptor.path`に対応する。
 - `id`は、Pluginの中だけのABIの検索のキーであり、永続的なProjectの識別ではない。
-- `default`と`range`には、通常のsoraotoDSLの型と単位の検査を使う。
+- `default`と`range`には、通常のSoraoto DSLの型と単位の検査を使う。
 - `automation: sample_accurate`は、サンプルの位置での`SoraotoParameterPointV1`の変化を許す。
 - `modulation: audio`はオートメーションとは独立で、オーディオレートのモジュレーションを許す。
 - `smoothing`は、Plugin側で段差の雑音を防ぐ任意のメタデータであり、明示したサンプル精度の点を上書きしてはならない(MUST NOT)。
@@ -2040,7 +2040,7 @@ parameter <semantic-path>: <Type> {
 
 ### 24.11.5 インターフェースの型
 
-制限した言語は、soraotoDSLのスカラーと単位の型を使い、資源のハンドルを公開してよい。
+制限した言語は、Soraoto DSLのスカラーと単位の型を使い、資源のハンドルを公開してよい。
 
 ```text
 Int Float Bool String Norm
@@ -2449,7 +2449,7 @@ custom:<reverse-dns-id>
 
 `custom:` prefix 以外の unknown dialect は descriptor validation error。
 
-soraotoDSLの正規のネイティブのイベントの方言:
+Soraoto DSLの正規のネイティブのイベントの方言:
 
 ```text
 soraoto-note-v1:
@@ -2508,7 +2508,7 @@ bus_id = 0
 explicit raw MIDI source:
     request matching midi1 / midi2-ump dialect
 
-canonical ordinary soraoto event source:
+canonical ordinary Soraoto event source:
     preference:
         1. soraoto-note-v1
         2. midi2-ump through MIDI Adapter
@@ -3127,7 +3127,7 @@ OrchestralArticulationProfileV1 {
 
 `classification_id/subclass_id/variation_id` は MIDI-CI Note On Selection of Orchestral Articulation Profile と bridge 可能な numeric identity。
 
-soraoto 内の canonical identity は `articulation_id`。
+Soraoto 内の canonical identity は `articulation_id`。
 
 Host が MIDI 2.0 Orchestral Articulation Attribute を受信した場合、この table で `articulation_id` へ変換する。
 未知 classification は raw `MIDI2_UMP` event として渡せる。

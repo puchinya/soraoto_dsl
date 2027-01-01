@@ -1,6 +1,6 @@
-# soraotoDSL Web Reference Player
+# Soraoto DSL Web Reference Player
 
-soraotoDSL Draft v0.5の、ブラウザ用の参照実装。
+Soraoto DSL Draft v0.5の、ブラウザ用の参照実装。
 
 ## 実行
 
@@ -81,7 +81,7 @@ GOOGLE_CLIENT_ID=発行されたID npm run build
 
 再生中もソースを編集できる。画面の操作はすぐに、入力は0.3秒止まるか`Ctrl`+`Enter`(macOSは`Command`+`Enter`)で、鳴らしたまま反映する。誤りがあれば位置と内容を画面の下に示し、誤りのない部分を鳴らし続ける。
 
-曲、共有モジュール、`Plugins`フォルダの中身、設定、履歴は、ブラウザのIndexedDB(`soraoto`)に入れる。選んだ画面の言語(`soraotoDSL.language`)と、保存領域を使ったことの印(`soraotoDSL.storage`)は、`localStorage`に入れる。コンパイルした曲、グラフ、Pluginの状態は、保存も復元もしない。詳しくは[保存と同期の仕様](docs/specs/storage-sync-behavior.md)にある。
+曲、共有モジュール、`Plugins`フォルダの中身、設定、履歴は、ブラウザのIndexedDB(`soraoto`)に入れる。選んだ画面の言語(`soraoto.language`)と、保存領域を使ったことの印(`soraoto.storage`)は、`localStorage`に入れる。コンパイルした曲、グラフ、Pluginの状態は、保存も復元もしない。詳しくは[保存と同期の仕様](docs/specs/storage-sync-behavior.md)にある。
 
 ## マニュアル
 
@@ -97,7 +97,7 @@ npm run figures -- drums volume
 
 - Web Playerの外部動作と対応範囲: [`docs/specs/README.md`](docs/specs/README.md)
 - Web Playerの構造: [`docs/design/README.md`](docs/design/README.md)
-- 移植可能なsoraotoDSLとPluginの規範仕様: [`../docs/specs/soraotoDSL/README.md`](../docs/specs/soraotoDSL/README.md)
+- 移植可能なSoraoto DSLとPluginの規範仕様: [`../docs/specs/soraotoDSL/README.md`](../docs/specs/soraotoDSL/README.md)
 
 ## 検証
 

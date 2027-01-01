@@ -66,7 +66,7 @@ track Bass {
 }
 
 track Kick {
-  sound: DrumMachine.studio
+  sound: SoraotoDrums.studio
   gain: 9.6db
   humanize { timing: 1ms  velocity: 0.03 }
   effects {
@@ -75,7 +75,7 @@ track Kick {
 }
 
 track Drums {
-  sound: DrumMachine.studio
+  sound: SoraotoDrums.studio
   gain: 6.7db
   humanize { timing: 3ms  velocity: 0.06 }
   effects {

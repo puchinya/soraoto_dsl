@@ -13,7 +13,7 @@
 title: "Limiterの例"
 tempo: 120
 
-track Drums { sound: DrumMachine.edm }
+track Drums { sound: SoraotoDrums.edm }
 master { effects { Limiter { ceiling: -1db  input_gain: 2db } } }
 
 section A 2 { Drums { @16 loop { Kick: x...x...x...x... |  Clap: ....x.......x... |  Hat: ..x...x...x...x. | } } }

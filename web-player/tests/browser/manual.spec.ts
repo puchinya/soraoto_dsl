@@ -32,7 +32,7 @@ test("the help opens, finds and closes without touching the song", async ({ page
   // Words that somebody looks for stay in the page.
   expect(sent.slice(asked).filter((u) => /crackle|bluetooth/i.test(u))).toEqual([]);
   expect(sent.slice(asked).filter((u) => !/^\/(manual|wasm)\//.test(new URL(u).pathname))).toEqual([]);
-  expect((await kept(page)).slice(0, 2)).toEqual([["soraotoDSL.storage"], []]); expect((await kept(page))[2]).not.toContain("crackle");
+  expect((await kept(page)).slice(0, 2)).toEqual([["soraoto.storage"], []]); expect((await kept(page))[2]).not.toContain("crackle");
   await page.keyboard.press("ControlOrMeta+,"); await page.locator("[data-page=log]").click();
   await expect(page.locator("dialog[open]")).not.toContainText("crackle"); await page.keyboard.press("Escape");
   expect(problems).toEqual([]);

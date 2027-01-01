@@ -14,7 +14,7 @@ tempo: 120
 key: C.major
 
 track Lead { sound: SoraotoSynth.pulse_lead  gain: -8db }
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 
 section Verse 1 {
   Lead { @4 c4 e g e | }

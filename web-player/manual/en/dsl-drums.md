@@ -8,7 +8,7 @@ Each drum has a row, and each character is one step.
 title: "How to write drums"
 tempo: 104
 
-track Drums { sound: DrumMachine.rock }
+track Drums { sound: SoraotoDrums.rock }
 master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {

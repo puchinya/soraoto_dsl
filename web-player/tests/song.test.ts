@@ -50,7 +50,7 @@ assert.deepStrictEqual([beatAt(meters, 0, 1), beatAt(meters, 2, 9), beatAt(meter
 
 // A mistake has its place, and the rest plays.
 const text = `track A { sound: SoraotoSynth.ep_keys }
-track B { sound: DrumMachine.studio }
+track B { sound: SoraotoDrums.studio }
 section X 1 {
   A { @4 c4 h d e | }
   B { @16 Kick: x...x...x...x... | }

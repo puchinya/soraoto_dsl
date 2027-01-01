@@ -5,7 +5,7 @@ Last revised: 2027-01-01
 
 ## Summary
 
-soraoto does not send your songs or settings in a form that the operator could read, or keep them on a server of the operator. They stay on your device and, if you connect them, in your own Google Drive and on the computer with your sound server. There is no advertising and nothing that analyzes how you use the app.
+Soraoto does not send your songs or settings in a form that the operator could read, or keep them on a server of the operator. They stay on your device and, if you connect them, in your own Google Drive and on the computer with your sound server. There is no advertising and nothing that analyzes how you use the app.
 
 ## Storage on your device
 
@@ -29,7 +29,7 @@ The log of what the app does is kept only in the memory of your device and is no
 
 The app connects to Google Drive only when you choose to. Your browser talks to Google directly, not through a server of the operator. The app asks for these two permissions, and not for access to your whole Drive.
 
-- `https://www.googleapis.com/auth/drive.file`: to read and write files that this app made. Songs and shared modules are stored in the folder "soraotoDSL" in My Drive.
+- `https://www.googleapis.com/auth/drive.file`: to read and write files that this app made. Songs and shared modules are stored in the folder "Soraoto" in My Drive.
 - `https://www.googleapis.com/auth/drive.appdata`: to read and write a place only for this app. Settings and the files of your songs are stored there. If you sync “Sound servers”, the names of the computers and the keys with which your other devices register there are stored, too. If you choose to sync “Plugins and files”, the plugins that you added, their files and presets are stored there, too.
 
 To tell accounts apart, the app obtains the identifier that Google assigns and your email address, and keeps them on your device. The email address is sent only to Google, to connect the same account the next time you open the app and when you connect again after the permission has ended. It is removed from your device when you disconnect. The app does not obtain your name. The access key is kept only in memory and is never stored.

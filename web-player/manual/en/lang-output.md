@@ -51,7 +51,7 @@ What you hear: the sound is the same. Only the exported files change.
 - `format` cannot be Opus. Choose it on the export screen.
 - `tail_limit` is a limit. A longer one does not make the file longer when the sounds have faded before.
 - `dither` does nothing when you export Opus.
-- A song with `deterministic_dsp: true` cannot be exported if it uses a plugin that may sound different each time. All instruments and effects that come with soraoto work.
+- A song with `deterministic_dsp: true` cannot be exported if it uses a plugin that may sound different each time. All instruments and effects that come with Soraoto work.
 - How to set the rate and others on the screen is in [Export an audio file](export-audio.md).
 
 ## `export midi` {#midi}

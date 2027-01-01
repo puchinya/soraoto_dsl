@@ -6,7 +6,7 @@ key: C.major
 
 track Bass { sound: SoraotoSynth.pluck_bass  gain: -8db }
 track Piano { sound: SoraotoSynth.concert_grand  gain: -9db }
-track Drums { sound: DrumMachine.studio }
+track Drums { sound: SoraotoDrums.studio }
 
 section Verse 4 {
   chords { C | G/B | Am7 | Fmaj7 | }

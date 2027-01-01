@@ -90,4 +90,4 @@ Move it into a [shared module](modules.md) to use it in other songs, too.
 
 - [Stream operators](lang-streams.md): `filter` and `merge`
 - [Types and units](lang-types.md): the types of arguments
-- [Standard macros](standard-macros.md): the 12 that come with soraoto
+- [Standard macros](standard-macros.md): the 12 that come with Soraoto

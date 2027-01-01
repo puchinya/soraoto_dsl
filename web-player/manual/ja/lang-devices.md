@@ -45,7 +45,7 @@ section A 4 {
 
 ## 音源 {#sound}
 
-`sound:`に書きます。標準の音源は、[SoraotoSynth](soraotosynth.md)と[DrumMachine](drummachine.md)です。`sound`のないトラックにノートを書くと、エラーになります。
+`sound:`に書きます。標準の音源は、[SoraotoSynth](soraotosynth.md)と[SoraotoDrums](soraotodrums.md)です。`sound`のないトラックにノートを書くと、エラーになります。
 
 ## エフェクト {#effects}
 

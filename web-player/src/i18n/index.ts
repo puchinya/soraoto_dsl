@@ -5,7 +5,7 @@ import { names } from "./names.ts";
 
 export const LANGUAGES = { ja: "日本語", en: "English" };
 export type Language = keyof typeof LANGUAGES;
-const KEY = "soraotoDSL.language";
+const KEY = "soraoto.language";
 
 /** The language that the user chose, else that of the browser. */
 export function firstLanguage(kept: string | null, browser: string): Language {

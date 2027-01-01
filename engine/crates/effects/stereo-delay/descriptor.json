@@ -2,7 +2,7 @@
  "abi_major": 1,
  "abi_minor": 0,
  "id": "soraoto.fx.stereo-delay",
- "vendor": "soraoto",
+ "vendor": "Soraoto",
  "name": "Stereo Delay",
  "description": "Echoes with separate times for left and right, a filter on the repeats, and ping-pong. For wide echoes on leads and vocals.",
  "categories": [],

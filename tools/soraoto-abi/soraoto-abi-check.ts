@@ -1,4 +1,4 @@
-// Checks that a WASM module, alone or in a .soraotoplug, follows soraotoDSL Plugin ABI 1.0.
+// Checks that a WASM module, alone or in a .soraotoplug, follows Soraoto DSL Plugin ABI 1.0.
 //
 // This single file is all that is needed: copy it into any plugin repository and run it with Node 24 or later.
 //
@@ -1048,7 +1048,7 @@ function makeConfig(d: Value, { frames = 256, rate = 48000, role = "processor", 
     process_mode: offline ? "offline" : "realtime",
     io_mode: offline ? "offline" : ["advanced", "simple"].find((m) => d.io_modes.includes(m)) ?? d.io_modes[0],
     automation_state: "read",
-    host_info: { id: "soraoto.abi-check", name: "soraoto ABI check", vendor: "soraotoDSL", version: `1.0.${REVISION}` },
+    host_info: { id: "soraoto.abi-check", name: "Soraoto ABI check", vendor: "Soraoto", version: `1.0.${REVISION}` },
     host_capabilities: [],
     role,
     state_bytes: 0,

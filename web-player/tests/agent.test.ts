@@ -345,9 +345,9 @@ test("a sound is found by what it is good for", async () => {
   // Each answer is what the author wrote, and nothing is left out.
   const all = Object.entries(catalog.SoraotoSynth.presets_traits!); assert.equal((await ask({ family: "Guitar" })).length, all.filter(([, t]) => t.family === "Guitar").length);
   assert((await ask({ plays: "chords" })).every((n) => ["chords", "both"].includes(catalog.SoraotoSynth.presets_traits![n.split(".")[1]]?.plays as string)));
-  assert.deepEqual(new Set(await ask({ family: "drums" })), new Set(Object.keys(catalog.DrumMachine.presets).map((n) => `DrumMachine.${n}`)));
+  assert.deepEqual(new Set(await ask({ family: "drums" })), new Set(Object.keys(catalog.SoraotoDrums.presets).map((n) => `SoraotoDrums.${n}`)));
   // With words and a name as well.
-  assert.deepEqual(await ask({ family: "bass" }, { find: "slapped" }), ["SoraotoSynth.slap_bass"]); assert.equal((await use("list_sounds", { name: "DrumMachine", traits: { genre: "jazz" } })).total, 1);
+  assert.deepEqual(await ask({ family: "bass" }, { find: "slapped" }), ["SoraotoSynth.slap_bass"]); assert.equal((await use("list_sounds", { name: "SoraotoDrums", traits: { genre: "jazz" } })).total, 1);
   const { found, total } = await use("list_sounds", { traits: { role: "rhythm", genre: "rock", family: "guitar" } });
   assert.equal(total, 3); assert.equal(found[0], "preset SoraotoSynth.driven_guitar: Driven electric guitar for rock rhythm and power chords. AmpSimulator after clean_guitar gives a real amplifier [Guitar; rhythm, chords, lead; lines and chords; e2-d6]");
   for (const [traits, says] of [[{ family: "kazoo" }, /There are: .*guitar/], [{ colour: "red" }, /traits has family/], [{ notes: "high" }, /range such as/], [{ notes: "c4-c2" }, /range such as/], [{ plays: "solos" }, /lines, chords/], ["rock", /is an object/]] as const) { const out = await use("list_sounds", { traits }); assert.match(out.error, says); assert.equal(out.code, "invalid_input"); }
@@ -363,12 +363,12 @@ test("sounds, effects, presets and parameters apart, with their number", async (
 });
 
 test("advice, facts and what nobody says are apart", async () => {
-  const { use, studio } = await setUp(), lead = await use("list_sounds", { name: "SoraotoSynth.mono_lead" }), drums = await use("list_sounds", { name: "DrumMachine.rock" });
+  const { use, studio } = await setUp(), lead = await use("list_sounds", { name: "SoraotoSynth.mono_lead" }), drums = await use("list_sounds", { name: "SoraotoDrums.rock" });
   assert.deepEqual(lead.suggested, { family: "Synth", roles: "lead, hook", techniques: "legato, glide", tone: "focused, bright", genres: "dance, pop", plays: "lines", range: "c3-c7" }); assert.deepEqual([lead.facts, lead.unknown], [{ voices_at_once: 1 }, "playable_range"]);
   assert.deepEqual([drums.suggested.family, drums.facts, drums.unknown], ["Drums", { voices_at_once: 48 }, undefined]);
   assert.equal((await use("list_sounds", { name: "Chorus.classic" })).unknown, undefined);
   // An external plugin tells the same in its descriptor. What is not in the right form counts as not told.
-  const built = new WebAssembly.Module(readFileSync(new URL("../../build/engine/drum-machine.wasm", import.meta.url))); assert.deepEqual(catalogEntry(descriptorOf(built), "x").presets_traits, catalog.DrumMachine.presets_traits);
+  const built = new WebAssembly.Module(readFileSync(new URL("../../build/engine/soraoto-drums.wasm", import.meta.url))); assert.deepEqual(catalogEntry(descriptorOf(built), "x").presets_traits, catalog.SoraotoDrums.presets_traits);
   assert.deepEqual(traitsOf({ instrument: "Bass", attributes: { "soraoto.recommended_range": "low", "soraoto.plays": "all", "soraoto.polyphony": "many" } }), { family: "Bass" }); assert.equal(traitsOf({}), undefined); assert.deepEqual([midiOf("c4"), midiOf("Bb2"), midiOf("c-1"), midiOf("h2")], [60, 46, 0, undefined]);
   // An external sound that says nothing is named, and is no answer.
   await studio.addSong(EXTERNAL); const out = await use("list_sounds", { traits: { role: "bass" } }); assert.match(out.not_told, /Sketch/); assert(out.found.every((l: string) => !l.includes("Sketch")));

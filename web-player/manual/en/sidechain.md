@@ -10,7 +10,7 @@ You normally do not add this effect yourself. Use **Ducking** under **Routing**,
 title: "Ducking example"
 tempo: 124
 
-track Drums { sound: DrumMachine.edm }
+track Drums { sound: SoraotoDrums.edm }
 track Pad {
   sound: SoraotoSynth.supersaw_lead
   gain: -14db

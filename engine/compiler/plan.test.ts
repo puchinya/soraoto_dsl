@@ -50,7 +50,7 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual(plan.tempo, [[0, null, 60, 60, 0]]); assert.equal(plan.length, 8);
 }
 { // Outputs of an instrument go past its channel, but not past its mute. A lane that only ducks has none.
-  const made = make(`track Drums { sound: DrumMachine gain: -6db outputs { snare: Kit kick: Kicks } } bus Kicks { } group Kit { track P { sound: SoraotoSynth.ep_keys duck { Drums.Kick: -6db } } }
+  const made = make(`track Drums { sound: SoraotoDrums gain: -6db outputs { snare: Kit kick: Kicks } } bus Kicks { } group Kit { track P { sound: SoraotoSynth.ep_keys duck { Drums.Kick: -6db } } }
     section A 1 { P { @1 c4 | } Drums { @4 Kick: x... | } } section B 1 { P { @1 c4 | } Drums { @4 Kick: x... | } Drums.mute { true } } arrangement { A B }`), { plan, at, plugin } = made, split = plan.edges.filter((e) => e.output !== undefined);
   assert.deepEqual(split.map((e) => [e.id, e.from, e.output, e.to]), [["Drums.snare->Kit", at("Drums"), 4, at("Kit")], ["Drums.kick->Kicks", at("Drums"), 3, at("Kicks")]]);
   assert.deepEqual(keys(split[0].gain).filter(([b]) => b === 0 || b === 4).map((k) => k[1]).filter((v, i, all) => v !== all[i - 1]), [0, -200]);
@@ -85,7 +85,7 @@ const NOTES = "@1 c4 | c4 |";
 }
 { // `duck` listens to a track, or to one lane through an instrument that nothing else hears.
   const { plan, sources, channel, plugin, at, track, tracks } = make(`tempo: 120
-    track Drums { sound: DrumMachine.pop gain: -4db effects { Compressor { } } }
+    track Drums { sound: SoraotoDrums.pop gain: -4db effects { Compressor { } } }
     track Bass { sound: SoraotoSynth.ep_keys effects { EQ { } } duck { Drums.Kick: -6db { attack: 3ms release: 190ms } Drums: -2db } }
     section A 1 { Drums { @8 Kick: x...x... | Hat: o.x..... | } Bass { @1 c2 | } }`);
   assert.deepEqual(channel("Bass").inserts!.map((i) => sources[i].id), ["Bass/EQ#0", "Bass/Sidechain#0", "Bass/Sidechain#1"]);
@@ -111,7 +111,7 @@ const NOTES = "@1 c4 | c4 |";
   assert.equal(plan.plugins[0].merge, true); assert.equal(both("same_key: independent").plan.plugins[0].merge, undefined);
 }
 { // An instrument without a pedal holds its notes until the pedal comes up.
-  const { track, problems } = make("track P { sound: DrumMachine.pop }\nsection A 2 { P { @4 c4 _ _ _ | @1 c4 | } P.sustain { 1 | 0 | } P.una_corda { 1 | } }");
+  const { track, problems } = make("track P { sound: SoraotoDrums.pop }\nsection A 2 { P { @4 c4 _ _ _ | @1 c4 | } P.sustain { 1 | 0 | } P.una_corda { 1 | } }");
   assert.deepEqual(track("P").notes.map((n) => n.slice(0, 3)), [[0, 4, 60], [4, 4, 60]]);
   assert.deepEqual(problems.map((p) => [p.severity, /una_corda/.test(p.message)]), [["warning", true]]);
 }
@@ -193,7 +193,7 @@ const NOTES = "@1 c4 | c4 |";
   const both = (trigger: string) => make(`tempo: 60\ntrack L { sound: I }\ntrack R { sound: I }\ninstrument I { sound: SoraotoSynth.ep_keys { filter_cutoff: 1000hz } modulate { sound.filter_cutoff: 500hz { envelope { attack: 500ms decay: 500ms sustain: 0 release: 0ms trigger: ${trigger} } } } }\nsection A 1 { L { @4 c4:2 _ c4 | } R { @4 _ c4:2 _ | } }`).automation("I/instrument").filter_cutoff.curves[0];
   assert.deepEqual([0.5, 1.5, 2.5, 3.5].map((b) => valueOf(both("single"), b)), [1500, 1000, 1000, 1000]); assert.deepEqual([0.5, 1.5, 2.5, 3.5].map((b) => valueOf(both("multi"), b)), [1500, 1500, 1000, 1500]);
   // The copy of a track that only ducking hears moves along the whole track.
-  const lane = make(`tempo: 60\ntrack D { sound: DrumMachine.pop effects { Gain { gain: 0db } } modulate { effects.Gain.gain: 6db { ${envelope} } } }\ntrack P { sound: SoraotoSynth.ep_keys duck { D.Kick: -6db } }\nsection A 1 { D { @4 Kick: x... | Snare: ..x. | } P { @1 c4 | } }`);
+  const lane = make(`tempo: 60\ntrack D { sound: SoraotoDrums.pop effects { Gain { gain: 0db } } modulate { effects.Gain.gain: 6db { ${envelope} } } }\ntrack P { sound: SoraotoSynth.ep_keys duck { D.Kick: -6db } }\nsection A 1 { D { @4 Kick: x... | Snare: ..x. | } P { @1 c4 | } }`);
   assert.deepEqual(lane.automation("D.Kick/Gain#0"), lane.automation("D/Gain#0")); assert.ok(keys(lane.automation("D/Gain#0").gain.curves[0]).length > 5);
 }
 { // Windows of bars begin at the bars, also after a rest and in another meter.
@@ -203,7 +203,7 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual(accents("bar"), [0, 1, 2, 3, 5, 7]); assert.deepEqual(accents("stream_start"), [0, 1, 2, 3, 5, 8]);
 }
 { // What the engine cannot play is reported where it stands, and the rest plays.
-  const { source, problems, plan } = read("track D { sound: DrumMachine.pop }\nsection A 1 { D { @4 Kick: x... | Gong: x... | } }");
+  const { source, problems, plan } = read("track D { sound: SoraotoDrums.pop }\nsection A 1 { D { @4 Kick: x... | Gong: x... | } }");
   assert.deepEqual(problems.map((p) => [p.severity, source.slice(p.from, p.to)]), [["error", "x"]]);
   assert.equal(plan.tracks[0].notes.length, 1);
 }
@@ -223,10 +223,10 @@ const NOTES = "@1 c4 | c4 |";
   assert.deepEqual([numbers(guitar), warned(guitar)], [[0, known.hammer, known.palm_mute, known.let_ring], []]);
   assert.equal(guitar.track("P").notes[3][3], guitar.track("P").notes[0][3], "an articulation leaves the velocity alone");
   // Without a number the note sounds as usual, and the first one says so.
-  const drums = song("DrumMachine", "guitar", "e4{ technique: bend } e4{ technique: slide } e4{ technique: slide } e4>");
+  const drums = song("SoraotoDrums", "guitar", "e4{ technique: bend } e4{ technique: slide } e4{ technique: slide } e4>");
   assert.deepEqual(numbers(drums), [0, 0, 0, 0]);
-  assert.deepEqual(warned(drums).filter((m) => m.includes("technique")), ["DrumMachine does not know the technique slide, so the note sounds as usual"]);
-  assert.deepEqual(warned(song("DrumMachine", "bass", "e2 e2 e2 e2")), [], "the usual way of a bass is no surprise");
+  assert.deepEqual(warned(drums).filter((m) => m.includes("technique")), ["SoraotoDrums does not know the technique slide, so the note sounds as usual"]);
+  assert.deepEqual(warned(song("SoraotoDrums", "bass", "e2 e2 e2 e2")), [], "the usual way of a bass is no surprise");
 }
 { // Clips keep their times in beats and in seconds, and each content is there once.
   const audio = (path: string) => ({ sha256: path.endsWith("b.wav") ? "b" : "a", sampleRate: 44100, channels: 1, frames: 441000 });

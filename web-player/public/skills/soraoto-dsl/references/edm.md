@@ -14,8 +14,8 @@ tempo: 126
 key: A.minor
 track Hook { sound: SoraotoSynth.supersaw_lead  gain: 1db  duck { Kick.Kick: -6db } }
 track Bass { sound: SoraotoSynth.synth_bass  gain: 7db  duck { Kick.Kick: -7db } }
-track Kick { sound: DrumMachine.edm  gain: 4db }
-track Tops { sound: DrumMachine.edm  gain: 0db }
+track Kick { sound: SoraotoDrums.edm  gain: 4db }
+track Tops { sound: SoraotoDrums.edm  gain: 0db }
 master { effects { Limiter { input_gain: 3db } } }
 section Build 4 {
   chords { vi | IV | I | V | }

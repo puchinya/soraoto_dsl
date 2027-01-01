@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "soraoto",
-  "short_name": "soraoto",
+  "name": "Soraoto",
+  "short_name": "Soraoto",
   "description": "文字で書いた曲を鳴らし、編集するアプリ",
   "lang": "ja",
   "start_url": "./",

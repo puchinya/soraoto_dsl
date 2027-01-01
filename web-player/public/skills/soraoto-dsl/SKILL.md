@@ -1,9 +1,9 @@
 ---
 name: soraoto-dsl
-description: Write and edit songs in soraotoDSL, the text language of soraoto. Use to make, change, fix or read a .soraoto song.
+description: Write and edit songs in Soraoto DSL, the text language of Soraoto. Use to make, change, fix or read a .soraoto song.
 ---
 
-# soraotoDSL
+# Soraoto DSL
 
 A song is one text: settings, tracks, sections with notes, their order.
 
@@ -14,7 +14,7 @@ meter: 4/4
 key: C.major
 
 track Piano { sound: SoraotoSynth.concert_grand  gain: -6db }
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 
 section Verse 2 {
   chords { C | Am7 | }

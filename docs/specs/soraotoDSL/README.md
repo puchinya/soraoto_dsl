@@ -1,6 +1,6 @@
-# soraotoDSLの規範仕様
+# Soraoto DSLの規範仕様
 
-soraotoDSLの言語、Project/DAWモデル、コンパイル時のComponent、リアルタイムとオフラインのWASM Plugin、交換形式、適合条件を定める、唯一の規範仕様である。
+Soraoto DSLの言語、Project/DAWモデル、コンパイル時のComponent、リアルタイムとオフラインのWASM Plugin、交換形式、適合条件を定める、唯一の規範仕様である。
 
 [`soraotoDSL.md`](soraotoDSL.md)から始め、担当する文書だけを開く。
 

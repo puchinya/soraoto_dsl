@@ -1,10 +1,10 @@
 # Third-party licenses
 
-Software and material of others in the soraoto web app. Each keeps its own license, which the MIT License of soraoto does not replace.
+Software and material of others in the Soraoto web app. Each keeps its own license, which the MIT License of Soraoto does not replace.
 
 ## Reference for the piano sound
 
-Some values of the grand piano were derived by analyzing this recording and fitting the instrument to it. The recording itself is not included. This does not mean that its authors endorse soraoto.
+Some values of the grand piano were derived by analyzing this recording and fitting the instrument to it. The recording itself is not included. This does not mean that its authors endorse Soraoto.
 
 Salamander Grand Piano V3, Alexander Holm, FreePats  
 [Source](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html) · [Creative Commons Attribution 3.0 Unported (CC BY 3.0)](https://creativecommons.org/licenses/by/3.0/)

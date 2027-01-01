@@ -51,7 +51,6 @@ engine/                         web-playerに依存しない
     soraoto-relay/              `isolated`モード用のメモリ間コピー(§6.4)
   compiler/                     DSLコンパイラ、planの作成、MIDIへの変換(JSのES module)。ブラウザの機能は使わない
   host/                         ブラウザとNode用の薄いJS: engine / worker / thread / sink
-wasm/plugins/dsp/               同梱音源(drum-machine)。単独のWASMになる。エンジンと同じworkspaceに属す
 tools/soraoto-abi/              ABI適合検査。単体で写して使えるTypeScriptのスクリプト(§6.5)
 web-player/                     UI、ファイルの保存。engine/host と engine/compiler の公開APIだけを使う
 ```
@@ -381,17 +380,13 @@ soraoto-dsp ← soraoto-plugin-sdk ← soraoto-fx-reverb など(rlib) ← soraot
 エフェクトを単独の`plugin.wasm`としても配るなら、crateにexportマクロを1行付けた薄いcrateを足せばよい。
 今は利用先がないため作らない。
 
-### 5.3 drum-machine
+### 5.3 同梱の音源
 
-計算方法は[ドラムマシン設計](../plugins/dsp/drum-machine/drum-machine-design.md)にある。
-
-### 5.4 SoraotoSynth
-
-音源は[別のリポジトリ](https://github.com/puchinya/soraoto_dsp_soraoto_synth)で作り、ここではそのリリース物だけを使う。計算方法もそのリポジトリの設計に書く。
+音源は別のリポジトリ([SoraotoSynth](https://github.com/puchinya/soraoto_dsp_soraoto_synth)、[SoraotoDrums](https://github.com/puchinya/soraoto_dsp_soraoto_drums))で作り、ここではそのリリース物だけを使う。計算方法もそのリポジトリの設計に書く。
 
 - `engine/released.ts`が、`.soraotoplug`とプリセットの値のURLとSHA-256を固定する。版を替えるときは、2つを同じ版で替える。
 - ビルドは、`build/released/`にない物だけをダウンロードし、SHA-256が違えば止まる。1度取得すれば、通信なしでビルドできる。
-- `catalog.json`の記述は、プラグインの中の記述子とアーカイブから作る。記述子はプリセットの名前だけを持つので、値はリリースに付いた`soraoto-synth.presets.json`から取る。名前が一致しない組は使わない。
+- `catalog.json`の記述は、プラグインの中の記述子とアーカイブから作る。記述子はプリセットの名前だけを持つので、値はリリースに付いた`<音源>.presets.json`から取る。名前が一致しない組は使わない。
 - 全プリセットの音を`host/sounds.json`に記録し、エンジンの変更で音が変わらないことを確かめる。
 
 ## 6. Plugin ABI 1.0(共有メモリ型)
@@ -571,7 +566,7 @@ SuperSynth(SoraotoSynthの前の名前)は既定音色で、曲全体の測定�
 | guitar_phys(Rust) | 32 | 111 |
 | channel-strip | 9.2 | 14.1 |
 | reverb | 14.3 | 14.3 |
-| drum-machine | 約12 | 約12 |
+| SoraotoDrums | 約12 | 約12 |
 | master-limiter | 7.2 | 7.2 |
 | stereo-delay | 2.0 | 2.0 |
 
@@ -585,7 +580,7 @@ flanger 2.4、phaser 3.4(4段)と4.6(12段)、tremolo 0.6、auto-filter 3.8、ex
 multiband-compressor 5.3、amp-simulator 16.7、bitcrusher 0.4、exciter 9.4、
 pitch-shifter 6.8(動かさないとき)、9.6(12半音上)、15.3(12半音上、`window`が0.1秒)。pitch-shifterの値には、64個の遅延線がキャッシュに入りきらない分も含む。8個と24個の差から求めると、順に4.2、6.2、10.1である。
 
-drum-machineは、1秒に16打のビートで12、シンバル48音の同時発音で103。無音のときは休む。
+SoraotoDrumsは、1秒に16打のビートで12、シンバル48音の同時発音で103。無音のときは休む。
 
 SuperSynthの波形方式は、既定音色で1音47、4音135、8音268、16音480。最も重い`supersaw_lead`は8音で752。無音のときは休む。
 

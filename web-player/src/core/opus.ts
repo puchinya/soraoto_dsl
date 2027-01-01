@@ -29,7 +29,7 @@ function opusHead(channels: number, preSkip: number) {
   return h;
 }
 function opusTags(tags: Record<string, string>) {
-  const vendor = text("soraotoDSL"), comments = Object.entries(tags).map(([name, value]) => text(`${name}=${value}`)), size = (n: number) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); return b; };
+  const vendor = text("Soraoto"), comments = Object.entries(tags).map(([name, value]) => text(`${name}=${value}`)), size = (n: number) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n, true); return b; };
   return join([text("OpusTags"), size(vendor.length), vendor, size(comments.length), ...comments.flatMap((c) => [size(c.length), c])]);
 }
 

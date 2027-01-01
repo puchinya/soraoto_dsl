@@ -1,6 +1,6 @@
 # Pluginの専用GUIとステート
 
-**soraotoDSL:** Draft v0.5  
+**Soraoto DSL:** Draft v0.5  
 **状態:** 規範の草案  
 **最上位:** `../soraotoDSL.md`
 

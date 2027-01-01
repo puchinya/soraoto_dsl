@@ -10,7 +10,7 @@ import { createEngine as create, type EngineOptions, type Loop, type Plan, type 
 const alone = process.argv.includes("--alone"), createEngine = (o: EngineOptions) => create({ ...o, alone });
 const dir = new URL("../../build/engine/", import.meta.url);
 const module = (name) => new WebAssembly.Module(readFileSync(new URL(`${name}.wasm`, dir)));
-const [engine, relay, tone, echo, drum, synth] = ["engine-wasm", "relay", "tone", "echo", "drum-machine", "soraoto-synth"].map(module);
+const [engine, relay, tone, echo, drum, synth] = ["engine-wasm", "relay", "tone", "echo", "soraoto-drums", "soraoto-synth"].map(module);
 /** The parts of a browser that the output needs. */
 const browser = globalThis as any;
 /** The fixture whose fault is chosen by the digits after its marker. 5 traps, 2 returns NaN. */
@@ -232,8 +232,8 @@ const kits = {
   sources: ["studio", "pop", "rock", "edm", "lofi"].map((preset) => ({ module: drum, preset })),
 };
 const beat = await render(kits);
-check("five drum machines render", beat.peak > 0.05 && beat.finite && beat.steady && !beat.status.faults, `peak ${beat.peak.toFixed(3)}, ${beat.ms.toFixed(0)} ms`);
-for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]] as [string, Options][]) check(`identical samples: drum machines, ${name}`, (await render(kits, options)).hash === beat.hash);
+check("five drum kits render", beat.peak > 0.05 && beat.finite && beat.steady && !beat.status.faults, `peak ${beat.peak.toFixed(3)}, ${beat.ms.toFixed(0)} ms`);
+for (const [name, options] of [["4 workers", { workers: 4 }], ["isolated, 4 workers", { workers: 4, memory: "isolated" }]] as [string, Options][]) check(`identical samples: drum kits, ${name}`, (await render(kits, options)).hash === beat.hash);
 
 /** Ten sounds of the synthesizer at once. Between their notes they sleep. */
 const synths = {
@@ -262,7 +262,7 @@ for (const [name, options] of [["2 workers", { workers: 2 }], ["4 workers", { wo
 // Outputs of an instrument that go their own way (spec §46.2).
 {
   const drums = (outputs: string, more = "") => {
-    const { song: s, diagnostics } = compile(`track Drums { sound: DrumMachine.pop { room: 0.4 output_gain: 0.02 } ${more} ${outputs} }\ngroup Kit { }\nbus Kicks { }\nsection A 1 { Drums { Kick: x...x...x...x... | Snare: ....x.......x... | Hat: x.x.x.x.x.x.x.x. | } }`, { catalog });
+    const { song: s, diagnostics } = compile(`track Drums { sound: SoraotoDrums.pop { room: 0.4 output_gain: 0.02 } ${more} ${outputs} }\ngroup Kit { }\nbus Kicks { }\nsection A 1 { Drums { Kick: x...x...x...x... | Snare: ....x.......x... | Hat: x.x.x.x.x.x.x.x. | } }`, { catalog });
     if (diagnostics.length) throw new Error(diagnostics[0].message);
     const { plan, sources } = buildPlan(s, Object.values(catalog));
     return { plan, sources: sources.map(({ params }) => ({ module: drum, params })) };
@@ -280,7 +280,7 @@ for (const [name, options] of [["2 workers", { workers: 2 }], ["4 workers", { wo
 }
 
 if (alone) {
-  for (const [name, made] of [["envelopes", enveloped("3khz")], ["a song", big], ["built-in effects", effects], ["drum machines", kits], ["synthesizers", synths]] as const) check(`threads give the same samples: ${name}`, (await render(made, { on: false, workers: 4 })).hash === (await render(made, { memory: "isolated" })).hash);
+  for (const [name, made] of [["envelopes", enveloped("3khz")], ["a song", big], ["built-in effects", effects], ["drum kits", kits], ["synthesizers", synths]] as const) check(`threads give the same samples: ${name}`, (await render(made, { on: false, workers: 4 })).hash === (await render(made, { memory: "isolated" })).hash);
   // A plugin that never ends takes the thread with it. The page goes on, and the next song gets another thread.
   const e = await createEngine({ engine, relay }), hung = broken(8, "isolated") as { plan: any; sources: any[] }, ends = await e.load(hung.plan, hung.sources), beside = await e.load(big.plan, big.sources);
   const why = await ends.render({ onBlock() {} }).then(() => "", (x) => x.message);

@@ -56,7 +56,7 @@
 | `vite.config.ts` | 開発用サーバー、ビルド、応答のヘッダー、エンジンのファイルの配布 |
 | `manual/`、`scripts/manual.ts` | [マニュアル](manual-design.md)の原稿と、公開ページ、アプリが読むデータへの変換 |
 | `legal/`、`scripts/legal.ts` | ライセンス、規約、プライバシーのページの文章と、HTMLへの変換 |
-| `public/skills/soraoto-dsl/` | エージェント向けのsoraotoDSLのスキル |
+| `public/skills/soraoto-dsl/` | エージェント向けのSoraoto DSLのスキル |
 | `public/icons/icon.svg`、`scripts/icons.ts` | アイコンの元の絵と、端末に入れるときのPNGへの変換。紹介ページの`site/public/icon.svg`は同じファイル |
 | `scripts/files.ts` | 配るエンジンのファイルの一覧と、応答のヘッダー |
 | `scripts/search.ts` | `robots.txt`と`sitemap.xml`。検索エンジンの扱いは[`site/README.md`](../../../site/README.md#検索エンジン)にある |

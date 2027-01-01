@@ -16,7 +16,7 @@ key: Bb.major
 track Sax { sound: SoraotoSynth.tenor_sax  gain: 4db  apply: Swing(amount: 0.7) }
 track Piano { sound: SoraotoSynth.concert_grand  gain: -1db  apply: Swing(amount: 0.7) }
 track Bass { sound: SoraotoSynth.upright_bass  gain: 1db }
-track Drums { sound: DrumMachine.jazz  gain: 2db  apply: Swing(amount: 0.7) }
+track Drums { sound: SoraotoDrums.jazz  gain: 2db  apply: Swing(amount: 0.7) }
 master { effects { Limiter { input_gain: 3db } } }
 section Head 4 {
   chords { Cm7 | F7 | Bbmaj7 | G7 | }

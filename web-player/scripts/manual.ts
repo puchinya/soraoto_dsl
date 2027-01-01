@@ -20,8 +20,8 @@ export type Language = keyof typeof LANGUAGES;
 const folder = new URL("../manual/", import.meta.url), all = Object.keys(LANGUAGES) as Language[];
 const read = (path: string) => readFileSync(new URL(path, folder), "utf8");
 const words: Record<Language, Record<"title" | "find" | "contents" | "shut" | "leave" | "app" | "language" | "tip" | "caution" | "open" | "before" | "after" | "first" | "some" | "none" | "failed" | "here" | "key" | "does" | "control" | "about" | "until" | "usual" | "choices" | "effect" | "still" | "preset" | "sound" | "argument" | "needed" | "nothing", string>> = {
-  ja: { title: "マニュアル", about: "soraotoで曲を作る手順と、困ったときの対処を調べられます。", find: "マニュアルを検索", contents: "目次", shut: "目次を閉じる", leave: "検索を閉じる", app: "アプリを開く", language: "言語", tip: "ヒント", caution: "注意", open: "この例をアプリで開く", before: "前へ", after: "次へ", first: "はじめて1曲作る", some: "{n}件見つかりました", none: "見つかりませんでした。短い言葉で試してください。", failed: "検索を使えません。通信を確かめてください。", here: "このページの内容", key: "キー", does: "動作", control: "つまみ", effect: "働き", until: "〜", usual: "既定値", choices: "{n}種類", still: "オートメーションでは動かせない。", preset: "プリセット", sound: "音", argument: "引数", needed: "必ず書く", nothing: "なし" },
-  en: { title: "Manual", about: "How to make songs with soraoto, and what to do when something goes wrong.", find: "Search the manual", contents: "Contents", shut: "Close the contents", leave: "Close the search", app: "Open the app", language: "Language", tip: "Tip", caution: "Caution", open: "Open this example in the app", before: "Previous", after: "Next", first: "Make your first song", some: "{n} found", none: "Nothing found. Try a shorter word.", failed: "The search does not work. Check the connection.", here: "On this page", key: "Key", does: "What it does", control: "Control", effect: "What it does", until: " to ", usual: "Default", choices: "One of {n}", still: "It cannot be automated.", preset: "Preset", sound: "Sound", argument: "Argument", needed: "Required", nothing: "None" },
+  ja: { title: "マニュアル", about: "Soraotoで曲を作る手順と、困ったときの対処を調べられます。", find: "マニュアルを検索", contents: "目次", shut: "目次を閉じる", leave: "検索を閉じる", app: "アプリを開く", language: "言語", tip: "ヒント", caution: "注意", open: "この例をアプリで開く", before: "前へ", after: "次へ", first: "はじめて1曲作る", some: "{n}件見つかりました", none: "見つかりませんでした。短い言葉で試してください。", failed: "検索を使えません。通信を確かめてください。", here: "このページの内容", key: "キー", does: "動作", control: "つまみ", effect: "働き", until: "〜", usual: "既定値", choices: "{n}種類", still: "オートメーションでは動かせない。", preset: "プリセット", sound: "音", argument: "引数", needed: "必ず書く", nothing: "なし" },
+  en: { title: "Manual", about: "How to make songs with Soraoto, and what to do when something goes wrong.", find: "Search the manual", contents: "Contents", shut: "Close the contents", leave: "Close the search", app: "Open the app", language: "Language", tip: "Tip", caution: "Caution", open: "Open this example in the app", before: "Previous", after: "Next", first: "Make your first song", some: "{n} found", none: "Nothing found. Try a shorter word.", failed: "The search does not work. Check the connection.", here: "On this page", key: "Key", does: "What it does", control: "Control", effect: "What it does", until: " to ", usual: "Default", choices: "One of {n}", still: "It cannot be automated.", preset: "Preset", sound: "Sound", argument: "Argument", needed: "Required", nothing: "None" },
 };
 /** The order of the pages, their parts, and other words to find them. */
 interface Contents { series: string[]; parts: { id: string; title: Record<Language, string>; /** Its pictures need a network. */ away?: boolean; pages: { id: string; /** The chapter that begins with this page. */ chapter?: Record<Language, string>; words: Record<Language, string[]> }[] }[] }
@@ -202,7 +202,7 @@ function shell(language: Language, page: string | null, title: string, about: st
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/manual/style.css">
-<title>${escape(title)} - soraoto</title>
+<title>${escape(title)} - Soraoto</title>
 <meta name="description" content="${escape(about)}">
 <link rel="canonical" href="${SITE}/manual/${language}/${own}">
 ${all.map((l) => `<link rel="alternate" hreflang="${l}" href="${SITE}/manual/${l}/${own}">`).join("\n")}
@@ -210,7 +210,7 @@ ${all.map((l) => `<link rel="alternate" hreflang="${l}" href="${SITE}/manual/${l
 <script type="module" blocking="render" src="/manual.js"></script>
 </head>
 <body>
-<header class="bar"><a class="menu" href="#contents">${icon("panel")}<span>${w.contents}</span></a><a class="brand" href="/manual/${language}/"><img src="/icons/icon.svg" alt="" width="28" height="28">soraoto <span>${w.title}</span></a>
+<header class="bar"><a class="menu" href="#contents">${icon("panel")}<span>${w.contents}</span></a><a class="brand" href="/manual/${language}/"><img src="/icons/icon.svg" alt="" width="28" height="28">Soraoto <span>${w.title}</span></a>
 <button type="button" class="seek" aria-label="${w.find}" aria-controls="find" aria-expanded="false" hidden>${icon("search")}</button>
 <form id="find" role="search" hidden><input type="search" aria-label="${w.find}" placeholder="${w.find}" autocomplete="off" spellcheck="false"><div id="found" aria-live="polite" hidden data-some="${w.some}" data-none="${w.none}" data-failed="${w.failed}"></div><button type="button" class="leave" aria-label="${w.leave}">${icon("close")}</button></form>
 <nav aria-label="${w.language}">${all.map((l) => `<a href="/manual/${l}/${own}" lang="${l}"${l === language ? ' aria-current="true"' : ""}>${LANGUAGES[l]}</a>`).join("")}</nav><a class="go" href="/">${w.app}</a></header>
@@ -260,7 +260,7 @@ export function manualFiles() {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>${words.en.title} - soraoto</title>
+<title>${words.en.title} - Soraoto</title>
 <link rel="canonical" href="${SITE}/manual/">
 <script>const l=(navigator.languages?.[0]??navigator.language??"").toLowerCase();location.replace("/manual/"+(/^ja\\b/.test(l)?"ja":"en")+"/")</script>
 </head>

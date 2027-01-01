@@ -1,6 +1,6 @@
 # Your first song 2: Chords and bass
 
-Choose four chords, and let soraoto make a piano part and a bass from them.
+Choose four chords, and let Soraoto make a piano part and a bass from them.
 
 ## Enter the chords {#chords}
 
@@ -45,7 +45,7 @@ meter: 4/4
 key: C.major
 
 track Keys { sound: SoraotoSynth.concert_grand }
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 track Bass { sound: SoraotoSynth.round_bass }
 bus Hall { effects { Reverb.hall { mix: 1.0 } } }
 master { effects { Limiter { ceiling: -1db } } }

@@ -14,11 +14,11 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(files, { recursive: true });
 const { build } = createRequire(path.join(player, "package.json"))("rolldown");
 for (const input of [path.join(here, "page.ts"), path.join(root, "engine/host/far.worker.ts"), path.join(root, "engine/host/sink.ts")]) await build({ input, platform: "browser", external: [/^node:/], logLevel: "silent", output: { dir: files, format: "esm", codeSplitting: false, entryFileNames: "[name].js" } });
-for (const name of ["engine-wasm", "relay", "soraoto-synth", "drum-machine"]) copyFileSync(path.join(root, "build/engine", `${name}.wasm`), path.join(files, `${name}.wasm`));
+for (const name of ["engine-wasm", "relay", "soraoto-synth", "soraoto-drums"]) copyFileSync(path.join(root, "build/engine", `${name}.wasm`), path.join(files, `${name}.wasm`));
 const folder = path.join(player, "public/songs"), songs = [];
 for (const name of readdirSync(folder).filter((n) => n.endsWith(".soraoto"))) {
   const { plan, made } = await read(path.join(folder, name)).then((r) => ({ plan: r.plan, made: r.named }));
-  songs.push({ id: name.replace(".soraoto", ""), plan, sources: made.map(({ files: _, slots: __, ...s }) => ({ ...s, module: s.module.startsWith("builtin:") ? s.module : `${/soraoto-synth|drum-machine/.exec(s.module)![0]}.wasm` })) });
+  songs.push({ id: name.replace(".soraoto", ""), plan, sources: made.map(({ files: _, slots: __, ...s }) => ({ ...s, module: s.module.startsWith("builtin:") ? s.module : `${/soraoto-synth|soraoto-drums/.exec(s.module)![0]}.wasm` })) });
 }
 writeFileSync(path.join(files, "songs.json"), JSON.stringify(songs));
 copyFileSync(path.join(here, "extension.cjs"), path.join(out, "extension.cjs"));

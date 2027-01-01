@@ -1,6 +1,6 @@
 # DSLコンパイラ設計
 
-- 仕様: [soraotoDSL仕様](../../specs/soraotoDSL/README.md)、[再生エンジン仕様](../../specs/engine/playback-engine-spec.md)の§3
+- 仕様: [Soraoto DSL仕様](../../specs/soraotoDSL/README.md)、[再生エンジン仕様](../../specs/engine/playback-engine-spec.md)の§3
 - 対応する範囲と既知の不足: [Web Playerの対応範囲](../../../web-player/docs/specs/reference-player-profile.md)
 - 実装: `engine/compiler/`
 
@@ -90,7 +90,7 @@ DSLの文字列
 - **リニアなトラック:** trackに書いた`audio`と`takes`は、演奏する区間の並びが決まった後に、曲の先頭からの拍へ直し、パートの音声と同じ`clips`と`comps`に入れる。planとエンジンは、どちらから来たかを知らない。位置は、各小節の始まりの表から求め、曲の終わりより後は最後の拍子で数える。`arrangement_end`以後に始まるクリップは、警告して`clips`に入れない。`comp`では、そのクリップだけを除き、行は残す。
 - **`source_tempo`:** できる音の時刻と元の音の時刻の組を並べ、間は速さを一定とする。テンポが変わる所にだけ組を置くので、テンポが一定なら、置いた場所によらず同じ音になる。
 - **`warp`:** `engine/compiler/warp.ts`が、マーカー、ループ、最後のマーカーの後の速さから、速さの変わる場所(クリップの始まりからの拍と、使った音の秒数)を順に並べる。planを作る側と、画面の波形、分割、編集の計算は、すべてこの並びを使う。planでは、テンポが変わる所に組を足して、`AudioChange`の`map`にする。
-- **ドラムの鍵:** 仕様の§40.7の表に、ドラムマシンが持つ[Playerプロファイル](../../../web-player/docs/specs/reference-player-profile.md)の表の名前を足したものを使う。`Hat`の`o`は46にする。それ以外の名前は、位置の付いたエラーにする。
+- **ドラムの鍵:** 仕様の§40.7の表に、SoraotoDrumsが持つ[Playerプロファイル](../../../web-player/docs/specs/reference-player-profile.md)の表の名前を足したものを使う。`Hat`の`o`は46にする。それ以外の名前は、位置の付いたエラーにする。
 - **識別:** Pluginには`トラック/Reverb#0`のような名前を付ける。ほかの部分を編集しても変わらないため、再生中の編集で同じ実体を使い続けられる。
 - **誤り:** 再生できない要素だけを除き、`problems`に入れる。
 

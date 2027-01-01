@@ -10,7 +10,7 @@ let motif($root) = { @8 $root:2 e4 $root }
 let warm = ChannelStrip { low_gain: 2db }
 
 track Keys { sound: SoraotoSynth.ep_keys  effects { $warm } }
-track Drums { sound: DrumMachine.pop }
+track Drums { sound: SoraotoDrums.pop }
 
 section Verse 4 {
   chords { $turn }

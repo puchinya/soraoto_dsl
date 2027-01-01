@@ -28,7 +28,7 @@ When in doubt, begin near -15 dB and stop where you only just notice it. That so
 
 ## Split the outputs of an instrument {#outputs}
 
-You can shape one part of an instrument in a channel of its own, for example to compress only the kick. This works with instruments that have several outputs, such as [DrumMachine](drummachine.md#outputs).
+You can shape one part of an instrument in a channel of its own, for example to compress only the kick. This works with instruments that have several outputs, such as [SoraotoDrums](soraotodrums.md#outputs).
 
 1. Click the header of the track and open :icon-track: **Track settings**.
 2. Under **Multi-output**, choose where the sound goes. **New bus** makes a bus and connects it.

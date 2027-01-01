@@ -20,7 +20,7 @@ When you change the instrument, [automation](automation.md) and [modulation](lan
 | Instrument | Good for |
 |---|---|
 | SoraotoSynth | Sounds with a pitch, such as piano, bass, guitar, strings, winds and synths |
-| DrumMachine | Kick, snare, hi-hats and other drums |
+| SoraotoDrums | Kick, snare, hi-hats and other drums |
 
 ## Begin with a preset {#preset}
 
@@ -43,4 +43,4 @@ Click “All settings” to see every control, and **Open large** for a larger c
 
 :icon-listen: **Listen** plays the sound once as it is now.
 
-[SoraotoSynth presets](soraotosynth-presets.md) has all sounds. [SoraotoSynth](soraotosynth.md) and [DrumMachine](drummachine.md) explain the controls.
+[SoraotoSynth presets](soraotosynth-presets.md) has all sounds. [SoraotoSynth](soraotosynth.md) and [SoraotoDrums](soraotodrums.md) explain the controls.

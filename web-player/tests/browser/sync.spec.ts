@@ -111,7 +111,7 @@ test("the key ends, another tab has one, and disconnecting", async ({ page, cont
   for (const [width, height] of [[1280, 800], [820, 1000], [844, 390], [390, 844]]) { await page.setViewportSize({ width, height }); await expect(button).toBeInViewport({ ratio: 1 }); const [b, top, main] = await Promise.all(["#syncBanner", ".top", "main"].map(async (s) => (await page.locator(s).boundingBox())!)); expect(b.y).toBeGreaterThanOrEqual(top.y + top.height); expect(main.x + main.width).toBe(width); }
   await expect(page.locator(".bottom")).toHaveClass(/quiet/); await page.setViewportSize({ width: 1280, height: 800 }); await page.getByRole("button", { name: "Show the list" }).click();
   drive.keys.add("key"); await again(page, "#syncBanner .does button"); await mode(page, "synced"); await mode(other, "synced");
-  expect(seen.filter((s) => s.includes("gsi/client")).length).toBe(1); expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toMatch(/access_token|soraotoDSL\.window/);
+  expect(seen.filter((s) => s.includes("gsi/client")).length).toBe(1); expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toMatch(/access_token|Soraoto DSL\.window/);
   // Google has to ask the user, so the window stays and signs in as at the first time.
   drive.signedIn = false; drive.keys.clear(); await tempo(page, "92"); await mode(page, "again"); drive.keys.add("key"); await signIn(page, "#driveState"); await mode(page, "synced"); drive.signedIn = true; await expect(banner).toHaveCount(0); await expect(bar).toHaveText("Google Drive: Synced");
   expect(drive.text(drive.of("song")[0])).toContain("tempo: 92");
