@@ -57,9 +57,21 @@ Cross-Origin-Embedder-Policy: require-corp
 
 使うには、公開する人が次を準備する。準備しなくても、ほかの機能は使える。
 
+Google Cloudのプロジェクトは、本番用と開発用に分ける。Googleの[OAuthポリシー](https://developers.google.com/identity/protocols/oauth2/policies)が、本番のアプリに求めている。次の手順を、それぞれのプロジェクトで行う。
+
+| | 本番用 | 開発用 |
+|---|---|---|
+| 公開する場所 | `https://soraoto.app`だけ | `https://dev.soraoto.app`と`http://localhost:5173` |
+| 公開ステータス | 本番環境 | テスト |
+| 審査 | [申請する](#本番用の審査) | しない。使う人をテストユーザーに登録する |
+
+- 本番用に、`localhost`と開発用の場所を加えない。
+- 開発用の許可は7日で切れるので、そのたびにつなぎ直す。テストユーザーは100人まで登録できる。
+- 2つは別のアプリとして扱われる。片方で保存した曲と設定は、もう片方には出ない。
+
 1. Google Cloudでプロジェクトを作り、Google Drive APIを有効にする。
 2. OAuthの同意画面に、`drive.file`と`drive.appdata`の権限を登録する。
-3. 「ウェブ アプリケーション」のクライアントIDを作り、承認済みのJavaScript生成元に、公開する場所(手元で試すなら`http://localhost:5173`など)を加える。承認済みのリダイレクトURIには、同じ場所を、最後の`/`まで付けて加える(`https://soraoto.app/`など)。これがないと、つないだ端末で開いたときにGoogleのエラーのページで止まる。
+3. 「ウェブ アプリケーション」のクライアントIDを作り、承認済みのJavaScript生成元に、上の表の公開する場所を加える。承認済みのリダイレクトURIには、同じ場所を、最後の`/`まで付けて加える(`https://soraoto.app/`など)。これがないと、つないだ端末で開いたときにGoogleのエラーのページで止まる。
 4. クライアントIDを渡してビルドする。IDは秘密ではない。クライアントシークレットは使わない。
 
 ```bash
@@ -69,12 +81,20 @@ GOOGLE_CLIENT_ID=発行されたID npm run build
 Google Driveのファイルを選べるようにするには、さらに次の準備が要る。
 
 1. 同じプロジェクトで、Google Picker APIを有効にする。
-2. APIキーを作る。アプリケーションの制限は「ウェブサイト」にし、公開する場所(`https://soraoto.app/*`など)と`https://docs.google.com/*`を加える。APIの制限は、Google Picker APIだけにする。
-3. 環境変数`GOOGLE_API_KEY`で渡す。キーはページに載るので、上の制限を必ず付ける。公開のワークフローでは、リポジトリの変数`GOOGLE_API_KEY`に入れる。
+2. APIキーを作る。アプリケーションの制限は「ウェブサイト」にし、上の表の公開する場所(`https://soraoto.app/*`など)と`https://docs.google.com/*`を加える。APIの制限は、Google Picker APIだけにする。
+3. 環境変数`GOOGLE_API_KEY`で渡す。キーはページに載るので、上の制限を必ず付ける。公開のワークフローに渡す方法は、[`../site/README.md`](../site/README.md#google-driveの値)にある。
 
 ```bash
 GOOGLE_CLIENT_ID=発行されたID GOOGLE_API_KEY=作ったキー npm run build
 ```
+
+#### 本番用の審査
+
+求める権限は`drive.file`と`drive.appdata`だけで、どちらもGoogleの分類で[「非機密」](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)である。ブランドの確認を受ける。機密や制限付きの権限のための審査は要らない。
+
+1. [Google Search Console](https://search.google.com/search-console)で、本番用のプロジェクトの所有者か編集者のアカウントを使い、`soraoto.app`の所有を確認する。
+2. 同意画面に、アプリ名、ロゴ、連絡先、承認済みドメイン`soraoto.app`、ホームページ`https://www.soraoto.app/`、プライバシーポリシー`https://soraoto.app/privacy/`、利用規約`https://soraoto.app/terms/`を入れる。ホームページのリンクも、プライバシーポリシーと同じURLにする。`/privacy/`と`/terms/`は、見る人のブラウザに合わせて日本語か英語のページへ移る。審査ではこれらのページが見られるので、先に[本番へ公開](../site/README.md#公開する場所)しておく。
+3. 公開ステータスを「本番環境」にし、確認を申請する。
 
 ### AIエージェントから使う(WebMCP)
 

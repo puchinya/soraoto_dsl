@@ -42,7 +42,17 @@ GitHubのリポジトリに、次を登録する。
 |---|---|---|
 | Secret | `CLOUDFLARE_API_TOKEN` | Cloudflareの「Edit Cloudflare Workers」のひな形で作るAPIトークン。対象は、このアカウントと`soraoto.app`だけにする。[仲介サーバー](../link/README.md#初めの準備)のために、D1の編集の権限を加える |
 | Variable | `CLOUDFLARE_ACCOUNT_ID` | CloudflareのアカウントID |
-| Variable | `GOOGLE_CLIENT_ID` | [Google Driveとの同期](../web-player/README.md#google-driveとの同期)のクライアントID。なくても公開できる |
+
+### Google Driveの値
+
+[Google Driveとの同期](../web-player/README.md#google-driveとの同期)のクライアントIDとAPIキーは、本番用と開発用で違う。リポジトリの変数ではなく、GitHubの画面のSettings → Environmentsで、次の2つのEnvironmentの変数に登録する。なくても公開できる。
+
+| Environment | `GOOGLE_CLIENT_ID`と`GOOGLE_API_KEY` | 使われる場所 |
+|---|---|---|
+| `production` | 本番用のプロジェクトの値 | `https://soraoto.app` |
+| `dev` | 開発用のプロジェクトの値 | `https://dev.soraoto.app` |
+
+同じ名前の変数がリポジトリにもあると、Environmentにないときに、そちらが使われる。取り違えを防ぐため、Environmentに登録したら、リポジトリの変数からは消す。
 
 ## 検索エンジン
 
