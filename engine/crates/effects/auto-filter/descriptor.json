@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.auto-filter",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.auto-filter",
+ "vendor": "soraoto",
  "name": "Auto Filter",
  "description": "A filter that moves by itself or follows how loud the sound is. For wah on guitars and basses, and for sweeps on pads and loops.",
  "categories": [],

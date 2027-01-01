@@ -2711,7 +2711,7 @@ top = top_setting | let | track | group | bus | master | instrument | section
     | arrangement | macro | import | render | export ;
 top_setting = ( "title" | "artist" | "composer" | "genre" | "copyright" | "comment" ) ":" STRING | "tempo" ":" simple | "meter" ":" FRACTION | "key" ":" KEY
     | ( "tuning" | "sample_rate" | "bit_depth" ) ":" simple ;
-import = "import" STRING | "import" "plugin" NAME "from" STRING ;
+import = "import" STRING | "import" "plugin" NAME "from" ( STRING | PLUGIN_ID ) ;
 render = "render" NAME settings ;
 export = "export" "midi" settings ;
 
@@ -2839,6 +2839,7 @@ EASING = (?:ease_in_out|ease_in|ease_out|linear|step){BOUNDARY}
 DIGITS = \d+(?:_\d+)*
 UNIT_NAME = khz|hz|db|ms|s|st|cent|bpm|bit|bars?|beats?|%
 STRING = "(?:[^"\\\x00-\x1f]|\\(?:["\\nrt]|u\{[0-9A-Fa-f]{1,6}\}))*"
+PLUGIN_ID = [A-Za-z0-9][\w-]*(?:\.[\w-]+)*(?![\p{XID_Continue}.-])
 NAME = (?!{RESERVED})(?!{LETTER}-?\d+{BOUNDARY}){IDENT}
 KEY_NAME = (?!(?:apply|state|files|slots){BOUNDARY}){IDENT}
 CLIP_KEY = (?!(?:warp|apply|state|files|slots){BOUNDARY}){IDENT}
@@ -3474,6 +3475,7 @@ chromatic
 ```soraoto
 import "patterns/bass.soraoto"
 import plugin MySynth from "./plugins/my-synth.wasm"
+import plugin Singer from net.vendor.singer
 ```
 
 - コンパイルを始めるファイルを、入口のモジュールとする。
@@ -3481,6 +3483,7 @@ import plugin MySynth from "./plugins/my-synth.wasm"
 - importしたモジュールの最上位の`let`と`macro`を、名前のまま使える。importしたモジュールがさらにimportしたものは使えない。
 - モジュールの循環importはコンパイルエラーとする。
 - `import plugin`は外部のPluginだけに使う。内蔵の音源とエフェクトはimportしない。
+- 引用符で囲んだものは場所、囲まないもの(`PLUGIN_ID`)はPluginの`id`である。`id`は、Hostの検索パス(§51.6)から探す。
 
 ## 62.20 標準の曲線関数
 

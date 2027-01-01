@@ -232,7 +232,7 @@ test("a plugin and its files go into Plugins, into a song, and out again", async
   // The manual has no page about a plugin of others.
   await menu.click(); await page.getByRole("menuitem", { name: "About", exact: true }).click(); await expect(facts.getByRole("button")).toHaveText(["Close"]); await button(facts, "Close").click();
   await menu.click(); await page.getByRole("menuitem", { name: "Use in a new track" }).click(); await page.locator("dialog.ask input").first().fill("Drawn"); await added(page);
-  await expect.poll(() => text(page)).toContain(`import plugin ExampleSketch from "./Plugins/${ID}.wasm"`); expect(await text(page)).toMatch(/track Drawn \{\s*sound: ExampleSketch/); await expect(plug).toContainText("Used by 1 song");
+  await expect.poll(() => text(page)).toContain(`import plugin ExampleSketch from ${ID}`); expect(await text(page)).toMatch(/track Drawn \{\s*sound: ExampleSketch/); await expect(plug).toContainText("Used by 1 song");
   const dev = device(page, "ExampleSketch"); await dev.getByRole("tab", { name: "More" }).click();
   await choose(page, button(dev, /^Add a file/), { name: "m.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(64, 200) }); await button(dev, "Play this model").click();
   await expect.poll(async () => (await page.locator(".cm-content").textContent())).toMatch(/slots \{\s*models \{\s*"m\.bin": "sha256:/);
@@ -349,6 +349,6 @@ test("an offered plugin can be downloaded from the Plugins tab and used with its
   await button(plug, "Menu of Example Singer").click();
   await page.getByRole("menuitem", { name: "Use in a new track" }).click();
   await added(page);
-  await expect.poll(() => text(page)).toContain('import plugin ExampleSinger from "./Plugins/soraoto.example.singer.soraotoplug"');
+  await expect.poll(() => text(page)).toContain('import plugin ExampleSinger from soraoto.example.singer');
   await expect(page.locator("#problemsBtn")).toHaveText(/No errors/);
 });

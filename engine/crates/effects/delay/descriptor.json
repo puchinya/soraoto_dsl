@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.delay",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.delay",
+ "vendor": "soraoto",
  "name": "Delay",
  "description": "Repeats the sound, left and right on their own. For echoes that keep their place; StereoDelay can bounce them and filter them.",
  "categories": [],

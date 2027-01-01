@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.chorus",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.chorus",
+ "vendor": "soraoto",
  "name": "Chorus",
  "description": "Adds copies that drift in time and pitch, so that one sound becomes several. For electric pianos, guitars, pads and strings.",
  "categories": [],

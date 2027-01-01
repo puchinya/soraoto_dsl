@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.drum-machine",
- "vendor": "soraotoDSL",
+ "id": "soraoto.dsp.drum-machine",
+ "vendor": "soraoto",
  "name": "Soraoto Drum Machine",
  "license": {
   "copyright": "Copyright (c) 2026 puchinya",

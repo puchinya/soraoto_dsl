@@ -15,13 +15,13 @@ export interface Checked { body: Blob; row: PluginRow; same?: PluginRow }
 /** `resources` are the files of the package beside the module. Only plugins of the player have a renderer (spec §31.16). */
 export interface Opened { module: WebAssembly.Module; resources: ReadonlyMap<string, Blob>; shared: boolean; renderer?: Source["renderer"] }
 
-const INSTALLED = /^songs\/Plugins\/(.+)\.(?:wasm|soraotoplug)$/;
-/** The ID of an installed plugin that a song imports. */
-export const installedId = (module: string) => INSTALLED.exec(module)?.[1];
-/** How a song imports it. */
-export const importPath = (p: { plugin: string; form: PluginRow["form"] | "server" }) => (p.form === "server" ? `server:${p.plugin}` : `./Plugins/${p.plugin}.${p.form}`);
+const INSTALLED = /^(?:plugin:(.+)|songs\/Plugins\/(.+)\.(?:wasm|soraotoplug))$/;
+/** The ID of an installed plugin that a song imports, by its ID or by its place. The folder is the whole search path, and has one plugin for an ID. */
+export const installedId = (module: string) => { const m = INSTALLED.exec(module); return m?.[1] ?? m?.[2]; };
+/** What a song writes after `from`. */
+export const importPath = (p: { plugin: string; form: PluginRow["form"] | "server" }) => (p.form === "server" ? JSON.stringify(`server:${p.plugin}`) : p.plugin);
 /** What a song names for it. */
-export const moduleOf = (p: Parameters<typeof importPath>[0]) => importPath(p).replace(/^\./, "songs");
+export const moduleOf = (p: Parameters<typeof importPath>[0]) => `${p.form === "server" ? "server" : "plugin"}:${p.plugin}`;
 /** The folder with the files of the user for a plugin. Another origin with the same ID never sees them. */
 export const homeOf = ({ id, module }: Pick<CatalogEntry, "id" | "module">) => `${module.startsWith("server:") ? "server" : installedId(module) !== undefined ? "user" : /\.(?:wasm|soraotoplug)$/.test(module) ? "url" : "standard"}:${id}`;
 export const goodId = (id: unknown): id is string => typeof id === "string" && /^[A-Za-z0-9][\w.-]{0,149}$/.test(id) && !id.includes("..");

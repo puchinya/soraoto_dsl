@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.pitch-shifter",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.pitch-shifter",
+ "vendor": "soraoto",
  "name": "Pitch Shifter",
  "description": "Moves the pitch up or down without a change of the tempo. For octaves under a bass, a second voice and thick, detuned sounds.",
  "categories": [],

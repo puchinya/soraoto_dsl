@@ -2260,19 +2260,31 @@ Hostは、候補のバイト列が必要なハッシュと一致するときだ�
 import plugin MySynth from "./plugins/MySynth.soraotoplug"
 import plugin TinySynth from "./plugins/tiny-synth.wasm"
 import plugin SuiteSynth from "./Suite.soraotobundle#net.vendor.soraoto-synth"
+import plugin Singer from net.vendor.singer
 ```
 
-順に、資源を持つPlugin、単独のバイナリ、Bundleである。パッケージの形式とdigestは§22.1とする。
+順に、資源を持つPlugin、単独のバイナリ、Bundle、検索パスから探すPluginである。引用符で囲んだものは場所、囲まないものはPluginの`id`とする。パッケージの形式とdigestは§22.1とする。
+
+### 検索パス
+
+検索パスは、HostがPluginを`id`で探す場所の並びである。場所とその順序は、Hostが決める。曲には含めない。
+
+- Hostは、場所を順に調べる。1つの場所の中では、`<id>.soraotoplug`、`<id>.wasm`の順に探し、最初に見つかったものを使う。
+- 見つかったPluginの記述子の`id`が、書いた`id`と違うときは誤りとする。続きを探さない。
+- どこにもないときは、`id`を示す誤りとする。別のPluginで代用しない。
+- `Plugins`フォルダを持つHostは、これを検索パスに含めなければならない(MUST)。
+- 音源サーバーの音源は、検索パスに含めない。
 
 ### インストール済みのPlugin
 
-Hostは、利用者が取り込んだPluginを`Plugins`フォルダで管理できる。形式は、`.wasm`と`.soraotoplug`とする。合成器を持つPluginは、Hostが示す追加プラグインの一覧にあるSHA-256と一致する場合を除き取り込めない(§31.16)。曲からは、`./Plugins/`に続けてPluginの`id`と拡張子を書く。
+Hostは、利用者が取り込んだPluginを`Plugins`フォルダで管理できる。形式は、`.wasm`と`.soraotoplug`とする。合成器を持つPluginは、Hostが示す追加プラグインの一覧にあるSHA-256と一致する場合を除き取り込めない(§31.16)。曲からは、`id`だけを書くか、`./Plugins/`に続けて`id`と拡張子を書く。
 
 ```soraoto
-import plugin Singer from "./Plugins/net.vendor.singer.soraotoplug"
+import plugin Singer from net.vendor.singer
+import plugin Singer2 from "./Plugins/net.vendor.singer.soraotoplug"
 ```
 
-- Hostは`id`で探す。拡張子は`.wasm`か`.soraotoplug`とし、取り込んだものと違っていてもよい。
+- どちらの書き方でも、Hostは`id`で探す。拡張子は`.wasm`か`.soraotoplug`とし、取り込んだものと違っていてもよい。
 - 1つの`id`には、1つのPluginだけをインストールできる。更新すると、使っている曲は新しい版で鳴る。
 - ないか、利用者が無効にしているときは、そのことを示す誤りとする。別のPluginで代用しない。
 - Hostは、取り込むとき、コードを動かさずに、記述子、import、パッケージ(§22.1)を検査する。
@@ -2280,7 +2292,7 @@ import plugin Singer from "./Plugins/net.vendor.singer.soraotoplug"
 
 Hostに付属する標準のPluginは、`import`なしで名前で使う。Hostは、これを`Plugins`フォルダへ自動でダウンロードし、保存したものを使ってよい。そのときは、Hostの一覧にあるSHA-256との一致を、使う前に確かめる。
 
-Hostは、標準のPluginとは別に、利用者が任意で取得できる「追加プラグイン」の一覧を示してよい。追加プラグインは利用者が選んだときにだけ取得し、SHA-256を確かめて`Plugins`フォルダへ保存する。自動でダウンロードしてはならない(MUST NOT)。追加プラグインは曲から`./Plugins/<id>.soraotoplug`として`import plugin`で使い、まだ入っていない追加プラグインを使う曲を開いたときは、自動でダウンロードせず、未導入であることと入手方法を示す。一覧のSHA-256と一致するファイルは、利用者が手元から取り込んだ場合も合成器(§31.16)の実行を許してよい。
+Hostは、標準のPluginとは別に、利用者が任意で取得できる「追加プラグイン」の一覧を示してよい。追加プラグインは利用者が選んだときにだけ取得し、SHA-256を確かめて`Plugins`フォルダへ保存する。自動でダウンロードしてはならない(MUST NOT)。追加プラグインは、曲からほかのインストール済みのPluginと同じ書き方で使い、まだ入っていない追加プラグインを使う曲を開いたときは、自動でダウンロードせず、未導入であることと入手方法を示す。一覧のSHA-256と一致するファイルは、利用者が手元から取り込んだ場合も合成器(§31.16)の実行を許してよい。
 
 Hostは、`Plugins`の中を「標準」と「ユーザー」に分けて示す。「標準」には自動でダウンロードしたPluginだけを入れ、いつでも取り直せるため、ほかの端末やクラウドへのバックアップに含めない。利用者が取り込んだPlugin、追加プラグイン、枠のファイル、ユーザープリセットは「ユーザー」に入れ、バックアップの対象とする。標準のPluginに利用者が追加したファイルとプリセットも「ユーザー」に入れる。曲に書く場所は、この分け方で変わらない。
 

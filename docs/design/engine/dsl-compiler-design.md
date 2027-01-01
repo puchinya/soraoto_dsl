@@ -39,7 +39,7 @@ DSLの文字列
 
 ## 3. 曲の解決
 
-`index.ts`の`compile(source, { catalog, uri, read, plugin })`は、`{ song, diagnostics }`を返す。`read`は`import`したファイルの文字列、`plugin`は`import plugin`したPluginの情報を返す関数で、ファイルの読み込みは呼び出し側が行う。`song`の型は`song.ts`にだけ書く。
+`index.ts`の`compile(source, { catalog, uri, read, plugin })`は、`{ song, diagnostics }`を返す。`read`は`import`したファイルの文字列、`plugin`は`import plugin`したPluginの情報を返す関数(`id`だけのimportには`plugin:<id>`を渡す)で、ファイルの読み込みは呼び出し側が行う。`song`の型は`song.ts`にだけ書く。
 
 | ファイル | 担当 |
 |---|---|

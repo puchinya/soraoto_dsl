@@ -1,7 +1,7 @@
 {
   "name": "soraoto-official",
   "owner": {
-    "name": "soraotoDSL",
+    "name": "soraoto",
     "url": "https://github.com/puchinya/soraoto_dsl"
   },
   "plugins": [
@@ -17,7 +17,7 @@
       "category": "vocal",
       "kind": "instrument",
       "format": "soraotoplug",
-      "author": "soraotoDSL",
+      "author": "soraoto",
       "license": "MIT",
       "keywords": ["vocal", "singer", "diffsinger", "webgpu"],
       "repository": "https://github.com/puchinya/soraoto_dsp_diff_singer",

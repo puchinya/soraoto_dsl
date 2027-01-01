@@ -463,7 +463,7 @@ test("a command takes files that are there, and cannot write or delete any", asy
   assert.deepEqual([await rows(), session.document!.text], [before, text]);
 });
 
-const OFFER: Offer = { plugin: "sketch", name: "Sketch", path: "server:sketch", module: "server:sketch", version: "1", descriptor: async () => descriptorOf(sketch) };
+const OFFER: Offer = { plugin: "sketch", name: "Sketch", path: '"server:sketch"', module: "server:sketch", version: "1", descriptor: async () => descriptorOf(sketch) };
 const LINE = 'import plugin Sketch from "server:sketch"';
 test("a plugin that the song does not import is found, explained and used with the line that is given", async () => {
   const { use, studio, session, bodies, threads } = await setUp({ offers: [OFFER] });
@@ -490,7 +490,7 @@ test("a plugin that the song does not import is found, explained and used with t
 });
 
 test("a plugin that is offered takes no name that is in use, and tells when it is away", async () => {
-  const more = ["One", "Two"].map((id): Offer => ({ ...OFFER, plugin: id, name: "Soraoto Synth", path: `server:${id}`, module: `server:${id}` })), broken: Offer = { ...OFFER, plugin: "bad", path: "server:bad", module: "server:bad", descriptor: async () => { throw new Error("no"); } };
+  const more = ["One", "Two"].map((id): Offer => ({ ...OFFER, plugin: id, name: "Soraoto Synth", path: `"server:${id}"`, module: `server:${id}` })), broken: Offer = { ...OFFER, plugin: "bad", path: '"server:bad"', module: "server:bad", descriptor: async () => { throw new Error("no"); } };
   const { use, studio, threads } = await setUp({ offers: [{ ...OFFER, away: "The sound server is not connected." }, ...more, broken] });
   await studio.addSong('title: "Own"\ntrack Sketch { sound: SoraotoSynth }\nsection A 1 { Sketch { c4:4 | } }\n');
   const lines = (await whole(use, "list_sounds", {}, "sounds")) as string[], names = lines.map((l) => l.split(":")[0]);

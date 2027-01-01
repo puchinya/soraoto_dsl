@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.eq",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.eq",
+ "vendor": "soraoto",
  "name": "EQ",
  "description": "Eight bands that raise, lower or cut parts of the spectrum. A song writes them as a list of bands.",
  "categories": [],

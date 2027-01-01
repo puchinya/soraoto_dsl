@@ -4,6 +4,7 @@
 
 ```syntax
 import "ファイル名"
+import plugin 名前 from 識別名
 import plugin 名前 from "場所"
 ```
 
@@ -27,16 +28,17 @@ import "Riffs.soraoto"
 ## プラグイン {#plugins}
 
 ```syntax
-import plugin MySynth from "./Plugins/識別名.soraotoplug"
+import plugin MySynth from com.example.my-synth
 
 track Lead { sound: MySynth }
 ```
 
-`import plugin`の後の名前で、音源やエフェクトとして使います。名前は自由に決められます。標準の音源とエフェクトには、`import`は要りません。同じ名前を付けると、読み込んだものを使います。
+`import plugin`の後の名前で、音源やエフェクトとして使います。名前は自由に決められます。識別名は、プラグインごとに決まっている名前です。左の一覧でプラグインを右クリックし、**情報**を選ぶと確かめられます。標準の音源とエフェクトには、`import`は要りません。同じ名前を付けると、読み込んだものを使います。
 
 | 場所 | 読み込むもの |
 |---|---|
-| `"./Plugins/識別名.wasm"`か`"./Plugins/識別名.soraotoplug"` | [追加したプラグイン](plugins.md) |
+| `識別名`(引用符なし) | [追加したプラグイン](plugins.md)。`.soraotoplug`、`.wasm`の順に探す |
+| `"./Plugins/識別名.soraotoplug"`か`"./Plugins/識別名.wasm"` | 同じものを、場所で指定する |
 | `"server:識別名"` | [音源サーバー](sound-server.md)の音源 |
 
 画面で音源やエフェクトを選ぶと、`import plugin`の行も自動で入ります。

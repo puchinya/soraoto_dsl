@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.master-limiter",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.master-limiter",
+ "vendor": "soraoto",
  "name": "True Peak Master Limiter",
  "description": "Keeps the output below a ceiling. Put it last on the master.",
  "categories": [],

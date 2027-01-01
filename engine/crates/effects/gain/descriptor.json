@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.gain",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.gain",
+ "vendor": "soraoto",
  "name": "Gain",
  "description": "Changes the volume and nothing else. For a fixed step before or after another effect, or a fade.",
  "categories": [],

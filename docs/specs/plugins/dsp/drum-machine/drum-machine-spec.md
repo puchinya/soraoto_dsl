@@ -1,7 +1,7 @@
 # ドラムマシン仕様
 
 - 製品: Soraoto Drum Machine
-- Plugin ID: `soraoto.drum-machine`
+- Plugin ID: `soraoto.dsp.drum-machine`
 - 設計: [ドラムマシン設計](../../../../design/plugins/dsp/drum-machine/drum-machine-design.md)
 
 ## 1. 範囲

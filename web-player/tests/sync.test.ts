@@ -256,7 +256,7 @@ test("only what the user added to Plugins goes, and its content waits until some
   const drive = new FakeDrive(), a = await device(drive), b = await device(drive, { plugs: true }), body = new Blob([new Uint8Array(3000).fill(5)]), { sha256, size } = await a.bodies.put(body), long = `models/${"長い名前".repeat(20)}.bin`;
   await a.plugins.take(row("net.one", sha256, size)); await a.db.put("plugins", { ...row("net.standard", sha256, size), id: "standard/net.standard", origin: "standard" } as never);
   const file = await a.bodies.keep("user:net.one", long, new Blob(["model"])), inside = await a.bodies.put(new Blob(["take"]));
-  await a.bodies.keep("standard:net.puchinya.soraoto.eq", "presets/Mine.soraotopreset", new Blob([writePreset(catalog.EQ, "Mine", {}, { files: { "take.bin": inside.sha256 }, slots: {} })]));
+  await a.bodies.keep("standard:soraoto.fx.eq", "presets/Mine.soraotopreset", new Blob([writePreset(catalog.EQ, "Mine", {}, { files: { "take.bin": inside.sha256 }, slots: {} })]));
   await a.library.addSong(song("One", `track T { sound: X { slots { models { "m.bin": "sha256:${file.sha256}" } } } }\n`));
   // It is off at first: a song goes without the files of the user.
   await settle(drive, a, b); assert.deepStrictEqual([drive.of("plugin"), drive.of("resource"), drive.of("body")], [[], [], []]);

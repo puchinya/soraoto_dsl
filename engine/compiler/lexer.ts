@@ -10,6 +10,7 @@ EASING = (?:ease_in_out|ease_in|ease_out|linear|step){BOUNDARY}
 DIGITS = \d+(?:_\d+)*
 UNIT_NAME = khz|hz|db|ms|s|st|cent|bpm|bit|bars?|beats?|%
 STRING = "(?:[^"\\\x00-\x1f]|\\(?:["\\nrt]|u\{[0-9A-Fa-f]{1,6}\}))*"
+PLUGIN_ID = [A-Za-z0-9][\w-]*(?:\.[\w-]+)*(?![\p{XID_Continue}.-])
 NAME = (?!{RESERVED})(?!{LETTER}-?\d+{BOUNDARY}){IDENT}
 KEY_NAME = (?!(?:apply|state|files|slots){BOUNDARY}){IDENT}
 CLIP_KEY = (?!(?:warp|apply|state|files|slots){BOUNDARY}){IDENT}
@@ -48,7 +49,7 @@ DATA_NUMBER = -?\d+(?:\.\d+(?:e-?\d+)?)?{BOUNDARY}
 `;
 
 export type Terminal =
-  | "STRING" | "NAME" | "KEY_NAME" | "CLIP_KEY" | "WORD" | "LANE" | "PATH" | "CONTROL" | "TARGET" | "LYRICS_OF" | "REF" | "NUMBER" | "SIGNED" | "FRACTION" | "INT" | "BAR_RANGE" | "POSITION" | "KEY"
+  | "STRING" | "PLUGIN_ID" | "NAME" | "KEY_NAME" | "CLIP_KEY" | "WORD" | "LANE" | "PATH" | "CONTROL" | "TARGET" | "LYRICS_OF" | "REF" | "NUMBER" | "SIGNED" | "FRACTION" | "INT" | "BAR_RANGE" | "POSITION" | "KEY"
   | "PITCH" | "PITCH_REL" | "TONE" | "CHORD" | "UNIT" | "STRENGTH" | "DURATION" | "MARK" | "TIMES" | "CELLS" | "LEVEL_NAME" | "EASE" | "COMPARE" | "FIELD" | "DATA_NUMBER";
 interface Token { name: string; re: RegExp; touches: boolean }
 
