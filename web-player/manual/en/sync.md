@@ -14,7 +14,7 @@ In the app that you [added to the Home Screen](screen.md#phone) of an iPhone or 
 
 Connect the other devices with the same account. From then on, songs that you change are sent automatically, and changes from other devices arrive automatically.
 
-The app reads and writes only files that it made. It cannot see your other files in Drive.
+The app reads and writes files that it made, and reads [files that you choose](sync.md#pick). It does not touch your other files in Drive.
 
 ## Choose what to sync {#what}
 
@@ -25,9 +25,37 @@ The app reads and writes only files that it made. It cannot see your other files
 | **Sound servers** | The names of [computers that you connect to](sound-server.md#phone) and the key to register with them. The key of this device alone is not sent | On |
 | **Settings** | Settings for editing and display, without language, sizes of the areas and audio | On |
 
-A song with [audio files](audio-clips.md) gets a folder with its name inside “Soraoto”. The song and the folder “audio” are in it. The app cannot see files that you put into “audio” in Drive yourself.
+A song with [audio files](audio-clips.md) gets a folder with its name inside “Soraoto”. The song and the folder “audio” are in it. Files that you put into “audio” in Drive yourself do not go into the song by themselves. Choose them with **Add an audio file** and **From Google Drive…**.
 
 The history of a song stays on each device.
+
+## Open the folder in Google Drive {#folder}
+
+You can open the folder with your songs in a new tab of the browser.
+
+- The folder “Soraoto”: click ⋯ to the right of **Projects** in the list on the left and choose **Open the Google Drive folder**. **Open the folder** under **Storage and sync** opens it, too.
+- The folder of a song: choose **Show in Google Drive** from ⋯ of the song.
+
+You cannot choose them while you are not connected or while **Songs and shared modules** is off. If the page of another account opens, change to the connected account at the top right of Google Drive.
+
+## Use files from Google Drive {#pick}
+
+A button that takes a file shows **From this device…** and **From Google Drive…**.
+
+1. Choose **From Google Drive…**.
+2. Choose the files in the window that opens.
+
+You can bring in songs, audio files, plugins and their files, and presets. Buttons on the screen of a plugin that take a file work in the same way.
+
+- If you are not connected, you sign in first. After that, your songs are synced as well.
+- The files that you choose are copied. The originals do not change.
+- A banner at the top shows how far a large file is. **Stop** ends it.
+- A song that is synced already is opened and does not come twice.
+- For audio files, the window begins in the folder “audio” of the song, if there is one.
+
+The app that you added to the Home Screen of an iPhone or iPad does not show **From Google Drive…**. Open Soraoto in Safari, or choose the file from Google Drive in the Files app.
+
+You can also [save exported audio to Google Drive](export-audio.md#drive).
 
 ## See the state {#state}
 

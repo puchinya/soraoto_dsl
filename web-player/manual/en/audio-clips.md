@@ -5,7 +5,7 @@ Put recordings of voices or instruments into a song and play them together with 
 ## Add a file {#add}
 
 1. In the table of sections, right-click the place where the file should go and choose **Add an audio file**.
-2. Choose the file.
+2. Choose the file. It can also be [in Google Drive](sync.md#pick).
 
 The file goes to the start of the section. You can also drag a file onto a cell of the table.
 

@@ -1,7 +1,7 @@
 // What the menus and buttons do with the audio files of the open song.
 import { Another, AUDIO } from "../core/material/materials.ts";
 import { Refusal } from "../core/material/coder.ts";
-import { library, materials, session, studio } from "../core/page.ts";
+import { drive, library, materials, session, studio } from "../core/page.ts";
 import type { AssetRow } from "../core/library.ts";
 import { addAudio, usesOf } from "../edit/audio.ts";
 import { snapped } from "../edit/ground.ts";
@@ -11,8 +11,9 @@ import { addTrack, freshName } from "../edit/structure.ts";
 import type { Change } from "../edit/text.ts";
 import { useDesk } from "../stores/desk.ts";
 import { said, t } from "./actions.ts";
+import { chooseFiles } from "./choose.ts";
 
-const megabytes = (n: number) => `${(n / 1e6).toFixed(1)} MB`, ACCEPT = ".wav,.wave,.flac,.wv,audio/wav,audio/flac";
+const megabytes = (n: number) => `${(n / 1e6).toFixed(1)} MB`, ENDINGS = [".wav", ".wave", ".flac", ".wv"];
 export const isAudio = (f: File) => AUDIO.test(f.name);
 /** The name without its folder. */
 export const nameOfAsset = (row: Pick<AssetRow, "path">) => row.path.slice(row.path.indexOf("/") + 1);
@@ -25,7 +26,8 @@ export function useAudio() {
   const desk = useDesk();
   const reason = (e: unknown) => (e instanceof Refusal ? t(`audioFault.${e.fault}`, { ...e.values, ...(e.fault === "size" && { size: megabytes(e.values.size), most: megabytes(e.values.most) }) }) : e instanceof Another ? t("audioFault.other") : e instanceof Error ? e.message : String(e));
   const fail = (name: string, e: unknown) => session.say("error", "status.audioRefused", { name, detail: reason(e) });
-  const pick = (many: boolean, then: (files: File[]) => void) => { const input = document.createElement("input"); input.type = "file"; input.multiple = many; input.accept = ACCEPT; input.onchange = () => then([...input.files ?? []]); input.click(); };
+  /** In Google Drive it begins in the folder of the open song, where a person may have put files. */
+  const pick = (many: boolean, then: (files: File[]) => void) => void chooseFiles({ endings: ENDINGS, types: "audio/wav,audio/flac", many, folder: () => { const { song, sample } = studio.desk; return song && sample === null ? drive.audioOf(song.id) : null; } }).then(then);
 
   /** Takes files into the folder of the open song. One file for a clip of the table is placed there, too. */
   async function take(list: readonly File[], place?: Target) {

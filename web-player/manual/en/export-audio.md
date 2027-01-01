@@ -1,6 +1,6 @@
 # Export an audio file
 
-Turn the finished song into a WAV, FLAC, WavPack or Opus file. This happens on your device, and the song is not sent anywhere.
+Turn the finished song into a WAV, FLAC, WavPack or Opus file. This happens on your device. Only when you [save to Google Drive](export-audio.md#drive), the finished file goes to your own Google Drive.
 
 ## Export {#export}
 
@@ -28,6 +28,17 @@ For a file of each track, see [Export the tracks one by one](export-audio.md#ste
 - If you do not know whether the other software opens FLAC or WavPack, choose WAV.
 - With WAV, you can also choose **Compress as ZIP**. It puts the WAV into a ZIP that is easier to send. If you only want a smaller file, FLAC is smaller.
 - MP3 and AAC are not supported.
+
+## Save to Google Drive {#drive}
+
+While you are [connected to Google Drive](sync.md#connect), the finished file can go there.
+
+1. On the export screen, choose **Google Drive** under **Save to**.
+2. Click **Export**.
+
+The file goes to “Exports” in the folder “Soraoto”. A file with the same name is not replaced. You can edit and play while it is being sent.
+
+If there is not enough space, or if you click **Stop**, the file is saved to this device instead.
 
 ## Choose the quality {#quality}
 

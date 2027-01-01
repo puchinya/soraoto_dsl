@@ -27,6 +27,8 @@ import { FORMATS, type FileChoice, OPUS_RATE, type OpenWriter, tagsOf, writeSong
 import { type Compiler, type Made, SONG, errorsOf, placeOf } from "./song.ts";
 
 /** Exactly one of these holds. */
+/** Takes an exported file away, and tells how that went. */
+export type Send = (body: Blob, name: string, type: string) => void;
 export type Mode = "idle" | "starting" | "playing" | "stopping" | "rendering" | "exporting";
 /** A text of the screen, without its language. */
 export interface Message { key: MessageKey; values?: Record<string, string | number> }
@@ -835,8 +837,8 @@ export class Session {
     } finally { this.#set({ mode: "idle" }); }
   }
 
-  /** Renders what plays to a file. `write` gives its content, the end of its name and its type. */
-  async #write(write: (made: Made, percent: (detail: string) => (share: number) => void, open: OpenWriter) => Promise<{ body: Blob; end: string; type: string }>) {
+  /** Renders what plays to a file. `write` gives its content, the end of its name and its type. `send` takes the file somewhere else than to this device. */
+  async #write(write: (made: Made, percent: (detail: string) => (share: number) => void, open: OpenWriter) => Promise<{ body: Blob; end: string; type: string }>, send?: Send) {
     if (this.#state.mode !== "idle" || this.#state.cannotPlay !== null) return;
     await this.#enter("rendering", "doing.preparing");
     const writers = this.#services.writers();
@@ -851,8 +853,8 @@ export class Session {
           if (percent !== this.#state.doing.values?.percent) this.#set({ doing: { key: "doing.rendering", values: { detail, percent } } });
         };
       }, writers.open), name = `${this.#file}-${end}`;
-      this.#services.save(body, name, type);
-      this.say("ok", "status.rendered", { name, size: (body.size / 1024 / 1024).toFixed(1) });
+      if (send) send(body, name, type);
+      else { this.#services.save(body, name, type); this.say("ok", "status.rendered", { name, size: (body.size / 1024 / 1024).toFixed(1) }); }
     } catch (e) {
       console.error(e);
       this.say("error", "status.renderFailed", { message: messageOf(e) });
@@ -862,7 +864,7 @@ export class Session {
   get #file() { return (this.#state.made?.song.title || "soraoto").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, "-"); }
 
   /** The whole song as one file. What the reader does not choose is as the song says. `zip` puts it into a ZIP that makes it smaller. */
-  render(choice: FileChoice & { zip: boolean }) {
+  render(choice: FileChoice & { zip: boolean }, send?: Send) {
     return this.#write(async (made, percent, open) => {
       const settings = checked({ ...renderSettings(made), exact: true, ...choice, ...(choice.format === "opus" && { sampleRate: OPUS_RATE, bitDepth: 32 }) }), { extension, type } = FORMATS[choice.format], detail = detailOf(settings);
       this.say("", "status.rendering", { rate: settings.sampleRate, detail });
@@ -871,16 +873,16 @@ export class Session {
       await this.#release();
       const sound = await this.#services.player.render(made, settings, this.#audible, progress), body = await writeSong(sound, { ...settings, tags: tagsOf(made.song, choice.tags) }, open), end = `${settings.name}.${extension}`;
       return choice.zip ? { body: await zipped(`${this.#file}-${end}`, body), end: `${settings.name}.zip`, type: "application/zip" } : { body, end, type };
-    });
+    }, send);
   }
   /** Channels of the song one by one. */
-  renderStems(choice: StemChoice) {
+  renderStems(choice: StemChoice, send?: Send) {
     return this.#write(async (made, percent, open) => {
       const settings = checked({ ...stemSettings(made), exact: true, ...choice }), files = stemFiles(`${this.#file}-${settings.name}`, settings.channels, FORMATS[settings.format].extension), progress = percent(`${files.length} × ${detailOf(settings)}`);
       if (!files.length) throw new Error("no track is chosen");
       await this.#release();
       return { body: await writeStems(files, { ...settings, tags: settings.channels.map((name) => tagsOf(made.song, choice.tags, name)) }, this.#services.player.stems(made, settings), open, progress), end: `${settings.name}.zip`, type: "application/zip" };
-    });
+    }, send);
   }
 
   /** Another output of this device. Only another latency ends what plays. */

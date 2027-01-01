@@ -32,6 +32,7 @@ jobs:
         working-directory: web-player
         env:
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_API_KEY: ${{ vars.GOOGLE_API_KEY }}
           ORIGIN_TRIAL_TOKENS: ${{ vars.ORIGIN_TRIAL_TOKENS }}
           LINK_BROKER: ${{ github.event_name == 'workflow_dispatch' && 'wss://link.soraoto.app' || 'wss://linkdev.soraoto.app' }}
       - run: npx --yes "$WRANGLER" deploy --env "$PLACE"

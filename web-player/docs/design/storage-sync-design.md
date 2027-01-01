@@ -85,3 +85,21 @@ iPhoneとiPadのホーム画面に追加したアプリでは、窓がアプリ�
 エラーの文と動作の記録には、鍵を入れない。
 
 権限は`drive.file`と`drive.appdata`だけを求める。クライアントIDは、ビルドのときの環境変数`GOOGLE_CLIENT_ID`から入れる。
+
+## Google Driveのファイルを選ぶ窓
+
+Google Pickerも分離した画面では動かせないので、`signin.html`と同じくヘッダーを付けない`pick.html`を別の窓で開き、そこだけで`https://apis.google.com/js/api.js`を読み込む。`drive.file`の権限では、Pickerで選んだファイルだけが読めるようになる。
+
+- 窓は`page.ts`の`pickInDrive`が、番号を付けて`pick.html#pick=<番号>`で開く。鍵がないときは`signin.html#pick=<番号>`を開き、鍵を配った後に同じ窓が`pick.html`へ移る。つなぎ直すときは、番号を`state`に含めてGoogleから持ち帰る。
+- `pick.html`は、鍵をサインインと同じ`soraoto-key`で、選び方(複数か、始めるフォルダー)を`soraoto-pick`でタブに聞く。鍵をアドレスに入れない。答えはファイルのIDだけを`soraoto-pick`で返し、窓を閉じる。タブは、最後に開いた番号の答えだけを使う。
+- PickerにはAPIキーとプロジェクト番号が要る。APIキーは環境変数`GOOGLE_API_KEY`から入れる。公開するページに載るもので秘密ではないが、使えるサイトをGoogle Cloudで限る。プロジェクト番号は、クライアントIDの先頭の数字である。
+- Pickerは種類をMIMEでしか絞れず、`.sf2`や`.soraotoplug`には決まったMIMEがない。そこで絞らずに選ばせ、`picked.ts`が拡張子で確かめる。
+- 取得は`Drive.chosen`と`Drive.readBody`で行う。同期と同じく8 MiBずつ受け取る。
+- ファイルを選ぶ所は、すべて`components/choose.ts`の`chooseFiles`を通る。プラグインの画面も、`Panel`の`pick`からここに来る。
+
+選んだファイルは、その後の`files.list`にも出る。次の2つを、`drive.ts`の`mine`で同期から除く。
+
+- ほかの人のファイル。`ownedByMe`で見分ける。
+- このアプリのファイルをDriveで複製したもの。複製は`appProperties`を引き継ぎうるので、作るときに`files.generateIds`で得たIDを`self`に書き、自分のIDと違うものを複製とみなす。
+
+書き出したオーディオは`sendExport`が送る。`appProperties`の`kind`が同期の種類にないので、同期は見ない。

@@ -11,6 +11,8 @@ import IconButton from "./IconButton.vue";
 import PluginsFolder from "./PluginsFolder.vue";
 import SyncState from "./SyncState.vue";
 import { keysText, useActions } from "./actions.ts";
+import { CLIENT } from "../core/sync/client.ts";
+import { canOpen, openDrive } from "./choose.ts";
 import { addPlugins } from "./pluginActions.ts";
 import { ago } from "./words.ts";
 
@@ -24,7 +26,7 @@ const isOpen = (id: string) => files.open.song?.id === id && files.open.sample =
 function choose(id: string) { if (isOpen(id)) { desk.front = "song"; desk.narrow = "source"; void desk.device({ source: true }); } else void actions.openSong(id); leave(); }
 /** A narrow screen shows the list over everything else. */
 const leave = () => { if (matchMedia("(max-width:900px)").matches) void desk.device({ explorer: false }); };
-const sort = (at: HTMLElement) => desk.openMenu(at, [{ label: t("explorer.byTime"), icon: byName.value ? undefined : "check", run: () => { byName.value = false; } }, { label: t("explorer.byName"), icon: byName.value ? "check" : undefined, run: () => { byName.value = true; } }]);
+const sort = (at: HTMLElement) => desk.openMenu(at, [{ label: t("explorer.byTime"), icon: byName.value ? undefined : "check", run: () => { byName.value = false; } }, { label: t("explorer.byName"), icon: byName.value ? "check" : undefined, run: () => { byName.value = true; } }, ...(CLIENT ? [null, { label: t("sync.openFolder"), icon: "outside" as const, off: !canOpen(), run: () => openDrive() }] : [])]);
 const synced = computed(() => files.sync.mode !== "off" && files.device.syncSongs);
 const shareText = () => t("modules.hint");
 const TABS = [["project", "song"], ["plugins", "plugins"]] as const;
@@ -44,7 +46,7 @@ const version = __PLAYER_VERSION__;
       <p v-else-if="files.shelf.emptied && !files.shelf.songs.length" class="note" role="alert">{{ t("explorer.emptied") }}</p>
       <PluginsFolder v-if="files.device.shows === 'plugins'" :find="find" />
       <template v-else>
-      <h3><span>{{ t("explorer.songs") }}</span><IconButton small icon="more" :label="t('explorer.sort')" @click="sort($event.currentTarget as HTMLElement)" /></h3>
+      <h3><span>{{ t("explorer.songs") }}</span><IconButton small icon="more" :label="t('menu.of', { name: t('explorer.songs') })" @click="sort($event.currentTarget as HTMLElement)" /></h3>
       <template v-for="s in songs" :key="s.row.id"><div class="item" :class="{ on: isOpen(s.row.id) }" :data-song="s.row.id" @contextmenu.prevent="actions.songMenu(s.row, $event)">
         <button type="button" :aria-current="isOpen(s.row.id)" :title="s.title" @click="choose(s.row.id)"><AppIcon name="song" /><span><b>{{ s.title }}</b><small>{{ ago(s.row.changed) }}</small></span><SyncState v-if="synced" :of="`song:${s.row.id}`" /></button>
         <IconButton small icon="more" :label="t('menu.of', { name: s.title })" @click="actions.songMenu(s.row, $event.currentTarget as HTMLElement)" />

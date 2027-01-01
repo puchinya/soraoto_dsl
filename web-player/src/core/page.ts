@@ -27,11 +27,12 @@ import { Recorder } from "./recording/recording.ts";
 import { type Compiler, songCompiler } from "./song.ts";
 import { Studio } from "./studio.ts";
 import { Alone } from "./alone.ts";
-import { CLIENT, KEYS } from "./sync/client.ts";
+import { CLIENT, KEYS, PICKS } from "./sync/client.ts";
 import { Drive } from "./sync/drive.ts";
 import { type Held, Key } from "./sync/key.ts";
-import { againPage, keepPlace, leaveAgain, leaveForKey, sameScreen, signInPage, takeAnswer } from "./sync/login.ts";
+import { keepPlace, leaveAgain, leaveForKey, pickPage, sameScreen, signInPage, takeAnswer, windowPage } from "./sync/login.ts";
 import { Sync } from "./sync/sync.ts";
+import type { Wish } from "../pick.ts";
 import { writers } from "./writers.ts";
 
 let built: Promise<Catalog> | undefined, compiler: Promise<Compiler> | undefined, offeredList: Promise<readonly OfferedPlugin[]> | undefined;
@@ -142,7 +143,7 @@ export const editorThread = (module: string) => { const id = servedId(module); r
 /** Lets go of files and screens that nothing names any more, and of what closed tabs left. */
 export const tidy = async () => { await bodies.clean(); await users.clean(new Set(library.shelf.songs.map((s) => s.id))); await cleanRenders(); };
 
-function saveFile(bytes: Uint8Array<ArrayBuffer> | Blob, name: string, type: string) {
+export function saveFile(bytes: Uint8Array<ArrayBuffer> | Blob, name: string, type: string) {
   const url = URL.createObjectURL(new Blob([bytes], { type })), link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -276,7 +277,8 @@ export function offerTools(ready: Promise<void>, shown: () => void) {
 export const midi = new MidiKeys();
 
 const key = new Key(new BroadcastChannel(KEYS) as unknown as Channel);
-export const sync = new Sync(library, bodies, plugins, new Drive(() => key.token), {
+export const drive = new Drive(() => key.token);
+export const sync = new Sync(library, bodies, plugins, drive, {
   flush: () => studio.flush(),
   renamed: (from, to) => studio.moduleRenamed(from, to),
   both: (title) => session.say("error", "status.bothKept", { title }),
@@ -285,19 +287,21 @@ export const sync = new Sync(library, bodies, plugins, new Drive(() => key.token
   log: (event, values) => session.log.add(event, values),
 }, server.computers);
 key.changed = (what) => {
+  if (what === "left") drive.forget();
   if (what === "came" && !sync.on) void library.setDevice({ sync: true }).then(() => { sync.key = true; });
   else if (what === "left") void library.setDevice({ sync: false, mail: "" }).then(() => { sync.key = false; });
   else sync.key = !!key.token;
 };
 // Google may end a key early.
-sync.listen((s) => { if (s.trouble === "key" && key.token) key.end(); });
+sync.listen((s) => { if (s.trouble === "key") endKey(); });
+export function endKey() { if (key.token) key.end(); }
 /** The account to connect again. Empty where the user has not connected. */
 const known = () => { const { sync: on, mail } = library.shelf.device; return on ? mail : ""; };
 /** Only a click may call this, or the browser opens no window. */
 export function connect(welcome = false) {
   if (!CLIENT) return;
   if (sameScreen()) void signInHere(welcome);
-  else if (!window.open(known() ? againPage(known()) : "signin.html", "soraoto-signin", "popup,width=520,height=640")) session.say("error", "sync.popup");
+  else if (!window.open(windowPage(known()), "soraoto-signin", "popup,width=520,height=640")) session.say("error", "sync.popup");
 }
 /** The page itself goes to sign in, and comes back to where the user was. It stays when it cannot keep the song. */
 async function signInHere(welcome: boolean) {
@@ -308,7 +312,22 @@ async function signInHere(welcome: boolean) {
   keepPlace({ song: sample === null ? song?.id ?? null : null, sample, welcome });
   if (!known() || !await leaveAgain(CLIENT, known())) location.assign(signInPage());
 }
-export async function disconnect() { key.leave(); await library.setDevice({ sync: false, mail: "" }); sync.key = false; }
+export const openWindow = (url: string) => void window.open(url, "_blank", "noopener,noreferrer");
+export async function disconnect() { key.leave(); drive.forget(); await library.setDevice({ sync: false, mail: "" }); sync.key = false; }
+/** The window with the files of Google Drive, and who waits for its answer. */
+const picks = new BroadcastChannel(PICKS);
+let picking: { id: string; wish(): Wish; done(files: string[]): void } | null = null;
+picks.onmessage = ({ data }) => {
+  if (!picking || data?.id !== picking.id) return;
+  if (data.ready) picks.postMessage({ id: picking.id, wish: picking.wish() });
+  else if (Array.isArray(data.files)) { const { done } = picking; picking = null; done(data.files.filter((f: unknown) => typeof f === "string")); }
+};
+/** Lets the user choose files in Google Drive, and signs in before where that is needed. Only a click may call this. The last question counts. */
+export function pickInDrive(wish: () => Wish, done: (files: string[]) => void) {
+  const id = crypto.randomUUID();
+  picking = { id, wish, done };
+  if (!window.open(key.token ? pickPage(id) : windowPage(known(), id), "soraoto-pick", "popup,width=1080,height=700")) { picking = null; session.say("error", "sync.popup"); }
+}
 let came: Held | null = null;
 /** Connects again by itself where the user is connected. True when the page goes away to Google. */
 export async function signInAgain() {

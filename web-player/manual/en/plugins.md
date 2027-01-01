@@ -17,7 +17,7 @@ Once finished, it appears under **User** and works offline. When a newer version
 ![Plugins in the list on the left](../figures/en/plugin-folder.webp)
 
 1. Click :icon-plugins: **Plugins** at the bottom of the list on the left.
-2. Click **Add a plugin** and choose a `.wasm` or `.soraotoplug` file.
+2. Click **Add a plugin** and choose a `.wasm` or `.soraotoplug` file. It can also be [in Google Drive](sync.md#pick).
 
 It appears under **User**. Use it like the standard ones, as an [instrument](sounds.md) or an [effect](effects.md).
 
@@ -44,7 +44,7 @@ Switch a list with :icon-list: and :icon-cards:. It starts as a list on a comput
 
 ## Give a file to a plugin {#files}
 
-If a plugin takes files of its own, open it under **User** and click **Add a file**.
+If a plugin takes files of its own, open it under **User** and click **Add a file**. Here and on the screen of the plugin, you can also choose [a file from Google Drive](sync.md#pick).
 
 ## Update, switch off or delete {#manage}
 
@@ -53,7 +53,8 @@ Choose from ⋯ of the plugin.
 | Entry | What it does |
 |---|---|
 | **About** | Shows the [information about the plugin](plugins.md#info) |
-| **Update** | Replaces it with a newer file |
+| **Update from a file on this device…** | Replaces it with a newer file |
+| **Update from a file in Google Drive…** | Replaces it with a newer file from Google Drive |
 | **Switch off** | Keeps it but does not use it |
 | Delete | Removes the plugin. You can keep its files and presets |
 

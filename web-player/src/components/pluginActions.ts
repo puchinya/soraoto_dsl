@@ -16,13 +16,13 @@ import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useServer } from "../stores/server.ts";
 import { i18n } from "../i18n/index.ts";
+import { DRIVE, chooseFiles, fromDevice, fromDrive } from "./choose.ts";
 import { aboutInstalled, sizeText } from "./pluginInfo.ts";
 import { getFile, showTerms } from "./serverActions.ts";
 
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.global.t(key, values), reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const say = (key: `said.plugin${"Added" | "Updated" | "Removed" | "Same"}`, values: Record<string, string | number>) => session.say("ok", key, values), fail = (name: string, e: unknown) => session.say("error", "status.plugin", { plugin: name, detail: reason(e) });
-/** Without a choice nothing follows. */
-const pick = (accept: string, many: boolean) => new Promise<File[]>((done) => { const input = document.createElement("input"); input.type = "file"; input.multiple = many; input.accept = accept; input.onchange = () => done([...input.files ?? []]); input.click(); });
+const PLUGINS = [".wasm", ".soraotoplug"];
 
 /** Something to put into a song. An installed plugin has a `row`, and the song may give it another name. */
 type Usable = PluginRow | Served;
@@ -63,7 +63,7 @@ export async function soundFrom(value: string): Promise<Placed> {
 
 export async function addPlugins(list?: readonly File[]) {
   const desk = useDesk();
-  for (const file of list ?? await pick(".wasm,.soraotoplug", true)) {
+  for (const file of list ?? await chooseFiles({ endings: PLUGINS, many: true })) {
     try {
       const found = await plugins.check(file), { row, same } = found, now = same && !same.gone ? same : undefined;
       let inherit = true;
@@ -120,7 +120,7 @@ export function usePluginActions() {
   }
   function pluginMenu(p: PluginRow, at: MouseEvent | HTMLElement, use: () => unknown) {
     desk.openMenu(at, [...(p.origin === "user" ? [{ label: t(p.kind === "instrument" ? "plugins.newTrack" : "plugins.newBus"), off: !!p.off || !files.open.song && files.open.sample === null, run: () => void use() }] : []), { label: t("folder.about"), run: () => void aboutInstalled(p) }, ...(p.origin === "standard" ? [] : [
-      { label: t("folder.update"), run: () => void pick(".wasm,.soraotoplug", false).then(addPlugins) },
+      ...(DRIVE ? [{ label: t("folder.updateHere"), run: () => void fromDevice({ endings: PLUGINS, many: false }).then(addPlugins) }, { label: t("folder.updateDrive"), run: () => void fromDrive({ endings: PLUGINS, many: false }).then(addPlugins) }] : [{ label: t("folder.update"), run: () => void fromDevice({ endings: PLUGINS, many: false }).then(addPlugins) }]),
       { label: t(p.off ? "folder.on" : "folder.off"), run: () => void plugins.switch(p, !p.off).catch((e) => fail(p.name, e)) }, null,
       { label: t("menu.remove", { name: p.name }), red: true, run: () => void remove(p).catch((e) => fail(p.name, e)) }])]);
   }
@@ -133,7 +133,7 @@ export function usePluginActions() {
         label: `${s.name} (${s.extensions.map((e) => `.${e}`).join(" ")})`,
         async run() {
           try {
-            for (const f of await pick(s.extensions.map((e) => `.${e}`).join(","), s.max_count > 1)) {
+            for (const f of await chooseFiles({ endings: s.extensions.map((e) => `.${e.toLowerCase()}`), many: s.max_count > 1 })) {
               let last = -1;
               const progress = (share: number) => {
                 const pct = Math.floor(share * 100);
