@@ -11,6 +11,13 @@ They are lost when you:
 - clear the site data or the history in the settings of the browser
 - close a private window
 
+The browser may also delete them by itself:
+
+- when the device runs low on space
+- in Safari, when you do not use this site for 7 days. This does not apply to the app on your Home Screen
+
+So we recommend that you [connect Google Drive](sync.md#connect). Until you do, the welcome screen shows the same advice.
+
 ## Make a backup {#keep}
 
 | Way | Good for |

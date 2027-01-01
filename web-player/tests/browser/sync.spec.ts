@@ -60,7 +60,8 @@ test("two browsers with one Google Drive", async ({ browser, baseURL }) => {
 
   await b.goto("./"); await expect(b.locator(".welcome")).toBeVisible();
   // The welcome screen signs in at once, and then tells the state.
-  await signIn(b, "#welcomeSync"); await mode(b, "synced"); await expect(b.locator("#welcomeSync")).toContainText("Google Drive: Synced");
+  await expect(b.locator("#advice")).toContainText("We recommend connecting Google Drive"); await expect(b.locator("#advice")).not.toContainText("Safari");
+  await signIn(b, "#welcomeSync"); await mode(b, "synced"); await expect(b.locator("#advice")).toHaveCount(0); await expect(b.locator("#welcomeSync")).toContainText("Google Drive: Synced");
   await b.locator("#welcomeSync").click(); await expect(b.locator("#disconnect")).toBeVisible(); await b.keyboard.press("Escape");
   await b.locator(".card", { hasText: "Untitled" }).click();
   await expect(b.locator("#tempo")).toHaveValue("91");
@@ -144,7 +145,7 @@ test("the next start connects by itself", async ({ context }) => {
   drive.signedIn = false; await leave(page); page = await open(); await state(page, "again"); expect(asked()).toBe(2);
   await page.reload(); await state(page, "again"); expect(asked()).toBe(2);
   // After disconnecting, nobody is asked.
-  drive.signedIn = true; await again(page, "#welcomeSync"); await state(page, "synced"); expect(asked()).toBe(3); await page.locator("#welcomeSync").click(); await page.locator("#disconnect").click(); await state(page, "off");
+  await expect(page.locator("#advice")).toHaveCount(0); drive.signedIn = true; await again(page, "#welcomeSync"); await state(page, "synced"); expect(asked()).toBe(3); await page.locator("#welcomeSync").click(); await page.locator("#disconnect").click(); await state(page, "off");
   await leave(page); page = await open(); await state(page, "off"); expect(asked()).toBe(3);
 });
 
@@ -322,7 +323,7 @@ test("the app on the Home Screen of an iPhone takes files from the device only",
 });
 
 test("a page without an id at Google says so", async ({ page }) => {
-  await page.goto("./"); await expect(page.locator("#newSong")).toBeVisible(); await expect(page.locator("#welcomeSync")).toHaveCount(0);
+  await page.goto("./"); await expect(page.locator("#newSong")).toBeVisible(); await expect(page.locator("#welcomeSync")).toHaveCount(0); await expect(page.locator("#advice")).toHaveCount(0);
   await page.locator("#newSong").click(); await expect(page.locator("#driveState")).toHaveCount(0); await main(page).click();
   await expect(page.getByText("not set up for Google Drive")).toBeVisible();
   await expect(page.locator("#connect")).toHaveCount(0);
