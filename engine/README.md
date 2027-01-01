@@ -23,18 +23,10 @@
 | `examples/faults` | 指定したABIの規則を1つ破る、検査スクリプトの試験用プラグイン |
 | `gate/` | [段階0の検証](gate/README.md) |
 
-必要なもの: rustup(初回に、固定したnightlyを導入する)、Node、`wasmtime`を入れたPython 3.10以降。出力はすべて`build/`に置く。
+必要なもの: rustup(初回に、固定したnightlyを導入する)、Node 24以降。出力はすべて`build/`に置く。
 
 ```bash
-python3 -m venv build/abi-venv
-```
-
-```bash
-build/abi-venv/bin/pip install wasmtime
-```
-
-```bash
-PYTHON=$PWD/build/abi-venv/bin/python node engine/test.ts
+node engine/test.ts
 ```
 
 `host/update.test.ts`は、音を出さずに実時間で再生しながら曲を編集し、音切れ、雑音、メモリの増加がないことを調べる。

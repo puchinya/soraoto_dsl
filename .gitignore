@@ -9,10 +9,6 @@ node_modules/
 # Local agent checkpoints and investigation artifacts
 /.agent-state/
 
-# Python cache
-__pycache__/
-*.py[cod]
-
 # macOS metadata
 .DS_Store
 

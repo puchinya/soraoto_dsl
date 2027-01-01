@@ -46,9 +46,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install wasmtime
       # Each part of the suite may take 3 minutes, so the first compilation comes before it.
       - run: cargo test --workspace --no-run
         working-directory: engine

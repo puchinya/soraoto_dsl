@@ -1,12 +1,10 @@
 // Runs every engine check: DSL compiler, native tests, module build, rendered songs, sounds, ABI checker and its own tests.
-// PYTHON selects an interpreter that has wasmtime; without wasmtime the run fails as incomplete.
 import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const engine = path.dirname(fileURLToPath(import.meta.url)), root = path.dirname(engine);
-const python = process.env.PYTHON ?? "python3";
 const run = (label: string, command: string, args: string[], cwd = root) => new Promise<boolean>((resolve) => {
   let text = "";
   const child = spawn(command, args, { cwd, timeout: 180_000, killSignal: "SIGKILL" });
@@ -33,5 +31,5 @@ if (built) for (const way of [[], ["--alone"]]) for (const [label, file] of [["s
 if (built) results.push(await run("instruments of a sound server", process.execPath, [path.join(engine, "host", "remote.test.ts")]));
 if (built) results.push(...["shared", "isolated"].map((m) => run(`sounds of all presets, ${m}`, process.execPath, [path.join(engine, "host", "sounds.test.ts"), `--${m}`])),
   run("screens of the bundled plugins", process.execPath, [path.join(engine, "ui", "bundled.test.ts")]), run("instances behind screens", process.execPath, [path.join(engine, "host", "editor.test.ts")]),
-  run("ABI check of the plugins", python, [path.join(abi, "soraoto_abi_check.py"), ...modules]), run("ABI checker tests", python, [path.join(abi, "test_soraoto_abi_check.py"), path.join(root, "build", "engine")]));
+  run("ABI check of the plugins", process.execPath, [path.join(abi, "soraoto-abi-check.ts"), ...modules]), run("ABI checker tests", process.execPath, [path.join(abi, "soraoto-abi-check.test.ts"), path.join(root, "build", "engine")]));
 process.exitCode = (await Promise.all(results)).every(Boolean) ? 0 : 1;
