@@ -34,6 +34,8 @@ async function open(page: Page, wasm = SKETCH, song = SONG, file?: { name: strin
   await expect(page.locator('[data-clip="A/Lead"]')).toBeVisible();
 }
 const show = async (page: Page, track: string) => { await page.locator(`[data-clip="A/${track}"]`).click(); await page.locator("[data-tab=sound]").click(); };
+/** The own screen of a plugin brings more buttons, which move those beside them. */
+const settled = (page: Page, name: string) => expect(button(device(page, name), "Open large")).toBeVisible();
 /** The file that saving the song gives. */
 async function saved(page: Page) {
   // Chromium drops a download after ten in a second.
@@ -288,7 +290,7 @@ test("the lists about a plugin begin as cards on a phone", async ({ page }) => {
 });
 
 test("the guide of an instrument is formatted", async ({ page }) => {
-  await open(page); await show(page, "Keys"); await button(device(page, "SoraotoSynth"), "About SoraotoSynth").click(); const about = page.locator("dialog.ask"), guide = about.locator(".guide"); await expect(about).toBeVisible(); await about.locator("[data-part=guide] > summary").click();
+  await open(page); await show(page, "Keys"); await settled(page, "SoraotoSynth"); await button(device(page, "SoraotoSynth"), "About SoraotoSynth").click(); const about = page.locator("dialog.ask"), guide = about.locator(".guide"); await expect(about).toBeVisible(); await about.locator("[data-part=guide] > summary").click();
   await expect(guide.locator("h3").first()).toHaveText("Instruments by name"); await expect(guide.locator("table").first().locator("th")).toHaveText(["Family", "Presets"]); await expect(guide.locator("pre").first()).toContainText("track Pad {"); await expect(guide).not.toContainText("```");
   for (const width of [900, 390]) { await page.setViewportSize({ width, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); }
 });
@@ -296,7 +298,7 @@ test("the guide of an instrument is formatted", async ({ page }) => {
 test("a guide from anyone cannot bring HTML or scripts", async ({ page }) => {
   const was = "Smooth lists sound soft. A jump between two neighbours adds brightness.";
   await open(page, changed(was, "<img src=x onerror=document.title='broken'> [a](javascript:alert)".padEnd(was.length), "docs/guide.md"));
-  await show(page, "Lead"); await button(device(page, "Sketch"), "About Sketch").click(); const guide = page.locator("dialog.ask .guide");
+  await show(page, "Lead"); await settled(page, "Sketch"); await button(device(page, "Sketch"), "About Sketch").click(); const guide = page.locator("dialog.ask .guide");
   await expect(guide.locator("p").last()).toContainText("<img src=x onerror="); await expect(guide.locator("img, a")).toHaveCount(0); expect(await page.title()).not.toBe("broken");
 });
 
