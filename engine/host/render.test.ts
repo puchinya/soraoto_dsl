@@ -6,7 +6,7 @@ import { checkRenderer } from "./descriptor.ts";
 import { type Loop, type Plan, type Source, type Words, createEngine, descriptorOf } from "./engine.ts";
 import { ALONE, CI, output } from "./heard.ts";
 import { phrasesOf } from "./phrases.ts";
-import { Kept, Pace } from "./renderer.ts";
+import { Kept, Pace, Renderer } from "./renderer.ts";
 
 const dir = new URL("../../build/engine/", import.meta.url), read = (name: string) => readFileSync(new URL(name, dir));
 const [engine, relay, tone] = ["engine-wasm", "relay", "tone"].map((n) => new WebAssembly.Module(read(`${n}.wasm`)));
@@ -36,6 +36,36 @@ function song(phrases: [beat: number, said: [string, string]][], { params = {}, 
   const next = pace.mean;
   pace.add(6, 5, true);
   check("a phrase that waited for the model tells the pace only until there is another", began === 5 / 6 && next === 0.25 && pace.mean === 0.25 && Math.abs(pace.careful - 0.3125) < 1e-9, [began, next, pace.mean, pace.careful]);
+}
+{
+  // A renderer somewhere else: it has the next request while it makes a phrase. This one takes 80 ms for each.
+  const { port1, port2 } = new MessageChannel(), asked: string[] = [], cancelled: number[] = [], done: string[] = [], ids = new Map<number, string>();
+  let most = 0, open = 0, work = Promise.resolve();
+  port1.onmessage = ({ data }: MessageEvent) => {
+    if ("begin" in data) port1.postMessage({ ready: true });
+    else if ("cancel" in data) cancelled.push(data.cancel);
+    else if ("request" in data) {
+      asked.push(data.request.name);
+      ids.set(data.id, data.request.name);
+      most = Math.max(most, ++open);
+      work = work.then(async () => {
+        if (!cancelled.includes(data.id)) await new Promise((f) => setTimeout(f, 80));
+        open--;
+        port1.postMessage(cancelled.includes(data.id) ? { id: data.id, failed: "not needed" } : { id: data.id, done: { audio: [new Float32Array(1)], lead: 0 } });
+      });
+    }
+  };
+  const own = new Renderer({ files: async () => ({ port: port2, files: [], sampleRate: 48000 }), timeout: 5000, kept: new Kept(), ended() {} }), leave = own.use(), backs = new Map<string, () => void>();
+  const all = new Promise<void>((over) => { for (const name of ["d", "a", "c", "b"]) backs.set(name, own.want(name, { name, sample_rate: 48000, length: 48000 } as any, { place: () => "abcd".indexOf(name), done: () => { done.push(name); if (name === "d") over(); }, failed() {} })); });
+  while (asked.length < 2) await new Promise((f) => setTimeout(f, 1));
+  const first = own.asked.join();
+  backs.get("b")!();
+  await all;
+  check("a renderer somewhere else has one request ahead, the nearest first", most === 2 && first === "a,b" && asked.join() === "a,b,c,d" && done.join() === "a,c,d", [most, first, asked.join(" "), done.join(" ")]);
+  check("a request that waits there can be taken back", cancelled.length === 1 && ids.get(cancelled[0]) === "b");
+  check("the time behind another phrase does not count for the pace", own.pace.mean! > 0.06 && own.pace.mean! < 0.14, own.pace.mean);
+  leave();
+  port1.close();
 }
 const four: [number, [string, string]][] = [[0, ["sa", "ku"]], [4, ["ra", "ku"]], [8, ["so", "ra"]], [12, ["ne", "ko"]]];
 

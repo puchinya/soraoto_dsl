@@ -264,9 +264,9 @@ export class Rendered {
     for (const v of this.#voices) for (const p of v?.phrases ?? []) if (!this.#sounds.has(p.key) && !this.#failed.has(p.key)) { const list = all.get(v!.singer.renderer) ?? []; all.set(v!.singer.renderer, list); list.push({ key: p.key, due: due(p, at, loop), sound: p.request.length / this.#rate }); }
     let waits = false, left: number | null = 0;
     for (const [renderer, list] of all) {
-      const { running, pace } = renderer, cost = pace.careful;
+      const { running, asked, pace } = renderer, cost = pace.careful, turn = (key: string) => { const i = asked.indexOf(key); return i < 0 ? asked.length : i; };
       // They are made in this order, one after the other. A phrase that comes twice is made once.
-      list.sort((a, b) => Number(b.key === running?.key) - Number(a.key === running?.key) || (a.due === b.due ? 0 : a.due - b.due));
+      list.sort((a, b) => turn(a.key) - turn(b.key) || (a.due === b.due ? 0 : a.due - b.due));
       let time = 0;
       const seen = new Set<string>(), ends = list.map((p) => { if (!seen.has(p.key)) { seen.add(p.key); time += p.sound * cost; } return time; });
       // The song may begin after the first ones when the rest comes in time from there.
