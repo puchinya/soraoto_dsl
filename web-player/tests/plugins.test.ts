@@ -12,7 +12,7 @@ import { catalog } from "../scripts/songs.ts";
 import { type Database, memoryDatabase } from "../src/core/database.ts";
 import { Bodies, addToSlot, hashOf } from "../src/core/plugin/bodies.ts";
 import { type OfferedPlugin, fetchOffered, parseMarketplace } from "../src/core/plugin/offered.ts";
-import { type PluginRow, Plugins, homeOf, importPath } from "../src/core/plugin/plugins.ts";
+import { type PluginRow, Plugins, homeOf, importPath, installedId } from "../src/core/plugin/plugins.ts";
 import { songCompiler } from "../src/core/song.ts";
 import { importPlugin } from "../src/edit/definitions.ts";
 import { patch } from "../src/edit/text.ts";
@@ -68,12 +68,12 @@ const ID = checkedDescriptor(new WebAssembly.Module(SKETCH)).id;
 test("a .wasm and a .soraotoplug go in, and a song finds either by its ID", async () => {
   const s = setUp(), one = await s.plugins.check(blob(SKETCH)); assert.equal(one.row.plugin, ID); assert.equal((await s.plugins.all()).length, 0, "looking keeps nothing");
   await s.plugins.install(one);
-  const compile = () => songCompiler({ catalog, describe: async (uri) => checkedDescriptor((await s.plugins.installed(/Plugins\/(.+)\.\w+$/.exec(uri)![1])).module) }), text = (form: string) => `import plugin Mine from "./Plugins/${ID}.${form}"\ntrack A { sound: Mine }\nsection S 1 { A { @1 c4 | } }\n`, wrong = async (form = "wasm") => (await compile()(text(form))).diagnostics.map((d) => d.message);
-  for (const form of ["wasm", "soraotoplug"]) assert.deepEqual(await wrong(form), []);
+  const compile = () => songCompiler({ catalog, describe: async (uri) => checkedDescriptor((await s.plugins.installed(installedId(uri)!)).module) }), text = (form: string) => `import plugin Mine from ${form ? `"./Plugins/${ID}.${form}"` : ID}\ntrack A { sound: Mine }\nsection S 1 { A { @1 c4 | } }\n`, wrong = async (form = "wasm") => (await compile()(text(form))).diagnostics.map((d) => d.message);
+  for (const form of ["wasm", "soraotoplug", ""]) assert.deepEqual(await wrong(form), []);
   const packed = await s.plugins.check(await plugged({ "resources/a.txt": blob(new Uint8Array(9)) }, variant({ version: "9.0.0" }))); assert.deepEqual([packed.same?.version, packed.row.version, packed.row.form], [one.row.version, "9.0.0", "soraotoplug"]);
-  const row = await s.plugins.install(packed); assert.equal((await s.plugins.all()).length, 1); assert.deepEqual([...(await s.plugins.installed(ID)).resources.keys()], ["a.txt"]); assert.equal((await s.plugins.installed(ID)).shared, false); assert.deepEqual(await wrong(), []);
-  await s.plugins.switch(row, true); assert.match((await wrong())[0], /switched off/); await s.plugins.switch({ ...row, off: true }, false); assert.deepEqual(await wrong(), []);
-  await s.plugins.remove(row, false); assert.match((await wrong())[0], /not installed/); assert.deepEqual(await s.plugins.all(), []);
+  const row = await s.plugins.install(packed); assert.equal((await s.plugins.all()).length, 1); assert.deepEqual([...(await s.plugins.installed(ID)).resources.keys()], ["a.txt"]); assert.equal((await s.plugins.installed(ID)).shared, false); assert.deepEqual(await wrong(), []); assert.deepEqual(await wrong(""), []);
+  await s.plugins.switch(row, true); assert.match((await wrong())[0], /switched off/); assert.match((await wrong(""))[0], /switched off/); await s.plugins.switch({ ...row, off: true }, false); assert.deepEqual(await wrong(), []);
+  await s.plugins.remove(row, false); assert.match((await wrong())[0], /not installed/); assert.match((await wrong(""))[0], /not installed/); assert.deepEqual(await s.plugins.all(), []);
 });
 
 test("only a plugin of the player may have a renderer", async () => {
@@ -132,7 +132,7 @@ test("an update keeps the files, and another vendor does not get them", async ()
   assert.equal((await s.bodies.resources(home, "models")).length, 0); const [left] = await s.bodies.all(); assert.match(left.home, /^former:/); assert.equal(await (await s.bodies.get(left.sha256))!.text(), "a"); assert.ok(!(await s.plugins.all())[0].gone);
   await s.bodies.keep(home, "models/b.bin", new Blob(["b"])); await s.plugins.remove((await s.plugins.all())[0], true); assert.deepEqual([(await s.bodies.all()).map((r) => r.path), await s.plugins.all()], [["models/a.bin"], []]);
   // The same ID from another place is another folder.
-  assert.equal(new Set(["soraoto-synth", `songs/Plugins/${ID}.wasm`, "songs/x.wasm"].map((module) => homeOf({ id: ID, module }))).size, 3);
+  assert.equal(new Set(["soraoto-synth", `songs/Plugins/${ID}.wasm`, `plugin:${ID}`, "songs/x.wasm"].map((module) => homeOf({ id: ID, module }))).size, 3);
 });
 
 test("the plugins of the player come once for a version, and are what the catalog says", async () => {
@@ -216,6 +216,7 @@ test("a file that does not fit leaves nothing behind", async () => {
 
 test("the import of an installed plugin has a free name, and is written once", () => {
   const p = { plugin: "net.x.my-synth", name: "My synth 2!", path: importPath({ plugin: "net.x.my-synth", form: "wasm" } as PluginRow) }, base = `title: "A"\n\ntrack MySynth2 { sound: SoraotoSynth }\n`, one = importPlugin(base, parse(base).file, p, ["SoraotoSynth"]);
-  assert.equal(one.name, "MySynth22"); const text = patch(base, one.changes); assert.match(text, /title: "A"\n\nimport plugin MySynth22 from ".\/Plugins\/net\.x\.my-synth\.wasm"\n/); assert.deepEqual(parse(text).diagnostics, []);
+  assert.equal(one.name, "MySynth22"); const text = patch(base, one.changes); assert.match(text, /title: "A"\n\nimport plugin MySynth22 from net\.x\.my-synth\n/); assert.deepEqual(parse(text).diagnostics, []);
   assert.deepEqual(importPlugin(text, parse(text).file, p, []), { changes: [], name: "MySynth22" });
+  const placed = `import plugin Old from "./Plugins/net.x.my-synth.soraotoplug"\n${base}`; assert.deepEqual(importPlugin(placed, parse(placed).file, p, []), { changes: [], name: "Old" }, "by its place it is the same plugin");
 });

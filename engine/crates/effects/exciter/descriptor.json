@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.exciter",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.exciter",
+ "vendor": "soraoto",
  "name": "Exciter",
  "description": "Makes new overtones from the highs and adds them, so that a dull sound becomes clear without a louder treble. For vocals, acoustic guitars and the master.",
  "categories": [],

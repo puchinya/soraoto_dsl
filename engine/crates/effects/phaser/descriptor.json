@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.phaser",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.phaser",
+ "vendor": "soraoto",
  "name": "Phaser",
  "description": "Turns the phase and mixes it with the original, so that soft notches wander through the sound. For electric pianos, guitars and pads.",
  "categories": [],

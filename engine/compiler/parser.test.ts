@@ -14,7 +14,7 @@ const { ebnf, terminals } = songSource(), grammar = compile(ebnf, terminals, sam
 check("tokens are those of the specification", TERMINALS === terminals);
 
 /** The rule inside a whole song. */
-const WRAP: Record<string, (s: string) => string> = {
+const WRAP: Record<string, (s: string) => string> = { import: (s) => s,
   audio: (s) => `section A 4 { V { audio ${s} } }`,
   kept: (s) => `track Lead { sound: Synth {\n${s}\n} }`,
   file: (s) => s, section: (s) => s, let: (s) => s, track: (s) => s, macro: (s) => s, group: (s) => s, arrangement: (s) => s, pattern: (s) => `let x = ${s}`, chords: (s) => `let x = chords ${s}`,

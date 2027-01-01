@@ -4,7 +4,7 @@ import { useI18n } from "vue-i18n";
 import { SCALE_NAMES } from "../../../engine/compiler/chords.ts";
 import type * as A from "../../../engine/compiler/ast.ts";
 import { INFO } from "../../../engine/compiler/song.ts";
-import { type PluginRow, importPath } from "../core/plugin/plugins.ts";
+import { type PluginRow, goodId, importPath } from "../core/plugin/plugins.ts";
 import { importPlugin, pluginIn } from "../edit/definitions.ts";
 import { putIn, putSong } from "../edit/settings.ts";
 import { type Step, steps } from "../edit/structure.ts";
@@ -35,7 +35,9 @@ function newRender() { const names = new Set(renders.value.map((r) => r.name.tex
 const files = useLibrary(), installed = computed(() => files.plugins.filter((p) => p.origin === "user" && !p.gone && !p.off)), known = (id: string | undefined) => installed.value.find((p) => p.plugin === id)?.name;
 const addInstalled = (p: PluginRow) => desk.edit((s, f) => importPlugin(s, f, { plugin: p.plugin, name: p.name, path: importPath(p) }, Object.keys(files.catalog)).changes);
 const plugin = ref(""), place = ref("");
-async function addPlugin() { if (await desk.edit(() => insert(0, `import plugin ${plugin.value.trim()} from ${JSON.stringify(place.value.trim())}\n`))) plugin.value = place.value = ""; }
+/** An ID stands as it is, and a place in quotes. */
+const written = (v: string) => (goodId(v) && !/\.(?:wasm|soraotoplug|soraotobundle)$/.test(v) ? v : JSON.stringify(v));
+async function addPlugin() { if (await desk.edit(() => insert(0, `import plugin ${plugin.value.trim()} from ${written(place.value.trim())}\n`))) plugin.value = place.value = ""; }
 </script>
 
 <template>

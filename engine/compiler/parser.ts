@@ -257,6 +257,8 @@ class Parser {
         if (!this.sign("plugin")) return { kind: "import", file: this.string(), from, to: this.p };
         const plugin = this.need("NAME");
         this.must("from");
+        const id = this.token("PLUGIN_ID");
+        if (id) return { kind: "import", plugin, file: { kind: "string", value: id.text, from: id.from, to: id.to }, byId: true, from, to: this.p };
         return { kind: "import", plugin, file: this.string(), from, to: this.p };
       }
       case "render": { this.sign(word); const name = this.need("NAME"); return { kind: "render", name, settings: this.settings(), from, to: this.p }; }

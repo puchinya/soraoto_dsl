@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.reverb",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.reverb",
+ "vendor": "soraoto",
  "name": "Soraoto Reverb",
  "description": "A room around the sound. Best on a bus with mix 1 that several tracks send to.",
  "categories": [],

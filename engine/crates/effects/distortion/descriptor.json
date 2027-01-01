@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.distortion",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.distortion",
+ "vendor": "soraoto",
  "name": "Distortion",
  "description": "Bends the wave and adds overtones, from a warm saturation to a fuzz. For guitars, basses, drums and leads.",
  "categories": [],

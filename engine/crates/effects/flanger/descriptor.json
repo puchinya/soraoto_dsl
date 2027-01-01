@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.flanger",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.flanger",
+ "vendor": "soraoto",
  "name": "Flanger",
  "description": "Adds one copy that comes nearer and goes away again, which sweeps a comb of notches through the sound. For guitars, drums, pads and whole fills.",
  "categories": [],

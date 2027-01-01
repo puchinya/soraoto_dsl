@@ -76,7 +76,7 @@ test("an agent uses a plugin that the user installed, as long as it is switched 
   await page.locator('[data-shows="plugins"]').click(); const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator("#addPlugin").click()]);
   await chooser.setFiles({ name: "x.wasm", mimeType: "application/wasm", buffer: readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url)) });
   const menu = page.getByRole("button", { name: "Menu of Example Sketch" }), found = async () => (await use(page, "list_sounds", { find: "sketch" })).not_in_song; await expect(menu).toBeVisible();
-  const [line] = await found(); expect(line).toMatch(/^import plugin ExampleSketch from "\.\/Plugins\/.+\.wasm"$/);
+  const [line] = await found(); expect(line).toMatch(/^import plugin ExampleSketch from soraoto\.example\.sketch$/);
   await menu.click(); await page.getByRole("menuitem", { name: "Switch off" }).click(); await expect.poll(found).toBeUndefined();
   await menu.click(); await page.getByRole("menuitem", { name: "Switch on" }).click(); await expect.poll(found).toEqual([line]);
   const { sound } = await use(page, "run_plugin_command", { name: "ExampleSketch", command: "shape", arguments: ["square"] });

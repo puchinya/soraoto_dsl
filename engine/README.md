@@ -116,7 +116,7 @@ const midi = buildMidi(song); // Uint8Array
 ```
 
 - 誤りは`diagnostics`に、位置(`from`、`to`、`line`、`column`)付きで入る。例外は投げない。`song`には、誤りのない部分がすべて入るため、編集中の曲も鳴らせる。`severity`が`error`のものがあれば、書き出しには使わない。
-- `compile`の`read(uri)`は`import`したファイルの文字列を、`plugin(uri)`は`import plugin`したPluginの情報を返す。Pluginの情報は、`compiler/catalog.ts`の`catalogEntry(descriptor, uri)`で作る。
+- `compile`の`read(uri)`は`import`したファイルの文字列を、`plugin(uri)`は`import plugin`したPluginの情報を返す。`id`だけで書いたPluginの`uri`は`plugin:<id>`である。Pluginの情報は、`compiler/catalog.ts`の`catalogEntry(descriptor, uri)`で作る。
 - `buildPlan`は、再生できない要素を除いて`problems`に入れ、残りを次の節の`plan`にする。`sources`の`module`は、内蔵エフェクトの識別子か、情報に書いた名前(`soraoto-synth`など)なので、`engine.load`に渡す前にモジュールへ置き換える。
 - `buildMidi`は、書き出せない要素があれば`ExportError`を投げる。`message`にすべての理由が、`at`にそれぞれの位置が入る。
 

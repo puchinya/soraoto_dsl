@@ -140,7 +140,7 @@ export type Arrangement = Span & { kind: "arrangement"; items: (Span & { kind: "
 
 export type Top =
   | Span & { kind: "song_setting"; name: Word; value: Expr }
-  | Span & { kind: "import"; file: Text; plugin?: Word }
+  | Span & { kind: "import"; file: Text; plugin?: Word; /** `file` is the ID of a plugin, without quotes. */ byId?: true }
   | Span & { kind: "render"; name: Word; settings: Settings }
   | Span & { kind: "export"; settings: Settings }
   | Let | Track | Group | Strip | Section | Arrangement | Macro | Bad;

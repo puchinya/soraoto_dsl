@@ -4,6 +4,7 @@
 
 ```syntax
 import "file name"
+import plugin Name from plugin-id
 import plugin Name from "place"
 ```
 
@@ -27,16 +28,17 @@ A module can contain only `let`, `macro` and `import`. A track or a section in i
 ## Plugins {#plugins}
 
 ```syntax
-import plugin MySynth from "./Plugins/plugin-id.soraotoplug"
+import plugin MySynth from com.example.my-synth
 
 track Lead { sound: MySynth }
 ```
 
-The name after `import plugin` then works as an instrument or effect. You can choose any name. The instruments and effects that come with the app need no `import`. If you use one of their names, the imported one counts.
+The name after `import plugin` then works as an instrument or effect. You can choose any name. The plugin ID is fixed for each plugin. To see it, right-click the plugin in the list on the left and choose **About**. The instruments and effects that come with the app need no `import`. If you use one of their names, the imported one counts.
 
 | Place | What it brings in |
 |---|---|
-| `"./Plugins/plugin-id.wasm"` or `"./Plugins/plugin-id.soraotoplug"` | [A plugin that you added](plugins.md) |
+| `plugin-id` (no quotes) | [A plugin that you added](plugins.md). Looks for the `.soraotoplug` first, then the `.wasm` |
+| `"./Plugins/plugin-id.soraotoplug"` or `"./Plugins/plugin-id.wasm"` | The same plugin, by its place |
 | `"server:id"` | An instrument of the [sound server](sound-server.md) |
 
 When you choose an instrument or effect on the screen, the `import plugin` line is added for you.

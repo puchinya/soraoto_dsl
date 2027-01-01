@@ -2,7 +2,7 @@
 // It works with instances of its own, as the screens do. Nothing here reaches the instance that sounds.
 import { type CatalogEntry, catalogEntry } from "../../../../engine/compiler/catalog.ts";
 import type { Catalog } from "../../../../engine/compiler/index.ts";
-import { resolve } from "../../../../engine/compiler/names.ts";
+import { uriOf } from "../../../../engine/compiler/names.ts";
 import type { Device } from "../../../../engine/compiler/song.ts";
 import { type SlotFiles, stateBytes, writeState } from "../../../../engine/compiler/state.ts";
 import { descriptorOf } from "../../../../engine/host/descriptor.ts";
@@ -42,7 +42,7 @@ export class AgentPlugins {
   /** Everything that the open song can use: what comes with the player, what it imports, and what it could import. */
   async known(): Promise<Known[]> {
     const { file, made } = this.#on.session.state, own = Object.entries(await this.#on.catalog()).map(([name, entry]) => ({ name, entry, external: false }));
-    const imports = file.items.flatMap((i) => (i.kind === "import" && i.plugin ? [{ name: i.plugin.text, module: resolve(i.file.value, SONG) }] : [])), others: Known[] = [];
+    const imports = file.items.flatMap((i) => (i.kind === "import" && i.plugin ? [{ name: i.plugin.text, module: uriOf(i, SONG) }] : [])), others: Known[] = [];
     for (const { name, module } of imports) {
       if (module === undefined) continue;
       // One that no track uses yet was not looked at by the compiler.

@@ -225,6 +225,7 @@ is("wrong values", errors(`track Lead { sound: SoraotoSynth.ep_kez gain: 3 pan: 
   is("a file that is not there", errors(song.replace("riffs", "rifs"), { read }).length > 0, true);
   is("a plugin that is not there", errors(`import plugin Echo from "x.wasm"\n${LEAD.replace("}", "effects { Echo } }")}section A 1 { Lead { c4:4 | } }`), ["Echo: There is no plugin x.wasm"]);
   is("a plugin that cannot be used, and why", compile(`import plugin Echo from "x.wasm"\n${LEAD.replace("}", "effects { Echo } }")}section A 1 { Lead { c4:4 | } }`, { catalog, plugin: () => "x is switched off" }).diagnostics.map((d) => d.message), ["x is switched off"]);
+  { const asked: string[] = []; is("a plugin by its ID", [compile(`import plugin Echo from net.x.my-echo\n${LEAD.replace("}", "effects { Echo } }")}section A 1 { Lead { c4:4 | } }`, { catalog, plugin: (uri) => { asked.push(uri); return undefined; } }).diagnostics.map((d) => d.message), [...new Set(asked)]], [["There is no plugin net.x.my-echo"], ["plugin:net.x.my-echo"]]); }
 }
 
 // Songs that want to grow without end stop with one message.

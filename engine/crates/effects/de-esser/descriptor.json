@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.de-esser",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.de-esser",
+ "vendor": "soraoto",
  "name": "De-Esser",
  "description": "Turns down sharp s and t sounds, and leaves the rest. For vocals, also for harsh hats.",
  "categories": [],

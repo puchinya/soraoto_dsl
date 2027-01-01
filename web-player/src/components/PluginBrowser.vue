@@ -40,7 +40,7 @@ async function use(i: Item, channel = desk.channel) {
   if (await desk.edit(withSound(d, (s, f, text) => { const c = channelOf(f, channel); at = effectsOf(c).length; return addEntry(s, c, "effects", text); }), said("effectAdded", { name: channel, effect: i.label }))) { desk.show({ channel, tab: "sound" }); desk.effect = at; }
 }
 async function fresh(i: Item) { if (isSound(i)) return actions.newTrack(i.mine ? i.key : i.text); const d = await placed(i); if (d) await actions.newBus(d); }
-async function listen(i: Item) { const d = await placed(i); if (d?.row) hear.installed(d.text("Mine"), d.kind, `import plugin Mine from ${JSON.stringify(importPath(d.row))}\n`); else if (d) void hear.device(d.text(""), i.plugin); }
+async function listen(i: Item) { const d = await placed(i); if (d?.row) hear.installed(d.text("Mine"), d.kind, `import plugin Mine from ${importPath(d.row)}\n`); else if (d) void hear.device(d.text(""), i.plugin); }
 /** Carries a plugin with the mouse to a channel. */
 function grab(i: Item, e: PointerEvent) {
   if (e.button || e.pointerType !== "mouse") return;

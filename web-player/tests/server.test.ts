@@ -83,8 +83,8 @@ test("without the server a song still opens, and says what is missing", async ()
 
 test("how a song names an instrument of the server", () => {
   assert.deepEqual([servedId("server:voicevox"), servedId("server:../x"), servedId("songs/a.wasm")], ["voicevox", undefined, undefined]);
-  assert.deepEqual([resolve("server:voicevox", "songs/a.soraoto"), importPath({ plugin: "voicevox", form: "server" }), homeOf({ id: "voicevox", module: "server:voicevox" })], ["server:voicevox", "server:voicevox", "server:voicevox"]);
-  const text = `title: "A"\ntrack A { sound: SoraotoSynth }\n`, p = { plugin: "voicevox", name: "VOICEVOX", path: "server:voicevox" }, one = importPlugin(text, parse(text).file!, p, []);
+  assert.deepEqual([resolve("server:voicevox", "songs/a.soraoto"), importPath({ plugin: "voicevox", form: "server" }), homeOf({ id: "voicevox", module: "server:voicevox" })], ["server:voicevox", '"server:voicevox"', "server:voicevox"]);
+  const text = `title: "A"\ntrack A { sound: SoraotoSynth }\n`, p = { plugin: "voicevox", name: "VOICEVOX", path: '"server:voicevox"' }, one = importPlugin(text, parse(text).file!, p, []);
   assert.equal(one.name, "VOICEVOX"); assert.match(one.changes[0].text, /import plugin VOICEVOX from "server:voicevox"/);
   const has = `import plugin V from "server:voicevox"\n${text}`; assert.deepEqual(importPlugin(has, parse(has).file!, p, []), { changes: [], name: "V" });
 });

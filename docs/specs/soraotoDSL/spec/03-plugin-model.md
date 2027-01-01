@@ -15,6 +15,7 @@ WASM Plugin は realtime/offline runtime extension の canonical model。
 ```text
 import plugin SoraotoSynth from "./plugins/soraoto-synth.wasm"
 import plugin SoraotoDelay from "./plugins/delay.wasm"
+import plugin Singer from net.vendor.singer
 ```
 
 対象:

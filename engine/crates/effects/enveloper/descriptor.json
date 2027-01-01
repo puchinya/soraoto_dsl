@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.enveloper",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.enveloper",
+ "vendor": "soraoto",
  "name": "Enveloper",
  "description": "Makes the start of each note stronger or softer, and what follows longer or shorter, however loud it is. For drums, plucks and pianos.",
  "categories": [],

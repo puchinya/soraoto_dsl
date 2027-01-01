@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.sidechain-ducker",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.sidechain-ducker",
+ "vendor": "soraoto",
  "name": "Sidechain Ducker",
  "description": "Turns a track down while another one plays, such as a pad under the kick. A song writes it with duck, not in effects.",
  "categories": [],

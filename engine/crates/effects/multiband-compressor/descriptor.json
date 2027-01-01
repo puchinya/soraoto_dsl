@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.multiband-compressor",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.multiband-compressor",
+ "vendor": "soraoto",
  "name": "Multiband Compressor",
  "description": "Compresses lows, mids and highs on their own, so that a loud kick does not pull down the cymbals. For the master, buses, basses and drums.",
  "categories": [],

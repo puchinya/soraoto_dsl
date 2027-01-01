@@ -1,8 +1,8 @@
 {
  "abi_major": 1,
  "abi_minor": 0,
- "id": "soraoto.tremolo",
- "vendor": "soraotoDSL",
+ "id": "soraoto.fx.tremolo",
+ "vendor": "soraoto",
  "name": "Tremolo",
  "description": "Moves the volume up and down, or from side to side as an auto pan. For electric pianos, guitars and pads that pulse with the song.",
  "categories": [],

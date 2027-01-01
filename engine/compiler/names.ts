@@ -35,6 +35,9 @@ export function resolve(path: string, from: string): string | undefined {
   return path.startsWith("/") || /^[a-z]+:/i.test(path) ? undefined : parts.join("/");
 }
 
+/** What an import names, from the module `from`. `plugin:` and the ID stand for a plugin that the host looks up in its search path (spec §51.6). */
+export const uriOf = (i: Extract<A.Top, { kind: "import" }>, from: string) => (i.byId ? `plugin:${i.file.value}` : resolve(i.file.value, from));
+
 /** Reads a song and what it imports, and checks every `$name`. */
 export function load(source: string, uri: string, read: ((uri: string) => string | undefined) | undefined): Program {
   const reports: Report[] = [], modules = new Map<string, { module: Module; file: A.File } | "busy">(), used = new Set<object>();
@@ -57,7 +60,7 @@ export function load(source: string, uri: string, read: ((uri: string) => string
     const outer = new Map<string, Binding | Value>(), own = new Set(module.macros.keys());
     for (const i of file.items) {
       if (i.kind !== "import") continue;
-      const say = (code: "asset" | "circle", message: string) => report.add(code, message, i.file.from, i.file.to), target = resolve(i.file.value, uri);
+      const say = (code: "asset" | "circle", message: string) => report.add(code, message, i.file.from, i.file.to), target = uriOf(i, uri);
       if (target === undefined) { say("asset", `${i.file.value} is outside the project`); continue; }
       if (i.plugin) { module.plugins.set(i.plugin.text, { uri: target, at: i }); continue; }
       let found = modules.get(target);
