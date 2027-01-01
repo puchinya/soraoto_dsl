@@ -11,7 +11,7 @@ import { useServer } from "../stores/server.ts";
 import { useSession } from "../stores/session.ts";
 import IconButton from "./IconButton.vue";
 import { sendToDrive } from "./choose.ts";
-import { CLIENT } from "../core/sync/client.ts";
+import { CLIENT, DRIVE_FOLDER } from "../core/sync/client.ts";
 import { useLibrary } from "../stores/library.ts";
 
 /** How to export the song, or its channels one by one. The song says what is chosen first, and nothing here changes it. */
@@ -62,7 +62,7 @@ function read() { const page = single.value ? "export-audio#stems" : "export-aud
         <div class="list"><label v-for="c in channels" :key="c.name"><input v-model="chosen" type="checkbox" :value="c.name" /><span>{{ c.name }}</span><small v-if="c.kind !== 'track'" class="dim">{{ t(`export.${c.kind}`) }}</small></label></div>
       </fieldset>
       <div class="fields"><label v-for="f in fields" :key="f.name" :class="{ wide: f.wide }"><span>{{ f.label }}</span><select v-model="choice[f.name]"><option v-for="o in f.options" :key="o.value" :value="o.value">{{ o.label }}</option></select></label>
-        <label v-if="CLIENT" class="wide"><span>{{ t("export.to") }}</span><select id="exportTo" v-model="to"><option value="device">{{ t("export.device") }}</option><option value="drive" :disabled="!connected">{{ connected ? t("export.drive") : t("export.driveOff") }}</option></select></label></div>
+        <label v-if="CLIENT" class="wide"><span>{{ t("export.to") }}</span><select id="exportTo" v-model="to"><option value="device">{{ t("export.device") }}</option><option value="drive" :disabled="!connected">{{ connected ? t("export.drive", { folder: DRIVE_FOLDER }) : t("export.driveOff") }}</option></select></label></div>
       <label v-if="!single && choice.format === 'wav'" class="zip"><input v-model="zip" type="checkbox" /><span>{{ t("export.zip") }}</span></label>
       <label v-if="less" id="exact" class="zip"><input v-model="exact" type="checkbox" /><span>{{ t("export.exact") }}<small class="dim">{{ t("export.exactNote") }}</small></span></label>
       <fieldset v-if="choice.format !== 'wav' && Object.keys(about).length" class="about"><legend>{{ t("export.info") }}</legend>

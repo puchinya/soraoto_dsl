@@ -1,7 +1,7 @@
 // Every place that takes files asks here: from this device, or from Google Drive. Also what goes to Google Drive by itself.
 import { ref } from "vue";
 import { drive, endKey, openWindow, pickInDrive, saveFile, session } from "../core/page.ts";
-import { CLIENT, PICKER, PROJECT } from "../core/sync/client.ts";
+import { CLIENT, DRIVE_FOLDER, PICKER, PROJECT } from "../core/sync/client.ts";
 import type { Chosen } from "../core/sync/drive.ts";
 import { sameScreen } from "../core/sync/login.ts";
 import { takeChosen } from "../core/sync/picked.ts";
@@ -79,7 +79,7 @@ export function chooseFiles(wanted: Wanted): Promise<File[]> {
   ]));
 }
 
-/** Whether a person can open the folder `Soraoto`, or the one of a song, now. */
+/** Whether a person can open the folder of this app, or the one of a song, now. */
 export const canOpen = (song?: string) => useLibrary().sync.mode !== "off" && drive.place(song) !== null;
 export function openDrive(song?: string) { const url = drive.place(song); if (url) openWindow(url); }
 
@@ -91,7 +91,7 @@ export async function sendToDrive(body: Blob, name: string, type: string) {
     show(0);
     session.say("", "pick.sending", { name });
     await drive.sendExport(name, type, body, folder, { signal: now.signal, progress: show });
-    session.say("ok", "pick.sent", { name });
+    session.say("ok", "pick.sent", { name, folder: DRIVE_FOLDER });
   } catch (e) {
     saveFile(body, name, type);
     if (now.signal.aborted) session.say("ok", "pick.sendStopped", { name }); else session.say("error", "pick.notSent", { name, detail: reason(e) });

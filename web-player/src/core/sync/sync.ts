@@ -210,7 +210,7 @@ export class Sync {
     const remote = this.#remote, db = this.#library.database;
     if (!this.#account) {
       const { id: account, mail } = await remote.account(), known = await db.get<Row & { account: string }>("synced", "account");
-      // With another account, nothing was the same before.
+      // With another account, or another project at Google, nothing was the same before.
       if (known?.account !== account) { for (const b of await db.all("synced")) await db.delete("synced", b.id); await db.put("synced", { id: "account", account } as Row); }
       if (this.on && this.#library.shelf.device.mail !== mail) await this.#library.setDevice({ mail });
       this.#account = true;
