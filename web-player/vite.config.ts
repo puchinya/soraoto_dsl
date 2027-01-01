@@ -5,6 +5,7 @@ import vue from "@vitejs/plugin-vue";
 import { type Connect, type Plugin, defineConfig } from "vite";
 import { GOOGLE_PAGES, built, cloudflareHeaders, cloudflareRedirects, isolationHeaders, missing } from "./scripts/files.ts";
 import { handleRequest as handleMoreRelay } from "./worker/index.ts";
+import { latest } from "./scripts/changelog.ts";
 import { LEGAL, legalFolders, legalPages } from "./scripts/legal.ts";
 import { manualInApp, manualFiles, manualFolders } from "./scripts/manual.ts";
 import { robots, sitemap } from "./scripts/search.ts";
@@ -73,7 +74,7 @@ function engineFiles(): Plugin {
       if (!process.env.NO_ISOLATION) middlewares.use(isolated);
       middlewares.use(marketplaceRelay(path.resolve(import.meta.dirname, "dist")));
     },
-    transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "google-api-key", content: process.env.GOOGLE_API_KEY ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "google-drive-folder", content: process.env.GOOGLE_DRIVE_FOLDER ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "link-broker", content: process.env.LINK_BROKER ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "origin-trial-tokens", content: process.env.ORIGIN_TRIAL_TOKENS ?? "" }, injectTo: "head" }]; },
+    transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "google-api-key", content: process.env.GOOGLE_API_KEY ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "google-drive-folder", content: process.env.GOOGLE_DRIVE_FOLDER ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "introduction-site", content: process.env.INTRODUCTION_SITE ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "link-broker", content: process.env.LINK_BROKER ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "origin-trial-tokens", content: process.env.ORIGIN_TRIAL_TOKENS ?? "" }, injectTo: "head" }]; },
     generateBundle() {
       const folders = [...legalFolders, ...manualFolders()];
       for (const [fileName, file] of built) this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
@@ -109,7 +110,7 @@ function manual(): Plugin {
   };
 }
 
-/** Makes the pages about licenses, terms and privacy, and tells the service worker which files the page needs. It runs last, because it names the contents of them all. */
+/** Makes the pages about the changes, licenses, terms and privacy, and tells the service worker which files the page needs. It runs last, because it names the contents of them all. */
 function appFiles(): Plugin {
   return {
     name: "soraoto-app-files",
@@ -146,7 +147,7 @@ export default defineConfig({
   base: "./",
   // An unknown path is an error, not the page.
   appType: "mpa",
-  define: { __ENGINE_ID__: JSON.stringify(engineId()), __PLAYER_VERSION__: JSON.stringify(JSON.parse(readFileSync(new URL("package.json", import.meta.url), "utf8")).version) },
+  define: { __ENGINE_ID__: JSON.stringify(engineId()), __PLAYER_VERSION__: JSON.stringify(JSON.parse(readFileSync(new URL("package.json", import.meta.url), "utf8")).version), __LATEST__: JSON.stringify(latest()) },
   plugins: [engineFiles(), manual(), vue(), appFiles()],
   worker: { format: "es" },
   build: { rolldownOptions: {

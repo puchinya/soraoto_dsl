@@ -11,6 +11,16 @@ The screen has a bar at the top, a list on the left, a table in the middle and a
 5. Main view: a table with a row for each section and a column for each track.
 6. Editor: changes the content of what you chose in the main view.
 
+## The welcome screen {#welcome}
+
+When you open the app, choose a new song, a saved song or a sample. While you edit, click the name of the app at the top of the list on the left to come back to it.
+
+- The version number is next to the name of the app.
+- **Latest update** shows what changed in this version. **Past updates** also shows the changes of earlier versions.
+- **About Soraoto** introduces everything that you can do.
+
+Even if you chose to [open the last song](settings.md#general), this screen appears once after an update. :icon-close: **Close** at the top right returns to your last song.
+
 ## The right end of the top bar {#top}
 
 | Button | What it does |

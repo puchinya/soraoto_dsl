@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { connect, studio } from "../core/page.ts";
 import { titleOf } from "../core/library.ts";
@@ -11,12 +11,16 @@ import IconButton from "./IconButton.vue";
 import LegalLinks from "./LegalLinks.vue";
 import ShapePicture from "./ShapePicture.vue";
 import { useActions } from "./actions.ts";
+import { introductionUrl, legalUrl } from "./legal.ts";
 import { ago } from "./words.ts";
 
-const { t } = useI18n(), desk = useDesk(), files = useLibrary(), actions = useActions(), all = ref(false), category = ref(""), first = ref<HTMLButtonElement>();
+const { t, locale } = useI18n(), desk = useDesk(), files = useLibrary(), actions = useActions(), all = ref(false), category = ref(""), first = ref<HTMLButtonElement>();
 const songs = computed(() => files.shelf.songs.filter((s) => !s.gone).sort((a, b) => b.changed - a.changed)), samples = computed(() => files.open.samples ?? []), categories = computed(() => [...new Set(samples.value.map((s) => s.category))]);
 onMounted(() => first.value?.focus({ preventScroll: true }));
 const signedOut = computed(() => files.sync.mode === "off" || files.sync.mode === "again");
+/** What changed in this version. The earlier ones are only on the server. */
+const latest = computed(() => __LATEST__[locale.value === "ja" ? "ja" : "en"]), day = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: "long", timeZone: "UTC" }).format(new Date(latest.value.date)));
+onUnmounted(() => { desk.updated = false; });
 async function fresh() { await actions.newSong(); desk.welcome = false; }
 </script>
 
@@ -24,15 +28,21 @@ async function fresh() { await actions.newSong(); desk.welcome = false; }
   <div class="welcome" role="dialog" :aria-modal="desk.help === null" :aria-label="t('welcome.title')" @keydown.esc="files.open.song && (desk.welcome = false)">
     <IconButton v-if="files.open.song" small icon="close" class="corner" :label="t('menu.close')" hint="Esc" @click="desk.welcome = false" />
     <div class="inner">
-      <h1><img src="/icons/icon.svg" alt="" width="44" height="44" />Soraoto</h1><p class="dim">{{ t("welcome.tagline") }}<br />{{ t("welcome.developing") }}</p>
+      <h1><img src="/icons/icon.svg" alt="" width="44" height="44" />Soraoto<small id="welcomeVersion">{{ latest.version }}</small></h1><p class="dim">{{ t("welcome.tagline") }}<br />{{ t("welcome.developing") }} <a id="introduction" class="introduction" :href="introductionUrl(locale)" target="_blank" rel="noopener">{{ t("welcome.introduction") }}<AppIcon name="outside" /></a></p>
       <p v-if="!files.shelf.safe" class="note" role="alert">{{ t("explorer.unsafe") }}</p>
       <p v-else-if="files.shelf.emptied && !files.shelf.songs.length" class="note" role="alert">{{ t("explorer.emptied") }}</p>
+      <p v-if="desk.updated" id="updated" class="note" role="status">{{ t("welcome.updated", { version: latest.version }) }}<template v-if="files.settings.start === 'last'">{{ t("welcome.updatedWhy") }}</template></p>
       <div class="starts">
         <button id="newSong" ref="first" type="button" class="go" @click="fresh"><AppIcon name="add" /><span><b>{{ t("song.new") }}</b><small>{{ t("welcome.newText") }}</small></span></button>
         <button type="button" @click="actions.pickFile()"><AppIcon name="import" /><span><b>{{ t("welcome.file") }}</b><small>{{ t("welcome.fileText") }}</small></span></button>
         <button id="welcomeHelp" type="button" @click="desk.help = 'quick-start'"><AppIcon name="help" /><span><b>{{ t("help.begin") }}</b><small>{{ t("help.beginText") }}</small></span></button>
         <button v-if="CLIENT" id="welcomeSync" type="button" :data-sync="files.sync.mode" @click="signedOut ? connect(true) : (desk.settings = 'sync')"><AppIcon name="cloud" /><span aria-live="polite"><b>{{ files.sync.mode === "off" ? t("sync.connect") : `${t("sync.drive")}: ${t(`syncMode.${files.sync.mode}`)}` }}</b><small>{{ t("welcome.syncText") }}</small></span></button>
       </div>
+      <div class="latest-head"><h2 id="latestTitle">{{ t("welcome.latest") }}</h2><a :href="legalUrl('changelog', locale)" target="_blank" rel="noopener">{{ t("welcome.past") }}<AppIcon name="outside" /></a></div>
+      <section id="latest" class="latest" aria-labelledby="latestTitle">
+        <p><b>{{ latest.version }}</b><time :datetime="latest.date">{{ day }}</time></p>
+        <ul><li v-for="(c, i) in latest.changes" :key="i"><span>{{ c.kind }}</span>{{ c.text }}</li></ul>
+      </section>
       <template v-if="songs.length">
         <h2>{{ t("welcome.recent") }}</h2>
         <div class="cards">
