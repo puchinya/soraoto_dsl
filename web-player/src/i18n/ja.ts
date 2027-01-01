@@ -35,6 +35,15 @@ export const ja = {
   explorer: { project: "プロジェクト", plugins: "プラグイン", choose: "左の一覧か、ようこそ画面から曲を選んでください", title: "曲、モジュール、プラグインの一覧", show: "一覧を開く", hide: "一覧を閉じる", find: "名前で探す", songs: "プロジェクト", samples: "サンプル曲", sort: "並べ替え", byTime: "更新した順", byName: "名前順", noSongs: "まだありません。サンプル曲は、変えた時点でここに入ります", nothing: "見つかりません", bin: "ゴミ箱 ({n})", unsafe: "ブラウザに曲を保存できません。編集した曲はファイルに保存してから、ページを再読み込みしてください", emptied: "ブラウザに保存した曲と設定がなくなっています。Google Driveと同期していた場合は、接続すると元に戻ります" },
   modules: { title: "共有モジュール", add: "共有モジュールを作る", hint: "変数やMacroを、いくつもの曲で使えます", use: "この曲で使う", unuse: "この曲から外す", users: "{n}曲で使用", unused: "未使用", editing: "ここの変更は、使っている全部の曲に効きます", share: "共有モジュールへ移す", openToEdit: "モジュールを開いて直す" },
   licenses: { title: "ライセンス", app: "このアプリの一部なので、アプリのライセンスに従います。", missing: "ライセンスを読めません: {reason}" },
+  stateTypes: { bool: "オン / オフ", int: "整数", float: "数値", string: "文字列", bytes: "バイト列", list: "リスト", map: "名前と値の組", file: "ファイル" },
+  info: {
+    import: "インポート", name: "使う名前", id: "識別名", inSong: "この曲で使っている名前", copy: "コピー", copyOf: "{text} をコピー", copied: "コピーしました: {text}", notCopied: "コピーできませんでした。", add: "曲に追加", noImport: "標準で入っているので、インポートなしで使えます。",
+    guide: "使い方", parameters: "パラメータ", state: "ステート", presets: "プリセット", files: "ファイル", commands: "コマンド", outputs: "出力", details: "詳細",
+    find: "名前や説明で探す", moving: "オートメーションできるものだけ", view: "表示のしかた", list: "リスト", cards: "カード", nothing: "見つかりません",
+    called: "名前", text: "説明", range: "範囲", initial: "初期値", automation: "オートメーション", type: "種類", keptIn: "保存先", need: "必要", song: "曲", user: "この端末", kinds: "ファイルの種類", most: "最大数", each: "1つの最大サイズ", takes: "引数",
+    yes: "可", no: "不可", required: "必須", optional: "任意",
+    vendor: "提供元", kind: "種類", homepage: "Webサイト", form: "形式とサイズ", source: "入手元", users: "使っている曲", sum: "SHA-256",
+  },
   folder: {
     title: "Plugins", add: "プラグインを追加", standard: "標準", standardHint: "このサイトから自動で取得します。バックアップしません", user: "ユーザー", backed: "Google Driveにバックアップします", notBacked: "この端末にだけあります", setUp: "バックアップを設定する", notYet: "まだ取得していません", empty: "追加したプラグイン、ファイル、プリセットがここに入ります",
     vendor: "提供元 (プラグインの自己申告): {vendor}", about: "情報", update: "更新", updateTitle: "{name}を更新しますか？", updateText: "{was} から {now} へ更新します。{n}曲が新しい版で鳴ります。", on: "有効にする", off: "無効にする", isOff: "無効",

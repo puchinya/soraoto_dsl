@@ -11,7 +11,8 @@ import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
 import { useActions } from "./actions.ts";
 import ServerFolder from "./ServerFolder.vue";
-import { addPlugins, sizeText, soundFrom, usePluginActions } from "./pluginActions.ts";
+import { addPlugins, soundFrom, usePluginActions } from "./pluginActions.ts";
+import { sizeText } from "./pluginInfo.ts";
 
 /** `Plugins` in the list: what comes from the site, and what the user added. Only the second folder goes to Google Drive. */
 const { find } = defineProps<{ find: string }>();

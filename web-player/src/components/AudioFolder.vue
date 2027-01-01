@@ -8,7 +8,7 @@ import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
 import { useActions } from "./actions.ts";
 import { nameOfAsset, useAudio } from "./audioActions.ts";
-import { sizeText } from "./pluginActions.ts";
+import { sizeText } from "./pluginInfo.ts";
 import { clockText } from "../core/timing.ts";
 
 /** The folder `audio` of the open song. It is there when it has something in it. */

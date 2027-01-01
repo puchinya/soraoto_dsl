@@ -6,11 +6,10 @@ import type { Download } from "../../../engine/host/types.ts";
 import { pairIn } from "../../../engine/host/link.ts";
 import { openPlugin, server, session } from "../core/page.ts";
 import { packageOf } from "../core/plugin/packages.ts";
-import type { Served, ServerFile } from "../core/plugin/server.ts";
+import type { ServerFile } from "../core/plugin/server.ts";
 import { i18n } from "../i18n/index.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useServer } from "../stores/server.ts";
-import { licensesOf } from "./licenses.ts";
 
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.global.t(key, values), reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export const megabytes = (n: number) => (n < 1e6 ? `${n && Math.max(1, Math.round(n / 1e3))} KB` : n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`);
@@ -40,13 +39,6 @@ export async function showKnown(entry: CatalogEntry, d: Download) {
 }
 /** The terms that the user has agreed to, as they were then. */
 export const showTerms = (f: ServerFile) => useDesk().ask({ title: f.path.split("/").at(-1)!, text: t("server.agreedAt", { date: new Date(f.consent!.at).toLocaleString() }) + (f.consent!.credits.length ? `\n${t("server.credit", { credit: f.consent!.credits.join(", ") })}` : ""), ok: t("screen.close"), tells: true, terms: f.consent!.terms.map((x) => ({ title: x.title, lines: [], url: x.url, text: x.text })), fields: [] });
-
-export async function aboutServed(p: Served) {
-  try {
-    const entry = await servedEntry(p.plugin), { files } = await packageOf(entry, () => openPlugin(entry.module));
-    await useDesk().ask({ title: `${p.name} ${p.version}`, text: [t("folder.vendor", { vendor: p.vendor }), `ID: ${p.plugin}`, t("server.where")].join("\n"), ok: t("screen.close"), tells: true, licenses: licensesOf(entry, files, p.name), fields: [] });
-  } catch (e) { fails(p.name)(e); }
-}
 
 // Other computers of the user (spec §71.9)
 

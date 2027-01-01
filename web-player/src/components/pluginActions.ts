@@ -6,7 +6,6 @@ import { bodies, library, openPlugin, plugins, session, shelfOf } from "../core/
 import { PRESETS, type Resource, addToSlot, nameOfPreset, presetPath } from "../core/plugin/bodies.ts";
 import { type OfferedPlugin, offeredDescription } from "../core/plugin/offered.ts";
 import { type PluginRow, importPath, moduleOf } from "../core/plugin/plugins.ts";
-import { packageOf, textsOf } from "../core/plugin/packages.ts";
 import type { Served, ServerFile } from "../core/plugin/server.ts";
 import { readPreset } from "../core/plugin/presets.ts";
 import { inTurn } from "../edit/check.ts";
@@ -17,12 +16,10 @@ import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useServer } from "../stores/server.ts";
 import { i18n } from "../i18n/index.ts";
-import { DEVICES } from "./about.ts";
-import { type LicenseShown, licensesOf } from "./licenses.ts";
+import { aboutInstalled, sizeText } from "./pluginInfo.ts";
 import { getFile, showTerms } from "./serverActions.ts";
 
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.global.t(key, values), reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
-export const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : n < 1 << 30 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${(n / (1 << 30)).toFixed(2)} GB`);
 const say = (key: `said.plugin${"Added" | "Updated" | "Removed" | "Same"}`, values: Record<string, string | number>) => session.say("ok", key, values), fail = (name: string, e: unknown) => session.say("error", "status.plugin", { plugin: name, detail: reason(e) });
 /** Without a choice nothing follows. */
 const pick = (accept: string, many: boolean) => new Promise<File[]>((done) => { const input = document.createElement("input"); input.type = "file"; input.multiple = many; input.accept = accept; input.onchange = () => done([...input.files ?? []]); input.click(); });
@@ -85,17 +82,6 @@ export async function addPlugins(list?: readonly File[]) {
 
 export function usePluginActions() {
   const desk = useDesk(), files = useLibrary();
-  /** What the plugin says about itself. Nobody has checked it. */
-  const about = async (p: PluginRow) => {
-    const [name, entry] = (p.origin === "standard" && Object.entries(files.catalog).find(([, e]) => e.id === p.plugin)) || [];
-    const offer = files.offered.find((o) => o.id === p.plugin);
-    let licenses: LicenseShown[] | undefined, missing = "";
-    try {
-      const opened = entry ? undefined : await plugins.installed(p.plugin, true), it = entry ?? catalogEntry(descriptorOf(opened!.module), "");
-      licenses = licensesOf(it, opened ? (await packageOf(it, async () => opened)).files : textsOf(it), p.name);
-    } catch (e) { missing = t("licenses.missing", { reason: reason(e) }); }
-    return desk.ask({ title: `${p.name} ${p.version}`, text: [t("folder.vendor", { vendor: p.vendor }), `ID: ${p.plugin}`, `${p.form === "wasm" ? ".wasm" : ".soraotoplug"} · ${sizeText(p.size)}`, p.origin === "standard" ? t("folder.standardHint") : t("modules.users", { n: library.usersOf(p.plugin).length }), `SHA-256: ${p.sha256}`, ...(missing ? ["", missing] : [])].join("\n"), ok: t("screen.close"), tells: true, page: (name && DEVICES[name]) || offer?.manual, licenses, fields: [] });
-  };
   /** Shows metadata of an offered plugin from `/plugins/marketplace.json` before downloading. */
   const aboutOffered = (offer: OfferedPlugin) => desk.ask({
     title: `${offer.displayName} ${offer.version}`,
@@ -133,7 +119,7 @@ export function usePluginActions() {
     if (got) { await plugins.remove(p, got.files === "drop"); say("said.pluginRemoved", { name: p.name }); }
   }
   function pluginMenu(p: PluginRow, at: MouseEvent | HTMLElement, use: () => unknown) {
-    desk.openMenu(at, [...(p.origin === "user" ? [{ label: t(p.kind === "instrument" ? "plugins.newTrack" : "plugins.newBus"), off: !!p.off || !files.open.song && files.open.sample === null, run: () => void use() }] : []), { label: t("folder.about"), run: () => void about(p) }, ...(p.origin === "standard" ? [] : [
+    desk.openMenu(at, [...(p.origin === "user" ? [{ label: t(p.kind === "instrument" ? "plugins.newTrack" : "plugins.newBus"), off: !!p.off || !files.open.song && files.open.sample === null, run: () => void use() }] : []), { label: t("folder.about"), run: () => void aboutInstalled(p) }, ...(p.origin === "standard" ? [] : [
       { label: t("folder.update"), run: () => void pick(".wasm,.soraotoplug", false).then(addPlugins) },
       { label: t(p.off ? "folder.on" : "folder.off"), run: () => void plugins.switch(p, !p.off).catch((e) => fail(p.name, e)) }, null,
       { label: t("menu.remove", { name: p.name }), red: true, run: () => void remove(p).catch((e) => fail(p.name, e)) }])]);
@@ -173,5 +159,5 @@ export function usePluginActions() {
       { label: t("menu.remove", { name: shown }), red: true, async run() { if (await desk.ask({ title: t("ask.erase", { name: shown }), text: t(preset ? "folder.presetGone" : "folder.fileGone"), ok: t("ask.eraseOk"), red: true, fields: [] })) await shelfOf(r.home).drop(r).catch((e) => fail(shown, e)); } },
     ]);
   }
-  return { pluginMenu, addFile, fileMenu, about, aboutOffered, getOffered };
+  return { pluginMenu, addFile, fileMenu, about: aboutInstalled, aboutOffered, getOffered };
 }

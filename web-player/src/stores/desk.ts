@@ -1,4 +1,5 @@
 import type { LicenseShown } from "../components/licenses.ts";
+import type { PluginShown } from "../components/pluginInfo.ts";
 import { defineStore } from "pinia";
 import { computed, ref, shallowRef, watch } from "vue";
 import type { EditOptions, Operation } from "../core/session.ts";
@@ -26,7 +27,7 @@ export interface Menu { x: number; y: number; items: (Entry | null)[] }
 export interface Field { name: string; label: string; value: string; kind?: "text" | "number" | "lines"; min?: number; max?: number; options?: { value: string; label: string }[]; groups?: { label: string; options: { value: string; label: string }[] }[] }
 /** A question with a few answers. `check` gives the reason why they are not good.
  *  With `tells` there is nothing to choose, and it only has the button that closes it. */
-export interface Ask { title: string; text?: string; /** What a plugin says about its use, in Markdown. */ guide?: string; fields: Field[]; ok: string; red?: boolean; tells?: boolean; /** Of a plugin. None: it is a part of this app. */ licenses?: LicenseShown[]; /** The page of the manual about it. */ page?: string; /** What the user agrees to, or did. */ terms?: LicenseShown[]; check?(values: Record<string, string>): string | null | Promise<string | null>; done(values: Record<string, string> | null): void }
+export interface Ask { title: string; text?: string; /** Everything about a plugin. */ plugin?: PluginShown; fields: Field[]; ok: string; red?: boolean; tells?: boolean; /** The page of the manual about it. */ page?: string; /** What the user agrees to, or did. */ terms?: LicenseShown[]; check?(values: Record<string, string>): string | null | Promise<string | null>; done(values: Record<string, string> | null): void }
 
 /** A screen of a phone. The editors cover the table there. */
 const phone = matchMedia("(max-width:640px),(max-height:500px)"), slim = matchMedia("(max-width:480px),(max-width:640px) and (min-height:501px)");

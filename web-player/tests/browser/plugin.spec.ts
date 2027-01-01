@@ -256,15 +256,38 @@ test("what a plugin is and its licenses can be read without the network", async 
   await menu.click(); await page.getByRole("menuitem", { name: "Switch off" }).click();
   await context.setOffline(true);
   await menu.click(); await page.getByRole("menuitem", { name: "About" }).click(); await expect(parts).toHaveCount(2); await expect(parts.first()).toContainText("Example Sketch (MIT)"); await expect(parts.nth(1)).toContainText("Rust standard library (MIT)");
-  await parts.first().locator("summary").click(); await expect(parts.first().locator("pre")).toContainText("<img src=x onerror="); await expect(about.locator("img")).toHaveCount(0); expect(await page.title()).not.toBe("broken"); await button(about, "Close").click();
+  await about.locator("[data-part=licenses] > summary").click(); await parts.first().locator("summary").click(); await expect(parts.first().locator("pre")).toContainText("<img src=x onerror="); await expect(about.locator("img")).toHaveCount(0); expect(await page.title()).not.toBe("broken"); await button(about, "Close").click();
   // A long text comes from the archive.
-  await page.locator('[data-plugin-id="net.puchinya.soraotodsl.soraoto-synth"] > button').first().click(); await expect(parts).toHaveCount(3); await parts.nth(1).locator("summary").focus(); await page.keyboard.press("Enter");
+  await page.locator('[data-plugin-id="net.puchinya.soraotodsl.soraoto-synth"] > button').first().click(); await expect(parts).toHaveCount(3); await about.locator("[data-part=licenses] > summary").click(); await parts.nth(1).locator("summary").focus(); await page.keyboard.press("Enter");
   await expect(parts.nth(1)).toContainText("Alexander Holm"); await expect(parts.nth(1).locator("pre")).toContainText("Attribution 3.0 Unported"); await expect(parts.nth(2)).toContainText("Rust standard library (MIT)");
   await page.setViewportSize({ width: 390, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); await button(about, "Close").click();
 });
 
+test("everything about a plugin is in one dialog", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]); const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  await page.goto("./"); await page.locator("#newSong").click(); await plugins(page); await choose(page, page.locator("#addPlugin"), wasm(SKETCH));
+  const facts = page.locator("dialog.ask"), menu = button(user(page).locator(`[data-home="user:${ID}"]`), "Menu of Example Sketch"), part = (name: string) => facts.locator(`[data-part=${name}]`), look = async () => { await menu.click(); await page.getByRole("menuitem", { name: "About" }).click(); await expect(facts).toBeVisible(); };
+  await look(); await expect(facts.locator(".facts > details[open]")).toHaveCount(1); await expect(part("import")).toHaveAttribute("open", "");
+  const line = `import plugin ExampleSketch from ${ID}`; await expect(part("import")).toContainText(line); await button(part("import"), "Copy").click(); await expect(facts.locator("[role=status]")).toContainText("Copied"); expect(await copied()).toBe(line);
+  // The song gets it once, and then the dialog has the name of the song.
+  await button(part("import"), "Add to the song").click(); await expect(part("import")).toContainText("the name in this song"); await expect(button(part("import"), "Add to the song")).toHaveCount(0);
+  // Parameters: a list on a computer, with the text that a song takes.
+  await part("parameters").locator("summary").click(); const rows = part("parameters").locator("tbody tr"), all = await rows.count(); expect(all).toBeGreaterThan(1); await rows.first().getByRole("button").click(); expect(await copied()).toMatch(/^\w[\w.]*: \S+$/);
+  const first = (await rows.first().getAttribute("data-line"))!, find = part("parameters").getByRole("searchbox"); await find.fill(first); await find.press("Enter"); await expect(facts).toBeVisible(); await expect(rows.first()).toHaveAttribute("data-line", first); await find.fill("nothing like it"); await expect(part("parameters")).toContainText("Nothing found"); await find.fill("");
+  await part("parameters").locator("[data-view=cards]").click(); await expect(part("parameters").locator(".card-of")).toHaveCount(all); await expect(rows).toHaveCount(0); await part("parameters").locator("[data-view=list]").click();
+  await part("state").locator("summary").click(); await expect(part("state").locator("tbody tr")).not.toHaveCount(0); await part("details").locator("summary").click(); await expect(part("details")).toContainText("SHA-256");
+  for (const width of [900, 390]) { await page.setViewportSize({ width, height: 780 }); expect(await facts.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); }
+  await button(facts, "Close").click(); await page.setViewportSize({ width: 1280, height: 720 }); await expect(source(page)).toContainText(line);
+});
+
+test("the lists about a plugin begin as cards on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 }); await page.goto("./"); await expect(page.locator("#newSong")).toBeVisible(); await page.setViewportSize({ width: 1280, height: 720 });
+  await page.locator("#newSong").click(); await plugins(page); await page.locator("[data-folder=standard] [data-plugin-id] > button").first().click();
+  const parameters = page.locator("dialog.ask [data-part=parameters]"); await expect(page.locator("dialog.ask")).toContainText("needs no import"); await parameters.locator("summary").click(); await expect(parameters.locator(".card-of").first()).toBeVisible(); await expect(parameters.locator("table")).toHaveCount(0);
+});
+
 test("the guide of an instrument is formatted", async ({ page }) => {
-  await open(page); await show(page, "Keys"); await button(device(page, "SoraotoSynth"), "About SoraotoSynth").click(); const about = page.locator("dialog.ask"), guide = about.locator(".guide");
+  await open(page); await show(page, "Keys"); await button(device(page, "SoraotoSynth"), "About SoraotoSynth").click(); const about = page.locator("dialog.ask"), guide = about.locator(".guide"); await about.locator("[data-part=guide] > summary").click();
   await expect(guide.locator("h3").first()).toHaveText("Instruments by name"); await expect(guide.locator("table").first().locator("th")).toHaveText(["Family", "Presets"]); await expect(guide.locator("pre").first()).toContainText("track Pad {"); await expect(guide).not.toContainText("```");
   for (const width of [900, 390]) { await page.setViewportSize({ width, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); }
 });
@@ -277,7 +300,7 @@ test("a guide from anyone cannot bring HTML or scripts", async ({ page }) => {
 });
 
 test("an effect inside the player has the license of the player", async ({ page }) => {
-  await open(page); await show(page, "Keys"); await button(device(page, "Delay"), "About Delay").click(); await expect(page.locator("dialog.ask .licenses")).toContainText("license of the app"); await expect(page.locator("dialog.ask details")).toHaveCount(0);
+  await open(page); await show(page, "Keys"); await button(device(page, "Delay"), "About Delay").click(); await expect(page.locator("dialog.ask .licenses")).toContainText("license of the app"); await expect(page.locator("dialog.ask .licenses details")).toHaveCount(0);
 });
 
 test("a plugin writes into its own folder, and another song reads it", async ({ page }) => {
