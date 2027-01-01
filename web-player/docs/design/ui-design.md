@@ -42,6 +42,9 @@
 - クリップの試聴(`core/alone.ts`)は、コンパイルした曲から、対象のクリップと、その音が通るチャンネルだけを残してplanを作り直し、`Session.beside`が貸す出力で鳴らす。テイクは、コンプを1つのテイクだけの行に置き換えて、同じ道を通す。
 - 曲線の読み書きは`edit/curve.ts`にある。`lineOf`が構文木を4分音符単位の点の列にし、`putLine`が点の列を文に戻す。点の時間と数が同じなら、`setPoint`で元の文の値だけを置き換える。
 - 再生位置とメーターは`state`に入れない。`listenPlace`、`listenMeters`、`listenLevels`、`listenSpectrum`で受け取り、Vueの再描画を通さずに描く。1フレームごとにエンジンの状態を読み、位置は33 ms、メーターは66 msごとに描く。
+- 歌詞は`core/lyrics.ts`が、コンパイルした曲から、行、文字、音符ごとの範囲にまとめる。曲ごとに1回だけ計算する。下の帯`LyricsStrip.vue`と専用の画面`LyricsView.vue`は、`components/lyrics.ts`で今の行を求め、塗りの割合`--p`を`listenPlace`からページへ直に書く。Vueが描き直すのは、行が替わるときだけである。
+- 歌詞の背景は`lyricEffects.ts`がcanvasに描く。乱数と経過時間を使わず、拍の位置だけから描くので、シークと停止に合う。
+- 専用の画面が開いているかは`desk.lyrics`、画面いっぱいかは`desk.only`が持つ。`desk.view`に書くと、専用の画面は閉じる。画面いっぱいの間は、ほかの欄に`inert`を付ける。
 - 編集欄の開閉は`desk.dock`が持つ。小さい画面では画面の中だけの状態、ほかでは端末の設定`dock`を読み書きする。`desk.show`は、`tab`を渡すと編集欄を開く。開かずに選ぶだけのときは、2つ目の引数に`false`を渡す。
 - 全画面(`fullscreen.ts`)は、機種ではなく`fullscreenEnabled`と`pointer:coarse`で決める。
 - 縦のスマートフォンかどうかは`desk.upright`が持つ。`App.vue`がクラス`upright`を付け、下の`ScreenTabs.vue`を出す。帯の中身は、CSSで隠さず`v-if`で分ける。隠したボタンに、キーと読み上げが届かないようにするためである。

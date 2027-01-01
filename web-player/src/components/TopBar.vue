@@ -65,7 +65,7 @@ async function pickKey(e: Event) { const next = picked(e, key.value); if (next !
 const loops = computed(() => (store.state.loop && desk.song ? barsText(desk.song, store.state.loop) : ""));
 /** What a phone held upright has no room for. */
 const more = (at: HTMLElement) => desk.openMenu(at, [
-  { label: t("tools.files"), icon: "export", run: () => actions.fileMenu(at) }, { label: t("plugins.title"), icon: "plugins", run: () => emit("toggle", "plugins") }, null,
+  { label: t("tools.files"), icon: "export", run: () => actions.fileMenu(at) }, { label: t("plugins.title"), icon: "plugins", run: () => emit("toggle", "plugins") }, ...(desk.singers.length ? [{ label: t(desk.lyrics ? "lyrics.close" : "lyrics.open"), icon: "lyrics", run: () => { if (desk.lyrics) desk.lyrics = false; else desk.openLyrics(); } } as const] : []), null,
   { label: t("transport.metronome"), icon: "metronome", on: files.device.click, run: () => void desk.device({ click: !files.device.click }) }, { label: t("transport.countIn"), icon: "countIn", on: files.device.countIn, run: () => void desk.device({ countIn: !files.device.countIn }) }, null,
   ...(canFull.value ? [{ label: t(full.value ? "tools.unfull" : "tools.full"), icon: full.value ? "unfull" : "full", run: () => void toggleFull() } as const] : []), { label: t("settings.title"), icon: "settings", run: () => { desk.settings = "start"; } }, { label: t("help.title"), icon: "help", run: () => { desk.help = ""; } },
 ]);

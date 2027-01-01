@@ -63,6 +63,10 @@ In the timeline you can do this:
 - Drag the clips of a [linear track](audio-clips.md#linear) to the left or right. They follow the **Snap** grid, and [[Mod+Drag]] moves them freely. With the keyboard, choose a clip and press [[Alt+← →]].
 - A track with takes shows only what is heard. Use the editor to move its clips.
 
+### Show the lyrics {#lyrics}
+
+When a song has lyrics, :icon-lyrics: **Lyrics** at the bottom right shows the [lyrics that are sung](lyrics.md#show) in every view.
+
 ## Switch the editor {#editors}
 
 | Editor | What you do there |

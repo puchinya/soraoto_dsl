@@ -29,11 +29,50 @@ To enter many at once, choose the first note and click **Enter many words**. Jap
 | `-` | Holds the word before |
 | `.` | A note without words |
 
+## Give kanji a reading {#readings}
+
+Write the reading in braces after the kanji. The reading goes to the singing instrument, and the kanji appear in the [lyrics on the screen](lyrics.md#show).
+
+| Text | Notes |
+|---|---|
+| `空{そら}` | One note sings “sora” |
+| `空{そ}{ら}` | Two notes sing “so” and “ra” |
+
+A note shows the small reading above the kanji. A note with only a reading, such as `{ら}`, has a dotted line at its left edge.
+
+Choose one note to change **Shown as** and **Reading** separately in the **Note details** at the right.
+
 ## Correct the place of the words {#shift}
 
 If the words are off by one, choose the first note where they are wrong. [[Shift+Z]] moves the words one note later, and [[Shift+A]] one note earlier. All words after it move, too.
 
 When you add, delete or move notes, the words stay with their notes.
+
+## Show the lyrics while the song plays {#show}
+
+When a song has lyrics, :icon-lyrics: **Lyrics** is at the bottom right of the screen. Click it to show the line that is sung and the next one at the bottom. They stay there in every view, such as the section table and the mixer. Click it again to hide them.
+
+Click a line to move the playhead there. While nobody sings, three dots show how long it is until the next line.
+
+### Show only the lyrics, large {#show-large}
+
+![The view with the lyrics of the whole song](../figures/en/lyrics-view.webp)
+
+Click :icon-full: **Open the lyrics view** at the right end of the lyrics. On a phone, it is under :icon-dots: **More**.
+
+| Button | What it does |
+|---|---|
+| :icon-list: **Scroll all lines**, :icon-pair: **Two lines at a time** | Changes how the lines are shown |
+| **Track** | Chooses one track or **All**, when two or more tracks sing |
+| **Readings** | Shows or hides the readings |
+| :icon-tag: **Show track names** | With **All**, also shows by name who sings |
+| :icon-glitter: **Visual effects** | Moves the background with the song. The kind is chosen for you |
+| :icon-full: **Full screen** | Fills the screen with the lyrics. [[Esc]] goes back |
+| :icon-close: **Close the lyrics view** | Goes back to the view before |
+
+### Decide where a line ends {#show-lines}
+
+Put `|` in the lyrics to end a line there. `/` becomes the blank between two words. Without `|`, a line ends at a rest.
 
 ## Correct the timing of phonemes {#phonemes}
 

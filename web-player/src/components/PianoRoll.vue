@@ -31,11 +31,12 @@ import { hear } from "./listen.ts";
 import { type Hands, hands, useOrigin } from "./origin.ts";
 import { TOOLS, useAround, useSinging } from "./singing.ts";
 import { look } from "./theme.ts";
+import { wordFrom } from "../edit/words.ts";
 import { NOTES } from "./words.ts";
 
 type Chosen = Pick & { pitch: number };
 interface Shown { note: WrittenNote; pitch: number; x: number; w: number }
-const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions(), origin = useOrigin(), blocks = useBlocks(), around = useAround(), /** A row has room for a word while words are shown. */ ROW = computed(() => (files.device.singing ? 20 : 13));
+const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), actions = useActions(), origin = useOrigin(), blocks = useBlocks(), around = useAround(), /** A row has room for a word and its reading while words are shown. */ ROW = computed(() => (files.device.singing ? 32 : 13));
 const roll = ref<InstanceType<typeof RollBox>>(), LEFT = 46, LENGTHS = ["1/1", "1/2d", "1/2", "1/4d", "1/4", "1/4t", "1/8d", "1/8", "1/8t", "1/16", "1/16t", "1/32"], GRIDS = ["1/4", "1/8", "1/8t", "1/16", "1/16t", "1/32"];
 const length = ref(files.settings.length), grid = ref("1/16"), zoom = ref(44), voice = ref<string>(), picks = shallowRef<Chosen[]>([]), cursor = ref<{ at: Ratio; pitch: number }>({ at: ZERO, pitch: 60 });
 const bars = computed(() => desk.barsOf(desk.section)), size = computed(() => desk.barSize()), barTime = computed(() => { try { return barLength(desk.file, desk.section); } catch { return ratio(4); } }), step = computed(() => noteLength(grid.value));
@@ -259,6 +260,13 @@ async function takeWord(text: string, go: -1 | 0 | 1) {
   if (go && written.value.list[next]) type(next); else leaveWord();
   return true;
 }
+/** The word of the chosen note, for the details. */
+const chosenWord = computed(() => { const at = new Set(chosenNotes.value.map((n) => n.note)), i = firstChosen(); return sings.value && at.size === 1 && i !== undefined && singing.words.value.known ? { i, word: singing.words.value.notes[i] ?? null } : null; });
+async function faces(surface: string, reading: string) {
+  const now = chosenWord.value, text = wordFrom(surface, reading === surface ? "" : reading);
+  if (!now) return;
+  if (text === undefined) session.say("error", surface || reading ? "refused.faces" : "refused.noFace"); else await sayWords(singing.put(now.i, text + (now.word?.marks ?? "")));
+}
 const shiftWords = (later: boolean) => { const i = firstChosen(); if (i !== undefined) void sayWords(singing.along(i, later)); }, manyWords = () => void singing.many(firstChosen() ?? 0, sayWords);
 const straighten = () => void change(singing.plain([...new Set(chosenNotes.value.map((n) => n.note))]), picks.value);
 /** The keys of the tools. They work wherever the focus is. */
@@ -270,7 +278,8 @@ function toolKey(e: KeyboardEvent) {
 }
 function twiceClicked(e: MouseEvent) { if (!sings.value || pitched.value || tool.value === "scissors") return; const s = roll.value!.spot(e), n = s.area === "rows" ? hit(s.x, s.y) : undefined; if (n) type(placeOf(n.note.at)); }
 // The same rows stay in view when they get higher.
-watch(ROW, (now, was) => { const y = (roll.value?.top() ?? 0) / was; void nextTick(() => roll.value?.scrollTo(y * now)); });
+// The pitch in the middle stays there when the rows become higher, so that the notes stay in view.
+watch(ROW, (now, was) => { const half = (roll.value?.view().height ?? 0) / 2, y = ((roll.value?.top() ?? 0) + half) / was; void nextTick(() => roll.value?.scrollTo(y * now - half)); });
 
 async function put(at: Ratio, pitch: number, one: Ratio, e?: PointerEvent, strength?: string) {
   const end = ratio(bars.value).times(read(desk.source, desk.file).size), next = notes.value.filter((n) => n.note.at.compare(at) > 0).map((n) => n.note.at).sort((a, b) => a.compare(b))[0] ?? end, long = at.plus(one).compare(next) > 0 ? next.minus(at) : one;
@@ -413,7 +422,7 @@ const noClip = computed(() => !written.value.list.length && !events.value.length
         <RollBox ref="roll" :bars="bars" :size="size" :zoom="zoom" :bands="bands" :height="128 * ROW" :left="LEFT" :paint="paint" :label="t('notes.roll')" :pens="sings && tool !== 'arrow'" :data-tool="sings ? tool : undefined" @down="down" @dblclick="twiceClicked" @turn="zoom = $event" @band="(e, b) => desk.openMenu(e, blocks.menu(b.mark, voice))" @contextmenu.prevent="menu" @keydown="key" @place="lane?.place($event)"><WordField v-if="wordField" :text="wordField.text" :x="wordField.x" :y="wordField.y" :first="!wordField.i" :last="wordField.i >= written.list.length - 1" :done="takeWord" @input="singing.preview" @cancel="leaveWord" /></RollBox>
         <AutomationArea v-if="files.settings.strength" ref="lane" :hits="hits" :notes="written.list" :zoom="zoom" :left="LEFT" :bars="bars" :size="barTime" :step="step" @change="setStrength" @mark="(at, attributes, e) => void change((n) => n.mark([at], { attributes }), picks, e)" @show="(x) => roll?.reveal(Math.max(0, x), (roll?.top() ?? 0) + ROW)" />
       </div>
-      <NoteInspector :notes="chosenNotes.map((n) => n.note)" :change="(edit) => change(edit, picks)" :tone="tones" @tone="setTone" />
+      <NoteInspector :notes="chosenNotes.map((n) => n.note)" :change="(edit) => change(edit, picks)" :tone="tones" :word="chosenWord?.word" @tone="setTone" @word="faces" />
     </template>
   </div>
   <span class="sr" aria-live="polite">{{ spoken }}</span>

@@ -6,6 +6,7 @@ import type { EditOptions, Operation } from "../core/session.ts";
 import type { Message } from "../core/session.ts";
 import { library, session } from "../core/page.ts";
 import { titleOf } from "../core/library.ts";
+import { singersOf } from "../core/lyrics.ts";
 import { beatsOf, spanOf } from "../core/timing.ts";
 import { type Where, clipsIn, onlyAudio } from "../edit/audio.ts";
 import { isDrums } from "../edit/bars.ts";
@@ -36,7 +37,7 @@ const HUES = ["#ff8a6b", "#f2b84b", "#7cc6ff", "#8bd17c", "#e58ad0", "#b9a2ff", 
 /** What the screen shows of the open song, and what is chosen on it. */
 export const useDesk = defineStore("desk", () => {
   const files = useLibrary(), store = useSession();
-  const section = ref(""), step = ref<number | null>(null), channel = ref(""), tab = ref<Tab>("notes"), /** The bar that is open among the chords. */ bar = ref<number | null>(null), view = ref<View>("sections"), front = ref<"song" | "module">("song"), narrow = ref<"work" | "source" | "plugins">("work");
+  const section = ref(""), step = ref<number | null>(null), channel = ref(""), tab = ref<Tab>("notes"), /** The bar that is open among the chords. */ bar = ref<number | null>(null), kept = ref<View>("sections"), /** The screen in the middle. Choosing one closes the words. */ view = computed({ get: () => kept.value, set(to: View) { kept.value = to; lyrics.value = false; } }), /** The words have the middle for themselves, or the whole screen. */ lyrics = ref(false), only = ref(false), /** Who sings in the words, or null for all. */ singer = ref<string | null>(null), front = ref<"song" | "module">("song"), narrow = ref<"work" | "source" | "plugins">("work");
   /** Opens the manual at `page` or `page#heading`. */
   function showHelp(place: string) { const [page, at] = place.split("#"); help.value = page; helpAt.value = at; }
   /** Whether an AI agent asks something, and whether the question is folded away. */
@@ -87,6 +88,11 @@ export const useDesk = defineStore("desk", () => {
     const p = played(name);
     try { return sectionGround(barsOf(name), barLength(file.value, name), beatLength(file.value, name), p); } catch { return sectionGround(barsOf(name), ratio(4), ratio(1), p); }
   });
+  const singers = computed(() => (song.value ? singersOf(song.value) : []));
+  watch(singers, (all) => { if (singer.value !== null && !all.includes(singer.value)) singer.value = null; });
+  watch(lyrics, (on) => { if (!on) only.value = false; }, { flush: "sync" });
+  /** Shows the words in the middle, also where the editors or another area were. */
+  function openLyrics() { lyrics.value = true; over.value = false; narrow.value = "work"; }
   const title = computed(() => files.open.song ? titleOf({ ...files.open.song, text: source.value || files.open.song.text }) : "");
 
   // Only a track with its own audio is recorded.
@@ -130,5 +136,5 @@ export const useDesk = defineStore("desk", () => {
   function browse(kind: "" | "instrument" | "effect") { offered.value = { kind }; plugins.value = true; }
   const setting = (change: Parameters<typeof library.set>[0]) => library.set(change).catch((e) => session.say("error", "status.notKept", { message: String(e) }));
   const device = (change: Parameters<typeof library.setDevice>[0]) => library.setDevice(change).catch(() => {});
-  return { agentAsks, agentFolded, section, step, channel, tab, tight, upright, dock, bar, view, front, narrow, plugins, offered, browse, welcome, updated, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, quiet, linear, where, ground, songBars, lastOf, picks, taken, title, color: (name: string) => color(name), PLAIN, edit, carriedNow, leave, dropNews: () => { took.value = null; }, ask, openMenu, show, setting, device };
+  return { lyrics, only, singer, singers, openLyrics, agentAsks, agentFolded, section, step, channel, tab, tight, upright, dock, bar, view, front, narrow, plugins, offered, browse, welcome, updated, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, quiet, linear, where, ground, songBars, lastOf, picks, taken, title, color: (name: string) => color(name), PLAIN, edit, carriedNow, leave, dropNews: () => { took.value = null; }, ask, openMenu, show, setting, device };
 });

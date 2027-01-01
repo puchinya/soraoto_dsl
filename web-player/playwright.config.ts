@@ -23,7 +23,7 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${PORT}/`, locale: "en-US" },
   webServer: ["", "1"].map((NO_ISOLATION, i) => ({ env: { NO_ISOLATION }, command: `npx vite preview --port ${PORT + i} --strictPort --bypass-lock`, url: `http://localhost:${PORT + i}/`, reuseExistingServer: false })),
   projects: [
-    ...(process.env.CI ? ["page", "manual", "edit", "audio", "linear", "singing", "plugin", "voices", "sync"].map((name) => ({ name: `${name}-chrome`, testMatch: `${name}.spec.ts`, use: chrome })) : []),
+    ...(process.env.CI ? ["page", "manual", "edit", "audio", "linear", "singing", "lyrics", "plugin", "voices", "sync"].map((name) => ({ name: `${name}-chrome`, testMatch: `${name}.spec.ts`, use: chrome })) : []),
     { name: "page", testMatch: "page.spec.ts", use: chromium },
     { name: "page-webkit", testMatch: "page.spec.ts", use: devices["Desktop Safari"] },
     { name: "page-firefox", testMatch: "page.spec.ts", use: firefox },
@@ -44,6 +44,9 @@ export default defineConfig({
     { name: "singing", testMatch: "singing.spec.ts", use: chromium },
     { name: "singing-webkit", testMatch: "singing.spec.ts", use: devices["Desktop Safari"] },
     { name: "singing-firefox", testMatch: "singing.spec.ts", use: firefox },
+    { name: "lyrics", testMatch: "lyrics.spec.ts", use: chromium },
+    { name: "lyrics-webkit", testMatch: "lyrics.spec.ts", grepInvert: /plays/, use: devices["Desktop Safari"] },
+    { name: "lyrics-firefox", testMatch: "lyrics.spec.ts", use: firefox },
     { name: "plugin", testMatch: "plugin.spec.ts", use: chromium },
     { name: "plugin-webkit", testMatch: "plugin.spec.ts", use: devices["Desktop Safari"] },
     { name: "plugin-firefox", testMatch: "plugin.spec.ts", use: firefox },

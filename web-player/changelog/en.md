@@ -5,6 +5,8 @@
 - New: The welcome screen now shows the latest update and the version number.
 - New: The first time you open Soraoto after an update, the welcome screen now appears even if you chose to open the last song.
 - New: While Google Drive is not connected, the welcome screen now tells you how to keep your songs safe.
+- New: You can now show the lyrics at the bottom of the screen or in full screen while a song plays.
+- New: When you edit singing, notes now show the readings of kanji, and you can change the text and the reading separately.
 
 ## 0.1.0 (2027-01-01)
 

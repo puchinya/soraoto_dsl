@@ -10,7 +10,7 @@ const roll = (page: Page) => page.getByRole("application", { name: "Piano roll" 
 /** Where a beat and a pitch are on the screen. The first row in view tells how far the roll has gone. */
 async function spot(page: Page, beat: number, pitch: number) {
   const box = (await roll(page).boundingBox())!, [x, y, top] = await roll(page).evaluate((e) => [e.scrollLeft, e.scrollTop, (e.querySelector(".roll-over") as HTMLElement | null)?.offsetTop ?? 34]);
-  return { x: box.x + 46 + beat * 44 - x, y: box.y + top + (127.5 - pitch) * 20 - y };
+  return { x: box.x + 46 + beat * 44 - x, y: box.y + top + (127.5 - pitch) * 32 - y };
 }
 async function drag(page: Page, points: [beat: number, pitch: number][]) {
   for (const [i, [beat, pitch]] of points.entries()) { const p = await spot(page, beat, pitch); await page.mouse.move(p.x, p.y, { steps: i ? 6 : 1 }); if (!i) await page.mouse.down(); }
@@ -59,6 +59,26 @@ test("words go from note to note", async ({ page }) => {
   await page.keyboard.press("Delete"); await has(page, /lyrics \{ "う ?は ?ta"/);
 });
 
+test("the details take the text and the reading apart", async ({ page }) => {
+  await tool(page, "arrow");
+  const first = await spot(page, 0.2, 60); await page.mouse.click(first.x, first.y);
+  const side = page.locator(".inspector"), shown = side.getByLabel("Shown as"), read = side.getByLabel("Reading", { exact: true });
+  /* Nothing has been entered yet. */ await expect(shown).toHaveValue("");
+  await shown.fill("空"); await shown.press("Enter"); await has(page, /"空/);
+  await read.fill("そら"); await read.press("Enter"); await has(page, /"空\{そら\}/); await expect(read).toHaveValue("そら");
+  // Two letters need a reading, and wait for it.
+  await read.fill(""); await read.press("Enter"); await has(page, /"空 ?la/);
+  await shown.fill("青空"); await shown.press("Enter"); await expect(page.locator("#banner")).toContainText("reading"); await has(page, /"空 ?la/);
+  await read.fill("あお"); await read.press("Enter"); await has(page, /"青空\{あお\}/);
+  // One step back takes one change.
+  await roll(page).focus(); await page.keyboard.press("ControlOrMeta+z"); await has(page, /"空 ?la/); await expect(shown).toHaveValue("空");
+});
+test("the notes stay in view when the rows become higher", async ({ page }) => {
+  const middle = (row: number) => roll(page).evaluate((e, row) => { const top = (e.querySelector(".roll-over") as HTMLElement | null)?.offsetTop ?? 34; return 127 - (e.scrollTop + (e.clientHeight - top) / 2) / row; }, row);
+  const before = await middle(32);
+  await page.locator('[data-singing="false"]').click(); await expect.poll(async () => Math.abs(await middle(13) - before)).toBeLessThan(0.5);
+  await page.locator('[data-singing="true"]').click(); await expect.poll(async () => Math.abs(await middle(32) - before)).toBeLessThan(0.5);
+});
 test("an input method keeps its keys", async ({ page }) => {
   const at = await spot(page, 0.2, 60);
   await page.mouse.dblclick(at.x, at.y); await field(page).fill("か");

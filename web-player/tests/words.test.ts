@@ -103,7 +103,7 @@ test("moving words along", () => {
 });
 test("what the page shows", () => {
   const source = song('section A 1 { V { @4 c4 d e f | } V.lyrics { "今日{きょう} _ ." } V.lyrics 3 { alignment: prefix "a" } }'), { file } = parse(source), all = wordsOf(source.replace('" }', ' あ" }'), parse(source.replace('" }', ' あ" }')).file, { section: "A", track: "V" }, around(1));
-  assert.deepEqual(all.notes, [{ kind: "unit", text: "今日{きょう}", shown: "今日" }, { kind: "hold", text: "-", shown: "-" }, { kind: "skip", text: ".", shown: "" }, { kind: "unit", text: "あ", shown: "あ" }]);
+  assert.deepEqual(all.notes, [{ kind: "unit", text: "今日{きょう}", surface: "今日", reading: "きょう", marks: "" }, { kind: "hold", text: "-", surface: "", reading: null, marks: "" }, { kind: "skip", text: ".", surface: "", reading: null, marks: "" }, { kind: "unit", text: "あ", surface: "あ", reading: null, marks: "" }]);
   assert.deepEqual(versesOf(file, { section: "A", track: "V" }), [1, 3]);
   assert.equal(wordsOf(source, file, { section: "A", track: "V", verse: 3 }, around(1)).notes[1], null);
   const free = song('section A 1 { V { @4 c4 | free { 1.2 d4 1/8 } } V.lyrics { "あい" } }');
@@ -118,7 +118,7 @@ test("random edits never move a word to another note", () => {
   let seed = 7;
   const random = (n: number) => { seed = (seed * 16807) % 2147483647; return seed % n; }, names = [..."あいうえおかきくけこさしすせそたちつてと"];
   let source = song(`section A 5 { V { @4 ${Array.from({ length: 5 }, (_, b) => ["c4", "d4", "e4", "f4"].map((x) => (b % 2 ? `${x}:1/2 _:1/2` : x)).join(" ")).join(" | ")} | } V.lyrics { "${names.slice(0, 12).join("")}" "${names.slice(12).join(" ")}" } }`);
-  const list = () => { const { file } = parse(source), notes = new Notes(source, file, { section: "A", track: "V", bars: 5 }).list(), { notes: words } = wordsOf(source, file, { section: "A", track: "V" }, around(5)); assert.equal(notes.length, words.length); return notes.map((n, i) => ({ n, word: words[i]?.shown })); };
+  const list = () => { const { file } = parse(source), notes = new Notes(source, file, { section: "A", track: "V", bars: 5 }).list(), { notes: words } = wordsOf(source, file, { section: "A", track: "V" }, around(5)); assert.equal(notes.length, words.length); return notes.map((n, i) => ({ n, word: words[i]?.kind === "hold" ? "-" : words[i]?.surface || words[i]?.reading || undefined })); };
   let done = 0;
   for (let i = 0; i < 250; i++) {
     const all = list();

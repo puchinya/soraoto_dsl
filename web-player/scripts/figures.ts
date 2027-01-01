@@ -9,7 +9,7 @@ import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), only = process.argv.slice(2);
-const GUIDE = "explorer history transport sections timeline section-settings clip-menu audio-roll audio-clip audio-transients audio-warp take-roll record-settings record-late track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
+const GUIDE = "explorer history transport sections timeline section-settings clip-menu audio-roll audio-clip audio-transients audio-warp take-roll record-settings record-late track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing lyrics-view pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
 /** The cards of the instruments and effects, in the songs of their pages: the example, and the channel and the place in it. */
 const DEVICES: Record<string, [example: string, channel: string, device: string]> = { soraotosynth: ["soraotosynth", "Lead", "SoraotoSynth"], soraotodrums: ["soraotodrums", "Drums", "SoraotoDrums"], eq: ["eq", "Keys", "EQ"], "channel-strip": ["channel-strip", "Keys", "ChannelStrip"], compressor: ["compressor", "Bass", "Compressor"], limiter: ["limiter", "master", "Limiter"], gain: ["gain", "Pad", "Gain"], reverb: ["reverb", "Hall", "Reverb"], delay: ["delay", "Pluck", "Delay"], "stereo-delay": ["stereo-delay", "Echo", "StereoDelay"], distortion: ["distortion", "Bass", "Distortion"], chorus: ["chorus", "Keys", "Chorus"], "noise-gate": ["noise-gate", "Drums", "NoiseGate"], flanger: ["flanger", "Guitar", "Flanger"], phaser: ["phaser", "Keys", "Phaser"], tremolo: ["tremolo", "Keys", "Tremolo"], "auto-filter": ["auto-filter", "Guitar", "AutoFilter"], expander: ["expander", "Drums", "Expander"], "de-esser": ["de-esser", "Drums", "DeEsser"], enveloper: ["enveloper", "Drums", "Enveloper"], "multiband-compressor": ["multiband-compressor", "master", "MultibandCompressor"], "amp-simulator": ["amp-simulator", "Guitar", "AmpSimulator"], bitcrusher: ["bitcrusher", "Drums", "Bitcrusher"], exciter: ["exciter", "Guitar", "Exciter"], "pitch-shifter": ["pitch-shifter", "Bass", "PitchShifter"] };
 /** The song of the guide: something of everything that its pictures show. */
@@ -230,9 +230,12 @@ try {
     await shot("chord-panel", { crop: { ...(await low()), width: 960 }, marks: [[2, page.locator('[data-bar="2"]'), "top"], [3, dock.locator(".seg.words").first().locator("button").first(), "top"]] });
     await clipIn("Verse", "Lead").click(); await page.locator('[data-singing="true"]').click(); await page.waitForTimeout(500);
     await shot("singing", { crop: { ...(await low()), width: 960 }, marks: [[2, page.locator('[data-singing="true"]'), "bottom"]] });
+    await page.locator("#lyricsBtn").click(); await page.locator(".words-strip .sm").first().click(); await page.locator("#lyricsView .line-of").first().click(); await page.waitForTimeout(500);
+    await shot("lyrics-view", { crop: page.locator("#lyricsView") });
+    await button(t.lyrics.close).click(); await page.locator("#lyricsBtn").click();
     await page.locator("[data-tool=pitch]").first().click(); await page.waitForTimeout(200);
     // Over the second note, a C5: from below, and then with vibrato.
-    const place = await roll.evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x + 46 - e.scrollLeft, y: r.y + parseFloat((e.querySelector(".roll-over") as HTMLElement).style.top) - e.scrollTop + (127 - 72 + 0.5) * 20 }; });
+    const place = await roll.evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x + 46 - e.scrollLeft, y: r.y + parseFloat((e.querySelector(".roll-over") as HTMLElement).style.top) - e.scrollTop + (127 - 72 + 0.5) * 32 }; });
     const at = (i: number): [number, number] => [place.x + 48 + i * 1.4, place.y + (i < 9 ? 26 - i * 2.9 : Math.sin((i - 9) * 0.9) * 7)];
     await page.mouse.move(...at(0)); await page.mouse.down(); for (let i = 1; i <= 26; i++) await page.mouse.move(...at(i)); await page.mouse.up(); await page.waitForTimeout(500);
     await shot("pitch", { crop: { ...(await low()), width: 960 } });

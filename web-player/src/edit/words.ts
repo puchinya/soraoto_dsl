@@ -228,7 +228,7 @@ export function typed(input: string): string[] {
   for (const s of syllables(text, bad)) { const one = text.slice(s.from, s.to); if (sings(s)) { out.push(marks + one); marks = ""; } else if (out.length) out[out.length - 1] += one; else if (s.kind === "phrase") marks = one; }
   return out;
 }
-export interface Word { /** As it is typed: `-` for a held note. */ text: string; kind: "unit" | "hold" | "skip"; /** Without the reading and the marks. */ shown: string }
+export interface Word { /** As it is typed: `-` for a held note. */ text: string; kind: "unit" | "hold" | "skip"; /** What a reader sees. It is empty where only a reading is sung. */ surface: string; /** How it is sung, when that is written. */ reading: string | null; /** `/` and `|` after it. */ marks: string }
 export interface Words {
   /** For each note of `Notes.list()`, or null where the words have ended. */
   notes: (Word | null)[];
@@ -247,11 +247,17 @@ function open(source: string, file: Song, sung: Sung, around: Around) {
   const rows = rowsOf(source, file, sung, around.bars(sung.section), (slot, size) => cellsOf(source, file, slot, size)), at = found(file, sung), block = at && readBlock(file, at);
   return { rows, at, block, ready: rows && (!at || block) };
 }
-const shown = (text: string) => text.replace(/\{\{/g, "\u0001").replace(/\}\}/g, "\u0002").replace(/^\{([^}]*)\}$/, "$1").replace(/\{[^}]*\}/g, "").replaceAll("\u0001", "{").replaceAll("\u0002", "}");
+/** What one unit of the words shows and how it is read. */
+export function facesOf(text: string): { surface: string; reading: string | null } { const s = syllables(text, bad)[0]; return { surface: s?.surface ?? "", reading: s && s.kind === "unit" && /(^|[^{])(\{\{)*\{[^{]/.test(text) ? s.reading : null }; }
+/** One unit with its reading, as it is written. Undefined when one note cannot sing it. */
+export function wordFrom(surface: string, reading: string): string | undefined {
+  const letters = (text: string) => text.replace(/[{}]/g, "$&$&"), text = letters(surface) + (reading ? `{${letters(reading)}}` : "");
+  try { const all = syllables(text, bad); return all.length === 1 && all[0].kind === "unit" && all[0].surface === surface ? text : undefined; } catch { return; }
+}
 export function wordsOf(source: string, file: Song, sung: Sung, around: Around): Words {
   const { rows, at, block, ready } = open(source, file, sung, around);
   if (!ready) return { notes: [], known: false, own: !!at, shared: 0 };
-  const units = block?.units ?? [], word = (n: number): Word | null => { const u = units[n]; return u ? { kind: u.kind as Word["kind"], text: (u.kind === "hold" ? "-" : u.text) + u.marks, shown: u.kind === "hold" ? "-" : u.kind === "skip" ? "" : shown(u.text) } : null; };
+  const units = block?.units ?? [], word = (n: number): Word | null => { const u = units[n]; return u ? { kind: u.kind as Word["kind"], text: (u.kind === "hold" ? "-" : u.text) + u.marks, marks: u.marks, ...(u.kind === "unit" ? facesOf(u.text) : { surface: "", reading: null }) } : null; };
   const nodes = new Set(block?.lines.map((l) => l.node.from)), shared = nodes.size ? blocksOf(file).filter((b) => readBlock(file, b)?.lines.some((l) => nodes.has(l.node.from))).length : 0;
   return { notes: rows!.flatMap((r, n) => (r.part || r.early ? [] : [word(n)])), known: true, own: !!at, shared };
 }

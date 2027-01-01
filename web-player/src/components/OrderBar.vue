@@ -20,7 +20,7 @@ const SCREENS: Screen[] = [
   { view: "sections", arrange: "table", icon: "sections", label: "timeline.table" }, { view: "sections", arrange: "timeline", icon: "timeline", label: "timeline.timeline" },
   { view: "mixer", icon: "mixer", label: "views.mixer" }, { view: "definitions", icon: "definitions", label: "views.definitions" }, { view: "song", icon: "song", label: "views.song" },
 ];
-const screens = computed(() => (desk.upright ? SCREENS.filter((s) => s.arrange) : SCREENS)), shown = (s: Screen) => desk.view === s.view && (!s.arrange || files.device.arrange === s.arrange);
+const screens = computed(() => (desk.upright ? SCREENS.filter((s) => s.arrange) : SCREENS)), shown = (s: Screen) => !desk.lyrics && desk.view === s.view && (!s.arrange || files.device.arrange === s.arrange);
 function show(s: Screen) { desk.view = s.view; if (s.arrange) void desk.device({ arrange: s.arrange }); }
 let first = -1, moved = false;
 function choose(i: number, e: MouseEvent | KeyboardEvent) {
@@ -71,7 +71,7 @@ onUnmounted(() => silence.forEach((f) => f()));
 <template>
   <div class="order-room"><div class="order" v-bind="$attrs">
     <div class="seg" role="group" :aria-label="t(desk.upright ? 'timeline.label' : 'views.label')"><IconButton v-for="s in screens" :key="s.icon" :icon="s.icon" :label="t(s.label)" :pressed="shown(s)" :data-view="s.arrange ? undefined : s.view" :data-arrange="s.arrange" @click="show(s)" /></div>
-    <template v-if="!desk.upright"><HelpButton class="wide" :of="desk.view" :name="t(`views.${desk.view}`)" /><IconButton id="dockBtn" icon="dock" :label="t(desk.dock ? 'areas.hideDock' : 'areas.showDock')" :pressed="desk.dock" @click="desk.dock = !desk.dock" />
+    <template v-if="!desk.upright"><HelpButton class="wide" :of="desk.lyrics ? 'lyrics' : desk.view" :name="desk.lyrics ? t('lyrics.title') : t(`views.${desk.view}`)" /><IconButton id="dockBtn" icon="dock" :label="t(desk.dock ? 'areas.hideDock' : 'areas.showDock')" :pressed="desk.dock" @click="desk.dock = !desk.dock" />
     <span class="dim wide">{{ t("order.title") }}</span></template>
     <div ref="box" class="chips" role="group" :aria-label="t('order.title')">
       <button v-for="(s, i) in list" :key="i" type="button" class="chip" :class="{ now: current === i, drop: over === i, range: inLoop(i) }" :aria-current="current === i ? 'step' : undefined" :aria-pressed="desk.step === i" :data-step="i" :title="t('order.hint')" @pointerdown="grab(i, $event)" @click="choose(i, $event)" @keydown="keys(i, $event)">{{ s.name }}</button>
