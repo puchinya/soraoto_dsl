@@ -81,7 +81,8 @@ test("after an update the welcome screen comes once, and says why", async ({ pag
   await expect(past).toHaveURL(/\/changelog\/en\/$/); await expect(past.locator("h2").first()).toContainText(version); expect(await past.locator("h2").count()).toBeGreaterThan(1);
   await past.close();
   await page.locator(".welcome .next input").check();
-  await page.locator("#newSong").click(); await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
+  // The screen goes only after the song is kept as the last one. `kept` comes before that.
+  await page.locator("#newSong").click(); await expect(page.locator(".welcome")).toHaveCount(0);
   // Undefined is what 0.1.0 left.
   for (const before of ["0.0.1", undefined]) {
     // Away from the app, which would write over this what it remembers.
