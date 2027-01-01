@@ -43,6 +43,8 @@ The name after `import plugin` then works as an instrument or effect. You can ch
 
 When you choose an instrument or effect on the screen, the `import plugin` line is added for you.
 
+When you write up to `from ` in the source, the IDs of the plugins that you added are offered. Choose one with the up and down arrow keys and press Enter.
+
 ## The state of a plugin {#state}
 
 A plugin with its own screen can keep more in the song than its controls. What you do on that screen goes into the song in this form.

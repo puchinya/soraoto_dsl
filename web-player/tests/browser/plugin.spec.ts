@@ -34,6 +34,8 @@ async function open(page: Page, wasm = SKETCH, song = SONG, file?: { name: strin
   await expect(page.locator('[data-clip="A/Lead"]')).toBeVisible();
 }
 const show = async (page: Page, track: string) => { await page.locator(`[data-clip="A/${track}"]`).click(); await page.locator("[data-tab=sound]").click(); };
+/** The own screen of a plugin brings more buttons, which move those beside them. */
+const settled = (page: Page, name: string) => expect(button(device(page, name), "Open large")).toBeVisible();
 /** The file that saving the song gives. */
 async function saved(page: Page) {
   // Chromium drops a download after ten in a second.
@@ -288,7 +290,7 @@ test("the lists about a plugin begin as cards on a phone", async ({ page }) => {
 });
 
 test("the guide of an instrument is formatted", async ({ page }) => {
-  await open(page); await show(page, "Keys"); await button(device(page, "SoraotoSynth"), "About SoraotoSynth").click(); const about = page.locator("dialog.ask"), guide = about.locator(".guide"); await expect(about).toBeVisible(); await about.locator("[data-part=guide] > summary").click();
+  await open(page); await show(page, "Keys"); await settled(page, "SoraotoSynth"); await button(device(page, "SoraotoSynth"), "About SoraotoSynth").click(); const about = page.locator("dialog.ask"), guide = about.locator(".guide"); await expect(about).toBeVisible(); await about.locator("[data-part=guide] > summary").click();
   await expect(guide.locator("h3").first()).toHaveText("Instruments by name"); await expect(guide.locator("table").first().locator("th")).toHaveText(["Family", "Presets"]); await expect(guide.locator("pre").first()).toContainText("track Pad {"); await expect(guide).not.toContainText("```");
   for (const width of [900, 390]) { await page.setViewportSize({ width, height: 780 }); expect(await about.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true); }
 });
@@ -296,7 +298,7 @@ test("the guide of an instrument is formatted", async ({ page }) => {
 test("a guide from anyone cannot bring HTML or scripts", async ({ page }) => {
   const was = "Smooth lists sound soft. A jump between two neighbours adds brightness.";
   await open(page, changed(was, "<img src=x onerror=document.title='broken'> [a](javascript:alert)".padEnd(was.length), "docs/guide.md"));
-  await show(page, "Lead"); await button(device(page, "Sketch"), "About Sketch").click(); const guide = page.locator("dialog.ask .guide");
+  await show(page, "Lead"); await settled(page, "Sketch"); await button(device(page, "Sketch"), "About Sketch").click(); const guide = page.locator("dialog.ask .guide");
   await expect(guide.locator("p").last()).toContainText("<img src=x onerror="); await expect(guide.locator("img, a")).toHaveCount(0); expect(await page.title()).not.toBe("broken");
 });
 
@@ -338,7 +340,9 @@ test("a plugin screen speaks Japanese", async ({ browser }) => {
   await page.context().close();
 });
 
-test("an offered plugin can be downloaded from the Plugins tab and used with its renderer", async ({ page }) => {
+/** The site offers the plugin Example Singer. `hits` are its downloads. */
+async function offerSinger(page: Page) {
+  const hits: string[] = [];
   const pkg = readFileSync(new URL("../../../build/engine/singer.soraotoplug", import.meta.url));
   const sha256 = createHash("sha256").update(pkg).digest("hex");
   const offer = {
@@ -349,25 +353,29 @@ test("an offered plugin can be downloaded from the Plugins tab and used with its
     manual: "diffsinger",
   };
   const marketplace = { name: "soraoto-official", owner: { name: "soraotoDSL", url: "https://github.com/puchinya/soraoto_dsl" }, plugins: [offer] };
-  let relayHits = 0;
   await page.route("**/plugins/marketplace.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(marketplace) }));
   await page.route(`**/plugins/marketplace/${sha256}`, (r) => {
-    relayHits++;
+    hits.push(sha256);
     return r.fulfill({ status: 200, contentType: "application/zip", headers: { "Cross-Origin-Resource-Policy": "same-origin", "Content-Length": String(pkg.length) }, body: pkg });
   });
+  return { hits, sha256 };
+}
+
+test("an offered plugin can be downloaded from the Plugins tab and used with its renderer", async ({ page }) => {
+  const { hits, sha256 } = await offerSinger(page);
   await page.goto("./");
   await page.locator("#newSong").click();
   await plugins(page);
   const offered = page.locator("[data-folder=offered]");
   await expect(offered.locator('[data-offered-id="soraoto.example.singer"]')).toBeVisible();
-  expect(relayHits).toBe(0);
+  expect(hits.length).toBe(0);
   await offered.locator('[data-offered-id="soraoto.example.singer"] > .item > button').first().click();
   await expect(page.locator("dialog.ask")).toContainText("Example Singer 0.1.0");
   await expect(page.locator("dialog.ask")).toContainText(sha256);
   await button(page.locator("dialog.ask"), "Close").click();
   await offered.locator('[data-download="soraoto.example.singer"]').click();
   await expect(offered.locator('[data-offered-id="soraoto.example.singer"]')).toContainText("Installed", { timeout: 20_000 });
-  expect(relayHits).toBe(1);
+  expect(hits.length).toBe(1);
   const plug = user(page).locator('[data-home="user:soraoto.example.singer"]');
   await expect(plug).toBeVisible();
   await button(plug, "Menu of Example Singer").click();
@@ -375,4 +383,22 @@ test("an offered plugin can be downloaded from the Plugins tab and used with its
   await added(page);
   await expect.poll(() => text(page)).toContain('import plugin ExampleSinger from soraoto.example.singer');
   await expect(page.locator("#problemsBtn")).toHaveText(/No errors/);
+});
+
+test("a plugin that a song lacks can be downloaded where the error is", async ({ page }) => {
+  const { hits } = await offerSinger(page), write = async (id: string) => { await source(page).click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.insertText(`import plugin Singer from ${id}\ntrack A { sound: Singer }\nsection S 1 { A { @1 c4 | } }\n`); };
+  await page.goto("./"); await page.locator("#newSong").click(); await expect(source(page)).toBeVisible();
+  // One that the site does not offer has no button.
+  await write("a.b"); await expect(page.locator("#problemsBtn")).toHaveText("Errors: 1"); await page.locator("#problemsBtn").click(); await expect(page.locator("#problems")).toContainText("a.b is not installed"); await expect(page.locator("#problems .offer")).toHaveCount(0);
+  await write("soraoto.example.singer");
+  const get = button(page.locator("#problems"), "Download Example Singer"); await expect(get).toBeVisible(); await page.waitForTimeout(500); expect(hits.length).toBe(0);
+  await get.click(); await expect(page.locator("#problemsBtn")).not.toHaveText(/Errors/, { timeout: 20_000 }); await expect(get).toHaveCount(0); expect(hits.length).toBe(1);
+});
+
+test("the editor offers the IDs of installed plugins", async ({ page }) => {
+  await page.goto("./"); await page.locator("#newSong").click(); await plugins(page); await choose(page, page.locator("#addPlugin"), wasm()); const plug = user(page).locator(`[data-home="user:${ID}"]`), list = page.getByRole("listbox"); await expect(plug).toBeVisible();
+  await source(page).click(); await page.keyboard.press("ControlOrMeta+Home"); await page.keyboard.type("import plugin Mine from s"); await expect(list.getByRole("option")).toHaveText([`${ID}Example Sketch`]);
+  await page.waitForTimeout(200); await page.keyboard.press("Enter"); await expect(list).toHaveCount(0); await page.keyboard.press("Enter"); await expect.poll(() => text(page)).toContain(`import plugin Mine from ${ID}`); await expect(page.locator("#problemsBtn")).not.toHaveText(/Errors/);
+  // One that is switched off cannot be used.
+  await button(plug, "Menu of Example Sketch").click(); await page.getByRole("menuitem", { name: "Switch off" }).click(); await source(page).click(); await page.keyboard.press("ControlOrMeta+Home"); await page.keyboard.type("import plugin Two from s"); await page.waitForTimeout(600); await expect(list).toHaveCount(0);
 });

@@ -7,11 +7,12 @@ import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
+import OfferButton from "./OfferButton.vue";
 import { useNews } from "./news.ts";
 
 /** What the user should do something about, over the top of the screen that shows: an error, and a sync that has to be connected again. */
 const { source } = defineProps<{ /** Whether the source shows, which marks the mistakes itself. */ source: boolean }>();
-const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), { say, failed, textOf } = useNews();
+const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), { say, failed, textOf, offerFor } = useNews();
 /** They tell how the song goes on, and nothing about whether an error is over. */
 const GOES_ON = ["status.playing", "status.voices", "status.paused", "status.finished"], MISTAKES = ["status.mistakes", "status.keepsLast"];
 const last = ref<typeof store.state.status | null>(null), /** The mistakes came because of Play, not of writing. */ asked = ref(false), /** What the user has closed. */ closed = ref("");
@@ -29,6 +30,8 @@ const now = computed(() => {
   if (failed.value) return { text: failed.value.why, failed: failed.value };
   return store.state.cannotPlay ? { text: t("problems.cannotPlay", { reason: store.state.cannotPlay }) } : null;
 });
+/** Each plugin that the song lacks and that can be had here, once. */
+const offers = computed(() => (now.value?.mistakes ? [...new Set(store.state.diagnostics.map((d) => offerFor(d.message)).filter((o) => o !== undefined))] : []));
 const close = () => { closed.value = now.value?.text ?? ""; };
 function list() { close(); desk.problems = true; }
 function show(channel: string) { close(); desk.show({ channel, tab: "sound" }); }
@@ -44,6 +47,7 @@ watch(() => files.sync.mode, (mode) => { if (mode !== "again" && mode !== "offli
       <div v-if="now && now.text !== closed" id="banner" class="banner">
         <AppIcon name="error" /><p>{{ now.text }}</p><IconButton small icon="close" :label="t('menu.close')" @click="close" />
         <div v-if="now.mistakes || now.failed" class="does">
+          <OfferButton v-for="o in offers" :key="o.id" :offer="o" />
           <button v-if="now.mistakes" type="button" @click="list">{{ t("problems.see") }}</button>
           <button v-if="now.failed?.channel" id="openFailed" type="button" @click="show(now.failed.channel)">{{ t("problems.track") }}</button>
           <button v-if="now.failed" id="renderAgain" type="button" :title="store.state.rendering?.failed.map((f) => `${f.plugin}: ${say(f.reason)}`).join('\n')" @click="renderAgain()">{{ t("status.again") }}</button>

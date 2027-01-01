@@ -113,6 +113,8 @@ export function parseMarketplace(raw: unknown): Marketplace | null {
   return { name: doc.name, owner: { name: ownerRaw.name, ...(ownerUrl && { url: ownerUrl }) }, plugins };
 }
 
+/** What `installed` of the plugins says when a song needs one of them. */
+export const notInstalled = (o: OfferedPlugin) => `The plugin ${o.displayName} (${o.id}) is not installed. Download it from the Plugins tab.`;
 /** Localized description of an offered plugin. */
 export function offeredDescription(entry: OfferedPlugin, locale: string): string {
   const base = locale.split("-")[0];

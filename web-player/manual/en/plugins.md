@@ -10,7 +10,7 @@ Larger plugins, such as [DiffSinger](diffsinger.md), are downloaded only when yo
 2. Under **Available plugins**, click **Download** next to the plugin you want.
 3. Click **Stop** to cancel while it is downloading.
 
-Once finished, it appears under **User** and works offline. When a newer version is published, **Update** appears. Opening a song that uses a plugin you have not downloaded yet does not download it automatically; download it here first.
+Once finished, it appears under **User** and works offline. When a newer version is published, **Update** appears. Opening a song that uses a plugin you have not downloaded yet does not download it automatically. Click **Download (name)** beside the error, or download it here.
 
 ## Add a plugin {#add}
 

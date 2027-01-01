@@ -50,7 +50,7 @@ export const ja = {
     otherVendor: "{name}は、提供元が違います", otherVendorText: "ID {id} は、{was} のプラグインとして入っていました。今回は {now} を名乗っています。別のプラグインかもしれません。", files: "前のファイルとプリセット", apart: "引き継がず、別のフォルダーに残す", inherit: "引き継ぐ",
     removeTitle: "{name}を削除しますか？", removeUsed: "次の{n}曲が使っています。削除すると、エラーになります。\n{songs}", removeUnused: "使っている曲はありません。", ownFiles: "ファイルとプリセット ({n}個、{size})", keep: "残す", dropToo: "いっしょに消す",
     former: "{name} (前の提供元)", addFile: "ファイルを追加", noSlots: "このプラグインは、ファイルを受け取りません", away: "ほかの端末にあります", coming: "取得中", fetch: "この端末に取得する", presetGone: "元に戻せません。使っている曲は変わりません。", fileGone: "元に戻せません。このファイルを使う曲は、標準の設定で鳴ります。",
-    offered: "追加できるプラグイン", offeredHint: "選んだときにダウンロードします", offeredEmpty: "追加できるプラグインはありません", download: "ダウンロード", downloading: "ダウンロード中", installed: "追加済み", stop: "やめる", license: "ライセンス: {license}",
+    offered: "追加できるプラグイン", offeredHint: "選んだときにダウンロードします", offeredEmpty: "追加できるプラグインはありません", download: "ダウンロード", downloadOf: "{name}をダウンロード", downloading: "ダウンロード中", installed: "追加済み", stop: "やめる", license: "ライセンス: {license}",
   },
   buffer: {
     title: "再生前にためる長さ", auto: "自動", seconds: "{n}秒", note: "歌声などを、この長さだけ作ってから再生を始めます。「自動」では、最後まで途切れない見込みになったら始めます。", pace: "最近の歌を作る速さは、再生の約{n}倍でした。",

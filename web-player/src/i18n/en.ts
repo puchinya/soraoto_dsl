@@ -52,7 +52,7 @@ export const en: Messages = {
     otherVendor: "{name} is from another vendor", otherVendorText: "The ID {id} was a plugin of {was}. This one says that it is from {now}. It may be another plugin.", files: "Earlier files and presets", apart: "Leave them in a folder of their own", inherit: "Take them over",
     removeTitle: "Delete {name}?", removeUsed: "{n} song(s) use it and will have errors:\n{songs}", removeUnused: "No song uses it.", ownFiles: "Files and presets ({n}, {size})", keep: "Keep", dropToo: "Delete them, too",
     former: "{name} (earlier vendor)", addFile: "Add a file", noSlots: "This plugin takes no files", away: "On another device", coming: "On its way", fetch: "Get it on this device", presetGone: "This cannot be undone. Songs that used it do not change.", fileGone: "This cannot be undone. Songs that use this file will have the default sound.",
-    offered: "Available plugins", offeredHint: "Downloaded only when you choose", offeredEmpty: "No plugins available", download: "Download", downloading: "Downloading", installed: "Installed", stop: "Stop", license: "License: {license}",
+    offered: "Available plugins", offeredHint: "Downloaded only when you choose", offeredEmpty: "No plugins available", download: "Download", downloadOf: "Download {name}", downloading: "Downloading", installed: "Installed", stop: "Stop", license: "License: {license}",
   },
   buffer: {
     title: "Voices to have before playing", auto: "Automatic", seconds: "{n} s", note: "A song starts when this much of its voices is made. “Automatic” starts when it will probably play to its end without a gap.", pace: "The last voices were made at about {n} times the speed of playing.",
