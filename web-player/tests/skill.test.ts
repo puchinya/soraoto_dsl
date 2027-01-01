@@ -31,6 +31,13 @@ for (const file of files) test(`${file}: short, and its examples have no mistake
     assert.deepEqual(made.diagnostics.map((d) => `${d.line}:${d.column} ${d.message}`), [], song);
   }
 });
+test("the words of the skill are shown as people write them and sung as they sound", async () => {
+  const body = /^```soraoto\n([^]*?)^```$/m.exec(read("references/lyrics.md"))![1], words = (await compileSong(body)).song.tracks[0].events.map((e) => e.lyric!);
+  assert.equal(words.map((w) => w.surface).join(""), "今日は晴れ"); assert.deepEqual(words.map((w) => w.reading), ["きょ", "う", "わ", "は", "れ"]);
+  // Kanji, digits and foreign words take a reading, each on as many notes as it has.
+  const more = (await compileSong(body.replace(/"今日.*"/, '"7{な}{な} love{ら}{ぶ} へ{え}"'))); assert.deepEqual(more.diagnostics, []);
+  assert.deepEqual(more.song.tracks[0].events.map((e) => [e.lyric!.surface, e.lyric!.reading]), [["7", "な"], ["", "な"], ["love", "ら"], ["", "ぶ"], ["へ", "え"]]);
+});
 test("the effects and presets that the skill names exist", () => {
   for (const [, name, preset] of read("references/effects.md").matchAll(/\b([A-Z]\w+)\.([a-z]\w*)/g)) assert(catalog[name].presets[preset], `${name}.${preset}`);
 });

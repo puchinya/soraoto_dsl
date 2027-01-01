@@ -46,7 +46,7 @@ arrangement { Verse*2 }
 - `mix`: tracks, sends, buses
 - `effects`: choose and order
 - `automation`: changing values
-- `lyrics`: words to sing
+- `lyrics`: words, readings
 - `singing`: mend a voice
 - `evaluate`: judge sound and notes
 - `mistakes`: errors

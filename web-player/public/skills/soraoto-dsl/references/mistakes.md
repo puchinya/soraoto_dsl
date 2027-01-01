@@ -10,6 +10,7 @@
 | a name without `$` for a `let` | `$riff` |
 | `gain: $base + 2db` | `gain: ($base + 2db)` |
 | `track e4 { }` | another name: note names and words such as `bar`, `voice`, `free` are taken |
+| kanji without a reading: `"今日は"` | `"今日{きょ}{う}は{わ}"`: shown as written, sung as read |
 | `root2` where no chord is | write `chords` for all bars |
 
 When a bar is too long, add up the lengths: at `@8` in 4/4 they make 8, at `@16` they make 16. A drum bar has 16 cells. A bar that is too short is only a warning, but the rest is silent.
