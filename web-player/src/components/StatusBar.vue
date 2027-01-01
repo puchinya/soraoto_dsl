@@ -11,13 +11,14 @@ import { useSession } from "../stores/session.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
 import { fixOf } from "./about.ts";
+import OfferButton from "./OfferButton.vue";
 import LoudnessMeter from "./LoudnessMeter.vue";
 import { useNews } from "./news.ts";
 import { useRecorder } from "../stores/recorder.ts";
 import { lengthOfTime, useRecording } from "./recording.ts";
 
 const emit = defineEmits<{ go: [from: number, to: number] }>();
-const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), it = useServer(), rec = useRecorder(), { nameNow } = useRecording(), { say, failed, textOf } = useNews();
+const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), it = useServer(), rec = useRecorder(), { nameNow } = useRecording(), { say, failed, textOf, offerFor } = useNews();
 const list = computed(() => store.state.diagnostics.toSorted((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1))), warnings = computed(() => list.value.length - store.errors);
 /** A phone held upright has the number of errors only while their list is open. The banner tells what is wrong. */
 const errors = computed(() => (desk.upright && !desk.problems ? 0 : store.errors));
@@ -49,7 +50,7 @@ async function go(d: (typeof list.value)[number]) {
   <footer class="bottom" :class="{ quiet }">
     <div v-if="desk.problems && (list.length || store.state.failure)" id="problems" class="problems">
       <div class="head"><b>{{ t("problems.title") }}</b><span class="dim">{{ t("problems.hint") }}</span><span class="sp" /><IconButton small icon="close" :label="t('menu.close')" @click="desk.problems = false" /></div>
-      <div class="lines"><p v-if="store.state.failure" class="error">{{ store.state.failure }}</p><div v-for="(d, i) in list" :key="i" class="one"><button type="button" :class="d.severity" @click="go(d)"><small>{{ moduleOf(d.file) ?? "" }} {{ t("problems.line", { line: d.line }) }}</small><span>{{ say(d.message) }}</span></button><button v-if="fixOf(d.message)" type="button" class="fix" :aria-label="`${t('help.fix')}: ${say(d.message)}`" :data-fix="fixOf(d.message)" @click="desk.showHelp(fixOf(d.message)!)">{{ t("help.fix") }}</button></div></div>
+      <div class="lines"><p v-if="store.state.failure" class="error">{{ store.state.failure }}</p><div v-for="(d, i) in list" :key="i" class="one"><button type="button" :class="d.severity" @click="go(d)"><small>{{ moduleOf(d.file) ?? "" }} {{ t("problems.line", { line: d.line }) }}</small><span>{{ say(d.message) }}</span></button><OfferButton v-if="offerFor(d.message)" :offer="offerFor(d.message)!" /><button v-if="fixOf(d.message)" type="button" class="fix" :aria-label="`${t('help.fix')}: ${say(d.message)}`" :data-fix="fixOf(d.message)" @click="desk.showHelp(fixOf(d.message)!)">{{ t("help.fix") }}</button></div></div>
     </div>
     <button v-if="!quiet" id="problemsBtn" type="button" class="count" :class="errors ? 'error' : warnings ? 'warning' : ''" :disabled="!list.length && !store.state.failure" :aria-expanded="desk.problems" aria-controls="problems" @click="desk.problems = !desk.problems">
       <template v-if="errors"><AppIcon name="error" />{{ t("problems.errors", { n: errors }) }}</template><template v-if="warnings"><AppIcon name="warning" />{{ t("problems.warnings", { n: warnings }) }}</template><template v-if="!list.length"><AppIcon name="check" />{{ t("problems.none") }}</template>

@@ -6,7 +6,7 @@ import type { Descriptor, Source } from "../../../../engine/host/types.ts";
 import { filesOf, openPackage, plainPackage } from "../../../../engine/ui/archive.ts";
 import type { Database, Row } from "../database.ts";
 import { type Bodies, hashOf } from "./bodies.ts";
-import { type OfferedPlugin, fetchOffered as defaultFetchOffered } from "./offered.ts";
+import { type OfferedPlugin, fetchOffered as defaultFetchOffered, notInstalled } from "./offered.ts";
 
 /** `off`: the user does not want it now. `gone`: it was removed, and its files stayed. */
 export interface PluginRow extends Row { plugin: string; origin: "standard" | "user"; name: string; vendor: string; version: string; kind: CatalogEntry["kind"]; form: "wasm" | "soraotoplug"; sha256: string; size: number; off?: boolean; gone?: boolean; changed: number }
@@ -169,7 +169,7 @@ export class Plugins {
     const row = await this.#user(id);
     if (!row || row.gone) {
       const offered = (await this.#listOffered()).find((o) => o.id === id);
-      if (offered) throw new Error(`The plugin ${offered.displayName} (${id}) is not installed. Download it from the Plugins tab.`);
+      if (offered) throw new Error(notInstalled(offered));
       throw new Error(`The plugin ${id} is not installed`);
     }
     if (row.off && !evenOff) throw new Error(`The plugin ${id} is switched off`);

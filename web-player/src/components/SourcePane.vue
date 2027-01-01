@@ -27,7 +27,7 @@ function open(next: Document | null) {
   shown = next ?? undefined;
   if (!next || !host.value) return;
   next.screen([
-    extensions({ play: () => void session.play(), undo: () => (next === session.document ? session.undo() : next.undo()), redo: () => (next === session.document ? session.redo() : next.redo()) }),
+    extensions({ play: () => void session.play(), undo: () => (next === session.document ? session.undo() : next.undo()), redo: () => (next === session.document ? session.redo() : next.redo()), plugins: () => files.plugins.filter((p) => p.origin === "user" && !p.gone && !p.off).map((p) => ({ id: p.plugin, name: p.name })) }),
     words.of(phrases(locale.value)), name.of(label()), size.of(font()),
     EditorView.domEventHandlers({ mouseup: () => { setTimeout(point); }, keyup: (e) => { if (/^(Arrow|Home|End|Page)/.test(e.key)) point(); } }),
   ]);
