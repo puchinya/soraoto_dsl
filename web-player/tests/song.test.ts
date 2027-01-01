@@ -23,6 +23,12 @@ const again = await make(FIRST_SONG);
 assert.notStrictEqual(again.song, first.song);
 assert.strictEqual(JSON.stringify(again.plan), JSON.stringify(first.plan));
 
+// A track without an instrument is a mistake with a place, also when another track ducks to one of its drums.
+for (const [drums, wrong] of [["sound: OldDrums.pop  effects { Gain { gain: -1db } }", "There is no instrument OldDrums"], ["gain: -3db", "Drums has no sound:, so it cannot play notes"]]) {
+  const text = `track Bass { sound: SoraotoSynth.round_bass duck { Drums.Kick: -5db } }\ntrack Drums { ${drums} }\nsection A 1 { Bass { @1 c2 | } Drums { Kick: x...x...x...x... | } }\narrangement { A }`, found = errorsOf(await make(text)).find((d) => d.message.startsWith(wrong));
+  assert.ok(found && found.line > 1, wrong);
+}
+
 // A pickup lies before the first bar.
 const { song: hands } = await make(`instrument Grand { sound: SoraotoSynth.concert_grand }
 track Right { sound: Grand }

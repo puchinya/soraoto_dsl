@@ -385,8 +385,9 @@ export function buildPlan(song: Song, entries: Iterable<CatalogEntry>): Built {
   };
   for (const track of song.tracks) if (track.channel !== undefined) part(track, track.name, instruments.get(track.channel)!, named.get(track.channel)!.sound!, track.events);
   for (const [id, { track: name, lane }] of lanes) {
-    const track = song.tracks.find((t) => t.name === name)!;
-    part(track, id, instruments.get(id)!, named.get(name)!.sound!, track.events.filter((e) => e.drum === lane));
+    const track = song.tracks.find((t) => t.name === name), { sound } = named.get(name)!;
+    // Without an instrument there is nothing to hear. The song already has that mistake.
+    if (track && sound) part(track, id, instruments.get(id)!, sound, track.events.filter((e) => e.drum === lane));
   }
   for (const f of later) f();
   const round = (x: number) => Math.round(x * 1e9) / 1e9;
