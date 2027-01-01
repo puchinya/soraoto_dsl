@@ -289,6 +289,15 @@ test("the lists about a plugin begin as cards on a phone", async ({ page }) => {
   const parameters = page.locator("dialog.ask [data-part=parameters]"); await expect(page.locator("dialog.ask")).toContainText("needs no import"); await parameters.locator("summary").click(); await expect(parameters.locator(".card-of").first()).toBeVisible(); await expect(parameters.locator("table")).toHaveCount(0);
 });
 
+for (const [where, size] of [["a computer", { width: 1280, height: 800 }], ["a narrow pane", { width: 1000, height: 800 }], ["a phone", { width: 390, height: 780 }]] as const) test(`the screen of a plugin moves no button of its card on ${where}`, async ({ page }) => {
+  let free = () => {}; const held = new Promise<void>((done) => { free = done; });
+  await page.route(/soraoto-synth\/plugin/, async (route) => { await held; await route.continue(); });
+  await page.setViewportSize(size); await open(page); await show(page, "Keys");
+  const card = device(page, "SoraotoSynth"), header = card.locator("header"), places = () => Promise.all(["About SoraotoSynth", "Listen", "Change the instrument"].map((name) => button(card, name).boundingBox()));
+  await expect(button(card, "About SoraotoSynth")).toBeVisible(); await expect(button(card, "Open large")).toHaveCount(0); const before = await places();
+  free(); await settled(page, "SoraotoSynth"); expect(await places()).toEqual(before);
+  expect(await header.evaluate((e) => [e, ...e.children].every((x) => x.scrollWidth <= x.clientWidth))).toBe(true);
+});
 test("the guide of an instrument is formatted", async ({ page }) => {
   await open(page); await show(page, "Keys"); await settled(page, "SoraotoSynth"); await button(device(page, "SoraotoSynth"), "About SoraotoSynth").click(); const about = page.locator("dialog.ask"), guide = about.locator(".guide"); await expect(about).toBeVisible(); await about.locator("[data-part=guide] > summary").click();
   await expect(guide.locator("h3").first()).toHaveText("Instruments by name"); await expect(guide.locator("table").first().locator("th")).toHaveText(["Family", "Presets"]); await expect(guide.locator("pre").first()).toContainText("track Pad {"); await expect(guide).not.toContainText("```");

@@ -34,17 +34,20 @@ const remove = () => desk.edit((s, f) => removeEffect(s, f, channel, index!), sa
 
 <template>
   <section class="dev" :class="{ found: index !== null && desk.effect === index, large }" :style="{ '--ui-solid': desk.color(channel) }" @keydown.esc="large = false" :data-effect="index ?? 'sound'" :aria-label="device.name">
-    <header><span v-if="index !== null" class="num">{{ index + 1 }}</span><h3>{{ device.name }}</h3>
-      <PresetPicker v-if="panel" />
-      <span class="sp" />
-      <button v-if="own" type="button" :aria-pressed="plain" @click="plain = !plain">{{ t("screen.usual") }}</button>
-      <button v-else-if="usable.length > MOST" type="button" @click="all = !all">{{ all ? t("sound.main") : t("sound.all", { n: usable.length }) }}</button>
-      <select v-if="large" v-model.number="zoom" :aria-label="t('screen.zoom')"><option v-for="z in [1, 1.25, 1.5, 2]" :key="z" :value="z">{{ z * 100 }}%</option></select>
-      <button v-if="own" type="button" :aria-pressed="large" @click="large = !large">{{ large ? t("screen.small") : t("screen.large") }}</button>
-      <IconButton v-if="entry?.about" small icon="info" :label="t('screen.about', { name: device.name })" @click="about" />
-      <IconButton small icon="listen" :label="t('plugins.listen')" @click="hear.device(textIn(desk.source, node), device.name)" />
-      <template v-if="index !== null"><IconButton small icon="up" :label="t('sound.before')" :disabled="!index" @click="shift(-1)" /><IconButton small icon="down" :label="t('sound.after')" :disabled="index === count - 1" @click="shift(1)" /><IconButton small icon="trash" :label="t('menu.remove', { name: device.name })" @click="remove" /></template>
-      <button v-else type="button" @click="desk.browse('instrument')">{{ t("sound.other") }}</button>
+    <!-- What comes with the screen of the plugin has a place of its own, so that it moves none of the buttons at the end. -->
+    <header><div class="name"><span v-if="index !== null" class="num">{{ index + 1 }}</span><h3>{{ device.name }}</h3></div>
+      <div class="brought"><PresetPicker v-if="panel" />
+        <span class="sp" />
+        <button v-if="own" type="button" :aria-pressed="plain" @click="plain = !plain">{{ t("screen.usual") }}</button>
+        <button v-else-if="usable.length > MOST" type="button" @click="all = !all">{{ all ? t("sound.main") : t("sound.all", { n: usable.length }) }}</button>
+        <select v-if="large" v-model.number="zoom" :aria-label="t('screen.zoom')"><option v-for="z in [1, 1.25, 1.5, 2]" :key="z" :value="z">{{ z * 100 }}%</option></select>
+        <button v-if="own" type="button" :aria-pressed="large" @click="large = !large">{{ large ? t("screen.small") : t("screen.large") }}</button>
+      </div>
+      <div class="always"><IconButton v-if="entry?.about" small icon="info" :label="t('screen.about', { name: device.name })" @click="about" />
+        <IconButton small icon="listen" :label="t('plugins.listen')" @click="hear.device(textIn(desk.source, node), device.name)" />
+        <template v-if="index !== null"><IconButton small icon="up" :label="t('sound.before')" :disabled="!index" @click="shift(-1)" /><IconButton small icon="down" :label="t('sound.after')" :disabled="index === count - 1" @click="shift(1)" /><IconButton small icon="trash" :label="t('menu.remove', { name: device.name })" @click="remove" /></template>
+        <button v-else type="button" @click="desk.browse('instrument')">{{ t("sound.other") }}</button>
+      </div>
     </header>
     <p v-if="!entry" class="dim">{{ t("sound.outside") }}</p>
     <template v-else-if="panel">
