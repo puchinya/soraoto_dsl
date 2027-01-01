@@ -22,7 +22,7 @@ WebGPUに対応したブラウザが必要です。WebGPUを使用できない�
 | `vocoders` | 外部のNSF-HiFiGAN系ボコーダ（`.zip`、`.oudep`、または`.onnx`）。音源にボコーダが同梱されているときは省略できます | 任意 |
 
 > [!CAUTION]
-> DiffSingerおよびOpenUtau用の音源・ボコーダはsoraotoの公式製品ではありません。それぞれの配布元が定めるライセンスと利用規約に従って使用してください。
+> DiffSingerおよびOpenUtau用の音源・ボコーダはSoraotoの公式製品ではありません。それぞれの配布元が定めるライセンスと利用規約に従って使用してください。
 
 ## 歌わせる {#sing}
 

@@ -5,7 +5,7 @@ What to do when you hear clicks, gaps or noise.
 ## Try this first {#quick}
 
 1. Open **Audio** in :icon-settings: **Settings**, and set **Latency** to **Long**.
-   soraoto gets more time to prepare the sound. A MIDI keyboard then answers more slowly.
+   Soraoto gets more time to prepare the sound. A MIDI keyboard then answers more slowly.
 2. Close tabs and apps that you do not use.
 3. Connect a laptop to power, and turn off power saving.
 4. If you use Bluetooth earphones, try wired ones or the built-in speakers.

@@ -1,6 +1,6 @@
 # Enter chords and build a backing
 
-From your chords, soraoto can make piano, bass, arpeggios and more. When you change a chord, the backing follows.
+From your chords, Soraoto can make piano, bass, arpeggios and more. When you change a chord, the backing follows.
 
 ## Enter chords {#enter}
 

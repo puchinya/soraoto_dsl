@@ -1,6 +1,6 @@
 # Web Playerの設計
 
-実装の構造を記述する。移植可能なsoraotoDSLやPlugin ABIの意味は定めない。
+実装の構造を記述する。移植可能なSoraoto DSLやPlugin ABIの意味は定めない。
 
 | 対象 | 文書 |
 |---|---|

@@ -1,21 +1,21 @@
-# What soraoto can do
+# What Soraoto can do
 
-soraoto makes songs in your browser, plays them, and turns them into audio files. There is nothing to install and no account to create.
+Soraoto makes songs in your browser, plays them, and turns them into audio files. There is nothing to install and no account to create.
 
 ![The welcome screen with 22 sample songs](../figures/en/app.webp)
 
 ## Features {#features}
 
-- Write notes, drums and chords on the screen. From the chords alone, soraoto can make a bass and an accompaniment.
+- Write notes, drums and chords on the screen. From the chords alone, Soraoto can make a bass and an accompaniment.
 - Shape the sound with the included instruments and effects, and balance it in the mixer.
 - Export WAV, FLAC, WavPack, Opus and MIDI.
 - Edit the same song on the screen or as text. A change on one side shows on the other at once.
 
 ## Browsers {#browsers}
 
-Use a recent version of Chrome, Edge, Firefox or Safari on a computer. A phone can open soraoto too, but detailed editing is easier on a wide screen.
+Use a recent version of Chrome, Edge, Firefox or Safari on a computer. A phone can open Soraoto too, but detailed editing is easier on a wide screen.
 
-After the first visit, soraoto also works without a connection. Syncing with Google Drive needs one.
+After the first visit, Soraoto also works without a connection. Syncing with Google Drive needs one.
 
 ## Where songs are kept {#place}
 

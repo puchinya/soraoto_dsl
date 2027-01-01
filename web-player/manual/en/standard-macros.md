@@ -1,6 +1,6 @@
 # Standard macros
 
-The arguments of the 12 macros that come with soraoto, each with an example. [Change a performance with macros](macros.md) has the steps on the screen.
+The arguments of the 12 macros that come with Soraoto, each with an example. [Change a performance with macros](macros.md) has the steps on the screen.
 
 Write them after `|>`. Give arguments as `name: value`. You may leave out those with a default.
 

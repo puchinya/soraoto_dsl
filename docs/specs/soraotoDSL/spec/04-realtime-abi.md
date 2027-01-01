@@ -1,6 +1,6 @@
 # WASM PluginのリアルタイムABI / wireのschema
 
-**soraotoDSL:** Draft v0.5  
+**Soraoto DSL:** Draft v0.5  
 **状態:** 規範  
 **最上位:** `../soraotoDSL.md`
 
@@ -917,7 +917,7 @@ detail_blob_len = 0:
     structural degree helpers are unavailable to receiver
 ```
 
-soraotoの正規の`ChordEvent`から変換したCHORDイベントでは、Hostは`ChordRealtimeDetailV1`を出さなければならない。根音とマスクしか知らないExternal Adapterは、`degree=null`の構成音を持つ詳細を出しても、詳細を省いてもよい。
+Soraotoの正規の`ChordEvent`から変換したCHORDイベントでは、Hostは`ChordRealtimeDetailV1`を出さなければならない。根音とマスクしか知らないExternal Adapterは、`degree=null`の構成音を持つ詳細を出しても、詳細を省いてもよい。
 
 `detail_blob_offset/detail_blob_len`と名前の位置は、ほかのイベントのblobの参照と同じ、入出力のblobの基準を使う。
 
@@ -1846,7 +1846,7 @@ Componentの内容、Pluginの制御の内容、宣言による`.soraotopreset`�
 ## 61.1 符号化の範囲
 
 RFC 8949 の CBOR data model / major type encoding を使用し、
-soraotoDSL はその上に **Soraoto Deterministic CBOR Profile 1** を定義する。
+Soraoto DSL はその上に **Soraoto Deterministic CBOR Profile 1** を定義する。
 
 RFC 8949 の generic deterministic profile をそのまま参照するのではなく、
 以下を唯一の canonical byte encoding とする。

@@ -1,6 +1,6 @@
 # Index of words
 
-The signs and words of soraotoDSL, with their meaning and the page that explains them.
+The signs and words of Soraoto DSL, with their meaning and the page that explains them.
 
 ## Signs {#signs}
 

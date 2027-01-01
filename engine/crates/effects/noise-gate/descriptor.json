@@ -2,7 +2,7 @@
  "abi_major": 1,
  "abi_minor": 0,
  "id": "soraoto.fx.noise-gate",
- "vendor": "soraoto",
+ "vendor": "Soraoto",
  "name": "Noise Gate",
  "description": "Turns the sound down while it is quieter than a threshold. For hum between phrases and for short, dry drums.",
  "categories": [],

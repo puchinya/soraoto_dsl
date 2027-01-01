@@ -64,7 +64,7 @@ test("the welcome screen, a sample that becomes a song, and the next visit", asy
   await expect(page.locator("#tempo")).toHaveValue("90");
   // Nothing goes to another place, and only the language and the mark of the database are kept outside the database.
   expect([...asked]).toEqual([new URL(page.url()).origin]);
-  expect(await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)])).toEqual([["soraotoDSL.storage"], []]);
+  expect(await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)])).toEqual([["soraoto.storage"], []]);
   expect(problems).toEqual([]);
 });
 

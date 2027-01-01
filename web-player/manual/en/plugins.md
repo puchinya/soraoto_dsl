@@ -1,6 +1,6 @@
 # Add plugins
 
-Besides the standard instruments and effects, you can add plugins made for soraoto.
+Besides the standard instruments and effects, you can add plugins made for Soraoto.
 
 ## Download available plugins {#more}
 
@@ -40,7 +40,7 @@ Only **Import** is open at first. Click another heading to open it. What a plugi
 Switch a list with :icon-list: and :icon-cards:. It starts as a list on a computer and as cards on a phone.
 
 > [!CAUTION]
-> Only plugins made for soraoto can be added here. To use VST3 and Audio Unit instruments, [connect the sound server](sound-server.md#vst). Use only plugins from a source that you know.
+> Only plugins made for Soraoto can be added here. To use VST3 and Audio Unit instruments, [connect the sound server](sound-server.md#vst). Use only plugins from a source that you know.
 
 ## Give a file to a plugin {#files}
 

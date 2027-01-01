@@ -1,6 +1,6 @@
 # 適合 / 完全性
 
-**soraotoDSL:** Draft v0.5  
+**Soraoto DSL:** Draft v0.5  
 **状態:** 規範  
 **最上位:** `../soraotoDSL.md`
 
@@ -752,7 +752,7 @@ LANとインターネットで、それぞれの設定の圧縮が使われる
 切れて10分以内につなぎ直した端末に、持っている音が返る。許可を取り消した端末の音は、すぐに消える
 ```
 
-プラットフォーム固有の入れ物の仕組みも、soraoto Plugin ABIではない。
+プラットフォーム固有の入れ物の仕組みも、Soraoto Plugin ABIではない。
 
 ```text
 native VST3 binary loading

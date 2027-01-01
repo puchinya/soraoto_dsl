@@ -1,4 +1,4 @@
-# soraoto 再生エンジン
+# Soraoto 再生エンジン
 
 [再生エンジン仕様](../docs/specs/engine/playback-engine-spec.md)を、[エンジンの設計](../docs/design/engine/playback-engine-design.md)に基づいて実装したRustのエンジン。`web-player/`には依存しない。ブラウザでの再生と、曲全体のオフライン描画ができる。
 

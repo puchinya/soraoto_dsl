@@ -1,6 +1,6 @@
 # Web Playerの仕様
 
-ブラウザ版プレーヤーに固有の動作を定める。移植可能な仕様の対応範囲を狭めてよいが、soraotoDSLやPlugin ABIの意味を再定義してはならない。外から観察できる動作(WHAT)だけを書き、実現の方法(HOW)は[`../design/`](../design/README.md)に書く。
+ブラウザ版プレーヤーに固有の動作を定める。移植可能な仕様の対応範囲を狭めてよいが、Soraoto DSLやPlugin ABIの意味を再定義してはならない。外から観察できる動作(WHAT)だけを書き、実現の方法(HOW)は[`../design/`](../design/README.md)に書く。
 
 | 対象 | 文書 |
 |---|---|
@@ -18,7 +18,7 @@
 
 ## 優先順位
 
-1. `docs/specs/soraotoDSL/`の移植可能なsoraotoDSL仕様
+1. `docs/specs/soraotoDSL/`の移植可能なSoraoto DSL仕様
 2. ブラウザ固有の動作と、意図的に狭めた対応範囲を定める、このWeb Playerの仕様
 3. Web Playerの設計文書
 4. 実装と証拠としてのソースコードと試験

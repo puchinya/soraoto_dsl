@@ -23,16 +23,16 @@ Until you connect again, your changes stay on the device. Nothing is lost.
 |---|---|
 | **Google Drive has no space left** | Free some space in Google Drive |
 | **Google Drive did not allow it. Connect again and choose all permissions** | Connect again, and choose every item on the page of Google |
-| **The window to sign in cannot open. Allow pop-ups for this page** | Allow pop-ups for soraoto in the settings of the browser |
+| **The window to sign in cannot open. Allow pop-ups for this page** | Allow pop-ups for Soraoto in the settings of the browser |
 | **Google Drive is busy. This page tries again by itself** | Just wait |
 
 ## Songs do not appear on another device {#other-device}
 
 - Check that both devices use the same Google account.
-- Open soraoto on the first device and wait until it says **Synced**.
+- Open Soraoto on the first device and wait until it says **Synced**.
 - Check that **Songs and shared modules** is on.
 
 When two devices change the same song, both versions are kept. Compare their names and keep the one you need.
 
 > [!CAUTION]
-> Do not move or rename anything in the folder “soraotoDSL” of My Drive from Google Drive itself.
+> Do not move or rename anything in the folder “Soraoto” of My Drive from Google Drive itself.

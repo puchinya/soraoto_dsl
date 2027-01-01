@@ -2,7 +2,7 @@
  "abi_major": 1,
  "abi_minor": 0,
  "id": "soraoto.example.echo",
- "vendor": "soraotoDSL",
+ "vendor": "Soraoto",
  "name": "Example Echo",
  "license": {
   "copyright": "Copyright (c) 2026 puchinya",

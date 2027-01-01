@@ -356,12 +356,12 @@ async function offerSinger(page: Page) {
   const sha256 = createHash("sha256").update(pkg).digest("hex");
   const offer = {
     id: "soraoto.example.singer", name: "example-singer", displayName: "Example Singer", descriptions: { en: "Example offered singing plugin" },
-    category: "vocal", kind: "instrument", format: "soraotoplug", author: "soraotoDSL", version: "0.1.0",
+    category: "vocal", kind: "instrument", format: "soraotoplug", author: "Soraoto", version: "0.1.0",
     license: "MIT", keywords: ["vocal"], size: pkg.length, sha256,
     source: { source: "github-release", repo: "puchinya/example-singer", tag: "v0.1.0", asset: "singer.soraotoplug" },
     manual: "diffsinger",
   };
-  const marketplace = { name: "soraoto-official", owner: { name: "soraotoDSL", url: "https://github.com/puchinya/soraoto_dsl" }, plugins: [offer] };
+  const marketplace = { name: "soraoto-official", owner: { name: "Soraoto", url: "https://github.com/puchinya/soraoto_dsl" }, plugins: [offer] };
   await page.route("**/plugins/marketplace.json", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(marketplace) }));
   await page.route(`**/plugins/marketplace/${sha256}`, (r) => {
     hits.push(sha256);

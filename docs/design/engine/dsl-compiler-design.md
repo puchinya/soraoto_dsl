@@ -1,6 +1,6 @@
 # DSLコンパイラ設計
 
-- 仕様: [soraotoDSL仕様](../../specs/soraotoDSL/README.md)、[再生エンジン仕様](../../specs/engine/playback-engine-spec.md)の§3
+- 仕様: [Soraoto DSL仕様](../../specs/soraotoDSL/README.md)、[再生エンジン仕様](../../specs/engine/playback-engine-spec.md)の§3
 - 対応する範囲と既知の不足: [Web Playerの対応範囲](../../../web-player/docs/specs/reference-player-profile.md)
 - 実装: `engine/compiler/`
 

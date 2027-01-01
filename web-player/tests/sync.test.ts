@@ -333,14 +333,14 @@ const uses = (title: string, ...names: string[]) => song(title, names.map((n) =>
 test("a song gets a folder with its first audio file", async () => {
   const drive = new FakeDrive(), a = await device(drive), b = await device(drive);
   await a.library.addSong(uses("夏の歌", "声.wv")); await a.library.addSong(song("Other")); await settle(drive, a, b);
-  assert.deepStrictEqual(seen(drive), ["soraotoDSL/Other.soraoto", "soraotoDSL/夏の歌.soraoto"]);
+  assert.deepStrictEqual(seen(drive), ["Soraoto/Other.soraoto", "Soraoto/夏の歌.soraoto"]);
   const file = drive.of("song").find((f) => f.name === "夏の歌.soraoto")!, long = `${"長い名前".repeat(28)}.flac`;
   await sound(a, a.one("夏の歌").id, "声.wv", "voice"); await sound(a, a.one("夏の歌").id, long, "long");
   await a.sync.look(); assert(a.sync.state.pending.has(`song:${a.one("夏の歌").id}`));
   await settle(drive, a, b);
   // The song itself is still the same file, with everything that was shared or remembered of it.
-  assert.deepStrictEqual(seen(drive), ["soraotoDSL/Other.soraoto", "soraotoDSL/夏の歌/audio/声.wv", `soraotoDSL/夏の歌/audio/${long}`, "soraotoDSL/夏の歌/夏の歌.soraoto"].sort());
-  assert.strictEqual(drive.path(file), "soraotoDSL/夏の歌/夏の歌.soraoto");
+  assert.deepStrictEqual(seen(drive), ["Soraoto/Other.soraoto", "Soraoto/夏の歌/audio/声.wv", `Soraoto/夏の歌/audio/${long}`, "Soraoto/夏の歌/夏の歌.soraoto"].sort());
+  assert.strictEqual(drive.path(file), "Soraoto/夏の歌/夏の歌.soraoto");
   assert.deepStrictEqual(await contents(b, "夏の歌"), { "audio/声.wv": "voice", [`audio/${long}`]: "long" });
   assert.deepStrictEqual(b.library.assetsOf(b.one("夏の歌").id).map(({ sampleRate, channels, frames }) => [sampleRate, channels, frames]), [[48000, 2, 480], [48000, 2, 480]]);
   // Nothing goes twice, and with nothing new only lists are read.
@@ -348,7 +348,7 @@ test("a song gets a folder with its first audio file", async () => {
   drive.asked = []; await a.run(); assert(drive.asked.every((r) => r === "GET /drive/v3/files"), drive.asked.join());
   // A new song begins in its folder.
   const row = await b.library.addSong(song("New")); await sound(b, row.id, "x.wv", "voice"); await settle(drive, b, a);
-  assert.deepStrictEqual(seen(drive).filter((p) => /New/.test(p)), ["soraotoDSL/New/New.soraoto", "soraotoDSL/New/audio/x.wv"]);
+  assert.deepStrictEqual(seen(drive).filter((p) => /New/.test(p)), ["Soraoto/New/New.soraoto", "Soraoto/New/audio/x.wv"]);
   assert.deepStrictEqual(await contents(a, "New"), { "audio/x.wv": "voice" });
 });
 
@@ -356,13 +356,13 @@ test("the folder follows the title, unless a person named it", async () => {
   const drive = new FakeDrive(), a = await device(drive), b = await device(drive);
   const row = await a.library.addSong(song("One")); await sound(a, row.id, "x.wv", "x"); await settle(drive, a, b);
   await b.edit("One", song("Two")); await settle(drive, b, a);
-  assert.deepStrictEqual(seen(drive), ["soraotoDSL/Two/Two.soraoto", "soraotoDSL/Two/audio/x.wv"]);
+  assert.deepStrictEqual(seen(drive), ["Soraoto/Two/Two.soraoto", "Soraoto/Two/audio/x.wv"]);
   drive.touch(drive.of("songFolder")[0], { name: "Mine" });
   await a.edit("Two", song("Three")); await settle(drive, a, b);
-  assert.deepStrictEqual(seen(drive), ["soraotoDSL/Mine/Three.soraoto", "soraotoDSL/Mine/audio/x.wv"]);
+  assert.deepStrictEqual(seen(drive), ["Soraoto/Mine/Three.soraoto", "Soraoto/Mine/audio/x.wv"]);
   // The folder stays when the last file goes.
   await a.library.dropAsset(a.library.assetsOf(row.id)[0]); await settle(drive, a, b);
-  assert.deepStrictEqual([seen(drive), await contents(b, "Three")], [["soraotoDSL/Mine/Three.soraoto"], {}]);
+  assert.deepStrictEqual([seen(drive), await contents(b, "Three")], [["Soraoto/Mine/Three.soraoto"], {}]);
 });
 
 test("audio files go to the trash and come back with their song", async () => {
@@ -371,7 +371,7 @@ test("audio files go to the trash and come back with their song", async () => {
   await b.library.trash("songs", b.one("One")); await settle(drive, b, a);
   assert.deepStrictEqual([seen(drive), a.library.shelf.assets.length, b.library.shelf.assets.length], [[], 2, 2]);
   await a.library.restore("songs", a.library.song(row.id)!); await settle(drive, a, b);
-  assert.deepStrictEqual([seen(drive), await contents(b, "One")], [["soraotoDSL/One/One.soraoto", "soraotoDSL/One/audio/x.wv", "soraotoDSL/One/audio/y.wv"], { "audio/x.wv": "x", "audio/y.wv": "y" }]);
+  assert.deepStrictEqual([seen(drive), await contents(b, "One")], [["Soraoto/One/One.soraoto", "Soraoto/One/audio/x.wv", "Soraoto/One/audio/y.wv"], { "audio/x.wv": "x", "audio/y.wv": "y" }]);
   await b.library.erase("songs", b.one("One")); await settle(drive, b, a);
   assert.deepStrictEqual([seen(drive), a.live().length, b.library.shelf.assets.length], [[], 0, 0]);
   assert(drive.trashed(drive.of("songFolder")[0]));
@@ -387,10 +387,10 @@ test("a person removes audio files in Google Drive", async () => {
   await settle(drive, b, a);
   // What the song plays comes back, and the rest is gone everywhere.
   for (const d of [a, b]) assert.deepStrictEqual(await contents(d, "One"), { "audio/used.wv": "u" });
-  assert.deepStrictEqual(seen(drive), ["soraotoDSL/One/One.soraoto", "soraotoDSL/One/audio/used.wv"]);
+  assert.deepStrictEqual(seen(drive), ["Soraoto/One/One.soraoto", "Soraoto/One/audio/used.wv"]);
   // Here the user was asked, so it goes although the song names it.
   await a.library.dropAsset(a.library.assetsOf(row.id)[0]); await settle(drive, a, b);
-  assert.deepStrictEqual([await contents(b, "One"), seen(drive)], [{}, ["soraotoDSL/One/One.soraoto"]]);
+  assert.deepStrictEqual([await contents(b, "One"), seen(drive)], [{}, ["Soraoto/One/One.soraoto"]]);
   // A file whose content was changed there is not taken, and does not hold the rest up.
   await sound(a, row.id, "z.wv", "z"); await a.run(); drive.of("asset").find((f) => f.name === "z.wv")!.body = new Blob(["other"]);
   await b.run(); await b.run();

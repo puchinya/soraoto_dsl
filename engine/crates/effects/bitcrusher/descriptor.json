@@ -2,7 +2,7 @@
  "abi_major": 1,
  "abi_minor": 0,
  "id": "soraoto.fx.bitcrusher",
- "vendor": "soraoto",
+ "vendor": "Soraoto",
  "name": "Bitcrusher",
  "description": "Lowers the resolution and the sample rate on purpose, for the rough sound of old samplers and games. For drums, synths and fills.",
  "categories": [],

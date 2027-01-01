@@ -150,7 +150,7 @@ test("Ogg Opus", () => {
   const frames = 48000 * 3 + 123, preSkip = 312, packets = Array.from({ length: 160 }, (_, i) => ({ data: new Uint8Array([0, 254, 255, 256, 510, 900][i % 6]).fill(i), samples: 960 }));
   const p = pages(mux(packets, { channels: 2, preSkip, frames, tags: { TITLE: "曲", ARTIST: "作者" } })), [head] = p[0].packets, last = p.at(-1)!;
   assert.deepStrictEqual([p[0].flags, text(head, 0, 8), head[9], head[10] + 256 * head[11]], [2, "OpusHead", 2, preSkip]);
-  assert(Buffer.from(p[1].packets[0]).toString().includes("\x0a\0\0\0soraotoDSL\x02\0\0\0\x09\0\0\0TITLE=曲\x0d\0\0\0ARTIST=作者") && p[1].packets.length === 1, "OpusTags");
+  assert(Buffer.from(p[1].packets[0]).toString().includes("\x07\0\0\0Soraoto\x02\0\0\0\x09\0\0\0TITLE=曲\x0d\0\0\0ARTIST=作者") && p[1].packets.length === 1, "OpusTags");
   assert(p.every((x, i) => x.sequence === i), "page numbers are consecutive");
   assert(last.flags === 4 && p.slice(1, -1).every((x) => x.flags === 0), "the end of the stream is marked once");
   assert.strictEqual(last.granule, preSkip + frames, "the length of the file is that of the audio");

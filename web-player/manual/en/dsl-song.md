@@ -1,6 +1,6 @@
 # How to write the form of a song
 
-A song in soraotoDSL is a list of song settings, tracks, sections and an arrangement. Look at the whole first, then at the parts.
+A song in Soraoto DSL is a list of song settings, tracks, sections and an arrangement. Look at the whole first, then at the parts.
 
 ## The whole {#form}
 

@@ -2,7 +2,7 @@
 
 <img src="site/public/icon.svg" alt="" width="96" height="96">
 
-# soraoto
+# Soraoto
 
 **画面でも文字でも作れる、ブラウザで動く音楽制作アプリ**
 
@@ -15,7 +15,7 @@
 
 </div>
 
-soraotoは、曲をテキストで書くための言語**soraotoDSL**と、それを編集、再生するブラウザ用のDAW**Web Player**です。再生エンジンと音源も、このリポジトリで開発しています。
+Soraotoは、曲をテキストで書くための言語**Soraoto DSL**と、それを編集、再生するブラウザ用のDAW**Web Player**です。再生エンジンと音源も、このリポジトリで開発しています。
 
 > [!NOTE]
 > 開発中で、まだリリースしていません。言語、Plugin ABI、エンジンは変わることがあります。
@@ -79,7 +79,7 @@ npm run dev
 | 知りたいこと | 文書 |
 |---|---|
 | アプリの使い方 | [マニュアル](web-player/manual/ja/can-do.md) |
-| 言語とPlugin ABI | [soraotoDSL仕様](docs/specs/soraotoDSL/README.md) |
+| 言語とPlugin ABI | [Soraoto DSL仕様](docs/specs/soraotoDSL/README.md) |
 | 再生エンジンの動作 | [再生エンジン仕様](docs/specs/engine/playback-engine-spec.md) |
 | 音源とエフェクト | [プラグインの製品仕様](docs/specs/plugins/README.md) |
 | 画面、操作、書き出し | [Web Playerの仕様](web-player/docs/specs/README.md) |

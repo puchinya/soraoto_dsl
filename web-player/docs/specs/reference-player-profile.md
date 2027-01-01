@@ -4,7 +4,7 @@
 
 対象は次のとおり。
 
-- 言語: soraotoDSL Draft v0.5
+- 言語: Soraoto DSL Draft v0.5
 - Plugin ABI: `1.0`
 
 2つは独立しており、1つを変えても、ほかが自動的に変わることはない。

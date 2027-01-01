@@ -2,7 +2,7 @@
  "abi_major": 1,
  "abi_minor": 0,
  "id": "soraoto.fx.compressor",
- "vendor": "soraoto",
+ "vendor": "Soraoto",
  "name": "Compressor",
  "description": "Turns down what is louder than a threshold, so that loud and quiet parts come closer. It can listen to another track.",
  "categories": [],

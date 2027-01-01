@@ -4,7 +4,7 @@ In a browser with WebMCP, the AI agent that you use can read the open song, exam
 
 ## See if you can use it {#check}
 
-WebMCP is a new way for a page to offer its functions to an AI agent. You need a browser that supports it and an AI agent that works in that browser. Without them, nothing about soraoto changes. soraoto has no AI of its own.
+WebMCP is a new way for a page to offer its functions to an AI agent. You need a browser that supports it and an AI agent that works in that browser. Without them, nothing about Soraoto changes. Soraoto has no AI of its own.
 
 ## Browsers that support it {#browsers}
 
@@ -12,12 +12,12 @@ This is the state in December 2026. WebMCP is new, so it may change.
 
 | Browser | State |
 |---|---|
-| Chrome 149 or later | Works as a feature on trial. The public site of soraoto needs no setting |
+| Chrome 149 or later | Works as a feature on trial. The public site of Soraoto needs no setting |
 | The browser inside the ChatGPT desktop app | Supported. ChatGPT calls it “site tools”, and it depends on your account |
-| Edge 150 or later | On trial. Not tested with soraoto |
+| Edge 150 or later | On trial. Not tested with Soraoto |
 | Firefox, Safari | Not supported |
 
-In Chrome, you also need an AI agent that can use WebMCP tools. In the ChatGPT app, ChatGPT is that agent. With soraoto, we have only tested that the tools can be called in Chrome.
+In Chrome, you also need an AI agent that can use WebMCP tools. In the ChatGPT app, ChatGPT is that agent. With Soraoto, we have only tested that the tools can be called in Chrome.
 
 For the latest state, see the pages of [Chrome](https://developer.chrome.com/docs/ai/webmcp) and [ChatGPT](https://help.openai.com/en/articles/20001423-using-site-tools-in-the-chatgpt-desktop-app).
 

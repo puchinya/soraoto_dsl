@@ -5,17 +5,17 @@ Last revised: 2026-12-26
 
 ## Scope
 
-These terms apply to the soraoto web app and its optional Google Drive integration.
+These terms apply to the Soraoto web app and its optional Google Drive integration.
 
 ## Your content and rights
 
-Rights in songs and other content that you create remain with you or their rightful owners, and so do rights in the audio and MIDI files that you export. Using soraoto gives the operator no right to collect or use them.
+Rights in songs and other content that you create remain with you or their rightful owners, and so do rights in the audio and MIDI files that you export. Using Soraoto gives the operator no right to collect or use them.
 
 You are responsible for having the rights needed to create, edit, store and share your content, for keeping the backups you need, and for your choices to delete or share it. Works and material of others remain subject to their rights.
 
 ## Acceptable use
 
-Do not use soraoto for unlawful purposes, to infringe the rights of others, to access systems or data without authorization, or to deliberately interfere with the service or its security.
+Do not use Soraoto for unlawful purposes, to infringe the rights of others, to access systems or data without authorization, or to deliberately interfere with the service or its security.
 
 ## Third-party services
 

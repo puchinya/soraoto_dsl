@@ -1,6 +1,6 @@
 # Your first song 2: Chords and bass
 
-Choose four chords, and let soraoto make a piano part and a bass from them.
+Choose four chords, and let Soraoto make a piano part and a bass from them.
 
 ## Enter the chords {#chords}
 

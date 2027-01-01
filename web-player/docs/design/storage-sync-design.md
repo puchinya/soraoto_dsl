@@ -7,7 +7,7 @@
 
 IndexedDBの`soraoto`に、次の表を持つ。開けないか、最初の読み込みに失敗したら、同じ形のメモリの表を使い、元の表には触らない。
 
-ブラウザは、壊れた保存領域を空に作り直すことがある。`onupgradeneeded`の`oldVersion`が0で、`localStorage`の`soraotoDSL.storage`に印があれば、なくなったと判断する。印は、曲ができるまで`lost`、それ以外は`used`である。`navigator.storage.persist()`は、Firefoxが利用者に確かめるため、最初に曲を保存したときに呼ぶ。
+ブラウザは、壊れた保存領域を空に作り直すことがある。`onupgradeneeded`の`oldVersion`が0で、`localStorage`の`soraoto.storage`に印があれば、なくなったと判断する。印は、曲ができるまで`lost`、それ以外は`used`である。`navigator.storage.persist()`は、Firefoxが利用者に確かめるため、最初に曲を保存したときに呼ぶ。
 
 | 表 | 内容 |
 |---|---|

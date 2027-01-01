@@ -1,6 +1,6 @@
 # コンパイル時のComponent
 
-**soraotoDSL:** Draft v0.5  
+**Soraoto DSL:** Draft v0.5  
 **状態:** 規範  
 **最上位:** `../soraotoDSL.md`
 
@@ -786,7 +786,7 @@ DOM
 host mutable project state
 ```
 
-Component Model の Canonical ABI が language binding を担当し、soraotoDSL 独自 linear-memory ABI は定義しない。
+Component Model の Canonical ABI が language binding を担当し、Soraoto DSL 独自 linear-memory ABI は定義しない。
 
 Component binary は `soraoto:component@1.0.0/component` world に適合しなければならず、追加 required import を持つ Component は load error。
 
@@ -797,7 +797,7 @@ the default ungated WebAssembly Component Model feature set
 adopted by the WASI 0.2.0 Developer Preview
 ```
 
-これは**Component Modelの機能**を固定するもので、WASIのAPIを固定するものではない。soraoto Component ABI 1.0は、`wasi:*`のインターフェースをimportしない。
+これは**Component Modelの機能**を固定するもので、WASIのAPIを固定するものではない。Soraoto Component ABI 1.0は、`wasi:*`のインターフェースをimportしない。
 
 Hostや実行環境は、上位の集合としてWASI 0.3/0.3.1以降を実装してよい。ただし、`soraoto:component@1.0.0`のComponentは、0.2より後に採用された機能や、条件付きの機能を必要とせずに検査を通らなければならない。
 
@@ -815,7 +815,7 @@ component threads
 
 を使用しない。
 
-したがって、実行環境がWASI 0.3/0.3.1の追加に対応しても、soraoto Componentの意味や呼び出しの識別(§21.8)は変わらない。
+したがって、実行環境がWASI 0.3/0.3.1の追加に対応しても、Soraoto Componentの意味や呼び出しの識別(§21.8)は変わらない。
 
 ## 21.3 JavaScript Component ABI
 

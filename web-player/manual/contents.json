@@ -202,7 +202,7 @@
               "文字",
               "テキスト",
               "コード",
-              "soraotoDSL",
+              "Soraoto DSL",
               "言語",
               "文法",
               "プログラミング"
@@ -210,7 +210,7 @@
             "en": [
               "text",
               "code",
-              "soraotoDSL",
+              "Soraoto DSL",
               "language",
               "syntax",
               "programming"
@@ -2025,8 +2025,8 @@
     {
       "id": "dsl",
       "title": {
-        "ja": "soraotoDSL入門",
-        "en": "soraotoDSL basics"
+        "ja": "Soraoto DSL入門",
+        "en": "Soraoto DSL basics"
       },
       "pages": [
         {
@@ -2172,8 +2172,8 @@
     {
       "id": "language",
       "title": {
-        "ja": "soraotoDSLリファレンス",
-        "en": "soraotoDSL reference"
+        "ja": "Soraoto DSLリファレンス",
+        "en": "Soraoto DSL reference"
       },
       "pages": [
         {
@@ -2187,7 +2187,7 @@
               "読み方",
               "構文",
               "全体",
-              "soraotoDSL",
+              "Soraoto DSL",
               "言語仕様"
             ],
             "en": [

@@ -1,6 +1,6 @@
 # Pluginの設定 / プリセット / サービス
 
-**soraotoDSL:** Draft v0.5  
+**Soraoto DSL:** Draft v0.5  
 **状態:** 規範  
 **最上位:** `../soraotoDSL.md`
 
@@ -94,7 +94,7 @@ StateType         -> preset_type
 FileName          -> source_file_name
 ```
 
-Hostの手元の絶対ファイルパスは、soraotoのプリセットの永続的な識別では**なく**、移植可能な`SoraotoPresetV1`へ書かない。ネイティブのプリセットのブリッジがそのようなパスを公開しても、Hostの手元の取り込みのメタデータにとどめる。
+Hostの手元の絶対ファイルパスは、Soraotoのプリセットの永続的な識別では**なく**、移植可能な`SoraotoPresetV1`へ書かない。ネイティブのプリセットのブリッジがそのようなパスを公開しても、Hostの手元の取り込みのメタデータにとどめる。
 
 ## 30.5 Pluginの設定の適用
 
@@ -652,9 +652,9 @@ minimum delay >= 1 sample
 
 ## 31.14 VST級の機能の対応範囲
 
-soraoto WASM Plugin ABI 1.0 の機能対応:
+Soraoto WASM Plugin ABI 1.0 の機能対応:
 
-| ネイティブのプラグインの機能 | soraoto ABI 1.0 |
+| ネイティブのプラグインの機能 | Soraoto ABI 1.0 |
 |---|---|
 | 音声の音源 / エフェクト / 生成器 | Pluginの種類 + 音声/イベントのbus |
 | 複数の入出力 / 動的な入出力 | descriptor + 安全な時点の再走査 |
@@ -735,18 +735,18 @@ VST 3.8.1
 published 2026-08-11
 ```
 
-soraoto Plugin ABI 1.0は、**プラグインの動作と専用の画面の、機能としての同等性**を目標とする。バイナリ、COM/インターフェース、パッケージの配置、ソースのAPIについて、VST3との互換性は**主張しない**。
+Soraoto Plugin ABI 1.0は、**プラグインの動作と専用の画面の、機能としての同等性**を目標とする。バイナリ、COM/インターフェース、パッケージの配置、ソースのAPIについて、VST3との互換性は**主張しない**。
 
 ### 構造の対応
 
 ```text
 VST IComponent / IAudioProcessor
     ->
-soraoto Plugin process plane + lifecycle exports
+Soraoto Plugin process plane + lifecycle exports
 
 VST IEditController
     ->
-soraoto Plugin control plane + editor instance (§70.3)
+Soraoto Plugin control plane + editor instance (§70.3)
 
 VST processor/controller state synchronization
     ->
@@ -804,7 +804,7 @@ SoraotoProcessBlockV1 / SoraotoProcessContextV1
 
 ### 部品が1つであることの違い
 
-VST3は、音声の処理部と編集用コントローラーを分けてよく、処理部に`kDistributable`を付けられる。soraotoは、制御と処理の面を分けた、1つの論理的なPluginの実体を使う。
+VST3は、音声の処理部と編集用コントローラーを分けてよく、処理部に`kDistributable`を付けられる。Soraotoは、制御と処理の面を分けた、1つの論理的なPluginの実体を使う。
 
 したがって、VSTの次の構造上の仕組みがないことは、**機能の不足ではない**。
 
@@ -828,7 +828,7 @@ distributable declaration
 
 ### 専用の画面の対応
 
-| VST 3 | soraoto |
+| VST 3 | Soraoto |
 |---|---|
 | 独自の画面、埋め込み | 宣言言語(§69)と`canvas`(§70.9) |
 | 大きさの変更、表示の倍率 | `size`(§69.3)、`resize`(§70.9) |
@@ -845,7 +845,7 @@ OSのウィンドウとGPUの直接の利用、3D、シェーダーは対象外�
 
 ### プラットフォームと入れ物で除くもの
 
-次は、soraoto Pluginの意味のABIではなく、Hostとプラットフォームの統合である。
+次は、Soraoto Pluginの意味のABIではなく、Hostとプラットフォームの統合である。
 
 ```text
 native VST3 binary loading
@@ -854,7 +854,7 @@ native code signing/notarization
 iOS Inter-App Audio application embedding
 ```
 
-これらは、External Plugin AdapterやHostの裏側で実装してよく、soraotoのProject IRを変えない。
+これらは、External Plugin AdapterやHostの裏側で実装してよく、SoraotoのProject IRを変えない。
 
 ### 同等性の閉包の規則
 
@@ -863,12 +863,12 @@ iOS Inter-App Audio application embedding
 ```text
 externally observable plug-in behavior
     must map to:
-        a soraoto ABI feature
+        a Soraoto ABI feature
         a standard processor/Host service
         or an explicit External Plugin Adapter boundary
 ```
 
-今後の確認で、VST3 3.8.1の機能がどの分類にも当てはまらないと分かったら、それは実装の選択ではなく、**soraotoDSLの仕様の不具合**である。
+今後の確認で、VST3 3.8.1の機能がどの分類にも当てはまらないと分かったら、それは実装の選択ではなく、**Soraoto DSLの仕様の不具合**である。
 
 将来のVSTの版が、ABI 1.0を暗黙に拡張することはない。仕様の更新と、適合の一覧の改訂が必要である。
 
@@ -1046,7 +1046,7 @@ Hostは、trackの音符を時刻の順に見て、次の所で切る。
 
 # 49. MIDI / MPE / 汎用のイベント
 
-soraotoDSL内部のcanonical modelはMIDIではない。
+Soraoto DSL内部のcanonical modelはMIDIではない。
 
 ```text
 NoteEvent / PerformanceEvent
@@ -1181,7 +1181,7 @@ words stored in host-independent numeric UInt32 form
 unused words = 0
 ```
 
-対応付けがあれば、soraotoの正規の意味のイベントから、MIDI 2.0のNote On/Off、Per-Note Controller、Registered/Assignable Controller、Orchestral Articulationの属性へ変換してよい。
+対応付けがあれば、Soraotoの正規の意味のイベントから、MIDI 2.0のNote On/Off、Per-Note Controller、Registered/Assignable Controller、Orchestral Articulationの属性へ変換してよい。
 
 MIDI2のバイト列の直列化は、WASM PluginのABIに含まれない。
 
@@ -1395,7 +1395,7 @@ Hostは、グラフとPDCの時刻が正しくなるよう、出力のスケジ�
 
 ## 50.1 WASM Pluginの結び付け
 
-WASM Pluginは、soraotoDSLのネイティブの実行時の拡張である。
+WASM Pluginは、Soraoto DSLのネイティブの実行時の拡張である。
 
 ```text
 Performance/Event IR
@@ -1515,7 +1515,7 @@ NativePluginTargetV1 {
 }
 ```
 
-挙げたネイティブの形式は、裏側の対象の識別であり、soraotoDSLが定めるバイナリのABIではない。
+挙げたネイティブの形式は、裏側の対象の識別であり、Soraoto DSLが定めるバイナリのABIではない。
 
 Hostは、ネイティブの形式の一部だけに対応してよい。使えない形式を必要とするProjectは、読み込みまたはコンパイルを明示的に失敗させる。
 
@@ -1841,10 +1841,10 @@ loss_policy = error
 
 VST3の裏側は、`ExternalTargetV1(kind=native_plugin, format=vst3)`を、導入済みのネイティブのVST3 Pluginへ結び付けてよい。
 
-soraotoDSLは、VST3のバイナリのABIを宣言し直さない。裏側は、次を変換する責任を持つ。
+Soraoto DSLは、VST3のバイナリのABIを宣言し直さない。裏側は、次を変換する責任を持つ。
 
 ```text
-soraoto Audio/Event graph
+Soraoto Audio/Event graph
 Plugin state
 Parameter automation
 Units / Program Lists
@@ -1855,7 +1855,7 @@ Sidechain / Bus negotiation
 
 変換先は、ネイティブのVST3 APIとする。
 
-ベンダー固有のデータを次に閉じ込めるため、soraotoのProjectは移植可能なままである。
+ベンダー固有のデータを次に閉じ込めるため、SoraotoのProjectは移植可能なままである。
 
 ```text
 ExternalPluginAdapterV1
@@ -1874,7 +1874,7 @@ Draft v0.5 は第三者互換実装に必要な normative wire/semantic contract
 版の軸:
 
 ```text
-soraotoDSL Language:
+Soraoto DSL Language:
     Draft v0.5
 
 Component ABI:

@@ -1,4 +1,4 @@
-// The skill about soraotoDSL: every example compiles, and every answer is short enough for an agent.
+// The skill about Soraoto DSL: every example compiles, and every answer is short enough for an agent.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";

@@ -13,7 +13,7 @@
 
 | URL | 内容 |
 |---|---|
-| `/licenses/` | soraotoのライセンス |
+| `/licenses/` | Soraotoのライセンス |
 | `/third-party-licenses/` | 含まれるほかの方のソフトウェアと素材 |
 | `/terms/` | 利用規約 |
 | `/privacy/` | プライバシーポリシー |

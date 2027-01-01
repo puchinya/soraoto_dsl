@@ -1,6 +1,6 @@
 # 例 / 早見表
 
-**soraotoDSL:** Draft v0.5 / **状態:** 規範でない例 / **最上位:** `../docs/specs/soraotoDSL/soraotoDSL.md`
+**Soraoto DSL:** Draft v0.5 / **状態:** 規範でない例 / **最上位:** `../docs/specs/soraotoDSL/soraotoDSL.md`
 
 章番号は全仕様で共有し、`§N.M`参照はファイル境界を越えて有効。この文書は説明用で、規範の章と食い違うときは規範を優先する。
 
@@ -9,7 +9,7 @@
 # 56. 完全な例
 
 ```soraoto
-title: "soraotoDSL Example"
+title: "Soraoto DSL Example"
 tempo: 124
 meter: 4/4
 key: C.major

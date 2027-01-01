@@ -1,6 +1,6 @@
 # The grammar
 
-Every form of soraotoDSL in one fixed notation. The other pages are usually enough. Use this one to check an exact form, or to make a tool that handles soraotoDSL.
+Every form of Soraoto DSL in one fixed notation. The other pages are usually enough. Use this one to check an exact form, or to make a tool that handles Soraoto DSL.
 
 ## How to read it {#signs}
 

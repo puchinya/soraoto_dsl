@@ -70,7 +70,7 @@ export const library = await (async () => {
 })();
 /** Whether the browser made the database anew after this app had used one. The mark lies outside of the database, and stays until there are songs again. */
 function lostBefore(made: boolean, songs: boolean) {
-  const MARK = "soraotoDSL.storage";
+  const MARK = "soraoto.storage";
   try {
     const mark = localStorage.getItem(MARK), lost = !songs && (made ? mark !== null : mark === "lost");
     localStorage.setItem(MARK, lost ? "lost" : "used");

@@ -85,7 +85,7 @@ An `@`, a `!` or an octave outside a variable does not reach into it. Write them
 - After `{ … }`: for that part.
 - In `apply:` of a track: for all parts of the track.
 
-With `macro`, as for Push above, you give several steps one name. For macros that change notes one by one, see [Create a macro](make-macro.md). [Standard macros](standard-macros.md) has the ones that come with soraoto.
+With `macro`, as for Push above, you give several steps one name. For macros that change notes one by one, see [Create a macro](make-macro.md). [Standard macros](standard-macros.md) has the ones that come with Soraoto.
 
 ## All the rules {#reference}
 

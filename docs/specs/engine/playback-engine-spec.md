@@ -1,12 +1,12 @@
 # 再生エンジン仕様
 
-- 製品: soraoto 再生エンジン
+- 製品: Soraoto 再生エンジン
 - 関連: [Projectと音声の仕様](../soraotoDSL/spec/06-project-audio.md) / [Plugin ABI](../soraotoDSL/spec/04-realtime-abi.md) / [標準エフェクト仕様](../plugins/effects/standard-effects-spec.md)
 - 設計: [再生エンジン設計](../../design/engine/playback-engine-design.md)
 
 ## 1. 範囲と権限
 
-再生エンジンが外に約束する動作を定める。音の意味(グラフ、フェーダー、送り、オートメーション、Pluginのライフサイクル、ABI)は共通のsoraotoDSL仕様が定め、この文書は再定義しない。食い違うときは共通の仕様が優先する。
+再生エンジンが外に約束する動作を定める。音の意味(グラフ、フェーダー、送り、オートメーション、Pluginのライフサイクル、ABI)は共通のSoraoto DSL仕様が定め、この文書は再定義しない。食い違うときは共通の仕様が優先する。
 
 計算の方法、スレッド、メモリの配置、ビルドは[設計](../../design/engine/playback-engine-design.md)に書く。
 

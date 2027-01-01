@@ -239,7 +239,7 @@ export class Session {
     this.#set({ mode, ...(doing && { doing: { key: doing, values } }) });
     await this.#services.painted();
   }
-  get #title() { return this.#state.made?.song.title || "soraotoDSL"; }
+  get #title() { return this.#state.made?.song.title || "Soraoto"; }
   get #length() { return this.#state.made?.plan.length ?? 0; }
   /** What the track had before is silent while it is recorded. */
   #audible = (track: string) => !(this.#state.recording?.track === track && !this.#state.recording.ended) && (this.#state.solo.size ? this.#state.solo.has(track) : !this.#state.muted.has(track));
@@ -247,7 +247,7 @@ export class Session {
   check() {
     const cannotPlay = this.#services.player.unsupported();
     this.#set({ cannotPlay });
-    if (cannotPlay) console.error("soraotoDSL cannot play here", cannotPlay);
+    if (cannotPlay) console.error("Soraoto cannot play here", cannotPlay);
   }
 
   // The text
