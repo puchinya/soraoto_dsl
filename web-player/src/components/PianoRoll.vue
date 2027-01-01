@@ -151,6 +151,8 @@ const hit = (x: number, y: number) => notes.value.findLast((n) => n.pitch === pi
 function down(e: PointerEvent) {
   const s = roll.value!.spot(e);
   keyed.value = false;
+  // A finger on the keys plays, and one with a pen draws, however long it stays.
+  if (e.pointerType === "touch" && (s.area === "names" || (sings.value && tool.value !== "arrow"))) e.preventDefault();
   if (s.area === "names") { if (!e.button) keys(e, s.y); return; }
   if (e.button) return;
   if (pitched.value || tool.value === "scissors") return tool.value === "scissors" ? cutAt(e, s) : sketch(e, s);

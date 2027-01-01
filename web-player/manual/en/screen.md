@@ -102,6 +102,15 @@ Messages, such as finished exports, appear just above the buttons that switch th
 
 When you hold it on its side, the editor opens on top of the table. Tap :icon-close: **Hide the editor** to go back to the table.
 
+## Use your fingers {#touch}
+
+On a phone or tablet, touch and hold in place of a right-click. Wherever this manual says “right-click”, keep your finger there for a moment. The same menu opens.
+
+- If the finger moves meanwhile, it scrolls or moves what is under it.
+- The time to hold is the standard of the device. On Android, it follows the settings of the device.
+- The keys at the left of the piano roll, and the pencils, scissors and eraser for singing, open no menu. For the menu of a sung note, choose the arrow and hold.
+- The menu of a track also opens with :icon-dots: in **Sound and effects**, **Routing** and **Track settings** in the editor.
+
 ## More room on a phone {#phone}
 
 - Devices that can show the full screen: choose :icon-full: **Full screen** under :icon-dots: **More**. When you hold the phone on its side, it is in the top bar. The bars of the browser go away. Choose it again to go back.

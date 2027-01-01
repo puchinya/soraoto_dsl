@@ -14,7 +14,7 @@ You can [change the sound](sounds.md) at any time. For a track that plays record
 
 ![The menu that a right-click on the head of a track opens](../figures/en/track-menu.webp)
 
-Right-click the head of the track above the table. You can choose **Rename**, **Duplicate**, **Left**, **Right**, or delete the track.
+Right-click the head of the track above the table. You can choose **Rename**, **Duplicate**, **Left**, **Right**, or delete the track. The same menu opens with :icon-dots: in **Sound and effects**, **Routing** and **Track settings** in the editor. On a phone or tablet, [touch and hold](screen.md#touch) the head.
 
 The name of a track begins with a letter and has no spaces or signs.
 

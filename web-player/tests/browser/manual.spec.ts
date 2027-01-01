@@ -137,7 +137,7 @@ test("the steps of the first song lead to a WAV file", async ({ page }) => {
   // Drums
   await clip("Drums").click(); await button("With drums").click();
   const grid = page.getByRole("application", { name: "Drum grid" }), box = (await grid.boundingBox())!;
-  for (const [row, steps] of [[1, 9], [5, 13], [1, 3, 5, 7, 9, 11, 13, 15]].entries()) for (const step of steps) await page.mouse.click(box.x + 96 + (step - 0.5) * 14, box.y + 34 + (row + 0.5) * 26);
+  for (const [row, steps] of [[1, 9], [5, 13], [1, 3, 5, 7, 9, 11, 13, 15]].entries()) for (const step of steps) await page.mouse.click(box.x + 116 + (step - 0.5) * 14, box.y + 34 + (row + 0.5) * 26);
   await expect(editor(page)).toContainText(/Kick: x\.{7}x\.{7} /); await expect(editor(page)).toContainText(/Snare: \.{4}x\.{7}x\.{3} /); await expect(editor(page)).toContainText(/Hat: (x\.){8} /);
   await repeat("1");
   // Chords and bass

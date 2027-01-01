@@ -30,7 +30,7 @@ Choose it under **Hit to place** above the grid, then click a cell. To change a 
 ## Add or delete a drum {#lanes}
 
 - Add: choose it under **Add a drum** above the grid.
-- Delete: right-click the name of the drum and choose “Delete the row …”.
+- Delete: click :icon-dots: to the right of the name of the drum and choose “Delete the row …”. A right-click on the name opens the same menu.
 
 ## Make a fill {#fill}
 
