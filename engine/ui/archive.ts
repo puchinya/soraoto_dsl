@@ -128,8 +128,22 @@ async function listOf(zip: Blob): Promise<Listed[]> {
   } catch (e) { if (e instanceof RangeError) wrong(); throw e; }
   return out;
 }
-/** Never makes more than `size` bytes. */
-const inflated = (raw: Blob, size: number) => { let sum = 0; return new Response(raw.stream().pipeThrough(new DecompressionStream("deflate-raw")).pipeThrough(new TransformStream<Uint8Array, Uint8Array<ArrayBuffer>>({ transform(part, c) { if ((sum += part.length) > size) throw new TypeError("a file is larger than it says"); c.enqueue(part as Uint8Array<ArrayBuffer>); } }))).blob(); };
+/** Never makes more than `size` bytes. It goes on in small blobs, so that a large file needs neither one long stream into a blob nor its whole size in memory. */
+async function inflated(raw: Blob, size: number): Promise<Blob> {
+  const reader = raw.stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader(), blobs: Blob[] = [];
+  let sum = 0, parts: Uint8Array<ArrayBuffer>[] = [], held = 0;
+  const keep = () => { blobs.push(new Blob(parts)); parts = []; held = 0; };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if ((sum += value.length) > size) { void reader.cancel().catch(() => {}); throw new TypeError("it is larger than it says"); }
+    parts.push(value);
+    if ((held += value.length) >= PART) keep();
+  }
+  keep();
+  return new Blob(blobs);
+}
+const reasonOf = (e: unknown) => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
 
 /** `resources` and `renderer` have the files of these folders by their path in them. */
 export interface PluginPackage { code: Blob; resources: Map<string, Blob>; renderer: Map<string, Blob> }
@@ -150,8 +164,8 @@ export async function openPackage(zip: Blob): Promise<PluginPackage> {
     if (f.flags & 1 || (f.method !== 0 && f.method !== 8)) wrong(`${f.path} is packed in another way`);
     if (f.method ? f.size > MOST_RATIO * Math.max(1, f.packed) : f.size !== f.packed) wrong(`${f.path} has the wrong size`);
     if (f.path === "plugin.wasm" && f.size > MOST_CODE) wrong("the plugin is too large");
-    const raw = await f.raw().catch(() => wrong(`${f.path} is cut off`)), body = f.method ? await inflated(raw, f.size).catch(() => wrong(`${f.path} is broken`)) : raw;
-    if (body.size !== f.size) wrong(`${f.path} is broken`);
+    const raw = await f.raw().catch((e) => wrong(`${f.path} is cut off (${reasonOf(e)})`)), body = f.method ? await inflated(raw, f.size).catch((e) => wrong(`${f.path} cannot be unpacked (${reasonOf(e)})`)) : raw;
+    if (body.size !== f.size) wrong(`${f.path} is broken (${body.size} of ${f.size} bytes)`);
     if (f.path === "plugin.wasm") code = body; else folders[parts[0]].set(f.path.slice(parts[0].length + 1), body);
   }
   if (renderer.size && !renderer.has("main.js")) wrong("there is no renderer/main.js");

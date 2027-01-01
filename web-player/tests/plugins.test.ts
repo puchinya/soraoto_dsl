@@ -7,7 +7,7 @@ import type { Catalog } from "../../engine/compiler/index.ts";
 import { parse } from "../../engine/compiler/parser.ts";
 import { decode, encode } from "../../engine/host/cbor.ts";
 import { checkedDescriptor } from "../../engine/host/engine.ts";
-import { crcOf, pack } from "../../engine/ui/archive.ts";
+import { crcOf, openPackage, pack } from "../../engine/ui/archive.ts";
 import { catalog } from "../scripts/songs.ts";
 import { type Database, memoryDatabase } from "../src/core/database.ts";
 import { Bodies, addToSlot, hashOf } from "../src/core/plugin/bodies.ts";
@@ -120,7 +120,19 @@ test("a compressed package is kept so that its files can be read in parts, and o
   const packed = async (body: Uint8Array, says = body.length) => { const raw = deflateRawSync(body), z = Buffer.from(await (await zip({ "plugin.wasm": blob(SKETCH), "resources/m.bin": blob(raw) })).arrayBuffer()), last = z.lastIndexOf(Buffer.from([0x50, 0x4b, 1, 2])), head = z.readUInt32LE(last + 42), crc = await crcOf(blob(body)); for (const [at, m, c, s] of [[last, 10, 16, 24], [head, 8, 14, 22]]) { z.writeUInt16LE(8, at + m); z.writeUInt32LE(crc, at + c); z.writeUInt32LE(says, at + s); } return blob(z); };
   const s = setUp(), text = new TextEncoder().encode("model ".repeat(500) + Math.random()), found = await s.plugins.check(await packed(text));
   await s.plugins.install(found); assert.deepEqual(new Uint8Array(await (await s.plugins.installed(ID)).resources.get("m.bin")!.arrayBuffer()), text);
-  await assert.rejects(s.plugins.check(await packed(new Uint8Array(1 << 20))), /wrong size/); await assert.rejects(s.plugins.check(await packed(text, 100)), /broken/);
+  await assert.rejects(s.plugins.check(await packed(new Uint8Array(1 << 20))), /wrong size/); await assert.rejects(s.plugins.check(await packed(text, 100)), /cannot be unpacked .*larger than it says/);
+});
+
+test("a package that the browser cannot unpack tells why, and the version before stays", async () => {
+  const s = setUp(), code = blob(SKETCH), text = new Uint8Array(9 << 20).map((_, i) => i * 7 + (i >> 9)), body = new Blob([deflateRawSync(text)]);
+  const packed = pack([{ path: "plugin.wasm", body: code, crc: await crcOf(code) }, { path: "resources/large.bin", body, crc: await crcOf(blob(text)), size: text.length }]);
+  // A large file goes through several blobs, and is the same.
+  const { resources } = await openPackage(packed); assert.deepEqual(Buffer.compare(await resources.get("resources/large.bin".slice(10))!.bytes(), text), 0);
+  const was = await s.plugins.install(await s.plugins.check(await plugged())), Real = globalThis.DecompressionStream;
+  globalThis.DecompressionStream = class { readable = new ReadableStream({ start(c) { c.error(new RangeError("Out of memory")); } }); writable = new WritableStream(); } as unknown as typeof Real;
+  try { await assert.rejects(s.plugins.check(packed), /resources\/large\.bin cannot be unpacked \(RangeError: Out of memory\)/); } finally { globalThis.DecompressionStream = Real; }
+  assert.deepEqual(await s.plugins.all(), [was]); assert.ok(await s.bodies.get(was.sha256));
+  await s.plugins.check(packed);
 });
 
 test("an update keeps the files, and another vendor does not get them", async () => {
