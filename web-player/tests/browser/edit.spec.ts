@@ -552,10 +552,19 @@ test("a device that sends the event itself opens one menu", async ({ browser, br
   const context = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, locale: "en-US", userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36" });
   try {
     const page = await context.newPage(), touch = await context.newCDPSession(page), menu = page.getByRole("menu");
-    const hold = async (at: Locator, x: number, y: number) => { const b = (await at.boundingBox())!; await touch.send("Input.synthesizeTapGesture", { x: b.x + x, y: b.y + y, duration: 1200, gestureSourceType: "touch" }); await page.waitForTimeout(60); };
-    await page.addInitScript(() => { (window as any).asked = 0; addEventListener("contextmenu", () => { (window as any).asked++; }, true); });
+    // The touch screen that the browser plays, as in its phone view. On the Linux of CI, `synthesizeTapGesture` opened no menu.
+    // `tap` and `click` of Playwright do not go together with it, so it is on only while a finger holds.
+    const play = (enabled: boolean) => touch.send("Emulation.setEmitTouchEventsForMouse", { enabled, configuration: "mobile" });
+    const hold = async (at: Locator, x: number, y: number) => {
+      const b = (await at.boundingBox())!, finger = (type: "mousePressed" | "mouseReleased") => void touch.send("Input.emulateTouchFromMouseEvent", { type, x: Math.round(b.x + x), y: Math.round(b.y + y), button: "left", clickCount: 1 }).catch(() => {});
+      await page.evaluate(() => { (window as any).seen = []; }); await play(true);
+      finger("mousePressed");
+      await expect.poll(() => page.evaluate(() => (window as any).seen.join(" ")), "the device sends its own event").toMatch(/^pointerdown contextmenu/);
+      finger("mouseReleased"); await expect.poll(() => page.evaluate(() => (window as any).seen.join(" "))).toMatch(/touchend/); await page.waitForTimeout(400); await play(false);
+    }, asked = () => page.evaluate(() => (window as any).seen.filter((x: string) => x === "contextmenu").length);
+    await page.addInitScript(() => { (window as any).seen = []; for (const kind of ["pointerdown", "contextmenu", "pointercancel", "touchend", "touchcancel", "click"]) addEventListener(kind, (e) => { if (e.isTrusted || kind === "contextmenu") (window as any).seen.push(kind); }, true); });
     await page.goto("./"); await page.locator("#newSong").click(); await expect(clip(page, "A/Keys")).toBeVisible();
-    await hold(clip(page, "A/Keys"), 20, 12); await expect(menu).toHaveCount(1); expect(await page.evaluate(() => (window as any).asked)).toBe(1); await page.keyboard.press("Escape");
+    await hold(clip(page, "A/Keys"), 20, 12); await expect(menu).toHaveCount(1); expect(await asked()).toBe(1); await page.keyboard.press("Escape");
     await clip(page, "A/Keys").tap(); await button(page, "With notes").tap(); const roll = page.getByRole("application", { name: "Piano roll" }), empty = await text(page);
     await hold(roll, 150, 160); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape"); expect(await text(page)).toBe(empty);
     await hold(roll, 15, 160); await expect(menu).toHaveCount(0);
