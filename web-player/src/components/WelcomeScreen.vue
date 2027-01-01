@@ -11,6 +11,7 @@ import IconButton from "./IconButton.vue";
 import LegalLinks from "./LegalLinks.vue";
 import ShapePicture from "./ShapePicture.vue";
 import { useActions } from "./actions.ts";
+import { isSafari } from "./browser.ts";
 import { introductionUrl, legalUrl } from "./legal.ts";
 import { ago } from "./words.ts";
 
@@ -18,6 +19,7 @@ const { t, locale } = useI18n(), desk = useDesk(), files = useLibrary(), actions
 const songs = computed(() => files.shelf.songs.filter((s) => !s.gone).sort((a, b) => b.changed - a.changed)), samples = computed(() => files.open.samples ?? []), categories = computed(() => [...new Set(samples.value.map((s) => s.category))]);
 onMounted(() => first.value?.focus({ preventScroll: true }));
 const signedOut = computed(() => files.sync.mode === "off" || files.sync.mode === "again");
+const safari = isSafari(navigator.userAgent, (navigator as { standalone?: boolean }).standalone === true || matchMedia("(display-mode: standalone)").matches);
 /** What changed in this version. The earlier ones are only on the server. */
 const latest = computed(() => __LATEST__[locale.value === "ja" ? "ja" : "en"]), day = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: "long", timeZone: "UTC" }).format(new Date(latest.value.date)));
 onUnmounted(() => { desk.updated = false; });
@@ -37,6 +39,7 @@ async function fresh() { await actions.newSong(); desk.welcome = false; }
         <button type="button" @click="actions.pickFile()"><AppIcon name="import" /><span><b>{{ t("welcome.file") }}</b><small>{{ t("welcome.fileText") }}</small></span></button>
         <button id="welcomeHelp" type="button" @click="desk.help = 'quick-start'"><AppIcon name="help" /><span><b>{{ t("help.begin") }}</b><small>{{ t("help.beginText") }}</small></span></button>
         <button v-if="CLIENT" id="welcomeSync" type="button" :data-sync="files.sync.mode" @click="signedOut ? connect(true) : (desk.settings = 'sync')"><AppIcon name="cloud" /><span aria-live="polite"><b>{{ files.sync.mode === "off" ? t("sync.connect") : `${t("sync.drive")}: ${t(`syncMode.${files.sync.mode}`)}` }}</b><small>{{ t("welcome.syncText") }}</small></span></button>
+        <p v-if="CLIENT && files.sync.mode === 'off'" id="advice" class="advice"><AppIcon name="cloud" /><span><b>{{ t("welcome.advice") }}</b><template v-if="safari">{{ t("welcome.safari") }}</template>{{ t("welcome.lost") }}</span></p>
       </div>
       <div class="latest-head"><h2 id="latestTitle">{{ t("welcome.latest") }}</h2><a :href="legalUrl('changelog', locale)" target="_blank" rel="noopener">{{ t("welcome.past") }}<AppIcon name="outside" /></a></div>
       <section id="latest" class="latest" aria-labelledby="latestTitle">

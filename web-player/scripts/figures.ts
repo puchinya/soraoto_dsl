@@ -119,7 +119,8 @@ try {
 
     async function ofLessons() {
     await shot("app", { crop: { x: 0, y: 0, width: 1280, height: 720 } });
-    await shot("quick-welcome", { crop: [page.locator(".starts"), cards.nth(7)], around: 14, marks: [[1, cards.nth(1), "inside"]] });
+    await cards.nth(7).scrollIntoViewIfNeeded(); await page.waitForTimeout(1500);
+    await shot("quick-welcome", { crop: [page.locator(".welcome h2").last(), cards.nth(7)], around: 14, marks: [[1, cards.nth(1), "inside"]] });
     await cards.nth(1).click(); await page.locator("[data-clip]").first().waitFor(); await list(false); await source(false);
     await shot("quick-play", { crop: { x: 0, y: 0, width: 1280, height: 300 }, marks: [[1, page.locator("#playBtn"), "bottom"], [2, page.locator("#stopBtn"), "bottom"], [3, page.locator(".lcd .tempo"), "bottom"]] });
 

@@ -4,6 +4,7 @@
 
 - New: The welcome screen now shows the latest update and the version number.
 - New: The first time you open Soraoto after an update, the welcome screen now appears even if you chose to open the last song.
+- New: While Google Drive is not connected, the welcome screen now tells you how to keep your songs safe.
 
 ## 0.1.0 (2027-01-01)
 
