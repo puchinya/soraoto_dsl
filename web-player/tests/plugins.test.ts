@@ -197,7 +197,7 @@ test("an offered plugin downloads on demand with progress, allows its trusted re
   // parseMarketplace validates marketplace.json cleanly and drops malformed entries.
   const market = parseMarketplace(JSON.parse(readFileSync(new URL("../public/plugins/marketplace.json", import.meta.url), "utf8")));
   assert.equal(market?.name, "soraoto-official");
-  assert.ok(market?.plugins.some((o) => o.id === "net.puchinya.soraoto.diff-singer"));
+  assert.ok(market?.plugins.some((o) => o.id === "soraoto.dsp.diff-singer"));
   const badMarket = parseMarketplace({
     name: "test", owner: { name: "Owner" },
     plugins: [null, { id: "../bad" }, { ...offer, source: "../escape.wasm" }, { ...offer, sha256: "short" }],
