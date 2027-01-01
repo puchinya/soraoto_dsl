@@ -47,4 +47,5 @@ Open DiffSinger under **User** and click **Add a file**, or add files from the D
 | `pitch_steps` | Pitch predictor inference steps (default `10`) |
 | `variance_steps` | Variance predictor inference steps (default `20`) |
 | `depth` | Shallow diffusion depth (when supported by the voicebank) |
+| `seed` | Take number. The same number sings the same way; another one sings the same notes a little differently (default `0`) |
 | `language` | Phonemizer language (`auto` detects from lyrics and voicebank dictionaries, or pick a specific language) |
