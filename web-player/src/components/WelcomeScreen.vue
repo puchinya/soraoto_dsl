@@ -24,7 +24,7 @@ async function fresh() { await actions.newSong(); desk.welcome = false; }
   <div class="welcome" role="dialog" :aria-modal="desk.help === null" :aria-label="t('welcome.title')" @keydown.esc="files.open.song && (desk.welcome = false)">
     <IconButton v-if="files.open.song" small icon="close" class="corner" :label="t('menu.close')" hint="Esc" @click="desk.welcome = false" />
     <div class="inner">
-      <h1><img src="/icons/icon.svg" alt="" width="44" height="44" />Soraoto</h1><p class="dim">{{ t("welcome.tagline") }}</p>
+      <h1><img src="/icons/icon.svg" alt="" width="44" height="44" />Soraoto</h1><p class="dim">{{ t("welcome.tagline") }}<br />{{ t("welcome.developing") }}</p>
       <p v-if="!files.shelf.safe" class="note" role="alert">{{ t("explorer.unsafe") }}</p>
       <p v-else-if="files.shelf.emptied && !files.shelf.songs.length" class="note" role="alert">{{ t("explorer.emptied") }}</p>
       <div class="starts">

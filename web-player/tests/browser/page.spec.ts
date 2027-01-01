@@ -60,6 +60,7 @@ test("the welcome screen, a sample that becomes a song, and the next visit", asy
   await expect(page.locator("[data-song]")).toHaveCount(1);
   await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
   leaving = true; await page.reload(); leaving = false;
+  await expect(page.locator(".welcome")).toContainText("Soraoto is still in development, so how it works may change without notice.");
   await page.locator(".card", { hasText: "Blue Lantern" }).first().click();
   await expect(page.locator("#tempo")).toHaveValue("90");
   // Nothing goes to another place, and only the language and the mark of the database are kept outside the database.
