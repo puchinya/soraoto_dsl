@@ -7,11 +7,11 @@ import { downloaded, exportButton, openExport } from "./export.ts";
 test.use({ actionTimeout: 8000 });
 
 const GOOGLE = `globalThis.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({ access_token: "key", expires_in: globalThis.SECONDS ?? 3600, scope: o.scope }), 50) }), hasGrantedAllScopes: () => true } } };`;
-async function google(context: BrowserContext, drive: FakeDrive, seen: string[], client = "test-client", key = "") {
+async function google(context: BrowserContext, drive: FakeDrive, seen: string[], client = "test-client", key = "", folder = "") {
   context.on("request", (r) => { const u = new URL(r.url()); if (u.hostname !== "localhost" && u.protocol.startsWith("http")) seen.push(`${r.isNavigationRequest() ? "" : new URL(r.frame().url()).pathname} ${u.origin}${u.pathname}`); });
-  await context.route(/^http:\/\/localhost:\d+\/((signin|pick)\.html)?$/, async (route) => { const response = await route.fetch(), body = await response.text(); await route.fulfill({ response, body: body.replace(/(name="google-client-id" content=")"/, `$1${client}"`).replace(/(name="google-api-key" content=")"/, `$1${key}"`) }); });
+  await context.route(/^http:\/\/localhost:\d+\/((signin|pick)\.html)?$/, async (route) => { const response = await route.fetch(), body = await response.text(); await route.fulfill({ response, body: body.replace(/(name="google-client-id" content=")"/, `$1${client}"`).replace(/(name="google-api-key" content=")"/, `$1${key}"`).replace(/(name="google-drive-folder" content=")[^"]*"/, `$1${folder}"`) }); });
   // Also in the page: the Service Worker may answer in the place of the server.
-  await context.addInitScript(([client, key]) => document.addEventListener("readystatechange", () => { document.querySelector('meta[name="google-client-id"]')?.setAttribute("content", client); document.querySelector('meta[name="google-api-key"]')?.setAttribute("content", key); }, { once: true }), [client, key]);
+  await context.addInitScript(([client, key, folder]) => document.addEventListener("readystatechange", () => { document.querySelector('meta[name="google-client-id"]')?.setAttribute("content", client); document.querySelector('meta[name="google-api-key"]')?.setAttribute("content", key); document.querySelector('meta[name="google-drive-folder"]')?.setAttribute("content", folder); }, { once: true }), [client, key, folder]);
   await context.route("https://accounts.google.com/gsi/client", (route) => route.fulfill({ contentType: "text/javascript", body: GOOGLE }));
   // The page that answers at once, and comes back.
   await context.route("https://accounts.google.com/o/oauth2/v2/auth?**", (route) => {
@@ -233,6 +233,17 @@ test("the folders of Google Drive open in the browser", async ({ page, context }
   await page.locator("#disconnect").click(); await expect(page.locator("#openFolder")).toBeDisabled();
 });
 
+test("the folder in Google Drive has the name that the build gives", async ({ page, context }) => {
+  const drive = new FakeDrive(); await google(context, drive, [], "test-client", "", "Soraoto-dev");
+  await page.goto("./"); await page.locator("#newSong").click(); await expect(page.locator(".welcome")).toHaveCount(0);
+  await connect(page); await expect.poll(() => drive.of("song").length).toBe(1); await mode(page, "synced");
+  expect(drive.path(drive.of("song")[0])).toMatch(/^Soraoto-dev\//);
+  await main(page).click(); const settings = page.locator("dialog.settings");
+  await expect(settings).toContainText("go to the folder “Soraoto-dev” in My Drive"); await expect(settings).toContainText("The folder “Soraoto-dev”"); await expect(settings).not.toContainText("“Soraoto”");
+  await page.keyboard.press("Escape");
+  const box = await openExport(page); await expect(box.getByLabel("Save to")).toContainText("“Exports” in “Soraoto-dev”"); await box.getByLabel("Save to").selectOption("drive"); await exportButton(page).click();
+  await expect(page.locator("#status")).toContainText("“Soraoto-dev/Exports”", { timeout: 30_000 }); expect(drive.path(drive.of("export")[0])).toMatch(/^Soraoto-dev\/Exports\//);
+});
 test("files come from Google Drive: not connected, connected, and after the key ended", async ({ page, context }) => {
   const drive = new FakeDrive(), seen: string[] = [], problems: string[] = []; page.on("pageerror", (e) => problems.push(e.message));
   drive.bring("Picked.soraoto", new Blob(['title: "Picked"\ntempo: 77\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 1 { A { c4:4 | } }'])); drive.bring("notes.pdf", new Blob(["x"])); drive.bring("sketch.wasm", new Blob([readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url))])); drive.bring("tone.wav", new Blob([wav()]));

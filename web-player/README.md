@@ -88,6 +88,12 @@ Google Driveのファイルを選べるようにするには、さらに次の�
 GOOGLE_CLIENT_ID=発行されたID GOOGLE_API_KEY=作ったキー npm run build
 ```
 
+マイドライブに作るフォルダーの名前は、環境変数`GOOGLE_DRIVE_FOLDER`で渡す。渡さなければ「Soraoto」になる。開発用では`Soraoto-dev`を渡し、本番のフォルダーと見分けられるようにする。公開のワークフローは、`dev.soraoto.app`にこの名前を渡している。名前を使うのは、フォルダーを作るときと画面の文だけである。アプリは作ったフォルダーを名前では探さないので、すでにあるフォルダーは、Google Driveで名前を変えてもそのまま使える。
+
+```bash
+GOOGLE_CLIENT_ID=開発用のID GOOGLE_API_KEY=開発用のキー GOOGLE_DRIVE_FOLDER=Soraoto-dev npm run dev
+```
+
 #### 本番用の審査
 
 求める権限は`drive.file`と`drive.appdata`だけで、どちらもGoogleの分類で[「非機密」](https://developers.google.com/workspace/drive/api/guides/api-specific-auth)である。ブランドの確認を受ける。機密や制限付きの権限のための審査は要らない。

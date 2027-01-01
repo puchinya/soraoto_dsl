@@ -1,4 +1,5 @@
 // Google Drive: songs and shared modules as files in a folder of the user, and the rest in the place of the app.
+import { DRIVE_FOLDER, PROJECT } from "./client.ts";
 import { type Asset, type Far, type FarAsset, type FarBody, type Item, type Kind, type Reading, type Remote, RemoteError, type Sending, type Trouble } from "./remote.ts";
 
 const API = "https://www.googleapis.com/drive/v3", UPLOAD = "https://www.googleapis.com/upload/drive/v3", FOLDER = "application/vnd.google-apps.folder";
@@ -49,6 +50,7 @@ function either(...signals: AbortSignal[]) {
 export class Drive implements Remote {
   #key: () => string | null;
   #fetch: typeof fetch;
+  #project: string;
   #folder: string | null = null;
   /** Where the exported audio goes. */
   #exports: string | null = null;
@@ -62,9 +64,9 @@ export class Drive implements Remote {
   assets: FarAsset[] = [];
   /** The folder of each song that has one, and the folder `audio` in it. */
   #songs = new Map<string, DriveFile>(); #audio = new Map<string, DriveFile>();
-  constructor(key: () => string | null, fetcher: typeof fetch = (...a) => fetch(...a)) { this.#key = key; this.#fetch = fetcher; }
+  constructor(key: () => string | null, fetcher: typeof fetch = (...a) => fetch(...a), project = PROJECT) { this.#key = key; this.#fetch = fetcher; this.#project = project; }
 
-  /** The address of the folder `Soraoto` for a person, or of the folder that a song lies in. Null while it is not known. */
+  /** The address of the folder of this app for a person, or of the folder that a song lies in. Null while it is not known. */
   place(song?: string) { const id = song === undefined ? this.#folder : this.#homes.get(song); return id ? `https://drive.google.com/drive/folders/${encodeURIComponent(id)}` : null; }
   /** The folder `audio` of a song, if it has one. */
   audioOf(song: string) { const f = this.#audio.get(song); return f && !f.trashed ? f.id : null; }
@@ -83,7 +85,8 @@ export class Drive implements Remote {
   }
   async #json<T>(url: string, init?: RequestInit) { return await (await this.#ask(url, init))!.json() as T; }
 
-  async account() { const { user } = await this.#json<{ user: { permissionId: string; emailAddress?: string } }>(`${API}/about?fields=user(permissionId,emailAddress)`); return { id: user.permissionId, mail: user.emailAddress ?? "" }; }
+  /** Google shows each project its own files only, so the same person in another project is another place. */
+  async account() { const { user } = await this.#json<{ user: { permissionId: string; emailAddress?: string } }>(`${API}/about?fields=user(permissionId,emailAddress)`); return { id: `${this.#project}/${user.permissionId}`, mail: user.emailAddress ?? "" }; }
   async #all(space: "drive" | "appDataFolder") {
     const out: DriveFile[] = [];
     for (let next = ""; ;) {
@@ -211,7 +214,7 @@ export class Drive implements Remote {
     if (!this.#ids.length) this.#ids = (await this.#json<{ ids: string[] }>(`${API}/files/generateIds?count=20&space=drive&fields=ids`)).ids;
     return this.#ids.pop()!;
   }
-  async #place() { if (!this.#looked) this.#find((await this.#all("drive")).filter(mine)); return (this.#folder ??= (await this.#json<{ id: string }>(`${API}/files?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Soraoto", mimeType: FOLDER, appProperties: { kind: "folder" } }) })).id); }
+  async #place() { if (!this.#looked) this.#find((await this.#all("drive")).filter(mine)); return (this.#folder ??= (await this.#json<{ id: string }>(`${API}/files?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: DRIVE_FOLDER, mimeType: FOLDER, appProperties: { kind: "folder" } }) })).id); }
   async #send(url: string, method: string, about: object, item: Item) {
     const line = `soraoto-${crypto.randomUUID()}`, type = hidden(item.kind) ? "application/json" : "text/plain";
     const body = `--${line}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(about)}\r\n--${line}\r\nContent-Type: ${type}; charset=UTF-8\r\n\r\n${item.text}\r\n--${line}--`;

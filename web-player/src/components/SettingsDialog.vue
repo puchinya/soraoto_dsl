@@ -6,7 +6,7 @@ import { choosesSink } from "../core/audio.ts";
 import { type Device, FIRST } from "../core/library.ts";
 import { type Keyboard, MidiKeys } from "../core/midi.ts";
 import { connect, disconnect, midi, sync } from "../core/page.ts";
-import { CLIENT } from "../core/sync/client.ts";
+import { CLIENT, DRIVE_FOLDER } from "../core/sync/client.ts";
 import { LANGUAGES, type Language, setLanguage } from "../i18n/index.ts";
 import { VIEWS, useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
@@ -96,11 +96,11 @@ const words = (keys: string) => keysIn(keysText(keys), { space: t("keys.space"),
             <h3>{{ t("sync.drive") }}</h3>
             <p v-if="!CLIENT" class="later">{{ t("sync.unready") }}</p>
             <template v-else>
-              <p class="later">{{ t("sync.about") }}</p>
+              <p class="later">{{ t("sync.about", { folder: DRIVE_FOLDER }) }}</p>
               <SettingRow :label="files.sync.mode === 'off' ? t('syncMode.off') : t(`syncMode.${files.sync.mode}`)" :note="syncNote">
                 <span class="da"><button v-if="files.sync.mode === 'off' || files.sync.mode === 'again'" id="connect" type="button" class="go" @click="connect()">{{ t(files.sync.mode === "off" ? "sync.connect" : "sync.again") }}</button><button v-else id="syncNow" type="button" :disabled="files.sync.mode === 'syncing'" @click="sync.run()">{{ t("sync.now") }}</button><button v-if="files.sync.mode !== 'off'" id="disconnect" type="button" @click="disconnect">{{ t("sync.leave") }}</button></span>
               </SettingRow>
-              <SettingRow :label="t('sync.folder')" :note="t('sync.folderNote')"><button id="openFolder" type="button" :disabled="!canOpen()" @click="openDrive()">{{ t("sync.openFolderDo") }}</button></SettingRow>
+              <SettingRow :label="t('sync.folder', { folder: DRIVE_FOLDER })" :note="t('sync.folderNote')"><button id="openFolder" type="button" :disabled="!canOpen()" @click="openDrive()">{{ t("sync.openFolderDo") }}</button></SettingRow>
               <SettingRow :label="t('sync.songs')" :note="t('sync.songsNote')" :on="files.device.syncSongs" @toggle="choose({ syncSongs: $event })" />
               <SettingRow :label="t('sync.plugins')" :note="t('sync.pluginsNote')" :on="files.device.syncPlugins" @toggle="choose({ syncPlugins: $event })" />
               <SettingRow :label="t('sync.servers')" :note="t('sync.serversNote')" :on="files.device.syncServers" @toggle="choose({ syncServers: $event })" />

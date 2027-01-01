@@ -14,11 +14,11 @@ import { catalog } from "../scripts/songs.ts";
 import { FakeDrive } from "./drive-fake.ts";
 
 const song = (title: string, more = "") => `title: "${title}"\ntempo: 120\n${more}`;
-async function device(drive: FakeDrive, { key = "key" as string | null, on = true, plugs = false } = {}) {
-  const db = memoryDatabase(), bodies = new Bodies(db), plugins = new Plugins(db, bodies, { catalog: async () => ({}), download: async () => assert.fail() }), library = new Library(db), both: string[] = [], logs: string[] = [], net = { online: true, key };
+async function device(drive: FakeDrive, { key = "key" as string | null, on = true, plugs = false, db = memoryDatabase(), project = "1" } = {}) {
+  const bodies = new Bodies(db), plugins = new Plugins(db, bodies, { catalog: async () => ({}), download: async () => assert.fail() }), library = new Library(db), both: string[] = [], logs: string[] = [], net = { online: true, key };
   await library.open();
   const computers = new Computers(db);
-  const sync = new Sync(library, bodies, plugins, new Drive(() => net.key, drive.fetch as typeof fetch), { flush: async () => {}, renamed: (a, b) => library.renameImports(a, b), both: (t) => { both.push(t); }, alone: async (f) => { await f(); return true; }, online: () => net.online, log: (e, v) => { logs.push(`${e} ${JSON.stringify(v)}`); } }, computers);
+  const sync = new Sync(library, bodies, plugins, new Drive(() => net.key, drive.fetch as typeof fetch, project), { flush: async () => {}, renamed: (a, b) => library.renameImports(a, b), both: (t) => { both.push(t); }, alone: async (f) => { await f(); return true; }, online: () => net.online, log: (e, v) => { logs.push(`${e} ${JSON.stringify(v)}`); } }, computers);
   if (on) await library.setDevice({ sync: true, syncPlugins: plugs });
   const live = () => library.shelf.songs.filter((s) => !s.gone);
   const run = async () => { if (key && !started) { started = true; sync.key = true; } await sync.run(); await sync.look(); };
@@ -136,7 +136,7 @@ test("a lost answer, an ended key, no space and no network", async () => {
   // The write arrives, and its answer does not.
   await a.edit("One", song("One", "// more\n"));
   const real = drive.fetch; let lost = 0;
-  const fragile = new Drive(() => "key", (async (u: string, i?: RequestInit) => { const r = await real(u, i); if (i?.method === "PATCH" && !lost++) throw new TypeError("network"); return r; }) as typeof fetch);
+  const fragile = new Drive(() => "key", (async (u: string, i?: RequestInit) => { const r = await real(u, i); if (i?.method === "PATCH" && !lost++) throw new TypeError("network"); return r; }) as typeof fetch, "1");
   const c = new Sync(a.library, a.bodies, a.plugins, fragile, { flush: async () => {}, renamed: async () => {}, both: () => assert.fail("no conflict"), alone: async (f) => { await f(); return true; }, online: () => true, log: () => {} });
   c.key = true; await c.run(); assert.strictEqual(c.state.mode, "offline"); await c.run(); assert.strictEqual(c.state.mode, "synced"); await settle(drive, a, b); same(a, b);
   for (const [status, reason, mode, trouble] of [[401, "authError", "again", "key"], [403, "storageQuotaExceeded", "failed", "full"], [403, "userRateLimitExceeded", "failed", "busy"], [503, "backendError", "failed", "busy"]] as const) {
@@ -195,6 +195,12 @@ test("another account begins from nothing, and loses nothing", async () => {
   const drive = new FakeDrive(), a = await device(drive); await a.library.addSong(song("One")); await settle(drive, a);
   drive.files.clear(); drive.account = "person-2"; a.sync.key = false; a.sync.key = true; await settle(drive, a);
   assert.deepStrictEqual([a.titles(), drive.of("song").length], [["One"], 1]);
+});
+
+test("the page belongs to another project at Google, which does not see the files of the one before", async () => {
+  const drive = new FakeDrive(), a = await device(drive); await a.library.addSong(song("One")); await settle(drive, a);
+  drive.files.clear(); const b = await device(drive, { db: a.db, project: "2" }); await settle(drive, b);
+  assert.deepStrictEqual([b.titles(), drive.of("song").length], [["One"], 1]);
 });
 
 test("many edits by three devices in any order", async () => {
