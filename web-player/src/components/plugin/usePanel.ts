@@ -16,6 +16,7 @@ import { exactText, parameterOf, putParameter } from "../../edit/settings.ts";
 import { type Song, textIn } from "../../edit/tree.ts";
 import { useDesk } from "../../stores/desk.ts";
 import { useActions } from "../actions.ts";
+import { chooseFiles } from "../choose.ts";
 import { hear } from "../listen.ts";
 import { paramLabel } from "../parameters.ts";
 import { type Shown, SHOWN, type Written } from "./context.ts";
@@ -35,8 +36,7 @@ export function usePanel(where: ComputedRef<Where>) {
   const operation = (e: Edit): Operation => (source) => editDevice(source, at(), e);
   const put = (values: Written) => void desk.edit((source) => inTurn(source, putValues(at(), values))), move = (values: Written) => session.preview((source) => inTurn(source, putValues(at(), values)));
 
-  /** Without a choice nothing follows. */
-  const pick = (extensions: string[], many: boolean) => new Promise<File[]>((done) => { const input = document.createElement("input"); input.type = "file"; input.multiple = many; input.accept = extensions.map((e) => `.${e}`).join(","); input.onchange = () => done([...input.files ?? []]); input.click(); });
+  const pick = (extensions: string[], many: boolean) => chooseFiles({ endings: extensions.map((e) => `.${e.toLowerCase()}`), many });
   /** Two effects with one name have no place of their own, so nothing is kept for them. */
   const place = () => { const { channel, device, index } = where.value; if (index === null) return `${channel}.sound`; const all = desk.song?.channels.find((c) => c.name === channel)?.effects ?? []; return all.filter((e) => e.name === device.name).length === 1 ? `${channel}.effects.${device.name}` : null; };
 

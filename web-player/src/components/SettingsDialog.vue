@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canOpen, openDrive } from "./choose.ts";
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { choosesSink } from "../core/audio.ts";
@@ -99,6 +100,7 @@ const words = (keys: string) => keysIn(keysText(keys), { space: t("keys.space"),
               <SettingRow :label="files.sync.mode === 'off' ? t('syncMode.off') : t(`syncMode.${files.sync.mode}`)" :note="syncNote">
                 <span class="da"><button v-if="files.sync.mode === 'off' || files.sync.mode === 'again'" id="connect" type="button" class="go" @click="connect()">{{ t(files.sync.mode === "off" ? "sync.connect" : "sync.again") }}</button><button v-else id="syncNow" type="button" :disabled="files.sync.mode === 'syncing'" @click="sync.run()">{{ t("sync.now") }}</button><button v-if="files.sync.mode !== 'off'" id="disconnect" type="button" @click="disconnect">{{ t("sync.leave") }}</button></span>
               </SettingRow>
+              <SettingRow :label="t('sync.folder')" :note="t('sync.folderNote')"><button id="openFolder" type="button" :disabled="!canOpen()" @click="openDrive()">{{ t("sync.openFolderDo") }}</button></SettingRow>
               <SettingRow :label="t('sync.songs')" :note="t('sync.songsNote')" :on="files.device.syncSongs" @toggle="choose({ syncSongs: $event })" />
               <SettingRow :label="t('sync.plugins')" :note="t('sync.pluginsNote')" :on="files.device.syncPlugins" @toggle="choose({ syncPlugins: $event })" />
               <SettingRow :label="t('sync.servers')" :note="t('sync.serversNote')" :on="files.device.syncServers" @toggle="choose({ syncServers: $event })" />

@@ -2,15 +2,16 @@
 import { readFileSync } from "node:fs";
 import { type BrowserContext, type Page, expect, test } from "@playwright/test";
 import { FakeDrive } from "../drive-fake.ts";
+import { downloaded, exportButton, openExport } from "./export.ts";
 
 test.use({ actionTimeout: 8000 });
 
 const GOOGLE = `globalThis.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({ access_token: "key", expires_in: globalThis.SECONDS ?? 3600, scope: o.scope }), 50) }), hasGrantedAllScopes: () => true } } };`;
-async function google(context: BrowserContext, drive: FakeDrive, seen: string[]) {
+async function google(context: BrowserContext, drive: FakeDrive, seen: string[], client = "test-client", key = "") {
   context.on("request", (r) => { const u = new URL(r.url()); if (u.hostname !== "localhost" && u.protocol.startsWith("http")) seen.push(`${r.isNavigationRequest() ? "" : new URL(r.frame().url()).pathname} ${u.origin}${u.pathname}`); });
-  await context.route(/^http:\/\/localhost:\d+\/(signin\.html)?$/, async (route) => { const response = await route.fetch(), body = await response.text(); await route.fulfill({ response, body: body.replace(/(name="google-client-id" content=")"/, '$1test-client"') }); });
+  await context.route(/^http:\/\/localhost:\d+\/((signin|pick)\.html)?$/, async (route) => { const response = await route.fetch(), body = await response.text(); await route.fulfill({ response, body: body.replace(/(name="google-client-id" content=")"/, `$1${client}"`).replace(/(name="google-api-key" content=")"/, `$1${key}"`) }); });
   // Also in the page: the Service Worker may answer in the place of the server.
-  await context.addInitScript(() => document.addEventListener("readystatechange", () => document.querySelector('meta[name="google-client-id"]')?.setAttribute("content", "test-client"), { once: true }));
+  await context.addInitScript(([client, key]) => document.addEventListener("readystatechange", () => { document.querySelector('meta[name="google-client-id"]')?.setAttribute("content", client); document.querySelector('meta[name="google-api-key"]')?.setAttribute("content", key); }, { once: true }), [client, key]);
   await context.route("https://accounts.google.com/gsi/client", (route) => route.fulfill({ contentType: "text/javascript", body: GOOGLE }));
   // The page that answers at once, and comes back.
   await context.route("https://accounts.google.com/o/oauth2/v2/auth?**", (route) => {
@@ -184,6 +185,129 @@ test("the app on the Home Screen of an iPhone signs in on the same screen", asyn
   answer = { access_token: "key", expires_in: "3600", scope }; await go.click(); await mode(page, "synced"); await expect(page.locator("#tempo")).toHaveValue("93");
   expect(await page.evaluate(() => [location.hash, crossOriginIsolated, Object.keys(localStorage).filter((k) => /signin|back/.test(k)), JSON.stringify({ ...sessionStorage })])).toEqual(["", true, [], "{}"]);
   expect(seen.some((s) => s.includes("gsi/client"))).toBe(false);
+});
+
+/** The page of Google that shows the files: a button for each, and what it was asked for. */
+const PICKER = (files: { id: string; name: string }[]) => `{
+  const asked = { views: [] }, files = ${JSON.stringify(files)};
+  const view = () => { const on = {}, me = new Proxy({}, { get: (_, name) => name === "on" ? on : (v) => { on[name] = v; return me; } }); return me; };
+  class Builder { constructor() { const me = new Proxy({}, { get: (_, name) => name === "addView" ? (v) => { asked.views.push(v.on); return me; } : name === "build" ? () => ({ setVisible() {
+    globalThis.ASKED = asked; const chosen = new Set();
+    for (const f of files) { const b = document.createElement("button"); b.textContent = f.name; b.onclick = () => chosen.add(f.id); document.body.append(b); }
+    for (const [name, action] of [["Select", "picked"], ["Cancel", "cancel"]]) { const b = document.createElement("button"); b.textContent = name; b.onclick = () => asked.setCallback({ action, docs: [...chosen].map((id) => ({ id })) }); document.body.append(b); }
+  } }) : (v, w) => { asked[name] = w === undefined ? v : [v, w]; return me; } }); return me; } }
+  globalThis.google = { picker: { PickerBuilder: Builder, DocsView: function () { return view(); }, ViewId: { DOCS: "all" }, DocsViewMode: { LIST: "list" }, Feature: { MULTISELECT_ENABLED: "many" }, Action: { PICKED: "picked", CANCEL: "cancel", ERROR: "error" } } };
+  globalThis.gapi = { load: (_, o) => o.callback() };
+}`;
+async function withPicker(context: BrowserContext, drive: FakeDrive, seen: string[] = []) {
+  await google(context, drive, seen, "4242-test.apps.googleusercontent.com", "site-key");
+  await context.route("https://apis.google.com/js/api.js", (route) => route.fulfill({ contentType: "text/javascript", body: PICKER([...drive.files.values()].filter((f) => !f.parents.includes("appDataFolder")).map(({ id, name }) => ({ id, name }))) }));
+  await context.route("https://drive.google.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Drive</h1>" }));
+}
+/** Chooses files in the window that `click` leads to. Gives what Google was asked for. */
+async function choose(page: Page, click: () => Promise<void>, names: string[], before?: (window: Page) => Promise<void>) {
+  await click();
+  const [window] = await Promise.all([page.waitForEvent("popup"), page.getByRole("menuitem", { name: /(From|from a file in) Google Drive…/ }).click()]);
+  await before?.(window);
+  for (const name of names) await window.getByRole("button", { name, exact: true }).click();
+  const asked = await window.evaluate(() => { const { setCallback: _, ...a } = (globalThis as unknown as { ASKED: Record<string, unknown> }).ASKED; return a; }) as { views: Record<string, unknown>[]; enableFeature?: string; setOAuthToken: string; setDeveloperKey: string; setAppId: string };
+  const closed = window.waitForEvent("close");
+  await window.getByRole("button", { name: "Select", exact: true }).click();
+  await closed;
+  return asked;
+}
+const wav = () => { const b = Buffer.alloc(44 + 9600); b.write("RIFF", 0); b.writeUInt32LE(36 + 9600, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(48000, 24); b.writeUInt32LE(96000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(9600, 40); for (let i = 0; i < 4800; i++) b.writeInt16LE(Math.round(9000 * Math.sin(i / 9)), 44 + 2 * i); return b; };
+
+test("the folders of Google Drive open in the browser", async ({ page, context }) => {
+  const drive = new FakeDrive(); await withPicker(context, drive);
+  const opened = async (click: () => Promise<void>) => { const [p] = await Promise.all([context.waitForEvent("page"), click()]); await p.waitForLoadState(); const url = p.url(); await p.close(); return url; };
+  await page.goto("./"); await page.locator("#newSong").click(); await expect(page.locator(".welcome")).toHaveCount(0);
+  const heading = page.locator(".explorer h3").first().getByRole("button"), item = page.getByRole("menuitem", { name: "Open the Google Drive folder" }), more = page.locator("[data-song] .sm").last(), show = page.getByRole("menuitem", { name: "Show in Google Drive" });
+  await heading.click(); await expect(item).toBeDisabled(); await page.keyboard.press("Escape");
+  await more.click(); await expect(show).toBeDisabled(); await page.keyboard.press("Escape");
+  await connect(page); await expect.poll(() => drive.of("song").length).toBe(1); await mode(page, "synced");
+  const url = `https://drive.google.com/drive/folders/${drive.of("folder")[0].id}`;
+  await heading.click(); expect(await opened(() => item.click())).toBe(url);
+  await more.click(); expect(await opened(() => show.click())).toBe(url);
+  await main(page).click(); expect(await opened(() => page.locator("#openFolder").click())).toBe(url);
+  await page.locator("#disconnect").click(); await expect(page.locator("#openFolder")).toBeDisabled();
+});
+
+test("files come from Google Drive: not connected, connected, and after the key ended", async ({ page, context }) => {
+  const drive = new FakeDrive(), seen: string[] = [], problems: string[] = []; page.on("pageerror", (e) => problems.push(e.message));
+  drive.bring("Picked.soraoto", new Blob(['title: "Picked"\ntempo: 77\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 1 { A { c4:4 | } }'])); drive.bring("notes.pdf", new Blob(["x"])); drive.bring("sketch.wasm", new Blob([readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url))])); drive.bring("tone.wav", new Blob([wav()]));
+  await withPicker(context, drive, seen);
+  await page.goto("./");
+  // It signs in first, and goes on to the files in the same window. The wrong file is named, and the other one comes.
+  const asked = await choose(page, () => page.locator(".starts button").nth(1).click(), ["notes.pdf", "Picked.soraoto"], (w) => w.getByRole("button", { name: "Continue with Google" }).click());
+  expect(asked).toMatchObject({ setAppId: "4242", setOAuthToken: "key", setDeveloperKey: "site-key", setLocale: "en", enableFeature: "many", views: [{ setOwnedByMe: true }, { setOwnedByMe: false }] });
+  await expect(page.locator("#tempo")).toHaveValue("77"); await expect(page.locator("#refused")).toContainText("notes.pdf cannot be used here. What can: .soraoto .txt"); await page.locator("#refused button").click(); await expect(page.locator("#refused")).toHaveCount(0);
+  await mode(page, "synced"); expect(drive.of("song").length).toBe(1);
+  // The song of the sync opens instead of coming twice.
+  await page.locator(".explorer .line").first().click(); await expect(page.locator("[data-song]")).toHaveCount(2); await expect(page.locator("#tempo")).not.toHaveValue("77"); await mode(page, "synced");
+  await context.unroute("https://apis.google.com/js/api.js"); await context.route("https://apis.google.com/js/api.js", (route) => route.fulfill({ contentType: "text/javascript", body: PICKER(drive.of("song").map((f) => ({ id: f.id, name: `own ${f.name}` })).concat([...drive.files.values()].filter((f) => f.id.startsWith("p")))) }));
+  await choose(page, () => page.locator(".explorer .line").nth(1).click(), ["own Picked.soraoto"]);
+  await expect(page.locator("#tempo")).toHaveValue("77"); await expect(page.locator("[data-song]")).toHaveCount(2); await expect(page.locator("#status")).toContainText("synced already");
+  // Closing the window without a choice changes nothing.
+  await page.locator(".explorer .line").nth(1).click(); const [window] = await Promise.all([page.waitForEvent("popup"), page.getByRole("menuitem", { name: "From Google Drive…" }).click()]); await Promise.all([window.waitForEvent("close"), window.getByRole("button", { name: "Cancel" }).click()]);
+  // The key ended: the window gets another one by itself.
+  drive.keys.clear(); await tempo(page, "78"); await mode(page, "again"); drive.keys.add("key");
+  await page.locator("[data-shows=plugins]").click();
+  await choose(page, () => page.locator("#addPlugin").click(), ["sketch.wasm"]); const plug = page.locator("[data-folder=user] .plug"); await expect(plug).toContainText("Sketch"); await mode(page, "synced");
+  const one = await choose(page, () => plug.getByRole("button", { name: /^Menu of/ }).first().click(), ["sketch.wasm"]); expect(one.enableFeature).toBeUndefined(); await expect(page.locator("#status")).toContainText(/Sketch/);
+  // Keys are nowhere but in memory, and the page of the editor loads nothing of Google.
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]))).not.toMatch(/access_token|"key"/);
+  expect([...new Set(seen.filter((s) => /accounts|apis\.google\.com/.test(s)).filter((s) => !s.startsWith(" ")))].sort()).toEqual(["/pick.html https://apis.google.com/js/api.js", "/signin.html https://accounts.google.com/gsi/client"]);
+  expect(problems).toEqual([]);
+});
+
+test("audio and the files of plugins come from Google Drive, and exported audio goes there", async ({ page, context }, { project }) => {
+  test.skip(project.name === "sync-webkit", "the WebKit of Playwright does not show the content of a Blob that the page sends");
+  const drive = new FakeDrive(), sketch = readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url));
+  // A button of the plugin's own that asks for a file.
+  const was = "button { label: @record  run: record() }", own = "button{label:@record run:import(models)}", at = sketch.lastIndexOf(was); expect([at > 0, own.length]).toEqual([true, was.length]); sketch.write(own, at);
+  { const name = Buffer.from("ui/main.soraotoui"), head = sketch.lastIndexOf(name, at) - 30, size = sketch.readUInt32LE(head + 22), body = sketch.subarray(head + 30 + name.length, head + 30 + name.length + size); let c = ~0; for (const b of body) { c ^= b; for (let i = 0; i < 8; i++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; } sketch.writeUInt32LE(~c >>> 0, head + 14); sketch.writeUInt32LE(~c >>> 0, sketch.indexOf(name, at) - 30); }
+  drive.bring("sketch.wasm", new Blob([sketch])); drive.bring("one.bin", new Blob([new Uint8Array(64).fill(200)])); drive.bring("two.bin", new Blob([new Uint8Array(64).fill(210)])); drive.bring("tone.wav", new Blob([wav()])); drive.bring("other.wav", new Blob([wav().fill(1, 400, 900)]));
+  await withPicker(context, drive); await page.route("**/sketch.wasm*", (r) => r.fulfill({ body: sketch, contentType: "application/wasm", headers: { "Cross-Origin-Resource-Policy": "same-origin" } }));
+  drive.bring("s.soraoto", new Blob(['title: "Sketches"\ntempo: 240\nimport plugin Sketch from "./sketch.wasm"\ntrack Lead { sound: Sketch }\nsection A 1 { Lead { c4:4 | } }\n']));
+  await page.goto("./"); await choose(page, () => page.locator(".starts button").nth(1).click(), ["s.soraoto"], (w) => w.getByRole("button", { name: "Continue with Google" }).click());
+  await page.locator('[data-clip="A/Lead"]').click(); await page.locator("[data-tab=sound]").click(); await mode(page, "synced");
+  const dev = page.locator(".dev", { has: page.getByRole("heading", { name: "Sketch", exact: true }) }), files = dev.locator(".ui-files li");
+  // Its own button, and the one of the list.
+  await choose(page, () => dev.getByRole("button", { name: "Record", exact: true }).click(), ["one.bin"]); await dev.getByRole("tab", { name: "More" }).click(); await expect(files).toHaveCount(1);
+  await choose(page, () => dev.getByRole("button", { name: /^Add a file/ }).click(), ["two.bin"]); await expect(files).toHaveCount(2);
+  // A preset.
+  await dev.getByRole("button", { name: "Manage presets" }).click(); await page.getByRole("menuitem", { name: "Save as my preset" }).click(); await page.locator("dialog.ask input").fill("Warm"); await page.locator("dialog.ask .go").click(); await expect(dev.locator("select option", { hasText: "Warm" })).toBeAttached();
+  await page.locator("[data-shows=plugins]").click(); await page.locator("[data-folder=user] .plug summary").first().click(); const row = page.locator('[data-file="presets/Warm.soraotopreset"]'); await row.getByRole("button").last().click();
+  const preset = await downloaded(page, () => page.getByRole("menuitem", { name: /Save/ }).first().click()); await page.locator("[data-shows=project]").click();
+  drive.bring("Cold.soraotopreset", new Blob([new Uint8Array(Buffer.from(preset.bytes.toString("latin1").replaceAll("Warm", "Cold"), "latin1"))]));
+  await choose(page, async () => { await dev.getByRole("button", { name: "Manage presets" }).click(); await page.getByRole("menuitem", { name: "Import a preset" }).click(); }, ["Cold.soraotopreset"]); await expect(dev.locator("select option", { hasText: "Cold" })).toBeAttached();
+  // Audio begins in the folder of the song once there is one.
+  await page.locator('[data-clip="A/Lead"]').click({ button: "right" }); const add = () => page.getByRole("menuitem", { name: "Add an audio file" }).click();
+  expect((await choose(page, add, ["tone.wav"])).views.length).toBe(2); await expect(page.locator("[data-asset]")).toHaveCount(1); await expect.poll(() => drive.of("audioFolder").length, { timeout: 15_000 }).toBe(1); await mode(page, "synced");
+  expect((await choose(page, () => page.locator(".audio-folder .link").click(), ["other.wav"])).views[0]).toMatchObject({ setParent: drive.of("audioFolder")[0].id }); await expect(page.locator("[data-asset]")).toHaveCount(2);
+  // Exported audio. Without space there, it comes to this device.
+  const box = await openExport(page); await box.getByLabel("Save to").selectOption("drive"); await exportButton(page).click();
+  await expect(page.locator("#status")).toContainText("“Soraoto/Exports”", { timeout: 30_000 }); expect(drive.of("export").map((f) => drive.path(f))).toEqual(["Soraoto/Exports/Sketches-Main.wav"]); expect(drive.of("export")[0].body!.size).toBeGreaterThan(40_000);
+  drive.before = (_, url) => (url.searchParams.get("uploadType") === "resumable" ? Response.json({ error: { errors: [{ reason: "storageQuotaExceeded" }] } }, { status: 403 }) : undefined);
+  await openExport(page); await box.getByLabel("Save to").selectOption("drive"); const local = await downloaded(page, () => exportButton(page).click()); expect(local.name).toBe("Sketches-Main.wav"); expect(local.bytes.length).toBe(drive.of("export")[0].body!.size);
+  await expect(page.locator("#banner")).toContainText("could not go to Google Drive");
+});
+
+test("the user stops a large file", async ({ page, context }) => {
+  const drive = new FakeDrive(); drive.bring("big.wav", new Blob([new Uint8Array(20 << 20)])); await withPicker(context, drive);
+  await page.goto("./"); await page.locator("#newSong").click(); await connect(page); await mode(page, "synced");
+  let parts = 0; const go = Promise.withResolvers<void>(); drive.before = async (_, url) => { if (url.searchParams.get("alt") === "media" && parts++ === 1) await go.promise; };
+  await choose(page, () => page.locator(".explorer .line").nth(1).click(), ["big.wav"]);
+  const bar = page.locator("[data-transfer]"); await expect(bar).toContainText("Getting big.wav · 40%");
+  for (const [width, height] of [[390, 844], [1280, 800]]) { await page.setViewportSize({ width, height }); await expect(bar.getByRole("button", { name: "Stop" })).toBeInViewport({ ratio: 1 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); }
+  await bar.getByRole("button", { name: "Stop" }).click(); await expect(bar).toHaveCount(0); await expect(page.locator("[data-asset]")).toHaveCount(0); go.resolve();
+});
+
+test("the app on the Home Screen of an iPhone takes files from the device only", async ({ page, context }) => {
+  await context.addInitScript(() => { Object.defineProperty(navigator, "standalone", { value: true }); Object.defineProperty(navigator, "maxTouchPoints", { value: 5 }); });
+  await withPicker(context, new FakeDrive()); await page.goto("./");
+  await Promise.all([page.waitForEvent("filechooser"), page.locator(".starts button").nth(1).click()]);
 });
 
 test("a page without an id at Google says so", async ({ page }) => {

@@ -48,6 +48,7 @@ Use the button at the right end of a song in the list, or right-click the song.
 | **Rename the song** | Gives it a new title |
 | **Duplicate** | Makes another song with the same content |
 | **Save to a file** | Makes a file without opening the song |
+| **Show in Google Drive** | Opens [the folder of the song](sync.md#folder) in the browser |
 | **Open the history** | Shows earlier versions, to go back to one. Only for the open song |
 | **Keep a named version** | Keeps the song as it is now, under a name. Only for the open song |
 | **Move to the trash** | Takes it off the list. You can bring it back from the trash |

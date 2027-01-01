@@ -4,7 +4,7 @@
 import { CLIENT, KEYS } from "./core/sync/client.ts";
 import { SCOPES } from "./core/sync/drive.ts";
 import type { Held } from "./core/sync/key.ts";
-import { leaveToAsk, leaveWindow, sameScreen, takeWindowAnswer } from "./core/sync/login.ts";
+import { leaveToAsk, leaveWindow, pickPage, sameScreen, takeWindowAnswer } from "./core/sync/login.ts";
 import { i18n } from "./i18n/index.ts";
 
 interface Answer { access_token?: string; expires_in?: number | string; error?: string }
@@ -30,9 +30,12 @@ function here() {
   button.focus();
 }
 
+/** What the user wants to choose from Google Drive after this, if anything. */
+let pick = "";
 /** Gives the key to the open tabs. */
 function give(held: Held) {
   new BroadcastChannel(KEYS).postMessage({ key: held });
+  if (pick) { location.replace(pickPage(pick)); return; }
   say(t("signin.done"));
   setTimeout(() => window.close(), 300);
 }
@@ -58,12 +61,13 @@ script.onload = () => {
 };
 /** Connects again without a click where Google lets it. Otherwise the user signs in here as at the first time. */
 async function inWindow() {
-  const answer = takeWindowAnswer(), mail = new URLSearchParams(location.hash.slice(1)).get("again");
+  const answer = takeWindowAnswer(), given = new URLSearchParams(location.hash.slice(1)), mail = given.get("again");
+  pick = answer?.pick || given.get("pick") || "";
   if (answer?.held) { give(answer.held); return; }
   if (answer?.trouble) say(t(`signin.${answer.trouble}`));
   if (mail) {
     history.replaceState(null, "", location.pathname + location.search);
-    if (await leaveWindow(CLIENT, mail)) return;
+    if (await leaveWindow(CLIENT, mail, pick)) return;
   }
   document.head.append(script);
 }

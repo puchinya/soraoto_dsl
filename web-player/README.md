@@ -66,6 +66,16 @@ Cross-Origin-Embedder-Policy: require-corp
 GOOGLE_CLIENT_ID=発行されたID npm run build
 ```
 
+Google Driveのファイルを選べるようにするには、さらに次の準備が要る。
+
+1. 同じプロジェクトで、Google Picker APIを有効にする。
+2. APIキーを作る。アプリケーションの制限は「ウェブサイト」にし、公開する場所(`https://soraoto.app/*`など)と`https://docs.google.com/*`を加える。APIの制限は、Google Picker APIだけにする。
+3. 環境変数`GOOGLE_API_KEY`で渡す。キーはページに載るので、上の制限を必ず付ける。公開のワークフローでは、リポジトリの変数`GOOGLE_API_KEY`に入れる。
+
+```bash
+GOOGLE_CLIENT_ID=発行されたID GOOGLE_API_KEY=作ったキー npm run build
+```
+
 ### AIエージェントから使う(WebMCP)
 
 対応するブラウザでは、AIエージェントが、曲を読む、作る、直す、鳴らすツールと、音源やエフェクトの説明を読んで使うツールを使える。動作は[仕様](docs/specs/agent-behavior.md)にある。

@@ -14,7 +14,7 @@ A new song begins with one empty section of 8 bars. If you do not see the list, 
 ## Open a song {#open}
 
 - One of your songs: choose it under **Projects** on the left. If there are many, type a part of the title into **Find by name**.
-- A file: click **Open a file** and choose a `.soraoto` file or a ZIP file that you saved. You can also drop the file onto the screen.
+- A file: click **Open a file** and choose a `.soraoto` file or a ZIP file that you saved. You can also drop the file onto the screen, or choose [a file from Google Drive](sync.md#pick).
 - A sample: choose it under **Samples**. It is saved as a song of yours as soon as you change it.
 
 The song that was open before stays saved.

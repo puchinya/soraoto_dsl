@@ -8,6 +8,7 @@ import { useSession } from "../stores/session.ts";
 import AppIcon from "./AppIcon.vue";
 import IconButton from "./IconButton.vue";
 import OfferButton from "./OfferButton.vue";
+import { refused, transfers } from "./choose.ts";
 import { useNews } from "./news.ts";
 
 /** What the user should do something about, over the top of the screen that shows: an error, and a sync that has to be connected again. */
@@ -55,6 +56,12 @@ watch(() => files.sync.mode, (mode) => { if (mode !== "again" && mode !== "offli
       </div>
     </div>
     <div role="status">
+      <div v-for="x in transfers" :key="x.id" class="banner calm" data-transfer>
+        <AppIcon name="cloud" /><p>{{ x.text }} · {{ Math.floor(x.share * 100) }}%</p><button type="button" @click="x.stop()">{{ t("pick.stop") }}</button>
+      </div>
+      <div v-if="refused.length" id="refused" class="banner">
+        <AppIcon name="error" /><p><template v-for="(x, i) in refused" :key="i"><br v-if="i" />{{ x }}</template></p><IconButton small icon="close" :label="t('menu.close')" @click="refused = []" />
+      </div>
       <div v-if="signedOut && !later && !desk.welcome" id="syncBanner" class="banner calm">
         <AppIcon name="cloud" /><p>{{ t("sync.drive") }}: {{ t("syncMode.again") }}<small>{{ t("sync.againNote") }}</small></p><IconButton small icon="close" :label="t('menu.close')" @click="later = true" />
         <div class="does"><button type="button" @click="connect()">{{ t("sync.again") }}</button></div>

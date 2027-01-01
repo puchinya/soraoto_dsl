@@ -10,10 +10,13 @@ import { servedId } from "../core/plugin/server.ts";
 import { useServer } from "../stores/server.ts";
 import { useSession } from "../stores/session.ts";
 import IconButton from "./IconButton.vue";
+import { sendToDrive } from "./choose.ts";
+import { CLIENT } from "../core/sync/client.ts";
+import { useLibrary } from "../stores/library.ts";
 
 /** How to export the song, or its channels one by one. The song says what is chosen first, and nothing here changes it. */
 const { t } = useI18n(), desk = useDesk(), store = useSession(), box = ref<HTMLDialogElement>(), RATES = [44100, 48000, 88200, 96000];
-const channels = ref<ReturnType<typeof stemChannels>>([]), chosen = ref<string[]>([]), choice = reactive<Omit<StemChoice, "channels">>({ format: "wav", tap: "post_fader", sampleRate: 48000, bitDepth: 24, normalize: "off", tags: [] }), zip = ref(false), exact = ref(true), it = useServer(), about = ref<ReturnType<typeof aboutOf>>({});
+const channels = ref<ReturnType<typeof stemChannels>>([]), chosen = ref<string[]>([]), choice = reactive<Omit<StemChoice, "channels">>({ format: "wav", tap: "post_fader", sampleRate: 48000, bitDepth: 24, normalize: "off", tags: [] }), zip = ref(false), /** Where the file goes. */ to = ref<"device" | "drive">("device"), exact = ref(true), it = useServer(), about = ref<ReturnType<typeof aboutOf>>({});
 const /** Some of the sound that plays is not as it was made. */
   less = computed(() => it.state.quality !== "exact" && !!store.state.made?.sources.some((s) => servedId(s.module) !== undefined)), single = computed(() => desk.exporting === "stems"), depths = computed(() => FORMATS[choice.format].depths);
 watch(() => desk.exporting, async (open) => {
@@ -22,7 +25,7 @@ watch(() => desk.exporting, async (open) => {
   await session.settle();
   const { made } = store.state;
   if (!desk.exporting || !made) { desk.exporting = null; return; }
-  channels.value = stemChannels(made); chosen.value = stemSettings(made).channels; zip.value = false; exact.value = true;
+  channels.value = stemChannels(made); chosen.value = stemSettings(made).channels; zip.value = false; to.value = "device"; exact.value = true;
   about.value = aboutOf(made.song);
   const { format, tap, sampleRate, bitDepth, normalize } = single.value ? stemSettings(made) : renderSettings(made);
   Object.assign(choice, { format, tap, sampleRate, bitDepth, normalize, tags: TAGS.filter((n) => about.value[n]) });
@@ -30,6 +33,7 @@ watch(() => desk.exporting, async (open) => {
   box.value?.showModal();
 }, { flush: "post" });
 watch(depths, (all) => { if (choice.format !== "opus" && !all.includes(choice.bitDepth)) choice.bitDepth = all.at(-1)!; });
+const files = useLibrary(), connected = computed(() => !["off", "again", "offline"].includes(files.sync.mode));
 const fields = computed(() => [
   { name: "format" as const, wide: true, label: t("export.format"), options: (Object.keys(FORMATS) as FileFormat[]).filter((f) => !single.value || f !== "opus").map((value) => ({ value, label: t(`export.${value}`) })) },
   ...(single.value ? [{ name: "tap" as const, wide: true, label: t("export.tap"), options: [{ value: "post_fader", label: t("export.post") }, { value: "pre_fader", label: t("export.pre") }, { value: "pre_effects", label: t("export.source") }] }] : []),
@@ -40,10 +44,10 @@ const fields = computed(() => [
   { name: "normalize" as const, label: t("song.normalize"), options: [{ value: "off", label: t("song.normalizeOff") }, { value: "overload_only", label: t("song.normalizeOverload") }, { value: "on", label: t("song.normalizeOn") }] },
 ]);
 function send() {
-  const names = new Set(chosen.value), stems = single.value;
+  const names = new Set(chosen.value), stems = single.value, far = to.value === "drive" ? sendToDrive : undefined;
   desk.exporting = null;
-  if (stems) void session.renderStems({ ...choice, exact: exact.value, channels: channels.value.map((c) => c.name).filter((n) => names.has(n)) });
-  else { const { format, sampleRate, bitDepth, normalize, tags } = choice; void session.render({ format, sampleRate, bitDepth, normalize, tags, exact: exact.value, zip: format === "wav" && zip.value }); }
+  if (stems) void session.renderStems({ ...choice, exact: exact.value, channels: channels.value.map((c) => c.name).filter((n) => names.has(n)) }, far);
+  else { const { format, sampleRate, bitDepth, normalize, tags } = choice; void session.render({ format, sampleRate, bitDepth, normalize, tags, exact: exact.value, zip: format === "wav" && zip.value }, far); }
 }
 function read() { const page = single.value ? "export-audio#stems" : "export-audio"; desk.exporting = null; desk.showHelp(page); }
 </script>
@@ -57,7 +61,8 @@ function read() { const page = single.value ? "export-audio#stems" : "export-aud
         <div class="da"><button type="button" @click="chosen = channels.map((c) => c.name)">{{ t("export.all") }}</button><button type="button" @click="chosen = []">{{ t("export.none") }}</button></div>
         <div class="list"><label v-for="c in channels" :key="c.name"><input v-model="chosen" type="checkbox" :value="c.name" /><span>{{ c.name }}</span><small v-if="c.kind !== 'track'" class="dim">{{ t(`export.${c.kind}`) }}</small></label></div>
       </fieldset>
-      <div class="fields"><label v-for="f in fields" :key="f.name" :class="{ wide: f.wide }"><span>{{ f.label }}</span><select v-model="choice[f.name]"><option v-for="o in f.options" :key="o.value" :value="o.value">{{ o.label }}</option></select></label></div>
+      <div class="fields"><label v-for="f in fields" :key="f.name" :class="{ wide: f.wide }"><span>{{ f.label }}</span><select v-model="choice[f.name]"><option v-for="o in f.options" :key="o.value" :value="o.value">{{ o.label }}</option></select></label>
+        <label v-if="CLIENT" class="wide"><span>{{ t("export.to") }}</span><select id="exportTo" v-model="to"><option value="device">{{ t("export.device") }}</option><option value="drive" :disabled="!connected">{{ connected ? t("export.drive") : t("export.driveOff") }}</option></select></label></div>
       <label v-if="!single && choice.format === 'wav'" class="zip"><input v-model="zip" type="checkbox" /><span>{{ t("export.zip") }}</span></label>
       <label v-if="less" id="exact" class="zip"><input v-model="exact" type="checkbox" /><span>{{ t("export.exact") }}<small class="dim">{{ t("export.exactNote") }}</small></span></label>
       <fieldset v-if="choice.format !== 'wav' && Object.keys(about).length" class="about"><legend>{{ t("export.info") }}</legend>

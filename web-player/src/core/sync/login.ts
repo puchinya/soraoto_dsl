@@ -66,12 +66,15 @@ export async function leaveAgain(client: string, mail: string): Promise<boolean>
   location.assign(askUrl(client, new URL("./", location.href).href, state, mail));
   return true;
 }
-/** The window that connects again. It closes by itself, unless Google has to ask the user. */
-export const againPage = (mail: string) => `signin.html#${new URLSearchParams({ again: mail })}`;
+/** The window that signs in, or connects again when there is a `mail`. It closes by itself, unless Google has to ask the user. With a `pick` it goes on to the files of Google Drive. */
+export const windowPage = (mail: string, pick = "") => { const q = new URLSearchParams({ ...(mail && { again: mail }), ...(pick && { pick }) }).toString(); return q ? `signin.html#${q}` : "signin.html"; };
+/** The window that shows the files. */
+export const pickPage = (pick: string) => `pick.html#${new URLSearchParams({ pick })}`;
 /** The window leaves for Google. It keeps no page to go back to, because a browser closes only a window without a history. */
-export async function leaveWindow(client: string, mail: string): Promise<boolean> {
+/** `pick` comes back with the answer. */
+export async function leaveWindow(client: string, mail: string, pick = ""): Promise<boolean> {
   if (!navigator.onLine || !await reached()) return false;
-  const state = crypto.randomUUID();
+  const state = [crypto.randomUUID(), pick].filter(Boolean).join(".");
   localStorage.setItem(WINDOW, state);
   location.replace(askUrl(client, new URL("./", location.href).href, state, mail));
   return true;
@@ -84,13 +87,13 @@ export function passOn(): boolean {
   return true;
 }
 /** The answer that the window got, taken out of its address. */
-export function takeWindowAnswer(): { held: Held | null; trouble: Trouble | "" } | null {
+export function takeWindowAnswer(): { held: Held | null; trouble: Trouble | ""; pick: string } | null {
   const { hash } = location, a = new URLSearchParams(hash.slice(1)), state = localStorage.getItem(WINDOW);
   if (!a.has("state")) return null;
   history.replaceState(null, "", location.pathname + location.search);
   if (!state || a.get("state") !== state) return null;
   localStorage.removeItem(WINDOW);
-  return { held: keyIn(hash, state), trouble: troubleIn(a) };
+  return { held: keyIn(hash, state), trouble: troubleIn(a), pick: state.split(".")[1] ?? "" };
 }
 /** Leaves the page for Google. False when it stays, as without a network. A tab whose question failed does not ask again. */
 export async function leaveForKey(client: string, mail: string): Promise<boolean> {

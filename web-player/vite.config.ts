@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import path from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { type Connect, type Plugin, defineConfig } from "vite";
-import { SIGN_IN, built, cloudflareHeaders, cloudflareRedirects, isolationHeaders, missing } from "./scripts/files.ts";
+import { GOOGLE_PAGES, built, cloudflareHeaders, cloudflareRedirects, isolationHeaders, missing } from "./scripts/files.ts";
 import { handleRequest as handleMoreRelay } from "./worker/index.ts";
 import { LEGAL, legalFolders, legalPages } from "./scripts/legal.ts";
 import { manualInApp, manualFiles, manualFolders } from "./scripts/manual.ts";
@@ -13,9 +13,9 @@ import { robots, sitemap } from "./scripts/search.ts";
 const LICENSES = "bundled-licenses.md";
 const types: Record<string, string> = { ".wasm": "application/wasm", ".soraotoplug": "application/zip", ".json": "application/json; charset=utf-8", ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".webp": "image/webp" };
 
-/** Sends every response but one with the headers that shared memory needs. */
+/** Sends every response but those for Google with the headers that shared memory needs. */
 const isolated: Connect.NextHandleFunction = (request, response, next) => {
-  if (new URL(request.url ?? "/", "http://localhost").pathname !== SIGN_IN) for (const [name, value] of Object.entries(isolationHeaders)) response.setHeader(name, value);
+  if (!GOOGLE_PAGES.includes(new URL(request.url ?? "/", "http://localhost").pathname)) for (const [name, value] of Object.entries(isolationHeaders)) response.setHeader(name, value);
   next();
 };
 
@@ -73,7 +73,7 @@ function engineFiles(): Plugin {
       if (!process.env.NO_ISOLATION) middlewares.use(isolated);
       middlewares.use(marketplaceRelay(path.resolve(import.meta.dirname, "dist")));
     },
-    transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "link-broker", content: process.env.LINK_BROKER ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "origin-trial-tokens", content: process.env.ORIGIN_TRIAL_TOKENS ?? "" }, injectTo: "head" }]; },
+    transformIndexHtml() { return [{ tag: "meta", attrs: { name: "google-client-id", content: process.env.GOOGLE_CLIENT_ID ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "google-api-key", content: process.env.GOOGLE_API_KEY ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "link-broker", content: process.env.LINK_BROKER ?? "" }, injectTo: "head" }, { tag: "meta", attrs: { name: "origin-trial-tokens", content: process.env.ORIGIN_TRIAL_TOKENS ?? "" }, injectTo: "head" }]; },
     generateBundle() {
       const folders = [...legalFolders, ...manualFolders()];
       for (const [fileName, file] of built) this.emitFile({ type: "asset", fileName, source: readFileSync(file) });
@@ -122,7 +122,7 @@ function appFiles(): Plugin {
         for (const [file, html] of legalPages(readFileSync(list, "utf8"))) { mkdirSync(path.dirname(path.join(dir!, file)), { recursive: true }); writeFileSync(path.join(dir!, file), html); }
         rmSync(list);
         const all = readdirSync(dir!, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir!, path.join(e.parentPath, e.name)).replaceAll(path.sep, "/"));
-        const texts = manualInApp(), needed = all.filter((file) => !/^(_|\.|sw\.js$|signin\.html$|manual\.js$|robots\.txt$|sitemap\.xml$)/.test(file) && !LEGAL.some((page) => file.startsWith(`${page}/`)) && (!file.startsWith("manual/") || texts.has(file))).sort();
+        const texts = manualInApp(), needed = all.filter((file) => !/^(_|\.|sw\.js$|signin\.html$|pick\.html$|manual\.js$|robots\.txt$|sitemap\.xml$)/.test(file) && !LEGAL.some((page) => file.startsWith(`${page}/`)) && (!file.startsWith("manual/") || texts.has(file))).sort();
         const hash = createHash("sha256");
         for (const file of needed) hash.update(file).update(readFileSync(path.join(dir!, file)));
         const addresses = needed.map((file) => file === "index.html" ? "./" : file.startsWith("wasm/") ? `${file}?v=${engineId()}` : file);
@@ -150,7 +150,7 @@ export default defineConfig({
   plugins: [engineFiles(), manual(), vue(), appFiles()],
   worker: { format: "es" },
   build: { rolldownOptions: {
-    input: { index: "index.html", signin: "signin.html", sw: "src/sw.ts", manual: "src/manual.ts" },
+    input: { index: "index.html", signin: "signin.html", pick: "pick.html", sw: "src/sw.ts", manual: "src/manual.ts" },
     // A service worker keeps its address, or the browser never finds the next version. The pages of the manual name their script themselves.
     output: { entryFileNames: ({ name }) => name === "sw" || name === "manual" ? "[name].js" : "assets/[name]-[hash].js" },
   }, license: { fileName: LICENSES }, chunkSizeWarningLimit: 1000 },

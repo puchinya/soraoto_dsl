@@ -64,6 +64,7 @@ The keys that you can use. [Keys](keys.md) has the same list.
 | **Connect Google Drive** | Starts to sync with Google Drive |
 | **Sync now** | Syncs without waiting |
 | **Disconnect** | Stops the sync. The files on Drive stay |
+| **The folder “Soraoto”** | **Open the folder** opens the [folder in Google Drive](sync.md#folder) in the browser |
 | **Songs and shared modules** | Whether to sync them |
 | **Plugins and files** | Whether to sync them |
 | **Sound servers** | Whether to sync them |

@@ -25,6 +25,8 @@ Until you connect again, your changes stay on the device. Nothing is lost.
 | **Google Drive did not allow it. Connect again and choose all permissions** | Connect again, and choose every item on the page of Google |
 | **The window to sign in cannot open. Allow pop-ups for this page** | Allow pop-ups for Soraoto in the settings of the browser |
 | **Google Drive is busy. This page tries again by itself** | Just wait |
+| The name of a file and “cannot be used here” | The file [from Google Drive](sync.md#pick) is of another kind. Choose one of the kinds in the message |
+| **Google Drive did not allow it. The owner may have forbidden downloads** | Ask the owner of the file to allow downloads |
 
 ## Songs do not appear on another device {#other-device}
 

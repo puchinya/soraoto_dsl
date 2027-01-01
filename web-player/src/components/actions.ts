@@ -2,7 +2,7 @@
 import { i18n } from "../i18n/index.ts";
 import type { Messages } from "../i18n/ja.ts";
 import { crcOf, filesIn, pack } from "../../../engine/ui/archive.ts";
-import { bodies, library, materials, session, studio, users } from "../core/page.ts";
+import { bodies, library, materials, session, studio, sync, users } from "../core/page.ts";
 import { type Kept, type ModuleRow, type SongRow, retitled, titleOf } from "../core/library.ts";
 import { BLANK } from "../core/studio.ts";
 import { inTurn } from "../edit/check.ts";
@@ -19,6 +19,9 @@ import { type Gone, removeUnfit } from "../edit/mix.ts";
 import { AUDIO, FOLDER } from "../core/material/materials.ts";
 import { isAudio, nameOfAsset, useAudio } from "./audioActions.ts";
 import { type Placed, addPlugins, mySounds, soundFrom, withSound } from "./pluginActions.ts";
+import { canOpen, chooseFiles, openDrive } from "./choose.ts";
+import { CLIENT } from "../core/sync/client.ts";
+import type { Chosen } from "../core/sync/drive.ts";
 import { keysOn } from "./keys.ts";
 import { STARTERS, soundLabel, soundWord } from "./sounds.ts";
 
@@ -40,11 +43,16 @@ export function useActions() {
 
   // Songs
   const newSong = () => studio.addSong(retitled(BLANK, t("song.untitled")));
-  function pickFile() {
-    const input = document.createElement("input");
-    input.type = "file"; input.multiple = true; input.accept = ".soraoto,.txt,.zip,.wasm,.soraotoplug,.wav,.wave,.flac,.wv,text/plain";
-    input.onchange = () => void takeFiles([...input.files ?? []]);
-    input.click();
+  const pickFile = () => void chooseFiles({ endings: [".soraoto", ".txt", ".zip", ".wasm", ".soraotoplug", ".wav", ".wave", ".flac", ".wv"], types: "text/plain", many: true, known: openKnown }).then(takeFiles);
+  /** Opens what the sync has here already, so that no second one comes. */
+  async function openKnown({ kind, id }: NonNullable<Chosen["own"]>, name: string) {
+    const look = () => (kind === "song" ? library.shelf.songs : kind === "module" ? library.shelf.modules : []).find((r) => r.id === id && !r.gone);
+    // Right after signing in, it may still be on its way.
+    if (!look()) await sync.run();
+    if (!look()) return false;
+    if (kind === "song") await openSong(id); else await openModule(id);
+    session.say("ok", "pick.opened", { name: name.replace(/\.soraoto$/, "") });
+    return true;
   }
   /** Songs become songs. A file without a section is a shared module. */
   async function takeFiles(list: File[]) {
@@ -106,6 +114,7 @@ export function useActions() {
       { label: t("menu.open"), off: open, run: () => void openSong(row.id) }, { label: t("song.rename"), run: () => void renameSong(row, title) },
       { label: t("menu.duplicate"), run: () => void studio.addSong(textOfSong(row), t("song.copyOf", { title }), row.id) }, null,
       { label: t("menu.saveFile"), run: () => void saveSong(textOfSong(row), title, row.id) },
+      ...(CLIENT ? [{ label: t("sync.showSong"), off: !canOpen(row.id), run: () => openDrive(row.id) }] : []),
       ...(open ? exportMenu() : []),
       ...(open ? [null, { label: t("menu.history"), run: () => { desk.history = true; } }, { label: t("menu.nameVersion"), run: () => void nameVersion() }] : []), null,
       { label: t("menu.trash"), red: true, run: () => void studio.trash("songs", row) },

@@ -29,12 +29,12 @@ MIDI機器をつなぐときは、その許可を求め、受けた演奏を端�
 
 Google Driveには、利用者がつなぐ操作をした場合にだけつなぎます。ブラウザがGoogleと直接通信し、運営者のサーバーは通りません。求める権限は次の2つで、Drive全体を見る権限は求めません。
 
-- `https://www.googleapis.com/auth/drive.file`: このアプリが作ったファイルの読み書き。曲と共有モジュールを、マイドライブの「Soraoto」フォルダーに保存します。
+- `https://www.googleapis.com/auth/drive.file`: このアプリが作ったファイルの読み書きと、利用者が選んだファイルの読み取り。曲と共有モジュールと、利用者がGoogle Driveへの保存を選んで書き出したオーディオを、マイドライブの「Soraoto」フォルダーに保存します。Googleの選択画面で利用者が選んだファイルは、端末にコピーします。元のファイルは変えません。
 - `https://www.googleapis.com/auth/drive.appdata`: このアプリ専用の場所の読み書き。設定と曲の付属ファイルを保存します。「音源サーバーの登録」の同期を選んでいるときは、登録したパソコンの名前と、ほかの端末がそのパソコンに登録するための鍵も保存します。「プラグインとファイル」の同期を選んだときは、追加したプラグインとそのファイルやプリセットも保存します。
 
 つないだアカウントを見分けるため、Googleが割り当てた識別子とメールアドレスを取得し、端末に保存します。メールアドレスは、次に開いたときと、許可が切れてつなぎ直すときに、同じアカウントへつなぐために、Googleにだけ送ります。連携を解除すると、メールアドレスは端末から消えます。名前は取得しません。アクセスのための鍵はメモリにだけ置き、保存しません。
 
-Googleから受け取った情報は、上の同期のためだけに使います。販売、広告、AIの学習には使わず、ほかへ渡しません。Google APIから受け取った情報の利用は、Limited Use(限定的な使用)の要件を含む[Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)に従います。
+Googleから受け取った情報は、上の同期と、選んだファイルの取り込みのためだけに使います。販売、広告、AIの学習には使わず、ほかへ渡しません。Google APIから受け取った情報の利用は、Limited Use(限定的な使用)の要件を含む[Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)に従います。
 
 ## 音源サーバーへの接続(任意)
 

@@ -14,8 +14,8 @@ export const built = new Map(Object.entries({
 
 export const missing = () => [...built.values()].filter((file) => !existsSync(file));
 
-/** This page signs in to Google in a window of its own, which the headers below would cut off. */
-export const SIGN_IN = "/signin.html";
+/** These pages sign in to Google and show the files there, in a window of their own, which the headers below would cut off. */
+export const GOOGLE_PAGES = ["/signin.html", "/pick.html"];
 /** Every other response needs these, or the browser gives the page no shared memory. */
 export const isolationHeaders = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -23,10 +23,10 @@ export const isolationHeaders = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
-/** The `_headers` file of Cloudflare: the headers above for every file but the sign-in page, and no search results for development. */
+/** The `_headers` file of Cloudflare: the headers above for every file but the pages for Google, and no search results for development. */
 export const cloudflareHeaders = [
   "/*", ...Object.entries(isolationHeaders).map(([name, value]) => `  ${name}: ${value}`),
-  SIGN_IN, ...Object.keys(isolationHeaders).map((name) => `  ! ${name}`),
+  ...GOOGLE_PAGES.flatMap((page) => [page, ...Object.keys(isolationHeaders).map((name) => `  ! ${name}`)]),
   "https://dev.soraoto.app/*", "  X-Robots-Tag: noindex", "",
 ].join("\n");
 
