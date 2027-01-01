@@ -9,7 +9,7 @@
       "id": "soraoto.dsp.diff-singer",
       "name": "diff-singer",
       "displayName": "DiffSinger",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "descriptions": {
         "ja": "OpenUtau DiffSinger v2 形式の音源をブラウザの WebGPU で歌わせる歌声合成プラグインです。音声モデルとボコーダは同梱しません。",
         "en": "WebGPU DiffSinger singing voice synthesizer for OpenUtau v2 voicebanks. Voicebanks and vocoders are not bundled."
@@ -25,11 +25,11 @@
       "source": {
         "source": "github-release",
         "repo": "puchinya/soraoto_dsp_diff_singer",
-        "tag": "v0.1.6",
+        "tag": "v0.1.7",
         "asset": "diff-singer.soraotoplug"
       },
-      "size": 7272733,
-      "sha256": "cb36fe6da836e0462c5d4ba033b40924c4c9b55f568f37222cf2c30720806a6c"
+      "size": 7272816,
+      "sha256": "fa4f8e94b2a88cbdf12e10db04434874a0bab7e0d859475503c339d291a23706"
     }
   ]
 }

@@ -1,5 +1,6 @@
 // Takes the sound of a loaded song apart into long pieces for whoever measures it.
 import type { Song } from "../../../../engine/host/engine.ts";
+import type { SungPhrase } from "../../../../engine/host/types.ts";
 import { RATE } from "./meter.ts";
 
 /** Samples that are given on at once. */
@@ -8,7 +9,7 @@ type Sound = Float32Array<ArrayBuffer>;
 /** Beats: where the render begins, and from where on it is kept. Without `to` it goes on until the last sound has faded, else `after` seconds more. `marks`: places whose samples are wanted. */
 export interface Hearing { begin: number; from: number; to?: number; after?: number; marks: number[] }
 /** Gets the tapped channels in their order, then the master. `marks` and `frames` count from the first sample that is kept. */
-export interface Hearer { begin(at: { marks: number[]; frames: number }): void | Promise<void>; block(part: number, left: Sound, right: Sound): void | Promise<void>; progress(share: number): void }
+export interface Hearer { begin(at: { marks: number[]; frames: number }): void | Promise<void>; block(part: number, left: Sound, right: Sound): void | Promise<void>; progress(share: number): void; /** What the voices said, at the end. */ sung?(phrases: SungPhrase[]): void }
 const STOPPED = "the rendering was stopped";
 
 /** `tail`: samples that may sound after the end of the song. An abort ends it at once with an error. */

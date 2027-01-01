@@ -76,13 +76,15 @@ Put `|` in the lyrics to end a line there. `/` becomes the blank between two wor
 
 ## Correct the timing of phonemes {#phonemes}
 
-A phoneme is the smallest part of a sung sound, such as the “s” and the “a” of “sa”. You can make a consonant begin earlier, or let a vowel come later. This works only with a singing instrument whose phonemes can move, such as [DiffSinger](diffsinger.md). VOICEVOX does not support it yet.
+A phoneme is the smallest part of a sung sound, such as the “s” and the “a” of “sa”. You can make a consonant begin earlier, or let a vowel come later. This works only with a singing instrument whose phonemes can move, such as [DiffSinger](diffsinger.md) or VOICEVOX of the [sound server](sound-server.md).
 
 1. In the [Automation/MIDI area](automation.md#lane) below the piano roll, choose **Phoneme timing**. If it is not in the list, the instrument cannot do it.
 2. Once the sound is made, the names of the phonemes and the lines between them appear over the waveform.
 3. Drag a line left or right. When you let go, the sound around it is made again.
 
 A line is where the next phoneme begins. The phoneme before it ends there, too. If a rest follows the note, you can also move the end of its last phoneme. A consonant that sounds before the first bar is in the column at the left.
+
+Words with a `?` could not be read by the instrument, so they are silent. Give kanji a reading.
 
 A line that you moved has a dot, and a dotted line shows where it was. Double-click it or press [[Delete]] to put it back.
 

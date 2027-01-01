@@ -14,6 +14,7 @@ import type { LiveSong } from "./live.ts";
 import { fetchModule } from "./modules.ts";
 import { type Hearer, type Hearing, hear } from "./evaluate/hear.ts";
 import { RATE } from "./evaluate/meter.ts";
+import type { SungPhrase } from "../../../engine/host/types.ts";
 import type { Missing } from "./plugin/bodies.ts";
 import { resourcesOf } from "./plugin/packages.ts";
 import { type Opened, homeOf } from "./plugin/plugins.ts";
@@ -198,10 +199,10 @@ async function onlySame(made: Made) {
 }
 
 /** Whether sound of a sound server is as it was made (spec §71.7), not as it is while the song plays. */
-export interface Exact { exact?: boolean }
+export interface Exact { exact?: boolean; /** Gets what the voices said, once all of it is there. */ sung?(phrases: SungPhrase[]): void }
 
 /** The whole song, and at most `tailLimit` seconds of what sounds after it (spec §52.1). Uses the threads as fast as they go. */
-export async function render(made: Made, { sampleRate, tailLimit, deterministic, exact }: Pick<Render, "sampleRate" | "tailLimit" | "deterministic"> & Exact, audible: Audible, onProgress: (share: number) => void = () => {}): Promise<Sound> {
+export async function render(made: Made, { sampleRate, tailLimit, deterministic, exact, sung }: Pick<Render, "sampleRate" | "tailLimit" | "deterministic"> & Exact, audible: Audible, onProgress: (share: number) => void = () => {}): Promise<Sound> {
   if (deterministic) await onlySame(made);
   const { song, tail } = await open(made, sampleRate, "offline", exact), frames = song.length + Math.min(tail, Math.ceil(tailLimit * sampleRate));
   try {
@@ -212,6 +213,7 @@ export async function render(made: Made, { sampleRate, tailLimit, deterministic,
     await song.render({ frames, onRendered: (share) => { first = 0.9; onProgress(share * first); }, onBlock(...block) { block.forEach((b, c) => channels[c].set(b, at)); at += 128; if (at % 48000 < 128) onProgress(first + (1 - first) * at / frames); } });
     const { faults, faulty } = song.status();
     if (faults) throw new Error(`${faulty} failed while rendering`);
+    sung?.(song.sung()?.phrases ?? []);
     return { sampleRate, length: frames, numberOfChannels: 2, getChannelData: (c: number) => channels[c].subarray(0, frames) };
   } finally { await song.dispose(); }
 }
@@ -219,7 +221,7 @@ export async function render(made: Made, { sampleRate, tailLimit, deterministic,
 /** Frames of a stem that are given on at once. */
 const PIECE = 1 << 16;
 /** Renders channels of the song one by one, but all in one go (spec §52.5). The mute and solo buttons are not heard. */
-export const stems = (made: Made, { sampleRate, tailLimit, deterministic, channels, tap, exact }: Pick<Render, "sampleRate" | "tailLimit" | "deterministic" | "tap"> & Exact & { channels: string[] }): StemSource => async ({ begin, block, progress }) => {
+export const stems = (made: Made, { sampleRate, tailLimit, deterministic, channels, tap, exact, sung }: Pick<Render, "sampleRate" | "tailLimit" | "deterministic" | "tap"> & Exact & { channels: string[] }): StemSource => async ({ begin, block, progress }) => {
   if (deterministic) await onlySame(made);
   const { song, tail } = await open({ ...made, plan: withTaps(made, channels, tap) }, sampleRate, "offline", exact), frames = song.length + Math.min(tail, Math.ceil(tailLimit * sampleRate));
   try {
@@ -240,11 +242,12 @@ export const stems = (made: Made, { sampleRate, tailLimit, deterministic, channe
     });
     const { faults, faulty } = song.status();
     if (faults) throw new Error(`${faulty} failed while rendering`);
+    sung?.(song.sung()?.phrases ?? []);
   } finally { await song.dispose(); }
 };
 
 /** Renders for whoever measures the song. The mute and solo buttons are not heard. */
 export async function listening(made: Made, { taps, ...what }: Hearing & { taps: { name: string; tap: Tap | number }[] }, hearer: Hearer, signal: AbortSignal) {
   const { song, tail } = await open({ ...made, plan: withTapsAt(made, taps) }, RATE, "offline", true);
-  try { await hear(song, tail, taps.length, what, hearer, signal); } finally { await song.dispose(); }
+  try { await hear(song, tail, taps.length, what, hearer, signal); hearer.sung?.(song.sung()?.phrases ?? []); } finally { await song.dispose(); }
 }

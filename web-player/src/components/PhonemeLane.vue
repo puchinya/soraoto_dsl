@@ -7,6 +7,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import type { Ratio } from "../../../engine/compiler/ratio.ts";
 import type { SungPhrase } from "../../../engine/host/types.ts";
+import { unreadIn } from "../core/evaluate/phonemes.ts";
 import { SONG } from "../core/song.ts";
 import { eventsIn, secondsAt } from "../core/timing.ts";
 import type { WrittenNote } from "../edit/notes.ts";
@@ -47,7 +48,9 @@ const all = computed(() => {
       const mine = owners[p.note], by = (i: number) => mine?.offsets[i] ?? 0, base = sec(p.baseStart), end = sec(p.baseEnd);
       // The renderer says where a phoneme is. Until it answers, the place is where the note asks for it.
       const from = fresh ? sec(p.start) : base + by(p.index), to = fresh ? sec(p.end) : p.last ? end + by(p.index + 1) : end;
-      parts.push({ name: p.phoneme, from, to });
+      parts.push({ name: p.unread ? `?${p.phoneme}` : p.phoneme, from, to });
+      // Words that were not read have nothing to move.
+      if (p.unread) continue;
       if (counts[p.note]) counts[p.note] = { n: p.index + 1, last: p.last };
       if (!mine) continue;
       edges.push({ ...mine, index: p.index, name: p.phoneme, end: false, base, at: from, low: 0, high: 0 });
@@ -78,7 +81,9 @@ const spoken = computed(() => { const e = now.value; if (!e) return ""; const b 
 const says = computed(() => {
   const list = phrases.value;
   if (list.some((p) => p.state === "failed")) return t("phonemes.failed");
+  const lost = unreadIn(list).join(", ");
   if (now.value) return spoken.value;
+  if (lost) return t("status.unread", { words: lost });
   if (!list.length) return t(current.value ? "phonemes.none" : "phonemes.waiting");
   return list.some((p) => !p.phonemes.length && p.state === "waiting") ? t("phonemes.waiting") : all.value.edges.length ? t("phonemes.hint") : t("phonemes.none");
 });

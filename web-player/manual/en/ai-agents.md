@@ -53,6 +53,8 @@ It can also look at the effects of a track one by one. Ask for it like this: “
 
 It can also estimate how clearly the words come through. Ask for it like this: “Check whether the other tracks cover the words in the chorus.” It looks for weak consonants and for places where other tracks cover the voice. This is an estimate from the sound and does not promise that people understand the words. Consonants are only examined in Japanese lyrics written in kana.
 
+With a singing instrument that tells its phonemes, such as [DiffSinger](diffsinger.md) or VOICEVOX, it can also see which sounds were sung, and when. Ask for it like this: “Check that the words are read correctly.” It finds words that could not be read and stayed silent, and words with another reading.
+
 It can examine a singing voice note by note, too: how far the pitch is from the written one, when each note begins to sing, breaks, vibrato, and uneven volume. After a change it measures again. Ask for it like this: “Check the pitch of the vocal in the chorus and fix what stands out.” The pitch cannot be measured on tracks that play chords, or in voices without a clear pitch, such as a whisper.
 
 - While the sound is made, the bottom of the screen shows how far it is. Press **Stop** to end it.

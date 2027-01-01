@@ -12,6 +12,7 @@ session.settle() のコンパイル済みの曲(Made)
        └→ evaluate.worker.ts × 2           測定(meter.ts)、WavPack、OPFSへの書き込み、声の追跡(voice.ts)
             └→ evaluate/renders.ts         番号、ソース、測った表、ファイルの場所
                  ├→ evaluate/sound.ts      音の項目、比較
+                 ├→ evaluate/phonemes.ts   音源が返した音素の項目、比較。音を読まない
                  └→ evaluate/listen.ts     切り出し、変換、WAV/FLAC/Opus、BASE64
 ```
 

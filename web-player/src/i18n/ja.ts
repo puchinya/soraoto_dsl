@@ -7,7 +7,7 @@ export const ja = {
     keepsLast: "エラー{errors}件 · 前の内容を鳴らし続けます", notApplied: "編集を反映できません · 前の内容を鳴らし続けます", undone: "取り消しました", redone: "やり直しました",
     exported: "{name}を書き出しました", exportFailed: "書き出しに失敗しました: {message}", rendering: "{rate} Hz / {detail}を書き出しています…", rendered: "{name}を書き出しました · {size} MB", renderFailed: "書き出しに失敗しました: {message}",
     filesMissing: "{plugin}のファイル{names}がないので、使わずに鳴らします", filesOther: "{plugin}のファイル{names}は、曲が使う内容と違うものしかないので、使わずに鳴らします", plugin: "{plugin}: {detail}",
-    voices: "歌声などを合成しています… {percent}%", voiceFailed: "{plugin}の音を合成できませんでした: {detail}", agentRenders: "AIエージェントが曲の音を調べています {percent}%", stopRender: "止める", making: "合成中 {ready}/{total}", left: "あと約{n}秒", again: "もう一度作る",
+    voices: "歌声などを合成しています… {percent}%", unread: "一部の歌詞を読めないので、その音を無音にしました: {words}。漢字には読みを付けてください", renderedUnread: "{name}を書き出しました · {size} MB。読めない歌詞は無音です: {words}", voiceFailed: "{plugin}の音を合成できませんでした: {detail}", agentRenders: "AIエージェントが曲の音を調べています {percent}%", stopRender: "止める", making: "合成中 {ready}/{total}", left: "あと約{n}秒", again: "もう一度作る",
     notKept: "保存できません: {message}", twoTabs: "別のタブでも変えていたので、ここの内容は「{title}」として残しました", arrived: "ほかで変えた内容に入れ替わりました",
   },
   refused: {

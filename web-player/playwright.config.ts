@@ -50,7 +50,7 @@ export default defineConfig({
     { name: "plugin", testMatch: "plugin.spec.ts", use: chromium },
     { name: "plugin-webkit", testMatch: "plugin.spec.ts", use: devices["Desktop Safari"] },
     { name: "plugin-firefox", testMatch: "plugin.spec.ts", use: firefox },
-    { name: "voices", testMatch: "voices.spec.ts", use: chromium },
+    { name: "voices", testMatch: "voices.spec.ts", use: tooled },
     { name: "voices-webkit", testMatch: "voices.spec.ts", grepInvert: /plays/, use: devices["Desktop Safari"] },
     { name: "voices-firefox", testMatch: "voices.spec.ts", use: firefox },
     { name: "server", testMatch: "server.spec.ts", use: tooled },

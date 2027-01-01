@@ -6,6 +6,7 @@ import { catalog, compileSong } from "../scripts/songs.ts";
 import { agentTools } from "../src/core/agent.ts";
 import { LIMIT } from "../src/core/answers.ts";
 import { memoryDatabase } from "../src/core/database.ts";
+import type { SungPhrase } from "../../engine/host/types.ts";
 import type { Services } from "../src/core/evaluate/renders.ts";
 import { Library } from "../src/core/library.ts";
 import { type Services as SessionServices, Session } from "../src/core/session.ts";
@@ -456,4 +457,45 @@ test("from a first text to the whole song: check, judge a candidate, mend it, sa
   assert.equal((await use("create_song", { text: better })).created, true); assert.equal((await use("measure_song", { about: "loudness" })).code, "not_rendered");
   await use("render_song"); const c = await use("render_song", { edits: [{ old_text: "SoraotoSynth.mono_lead", new_text: "SoraotoSynth.soft_lead" }] }); await use("compare_renders", { before: "r1", after: c.render, channel: "Lead" });
   assert.equal((await use("restore_render", { render: c.render })).restored, true); const all = await use("render_song"); assert.deepEqual([all.render, all.candidate, all.bars, counted.renders], [c.render, undefined, "1-4", 4]);
+});
+
+const WORDS = `title: "Words"
+tempo: 120
+track Vocal { sound: SoraotoSynth.vocal_ah  performance: vocal { language: "ja-JP" } }
+track Bass { sound: SoraotoSynth.pluck_bass }
+section A 2 {
+  Vocal { @4 c4 d e f | g4:4 | }
+  Vocal.lyrics { "は{わ} 愛 さ _ | ら" }
+  Bass { @4 c2 c c c | c2:4 | }
+}
+`;
+/** What a renderer could tell of `WORDS`. A beat lasts 500 ms. */
+const told = (late = 0, first = "w"): SungPhrase[] => {
+  const p = (note: number, index: number, phoneme: string, start: number, end: number, baseStart = start, baseEnd = end) => ({ note, index, phoneme, start, end, baseStart, baseEnd, last: false });
+  return [{ track: "Vocal", state: "ready", from: -0.1, to: 4, peaks: null, notes: [60, 62, 64, 65].map((pitch, beat) => ({ beat, pitch, offsets: [] })), phonemes: [p(0, 0, first, -0.1, 0), p(0, 1, "a", 0, 1), { ...p(1, 0, "愛", 1, 2), unread: true }, p(2, 0, "s", 1.8 + late, 2 + late, 1.8, 2), p(2, 1, "a", 2 + late, 3, 2), p(3, 0, "a", 3, 4)] }, { track: "Vocal", state: "failed", from: 4, to: 8, peaks: null, notes: [{ beat: 4, pitch: 67, offsets: [] }], phonemes: [] }];
+};
+test("phonemes: what the voice said at each note, what it could not read, and what changed", async () => {
+  let phrases = told();
+  const { use } = await setUp({ listening: async (made, what, hearer, signal) => { await listening(made, what, hearer, signal); hearer.sung!(phrases); } }, WORDS);
+  assert.match((await use("measure_song", { about: "phonemes", channel: "Vocal" })).error ?? "", /./, "nothing is rendered yet");
+  await use("render_song");
+  const all = await use("measure_song", { about: "phonemes", channel: "Vocal", by: "note" }), short = await use("measure_song", { about: "phonemes", channel: "vocal" });
+  assert.deepEqual(all.columns, ["bar", "beat", "note", "words", "reading", "line", "phonemes"]);
+  assert.deepEqual(all.rows, [[1, 1, "c4", "は", "わ", 6, "w -50..0, a 0..500"], [1, 2, "d4", "愛", "愛", 6, "not read, silent"], [1, 3, "e4", "さ", "さ", 6, "s -100..0, a 0..500"], [1, 4, "f4", "", "", 6, "a 0..500"], [2, 1, "g4", "ら", "ら", 6, "not rendered"]]);
+  assert.deepEqual([short.notes, short.with_phonemes, short.not_read, short.moved, short.rows], [5, 3, 1, 0, [{ found: "not read, silent", bar: 1, beat: 2, note: "d4", words: "愛", line: 6 }]]);
+  assert.equal((await use("measure_song", { about: "phonemes", channel: "Vocal", by: "note", from_bar: 2 })).rows.length, 1);
+  const many = await use("measure_song", { about: ["phonemes", "melody"], channel: "Vocal" });
+  assert.equal(many.results.phonemes.not_read, 1, JSON.stringify(many));
+  for (const channel of [undefined, "Bass", "master"]) assert.match(JSON.stringify(await use("measure_song", { about: "phonemes", channel })), /Channels: Vocal.*not_measurable/);
+  phrases = told(0.1, "h");
+  const r2 = await use("render_song", { again: true }), changed = await use("compare_renders", { about: "phonemes", before: "r1", after: r2.render, channel: "Vocal" });
+  assert.equal(r2.render, "r2");
+  assert.deepEqual([changed.other_phonemes, changed.other_places, changed.rows.map((x: any) => [x.changed, x.beat, x.phonemes])], [1, 1, [["phonemes", 1, ["w -50..0, a 0..500", "h -50..0, a 0..500"]], ["places", 3, ["s -100..0, a 0..500", "s -50..50 [-100..0], a 50..500 [0..500]"]]]], JSON.stringify(changed));
+  await use("render_song", { again: true });
+  assert.match((await use("compare_renders", { about: "phonemes", before: "r2", channel: "Vocal" })).note, /same/);
+});
+test("phonemes: a voice that tells none is refused with what helps instead", async () => {
+  const { use } = await setUp({}, WORDS);
+  await use("render_song");
+  assert.match(JSON.stringify(await use("measure_song", { about: "phonemes", channel: "Vocal" })), /No instrument of this song tells its phonemes.*words/);
 });
