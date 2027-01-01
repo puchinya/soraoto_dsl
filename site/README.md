@@ -1,17 +1,17 @@
 # 紹介ページと公開
 
-`public/`は、アプリの紹介ページである。ビルドは要らない。内容は[マニュアル](../web-player/manual/ja/)に合わせ、対応ブラウザ、できないこと、音源サーバーの版が変わったら、ここも直す。
+`public/`は、アプリの紹介ページである。ビルドは要らない。`ja/`と`en/`に同じ内容の日本語版と英語版があり、直すときは両方を直す。`index.html`は共通の入口で、ブラウザの言語が日本語なら`/ja/`、ほかは`/en/`へ移す。JavaScriptがなくても、説明と、両方の言語、規約、プライバシーポリシーへのリンクが読める。内容は[マニュアル](../web-player/manual/ja/)に合わせ、対応ブラウザ、できないこと、音源サーバーの版が変わったら、ここも直す。
 
 ## 画面の図
 
-`public/images/`の図は、Web Playerの実物の画面である。画面が変わったら撮り直す。`app`、`export`、`phone-*`は、付属の曲「Blue Hour Signal」を開いて2倍の解像度で撮り、WebPにする。
+`public/images/`の図は、Web Playerの実物の画面である。英語版の図は`public/images/en/`に同じ名前で置き、英語の画面で撮る。画面が変わったら撮り直す。`app`、`export`、`phone-*`は、付属の曲「Blue Hour Signal」を開いて2倍の解像度で撮り、WebPにする。
 
 | ファイル | 画面 | 大きさ(px) |
 |---|---|---|
 | `app.webp` | コンピューターの全体。ソース、セクション、ピアノロールを並べる | 2000×1250 |
 | `export.webp` | 「トラックをオーディオで書き出す」の窓 | 1440×1236 |
 | `phone-sections.webp`、`phone-notes.webp`、`phone-mixer.webp` | スマートフォンのセクション、ピアノロール、ミキサー | 780×1600 |
-| `mixer.webp`、`soraotosynth.webp` | マニュアルの図`mixer.webp`と`device-soraotosynth.webp`の写し(`web-player/manual/figures/ja/`) | 元と同じ |
+| `mixer.webp`、`soraotosynth.webp` | マニュアルの図`mixer.webp`と`device-soraotosynth.webp`の写し(`web-player/manual/figures/`の`ja/`と`en/`) | 元と同じ |
 
 ## 公開する場所
 
