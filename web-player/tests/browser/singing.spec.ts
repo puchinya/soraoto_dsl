@@ -123,13 +123,22 @@ test("on a narrow screen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 }); await has(page, /lyrics \{ "la ka la la"/);
 });
 
-test("one finger draws, and a second one scrolls", async ({ page }) => {
+test("one finger draws", async ({ page }) => {
+  await tool(page, "pitch"); const c = await spot(page, 0.05, 60), d = await spot(page, 0.48, 62);
+  const finger = (kind: string, x: number, y: number) => roll(page).evaluate((e, [kind, x, y]) => { e.dispatchEvent(new PointerEvent(`pointer${kind}`, { pointerId: 13, pointerType: "touch", clientX: x as number, clientY: y as number, bubbles: true, cancelable: true })); }, [kind, x, y] as const);
+  await finger("down", c.x, c.y); await finger("move", d.x, d.y); await finger("up", d.x, d.y);
+  await has(page, /c4:2 ?\{ pitch_curve: curve/);
+});
+
+test("a second finger ends the drawing and scrolls", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Only this browser lets a test use two fingers.");
   await tool(page, "pitch");
   const touch = await page.context().newCDPSession(page), send = (type: "touchStart" | "touchMove" | "touchEnd", ...at: [number, number][]) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
   const top = () => roll(page).evaluate((e) => e.scrollTop), before = await top(), a = await spot(page, 0.1, 60), b = await spot(page, 0.4, 62), source = await text(page);
   await send("touchStart", [a.x, a.y]); await send("touchMove", [b.x, b.y]); await send("touchStart", [b.x, b.y], [b.x + 60, b.y]);
   await send("touchMove", [b.x, b.y - 40], [b.x + 60, b.y - 40]); await send("touchEnd");
   expect(await top()).toBe(before + 40); expect(await text(page)).toBe(source);
+  // The next finger draws again.
   const c = await spot(page, 0.05, 60), d = await spot(page, 0.48, 62);
   await send("touchStart", [c.x, c.y]); await send("touchMove", [d.x, d.y]); await send("touchEnd");
   await has(page, /c4:2 ?\{ pitch_curve: curve/);
