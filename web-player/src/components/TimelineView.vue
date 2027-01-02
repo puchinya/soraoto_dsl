@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { listenPinch } from "./pinch.ts";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { session } from "../core/page.ts";
@@ -41,6 +42,16 @@ function scroll(to: number) { const b = box.value; if (!b) return; b.scrollLeft 
 function see() { const b = box.value; if (!b) return; x.value = b.scrollLeft; y.value = b.scrollTop; }
 function moved() { const b = box.value!; if (Math.abs(b.scrollLeft - own) > 1.5) { free = true; own = -1; } see(); }
 function wheel(e: WheelEvent) { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); fit.value = false; keepAt(zoom.value * Math.exp(-e.deltaY / 200), e.clientX - box.value!.getBoundingClientRect().left - head.value); void desk.device({ timeZoom: zoom.value }); }
+/** Two fingers. The place under them stays there. */
+function pinch(at: { x: number; y: number }) {
+  const left = () => box.value!.getBoundingClientRect().left + head.value, from = zoom.value, beat = (x.value + at.x - left()) / from;
+  let y = at.y;
+  fit.value = false;
+  return {
+    move(scale: number, now: { x: number; y: number }) { zoom.value = Math.max(LEAST, Math.min(MOST, from * scale)); box.value!.scrollTop += y - now.y; y = now.y; void nextTick(() => { if (box.value) { scroll(beat * zoom.value - (now.x - left())); free = true; } }); },
+    end() { void desk.device({ timeZoom: zoom.value }); },
+  };
+}
 watch(() => store.state.mode, (mode) => { if (mode === "playing") free = false; });
 watch([width, beats, head], () => { if (fit.value && width.value) zoom.value = whole(); });
 function mark(beat = session.place) {
@@ -113,7 +124,7 @@ onMounted(async () => {
   size(); seen.observe(b);
   b.addEventListener("wheel", wheel, { passive: false });
   if (fit.value) zoom.value = whole();
-  stops = [() => seen.disconnect(), session.listenPlace(mark)];
+  stops = [listenPinch(box.value!, pinch), () => seen.disconnect(), session.listenPlace(mark)];
   await nextTick(); show(); mark();
 });
 watch(head, () => { if (box.value) width.value = Math.max(0, box.value.clientWidth - head.value); });

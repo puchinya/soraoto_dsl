@@ -4,6 +4,7 @@ import { useI18n } from "vue-i18n";
 import { session } from "../core/page.ts";
 import { canFull, full, toggleFull } from "./fullscreen.ts";
 import { beatAt, clockText, lengthOf, meterAt, placeAt, sectionAt, secondsAt, tempoAt } from "../core/timing.ts";
+import { inTurn } from "../edit/check.ts";
 import { heldBy, putHeld, putSong } from "../edit/settings.ts";
 import { songSetting, textIn } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
@@ -55,13 +56,44 @@ const usual = computed(() => METERS.flat().includes(meterText.value));
 const picked = (e: Event, now: string) => { const list = e.target as HTMLSelectElement, next = list.value; list.value = now; return next === now ? null : next; };
 async function pickMeter(e: Event) {
   const next = picked(e, meterText.value);
-  if (next !== "custom") { if (next) await setMeter(next); return; }
+  if (next === "custom") await otherMeter(); else if (next) await setMeter(next);
+}
+async function otherMeter() {
   const v = await desk.ask({ title: t("lcd.customTitle"), ok: t("notes.keyDo"), fields: [{ name: "beats", label: t("lcd.beats"), value: String(meter.value.numerator), kind: "number", min: 1, max: 99 }, { name: "unit", label: t("lcd.unit"), value: String(meter.value.denominator), options: ["1", "2", "4", "8", "16", "32"].map((n) => ({ value: n, label: n })) }] });
   if (v && `${v.beats}/${v.unit}` !== meterText.value) await setMeter(`${v.beats}/${v.unit}`);
 }
 const key = computed(() => textIn(desk.source, songSetting(desk.file, "key")?.value)), SCALES = ["major", "minor"] as const;
 const keyText = (key: string) => { const [note, scale = "major"] = key.split("."); return `${note} ${te(`scales.${scale}`) ? t(`scales.${scale}`) : scale}`; }, known = computed(() => !key.value || SCALES.some((s) => KEYS_OF[s].some((n) => `${n}.${s}` === key.value)));
 async function pickKey(e: Event) { const next = picked(e, key.value); if (next !== null) await desk.edit((s, f) => putSong(s, f, "key", next || null)); }
+/** A finger changes them all in one dialog. Nothing changes before it is closed. */
+async function askAll() {
+  const song = desk.song;
+  if (!song) return;
+  const at = section.value, [first, last] = bars.value, now = placeAt(song, Math.min(session.place, lengthOf(song) - 1e-3)), sizes = Array.from({ length: last - first + 1 }, (_, i) => meterAt(song, beatAt(song, first + i, 1)).numerator), whole = (v: string, min: number, max: number) => /^\d+$/.test(v.trim()) && Number(v) >= min && Number(v) <= max;
+  const was = { bar: String(now.bar), beat: String(now.beat), tempo: String(tempo.value), meter: meterText.value, key: key.value };
+  const got = await desk.ask({ title: t("lcd.askTitle"), ok: t("lcd.askDo"), steps: true, fields: [
+    { name: "bar", label: t("lcd.bar"), hint: `${first}–${last}`, value: was.bar, kind: "step", min: first, max: last },
+    { name: "beat", label: t("lcd.beat"), hint: `1–${Math.max(...sizes)}`, value: was.beat, kind: "step", min: 1, max: Math.max(...sizes) },
+    { name: "tempo", label: t("lcd.tempo"), hint: tempoHeld.value.hint, value: was.tempo, kind: "step", min: 10, max: 999, off: tempoHeld.value.off, wide: true },
+    { name: "meter", label: t("lcd.meter"), hint: meterHeld.value.hint, value: was.meter, off: meterHeld.value.off, options: [...(usual.value ? [] : [was.meter]), ...METERS.flat()].map((m) => ({ value: m, label: m })).concat({ value: "custom", label: t("lcd.custom") }) },
+    { name: "key", label: t("lcd.key"), value: was.key, options: [{ value: "", label: t("lcd.noKey") }, ...(known.value ? [] : [{ value: was.key, label: keyText(was.key) }]), ...SCALES.flatMap((s) => KEYS_OF[s].map((n) => ({ value: `${n}.${s}`, label: keyText(`${n}.${s}`) })))] },
+  ], check: (v) => {
+    const n = Number(v.tempo);
+    if (!whole(v.bar, first, last)) return t("lcd.wrong", { name: t("lcd.bar"), min: first, max: last });
+    const most = sizes[Number(v.bar) - first];
+    if (!whole(v.beat, 1, most)) return t("lcd.wrong", { name: t("lcd.beat"), min: 1, max: most });
+    return v.tempo !== was.tempo && !(v.tempo.trim() && n >= 10 && n <= 999) ? t("lcd.wrong", { name: t("lcd.tempo"), min: 10, max: 999 }) : null;
+  } });
+  if (!got) return;
+  const edits: ((s: string, f: typeof desk.file) => ReturnType<typeof putHeld>)[] = [];
+  if (got.tempo !== was.tempo) edits.push((s, f) => putHeld(s, f, at, "tempo", String(+Number(got.tempo).toFixed(2))));
+  if (got.meter !== was.meter && got.meter !== "custom") edits.push((s, f) => putHeld(s, f, at, "meter", got.meter));
+  if (got.key !== was.key) edits.push((s, f) => putSong(s, f, "key", got.key || null));
+  // The place counts in the bars that the dialog showed.
+  if (got.bar !== was.bar || got.beat !== was.beat) goTo({ bar: Number(got.bar), beat: Number(got.beat) });
+  if (edits.length) await desk.edit((s) => inTurn(s, edits));
+  if (got.meter === "custom") await otherMeter();
+}
 const loops = computed(() => (store.state.loop && desk.song ? barsText(desk.song, store.state.loop) : ""));
 /** What a phone has no room for. */
 const more = (at: HTMLElement) => desk.openMenu(at, [
@@ -91,13 +123,14 @@ const phone = computed(() => desk.upright || desk.flat), on = computed(() => sto
       <IconButton id="loopBtn" icon="loop" :label="t('transport.loop')" hint="L" :pressed="!!store.state.loop" @click="repeatSection()" />
     </div>
     <div class="lcd">
-      <div class="big"><span><LcdNumber id="bar" ref="bar" :label="t('lcd.bar')" :value="1" :min="bars[0]" :max="bars[1]" :digits="3" @move="glide({ bar: $event })" @change="goTo({ bar: $event })" /><small>{{ t("lcd.bar") }}</small></span><span><LcdNumber id="beat" ref="count" :label="t('lcd.beat')" :value="1" :min="1" :max="meter.numerator" @move="glide({ beat: $event })" @change="goTo({ beat: $event })" /><small>{{ t("lcd.beat") }}</small></span></div>
+      <div class="big" :inert="desk.finger"><span><LcdNumber id="bar" ref="bar" :label="t('lcd.bar')" :value="1" :min="bars[0]" :max="bars[1]" :digits="3" @move="glide({ bar: $event })" @change="goTo({ bar: $event })" /><small>{{ t("lcd.bar") }}</small></span><span><LcdNumber id="beat" ref="count" :label="t('lcd.beat')" :value="1" :min="1" :max="meter.numerator" @move="glide({ beat: $event })" @change="goTo({ beat: $event })" /><small>{{ t("lcd.beat") }}</small></span></div>
       <div class="time" style="--w: 5ch"><output ref="clock" class="num">0:00</output><small>{{ total }}</small></div>
-      <div class="tempo"><LcdNumber id="tempo" :label="t('lcd.tempo')" :value="tempo" :min="10" :max="999" :step="3" :fraction="2" :off="tempoHeld.off" :hint="tempoHeld.hint" @move="session.preview(putTempo($event))" @change="desk.edit(putTempo($event))" @calm="session.calm()" /><small>{{ t("lcd.tempo") }}</small></div>
-      <div class="two">
+      <div class="tempo" :inert="desk.finger"><LcdNumber id="tempo" :label="t('lcd.tempo')" :value="tempo" :min="10" :max="999" :step="3" :fraction="2" :off="tempoHeld.off" :hint="tempoHeld.hint" @move="session.preview(putTempo($event))" @change="desk.edit(putTempo($event))" @calm="session.calm()" /><small>{{ t("lcd.tempo") }}</small></div>
+      <div class="two" :inert="desk.finger">
         <select id="meter" :value="meterText" :aria-label="t('lcd.meter')" :title="meterHeld.hint || t('lcd.meter')" :disabled="meterHeld.off" @change="pickMeter"><template v-for="(group, i) in METERS" :key="i"><option v-for="m in group" :key="m">{{ m }}</option><hr /></template><option v-if="!usual">{{ meterText }}</option><option value="custom">{{ t("lcd.custom") }}</option></select>
         <select id="key" :value="key" :aria-label="t('lcd.key')" :title="t('lcd.key')" :disabled="!store.document" @change="pickKey"><option value="">{{ t("lcd.noKey") }}</option><option v-if="!known" :value="key">{{ keyText(key) }}</option><template v-for="s in SCALES" :key="s"><hr /><option v-for="n in KEYS_OF[s]" :key="n" :value="`${n}.${s}`">{{ keyText(`${n}.${s}`) }}</option></template></select>
       </div>
+      <button v-if="desk.finger" id="lcdBtn" type="button" aria-haspopup="dialog" :aria-label="t('lcd.askAll', { tempo, meter: meterText, key: key ? keyText(key) : t('lcd.noKey') })" :disabled="!desk.song" @click="askAll" />
     </div>
     <div v-if="!phone" class="transport aids" role="group" :aria-label="t('lcd.aids')">
       <IconButton icon="metronome" :label="t('transport.metronome')" hint="K" :pressed="files.device.click" @click="desk.device({ click: !files.device.click })" />

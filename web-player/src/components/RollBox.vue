@@ -8,6 +8,7 @@ import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import { useSession } from "../stores/session.ts";
 import type { Band } from "./blocks.ts";
+import { listenPinch } from "./pinch.ts";
 import { drawSong } from "./rulerDrawing.ts";
 import { look } from "./theme.ts";
 
@@ -65,7 +66,7 @@ function ruler(c: CanvasRenderingContext2D, seen: Seen, w: number) {
 /** Where the pointer is in the contents. `area` is where it began. */
 function spot(e: { clientX: number; clientY: number }) { const b = box.value!, r = b.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; return { x: x - left + b.scrollLeft, y: y - top.value + b.scrollTop, line: y, area: y < top.value ? "ruler" as const : x < left ? "names" as const : "rows" as const }; }
 /** Calls back while the pointer moves, and once at the end. */
-/** Ends a drag that a second finger has turned into scrolling. */
+/** Ends a drag as if it had not been. */
 let drop: (() => void) | null = null;
 function drag(e: PointerEvent, move: (m: PointerEvent) => void, end: (m: PointerEvent, done: boolean) => void) {
   const b = box.value!;
@@ -79,14 +80,6 @@ function drag(e: PointerEvent, move: (m: PointerEvent) => void, end: (m: Pointer
   drop = () => { const last = new PointerEvent("pointercancel", { pointerId: e.pointerId }); stop(last); };
   turning = requestAnimationFrame(turn);
 }
-const fingers = new Map<number, { x: number; y: number }>();
-function pan(e: PointerEvent) {
-  const b = box.value, was = fingers.get(e.pointerId);
-  if (!was || !b) return;
-  if (fingers.size > 1) b.scrollBy((was.x - e.clientX) / fingers.size, (was.y - e.clientY) / fingers.size);
-  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-}
-const lift = (e: PointerEvent) => { fingers.delete(e.pointerId); };
 /** The bar of the chord under the pointer, or null. */
 function chordAt(e: PointerEvent) { const s = spot(e), p = whole.value ? null : desk.played(), at = p ? p.start.value + s.x / zoom : 0; return p && s.area === "ruler" && s.line >= 17 && s.line < BANDS && s.x >= 0 && desk.song!.chords.some((h) => h.at.value <= at && h.at.value + h.duration.value > at) ? Math.min(bars - 1, Math.floor(s.x / zoom / size)) : null; }
 /** The band under the pointer. */
@@ -94,7 +87,6 @@ function bandAt(e: { clientX: number; clientY: number }) { const s = spot(e), ro
 function over(e: PointerEvent) { if (!e.buttons) box.value!.style.cursor = chordAt(e) === null && !bandAt(e) ? shape?.(e) ?? "" : "pointer"; }
 function down(e: PointerEvent) {
   const b = box.value!, r = b.getBoundingClientRect();
-  if (pens && e.pointerType === "touch") { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size > 1) { drop?.(); return; } }
   if (e.clientX > r.left + b.clientWidth || e.clientY > r.top + b.clientHeight) return;
   b.focus({ preventScroll: true });
   const s = spot(e);
@@ -118,7 +110,21 @@ function reveal(x: number, y: number, middle = false) {
   if (middle || x < b.scrollLeft || x > b.scrollLeft + w - 20) b.scrollLeft = Math.max(0, x - w / 4);
   if (middle || y < b.scrollTop + 8 || y > b.scrollTop + h - 16) b.scrollTop = Math.max(0, y - h / 2);
 }
-function wheel(e: WheelEvent) { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); emit("turn", Math.max(least.value, Math.min(400, zoom * Math.exp(-e.deltaY / 240)))); }
+/** What stays where it is while the width changes: a quarter note, and how far it is from the names. */
+let anchor: { beat: number; x: number } | null = null;
+const under = (clientX: number) => { const x = clientX - box.value!.getBoundingClientRect().left - left; return { beat: (x + box.value!.scrollLeft) / zoom, x }; };
+function turn(next: number, at: { beat: number; x: number }) {
+  const to = Math.max(least.value, Math.min(400, next));
+  if (to === zoom) { box.value!.scrollLeft = at.beat * zoom - at.x; return; }
+  anchor = at; emit("turn", to);
+}
+watch(() => zoom, () => { if (anchor && box.value) box.value.scrollLeft = anchor.beat * zoom - anchor.x; anchor = null; }, { flush: "post" });
+function wheel(e: WheelEvent) { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); turn(zoom * Math.exp(-e.deltaY / 240), under(e.clientX)); }
+function pinch(at: { x: number; y: number }) {
+  const from = zoom, { beat } = under(at.x);
+  let y = at.y;
+  return { move(scale: number, now: { x: number; y: number }) { turn(from * scale, { beat, x: under(now.x).x }); box.value!.scrollTop += y - now.y; y = now.y; } };
+}
 let stops: (() => void)[] = [], /** Puts the playing position where it is after a scroll. */ again = () => {};
 onMounted(() => {
   const seen = new ResizeObserver(draw);
@@ -132,8 +138,7 @@ onMounted(() => {
     head.value.style.transform = `translateX(${left + x}px)`;
     emit("place", here && x >= b.scrollLeft - 1 ? left + x - b.scrollLeft : null);
   };
-  addEventListener("pointermove", pan); addEventListener("pointerup", lift); addEventListener("pointercancel", lift);
-  stops = [() => { removeEventListener("pointermove", pan); removeEventListener("pointerup", lift); removeEventListener("pointercancel", lift); }, () => seen.disconnect(), session.listenPlace(place)];
+  stops = [listenPinch(box.value!, pinch), () => seen.disconnect(), session.listenPlace(place)];
   again = () => { if (still) place(session.place); };
   place(session.place);
   draw();

@@ -7,7 +7,7 @@ The screen has a bar at the top, a list on the left, a table in the middle and a
 1. List: opens songs, samples and shared modules.
 2. Source: the song as text. :icon-source: shows or hides it.
 3. Playing: move by bars, stop, play, [record](recording.md) and cycle.
-4. Display: the position, tempo, meter and key. You can change them here. The metronome is next to it.
+4. Display: the position, tempo, meter and key. You can change them here. On a phone or tablet, tap them to open a dialog. The metronome is next to it.
 5. Main view: a table with a row for each section and a column for each track.
 6. Editor: changes the content of what you chose in the main view.
 
@@ -66,7 +66,7 @@ Sections and tracks can be shown in two ways. Each device remembers your choice.
 In the timeline you can do this:
 
 - Click a bar number to move the playhead there.
-- :icon-add: **Zoom in** and :icon-less: **Zoom out** change how much you see. **All** fits the whole song into the width.
+- :icon-add: **Zoom in** and :icon-less: **Zoom out** change how much you see. On a phone or tablet, you can also spread or pinch two fingers. **All** fits the whole song into the width.
 - Click a clip to open it in the editor. A dashed frame is a repeat, and opens the clip of its section.
 - Drag the clips of a [linear track](audio-clips.md#linear) to the left or right. They follow the **Snap** grid, and [[Mod+Drag]] moves them freely. With the keyboard, choose a clip and press [[Alt+← →]].
 - A track with takes shows only what is heard. Use the editor to move its clips.
