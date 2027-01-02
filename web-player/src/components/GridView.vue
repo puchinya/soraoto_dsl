@@ -6,6 +6,7 @@ import { sectionAt, spanOf } from "../core/timing.ts";
 import { Chords } from "../edit/chords.ts";
 import { chain, partIn } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
+import { useLibrary } from "../stores/library.ts";
 import { useRecorder } from "../stores/recorder.ts";
 import { useSession } from "../stores/session.ts";
 import AppIcon from "./AppIcon.vue";
@@ -16,7 +17,7 @@ import { cell, useActions } from "./actions.ts";
 import { isAudio, useAudio } from "./audioActions.ts";
 import { soundLabel } from "./sounds.ts";
 
-const { t } = useI18n(), desk = useDesk(), store = useSession(), rec = useRecorder(), actions = useActions(), audio = useAudio(), box = ref<HTMLElement>(), over = ref<string | null>(null), ghost = ref<{ x: number; y: number; copy: boolean; n: number } | null>(null);
+const { t } = useI18n(), desk = useDesk(), files = useLibrary(), store = useSession(), rec = useRecorder(), actions = useActions(), audio = useAudio(), box = ref<HTMLElement>(), over = ref<string | null>(null), ghost = ref<{ x: number; y: number; copy: boolean; n: number } | null>(null);
 const others = computed(() => desk.channels.filter((c) => c.kind !== "track"));
 const about = (name: string) => { const c = desk.song?.channels.find((x) => x.name === name), tr = desk.song?.tracks.find((x) => x.name === name); if (c && c.kind !== "track") return t(`kinds.${c.kind}`); return tr?.shared ? t("track.plays", { name: tr.channel ?? "" }) : c?.sound ? soundLabel(c.sound.preset ?? c.sound.name) : ""; };
 /** A clip that the section has itself (true), that comes with another section (false), or none. */
@@ -99,9 +100,9 @@ onUnmounted(() => { silence(); measure.disconnect(); });
 </script>
 
 <template>
-  <div ref="box" class="grid" :class="{ shut: !desk.volumes }" role="grid" :aria-label="t('views.sections')" :style="{ '--n': desk.tracks.length + others.length }" @keydown="keys">
+  <div ref="box" class="grid" :class="{ shut: !desk.volumes, slim: !files.device.chords }" role="grid" :aria-label="t('views.sections')" :style="{ '--n': desk.tracks.length + others.length }" @keydown="keys">
     <div class="corner dim">{{ t("views.sections") }}</div>
-    <button type="button" class="column" :class="{ on: desk.tab === 'chords' }" :style="{ '--c': desk.PLAIN }" @click="desk.show({ tab: 'chords' })"><b>{{ t("tabs.chords") }}</b><small>{{ t("chords.all") }}</small></button>
+    <div class="column chords-head" :class="{ on: desk.tab === 'chords' }" :style="{ '--c': desk.PLAIN }"><button v-if="files.device.chords" type="button" class="all" @click="desk.show({ tab: 'chords' })"><b>{{ t("tabs.chords") }}</b><small>{{ t("chords.all") }}</small></button><button id="chordsBtn" type="button" class="side-fold" :aria-expanded="files.device.chords" :aria-label="t('areas.chords')" :title="t(files.device.chords ? 'areas.slimChords' : 'areas.wideChords')" @click="desk.device({ chords: !files.device.chords })"><AppIcon name="open" /></button></div>
     <button v-for="name in [...desk.tracks, ...others.map((o) => o.name)]" :key="name" type="button" class="column" :class="{ on: name === desk.channel && !['chords', 'section'].includes(desk.tab) }" :style="{ '--c': desk.color(name) }" :data-channel="name" :title="`${name === 'master' ? t('kinds.master') : name}\n${t('track.hint')}`" @click="desk.show({ channel: name, tab: desk.tab === 'route' || desk.tab === 'track' ? desk.tab : 'sound' })" @contextmenu.prevent="actions.channelMenu(name, $event)"><b>{{ name === "master" ? t("kinds.master") : name }}</b><small>{{ about(name) }}</small></button>
     <button id="addTrack" type="button" class="add-track" :aria-label="t('track.add')" :title="t('track.add')" :disabled="!store.document" @click="actions.newTrack()"><AppIcon name="add" /></button>
 
@@ -112,7 +113,7 @@ onUnmounted(() => { silence(); measure.disconnect(); });
         <button type="button" class="more" :aria-label="t('menu.of', { name })" @click="actions.sectionMenu(name, $event.currentTarget as HTMLElement)">⋯</button>
       </div>
       <button type="button" class="chord-cell" :class="{ none: !chords.get(name)?.length, on: opened(name, null) }" :aria-label="t('chords.of', { name })" :title="chords.get(name)?.join(' | ')" :data-row="r" data-column="0" @click="desk.show({ section: name, tab: 'chords' })" @contextmenu.prevent="actions.clipMenu(name, null, $event)">
-        <template v-if="chords.get(name)?.length"><span v-for="(c, i) in chords.get(name)!.slice(0, 8)" :key="i">{{ c }}</span></template><template v-else>{{ chords.get(name) ? "＋" : "≡" }}</template>
+        <AppIcon v-if="!files.device.chords && chords.get(name)?.length !== 0" name="chords" /><template v-else-if="chords.get(name)?.length"><span v-for="(c, i) in chords.get(name)!.slice(0, 8)" :key="i">{{ c }}</span></template><template v-else>{{ chords.get(name) ? "＋" : "≡" }}</template>
       </button>
       <template v-for="(track, c) in desk.tracks" :key="track"><button v-if="!desk.linear.has(track)" type="button" class="clip" :class="{ none: !clips.has(cell(name, track)), from: clips.get(cell(name, track)) === false, on: opened(name, track), chosen: desk.clips.size > 1 && desk.clips.has(cell(name, track)), over: over === cell(name, track) }" :style="{ '--c': desk.color(track) }" :aria-label="t(clips.has(cell(name, track)) ? 'clip.open' : 'clip.add', { section: name, track })" :data-clip="cell(name, track)" :data-section="name" :data-row="r" :data-column="c + 1" @dragover.prevent="over = cell(name, track)" @dragleave="over = null" @drop="dropped(name, track, $event)" @pointerdown="grab(name, track, $event)" @click="choose(name, track, $event)" @contextmenu.prevent="actions.clipMenu(name, track, $event)">
         <ClipPicture v-if="clips.has(cell(name, track))" :section="name" :track="track" /><template v-else>＋</template><i class="head-line" />
