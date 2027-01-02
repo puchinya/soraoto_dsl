@@ -311,6 +311,19 @@ test("a note that is tried sounds on the output that took the place of the lost 
   await wait(20);
 });
 
+test("what listens to a trial hears its beats, and always that it is over", async () => {
+  const { session, status } = await opened(), heard: (number | null)[] = [], trial = { source: FIRST_SONG, beat: 4, seconds: 0, to: 8 }, listen = (beat: number | null) => { heard.push(beat); };
+  const over = () => heard.filter((x) => x === null).length;
+  await session.audition(trial, listen); status.beat = 6; await wait(60); assert(heard.includes(6)); assert.strictEqual(over(), 0);
+  status.beat = 8; await wait(60); assert.strictEqual(heard.at(-1), null);
+  await session.audition(trial, listen); session.hush(); assert.strictEqual(heard.at(-1), null);
+  await session.audition(trial, listen); await session.audition({ ...trial, beat: 5 }, listen); assert.strictEqual(over(), 3);
+  await session.play(); assert.strictEqual(session.state.mode, "playing"); await wait(60); assert.deepStrictEqual([over(), heard.at(-1)], [4, null]);
+  await session.stop();
+  // A song with a mistake makes no sound.
+  await session.audition({ ...trial, source: "section A 1 { A { c4 } }" }, listen); assert.strictEqual(heard.at(-1), null);
+});
+
 test("the song asks for as much of its voices as the user wants", async () => {
   const { session, answers, buffers, status, picture } = await opened();
   await session.play(); await session.seek(2); await session.pause();

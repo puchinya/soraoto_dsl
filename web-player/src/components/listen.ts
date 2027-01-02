@@ -2,7 +2,7 @@
 import { LEVELS } from "../../../engine/compiler/notes.ts";
 import type { WindowSound } from "../../../engine/host/remote.ts";
 import { catalog, library, session } from "../core/page.ts";
-import { type Trial, deviceTrial, drumTrial, liveTrial, pitchTrial } from "../core/audition.ts";
+import { type Trial, type Voice, chordTrial, chordsTrial, deviceTrial, drumTrial, liveTrial, pitchTrial } from "../core/audition.ts";
 
 /** Seconds of a note that nobody holds, and of one that the screen of a plugin asks for. */
 const ONCE = 0.7, HELD = 2.4;
@@ -31,5 +31,12 @@ export const hear = {
   drum: (track: string, lane: string) => play(() => { const { source, file, made } = session.state, names = [...new Set(made?.song.tracks.find((t) => t.name === track)?.events.flatMap((e) => e.drum ?? []) ?? []), lane]; return drumTrial(source, file, track, [...new Set(names)].sort(), lane); }),
   /** A plugin of the user, which `imports` names. */
   installed: (text: string, kind: "instrument" | "effect", imports: string) => void session.audition(deviceTrial(text, kind, false, imports)),
+  /** One chord, as it is written. */
+  chord: (chord: string, voice: Voice) => play(() => chordTrial(session.state.source, session.state.file, chord, voice)),
+  /** One bar of the chords of a section. */
+  bar: (section: string, voice: Voice, size: { bars: number; size: number }, bar: number) => play(() => chordsTrial(session.state.source, session.state.file, section, voice, { ...size, first: bar, last: bar + 1 })),
+  /** The chords of a section, also played by a macro. The user asks for just this, so the setting of this device does not count. `heard` gets the beat, and null when it is over. */
+  chords(section: string, voice: Voice, how: Parameters<typeof chordsTrial>[4], heard: (beat: number | null) => void) { const { source, file, mode } = session.state, trial = mode === "idle" ? tried(() => chordsTrial(source, file, section, voice, how)) : null; if (trial) void session.audition(trial, heard); },
+  stop: () => session.hush(),
   async device(text: string, plugin: string) { const c = await catalog(), entry = c[plugin]; if (entry) void session.audition(deviceTrial(text, entry.kind as "instrument" | "effect", plugin === "SoraotoDrums")); },
 };

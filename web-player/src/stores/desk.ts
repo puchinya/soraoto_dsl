@@ -9,11 +9,13 @@ import { titleOf } from "../core/library.ts";
 import { singersOf } from "../core/lyrics.ts";
 import { beatsOf, spanOf } from "../core/timing.ts";
 import { type Where, clipsIn, onlyAudio } from "../edit/audio.ts";
+import { Chords } from "../edit/chords.ts";
+import type { Voice } from "../core/audition.ts";
 import { isDrums } from "../edit/bars.ts";
 import { type Origins, type Version, carried } from "../edit/linear.ts";
 import { type Ground, sectionGround, songGround } from "../edit/ground.ts";
 import { clipsOfTake, listOf, takesIn } from "../edit/takes.ts";
-import { barLength, beatLength, chain, channelsOf, isAudioTrack, nameOf, partIn, sectionsOf, songPart, writtenPart } from "../edit/tree.ts";
+import { barLength, beatLength, chain, channelsOf, harmonyIn, isAudioTrack, nameOf, partIn, sectionsOf, songPart, writtenPart } from "../edit/tree.ts";
 import { ratio } from "../../../engine/compiler/ratio.ts";
 import type { Icon } from "../components/icons.ts";
 import { useLibrary } from "./library.ts";
@@ -23,7 +25,7 @@ export const TABS = ["notes", "clip", "sound", "route", "automation", "track", "
 export type Tab = (typeof TABS)[number];
 export const VIEWS = ["sections", "mixer", "definitions", "song"] as const;
 export type View = (typeof VIEWS)[number];
-export interface Entry { label: string; keys?: string; icon?: Icon; off?: boolean; /** Something that is on or off. */ on?: boolean; red?: boolean; run(): void }
+export interface Entry { label: string; keys?: string; icon?: Icon; off?: boolean; /** Something that is on or off. */ on?: boolean; red?: boolean; /** Why it cannot be chosen. */ note?: string; run(): void }
 export interface Menu { x: number; y: number; items: (Entry | null)[] }
 export interface Field { name: string; label: string; value: string; kind?: "text" | "number" | "lines" | /** A number with a button on each side. */ "step"; min?: number; max?: number; /** More about the label. */ hint?: string; /** It cannot be changed here. */ off?: boolean; wide?: boolean; options?: { value: string; label: string }[]; groups?: { label: string; options: { value: string; label: string }[] }[] }
 /** A question with a few answers. `check` gives the reason why they are not good.
@@ -50,8 +52,11 @@ export const useDesk = defineStore("desk", () => {
   const tight = ref(phone.matches), over = ref(false), /** A phone held upright, with two rows above and the screens below. */ upright = ref(slim.matches), /** A phone on its side. */ flat = ref(low.matches && !slim.matches), raised = ref(false);
   const turned = () => { upright.value = slim.matches; flat.value = low.matches && !slim.matches; if (!flat.value) raised.value = false; };
   slim.addEventListener("change", turned); low.addEventListener("change", turned);
+  /** The editors take the room below the table, so its rows are low and the volumes closed. */
+  const brief = computed(() => !tight.value && files.device.dock), /** The volumes are open all the same, until the editors close. */ lifted = ref(false);
+  watch(brief, () => { lifted.value = false; }, { flush: "sync" });
   /** Whether the volumes below the table are open. On a phone on its side they start closed, any other screen has them as they were left. */
-  const volumes = computed({ get: () => (flat.value ? raised.value : files.device.volumes), set(on) { if (flat.value) raised.value = on; else if (on !== files.device.volumes) void device({ volumes: on }); } });
+  const volumes = computed({ get: () => (flat.value ? raised.value : brief.value ? lifted.value : files.device.volumes), set(on) { if (flat.value) raised.value = on; else if (brief.value) lifted.value = on; else if (on !== files.device.volumes) void device({ volumes: on }); } });
   phone.addEventListener("change", () => { if (phone.matches) over.value = files.device.dock; tight.value = phone.matches; });
   /** Whether the editors are open. A phone starts with the table, any other screen as it was left. They stay when the window gets small. */
   const dock = computed({ get: () => (tight.value ? over.value : files.device.dock), set(on) { if (tight.value) over.value = on; else if (on !== files.device.dock) void device({ dock: on }); } });
@@ -74,6 +79,17 @@ export const useDesk = defineStore("desk", () => {
   const laned = computed(() => { const out = new Map<string, boolean>(); for (const t of tracks.value) for (const s of sectionsOf(file.value)) { const v = partIn(s, t)?.value; if (v?.kind === "pattern" && !onlyAudio(v)) { out.set(t, isDrums(file.value, [s], v)); break; } } return out; });
   /** The tracks that play audio and no notes. */
   const quiet = computed(() => new Set(tracks.value.filter((name) => isAudioTrack(file.value, name))));
+  /** The tracks that play notes and have a sound. */
+  const noted = computed(() => tracks.value.filter((name) => !laned.value.get(name) && !quiet.value.has(name) && !linear.value.has(name) && song.value?.tracks.find((x) => x.name === name)?.channel));
+  /** The track that this song has for hearing its chords, when it is still there. */
+  const chordTrack = computed(() => { const name = files.device.chordTracks[files.open.song?.id ?? ""]; return name !== undefined && noted.value.includes(name) ? name : null; });
+  const chordVoice = computed((): Voice => (chordTrack.value === null ? { sound: files.device.chordSound } : { track: chordTrack.value }));
+  /** Keeps the track for this song, or with null none. */
+  function hearChordsWith(name: string | null) { const id = files.open.song?.id, { [id ?? ""]: _, ...others } = files.device.chordTracks; if (id) void device({ chordTracks: name === null ? others : { ...others, [id]: name } }); }
+  /** The sections that have chords, of their own or from the section that they are based on. */
+  const harmonized = computed(() => new Set(sections.value.filter((s) => { if (!chain(file.value, s).some(harmonyIn)) return false; try { return new Chords(source.value, file.value, s, barsOf(s)).bars.some((b) => b?.items.some((c) => c !== "N.C." && c !== "~")); } catch { return true; } })));
+  /** The dialog that makes a clip from the chords of a section, and the track that it was opened at. */
+  const accompany = ref<{ section: string; track?: string } | null>(null);
   /** The audio tracks that have their clips at places of the song, and no part in a section (spec §41.1). */
   const linear = computed(() => new Set(tracks.value.filter((name) => songPart(file.value, name))));
   /** Where the editors of audio write. */
@@ -146,5 +162,5 @@ export const useDesk = defineStore("desk", () => {
   function browse(kind: "" | "instrument" | "effect") { offered.value = { kind }; plugins.value = true; }
   const setting = (change: Parameters<typeof library.set>[0]) => library.set(change).catch((e) => session.say("error", "status.notKept", { message: String(e) }));
   const device = (change: Parameters<typeof library.setDevice>[0]) => library.setDevice(change).catch(() => {});
-  return { lyrics, only, singer, singers, openLyrics, agentAsks, agentFolded, section, step, channel, tab, tight, finger, upright, flat, volumes, dock, list, bar, view, front, narrow, plugins, offered, browse, welcome, updated, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, quiet, linear, where, ground, songBars, lastOf, picks, taken, title, color: (name: string) => color(name), PLAIN, edit, carriedNow, leave, dropNews: () => { took.value = null; }, ask, openMenu, show, setting, device };
+  return { lyrics, only, singer, singers, openLyrics, agentAsks, agentFolded, section, step, channel, tab, tight, brief, noted, chordTrack, chordVoice, hearChordsWith, harmonized, accompany, finger, upright, flat, volumes, dock, list, bar, view, front, narrow, plugins, offered, browse, welcome, updated, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, quiet, linear, where, ground, songBars, lastOf, picks, taken, title, color: (name: string) => color(name), PLAIN, edit, carriedNow, leave, dropNews: () => { took.value = null; }, ask, openMenu, show, setting, device };
 });

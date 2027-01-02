@@ -155,7 +155,7 @@ export function useActions() {
   }
   async function renameTo(kind: "channel" | "section", name: string, next: string) {
     if (next === name || !await desk.edit((_, file) => rename(file, kind, name, next), said("renamed", { name, next }))) return;
-    if (kind === "channel") { desk.channel = next; if (files.open.song) void users.rename(files.open.song.id, name, next); } else desk.section = next;
+    if (kind === "channel") { if (files.device.chordTracks[files.open.song?.id ?? ""] === name) desk.hearChordsWith(next); desk.channel = next; if (files.open.song) void users.rename(files.open.song.id, name, next); } else desk.section = next;
   }
   /** Gives a channel another sound. Asks first when curves go with the old one. True when it did. */
   async function changeSound(operation: Operation, name: string, sound: string, shared = false): Promise<boolean> {
@@ -295,9 +295,11 @@ export function useActions() {
   async function newClip(section: string, track: string, lanes = desk.laned.get(track), at?: MouseEvent | HTMLElement) {
     desk.show({ section, channel: track, tab: "notes" });
     if (desk.quiet.has(track)) return;
-    if (lanes === undefined && at) { desk.openMenu(at, [{ label: t("clip.asNotes"), icon: "notes", run: () => void newClip(section, track, false) }, { label: t("clip.asDrums"), icon: "sections", run: () => void newClip(section, track, true) }, { label: t("audio.add"), icon: "audio", run: () => audio.choose({ section, track }) }]); return; }
+    if (at && (lanes === undefined || (!lanes && canAccompany(section, track)))) { desk.openMenu(at, [{ label: t("clip.asNotes"), icon: "notes", run: () => void newClip(section, track, false) }, accompanyEntry(section, track), ...(lanes === undefined ? [{ label: t("clip.asDrums"), icon: "sections" as const, run: () => void newClip(section, track, true) }] : []), { label: t("audio.add"), icon: "audio", run: () => audio.choose({ section, track }) }]); return; }
     await desk.edit((source, file) => setClip(source, file, section, track, emptyClip(desk.barsOf(section), lanes ?? false)));
   }
+  const canAccompany = (section: string, track: string) => desk.harmonized.has(section) && desk.noted.includes(track);
+  const accompanyEntry = (section: string, track: string): Entry => ({ label: t("clip.accompany"), icon: "chords", off: !canAccompany(section, track), ...(!desk.harmonized.has(section) && { note: t("clip.noChords") }), run: () => { desk.accompany = { section, track }; } });
   function clipMenu(section: string, track: string | null, at: MouseEvent) {
     const key = cell(section, track), many = desk.clips.has(key) && desk.clips.size > 1 ? [...desk.clips].filter(has) : null, there = has(key);
     if (!many) { desk.clips = new Set(); desk.show({ section, ...(track !== null && { channel: track }), tab: track === null ? "chords" : "notes" }, false); }
@@ -305,10 +307,11 @@ export function useActions() {
     desk.openMenu(at, [
       { label: t("menu.copy"), keys: "Mod+C", off: !there, run: () => void copyClips(keys) }, { label: t("menu.cut"), keys: "Mod+X", off: !there, run: () => { if (copyClips(keys)) void dropClips(keys); } }, { label: t("menu.paste"), keys: "Mod+V", off: !copied, run: () => void pasteClips(section, track) }, null,
       ...(track !== null && !many ? [{ label: t("tabs.clip"), off: !there, run: () => desk.show({ tab: "clip" as const }) }] : []),
+      ...(track !== null && !many && !desk.laned.get(track) && !desk.quiet.has(track) ? [{ ...accompanyEntry(section, track), icon: undefined }] : []),
       ...(track !== null && !many ? [{ label: t("audio.add"), run: () => audio.choose({ section, track }) }] : []),
       { label: t("clip.remove"), keys: "Delete", red: true, off: !there, run: () => void dropClips(keys) },
     ]);
   }
   const addMasterStrip = () => desk.edit((s, f) => addMaster(s, f));
-  return { canLinear, toLinear, changeSound, newSong, pickFile, takeFiles, saveBlob, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, busMenu, channelMenu, newSection, order, sectionMenu, playSection, repeats, copyClips, dropClips, pasteClips, carryClips, newClip, clipMenu, soundWord, addMasterStrip };
+  return { canLinear, toLinear, changeSound, newSong, pickFile, takeFiles, saveBlob, saveSong, songMenu, fileMenu, nameVersion, openSong, openSample, newModule, openModule, moduleMenu, askRename, renameTo, askName, tried, newTrack, newBus, busMenu, channelMenu, newSection, order, sectionMenu, playSection, repeats, copyClips, dropClips, pasteClips, carryClips, newClip, canAccompany, clipMenu, soundWord, addMasterStrip };
 }

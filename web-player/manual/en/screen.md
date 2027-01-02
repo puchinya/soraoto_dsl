@@ -50,6 +50,8 @@ Click the arrow to the right of the name of the chords, **Column of chords**, to
 
 Below the table is the volume of each track. Click **Volume** at the bottom left to hide them, which leaves more room for the table. Click it again to show them.
 
+While the editor is open, the rows are lower and the volumes are hidden, so that you see more sections. Click **Volume** to keep them open until you close the editor. When you close the editor, the table is as before.
+
 While they are hidden, you still see the meters, and each M (mute), S (solo) and R (ready to record) that is on.
 
 ### Switch between the table and the timeline {#timeline}

@@ -11,15 +11,16 @@ Choose four chords, and let Soraoto make a piano part and a bass from them.
 3. In the same way, put “G” in bar 2, “Am” in bar 3 and “F” in bar 4.
 4. Click bar 5, then **Loop the four bars before**.
 
-Chords alone make no sound. The next steps make sound from them.
+You hear a chord when you click it, but it is not in the song yet. The next steps make an accompaniment from the chords.
 
 ## Make a piano part from the chords {#piano}
 
-![“From the chords” in the clip editor](../figures/en/from-chords.webp)
+![“Piano, held” chosen as the kind of accompaniment](../figures/en/from-chords.webp)
 
 1. Click the ＋ in the row “A” and the column “Keys”.
-2. Above the editor, click :icon-clip: **Clip**.
-3. In **From the chords**, choose “PianoVoicing”.
+2. In the menu, choose **From the chords…**.
+3. Click the card **Piano, held**. You hear the first four bars.
+4. Click **Make the accompaniment**.
 
 The piano now plays the chords in “Keys” of “A”.
 
@@ -28,7 +29,7 @@ The piano now plays the chords in “Keys” of “A”.
 1. Click :icon-add: **Add a track** at the top left of the Sections view.
 2. Set **Name** to “Bass”, choose “round bass” under **Bass**, and click **Add**.
 3. Click the ＋ in the row “A” and the column “Bass”.
-4. In :icon-clip: **Clip**, choose “BassRoot” in **From the chords**.
+4. Choose **From the chords…**, click the card **Bass, held**, and click **Make the accompaniment**.
 5. Click :icon-play: **Play** and listen.
 
 > [!TIP]

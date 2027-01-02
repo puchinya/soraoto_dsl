@@ -7,12 +7,12 @@ A clip is what one track plays in one section. This page shows how to make clips
 1. In the Sections view, click ＋ where the row of the section meets the column of the track.
 2. The piano roll or the drum grid opens in the editor below.
 
-For a track without any content yet, choose **With notes** or **With drums**.
+For a track without any content yet, choose **With notes** or **With drums**. In a section with chords, you can also choose **From the chords…**, which makes an accompaniment or a bass from the [chords](chords.md#make).
 
 For other ways to make it, click :icon-clip: **Clip**. If there is an empty clip already, first click **Delete the clip**.
 
 - A button such as “Same as A”: uses the content of another section. A change there changes this clip, too.
-- **From the chords**: makes an accompaniment or a bass from the [chords](chords.md).
+- **From the chords…**: the same as in the menu of the table. It needs chords in the section.
 
 To put in a recording, see [Use audio files](audio-clips.md).
 

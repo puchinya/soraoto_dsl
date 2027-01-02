@@ -11,7 +11,6 @@ import FragmentEditor from "./FragmentEditor.vue";
 import MacroStages from "./MacroStages.vue";
 import { said, useActions } from "./actions.ts";
 import { useAudio } from "./audioActions.ts";
-import { MACROS } from "./sounds.ts";
 import { STRENGTHS } from "./words.ts";
 
 /** How a clip is made: where it comes from, what it goes through, and what stands beside its bars. */
@@ -24,7 +23,6 @@ const whole = computed(() => { const v = desk.linear.has(desk.channel) ? songPar
 const quiet = computed(() => desk.quiet.has(desk.channel));
 const isTrack = computed(() => desk.tracks.includes(desk.channel)), here = () => ({ section: desk.section, track: desk.channel });
 const same = async (from: string) => { if (await desk.edit((s, f) => setClip(s, f, desk.section, desk.channel, ` = ${from}`), said("clipFrom", { from }))) desk.tab = "clip"; };
-async function chords(e: Event) { const s = e.target as HTMLSelectElement, text = s.value; s.value = ""; if (text) await desk.edit((a, f) => setClip(a, f, desk.section, desk.channel, ` = chords |> ${text}`), said("clipFrom", { from: text.split("(")[0] })); }
 const source = computed(() => (!part.value || pattern.value ? "" : part.value.value.kind === "section_chords" ? "chords" : textOf(desk.source, part.value.value)));
 const sources = computed(() => ["chords", ...others.value.map((s) => `${s}.${desk.channel}`), ...(section.value?.items.flatMap((i) => (i.kind === "part" && i !== part.value ? [i.name.text] : [])) ?? [])]);
 function openSource() { const [a, b] = source.value.split("."); desk.show(b ? { section: a, channel: b, tab: "notes" } : a === "chords" ? { tab: "chords" } : { channel: a, tab: "notes" }); }
@@ -55,7 +53,8 @@ async function addPiece(e: Event) {
     <section v-else-if="!part" class="card"><h3>{{ t("clip.makeFor", { section: desk.section, track: desk.channel }) }}</h3>
       <p v-if="above" class="dim">{{ t("clip.above", { section: above }) }}</p>
       <div class="da"><button v-if="!quiet" type="button" class="go" @click="actions.newClip(desk.section, desk.channel, desk.laned.get(desk.channel), $event.currentTarget as HTMLElement)">{{ t("clip.make") }}</button><button type="button" @click="audio.choose({ section: desk.section, track: desk.channel })">{{ t("audio.add") }}</button><button v-for="o in others" :key="o" type="button" @click="same(`${o}.${desk.channel}`)">{{ t("clip.like", { section: o }) }}</button>
-        <select v-if="!lanes && !quiet" :aria-label="t('clip.fromChords')" @change="chords"><option value="">{{ t("clip.fromChords") }}</option><option v-for="m in MACROS.filter((x) => x.from === 'chords')" :key="m.name" :value="m.text">{{ m.name }} — {{ t(`macros.${m.name}`) }}</option></select></div>
+        <button v-if="!lanes && !quiet" type="button" :disabled="!actions.canAccompany(desk.section, desk.channel)" :title="desk.harmonized.has(desk.section) ? undefined : t('clip.noChords')" @click="desk.accompany = { section: desk.section, track: desk.channel }">{{ t("clip.accompany") }}</button></div>
+      <p v-if="!lanes && !quiet && !desk.harmonized.has(desk.section)" class="dim">{{ t("clip.noChordsYet") }}</p>
       <button v-if="above" type="button" @click="desk.edit((s, f) => writeOut(s, f, { ...here(), bars: desk.barsOf(desk.section) }), said('writtenOut'))">{{ t("origin.write") }}</button>
     </section>
     <template v-else>

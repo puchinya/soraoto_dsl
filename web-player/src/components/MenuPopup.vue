@@ -35,7 +35,7 @@ onUnmounted(() => { removeEventListener("pointerdown", outside, true); removeEve
   <div v-if="desk.menu" ref="box" class="menu" role="menu" :style="place" @keydown="key" @contextmenu.prevent>
     <template v-for="(entry, i) in desk.menu.items" :key="i">
       <hr v-if="!entry" />
-      <button v-else type="button" :role="entry.on === undefined ? 'menuitem' : 'menuitemcheckbox'" :aria-checked="entry.on" :class="{ red: entry.red }" :disabled="entry.off" @click="run(entry)"><AppIcon v-if="entry.icon" :name="entry.icon" /><span>{{ entry.label }}</span><small v-if="entry.on !== undefined" aria-hidden="true">{{ t(entry.on ? "menu.on" : "menu.off") }}</small><kbd v-if="entry.keys">{{ keysText(entry.keys) }}</kbd></button>
+      <button v-else type="button" :role="entry.on === undefined ? 'menuitem' : 'menuitemcheckbox'" :aria-checked="entry.on" :class="{ red: entry.red }" :disabled="entry.off" @click="run(entry)"><AppIcon v-if="entry.icon" :name="entry.icon" /><span>{{ entry.label }}</span><small v-if="entry.on !== undefined" aria-hidden="true">{{ t(entry.on ? "menu.on" : "menu.off") }}</small><small v-if="entry.note">{{ entry.note }}</small><kbd v-if="entry.keys">{{ keysText(entry.keys) }}</kbd></button>
     </template>
   </div>
 </template>

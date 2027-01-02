@@ -8,7 +8,7 @@ From your chords, Soraoto can make piano, bass, arpeggios and more. When you cha
 
 1. In the Sections view, click where the row of the section meets the column **Chords**.
 2. Choose a bar in the editor below.
-3. Choose a chord **In the key**. For any other chord, choose its **Root**, then click a **Kind**.
+3. Choose a chord **In the key**. It replaces the chosen chord of the bar, and you hear it. For any other chord, choose its **Root**, then click a **Kind**.
 
 For another bass note, choose **Bass** first. This makes chords such as `C/E`.
 
@@ -16,7 +16,7 @@ You can also type chords such as `Am7` or `Dsus4` into the field. [[Enter]] goes
 
 ## Put several chords in one bar {#lengths}
 
-Chords that you choose one after another share the bar equally. To change their lengths, use :icon-add: and :icon-less: below the chords, one beat at a time. As text, `C:3 G:1` means three beats and one beat.
+Click **Add a chord**, then choose the next one. A bar takes up to four chords, which share it equally. Click a chord of the bar to choose it again. To change their lengths, use :icon-add: and :icon-less: below the chords, one beat at a time. As text, `C:3 G:1` means three beats and one beat.
 
 | Button | What it does |
 |---|---|
@@ -24,22 +24,36 @@ Chords that you choose one after another share the bar equally. To change their 
 | **Go on with the chord before** | Holds the chord of the bar before |
 | **Loop the four bars before** | Copies four bars, at bars 5, 9, 13 and so on |
 
-## Make sound from the chords {#make}
+## Listen to the chords {#listen}
 
-Chords make no sound by themselves. Choose which tracks play them.
+**Listen to the chords** plays the chords of the section from the beginning. The bar that sounds is marked. Click again to stop. Click a bar to hear only that bar.
 
-1. In the row of the section, click where the track has no clip yet.
-2. Open :icon-clip: **Clip** below. If there is an empty clip already, click **Delete the clip**.
-3. Choose from **From the chords**.
+With **Heard with**, you can choose the sound of a track of this song. The choice stays on this device and does not change the song. The usual sound is **Sound for hearing chords** in the [settings](settings.md#audio).
 
-| Kind | What it plays |
-|---|---|
-| PianoVoicing | Chords that lie well on a piano |
-| PadVoicing | Chords that join smoothly |
-| GuitarVoicing | Chords that a guitar can play |
-| Arpeggio | The chord note by note |
-| BassRoot | A bass of the roots |
-| WalkingBass | A bass that walks from chord to chord |
+While the song plays, chords are not heard this way.
+
+## Make an accompaniment from the chords {#make}
+
+![Choosing the kind of accompaniment](../figures/en/accompany.webp)
+
+What you hear while you enter chords is not part of the song. To hear the chords in the song, make an accompaniment.
+
+1. In the chord editor, click **Make an accompaniment**. If there is one already, click **Add an accompaniment**.
+2. Click the card of a kind. You hear the first four bars.
+3. Check **Track**. On a track with “replaces its clip”, the present content of the clip is lost.
+4. Click **Make the accompaniment**.
+
+| Kind | What it plays | Macros |
+|---|---|---|
+| **Piano, held** | Each chord once, held | PianoVoicing |
+| **Guitar strumming** | Chords strummed string by string | GuitarVoicing and GuitarStrum |
+| **Arpeggio** | The chord note by note | Arpeggio |
+| **Bass, held** | The root of each chord, held | BassRoot |
+| **Walking bass** | A bass that walks from chord to chord in quarter notes | WalkingBass |
+
+The accompaniments of the section are listed next to **Accompaniment** in the editor. Click one to open its clip.
+
+You can also click ＋ in a cell without a clip in the table and choose **From the chords…**.
 
 Change the speed and range under **Macros** of the clip. See [Change a performance with macros](macros.md).
 

@@ -47,7 +47,8 @@ None of these change exported audio.
 | **Measure the line to the sound server** | **Measure** | Shown when you use the sound server. Tells the speed of the line and suggests a time |
 | **Loudest level** | **No limit**, -3 to -24 dB | Protects your ears by limiting what you hear |
 | **MIDI keyboard** | **None**, **All that are connected**, names of devices | The keyboard to play and enter notes with |
-| **Play what you choose** | On, off | Sounds when you place a note or click a key |
+| **Play what you choose** | On, off | Sounds when you place a note or click a chord or a key |
+| **Sound for hearing chords** | Sounds that come with the app | The sound in the [chord editor](chords.md#listen). A song can use one of its tracks instead |
 | **Metronome** | On, off | Clicks on the beat |
 | **Count-in of one bar** | On, off | Starts after a bar of clicks |
 | **Metronome volume** | Soft to loud | Volume of the metronome only |

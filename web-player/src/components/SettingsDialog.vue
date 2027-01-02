@@ -19,6 +19,8 @@ import SettingRow from "./SettingRow.vue";
 import { keysText } from "./actions.ts";
 import type { Icon } from "./icons.ts";
 import { KEYS, keysIn } from "./keys.ts";
+import { hear } from "./listen.ts";
+import { PITCHED, soundLabel } from "./sounds.ts";
 import { ago } from "./words.ts";
 
 const { t, locale } = useI18n(), desk = useDesk(), files = useLibrary(), box = ref<HTMLDialogElement>(), used = ref("");
@@ -86,6 +88,7 @@ const words = (keys: string) => keysIn(keysText(keys), { space: t("keys.space"),
             <SettingRow v-if="MidiKeys.there" :label="t('midi.title')" :note="noKeys || t('midi.note')" :value="files.device.midi" :options="keyboardList" @choose="chooseKeys" />
             <SettingRow v-else :label="t('midi.title')" :note="t('midi.cannot')"><span class="dim">{{ t("midi.none") }}</span></SettingRow>
             <SettingRow :label="t('settings.listen')" :note="t('settings.listenNote')" :on="files.device.listen" @toggle="desk.device({ listen: $event })" />
+            <SettingRow :label="t('settings.chordSound')" :note="t('settings.chordSoundNote')"><span class="da"><select id="chordSound" :value="files.device.chordSound" :aria-label="t('settings.chordSound')" @change="desk.device({ chordSound: ($event.target as HTMLSelectElement).value })"><optgroup v-for="g in PITCHED" :key="g.key" :label="t(`sounds.${g.key}`)"><option v-for="n in g.names" :key="n" :value="n">{{ soundLabel(n) }}</option></optgroup></select><IconButton small icon="listen" :label="t('plugins.listen')" @click="hear.device(files.device.chordSound, files.device.chordSound.split('.')[0])" /></span></SettingRow>
             <SettingRow :label="t('transport.metronome')" :on="files.device.click" @toggle="desk.device({ click: $event })" />
             <SettingRow :label="t('transport.countIn')" :on="files.device.countIn" @toggle="desk.device({ countIn: $event })" />
             <SettingRow :label="t('settings.volume')"><input type="range" min="0" max="1" step="0.05" :value="files.device.volume" :aria-label="t('settings.volume')" @change="desk.device({ volume: Number(($event.target as HTMLInputElement).value) })" /></SettingRow>
