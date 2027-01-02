@@ -500,6 +500,34 @@ for (const touch of [false, true]) test(`the heads and the line of the timeline$
   await context.close();
 });
 
+for (const touch of [false, true]) test(`the knob of the timeline moves the place${touch ? ", with a finger" : ""}`, async ({ browser, browserName }) => {
+  test.skip(touch && browserName === "firefox", "It cannot pretend to have a finger for a pointer.");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US", ...(touch && { hasTouch: true, isMobile: true }) }), page = await context.newPage();
+  await opened(page); await write(page, `title: "Knob"\ntempo: 120\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 8 { A { c4:1 | _:1 | _:1 | _:1 | _:1 | _:1 | _:1 | _:1 | } }`);
+  page.setDefaultTimeout(8000); await page.getByRole("button", { name: "Timeline", exact: true }).first().click(); await page.locator("#dockClose").click(); const knob = page.locator(".time-knob"), box = page.locator(".timeline");
+  for (const [width, height] of touch ? [[390, 700], [844, 390]] : [[1280, 800]]) {
+    await page.setViewportSize({ width, height }); await page.locator("#timeAll").click(); await page.waitForTimeout(400);
+    const look = () => page.evaluate(() => { const r = (q: string) => document.querySelector(q)!.getBoundingClientRect(), k = r(".time-knob"), l = r(".time-line"), m = r("#timeRuler"), c = r(".time-corner"), b = document.querySelector<HTMLElement>(".timeline")!, beat = parseFloat(getComputedStyle(b).getPropertyValue("--wide")) / 32; return { line: l.width, off: Math.abs(k.x + k.width / 2 - l.x - l.width / 2), inside: k.top >= m.top && Math.abs(k.bottom - m.bottom) < 1, beat, at: (l.x + b.scrollLeft - m.x) / beat, left: document.elementFromPoint(c.right - 5, k.y + 8)?.closest(".time-corner") !== null }; });
+    /** Drags the knob by so many beats. */
+    const drag = async (beats: number) => { const r = (await knob.boundingBox())!, { beat } = await look(), x = r.x + r.width / 2 + 1, y = r.y + 8, to = Math.max(1, Math.min(page.viewportSize()!.width - 2, x + beats * beat)); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move((x + to) / 2, y); await page.mouse.move(to, y); await page.mouse.up(); };
+    const first = await look(); expect(first.line, `the line, ${width}`).toBe(touch ? 2 : 1); expect(first.off, "over the line").toBeLessThan(0.6); expect(first.inside, "in the ruler").toBe(true);
+    const from = Math.round(first.at); await drag(6.3 - from); await expect.poll(async () => (await look()).at, "the next beat").toBeCloseTo(6, 0); await page.waitForTimeout(200); expect(Math.abs((await look()).at - 6)).toBeLessThan(0.2);
+    await drag(-20); await expect.poll(async () => Math.round((await look()).at)).toBe(0); expect((await look()).left, "under the names").toBe(true);
+    await drag(99); await expect.poll(async () => Math.round((await look()).at), "the last beat").toBe(31);
+    expect(await box.evaluate((b) => b.scrollWidth <= b.clientWidth + 1), "nothing more to scroll").toBe(true);
+    await drag(-29); await expect.poll(async () => Math.round((await look()).at)).toBe(2);
+    // A press alone is one of the ruler.
+    const r = (await knob.boundingBox())!; await page.mouse.click(r.x + r.width / 2, r.y + 8); await expect.poll(async () => Math.round((await look()).at), "the bar").toBe(0);
+  }
+  if (!touch && browserName === "chromium") {
+    const at = () => page.evaluate(() => { const b = document.querySelector<HTMLElement>(".timeline")!; return (document.querySelector(".time-line")!.getBoundingClientRect().x - document.querySelector("#timeRuler")!.getBoundingClientRect().x) / (parseFloat(getComputedStyle(b).getPropertyValue("--wide")) / 32); });
+    await page.locator("#playBtn").click(); await expect(page.locator("#appRoot")).toHaveAttribute("data-mode", "playing", { timeout: 20_000 }); await expect.poll(at).toBeGreaterThan(0.5);
+    const k = (await knob.boundingBox())!, m = (await page.locator("#timeRuler").boundingBox())!; await page.mouse.move(k.x + 7, k.y + 8); await page.mouse.down(); await page.mouse.move(m.x + m.width / 2, k.y + 8, { steps: 4 }); const held = await at(); await page.waitForTimeout(400); expect(await at(), "it waits while it is held").toBe(held); await page.mouse.up();
+    await expect.poll(at, "it goes on from there").toBeGreaterThan(held + 0.5); expect(await at()).toBeLessThan(held + 8);
+  }
+  await context.close();
+});
+
 test("the menu of a track adds one right after it", async ({ page }) => {
   await opened(page); await write(page, `title: "After"\ntempo: 240\n${["A", "B", "C"].map((n) => `track ${n} { sound: SoraotoSynth.ep_keys }`).join("\n")}\nsection X 1 { A { c4:4 | } }`);
   const names = () => page.locator(".column[data-channel]").evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.channel)); await expect.poll(names).toEqual(expect.arrayContaining(["A", "B", "C"]));

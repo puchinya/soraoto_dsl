@@ -3,7 +3,7 @@ import { listenPinch } from "./pinch.ts";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { session } from "../core/page.ts";
-import { barAt, songGround } from "../edit/ground.ts";
+import { barAt, snapped, songGround } from "../edit/ground.ts";
 import { chain, partIn } from "../edit/tree.ts";
 import { useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
@@ -20,7 +20,7 @@ import { look } from "./theme.ts";
 
 /** The whole song from left to right as it plays, with a lane for each track. It stands where the table of the sections does. */
 const { t } = useI18n(), desk = useDesk(), store = useSession(), files = useLibrary(), actions = useActions(), audio = useAudio();
-const RULER = 30, LEAST = 0.4, MOST = 120, box = ref<HTMLElement>(), ruler = ref<HTMLCanvasElement>(), line = ref<HTMLElement>(), head = computed(() => (desk.upright ? 92 : 132)), /** The height of a lane. A finger needs larger buttons. */ lane = computed(() => (desk.finger ? 68 : 58));
+const RULER = 30, LEAST = 0.4, MOST = 120, box = ref<HTMLElement>(), ruler = ref<HTMLCanvasElement>(), line = ref<HTMLElement>(), knob = ref<HTMLElement>(), head = computed(() => (desk.upright ? 92 : 132)), /** The height of a lane. A finger needs larger buttons. */ lane = computed(() => (desk.finger ? 68 : 58));
 /** What is in view. */
 const x = ref(0), y = ref(0), width = ref(0), height = ref(0), zoom = ref(files.device.timeZoom || 12), fit = ref(files.device.timeZoom === 0);
 const lanes = computed(() => desk.tracks), /** Clips after the end of the song are in view, too. */ ground = computed(() => { const song = desk.song, g = desk.songBars; return song && g && reach.value > g.end.value ? songGround(song, reach.value) : g; });
@@ -55,9 +55,10 @@ function pinch(at: { x: number; y: number }) {
 watch(() => store.state.mode, (mode) => { if (mode === "playing") free = false; });
 watch([width, beats, head], () => { if (fit.value && width.value) zoom.value = whole(); });
 function mark(beat = session.place) {
-  const at = beat * zoom.value;
-  if (line.value) { line.value.style.transform = `translateX(${head.value + at}px)`; /* It went under the names. */ line.value.style.visibility = at < x.value ? "hidden" : ""; }
-  if (store.state.mode === "playing" && files.settings.follow && !free && (at < x.value || at > x.value + width.value * 0.9)) scroll(at - width.value * 0.1);
+  const at = (held?.to ?? beat) * zoom.value, sharp = devicePixelRatio || 1, place = `translateX(${head.value + Math.round(at * sharp) / sharp}px)`;
+  if (knob.value) knob.value.style.transform = place;
+  if (line.value) { line.value.style.transform = place; /* It went under the names. */ line.value.style.visibility = at < x.value ? "hidden" : ""; }
+  if (!held && store.state.mode === "playing" && files.settings.follow && !free && (at < x.value || at > x.value + width.value * 0.9)) scroll(at - width.value * 0.1);
 }
 /** The chosen track and the place of the song come into view. */
 function show(place = true) {
@@ -85,6 +86,24 @@ watch([zoom, x, head], () => mark(), { flush: "post" });
 const beatAt = (e: MouseEvent) => (e.clientX - box.value!.getBoundingClientRect().left - head.value + box.value!.scrollLeft) / zoom.value;
 /** The bar that was pressed begins there. */
 function seek(e: MouseEvent) { const g = desk.songBars; if (!g) return; const b = g.bars[barAt(g.bars, Math.min(beatAt(e), g.end.value - 0.01))]; void session.seek(Math.max(0, b.at.value)); }
+/** The knob of the line, held by a finger or the mouse. `to` is the beat where it would go, once it has moved. */
+let held: { id: number; from: number; gap: number; to: number | null } | null = null;
+function hold(e: PointerEvent) { if (e.button || held) return; knob.value!.setPointerCapture(e.pointerId); held = { id: e.pointerId, from: e.clientX, gap: beatAt(e) - session.place, to: null }; }
+function drag(e: PointerEvent) {
+  const g = desk.songBars, b = box.value;
+  if (held?.id !== e.pointerId || !g || !b || (held.to === null && Math.abs(e.clientX - held.from) < 4)) return;
+  const seen = Math.max(x.value / zoom.value, Math.min((x.value + width.value) / zoom.value, beatAt(e) - held.gap)), last = g.end.value - 0.01, at = Math.max(0, Math.min(last, seen));
+  let to = snapped(g, at, "beat").value;
+  if (to > last) to = snapped(g, last, "beat", "before").value;
+  held.to = Math.max(0, to); mark();
+}
+function drop(e: PointerEvent) {
+  const was = held;
+  if (was?.id !== e.pointerId) return;
+  held = null;
+  if (e.type === "pointerup") { if (was.to === null) seek(e); else void session.seek(was.to).then(() => mark()); }
+  mark(e.type === "pointerup" && was.to !== null ? was.to : undefined);
+}
 
 // What is chosen
 const openAt = (e: MouseEvent) => plays.value.findLast((p) => p.from <= beatAt(e));
@@ -133,7 +152,7 @@ onUnmounted(() => stops.forEach((f) => f()));
 
 <template>
   <div ref="box" class="timeline" role="region" :aria-label="t('timeline.title')" :style="{ '--head': `${head}px`, '--wide': `${beats * zoom}px`, '--lane': `${lane}px` }" @scroll="moved" @keydown="keys"><div class="time-all">
-    <div class="time-top"><div class="time-corner"><IconButton id="timeOut" small icon="less" :label="t('timeline.out')" @click="wide(1 / 1.5)" /><button id="timeAll" type="button" class="sm" :title="t('timeline.allHint')" :aria-pressed="fit" @click="all">{{ t("timeline.all") }}</button><IconButton id="timeIn" small icon="add" :label="t('timeline.in')" @click="wide(1.5)" /></div><canvas id="timeRuler" ref="ruler" :style="{ width: `${width}px`, height: `${RULER}px` }" :title="t('timeline.seek')" @click="seek" /></div>
+    <div class="time-top"><div class="time-corner"><IconButton id="timeOut" small icon="less" :label="t('timeline.out')" @click="wide(1 / 1.5)" /><button id="timeAll" type="button" class="sm" :title="t('timeline.allHint')" :aria-pressed="fit" @click="all">{{ t("timeline.all") }}</button><IconButton id="timeIn" small icon="add" :label="t('timeline.in')" @click="wide(1.5)" /></div><canvas id="timeRuler" ref="ruler" :style="{ width: `${width}px`, height: `${RULER}px` }" :title="t('timeline.seek')" @click="seek" /><div ref="knob" class="time-knob" aria-hidden="true" @pointerdown="hold" @pointermove="drag" @pointerup="drop" @pointercancel="drop"><svg viewBox="0 0 14 17"><path d="M3.2 .7h7.6a2.5 2.5 0 0 1 2.5 2.5v6.3c0 .8-.3 1.4-.9 1.9L7 16.3 1.6 11.4C1 10.9 .7 10.3 .7 9.5V3.2A2.5 2.5 0 0 1 3.2 .7z" /></svg></div></div>
     <div v-for="(track, i) in lanes" :key="track" class="time-lane" role="group" :aria-label="track" :class="{ on: track === desk.channel }" :style="{ '--c': desk.color(track) }" :data-lane-of="track" @dragover.prevent @drop="dropped(track, $event)">
       <div class="time-head" @contextmenu.prevent="actions.channelMenu(track, $event)"><button type="button" class="time-name" :title="track" :aria-pressed="track === desk.channel" @click="desk.show({ channel: track })">{{ track }}</button><MuteSolo :track="track" /></div>
       <div v-if="near(i)" class="time-body" @click.self="desk.show({ channel: track }, false)">
