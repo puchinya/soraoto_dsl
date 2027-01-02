@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { complains } from "./complaints.ts";
+import { showSource } from "./start.ts";
 
 const button = (page: Page | Locator, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
 const sound = (page: Page) => expect(page.locator("#problemsBtn")).not.toHaveText(/Errors/);
@@ -23,7 +24,7 @@ test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (complains(m)) problems.push(m.text()); });
   (page as unknown as { problems: string[] }).problems = problems;
   await page.goto("./");
-  await page.locator("#newSong").click();
+  await page.locator("#newSong").click(); await showSource(page);
   await expect(clip(page, "A/Keys")).toBeVisible();
 });
 test.afterEach(({ page }) => { expect((page as unknown as { problems: string[] }).problems).toEqual([]); });
@@ -464,7 +465,7 @@ test("a connected keyboard writes notes and hits", async ({ page }) => {
     Object.defineProperty(navigator, "requestMIDIAccess", { configurable: true, value: async () => ({ inputs: new Map([["k1", input]]), onstatechange: null }) });
     (window as unknown as { press(...data: number[]): void }).press = (...data) => input.onmidimessage?.({ data });
   });
-  await page.reload(); await page.locator("#newSong").click();
+  await page.reload(); await page.locator("#newSong").click(); await showSource(page);
   const press = (...data: number[]) => page.evaluate((d) => (window as unknown as { press(...data: number[]): void }).press(...d), data);
   await page.keyboard.press("ControlOrMeta+,"); await page.locator("[data-page=audio]").click();
   await page.getByLabel("MIDI keyboard").selectOption("all");
@@ -513,7 +514,7 @@ test("a finger that stays opens the menu, and only that", async ({ browser, brow
       for (let i = 1; by && i <= 5; i++) await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: p.x, y: p.y + (by * i) / 5 }] });
       await page.waitForTimeout(ms); await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await page.waitForTimeout(60);
     };
-    await page.goto("./"); await page.locator("#newSong").click(); await expect(clip(page, "A/Keys")).toBeVisible();
+    await page.goto("./"); await page.locator("#newSong").click(); await showSource(page); await expect(clip(page, "A/Keys")).toBeVisible();
     const before = await text(page), head = (name: string) => page.locator(`.column[data-channel="${name}"]`);
     // The head of a track, and back.
     await hold(head("Keys")); await expect(menu).toHaveCount(1); await item(page, /^Delete Keys/); await expect(head("Keys")).toHaveCount(0);
@@ -566,7 +567,7 @@ test("a device that sends the event itself opens one menu", async ({ browser, br
       finger("mouseReleased"); await expect.poll(() => page.evaluate(() => (window as any).seen.join(" "))).toMatch(/touchend/); await page.waitForTimeout(400); await play(false);
     }, asked = () => page.evaluate(() => (window as any).seen.filter((x: string) => x === "contextmenu").length);
     await page.addInitScript(() => { (window as any).seen = []; for (const kind of ["pointerdown", "contextmenu", "pointercancel", "touchend", "touchcancel", "click"]) addEventListener(kind, (e) => { if (e.isTrusted || kind === "contextmenu") (window as any).seen.push(kind); }, true); });
-    await page.goto("./"); await page.locator("#newSong").click(); await expect(clip(page, "A/Keys")).toBeVisible();
+    await page.goto("./"); await page.locator("#newSong").click(); await showSource(page); await expect(clip(page, "A/Keys")).toBeVisible();
     await hold(clip(page, "A/Keys"), 20, 12); await expect(menu).toHaveCount(1); expect(await asked()).toBe(1); await page.keyboard.press("Escape");
     await clip(page, "A/Keys").tap(); await button(page, "With notes").tap(); const roll = page.getByRole("application", { name: "Piano roll" }), empty = await text(page);
     await hold(roll, 150, 160); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape"); expect(await text(page)).toBe(empty);

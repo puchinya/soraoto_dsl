@@ -9,6 +9,7 @@ import { addRecording } from "../../src/edit/record.ts";
 import { waveOf } from "../wave.ts";
 import { complains } from "./complaints.ts";
 import { exported } from "./export.ts";
+import { showSource } from "./start.ts";
 
 const SONG = `title: "Take one"\ntempo: 120\nmeter: 4/4\n\ntrack Voice {\n  audio {\n  }\n}\n\ntrack Keys {\n  sound: SoraotoSynth.concert_grand\n}\n\nsection A 2 {\n  Keys { c4 d e f | g2 c | }\n}\nsection B 2 {\n  Keys { c5 b4 a g | c1 | }\n}\narrangement { A B A }\n`;
 /** Takes the place of the microphone. */
@@ -28,7 +29,7 @@ const rig = (page: Page) => page.addInitScript(() => {
   MediaDevices.prototype.enumerateDevices = async () => [{ kind: "audioinput", deviceId: "mic", label: "Test microphone", groupId: "" }] as any;
 });
 const text = async (page: Page) => (await page.locator(".cm-content").innerText()).replaceAll("\u00a0", " "), says = (page: Page, key: string) => expect(page.locator("#status")).toHaveAttribute("data-status", key, { timeout: 20_000 }), arm = (page: Page) => page.locator('[aria-label="Record enable Voice"]').first(), record = (page: Page) => page.locator("#recordBtn"), opened = (page: Page) => page.evaluate(() => (window as any).rig.opened as number);
-const open = async (page: Page, song = SONG) => { const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".starts button").nth(1).click()]); await chooser.setFiles({ name: "take.soraoto", mimeType: "text/plain", buffer: Buffer.from(song) }); await expect(page.locator('[data-whole="Voice"]')).toBeVisible(); };
+const open = async (page: Page, song = SONG) => { const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".starts button").nth(1).click()]); await chooser.setFiles({ name: "take.soraoto", mimeType: "text/plain", buffer: Buffer.from(song) }); await expect(page.locator('[data-whole="Voice"]')).toBeVisible(); await showSource(page); };
 /** The recording is in the song. A busy computer may leave a gap in the song, and then the recording has a cut there. */
 const kept = (page: Page) => expect(page.locator("#status")).toHaveAttribute("data-status", /^record\.(done|broken)$/, { timeout: 20_000 });
 /** What arrives is not late at all here. */

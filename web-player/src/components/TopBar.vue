@@ -107,7 +107,7 @@ const phone = computed(() => desk.upright || desk.flat), on = computed(() => sto
 <template>
   <header class="top">
     <div class="side">
-      <IconButton v-if="!files.device.explorer" icon="panel" :label="t('explorer.show')" :hint="keysText('Mod+B')" @click="desk.device({ explorer: true })" />
+      <IconButton v-if="!desk.list" icon="panel" :label="t('explorer.show')" :hint="keysText('Mod+B')" @click="desk.list = true" />
       <IconButton v-if="!desk.upright" id="sourceBtn" icon="source" :label="t('source.title')" :pressed="source" @click="emit('toggle', 'source')" />
     </div>
     <div class="group" role="group" :aria-label="t('edit.history')">

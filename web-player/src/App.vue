@@ -55,7 +55,6 @@ const covered = computed(() => desk.dock && desk.tight);
 /** The line of the words under every screen. A phone has no room for it. */
 const words = computed(() => files.device.words && !desk.tight && !desk.lyrics && desk.singers.length > 0);
 function closeDock() { desk.dock = false; void nextTick(() => document.getElementById("dockBtn")?.focus()); }
-watch(small, (now) => { if (now && files.device.explorer) void desk.device({ explorer: false }); }, { immediate: true });
 // The borders. Only the end of a move is kept.
 const top = ref<number | null>(null), code = ref<number | null>(null), between = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), height = computed(() => top.value ?? files.device.top), width = computed(() => code.value ?? files.device.code);
 function moveTop(e: PointerEvent) { const r = work.value!.getBoundingClientRect(); top.value = between(((e.clientY - r.top - 48) / (r.height - 48)) * 100, 12, 85); }
@@ -67,8 +66,8 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
 </script>
 
 <template>
-  <div id="appRoot" class="app" :class="{ upright: desk.upright, side: files.device.explorer, helped: desk.help !== null, worded: words }" :inert="small && desk.help !== null" :aria-busy="store.busy" :data-mode="state.mode" :data-tail="state.tail" @dragover="hovering" @drop="dropped">
-    <ExplorerPane v-if="files.device.explorer" :inert="desk.only" /><div v-if="files.device.explorer" class="shade" @click="desk.device({ explorer: false })" />
+  <div id="appRoot" class="app" :class="{ upright: desk.upright, side: desk.list, helped: desk.help !== null, worded: words }" :inert="small && desk.help !== null" :aria-busy="store.busy" :data-mode="state.mode" :data-tail="state.tail" @dragover="hovering" @drop="dropped">
+    <ExplorerPane v-if="desk.list" :inert="desk.only" /><div v-if="desk.list" class="shade" @click="desk.list = false" />
     <TopBar :inert="desk.only" :source="showSource" :plugins="showPlugins" @toggle="toggle" />
     <main :style="{ '--code': `${width}px`, '--top': `calc((100% - 48px) * ${height / 100})`, '--part': height / 100 }" :class="{ code: showSource && !small, browser: showPlugins && !small }">
       <div v-if="showSource" class="source-box" :inert="desk.only"><SourcePane ref="source" /><SplitBar v-if="!small" upright :label="t('areas.sourceWidth')" :value="width" @move="moveCode" @step="code = between(width + $event * 20, 200, 1200)" @end="keep" @reset="desk.device({ code: 380 })" /></div>

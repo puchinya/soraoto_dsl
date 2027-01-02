@@ -3,6 +3,7 @@ import { listen, peak } from "./heard.ts";
 import { type Page, type WebSocketRoute, expect, test } from "@playwright/test";
 import { decode, encode } from "../../../engine/host/cbor.ts";
 import { crcOf, pack } from "../../../engine/ui/archive.ts";
+import { showSource } from "./start.ts";
 
 test.use({ serviceWorkers: "block", actionTimeout: 8000 });
 const SCREEN = `ui Tone {\n  use plugin\n  size { min_width: 200  width: 400 }\n  column { button { label: "Open its window"  run: open_editor() } }\n}\n`;
@@ -50,6 +51,7 @@ async function open(page: Page, gain = "0db") {
   await page.goto("./");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".starts button").nth(1).click()]);
   await chooser.setFiles({ name: "s.soraoto", mimeType: "text/plain", buffer: Buffer.from(song(gain)) });
+  await showSource(page);
   await page.locator('[data-shows="plugins"]').click();
   await page.locator('[data-folder="server"] button.go').click();
   await expect(page.locator('[data-folder="server"] [data-server]')).toHaveAttribute("data-server", "on");

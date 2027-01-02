@@ -29,7 +29,7 @@ section A 2 {
 }
 ```
 
-If you do not see the source, click :icon-source: **Source** in the top bar.
+The source is closed at first. To open it, click :icon-source: **Source** in the top bar.
 
 ## Tracks and sections {#blocks}
 

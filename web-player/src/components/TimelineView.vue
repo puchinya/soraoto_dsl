@@ -20,7 +20,7 @@ import { look } from "./theme.ts";
 
 /** The whole song from left to right as it plays, with a lane for each track. It stands where the table of the sections does. */
 const { t } = useI18n(), desk = useDesk(), store = useSession(), files = useLibrary(), actions = useActions(), audio = useAudio();
-const RULER = 30, LANE = 58, LEAST = 0.4, MOST = 120, box = ref<HTMLElement>(), ruler = ref<HTMLCanvasElement>(), line = ref<HTMLElement>(), head = computed(() => (desk.upright ? 92 : 132));
+const RULER = 30, LEAST = 0.4, MOST = 120, box = ref<HTMLElement>(), ruler = ref<HTMLCanvasElement>(), line = ref<HTMLElement>(), head = computed(() => (desk.upright ? 92 : 132)), /** The height of a lane. A finger needs larger buttons. */ lane = computed(() => (desk.finger ? 68 : 58));
 /** What is in view. */
 const x = ref(0), y = ref(0), width = ref(0), height = ref(0), zoom = ref(files.device.timeZoom || 12), fit = ref(files.device.timeZoom === 0);
 const lanes = computed(() => desk.tracks), /** Clips after the end of the song are in view, too. */ ground = computed(() => { const song = desk.song, g = desk.songBars; return song && g && reach.value > g.end.value ? songGround(song, reach.value) : g; });
@@ -29,7 +29,7 @@ const beats = computed(() => { const last = ground.value?.bars.at(-1); return la
 const plays = computed(() => { const song = desk.song; return song ? song.sections.map((s, i) => ({ i, name: s.name, again: desk.plays.get(s.name)![0] !== i, from: s.start.minus(song.start).value, size: s.end.minus(s.start).value })) : []; }), shown = computed(() => plays.value.filter((p) => (p.from + p.size) * zoom.value > x.value - width.value && p.from * zoom.value < x.value + 2 * width.value));
 /** A clip that the section has itself (true), or that comes with another section (false). */
 const clips = computed(() => { const out = new Map<string, boolean>(); for (const s of desk.sections) { const [own, ...up] = chain(desk.file, s); for (const tr of desk.tracks) if (partIn(own, tr)) out.set(cell(s, tr), true); else if (up.some((u) => partIn(u, tr))) out.set(cell(s, tr), false); } return out; });
-const near = (i: number) => (i + 1) * LANE > y.value - LANE && i * LANE < y.value + height.value + LANE;
+const near = (i: number) => (i + 1) * lane.value > y.value - lane.value && i * lane.value < y.value + height.value + lane.value;
 
 // Zoom and place
 const whole = () => (beats.value ? Math.max(LEAST, Math.min(MOST, width.value / beats.value)) : 12);
@@ -56,7 +56,7 @@ watch(() => store.state.mode, (mode) => { if (mode === "playing") free = false; 
 watch([width, beats, head], () => { if (fit.value && width.value) zoom.value = whole(); });
 function mark(beat = session.place) {
   const at = beat * zoom.value;
-  if (line.value) line.value.style.transform = `translateX(${head.value + at}px)`;
+  if (line.value) { line.value.style.transform = `translateX(${head.value + at}px)`; /* It went under the names. */ line.value.style.visibility = at < x.value ? "hidden" : ""; }
   if (store.state.mode === "playing" && files.settings.follow && !free && (at < x.value || at > x.value + width.value * 0.9)) scroll(at - width.value * 0.1);
 }
 /** The chosen track and the place of the song come into view. */
@@ -64,7 +64,7 @@ function show(place = true) {
   const b = box.value, i = lanes.value.indexOf(desk.channel), at = session.place * zoom.value;
   if (!b) return;
   if (place && (at < b.scrollLeft || at > b.scrollLeft + width.value * 0.9)) scroll(at - width.value * 0.3);
-  const top = i * LANE, low = top + LANE - (b.clientHeight - RULER);
+  const top = i * lane.value, low = top + lane.value - (b.clientHeight - RULER);
   if (i >= 0) { if (b.scrollTop > top) b.scrollTop = top; else if (b.scrollTop < low) b.scrollTop = low; }
   see();
 }
@@ -81,7 +81,7 @@ function draw() {
   pen.translate(0, 5); drawSong(pen, g, { x: x.value, width: width.value }, zoom.value, RULER, l);
 }
 watch([ruler, ground, x, width, zoom, look, () => store.state.loop], draw, { flush: "post" });
-watch(zoom, () => mark(), { flush: "post" });
+watch([zoom, x, head], () => mark(), { flush: "post" });
 const beatAt = (e: MouseEvent) => (e.clientX - box.value!.getBoundingClientRect().left - head.value + box.value!.scrollLeft) / zoom.value;
 /** The bar that was pressed begins there. */
 function seek(e: MouseEvent) { const g = desk.songBars; if (!g) return; const b = g.bars[barAt(g.bars, Math.min(beatAt(e), g.end.value - 0.01))]; void session.seek(Math.max(0, b.at.value)); }
@@ -102,12 +102,12 @@ function dropped(track: string, e: DragEvent) {
 }
 /** The arrows go from clip to clip, and up and down to the one that is nearest. */
 function keys(e: KeyboardEvent) {
-  const el = e.target as HTMLElement, lane = el.closest<HTMLElement>("[data-lane-of]");
-  if (!lane || e.altKey || e.metaKey || e.ctrlKey || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
-  const side = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0, name = lane.dataset.laneOf!, inLane = (l: Element) => [...l.querySelectorAll<HTMLElement>("[data-at]")].sort((a, b) => Number(a.dataset.at) - Number(b.dataset.at)), at = el.dataset.at === undefined ? null : Number(el.dataset.at);
+  const el = e.target as HTMLElement, row = el.closest<HTMLElement>("[data-lane-of]");
+  if (!row || e.altKey || e.metaKey || e.ctrlKey || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
+  const side = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0, name = row.dataset.laneOf!, inLane = (l: Element) => [...l.querySelectorAll<HTMLElement>("[data-at]")].sort((a, b) => Number(a.dataset.at) - Number(b.dataset.at)), at = el.dataset.at === undefined ? null : Number(el.dataset.at);
   e.preventDefault(); e.stopPropagation();
   let next: HTMLElement | null | undefined;
-  if (side) { const all_ = inLane(lane), i = all_.indexOf(el); next = at === null ? (side > 0 ? all_[0] : null) : i + side < 0 ? lane.querySelector<HTMLElement>(".time-name") : all_[i + side]; } else {
+  if (side) { const all_ = inLane(row), i = all_.indexOf(el); next = at === null ? (side > 0 ? all_[0] : null) : i + side < 0 ? row.querySelector<HTMLElement>(".time-name") : all_[i + side]; } else {
     const to = box.value!.querySelector(`[data-lane-of="${CSS.escape(lanes.value[lanes.value.indexOf(name) + (e.key === "ArrowUp" ? -1 : 1)] ?? "")}"]`);
     if (to) next = at === null ? to.querySelector<HTMLElement>(".time-name") : inLane(to).reduce<HTMLElement | null>((a, b) => (!a || Math.abs(Number(b.dataset.at) - at) < Math.abs(Number(a.dataset.at) - at) ? b : a), null) ?? to.querySelector<HTMLElement>(".time-name");
   }
@@ -115,7 +115,7 @@ function keys(e: KeyboardEvent) {
   next.focus({ preventScroll: true });
   const b = box.value!, place = Number(next.dataset.at) * zoom.value, i = lanes.value.indexOf(next.closest<HTMLElement>("[data-lane-of]")!.dataset.laneOf!);
   if (next.dataset.at !== undefined && (place < b.scrollLeft || place > b.scrollLeft + width.value - 40)) b.scrollLeft = Math.max(0, place - 40);
-  if (i * LANE < b.scrollTop) b.scrollTop = i * LANE; else if ((i + 1) * LANE > b.scrollTop + b.clientHeight - RULER) b.scrollTop = (i + 1) * LANE - b.clientHeight + RULER;
+  if (i * lane.value < b.scrollTop) b.scrollTop = i * lane.value; else if ((i + 1) * lane.value > b.scrollTop + b.clientHeight - RULER) b.scrollTop = (i + 1) * lane.value - b.clientHeight + RULER;
 }
 
 let stops: (() => void)[] = [];
@@ -132,16 +132,16 @@ onUnmounted(() => stops.forEach((f) => f()));
 </script>
 
 <template>
-  <div ref="box" class="timeline" role="region" :aria-label="t('timeline.title')" :style="{ '--head': `${head}px`, '--wide': `${beats * zoom}px` }" @scroll="moved" @keydown="keys">
+  <div ref="box" class="timeline" role="region" :aria-label="t('timeline.title')" :style="{ '--head': `${head}px`, '--wide': `${beats * zoom}px`, '--lane': `${lane}px` }" @scroll="moved" @keydown="keys"><div class="time-all">
     <div class="time-top"><div class="time-corner"><IconButton id="timeOut" small icon="less" :label="t('timeline.out')" @click="wide(1 / 1.5)" /><button id="timeAll" type="button" class="sm" :title="t('timeline.allHint')" :aria-pressed="fit" @click="all">{{ t("timeline.all") }}</button><IconButton id="timeIn" small icon="add" :label="t('timeline.in')" @click="wide(1.5)" /></div><canvas id="timeRuler" ref="ruler" :style="{ width: `${width}px`, height: `${RULER}px` }" :title="t('timeline.seek')" @click="seek" /></div>
     <div v-for="(track, i) in lanes" :key="track" class="time-lane" role="group" :aria-label="track" :class="{ on: track === desk.channel }" :style="{ '--c': desk.color(track) }" :data-lane-of="track" @dragover.prevent @drop="dropped(track, $event)">
       <div class="time-head" @contextmenu.prevent="actions.channelMenu(track, $event)"><button type="button" class="time-name" :title="track" :aria-pressed="track === desk.channel" @click="desk.show({ channel: track })">{{ track }}</button><MuteSolo :track="track" /></div>
       <div v-if="near(i)" class="time-body" @click.self="desk.show({ channel: track }, false)">
-        <LinearLane v-if="desk.linear.has(track)" :track="track" :zoom="zoom" :x="x" :width="width" :height="LANE" live @open="desk.show({ channel: track, tab: 'notes' })" />
+        <LinearLane v-if="desk.linear.has(track)" :track="track" :zoom="zoom" :x="x" :width="width" :height="lane" live @open="desk.show({ channel: track, tab: 'notes' })" />
         <template v-else><button v-for="p in shown" :key="p.i" type="button" class="clip" :class="{ none: !clips.has(cell(p.name, track)), again: p.again && clips.has(cell(p.name, track)), from: clips.get(cell(p.name, track)) === false, on: opened(p.i, track) }" :style="{ left: `${p.from * zoom}px`, width: `${Math.max(3, p.size * zoom - 2)}px` }" :aria-label="`${t(clips.has(cell(p.name, track)) ? 'clip.open' : 'clip.add', { section: p.name, track })}${p.again ? ` (${t('timeline.again')})` : ''}`" :title="`${p.name}${p.again ? ` (${t('timeline.again')})` : ''}`" :data-clip="cell(p.name, track)" :data-at="p.from" @click="open(p.i, track, $event)" @contextmenu.prevent="actions.clipMenu(p.name, track, $event)"><ClipPicture v-if="clips.has(cell(p.name, track))" :section="p.name" :track="track" :time="p.i" /><AppIcon v-if="p.again && clips.has(cell(p.name, track)) && p.size * zoom > 34" name="loop" class="again-mark" /></button></template>
       </div>
     </div>
     <button id="addLane" type="button" class="add-lane" :aria-label="t('track.add')" :title="t('track.add')" :disabled="!store.document" @click="actions.newTrack()"><AppIcon name="add" /></button>
     <div ref="line" class="time-line" />
-  </div>
+  </div></div>
 </template>

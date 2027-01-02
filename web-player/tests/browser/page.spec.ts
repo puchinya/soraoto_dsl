@@ -8,11 +8,12 @@ import { Codec, Decoder } from "soraoto-wasm-codecs";
 import { createServer } from "vite";
 import { filesIn } from "../../../engine/ui/archive.ts";
 import { complains } from "./complaints.ts";
+import { showSource } from "./start.ts";
 import { downloaded, exportButton, exported, openExport } from "./export.ts";
 import { openOffline } from "./offline.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const opened = async (page: Page, id = "jazz-blue-lantern") => { await page.goto("./"); await page.locator(`#samples [data-sample=${id}]`).click(); await expect(page.locator("[data-clip]").first()).toBeVisible(); };
+const opened = async (page: Page, id = "jazz-blue-lantern") => { await page.goto("./"); await page.locator(`#samples [data-sample=${id}]`).click(); await showSource(page); await expect(page.locator("[data-clip]").first()).toBeVisible(); };
 /** What this device remembers on its disk. The screen changes before it is written, and a page that goes away in between loses it. */
 const remembered = (page: Page, name: string) => page.evaluate((name) => new Promise<unknown>((done, failed) => {
   const opened = indexedDB.open("soraoto");
@@ -89,7 +90,7 @@ test("after an update the welcome screen comes once, and says why", async ({ pag
   await past.close();
   await page.locator(".welcome .next input").check();
   // The screen goes only after the song is kept as the last one. `kept` comes before that.
-  await page.locator("#newSong").click(); await expect(page.locator(".welcome")).toHaveCount(0);
+  await page.locator("#newSong").click(); await showSource(page); await expect(page.locator(".welcome")).toHaveCount(0);
   // Undefined is what 0.1.0 left.
   for (const before of ["0.0.1", undefined]) {
     // Away from the app, which would write over this what it remembers.
@@ -109,7 +110,7 @@ test("after an update the welcome screen comes once, and says why", async ({ pag
 });
 
 test("a second tab never overwrites the first", async ({ page, context }) => {
-  await page.goto("./"); await page.locator("#newSong").click();
+  await page.goto("./"); await page.locator("#newSong").click(); await showSource(page);
   await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
   const other = await context.newPage();
   await other.goto("./"); await other.locator(".card", { hasText: "Untitled" }).first().click();
@@ -414,7 +415,7 @@ test("the mixer of a low window shows the numbers, mute and solo of every channe
 test("a finger changes the place, tempo, meter and key in one dialog", async ({ browser, browserName }) => {
   test.skip(browserName === "firefox", "It cannot pretend to have a finger for a pointer.");
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true, locale: "en-US" }), page = await context.newPage();
-  await opened(page); await write(page, `title: "Dialog"\ntempo: 120\nmeter: 4/4\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 4 { A { c4:4 | r:4 | r:4 | r:4 | } }`); await expect(page.locator('[data-clip="X/A"]')).toBeVisible();
+  await opened(page); await write(page, `title: "Dialog"\ntempo: 120\nmeter: 4/4\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 4 { A { c4:4 | _:4 | _:4 | _:4 | } }`); await expect(page.locator('[data-clip="X/A"]')).toBeVisible();
   const dialog = page.locator("dialog.ask"), field = (name: string) => dialog.getByRole("textbox", { name, exact: true }), says = () => page.locator(".cm-content").evaluate((e) => (e as HTMLElement).innerText), button = (name: string) => dialog.getByRole("button", { name, exact: true });
   for (const [width, height] of [[390, 700], [750, 272], [768, 900]]) {
     await page.setViewportSize({ width, height });
@@ -441,7 +442,7 @@ test("a finger changes the place, tempo, meter and key in one dialog", async ({ 
 test("two fingers make the editors and the timeline wider around them", async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", "Only this browser lets a test use two fingers.");
   const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, hasTouch: true, isMobile: true, locale: "en-US" }), page = await context.newPage();
-  await opened(page); await write(page, `title: "Pinch"\ntempo: 120\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 8 { A { c4:4 | r:4 | r:4 | r:4 | r:4 | r:4 | r:4 | r:4 | } }`); await expect(page.locator('[data-clip="X/A"]')).toBeVisible();
+  await opened(page); await write(page, `title: "Pinch"\ntempo: 120\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 8 { A { c4:4 | _:4 | _:4 | _:4 | _:4 | _:4 | _:4 | _:4 | } }`); await expect(page.locator('[data-clip="X/A"]')).toBeVisible();
   const source = await page.locator(".cm-content").evaluate((e) => e.textContent);
   await page.setViewportSize({ width: 768, height: 1000 }); await page.waitForTimeout(600);
   const touch = await context.newCDPSession(page), send = (type: "touchStart" | "touchMove" | "touchEnd", ...at: [number, number][]) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
@@ -458,6 +459,44 @@ test("two fingers make the editors and the timeline wider around them", async ({
   const t = (await page.locator(".timeline").boundingBox())!; await spread(t.x + t.width * 0.6, t.y + 60, 30, 120); await check(".timeline", 132);
   // No note, clip or place of the song has changed.
   await page.setViewportSize({ width: 1280, height: 1000 }); await page.locator(".cm-content").waitFor(); expect(await page.locator(".cm-content").evaluate((e) => e.textContent)).toBe(source);
+  await context.close();
+});
+
+test("the source is closed at the first visit, and stays as it was left", async ({ page }) => {
+  await page.goto("./"); await page.locator("#newSong").click(); const button = page.locator("#sourceBtn");
+  await expect(page.locator(".explorer")).toBeVisible(); await expect(page.locator(".dock")).toBeVisible(); await expect(editor(page)).toHaveCount(0); await expect(button).toHaveAttribute("aria-pressed", "false");
+  await button.click(); await expect(editor(page)).toBeVisible(); await expect.poll(() => remembered(page, "source")).toBe(true); await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
+  await page.reload(); await page.locator("#newSong").click(); await expect(editor(page)).toBeVisible();
+});
+
+test("the list on the left goes with a narrow window, and comes back with a wide one", async ({ page }) => {
+  await opened(page); const list = page.locator(".explorer"); await expect(list).toBeVisible();
+  // It is never over the table, not even for one picture.
+  await page.evaluate(() => { const w = window as unknown as { over: number }; w.over = 0; const look = () => { if (innerWidth <= 900 && document.querySelector(".explorer")) w.over++; requestAnimationFrame(() => setTimeout(look)); }; look(); });
+  await page.setViewportSize({ width: 800, height: 800 }); await expect(list).toHaveCount(0); await page.waitForTimeout(300); expect(await page.evaluate(() => (window as unknown as { over: number }).over)).toBe(0);
+  await page.getByRole("button", { name: "Show the list" }).click(); await expect(list).toBeVisible(); await page.locator(".shade").click({ position: { x: 700, y: 400 } }); await expect(list).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 }); await expect(list).toBeVisible();
+});
+
+test("one of several has the same colour everywhere when it is chosen", async ({ page }) => {
+  await opened(page); await page.locator("[data-tab=chords]").click(); const colour = (of: string) => page.locator(of).first().evaluate((e) => getComputedStyle(e).backgroundColor), view = "rgb(56, 60, 65)"; await expect.poll(() => colour(".order .seg button[aria-pressed=true]")).toBe(view);
+  for (const of of [".dock [role=tab][aria-selected=true]", ".shows [role=tab][aria-selected=true]", ".dock .seg.words button[aria-pressed=true]"]) await expect.poll(() => colour(of), of).toBe(view);
+});
+
+for (const touch of [false, true]) test(`the heads and the line of the timeline${touch ? ", with a finger" : ""}`, async ({ browser, browserName }) => {
+  test.skip(touch && browserName === "firefox", "It cannot pretend to have a finger for a pointer.");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US", ...(touch && { hasTouch: true, isMobile: true }) }), page = await context.newPage(), names = Array.from({ length: 16 }, (_, i) => `T${i}`);
+  await opened(page); await write(page, `title: "Lanes"\ntempo: 120\n${names.map((n) => `track ${n} { sound: SoraotoSynth.ep_keys }`).join("\n")}\nsection X 8 { ${names.map((n) => `${n} { c4:1 | _:1 | _:1 | _:1 | _:1 | _:1 | _:1 | _:1 | }`).join(" ")} }`);
+  page.setDefaultTimeout(8000); await page.getByRole("button", { name: "Timeline", exact: true }).first().click(); const clip = page.locator('[data-clip="X/T0"]'), box = page.locator(".timeline"); await clip.click(); await page.locator("#dockClose").click();
+  for (const [width, height] of touch ? [[390, 700], [844, 390]] : [[1280, 800]]) {
+    await page.setViewportSize({ width, height }); await page.waitForTimeout(400); await box.evaluate((e) => { e.scrollTop = e.scrollLeft = 0; });
+    expect(await page.locator(".time-head").first().evaluate((h) => { const r = h.getBoundingClientRect(); return [...h.querySelectorAll(".ms button")].every((b) => { const q = b.getBoundingClientRect(); return q.bottom <= r.bottom && q.left >= r.left && q.right <= r.right; }); }), `mute and solo, ${width}`).toBe(true);
+    // The names end where the clips begin, so the whole frame of the first clip is seen.
+    expect(await page.locator(".time-head").first().evaluate((h) => { const c = document.querySelector('[data-clip="X/T0"]')!.getBoundingClientRect(), s = getComputedStyle(h); return [Math.round(c.left - h.getBoundingClientRect().right), s.boxShadow.split(/,(?![^(]*\))/).some((x) => !x.includes("inset") && / [1-9]\d*px 0px 0px/.test(x.replace(/^[^)]*\)/, "")))]; })).toEqual([0, false]);
+    for (const top of [0, 9999]) { await box.evaluate((e, top) => { e.scrollTop = top; }, top); expect(await page.evaluate(() => { const l = document.querySelector(".time-line")!.getBoundingClientRect(), b = document.querySelector(".timeline")!.getBoundingClientRect(); return l.top <= b.top + 1 && l.bottom >= b.top + document.querySelector(".timeline")!.clientHeight - 1; }), `the line, ${width}, ${top}`).toBe(true); }
+    for (let i = 0; i < 4; i++) await page.locator("#timeIn").click(); const line = page.locator(".time-line"); await box.evaluate((e) => { e.scrollLeft = 0; }); await expect(line).toHaveCSS("visibility", "visible"); await box.evaluate((e) => { e.scrollLeft = 60; }); await expect(line, "under the names").toHaveCSS("visibility", "hidden");
+  }
+  if (touch) { await page.setViewportSize({ width: 390, height: 700 }); await page.locator("[data-screen=mixer]").click(); expect(await page.locator(".mix").evaluate((m) => { const end = m.getBoundingClientRect().top + m.clientHeight; return [...m.querySelectorAll(".ch .ms button")].filter((e) => e.getBoundingClientRect().bottom > end + 1 || e.getBoundingClientRect().bottom > e.closest(".ch")!.getBoundingClientRect().bottom + 1).length; })).toBe(0); }
   await context.close();
 });
 
@@ -618,13 +657,13 @@ test("Japanese and English, and settings that stay", async ({ page }) => {
   await page.reload();
   await expect(page.locator("#newSong")).toContainText("新しい曲");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await page.locator("#samples [data-sample=jazz-blue-lantern]").click();
+  await page.locator("#samples [data-sample=jazz-blue-lantern]").click(); await showSource(page);
   await page.locator('[data-clip="Head/Lead"]').click();
   await expect(page.locator(".inspector")).toHaveClass(/folded/);
 });
 
 test("earlier versions, copies and the trash", async ({ page }) => {
-  await page.goto("./"); await page.locator("#newSong").click();
+  await page.goto("./"); await page.locator("#newSong").click(); await showSource(page);
   const more = async (what: string | RegExp) => { await page.locator("[data-song] .sm").first().click(); await page.getByRole("menuitem", { name: what }).click(); };
   await more(/^Keep a named/); await page.locator("dialog.ask input").fill("First"); await page.keyboard.press("Enter");
   await page.locator("#tempo").fill("150"); await page.keyboard.press("Enter");
@@ -654,7 +693,7 @@ test("without a database the page says so, and works", async ({ page }) => {
   await page.addInitScript(() => { Object.defineProperty(globalThis, "indexedDB", { value: { open() { throw new Error("no"); } } }); });
   await page.goto("./");
   await expect(page.getByRole("alert").first()).toContainText("cannot keep songs");
-  await page.locator("#newSong").click();
+  await page.locator("#newSong").click(); await showSource(page);
   await page.locator("#tempo").fill("90"); await page.keyboard.press("Enter");
   await expect(editor(page)).toContainText("tempo: 90");
 });
@@ -667,7 +706,7 @@ test("a database that opens but cannot be read: the page says so, and leaves it 
   await broken.addInitScript(() => { IDBObjectStore.prototype.getAll = () => { throw new DOMException("Internal error", "UnknownError"); }; });
   await broken.goto("./");
   await expect(broken.getByRole("alert").first()).toContainText("cannot keep songs");
-  await broken.locator("#newSong").click();
+  await broken.locator("#newSong").click(); await showSource(broken);
   await expect(editor(broken)).toContainText("tempo:");
   await page.reload();
   await expect(page.locator(".welcome")).toBeVisible();
@@ -686,7 +725,7 @@ test("a browser that lost its database: the page says so until there is a song, 
   await page.goto("./"); await expect(gone).toBeVisible();
   await page.reload(); await expect(gone).toBeVisible();
   expect(await asked()).toBe(0);
-  await page.locator("#newSong").click();
+  await page.locator("#newSong").click(); await showSource(page);
   await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
   await expect(gone).toHaveCount(0); await expect.poll(asked).toBe(1);
   await page.reload(); await expect(page.locator("#newSong")).toBeVisible(); await expect(gone).toHaveCount(0);
@@ -748,7 +787,7 @@ for (const [width, height] of [[375, 812], [320, 568]]) test(`a narrow screen, $
 test("the pages about licenses, terms and privacy", async ({ page, context }) => {
   await page.goto("./");
   await expect(page.locator(".welcome .links a")).toHaveText(["Release history", "License", "Third-party licenses", "Terms of Service", "Privacy Policy", "Source code (GitHub)"]);
-  await page.locator("#newSong").click(); await page.locator(".explorer .end .ic").click(); await page0(page, "app");
+  await page.locator("#newSong").click(); await showSource(page); await page.locator(".explorer .end .ic").click(); await page0(page, "app");
   for (const [name, title] of [["Release history", "Release history"], ["License", "License"], ["Third-party licenses", "Third-party licenses"], ["Terms of Service", "Terms of Service"], ["Privacy Policy", "Privacy Policy"]]) {
     const opening = context.waitForEvent("page");
     await page.locator(".settings .links").getByRole("link", { name, exact: true }).click();
@@ -783,7 +822,7 @@ test.describe("as an app", () => {
   test("it opens a published song and edits it without a network", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "Playwright takes the network from a service worker only in Chromium.");
     await openOffline(page);
-    await page.locator("#samples [data-sample=jazz-blue-lantern]").click();
+    await page.locator("#samples [data-sample=jazz-blue-lantern]").click(); await showSource(page);
     await expect(page.locator("[data-clip]").first()).toBeVisible();
     await page.locator("#tempo").fill("90"); await page.keyboard.press("Enter");
     await expect(editor(page)).toContainText("tempo: 90");

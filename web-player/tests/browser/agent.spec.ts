@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { type Page, expect, test } from "@playwright/test";
+import { showSource } from "./start.ts";
 
 const SONG = 'title: "By Agent"\ntempo: 240\ntrack Lead { sound: SoraotoSynth.ep_keys }\nsection X 2 { Lead { @4 c4 d e f | g4:4 | } }\n';
 interface Tools { getTools(): Promise<{ name: string }[]>; executeTool(tool: object, input: object): Promise<string> }
@@ -28,7 +29,7 @@ test("an agent reads the skill, makes a song, changes it and plays it", async ({
   await expect(page.locator(".welcome")).toBeVisible();
   expect(await use(page, "create_song", { text: SONG })).toEqual({ created: true, title: "By Agent", revision: expect.any(String), ok: true });
   await expect(page.locator(".welcome")).toBeHidden();
-  await expect(page.locator("[data-clip]").first()).toBeVisible();
+  await expect(page.locator("[data-clip]").first()).toBeVisible(); await showSource(page);
   expect(await use(page, "edit_song", { edits: [{ old_text: "g4:4", new_text: "a4:4" }] })).toEqual({ changed: true, revision: expect.any(String), ok: true });
   await expect(page.locator(".cm-content")).toContainText("a4:4");
   expect((await use(page, "edit_song", { edits: [{ old_text: "a4:4", new_text: "a4:9" }] })).errors[0].line).toBe(4);
@@ -39,7 +40,7 @@ test("an agent reads the skill, makes a song, changes it and plays it", async ({
 });
 
 test("an agent chooses an effect, puts it into the song and sets it", async ({ page }) => {
-  await page.goto("./"); await ready(page); await use(page, "create_song", { text: SONG });
+  await page.goto("./"); await ready(page); await use(page, "create_song", { text: SONG }); await showSource(page);
   const rows: string[] = []; let from: number | undefined;
   do { const part = await use(page, "read_soraoto_skill", { topic: "effects", ...(from && { from }) }); rows.push(...part.wanted_and_effect); from = part.next_from; } while (from);
   expect(rows.join("\n")).toMatch(/^warmth, .*: Distortion \(.*warmth/m);
@@ -60,7 +61,7 @@ test("an agent understands an external plugin, sets its state and runs a command
   const song = (first: string) => `import plugin Sketch from "./sketch.wasm"\ntitle: "Drawn"\ntrack Lead { sound: Sketch { state { wave: ${wave(first)} } } }\nsection A 1 { Lead { c4:4 | } }\n`;
   const wrong = await use(page, "create_song", { text: song("7.0") });
   expect(wrong).toMatchObject({ created: false, ok: false, source: "external", state_errors: [{ place: "Lead.sound" }] });
-  expect(await use(page, "create_song", { text: song("0.5") })).toMatchObject({ created: true, ok: true });
+  expect(await use(page, "create_song", { text: song("0.5") })).toMatchObject({ created: true, ok: true }); await showSource(page);
   expect((await use(page, "list_sounds", { find: "faded out" })).source).toBe("external");
   expect((await use(page, "read_plugin_guide", { name: "Sketch", topic: "commands" })).commands.join()).toContain("shape(name: string)");
   const { result } = await use(page, "run_plugin_command", { place: "Lead.sound", command: "shapes" });
@@ -72,7 +73,7 @@ test("an agent understands an external plugin, sets its state and runs a command
 });
 
 test("an agent uses a plugin that the user installed, as long as it is switched on", async ({ page }) => {
-  await page.goto("./"); await ready(page); await use(page, "create_song", { text: SONG });
+  await page.goto("./"); await ready(page); await use(page, "create_song", { text: SONG }); await showSource(page);
   await page.locator('[data-shows="plugins"]').click(); const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator("#addPlugin").click()]);
   await chooser.setFiles({ name: "x.wasm", mimeType: "application/wasm", buffer: readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url)) });
   const menu = page.getByRole("button", { name: "Menu of Example Sketch" }), found = async () => (await use(page, "list_sounds", { find: "sketch" })).not_in_song; await expect(menu).toBeVisible();
@@ -107,7 +108,7 @@ const LONG = SONG.replace("tempo: 240", "tempo: 120").replace("SoraotoSynth.ep_k
 test("an agent renders, measures, hears, compares and goes back, without a sound", async ({ page }) => {
   await page.goto("./"); await ready(page);
   await page.evaluate(() => { const w = window as any, connect = AudioNode.prototype.connect; w.sounded = 0; AudioNode.prototype.connect = function (this: AudioNode, ...a: any[]) { if (!(this.context instanceof OfflineAudioContext)) w.sounded++; return (connect as any).apply(this, a); } as any; });
-  await use(page, "create_song", { text: LONG });
+  await use(page, "create_song", { text: LONG }); await showSource(page);
   const r = await done(page, "render_song", { before_effects: "Lead" });
   expect(r).toMatchObject({ render: "r1", bars: "1-4", sections: "X", before_effects: "Lead" }); expect(r.sound_not_kept).toBeUndefined(); expect(r.lufs).toBeLessThan(0);
   expect(Object.values(await kept(page))).toEqual([expect.any(Number)]); expect(Object.values(await kept(page))[0]).toBeGreaterThan(3);
@@ -124,12 +125,12 @@ test("an agent renders, measures, hears, compares and goes back, without a sound
   expect(await use(page, "restore_render", { render: c.render })).toMatchObject({ restored: true, revision: c.revision }); await expect(page.locator(".cm-content")).toContainText("b4:4"); await page.locator(".cm-content").click(); await page.keyboard.press("ControlOrMeta+z"); await expect(page.locator(".cm-content")).toContainText("g4:4");
   expect(await page.evaluate(() => (window as any).sounded)).toBe(0);
   // Another song: nothing of this one stays.
-  await use(page, "open_song", { id: "jazz-blue-lantern" }); await expect.poll(async () => Object.values(await kept(page))).toEqual([0]);
+  await use(page, "open_song", { id: "jazz-blue-lantern" }); await showSource(page); await expect.poll(async () => Object.values(await kept(page))).toEqual([0]);
   expect((await use(page, "measure_song", { about: "loudness" })).error).toContain("render_song first");
 });
 
 test("the user sees the render of an agent, stops it, and their own play ends it", async ({ page }) => {
-  await page.goto("./"); await ready(page); await use(page, "open_song", { id: "jazz-blue-lantern" });
+  await page.goto("./"); await ready(page); await use(page, "open_song", { id: "jazz-blue-lantern" }); await showSource(page);
   const first = await use(page, "render_song"); await expect(page.locator("#agentRender")).toBeVisible(); await page.locator("#agentRender button").click();
   expect(await use(page, "get_render_status", { job: first.job })).toEqual({ job: first.job, state: "cancelled", reason: "The user stopped it." }); await expect(page.locator("#agentRender")).toBeHidden();
   const second = await use(page, "render_song"); await expect(page.locator("#agentRender")).toBeVisible(); await page.locator("#playBtn").click();
@@ -137,7 +138,7 @@ test("the user sees the render of an agent, stops it, and their own play ends it
 });
 
 test("a render outlives the calls that ask for it, and answers at once", async ({ page }) => {
-  await page.goto("./"); await ready(page); await use(page, "open_song", { id: "jazz-blue-lantern" });
+  await page.goto("./"); await ready(page); await use(page, "open_song", { id: "jazz-blue-lantern" }); await showSource(page);
   // An agent that gives up its call as soon as it has begun.
   const bars = { from_bar: 1, to_bar: 8 };
   const gaveUp = await page.evaluate(async (bars) => { const { modelContext } = document as any, tool = (await modelContext.getTools()).find((t: any) => t.name === "render_song"), end = new AbortController(); setTimeout(() => end.abort()); return modelContext.executeTool(tool, bars, { signal: end.signal }).then((a: string) => a, (e: Error) => `${e.name} ${e.message}`); }, bars);
@@ -151,7 +152,7 @@ test("a render outlives the calls that ask for it, and answers at once", async (
   await use(page, "edit_song", { edits: [{ old_text: "tempo: ", new_text: "tempo:  " }] });
   const other = await use(page, "render_song", bars); expect(await use(page, "cancel_render", { job: other.job })).toMatchObject({ state: "cancelled", reason: "The agent stopped it." }); await expect(page.locator("#agentRender")).toBeHidden();
   // A page that was loaded anew knows nothing of it, and takes it for no other.
-  await page.reload(); await ready(page); await use(page, "create_song", { text: LONG }); await done(page, "render_song"); expect((await use(page, "get_render_status", { job })).error).toContain("loaded anew");
+  await page.reload(); await ready(page); await use(page, "create_song", { text: LONG }); await showSource(page); await done(page, "render_song"); expect((await use(page, "get_render_status", { job })).error).toContain("loaded anew");
 });
 
 test("two tabs keep their own sound, a closed one leaves none, and a full browser still gives numbers", async ({ page, context }) => {
@@ -161,7 +162,7 @@ test("two tabs keep their own sound, a closed one leaves none, and a full browse
   // What the closed tab left goes when a page has been open for a while.
   await page.reload(); await expect.poll(async () => Object.keys(await kept(page)).length, { timeout: 20_000 }).toBe(0);
   await page.evaluate(() => { navigator.storage.estimate = async () => ({ quota: 1000, usage: 900 }); });
-  await ready(page); await use(page, "create_song", { text: LONG }); const out = await done(page, "render_song");
+  await ready(page); await use(page, "create_song", { text: LONG }); await showSource(page); const out = await done(page, "render_song");
   expect(out.sound_not_kept).toContain("too little room"); expect((await use(page, "measure_song", { about: "loudness" })).rows[0].lufs).toBe(out.lufs); expect((await use(page, "listen_to_song", { from_bar: 1, to_bar: 1 })).error).toContain("too little room");
 });
 
@@ -183,7 +184,7 @@ test("the skill is there as files, too", async ({ request }) => {
 const PAIR = { question: "Which <b>ending</b>?", renders: ["r1", "r2"], from_bar: 1, to_bar: 2 };
 /** A song with two renders. The second is different in its second bar. */
 async function rendered(page: Page) {
-  await page.goto("./"); await ready(page); await use(page, "create_song", { text: LONG }); await done(page, "render_song");
+  await page.goto("./"); await ready(page); await use(page, "create_song", { text: LONG }); await showSource(page); await done(page, "render_song");
   await use(page, "edit_song", { edits: [{ old_text: "g4:4", new_text: "a4:4" }] }); await done(page, "render_song");
 }
 
@@ -262,7 +263,7 @@ test("an agent measures a voice on the threads of the browser, mends a note and 
 });
 
 test("a public sample: something of every topic of a list, a difference apart from the values, and a kept render", async ({ page }) => {
-  await page.goto("./"); await ready(page); await use(page, "open_song", { id: "anime-starforge-opening" });
+  await page.goto("./"); await ready(page); await use(page, "open_song", { id: "anime-starforge-opening" }); await showSource(page);
   const about = ["phrases", "motifs", "tension", "arrangement", "melody", "structure"], all = await done(page, "measure_song", { about, section: "Hook" });
   for (const topic of about) expect(all.results[topic].rows.length, topic).toBeGreaterThan(0);
   const m = await use(page, "measure_song", { about: "melody", channel: "Lead", section: "Hook", compare_to: "A" });
