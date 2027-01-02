@@ -295,7 +295,7 @@ test("the volumes below the table close, and keep what is on", async ({ page }) 
   await expect(strip.locator("input").first()).toBeHidden(); await expect(strip.locator(".vu")).toBeVisible(); await expect(strip.locator(".m")).toBeVisible(); await expect(strip.locator(".s, .r").first()).toBeHidden();
   await strip.locator(".m").click(); await expect(strip.locator(".m")).toBeHidden();
   // It stays closed here. On its side a phone has its own state, and leaves this one alone.
-  await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept"); await page.reload(); await page.locator(".card", { hasText: "Three" }).first().click(); await expect(volumes).toHaveAttribute("aria-expanded", "false"); await volumes.click(); await expect(volumes).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept"); await page.reload(); await page.locator(".card", { hasText: "Three" }).first().click(); await expect(page.locator(".welcome")).toHaveCount(0); await expect(volumes).toHaveAttribute("aria-expanded", "false"); await volumes.click(); await expect(volumes).toHaveAttribute("aria-expanded", "true");
   await page.setViewportSize({ width: 844, height: 390 }); await expect(volumes).toHaveAttribute("aria-expanded", "false"); await volumes.click(); await expect(strip.locator(".db")).toBeHidden(); expect(await wide()).toBeGreaterThanOrEqual(26); await volumes.click();
   await page.setViewportSize({ width: 390, height: 844 }); await expect(volumes).toHaveAttribute("aria-expanded", "true");
 });
@@ -308,7 +308,7 @@ test("the column of the chords gets narrow, and still opens them", async ({ page
   await fold.focus(); await page.keyboard.press("Enter"); await expect(fold).toHaveAttribute("aria-expanded", "false"); await expect(fold).toBeFocused(); await expect.poll(wide).toBe(40); await expect.poll(async () => (await page.locator(".corner").boundingBox())!.height).toBe(high);
   await expect(cell).toHaveText(""); await expect(cell.locator("svg")).toBeVisible(); await expect(page.locator(".chord-cell").nth(1)).toHaveText("＋");
   await cell.click(); await expect(page.getByRole("tab", { name: "Chords", exact: true })).toHaveAttribute("aria-selected", "true"); await page.locator("#dockClose").click();
-  await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept"); await page.reload(); await page.locator(".card", { hasText: "Two" }).first().click(); await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept"); await page.reload(); await page.locator(".card", { hasText: "Two" }).first().click(); await expect(page.locator(".welcome")).toHaveCount(0); await expect(fold).toHaveAttribute("aria-expanded", "false");
   // The column goes below the names of the sections, whose corner stays on top.
   await page.setViewportSize({ width: 390, height: 844 }); const grid = page.locator(".grid"); await expect(grid).toBeVisible();
   const top = () => page.evaluate(() => { const r = document.querySelector(".corner")!.getBoundingClientRect(); return !!document.elementFromPoint(r.right - 12, r.y + 20)?.closest(".corner"); });
