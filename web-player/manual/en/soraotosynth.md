@@ -23,7 +23,7 @@ master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {
   chords { C | Am | F | G | }
-  Pad = chords |> PadVoicing(range: c3..c5)
+  Pad = chords |> ChordVoicing(style: open)
   Bass { loop { @8 root2:3 root root:2 fifth:2 | } }
   Lead { @8 e5:3 d5 c5:2 g4:2 | a4:3 c5 e5:4 | f5:3 e5 d5:2 c5:2 | d5:6 _:2 | }
 }

@@ -67,7 +67,7 @@ The number in `root2` is the octave of the root. `chord` takes no number. Its pl
 
 ## Make a part from the chords {#generate}
 
-Send them to a [macro](standard-macros.md#from-chords), as in `Keys = chords |> PianoVoicing(range: c3..c5)`. It works out how the chords connect, or how a guitar can play them.
+Send them to a [macro](standard-macros.md#from-chords), as in `Keys = chords |> ChordVoicing()`. It works out how the chords connect, or how a guitar can play them.
 
 ## All the rules {#reference}
 

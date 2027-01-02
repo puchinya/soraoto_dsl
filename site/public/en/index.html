@@ -110,7 +110,7 @@ footer{background:var(--ink);color:#fff;padding-block:32px;font-size:15px} foote
 <p class="lead">Soraoto DSL is a language made for writing songs. Notes, chords, drums, lyrics, the mix and automation all go into one source.</p>
 <div class="points">
 <div><h3>What you do on the screen becomes source</h3><p>Changes in the piano roll or the mixer are written to the source at once. Edit the source, and the screen changes too. You can also work on the screen alone, without learning the language.</p></div>
-<div><h3>Make an accompaniment from chords</h3><p>Write the chords and pass them to <code>PianoVoicing</code> or <code>BassRoot</code> to get a piano or bass part.</p></div>
+<div><h3>Make an accompaniment from chords</h3><p>Write the chords and pass them to <code>ChordVoicing</code> or <code>BassLine</code> to get a piano or bass part.</p></div>
 <div><h3>Easy to handle, because it is text</h3><p>Name a phrase and use it again, compare before and after, keep versions in Git, or let an AI read and write it. All of this works as with any other text.</p></div>
 </div>
 </div>
@@ -125,8 +125,8 @@ footer{background:var(--ink);color:#fff;padding-block:32px;font-size:15px} foote
 
 <span class="k">section</span> Verse <span class="n">4</span> {
   <span class="k">chords</span> { <span class="h">C</span> | <span class="h">G</span> | <span class="h">Am</span> | <span class="h">F</span> | }
-  Piano = <span class="k">chords</span> |&gt; PianoVoicing(<span class="p">range</span>: c3..c5)
-  Bass = <span class="k">chords</span> |&gt; BassRoot(<span class="p">octave</span>: <span class="n">2</span>)
+  Piano = <span class="k">chords</span> |&gt; ChordVoicing()
+  Bass = <span class="k">chords</span> |&gt; BassLine()
   Lead { @2 <span class="o">e4 g4</span> | <span class="o">d4 g4</span> | <span class="o">c4 e4</span> | <span class="o">f4 a4</span> | }
   Drums {
     @16 loop {

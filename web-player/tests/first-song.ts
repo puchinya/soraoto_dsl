@@ -10,8 +10,8 @@ track Drums { sound: SoraotoDrums.studio }
 
 section Verse 4 {
   chords { C | G/B | Am7 | Fmaj7 | }
-  Bass = chords |> BassRoot(octave: 2, mode: chord_bass)
-  Piano = chords |> PianoVoicing(range: c3..c5, voice_leading: smooth)
+  Bass = chords |> BassLine()
+  Piano = chords |> ChordVoicing()
 }
 
 section Chorus 4 {

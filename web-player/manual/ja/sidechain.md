@@ -21,7 +21,7 @@ master { effects { Limiter { ceiling: -1db } } }
 section A 4 {
   chords { Am | F | C | G | }
   Drums { @16 loop { Kick: x...x...x...x... | } }
-  Pad = chords |> PadVoicing(range: c4..c6)
+  Pad = chords |> ChordVoicing(range: c4..c6)
 }
 ```
 

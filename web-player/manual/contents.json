@@ -2911,8 +2911,8 @@
               "Humanize",
               "Swing",
               "Arpeggio",
-              "BassRoot",
-              "PianoVoicing",
+              "BassLine",
+              "ChordVoicing",
               "GuitarStrum",
               "引数"
             ],
@@ -2920,8 +2920,8 @@
               "humanize",
               "swing",
               "arpeggio",
-              "bassroot",
-              "pianovoicing",
+              "bassline",
+              "chordvoicing",
               "guitarstrum",
               "arguments"
             ]

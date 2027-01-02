@@ -110,7 +110,7 @@ footer{background:var(--ink);color:#fff;padding-block:32px;font-size:15px} foote
 <p class="lead">Soraoto DSLは、曲を書くために作った言語です。ノート、コード進行、ドラム、歌詞、ミックス、オートメーションまで、1つのソースに書きます。</p>
 <div class="points">
 <div><h3>画面の操作も、ソースになる</h3><p>ピアノロールやミキサーで変えた内容は、すぐにソースへ書かれます。ソースを直せば、画面も変わります。言語を覚えなくても、画面だけで作れます。</p></div>
-<div><h3>コードから伴奏を作る</h3><p>コード進行を書いて<code>PianoVoicing</code>や<code>BassRoot</code>に渡すと、ピアノやベースの演奏になります。</p></div>
+<div><h3>コードから伴奏を作る</h3><p>コード進行を書いて<code>ChordVoicing</code>や<code>BassLine</code>に渡すと、ピアノやベースの演奏になります。</p></div>
 <div><h3>テキストだから、扱いやすい</h3><p>フレーズに名前を付けて使い回す、変更の前後を見比べる、Gitで管理する、AIに読み書きしてもらう。どれも普通のテキストとしてできます。</p></div>
 </div>
 </div>
@@ -125,8 +125,8 @@ footer{background:var(--ink);color:#fff;padding-block:32px;font-size:15px} foote
 
 <span class="k">section</span> Verse <span class="n">4</span> {
   <span class="k">chords</span> { <span class="h">C</span> | <span class="h">G</span> | <span class="h">Am</span> | <span class="h">F</span> | }
-  Piano = <span class="k">chords</span> |&gt; PianoVoicing(<span class="p">range</span>: c3..c5)
-  Bass = <span class="k">chords</span> |&gt; BassRoot(<span class="p">octave</span>: <span class="n">2</span>)
+  Piano = <span class="k">chords</span> |&gt; ChordVoicing()
+  Bass = <span class="k">chords</span> |&gt; BassLine()
   Lead { @2 <span class="o">e4 g4</span> | <span class="o">d4 g4</span> | <span class="o">c4 e4</span> | <span class="o">f4 a4</span> | }
   Drums {
     @16 loop {

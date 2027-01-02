@@ -89,7 +89,7 @@ The number of bars is that of the first section, and you cannot write it. A copi
 | `Lead = Verse.Lead` | The part in another section |
 | `Double = Lead` | The part of another track in this section |
 | `chords = Verse.chords` | The chords of another section |
-| `Keys = chords |> PianoVoicing(range: c3..c5)` | The chords. This needs a [macro](standard-macros.md#from-chords) that makes notes |
+| `Keys = chords |> ChordVoicing()` | The chords. This needs a [macro](standard-macros.md#from-chords) that makes notes |
 
 - Macros that the first part has after a `|>` come along.
 - `apply:` and `humanize` of the first track do not. Those of the new track hold.

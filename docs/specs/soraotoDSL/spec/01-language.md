@@ -1085,7 +1085,7 @@ open(P):
     構成音が3つ未満なら、close(P)と同じ
 ```
 
-どちらも、分数コードのベース音は加えない。声部のつながりを考えた配置には、Macroの`PianoVoicing`(§19.8.9)を使う。
+どちらも、分数コードのベース音は加えない。声部のつながりを考えた配置には、Macroの`ChordVoicing`(§19.8.9)を使う。
 
 ---
 
@@ -1096,9 +1096,9 @@ open(P):
 ```soraoto section
 section Verse 8 {
   chords { C | G/B | Am7 | Fmaj7 | C | G/B | F | G | }
-  Bass = chords |> BassRoot(octave: 2, mode: chord_bass)
-  Piano = chords |> PianoVoicing(range: c3..c5, voice_leading: smooth)
-  Guitar = chords |> GuitarVoicing(style: open) |> GuitarStrum(style: pop8)
+  Bass = chords |> BassLine("1...1.8.")
+  Piano = chords |> ChordVoicing(style: open)
+  Guitar = chords |> GuitarVoicing(style: open) |> GuitarStrum("D.DU.UD.")
 }
 ```
 
@@ -1252,12 +1252,12 @@ Swing
 Transpose
 Arpeggio
 Accent
-BassRoot
+BassLine
 WalkingBass
-PianoVoicing
+ChordVoicing
+Rhythm
 GuitarVoicing
 GuitarStrum
-PadVoicing
 ```
 
 Macroはコンパイル時だけに実行し、Audio Threadでは実行しない。
@@ -1267,7 +1267,7 @@ Macroはコンパイル時だけに実行し、Audio Threadでは実行しない
 ```soraoto
 section Verse 4 {
   Arp { @8 c4 e g c5 g4 e c e | %*3 | } |> Swing(amount: 0.6)
-  Keys = chords |> PianoVoicing(range: c3..c5)
+  Keys = chords |> ChordVoicing()
   Double = Lead |> Transpose(12st)
 }
 track Arp {
@@ -1902,6 +1902,7 @@ near(tone, pitch, range)      -> Pitch?
 stack(tones, from)            -> List<Pitch>
 steps(start, end, by)         -> List<MusicalTime>
 fingerings(ctx, tuning, frets, span, open, gaps, bass) -> List<Shape>
+fingering(ctx, tuning, before, by, frets, span, open, gaps, bass) -> Shape?
 note(pitch, time, duration, velocity, chord, string, fret) -> NoteEvent
 ```
 
@@ -1916,7 +1917,7 @@ note(pitch, time, duration, velocity, chord, string, fret) -> NoteEvent
 | `stack` | `tones`を順に、1つ目は`from`以上、2つ目からは前の音より上で、最も低い位置に置いた音の並び |
 | `steps` | `start`から`by`ごとの、`end`より前の位置。`by`は0より大きい |
 
-`fingerings`は、§19.8.11の手順1の条件に合う押さえ方を、すべて返す。
+`fingerings`は、§19.8.11の候補の条件に合う押さえ方を、すべて返す。
 
 | 引数 | 既定 | 意味 |
 |---|---|---|
@@ -1925,7 +1926,7 @@ note(pitch, time, duration, velocity, chord, string, fret) -> NoteEvent
 | `span` | `4` | 押さえるフレットの幅の上限 |
 | `open` | `true` | 開放弦を使う |
 | `gaps` | `true` | 鳴る弦の間に、鳴らさない弦があってよい |
-| `bass` | `false` | `true`なら、一番低い弦の音をコードのベース音に限る |
+| `bass` | `false` | `true`なら、一番低い弦の音をコードのベース音に限る。ベース音が構成音でなければ、一番低い弦だけで鳴らす |
 
 ```text
 Shape {
@@ -1938,6 +1939,24 @@ Shape {
 ```
 
 順序は、`frets`の辞書順とし、`null`を最小とする。
+
+`fingering`は、同じ条件に合う押さえ方から、最もよい1つを返す。なければ`null`とする。`frets`から後の引数と既定は`fingerings`と同じである。
+
+- `before`: 前の`Shape`か`null`(既定)。弦の数は`tuning`と同じでなければならない。
+- `by`: 費用の名前の`List<String>`。前にあるものから比べ、小さい方を選ぶ。`"muted+high"`のように`+`でつなぐと、その和を1つの費用とする。すべて同じなら、`fingerings`の順序で先のものを選ぶ。知らない名前はコンパイルエラーとする。
+
+| 名前 | 費用 |
+|---|---|
+| `move` | `before`と今の両方で鳴る弦の、フレットの差の合計。`before`がなければ0 |
+| `changes` | 鳴る、鳴らないが`before`から変わった弦の数。`before`がなければ0 |
+| `shift` | `before`と今の`low`の差。`before`がなければ0 |
+| `high` | 押さえる一番高いフレット |
+| `width` | `high`と`low`の差 |
+| `muted` | 鳴らさない弦の数 |
+| `sum` | フレットの合計 |
+| `lost` | 鳴らないコードの構成音の数 |
+
+`by`の既定は`["high", "width", "muted", "sum"]`とする。`before`があれば、その前に`"move"`、`"changes"`を置く。
 
 `note`は新しいノートを作る。`velocity`の既定は`0.8`、`chord`、`string`、`fret`の既定は`null`とする。`string`と`fret`は、両方書くか、両方省く。IDは§19.1で決まる。
 
@@ -2210,7 +2229,8 @@ Arpeggio(
         up
         down
         up_down
-        as_chord = up,
+        as_chord
+        or String = up,
 
     octave: Int = 4,
 
@@ -2260,6 +2280,8 @@ as_chord:
     Chord canonical tone order after octave lift
 ```
 
+`order`には、`"1324"`のような、`1`から`9`の数字の文字列も書ける。数字は、`octaves`で複製した音の、低い方からの番号である。音の数`N`を超える番号は、先頭に戻り、`octaves`オクターブ上の音とする。ほかの文字と、空の文字列は、コンパイルエラーとする。
+
 `rate`ごとに1音を出し、並べた列を、コードの区間の終わりまで繰り返す。
 
 各イベント:
@@ -2274,13 +2296,17 @@ velocity =
 
 どのイベントも、コードの終わりを越えてはならない。
 
-### 19.8.7 BassRoot
+### 19.8.7 BassLine
 
 ```text
-BassRoot(
+BassLine(
     input: Chords,
 
-    octave: Int,
+    pattern: String? = null,
+
+    octave: Int = 2,
+
+    cell: BeatDuration = 1/8,
 
     mode:
         root
@@ -2288,17 +2314,7 @@ BassRoot(
 ) -> Notes
 ```
 
-ChordEventごとに次とする。
-
-```text
-mode=root:
-    pc = chord.root
-
-mode=chord_bass:
-    pc = chord.bass
-```
-
-音高:
+`1`の音の高さ:
 
 ```text
 root_pitch =
@@ -2313,15 +2329,25 @@ mode=chord_bass:
         <= root_pitch
 ```
 
-出力:
+`pattern=null`では、ChordEventごとに、`1`の音を1つ、コードの長さで出す。
+
+`pattern`を書くと、`hits`(§19.3)と同じ規則で、`letters: "13578"`として当てはめ、文字ごとに1音を出す。
 
 ```text
-one NoteEvent
-onset = chord.at
-duration = chord.duration
-velocity = 0.8
-articulation = null
+1: 上の音
+8: 1の1オクターブ上
+3, 5, 7: 1より高く、最も低い、その度数の音
 ```
+
+コードにその度数がないときは、次で補う。
+
+```text
+3: 4度、なければ2度、なければルート
+5: ルート
+7: 6度、なければルート
+```
+
+ベロシティは`0.8`とし、`>`の付いた文字は1.25倍して`1`以下に収める。
 
 ### 19.8.8 WalkingBass
 
@@ -2329,7 +2355,7 @@ articulation = null
 WalkingBass(
     input: Chords,
 
-    octave: Int,
+    octave: Int = 2,
     rate: BeatDuration = 1/4
 ) -> Notes
 ```
@@ -2391,15 +2417,29 @@ C(octave-1) .. B(octave+1)
 
 どのイベントも、コードの区間を越えない。
 
-### 19.8.9 PianoVoicing
+### 19.8.9 ChordVoicing
 
 ```text
-PianoVoicing(
+ChordVoicing(
     input: Chords,
 
-    range: Range<Pitch>,
+    range: Range<Pitch> = c3..c5,
 
-    voices: UInt8 = 4,
+    style:
+        close
+        open
+        drop2
+        drop3 = close,
+
+    tones:
+        full
+        rootless
+        shell
+        power = full,
+
+    voices: UInt8? = null,
+
+    bass: Int? = null,
 
     voice_leading:
         smooth
@@ -2407,67 +2447,82 @@ PianoVoicing(
 ) -> Notes
 ```
 
-このAPIでは、`range`の両端を含む。
-
-制約:
+`range`の両端を含む。制約:
 
 ```text
-voices >= 1
+1 <= voices <= 12
 range.start <= range.end
 ```
 
-Chordごとに、範囲内で、ピッチクラスが`chord.pitch_class_mask`に含まれるPitchを候補とする。
-
-ボイシングの候補:
+**使う音。** コードの構成音を次の順に並べ、同じピッチクラスは1つにする。
 
 ```text
-exactly `voices` pitches
-strictly ascending
-duplicate pitch prohibited
+full:
+    root, third, 7, the other tones in canonical order, 5
+
+rootless:
+    full without the root
+    a chord without degree 6 and 7 is the same as full
+
+shell:
+    root, third, and the first of degree 7, 6, 5 that is present
+
+power:
+    root, 5
+
+third = the first of degree 3, 4, 2 that is present
 ```
 
-必要な構成音の優先順位:
+`voices`の既定は次とする。
 
 ```text
-root
-degree 3 when present
-degree 7 when present
-degree 5 when present
-remaining canonical tones
+full:     4
+rootless: min(4, number of pitch classes), or 4 when it is the same as full
+shell:    min(4, number of pitch classes)
+power:    3
 ```
 
-`voices`が必要な構成音の数より少なければ、優先順位の高い順に`voices`個を残す。多ければ、必要に応じて、コードのピッチクラスを別のオクターブで重ねる。
+並びの先頭から`voices`個のピッチクラスを残す。`voices`が残した数より多ければ、オクターブ上で重ねる。
 
-残した必要なピッチクラスは、それぞれ1回以上現れなければならない。
+**形の候補。** 残したピッチクラスの音だけを低い方から並べ、続く`voices`個を取ったものを、すべての位置で作る。次に、`style`で1つの音を動かす。
 
-候補の費用:
+```text
+close: そのまま
+open:  下から2番目の音を1オクターブ上げる(3音以上のとき)
+drop2: 上から2番目の音を1オクターブ下げる(3音以上のとき)
+drop3: 上から3番目の音を1オクターブ下げる(4音以上のとき)
+```
+
+同じ高さの音が2つできる候補は除く。`shell`と`power`では、一番低い音がルートの候補だけを使う。
+
+**選び方。** 次の費用を前から比べ、最も小さいものを選ぶ。
+
+```text
+outside = 音ごとに、rangeから外れた半音数の合計
 
 最初のコード:
+1. outside
+2. total span
+3. sum abs(pitch - range midpoint)
+4. pitch vector lexicographic ascending
 
-```text
-1. total span
-2. sum abs(pitch - range midpoint)
-3. pitch vector lexicographic ascending
+後のコード(低い方から同じ番号の音を比べる。前の音の数を超える番号は、前の一番高い音と比べる):
+1. outside
+2. sum abs(new[i] - previous[i])
+3. maximum abs(new[i] - previous[i])
+4. total span
+5. sum pitch
+6. pitch vector lexicographic ascending
 ```
 
-後のコード:
-
-```text
-match voice index low->high
-
-1. sum abs(new[i] - previous[i])
-2. maximum abs(new[i] - previous[i])
-3. total span
-4. sum pitch
-5. pitch vector lexicographic
-```
+選んだものの`outside`が0でなければ、その形で鳴らし、警告を出す。警告は、Macroを1回掛けるごとに1つまでとする。
 
 `voice_leading`は、後のコードの候補を決める。最初のコードには影響しない。
 
-- `smooth`: すべての候補から、上の費用で選ぶ。前のコードから最も動きの少ない形になる。
-- `fixed`: 最初のコードと同じ転回形にする。最初のコードの一番低い音の度数を調べ、後のコードでは、一番低い音がその度数である候補だけから、上の費用で選ぶ。その度数が、残した必要な構成音にないコードでは、ルートを一番低い音とする。最初のコードの一番低い音が、コードの構成音でないベース音のときも、ルートとする。
+- `smooth`: すべての候補から選ぶ。
+- `fixed`: 最初のコードの一番低い音の度数を調べ、後のコードでは、一番低い音がその度数である候補だけから選ぶ。その度数が、残した音にないコードでは、ルートを一番低い音とする。
 
-将来の拡張で声部の数が変わるときは、短い方の長さまでの番号を先に比べる。Draft v0.5では`voices`が固定なので、この場合は起こらない。
+`bass`を書くと、`C(bass)`から`B(bass)`までの、コードのベース音を1つ足す。同じ高さの音が既にあれば、1つにする。`bass`の音は、選び方と`voices`に数えない。
 
 同時のNoteEventを出力する。
 
@@ -2477,30 +2532,29 @@ duration = chord.duration
 velocity = 0.75
 ```
 
-有効な候補がなければ、コンパイルエラーとする。
+入力の最後が区間の最後のコードで、次の区間の最初のコードが決まっていれば、`ahead`(§19.3)と同じく、その和音も後ろの段に渡す。これにより、区間の終わりの`^`は、次の区間の和音を鳴らす。最後の段の後に残ったものは出力しない。`GuitarVoicing`も同じである。
 
-### 19.8.10 PadVoicing
+### 19.8.10 Rhythm
 
 ```text
-PadVoicing(
-    input: Chords,
+Rhythm(
+    input: Notes,
 
-    range: Range<Pitch>,
-    voices: UInt8 = 4,
+    pattern: String,
 
-    voice_leading:
-        smooth
-        fixed = smooth
+    cell: BeatDuration = 1/8
 ) -> Notes
 ```
 
-`PianoVoicing`の候補の生成と費用の規則をそのまま使う。
-
-異なるのは、既定で出力するベロシティだけである。
+`hits`(§19.3)と同じ規則で、`letters: "abc"`として、入力の音に`pattern`を当てはめる。入力の音は、文字の位置で鳴らし直した音に置き換える。
 
 ```text
-velocity = 0.65
+a: 組のすべての音
+b: 組の一番低い音
+c: 一番低い音を除いた残り
 ```
+
+`>`の付いた文字は、ベロシティを1.25倍して`1`以下に収める。ほかの値は変えない。
 
 ### 19.8.11 GuitarVoicing
 
@@ -2531,7 +2585,7 @@ or
 fret 0..frets
 ```
 
-鳴る弦は、出る音のピッチクラスがChordのマスクに含まれるときに有効である。
+鳴る弦は、出る音のピッチクラスがChordのマスクに含まれるときに有効である。一番低い弦は、コードのベース音でもよい。
 
 候補の条件:
 
@@ -2551,50 +2605,47 @@ fretted-note span:
 open strings are excluded from fret-span calculation
 ```
 
-`style=open`の費用、最初のコード:
+**`style=open`。** ギターでよく使う、見慣れた形を選ぶ。前のコードには左右されず、同じコードはいつも同じ形になる。
+
+次のすべてに当てはまるときは、下の表の形を使う。
+
+- ベース音がルートである。
+- 弦が6本で、弦どうしの音の間隔が標準の調弦と同じである。全体が高い、低いのは構わない。
+- 構成音の、ルートからの半音の集まりが表にある。
+
+| 種類 | 半音 | 6弦から1弦の形 |
+|---|---|---|
+| メジャー | 0 4 7 | E `022100`、A `x02220`、D `xx0232`、C `x32010`、G `320003` |
+| マイナー | 0 3 7 | E `022000`、A `x02210`、D `xx0231` |
+| `7` | 0 4 7 10 | E `020100`、A `x02020`、D `xx0212`、C `x32310`、G `320001`、B `x21202` |
+| `maj7` | 0 4 7 11 | E `021100`、A `x02120`、D `xx0222`、C `x32000`、G `320002` |
+| `m7` | 0 3 7 10 | E `020000`、A `x02010`、D `xx0211` |
+| `sus4` | 0 5 7 | E `022200`、A `x02230`、D `xx0233`、C `x33011`、G `330013` |
+| `sus2` | 0 2 7 | A `x02200`、D `xx0230` |
+| `add9` | 0 2 4 7 | C `x32030`、G `320203` |
+
+E、A、Dの形は、すべてのフレットを同じだけ上げて、ほかのルートにも使う。ルートが合う形のうち、上げる数が最も小さいものを選ぶ。選んだ形のフレットが`frets`を超えるか、`max_fret_span`が3より小さければ、表を使わない。
+
+表を使わないコードは、`fingering`(§19.6.1)の次の呼び出しと同じ形にする。
 
 ```text
-1. maximum fret
-2. fret span
-3. number of muted strings
-4. sum fret
-5. string/fret state vector lexicographic
+fingering(chord, tuning, null, ["lost", "muted+high", "muted", "sum"],
+          frets, max_fret_span, open: true, gaps: false, bass: true)
 ```
 
-後のコードでは、最優先の項を加える。
+結果が`null`なら、`gaps: true, bass: false`でもう一度選ぶ。
+
+**`style=compact`。** 開放弦を使わず、ずらしても同じ形で弾ける押さえ方にする。最初のコードは次で選ぶ。
 
 ```text
-sum absolute fret movement
-for strings sounding in both old and new voicing
+fingering(chord, tuning, null, ["high", "width", "muted", "sum"],
+          frets, max_fret_span, open: false, gaps: false, bass: true)
 ```
 
-次に優先する項:
+後のコードは、前の形を`before`に渡し、`by`を次とする。
 
 ```text
-number of string mute/sound state changes
-```
-
-その後に、最初のコードの費用の並びを続ける。
-
-`style=compact`は、開放弦を使わず、ずらしても同じ形で弾ける押さえ方にする。候補に、次の条件を加える。
-
-```text
-no open string
-no muted string between sounding strings
-lowest sounding string = chord bass (root when there is no slash bass)
-```
-
-最初のコードの費用は、`style=open`と同じである。後のコードの費用は次とする。
-
-```text
-position = min positive fret
-
-1. abs(position - previous position) + fret span
-2. fret span
-3. number of muted strings
-4. maximum fret
-5. sum fret
-6. string/fret state vector lexicographic
+["shift+width", "width", "muted", "high", "sum"]
 ```
 
 鳴る弦ごとに、1つの`GuitarPerformance`を出力する。
@@ -2615,29 +2666,17 @@ velocity = 0.75
 GuitarStrum(
     input: Performance<GuitarPerformance>,
 
-    style:
-        pop8
-        custom = pop8,
-
     rhythm: String? = null,
+
+    cell: BeatDuration = 1/8,
 
     spread: BeatDuration = 1/128
 ) -> Performance<GuitarPerformance>
 ```
 
-入力のイベントは、同じ`(start,duration)`ごとに、コードのボイシングとしてまとめる。
+弦の決まっていない音が入力にあれば、コンパイルエラーとする。
 
-リズムの指定:
-
-```text
-style=pop8 and rhythm=null:
-    "D.DU.UD."
-
-rhythm!=null:
-    use rhythm exactly
-```
-
-リズムの文字:
+`hits`(§19.3)と同じ規則で、`letters: "DU"`として、`rhythm`を小節の頭から当てはめる。1小節にコードがいくつあっても、ストロークの速さは変わらない。
 
 ```text
 D:
@@ -2645,21 +2684,11 @@ D:
 
 U:
     up stroke
-
-.:
-    no stroke
 ```
 
-リズムの文字列の中に空白は書けない。1つ以上のストロークが必要である。
+`rhythm=null`では、`D.DU.UD.`の繰り返しを、1小節の長さまで使う。1小節が`cell`の整数倍でなければ、小節ごとに`D`を1つ弾く。
 
-パターンは、入力のグループの長さに合わせて均等に伸ばす。
-
-```text
-cell_duration =
-    group.duration / rhythm.length
-```
-
-各ストロークは、そのセルの開始で、グループの音を鳴らし直す。
+各ストロークは、`hits`の時刻と長さで、組の音を鳴らし直す。
 
 弦の順序:
 
@@ -2681,7 +2710,7 @@ N = sounding string count
 effective_spread =
     min(
         spread,
-        cell_duration / 2
+        hit.duration / 2
     )
 
 N <= 1:
@@ -2692,15 +2721,12 @@ N > 1:
         effective_spread * i/(N-1)
 ```
 
-したがって、かき鳴らした音はすべて、ストロークのセルの前半に収まる。テンポに依存する再度の変換は行わない。
+したがって、かき鳴らした音はすべて、ストロークの長さの前半に収まる。テンポに依存する再度の変換は行わない。
 
 鳴らし直した音の長さ:
 
 ```text
-min(
-    cell_duration - offset_i,
-    group_end - note_start
-)
+hit.duration - offset_i
 ```
 
 Timeline Resolutionまでの算術は、すべて正確なMusicalDurationの有理数の算術とする。
@@ -2712,7 +2738,7 @@ D: 1.00
 U: 0.92
 ```
 
-結果を`0..1`に収める。
+結果を`0..1`に収める。`>`の付いた文字は、さらに1.25倍して`1`以下に収める。
 
 入力のコードのグループのイベントは、生成したストロークで置き換え、残さない。
 

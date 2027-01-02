@@ -6,7 +6,7 @@ import { parse } from "../../engine/compiler/parser.ts";
 import { RATE, compileSong, engine, render, sourcesOf } from "../scripts/songs.ts";
 import { chordTrial, chordsTrial, deviceTrial, drumTrial, pitchTrial } from "../src/core/audition.ts";
 import { Metronome, beatFrom, countIn } from "../src/core/clicks.ts";
-import { CARDS } from "../src/components/sounds.ts";
+import { CARDS, placesOf, textFor } from "../src/edit/accompany.ts";
 import { errorsOf } from "../src/core/song.ts";
 
 const SONG = `let soft = !p
@@ -65,7 +65,10 @@ test("the chords of a section sound from any bar, wherever they are written", as
 });
 test("every card plays the chords without a mistake", async () => {
   const chords = ["C | G | Am | F G |", "C/E | F:3 G:1 | ~ | Dm7 |", "N.C. | C | N.C. | F |", "Cmaj9 | F#m7b5 | Baug | Csus4 |"];
-  for (const card of CARDS) for (const c of chords) { const source = `track A { sound: ${card.sound} }\nsection X 4 { chords { ${c} } }\n`, t = chordsTrial(source, parse(source).file, "X", { sound: card.sound }, { bars: 4, size: 4, macro: card.text })!; assert((await notesOf(t.source)).length, `${card.key}: ${c}`); }
+  const said = async (kind: string, place: string | undefined, sound: string, c: string, head = "", size = 4) => { const source = `${head}track A { sound: ${sound} }\nsection X 4 { chords { ${c} } }\n`, text = textFor(kind, place, size), t = chordsTrial(source, parse(source).file, "X", { sound }, { bars: 4, size, macro: text })!; assert((await notesOf(t.source)).length, `${text}: ${c}`); };
+  for (const card of CARDS) for (const c of chords) for (const place of [card.place, ...placesOf(card.kind)]) await said(card.kind, place, card.sound, c);
+  // A rhythm is as long as the bar.
+  for (const [meter, size] of [["3/4", 3], ["6/8", 3], ["7/8", 3.5], ["5/4", 5], ["5/16", 1.25]] as const) for (const card of CARDS) await said(card.kind, card.place, card.sound, "C | G | Am | F |", `meter: ${meter}\n`, size);
 });
 
 test("the metronome and the bar before", async () => {

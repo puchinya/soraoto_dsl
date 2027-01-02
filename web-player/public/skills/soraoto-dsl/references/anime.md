@@ -20,7 +20,7 @@ master { effects { Limiter { input_gain: 3db } } }
 section Chorus 4 {
   chords { IV | V | iii | vi | }
   Lead { @8 b4:3 d5 g5:4 | a5:3 g5 e5:4 | f#5:3 e5 c#5:4 | d5:6 _:2 | pickup { @8 f#4 a4 } }
-  Strings = chords |> PadVoicing(range: d4..d6)
+  Strings = chords |> ChordVoicing(range: d4..d6)
   Guitar { @8 [g2 d3]*8 | [a2 e3]*8 | [f#2 c#3]*8 | [b2 f#3]*8 | }
   Bass { loop { @8 root1*8 | } }
   Drums { @16 Crash: x............... | _ | _ | _ |  Kick: x..x..x.x..x..x. | %*3 |  Snare: ....X.......X... | %*2 | ....X...X.X.XXXX |  Hat: x.x.x.x.x.x.x.x. | %*3 | }

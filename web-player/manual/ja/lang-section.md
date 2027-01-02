@@ -89,7 +89,7 @@ tempo { 116 -> 70 | % | }
 | `Lead = Verse.Lead` | 別のセクションの演奏 |
 | `Double = Lead` | 同じセクションの、別のトラックの演奏 |
 | `chords = Verse.chords` | 別のセクションのコード進行 |
-| `Keys = chords |> PianoVoicing(range: c3..c5)` | コード進行。ノートを作る[Macro](standard-macros.md#from-chords)が要る |
+| `Keys = chords |> ChordVoicing()` | コード進行。ノートを作る[Macro](standard-macros.md#from-chords)が要る |
 
 - 元のパートに`|>`で掛けたMacroも、一緒に写します。
 - 元のトラックの`apply:`と`humanize`は写しません。写した先のトラックのものが掛かります。

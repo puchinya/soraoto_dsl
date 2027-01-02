@@ -91,7 +91,7 @@ section A 6 {
 | `voicing: close(c4)` | C4から上の、一番近い所に、全部の音を並べる。書かないとこれ |
 | `voicing: open(c4)` | `close`の下から2番目の音を、1オクターブ上げる。3音より少ないと`close`と同じ |
 
-どちらも、`C/E`の`E`のような一番低い音は足しません。前の和音との動きを小さくするには、Macroの[`PianoVoicing`](standard-macros.md#piano-voicing)を使います。
+どちらも、`C/E`の`E`のような一番低い音は足しません。前の和音との動きを小さくするには、Macroの[`ChordVoicing`](standard-macros.md#chord-voicing)を使います。
 
 ## 関連するページ {#related}
 

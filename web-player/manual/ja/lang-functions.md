@@ -127,6 +127,7 @@ section A 4 {
 | 関数 | 結果 |
 |---|---|
 | `fingerings(ctx, tuning, frets, span, open, gaps, bass)` | コードを鳴らせる押さえ方の並び |
+| `fingering(ctx, tuning, before, by, frets, span, open, gaps, bass)` | 一番よい押さえ方を1つ。なければ`null` |
 
 | 引数 | 働き | 省いたとき |
 |---|---|---|
@@ -137,7 +138,37 @@ section A 4 {
 | `gaps` | 鳴る弦の間に、鳴らさない弦があってもよい | `true` |
 | `bass` | 一番低い弦で、コードの一番低い音を鳴らすものだけにする | `false` |
 
-候補は数百になることがあります。`min_by`で、弾きやすいものを1つ選びます。項目は、[押さえ方の項目](lang-events.md#shape)にあります。
+押さえ方の項目は、[押さえ方の項目](lang-events.md#shape)にあります。
+
+ふつうは`fingering`を使います。`fingerings`の並びは数百になることがあり、`min_by`で選ぶと時間がかかります。自由な式で選びたいときだけ使います。
+
+`fingering`の`before`には、前の押さえ方か`null`を渡します。`by`には、小さいほどよいものの名前を、優先する順に並べます。`"muted+high"`のように足すこともできます。
+
+| `by`の名前 | 比べるもの |
+|---|---|
+| `high` | 押さえる一番高いフレット |
+| `width` | 押さえるフレットの幅 |
+| `muted` | 鳴らさない弦の数 |
+| `sum` | フレットの合計 |
+| `lost` | 鳴らないコードの音の数 |
+| `move` | 前と今の両方で鳴る弦の、フレットの動き |
+| `changes` | 鳴る、鳴らないが前から変わった弦の数 |
+| `shift` | 一番低い押さえる位置の、前からの動き |
+
+`by`を書かないと`["high", "width", "muted", "sum"]`で選びます。`before`があれば、その前に`move`と`changes`を比べます。次の例は、前の形の近くを選びます。
+
+```soraoto example=fingering
+title: "fingering"
+tempo: 84
+track Guitar { sound: SoraotoSynth.nylon_guitar  performance: guitar }
+macro Near($input: Chords) -> Notes {
+  let strings = [e4, b3, g3, d3, a2, e2]
+  return $input
+    |> scan([null, null]) |$s, $c| { [fingering($c, $strings, $s[0], bass: true), $c] }
+    |> flat_map |$s| { $s[0].frets |> map |$f, $i| { [$f, $i] } |> filter |$x| { $x[0] != null } |> map |$x| { note($strings[$x[1]] + $x[0] * 1st, $s[1].time, $s[1].duration, 0.7, $s[1], $x[1] + 1, $x[0]) } }
+}
+section A 4 { chords { G | D | Em | C | }  Guitar = chords |> Near() }
+```
 
 ## ボイシング {#voicings}
 

@@ -96,7 +96,7 @@ section A 2 { Arp { @16 !mp loop { c4 e g c5 g4 e c4 e g c5 g4 e c4 e g c5 | } }
 
 ::macro Arpeggio
 | `rate` | 1つの音の長さ |
-| `order` | 順番。`up`は上へ、`down`は下へ、`up_down`は往復、`as_chord`はコードの音の順 |
+| `order` | 順番。`up`は上へ、`down`は下へ、`up_down`は往復、`as_chord`はコードの音の順。`"1324"`のように、下から何番目の音かを数字で書くこともできる |
 | `octave` | 一番低い音のオクターブ |
 | `octaves` | 何オクターブに広げるか |
 
@@ -107,19 +107,23 @@ track Arp { sound: SoraotoSynth.arp_sparkle }
 section A 4 { chords { C | Am | F | G | }  Arp = chords |> Arpeggio(rate: 1/16, order: up_down, octaves: 2) }
 ```
 
-### BassRoot {#bass-root}
+### BassLine {#bass-line}
 
-コード1つにつき、低い音を1つ伸ばします。
+コードの低い音を弾きます。リズムを書かなければ、コード1つにつき1音を伸ばします。
 
-::macro BassRoot
+::macro BassLine
+| `pattern` | リズムの型。`1`は一番低い音、`8`はその1オクターブ上、`3`、`5`、`7`はコードの3度、5度、7度。`.`などの記号は[`hits`](lang-streams.md#hits)と同じ |
 | `octave` | ルートのオクターブ。ベースなら2か1 |
-| `mode` | `chord_bass`は`G/B`でBを、`root`はGを弾く |
+| `cell` | 型の1文字の長さ |
+| `mode` | `1`で弾く音。`G/B`では、`chord_bass`はBを、`root`はGを弾く |
 
-```soraoto example=macro-bass-root
-title: "BassRoot"
-tempo: 90
+型は小節の頭から当てはめ、くり返します。コードにない度数は、近い役割の音で補います。たとえば`Csus4`の`3`は4度になります。
+
+```soraoto example=macro-bass-line
+title: "BassLine"
+tempo: 100
 track Bass { sound: SoraotoSynth.fretless_bass }
-section A 4 { chords { C | G/B | Am | F | }  Bass = chords |> BassRoot(octave: 2) }
+section A 4 { chords { C | G/B | Am7 | F | }  Bass = chords |> BassLine("1~.15~~^1") }
 ```
 
 ### WalkingBass {#walking-bass}
@@ -137,36 +141,40 @@ track Bass { sound: SoraotoSynth.upright_bass }
 section A 4 { chords { Dm7 | G7 | Cmaj7 | A7 | }  Bass = chords |> WalkingBass(octave: 2) }
 ```
 
-### PianoVoicing {#piano-voicing}
+### ChordVoicing {#chord-voicing}
 
-前の和音から指があまり動かないように、和音の並びを選びます。
+コードの音を、鍵盤で弾きやすい並びの和音にします。前の和音から、音があまり動かない形を選びます。
 
-::macro PianoVoicing
-| `range` | 使う音域。`c3..c5`のように書く |
-| `voices` | 同時に鳴らす音の数 |
+::macro ChordVoicing
+| `range` | 使う音域。`c3..c5`のように書く。入らないコードは、一番近い形で鳴らし、警告を出す |
+| `style` | 並べ方。`close`は隙間なく並べる。`open`は下から2番目の音を1オクターブ上げて広げ、パッドに向く。`drop2`は上から2番目、`drop3`は上から3番目の音を1オクターブ下げる |
+| `tones` | 使う音。`full`は全部で、多すぎるときは5度から省く。`rootless`はルートを省き、ベースがいる曲の7thや9thのコードに向く。`shell`はルート、3度、7度だけ、`power`はルートと5度だけ |
+| `voices` | 同時に鳴らす音の数。書かないと、`full`では4つ |
+| `bass` | コードの一番低い音を、このオクターブに1つ足す。左手のベースに使う |
 | `voice_leading` | 和音のつなぎ方。`smooth`は、前の和音から最も動きの少ない形にする。`fixed`は、一番下の音の度数を最初の和音とそろえ、同じ転回形を保つ |
 
-```soraoto example=macro-piano-voicing
-title: "PianoVoicing"
+```soraoto example=macro-chord-voicing
+title: "ChordVoicing"
 tempo: 80
 track Piano { sound: SoraotoSynth.concert_grand }
-section A 4 { chords { Cmaj7 | Am7 | Dm7 | G7 | }  Piano = chords |> PianoVoicing(range: c3..c5) }
+section A 4 { chords { Cmaj7 | Am7 | Dm7 | G7 | }  Piano = chords |> ChordVoicing(style: drop2, bass: 2) }
 ```
 
-### PadVoicing {#pad-voicing}
+### Rhythm {#rhythm}
 
-PianoVoicingと同じ並びを、少し弱く鳴らします。長く伸ばすパッドに向きます。
+伸ばした和音を、リズムの型で弾き直します。ChordVoicingの後ろに続けます。
 
-::macro PadVoicing
-| `range` | 使う音域 |
-| `voices` | 同時に鳴らす音の数 |
-| `voice_leading` | 和音のつなぎ方。`smooth`は、前の和音から最も動きの少ない形にする。`fixed`は、一番下の音の度数を最初の和音とそろえ、同じ転回形を保つ |
+::macro Rhythm
+| `pattern` | リズムの型。`a`は全部の音、`b`は一番低い音、`c`は残りの音。`.`は休み、`~`は伸ばす、`>`は強く、`^`は次の和音を先に弾く |
+| `cell` | 型の1文字の長さ |
 
-```soraoto example=macro-pad-voicing
-title: "PadVoicing"
-tempo: 72
-track Pad { sound: SoraotoSynth.warm_pad }
-section A 4 { chords { Am | F | C | G | }  Pad = chords |> PadVoicing(range: c3..c5, voices: 5) }
+型は小節の頭から当てはめ、くり返します。長さは、ちょうど小節の整数倍にします。4/4拍子で`cell`が`1/8`なら、8文字か16文字です。記号の詳しい決まりは[`hits`](lang-streams.md#hits)にあります。
+
+```soraoto example=macro-rhythm
+title: "Rhythm"
+tempo: 104
+track Piano { sound: SoraotoSynth.ep_keys }
+section A 4 { chords { Cmaj7 | Am7 | Dm7 | G7 | }  Piano = chords |> ChordVoicing(bass: 2) |> Rhythm("b.>c~b.c^a") }
 ```
 
 ### GuitarVoicing {#guitar-voicing}
@@ -174,10 +182,12 @@ section A 4 { chords { Am | F | C | G | }  Pad = chords |> PadVoicing(range: c3.
 ギターで押さえられる形を選び、使う弦とフレットを決めます。トラックには`performance: guitar`を書きます。
 
 ::macro GuitarVoicing
-| `style` | `open`は低い位置で開放弦を使う形。`compact`は開放弦を使わない、バレーコードのような形。ベース音が一番低い弦に来て、ずらしても同じ形で弾ける |
+| `style` | `open`は、開放弦を使う、よく知られた形。同じコードはいつも同じ形になる。`compact`は開放弦を使わない、バレーコードのような形。ずらしても同じ形で弾け、前の形の近くを選ぶ |
 | `tuning` | 弦のピッチ。1弦(細い弦)から順に並べる |
 | `frets` | 使えるフレットの数 |
 | `max_fret_span` | 押さえる指を広げられるフレットの数 |
+
+どちらも、コードの一番低い音を、一番低い弦で鳴らします。
 
 ```soraoto example=macro-guitar-voicing
 title: "GuitarVoicing"
@@ -191,13 +201,15 @@ section A 4 { chords { G | D | Em | C | }  Guitar = chords |> GuitarVoicing(styl
 GuitarVoicingの形を、弦を順に鳴らすストロークにします。必ずGuitarVoicingの後ろに続けます。
 
 ::macro GuitarStrum
-| `style` | `pop8`は`D.DU.UD.`のリズム、`custom`は`rhythm`のリズム |
-| `rhythm` | `D`がダウン、`U`がアップ、`.`が休み。コードの長さを、文字の数で等しく分ける |
+| `rhythm` | リズムの型。`D`がダウン、`U`がアップ、`.`が休み。`~`で伸ばし、`>`で強く弾く。書かないと`D.DU.UD.`で、拍子に合う長さにする |
+| `cell` | 型の1文字の長さ |
 | `spread` | 最初の弦から最後の弦までの時間 |
+
+型は小節の頭から当てはめます。1小節に2つコードがあっても、ストロークの速さは変わりません。
 
 ```soraoto example=macro-guitar-strum
 title: "GuitarStrum"
 tempo: 104
 track Guitar { sound: SoraotoSynth.acoustic_guitar  performance: guitar }
-section A 4 { chords { G | D | Em | C | }  Guitar = chords |> GuitarVoicing() |> GuitarStrum(style: custom, rhythm: "D.DUDUDU") }
+section A 4 { chords { G | D | Em:2 D:2 | C | }  Guitar = chords |> GuitarVoicing() |> GuitarStrum("D.DUDUDU") }
 ```

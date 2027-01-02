@@ -41,24 +41,24 @@ const [good, macros] = under("### 67.1.1"), [wrong] = under("### 67.1.3"), [orde
   is("Humanize and Quantize keep the grid", track(song, "A").events.map((e) => e.start.value), Array.from({ length: 32 }, (_, i) => i / 2));
   is("Swing, Transpose and Accent", of("B", 5), ["C5 0 0.5 0.747", "C5 0.6 0.5 0.65", "C5 1 0.5 0.65", "C5 1.6 0.5 0.65", "C5 2 0.5 0.747"]);
   is("Arpeggio", of("C1", 4), ["C4 0 0.5 0.8", "E4 0.5 0.5 0.8", "G4 1 0.5 0.8", "C4 1.5 0.5 0.8"]);
-  is("BassRoot", of("D1", 4), ["C2 0 4 0.8", "F2 4 4 0.8", "G2 8 4 0.8", "C2 12 4 0.8"]);
+  is("BassLine", of("D1", 4), ["C2 0 4 0.8", "F2 4 4 0.8", "G2 8 4 0.8", "C2 12 4 0.8"]);
   is("WalkingBass goes to the next root", of("E1", 5), ["C2 0 1 0.8", "E2 1 1 0.8", "G2 2 1 0.8", "F#2 3 1 0.8", "F2 4 1 0.8"]);
   is("voicings stay in their range", ["F1", "G1"].map((n) => track(song, n).events.every((e) => e.pitch! >= 48 && e.pitch! <= 72)), [true, true]);
   is("GuitarStrum makes guitar notes", [...new Set(track(song, "H1").events.map((e) => e.type)), track(song, "H1").family], ["Guitar", "note"]);
 }
 {
   const chords = (progression: string, bars: number, macro: string) => { const s = `${LEAD}section A ${bars} { chords { ${progression} } Lead = chords |> ${macro} }`, r = build(s); return r.diagnostics.length ? r.diagnostics.map((d) => d.message) : Array.from({ length: bars }, (_, i) => track(r.song, "Lead").events.filter((e) => e.start.value === 4 * i)); };
-  const piano = (progression: string, bars: number, more: string) => chords(progression, bars, `PianoVoicing(range: c3..c5, ${more})`).map((x) => (typeof x === "string" ? x : x.map((e) => pitch(e.pitch!)).join(" ")));
+  const piano = (progression: string, bars: number, more: string) => chords(progression, bars, `ChordVoicing(${more})`).map((x) => (typeof x === "string" ? x : x.map((e) => pitch(e.pitch!)).join(" ")));
   is("voice_leading: smooth is the default", piano("C | F | G7 | Am |", 4, "voices: 3"), piano("C | F | G7 | Am |", 4, "voices: 3, voice_leading: smooth"));
   is("voice_leading: smooth", piano("C | F | Dm |", 3, "voices: 3"), ["C4 E4 G4", "C4 F4 A4", "D4 F4 A4"]);
   is("no tone of a chord is left out", piano("Cmaj7 | Am7 | Dm7 | G7 |", 4, "voices: 4"), ["B3 C4 E4 G4", "A3 C4 E4 G4", "A3 C4 D4 F4", "G3 B3 D4 F4"]);
-  is("voice_leading: fixed keeps the inversion", piano("C | F | Dm |", 3, "voices: 3, voice_leading: fixed"), ["C4 E4 G4", "F3 C4 A4", "D3 F4 A4"]);
+  is("voice_leading: fixed keeps the inversion", piano("C | F | Dm |", 3, "voices: 3, voice_leading: fixed"), ["C4 E4 G4", "F4 A4 C5", "D4 F4 A4"]);
   {
     // Every chord after every other: root, third and seventh are there, and `fixed` keeps the degree at the bottom, or takes the root.
     const KINDS: Record<string, number[]> = { "": [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], maj7: [0, 4, 7, 11], sus4: [0, 5, 7] }, ROOTS: [string, number][] = [["C", 0], ["Eb", 3], ["F", 5], ["A", 9]], all = ROOTS.flatMap(([n, root]) => Object.entries(KINDS).map(([k, tones]) => ({ text: n + k, root, tones })));
     const bad: string[] = [];
     for (const leading of ["smooth", "fixed"]) for (let i = 0; i < all.length; i++) {
-      const row = all.map((_, k) => all[(i + 7 * k) % all.length]), got = chords(`${row.map((c) => c.text).join(" | ")} |`, row.length, `PianoVoicing(range: c3..c5, voices: 4, voice_leading: ${leading})`).map((x) => (typeof x === "string" ? [] : x.map((e) => e.pitch!)));
+      const row = all.map((_, k) => all[(i + 7 * k) % all.length]), got = chords(`${row.map((c) => c.text).join(" | ")} |`, row.length, `ChordVoicing(voice_leading: ${leading})`).map((x) => (typeof x === "string" ? [] : x.map((e) => e.pitch!)));
       const at = row[0].tones.indexOf((((got[0]?.[0] ?? 0) - row[0].root) % 12 + 12) % 12);
       row.forEach((c, k) => { const have = got[k].map((p) => ((p - c.root) % 12 + 12) % 12); if (c.tones.some((t) => !have.includes(t)) || have.some((t) => !c.tones.includes(t)) || (leading === "fixed" && have[0] !== (at === 1 && c.tones[1] === 5 !== (row[0].tones[1] === 5) ? 0 : c.tones[at] ?? 0))) bad.push(`${leading} ${c.text}: ${got[k].map(pitch)}`); });
     }
@@ -103,7 +103,7 @@ const [good, macros] = under("### 67.1.1"), [wrong] = under("### 67.1.3"), [orde
 }
 
 {
-  const song = build(`${LEAD}section A 1 { chords { C | } Lead = chords |> BassRoot(octave: 2) }\nsection B 1 { chords { F | } Lead = A.Lead }`).song;
+  const song = build(`${LEAD}section A 1 { chords { C | } Lead = chords |> BassLine() }\nsection B 1 { chords { F | } Lead = A.Lead }`).song;
   is("§32.4 a part from another section follows the chords of its new section", track(song, "Lead").events.map(note), ["C2 0 4 0.8", "F2 4 4 0.8"]);
 }
 

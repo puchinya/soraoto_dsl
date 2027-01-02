@@ -19,7 +19,7 @@ section Verse 4 {
   chords { G | Em | C | D | }
   Drums { loop { Kick: x.......x....... |  Snare: ....x.......x... | } }
   Bass { loop { @8 root2:4 root2:4 | } }
-  Keys = chords |> PianoVoicing(range: c3..c5)
+  Keys = chords |> ChordVoicing()
 }
 
 section Chorus = Verse {

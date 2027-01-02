@@ -127,6 +127,7 @@ A `note` sounds when a `map` or `flat_map` returns it. You may leave out everyth
 | Function | Result |
 |---|---|
 | `fingerings(ctx, tuning, frets, span, open, gaps, bass)` | A list of the shapes that play the chord |
+| `fingering(ctx, tuning, before, by, frets, span, open, gaps, bass)` | The best shape, or `null` if there is none |
 
 | Argument | What it does | Without it |
 |---|---|---|
@@ -137,7 +138,37 @@ A `note` sounds when a `map` or `flat_map` returns it. You may leave out everyth
 | `gaps` | A silent string may lie between two that sound | `true` |
 | `bass` | Keeps only shapes whose lowest string plays the lowest tone of the chord | `false` |
 
-There can be hundreds of shapes. Choose one that is easy to play with `min_by`. For what a shape has, see [Fields of a shape](lang-events.md#shape).
+For what a shape has, see [Fields of a shape](lang-events.md#shape).
+
+Usually, `fingering` is what you need. The list of `fingerings` can have hundreds of shapes, and choosing with `min_by` takes time. Use it only to choose by a formula of your own.
+
+Give `fingering` the shape before, or `null`, as `before`. In `by`, list the names of what should be small, the most important one first. A sum such as `"muted+high"` works, too.
+
+| Name in `by` | What it compares |
+|---|---|
+| `high` | The highest fret |
+| `width` | How many frets the fingers reach over |
+| `muted` | How many strings are silent |
+| `sum` | All frets added up |
+| `lost` | How many notes of the chord are missing |
+| `move` | How far the fingers move on strings that sound before and now |
+| `changes` | How many strings begin or stop sounding |
+| `shift` | How far the lowest position moves |
+
+Without `by`, it compares `["high", "width", "muted", "sum"]`. With `before`, `move` and `changes` come first. This example stays near the shape before.
+
+```soraoto example=fingering
+title: "fingering"
+tempo: 84
+track Guitar { sound: SoraotoSynth.nylon_guitar  performance: guitar }
+macro Near($input: Chords) -> Notes {
+  let strings = [e4, b3, g3, d3, a2, e2]
+  return $input
+    |> scan([null, null]) |$s, $c| { [fingering($c, $strings, $s[0], bass: true), $c] }
+    |> flat_map |$s| { $s[0].frets |> map |$f, $i| { [$f, $i] } |> filter |$x| { $x[0] != null } |> map |$x| { note($strings[$x[1]] + $x[0] * 1st, $s[1].time, $s[1].duration, 0.7, $s[1], $x[1] + 1, $x[0]) } }
+}
+section A 4 { chords { G | D | Em | C | }  Guitar = chords |> Near() }
+```
 
 ## Voicings {#voicings}
 

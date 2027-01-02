@@ -2,16 +2,18 @@
 import type * as A from "./ast.ts";
 import { type Chord, type ChordItem, inOrder, type Item, type NoteItem, toneOf } from "./events.ts";
 import { type EventId, random } from "./ids.ts";
-import { derive } from "./macros.ts";
+import { closed, usual } from "./frets.ts";
+import { derive, further, hits } from "./macros.ts";
 import { decimal, least, offset, type Ratio, ratio, ticks, weight, ZERO } from "./ratio.ts";
-import { conform, type Context, fail, float, int, octave, pitch, type Scope, type Value } from "./values.ts";
+import { conform, type Context, count, fail, float, int, MOST, mod, octave, pitch, type Scope, type Value } from "./values.ts";
 import { hint } from "./diagnostics.ts";
 
 /** `least` may be written, `above` may not. Both narrow the type. */
 interface Limit { least?: number; above?: number }
-export interface Parameter extends Limit { name: string; /** A type of the language, or the names that may be written. */ type: string | string[]; default?: Value }
+export interface Parameter extends Limit { name: string; /** A type of the language, or the names that may be written. */ type: string | string[]; /** A text may be written, too. */ text?: true; default?: Value }
 const at = (name: string, type: string | string[], value?: Value, limit?: Limit): Parameter => ({ name, type, default: value, ...limit }), ABOVE: Limit = { above: 0 }, SOME: Limit = { least: 0 }, ONE: Limit = { least: 1 };
 const name = (v: string): Value => ({ t: "name", v }), length = (n: number, d: number): Value => ({ t: "beats", v: ratio(4 * n, d) }), NULL: Value = { t: "null" };
+const RANGE = (low: string, high: string): Value => ({ t: "range", low: { t: "pitch", v: pitch(low) }, high: { t: "pitch", v: pitch(high) } }), CELL = at("cell", "BeatDuration", length(1, 8), ABOVE);
 const TUNING = ["e4", "b3", "g3", "d3", "a2", "e2"], LEADING = at("voice_leading", ["smooth", "fixed"], name("smooth"));
 
 /** What each macro takes, and its parameters after that. */
@@ -21,17 +23,17 @@ export const STANDARD: Record<string, { from: "notes" | "chords"; parameters: Pa
   Swing: { from: "notes", parameters: [at("grid", "BeatDuration", length(1, 8), ABOVE), at("amount", "Norm", float(1))] },
   Transpose: { from: "notes", parameters: [at("by", "Semitone")] },
   Accent: { from: "notes", parameters: [at("every", "UInt32", undefined, ONE), at("amount", "Float", float(1.15), SOME), at("offset", "UInt32", int(0))] },
-  Arpeggio: { from: "chords", parameters: [at("rate", "BeatDuration", length(1, 8), ABOVE), at("order", ["up", "down", "up_down", "as_chord"], name("up")), at("octave", "Int", int(4)), at("octaves", "UInt8", int(1), ONE)] },
-  BassRoot: { from: "chords", parameters: [at("octave", "Int"), at("mode", ["root", "chord_bass"], name("chord_bass"))] },
-  WalkingBass: { from: "chords", parameters: [at("octave", "Int"), at("rate", "BeatDuration", length(1, 4), ABOVE)] },
-  PianoVoicing: { from: "chords", parameters: [at("range", "Range"), at("voices", "UInt8", int(4), ONE), LEADING] },
-  PadVoicing: { from: "chords", parameters: [at("range", "Range"), at("voices", "UInt8", int(4), ONE), LEADING] },
+  Arpeggio: { from: "chords", parameters: [at("rate", "BeatDuration", length(1, 8), ABOVE), { ...at("order", ["up", "down", "up_down", "as_chord"], name("up")), text: true }, at("octave", "Int", int(4)), at("octaves", "UInt8", int(1), ONE)] },
+  BassLine: { from: "chords", parameters: [at("pattern", "String", NULL), at("octave", "Int", int(2)), CELL, at("mode", ["chord_bass", "root"], name("chord_bass"))] },
+  WalkingBass: { from: "chords", parameters: [at("octave", "Int", int(2)), at("rate", "BeatDuration", length(1, 4), ABOVE)] },
+  ChordVoicing: { from: "chords", parameters: [at("range", "Range", RANGE("c3", "c5")), at("style", ["close", "open", "drop2", "drop3"], name("close")), at("tones", ["full", "rootless", "shell", "power"], name("full")), at("voices", "UInt8", NULL, ONE), at("bass", "Int", NULL), LEADING] },
   GuitarVoicing: { from: "chords", parameters: [at("style", ["open", "compact"], name("open")), at("tuning", "List", { t: "list", v: TUNING.map((p): Value => ({ t: "pitch", v: pitch(p) })) }), at("frets", "UInt16", int(24)), at("max_fret_span", "UInt8", int(5))] },
-  GuitarStrum: { from: "notes", parameters: [at("style", ["pop8", "custom"], name("pop8")), at("rhythm", "String", NULL), at("spread", "BeatDuration", length(1, 128), SOME)] },
+  GuitarStrum: { from: "notes", parameters: [at("rhythm", "String", NULL), CELL, at("spread", "BeatDuration", length(1, 128), SOME)] },
+  Rhythm: { from: "notes", parameters: [at("pattern", "String"), CELL] },
 };
 
 const typeName = (text: string, of?: string): A.TypeName => ({ name: { text, from: 0, to: 0 }, ...(of && { of: typeName(of) }), from: 0, to: 0 });
-const clamp = (x: number) => Math.min(1, Math.max(0, x)), wrap = (n: number) => ((n % 12) + 12) % 12;
+const clamp = (x: number) => Math.min(1, Math.max(0, x)), loud = (velocity: number, accent: boolean) => (accent ? clamp(velocity * 1.25) : velocity);
 const PITCHES: Record<string, string> = { Range: "Pitch", List: "Pitch" };
 
 /** Runs a standard macro. */
@@ -45,7 +47,7 @@ export function standard(macro: string, items: Item[], args: A.Argument[], given
     if (values[p.name]) return fail(scope, arg, "arguments", `${macro} has ${p.name} already`);
     const v = given[i];
     places[p.name] = arg.value;
-    if (Array.isArray(p.type)) { if (v.t !== "name" || !p.type.includes(v.v)) return fail(scope, arg.value, "type", `${p.name} is one of ${p.type.join(", ")}`); values[p.name] = v; } else if (p.type === "Time or BeatDuration" && v.t === "unit" && v.unit === "s") values[p.name] = v;
+    if (Array.isArray(p.type)) { if (!(v.t === "name" && p.type.includes(v.v)) && !(p.text && v.t === "string")) return fail(scope, arg.value, "type", `${p.name} is one of ${p.type.join(", ")}${p.text ? ", or a text" : ""}`); values[p.name] = v; } else if (p.type === "Time or BeatDuration" && v.t === "unit" && v.unit === "s") values[p.name] = v;
     else if (v.t === "null" && p.default?.t === "null") values[p.name] = v;
     else values[p.name] = conform(v, typeName(p.type === "Time or BeatDuration" ? "BeatDuration" : p.type, PITCHES[p.type]), scope, arg.value, context);
   }
@@ -58,6 +60,10 @@ export function standard(macro: string, items: Item[], args: A.Argument[], given
     if (x !== undefined && least !== undefined && x < least) return wrong(name, `${name} is at least ${least}`);
   }
   const place = context.place!, notes = items as NoteItem[], chords = items as ChordItem[];
+  /** The chords with the next one, for a `^` at the end. Its identity does not change the ones of the others. */
+  const all = () => further(chords, context, (after) => after.id) as ChordItem[];
+  /** The hits of a rhythm that stands in the parameter `key`. */
+  const laid = <T extends Item>(from: T[], rhythm: string, letters: string, cell: Ratio, key: string) => hits(from, rhythm, letters, cell, (k, message) => wrong(k === "rhythm" ? key : k, message), context);
 
   /** A note that comes from `from`. */
   const note = (from: Item, id: EventId, start: Ratio, duration: Ratio, pitch: number, velocity: number, group: number, attributes: Record<string, unknown> = {}): NoteItem => ({ kind: "note", id, at: start, duration, pitch, velocity, voice: "", attributes, chord: group, sources: from.sources, made: from.made, ...(from.kind === "chord" && { harmony: from.chord }), ...(from.ahead && { ahead: true }) });
@@ -90,21 +96,28 @@ export function standard(macro: string, items: Item[], args: A.Argument[], given
     case "Arpeggio": {
       const rate = beat("rate"), octaves = n("octaves"), low = 12 * (n("octave") + 1), order = word("order");
       return chords.flatMap((c) => {
-        const base = [...new Set(c.chord.tones.map((t) => low + wrap(c.chord.root + t.semitones)))];
+        const base = [...new Set(c.chord.tones.map((t) => low + mod(c.chord.root + t.semitones)))];
+        const places = values.order.t === "string" ? order : undefined;
+        if (places !== undefined && !/^[1-9]+$/.test(places)) return wrong("order", "order has the numbers 1 to 9, counted from the lowest note");
         let row = [...new Set(Array.from({ length: octaves }, (_, k) => base.map((p) => p + 12 * k)).flat())];
         if (order !== "as_chord") row.sort((a, b) => a - b);
         if (order === "down") row.reverse();
         if (order === "up_down") row = [...row, ...row.slice(1, -1).reverse()];
+        if (places) { const all = row; row = [...places].map((x) => all[(+x - 1) % all.length] + 12 * octaves * Math.floor((+x - 1) / all.length)); }
         const out: NoteItem[] = [], end = c.at.plus(c.duration);
         for (let t = c.at, k = 0; t.compare(end) < 0; t = t.plus(rate), k++) out.push(note(c, derive(context, c.id), t, least(rate, end.minus(t)), row[k % row.length], 0.8, ++context.group));
         return out;
       });
     }
-    case "BassRoot": return chords.map((c) => note(c, derive(context, c.id), c.at, c.duration, bass(c.chord, n("octave"), word("mode") === "chord_bass"), 0.8, ++context.group));
+    case "BassLine": {
+      const low = (c: Chord) => bass(c, n("octave"), word("mode") === "chord_bass"), written = values.pattern;
+      if (written.t !== "string") return chords.map((c) => note(c, derive(context, c.id), c.at, c.duration, low(c.chord), 0.8, ++context.group));
+      return laid(all(), written.v, "13578", beat("cell"), "pattern").map(({ letter, time, duration, accent, items: [c] }) => note({ ...c, ahead: undefined }, derive(context, c.id), time, duration, degreeAbove(c.chord, +letter, low(c.chord)), loud(0.8, accent), ++context.group));
+    }
     case "WalkingBass": {
       const rate = beat("rate"), low = 12 * n("octave"), high = low + 35;
       let previous: number | undefined;
-      const near = (pc: number) => { let best = NaN; for (let p = low + wrap(pc); p <= high; p += 12) if (!(Math.abs(p - previous!) >= Math.abs(best - previous!))) best = p; return best; };
+      const near = (pc: number) => { let best = NaN; for (let p = low + mod(pc); p <= high; p += 12) if (!(Math.abs(p - previous!) >= Math.abs(best - previous!))) best = p; return best; };
       return chords.flatMap((c, index) => {
         const { root, tones } = c.chord, end = c.at.plus(c.duration), after = chords[index + 1]?.chord, out: NoteItem[] = [], step = (d: number, other: number) => { const t = toneOf(c.chord, d); return near(root + (typeof t === "number" ? t : other)); };
         for (let t = c.at, k = 0; t.compare(end) < 0; t = t.plus(rate), k++) {
@@ -119,48 +132,49 @@ export function standard(macro: string, items: Item[], args: A.Argument[], given
         return out;
       });
     }
-    case "PianoVoicing": case "PadVoicing": {
-      const range = values.range as { low: { v: number }; high: { v: number } }, low = Math.ceil(range.low.v), high = Math.floor(range.high.v), voices = n("voices");
+    case "ChordVoicing": {
+      const range = values.range as { low: { v: number }; high: { v: number } }, low = Math.ceil(range.low.v), high = Math.floor(range.high.v), voices = values.voices.t === "int" ? values.voices.v : undefined, extra = values.bass.t === "int" ? values.bass.v : undefined;
       if (low > high) return wrong("range", "The lower end of range comes first");
-      const known = new Map<string, number[] | undefined>();
-      let previous: number[] | undefined, lowest: number | undefined;
-      return chords.flatMap((c) => {
-        const key = `${c.chord.root} ${c.chord.bass} ${c.chord.tones.map((t) => `${t.degree}:${t.semitones}`)} ${previous}`;
-        if (!known.has(key)) known.set(key, voicing(c.chord, low, high, voices, previous, lowest));
-        previous = known.get(key) ?? fail(scope, stage, "range", `${c.chord.symbol} does not fit in ${octave(low)}..${octave(high)} with ${voices} voices`);
-        if (word("voice_leading") === "fixed") lowest ??= c.chord.tones.find((t) => wrap(c.chord.root + t.semitones - previous![0]) === 0)?.degree ?? 1;
-        const group = ++context.group;
-        return previous.map((p) => note(c, derive(context, c.id), c.at, c.duration, p, macro === "PadVoicing" ? 0.65 : 0.75, group));
+      if (voices !== undefined && voices > 12) return wrong("voices", "voices is at most 12");
+      let previous: number[] | undefined, lowest: number | undefined, told = false;
+      return all().flatMap((c) => {
+        const found = voicing(c.chord, { low, high, voices, style: word("style"), tones: word("tones"), previous, lowest });
+        if (!found.pitches.length) return wrong("range", `${c.chord.symbol} has no place near ${octave(low)}..${octave(high)}`);
+        previous = found.pitches;
+        if (found.out && !c.ahead && !told) { told = true; const at = places.range ?? stage; scope.module.report.add("range", `${c.chord.symbol} does not fit in ${octave(low)}..${octave(high)}, so it goes outside`, at.from, at.to, "warning"); }
+        if (word("voice_leading") === "fixed") lowest ??= c.chord.tones.find((t) => mod(c.chord.root + t.semitones - previous![0]) === 0)?.degree ?? 1;
+        const group = ++context.group, under = extra === undefined ? undefined : 12 * (extra + 1) + mod(c.chord.bass), pitches = under === undefined ? previous : [under, ...previous.filter((p) => p !== under)];
+        return pitches.map((p) => note(c, derive(context, c.id), c.at, c.duration, p, 0.75, group));
       });
     }
     case "GuitarVoicing": {
-      const tuning = (values.tuning as { v: { v: number }[] }).v.map((p) => p.v), known = new Map<string, number[] | undefined>();
+      const tuning = (values.tuning as { v: { v: number }[] }).v.map((p) => p.v), frets = n("frets"), span = n("max_fret_span");
       if (!tuning.length || tuning.some((p, i) => i && p >= tuning[i - 1])) return wrong("tuning", "tuning goes from the highest string to the lowest one");
       let previous: number[] | undefined;
-      return chords.flatMap((c) => {
-        const key = `${c.chord.root} ${c.chord.bass} ${c.chord.tones.map((t) => `${t.degree}:${t.semitones}`)} ${previous}`;
-        if (!known.has(key)) known.set(key, (word("style") === "compact" ? closed : fingering)(c.chord, tuning, n("frets"), n("max_fret_span"), previous));
-        previous = known.get(key) ?? fail(scope, stage, "range", `There is no way to play ${c.chord.symbol} on these strings`);
+      return all().flatMap((c) => {
+        const found = word("style") === "compact" ? closed(c.chord, tuning, frets, span, previous, context) : usual(c.chord, tuning, frets, span, context);
+        if (found === undefined) count(MOST + 1, stage, scope, context);
+        // The next section says it itself if it cannot play its chord.
+        if (!found && c.ahead) return [];
+        previous = found ?? fail(scope, stage, "range", `There is no way to play ${c.chord.symbol} on these strings`);
         const group = ++context.group;
         return previous.flatMap((fret, i) => (fret < 0 ? [] : [{ i, fret }])).reverse().map(({ i, fret }) => note(c, derive(context, c.id), c.at, c.duration, tuning[i] + fret, 0.75, group, { string: i + 1, fret, technique: "normal", guitar: true }));
       });
     }
+    case "Rhythm": return inOrder(laid(notes, (values.pattern as { v: string }).v, "abc", beat("cell"), "pattern").flatMap(({ letter, time, duration, accent, items: group }) => {
+      const low = group.reduce((a, b) => ((b.pitch ?? Infinity) < (a.pitch ?? Infinity) ? b : a)), chord = ++context.group;
+      return group.filter((i) => letter === "a" || (i === low) === (letter === "b")).map((i): NoteItem => ({ ...i, id: derive(context, i.id), at: time, duration, velocity: loud(i.velocity, accent), chord, ahead: undefined }));
+    }));
     default: { // GuitarStrum
-      const written = values.rhythm, rhythm = written.t === "string" ? written.v : "D.DU.UD.", spread = beat("spread");
-      if (word("style") === "custom" && written.t !== "string") return fail(scope, stage, "arguments", "GuitarStrum with style: custom needs rhythm");
-      if (!/^[DU.]*[DU][DU.]*$/.test(rhythm)) return wrong("rhythm", "rhythm has D, U and . with at least one D or U");
+      const written = values.rhythm, spread = beat("spread");
       if (notes.some((i) => i.attributes.string === undefined)) return fail(scope, stage, "type", "GuitarStrum needs notes with strings. Use GuitarVoicing first");
-      const groups = new Map<string, NoteItem[]>();
-      for (const i of notes) { const key = `${i.at} ${i.duration}`, group = groups.get(key); if (group) group.push(i); else groups.set(key, [i]); }
-      return inOrder([...groups.values()].flatMap((group) => {
-        const cell = group[0].duration.over(ratio(rhythm.length)), end = group[0].at.plus(group[0].duration), wide = least(spread, cell.over(ratio(2)));
-        return [...rhythm].flatMap((stroke, k) => {
-          if (stroke === ".") return [];
-          const start = group[0].at.plus(cell.times(ratio(k))), chord = ++context.group, order = [...group].sort((a, b) => (stroke === "D" ? 1 : -1) * ((b.attributes.string as number) - (a.attributes.string as number)));
-          return order.map((i, m): NoteItem => {
-            const late = order.length > 1 ? wide.times(ratio(m, order.length - 1)) : ZERO, onset = start.plus(late);
-            return { ...i, id: derive(context, i.id), at: onset, duration: least(cell.minus(late), end.minus(onset)), velocity: clamp(i.velocity * (stroke === "D" ? 1 : 0.92)), chord };
-          });
+      // Without a rhythm, as much of the usual one as a bar has, or one stroke for a bar that it does not fit.
+      const cells = place.bar.over(beat("cell")), [rhythm, cell] = written.t === "string" ? [written.v, beat("cell")] : cells.d === 1 ? ["D.DU.UD.".repeat(Math.ceil(cells.n / 8)).slice(0, cells.n), beat("cell")] : ["D", place.bar];
+      return inOrder(laid(notes, rhythm, "DU", cell, "rhythm").flatMap(({ letter, time, duration, accent, items: group }) => {
+        const wide = least(spread, duration.over(ratio(2))), chord = ++context.group, order = [...group].sort((a, b) => (letter === "D" ? 1 : -1) * ((b.attributes.string as number) - (a.attributes.string as number)));
+        return order.map((i, m): NoteItem => {
+          const late = order.length > 1 ? wide.times(ratio(m, order.length - 1)) : ZERO;
+          return { ...i, id: derive(context, i.id), at: time.plus(late), duration: duration.minus(late), velocity: loud(clamp(i.velocity * (letter === "D" ? 1 : 0.92)), accent), chord, ahead: undefined };
         });
       }));
     }
@@ -183,90 +197,45 @@ export function humanized(i: NoteItem, timing: Value, velocity: number, seed: nu
 }
 
 /** The root in an octave, or the bass note right below it (spec §19.8.7). */
-export function bass(c: Chord, octave: number, slash: boolean) { const root = 12 * (octave + 1) + c.root; return slash ? root - wrap(c.root - c.bass) : root; }
+export function bass(c: Chord, octave: number, slash: boolean) { const root = 12 * (octave + 1) + c.root; return slash ? root - mod(c.root - c.bass) : root; }
 
+const sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
 /** Whether `a` is better than `b`: the first cost that differs decides. */
 const better = (a: number[], b: number[]) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return false; };
 
-/** The best pitches for a chord next to the previous ones, with the tone of the degree `lowest` at the bottom if there is one (spec §19.8.9). */
-function voicing(c: Chord, low: number, high: number, voices: number, previous: number[] | undefined, lowest?: number): number[] | undefined {
-  const tones = [1, 3, 7, 5].flatMap((d) => c.tones.filter((t) => t.degree === d)).concat(c.tones), classes = [...new Set(tones.map((t) => (c.root + t.semitones) % 12))].slice(0, voices);
-  const pitches = Array.from({ length: high - low + 1 }, (_, i) => low + i).filter((p) => c.mask >> wrap(p) & 1), middle = (low + high) / 2;
-  const wanted = c.tones.map((t) => (t.degree === lowest ? wrap(c.root + t.semitones) : -1)).find((pc) => classes.includes(pc)) ?? c.root % 12;
-  let best: number[] | undefined, cost: number[] = [];
-  const pick: number[] = [];
-  // Costs grow with each voice, so a start that is worse already ends there.
-  const search = (from: number, sum: number, missing: number) => {
-    const n = pick.length;
-    if (missing > voices - n) return;
-    if (n === voices) {
-      const span = pick[n - 1] - pick[0];
-      const costs = previous ? [sum, Math.max(...pick.map((p, i) => Math.abs(p - previous[i]))), span, pick.reduce((a, b) => a + b, 0), ...pick] : [span, pick.reduce((a, p) => a + Math.abs(p - middle), 0), ...pick];
-      if (!best || better(costs, cost)) { best = [...pick]; cost = costs; }
-      return;
-    }
-    for (let i = from; i <= pitches.length - (voices - n); i++) {
-      const p = pitches[i];
-      if (!n && lowest && wrap(p) !== wanted) continue;
-      const next = previous ? sum + Math.abs(p - previous[n]) : n ? p - pick[0] : 0;
-      if (best && next > cost[0]) { if (previous && p < previous[n]) continue; break; }
-      const needed = classes.includes(wrap(p)) && !pick.some((x) => wrap(x) === wrap(p));
-      pick.push(p);
-      search(i + 1, next, missing - (needed ? 1 : 0));
-      pick.pop();
-    }
-  };
-  search(0, 0, classes.length);
-  return best;
+/** The pitch of a degree above the bass note: 8 is the octave. A chord without the degree lends another tone (spec §19.8.7). */
+function degreeAbove(c: Chord, degree: number, low: number): number {
+  if (degree === 1) return low;
+  if (degree === 8) return low + 12;
+  const tone = (d: number) => c.tones.find((t) => t.degree === d)?.semitones, steps = { 3: tone(3) ?? tone(4) ?? tone(2), 5: tone(5), 7: tone(7) ?? tone(6) }[degree] ?? 0;
+  return low + 1 + mod(c.root + steps - low - 1);
 }
 
-/** Pitch classes that a shape on a guitar cannot leave out. */
-const neededOf = (c: Chord) => [...new Set(c.tones.filter((t) => [1, 3, 7].includes(t.degree)).map((t) => (c.root + t.semitones) % 12))];
-const sum = (l: number[]) => l.reduce((a, b) => a + b, 0);
-
-/** Like `fingering`, for a shape without open strings that can move along the neck: strings side by side, with the bass on the lowest one. */
-function closed(c: Chord, tuning: number[], frets: number, widest: number, previous: number[] | undefined): number[] | undefined {
-  const needed = neededOf(c), position = (l: number[]) => Math.min(...l.filter((f) => f > 0)), before = previous && position(previous);
-  let best: number[] | undefined, cost: number[] = [];
-  // From the string of the bass to thinner ones. Each length is a shape.
-  const search = (bass: number, pick: number[], low: number, high: number) => {
-    if (high - low > widest || (best && (before === undefined ? high : high - low) > cost[0])) return;
-    if (pick.length >= 3 && needed.every((pc) => pick.some((f, i) => wrap(tuning[bass - i] + f) === pc))) {
-      const all = tuning.map((_, s) => pick[bass - s] ?? -1), span = high - low, muted = tuning.length - pick.length, costs = before === undefined ? [high, span, muted, sum(pick), ...all] : [Math.abs(low - before) + span, span, muted, high, sum(pick), ...all];
-      if (!best || better(costs, cost)) { best = all; cost = costs; }
-    }
-    const s = bass - pick.length;
-    if (s < 0 || pick.length === 6) return;
-    for (let f = 1; f <= frets; f++) { const pc = wrap(tuning[s] + f); if (pick.length ? c.mask >> pc & 1 : pc === c.bass % 12) search(bass, [...pick, f], Math.min(low, f), Math.max(high, f)); }
-  };
-  for (let bass = tuning.length - 1; bass >= 2; bass--) search(bass, [], Infinity, 0);
-  return best;
+interface Wish { low: number; high: number; voices?: number; style: string; tones: string; previous?: number[]; /** The degree that stays at the bottom. */ lowest?: number }
+/** The pitch classes that a voicing has, the most important one first. */
+function classesOf(c: Chord, tones: string): number[] {
+  const of = (...degrees: number[]) => c.tones.filter((t) => degrees.includes(t.degree)), first = (...degrees: number[]) => degrees.map((d) => of(d)).find((l) => l.length) ?? [], third = first(3, 4, 2);
+  const list = tones === "shell" ? [...of(1), ...third, ...first(7, 6, 5)] : tones === "power" ? [...of(1), ...of(5)] : [...of(1), ...third, ...of(7), ...c.tones.filter((t) => t.degree !== 5), ...of(5)];
+  const all = [...new Set(list.map((t) => mod(c.root + t.semitones)))];
+  return tones === "rootless" && of(6, 7).length ? all.filter((pc) => pc !== mod(c.root)) : all;
 }
-
-/** The best fret of each string, -1 for a string that does not sound (spec §19.8.11). */
-function fingering(c: Chord, tuning: number[], frets: number, widest: number, previous: number[] | undefined): number[] | undefined {
-  const needed = neededOf(c), pick: number[] = [];
-  let best: number[] | undefined, cost: number[] = [];
-  const search = (move: number, low: number, high: number) => {
-    const s = pick.length;
-    if (best && (previous ? move : high) > cost[0]) return;
-    if (s === tuning.length) {
-      const sounding = pick.flatMap((f, i) => (f < 0 ? [] : [wrap(tuning[i] + f)]));
-      if (sounding.length < 3 || sounding.length > 6 || needed.some((pc) => !sounding.includes(pc))) return;
-      const costs = [high, high ? high - low : 0, tuning.length - sounding.length, pick.reduce((a, f) => a + Math.max(0, f), 0), ...pick];
-      if (previous) costs.unshift(move, pick.filter((f, i) => f < 0 !== previous[i] < 0).length);
-      if (!best || better(costs, cost)) { best = [...pick]; cost = costs; }
-      return;
-    }
-    for (let f = -1; f <= frets; f++) {
-      if (f >= 0 && !(c.mask >> wrap(tuning[s] + f) & 1)) continue;
-      const [a, b] = f > 0 ? [Math.min(low, f), Math.max(high, f)] : [low, high];
-      if (b && b - a > widest) { if (f > high) break; continue; }
-      pick.push(f);
-      search(previous && f >= 0 && previous[s] >= 0 ? move + Math.abs(f - previous[s]) : move, a, b);
-      pick.pop();
-    }
-  };
-  search(0, Infinity, 0);
-  return best;
+/** The pitches for a chord next to the previous ones (spec §19.8.9). `out` is how many steps they stand outside the range. */
+function voicing(c: Chord, { low, high, voices, style, tones, previous, lowest }: Wish): { pitches: number[]; out: number } {
+  const all = classesOf(c, tones), size = voices ?? (tones === "power" ? 3 : tones === "shell" || (tones === "rootless" && !all.includes(mod(c.root))) ? Math.min(4, all.length) : 4), classes = all.slice(0, size);
+  const degree = lowest && c.tones.find((t) => t.degree === lowest && classes.includes(mod(c.root + t.semitones))), bottom = tones === "shell" || tones === "power" || (lowest && !degree) ? mod(c.root) : degree ? mod(c.root + degree.semitones) : undefined;
+  const middle = (low + high) / 2, rows: number[] = [];
+  for (let p = Math.max(0, low - 36); p <= Math.min(127, high + 36); p++) if (classes.includes(mod(p))) rows.push(p);
+  let pitches: number[] = [], cost: number[] = [];
+  for (let i = 0; i + size <= rows.length; i++) {
+    const pick = rows.slice(i, i + size);
+    if (style === "open" && size > 2) pick[1] += 12;
+    if (style === "drop2" && size > 2) pick[size - 2] -= 12;
+    if (style === "drop3" && size > 3) pick[size - 3] -= 12;
+    pick.sort((a, b) => a - b);
+    if (pick[0] < 0 || pick[size - 1] > 127 || new Set(pick).size < size || (bottom !== undefined && mod(pick[0]) !== bottom)) continue;
+    const moves = pick.map((p, k) => Math.abs(p - (previous?.[Math.min(k, previous.length - 1)] ?? middle))), move = sum(moves), span = pick[size - 1] - pick[0];
+    const costs = [sum(pick.map((p) => Math.max(0, low - p, p - high))), ...(previous ? [move, Math.max(...moves), span, sum(pick)] : [span, move]), ...pick];
+    if (!pitches.length || better(costs, cost)) { pitches = pick; cost = costs; }
+  }
+  return { pitches, out: cost[0] };
 }

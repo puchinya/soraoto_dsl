@@ -147,7 +147,7 @@ tempo: 104
 key: C.major
 
 macro Stabs($input: Chords, $length: BeatDuration = 1/8) -> Notes {
-  return $input |> PianoVoicing(range: c3..c5) |> flat_map |$n| {
+  return $input |> ChordVoicing() |> flat_map |$n| {
     [$n with { duration: $length }, $n with { time: $n.time + 3/8  duration: $length  velocity: 0.5 }]
   }
 }

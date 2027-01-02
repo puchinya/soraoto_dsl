@@ -109,10 +109,14 @@ export function removeStage(source: string, file: Song, call: A.Span): Change[] 
   const next = /^\s*\|>\s*/.exec(source.slice(call.to));
   return [{ from: call.from, to: call.to + (next?.[0].length ?? 0), text: "" }];
 }
-/** Sets one argument of a call by its name. `names` has the parameters of the macro in order. */
-export function putArgument(source: string, call: A.Call | A.Stage, names: readonly string[], name: string, text: string | null): Change[] {
-  const list = (call.args ?? []).map((a, n) => ({ name: a.name?.text ?? names[n], text: textOf(source, a.value) })), at = list.findIndex((a) => a.name === name);
-  if (text === null) { if (at >= 0) list.splice(at, 1); } else if (at >= 0) list[at].text = text; else list.push({ name, text });
+/** Sets arguments of a call by their names. `names` has the parameters of the macro in order, and `null` takes one out. */
+export function putArguments(source: string, call: A.Call | A.Stage, names: readonly string[], values: Record<string, string | null>): Change[] {
+  const list = (call.args ?? []).map((a, n) => ({ name: a.name?.text ?? names[n], text: textOf(source, a.value) }));
+  for (const [name, text] of Object.entries(values)) {
+    const at = list.findIndex((a) => a.name === name);
+    if (text === null) { if (at >= 0) list.splice(at, 1); } else if (at >= 0) list[at].text = text; else list.push({ name, text });
+  }
   const end = "body" in call && call.body ? (call.args?.at(-1)?.to ?? call.name.to - 1) + 1 : call.to;
   return [{ from: call.name.to, to: end, text: `(${list.map((a) => (a.name ? `${a.name}: ${a.text}` : a.text)).join(", ")})` }];
 }
+export const putArgument = (source: string, call: A.Call | A.Stage, names: readonly string[], name: string, text: string | null) => putArguments(source, call, names, { [name]: text });

@@ -96,7 +96,7 @@ Plays the notes of a chord one by one.
 
 ::macro Arpeggio
 | `rate` | Length of one note |
-| `order` | The order. `up` rises, `down` falls, `up_down` goes both ways, and `as_chord` is the order of the chord |
+| `order` | The order. `up` rises, `down` falls, `up_down` goes both ways, and `as_chord` is the order of the chord. Numbers such as `"1324"` count the notes from the lowest one |
 | `octave` | Octave of the lowest note |
 | `octaves` | How many octaves to cover |
 
@@ -107,19 +107,23 @@ track Arp { sound: SoraotoSynth.arp_sparkle }
 section A 4 { chords { C | Am | F | G | }  Arp = chords |> Arpeggio(rate: 1/16, order: up_down, octaves: 2) }
 ```
 
-### BassRoot {#bass-root}
+### BassLine {#bass-line}
 
-Holds one low note for each chord.
+Plays the low notes of the chords. Without a rhythm, it holds one note for each chord.
 
-::macro BassRoot
+::macro BassLine
+| `pattern` | The rhythm. `1` is the lowest note, `8` the octave above it, and `3`, `5` and `7` are the third, fifth and seventh of the chord. Signs such as `.` mean the same as in [`hits`](lang-streams.md#hits) |
 | `octave` | Octave of the root. For a bass, 2 or 1 |
-| `mode` | For `G/B`, `chord_bass` plays B, and `root` plays G |
+| `cell` | Length of one letter of the rhythm |
+| `mode` | What `1` plays. For `G/B`, `chord_bass` plays B, and `root` plays G |
 
-```soraoto example=macro-bass-root
-title: "BassRoot"
-tempo: 90
+The rhythm starts at the beginning of the bar and repeats. Where a chord does not have a tone, another one takes its place. For example, `3` is the fourth in `Csus4`.
+
+```soraoto example=macro-bass-line
+title: "BassLine"
+tempo: 100
 track Bass { sound: SoraotoSynth.fretless_bass }
-section A 4 { chords { C | G/B | Am | F | }  Bass = chords |> BassRoot(octave: 2) }
+section A 4 { chords { C | G/B | Am7 | F | }  Bass = chords |> BassLine("1~.15~~^1") }
 ```
 
 ### WalkingBass {#walking-bass}
@@ -137,36 +141,40 @@ track Bass { sound: SoraotoSynth.upright_bass }
 section A 4 { chords { Dm7 | G7 | Cmaj7 | A7 | }  Bass = chords |> WalkingBass(octave: 2) }
 ```
 
-### PianoVoicing {#piano-voicing}
+### ChordVoicing {#chord-voicing}
 
-Chooses the notes of each chord so that the fingers move little from the one before.
+Lays out the notes of each chord for a keyboard, near the one before.
 
-::macro PianoVoicing
-| `range` | The pitches to use, such as `c3..c5` |
-| `voices` | How many notes sound together |
-| `voice_leading` | How the chords connect. `smooth` moves as little as possible from the chord before. `fixed` keeps the inversion: the lowest note stays on the same degree as in the first chord |
+::macro ChordVoicing
+| `range` | Pitches to use, such as `c3..c5`. A chord that does not fit sounds near it |
+| `style` | The layout. `close` has no gaps, and `open` is wide, for pads. `drop2` and `drop3` put the second or third note from the top down an octave |
+| `tones` | Which notes to use. `full` is all, `rootless` leaves the root to a bass, `shell` is the root, third and seventh, and `power` the root and fifth |
+| `voices` | How many notes sound together. The fifth goes first |
+| `bass` | Adds the lowest note of the chord in this octave |
+| `voice_leading` | `smooth` moves as little as possible from the chord before. `fixed` keeps the inversion of the first chord |
 
-```soraoto example=macro-piano-voicing
-title: "PianoVoicing"
+```soraoto example=macro-chord-voicing
+title: "ChordVoicing"
 tempo: 80
 track Piano { sound: SoraotoSynth.concert_grand }
-section A 4 { chords { Cmaj7 | Am7 | Dm7 | G7 | }  Piano = chords |> PianoVoicing(range: c3..c5) }
+section A 4 { chords { Cmaj7 | Am7 | Dm7 | G7 | }  Piano = chords |> ChordVoicing(style: drop2, bass: 2) }
 ```
 
-### PadVoicing {#pad-voicing}
+### Rhythm {#rhythm}
 
-The same notes as PianoVoicing, a little softer. Good for long pads.
+Plays held chords again in a rhythm. Use it after ChordVoicing.
 
-::macro PadVoicing
-| `range` | The pitches to use |
-| `voices` | How many notes sound together |
-| `voice_leading` | How the chords connect. `smooth` moves as little as possible from the chord before. `fixed` keeps the inversion: the lowest note stays on the same degree as in the first chord |
+::macro Rhythm
+| `pattern` | The rhythm. `a` is every note, `b` the lowest one and `c` the others. `.` is a rest, `~` holds, `>` is louder and `^` plays the next chord early |
+| `cell` | Length of one letter of the rhythm |
 
-```soraoto example=macro-pad-voicing
-title: "PadVoicing"
-tempo: 72
-track Pad { sound: SoraotoSynth.warm_pad }
-section A 4 { chords { Am | F | C | G | }  Pad = chords |> PadVoicing(range: c3..c5, voices: 5) }
+The rhythm starts at the beginning of the bar and repeats. It has to fill whole bars: in 4/4 with a `cell` of `1/8`, that is 8 or 16 letters. For all about the signs, see [`hits`](lang-streams.md#hits).
+
+```soraoto example=macro-rhythm
+title: "Rhythm"
+tempo: 104
+track Piano { sound: SoraotoSynth.ep_keys }
+section A 4 { chords { Cmaj7 | Am7 | Dm7 | G7 | }  Piano = chords |> ChordVoicing(bass: 2) |> Rhythm("b.>c~b.c^a") }
 ```
 
 ### GuitarVoicing {#guitar-voicing}
@@ -174,10 +182,12 @@ section A 4 { chords { Am | F | C | G | }  Pad = chords |> PadVoicing(range: c3.
 Chooses a shape that a guitar can play, with its strings and frets. The track needs `performance: guitar`.
 
 ::macro GuitarVoicing
-| `style` | `open` uses low positions with open strings. `compact` uses no open strings, like barre chords: the bass is on the lowest string, and the shape can move along the neck |
+| `style` | `open` uses the familiar shapes with open strings, and a chord always has the same one. `compact` uses no open strings, like barre chords: the shape can move along the neck, and stays near the one before |
 | `tuning` | Pitches of the strings, from the first (thinnest) one |
 | `frets` | How many frets the guitar has |
 | `max_fret_span` | How many frets the hand can stretch over |
+
+Both play the lowest note of the chord on the lowest string.
 
 ```soraoto example=macro-guitar-voicing
 title: "GuitarVoicing"
@@ -191,13 +201,15 @@ section A 4 { chords { G | D | Em | C | }  Guitar = chords |> GuitarVoicing(styl
 Strums the shapes of GuitarVoicing, one string after another. It always follows GuitarVoicing.
 
 ::macro GuitarStrum
-| `style` | `pop8` is the rhythm `D.DU.UD.`, and `custom` is the one in `rhythm` |
-| `rhythm` | `D` is down, `U` is up and `.` is a rest. The letters share the length of the chord equally |
+| `rhythm` | The rhythm. `D` is down, `U` is up and `.` is a rest. `~` holds and `>` is louder. Without it, `D.DU.UD.` in the length of the bar |
+| `cell` | Length of one letter of the rhythm |
 | `spread` | Time from the first string to the last |
+
+The rhythm starts at the beginning of the bar. The strokes stay as fast when a bar has two chords.
 
 ```soraoto example=macro-guitar-strum
 title: "GuitarStrum"
 tempo: 104
 track Guitar { sound: SoraotoSynth.acoustic_guitar  performance: guitar }
-section A 4 { chords { G | D | Em | C | }  Guitar = chords |> GuitarVoicing() |> GuitarStrum(style: custom, rhythm: "D.DUDUDU") }
+section A 4 { chords { G | D | Em:2 D:2 | C | }  Guitar = chords |> GuitarVoicing() |> GuitarStrum("D.DUDUDU") }
 ```

@@ -56,6 +56,8 @@ export interface Context {
   group: number;
   /** The outermost macro at work, for the identity of what it makes. `next` counts what came from each event. */
   run?: { macro: string; stage: number; next: Map<string, number> };
+  /** Shapes on a guitar that were chosen so far. */
+  shapes?: Map<string, number[] | null | undefined>;
 }
 
 export const isBinding = (x: Binding | Value): x is Binding => "let" in x;

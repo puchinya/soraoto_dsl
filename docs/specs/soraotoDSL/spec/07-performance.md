@@ -263,7 +263,7 @@ abs(expected_pitch - authored_pitch) <= 0.01 semitone
 ### ギターの和声のmacro
 
 ```soraoto section
-section Verse 4 { Guitar = chords |> GuitarVoicing(style: open) |> GuitarStrum(style: pop8) }
+section Verse 4 { Guitar = chords |> GuitarVoicing(style: open) |> GuitarStrum("D.DU.UD.") }
 ```
 
 規範の標準Macroの約束は§19.8とする。
