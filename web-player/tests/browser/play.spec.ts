@@ -37,6 +37,8 @@ for (const id of SONGS) test(id, async ({ page }, info) => {
     await page.locator("#loopBtn").click();
     await expect(page.locator("#loopBtn")).toHaveAttribute("aria-pressed", "true");
     await page.locator('button[aria-label="Metronome"]').click();
+    // The volumes are closed while the editors are open.
+    await page.locator("#volumesBtn").click();
     await page.getByRole("button", { name: "Mute Piano", exact: true }).first().click();
     await page.waitForTimeout(1500);
     const volume = page.getByLabel("Volume of Lead").first();

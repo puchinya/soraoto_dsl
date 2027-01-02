@@ -7,8 +7,9 @@ Balance the levels and add some reverb to finish the song.
 ![The sliders and numbers under the tracks](../figures/en/volume.webp)
 
 1. Click :icon-play: **Play** and adjust while the song plays.
-2. Move the slider under each track. You can also click the number and type a value in dB.
-3. As a start, set “Keys” to -6, “Bass” to -3 and “Lead” to -4.
+2. Click **Volume** at the bottom left of the table to open it.
+3. Move the slider under each track. You can also click the number and type a value in dB.
+4. As a start, set “Keys” to -6, “Bass” to -3 and “Lead” to -4.
 
 Decide which sound leads and turn the others down. To hear one track alone, click **S**.
 

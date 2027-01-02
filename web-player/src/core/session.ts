@@ -163,6 +163,8 @@ export class Session {
   /** A small song to hear one thing. */
   #trial: { song: Playing; source: string; context: AudioContext; timer?: ReturnType<typeof setTimeout> } | null = null;
   #trying = 0;
+  /** Hears the beat of what `audition` plays, and null when it is over. */
+  #heard: ((beat: number | null) => void) | null = null;
   /** What the user plays by hand. */
   #live: LivePlayer | null = null;
   /** What the windows of instruments let sound. */
@@ -713,18 +715,22 @@ export class Session {
     await this.seek(next && (at < next.from || at >= next.to) ? next.from : at);
   }
 
-  /** Lets one thing be heard while nothing plays. Must be called from within a click or key press. */
-  async audition({ source, beat, seconds }: Trial) {
+  /** Lets one thing be heard while nothing plays. `heard` gets its beat, and null when it is over. Must be called from within a click or key press. */
+  async audition({ source, beat, seconds, to }: Trial, heard?: (beat: number | null) => void) {
     if (this.#state.mode !== "idle" || this.#state.cannotPlay !== null) return;
     this.#quiet();
+    this.#unheard();
+    this.#heard = heard ?? null;
+    heard?.(beat);
     const opening = this.#audio.unlock(), turn = ++this.#trying, late = () => turn !== this.#trying || this.#state.mode !== "idle";
     try {
       const context = await opening;
       if (late()) return;
       if (this.#trial?.source !== source || this.#trial.context !== context) {
         const made = await this.#services.compile(source, this.#services.module);
-        if (late() || errorsOf(made).length) return;
-        await this.#endTrial();
+        if (late()) return;
+        if (errorsOf(made).length) { this.#unheard(); return; }
+        await this.#dropTrial();
         const song = await this.#services.player.load(made, context, () => true);
         if (late()) { await song.dispose(); return; }
         this.#trial = { song, source, context };
@@ -733,8 +739,10 @@ export class Session {
       clearTimeout(trial.timer);
       await trial.song.play(beat);
       if (late()) { await trial.song.stop(); return; }
-      trial.timer = setTimeout(() => { void trial.song.stop().catch(() => {}); if (this.#state.mode === "idle") this.#audio.rest(); }, seconds * 1000);
-    } catch (e) { this.log.add("audition.failed", { message: messageOf(e) }); await this.#endTrial(); }
+      const end = () => { clearInterval(trial.timer); void trial.song.stop().catch(() => {}); if (late()) return; this.#unheard(); this.#audio.rest(); };
+      if (to === undefined) trial.timer = setTimeout(end, seconds * 1000);
+      else trial.timer = setInterval(() => { const s = trial.song.status(); if (late() || s.finished || s.beat >= to) end(); else this.#heard?.(s.beat); }, PLACE);
+    } catch (e) { this.log.add("audition.failed", { message: messageOf(e) }); if (!late()) this.#unheard(); await this.#dropTrial(); }
   }
   /** Gets an instrument ready that somebody may play next. `source` is a song from `liveTrial`. */
   prepare(source: string) { if (this.#playable(source)) void this.#live?.prepare(source); }
@@ -785,8 +793,11 @@ export class Session {
   }
   #quiet() { const end = this.#beside; this.#beside = null; end?.(); }
   /** Ends what `audition` lets sound. */
-  hush() { this.#trying++; const t = this.#trial; if (!t || this.#state.mode !== "idle") return; clearTimeout(t.timer); void t.song.stop().catch(() => {}); this.#audio.rest(); }
-  async #endTrial() { const t = this.#trial; this.#trial = null; if (t) { clearTimeout(t.timer); await t.song.dispose().catch(() => []); } }
+  hush() { this.#trying++; this.#unheard(); const t = this.#trial; if (!t || this.#state.mode !== "idle") return; clearTimeout(t.timer); void t.song.stop().catch(() => {}); this.#audio.rest(); }
+  async #endTrial() { this.#unheard(); await this.#dropTrial(); }
+  /** Tells who listens that it is over. */
+  #unheard() { const tell = this.#heard; this.#heard = null; tell?.(null); }
+  async #dropTrial() { const t = this.#trial; this.#trial = null; if (t) { clearTimeout(t.timer); await t.song.dispose().catch(() => []); } }
 
   toggleMute(track: string) { this.#set({ muted: toggled(this.#state.muted, track) }); this.#song?.mix(); }
   /** One track alone, or with `more` next to the others. */

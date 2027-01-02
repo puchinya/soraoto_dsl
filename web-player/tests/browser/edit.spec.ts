@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import { complains } from "./complaints.ts";
+import { listen as tap, peak } from "./heard.ts";
 import { showSource } from "./start.ts";
 
 const button = (page: Page | Locator, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
@@ -17,6 +18,7 @@ const clip = (page: Page, name: string) => page.locator(`[data-clip="${name}"]`)
 const answer = async (page: Page, values: string[], ok = "Add") => { const ask = page.locator("dialog.ask"); for (const [i, v] of values.entries()) await ask.locator("input,textarea").nth(i).fill(v); await button(ask, ok).click(); await expect(ask).toBeHidden(); };
 const item = async (page: Page, name: string | RegExp) => page.getByRole("menuitem", { name }).click();
 const field = async (page: Page | Locator, label: string, value: string) => { const at = page.locator("label.fr", { has: ("page" in page ? page.page() : page).getByText(label, { exact: true }) }).locator("input,select").first(); if (await at.evaluate((e) => e.tagName) === "SELECT") await at.selectOption(value); else { await at.fill(value); await at.press("Enter"); } };
+const write = async (page: Page, song: string) => { await page.locator(".cm-content").first().click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.insertText(song); await expect.poll(() => text(page)).toBe(song); /* The screen follows after a short rest. */ await page.waitForTimeout(600); await sound(page); };
 
 test.beforeEach(async ({ page }) => {
   const problems: string[] = [];
@@ -205,8 +207,14 @@ test("chords: several in a bar, by hand and by button", async ({ page }) => {
   await has(page, /F:3 +G:1/);
   await page.locator(".chord-edit input").fill("C Am"); await page.keyboard.press("Enter");
   await has(page, /C +Am/);
+  // A button replaces the chosen chord, and adds one only when it is asked to.
+  await page.locator("[data-bar='1']").click();
   await button(page, "Dm").click();
-  await has(page, /Dm/);
+  await has(page, /Dm +Am/);
+  await page.locator(".lengths").getByRole("button", { name: "Am", exact: true }).click(); await button(page, "G").first().click();
+  await has(page, /Dm +G \|/);
+  await button(page, "Add a chord").click(); await button(page, "Em").click(); await button(page, "Add a chord").click(); await button(page, "F").first().click();
+  await has(page, /Dm G Em F \|/); await expect(button(page, "Add a chord")).toHaveCount(0);
   // One beat more for the first of two, a chord out, and a chord that goes on.
   await page.locator("[data-bar='1']").click(); await page.locator(".chord-edit input").fill("C Am"); await page.locator(".chord-edit input").blur();
   await has(page, /\| C Am/);
@@ -219,6 +227,68 @@ test("chords: several in a bar, by hand and by button", async ({ page }) => {
   await page.locator(".chord-edit input").fill("Xy"); await page.keyboard.press("Enter");
   await expect(page.locator("#status")).toHaveClass(/error/);
   await sound(page);
+});
+
+const CHORDED = 'title: "Chorded"\ntempo: 240\nkey: C.major\ntrack Keys { sound: SoraotoSynth.concert_grand }\ntrack Low { sound: SoraotoSynth.round_bass }\ntrack Kit { sound: SoraotoDrums.pop }\nsection A 4 {\n  chords { C | G | Am | F G | }\n  Keys { @4 c4:4 | _ | _ | _ | }\n  Kit { @4\n    Kick: x... | x... | x... | x... |\n  }\n}\nsection B = A {\n}\nsection Bare 2 {\n  Kit { @4\n    Kick: x... | x... |\n  }\n}\n';
+test("chords: heard by themselves, with the sound of the settings or of a track", async ({ page }) => {
+  await write(page, CHORDED); await button(page, "Chords of A").click();
+  const listen = page.locator("#hearChords"), now = page.locator(".cb.now"), track = page.locator("#chordTrack");
+  await listen.click(); await expect(listen).toHaveText("Stop listening"); await expect(page.locator("[data-bar='1']")).toHaveClass(/now/); await listen.click(); await expect(listen).toHaveText("Listen to the chords"); await expect(now).toHaveCount(0);
+  // It ends by itself, and when the song begins.
+  await listen.click(); await expect(listen).toHaveText("Listen to the chords", { timeout: 15_000 });
+  await listen.click(); await expect(listen).toHaveText("Stop listening"); await page.locator("#playBtn").click(); await expect(listen).toHaveText("Listen to the chords"); await page.locator("#stopBtn").click();
+  // Drums have no chords to play. The choice stays with the song on this device and is not in its text.
+  await expect(track.locator("option")).toHaveText(["As in the settings (concert grand)", "Keys", "Low"]);
+  const before = await text(page); await track.selectOption("Low"); expect(await text(page)).toBe(before);
+  await page.locator(".column[data-channel=Low]").click({ button: "right" }); await item(page, /^Rename/); await answer(page, ["Deep"], "OK"); await button(page, "Chords of A").click(); await expect(track).toHaveValue("Deep");
+  await page.locator(".column[data-channel=Deep]").click({ button: "right" }); await item(page, "Delete Deep"); await button(page, "Chords of A").click(); await expect(track).toHaveValue("");
+  await button(page, "Chords of Bare").click(); await expect(listen).toBeDisabled(); await expect(page.locator("#accompany")).toBeDisabled();
+});
+
+test("chords are heard when they are chosen, but not when the setting is off or the song plays", async ({ page }) => {
+  await tap(page); await page.goto("./"); await page.locator("#newSong").click(); await showSource(page); await expect(clip(page, "A/Keys")).toBeVisible();
+  await write(page, CHORDED.replace("Kick: x... | x... | x... | x... |", "Kick: .... | .... | .... | .... |").replace("c4:4 | _", "_ | _")); await button(page, "Chords of A").click();
+  const heard = () => expect.poll(() => peak(page), { timeout: 10_000 }).toBeGreaterThan(0.01), silent = async () => { await page.waitForTimeout(1500); expect(await peak(page)).toBeLessThan(0.001); }, over = async () => { await page.waitForTimeout(2500); await peak(page); };
+  await page.locator("[data-bar='1']").click(); await heard(); await over();
+  await button(page, "Dm").click(); await heard(); await over();
+  await page.locator(".lengths").getByRole("button", { name: "Dm", exact: true }).click(); await heard(); await over();
+  // Writing makes no sound, and neither does a chord while the song plays.
+  await page.locator(".chord-edit input").first().fill("Em"); await page.keyboard.press("Enter"); await silent();
+  await page.locator("#playBtn").click(); await expect(page.locator("[data-mode]").first()).toHaveAttribute("data-mode", "playing"); await page.locator("[data-bar='2']").click(); await silent(); await page.locator("#stopBtn").click(); await over();
+  // The setting counts for the chords, not for what the user asks to hear.
+  await page.keyboard.press("ControlOrMeta+,"); const settings = page.locator("dialog.settings"); await settings.locator("[data-page=audio]").click();
+  await settings.getByRole("switch", { name: "Play what you choose" }).click(); await settings.locator("#chordSound").selectOption("SoraotoSynth.ep_keys"); await page.keyboard.press("Escape"); await expect(settings).toBeHidden();
+  await expect(page.locator("#chordTrack option").first()).toContainText("ep keys");
+  await page.locator("[data-bar='3']").click(); await silent(); await page.locator("#hearChords").click(); await heard();
+});
+
+test("an accompaniment from the chords, from both places, in one step", async ({ page }) => {
+  await write(page, CHORDED); await button(page, "Chords of A").click();
+  const before = await text(page), ask = page.locator("dialog.accompany"), card = (key: string) => ask.locator(`[data-card=${key}]`), written = ask.locator(".written"), make = async () => { await ask.locator(".go").click(); await expect(ask).toHaveCount(0); };
+  await page.locator("#accompany").click(); await expect(ask.locator(".picture svg")).toHaveCount(5);
+  // A track that is good for it and has nothing here comes first, else a new one.
+  await expect(written).toHaveText("Piano = chords |> PianoVoicing(range: c3..c5)");
+  await card("bass").click(); await expect(card("bass")).toHaveClass(/sounds/); await expect(written).toHaveText("Low = chords |> BassRoot(octave: 2)"); await card("bass").click(); await expect(card("bass")).not.toHaveClass(/sounds/);
+  await page.keyboard.press("ArrowRight"); await expect(card("walking")).toBeFocused(); await expect(written).toContainText("WalkingBass"); await expect(ask.getByLabel("Track").locator("option", { hasText: "Keys" })).toContainText("replaces its clip");
+  await card("strum").click(); await make(); await has(page, /Guitar = chords \|> GuitarVoicing\(\) \|> GuitarStrum\(\)/, /track Guitar \{/); await expect(page.locator(".makers button").first()).toHaveText(/Guitar\s*Guitar strumming/);
+  await page.locator("#undoBtn").click(); expect(await text(page)).toBe(before);
+  for (const key of ["piano", "strum", "arpeggio", "bass", "walking"]) { await page.locator("#accompany").click(); await card(key).click(); await make(); await sound(page); }
+  await expect(page.locator(".makers button")).toHaveCount(6);
+  // The other place: a cell without a clip, also where the chords are those of another section.
+  await clip(page, "B/Low").click({ button: "right" }); await item(page, "From the chords…"); await expect(written).toContainText("Low = chords |>"); await make(); await has(page, /section B = A \{\s*Low = chords/);
+  await clip(page, "Bare/Keys").click(); await expect(page.locator(".menu")).toHaveCount(0); await has(page, /section Bare 2 \{[^]*Keys \{/); await clip(page, "Bare/Low").click(); await expect(page.getByRole("menuitem", { name: /^From the chords/ })).toBeDisabled(); await expect(page.locator(".menu")).toContainText("No chords");
+  await page.keyboard.press("Escape"); await sound(page);
+});
+
+test("the table has low rows while the editors are open", async ({ page }) => {
+  await write(page, CHORDED); await page.setViewportSize({ width: 1280, height: 800 });
+  const volumes = page.locator("#volumesBtn"), high = async () => (await clip(page, "A/Keys").boundingBox())!.height;
+  await expect(page.locator(".dock")).toBeVisible(); expect(await high()).toBe(30); await expect(volumes).toHaveAttribute("aria-expanded", "false");
+  await volumes.click(); await expect(volumes).toHaveAttribute("aria-expanded", "true"); await page.locator("#dockClose").click(); expect(await high()).toBe(46); await expect(volumes).toHaveAttribute("aria-expanded", "true");
+  await page.locator("#dockBtn").click(); await expect(volumes).toHaveAttribute("aria-expanded", "false");
+  await button(page, "Chords of A").click(); await page.setViewportSize({ width: 390, height: 800 }); await expect(page.locator("#hearChords")).toBeVisible();
+  const wide = () => page.evaluate(() => [...document.querySelectorAll(".panel,dialog[open]"), document.documentElement].every((e) => e.scrollWidth <= e.clientWidth)); expect(await wide()).toBe(true);
+  await page.locator("#accompany").click(); await expect(page.locator(".accompany .go")).toBeInViewport(); expect(await wide()).toBe(true); await page.keyboard.press("Escape"); await expect(page.locator(".accompany")).toHaveCount(0);
 });
 
 test("a note follows its chord, and the ruler opens the chord", async ({ page }) => {
@@ -244,12 +314,12 @@ test("a note follows its chord, and the ruler opens the chord", async ({ page })
   await has(page, /Keys \{[^}]*g4/);
   await page.mouse.click(box.x + 60, box.y + 26);
   await expect(page.locator("[data-bar='0']")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".chords")).toContainText("No track of this section");
+  await expect(page.locator(".makers button")).toHaveText(["Make an accompaniment"]);
   await tab(page, "notes"); await roll.focus(); await page.keyboard.press("ControlOrMeta+a");
   await field(inspector, "Follow the chord", "root");
   await has(page, /Keys \{[^}]*root\d/);
   await tab(page, "chords");
-  await expect(page.locator(".chords")).toContainText("from these chords: Keys");
+  await expect(page.locator(".makers button").first()).toContainText("Keys");
   // The key keeps the song in the browser, and does not download it.
   let files = 0;
   page.on("download", () => files++);
@@ -298,6 +368,7 @@ test("the mixer", async ({ page }) => {
   await has(page, /gain: 12db/);
   await expect(number).toHaveValue("12.0");
   await view(page, "sections");
+  await page.locator("#volumesBtn").click();
   const small = page.locator(".strip").getByLabel("Decibels of Keys");
   await small.fill("-24"); await page.keyboard.press("Enter");
   await has(page, /gain: -24db/);
@@ -412,7 +483,6 @@ test("shared modules", async ({ page }) => {
 });
 
 /** Puts a song in place of the open one. */
-const write = async (page: Page, song: string) => { await page.locator(".cm-content").first().click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.insertText(song); await expect.poll(() => text(page)).toBe(song); /* The screen follows after a short rest. */ await page.waitForTimeout(600); await sound(page); };
 const SONG = 'title: "R"\ntempo: 120\nkey: C.major\ntrack Keys { sound: SoraotoSynth.concert_grand }\ntrack Drums { sound: SoraotoDrums.pop }\nsection A 8 {\n  Keys { @4 c4:4 | d4:4 | e4:4 | f4:4 | g4:4 | a4:4 | b4:4 | c5:4 | }\n  Drums { @16\n    Kick: x............... | %*7 |\n    Snare: ....x........... | %*7 |\n  }\n}\narrangement { A }\n';
 const band = async (page: Page, x: number) => { const box = (await page.locator(".roll").boundingBox())!; await page.mouse.click(box.x + x, box.y + 41); };
 
@@ -532,7 +602,7 @@ test("a finger that stays opens the menu, and only that", async ({ browser, brow
     // A knob.
     await tab(page, "sound"); await hold(page.locator(".dock .kn, .dock .ui-canvas canvas").first(), { x: 30, y: 30 }); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape"); expect(await text(page)).toBe(before);
     // The piano roll: its rows, and the keys beside them.
-    await page.locator("[data-screen=sections]").tap(); await clip(page, "A/Keys").tap(); await button(page, "With notes").tap();
+    await page.locator("[data-screen=sections]").tap(); await clip(page, "A/Keys").tap(); await page.getByRole("menuitem", { name: "With notes" }).tap();
     const roll = page.getByRole("application", { name: "Piano roll" }), empty = await text(page);
     await hold(roll, { x: 150, y: 160 }); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape"); expect(await text(page)).toBe(empty);
     await hold(roll, { x: 15, y: 160 }); await expect(menu).toHaveCount(0);
@@ -569,7 +639,7 @@ test("a device that sends the event itself opens one menu", async ({ browser, br
     await page.addInitScript(() => { (window as any).seen = []; for (const kind of ["pointerdown", "contextmenu", "pointercancel", "touchend", "touchcancel", "click"]) addEventListener(kind, (e) => { if (e.isTrusted || kind === "contextmenu") (window as any).seen.push(kind); }, true); });
     await page.goto("./"); await page.locator("#newSong").click(); await showSource(page); await expect(clip(page, "A/Keys")).toBeVisible();
     await hold(clip(page, "A/Keys"), 20, 12); await expect(menu).toHaveCount(1); expect(await asked()).toBe(1); await page.keyboard.press("Escape");
-    await clip(page, "A/Keys").tap(); await button(page, "With notes").tap(); const roll = page.getByRole("application", { name: "Piano roll" }), empty = await text(page);
+    await clip(page, "A/Keys").tap(); await page.getByRole("menuitem", { name: "With notes" }).tap(); const roll = page.getByRole("application", { name: "Piano roll" }), empty = await text(page);
     await hold(roll, 150, 160); await expect(menu).toHaveCount(1); await page.keyboard.press("Escape"); expect(await text(page)).toBe(empty);
     await hold(roll, 15, 160); await expect(menu).toHaveCount(0);
   } finally { await context.close(); }

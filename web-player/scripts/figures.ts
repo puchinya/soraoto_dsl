@@ -9,7 +9,7 @@ import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), only = process.argv.slice(2);
-const GUIDE = "explorer history transport sections timeline section-settings clip-menu audio-roll audio-clip audio-transients audio-warp take-roll record-settings record-late track-menu song-settings render piano-roll strength automation-lane repeats drum-grid chord-panel singing lyrics-view pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
+const GUIDE = "explorer history transport sections timeline section-settings clip-menu audio-roll audio-clip audio-transients audio-warp take-roll record-settings record-late track-menu song-settings render piano-roll strength automation-lane repeats drum-grid chord-panel accompany singing lyrics-view pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
 /** The cards of the instruments and effects, in the songs of their pages: the example, and the channel and the place in it. */
 const DEVICES: Record<string, [example: string, channel: string, device: string]> = { soraotosynth: ["soraotosynth", "Lead", "SoraotoSynth"], soraotodrums: ["soraotodrums", "Drums", "SoraotoDrums"], eq: ["eq", "Keys", "EQ"], "channel-strip": ["channel-strip", "Keys", "ChannelStrip"], compressor: ["compressor", "Bass", "Compressor"], limiter: ["limiter", "master", "Limiter"], gain: ["gain", "Pad", "Gain"], reverb: ["reverb", "Hall", "Reverb"], delay: ["delay", "Pluck", "Delay"], "stereo-delay": ["stereo-delay", "Echo", "StereoDelay"], distortion: ["distortion", "Bass", "Distortion"], chorus: ["chorus", "Keys", "Chorus"], "noise-gate": ["noise-gate", "Drums", "NoiseGate"], flanger: ["flanger", "Guitar", "Flanger"], phaser: ["phaser", "Keys", "Phaser"], tremolo: ["tremolo", "Keys", "Tremolo"], "auto-filter": ["auto-filter", "Guitar", "AutoFilter"], expander: ["expander", "Drums", "Expander"], "de-esser": ["de-esser", "Drums", "DeEsser"], enveloper: ["enveloper", "Drums", "Enveloper"], "multiband-compressor": ["multiband-compressor", "master", "MultibandCompressor"], "amp-simulator": ["amp-simulator", "Guitar", "AmpSimulator"], bitcrusher: ["bitcrusher", "Drums", "Bitcrusher"], exciter: ["exciter", "Guitar", "Exciter"], "pitch-shifter": ["pitch-shifter", "Bass", "PitchShifter"] };
 /** The song of the guide: something of everything that its pictures show. */
@@ -135,16 +135,17 @@ try {
     await shot("drums", { crop: { x: 0, y: 55, width: 900, height: 560 }, marks: [[1, clip("Drums"), "right"], [3, await row(0), "right"], [4, await row(1), "right"], [5, await row(2), "right"]] });
 
     await song(without(whole, keys, bass, lead, newer).replace(/(chords \{ C \| G \| Am \| F \|).*/, "$1 }")); await source(false); await page.locator(".chord-cell").click(); await page.locator('[data-bar="4"]').click();
-    await shot("chords", { crop: { x: 0, y: 55, width: 900, height: 660 }, marks: [[1, page.locator(".chord-cell"), "right"], [2, page.locator(".words", { hasText: t.chords.fitting }).first().locator("button").first(), "left"], [4, button(t.chords.copyFour), "top"]] });
-    await clip("Keys").click(); await tab(t.tabs.clip).click();
-    await shot("from-chords", { crop: { x: 0, y: 55, width: 900, height: 560 }, marks: [[1, clip("Keys"), "right"], [2, tab(t.tabs.clip), "top"], [3, page.getByLabel(t.clip.fromChords), "right"]] });
+    await shot("chords", { crop: { x: 0, y: 55, width: 900, height: 745 }, marks: [[1, page.locator(".chord-cell"), "right"], [2, page.locator(".words", { hasText: t.chords.fitting }).first().locator("button").first(), "left"], [4, button(t.chords.copyFour), "top"]] });
+    await clip("Keys").click(); await page.getByRole("menuitem", { name: t.clip.accompany }).click(); await page.locator(".picture svg").last().waitFor();
+    await shot("from-chords", { crop: [page.locator(".accompany")], around: 14, marks: [[3, page.locator("[data-card=piano]"), "inside"], [4, page.locator(".accompany .go"), "top"]] });
+    await page.keyboard.press("Escape");
 
     await song(whole.replace(/loop \{ (e4 .*?\|) \}/, "$1")); await source(false); await clip("Lead").click(); await tab(t.tabs.notes).click();
     await page.getByRole("combobox", { name: t.notes.length, exact: true }).selectOption("1/2");
     const view = await boxOf(roll), first = { x: view.x + 46, y: view.y + HEAD + (127 - 64) * ROW.note - await roll.evaluate((e) => e.scrollTop), width: 88, height: ROW.note };
     await shot("melody", { crop: { x: 0, y: 55, width: 960, height: 710 }, marks: [[1, page.getByRole("combobox", { name: t.notes.length, exact: true }), "bottom"], [2, first, "top"]] });
     await song(whole); await source(false); await clip("Lead").click();
-    await shot("volume", { crop: { x: 0, y: 55, width: 960, height: 290 }, marks: [[2, [page.locator(".strip").nth(1), page.locator(".strip").nth(4)], "top"]] });
+    await page.locator("#volumesBtn").click(); await shot("volume", { crop: { x: 0, y: 55, width: 960, height: 290 }, marks: [[2, page.locator("#volumesBtn"), "right"], [3, [page.locator(".strip").nth(1), page.locator(".strip").nth(4)], "top"]] });
     await column("Lead").click(); await tab(t.tabs.route).click();
     await shot("send", { crop: { x: 0, y: 55, width: 1280, height: 660 }, marks: [[1, column("Lead"), "right"], [2, tab(t.tabs.route), "top"], [3, page.getByRole("row", { name: /^Lead / }).getByRole("cell").first().locator("button, input").first(), "left"]] });
     await clip("Keys").click(); await button(t.tools.files).click();
@@ -230,7 +231,9 @@ try {
     await clipIn("Verse", "Drums").click();
     await shot("drum-grid", { crop: { ...(await low()), width: 960 } });
     await page.locator(".chord-cell").first().click(); await page.locator('[data-bar="2"]').click();
-    await shot("chord-panel", { crop: { ...(await low()), width: 960 }, marks: [[2, page.locator('[data-bar="2"]'), "top"], [3, dock.locator(".seg.words").first().locator("button").first(), "top"]] });
+    await shot("chord-panel", { crop: { ...(await low()), width: 960 }, marks: [[2, page.locator('[data-bar="2"]'), "left"], [3, dock.locator(".seg.words").first().locator("button").first(), "top"]] });
+    await page.locator("#accompany").click(); await page.locator(".picture svg").last().waitFor();
+    await shot("accompany", { crop: [page.locator(".accompany")], around: 14, marks: [[2, page.locator("[data-card]").first(), "inside"], [3, page.locator(".accompany select"), "left"], [4, page.locator(".accompany .go"), "top"]] }); await page.keyboard.press("Escape");
     await clipIn("Verse", "Lead").click(); await page.locator('[data-singing="true"]').click(); await page.waitForTimeout(500);
     await shot("singing", { crop: { ...(await low()), width: 960 }, marks: [[2, page.locator('[data-singing="true"]'), "bottom"]] });
     await page.locator("#lyricsBtn").click(); await page.locator(".words-strip .sm").first().click(); await page.locator("#lyricsView .line-of").first().click(); await page.waitForTimeout(500);
@@ -306,7 +309,7 @@ try {
       navigator.mediaDevices.enumerateDevices = async () => [{ kind: "audioinput", deviceId: "mic", label: "USB Audio Interface", groupId: "" }] as unknown as MediaDeviceInfo[];
     });
     await song(`title: "${language === "ja" ? "夜明けの歌" : "Song at Dawn"}"\ntempo: 120\nmeter: 4/4\n\ntrack Vocal {\n  audio {\n  }\n}\n\ntrack Keys {\n  sound: SoraotoSynth.ep_keys\n}\n\nsection Verse 2 {\n  Keys { c4 e g e | f4 a c5 a4 | }\n}\nsection Chorus 2 {\n  Keys { g4 b d5 b4 | c4 e g:2 | }\n}\narrangement { Verse Chorus }\n`);
-    await source(false); await page.locator("[data-whole=Vocal]").click(); await page.locator(`[aria-label="${t.record.armOf.replace("{track}", "Vocal")}"]`).first().click();
+    await source(false); await page.locator("[data-whole=Vocal]").click(); await page.locator("#volumesBtn").click(); await page.locator(`[aria-label="${t.record.armOf.replace("{track}", "Vocal")}"]`).first().click();
     await page.locator("#nextLate:enabled").waitFor(); await page.waitForTimeout(1200);
     await shot("record-settings", { crop: page.locator(".dock"), marks: [[1, page.locator("#inputDevice"), "left"], [2, page.locator(".record-level"), "left"], [3, page.locator("#nextLate"), "left"]] });
     await page.locator("#loopBtn").click(); await page.locator("#recordBtn").click(); await page.waitForTimeout(9500); await page.locator("#recordBtn").click();

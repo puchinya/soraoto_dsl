@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { blocks, db, loudness } from "../../engine/host/loudness.ts";
 import { parse } from "../../engine/compiler/parser.ts";
 import { RATE, compileSong, engine, render, sourcesOf } from "../scripts/songs.ts";
-import { deviceTrial, drumTrial, pitchTrial } from "../src/core/audition.ts";
+import { chordTrial, chordsTrial, deviceTrial, drumTrial, pitchTrial } from "../src/core/audition.ts";
 import { Metronome, beatFrom, countIn } from "../src/core/clicks.ts";
+import { CARDS } from "../src/components/sounds.ts";
 import { errorsOf } from "../src/core/song.ts";
 
 const SONG = `let soft = !p
@@ -35,6 +36,36 @@ test("one note sounds with the sound of its track, at its own pitch", async () =
 test("one drum and one device sound", async () => {
   const drum = drumTrial(SONG, file, "Drums", ["Kick", "Snare", "Hat"], "Hat")!; assert(loud(await hear(drum.source, drum.beat, drum.seconds)) > -60);
   for (const t of [deviceTrial("SoraotoSynth.mono_lead", "instrument", false), deviceTrial("SoraotoDrums.pop", "instrument", true), deviceTrial("Reverb.hall", "effect", false)]) assert(loud(await hear(t.source, t.beat, t.seconds)) > -50, t.source);
+});
+
+const HARMONY = `key: C.major
+let turn = chords { Dm7 | G7 | }
+track Keys { sound: SoraotoSynth.ep_keys }
+track Drums { sound: SoraotoDrums.pop }
+section Verse 4 { chords { C | F:3 G:1 | ~ | N.C. | } Keys { c4:4 | _ | _ | _ | } Drums { @4 Kick: x... | } }
+section Again = Verse { }
+section Waltz 2 { meter: 3/4 chords { Am | C/E | } }
+section Named 2 { chords { $turn } }
+section Copied 4 { chords = Verse.chords }
+`;
+const harmony = parse(HARMONY).file, PIANO = { sound: "SoraotoSynth.concert_grand" };
+const notesOf = async (source: string) => { const made = await compileSong(source); assert.deepStrictEqual(errorsOf(made).map((d) => d.message), [], source); return made.song.tracks[0].events; };
+test("chords sound with a sound of the list or a track of the song", async () => {
+  for (const chord of ["C", "Am7", "F#m7b5", "C/E"]) for (const voice of [PIANO, { track: "Keys" }]) { const t = chordTrial(HARMONY, harmony, chord, voice)!; assert((await notesOf(t.source)).length >= 3, chord); assert(loud(await hear(t.source, t.beat, t.seconds)) > -50, chord); }
+  assert.strictEqual(chordsTrial(HARMONY, harmony, "Gone", PIANO, { bars: 4, size: 4 }), null);
+});
+test("the chords of a section sound from any bar, wherever they are written", async () => {
+  const from = async (section: string, bars: number, size: number) => { const t = chordsTrial(HARMONY, harmony, section, PIANO, { bars, size })!; return [t.to, [...new Set((await notesOf(t.source)).map((e) => e.start.value))]]; };
+  assert.deepStrictEqual(await from("Verse", 4, 4), [16, [0, 4, 7]]);
+  assert.deepStrictEqual(await from("Again", 4, 4), [16, [0, 4, 7]]);
+  assert.deepStrictEqual(await from("Waltz", 2, 3), [6, [0, 3]]);
+  assert.deepStrictEqual(await from("Named", 2, 4), [8, [0, 4]]);
+  assert.deepStrictEqual(await from("Copied", 4, 4), [16, [0, 4, 7]]);
+  const bar = chordsTrial(HARMONY, harmony, "Verse", { track: "Keys" }, { bars: 4, size: 4, first: 1, last: 2 })!; assert.deepStrictEqual([bar.beat, bar.to], [4, 8]); assert(loud(await hear(bar.source, bar.beat, 1)) > -50);
+});
+test("every card plays the chords without a mistake", async () => {
+  const chords = ["C | G | Am | F G |", "C/E | F:3 G:1 | ~ | Dm7 |", "N.C. | C | N.C. | F |", "Cmaj9 | F#m7b5 | Baug | Csus4 |"];
+  for (const card of CARDS) for (const c of chords) { const source = `track A { sound: ${card.sound} }\nsection X 4 { chords { ${c} } }\n`, t = chordsTrial(source, parse(source).file, "X", { sound: card.sound }, { bars: 4, size: 4, macro: card.text })!; assert((await notesOf(t.source)).length, `${card.key}: ${c}`); }
 });
 
 test("the metronome and the bar before", async () => {

@@ -9,7 +9,7 @@ Recording uses a [linear track](audio-clips.md#linear), which has audio over the
 
 ## Get ready {#prepare}
 
-1. Press **R** (**Record enable**) on the track. When the browser asks for the microphone, allow it.
+1. Press **R** (**Record enable**) under the track. If you do not see it, click **Volume** at the bottom left of the table. When the browser asks for the microphone, allow it.
 2. In the editors, open :icon-mic: **Recording settings** and choose the **Input device** and the **Channel**.
 3. Sing or play, and watch the **Input level**. Aim for about -12 dB at the loudest place.
 

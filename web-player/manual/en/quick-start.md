@@ -20,7 +20,7 @@ Play a sample song, change it a little, and keep it as your own.
 ## Change something {#change}
 
 1. In the Sections view, click a colored box (a clip). Its content shows below.
-2. Click **M** under a track to silence only that track. Click it again to bring it back.
+2. Click **Volume** at the bottom left of the table to open it. Then click **M** under a track to silence only that track. Click it again to bring it back.
 3. If you changed too much, click :icon-undo: **Undo**. [[Mod+Z]] does the same.
 
 A sample becomes a song of yours as soon as you change it. The sample itself stays as it was.

@@ -19,3 +19,18 @@ export const MACROS: { name: string; text: string; from: "notes" | "chords" }[] 
   { name: "Humanize", text: "Humanize(timing: 10ms, velocity: 0.05, seed: 1)", from: "notes" }, { name: "Quantize", text: "Quantize(grid: 1/16)", from: "notes" }, { name: "Swing", text: "Swing(amount: 0.5)", from: "notes" }, { name: "Transpose", text: "Transpose(12st)", from: "notes" }, { name: "Accent", text: "Accent(every: 4)", from: "notes" }, { name: "GuitarStrum", text: "GuitarStrum()", from: "notes" },
   { name: "Arpeggio", text: "Arpeggio()", from: "chords" }, { name: "BassRoot", text: "BassRoot(octave: 2)", from: "chords" }, { name: "WalkingBass", text: "WalkingBass(octave: 2)", from: "chords" }, { name: "PianoVoicing", text: "PianoVoicing(range: c3..c5)", from: "chords" }, { name: "PadVoicing", text: "PadVoicing(range: c3..c5)", from: "chords" }, { name: "GuitarVoicing", text: "GuitarVoicing()", from: "chords" },
 ];
+/** The sounds that chords can be heard with. */
+export const PITCHED = STARTERS.filter((g) => !["drums", "effect"].includes(g.key));
+/** What can be made from chords with one press. `role` is what the sound of a track should be good for, as its author says (spec §30.9), and a new track gets `sound`. */
+export interface Card { key: string; text: string; role: string; sound: string; track: string }
+export const CARDS: readonly Card[] = [
+  { key: "piano", text: "PianoVoicing(range: c3..c5)", role: "chords", sound: "SoraotoSynth.concert_grand", track: "Piano" },
+  { key: "strum", text: "GuitarVoicing() |> GuitarStrum()", role: "rhythm", sound: "SoraotoSynth.acoustic_guitar", track: "Guitar" },
+  { key: "arpeggio", text: "Arpeggio()", role: "chords", sound: "SoraotoSynth.concert_grand", track: "Arp" },
+  { key: "bass", text: "BassRoot(octave: 2)", role: "bass", sound: "SoraotoSynth.round_bass", track: "Bass" },
+  { key: "walking", text: "WalkingBass(octave: 2)", role: "bass", sound: "SoraotoSynth.round_bass", track: "Bass" },
+];
+/** The names of the macros of a card. */
+export const macrosOf = (text: string) => text.split("|>").map((x) => x.trim().replace(/\(.*/, ""));
+/** The card that a clip comes from, by its macros. */
+export const cardOf = (macros: readonly string[]) => CARDS.find((c) => macrosOf(c.text).every((m, i) => macros[i] === m));

@@ -147,8 +147,8 @@ test("the steps of the first song lead to a WAV file", async ({ page }) => {
   await page.locator('[data-bar="4"]').click(); await button("Loop the four bars before").click();
   await expect(editor(page)).toContainText("C | G | Am | F | C | G | Am | F |");
   const add = async (name: string, sound: string) => { await page.locator("#addTrack").click(); await dialog.getByLabel("Name").fill(name); await dialog.getByRole("radio", { name: sound, exact: true }).click(); await dialog.getByRole("button", { name: "Add", exact: true }).click(); await expect(clip(name)).toBeVisible(); };
-  const fromChords = async (track: string, macro: string) => { await clip(track).click(); await tab("Clip"); const list = page.getByLabel("From the chords"); await list.selectOption({ label: (await list.locator("option", { hasText: macro }).textContent())! }); await expect(editor(page)).toContainText(new RegExp(`${track} = chords \\|> ${macro}`)); };
-  await fromChords("Keys", "PianoVoicing"); await add("Bass", "round bass"); await fromChords("Bass", "BassRoot");
+  const fromChords = async (track: string, card: string, macro: string) => { await clip(track).click(); await page.getByRole("menuitem", { name: "From the chords…" }).click(); await page.getByRole("radio", { name: card }).click(); await button("Make the accompaniment").click(); await expect(editor(page)).toContainText(new RegExp(`${track} = chords \\|> ${macro}`)); };
+  await fromChords("Keys", "Piano, held", "PianoVoicing"); await add("Bass", "round bass"); await fromChords("Bass", "Bass, held", "BassRoot");
   // Melody
   await add("Lead", "soft lead"); await clip("Lead").click(); await tab("Notes"); await button("With notes").click();
   await page.getByRole("combobox", { name: "Length", exact: true }).selectOption("1/2");
@@ -156,6 +156,7 @@ test("the steps of the first song lead to a WAV file", async ({ page }) => {
   for (const [i, note] of (["e4", "g4", "d4", "g4", "c4", "e4", "f4", "a4"] as const).entries()) await page.mouse.click(at.x + 46 + i * 88 + 4, at.y + 34 + (127 - key[note] + 0.5) * 13 - await roll.evaluate((e) => e.scrollTop));
   await repeat("4");
   // Sound
+  await page.locator("#volumesBtn").click();
   for (const [name, level] of [["Keys", "-6"], ["Bass", "-3"], ["Lead", "-4"]]) { const db = page.getByRole("spinbutton", { name: `Decibels of ${name}` }); await db.fill(level); await db.press("Enter"); }
   await page.locator('.column[data-channel="Lead"]').click(); await tab("Routing"); await button("Connect Lead to Hall").click();
   await expect(editor(page)).toContainText(/send \{ Hall: /);

@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { midi, recorder, session } from "./core/page.ts";
 import AgentQuestion from "./components/AgentQuestion.vue";
+import AccompanimentDialog from "./components/AccompanimentDialog.vue";
 import AskDialog from "./components/AskDialog.vue";
 import LyricsStrip from "./components/LyricsStrip.vue";
 import LyricsView from "./components/LyricsView.vue";
@@ -87,7 +88,7 @@ onUnmounted(() => { removeEventListener("keydown", keys); media.removeEventListe
     <ScreenTabs v-if="desk.upright" :inert="desk.only" />
     <WelcomeScreen v-if="desk.welcome" />
     <div v-if="store.busy" id="busyOverlay" class="busy" role="status"><div><span class="spinner" />{{ t(state.doing.key, state.doing.values ?? {}) }}</div></div>
-    <SettingsDialog /><ServerDialog /><HistoryDialog /><ExportDialog /><LeftDialog /><AskDialog /><MenuPopup />
+    <SettingsDialog /><ServerDialog /><HistoryDialog /><ExportDialog /><LeftDialog /><AccompanimentDialog /><AskDialog /><MenuPopup />
   </div>
   <HelpPane v-if="desk.help !== null" />
 </template>
