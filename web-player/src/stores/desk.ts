@@ -25,10 +25,10 @@ export const VIEWS = ["sections", "mixer", "definitions", "song"] as const;
 export type View = (typeof VIEWS)[number];
 export interface Entry { label: string; keys?: string; icon?: Icon; off?: boolean; /** Something that is on or off. */ on?: boolean; red?: boolean; run(): void }
 export interface Menu { x: number; y: number; items: (Entry | null)[] }
-export interface Field { name: string; label: string; value: string; kind?: "text" | "number" | "lines"; min?: number; max?: number; options?: { value: string; label: string }[]; groups?: { label: string; options: { value: string; label: string }[] }[] }
+export interface Field { name: string; label: string; value: string; kind?: "text" | "number" | "lines" | /** A number with a button on each side. */ "step"; min?: number; max?: number; /** More about the label. */ hint?: string; /** It cannot be changed here. */ off?: boolean; wide?: boolean; options?: { value: string; label: string }[]; groups?: { label: string; options: { value: string; label: string }[] }[] }
 /** A question with a few answers. `check` gives the reason why they are not good.
  *  With `tells` there is nothing to choose, and it only has the button that closes it. */
-export interface Ask { title: string; text?: string; /** Everything about a plugin. */ plugin?: PluginShown; fields: Field[]; ok: string; red?: boolean; tells?: boolean; /** The page of the manual about it. */ page?: string; /** What the user agrees to, or did. */ terms?: LicenseShown[]; check?(values: Record<string, string>): string | null | Promise<string | null>; done(values: Record<string, string> | null): void }
+export interface Ask { title: string; text?: string; /** Everything about a plugin. */ plugin?: PluginShown; fields: Field[]; ok: string; red?: boolean; /** Large fields for a finger. */ steps?: boolean; tells?: boolean; /** The page of the manual about it. */ page?: string; /** What the user agrees to, or did. */ terms?: LicenseShown[]; check?(values: Record<string, string>): string | null | Promise<string | null>; done(values: Record<string, string> | null): void }
 
 /** A screen of a phone. The editors cover the table there. */
 /** One area at a time. A phone on its side is as wide as some windows, but never as high. */

@@ -16,6 +16,8 @@ Open :icon-mixer: **Mixer** in the middle of the screen. Tracks, groups, buses a
 | **M** | Silences the track |
 | **S** | Plays only this track |
 
+On a low screen, only the effects and sends of each channel scroll. Move them up and down to see the rest.
+
 ## Find the balance {#balance}
 
 1. Turn all faders down.

@@ -36,7 +36,7 @@ Click other pitches at the same time to make a chord. Click a key on the left to
 
 ## See more clearly {#view}
 
-Change how wide the bars are with :icon-less: **Zoom out** and :icon-add: **Zoom in**.
+Change how wide the bars are with :icon-less: **Zoom out** and :icon-add: **Zoom in**. On a phone or tablet, you can also spread or pinch two fingers.
 
 These buttons show or hide something each time you click them.
 

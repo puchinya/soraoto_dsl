@@ -399,6 +399,68 @@ test("the table hides neither a name nor its clips, and an empty audio track tel
   await context.close();
 });
 
+test("the mixer of a low window shows the numbers, mute and solo of every channel", async ({ page }) => {
+  await opened(page); const low = ["A", "B"].map((n) => `track ${n} { sound: SoraotoSynth.ep_keys  effects { Limiter { } Limiter { } Limiter { } }  send { R: -12db  S: -9db } }`).join("\n");
+  await write(page, `title: "Low"\ntempo: 240\n${low}\nbus R { }\nbus S { }\nsection X 1 { A { c4:4 | } }`); await expect(page.locator('[data-clip="X/A"]')).toBeVisible();
+  await page.locator("[data-view=mixer]").first().click();
+  for (const height of [800, 720]) {
+    await page.setViewportSize({ width: 1280, height });
+    await expect.poll(() => page.locator(".mix").evaluate((m) => { const end = m.getBoundingClientRect().top + m.clientHeight + 1; return [...m.querySelectorAll(".ch .db,.ch .ms")].filter((e) => e.getBoundingClientRect().bottom > end).length; }), `1280x${height}`).toBe(0);
+    const rack = page.locator(".ch .rack").first(); await expect(rack).toHaveClass(/goes-on/);
+    await rack.evaluate((e) => { e.scrollTop = e.scrollHeight; }); await expect(rack).not.toHaveClass(/goes-on/); await rack.locator(".sds button").last().click({ trial: true }); await rack.evaluate((e) => { e.scrollTop = 0; });
+  }
+});
+
+test("a finger changes the place, tempo, meter and key in one dialog", async ({ browser, browserName }) => {
+  test.skip(browserName === "firefox", "It cannot pretend to have a finger for a pointer.");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true, locale: "en-US" }), page = await context.newPage();
+  await opened(page); await write(page, `title: "Dialog"\ntempo: 120\nmeter: 4/4\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 4 { A { c4:4 | r:4 | r:4 | r:4 | } }`); await expect(page.locator('[data-clip="X/A"]')).toBeVisible();
+  const dialog = page.locator("dialog.ask"), field = (name: string) => dialog.getByRole("textbox", { name, exact: true }), says = () => page.locator(".cm-content").evaluate((e) => (e as HTMLElement).innerText), button = (name: string) => dialog.getByRole("button", { name, exact: true });
+  for (const [width, height] of [[390, 700], [750, 272], [768, 900]]) {
+    await page.setViewportSize({ width, height });
+    // The bar goes to its new place first.
+    let was = ""; await expect.poll(async () => { const now = JSON.stringify(await page.locator("#lcdBtn").boundingBox()), same = now === was; was = now; return same; }, { intervals: [300] }).toBe(true);
+    // Every part of the bar opens it. All of it is in view, and large enough.
+    for (const part of ["#bar", "#tempo", "#key"]) {
+      const r = (await page.locator(part).boundingBox())!; await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); await expect(dialog).toBeVisible();
+      expect(await dialog.evaluate((d) => [d.scrollHeight - d.clientHeight, d.scrollWidth - d.clientWidth, Math.min(...[...d.querySelectorAll("button,input,select")].map((e) => e.getBoundingClientRect().height))]), `${width}x${height}`).toEqual([0, 0, 44]);
+      await button("Cancel").click(); await expect(dialog).toBeHidden();
+    }
+  }
+  await page.locator("#lcdBtn").click(); await expect(field("Tempo")).toHaveValue("120");
+  // What cannot be is said, and nothing has changed yet.
+  await field("Bar").fill("9"); await button("Change").click(); await expect(dialog.getByRole("alert")).toContainText("from 1 to 4"); await field("Bar").fill("1");
+  await button("More: Bar").click(); await button("More: Bar").click(); await button("More: Beat").click(); await button("More: Tempo").click(); await expect(field("Bar")).toHaveValue("3"); await expect(field("Tempo")).toHaveValue("121"); await expect(page.locator("#tempo")).toHaveValue("120");
+  await dialog.getByRole("combobox", { name: "Key" }).selectOption("G.major"); await button("Change").click(); await expect(dialog).toBeHidden();
+  await expect(page.locator("#tempo")).toHaveValue("121"); await expect(page.locator("#key")).toHaveValue("G.major"); await expect(page.locator("#bar")).toHaveValue("3"); await expect(page.locator("#beat")).toHaveValue("2");
+  // One step back takes both away.
+  await page.locator("#undoBtn").click(); await expect(page.locator("#tempo")).toHaveValue("120"); await expect(page.locator("#key")).toHaveValue("");
+  await context.close();
+});
+
+test("two fingers make the editors and the timeline wider around them", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "Only this browser lets a test use two fingers.");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, hasTouch: true, isMobile: true, locale: "en-US" }), page = await context.newPage();
+  await opened(page); await write(page, `title: "Pinch"\ntempo: 120\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 8 { A { c4:4 | r:4 | r:4 | r:4 | r:4 | r:4 | r:4 | r:4 | } }`); await expect(page.locator('[data-clip="X/A"]')).toBeVisible();
+  const source = await page.locator(".cm-content").evaluate((e) => e.textContent);
+  await page.setViewportSize({ width: 768, height: 1000 }); await page.waitForTimeout(600);
+  const touch = await context.newCDPSession(page), send = (type: "touchStart" | "touchMove" | "touchEnd", ...at: [number, number][]) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+  /** Puts one finger down and then the other, and spreads them. */
+  const spread = async (x: number, y: number, from: number, to: number) => { await send("touchStart", [x - from, y]); await send("touchStart", [x - from, y], [x + from, y]); for (let i = 1; i <= 6; i++) { const d = from + ((to - from) * i) / 6; await send("touchMove", [x - d, y], [x + d, y]); await page.waitForTimeout(30); } await send("touchEnd"); await page.waitForTimeout(150); };
+  const seen = (of: string, head: number, x: number) => page.locator(of).evaluate((e, { head, x }) => { const all = e.firstElementChild!.getBoundingClientRect().width - head, left = e.getBoundingClientRect().left; return { wide: all, part: (x - left - head + e.scrollLeft) / all }; }, { head, x });
+  const check = async (of: string, head: number) => {
+    await page.locator(of).evaluate((e) => { e.scrollLeft = 120; }); await page.waitForTimeout(100); const r = (await page.locator(of).boundingBox())!, x = r.x + r.width * 0.6, y = r.y + Math.min(r.height - 20, 130), was = await seen(of, head, x);
+    await spread(x, y, 40, 80); const now = await seen(of, head, x); expect(now.wide / was.wide, of).toBeGreaterThan(1.8); expect(Math.abs(now.part - was.part) * now.wide, `${of} stays under the fingers`).toBeLessThan(4);
+    await spread(x, y, 80, 40); const back = await seen(of, head, x); expect(back.wide / was.wide, of).toBeLessThan(1.2); expect(Math.abs(back.part - was.part) * back.wide).toBeLessThan(4);
+  };
+  await page.locator('[data-clip="X/A"]').click(); await check(".dock .roll", 46);
+  await page.locator("[data-arrange=timeline]").first().click(); await page.locator(".timeline").evaluate((e) => { e.scrollLeft = 0; });
+  const t = (await page.locator(".timeline").boundingBox())!; await spread(t.x + t.width * 0.6, t.y + 60, 30, 120); await check(".timeline", 132);
+  // No note, clip or place of the song has changed.
+  await page.setViewportSize({ width: 1280, height: 1000 }); await page.locator(".cm-content").waitFor(); expect(await page.locator(".cm-content").evaluate((e) => e.textContent)).toBe(source);
+  await context.close();
+});
+
 test("the menu of a track adds one right after it", async ({ page }) => {
   await opened(page); await write(page, `title: "After"\ntempo: 240\n${["A", "B", "C"].map((n) => `track ${n} { sound: SoraotoSynth.ep_keys }`).join("\n")}\nsection X 1 { A { c4:4 | } }`);
   const names = () => page.locator(".column[data-channel]").evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.channel)); await expect.poll(names).toEqual(expect.arrayContaining(["A", "B", "C"]));

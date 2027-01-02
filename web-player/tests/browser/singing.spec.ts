@@ -125,13 +125,13 @@ test("on a narrow screen", async ({ page }) => {
 
 test("one finger draws, and a second one scrolls", async ({ page }) => {
   await tool(page, "pitch");
-  const finger = (kind: string, id: number, x: number, y: number) => roll(page).evaluate((e, [kind, id, x, y]) => { e.dispatchEvent(new PointerEvent(`pointer${kind}`, { pointerId: id as number, pointerType: "touch", clientX: x as number, clientY: y as number, bubbles: true, cancelable: true })); }, [kind, id, x, y] as const);
+  const touch = await page.context().newCDPSession(page), send = (type: "touchStart" | "touchMove" | "touchEnd", ...at: [number, number][]) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
   const top = () => roll(page).evaluate((e) => e.scrollTop), before = await top(), a = await spot(page, 0.1, 60), b = await spot(page, 0.4, 62), source = await text(page);
-  await finger("down", 11, a.x, a.y); await finger("move", 11, b.x, b.y); await finger("down", 12, a.x + 60, a.y);
-  await finger("move", 11, b.x, b.y - 40); await finger("move", 12, a.x + 60, a.y - 40); await finger("up", 11, b.x, b.y - 40); await finger("up", 12, a.x + 60, a.y - 40);
+  await send("touchStart", [a.x, a.y]); await send("touchMove", [b.x, b.y]); await send("touchStart", [b.x, b.y], [b.x + 60, b.y]);
+  await send("touchMove", [b.x, b.y - 40], [b.x + 60, b.y - 40]); await send("touchEnd");
   expect(await top()).toBe(before + 40); expect(await text(page)).toBe(source);
   const c = await spot(page, 0.05, 60), d = await spot(page, 0.48, 62);
-  await finger("down", 13, c.x, c.y); await finger("move", 13, d.x, d.y); await finger("up", 13, d.x, d.y);
+  await send("touchStart", [c.x, c.y]); await send("touchMove", [d.x, d.y]); await send("touchEnd");
   await has(page, /c4:2 ?\{ pitch_curve: curve/);
 });
 
