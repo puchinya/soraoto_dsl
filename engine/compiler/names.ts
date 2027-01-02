@@ -3,8 +3,9 @@ import type * as A from "./ast.ts";
 import { hint, Mistake, Report } from "./diagnostics.ts";
 import { parse } from "./parser.ts";
 import { STANDARD } from "./library.ts";
+import { FUNCTIONS } from "./functions.ts";
 import { OPERATORS } from "./macros.ts";
-import { type Binding, FUNCTIONS, isBinding, lookup, type Module, type Scope, type Value } from "./values.ts";
+import { type Binding, isBinding, lookup, type Module, type Scope, type Value } from "./values.ts";
 
 export interface Program { entry: Module; file: A.File; reports: Report[]; sections: Map<string, SectionModel>; /** `let` and macros that something uses. */ used: Set<object> }
 

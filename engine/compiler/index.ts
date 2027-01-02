@@ -4,11 +4,12 @@ import { barsAt, clipOf, compOf, type FindAudio, type PlacedClip, positionInSong
 import { between, curveBars, type Piece, pieces, placed, valueAt } from "./automation.ts";
 import type { Catalog, CatalogEntry } from "./catalog.ts";
 import { keyOf, moved, movedChord, SCALE_NAMES } from "./chords.ts";
+import { evaluate } from "./convert.ts";
 import { type Diagnostic, hint } from "./diagnostics.ts";
 import type { ChordItem, Item, KeyContext, NoteItem } from "./events.ts";
 import { humanized } from "./library.ts";
 import { align } from "./lyrics.ts";
-import { pipe, pipeline } from "./macros.ts";
+import { pipeline } from "./macros.ts";
 import { bits, hertz, MASTER, Mixer, type MixTrack, outputs } from "./mix.ts";
 import { load, type PartModel, type SectionModel } from "./names.ts";
 import { BARS, chordBars, EVENTS, expand, type Expanded, harmony, length, LEVELS, linked, type Playing } from "./notes.ts";
@@ -16,7 +17,7 @@ import { attributes, checked, clipped, control, ornaments, perform, type Player,
 import { least, type Ratio, ratio, ZERO } from "./ratio.ts";
 import { INFO, INFO_BYTES } from "./song.ts";
 import type { Channel, Control, Family, Lyric, PlayedSection, Segment, Song, Track } from "./song.ts";
-import { attempt, type Context, describe, evaluate, fail, plain, type Place, type Scope, type Value } from "./values.ts";
+import { attempt, type Context, describe, fail, plain, type Place, type Scope, type Value } from "./values.ts";
 
 export type * from "./song.ts";
 export type { Diagnostic } from "./diagnostics.ts";
@@ -44,7 +45,7 @@ interface Play extends Playing { transpose: number; verse: number; start: Ratio;
  */
 export function compile(source: string, options: Options): { song: Song; diagnostics: Diagnostic[] } {
   const program = load(source, options.uri ?? "song.soraoto", options.read), { entry, file, sections, used } = program, { scope, report } = entry;
-  const context: Context = { pipe, made: 0, group: 0 }, reports = new Map(program.reports.map((r) => [r.file, r]));
+  const context: Context = { made: 0, group: 0 }, reports = new Map(program.reports.map((r) => [r.file, r]));
   const span = (at: A.Span) => ({ file: entry.uri, from: at.from, to: at.to }), say = (code: Parameters<typeof report.add>[0], message: string, at: A.Span, severity?: "warning") => report.add(code, message, at.from, at.to, severity);
   const song: Song = { title: "", info: {}, sampleRate: 48000, bitDepth: 24, tuning: 440, start: ZERO, end: ZERO, sections: [], tempo: [], meters: [], keys: [], chords: [], tracks: [], channels: [], renders: [] };
 
@@ -219,9 +220,12 @@ export function compile(source: string, options: Options): { song: Song; diagnos
     const { family, options } = player(t), channel = t.shared ?? (t.channel?.sound ? t.name : undefined);
     tracks.set(t.name, { name: t.name, ...(channel && { channel }), shared: !!t.shared, family, options, events: [], controls: [], clips: [], comps: [], sources: [span(t.node)], tails: new Set(), voices: new Map(), player: { family, options, hands: new Map() } });
   }
+  /** The chord right after each section, in the key of its own section. */
+  const afters = new Map(all.map((p, i) => { const q = all[i + 1], c = q?.chords[0]; return [p, c && !c.at.n ? transposed(c, q.transpose) : undefined] as const; }));
   for (const p of [...all, ...checks]) {
-    const { transpose } = p;
-    context.place = place(p, p.check ? lead(p) : song.start, key && moved(key, transpose));
+    const { transpose } = p, after = afters.get(p);
+    const here = place(p, p.check ? lead(p) : song.start, key && moved(key, transpose));
+    context.place = here;
     for (const { part, track, expanded } of p.parts) attempt(scope, part.node, () => {
       const t = tracks.get(track.name)!, controls: Player["controls"] = new Map();
       const silent = (s: Scope, at: A.Span) => { if (track.sounds) fail(s, at, "place", `${track.name} has a sound:, so it cannot play audio. Give the audio a track without one`); };
@@ -235,9 +239,16 @@ export function compile(source: string, options: Options): { song: Song; diagnos
         const c = control(o.item, t.family), list = c && curve(p, name, c.kind === "norm", (v, s, at) => checked(c.kind, o.item, v, s, at) as Setting);
         if (list) controls.set(o.item, list);
       }
-      let items: Item[] = transpose ? expanded.items.map((i) => (i.kind === "chord" ? { ...i, chord: movedChord(i.chord, transpose), ...(i.previous && { previous: movedChord(i.previous, transpose) }), ...(i.next && { next: movedChord(i.next, transpose) }) } : i.kind === "note" ? shifted(i, transpose) : i)) : expanded.items;
-      items = pipeline(items, expanded.stages, context);
-      items = pipeline(items, track.apply, context, expanded.stages.length);
+      let items: Item[] = transpose ? expanded.items.map((i) => (i.kind === "chord" ? transposed(i, transpose) : i.kind === "note" ? shifted(i, transpose) : i)) : expanded.items;
+      // The macros of the chords themselves see only their own section. The ones of the part see the chord after it.
+      const { stages, inner = 0 } = expanded;
+      context.place = here;
+      items = pipeline(items, stages.slice(0, inner), context);
+      context.place = { ...here, ...(after && { after }) };
+      const last = items.at(-1);
+      if (after && last?.kind === "chord") items = [...items.slice(0, -1), { ...last, next: after.chord }];
+      items = pipeline(items, stages.slice(inner), context, inner);
+      items = pipeline(items, track.apply, context, stages.length).filter((i) => !i.ahead);
       if (items.some((i) => i.kind !== "note")) return fail(p.model.scope, part.node.value, "type", "Chords make no sound. Add a macro, like |> PianoVoicing(range: c3..c5)");
       let notes = ornaments(items as NoteItem[], context);
       if (track.humanize) { const { timing, velocity, seed } = track.humanize; notes = notes.map((n) => humanized(n, timing, velocity, seed, context)); }
@@ -359,10 +370,12 @@ function ordered(list: Control[]): Control[] {
   }
   return out;
 }
+/** A chord event in another key. */
+const transposed = (i: ChordItem, by: number): ChordItem => ({ ...i, chord: movedChord(i.chord, by), ...(i.previous && { previous: movedChord(i.previous, by) }), ...(i.next && { next: movedChord(i.next, by) }) });
 function shifted(i: NoteItem, by: number): NoteItem {
   if (i.pitch === undefined) return i;
   const { fret } = i.attributes;
-  return { ...i, pitch: i.pitch + by, ...(i.grace && { grace: i.grace.map((p) => p + by) }), ...(fret !== undefined && { attributes: { ...i.attributes, fret: (fret as number) + by } }) };
+  return { ...i, pitch: i.pitch + by, ...(i.harmony && { harmony: movedChord(i.harmony, by) }), ...(i.grace && { grace: i.grace.map((p) => p + by) }), ...(fret !== undefined && { attributes: { ...i.attributes, fret: (fret as number) + by } }) };
 }
 const strength = (v: Value, scope: Scope, at: A.Span): number => {
   const n = v.t === "name" && Object.hasOwn(LEVELS, v.v) ? LEVELS[v.v] : plain(v);

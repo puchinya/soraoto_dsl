@@ -45,6 +45,7 @@ section A 4 {
 | `curve { … }` | 値の動き | オートメーションの`Lead.gain: $名前`、ノートの`pitch_curve` |
 | `effects { … }` | エフェクトの並び | `effects { }`の中 |
 | `SoraotoSynth.ep_keys { … }` | パラメータを決めた音源やエフェクト | `sound:`、`effects { }`の中 |
+| `{ let … return … }` | [計算](lang-let.md#block) | 設定、引数、式の中 |
 | それ以外 | 値か計算 | 設定、引数、式の中 |
 
 ノート、ドラム、コードの断片は、`|> Transpose(5st)`のように、Macroを通した結果にも名前を付けられます。
@@ -55,6 +56,30 @@ section A 4 {
 - `= a2`のように既定値を決めた引数は、省けます。
 - 引数を決めた`let`は、必ず`( )`を付けて使います。
 - ノートの断片の中の`$top:2`のように、引数のピッチには、長さや記号を付けられます。
+
+## 途中の値に名前を付ける {#block}
+
+計算が長いときは、`{ }`の中に`let`を並べ、最後に`return`で値を返します。
+
+```soraoto example=lang-let-block
+title: "計算のlet"
+tempo: 92
+key: C.major
+
+let middle($low, $high) = {
+  let width = $high - $low
+  return $low + $width / 2
+}
+
+track Pad { sound: SoraotoSynth.warm_pad  gain: $middle(-12db, -4db) }
+section A 2 {
+  Pad { @1 [c4 e4 g4] | [f3 a3 c4] | }
+}
+```
+
+聞こえ方: パッドが、−12dBと−4dBの真ん中の、−8dBで鳴ります。
+
+`{`のすぐ後が`let`のときだけ、計算になります。ほかの`{ … }`は、ノートの断片です。
 
 ## 断片の中と外 {#inside}
 

@@ -17,6 +17,8 @@ return $input |> map |$n, $i| {
 
 並びは、いつも時刻の順です。演算が始まりを変えると、並べ直します。
 
+[普通の並び](lang-streams.md#lists)に使える演算もあります。
+
 ## 一覧 {#list}
 
 | 演算 | 働き |
@@ -33,6 +35,11 @@ return $input |> map |$n, $i| {
 | [`fold`](lang-streams.md#fold) | 全体から、1つの値を作る |
 | [`scan`](lang-streams.md#scan) | `fold`の途中の値を、並びにする |
 | [`sort_within_time`](lang-streams.md#sort-within-time) | 同時に始まるものの順番を決める |
+| [`count`、`sum`](lang-streams.md#count) | 数える、合計する |
+| [`sort`、`min_by`](lang-streams.md#sort) | 小さい順に並べる、一番小さいものを選ぶ |
+| [`rotate`、`unique`](lang-streams.md#rotate) | 先頭を後ろへ回す、同じものを除く |
+| [`hits`](lang-streams.md#hits) | コードやノートに、文字で書いたリズムを当てる |
+| [`ahead`](lang-streams.md#ahead) | 次のセクションのコードも使えるようにする |
 
 ## 例 {#example}
 
@@ -176,6 +183,112 @@ return $input |> sort_within_time |$n| { $n.pitch } |> group_by_time |> flat_map
 ```
 
 同時に始まるものを、`{ }`の値が小さい順に並べます。時刻の順は変えません。例では、和音の一番低い音だけを残しています。
+
+## `count`、`sum` {#count}
+
+```macro
+let count = $input |> count
+let middle = ($input |> map |$n| { $n.velocity } |> sum) / $count
+return $input |> map |$n| { $n with { velocity: lerp($middle, $n.velocity, 0.5) } }
+```
+
+`count`は数を、`sum`は合計を返します。`sum`は、数、長さ、半音など、`+`で足せる値に使います。空の並びの`sum`は、エラーになります。
+
+## `sort`、`min_by` {#sort}
+
+```macro
+let lowest = $input |> min_by |$n| { $n.pitch }
+let strong = $input |> sort |$n| { -$n.velocity } |> take(3)
+return $input |> filter |$n| { $n.pitch == $lowest.pitch || $n.velocity >= $strong[2].velocity }
+```
+
+例では、一番低い音と、強いほうから3つの音を残しています。
+
+`sort`は、小さい順に並べた並びを返します。`{ }`を書くと、その値の順にします。大きい順にするには、`sort |$x| { -$x }`と書きます。
+
+`min_by`は、`{ }`の値が一番小さいものを1つ返します。同じなら先のもの、空の並びなら`null`です。
+
+`{ }`が`[1, 5]`のような並びを返すと、先頭から順に比べます。1つ目が同じときだけ、2つ目で決まります。
+
+## `rotate`、`unique` {#rotate}
+
+```macro
+let steps = [0st, 4st, 7st, 0st] |> unique |> rotate(1)
+return $input |> map |$n, $i| { $n with { pitch: $n.pitch + $steps[$i % 3] } }
+```
+
+`rotate`は、先頭の、引数`by`個を後ろへ回します。`[0st, 4st, 7st]`は`[4st, 7st, 0st]`になります。`unique`は、同じ値の2つ目からを除きます。
+
+## `hits` {#hits}
+
+```macro
+return $input |> hits("a~b.a~~.", letters: "ab", cell: 1/8) |> flat_map |$h| {
+  let low = $h.items |> min_by |$n| { $n.pitch }
+  let played = if $h.letter == "a" { $h.items |> take(8) } else { [$low] }
+  return $played |> map |$n| { $n with { time: $h.time  duration: $h.duration } }
+}
+```
+
+文字で書いたリズムを、コードかノートに当てはめます。文字が鳴るたびに、[Hit](lang-events.md#hit)を1つ作ります。文字の意味は、その後の`{ }`で決めます。例では、`a`で和音の全部、`b`で一番低い音を鳴らします。
+
+| 引数 | 働き |
+|---|---|
+| `rhythm` | リズム。下の記号を使う |
+| `letters` | リズムに使える文字 |
+| `cell` | 1文字の長さ。書かないと`1/8` |
+
+| 記号 | 意味 |
+|---|---|
+| `.` | 休み |
+| `~` | 前の文字を延ばす |
+| `>` | 次の文字を強くする。長さに数えない |
+| `^` | 次の文字で、次のコードを先に鳴らす。長さに数えない |
+
+- リズムは、ちょうど1小節か、その整数倍にします。セクションの終わりまでくり返します。
+- 同時に始まるものは、まとめて1つの`items`になります。
+- 延ばしている途中でコードが変わると、そこから新しいHitになります。
+- `^`は、延ばし終わりまでに次のコードが始まるときだけ働きます。
+
+## `ahead` {#ahead}
+
+```soraoto example=lang-streams-ahead
+title: "次のコードを先に"
+tempo: 100
+key: C.major
+
+macro Push($input: Chords) -> Notes {
+  return $input |> ahead |> hits("a~~~~~~^a", letters: "a") |> map |$h| {
+    note(above(root($h.items[0]), c3), $h.time, $h.duration)
+  }
+}
+
+track Bass { sound: SoraotoSynth.finger_bass }
+section A 2 {
+  chords { C | G | }
+  Bass = chords |> Push()
+}
+section B 2 {
+  chords { Am | F | }
+  Bass = chords |> Push()
+}
+```
+
+聞こえ方: ベースが、どの小節の終わりでも、次のコードの音を先に鳴らします。Aの終わりでは、BのAmの音になります。
+
+コードの並びに使います。次に演奏するセクションの最初のコードを、終わりに足します。セクションの最後の`^`で、次のセクションのコードを先に鳴らせます。
+
+足したコードは、`hits`だけが使います。足したコードから作ったノートも、そのままでは鳴りません。次のセクションがないときや、コードで始まらないときは、何も足しません。
+
+## 普通の並び {#lists}
+
+`[1, 2, 3]`のような並びには、`map`、`filter`、`flat_map`、`take`、`drop`、`fold`、`scan`、`count`、`sum`、`rotate`、`sort`、`unique`、`min_by`が使えます。結果も並びになります。`fold`、`count`、`sum`、`min_by`は、1つの値を返します。
+
+`0..4 |> map |$i| { … }`のように、整数の範囲も使えます。`0..4`は、`[0, 1, 2, 3]`と同じです。
+
+```macro
+let copies = 0..3 |> map |$i| { $i * 12st }
+return $input |> flat_map |$n| { $copies |> map |$up| { $n with { pitch: $n.pitch + $up } } }
+```
 
 ## エラーになる場合 {#mistakes}
 

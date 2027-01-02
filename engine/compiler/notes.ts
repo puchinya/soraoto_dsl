@@ -3,13 +3,14 @@
 import type * as A from "./ast.ts";
 import { type PlacedClip, type PlacedComp, positionOf, takesOf } from "./audio.ts";
 import { parseChord, voiced } from "./chords.ts";
+import { evaluate, reference } from "./convert.ts";
 import { type Chord, type ChordItem, type Item, type KeyContext, type NoteItem, type Source, type Step, toneOf } from "./events.ts";
 import { EventId } from "./ids.ts";
 import { bass } from "./library.ts";
 import { pipeline } from "./macros.ts";
 import type { PartModel, SectionModel } from "./names.ts";
 import { multiple, noteLength, ONE, Ratio, ratio, ZERO } from "./ratio.ts";
-import { attempt, type Content, type Context, describe, evaluate, fail, letter, reference, type Scope } from "./values.ts";
+import { attempt, type Content, type Context, describe, fail, letter, type Scope } from "./values.ts";
 
 export const LEVELS: Record<string, number> = { pp: 0.2, p: 0.35, mp: 0.5, mf: 0.65, f: 0.85, ff: 1 };
 const DRUMS: Record<string, number> = { x: 0.8, X: 1, g: 0.35, o: 0.8, c: 0.8, r: 0.75, f: 0.8 };
@@ -41,7 +42,7 @@ export interface PartContext extends Playing {
   /** The strength that `dynamics` sets at a time, if the section has it. */
   dynamics?: (at: Ratio) => number;
 }
-export interface Expanded { items: Item[]; stages: Stages; /** How long before the section the pickup begins. */ lead: Ratio; voices: string[]; /** Audio at its place in the section. */ clips: PlacedClip[]; comps: PlacedComp[]; /** Whether audio is written, also with errors. */ audio: boolean }
+export interface Expanded { items: Item[]; stages: Stages; /** How many of the stages belong to the chords themselves. */ inner?: number; /** How long before the section the pickup begins. */ lead: Ratio; voices: string[]; /** Audio at its place in the section. */ clips: PlacedClip[]; comps: PlacedComp[]; /** Whether audio is written, also with errors. */ audio: boolean }
 export type Stages = { stage: A.Stage | A.Call; scope: Scope }[];
 
 /** What the bars of a pattern share. */
@@ -556,7 +557,7 @@ export function chordBars(p: Playing): number {
 /** Step 1 of a part: everything written, as events. Macros that belong to the part come back as stages. */
 export function expand(part: PartModel, c: PartContext): Expanded {
   const w = written(part, c.model, c);
-  if (w.chords) return { items: linked(w.chords.items), stages: [...w.chords.stages, ...w.stages], lead: ZERO, voices: [""], clips: [], comps: [], audio: false };
+  if (w.chords) return { items: linked(w.chords.items), stages: [...w.chords.stages, ...w.stages], inner: w.chords.stages.length, lead: ZERO, voices: [""], clips: [], comps: [], audio: false };
   const { pattern, model } = w.bars!, { scope } = model, { report } = scope.module, outer = head(pattern, { scope, home: {}, made: made(c.model) }, c.context);
   const voices = pattern.items.filter((i) => i.kind === "voice"), items: Item[] = [], names: string[] = [], clips: PlacedClip[] = [], comps: PlacedComp[] = [];
   let audio = false;

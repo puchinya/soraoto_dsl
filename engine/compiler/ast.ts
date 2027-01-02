@@ -71,7 +71,7 @@ export type Strip = Span & { kind: "bus" | "instrument"; name: Word; items: MixI
 export type TypeName = Span & { name: Word; of?: TypeName };
 export type Parameter = Span & { name: Word; type?: TypeName; default?: Expr };
 export type Piped<T> = Span & { kind: "piped"; of: T; stages: Call[] };
-export type LetValue = Value | Piped<Pattern> | Piped<Chords> | Lyrics | Curve | Effects;
+export type LetValue = Value | Block | Piped<Pattern> | Piped<Chords> | Lyrics | Curve | Effects;
 /** `sort` is the word before the braces: `notes`, `drums`, `chords`, `lyrics`, `curve` or `effects`. */
 export type Let = Span & { kind: "let"; name: Word; parameters?: Parameter[]; sort?: string; value: LetValue };
 export type Macro = Span & { kind: "macro"; name: Word; parameters: Parameter[]; type: TypeName; body: Block };

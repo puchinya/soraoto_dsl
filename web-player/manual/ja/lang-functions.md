@@ -92,8 +92,52 @@ section A 4 {
 | `seventh(ctx)`、`ninth(ctx)` | 7度、9度 |
 | `tone(ctx, n)` | コードの`n`番目の音。1から数える |
 | `degree(ctx, n)` | 曲のキーの`n`番目の音。1から数える。曲に`key`が要る |
+| `tones(ctx)` | コードの音の並び。1つずつに[項目](lang-events.md#tone)がある |
 
-結果は、オクターブのない音です。`root($c) == degree($c, 5)`のように、比べるために使います。コードにない音を求めると、エラーになります。
+`tones`のほかの結果は、オクターブのない音です。`root($c) == degree($c, 5)`のように、比べるために使います。コードにない音を求めると、エラーになります。
+
+## ピッチを選ぶ {#pitches}
+
+`tone`には、`tones`の1つか、`root($c)`のようなオクターブのない音を渡します。
+
+| 関数 | 結果 |
+|---|---|
+| `pitch_class(pitch)` | ピッチから、オクターブを除いた音 |
+| `above(tone, pitch)` | `pitch`から上で、一番近い`tone`。`pitch`も含む |
+| `below(tone, pitch)` | `pitch`から下で、一番近い`tone`。`pitch`も含む |
+| `near(tone, pitch, range)` | `pitch`に一番近い`tone`。同じ近さなら低いほう |
+| `stack(tones, from)` | 音の並びを、`from`から上へ順に積んだピッチの並び |
+
+`near`の`range`には、`c3..c5`のような範囲を渡します。両端も含みます。範囲の中になければ`null`になります。範囲は省けます。
+
+## ノートを作る {#notes}
+
+| 関数 | 結果 |
+|---|---|
+| `note(pitch, time, duration, velocity, chord, string, fret)` | 新しいノート |
+| `steps(start, end, by)` | `start`から`end`の前まで、`by`ごとの場所の並び |
+
+`note`は、`map`か`flat_map`の中で返すと鳴ります。`velocity`から後は省けます。省いたときの`velocity`は0.8です。
+
+- `chord`にコードを渡すと、後から[`chord`と`degree`](lang-events.md#note)で、どのコードの何度の音かを調べられます。
+- `string`と`fret`は、ギターの弦とフレットです。両方書くか、両方省きます。
+
+## ギターの押さえ方 {#fingerings}
+
+| 関数 | 結果 |
+|---|---|
+| `fingerings(ctx, tuning, frets, span, open, gaps, bass)` | コードを鳴らせる押さえ方の並び |
+
+| 引数 | 働き | 省いたとき |
+|---|---|---|
+| `tuning` | 開放弦のピッチ。1弦から順に、`[e4, b3, g3, d3, a2, e2]`のように書く | 省けない |
+| `frets` | 使う一番高いフレット | `12` |
+| `span` | 押さえるフレットの幅 | `4` |
+| `open` | 開放弦を使う | `true` |
+| `gaps` | 鳴る弦の間に、鳴らさない弦があってもよい | `true` |
+| `bass` | 一番低い弦で、コードの一番低い音を鳴らすものだけにする | `false` |
+
+候補は数百になることがあります。`min_by`で、弾きやすいものを1つ選びます。項目は、[押さえ方の項目](lang-events.md#shape)にあります。
 
 ## ボイシング {#voicings}
 

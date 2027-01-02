@@ -14,6 +14,8 @@ interface Base {
   duration: Ratio;
   sources: Source[];
   made: readonly Step[];
+  /** It belongs to the section after this one, and only `hits` may use it. */
+  ahead?: true;
 }
 /** A value over the length of a note, `at` from 0 to 1. Pitches are in semitones from the note. */
 export type NoteCurve = { at: number; value: number; ease: Ease }[];
@@ -33,6 +35,8 @@ export interface NoteItem extends Base {
   cell?: string;
   /** Notes that belong together: one chord is one lyric slot. */
   chord: number;
+  /** The chord that a macro made it from. */
+  harmony?: Chord;
   /** May go on after the end of the section. */
   free?: boolean;
 }

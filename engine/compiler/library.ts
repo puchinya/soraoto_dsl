@@ -4,7 +4,7 @@ import { type Chord, type ChordItem, inOrder, type Item, type NoteItem, toneOf }
 import { type EventId, random } from "./ids.ts";
 import { derive } from "./macros.ts";
 import { decimal, least, offset, type Ratio, ratio, ticks, weight, ZERO } from "./ratio.ts";
-import { conform, type Context, evaluate, fail, float, int, octave, pitch, type Scope, type Value } from "./values.ts";
+import { conform, type Context, fail, float, int, octave, pitch, type Scope, type Value } from "./values.ts";
 import { hint } from "./diagnostics.ts";
 
 /** `least` may be written, `above` may not. Both narrow the type. */
@@ -35,15 +35,15 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x)), wrap = (n: number) => 
 const PITCHES: Record<string, string> = { Range: "Pitch", List: "Pitch" };
 
 /** Runs a standard macro. */
-export function standard(macro: string, items: Item[], args: A.Argument[], stage: A.Span, scope: Scope, context: Context): Item[] {
+export function standard(macro: string, items: Item[], args: A.Argument[], given: Value[], stage: A.Span, scope: Scope, context: Context): Item[] {
   const { from, parameters } = STANDARD[macro], values: Record<string, Value> = {}, places: Record<string, A.Span> = {};
   if (items.some((i) => i.kind !== (from === "notes" ? "note" : "chord"))) return fail(scope, stage, "type", `${macro} needs ${from}`);
   let next = 0;
-  for (const arg of args) {
+  for (const [i, arg] of args.entries()) {
     const p = arg.name ? parameters.find((p) => p.name === arg.name!.text) : parameters[next++];
     if (!p) return fail(scope, arg, "arguments", arg.name ? `${macro} has no ${arg.name.text}${hint(arg.name.text, parameters.map((p) => p.name))}` : `${macro} takes ${parameters.length} arguments`);
     if (values[p.name]) return fail(scope, arg, "arguments", `${macro} has ${p.name} already`);
-    const v = evaluate(arg.value, scope, context);
+    const v = given[i];
     places[p.name] = arg.value;
     if (Array.isArray(p.type)) { if (v.t !== "name" || !p.type.includes(v.v)) return fail(scope, arg.value, "type", `${p.name} is one of ${p.type.join(", ")}`); values[p.name] = v; } else if (p.type === "Time or BeatDuration" && v.t === "unit" && v.unit === "s") values[p.name] = v;
     else if (v.t === "null" && p.default?.t === "null") values[p.name] = v;
@@ -60,7 +60,7 @@ export function standard(macro: string, items: Item[], args: A.Argument[], stage
   const place = context.place!, notes = items as NoteItem[], chords = items as ChordItem[];
 
   /** A note that comes from `from`. */
-  const note = (from: Item, id: EventId, start: Ratio, duration: Ratio, pitch: number, velocity: number, group: number, attributes: Record<string, unknown> = {}): NoteItem => ({ kind: "note", id, at: start, duration, pitch, velocity, voice: "", attributes, chord: group, sources: from.sources, made: from.made });
+  const note = (from: Item, id: EventId, start: Ratio, duration: Ratio, pitch: number, velocity: number, group: number, attributes: Record<string, unknown> = {}): NoteItem => ({ kind: "note", id, at: start, duration, pitch, velocity, voice: "", attributes, chord: group, sources: from.sources, made: from.made, ...(from.kind === "chord" && { harmony: from.chord }), ...(from.ahead && { ahead: true }) });
 
   switch (macro) {
     case "Humanize": {

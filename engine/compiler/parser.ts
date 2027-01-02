@@ -532,6 +532,7 @@ class Parser {
     if (sort === "curve") return this.curve();
     if (sort === "effects") return this.effects();
     if (sort === "chords") return { kind: "piped", of: this.chords(), stages: this.stages(), from, to: this.p };
+    if (!sort && this.letBlock()) return this.body();
     if (sort || this.at("{")) return { kind: "piped", of: this.pattern(), stages: this.stages(), from, to: this.p };
     const { re } = terminal.PATH;
     if (this.test(re, from) && this.at("{", this.next(re.lastIndex))) return this.component(this.atom("path", "PATH"));
@@ -566,6 +567,8 @@ class Parser {
     this.must("->");
     return { kind: "macro", name, parameters, type: this.type(), body: this.body(true), from, to: this.p };
   }
+  /** Whether a `{` with a `let` comes, which no pattern begins with. */
+  letBlock() { const { p } = this, yes = this.sign("{") && this.at("let"); this.p = p; return yes; }
   /** block. A macro always needs `return`. */
   body(macro = false): A.Block {
     const from = this.next(), lets: A.Let[] = [];

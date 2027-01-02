@@ -1,11 +1,13 @@
 // Values that change over a section (spec §47), and the types of parameters.
 import type * as A from "./ast.ts";
 import type { CatalogParameter } from "./catalog.ts";
+import { evaluate } from "./convert.ts";
 import type { Ease } from "./events.ts";
+import { EASES } from "./functions.ts";
 import { unitOf } from "./notes.ts";
 import { multiple, ONE, type Ratio, ratio, ZERO } from "./ratio.ts";
 import type { Level, Segment } from "./song.ts";
-import { attempt, type Context, describe, EASES, evaluate, fail, plain, type Scope, type Value } from "./values.ts";
+import { attempt, type Context, describe, fail, plain, type Scope, type Value } from "./values.ts";
 
 /** Part of a curve in beats from its start. Without a value it is the one of the track. */
 export interface Piece<T> { from: Ratio; to: Ratio; a?: T; b?: T; ease: Ease }

@@ -139,7 +139,7 @@ section A 4 {
 
 ## 6. コードから演奏を作る {#chords}
 
-最初の引数を`Chords`にすると、コード進行を受け取れます。ノートにするには、中で標準のMacroを使います。
+最初の引数を`Chords`にすると、コード進行を受け取れます。中で標準のMacroを使うと、簡単にノートにできます。
 
 ```soraoto example=make-macro-chords
 title: "Macroを作る 6"
@@ -160,6 +160,53 @@ section A 4 {
 ```
 
 聞こえ方: 小節の頭と、2拍目の裏に、短い和音が鳴ります。
+
+## 7. コードの音から、自分で組み立てる {#build}
+
+`tones`でコードの音を取り出し、`note`でノートを作ります。`hits`を使うと、リズムを文字で書けます。
+
+```soraoto example=make-macro-build
+title: "Macroを作る 7"
+tempo: 96
+key: C.major
+
+let wide($c, $low) = {
+  let all = tones($c)
+  let root = above(root($c), $low)
+  return [$root] + stack($all |> drop(1), $root + 12st)
+}
+macro Wide($input: Chords, $low: Pitch = c3) -> Notes {
+  return $input |> ahead |> flat_map |$c| {
+    $wide($c, $low) |> map |$p| { note($p, $c.time, $c.duration, chord: $c) }
+  }
+}
+macro Pattern($input: Notes, $rhythm: String) -> Notes {
+  return $input |> hits($rhythm, letters: "bc") |> flat_map |$h| {
+    let level = if $h.accent { 0.9 } else { 0.6 }
+    return $h.items
+      |> filter |$n| { ($n.degree == 1) == ($h.letter == "b") }
+      |> map |$n| { $n with { time: $h.time  duration: $h.duration  velocity: $level } }
+  }
+}
+
+track Keys { sound: SoraotoSynth.ep_keys }
+section A 4 {
+  chords { Cmaj7 | Am7 | Dm7 | G7 | }
+  Keys = chords |> Wide() |> Pattern("b~c~b~^c~")
+}
+section B 2 {
+  chords { Fmaj7 | C | }
+  Keys = chords |> Wide() |> Pattern(">b~~~>c~~~")
+}
+```
+
+聞こえ方: 低いルートと、その上の和音が、交互に鳴ります。和音は、小節の最後で次のコードに早めに変わります。
+
+- `let`の`{ }`に途中の計算を並べると、1つの関数のように使えます。
+- `stack`は、音を下から順に積みます。
+- `chord: $c`を付けておくと、後のMacroが`$n.degree`で、コードの何度の音かを調べられます。
+- `hits`の`b`と`c`の意味は、このMacroが決めたものです。`^`は、次のコードを先に鳴らします。
+- `ahead`があるので、Aの最後の音は、Bの最初のコードになります。
 
 ## うまく動かないとき {#trouble}
 

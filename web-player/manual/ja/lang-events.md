@@ -45,9 +45,12 @@ section A 4 {
 | `lane` | ドラムの種類。`Kick`など。ドラムでなければ`null` | |
 | `voice` | 声部の名前。なければ`""` | |
 | `string`、`fret`、`technique` | ギターなどの、弦、フレット、奏法 | |
+| `chord` | Macroがそのノートを作ったコード。なければ`null` | |
+| `degree` | `chord`の何度の音か。ルートは1。コードの音でなければ`null` | |
 | `id` | ノートを見分ける値。[`rand`の`key`](lang-functions.md#random)に使う | |
 
 - `gate`から後の項目は、ノートに書いていなければ`null`です。`$n.gate == null`で調べられます。ただし、`lane`、`voice`、`id`は表のとおりです。
+- 標準のMacroがコードから作ったノートにも、`chord`と`degree`があります。ピッチを変えると、`degree`も変わります。
 - 名前は、`$n.lane == Hat`のように、そのまま書いて比べます。
 - `expression`、`pressure`、`timbre`は、音源が対応しているときだけ、音が変わります。
 - `'`と`>`は、Macroに渡る前に、長さとベロシティに反映しています。`articulation`を後から変えても、長さとベロシティは変わりません。
@@ -70,7 +73,43 @@ section A 4 {
 `previous`、`next`、`chord`からは、`$c.next.symbol`のように、`symbol`、`root`、`bass`、`pitch_class_mask`を取り出せます。
 
 > [!CAUTION]
-> 最初のコードの`previous`と、最後のコードの`next`は、`null`です。`null`から項目は取り出せません。先に、`$c.index == 0 ||`のように分けます。
+> 最初のコードの`previous`は、`null`です。`null`から項目は取り出せません。先に、`$c.index == 0 ||`のように分けます。
+
+セクションの最後のコードの`next`は、次に演奏するセクションの最初のコードです。次のセクションがないときや、コードで始まらないときは`null`なので、`$c.next == null`で調べます。`chords { }`に掛けるMacroと、断片に掛けるMacroでは、いつも`null`です。
+
+## コードの音 {#tone}
+
+[`tones`](lang-functions.md#chords)が返す並びの、1つずつの項目です。
+
+| 項目 | 中身 |
+|---|---|
+| `degree` | 度数。ルートは1、3度は3 |
+| `alteration` | 長音階の音からのずれ。短3度は−1 |
+| `semitones` | ルートからの半音の数。`4st`など |
+| `pitch_class` | オクターブのない音 |
+
+## Hit {#hit}
+
+[`hits`](lang-streams.md#hits)が作る、1回ごとの鳴らし方です。
+
+| 項目 | 中身 |
+|---|---|
+| `letter` | リズムの文字。`"a"`など |
+| `time`、`duration`、`end` | 始まり、長さ、終わり |
+| `accent` | `>`が付いていれば`true` |
+| `items` | 鳴らすコードかノートの並び |
+| `index` | 番号。0から数える |
+
+## 押さえ方の項目 {#shape}
+
+[`fingerings`](lang-functions.md#fingerings)が返す並びの、1つずつの項目です。
+
+| 項目 | 中身 |
+|---|---|
+| `frets` | 1弦からのフレットの並び。開放弦は0、鳴らさない弦は`null` |
+| `low`、`high` | 押さえる一番低いフレットと、一番高いフレット。押さえなければ0 |
+| `muted` | 鳴らさない弦の数 |
+| `sum` | フレットの合計 |
 
 ## 組 {#window}
 

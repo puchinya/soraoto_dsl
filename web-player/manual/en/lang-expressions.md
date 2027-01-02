@@ -56,10 +56,12 @@ Use `( )` to change the order. Comparisons cannot follow each other as in `1 < $
 | `+`, `-` of the same unit | The same unit, as in `-3db + 2db` |
 | `*`, `/` of a value with a unit and a number | The same unit, as in `10ms * 3` |
 | `+`, `-` of a pitch and semitones | A pitch. `c4 + 7st` is G4 |
+| `+`, `-` of a tone without an octave and semitones | A tone without an octave, as in `root($c) + 7st` |
 | `-` of two pitches | Semitones. `g4 - c4` is `7st` |
 | `+`, `-` of two lengths | A length, as in `1/4 + 1/8` |
 | `*`, `/` of a length and a whole number | A length |
 | `*` of a length and a number from 0 to 1 | A length, as in `$n.duration * 0.5` |
+| `+` of two lists | One list after the other. `[1, 2] + [3]` is `[1, 2, 3]` |
 
 > [!CAUTION]
 > `1/4` is the length of a note, and `1 / 4` is a division. Put spaces around the `/` to divide.
@@ -67,6 +69,8 @@ Use `( )` to change the order. Comparisons cannot follow each other as in `1 < $
 For one and a half times a length, write `$n.duration * 3 / 2`. A length cannot be multiplied by a fraction above 1.
 
 You cannot add `1/8` and `10ms`. To move the start of notes by a time, use [`shift`](lang-streams.md#shift).
+
+Lists can be compared, too. The first items that differ decide, so `[1, 5] < [2, 0]` is true.
 
 ## if {#if}
 

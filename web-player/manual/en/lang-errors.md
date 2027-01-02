@@ -61,7 +61,7 @@ The "Code" is for other tools, so that they can tell errors apart. It comes afte
 |---|---|---|
 | `LIMIT-0001` | A number is too large | Use a smaller one |
 | `LIMIT-0002` | Too many `{ }` or `( )` inside each other | Divide it with `let` |
-| `LIMIT-0003` | Too many bars, notes or sections | Repeat fewer times |
+| `LIMIT-0003` | Too many bars, notes or sections, or too many values inside a macro | Repeat fewer times, or use a smaller range |
 
 ## Related pages {#related}
 

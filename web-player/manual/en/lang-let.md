@@ -45,6 +45,7 @@ The form on the right of the `=` decides the kind.
 | `curve { … }` | A movement of a value | An automation, as in `Lead.gain: $name`, and `pitch_curve` of a note |
 | `effects { … }` | A chain of effects | Inside `effects { }` |
 | `SoraotoSynth.ep_keys { … }` | An instrument or effect with its controls | `sound:`, inside `effects { }` |
+| `{ let … return … }` | [A calculation](lang-let.md#block) | Settings, arguments and expressions |
 | Anything else | A value or a calculation | Settings, arguments and expressions |
 
 A fragment of notes, drums or chords can go through a macro first, as in `|> Transpose(5st)`. The name then stands for the result.
@@ -55,6 +56,30 @@ A fragment of notes, drums or chords can go through a macro first, as in `|> Tra
 - You may leave out an argument that has a default, such as `= a2`.
 - A `let` with arguments always needs its `( )`.
 - Inside a fragment of notes, an argument that is a pitch can have a length or a mark, such as `$top:2`.
+
+## Name values on the way {#block}
+
+For a longer calculation, write `let` lines inside `{ }`, and give the result with `return`.
+
+```soraoto example=lang-let-block
+title: "A let that calculates"
+tempo: 92
+key: C.major
+
+let middle($low, $high) = {
+  let width = $high - $low
+  return $low + $width / 2
+}
+
+track Pad { sound: SoraotoSynth.warm_pad  gain: $middle(-12db, -4db) }
+section A 2 {
+  Pad { @1 [c4 e4 g4] | [f3 a3 c4] | }
+}
+```
+
+What you hear: the pad plays at −8 dB, halfway between −12 dB and −4 dB.
+
+It is a calculation only when a `let` comes right after the `{`. Any other `{ … }` is a fragment of notes.
 
 ## Inside and outside a fragment {#inside}
 
