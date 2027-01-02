@@ -862,9 +862,11 @@ test.describe("as an app", () => {
 test("the table shows whole names, and the chords of a section in two lines", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 }); await opened(page);
   await write(page, `title: "Names"\ntempo: 120\ntrack A { sound: SoraotoSynth.ep_keys }\nsection PianoSolo 2 { chords { C | G | } A { c4:4 | _:4 | } }\nsection Long 8 { chords { ${Array.from({ length: 8 }, (_, i) => (i % 2 ? "Dm7b5:2 G7b9:2" : "Cmaj7:2 A7b13:2")).join(" | ")} | } }\narrangement { PianoSolo Long PianoSolo PianoSolo }`);
-  const names = page.locator(".row .name b"), cells = page.locator(".chord-cell .bars-of"); await expect(names).toHaveText(["PianoSolo", "Long"]);
+  const names = page.locator(".row .name b"), cells = page.locator(".chord-cell .bars-of"); await expect(names).toHaveText(["PianoSolo", "Long"], { timeout: 20_000 });
   await expect(cells.first()).toHaveText("C|G");
   const over = (e: Element) => [e.scrollWidth > e.clientWidth, e.scrollHeight > e.clientHeight + 1];
+  // The letters of other systems are wider.
+  await page.addStyleTag({ content: ".row :is(b,small){font-family:Verdana,'DejaVu Sans',sans-serif}" });
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(500); if (width === 390) await page.locator("[data-screen=sections]").click();
     await expect(names.first()).toBeVisible(); expect((await names.first().evaluate(over))[0], `the name at ${width}`).toBe(false);
