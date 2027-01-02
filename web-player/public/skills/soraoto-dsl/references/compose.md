@@ -17,7 +17,7 @@ master { effects { Limiter { input_gain: 3db } } }
 section Verse 4 {
   chords { Am7 | Fmaj7 | C | G | }
   Lead { $idea | @8 a4:6 _:2 | $idea | @8 g4:8 | }
-  Keys = chords |> PianoVoicing(range: c3..c5)
+  Keys = chords |> ChordVoicing()
 }
 section Chorus = Verse {
   Lead { loop { @8 c5:3 e5 d5:2 b4:2 | } bar 4 { @8 d5:8 | } }

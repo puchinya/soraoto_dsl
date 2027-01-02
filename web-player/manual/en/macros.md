@@ -27,7 +27,7 @@ For the arguments of all macros, with examples, see [Standard macros](standard-m
 
 ## Make a performance from chords {#chords}
 
-Some macros, such as Arpeggio and BassRoot, make notes from chords. See [Make sound from the chords](chords.md#make).
+Some macros, such as Arpeggio and BassLine, make notes from chords. See [Make sound from the chords](chords.md#make).
 
 This song makes a strummed guitar and a swinging arpeggio from its chords.
 
@@ -42,7 +42,7 @@ master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {
   chords { G | D | Em | C | }
-  Guitar = chords |> GuitarVoicing(style: open) |> GuitarStrum(style: pop8)
+  Guitar = chords |> GuitarVoicing() |> GuitarStrum()
   Bell = chords |> Arpeggio(rate: 1/8, order: up_down, octave: 5) |> Swing(amount: 0.4)
 }
 ```

@@ -41,7 +41,7 @@ The first note of a bar needs the number of its octave, as in `c4`. The notes af
 
 ## Chords alone make no sound {#chords}
 
-A track with only the chords does not play. Add a macro that makes notes, as in `chords |> PianoVoicing(range: c3..c5)`. On the screen, choose one under [From the chords](chords.md#make).
+A track with only the chords does not play. Add a macro that makes notes, as in `chords |> ChordVoicing()`. On the screen, choose one under [From the chords](chords.md#make).
 
 ## Something is not used {#unused}
 

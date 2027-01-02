@@ -131,9 +131,9 @@ The signs and words of Soraoto DSL, with their meaning and the page that explain
 
 | Kind | Names |
 |---|---|
-| [Built-in functions](lang-functions.md) | `step`, `linear`, `ease_in`, `ease_out`, `ease_in_out`, `root`, `bass`, `third`, `fifth`, `seventh`, `ninth`, `abs`, `min`, `max`, `clamp`, `lerp`, `float`, `int`, `rand`, `rand_range`, `rand_bool`, `tone`, `degree`, `close`, `open`, `tones`, `pitch_class`, `near`, `above`, `below`, `stack`, `steps`, `fingerings`, `note` |
+| [Built-in functions](lang-functions.md) | `step`, `linear`, `ease_in`, `ease_out`, `ease_in_out`, `root`, `bass`, `third`, `fifth`, `seventh`, `ninth`, `abs`, `min`, `max`, `clamp`, `lerp`, `float`, `int`, `rand`, `rand_range`, `rand_bool`, `tone`, `degree`, `close`, `open`, `tones`, `pitch_class`, `near`, `above`, `below`, `stack`, `steps`, `fingerings`, `fingering`, `note` |
 | [Stream operators](lang-streams.md) | `map`, `filter`, `flat_map`, `enumerate`, `take`, `drop`, `merge`, `shift`, `window`, `group_by_time`, `fold`, `scan`, `sort_within_time`, `count`, `sum`, `rotate`, `sort`, `unique`, `min_by`, `ahead`, `hits` |
-| [Standard macros](standard-macros.md) | `Humanize`, `Quantize`, `Swing`, `Transpose`, `Accent`, `Arpeggio`, `BassRoot`, `WalkingBass`, `PianoVoicing`, `PadVoicing`, `GuitarVoicing`, `GuitarStrum` |
+| [Standard macros](standard-macros.md) | `Humanize`, `Quantize`, `Swing`, `Transpose`, `Accent`, `Arpeggio`, `BassLine`, `WalkingBass`, `ChordVoicing`, `Rhythm`, `GuitarVoicing`, `GuitarStrum` |
 | [Types](lang-types.md) | `UInt8`, `UInt16`, `UInt32`, `UInt64`, `Int8`, `Int16`, `Int32`, `Int`, `Int64`, `Norm`, `Velocity`, `Expression`, `Pan`, `Balance`, `Width`, `Float`, `Db`, `Hz`, `Time`, `Bpm`, `Semitone`, `Interval`, `Cent`, `BitDepth`, `BeatDuration`, `MusicalTime`, `MusicalDuration`, `Duration`, `Beat`, `Bool`, `String`, `Pitch`, `PitchClass`, `Chord`, `Notes`, `Performance`, `Chords`, `Stream`, `Range`, `List` |
 | [Scales](lang-song.md#keys) | `major`, `minor`, `natural_minor`, `harmonic_minor`, `melodic_minor`, `dorian`, `phrygian`, `lydian`, `mixolydian`, `locrian`, `major_pentatonic`, `minor_pentatonic`, `chromatic` |
 | [Units](lang-types.md#units) | `db`, `hz`, `khz`, `s`, `ms`, `st`, `cent`, `bpm`, `bit`, `beat`, `bar` |

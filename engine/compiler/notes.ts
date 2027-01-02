@@ -533,7 +533,7 @@ function written(part: PartModel, model: SectionModel, p: Playing, seen: PartMod
       result = { ...copied, stages: [...copied.stages, ...own] };
     }
   }
-  if (result.chords && !result.stages.length && !result.chords.stages.length) return fail(scope, node.value, "type", "Chords make no sound. Add a macro, like chords |> PianoVoicing(range: c3..c5)");
+  if (result.chords && !result.stages.length && !result.chords.stages.length) return fail(scope, node.value, "type", "Chords make no sound. Add a macro, like chords |> ChordVoicing()");
   return { ...result, over: [...result.over, ...part.over.map((o) => ({ pattern: o.value as A.Pattern, model }))], stages: [...result.stages, ...part.over.flatMap((o) => o.stages.map((stage) => ({ stage, scope })))] };
 }
 

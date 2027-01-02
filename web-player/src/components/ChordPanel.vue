@@ -16,7 +16,9 @@ import FragmentEditor from "./FragmentEditor.vue";
 import IconButton from "./IconButton.vue";
 import { said, useActions } from "./actions.ts";
 import { hear } from "./listen.ts";
-import { cardOf, soundLabel } from "./sounds.ts";
+import { KIND_KEYS, makerOf } from "../edit/accompany.ts";
+import { useOwnMakers } from "./ownMakers.ts";
+import { soundLabel } from "./sounds.ts";
 import { chain, harmonyIn, letOf, partIn, sectionOf } from "../edit/tree.ts";
 
 const { t } = useI18n(), desk = useDesk(), files = useLibrary(), actions = useActions(), ROOTS = ["C", "C#", "Db", "D", "Eb", "E", "F", "F#", "Gb", "G", "Ab", "A", "Bb", "B"], KINDS = ["", "m", "7", "m7", "maj7", "sus4", "sus2", "6", "m6", "9", "m9", "maj9", "add9", "dim", "m7b5", "aug"];
@@ -69,10 +71,10 @@ const other = (i: number) => (i + 1 < parts.value.length ? i + 1 : i - 1);
 function lengthen(i: number, by: 1 | -1) { void put(parts.value.map((p, k) => ({ ...p, beats: p.beats + (k === i ? by : k === other(i) ? -by : 0) }))); }
 function drop(i: number) { const list = parts.value; part.value = Math.max(0, Math.min(part.value, list.length - 2)); if (list.length < 2) void set(bar.value!, ""); else void put(list.flatMap((p, k) => (k === i ? [] : [{ ...p, beats: p.beats + (k === other(i) ? list[i].beats : 0) }]))); }
 /** The tracks whose sound comes from these chords, also through the section it is based on and through variables. */
-const makers = computed(() => {
+const own = useOwnMakers(), makers = computed(() => {
   const all = (() => { try { return chain(desk.file, desk.section); } catch { return []; } })();
   const reads = (text: string, depth = 0): boolean => /\bchords\b|(?<![\p{L}$_.])(root|third|fifth|seventh|ninth|bass|chord)(-?\d+)?(?![\p{L}\d_(])/u.test(text) || (depth < 8 && [...text.matchAll(/\$([\p{L}_][\p{L}\d_]*)/gu)].some((m) => { const l = letOf(desk.file, all, m[1]); return !!l && reads(textIn(desk.source, l.value), depth + 1); }));
-  return (desk.song?.tracks ?? []).map((x) => x.name).filter((name) => { const p = all.map((x) => partIn(x, name)).find(Boolean); return !!p && reads(textIn(desk.source, p.value)); }).map((name) => { const stages = all.map((x) => partIn(x, name)).find(Boolean)!.stages.map((s) => s.name.text), card = cardOf(stages); return { name, by: card ? t(`cards.${card.key}`) : stages[0] ?? "" }; });
+  return (desk.song?.tracks ?? []).map((x) => x.name).filter((name) => { const p = all.map((x) => partIn(x, name)).find(Boolean); return !!p && reads(textIn(desk.source, p.value)); }).map((name) => { const { stages } = all.map((x) => partIn(x, name)).find(Boolean)!, names = own.value.map((c) => c.kind), kind = makerOf(desk.source, stages, names)?.kind; return { name, by: kind && KIND_KEYS.includes(kind) ? t(`played.${kind}`) : stages[0]?.name.text ?? "" }; });
 });
 </script>
 

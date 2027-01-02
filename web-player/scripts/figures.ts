@@ -31,7 +31,7 @@ section Verse 8 {
   chords { C | G | Am | F | C | G | F:2 G:2 | C | }
   Lead { @4 c5 c5 g4 g4 | a4 a4 g4:2 | _ | _ | $hook | _ | e5 d5 b4 g4 | c5:4 | } |> Humanize(timing: 6ms, velocity: 0.05, seed: 1) |> Swing(amount: 0.3)
   Lead.lyrics { alignment: prefix ${words} }
-  Keys = chords |> PianoVoicing(range: c3..c5)
+  Keys = chords |> ChordVoicing()
   Bass { loop { @8 c2 c2 c3 c2 g2 g2 c3 c2 | } }
   Drums { @16 loop { Kick: x.......x.x..... |  Snare: ....X.......X..g |  Hat: x.x.x.x.x.x.x.o. | } }
   Lead.gain { -20db -> -8db ease_out }
@@ -39,8 +39,8 @@ section Verse 8 {
 section Chorus 8 {
   chords { F | G | Em | Am | F | G | C | C | }
   Lead { $hook | $hook | @4 e5:2 d5:2 | c5:4 | $hook | $hook | @4 e5 d5 c5:2 | ~:4 | }
-  Keys = chords |> PianoVoicing(range: c3..c5)
-  Bass = chords |> BassRoot(octave: 2)
+  Keys = chords |> ChordVoicing()
+  Bass = chords |> BassLine()
   Drums = Verse.Drums
 }
 arrangement { Verse Chorus Verse Chorus Chorus }
@@ -233,7 +233,7 @@ try {
     await page.locator(".chord-cell").first().click(); await page.locator('[data-bar="2"]').click();
     await shot("chord-panel", { crop: { ...(await low()), width: 960 }, marks: [[2, page.locator('[data-bar="2"]'), "left"], [3, dock.locator(".seg.words").first().locator("button").first(), "top"]] });
     await page.locator("#accompany").click(); await page.locator(".picture svg").last().waitFor();
-    await shot("accompany", { crop: [page.locator(".accompany")], around: 14, marks: [[2, page.locator("[data-card]").first(), "inside"], [3, page.locator(".accompany select"), "left"], [4, page.locator(".accompany .go"), "top"]] }); await page.keyboard.press("Escape");
+    await shot("accompany", { crop: [page.locator(".accompany")], around: 14, marks: [[2, page.locator("[data-card]").first(), "inside"], [3, page.locator("#placing"), "left"], [4, page.locator("#intoTrack"), "right"], [5, page.locator(".accompany .go"), "top"]] }); await page.keyboard.press("Escape");
     await clipIn("Verse", "Lead").click(); await page.locator('[data-singing="true"]').click(); await page.waitForTimeout(500);
     await shot("singing", { crop: { ...(await low()), width: 960 }, marks: [[2, page.locator('[data-singing="true"]'), "bottom"]] });
     await page.locator("#lyricsBtn").click(); await page.locator(".words-strip .sm").first().click(); await page.locator("#lyricsView .line-of").first().click(); await page.waitForTimeout(500);

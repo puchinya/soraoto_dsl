@@ -267,9 +267,9 @@ test("a sample is read without opening it, and tells nothing of the user", async
 test("macros: found by what they are for, and each one told of within one answer", async () => {
   const { use } = await setUp(), names = [...Object.keys(STANDARD), ...Object.keys(OPERATORS)];
   for (const name of names) { const out = await use("read_soraoto_skill", { topic: "macros", name }); assert.equal(out.macro ?? out.operator, name); assert(out.example && out.about, name); if (out.macro) assert.match(out.first_bar_of_example, /^[\d.]+ (\w+#?\d:|[A-Z])/, name); }
-  assert.match((await use("read_soraoto_skill", { name: "bassroot" })).first_bar_of_example, /^1 c2:4 v/);
+  assert.match((await use("read_soraoto_skill", { name: "bassline" })).first_bar_of_example, /^1 c2:1 v/);
   const list = async (find: string) => (await use("read_soraoto_skill", { find })).macros.map((l: string) => l.split(/[(:]/)[0]);
-  assert.deepEqual(await list("jazz bass"), ["WalkingBass"]); assert.deepEqual((await list("chords to notes")).filter((n: string) => /^[A-Z]/.test(n)).length, Object.values(STANDARD).filter((m) => m.from === "chords").length); assert.deepEqual(await list("zzz"), []);
+  assert.deepEqual(await list("jazz bass"), ["WalkingBass"]); const makers = await list("chords to notes"); for (const [n, m] of Object.entries(STANDARD)) if (m.from === "chords") assert(makers.includes(n), n); assert.deepEqual(await list("zzz"), []);
   assert.match((await use("read_soraoto_skill", { name: "Arpegio" })).error, /Arpeggio.*flat_map/); assert.match((await use("read_soraoto_skill", { topic: "drums", name: "Swing" })).error, /topic macros/);
 });
 test("a text is checked as it would be after some edits, and the song stays", async () => {

@@ -28,7 +28,7 @@ master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {
   chords { Cmaj7 | Am7 | Dm7 | G7 | }
-  Keys = chords |> PianoVoicing(range: c3..c5)
+  Keys = chords |> ChordVoicing()
 }
 ```
 

@@ -2,7 +2,7 @@
 import type * as A from "./ast.ts";
 import { run as runStage } from "./convert.ts";
 import { hint } from "./diagnostics.ts";
-import { inOrder, type Item, type NoteItem, type Step, type ValueItem } from "./events.ts";
+import { type ChordItem, inOrder, type Item, type NoteItem, type Step, type ValueItem } from "./events.ts";
 import { EventId } from "./ids.ts";
 import { greatest, least, type Ratio, ratio } from "./ratio.ts";
 import { arithmetic, beats, bool, type Context, count, describe, fail, inBeats, int, itemValue, MOST, NO_ID, NULL, order, plain, type Scope, type Value } from "./values.ts";
@@ -47,6 +47,12 @@ export function pipeline(items: Item[], stages: { stage: A.Stage | A.Call; scope
     });
   });
   return items;
+}
+
+/** Chords with the one that the next section begins with, if it is known and not there yet. */
+export function further(items: Item[], context: Context, identity = (_: ChordItem, last: Item) => derive(context, last.id)): Item[] {
+  const { after, length } = context.place!, last = items.at(-1);
+  return !after || last?.kind !== "chord" || last.ahead ? items : [...items, { ...after, id: identity(after, last), at: length, index: last.index + 1, previous: last.chord, sources: last.sources, made: last.made, ahead: true }];
 }
 
 /** Values of the arguments by their names. */
@@ -145,11 +151,12 @@ export function operator(items: Item[], name: string, stage: A.Stage | A.Call, {
     case "count": case "sum": case "rotate": case "sort": case "unique": case "min_by": return listed(items.map(itemValue), name, stage, { args, run: does }, scope, context);
     case "ahead": {
       if (items.some((i) => i.kind !== "chord")) return fail(scope, stage, "type", "ahead needs chords");
-      const { after, length } = context.place!, last = items.at(-1);
-      if (!after || last?.kind !== "chord" || last.ahead) return stream(items);
-      return stream([...items, { ...after, id: derive(context, last.id), at: length, index: last.index + 1, previous: last.chord, sources: last.sources, made: last.made, ahead: true }]);
+      return stream(further(items, context));
     }
-    case "hits": return stream(hits(items, text("rhythm"), text("letters"), given.cell ? length(given.cell, places.cell) : ratio(1, 2), (key, message) => fail(scope, places[key] ?? stage, "range", message), context, (from, value) => valued({ ...from, ahead: undefined }, derive(context, from.id), value)));
+    case "hits": return stream(hits(items, text("rhythm"), text("letters"), given.cell ? length(given.cell, places.cell) : ratio(1, 2), (key, message) => fail(scope, places[key] ?? stage, "range", message), context).map(({ letter, time, duration, accent, items: group }, index) => {
+      const from = group[0], value: Record<string, Value> = { index: int(index), letter: { t: "string", v: letter }, time: beats(time), duration: beats(duration), end: beats(time.plus(duration)), accent: bool(accent), items: { t: "stream", v: group } };
+      return { ...valued({ ...from, ahead: undefined }, derive(context, from.id), { t: "record", name: "a hit", v: value }), at: time };
+    }));
     case "take": return stream(items.slice(0, whole("count", 0)));
     case "drop": return stream(items.slice(whole("count", 0)));
     case "merge": { const other = need("other"); return other.t === "stream" ? stream(inOrder([...items, ...other.v])) : fail(scope, places.other, "type", `merge needs events, not ${describe(other)}`); }
@@ -214,14 +221,16 @@ function cells(rhythm: string, letters: string, no: (message: string) => never):
   if (accent || early) no(`A letter comes after ${accent ? ">" : "^"}`);
   return out;
 }
+/** A letter of a rhythm that sounds, and what it sounds. */
+export interface Hit<T extends Item> { letter: string; time: Ratio; duration: Ratio; accent: boolean; items: T[] }
 /** Lays a rhythm over chords or notes (spec §19.3). What begins at one place sounds together, until the next of them begins. */
-function hits(items: Item[], rhythm: string, letters: string, cell: Ratio, no: (key: string, message: string) => never, context: Context, made: (from: Item, hit: Value) => ValueItem): Item[] {
+export function hits<T extends Item>(items: T[], rhythm: string, letters: string, cell: Ratio, no: (key: string, message: string) => never, context: Context): Hit<T>[] {
   const { bar, length } = context.place!;
   if (/[.~>^]/.test(letters)) no("letters", "letters cannot have . ~ > or ^");
   if (cell.n <= 0) no("cell", "cell is more than 0");
   const row = cells(rhythm, letters, (message) => no("rhythm", message)), bars = cell.times(ratio(row.length)).over(bar);
   if (!row.length || bars.d !== 1) no("rhythm", row.length ? `This rhythm is ${bars} bars long. It fills whole bars` : "This rhythm is empty");
-  const groups: { at: Ratio; end: Ratio; items: Item[] }[] = [], out: Item[] = [];
+  const groups: { at: Ratio; end: Ratio; items: T[] }[] = [], out: Hit<T>[] = [];
   for (const i of items) {
     const last = groups.at(-1), end = i.at.plus(i.duration);
     if (last && !last.at.compare(i.at)) { last.items.push(i); last.end = greatest(last.end, end); } else { if (last) last.end = least(last.end, i.at); groups.push({ at: i.at, end, items: [i] }); }
@@ -242,8 +251,7 @@ function hits(items: Item[], rhythm: string, letters: string, cell: Ratio, no: (
       const time = g === next ? from : greatest(from, groups[g].at), end = least(to, groups[g].end);
       if (time.compare(to) >= 0) break;
       if (end.compare(time) <= 0) continue;
-      const hit = { index: int(out.length), letter: { t: "string", v: letter }, time: beats(time), duration: beats(end.minus(time)), end: beats(end), accent: bool(accent && first), items: { t: "stream", v: groups[g].items } } satisfies Record<string, Value>;
-      out.push({ ...made(groups[g].items[0], { t: "record", name: "a hit", v: hit }), at: time });
+      out.push({ letter, time, duration: end.minus(time), accent: accent && first, items: groups[g].items });
       if (out.length > MOST) return out;
       first = false;
     }

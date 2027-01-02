@@ -61,8 +61,8 @@ section A 8 {
       Hat:   x.x.x.x.x.x.x.x. |
     }
   }
-  Keys = chords |> PianoVoicing(range: c3..c5)
-  Bass = chords |> BassRoot(octave: 2)
+  Keys = chords |> ChordVoicing()
+  Bass = chords |> BassLine()
 }
 ```
 

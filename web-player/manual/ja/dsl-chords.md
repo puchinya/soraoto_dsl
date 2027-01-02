@@ -67,7 +67,7 @@ chords { Cmaj7 | Am7:3 Am7/G | Dm7 G7 | C6 | }
 
 ## コードから演奏を作る {#generate}
 
-`Keys = chords |> PianoVoicing(range: c3..c5)`のように、[Macro](standard-macros.md#from-chords)に渡します。和音のつながりや、ギターの押さえ方も、自動で決まります。
+`Keys = chords |> ChordVoicing()`のように、[Macro](standard-macros.md#from-chords)に渡します。和音のつながりや、ギターの押さえ方も、自動で決まります。
 
 ## 決まりのすべて {#reference}
 

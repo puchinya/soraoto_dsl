@@ -19,6 +19,8 @@ function written(v: Parameter["default"]): string | undefined {
   switch (v?.t) {
     case "beats": { const whole = v.v.value / 4, n = Math.round(1 / whole); return !whole ? "0" : `1/${n}`; }
     case "int": case "float": case "name": case "string": return String(v.v);
+    case "range": return [v.low, v.high].map((x) => (x?.t === "pitch" ? octave(x.v) : "")).join("..");
+    case "null": return "null";
     case "list": return `[${v.v.map((x) => (x.t === "pitch" ? octave(x.v) : "?")).join(", ")}]`;
     default: return undefined;
   }

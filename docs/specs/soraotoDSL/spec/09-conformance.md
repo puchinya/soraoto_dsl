@@ -104,11 +104,11 @@ section Verse 4 {
   A { loop { @8 c4*8 | } } |> Humanize(timing: 1/128, velocity: 0.05, seed: 1) |> Quantize(grid: 1/16)
   B { loop { @8 c4*8 | } } |> Swing(amount: 0.6) |> Transpose(12st) |> Accent(every: 4)
   C1 = chords |> Arpeggio(rate: 1/8)
-  D1 = chords |> BassRoot(octave: 2)
+  D1 = chords |> BassLine()
   E1 = chords |> WalkingBass(octave: 2)
-  F1 = chords |> PianoVoicing(range: c3..c5)
-  G1 = chords |> PadVoicing(range: c3..c5)
-  H1 = chords |> GuitarVoicing(style: open) |> GuitarStrum(style: pop8)
+  F1 = chords |> ChordVoicing(range: c3..c5)
+  G1 = chords |> ChordVoicing(style: open) |> Rhythm("a~a~a~a~")
+  H1 = chords |> GuitarVoicing(style: open) |> GuitarStrum("D.DU.UD.")
 }
 ```
 
@@ -167,7 +167,7 @@ section UnknownPart 1 { Nobody { c4:4 | } }
 section TieAcrossRest 1 { Lead { @4 c4:3 _ | ~:2 } }
 section NoFamily 1 { Lead { @8 e4{ technique: hammer } _:7 | } }
 section MissingArgument 1 { Lead { c4:4 | } |> Transpose() }
-section WrongInput 1 { Lead { c4:4 | } |> BassRoot(octave: 2) }
+section WrongInput 1 { Lead { c4:4 | } |> BassLine() }
 section Circle = Circle { }
 arrangement { Verse Missing }
 ```
@@ -195,7 +195,7 @@ track Keys { sound: SoraotoSynth.ep_keys }
 section A 1 {
   chords { C | }
   Lead { @4 !0.5 c4 d e f | } |> Transpose(12st)
-  Keys = chords |> PianoVoicing(range: c4..b4, voices: 3)
+  Keys = chords |> ChordVoicing(range: c4..b4, voices: 3)
 }
 arrangement { A A(key: +2) }
 ```
@@ -247,6 +247,27 @@ macro Roots($input: Chords, $rhythm: String) -> Notes {
 4行目の最後の音は、移調した`B`の先頭のコードEである。`A`だけを演奏すると、次のコードがないので、この音はC4になる。
 
 4/4拍子で、次の型はコンパイルエラーとする: 空、`a~a`、`a~x~~~~~`、`a~~~~~>.a`、`>>a~~~~~~~`、`^^a~~~~~~~`、`a~~~~~~~>`。
+
+### 67.1.8 コードから作る標準Macro
+
+4/4拍子で、次のコードに標準Macroを掛ける。
+
+| コード | Macro | 期待する結果 |
+|---|---|---|
+| `Cmaj7` | `ChordVoicing()` | B3、C4、E4、G4 |
+| `Cmaj7` | `ChordVoicing(style: drop2)` | B3、E4、G4、C5 |
+| `Cmaj7` | `ChordVoicing(style: drop3)` | G3、E4、B4、C5 |
+| `C9` | `ChordVoicing()` | C、D、E、A#の4音。5度のGは省く |
+| `C9` | `ChordVoicing(tones: rootless)` | D、E、G、A#の4音 |
+| `C/E` | `ChordVoicing(voices: 3, bass: 2)` | E2、C4、E4、G4 |
+| `C \| G` | `ChordVoicing(range: c4..d4)` | 鳴る。警告が1つ |
+| `C`、`G`、`Am`、`F`、`Bm` | `GuitarVoicing()` | 6弦から`x32010`、`320003`、`x02210`、`133211`、`x24432` |
+| `G/B`、`D/F#` | `GuitarVoicing()` | `x20003`、`200232` |
+| `Am/G` | `GuitarVoicing(style: compact)` | `3322xx` |
+| `C:2 G:2` | `GuitarVoicing() \|> GuitarStrum()` | 0、1、1.5、2.5、3拍でストローク。2拍からはGの形 |
+| `C`(3/4拍子) | `GuitarVoicing() \|> GuitarStrum()` | 0、1、1.5、2.5拍でストローク |
+| `C7` | `Arpeggio(rate: 1/4, order: "1425")` | C4、A#4、E4、C5 |
+| `Csus4` | `BassLine("1357", cell: 1/4)` | C2、F2、G2、C3 |
 
 ## 67.2 Component ABIの適合
 

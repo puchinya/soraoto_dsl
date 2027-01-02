@@ -91,7 +91,7 @@ Write `voicing` inside the part.
 | `voicing: close(c4)` | All notes as close together as possible, from C4 up. This is used if nothing is written |
 | `voicing: open(c4)` | Like `close`, with the second note from the bottom an octave higher. With fewer than three notes, the same as `close` |
 
-Neither adds the lowest note, such as the `E` in `C/E`. To move as little as possible from chord to chord, use the macro [`PianoVoicing`](standard-macros.md#piano-voicing).
+Neither adds the lowest note, such as the `E` in `C/E`. To move as little as possible from chord to chord, use the macro [`ChordVoicing`](standard-macros.md#chord-voicing).
 
 ## Related pages {#related}
 

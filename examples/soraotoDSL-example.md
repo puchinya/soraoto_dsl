@@ -45,8 +45,8 @@ master { effects { Compressor { threshold: -10db  ratio: 2 }  Limiter { ceiling:
 
 section Verse 4 {
   chords { C | G/B | Am7 | Fmaj7 | }
-  Bass = chords |> BassRoot(octave: 2, mode: chord_bass)
-  Piano = chords |> PianoVoicing(range: c3..c5, voice_leading: smooth)
+  Bass = chords |> BassLine()
+  Piano = chords |> ChordVoicing()
   Drums { loop { $beat } }
   Vocal { @8 c5 b4 a g a:2 g:2 | g4 e d c d:4 | e4:8 | ~ | }
   Vocal.lyrics { "きみのこえが" "きこえてる" "よ" }
@@ -60,7 +60,7 @@ section Chorus 4 {
     c5:2 d e:2 d c:2 | $phrase(g4) g4:4 | a4:2 c5 f:2 e d:2 | b4:6 _:2 |
   }
   Lead.sound.filter_cutoff { 1.2khz -> 4.5khz ease_in }
-  Guitar = chords |> GuitarVoicing(style: open) |> GuitarStrum(style: pop8)
+  Guitar = chords |> GuitarVoicing() |> GuitarStrum()
   Bass { loop { @8 root2:2 root fifth:2 root bass:2 | } }
   Drums { loop { $beat }  bar 4 { @16 Snare: ....X..xx.xxXXXX | } }
 }

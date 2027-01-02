@@ -17,4 +17,4 @@ section Verse 4 {
 - `seventh` and `ninth` are errors when the chord has none.
 - These words need a chord at that moment, so write `chords` for the whole section.
 - `chords = Verse.chords` copies them from another section.
-- Macros make parts from chords: `Piano = chords |> PianoVoicing(range: c3..c5)`. See `macros`.
+- Macros make parts from chords: `Piano = chords |> ChordVoicing()`. See `macros`.

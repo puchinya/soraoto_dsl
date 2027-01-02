@@ -148,7 +148,7 @@ test("the steps of the first song lead to a WAV file", async ({ page }) => {
   await expect(editor(page)).toContainText("C | G | Am | F | C | G | Am | F |");
   const add = async (name: string, sound: string) => { await page.locator("#addTrack").click(); await dialog.getByLabel("Name").fill(name); await dialog.getByRole("radio", { name: sound, exact: true }).click(); await dialog.getByRole("button", { name: "Add", exact: true }).click(); await expect(clip(name)).toBeVisible(); };
   const fromChords = async (track: string, card: string, macro: string) => { await clip(track).click(); await page.getByRole("menuitem", { name: "From the chords…" }).click(); await page.getByRole("radio", { name: card }).click(); await button("Make the accompaniment").click(); await expect(editor(page)).toContainText(new RegExp(`${track} = chords \\|> ${macro}`)); };
-  await fromChords("Keys", "Piano, held", "PianoVoicing"); await add("Bass", "round bass"); await fromChords("Bass", "Bass, held", "BassRoot");
+  await fromChords("Keys", "Piano, held", "ChordVoicing"); await add("Bass", "round bass"); await fromChords("Bass", "Bass, held", "BassLine");
   // Melody
   await add("Lead", "soft lead"); await clip("Lead").click(); await tab("Notes"); await button("With notes").click();
   await page.getByRole("combobox", { name: "Length", exact: true }).selectOption("1/2");

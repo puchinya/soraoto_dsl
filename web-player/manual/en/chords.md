@@ -40,22 +40,45 @@ What you hear while you enter chords is not part of the song. To hear the chords
 
 1. In the chord editor, click **Make an accompaniment**. If there is one already, click **Add an accompaniment**.
 2. Click the card of a kind. You hear the first four bars.
-3. Check **Track**. On a track with “replaces its clip”, the present content of the clip is lost.
-4. Click **Make the accompaniment**.
+3. To lay out the chords in another way, choose a **Voicing**. The picture on the card changes, too.
+4. Check **Track**. On a track with “replaces its clip”, the present content of the clip is lost.
+5. Click **Make the accompaniment**.
 
 | Kind | What it plays | Macros |
 |---|---|---|
-| **Piano, held** | Each chord once, held | PianoVoicing |
+| **Piano, held** | Each chord once, held | ChordVoicing |
+| **Piano, repeated** | The chord in quarter notes | ChordVoicing and Rhythm |
+| **Pad** | Wide chords, held | ChordVoicing |
 | **Guitar strumming** | Chords strummed string by string | GuitarVoicing and GuitarStrum |
 | **Arpeggio** | The chord note by note | Arpeggio |
-| **Bass, held** | The root of each chord, held | BassRoot |
+| **Bass, held** | The root of each chord, held | BassLine |
+| **Bass, eighth notes** | The root in eighth notes | BassLine |
 | **Walking bass** | A bass that walks from chord to chord in quarter notes | WalkingBass |
 
 The accompaniments of the section are listed next to **Accompaniment** in the editor. Click one to open its clip.
 
 You can also click ＋ in a cell without a clip in the table and choose **From the chords…**.
 
-Change the speed and range under **Macros** of the clip. See [Change a performance with macros](macros.md).
+Cards marked “Yours” are macros of this song or of a shared module that need only the chords. See [Make a macro](make-macro.md).
+
+## Change an accompaniment later {#change}
+
+1. Click the clip of the accompaniment and open :icon-clip: **Clip** in the editor.
+2. Choose another **Kind of accompaniment** or **Voicing**.
+
+Macros that you added after it, such as Humanize, stay. One [[Mod+Z]] takes one change back.
+
+| Voicing | How the chord is laid out |
+|---|---|
+| **Close** | Without gaps |
+| **Open** | Spread out |
+| **Drop 2** | The second note from the top goes down an octave |
+| **Rootless** | Without the root. For seventh and ninth chords when there is a bass |
+| **Shell** | Only the root, the third and the seventh |
+| **With open strings** | The familiar shapes of a guitar |
+| **Movable shape** | Without open strings, like a barre chord |
+
+Change the rhythm and the range under **Macros** of the clip. See the arguments in [Standard macros](standard-macros.md#from-chords).
 
 > [!TIP]
 > The notes of a melody can follow the chords, too. See [Let a note follow the chord](note-details.md#tone).

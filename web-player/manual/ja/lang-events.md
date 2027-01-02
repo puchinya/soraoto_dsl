@@ -13,7 +13,7 @@ macro Shorten($input: Notes) -> Notes {
   return $input |> map |$n| { if $n.pitch >= g4 { $n with { duration: $n.duration / 2  pan: 0.4 } } else { $n } }
 }
 macro Changes($input: Chords) -> Notes {
-  return $input |> filter |$c| { $c.index == 0 || $c.symbol != $c.previous.symbol } |> BassRoot(octave: 2)
+  return $input |> filter |$c| { $c.index == 0 || $c.symbol != $c.previous.symbol } |> BassLine()
 }
 
 track Keys { sound: SoraotoSynth.ep_keys }

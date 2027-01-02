@@ -249,7 +249,7 @@ export function compile(source: string, options: Options): { song: Song; diagnos
       if (after && last?.kind === "chord") items = [...items.slice(0, -1), { ...last, next: after.chord }];
       items = pipeline(items, stages.slice(inner), context, inner);
       items = pipeline(items, track.apply, context, stages.length).filter((i) => !i.ahead);
-      if (items.some((i) => i.kind !== "note")) return fail(p.model.scope, part.node.value, "type", "Chords make no sound. Add a macro, like |> PianoVoicing(range: c3..c5)");
+      if (items.some((i) => i.kind !== "note")) return fail(p.model.scope, part.node.value, "type", "Chords make no sound. Add a macro, like |> ChordVoicing()");
       let notes = ornaments(items as NoteItem[], context);
       if (track.humanize) { const { timing, velocity, seed } = track.humanize; notes = notes.map((n) => humanized(n, timing, velocity, seed, context)); }
       notes = clipped(notes, context);

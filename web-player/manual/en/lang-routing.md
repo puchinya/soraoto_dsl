@@ -33,7 +33,7 @@ master { effects { Limiter { ceiling: -1db } } }
 section A 4 {
   chords { Am | F | C | G | }
   Drums { loop { Kick: x...x...x...x... |  Hat: ..x...x...x...x. | } }
-  Pad = chords |> PadVoicing(range: c4..c6)
+  Pad = chords |> ChordVoicing(range: c4..c6)
   Pluck { @8 loop { a4 _ e5 _ c5 _ e5 _ | } }
 }
 ```

@@ -125,6 +125,7 @@ function valueText(v: Value): string {
   if (v.t === "list") return `[${v.v.map(valueText).join(", ")}]`;
   if (v.t === "beats") { const { n, d } = v.v.over(ratio(4)); return n ? `${n}/${d}` : "0"; }
   if (v.t === "pitch") return `${["c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b"][v.v % 12]}${Math.floor(v.v / 12) - 1}`;
+  if (v.t === "range") return `${valueText(v.low as Value)}..${valueText(v.high as Value)}`;
   if (v.t === "name") return v.v;
   if (v.t === "int" || v.t === "float") return String(v.v);
   throw new Error(`there is no text for ${v.t}`);

@@ -23,7 +23,7 @@ section A 4 {
   chords { Am7 | D7 | Gmaj7 | Cmaj7 | }
   Drums { @16 loop { Kick: x.....x.x....... |  Snare: ....X.......X... |  Hat: x.x.x.x.x.x.x.x. | } }
   Bass { loop { @8 root2:3 root fifth:2 root:2 | } }
-  Keys = chords |> PianoVoicing(range: c3..c5)
+  Keys = chords |> ChordVoicing()
 }
 ```
 

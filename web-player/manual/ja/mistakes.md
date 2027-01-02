@@ -41,7 +41,7 @@
 
 ## コードだけで音が出ない {#chords}
 
-トラックにコードをそのまま書いても鳴りません。`chords |> PianoVoicing(range: c3..c5)`のように、音を作るMacroを付けます。画面からは、[コードから作る](chords.md#make)で選べます。
+トラックにコードをそのまま書いても鳴りません。`chords |> ChordVoicing()`のように、音を作るMacroを付けます。画面からは、[コードから作る](chords.md#make)で選べます。
 
 ## 使っていないものがある {#unused}
 

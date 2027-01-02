@@ -265,19 +265,36 @@ test("chords are heard when they are chosen, but not when the setting is off or 
 test("an accompaniment from the chords, from both places, in one step", async ({ page }) => {
   await write(page, CHORDED); await button(page, "Chords of A").click();
   const before = await text(page), ask = page.locator("dialog.accompany"), card = (key: string) => ask.locator(`[data-card=${key}]`), written = ask.locator(".written"), make = async () => { await ask.locator(".go").click(); await expect(ask).toHaveCount(0); };
-  await page.locator("#accompany").click(); await expect(ask.locator(".picture svg")).toHaveCount(5);
+  await page.locator("#accompany").click(); await expect(ask.locator(".picture svg")).toHaveCount(8);
   // A track that is good for it and has nothing here comes first, else a new one.
-  await expect(written).toHaveText("Piano = chords |> PianoVoicing(range: c3..c5)");
-  await card("bass").click(); await expect(card("bass")).toHaveClass(/sounds/); await expect(written).toHaveText("Low = chords |> BassRoot(octave: 2)"); await card("bass").click(); await expect(card("bass")).not.toHaveClass(/sounds/);
-  await page.keyboard.press("ArrowRight"); await expect(card("walking")).toBeFocused(); await expect(written).toContainText("WalkingBass"); await expect(ask.getByLabel("Track").locator("option", { hasText: "Keys" })).toContainText("replaces its clip");
+  await expect(written).toHaveText("Piano = chords |> ChordVoicing()");
+  await card("bass").click(); await expect(card("bass")).toHaveClass(/sounds/); await expect(written).toHaveText("Low = chords |> BassLine()"); await card("bass").click(); await expect(card("bass")).not.toHaveClass(/sounds/);
+  await page.keyboard.press("ArrowRight"); await expect(card("eighths")).toBeFocused(); await expect(written).toContainText('BassLine("11111111")'); await expect(ask.getByLabel("Voicing")).toBeDisabled(); await expect(ask.getByLabel("Track").locator("option", { hasText: "Keys" })).toContainText("replaces its clip");
   await card("strum").click(); await make(); await has(page, /Guitar = chords \|> GuitarVoicing\(\) \|> GuitarStrum\(\)/, /track Guitar \{/); await expect(page.locator(".makers button").first()).toHaveText(/Guitar\s*Guitar strumming/);
   await page.locator("#undoBtn").click(); expect(await text(page)).toBe(before);
-  for (const key of ["piano", "strum", "arpeggio", "bass", "walking"]) { await page.locator("#accompany").click(); await card(key).click(); await make(); await sound(page); }
-  await expect(page.locator(".makers button")).toHaveCount(6);
+  for (const key of ["piano", "pulse", "pad", "strum", "arpeggio", "bass", "eighths", "walking"]) { await page.locator("#accompany").click(); await card(key).click(); await make(); await sound(page); }
+  await expect(page.locator(".makers button")).toHaveCount(9);
   // The other place: a cell without a clip, also where the chords are those of another section.
   await clip(page, "B/Low").click({ button: "right" }); await item(page, "From the chords…"); await expect(written).toContainText("Low = chords |>"); await make(); await has(page, /section B = A \{\s*Low = chords/);
   await clip(page, "Bare/Keys").click(); await expect(page.locator(".menu")).toHaveCount(0); await has(page, /section Bare 2 \{[^]*Keys \{/); await clip(page, "Bare/Low").click(); await expect(page.getByRole("menuitem", { name: /^From the chords/ })).toBeDisabled(); await expect(page.locator(".menu")).toContainText("No chords");
   await page.keyboard.press("Escape"); await sound(page);
+});
+
+test("the kind and the voicing of an accompaniment, before and after it is made", async ({ page }) => {
+  await write(page, CHORDED.replace(/^(?=track )/m, "macro Wide($input: Chords) -> Notes { return $input |> ChordVoicing(style: open) |> Transpose(12st) }\n")); await button(page, "Chords of A").click();
+  const ask = page.locator("dialog.accompany"), written = ask.locator(".written"), kind = page.locator("#clipKind select"), place = page.locator("#clipPlace select");
+  await page.locator("#accompany").click(); await expect(ask.locator(".picture svg")).toHaveCount(9); await expect(ask.locator("[data-card='own:Wide']")).toContainText("Yours");
+  // The picture follows the voicing, and choosing one makes no sound of its own.
+  const picture = ask.locator("[data-card=piano] .picture path"), was = await picture.getAttribute("d");
+  await ask.locator("[data-card=piano]").click(); await ask.locator("[data-card=piano]").click(); await ask.getByLabel("Voicing").selectOption("drop2"); await expect(written).toContainText("ChordVoicing(style: drop2)"); await expect(picture).not.toHaveAttribute("d", was!); await expect(ask.locator(".sounds")).toHaveCount(0);
+  await ask.getByLabel("Track").selectOption("Keys"); await ask.locator(".go").click(); await expect(ask).toHaveCount(0); await has(page, /Keys = chords \|> ChordVoicing\(style: drop2\)/);
+  await clip(page, "A/Keys").click(); await tab(page, "clip"); await expect(kind).toHaveValue("held"); await expect(place).toHaveValue("drop2");
+  await page.locator(".panel").getByLabel("Add a macro").selectOption({ label: "Swing — Delays the offbeats" }); await has(page, /drop2\) \|> Swing/);
+  const before = await text(page);
+  await kind.selectOption("pulse"); await has(page, /Keys = chords \|> ChordVoicing\(style: drop2\) \|> Rhythm\("a~a~a~a~"\) \|> Swing/); await page.locator("#undoBtn").click(); expect(await text(page)).toBe(before);
+  await place.selectOption("shell"); await has(page, /ChordVoicing\(tones: shell\) \|> Swing/); await page.locator("#undoBtn").click(); expect(await text(page)).toBe(before);
+  await kind.selectOption("strum"); await has(page, /GuitarVoicing\(\) \|> GuitarStrum\(\) \|> Swing/); await place.selectOption({ label: "Movable shape" }); await has(page, /GuitarVoicing\(style: compact\) \|> GuitarStrum/);
+  await kind.selectOption({ label: "Wide (yours)" }); await has(page, /Keys = chords \|> Wide\(\) \|> Swing/); await expect(place).toBeDisabled(); await sound(page);
 });
 
 test("the table has low rows while the editors are open", async ({ page }) => {

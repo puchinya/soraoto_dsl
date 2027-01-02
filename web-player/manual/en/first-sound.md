@@ -59,8 +59,8 @@ section A 8 {
       Hat:   x.x.x.x.x.x.x.x. |
     }
   }
-  Keys = chords |> PianoVoicing(range: c3..c5)
-  Bass = chords |> BassRoot(octave: 2)
+  Keys = chords |> ChordVoicing()
+  Bass = chords |> BassLine()
   Lead {
     @2
     loop { e4 g4 | d4 g4 | c4 e4 | f4 a4 | }

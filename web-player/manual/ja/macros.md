@@ -27,7 +27,7 @@ Macroは、ノートを書き換えずに、ノリや演奏のしかたを変え
 
 ## コードから演奏を作る {#chords}
 
-ArpeggioやBassRootのように、コードから音を作るMacroもあります。[コードから音を作る](chords.md#make)を見てください。
+ArpeggioやBassLineのように、コードから音を作るMacroもあります。[コードから音を作る](chords.md#make)を見てください。
 
 次の曲は、コードからギターのストロークと、跳ねたアルペジオを作っています。
 
@@ -42,7 +42,7 @@ master { effects { Limiter { ceiling: -1db } } }
 
 section A 4 {
   chords { G | D | Em | C | }
-  Guitar = chords |> GuitarVoicing(style: open) |> GuitarStrum(style: pop8)
+  Guitar = chords |> GuitarVoicing() |> GuitarStrum()
   Bell = chords |> Arpeggio(rate: 1/8, order: up_down, octave: 5) |> Swing(amount: 0.4)
 }
 ```

@@ -32,7 +32,7 @@ track Lead {
 
 section A 4 {
   chords { Cm | Ab | Eb | Bb | }
-  Pad = chords |> PadVoicing(range: c3..c5)
+  Pad = chords |> ChordVoicing(style: open)
   Bass { @8 [c2 ab1 eb2 bb1] | }
   Lead { @4 loop { c5:2 g4 eb5 | } }
 }

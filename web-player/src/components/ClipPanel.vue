@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import { KIND_KEYS, makerOf, placesOf, setKind, setPlace } from "../edit/accompany.ts";
 import { addStage } from "../edit/definitions.ts";
 import { emptyClip, ownBar, setClip, writeOut } from "../edit/structure.ts";
 import { append, insert, replace, textOf } from "../edit/text.ts";
@@ -11,6 +12,7 @@ import FragmentEditor from "./FragmentEditor.vue";
 import MacroStages from "./MacroStages.vue";
 import { said, useActions } from "./actions.ts";
 import { useAudio } from "./audioActions.ts";
+import { useOwnMakers } from "./ownMakers.ts";
 import { STRENGTHS } from "./words.ts";
 
 /** How a clip is made: where it comes from, what it goes through, and what stands beside its bars. */
@@ -26,6 +28,14 @@ const same = async (from: string) => { if (await desk.edit((s, f) => setClip(s, 
 const source = computed(() => (!part.value || pattern.value ? "" : part.value.value.kind === "section_chords" ? "chords" : textOf(desk.source, part.value.value)));
 const sources = computed(() => ["chords", ...others.value.map((s) => `${s}.${desk.channel}`), ...(section.value?.items.flatMap((i) => (i.kind === "part" && i !== part.value ? [i.name.text] : [])) ?? [])]);
 function openSource() { const [a, b] = source.value.split("."); desk.show(b ? { section: a, channel: b, tab: "notes" } : a === "chords" ? { tab: "chords" } : { channel: a, tab: "notes" }); }
+/** How the chords are played, if the clip is made from them. */
+const own = useOwnMakers(), maker = computed(() => (part.value && source.value === "chords" ? makerOf(desk.source, part.value.stages, own.value.map((c) => c.kind)) : undefined)), places = computed(() => placesOf(maker.value?.kind ?? "")), none = { value: "", label: "—" };
+const kinds = computed(() => [...(maker.value ? [] : [none]), ...KIND_KEYS.map((k) => ({ value: k, label: t(`played.${k}`) })), ...own.value.map((c) => ({ value: c.kind, label: t("accompany.ownNamed", { name: c.kind }) })), ...(maker.value?.kind === "other" ? [{ value: "other", label: t("played.other") }] : [])]);
+const placeLabel = (p: string) => t(p === "other" ? "played.other" : maker.value?.kind === "strum" ? `shapes.${p}` : `layouts.${p}`);
+/** The clip as it stands when the change is made. */
+const again = (s: string, f: typeof desk.file) => { const p = partIn(sectionOf(f, desk.section), desk.channel)!; return { p, now: makerOf(s, p.stages, own.value.map((c) => c.kind)) }; };
+const pickKind = (kind: string | null) => kind && kind !== "other" && desk.edit((s, f) => { const { p, now } = again(s, f); return setKind(s, p, now, kind, desk.barSize(desk.section)); }, said("kindSet", { name: kinds.value.find((k) => k.value === kind)!.label }));
+const pickPlace = (place: string | null) => place && place !== "other" && desk.edit((s, f) => { const { now } = again(s, f); return now ? setPlace(s, now, place) : []; }, said("placeSet", { name: placeLabel(place) }));
 const strength = computed(() => pattern.value?.items.find((i, n, all) => i.kind === "strength" && all.slice(0, n).every((x) => x.kind === "unit")));
 const setStrength = (text: string | null) => desk.edit((s) => { const p = pattern.value!, now = strength.value, unit = p.items[0]?.kind === "unit" ? p.items[0] : null; return now ? (text ? replace(now, text) : [{ from: now.from, to: now.to + (s[now.to] === " " ? 1 : 0), text: "" }]) : text ? insert(unit?.to ?? p.from + 1, ` ${text}${unit ? "" : " "}`) : []; });
 const pieces = computed(() => pattern.value?.items.filter((i) => PIECES.includes(i.kind)) ?? []);
@@ -61,6 +71,7 @@ async function addPiece(e: Event) {
       <section class="card"><h3>{{ t("clip.of", { section: desk.section, track: desk.channel }) }}</h3>
         <FormField v-if="pattern && !quiet" :label="t('clip.strength')" :value="textOf(desk.source, strength ?? { from: 0, to: 0 })" :options="[{ value: '', label: t('field.usual') }, ...STRENGTHS.map((s) => ({ value: s, label: t(`strength.${s.slice(1)}`) }))]" @change="setStrength" />
         <template v-if="!pattern"><FormField :label="t('clip.source')" :value="source" :options="sources" @change="$event && desk.edit(() => replace(part!.value, $event!))" /><button type="button" @click="openSource">{{ t("clip.openSource") }}</button></template>
+        <template v-if="source === 'chords' && !lanes && !quiet"><FormField id="clipKind" :label="t('accompany.kind')" :value="maker?.kind ?? ''" :options="kinds" @change="pickKind" /><FormField id="clipPlace" :label="t('accompany.place')" :value="places.length ? maker?.place ?? '' : ''" :off="!places.length" :options="places.length ? [...places, ...(maker?.place === 'other' ? ['other'] : [])].map((p) => ({ value: p, label: placeLabel(p) })) : [{ value: '', label: t('accompany.noPlace') }]" @change="pickPlace" /></template>
         <div class="da"><button v-if="!lanes && !quiet" type="button" @click="desk.edit((s, f) => writeOut(s, f, { ...here(), bars: desk.barsOf(desk.section) }), said('writtenOut'))">{{ t("origin.write") }}</button><button v-if="!pattern && !quiet" type="button" @click="desk.edit((s, f) => setClip(s, f, desk.section, desk.channel, emptyClip(desk.barsOf(desk.section), lanes)))">{{ t("clip.empty") }}</button><button type="button" class="red" @click="actions.dropClips([`${desk.section}/${desk.channel}`])">{{ t("clip.remove") }}</button></div>
       </section>
       <section v-if="!quiet" class="card"><h3>{{ t("clip.macros") }}</h3><p class="dim">{{ t("clip.macrosHint") }}</p><MacroStages :calls="part.stages" :add="(text) => (_, f) => addStage(partIn(sectionOf(f, desk.section), desk.channel)!, text)" /></section>

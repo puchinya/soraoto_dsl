@@ -1,6 +1,8 @@
 // The built-in functions (spec §13.1, §19.2, §19.6, §62.20).
 import type * as A from "./ast.ts";
+import { hint } from "./diagnostics.ts";
 import { type Chord, toneOf } from "./events.ts";
+import { best, COSTS, type Limits, shapes } from "./frets.ts";
 import { type Key, random } from "./ids.ts";
 import { type Ratio, ratio } from "./ratio.ts";
 import { arithmetic, beats, bool, type Context, count, describe, fail, float, inBeats, int, MOST, mod, NO_ID, NULL, pair, plain, type Scope, type Value } from "./values.ts";
@@ -17,7 +19,7 @@ const SIGNATURES: Record<string, string> = {
   abs: "x", min: "a b", max: "a b", clamp: "x lo hi", lerp: "a b t", float: "x", int: "x rounding?",
   rand: "seed key", rand_range: "seed key min max", rand_bool: "seed key probability", tone: "ctx n", degree: "ctx n", close: "from", open: "from",
   tones: "ctx", pitch_class: "pitch", near: "tone pitch range?", above: "tone pitch", below: "tone pitch", stack: "tones from", steps: "start end by",
-  fingerings: "ctx tuning frets? span? open? gaps? bass?", note: "pitch time duration velocity? chord? string? fret?",
+  fingerings: "ctx tuning frets? span? open? gaps? bass?", fingering: "ctx tuning before? by? frets? span? open? gaps? bass?", note: "pitch time duration velocity? chord? string? fret?",
 };
 export const FUNCTIONS: Record<string, string[]> = Object.fromEntries(Object.entries(SIGNATURES).map(([name, text]) => [name, text.replaceAll("?", "").split(" ")]));
 /** Whether a call may leave out a parameter. */
@@ -53,6 +55,15 @@ class Given {
   list(i: number) { const v = this.values[i]; return v.t === "list" ? v.v : this.no(i, "a list"); }
   length(i: number) { return inBeats(this.values[i], this.context) ?? this.no(i, "a length like 1/8"); }
   chord(i = 0): Chord { const v = this.values[i]; return v.t === "chord" ? v.v : v.t === "item" && v.v.kind === "chord" ? v.v.chord : this.no(i, "a chord"); }
+  tuning() { const all = this.list(1).map((p) => this.pitch(1, p)); return all.some((p, i) => i && p >= all[i - 1]) ? this.wrong(1, "tuning goes from the highest string to the lowest one") : all; }
+  /** From `frets` on, as `fingerings` has them. */
+  limits(i: number): Limits { const whole = (k: number, other: number) => (this.values[k] ? this.whole(k) : other); return { frets: whole(i, 12), span: whole(i + 1, 4), open: this.flag(i + 2, true), gaps: this.flag(i + 3, true), bass: this.flag(i + 4, false) }; }
+  shape(i: number, strings: number): number[] {
+    const v = this.values[i];
+    if (v.t !== "record" || v.name !== "a shape") return this.no(i, "a shape");
+    const frets = (v.v.frets as { v: Value[] }).v.map((f) => (f.t === "int" ? f.v : -1));
+    return frets.length === strings ? frets : this.wrong(i, `This shape has ${frets.length} strings, and the tuning ${strings}`);
+  }
   random() { return random(this.whole(0), key(this.values[1]) ?? this.no(1, "a text, a whole number, an ID or a list of them")); }
   between(low: Value, high: Value, t: number): Value {
     const span = arithmetic("-", high, low);
@@ -111,11 +122,17 @@ export function invoke(name: string, values: Value[], at: A.Call, places: A.Span
       return { t: "list", v: out };
     }
     case "fingerings": {
-      const tuning = g.list(1).map((p) => g.pitch(1, p)), limit = (i: number, other: number) => (values[i] ? g.whole(i) : other);
-      if (tuning.some((p, i) => i && p >= tuning[i - 1])) return g.wrong(1, "tuning goes from the highest string to the lowest one");
-      const found = shapes(g.chord(), tuning, limit(2, 12), limit(3, 4), g.flag(4, true), g.flag(5, true), g.flag(6, false));
+      const found = shapes(g.chord(), g.tuning(), g.limits(2));
       count(found?.length ?? MOST + 1, at, scope, context);
       return { t: "list", v: found!.map(shape) };
+    }
+    case "fingering": {
+      const tuning = g.tuning(), before = g.has(2) ? g.shape(2, tuning.length) : undefined;
+      const by = g.has(3) ? g.list(3).map((x) => (x.t === "string" ? x.v : g.no(3, "a list of texts"))) : [...(before ? ["move", "changes"] : []), "high", "width", "muted", "sum"];
+      for (const name of by.flatMap((x) => x.split("+"))) if (!COSTS.includes(name)) return g.wrong(3, `by has ${COSTS.join(", ")}, and not ${name || "nothing"}${hint(name, COSTS)}`);
+      const found = best(g.chord(), tuning, g.limits(4), by, before, context);
+      if (found === undefined) count(MOST + 1, at, scope, context);
+      return found ? shape(found) : NULL;
     }
     default: { // note
       const time = g.length(1), duration = g.length(2), guitar = g.has(5);
@@ -133,27 +150,4 @@ function shape(frets: number[]): Value {
   let low = Infinity, high = 0, muted = 0, sum = 0;
   for (const f of frets) if (f < 0) muted++; else if (f) { low = Math.min(low, f); high = Math.max(high, f); sum += f; }
   return { t: "record", name: "a shape", v: { frets: { t: "list", v: frets.map((f) => (f < 0 ? NULL : int(f))) }, low: int(high && low), high: int(high), muted: int(muted), sum: int(sum) } };
-}
-/** Every shape of a chord on a neck (spec §19.8.11), the thinnest string first and -1 for one that does not sound, in the order of the frets. Undefined if there is no end of them. */
-function shapes(c: Chord, tuning: number[], frets: number, span: number, open: boolean, gaps: boolean, bass: boolean): number[][] | undefined {
-  const strings = tuning.length, out: number[][] = [], pick: number[] = [], rows = tuning.map((p) => { const row: number[] = []; for (let f = open ? 0 : 1; f <= Math.min(frets, 127); f++) if (c.mask >> mod(p + f) & 1) row.push(f); return row; });
-  let need = 0, looked = 0;
-  for (const t of c.tones) if (t.degree === 1 || t.degree === 3 || t.degree === 7) need |= 1 << mod(c.root + t.semitones);
-  // `has` are the pitch classes so far, `sounding` the strings with one, `end` the last of them and `lowest` its class.
-  const search = (low: number, high: number, has: number, sounding: number, end: number, lowest: number) => {
-    const s = pick.length;
-    if (++looked > MOST) return;
-    if (s === strings) { if (sounding >= 3 && !(need & ~has) && (!bass || lowest === mod(c.bass))) out.push([...pick]); return; }
-    if (sounding + strings - s < 3) return;
-    pick.push(-1); search(low, high, has, sounding, end, lowest); pick.pop();
-    if (sounding === 6 || (!gaps && sounding && end !== s - 1)) return;
-    for (const f of rows[s]) {
-      const a = f ? Math.min(low, f) : low, b = Math.max(high, f);
-      if (b && b - a > span) { if (f > high) break; continue; }
-      const pc = mod(tuning[s] + f);
-      pick.push(f); search(a, b, has | 1 << pc, sounding + 1, s, pc); pick.pop();
-    }
-  };
-  search(Infinity, 0, 0, 0, 0, -1);
-  return looked > MOST ? undefined : out;
 }

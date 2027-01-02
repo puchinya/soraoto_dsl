@@ -46,7 +46,7 @@ export function deviceTrial(text: string, kind: "instrument" | "effect", drums: 
 /** What chords are heard with: a track of the song, or a sound of the list. */
 export type Voice = { track: string } | { sound: string };
 /** How chords are heard that no track plays. */
-const HEARD = "PianoVoicing(range: c3..c5)";
+const HEARD = "ChordVoicing()";
 /** Seconds of one chord. */
 const CHORD = 1.2;
 const SETTINGS = ["tempo", "meter", "key", "scale", "tuning"];
