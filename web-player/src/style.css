@@ -71,7 +71,7 @@ main.code{grid-template-columns:min(var(--code),100% - 320px) minmax(0,1fr)} mai
 .top{container:top/inline-size;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:4px 12px;min-height:55px;background:var(--p1);border-bottom:1px solid var(--line)}
 .top .side{flex:1 1 0;display:flex;gap:4px;align-items:center;min-width:max-content} .top .right{justify-content:flex-end} .top .group{display:flex;gap:2px;flex:none}
 .transport{display:flex;gap:2px;background:var(--line);border-radius:10px;padding:3px;flex:none} .transport .ic{height:40px;width:40px;color:var(--ink)} .transport .ic:hover:not(:disabled){background:var(--p3)}
-.transport .play{width:56px;background:var(--p2)} .transport .play .icon{width:26px;height:26px} .transport .play.on{background:var(--lit);color:#14251a} .transport .ic[aria-pressed=true]{background:var(--glow);color:var(--dark)}
+.transport .play{width:56px;background:var(--p2)} .transport .play .icon{width:26px;height:26px} /* Also under the pointer, where they were just pressed. */ .transport .play.on,.transport .play.on:hover:not(:disabled){background:var(--lit);color:#14251a} .transport .ic[aria-pressed=true],.transport .ic[aria-pressed=true]:hover:not(:disabled){background:var(--glow);color:var(--dark)}
 /* Each cell keeps its width, whatever it shows. */
 .lcd{display:flex;align-items:stretch;background:var(--line);border-radius:10px;height:46px;flex:none} .lcd>*{padding:4px 11px;text-align:center;border-left:1px solid var(--p1)} .lcd>:first-child{border:0}
 .lcd output,.lcd input{display:block;font:500 16px/22px var(--mono)!important;white-space:nowrap} .lcd output{width:var(--w);overflow:hidden} .lcd small{display:block;line-height:15px;color:var(--dim);white-space:nowrap}
