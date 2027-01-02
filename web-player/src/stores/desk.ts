@@ -31,7 +31,9 @@ export interface Field { name: string; label: string; value: string; kind?: "tex
 export interface Ask { title: string; text?: string; /** Everything about a plugin. */ plugin?: PluginShown; fields: Field[]; ok: string; red?: boolean; tells?: boolean; /** The page of the manual about it. */ page?: string; /** What the user agrees to, or did. */ terms?: LicenseShown[]; check?(values: Record<string, string>): string | null | Promise<string | null>; done(values: Record<string, string> | null): void }
 
 /** A screen of a phone. The editors cover the table there. */
-const phone = matchMedia("(max-width:640px),(max-height:500px)"), slim = matchMedia("(max-width:480px),(max-width:640px) and (min-height:501px)");
+/** One area at a time. A phone on its side is as wide as some windows, but never as high. */
+export const narrowScreen = matchMedia("(max-width:900px),(max-height:500px)");
+const low = matchMedia("(max-height:500px)"), phone = matchMedia("(max-width:640px),(max-height:500px)"), slim = matchMedia("(max-width:480px),(max-width:640px) and (min-height:501px)");
 const HUES = ["#ff8a6b", "#f2b84b", "#7cc6ff", "#8bd17c", "#e58ad0", "#b9a2ff", "#5fd0c0", "#f0776f", "#c9c26a", "#9ab4d8"], PLAIN = "#d8d8d2";
 
 /** What the screen shows of the open song, and what is chosen on it. */
@@ -43,8 +45,11 @@ export const useDesk = defineStore("desk", () => {
   /** Whether an AI agent asks something, and whether the question is folded away. */
   const agentAsks = ref(false), agentFolded = ref(false);
   const plugins = ref(false), offered = ref<{ kind: "" | "instrument" | "effect" }>({ kind: "" }), welcome = ref(false), /** The app is newer than at the last visit, and the welcome screen says so. */ updated = ref(false), settings = ref<string | null>(null), /** The page of the manual that is open, "" for its first page. */ help = ref<string | null>(null), /** The heading that the help opens at. */ helpAt = ref<string>(), history = ref(false), /** What the dialog of the audio exports is open for. */ exporting = ref<"song" | "stems" | null>(null), problems = ref(false), effect = ref<number | null>(null), definition = ref(""), clips = shallowRef<ReadonlySet<string>>(new Set()), /** The parameter below the piano roll, by track. None: the velocity. */ lanes = shallowRef<Record<string, string>>({}), menu = shallowRef<Menu | null>(null), question = shallowRef<Ask | null>(null);
-  const tight = ref(phone.matches), over = ref(false), /** A phone held upright, with two rows above and the screens below. */ upright = ref(slim.matches);
-  slim.addEventListener("change", () => { upright.value = slim.matches; });
+  const tight = ref(phone.matches), over = ref(false), /** A phone held upright, with two rows above and the screens below. */ upright = ref(slim.matches), /** A phone on its side. */ flat = ref(low.matches && !slim.matches), raised = ref(false);
+  const turned = () => { upright.value = slim.matches; flat.value = low.matches && !slim.matches; if (!flat.value) raised.value = false; };
+  slim.addEventListener("change", turned); low.addEventListener("change", turned);
+  /** Whether the volumes below the table are open. On a phone on its side they start closed, any other screen has them as they were left. */
+  const volumes = computed({ get: () => (flat.value ? raised.value : files.device.volumes), set(on) { if (flat.value) raised.value = on; else if (on !== files.device.volumes) void device({ volumes: on }); } });
   phone.addEventListener("change", () => { if (phone.matches) over.value = files.device.dock; tight.value = phone.matches; });
   /** Whether the editors are open. A phone starts with the table, any other screen as it was left. They stay when the window gets small. */
   const dock = computed({ get: () => (tight.value ? over.value : files.device.dock), set(on) { if (tight.value) over.value = on; else if (on !== files.device.dock) void device({ dock: on }); } });
@@ -136,5 +141,5 @@ export const useDesk = defineStore("desk", () => {
   function browse(kind: "" | "instrument" | "effect") { offered.value = { kind }; plugins.value = true; }
   const setting = (change: Parameters<typeof library.set>[0]) => library.set(change).catch((e) => session.say("error", "status.notKept", { message: String(e) }));
   const device = (change: Parameters<typeof library.setDevice>[0]) => library.setDevice(change).catch(() => {});
-  return { lyrics, only, singer, singers, openLyrics, agentAsks, agentFolded, section, step, channel, tab, tight, upright, dock, bar, view, front, narrow, plugins, offered, browse, welcome, updated, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, quiet, linear, where, ground, songBars, lastOf, picks, taken, title, color: (name: string) => color(name), PLAIN, edit, carriedNow, leave, dropNews: () => { took.value = null; }, ask, openMenu, show, setting, device };
+  return { lyrics, only, singer, singers, openLyrics, agentAsks, agentFolded, section, step, channel, tab, tight, upright, flat, volumes, dock, bar, view, front, narrow, plugins, offered, browse, welcome, updated, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, quiet, linear, where, ground, songBars, lastOf, picks, taken, title, color: (name: string) => color(name), PLAIN, edit, carriedNow, leave, dropNews: () => { took.value = null; }, ask, openMenu, show, setting, device };
 });

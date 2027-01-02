@@ -33,7 +33,7 @@ import { hear } from "./components/listen.ts";
 import { hands } from "./components/origin.ts";
 import { useActions } from "./components/actions.ts";
 import { useShortcuts } from "./components/shortcuts.ts";
-import { useDesk } from "./stores/desk.ts";
+import { narrowScreen, useDesk } from "./stores/desk.ts";
 import { useLibrary } from "./stores/library.ts";
 import { useSession } from "./stores/session.ts";
 
@@ -42,7 +42,7 @@ const { t } = useI18n(), store = useSession(), desk = useDesk(), files = useLibr
 const dropped = (e: DragEvent) => { if (e.defaultPrevented || !e.dataTransfer?.files.length) return; e.preventDefault(); void actions.takeFiles([...e.dataTransfer.files]); }, hovering = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
 const work = ref<HTMLElement>(), source = ref<InstanceType<typeof SourcePane>>(), VIEWS = { sections: GridView, mixer: MixerView, definitions: DefinitionsView, song: SongSettings };
 /** A narrow screen shows one area at a time. */
-const media = matchMedia("(max-width:900px)"), small = ref(media.matches), measured = () => { small.value = media.matches; }, showSource = computed(() => (small.value ? desk.narrow === "source" : files.device.source)), showWork = computed(() => !small.value || desk.narrow === "work"), showPlugins = computed(() => (small.value ? desk.narrow === "plugins" : desk.plugins));
+const media = narrowScreen, small = ref(media.matches), measured = () => { small.value = media.matches; }, showSource = computed(() => (small.value ? desk.narrow === "source" : files.device.source)), showWork = computed(() => !small.value || desk.narrow === "work"), showPlugins = computed(() => (small.value ? desk.narrow === "plugins" : desk.plugins));
 watch(() => desk.plugins, (on) => { if (small.value && on !== (desk.narrow === "plugins")) desk.narrow = on ? "plugins" : "work"; });
 watch([() => desk.narrow, small], () => { if (small.value) desk.plugins = desk.narrow === "plugins"; });
 /** The same buttons at the same places: a wide screen opens the area beside the others, a narrow one in place of them. */

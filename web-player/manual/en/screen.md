@@ -44,6 +44,12 @@ Use the buttons to the left of the arrangement.
 
 **Arrangement** shows the order in which the sections play. Drag a section to move it.
 
+### Hide the volumes {#volumes}
+
+Below the table is the volume of each track. Click **Volume** at the bottom left to hide them, which leaves more room for the table. Click it again to show them.
+
+While they are hidden, you still see the meters, and each M (mute), S (solo) and R (ready to record) that is on.
+
 ### Switch between the table and the timeline {#timeline}
 
 Sections and tracks can be shown in two ways. Each device remembers your choice.
@@ -112,9 +118,11 @@ When you hold a phone upright, the buttons that switch the screen are at the bot
 
 Plugins, exports, the metronome, settings and help are together under :icon-dots: **More** at the top right.
 
+They are there, too, when you hold the phone on its side. Small phones then have no buttons that move by one bar. Change the number of the bar instead.
+
 Messages, such as finished exports, appear just above the buttons that switch the screen, only when there are any.
 
-When you hold it on its side, the editor opens on top of the table. Tap :icon-close: **Hide the editor** to go back to the table.
+When you hold it on its side, the editor opens on top of the table. Tap :icon-close: **Hide the editor** to go back to the table. The volumes start closed. Tap **Volume** at the bottom left to see them.
 
 ## Use your fingers {#touch}
 
@@ -127,7 +135,7 @@ On a phone or tablet, touch and hold in place of a right-click. Wherever this ma
 
 ## More room on a phone {#phone}
 
-- Devices that can show the full screen: choose :icon-full: **Full screen** under :icon-dots: **More**. When you hold the phone on its side, it is in the top bar. The bars of the browser go away. Choose it again to go back.
+- Devices that can show the full screen: choose :icon-full: **Full screen** under :icon-dots: **More**. The bars of the browser go away. Choose it again to go back.
 - iPhones and others without the button: add Soraoto to the Home Screen from the share menu of the browser. Opened from that icon, it has no browser bars.
 
 > [!TIP]

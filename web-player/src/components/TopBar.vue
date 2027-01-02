@@ -63,13 +63,13 @@ const key = computed(() => textIn(desk.source, songSetting(desk.file, "key")?.va
 const keyText = (key: string) => { const [note, scale = "major"] = key.split("."); return `${note} ${te(`scales.${scale}`) ? t(`scales.${scale}`) : scale}`; }, known = computed(() => !key.value || SCALES.some((s) => KEYS_OF[s].some((n) => `${n}.${s}` === key.value)));
 async function pickKey(e: Event) { const next = picked(e, key.value); if (next !== null) await desk.edit((s, f) => putSong(s, f, "key", next || null)); }
 const loops = computed(() => (store.state.loop && desk.song ? barsText(desk.song, store.state.loop) : ""));
-/** What a phone held upright has no room for. */
+/** What a phone has no room for. */
 const more = (at: HTMLElement) => desk.openMenu(at, [
   { label: t("tools.files"), icon: "export", run: () => actions.fileMenu(at) }, { label: t("plugins.title"), icon: "plugins", run: () => emit("toggle", "plugins") }, ...(desk.singers.length ? [{ label: t(desk.lyrics ? "lyrics.close" : "lyrics.open"), icon: "lyrics", run: () => { if (desk.lyrics) desk.lyrics = false; else desk.openLyrics(); } } as const] : []), null,
   { label: t("transport.metronome"), icon: "metronome", on: files.device.click, run: () => void desk.device({ click: !files.device.click }) }, { label: t("transport.countIn"), icon: "countIn", on: files.device.countIn, run: () => void desk.device({ countIn: !files.device.countIn }) }, null,
   ...(canFull.value ? [{ label: t(full.value ? "tools.unfull" : "tools.full"), icon: full.value ? "unfull" : "full", run: () => void toggleFull() } as const] : []), { label: t("settings.title"), icon: "settings", run: () => { desk.settings = "start"; } }, { label: t("help.title"), icon: "help", run: () => { desk.help = ""; } },
 ]);
-const on = computed(() => store.playing || store.state.mode === "starting");
+const phone = computed(() => desk.upright || desk.flat), on = computed(() => store.playing || store.state.mode === "starting");
 </script>
 
 <template>
@@ -99,11 +99,11 @@ const on = computed(() => store.playing || store.state.mode === "starting");
         <select id="key" :value="key" :aria-label="t('lcd.key')" :title="t('lcd.key')" :disabled="!store.document" @change="pickKey"><option value="">{{ t("lcd.noKey") }}</option><option v-if="!known" :value="key">{{ keyText(key) }}</option><template v-for="s in SCALES" :key="s"><hr /><option v-for="n in KEYS_OF[s]" :key="n" :value="`${n}.${s}`">{{ keyText(`${n}.${s}`) }}</option></template></select>
       </div>
     </div>
-    <div v-if="!desk.upright" class="transport aids" role="group" :aria-label="t('lcd.aids')">
+    <div v-if="!phone" class="transport aids" role="group" :aria-label="t('lcd.aids')">
       <IconButton icon="metronome" :label="t('transport.metronome')" hint="K" :pressed="files.device.click" @click="desk.device({ click: !files.device.click })" />
       <IconButton icon="countIn" :label="t('transport.countIn')" :pressed="files.device.countIn" @click="desk.device({ countIn: !files.device.countIn })" />
     </div>
-    <div v-if="desk.upright" class="side right"><IconButton id="moreBtn" icon="dots" :label="t('tools.more')" aria-haspopup="menu" @click="more($event.currentTarget as HTMLElement)" /></div>
+    <div v-if="phone" class="side right"><IconButton id="moreBtn" icon="dots" :label="t('tools.more')" aria-haspopup="menu" @click="more($event.currentTarget as HTMLElement)" /></div>
     <div v-else class="side right">
       <span class="loops" :title="loops">{{ loops }}</span>
       <IconButton icon="export" :label="t('tools.files')" @click="actions.fileMenu($event.currentTarget as HTMLElement)" />
