@@ -196,11 +196,22 @@ test("the editors close, and stay closed on the next visit", async ({ page }) =>
   await page.locator("#dockBtn").click(); await expect(page.locator(".dock")).toHaveCount(0);
 });
 
-for (const [width, height] of [[844, 390], [667, 375], [568, 320]]) test(`a phone on its side, ${width} × ${height}`, async ({ page }) => {
+for (const [width, height] of [[932, 430], [844, 390], [750, 272], [667, 375], [568, 320]]) test(`a phone on its side, ${width} × ${height}`, async ({ page }) => {
   await page.setViewportSize({ width, height }); await opened(page);
   const box = async (s: string) => (await page.locator(s).boundingBox())!, inside = async (s: string) => { const b = await box(s); expect(b.x, s).toBeGreaterThanOrEqual(0); expect(b.x + b.width, s).toBeLessThanOrEqual(width + 1); expect(b.y + b.height, s).toBeLessThanOrEqual(height + 1); };
   await expect(page.locator(".dock")).toHaveCount(0);
-  for (const s of ["#playBtn", "#stopBtn", "#bar", "#tempo", "#meter", "#key", "#dockBtn", "#status"]) await inside(s);
+  for (const s of ["#playBtn", "#stopBtn", "#bar", "#tempo", "#meter", "#key", "#dockBtn", "#status", "#moreBtn", "#volumesBtn"]) await inside(s);
+  // Nothing of the bar is pushed out, or under something else. The wide ones have one row, and the small ones leave out the steps by a bar.
+  const over = () => page.evaluate(() => [document.documentElement, document.body, document.querySelector(".top")!].map((e) => e.scrollWidth - e.clientWidth)); expect(await over()).toEqual([0, 0, 0]);
+  if (width >= 660) { const [a, b, c] = [await box(".transport"), await box(".lcd"), await box("#moreBtn")]; expect(a.x + a.width).toBeLessThanOrEqual(b.x); expect(b.x + b.width).toBeLessThanOrEqual(c.x); expect((await box(".top")).height).toBeLessThan(50); }
+  await expect(page.locator("#backBtn")).toBeVisible({ visible: width >= 740 }); await expect(page.locator("#helpBtn, #pluginsBtn, #fullBtn")).toHaveCount(0);
+  await page.locator("#moreBtn").click(); await page.getByRole("menuitem", { name: "Help" }).scrollIntoViewIfNeeded(); await expect(page.getByRole("menuitem", { name: "Help" })).toBeInViewport({ ratio: 1 }); await page.keyboard.press("Escape");
+  // The volumes start closed, so that more than one section is seen, and how they were left does not stay.
+  const volumes = page.locator("#volumesBtn"), rows = async () => (await box(".strip-head")).y - (await box(".grid .corner")).y - (await box(".grid .corner")).height, closed = await rows();
+  await expect(volumes).toHaveAttribute("aria-expanded", "false"); expect(closed).toBeGreaterThan((await box(".row.on")).height);
+  const under = async () => (await box(".row.on")).y - (await box(".grid .corner")).y - (await box(".grid .corner")).height; expect(await under()).toBeGreaterThanOrEqual(0);
+  await volumes.click(); await expect(volumes).toHaveAttribute("aria-expanded", "true"); expect(await rows()).toBeLessThan(closed); await expect(page.locator(".strip input[type=range]").first()).toBeVisible();
+  await opened(page); await expect(volumes).toHaveAttribute("aria-expanded", "false");
   expect((await box(".grid")).height).toBeGreaterThan(height * 0.4);
   // The editors cover the table, and the song can still be played.
   await page.locator("[data-clip]").first().click(); await expect(page.locator(".dock")).toBeVisible();
@@ -273,6 +284,22 @@ test("one group of buttons chooses what the middle shows", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await expect(all).toHaveCount(2); await expect(on).toHaveAccessibleName("Timeline");
 });
 
+test("the volumes below the table close, and keep what is on", async ({ page }) => {
+  await opened(page); await write(page, `title: "Three"\ntempo: 240\ntrack Voice { audio { } }\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 1 { A { c4:4 | } }`);
+  await page.locator("#dockClose").click();
+  const volumes = page.locator("#volumesBtn"), strip = page.locator(".strip:has(.r)"), ms = strip.locator(".ms button"), wide = () => ms.evaluateAll((all) => Math.min(...all.map((e) => e.getBoundingClientRect().width)));
+  await expect(volumes).toHaveAccessibleName("Volume"); await expect(volumes).toHaveAttribute("aria-expanded", "true"); await expect(ms).toHaveCount(3);
+  // Three buttons have room for a finger, whatever the size.
+  for (const [width, height] of [[1280, 800], [390, 844]]) { await page.setViewportSize({ width, height }); await expect(strip.locator(".db")).toBeVisible(); expect(await wide(), `${width}`).toBeGreaterThanOrEqual(26); }
+  await strip.locator(".m").click(); await volumes.focus(); await page.keyboard.press("Enter"); await expect(volumes).toHaveAttribute("aria-expanded", "false");
+  await expect(strip.locator("input").first()).toBeHidden(); await expect(strip.locator(".vu")).toBeVisible(); await expect(strip.locator(".m")).toBeVisible(); await expect(strip.locator(".s, .r").first()).toBeHidden();
+  await strip.locator(".m").click(); await expect(strip.locator(".m")).toBeHidden();
+  // It stays closed here. On its side a phone has its own state, and leaves this one alone.
+  await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept"); await page.reload(); await page.locator(".card", { hasText: "Three" }).first().click(); await expect(volumes).toHaveAttribute("aria-expanded", "false"); await volumes.click(); await expect(volumes).toHaveAttribute("aria-expanded", "true");
+  await page.setViewportSize({ width: 844, height: 390 }); await expect(volumes).toHaveAttribute("aria-expanded", "false"); await volumes.click(); await expect(strip.locator(".db")).toBeHidden(); expect(await wide()).toBeGreaterThanOrEqual(26); await volumes.click();
+  await page.setViewportSize({ width: 390, height: 844 }); await expect(volumes).toHaveAttribute("aria-expanded", "true");
+});
+
 test("only the sections of the arrangement scroll", async ({ page }) => {
   await opened(page);
   for (const width of [1280, 700, 390]) {
@@ -288,12 +315,12 @@ test("the full screen is there for fingers, and leaves the way the device is hel
   const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, locale: "en-US" });
   try {
     const page = await context.newPage(); await page.addInitScript(() => { (screen.orientation as any).lock = (to: string) => { (window as any).turned = to; return Promise.resolve(); }; });
-    await opened(page); const button = page.locator("#fullBtn"), full = () => page.evaluate(() => !!document.fullscreenElement);
-    await expect(button).toHaveAccessibleName("Full screen"); await button.tap(); await expect.poll(full).toBe(true);
-    await expect(button).toHaveAccessibleName("Leave full screen"); expect(await page.evaluate(() => (window as any).turned)).toBeUndefined();
-    await button.tap(); await expect.poll(full).toBe(false);
+    await opened(page); const more = page.locator("#moreBtn"), item = (name: string) => page.getByRole("menuitem", { name, exact: true }), full = () => page.evaluate(() => !!document.fullscreenElement);
+    await more.tap(); await item("Full screen").tap(); await expect.poll(full).toBe(true);
+    await more.tap(); await expect(item("Leave full screen")).toBeVisible(); expect(await page.evaluate(() => (window as any).turned)).toBeUndefined();
+    await item("Leave full screen").tap(); await expect.poll(full).toBe(false);
     // A phone without it has no button.
-    await page.addInitScript(() => Object.defineProperty(document, "fullscreenEnabled", { value: undefined })); await page.reload(); await expect(page.locator("#playBtn")).toBeVisible(); await expect(button).toHaveCount(0);
+    await page.addInitScript(() => Object.defineProperty(document, "fullscreenEnabled", { value: undefined })); await opened(page); await more.tap(); await expect(item("Help")).toBeVisible(); await expect(item("Full screen")).toHaveCount(0);
   } finally { await context.close(); }
 });
 

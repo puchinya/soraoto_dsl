@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { library } from "../core/page.ts";
 import { titleOf } from "../core/library.ts";
-import { useDesk } from "../stores/desk.ts";
+import { narrowScreen, useDesk } from "../stores/desk.ts";
 import { useLibrary } from "../stores/library.ts";
 import AudioFolder from "./AudioFolder.vue";
 import AppIcon from "./AppIcon.vue";
@@ -25,7 +25,7 @@ const gone = computed(() => [...files.shelf.songs.filter((s) => s.gone).map((row
 const isOpen = (id: string) => files.open.song?.id === id && files.open.sample === null;
 function choose(id: string) { if (isOpen(id)) { desk.front = "song"; desk.narrow = "source"; void desk.device({ source: true }); } else void actions.openSong(id); leave(); }
 /** A narrow screen shows the list over everything else. */
-const leave = () => { if (matchMedia("(max-width:900px)").matches) void desk.device({ explorer: false }); };
+const leave = () => { if (narrowScreen.matches) void desk.device({ explorer: false }); };
 const sort = (at: HTMLElement) => desk.openMenu(at, [{ label: t("explorer.byTime"), icon: byName.value ? undefined : "check", run: () => { byName.value = false; } }, { label: t("explorer.byName"), icon: byName.value ? "check" : undefined, run: () => { byName.value = true; } }, ...(CLIENT ? [null, { label: t("sync.openFolder"), icon: "outside" as const, off: !canOpen(), run: () => openDrive() }] : [])]);
 const synced = computed(() => files.sync.mode !== "off" && files.device.syncSongs);
 const shareText = () => t("modules.hint");

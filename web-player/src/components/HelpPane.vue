@@ -59,7 +59,7 @@ function keys(e: KeyboardEvent) {
 }
 onMounted(() => field.value?.focus({ preventScroll: true }));
 onUnmounted(() => { // Safari gives a clicked button no focus.
-  const to = before instanceof HTMLElement && before !== document.body && before.isConnected ? before : document.querySelector<HTMLElement>("#helpBtn"); to?.focus({ preventScroll: true }); });
+  const to = before instanceof HTMLElement && before !== document.body && before.isConnected ? before : document.querySelector<HTMLElement>("#helpBtn,#moreBtn"); to?.focus({ preventScroll: true }); });
 </script>
 
 <template>
