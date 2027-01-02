@@ -21,8 +21,8 @@ You can also right-click a knob and choose **Change it over time** to come here.
 
 You can change the same curve below the piano roll. It lines up with the notes and beats, so you can shape the loudness of a voice or a filter to fit the notes.
 
-1. Open the piano roll with :icon-notes: **Notes**. If the area below it is not there, click :icon-strength: **Automation/MIDI area**.
-2. At the top of the area, choose what to move under **Parameter to show**.
+1. Open the piano roll with :icon-notes: **Notes**. If the area below it is closed, click :icon-fold: **Automation/MIDI area** at the right end of its line. Click it again to close the area.
+2. At the top of the area, choose what to move under **Parameter to show**. Those that have a curve are under **Automation set**, the others under **Automation not set yet**.
 3. Click an empty place on the curve. This adds an automation point, and you can drag it right away.
 4. Drag the points to change their time and value.
 

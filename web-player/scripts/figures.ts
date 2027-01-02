@@ -9,7 +9,7 @@ import { en } from "../src/i18n/en.ts";
 import { ja } from "../src/i18n/ja.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url)), only = process.argv.slice(2);
-const GUIDE = "explorer history transport sections timeline section-settings clip-menu audio-roll audio-clip audio-transients audio-warp take-roll record-settings record-late track-menu song-settings render piano-roll strength repeats drum-grid chord-panel singing lyrics-view pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
+const GUIDE = "explorer history transport sections timeline section-settings clip-menu audio-roll audio-clip audio-transients audio-warp take-roll record-settings record-late track-menu song-settings render piano-roll strength automation-lane repeats drum-grid chord-panel singing lyrics-view pitch browser preset-menu effects routing automation macro-stages mixer definitions sync-settings plugin-folder server".split(" ");
 /** The cards of the instruments and effects, in the songs of their pages: the example, and the channel and the place in it. */
 const DEVICES: Record<string, [example: string, channel: string, device: string]> = { soraotosynth: ["soraotosynth", "Lead", "SoraotoSynth"], soraotodrums: ["soraotodrums", "Drums", "SoraotoDrums"], eq: ["eq", "Keys", "EQ"], "channel-strip": ["channel-strip", "Keys", "ChannelStrip"], compressor: ["compressor", "Bass", "Compressor"], limiter: ["limiter", "master", "Limiter"], gain: ["gain", "Pad", "Gain"], reverb: ["reverb", "Hall", "Reverb"], delay: ["delay", "Pluck", "Delay"], "stereo-delay": ["stereo-delay", "Echo", "StereoDelay"], distortion: ["distortion", "Bass", "Distortion"], chorus: ["chorus", "Keys", "Chorus"], "noise-gate": ["noise-gate", "Drums", "NoiseGate"], flanger: ["flanger", "Guitar", "Flanger"], phaser: ["phaser", "Keys", "Phaser"], tremolo: ["tremolo", "Keys", "Tremolo"], "auto-filter": ["auto-filter", "Guitar", "AutoFilter"], expander: ["expander", "Drums", "Expander"], "de-esser": ["de-esser", "Drums", "DeEsser"], enveloper: ["enveloper", "Drums", "Enveloper"], "multiband-compressor": ["multiband-compressor", "master", "MultibandCompressor"], "amp-simulator": ["amp-simulator", "Guitar", "AmpSimulator"], bitcrusher: ["bitcrusher", "Drums", "Bitcrusher"], exciter: ["exciter", "Guitar", "Exciter"], "pitch-shifter": ["pitch-shifter", "Bass", "PitchShifter"] };
 /** The song of the guide: something of everything that its pictures show. */
@@ -213,13 +213,13 @@ try {
     await page.locator("[data-arrange=table]").click(); await clipIn("Verse", "Lead").click();
     const icon = (name: string) => dock.getByRole("button", { name, exact: true });
     await shot("piano-roll", { crop: { ...(await low()), width: 960 }, marks: [[2, page.getByRole("combobox", { name: t.notes.length, exact: true }), "bottom"], [3, page.getByRole("combobox", { name: t.notes.grid, exact: true }), "bottom"]] });
-    await shot("strength", { crop: { ...(await low()), width: 960 }, marks: [[1, icon(t.automation.area), "bottom"], [2, page.getByLabel(t.automation.shown), "right"], [3, dock.locator("canvas.strength"), "inside"]] });
+    await shot("strength", { crop: await low(), marks: [[1, icon(t.automation.area), "left"], [2, page.getByLabel(t.automation.shown), "right"], [3, dock.locator("canvas.strength"), "inside"]] });
     // Two points make the filter open and close with the notes. The song goes back to what it was.
     const moved = page.getByLabel(t.automation.shown), lane = dock.locator("canvas.curve-lane");
     await moved.selectOption("Lead.sound.filter_cutoff");
     const { x: from, y: high, height: tall } = (await lane.boundingBox())!;
     for (const [beat, part] of [[4, 0.25], [8, 0.7]]) { await page.mouse.click(from + 46 + beat * 44, high + tall * part); await page.waitForTimeout(300); }
-    await shot("automation-lane", { crop: { ...(await low()), width: 960 }, marks: [[1, icon(t.automation.area), "bottom"], [2, moved, "right"], [3, { x: from + 46 + 8 * 44 - 8, y: high + tall * 0.7 - 8, width: 16, height: 16 }, "right"]] });
+    await shot("automation-lane", { crop: await low(), marks: [[1, icon(t.automation.area), "top"], [2, moved, "right"], [3, { x: from + 46 + 8 * 44 - 8, y: high + tall * 0.7 - 8, width: 16, height: 16 }, "right"]] });
     for (let i = 0; i < 2; i++) { await page.locator("#undoBtn").click(); await page.waitForTimeout(200); }
     await moved.selectOption("");
     await clipIn("Verse", "Bass").click();
