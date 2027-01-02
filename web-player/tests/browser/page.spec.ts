@@ -153,6 +153,18 @@ test("the display above the song keeps its width, whatever it shows", async ({ p
   expect(await cells()).toEqual(short); await expect(page.locator("#pluginsBtn")).toBeInViewport({ ratio: 1 });
 });
 
+test("what is on above the song shows it under the pointer too", async ({ page }) => {
+  await opened(page);
+  const color = (s: string) => page.locator(s).evaluate((e) => getComputedStyle(e).backgroundColor), away = () => page.mouse.move(640, 500);
+  for (const [s, on] of [["#playBtn", /\bon\b/], ["#loopBtn", /./]] as const) {
+    await away(); const off = await color(s);
+    await page.locator(s).click(); await expect(page.locator(s)).toHaveClass(on); if (s === "#loopBtn") await expect(page.locator(s)).toHaveAttribute("aria-pressed", "true");
+    await page.waitForTimeout(300); const under = await color(s);
+    await away(); await page.waitForTimeout(300);
+    expect(await color(s), s).not.toBe(off); expect(under, s).toBe(await color(s));
+  }
+});
+
 test("the display changes the place, the tempo, the meter and the key", async ({ page }) => {
   await opened(page);
   const song = `title: "T"\ntempo: 90\nmeter: 4/4\ntrack A { sound: SoraotoSynth }\nsection X 4 { A { _ | _ | _ | _ | } }\nsection Y 2 { tempo: 70  A { _ | _ | } }\narrangement { X  Y }\n`;
