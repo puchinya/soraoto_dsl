@@ -44,7 +44,9 @@ Use the buttons to the left of the arrangement.
 
 **Arrangement** shows the order in which the sections play. Drag a section to move it.
 
-### Hide the volumes {#volumes}
+### Make more room in the table {#volumes}
+
+Click the arrow to the right of the name of the chords to make the **column of chords** narrow, so that you see more tracks. Cells with chords then show only an icon. Click a cell to edit its chords. Click the arrow again to make the column wide.
 
 Below the table is the volume of each track. Click **Volume** at the bottom left to hide them, which leaves more room for the table. Click it again to show them.
 
