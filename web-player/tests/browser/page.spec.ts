@@ -311,8 +311,9 @@ test("the column of the chords gets narrow, and still opens them", async ({ page
   await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept"); await page.reload(); await page.locator(".card", { hasText: "Two" }).first().click(); await expect(page.locator(".welcome")).toHaveCount(0); await expect(fold).toHaveAttribute("aria-expanded", "false");
   // The column goes below the names of the sections, whose corner stays on top.
   await page.setViewportSize({ width: 390, height: 844 }); const grid = page.locator(".grid"); await expect(grid).toBeVisible(); /* The list on the left is over the table until it closes by itself. */ await expect(page.locator(".explorer")).toHaveCount(0);
-  const top = () => page.evaluate(() => { const r = document.querySelector(".corner")!.getBoundingClientRect(); return !!document.elementFromPoint(r.right - 12, r.y + 20)?.closest(".corner"); });
-  await expect.poll(() => grid.evaluate((e) => { e.scrollLeft = 20; return e.scrollLeft; })).toBe(20); expect(await top()).toBe(true);
+  /** What lies over the corner, so that a failure names it. */
+  const top = () => page.evaluate(() => { const r = document.querySelector(".corner")!.getBoundingClientRect(), all: string[] = []; for (let e = document.elementFromPoint(r.right - 12, r.y + 20); e && e !== document.body; e = e.parentElement) { if (e.matches(".corner")) return "corner"; all.push(e.id || e.className || e.tagName); } return all.join(" < "); });
+  await expect.poll(() => grid.evaluate((e) => { e.scrollLeft = 20; return e.scrollLeft; })).toBe(20); await expect.poll(top).toBe("corner");
   await grid.evaluate((e) => { e.scrollLeft = 0; }); await fold.click(); await expect(fold).toHaveAttribute("aria-expanded", "true"); await expect.poll(wide).toBe(142);
 });
 

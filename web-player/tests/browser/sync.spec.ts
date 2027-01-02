@@ -5,6 +5,8 @@ import { FakeDrive } from "../drive-fake.ts";
 import { downloaded, exportButton, openExport } from "./export.ts";
 
 test.use({ actionTimeout: 8000 });
+// A test may end while the page, or its Service Worker, still asks for something.
+test.afterEach(({ context }) => context.unrouteAll({ behavior: "ignoreErrors" }));
 
 const GOOGLE = `globalThis.google = { accounts: { oauth2: { initTokenClient: (o) => ({ requestAccessToken: () => setTimeout(() => o.callback({ access_token: "key", expires_in: globalThis.SECONDS ?? 3600, scope: o.scope }), 50) }), hasGrantedAllScopes: () => true } } };`;
 async function google(context: BrowserContext, drive: FakeDrive, seen: string[], client = "test-client", key = "", folder = "") {
