@@ -74,7 +74,13 @@ function keys(e: KeyboardEvent) {
   const next = at.row === "all" && by[0] ? null : find(row + by[0]) ?? (by[1] ? find("all") : null);
   if (next) { e.preventDefault(); next.focus(); }
 }
-watch(() => [desk.section, desk.view], () => nextTick(() => { const row = box.value?.querySelector<HTMLElement>(".row.on"), b = box.value; if (!row || !b) return; const top = row.offsetTop - 50, low = row.offsetTop + row.offsetHeight - b.clientHeight + b.querySelector<HTMLElement>(".strip-head")!.offsetHeight + 6; if (b.scrollTop > top) b.scrollTop = top; else if (b.scrollTop < low) b.scrollTop = Math.min(low, top); }));
+/** The chosen row comes between the names above and the volumes below. Where both do not fit, its top is seen. */
+watch(() => [desk.section, desk.view], () => nextTick(() => {
+  const b = box.value, edge = (s: string) => b!.querySelector(s)?.getBoundingClientRect(), row = b && edge(".row.on"), head = b && edge(".corner"), foot = b && edge(".strip-head");
+  if (!row || !head || !foot) return;
+  const top = row.top - head.bottom - 3, low = row.bottom - foot.top + 3;
+  if (top < 0) b.scrollTop += top; else if (low > 0) b.scrollTop += Math.min(low, top);
+}));
 /** The section that plays over and over. The state is what makes it new. */
 const repeating = computed(() => (store.playing && store.state.loop ? desk.sections.find((s) => actions.repeats(s)) : undefined));
 /** The size of the cells with the audio of a whole song. */
