@@ -118,13 +118,13 @@ main.code{grid-template-columns:min(var(--code),100% - 320px) minmax(0,1fr)} mai
 /* A narrow row keeps the steps in view: first its words go, and then the buttons go into a menu. */
 .order-room{container-type:inline-size;min-width:0} .order-room>.order{height:100%;box-sizing:border-box} .order .tight{display:none} @container (max-width:760px){.order .wide{display:none}} @container (max-width:560px){.order .roomy{display:none} .order .tight{display:inline-flex}}
 .chip{padding:5px 12px;position:relative;touch-action:pan-x} .order .chips .chip.now{background:linear-gradient(var(--past),var(--past)) no-repeat 0 0/var(--p,0%) 100% var(--now);color:#fff;font-weight:700} .order .chip.now[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)} .order .chip.now.range{box-shadow:inset 0 3px 0 var(--warn)} .order .chip.now.range[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink),inset 0 6px 0 var(--warn)} .chip.drop{box-shadow:-4px 0 0 var(--acc)} .chip.range{box-shadow:inset 0 3px 0 var(--warn)}
-.grid{overflow:auto;display:grid;grid-template-columns:112px var(--chords,142px) repeat(var(--n),minmax(104px,1fr)) 40px;grid-auto-rows:max-content;align-content:start;gap:3px;padding:0 3px 0 0;user-select:none;-webkit-user-select:none}
-.grid>*{background:var(--p1)} .grid .corner,.grid .column,.grid .row,.grid .strip,.grid .strip-head{position:sticky} .corner{left:0;top:0;z-index:4;padding:8px 10px;box-shadow:3px 0 0 var(--bg)}
+.grid{overflow:auto;display:grid;grid-template-columns:112px var(--chords,142px) repeat(var(--n),minmax(104px,1fr)) var(--end,);grid-auto-rows:max-content;align-content:start;gap:3px;padding:0 3px 0 0;user-select:none;-webkit-user-select:none}
+.grid>*{background:var(--p1)} .grid .corner,.grid .column,.grid .row,.grid .strip,.grid .strip-head{position:sticky} .corner{left:0;top:0;z-index:4;display:grid;box-shadow:3px 0 0 var(--bg)}
 .column{top:0;z-index:3;padding:3px 8px 6px;text-align:left;border-radius:0;border:0;box-shadow:3px 0 0 var(--bg),inset 0 -3px 0 var(--c)} .column b,.column small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .column small{color:var(--dim)} .column.on{background:var(--c)!important;color:#15161a} .column.on small{color:#15161a}
 /* The chords: their name opens them, and the arrow makes the column narrow. */
 .slim{--chords:40px} .chords-head{display:flex;padding:0 0 3px} .chords-head button{background:transparent;color:inherit;border:0;border-radius:0;min-width:0;min-height:0} .chords-head button:hover{background:#8883} .chords-head .all{flex:1;text-align:left;padding:3px 0 3px 8px} .side-fold{flex:0 0 34px;display:grid;place-items:center;padding:0} .side-fold .icon{width:17px;height:17px} .side-fold[aria-expanded=true] .icon{transform:scaleX(-1)} .slim .side-fold{flex:1}
 .slim .chord-cell:not(.none){display:grid;place-items:center;grid-template-columns:1fr;padding:0;color:var(--dim)} .slim .chord-cell .icon{width:18px;height:18px}
-.add-track{position:sticky;right:0;top:0;z-index:4;border-radius:0;padding:0;display:grid;place-items:center} .add-section{position:sticky;left:0;z-index:2;grid-column:1;min-height:34px;border-radius:0;padding:5px;display:grid;place-items:center} .grid>.gap{background:transparent}
+.add-section{position:sticky;left:0;z-index:2;grid-column:1;min-height:34px} .add-track,.add-section{display:flex;align-items:center;gap:6px;border-radius:0;padding:0 10px;font-size:13px;white-space:nowrap} .add-track{background:transparent;min-width:0;min-height:0} :is(.add-track,.add-section) .icon{width:17px;height:17px;flex:none} .add-end{position:sticky;top:0;z-index:3;border-radius:0;padding:0;display:grid;place-items:center} .grid>.gap{background:transparent}
 .row{left:0;z-index:2;display:grid;grid-template-columns:28px minmax(0,1fr) 22px} .row button{background:transparent;border-radius:0;padding:3px 2px;text-align:left;overflow:hidden} .row .repeat{display:grid;place-items:center;padding:0;color:var(--dim)} .row .repeat .icon{width:17px;height:17px} .row .repeat.on{background:var(--lit);color:#14251a} .row .more{padding:0;text-align:center;color:var(--dim)}
 .row b,.row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .row b{font-size:15px} .row small{color:var(--dim)} .row.on{background:var(--p3);box-shadow:inset 3px 0 0 var(--ink)}
 .chord-cell{padding:3px 4px;border-radius:4px;height:46px;border:2px solid transparent;display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:1px 2px;text-align:left;letter-spacing:-.03em;font-size:12px;line-height:18px;overflow:hidden} .chord-cell:hover{border-color:#8a8d91!important} .chord-cell.on{border-color:var(--high)!important} .chord-cell span{overflow:hidden;white-space:nowrap}
@@ -281,8 +281,8 @@ kbd{font:500 12px var(--mono);color:var(--dim)}
 @container top (min-width:901px) and (max-width:968px){.top .aids{display:none}}
 @container top (max-width:900px){.top .right{order:1} .top .lcd,.top .aids{order:2} .top .lcd{margin-left:auto} .top .aids{margin-right:auto}}
 @media(max-width:1200px){.panel.two{grid-template-columns:minmax(0,1fr)}}
-.audio-tools label select{margin-left:6px} .audio-tools .short{display:none}
-@container(max-width:900px){.audio-tools .key>span,.audio-tools label>span,.audio-tools .state:not(.ask),.audio-tools.asking .view{display:none} .audio-tools .key>.short{display:inline}}
+.name-short{display:none} .audio-tools label select{margin-left:6px} .audio-tools .short{display:none}
+@container(max-width:900px){.audio-tools .key>span,.audio-tools label>span,.audio-tools .state:not(.ask),.audio-tools.asking .view{display:none} .audio-tools .key>.short,.name-short{display:inline} .name-long{display:none}}
 @container(max-width:560px){.audio-tools .ask{order:-1;position:sticky;left:0;z-index:1;background:var(--p1);padding:4px 8px 4px 0}}
 @container(max-width:460px){.dock>.head{gap:2px} .dock>.head .about{display:none} .dock>.head .seg{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none} .dock>.head .seg .ic{width:34px} .dock>.head>:not(.seg,.sp){flex:none}}
 @container(max-width:560px){.dock>.head .dim{display:none} .inspector{display:none} .roll-row.below{flex-direction:column} .roll-row.below>.inspector{display:grid;width:auto;max-height:45%;border-left:0;border-top:1px solid var(--line)} .roll-row.below>.inspector.folded{padding:2px 8px;justify-items:end}}
@@ -296,11 +296,16 @@ kbd{font:500 12px var(--mono);color:var(--dim)}
 }
 @media(pointer:coarse){.lcd select{font-size:16px!important} .db{font-size:16px!important} .level .db{width:52px} input,select,textarea,.source-editor .cm-content{font-size:16px!important} button:not(.chip){min-height:34px} .ms button{min-height:34px}
   /* Wide enough for a finger */
-  .grid{grid-template-columns:128px var(--chords,142px) repeat(var(--n),minmax(104px,1fr)) 40px} .row{grid-template-columns:34px minmax(0,1fr) 34px} .strip>input[type=range]{height:32px} .shut .ms button{width:34px;min-height:34px}
+  .grid{grid-template-columns:128px var(--chords,142px) repeat(var(--n),minmax(104px,1fr)) var(--end,)} .row{grid-template-columns:34px minmax(0,1fr) 34px} .strip>input[type=range]{height:32px} .shut .ms button{width:34px;min-height:34px}
   .level .ms:has(.r){gap:2px;margin:0 -4px} .lane-head{height:36px} .tools select{min-height:34px} .lane-head select{min-height:32px} .lane>.roll-head{top:36px} .lane>.lane-head{padding-right:46px} .lane-fold{width:40px;height:36px}
 }
 @media(pointer:coarse) and (min-height:501px){.grid:not(.shut) .level{flex-wrap:wrap} .grid:not(.shut) .level .db{width:100%} .grid:not(.shut) .level .ms{flex:1 1 100%}}
 @media(pointer:coarse) and (max-height:500px){.grid .level .db{display:none}}
+/* One line for the names of the tracks, and less around the volumes, leave room for the clips. */
+@media(max-height:500px){
+  .grid>.column:not(.chords-head),.chords-head .all{display:flex;align-items:baseline;gap:6px;padding:5px 8px 6px} .chords-head .all{padding-bottom:3px} .grid>.column b{flex:none;max-width:100%} .grid>.column small{min-width:0}
+  .grid:not(.shut) .strip{padding:2px 6px} .grid:not(.shut) .strip .vu{margin:0} .grid:not(.shut) .level{margin-top:0}
+}
 /* There is no height for more lines: they lie over the editor. */
 @media(max-height:500px){.app:not(.upright) .dock.spread>.tools{position:absolute;grid-row:2/-1;left:0;right:0;top:0;z-index:6;max-height:100%;overflow-y:auto;box-shadow:0 8px 20px #000a}}
 /* A phone held upright: two rows above, and the screens below */

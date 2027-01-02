@@ -25,7 +25,7 @@ The piano now plays the chords in “Keys” of “A”.
 
 ## Add a bass track {#bass}
 
-1. Click :icon-add: **Add a track** at the top right of the table of sections.
+1. Click :icon-add: **Add a track** at the top left of the table of sections.
 2. Set **Name** to “Bass”, choose “round bass” under **Bass**, and click **Add**.
 3. Click the ＋ in the row “A” and the column “Bass”.
 4. In :icon-clip: **Clip**, choose “BassRoot” in **From the chords**.

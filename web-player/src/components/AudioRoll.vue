@@ -21,7 +21,6 @@ import AudioInspector from "./AudioInspector.vue";
 import IconButton from "./IconButton.vue";
 import LateStrip from "./LateStrip.vue";
 import { useRecorder } from "../stores/recorder.ts";
-import { useRecording } from "./recording.ts";
 import RollBox, { type Seen } from "./RollBox.vue";
 import SilenceBar from "./SilenceBar.vue";
 import TransientBar from "./TransientBar.vue";
@@ -33,7 +32,7 @@ import { type Hands, hands } from "./origin.ts";
 import { look } from "./theme.ts";
 
 /** The audio of a section over its bars, or that of a track over the bars of the song. Clips move, get cut, and change in a part of them. The files stay as they are. */
-const { t } = useI18n(), desk = useDesk(), store = useSession(), audio = useAudio(), rec = useRecorder(), { press } = useRecording(), roll = ref<InstanceType<typeof RollBox>>(), heard = ref<HTMLElement>();
+const { t } = useI18n(), desk = useDesk(), store = useSession(), audio = useAudio(), rec = useRecorder(), roll = ref<InstanceType<typeof RollBox>>(), heard = ref<HTMLElement>();
 const LEFT = 46, EDGE = 9, /** Quarter notes of the smart grid, by the zoom that it is for. */ SMART = [[28, 1], [60, 1 / 2], [110, 1 / 4], [Infinity, 1 / 8]] as const, TOOLS = [["pointer", "arrow"], ["range", "range"], ["scissors", "scissors"], ["warp", "warp"]] as const, GRIDS = ["smart", "bar", "beat", "1/16", "tick"] as const;
 type Tool = (typeof TOOLS)[number][0];
 /** What an edit still has to know when it is chosen before its place. */
@@ -637,13 +636,13 @@ const board = shallowRef<{ at: Ratio; text: string }[]>([]);
   </div>
   <div class="roll-row below" @dragover.prevent @drop="dropped">
     <div class="roll-side">
-      <LateStrip /><div v-if="!blocks.length && !rec.state.now" class="note"><span>{{ t("audio.howTo") }}</span><button v-if="whole_" type="button" @click="press">{{ t("record.start") }}</button></div>
+      <LateStrip />
       <RollBox ref="roll" :ground="ground" :zoom="zoom" :bands="[]" :height="rows * (tall + GAP) + GAP" :left="LEFT" :paint="paint" :side="side" :label="t('audio.roll')" still pens :shape="shape" @down="down" @dblclick="twice" @turn="zoom = $event" @contextmenu.prevent="menu" @keydown="key"><i ref="heard" class="heard" style="visibility:hidden" /></RollBox>
       <SilenceBar v-if="quiet && one" :quiet="quiet" :count="kept.length" @change="quiet = $event" @done="strip" />
       <TransientBar v-if="split && splitting" :sense="split.markers.sense" :count="marks.length + 1" :waiting="!onsets.get(splitting.sounds?.audio.sha256 ?? '')" :marked="!!split.on" @sense="split = { ...split, markers: { ...split.markers, sense: $event } }" @drop="unmark()" @done="splitUp" />
       <WarpBar v-if="warping" v-bind="warpSet" :note="warpNote" :marked="pinMarked" :ready="!!evenable.length" :bent="!!bentOnes.length" @sense="warpSet = { ...warpSet, sense: $event }" @grid="warpSet = { ...warpSet, grid: $event }" @power="warpSet = { ...warpSet, power: $event }" @even="evenOut" @drop="unpin()" @flat="flatten" />
     </div>
-    <AudioInspector :mark="pinAtText" @mark="pinTo" :clips="chosen" :gain="gain" :in-range="!!range" @set="settle" @place="(at) => one && set([one], () => [], at)" @length="lengthen" @loop="loop" @turn="work" @gain="turn" />
+    <AudioInspector :mark="pinAtText" @mark="pinTo" :clips="chosen" :none="!blocks.length && !rec.state.now" :gain="gain" :in-range="!!range" @set="settle" @place="(at) => one && set([one], () => [], at)" @length="lengthen" @loop="loop" @turn="work" @gain="turn" />
   </div>
   <span class="sr" aria-live="polite">{{ spoken }}</span>
 </template>

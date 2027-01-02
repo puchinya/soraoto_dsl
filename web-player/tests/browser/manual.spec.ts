@@ -109,7 +109,7 @@ test("the welcome screen and the list of keys lead to the help", async ({ page }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator("#newSong").click(); await expect(page.locator("[data-clip]").first()).toBeVisible(); await expect(help(page)).toBeVisible();
   await page.getByRole("button", { name: "Close the help" }).click();
-  await page.locator(".corner, .grid").first().click(); await page.keyboard.press("?");
+  await page.locator(".strip-head + .strip").click(); await page.keyboard.press("?");
   await page.getByRole("button", { name: "Open the keys in the manual" }).click();
   await expect(help(page).locator("h1")).toHaveText("Keys"); await expect(help(page).locator("kbd").filter({ hasText: " / " })).toHaveCount(0);
 });
@@ -145,7 +145,7 @@ test("the steps of the first song lead to a WAV file", async ({ page }) => {
   for (const [bar, chord] of ["C", "G", "Am", "F"].entries()) { await page.locator(`[data-bar="${bar}"]`).click(); await page.locator(".words", { hasText: "In the key" }).getByRole("button", { name: chord, exact: true }).click(); }
   await page.locator('[data-bar="4"]').click(); await button("Loop the four bars before").click();
   await expect(editor(page)).toContainText("C | G | Am | F | C | G | Am | F |");
-  const add = async (name: string, sound: string) => { await button("Add a track").click(); await dialog.getByLabel("Name").fill(name); await dialog.getByRole("radio", { name: sound, exact: true }).click(); await dialog.getByRole("button", { name: "Add", exact: true }).click(); await expect(clip(name)).toBeVisible(); };
+  const add = async (name: string, sound: string) => { await page.locator("#addTrack").click(); await dialog.getByLabel("Name").fill(name); await dialog.getByRole("radio", { name: sound, exact: true }).click(); await dialog.getByRole("button", { name: "Add", exact: true }).click(); await expect(clip(name)).toBeVisible(); };
   const fromChords = async (track: string, macro: string) => { await clip(track).click(); await tab("Clip"); const list = page.getByLabel("From the chords"); await list.selectOption({ label: (await list.locator("option", { hasText: macro }).textContent())! }); await expect(editor(page)).toContainText(new RegExp(`${track} = chords \\|> ${macro}`)); };
   await fromChords("Keys", "PianoVoicing"); await add("Bass", "round bass"); await fromChords("Bass", "BassRoot");
   // Melody

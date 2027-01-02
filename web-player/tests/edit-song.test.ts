@@ -188,6 +188,9 @@ test("outputs of an instrument", () => {
 
 test("tracks, sections and their order", () => {
   assert.match(edit((s, f) => S.addTrack(s, f, "Pad", "SoraotoSynth.warm_pad")), /\n\}\n\ntrack Pad \{\n {2}sound: SoraotoSynth\.warm_pad\n\}\nbus Room/);
+  const two = "track A {\n}\n\ngroup G {\n  track B {\n  }\n  track C {\n  }\n}\n", put = (after: string) => patch(two, S.addTrack(two, parse(two).file, "N", "SoraotoSynth.ep_keys", false, after));
+  assert.equal(put("A"), two.replace("track A {\n}", "track A {\n}\n\ntrack N {\n  sound: SoraotoSynth.ep_keys\n}"));
+  assert.equal(put("B"), two.replace("track B {\n  }", "track B {\n  }\n\n  track N {\n    sound: SoraotoSynth.ep_keys\n  }"));
   assert.match(edit((s, f) => S.addBus(s, f, "Echo", "StereoDelay")), /bus Echo/);
   assert.match(edit((s, f) => S.addSection(s, f, "C", 8, "A")), /arrangement \{ A B\*2 A\(key: \+2\) C \}/);
   assert.match(edit((s, f) => S.copySection(s, f, "B", "B2")), /section B2 = A \{ Lead[^]*\{ A B\*2 B2 A/);

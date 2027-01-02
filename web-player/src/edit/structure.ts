@@ -19,10 +19,11 @@ export function freshName(file: Song, name: string, kind: NameKind): string {
 }
 
 /** Without a sound it is a track for audio files. With `linear` they stand at places of the song. */
-export function addTrack(source: string, file: Song, name: string, sound?: string, linear = false): Change[] {
+/** An empty track. It comes right after the track `after`, in the same group, or after all tracks. */
+export function addTrack(source: string, file: Song, name: string, sound?: string, linear = false, after?: string): Change[] {
   checkName(file, name, "channel");
-  const last = file.items.findLast((i) => i.kind === "track" || i.kind === "group" || i.kind === "instrument") ?? file.items.findLast((i) => i.kind === "song_setting" || i.kind === "import"), text = `track ${name} {\n${sound ? `  sound: ${sound}\n` : linear ? "  audio {\n  }\n" : ""}}`;
-  return last ? insert(last.to, `\n\n${text}`) : insert(0, `${text}\n\n`);
+  const beside = after === undefined ? undefined : channelOf(file, after), last = beside ?? file.items.findLast((i) => i.kind === "track" || i.kind === "group" || i.kind === "instrument") ?? file.items.findLast((i) => i.kind === "song_setting" || i.kind === "import"), text = `track ${name} {\n${sound ? `  sound: ${sound}\n` : linear ? "  audio {\n  }\n" : ""}}`;
+  return last ? insert(last.to, `\n\n${text}`.replaceAll("\n", beside ? `\n${indent(source, beside.from)}` : "\n").replace(/^\n\s*\n/, "\n\n")) : insert(0, `${text}\n\n`);
 }
 export function addBus(source: string, file: Song, name: string, effect?: string): Change[] {
   checkName(file, name, "channel");
