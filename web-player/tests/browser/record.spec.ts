@@ -55,6 +55,8 @@ test.beforeEach(async ({ page }) => {
   await rig(page);
   await page.goto("./");
   await open(page);
+  // R, M and S are below the table. The volumes there are closed while the editors are open.
+  await page.locator("#volumesBtn").click();
 });
 test.afterEach(() => { expect(problems).toEqual([]); });
 
