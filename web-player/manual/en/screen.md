@@ -65,7 +65,7 @@ Sections and tracks can be shown in two ways. Each device remembers your choice.
 
 In the timeline you can do this:
 
-- Click a bar number to move the playhead there.
+- Click a bar number to move the playhead there. You can also drag the grey knob of the playhead to the left or right, from beat to beat.
 - :icon-add: **Zoom in** and :icon-less: **Zoom out** change how much you see. On a phone or tablet, you can also spread or pinch two fingers. **All** fits the whole song into the width.
 - Click a clip to open it in the editor. A dashed frame is a repeat, and opens the clip of its section.
 - Drag the clips of a [linear track](audio-clips.md#linear) to the left or right. They follow the **Snap** grid, and [[Mod+Drag]] moves them freely. With the keyboard, choose a clip and press [[Alt+← →]].

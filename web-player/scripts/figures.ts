@@ -197,7 +197,10 @@ try {
     await shot("transport", { crop: { x: 0, y: 0, width: 1280, height: 110 }, marks: [[1, page.locator("#playBtn"), "bottom"], [2, page.locator("#stopBtn"), "bottom"]] });
     await shot("sections", { crop: { x: 0, y: 55, width: 960, height: 290 }, marks: [[1, page.locator("[data-arrange=table]"), "right"], [2, button(t.section.add), "right"]] });
     await page.locator("[data-arrange=timeline]").click(); await page.locator(".time-lane").first().waitFor(); await page.locator("#timeOut").click(); await page.waitForTimeout(400);
+    // The knob of the playhead is whole within the song.
+    await page.locator("#timeRuler").click({ position: { x: 140, y: 20 } });
     await shot("timeline", { crop: { x: 0, y: 55, width: 960, height: 330 } });
+    await page.keyboard.press("Home");
     await page.locator("[data-arrange=table]").click(); await page.locator(".grid").waitFor();
     const clipIn = (section: string, track: string) => page.locator(`[data-clip="${section}/${track}"]`);
     await clipIn("Verse", "Keys").click(); await tab(t.tabs.section).click();
