@@ -18,7 +18,7 @@ While a song plays, the screen does not turn off by itself, so a phone does not 
 
 ## Move to the part you want to hear {#move}
 
-- Click the name of a section in the **Arrangement** above the table of sections. The one where the song is now is green.
+- Click the name of a section in the **Arrangement** above the Sections view. The one where the song is now is green. While the song plays, its name in the Sections view is green too, and the view scrolls to it.
 - Click :icon-previous: **Back one bar** or :icon-next: **Forward one bar**. The [keys](keys.md) that move by sections are in the list of keys.
 - Drag the numbers at **Bar** and **Beat** in the top bar up or right for more, down or left for less, or click them and type.
 - Click the bar ruler above the piano roll.
@@ -31,7 +31,7 @@ If the song is playing, it goes on from the new place.
 | What to cycle | What to do |
 |---|---|
 | The section where the song is | Click :icon-loop: **Cycle this section** |
-| Any section | Click :icon-play: next to its name in the table of sections |
+| Any section | Click :icon-play: next to its name in the Sections view |
 | Several sections in a row | Click the first one in the **Arrangement**, then hold Shift and click the last one |
 | Any bars | Drag along the bar ruler above the piano roll |
 

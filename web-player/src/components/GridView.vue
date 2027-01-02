@@ -76,44 +76,53 @@ function keys(e: KeyboardEvent) {
   if (next) { e.preventDefault(); next.focus(); }
 }
 /** The chosen row comes between the names above and the volumes below. Where both do not fit, its top is seen. */
-watch(() => [desk.section, desk.view], () => nextTick(() => {
-  const b = box.value, edge = (s: string) => b!.querySelector(s)?.getBoundingClientRect(), row = b && edge(".row.on"), head = b && edge(".corner"), foot = b && edge(".strip-head");
+function reveal(which: string) {
+  const b = box.value, edge = (s: string) => b!.querySelector(s)?.getBoundingClientRect(), row = b && edge(which), head = b && edge(".corner"), foot = b && edge(".strip-head");
   if (!row || !head || !foot) return;
   const top = row.top - head.bottom - 3, low = row.bottom - foot.top + 3;
   if (top < 0) b.scrollTop += top; else if (low > 0) b.scrollTop += Math.min(low, top);
-}));
+}
+watch(() => [desk.section, desk.view], () => nextTick(() => reveal(".row.on")));
+/** The section that plays, whose row comes into view. Who scrolls meanwhile stays where they are, until the song starts again. */
+let current: string | null = null, free = false;
+watch(() => store.state.mode, (mode) => { if (mode === "playing") { free = false; current = null; } place(); });
 /** The section that plays over and over. The state is what makes it new. */
 const repeating = computed(() => (store.playing && store.state.loop ? desk.sections.find((s) => actions.repeats(s)) : undefined));
 /** The size of the cells with the audio of a whole song. */
 const cells = ref<HTMLElement[]>(), size = ref({ width: 0, height: 0 }), measure = new ResizeObserver((all) => { const r = all.at(-1)!.contentRect; if (r.width) size.value = { width: r.width, height: r.height }; });
 watch(cells, (list) => { measure.disconnect(); list?.forEach((el) => measure.observe(el)); }, { deep: true, flush: "post" });
 const beats = computed(() => Math.max(1, desk.songBars?.end.value ?? 1)), empty = (track: string) => !desk.lastOf(track);
+/** Marks what plays. */
+function place(beat = session.place) {
+  const song = session.state.made?.song, i = song && session.state.mode === "playing" ? sectionAt(song, beat) : -1, name = i < 0 ? null : song!.sections[i].name, s = i < 0 ? null : spanOf(song!, song!.sections[i]);
+  box.value?.querySelectorAll<HTMLElement>(".whole").forEach((el) => { el.classList.toggle("now", i >= 0); if (i >= 0) el.style.setProperty("--p", `${(beat / beats.value) * 100}%`); });
+  box.value?.querySelectorAll<HTMLElement>("[data-section]").forEach((row) => { const now = row.dataset.section === name; row.classList.toggle("now", now); if (now) row.style.setProperty("--p", `${((beat - s!.from) / (s!.to - s!.from)) * 100}%`); });
+  if (name === current) return;
+  current = name;
+  if (name && files.settings.follow && !free) reveal(".row.now");
+}
 let silence = () => {};
 onMounted(() => {
-  silence = session.listenPlace((beat) => {
-    const song = session.state.made?.song, i = song && session.state.mode === "playing" ? sectionAt(song, beat) : -1, name = i < 0 ? null : song!.sections[i].name, s = i < 0 ? null : spanOf(song!, song!.sections[i]);
-    box.value?.querySelectorAll<HTMLElement>(".whole").forEach((el) => { el.classList.toggle("now", i >= 0); if (i >= 0) el.style.setProperty("--p", `${(beat / beats.value) * 100}%`); });
-    box.value?.querySelectorAll<HTMLElement>("[data-section]").forEach((row) => { const now = row.dataset.section === name; row.classList.toggle("now", now); if (now) row.style.setProperty("--p", `${((beat - s!.from) / (s!.to - s!.from)) * 100}%`); });
-  });
+  place(); silence = session.listenPlace(place);
 });
 onUnmounted(() => { silence(); measure.disconnect(); });
 </script>
 
 <template>
-  <div ref="box" class="grid" :class="{ shut: !desk.volumes, slim: !files.device.chords }" role="grid" :aria-label="t('views.sections')" :style="{ '--n': desk.tracks.length + others.length, '--end': desk.tight ? undefined : '40px' }" @keydown="keys">
+  <div ref="box" class="grid" :class="{ shut: !desk.volumes, slim: !files.device.chords }" role="grid" :aria-label="t('views.sections')" @wheel.passive="free = true" @touchmove.passive="free = true" :style="{ '--n': desk.tracks.length + others.length, '--end': desk.tight ? undefined : '40px' }" @keydown="keys">
     <div class="corner"><button id="addTrack" type="button" class="add-track" :aria-label="t('track.add')" :title="t('track.add')" :disabled="!store.document" @click="actions.newTrack()"><AppIcon name="add" /><span>{{ t("track.short") }}</span></button></div>
     <div class="column chords-head" :class="{ on: desk.tab === 'chords' }" :style="{ '--c': desk.PLAIN }"><button v-if="files.device.chords" type="button" class="all" @click="desk.show({ tab: 'chords' })"><b>{{ t("tabs.chords") }}</b><small>{{ t("chords.all") }}</small></button><button id="chordsBtn" type="button" class="side-fold" :aria-expanded="files.device.chords" :aria-label="t('areas.chords')" :title="t(files.device.chords ? 'areas.slimChords' : 'areas.wideChords')" @click="desk.device({ chords: !files.device.chords })"><AppIcon name="open" /></button></div>
     <button v-for="name in [...desk.tracks, ...others.map((o) => o.name)]" :key="name" type="button" class="column" :class="{ on: name === desk.channel && !['chords', 'section'].includes(desk.tab) }" :style="{ '--c': desk.color(name) }" :data-channel="name" :title="`${name === 'master' ? t('kinds.master') : name}\n${t('track.hint')}`" @click="desk.show({ channel: name, tab: desk.tab === 'route' || desk.tab === 'track' ? desk.tab : 'sound' })" @contextmenu.prevent="actions.channelMenu(name, $event)"><b>{{ name === "master" ? t("kinds.master") : name }}</b><small>{{ about(name) }}</small></button>
     <button v-if="!desk.tight" id="addTrackEnd" type="button" class="add-end" :aria-label="t('track.add')" :title="t('track.add')" :disabled="!store.document" @click="actions.newTrack()"><AppIcon name="add" /></button>
 
     <template v-for="(name, r) in desk.sections" :key="name">
-      <div class="row" :class="{ on: name === desk.section }" @contextmenu.prevent="actions.sectionMenu(name, $event)">
+      <div class="row" :class="{ on: name === desk.section }" :data-section="name" @contextmenu.prevent="actions.sectionMenu(name, $event)">
         <button type="button" class="repeat" :class="{ on: repeating === name }" :data-play="name" :disabled="!desk.plays.has(name) || (!store.canPlay && !store.playing)" :aria-label="t(repeating === name ? 'section.stopOf' : 'section.repeatOf', { name })" :title="t(repeating === name ? 'section.stop' : 'section.repeat')" @click="actions.playSection(name)"><AppIcon :name="repeating === name ? 'stop' : 'play'" /></button>
         <button type="button" class="name" @click="desk.show({ section: name })"><b>{{ name }}</b><small>{{ t("section.count", { n: desk.barsOf(name) }) }}{{ desk.plays.has(name) ? (desk.plays.get(name)!.length > 1 ? ` ×${desk.plays.get(name)!.length}` : "") : ` ${t("section.unplayed")}` }}</small></button>
         <button type="button" class="more" :aria-label="t('menu.of', { name })" @click="actions.sectionMenu(name, $event.currentTarget as HTMLElement)">⋯</button>
       </div>
       <button type="button" class="chord-cell" :class="{ none: !chords.get(name)?.length, on: opened(name, null) }" :aria-label="t('chords.of', { name })" :title="chords.get(name)?.join(' | ')" :data-row="r" data-column="0" @click="desk.show({ section: name, tab: 'chords' })" @contextmenu.prevent="actions.clipMenu(name, null, $event)">
-        <AppIcon v-if="!files.device.chords && chords.get(name)?.length !== 0" name="chords" /><template v-else-if="chords.get(name)?.length"><span v-for="(c, i) in chords.get(name)!.slice(0, 8)" :key="i">{{ c }}</span></template><template v-else>{{ chords.get(name) ? "＋" : "≡" }}</template>
+        <AppIcon v-if="!files.device.chords && chords.get(name)?.length !== 0" name="chords" /><template v-else-if="chords.get(name)?.length"><div class="bars-of"><template v-for="(c, i) in chords.get(name)!" :key="i"><template v-if="i"><i>|</i><wbr></template><span>{{ c }}</span></template></div></template><template v-else>{{ chords.get(name) ? "＋" : "≡" }}</template>
       </button>
       <template v-for="(track, c) in desk.tracks" :key="track"><button v-if="!desk.linear.has(track)" type="button" class="clip" :class="{ none: !clips.has(cell(name, track)), from: clips.get(cell(name, track)) === false, on: opened(name, track), chosen: desk.clips.size > 1 && desk.clips.has(cell(name, track)), over: over === cell(name, track) }" :style="{ '--c': desk.color(track) }" :aria-label="t(clips.has(cell(name, track)) ? 'clip.open' : 'clip.add', { section: name, track })" :data-clip="cell(name, track)" :data-section="name" :data-row="r" :data-column="c + 1" @dragover.prevent="over = cell(name, track)" @dragleave="over = null" @drop="dropped(name, track, $event)" @pointerdown="grab(name, track, $event)" @click="choose(name, track, $event)" @contextmenu.prevent="actions.clipMenu(name, track, $event)">
         <ClipPicture v-if="clips.has(cell(name, track))" :section="name" :track="track" /><template v-else>＋</template><i class="head-line" />

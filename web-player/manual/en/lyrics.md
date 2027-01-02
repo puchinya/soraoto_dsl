@@ -50,7 +50,7 @@ When you add, delete or move notes, the words stay with their notes.
 
 ## Show the lyrics while the song plays {#show}
 
-When a song has lyrics, :icon-lyrics: **Lyrics** is at the bottom right of the screen. Click it to show the line that is sung and the next one at the bottom. They stay there in every view, such as the section table and the mixer. Click it again to hide them.
+When a song has lyrics, :icon-lyrics: **Lyrics** is at the bottom right of the screen. Click it to show the line that is sung and the next one at the bottom. They stay there in every view, such as the Sections view and the mixer. Click it again to hide them.
 
 Click a line to move the playhead there. While nobody sings, three dots show how long it is until the next line.
 

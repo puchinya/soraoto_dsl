@@ -16,7 +16,7 @@ Decide which sound leads and turn the others down. To hear one track alone, clic
 
 ![The routing table, where Lead goes to Hall](../figures/en/send.webp)
 
-1. In the table of sections, click the name of the column “Lead”.
+1. In the Sections view, click the name of the column “Lead”.
 2. Above the editor, click :icon-route: **Routing**.
 3. In the table **All routing**, click the ＋ in the row “Lead” and the column “Hall”.
 4. The ＋ turns into a number. A lower one gives less reverb, a higher one more.

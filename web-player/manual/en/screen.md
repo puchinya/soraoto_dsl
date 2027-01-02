@@ -36,7 +36,7 @@ Use the buttons to the left of the arrangement.
 
 | View | What you do there |
 |---|---|
-| :icon-sections: **Section table** | Build the form of the song and open clips |
+| :icon-sections: **Sections** | Build the form of the song and open clips |
 | :icon-timeline: **Timeline** | See the whole song in the order of time and open clips |
 | :icon-mixer: **Mixer** | Set volume, pan and effects side by side |
 | :icon-definitions: **Variables and macros** | Name phrases and processing that you use often |
@@ -58,7 +58,7 @@ Sections and tracks can be shown in two ways. Each device remembers your choice.
 
 | Button | What it shows |
 |---|---|
-| :icon-sections: **Section table** | A row for each section and a column for each track. Each section is there once |
+| :icon-sections: **Sections** | A row for each section and a column for each track. Each section is there once |
 | :icon-timeline: **Timeline** | A row for each track, with the bars from left to right. The song is in the order in which it plays, with all repeats |
 
 ![The whole song in the timeline](../figures/en/timeline.webp)
@@ -107,13 +107,13 @@ Click :icon-close: **Close** to hide it.
 
 On a narrow screen, the list, the source, the plugins and the help each take the whole screen. Click the same button again, or the button that closes it, to go back to the song.
 
-When you hold a phone upright, the buttons that switch the screen are at the bottom. Only :icon-sections: **Section table** and :icon-timeline: **Timeline** stay to the left of the arrangement.
+When you hold a phone upright, the buttons that switch the screen are at the bottom. Only :icon-sections: **Sections** and :icon-timeline: **Timeline** stay to the left of the arrangement.
 
 Above the editor you see the track and the section that you edit. When its line of buttons does not fit, :icon-fold: **Show all** brings up the hidden ones, too. **Show less** puts them back in one line.
 
 | Button | What it opens |
 |---|---|
-| :icon-sections: **Sections** | The section table or the timeline |
+| :icon-sections: **Sections** | The Sections view or the timeline |
 | :icon-mixer: **Mixer** | The mixer |
 | :icon-notes: **Edit** | The editor. The buttons for its kinds are just above |
 | :icon-source: **Source** | The text of the song |

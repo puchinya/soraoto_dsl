@@ -195,3 +195,36 @@ test("the analyzer shows the channel that is open", async ({ page }) => {
   // Without the editors nothing asks for the sound.
   await page.locator("#dockClose").click(); await expect(page.locator("[data-spectrum]")).toHaveCount(0);
 });
+
+/** Sixteen sections of a second each, of which the table shows a few. */
+async function rows(page: Page) {
+  await page.setViewportSize({ width: 1280, height: 700 }); await page.goto("./"); await page.locator("#newSong").click(); await showSource(page);
+  await page.locator(".cm-content").click(); await page.keyboard.press("ControlOrMeta+a");
+  const names = Array.from({ length: 16 }, (_, i) => `S${i + 1}`);
+  await page.keyboard.insertText(`tempo: 240\ntrack A { sound: SoraotoSynth.ep_keys }\n${names.map((n) => `section ${n} 1 { A { c4:4 | } }`).join("\n")}`);
+  await expect(page.locator(".row")).toHaveCount(16);
+  const grid = page.locator(".grid"), now = page.locator(".row.now"), top = () => grid.evaluate((e) => e.scrollTop);
+  /** The row that plays is whole between the names above and the volumes below. */
+  const seen = () => grid.evaluate((e) => { const at = (s: string) => e.querySelector(s)!.getBoundingClientRect(), row = e.querySelector(".row.now")?.getBoundingClientRect(); return !!row && row.top >= at(".corner").bottom - 1 && row.bottom <= at(".strip-head").top + 1; });
+  return { grid, now, top, seen };
+}
+
+test("the table shows the section that plays and goes along with it", async ({ page }) => {
+  const { grid, now, top, seen } = await rows(page);
+  await expect(now).toHaveCount(0); expect(await top()).toBe(0);
+  await page.locator("#playBtn").click(); await mode(page, "playing"); await expect(now).toHaveCount(1); await expect(now.locator("b")).toHaveText("S3", { timeout: 20_000 });
+  expect(await now.evaluate((e) => parseFloat(e.style.getPropertyValue("--p")))).toBeGreaterThanOrEqual(0);
+  await expect(now.locator("b")).toHaveText("S11", { timeout: 20_000 }); expect(await top()).toBeGreaterThan(0); expect(await seen()).toBe(true);
+  // Who scrolls stays there, until the song starts again.
+  await grid.hover(); await page.mouse.wheel(0, -3000); await expect.poll(top).toBe(0); await expect(now.locator("b")).toHaveText("S14", { timeout: 20_000 }); expect(await top()).toBe(0);
+  await page.locator("#stopBtn").click(); await mode(page, "idle"); await expect(now).toHaveCount(0);
+  await page.locator("[data-step='12']").click(); await page.mouse.move(5, 5); await page.locator("#playBtn").click(); await mode(page, "playing"); await expect.poll(seen).toBe(true);
+  await page.locator("#stopBtn").click(); await mode(page, "idle");
+});
+
+test("the table stays where it is without the setting", async ({ page }) => {
+  const { now, top } = await rows(page);
+  await page.locator(".explorer .end .ic").click(); await page.locator("[data-page=display]").click(); await page.getByRole("switch", { name: "Follow the song while it plays" }).click(); await page.keyboard.press("Escape");
+  await page.locator("#playBtn").click(); await expect(now.locator("b")).toHaveText("S12", { timeout: 20_000 }); expect(await top()).toBe(0);
+  await page.locator("#stopBtn").click(); await mode(page, "idle");
+});

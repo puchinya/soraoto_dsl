@@ -6,7 +6,7 @@ Click cells to choose where the kick, snare and other drums play. This page also
 
 ![The drum grid, with the kinds of hits above it and the drums on the left](../figures/en/drum-grid.webp)
 
-1. In the table of sections, click the clip of the drum track.
+1. In the Sections view, click the clip of the drum track.
 2. In the row of a drum, click the cells where it should play. A bar usually has 16 cells, one for each sixteenth note.
 3. Draw across the cells to place several hits.
 4. Click a cell again to clear it.

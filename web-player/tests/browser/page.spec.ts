@@ -294,8 +294,8 @@ test("the list tells the version, and how a phone reaches the sound server", asy
 test("one group of buttons chooses what the middle shows", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 }); await opened(page);
   const all = page.locator(".order .seg button"), on = page.locator(".order .seg [aria-pressed=true]");
-  await expect(page.locator(".order .seg")).toHaveCount(1); await expect(all).toHaveCount(5); await expect(on).toHaveAccessibleName("Section table");
-  for (const [name, shows] of [["Timeline", ".time-lane"], ["Mixer", ".mix"], ["Variables and macros", ".defs"], ["Song settings", ".panel.song"], ["Section table", ".grid"], ["Timeline", ".time-lane"]]) {
+  await expect(page.locator(".order .seg")).toHaveCount(1); await expect(all).toHaveCount(5); await expect(on).toHaveAccessibleName("Sections");
+  for (const [name, shows] of [["Timeline", ".time-lane"], ["Mixer", ".mix"], ["Variables and macros", ".defs"], ["Song settings", ".panel.song"], ["Sections", ".grid"], ["Timeline", ".time-lane"]]) {
     await page.locator(".order .seg").getByRole("button", { name, exact: true }).click(); await expect(page.locator(shows).first(), name).toBeVisible();
     await expect(on).toHaveCount(1); await expect(on).toHaveAccessibleName(name);
   }
@@ -857,4 +857,22 @@ test.describe("as an app", () => {
     // Signing in is left to the browser, which has no network.
     expect(await page.evaluate(() => fetch("signin.html").then(() => "answered", () => "no network"))).toBe("no network");
   });
+});
+
+test("the table shows whole names, and the chords of a section in two lines", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 }); await opened(page);
+  await write(page, `title: "Names"\ntempo: 120\ntrack A { sound: SoraotoSynth.ep_keys }\nsection PianoSolo 2 { chords { C | G | } A { c4:4 | _:4 | } }\nsection Long 8 { chords { ${Array.from({ length: 8 }, (_, i) => (i % 2 ? "Dm7b5:2 G7b9:2" : "Cmaj7:2 A7b13:2")).join(" | ")} | } }\narrangement { PianoSolo Long PianoSolo PianoSolo }`);
+  const names = page.locator(".row .name b"), cells = page.locator(".chord-cell .bars-of"); await expect(names).toHaveText(["PianoSolo", "Long"]);
+  await expect(cells.first()).toHaveText("C|G");
+  const over = (e: Element) => [e.scrollWidth > e.clientWidth, e.scrollHeight > e.clientHeight + 1];
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(500); if (width === 390) await page.locator("[data-screen=sections]").click();
+    await expect(names.first()).toBeVisible(); expect((await names.first().evaluate(over))[0], `the name at ${width}`).toBe(false);
+    // So is how often it plays.
+    expect((await page.locator(".row .name small").first().evaluate(over))[0], `the bars at ${width}`).toBe(false);
+    // Only the long one is cut, after its second line.
+    expect((await cells.first().evaluate(over))[1]).toBe(false); expect((await cells.nth(1).evaluate(over))[1]).toBe(true); expect((await cells.nth(1).boundingBox())!.height).toBeLessThan(40);
+    // The menu is pressed anywhere at the end of the row.
+    const row = (await page.locator(".row").first().boundingBox())!; await page.mouse.click(row.x + row.width - 12, row.y + 10); await expect(page.getByRole("menuitem").first()).toBeVisible(); await page.keyboard.press("Escape");
+  }
 });

@@ -6,7 +6,7 @@ Choose four chords, and let Soraoto make a piano part and a bass from them.
 
 ![The chord editor with C, G, Am and F](../figures/en/chords.webp)
 
-1. In the table of sections, click the ＋ in the row “A” and the column **Chords**.
+1. In the Sections view, click the ＋ in the row “A” and the column **Chords**.
 2. In the editor below, click bar 1, then click “C” next to **In the key**.
 3. In the same way, put “G” in bar 2, “Am” in bar 3 and “F” in bar 4.
 4. Click bar 5, then **Loop the four bars before**.
@@ -25,7 +25,7 @@ The piano now plays the chords in “Keys” of “A”.
 
 ## Add a bass track {#bass}
 
-1. Click :icon-add: **Add a track** at the top left of the table of sections.
+1. Click :icon-add: **Add a track** at the top left of the Sections view.
 2. Set **Name** to “Bass”, choose “round bass” under **Bass**, and click **Add**.
 3. Click the ＋ in the row “A” and the column “Bass”.
 4. In :icon-clip: **Clip**, choose “BassRoot” in **From the chords**.

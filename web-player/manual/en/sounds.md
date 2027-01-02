@@ -6,7 +6,7 @@ Pick the instrument of a track and bring its tone closer to what you want.
 
 ![The list of plugins and the card of the instrument](../figures/en/browser.webp)
 
-1. In the table of sections, click the head of the track.
+1. In the Sections view, click the head of the track.
 2. Under :icon-sound: **Sound and effects**, click **Change the instrument**.
 3. Choose an instrument in the list on the right and click **Listen** to hear it.
 4. Click “Use for …”.

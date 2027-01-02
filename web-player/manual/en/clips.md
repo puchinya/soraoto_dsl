@@ -4,7 +4,7 @@ A clip is what one track plays in one section. This page shows how to make clips
 
 ## Make a clip {#make}
 
-1. In the table of sections, click ＋ where the row of the section meets the column of the track.
+1. In the Sections view, click ＋ where the row of the section meets the column of the track.
 2. The piano roll or the drum grid opens in the editor below.
 
 For a track without any content yet, choose **With notes** or **With drums**.
