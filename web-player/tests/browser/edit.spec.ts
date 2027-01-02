@@ -61,8 +61,11 @@ test("notes: place, choose, move, stretch, copy, erase, and back", async ({ page
   await has(page, /[a-g][#b]?\d[^ |]*!0\.(3[89]|4\d?)/);
   await page.locator("#undoBtn").click();
   await has(page, /[a-g][#b]?\d[^ |]*!f/);
-  await button(page, "Automation/MIDI area").click();
-  await expect(lane).toHaveCount(0);
+  // Closed, the choice stays, and the piano roll gets the room.
+  const fold = button(page, "Automation/MIDI area"), tall = async () => (await page.locator(".roll").boundingBox())!.height, was = await tall();
+  await fold.focus(); await page.keyboard.press("Enter");
+  await expect(lane).toHaveCount(0); await expect(fold).toHaveAttribute("aria-expanded", "false"); await expect(fold).toBeFocused(); await expect(page.getByLabel("Parameter to show")).toBeVisible(); await expect.poll(tall).toBeGreaterThan(was + 50);
+  await fold.click(); await expect(lane).toBeVisible(); await expect.poll(tall).toBe(was);
 });
 
 test("the lane below the piano roll: any parameter as a curve on the time of the notes", async ({ page }) => {

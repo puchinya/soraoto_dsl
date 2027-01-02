@@ -109,6 +109,8 @@ On a narrow screen, the list, the source, the plugins and the help each take the
 
 When you hold a phone upright, the buttons that switch the screen are at the bottom. Only :icon-sections: **Section table** and :icon-timeline: **Timeline** stay to the left of the arrangement.
 
+Above the editor you see the track and the section that you edit. When its line of buttons does not fit, :icon-fold: **Show all** brings up the hidden ones, too. **Show less** puts them back in one line.
+
 | Button | What it opens |
 |---|---|
 | :icon-sections: **Sections** | The section table or the timeline |

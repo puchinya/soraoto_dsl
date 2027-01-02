@@ -334,6 +334,32 @@ test("the column of the chords gets narrow, and still opens them", async ({ page
   await grid.evaluate((e) => { e.scrollLeft = 0; }); await fold.click(); await expect(fold).toHaveAttribute("aria-expanded", "true"); await expect.poll(wide).toBe(142);
 });
 
+test("a phone names what it edits, shows all tools, and has buttons for a finger", async ({ browser, browserName }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, ...(browserName !== "firefox" && { isMobile: true }), locale: "en-US" }), page = await context.newPage();
+  await opened(page); await write(page, `title: "Two"\ntempo: 240\ntrack Voice { audio { } }\ntrack A { sound: SoraotoSynth.vocal_ah }\nsection X 1 { A { c4:4 | } }`);
+  await page.locator('[data-clip="X/A"]').click(); await expect(page.locator(".dock-name")).toHaveCount(0); await expect(page.locator("#allTools")).toHaveCount(0);
+  const tools = page.locator(".dock > .tools"), all = page.locator("#allTools"), last = tools.getByRole("button", { name: "Other tracks" }).or(tools.locator("button").last()).first();
+  const shown = () => tools.evaluate((e) => { const r = e.getBoundingClientRect(); return [...e.querySelectorAll("button, select")].every((b) => { const q = b.getBoundingClientRect(); return q.left >= r.left - 1 && q.right <= r.right + 1; }); });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".dock-name")).toContainText("A"); await expect(page.locator(".dock-name span")).toHaveText("X");
+  await expect(all).toHaveText("Show all"); await expect(page.locator(".dock")).toHaveClass(/goes-on/); expect(await shown()).toBe(false);
+  await all.click(); await expect(all).toHaveText("Show less"); await expect(page.locator(".dock")).not.toHaveClass(/goes-on/); await expect.poll(shown).toBe(true); await last.click({ trial: true });
+  // The tools of singing are more, and a phone on its side lays them over the editor.
+  await page.locator('[data-singing="true"]').click(); await expect.poll(shown).toBe(true);
+  await page.setViewportSize({ width: 750, height: 340 }); await expect(page.locator(".dock-name")).toHaveCount(0); await expect.poll(shown).toBe(true);
+  const box = async () => (await page.locator(".dock > .roll-row").boundingBox())!, open = await box(); await expect.poll(async () => { const head = (await page.locator(".dock > .head").boundingBox())!; return Math.round((await tools.boundingBox())!.y - head.y - head.height); }).toBe(0); expect(open.y).toBeLessThan((await tools.boundingBox())!.y + 20);
+  await all.click(); await expect(all).toHaveText("Show all"); await expect.poll(async () => (await box()).y).toBeGreaterThan(open.y);
+  // The notes have few enough tools.
+  await page.locator('[data-singing="false"]').click(); await expect(all).toHaveCount(0);
+  // Sizes
+  if (await page.evaluate(() => matchMedia("(pointer:coarse)").matches)) {
+    const small = (of: string, width: number, height: number) => expect.poll(() => page.locator(of).evaluateAll((list, [w, h]) => list.map((e) => e.getBoundingClientRect()).filter((r) => r.width < w - 0.5 || r.height < h - 0.5).map((r) => `${r.width}x${r.height}`), [width, height]), of).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 844 }); await page.locator("[data-screen=sections]").click(); await expect(page.locator(".strip input[type=range]").first()).toBeVisible();
+    await small(".row :is(.repeat, .more)", 34, 34); await small(".level .ms:not(:has(.r)) button", 34, 34); await small(".level .ms:has(.r) button", 32, 34); await small(".strip > input[type=range]", 80, 32);
+  }
+  await context.close();
+});
+
 test("only the sections of the arrangement scroll", async ({ page }) => {
   await opened(page);
   for (const width of [1280, 700, 390]) {
