@@ -20,7 +20,7 @@ const GRID = [[7, "bar"], [28, "beat"], [60, ratio(1, 2)], [110, ratio(1, 4)], [
 /** What is heard of the takes stands for them. It is edited in the editor. */
 const taken = computed(() => { const c = desk.song?.tracks.find((q) => q.name === track)?.comps[0]; return c && desk.song ? heardIn(desk.song, c).map((h, n): Block => ({ n, clip: { file: { value: h.clip.path } } as Block["clip"], at: fine(h.from), beats: h.to - h.from, row: 0, sounds: h.clip, rise: 0, fall: 0, skip: h.from - startOf(desk.song!, h.clip) })) : null; });
 const clips = computed(() => { const g = desk.songBars, song = desk.song; if (!g || !song) return []; const sounds = song.tracks.find((q) => q.name === track)?.clips ?? []; return clipsOf(desk.file, place.value).flatMap((clip, n): Block[] => { const at = g.place(clip.at.text), own = sounds.find((c) => c.sources[0].from === clip.from), beats = own ? beatsOf(song, own) : 1; return at ? [{ n, clip, at, beats, row: 0, ...(at.compare(g.end) >= 0 && { late: true }), ...(own ? { sounds: own, ...fadesOf(song, own, beats) } : { rise: 0, fall: 0 }) }] : []; }); });
-const by = shallowRef<Ratio>(ZERO), picks = computed(() => (desk.picks.track === track && desk.picks.section === null ? desk.picks.list : []));
+const by = shallowRef<Ratio>(ZERO), /** Only in the chosen track, so that another one lets go of the clip. */ picks = computed(() => (desk.channel === track && desk.picks.track === track && desk.picks.section === null ? desk.picks.list : []));
 const blocks = computed(() => (taken.value ?? clips.value).map((b) => (!taken.value && by.value.n && picks.value.includes(b.n) ? { ...b, at: b.at.plus(by.value) } : b))), rows = computed(() => inRows(blocks.value)), each = computed(() => height / Math.max(1, ...[...rows.value.values()].map((r) => r + 1)));
 const nameOf = (b: Block) => b.clip.file.value.replace(/^audio\//, ""), labelOf = (b: Block) => `${nameOf(b)}  ${desk.songBars!.text(b.at)}${b.late ? `  ${t("audio.late")}` : ""}`;
 const levels = shallowReactive(new Map<string, Peaks>());
@@ -52,9 +52,17 @@ function choose(b: Block, many = false) {
   desk.picks = { section: null, track, list: taken.value ? [] : many ? (now.includes(b.n) ? now.filter((n) => n !== b.n) : [...now, b.n]) : now.includes(b.n) ? now : [b.n] };
 }
 let stop = () => {};
+function tap(b: Block, e: PointerEvent, el: HTMLElement) {
+  stop();
+  const end = (m: PointerEvent) => { if (m.pointerId !== e.pointerId) return; stop(); if (m.type === "pointerup" && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 10) { choose(b); emit("open"); } };
+  stop = () => { el.removeEventListener("pointerup", end); el.removeEventListener("pointercancel", end); stop = () => {}; };
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+}
 function grab(b: Block, e: PointerEvent) {
   if (e.button) return;
   const many = e.shiftKey, from = e.clientX, at = b.at, el = e.currentTarget as HTMLElement;
+  // A finger scrolls over a clip that is not chosen. Only a tap chooses it.
+  if (e.pointerType === "touch" && !picks.value.includes(b.n)) { tap(b, e, el); return; }
   if (!many || e.pointerType !== "mouse") choose(b); else { choose(b, true); return; }
   let moved = false;
   el.setPointerCapture(e.pointerId);

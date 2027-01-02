@@ -43,6 +43,8 @@ test("clips are chosen and moved in the timeline, with the pointer and the keybo
   await add(page); await timeline(page);
   await expect(page.locator('[data-arrange="timeline"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".timeline .clip.again")).toHaveCount(1);
+  // The name of the chosen track is as light as the others, also under the pointer.
+  const names = page.locator(".time-name"), ink = await names.first().evaluate((e) => getComputedStyle(e).color); await names.last().click(); await names.last().hover(); await expect(names.last()).toHaveAttribute("aria-pressed", "true"); await expect(names.last()).toHaveCSS("color", ink);
   const box = (await lane(page).boundingBox())!, beat = box.width / 10, y = box.y + 20;
   await page.mouse.move(box.x + 20, y); await page.mouse.down(); await page.mouse.move(box.x + 20 + 2 * beat, y); await page.mouse.move(box.x + 20 + 5.1 * beat, y); await page.mouse.up();
   await expect.poll(() => clipsIn(page)).toEqual(['2.2 "audio/take.wv"']);
@@ -134,5 +136,23 @@ test("one finger scrolls the audio editor, and chooses a range with the tool for
   await tool(page, "Marquee").click(); await swipe(120, WAVE, 120); expect(await side(), "the tool takes the finger").toBe(far); await expect(range, "a range is chosen").toBeHidden();
   await swipe(120, WAVE, 100, 2); expect(await side(), "two fingers scroll").toBeLessThan(far); expect(await source()).toBe(before);
   await tool(page, "Pointer").click(); await expect(range).toBeVisible(); const now = await side(); await swipe(100, NAME, 150); expect(await side(), "the name is held").toBe(now); await expect.poll(source, "the clip moves").not.toBe(before);
+  await context.close();
+});
+
+test("one finger scrolls the timeline over a clip, and moves only a chosen one", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "Only this browser lets a test use a finger that scrolls.");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true, locale: "en-US" }), page = await context.newPage(); page.setDefaultTimeout(8000);
+  await page.goto("./"); await choose(page, () => page.locator(".starts button").nth(1).click(), { name: "line.soraoto", mimeType: "text/plain", buffer: Buffer.from(SONG) }); await expect(whole(page)).toBeVisible(); await showSource(page); await add(page);
+  await page.locator("[data-arrange=timeline]").first().click(); const clip = page.locator(".time-clip"), line = page.locator(".timeline"); await expect(clip).toHaveCount(1);
+  for (let i = 0; i < 4; i++) await page.locator("#timeIn").click(); await line.evaluate((e) => { e.scrollLeft = 0; });
+  const source = () => page.locator(".cm-content").evaluate((e) => e.textContent), before = await source(), side = async () => { let last = -1, now = await line.evaluate((e) => Math.round(e.scrollLeft)); while (last !== now) { await page.waitForTimeout(250); last = now; now = await line.evaluate((e) => Math.round(e.scrollLeft)); } return now; };
+  const touch = await context.newCDPSession(page), send = (type: "touchStart" | "touchMove" | "touchEnd", ...at: [number, number][]) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+  /** From a place on the clip that is in view. */
+  const swipe = async (by: number) => { const c = (await clip.boundingBox())!, l = (await line.boundingBox())!, x = Math.max(c.x, l.x + 140) + 40 + Math.max(0, -by), y = c.y + c.height / 2; await send("touchStart", [x, y]); for (let i = 1; i <= 8 && by; i++) { await send("touchMove", [x + (by * i) / 8, y]); await page.waitForTimeout(20); } await send("touchEnd"); await page.waitForTimeout(150); };
+  // The new clip is chosen. Another track takes that away.
+  await page.locator(".time-name", { hasText: "Keys" }).click(); await expect(clip).toHaveAttribute("aria-pressed", "false");
+  await swipe(-120); expect(await side(), "the timeline scrolls").toBeGreaterThan(40); await expect(clip).toHaveAttribute("aria-pressed", "false"); expect(await source()).toBe(before);
+  await swipe(0); await expect(clip).toHaveAttribute("aria-pressed", "true"); await expect(page.getByRole("application", { name: "Audio track editor" })).toBeVisible(); expect(await source()).toBe(before);
+  const now = await side(); await swipe(160); expect(await side(), "the chosen clip is held").toBe(now); await expect.poll(source, "the clip moves").not.toBe(before);
   await context.close();
 });

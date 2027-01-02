@@ -49,7 +49,7 @@ On a linear track, clips are not divided into sections. They stand at places cou
 - In the Sections view, the whole column is one cell. Click it to open the audio track editor with the whole song, in the order in which it plays.
 - Above the clips are the names of the sections, and the bars counted from the start of the song.
 - You edit clips as on other audio tracks. [Takes](audio-clips.md#takes) also go over the whole song.
-- You can move clips in the [timeline](screen.md#timeline), too.
+- You can move clips in the [timeline](screen.md#timeline), too. On a phone or tablet, tap a clip to choose it and then drag it. Over other clips, one finger scrolls. Tap the name of another track to let go of the clip.
 - A clip after the end of the song is dark and does not sound.
 
 ### When you change the order or the length {#linear-order}
