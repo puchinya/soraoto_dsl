@@ -119,3 +119,20 @@ for (const [name, width, height] of [["desktop", 1280, 800], ["phone", 390, 844]
   await expect(page.locator(".time-name").first()).toBeVisible(); await shot("whole");
   await lane(page).first().click(); await expect(page.getByRole("application", { name: "Audio track editor" })).toBeVisible(); await shot("editor");
 });
+
+test("one finger scrolls the audio editor, and chooses a range with the tool for it", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "Only this browser lets a test use a finger that scrolls.");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true, locale: "en-US" }), page = await context.newPage(); page.setDefaultTimeout(8000);
+  await page.goto("./"); await choose(page, () => page.locator(".starts button").nth(1).click(), { name: "line.soraoto", mimeType: "text/plain", buffer: Buffer.from(SONG) }); await expect(whole(page)).toBeVisible(); await showSource(page); await add(page);
+  const source = () => page.locator(".cm-content").evaluate((e) => e.textContent), before = await source(), roll = page.getByRole("application", { name: "Audio track editor" }), /** Where it has come to rest. */ side = async () => { let last = -1, now = await roll.evaluate((e) => Math.round(e.scrollLeft)); while (last !== now) { await page.waitForTimeout(250); last = now; now = await roll.evaluate((e) => Math.round(e.scrollLeft)); } return now; }, range = tool(page, "Duplicate");
+  const touch = await context.newCDPSession(page), send = (type: "touchStart" | "touchMove" | "touchEnd", ...at: [number, number][]) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y], id) => ({ x, y, id })) });
+  const swipe = async (x: number, y: number, by: number, fingers = 1) => { const r = (await roll.boundingBox())!, at = (d: number): [number, number][] => Array.from({ length: fingers }, (_, i) => [r.x + x + d + i * 60, r.y + y]); await send("touchStart", ...at(0)); for (let i = 1; i <= 8; i++) { await send("touchMove", ...at((by * i) / 8)); await page.waitForTimeout(20); } await send("touchEnd"); await page.waitForTimeout(150); };
+  for (let i = 0; i < 4; i++) await tool(page, "Zoom in").click(); await roll.evaluate((e) => { e.scrollLeft = 0; });
+  const WAVE = 110, NAME = 48;
+  // The clip stays chosen and where it is, and no range comes.
+  await swipe(300, WAVE, -200); const far = await side(); expect(far).toBeGreaterThan(100); await expect(range).toBeVisible(); expect(await source()).toBe(before);
+  await tool(page, "Marquee").click(); await swipe(120, WAVE, 120); expect(await side(), "the tool takes the finger").toBe(far); await expect(range, "a range is chosen").toBeHidden();
+  await swipe(120, WAVE, 100, 2); expect(await side(), "two fingers scroll").toBeLessThan(far); expect(await source()).toBe(before);
+  await tool(page, "Pointer").click(); await expect(range).toBeVisible(); const now = await side(); await swipe(100, NAME, 150); expect(await side(), "the name is held").toBe(now); await expect.poll(source, "the clip moves").not.toBe(before);
+  await context.close();
+});

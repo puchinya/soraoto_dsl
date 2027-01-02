@@ -15,7 +15,7 @@ import { look } from "./theme.ts";
 /** What is in view: `x` and `y` are the place of the contents at the corner between the names and the ruler. */
 export interface Seen { x: number; y: number; width: number; height: number; /** Height of the ruler. */ top: number }
 /** The bars of a section, or of a whole song, over rows. Only what is in view is drawn, on one canvas. */
-const { bars = 0, size = 4, ground, zoom, height, left, paint, side, label, pens, bands, shape, still } = defineProps<{ bars?: number; /** Quarter notes in a bar. */ size?: number; /** The bars, when they are not the plain ones of the open section. */ ground?: Ground; /** Pixels of a quarter note. */ zoom: number; /** Of all rows. */ height: number; /** Width of the names. */ left: number; paint(c: CanvasRenderingContext2D, seen: Seen): void; /** What stands left of the rows, from the corner under the ruler. */ side?(c: CanvasRenderingContext2D, seen: Seen): void; label: string; /** Shows the place of the song also while it does not play. */ still?: boolean; /** One finger draws, and two scroll. */ pens?: boolean; /** Repeats and variables, under the ruler. */ bands: readonly Band[]; /** The pointer over the rows. */ shape?(e: PointerEvent): string }>();
+const { bars = 0, size = 4, ground, zoom, height, left, paint, side, label, pens, grip, bands, shape, still } = defineProps<{ bars?: number; /** Quarter notes in a bar. */ size?: number; /** The bars, when they are not the plain ones of the open section. */ ground?: Ground; /** Pixels of a quarter note. */ zoom: number; /** Of all rows. */ height: number; /** Width of the names. */ left: number; paint(c: CanvasRenderingContext2D, seen: Seen): void; /** What stands left of the rows, from the corner under the ruler. */ side?(c: CanvasRenderingContext2D, seen: Seen): void; label: string; /** Shows the place of the song also while it does not play. */ still?: boolean; /** One finger draws, and two scroll. */ pens?: boolean; /** Where one finger takes hold of something although it scrolls elsewhere. */ grip?(at: { clientX: number; clientY: number }): boolean; /** Repeats and variables, under the ruler. */ bands: readonly Band[]; /** The pointer over the rows. */ shape?(e: PointerEvent): string }>();
 const emit = defineEmits<{ down: [e: PointerEvent]; turn: [zoom: number]; band: [e: PointerEvent, band: Band]; /** Where the playing position is from the left edge, or null when it is not in view. */ place: [x: number | null] }>();
 const BANDS = 34, LINE = 16, top = computed(() => BANDS + LINE * Math.max(0, ...bands.map((b) => b.row + 1))), desk = useDesk(), files = useLibrary(), store = useSession(), box = ref<HTMLElement>(), canvas = ref<HTMLCanvasElement>(), head = ref<HTMLElement>();
 /** All beats, where they are in the song, and whether they are those of the whole song. */
@@ -125,10 +125,13 @@ function pinch(at: { x: number; y: number }) {
   let y = at.y;
   return { move(scale: number, now: { x: number; y: number }) { turn(from * scale, { beat, x: under(now.x).x }); box.value!.scrollTop += y - now.y; y = now.y; } };
 }
+/** Keeps the browser from scrolling with this finger. */
+function held(e: TouchEvent) { if (!pens && e.cancelable && e.touches.length === 1 && grip?.(e.touches[0])) e.preventDefault(); }
 let stops: (() => void)[] = [], /** Puts the playing position where it is after a scroll. */ again = () => {};
 onMounted(() => {
   const seen = new ResizeObserver(draw);
   seen.observe(box.value!);
+  box.value!.addEventListener("touchstart", held, { passive: false });
   const place = (beat: number) => {
     const song = session.state.made?.song, i = song ? sectionAt(song, beat) : -1, b = box.value;
     if (!head.value || !b) return;

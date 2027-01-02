@@ -453,9 +453,28 @@ function drag(e: PointerEvent, s: Spot, move: (p: Spot, how: { free: boolean; co
   addEventListener("keydown", key); addEventListener("keyup", key);
   roll.value!.drag(e, (m) => { last = roll.value!.spot(m); if (!moved && Math.hypot(last.x - s.x, last.y - s.y) < 4) return; moved = true; now(m); }, (_, done) => { removeEventListener("keydown", key); removeEventListener("keyup", key); end(done, moved); });
 }
+/** One finger works with the tool. With the arrow it scrolls, unless a range is asked for. */
+const pens = computed(() => tool.value !== "pointer" || !!asked.value);
+/** What one finger moves with the arrow, too: the name, the ends and the fades of a chosen clip, the chosen range, and a marker. */
+function grip(at: { clientX: number; clientY: number }) {
+  const s = roll.value!.spot(at), h = s.area === "rows" ? hit(s) : null;
+  return !!h && (onMarks(h) ? !!markNear(s.x) : inRange(h, s.x) || (picks.value.includes(h.b.n) && (!!h.edge || h.y <= HEAD)));
+}
+/** A finger that may still scroll does nothing until it goes up where it came down. */
+function tap(e: PointerEvent, s: Spot) {
+  const kinds = ["pointerup", "pointercancel"] as const, up = (m: PointerEvent) => {
+    if (m.pointerId !== e.pointerId) return;
+    for (const k of kinds) removeEventListener(k, up);
+    if (m.type !== "pointerup" || Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) >= 10) return;
+    const h = hit(s);
+    if (h && onMarks(h)) pressMarks(e, s); else if (h) choose([h.b.n]); else { choose([]); go(s.x); }
+  };
+  for (const k of kinds) addEventListener(k, up);
+}
 function down(e: PointerEvent) {
   const s = roll.value!.spot(e);
   if (e.button || s.area !== "rows") return;
+  if (e.pointerType === "touch" && !pens.value && !grip(e)) { tap(e, s); return; }
   const h = hit(s), many = e.shiftKey, z = zoom.value;
   if (!h) { sweep(e, s, many); return; }
   const { b, edge } = h;
@@ -637,7 +656,7 @@ const board = shallowRef<{ at: Ratio; text: string }[]>([]);
   <div class="roll-row below" @dragover.prevent @drop="dropped">
     <div class="roll-side">
       <LateStrip />
-      <RollBox ref="roll" :ground="ground" :zoom="zoom" :bands="[]" :height="rows * (tall + GAP) + GAP" :left="LEFT" :paint="paint" :side="side" :label="t('audio.roll')" still pens :shape="shape" @down="down" @dblclick="twice" @turn="zoom = $event" @contextmenu.prevent="menu" @keydown="key"><i ref="heard" class="heard" style="visibility:hidden" /></RollBox>
+      <RollBox ref="roll" :ground="ground" :zoom="zoom" :bands="[]" :height="rows * (tall + GAP) + GAP" :left="LEFT" :paint="paint" :side="side" :label="t('audio.roll')" still :pens="pens" :grip="grip" :shape="shape" @down="down" @dblclick="twice" @turn="zoom = $event" @contextmenu.prevent="menu" @keydown="key"><i ref="heard" class="heard" style="visibility:hidden" /></RollBox>
       <SilenceBar v-if="quiet && one" :quiet="quiet" :count="kept.length" @change="quiet = $event" @done="strip" />
       <TransientBar v-if="split && splitting" :sense="split.markers.sense" :count="marks.length + 1" :waiting="!onsets.get(splitting.sounds?.audio.sha256 ?? '')" :marked="!!split.on" @sense="split = { ...split, markers: { ...split.markers, sense: $event } }" @drop="unmark()" @done="splitUp" />
       <WarpBar v-if="warping" v-bind="warpSet" :note="warpNote" :marked="pinMarked" :ready="!!evenable.length" :bent="!!bentOnes.length" @sense="warpSet = { ...warpSet, sense: $event }" @grid="warpSet = { ...warpSet, grid: $event }" @power="warpSet = { ...warpSet, power: $event }" @even="evenOut" @drop="unpin()" @flat="flatten" />
