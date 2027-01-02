@@ -6,7 +6,7 @@ From your chords, Soraoto can make piano, bass, arpeggios and more. When you cha
 
 ![The chord editor with the bars, lengths, chords in the key, roots and kinds](../figures/en/chord-panel.webp)
 
-1. In the table of sections, click where the row of the section meets the column **Chords**.
+1. In the Sections view, click where the row of the section meets the column **Chords**.
 2. Choose a bar in the editor below.
 3. Choose a chord **In the key**. For any other chord, choose its **Root**, then click a **Kind**.
 

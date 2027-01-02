@@ -4,7 +4,7 @@ How to add instruments, put them in order, and handle several of them together.
 
 ## Add a track {#add}
 
-1. Click :icon-add: **Add a track** at the top left of the table of sections. On a computer, the :icon-add: to the right of the last column does the same. To put it beside another track, right-click the head of that track and choose **Add a track after this**.
+1. Click :icon-add: **Add a track** at the top left of the Sections view. On a computer, the :icon-add: to the right of the last column does the same. To put it beside another track, right-click the head of that track and choose **Add a track after this**.
 2. Enter **Name** and choose a first **Sound**.
 3. Click **Add**.
 

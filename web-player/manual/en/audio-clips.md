@@ -4,7 +4,7 @@ Put recordings of voices or instruments into a song and play them together with 
 
 ## Add a file {#add}
 
-1. In the table of sections, right-click the place where the file should go and choose **Add an audio file**.
+1. In the Sections view, right-click the place where the file should go and choose **Add an audio file**.
 2. Choose the file. It can also be [in Google Drive](sync.md#pick).
 
 The file goes to the start of the section. You can also drag a file onto a cell of the table.
@@ -46,7 +46,7 @@ Choose a cell of an audio track in the table and open :icon-notes: **Audio**. Th
 
 On a linear track, clips are not divided into sections. They stand at places counted from the start of the song. A recording that goes over the border of two sections stays one clip. When a section plays twice, each time can have its own recording, such as the words of the first and second verse.
 
-- In the table of sections, the whole column is one cell. Click it to open the audio track editor with the whole song, in the order in which it plays.
+- In the Sections view, the whole column is one cell. Click it to open the audio track editor with the whole song, in the order in which it plays.
 - Above the clips are the names of the sections, and the bars counted from the start of the song.
 - You edit clips as on other audio tracks. [Takes](audio-clips.md#takes) also go over the whole song.
 - You can move clips in the [timeline](screen.md#timeline), too.

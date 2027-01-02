@@ -6,7 +6,7 @@ Fade in the volume, brighten a synth little by little, or move other values with
 
 ![An automation line with its points at both ends](../figures/en/automation.webp)
 
-1. In the table of sections, click a clip of the track.
+1. In the Sections view, click a clip of the track.
 2. Open :icon-automation: **Automation**.
 3. Under **Choose what moves**, choose the volume, pan, a send, or a control of the instrument or an effect.
 4. Drag the points of the line up or down.

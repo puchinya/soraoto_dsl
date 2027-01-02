@@ -4,9 +4,9 @@ Divide the song into parts such as a verse and a chorus, and set the order in wh
 
 ## Add a section {#add}
 
-![The table of sections, with the arrangement above it](../figures/en/sections.webp)
+![The Sections view, with the arrangement above it](../figures/en/sections.webp)
 
-1. Open the :icon-sections: **Section table** in the middle of the screen.
+1. Open the :icon-sections: **Sections** in the middle of the screen.
 2. Click :icon-add: **Add a section** below the table.
 3. Enter **Name** and **Bars**, and click **Add**.
 

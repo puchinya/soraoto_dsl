@@ -6,7 +6,7 @@ Enter melodies and chords in the piano roll. Up and down is the pitch, left to r
 
 ![The piano roll, with the length and the snap above it and the keys on the left](../figures/en/piano-roll.webp)
 
-1. In the table of sections, click the clip that you want to write.
+1. In the Sections view, click the clip that you want to write.
 2. Under **Length**, choose how long the next note will be. “1/4” is a quarter note, “d” means dotted, and “t” means triplet.
 3. Under **Snap**, choose how fine the places are.
 4. Click an empty place in the piano roll.

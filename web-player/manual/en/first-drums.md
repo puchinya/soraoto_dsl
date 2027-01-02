@@ -13,7 +13,7 @@ A new song has one section, “A”, with eight bars, and the tracks “Keys” 
 
 ![The drum grid with kick, snare and hat](../figures/en/drums.webp)
 
-1. In the table of sections, click the ＋ in the row “A” and the column “Drums”.
+1. In the Sections view, click the ＋ in the row “A” and the column “Drums”.
 2. In the editor below, click **With drums**. A grid with the rows Kick, Snare and Hat appears.
    One bar has 16 steps, and 4 steps make a beat.
 3. In the row “Kick”, click steps 1 and 9.
