@@ -35,6 +35,7 @@ Choose a cell of an audio track in the table and open :icon-notes: **Audio**. Th
 | Delete | Choose the clip and press [[Delete]] |
 
 - Clips snap to the **Snap**. **Smart** gets finer as you zoom in. With [[Mod+Drag]] nothing snaps for that move.
+- On a phone or tablet, one finger scrolls. To move a clip, tap it first and then drag its name.
 - Click the ruler or an empty place to move the playhead. **Add an audio file** and pasting use the place of the playhead.
 - :icon-low: **Lower rows** and :icon-tall: **Higher rows** change the height of the waveforms.
 - On a track with sections, a clip starts inside the open section. To move it to another section, cut it and paste it there.
@@ -70,7 +71,7 @@ The sound does not change. Clips in a section that repeats become separate clips
 
 You can keep, delete or change just a part of a clip. The file itself does not change, so you can always go back.
 
-1. Drag over the lower half of the waveform to choose a range. With :icon-range: **Marquee** you can drag anywhere on the waveform.
+1. Drag over the lower half of the waveform to choose a range. With :icon-range: **Marquee** you can drag anywhere on the waveform. On a phone or tablet, switch to **Marquee** first, then drag with one finger and scroll with two.
 2. Choose what to do in the bar above or in :icon-dots: **Functions**. A right-click opens the same menu.
 
 | Function | What it does |
