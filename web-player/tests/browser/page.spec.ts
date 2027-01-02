@@ -320,7 +320,7 @@ test("the volumes below the table close, and keep what is on", async ({ page }) 
 });
 
 test("the column of the chords gets narrow, and still opens them", async ({ page }) => {
-  await opened(page); await write(page, `title: "Two"\ntempo: 240\ntrack A { sound: SoraotoSynth.ep_keys }\ntrack B { sound: SoraotoSynth.ep_keys }\nsection X 1 { chords { C | } A { c4:4 | } }\nsection Y 1 { A { c4:4 | } }`);
+  await opened(page); await write(page, `title: "Two"\ntempo: 240\ntrack A { sound: SoraotoSynth.ep_keys }\ntrack B { sound: SoraotoSynth.ep_keys }\ntrack C { sound: SoraotoSynth.ep_keys }\nsection X 1 { chords { C | } A { c4:4 | } }\nsection Y 1 { A { c4:4 | } }`);
   await expect(page.locator(".chord-cell")).toHaveCount(2); await page.locator("#dockClose").click();
   const fold = page.locator("#chordsBtn"), cell = page.locator(".chord-cell").first(), wide = async () => (await page.locator(".chords-head").boundingBox())!.width;
   await expect(fold).toHaveAccessibleName("Column of chords"); await expect(fold).toHaveAttribute("aria-expanded", "true"); await expect(cell).toHaveText("C"); await expect.poll(wide).toBe(142); const high = (await page.locator(".corner").boundingBox())!.height;
@@ -358,6 +358,53 @@ test("a phone names what it edits, shows all tools, and has buttons for a finger
     await small(".row :is(.repeat, .more)", 34, 34); await small(".level .ms:not(:has(.r)) button", 34, 34); await small(".level .ms:has(.r) button", 32, 34); await small(".strip > input[type=range]", 80, 32);
   }
   await context.close();
+});
+
+test("the table hides neither a name nor its clips, and an empty audio track tells how to place one", async ({ browser, browserName }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true, ...(browserName !== "firefox" && { isMobile: true }), locale: "en-US" }), page = await context.newPage();
+  await opened(page); await write(page, `title: "Six"\ntempo: 240\ntrack Voice { audio { } }\n${["A", "B", "C", "D", "E", "F"].map((n) => `track ${n} { sound: SoraotoSynth.ep_keys }`).join("\n")}\nsection X 1 { A { c4:4 | } B { c4:4 | } }`);
+  await expect(page.locator('[data-clip="X/B"]')).toBeVisible(); await page.locator("#dockClose").click();
+  const add = page.locator("#addTrack"), box = async (of: string) => (await page.locator(of).first().boundingBox())!;
+  for (const [width, height] of [[1280, 800], [390, 844], [750, 272]]) {
+    await page.setViewportSize({ width, height }); await expect(page.locator(".explorer")).toHaveCount(width < 900 ? 0 : 1);
+    await expect(add).toHaveAccessibleName("Add a track"); await expect(add).toHaveText("Track"); await expect(page.locator("#addSection")).toHaveText("Section");
+    // At the right edge is the name of a track, and nothing over it. So it is when the table has scrolled.
+    for (const left of [0, 60]) await expect.poll(() => page.locator(".grid").evaluate((g, left) => { g.scrollLeft = left; const r = g.getBoundingClientRect(), y = g.querySelector(".column[data-channel]")!.getBoundingClientRect().y + 10; return [1, 20, 38].map((x) => document.elementFromPoint(r.left + g.clientWidth - x, y)?.closest(".column, button")?.className.split(" ")[0] ?? "the gap").filter((n) => n !== "column" && n !== "the gap"); }, left), `${width}x${height}, scrolled by ${left}`).toEqual([]);
+    // Where there is room, one more button follows the last column. It has a place of its own.
+    const end = page.locator("#addTrackEnd"); await expect(end).toHaveCount(width < 900 ? 0 : 1);
+    if (width >= 900) {
+      await page.locator(".grid").evaluate((g) => { g.scrollLeft = g.scrollWidth; }); const last = (await page.locator(".column[data-channel]").last().boundingBox())!;
+      expect((await box("#addTrackEnd")).x).toBeGreaterThanOrEqual(last.x + last.width); await end.click(); await expect(page.locator("dialog[open]")).toBeVisible(); await page.keyboard.press("Escape"); await expect(page.locator("dialog[open]")).toHaveCount(0);
+    }
+    await page.locator(".grid").evaluate((g) => { g.scrollLeft = 0; }); await add.click({ trial: true });
+  }
+  // A phone on its side, with the volumes open
+  const volumes = page.locator("#volumesBtn"); if (await volumes.getAttribute("aria-expanded") === "false") await volumes.click(); await expect(page.locator(".strip input[type=range]").first()).toBeVisible();
+  await page.locator(".grid").evaluate((g) => { g.scrollTop = 0; });
+  const name = await box(".column[data-channel]"); expect((await box(".strip-head")).y - name.y - name.height).toBeGreaterThanOrEqual(36);
+  await page.locator('[data-clip="X/A"]').click({ position: { x: 20, y: 12 } }); await expect(page.locator(".dock")).toBeVisible(); await page.locator("#dockClose").click();
+  // No line of its own takes the place of the clips.
+  await volumes.click(); await page.locator("[data-whole=Voice]").click({ position: { x: 20, y: 12 } });
+  const about = page.getByRole("complementary", { name: "Clip details" }); await expect.poll(async () => (await box(".dock .roll")).height).toBeGreaterThan(100);
+  if (await page.evaluate(() => matchMedia("(pointer:coarse)").matches)) { await expect(about.locator("p")).toContainText("double-tap an empty place"); await expect(about.locator("p span:visible")).toHaveText("Tap “Add”, or double-tap an empty place, to place a clip."); }
+  else await expect(about).toContainText("Double-click an empty place");
+  // Two taps of a finger do what the text says, once. Only the browsers that tell a finger get a real one.
+  await page.evaluate(() => { (window as unknown as { twice: number }).twice = 0; addEventListener("dblclick", () => { (window as unknown as { twice: number }).twice++; }); });
+  const roll = await box(".dock .roll"), twice = () => page.evaluate(() => (window as unknown as { twice: number }).twice), at = [roll.x + 150, roll.y + 75] as const;
+  await page.touchscreen.tap(...at); await page.waitForTimeout(700); await page.touchscreen.tap(...at); await page.waitForTimeout(700); expect(await twice()).toBe(0);
+  // The song has no file yet, so the device asks for one.
+  const asked = page.waitForEvent("filechooser"); await page.touchscreen.tap(...at); await page.touchscreen.tap(...at); await asked; await page.waitForTimeout(500); expect(await twice()).toBe(1);
+  // A mouse is as quick as it likes.
+  await page.locator(".inspector b").dblclick(); await page.locator(".inspector b").dblclick(); expect(await twice()).toBe(3);
+  await context.close();
+});
+
+test("the menu of a track adds one right after it", async ({ page }) => {
+  await opened(page); await write(page, `title: "After"\ntempo: 240\n${["A", "B", "C"].map((n) => `track ${n} { sound: SoraotoSynth.ep_keys }`).join("\n")}\nsection X 1 { A { c4:4 | } }`);
+  const names = () => page.locator(".column[data-channel]").evaluateAll((all) => all.map((e) => (e as HTMLElement).dataset.channel)); await expect.poll(names).toEqual(expect.arrayContaining(["A", "B", "C"]));
+  await page.locator('.column[data-channel="A"]').click({ button: "right" }); await page.getByRole("menuitem", { name: "Add a track after this" }).click();
+  await page.locator("dialog.ask input").first().fill("New"); await page.keyboard.press("Enter");
+  await expect.poll(async () => (await names()).slice(0, 4)).toEqual(["A", "New", "B", "C"]);
 });
 
 test("only the sections of the arrangement scroll", async ({ page }) => {

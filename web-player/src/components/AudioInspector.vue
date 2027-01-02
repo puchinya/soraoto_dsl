@@ -13,7 +13,7 @@ import IconButton from "./IconButton.vue";
 import type { Block } from "./clipDrawing.ts";
 
 /** What the chosen clips say, for all of them at once. Folded, only the button that opens it is left. */
-const { clips, gain, inRange, mark } = defineProps<{ /** Where the chosen marker is. */ mark: string | null; clips: readonly Block[]; /** Decibels, or null for several. */ gain: number | null; /** Whether gain, mute and reverse change a chosen range only. */ inRange: boolean }>();
+const { clips, gain, inRange, mark } = defineProps<{ /** There is no clip yet, which tells how to place one. */ none: boolean;  /** Where the chosen marker is. */ mark: string | null; clips: readonly Block[]; /** Decibels, or null for several. */ gain: number | null; /** Whether gain, mute and reverse change a chosen range only. */ inRange: boolean }>();
 const emit = defineEmits<{
   set: [settings: Setting[]]; place: [text: string]; length: [text: string | null]; loop: [text: string | null]; turn: [what: "mute" | "reverse"]; mark: [text: string | null];
   /** While the slider moves, and at the end of it. */ gain: [db: number, done: boolean];
@@ -48,6 +48,7 @@ const level = (text: string | null) => { const db = text === null ? 0 : parseFlo
   <aside class="inspector" :class="{ folded: !open }" :aria-label="t('audio.details')">
     <header><b v-if="open" :title="title">{{ title }}</b><IconButton small icon="inspector" :label="t('audio.details')" :aria-expanded="open" :pressed="open" @click="desk.setting({ details: !open })" /></header>
     <template v-if="!open" />
+    <p v-else-if="none && !desk.finger" class="dim">{{ t("audio.howTo") }}</p><p v-else-if="none" class="dim"><span class="name-long">{{ t("audio.howToTap", { add: t("audio.add") }) }}</span><span class="name-short">{{ t("audio.howToTap", { add: t("ask.add") }) }}</span></p>
     <p v-else-if="!clips.length" class="dim">{{ t("audio.pick") }}</p>
     <template v-else>
       <p v-if="one && !whole(one)" class="warn">{{ t("audio.missing") }}</p>

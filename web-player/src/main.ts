@@ -9,6 +9,7 @@ import { pair } from "./components/serverActions.ts";
 import { openExample } from "./components/help.ts";
 import { i18n } from "./i18n/index.ts";
 import { useDesk } from "./stores/desk.ts";
+import { listenDoubleTap } from "./components/doubleTap.ts";
 import { listenLongPress } from "./components/longPress.ts";
 import { startTheme } from "./components/theme.ts";
 import "./style.css";
@@ -32,6 +33,7 @@ setTimeout(() => void plugins.stock().catch((e) => session.log.add("plugins.stan
 if (!found && await signInAgain()) await new Promise(() => {});
 startTheme();
 listenLongPress();
+listenDoubleTap();
 const desk = useDesk(pinia), { start, view } = library.shelf.settings;
 desk.view = view;
 app.mount("#root");

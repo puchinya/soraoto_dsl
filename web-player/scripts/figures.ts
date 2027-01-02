@@ -195,7 +195,7 @@ try {
     await shot("history", { crop: page.locator("dialog.history"), marks: [[2, page.locator("dialog.history .item").first(), "right"], [3, button(t.history.back), "left"]] });
     await page.keyboard.press("Escape"); await list(false);
     await shot("transport", { crop: { x: 0, y: 0, width: 1280, height: 110 }, marks: [[1, page.locator("#playBtn"), "bottom"], [2, page.locator("#stopBtn"), "bottom"]] });
-    await shot("sections", { crop: { x: 0, y: 55, width: 960, height: 290 }, marks: [[1, page.locator("[data-arrange=table]"), "bottom"], [2, button(t.section.add), "right"]] });
+    await shot("sections", { crop: { x: 0, y: 55, width: 960, height: 290 }, marks: [[1, page.locator("[data-arrange=table]"), "right"], [2, button(t.section.add), "right"]] });
     await page.locator("[data-arrange=timeline]").click(); await page.locator(".time-lane").first().waitFor(); await page.locator("#timeOut").click(); await page.waitForTimeout(400);
     await shot("timeline", { crop: { x: 0, y: 55, width: 960, height: 330 } });
     await page.locator("[data-arrange=table]").click(); await page.locator(".grid").waitFor();

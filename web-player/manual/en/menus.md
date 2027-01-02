@@ -80,6 +80,7 @@ Right-click the head of a track, or click :icon-dots: in **Sound and effects**, 
 | **Sound and effects**, **Routing**, **Track settings** | Opens that editor |
 | **Add an effect** | Opens the list of effects |
 | **Rename** | Changes the name everywhere it is used |
+| **Add a track after this** | Makes a new track right after the one whose menu is open |
 | **Duplicate** | Makes a track with the same sound, effects and volume |
 | **Turn into a linear track** | Puts the audio at places [counted from the start of the song](audio-clips.md#linear). Only for audio tracks with sections |
 | **Left**, **Right** | Moves it among the tracks |

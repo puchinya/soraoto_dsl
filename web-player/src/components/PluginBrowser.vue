@@ -66,7 +66,7 @@ function grab(i: Item, e: PointerEvent) {
     </div>
     <div class="bd"><template v-if="one"><b>{{ one.mine ? one.label : one.key.replace(".", " › ").replaceAll("_", " ") }}</b><span class="dim">{{ about(one.plugin) }} <template v-if="files.catalog[one.plugin]">{{ t("plugins.settings", { n: files.catalog[one.plugin].parameters.length }) }}</template></span>
         <button type="button" class="listen" @click="listen(one)">{{ t("plugins.listen") }}</button><button v-if="!isSound(one) || canSound" type="button" class="go" @click="use(one)">{{ t(isSound(one) ? "plugins.toSound" : "plugins.toEffect", { name: desk.channel === "master" ? t("kinds.master") : desk.channel }) }}</button><button type="button" @click="fresh(one)">{{ t(isSound(one) ? "plugins.newTrack" : "plugins.newBus") }}</button></template>
-      <span v-else class="dim">{{ t("plugins.choose") }}</span></div>
+      <span v-else class="dim">{{ t(desk.finger ? "plugins.chooseTap" : "plugins.choose") }}</span></div>
     <div v-if="ghost" class="ghost" :style="{ transform: `translate(${ghost.x + 12}px, ${ghost.y + 12}px)` }">{{ ghost.label }}</div>
   </aside>
 </template>

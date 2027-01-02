@@ -100,11 +100,11 @@ onUnmounted(() => { silence(); measure.disconnect(); });
 </script>
 
 <template>
-  <div ref="box" class="grid" :class="{ shut: !desk.volumes, slim: !files.device.chords }" role="grid" :aria-label="t('views.sections')" :style="{ '--n': desk.tracks.length + others.length }" @keydown="keys">
-    <div class="corner dim">{{ t("views.sections") }}</div>
+  <div ref="box" class="grid" :class="{ shut: !desk.volumes, slim: !files.device.chords }" role="grid" :aria-label="t('views.sections')" :style="{ '--n': desk.tracks.length + others.length, '--end': desk.tight ? undefined : '40px' }" @keydown="keys">
+    <div class="corner"><button id="addTrack" type="button" class="add-track" :aria-label="t('track.add')" :title="t('track.add')" :disabled="!store.document" @click="actions.newTrack()"><AppIcon name="add" /><span>{{ t("track.short") }}</span></button></div>
     <div class="column chords-head" :class="{ on: desk.tab === 'chords' }" :style="{ '--c': desk.PLAIN }"><button v-if="files.device.chords" type="button" class="all" @click="desk.show({ tab: 'chords' })"><b>{{ t("tabs.chords") }}</b><small>{{ t("chords.all") }}</small></button><button id="chordsBtn" type="button" class="side-fold" :aria-expanded="files.device.chords" :aria-label="t('areas.chords')" :title="t(files.device.chords ? 'areas.slimChords' : 'areas.wideChords')" @click="desk.device({ chords: !files.device.chords })"><AppIcon name="open" /></button></div>
     <button v-for="name in [...desk.tracks, ...others.map((o) => o.name)]" :key="name" type="button" class="column" :class="{ on: name === desk.channel && !['chords', 'section'].includes(desk.tab) }" :style="{ '--c': desk.color(name) }" :data-channel="name" :title="`${name === 'master' ? t('kinds.master') : name}\n${t('track.hint')}`" @click="desk.show({ channel: name, tab: desk.tab === 'route' || desk.tab === 'track' ? desk.tab : 'sound' })" @contextmenu.prevent="actions.channelMenu(name, $event)"><b>{{ name === "master" ? t("kinds.master") : name }}</b><small>{{ about(name) }}</small></button>
-    <button id="addTrack" type="button" class="add-track" :aria-label="t('track.add')" :title="t('track.add')" :disabled="!store.document" @click="actions.newTrack()"><AppIcon name="add" /></button>
+    <button v-if="!desk.tight" id="addTrackEnd" type="button" class="add-end" :aria-label="t('track.add')" :title="t('track.add')" :disabled="!store.document" @click="actions.newTrack()"><AppIcon name="add" /></button>
 
     <template v-for="(name, r) in desk.sections" :key="name">
       <div class="row" :class="{ on: name === desk.section }" @contextmenu.prevent="actions.sectionMenu(name, $event)">
@@ -118,13 +118,12 @@ onUnmounted(() => { silence(); measure.disconnect(); });
       <template v-for="(track, c) in desk.tracks" :key="track"><button v-if="!desk.linear.has(track)" type="button" class="clip" :class="{ none: !clips.has(cell(name, track)), from: clips.get(cell(name, track)) === false, on: opened(name, track), chosen: desk.clips.size > 1 && desk.clips.has(cell(name, track)), over: over === cell(name, track) }" :style="{ '--c': desk.color(track) }" :aria-label="t(clips.has(cell(name, track)) ? 'clip.open' : 'clip.add', { section: name, track })" :data-clip="cell(name, track)" :data-section="name" :data-row="r" :data-column="c + 1" @dragover.prevent="over = cell(name, track)" @dragleave="over = null" @drop="dropped(name, track, $event)" @pointerdown="grab(name, track, $event)" @click="choose(name, track, $event)" @contextmenu.prevent="actions.clipMenu(name, track, $event)">
         <ClipPicture v-if="clips.has(cell(name, track))" :section="name" :track="track" /><template v-else>＋</template><i class="head-line" />
       </button></template>
-      <div class="gap" :style="{ gridColumn: `span ${others.length + 1}` }" />
+      <div class="gap" :style="{ gridColumn: `span ${others.length + (desk.tight ? 0 : 1)}` }" />
     </template>
     <template v-for="(track, c) in desk.tracks" :key="track"><button v-if="desk.linear.has(track) && desk.sections.length" type="button" class="whole" :class="{ on: track === desk.channel && !['chords', 'section'].includes(desk.tab), over: over === track }" :style="{ '--c': desk.color(track), gridColumn: c + 3, gridRow: `2 / span ${desk.sections.length}` }" :aria-label="t('linear.open', { track })" :title="t('linear.open', { track })" :data-whole="track" data-row="all" :data-column="c + 1" @dragover.prevent="over = track" @dragleave="over = null" @drop="dropped(null, track, $event)" @click="desk.show({ channel: track, tab: 'notes' })" @contextmenu.prevent="actions.channelMenu(track, $event)"><small>{{ t("linear.song") }}</small><span ref="cells" class="whole-box"><LinearLane v-if="!empty(track) || rec.state.now?.track === track" :track="track" :zoom="size.width / beats" :width="size.width" :height="size.height" /><span v-else class="dim">{{ t("linear.empty") }}</span><i class="head-line" /></span></button></template>
-    <button id="addSection" type="button" class="add-section" :aria-label="t('section.add')" :title="t('section.add')" :disabled="!store.document" @click="actions.newSection()"><AppIcon name="add" /></button><div class="gap" style="grid-column: 2 / -1" />
+    <button id="addSection" type="button" class="add-section" :aria-label="t('section.add')" :title="t('section.add')" :disabled="!store.document" @click="actions.newSection()"><AppIcon name="add" /><span>{{ t("section.short") }}</span></button><div class="gap" style="grid-column: 2 / -1" />
     <div class="strip-head"><button id="volumesBtn" type="button" class="fold" :aria-expanded="desk.volumes" :title="t(desk.volumes ? 'areas.hideVolumes' : 'areas.showVolumes')" @click="desk.volumes = !desk.volumes"><AppIcon :name="desk.volumes ? 'fold' : 'open'" /><span>{{ t("areas.volumes") }}</span></button></div><div class="strip" />
-    <ChannelStrip v-for="name in [...desk.tracks, ...others.map((o) => o.name)]" :key="name" :channel="name" />
-    <div class="strip" />
+    <ChannelStrip v-for="name in [...desk.tracks, ...others.map((o) => o.name)]" :key="name" :channel="name" /><div v-if="!desk.tight" class="strip" />
     <div v-if="ghost" class="ghost" :style="{ transform: `translate(${ghost.x + 12}px, ${ghost.y + 12}px)` }">{{ t(ghost.copy ? "clip.copying" : "clip.moving", { n: ghost.n }) }}</div>
   </div>
 </template>

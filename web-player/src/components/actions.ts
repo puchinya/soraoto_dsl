@@ -169,9 +169,9 @@ export function useActions() {
       agreed = JSON.stringify(open);
     }
   }
-  /** `value` is a sound of the list. `@…` is a preset of the user, and `+…` an installed plugin. */
-  async function newTrack(value = "SoraotoSynth.concert_grand") {
-    const own = mySounds().filter((m) => m.kind === "instrument"), chosen = async (v: string) => (/^[@+]/.test(v) ? soundFrom(v) : { kind: "instrument" as const, text: () => v }), silent = "-", whole = "=", none = (v: string) => v === silent || v === whole, make = (d: Placed | null, linear = false) => (n: string) => (d ? withSound(d, (s, f, text) => addTrack(s, f, n, text)) : (_: string, f: Song) => addTrack(_, f, n, undefined, linear));
+  /** The track comes right after `after`, or at the end. `value` is a sound of the list. `@…` is a preset of the user, and `+…` an installed plugin. */
+  async function newTrack(value = "SoraotoSynth.concert_grand", after?: string) {
+    const own = mySounds().filter((m) => m.kind === "instrument"), chosen = async (v: string) => (/^[@+]/.test(v) ? soundFrom(v) : { kind: "instrument" as const, text: () => v }), silent = "-", whole = "=", none = (v: string) => v === silent || v === whole, make = (d: Placed | null, linear = false) => (n: string) => (d ? withSound(d, (s, f, text) => addTrack(s, f, n, text, false, after)) : (_: string, f: Song) => addTrack(_, f, n, undefined, linear, after));
     const got = await desk.ask({ title: t("track.add"), ok: t("ask.add"), fields: [{ name: "name", label: t("ask.name"), value: freshOr("Track") }, { name: "sound", label: t("track.sound"), value, groups: [{ label: t("audio.title"), options: [{ value: silent, label: t("linear.inSections") }, { value: whole, label: t("linear.inSong") }] }, ...(own.length ? [{ label: t("plugins.mine"), options: own.map((m) => ({ value: m.value, label: m.label })) }] : []), ...STARTERS.map((g) => ({ label: t(`sounds.${g.key}`), options: g.names.map((n) => ({ value: n, label: soundLabel(n) })) }))] }],
       check: async ({ name, sound }) => { try { const d = none(sound) ? null : await chosen(sound); return tried((n) => make(d)(n)(desk.source, desk.file))(name.trim()); } catch (e) { return e instanceof Error ? e.message : String(e); } } });
     if (!got) return;
@@ -215,7 +215,7 @@ export function useActions() {
     desk.openMenu(at, [
       ...(["sound", "route", "track"] as const).map((tab): Entry => ({ label: t(`tabs.${tab}`), run: () => desk.show({ tab }) })), { label: t("sound.addEffect"), run: () => { desk.show({ tab: "sound" }); desk.browse("effect"); } },
       ...(kind === "master" ? [] : [null, { label: t("menu.rename"), run: () => void askRename("channel", name) },
-        ...(kind === "track" ? [{ label: t("menu.duplicate"), async run() { const next = freshName(desk.file, name, "channel"); if (await desk.edit((s, f) => copyTrack(s, f, name, next), said("copied", { name, next }))) desk.channel = next; } }, move(-1), move(1), ...(canLinear(name) ? [{ label: t("linear.convert"), run: () => void toLinear(name) }] : [])] : []), null,
+        ...(kind === "track" ? [{ label: t("track.addAfter"), run: () => void newTrack(undefined, name) }, { label: t("menu.duplicate"), async run() { const next = freshName(desk.file, name, "channel"); if (await desk.edit((s, f) => copyTrack(s, f, name, next), said("copied", { name, next }))) desk.channel = next; } }, move(-1), move(1), ...(canLinear(name) ? [{ label: t("linear.convert"), run: () => void toLinear(name) }] : [])] : []), null,
         { label: t("menu.remove", { name }), red: true, run: () => void desk.edit((s, f) => removeChannel(s, f, name), said("removed", { name })) }]),
     ]);
   }
