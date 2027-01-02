@@ -304,16 +304,16 @@ test("the column of the chords gets narrow, and still opens them", async ({ page
   await opened(page); await write(page, `title: "Two"\ntempo: 240\ntrack A { sound: SoraotoSynth.ep_keys }\ntrack B { sound: SoraotoSynth.ep_keys }\nsection X 1 { chords { C | } A { c4:4 | } }\nsection Y 1 { A { c4:4 | } }`);
   await expect(page.locator(".chord-cell")).toHaveCount(2); await page.locator("#dockClose").click();
   const fold = page.locator("#chordsBtn"), cell = page.locator(".chord-cell").first(), wide = async () => (await page.locator(".chords-head").boundingBox())!.width;
-  await expect(fold).toHaveAccessibleName("Column of chords"); await expect(fold).toHaveAttribute("aria-expanded", "true"); await expect(cell).toHaveText("C"); expect(await wide()).toBe(142); const high = (await page.locator(".corner").boundingBox())!.height;
-  await fold.focus(); await page.keyboard.press("Enter"); await expect(fold).toHaveAttribute("aria-expanded", "false"); await expect(fold).toBeFocused(); expect(await wide()).toBe(40); expect((await page.locator(".corner").boundingBox())!.height).toBe(high);
+  await expect(fold).toHaveAccessibleName("Column of chords"); await expect(fold).toHaveAttribute("aria-expanded", "true"); await expect(cell).toHaveText("C"); await expect.poll(wide).toBe(142); const high = (await page.locator(".corner").boundingBox())!.height;
+  await fold.focus(); await page.keyboard.press("Enter"); await expect(fold).toHaveAttribute("aria-expanded", "false"); await expect(fold).toBeFocused(); await expect.poll(wide).toBe(40); await expect.poll(async () => (await page.locator(".corner").boundingBox())!.height).toBe(high);
   await expect(cell).toHaveText(""); await expect(cell.locator("svg")).toBeVisible(); await expect(page.locator(".chord-cell").nth(1)).toHaveText("＋");
   await cell.click(); await expect(page.getByRole("tab", { name: "Chords", exact: true })).toHaveAttribute("aria-selected", "true"); await page.locator("#dockClose").click();
   await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept"); await page.reload(); await page.locator(".card", { hasText: "Two" }).first().click(); await expect(fold).toHaveAttribute("aria-expanded", "false");
   // The column goes below the names of the sections, whose corner stays on top.
   await page.setViewportSize({ width: 390, height: 844 }); const grid = page.locator(".grid"); await expect(grid).toBeVisible();
   const top = () => page.evaluate(() => { const r = document.querySelector(".corner")!.getBoundingClientRect(); return !!document.elementFromPoint(r.right - 12, r.y + 20)?.closest(".corner"); });
-  await grid.evaluate((e) => { e.scrollLeft = 20; }); expect(await grid.evaluate((e) => e.scrollLeft)).toBe(20); expect(await top()).toBe(true);
-  await grid.evaluate((e) => { e.scrollLeft = 0; }); await fold.click(); await expect(fold).toHaveAttribute("aria-expanded", "true"); expect(await wide()).toBe(142);
+  await expect.poll(() => grid.evaluate((e) => { e.scrollLeft = 20; return e.scrollLeft; })).toBe(20); expect(await top()).toBe(true);
+  await grid.evaluate((e) => { e.scrollLeft = 0; }); await fold.click(); await expect(fold).toHaveAttribute("aria-expanded", "true"); await expect.poll(wide).toBe(142);
 });
 
 test("only the sections of the arrangement scroll", async ({ page }) => {
