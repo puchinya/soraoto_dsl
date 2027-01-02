@@ -17,7 +17,7 @@ export function useShortcuts() {
     const run = (f: () => unknown) => { e.preventDefault(); void f(); };
     if (mod && !open) {
       if (key === "s") return run(() => { if (files.open.song) { if (e.shiftKey) actions.saveSong(desk.source, desk.title, files.open.song.id); else void studio.save(); } });
-      if (key === "b") return run(() => desk.device({ explorer: !files.device.explorer }));
+      if (key === "b") return run(() => { desk.list = !desk.list; });
       if (key === ",") return run(() => { desk.settings = "start"; });
     }
     if (writing || open || desk.menu || desk.welcome || !session.document) return;

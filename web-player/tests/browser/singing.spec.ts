@@ -1,6 +1,7 @@
 // Words and pitch on the piano roll, as a user writes them.
 import { type Page, expect, test } from "@playwright/test";
 import { complains } from "./complaints.ts";
+import { showSource } from "./start.ts";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 /** The text of the song, as the page shows it beside the notes. */
@@ -25,7 +26,7 @@ test.beforeEach(async ({ page }) => {
   page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => { if (complains(m)) problems.push(m.text()); });
   (page as unknown as { problems: string[] }).problems = problems;
   await page.goto("./");
-  await page.locator("#newSong").click();
+  await page.locator("#newSong").click(); await showSource(page);
   await button(page, "With notes").click();
   await button(page, "Singing").click();
   // Four notes, with the keys only.

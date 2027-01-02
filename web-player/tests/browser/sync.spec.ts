@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { type BrowserContext, type Page, expect, test } from "@playwright/test";
 import { FakeDrive } from "../drive-fake.ts";
 import { downloaded, exportButton, openExport } from "./export.ts";
+import { showSource } from "./start.ts";
 
 test.use({ actionTimeout: 8000 });
 // A test may end while the page, or its Service Worker, still asks for something.
@@ -51,7 +52,7 @@ async function tempo(page: Page, value: string) { await page.locator("#tempo").f
 test("two browsers with one Google Drive", async ({ browser, baseURL }) => {
   const drive = new FakeDrive(), seen: string[] = [], contexts = await Promise.all([1, 2].map(() => browser.newContext({ baseURL, locale: "en-US" }))), [a, b] = await Promise.all(contexts.map(async (c) => { await google(c, drive, seen); return c.newPage(); }));
   const problems: string[] = []; for (const p of [a, b]) p.on("pageerror", (e) => problems.push(e.message));
-  await a.goto("./"); await a.locator("#newSong").click(); await expect(a.locator(".welcome")).toHaveCount(0); await tempo(a, "91");
+  await a.goto("./"); await a.locator("#newSong").click(); await showSource(a); await expect(a.locator(".welcome")).toHaveCount(0); await tempo(a, "91");
   await expect(a.locator("#saved")).toHaveAttribute("data-saved", "kept");
   // Without sync, the page asks nobody.
   expect(seen).toEqual([]); await mode(a, "off");
@@ -94,18 +95,18 @@ test("the folder of the user in Plugins goes to another browser, and the plugins
   test.skip(project.name === "sync-webkit", "the WebKit of Playwright does not show the content of a Blob that the page sends");
   const drive = new FakeDrive(), contexts = await Promise.all([1, 2].map(() => browser.newContext({ baseURL, locale: "en-US" }))), [a, b] = await Promise.all(contexts.map(async (c) => { await google(c, drive, []); return c.newPage(); })), sketch = readFileSync(new URL("../../../build/engine/sketch.wasm", import.meta.url));
   const on = async (p: Page) => { await main(p).click(); await p.getByRole("switch", { name: /Plugins and files/ }).or(p.getByLabel(/Plugins and files/)).first().click(); await p.keyboard.press("Escape"); };
-  await a.goto("./"); await a.locator("#newSong").click(); await a.locator("[data-shows=plugins]").click(); await expect(a.locator("[data-folder=standard] [data-plugin-id]")).not.toHaveCount(0, { timeout: 20_000 });
+  await a.goto("./"); await a.locator("#newSong").click(); await showSource(a); await a.locator("[data-shows=plugins]").click(); await expect(a.locator("[data-folder=standard] [data-plugin-id]")).not.toHaveCount(0, { timeout: 20_000 });
   const [chooser] = await Promise.all([a.waitForEvent("filechooser"), a.locator("#addPlugin").click()]); await chooser.setFiles({ name: "s.wasm", mimeType: "application/wasm", buffer: sketch }); await expect(a.locator("[data-folder=user] .plug")).toHaveCount(1);
   await connect(a); await mode(a, "synced"); expect(drive.of("plugin").length).toBe(0); await on(a); await expect.poll(() => drive.of("body").length, { timeout: 15_000 }).toBe(1);
   await expect(a.locator("[data-folder=user]")).toContainText("Backed up to Google Drive"); await expect.poll(() => drive.of("plugin").length, { timeout: 15_000 }).toBe(1); expect(drive.of("body")[0].body!.size).toBe(sketch.length);
-  await b.goto("./"); await b.locator("#newSong").click(); await connect(b); await on(b); await b.locator("[data-shows=plugins]").click(); const plug = b.locator("[data-folder=user] .plug"); await expect(plug).toHaveCount(1, { timeout: 15_000 }); await expect(plug).toContainText("Sketch");
+  await b.goto("./"); await b.locator("#newSong").click(); await showSource(b); await connect(b); await on(b); await b.locator("[data-shows=plugins]").click(); const plug = b.locator("[data-folder=user] .plug"); await expect(plug).toHaveCount(1, { timeout: 15_000 }); await expect(plug).toContainText("Sketch");
   await Promise.all(contexts.map((c) => c.close()));
 });
 
 test("the key ends, another tab has one, and disconnecting", async ({ page, context }) => {
   const drive = new FakeDrive(), seen: string[] = [];
   await google(context, drive, seen);
-  await page.goto("./"); await page.locator("#newSong").click(); await expect(page.locator(".welcome")).toHaveCount(0); await connect(page); await mode(page, "synced");
+  await page.goto("./"); await page.locator("#newSong").click(); await showSource(page); await expect(page.locator(".welcome")).toHaveCount(0); await connect(page); await mode(page, "synced");
   const other = await context.newPage(); await other.goto("./"); await mode(other, "synced");
   drive.keys.clear(); await tempo(page, "91"); await mode(page, "again");
   await expect(main(page)).toContainText("Not sent: 1");
@@ -113,7 +114,7 @@ test("the key ends, another tab has one, and disconnecting", async ({ page, cont
   // The banner says so on every screen, over the top of it, and the row of a phone does not.
   const banner = page.locator("#syncBanner"), button = banner.getByRole("button", { name: "Connect again" });
   for (const [width, height] of [[1280, 800], [820, 1000], [844, 390], [390, 844]]) { await page.setViewportSize({ width, height }); await expect(button).toBeInViewport({ ratio: 1 }); const [b, top, main] = await Promise.all(["#syncBanner", ".top", "main"].map(async (s) => (await page.locator(s).boundingBox())!)); expect(b.y).toBeGreaterThanOrEqual(top.y + top.height); expect(main.x + main.width).toBe(width); }
-  await expect(page.locator(".bottom")).toHaveClass(/quiet/); await page.setViewportSize({ width: 1280, height: 800 }); await page.getByRole("button", { name: "Show the list" }).click();
+  await expect(page.locator(".bottom")).toHaveClass(/quiet/); await page.setViewportSize({ width: 1280, height: 800 });
   drive.keys.add("key"); await again(page, "#syncBanner .does button"); await mode(page, "synced"); await mode(other, "synced");
   expect(seen.filter((s) => s.includes("gsi/client")).length).toBe(1); expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toMatch(/access_token|Soraoto DSL\.window/);
   // Google has to ask the user, so the window stays and signs in as at the first time.
@@ -166,7 +167,7 @@ test("the app on the Home Screen of an iPhone signs in on the same screen", asyn
   await page.goto("./"); await page.locator("#welcomeSync").click();
   // The user can go back without an answer.
   await page.getByRole("button", { name: "Cancel" }).click(); await expect(page.locator("#welcomeSync")).toHaveAttribute("data-sync", "off"); expect(asked.length).toBe(0);
-  await page.locator("#newSong").click(); await expect(page.locator(".welcome")).toHaveCount(0); await tempo(page, "91");
+  await page.locator("#newSong").click(); await showSource(page); await expect(page.locator(".welcome")).toHaveCount(0); await tempo(page, "91");
   await main(page).click(); await page.locator("#connect").click();
   // Refused, then with one permission only. The page says why, and nothing connects.
   answer = { error: "access_denied" }; await go.click(); await expect(page.getByText("Not connected. Try again.")).toBeVisible();
@@ -224,7 +225,7 @@ const wav = () => { const b = Buffer.alloc(44 + 9600); b.write("RIFF", 0); b.wri
 test("the folders of Google Drive open in the browser", async ({ page, context }) => {
   const drive = new FakeDrive(); await withPicker(context, drive);
   const opened = async (click: () => Promise<void>) => { const [p] = await Promise.all([context.waitForEvent("page"), click()]); await p.waitForLoadState(); const url = p.url(); await p.close(); return url; };
-  await page.goto("./"); await page.locator("#newSong").click(); await expect(page.locator(".welcome")).toHaveCount(0);
+  await page.goto("./"); await page.locator("#newSong").click(); await showSource(page); await expect(page.locator(".welcome")).toHaveCount(0);
   const heading = page.locator(".explorer h3").first().getByRole("button"), item = page.getByRole("menuitem", { name: "Open the Google Drive folder" }), more = page.locator("[data-song] .sm").last(), show = page.getByRole("menuitem", { name: "Show in Google Drive" });
   await heading.click(); await expect(item).toBeDisabled(); await page.keyboard.press("Escape");
   await more.click(); await expect(show).toBeDisabled(); await page.keyboard.press("Escape");
@@ -238,7 +239,7 @@ test("the folders of Google Drive open in the browser", async ({ page, context }
 
 test("the folder in Google Drive has the name that the build gives", async ({ page, context }) => {
   const drive = new FakeDrive(); await google(context, drive, [], "test-client", "", "Soraoto-dev");
-  await page.goto("./"); await page.locator("#newSong").click(); await expect(page.locator(".welcome")).toHaveCount(0);
+  await page.goto("./"); await page.locator("#newSong").click(); await showSource(page); await expect(page.locator(".welcome")).toHaveCount(0);
   await connect(page); await expect.poll(() => drive.of("song").length).toBe(1); await mode(page, "synced");
   expect(drive.path(drive.of("song")[0])).toMatch(/^Soraoto-dev\//);
   await main(page).click(); const settings = page.locator("dialog.settings");
@@ -310,7 +311,7 @@ test("audio and the files of plugins come from Google Drive, and exported audio 
 
 test("the user stops a large file", async ({ page, context }) => {
   const drive = new FakeDrive(); drive.bring("big.wav", new Blob([new Uint8Array(20 << 20)])); await withPicker(context, drive);
-  await page.goto("./"); await page.locator("#newSong").click(); await connect(page); await mode(page, "synced");
+  await page.goto("./"); await page.locator("#newSong").click(); await showSource(page); await connect(page); await mode(page, "synced");
   let parts = 0; const go = Promise.withResolvers<void>(); drive.before = async (_, url) => { if (url.searchParams.get("alt") === "media" && parts++ === 1) await go.promise; };
   await choose(page, () => page.locator(".explorer .line").nth(1).click(), ["big.wav"]);
   const bar = page.locator("[data-transfer]"); await expect(bar).toContainText("Getting big.wav · 40%");
@@ -326,7 +327,7 @@ test("the app on the Home Screen of an iPhone takes files from the device only",
 
 test("a page without an id at Google says so", async ({ page }) => {
   await page.goto("./"); await expect(page.locator("#newSong")).toBeVisible(); await expect(page.locator("#welcomeSync")).toHaveCount(0); await expect(page.locator("#advice")).toHaveCount(0);
-  await page.locator("#newSong").click(); await expect(page.locator("#driveState")).toHaveCount(0); await main(page).click();
+  await page.locator("#newSong").click(); await showSource(page); await expect(page.locator("#driveState")).toHaveCount(0); await main(page).click();
   await expect(page.getByText("not set up for Google Drive")).toBeVisible();
   await expect(page.locator("#connect")).toHaveCount(0);
 });

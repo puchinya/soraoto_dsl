@@ -2,6 +2,7 @@
 // fails, but not whether the computer is fast enough.
 import { type Page, expect, test } from "@playwright/test";
 import { openOffline } from "./offline.ts";
+import { showSource } from "./start.ts";
 
 const SONGS = ["jazz-blue-lantern", "techno-neon-relay", "anime-starforge-opening", "chopin-waltz-a-minor-b150"], SECONDS = process.env.CI ? 15 : 4;
 const mode = (page: Page, value: string) => expect(page.locator("#appRoot")).toHaveAttribute("data-mode", value, { timeout: 40_000 });
@@ -12,7 +13,7 @@ const place = async (page: Page) => Number(await page.locator("#bar").inputValue
 
 for (const id of SONGS) test(id, async ({ page }, info) => {
   await page.goto("./");
-  await page.locator(`#samples [data-sample=${id}]`).click();
+  await page.locator(`#samples [data-sample=${id}]`).click(); await showSource(page);
   await page.locator("#playBtn").click();
   await mode(page, "playing");
   await heard(page);
@@ -56,7 +57,7 @@ for (const id of SONGS) test(id, async ({ page }, info) => {
 
 test("the buttons while the song plays", async ({ page }) => {
   await page.goto("./");
-  await page.locator(`#samples [data-sample=${SONGS[0]}]`).click();
+  await page.locator(`#samples [data-sample=${SONGS[0]}]`).click(); await showSource(page);
   const play = page.locator("#playBtn"), stop = page.locator("#stopBtn"), now = page.locator(".chip[aria-current=step]");
   await page.locator("[data-step='2']").click(); const from = await place(page);
   await play.click(); await mode(page, "playing"); await heard(page);
@@ -73,7 +74,7 @@ test("the buttons while the song plays", async ({ page }) => {
 
 test("nothing is exported while the song plays", async ({ page }) => {
   await page.goto("./");
-  await page.locator(`#samples [data-sample=${SONGS[0]}]`).click();
+  await page.locator(`#samples [data-sample=${SONGS[0]}]`).click(); await showSource(page);
   const files = page.getByRole("button", { name: "Save and export" }), entries = page.getByRole("menuitem", { name: /MIDI|audio/ }), off = (n: number) => expect.poll(() => entries.evaluateAll((all) => [all.length, all.filter((e) => (e as HTMLButtonElement).disabled).length])).toEqual([4, n]);
   await expect(page.locator("#playBtn")).toBeEnabled();
   await files.click(); await off(0); await page.keyboard.press("Escape");
@@ -100,7 +101,7 @@ test("one press plays on after the system took the output away", async ({ page }
   /** Beats from the start of a song in 4/4. */
   const beats = async () => Number(await page.locator("#bar").inputValue()) * 4 + Number(await page.locator("#beat").inputValue());
   await page.goto("./");
-  await page.locator(`#samples [data-sample=${SONGS[0]}]`).click();
+  await page.locator(`#samples [data-sample=${SONGS[0]}]`).click(); await showSource(page);
   await page.locator("#playBtn").click();
   await mode(page, "playing"); await heard(page);
   for (const back of [true, false]) {
@@ -125,7 +126,7 @@ test("one press plays on after the system took the output away", async ({ page }
 test("a short song plays to its end, also after a bar of counting, and a note sounds alone", async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(e.message));
-  await page.goto("./"); await page.locator("#newSong").click();
+  await page.goto("./"); await page.locator("#newSong").click(); await showSource(page);
   await page.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText('tempo: 240\ntrack A { sound: SoraotoSynth.ep_keys }\nsection X 1 { A { c4:4 | } }');
@@ -166,7 +167,7 @@ test.describe("without a network", () => {
   test("a song plays", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "Playwright takes the network from a service worker only in Chromium.");
     await openOffline(page);
-    await page.locator(`#samples [data-sample=${SONGS[0]}]`).click();
+    await page.locator(`#samples [data-sample=${SONGS[0]}]`).click(); await showSource(page);
     await page.locator("#playBtn").click();
     await mode(page, "playing");
     await heard(page);
@@ -176,7 +177,7 @@ test.describe("without a network", () => {
 const LAYERS = `title: "Layers"\ntempo: 120\nbus Hall { effects { Reverb { } } }\ngroup Band { track Keys {\n  sound: SoraotoSynth.ep_keys\n  send { Hall: -6db }\n  effects { EQ { band1_enabled: true  band1_frequency: 200hz  band1_gain: 3db } }\n} }\ntrack Bass { sound: SoraotoSynth.finger_bass }\nsection A 8 { Keys { @1 loop { a4 | } } Bass { @1 loop { a1 | } } }\n`;
 test("the analyzer shows the channel that is open", async ({ page }) => {
   await page.goto("./");
-  await page.locator("#newSong").click();
+  await page.locator("#newSong").click(); await showSource(page);
   await page.locator(".cm-content").fill(LAYERS);
   const curve = (channel: string, inside = ".an") => page.locator(`${inside} [data-spectrum="${channel}"]`), open = async (channel: string) => { await page.locator("[data-view=mixer]").click(); await page.locator(`[data-channel="${channel}"] .nm`).click(); };
   /** The frequency of the highest point. */

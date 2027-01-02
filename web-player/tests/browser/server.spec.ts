@@ -6,6 +6,7 @@ import path from "node:path";
 import { type Page, expect, test } from "@playwright/test";
 import { exported } from "./export.ts";
 import { listen, runs } from "./heard.ts";
+import { showSource } from "./start.ts";
 
 const root = new URL("../../../../soraoto_sound_server/", import.meta.url).pathname, release = path.join(root, "target/release"), tone = path.join(root, "target/debug/tone"), voices = path.join(root, "local");
 test.skip(!existsSync(path.join(release, "test-server")) || !existsSync(tone), "there is no sound server beside this repository");
@@ -28,7 +29,7 @@ async function connected(page: Page, text = "title: \"Empty\"\ntempo: 120\ntrack
   await page.goto("./");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".starts button").nth(1).click()]);
   await chooser.setFiles({ name: "s.soraoto", mimeType: "text/plain", buffer: Buffer.from(text) });
-  await page.locator("[data-clip]").first().waitFor();
+  await page.locator("[data-clip]").first().waitFor(); await showSource(page);
   await page.locator('[data-shows="plugins"]').click();
   await folder(page).locator("input[type=number]").fill(String(port));
   await folder(page).locator("button.go").click();

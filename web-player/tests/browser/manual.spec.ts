@@ -2,11 +2,12 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { type Page, expect, test } from "@playwright/test";
 import { complains } from "./complaints.ts";
+import { showSource } from "./start.ts";
 import { exported } from "./export.ts";
 import { openOffline } from "./offline.ts";
 
 const help = (page: Page) => page.locator("#help"), field = (page: Page) => page.getByRole("searchbox", { name: "Search the help" }), editor = (page: Page) => page.locator(".cm-content");
-const sample = async (page: Page) => { await page.goto("./"); await page.locator("#samples [data-sample=jazz-blue-lantern]").click(); await expect(page.locator("[data-clip]").first()).toBeVisible(); };
+const sample = async (page: Page) => { await page.goto("./"); await page.locator("#samples [data-sample=jazz-blue-lantern]").click(); await showSource(page); await expect(page.locator("[data-clip]").first()).toBeVisible(); };
 const { parts } = JSON.parse(readFileSync(new URL("../../manual/contents.json", import.meta.url), "utf8")) as { parts: { pages: { id: string }[] }[] }, ids = parts.flatMap((p) => p.pages.map((x) => x.id));
 const kept = (page: Page) => page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage), location.href]);
 /** The page itself never scrolls sideways, and neither does the help. */
@@ -107,7 +108,7 @@ test("the welcome screen and the list of keys lead to the help", async ({ page }
   await expect(help(page).locator("h1")).toHaveText("Hear something in 5 minutes");
   // The welcome screen can still be used below it.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator("#newSong").click(); await expect(page.locator("[data-clip]").first()).toBeVisible(); await expect(help(page)).toBeVisible();
+  await page.locator("#newSong").click(); await showSource(page); await expect(page.locator("[data-clip]").first()).toBeVisible(); await expect(help(page)).toBeVisible();
   await page.getByRole("button", { name: "Close the help" }).click();
   await page.locator(".strip-head + .strip").click(); await page.keyboard.press("?");
   await page.getByRole("button", { name: "Open the keys in the manual" }).click();
@@ -115,7 +116,7 @@ test("the welcome screen and the list of keys lead to the help", async ({ page }
 });
 
 test("an example becomes a song of its own", async ({ page }) => {
-  await page.goto("./"); await page.locator("#newSong").click(); await expect(page.locator("[data-song]")).toHaveCount(1);
+  await page.goto("./"); await page.locator("#newSong").click(); await showSource(page); await expect(page.locator("[data-song]")).toHaveCount(1);
   await page.locator("#tempo").fill("77"); await page.keyboard.press("Enter"); await expect(page.locator("#saved")).toHaveAttribute("data-saved", "kept");
   await page.locator("#helpBtn").click(); await help(page).locator("[data-help=source]").click(); await help(page).locator("[data-example=first-beat]").click();
   await expect(page.locator("[data-song]")).toHaveCount(2); await expect(page.locator("#tempo")).toHaveValue("100"); await expect(page.locator("#problemsBtn")).toHaveText("No errors");
@@ -132,7 +133,7 @@ test("the steps of the first song lead to a WAV file", async ({ page }) => {
   const button = (name: string) => page.getByRole("button", { name, exact: true }), tab = (name: string) => page.getByRole("tab", { name, exact: true }).click(), clip = (track: string) => page.locator(`[data-clip="A/${track}"]`), dialog = page.locator("dialog[open]");
   const repeat = async (to: string) => { await button("Loop bars").click(); await dialog.getByLabel("First bar").fill("1"); await dialog.getByLabel("Last bar").fill(to); await dialog.getByLabel("How often").selectOption({ label: "To the end of the section" }); await dialog.getByRole("button", { name: "Loop", exact: true }).click(); await expect(dialog).toHaveCount(0); };
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("./"); await button("New song Begin with eight empty bars").click();
+  await page.goto("./"); await button("New song Begin with eight empty bars").click(); await showSource(page);
   await page.getByLabel("Tempo").fill("100"); await page.keyboard.press("Enter");
   // Drums
   await clip("Drums").click(); await button("With drums").click();
@@ -238,7 +239,7 @@ test("the public pages can be read without scripts", async ({ browser, baseURL }
 test("the help works without a network", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Playwright takes the network from a service worker only in Chromium.");
   await openOffline(page);
-  if (await page.locator(".welcome").isVisible()) await page.locator("#samples .card").first().click();
+  if (await page.locator(".welcome").isVisible()) await page.locator("#samples .card").first().click(); await showSource(page);
   await page.locator("#helpBtn").click(); await help(page).locator("[data-help=first-drums]").click();
   await expect(help(page).locator("h1")).toHaveText("Your first song 1: Drums");
   await expect.poll(() => help(page).locator("article img").first().evaluate((i: HTMLImageElement) => { i.scrollIntoView(); return i.naturalWidth; })).toBeGreaterThan(0);
@@ -263,7 +264,7 @@ test("each area and each mistake has a way to its page", async ({ page }) => {
 test("a picture that is not kept says so without a network", async ({ page, browserName }) => {
   test.skip(browserName !== "chromium", "Playwright takes the network from a service worker only in Chromium.");
   await openOffline(page);
-  if (await page.locator(".welcome").isVisible()) await page.locator("#samples .card").first().click();
+  if (await page.locator(".welcome").isVisible()) await page.locator("#samples .card").first().click(); await showSource(page);
   await page.locator("#helpBtn").click(); await help(page).locator("[data-help=mix]").click();
   await expect(help(page).locator("h1")).toHaveText("Balance volume and pan"); await expect(help(page).locator("article")).toContainText("Find the balance");
   // The heading above the picture stays, while the picture may go at any moment.

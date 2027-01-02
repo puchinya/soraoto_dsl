@@ -5,7 +5,7 @@ The screen has a bar at the top, a list on the left, a table in the middle and a
 ![The whole screen of Soraoto with numbers](../figures/en/screen.webp)
 
 1. List: opens songs, samples and shared modules.
-2. Source: the song as text. :icon-source: shows or hides it.
+2. Source: the song as text. :icon-source: shows or hides it. It is closed at first.
 3. Playing: move by bars, stop, play, [record](recording.md) and cycle.
 4. Display: the position, tempo, meter and key. You can change them here. On a phone or tablet, tap them to open a dialog. The metronome is next to it.
 5. Main view: a table with a row for each section and a column for each track.

@@ -55,6 +55,9 @@ export const useDesk = defineStore("desk", () => {
   phone.addEventListener("change", () => { if (phone.matches) over.value = files.device.dock; tight.value = phone.matches; });
   /** Whether the editors are open. A phone starts with the table, any other screen as it was left. They stay when the window gets small. */
   const dock = computed({ get: () => (tight.value ? over.value : files.device.dock), set(on) { if (tight.value) over.value = on; else if (on !== files.device.dock) void device({ dock: on }); } });
+  /** Whether the list on the left is open. On a narrow screen it lies over the rest, so it starts closed there. A wide one has it as it was left. */
+  const narrowed = ref(narrowScreen.matches), drawn = ref(false), list = computed({ get: () => (narrowed.value ? drawn.value : files.device.explorer), set(on) { if (narrowed.value) drawn.value = on; else if (on !== files.device.explorer) void device({ explorer: on }); } });
+  narrowScreen.addEventListener("change", () => { narrowed.value = narrowScreen.matches; drawn.value = false; });
   // Another view would be under the editors.
   watch(view, () => { over.value = false; }, { flush: "sync" });
   const file = computed(() => store.state.file), source = computed(() => store.state.source), song = computed(() => store.song);
@@ -143,5 +146,5 @@ export const useDesk = defineStore("desk", () => {
   function browse(kind: "" | "instrument" | "effect") { offered.value = { kind }; plugins.value = true; }
   const setting = (change: Parameters<typeof library.set>[0]) => library.set(change).catch((e) => session.say("error", "status.notKept", { message: String(e) }));
   const device = (change: Parameters<typeof library.setDevice>[0]) => library.setDevice(change).catch(() => {});
-  return { lyrics, only, singer, singers, openLyrics, agentAsks, agentFolded, section, step, channel, tab, tight, finger, upright, flat, volumes, dock, bar, view, front, narrow, plugins, offered, browse, welcome, updated, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, quiet, linear, where, ground, songBars, lastOf, picks, taken, title, color: (name: string) => color(name), PLAIN, edit, carriedNow, leave, dropNews: () => { took.value = null; }, ask, openMenu, show, setting, device };
+  return { lyrics, only, singer, singers, openLyrics, agentAsks, agentFolded, section, step, channel, tab, tight, finger, upright, flat, volumes, dock, list, bar, view, front, narrow, plugins, offered, browse, welcome, updated, settings, help, helpAt, showHelp, history, exporting, problems, effect, definition, clips, lanes, menu, question, file, source, song, sections, tracks, channels, plays, played, barsOf, barSize, kind, laned, quiet, linear, where, ground, songBars, lastOf, picks, taken, title, color: (name: string) => color(name), PLAIN, edit, carriedNow, leave, dropNews: () => { took.value = null; }, ask, openMenu, show, setting, device };
 });

@@ -5,6 +5,7 @@ import { filesIn } from "../../../engine/ui/archive.ts";
 import { type WaveOptions, waveOf } from "../wave.ts";
 import { complains } from "./complaints.ts";
 import { exported } from "./export.ts";
+import { showSource } from "./start.ts";
 
 const RATE = 48000, FRAMES = 60_000, value = (i: number, c: number) => 0.5 * Math.sin((i * (c + 1)) / 20);
 const file = async (name: string, more: Partial<WaveOptions> = {}) => ({ name, mimeType: "audio/wav", buffer: Buffer.from(await waveOf({ kind: "f32", channels: 2, frames: FRAMES, sampleRate: RATE, value, ...more }).arrayBuffer()) });
@@ -37,7 +38,7 @@ test.beforeEach(async ({ page }) => {
   (page as unknown as { problems: string[] }).problems = problems;
   await page.goto("./");
   await choose(page, () => page.locator(".starts button").nth(1).click(), { name: "take.soraoto", mimeType: "text/plain", buffer: Buffer.from(SONG) });
-  await expect(cell(page, "A/Voice")).toBeVisible();
+  await expect(cell(page, "A/Voice")).toBeVisible(); await showSource(page);
 });
 test.afterEach(({ page }) => { expect((page as unknown as { problems: string[] }).problems).toEqual([]); });
 

@@ -3,6 +3,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { waveOf } from "../wave.ts";
 import { complains } from "./complaints.ts";
 import { exported } from "./export.ts";
+import { showSource } from "./start.ts";
 
 const RATE = 48000, file = async (name: string, seconds = 5) => ({ name, mimeType: "audio/wav", buffer: Buffer.from(await waveOf({ kind: "s16", channels: 1, frames: seconds * RATE, sampleRate: RATE, value: (i) => 0.6 * Math.sin(i / 20) * Math.abs(Math.sin(i / 9000)) }).arrayBuffer()) });
 const SONG = `title: "Line"\ntempo: 120\nmeter: 4/4\n\ntrack Voice {\n  audio {\n  }\n}\n\ntrack Keys {\n  sound: SoraotoSynth.concert_grand\n}\n\nsection A 2 {\n  Keys { c4 d e f | g2 c | }\n}\nsection B 2 {\n  Keys { c5 b4 a g | c1 | }\n}\narrangement { A B A }\n`;
@@ -20,7 +21,7 @@ test.beforeEach(async ({ page }) => {
   (page as unknown as { problems: string[] }).problems = problems;
   await page.goto("./");
   await choose(page, () => page.locator(".starts button").nth(1).click(), { name: "line.soraoto", mimeType: "text/plain", buffer: Buffer.from(SONG) });
-  await expect(whole(page)).toBeVisible();
+  await expect(whole(page)).toBeVisible(); await showSource(page);
 });
 test.afterEach(({ page }) => { expect((page as unknown as { problems: string[] }).problems).toEqual([]); });
 

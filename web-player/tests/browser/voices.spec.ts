@@ -5,6 +5,7 @@ import { type Page, expect, test } from "@playwright/test";
 import { exportButton, exported, openExport } from "./export.ts";
 import { catalogEntry } from "../../../engine/compiler/catalog.ts";
 import { descriptorOf } from "../../../engine/host/descriptor.ts";
+import { showSource } from "./start.ts";
 
 const built = (name: string) => readFileSync(new URL(`../../../build/engine/${name}`, import.meta.url)), PACKAGE = built("singer.soraotoplug"), entry = catalogEntry(descriptorOf(new WebAssembly.Module(built("singer.wasm"))), "singer");
 const song = (first: string) => `title: "Voices"\ntempo: 120\ntrack Voice { sound: Singer  performance: vocal { language: "en-US" } }\nsection A 4 {\n  Voice { @2 c4 d | e4 f | g4 f | e4 c | }\n  Voice.lyrics { "${first} la | la la | la la | la la" }\n}\narrangement { A }\n`;
@@ -17,7 +18,7 @@ async function open(page: Page, first: string) {
   await page.goto("./");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator(".starts button").nth(1).click()]);
   await chooser.setFiles({ name: "v.soraoto", mimeType: "text/plain", buffer: Buffer.from(song(first)) });
-  await expect(page.locator('[data-clip="A/Voice"]')).toBeVisible();
+  await expect(page.locator('[data-clip="A/Voice"]')).toBeVisible(); await showSource(page);
   await expect(page.locator("#problemsBtn")).toHaveText(/No errors/);
 }
 const status = (page: Page) => page.locator("#status"), says = (page: Page, key: string) => expect(status(page)).toHaveAttribute("data-status", key, { timeout: 15_000 });
