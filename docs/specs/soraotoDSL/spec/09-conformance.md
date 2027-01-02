@@ -221,6 +221,33 @@ section Verse 3 { Lead { @4 c4 d e f | c4 d e f g | g4 f e d | } }
 | 編集中の再生 | 2小節目は休符。3小節目の位置は変わらない |
 | 書き出し | 拒否する |
 
+### 67.1.7 リズム
+
+```soraoto
+track Lead { sound: SoraotoSynth.ep_keys }
+macro Roots($input: Chords, $rhythm: String) -> Notes {
+  return $input |> ahead |> hits($rhythm, letters: "ab") |> map |$h| {
+    let c = $h.items[0]
+    return note(above(root($c), if $h.letter == "a" { c4 } else { c5 }), $h.time, $h.duration, if $h.accent { 1.0 } else { 0.5 }, $c)
+  }
+}
+```
+
+次の区間を続けて書き、`arrangement { A B(key: +2) }`で演奏する。`B`は`section B 1 { chords { D | } }`とする。Leadの音は、拍の位置、長さ、高さで示す。特に書かないものは4/4拍子である。
+
+| `A`のコード | `Roots`に渡す型 | `A`のLeadの音 |
+|---|---|---|
+| `C` | `a~b.a~~.` | 0から1拍のC4、1から0.5拍のC5、2から1.5拍のC4 |
+| `C:1 F:3` | `>a~~~~~~~` | 0から1拍のC4(強さ1)、1から3拍のF4(強さ0.5) |
+| `C:2 G:2` | `a~~^b~~~~` | 0から1.5拍のC4、1.5から2.5拍のG5 |
+| `C` | `a~~~~~.>^a` | 0から3拍のC4、3.5から0.5拍のE4(強さ1) |
+| `C:2 N.C.:2` | `a~~~a~a~` | 0から2拍のC4 |
+| `C`(3/4拍子) | `a~b~b~` | 0から1拍のC4、1から1拍のC5、2から1拍のC5 |
+
+4行目の最後の音は、移調した`B`の先頭のコードEである。`A`だけを演奏すると、次のコードがないので、この音はC4になる。
+
+4/4拍子で、次の型はコンパイルエラーとする: 空、`a~a`、`a~x~~~~~`、`a~~~~~>.a`、`>>a~~~~~~~`、`^^a~~~~~~~`、`a~~~~~~~>`。
+
 ## 67.2 Component ABIの適合
 
 Hostの試験:

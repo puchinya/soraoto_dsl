@@ -1,20 +1,24 @@
-// What `|>` does: operators on streams, macros of the song and the standard ones (spec §19).
+// What the operators of `|>` do with streams and lists, and how the macros of a part run one after another (spec §19).
 import type * as A from "./ast.ts";
+import { run as runStage } from "./convert.ts";
 import { hint } from "./diagnostics.ts";
-import { inOrder, type Item, type Step, type ValueItem } from "./events.ts";
+import { inOrder, type Item, type NoteItem, type Step, type ValueItem } from "./events.ts";
 import { EventId } from "./ids.ts";
-import { STANDARD, standard } from "./library.ts";
-import { ratio } from "./ratio.ts";
-import { bind, block, conform, type Context, describe, evaluate, fail, inBeats, itemValue, plain, type Scope, type Value } from "./values.ts";
+import { greatest, least, type Ratio, ratio } from "./ratio.ts";
+import { arithmetic, beats, bool, type Context, count, describe, fail, inBeats, int, itemValue, MOST, NO_ID, NULL, order, plain, type Scope, type Value } from "./values.ts";
 
-/** Most items that one macro may make, and all of them together. */
-const MOST = 1_000_000, ALL = 10_000_000;
-/** Parameters of the operators, after the stream. The ones with a block also name its variables. */
-export const OPERATORS: Record<string, { args: string[]; block?: number }> = {
+/** Parameters of the operators, after the stream. The ones with a block say how many values it gets. `bare` ones also work without it. */
+export const OPERATORS: Record<string, { args: string[]; block?: number; bare?: true }> = {
   map: { args: [], block: 2 }, filter: { args: [], block: 2 }, flat_map: { args: [], block: 2 }, enumerate: { args: [] }, take: { args: ["count"] }, drop: { args: ["count"] },
   merge: { args: ["other"] }, shift: { args: ["by"] }, window: { args: ["count", "time", "step", "align", "partial"] }, group_by_time: { args: [] },
   fold: { args: ["start"], block: 3 }, scan: { args: ["start"], block: 3 }, sort_within_time: { args: [], block: 1 },
+  count: { args: [] }, sum: { args: [] }, rotate: { args: ["by"] }, sort: { args: [], block: 2, bare: true }, unique: { args: [] }, min_by: { args: [], block: 2 },
+  ahead: { args: [] }, hits: { args: ["rhythm", "letters", "cell"] },
 };
+/** The operators that also work on a list. */
+export const LISTS = new Set(["map", "filter", "flat_map", "take", "drop", "fold", "scan", "count", "sum", "rotate", "sort", "unique", "min_by"]);
+/** What a stage has beside its input: the values of its arguments, and its block. */
+export interface Given { args: Value[]; run?: (a: Value, b: Value, c: Value) => Value }
 
 /** The next identity that comes from `id`. */
 export function derive(context: Context, id: EventId | null): EventId {
@@ -25,23 +29,13 @@ export function derive(context: Context, id: EventId | null): EventId {
 /** Marks that `id` itself goes on, so that the next ones are numbered from 1. */
 const inherit = (context: Context, id: EventId) => { const { next } = context.run!; next.set(id.text, Math.max(1, next.get(id.text) ?? 0)); };
 
-/** One stage of `|>`. */
-export function pipe(value: Value, stage: A.Stage | A.Call, scope: Scope, context: Context): Value {
-  const name = stage.name.text;
-  if (value.t !== "stream") return fail(scope, stage, "type", `${name} needs events, not ${describe(value)}`);
-  // Only the outermost macro gives names. What it uses inside belongs to it.
-  if (context.run) return apply(value.v, stage, scope, context);
-  context.run = { macro: name, stage: 0, next: new Map() };
-  try { return apply(value.v, stage, scope, context); } finally { context.run = undefined; }
-}
-
 /** Runs the macros of a part, a track or a fragment. The first one has the number `from`. */
 export function pipeline(items: Item[], stages: { stage: A.Stage | A.Call; scope: Scope }[], context: Context, from = 0): Item[] {
   stages.forEach(({ stage, scope }, n) => {
     const name = stage.name.text, step: Step = { kind: "macro", definition: name }, made = new Map<readonly Step[], Step[]>();
     context.run = { macro: name, stage: from + n, next: new Map() };
     let result: Value;
-    try { result = apply(items, stage, scope, context); } finally { context.run = undefined; }
+    try { result = runStage(stage, { t: "stream", v: items }, scope, context); } finally { context.run = undefined; }
     if (result.t !== "stream" || result.v.some((i) => i.kind === "value")) return fail(scope, stage, "type", `${name} gives ${result.t === "stream" ? "values" : describe(result)}, and a part needs notes`);
     const seen = new Set<string>();
     items = result.v.map((i) => {
@@ -55,57 +49,80 @@ export function pipeline(items: Item[], stages: { stage: A.Stage | A.Call; scope
   return items;
 }
 
-function apply(items: Item[], stage: A.Stage | A.Call, scope: Scope, context: Context): Value {
-  const name = stage.name.text, args = stage.args ?? [], body = "body" in stage ? stage.body : undefined, stream = (v: Item[]): Value => ({ t: "stream", v: inOrder(v) });
-  if (Object.hasOwn(OPERATORS, name)) return operator(items, name, stage, scope, context);
-  if (body) return fail(scope, stage.name, "arguments", `${name} takes no block`);
-  let result: Value;
-  if (Object.hasOwn(STANDARD, name)) result = stream(standard(name, items, args, stage, scope, context));
-  else {
-    const found = scope.module.macros.get(name);
-    if (!found) return fail(scope, stage.name, "unknown", `There is no macro ${name}${hint(name, [...scope.module.macros.keys(), ...Object.keys(STANDARD), ...Object.keys(OPERATORS)])}`);
-    if (found.circle) throw found.circle;
-    const { macro, module } = found, first = macro.parameters[0], input: Value = { t: "stream", v: items };
-    if (!first) return fail(scope, stage.name, "arguments", `${name} takes no events`);
-    if (first.type) conform(input, first.type, scope, stage, context);
-    const names = bind(name, macro.parameters, args, stage, scope, module.scope, context, [input]);
-    result = conform(block(macro.body, { module, up: module.scope, names }, context), macro.type, module.scope, macro.body.result, context);
-  }
-  if (result.t === "stream") count(result.v.length, stage, scope, context);
-  return result;
-}
-function count(n: number, at: A.Span, scope: Scope, context: Context) {
-  context.made += n;
-  if (n > MOST || context.made > ALL) fail(scope, at, "items", "This makes too many events");
-}
-
-function operator(items: Item[], name: string, stage: A.Stage | A.Call, scope: Scope, context: Context): Value {
-  const { args: wants, block: takes } = OPERATORS[name], args = stage.args ?? [], body = "body" in stage ? stage.body : undefined, parameters = ("parameters" in stage ? stage.parameters : undefined) ?? [];
-  const given: Record<string, Value> = {}, places: Record<string, A.Span> = {}, stream = (v: Item[]): Value => ({ t: "stream", v });
-  if (takes && !body) return fail(scope, stage, "arguments", `${name} needs a block: ${name} |$item| { … }`);
-  if (!takes && body) return fail(scope, stage, "arguments", `${name} takes no block`);
-  if (takes && parameters.length > takes) return fail(scope, parameters[takes], "arguments", `The block of ${name} gets at most ${takes} values`);
-  args.forEach((arg, i) => {
+/** Values of the arguments by their names. */
+function read(name: string, stage: A.Stage | A.Call, values: Value[], scope: Scope, context: Context) {
+  const { args: wants } = OPERATORS[name], given: Record<string, Value> = {}, places: Record<string, A.Span> = {};
+  (stage.args ?? []).forEach((arg, i) => {
     const key = arg.name?.text ?? wants[i];
     if (!key || !wants.includes(key)) return fail(scope, arg, "arguments", arg.name ? `${name} has no ${key}${hint(key, wants)}` : `${name} takes ${wants.length || "no"} arguments`);
     if (given[key]) return fail(scope, arg, "arguments", `${name} has ${key} already`);
-    given[key] = evaluate(arg.value, scope, context);
+    given[key] = values[i];
     places[key] = arg.value;
   });
   const need = (key: string) => given[key] ?? fail(scope, stage, "arguments", `${name} needs ${key}`);
-  const whole = (key: string, low: number): number => { const v = need(key); return v.t !== "int" ? fail(scope, places[key], "type", `${key} needs a whole number, not ${describe(v)}`) : v.v < low ? fail(scope, places[key], "range", `${key} is at least ${low}`) : v.v; };
-  const length = (v: Value, at: A.Span) => inBeats(v, context) ?? fail(scope, at, "type", `This needs a length like 1/8, not ${describe(v)}`);
-  const choice = (key: string, names: string[]) => { const v = given[key]; return !v ? names[0] : v.t === "name" && names.includes(v.v) ? v.v : fail(scope, places[key], "type", `${key} is one of ${names.join(", ")}`); };
-  /** Runs the block. */
-  const run = (...values: Value[]) => {
-    const names = new Map<string, Value>();
-    parameters.forEach((p, i) => names.set(p.text.slice(1), values[i]));
-    return block(body!, { module: scope.module, up: scope, names }, context);
+  return {
+    given, places, need,
+    whole: (key: string, low = -Infinity): number => { const v = need(key); return v.t !== "int" ? fail(scope, places[key], "type", `${key} needs a whole number, not ${describe(v)}`) : v.v < low ? fail(scope, places[key], "range", `${key} is at least ${low}`) : v.v; },
+    length: (v: Value, at: A.Span) => inBeats(v, context) ?? fail(scope, at, "type", `This needs a length like 1/8, not ${describe(v)}`),
+    choice: (key: string, names: string[]) => { const v = given[key]; return !v ? names[0] : v.t === "name" && names.includes(v.v) ? v.v : fail(scope, places[key], "type", `${key} is one of ${names.join(", ")}`); },
+    text: (key: string) => { const v = need(key); return v.t === "string" ? v.v : fail(scope, places[key], "type", `${key} needs a text, not ${describe(v)}`); },
   };
-  const number = (i: number): Value => ({ t: "int", v: i });
-  const valued = (from: Item, id: EventId, value: Value): ValueItem => ({ kind: "value", id, at: from.at, duration: ratio(0), value, sources: from.sources, made: from.made });
+}
+
+/** An operator on a list. The result is a list too, or one value. */
+export function listed(items: Value[], name: string, stage: A.Stage | A.Call, { args, run }: Given, scope: Scope, context: Context): Value {
+  // A block runs these very often, and most of them take nothing.
+  const given = stage.args?.length || OPERATORS[name].args.length ? read(name, stage, args, scope, context) : undefined, at = "body" in stage && stage.body ? stage.body.result : stage;
+  const list = (v: Value[]): Value => { count(v.length, stage, scope, context); return { t: "list", v }; }, each = (x: Value, i: number) => run!(x, int(i), NULL);
+  const compare = (a: Value, b: Value) => order(a, b) ?? fail(scope, at, "type", `${describe(a)} and ${describe(b)} have no order`);
+  switch (name) {
+    case "map": return list(items.map(each));
+    case "filter": return list(items.filter((x, i) => { const v = each(x, i); return v.t === "bool" ? v.v : fail(scope, at, "type", `filter needs true or false, not ${describe(v)}`); }));
+    case "flat_map": {
+      const out: Value[] = [];
+      items.forEach((x, i) => {
+        const v = each(x, i);
+        if (v.t !== "list" && v.t !== "stream") return fail(scope, at, "type", `flat_map needs a list, not ${describe(v)}`);
+        for (const y of v.v) out.push(v.t === "list" ? y as Value : itemValue(y as Item));
+        if (out.length > MOST) count(out.length, stage, scope, context);
+      });
+      return list(out);
+    }
+    case "take": return list(items.slice(0, given!.whole("count", 0)));
+    case "drop": return list(items.slice(given!.whole("count", 0)));
+    case "fold": return items.reduce((state, x, i) => run!(state, x, int(i)), given!.need("start"));
+    case "scan": { let state = given!.need("start"); return list(items.map((x, i) => (state = run!(state, x, int(i))))); }
+    case "count": return int(items.length);
+    case "sum": return items.length ? items.reduce((a, b) => arithmetic("+", a, b) ?? fail(scope, stage, "type", `${describe(a)} + ${describe(b)} has no meaning`)) : fail(scope, stage, "range", "sum needs at least one value");
+    case "rotate": { const by = given!.whole("by"), from = items.length && ((by % items.length) + items.length) % items.length; return list([...items.slice(from), ...items.slice(0, from)]); }
+    case "sort": { const keys = items.map((x, i) => ({ x, key: run ? each(x, i) : x })); return list(keys.sort((a, b) => compare(a.key, b.key)).map(({ x }) => x)); }
+    case "unique": {
+      const sorted = items.map((x, i) => ({ x, i })).sort((a, b) => compare(a.x, b.x) || a.i - b.i), first = new Set<number>();
+      sorted.forEach(({ x, i }, k) => { if (!k || compare(sorted[k - 1].x, x)) first.add(i); });
+      return list(items.filter((_, i) => first.has(i)));
+    }
+    default: { // min_by
+      let best = NULL, least: Value | undefined;
+      items.forEach((x, i) => { const key = each(x, i); if (!least) compare(key, key); if (!least || compare(key, least) < 0) { best = x; least = key; } });
+      return best;
+    }
+  }
+}
+
+/** An operator on a stream. */
+export function operator(items: Item[], name: string, stage: A.Stage | A.Call, { args, run: does }: Given, scope: Scope, context: Context): Value {
+  const { given, places, need, whole, length, choice, text } = read(name, stage, args, scope, context), body = "body" in stage ? stage.body : undefined, stream = (v: Item[]): Value => ({ t: "stream", v });
+  const run = (a: Value, b: Value = NULL, c: Value = NULL) => does!(a, b, c), number = int;
+  const valued = (from: Item, id: EventId, value: Value): ValueItem => ({ kind: "value", id, at: from.at, duration: ratio(0), value, sources: from.sources, made: from.made, ...(from.ahead && { ahead: true }) });
+  const chords = new Map<string, number>();
+  /** A note that the function `note` made for `from`. The ones at the same place are one chord. */
+  const fresh = (from: Item, id: EventId, v: NoteItem): Item => {
+    const key = `${from.id.text} ${v.at}`, chord = chords.get(key) ?? ++context.group;
+    chords.set(key, chord);
+    return { ...v, id, chord, sources: from.sources, made: from.made, ...(from.ahead && { ahead: true }) };
+  };
   /** The event that a block gave for `from`. */
-  const event = (from: Item, id: EventId, v: Value): Item => (v.t === "item" ? { ...v.v, id } : valued(from, id, v));
+  const event = (from: Item, id: EventId, v: Value): Item => (v.t !== "item" ? valued(from, id, v) : v.v.id === NO_ID ? fresh(from, id, v.v as NoteItem) : { ...v.v, id, ahead: from.ahead });
 
   switch (name) {
     case "map": return stream(inOrder(items.map((i, n) => event(i, i.id, run(itemValue(i), number(n))))));
@@ -125,6 +142,14 @@ function operator(items: Item[], name: string, stage: A.Stage | A.Call, scope: S
       return stream(inOrder(out));
     }
     case "enumerate": return stream(items.map((i, n) => valued(i, i.id, { t: "list", v: [number(n), itemValue(i)] })));
+    case "count": case "sum": case "rotate": case "sort": case "unique": case "min_by": return listed(items.map(itemValue), name, stage, { args, run: does }, scope, context);
+    case "ahead": {
+      if (items.some((i) => i.kind !== "chord")) return fail(scope, stage, "type", "ahead needs chords");
+      const { after, length } = context.place!, last = items.at(-1);
+      if (!after || last?.kind !== "chord" || last.ahead) return stream(items);
+      return stream([...items, { ...after, id: derive(context, last.id), at: length, index: last.index + 1, previous: last.chord, sources: last.sources, made: last.made, ahead: true }]);
+    }
+    case "hits": return stream(hits(items, text("rhythm"), text("letters"), given.cell ? length(given.cell, places.cell) : ratio(1, 2), (key, message) => fail(scope, places[key] ?? stage, "range", message), context, (from, value) => valued({ ...from, ahead: undefined }, derive(context, from.id), value)));
     case "take": return stream(items.slice(0, whole("count", 0)));
     case "drop": return stream(items.slice(whole("count", 0)));
     case "merge": { const other = need("other"); return other.t === "stream" ? stream(inOrder([...items, ...other.v])) : fail(scope, places.other, "type", `merge needs events, not ${describe(other)}`); }
@@ -167,6 +192,63 @@ function operator(items: Item[], name: string, stage: A.Stage | A.Call, scope: S
     if (out.length > MOST) count(out.length, stage, scope, context);
   }
   return stream(out);
+}
+
+/** One character of a rhythm that counts, with the marks before it. */
+interface Cell { letter: string; accent: boolean; early: boolean }
+function cells(rhythm: string, letters: string, no: (message: string) => never): Cell[] {
+  const out: Cell[] = [];
+  let accent = false, early = false;
+  for (const letter of rhythm) {
+    const mark = accent ? ">" : "^";
+    if (letter === ">" || letter === "^") {
+      if (letter === ">" ? accent : early) no(`${letter} stands twice before one letter`);
+      if (letter === ">") accent = true; else early = true;
+      continue;
+    }
+    if (letter !== "." && letter !== "~" && !letters.includes(letter)) no(`This rhythm has ${[...letters, ".", "~", ">", "^"].join(" ")}, and not ${letter}`);
+    if ((accent || early) && (letter === "." || letter === "~")) no(`A letter comes after ${mark}, and not ${letter}`);
+    out.push({ letter, accent, early });
+    accent = early = false;
+  }
+  if (accent || early) no(`A letter comes after ${accent ? ">" : "^"}`);
+  return out;
+}
+/** Lays a rhythm over chords or notes (spec §19.3). What begins at one place sounds together, until the next of them begins. */
+function hits(items: Item[], rhythm: string, letters: string, cell: Ratio, no: (key: string, message: string) => never, context: Context, made: (from: Item, hit: Value) => ValueItem): Item[] {
+  const { bar, length } = context.place!;
+  if (/[.~>^]/.test(letters)) no("letters", "letters cannot have . ~ > or ^");
+  if (cell.n <= 0) no("cell", "cell is more than 0");
+  const row = cells(rhythm, letters, (message) => no("rhythm", message)), bars = cell.times(ratio(row.length)).over(bar);
+  if (!row.length || bars.d !== 1) no("rhythm", row.length ? `This rhythm is ${bars} bars long. It fills whole bars` : "This rhythm is empty");
+  const groups: { at: Ratio; end: Ratio; items: Item[] }[] = [], out: Item[] = [];
+  for (const i of items) {
+    const last = groups.at(-1), end = i.at.plus(i.duration);
+    if (last && !last.at.compare(i.at)) { last.items.push(i); last.end = greatest(last.end, end); } else { if (last) last.end = least(last.end, i.at); groups.push({ at: i.at, end, items: [i] }); }
+  }
+  if (!groups.length) return out;
+  // The rhythm counts from the bar line before the first group.
+  const start = bar.times(ratio(groups[0].at.over(bar).floor())), place = (k: number) => least(length, start.plus(cell.times(ratio(k)))), held = (k: number) => row[k % row.length].letter === "~";
+  let now = 0;
+  for (let k = 0, from = start; from.compare(length) < 0; from = place(k)) {
+    const { letter, accent, early } = row[k++ % row.length];
+    if (letter === "." || letter === "~") continue;
+    while (held(k) && place(k).compare(length) < 0) k++;
+    const to = place(k);
+    while (now < groups.length && groups[now].end.compare(from) <= 0) now++;
+    // An early letter takes the group that begins before it ends.
+    const next = early ? groups.findIndex((g, i) => i >= now && g.at.compare(from) > 0 && g.at.compare(to) <= 0) : -1;
+    for (let g = next < 0 ? now : next, first = true; g < groups.length; g++) {
+      const time = g === next ? from : greatest(from, groups[g].at), end = least(to, groups[g].end);
+      if (time.compare(to) >= 0) break;
+      if (end.compare(time) <= 0) continue;
+      const hit = { index: int(out.length), letter: { t: "string", v: letter }, time: beats(time), duration: beats(end.minus(time)), end: beats(end), accent: bool(accent && first), items: { t: "stream", v: groups[g].items } } satisfies Record<string, Value>;
+      out.push({ ...made(groups[g].items[0], { t: "record", name: "a hit", v: hit }), at: time });
+      if (out.length > MOST) return out;
+      first = false;
+    }
+  }
+  return out;
 }
 
 /** Beats of a time at the tempo where the event is. */

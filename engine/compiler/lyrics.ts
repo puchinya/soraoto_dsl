@@ -1,10 +1,11 @@
 // Words under the notes (spec §39.8).
 import type * as A from "./ast.ts";
+import { reference } from "./convert.ts";
 import type { NoteItem } from "./events.ts";
 import { EventId } from "./ids.ts";
 import type { Words } from "./names.ts";
 import type { Lyric } from "./song.ts";
-import { type Context, describe, fail, reference, type Scope } from "./values.ts";
+import { type Context, describe, fail, type Scope } from "./values.ts";
 
 interface Unit { kind: "unit" | "hold" | "skip"; surface: string; reading: string; at: A.Span; wordAfter: boolean; phraseStart: boolean; phraseEnd: boolean }
 interface Read { units: Unit[]; language?: string; voice?: A.Atom; prefix: boolean; /** The next unit begins a phrase. */ phrase: boolean }

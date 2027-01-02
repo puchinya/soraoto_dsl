@@ -2,11 +2,12 @@
 import type * as A from "./ast.ts";
 import { HOST, level, smooth } from "./automation.ts";
 import type { Catalog, CatalogEntry, CatalogParameter } from "./catalog.ts";
+import { evaluate, reference } from "./convert.ts";
 import { type Code, hint } from "./diagnostics.ts";
 import type { Source } from "./events.ts";
 import { family } from "./performance.ts";
 import type { Channel, Device, Envelope, Family, Level, Song, Target } from "./song.ts";
-import { attempt, type Context, describe, evaluate, fail, plain, reference, type Scope, type Value, valued } from "./values.ts";
+import { attempt, type Context, describe, fail, plain, type Scope, type Value, valued } from "./values.ts";
 import { readFiles, readRecord, readSlots } from "./state.ts";
 import type { Stages } from "./notes.ts";
 

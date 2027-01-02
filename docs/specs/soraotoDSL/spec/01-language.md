@@ -950,7 +950,12 @@ ninth(ctx)       -> PitchClass
 
 tone(ctx, n)     -> PitchClass
 degree(ctx, n)   -> PitchClass
+tones(ctx)       -> List<Tone>
 ```
+
+`ctx`には、`Chords`の項目か、`Chord`の値(`next`や、ノートの`chord`)を渡す。
+
+パートのMacroでは、区間の最後のコードの`next`を、演奏順で次の区間の先頭のコードとする。その区間の移調(§32.2)も済ませる。次の区間がないか、その区間の先頭の位置から始まるコードがなければ`null`とする。`chords`に掛けるMacroと、断片の中のMacroでは、区間の中のコードだけが見え、最後のコードの`next`は`null`である。
 
 `root/bass`は直接のフィールドである。
 
@@ -1004,6 +1009,17 @@ result =
 ```
 
 KeyContextV1がないか、度数が範囲外ならコンパイルエラーとする。
+
+`tones(ctx)`は、正規の順序の`Chord.tones`を、次の項目の並びとして返す。
+
+```text
+Tone {
+    degree: Int
+    alteration: Int
+    semitones: Semitone
+    pitch_class: PitchClass      (root + semitones) mod 12
+}
+```
 
 `ScaleEvent.pitch_class_mask`とは異なり、`KeyContextV1.scale_mask`は**主音からの音程の差**を保存する(§33.3)。
 
@@ -1199,6 +1215,15 @@ let half($x) = $x * 0.5
 let fade($t) = lerp(-18db, -6db, ease_in($t))
 ```
 
+途中の値に名前を付けるときは、`{ let … return … }`と書く。`{`の次が`let`のときだけ、この形として読む。
+
+```soraoto
+let by_degree($c, $order) = {
+  let all = tones($c)
+  return $order |> flat_map |$d| { $all |> filter |$t| { $t.degree == $d } }
+}
+```
+
 - Track、Bus、グラフ、断片の構造は作れない。
 - 自分自身を直接または間接に呼ぶとコンパイルエラーとする。
 - 組み込みの関数(§62.20)には`$`を付けない。
@@ -1357,11 +1382,26 @@ payload =
 
 - `map`、`filter`は、入力のIDを保つ。
 - `flat_map`の1個目は入力のIDを継ぎ、2個目からは導く。
+- 関数`note`(§19.6.1)の値は、まだIDを持たない。Streamの`map`か`flat_map`の結果になったときに、上の規則でIDが付く。それより前に`id`を読むと、コンパイルエラーとする。
+- 同じ入力の要素から作った`note`の値のうち、同じ位置のものは、1つの和音とする。
 - `fold`のように複数の入力から作る要素は、最初に使った入力のIDから導く。
 
 同じパートの1回の演奏の中でIDが重複したときは、コンパイルエラーとする。別の値を混ぜて黙って作り直してはならない。
 
 SHA-256はFIPS 180-4とする。
+
+### ノートのコード
+
+ノートは、項目`chord`と`degree`を持つ。どちらも読むだけで、`with`では変えられない。
+
+| 項目 | 値 |
+|---|---|
+| `chord` | そのノートを作ったコード。なければ`null` |
+| `degree` | `chord`の中での度数。`chord`がないか、今の音の高さがコードの構成音でなければ`null`。同じ音が2つあれば、小さい度数 |
+
+- 標準Macroが`Chords`から作るノートには、そのコードを付ける。関数`note`では、引数`chord`の値とする。`with`で変えたノートは、`chord`を引き継ぐ。
+- `degree`は、読むたびに`chord`と今の音の高さから求める。音の高さを変えても、古い度数は残らない。
+- 移調(§32.2)では、ノートの`chord`も一緒に移す。
 
 ## 19.2 Macroの本体の構文
 
@@ -1411,6 +1451,12 @@ match 値 {
 ## 19.3 Streamの演算
 
 次の演算を、言語の組み込みとして定める。例の`$stream`、`$input`は入力の`Stream<T>`である。
+
+`map`、`filter`、`flat_map`、`take`、`drop`、`fold`、`scan`、`count`、`sum`、`rotate`、`sort`、`unique`、`min_by`は、`List`にも使える。
+
+- `List`に使うと、結果も`List`になる。`fold`、`count`、`sum`、`min_by`は1つの値になる。`map`と`scan`のブロックは、どの値を返してもよい。`flat_map`のブロックは、並びを返す。
+- 両端が整数の範囲`a..b`を渡すと、`a`から`b - 1`までの整数の`List`として扱う。`a >= b`なら空とする。
+- `count`、`sum`、`rotate`、`sort`、`unique`、`min_by`にStreamを渡すと、項目の`List`として扱う。
 
 ### `map`
 
@@ -1594,6 +1640,100 @@ $stream
 
 異なる time 間の順序を変更してはならない。
 
+### `count`、`sum`、`rotate`、`sort`、`unique`、`min_by`
+
+```text
+[3, 1, 2] |> count                      3
+[3, 1, 2] |> sum                        6
+[3, 1, 2] |> rotate(1)                  [1, 2, 3]
+[3, 1, 2] |> sort                       [1, 2, 3]
+[3, 1, 2] |> sort |$x, $i| { -$x }      [3, 2, 1]
+[3, 1, 3] |> unique                     [3, 1]
+[3, 1, 2] |> min_by |$x, $i| { $x }     1
+```
+
+| 演算 | 結果 |
+|---|---|
+| `count` | 項目の数 |
+| `sum` | 先頭から順に`+`で足した値。空の並びはコンパイルエラー |
+| `rotate(by)` | 先頭の`by`個を後ろへ回した並び。`by`は負でもよく、項目の数で割った余りを使う |
+| `sort` | 小さい順。ブロックを書くと、その値の小さい順。同じなら元の順 |
+| `unique` | 同じ値の2つ目からを除いた並び。残りは元の順 |
+| `min_by` | ブロックの値が最も小さい項目。同じなら先のもの。空なら`null` |
+
+`sort`、`unique`、`min_by`は、§62.8の大小の比較を使う。比べられない値があれば、コンパイルエラーとする。
+
+### `ahead`
+
+```text
+$chords |> ahead
+```
+
+パートに掛けるMacroで、`Chords`の終わりに、次の区間の先頭のコード(§13.1)を足す。次のコードがなければ、何も足さない。
+
+- 足した項目の`time`は区間の長さ、`duration`は次の区間での長さとする。IDは、最後のコードから§19.1で導く。
+- 足した項目と、それから作った項目は、`hits`だけが使う。手順4と5(§19)のMacroをすべて掛けた後に取り除く。したがって、途中で位置が前へずれても鳴らない。
+
+### `hits`
+
+```text
+$stream |> hits(rhythm, letters, cell: 1/8)
+```
+
+コードかノートに、文字で書いたリズムを当てはめ、`Stream<Hit>`を返す。文字の意味は、その後の処理が決める。
+
+```text
+Hit {
+    index: Int
+    letter: String
+    time: MusicalTime
+    duration: MusicalDuration
+    end: MusicalTime
+    accent: Bool
+    items: Stream<T>
+}
+```
+
+同じ位置で始まる項目を1組とする。組は、次の組が始まるか、中の項目がすべて終わるまで続く。
+
+| `rhythm`の文字 | 意味 |
+|---|---|
+| `letters`にある文字 | `cell`の長さの音 |
+| `.` | 休み |
+| `~` | 前の文字を`cell`だけ延ばす。休みの後なら休みのまま |
+| `>` | 次の文字を強くする。その`Hit`の`accent`が`true`になる |
+| `^` | 次の文字で、次の組を先に鳴らす |
+
+- `>`と`^`は長さに数えず、1つの文字に両方付けてよい。
+- 最初の組がある小節の頭から始め、区間の終わりまで繰り返す。区間の終わりを越える分は切る。
+- 文字が鳴っている間の組を`items`とする。組がない間は`Hit`を作らない。
+- 延ばす途中で次の組が始まれば、そこで前の`Hit`を終え、新しい`Hit`を作る。`accent`は最初の`Hit`だけを`true`とする。
+- `^`の付いた文字は、その始まりより後、延ばした終わり以前に始まる最初の組を使う。なければ、今の組を使う。`ahead`で足した項目も、次の組になる。
+- `Hit`のIDは、`items`の最初の項目から§19.1で導く。
+
+次はコンパイルエラーとする。
+
+```text
+rhythmが空
+rhythmの長さ(文字の数 * cell)が小節の整数倍でない
+lettersになく、. ~ > ^ でもない文字
+> か ^ の次が、lettersの文字でない
+1つの文字に、同じ印が2つある
+lettersに . ~ > ^ がある
+cellが0以下
+```
+
+```soraoto
+macro Rhythm($input: Notes, $rhythm: String, $cell: BeatDuration = 1/8) -> Notes {
+  return $input |> hits($rhythm, letters: "abc", cell: $cell) |> flat_map |$h| {
+    let low = ($h.items |> min_by |$n| { $n.pitch }).pitch
+    return $h.items
+      |> filter |$n| { match $h.letter { "a" => { true } "b" => { $n.pitch == $low } _ => { $n.pitch != $low } } }
+      |> map |$n| { $n with { time: $h.time, duration: $h.duration } }
+  }
+}
+```
+
 ## 19.4 Streamの正規の順序
 
 各 Macro operator の出力は次の順で canonicalize する。
@@ -1640,6 +1780,8 @@ Compiler の既定 expansion 上限:
 ```
 
 処理系の設定で上限を増やせるが、無限 expansion は常に error。
+
+`List`を作る演算、`List`の`+`、範囲から作る並び、`steps`、`fingerings`が作る項目も、この上限に数える。
 
 ## 19.6 決定的な乱数
 
@@ -1749,6 +1891,55 @@ JS Component `soraoto.rand` / `soraoto.randRange` もこの algorithm を使用�
 
 同一 `(seed,key)` は同一 Norm を返す。
 他イベントの追加・削除で既存 EventId-based key の random 値は変化しない。
+
+## 19.6.1 音を作る関数
+
+```text
+pitch_class(pitch)            -> PitchClass
+above(tone, pitch)            -> Pitch
+below(tone, pitch)            -> Pitch
+near(tone, pitch, range)      -> Pitch?
+stack(tones, from)            -> List<Pitch>
+steps(start, end, by)         -> List<MusicalTime>
+fingerings(ctx, tuning, frets, span, open, gaps, bass) -> List<Shape>
+note(pitch, time, duration, velocity, chord, string, fret) -> NoteEvent
+```
+
+`tone`には、`tones`の項目(§13.1)か`PitchClass`を渡す。
+
+| 関数 | 結果 |
+|---|---|
+| `pitch_class` | 音の高さの、オクターブを除いた名前 |
+| `above` | `pitch`以上で、最も低い`tone` |
+| `below` | `pitch`以下で、最も高い`tone` |
+| `near` | `pitch`に最も近い`tone`。同じ近さなら低い方。`range`(省くと`null`)は両端を含み、その中で最も近いものを選ぶ。中になければ`null` |
+| `stack` | `tones`を順に、1つ目は`from`以上、2つ目からは前の音より上で、最も低い位置に置いた音の並び |
+| `steps` | `start`から`by`ごとの、`end`より前の位置。`by`は0より大きい |
+
+`fingerings`は、§19.8.11の手順1の条件に合う押さえ方を、すべて返す。
+
+| 引数 | 既定 | 意味 |
+|---|---|---|
+| `tuning` | なし | 開放弦の音。1弦から、高い順に書く |
+| `frets` | `12` | 使う一番高いフレット |
+| `span` | `4` | 押さえるフレットの幅の上限 |
+| `open` | `true` | 開放弦を使う |
+| `gaps` | `true` | 鳴る弦の間に、鳴らさない弦があってよい |
+| `bass` | `false` | `true`なら、一番低い弦の音をコードのベース音に限る |
+
+```text
+Shape {
+    frets: List<Int?>     1弦から。鳴らさない弦はnull
+    low: Int              押さえる一番低いフレット。なければ0
+    high: Int             押さえる一番高いフレット。なければ0
+    muted: Int            鳴らさない弦の数
+    sum: Int              フレットの合計
+}
+```
+
+順序は、`frets`の辞書順とし、`null`を最小とする。
+
+`note`は新しいノートを作る。`velocity`の既定は`0.8`、`chord`、`string`、`fret`の既定は`null`とする。`string`と`fret`は、両方書くか、両方省く。IDは§19.1で決まる。
 
 ## 19.7 時刻の妥当性
 
@@ -2752,7 +2943,8 @@ pipe = "|>" call ;
 (* 再利用 *)
 let = "let" NAME [ ~"(" parameter { "," parameter } ")" ] "=" let_value ;
 let_value = [ "notes" | "drums" ] pattern { pipe } | "chords" chords { pipe } | "lyrics" lyrics
-    | "curve" curve | "effects" effects | component | expr ;
+    | "curve" curve | "effects" effects | component | expr | let_block ;
+let_block = "{" local { local } "return" expr "}" ;
 parameter = REF [ ":" type ] [ "=" expr ] ;
 type = NAME [ "<" type ">" ] ;
 
@@ -2946,6 +3138,10 @@ a..b
 使うAPIが両端を含むと明示しない限り、半開の`Range<T>` `[a,b)`とする。音高のボイシングの範囲のAPIは、両端を含むと明示している。
 
 比較と等価には、互換性のある型の値が必要である。
+
+`List`どうしは、先頭から順に比べ、最初に違った項目で決める。短い方の項目がすべて同じなら、短い方を小さいとする。
+
+`List + List`は、2つをつないだ並びとする。
 
 論理演算子:
 
@@ -3197,7 +3393,11 @@ unit * scalar
 unit / scalar
 Time * Float
 Hz * Float
+Pitch + Semitone、Pitch - Semitone
+PitchClass + Semitone、PitchClass - Semitone
 ```
+
+`PitchClass`の結果は、12で割った余りとする。
 
 禁止:
 

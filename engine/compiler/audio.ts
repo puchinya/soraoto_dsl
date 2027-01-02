@@ -1,9 +1,10 @@
 // Audio clips of a part (spec §41, §64).
 import type * as A from "./ast.ts";
+import { evaluate } from "./convert.ts";
 import { hint } from "./diagnostics.ts";
 import { Ratio, ratio, ZERO, noteLength } from "./ratio.ts";
 import type { AudioInfo, Clip, Comp, Fade, Song } from "./song.ts";
-import { type Context, describe, evaluate, fail, inBeats, plain, type Scope, type Value, valued } from "./values.ts";
+import { type Context, describe, fail, inBeats, plain, type Scope, type Value, valued } from "./values.ts";
 
 /** What a file has, why it cannot be used, or undefined when there is none. */
 export type FindAudio = (path: string) => AudioInfo | string | undefined;

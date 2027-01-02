@@ -1,0 +1,176 @@
+// Macros of the kind that are built in, written in the language. macros.test.ts compares them. The app does not have them.
+
+// Small functions: `let` with arguments. A body may have its own `let`.
+let least($l) = $l |> min_by |$x| { $x }
+let most($l) = $l |> min_by |$x| { -$x }
+let has($l, $x) = ($l |> filter |$y| { $y == $x } |> count) > 0
+let strong($v, $accent) = if $accent { min($v * 1.25, 1.0) } else { $v }
+
+// Tones
+let by_degree($c, $order) = {
+  let all = tones($c)
+  return $order |> flat_map |$d| { $all |> filter |$t| { $t.degree == $d } }
+}
+let chosen($c, $which) = {
+  let all = tones($c)
+  let no_root = $all |> filter |$t| { $t.degree != 1 }
+  let list = match $which {
+    full => { $by_degree($c, [1, 3, 7, 5, 2, 4, 6, 9, 11, 13]) }
+    rootless => { if ($no_root |> count) < 3 { $all } else { $no_root } }
+    shell => { $by_degree($c, [1, 3, 4, 2, 7, 6]) |> take(3) }
+    power => { $by_degree($c, [1, 5]) }
+  }
+  return $list |> take(4) |> sort |$t| { above($t, above(root($c), c4)) }
+}
+
+// Voicing
+let change($v, $i, $by) = $v |> map |$p, $k| { if $k == $i { $p + $by } else { $p } } |> sort
+let shaped($v, $style) = match $style {
+  close => { $v }
+  open => { $change($v, 1, 12st) }
+  drop2 => { $change($v, ($v |> count) - 2, -12st) }
+  drop3 => { $change($v, ($v |> count) - 3, -12st) }
+}
+let voicings($c, $style, $which, $range) = {
+  let list = $chosen($c, $which)
+  let n = $list |> count
+  let more = if $which == full { max(4 - $n, 0) } else { 0 }
+  return 0..$n
+    |> flat_map |$k| {
+      let row = $list |> rotate($k)
+      let all = $row + ($row |> take($more))
+      return 0..8 |> map |$o| { $shaped(stack($all, $range.start + $o * 12st), $style) }
+    }
+    |> filter |$v| { $v[0] >= $range.start && $v[($v |> count) - 1] <= $range.end }
+}
+let nearest($list, $before, $range) = {
+  let middle = ($range.end - $range.start) / 2
+  return $list |> min_by |$v| {
+    let span = $v[($v |> count) - 1] - $v[0]
+    return if $before == null || ($before |> count) != ($v |> count) {
+      [$span, $v |> map |$p| { abs($p - $range.start - $middle) } |> sum, $v]
+    } else {
+      let moves = $v |> map |$p, $i| { abs($p - $before[$i]) }
+      return [$moves |> sum, $most($moves), $span, $v |> map |$p| { $p - $range.start } |> sum, $v]
+    }
+  }
+}
+macro ChordVoicing($input: Chords, $style = close, $tones = full, $range: Range<Pitch> = c3..c5, $velocity: Norm = 0.75) -> Notes {
+  return $input
+    |> ahead
+    |> scan([null, null]) |$s, $c| { [$nearest($voicings($c, $style, $tones, $range), $s[0], $range), $c] }
+    |> flat_map |$s| { $s[0] |> map |$p| { note($p, $s[1].time, $s[1].duration, $velocity, $s[1]) } }
+}
+
+// Guitar
+let STANDARD_TUNING = [e4, b3, g3, d3, a2, e2]
+let first_cost($v) = [$v.high, $v.high - $v.low, $v.muted, $v.sum]
+macro OpenGuitar($input: Chords, $frets: Int = 12, $span: Int = 4) -> Notes {
+  return $input
+    |> ahead
+    |> scan([null, null]) |$s, $c| {
+      let before = if $s[0] == null { null } else { $s[0].frets }
+      let best = fingerings($c, $STANDARD_TUNING, $frets, $span) |> min_by |$v| {
+        if $before == null { $first_cost($v) } else {
+          [
+            $v.frets |> map |$f, $i| { if $f == null || $before[$i] == null { 0 } else { abs($f - $before[$i]) } } |> sum,
+            $v.frets |> filter |$f, $i| { ($f == null) != ($before[$i] == null) } |> count
+          ] + $first_cost($v)
+        }
+      }
+      return [$best, $c]
+    }
+    |> flat_map |$s| { $strings($s[0].frets, $s[1]) }
+}
+macro Strum($input: Notes, $rhythm: String = "D.DU.UD.", $cell: BeatDuration = 1/8, $spread: BeatDuration = 1/128) -> Notes {
+  return $input |> hits($rhythm, letters: "DU", cell: $cell) |> flat_map |$h| {
+    let last = max(($h.items |> count) - 1, 1)
+    let wide = min($spread, $h.duration / 2)
+    return $h.items
+      |> sort |$n| { if $h.letter == "D" { -$n.string } else { $n.string } }
+      |> map |$n, $i| {
+        let late = $wide * $i / $last
+        return $n with { time: $h.time + $late, duration: $h.duration - $late, velocity: $strong($n.velocity * (if $h.letter == "D" { 1 } else { 0.92 }), $h.accent) }
+      }
+  }
+}
+
+// Rhythm
+macro Rhythm($input: Notes, $rhythm: String, $cell: BeatDuration = 1/8) -> Notes {
+  return $input |> hits($rhythm, letters: "abc", cell: $cell) |> flat_map |$h| {
+    let low = ($h.items |> min_by |$n| { $n.pitch }).pitch
+    return $h.items
+      |> filter |$n| { match $h.letter { "a" => { true } "b" => { $n.pitch == $low } _ => { $n.pitch != $low } } }
+      |> map |$n| { $n with { time: $h.time, duration: $h.duration, velocity: $strong($n.velocity, $h.accent) } }
+  }
+}
+
+// Bass
+let bass_tone($c, $letter) = {
+  let wanted = match $letter { "3" => { [3, 4, 2] } "5" => { [5] } "7" => { [7, 6] } _ => { [1] } }
+  let found = $by_degree($c, $wanted)
+  return if ($found |> count) == 0 { (tones($c))[0] } else { $found[0] }
+}
+macro BassLine($input: Chords, $rhythm: String = "1~~~~~~~", $low: Pitch = e1, $cell: BeatDuration = 1/8) -> Notes {
+  return $input |> ahead |> hits($rhythm, letters: "13578", cell: $cell) |> map |$h| {
+    let c = $h.items[0]
+    let root = above(if $h.letter == "1" { bass($c) } else { root($c) }, $low)
+    let pitch = match $h.letter { "1" => { $root } "8" => { $root + 12st } _ => { above($bass_tone($c, $h.letter), $root) } }
+    return note($pitch, $h.time, $h.duration, $strong(0.8, $h.accent), $c)
+  }
+}
+let degree_or($c, $d, $other) = {
+  let found = tones($c) |> filter |$t| { $t.degree == $d }
+  return if ($found |> count) == 1 { $found[0] } else { $other }
+}
+macro Walking($input: Chords, $low: Pitch = c2, $rate: BeatDuration = 1/4) -> Notes {
+  let range = ($low - 12st)..($low + 23st)
+  return $input
+    |> scan([null, []]) |$s, $c| {
+      let all = tones($c)
+      return steps($c.time, $c.end, $rate) |> fold([$s[0], []]) |$t, $at, $k| {
+        let p = if $t[0] == null { above(root($c), $low) } else { match $k % 4 {
+          0 => { near(root($c), $t[0], $range) }
+          1 => { near($degree_or($c, 3, $all[1]), $t[0], $range) }
+          2 => { near($degree_or($c, 5, $all[($all |> count) - 1]), $t[0], $range) }
+          _ => { if $c.next == null { near($degree_or($c, 7, $all[0]), $t[0], $range) } else {
+            [near(bass($c.next) - 1st, $t[0], $range), near(bass($c.next) + 1st, $t[0], $range)] |> min_by |$p| { [abs($p - $t[0]), $p] }
+          } }
+        } }
+        return [$p, $t[1] + [note($p, $at, min($rate, $c.end - $at), 0.8, $c)]]
+      }
+    }
+    |> flat_map |$s| { $s[1] }
+}
+macro Arp($input: Chords, $order = up, $low: Pitch = c4, $octaves: Int = 1, $rate: BeatDuration = 1/8) -> Notes {
+  return $input |> flat_map |$c| {
+    let written = 0..$octaves |> flat_map |$o| { tones($c) |> map |$t| { above($t, $low) + $o * 12st } } |> unique
+    let up = $written |> sort
+    let down = $up |> sort |$p, $i| { -$i }
+    let row = match $order {
+      up => { $up }
+      down => { $down }
+      up_down => { $up + ($down |> drop(1) |> take(max(($up |> count) - 2, 0))) }
+      as_chord => { $written }
+    }
+    let n = $row |> count
+    return steps($c.time, $c.end, $rate) |> map |$t, $k| { note($row[$k % $n], $t, min($rate, $c.end - $t), 0.8, $c) }
+  }
+}
+
+// Shapes that move along the neck: bass at the bottom, strings side by side.
+macro CompactGuitar($input: Chords, $frets: Int = 12, $span: Int = 4) -> Notes {
+  return $input
+    |> ahead
+    |> scan([null, null]) |$s, $c| {
+      [fingerings($c, $STANDARD_TUNING, $frets, $span, open: false, gaps: false, bass: true) |> min_by |$v| {
+        if $s[0] == null { $first_cost($v) } else {
+          [abs($v.low - $s[0].low) + $v.high - $v.low, $v.high - $v.low, $v.muted, $v.high, $v.sum]
+        }
+      }, $c]
+    }
+    |> flat_map |$s| { $strings($s[0].frets, $s[1]) }
+}
+let strings($frets, $c) = 0..6 |> map |$i| { 5 - $i } |> filter |$i| { $frets[$i] != null } |> map |$i| {
+  note($STANDARD_TUNING[$i] + $frets[$i] * 1st, $c.time, $c.duration, 0.75, $c, string: $i + 1, fret: $frets[$i])
+}

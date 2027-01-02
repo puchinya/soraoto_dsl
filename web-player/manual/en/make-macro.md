@@ -139,7 +139,7 @@ Try other numbers for `seed` until you like the performance.
 
 ## 6. Make a performance from chords {#chords}
 
-With `Chords` as the type of its first argument, a macro takes the chords. Inside, a standard macro turns them into notes.
+With `Chords` as the type of its first argument, a macro takes the chords. Inside, a standard macro is the easy way to turn them into notes.
 
 ```soraoto example=make-macro-chords
 title: "Create a macro 6"
@@ -160,6 +160,53 @@ section A 4 {
 ```
 
 What you hear: short chords at the start of each bar and halfway through its second beat.
+
+## 7. Build it yourself from the tones {#build}
+
+`tones` gives the tones of a chord, and `note` makes notes. With `hits`, you can write the rhythm as letters.
+
+```soraoto example=make-macro-build
+title: "Create a macro 7"
+tempo: 96
+key: C.major
+
+let wide($c, $low) = {
+  let all = tones($c)
+  let root = above(root($c), $low)
+  return [$root] + stack($all |> drop(1), $root + 12st)
+}
+macro Wide($input: Chords, $low: Pitch = c3) -> Notes {
+  return $input |> ahead |> flat_map |$c| {
+    $wide($c, $low) |> map |$p| { note($p, $c.time, $c.duration, chord: $c) }
+  }
+}
+macro Pattern($input: Notes, $rhythm: String) -> Notes {
+  return $input |> hits($rhythm, letters: "bc") |> flat_map |$h| {
+    let level = if $h.accent { 0.9 } else { 0.6 }
+    return $h.items
+      |> filter |$n| { ($n.degree == 1) == ($h.letter == "b") }
+      |> map |$n| { $n with { time: $h.time  duration: $h.duration  velocity: $level } }
+  }
+}
+
+track Keys { sound: SoraotoSynth.ep_keys }
+section A 4 {
+  chords { Cmaj7 | Am7 | Dm7 | G7 | }
+  Keys = chords |> Wide() |> Pattern("b~c~b~^c~")
+}
+section B 2 {
+  chords { Fmaj7 | C | }
+  Keys = chords |> Wide() |> Pattern(">b~~~>c~~~")
+}
+```
+
+What you hear: a low root and the chord above it take turns. At the end of each bar, the chord changes early to the next one.
+
+- With `let` lines inside its `{ }`, a `let` works like a function of your own.
+- `stack` puts the tones on top of each other, from below.
+- Because of `chord: $c`, a later macro can find out with `$n.degree` which tone of the chord a note is.
+- What `b` and `c` mean in `hits` is up to this macro. `^` plays the next chord early.
+- Because of `ahead`, the last notes of A are the first chord of B.
 
 ## When it does not work {#trouble}
 

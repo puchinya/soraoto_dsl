@@ -1,6 +1,7 @@
 // How a track is played: the family of its instrument, and notes as performances (spec §11, §35 to §40, §63).
 import type * as A from "./ast.ts";
 import { pieces, type Piece, valueAt } from "./automation.ts";
+import { evaluate } from "./convert.ts";
 import { hint, type Report } from "./diagnostics.ts";
 import type { NoteCurve, NoteItem } from "./events.ts";
 import { EventId } from "./ids.ts";
@@ -9,7 +10,7 @@ import type { Attributes } from "./notes.ts";
 import { NO_BARS } from "./parser.ts";
 import { decimal, greatest, least, ONE, type Ratio, ratio, ZERO } from "./ratio.ts";
 import type { Family, Lyric, Performance } from "./song.ts";
-import { type Context, describe, evaluate, fail, plain, type Scope, type Value, valued } from "./values.ts";
+import { type Context, describe, fail, plain, type Scope, type Value, valued } from "./values.ts";
 
 /** Kinds of the values that a performance takes. A list has the names that may be written. */
 type Kind = "norm" | "bool" | "string" | "strings" | "count" | "curve" | "pitches" | "range" | "language" | "offsets" | string[];

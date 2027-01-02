@@ -1,9 +1,10 @@
-// Values of expressions, their units, and `let` functions (spec §4, §18, §62.8 to §62.14, §62.20).
+// Values, their units and types, and the fields of events (spec §4, §18, §62.12, §62.13). convert.ts works expressions out.
 import type * as A from "./ast.ts";
+import type { Callee } from "./convert.ts";
 import { type Code, hint, Mistake, type Report } from "./diagnostics.ts";
-import { type EventId, type Key, random } from "./ids.ts";
-import { decimal, noteLength, Ratio, ratio, weight } from "./ratio.ts";
-import { type Chord, type Item, type KeyContext, toneOf } from "./events.ts";
+import type { Chord, ChordItem, Item, KeyContext } from "./events.ts";
+import { EventId } from "./ids.ts";
+import { decimal, type Ratio, ratio, weight } from "./ratio.ts";
 
 /** Seconds, hertz, decibels, beats per minute, semitones and bits. `ms`, `khz` and `cent` become these. */
 export type Unit = "s" | "hz" | "db" | "bpm" | "st" | "bit";
@@ -16,6 +17,7 @@ export type Value =
   | { t: "chord"; v: Chord } | { t: "voicing"; open: boolean; from: number }
   | { t: "item"; v: Item } | { t: "stream"; v: Item[] }
   | { t: "window"; index: number; items: Item[]; start: Ratio; end: Ratio }
+  | { t: "record"; /** What it is, in words. */ name: "a tone" | "a hit" | "a shape"; v: Record<string, Value> }
   | { t: "content"; v: Content };
 
 /** Something musical that a `let` names. It becomes notes where it is used. */
@@ -27,9 +29,9 @@ export interface Content {
   name: string;
 }
 
-export interface Module { uri: string; report: Report; scope: Scope; macros: Map<string, { macro: A.Macro; module: Module; circle?: Mistake }>; plugins: Map<string, { uri: string; at: A.Span }> }
+export interface Module { uri: string; report: Report; scope: Scope; macros: Map<string, { macro: A.Macro; module: Module; circle?: Mistake; /** Ready to run, once something uses it. */ callee?: Callee }>; plugins: Map<string, { uri: string; at: A.Span }> }
 /** A `let`. Its value is worked out when something needs it. */
-export interface Binding { let: A.Let; scope: Scope; value?: Value; busy?: boolean; used?: boolean; circle?: Mistake }
+export interface Binding { let: A.Let; scope: Scope; value?: Value; busy?: boolean; used?: boolean; circle?: Mistake; /** With parameters: ready to run, once something uses it. */ callee?: Callee }
 export interface Scope { module: Module; up?: Scope; names: Map<string, Binding | Value>; /** Names that more than one import has. */ shared?: Set<string> }
 
 /** Where the notes of a part are, for what depends on the bar, the tempo or the key. */
@@ -43,10 +45,10 @@ export interface Place {
   songStart: Ratio;
   key?: KeyContext;
   bpm: (beat: Ratio) => number;
+  /** The chord that the section after this one begins with. */
+  after?: ChordItem;
 }
 export interface Context {
-  /** Runs one stage of `|>`. */
-  pipe: (value: Value, stage: A.Stage | A.Call, scope: Scope, context: Context) => Value;
   place?: Place;
   /** Items that macros made so far. */
   made: number;
@@ -67,7 +69,7 @@ export function attempt<T, U>(scope: Scope, at: A.Span, f: () => T, other: U): T
     return other;
   }
 }
-const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
+export const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** The settings that have a value. `state`, `files` and `slots` belong to a plugin and are a mistake anywhere else. */
 export function* valued<More = never>(settings: A.Settings<More>, scope: Scope): Generator<A.Setting<More>> {
@@ -77,7 +79,16 @@ export function* valued<More = never>(settings: A.Settings<More>, scope: Scope):
   }
 }
 
-const NULL: Value = { t: "null" };
+/** Most items that one list or stream has, and all of them together (spec §19.5). */
+export const MOST = 1_000_000;
+const ALL = 10_000_000;
+/** Counts what macros make, and ends a song that makes too much. */
+export function count(n: number, at: A.Span, scope: Scope, context: Context) {
+  context.made += n;
+  if (n > MOST || context.made > ALL) fail(scope, at, "items", "This makes too many events or values");
+}
+
+export const NULL: Value = { t: "null" };
 export const bool = (v: boolean): Value => ({ t: "bool", v });
 export const int = (v: number): Value => ({ t: "int", v });
 export const float = (v: number): Value => ({ t: "float", v });
@@ -109,44 +120,61 @@ export const octave = (v: number) => `${["c", "c#", "d", "d#", "e", "f", "f#", "
 
 const NAMES: Record<Value["t"], string> = {
   null: "null", bool: "true or false", int: "a whole number", float: "a number", string: "a text", name: "a name", unit: "", beats: "a length", bars: "a number of bars", pitch: "a pitch", class: "a pitch class",
-  id: "an ID", list: "a list", range: "a range", chord: "a chord", voicing: "a voicing", item: "an event", stream: "a stream", window: "a window", content: "",
+  id: "an ID", list: "a list", range: "a range", chord: "a chord", voicing: "a voicing", item: "an event", stream: "a stream", window: "a window", record: "", content: "",
 };
 const UNIT_NAMES: Record<Unit, string> = { s: "a time", hz: "a frequency", db: "decibels", bpm: "a tempo", st: "semitones", bit: "a bit depth" };
 const SORTS: Record<Content["sort"], string> = { notes: "notes", drums: "drums", chords: "chords", lyrics: "lyrics", curve: "a curve", effects: "effects", device: "an instrument or an effect" };
-export function describe(v: Value) { return v.t === "unit" ? UNIT_NAMES[v.unit] : v.t === "content" ? SORTS[v.v.sort] : v.t === "name" ? `the name ${v.v}` : NAMES[v.t]; }
+export function describe(v: Value) { return v.t === "unit" ? UNIT_NAMES[v.unit] : v.t === "content" ? SORTS[v.v.sort] : v.t === "name" ? `the name ${v.v}` : v.t === "record" ? v.name : NAMES[v.t]; }
 
 /** A plain number, or undefined. */
 export const plain = (v: Value): number | undefined => (v.t === "int" || v.t === "float" ? v.v : undefined);
 
+/** A pitch without its octave, or a place on the circle of 12. */
+export const mod = (n: number) => ((n % 12) + 12) % 12;
+
 /** Same kind of quantity, so that they can be added and compared. */
-function pair(a: Value, b: Value): [number, number] | undefined {
+export function pair(a: Value, b: Value): [number, number] | undefined {
   if ((a.t === "int" || a.t === "float") && (b.t === "int" || b.t === "float")) return [a.v, b.v];
   if (a.t === "unit" && b.t === "unit" && a.unit === b.unit) return [a.v, b.v];
   if (a.t === b.t && (a.t === "pitch" || a.t === "class")) return [a.v, (b as { v: number }).v];
   if (a.t === "beats" && b.t === "beats") return [Math.sign(a.v.compare(b.v)), 0];
   if (a.t === "bars" && b.t === "bars") return [Math.sign(a.v.compare(b.v)), 0];
 }
-function same(a: Value, b: Value): boolean | undefined {
+export function same(a: Value, b: Value): boolean | undefined {
+  if (a.t === "null" || b.t === "null") return a.t === b.t;
+  if (a.t === "int" && b.t === "int") return a.v === b.v;
   const both = pair(a, b);
   if (both) return both[0] === both[1];
-  if (a.t === "null" || b.t === "null") return a.t === b.t;
   if ((a.t === "string" || a.t === "name") && (b.t === "string" || b.t === "name")) return a.v === b.v;
   if (a.t === "bool" && b.t === "bool") return a.v === b.v;
   if (a.t === "id" && b.t === "id") return a.v.text === b.v.text;
   if (a.t === "list" && b.t === "list") return a.v.length === b.v.length && a.v.every((x, i) => same(x, b.v[i]));
 }
+/** Which of two values comes first: less than 0 for `a`. Lists go item by item, and the shorter one comes first when the other goes on. */
+export function order(a: Value, b: Value): number | undefined {
+  if (a.t === "int" && b.t === "int") return a.v - b.v;
+  const both = pair(a, b);
+  if (both) return both[0] - both[1];
+  if (a.t === "string" && b.t === "string") return a.v < b.v ? -1 : a.v > b.v ? 1 : 0;
+  if (a.t !== "list" || b.t !== "list") return;
+  for (let i = 0; i < a.v.length && i < b.v.length; i++) { const d = order(a.v[i], b.v[i]); if (d !== 0) return d; }
+  return a.v.length - b.v.length;
+}
 /** A finite result of the same kind as `like`. */
 const amount = (like: Value, v: number): Value => (like.t === "unit" ? { ...like, v } : { t: "float", v });
 const whole = (v: number, exact: boolean): Value => { if (exact && !Number.isSafeInteger(v)) throw new RangeError("this number is too large"); if (!Number.isFinite(v)) throw new RangeError("this number is not finite"); return exact ? int(v) : float(v); };
 
-function arithmetic(op: string, a: Value, b: Value): Value | undefined {
-  const x = plain(a), y = plain(b), ints = a.t === "int" && b.t === "int";
+export function arithmetic(op: string, a: Value, b: Value): Value | undefined {
+  const ints = a.t === "int" && b.t === "int";
+  if (ints && (op === "+" || op === "-")) return whole(op === "+" ? a.v + b.v : a.v - b.v, true);
+  const x = plain(a), y = plain(b);
   if ((op === "/" || op === "%") && y === 0) throw new RangeError("this divides by 0");
   if (x !== undefined && y !== undefined) return op === "+" ? whole(x + y, ints) : op === "-" ? whole(x - y, ints) : op === "*" ? whole(x * y, ints) : op === "/" ? whole(x / y, false) : whole(x % y, ints);
   if (op === "+" || op === "-") {
     const sign = op === "+" ? 1 : -1;
     if (a.t === "unit" && b.t === "unit" && a.unit === b.unit) return amount(a, a.v + sign * b.v);
     if ((a.t === "beats" && b.t === "beats") || (a.t === "bars" && b.t === "bars")) return { t: a.t, v: sign > 0 ? a.v.plus(b.v) : a.v.minus(b.v) };
+    if (a.t === "class" && b.t === "unit" && b.unit === "st") return { t: "class", v: mod(a.v + sign * b.v) };
     if (a.t === "pitch" && b.t === "unit" && b.unit === "st") return { t: "pitch", v: a.v + sign * b.v };
     if (a.t === "pitch" && b.t === "pitch" && op === "-") return { t: "unit", unit: "st", v: a.v - b.v };
     return;
@@ -161,142 +189,10 @@ function arithmetic(op: string, a: Value, b: Value): Value | undefined {
   return { t: a.t, v: a.v.times(weight(y)) };
 }
 
-/** Evaluates an expression. */
-export function evaluate(e: A.Value, scope: Scope, context: Context): Value {
-  const of = (x: A.Expr) => evaluate(x, scope, context), no = (message: string, at: A.Span = e): never => fail(scope, at, "type", message);
-  const truth = (x: A.Expr): boolean => { const v = of(x); return v.t === "bool" ? v.v : no(`This needs true or false, not ${describe(v)}`, x); };
-  switch (e.kind) {
-    case "number": return number(e.text);
-    case "fraction": return { t: "beats", v: noteLength(e.text), text: e.text };
-    case "pitch": return { t: "pitch", v: pitch(e.text) };
-    case "string": return { t: "string", v: e.value };
-    case "path": return e.text === "true" || e.text === "false" ? bool(e.text === "true") : e.text === "null" ? NULL : { t: "name", v: e.text };
-    case "key": case "position": return { t: "name", v: e.text };
-    case "component": return { t: "content", v: { sort: "device", node: e, scope, stages: [], name: e.path.text } };
-    case "group": return of(e.of);
-    case "list": return { t: "list", v: e.items.map(of) };
-    case "range": return { t: "range", low: of(e.low), high: of(e.high) };
-    case "ref": return reference(e, scope, context);
-    case "call": return call(e, scope, context);
-    case "field": return field(of(e.of), e.name.text, (message, code = "type") => fail(scope, e.name, code, message));
-    case "index": {
-      const list = of(e.of), at = of(e.at), items = list.t === "list" ? list.v : list.t === "stream" ? list.v.map(itemValue) : no(`${capital(describe(list))} has no items`, e.of);
-      if (at.t !== "int") return no(`The number of an item is a whole number, not ${describe(at)}`, e.at);
-      return items[at.v] ?? fail(scope, e.at, "range", `There is no item ${at.v}. The last one is ${items.length - 1}`);
-    }
-    case "with": {
-      const v = of(e.of);
-      if (v.t !== "item") return no(`${capital(describe(v))} has no items to change`, e.of);
-      let item = v.v;
-      for (const { name, value } of e.updates) {
-        const next = of(value);
-        item = update(item, name.text, next, (message, code = "type") => fail(scope, value, code, message), context);
-      }
-      return { t: "item", v: item };
-    }
-    case "unary": {
-      const v = of(e.of);
-      if (e.op === "!") return v.t === "bool" ? bool(!v.v) : no(`! needs true or false, not ${describe(v)}`);
-      if (v.t !== "int" && v.t !== "float" && v.t !== "unit" && v.t !== "beats" && v.t !== "bars") return no(`${e.op} needs a number, not ${describe(v)}`);
-      if (e.op === "+") return v;
-      return v.t === "beats" || v.t === "bars" ? { t: v.t, v: new Ratio(-v.v.n, v.v.d) } : { ...v, v: v.v === 0 ? 0 : -v.v };
-    }
-    case "binary": {
-      if (e.op === "&&") return bool(truth(e.left) && truth(e.right));
-      if (e.op === "||") return bool(truth(e.left) || truth(e.right));
-      const a = of(e.left), b = of(e.right);
-      if (e.op === "==" || e.op === "!=") { const equal = same(a, b); return equal === undefined ? no(`${capital(describe(a))} cannot be compared with ${describe(b)}`) : bool(equal === (e.op === "==")); }
-      if (/^[<>]/.test(e.op)) {
-        const both = pair(a, b);
-        if (!both) return no(`${capital(describe(a))} cannot be compared with ${describe(b)}`);
-        return bool(e.op === "<" ? both[0] < both[1] : e.op === "<=" ? both[0] <= both[1] : e.op === ">" ? both[0] > both[1] : both[0] >= both[1]);
-      }
-      return arithmetic(e.op, a, b) ?? no(`${describe(a)} ${e.op} ${describe(b)} has no meaning`);
-    }
-    case "if": return truth(e.test) ? block(e.then, scope, context) : e.else.kind === "block" ? block(e.else, scope, context) : of(e.else);
-    case "match": {
-      const v = of(e.of);
-      for (const arm of e.arms) {
-        const { kind, text } = arm.pattern;
-        const shape: Value | undefined = kind === "any" ? undefined : kind === "number" ? number(text) : kind === "string" ? { t: "string", v: JSON.parse(text) } : text === "true" || text === "false" ? bool(text === "true") : text === "null" ? NULL : { t: "name", v: text };
-        if (shape && !same(v, shape)) continue;
-        if (!arm.test || truth(arm.test)) return block(arm.body, scope, context);
-      }
-      return no("No case fits this value. Add a last case with _");
-    }
-    case "pipe": {
-      const v = of(e.of);
-      if (v.t === "content") {
-        if (!["notes", "drums", "chords"].includes(v.v.sort)) return no(`${capital(describe(v))} cannot go through |>`, e.of);
-        return { t: "content", v: { ...v.v, stages: [...v.v.stages, ...e.stages.map((stage) => ({ stage, scope }))] } };
-      }
-      return e.stages.reduce<Value>((value, stage) => context.pipe(value, stage, scope, context), v);
-    }
-    default: return no("This is not a value");
-  }
-}
-/** A block with its own names. */
-export function block(b: A.Block, scope: Scope, context: Context): Value {
-  if (!b.lets.length) return evaluate(b.result, scope, context);
-  const inner: Scope = { module: scope.module, up: scope, names: new Map() };
-  for (const l of b.lets) inner.names.set(l.name.text, evaluate(l.value as A.Expr, inner, context));
-  return evaluate(b.result, inner, context);
-}
-
 export function lookup(name: string, scope: Scope): Binding | Value | undefined {
   for (let s: Scope | undefined = scope; s; s = s.up) { const found = s.names.get(name); if (found) return found; }
 }
 export function* visible(scope: Scope) { for (let s: Scope | undefined = scope; s; s = s.up) yield* s.names.keys(); }
-
-/** `$name` or `$name(…)`. */
-export function reference(ref: A.Ref, scope: Scope, context: Context): Value {
-  const found = lookup(ref.name, scope);
-  if (!found) {
-    for (let s: Scope | undefined = scope; s; s = s.up) if (s.shared?.has(ref.name)) return fail(scope, ref, "ambiguous", `More than one imported file has $${ref.name}`);
-    return fail(scope, ref, "unknown", `There is no $${ref.name}${hint(ref.name, visible(scope))}`);
-  }
-  if (!isBinding(found)) return ref.args ? fail(scope, ref, "arguments", `$${ref.name} takes no arguments`) : found;
-  const { let: { parameters, value } } = found;
-  if (found.circle) throw found.circle;
-  if (parameters) {
-    if (!ref.args) return fail(scope, ref, "arguments", `$${ref.name} needs arguments: ${parameters.map((p) => p.name.text).join(", ")}`);
-    const names = bind(ref.name, parameters, ref.args, ref, scope, found.scope, context);
-    return let_(value, ref.name, { module: found.scope.module, up: found.scope, names }, context);
-  }
-  if (ref.args) return fail(scope, ref, "arguments", `$${ref.name} takes no arguments`);
-  return (found.value ??= let_(value, ref.name, found.scope, context));
-}
-function let_(value: A.LetValue, name: string, scope: Scope, context: Context): Value {
-  if (value.kind === "piped") {
-    const node = value.of, stages = value.stages.map((stage) => ({ stage, scope }));
-    return { t: "content", v: { sort: node.kind === "chords" ? "chords" : node.lanes ? "drums" : "notes", node, scope, stages, name } };
-  }
-  if (value.kind === "lyrics" || value.kind === "curve" || value.kind === "effects") return { t: "content", v: { sort: value.kind, node: value, scope, stages: [], name } };
-  const v = evaluate(value, scope, context);
-  return v.t === "content" ? { t: "content", v: { ...v.v, name: v.v.sort === "device" ? v.v.name : name } } : v;
-}
-
-/** Values of the parameters, by `$name`. The first ones may be given already. */
-export function bind(what: string, parameters: A.Parameter[], args: A.Argument[], at: A.Span, caller: Scope, home: Scope, context: Context, given: Value[] = []): Map<string, Value> {
-  const values = new Map<string, Value>(), name = (p: A.Parameter) => p.name.text.slice(1);
-  given.forEach((v, i) => { if (parameters[i]) values.set(name(parameters[i]), v); });
-  let next = given.length;
-  for (const arg of args) {
-    const p = arg.name ? parameters.find((p) => name(p) === arg.name!.text) : parameters[next++];
-    if (!p) return fail(caller, arg, "arguments", arg.name ? `${what} has no ${arg.name.text}${hint(arg.name.text, parameters.map(name))}` : `${what} takes ${parameters.length - given.length} arguments`);
-    if (values.has(name(p))) return fail(caller, arg, "arguments", `${what} has ${name(p)} already`);
-    const v = evaluate(arg.value, caller, context);
-    values.set(name(p), p.type ? conform(v, p.type, caller, arg.value, context) : v);
-  }
-  const inner: Scope = { module: home.module, up: home, names: values };
-  for (const p of parameters) {
-    if (values.has(name(p))) continue;
-    if (!p.default) return fail(caller, at, "arguments", `${what} needs ${name(p)}`);
-    const v = evaluate(p.default, inner, context);
-    values.set(name(p), p.type ? conform(v, p.type, home, p.default, context) : v);
-  }
-  return values;
-}
 
 /** Limits of the number types. */
 const SMALL: Record<string, [number, number]> = { UInt8: [0, 255], UInt16: [0, 65535], UInt32: [0, 2 ** 32 - 1], UInt64: [0, Infinity], Int8: [-128, 127], Int16: [-32768, 32767], Int32: [-(2 ** 31), 2 ** 31 - 1], Int: [-Infinity, Infinity], Int64: [-Infinity, Infinity] };
@@ -342,21 +238,24 @@ export function conform(v: Value, type: A.TypeName, scope: Scope, at: A.Span, co
 
 // Fields of events --------------------------------------------------------------------------------------------------
 
-type No = (message: string, code?: Code) => never;
+export type No = (message: string, code?: Code) => never;
 const stream = (v: Item[]): Value => ({ t: "stream", v });
+/** Identity of a note that `note` made, until `map` or `flat_map` gives it back. */
+export const NO_ID = new EventId("", () => []);
 /** What a block of a macro gets for an item. */
 export const itemValue = (i: Item): Value => (i.kind === "value" ? i.value : { t: "item", v: i });
 /** Any value of a note attribute as it is kept in an event. */
 const back = (v: unknown): Value => v === undefined || v === null ? NULL : typeof v === "number" ? float(v) : typeof v === "boolean" ? bool(v) : typeof v === "string" ? { t: "string", v } : v as Value;
 
-function field(v: Value, name: string, no: No): Value {
+export function field(v: Value, name: string, no: No): Value {
   const unknown = (names: string[]) => no(`There is no ${name} here${hint(name, names)}`, "unknown");
   if (v.t === "window") return name === "index" ? int(v.index) : name === "items" ? stream(v.items) : name === "start" || name === "end" ? beats(v[name]) : unknown(["index", "items", "start", "end"]);
   if (v.t === "range") return name === "start" ? v.low : name === "end" ? v.high : unknown(["start", "end"]);
   if (v.t === "chord") return name === "root" || name === "bass" ? { t: "class", v: v.v[name] } : name === "pitch_class_mask" ? int(v.v.mask) : name === "symbol" ? { t: "string", v: v.v.symbol } : unknown(["root", "bass", "pitch_class_mask", "symbol"]);
+  if (v.t === "record") return Object.hasOwn(v.v, name) ? v.v[name] : unknown(Object.keys(v.v));
   if (v.t !== "item") return no(`${capital(describe(v))} has no ${name}`);
   const i = v.v;
-  if (name === "id") return { t: "id", v: i.id };
+  if (name === "id") return i.id === NO_ID ? no("This note has no id yet. It gets one when map or flat_map gives it back") : { t: "id", v: i.id };
   if (name === "time" || name === "at" || name === "start") return beats(i.at);
   if (name === "value" && i.kind === "value") return i.value;
   if (i.kind === "value") return field(i.value, name, no);
@@ -370,14 +269,16 @@ function field(v: Value, name: string, no: No): Value {
   }
   if (name === "pitch") return i.pitch === undefined ? NULL : { t: "pitch", v: i.pitch };
   if (name === "velocity") return float(i.velocity);
+  if (name === "chord") return i.harmony ? { t: "chord", v: i.harmony } : NULL;
+  if (name === "degree") { const { harmony: c, pitch: p } = i, tone = c && p !== undefined ? c.tones.find((t) => mod(c.root + t.semitones - p) === 0) : undefined; return tone ? int(tone.degree) : NULL; }
   if (name === "articulation") return back(i.articulation);
   if (name === "lane" || name === "voice") return back(name === "lane" ? i.lane : i.voice);
   if (name in i.attributes) return back(i.attributes[name]);
   if (["expression", "pressure", "timbre", "pan", "gate", "string", "fret", "technique"].includes(name)) return NULL;
-  return unknown(["id", "time", "duration", "pitch", "velocity", "articulation", "expression", ...Object.keys(i.attributes)]);
+  return unknown(["id", "time", "duration", "pitch", "velocity", "articulation", "expression", "chord", "degree", ...Object.keys(i.attributes)]);
 }
 
-function update(i: Item, name: string, v: Value, no: No, context: Context): Item {
+export function update(i: Item, name: string, v: Value, no: No, context: Context): Item {
   if (name === "time" || name === "at" || name === "start" || name === "duration") {
     const b = inBeats(v, context);
     if (!b) return no(`${name} needs a length like 1/8, not ${describe(v)}`);
@@ -394,77 +295,4 @@ function update(i: Item, name: string, v: Value, no: No, context: Context): Item
   if (name === "pan") return { ...i, attributes: { ...i.attributes, pan: share(-1, 1) } };
   if (name === "gate") { const gate = share(0, 2); return gate ? { ...i, attributes: { ...i.attributes, gate } } : no("gate is more than 0", "range"); }
   return no(`There is no ${name} to change here${hint(name, ["time", "duration", "pitch", "velocity", "articulation", "expression", "pressure", "timbre", "pan", "gate"])}`, "unknown");
-}
-
-// Functions ---------------------------------------------------------------------------------------------------------
-
-export const EASES: Record<string, (t: number) => number> = {
-  step: (t) => (t < 1 ? 0 : 1), linear: (t) => t, ease_in: (t) => t * t, ease_out: (t) => 1 - (1 - t) ** 2, ease_in_out: (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2),
-};
-export const even = (x: number) => { const low = Math.floor(x), rest = x - low; return rest > 0.5 || (rest === 0.5 && low % 2) ? low + 1 : low; };
-const ROUNDS: Record<string, (x: number) => number> = { floor: Math.floor, ceil: Math.ceil, round: even, trunc: Math.trunc };
-const DEGREES: Record<string, number> = { third: 3, fifth: 5, seventh: 7, ninth: 9 };
-/** Parameters of the built-in functions. */
-export const FUNCTIONS: Record<string, string[]> = {
-  ...Object.fromEntries(Object.keys(EASES).map((name) => [name, ["t"]])), ...Object.fromEntries(["root", "bass", ...Object.keys(DEGREES)].map((name) => [name, ["ctx"]])),
-  abs: ["x"], min: ["a", "b"], max: ["a", "b"], clamp: ["x", "lo", "hi"], lerp: ["a", "b", "t"], float: ["x"], int: ["x", "rounding"],
-  rand: ["seed", "key"], rand_range: ["seed", "key", "min", "max"], rand_bool: ["seed", "key", "probability"], tone: ["ctx", "n"], degree: ["ctx", "n"], close: ["from"], open: ["from"],
-};
-
-/** What a random number depends on. */
-function key(v: Value): Key | undefined {
-  if (v.t === "bool" || v.t === "string" || v.t === "int" || v.t === "id") return v.v;
-  if (v.t === "name") return v.v;
-  if (v.t === "list") { const keys = v.v.map(key); return keys.includes(undefined) ? undefined : keys as Key[]; }
-}
-
-function call(c: A.Call, scope: Scope, context: Context): Value {
-  const name = c.name.text, wants = FUNCTIONS[name];
-  if (!Object.hasOwn(FUNCTIONS, name)) return fail(scope, c.name, "unknown", lookup(name, scope) ? `Write $${name} for a let` : `There is no function ${name}${hint(name, Object.keys(FUNCTIONS))}`);
-  const values: Value[] = [], places: A.Span[] = [];
-  let next = 0;
-  for (const arg of c.args) {
-    const i = arg.name ? wants.indexOf(arg.name.text) : next++;
-    if (i < 0 || i >= wants.length) return fail(scope, arg, "arguments", arg.name ? `${name} has no ${arg.name.text}${hint(arg.name.text, wants)}` : `${name} takes ${wants.length} arguments`);
-    if (values[i]) return fail(scope, arg, "arguments", `${name} has ${wants[i]} already`);
-    values[i] = evaluate(arg.value, scope, context);
-    places[i] = arg.value;
-  }
-  const missing = wants.findIndex((w, i) => !values[i] && w !== "rounding");
-  if (missing >= 0) return fail(scope, c, "arguments", `${name} needs ${wants[missing]}`);
-  const no = (i: number, need: string): never => fail(scope, places[i] ?? c, "type", `${name} needs ${need}, not ${describe(values[i])}`);
-  const num = (i: number) => plain(values[i]) ?? no(i, "a number"), share = (i: number) => { const n = num(i); return n >= 0 && n <= 1 ? n : fail(scope, places[i], "range", `${name} needs a number from 0 to 1`); };
-  const whole = (i: number) => { const v = values[i]; return v.t === "int" ? v.v : no(i, "a whole number"); };
-  const less = (i: number, k: number) => { const both = pair(values[i], values[k]); return both ? both[0] <= both[1] : no(k, `the same kind of value as ${wants[i]}`); };
-  if (name in EASES) return float(EASES[name](share(0)));
-  const chord = () => { const v = values[0]; return v.t === "chord" ? v.v : v.t === "item" && v.v.kind === "chord" ? v.v.chord : no(0, "a chord"); };
-  if (name in DEGREES) { const c0 = chord(), tone = toneOf(c0, DEGREES[name]); return typeof tone === "string" ? fail(scope, c, "chord", tone) : { t: "class", v: (c0.root + tone + 12) % 12 }; }
-  const random_ = () => { const k = key(values[1]); return random(whole(0), k ?? no(1, "a text, a whole number, an ID or a list of them")); };
-  const between = (low: Value, high: Value, t: number): Value => {
-    const span = arithmetic("-", high, low);
-    if (!span) return no(1, `the same kind of value as ${wants[0]}`);
-    const part = span.t === "int" ? float(span.v * t) : arithmetic("*", span, float(t))!;
-    return arithmetic("+", low, part)!;
-  };
-  switch (name) {
-    case "root": case "bass": return { t: "class", v: chord()[name] };
-    case "tone": { const c0 = chord(), tone = c0.tones[whole(1) - 1]; return tone ? { t: "class", v: (c0.root + tone.semitones) % 12 } : fail(scope, places[1], "range", `${c0.symbol} has ${c0.tones.length} tones`); }
-    case "degree": {
-      const k = context.place?.key;
-      if (!k) return fail(scope, c, "chord", "degree needs the key of the song");
-      const scale = [...Array(12).keys()].filter((i) => k.mask >> i & 1), step = scale[whole(1) - 1];
-      return step === undefined ? fail(scope, places[1], "range", `${k.name} has ${scale.length} degrees`) : { t: "class", v: (k.tonic + step) % 12 };
-    }
-    case "abs": { const v = values[0], zero = pair(v, v); return !zero || v.t === "pitch" || v.t === "class" ? no(0, "a number") : v.t === "beats" || v.t === "bars" ? { t: v.t, v: v.v.n < 0 ? ratio(-v.v.n, v.v.d) : v.v } : { ...v, v: Math.abs((v as { v: number }).v) } as Value; }
-    case "min": return less(0, 1) ? values[0] : values[1];
-    case "max": return less(0, 1) ? values[1] : values[0];
-    case "clamp": if (!less(1, 2)) return fail(scope, places[2], "range", "clamp needs lo to be at most hi"); return less(0, 1) ? values[1] : less(0, 2) ? values[0] : values[2];
-    case "lerp": return between(values[0], values[1], share(2));
-    case "float": return float(num(0));
-    case "int": { const how = values[1], f = how ? how.t === "name" && ROUNDS[how.v] || no(1, "floor, ceil, round or trunc") : undefined, x = num(0); return Number.isInteger(x) ? int(x) : f ? int(f(x)) : fail(scope, c, "arguments", "int needs rounding: floor, ceil, round or trunc"); }
-    case "rand": return float(random_());
-    case "rand_range": if (!less(2, 3)) return fail(scope, places[3], "range", "rand_range needs min to be at most max"); return between(values[2], values[3], random_());
-    case "rand_bool": return bool(random_() < share(2));
-    default: { const v = values[0]; return v.t === "pitch" ? { t: "voicing", open: name === "open", from: v.v } : no(0, "a pitch like c4"); }
-  }
 }

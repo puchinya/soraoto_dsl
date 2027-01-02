@@ -92,8 +92,52 @@ For `ctx`, pass one item of a stream of chords, or its `chord`.
 | `seventh(ctx)`, `ninth(ctx)` | The seventh, the ninth |
 | `tone(ctx, n)` | Tone number `n` of the chord, from 1 |
 | `degree(ctx, n)` | Tone number `n` of the key of the song, from 1. The song needs a `key` |
+| `tones(ctx)` | A list of the tones of the chord. Each has [fields](lang-events.md#tone) |
 
-The result is a tone without an octave. Use it to compare, as in `root($c) == degree($c, 5)`. A tone that the chord does not have is an error.
+Except for `tones`, the result is a tone without an octave. Use it to compare, as in `root($c) == degree($c, 5)`. A tone that the chord does not have is an error.
+
+## Choosing pitches {#pitches}
+
+For `tone`, pass one of the `tones`, or a tone without an octave such as `root($c)`.
+
+| Function | Result |
+|---|---|
+| `pitch_class(pitch)` | The tone of a pitch, without its octave |
+| `above(tone, pitch)` | The nearest `tone` from `pitch` upwards. It can be `pitch` itself |
+| `below(tone, pitch)` | The nearest `tone` from `pitch` downwards. It can be `pitch` itself |
+| `near(tone, pitch, range)` | The `tone` nearest to `pitch`. Of two equally near ones, the lower |
+| `stack(tones, from)` | A list of pitches: the tones in their order, each above the one before, from `from` upwards |
+
+For the `range` of `near`, pass a range such as `c3..c5`. Both ends belong to it. If no such tone is inside, the result is `null`. You may leave the range out.
+
+## Making notes {#notes}
+
+| Function | Result |
+|---|---|
+| `note(pitch, time, duration, velocity, chord, string, fret)` | A new note |
+| `steps(start, end, by)` | A list of places: every `by` from `start`, up to just before `end` |
+
+A `note` sounds when a `map` or `flat_map` returns it. You may leave out everything from `velocity` on. The `velocity` is then 0.8.
+
+- With a chord in `chord`, you can find out later with [`chord` and `degree`](lang-events.md#note) which tone of which chord the note is.
+- `string` and `fret` are those of a guitar. Write both, or none.
+
+## Shapes on a guitar {#fingerings}
+
+| Function | Result |
+|---|---|
+| `fingerings(ctx, tuning, frets, span, open, gaps, bass)` | A list of the shapes that play the chord |
+
+| Argument | What it does | Without it |
+|---|---|---|
+| `tuning` | The pitches of the open strings from the first string on, such as `[e4, b3, g3, d3, a2, e2]` | Always needed |
+| `frets` | The highest fret to use | `12` |
+| `span` | How many frets the fingers reach over | `4` |
+| `open` | Uses open strings | `true` |
+| `gaps` | A silent string may lie between two that sound | `true` |
+| `bass` | Keeps only shapes whose lowest string plays the lowest tone of the chord | `false` |
+
+There can be hundreds of shapes. Choose one that is easy to play with `min_by`. For what a shape has, see [Fields of a shape](lang-events.md#shape).
 
 ## Voicings {#voicings}
 

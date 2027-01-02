@@ -17,6 +17,8 @@ return $input |> map |$n, $i| {
 
 A stream is always in the order of time. When an operator changes the starts, the stream is put in order again.
 
+Some operators also work on [lists](lang-streams.md#lists).
+
 ## List {#list}
 
 | Operator | What it does |
@@ -33,6 +35,11 @@ A stream is always in the order of time. When an operator changes the starts, th
 | [`fold`](lang-streams.md#fold) | Makes one value from everything |
 | [`scan`](lang-streams.md#scan) | Makes a stream of the values that `fold` has on its way |
 | [`sort_within_time`](lang-streams.md#sort-within-time) | Orders those that start together |
+| [`count`, `sum`](lang-streams.md#count) | Counts, adds up |
+| [`sort`, `min_by`](lang-streams.md#sort) | Orders by size, finds the smallest |
+| [`rotate`, `unique`](lang-streams.md#rotate) | Moves the first ones to the end, removes doubles |
+| [`hits`](lang-streams.md#hits) | Puts a rhythm, written as letters, on chords or notes |
+| [`ahead`](lang-streams.md#ahead) | Lets you use the chord of the next section, too |
 
 ## Example {#example}
 
@@ -176,6 +183,112 @@ return $input |> sort_within_time |$n| { $n.pitch } |> group_by_time |> flat_map
 ```
 
 It orders those that start together by the value of the `{ }`, the smallest first. The order of time stays. The example keeps only the lowest note of each chord.
+
+## `count`, `sum` {#count}
+
+```macro
+let count = $input |> count
+let middle = ($input |> map |$n| { $n.velocity } |> sum) / $count
+return $input |> map |$n| { $n with { velocity: lerp($middle, $n.velocity, 0.5) } }
+```
+
+`count` gives the number of items, and `sum` adds them up. `sum` works with everything that `+` can add, such as numbers, lengths and semitones. The `sum` of an empty list is an error.
+
+## `sort`, `min_by` {#sort}
+
+```macro
+let lowest = $input |> min_by |$n| { $n.pitch }
+let strong = $input |> sort |$n| { -$n.velocity } |> take(3)
+return $input |> filter |$n| { $n.pitch == $lowest.pitch || $n.velocity >= $strong[2].velocity }
+```
+
+The example keeps the lowest pitch and the three strongest notes.
+
+`sort` gives a list with the smallest first. With a `{ }`, it goes by the value of the `{ }`. To have the largest first, write `sort |$x| { -$x }`.
+
+`min_by` gives the one item for which the `{ }` is smallest. Of equal ones it takes the first, and for an empty list it gives `null`.
+
+When the `{ }` returns a list such as `[1, 5]`, the lists are compared item by item. The second item decides only when the first ones are equal.
+
+## `rotate`, `unique` {#rotate}
+
+```macro
+let steps = [0st, 4st, 7st, 0st] |> unique |> rotate(1)
+return $input |> map |$n, $i| { $n with { pitch: $n.pitch + $steps[$i % 3] } }
+```
+
+`rotate` moves the first items to the end, as many as the argument `by` says. `[0st, 4st, 7st]` becomes `[4st, 7st, 0st]`. `unique` keeps only the first of equal values.
+
+## `hits` {#hits}
+
+```macro
+return $input |> hits("a~b.a~~.", letters: "ab", cell: 1/8) |> flat_map |$h| {
+  let low = $h.items |> min_by |$n| { $n.pitch }
+  let played = if $h.letter == "a" { $h.items |> take(8) } else { [$low] }
+  return $played |> map |$n| { $n with { time: $h.time  duration: $h.duration } }
+}
+```
+
+It puts a rhythm, written as letters, on chords or notes. Each letter that sounds makes one [hit](lang-events.md#hit). What a letter means is up to the `{ }` after it. In the example, `a` plays the whole chord and `b` its lowest note.
+
+| Argument | What it does |
+|---|---|
+| `rhythm` | The rhythm, with the signs below |
+| `letters` | The letters that the rhythm may have |
+| `cell` | The length of one letter. Without it, `1/8` |
+
+| Sign | Meaning |
+|---|---|
+| `.` | A rest |
+| `~` | Holds the letter before it |
+| `>` | Makes the next letter strong. It takes no time |
+| `^` | The next letter plays the next chord early. It takes no time |
+
+- A rhythm fills exactly one bar, or several. It repeats up to the end of the section.
+- Those that start together are in the same `items`.
+- When the chord changes while a letter is held, a new hit starts there.
+- `^` works only when the next chord starts before the letter ends, or right there.
+
+## `ahead` {#ahead}
+
+```soraoto example=lang-streams-ahead
+title: "The next chord early"
+tempo: 100
+key: C.major
+
+macro Push($input: Chords) -> Notes {
+  return $input |> ahead |> hits("a~~~~~~^a", letters: "a") |> map |$h| {
+    note(above(root($h.items[0]), c3), $h.time, $h.duration)
+  }
+}
+
+track Bass { sound: SoraotoSynth.finger_bass }
+section A 2 {
+  chords { C | G | }
+  Bass = chords |> Push()
+}
+section B 2 {
+  chords { Am | F | }
+  Bass = chords |> Push()
+}
+```
+
+What you hear: at the end of each bar, the bass plays the root of the next chord early. At the end of A, that is the root of Am in B.
+
+Use it on a stream of chords. It adds the first chord of the section that plays next at the end. A `^` at the end of a section can then play the chord of the next section early.
+
+Only `hits` uses the added chord. Notes that you make from it do not sound by themselves. Nothing is added when there is no next section, or when it does not start with a chord.
+
+## Lists {#lists}
+
+Lists such as `[1, 2, 3]` can go through `map`, `filter`, `flat_map`, `take`, `drop`, `fold`, `scan`, `count`, `sum`, `rotate`, `sort`, `unique` and `min_by`. The result is a list, too. `fold`, `count`, `sum` and `min_by` give one value.
+
+A range of whole numbers works as well, as in `0..4 |> map |$i| { … }`. `0..4` is the same as `[0, 1, 2, 3]`.
+
+```macro
+let copies = 0..3 |> map |$i| { $i * 12st }
+return $input |> flat_map |$n| { $copies |> map |$up| { $n with { pitch: $n.pitch + $up } } }
+```
 
 ## Mistakes {#mistakes}
 
